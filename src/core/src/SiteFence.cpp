@@ -442,7 +442,7 @@ std::vector<PermitCheck> siteFenceChecks(const Document& document) {
 PermitCheck siteFenceSetCheck(const Document& document) {
   const std::string item = "塀（配置図・仕様表）";
   const SiteFences d = siteFencesOf(document);
-  if (d.empty()) return {item, "入力なし", "塀の入力がありません（段階1 の「塀」）。", {}, false};
+  if (d.empty()) return {item, "入力なし", "塀の入力がありません（工程 1 の「塀」）。", {}, false};
   if (d.none) return {item, "なし", "塀なし（確認した）。配置図・仕様表に塀は出ません。", {}, false};
   int added = 0, existing = 0, removed = 0, specs = 0;
   std::vector<std::string> open;
@@ -463,7 +463,7 @@ PermitCheck siteFenceSetCheck(const Document& document) {
   if (!open.empty()) {
     std::string list;
     for (const auto& o : open) list += (list.empty() ? "" : "・") + o;
-    return {item, "要確認", details + "\n段階1 で直す塀：" + list, {}, true};
+    return {item, "要確認", details + "\n工程 1 で直す塀：" + list, {}, true};
   }
   return {item, "入力済み", details, {}, false};
 }

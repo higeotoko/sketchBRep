@@ -198,7 +198,7 @@ json frameJointsReport(const doc::Document& d, const std::vector<doc::ObjectId>&
           {"selected", selected},
           {"note",
            "継手（use: splice）は COM-03、たすき掛けの補強（use: cross_brace）は COM-01 が読みます。部材の入力が役割の入力より"
-           "先。行の status が pass なら表の組として合格（存在応力・耐力は計算していない）、not_evaluated は根拠を e-Gov の原文で"
+           "先。行の status が pass なら表の組として満たす（存在応力・耐力は計算していない）、not_evaluated は根拠を e-Gov の原文で"
            "照らせない行です。"}};
 }
 }  // namespace sbr::construction

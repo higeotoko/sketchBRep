@@ -169,7 +169,7 @@ void StructureDiagnosticsPanel::invalidate() {
   if (result_.empty() || sequence_ == window_->modeler().document().sequence()) return;
   // An edit makes the drawing stale: never leave old marks over a changed model.
   result_.clear();
-  status_->setText(tr("モデルが変わりました。「モデルから更新」で診断し直してください。"));
+  status_->setText(tr("モデルが変わりました。「モデルから更新」で診断し直します。"));
   populate();
 }
 
@@ -234,7 +234,7 @@ void StructureDiagnosticsPanel::populate() {
       quarter_->setItem(i, 4, judged);
     }
     QString note = text(wall.value("notice", std::string()));
-    if (wall.value("stale_table", false)) note += tr("\n係数表の確認から1年以上たっています。最新の基準を確認してください。");
+    if (wall.value("stale_table", false)) note += tr("\n係数表の確認から1年以上たっています。最新の基準を確認します。");
     if (wall.contains("display_note")) note += QStringLiteral("\n") + text(wall["display_note"].get<std::string>());
     wallNotice_->setText(note);
   }
@@ -254,7 +254,7 @@ void StructureDiagnosticsPanel::populate() {
   }
   QStringList open;
   for (const auto& item : r.at("unassessed")) open << text(item.get<std::string>());
-  unassessed_->setText(tr("まだ計算しない項目（未評価・合格扱いにしません）：%1").arg(open.join(QStringLiteral("、"))));
+  unassessed_->setText(tr("まだ計算しない項目（未評価・満たした扱いにしません）：%1").arg(open.join(QStringLiteral("、"))));
   const auto& counts = r.at("counts");
   status_->setText(tr("壁 %1 本／架構チェック 不適合 %2・未評価 %3／支持先の要確認 %4")
                        .arg(counts.value("walls", 0)).arg(counts.value("frame_fail", 0))

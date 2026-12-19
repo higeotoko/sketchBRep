@@ -115,7 +115,7 @@ TEST_F(EarthFloors, AWalledRoomBecomesAnEarthFloorInOneStep) {
   // The floor given under the FL with the frame's floor still under it: the drawing set's check says so.
   ok("set_room_finish", {{"id", entrance}, {"floor_offset", -180}});
   ASSERT_EQ(earthFloorIssues(m.document()).size(), 1u) << ok("earth_floors").dump().substr(0, 600);
-  EXPECT_NE(earthFloorIssues(m.document())[0].find("土間にしてください"), std::string::npos);
+  EXPECT_NE(earthFloorIssues(m.document())[0].find("土間にします"), std::string::npos);
   const json candidates = ok("earth_floors").at("candidates");
   ASSERT_EQ(candidates.size(), 1u);
   EXPECT_EQ(candidates[0].at("room"), entrance);

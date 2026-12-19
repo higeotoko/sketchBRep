@@ -112,7 +112,7 @@ struct Sources {
     }
     if (inputs.contains("inner_stem_height")) {
       innerStemHeight=dimension(inputs,"inner_stem_height",0);
-      need(innerStemHeight<=stemHeight+1e-6,"内部の立上りの高さは外周の立上り以下にしてください（天端は土台の下）");
+      need(innerStemHeight<=stemHeight+1e-6,"内部の立上りの高さは外周の立上り以下にします（天端は土台の下）");
       inputs["inner_stem_height"]=innerStemHeight;
     }
     if (inputs.contains("porch_footings") && (inputs["porch_footings"].is_null() || inputs["porch_footings"]==false)) inputs.erase("porch_footings");
@@ -169,7 +169,7 @@ struct Sources {
         allowed(e,{"at","width","depth","top_z","rebar","hardware"});
         need(e.contains("at") && e["at"].is_array() && e["at"].size()==2 && e["at"][0].is_number() && e["at"][1].is_number(),"独立柱の基礎のatは平面の点[x,y]（mm）です");
         const double x=e["at"][0].get<double>(), y=e["at"][1].get<double>(), w=dimension(e,"width",600), dp=dimension(e,"depth",400);
-        need(e.contains("top_z") && e["top_z"].is_number(),"独立柱の基礎のtop_z（天端の高さmm）を指定してください");
+        need(e.contains("top_z") && e["top_z"].is_number(),"独立柱の基礎のtop_z（天端の高さmm）を指定します");
         Outdoor f; f.kind="foundation_post_footing"; f.from="post_footings"; f.top=e["top_z"].get<double>(); f.bottom=f.top-dp;
         f.outline={gp_Pnt(x-w/2,y-w/2,0),gp_Pnt(x+w/2,y-w/2,0),gp_Pnt(x+w/2,y+w/2,0),gp_Pnt(x-w/2,y+w/2,0)};
         outdoorRows.push_back({{"kind","post"},{"from","post_footings"},{"at",{x,y}},{"top_z",f.top},{"bottom_z",f.bottom},{"width",w}});
@@ -202,13 +202,13 @@ struct Sources {
       double area=0; for (std::size_t i=0;i<f.outline.size();++i) { const auto& a=f.outline[i], &b=f.outline[(i+1)%f.outline.size()]; area+=a.X()*b.Y()-b.X()*a.Y(); }
       need(std::abs(area)>1.0, "土間のoutlineが面になっていません");
       if (area<0) { std::reverse(f.outline.begin(),f.outline.end()); std::reverse(points.begin(),points.end()); }
-      need(e.contains("top_z") && e["top_z"].is_number(), "土間のtop_z（土間の上端の高さmm）を指定してください");
+      need(e.contains("top_z") && e["top_z"].is_number(), "土間のtop_z（土間の上端の高さmm）を指定します");
       f.top=e["top_z"].get<double>(); need(std::isfinite(f.top) && std::abs(f.top)<1e9, "土間の上端が範囲外です");
       f.thickness=dimension(e,"thickness",150);
       need(!e.contains("fill") || e["fill"].is_boolean(), "fillはtrue/falseです"); f.fill=e.value("fill",true);
       const double floor=top-stemHeight+(mat?0:dampProof);
-      need(f.top-f.thickness>=floor-1e-6, mat ? "土間コンクリートの下端が耐圧盤の上端より下になります。土間の高さ・厚さか、立上りの高さを直してください"
-                                             : "土間コンクリートの下端が底盤（防湿コンクリート）の上端より下になります。土間の高さ・厚さか、立上りの高さを直してください");
+      need(f.top-f.thickness>=floor-1e-6, mat ? "土間コンクリートの下端が耐圧盤の上端より下になります。土間の高さ・厚さか、立上りの高さを直します"
+                                             : "土間コンクリートの下端が底盤（防湿コンクリート）の上端より下になります。土間の高さ・厚さか、立上りの高さを直します");
       json row={{"outline",points},{"top_z",f.top},{"thickness",f.thickness},{"fill",f.fill}};
       if (!f.room.empty()) row["room"]=f.room;
       normalized.push_back(row); earthFloors.push_back(std::move(f));
@@ -228,9 +228,9 @@ struct Sources {
     need(type=="strip" || type=="pads" || type=="mat","typeはstrip/pads/matです");pads=type=="pads";mat=type=="mat";
     if(pads) {
       allowed(inputs,{"type","sources","width","depth","height","top_z","piles"});readPiles();
-      need(inputs.contains("sources") && inputs["sources"].is_array(),"実在する床束・柱のsources配列を指定してください");
+      need(inputs.contains("sources") && inputs["sources"].is_array(),"実在する床束・柱のsources配列を指定します");
       std::set<ObjectId> ids;for(const auto& id:inputs["sources"]) ids.insert(id.get<std::string>());
-      need(!ids.empty() && ids.size()<=200,"床束・柱を1〜200本選択してください。未選定の目印は対象にできません");
+      need(!ids.empty() && ids.size()<=200,"床束・柱を1〜200本選択します。未選定の目印は対象にできません");
       padWidth=dimension(inputs,"width",300);padDepth=dimension(inputs,"depth",300);padHeight=dimension(inputs,"height",150);
       inputs["sources"]=ids;inputs["width"]=padWidth;inputs["depth"]=padDepth;inputs["height"]=padHeight;
       if(inputs.contains("top_z")) {
@@ -240,15 +240,15 @@ struct Sources {
       for(const auto& id:ids) {
         const auto* original=d.find(id);need(original,"参照部材がありません: "+id);
         const auto role=attr(*original,d,"kind");
-        need(role=="floor_post" || role=="column" || role=="through_column","床束・柱を選択してください: "+id);
-        need(attr(*original,d,"display_only")!="true","未選定の目印ではなく実部材を指定してください: "+original->name);
+        need(role=="floor_post" || role=="column" || role=="through_column","床束・柱を選択します: "+id);
+        need(attr(*original,d,"display_only")!="true","未選定の目印ではなく実部材を指定します: "+original->name);
         const auto expanded=construction::frameMemberObject(d,*original);const auto& own=expanded?*expanded:*original;
         const auto* member=std::get_if<LinearMember>(&own.recipe.base);
         need(member && own.recipe.modifiers.empty() && member->section.kind==geom::Section::Kind::Rectangle,
              "加工・任意形状・非矩形の部材は未対応です: "+original->name);
         const auto world=d.parentTransform(*original)*own.transform;
         const auto axis=gp_Vec(member->start,member->end).Transformed(world);
-        need(axis.Magnitude()>1 && gp_Dir(axis).IsParallel(gp::DZ(),1e-6),"鉛直な床束・柱を指定してください: "+original->name);
+        need(axis.Magnitude()>1 && gp_Dir(axis).IsParallel(gp::DZ(),1e-6),"鉛直な床束・柱を指定します: "+original->name);
         const auto bounds=geom::exactBounds(d.worldShape(*original));need(!bounds.IsVoid(),"部材形状がありません");
         const auto lo=bounds.CornerMin(),hi=bounds.CornerMax();
         need(padWidth+1e-4>=hi.X()-lo.X() && padDepth+1e-4>=hi.Y()-lo.Y(),"束石の幅・奥行が部材下面を覆っていません: "+original->name);
@@ -269,7 +269,7 @@ struct Sources {
                           "damp_proof_thickness", "earth_floors", "passages", "passages_auto", "rebar", "piles",
                           "inner_stem_width", "inner_stem_height", "porch_footings", "post_footings"});  // lane porch2
     readPiles();
-    need(inputs.contains("frame") != inputs.contains("sources"), "frameまたはsources（土台ID）のどちらか一つを指定してください");
+    need(inputs.contains("frame") != inputs.contains("sources"), "frameまたはsources（土台ID）のどちらか一つを指定します");
     std::set<ObjectId> ids;
     if (inputs.contains("frame")) {
       const std::string frame = inputs["frame"].get<std::string>();
@@ -286,7 +286,7 @@ struct Sources {
       inputs["sources"] = ids;
       key = "sources:" + inputs["sources"].dump();
     }
-    need(!ids.empty() && ids.size() <= 200, "水平な土台を1〜200本指定してください");
+    need(!ids.empty() && ids.size() <= 200, "水平な土台を1〜200本指定します");
     double lowest = 1e300, highest = -1e300;
     for (const auto& id : ids) {
       const auto* original = d.find(id);
@@ -296,7 +296,7 @@ struct Sources {
       const auto& own = expanded ? *expanded : *original;
       const auto* member = std::get_if<LinearMember>(&own.recipe.base);
       need(member && own.recipe.modifiers.empty(), "手編集・任意形状の土台は未対応です: " + id);
-      need(member->section.kind==geom::Section::Kind::Rectangle,"矩形断面の土台を指定してください: "+id);
+      need(member->section.kind==geom::Section::Kind::Rectangle,"矩形断面の土台を指定します: "+id);
       const auto frame = geom::memberFrame(member->start, member->end, member->up, member->roll);
       need(frame.ok(), frame.error());
       const auto world = d.parentTransform(*original) * own.transform;
@@ -314,7 +314,7 @@ struct Sources {
       rows.push_back({{"id", id}, {"name", original->name}, {"start", point(a)}, {"end", point(b)},
                      {"sill_bottom_z", bottom}, {"stamp", construction::frameFingerprint(own)}});
     }
-    need(highest-lowest < .001, "高さの異なる土台が混在しています。段差基礎は未対応です。対象を分けてください");
+    need(highest-lowest < .001, "高さの異なる土台が混在しています。段差基礎は未対応です。対象を分けます");
     // Lane floorfound (D-12): a sill piece ending at a 玄関 door (entrance_cut "end") and the next piece on its line
     // starting past the door (entrance_cut "start"): the gap between them is a run of its own, a lowered stem.
     // Lane bugfix1 (review 4): a frame made since tells each door's width on the piece ending at it (entrance_gap_after):
@@ -375,7 +375,7 @@ struct Sources {
              "人通口のatは平面の点[x,y]（mm）です");
         Passage passage{p["at"][0].get<double>(), p["at"][1].get<double>(), dimension(p, "width", 600), dimension(p, "height", 330)};
         need(std::isfinite(passage.x) && std::isfinite(passage.y) && std::abs(passage.x) < 1e9 && std::abs(passage.y) < 1e9, "人通口の位置が範囲外です");
-        need(passage.height < stemHeight, "人通口の高さは立上り高さ未満にしてください");
+        need(passage.height < stemHeight, "人通口の高さは立上り高さ未満にします");
         const std::string from = p.value("from", std::string(mat ? "bottom" : "top"));
         need(from == "top" || from == "bottom", "人通口のfromはtop（立上りの天端から下へ）かbottom（立上りの下から上へ）です");
         passage.fromTop = from == "top";
@@ -414,19 +414,19 @@ struct Sources {
       inputs["slab_thickness"]=slabThickness;
       // 根入れ部: a band under the outer stems below the slab bottom (0 = none).
       edgeWidth = dimension(inputs, "edge_width", 300); edgeDepth = dimension(inputs, "edge_depth", 150, true);
-      need(edgeWidth >= stemWidth, "根入れ部の幅は立上り幅以上にしてください");
+      need(edgeWidth >= stemWidth, "根入れ部の幅は立上り幅以上にします");
       inputs["edge_width"]=edgeWidth; inputs["edge_depth"]=edgeDepth;
       // 地中梁 under the interior stems (off unless a depth is given).
       innerWidth = dimension(inputs, "inner_width", 300); innerDepth = dimension(inputs, "inner_depth", 0, true);
-      need(innerWidth >= stemWidth, "地中梁の幅は立上り幅以上にしてください");
+      need(innerWidth >= stemWidth, "地中梁の幅は立上り幅以上にします");
       inputs["inner_width"]=innerWidth; inputs["inner_depth"]=innerDepth;
     } else {
       footWidth = dimension(inputs, "footing_width", 450); footHeight = dimension(inputs, "footing_thickness", 150);
-      need(footWidth >= stemWidth, "底盤幅は立上り幅以上にしてください");
+      need(footWidth >= stemWidth, "底盤幅は立上り幅以上にします");
       inputs["footing_width"]=footWidth; inputs["footing_thickness"]=footHeight;
       if (inputs.contains("damp_proof_thickness")) {
         dampProof = dimension(inputs, "damp_proof_thickness", 0, true);
-        need(dampProof < stemHeight, "防湿コンクリートの厚さは立上り高さ未満にしてください");
+        need(dampProof < stemHeight, "防湿コンクリートの厚さは立上り高さ未満にします");
         inputs["damp_proof_thickness"] = dampProof;
       }
     }
@@ -582,7 +582,7 @@ std::vector<gp_Pnt> outline(const Document& d, const Sources& plan) {
     gp_Dir n=surface.Plane().Axis().Direction(); if (face.Orientation()==TopAbs_REVERSED) n.Reverse();
     if (n.IsParallel(gp::DZ(),1e-9) && std::abs(surface.Plane().Location().Z()-stemBase(plan))<1e-6 && n.Z()<0) bottoms.push_back(face);
   }
-  need(bottoms.size()==1,"土台が一つにつながっていません。外周が一続きの土台を対象にしてください");
+  need(bottoms.size()==1,"土台が一つにつながっていません。外周が一続きの土台を対象にします");
   int wires=0; for (TopExp_Explorer w(bottoms[0],TopAbs_WIRE);w.More();w.Next()) ++wires;
   need(wires>=2,"土台が閉じた外周を作っていません。べた基礎・防湿コンクリートは外周の土台が一周つながっている必要があります");
   std::vector<gp_Pnt> points;
@@ -618,7 +618,7 @@ Object slab(const Document& d, const Sources& plan, const ObjectId& root, const 
 }
 // docs/lanes/smallfix3.md: 防湿コンクリート (the 土間 inside a strip foundation): it fills the outer outline of the
 // stems from the footing's top (the stems' bottom) up by its thickness, the stems taken out of it so no concrete is
-// counted twice. A steel floor post stands on it (段階8「土台・柱の支え」 finds concrete under the post).
+// counted twice. A steel floor post stands on it (工程 8「土台・柱の支え」 finds concrete under the post).
 Object dampProofSlab(const Document& d, const Sources& plan, const ObjectId& root, const std::vector<gp_Pnt>& loop) {
   std::vector<gp_Pnt> points; const double bottom=stemBase(plan);
   for (auto p : loop) { p.SetZ(bottom); points.push_back(p); }
@@ -644,7 +644,7 @@ std::vector<Object> earthFloorParts(const Document& d, const Sources& plan, cons
     };
     const double bottom=f.top-f.thickness;
     Object slab=part(d, root, "foundation_earth_floor", "土間コンクリート（計画）", between(bottom, f.thickness));
-    need(!slab.shape.IsNull() && geom::volume(slab.shape)>1.0, "土間の範囲が立上りの上だけです。土間の範囲を広げてください");
+    need(!slab.shape.IsNull() && geom::volume(slab.shape)>1.0, "土間の範囲が立上りの上だけです。土間の範囲を広げます");
     if (!f.room.empty()) slab.attributes["earth_floor_room"]=f.room;
     out.push_back(std::move(slab));
     if (f.fill && bottom-floor>1.0) {
@@ -689,7 +689,7 @@ std::vector<Object> outdoorParts(const Document& d, const Sources& plan, const O
     cut.operands.push_back(operand(joined(posts))); cut.operands.push_back(operand(house()));
     postRecipe=Recipe{cut,{}};
     Object made=part(d, root, "foundation_post_footing", "独立柱の基礎（計画）", *postRecipe);
-    need(!made.shape.IsNull() && geom::volume(made.shape)>1.0, "独立柱の基礎が家の基礎の中だけです。柱の位置を確かめてください");
+    need(!made.shape.IsNull() && geom::volume(made.shape)>1.0, "独立柱の基礎が家の基礎の中だけです。柱の位置を確かめます");
     out.push_back(std::move(made));
   }
   if (!terraces.operands.empty()) {
@@ -697,7 +697,7 @@ std::vector<Object> outdoorParts(const Document& d, const Sources& plan, const O
     cut.operands.push_back(operand(joined(terraces))); cut.operands.push_back(operand(house()));
     if (postRecipe) cut.operands.push_back(operand(joined(posts)));
     Object made=part(d, root, "foundation_terrace", "テラス基礎（計画）", Recipe{cut,{}});
-    need(!made.shape.IsNull() && geom::volume(made.shape)>1.0, "テラス基礎が家の基礎の中だけです。ポーチ・スロープの形を確かめてください");
+    need(!made.shape.IsNull() && geom::volume(made.shape)>1.0, "テラス基礎が家の基礎の中だけです。ポーチ・スロープの形を確かめます");
     out.push_back(std::move(made));
   }
   return out;
@@ -765,13 +765,13 @@ Object matStems(const Document& d, const Sources& plan, const ObjectId& root, co
       const double distance=gp_Pnt(p.x,p.y,line.a.Z()).Distance(line.a.Translated(axis*(s/length)));
       if (distance<=plan.stemWidth/2+1e-6 && distance<bestDistance) { best=&line; bestDistance=distance; at=s; }
     }
-    need(best,"人通口の位置に立上りがありません。内部の立上りの上を指定してください");
-    if (plan.innerRuns.count(best->id)) need(p.height<plan.innerHeightOf(),"人通口の高さは内部の立上りの高さ未満にしてください");  // lane porch2
+    need(best,"人通口の位置に立上りがありません。内部の立上りの上を指定します");
+    if (plan.innerRuns.count(best->id)) need(p.height<plan.innerHeightOf(),"人通口の高さは内部の立上りの高さ未満にします");  // lane porch2
     const gp_Dir along(gp_Vec(best->a,best->b)), normal=gp::DZ().Crossed(along);
     const gp_Pnt centre=best->a.Translated(gp_Vec(along)*at);
     if (loop) for (double side : {-1.0, 1.0}) {
       const gp_Pnt probe=centre.Translated(gp_Vec(normal)*(side*(plan.stemWidth/2+1)));
-      need(insideOutline(*loop,probe.X(),probe.Y()),"外周の立上りには人通口を開けられません。内部の立上りを指定してください");
+      need(insideOutline(*loop,probe.X(),probe.Y()),"外周の立上りには人通口を開けられません。内部の立上りを指定します");
     }
     Sill run{best->id, centre.Translated(-gp_Vec(along)*(p.width/2)), centre.Translated(gp_Vec(along)*(p.width/2)), best->bottom};
     // The cutter is one stem width plus 1 mm each side, from the slab top up (from the stem's top down: 1 mm over it).
@@ -792,7 +792,7 @@ Object matStems(const Document& d, const Sources& plan, const ObjectId& root, co
       if (collinear) continue;
       Object crossing; crossing.recipe=band(line, plan.stemWidth, stemBase(plan), plan.stemHeight, plan.lines);
       const auto made=rebuild(crossing,d.regenContext()); need(made.ok(),made.message());
-      need(overlapVolume(probe.shape,crossing.shape)<=.001,"人通口が立上りの交差部にかかります。位置か幅を変えてください");
+      need(overlapVolume(probe.shape,crossing.shape)<=.001,"人通口が立上りの交差部にかかります。位置か幅を変えます");
     }
     for (const auto& other : boxes) need(overlapVolume(probe.shape,other)<=.001,"人通口どうしが重なります");
     boxes.push_back(probe.shape);
@@ -951,7 +951,7 @@ void autoPassages(const Document& d, Sources& plan, const std::vector<gp_Pnt>& l
   plan.passageNotes={{"compartments",real},{"added",added},{"joined",apart.size()<=1},{"reinforcement",reinforcement},{"reinforcement_from",reinforcementFrom}};
   if (apart.size()>1)
     plan.passageNotes["text"]="床下の区画 "+std::to_string(real)+" のうち、人通口でつなげない区画があります（内部の立上りに柱を避けた幅 "+
-                              std::to_string(std::lround(width))+" の場所がありません）。人通口の位置を指定してください";
+                              std::to_string(std::lround(width))+" の場所がありません）。人通口の位置を指定します";
   else
     plan.passageNotes["text"]="床下の区画 "+std::to_string(real)+" を人通口でつなぎました（足した人通口 "+std::to_string(added.size())+
                               "。位置は内部の立上りの柱を避けた区間の中ほど。足した人通口の補強は"+
@@ -971,12 +971,12 @@ std::vector<Object> padObjects(const Document& d,const Sources& plan,const Objec
     geom::SketchPlane plane;plane.origin={site.center.X()-plan.padWidth/2,site.center.Y()-plan.padDepth/2,top-plan.padHeight};
     o.recipe.base=RectangleProfile{plane,plan.padWidth,plan.padDepth};o.recipe.modifiers.push_back(ExtrudeOp{plan.padHeight});
     const auto status=rebuild(o,d.regenContext());need(status.ok(),status.message());
-    for(const auto& other:out) need(overlapVolume(o.shape,other.shape)<=.001,"束石どうしが重なります。対象・寸法を分けて計画してください");
+    for(const auto& other:out) need(overlapVolume(o.shape,other.shape)<=.001,"束石どうしが重なります。対象・寸法を分けて計画します");
     for(const auto& other:d.objects()) {
       if(d.isAncestor(root,other.id)) continue;
       if(other.isContainer() || attr(other,d,"display_only")=="true") continue;
       const auto shape=d.worldShape(other);if(shape.IsNull() || !TopExp_Explorer(shape,TopAbs_SOLID).More()) continue;
-      need(overlapVolume(o.shape,shape)<=.001,"既存の形状と束石が重なります: "+other.name+"。支持先一覧で未検出の部材を選んでください");
+      need(overlapVolume(o.shape,shape)<=.001,"既存の形状と束石が重なります: "+other.name+"。支持先一覧で未検出の部材を選びます");
     }
     positions[position]=out.size();out.push_back(std::move(o));
   }
@@ -1045,7 +1045,7 @@ std::vector<Object> pileObjects(const Document& d, const json& piles, const Obje
     const Over over=overPoint(concrete,p.x,p.y);
     if (!over.found) {
       need(!(i<strict.size() && strict[i]), "杭 "+n+" の位置（"+std::to_string(std::lround(p.x))+", "+std::to_string(std::lround(p.y))+
-                                             "）の上に基礎のコンクリートがありません。基礎の下に置いてください");
+                                             "）の上に基礎のコンクリートがありません。基礎の下に置きます");
       ++off;
     }
     if (d0<=0 || p.length<=0) { ++shapeless; continue; }
@@ -1073,7 +1073,7 @@ std::vector<Object> pileObjects(const Document& d, const json& piles, const Obje
     out.push_back(std::move(o));
   }
   if (off) warnings.push_back("基礎のコンクリートの下に無い杭が "+std::to_string(off)+" 本あります（基礎を作り直した後）。"
-                              "一番低いコンクリートの下面に杭頭を置いています。杭の位置を直してください（set_foundation_piles）。");
+                              "一番低いコンクリートの下面に杭頭を置いています。杭の位置を直します（set_foundation_piles）。");
   if (shapeless) warnings.push_back("鋼管の径か杭の長さが未入力の杭 "+std::to_string(shapeless)+" 本は、位置だけを持ち形を作っていません（推測の寸法で描きません）。");
   return out;
 }
@@ -1133,12 +1133,12 @@ json report(const Document& d, const Object& root) {
     Sources source(d,manifest.at("inputs"));
     if (source.signature!=manifest.at("source_signature")) {
       if (result["status"]=="current") result["status"]="needs_regeneration";
-      result["reasons"].push_back("参照土台が変更されています。基礎を作り直してください");
+      result["reasons"].push_back("参照土台が変更されています。基礎を作り直します");
     }
     // Lane porch2: the porches' posts and floors the outdoor footings were made from.
     if (source.outdoorSignature!=manifest.value("outdoor_signature",std::string())) {
       if (result["status"]=="current") result["status"]="needs_regeneration";
-      result["reasons"].push_back("ポーチ・スロープの柱・床が変わりました（独立柱の基礎・テラス基礎）。基礎を作り直してください");
+      result["reasons"].push_back("ポーチ・スロープの柱・床が変わりました（独立柱の基礎・テラス基礎）。基礎を作り直します");
     }
     if (manifest.contains("outdoor")) result["outdoor"]=manifest["outdoor"];
     for (const auto& line : source.rows) {
@@ -1175,8 +1175,8 @@ json report(const Document& d, const Object& root) {
   }
   result["generated_parts_volume_m3"]=complete?json(total):json();
   result["top_z"]=manifest.at("top_z");
-  result["notice"]=mat?"指定した土台の下の立上りと、その外周の内側の耐圧盤の計画です。地盤・構造・配筋・防湿・換気等は別途確認してください。数量は生成部材のみです。":
-                       "指定部材下の基礎計画です。対象外の支持先・べた基礎・地盤・構造・配筋等は別途確認してください。数量は生成部材のみです。";
+  result["notice"]=mat?"指定した土台の下の立上りと、その外周の内側の耐圧盤の計画です。地盤・構造・配筋・防湿・換気等は別途確認します。数量は生成部材のみです。":
+                       "指定部材下の基礎計画です。対象外の支持先・べた基礎・地盤・構造・配筋等は別途確認します。数量は生成部材のみです。";
   return result;
 }
 }
@@ -1256,7 +1256,7 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
   try {
     const auto args=json::parse(text);
     allowed(args,{"inputs","replace","on_modified","expected_revision","preview","name"});
-    if (args.contains("expected_revision")) need(args["expected_revision"]==history_.revision(),"モデルが変わりました。再プレビューしてください");
+    if (args.contains("expected_revision")) need(args["expected_revision"]==history_.revision(),"モデルが変わりました。再プレビューします");
     const std::string replace=args.value("replace",std::string());
     const Object* old=replace.empty()?nullptr:document_.find(replace);
     json previous=json::object();
@@ -1264,15 +1264,15 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
       need(old && old->isContainer() && old->attributes.count(kManifest),"置換する基礎計画がありません");
       previous=json::parse(old->attributes.at(kManifest));
       need(!modified(*old,document_,previous) || args.value("on_modified",std::string("ask"))=="replace",
-           "requires_decision: 手編集された基礎です。保持するか、on_modified:replaceを明示してください");
+           "requires_decision: 手編集された基礎です。保持するか、on_modified:replaceを明示します");
     }
     need(!args.contains("on_modified") || args["on_modified"]=="ask" || args["on_modified"]=="replace","on_modifiedはask/replaceです");
     json inputs=previous.empty()?json::object():previous.at("inputs");
     if (args.contains("inputs")) inputs.merge_patch(args["inputs"]);
     Sources plan(document_,inputs);
-    if(old) need(plan.type==previous.at("inputs").value("type",std::string("strip")),"基礎種別は置換で変更できません。新規計画を作ってください");
+    if(old) need(plan.type==previous.at("inputs").value("type",std::string("strip")),"基礎種別は置換で変更できません。新規計画を作ります");
     if(old) for(const auto& line:plan.lines)
-      need(!document_.isAncestor(old->id,line.id),"置換対象の基礎内にある土台は参照できません。先に外へ移してください");
+      need(!document_.isAncestor(old->id,line.id),"置換対象の基礎内にある土台は参照できません。先に外へ移します");
     if(!plan.pads) {  // lane floorfound (D-13): every underfloor compartment reached through 人通口
       // (lane bugfix1: before the plans already there are compared: the added ones are part of what is compared)
       std::optional<std::vector<gp_Pnt>> loop;
@@ -1289,10 +1289,10 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
       }
       const auto existingType=existing.at("inputs").value("type",std::string("strip"));
       if(existingType!=plan.type)
-        throw std::runtime_error("requires_decision: 同じ土台に別の種別の基礎計画があります。使わない方を削除してから作ってください: "+candidate.id);
-      throw std::runtime_error("requires_decision: 同じ土台の基礎計画があります。replaceで作り直してください: "+candidate.id);
+        throw std::runtime_error("requires_decision: 同じ土台に別の種別の基礎計画があります。使わない方を削除してから作ります: "+candidate.id);
+      throw std::runtime_error("requires_decision: 同じ土台の基礎計画があります。replaceで作り直します: "+candidate.id);
     }
-    if(old) for(const auto& site:plan.sites) need(!document_.isAncestor(old->id,site.id),"基礎内の床束・柱は置換前に外へ移してください");
+    if(old) for(const auto& site:plan.sites) need(!document_.isAncestor(old->id,site.id),"基礎内の床束・柱は置換前に外へ移します");
     Object root; root.id=old?old->id:generateObjectId();
     root.name=args.value("name",old?old->name:std::string(plan.pads?"束石・独立基礎計画":plan.mat?"べた基礎計画":"布基礎計画"));
     root.recipe.base=GroupNode{}; root.layer="基礎・土台"; root.attributes["kind"]="foundation_plan";
@@ -1398,13 +1398,13 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
       if(q["ids"].size()==1) q["id"]=part.id;else q.erase("id");
     }
     r["warnings"]={"布基礎の計画形状です。地盤・構造・配筋・開口等は未照査。寸法の初期値は設計値ではありません。",
-      "対象は指定した土台下のみ。床束下の束石・土台のない耐力壁下・べた基礎は別途計画してください。"};
+      "対象は指定した土台下のみ。床束下の束石・土台のない耐力壁下・べた基礎は別途計画します。"};
     if(plan.dampProof>0) r["warnings"].push_back("防湿コンクリートは立上りの外周の内側を、底盤の上から厚さ分だけ埋める計画形状です。"
       "下の砕石・防湿フィルム・地盤面との高さの関係は確認していません。");
     if(!carried.empty()) {
       r["carried"]=carried;
       r["warnings"].push_back("作り直す前の基礎に入れてあった断熱（基礎断熱）・外皮の入力を、新しい部品に引き継ぎました（"+std::to_string(carried.size())+
-        " 個）。立上りの位置や高さを変えた時は、断熱の範囲を確かめてください。");
+        " 個）。立上りの位置や高さを変えた時は、断熱の範囲を確かめます。");
     }
     if(plan.pads) r["warnings"]={"束石・独立基礎の計画形状です。寸法・地盤・支持力・凍結・配筋・アンカー等は未照査です。",
       "選択部材の下面を参照します。地盤や荷重から基礎底・必要断面を決める機能ではありません。"};
@@ -1413,7 +1413,7 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
       "耐圧盤は指定した土台の外周の内側だけ。土台のない耐力壁の下や、外周の外の玄関・ポーチは含みません。",
       "人通口は指定した位置の内部立上りだけに開けます。補強や床下の点検経路は確認していません。"};
     // Lane rebarloft: the rebar is compared with the notice in foundation_ground_table / stage 8; say so instead of 未照査.
-    if(plan.inputs.contains("rebar")) r["warnings"].push_back("配筋は入力の値です。告示1347号 第一の数値との照合は基礎・地盤説明書（foundation_ground_table）と段階8に出します。"
+    if(plan.inputs.contains("rebar")) r["warnings"].push_back("配筋は入力の値です。告示1347号 第一の数値との照合は基礎・地盤説明書（foundation_ground_table）と工程 8に出します。"
       "構造計算ではありません。");
     if(!plan.mat && !plan.passages.empty()) r["warnings"].push_back("人通口は立上りの天端から下へ切っています（from: bottom で下から）。補強は入力の値を描くだけで、告示に決まりが無いため照合していません。");
     if(!plan.outdoor.empty()) r["warnings"].push_back("独立柱の基礎・テラス基礎は、ポーチ・スロープの柱と床の形から作った計画形状です（寸法の初期値は描くための値で、"
@@ -1435,7 +1435,7 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     if(old && !plan.pads && previous.value("defaults_version",1)<2 && !previous.at("inputs").contains("passages_auto") &&
        !(args.contains("inputs") && args["inputs"].is_object() && args["inputs"].contains("passages_auto")) && !plan.autoRows.empty()) {
       const std::string text="前の版から既定が変わった項目 1 件（人通口の自動（足さない → 床下の区画が全部つながるまで足す））を新しい既定で作り直しました。"
-                             "前の並びに戻すには、基礎の入力に {\"passages_auto\":false} を入れて作り直してください";
+                             "前の並びに戻すには、基礎の入力に {\"passages_auto\":false} を入れて作り直します";
       r["defaults_changed"]={{"items",json::array({{{"key","passages_auto"},{"name","人通口の自動"},{"before",false},{"now",true}}})},
                              {"restore_inputs",{{"passages_auto",false}}},{"text",text}};
       r["warnings"].push_back(text+"。");
@@ -1507,7 +1507,7 @@ json pilesEntry(const Document& d, const Object& root) {
               {"count_spec",spec.contains("count_spec") ? spec["count_spec"] : json()},{"shaped",made.size()},
               {"total_length_mm",total},{"length_unknown",unknown}};
   if (stale) entry["reasons"]=json::array({"基礎の形が変わり、杭頭の高さが合わない杭が "+std::to_string(stale)+
-                                          " 本あります。set_foundation_piles {foundation} で作り直してください"});
+                                          " 本あります。set_foundation_piles {foundation} で作り直します"});
   return entry;
 }
 std::vector<std::string> plansWithoutPiles(const Document& d, const ObjectId& except) {
@@ -1633,7 +1633,7 @@ Result<std::string> foundationPiles(const doc::Document& document, const std::st
       plans.push_back(entry);
     }
     return json{{"version","foundation-piles-1"},{"sequence",document.sequence()},{"plans",plans},{"sources",piles::sources()},
-                {"notice","杭の値は入力と出典のままです。支持力・支持層・杭頭の接合は照合していません（未評価）。構造の合格ではありません。"}}.dump();
+                {"notice","杭の値は入力と出典のままです。支持力・支持層・杭頭の接合は照合していません（未評価）。構造の安全の判定ではありません。"}}.dump();
   } catch (const Standard_Failure& e) { return Result<std::string>::failure(kernelMessage(e)); }
     catch (const std::exception& e) { return Result<std::string>::failure(e.what()); }
 }
@@ -1644,10 +1644,10 @@ Result<std::string> Modeler::setFoundationPiles(const std::string& text) {
   try {
     const auto args=json::parse(text);
     allowed(args,{"foundation","spec","at","add","remove","move","expected_revision","preview"});
-    if (args.contains("expected_revision")) need(args["expected_revision"]==history_.revision(),"モデルが変わりました。もう一度読んでから直してください");
+    if (args.contains("expected_revision")) need(args["expected_revision"]==history_.revision(),"モデルが変わりました。もう一度読んでから直します");
     const std::string id=args.value("foundation",std::string());
     const Object* old=document_.find(id);
-    need(old && old->attributes.count(kManifest),"基礎計画がありません（foundation に基礎計画のIDを指定してください）");
+    need(old && old->attributes.count(kManifest),"基礎計画がありません（foundation に基礎計画のIDを指定します）");
     json manifest=json::parse(old->attributes.at(kManifest));
     json inputs=manifest.at("inputs");
     json piles=inputs.value("piles",json{{"spec",json::object()},{"at",json::array()}});

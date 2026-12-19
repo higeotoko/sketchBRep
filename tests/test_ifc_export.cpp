@@ -93,8 +93,34 @@ struct Ifc {
   // The element whose Name is `name` (type given).
   int named(const std::string& type, const std::string& name) const {
     for (int id : of(type))
-      if (at(id).args[2] == "'" + name + "'") return id;
+      if (at(id).args[2] == step(name)) return id;
     return 0;
+  }
+  // Lane wording: the app's own names are Japanese (壁 1): as the file writes them, outside ASCII as \X2\....\X0\.
+  static std::string step(const std::string& utf8) {
+    std::string out = "'", wide;
+    auto flush = [&] {
+      if (!wide.empty()) out += "\\X2\\" + wide + "\\X0\\";
+      wide.clear();
+    };
+    for (std::size_t i = 0; i < utf8.size();) {
+      const unsigned char c = static_cast<unsigned char>(utf8[i]);
+      if (c < 0x80) {
+        flush();
+        out += static_cast<char>(c);
+        ++i;
+        continue;
+      }
+      const int n = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : 2;
+      unsigned v = c & (n == 4 ? 0x07 : n == 3 ? 0x0F : 0x1F);
+      for (int k = 1; k < n; ++k) v = (v << 6) | (static_cast<unsigned char>(utf8[i + k]) & 0x3F);
+      i += n;
+      char b[8];
+      std::snprintf(b, sizeof b, "%04X", v);
+      wide += b;
+    }
+    flush();
+    return out + "'";
   }
   // Volume enclosed by the element's faceted solids (mm3): outwards-looking closed shells give
   // a positive volume; holes in faces run the other way and take their part away.

@@ -13,6 +13,7 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QLabel>
+#include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QTableWidget>
@@ -244,6 +245,25 @@ class Persona1b : public QObject {
     int balconies = 0;
     for (const auto& o : m.document().objects()) balconies += o.attributes.count("kind") && o.attributes.at("kind") == "balcony";
     QCOMPARE(balconies, 1);
+  }
+
+  // Lane wording (U-11): a new project starts with the selection tool, a timber outer wall, and 申請図の工程 at 1.
+  void newProjectStartsAtTheSite() {
+    MainWindow window;
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    window.startNewProject();
+    QTest::qWait(100);
+    QVERIFY(window.activeTool());
+    QCOMPARE(window.activeTool()->name(), QStringLiteral("選択"));
+    auto* kind = window.findChild<QComboBox*>(QStringLiteral("architectureWallType"));
+    QVERIFY(kind);
+    QCOMPARE(kind->currentData().toString(), QStringLiteral("exterior_siding"));
+    auto* workflow = window.findChild<QDockWidget*>(QStringLiteral("permitWorkflowDock"));
+    QVERIFY(workflow && workflow->isVisible());
+    auto* phases = workflow->findChild<QListWidget*>();
+    QVERIFY(phases);
+    QCOMPARE(phases->currentRow(), 0);
   }
 
   // G-18 (§8): the north field takes degrees and minutes and its side, and says it by the side.

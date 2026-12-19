@@ -206,7 +206,7 @@ std::optional<json> editSemiWall(QWidget* parent, const json& current) {
     }
     try {
       json semi = {{"clear_height_mm", clear->value()}, {"ends_continue", ends->isChecked()}, {"layers", json::array()}};
-      if (clear->value() <= 0) throw std::runtime_error(QObject::tr("横架材間内法寸法を入れてください").toStdString());
+      if (clear->value() <= 0) throw std::runtime_error(QObject::tr("横架材間内法寸法を入れます").toStdString());
       for (int r = 0; r < layers->rowCount(); ++r) {
         const auto* material = qobject_cast<QComboBox*>(layers->cellWidget(r, 0));
         const auto* itemBox = qobject_cast<QComboBox*>(layers->cellWidget(r, 1));
@@ -218,10 +218,10 @@ std::optional<json> editSemiWall(QWidget* parent, const json& current) {
           if (h.is_null() || h.get<double>() <= 0) throw std::runtime_error(QObject::tr("高さは正の数値です").toStdString());
           l["heights_mm"].push_back(h);
         }
-        if (l["heights_mm"].empty()) throw std::runtime_error(QObject::tr("層の高さを入れてください").toStdString());
+        if (l["heights_mm"].empty()) throw std::runtime_error(QObject::tr("層の高さを入れます").toStdString());
         if (l["material"] == "board") {
           const json ratio = numeric(cell(layers, r, 2));
-          if (ratio.is_null()) throw std::runtime_error(QObject::tr("面材の(は)欄の数値を入れてください").toStdString());
+          if (ratio.is_null()) throw std::runtime_error(QObject::tr("面材の(は)欄の数値を入れます").toStdString());
           l["base_ratio"] = ratio;
           l["base_source"] = cell(layers, r, 3).toStdString();
           if (!itemBox->currentData().toString().isEmpty()) l["table2_item"] = itemBox->currentData().toString().toStdString();
@@ -321,7 +321,7 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
       tr("下屋を平屋として見た時に負担する固定荷重と積載荷重の和（屋根・天井・壁の上半分など。累積荷重と同じ考え）。"
          "入れると Lw = Ai·Co·Σw/(0.0196·Af)（Ai = 1）で下屋の必要壁量を出します。根拠は上の「入力根拠」に書きます。\n"
          "空欄なら、モデルから積み上げます（令第84条の表の値 × 屋根面・天井・壁の面積。どの行を使うかは 構造・材料の入力 › 荷重）。"
-         "入れた値がある時は入れた値を先に使い、積み上げの値は申請図の工程の段階7「下屋の重さ」に並べて出します。"));
+         "入れた値がある時は入れた値を先に使い、積み上げの値は申請図の工程 7「下屋の重さ」に並べて出します。"));
   floors_->horizontalHeaderItem(13)->setToolTip(
       tr("下屋の床面積 Af。空欄なら、この階の床面積から上の階の床面積を引いた値を使います。"));
   fl->addWidget(new QLabel(tr("風見付面積：当該階から上の投影面積から、床上1."
@@ -386,7 +386,7 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   connect(semiButton, &QPushButton::clicked, this, [this] {
     const int r = walls_->currentRow();
     if (r < 0) {
-      status_->setText(tr("準耐力壁等にする壁を、表で選んでください"));
+      status_->setText(tr("準耐力壁等にする壁を、表で選びます"));
       return;
     }
     const auto stored = walls_->item(r, 11)->data(Qt::UserRole).toString();
@@ -702,7 +702,7 @@ void WallQuantityDialog::useTable(const std::string& table) {
     filling_ = false;
     changed();
     status_->setText(
-        tr("係数表を切り替えました。各壁の施工・接合条件を確認し直してください（入力は未保存）。"));
+        tr("係数表を切り替えました。各壁の施工・接合条件を確認し直します（入力は未保存）。"));
   } catch (const std::exception& e) {
     filling_ = false;
     status_->setText(QString::fromUtf8(e.what()));
@@ -902,7 +902,7 @@ std::string WallQuantityDialog::inputs() const {
       given += !edges[k].is_null();
     }
     if (given == 4) f["plan"] = {{"x", {edges[0], edges[1]}}, {"y", {edges[2], edges[3]}}};
-    else if (given) throw std::runtime_error("平面の範囲は4つとも入力してください（四分割法）");
+    else if (given) throw std::runtime_error("平面の範囲は4つとも入力します（四分割法）");
     if (const auto leanTo = numeric(cell(floors_, r, 11), place(floors_, r, 11, tr("階の表"))); !leanTo.is_null()) f["lean_to_cm_m2"] = leanTo;  // docs/393
     if (const auto weight = numeric(cell(floors_, r, 12), place(floors_, r, 12, tr("階の表"))); !weight.is_null()) f["lean_to_weight_kn"] = weight;
     if (const auto area = numeric(cell(floors_, r, 13), place(floors_, r, 13, tr("階の表"))); !area.is_null()) f["lean_to_area_m2"] = area;
@@ -986,7 +986,7 @@ void WallQuantityDialog::refreshNow() {
       quarter_->setItem(q, 4, new QTableWidgetItem(row.at("wall_ratio").is_number()
                                                        ? QString::number(row.at("wall_ratio").get<double>(), 'f', 2)
                                                        : tr("未評価")));
-      QString verdict = row.at("status") == "pass"   ? tr("合格（四分割法のみ）")
+      QString verdict = row.at("status") == "pass"   ? tr("つり合いを満たす（四分割法のみ）")
                         : row.at("status") == "fail" ? tr("不適合（配置のつり合い）")
                                                      : tr("未評価");
       quarter_->setItem(q++, 5, new QTableWidgetItem(verdict + " " + reasons(row.at("reasons"))));
@@ -1002,7 +1002,7 @@ void WallQuantityDialog::refreshNow() {
                                                : v.is_number() ? QString::number(v.get<double>(), 'f', 3)
                                                                : display(v)));
       }
-      QString status = row.at("status") == "pass"   ? tr("合格（壁量比較のみ）")
+      QString status = row.at("status") == "pass"   ? tr("必要以上（壁量比較のみ）")
                        : row.at("status") == "fail" ? tr("不適合（壁量不足）")
                                                     : tr("未評価");
       status += " " + reasons(row.at("reasons"));

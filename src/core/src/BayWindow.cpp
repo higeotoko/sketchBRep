@@ -825,7 +825,7 @@ std::vector<PermitCheck> bayWindowElevationChecks(const Document& document) {
                "入力が無くこのアプリは照らしていない（外壁・軒裏の防火の行は建物の壁と軒だけ）。図と仕様で確かめる。";
     details += "\n見る事：外壁の後退距離（法54条）のある敷地では、横浜市は出窓の外面を「外壁又はこれに代わる柱の面」とみなす"
                "（横浜市建築基準法取扱基準集 5-6 1(1)。後退距離に満たない部分の長さの合計 3 m 以下の緩和は令135条の22 第1号）。"
-               "段階10「外壁の後退距離（法54条）」の行で、出窓の外面から境界線までを測って照らしている。";
+               "工程 10「外壁の後退距離（法54条）」の行で、出窓の外面から境界線までを測って照らしている。";
     out.push_back({b.name + "（立面・延焼・外壁後退）", "参考", details, {b.id}});
   }
   return out;
@@ -875,7 +875,7 @@ std::string bayWindowsJson(const Document& document) {
   }
   return json{{"bay_windows", list},
               {"text", list.empty() ? "出窓はありません（make_bay_window で、窓の開口に付けます）。"
-                                    : "判定は面積の表（area_table）と段階 3・4・6・9・10 の行に入っています。根拠：" + std::string(kNotice) + "、" +
+                                    : "判定は面積の表（area_table）と工程 3・4・6・9・10 の行に入っています。根拠：" + std::string(kNotice) + "、" +
                                           kKanagawa + " p34〜35 1-2-10・p57 2-2-6。"}}
       .dump();
 }

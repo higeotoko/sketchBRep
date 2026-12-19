@@ -128,7 +128,7 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
   auto* layout = new QVBoxLayout(&dialog);
   auto* intro = new QLabel(
       region ? tr("%1に直接申請する木造2階建ての新築戸建てを基準に、モデルの図面と提出フォルダを照合します。"
-                  "ファイル名や図面名が合ったものは候補として表示します。提出前に内容と適用条件を確認してください。").arg(regionName)
+                  "ファイル名や図面名が合ったものは候補として表示します。提出前に内容と適用条件を確認します。").arg(regionName)
              : tr("敷地の地域のデータがありません（地名地番を入れるか、計画概要の「地域のデータ」で選びます）。地域の受付書式・"
                   "手数料は照合していません（未確認）。モデルの図面と提出フォルダの照合だけを表示します。"));
   intro->setObjectName(QStringLiteral("permitSubmissionIntro"));

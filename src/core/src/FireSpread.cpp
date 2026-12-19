@@ -264,7 +264,7 @@ void reviewOpenings(const Document& document, FireSpreadStudy& study) {
 
 sbr::Status Modeler::setFireSpreadConditions(const FireSpreadConditions& conditions) {
   const auto& site = document_.settings().siteBoundary;
-  if (!site) return Status::failure("敷地境界を先に登録してください");
+  if (!site) return Status::failure("敷地境界を先に登録します");
   const auto* outline = document_.find(site->outline);
   if (!outline) return Status::failure("敷地境界の輪郭が見つかりません");
   const auto geometry = document_.siteBoundaryGeometry(site->outline);
@@ -278,14 +278,14 @@ sbr::Status Modeler::setFireSpreadConditions(const FireSpreadConditions& conditi
   });
   if (std::adjacent_find(neighbors.begin(), neighbors.end()) != neighbors.end() ||
       (!neighbors.empty() && neighbors.back() >= geometry->vertices.size()) || onRoad)
-    return Status::failure("道路と重ならない隣地境界を選んでください");
+    return Status::failure("道路と重ならない隣地境界を選びます");
   if (conditions.parallelRoad &&
       (roads.empty() || !document_.siteRoadsOnOutline(*geometry) ||
        std::any_of(roads.begin(), roads.end(), [](const auto& r) { return !(r.second > 0); })))
-    return Status::failure("道路境界と確認した幅員を先に登録してください");
+    return Status::failure("道路境界と確認した幅員を先に登録します");
   if (!clear && (conditions.source.size() > 300 || conditions.source.find_first_not_of(" \t") == std::string::npos ||
                  conditions.source.find_first_of("\r\n") != std::string::npos))
-    return Status::failure("基準線の確認資料を1行、100字以内で入力してください");
+    return Status::failure("基準線の確認資料を1行、100字以内で入力します");
   const std::string value = clear ? std::string() : Json{{"neighbors", neighbors}, {"road", conditions.parallelRoad},
       {"source", conditions.source}, {"basis", basisRecord(*site, *geometry)}}.dump();
   if (value == attr(*outline, kAttr)) return Status::success();
@@ -335,7 +335,7 @@ FireSpreadStudy fireSpreadStudy(const Document& document, bool contours, bool op
     out.changed = true;
     out.bases.clear();
   }
-  if (out.changed) out.issue = "敷地・道路の条件が変わりました。基準線を選び直してください。";
+  if (out.changed) out.issue = "敷地・道路の条件が変わりました。基準線を選び直します。";
   else if (out.floors.empty()) out.issue = "1FL などの階レベルを登録すると、階別表示と建具の照合ができます。";
   try {
     if (contours && geometry && !out.bases.empty()) {
@@ -347,14 +347,14 @@ FireSpreadStudy fireSpreadStudy(const Document& document, bool contours, bool op
     out.limits5.Nullify();
     out.band3.Nullify();
     out.band5.Nullify();
-    out.issue = "延焼ラインを描画できません。基準線と敷地の形状を確認してください。";
+    out.issue = "延焼ラインを描画できません。基準線と敷地の形状を確認します。";
   }
   if (openings) {
     try {
       reviewOpenings(document, out);
     } catch (const Standard_Failure&) {
       out.openings.clear();
-      out.issue = "開口を照合できません。開口形状と基準線を確認してください。";
+      out.issue = "開口を照合できません。開口形状と基準線を確認します。";
     }
   }
   return out;

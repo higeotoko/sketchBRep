@@ -23,17 +23,17 @@ namespace {
 // The reasons of the stretch, in Japanese (the rest through userMessage).
 QString stretchMessage(const std::string& error) {
   static const std::vector<std::pair<const char*, const char*>> table = {
-      {"the move is not along the wall's line", "壁の端が範囲に入っていますが、動かす向きが壁の線に沿っていません（壁が回ってしまいます）。壁に沿って伸縮するか、壁ごと範囲に入れて動かしてください"},
-      {"which the region leaves where it is", "壁の端が、範囲の外に残る壁とつながっています（角・T 字が外れます）。相手の壁の端も範囲に入れてください"},
-      {"joined to it where the wall would no longer be", "消える側の壁に、別の壁がつながっています。その壁の端も範囲に入れるか、縮める量を減らしてください"},
-      {"pinned to the grid", "通り芯に留めてあります。先に「通り芯から外す」をしてください"},
+      {"the move is not along the wall's line", "壁の端が範囲に入っていますが、動かす向きが壁の線に沿っていません（壁が回ってしまいます）。壁に沿って伸縮するか、壁ごと範囲に入れて動かします"},
+      {"which the region leaves where it is", "壁の端が、範囲の外に残る壁とつながっています（角・T 字が外れます）。相手の壁の端も範囲に入れます"},
+      {"joined to it where the wall would no longer be", "消える側の壁に、別の壁がつながっています。その壁の端も範囲に入れるか、縮める量を減らします"},
+      {"pinned to the grid", "通り芯に留めてあります。先に「通り芯から外す」をします"},
       {"only a move straight up or down changes a wall's height", "壁の上だけが範囲に入っています。高さは真上・真下に動かす時だけ変わります"},
       {"is no longer the wall its tool made", "形を直接変えた壁なので、長さを読めません"},
-      {"its sizes are kept by its own tool", "屋根・階段・バルコニーなどは寸法で形を作っているので、範囲で伸縮すると寸法が壊れます。丸ごと範囲に入れて動かすか、その道具で変えてください"},
-      {"cut across by the region: open it", "グループ・コンポーネントが範囲にまたがっています。開いて（ダブルクリック）中身を伸縮するか、丸ごと範囲に入れてください"},
-      {"is an arc", "円弧は伸縮しません（丸ごと動かしてください）"},
+      {"its sizes are kept by its own tool", "屋根・階段・バルコニーなどは寸法で形を作っているので、範囲で伸縮すると寸法が壊れます。丸ごと範囲に入れて動かすか、その道具で変えます"},
+      {"cut across by the region: open it", "グループ・コンポーネントが範囲にまたがっています。開いて（ダブルクリック）中身を伸縮するか、丸ごと範囲に入れます"},
+      {"is an arc", "円弧は伸縮しません（丸ごと動かします）"},
       {"a slab's corners move level only", "床の角は水平にだけ動かせます（床が傾きます）"},
-      {"was edited after it was drawn", "描いた後に変えた線なので、点を動かせません（丸ごと動かしてください）"},
+      {"was edited after it was drawn", "描いた後に変えた線なので、点を動かせません（丸ごと動かします）"},
       {"would have no length left", "長さが無くなります"},
       {"would have no height left", "高さが無くなります"},
       {"is locked", "ロックしてある物があります"},
@@ -242,7 +242,7 @@ void StretchTool::mouseRelease(const ToolEvent& e) {
 void StretchTool::applyMeasurement(const QString& text) {
   const auto d = units::parseLength(text.trimmed().toStdString());
   if (!d || !(*d > 0)) {
-    host_.reportError(QObject::tr("距離（例：455）を入れてください"));
+    host_.reportError(QObject::tr("距離（例：455）を入れます"));
     return;
   }
   // Right after a stretch: that one again at this length (the same undo step).
@@ -251,7 +251,7 @@ void StretchTool::applyMeasurement(const QString& text) {
     return;
   }
   if (!region_ || !base_ || !direction_) {
-    host_.reportError(QObject::tr("先に範囲と基点を決め、動かす向きにカーソルを向けてから距離を打ってください"));
+    host_.reportError(QObject::tr("先に範囲と基点を決め、動かす向きにカーソルを向けてから距離を打ちます"));
     return;
   }
   run(direction_->Normalized() * *d, false);

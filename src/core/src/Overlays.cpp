@@ -466,9 +466,9 @@ void permitOverlay(const Document& d, Overlay& out) {
       else if (c.state == "未入力" || c.state == "未記入" || c.state == "入力不足") grade = "未入力";
       if (grade.empty()) continue;
       OverlayItem item;
-      item.group = "段階" + std::to_string(stage);
+      item.group = "工程 " + std::to_string(stage);
       item.grading.least = grade;  // the row's state: no bound
-      item.label = "段階" + std::to_string(stage) + " " + c.item + "（" + c.state + "）";
+      item.label = "工程 " + std::to_string(stage) + " " + c.item + "（" + c.state + "）";
       item.detail = c.details;
       for (const ObjectId& id : c.targets)
         if (d.find(id)) item.targets.push_back(id);
@@ -494,15 +494,15 @@ std::string gradeFor(const OverlayGrading& g, double lowFrom, double nearMm) {
 // The guide, the thresholds in words and the legend of the kind under the overlay's bounds.
 void describe(Overlay& out) {
   if (out.kind == "permit") {
-    out.guide = "段階の残りの目安（行の状態のまま。合格とは言わない）";
-    out.thresholds = "申請の段階（permit_checks）の行の状態：規定外＝赤、要確認（未評価・未確認を含む）＝黄、未入力（未記入を含む）＝灰。それ以外の行は色を付けません";
+    out.guide = "工程の残りの目安（行の状態のまま。基準を満たすという判定ではない）";
+    out.thresholds = "申請図の工程（permit_checks）の行の状態：規定外＝赤、要確認（未評価・未確認を含む）＝黄、未入力（未記入を含む）＝灰。それ以外の行は色を付けません";
     out.legend = {{"規定外", "規定外（参考値を外れる・食い違いを含む）", overlayColor("規定外")},
                   {"要確認", "要確認（未評価・未確認を含む）", overlayColor("要確認")},
                   {"未入力", "未入力（未記入を含む）", overlayColor("未入力")}};
     return;
   }
   if (out.kind == "height") {
-    out.guide = "近さの目安（合格とは言わない）";
+    out.guide = "近さの目安（基準を満たすという判定ではない）";
     out.thresholds = "保存した高さの検討の制限面（半透明）と、部分のいちばん高い所の差。制限面を超える：赤、" + metresText(out.nearMm) +
                      " 以内で下：黄（近い）、それより下：緑、出せない・要確認：灰。近さの幅は画面で変えられます（計算は変わりません）";
     out.legend = nearLegend(out.nearMm, "制限面を超える", "近い", "離れている");
@@ -510,7 +510,7 @@ void describe(Overlay& out) {
     return;
   }
   if (out.kind == "fire") {
-    out.guide = "近さの目安（合格とは言わない）";
+    out.guide = "近さの目安（基準を満たすという判定ではない）";
     out.thresholds = "延焼のおそれのある部分（1階 3 m・2階以上 5 m の帯、半透明）と、開口から基準線までの距離（延焼の画面と同じ）。帯の中：赤、帯の外 " +
                      metresText(out.nearMm) + " 以内：黄（近い）、それより外：緑、出せない：灰";
     out.legend = nearLegend(out.nearMm, "帯の中（延焼のおそれのある部分）", "帯の外で近い", "離れている");
@@ -533,7 +533,7 @@ std::atomic<long long> runs{0}, computations{0};
 const std::vector<std::pair<std::string, std::string>>& overlayKinds() {
   static const std::vector<std::pair<std::string, std::string>> kinds{
       {"walls", "構造の余裕：壁量・四分割"}, {"columns", "構造の余裕：柱（N値・小径）"}, {"rooms", "採光・換気の余裕（室の塗り）"},
-      {"permit", "段階の残り（未入力・要確認・規定外）"}, {"height", "高さ制限の面と屋根・壁の近さ"},
+      {"permit", "工程の残り（未入力・要確認・規定外）"}, {"height", "高さ制限の面と屋根・壁の近さ"},
       {"fire", "延焼のおそれのある部分と開口の近さ"}};
   return kinds;
 }
@@ -570,7 +570,7 @@ Overlay overlayOf(const Document& document, const std::string& kind, double lowF
     return out;
   }
   // Lane perfprobe (A-2): worked out once per kind while the model is the same, kept with the document; the bounds only
-  // grade what was worked out (regradeOverlay, as a fresh overlay with them: test_visual1). 段階の残り reads the marks (its
+  // grade what was worked out (regradeOverlay, as a fresh overlay with them: test_visual1). 工程の残り reads the marks (its
   // stage 12 does), the others do not.
   const auto made = document.kept<std::shared_ptr<const Overlay>>(
       "overlay:" + kind,

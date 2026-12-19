@@ -494,7 +494,7 @@ void remake(Modeler& m, const ObjectId& room, const EarthFloorShape* shape, bool
     if (shape && !why.empty()) {
       row["status"] = "off_grid";
       row["text"] = "土間の外周が架構「" + f.name + "」の通り芯に乗っていないので、この架構の床組は抜いていません。土間の範囲を通り芯に"
-                    "合わせるか、架構の入力 earth_floors（通り芯の番号の長方形）を入れてください。";
+                    "合わせるか、架構の入力 earth_floors（通り芯の番号の長方形）を入れます。";
     }
     if (next == f.inputs.value("earth_floors", json::array())) {
       if (!row.contains("status")) {
@@ -533,11 +533,11 @@ void remake(Modeler& m, const ObjectId& room, const EarthFloorShape* shape, bool
       } else if (e.value("status", std::string()) == "modified") {
         row["status"] = "left";
         row["text"] = "基礎「" + name + "」は手で直されているので、作り直していません（土間コンクリートは入っていません）。基礎の画面で確かめてから作り直し、"
-                      "もう一度「土間にする」を実行してください。";
+                      "もう一度「土間にする」を実行します。";
       } else if (e.value("by", std::string()) == "sources" && remade.count(frame)) {
         row["status"] = "left";
         row["text"] = "基礎「" + name + "」は土台を 1 本ずつ選んで作った基礎です。架構を作り直して土台が別の物になったので、基礎の画面で土台を選び直して"
-                      "作り直し、もう一度「土間にする」を実行してください。";
+                      "作り直し、もう一度「土間にする」を実行します。";
       } else if (same && !remade.count(frame)) {
         row["status"] = "unchanged";
         row["text"] = "基礎「" + name + "」の土間は前と同じです（作り直していません）。";
@@ -553,7 +553,7 @@ void remake(Modeler& m, const ObjectId& room, const EarthFloorShape* shape, bool
           const double top = foundationTop(m.document(), id) + foundationInputs(m.document(), id).value("packing_mm", 0.0);
           if (top < 1e299 && shape->top() > top + 1.0)
             row["text"] = row["text"].get<std::string>() + "土間の上端（" + flText(shape->floorOffset) + "）が土台の下端より " + mm(shape->top() - top) +
-                          " mm 高いので、土間コンクリートが土台の横に当たります（土間の高さか基礎天端を確かめてください）。";
+                          " mm 高いので、土間コンクリートが土台の横に当たります（土間の高さか基礎天端を確かめます）。";
         }
       }
       result["foundations"].push_back(row);
@@ -596,7 +596,7 @@ std::vector<EarthFloorShape> earthFloorsIn(const Document& document) {
 Result<std::string> makeEarthFloor(Modeler& m, const std::string& argsJson) {
   using R = Result<std::string>;
   const json a = json::parse(argsJson, nullptr, false);
-  if (!a.is_object() || !a.contains("room") || !a.at("room").is_string()) return R::failure("土間にする室（room: 室の id）を指定してください");
+  if (!a.is_object() || !a.contains("room") || !a.at("room").is_string()) return R::failure("土間にする室（room: 室の id）を指定します");
   for (const auto& [key, unused] : a.items()) {
     (void)unused;
     static const std::set<std::string> known = {"room", "outline", "floor_offset", "thickness", "fill", "step", "frame", "foundation"};
@@ -604,12 +604,12 @@ Result<std::string> makeEarthFloor(Modeler& m, const std::string& argsJson) {
   }
   const ObjectId roomId = a.at("room").get<std::string>();
   const Object* marker = m.document().find(roomId);
-  if (!marker || !isRoom(*marker)) return R::failure("室ツールで作った室を指定してください: " + roomId);
+  if (!marker || !isRoom(*marker)) return R::failure("室ツールで作った室を指定します: " + roomId);
   if (marker->locked) return R::failure("室「" + marker->name + "」はロックされています");
   const std::vector<RoomInfo> rooms = m.rooms();
   const RoomInfo* room = findRoom(rooms, roomId);
   if (!room || !room->closed || room->centre.size() < 3)
-    return R::failure("室「" + (room ? room->name : roomId) + "」が壁で閉じていません。壁で囲んでから土間にしてください");
+    return R::failure("室「" + (room ? room->name : roomId) + "」が壁で閉じていません。壁で囲んでから土間にします");
   if (room->at.Z() > lowestFloor(rooms) + 1.0)
     return R::failure("土間は一番下の階（地面に接する階）の室に作れます。室「" + room->name + "」は上の階です");
   const auto kept = earthFloorOf(m.document(), *marker);
@@ -633,7 +633,7 @@ Result<std::string> makeEarthFloor(Modeler& m, const std::string& argsJson) {
     if (std::abs(area2(s.outline)) < 2.0) return R::failure("土間の範囲（outline）が面になっていません");
     for (const gp_Pnt& p : s.outline)
       if (!within(room->centre, p.X(), p.Y()))
-        return R::failure("土間の範囲が室「" + room->name + "」（壁芯）の外に出ています。室の中に収めてください");
+        return R::failure("土間の範囲が室「" + room->name + "」（壁芯）の外に出ています。室の中に収めます");
     if (sameOutline(s.outline, room->centre)) s.whole = true;
   }
   for (gp_Pnt& p : s.outline) p.SetZ(0.0);
@@ -646,7 +646,7 @@ Result<std::string> makeEarthFloor(Modeler& m, const std::string& argsJson) {
   } else if (s.whole && finish.floorOffset) {
     s.floorOffset = *finish.floorOffset;
   } else {
-    return R::failure("土間の床の高さ（floor_offset：階の FL からの mm。例：-180）を指定してください");
+    return R::failure("土間の床の高さ（floor_offset：階の FL からの mm。例：-180）を指定します");
   }
   if (!std::isfinite(s.floorOffset) || s.floorOffset > 0.0 || s.floorOffset < -2000.0)
     return R::failure("土間の床の高さは FL から 0 〜 −2000 mm です（FL より上の床は土間にしません）");
@@ -747,10 +747,10 @@ Result<std::string> makeEarthFloor(Modeler& m, const std::string& argsJson) {
 Result<std::string> removeEarthFloor(Modeler& m, const std::string& argsJson) {
   using R = Result<std::string>;
   const json a = json::parse(argsJson, nullptr, false);
-  if (!a.is_object() || !a.contains("room") || !a.at("room").is_string()) return R::failure("土間を外す室（room: 室の id）を指定してください");
+  if (!a.is_object() || !a.contains("room") || !a.at("room").is_string()) return R::failure("土間を外す室（room: 室の id）を指定します");
   const ObjectId roomId = a.at("room").get<std::string>();
   const Object* marker = m.document().find(roomId);
-  if (!marker || !isRoom(*marker)) return R::failure("室ツールで作った室を指定してください: " + roomId);
+  if (!marker || !isRoom(*marker)) return R::failure("室ツールで作った室を指定します: " + roomId);
   const auto kept = earthFloorOf(m.document(), *marker);
   if (!kept) return R::failure("室「" + marker->name + "」に土間はありません");
   json result = {{"room", roomId}, {"name", kept->name}, {"notes", json::array()}};
@@ -770,7 +770,7 @@ Result<std::string> removeEarthFloor(Modeler& m, const std::string& argsJson) {
     return R::failure(e.what());
   }
   m.history().endGroup();
-  result["notes"].push_back("室の「床の高さ（FL から）」はそのままです。要らなければ室のプロパティで消してください。");
+  result["notes"].push_back("室の「床の高さ（FL から）」はそのままです。要らなければ室のプロパティで消します。");
   result["text"] = "室「" + kept->name + "」の土間を外しました。";
   return result.dump();
 }
@@ -786,20 +786,20 @@ std::string earthFloorsJson(const Document& document) {
     const RoomInfo* room = findRoom(rooms, s.room);
     if (!room || !room->closed) problems.push_back("室が壁で閉じていません（土間の範囲を確かめられません）。");
     else if (s.whole && !sameOutline(s.outline, room->centre))
-      problems.push_back("室の形が、土間にした時から変わっています。もう一度「土間にする」（make_earth_floor）で作り直してください。");
+      problems.push_back("室の形が、土間にした時から変わっています。もう一度「土間にする」（make_earth_floor）で作り直します。");
     else if (!s.whole)
       for (const gp_Pnt& p : s.outline)
         if (!within(room->centre, p.X(), p.Y())) {
-          problems.push_back("土間の範囲が室の外に出ています（壁が動いた）。もう一度「土間にする」で範囲を入れ直してください。");
+          problems.push_back("土間の範囲が室の外に出ています（壁が動いた）。もう一度「土間にする」で範囲を入れ直します。");
           break;
         }
     const int framing = framingInside(document, s);
     if (framing > 0)
       problems.push_back("土間の中に床組（大引・根太・床板・床束）が " + std::to_string(framing) +
-                         " 本残っています。もう一度「土間にする」（make_earth_floor）で架構を作り直してください。");
+                         " 本残っています。もう一度「土間にする」（make_earth_floor）で架構を作り直します。");
     const ObjectId concrete = concreteOf(document, s.room);
     if (foundation && concrete.empty())
-      problems.push_back("基礎に土間コンクリートが入っていません。もう一度「土間にする」（make_earth_floor）で基礎を作り直してください。");
+      problems.push_back("基礎に土間コンクリートが入っていません。もう一度「土間にする」（make_earth_floor）で基礎を作り直します。");
     int floors = 0;
     for (const Object& o : document.objects()) {
       const auto kind = o.attributes.find("kind");
@@ -854,7 +854,7 @@ std::vector<std::string> earthFloorIssues(const Document& document) {
     if (framingInside(document, s) > 0)
       out.push_back("室「" + room->name + "」は床の高さが " + flText(c.at("floor_offset").get<double>()) +
                     " ですが、下に床組があり、土間の形（床組を抜く・土間コンクリート・上がり框）になっていません。室のプロパティの「土間にする」"
-                    "（make_earth_floor）で土間にしてください。");
+                    "（make_earth_floor）で土間にします。");
   }
   return out;
 }

@@ -1001,8 +1001,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
   // by the app's own name for it (「Wall 27」) or its id; a name the person gave is kept.
   std::string wallWords;
   {
-    const bool ownName = !cut.wallName.empty() && !(cut.wallName.rfind("Wall ", 0) == 0 &&
-                                                   cut.wallName.find_first_not_of("0123456789", 5) == std::string::npos);
+    const bool ownName = !cut.wallName.empty() && !isAppDefaultName(cut.wallName);  // lane wording: 「壁 27」 or 「Wall 27」
     double bearing = std::atan2(cut.outward.X(), cut.outward.Y()) * 180.0 / std::acos(-1.0);
     if (document.settings().siteNorth) bearing -= document.settings().siteNorth->angle;
     bearing = std::fmod(std::fmod(bearing, 360.0) + 360.0, 360.0);
@@ -1055,7 +1054,7 @@ std::string detailDrawingsProblem(const Document& document, const DetailDrawings
   for (const ObjectId& id : drawings.kanabakariWalls) {
     const Object* o = document.find(id);
     if (!o || kindOf(*o) != "wall") return "矩計図：壁が見つかりません: " + id;
-    if (!Modeler::wallReferenceLine(document, *o)) return "矩計図：壁ツールで作ったまっすぐな壁を選んでください: " + (o->name.empty() ? id : o->name);
+    if (!Modeler::wallReferenceLine(document, *o)) return "矩計図：壁ツールで作ったまっすぐな壁を選びます: " + (o->name.empty() ? id : o->name);
     if (!seen.insert(id).second) return "矩計図：同じ壁が 2 回あります: " + (o->name.empty() ? id : o->name);
   }
   // The rooms kept before are not asked again (a room deleted since is left out when the drawings are made).

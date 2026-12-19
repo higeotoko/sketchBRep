@@ -3319,7 +3319,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   };
   const Paper* paper = nullptr;
   Sheet sheet;
-  if (crowded) sheet.notes.push_back("部材符号が混み合っています。縮尺・タグ・符号の表示を調整してください");
+  if (crowded) sheet.notes.push_back("部材符号が混み合っています。縮尺・タグ・符号の表示を調整します");
   sheet.scale = s;
   for (const Paper& p : kPapers) {
     if (spec.paper != "auto" && spec.paper != p.name) continue;

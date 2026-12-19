@@ -110,7 +110,7 @@ Result<draw::Sheet> coverSheet(const Document& document, const draw::SheetSpec& 
   for (std::size_t k = 0; k < own; ++k)
     for (const gp_Pnt2d& p : sheet.items[k].points) lowest = std::min(lowest, p.Y() / s);
   if (lowest < 10.0 + 4.0) {
-    sheet.notes.push_back("表紙の表が紙の下にはみ出します。用紙を大きくしてください");
+    sheet.notes.push_back("表紙の表が紙の下にはみ出します。用紙を大きくします");
     sheet.overflows = true;
   }
   return sheet;

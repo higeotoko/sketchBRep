@@ -54,7 +54,7 @@ void MainWindow::showBayWindowDialog(const doc::ObjectId& id, int openingIndex) 
   } else {
     const auto kind = object->attributes.find("kind");
     if (kind == object->attributes.end() || kind->second != "wall" || openingIndex < 1) {
-      reportError(tr("窓（開口）を選んでから「出窓にする」を押してください（平面で窓をクリックするか壁を選び、プロパティの開口の行の「この窓に付ける ▾」から）"));
+      reportError(tr("窓（開口）を選んでから「出窓にする」を押します（平面で窓をクリックするか壁を選び、プロパティの開口の行の「この窓に付ける ▾」から）"));
       return;
     }
     base.host = id;

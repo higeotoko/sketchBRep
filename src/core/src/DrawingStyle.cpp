@@ -19,14 +19,14 @@ std::string rgbText(int rgb) {
 Result<int> rgbFromText(const std::string& text) {
   std::string hex = text;
   if (!hex.empty() && hex.front() == '#') hex.erase(0, 1);
-  if (hex.size() != 6) return Result<int>::failure("色は #RRGGBB（例：#0000FF）で指定してください");
+  if (hex.size() != 6) return Result<int>::failure("色は #RRGGBB（例：#0000FF）で指定します");
   int value = 0;
   for (const char c : hex) {
     int d;
     if (c >= '0' && c <= '9') d = c - '0';
     else if (c >= 'a' && c <= 'f') d = c - 'a' + 10;
     else if (c >= 'A' && c <= 'F') d = c - 'A' + 10;
-    else return Result<int>::failure("色は #RRGGBB（例：#0000FF）で指定してください");
+    else return Result<int>::failure("色は #RRGGBB（例：#0000FF）で指定します");
     value = value * 16 + d;
   }
   return value;

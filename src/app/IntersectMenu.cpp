@@ -51,7 +51,7 @@ void MainWindow::addIntersectSoftenActions(QMenu* menu) {
 
 void MainWindow::intersectSelection(bool withModel) {
   if (selection_.empty()) {
-    reportError(tr("面を交差させる物を選んでください"));
+    reportError(tr("面を交差させる物を選びます"));
     return;
   }
   const auto outcome = modeler_.intersectFaces(selection_, withModel);
@@ -73,7 +73,7 @@ void MainWindow::intersectSelection(bool withModel) {
 
 void MainWindow::softenSelection(int angle) {
   if (selection_.empty()) {
-    reportError(tr("柔らかくする物を選んでください"));
+    reportError(tr("柔らかくする物を選びます"));
     return;
   }
   const auto outcome = modeler_.softenEdges(selection_, angle);
@@ -87,7 +87,7 @@ void MainWindow::softenSelection(int angle) {
 
 void MainWindow::unsoftenSelection() {
   if (selection_.empty()) {
-    reportError(tr("戻す物を選んでください"));
+    reportError(tr("戻す物を選びます"));
     return;
   }
   const auto outcome = modeler_.unsoftenEdges(selection_);

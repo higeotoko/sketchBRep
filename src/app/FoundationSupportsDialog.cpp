@@ -70,7 +70,7 @@ FoundationSupportsDialog::FoundationSupportsDialog(MainWindow* window):QDialog(w
   connect(this,&QDialog::finished,this,[this]{if(viewport_) viewport_->setInspectionMarker({});});
   auto* poll=new QTimer(this);poll->setInterval(150);connect(poll,&QTimer::timeout,this,[this]{
     if(!report_.empty() && sequence_!=window_->modeler().document().sequence()) {
-      clear();status_->setText(tr("モデルが変わりました。「モデルから再確認」で更新してください。"));
+      clear();status_->setText(tr("モデルが変わりました。「モデルから再確認」で更新します。"));
     }
   });poll->start();refresh();
 }

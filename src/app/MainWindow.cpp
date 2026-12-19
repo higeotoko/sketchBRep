@@ -829,7 +829,7 @@ void MainWindow::buildUi() {
               const Status s = modeler_.setHomeFireAlarmExemption({id}, utf8(equipment), utf8(source));
               if (!s) reportError(tr("免除を入れられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
               else setStatus(equipment.isEmpty() ? tr("警報器の免除を外しました（Ctrl+Z で戻せます）")
-                                                 : tr("警報器の免除を入れました。段階3 の「住宅用防災機器」に出ます（Ctrl+Z で戻せます）"));
+                                                 : tr("警報器の免除を入れました。工程 3 の「住宅用防災機器」に出ます（Ctrl+Z で戻せます）"));
               refreshPanels();
             });
           });
@@ -1044,7 +1044,7 @@ void MainWindow::buildUi() {
                 const auto done = key == QStringLiteral("tile_shape") ? modeler_.setRoofTiles({id}, word, std::nullopt)
                                                                       : modeler_.setRoofTiles({id}, std::nullopt, word);
                 if (!done) reportError(tr("瓦を変えられません: %1").arg(userMessage(QString::fromStdString(done.error()))));
-                else setStatus(tr("瓦の%1を変えました。申請の工程 段階6 の「瓦の留め付け（平部）」で照らします（Ctrl+Z で戻せます）")
+                else setStatus(tr("瓦の%1を変えました。申請図の工程 6 の「瓦の留め付け（平部）」で照らします（Ctrl+Z で戻せます）")
                                    .arg(key == QStringLiteral("tile_shape") ? tr("形") : tr("くぎ等の本数")));
                 refreshPanels();
                 return;
@@ -1083,7 +1083,7 @@ void MainWindow::buildUi() {
                   bool ok = false;
                   const int side = part.toInt(&ok);
                   if (!ok || side < 1) {
-                    reportError(tr("妻の辺は、1 から始まる辺の番号を「1,3」のように入れてください"));
+                    reportError(tr("妻の辺は、1 から始まる辺の番号を「1,3」のように入れます"));
                     refreshPanels();
                     return;
                   }
@@ -1096,7 +1096,7 @@ void MainWindow::buildUi() {
                   bool ok = false;
                   const int side = part.toInt(&ok);
                   if (!ok || side < 1) {
-                    reportError(tr("壁に付く辺は、1 から始まる辺の番号を「2,3」のように入れてください"));
+                    reportError(tr("壁に付く辺は、1 から始まる辺の番号を「2,3」のように入れます"));
                     refreshPanels();
                     return;
                   }
@@ -1129,7 +1129,7 @@ void MainWindow::buildUi() {
                   const int side = pair.value(0).toInt(&okSide);
                   const double value = pair.value(1).toDouble(&okValue);
                   if (pair.size() != 2 || !okSide || !okValue || side < 1) {
-                    reportError(tr("辺ごとの値は、辺の番号と値を「1:6, 3:2.5」のように入れてください（番号は 1 から）"));
+                    reportError(tr("辺ごとの値は、辺の番号と値を「1:6, 3:2.5」のように入れます（番号は 1 から）"));
                     refreshPanels();
                     return;
                   }
@@ -1635,7 +1635,7 @@ void MainWindow::buildUi() {
                   bool okay = false;
                   const double offset = QString::fromStdString(word).toDouble(&okay);
                   if (!okay) {
-                    reportError(tr("床の高さは数値（mm）で入れてください"));
+                    reportError(tr("床の高さは数値（mm）で入れます"));
                     refreshPanels();
                     return;
                   }
@@ -1694,7 +1694,10 @@ void MainWindow::buildUi() {
 void MainWindow::buildMenus() {
   // --- File
   QMenu* file = menuBar()->addMenu(tr("ファイル(&F)"));
-  file->addAction(tr("新規(&N)"), QKeySequence::New, this, &MainWindow::newDocument);
+  file->addAction(tr("新規(&N)"), QKeySequence::New, this, [this] {
+    newDocument();
+    if (currentPath_.isEmpty() && modeler_.document().objects().empty()) startNewProject(false);  // lane wording (U-11)
+  });
   file->addAction(tr("開く(&O)..."), QKeySequence::Open, this, &MainWindow::open);
   file->addAction(tr("保存(&S)"), QKeySequence::Save, this, &MainWindow::save);
   file->addAction(tr("名前を付けて保存(&A)..."), QKeySequence::SaveAs, this, &MainWindow::saveAs);
@@ -1715,7 +1718,7 @@ void MainWindow::buildMenus() {
   auto* site = file->addMenu(tr("敷地・配置図"));
   site->addAction(tr("選択した輪郭を敷地境界に指定..."), this, [this] {
     if (selection_.size() != 1) {
-      reportError(tr("敷地の閉じた折れ線か水平面を1つ選んでください"));
+      reportError(tr("敷地の閉じた折れ線か水平面を1つ選びます"));
       return;
     }
     const auto outline = selection_.front();
@@ -1742,7 +1745,7 @@ void MainWindow::buildMenus() {
   site->addAction(tr("用途地域の区分..."), this, [this] {
     const auto& boundary = modeler_.document().settings().siteBoundary;
     if (!boundary) {
-      reportError(tr("先に敷地境界を指定してください"));
+      reportError(tr("先に敷地境界を指定します"));
       return;
     }
     const doc::Object* outline = modeler_.document().find(boundary->outline);
@@ -1871,7 +1874,7 @@ void MainWindow::buildMenus() {
       if (!edge.IsNull()) byObject[el.objectId].push_back(TopoDS::Edge(edge));
     }
     if (byObject.empty()) {
-      reportError(tr("隠す辺を選択ツールで選んでください"));
+      reportError(tr("隠す辺を選択ツールで選びます"));
       return;
     }
     for (const auto& [id, edges] : byObject) {
@@ -1896,7 +1899,7 @@ void MainWindow::buildMenus() {
   edit->addAction(tr("選択を非表示"), QKeySequence(tr("Ctrl+H")), this, [this] {
     const std::vector<doc::ObjectId> ids = selection();
     if (ids.empty()) {
-      reportError(tr("隠す物を選択してください"));
+      reportError(tr("隠す物を選択します"));
       return;
     }
     const Status s = modeler_.hide(ids);
@@ -1962,7 +1965,7 @@ void MainWindow::buildMenus() {
                       [this] { activateTool(ToolId::Revolve); });
   freeform->addAction(tr("スイープ（1 つ目 = 断面、2 つ目 = パス）"), this, [this] {
     if (selection_.size() != 2) {
-      reportError(tr("断面とパスの 2 つを選択してください"));
+      reportError(tr("断面とパスの 2 つを選択します"));
       return;
     }
     auto id = modeler_.sweepObject(selection_[0], selection_[1]);
@@ -2210,7 +2213,7 @@ void MainWindow::buildMenus() {
     const QString source = QInputDialog::getText(
         this, tr("敷地の真北"), tr("確認に使った資料（測量図など）"), QLineEdit::Normal,
         previous, &ok).trimmed();
-    if (ok && source.isEmpty()) setStatus(tr("真北の確認資料を入力してください"));
+    if (ok && source.isEmpty()) setStatus(tr("真北の確認資料を入力します"));
     return ok ? source : QString();
   };
   siteNorthMenu->addAction(tr("図面の2点から設定..."), this, [this, askNorthSource] {
@@ -2388,7 +2391,7 @@ void MainWindow::buildMenus() {
       if (const auto* group = std::get_if<doc::GroupNode>(&o.recipe.base); group && group->grid) grids.push_back(o.id);
     if (grids.size() == 1) return grids.front();
     reportError(grids.empty() ? tr("通り芯がまだありません（ツール › 通り芯・レベル › 通り芯を作成...）")
-                              : tr("通り芯が %1 組あります。直す通り芯をクリックで選んでから開いてください").arg(grids.size()));
+                              : tr("通り芯が %1 組あります。直す通り芯をクリックで選んでから開きます").arg(grids.size()));
     return std::nullopt;
   };
   datums->addAction(tr("通り芯を編集（間隔・名前・本数）..."), this, [this, gridToEdit] {
@@ -2652,9 +2655,9 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
   addToolBar(Qt::TopToolBarArea, bar);
   viewMenu->addAction(bar->toggleViewAction());
   // Lane visual1 (docs/406 その 20): 重ねて見せる, in the 表示 menu and on this bar (its last button).
-  auto* overlay = viewMenu->addAction(tr("重ねて見せる（余裕の目安・段階の残り）..."), this, &MainWindow::showOverlayPanel);
+  auto* overlay = viewMenu->addAction(tr("重ねて見せる（余裕の目安・工程の残り）..."), this, &MainWindow::showOverlayPanel);
   overlay->setObjectName(QStringLiteral("overlayAction"));
-  overlay->setToolTip(tr("壁量・四分割・柱（N値・小径）の余裕と、申請の段階の残りを、3D と平面に色で重ねます（合格とは言いません）"));
+  overlay->setToolTip(tr("壁量・四分割・柱（N値・小径）の余裕と、申請図の工程の残りを、3D と平面に色で重ねます（基準を満たすという判定ではありません）"));
 
   auto* level = new QToolButton(bar);
   level->setObjectName(QStringLiteral("architecturePlanLevel"));
@@ -3353,11 +3356,11 @@ void MainWindow::showChatGptConnection() {
       "SketchBRepは標準MCPによる外部AI接続に対応しています。"
       "ただし、利用可能な操作はAIサービス、契約プラン、クライアント環境によって異なります。"
       "一部のAIサービスでは、MCPサーバーを登録できても、通常チャットからのモデル作成・編集が利用できない場合があります。"
-      "詳細は利用するAIサービスの公式ドキュメントをご確認ください。"),&dialog);
+      "詳細は利用するAIサービスの公式ドキュメントで確かめます。"),&dialog);
   availability->setWordWrap(true);layout->addWidget(availability);
   auto* help=new QLabel(tr("HTTPSの暗号化とアクセス認証は別です。CAD編集命令を受け付けるため、認証なしのインターネット公開には危険があります。"
-      "接続URLを秘密にするだけでは、十分なアクセス制御とは限りません。URLを共有せず、公開経路の認証・アクセス制御を確認してください。<br><br>"
-      "「接続を停止」または「外部 AI からの操作を許可」をOFFにすると切断します。再開後はURLを設定し直してください。"
+      "接続URLを秘密にするだけでは、十分なアクセス制御とは限りません。URLを共有せず、公開経路の認証・アクセス制御を確認します。<br><br>"
+      "「接続を停止」または「外部 AI からの操作を許可」をOFFにすると切断します。再開後はURLを設定し直します。"
       "AIの操作はCtrl+Zで取り消せます。ファイル操作の制限は従来どおりです。"
       "トンネルの起動やクライアントの登録は、この画面では自動実行しません。"),&dialog);
   help->setWordWrap(true);layout->addWidget(help);
@@ -3367,8 +3370,8 @@ void MainWindow::showChatGptConnection() {
     tunnel->setText(running?QString("ngrok http http://127.0.0.1:%1").arg(server->port()):QString());
     QString connectionUrl;
     if(!running)state->setText(tr("停止中。開始するとAI連携もONになります。"));
-    else if(base->text().trimmed().isEmpty())state->setText(tr("接続口を開始しました。必要なHTTPS到達経路を確認し、公開HTTPS URLを入力してください。"));
-    else if(!server->setPublicBase(QUrl(base->text().trimmed())))state->setText(tr("公開URLは https://ホスト名 の形で入力してください（パス・クエリなし）。"));
+    else if(base->text().trimmed().isEmpty())state->setText(tr("接続口を開始しました。必要なHTTPS到達経路を確認し、公開HTTPS URLを入力します。"));
+    else if(!server->setPublicBase(QUrl(base->text().trimmed())))state->setText(tr("公開URLは https://ホスト名 の形で入力します（パス・クエリなし）。"));
     else{connectionUrl=server->publicUrl().toString();state->setText(tr("MCPクライアント用接続URLを生成しました（受信リクエスト %1 件）。画面を閉じても接続口は動作します。").arg(server->requestsHandled()));}
     if(endpoint->text()!=connectionUrl)endpoint->setText(connectionUrl);
     copyEndpoint->setEnabled(!connectionUrl.isEmpty());
@@ -4172,7 +4175,7 @@ void MainWindow::buildAiBridge() {
     for (const auto& s : roofFit) details << tr("屋根: %1").arg(QString::fromStdString(s.value("text", std::string())));
     proposalLabel_->setToolTip(details.join(QStringLiteral("\n")));
     proposalBar_->show();
-    setStatus(tr("AI の提案を表示しています（青: 追加・変更、赤: 削除）。「適用」か「却下」を選んでください"));
+    setStatus(tr("AI の提案を表示しています（青: 追加・変更、赤: 削除）。「適用」か「却下」を選びます"));
     return json{{"state", "pending"},
                 {"revision", proposal_->revision},
                 {"added", added.size()},
@@ -4383,7 +4386,7 @@ void MainWindow::applyProposal() {
     };
     const nlohmann::json committed = result["result"]["changes"];
     if (comparable(committed) != comparable(nlohmann::json::parse(proposal_->changesJson))) {
-      setStatus(tr("AI の提案を適用しましたが、表示した内容と結果が異なります。確認してください（Ctrl+Z で元に戻せます）"));
+      setStatus(tr("AI の提案を適用しましたが、表示した内容と結果が異なります。確認します（Ctrl+Z で元に戻せます）"));
       return;
     }
     setStatus(tr("AI の提案を適用しました（Ctrl+Z で元に戻せます）"));
@@ -4918,7 +4921,7 @@ bool MainWindow::copySelection() {
   auto clip = targets.empty() ? Result<doc::Modeler::Clipboard>::failure("Nothing selected")
                               : modeler_.copyToClipboard(targets);
   if (!clip) {
-    reportError(tr("コピーする物を選択してください"));
+    reportError(tr("コピーする物を選択します"));
     return false;
   }
   clipboard_ = std::move(clip.value());
@@ -4934,7 +4937,7 @@ bool MainWindow::cutSelection() {
   // from a box takes that face only; refused, nothing changes and the
   // clipboard keeps what it had.
   if (selectedOpening()) {
-    reportError(tr("開口は切り取れません。移動ツールで動かすか、Ctrl+C でコピーしてください"));
+    reportError(tr("開口は切り取れません。移動ツールで動かすか、Ctrl+C でコピーします"));
     return false;
   }
   const std::vector<doc::DeleteTarget> targets = selectionTargets();
@@ -4957,7 +4960,7 @@ void MainWindow::paste() {
     return;
   }
   if (clipboard_.empty()) {
-    reportError(tr("貼り付ける物がありません。先にコピーしてください"));
+    reportError(tr("貼り付ける物がありません。先にコピーします"));
     return;
   }
   activateTool(ToolId::Paste);
@@ -4965,11 +4968,11 @@ void MainWindow::paste() {
 
 bool MainWindow::pasteInPlace() {
   if (copiedOpening_) {
-    reportError(tr("開口は同じ位置には貼れません。Ctrl+V で、貼る壁の位置をクリックしてください"));
+    reportError(tr("開口は同じ位置には貼れません。Ctrl+V で、貼る壁の位置をクリックします"));
     return false;
   }
   if (clipboard_.empty()) {
-    reportError(tr("貼り付ける物がありません。先にコピーしてください"));
+    reportError(tr("貼り付ける物がありません。先にコピーします"));
     return false;
   }
   auto ids = modeler_.paste(clipboard_);
@@ -5119,7 +5122,7 @@ void MainWindow::showLevelsEditDialog() {
     if (!name || name->text().trimmed().isEmpty() || !z) {
       reportError(zItem && !zItem->text().trimmed().isEmpty() && !z
                       ? tr("%1 行目の高さ「%2」は数値として読めません（例：3150、3.15m）").arg(r + 1).arg(zItem->text().trimmed())
-                      : tr("%1 行目：名前と高さを入力してください").arg(r + 1));
+                      : tr("%1 行目：名前と高さを入力します").arg(r + 1));
       return;
     }
     doc::FloorLevel level{name->data(Qt::UserRole).toString().toStdString(), name->text().trimmed().toStdString(), *z};
@@ -5269,7 +5272,7 @@ void MainWindow::showGridEditDialog(const doc::ObjectId& gridId) {
       const QTableWidgetItem* value = t->item(row, 1);
       const auto length = value ? lengthFromText(value->text()) : std::nullopt;
       if (!name || name->text().trimmed().isEmpty() || !length || (row > 0 && *length <= 0)) {
-        reportError(tr("%1 行目：名前と、正の間隔を入力してください").arg(row + 1));
+        reportError(tr("%1 行目：名前と、正の間隔を入力します").arg(row + 1));
         return false;
       }
       at = row == 0 ? *length : at + *length;
@@ -5388,7 +5391,7 @@ void MainWindow::showGridMembersDialog(const doc::ObjectId& gridId) {
   const auto b = units::parseLength(base->text().toStdString());
   const auto h = units::parseLength(height->text().toStdString());
   if (!b || !h || *h <= 0) {
-    reportError(tr("高さは正の長さで入力してください"));
+    reportError(tr("高さは正の長さで入力します"));
     return;
   }
   auto spec = [](const MemberTool::Settings& s) {
@@ -5407,7 +5410,7 @@ void MainWindow::showGridMembersDialog(const doc::ObjectId& gridId) {
   options.baseLevel = baseLevel->currentData().toString().toStdString();
   options.topLevel = topLevel->currentData().toString().toStdString();
   if (options.baseLevel.empty() != options.topLevel.empty()) {
-    reportError(tr("レベルで指定する時は、下端と上端の両方を選んでください"));
+    reportError(tr("レベルで指定する時は、下端と上端の両方を選びます"));
     return;
   }
   if (columns->isChecked()) options.columns = spec(column);
@@ -5496,7 +5499,7 @@ void MainWindow::showWallSettingsDialog() {
   const auto t = units::parseLength(thickness->text().toStdString());
   const auto h = units::parseLength(height->text().toStdString());
   if (!t || !h || *t <= 0 || *h <= 0) {
-    reportError(tr("厚さと高さは正の長さで入力してください"));
+    reportError(tr("厚さと高さは正の長さで入力します"));
     return;
   }
   WallTool::Settings next{*t, *h, justification->currentIndex() - 1};
@@ -5803,7 +5806,7 @@ bool MainWindow::showMemberSettingsDialog() {
     const auto w = units::parseLength(width->text().toStdString());
     const auto d = units::parseLength(depth->text().toStdString());
     if (!w || !d || *w <= 0 || *d <= 0) {
-      reportError(tr("幅とせいは正の長さで入力してください"));
+      reportError(tr("幅とせいは正の長さで入力します"));
       return false;
     }
     next.section = geom::Section{};
@@ -5812,7 +5815,7 @@ bool MainWindow::showMemberSettingsDialog() {
   } else if (key == QStringLiteral("circle")) {
     const auto d = units::parseLength(diameter->text().toStdString());
     if (!d || *d <= 0) {
-      reportError(tr("直径は正の長さで入力してください"));
+      reportError(tr("直径は正の長さで入力します"));
       return false;
     }
     next.section = geom::Section{};
@@ -5820,7 +5823,7 @@ bool MainWindow::showMemberSettingsDialog() {
     next.section.width = next.section.depth = *d;
   } else {
     if (!sizes->currentItem()) {
-      reportError(tr("サイズを選んでください"));
+      reportError(tr("サイズを選びます"));
       return false;
     }
     next.section = geom::findSection(sizes->currentItem()->data(Qt::UserRole).toString().toStdString())->section;
@@ -5828,12 +5831,12 @@ bool MainWindow::showMemberSettingsDialog() {
   bool ok = false;
   next.roll = roll->text().toDouble(&ok);
   if (!ok) {
-    reportError(tr("回転は角度（度）で入力してください"));
+    reportError(tr("回転は角度（度）で入力します"));
     return false;
   }
   const auto h = units::parseLength(height->text().toStdString());
   if (!h || *h <= 0) {
-    reportError(tr("柱の高さは正の長さで入力してください"));
+    reportError(tr("柱の高さは正の長さで入力します"));
     return false;
   }
   next.columnHeight = *h;
@@ -5890,7 +5893,7 @@ void MainWindow::showSlabSettingsDialog() {
   if (dialog.exec() != QDialog::Accepted) return;
   const auto t = units::parseLength(thickness->text().toStdString());
   if (!t || *t <= 0) {
-    reportError(tr("厚さは正の長さで入力してください"));
+    reportError(tr("厚さは正の長さで入力します"));
     return;
   }
   slabTool_->setThickness(*t);
@@ -5963,7 +5966,7 @@ void MainWindow::showOpeningSettingsDialog() {
   const auto h = units::parseLength(height->text().toStdString());
   const auto s = units::parseLength(sill->text().toStdString());
   if (!w || !h || !s || *w <= 0 || *h <= 0 || *s < 0) {
-    reportError(tr("幅・高さは正の長さ、腰は 0 以上で入力してください"));
+    reportError(tr("幅・高さは正の長さ、腰は 0 以上で入力します"));
     return;
   }
   OpeningTool::Settings next{*w, *h, *s};
@@ -6142,7 +6145,7 @@ bool MainWindow::setMaterialTexture(const std::string& id, const QString& path) 
 
 bool MainWindow::applyMaterialToSelection(const std::string& id) {
   if (selection_.empty()) {
-    reportError(tr("素材を割り当てる部材（または面）を選んでください"));
+    reportError(tr("素材を割り当てる部材（または面）を選びます"));
     return false;
   }
   // Faces selected: those faces; otherwise the selected objects as a whole.
@@ -6480,7 +6483,7 @@ bool MainWindow::importUnderlay(const QString& path) {
 bool MainWindow::placeOpeningsOnSelection(int count, double width, double height, double sill,
                                           std::optional<double> spacing) {
   if (selection_.size() != 1) {
-    reportError(tr("開口を入れる壁を 1 つ選んでください（面を選ぶとその面に入ります）"));
+    reportError(tr("開口を入れる壁を 1 つ選びます（面を選ぶとその面に入ります）"));
     return false;
   }
   const doc::ObjectId host = selection_.front();
@@ -6566,7 +6569,7 @@ void MainWindow::showOpeningsDialog() {
     }
   }
   if (!w || !h || !s) {
-    reportError(tr("幅・高さ・腰の高さを長さで入力してください"));
+    reportError(tr("幅・高さ・腰の高さを長さで入力します"));
     return;
   }
   placeOpeningsOnSelection(count->value(), *w, *h, *s, gap);
@@ -6580,7 +6583,7 @@ bool MainWindow::setWallTypeOfWalls(const doc::ObjectId& id, const std::string& 
     if (o && o->attributes.count("kind") && o->attributes.at("kind") == "wall") walls.push_back(s);
   }
   if (walls.empty()) {
-    reportError(tr("壁を選んでください"));
+    reportError(tr("壁を選びます"));
     return false;
   }
   const double core = wallTool_->settings().core;
@@ -6690,7 +6693,7 @@ void MainWindow::showRoofSettingsDialog() {
   const auto g = units::parseLength(gableEave->text().toStdString());
   const auto t = units::parseLength(thickness->text().toStdString());
   if (!e || !g || !t || *e < 0 || *g < 0 || *t < 1) {
-    reportError(tr("軒の出・けらばの出は 0 以上、厚さは 1 以上の長さで入力してください"));
+    reportError(tr("軒の出・けらばの出は 0 以上、厚さは 1 以上の長さで入力します"));
     return;
   }
   RoofTool::Settings next;
@@ -7014,7 +7017,7 @@ void MainWindow::showStairSettingsDialog() {
   const auto r = units::parseLength(rise->text().toStdString());
   const auto t = units::parseLength(thickness->text().toStdString());
   if (!w || !l || !r || !t || *w < 300 || *l < 50 || *r < 0 || *t < 5) {
-    reportError(tr("幅は 300 以上、蹴上の上限は 50 以上、上がる高さは 0 以上、厚さは 5 以上の長さで入力してください"));
+    reportError(tr("幅は 300 以上、蹴上の上限は 50 以上、上がる高さは 0 以上、厚さは 5 以上の長さで入力します"));
     return;
   }
   StairTool::Settings next;
@@ -7029,7 +7032,7 @@ void MainWindow::showStairSettingsDialog() {
   next.spiral = shape->currentData().toBool();
   next.sweep = sweep->value();
   if (next.spiral && !(std::abs(next.sweep) >= 90.0 && std::abs(next.sweep) <= 720.0)) {
-    reportError(tr("らせん階段の回る角度は 90〜720° にしてください"));
+    reportError(tr("らせん階段の回る角度は 90〜720° にします"));
     return;
   }
   stairTool_->setSettings(next);
@@ -7409,7 +7412,7 @@ void MainWindow::showSchedulesDialog() {
     int unreadable = 0;
     for (const doc::AreaRow& r : areas.rows) unreadable += r.unreadableWalls;
     QString text = tr("モデルから測った面積です。「壁で囲まれた面積」は、その階に立つ壁（壁ツールの壁）が囲む所の全部（室を置いていない所も含む）。"
-                      "法の床面積・延べ面積・建築面積は、下の決まりで出しました（確認申請に使う時は、特定行政庁・確認検査機関の取扱いを確かめてください）。");
+                      "法の床面積・延べ面積・建築面積は、下の決まりで出しました（確認申請に使う時は、特定行政庁・確認検査機関の取扱いを確かめます）。");
     for (const std::string& n : areas.legalNotes) text += QStringLiteral("\n") + QString::fromStdString(n);
     if (unreadable > 0) text += tr("\n形を直接変えた壁が %1 枚あり、壁として読んでいません（面積に入っていない所があるかもしれません）。").arg(unreadable);
     box->addWidget(table, 1);
@@ -7600,7 +7603,7 @@ void MainWindow::showSchedulesDialog() {
       const auto take = [this, table, which, &dialog, targets, inputRows](int row) {
         if (row < 0 || row >= static_cast<int>(targets.size()) ||
             (which == 19 && inputRows[static_cast<std::size_t>(row)] < 0)) {
-          setStatus(tr("入れる行（部位・室）を選んでください"));
+          setStatus(tr("入れる行（部位・室）を選びます"));
           return;
         }
         if (editEnvelopeRow(which == 19 ? 17 : which, which == 19 ? inputRows[static_cast<std::size_t>(row)] : row, &dialog)) {
@@ -7742,7 +7745,7 @@ bool MainWindow::assignLevelsFromText(const QString& text) {
     levels.push_back({name.toStdString(), *z});
   }
   if (levels.empty()) {
-    reportError(tr("階を 1 つ以上入力してください（例: 1F=0, 2F=3000）"));
+    reportError(tr("階を 1 つ以上入力します（例: 1F=0, 2F=3000）"));
     return false;
   }
   const auto r = modeler_.assignLevels(selection_, levels);
@@ -7765,7 +7768,7 @@ void MainWindow::showLevelsDialog() {
 
 bool MainWindow::alignSelection(int axis, int edge) {
   if (selection_.size() < 2) {
-    reportError(tr("2 つ以上選んでください（最初に選んだ物に揃えます）"));
+    reportError(tr("2 つ以上選びます（最初に選んだ物に揃えます）"));
     return false;
   }
   if (!report(modeler_.align(selection_, axis, edge))) return false;
@@ -7907,7 +7910,7 @@ void MainWindow::selectAll() {
 
 void MainWindow::groupSelection() {
   if (partOfObjectsSelected()) {
-    reportError(tr("選んだ面・辺だけをグループにすることはまだできません。オブジェクト全体を選んでください（トリプルクリック）"));
+    reportError(tr("選んだ面・辺だけをグループにすることはまだできません。オブジェクト全体を選びます（トリプルクリック）"));
     return;
   }
   auto id = modeler_.group(selection_);
@@ -7931,7 +7934,7 @@ void MainWindow::ungroupSelection() {
 
 void MainWindow::makeComponent() {
   if (partOfObjectsSelected()) {
-    reportError(tr("選んだ面・辺だけをコンポーネントにすることはまだできません。オブジェクト全体を選んでください（トリプルクリック）"));
+    reportError(tr("選んだ面・辺だけをコンポーネントにすることはまだできません。オブジェクト全体を選びます（トリプルクリック）"));
     return;
   }
   auto id = modeler_.makeComponent(selection_);
@@ -8196,7 +8199,7 @@ void MainWindow::placementAction(const std::vector<doc::ObjectId>& ids, const QS
     if (o && o->kind() == doc::ObjectKind::Instance) instances.push_back(id);
   }
   if (instances.empty()) {
-    reportError(tr("コンポーネントの配置を選んでください"));
+    reportError(tr("コンポーネントの配置を選びます"));
     return;
   }
   if (action == QStringLiteral("axes")) {
@@ -8421,7 +8424,7 @@ void MainWindow::configureDwgConverter() {
   const auto path = QFileDialog::getOpenFileName(this, tr("ODA File Converter の実行ファイルを選択"),
                                                 QSettings().value("import/odaConverter").toString());
   if (path.isEmpty()) return;
-  if (!QFileInfo(path).isExecutable()) { reportError(tr("実行ファイルを選択してください。")); return; }
+  if (!QFileInfo(path).isExecutable()) { reportError(tr("実行ファイルを選択します。")); return; }
   QSettings().setValue("import/odaConverter", path);
   setStatus(tr("DWG 変換ソフトを設定しました"));
 }
@@ -8500,7 +8503,7 @@ void MainWindow::exportFile() {
       exportIfcFile(path);
       // What was assumed or left out: shown once, so it is not missed.
       if(!lastIfcNotes_.isEmpty())
-        QMessageBox::information(this,tr("IFC の書き出し"),tr("書き出しました。\n%1\n\n次の点に注意してください。\n・%2").arg(lastIfcSummary_,lastIfcNotes_.join(QStringLiteral("\n・"))));
+        QMessageBox::information(this,tr("IFC の書き出し"),tr("書き出しました。\n%1\n\n次の点に注意します。\n・%2").arg(lastIfcSummary_,lastIfcNotes_.join(QStringLiteral("\n・"))));
       break;
     case ExchangeType::Image:exportImage(path);break;
     case ExchangeType::Dxf:case ExchangeType::Dwg:case ExchangeType::Jww:break; // not offered for export (drawings: File > 図面を書き出す)
@@ -8513,7 +8516,7 @@ void MainWindow::importDrawingFile(const QString& path) {
     if (converter.isEmpty()) {
       QMessageBox::information(this, tr("DWG の取り込み"),
           tr("DWG の取り込みには ODA File Converter の別途インストールが必要です。\n"
-             "インストール済みの場合は、次の画面で実行ファイルを選択してください。\n"
+             "インストール済みの場合は、次の画面で実行ファイルを選択します。\n"
              "公式配布元: https://www.opendesign.com/guestfiles/oda_file_converter"));
       configureDwgConverter();
       converter = QSettings().value("import/odaConverter").toString();
@@ -8561,7 +8564,7 @@ bool MainWindow::importDxfFile(const QString& path) {
     confirm.setDefaultButton(QMessageBox::No);
     auto* grouped = new QCheckBox(tr("レイヤごとにまとめる（大きな図面向け・線の形状は保持）"), &confirm);
     grouped->setChecked(report.imported > 1000);
-    grouped->setToolTip(tr("まとめるとレイヤ単位で選択・移動します。個別の線図として扱う場合はチェックを外してください。"));
+    grouped->setToolTip(tr("まとめるとレイヤ単位で選択・移動します。個別の線図として扱う場合はチェックを外します。"));
     confirm.setCheckBox(grouped);
     if (confirm.exec() != QMessageBox::Yes)
       return false;
@@ -8635,7 +8638,7 @@ void MainWindow::exportStl(const QString& path) {
   tolerance->setDecimals(3); tolerance->setRange(0.001,1000); tolerance->setValue(0.1);
   tolerance->setSuffix(tr(" mm")); tolerance->setSingleStep(0.05);
   form->addRow(tr("曲面の近似精度（小さいほど細かい）"), tolerance);
-  auto* info = new QLabel(tr("バイナリSTLで書き出します。単位はmmとして読み込んでください。\n"
+  auto* info = new QLabel(tr("バイナリSTLで書き出します。単位はmmとして読み込みます。\n"
       "線・色・テクスチャは含みません。面だけの形状には厚みがありません。"), &dialog);
   info->setWordWrap(true); form->addRow(info);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
@@ -8671,7 +8674,7 @@ void MainWindow::exportGeometry(const QString& path, GeometryFormat format) {
   form->addRow(new QLabel(selection_.empty()?tr("出力範囲：表示中のモデル全体"):
       tr("出力範囲：選択したオブジェクト %1 個").arg(selection_.size()),&settings));
   form->addRow(new QLabel(tr("正確な曲線・面・立体をmm基準で書き出します。\n"
-      "形状のみの出力です。編集履歴・名前・タグ・素材はSBR形式で保存してください。"),&settings));
+      "形状のみの出力です。編集履歴・名前・タグ・素材はSBR形式で保存します。"),&settings));
   auto* buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel,&settings);
   connect(buttons,&QDialogButtonBox::accepted,&settings,&QDialog::accept);
   connect(buttons,&QDialogButtonBox::rejected,&settings,&QDialog::reject);form->addRow(buttons);
@@ -8876,7 +8879,7 @@ void MainWindow::showSiteRoadDialog() {
   const auto& doc = modeler_.document();
   const auto& boundary = doc.settings().siteBoundary;
   if (!boundary) {
-    reportError(tr("先に敷地境界を指定してください"));
+    reportError(tr("先に敷地境界を指定します"));
     return;
   }
   const auto geometry = doc.siteBoundaryGeometry(boundary->outline);
@@ -8900,7 +8903,7 @@ void MainWindow::showSiteRoadDialog() {
     }
   }
   if (!edge) {
-    reportError(tr("敷地の外周にある道路側の辺を1本クリックして選んでください"));
+    reportError(tr("敷地の外周にある道路側の辺を1本クリックして選びます"));
     return;
   }
   // docs/369: the road already on the chosen edge (the first road or another road of a corner site).
@@ -8914,7 +8917,7 @@ void MainWindow::showSiteRoadDialog() {
   QDialog dialog(this);
   dialog.setWindowTitle(tr("道路・接道情報"));
   auto* form = new QFormLayout(&dialog);
-  form->addRow(new QLabel(tr("選んだ境界辺 %1 m。接道長は確認した値を入力してください。")
+  form->addRow(new QLabel(tr("選んだ境界辺 %1 m。接道長は確認した値を入力します。")
                              .arg((*edge)[0].Distance((*edge)[1]) / 1000.0, 0, 'f', 3)));
   // docs/369: a corner site (角地) has a road on more than one edge. With a road on another edge already, the new one is
   // added beside it (checked) or takes the first road's place (unchecked, as before).
@@ -8995,7 +8998,7 @@ void MainWindow::showSiteGroundDialog() {
   const auto& doc = modeler_.document();
   const auto& site = doc.settings().siteBoundary;
   if (!site) {
-    reportError(tr("先に敷地境界を指定してください"));
+    reportError(tr("先に敷地境界を指定します"));
     return;
   }
   const auto& previous = site->ground;
@@ -9015,12 +9018,12 @@ void MainWindow::showSiteGroundDialog() {
     }
   }
   if (outline.empty() || outline == site->outline) {
-    reportError(tr("敷地境界とは別に、建物が地面に接する閉じた輪郭を1つ選んでください"));
+    reportError(tr("敷地境界とは別に、建物が地面に接する閉じた輪郭を1つ選びます"));
     return;
   }
   const auto geometry = doc.siteBoundaryGeometry(outline);
   if (!geometry) {
-    reportError(tr("接地外周には、交差しない閉じた水平の折れ線か水平面を指定してください"));
+    reportError(tr("接地外周には、交差しない閉じた水平の折れ線か水平面を指定します"));
     return;
   }
   doc::SiteGround input{outline, {}, {}, {}};
@@ -9082,7 +9085,7 @@ void MainWindow::showSiteGroundDialog() {
     if (!status) {
       placementMessage->setText(QString::fromStdString(status.message()));
     } else if (changed) {
-      placementMessage->setText(tr("新しく選んだ建物と測点を照合してください。"));
+      placementMessage->setText(tr("新しく選んだ建物と測点を照合します。"));
     } else {
       placementMessage->setText(tr("建物を関連付けると、配置が変わったときに再照合を案内します。"));
     }
@@ -9219,7 +9222,7 @@ void MainWindow::showSiteGroundDialog() {
       bool zOk = false;
       const double z = zText.toDouble(&zOk);
       if (!zOk || !std::isfinite(z)) {
-        message->setText(tr("基準点のモデル高さは数値（mm）で入力してください。"));
+        message->setText(tr("基準点のモデル高さは数値（mm）で入力します。"));
         return;
       }
       input.datumZ = z;
@@ -9229,7 +9232,7 @@ void MainWindow::showSiteGroundDialog() {
       bool ok = false;
       const double value = table->item(i, 2)->text().trimmed().toDouble(&ok);
       if (!ok || !std::isfinite(value)) {
-        message->setText(tr("P%1 の高さを入力してください。").arg(i + 1));
+        message->setText(tr("P%1 の高さを入力します。").arg(i + 1));
         table->setCurrentCell(i, 2);
         return;
       }
@@ -9254,6 +9257,18 @@ void MainWindow::showSiteGroundDialog() {
   form->addRow(buttons);
   dialog.resize(620, 720);
   if (dialog.exec() == QDialog::Accepted) setStatus(tr("接地外周と高さを設定しました。配置図で参考平均を確認できます。"));
+}
+
+void MainWindow::startNewProject(bool wallToo) {
+  if (auto* kind = wallToo ? findChild<QComboBox*>(QStringLiteral("architectureWallType")) : nullptr) {
+    const int siding = kind->findData(QStringLiteral("exterior_siding"));
+    if (siding >= 0 && kind->currentIndex() != siding) {
+      kind->setCurrentIndex(siding);
+      emit kind->activated(siding);  // as the person's pick: the wall tool takes it (and becomes the tool)
+    }
+  }
+  activateTool(ToolId::Select);  // after the wall's pick, which turns the wall tool on
+  showPermitWorkflow();  // its list opens at 「1 敷地」
 }
 
 void MainWindow::showPermitWorkflow() {
@@ -9539,7 +9554,7 @@ void MainWindow::showProjectOutlineDialog(const QString& focusKey) {
 
 void MainWindow::showSiteHeightConditionsDialog() {
   if (!modeler_.document().settings().siteBoundary) {
-    reportError(tr("先に敷地境界を指定してください"));
+    reportError(tr("先に敷地境界を指定します"));
     return;
   }
   const auto current = doc::siteHeightConditions(modeler_.document());
@@ -9713,7 +9728,7 @@ void MainWindow::showRoadHeightPlaneDialog() {
     const double widthM = roadWidth->text().toDouble(&widthOk);
     const double gradient = slope->text().toDouble(&slopeOk);
     if (!widthOk || !slopeOk || !doc::roadHeightDatum(0, 0, widthM * 1000, gradient)) {
-      QMessageBox::information(&dialog, tr("路面と地盤から算定"), tr("先に有効な道路幅員と勾配を入力してください。"));
+      QMessageBox::information(&dialog, tr("路面と地盤から算定"), tr("先に有効な道路幅員と勾配を入力します。"));
       return;
     }
 
@@ -9735,14 +9750,14 @@ void MainWindow::showRoadHeightPlaneDialog() {
     // docs/293: the ground level worked out by the 地盤面算出表 as the first value, when it has a model height.
     if (const auto study = doc::groundLevelStudy(modeler_.document()); study.state == "算出" && study.levelZ) {
       groundZ->setText(QString::number(*study.levelZ, 'f', 0));
-      groundZ->setToolTip(tr("地盤面算出表（令2条2項）の値。確認して必要なら書き換えてください。"));
+      groundZ->setToolTip(tr("地盤面算出表（令2条2項）の値。確認して必要なら書き換えます。"));
     }
     auto* datumResult = new QLabel;
     datumResult->setObjectName(QStringLiteral("roadHeightDatumResult"));
     datumResult->setWordWrap(true);
     datumResult->setMinimumHeight(3 * datumResult->fontMetrics().lineSpacing());
     datumLayout->addWidget(datumResult);
-    auto* scope = new QLabel(tr("直線で幅と高さが一定の道路1本、地盤面の高さが一つの場合の標準算定です。地形による特例は別途確認してください。"));
+    auto* scope = new QLabel(tr("直線で幅と高さが一定の道路1本、地盤面の高さが一つの場合の標準算定です。地形による特例は別途確認します。"));
     scope->setWordWrap(true);
     datumLayout->addWidget(scope);
     auto* source = new QLabel(tr("出典　<a href='%1'>建築基準法施行令 第2条・第135条の2</a>（%2 照合）")
@@ -9761,7 +9776,7 @@ void MainWindow::showRoadHeightPlaneDialog() {
       const double road = roadZ->text().toDouble(&roadOk);
       const double ground = groundZ->text().toDouble(&groundOk);
       const auto datum = doc::roadHeightDatum(road, ground, widthM * 1000, gradient);
-      QString description = tr("道路と地盤の高さを入力してください。");
+      QString description = tr("道路と地盤の高さを入力します。");
       if (roadOk && groundOk && datum) {
         candidate = *datum;
         description = tr("地盤面 − 路面中心　%1 mm\n路面の補正　+%2 mm（採用する路面 Z %3 mm）"
@@ -9818,7 +9833,7 @@ void MainWindow::showRoadHeightPlaneDialog() {
     values->setObjectName(QStringLiteral("roadHeightTableResult"));
     values->setWordWrap(true);
     lookupLayout->addWidget(values);
-    auto* scope = new QLabel(tr("一つの用途地域内に収まる敷地の標準値です。指定区域、高層住居誘導地区、複数の用途地域にまたがる場合は個別に確認してください。"));
+    auto* scope = new QLabel(tr("一つの用途地域内に収まる敷地の標準値です。指定区域、高層住居誘導地区、複数の用途地域にまたがる場合は個別に確認します。"));
     scope->setWordWrap(true);
     lookupLayout->addWidget(scope);
     auto* source = new QLabel(tr("出典　<a href='%1'>建築基準法 別表第三</a>（%2 照合）")
@@ -9841,7 +9856,7 @@ void MainWindow::showRoadHeightPlaneDialog() {
         candidate = *row;
         description = tr("第%1項　勾配 %2　適用距離 %3 m")
                           .arg(row->item).arg(row->slope).arg(row->applicationDistanceMm / 1000);
-        if (row->hasWideRoadRule) description += tr("\n幅員12 m以上では第56条第3・4項を別に確認してください。");
+        if (row->hasWideRoadRule) description += tr("\n幅員12 m以上では第56条第3・4項を別に確認します。");
       } else if (!floorAreaLimit->text().trimmed().isEmpty()) {
         description = QString::fromStdString(row.error());
       }
@@ -9855,7 +9870,7 @@ void MainWindow::showRoadHeightPlaneDialog() {
     lookup.resize(550, 240);
     if (lookup.exec() != QDialog::Accepted || !candidate) return;
     if (doc::siteHeightConditions(modeler_.document()).zone != zone) {
-      result->setText(tr("用途地域が変わりました。別表第三を参照し直してください。"));
+      result->setText(tr("用途地域が変わりました。別表第三を参照し直します。"));
       return;
     }
     slope->setText(QString::number(candidate->slope));
@@ -9884,7 +9899,7 @@ void MainWindow::showRoadHeightPlaneDialog() {
                           QMessageBox::NoButton, &dialog);
     candidate.setObjectName(QStringLiteral("roadSetbackCandidateDialog"));
     candidate.setTextFormat(Qt::PlainText);
-    candidate.setInformativeText(tr("選択した部材の形状をすべて測りました。地下部分など、算定から除く部分が選択に含まれていないか確認してください。"));
+    candidate.setInformativeText(tr("選択した部材の形状をすべて測りました。地下部分など、算定から除く部分が選択に含まれていないか確認します。"));
     auto* use = candidate.addButton(tr("この値を使う"), QMessageBox::AcceptRole);
     auto* cancel = candidate.addButton(tr("戻る"), QMessageBox::RejectRole);
     candidate.setDefaultButton(cancel);
@@ -9892,7 +9907,7 @@ void MainWindow::showRoadHeightPlaneDialog() {
     if (candidate.clickedButton() != use) return;
     if (modeler_.document().sequence() != sequence) {
       invalidate();
-      result->setText(tr("モデルが変わりました。後退距離を採寸し直してください。"));
+      result->setText(tr("モデルが変わりました。後退距離を採寸し直します。"));
       return;
     }
     setback->setText(metres);
@@ -9904,14 +9919,14 @@ void MainWindow::showRoadHeightPlaneDialog() {
     const double edgeHeight = height->text().toDouble(&heightOk);
     const double gradient = slope->text().toDouble(&slopeOk);
     if (!heightOk || !slopeOk) {
-      result->setText(tr("高さと勾配を数値で入力してください。"));
+      result->setText(tr("高さと勾配を数値で入力します。"));
       return;
     }
     if (datumWidthAndSlope) {
       bool widthOk = false;
       const double widthM = roadWidth->text().toDouble(&widthOk);
       if (!widthOk || widthM != datumWidthAndSlope->first || gradient != datumWidthAndSlope->second) {
-        result->setText(tr("道路幅員または勾配が変わりました。「路面と地盤から算定」で高さを見直してください。"));
+        result->setText(tr("道路幅員または勾配が変わりました。「路面と地盤から算定」で高さを見直します。"));
         return;
       }
     }
@@ -9922,7 +9937,7 @@ void MainWindow::showRoadHeightPlaneDialog() {
       const double widthM = roadWidth->text().toDouble(&widthOk);
       const double distanceM = applicationDistance->text().toDouble(&distanceOk);
       if (!widthOk || !distanceOk) {
-        result->setText(tr("採用する道路幅員と適用距離を両方入力してください。"));
+        result->setText(tr("採用する道路幅員と適用距離を両方入力します。"));
         return;
       }
       if (adoptedTableValues && adoptedTableValues->hasWideRoadRule && widthM >= 12) {
@@ -9930,19 +9945,19 @@ void MainWindow::showRoadHeightPlaneDialog() {
         return;
       }
       if (adoptedTableValues && doc::siteHeightConditions(modeler_.document()).zone != adoptedZone) {
-        result->setText(tr("用途地域が変わりました。別表第三を参照し直してください。"));
+        result->setText(tr("用途地域が変わりました。別表第三を参照し直します。"));
         return;
       }
       bool setbackOk = !hasSetback;
       const double setbackM = hasSetback ? setback->text().toDouble(&setbackOk) : 0;
       if (!setbackOk) {
-        result->setText(tr("建物の後退距離を数値で入力してください。"));
+        result->setText(tr("建物の後退距離を数値で入力します。"));
         return;
       }
       range = doc::RoadHeightPlaneRange{widthM * 1000, distanceM * 1000, setbackM * 1000};
     }
     if (measuredAt && *measuredAt != modeler_.document().sequence()) {
-      result->setText(tr("モデルが変わりました。後退距離を採寸し直してください。"));
+      result->setText(tr("モデルが変わりました。後退距離を採寸し直します。"));
       return;
     }
     const auto comparison = doc::compareRoadHeightPlane(modeler_.document(), selectedIds, edgeHeight, gradient, range);
@@ -9993,7 +10008,7 @@ void MainWindow::showRoadHeightPlaneDialog() {
   connect(locate, &QPushButton::clicked, &dialog, [&] {
     if (comparedAt != modeler_.document().sequence()) {
       invalidate();
-      result->setText(tr("モデルが変わりました。もう一度試算してください。"));
+      result->setText(tr("モデルが変わりました。もう一度試算します。"));
       return;
     }
     if (const auto* item = table->item(table->currentRow(), 0)) {
@@ -10174,7 +10189,7 @@ void MainWindow::editFireSpreadConditions() {
   const auto& document = modeler_.document();
   const auto& site = document.settings().siteBoundary;
   if (!site) {
-    reportError(tr("先に敷地境界を登録してください。"));
+    reportError(tr("先に敷地境界を登録します。"));
     return;
   }
   const auto geometry = document.siteBoundaryGeometry(site->outline);
@@ -10216,7 +10231,7 @@ void MainWindow::editFireSpreadConditions() {
   layout->addWidget(error);
   const auto save = [&](bool reset) {
     if (sequence != document.sequence()) {
-      error->setText(tr("モデルが変わりました。この画面を開き直してください。"));
+      error->setText(tr("モデルが変わりました。この画面を開き直します。"));
       return;
     }
     doc::FireSpreadConditions conditions;
@@ -10226,7 +10241,7 @@ void MainWindow::editFireSpreadConditions() {
       conditions.parallelRoad = parallelRoad->isChecked();
       conditions.source = source->text().trimmed().toStdString();
       if (conditions.neighbors.empty() && !conditions.parallelRoad) {
-        error->setText(tr("延焼距離を測る基準線を選んでください。"));
+        error->setText(tr("延焼距離を測る基準線を選びます。"));
         return;
       }
     }
@@ -10441,7 +10456,7 @@ void MainWindow::showBoundaryHeightDialog(BoundaryHeightStudy study) {
     // docs/293: the ground level of the 地盤面算出表 first, when it has a model height.
     if (const auto study = doc::groundLevelStudy(document); study.state == "算出" && study.levelZ) {
       ground->setText(QString::number(*study.levelZ, 'f', 0));
-      ground->setToolTip(tr("地盤面算出表（令2条2項）の値。確認して必要なら書き換えてください。"));
+      ground->setToolTip(tr("地盤面算出表（令2条2項）の値。確認して必要なら書き換えます。"));
     }
   }
   auto* roadConfirmed = new QCheckBox(tr("登録道路の幅員と、単独で両側が平行な道路であることを確認した"), &dialog);
@@ -10484,7 +10499,7 @@ void MainWindow::showBoundaryHeightDialog(BoundaryHeightStudy study) {
   compare->setObjectName(district ? QStringLiteral("compareHeightDistrictParts")
                                  : north ? QStringLiteral("compareNorthHeightParts") : QStringLiteral("compareNeighborHeightParts"));
   compare->setEnabled(!selectedIds.empty());
-  if (selectedIds.empty()) compare->setToolTip(tr("モデルで部材を選んでから、この画面を開いてください。"));
+  if (selectedIds.empty()) compare->setToolTip(tr("モデルで部材を選んでから、この画面を開きます。"));
   auto* show = buttons->addButton(tr("3Dで見る"), QDialogButtonBox::ActionRole);
   show->setObjectName(QStringLiteral("showNeighborHeight"));
   layout->addWidget(buttons);
@@ -10502,7 +10517,7 @@ void MainWindow::showBoundaryHeightDialog(BoundaryHeightStudy study) {
   const auto runStudy = [&](bool preview3d) {
     error->clear();
     if (document.sequence() != sequence) {
-      error->setText(tr("モデルが変わりました。画面を開き直してください。"));
+      error->setText(tr("モデルが変わりました。画面を開き直します。"));
       return;
     }
     bool groundOk = false, baseOk = false, slopeOk = false;
@@ -10510,8 +10525,8 @@ void MainWindow::showBoundaryHeightDialog(BoundaryHeightStudy study) {
     const double baseM = base->text().toDouble(&baseOk);
     const double gradient = slope->text().toDouble(&slopeOk);
     if (!groundOk || (!district && (!baseOk || !slopeOk))) {
-      error->setText(district ? tr("地盤面のモデルZを mm で入力してください。")
-                              : tr("地盤面・立上り・勾配を数値で入力してください。"));
+      error->setText(district ? tr("地盤面のモデルZを mm で入力します。")
+                              : tr("地盤面・立上り・勾配を数値で入力します。"));
       return;
     }
     const auto selectedEdges = checkedHeightBoundaries(*geometry, edges);
@@ -10719,7 +10734,7 @@ void MainWindow::showCombinedHeightDialog() {
   auto* roadSetback = field(roadForm, tr("建物後退（m）"), QStringLiteral("combinedRoadSetback"));
   roadSetback->setText(QStringLiteral("0"));
   if (road && site->road->widthMm > 0) roadWidth->setText(QString::number(site->road->widthMm / 1000, 'g', 12));
-  if (!road) roadBox->setToolTip(tr("工程1で道路辺を登録してください。"));
+  if (!road) roadBox->setToolTip(tr("工程1で道路辺を登録します。"));
 
   auto* neighborBox = group(tr("隣地斜線"), QStringLiteral("combinedNeighborRule"), 0, 1);
   auto* neighborForm = new QFormLayout(neighborBox);
@@ -10737,7 +10752,7 @@ void MainWindow::showCombinedHeightDialog() {
   northRise->addItem(tr("5 m"), 5000);
   northRise->addItem(tr("10 m"), 10000);
   northForm->addRow(tr("採用する立上り"), northRise);
-  northForm->addRow(new QLabel(trueNorth ? tr("登録真北：図面の上から %1").arg(QString::fromStdString(units::formatBearing(trueNorth->angle))) : tr("工程1で真北を登録してください。")));
+  northForm->addRow(new QLabel(trueNorth ? tr("登録真北：図面の上から %1").arg(QString::fromStdString(units::formatBearing(trueNorth->angle))) : tr("工程1で真北を登録します。")));
 
   auto* districtBox = group(tr("高度地区（地域のデータ）"), QStringLiteral("combinedDistrictRule"), 1, 1);  // docs/391
   auto* districtForm = new QFormLayout(districtBox);
@@ -10745,7 +10760,7 @@ void MainWindow::showCombinedHeightDialog() {
       ? QString::fromStdString(districtRule->regionName + " " + districtRule->name) +
             (districtRule->heightCapMm > 0 ? tr("　最高高さ %1 m").arg(districtRule->heightCapMm / 1000) : tr("　最高高さ なし")) +
             (districtRule->slant.empty() ? QString() : tr("\n北側斜線 %1").arg(QString::fromStdString(doc::slantText(districtRule->slant))))
-      : tr("「高さ制限の条件」で地区を登録してください。"));
+      : tr("「高さ制限の条件」で地区を登録します。"));
   districtLabel->setWordWrap(true);
   districtForm->addRow(districtLabel);
   auto* districtRoad = new QCheckBox(tr("登録道路は単独で両側が平行と確認済み"));
@@ -10806,8 +10821,8 @@ void MainWindow::showCombinedHeightDialog() {
     intro->setText(draft && draft->sequence == sequence
         ? tr("前回の入力を表示しています。確認した条件で再試算できます。")
         : !draft && studyStatus.state == doc::HeightStudyState::RoadChanged
-        ? tr("道路の条件が変わりました。前回の入力に今の道路1 の幅員を入れて表示しています。後退距離・道路斜線の高さなども確かめて「合成面を3Dで見る」で保存し直してください。")
-        : tr("前回の入力を表示しています。建物の後退距離などを確認してから再試算してください。"));
+        ? tr("道路の条件が変わりました。前回の入力に今の道路1 の幅員を入れて表示しています。後退距離・道路斜線の高さなども確かめて「合成面を3Dで見る」で保存し直します。")
+        : tr("前回の入力を表示しています。建物の後退距離などを確認してから再試算します。"));
   }
   updateBoundaries();
 
@@ -10825,13 +10840,13 @@ void MainWindow::showCombinedHeightDialog() {
   compare->setObjectName(QStringLiteral("compareCombinedHeight"));
   const auto selectedIds = selection_;
   compare->setEnabled(!selectedIds.empty());
-  if (selectedIds.empty()) compare->setToolTip(tr("先にモデルで屋根や壁などを選択してください。"));
+  if (selectedIds.empty()) compare->setToolTip(tr("先にモデルで屋根や壁などを選択します。"));
   layout->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   const auto readStudy = [&]() -> std::optional<doc::HeightLimitStudy> {
     feedback->clear();
     if (document.sequence() != sequence) {
-      feedback->setText(tr("モデルが変わりました。画面を開き直してください。"));
+      feedback->setText(tr("モデルが変わりました。画面を開き直します。"));
       return std::nullopt;
     }
     doc::HeightLimitStudy study;
@@ -10849,12 +10864,12 @@ void MainWindow::showCombinedHeightDialog() {
     if (neighborBox->isChecked())
       study.neighbor = doc::HeightLimitStudy::Neighbor{number(neighborRise) * 1000, number(neighborSlope)};
     if (!numeric) {
-      feedback->setText(tr("チェックした制限の空欄に数値を入れてください。"));
+      feedback->setText(tr("チェックした制限の空欄に数値を入れます。"));
       return std::nullopt;
     }
     if (northBox->isChecked()) {
       if (northRise->currentIndex() == 0) {
-        feedback->setText(tr("北側斜線の立上りを選んでください。"));
+        feedback->setText(tr("北側斜線の立上りを選びます。"));
         return std::nullopt;
       }
       study.northRiseMm = northRise->currentData().toDouble();
@@ -10974,7 +10989,7 @@ void MainWindow::showCombinedHeightDialog() {
       if (destination.exec() != QDialog::Accepted || destination.selectedFiles().isEmpty()) return;
       const QString path = destination.selectedFiles().front();
       if (document.sequence() != sequence) {
-        savedStatus->setText(tr("モデルが変わりました。再試算してください。"));
+        savedStatus->setText(tr("モデルが変わりました。再試算します。"));
         return;
       }
       QSaveFile output(path);
@@ -11002,7 +11017,7 @@ void MainWindow::showCombinedHeightDialog() {
     resultLayout->addLayout(drawingInputs);
     connect(evidence, &QPushButton::clicked, &results, [&] {
       if (table->currentRow() < 0 || document.sequence() != sequence) {
-        savedStatus->setText(tr("モデルが変わりました。再試算してください。"));
+        savedStatus->setText(tr("モデルが変わりました。再試算します。"));
         return;
       }
       std::optional<double> roadSurface;
@@ -11010,7 +11025,7 @@ void MainWindow::showCombinedHeightDialog() {
         bool valid = false;
         roadSurface = roadDisplay->text().toDouble(&valid);
         if (!valid || !std::isfinite(*roadSurface)) {
-          savedStatus->setText(tr("断面に示す路面Zを確認してください。"));
+          savedStatus->setText(tr("断面に示す路面Zを確認します。"));
           return;
         }
       }
@@ -11077,7 +11092,7 @@ void MainWindow::showCombinedHeightDialog() {
       auto* sheetStatus = new QLabel;
       sheetStatus->setWordWrap(true);
       if (std::any_of(pages.begin(), pages.end(), [](const auto& page) { return !page.notes.empty(); }))
-        sheetStatus->setText(tr("図面の注意があります。用紙内の表示をご確認ください。"));
+        sheetStatus->setText(tr("図面の注意があります。用紙内の表示を確かめます。"));
       sheetLayout->addWidget(sheetStatus);
       auto* actions = new QDialogButtonBox(QDialogButtonBox::Close);
       auto* pdf = actions->addButton(tr("PDFに保存…"), QDialogButtonBox::ActionRole);
@@ -11098,7 +11113,7 @@ void MainWindow::showCombinedHeightDialog() {
       });
       connect(attach, &QPushButton::clicked, &sheets, [&] {
         if (!combinedHeightDraft_ || document.sequence() != sequence) {
-          sheetStatus->setText(tr("モデルが変わりました。再試算してください。"));
+          sheetStatus->setText(tr("モデルが変わりました。再試算します。"));
           return;
         }
         combinedHeightDraft_->evidence = report.value();
@@ -11118,7 +11133,7 @@ void MainWindow::showCombinedHeightDialog() {
     results.resize(640, 275);
     if (results.exec() != QDialog::Accepted || table->currentRow() < 0) return;
     if (document.sequence() != sequence) {
-      feedback->setText(tr("モデルが変わりました。画面を開き直してください。"));
+      feedback->setText(tr("モデルが変わりました。画面を開き直します。"));
       return;
     }
     setSelection({rows[static_cast<std::size_t>(table->currentRow())].id});
@@ -11139,7 +11154,7 @@ void MainWindow::showCombinedHeightDialog() {
 void MainWindow::showEnergyRouteDialog() {
   const auto& boundary = modeler_.document().settings().siteBoundary;
   if (!boundary) {
-    reportError(tr("先に敷地境界を指定してください（地域の区分は敷地に持たせます）"));
+    reportError(tr("先に敷地境界を指定します（地域の区分は敷地に持たせます）"));
     return;
   }
   const doc::Object* outline = modeler_.document().find(boundary->outline);
@@ -11211,7 +11226,7 @@ void MainWindow::showVicinityMapDialog() {
   auto* layout = new QVBoxLayout(&dialog);
   auto* note = new QLabel(tr("図面一式を書き出す時に、この位置の国土地理院の地図タイル（地理院タイル）を取って付近見取図にします。"
                              "敷地の位置が国土地理院のサーバーに送られます。取ったタイルはこの PC に残します。\n"
-                             "標準地図・淡色地図は基本測量成果です。図面として使う時の申請の要否は、国土地理院「地図の利用手続」で確かめてください。"));
+                             "標準地図・淡色地図は基本測量成果です。図面として使う時の申請の要否は、国土地理院「地図の利用手続」で確かめます。"));
   note->setWordWrap(true);
   layout->addWidget(note);
   const auto current = doc::vicinityMapOf(modeler_.document());
@@ -11485,7 +11500,7 @@ void MainWindow::showInsulationDialog() {
       ids.push_back(id);
   }
   if (ids.empty()) {
-    reportError(tr("断熱を入れる壁・床・屋根・天井・基礎の立上りを選んでください"));
+    reportError(tr("断熱を入れる壁・床・屋根・天井・基礎の立上りを選びます"));
     return;
   }
   nlohmann::json now = nlohmann::json::object();
@@ -11919,7 +11934,7 @@ void MainWindow::connectOpeningNoFitting() {
       if (index < 1) return;
       const Status s = modeler_.setOpeningNoFitting(id, {static_cast<std::size_t>(index)}, noFitting);
       if (!s) reportError(tr("建具なしを変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
-      else setStatus(noFitting ? tr("開口 %1 を建具なしと決めました（申請の段階3 の要確認から外れます。Ctrl+Z で戻せます）").arg(index)
+      else setStatus(noFitting ? tr("開口 %1 を建具なしと決めました（申請図の工程 3 の要確認から外れます。Ctrl+Z で戻せます）").arg(index)
                                : tr("開口 %1 の建具なしの印を外しました").arg(index));
       refreshPanels();
     });

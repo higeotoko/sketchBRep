@@ -55,8 +55,8 @@ WorkGrid parseWorkGrid(const std::string& text) {
 
 std::string workGridProblem(const WorkGrid& g) {
   if (!std::isfinite(g.pitch) || g.pitch < kWorkGridMinPitch || g.pitch > kWorkGridMaxPitch)
-    return "グリッドのピッチは 10〜100000 mm で指定してください";
-  if (!std::isfinite(g.axisAngle) || std::abs(g.axisAngle) > 360.0) return "作業軸の角度は -360〜360 度で指定してください";
+    return "グリッドのピッチは 10〜100000 mm で指定します";
+  if (!std::isfinite(g.axisAngle) || std::abs(g.axisAngle) > 360.0) return "作業軸の角度は -360〜360 度で指定します";
   if (!std::isfinite(g.originX) || !std::isfinite(g.originY) || std::abs(g.originX) > 1e7 || std::abs(g.originY) > 1e7)
     return "作業軸の原点が遠すぎます";
   return {};

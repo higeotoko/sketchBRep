@@ -40,7 +40,7 @@ namespace sbr::doc {
 
 class Document;
 
-inline constexpr const char* kOverlayGuide = "余裕の目安（合格とは言わない）";
+inline constexpr const char* kOverlayGuide = "余裕の目安（基準を満たすという判定ではない）";
 
 struct OverlayLegendRow {
   std::string grade;  // ample / low / short / unknown; permit: 未入力 / 要確認 / 規定外
@@ -61,9 +61,9 @@ struct OverlayGrading {
 };
 
 struct OverlayItem {
-  std::string group;  // 壁量 / 四分割 / N値 / 柱の小径 / 段階1 …
+  std::string group;  // 壁量 / 四分割 / N値 / 柱の小径 / 工程 1 …
   std::string grade;
-  std::string label;   // the row's short name (「1F X 方向」「柱 X 1,820 Y 3,640」「段階3 開口」)
+  std::string label;   // the row's short name (「1F X 方向」「柱 X 1,820 Y 3,640」「工程 3 開口」)
   std::string detail;  // the figures and the basis, or what is missing
   std::optional<double> usage;  // 必要 ÷ 今
   std::vector<ObjectId> targets;                 // the model's objects it colours

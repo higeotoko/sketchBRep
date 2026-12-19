@@ -65,7 +65,7 @@ class Visual1Gui : public QObject {
       panel->setKind(k);
       QApplication::processEvents();
       QVERIFY2(table->rowCount() > 0, k);
-      QVERIFY(guide->text().contains(QStringLiteral("合格とは言わない")));
+      QVERIFY(guide->text().contains(QStringLiteral("基準を満たすという判定ではない")));
       QVERIFY(!thresholds->text().isEmpty());
       QVERIFY2(w.viewport().overlayShapeCount() > 0, k);
       for (int r = 0; r < table->rowCount(); ++r)  // a row without a usage shows 「—」 (it was garbled)

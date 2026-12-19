@@ -178,7 +178,7 @@ Status setVentilationCalc(Modeler& modeler, const ObjectId& room, const Ventilat
   const RoomRow* mine = nullptr;
   for (const RoomRow& r : schedule.rows)
     if (r.id == room) mine = &r;
-  if (!mine) return Status::failure("室ツールで作った室を選んでください");
+  if (!mine) return Status::failure("室ツールで作った室を選びます");
   if (const Object* o = document.find(room); o && o->locked) return Status::failure("室がロックされています");
   // Checked as read back, so what is kept always reads.
   const std::string text = calc.fans.empty() ? std::string() : ventilationCalcJson(calc);

@@ -58,7 +58,7 @@ struct OpeningRow {
   // smallfix5: why it gives no daylight (法 28 条 1 項: 採光のための窓その他の開口部), from its product: a door whose
   // product has no glass (LIXIL 「採光なし」). Empty: a candidate as before (a door without a product stays one).
   std::string noDaylight;
-  // Lane smallfix8 (docs/444): decided to have no fitting (建具なし, Modeler::setOpeningNoFitting): not "要確認" at 段階3.
+  // Lane smallfix8 (docs/444): decided to have no fitting (建具なし, Modeler::setOpeningNoFitting): not "要確認" at 工程 3.
   bool noFitting = false;
 };
 
@@ -563,7 +563,7 @@ struct SitePlanTitle {
   std::string title;
   bool study = true;
   std::string reason;
-  std::vector<std::string> blocking;  // "段階1 敷地境界（未入力）" ...
+  std::vector<std::string> blocking;  // "工程 1 敷地境界（未入力）" ...
 };
 SitePlanTitle sitePlanTitle(const Document& document);
 // The same from the rows of stage 1 and stage 10 as given.
@@ -962,7 +962,7 @@ std::string permitArea(double mm2, bool unit = true);
 double permitTotalFloorArea(const struct AreaTable& areas);
 // Lane hlast (docs/406 その 15 の 2, 例題H の 3 回目の比べ 見12): the same, by the project's choice of how the figures are cut
 // (doc::DrawingChoices::areaRounding: 切り捨て, the default, or 四捨五入), for every paper that writes an area (計画概要・面積の
-// 表・求積図・室の表・外壁の構成・小屋裏物置・壁量の表の注・段階の字). The value in m² as written, and the rule's words.
+// 表・求積図・室の表・外壁の構成・小屋裏物置・壁量の表の注・工程の字). The value in m² as written, and the rule's words.
 double permitAreaValue(const Document& document, double mm2);
 std::string permitArea(const Document& document, double mm2, bool unit = true);
 double permitTotalFloorArea(const Document& document, const struct AreaTable& areas);

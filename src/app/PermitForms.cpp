@@ -838,18 +838,18 @@ void showPermitForms(const doc::Document& document, QWidget* parent, const std::
       transfer = collect(document, quantities->isChecked());
       quantities->setEnabled(transfer.newBuilding);
       refresh();
-      QMessageBox::information(&dialog, tr("モデルが変更されました"), tr("転記内容を更新しました。もう一度書き出してください。"));
+      QMessageBox::information(&dialog, tr("モデルが変更されました"), tr("転記内容を更新しました。もう一度書き出します。"));
       return;
     }
     const auto& data = draft.docx;
     QSaveFile file(path);
     if (data.isEmpty() || !file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit()) {
-      QMessageBox::warning(&dialog, tr("Word様式の保存"), tr("保存できませんでした。保存先とファイルの使用状況を確認してください。"));
+      QMessageBox::warning(&dialog, tr("Word様式の保存"), tr("保存できませんでした。保存先とファイルの使用状況を確認します。"));
       return;
     }
     QString status = tr("Word様式を保存しました。");
-    if (wantMap && !draft.hasVicinityMap) status += tr("\n付近見取図の地図を読み込めませんでした。Wordで追加してください。");
-    if (wantSite && !draft.hasSitePlan) status += tr("\n配置図を作成できませんでした。Wordで追加してください。");
+    if (wantMap && !draft.hasVicinityMap) status += tr("\n付近見取図の地図を読み込めませんでした。Wordで追加します。");
+    if (wantSite && !draft.hasSitePlan) status += tr("\n配置図を作成できませんでした。Wordで追加します。");
     QMessageBox::information(&dialog, tr("Word様式の保存"), status);
   });
   dialog.exec();

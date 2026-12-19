@@ -312,7 +312,8 @@ TEST_F(Rooms, WallsAndSlabsOverAFaceLeaveItAlone) {
     const json wall = ok("get_object", {{"id", id}});
     // As drawn (a rectangle; smallfix5: mitred by default, the rectangle less its corners), never cut by the face.
     const std::string history = wall["history"].get<std::string>();
-    EXPECT_TRUE(history.rfind("Rectangle", 0) == 0 || history.rfind("Subtract (Wall", 0) == 0) << wall.dump();
+    EXPECT_TRUE(history.rfind("Rectangle", 0) == 0 || history.rfind("Subtract (Wall", 0) == 0 ||
+                history.rfind("Subtract (壁", 0) == 0) << wall.dump();
   }
   // The site face is the one that was drawn, whole, and nothing else became a face.
   const json after = ok("get_object", {{"id", site}});

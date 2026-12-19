@@ -55,7 +55,7 @@ class SafeApplication : public QApplication {
       reporting_ = true;
       QMessageBox::warning(nullptr, QStringLiteral("SketchBRep"),
                            QObject::tr("操作中に内部エラーが起きました（%1）。モデルはそのままです。"
-                                       "念のため保存してください。").arg(failure));
+                                       "念のため保存します。").arg(failure));
       reporting_ = false;
     }
     return false;
@@ -107,6 +107,7 @@ int main(int argc, char** argv) {
   if (args.size() > 1) {
     window.openFile(args.at(1));
   } else {
+    window.startNewProject();  // lane wording (U-11): the selection tool, a timber wall, 申請図の工程 at 「1 敷地」
     // Work left by a session that did not end normally. Asked once the event loop runs (docs/316): asked
     // before it, the window closed while the question was open (the AI's ファイル/終了) left a process with
     // no window, as the loop then never saw the last window close.

@@ -571,7 +571,7 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
             const bool fits = length <= longest + tol;
             emit("COM-03", ids, fits ? "pass" : "fail", fits ? "long_member_within_choices" : "long_member_required",
                  fits ? "継がない部材です。定尺の選択肢にある長い一本材で取れます（継手は置きません）"
-                      : "継がない部材ですが、定尺の選択肢のどれより長い一本材が要ります。手に入る長さを確かめてください",
+                      : "継がない部材ですが、定尺の選択肢のどれより長い一本材が要ります。手に入る長さを確かめます",
                  {{"length", length}, {"unit", "mm"}},
                  {{"stock_length", stock},
                   {"longest_choice", longest},
@@ -616,7 +616,7 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
               status = "not_evaluated";
               reason = "joint_specification_missing";
               message = "指定定尺を超えています" + told +
-                        "。継手の形・緊結（令47条1項）を選ぶまで未評価です（目印だけでは合格にしません。属性パネルの「継手の形・緊結」、AI は set_frame_joints）";
+                        "。継手の形・緊結（令47条1項）を選ぶまで未評価です（目印だけでは満たした扱いにしません。属性パネルの「継手の形・緊結」、AI は set_frame_joints）";
               if (chosen) {
                 measured["joint_spec"] = chosen->input.value("spec", std::string());
                 measured["joint_spec_from"] = chosen->where;
@@ -689,7 +689,7 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
         const auto* grid = gridFor(m);
         if (!m.recipe || m.edited || !grid || f == manifests.end() || !f->second.is_object() ||
             !f->second.contains("allocation") || !f->second.at("allocation").contains(m.object->id))
-          missing("MOD-02", m, "割付の設計位置の記録がありません。段階3以降に生成した架構が対象です");
+          missing("MOD-02", m, "割付の設計位置の記録がありません。工程 3 以降に生成した架構が対象です");
         else if (std::abs(d.worldTransform(*grid).ScaleFactor() - 1) > 1e-7 ||
                  std::abs(d.worldTransform(*grid).Value(3, 3) - 1) > 1e-7)
           missing("MOD-02", m, "水平・等倍の通り芯以外は未対応です");
@@ -820,7 +820,7 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
                   // longer than the span inside it: not a verge's run-out but a beam reaching out; its section decides
                   const bool reach = over > inside;
                   emit(rule, ids, reach ? "not_evaluated" : "pass", reach ? "long_cantilever" : "cantilever_end",
-                       std::string(reach ? "持ち出しの端（片持ち）ですが、内側の支点間より長く持ち出しています。断面で確かめてください。"
+                       std::string(reach ? "持ち出しの端（片持ち）ですが、内側の支点間より長く持ち出しています。断面で確かめます。"
                                          : "持ち出しの端（片持ち）で、受けは要りません。") +
                            "参考：持ち出し " + std::to_string(static_cast<long long>(std::llround(over))) +
                            " mm、内側の支点間 " + std::to_string(static_cast<long long>(std::llround(inside))) +
@@ -1006,7 +1006,7 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
       }
       // NOB-02: the 棟木・母屋 that carry 登り梁, carried by two supports or more (a column, a 束 or a beam under them);
       // lane nobori7 (nobori5 §4 B2・B'6): between them the member spans by bending, so what is judged is the distance
-      // between supports, as 段階8 (loads: 令84条 のもや, 支点間 4 m 以下) counts it: the grid crossings between are
+      // between supports, as 工程 8 (loads: 令84条 のもや, 支点間 4 m 以下) counts it: the grid crossings between are
       // told, not failed.
       for (const auto& [frame, set] : carriers)
         for (const Member* r : set) {
@@ -1073,7 +1073,7 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
                          " mm です（令84条のもやの表の範囲。断面・たわみは SEC-01 で未評価）"
                    : "登り梁を受ける" + name + "の支点間が " + std::to_string(static_cast<long long>(std::llround(longest))) +
                          " mm で、令84条の表（もやの支点間 4 m 以下まで）に行が無く、屋根の重さを決められません。棟持ち柱・束を足すか、"
-                         "構造計算で確かめてください",
+                         "構造計算で確かめます",
                {{"supports", supports},
                 {"spans", spans},
                 {"max_span", std::round(longest)},
@@ -1085,7 +1085,7 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
                {{"contact_tolerance", tol},
                 {"unit", "mm"},
                 {"load_table_span", table},
-                {"law", "令84条 表（木造のもや：支点間の距離が四メートル以下の場合）。段階8 の屋根の重さと同じ数え方"}});
+                {"law", "令84条 表（木造のもや：支点間の距離が四メートル以下の場合）。工程 8 の屋根の重さと同じ数え方"}});
         }
       // NOB-03, NOB-04, NOB-05, NOB-06: per frame with 登り梁.
       for (const auto& [frame, beams] : slopedByFrame) {
@@ -1115,7 +1115,7 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
             emit("NOB-03", beamIds, "not_evaluated", "roof_sheathing_equivalence_not_evaluated",
                  "水平構面を屋根面の板材でとる選び（火打ちなし）。平28国交告691号 二は根太・はり（間隔 500 mm 以下）に厚さ 30・幅 "
                  "180 mm 以上の板材を N90 @60 以下で打ち、横架材の上端と根太等の上端を同じ高さにする形で、登り梁の屋根面の合板がこれと"
-                 "「同等以上」かは照らせません（構造計算か、評価の資料で確かめてください）",
+                 "「同等以上」かは照らせません（構造計算か、評価の資料で確かめます）",
                  {{"corners", corners.size()}, {"diaphragm", diaphragm}}, {{"law", "令46条3項・平28国交告691号 二"}, {"source", lawSource}});
           else {
             json found = json::array(), lacking = json::array(), points = json::array();
@@ -1241,7 +1241,7 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
           if (!posts.empty())
             emit("NOB-06", posts, "not_evaluated", "interior_column_tributary_notice",
                  "注意：登り梁の屋根は荷重が外周の壁と棟木・母屋の下の柱へ流れます。内部の柱の負担を床面積（負担面積）で配ると危険側に"
-                 "なる事があります。柱の負担・N値・柱の小径は、棟木・母屋からの荷重で確かめてください",
+                 "なる事があります。柱の負担・N値・柱の小径は、棟木・母屋からの荷重で確かめます",
                  {{"columns", posts.size()}},
                  {{"reference",
                    {{"name", "平成30年度 建築基準整備促進事業 S25「断面の大きい軸材料等を用いる木造建築物の技術基準に関する検討」"},
@@ -1456,7 +1456,7 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
         if (const auto it = resolvedBy.find(e.at("id").get<std::string>()); it != resolvedBy.end()) {
           resolved[it->first] = it->second;
           told += "。うち " + std::to_string(it->second) + " か所は補強「" + e.at("name").get<std::string>() + "」の入力あり（" +
-                  (e.at("status") == "pass" ? "表の組として合格。耐力は計算していません" : "未評価の行") + "）";
+                  (e.at("status") == "pass" ? "表の組として満たす。耐力は計算していません" : "未評価の行") + "）";
         }
       emit("COM-01", {},
            !complete ? "not_evaluated"
@@ -1739,7 +1739,7 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
         emit("BRC-03", {b.id}, "not_evaluated", onBeam ? "bearing_wall_on_beam" : "bearing_wall_over_nothing",
              "要確認：2階の筋かい " + b.name + " の下に、1階の耐力壁がありません" +
                  (onBeam ? "（胴差・床梁が受けます）。筋かいの力が梁から下の柱へ流れるか（梁の大きさ・下の柱）を構造の検討で確かめるか、1階の同じ通りに耐力壁を足します"
-                         : "（下で受ける梁もありません）。耐力壁の位置を見直すか、受ける梁を足してください"),
+                         : "（下で受ける梁もありません）。耐力壁の位置を見直すか、受ける梁を足します"),
              measured, required);
       }
     }

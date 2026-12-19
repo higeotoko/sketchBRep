@@ -251,7 +251,7 @@ TEST_F(Frame238, StockCheckTellsTheJointMarksPieces) {
       EXPECT_EQ(r.at("status"), "not_evaluated") << r.dump();
       EXPECT_EQ(reason, "joint_specification_missing") << r.dump();
       EXPECT_NE(r.at("message").get<std::string>().find("定尺以内に割れています"), std::string::npos) << r.dump();
-      EXPECT_NE(r.at("message").get<std::string>().find("目印だけでは合格にしません"), std::string::npos) << r.dump();
+      EXPECT_NE(r.at("message").get<std::string>().find("目印だけでは満たした扱いにしません"), std::string::npos) << r.dump();
     } else {
       EXPECT_EQ(r.at("status"), "fail") << r.dump();
       EXPECT_EQ(reason, "joint_required") << r.dump();

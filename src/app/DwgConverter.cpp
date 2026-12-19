@@ -13,7 +13,7 @@ namespace sbr::app {
 Result<QString> convertDwgToDxf(const QString& input, const QString& executable,
                                const QString& outputDirectory, QWidget* parent, int timeoutMs) {
   if (!QFileInfo(executable).isExecutable())
-    return Result<QString>::failure("ODA File Converter の実行ファイルを設定してください。");
+    return Result<QString>::failure("ODA File Converter の実行ファイルを設定します。");
   QFile source(input);
   if (!source.open(QIODevice::ReadOnly) || !source.read(6).startsWith("AC10"))
     return Result<QString>::failure("DWG ファイルを開けないか、対応する DWG ヘッダーではありません。");
@@ -55,7 +55,7 @@ Result<QString> convertDwgToDxf(const QString& input, const QString& executable,
   if (cancelled) return Result<QString>::failure("DWG の取り込みを中止しました。モデルは変更していません。");
   if (timedOut) return Result<QString>::failure("DWG の変換が制限時間を超えました。モデルは変更していません。");
   if (process.error() == QProcess::FailedToStart || process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
-    return Result<QString>::failure("ODA File Converter の変換に失敗しました。設定した実行ファイルと元図面を確認してください。");
+    return Result<QString>::failure("ODA File Converter の変換に失敗しました。設定した実行ファイルと元図面を確認します。");
   if (!QFileInfo(output).isFile() || QFileInfo(output).size() == 0)
     return Result<QString>::failure("ODA File Converter が DXF を出力しませんでした。");
   return output;
@@ -64,7 +64,7 @@ Result<QString> convertDwgToDxf(const QString& input, const QString& executable,
 Status convertDxfToDwg(const QString& dxf, const QString& executable, const QString& output, QWidget* parent,
                        int timeoutMs) {
   if (executable.isEmpty() || !QFileInfo(executable).isExecutable())
-    return Status::failure("DWG で書き出すには ODA File Converter の実行ファイルを設定してください（ファイル > DWG 変換ソフトの設定）。");
+    return Status::failure("DWG で書き出すには ODA File Converter の実行ファイルを設定します（ファイル > DWG 変換ソフトの設定）。");
   QTemporaryDir staging, converted;
   if (!staging.isValid() || !converted.isValid() ||
       !QFile::copy(dxf, staging.filePath(QStringLiteral("drawing.dxf"))))
@@ -95,7 +95,7 @@ Status convertDxfToDwg(const QString& dxf, const QString& executable, const QStr
   if (cancelled) return Status::failure("DWG への変換を中止しました。");
   if (timedOut) return Status::failure("DWG への変換が制限時間を超えました。");
   if (process.error() == QProcess::FailedToStart || process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
-    return Status::failure("ODA File Converter の変換に失敗しました。設定した実行ファイルを確認してください。");
+    return Status::failure("ODA File Converter の変換に失敗しました。設定した実行ファイルを確認します。");
   const QString made = QDir(converted.path()).filePath(QStringLiteral("drawing.dwg"));
   if (!QFileInfo(made).isFile() || QFileInfo(made).size() == 0)
     return Status::failure("ODA File Converter が DWG を出力しませんでした。");

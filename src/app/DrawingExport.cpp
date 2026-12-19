@@ -571,7 +571,7 @@ std::optional<draw::ViewSpec> DrawingDialog::viewSpec(QString* why) const {
   } else if (k == 1) {
     const int i = position_->currentIndex();
     if (i < 0 || i >= static_cast<int>(positions_.size())) {
-      *why = tr("断面の位置を選んでください");
+      *why = tr("断面の位置を選びます");
       return std::nullopt;
     }
     const SectionPosition& p = positions_[i];
@@ -1086,7 +1086,7 @@ void DrawingDialog::chooseFileAndExport() {
     // Asked for once, as importing DWG does.
     QMessageBox::information(this, tr("DWG で書き出す"),
                              tr("DWG で書き出すには ODA File Converter の別途インストールが必要です。\n"
-                                "インストール済みの場合は、次の画面で実行ファイルを選択してください。\n"
+                                "インストール済みの場合は、次の画面で実行ファイルを選択します。\n"
                                 "公式配布元: https://www.opendesign.com/guestfiles/oda_file_converter"));
     const QString exe = QFileDialog::getOpenFileName(this, tr("ODA File Converter の実行ファイルを選択"));
     if (exe.isEmpty() || !QFileInfo(exe).isExecutable()) return;

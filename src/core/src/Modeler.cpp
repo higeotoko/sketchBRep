@@ -4174,11 +4174,11 @@ bool oneLine(const std::string& s, std::size_t max) { return s.size() <= max && 
 
 Status Modeler::setEnergyRoute(const std::string& route, int region, const std::string& source) {
   const auto& site = document_.settings().siteBoundary;
-  if (!site) return Status::failure("敷地境界を先に登録してください（地域の区分は敷地に持たせます）");
+  if (!site) return Status::failure("敷地境界を先に登録します（地域の区分は敷地に持たせます）");
   if (!route.empty() && route != "spec" && route != "performance" && route != "other")
     return Status::failure("適用ルートは spec / performance / other のどれかです");
   if (region < 0 || region > 8) return Status::failure("地域の区分は 1〜8 です（0：未入力）");
-  if ((!route.empty() || region > 0) && source.empty()) return Status::failure("確認資料を入力してください");
+  if ((!route.empty() || region > 0) && source.empty()) return Status::failure("確認資料を入力します");
   if (!oneLine(source, 300)) return Status::failure("確認資料は1行、100 字までです");
   const Object* outline = document_.find(site->outline);
   if (!outline) return Status::failure("敷地境界の輪郭が見つかりません");
@@ -4223,7 +4223,7 @@ Status Modeler::setInsulation(const std::vector<ObjectId>& ids, const std::strin
     if (!std::isfinite(resistance) || resistance < 0 || resistance > 100) return Status::failure("熱抵抗は 0〜100 m²·K/W です（0：未入力）");
     if (!placement.empty() && placement != "fill" && placement != "outside" && placement != "inside")
       return Status::failure("入れ方は fill / outside / inside のどれかです");
-    if (source.empty()) return Status::failure("断熱材の資料（カタログ・仕様書など）を入力してください");
+    if (source.empty()) return Status::failure("断熱材の資料（カタログ・仕様書など）を入力します");
   }
   ChangeSet changes(document_);
   for (const ObjectId& id : ids) {
@@ -4289,10 +4289,10 @@ Status Modeler::setInsulationExposure(const std::vector<ObjectId>& ids, const st
 
 Status Modeler::setSiteZone(const std::string& zone, const std::string& source) {
   const auto& site = document_.settings().siteBoundary;
-  if (!site) return Status::failure("敷地境界を先に登録してください");
+  if (!site) return Status::failure("敷地境界を先に登録します");
   if (!zone.empty() && zone != "residential" && zone != "industrial" && zone != "commercial")
     return Status::failure("用途地域の区分は residential / industrial / commercial のどれかです");
-  if (!zone.empty() && source.empty()) return Status::failure("用途地域の確認資料を入力してください");
+  if (!zone.empty() && source.empty()) return Status::failure("用途地域の確認資料を入力します");
   if (source.size() > 300 || source.find_first_of("\r\n") != std::string::npos)
     return Status::failure("確認資料は1行、100 字までです");
   const Object* outline = document_.find(site->outline);
@@ -4314,7 +4314,7 @@ Status Modeler::setSiteZone(const std::string& zone, const std::string& source) 
 
 Status Modeler::setSiteHeightConditions(const std::string& zone, const std::string& district, const std::string& source) {
   const auto& site = document_.settings().siteBoundary;
-  if (!site) return Status::failure("敷地境界を先に登録してください");
+  if (!site) return Status::failure("敷地境界を先に登録します");
   const auto validChoice = [](const auto& choices, const std::string& code) {
     return code.empty() || std::any_of(choices.begin(), choices.end(), [&](const auto& choice) { return choice.first == code; });
   };
@@ -4322,7 +4322,7 @@ Status Modeler::setSiteHeightConditions(const std::string& zone, const std::stri
     return Status::failure("用途地域と高度地区は決まった値から選びます");
   if (!oneLine(source, 300) ||
       ((!zone.empty() || !district.empty()) && source.find_first_not_of(" \t") == std::string::npos))
-    return Status::failure("確認資料を1行、100 字までで入力してください");
+    return Status::failure("確認資料を1行、100 字までで入力します");
   const Object* outline = document_.find(site->outline);
   if (!outline) return Status::failure("敷地境界の輪郭が見つかりません");
   if (outline->locked) return Status::failure("The object is locked");
@@ -4763,9 +4763,9 @@ Status Modeler::setFoundationGround(const FoundationGround& g) {
   for (const std::string* text : {&g.surveyMethod, &g.surveyDate, &g.soil, &g.basis, &g.improvement, &g.source})
     if (!oneLine(*text, 300)) return Status::failure("地盤の欄は1行、100 字までです");
   if (g.allowableKNm2 && !(*g.allowableKNm2 > 0 && *g.allowableKNm2 < 10000))
-    return Status::failure("長期許容応力度は 0 より大きい kN/m² で入れてください");
+    return Status::failure("長期許容応力度は 0 より大きい kN/m² で入れます");
   if (g.frostDepthMm && !(*g.frostDepthMm >= 0 && *g.frostDepthMm < 5000))
-    return Status::failure("凍結深度は 0 以上の mm で入れてください");
+    return Status::failure("凍結深度は 0 以上の mm で入れます");
   if (!g.empty() && g.source.empty()) return Status::failure("調査の資料（地盤調査報告書など）が要ります");
   nlohmann::json j = nlohmann::json::object();
   const auto put = [&](const char* key, const std::string& value) {
@@ -5111,7 +5111,7 @@ Status Modeler::setLabelPlacement(const std::string& key, std::optional<std::pai
   if (key.empty()) return Status::failure("文字の鍵がありません");
   if (offsetMm && (!std::isfinite(offsetMm->first) || !std::isfinite(offsetMm->second) ||
                    std::abs(offsetMm->first) > 2000 || std::abs(offsetMm->second) > 2000))
-    return Status::failure("文字の位置は紙の上で ±2000 mm までの数で指定してください");
+    return Status::failure("文字の位置は紙の上で ±2000 mm までの数で指定します");
   auto j = nlohmann::json::parse(document_.settings().labelPlacements, nullptr, false);
   if (!j.is_object()) j = nlohmann::json::object();
   // Lane f6: a word with more kept than its place (its line breaks, its leader) keeps the rest.
@@ -5138,9 +5138,9 @@ Status Modeler::setLabelPlacementsText(const std::string& text) {  // lane f6
 
 Status Modeler::setInsulationLinePen(std::optional<std::pair<int, double>> pen) {  // A6-2 (docs/lanes/drawsmall.md)
   if (pen && (pen->first < 0 || pen->first > 0xFFFFFF))
-    return Status::failure("断熱ラインの色は #000000〜#FFFFFF で指定してください");
+    return Status::failure("断熱ラインの色は #000000〜#FFFFFF で指定します");
   if (pen && (!std::isfinite(pen->second) || pen->second < kLinePenMinWidth || pen->second > kLinePenMaxWidth))
-    return Status::failure("断熱ラインの太さは紙の上で 0.13〜3.0 mm で指定してください");
+    return Status::failure("断熱ラインの太さは紙の上で 0.13〜3.0 mm で指定します");
   auto j = nlohmann::json::parse(document_.settings().drawingStyle, nullptr, false);
   if (!j.is_object()) j = nlohmann::json::object();
   if (pen) j["insulation_line"] = {{"color", rgbText(pen->first)}, {"width", pen->second}};
@@ -5287,7 +5287,7 @@ Status Modeler::setPermitConfirmation(int stage, bool confirmed, const std::stri
 
 Status Modeler::setSiteBoundary(const std::optional<SiteBoundary>& boundary) {
   if (boundary) {
-    if (boundary->source.empty()) return Status::failure("敷地境界の確認資料を入力してください");
+    if (boundary->source.empty()) return Status::failure("敷地境界の確認資料を入力します");
     const auto geometry = document_.siteBoundaryGeometry(boundary->outline);
     if (!geometry) return Status::failure(geometry.error());
   }
@@ -5307,13 +5307,13 @@ Status Modeler::setSiteBoundary(const std::optional<SiteBoundary>& boundary) {
 Status Modeler::setSiteRoad(const std::array<gp_Pnt, 2>& edge, SiteRoad road, bool another) {
   if (road.source.empty() || !std::isfinite(road.widthMm) || !std::isfinite(road.frontageMm) ||
       road.widthMm < 0 || road.frontageMm < 0)
-    return Status::failure("道路の根拠と、確認できた寸法を入力してください");
+    return Status::failure("道路の根拠と、確認できた寸法を入力します");
   const auto& boundary = document_.settings().siteBoundary;
-  if (!boundary) return Status::failure("先に敷地境界を指定してください");
+  if (!boundary) return Status::failure("先に敷地境界を指定します");
   const auto geometry = document_.siteBoundaryGeometry(boundary->outline);
   if (!geometry) return Status::failure(geometry.error());
   const auto match = geometry->matchEdge(edge[0], edge[1]);
-  if (!match) return Status::failure("敷地境界の外周の辺を1本選んでください");
+  if (!match) return Status::failure("敷地境界の外周の辺を1本選びます");
   const gp_Trsf toLocal = document_.worldTransform(*document_.find(boundary->outline)).Inverted();
   for (std::size_t i = 0; i < match->size(); ++i) {
     const gp_Pnt p = (*match)[i].Transformed(toLocal);
@@ -5348,11 +5348,11 @@ void Modeler::clearSiteRoad() {
 
 Status Modeler::clearSiteRoadAt(const std::array<gp_Pnt, 2>& edge) {
   const auto& boundary = document_.settings().siteBoundary;
-  if (!boundary) return Status::failure("先に敷地境界を指定してください");
+  if (!boundary) return Status::failure("先に敷地境界を指定します");
   const auto geometry = document_.siteBoundaryGeometry(boundary->outline);
   if (!geometry) return Status::failure(geometry.error());
   const auto match = geometry->matchEdge(edge[0], edge[1]);
-  if (!match) return Status::failure("敷地境界の外周の辺を1本選んでください");
+  if (!match) return Status::failure("敷地境界の外周の辺を1本選びます");
   const auto roads = document_.siteRoadEdges(*geometry);
   const auto found = std::find_if(roads.begin(), roads.end(), [&](const SiteRoadEdge& r) {
     return r.edge[0].Distance((*match)[0]) <= tolerance::kLinear && r.edge[1].Distance((*match)[1]) <= tolerance::kLinear;
@@ -5385,7 +5385,7 @@ Status Modeler::setSiteGround(SiteGround ground, ObjectId building, bool confirm
     const ObjectId linked = previous->placement ? previous->placement->building : ObjectId{};
     if (building.empty()) building = linked;
     if ((building != linked || !document_.checkSiteGroundPlacement(*previous)) &&
-        !confirmedPlacement) return Status::failure("接地外周・測点と建物の現在位置を照合して確定してください");
+        !confirmedPlacement) return Status::failure("接地外周・測点と建物の現在位置を照合して確定します");
   }
   ground.placement.reset();
   if (!building.empty()) {
@@ -5399,7 +5399,7 @@ Status Modeler::setSiteGround(SiteGround ground, ObjectId building, bool confirm
 
 Status Modeler::setSiteGroundZones(std::vector<SiteGroundZone> zones) {
   const auto& site = document_.settings().siteBoundary;
-  if (!site || !site->ground) return Status::failure("先に建物の接地外周と測点の高さを入力してください");
+  if (!site || !site->ground) return Status::failure("先に建物の接地外周と測点の高さを入力します");
   if (!zones.empty()) {
     const auto report = document_.siteGroundReport(*site->ground);
     if (!report) return Status::failure(report.error());
@@ -6523,7 +6523,7 @@ Status Modeler::transform(const std::vector<ObjectId>& ids, const gp_Trsf& world
     SBR_PROBE("splitWallsAcross");
     splitWallsAcross(document_, changes, document_.regenContext(), roots,
                      [&] {
-                       const std::string name = uniqueName("Wall");
+                       const std::string name = uniqueName("壁");
                        return made++ == 0 ? name : name + "-" + std::to_string(made);
                      },
                      lastJoins_);
@@ -7904,7 +7904,7 @@ Result<ObjectId> Modeler::makeCanopy(const ObjectId& host, std::size_t index, co
     return R::failure(made.error());
   }
   Object board = *document_.find(*made);
-  board.name = uniqueName("Canopy");
+  board.name = uniqueName("庇");
   board.attributes["kind"] = "canopy";
   board.attributes["host"] = host;
   board.attributes["opening"] = o->id;
@@ -8070,7 +8070,7 @@ Status Modeler::setOpeningPerformance(const ObjectId& hostId, const std::vector<
   if (!std::isfinite(uValue) || uValue > 10) return Status::failure("熱貫流率は 0〜10 W/(m²·K) です");
   if (!std::isfinite(solarGain) || solarGain > 1) return Status::failure("日射熱取得率 η は 0〜1 です");  // docs/227
   if (!oneLine(glass, 180) || !oneLine(source, 300)) return Status::failure("ガラス・資料は1行です");
-  if (uValue >= 0 && source.empty()) return Status::failure("建具の性能の資料（カタログなど）を入力してください");
+  if (uValue >= 0 && source.empty()) return Status::failure("建具の性能の資料（カタログなど）を入力します");
   Object object = *host;
   ensureOpeningIds(object);
   nlohmann::json all = nlohmann::json::object();
@@ -8111,7 +8111,7 @@ Status Modeler::setOpeningFireEquipment(const ObjectId& hostId, const std::vecto
   if (list->empty()) return Status::failure("This object has no openings");
   if (!oneLine(spec, 180) || !oneLine(certification, 120) || !oneLine(source, 300))
     return Status::failure("仕様・認定番号・資料は1行です");
-  if (!spec.empty() && source.empty()) return Status::failure("防火設備の資料（カタログ・認定書など）を入力してください");
+  if (!spec.empty() && source.empty()) return Status::failure("防火設備の資料（カタログ・認定書など）を入力します");
   Object object = *host;
   ensureOpeningIds(object);
   nlohmann::json all = nlohmann::json::object();
@@ -8325,7 +8325,7 @@ Status Modeler::setRoomVentilation(const ObjectId& room, const std::string& join
     // The pair is kept on both rooms; the old partner lets go.
     if (!joinedWith.empty()) {
       const Object* other = document_.find(joinedWith);
-      if (!other || !isRoomMarker(*other) || joinedWith == room) return Status::failure("一続きにする相手は、別の室にしてください");
+      if (!other || !isRoomMarker(*other) || joinedWith == room) return Status::failure("一続きにする相手は、別の室にします");
       Object partner = *other;
       nlohmann::json theirs = stored(partner);
       theirs["joined_with"] = room;
@@ -11822,7 +11822,7 @@ Result<ObjectId> Modeler::createRoof(const geom::RoofSpec& spec) {
   const auto roof = geom::makeRoof(spec);
   if (!roof) return R::failure(roof.error());
   Object o;
-  o.name = uniqueName("Roof");
+  o.name = uniqueName("屋根");
   o.recipe.base = ImportedShape{roof->solid, "roof"};
   o.attributes["kind"] = "roof";
   o.attributes["roof_spec"] = roofSpecText(spec);
@@ -12319,7 +12319,7 @@ Result<ObjectId> Modeler::createStair(const geom::StairSpec& spec) {
   const auto stair = geom::makeStair(spec);
   if (!stair) return R::failure(stair.error());
   Object o;
-  o.name = uniqueName("Stair");
+  o.name = uniqueName("階段");
   o.recipe.base = ImportedShape{stair->solid, "stair"};
   o.attributes["kind"] = "stair";
   o.attributes["stair_spec"] = stairSpecText(spec);
@@ -12963,7 +12963,7 @@ Result<ObjectId> Modeler::flashRoof(const ObjectId& roofId, double rise, double 
     if (flashing.locked) return R::failure("'" + flashing.name + "' is locked");
   } else {
     flashing.id = generateObjectId();
-    flashing.name = uniqueName("Flashing");
+    flashing.name = uniqueName("雨押さえ");
     flashing.layer = roof->layer;
   }
   flashing.attributes[kFlashingSpec] = nlohmann::json::array({rise, width}).dump();
@@ -13294,7 +13294,7 @@ Result<ObjectId> Modeler::createBalcony(const BalconySpec& spec) {
   const auto solid = plan->wraps ? wrappedSolid(*plan, spec, postBase) : balconySolid(place.value(), spec, postBase);
   if (!solid) return R::failure(solid.error());
   Object o;
-  o.name = uniqueName("Balcony");
+  o.name = uniqueName("バルコニー");
   o.recipe.base = ImportedShape{solid.value(), "balcony"};
   o.attributes["kind"] = "balcony";
   o.attributes["host"] = spec.host;
@@ -13577,7 +13577,7 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
       }
     }
     if (sloped) {  // lane nobori4: one board over every piece, as worked out (not followed when walls move)
-      const auto made = importShape(slopedCeilingBoard(*sloped, kBoard), uniqueName("Ceiling"), "sloped_ceiling");
+      const auto made = importShape(slopedCeilingBoard(*sloped, kBoard), uniqueName("天井"), "sloped_ceiling");
       if (!made) {
         history_.abortGroup();
         return R::failure("The ceiling of '" + r.name + "' could not be made: " + made.error());
@@ -13607,7 +13607,7 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
       return R::failure("The ceiling of '" + r.name + "' could not be made: " + made.error());
     }
     Object board = *document_.find(*made);
-    board.name = uniqueName("Ceiling");
+    board.name = uniqueName("天井");
     board.attributes["kind"] = "ceiling";
     board.attributes["room"] = r.id;
     board.attributes.erase("top_level");
@@ -13906,7 +13906,7 @@ Result<ObjectId> Modeler::createRoom(const gp_Pnt& at, const std::string& name) 
     if (same) return R::failure("Room '" + other.name + "' is already here");
   }
   Object o;
-  o.name = uniqueName("Room");
+  o.name = uniqueName("室");
   o.layer = "Annotations";
   o.recipe.base = TextNote{at, std::nullopt, name};
   o.attributes["kind"] = "room";
@@ -14544,7 +14544,7 @@ Result<std::vector<ObjectId>> Modeler::createWallBands(std::vector<gp_Pnt> point
     // docs/193: made as it is, not as a sketch: a loose face at its base (a site outline at GL)
     // is neither cut by it nor merged into it (a wall made of a region of that face is no wall).
     Object profile;
-    profile.name = uniqueName("Wall");
+    profile.name = uniqueName("壁");
     profile.recipe.base = RectangleProfile{plane, wallLength, thickness};
     auto id = addObject(std::move(profile), "Rectangle");
     if (!id || !extrude(*id, height)) {
@@ -15143,7 +15143,7 @@ Result<ObjectId> Modeler::createSlab(const std::vector<gp_Pnt>& outline, double 
   history_.beginGroup("Slab");
   // docs/193: made as it is (as the walls): a loose face where it starts keeps no hole of it.
   Object profile;
-  profile.name = uniqueName("Slab");
+  profile.name = uniqueName("床");
   profile.recipe.base = PolygonProfile{pts};
   auto id = addObject(std::move(profile), "Face");
   if (!id || !extrude(*id, thickness) || !setAttribute({*id}, "kind", "slab")) {
@@ -15326,7 +15326,7 @@ Result<ObjectId> Modeler::cutOpenings(const ObjectId& hostId, const gp_Dir& face
   Object hostObject = *host;
   ensureOpeningIds(hostObject);
   const gp_Trsf toParent = document_.parentTransform(hostObject).Inverted();
-  const std::string name = uniqueName("Opening");
+  const std::string name = uniqueName("開口");
   BooleanFeature feature;
   feature.kind = BooleanKind::Subtract;
   feature.operands.push_back(BooleanOperand{std::make_shared<const Recipe>(hostObject.recipe),

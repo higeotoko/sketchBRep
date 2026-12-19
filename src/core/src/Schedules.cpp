@@ -2928,8 +2928,8 @@ HeightStudyStatus heightStudyStatus(const Document& document) {
   const auto j = nlohmann::json::parse(document.settings().heightStudy, nullptr, false);
   if (!j.is_object() || !j.contains("site")) return out;  // none stored ("{}")
   const std::string entry =
-      "「ファイル > 申請図の工程」の段階10「高さ制限の合成」の「合成する条件を選ぶ」で、道路斜線の値（幅員・後退距離など）を今の条件に合わせて"
-      "開き直し、「合成面を3Dで見る」で保存し直してください（AI は set_height_study）。それまで道路斜線・高さ制限の照合は古い値では照らしません。";
+      "「ファイル > 申請図の工程」の工程 10「高さ制限の合成」の「合成する条件を選ぶ」で、道路斜線の値（幅員・後退距離など）を今の条件に合わせて"
+      "開き直し、「合成面を3Dで見る」で保存し直します（AI は set_height_study）。それまで道路斜線・高さ制限の照合は古い値では照らしません。";
   if (j.at("site") != heightStudySite(document)) {
     out.state = HeightStudyState::SiteChanged;
     out.changes.push_back("敷地境界の点・用途地域・高度地区のどれか");
@@ -3035,9 +3035,9 @@ std::optional<draw::ViewSpec::RoadSlant> roadSlantOf(const HeightLimitStudy& stu
 Result<RoadHeightDatum> roadHeightDatum(double roadCenterZMm, double siteGroundZMm, double roadWidthMm, double slope) {
   using R = Result<RoadHeightDatum>;
   if (!std::isfinite(roadCenterZMm) || !std::isfinite(siteGroundZMm))
-    return R::failure("路面中心と敷地地盤面の高さを、同じモデルZの基準で入力してください");
+    return R::failure("路面中心と敷地地盤面の高さを、同じモデルZの基準で入力します");
   if (!std::isfinite(roadWidthMm) || roadWidthMm <= 0 || !std::isfinite(slope) || slope <= 0 || slope > 1000)
-    return R::failure("正の道路幅員と、0より大きく1000以下の勾配を入力してください");
+    return R::failure("正の道路幅員と、0より大きく1000以下の勾配を入力します");
 
   // Order Art. 2(1)(vi)(a) and Art. 135-2(1): only a higher site can raise the road datum.
   const double difference = siteGroundZMm - roadCenterZMm;
@@ -3051,9 +3051,9 @@ Result<RoadHeightDatum> roadHeightDatum(double roadCenterZMm, double siteGroundZ
 
 Result<RoadHeightTableValues> roadHeightTableValues(const std::string& zone, double floorAreaLimitPercent) {
   using R = Result<RoadHeightTableValues>;
-  if (zone.empty()) return R::failure("先に敷地の「高さ制限の条件」で用途地域を登録してください");
+  if (zone.empty()) return R::failure("先に敷地の「高さ制限の条件」で用途地域を登録します");
   if (!std::isfinite(floorAreaLimitPercent) || floorAreaLimitPercent <= 0)
-    return R::failure("法第52条による容積率の限度を0より大きい数値で入力してください");
+    return R::failure("法第52条による容積率の限度を0より大きい数値で入力します");
 
   // Building Standards Act, Appendix 3 (items 1 through 3). The upper bounds are inclusive.
   if (zone == "neighborhood_commercial" || zone == "commercial") {
@@ -3088,11 +3088,11 @@ struct RoadHeightReference {
 Result<RoadHeightReference> roadHeightReference(const Document& document) {
   using R = Result<RoadHeightReference>;
   const auto& site = document.settings().siteBoundary;
-  if (!site || !site->road) return R::failure("敷地境界と前面道路を登録してください");
+  if (!site || !site->road) return R::failure("敷地境界と前面道路を登録します");
   auto geometry = document.siteBoundaryGeometry(site->outline);
   if (!geometry) return R::failure(geometry.error());
   const auto road = document.siteRoadEdge(*geometry);
-  if (!road) return R::failure("道路が接する敷地辺を登録し直してください");
+  if (!road) return R::failure("道路が接する敷地辺を登録し直します");
   const gp_Pnt& from = (*road)[0];
   const gp_Pnt& to = (*road)[1];
   const gp_Dir along(to.X() - from.X(), to.Y() - from.Y(), 0);
@@ -3165,17 +3165,17 @@ Result<TopoDS_Shape> clipRoadHeightRange(const TopoDS_Shape& world, const gp_Trs
 Result<RoadBuildingSetback> measureRoadBuildingSetback(
     const Document& document, const std::vector<ObjectId>& ids) {
   using R = Result<RoadBuildingSetback>;
-  if (ids.empty()) return R::failure("後退距離の算定に含める部材を選択してください");
+  if (ids.empty()) return R::failure("後退距離の算定に含める部材を選択します");
   const auto road = roadHeightReference(document);
   if (!road) return R::failure(road.error());
   const TopLoc_Location toRoad(road->frame);
   std::optional<RoadBuildingSetback> nearest;
   for (const auto& id : std::set<ObjectId>(ids.begin(), ids.end())) {
     const auto* object = document.find(id);
-    if (!object || id == road->outline) return R::failure("敷地境界以外の部材を選択してください");
+    if (!object || id == road->outline) return R::failure("敷地境界以外の部材を選択します");
     const TopoDS_Shape shape = document.worldShape(*object);
     if (shape.IsNull() || !TopExp_Explorer(shape, TopAbs_FACE).More())
-      return R::failure("面を持つ部材を選択してください（" + object->name + "）");
+      return R::failure("面を持つ部材を選択します（" + object->name + "）");
     const Bnd_Box bounds = geom::exactBounds(shape.Moved(toRoad));
     if (bounds.IsVoid() || bounds.IsOpenXmin())
       return R::failure("道路までの距離を測れません（" + object->name + "）");
@@ -3195,10 +3195,10 @@ Result<RoadHeightParameters> roadHeightParameters(double edgeHeightMm, double sl
                                                    std::optional<RoadHeightPlaneRange> range) {
   using R = Result<RoadHeightParameters>;
   if (!std::isfinite(edgeHeightMm) || !std::isfinite(slope) || slope <= 0 || slope > 1000)
-    return R::failure("有効な基準高さと、0より大きく1000以下の勾配を入力してください");
+    return R::failure("有効な基準高さと、0より大きく1000以下の勾配を入力します");
   if (range && (!std::isfinite(range->roadWidthMm) || !std::isfinite(range->applicationDistanceMm) ||
                 range->roadWidthMm <= 0 || range->applicationDistanceMm <= range->roadWidthMm))
-    return R::failure("道路幅員は正の値、適用距離は道路幅員より大きい値を入力してください");
+    return R::failure("道路幅員は正の値、適用距離は道路幅員より大きい値を入力します");
   const double setback = range ? range->buildingSetbackMm : 0;
   const double rise = slope * setback;
   const double adjustedHeight = edgeHeightMm + rise;
@@ -3206,7 +3206,7 @@ Result<RoadHeightParameters> roadHeightParameters(double edgeHeightMm, double sl
   const double upperX = range ? range->applicationDistanceMm + lowerX : 0;
   if (setback < 0 || !std::isfinite(adjustedHeight) || !std::isfinite(lowerX) ||
       (range && upperX <= lowerX))
-    return R::failure("建物の後退距離は0以上の有効な値を入力してください");
+    return R::failure("建物の後退距離は0以上の有効な値を入力します");
   return RoadHeightParameters{adjustedHeight, lowerX, upperX, rise};
 }
 
@@ -3216,7 +3216,7 @@ Result<RoadHeightPlaneComparison> compareRoadHeightPlane(
     const Document& document, const std::vector<ObjectId>& ids, double edgeHeightMm, double slope,
     std::optional<RoadHeightPlaneRange> range) {
   using R = Result<RoadHeightPlaneComparison>;
-  if (ids.empty()) return R::failure("照合する部材を選択してください");
+  if (ids.empty()) return R::failure("照合する部材を選択します");
   const auto parameters = roadHeightParameters(edgeHeightMm, slope, range);
   if (!parameters) return R::failure(parameters.error());
   const auto [adjustedHeight, lowerX, upperX, rise] = *parameters;
@@ -3235,10 +3235,10 @@ Result<RoadHeightPlaneComparison> compareRoadHeightPlane(
   std::vector<RoadHeightPlaneRow> rows;
   for (const ObjectId& id : std::set<ObjectId>(ids.begin(), ids.end())) {
     const Object* object = document.find(id);
-    if (!object || id == road->outline) return R::failure("敷地境界以外の部材を選択してください");
+    if (!object || id == road->outline) return R::failure("敷地境界以外の部材を選択します");
     const TopoDS_Shape shape = document.worldShape(*object);
     if (shape.IsNull() || !TopExp_Explorer(shape, TopAbs_FACE).More())
-      return R::failure("面を持つ部材を選択してください（" + object->name + "）");
+      return R::failure("面を持つ部材を選択します（" + object->name + "）");
     TopoDS_Shape compared = shape;
     if (range) {
       const auto clipped = clipRoadHeightRange(shape, roadFrame, lowerX, upperX);
@@ -3321,20 +3321,20 @@ Result<NeighborHeightField> neighborHeightField(
   using R = Result<NeighborHeightField>;
   const double baseZ = groundZMm + baseHeightMm;
   if (!std::isfinite(baseZ) || baseHeightMm < 0 || !std::isfinite(slope) || slope <= 0 || slope > 1000)
-    return R::failure("地盤面と立上りの高さ、および0より大きく1000以下の勾配を入力してください");
-  if (confirmedEdges.empty()) return R::failure("確認した隣地の境界辺を指定してください");
+    return R::failure("地盤面と立上りの高さ、および0より大きく1000以下の勾配を入力します");
+  if (confirmedEdges.empty()) return R::failure("確認した隣地の境界辺を指定します");
   const auto& site = document.settings().siteBoundary;
-  if (!site) return R::failure("先に敷地境界を登録してください");
+  if (!site) return R::failure("先に敷地境界を登録します");
   auto geometry = document.siteBoundaryGeometry(site->outline);
   if (!geometry) return R::failure(geometry.error());
   const auto road = document.siteRoadEdge(*geometry);
-  if (site->road && !road) return R::failure("道路が接する敷地辺を登録し直してください");
+  if (site->road && !road) return R::failure("道路が接する敷地辺を登録し直します");
 
   std::vector<std::array<gp_Pnt, 2>> boundaries;
   boundaries.reserve(confirmedEdges.size());
   for (const auto& edge : confirmedEdges) {
     const auto matched = geometry->matchEdge(edge[0], edge[1]);
-    if (!matched) return R::failure("採用する隣地境界は、登録した敷地輪郭の辺を指定してください");
+    if (!matched) return R::failure("採用する隣地境界は、登録した敷地輪郭の辺を指定します");
     // matchEdge returns both matches in the outline's order.
     // docs/369: every road of the site (a corner site's other roads too).
     for (const auto& r : document.siteRoadEdges(*geometry))
@@ -3355,13 +3355,13 @@ Result<std::vector<std::optional<NeighborHeightSample>>> neighborHeightAt(
     const Document& document, const std::vector<std::array<gp_Pnt, 2>>& confirmedEdges,
     const std::vector<gp_Pnt>& points, double groundZMm, double baseHeightMm, double slope) {
   using R = Result<std::vector<std::optional<NeighborHeightSample>>>;
-  if (points.empty()) return R::failure("照合する点を指定してください");
+  if (points.empty()) return R::failure("照合する点を指定します");
   const auto field = neighborHeightField(document, confirmedEdges, groundZMm, baseHeightMm, slope);
   if (!field) return R::failure(field.error());
   std::vector<std::optional<NeighborHeightSample>> samples;
   samples.reserve(points.size());
   for (const auto& point : points) {
-    if (!std::isfinite(point.X()) || !std::isfinite(point.Y())) return R::failure("点のXY座標を確認してください");
+    if (!std::isfinite(point.X()) || !std::isfinite(point.Y())) return R::failure("点のXY座標を確認します");
     const gp_Pnt xy(point.X(), point.Y(), field->outlineZ);
     const auto inside = BRepClass_FaceClassifier(field->footprint, xy, tolerance::kLinear).State();
     if (inside != TopAbs_IN && inside != TopAbs_ON) {
@@ -3404,7 +3404,7 @@ Result<std::vector<NeighborHeightPartRow>> compareNeighborHeight(
     const Document& document, const std::vector<std::array<gp_Pnt, 2>>& confirmedEdges,
     const std::vector<ObjectId>& ids, double groundZMm, double baseHeightMm, double slope) {
   using R = Result<std::vector<NeighborHeightPartRow>>;
-  if (ids.empty()) return R::failure("モデルで照合する部材を選択してください");
+  if (ids.empty()) return R::failure("モデルで照合する部材を選択します");
   const auto field = neighborHeightField(document, confirmedEdges, groundZMm, baseHeightMm, slope);
   if (!field) return R::failure(field.error());
   const auto& site = document.settings().siteBoundary;
@@ -3412,10 +3412,10 @@ Result<std::vector<NeighborHeightPartRow>> compareNeighborHeight(
   constexpr double agreementMm = 0.01;
   for (const auto& id : std::set<ObjectId>(ids.begin(), ids.end())) {
     const auto* object = document.find(id);
-    if (!object || id == site->outline) return R::failure("敷地境界以外の部材を選択してください");
+    if (!object || id == site->outline) return R::failure("敷地境界以外の部材を選択します");
     const auto shape = document.worldShape(*object);
     if (shape.IsNull() || !TopExp_Explorer(shape, TopAbs_FACE).More())
-      return R::failure("面を持つ部材を選択してください（" + object->name + "）");
+      return R::failure("面を持つ部材を選択します（" + object->name + "）");
     const Bnd_Box bounds = geom::exactBounds(shape);
     if (bounds.IsVoid() || bounds.IsOpen())
       return R::failure("部材の範囲を測れません（" + object->name + "）");
@@ -3683,12 +3683,12 @@ Result<NorthHeightField> northHeightField(
     double baseZ) {
   using R = Result<NorthHeightField>;
   const auto& settings = document.settings();
-  if (!settings.siteNorth) return R::failure("先に敷地の真北を登録してください");
-  if (!settings.siteBoundary) return R::failure("先に敷地境界を登録してください");
+  if (!settings.siteNorth) return R::failure("先に敷地の真北を登録します");
+  if (!settings.siteBoundary) return R::failure("先に敷地境界を登録します");
   auto geometry = document.siteBoundaryGeometry(settings.siteBoundary->outline);
   if (!geometry) return R::failure(geometry.error());
   const auto road = document.siteRoadEdge(*geometry);
-  if (settings.siteBoundary->road && !road) return R::failure("道路が接する敷地辺を登録し直してください");
+  if (settings.siteBoundary->road && !road) return R::failure("道路が接する敷地辺を登録し直します");
   const auto footprint = heightSiteFootprint(*geometry);
   if (!footprint) return R::failure(footprint.error());
 
@@ -3713,9 +3713,9 @@ Result<NorthHeightField> northHeightField(
     for (const auto& r : document.siteRoadEdges(*geometry))
       if (!r.first && matched && (*matched)[0].Distance(r.edge[0]) <= tolerance::kLinear &&
           (*matched)[1].Distance(r.edge[1]) <= tolerance::kLinear)
-        return R::failure("確認した隣地境界には、道路以外の敷地輪郭の辺を指定してください");
+        return R::failure("確認した隣地境界には、道路以外の敷地輪郭の辺を指定します");
     if (!matched || !setKind(*matched, kinds, NorthBoundaryKind::Neighbor))
-      return R::failure("確認した隣地境界には、前面道路以外の敷地輪郭の辺を指定してください");
+      return R::failure("確認した隣地境界には、前面道路以外の敷地輪郭の辺を指定します");
   }
   const double angle = std::remainder(settings.siteNorth->angle, 360.0) * std::acos(-1.0) / 180.0;
   const gp_Vec north(std::sin(angle), std::cos(angle), 0);
@@ -3729,17 +3729,17 @@ Result<std::vector<NorthHeightSample>> northHeightAt(
     const Document& document, const std::vector<std::array<gp_Pnt, 2>>& confirmedNeighbors,
     const std::vector<gp_Pnt>& points, double groundZMm, double baseHeightMm) {
   using R = Result<std::vector<NorthHeightSample>>;
-  if (points.empty()) return R::failure("照合する点を指定してください");
+  if (points.empty()) return R::failure("照合する点を指定します");
   const double baseZ = groundZMm + baseHeightMm;
   if (!std::isfinite(baseZ) || (baseHeightMm != 5000 && baseHeightMm != 10000))
-    return R::failure("地盤面と、法第56条で確認した立上り5 mまたは10 mを入力してください");
+    return R::failure("地盤面と、法第56条で確認した立上り5 mまたは10 mを入力します");
   const auto field = northHeightField(document, confirmedNeighbors, baseZ);
   if (!field) return R::failure(field.error());
   const double outlineZ = field->geometry.vertices.front().Z();
   std::vector<NorthHeightSample> rows;
   rows.reserve(points.size());
   for (const auto& point : points) {
-    if (!std::isfinite(point.X()) || !std::isfinite(point.Y())) return R::failure("点のXY座標を確認してください");
+    if (!std::isfinite(point.X()) || !std::isfinite(point.Y())) return R::failure("点のXY座標を確認します");
     rows.push_back(northHeightSample(field->geometry, field->footprint, field->kinds,
                                     gp_Pnt(point.X(), point.Y(), outlineZ), field->north, field->width, field->baseZ));
   }
@@ -3751,7 +3751,7 @@ Result<std::vector<HeightDistrictSample>> heightDistrictAt(
     const std::vector<gp_Pnt>& points, double groundZMm, bool singleNorthRoadConfirmed) {
   using R = Result<std::vector<HeightDistrictSample>>;
   const auto rule = siteHeightDistrictRule(document);  // docs/lanes/region2.md: with the relief
-  if (!rule) return R::failure(heightDistrictsKnown() + "のいずれかを登録してください");
+  if (!rule) return R::failure(heightDistrictsKnown() + "のいずれかを登録します");
   return heightDistrictRuleAt(document, *rule, confirmedNeighbors, points, groundZMm, singleNorthRoadConfirmed);
 }
 
@@ -3760,9 +3760,9 @@ Result<std::vector<HeightDistrictSample>> heightDistrictRuleAt(  // lane distric
     const std::vector<gp_Pnt>& points, double groundZMm, bool singleNorthRoadConfirmed) {
   using R = Result<std::vector<HeightDistrictSample>>;
   const HeightDistrictRule* rule = &given;
-  if (points.empty()) return R::failure("照合する点を指定してください");
+  if (points.empty()) return R::failure("照合する点を指定します");
   const double capZ = groundZMm + heightDistrictCapMm(*rule);
-  if (!std::isfinite(capZ)) return R::failure("地盤面の高さを確認してください");
+  if (!std::isfinite(capZ)) return R::failure("地盤面の高さを確認します");
 
   TopoDS_Face footprint;
   double outlineZ = 0;
@@ -3775,7 +3775,7 @@ Result<std::vector<HeightDistrictSample>> heightDistrictRuleAt(  // lane distric
     outlineZ = field->geometry.vertices.front().Z();
   } else {
     const auto& site = document.settings().siteBoundary;
-    if (!site) return R::failure("先に敷地境界を登録してください");
+    if (!site) return R::failure("先に敷地境界を登録します");
     const auto geometry = document.siteBoundaryGeometry(site->outline);
     if (!geometry) return R::failure(geometry.error());
     const auto face = heightSiteFootprint(*geometry);
@@ -3787,7 +3787,7 @@ Result<std::vector<HeightDistrictSample>> heightDistrictRuleAt(  // lane distric
   std::vector<HeightDistrictSample> rows;
   rows.reserve(points.size());
   for (const auto& point : points) {
-    if (!std::isfinite(point.X()) || !std::isfinite(point.Y())) return R::failure("点のXY座標を確認してください");
+    if (!std::isfinite(point.X()) || !std::isfinite(point.Y())) return R::failure("点のXY座標を確認します");
     const gp_Pnt position(point.X(), point.Y(), outlineZ);
     if (!field) {
       const auto state = BRepClass_FaceClassifier(footprint, position, tolerance::kLinear).State();
@@ -3959,7 +3959,7 @@ HeightPatches statutoryHeightPatches(const Document& document,
                                             double groundZMm, double baseHeightMm) {
   const double baseZ = groundZMm + baseHeightMm;
   if (!std::isfinite(baseZ) || (baseHeightMm != 5000 && baseHeightMm != 10000))
-    return HeightPatches::failure("地盤面と、法第56条で確認した立上り5 mまたは10 mを入力してください");
+    return HeightPatches::failure("地盤面と、法第56条で確認した立上り5 mまたは10 mを入力します");
   return northHeightPatches(document, confirmedNeighbors, baseZ, 1.25, 1);
 }
 
@@ -3969,15 +3969,15 @@ HeightPatches heightDistrictPatches(const Document& document,
                                    const HeightDistrictRule* given = nullptr) {
   // Lane district: a rule given by the caller (地区計画の高さの最高限度), else the site's height district.
   const auto rule = given ? std::optional<HeightDistrictRule>(*given) : siteHeightDistrictRule(document);  // docs/lanes/region2.md: with the relief
-  if (!rule) return HeightPatches::failure(heightDistrictsKnown() + "のいずれかを登録してください");
+  if (!rule) return HeightPatches::failure(heightDistrictsKnown() + "のいずれかを登録します");
   const double capZ = groundZMm + heightDistrictCapMm(*rule);
-  if (!std::isfinite(capZ)) return HeightPatches::failure("地盤面の高さを確認してください");
+  if (!std::isfinite(capZ)) return HeightPatches::failure("地盤面の高さを確認します");
   if (rule->northRiseMm)
     return northHeightPatches(document, confirmedNeighbors, groundZMm, 0,
                               heightDistrictRoadWidth(*rule, 1, singleNorthRoadConfirmed), capZ, &rule->slant);
 
   const auto& site = document.settings().siteBoundary;
-  if (!site) return HeightPatches::failure("先に敷地境界を登録してください");
+  if (!site) return HeightPatches::failure("先に敷地境界を登録します");
   const auto geometry = document.siteBoundaryGeometry(site->outline);
   if (!geometry) return HeightPatches::failure(geometry.error());
   const auto footprint = heightSiteFootprint(*geometry);
@@ -4042,7 +4042,7 @@ Result<NorthHeightPreview> northHeightPreview(
     builder.Add(surface, patch.surface);
     if (!patch.reference.IsNull()) builder.Add(references, patch.reference);
   }
-  if (!visible) return R::failure("表示できる範囲がありません。出口の隣地辺または道路幅員を確認してください");
+  if (!visible) return R::failure("表示できる範囲がありません。出口の隣地辺または道路幅員を確認します");
   return NorthHeightPreview{surface, references, omitted};
 }
 
@@ -4089,7 +4089,7 @@ Result<std::vector<HeightMeasurement>> measureHeightParts(
     const Document& document, const std::vector<ObjectId>& ids, const std::vector<HeightPatch>& patches,
     const TopoDS_Face& siteFootprint = {}) {
   using R = Result<std::vector<HeightMeasurement>>;
-  if (ids.empty()) return R::failure("モデルで照合する部材を選択してください");
+  if (ids.empty()) return R::failure("モデルで照合する部材を選択します");
 
   struct Region {
     gp_Pnt lo, hi;
@@ -4107,10 +4107,10 @@ Result<std::vector<HeightMeasurement>> measureHeightParts(
     for (const auto& id : std::set<ObjectId>(ids.begin(), ids.end())) {
       const auto* object = document.find(id);
       if (!object || id == document.settings().siteBoundary->outline)
-        return R::failure("敷地境界以外の部材を選択してください");
+        return R::failure("敷地境界以外の部材を選択します");
       const auto part = document.worldShape(*object);
       if (part.IsNull() || !TopExp_Explorer(part, TopAbs_FACE).More())
-        return R::failure("面を持つ部材を選択してください（" + object->name + "）");
+        return R::failure("面を持つ部材を選択します（" + object->name + "）");
       const auto bounds = geom::exactBounds(part);
       if (bounds.IsVoid() || bounds.IsOpen()) return R::failure("部材の範囲を測れません（" + object->name + "）");
       const auto lo = bounds.CornerMin(), hi = bounds.CornerMax();
@@ -4372,10 +4372,10 @@ bool overlayHeightPartition(std::vector<HeightCell>& cells, const std::vector<He
 Result<HeightLimitPreview> heightLimitPreview(const Document& document, const HeightLimitStudy& study) {
   using R = Result<HeightLimitPreview>;
   const auto& site = document.settings().siteBoundary;
-  if (!site) return R::failure("先に敷地境界を登録してください");
+  if (!site) return R::failure("先に敷地境界を登録します");
   if (!study.road && !study.neighbor && !study.northRiseMm && !study.district)
-    return R::failure("合成する制限を選んでください");
-  if (!std::isfinite(study.groundZMm)) return R::failure("地盤面の高さを確認してください");
+    return R::failure("合成する制限を選びます");
+  if (!std::isfinite(study.groundZMm)) return R::failure("地盤面の高さを確認します");
   const auto geometry = document.siteBoundaryGeometry(site->outline);
   if (!geometry) return R::failure(geometry.error());
   const auto footprint = heightSiteFootprint(*geometry);
@@ -4533,7 +4533,7 @@ Result<HeightLimitPreview> heightLimitPreview(const Document& document, const He
 Result<CombinedHeightComparison> compareCombinedHeight(
     const Document& document, const HeightLimitStudy& study, const std::vector<ObjectId>& ids) {
   using R = Result<CombinedHeightComparison>;
-  if (ids.empty()) return R::failure("モデルで照合する部材を選択してください");
+  if (ids.empty()) return R::failure("モデルで照合する部材を選択します");
   auto preview = heightLimitPreview(document, study);
   if (!preview) return R::failure(preview.error());
   const auto& site = *document.settings().siteBoundary;
@@ -4746,8 +4746,8 @@ Result<HeightLimitEvidence> heightLimitEvidence(
   using R = Result<HeightLimitEvidence>;
   const auto& site = document.settings().siteBoundary;
   const auto* target = document.find(selected);
-  if (!site || !target) return R::failure("敷地と断面を通す部材を指定してください");
-  if (roadSurfaceZ && !std::isfinite(*roadSurfaceZ)) return R::failure("路面高さを確認してください");
+  if (!site || !target) return R::failure("敷地と断面を通す部材を指定します");
+  if (roadSurfaceZ && !std::isfinite(*roadSurfaceZ)) return R::failure("路面高さを確認します");
   const auto info = document.siteBoundaryGeometry(site->outline);
   if (!info) return R::failure(info.error());
   const auto footprint = heightSiteFootprint(*info);
@@ -4786,7 +4786,7 @@ Result<HeightLimitEvidence> heightLimitEvidence(
     const auto state = BRepClass_FaceClassifier(*footprint, point, tolerance::kLinear).State();
     if (state == TopAbs_IN || state == TopAbs_ON) siteSpans.emplace_back(a, b);
   }
-  if (siteSpans.empty()) return R::failure("敷地を横切る断面を選んでください");
+  if (siteSpans.empty()) return R::failure("敷地を横切る断面を選びます");
 
   try {
     auto made = draw::makeView(document, spec);
@@ -5123,7 +5123,7 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
     out.push_back({"高さ制限との照合", "条件変更", status.issue, {}, true});
   } else if (!study) {
     out.push_back({"高さ制限との照合", "未入力",
-                   "高さの検討（道路斜線・隣地斜線・北側斜線・高度地区の値。ファイル › 申請図の工程 の段階10「高さ制限の合成」で保存）を入れると、建物の部分ごとに制限と比べます。", {}, true});
+                   "高さの検討（道路斜線・隣地斜線・北側斜線・高度地区の値。ファイル › 申請図の工程 の工程 10「高さ制限の合成」で保存）を入れると、建物の部分ごとに制限と比べます。", {}, true});
   } else {
     std::vector<ObjectId> parts;
     for (const Object& o : document.objects()) {
@@ -5338,7 +5338,7 @@ std::vector<PermitCheck> permitOutputChecks(const Document& document) {
     std::string details = "工程 1〜11 のうち、人が確認した印のある工程 " + std::to_string(confirmed) + "。";
     if (!again.empty()) details += "\n要再確認（確認の後にモデルが変わった）：" + join(again);
     if (!unchecked.empty()) details += "\n未確認：" + join(unchecked);
-    details += "\n印は人が見たという記録で、合格ではありません。";
+    details += "\n印は人が見たという記録で、審査の判定ではありません。";
     out.push_back({"人の確認", !again.empty() ? "要再確認" : confirmed == 11 ? "確認済み" : "未確認", details, {},
                    confirmed != 11});
   }
@@ -5358,15 +5358,15 @@ SitePlanTitle sitePlanTitle(const std::vector<PermitCheck>& stage1, const std::v
           c.state == "条件変更")  // docs/lanes/heightstale.md: a study or line kept for other conditions is not a check
         t.blocking.push_back(std::string(stage) + " " + c.item + "（" + c.state + "）");
   };
-  look("段階1", stage1);
-  look("段階10", stage10);
+  look("工程 1", stage1);
+  look("工程 10", stage10);
   t.study = !t.blocking.empty();
   t.title = t.study ? "配置図（検討用）" : "配置図";
   if (!t.study) {
-    t.reason = "段階1（敷地）と段階10（高さ・延焼）の照合に「未入力」「規定外」が無いので、題名は「配置図」です。"
+    t.reason = "工程 1（敷地）と工程 10（高さ・延焼）の照合に「未入力」「規定外」が無いので、題名は「配置図」です。"
                "照合は参考の比べで、申請先の審査に代わる物ではありません。";
   } else {
-    t.reason = "段階1（敷地）・段階10（高さ・延焼）に「未入力」または「規定外」の行が残るので、題名は「配置図（検討用）」です。"
+    t.reason = "工程 1（敷地）・工程 10（高さ・延焼）に「未入力」または「規定外」の行が残るので、題名は「配置図（検討用）」です。"
                "次の行がそろうと「配置図」になります：";
     const std::size_t shown = std::min<std::size_t>(t.blocking.size(), 5);
     for (std::size_t i = 0; i < shown; ++i) t.reason += "\n・" + t.blocking[i];
@@ -6222,12 +6222,12 @@ void porchOverlapWithStoreys(const PorchCount& c, const std::optional<TopoDS_Sha
                       m2(std::max(0.0, c.buildingMm2 - building)) + "）。";
     if (c.type == "recessed")
       a.lookAt.push_back("寄り付き型のポーチの範囲が、壁芯の内側に " + m2(building) +
-                         " 入っています。ポーチの位置・間口・扉の中心からのずれ（外から見て右が＋）を確かめてください。");
+                         " 入っています。ポーチの位置・間口・扉の中心からのずれ（外から見て右が＋）を確かめます。");
   }
   const double floor = overlapWith(c.floorParts, storeys);
   if (floor >= 1e4)
     a.lookAt.push_back("床面積に足したポーチの部分 " + m2(c.floorMm2) + " のうち " + m2(floor) +
-                       " が、壁芯で囲まれた範囲と重なっています（二重に数えています）。ポーチの位置を確かめてください。");
+                       " が、壁芯で囲まれた範囲と重なっています（二重に数えています）。ポーチの位置を確かめます。");
 }
 
 // The outline with each side moved out by its offset (corners where the moved sides meet).
@@ -6739,7 +6739,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
   }
   // What was taken as given, and what was not looked at.
   out.legalNotes.push_back("根拠：建築基準法施行令 第 2 条 第 1 項 第 2 号（建築面積）・第 3 号（床面積）・第 4 号（延べ面積）、e-Gov 法令検索で 2026-11-16 に読んだ版（令和 8 年 11 月 1 日施行）。");
-  out.legalNotes.push_back("床面積：壁（壁ツールの壁）の中心線で囲まれた所のうち、床（その階のスラブ）のある所。吹抜けは入れない。階段は、着く上の階でも入れた（一般的な扱い。特定行政庁の取扱いを確かめてください）。");
+  out.legalNotes.push_back("床面積：壁（壁ツールの壁）の中心線で囲まれた所のうち、床（その階のスラブ）のある所。吹抜けは入れない。階段は、着く上の階でも入れた（一般的な扱い。特定行政庁の取扱いを確かめます）。");
   if (!noSlab.empty()) {
     std::string names;
     for (const auto& n : noSlab) names += (names.empty() ? "" : "・") + n;
@@ -6754,7 +6754,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     std::string names;
     for (const auto& n : withoutFloor) names += (names.empty() ? "" : "・") + n;
     out.legalNotes.push_back(names + "：室があるのに床（スラブ）が無いので、壁で囲まれた所を床として数えた（床の無い階と同じ扱い）。"
-                                     "吹抜けなら室を外し、床ならスラブを描く（段階 3 で要確認）。");
+                                     "吹抜けなら室を外し、床ならスラブを描く（工程 3 で要確認）。");
   }
   if (!voids.empty()) {
     std::string names;
@@ -6820,7 +6820,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
                            "（区分ごとに、延べ面積に割合を掛けた面積まで）。根拠：施行令 第 2 条 第 1 項 第 4 号ただし書・第 3 項、建築基準法 第 52 条 第 6 項 "
                            "第 1 号・第 2 号、施行令 第 135 条の 16、e-Gov 法令検索で 2026-11-17 に読んだ版（令：令和 8 年 11 月 1 日施行、法：令和 8 年 5 月 27 日施行）。");
   if (out.ratioParts.empty()) {
-    out.legalNotes.push_back("容積率の区分を付けた室が無いので、容積率の算定の延べ面積は延べ面積と同じ（車庫・備蓄倉庫・昇降路・共用廊下などがあれば、室のプロパティで区分を付けてください）。");
+    out.legalNotes.push_back("容積率の区分を付けた室が無いので、容積率の算定の延べ面積は延べ面積と同じ（車庫・備蓄倉庫・昇降路・共用廊下などがあれば、室のプロパティで区分を付けます）。");
   } else {
     for (const AreaTable::RatioPart& part : out.ratioParts) {
       std::string line = "容積率の算定で入れない部分：" + part.label + " " + std::to_string(part.rooms) + " 室 " + number(part.area / 1e6, 2) + " ㎡";
@@ -6856,7 +6856,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
       out.legalNotes.push_back("地階の住宅等の限度：住宅等の部分の床面積 " + number(out.dwelling.area / 1e6, 2) + " ㎡ の 1/3 = " +
                                number(out.dwelling.limit / 1e6, 2) + " ㎡（" + kBasementLaw + "）。天井の高さは室の天井高、無ければ階の天井の高さ。");
     else
-      out.legalNotes.push_back("地階の住宅等の限度は未評価：主要用途が未入力（計画概要で入れてください）。容積率の算定の延べ面積も未評価。");
+      out.legalNotes.push_back("地階の住宅等の限度は未評価：主要用途が未入力（計画概要で入れます）。容積率の算定の延べ面積も未評価。");
     if (out.dwelling.state == "算出")
       for (const std::string& n : out.dwelling.notes) out.legalNotes.push_back(n);
   }
@@ -6903,7 +6903,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
   }
   if (balconiesInBuilding > balconiesOnPosts) out.legalNotes.push_back("建築面積：壁の中心線から 1 m 以上出たバルコニーは、その端（先と両側）から 1 m 下がった線の内側を入れた（はね出し縁の類として。令 2 条 1 項 2 号「その端から」、神奈川県 建築基準法取扱基準 図2-8。建物に付く側は端としない）。");
   if (balconiesOnPosts > 0)
-    out.legalNotes.push_back("建築面積：柱で支えたバルコニー " + std::to_string(balconiesOnPosts) + " 個は、柱の中心線まで全部入れた（令 2 条 1 項 2 号「外壁又はこれに代わる柱の中心線」。特定行政庁の取扱いを確かめてください）。");
+    out.legalNotes.push_back("建築面積：柱で支えたバルコニー " + std::to_string(balconiesOnPosts) + " 個は、柱の中心線まで全部入れた（令 2 条 1 項 2 号「外壁又はこれに代わる柱の中心線」。特定行政庁の取扱いを確かめます）。");
   if (out.balconies > 0) {
     std::string line = "バルコニー " + std::to_string(out.balconies) + " 個（床の合計 " + number(out.balconyArea / 1e6, 2) + " ㎡）：";
     line += "床面積に入れた " + std::to_string(out.balconiesCounted) + " 個（" + number(out.balconyFloorArea / 1e6, 2) + " ㎡）。通達どおりに数えた " +
@@ -6913,7 +6913,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
                              "（外気に有効に開放されている部分の高さが 1.1 m 以上かつ天井の高さの 1/2 以上なら、幅 2 m までは算入しない）。国土交通省の通達のページで "
                              "2026-11-18 に読んだ。2 m は壁の中心線から、天井の高さは真上の床・屋根・バルコニーの下の面まで（上に何も無ければ開放とした）、"
                              "開放の高さは腰壁の上から（手すり・手すりなしは床から）。");
-    out.legalNotes.push_back("未評価（バルコニー）：隣地・ほかの建物からの離れ（外気に有効に開放か）、2 面以上開放の角、手すりの開放の割合。特定行政庁の取扱いを確かめてください。");
+    out.legalNotes.push_back("未評価（バルコニー）：隣地・ほかの建物からの離れ（外気に有効に開放か）、2 面以上開放の角、手すりの開放の割合。特定行政庁の取扱いを確かめます。");
     if (balconiesLoose > 0)
       out.legalNotes.push_back("床面積に入れるとしたバルコニーのうち " + std::to_string(balconiesLoose) + " 個は、床の高さにレベル（階）が無いので入れていない。");
   }
@@ -6930,7 +6930,7 @@ AreaTable areaTable(const Document& document) {
 
 Result<std::vector<draw::Sheet>> areaEvidenceSheets(const Document& document, double scale) {
   using R = Result<std::vector<draw::Sheet>>;
-  if (!(scale > 0) || !std::isfinite(scale)) return R::failure("縮尺を指定してください");
+  if (!(scale > 0) || !std::isfinite(scale)) return R::failure("縮尺を指定します");
   detail::AreaGeometry geometry;
   const auto areas = measureAreas(document, &geometry);
   std::vector<draw::Sheet> sheets;
@@ -6958,7 +6958,7 @@ Result<std::vector<draw::Sheet>> areaEvidenceSheets(const Document& document, do
       sheets.push_back(std::move(*continued));
     }
   }
-  if (sheets.empty()) return R::failure("求積図の範囲がありません。階レベルと壁の囲いを確認してください。");
+  if (sheets.empty()) return R::failure("求積図の範囲がありません。階レベルと壁の囲いを確認します。");
   return sheets;
 }
 
@@ -7049,7 +7049,7 @@ LayerQuantities layerQuantities(const Document& document) {
     return rank(a.part) < rank(b.part);
   });
   out.notes.push_back("面積は、部材の体積を厚さで割った値（開口の分は引いてある。屋根は勾配なりの面積）。体積は、その面積に層の厚さを掛けた値。");
-  out.notes.push_back("壁の角で、外側の層が内側の層より長い分（入隅・出隅の差）は見ていない。概算として使ってください（ロス・割付は入っていない）。");
+  out.notes.push_back("壁の角で、外側の層が内側の層より長い分（入隅・出隅の差）は見ていない。概算として使います（ロス・割付は入っていない）。");
   out.notes.push_back("同じ部材に同じ層が 2 枚ある時（石膏ボード両面など）は、面積を 2 回数え、部材の数は 1 つ。");
   if (out.withoutLayers > 0)
     out.notes.push_back("層の無い壁・床・屋根（仕様・種類の層が無い、または厚さを変えて層の合計と合わない物）" + std::to_string(out.withoutLayers) + " 個は入っていない。");
@@ -8096,7 +8096,7 @@ draw::Table scheduleTable(const Document& document, int which) {
     t.rows.push_back({"建築面積", "", "", "", "", "", "", a.buildingKnown ? permitArea(document, a.buildingArea, false) : "未評価"});
     // Lane draftfix2 (製図レビュー A-6・A-10): the site's area and the plan's ratios against the designated ones, as the 計画概要.
     addSiteRatioRows(document, a.buildingKnown, a.buildingArea, a.ratioKnown, a.ratioTotal, t);
-    t.notes = {"モデルから測った面積です。法の床面積・延べ面積・建築面積は、下の決まりで出しました（確認申請に使う時は、特定行政庁・確認検査機関の取扱いを確かめてください）。法の床面積の列は申請の紙の値（" + permitAreaRule(document) + "、延べ面積は各階の和）。"};
+    t.notes = {"モデルから測った面積です。法の床面積・延べ面積・建築面積は、下の決まりで出しました（確認申請に使う時は、特定行政庁・確認検査機関の取扱いを確かめます）。法の床面積の列は申請の紙の値（" + permitAreaRule(document) + "、延べ面積は各階の和）。"};
     // On a sheet a note is one line: long ones are broken after a 。 or a 、 (about 100 characters a line).
     for (const std::string& n : a.legalNotes) {
       std::string line;
@@ -10098,7 +10098,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     listRow({out.numbers[i], out.names[i], tableOnly[i] ? "" : scale, out.sheets[i].paper}, keep);
   }
   // Lane hfinish (docs/406 その 11 の 2): the purpose and the legend are on the cover now.
-  list.notes = {"モデルから作った図面です。図面を変えた時は、もう一度書き出してください。表紙（" + number(0) + "）に目的・凡例があります。"};
+  list.notes = {"モデルから作った図面です。図面を変えた時は、もう一度書き出します。表紙（" + number(0) + "）に目的・凡例があります。"};
   // Lane smallfix7: 新3号・建築士の設計 (given): the documents not to attach (AttachmentExemption.cpp).
   if (auto exempt = attachmentExemptionListNote(document, out.numbers, out.names); !exempt.empty()) list.notes.push_back(exempt);
   if (out.unfinished > 0) list.notes.push_back(unfinishedListNote(out.unfinished, unfinishedShort));  // lane submitset (S-1)
@@ -10454,6 +10454,9 @@ bool isAppDefaultName(const std::string& name) {
   const std::size_t space = name.rfind(' ');
   if (space == std::string::npos || space == 0 || space + 1 >= name.size()) return false;
   if (name.find_first_not_of("0123456789", space + 1) != std::string::npos) return false;
+  // Lane wording (U-06): the app's own names are in Japanese now (壁 3, 屋根 1); the English ones of older files too.
+  static const std::set<std::string> own{"壁", "屋根", "床", "室", "階段", "雨押さえ", "庇", "バルコニー", "天井", "開口"};
+  if (own.count(name.substr(0, space))) return true;
   return std::all_of(name.begin(), name.begin() + static_cast<std::ptrdiff_t>(space),
                      [](char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == ' '; });
 }
@@ -10687,7 +10690,7 @@ std::string areaTableCsv(const AreaTable& table) {
     csv.line({"  入れない部分：" + part.label, "", "", "", std::to_string(part.rooms), "", number(part.area / 1e6, 2), "", "", "", "",
               "-" + number(part.excluded / 1e6, 2), ""});
   csv.line({});
-  csv.line({"注", "モデルから測った面積です。法の床面積・延べ面積・建築面積は、下の決まりで出しました（確認申請に使う時は、特定行政庁・確認検査機関の取扱いを確かめてください）。"});
+  csv.line({"注", "モデルから測った面積です。法の床面積・延べ面積・建築面積は、下の決まりで出しました（確認申請に使う時は、特定行政庁・確認検査機関の取扱いを確かめます）。"});
   for (const std::string& n : table.legalNotes) csv.line({"", n});
   return csv.out.str();
 }

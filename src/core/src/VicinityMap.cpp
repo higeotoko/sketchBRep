@@ -300,7 +300,7 @@ std::vector<std::string> vicinityAttribution(const std::string& layer) {
                                   "地理院タイルに敷地の位置・方位を追記して掲載（国土地理院が作成したものではありません）"};
   if (layer == "std" || layer == "pale")
     out.push_back("この地理院タイルは基本測量成果（名称：電子地形図（タイル））です。図面として使う時の申請の要否は、"
-                  "国土地理院「地図の利用手続」で確かめてください");
+                  "国土地理院「地図の利用手続」で確かめます");
   return out;
 }
 

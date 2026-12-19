@@ -22,8 +22,8 @@ namespace {
 using json = nlohmann::json;
 QString string(const std::string& s) { return QString::fromStdString(s); }
 QString outcome(const std::string& s) {
-  if (s == "pass") return QStringLiteral("合格");
-  if (s == "fail") return QStringLiteral("不適合");
+  if (s == "pass") return QStringLiteral("満たす");  // lane wording: 「合格」 is not said (a frame rule, not the law)
+  if (s == "fail") return QStringLiteral("満たさない");
   if (s == "not_evaluated") return QStringLiteral("未評価");
   return QStringLiteral("対象外");
 }
@@ -224,7 +224,7 @@ void FrameCheckPanel::populate() {
   if (result_.empty()) return;
   const auto data = json::parse(result_);
   const auto& counts = data.at("counts");
-  status_->setText(tr("合格 %1 ／ 不適合 %2 ／ 未評価 %3 ／ 対象外 %4（%5 ms、版 %6）")
+  status_->setText(tr("満たす %1 ／ 満たさない %2 ／ 未評価 %3 ／ 対象外 %4（%5 ms、版 %6）")
                        .arg(counts.at("pass").get<int>())
                        .arg(counts.at("fail").get<int>())
                        .arg(counts.at("not_evaluated").get<int>())

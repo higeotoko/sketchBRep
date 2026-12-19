@@ -44,7 +44,7 @@ constexpr const char* kOrderSource =
     "審査の項目として掛かるかは令第71条の本文では決めきれないため、参考として並べます";
 
 json bar(const json& j, const char* key, const std::string& what) {
-  need(j.contains(key) && j.at(key).is_string(), what + "の鉄筋（bar：\"D13\" や \"φ9\"）を指定してください");
+  need(j.contains(key) && j.at(key).is_string(), what + "の鉄筋（bar：\"D13\" や \"φ9\"）を指定します");
   const auto b = parseRebarBar(j.at(key).get<std::string>());
   need(b.has_value(), what + "の鉄筋は \"D13\"（異形鉄筋）や \"φ9\"（丸鋼）の形で書きます: " + j.at(key).get<std::string>());
   return b->text;
@@ -170,7 +170,7 @@ json normalizeFoundationRebar(const json& rebar, bool mat) {
     std::set<std::string> allowed{"bar", "pitch", "hook"};
     allowed.insert(more.begin(), more.end());
     keys(p, allowed, what);
-    need(p.contains("pitch"), what + "の間隔（pitch mm）を指定してください");
+    need(p.contains("pitch"), what + "の間隔（pitch mm）を指定します");
     json o = {{"bar", bar(p, "bar", what)}, {"pitch", positive(p, "pitch", what + "の間隔", 10, 2000)}};
     if (p.contains("hook")) {
       need(p.at("hook").is_boolean(), what + "のフック（hook）は true/false です");

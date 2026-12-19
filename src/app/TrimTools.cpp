@@ -27,19 +27,19 @@ namespace {
 QString trimMessage(const std::string& error) {
   static const std::vector<std::pair<const char*, const char*>> table = {
       {"is joined to the part of the wall that would go",
-       "ほかの壁が、消える側の部分に付いています（そのまま切ると、その壁が浮きます）。先にその壁を短くするか、切る量を減らしてください"},
+       "ほかの壁が、消える側の部分に付いています（そのまま切ると、その壁が浮きます）。先にその壁を短くするか、切る量を減らします"},
       {"That end of the wall is joined to",
-       "その壁の端は、ほかの壁と角・T 字でつながっています。動かすと納まりが外れるか、相手の壁を一緒に動かすことになるので止めました。角ごと動かすならプロパティの「長さ」と「動かす端」で変えてください"},
-      {"pinned to the grid", "通り芯に留めてあります（通り芯について動きます）。先に「通り芯から外す」をしてください"},
+       "その壁の端は、ほかの壁と角・T 字でつながっています。動かすと納まりが外れるか、相手の壁を一緒に動かすことになるので止めました。角ごと動かすならプロパティの「長さ」と「動かす端」で変えます"},
+      {"pinned to the grid", "通り芯に留めてあります（通り芯について動きます）。先に「通り芯から外す」をします"},
       {"taking it away would part the", "クリックした所は 2 つの境界の間です。壁・部材を 2 つに分けることになるので、トリムは端の側だけにしています（最後の境界より外側をクリック）"},
       {"Nothing to extend to", "その端の先に、届く物（境界）がありません"},
       {"Nothing to trim against", "クリックした所の両側に、交わる物（境界）がありません"},
-      {"would no longer be inside the wall", "開口が壁の外に出てしまいます。先に開口を動かすか消してください"},
+      {"would no longer be inside the wall", "開口が壁の外に出てしまいます。先に開口を動かすか消します"},
       {"Trim and extend work on straight lines, walls and members",
-       "トリム・延長できるのは、直線・壁・部材（梁・柱・筋かい）です。ほかの形は、移動ツールで角や辺の点を動かしてください"},
+       "トリム・延長できるのは、直線・壁・部材（梁・柱・筋かい）です。ほかの形は、移動ツールで角や辺の点を動かします"},
       {"no longer the wall its tool made", "この壁は形を直接変えてあるので、長さを変えられません"},
-      {"A line is extended at a free end only", "線は、つながっていない端だけ延ばせます。端の近くをクリックしてください"},
-      {"trim the end pieces of a line", "折れ線の途中の部分だけを切ると、先の部分も消えてしまいます。端の部分を切るか、消しゴムを使ってください"},
+      {"A line is extended at a free end only", "線は、つながっていない端だけ延ばせます。端の近くをクリックします"},
+      {"trim the end pieces of a line", "折れ線の途中の部分だけを切ると、先の部分も消えてしまいます。端の部分を切るか、消しゴムを使います"},
       {"A closed outline is not trimmed", "閉じた線は、ここでは切れません（消しゴムで 1 本ずつ消せます）"},
       {"edited since", "この線は後から編集してあるので、ここでは切れません"},
       {"It would have no length left", "長さが無くなってしまいます"},
@@ -167,7 +167,7 @@ void EdgePointTool::applyMeasurement(const QString& text) {
   const bool revise = lastEdge_.has_value() && recent_.fresh(host_.modeler());
   const std::optional<EdgeAt> edge = revise ? lastEdge_ : hovered_;
   if (!edge) {
-    host_.reportError(QObject::tr("先に辺の上にカーソルを置くか、辺をクリックしてください"));
+    host_.reportError(QObject::tr("先に辺の上にカーソルを置くか、辺をクリックします"));
     return;
   }
   static const QRegularExpression divide(QStringLiteral("^/\\s*(\\d+)$"));
@@ -183,14 +183,14 @@ void EdgePointTool::applyMeasurement(const QString& text) {
     for (int i = 1; i < n; ++i) ts.push_back(static_cast<double>(i) / n);
   } else if (const auto d = units::parseLength(typed.toStdString())) {
     if (!(*d > 0 && *d < length)) {
-      host_.reportError(QObject::tr("距離は 0 より大きく、辺の長さ（%1 mm）より小さくしてください").arg(mm(length)));
+      host_.reportError(QObject::tr("距離は 0 より大きく、辺の長さ（%1 mm）より小さくします").arg(mm(length)));
       return;
     }
     // From the end nearer to where the point was (or the cursor is).
     const bool fromA = edge->point.Distance(edge->a) <= edge->point.Distance(edge->b);
     ts.push_back(fromA ? *d / length : 1.0 - *d / length);
   } else {
-    host_.reportError(QObject::tr("「/3」（等分）か、端からの距離を入れてください"));
+    host_.reportError(QObject::tr("「/3」（等分）か、端からの距離を入れます"));
     return;
   }
   place(*edge, ts, revise);
@@ -273,7 +273,7 @@ void TrimTool::mousePress(const ToolEvent& e) {
   const bool extend = shift_ || (e.modifiers & Qt::ShiftModifier);
   const auto request = requestAt(e, extend);
   if (!request) {
-    host_.reportError(extend ? QObject::tr("延ばす線・壁・部材をクリックしてください") : QObject::tr("切る線・壁・部材をクリックしてください"));
+    host_.reportError(extend ? QObject::tr("延ばす線・壁・部材をクリックします") : QObject::tr("切る線・壁・部材をクリックします"));
     return;
   }
   doc::Modeler& m = host_.modeler();

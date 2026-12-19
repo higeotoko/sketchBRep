@@ -603,7 +603,7 @@ std::string homeFireAlarmExemptionRule(const Document& document) {
 
 Status Modeler::setHomeFireAlarmExemption(const std::vector<ObjectId>& ids, const std::string& equipment,
                                           const std::string& source) {
-  if (ids.empty()) return Status::failure("免除を入れる室か階段を選んでください");
+  if (ids.empty()) return Status::failure("免除を入れる室か階段を選びます");
   if (!equipment.empty()) {
     bool known = false;
     std::string list;
@@ -615,7 +615,7 @@ Status Modeler::setHomeFireAlarmExemption(const std::vector<ObjectId>& ids, cons
   }
   if (source.size() > 300 || source.find_first_of("\r\n") != std::string::npos)
     return Status::failure("資料は 1 行、100 字以内で入れます");
-  if (equipment.empty() && !source.empty()) return Status::failure("資料だけは入れられません。設備を選んでください");
+  if (equipment.empty() && !source.empty()) return Status::failure("資料だけは入れられません。設備を選びます");
   std::vector<ObjectDelta> deltas;
   for (const ObjectId& id : ids) {
     const Object* o = document_.find(id);

@@ -93,7 +93,7 @@ struct Visual1 : testing::Test {
     // walls: one row per storey and direction with its walls drawn, the side parts as bands.
     const Overlay walls = overlayOf(m.document(), "walls");
     EXPECT_EQ(walls.title, "構造の余裕：壁量・四分割");
-    EXPECT_EQ(walls.guide, "余裕の目安（合格とは言わない）");
+    EXPECT_EQ(walls.guide, "余裕の目安（基準を満たすという判定ではない）");
     EXPECT_NE(walls.thresholds.find("0.90"), std::string::npos);
     ASSERT_EQ(walls.legend.size(), 4u);
     EXPECT_EQ(walls.legend[0].rgb, (std::array<int, 3>{150, 215, 150}));  // 余裕あり＝薄い緑（白では白い建物と見分けられない）
@@ -153,7 +153,7 @@ struct Visual1 : testing::Test {
     bool targeted = false;
     for (const auto& i : permit.items) {
       EXPECT_TRUE(i.grade == "未入力" || i.grade == "要確認" || i.grade == "規定外") << i.grade;
-      EXPECT_EQ(i.group.rfind("段階", 0), 0u);
+      EXPECT_EQ(i.group.rfind("工程 ", 0), 0u);
       targeted |= !i.targets.empty();
     }
     EXPECT_FALSE(permit.items.empty());
@@ -161,7 +161,7 @@ struct Visual1 : testing::Test {
     // Read only, through the AI's tool too.
     const json r = call("overlay", {{"kind", "columns"}, {"low_from", 0.8}});
     EXPECT_EQ(r["items"].size(), columns.items.size());
-    EXPECT_EQ(r["guide"], "余裕の目安（合格とは言わない）");
+    EXPECT_EQ(r["guide"], "余裕の目安（基準を満たすという判定ではない）");
     EXPECT_EQ(r["legend"][1]["rgb"], json::array({245, 200, 40}));  // 少ない＝黄
     call("overlay", {{"kind", "other"}}, false);
     EXPECT_EQ(m.history().revision(), revision);
@@ -331,7 +331,7 @@ TEST_F(Visual1Site, PartsColouredByHowNearTheyComeToTheLimits) {
   ok("set_height_study", {{"ground_z", 0}, {"road", {{"edge_z", 6000 * 1.25}, {"slope", 1.25}, {"width_m", 6}, {"distance_m", 20}}}});
   const Overlay o = overlayOf(m.document(), "height");
   EXPECT_EQ(o.title, "高さ制限の面と屋根・壁の近さ");
-  EXPECT_NE(o.guide.find("合格とは言わない"), std::string::npos);
+  EXPECT_NE(o.guide.find("基準を満たすという判定ではない"), std::string::npos);
   ASSERT_FALSE(o.surfaces.empty());
   EXPECT_EQ(o.surfaces[0].name, "道路斜線");
   EXPECT_EQ(o.surfaces[0].rgb, (std::array<int, 3>{0x38, 0x7b, 0xc8}));  // 高さ制限の確認 の道路斜線の色

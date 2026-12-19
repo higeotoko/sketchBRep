@@ -98,7 +98,7 @@ void MainWindow::showEarthFloorDialog(const doc::ObjectId& asked) {
   for (const doc::RoomInfo& r : rooms)
     if (r.id == roomId) room = &r;
   if (!room) {
-    reportError(tr("土間にする室を選んでください（室の名前の文字を選ぶ。室の一部を土間にする時は、床に長方形を描いて、それを選んでから）"));
+    reportError(tr("土間にする室を選びます（室の名前の文字を選ぶ。室の一部を土間にする時は、床に長方形を描いて、それを選んでから）"));
     return;
   }
   const doc::Object* marker = document.find(roomId);
@@ -151,7 +151,7 @@ void MainWindow::showEarthFloorDialog(const doc::ObjectId& asked) {
   bool okOffset = false, okThickness = false;
   const double offsetValue = offset->text().trimmed().toDouble(&okOffset), thicknessValue = thickness->text().trimmed().toDouble(&okThickness);
   if (!okOffset || !okThickness) {
-    reportError(tr("土間の床の高さと厚さは数値（mm）で入れてください"));
+    reportError(tr("土間の床の高さと厚さは数値（mm）で入れます"));
     return;
   }
   json args = {{"room", roomId}, {"floor_offset", offsetValue}, {"thickness", thicknessValue}, {"step", step->isChecked()}};

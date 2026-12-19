@@ -1259,7 +1259,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       choice(tr("床面積"), "floor_area", QString::fromStdString(spec->floorArea),
              {{tr("通達どおり（自動）"), QString()}, {tr("全部入れる"), QStringLiteral("count")}, {tr("入れない"), QStringLiteral("exclude")}},
              tr("法の床面積。自動では、通達（昭和 61 年 住指発第 115 号）どおり：開放の高さが 1.1 m 以上かつ天井の高さの 1/2 以上なら、"
-                "壁の中心線から 2 m までは入れず、その先だけ入れます。足りなければ全部入れます。特定行政庁の取扱いが違う時は、手で選び直してください。"
+                "壁の中心線から 2 m までは入れず、その先だけ入れます。足りなければ全部入れます。特定行政庁の取扱いが違う時は、手で選び直します。"
                 "建築面積は、壁の中心線から 1 m 以上出た分を、端（先と両側。建物に付く側を除く）から 1 m 下がった線の内側まで自動で入れます"));
       // Lane persona3a (K-11): its waterproofing and drainage, as words (the plans' note; stage 6 asks for them).
       auto words = [&](const QString& label, const char* key, const std::string& current, const QString& example, const QString& tip) {
@@ -1277,7 +1277,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         form_->addRow(label, edit);
       };
       words(tr("防水"), "waterproof", spec->waterproof, tr("例：FRP防水 2層"),
-            tr("バルコニーの床の防水の仕様。平面図のバルコニーの注に出ます。入れるまで、申請の流れの段階 6 が「未入力」と言います"));
+            tr("バルコニーの床の防水の仕様。平面図のバルコニーの注に出ます。入れるまで、申請図の工程 6 が「未入力」と言います"));
       words(tr("排水"), "drain", spec->drain, tr("例：ドレン・オーバーフロー管"),
             tr("バルコニーの床の排水（ドレン・オーバーフロー管など）。平面図のバルコニーの注に出ます"));
     }
@@ -2993,7 +2993,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         bare->setObjectName(QStringLiteral("openingNoFitting%1").arg(index));
         bare->setChecked(decided != marks.end() && decided->second->noFitting);
         bare->setEnabled(!o->locked);
-        bare->setToolTip(tr("戸の無い通路など、建具を付けないと決めた開口に印を付けます。申請の段階3「開口」の要確認から外れます。"
+        bare->setToolTip(tr("戸の無い通路など、建具を付けないと決めた開口に印を付けます。申請図の工程 3「開口」の要確認から外れます。"
                             "建具を選ぶと印は外れます"));
         connect(bare, &QCheckBox::clicked, this, [this, id, index](bool on) { emit openingNoFittingEdited(id, index, on); });
         h->addWidget(bare);
@@ -3548,7 +3548,7 @@ void PropertiesPanel::addAlarmExemptionRows(const doc::Modeler& modeler, const d
   box->setCurrentIndex(std::max(0, box->findData(code)));
   const std::string rule = doc::homeFireAlarmExemptionRule(modeler.document());
   box->setToolTip(tr("スプリンクラー設備・自動火災報知設備などの有効範囲は、住宅用防災警報器を付けなくてよい事があります。"
-                     "ここで設備を選ぶと、申請図の工程の段階3「住宅用防災機器」が、この所を免除として数えます（有効範囲は設備の図で確かめるので、要確認のまま）。\n%1")
+                     "ここで設備を選ぶと、申請図の工程 3「住宅用防災機器」が、この所を免除として数えます（有効範囲は設備の図で確かめるので、要確認のまま）。\n%1")
                       .arg(rule.empty() ? tr("免除の条件は、その市町村の火災予防条例で確かめます。") : QString::fromStdString(rule)));
   box->setEnabled(!o.locked);
   auto* source = new QLineEdit(was);

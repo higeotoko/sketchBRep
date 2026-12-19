@@ -381,7 +381,7 @@ std::vector<RoofCoverFinding> membersThroughRoofs(const doc::Document& document)
     char text[400];
     std::snprintf(text, sizeof text,
                   "小屋組の部材 %d 本が、屋根「%s」の上面から出ています（最大 %.0f mm）。屋根ふき材の下に隠れるはずの部材で、立面図・配置図に線として出ます。"
-                  "架構を作り直す（屋根に合わせる）か、屋根の厚さ・屋根の構成（垂木の層の厚さ）と垂木の断面を確かめてください",
+                  "架構を作り直す（屋根に合わせる）か、屋根の厚さ・屋根の構成（垂木の層の厚さ）と垂木の断面を確かめます",
                   static_cast<int>(f.members.size()), f.roofName.c_str(), f.most);
     f.text = text;
     out.push_back(std::move(f));

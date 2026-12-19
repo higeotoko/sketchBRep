@@ -1506,10 +1506,10 @@ json generateFrameCommand(doc::Modeler& m, const json& given) {
     for (const auto& f : now) {
       if (f.value("status", std::string()) == "current") continue;
       const std::string name = f.value("name", std::string("基礎"));
-      std::string text = "基礎「" + name + "」は作り直す前の土台から作られています（申請図の工程の段階8 が「土台が変わりました」の要確認になります）。";
+      std::string text = "基礎「" + name + "」は作り直す前の土台から作られています（申請図の工程 8 が「土台が変わりました」の要確認になります）。";
       if (f.value("regenerable", false))
         text += "同じ入力で作り直すには generate_foundation " + json{{"replace", f.at("foundation")}}.dump() +
-                "（プレビューしてから expected_revision で適用。画面では段階8 の行の「基礎を同じ入力で作り直す」）。基礎は自動では作り直していません。";
+                "（プレビューしてから expected_revision で適用。画面では工程 8 の行の「基礎を同じ入力で作り直す」）。基礎は自動では作り直していません。";
       else
         text += f.value("why", std::string());
       if (!result.contains("warnings") || !result["warnings"].is_array()) result["warnings"] = json::array();
@@ -6192,7 +6192,7 @@ const std::vector<CommandDef>& commands() {
            if (const auto done = m.setHeightStudyText("{}"); !done) throw ApiError(done.message());
            return json{{"ok", true}};
          }
-         if (!m.document().settings().siteBoundary) throw ApiError("先に敷地境界を指定してください");
+         if (!m.document().settings().siteBoundary) throw ApiError("先に敷地境界を指定します");
          doc::HeightLimitStudy s;
          s.groundZMm = a.value("ground_z", 0.0);
          if (a.contains("road")) {
@@ -8193,7 +8193,7 @@ const std::vector<CommandDef>& commands() {
          std::vector<doc::SiteGroundZone> zones;
          if (!a.value("clear", false)) {
            const auto& site = m.document().settings().siteBoundary;
-           if (!site || !site->ground) throw std::runtime_error("先に建物の接地外周と測点の高さを入力してください（set_site_ground）");
+           if (!site || !site->ground) throw std::runtime_error("先に建物の接地外周と測点の高さを入力します（set_site_ground）");
            const auto report = must(m.document().siteGroundReport(*site->ground));
            if (!a.contains("zones")) throw std::runtime_error("zones or clear is required");
            zones = groundZonesFromJson(report.vertices, a.at("zones"));
@@ -8526,12 +8526,12 @@ const std::vector<CommandDef>& commands() {
                if (w.inside) in.push_back(w);
              if (in.empty())
                throw ApiError("点 " + pointText(at) + " を通る壁がありません（壁の道具で描いた壁の、厚みの中で、下端から上端の手前までの高さを探しました。"
-                              "z を階の床から上の高さ（例：FL+1000）にするか、'host' で壁を指してください）");
+                              "z を階の床から上の高さ（例：FL+1000）にするか、'host' で壁を指します）");
              if (in.size() > 1) {
                std::string names;
                for (const auto& w : in) names += (names.empty() ? "" : "・") + w.wall;
                throw ApiError("点 " + pointText(at) + " は 2 枚以上の壁（" + names +
-                              "）に当たります（壁の端と端の境目か、重なった壁）。点を壁の中へずらすか、'host' で壁を指してください");
+                              "）に当たります（壁の端と端の境目か、重なった壁）。点を壁の中へずらすか、'host' で壁を指します");
              }
              host = in.front().wall;
              left = in.front().left;
@@ -8544,7 +8544,7 @@ const std::vector<CommandDef>& commands() {
                    if (w.inside && w.wall != host && std::abs(w.dir.Dot(self->dir)) > 1 - 1e-6)
                      throw ApiError("点 " + pointText(at) + " は壁 " + host + " に入らず、同じ線の隣の壁 " + w.wall +
                                     " の中にあります（交点で分かれた壁、docs/410）。'host' を " + w.wall +
-                                    " にするか、'host' を省いて点の壁を探させてください");
+                                    " にするか、'host' を省いて点の壁を探させます");
              }
            }
            const gp_Dir normal = a.contains("face_normal") ? direction(a, "face_normal", gp::DY()) : left ? *left : gp::DY();
@@ -9277,7 +9277,7 @@ const std::vector<CommandDef>& commands() {
        "(the whole width and depth only). 'level_datum': the ±0 of the elevations' and sections' levels, 'site' (default: "
        "the site plan's datum, when the site ground gives its height in the model) or 'building_gl' (the GL round the "
        "building: the GL level). 'area_rounding' (lane hlast): the areas on the permit's papers (計画概要・面積の表・求積図・"
-       "室の表・外壁の構成・小屋裏物置・段階の字), 'floor' (default: 小数第3位以下を切り捨て) or 'round' (四捨五入). "
+       "室の表・外壁の構成・小屋裏物置・工程の字), 'floor' (default: 小数第3位以下を切り捨て) or 'round' (四捨五入). "
        "'daylight_height' (lane ifix): where the daylight factor's vertical distance (令20条2項1号) is measured to on the "
        "parts over the opening, 'top' (default: their highest point, the roof's upper face: the safe side; the text names "
        "no face) or 'underside' (the undersides of the roof, eaves and canopies over it). "

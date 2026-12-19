@@ -1272,7 +1272,7 @@ std::vector<PermitCheck> porchElevationChecks(const Document& document) {
     if (!p.spec.posts.empty())
       details += std::string(p.roof.empty() || !p.canopy.empty() ? "\n柱・袖壁も庇の下まで出ます。" : "\n柱・袖壁も主屋の屋根の下面まで出ます。") + "\n見る事：外壁の後退距離（法54条）のある敷地では、柱・袖壁の位置を後退線と照らす"
                  "（横浜市の取扱基準 5-6 は屋外階段・バルコニー等の外面を外壁の面とみなす。ポーチを名指しした項目は無い。"
-                 "3 m 以下の緩和は令135条の22 第1号）。段階10「外壁の後退距離（法54条）」の行で、柱・袖壁の面から境界線までを測って照らしている。";
+                 "3 m 以下の緩和は令135条の22 第1号）。工程 10「外壁の後退距離（法54条）」の行で、柱・袖壁の面から境界線までを測って照らしている。";
     if (p.slope())  // lane porch2
       details = "立面・断面に、スロープ（" + porchLevelText(p.topZ, p.groundZ, "GL") + " から GL へ " + gradientText(p.spec.gradient) +
                 "）と手摺・柱がそのまま出ます（柱は屋根の下面まで）。法令との照らし合わせは「" + p.name + "（法令）」の行。";
@@ -1394,7 +1394,7 @@ std::string porchesJson(const Document& document) {
   }
   return json{{"porches", list},
               {"text", list.empty() ? "ポーチ・外の段・スロープはありません（make_porch・make_slope で足します）。"
-                                    : "面積は面積の表（area_table）と段階 3・6 の行に入っています。根拠：" + std::string(kKanagawa) +
+                                    : "面積は面積の表（area_table）と工程 3・6 の行に入っています。根拠：" + std::string(kKanagawa) +
                                           "、住指発第115号 1(2)、令2条1項2号。"}}
       .dump();
 }

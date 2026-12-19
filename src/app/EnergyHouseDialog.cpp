@@ -329,11 +329,11 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
         result->setItem(row, 1, new QTableWidgetItem(QString::fromStdString(it->second + (l.unit.empty() ? "" : " " + l.unit))));
       }
     result->resizeColumnsToContents();
-    resultNote->setText(!record ? tr("まだ送っていません。結果は計画概要（省エネ計算の結果・一次エネ）と申請図の工程の段階9 に残ります。")
+    resultNote->setText(!record ? tr("まだ送っていません。結果は計画概要（省エネ計算の結果・一次エネ）と申請図の工程 9 に残ります。")
                                 : tr("%1\n%2")
                                       .arg(QString::fromStdString(doc::houseWebResultLine(*record)))
                                       .arg(record->hash == xml.hash ? tr("今のモデルと設備の値で送った結果です。")
-                                                                    : tr("送った後に変わりました（古い結果）。送り直すか、XML を書き出してください。")));
+                                                                    : tr("送った後に変わりました（古い結果）。送り直すか、XML を書き出します。")));
   };
   load();
   refresh();
@@ -398,7 +398,7 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
     QApplication::restoreOverrideCursor();
     refresh();
     if (done.result.ok && done.message.empty()) {
-      setStatus(tr("Web プログラムの結果を受け取りました：BEI %1（%2）。計画概要・段階9 に残しました")
+      setStatus(tr("Web プログラムの結果を受け取りました：BEI %1（%2）。計画概要・工程 9 に残しました")
                     .arg(QString::fromStdString(done.result.text("BEI_gn_du")), QString::fromStdString(done.result.text("STATUS_gn_p"))));
       return;
     }

@@ -1099,7 +1099,7 @@ struct SheetLayoutDialog::Impl {
   }
   Result<int> writeFiles(const QString& folder, const QString& format) {
     if (format != QLatin1String("dxf") && format != QLatin1String("jww") && format != QLatin1String("png"))
-      return Result<int>::failure("dxf・jww・png のどれかを選んでください");
+      return Result<int>::failure("dxf・jww・png のどれかを選びます");
     if (running) poll(true);
     if (!set) return Result<int>::failure("図面一式がまだできていません");
     if (const auto why = stopped()) return Result<int>::failure(*why);

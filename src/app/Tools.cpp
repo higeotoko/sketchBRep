@@ -144,7 +144,7 @@ QString joinFollowText(const doc::JoinFollow& joins) {
   if (!joins.unsplit.empty()) {
     QStringList names;
     for (const std::string& n : joins.unsplit) names << QString::fromStdString(n);
-    parts << QObject::tr("%1 はほかの壁と重なっています。重なる所に開口があるので分けていません（開口を「開口を動かす」でずらすか、壁を動かし直してください）").arg(names.join(QStringLiteral("、")));
+    parts << QObject::tr("%1 はほかの壁と重なっています。重なる所に開口があるので分けていません（開口を「開口を動かす」でずらすか、壁を動かし直します）").arg(names.join(QStringLiteral("、")));
   }
   if (!joins.left.empty()) {
     QStringList names;
@@ -1110,7 +1110,7 @@ void LineTool::applyMeasurement(const QString& text) {
     return;
   }
   if (points_.empty() || !current_ || current_->Distance(points_.back()) < 1e-9) {
-    host_.reportError(QObject::tr("始点をクリックし、方向を示してから長さを入力してください"));
+    host_.reportError(QObject::tr("始点をクリックし、方向を示してから長さを入力します"));
     return;
   }
   const gp_Dir dir(gp_Vec(points_.back(), *current_));
@@ -1258,7 +1258,7 @@ void PlanPolylineTool::applyMeasurement(const QString& text) {
     return;
   }
   if (points_.empty() || !current_ || current_->Distance(points_.back()) < 1e-9) {
-    host_.reportError(QObject::tr("始点をクリックし、方向を示してから長さを入力してください"));
+    host_.reportError(QObject::tr("始点をクリックし、方向を示してから長さを入力します"));
     return;
   }
   const gp_Dir dir(gp_Vec(points_.back(), *current_));
@@ -1342,7 +1342,7 @@ void DoorSwingTool::activate() {
   host_.viewport().setOpeningSymbolHidden({});
   host_.viewport().clearPreview();
   host_.setStatus(QObject::tr("扉の横で、開く側・吊元にしたい半分にマウスを乗せると、その開き方を描きます。クリックで決めます"
-                              "（扉の無い開口は、先にプロパティで扉の形式を選んでください）"));
+                              "（扉の無い開口は、先にプロパティで扉の形式を選びます）"));
 }
 
 void DoorSwingTool::cancel() {
@@ -1393,7 +1393,7 @@ void DoorSwingTool::mouseMove(const ToolEvent& e) {
   if (!hover_) {
     vp.setOpeningSymbolHidden({});
     vp.clearPreview();
-    host_.setStatus(QObject::tr("扉の横（開く側）にマウスを乗せてください"));
+    host_.setStatus(QObject::tr("扉の横（開く側）にマウスを乗せます"));
     return;
   }
   // docs/299: the door as it is now is left out while the way it would be is shown.
@@ -1669,7 +1669,7 @@ void MemberTool::applyMeasurement(const QString& text) {
     return;
   }
   if (!start_ || !current_ || current_->Distance(*start_) < 1e-9) {
-    host_.reportError(QObject::tr("始点をクリックし、方向を示してから長さを入力してください"));
+    host_.reportError(QObject::tr("始点をクリックし、方向を示してから長さを入力します"));
     return;
   }
   place(start_->Translated(gp_Vec(gp_Dir(gp_Vec(*start_, *current_))) * *length));
@@ -2025,8 +2025,8 @@ void OpeningTool::mouseMove(const ToolEvent& e) {
     QToolTip::hideText();
   if (!hover_) {
     vp.clearPreview();
-    host_.setStatus(ambiguousPlan_ ? QObject::tr("壁が重なっています。交点から離すか、3D・立面で壁面を選んでください") :
-        QObject::tr("平面では作業面の高さにある壁を選びます。任意形状の壁は3D・立面で壁面を選んでください（%1）").arg(settingsText()));
+    host_.setStatus(ambiguousPlan_ ? QObject::tr("壁が重なっています。交点から離すか、3D・立面で壁面を選びます") :
+        QObject::tr("平面では作業面の高さにある壁を選びます。任意形状の壁は3D・立面で壁面を選びます（%1）").arg(settingsText()));
     return;
   }
   if (hover_->overlaps) {
@@ -2055,7 +2055,7 @@ void OpeningTool::mouseMove(const ToolEvent& e) {
   if ((kind != o->attributes.end() && kind->second == "slab") || atN - n0 > z1 - z0 + tolerance::kLinear) {
     // The edge of a slab: the cut would tunnel through all of it (refused).
     vp.clearPreview();
-    host_.setStatus(QObject::tr("スラブやブロックの側面には開口をあけられません（床の開口は上の面に矩形を描いてプッシュ/プルで抜いてください）"));
+    host_.setStatus(QObject::tr("スラブやブロックの側面には開口をあけられません（床の開口は上の面に矩形を描いてプッシュ/プルで抜きます）"));
     return;
   }
   geom::SketchPlane plane;
@@ -2232,7 +2232,7 @@ void OpeningTool::showWayMenu(const QPoint& pos) {
     action->setCheckable(true);
     action->setChecked(candidate == current);
   }
-  host_.setStatus(QObject::tr("開き方を選んでください。吊元は扉が開く側から見た左右です（Esc でこのまま）"));
+  host_.setStatus(QObject::tr("開き方を選びます。吊元は扉が開く側から見た左右です（Esc でこのまま）"));
   const QPointer<Viewport> viewport(&host_.viewport());
   const QAction* selected = menu.exec(viewport->mapToGlobal(pos + QPoint(12, 8)));
   if (!viewport || !choosing_) return;
@@ -2277,8 +2277,8 @@ void OpeningTool::mousePress(const ToolEvent& e) {
   if (choosing_) cancel();
   const auto t = targetAt(e);
   if (!t) {
-    host_.setStatus(ambiguousPlan_ ? QObject::tr("壁が重なっています。交点から離すか、3D・立面で壁面を選んでください") :
-        QObject::tr("平面の壁、または3D・立面の壁面をクリックしてください"));
+    host_.setStatus(ambiguousPlan_ ? QObject::tr("壁が重なっています。交点から離すか、3D・立面で壁面を選びます") :
+        QObject::tr("平面の壁、または3D・立面の壁面をクリックします"));
     return;
   }
   if (place(*t, true) && choosing_ && host_.viewport().lockedView() != Viewport::StandardView::Top)
@@ -2289,7 +2289,7 @@ void OpeningTool::applyMeasurement(const QString& text) {
   const auto values = units::parseLengthList(text.toStdString());
   if (!values || values->size() < 2 || values->size() > 3 || (*values)[0] <= 0 || (*values)[1] <= 0 ||
       (values->size() == 3 && (*values)[2] < 0)) {
-    host_.reportError(QObject::tr("「幅,高さ」か「幅,高さ,腰」で入力してください: %1").arg(text));
+    host_.reportError(QObject::tr("「幅,高さ」か「幅,高さ,腰」で入力します: %1").arg(text));
     return;
   }
   const Settings previous = settings_;
@@ -2535,7 +2535,7 @@ void DimensionTool::applyMeasurement(const QString& text) {
       return;
     }
     if (offset_.Magnitude() < tolerance::kMinDimension) {
-      host_.reportError(QObject::tr("マウスで寸法線を出す側を示してから入力してください"));
+      host_.reportError(QObject::tr("マウスで寸法線を出す側を示してから入力します"));
       return;
     }
     offset_ = offset_.Normalized() * *value;
@@ -2549,7 +2549,7 @@ void DimensionTool::applyMeasurement(const QString& text) {
     if (!s) host_.reportError(QString::fromStdString(s.message()));
     return;
   }
-  host_.reportError(QObject::tr("寸法を描いてから入力してください"));
+  host_.reportError(QObject::tr("寸法を描いてから入力します"));
 }
 
 // --- Text -----------------------------------------------------------------------------
@@ -2628,7 +2628,7 @@ void TextTool::mousePress(const ToolEvent& e) {
 
 void TextTool::applyMeasurement(const QString& text) {
   if (!lastCreated_ || !recent_.fresh(host_.modeler())) {
-    host_.reportError(QObject::tr("先に注記を置いてください"));
+    host_.reportError(QObject::tr("先に注記を置きます"));
     return;
   }
   const Status s = recent_.revise(host_.modeler(), [&] { return host_.modeler().setAnnotationText(*lastCreated_, text.toStdString()); });
@@ -2990,7 +2990,7 @@ void RoomTool::applyMeasurement(const QString& text) {
     return;
   }
   if (!lastCreated_ || !recent_.fresh(host_.modeler())) {
-    host_.reportError(QObject::tr("先に室を置いてください"));
+    host_.reportError(QObject::tr("先に室を置きます"));
     return;
   }
   const Status s = recent_.revise(host_.modeler(), [&] { return host_.modeler().setAnnotationText(*lastCreated_, text.toStdString()); });
@@ -3097,7 +3097,7 @@ void DeviceTool::mouseRelease(const ToolEvent& e) {
   const auto p = floorPoint(e);
   if (!p || std::hypot(p->X() - from.X(), p->Y() - from.Y()) < 50.0) {
     host_.viewport().clearPreview();
-    host_.reportError(QObject::tr("%1 は、置く所から空気の向きへドラッグしてください").arg(deviceLabel(kind_)));
+    host_.reportError(QObject::tr("%1 は、置く所から空気の向きへドラッグします").arg(deviceLabel(kind_)));
     return;
   }
   place(from, gp_Dir(p->X() - from.X(), p->Y() - from.Y(), 0));
@@ -3266,7 +3266,7 @@ void SectionTool::applyMeasurement(const QString& text) {
     return;
   }
   if (!placing_) {
-    host_.reportError(QObject::tr("先に面をクリックしてください"));
+    host_.reportError(QObject::tr("先に面をクリックします"));
     return;
   }
   commit(*value);
@@ -3536,7 +3536,7 @@ void ArcTool::applyMeasurement(const QString& text) {
       // Chord length along the current direction.
       const gp_Vec dir(start_, end_);
       if (dir.Magnitude() < tolerance::kMinDimension) {
-        host_.reportError(QObject::tr("マウスで方向を示してから長さを入力してください"));
+        host_.reportError(QObject::tr("マウスで方向を示してから長さを入力します"));
         return;
       }
       end_ = start_.Translated(dir.Normalized() * *value);
@@ -3558,7 +3558,7 @@ void ArcTool::applyMeasurement(const QString& text) {
         if (!s) host_.reportError(QString::fromStdString(s.message()));
         return;
       }
-      host_.reportError(QObject::tr("円弧の始点をクリックしてから入力してください"));
+      host_.reportError(QObject::tr("円弧の始点をクリックしてから入力します"));
       return;
   }
 }
@@ -3652,7 +3652,7 @@ void CircleTool::applyMeasurement(const QString& text) {
     if (!s) host_.reportError(QString::fromStdString(s.message()));
     return;
   }
-  host_.reportError(QObject::tr("円の中心をクリックしてから半径を入力してください"));
+  host_.reportError(QObject::tr("円の中心をクリックしてから半径を入力します"));
 }
 
 // --- Polygon --------------------------------------------------------------------------
@@ -3745,7 +3745,7 @@ void PolygonTool::applyMeasurement(const QString& text) {
     bool ok = false;
     const int n = t.chopped(1).trimmed().toInt(&ok);
     if (!ok || n < 3 || n > 256) {
-      host_.reportError(QObject::tr("辺の数は 3〜256 で入力してください（例: 8s）"));
+      host_.reportError(QObject::tr("辺の数は 3〜256 で入力します（例: 8s）"));
       return;
     }
     sides_ = n;
@@ -3770,7 +3770,7 @@ void PolygonTool::applyMeasurement(const QString& text) {
     if (!s) host_.reportError(QString::fromStdString(s.message()));
     return;
   }
-  host_.reportError(QObject::tr("多角形の中心をクリックしてから半径を入力してください"));
+  host_.reportError(QObject::tr("多角形の中心をクリックしてから半径を入力します"));
 }
 
 // --- Rectangle --------------------------------------------------------------------
@@ -3901,7 +3901,7 @@ void RectangleTool::applyMeasurement(const QString& text) {
   // it is). A negative value turns that side the other way round.
   const auto sides = units::parseLengthSlots(text.toStdString());
   if (!sides || sides->size() != 2) {
-    host_.reportError(QObject::tr("「幅,奥行」の形式で入力してください（片方だけなら 3000, や ,1500）: %1").arg(text));
+    host_.reportError(QObject::tr("「幅,奥行」の形式で入力します（片方だけなら 3000, や ,1500）: %1").arg(text));
     return;
   }
   for (const auto& v : *sides) {
@@ -3918,7 +3918,7 @@ void RectangleTool::applyMeasurement(const QString& text) {
   if (hasCorner_) {
     const double w = side((*sides)[0], u_), h = side((*sides)[1], v_);
     if (std::abs(w) < tolerance::kMinDimension || std::abs(h) < tolerance::kMinDimension) {
-      host_.reportError(QObject::tr("もう一方の寸法も入力するか、カーソルで示してください: %1").arg(text));
+      host_.reportError(QObject::tr("もう一方の寸法も入力するか、カーソルで示します: %1").arg(text));
       return;
     }
     commit(w, h);
@@ -3942,7 +3942,7 @@ void RectangleTool::applyMeasurement(const QString& text) {
       return;
     }
   }
-  host_.reportError(QObject::tr("最初の角をクリックしてから寸法を入力してください"));
+  host_.reportError(QObject::tr("最初の角をクリックしてから寸法を入力します"));
 }
 
 // --- Rotated rectangle ---------------------------------------------------------------
@@ -4092,7 +4092,7 @@ void RotatedRectangleTool::applyMeasurement(const QString& text) {
   }
   if (stage_ == Stage::Side) {
     if (corner_.Distance(cursor_) < 1e-9) {
-      host_.reportError(QObject::tr("マウスで向きを示してから長さを入力してください"));
+      host_.reportError(QObject::tr("マウスで向きを示してから長さを入力します"));
       return;
     }
     end_ = corner_.Translated(gp_Vec(gp_Dir(gp_Vec(corner_, cursor_))) * *length);
@@ -4105,13 +4105,13 @@ void RotatedRectangleTool::applyMeasurement(const QString& text) {
     double shown = 0.0;
     const auto plane = planeTo(cursor_, &shown);
     if (!plane) {
-      host_.reportError(QObject::tr("マウスでもう一方の辺の向きを示してから長さを入力してください"));
+      host_.reportError(QObject::tr("マウスでもう一方の辺の向きを示してから長さを入力します"));
       return;
     }
     commit(*plane, *length);
     return;
   }
-  host_.reportError(QObject::tr("最初の角をクリックしてから長さを入力してください"));
+  host_.reportError(QObject::tr("最初の角をクリックしてから長さを入力します"));
 }
 
 // --- Push/Pull --------------------------------------------------------------------
@@ -4367,7 +4367,7 @@ void PushPullTool::applyMeasurement(const QString& text) {
     if (!s) host_.reportError(QString::fromStdString(s.message()));
     return;
   }
-  host_.reportError(QObject::tr("面をクリックしてから距離を入力してください"));
+  host_.reportError(QObject::tr("面をクリックしてから距離を入力します"));
 }
 
 // --- Arrays -------------------------------------------------------------------------
@@ -5092,7 +5092,7 @@ void MoveTool::mousePress(const ToolEvent& e) {
       }
     }
     if (targets_.empty()) {
-      host_.reportError(QObject::tr("移動する対象を選択してください"));
+      host_.reportError(QObject::tr("移動する対象を選択します"));
       return;
     }
     const snap::SnapResult r = snapAt(e, std::nullopt, std::nullopt);
@@ -5120,7 +5120,7 @@ void MoveTool::applyMeasurement(const QString& text) {
     if (opening_) {
       const gp_Vec d = openingDelta();
       if (d.Magnitude() < 1e-9) {
-        host_.reportError(QObject::tr("マウスで方向を示してから距離を入力してください"));
+        host_.reportError(QObject::tr("マウスで方向を示してから距離を入力します"));
         return;
       }
       current_ = base_.Translated(gp_Vec(gp_Dir(d)) * *length);
@@ -5134,7 +5134,7 @@ void MoveTool::applyMeasurement(const QString& text) {
       return;
     }
     if (base_.Distance(current_) < 1e-9) {
-      host_.reportError(QObject::tr("マウスで方向を示してから距離を入力してください"));
+      host_.reportError(QObject::tr("マウスで方向を示してから距離を入力します"));
       return;
     }
     // docs/254: a direction within half a degree of an axis is that axis (the mouse's point carries
@@ -5160,7 +5160,7 @@ void MoveTool::applyMeasurement(const QString& text) {
       if (!many.hasMatch()) {
         const auto length = units::parseLength(text.toStdString());
         if (!length || std::abs(*length) < tolerance::kMinDimension) {
-          host_.reportError(QObject::tr("距離、または「*3」のような数を入れてください: %1").arg(text));
+          host_.reportError(QObject::tr("距離、または「*3」のような数を入れます: %1").arg(text));
           return;
         }
         spacing = *length;
@@ -5203,7 +5203,7 @@ void MoveTool::applyMeasurement(const QString& text) {
     return;
   }
   if (!canReeditLast()) {
-    host_.reportError(QObject::tr("基点をクリックしてから距離を入力してください"));
+    host_.reportError(QObject::tr("基点をクリックしてから距離を入力します"));
     return;
   }
   // Everything is measured from the first placement the user gave
@@ -5211,7 +5211,7 @@ void MoveTool::applyMeasurement(const QString& text) {
   // provisional: SketchUp's handling of a second entry is to be compared).
   if (const auto array = parseArrayRequest(text)) {
     if (!last_->copy) {
-      host_.reportError(QObject::tr("配列は Ctrl でコピーしてから数量を入力してください"));
+      host_.reportError(QObject::tr("配列は Ctrl でコピーしてから数量を入力します"));
       return;
     }
     gp_Trsf delta;
@@ -5376,7 +5376,7 @@ void RotateTool::mousePress(const ToolEvent& e) {
     case Stage::Center: {
       captureTargets();
       if (targets_.empty()) {
-        host_.reportError(QObject::tr("先に回転する対象を選択してください"));
+        host_.reportError(QObject::tr("先に回転する対象を選択します"));
         return;
       }
       const snap::SnapResult r = snapAt(e, std::nullopt, std::nullopt);
@@ -5433,7 +5433,7 @@ void RotateTool::applyMeasurement(const QString& text) {
     return;
   }
   if (!canReeditLast()) {
-    host_.reportError(QObject::tr("回転してから数値を入力してください"));
+    host_.reportError(QObject::tr("回転してから数値を入力します"));
     return;
   }
   if (const auto array = parseArrayRequest(text)) {
@@ -5611,7 +5611,7 @@ void OffsetTool::applyMeasurement(const QString& text) {
     if (!s) host_.reportError(QString::fromStdString(s.message()));
     return;
   }
-  host_.reportError(QObject::tr("面をクリックしてから距離を入力してください"));
+  host_.reportError(QObject::tr("面をクリックしてから距離を入力します"));
 }
 
 // --- Revolve -------------------------------------------------------------------------
@@ -5724,7 +5724,7 @@ void RevolveTool::applyMeasurement(const QString& text) {
   bool ok = false;
   const double degrees = text.trimmed().toDouble(&ok);
   if (!ok || !last_ || !recent_.fresh(host_.modeler())) {
-    host_.reportError(QObject::tr("回転体を作ってから角度を入力してください"));
+    host_.reportError(QObject::tr("回転体を作ってから角度を入力します"));
     return;
   }
   const Status s =
@@ -5906,7 +5906,7 @@ void MeasureTool::applyMeasurement(const QString& text) {
     return;
   }
   if (guideOffset_.Magnitude() <= tolerance::kMinDimension) {
-    host_.reportError(QObject::tr("マウスでガイドを出す側を示してから入力してください"));
+    host_.reportError(QObject::tr("マウスでガイドを出す側を示してから入力します"));
     return;
   }
   placeGuide(guideOffset_.Normalized() * *value);
@@ -5960,7 +5960,7 @@ void ComponentAxesTool::activate() {
   const auto selection = host_.selection();
   const doc::Object* o = selection.size() == 1 ? host_.modeler().document().find(selection.front()) : nullptr;
   if (!o || o->kind() != doc::ObjectKind::Instance) {
-    host_.setStatus(QObject::tr("コンポーネントを 1 つ選んでから使ってください"));
+    host_.setStatus(QObject::tr("コンポーネントを 1 つ選んでから使います"));
     return;
   }
   instance_ = o->id;
@@ -6142,7 +6142,7 @@ void ScaleTool::activate() {
   if (partsOnly()) {
     host_.viewport().clearGrips();
     host_.reportError(QObject::tr("面・辺だけを拡大縮小することはまだできません（オブジェクト全体を変えることもしません）。"
-                                  "オブジェクト全体を選んでください（トリプルクリック）"));
+                                  "オブジェクト全体を選びます（トリプルクリック）"));
     return;
   }
   buildBox();
@@ -6594,12 +6594,12 @@ void ScaleTool::mousePress(const ToolEvent& e) {
         return;
       }
       if (partsOnly()) {
-        host_.reportError(QObject::tr("面・辺だけを拡大縮小することはまだできません。オブジェクト全体を選んでください（トリプルクリック）"));
+        host_.reportError(QObject::tr("面・辺だけを拡大縮小することはまだできません。オブジェクト全体を選びます（トリプルクリック）"));
         return;
       }
       targets_ = host_.selection();
       if (targets_.empty()) {
-        host_.reportError(QObject::tr("先に拡大縮小する対象を選択してください"));
+        host_.reportError(QObject::tr("先に拡大縮小する対象を選択します"));
         return;
       }
       const snap::SnapResult r = snapAt(e, std::nullopt, std::nullopt);
@@ -6644,7 +6644,7 @@ void ScaleTool::applyMeasurement(const QString& text) {
     const bool one = values.size() == 1;
     const bool blank = std::all_of(values.begin(), values.end(), [](const QString& v) { return v.trimmed().isEmpty(); });
     if (blank || (!one && static_cast<std::size_t>(values.size()) != wanted)) {
-      host_.reportError(QObject::tr("倍率か寸法を 1 つ、または方向ごとに %1 つ（空欄はその方向を変えない）入力してください: %2")
+      host_.reportError(QObject::tr("倍率か寸法を 1 つ、または方向ごとに %1 つ（空欄はその方向を変えない）入力します: %2")
                             .arg(wanted)
                             .arg(text));
       return;
@@ -6710,7 +6710,7 @@ void ScaleTool::applyMeasurement(const QString& text) {
   } else if (last_ && recent_.fresh(host_.modeler())) {
     referenceDistance = last_->referenceDistance;
   } else {
-    host_.reportError(QObject::tr("基準と参照点をクリックしてから倍率を入力してください"));
+    host_.reportError(QObject::tr("基準と参照点をクリックしてから倍率を入力します"));
     return;
   }
   double factor = 0.0;
@@ -6860,7 +6860,7 @@ void ProtractorTool::mousePress(const ToolEvent& e) {
 
 void ProtractorTool::applyMeasurement(const QString& text) {
   if (stage_ != Stage::Angle) {
-    host_.reportError(QObject::tr("中心と基準の方向をクリックしてから角度を入力してください"));
+    host_.reportError(QObject::tr("中心と基準の方向をクリックしてから角度を入力します"));
     return;
   }
   bool ok = false;
@@ -7413,7 +7413,7 @@ void FollowMeTool::mousePress(const ToolEvent& e) {
   if (!profile_) {
     if (!o) return;
     if (o->kind() != doc::ObjectKind::Face) {
-      host_.reportError(QObject::tr("断面には面（押し出す前の形）を選んでください"));
+      host_.reportError(QObject::tr("断面には面（押し出す前の形）を選びます"));
       return;
     }
     // Copied: `o` points into the document, which the sweep changes.
@@ -7456,7 +7456,7 @@ void FollowMeTool::mousePress(const ToolEvent& e) {
     const TopoDS_Shape face = host_.viewport().elementShape(*picked);
     swept = m.followMe(*profile_, BRepTools::OuterWire(TopoDS::Face(face)));
   } else {
-    host_.reportError(QObject::tr("パスには線・円弧・曲線か、ソリッドの面を選んでください"));
+    host_.reportError(QObject::tr("パスには線・円弧・曲線か、ソリッドの面を選びます"));
     return;
   }
   cancel();
@@ -7521,7 +7521,7 @@ void PaintTool::mousePress(const ToolEvent& e) {
   }
   if (!chosen_) {
     host_.showMaterials();
-    host_.reportError(QObject::tr("先に右の「マテリアル」パネルで塗る素材を選んでください"));
+    host_.reportError(QObject::tr("先に右の「マテリアル」パネルで塗る素材を選びます"));
     return;
   }
   // At the current editing level: a group / component as a whole, an
@@ -7754,7 +7754,7 @@ std::optional<SurfaceTool::Pick> SurfaceTool::pickAt(const ToolEvent& e, QString
       p.shape = document.worldShape(*o);
       return p;
     }
-    *why = QObject::tr("線か辺をクリックしてください");
+    *why = QObject::tr("線か辺をクリックします");
     return std::nullopt;
   }
   if (edgeKind()) {
@@ -7762,7 +7762,7 @@ std::optional<SurfaceTool::Pick> SurfaceTool::pickAt(const ToolEvent& e, QString
     if (const auto* line = std::get_if<doc::PolylineCurve>(&o->recipe.base);
         line && o->recipe.modifiers.empty() && ref->type == TopAbs_EDGE) {
       if (mode_ && *mode_ != Mode::Lines) {
-        *why = QObject::tr("線は、立体・面とは別にフィレットしてください（Esc で選び直し）");
+        *why = QObject::tr("線は、立体・面とは別にフィレットします（Esc で選び直し）");
         return std::nullopt;
       }
       const TopoDS_Edge edge = TopoDS::Edge(shape);
@@ -7786,15 +7786,15 @@ std::optional<SurfaceTool::Pick> SurfaceTool::pickAt(const ToolEvent& e, QString
     }
     const bool solid = o->kind() == doc::ObjectKind::Solid, flat = o->kind() == doc::ObjectKind::Face;
     if (!solid && !flat) {
-      *why = QObject::tr("立体の辺、平らな面の辺、または線をクリックしてください");
+      *why = QObject::tr("立体の辺、平らな面の辺、または線をクリックします");
       return std::nullopt;
     }
     if (mode_ && *mode_ != (solid ? Mode::Solid : Mode::Face)) {
-      *why = QObject::tr("立体・平らな面・線は別々にフィレットしてください（Esc で選び直し）");
+      *why = QObject::tr("立体・平らな面・線は別々にフィレットします（Esc で選び直し）");
       return std::nullopt;
     }
   } else if (o->kind() != doc::ObjectKind::Solid) {
-    *why = QObject::tr("立体（ソリッド）をクリックしてください");
+    *why = QObject::tr("立体（ソリッド）をクリックします");
     return std::nullopt;
   }
   if (addressedIn(document, ref->objectId, host_.editingGroup()) != ref->objectId) {
@@ -7802,7 +7802,7 @@ std::optional<SurfaceTool::Pick> SurfaceTool::pickAt(const ToolEvent& e, QString
     return std::nullopt;
   }
   if (kind_ == Kind::Shell && ref->type != TopAbs_FACE) {
-    *why = QObject::tr("面をクリックしてください");
+    *why = QObject::tr("面をクリックします");
     return std::nullopt;
   }
   return p;
@@ -7816,7 +7816,7 @@ void SurfaceTool::addPick(const Pick& p, bool add) {
     if (o->kind() == doc::ObjectKind::Curve) {
       mode_ = Mode::Lines;
       if (!picks_.empty() && picks_.back().object == p.object && picks_.back().segment == p.segment) {
-        host_.setStatus(QObject::tr("もう 1 本の線をクリックしてください"));
+        host_.setStatus(QObject::tr("もう 1 本の線をクリックします"));
         return;
       }
       picks_.push_back(p);
@@ -8107,7 +8107,7 @@ void SurfaceTool::commit() {
   }
   if (mode_ == Mode::Lines) {
     if (picks_.size() < 2) {
-      host_.reportError(QObject::tr("線をもう 1 本クリックしてください"));
+      host_.reportError(QObject::tr("線をもう 1 本クリックします"));
       return;
     }
     const doc::Modeler::LinePick a{picks_[0].object, picks_[0].segment, picks_[0].clicked};
@@ -8131,7 +8131,7 @@ void SurfaceTool::commit() {
     return;
   }
   if (!target_ || (edgeKind() && picks_.empty() && !allCorners_)) {
-    host_.reportError(edgeKind() ? QObject::tr("辺・面・線をクリックしてください") : QObject::tr("立体の面をクリックしてください"));
+    host_.reportError(edgeKind() ? QObject::tr("辺・面・線をクリックします") : QObject::tr("立体の面をクリックします"));
     return;
   }
   const doc::ObjectId target = *target_;
@@ -8178,7 +8178,7 @@ void SurfaceTool::applyMeasurement(const QString& text) {
   // Lines may meet with no arc (0, AutoCAD's R0).
   const bool zeroOk = edgeKind() && (mode_ == Mode::Lines || (picks_.empty() && !target_ && recentLines_));
   if (!value || !(*value > 0 || (zeroOk && *value == 0) || (edgeKind() && *value == 0 && !target_))) {
-    host_.reportError(QObject::tr("%1は正の長さで入力してください").arg(sizeLabel()));
+    host_.reportError(QObject::tr("%1は正の長さで入力します").arg(sizeLabel()));
     return;
   }
   doc::Modeler& m = host_.modeler();

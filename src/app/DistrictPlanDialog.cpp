@@ -281,7 +281,7 @@ void MainWindow::showDistrictPlanDialog(const QString& part) {
   buttons->button(QDialogButtonBox::Apply)->setText(tr("適用"));
   buttons->button(QDialogButtonBox::Apply)->setObjectName(QStringLiteral("districtApply"));
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-  outer->addWidget(new QLabel(tr("「適用」で地区計画と建築協定をまとめて残します（Ctrl+Z で戻せます）。照合の行は確認申請の段階 1・10 に出ます。"), &dialog));
+  outer->addWidget(new QLabel(tr("「適用」で地区計画と建築協定をまとめて残します（Ctrl+Z で戻せます）。照合の行は確認申請図の工程 1・10 に出ます。"), &dialog));
   outer->addWidget(buttons);
 
   const auto showRows = [&] {

@@ -134,7 +134,7 @@ void MainWindow::addPileToolbarButton(QToolBar* bar) {
 void MainWindow::showFoundationPilesPanel(const doc::ObjectId& chosen) {
   const auto plans = foundationPlans(modeler_.document());
   if (plans.empty()) {
-    reportError(tr("基礎の計画がありません。先に ツール › 基礎 で布基礎・べた基礎・独立基礎を作ってから杭を置いてください"));
+    reportError(tr("基礎の計画がありません。先に ツール › 基礎 で布基礎・べた基礎・独立基礎を作ってから杭を置きます"));
     return;
   }
   doc::ObjectId want = chosen;
@@ -306,7 +306,7 @@ void MainWindow::showFoundationPilesPanel(const doc::ObjectId& chosen) {
     checks->setRowCount(0);
     *stored = json::array();
     if (plan.empty() || !modeler_.document().find(plan)) {
-      count->setText(tr("基礎の計画を選んでください"));
+      count->setText(tr("基礎の計画を選びます"));
       return;
     }
     if (pileTool_->plan() == plan && active_ == pileTool_.get()) pileTool_->reload();
@@ -333,7 +333,7 @@ void MainWindow::showFoundationPilesPanel(const doc::ObjectId& chosen) {
         text += tr("　一致");
         color = QStringLiteral("#147832");
       } else {
-        text += tr("　要確認（%1 本違います。図書の本数か杭の数を確かめてください）").arg(spec > n ? spec - n : n - spec);
+        text += tr("　要確認（%1 本違います。図書の本数か杭の数を確かめます）").arg(spec > n ? spec - n : n - spec);
         color = QStringLiteral("#c85a00");
       }
     } else {
@@ -485,7 +485,7 @@ void MainWindow::showFoundationPilesPanel(const doc::ObjectId& chosen) {
       bool okX = false, okY = false;
       const double x = value(2, &okX), y = value(3, &okY);
       if (!okX || !okY) {
-        reportError(tr("X・Y は mm の数で入れてください"));
+        reportError(tr("X・Y は mm の数で入れます"));
         refresh();
         return;
       }
@@ -503,7 +503,7 @@ void MainWindow::showFoundationPilesPanel(const doc::ObjectId& chosen) {
       bool ok = false;
       const double length = t.toDouble(&ok);
       if (!ok || length <= 0) {
-        reportError(tr("長さは mm の正の数で入れてください（空にすると仕様の長さ）"));
+        reportError(tr("長さは mm の正の数で入れます（空にすると仕様の長さ）"));
         refresh();
         return;
       }
@@ -515,7 +515,7 @@ void MainWindow::showFoundationPilesPanel(const doc::ObjectId& chosen) {
     bool okX = false, okY = false;
     const double x = addX->text().trimmed().toDouble(&okX), y = addY->text().trimmed().toDouble(&okY);
     if (!okX || !okY) {
-      reportError(tr("足す杭の X・Y を mm の数で入れてください"));
+      reportError(tr("足す杭の X・Y を mm の数で入れます"));
       return;
     }
     const int before = table->rowCount();
@@ -527,7 +527,7 @@ void MainWindow::showFoundationPilesPanel(const doc::ObjectId& chosen) {
   connect(remove, &QPushButton::clicked, panel, [=] {
     const auto rows = table->selectionModel()->selectedRows();
     if (rows.isEmpty()) {
-      reportError(tr("消す杭を表か図で選んでください"));
+      reportError(tr("消す杭を表か図で選びます"));
       return;
     }
     const int row = rows.front().row();
@@ -554,7 +554,7 @@ void MainWindow::showFoundationPilesPanel(const doc::ObjectId& chosen) {
       bool ok = false;
       const double v = t.toDouble(&ok);
       if (!ok) {
-        reportError(tr("「%1」は数で入れてください: %2").arg(f.line->objectName().mid(9), t));
+        reportError(tr("「%1」は数で入れます: %2").arg(f.line->objectName().mid(9), t));
         return;
       }
       patch[f.key] = f.type == "int" ? json(std::llround(v)) : json(v);

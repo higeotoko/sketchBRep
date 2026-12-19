@@ -240,7 +240,7 @@ void PermitWorkflowPanel::Reading::readSiteChecks() {
         const bool linked = ground->placement.has_value();
         QString details = translated("参考平均 %1（基準点 %2）\n確認資料 %3")
             .arg(metres(report->averageMm()), QString::fromStdString(ground->datum), QString::fromStdString(ground->source));
-        if (!linked) details += translated("\n移動時の再照合に使う建物を関連付けてください。");
+        if (!linked) details += translated("\n移動時の再照合に使う建物を関連付けます。");
         rows_.push_back({groundLabel, linked ? translated("参考値あり") : translated("建物未関連"),
                          details, groundEdit, Action::SavedGround, !linked});
       }

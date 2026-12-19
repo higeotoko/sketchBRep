@@ -155,6 +155,19 @@ TEST_F(Persona1b, OpeningSetOutFromAGridLine) {
     }
 }
 
+// Lane wording (U-06): the app's own names are Japanese (壁 1・屋根 1・床 1・室 1); they and the English ones of older
+// files are both the app's own (not written on the paper as a person's name).
+TEST_F(Persona1b, OwnNamesAreJapanese) {
+  const std::string wall =
+      ok("create_wall", {{"points", {{0, 0}, {3640, 0}}}, {"thickness", 120}, {"height", 2800}, {"mitre", false}})["ids"][0];
+  EXPECT_EQ(modeler.document().find(wall)->name.rfind("壁 ", 0), 0u) << modeler.document().find(wall)->name;
+  EXPECT_TRUE(sbr::doc::isAppDefaultName("壁 12"));
+  EXPECT_TRUE(sbr::doc::isAppDefaultName("屋根 1"));
+  EXPECT_TRUE(sbr::doc::isAppDefaultName("Wall 27"));
+  EXPECT_FALSE(sbr::doc::isAppDefaultName("南の外壁"));
+  EXPECT_FALSE(sbr::doc::isAppDefaultName("壁"));
+}
+
 // G-18: the north as a survey gives it, and said by its side.
 TEST(Persona1bUnits, BearingInDegreesAndMinutes) {
   using sbr::units::formatBearing;

@@ -387,7 +387,7 @@ void addBalconyWords(const Document& document, const draw::ViewSpec& spec, const
     box.Get(x0, y0, z0, x1, y1, z1);
     const long long offset = std::llround(top - *storey);
     // The name the person gave; the app's own one ("Balcony 2", Modeler::createBalcony) said as バルコニー.
-    const bool ownName = !o.name.empty() && o.name.rfind("Balcony", 0) != 0;
+    const bool ownName = !o.name.empty() && o.name.rfind("Balcony", 0) != 0 && o.name.rfind("バルコニー", 0) != 0;  // lane wording
     std::string words = (ownName ? o.name : std::string("バルコニー")) + " FL" +
                         (offset == 0 ? std::string("±0") : (offset > 0 ? "+" : "-") + std::to_string(std::llabs(offset)));
     const std::string rail = j.value("rail", std::string("wall"));

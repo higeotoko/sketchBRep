@@ -112,7 +112,7 @@ std::string similarKey(const Document& d, const Object& o, SimilarBy by, std::st
 
 Result<SimilarResult> similarObjects(const Document& d, const std::vector<ObjectId>& seeds, SimilarBy by,
                                      bool wholeModel, bool includeHidden) {
-  if (seeds.empty()) return Result<SimilarResult>::failure("元にする物を選んでください");
+  if (seeds.empty()) return Result<SimilarResult>::failure("元にする物を選びます");
   SimilarResult out;
   std::set<std::string> keys;
   std::set<ObjectId> levels;
@@ -165,7 +165,7 @@ std::vector<SavedSelection> savedSelections(const Document& d) {
 }
 
 Result<std::string> savedSelectionsWith(const Document& d, const std::string& name, const std::vector<ObjectId>& ids) {
-  if (!oneLineName(name)) return Result<std::string>::failure("選択の名前は 1 行、60 字までで付けてください");
+  if (!oneLineName(name)) return Result<std::string>::failure("選択の名前は 1 行、60 字までで付けます");
   std::vector<ObjectId> kept;
   for (const ObjectId& id : ids) {
     if (!d.find(id)) return Result<std::string>::failure("no object with id '" + id + "'");

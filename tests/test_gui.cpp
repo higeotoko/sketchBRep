@@ -3090,7 +3090,7 @@ void GuiPhase1::permitWorkflowShowsGridAndPlanChecks() {
   QVERIFY(rowOf(QStringLiteral("建築面積")));
   QVERIFY(call("create_roof",{{"outline",{{0,0},{8000,0},{8000,6000},{0,6000}}},{"height",3000}})["ok"].get<bool>());
   QTRY_VERIFY(!rowOf(QStringLiteral("屋根")));
-  QVERIFY(next->text().contains(QStringLiteral("Roof")));
+  QVERIFY(next->text().contains(QStringLiteral("屋根")));
 
   // docs/199: stage 7 (耐力壁): no wall calculation yet; the basis and what is not assessed.
   phases->setCurrentRow(6);

@@ -222,7 +222,7 @@ static Result<std::string> foundationSupportsMade(const doc::Document& d,const s
     double sillTop=-1e300;
     for(const auto& o:d.objects()) {
       const auto role=attribute(o,d,"kind");if(!subjectRole(role) && !concrete(role)) continue;
-      if(members.size()>=4000) throw std::runtime_error("対象部材が多すぎます（上限4000）。モデルを分けて確認してください");
+      if(members.size()>=4000) throw std::runtime_error("対象部材が多すぎます（上限4000）。モデルを分けて確認します");
       members.push_back(member(o,d,girders));const auto& own=members.back();
       // Also stamp unsupported/hidden members: changing these invalidates a displayed report.
       Object world=o;world.transform=d.worldTransform(o);
@@ -261,7 +261,7 @@ static Result<std::string> foundationSupportsMade(const doc::Document& d,const s
         if(target.low>own.low+tolerance) continue;
         const double gap=own.low-target.high;
         if(gap < -depth || gap>depth || !xyOverlap(own.bounds,target.bounds)) continue;
-        if(tested>=budget) {exhausted=true;row["reason"]="形状比較の上限に達しました。対象を絞って再確認してください";return row;}
+        if(tested>=budget) {exhausted=true;row["reason"]="形状比較の上限に達しました。対象を絞って再確認します";return row;}
         ++tested;
         // Lane bwspeed: the areas kept by the faces' content and placement and the gap (CheckMemo.h).
         std::string key;

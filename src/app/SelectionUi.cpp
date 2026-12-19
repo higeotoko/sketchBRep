@@ -38,7 +38,7 @@ QString tr(const char* text) { return QCoreApplication::translate("SelectionUi",
 void selectSimilar(MainWindow* w, doc::SimilarBy by) {
   const auto seeds = w->selection();
   if (seeds.empty()) {
-    w->reportError(tr("似た物を選ぶ元の物を選んでください"));
+    w->reportError(tr("似た物を選ぶ元の物を選びます"));
     return;
   }
   const auto found = doc::similarObjects(w->modeler().document(), seeds, by, false);
@@ -63,7 +63,7 @@ void invert(MainWindow* w) {
 void saveSelectionAs(MainWindow* w) {
   const auto ids = w->selection();
   if (ids.empty()) {
-    w->reportError(tr("名前を付けて残す物を選んでください"));
+    w->reportError(tr("名前を付けて残す物を選びます"));
     return;
   }
   const auto saved = doc::savedSelections(w->modeler().document());

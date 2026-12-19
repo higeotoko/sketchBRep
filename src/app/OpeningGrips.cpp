@@ -530,7 +530,7 @@ bool OpeningGrips::applyMeasurement(const QString& text) {
   if (!last_ || !recent_.fresh(m)) return false;
   const auto value = units::parseLength(text.trimmed().toStdString());
   if (!value) {
-    host_.reportError(QObject::tr("長さを入力してください: %1").arg(text));
+    host_.reportError(QObject::tr("長さを入力します: %1").arg(text));
     return true;
   }
   const Grab g = *last_;
@@ -540,7 +540,7 @@ bool OpeningGrips::applyMeasurement(const QString& text) {
     t = std::copysign(1.0, g.t) * *value;
   } else {
     if (*value < kMinWidth) {
-      host_.reportError(QObject::tr("幅は %1 以上にしてください").arg(mm0(kMinWidth)));
+      host_.reportError(QObject::tr("幅は %1 以上にします").arg(mm0(kMinWidth)));
       return true;
     }
     t = g.end < 0 ? g.width - *value : *value - g.width;

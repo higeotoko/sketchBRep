@@ -102,7 +102,7 @@ InterferenceDialog::InterferenceDialog(MainWindow* window)
   poll->setInterval(200);
   connect(poll, &QTimer::timeout, this, [this] {
     if (!result_.empty() && sequence_ != window_->modeler().document().sequence())
-      clear(tr("モデルが変わりました。「選んだ物で調べる」か「モデル全体で調べる」でもう一度調べてください。"));
+      clear(tr("モデルが変わりました。「選んだ物で調べる」か「モデル全体で調べる」でもう一度調べます。"));
   });
   poll->start();
 }

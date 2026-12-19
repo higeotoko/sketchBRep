@@ -545,7 +545,7 @@ void MainWindow::showSashDialog(const doc::ObjectId& host, int index) {
     if (placing) {
       const auto s = units::parseLength(sill->text().toStdString());
       if (!s || *s < 0) {
-        reportError(tr("腰高は 0 以上の長さで入力してください"));
+        reportError(tr("腰高は 0 以上の長さで入力します"));
         return;
       }
       const QString label = keepFavourite(*s);

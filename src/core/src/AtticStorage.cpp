@@ -148,7 +148,7 @@ std::vector<Judged> judge(const Document& d) {
         const bool allowed = handling.value("fixed_stair_allowed", false);
         within &= allowed;
         j.lines.push_back(std::string("固定階段：") + (allowed ? "可（階段の水平投影面積 " + fmt(s.stairAreaM2) + " m² を小屋裏物置に入れました）" : "この地域の取扱いでは不可"));
-        if (allowed) j.open.push_back("固定階段が令第23条・令第25条を満たすか（段階5 の階段で確かめます）");
+        if (allowed) j.open.push_back("固定階段が令第23条・令第25条を満たすか（工程 5 の階段で確かめます）");
       } else {
         j.lines.push_back("はしご等：方法は特定しない");
       }
@@ -279,12 +279,12 @@ Result<std::string> atticStoragesText(const Document& document, const std::strin
       return v;
     };
     const auto fz = number("floor_z", -1e9, 1e9, "");
-    if (!fz) return R::failure("floor_z（小屋裏物置の床の高さ、世界の Z mm）を指定してください");
+    if (!fz) return R::failure("floor_z（小屋裏物置の床の高さ、世界の Z mm）を指定します");
     if (*fz < level->elevation) return R::failure("小屋裏物置の床が利用する階の床より下です");
     o["floor_z"] = *fz;
     const auto hMax = number("h_max", 1, 10000, ""), hAvg = number("h_avg", 1, 10000, "");
-    if (!hMax) return R::failure("h_max（最高の内法高さ mm）を指定してください");
-    if (!hAvg) return R::failure("h_avg（内法高さの平均 mm。壁量の小屋裏面積に使います）を指定してください");
+    if (!hMax) return R::failure("h_max（最高の内法高さ mm）を指定します");
+    if (!hAvg) return R::failure("h_avg（内法高さの平均 mm。壁量の小屋裏面積に使います）を指定します");
     if (*hAvg > *hMax + 1e-6) return R::failure("内法高さの平均が最高より大きくなっています");
     o["h_max"] = *hMax;
     o["h_avg"] = *hAvg;
@@ -293,7 +293,7 @@ Result<std::string> atticStoragesText(const Document& document, const std::strin
     o["access"] = access;
     if (access == "fixed_stair") {
       const auto stair = number("stair_area_m2", 0, 100, "");
-      if (!stair) return R::failure("固定階段の時は stair_area_m2（階段の水平投影面積 m²）を指定してください");
+      if (!stair) return R::failure("固定階段の時は stair_area_m2（階段の水平投影面積 m²）を指定します");
       o["stair_area_m2"] = *stair;
     } else if (i.contains("stair_area_m2")) {
       return R::failure("stair_area_m2 は固定階段（access: fixed_stair）の時だけです");

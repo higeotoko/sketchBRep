@@ -76,12 +76,12 @@ TEST_F(OwnerSmall, SitePlanTitleFromTheRowsOfStagesOneAndTen) {
   const auto site = sitePlanTitle({row("真北", "未入力"), row("道路・接道", "入力不足")}, {});
   EXPECT_TRUE(site.study);
   EXPECT_EQ(site.title, "配置図（検討用）");
-  EXPECT_EQ(site.blocking, (std::vector<std::string>{"段階1 真北（未入力）", "段階1 道路・接道（入力不足）"}));
-  EXPECT_NE(site.reason.find("段階1 真北（未入力）"), std::string::npos) << site.reason;
+  EXPECT_EQ(site.blocking, (std::vector<std::string>{"工程 1 真北（未入力）", "工程 1 道路・接道（入力不足）"}));
+  EXPECT_NE(site.reason.find("工程 1 真北（未入力）"), std::string::npos) << site.reason;
 
   const auto height = sitePlanTitle({}, {row("外壁の防火（延焼のおそれのある部分）", "規定外")});
   EXPECT_TRUE(height.study);
-  EXPECT_EQ(height.blocking, (std::vector<std::string>{"段階10 外壁の防火（延焼のおそれのある部分）（規定外）"}));
+  EXPECT_EQ(height.blocking, (std::vector<std::string>{"工程 10 外壁の防火（延焼のおそれのある部分）（規定外）"}));
 
   std::vector<sbr::doc::PermitCheck> many;
   for (int i = 0; i < 7; ++i) many.push_back(row("行" + std::to_string(i), "未入力"));
@@ -103,7 +103,7 @@ TEST_F(OwnerSmall, StageTwelveAndTheDrawingSetSayTheSitePlanTitle) {
   const auto t = sbr::doc::sitePlanTitle(modeler.document());
   EXPECT_TRUE(t.study);
   EXPECT_EQ(t.title, "配置図（検討用）");
-  EXPECT_TRUE(std::find(t.blocking.begin(), t.blocking.end(), "段階1 真北（未入力）") != t.blocking.end()) << t.reason;
+  EXPECT_TRUE(std::find(t.blocking.begin(), t.blocking.end(), "工程 1 真北（未入力）") != t.blocking.end()) << t.reason;
   const auto twelve = titled();
   ASSERT_TRUE(twelve);
   EXPECT_EQ(twelve->state, "配置図（検討用）");
