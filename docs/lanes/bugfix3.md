@@ -38,7 +38,7 @@
 
 - ビルド：このレーンの build で `sbr_core_tests`・`sbr_bugfix3_gui_tests`・`sbr_persona1b_gui_tests`・`sbr_gui3_gui_tests` が通った（Release、MSVC）。
 - コア：`--gtest_filter=BugFix3*:FireLane*` 9 本 全部通る（このレーンの 5 本と、火の行に触れる既存の `FireLane` 4 本）。
-- GUI：`sbr_bugfix3_gui_tests` 5 本 全部通る（読めない数値のまま閉じる・Esc と × の道筋、特別な表示の欄で Enter、小数点が「,」の地域）。数値の欄を使う既存の `sbr_persona1b_gui_tests` 10 本、窓の周りの `sbr_gui3_gui_tests` 9 本も通る。
+- GUI：`sbr_bugfix3_gui_tests` 4 本 全部通る（読めない数値のまま閉じる・Esc と × の道筋、特別な表示の欄で Enter、小数点が「,」の地域）。数値の欄を使う既存の `sbr_persona1b_gui_tests` 10 本、窓の周りの `sbr_gui3_gui_tests` 9 本も通る。
 - **コアの全件は流し切れていない**：このレーンのビルドで全件を流したが、約 30 分たっても終わらず、その間に落ちた物は出なかった（ログに出たのは skip だけ）。これはこの PC の全件が 30 分では終わらない事（docs/lanes/guifix4.md §6）と同じで、「全件通った」とは書かない。CI（`lane/check-<sha>`）が正。
 - 号を決めない直し（27）は、延べ面積が 0 の家の火の行を変えるので、それを期待する既存のテストが全件の中にあれば落ちる。確かめられたのは `FireLane` の中の 1 本（直した）まで。ほかのテストの有無は CI で見る。
 - golden（図面）は流していない・commit していない。27 で延べ面積の字が「未算定」になる行が、床の無い家の図面に出る事がある（まとめ役が作り直す時に見る）。
