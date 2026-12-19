@@ -197,14 +197,37 @@ bool pointsAtFramingSheet(const std::string& text) {
 }
 
 std::pair<int, int> unfinishedWords(const draw::Sheet& sheet) {
-  std::pair<int, int> n{0, 0};
-  const auto count = [](const std::string& text, const std::string& word) {
-    int k = 0;
-    for (std::size_t at = text.find(word); at != std::string::npos; at = text.find(word, at + word.size())) ++k;
-    return k;
+  // Lane bugfix2 (コードレビュー 1): the marks of what is still to decide, not every word 「未入力」「要確認」 on the paper. A
+  // sentence (with 「。」) only says what the words mean (「入力の無い欄は「未入力」」「…比べ、要確認）。」), and a word in 「」 is
+  // named, not set: neither counts. A row of a table counts once (its 内容 「未入力（…）」 and its 状態 「未入力」 are one thing
+  // left): the marks on one line of the paper (baselines within 0.6 mm) are one row.
+  const auto marked = [](const std::string& text, const std::string& word) {
+    if (text.find("。") != std::string::npos) return false;
+    for (std::size_t at = text.find(word); at != std::string::npos; at = text.find(word, at + word.size())) {
+      const std::string before = text.substr(0, at);
+      std::size_t open = 0, close = 0;
+      for (std::size_t k = before.find("「"); k != std::string::npos; k = before.find("「", k + 1)) ++open;
+      for (std::size_t k = before.find("」"); k != std::string::npos; k = before.find("」", k + 1)) ++close;
+      if (open <= close) return true;  // not inside 「…」
+    }
+    return false;
   };
-  for (const draw::Item& i : sheet.items)
-    if (i.kind == draw::Item::Kind::Text) n.first += count(i.text, "未入力"), n.second += count(i.text, "要確認");
+  const double s = sheet.scale > 0 ? sheet.scale : 1.0;
+  std::vector<std::pair<double, int>> rows;  // baseline, what it holds (1: 未入力, 2: 要確認, 3: both)
+  for (const draw::Item& i : sheet.items) {
+    if (i.kind != draw::Item::Kind::Text || i.points.empty()) continue;
+    const int what = (marked(i.text, "未入力") ? 1 : 0) | (marked(i.text, "要確認") ? 2 : 0);
+    if (!what) continue;
+    const double y = i.points.front().Y();
+    auto row = std::find_if(rows.begin(), rows.end(), [&](const auto& r) { return std::abs(r.first - y) < 0.6 * s; });
+    if (row == rows.end()) rows.push_back({y, what});
+    else row->second |= what;
+  }
+  std::pair<int, int> n{0, 0};
+  for (const auto& [y, what] : rows) {
+    if (what & 1) ++n.first;
+    else if (what & 2) ++n.second;  // a row left 未入力 is that, whatever else it says
+  }
   return n;
 }
 

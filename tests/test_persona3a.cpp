@@ -262,3 +262,24 @@ TEST_F(Persona3a, ABalconysWaterproofingAndDrainAreAskedFor) {
   const json again = ok("change_balcony", {{"id", changed.at("id")}, {"width", 2730}});
   EXPECT_EQ(again.at("drain"), "ドレン・オーバーフロー管") << "kept when changed";
 }
+
+// Lane bugfix2 (コードレビュー 13): a fixed mark (fix_opening_marks) that an opening of another product joins later says so too
+// (products), as a worked-out mark does (K-09).
+TEST_F(Persona3a, AFixedMarkOverDifferentProductsIsSaid) {
+  house(true);
+  const std::string south = wallAt(-60, -60, 8060, 60, 0);
+  ASSERT_FALSE(south.empty());
+  ok("place_openings", {{"host", south}, {"face_normal", {0, -1, 0}}, {"at", {2000, -60, 1400}}, {"width", 1650}, {"height", 1100}, {"sill", 900}});
+  ok("place_openings", {{"host", south}, {"face_normal", {0, -1, 0}}, {"at", {6000, -60, 1400}}, {"width", 1650}, {"height", 1100}, {"sill", 900}});
+  ok("set_opening_fittings", {{"host", south}, {"fitting", {{"type", "sliding_double"}}}});
+  ok("fix_opening_marks");
+  // a third like them, added later with a product number of its own: it takes the fixed mark AW1
+  ok("place_openings", {{"host", south}, {"face_normal", {0, -1, 0}}, {"at", {4000, -60, 1400}}, {"width", 1650}, {"height", 1100}, {"sill", 900}});
+  ok("set_opening_fittings", {{"host", south}, {"openings", {3}}, {"fitting", {{"type", "sliding_double"}}}});
+  ok("set_opening_mark", {{"host", south}, {"openings", {3}}, {"product", "TEST-16511"}});
+  const json s = ok("opening_schedule");
+  bool told = false;
+  for (const auto& t : s.at("types"))
+    if (t.at("mark") == "AW1") told = t.at("products").size() == 2u;
+  EXPECT_TRUE(told) << s.dump().substr(0, 1500);
+}

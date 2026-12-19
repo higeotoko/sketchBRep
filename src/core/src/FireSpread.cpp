@@ -158,11 +158,10 @@ std::vector<FireSpreadStudy::Floor> floorsIn(const Document& document) {
   const auto& levels = document.settings().levels;
   for (const auto& level : levels) {
     // docs/369: a frame's own floor levels too ("木造架構 1 2FL"): the storey is the last word.
-    const auto space = level.name.find_last_of(' ');
-    const std::string name = space == std::string::npos ? level.name : level.name.substr(space + 1);
-    const auto digitsEnd = name.find_first_not_of("0123456789");
-    if (digitsEnd == std::string::npos || digitsEnd == 0 || name.front() == '0' || name.substr(digitsEnd) != "FL") continue;
-    floors.push_back({level.id, levelLabel(document, level.name), level.elevation, name == "1FL" ? 3 : 5});  // lane persona1a (U-16)
+    // Lane bugfix2 (コードレビュー 15): 「1FL」「1F」「1階」 alike (storeyOfLevelName).
+    const auto storey = storeyOfLevelName(level.name);
+    if (!storey) continue;
+    floors.push_back({level.id, levelLabel(document, level.name), level.elevation, *storey == 1 ? 3 : 5});  // lane persona1a (U-16)
   }
   std::sort(floors.begin(), floors.end(), [](const auto& a, const auto& b) { return a.z < b.z; });
   if (!floors.empty() && (floors.front().metres != 3 ||

@@ -24,6 +24,7 @@
 #include "MainWindow.h"
 #include "SheetLayoutDialog.h"
 #include "sbr/api/CommandApi.h"
+#include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/LabelEdits.h"
 #include "sbr/doc/Schedules.h"
 using namespace sbr;
@@ -316,6 +317,16 @@ class DrawHubGui : public QObject {
     QCOMPARE(purpose->currentData().toString(), QStringLiteral("keep"));
     dialog.refreshNow();
     QCOMPARE(dialog.pages(), whole);
+    // Lane bugfix2 (コードレビュー 9): 元に戻す in the window puts the project's choice back, and the window follows it (the
+    // choice shown and the set written).
+    auto* undo = dialog.findChild<QPushButton*>(QStringLiteral("sheetLayoutUndo"));
+    QVERIFY(undo);
+    undo->click();
+    QCOMPARE(QString::fromStdString(doc::drawingChoices(m.document()).drawingSetPurpose), QStringLiteral("submit"));
+    QCOMPARE(QString::fromStdString(dialog.purpose()), QStringLiteral("submit"));
+    QCOMPARE(purpose->currentData().toString(), QStringLiteral("submit"));
+    dialog.refreshNow();
+    QVERIFY(dialog.pages() < whole);
   }
 
   // For looking at a real project (not run unless SBR_DRAWHUB_EXAMPLE names a copy of one, and SBR_DRAWHUB_SHOTS a folder):

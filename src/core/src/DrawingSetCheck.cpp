@@ -6,6 +6,7 @@
 #include "sbr/doc/DrawingSetCheck.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 #include <optional>
@@ -15,10 +16,13 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/Zoning.h"  // lane bugfix2
 #include "sbr/draw/Drawing.h"
 #include "sbr/draw/SheetCheck.h"
 
+#include <BRepAdaptor_Curve.hxx>
 #include <BRep_Tool.hxx>
+#include <TopoDS_Edge.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 
@@ -290,6 +294,25 @@ bool statesIn(const std::string& text, const std::string& w) {
 }
 // A table's row says it only when none of its cells is left 未入力 (the row's title 「床の高さ・防湿方法」 is not the
 // statement; its 内容 is): the cells on the same line of the sheet (their baselines within 0.6 mm on paper).
+// Lane bugfix2 (コードレビュー 22): two words on one line of the paper are of one row of one table only when a rule of the
+// table (a horizontal line within a row's height of them) runs under or over both (two tables side by side are apart).
+bool oneTableRow(const draw::Sheet& sheet, const Item& a, const Item& b) {
+  const double s = sheet.scale > 0 ? sheet.scale : 1.0;
+  const double x0 = std::min(a.points[0].X(), b.points[0].X()), x1 = std::max(a.points[0].X(), b.points[0].X());
+  const double y = a.points[0].Y(), reach = (std::max(a.height, b.height) * 1.5 + 2.0) * s;
+  const auto spans = [&](const gp_Pnt2d& p, const gp_Pnt2d& q) {
+    return std::abs(p.Y() - q.Y()) < 1e-6 * s + 1e-9 && std::abs(p.Y() - y) <= reach && std::min(p.X(), q.X()) <= x0 + 1e-6 &&
+           std::max(p.X(), q.X()) >= x1 - 1e-6;
+  };
+  for (const Item& i : sheet.items) {
+    if (i.kind != Item::Kind::Line && i.kind != Item::Kind::Polyline) continue;
+    for (std::size_t k = 0; k + 1 < i.points.size(); ++k)
+      if (spans(i.points[k], i.points[k + 1])) return true;
+    if (i.closed && i.points.size() > 2 && spans(i.points.back(), i.points.front())) return true;
+  }
+  return false;
+}
+
 bool says(const std::vector<const draw::Sheet*>& sheets, const std::vector<std::string>& words) {
   for (const draw::Sheet* s : sheets) {
     const auto all = wordsOf(*s);
@@ -299,7 +322,7 @@ bool says(const std::vector<const draw::Sheet*>& sheets, const std::vector<std::
         if (!statesIn(i->text, w)) continue;
         const bool blankRow = std::any_of(all.begin(), all.end(), [&](const Item* o) {
           return o != i && std::abs(o->angle - i->angle) < 1e-6 && std::abs(o->points[0].Y() - i->points[0].Y()) < tol &&
-                 startsWith(o->text, "未入力");
+                 startsWith(o->text, "未入力") && oneTableRow(*s, *i, *o);
         });
         if (!blankRow) return true;
       }
@@ -341,42 +364,83 @@ std::vector<SiteOverhang> siteOverhangs(const Document& document) {
   const std::vector<gp_Pnt>& v = geometry->vertices;
   const std::size_t n = v.size();
   const auto roads = document.siteRoadEdges(*geometry);
-  const auto isRoad = [&](std::size_t k) {
+  const auto registeredRoad = [&](std::size_t k) {
     const gp_Pnt &a = v[k], &b = v[(k + 1) % n];
     return std::any_of(roads.begin(), roads.end(), [&](const SiteRoadEdge& r) {
       const auto near = [](const gp_Pnt& p, const gp_Pnt& q) { return std::hypot(p.X() - q.X(), p.Y() - q.Y()) < 1.0; };
       return (near(r.edge[0], a) && near(r.edge[1], b)) || (near(r.edge[0], b) && near(r.edge[1], a));
     });
   };
+  // Lane bugfix2 (コードレビュー 8): a 隅切り (the short edge between two roads' edges) is of the road too.
+  std::vector<bool> road(n);
+  for (std::size_t k = 0; k < n; ++k) road[k] = registeredRoad(k);
+  for (std::size_t k = 0; k < n; ++k)
+    if (!road[k] && road[(k + n - 1) % n] && road[(k + 1) % n] && v[k].Distance(v[(k + 1) % n]) <= 5000.0) road[k] = true;
+  // Lane bugfix2 (コードレビュー 7): each edge as the distances are measured from: a 法42条2項 road under 4 m by its setback
+  // line, 2 m from the road's centre line (Zoning.cpp measuredBoundaryLines, docs/304), the others as they are.
+  const auto measured = measuredBoundaryLines(document);
+  std::vector<std::array<gp_Pnt, 2>> line(n);
+  for (std::size_t k = 0; k < n; ++k) line[k] = measured.size() == n ? measured[k] : std::array<gp_Pnt, 2>{v[k], v[(k + 1) % n]};
+  double area2 = 0;
+  for (std::size_t i = 0; i < n; ++i) area2 += v[i].X() * v[(i + 1) % n].Y() - v[(i + 1) % n].X() * v[i].Y();
+  const bool ccw = area2 > 0;
   const auto inside = [&](double x, double y) {
     bool in = false;
     for (std::size_t i = 0, j = n - 1; i < n; j = i++)
       if ((v[i].Y() > y) != (v[j].Y() > y) && x < (v[j].X() - v[i].X()) * (y - v[i].Y()) / (v[j].Y() - v[i].Y()) + v[i].X()) in = !in;
     return in;
   };
+  // How far a point is out past edge k (its outer side; negative: inside it), and how far from the edge's segment.
+  const auto past = [&](std::size_t k, double x, double y) {
+    const gp_Pnt &a = line[k][0], &b = line[k][1];
+    double dx = b.X() - a.X(), dy = b.Y() - a.Y();
+    const double len = std::hypot(dx, dy);
+    if (len < 1e-9) return -1e300;
+    dx /= len, dy /= len;
+    const double ox = ccw ? dy : -dy, oy = ccw ? -dx : dx;  // outward
+    return (x - a.X()) * ox + (y - a.Y()) * oy;
+  };
+  const auto segmentDistance = [&](std::size_t k, double x, double y) {
+    const gp_Pnt &a = line[k][0], &b = line[k][1];
+    const double dx = b.X() - a.X(), dy = b.Y() - a.Y(), l2 = dx * dx + dy * dy;
+    const double t = l2 > 1e-9 ? std::clamp(((x - a.X()) * dx + (y - a.Y()) * dy) / l2, 0.0, 1.0) : 0.0;
+    return std::hypot(x - (a.X() + t * dx), y - (a.Y() + t * dy));
+  };
   for (const Object& o : document.objects()) {
     const auto kind = o.attributes.find("kind");
     if (kind == o.attributes.end() || o.id == site->outline || o.shape.IsNull() || !document.isVisible(o.id)) continue;
     const std::string& k = kind->second;
     if (k != "roof" && k != "canopy" && k != "balcony" && k != "baywindow" && k != "wall") continue;
-    std::map<std::size_t, double> furthest;  // by edge
+    // Lane bugfix2 (コードレビュー 24): the part's corners and points along its edges (a roof's edge across a 旗竿地's
+    // inner corner has no corner of its own outside).
+    std::vector<gp_Pnt> points;
     const TopoDS_Shape shape = document.worldShape(o);
-    for (TopExp_Explorer e(shape, TopAbs_VERTEX); e.More(); e.Next()) {
-      const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(e.Current()));
-      if (inside(p.X(), p.Y())) continue;
-      double best = 1e300;
-      std::size_t edge = 0;
-      for (std::size_t i = 0; i < n; ++i) {
-        const gp_Pnt &a = v[i], &b = v[(i + 1) % n];
-        const double dx = b.X() - a.X(), dy = b.Y() - a.Y(), l2 = dx * dx + dy * dy;
-        const double t = l2 > 1e-9 ? std::clamp(((p.X() - a.X()) * dx + (p.Y() - a.Y()) * dy) / l2, 0.0, 1.0) : 0.0;
-        const double d = std::hypot(p.X() - (a.X() + t * dx), p.Y() - (a.Y() + t * dy));
-        if (d < best) best = d, edge = i;
-      }
-      if (best > 1.0) furthest[edge] = std::max(furthest[edge], best);
+    for (TopExp_Explorer e(shape, TopAbs_VERTEX); e.More(); e.Next()) points.push_back(BRep_Tool::Pnt(TopoDS::Vertex(e.Current())));
+    for (TopExp_Explorer e(shape, TopAbs_EDGE); e.More(); e.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+      if (BRep_Tool::Degenerated(edge)) continue;
+      BRepAdaptor_Curve c(edge);
+      const double t0 = c.FirstParameter(), t1 = c.LastParameter();
+      const double length = c.Value(t0).Distance(c.Value(t1));
+      const int pieces = std::clamp(static_cast<int>(length / 100.0), 1, 400);
+      for (int i = 1; i < pieces; ++i) points.push_back(c.Value(t0 + (t1 - t0) * i / pieces));
     }
-    for (const auto& [edge, over] : furthest)
-      out.push_back({o.id, o.name, k, edge, isRoad(edge), over});
+    std::map<std::size_t, double> furthest;  // by edge
+    for (const gp_Pnt& p : points) {
+      const bool outOfSite = !inside(p.X(), p.Y());
+      double nearest = 1e300;
+      for (std::size_t i = 0; i < n; ++i) nearest = std::min(nearest, segmentDistance(i, p.X(), p.Y()));
+      for (std::size_t i = 0; i < n; ++i) {
+        const double over = past(i, p.X(), p.Y());
+        if (over <= 1.0) continue;
+        // Inside the site, only a road's setback line is crossed (its edge moved in); outside it, every edge whose outer
+        // side the point is on and which it is nearest to (a corner's two edges alike: コードレビュー 8).
+        const bool setback = road[i] && !outOfSite && segmentDistance(i, p.X(), p.Y()) <= over + 1.0;
+        const bool beyond = outOfSite && segmentDistance(i, p.X(), p.Y()) <= nearest + 1.0;
+        if (setback || beyond) furthest[i] = std::max(furthest[i], over);
+      }
+    }
+    for (const auto& [edge, over] : furthest) out.push_back({o.id, o.name, k, edge, road[edge], over});
   }
   return out;
 }
@@ -582,8 +646,9 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
             used[b] = true;
             const std::string f = formWords(list[b].key());
             // a □ in a □ is read as one □ (a post's own outline in its symbol's □; the 二重の□ too, in the legend as in the
-            // drawing, so they are compared alike)
-            if (std::find(forms.begin(), forms.end(), f) == forms.end()) forms.push_back(f);
+            // drawing, so they are compared alike). Lane bugfix2 (コードレビュー 26): only the □: a ○ in a ○ (◎) is not a ○.
+            const bool square = f == formWords("square") || f == formWords("oblong");
+            if (!square || std::find(forms.begin(), forms.end(), f) == forms.end()) forms.push_back(f);
           }
         std::string key;
         for (std::size_t f = 0; f < forms.size(); ++f) key += (f == 0 ? "" : "の中に") + forms[f];
@@ -607,9 +672,11 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       if (key == "□") continue;
       if (sampleWith([&](const Mark& x) { return x.key == key; })) continue;
       const std::string count = std::to_string(marks.size());
+      // the sample with the most of its shapes (コードレビュー 26: by their number, not the words' bytes)
       std::string part;
+      std::size_t partForms = 0;
       for (const Mark& x : samples)
-        if (within(x, m) && x.forms.size() > part.size()) part = x.key;
+        if (within(x, m) && x.forms.size() > partForms) part = x.key, partForms = x.forms.size();
       if (!part.empty())
         add(i, "legend_sample_differs",
             "図の記号「" + key + "」（" + count + " か所）と同じ形の見本が凡例にありません（一部の「" + part +
@@ -655,7 +722,9 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
   };
   static const std::regex beamMark(R"(^(G|B|DS|KG|KB)\d{1,3}$)");
   static const std::regex beamMarkWithDepth(R"(^(G|B|DS|KG|KB)\d{1,3}\s+\d{2,3}$)");
-  static const std::regex pitch(R"((\d+(\.\d+)?\s*/\s*10)|(\d+(\.\d+)?\s*寸))");
+  // Lane bugfix2 (コードレビュー 17): a pitch standing alone (「4/10」「4.5 / 10」「4寸」), not a date's figures (「2026/10/05」
+  // 「12/10」 in the title block: those words are not read either).
+  static const std::regex pitch(R"(((^|[^0-9./])\d{1,2}(\.\d+)?\s*/\s*10($|[^0-9/]))|(\d+(\.\d+)?\s*寸))");
   for (const std::string& name : order) {
     const auto& pages = drawings[name];
     const std::size_t first = pages.front();
@@ -704,7 +773,8 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       const bool arrow = anySymbol(pages, {"roof_fall", "sloped_beam"});
       bool pitched = false;
       for (std::size_t p : pages)
-        for (const Item* t : wordsOf(set.sheets[p])) pitched = pitched || std::regex_search(t->text, pitch);
+        for (const Item* t : wordsOf(set.sheets[p]))
+          if (t->pen != Pen::TitleBlock && t->pen != Pen::Frame) pitched = pitched || std::regex_search(t->text, pitch);
       if (!arrow || !pitched)
         structure(first,
                   name + "に屋根の" + std::string(!arrow && !pitched ? "流れの矢印と勾配" : !arrow ? "流れの矢印" : "勾配（「4/10」など）") +
@@ -813,7 +883,12 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
     }
     // 表二（十六）令第二章第二節: a timber lowest floor's height and 防湿, the 換気孔, the ねずみよけ (令22条).
     if (timberGroundFloor) {
-      const bool exempt = says(everySheet, {"ただし書", "ただし書き"}) && says(everySheet, {"令第22条", "令22条"});
+      // Lane bugfix2 (コードレビュー 23): the 令第22条 ただし書 said in one place (one text with both), not the two words found
+      // anywhere apart in the set (a 「ただし書」 of another article).
+      bool exempt = false;
+      for (const draw::Sheet* sh : everySheet)
+        for (const Item* t : wordsOf(*sh))
+          exempt = exempt || ((statesIn(t->text, "ただし書")) && (statesIn(t->text, "令第22条") || statesIn(t->text, "令22条")));
       if (!says(everySheet, {"防湿"}))
         statement(firstSection, "最下階の木造の床の防湿方法（令第22条：防湿フィルム・土間コンクリートなど）が、断面図・ほかのどの紙にもありません。",
                   "防湿方法", std::string(kTable2Floor) + "。" + kOtherDrawing);
@@ -856,8 +931,30 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
     const auto keyOf = [](const std::string& name) -> std::string {
       if (contains(name, "地盤面")) return "地盤面";
       if (isGroundLevelName(name)) return "GL";
-      return std::regex_match(name, floorName) ? name : std::string();
+      if (std::regex_match(name, floorName)) return name;
+      // Lane bugfix2 (コードレビュー 15): 「1階」「1F」 are the 1FL (one reading with the fire spread's storeys)
+      if (const auto storey = storeyOfLevelName(name)) return std::to_string(*storey) + "FL";
+      return std::string();
     };
+    // The model's levels whose names say no storey nor the ground (a floor named 「床」): their heights are not compared;
+    // said once, not passed over (コードレビュー 15).
+    {
+      std::vector<std::string> unread;
+      for (const FloorLevel& l : document.settings().levels) {
+        const std::string& name = l.name;
+        if (storeyOfLevelName(name) || isGroundLevelName(name) || contains(name, "地盤面") || std::regex_search(name, std::regex("RFL$"))) continue;
+        static const char* const datums[] = {"基礎", "土台", "軒", "最高", "天井", "棟", "桁", "胴差", "小屋", "屋根", "GL"};
+        if (std::any_of(std::begin(datums), std::end(datums), [&](const char* d) { return contains(name, d); })) continue;
+        if (std::find(unread.begin(), unread.end(), name) == unread.end()) unread.push_back(name);
+      }
+      if (!unread.empty()) {
+        std::string list;
+        for (const auto& u : unread) list += (list.empty() ? "" : "・") + u;
+        add(DrawingSetFinding::kWholeSet, "height_unchecked",
+            "レベル「" + list + "」は名前から階が読めないので、図面どうしの高さを比べていません（階の床は「1FL」「1階」などの名前にします）。",
+            list, std::string(kTable1Section) + "・立面図", std::nullopt, 0.0, "warning");
+      }
+    }
     const auto heightOf = [](std::string v) -> double {
       if (v == "±0") return 0.0;
       double sign = 1.0;
@@ -900,13 +997,25 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       long most = byHeight.begin()->first;
       for (const auto& [h, sheets] : byHeight)
         if (sheets.size() > byHeight.at(most).size()) most = h;
+      // Lane bugfix2 (コードレビュー 25): as many sheets for two heights (a section and a 矩計図): neither is taken as right;
+      // every side is told, against the other.
+      const std::size_t mostCount = byHeight.at(most).size();
+      const bool tie = std::count_if(byHeight.begin(), byHeight.end(), [&](const auto& e) { return e.second.size() == mostCount; }) > 1;
       // Lane persona1a (F-22): a sheet that writes the level at two heights itself has two levels of that name (the
       // model's 1FL and a frame's 「木造架構 1 1FL」): said so, not against itself; the others name the other sheets only.
       std::map<std::size_t, std::vector<long>> onSheet;
       for (const auto& [h, sheets] : byHeight)
         for (std::size_t sheet : sheets) onSheet[sheet].push_back(h);
       for (const auto& [h, sheets] : byHeight) {
-        if (h == most) continue;
+        if (h == most && !tie) continue;
+        // the height told against: the most written, or (a tie) the first other of as many sheets
+        long against = most;
+        if (h == most)
+          for (const auto& [o, s] : byHeight)
+            if (o != h && s.size() == mostCount) {
+              against = o;
+              break;
+            }
         for (std::size_t sheet : sheets) {
           if (onSheet.at(sheet).size() > 1) {
             std::string both;
@@ -919,11 +1028,11 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
           }
           std::string where;
           std::size_t listed = 0;
-          for (std::size_t other : byHeight.at(most))
+          for (std::size_t other : byHeight.at(against))
             if (other != sheet && ++listed <= 3) where += (where.empty() ? "" : "・") + set.numbers[other] + " " + set.names[other];
           if (listed > 3) where += " ほか";
           add(sheet, "height_mismatch",
-              set.names[sheet] + "の「" + key + "」の高さ " + signedMm(h) + " が、" + where + "の " + signedMm(most) +
+              set.names[sheet] + "の「" + key + "」の高さ " + signedMm(h) + " が、" + where + "の " + signedMm(against) +
                   " と違います。高さの基準（±0）と値を図面どうしでそろえます。",
               key + " " + signedMm(h), std::string(kTable1Section) + "・立面図。建築基準法施行令 第2条第2項（地盤面）");
         }
