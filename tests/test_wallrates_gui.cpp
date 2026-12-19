@@ -95,8 +95,8 @@ class WallRatesGui : public QObject {
     QCOMPARE(b.at("panel").at("material").get<std::string>(), std::string("structural_gypsum_a"));
     QCOMPARE(b.at("panel").at("side").get<std::string>(), std::string("inside"));
     QVERIFY(b.at("panel_problems").empty());
-    // the inside face stands on the floor (床勝ち): the wall is put in but not counted (lane facepanel's rule)
-    QVERIFY(!b.at("wall_quantity").at("counted").get<bool>());
+    // the inside face stands on the floor (床勝ち): lane wallrates2: on its 受け材 (告示1100号 第一第六号) it is counted
+    QVERIFY(b.at("wall_quantity").at("counted").get<bool>());
     QVERIFY(m.undo());
     QCOMPARE(construction::bearingWalls(m).at("count").get<int>(), 0);
   }

@@ -310,13 +310,14 @@ TEST_F(FacePanel, OnTheFloorInsideIsNotEvaluated) {
   house();
   const json r = add({{"wall", interior}, {"from", "X4/Y3"}, {"to", "X4/Y4"}, {"kind", "plywood_n50_150"}, {"verified", true}});
   ASSERT_EQ(r.value("preview", true), false) << r.dump().substr(0, 3000);
+  // lane wallrates2: the 床勝ち 面材 of 告示1100号 第一第六号: the frame makes its 受け材 (there is the interior sill under
+  // the line), the wall is counted at 別表第四 (四) 2.5 and PNL-02 judges its foot on them.
   const json w = quantityWall(r.at("id"));
-  bool floorWhy = false;
-  for (const auto& why : w.at("reasons")) floorWhy |= why.get<std::string>().find("床勝ち") != std::string::npos;
-  EXPECT_TRUE(floorWhy) << w.dump();
+  EXPECT_TRUE(w.at("reasons").empty()) << w.dump();
+  EXPECT_NEAR(w.value("ratio", 0.0), 2.5, 1e-9);
   const json rows = frameRows("PNL-02");
   ASSERT_EQ(rows.size(), 1u);
-  EXPECT_EQ(rows[0].at("status"), "not_evaluated") << rows[0].dump();
+  EXPECT_EQ(rows[0].at("status"), "pass") << rows[0].dump();
 }
 
 // The properties panel's choices carry the 面材 rows with their materials and nails.

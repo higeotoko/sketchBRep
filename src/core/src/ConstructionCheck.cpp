@@ -1751,7 +1751,8 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
     //   through the sheet (the edge within the upright's width).
     // PNL-02: each sheet's top and bottom edges (the horizontal joints and the ends at the 横架材) lie on a 土台・胴差・
     //   梁・桁 or a 受け材 (胴つなぎ) along the whole width of the sheet, the member reaching 15 mm into the sheet at least
-    //   (慣行). A sheet standing on the floor (床勝ち, an inner line over a floor) is not judged at its foot.
+    //   (慣行). A sheet standing on the floor (床勝ち, an inner line over a floor) is judged at its foot only on the frame's
+    //   受け材 (lane wallrates2, 告示1100号 第一第六号).
     // Geometry only: the nailing itself and the strength are not evaluated. Fails, not not_evaluated: the shape lacks
     // the member. The spec of the 面材 (材料・厚さ・くぎ・間隔) against the notice's row is the wall quantity's
     // (check_wall_quantity: a wall whose 面材 does not meet its row is not counted).
@@ -1818,7 +1819,9 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
             if (std::min(q1, z1) - std::max(q0, z0) < 0.5 * (z1 - z0)) continue;
             ups.push_back({alongOf(m.a), halfAlong(m), m.object->id});
           } else if (beamRoles.count(m.role) && std::abs(m.a.Z() - m.b.Z()) < 1) {
-            if (acrossOf(m.a) > 1 || acrossOf(m.b) > 1) continue;
+            // lane wallrates2: a 床勝ち 受け材 (告示1100号 第一第六号) lies flush with the uprights' face, off the line's axis
+            const double off = attr(*m.object, "panel_support") == "floor_receiver" ? 100.0 : 1.0;
+            if (acrossOf(m.a) > off || acrossOf(m.b) > off) continue;
             const double a0 = std::min(alongOf(m.a), alongOf(m.b)), a1 = std::max(alongOf(m.a), alongOf(m.b));
             if (a1 < -1 || a0 > length + 1) continue;
             horizontals.push_back({a0, a1, q0, q1, m.object->id});
@@ -1836,7 +1839,8 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
           else sides[wall].push_back({where(edge, (z0 + z1) / 2), edge == 0 ? "板の端（始め）" : "板の端（終わり）"});
         }
         // PNL-02: the top and bottom edges
-        const bool floorFoot = attr(*p.object, "panel_on_floor") == "true";
+        // lane wallrates2: a sheet on the floor standing on the frame's 受け材 (告示1100号 第一第六号) is judged at its foot too
+        const bool floorFoot = attr(*p.object, "panel_on_floor") == "true" && attr(*p.object, "panel_floor_receiver") != "true";
         if (floorFoot) ++onFloor[wall];
         for (const bool foot : {true, false}) {
           if (foot && floorFoot) continue;
@@ -1889,7 +1893,7 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
                m2, noticeRequired);
         } else if (onFloor[wall] > 0)
           emit("PNL-02", targets, "not_evaluated", "panel_on_floor",
-               "面材の耐力壁 " + wall + " は内側の床の上に立つ面材（床勝ち）です。足元の受材の仕様（告示1100号 第一の別の号・別表）は判定していません。上端と横の継ぎ目は横架材・受け材の上にあります",
+               "面材の耐力壁 " + wall + " は床の上に立つ面材（床勝ち）で、足元に受け材がありません（告示1100号 第一第六号・別表第四。別表第四に無い材料か、床の下に横架材が無い所）。上端と横の継ぎ目は横架材・受け材の上にあります",
                m2, noticeRequired);
         else
           emit("PNL-02", targets, "pass", "panel_edges_on_horizontals",

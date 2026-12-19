@@ -262,12 +262,11 @@ TEST_F(WallRates, BearingWallsOfTheNewRows) {
     m.document().worldBounds(*s).Get(bx0, by0, bz0, bx1, by1, bz1);
     EXPECT_GT(bx0, 0) << "the sheet is on the inside face (x > 0)";
   }
-  // the inside face of the first storey stands on the floor (床勝ち): put in, not counted (受材の仕様, 告示1100号 第一の別の号,
-  // is not judged: lane facepanel's rule), told why
-  bool onFloor = false;
+  // the inside face of the first storey stands on the floor (床勝ち): lane wallrates2: on the frame's 受け材 (告示1100号
+  // 第一第六号) it is counted at 別表第四 (六) 1.6
   const json gypsumWall = quantityWall(gypsum.at("id"));
-  for (const auto& why : gypsumWall.at("reasons")) onFloor |= why.get<std::string>().find("床勝ち") != std::string::npos;
-  EXPECT_TRUE(onFloor) << quantityWall(gypsum.at("id")).dump().substr(0, 2000);
+  EXPECT_TRUE(gypsumWall.at("reasons").empty()) << gypsumWall.dump().substr(0, 2000);
+  EXPECT_NEAR(gypsumWall.value("ratio", 0.0), 1.6, 1e-9);
   const json out = ok("remove_bearing_wall", {{"id", gypsum.at("id")}});
   ok("remove_bearing_wall", {{"id", gypsum.at("id")}, {"preview", false}, {"expected_revision", out.at("revision")}});
   // (十三) シージングボード on the outside face (on the 土台): counted 1.0 with SN40 @100/200

@@ -277,7 +277,8 @@ TEST_F(BearingWall, APanelWallAndItsRemoval) {
   ASSERT_EQ(listed.at("count"), 1);
   // lane facepanel (M-7): inside over the first floor the sheets stand on the floor (床勝ち: another 構造方法 of 告示1100号
   // 第一, not judged): not counted, with the reason (docs/lanes/facepanel.md §9 問い 2). Before M-7 it was counted.
-  EXPECT_EQ(listed.at("walls")[0].at("wall_quantity").at("counted"), false) << listed.dump().substr(0, 1500);
+  // lane wallrates2: the 床勝ち 面材 on the frame's 受け材 (告示1100号 第一第六号・別表第四) is counted again.
+  EXPECT_EQ(listed.at("walls")[0].at("wall_quantity").at("counted"), true) << listed.dump().substr(0, 1500);
   // two columns name the interval
   std::vector<std::string> ends;
   for (const auto& o : m.document().objects()) {
