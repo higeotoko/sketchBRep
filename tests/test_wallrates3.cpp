@@ -272,6 +272,9 @@ TEST_F(NoticeRows, FloorReceiverOnlyOverTheBeamUnder) {
   EXPECT_GT(receivers, 0);
   const json w = quantityWall(id);
   EXPECT_FALSE(w.at("reasons").empty()) << "counted at 別表第四 over its whole length: " << w.dump().substr(0, 2000);
+  bool split = false;  // §11 2: told that the wall split at the 受け材 is counted
+  for (const auto& why : w.at("reasons")) split |= why.get<std::string>().find("分けて入れれば") != std::string::npos;
+  EXPECT_TRUE(split) << w.dump().substr(0, 2000);
 }
 
 // Review 4: 令第43条第2項 counts the storeys by their names' number + FL (as the storey of stage 2 reads them): the
@@ -366,6 +369,19 @@ TEST(NoticeRowsLevels, AGivenGlDecidesWhetherTheFrameFits) {
   const json r = run("generate_frame", {{"inputs", {{"x_bays", 3}, {"y_bays", 3}, {"storeys", 1}, {"levels", {{"gl", 300}}}}}});
   ASSERT_TRUE(r.value("ok", false)) << r.dump().substr(0, 1500);
   EXPECT_EQ(r.at("result").value("levels_from_model", true), false);
+}
+
+// §11 1 (2026-12-20): stage 2 counts the storeys as 令第43条 and the frame window do: RFL is a level, not a storey.
+TEST(NoticeRowsLevels, StageTwoCountsTheNumberedFloors) {
+  Modeler m;
+  ASSERT_TRUE(m.setLevels({{"", "GL", 0}, {"", "1FL", 500}, {"", "2FL", 3400}, {"", "RFL", 6200}}));
+  bool seen = false;
+  for (const auto& c : permitGridChecks(m.document()))
+    if (c.item == "階（レベル）") {
+      seen = true;
+      EXPECT_NE(c.details.find("レベル 4 つ（うち階として数える物 2"), std::string::npos) << c.details;
+    }
+  EXPECT_TRUE(seen);
 }
 
 // Review 19: the frame window's storeys from the model's levels count number + FL once each: GL・1FL・RFL is one storey.

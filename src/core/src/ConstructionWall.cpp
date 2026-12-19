@@ -1068,7 +1068,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
               wall.result["reasons"].push_back("面材の足元が床の上です（床勝ち）。この材料は告示1100号 別表第四（床勝ちの面材：第一第六号）に無いので、耐力壁として数えません");
             else if ((received.count(id) ? received.at(id) : 0) < onFloor.at(id))
               wall.result["reasons"].push_back("面材の足元が床の上です（床勝ち）。架構に、足元の受け材の無い板があります（告示1100号 第一第六号：床下地材の上から横架材に N75 で打ち付けた受け材。"
-                                               "床の下に土台・胴差・梁が無い柱間には作りません）。未評価");
+                                               "床の下に土台・胴差・梁が無い柱間には作りません）。未評価。受け材のある柱間だけを別の壁として分けて入れれば、その壁は数えられます");
             else {
               const json& row = fr.at("items").at(item);
               const double r4 = row.at("ratio").get<double>();
