@@ -368,11 +368,9 @@ void columnsUnder(const doc::Document& document, const ViewSpec& spec, View& vie
                    c10 = proj.uv(gp_Pnt(x1, y0, z1));
     // Lane structdraw (S3 日本住宅・木材技術センター「確認申請図書の作成例（構造図）」の凡例): the columns of the storey
     // below the plan a cross; a through column's in its large ring.
+    // Lane drawfix 2026-12-20 (S3 p.4 小屋伏図の凡例): a through column too ends under the 桁: its × in its ring, no □
     for (const auto& [p, q] : {std::pair{c00, c11}, std::pair{c01, c10}}) view.items.push_back(lineItem(Pen::Visible, p, q));
-    if (kind == "through_column")  // its □ in its ring (a through column is below and above)
-      for (const auto& [p, q] : {std::pair{c00, c10}, std::pair{c10, c11}, std::pair{c11, c01}, std::pair{c01, c00}})
-        view.items.push_back(lineItem(Pen::Visible, p, q));
-    view.symbols.insert(kind == "through_column" ? "column_both" : "lower_column");
+    view.symbols.insert("lower_column");
     if (kind == "through_column") {
       const double paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
       Item ring;
@@ -383,7 +381,7 @@ void columnsUnder(const doc::Document& document, const ViewSpec& spec, View& vie
       ring.start = 0;
       ring.sweep = 2 * std::acos(-1.0);
       view.items.push_back(std::move(ring));
-      view.symbols.insert("frame_through");
+      view.symbols.insert("frame_through_below");
     }
     if (z1 > *plate + 50.0) markOnce(view, proj.uv(gp_Pnt((x0 + x1) / 2, (y0 + y1) / 2, z1)), "棟持ち柱");
   }

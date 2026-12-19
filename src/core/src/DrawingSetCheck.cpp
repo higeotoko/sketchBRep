@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
 #include <map>
 #include <optional>
 #include <regex>
@@ -633,6 +634,7 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       std::string key, outer;
       std::vector<std::string> forms;
       gp_Pnt2d centre;
+      std::vector<double> sizes;  // each shape's size on paper (mm), as `forms` (lane drawfix 2026-12-20)
     };
     const auto marksOf = [&](std::vector<Shape> list) {
       std::vector<Mark> out;
@@ -641,6 +643,7 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       for (std::size_t a = 0; a < list.size(); ++a) {
         if (used[a]) continue;
         std::vector<std::string> forms = {formWords(list[a].key())};
+        std::vector<double> sizes = {list[a].size};
         for (std::size_t b = a + 1; b < list.size(); ++b)
           if (!used[b] && list[b].centre.Distance(list[a].centre) <= 0.3 * s) {
             used[b] = true;
@@ -648,11 +651,11 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
             // a □ in a □ is read as one □ (a post's own outline in its symbol's □; the 二重の□ too, in the legend as in the
             // drawing, so they are compared alike). Lane bugfix2 (コードレビュー 26): only the □: a ○ in a ○ (◎) is not a ○.
             const bool square = f == formWords("square") || f == formWords("oblong");
-            if (!square || std::find(forms.begin(), forms.end(), f) == forms.end()) forms.push_back(f);
+            if (!square || std::find(forms.begin(), forms.end(), f) == forms.end()) forms.push_back(f), sizes.push_back(list[b].size);
           }
         std::string key;
         for (std::size_t f = 0; f < forms.size(); ++f) key += (f == 0 ? "" : "の中に") + forms[f];
-        out.push_back({key, forms.front(), forms, list[a].centre});
+        out.push_back({key, forms.front(), forms, list[a].centre, sizes});
       }
       return out;
     };
@@ -665,12 +668,53 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
     std::map<std::string, std::vector<const Mark*>> byKey;
     for (const Mark& m : drawn) byKey[m.key].push_back(&m);
     const auto sampleWith = [&](const auto& pred) { return std::any_of(samples.begin(), samples.end(), pred); };
+    // Lane drawfix 2026-12-20 (S3 日本住宅・木材技術センター「確認申請図書の作成例（構造図）」p.4 小屋伏図): a 小屋束 standing
+    // over a column is drawn over the column's mark (the small ○ over the 下階柱's ×; over a 通し柱's large ○), and the legend
+    // names each mark on its own row. A mark of rings alone (a × is no shape here), each ring a size of its own (the larger
+    // at least 1.5 times the smaller), is read as those samples drawn over each other when as many legend samples that are
+    // one ring each have the rings' sizes in the same proportion, smallest to smallest (each ring over its sample within
+    // 1.35 times of the others': the marks of a sheet are drawn for one scale, which may not be the legend's). Rings of one
+    // size (two marks of one kind at one point), or a ring with a △ / □ (an M12 and an M16 at one point), are told as before.
+    const auto overlaidSamples = [&](const Mark& m) {
+      if (m.forms.size() < 2 || m.sizes.size() != m.forms.size()) return false;
+      if (std::any_of(m.forms.begin(), m.forms.end(), [](const std::string& f) { return f != formWords("ring"); })) return false;
+      std::vector<double> sizes = m.sizes;
+      std::sort(sizes.begin(), sizes.end());
+      for (std::size_t k = 1; k < sizes.size(); ++k)
+        if (sizes[k] < 1.5 * sizes[k - 1]) return false;
+      std::vector<double> rows;  // the legend's samples of one ring, their sizes
+      for (const Mark& sample : samples)
+        if (sample.forms.size() == 1 && sample.forms.front() == formWords("ring") && !sample.sizes.empty() && sample.sizes.front() > 0)
+          rows.push_back(sample.sizes.front());
+      std::sort(rows.begin(), rows.end());
+      // each choice of as many rows, in order of size, paired with the rings in order of size
+      const std::size_t n = sizes.size();
+      std::vector<std::size_t> pick;
+      const std::function<bool(std::size_t)> fits = [&](std::size_t from) -> bool {
+        if (pick.size() == n) {
+          double lo = 1e300, hi = 0;
+          for (std::size_t k = 0; k < n; ++k) {
+            const double f = sizes[k] / rows[pick[k]];
+            lo = std::min(lo, f), hi = std::max(hi, f);
+          }
+          return lo >= 0.4 && hi <= 2.5 && hi <= 1.35 * lo;
+        }
+        for (std::size_t r = from; r < rows.size(); ++r) {
+          pick.push_back(r);
+          if (fits(r + 1)) return true;
+          pick.pop_back();
+        }
+        return false;
+      };
+      return fits(0);
+    };
     for (const auto& [key, marks] : byKey) {
       const Mark& m = *marks.front();
       // a bare □ is not told: a member's own outline seen from above (a post, a 転び止め between 登り梁: 例題N's
       // 小屋伏図（登り梁）, which draws no column) is one too, and the sheet cannot tell them from a symbol
       if (key == "□") continue;
       if (sampleWith([&](const Mark& x) { return x.key == key; })) continue;
+      if (overlaidSamples(m)) continue;
       const std::string count = std::to_string(marks.size());
       // the sample with the most of its shapes (コードレビュー 26: by their number, not the words' bytes)
       std::string part;

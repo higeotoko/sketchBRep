@@ -82,14 +82,19 @@ Item segment(const gp_Pnt2d& a, const gp_Pnt2d& b, Pen pen = Pen::Visible) {
 // （構造図）」 pp.1-4) draws them: the 1階 / this storey's column a square (Box), a column of the storey below a cross (Cross),
 // one of the storey above a double square (Upper), where a column below and above meet the crossed square (Both); a through
 // column's square in a large ring (larger than the 小屋束's small ring). Nothing filled (官庁営繕 作成基準 p.5).
+// Lane drawfix 2026-12-20 (S3 p.4 小屋伏図の凡例「× 下階柱」「○ 通し柱」「○ 小屋束」): on a 小屋伏図 (`roofPlan`) nothing
+// stands over the 桁: every column there is one of the storey below (×), a through column its × in the large ring, no □.
+// A 小屋束 standing over a column is drawn over its mark (S3 p.4 draws the ○ over the × where they meet).
 enum class ColumnStyle { Box, Cross, Upper, Both };
-void columnSymbol(View& view, const gp_Trsf& toLocal, const Box3& b, double z, bool through, ColumnStyle style, double paper) {
+void columnSymbol(View& view, const gp_Trsf& toLocal, const Box3& b, double z, bool through, ColumnStyle style, double paper,
+                  bool roofPlan = false) {
   const auto uv = [&](double x, double y) {
     const gp_Pnt l = gp_Pnt(x, y, z).Transformed(toLocal);
     return gp_Pnt2d(l.X(), l.Y());
   };
   const gp_Pnt2d c00 = uv(b.x0, b.y0), c10 = uv(b.x1, b.y0), c11 = uv(b.x1, b.y1), c01 = uv(b.x0, b.y1);
-  if (through && style == ColumnStyle::Cross) style = ColumnStyle::Both;  // a through column is below and above: its □ (in its ring)
+  // a through column is below and above: its □ (in its ring); not on a 小屋伏図, where it ends under the 桁 (S3 p.4)
+  if (through && style == ColumnStyle::Cross && !roofPlan) style = ColumnStyle::Both;
   if (style != ColumnStyle::Cross)
     for (const auto& [p, q] : {std::pair{c00, c10}, std::pair{c10, c11}, std::pair{c11, c01}, std::pair{c01, c00}})
       view.items.push_back(segment(p, q));
@@ -120,7 +125,7 @@ void columnSymbol(View& view, const gp_Trsf& toLocal, const Box3& b, double z, b
   ring.start = 0;
   ring.sweep = 2 * M_PI;
   view.items.push_back(std::move(ring));
-  view.symbols.insert("frame_through");
+  view.symbols.insert(roofPlan ? "frame_through_below" : "frame_through");
 }
 
 // C-4 (製図の慣行): a 小屋伏図 / 下屋伏図 reads the roof it carries: each roof plane's fall (an arrow down the slope) and pitch
@@ -172,7 +177,7 @@ void addRoofPlanMarks(const doc::Document& document, const ViewSpec& spec, View&
     bool under = false;
     for (const Box3& b : beams)
       under = under || (cx >= b.x0 - 1 && cx <= b.x1 + 1 && cy >= b.y0 - 1 && cy <= b.y1 + 1 && std::abs(c->z1 - b.z0) < 60.0);
-    if (under) columnSymbol(view, toLocal, *c, c->z1, kind == "through_column", ColumnStyle::Cross, paper);
+    if (under) columnSymbol(view, toLocal, *c, c->z1, kind == "through_column", ColumnStyle::Cross, paper, true);
   }
   if (slopedFrame) return;  // the 登り梁's own marks say the roof
   // the roofs over these beams: their upper faces' falls and pitches, their eaves' and ridges' lines

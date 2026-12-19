@@ -569,6 +569,53 @@ TEST(DrawCheck, ARingInARingIsNotARing) {
   EXPECT_EQ(found(set, "legend_sample_differs").size(), 1u);
 }
 
+// Lane drawfix 2026-12-20 (S3 日本住宅・木材技術センター「確認申請図書の作成例（構造図）」p.4 小屋伏図: the 小屋束's small ○
+// drawn over the 下階柱's ×, and the legend's rows each alone): a 小屋束 over a 通し柱 (its small ring in the column's
+// large one) is read as the two samples drawn over each other. Rings of one size at one point, and a ring with a △ (an
+// M12 and an M16 at one point), are told as before.
+TEST(DrawCheck, ARoofPostOverAThroughColumnIsTheTwoSamplesDrawnOver) {
+  const auto sheetWith = [](const std::vector<std::pair<std::string, double>>& drawn,
+                            const std::vector<std::tuple<std::string, std::string, double>>& rows) {
+    DrawingSet set;
+    draw::Sheet roof = paper();
+    for (const auto& [form, size] : drawn) roof.items.push_back(mark(form, 150, 150, 50, size));
+    roof.items.push_back(words("凡例", 30, 60, 50, 3.0));
+    double y = 55;
+    for (const auto& [form, name, size] : rows) {
+      roof.items.push_back(mark(form, 37, y, 50, size));
+      roof.items.push_back(words(name, 46, y, 50));
+      y -= 5;
+    }
+    Item block;
+    block.kind = Item::Kind::Line;
+    block.pen = Pen::TitleBlock;
+    block.points = {{300 * 50.0, 10 * 50.0}, {300 * 50.0, 60 * 50.0}};
+    roof.items.push_back(block);
+    put(set, "小屋伏図", roof);
+    return set;
+  };
+  const auto quiet = [](const DrawingSet& set) {
+    return found(set, "legend_sample_differs").empty() && found(set, "mark_not_in_legend").empty() &&
+           found(set, "legend_sample_unused").empty();
+  };
+  // the 通し柱's large ○ (3.0) and the 小屋束's small ○ (1.2), each a row of the legend
+  EXPECT_TRUE(quiet(sheetWith({{"ring", 3.0}, {"ring", 1.2}}, {{"ring", "通し柱", 3.0}, {"ring", "小屋束", 1.2}})));
+  // the 通し柱 at 1:50 with a larger ring than its sample (3.9): still its sample
+  EXPECT_TRUE(quiet(sheetWith({{"ring", 3.9}, {"ring", 1.2}}, {{"ring", "通し柱", 3.0}, {"ring", "小屋束", 1.2}})));
+  // the marks drawn for 1:100 on a 1:50 sheet (both twice their samples): the same proportion, still the two samples
+  EXPECT_TRUE(quiet(sheetWith({{"ring", 6.0}, {"ring", 2.4}}, {{"ring", "通し柱", 3.0}, {"ring", "小屋束", 1.2}})));
+  // only the small sample: the large ring is in no row
+  EXPECT_EQ(found(sheetWith({{"ring", 3.0}, {"ring", 1.2}}, {{"ring", "小屋束", 1.2}}), "legend_sample_differs").size(), 1u);
+  // two rings of one size at one point (two marks of one kind, or one drawn twice): told as before
+  EXPECT_EQ(found(sheetWith({{"ring", 1.2}, {"ring", 1.3}}, {{"ring", "アンカーボルト M12", 1.2}, {"ring", "小屋束", 1.3}}),
+                  "legend_sample_differs").size(),
+            1u);
+  // an M12's ○ and an M16's △ at one point: told as before
+  EXPECT_EQ(found(sheetWith({{"triangle", 2.4}, {"ring", 1.2}}, {{"ring", "アンカーボルト M12", 1.2}, {"triangle", "アンカーボルト M16", 2.4}}),
+                  "legend_sample_differs").size(),
+            1u);
+}
+
 // 7・8・24: the parts past the site, measured as the boundary is: a 2項 road's setback line (2 m from the road's centre),
 // a corner's two edges alike (the road's among them), an edge across a 旗竿地's inner corner.
 TEST(DrawCheck, PartsPastTheSetbackCornerAndInnerCornerAreTold) {
