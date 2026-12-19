@@ -289,3 +289,29 @@ TEST_F(SubmitSet, TheProjectsChoiceIsTheCommandsDefault) {
   ASSERT_TRUE(m.undo());
   EXPECT_EQ(doc::drawingChoices(m.document()).drawingSetPurpose, "all");
 }
+
+// Lane bugfix2 (コードレビュー 1): what is left to decide is counted from the marks (a cell 「未入力」「要確認」), once a row, not
+// from the sentences that say what those words mean (「入力の無い欄は「未入力」」「…比べ、要確認）。」, always on some sheets).
+TEST(SubmitSetRules, TheUnfinishedAreTheMarksNotTheNotes) {
+  sbr::draw::Sheet sheet;
+  sheet.scale = 1.0;
+  const auto text = [&](const std::string& t, double x, double y) {
+    sbr::draw::Item i;
+    i.kind = sbr::draw::Item::Kind::Text;
+    i.text = t;
+    i.points = {{x, y}};
+    sheet.items.push_back(i);
+  };
+  text("値は入力から。入力の無い欄は「未入力」（推し量って埋めていない）。", 10, 200);
+  text("床・基礎壁は外気に接する部分として比べ、要確認）。外気に接する床のうち", 10, 195);
+  text("指定の値は計画概要に入れた物（未入力の時は「指定 未入力」）。", 10, 190);  // as DraftTables.cpp writes it
+  EXPECT_EQ(doc::unfinishedWords(sheet), (std::pair<int, int>{0, 0}));
+  // a row of the 仕様表: its 内容 and its 状態 both 未入力 — one thing left
+  text("未入力（構造の仕様の「横架材の欠き込み」）", 80, 150);
+  text("未入力", 200, 150);
+  // a row 要確認
+  text("要確認", 200, 140);
+  // a cell that says it among others (面積の表: 「27.64 %（指定 未入力）」)
+  text("27.64 %（指定 未入力）", 80, 130);
+  EXPECT_EQ(doc::unfinishedWords(sheet), (std::pair<int, int>{2, 1}));
+}

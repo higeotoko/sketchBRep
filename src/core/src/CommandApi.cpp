@@ -9008,31 +9008,47 @@ const std::vector<CommandDef>& commands() {
          const auto tally = [&](const std::string& severity) { ++(severity == "error" ? errors : warnings); };
          for (std::size_t i = 0; i < set->sheets.size(); ++i) {
            if (!wanted.empty() && wanted != set->numbers[i] && wanted != std::to_string(i + 1) && wanted != set->names[i]) continue;
-           json findings = json::array(), counts = json::object();
-           for (const draw::SheetFinding& f : draw::checkSheet(set->sheets[i], limit)) {
-             findings.push_back({{"kind", f.kind}, {"severity", doc::drawingFindingSeverity(f.kind)}, {"text", f.text}, {"other", f.other},
-                                 {"at", {std::round(f.at.X()), std::round(f.at.Y())}}, {"height", f.height}});
-             counts[f.kind] = counts.value(f.kind, 0) + 1;
-             tally(doc::drawingFindingSeverity(f.kind));
-             ++total;
+           // Lane bugfix2 (コードレビュー 5): every finding counted (counts, errors, warnings, total); only the list is cut at
+           // 'limit', the errors first (before, a sheet with 'limit' words' findings lost its contents' errors, uncounted too).
+           json all = json::array(), counts = json::object();
+           for (const draw::SheetFinding& f : draw::checkSheet(set->sheets[i], std::numeric_limits<int>::max())) {
+             all.push_back({{"kind", f.kind}, {"severity", doc::drawingFindingSeverity(f.kind)}, {"text", f.text}, {"other", f.other},
+                            {"at", {std::round(f.at.X()), std::round(f.at.Y())}}, {"height", f.height}});
            }
            for (const doc::DrawingSetFinding& f : contents) {
-             if (f.sheet != i || findings.size() >= limit) continue;
+             if (f.sheet != i) continue;
              json row = {{"kind", f.kind}, {"severity", f.severity}, {"text", f.text}, {"other", f.other}, {"basis", f.basis}};
              if (f.hasAt) row["at"] = {std::round(f.at.X()), std::round(f.at.Y())};
              if (f.height > 0) row["height"] = f.height;
-             findings.push_back(std::move(row));
-             counts[f.kind] = counts.value(f.kind, 0) + 1;
-             tally(f.severity);
+             all.push_back(std::move(row));
+           }
+           for (const json& f : all) {
+             const std::string kind = f.at("kind").get<std::string>();
+             counts[kind] = counts.value(kind, 0) + 1;
+             tally(f.at("severity").get<std::string>());
              ++total;
            }
+           json findings = json::array();
+           for (const bool errorsFirst : {true, false})
+             for (const json& f : all)
+               if ((f.at("severity") == "error") == errorsFirst && findings.size() < limit) findings.push_back(f);
            sheets.push_back({{"index", i + 1}, {"number", set->numbers[i]}, {"name", set->names[i]}, {"counts", counts},
                              {"findings", findings}});
+           if (all.size() > findings.size()) sheets.back()["more"] = all.size() - findings.size();
          }
          if (!wanted.empty() && sheets.empty()) throw ApiError("no sheet '" + wanted + "' in the set");
          // Lane roofdraw: what in the model shows wrongly on the sheets (not a sheet's words): the roof frame's
          // members standing through the roof over them (lines on the roofing in elevations and the site plan).
          json model = json::array();
+         // Lane bugfix2 (コードレビュー 6): what the contents' check finds of the set as a whole (no sheet to put it on: a set
+         // with no section, no plan): here, counted (before, no sheet took it and it was lost).
+         if (wanted.empty())
+           for (const doc::DrawingSetFinding& f : contents) {
+             if (f.sheet != doc::DrawingSetFinding::kWholeSet) continue;
+             model.push_back({{"kind", f.kind}, {"severity", f.severity}, {"text", f.text}, {"other", f.other}, {"basis", f.basis}});
+             tally(f.severity);
+             ++total;
+           }
          if (wanted.empty())
            for (const auto& f : construction::membersThroughRoofs(m.document())) {
              model.push_back({{"kind", "frame_through_roof"}, {"severity", doc::drawingFindingSeverity("frame_through_roof")}, {"text", f.text},
@@ -9092,6 +9108,14 @@ const std::vector<CommandDef>& commands() {
                                            " か所に防火設備が未入力です（防火地域・準防火地域：建築基準法 第61条）。開口を選んで防火設備を入れます"
                                            "（AI では set_opening_fire_equipment）。表「外壁・軒裏・開口部の延焼確認」に「防火設備が未入力」と出ています。"},
                               {"openings", missing}, {"basis", "建築基準法 第61条"}});
+             tally("warning");
+             ++total;
+           }
+           // Lane bugfix2 (コードレビュー 15): the storeys not read from the levels' names: nothing compared, said so.
+           if (fire.configured && fire.floors.empty() && !m.document().settings().levels.empty()) {
+             model.push_back({{"kind", "fire_levels_unread"}, {"severity", "warning"},
+                              {"text", "延焼のおそれのある部分の照合で、階（1 階の床・2 階の床）をレベルの名前から読めませんでした（「1FL」「1階」などの名前に"
+                                       "します。同じ高さに 2 つ、1 階が無い時も読めません）。開口と外壁の照合をしていません。"}});
              tally("warning");
              ++total;
            }

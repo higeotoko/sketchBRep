@@ -754,11 +754,25 @@ struct SheetLayoutDialog::Impl {
     keepView = true;
   }
 
+  // Lane bugfix2 (コードレビュー 9): the set the project chose (drawing_set_purpose) is the window's: after 元に戻す / やり直す
+  // (or the AI choosing another) the choice and the set follow the model, not what the window had.
+  void followTheModelsPurpose() {
+    const std::string p = doc::drawingChoices(modeler.document()).drawingSetPurpose;
+    if (p == spec.purpose) return;
+    spec.purpose = p;
+    firstTotal = -1;
+    currentIssue = -1;
+    if (purposeBox) {
+      const QSignalBlocker block(purposeBox);
+      purposeBox->setCurrentIndex(std::max(0, purposeBox->findData(QString::fromStdString(p))));
+    }
+  }
   void start() {
     if (running) {
       dirty = true;
       return;
     }
+    followTheModelsPurpose();
     const bool shown = set.has_value();
     showKept();
     if (shown) stale = true;  // what is shown is made again: old until the new one comes

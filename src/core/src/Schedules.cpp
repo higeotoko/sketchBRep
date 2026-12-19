@@ -436,6 +436,14 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
   }
   for (auto& [mark, t] : given) {
     t.fixedMark = std::any_of(out.rows.begin(), out.rows.end(), [&](const OpeningRow& r) { return r.fixedMark && r.mark == mark; });
+    // Lane bugfix2 (コードレビュー 13): a mark fixed or given by hand that openings of different products have (one added
+    // later to a fixed mark's line) says so too, as a worked-out mark does (K-09).
+    std::map<std::string, int> products;
+    for (const OpeningRow& r : out.rows)
+      if (r.ownMark && r.mark == mark) ++products[r.product];
+    if (products.size() > 1 && t.products.empty())
+      for (const auto& [product, count] : products)
+        t.products.push_back((product.empty() ? std::string("品番なし") : product) + "（" + std::to_string(count) + " か所）");
     lines.push_back(t);
   }
   auto order = [](const OpeningTypeRow& t) { return t.kind == "window" ? 0 : t.kind == "door" ? 1 : 2; };
@@ -10405,6 +10413,21 @@ draw::Table specificationTable(const Document& document) {
 }
 
 bool isFloorLevelName(const std::string& name) { return name.size() >= 2 && name.compare(name.size() - 2, 2, "FL") == 0; }
+
+std::optional<int> storeyOfLevelName(const std::string& name) {
+  const auto space = name.find_last_of(' ');
+  std::string word = space == std::string::npos ? name : name.substr(space + 1);
+  // full-width figures (「１階」) as ASCII
+  static const char* const wide[] = {"０", "１", "２", "３", "４", "５", "６", "７", "８", "９"};
+  for (int d = 0; d < 10; ++d)
+    for (std::size_t at = word.find(wide[d]); at != std::string::npos; at = word.find(wide[d], at)) word.replace(at, std::string(wide[d]).size(), 1, char('0' + d));
+  std::size_t digits = 0;
+  while (digits < word.size() && word[digits] >= '0' && word[digits] <= '9') ++digits;
+  if (digits == 0 || digits > 2 || word[0] == '0') return std::nullopt;
+  const std::string rest = word.substr(digits);
+  if (rest != "FL" && rest != "F" && rest != "階") return std::nullopt;
+  return std::stoi(word.substr(0, digits));
+}
 
 std::string levelLabel(const Document& document, const std::string& name) {
   const auto space = name.rfind(' ');

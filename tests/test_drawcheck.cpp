@@ -288,6 +288,12 @@ TEST(DrawCheck, TheStatementsTheRulesAskFor) {
     draw::Sheet rows = paper(100);
     rows.items.push_back(words("床の高さ・防湿方法", 50, 200, 100, 3.0));
     rows.items.push_back(words("未入力", 150, 200, 100, 3.0));
+    // the row's rule under it, as drawTable draws every row (lane bugfix2: one table's row is read by its rule)
+    Item under;
+    under.kind = Item::Kind::Line;
+    under.pen = Pen::Visible;
+    under.points = {{40 * 100.0, 198 * 100.0}, {200 * 100.0, 198 * 100.0}};
+    rows.items.push_back(under);
     put(table, "仕様表（建築基準法関係）", rows);
     bool told = false;
     for (const auto& f : found(table, "statement_missing")) told = told || f.other == "防湿方法";
@@ -488,4 +494,208 @@ TEST(DrawCheck, PartsPastTheSiteBoundaryAreTold) {
     }
   EXPECT_EQ(inStage6, 2);
   EXPECT_EQ(drawingFindingSeverity("over_site_boundary"), "error");
+}
+
+// ---- Lane bugfix2 (コードレビュー 1220) ----
+
+namespace {
+Item rule(double x0, double x1, double y, double scale) {
+  Item l;
+  l.kind = Item::Kind::Line;
+  l.pen = Pen::Visible;
+  l.points = {{x0 * scale, y * scale}, {x1 * scale, y * scale}};
+  return l;
+}
+Item level(const std::string& text, double x, double y, double scale) { return words(text, x, y, scale, 2.5, Pen::Level); }
+}  // namespace
+
+// 17: a roof framing plan's pitch is not read off the title block's date (「2026/10/05」) nor a date-like 「12/10」.
+TEST(DrawCheck, ADateIsNotARoofsPitch) {
+  DrawingSet set;
+  draw::Sheet roof = paper();
+  roof.symbols.insert("roof_fall");
+  roof.items.push_back(words("2026/10/05", 350, 20, 50, 2.5, Pen::TitleBlock));
+  put(set, "小屋伏図", roof);
+  ASSERT_EQ(found(set, "structure_missing").size(), 1u);
+  set.sheets[0].items.push_back(words("4/10", 200, 150, 50));
+  EXPECT_TRUE(found(set, "structure_missing").empty());
+}
+
+// 22: a 「未入力」 of another table beside it (no rule of one table under both) does not make a section's 「GL」 a blank row.
+TEST(DrawCheck, ABlankOfTheTableBesideIsNotThisRows) {
+  const auto set = [](bool oneTable) {
+    DrawingSet s;
+    put(s, "1FL 平面図", paper(100));
+    draw::Sheet sec = paper(100);
+    sec.items.push_back(words("GL", 50, 150, 100));
+    sec.items.push_back(words("未入力", 300, 150, 100));
+    if (oneTable) sec.items.push_back(rule(40, 320, 148, 100));
+    for (const char* w : {"1FL", "CH2400", "軒の出 600", "軒高 6,000"}) sec.items.push_back(words(w, 50, 120 - 10.0 * sec.items.size(), 100));
+    put(s, "A-A 断面図", sec);
+    put(s, "B-B 断面図", sec);
+    return s;
+  };
+  const auto groundMissing = [](const DrawingSet& s) {
+    for (const auto& f : found(s, "statement_missing"))
+      if (f.other == "地盤面") return true;
+    return false;
+  };
+  EXPECT_FALSE(groundMissing(set(false)));
+  EXPECT_TRUE(groundMissing(set(true)));  // one table's row: its blank is the GL's
+}
+
+// 25: one level at two heights on as many sheets each (a section and a 矩計図): both told, neither taken as right.
+TEST(DrawCheck, AHeightTieIsToldOnBothSides) {
+  DrawingSet set;
+  draw::Sheet sec = paper(100), kana = paper(30);
+  sec.items.push_back(level("平均地盤面", 50, 100, 100));
+  sec.items.push_back(level("+63", 70, 100, 100));
+  kana.items.push_back(level("地盤面", 50, 100, 30));
+  kana.items.push_back(level("−37", 70, 100, 30));
+  put(set, "A-A 断面図", sec);
+  put(set, "矩計図", kana);
+  EXPECT_EQ(found(set, "height_mismatch", 0).size(), 1u);
+  EXPECT_EQ(found(set, "height_mismatch", 1).size(), 1u);
+}
+
+// 26: a ◎ (a ring in a ring) whose legend has only a ○ is not the ○: the sample differs.
+TEST(DrawCheck, ARingInARingIsNotARing) {
+  DrawingSet set;
+  draw::Sheet plan = paper();
+  plan.items.push_back(mark("ring", 150, 150, 50, 2.4));
+  plan.items.push_back(mark("ring", 150, 150, 50, 1.2));
+  legend(plan, {{"ring", "アンカーボルト"}});
+  put(set, "基礎・土台伏図", plan);
+  EXPECT_EQ(found(set, "legend_sample_differs").size(), 1u);
+}
+
+// 7・8・24: the parts past the site, measured as the boundary is: a 2項 road's setback line (2 m from the road's centre),
+// a corner's two edges alike (the road's among them), an edge across a 旗竿地's inner corner.
+TEST(DrawCheck, PartsPastTheSetbackCornerAndInnerCornerAreTold) {
+  Modeler m;
+  api::CommandApi api{m};
+  const auto ok = [&](const std::string& command, json args) {
+    const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+    EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump().substr(0, 600);
+    return r.value("result", json::object());
+  };
+  {  // 7: a 2項 road 3.6 m wide on the south: its setback line 200 mm in; a wall's end 150 mm from the edge is 50 mm over it
+    const std::string site = ok("create_polygon", {{"points", {{0, 0, 0}, {10000, 0, 0}, {10000, 12000, 0}, {0, 12000, 0}}}})["id"];
+    ok("set_site_boundary", {{"outline", site}, {"source", "測量図"}});
+    ok("set_site_road", {{"start", {0, 0, 0}}, {"end", {10000, 0, 0}}, {"source", "道路台帳"}, {"width_m", 3.6}, {"kind", "法第42条第2項道路"}});
+    ok("create_wall", {{"points", {{5000, 150}, {5000, 3000}}}, {"thickness", 120}, {"height", 2700}});
+    const auto over = siteOverhangs(m.document());
+    ASSERT_EQ(over.size(), 1u);
+    EXPECT_TRUE(over.front().road);
+    EXPECT_NEAR(over.front().overMm, 50, 2.0);
+  }
+}
+
+TEST(DrawCheck, ACornerPartIsToldOnBothEdges) {
+  Modeler m;
+  api::CommandApi api{m};
+  const auto ok = [&](const std::string& command, json args) {
+    const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+    EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump().substr(0, 600);
+    return r.value("result", json::object());
+  };
+  // 8: the road on the last edge (v3 -> v0, the west); a wall out past the south-west corner, diagonally
+  const std::string site = ok("create_polygon", {{"points", {{0, 0, 0}, {10000, 0, 0}, {10000, 12000, 0}, {0, 12000, 0}}}})["id"];
+  ok("set_site_boundary", {{"outline", site}, {"source", "測量図"}});
+  ok("set_site_road", {{"start", {0, 12000, 0}}, {"end", {0, 0, 0}}, {"source", "道路台帳"}, {"width_m", 6}});
+  ok("create_wall", {{"points", {{-400, -400}, {2000, 2000}}}, {"thickness", 120}, {"height", 2700}});
+  bool road = false, south = false;
+  for (const auto& o : siteOverhangs(m.document())) {
+    road = road || o.road;
+    south = south || (!o.road && o.edge == 0);
+  }
+  EXPECT_TRUE(road) << "the road's edge (the last one) is told";
+  EXPECT_TRUE(south);
+}
+
+TEST(DrawCheck, AnEdgeAcrossAnInnerCornerIsTold) {
+  Modeler m;
+  api::CommandApi api{m};
+  const auto ok = [&](const std::string& command, json args) {
+    const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+    EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump().substr(0, 600);
+    return r.value("result", json::object());
+  };
+  // 24: an L-shaped site; a wall from one arm to the other across the notch, its corners all on the site
+  const std::string site = ok("create_polygon", {{"points", {{0, 0, 0}, {10000, 0, 0}, {10000, 5000, 0}, {5000, 5000, 0}, {5000, 12000, 0},
+                                                             {0, 12000, 0}}}})["id"];
+  ok("set_site_boundary", {{"outline", site}, {"source", "測量図"}});
+  ok("create_wall", {{"points", {{4000, 8000}, {8000, 4000}}}, {"thickness", 120}, {"height", 2700}});
+  EXPECT_FALSE(siteOverhangs(m.document()).empty());
+}
+
+// 15・6: 「1階」「1F」 are storeys as 「1FL」 is; a level whose name says none is told once for the set (not lost: no sheet).
+TEST(DrawCheck, StoreyNamesAreReadAlikeAndTheUnreadAreTold) {
+  EXPECT_EQ(storeyOfLevelName("1FL").value_or(0), 1);
+  EXPECT_EQ(storeyOfLevelName("2F").value_or(0), 2);
+  EXPECT_EQ(storeyOfLevelName("1階").value_or(0), 1);
+  EXPECT_EQ(storeyOfLevelName("１階").value_or(0), 1);
+  EXPECT_EQ(storeyOfLevelName("木造架構 1 2FL").value_or(0), 2);
+  EXPECT_FALSE(storeyOfLevelName("GL"));
+  EXPECT_FALSE(storeyOfLevelName("RFL"));
+  EXPECT_FALSE(storeyOfLevelName("基礎天端"));
+  Modeler m;
+  api::CommandApi api{m};
+  const auto ok = [&](const std::string& command, json args) {
+    const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+    EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump().substr(0, 600);
+    return r.value("result", json::object());
+  };
+  ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", 500}}, {{"name", "床"}, {"elevation", 3400}}}}});
+  ok("create_wall", {{"points", {{0, 0}, {6000, 0}, {6000, 4000}, {0, 4000}, {0, 0}}}, {"thickness", 120}, {"height", 2700}, {"base", 500}});
+  const json r = ok("check_drawing_set", {{"limit", 1}});
+  bool told = false;
+  for (const auto& f : r.at("model")) told = told || f.at("kind") == "height_unchecked";
+  EXPECT_TRUE(told) << r.at("model").dump().substr(0, 800);
+}
+
+// 5: every finding counted whatever 'limit' is; only the list is cut, the errors first.
+TEST(DrawCheck, TheLimitCutsTheListNotTheCount) {
+  Modeler m;
+  api::CommandApi api{m};
+  const auto ok = [&](const std::string& command, json args) {
+    const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+    EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump().substr(0, 600);
+    return r.value("result", json::object());
+  };
+  ok("create_wall", {{"points", {{0, 0}, {6000, 0}, {6000, 4000}, {0, 4000}, {0, 0}}}, {"thickness", 120}, {"height", 2700}});
+  const json one = ok("check_drawing_set", {{"limit", 1}}), all = ok("check_drawing_set", {{"limit", 100000}});
+  EXPECT_EQ(one.at("total"), all.at("total"));
+  EXPECT_EQ(one.at("errors"), all.at("errors"));
+  EXPECT_EQ(one.at("warnings"), all.at("warnings"));
+  for (std::size_t i = 0; i < one.at("sheets").size(); ++i) {
+    const json& s = one.at("sheets")[i];
+    EXPECT_LE(s.at("findings").size(), 1u);
+    const json& whole = all.at("sheets")[i].at("findings");
+    if (!whole.empty() && std::any_of(whole.begin(), whole.end(), [](const json& f) { return f.at("severity") == "error"; }))
+      EXPECT_EQ(s.at("findings")[0].at("severity"), "error") << s.at("name");
+  }
+}
+
+// 23: the 令第22条 ただし書 only when one text says it (「令第22条ただし書」), not the two words apart in the set.
+TEST(DrawCheck, TheProvisoIsReadInOnePlace) {
+  const auto set = [](const std::vector<std::string>& notes) {
+    DrawingSet s;
+    put(s, "1FL 平面図", paper(100));
+    draw::Sheet sec = paper(100);
+    double y = 200;
+    for (const char* w : {"GL", "1FL", "CH2400", "軒の出 600", "軒高 6,000", "防湿フィルム"}) sec.items.push_back(words(w, 50, y -= 10, 100));
+    for (const auto& n : notes) sec.items.push_back(words(n, 50, y -= 10, 100));
+    put(s, "A-A 断面図", sec);
+    put(s, "B-B 断面図", sec);
+    put(s, "1階床伏図", paper(50));
+    return s;
+  };
+  const auto ventMissing = [](const DrawingSet& s) {
+    for (const auto& f : found(s, "statement_missing"))
+      if (f.other == "換気孔") return true;
+    return false;
+  };
+  EXPECT_TRUE(ventMissing(set({"階段は令第23条のただし書", "床の高さは令第22条"})));
+  EXPECT_FALSE(ventMissing(set({"床下はコンクリートで覆う（令第22条ただし書）"})));
 }
