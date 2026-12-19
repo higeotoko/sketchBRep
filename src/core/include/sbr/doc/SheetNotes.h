@@ -70,8 +70,9 @@ draw::Table energySpecChecklist(const Document& document);
 // Lane energydoc (docs/lanes/energydoc.md): the 設計内容説明書 (規則第1条の3 第1項 表二（八十五の二）) of a house shown by the
 // 仕様基準, laid out as 国土交通省's 仕様表作成ツール's 「C 仕様表（仕様基準）」 (基本情報・断熱仕様 7 部位・窓・ドア・設備仕様) with
 // the explanation of the 基準 met. Columns: 区分・項目・この建物（設計値）・基準値・適否(参考)・記載のある図書. 「未入力」 where the
-// model has no value. No rows unless the route is 仕様基準.
-draw::Table energyDesignStatement(const Document& document);
+// model has no value. No rows unless the route is 仕様基準. Lane energyext: `date` the 記入日, the drawings' date (the title
+// block's, DrawingSetSpec::title.date); empty: 未入力.
+draw::Table energyDesignStatement(const Document& document, const std::string& date = {});
 // Stage 9's last rows: the checklist's summary (when it has rows) and what is still not compared.
 std::vector<PermitCheck> energyChecklistStageRows(const Document& document);
 

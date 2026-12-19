@@ -4196,8 +4196,17 @@ Status Modeler::setEnergyRoute(const std::string& route, int region, const std::
 
 Status Modeler::setInsulation(const std::vector<ObjectId>& ids, const std::string& material, double thicknessMm,
                               double conductivity, double resistance, const std::string& placement, const std::string& source,
-                              const std::string& position) {
+                              const std::string& position, const std::optional<std::string>& exposure) {
   if (ids.empty()) return Status::failure("Nothing selected");
+  // Lane energyext: 外気に接する部分 / その他の部分, floors and foundation stems only.
+  if (exposure) {
+    if (!exposure->empty() && *exposure != "outside_air" && *exposure != "other")
+      return Status::failure("外気に接するかは outside_air（外気に接する部分）か other（その他の部分）です");
+    if (!exposure->empty())
+      for (const ObjectId& id : ids)
+        if (const Object* o = document_.find(id); o && attributeOf(*o, "kind") != "slab" && attributeOf(*o, "kind") != "foundation_stem")
+          return Status::failure("外気に接する部分・その他の部分は、床と基礎の立上りに選びます（" + o->name + " はどちらでもありません）");
+  }
   // docs/lanes/rooflayers.md (A3-4): where a ceiling's insulation lies.
   if (!position.empty() && position != "ceiling" && position != "beam_top")
     return Status::failure("天井の断熱の位置は ceiling（天井断熱）か beam_top（桁上断熱）です");
@@ -4248,9 +4257,33 @@ Status Modeler::setInsulation(const std::vector<ObjectId>& ids, const std::strin
       }
       object.attributes["insulation"] = j.dump();
     }
+    if (exposure) {  // lane energyext
+      if (exposure->empty()) object.attributes.erase("insulation_exposure");
+      else object.attributes["insulation_exposure"] = *exposure;
+    }
     changes.modify(object);
   }
   history_.execute(changes.build("Insulation"));
+  return Status::success();
+}
+
+Status Modeler::setInsulationExposure(const std::vector<ObjectId>& ids, const std::string& exposure) {
+  if (ids.empty()) return Status::failure("Nothing selected");
+  if (!exposure.empty() && exposure != "outside_air" && exposure != "other")
+    return Status::failure("外気に接するかは outside_air（外気に接する部分）か other（その他の部分）です");
+  ChangeSet changes(document_);
+  for (const ObjectId& id : ids) {
+    const Object* o = document_.find(id);
+    if (!o) return Status::failure("Object not found");
+    if (attributeOf(*o, "kind") != "slab" && attributeOf(*o, "kind") != "foundation_stem")
+      return Status::failure("外気に接する部分・その他の部分は、床と基礎の立上りに選びます（" + o->name + " はどちらでもありません）");
+    if (o->locked) return Status::failure("The object is locked");
+    Object object = *o;
+    if (exposure.empty()) object.attributes.erase("insulation_exposure");
+    else object.attributes["insulation_exposure"] = exposure;
+    changes.modify(object);
+  }
+  history_.execute(changes.build("Insulation Exposure"));
   return Status::success();
 }
 

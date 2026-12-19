@@ -500,9 +500,17 @@ class Modeler {
   // docs/lanes/rooflayers.md (A3-4): `position`, for ceilings only: "ceiling" (天井断熱, on the ceiling board) or
   // "beam_top" (桁上断熱, on the boards on the 桁・梁: 告示266号's 外張断熱, so placement outside; empty placement
   // becomes outside, fill / inside refused); "" keeps the ceiling's as it was (the board top when none).
+  // Lane energyext: `exposure`, for floors (slab) and foundation stems only: which part of the 仕様基準 (告示第266号
+  // 1(2)ロ(イ)) they are: "outside_air" (外気に接する部分: a floor over outside air - 跳ね出し・ピロティ上; a stem with outside
+  // air on its other side) or "other" (その他の部分: a floor over the 床下, a stem on the 床下's side), "" not given; kept
+  // as attribute "insulation_exposure" whether or not the part has insulation (a floor over outside air without any is
+  // still such a floor). Not given (nullopt): as it was. Material empty with an exposure: the insulation is taken away and
+  // the exposure kept.
   Status setInsulation(const std::vector<ObjectId>& ids, const std::string& material, double thicknessMm,
                        double conductivity, double resistance, const std::string& placement, const std::string& source,
-                       const std::string& position = {});
+                       const std::string& position = {}, const std::optional<std::string>& exposure = std::nullopt);
+  // Lane energyext: the exposure alone (the insulation as it is). One undo step.
+  Status setInsulationExposure(const std::vector<ObjectId>& ids, const std::string& exposure);
   // An opening's performance: heat transmittance U (W/(m²·K), below 0 takes the whole away), glass
   // and source, by opening id as attribute "opening_performance" on the host. `indices` 1-based,
   // all when empty. One undo step. docs/227: `solarGain` 日射熱取得率 η (0-1; below 0: not given).

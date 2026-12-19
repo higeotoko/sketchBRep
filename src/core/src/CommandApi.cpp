@@ -4368,14 +4368,24 @@ const std::vector<CommandDef>& commands() {
        "'material' (\"\" takes it away), 'thickness_mm', "
        "'conductivity' (λ, W/(m·K)) and / or 'resistance' (R, m²·K/W), 'placement' (fill 充填 / outside 外張り / inside), "
        "'source' (catalogue, specification). Ceilings: 'position' ceiling (天井断熱, a layer on the board) or beam_top (桁上断熱, "
-       "on the 桁: 外張断熱, placement outside). One undo step. Not compared with any standard.",
+       "on the 桁: 外張断熱, placement outside). One undo step. Not compared with any standard. Lane energyext: 'exposure' for "
+       "floors (slabs) and foundation stems: outside_air (外気に接する部分: a floor over outside air, 跳ね出し・ピロティ上; a stem "
+       "with outside air on its other side) or other (その他の部分), \"\" not given, as 告示第266号 1(2)ロ(イ) tells the parts "
+       "apart; kept with or without insulation. Given without 'material', only the exposure changes (the insulation stays). "
+       "The 断熱仕様表, the 仕様基準 checklist and the 設計内容説明書 compare each part with its own value.",
        SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}, "material": {"type": "string"},
                "thickness_mm": {"type": "number"}, "conductivity": {"type": "number"}, "resistance": {"type": "number"},
                "placement": {"enum": ["fill", "outside", "inside", ""]}, "source": {"type": "string"},
-               "position": {"enum": ["ceiling", "beam_top", ""]}}, "required": ["ids"]}),
+               "position": {"enum": ["ceiling", "beam_top", ""]}, "exposure": {"enum": ["outside_air", "other", ""]}},
+               "required": ["ids"]}),
        [](doc::Modeler& m, const json& a) {  // docs/lanes/rooflayers.md (A3-4): 'position' for ceilings
+         if (a.contains("exposure") && !a.contains("material")) {  // lane energyext: the exposure alone
+           must(m.setInsulationExposure(ids(a, "ids"), text(a, "exposure")));
+           return json::object();
+         }
          must(m.setInsulation(ids(a, "ids"), textOr(a, "material", ""), numberOr(a, "thickness_mm", 0.0), numberOr(a, "conductivity", 0.0),
-                              numberOr(a, "resistance", 0.0), textOr(a, "placement", ""), textOr(a, "source", ""), textOr(a, "position", "")));
+                              numberOr(a, "resistance", 0.0), textOr(a, "placement", ""), textOr(a, "source", ""), textOr(a, "position", ""),
+                              a.contains("exposure") ? std::optional<std::string>(text(a, "exposure")) : std::nullopt));
          return json::object();
        }},
       {"set_opening_performance",

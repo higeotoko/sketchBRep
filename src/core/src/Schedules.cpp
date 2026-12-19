@@ -2491,6 +2491,7 @@ draw::Table insulationSpecTable(const Document& document) {
   struct Row {
     std::string material, thickness, value, need, verdict;
     int count = 0;
+    bool outsideAir = false;  // lane energyext: a floor given as 外気に接する部分
   };
   std::map<std::pair<int, std::string>, Row> rows;  // (part order, key) -> row
   bool beamTops = false;
@@ -2513,8 +2514,11 @@ draw::Table insulationSpecTable(const Document& document) {
     else if (j.contains("conductivity") && j.at("conductivity").get<double>() > 0)
       r = j.value("thickness_mm", 0.0) / 1000 / j.at("conductivity").get<double>();
     row.value = r > 0 ? "R=" + number(r, 2) : "未入力";
-    // docs/228: the reference value and how it compares.
-    const SpecR& spec = order == 0 ? kSpecRoof : order == 1 ? kSpecCeiling : order == 2 ? kSpecWall : kSpecFloorOther;
+    // docs/228: the reference value and how it compares. Lane energyext: a floor given as 外気に接する部分 (its
+    // insulation_exposure) by that row of the notice.
+    row.outsideAir = order == 3 && attribute(o, "insulation_exposure") == "outside_air";
+    const SpecR& spec = order == 0 ? kSpecRoof : order == 1 ? kSpecCeiling : order == 2 ? kSpecWall
+                        : row.outsideAir ? kSpecFloorOutside : kSpecFloorOther;
     if (region < 1 || region > 8) {
       row.need = "地域未入力";
       row.verdict = "未評価";
@@ -2531,18 +2535,21 @@ draw::Table insulationSpecTable(const Document& document) {
         row.verdict = r <= 0 ? "未評価" : r + 1e-9 >= need ? "満たす" : "不足";
       }
     }
-    Row& slot = rows[{order, row.material + "｜" + row.thickness + "｜" + row.value}];
+    Row& slot = rows[{order, std::string(row.outsideAir ? "外気｜" : "") + row.material + "｜" + row.thickness + "｜" + row.value}];
     if (slot.count == 0) slot = row;
     ++slot.count;
   }
   const char* parts[] = {"屋根", "天井", "壁", "床"};
   for (const auto& [key, r] : rows)
-    t.rows.push_back({r.material.find("桁上断熱") != std::string::npos ? "天井（桁上）" : parts[key.first], r.material, r.thickness,
-                      r.value, std::to_string(r.count), r.need, r.verdict});
+    t.rows.push_back({r.material.find("桁上断熱") != std::string::npos ? "天井（桁上）"
+                      : r.outsideAir                                  ? "床（外気に接する部分）"  // lane energyext
+                                                                      : parts[key.first],
+                      r.material, r.thickness, r.value, std::to_string(r.count), r.need, r.verdict});
   t.notes = {"性能値は、入れた熱抵抗 R、または厚さ÷熱伝導率（m2K/W）。",
              "基準値(参考)：仕様基準（平成28年国土交通省告示第266号、最終改正 令和6年告示第975号）1(2)ロ の断熱材の熱抵抗の"
              "基準値、一戸建て・木造軸組構法の値。告示の本文と照らした（2026-11-21）。",
-             "床は「その他の部分」の値（外気に接する床は、充填 5.2・5.2・3.3、外張 3.8・3.8・2.5）。基礎・枠組壁工法・"
+             "床は「その他の部分」の値。断熱の入力で「外気に接する部分」とした床（跳ね出し・ピロティ上など）は、その行の値（充填 5.2・5.2・3.3、"
+             "外張 3.8・3.8・2.5）。基礎・枠組壁工法・"
              "熱貫流率 U による確かめ方は見ていない。合否の判定ではありません。申請先と申請時点の告示で確かめます。"};
   // docs/lanes/rooflayers.md (A3-4): 天井断熱 is 充填 (告示266号: 天井にあっては天井面); 桁上断熱 is 外張断熱 (同 備考1: 屋根
   // 及び天井にあっては屋根たる木、小屋梁及び軒桁の室外側), the row 屋根又は天井.
@@ -8986,7 +8993,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       if (!extra.rows.empty()) planned.push_back({extra.title, std::nullopt, extra, {}});
       // Lane energydoc: the 設計内容説明書 (仕様基準) after the checklist; a 提出用 sheet (規則 表二（八十五の二）).
       if (which == 11)
-        if (draw::Table statement = energyDesignStatement(document); !statement.rows.empty())
+        if (draw::Table statement = energyDesignStatement(document, spec.title.date); !statement.rows.empty())  // lane energyext: 記入日
           planned.push_back({statement.title, std::nullopt, std::move(statement), {}});
       if (which == 7)
         for (auto& w : windAreaDrawings(document)) planned.push_back({w.name, std::nullopt, std::nullopt, {}, std::move(w.view), spec.scale});

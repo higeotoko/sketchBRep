@@ -82,7 +82,7 @@ const std::vector<std::string>* checklistRow(const draw::Table& checklist, const
 
 }  // namespace
 
-draw::Table energyDesignStatement(const Document& document) {
+draw::Table energyDesignStatement(const Document& document, const std::string& date) {
   draw::Table t;
   t.title = "設計内容説明書（省エネ基準・仕様基準）";
   t.headers = {"区分", "項目", "この建物（設計値）", "基準値", "適否(参考)", "記載のある図書"};
@@ -136,6 +136,8 @@ draw::Table energyDesignStatement(const Document& document) {
   t.rows.push_back({"基本情報", "建設地", orMissing(valueOf(outline, "address")), "", "", ""});
   t.rows.push_back({"基本情報", "地域の区分", regionText, "", "", ""});
   t.rows.push_back({"基本情報", "建物の種類・構法", "一戸建ての住宅・木造軸組構法", "", "", ""});
+  // Lane energyext: the 記入日 as the drawings' date (the title block's), the date alone in its cell.
+  t.rows.push_back({"基本情報", "記入日", date.empty() ? std::string("未入力（図面の日付が入る）") : date, "", "", ""});
 
   // --- 外皮基準：断熱仕様（告示第266号 1(2)ロ(イ)、断熱材の熱抵抗 R） ---
   const std::string insulationSheets = "断熱仕様表・断熱範囲図";
@@ -150,44 +152,80 @@ draw::Table energyDesignStatement(const Document& document) {
     row("外皮：断熱仕様", part, values.empty() ? "該当部位なし" : joined(values), joined(needs),
         verdictOf(verdicts), insulationSheets);
   }
+  // Lane energyext: floors and foundation stems are given as 外気に接する部分 / その他の部分 (set_insulation 'exposure',
+  // attribute insulation_exposure); one not given is read as before (a floor その他, a stem 外気に接する) and said to be
+  // looked at (要確認). 告示 備考6: 外気に接する床のうち床面積の合計の 5％以下の部分は「その他の部分」とみなせる (the person's call).
+  int floorsNotGiven = 0, stemsNotGiven = 0;
+  for (const Object& o : document.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || (kind->second != "slab" && kind->second != "foundation_stem")) continue;
+    const auto ins = o.attributes.find("insulation");
+    const bool insulated = ins != o.attributes.end() && has(ins->second, "\"material\"");
+    const bool given = o.attributes.count("insulation_exposure") > 0;
+    if (insulated && !given) ++(kind->second == "slab" ? floorsNotGiven : stemsNotGiven);
+  }
   {
-    // 床: the model does not tell a floor 外気に接する from the others (床下に接する); all floors are written as
-    // 「その他の部分」 (the checklist's own reading), and the 外気に接する row says so. 告示 備考6: 外気に接する床のうち
-    // 床面積の合計の 5％以下の部分は「その他の部分」とみなせる.
-    std::vector<std::string> values, needs, verdicts;
+    std::vector<std::string> values, needs, verdicts, outsideValues, outsideNeeds, outsideVerdicts;
     for (const auto& r : insulation.rows) {
       if (r.size() < 7 || r[0].rfind("床", 0) != 0) continue;
-      values.push_back(r[1] + "　厚さ " + r[2] + " mm　" + r[3]);
-      needs.push_back(r[5]);
-      verdicts.push_back(r[6]);
+      const bool outside = r[0] == "床（外気に接する部分）";
+      (outside ? outsideValues : values).push_back(r[1] + "　厚さ " + r[2] + " mm　" + r[3]);
+      (outside ? outsideNeeds : needs).push_back(r[5]);
+      (outside ? outsideVerdicts : verdicts).push_back(r[6]);
+    }
+    for (const Object& o : document.objects()) {  // given as 外気に接する, without insulation
+      const auto kind = o.attributes.find("kind");
+      const auto exposure = o.attributes.find("insulation_exposure");
+      if (kind == o.attributes.end() || kind->second != "slab" || exposure == o.attributes.end() || exposure->second != "outside_air") continue;
+      const auto ins = o.attributes.find("insulation");
+      if (ins != o.attributes.end() && has(ins->second, "\"material\"")) continue;
+      outsideValues.push_back(o.name + "　断熱材の入力なし");
+      outsideVerdicts.push_back("未入力");
     }
     const std::string outsideNeed = region < 1 || region > 8 ? "地域未入力"
                                     : region <= 3            ? "充填 R≧5.2・外張 R≧3.8"
                                     : region <= 7            ? "充填 R≧3.3・外張 R≧2.5"
                                                              : "基準なし";
-    t.rows.push_back({"外皮：断熱仕様", "床（外気に接する部分）",
-                      values.empty() ? "該当部位なし"
-                                     : "未入力（外気側の区別の入力なし。床は「その他の部分」の行）",
-                      outsideNeed, values.empty() ? "該当なし" : "要確認", insulationSheets});
-    if (!values.empty()) all.push_back("要確認");
+    if (!outsideValues.empty()) {
+      std::string verdict = verdictOf(outsideVerdicts);
+      if (floorsNotGiven > 0 && verdict == "適") verdict = "要確認";  // a floor not given may be one too
+      row("外皮：断熱仕様", "床（外気に接する部分）",
+          joined(outsideValues) + (floorsNotGiven > 0 ? "　ほかに区別の入力の無い床 " + std::to_string(floorsNotGiven) : std::string()),
+          outsideNeeds.empty() ? outsideNeed : joined(outsideNeeds), verdict, insulationSheets);
+    } else if (floorsNotGiven > 0) {
+      t.rows.push_back({"外皮：断熱仕様", "床（外気に接する部分）",
+                        "未入力（外気に接するかの入力が無い床 " + std::to_string(floorsNotGiven) + "。断熱の入力で選ぶ）", outsideNeed,
+                        "要確認", insulationSheets});
+      all.push_back("要確認");
+    } else {
+      row("外皮：断熱仕様", "床（外気に接する部分）", "該当部位なし", outsideNeed, "該当なし", insulationSheets);
+    }
     row("外皮：断熱仕様", "床（その他の部分）", values.empty() ? "該当部位なし" : joined(values), joined(needs),
         verdictOf(verdicts), insulationSheets);
   }
   {
-    // 土間床等の外周部分の基礎壁: the checklist's row (外気に接する部分, 3.5 / 1.7); その他の部分 1.2 (1〜3 地域)・0.5 (4〜7)、
-    // 8 地域なし (告示第266号 1(2)ロ(イ) 木造軸組構法、国土交通省の告示本文 PDF p.6、2026-12-17 読んだ).
+    // 土間床等の外周部分の基礎壁: the checklist's rows (外気に接する部分 3.5 / 1.7; その他の部分 1.2 (1〜3 地域)・0.5 (4〜7)、8 地域
+    // なし: 告示第266号 1(2)ロ(イ) 木造軸組構法、国土交通省の告示本文 PDF p.6、2026-12-17 読んだ).
     const auto* r = checklistRow(checklist, "土間床等の外周部分の基礎壁（外気に接する部分）");
     const std::string need = region < 1 || region > 8 ? "地域未入力" : region <= 3 ? "R≧3.5" : region <= 7 ? "R≧1.7" : "基準なし";
     const std::string value = r ? (*r)[3] : std::string("未入力");
     const std::string verdict = r ? (*r)[4] : region < 1 || region > 8 ? "未入力" : "該当なし";
-    row("外皮：断熱仕様", "基礎壁（外気に接する部分）", value, need, verdict, insulationSheets);
     const bool any = r && (*r)[3] != "該当部位なし";
+    row("外皮：断熱仕様", "基礎壁（外気に接する部分）",
+        value + (any && stemsNotGiven > 0 ? "（外気に接するかの入力が無い基礎壁 " + std::to_string(stemsNotGiven) + " を含む）" : std::string()),
+        need, any && stemsNotGiven > 0 && verdict == "適" ? "要確認" : verdict, insulationSheets);
+    const auto* o = checklistRow(checklist, "土間床等の外周部分の基礎壁（その他の部分）");
     const std::string otherNeed = region < 1 || region > 8 ? "地域未入力" : region <= 3 ? "R≧1.2" : region <= 7 ? "R≧0.5" : "基準なし";
-    t.rows.push_back({"外皮：断熱仕様", "基礎壁（その他の部分）",
-                      any ? "未入力（外気側の区別の入力なし。基礎壁は「外気に接する部分」の行）"
-                          : "該当部位なし",
-                      otherNeed, any ? "要確認" : "該当なし", insulationSheets});
-    if (any) all.push_back("要確認");
+    if (o) {
+      row("外皮：断熱仕様", "基礎壁（その他の部分）", (*o)[3], otherNeed, (*o)[4], insulationSheets);
+    } else if (stemsNotGiven > 0) {
+      t.rows.push_back({"外皮：断熱仕様", "基礎壁（その他の部分）",
+                        "未入力（外気に接するかの入力が無い基礎壁 " + std::to_string(stemsNotGiven) + "。断熱の入力で選ぶ）", otherNeed,
+                        "要確認", insulationSheets});
+      all.push_back("要確認");
+    } else {
+      row("外皮：断熱仕様", "基礎壁（その他の部分）", "該当部位なし", otherNeed, "該当なし", insulationSheets);
+    }
   }
 
   // --- 外皮基準：窓・ドア（告示第266号 1(3)） ---
@@ -278,7 +316,9 @@ draw::Table energyDesignStatement(const Document& document) {
              "（Ver.1.7）の「C 仕様表（仕様基準）」の欄の並び（基本情報・断熱仕様・窓・ドア・設備仕様）に合わせた。",
              "値は断熱仕様表・開口部仕様表・機器表と同じ入力から。入力の無い欄は「未入力」（推し量って埋めていない）。"
              "複数の仕様がある部位は全部を書き、適否は一番悪い物で付けた（ツールは性能の低い方を書く）。",
-             "記入日・設計者の記名は、提出の時に入れる（計画概要の設計者の欄）。設備機器の効率・窓の U・η はカタログ等の根拠資料を添える。",
+             "記入日は図面の日付（表題欄）と同じ。設計者の記名は計画概要の設計者の欄から。設備機器の効率・窓の U・η はカタログ等の根拠資料を添える。",
+             "床・基礎壁の「外気に接する部分」「その他の部分」は、断熱の入力で選んだ物（選んでいない床はその他、基礎壁は外気に接する部分として"
+             "比べ、要確認）。外気に接する床のうち床面積の合計の 5％以下の部分はその他の部分とみなせる（告示第266号 1(2)ロ(イ) 備考）。",
              "参考の照合で、適合の判定（審査）ではありません。申請先と申請時点の告示で確かめます。"};
   return t;
 }
