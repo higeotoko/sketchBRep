@@ -204,6 +204,10 @@ void MainWindow::showTimberFrameDialog() {
     const auto& state =
         std::get<doc::GroupNode>(modeler_.document().find(frame)->recipe.base).constructionFrame;
     initial.merge_patch(json::parse(state).at("inputs"));
+    // lane wallrates3 (code review 2026-12-20, 10): a frame made before the sills under the braces were the default
+    // (defaults version 3) and not naming it had none: the box starts as it was made
+    if (const json made = json::parse(state); made.value("defaults_version", 1) < 3 && !made.at("inputs").contains("sills_under_braces"))
+      initial["sills_under_braces"] = false;
     if (grid.empty() && initial.contains("grid")) grid = initial.at("grid").get<std::string>();
   }
   // Lane persona1a (F-11・F-12): a new frame starts from the model: its grid (the only one, when none is picked) and its

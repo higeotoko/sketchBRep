@@ -25,6 +25,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/PanelWalls.h"  // lane wallrates2: 別表第四
 #include "sbr/doc/NativeFormat.h"
+#include "sbr/doc/Schedules.h"  // lane wallrates3: floorLevelStorey
 #include "sbr/geom/Measure.h"
 
 namespace sbr::construction {
@@ -211,9 +212,32 @@ std::optional<std::vector<doc::FloorLevel>> levelsForPacking(const doc::Document
   const auto sillLevel = std::find_if(levels.begin(), levels.end(), [&](const doc::FloorLevel& l) { return l.id == sill; });
   if (sillLevel == levels.end()) return std::nullopt;
   const double from = sillLevel->elevation, delta = packing - *now;
+  // Lane wallrates3 (code review 2026-12-20, 12): only the frame's own levels (named "<frame> 土台天端" ...) move. A frame
+  // standing on the model's 1FL (persona1a F-10: its first_fl the model's level) keeps it and all over it (walls, rooms
+  // and openings stand on them): the 基礎天端 goes down by the difference instead. Before, the model's 1FL and 2FL moved.
+  const std::string prefix = root->name + " ";
+  const auto ownLevel = [&](const std::string& id) {
+    const auto it = std::find_if(levels.begin(), levels.end(), [&](const doc::FloorLevel& l) { return l.id == id; });
+    return it != levels.end() && it->name.rfind(prefix, 0) == 0;
+  };
+  if (const std::string first = bindings.value("first_fl", std::string()); !first.empty() && !ownLevel(first)) {
+    const std::string base = bindings.value("foundation_top", std::string());
+    if (!ownLevel(base)) return std::nullopt;
+    for (auto& l : levels)
+      if (l.id == base) {
+        if (const std::string gl = bindings.value("gl", std::string()); !gl.empty())
+          for (const auto& g : document.settings().levels)
+            if (g.id == gl && l.elevation - delta < g.elevation - 1e-6)
+              throw std::runtime_error("基礎パッキンを " + std::to_string(std::lround(packing)) +
+                                       " mm にすると、基礎天端が GL より下になります（架構はモデルの 1FL に乗っているので、1FL は動かさず基礎天端を下げます）");
+        moved.push_back({{"id", l.id}, {"name", l.name}, {"from", l.elevation}, {"to", l.elevation - delta}});
+        l.elevation -= delta;
+      }
+    return levels;
+  }
   std::set<std::string> own;
   for (const auto& [key, value] : bindings.items())
-    if (value.is_string() && key != "gl" && key != "foundation_top") own.insert(value.get<std::string>());
+    if (value.is_string() && key != "gl" && key != "foundation_top" && ownLevel(value.get<std::string>())) own.insert(value.get<std::string>());
   for (auto& l : levels)
     if (own.count(l.id) && l.elevation >= from - 1e-6) {
       moved.push_back({{"id", l.id}, {"name", l.name}, {"from", l.elevation}, {"to", l.elevation + delta}});
@@ -495,9 +519,10 @@ Region firstFloor(const json& j, int nx, int ny) { return planRegion(j, nx, ny, 
 // Lane bugfix1: the version of the defaults a frame is made with (manifest defaults_version; none: 1, before the defaults
 // of the lanes merged in the week of 2026-12-14 changed), and those changes: the input, its name, the layout before (the
 // value that gives it) and the default now (JSON text).
-constexpr int kFrameDefaultsVersion = 2;
+constexpr int kFrameDefaultsVersion = 3;
 struct FrameDefaultChange {
   const char *key, *name, *before, *now;
+  int since = 2;  // lane wallrates3: the defaults version that changed it (a frame of that version or later was made with it)
 };
 const std::vector<FrameDefaultChange>& frameDefaultChanges() {
   static const std::vector<FrameDefaultChange> changes = {
@@ -509,6 +534,8 @@ const std::vector<FrameDefaultChange>& frameDefaultChanges() {
       {"roof_braces", "小屋ばり組の火打梁（無し → 隅に入れる）", "false", "true"},
       {"head_ties", "登り梁の下の頭つなぎ（無し → 入れる）", "false", "true"},
       {"overhang_members", "バルコニー・出窓の跳ね出し梁（無し → 自動）", "\"off\"", "\"auto\""},
+      // lane wallrates3 (code review 2026-12-20, 10): persona1a (K-03) made the sills under the braces the default
+      {"sills_under_braces", "筋かいの下の土台（入れない → 入れる）", "false", "true", 3},
   };
   return changes;
 }
@@ -1075,7 +1102,15 @@ struct Plan {
                         !given.contains("sill_top") && !inputs.contains("foundation_top");
       if (open && fl) {
         const FloorLevel* g = given.contains("gl") ? nullptr : named("GL");
-        const double glZ = g ? g->elevation : gridWorld.TranslationPart().Z();
+        double glZ = g ? g->elevation : gridWorld.TranslationPart().Z();
+        // lane wallrates3 (code review 2026-12-20, 16): a GL given (a height, or a level by id or name) is the GL it stands over
+        if (given.contains("gl")) {
+          const json& v = given.at("gl");
+          if (v.is_number()) glZ = v.get<double>();
+          else if (v.is_string())
+            for (const auto& l : levels)
+              if (l.id == v.get<std::string>() || l.name == v.get<std::string>()) glZ = l.elevation;
+        }
         const double foot = fl->elevation - (structure + wantBoard + wantFinish) - section("sill").depth - sillPacking();
         if (foot >= glZ - 1e-6) {
           given["first_fl"] = fl->id;
@@ -6714,11 +6749,18 @@ struct Plan {
       // The 横架材 under and over: the beams on the line whose top is at the foot / underside at the head.
       double bottom = 0, topZ = 0, half = 0;
       bool haveBottom = false, haveTop = false;
+      // Lane wallrates3 (code review 2026-12-20, 3): where along the interval the 横架材 under the foot runs (one touching
+      // the interval's end only runs over none of it): the 床勝ち 受け材 and the sheets standing on them only there.
+      std::vector<std::pair<double, double>> under;
       for (const auto& p : pieces) {
         if (!onLine(p) || std::abs(p.from.Z() - p.to.Z()) > 1e-6) continue;
         if (!beams.count(p.role)) continue;
         const auto [z0, z1] = zRange(p);
         half = std::max(half, p.section.width / 2);
+        if (std::abs(z1 - beamFoot) < 5) {
+          const double a0 = std::max(lo, std::min(alongOf(p.from), alongOf(p.to))), a1 = std::min(hi, std::max(alongOf(p.from), alongOf(p.to)));
+          if (a1 - a0 > 1) under.push_back({a0, a1});
+        }
         if (std::abs(z1 - beamFoot) < 5 && !haveBottom) {
           haveBottom = true;
           bottom = floor == 1 ? z0 : (z0 + z1) / 2;
@@ -6850,6 +6892,13 @@ struct Plan {
       // board into the 横架材 under it with N75 / NZ75 (12 / 20 / 30 cm apart at most). Made between the uprights on the floor,
       // its 30 upright, its width across the wall flush with the uprights' face on the sheet's side (慣行・要確認); only for a
       // material 別表第四 has and with a 横架材 under the line (else none, told: the wall is not counted).
+      std::sort(under.begin(), under.end());
+      const auto overBeam = [&](double a, double b) {  // [a, b] has the 横架材 under it all along (joints 2 mm apart at most)
+        double reach = a;
+        for (const auto& [s0, s1] : under)
+          if (s0 <= reach + 2) reach = std::max(reach, s1);
+        return reach >= b - 2;
+      };
       bool received = false;
       if (onFloor) {
         const json& fr = construction::panelData().at("floor_receiver");
@@ -6870,6 +6919,10 @@ struct Plan {
           for (std::size_t q = 0; q + 1 < ups.size(); ++q) {
             const double s0 = ups[q].s + ups[q].w, s1 = ups[q + 1].s - ups[q + 1].w;
             if (s1 - s0 < 10 || ups[q + 1].s < lo - 1 || ups[q].s > hi + 1) continue;
+            if (!overBeam(std::max(s0, lo), std::min(s1, hi))) {  // lane wallrates3: no 横架材 under this bay
+              note["floor_receiver_gaps"].push_back({std::round(s0), std::round(s1)});
+              continue;
+            }
             const std::string key = "receiver/" + std::to_string(floor) + "/" + key0 + "/" + std::to_string(q);
             member("panel_blocking", key, pt(s0, across, zc), pt(s1, across, zc), base, top, stage, 0, rs, 0.0);
             Piece& rec = pieces.back();
@@ -6903,7 +6956,8 @@ struct Plan {
             if (e.contains(k2) && e.at(k2).is_number()) sheet.attributes[std::string("panel_") + k2] = keyNumber(e.at(k2).get<double>());
           sheet.attributes["panel_exterior"] = e.value("exterior", outline) ? "true" : "false";
           if (onFloor) sheet.attributes["panel_on_floor"] = "true";
-          if (received) sheet.attributes["panel_floor_receiver"] = "true";  // lane wallrates2
+          // lane wallrates2; lane wallrates3: each sheet by the 横架材 (so the 受け材) under it
+          if (received && overBeam(std::max(cols[k], lo), std::min(cols[k + 1], hi))) sheet.attributes["panel_floor_receiver"] = "true";
           // The sheet's face line on the grid line (its two lower and upper corners), in world mm for the checker.
           sheet.marks["panel_start"] = pt(cols[k], 0, rows[r]);
           sheet.marks["panel_end"] = pt(cols[k + 1], 0, rows[r + 1]);
@@ -7989,7 +8043,9 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       const json given = previous.value("inputs", json::object()), asked = args.value("inputs", json::object());
       json items = json::array(), back = json::object();
       std::string names;
+      const int madeWith = previous.value("defaults_version", 1);
       for (const auto& d : frameDefaultChanges()) {
+        if (d.since <= madeWith) continue;                                // made with this default already
         if (given.contains(d.key) || asked.contains(d.key)) continue;  // named by the person: as named
         const json before = json::parse(d.before), now = json::parse(d.now);
         items.push_back({{"key", d.key}, {"name", d.name}, {"before", before}, {"now", now}});
@@ -8036,12 +8092,21 @@ nlohmann::json frameStartFromModel(const doc::Modeler& modeler, const std::strin
     out["x_bays"] = static_cast<int>(g->x.size()) - 1;
     out["y_bays"] = static_cast<int>(g->y.size()) - 1;
   }
-  // The model's own floor levels (a frame's are named "<frame> 1FL": with a space).
-  std::vector<const doc::FloorLevel*> floors;
+  // The model's own floor levels (a frame's are named "<frame> 1FL": with a space). Lane wallrates3 (code review
+  // 2026-12-20, 19): a storey by its number + FL once (floorLevelStorey: not RFL nor B1FL); two levels of one storey: the
+  // lower, told.
+  std::map<int, std::vector<const doc::FloorLevel*>> byStorey;
   for (const doc::FloorLevel& l : d.settings().levels)
-    if (l.name.find(' ') == std::string::npos && l.name.size() >= 2 && l.name.compare(l.name.size() - 2, 2, "FL") == 0 &&
-        l.basement != "yes")
-      floors.push_back(&l);
+    if (const int n = doc::floorLevelStorey(l.name); l.name.find(' ') == std::string::npos && n > 0 && l.basement != "yes")
+      byStorey[n].push_back(&l);
+  std::vector<const doc::FloorLevel*> floors;
+  for (auto& [n, list] : byStorey) {
+    std::sort(list.begin(), list.end(), [](const auto* a, const auto* b) { return a->elevation < b->elevation; });
+    floors.push_back(list.front());
+    if (list.size() > 1)
+      out["notes"].push_back("レベル「" + std::to_string(n) + "FL」が " + std::to_string(list.size()) + " つあります。低い方（" +
+                             std::to_string(std::lround(list.front()->elevation)) + " mm）を階の床として数えました");
+  }
   std::sort(floors.begin(), floors.end(), [](const auto* a, const auto* b) { return a->elevation < b->elevation; });
   if (floors.size() == 1 || floors.size() == 2) {
     out["storeys"] = static_cast<int>(floors.size());

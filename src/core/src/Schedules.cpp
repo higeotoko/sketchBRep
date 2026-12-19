@@ -10405,6 +10405,17 @@ draw::Table specificationTable(const Document& document) {
 }
 
 bool isFloorLevelName(const std::string& name) { return name.size() >= 2 && name.compare(name.size() - 2, 2, "FL") == 0; }
+int floorLevelStorey(const std::string& name) {
+  const auto space = name.rfind(' ');
+  std::string word = space == std::string::npos ? name : name.substr(space + 1);
+  if (word.size() < 3 || word.compare(word.size() - 2, 2, "FL") != 0) return 0;
+  word.resize(word.size() - 2);
+  const bool basement = word[0] == 'B' || word[0] == 'b';
+  if (basement) word.erase(0, 1);
+  if (word.empty() || word.size() > 2 || word.find_first_not_of("0123456789") != std::string::npos) return 0;
+  const int n = std::stoi(word);
+  return n == 0 ? 0 : basement ? -n : n;
+}
 
 std::string levelLabel(const Document& document, const std::string& name) {
   const auto space = name.rfind(' ');

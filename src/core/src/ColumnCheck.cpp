@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <optional>
 #include <set>
 #include <tuple>
 
@@ -447,21 +448,41 @@ namespace sbr::doc {
 //   ければならない。」
 ColumnArticle43 columnArticle43(const Document& document) {
   ColumnArticle43 out;
-  std::vector<double> floors, above;
+  // Lane wallrates3 (code review 2026-12-20, 4): the storeys above ground are the numbers their levels' names say
+  // (floorLevelStorey: 1FL, 2FL, 「木造架構 1 1FL」; not GL, RFL, B1FL nor a level said to be a basement), each once:
+  // before, every name ending in FL at its own height was a storey (the model's 1FL beside the frame's 「… 1FL」 at
+  // another height, and RFL: 4 storeys or more, and a two-storey house's ground columns all under 13.5 cm 規定外).
+  std::vector<double> floors;
+  std::map<int, std::vector<double>> above;
   for (const FloorLevel& l : document.settings().levels) {
     if (!isFloorLevelName(l.name)) continue;
     floors.push_back(l.elevation);
-    if (l.basement != "yes") above.push_back(l.elevation);
+    if (const int n = floorLevelStorey(l.name); n > 0 && l.basement != "yes") above[n].push_back(l.elevation);
   }
   std::sort(floors.begin(), floors.end());
   floors.erase(std::unique(floors.begin(), floors.end(), [](double a, double b) { return std::abs(a - b) < 1.0; }), floors.end());
-  std::sort(above.begin(), above.end());
-  above.erase(std::unique(above.begin(), above.end(), [](double a, double b) { return std::abs(a - b) < 1.0; }), above.end());
   out.storeys = static_cast<int>(above.size());
+  std::optional<double> lowest;
+  for (auto& [n, heights] : above) {
+    std::sort(heights.begin(), heights.end());
+    lowest = std::min(lowest.value_or(heights.front()), heights.front());
+    if (heights.back() - heights.front() < 1.0) continue;
+    out.levelsOverlap = true;
+    std::string list;
+    for (double z : heights) {
+      char b[32];
+      std::snprintf(b, sizeof b, "%+.0f", z);
+      list += (list.empty() ? "" : "・") + std::string(b);
+    }
+    out.overlap += (out.overlap.empty() ? "" : "、") + std::to_string(n) + "FL（" + list + "）";
+  }
   // The first storey above ground: its place among all the floor levels (ColumnRow::storey counts them all).
-  if (!above.empty())
+  if (lowest)
     for (std::size_t i = 0; i < floors.size(); ++i)
-      if (std::abs(floors[i] - above.front()) < 1.0) out.groundStorey = static_cast<int>(i) + 1;
+      if (std::abs(floors[i] - *lowest) < 1.0) {
+        out.groundStorey = static_cast<int>(i) + 1;
+        break;
+      }
   out.secondApplies = out.storeys > 2;
   const auto wall = nlohmann::json::parse(document.settings().wallCalculation, nullptr, false);
   if (wall.is_object() && wall.contains("column_size") && wall.at("column_size").is_object()) {
@@ -505,8 +526,12 @@ void addPermitColumnArticle43Checks(const Document& document, std::vector<Permit
   if (a.notchRows.empty()) return;  // no timber column
   const std::string article = std::string("令第43条の本文：") + kColumnArticleSource + "（2026-12-17 確認）";
   if (a.secondApplies) {
-    std::string details = "地階を除く階数 " + std::to_string(a.storeys) + "（床の高さ …FL のうち地階と言った物を除いた数）。" +
+    std::string details = "地階を除く階数 " + std::to_string(a.storeys) + "（レベルの名前の「数字＋FL」の階の数。地階と言った物を除く）。" +
                           std::to_string(a.groundStorey) + " 階の柱の張り間方向・桁行方向の小径は 13.5 cm 以上。";
+    // lane wallrates3 (review 4): one storey at two heights: which columns are the first storey's is not known
+    if (a.levelsOverlap)
+      details += "\n同じ階のレベルが 2 つ以上の高さにあります：" + a.overlap +
+                 "。どの柱が 1 階の柱か決まらないので要確認です（レベル編集で 1 つにします。架構の 1FL なら、架構をモデルの 1FL に合わせて作り直します）。";
     if (a.under135 > 0) {
       details += "\n13.5 cm 未満の柱 " + std::to_string(a.under135) + " 本：";
       for (std::size_t i = 0; i < a.under.size(); ++i) details += (i ? "、" : "") + a.under[i];
@@ -515,7 +540,8 @@ void addPermitColumnArticle43Checks(const Document& document, std::vector<Permit
     }
     details += "\nただし書き（柱と土台又は基礎・横架材をボルト締等で緊結し、国土交通大臣が定める基準の構造計算で確かめた場合）は"
                "評価していません。壁量の計算・四分割法は 2 階建てまでです（3 階建ては範囲外）。\n" + article;
-    out.push_back({"柱の小径 13.5 cm（令第43条第2項）", a.under135 > 0 ? "規定外" : "規定内", details, {}, a.under135 > 0});
+    out.push_back({"柱の小径 13.5 cm（令第43条第2項）", a.levelsOverlap ? "要確認" : a.under135 > 0 ? "規定外" : "規定内", details, {},
+                   a.levelsOverlap || a.under135 > 0});
   }
   std::string details =
       "前三項の柱の小径に基づく所要断面積（必要な小径の 2 乗）の 1/3 以上を欠き取る所は、その部分を補強します。"

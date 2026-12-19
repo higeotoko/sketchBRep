@@ -4,12 +4,18 @@
 // (別表第三 (に)), 第七号 土塗壁 (別表第五), and 鉄筋の筋かい (別表第一 (二)) counted without the frame's braces.
 #include <gtest/gtest.h>
 
+#include <cstdio>
+#include <functional>
 #include <map>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
 
 #include "sbr/BearingWall.h"
+#include "sbr/ConstructionFrame.h"
+#include "sbr/doc/ColumnCheck.h"
+#include "sbr/doc/Schedules.h"
+#include "sbr/doc/NativeFormat.h"
 #include "sbr/ConstructionWall.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
@@ -203,4 +209,173 @@ TEST_F(NoticeRows, WallsOfTheOtherItemsAreCounted) {
     EXPECT_NEAR(w.value("ratio", 0.0), c.ratio, 1e-9) << c.kind;
     EXPECT_NEAR(existing("1", c.dir) - before, c.ratio * M / 1000, 0.01) << c.kind;
   }
+}
+
+// ---- Lane wallrates3, the code review of 2026-12-20 (codereview_1220.md 3, 4, 10, 12, 16, 19) ----
+namespace {
+json manifestOf(const Modeler& m, const std::string& frame) {
+  return json::parse(std::get<GroupNode>(m.document().find(frame)->recipe.base).constructionFrame);
+}
+// The model saved with its frame's record edited, and opened again (as a file saved by an older build).
+void reopenWithManifest(Modeler& m, const std::function<void(json&)>& edit, const std::string& name) {
+  json file = json::parse(doc::serializeDocument(m.document()));
+  std::function<void(json&)> walk = [&](json& j) {
+    if (j.is_object()) {
+      for (auto& [k, v] : j.items()) {
+        if (k == "constructionFrame" && v.is_string()) {
+          json manifest = json::parse(v.get<std::string>());
+          edit(manifest);
+          v = manifest.dump();
+        } else walk(v);
+      }
+    } else if (j.is_array())
+      for (auto& v : j) walk(v);
+  };
+  walk(file);
+  const std::string path = testing::TempDir() + name;
+  std::FILE* f = std::fopen(path.c_str(), "wb");
+  ASSERT_TRUE(f);
+  const std::string text = file.dump();
+  std::fwrite(text.data(), 1, text.size(), f);
+  std::fclose(f);
+  ASSERT_TRUE(m.load(path));
+}
+}  // namespace
+
+// Review 3: a 床勝ち wall with a 横架材 under part of it only: the 受け材 only over the 横架材, and the wall not counted at
+// 別表第四's ratio over its whole length (before: a beam under one bay (or touching the end) made 受け材 in every bay).
+TEST_F(NoticeRows, FloorReceiverOnlyOverTheBeamUnder) {
+  house();
+  const json r = add({{"wall", interior}, {"from", "X4/Y1"}, {"to", "X4/Y3"}, {"kind", "plywood_n50_150"}, {"verified", true}});
+  ASSERT_EQ(r.value("preview", true), false) << r.dump().substr(0, 3000);
+  const std::string id = r.at("id");
+  // its interior sill under the first bay only
+  json sills = manifestOf(m, frame).at("inputs").at("interior_sills");
+  bool cut = false;
+  for (auto& s : sills)
+    if (s.value("wall", std::string()) == id) s["to"] = {3, 1}, cut = true;
+  ASSERT_TRUE(cut) << sills.dump();
+  json args = {{"replace", frame}, {"inputs", {{"interior_sills", sills}}}};
+  const json pre = ok("generate_frame", args);
+  args["preview"] = false;
+  args["expected_revision"] = pre.at("revision");
+  ok("generate_frame", args);
+  int receivers = 0;
+  for (const auto& o : m.document().objects())
+    if (a(&o, "bearing_wall") == id && a(&o, "panel_support") == "floor_receiver") {
+      ++receivers;
+      const Bnd_Box b = m.document().worldBounds(o);
+      double x0, y0, z0, x1, y1, z1;
+      b.Get(x0, y0, z0, x1, y1, z1);
+      EXPECT_LT(y1, M + 1) << "a 受け材 over the bay with no 横架材 under it: " << y0 << ".." << y1;
+    }
+  EXPECT_GT(receivers, 0);
+  const json w = quantityWall(id);
+  EXPECT_FALSE(w.at("reasons").empty()) << "counted at 別表第四 over its whole length: " << w.dump().substr(0, 2000);
+}
+
+// Review 4: 令第43条第2項 counts the storeys by their names' number + FL (as the storey of stage 2 reads them): the
+// frame's own 「… 1FL」 beside the model's 1FL is one storey, RFL is none. A storey with two heights is 要確認.
+TEST_F(NoticeRows, Article43CountsTheStoreysByTheirNumbers) {
+  house();
+  const double fl1 = level("1FL"), fl2 = level("2FL");
+  std::vector<json> levels;
+  for (const auto& l : m.document().settings().levels) levels.push_back({{"id", l.id}, {"name", l.name}, {"elevation", l.elevation}});
+  levels.push_back({{"name", "1FL"}, {"elevation", fl1 + 20}});
+  levels.push_back({{"name", "2FL"}, {"elevation", fl2 + 20}});
+  levels.push_back({{"name", "RFL"}, {"elevation", fl2 + 3000}});
+  ok("set_levels", {{"levels", levels}});
+  const auto art = columnArticle43(m.document());
+  EXPECT_EQ(art.storeys, 2);
+  EXPECT_FALSE(art.secondApplies);
+  EXPECT_TRUE(art.levelsOverlap);
+  // a third storey: 第2項 applies, but with two heights of one storey it is 要確認 (not 規定外)
+  levels.push_back({{"name", "3FL"}, {"elevation", fl2 + 2900}});
+  ok("set_levels", {{"levels", levels}});
+  const auto three = columnArticle43(m.document());
+  EXPECT_EQ(three.storeys, 3);
+  EXPECT_TRUE(three.secondApplies);
+  bool seen = false;
+  for (const auto& c : permitBraceChecks(m.document()))
+    if (c.item.find("令第43条第2項") != std::string::npos) {
+      seen = true;
+      EXPECT_EQ(c.state, "要確認") << c.details;
+    }
+  EXPECT_TRUE(seen);
+}
+
+// Review 10: a frame made with the defaults of version 2 (sills_under_braces default false then), made again, is told
+// that the sills under the braces are now put in, with the input that gives the old layout; only that one.
+TEST_F(NoticeRows, AFrameOfDefaultsTwoIsToldOfTheSillsUnderBraces) {
+  house();
+  reopenWithManifest(m, [](json& manifest) {
+    manifest["defaults_version"] = 2;
+    manifest["inputs"].erase("sills_under_braces");
+  }, "wallrates3_v2_frame.sbr");
+  json args = {{"replace", frame}};
+  const json pre = ok("generate_frame", args);
+  ASSERT_TRUE(pre.contains("defaults_changed")) << pre.value("warnings", json()).dump().substr(0, 1500);
+  const json& changed = pre.at("defaults_changed");
+  ASSERT_EQ(changed.at("items").size(), 1u) << changed.dump();
+  EXPECT_EQ(changed.at("items")[0].at("key"), "sills_under_braces");
+  EXPECT_EQ(changed.at("restore_inputs").at("sills_under_braces"), false);
+}
+
+// Review 12: a frame standing on the model's 1FL・2FL (persona1a F-10): another packing keeps them (the 基礎天端 goes
+// down instead); before, the model's 1FL and 2FL (and all on them) moved.
+TEST(NoticeRowsLevels, PackingKeepsTheModelsFloors) {
+  Modeler m;
+  api::CommandApi api{m};
+  const auto ok = [&](const std::string& c, json args) {
+    const json r = json::parse(api.execute(json{{"command", c}, {"args", args}}.dump()));
+    EXPECT_TRUE(r.value("ok", false)) << c << ": " << r.dump().substr(0, 2000);
+    return r.value("result", json::object());
+  };
+  ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", 600}}, {{"name", "2FL"}, {"elevation", 3500}}}}});
+  json args = {{"inputs", {{"x_bays", 4}, {"y_bays", 3}, {"storeys", 2}}}};
+  json pre = ok("generate_frame", args);
+  args["preview"] = false;
+  args["expected_revision"] = pre.at("revision");
+  const json made = ok("generate_frame", args);
+  ASSERT_EQ(made.value("levels_from_model", false), true) << made.dump().substr(0, 1500);
+  const std::string frame = made.at("frame");
+  const auto packing = construction::framePacking(m.document(), frame);
+  ASSERT_TRUE(packing);
+  json again = {{"replace", frame}, {"move_levels", true}, {"inputs", {{"sill_packing", *packing + 15}}}};
+  pre = ok("generate_frame", again);
+  again["preview"] = false;
+  again["expected_revision"] = pre.at("revision");
+  ok("generate_frame", again);
+  for (const auto& l : m.document().settings().levels) {
+    if (l.name == "1FL") EXPECT_NEAR(l.elevation, 600, 1e-6);
+    if (l.name == "2FL") EXPECT_NEAR(l.elevation, 3500, 1e-6);
+  }
+  const auto after = construction::framePacking(m.document(), frame);
+  ASSERT_TRUE(after);
+  EXPECT_NEAR(*after, *packing + 15, 0.5);
+}
+
+// Review 16: levels.gl given: whether the frame fits under the model's 1FL is judged over that GL (not the grid's Z).
+TEST(NoticeRowsLevels, AGivenGlDecidesWhetherTheFrameFits) {
+  Modeler m;
+  api::CommandApi api{m};
+  const auto run = [&](const std::string& c, json args) {
+    return json::parse(api.execute(json{{"command", c}, {"args", args}}.dump()));
+  };
+  ASSERT_TRUE(run("set_levels", {{"levels", {{{"name", "1FL"}, {"elevation", 380}}}}}).value("ok", false));
+  const json r = run("generate_frame", {{"inputs", {{"x_bays", 3}, {"y_bays", 3}, {"storeys", 1}, {"levels", {{"gl", 300}}}}}});
+  ASSERT_TRUE(r.value("ok", false)) << r.dump().substr(0, 1500);
+  EXPECT_EQ(r.at("result").value("levels_from_model", true), false);
+}
+
+// Review 19: the frame window's storeys from the model's levels count number + FL once each: GL・1FL・RFL is one storey.
+TEST(NoticeRowsLevels, TheWindowsStoreysCountTheNumberedFloors) {
+  Modeler m;
+  api::CommandApi api{m};
+  const auto levels = [&](json list) {
+    const json r = json::parse(api.execute(json{{"command", "set_levels"}, {"args", {{"levels", list}}}}.dump()));
+    ASSERT_TRUE(r.value("ok", false)) << r.dump();
+  };
+  levels({{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", 500}}, {{"name", "RFL"}, {"elevation", 3500}}});
+  EXPECT_EQ(construction::frameStartFromModel(m, "").value("storeys", 0), 1);
 }

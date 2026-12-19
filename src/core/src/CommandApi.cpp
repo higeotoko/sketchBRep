@@ -6287,7 +6287,8 @@ const std::vector<CommandDef>& commands() {
          const json article43 = {
              {"paragraph2", {{"applies", art.secondApplies}, {"storeys_above_ground", art.storeys}, {"ground_storey", art.groundStorey},
                              {"under_135", art.under135}, {"rows_under_135", art.under},
-                             {"status", !art.secondApplies ? "not_applicable" : art.under135 > 0 ? "fail" : "pass"},
+                             {"levels_overlap", art.overlap},  // lane wallrates3 (review 4)
+                             {"status", !art.secondApplies ? "not_applicable" : art.levelsOverlap ? "check" : art.under135 > 0 ? "fail" : "pass"},
                              {"proviso", "ボルト締等で緊結し大臣の基準の構造計算で確かめた場合を除く（評価していない）"}}},
              {"paragraph4", {{"checked", art.notchChecked}, {"basis", art.notchBasis}, {"rows", notches}, {"through_columns", art.through},
                              {"status", art.notchChecked ? "given" : "not_evaluated"},
