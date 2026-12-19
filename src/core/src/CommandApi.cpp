@@ -6730,8 +6730,11 @@ const std::vector<CommandDef>& commands() {
        "materials (set_interior_materials)}}. Never chosen from the wall's layers by guess. One undo step. permit_checks "
        "stage 10 compares them by the fire zone (法22条・法23条・法61条/令136条の2・法62条) and the elevations write them on "
        "the outer walls in the 延焼のおそれのある部分. 'building' (lane drawcheck §12): in a 防火地域 / 準防火地域, the building's "
-       "construction by 令第136条の2 (a code of part building: b_107 / b_108_4 第一号イ, b_107_2 / b_109_3 第二号イ, b_time 各号ロ "
-       "延焼防止時間); stage 10's row 建築物の防火上の構造 compares it with the 号 the storeys and the 延べ面積 give.",
+       "construction by 令第136条の2 (a code of part building: b_107 / b_108_4 第一号イ, b_107_2 (令第107条の2 準耐火構造, "
+       "告示1358号) / b_109_3_1 / b_109_3_2 (令第109条の3第一号・第二号) 第二号イ, b_time 各号ロ 延焼防止時間; the old b_109_3 is "
+       "read but 要確認 until one of the two is chosen); stage 10's row 建築物の防火上の構造 compares it with the 号 the "
+       "storeys and the 延べ面積 give and, for the 準耐火 ones (lane firezone), each part's time and notice against the "
+       "wall / eave / roof chosen (only what the choice is; the construction itself is the person's).",
        SCHEMA({"type": "object", "properties": {"wall": {"type": "string"}, "wall_cert": {"type": "string"},
                "eave": {"type": "string"}, "eave_cert": {"type": "string"}, "roof": {"type": "string"},
                "roof_cert": {"type": "string"}, "source": {"type": "string"}, "kitchens": {"type": "object"},
@@ -6758,7 +6761,7 @@ const std::vector<CommandDef>& commands() {
        }},
       {"fire_envelope",
        "docs/lanes/fire.md: the fire construction chosen (set_fire_envelope), its options (code, part wall / eave / roof, "
-       "level fire 防火構造 / quasi 準防火構造 / roof / shielded, label, basis, certified) and the outer walls found in the "
+       "level fire 防火構造 / quasi 準防火構造 / roof / shielded, label, basis, certified, legacy; a 準耐火 building option also its demands: each part's time and notice, lane firezone) and the outer walls found in the "
        "延焼のおそれのある部分 (1階 3 m・2階以上 5 m from the registered fire lines) with the rows of permit_checks stage 10. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) {
@@ -6766,7 +6769,15 @@ const std::vector<CommandDef>& commands() {
          json options = json::array();
          for (const auto& o : doc::fireSpecOptions())
            options.push_back({{"code", o.code}, {"part", o.part}, {"level", o.level}, {"label", o.label}, {"basis", o.basis},
-                              {"certified", o.certified}});
+                              {"certified", o.certified}, {"legacy", o.legacy}});
+         // lane firezone: what a 準耐火 building option asks of each part (time, notice; input compared, if any)
+         for (auto& o : options)
+           if (const auto demands = doc::fireBuildingDemands(o["code"].get<std::string>()); !demands.empty()) {
+             json list = json::array();
+             for (const auto& d : demands)
+               list.push_back({{"part", d.part}, {"need", d.need}, {"method", d.method}, {"input", d.input}, {"accepts", d.accepts}});
+             o["demands"] = list;
+           }
          const auto spread = doc::fireSpreadWalls(m.document());
          json walls = json::array();
          for (const auto& w : spread.walls)

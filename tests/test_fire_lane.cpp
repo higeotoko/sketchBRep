@@ -258,8 +258,8 @@ TEST_F(FireLane, FireDistrictTakesTheClauseAndTheBuildingsConstruction) {
     return row(rows(), kBuilding).state;
   };
   if (clause.clause == 2) {
-    EXPECT_EQ(stateWith("b_107_2"), "参考値内");
-    EXPECT_EQ(stateWith("b_109_3"), "参考値内");
+    EXPECT_EQ(stateWith("b_107_2"), "未入力");  // lane firezone: the outer walls, eaves and roof are not chosen yet
+    EXPECT_EQ(stateWith("b_109_3"), "要確認");  // lane firezone: the old choice (第一号・第二号 in one) asks which
     EXPECT_EQ(stateWith("b_107"), "要確認");  // 第二号イ names 令第107条の2・第109条の3 only
   }
   EXPECT_EQ(stateWith("b_time"), "要確認");    // 延焼防止時間 not calculated here
@@ -278,4 +278,58 @@ TEST_F(FireLane, FireDistrictTakesTheClauseAndTheBuildingsConstruction) {
     EXPECT_EQ(sbr::doc::fireSpecChoiceName(*o).rfind("準耐火構造", 0), 0u) << sbr::doc::fireSpecChoiceName(*o);
   }
   EXPECT_EQ(sbr::doc::fireSpecStructureName(*sbr::doc::fireSpecOption("w_ho_siding")), "防火構造");
+}
+
+// docs/lanes/firezone.md: the 準耐火 options carry the times of 令第107条の2 and the notice of the construction methods
+// (告示1358号), per part, and stage 10 compares the outer walls', eaves' and roof's choices with them (only what the choice
+// is). 令第109条の3 is two options; the old one is read but asks which.
+TEST_F(FireLane, QuasiFireproofTakesItsTimesAndNoticeAndComparesTheParts) {
+  ASSERT_TRUE(modeler.setLevels({{"", "1FL", 0}, {"", "2FL", 3000}}));
+  ok("create_wall", {{"points", {{0, 0}, {6000, 0}, {6000, 5000}, {0, 5000}, {0, 0}}}, {"thickness", 120}, {"height", 2800}});
+  ASSERT_TRUE(modeler.setProjectOutline({{"fire_zone", "fire"}, {"structure", "木造"}, {"main_use", "一戸建ての住宅"}}));
+  ASSERT_EQ(sbr::doc::fireDistrictClause(modeler.document()).clause, 2);
+  constexpr const char* kBuilding = "建築物の防火上の構造（令第136条の2）";
+  const auto with = [&](json fire) {
+    fire["source"] = "仕様書";
+    ok("set_fire_envelope", fire);
+    return row(sbr::doc::fireEnvelopeChecks(modeler.document()), kBuilding);
+  };
+  // The times and the notice, part by part, from the text.
+  auto b = with({{"building", "b_107_2"}});
+  EXPECT_EQ(b.state, "未入力") << b.details;
+  for (const char* words : {"非損傷 45 分（令第107条の2第一号の表）", "告示1358号 第1第3号", "告示1358号 第5第2号",
+                            "屋根（軒裏を除く）：非損傷 30 分", "告示1358号 第6", "外壁の防火の仕様が未入力"})
+    EXPECT_NE(b.details.find(words), std::string::npos) << words << "\n" << b.details;
+  const auto demands = sbr::doc::fireBuildingDemands("b_107_2");
+  ASSERT_EQ(demands.size(), 9u);
+  EXPECT_EQ(demands.front().input, "wall");
+  EXPECT_EQ(demands.back().part, "階段");
+  EXPECT_NE(sbr::doc::fireSpecChoiceName(*sbr::doc::fireSpecOption("b_107_2")).find("45 分"), std::string::npos);
+  // A 防火構造 wall (not 準耐火構造) is short; 準耐火構造 throughout, with an eave shut off from the attic, is enough.
+  b = with({{"building", "b_107_2"}, {"wall", "w_ho_siding"}, {"eave", "e_qfr"}, {"roof", "r_qfr"}});
+  EXPECT_EQ(b.state, "規定外") << b.details;
+  EXPECT_NE(b.details.find("準耐火構造ではない"), std::string::npos);
+  b = with({{"building", "b_107_2"}, {"wall", "w_qfr"}, {"eave", "e_shielded"}, {"roof", "r_qfr"}});
+  EXPECT_EQ(b.state, "参考値内") << b.details;
+  // A 大臣認定 says what it certifies on its own paper.
+  b = with({{"building", "b_107_2"}, {"wall", "w_cert_fire"}, {"wall_cert", "PC030BE-0000"}, {"eave", "e_qfr"}, {"roof", "r_qfr"}});
+  EXPECT_EQ(b.state, "要確認") << b.details;
+  // 令第109条の3第二号: the outer walls 防火構造, the roof 法第22条第1項.
+  b = with({{"building", "b_109_3_2"}, {"wall", "w_ho_siding"}, {"roof", "r_noncomb"}});
+  EXPECT_EQ(b.state, "参考値内") << b.details;
+  EXPECT_NE(b.details.find("告示1368号 第1"), std::string::npos);
+  b = with({{"building", "b_109_3_2"}, {"wall", "w_1362"}, {"roof", "r_noncomb"}});
+  EXPECT_EQ(b.state, "規定外") << b.details;
+  // 第一号: the outer walls 耐火構造, which no option is.
+  b = with({{"building", "b_109_3_1"}, {"wall", "w_qfr"}, {"roof", "r_noncomb"}});
+  EXPECT_EQ(b.state, "要確認") << b.details;
+  // The AI sees the demands; the old option is marked.
+  const auto options = ok("fire_envelope")["options"];
+  bool sawDemands = false, sawLegacy = false;
+  for (const auto& o : options) {
+    if (o["code"] == "b_107_2") sawDemands = o.contains("demands") && o["demands"].size() == 9;
+    if (o["code"] == "b_109_3") sawLegacy = o["legacy"].get<bool>();
+  }
+  EXPECT_TRUE(sawDemands);
+  EXPECT_TRUE(sawLegacy);
 }

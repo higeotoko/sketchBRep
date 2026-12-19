@@ -33,10 +33,14 @@ class Document;
 // lane drawcheck §12 (ペルソナ 2 G-03): part "building", the building's construction by 令第136条の2 (防火地域・準防火地域,
 // 法第61条): "fr" its 第一号イ (特定主要構造部 令第107条各号 or 令第108条の4第1項第1号イ・ロ, 外壁開口部設備 令第109条の2),
 // "qfr" its 第二号イ (主要構造部 令第107条の2各号 or 令第109条の3第一号・第二号, 外壁開口部設備 as 第一号イ), "time" 各号ロ
-// (延焼防止時間). Read on e-Gov (令 2026-12-17 取得の本文) 2026-12-18; no time of 準耐火 is written here.
+// (延焼防止時間). Read on e-Gov (令 2026-12-17 取得の本文) 2026-12-18.
+// Lane firezone (docs/lanes/firezone.md): the 準耐火 options carry the times of 令第107条の2 and the notice of the
+// construction methods (平成12年建設省告示第1358号), and 令第109条の3 is two options (第一号・第二号); the old "b_109_3"
+// (both 号 in one) is kept to read older files (legacy: not offered in the list to choose from).
 struct FireSpecOption {
   std::string code, part, level, label, basis;
   bool certified = false;  // 大臣認定: its number is required
+  bool legacy = false;     // kept to read older files only; the lists to choose from leave it out
 };
 const std::vector<FireSpecOption>& fireSpecOptions();
 const FireSpecOption* fireSpecOption(const std::string& code);
@@ -53,6 +57,18 @@ struct FireDistrictClause {
   std::string zone, scale, why;
 };
 FireDistrictClause fireDistrictClause(const Document& document);
+
+// Lane firezone: what a "building" option asks of each part, from the text (令第107条の2・令第109条の3 on e-Gov, the
+// construction methods in 平成12年建設省告示第1358号・第1368号 from the MLIT notice database; the record says which
+// version and when). `input` names the choice of the fire construction it is compared with ("wall" / "eave" / "roof"),
+// "" when there is none (columns, beams, floors, stairs: the 構造詳細図 and the specification show them, the person
+// judges). `accepts`: "qfr" a 準耐火構造 option (an eave shut off from the attic also: 令第107条の2第二号 の括弧),
+// "fire" a 防火構造 option or better, "roof" any roof option (法第22条第1項の構造), "fr" 耐火構造 (no option: 要確認).
+// Only the input against the requirement: never whether the construction itself is right (that is the person's).
+struct FireDemand {
+  std::string part, need, method, input, accepts;
+};
+std::vector<FireDemand> fireBuildingDemands(const std::string& code);
 
 // A room with fire: how its walls and ceiling are finished (令128条の5第6項).
 struct KitchenFinish {
