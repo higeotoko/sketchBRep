@@ -1859,7 +1859,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     view.items.push_back(std::move(outline));
     char area[64];
     std::snprintf(area, sizeof area, "%.3f", boundary->areaMm2 / 1e6);
-    view.calculationNotes.push_back(std::string("敷地面積（指定輪郭） ") + area + " m²");
+    view.calculationNotes.push_back(std::string("敷地面積（敷地境界） ") + area + " m²");
     view.calculationNotes.push_back("一点鎖線：敷地境界　実線：建物の上面投影（参考）");
     // docs/369: every road of the site (a corner site has more than one); the first one is the one the clearance is
     // measured to.

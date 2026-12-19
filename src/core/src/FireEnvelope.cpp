@@ -41,7 +41,7 @@ std::string mm(double v) {
 
 // The notices as read (the record docs/lanes/fire.md): the dates of the versions.
 constexpr const char* kNoticeNote =
-    "根拠：建築基準法・同施行令（e-Gov 法令 API、2026-12-02 に読んだ現行の版）、平成12年建設省告示第1359号（防火構造、"
+    "根拠：建築基準法・同施行令（e-Gov 法令検索、2026-12-02 に読んだ現行の版）、平成12年建設省告示第1359号（防火構造、"
     "令和3年国交省告示第513号の改正後）・第1362号（準防火構造、平成27年告示第181号まで）・第1365号・第1361号（屋根）"
     "（国交省 告示データベース、2026-12-02 確認）。選んだ仕様の中身（材料・厚さ・取合いの当て木など）は図と仕様書で確かめます。";
 
@@ -405,8 +405,8 @@ PermitCheck interiorFireCheck(const Document& document) {
   if (used251) details += "\n資料：" + envelope.source;
   details += "\n根拠：告示251号（令和2年3月6日公布・4月1日施行、国交省の条文 PDF https://www.mlit.go.jp/common/001339925.pdf、"
              "2026-12-02 に読んだ。令和6年3月25日第221号・令和7年10月31日第998号で改正：国交省の新旧対照表 "
-             "https://www.mlit.go.jp/jutakukentiku/build/content/001733885.pdf ほか、2026-12-02 に読んだ。"
-             "docs/research/notice_251_amendments_r6_r7.md）、令第128条の4・第128条の5（e-Gov、2026-12-02）。";
+             "https://www.mlit.go.jp/jutakukentiku/build/content/001733885.pdf ほか、2026-12-02 に読んだ）、"
+             "令第128条の4・第128条の5（e-Gov、2026-12-02）。";
   return {item, worst, details, ids, worst != "参考値内"};
 }
 
@@ -680,7 +680,7 @@ static std::vector<PermitCheck> fireEnvelopeChecksMade(const Document& document)
       if (state == "参考値内") details += "\n選んだ構造による（各部の構造は構造詳細図・仕様書で確かめる）。";
     }
     details += "\n外壁の開口部で延焼のおそれのある部分には防火設備（法第61条）：行「延焼ライン・外壁開口部」と表「外壁・軒裏・開口部の延焼確認」。";
-    details += std::string("\n根拠：建築基準法 第2条第7号の2・第61条、同施行令 第107条の2・第109条の3・第136条の2（e-Gov 法令 API、") +
+    details += std::string("\n根拠：建築基準法 第2条第7号の2・第61条、同施行令 第107条の2・第109条の3・第136条の2（e-Gov 法令検索、") +
                "2026-12-17 取得の本文）、平成12年建設省告示第1358号（準耐火構造、平成29年国交省告示第203号の改正までの版）・第1368号"
                "（平成16年国交省告示第1176号の改正までの版）（国交省 告示データ、2026-12-18 確認）。耐火（第一号イ）の時間（令第107条の表）は"
                "ここでは書いていません。";

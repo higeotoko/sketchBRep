@@ -1,5 +1,5 @@
 // Lane district (docs/406 その 13 の 2): 地区計画・建築協定 — whether the site is in a 地区計画 (and its ordinance's values,
-// with the source) and in a 建築協定, on one screen reached from 敷地 › 地区計画・建築協定… and from the permit rows' buttons.
+// with the source) and in a 建築協定, on one screen reached from 申請 › 敷地・配置図 › 地区計画・建築協定… and from the permit rows' buttons.
 // 「適用」 keeps both at once (one undo step, Modeler::setDistrictPlan); the rows they make show below at once. The AI does
 // the same with set_district_plan / set_building_agreement.
 #include <algorithm>

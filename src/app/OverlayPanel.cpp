@@ -48,7 +48,7 @@ OverlayPanel::OverlayPanel(MainWindow* window)
   kind_->setObjectName(QStringLiteral("overlayKind"));
   for (const auto& [key, name] : doc::overlayKinds()) kind_->addItem(text(name), text(key));
   top->addWidget(kind_, 1);
-  top->addWidget(new QLabel(tr("「少ない」は 必要÷今 が"), content));
+  top->addWidget(new QLabel(tr("「少ない」は 必要÷存在 が"), content));
   lowFrom_ = new NumberSpinBox(NumberSpinBox::Kind::Plain, content);
   lowFrom_->setObjectName(QStringLiteral("overlayLowFrom"));
   lowFrom_->setRange(0.5, 1.0);
@@ -99,7 +99,7 @@ OverlayPanel::OverlayPanel(MainWindow* window)
   table_ = new QTableWidget(content);
   table_->setObjectName(QStringLiteral("overlayTable"));
   table_->setColumnCount(5);
-  table_->setHorizontalHeaderLabels({tr("目安"), tr("区分"), tr("名前"), tr("必要÷今"), tr("内容")});
+  table_->setHorizontalHeaderLabels({tr("目安"), tr("区分"), tr("名前"), tr("必要÷存在"), tr("内容")});
   table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
   table_->setSelectionBehavior(QAbstractItemView::SelectRows);
   table_->setSelectionMode(QAbstractItemView::SingleSelection);

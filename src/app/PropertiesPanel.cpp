@@ -484,7 +484,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
                      QString::fromStdString(p.name));
     if (current.size() == 1) combo->setCurrentIndex(std::max(0, combo->findData(*current.begin())));
     else combo->setCurrentIndex(-1);  // the selected posts take different ones
-    combo->setToolTip(tr("この床束（鋼製束）に使う製品。製品の一覧（値と資料）は ファイル › 構造・材料の入力 › 鋼製束 で入れます。"
+    combo->setToolTip(tr("この床束（鋼製束）に使う製品。製品の一覧（値と資料）は 申請 › 構造・材料の入力 › 鋼製束 で入れます。"
                          "「まとめて使う製品」は、そのタブで選んだ物です"));
     const std::vector<doc::ObjectId> ids = selection;
     connect(combo, &QComboBox::activated, this, [this, ids, combo] {
@@ -492,7 +492,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     });
     form_->addRow(tr("鋼製束の製品"), combo);
     if (all.products.empty()) {
-      auto* hint = new QLabel(tr("製品がまだありません。ファイル › 構造・材料の入力 › 鋼製束 で、カタログなどの資料にある値と資料を入れます。"));
+      auto* hint = new QLabel(tr("製品がまだありません。申請 › 構造・材料の入力 › 鋼製束 で、カタログなどの資料にある値と資料を入れます。"));
       hint->setObjectName(QStringLiteral("floorPostProductHint"));
       hint->setWordWrap(true);
       form_->addRow(hint);
@@ -946,7 +946,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         if (!roof->joins.empty()) {
           QStringList names;
           for (const doc::ObjectId& other : roof->joins)
-            if (const doc::Object* partner = modeler.document().find(other)) names << QString::fromStdString(partner->name);
+            if (const doc::Object* partner = modeler.document().find(other)) names << QString::fromStdString(doc::shownName(partner->name));
           auto* joined = new QLabel(tr("取り合い %1").arg(roof->joins.size()));
           joined->setObjectName(QStringLiteral("roofJoins"));
           joined->setToolTip(tr("取り合わせてある屋根：%1").arg(names.join(QStringLiteral("、"))));
@@ -1485,7 +1485,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         checks->setObjectName(QStringLiteral("stairChecks"));
         checks->setWordWrap(true);
         checks->setToolTip(tr("住宅の階段（共同住宅の共用階段を除く）の寸法との照合です（建築基準法施行令 第 23〜25 条。"
-                              "根拠と確認日は docs/103）。幅は立体の幅で、手すり・仕上げを引いた有効幅ではありません。"
+                              "）。幅は立体の幅で、手すり・仕上げを引いた有効幅ではありません。"
                               "未評価は、ここでは測っていない項目です。合否の判定ではありません"));
         form_->addRow(tr("寸法の照合（住宅）"), checks);
       }
@@ -1498,7 +1498,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         state->setObjectName(QStringLiteral("stairFloorState"));
         auto* open = new QPushButton(tr("あける"));
         open->setObjectName(QStringLiteral("stairOpenFloor"));
-        open->setToolTip(tr("上がりきった高さにある床（スラブツールで作った床）に、頭の上が 2000 より低くなる段の分だけ開口をあけます。"
+        open->setToolTip(tr("上がりきった高さにある床（床ツールで作った床）に、頭の上が 2000 より低くなる段の分だけ開口をあけます。"
                             "床は床のまま（外周・厚さを直せます）。階段を変える・動かすと開口も付いてきます"));
         auto* close = new QPushButton(tr("閉じる"));
         close->setObjectName(QStringLiteral("stairCloseFloor"));
@@ -1519,7 +1519,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     auto* line = new QWidget;
     auto* box = new QHBoxLayout(line);
     box->setContentsMargins(0, 0, 0, 0);
-    auto* state = new QLabel(roofObject ? tr("屋根「%1」まで").arg(QString::fromStdString(roofObject->name))
+    auto* state = new QLabel(roofObject ? tr("屋根「%1」まで").arg(QString::fromStdString(doc::shownName(roofObject->name)))
                                         : tr("屋根まで（その屋根は、もうありません）"));
     state->setObjectName(QStringLiteral("wallTopRoof"));
     auto* release = new QPushButton(tr("外す"));
@@ -2041,7 +2041,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
   // and edited through the frame; a member of its own is edited here.
   const bool ownMember = partKind == "member" && std::holds_alternative<doc::LinearMember>(o->recipe.base);
   if (!partKind.empty()) {
-    QString what = partKind == "wall" ? tr("壁") : partKind == "slab" ? tr("床（スラブ）") : tr("部材");
+    QString what = partKind == "wall" ? tr("壁") : partKind == "slab" ? tr("床") : tr("部材");
     if (partKind == "member") {
       const auto it = o->attributes.find("kind");
       const std::string role = it == o->attributes.end() ? std::string() : it->second;
@@ -2342,7 +2342,8 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
   }
 
   // ===== Basic: what you need while modelling =====================================
-  auto* name = new QLineEdit(QString::fromStdString(o->name));
+  // Lane wording2: an older file's 「Wall 27」 shown 「壁 27」; left as shown, the name is not changed (MainWindow).
+  auto* name = new QLineEdit(QString::fromStdString(doc::shownName(o->name)));
   connect(name, &QLineEdit::editingFinished, this, [this, id, name] {
     emit renameRequested(id, name->text());
   });
@@ -2422,7 +2423,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
   }
   // Lock: shown first for images (calibrate, then lock to trace over).
   {
-    auto* lock = new QCheckBox(tr("ロック（選択・移動・削除しない。吸着はする）"));
+    auto* lock = new QCheckBox(tr("ロック（選択・移動・削除できません。吸着はします）"));
     lock->setObjectName(QStringLiteral("lockCheck"));
     lock->setChecked(o->locked);
     connect(lock, &QCheckBox::toggled, this, [this, id](bool on) { emit lockToggled(id, on); });
@@ -2449,7 +2450,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     button->setText(text + QStringLiteral(" ▾"));
     button->setPopupMode(QToolButton::InstantPopup);
     button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    button->setToolTip(tr("部材全体のマテリアルを選ぶ・編集する。面ごとに塗るときはペイントツール（B）。面の素材が部材全体より優先されます"));
+    button->setToolTip(tr("部材全体のマテリアルを選び、編集します。面ごとに塗る時はペイントツール（B）を使います。面の素材が部材全体より優先されます"));
     if (const doc::Material* mat = document.findMaterial(o->material)) {
       QPixmap swatch(16, 12);
       swatch.fill(QColor::fromRgbF(mat->color.r, mat->color.g, mat->color.b));
@@ -3382,7 +3383,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
   detailsForm->addRow(tr("種類"), new QLabel(kindLabel(o->kind())));
   if (o->follow) {
     const doc::Object* host = modeler.document().find(o->follow->host);
-    auto* label = new QLabel(host ? tr("「%1」に追従中").arg(QString::fromStdString(host->name))
+    auto* label = new QLabel(host ? tr("「%1」に追従中").arg(QString::fromStdString(doc::shownName(host->name)))
                                   : tr("追従先がありません（その場に保持。戻れば再び追従）"));
     label->setObjectName(QStringLiteral("followLabel"));
     detailsForm->addRow(tr("追従"), label);
@@ -3411,7 +3412,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     };
     choose(tr("用途"), "kind", QStringLiteral("roleBox"),
            {{tr("なし"), QString()}, {tr("柱"), QStringLiteral("column")}, {tr("梁"), QStringLiteral("beam")},
-            {tr("筋かい"), QStringLiteral("brace")}, {tr("壁"), QStringLiteral("wall")}, {tr("スラブ"), QStringLiteral("slab")}});
+            {tr("筋かい"), QStringLiteral("brace")}, {tr("壁"), QStringLiteral("wall")}, {tr("床"), QStringLiteral("slab")}});
     choose(tr("材料種別"), "material_class", QStringLiteral("materialClassBox"),
            {{tr("未設定"), QString()}, {tr("木"), QStringLiteral("timber")}, {tr("鋼"), QStringLiteral("steel")},
             {tr("RC"), QStringLiteral("rc")}});

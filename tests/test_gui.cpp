@@ -814,7 +814,7 @@ void GuiPhase1::cornerSiteRoadAndDrainageOnTheScreen() {
   QVERIFY(doc::siteDrainageOf(modeler.document()).empty());
 }
 
-// docs/lanes/fence.md: a fence from a drawn line: select it, 敷地 > 塀を描く, choose the structure and heights; the
+// docs/lanes/fence.md: a fence from a drawn line: select it, 申請 > 敷地・配置図 > 塀を描く, choose the structure and heights; the
 // comparison shows on the screen as the values are typed and the fence is kept (one undo step).
 void GuiPhase1::siteFenceFromSelectedLine() {
   Fixture f;
@@ -1719,7 +1719,7 @@ void GuiPhase1::aiReadsPreserveToolStatus() {
   // Lane persona1b (U-05): a failure in words; the command and the program's message are on the tooltip.
   QVERIFY(f.window.statusText().startsWith(QStringLiteral("AI の操作が 1 つ通りませんでした")));
   QVERIFY(run(R"({"command":"create_line","args":{"points":[[0,0,0],[1000,0,0]]}})")["ok"].get<bool>());
-  QCOMPARE(f.window.statusText(), QStringLiteral("AI: create_line"));
+  QCOMPARE(f.window.statusText(), QStringLiteral("AI が操作しました（create_line）"));
 }
 
 // docs/252: the AI draws in the 3D view as a person does: a tool, clicks at model points, a length typed.
@@ -2083,7 +2083,7 @@ void GuiPhase1::regionRowOpensTheOutlineAtTheRegion() {
     f.window.findChild<QAction*>(QStringLiteral("permitSubmissionAction"))->trigger();
     return title;
   };
-  QCOMPARE(submissionTitle(), QStringLiteral("確認申請・提出図書の照合（地域データ無し）|"));
+  QCOMPARE(submissionTitle(), QStringLiteral("提出図書を照合（地域データ無し）|"));
   checks->setCurrentItem(regionRow());
   QCOMPARE(edit->text(), QStringLiteral("地域を選ぶ"));
   bool focused = false, autoFirst = false;
@@ -2107,7 +2107,7 @@ void GuiPhase1::regionRowOpensTheOutlineAtTheRegion() {
   QCOMPARE(QString::fromStdString(doc::projectOutline(modeler.document()).at("region")), QStringLiteral("jp-14100"));
   QTRY_VERIFY(regionRow() && regionRow()->text(1) == QStringLiteral("選択済み"));
   const QString chosen = submissionTitle();
-  QVERIFY2(chosen.startsWith(QStringLiteral("横浜市の確認申請・提出図書の照合|")), qPrintable(chosen));
+  QVERIFY2(chosen.startsWith(QStringLiteral("提出図書を照合（横浜市の確認申請）|")), qPrintable(chosen));
   QVERIFY2(chosen.contains(QStringLiteral("横浜市の受付書式")) && chosen.contains(QStringLiteral("手数料表")), qPrintable(chosen));
 }
 
@@ -9594,7 +9594,7 @@ void GuiPhase1::slabToolAndOpeningTool() {
     QVERIFY(settingsMenu);
     QAction* slabSettings = nullptr;
     for (QAction* a : settingsMenu->actions())
-      if (a->text().startsWith(QStringLiteral("スラブ"))) slabSettings = a;
+      if (a->text().startsWith(QStringLiteral("床の設定"))) slabSettings = a;
     QVERIFY(slabSettings);
     slabSettings->trigger();
     QVERIFY2(shown.startsWith(QStringLiteral("180")), qPrintable(shown));
@@ -16141,7 +16141,7 @@ void GuiPhase1::stairToolDrawsAStairWithWindersAndOpensTheFloor() {
   QVERIFY(!info->baseLevel.empty()&&!info->topLevel.empty());
   QVERIFY2(f.window.statusText().contains(QStringLiteral("階段を作成しました"))&&
            f.window.statusText().contains(QStringLiteral("蹴上 200.0 × 14 段"))&&
-           f.window.statusText().contains(QStringLiteral("床（スラブ）がまだ無い")),qPrintable(f.window.statusText()));
+           f.window.statusText().contains(QStringLiteral("上に床がまだ無い")),qPrintable(f.window.statusText()));
   // Selected: its own words, what it measures, and what is not judged.
   f.window.activateTool(MainWindow::ToolId::Select);
   auto select=[&]{f.window.setSelection({stair});QApplication::processEvents();};

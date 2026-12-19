@@ -123,7 +123,8 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
   // docs/391: the site's region's forms and pages (region data); none: the rows are 未確認.
   const doc::Region* region = doc::regionOf(document);
   const QString regionName = region ? QString::fromStdString(region->name) : QString();
-  dialog.setWindowTitle(region ? tr("%1の確認申請・提出図書の照合").arg(regionName) : tr("確認申請・提出図書の照合（地域データ無し）"));
+  // Lane wording2 (U-07・U-14): the title begins with the menu's name.
+  dialog.setWindowTitle(region ? tr("提出図書を照合（%1の確認申請）").arg(regionName) : tr("提出図書を照合（地域データ無し）"));
   dialog.resize(1050, 640);
   auto* layout = new QVBoxLayout(&dialog);
   auto* intro = new QLabel(
@@ -298,14 +299,21 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
   scan->setObjectName(QStringLiteral("permitSubmissionFolder"));
   inspect->setObjectName(QStringLiteral("permitSubmissionModel"));
   // docs/287: the drawing list in the form of 様式1-2's 別紙, after the model's drawings are checked.
-  auto* listCsv = buttons->addButton(tr("図面リストCSV…"), QDialogButtonBox::ActionRole);
+  // Lane wording2 (U-14): what is written out on the left, the checks and 閉じる at the right (the window's rule).
+  auto* listCsv = new QPushButton(tr("図面リストCSV…"));
   listCsv->setObjectName(QStringLiteral("permitSubmissionListCsv"));
   listCsv->setEnabled(false);
   std::string listCsvText;
   // docs/287: 建築協定等手続状況届出書 (第１号様式), first face from the model.
-  auto* agreement = buttons->addButton(tr("協定等届出書（Word）…"), QDialogButtonBox::ActionRole);
+  auto* agreement = new QPushButton(tr("協定等届出書（Word）…"));
   agreement->setObjectName(QStringLiteral("permitSubmissionAgreement"));
-  layout->addWidget(buttons);
+  inspect->setDefault(true);
+  auto* buttonRow = new QHBoxLayout;
+  buttonRow->addWidget(listCsv);
+  buttonRow->addWidget(agreement);
+  buttonRow->addStretch(1);
+  buttonRow->addWidget(buttons);
+  layout->addLayout(buttonRow);
 
   auto items = requirements();
   // Lane district2: the district's papers (届出書・緑化率の適合証明・形態意匠の認定) when the site is inside and asks for them.

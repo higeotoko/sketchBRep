@@ -202,7 +202,7 @@ const char* energyWebCredit() {
 
 const char* energyWebPrivacyNote() {
   return "「送る」で、外皮の部位の値（面積・方位・隣接空間・断熱材の厚さと熱伝導率・建具の U と η・ひさしの寸法・"
-         "土間床等の外周と Ψ）と地域の区分が、国の研究機関（建築研究所）の API のサーバーへ送られます。物件名・住所・"
+         "土間床等の外周と Ψ）と地域の区分が、国の研究機関（建築研究所）の API のサーバーへ送られます。工事名・住所・"
          "人の名前・室名は送りません。送った値の扱いは API の利用規約に書かれていません。自動では送りません（1 回ずつ）。";
 }
 
@@ -240,10 +240,10 @@ EnvelopeXml envelopeXmlOf(const EnvelopePerformance& performance) {
       out.missing.push_back(envelopePartLabel(p.part) + " " + p.name + (where.empty() ? std::string() : "（" + where + "）") + "：" + m);
     out.rows.push_back(std::move(row));
   }
-  if (out.region <= 0) out.missing.insert(out.missing.begin(), "敷地：地域の区分が無い（敷地 › 省エネの適用ルート・地域）");
+  if (out.region <= 0) out.missing.insert(out.missing.begin(), "敷地：地域の区分が無い（省エネ › 省エネの適用ルート・地域）");
   if (out.rows.empty()) out.missing.push_back("外皮の部位がまだ無い（外壁・床・天井・屋根）");
   out.notes.assign(notes.begin(), notes.end());
-  out.notes.push_back("名前（Name）は外皮の入力表の行の番号・部位・階・方位だけ（室名は書かない）。物件名・所在地は書かない");
+  out.notes.push_back("名前（Name）は外皮の入力表の行の番号・部位・階・方位だけ（室名は書かない）。工事名・所在地は書かない");
   out.notes.push_back(std::string("外皮の XML 仕様書 Ver.") + kEnergyWebVersion + " の形。外皮の Web プログラムの画面は Excel の入力シートだけを読む（XML は API で使う）");
   out.body = "<Envelope" + attribute("Version", "3") + (out.region > 0 ? attribute("Region", std::to_string(out.region)) : std::string()) +
              ">\n" + elements + "</Envelope>\n";

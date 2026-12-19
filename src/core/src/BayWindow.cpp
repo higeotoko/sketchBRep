@@ -808,7 +808,7 @@ std::vector<PermitCheck> bayWindowEnergyChecks(const Document& document) {
                           " は外皮の表に入っていない（未評価）。";
     details += "\n見る事：出窓の袖・台・屋根を外皮の面積に入れるか、製品（出窓ユニット）の熱貫流率で窓として扱うかを、評価の決まりで確かめて手で足す。";
     details += "\n参考：省エネの床面積は、突出 500 mm 未満かつ下端が床から 300 mm 以上の腰出窓は入れない、の要約がある"
-               "（docs/research/energy_web_inputs.md。一次資料はこのレーンで読んでいない）。";
+               "（一次資料は読んでいない）。";
     out.push_back({b.name + "（外皮）", "未評価", details, {b.id}});
   }
   return out;

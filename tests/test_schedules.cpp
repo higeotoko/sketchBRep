@@ -4180,7 +4180,7 @@ TEST_F(Schedules, ProjectOutlineItemsGivenByThePerson) {
   EXPECT_TRUE(kind);
   ok("set_project_outline", {{"items", {{"client", ""}}}});
   EXPECT_EQ(rowOf("建築主")[1], "未入力");
-  EXPECT_EQ(rowOf("物件名")[1], "架空邸");
+  EXPECT_EQ(rowOf("工事名")[1], "架空邸");
   // Wrong keys and values change nothing.
   EXPECT_FALSE(call("set_project_outline", {{"items", {{"owner", "x"}}}}).value("ok", true));
   EXPECT_FALSE(call("set_project_outline", {{"items", {{"work_kind", "build"}}}}).value("ok", true));

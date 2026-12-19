@@ -391,7 +391,7 @@ class EnvelopeInputsGui : public QObject {
         auto* rows = d->findChild<QTableWidget*>(QStringLiteral("energyWebRows"));
         auto* send = d->findChild<QPushButton*>(QStringLiteral("energyWebSend"));
         shown = summary && summary->text().startsWith(QStringLiteral("送れます")) && where &&
-                where->text().contains(QStringLiteral("envelope/1/v3110/eval")) && credit &&
+                where->toolTip().contains(QStringLiteral("envelope/1/v3110/eval"))  /* lane wording2: on the tooltip */ && credit &&
                 credit->text().contains(QStringLiteral("判定プログラムAPI機能を使用しています")) && rows && rows->rowCount() > 4 &&
                 send && send->isEnabled();
         if (!send) return d->reject();

@@ -25,7 +25,7 @@ class Modeler;
 struct RoomRow;
 
 inline constexpr const char* kBasementLaw =
-    "建築基準法施行令 第1条第2号・建築基準法 第52条第3項・第4項（e-Gov 法令 API で 2026-12-02 に確認）";
+    "建築基準法施行令 第1条第2号・建築基準法 第52条第3項・第4項（e-Gov 法令検索 で 2026-12-02 に確認）";
 
 // One ground a storey can be judged against: the level GL, or a designer's part of the ground.
 struct BasementGround {

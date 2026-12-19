@@ -755,7 +755,7 @@ json describeObject(const doc::Modeler& m, const doc::Object& o, bool withFaces)
   const doc::Document& d = m.document();
   const TopoDS_Shape world = d.worldShape(o);
   json j = {{"id", o.id},
-            {"name", o.name},
+            {"name", doc::shownName(o.name)},  // lane wording2: 「Wall 27」 of an older file said 「壁 27」
             {"kind", doc::toString(o.kind())},
             {"tag", o.layer},
             {"visible", o.visible},
@@ -1263,7 +1263,7 @@ struct ObjectFilter {
     if (!ids.empty() && !ids.count(o.id)) return false;
     if (!kinds.empty() && !kinds.count(doc::toString(o.kind()))) return false;
     if (!tags.empty() && !tags.count(o.layer)) return false;
-    if (name && o.name.find(*name) == std::string::npos) return false;
+    if (name && !doc::nameHas(o.name, *name)) return false;  // lane wording2: 「Wall」 and 「壁」 find either
     if (parent && o.parent != *parent) return false;
     if (within && !d.isAncestor(*within, o.id)) return false;
     if (definition) {
@@ -1302,7 +1302,7 @@ json objectFields(const doc::Modeler& m, const doc::Object& o, const std::set<st
     if (f == "id") {
       j["id"] = o.id;
     } else if (f == "name") {
-      j["name"] = o.name;
+      j["name"] = doc::shownName(o.name);
     } else if (f == "kind") {
       j["kind"] = doc::toString(o.kind());
     } else if (f == "tag") {
@@ -1396,7 +1396,7 @@ json aggregateObjects(const doc::Modeler& m, const json& a) {
     std::string key;
     if (by == "kind") key = doc::toString(o.kind());
     if (by == "tag") key = o.layer;
-    if (by == "name") key = o.name;
+    if (by == "name") key = doc::shownName(o.name);
     if (by == "parent") key = o.parent;
     if (by == "material") key = m.document().inheritedMaterial(o);
     if (by.rfind("attribute:", 0) == 0) {
@@ -5563,7 +5563,7 @@ const std::vector<CommandDef>& commands() {
                      {"uncovered_m2", c->uncovered / 1e6}, {"under_beams", c->underBeams}, {"pieces", pieces},
                      {"notes", c->notes},
                      {"basis", "令第21条（居室の天井の高さ 2.1 m 以上。一室で天井の高さの異なる部分がある場合は平均の高さ）、"
-                               "e-Gov 法令 API で 2026-12-09 に読んだ（令和8年11月24日施行の版）。平均＝天井の下の容積÷床面積"}};
+                               "e-Gov 法令検索 で 2026-12-09 に読んだ（令和8年11月24日施行の版）。平均＝天井の下の容積÷床面積"}};
        }},
       {"make_ceilings",
        "Ceilings as boards (docs/123): for each room ('rooms': ids; default all) with a ceiling height "
@@ -10116,6 +10116,20 @@ json run(const Context& c, const json& request, int depth) {
   }
 }
 
+// Lane wording2 (U-06 の残り): the app's own English names of an older file (「Wall 27」) said in Japanese in every answer, as
+// the screen and the sheets say them; the file keeps its names and the AI finds them by either (nameHas).
+void sayOwnNames(json& j) {
+  if (j.is_string()) {
+    const std::string& s = j.get_ref<const std::string&>();
+    if (s.find(' ') != std::string::npos) {
+      std::string said = doc::shownNames(s);
+      if (said != s) j = std::move(said);
+    }
+  } else if (j.is_array() || j.is_object()) {
+    for (auto& v : j) sayOwnNames(v);
+  }
+}
+
 }  // namespace
 
 std::string CommandApi::execute(const std::string& requestJson) {
@@ -10144,6 +10158,7 @@ std::string CommandApi::execute(const std::string& requestJson) {
     modeler_.history().abortGroup();
     if (result.value("ok", false)) result = json{{"ok", false}, {"error", "internal error: an edit was left open (reverted)"}};
   }
+  if (request.is_object() && request.value("command", std::string()) != "describe") sayOwnNames(result);
   return result.dump();
 }
 

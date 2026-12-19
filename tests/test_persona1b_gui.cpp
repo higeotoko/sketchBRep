@@ -14,6 +14,9 @@
 #include <QDialogButtonBox>
 #include <QLabel>
 #include <QListWidget>
+#include <QMenu>
+#include <QMenuBar>
+#include <set>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QTableWidget>
@@ -264,6 +267,52 @@ class Persona1b : public QObject {
     auto* phases = workflow->findChild<QListWidget*>();
     QVERIFY(phases);
     QCOMPARE(phases->currentRow(), 0);
+  }
+
+  // Lane wording2 (U-09): 申請 and 省エネ on the menu bar, the solid and surface operations as モデリング; the same actions.
+  void permitMenusOnTheBar() {
+    MainWindow window;
+    QStringList titles;
+    for (QAction* a : window.menuBar()->actions()) titles << a->text();
+    const QString joined = titles.join(QLatin1Char('|'));
+    QVERIFY2(joined.contains(QStringLiteral("申請(&P)|省エネ(&N)|モデリング(&M)|AI 連携(&A)")), qPrintable(joined));
+    QVERIFY2(!joined.contains(QStringLiteral("ソリッド")) && !joined.contains(QStringLiteral("曲面")), qPrintable(joined));
+    auto* permit = window.findChild<QMenu*>(QStringLiteral("permitMenu"));
+    auto* site = window.findChild<QMenu*>(QStringLiteral("siteMenu"));
+    auto* energy = window.findChild<QMenu*>(QStringLiteral("energyMenu"));
+    QVERIFY(permit && site && energy);
+    QVERIFY(permit->actions().contains(window.findChild<QAction*>(QStringLiteral("permitWorkflowAction"))));
+    QVERIFY(site->actions().contains(window.findChild<QAction*>(QStringLiteral("siteFenceAction"))));
+    bool north = false, house = false;
+    for (QAction* a : site->actions()) north |= a->text() == QStringLiteral("敷地の真北");
+    for (QAction* a : energy->actions()) house |= a->text().startsWith(QStringLiteral("一次エネの設備と計算"));
+    QVERIFY(north && house);
+  }
+
+  // Lane wording2 (U-12): one click picks a wall whole (Alt picks its face); a room picked in the plan shows its area.
+  void oneClickPicksTheWallAndTheRoomsArea() {
+    House h;
+    QVERIFY(h.setUp());
+    h.window.activateTool(MainWindow::ToolId::Room);
+    h.vp->setFocus();
+    click(h.vp, h.at(3000, 2000));
+    QTest::keyClicks(h.vp, QStringLiteral("LDK"));
+    QTest::keyClick(h.vp, Qt::Key_Return);
+    QTest::qWait(30);
+    h.window.activateTool(MainWindow::ToolId::Select);
+    click(h.vp, h.at(3000, 0));
+    const auto picked = h.window.elementSelection();
+    std::set<std::string> owners;
+    for (const auto& e : picked) owners.insert(e.objectId);
+    QCOMPARE(owners.size(), std::size_t(1));
+    const doc::Object* wall = h.window.modeler().document().find(*owners.begin());
+    QVERIFY(wall && wall->attributes.count("kind") && wall->attributes.at("kind") == "wall");
+    QVERIFY2(picked.size() > 1, qPrintable(QString::number(picked.size())));  // the wall's faces, not one of them
+    QVERIFY(!h.vp->selectedRoomAreaShown());
+    click(h.vp, h.at(3000, 2000));
+    QTRY_VERIFY(h.vp->selectedRoomAreaShown());
+    click(h.vp, h.at(3000, 0));
+    QTRY_VERIFY(!h.vp->selectedRoomAreaShown());
   }
 
   // G-18 (§8): the north field takes degrees and minutes and its side, and says it by the side.

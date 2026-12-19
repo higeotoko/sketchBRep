@@ -190,8 +190,9 @@ QCursor SelectTool::cursor() const { return toolCursor(CursorKind::Select); }
 void SelectTool::activate() {
   host_.viewport().setPickMode(PickMode::Elements);
   host_.setMeasurement(QString(), QString());
-  host_.setStatus(QObject::tr("クリック: 面・エッジ / ダブルクリック: 隣接も選択 / トリプルクリック: オブジェクト全体 / "
-                              "Ctrl で追加・Shift で切替・Ctrl+Shift で除外"));
+  // Lane wording2 (U-12): a building's part by one click, its faces and edges with Alt.
+  host_.setStatus(QObject::tr("クリック: 壁・床・屋根・室などは物ごと、ほかは面・エッジ（Alt+クリックで面・エッジ）/ "
+                              "ダブルクリック: 隣接も選択 / トリプルクリック: オブジェクト全体 / Ctrl で追加・Shift で切替・Ctrl+Shift で除外"));
 }
 
 OpeningGrips& SelectTool::openingGrips() {
@@ -405,6 +406,17 @@ void SelectTool::mousePress(const ToolEvent& e) {
       (addressedObject && addressedObject->locked)) {
     apply({}, {addressed}, mode);
     return;
+  }
+  // Lane wording2 (U-12, docs/406 その 9「全部おすすめで」): a part of the building (wall, floor, roof, room, stair...) is
+  // picked whole by one click, as the person means it; Alt picks its face or edge as before (push / pull a wall's face).
+  if (!(e.modifiers & Qt::AltModifier) && owner) {
+    static const std::set<std::string> parts{"wall", "slab", "roof", "room", "stair", "ceiling", "canopy", "balcony",
+                                             "roof_flashing", "bay_window", "porch", "earth_floor"};
+    if (const auto k = owner->attributes.find("kind"); k != owner->attributes.end() && parts.count(k->second)) {
+      sinceDoubleClick_.invalidate();
+      apply(host_.viewport().allElements(picked->objectId), {}, mode);
+      return;
+    }
   }
   // Third click shortly after a double-click: the whole object.
   const bool triple = sinceDoubleClick_.isValid() && sinceDoubleClick_.elapsed() < 450 &&
@@ -752,7 +764,7 @@ QString planeText(const gp_Pln& p) {
 
 QString objectName(ToolHost& host, const doc::ObjectId& id) {
   const doc::Object* o = host.modeler().document().find(id);
-  return o ? QString::fromStdString(o->name) : QString();
+  return o ? QString::fromStdString(doc::shownName(o->name)) : QString();
 }
 
 }  // namespace
@@ -1677,7 +1689,7 @@ void MemberTool::applyMeasurement(const QString& text) {
 
 // --- Slabs ----------------------------------------------------------------------
 
-QString SlabTool::name() const { return QObject::tr("スラブ"); }
+QString SlabTool::name() const { return QObject::tr("床"); }
 QCursor SlabTool::cursor() const { return toolCursor(CursorKind::Slab); }
 
 QString SlabTool::settingsText() const {
@@ -1710,15 +1722,15 @@ Result<std::size_t> madeAndNamed(doc::Modeler& m, const std::string& typeName,
 }  // namespace
 
 QString SlabTool::startText() const {
-  return QObject::tr("スラブの角をクリック（地面、または壁の上端で 2 階の床）");
+  return QObject::tr("床の角をクリック（地面、または壁の上端で 2 階の床）");
 }
 
 QString SlabTool::finishedText(std::size_t) const {
   if (stairsOpened_ > 0)
-    return QObject::tr("スラブを作成し、下の階段 %1 か所の上に開口をあけました（Ctrl+Z 1 回で両方戻ります。"
+    return QObject::tr("床を作成し、下の階段 %1 か所の上に開口をあけました（Ctrl+Z 1 回で両方戻ります。"
                        "ふさぐ時は階段を選んで属性の「ふさぐ」）")
         .arg(stairsOpened_);
-  return QObject::tr("スラブを作成しました（Ctrl+Z で戻せます）");
+  return QObject::tr("床を作成しました（Ctrl+Z で戻せます）");
 }
 
 Result<std::size_t> SlabTool::commit(const std::vector<gp_Pnt>& points, bool) {
@@ -2055,7 +2067,7 @@ void OpeningTool::mouseMove(const ToolEvent& e) {
   if ((kind != o->attributes.end() && kind->second == "slab") || atN - n0 > z1 - z0 + tolerance::kLinear) {
     // The edge of a slab: the cut would tunnel through all of it (refused).
     vp.clearPreview();
-    host_.setStatus(QObject::tr("スラブやブロックの側面には開口をあけられません（床の開口は上の面に矩形を描いてプッシュ/プルで抜きます）"));
+    host_.setStatus(QObject::tr("床やブロックの側面には開口をあけられません（床の開口は上の面に矩形を描いてプッシュ/プルで抜きます）"));
     return;
   }
   geom::SketchPlane plane;
@@ -2723,7 +2735,7 @@ Result<std::size_t> StairTool::commit(const std::vector<gp_Pnt>& points, bool) {
   done_ = QObject::tr("階段を作成しました");
   if (const auto info = m.stairInfo(*stair)) done_ += QObject::tr("（%1）").arg(summary(*info));
   done_ += opened > 0 ? QObject::tr("。上の床 %1 枚に開口をあけました").arg(opened)
-                      : settings_.openFloor ? QObject::tr("。上に床（スラブ）がまだ無いので、開口はあけていません") : QString();
+                      : settings_.openFloor ? QObject::tr("。上に床がまだ無いので、開口はあけていません") : QString();
   done_ += QObject::tr("（Ctrl+Z で戻せます。段数などはプロパティで直せます）");
   return std::size_t(1);
 }
@@ -5996,7 +6008,7 @@ QString ComponentAxesTool::targetText() const {
   if (!o) return {};
   const auto& ref = std::get<doc::ComponentInstance>(o->recipe.base);
   return QObject::tr("%1（配置 %2 個）")
-      .arg(QString::fromStdString(o->name))
+      .arg(QString::fromStdString(doc::shownName(o->name)))
       .arg(host_.modeler().instanceCount(ref.definitionId));
 }
 
@@ -7475,7 +7487,7 @@ QCursor PaintTool::cursor() const { return toolCursor(CursorKind::Paint); }
 QString PaintTool::materialName() const {
   if (!chosen_) return QObject::tr("マテリアル未選択");
   const doc::Material* m = host_.modeler().document().findMaterial(material_);
-  return m ? QStringLiteral("「%1」").arg(QString::fromStdString(m->name)) : QObject::tr("素材なし（継承に戻す）");
+  return m ? QStringLiteral("「%1」").arg(QString::fromStdString(m->name)) : QObject::tr("マテリアルなし（継承に戻す）");
 }
 
 void PaintTool::activate() {
@@ -7483,12 +7495,12 @@ void PaintTool::activate() {
   host_.setMeasurement(QString(), QString());
   if (!chosen_) {
     host_.showMaterials();
-    host_.setStatus(QObject::tr("右の「マテリアル」パネルで色・素材をクリックして選んでから、面をクリックして塗ります"
+    host_.setStatus(QObject::tr("右の「マテリアル」パネルでマテリアルをクリックして選んでから、面をクリックして塗ります"
                                 "（定番から選ぶとそのまま追加されます）"));
     return;
   }
-  host_.setStatus(QObject::tr("%1：クリックで面に / Ctrl+クリックで部材全体 / Alt+クリックで素材を拾う"
-                              "（素材は右の「マテリアル」パネルで選ぶ）")
+  host_.setStatus(QObject::tr("%1：クリックで面に / Ctrl+クリックで部材全体 / Alt+クリックでマテリアルを拾う"
+                              "（マテリアルは右の「マテリアル」パネルで選ぶ）")
                       .arg(materialName()));
 }
 
@@ -7521,7 +7533,7 @@ void PaintTool::mousePress(const ToolEvent& e) {
   }
   if (!chosen_) {
     host_.showMaterials();
-    host_.reportError(QObject::tr("先に右の「マテリアル」パネルで塗る素材を選びます"));
+    host_.reportError(QObject::tr("先に右の「マテリアル」パネルで塗るマテリアルを選びます"));
     return;
   }
   // At the current editing level: a group / component as a whole, an
@@ -7723,7 +7735,7 @@ QString SurfaceTool::constraintText() const {
   if (kind_ == Kind::Sweep2) return QObject::tr("赤: レール 1 ｜ 緑: レール 2 ｜ 青: 断面");
   if (target_) {
     const doc::Object* o = host_.modeler().document().find(*target_);
-    if (o) return QObject::tr("対象: %1").arg(QString::fromStdString(o->name));
+    if (o) return QObject::tr("対象: %1").arg(QString::fromStdString(doc::shownName(o->name)));
   }
   return {};
 }

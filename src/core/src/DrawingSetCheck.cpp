@@ -47,7 +47,7 @@ constexpr const char* kOtherDrawing =
 constexpr const char* kExampleS3 =
     "確認申請図書の作成例（構造図）（日本住宅・木材技術センター、国交省住宅局の掲載 PDF 001329113）p.1〜4 の凡例";
 constexpr const char* kExampleS4 = "熊本県「確認申請図書の作成例」p.8・p.14（▽GL と ▽平均地盤面を別の線、基礎の地上高さの寸法）";
-constexpr const char* kPracticeLegend = "製図の慣行：図に描いた記号は凡例にあり、凡例の見本は図と同じ形（docs/lanes/structdraw.md A-5）";
+constexpr const char* kPracticeLegend = "製図の慣行：図に描いた記号は凡例にあり、凡例の見本は図と同じ形";
 constexpr const char* kPracticeText =
     "製図の慣行（draftfix2 A-7）：A3 に刷って読む字は 2.5 mm 以上（本人が字の高さを小さく選んだ時はその高さ）";
 constexpr const char* kPracticeScale =
@@ -709,7 +709,7 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
         structure(first,
                   name + "に屋根の" + std::string(!arrow && !pitched ? "流れの矢印と勾配" : !arrow ? "流れの矢印" : "勾配（「4/10」など）") +
                       "がありません。どの向きにどれだけ下がる屋根を受けるか読めません。",
-                  !arrow ? "流れの矢印" : "勾配", "製図の慣行（伏図の屋根面ごとの勾配矢印、docs/lanes/structdraw.md C-4）");
+                  !arrow ? "流れの矢印" : "勾配", "製図の慣行（伏図の屋根面ごとの勾配矢印）");
     } else if (isKanabakari(name)) {
       for (std::size_t p : pages) {
         const draw::Sheet& sheet = set.sheets[p];

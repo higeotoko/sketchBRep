@@ -22,7 +22,7 @@ using json = nlohmann::json;
 // Where the law was read (the rows' 根拠).
 const char* kLawBasis =
     "根拠：建築基準法 第68条の2 第1項・第6条第1項、同法施行令 第136条の2の5 第1項、都市計画法 第58条の2（e-Gov、2026-12-07 に読んだ版）";
-const char* kInputWhere = "入力：敷地 › 地区計画・建築協定…（AI は set_district_plan）";
+const char* kInputWhere = "入力：申請 › 敷地・配置図 › 地区計画・建築協定…（AI は set_district_plan）";
 
 std::string fixed(double v, int digits) {
   char b[64];
@@ -453,7 +453,7 @@ PermitCheck fenceRow(const Document& document, const json& d, const json& v) {
   const SiteFences fences = siteFencesOf(document);
   if (fences.none) return {kDistrictFenceItem, "対象外", details + "\n塀は無い（塀の入力）。", {}, false};
   if (fences.fences.empty())
-    return {kDistrictFenceItem, "未入力", details + "\n塀の入力がありません（敷地 › 塀を描く。無いなら「塀なし」）。", {}, true};
+    return {kDistrictFenceItem, "未入力", details + "\n塀の入力がありません（申請 › 敷地・配置図 › 塀を描く。無いなら「塀なし」）。", {}, true};
   int open = 0, review = 0, outside = 0;
   for (const SiteFence& f : fences.fences) {
     if (f.status == "remove") continue;
@@ -815,7 +815,7 @@ std::vector<PermitCheck> districtSiteChecks(const Document& document) {
   const std::string notice = "\n建築協定は確認の対象外（建築基準法 第69条〜第77条の協定で、法6条1項の建築基準関係規定ではない）。"
                              "協定の基準は協定書・運営委員会に確かめます。満たす・満たさないは付けません。";
   if (as == "unchecked") {
-    out.push_back({kAgreementItem, "未確認", "敷地が建築協定の区域に入るかを確かめていません。" + notice + "\n入力：敷地 › 地区計画・建築協定…（AI は set_building_agreement）",
+    out.push_back({kAgreementItem, "未確認", "敷地が建築協定の区域に入るかを確かめていません。" + notice + "\n入力：申請 › 敷地・配置図 › 地区計画・建築協定…（AI は set_building_agreement）",
                    {}, true});
   } else if (as == "outside") {
     out.push_back({kAgreementItem, "対象外", "建築協定の区域外（入力）。" + (hasSource(a) ? "出典：" + sourceText(a) : std::string()) + notice, {}, false});
@@ -890,7 +890,7 @@ std::string districtPlanJson(const Document& document) {
     h["relief_mm"] = f.reliefMm;
     out["height"] = h;
   }
-  out["input"] = "set_district_plan（地区計画）・set_building_agreement（建築協定）。画面：敷地 › 地区計画・建築協定…";
+  out["input"] = "set_district_plan（地区計画）・set_building_agreement（建築協定）。画面：申請 › 敷地・配置図 › 地区計画・建築協定…";
   // Lane district2: what the papers show (配置図・断面図・立面図・計画概要・照合表・届出書 第二面・提出図書).
   {
     json papers = json::object();

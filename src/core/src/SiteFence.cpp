@@ -15,7 +15,7 @@ namespace sbr::doc {
 namespace {
 using nlohmann::json;
 
-// 令第61条・令第62条の8 (e-Gov 法令 API, lawId 325CO0000000338, 令和8年11月1日施行の版, read 2026-12-05).
+// 令第61条・令第62条の8 (e-Gov 法令検索, lawId 325CO0000000338, 令和8年11月1日施行の版, read 2026-12-05).
 constexpr double kCbMaxHeight = 2200;          // 令62条の8 一
 constexpr double kCbThinHeight = 2000;         // 令62条の8 二（高さ 2 m 以下の塀は 10 cm）
 constexpr double kCbThickness = 150, kCbThinThickness = 100;

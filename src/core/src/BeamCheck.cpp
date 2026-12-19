@@ -663,7 +663,7 @@ std::string upperColumnBeamChecks(const Document& document) {
     if (width <= 0 || L <= 1) missing.push_back("梁の断面・支えの間が読めません");
     const Timber t = timberFor(timber, s.role);
     if (!t.known)
-      missing.push_back("梁の材（樹種・等級）が入っていません。ファイル › 構造・材料の入力 › 梁の材 で、告示第1452号の行か、基準強度の値と出典を入れます（AI では set_beam_timber）");
+      missing.push_back("梁の材（樹種・等級）が入っていません。申請 › 構造・材料の入力 › 梁の材 で、告示第1452号の行か、基準強度の値と出典を入れます（AI では set_beam_timber）");
     if (!missing.empty()) {
       row["missing"] = missing;
       std::string why;

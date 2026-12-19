@@ -117,8 +117,10 @@ void MainWindow::showEnergyWebDialog() {
   bold.setBold(true);
   summary->setFont(bold);
   layout->addWidget(summary);
-  auto* where = new QLabel(tr("送り先：%1（建築研究所の API、住宅・住戸の外皮性能の計算プログラム Ver.%2）")
-                               .arg(energyWebUrl(), QString::fromUtf8(doc::kEnergyWebVersion)));
+  // Lane wording2 (U-05): the address on the tooltip (and in the window that asks before sending).
+  auto* where = new QLabel(tr("送り先：建築研究所の Web プログラム（住宅・住戸の外皮性能の計算プログラム Ver.%1）")
+                               .arg(QString::fromUtf8(doc::kEnergyWebVersion)));
+  where->setToolTip(energyWebUrl());
   where->setObjectName(QStringLiteral("energyWebWhere"));
   where->setWordWrap(true);
   where->setTextInteractionFlags(Qt::TextSelectableByMouse);

@@ -1082,7 +1082,7 @@ EnvelopeInputs envelopeInputs(const Document& document) {
       "上端（FL＋室の床の高さ。入れていなければべた基礎の耐圧盤の上端）− 地盤面（第三節 §6.2）。基礎壁は土間床上端と地盤面の"
       "高い方から基礎天端までの立上り（同 §6.2）。下が外気の 2 階の床は、下の階に室の無い部分。",
       "計算（UA・ηAC・一次エネ）はしていません。Web プログラムに入れる値の一覧で、どこにも送りません"
-      "（根拠 docs/research/energy_performance_route.md、2026-12-02 に読んだ版）。"};
+      "（2026-12-02 に読んだ版）。"};
   return out;
 }
 
