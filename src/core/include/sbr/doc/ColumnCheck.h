@@ -78,6 +78,10 @@ struct ColumnArticle43 {
   int storeys = 0;              // 地階を除く階数
   int groundStorey = 1;         // ColumnRow::storey of the first storey above ground
   bool secondApplies = false;   // 第2項: storeys > 2
+  // lane wallrates3 (review 4): a storey (its number + FL) with levels at two heights or more (the frame's own 「… 1FL」
+  // beside the model's): 第2項 is 要確認 then, not 規定外
+  bool levelsOverlap = false;
+  std::string overlap;  // 「1FL（+500・+520）」
   int groundRows = 0, under135 = 0;
   std::vector<std::string> under;  // the first storey's rows with a side under 135 mm ("1階 柱 105×105（12 本）")
   bool notchChecked = false;

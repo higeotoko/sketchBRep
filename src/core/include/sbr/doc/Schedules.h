@@ -948,6 +948,9 @@ draw::Table interiorAreaTable(const Document& document);
 // (spaces and a frame's prefix such as "木造架構 1 " ignored). When any level of the model is a floor level,
 // the others (基礎天端, 土台天端, 桁天端 ...) are not storeys: no plan, no floor area.
 bool isFloorLevelName(const std::string& name);
+// Lane wallrates3 (code review 2026-12-20, 4 and 19): the storey a level's name says by its last word: "<n>FL" (1FL, 2FL,
+// 「木造架構 1 2FL」) is n, "B<n>FL" is -n (a basement), anything else (GL, RFL, 基礎天端, 軒高 ...) 0.
+int floorLevelStorey(const std::string& name);
 // Lane persona1a (U-16, ペルソナ点検 UI): a level as the papers and the screen name it: a generated frame's own level
 // (「木造架構 1 1FL」: the frame's group name, a space, the label) by its label (「1FL」) when no other level is named so;
 // any other name as it is. The level keeps its name (the frame finds its levels by id).

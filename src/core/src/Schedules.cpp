@@ -1268,19 +1268,20 @@ std::vector<PermitCheck> permitGridChecks(const Document& document) {
     // Lane persona1a (F-25): the levels are not the storeys. A level counts as a storey when its name ends in FL (isFloorLevelName,
     // as the area table and the storeys count them); the others (GL, 基礎天端, 軒高 ...) are heights. Two levels of one storey's
     // name (1FL and 「木造架構 1 1FL」) count the storey twice (F-10): told.
+    // Lane wallrates3 (§11 1, 2026-12-20): a storey is the number + FL its name ends in (floorLevelStorey, as 令第43条 and
+    // the frame window count them: not RFL), each once.
     std::string list;
-    int storeys = 0;
     std::map<std::string, std::vector<const FloorLevel*>> byStorey;  // "1FL" -> the levels of that name
     for (const FloorLevel& l : levels) {
       list += (list.empty() ? "" : "　") + l.name + " " + number(l.elevation, 0);
-      if (!isFloorLevelName(l.name)) continue;
-      ++storeys;
-      const auto space = l.name.rfind(' ');
-      byStorey[space == std::string::npos ? l.name : l.name.substr(space + 1)].push_back(&l);
+      const int n = floorLevelStorey(l.name);
+      if (n == 0) continue;
+      byStorey[(n < 0 ? "B" : "") + std::to_string(std::abs(n)) + "FL"].push_back(&l);
     }
+    const int storeys = static_cast<int>(byStorey.size());
     out.push_back({"階（レベル）", "入力済み",
                    "レベル " + std::to_string(levels.size()) + " つ（うち階として数える物 " + std::to_string(storeys) +
-                       "：名前が FL で終わるレベル）　" + list + "（mm）",
+                       "：名前の最後が「数字＋FL」のレベル。同じ階の物は 1 つに数える）　" + list + "（mm）",
                    {}});
     for (const auto& [storey, same] : byStorey) {
       if (same.size() < 2) continue;
@@ -10410,6 +10411,17 @@ draw::Table specificationTable(const Document& document) {
 }
 
 bool isFloorLevelName(const std::string& name) { return name.size() >= 2 && name.compare(name.size() - 2, 2, "FL") == 0; }
+int floorLevelStorey(const std::string& name) {
+  const auto space = name.rfind(' ');
+  std::string word = space == std::string::npos ? name : name.substr(space + 1);
+  if (word.size() < 3 || word.compare(word.size() - 2, 2, "FL") != 0) return 0;
+  word.resize(word.size() - 2);
+  const bool basement = word[0] == 'B' || word[0] == 'b';
+  if (basement) word.erase(0, 1);
+  if (word.empty() || word.size() > 2 || word.find_first_not_of("0123456789") != std::string::npos) return 0;
+  const int n = std::stoi(word);
+  return n == 0 ? 0 : basement ? -n : n;
+}
 
 std::string levelLabel(const Document& document, const std::string& name) {
   const auto space = name.rfind(' ');
