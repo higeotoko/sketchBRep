@@ -169,7 +169,9 @@ TEST_F(StructDraw, RoofPlanSaysTheFallAndTheColumnsUnderIt) {
   house();
   const draw::View v = plan("roof");
   EXPECT_TRUE(v.symbols.count("roof_fall")) << "the falls and pitches";
-  EXPECT_TRUE(v.symbols.count("lower_column") || v.symbols.count("frame_through")) << "the columns under the beams";
+  EXPECT_TRUE(v.symbols.count("lower_column") || v.symbols.count("frame_through_below")) << "the columns under the beams";
+  // Lane drawfix 2026-12-20 (S3 p.4 凡例「× 下階柱」「○ 通し柱」): nothing stands over the 桁: no column's □ on the 小屋伏図
+  EXPECT_FALSE(v.symbols.count("frame_through") || v.symbols.count("column_both") || v.symbols.count("frame_column"));
   bool pitch = false;
   for (const auto& b : v.bracingMarks) pitch |= b.text == "4/10";
   EXPECT_TRUE(pitch);

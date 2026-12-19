@@ -1141,6 +1141,7 @@ void frameAndTitle(std::vector<Item>& items, const Paper* paper, const SheetSpec
 bool framingMarks(const std::set<std::string>& symbols) {
   for (const char* k : {"joist_dashed", "frame_column", "frame_through", "upper_column_box", "column_both", "roof_fall", "foundation_section_mark",
                         "column_cut", "through_column", "lower_column", "upper_column", "roof_post", "hold_down_anchor", "floor_hole",
+                        "frame_through_below",
                         "floor_hole_stair"})
     if (symbols.count(k)) return true;
   return false;
@@ -1278,13 +1279,16 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   if (symbols.count("upper_column_box")) hatches.push_back({35, "上の階の柱（二重の□）"});
   if (symbols.count("column_both")) hatches.push_back({36, "上下の階の柱が重なる所（□に×）"});
   if (symbols.count("frame_through")) hatches.push_back({37, "通し柱（柱の□を囲む大きい○）"});
+  // lane drawfix 2026-12-20 (S3 p.4 凡例「下階柱 ×」「通し柱 大きい○」): on a 小屋伏図 a through column ends under the 桁 as the others:
+  // its × in the large ring, no □ (the □ is a column standing on the plan's floor; none stands over the 桁)
+  if (symbols.count("frame_through_below")) hatches.push_back({38, "通し柱（下の階の柱の×を囲む大きい○）"});
   if (symbols.count("roof_fall")) hatches.push_back({31, "屋根の流れ（矢印は下り）・勾配、軒先・棟（破線）"});  // lane structdraw (C-4)
   if (symbols.count("foundation_section_mark")) hatches.push_back({32, "基礎の断面記号（F1：構造詳細図）"});  // lane structdraw (C-6)
   if (symbols.count("hold_down_anchor"))  // lane structdraw (A-1)
     hatches.push_back({26, "アンカーボルト M16（引き寄せ金物用。柱脚に（へ）〜（ぬ）の要る1階の柱）"});
   if (symbols.count("through_column_elevation")) hatches.push_back({25, "通し柱（土台から桁まで1本。胴差・床梁は柱の横に差す）"});  // lane posts (D-15)
   if (symbols.count("floor_post")) hatches.push_back({21, "床束（大引の下。鋼製束の製品は接合金物の一覧）"});  // lane framefix (D-2)
-  if (symbols.count("roof_post")) hatches.push_back({27, "小屋束（小さい○。母屋・棟木・登り梁の下）"});  // lane roofframe (D-21), structdraw
+  if (symbols.count("roof_post")) hatches.push_back({27, "小屋束（小さい○。母屋・棟木・登り梁の下。柱の真上の束は柱の記号に重ねる）"});  // lane roofframe (D-21), structdraw
   if (symbols.count("foundation_pile")) hatches.push_back({20,"杭（基礎ぐい）の中心。番号・位置は杭位置図、仕様は杭の仕様表"});  // lane pile2
   for (const std::string& symbol : symbols)  // docs/lanes/struct2 (A7-2): the 床下の換気孔 (令22条)
     if (symbol.rfind("underfloor_vent|", 0) == 0) hatches.push_back({18, "床下の換気孔（令第22条）　" + symbol.substr(16)});
@@ -1536,11 +1540,11 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
-      if (hatches[h].first >= 33 && hatches[h].first <= 37) {  // lane structdraw: the framing plans' columns
+      if (hatches[h].first >= 33 && hatches[h].first <= 38) {  // lane structdraw: the framing plans' columns (38: lane drawfix 2026-12-20)
         const double cx = x + sample / 2, hw = 1.0;
         const int code = hatches[h].first;
         const gp_Pnt2d a = P(cx - hw, y - hw), b = P(cx + hw, y - hw), c = P(cx + hw, y + hw), d = P(cx - hw, y + hw);
-        if (code != 34) {
+        if (code != 34 && code != 38) {
           Item sq;
           sq.kind = Item::Kind::Polyline;
           sq.pen = Pen::Visible;
@@ -1552,11 +1556,11 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
             items.push_back(sq);
           }
         }
-        if (code == 34 || code == 36) {
+        if (code == 34 || code == 36 || code == 38) {
           items.push_back(line(Pen::Visible, a, c));
           items.push_back(line(Pen::Visible, d, b));
         }
-        if (code == 37) items.push_back(circle(Pen::Visible, P(cx, y), 1.5 * s));
+        if (code == 37 || code == 38) items.push_back(circle(Pen::Visible, P(cx, y), 1.5 * s));
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
