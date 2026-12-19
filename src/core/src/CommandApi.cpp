@@ -6733,14 +6733,14 @@ const std::vector<CommandDef>& commands() {
       {"set_fire_envelope",
        "docs/lanes/fire.md (A8-7・A7-1): the fire construction the person chose (the whole replaced; {} takes it away): "
        "'wall', 'eave', 'roof' each a code of fire_envelope's options (告示1359号 防火構造 第1・第2 as amended by 令和3年告示513号, "
-       "1362号 準防火構造, 1365号 屋根; *_cert codes are 大臣認定 and need 'wall_cert' / 'eave_cert' / 'roof_cert' the number), "
+       "1362号 準防火構造, 1365号 屋根, w_fr 耐火構造 告示1399号 (lane firezone2); *_cert codes are 大臣認定 and need 'wall_cert' / 'eave_cert' / 'roof_cert' the number), "
        "'source' (required when any is chosen), and 'kitchens' {room id: {method: standard (準不燃材料以上) / notice225 "
        "(平成21年告示225号の組合せ; since 令和2年告示1593号 any use, not the rooms 令128条の5第1〜5項 make 準不燃 nor hotel / restaurant kitchens) / notice251_5 (令和2年告示251号 第五号, 第四号 before 令和6年告示221号; the old notice251_4 is read as it: sprinklers and a 令126条の3 "
        "smoke exhaust; out of the rule but always 要確認; 'source' required), stove_zone: the finish within the こんろ zone, a name on the interior "
        "materials (set_interior_materials)}}. Never chosen from the wall's layers by guess. One undo step. permit_checks "
        "stage 10 compares them by the fire zone (法22条・法23条・法61条/令136条の2・法62条) and the elevations write them on "
        "the outer walls in the 延焼のおそれのある部分. 'building' (lane drawcheck §12): in a 防火地域 / 準防火地域, the building's "
-       "construction by 令第136条の2 (a code of part building: b_107 / b_108_4 第一号イ, b_107_2 (令第107条の2 準耐火構造, "
+       "construction by 令第136条の2 (a code of part building: b_107 (令第107条 耐火構造, 告示1399号) / b_108_4 第一号イ, b_107_2 (令第107条の2 準耐火構造, "
        "告示1358号) / b_109_3_1 / b_109_3_2 (令第109条の3第一号・第二号) 第二号イ, b_time 各号ロ 延焼防止時間; the old b_109_3 is "
        "read but 要確認 until one of the two is chosen); stage 10's row 建築物の防火上の構造 compares it with the 号 the "
        "storeys and the 延べ面積 give and, for the 準耐火 ones (lane firezone), each part's time and notice against the "
@@ -6771,7 +6771,7 @@ const std::vector<CommandDef>& commands() {
        }},
       {"fire_envelope",
        "docs/lanes/fire.md: the fire construction chosen (set_fire_envelope), its options (code, part wall / eave / roof, "
-       "level fire 防火構造 / quasi 準防火構造 / roof / shielded, label, basis, certified, legacy; a 準耐火 building option also its demands: each part's time and notice, lane firezone) and the outer walls found in the "
+       "level fire 防火構造 / quasi 準防火構造 / fr 耐火構造 (wall w_fr, lane firezone2) / roof / shielded, label, basis, certified, legacy; a 耐火・準耐火 building option also its demands: each part's time and notice, lane firezone・firezone2) and the outer walls found in the "
        "延焼のおそれのある部分 (1階 3 m・2階以上 5 m from the registered fire lines) with the rows of permit_checks stage 10. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) {

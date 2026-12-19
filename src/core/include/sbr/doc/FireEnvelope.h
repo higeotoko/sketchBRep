@@ -63,7 +63,9 @@ FireDistrictClause fireDistrictClause(const Document& document);
 // version and when). `input` names the choice of the fire construction it is compared with ("wall" / "eave" / "roof"),
 // "" when there is none (columns, beams, floors, stairs: the 構造詳細図 and the specification show them, the person
 // judges). `accepts`: "qfr" a 準耐火構造 option (an eave shut off from the attic also: 令第107条の2第二号 の括弧),
-// "fire" a 防火構造 option or better, "roof" any roof option (法第22条第1項の構造), "fr" 耐火構造 (no option: 要確認).
+// "fire" a 防火構造 option or better, "roof" any roof option (法第22条第1項の構造), "fr" 耐火構造 (the wall option w_fr,
+// lane firezone2: 告示1399号). A 耐火構造 wall against a 準耐火・防火 demand is 要確認 (the notices read do not name it).
+// Lane firezone2 also: b_107 (令第107条の表 and 告示1399号 の号) and the 1367号 roof of 令第109条の3第一号.
 // Only the input against the requirement: never whether the construction itself is right (that is the person's).
 struct FireDemand {
   std::string part, need, method, input, accepts;
