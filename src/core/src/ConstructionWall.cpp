@@ -1000,12 +1000,9 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
       }
       const auto& floorList = in.at("floors");
       const auto levelOf = [&](const std::string& floor) -> std::optional<double> {
-        const std::string token = floor + "FL";
         std::optional<double> z;
         for (const auto& level : d.settings().levels) {
-          const auto& n = level.name;
-          const auto at = n.rfind(token);
-          if (at == std::string::npos || at + token.size() != n.size() || (at != 0 && n[at - 1] != ' ')) continue;
+          if (!doc::levelNameOfFloor(level.name, floor)) continue;  // lane bugfix5: 「1階」「1F」 too
           if (!z || level.elevation < *z) z = level.elevation;
         }
         return z;

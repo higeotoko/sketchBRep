@@ -22,6 +22,7 @@
 #include "sbr/doc/FireEnvelope.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Porch.h"
+#include "sbr/doc/Schedules.h"  // lane bugfix5: isFloorLevelName
 #include "sbr/doc/Region.h"
 #include "sbr/doc/RegionalRules.h"  // lane hdraw
 #include "sbr/doc/RegionOrdinances.h"
@@ -579,7 +580,7 @@ std::vector<std::string> coverNotes(const Document& document) {
   if (!get("structure").empty()) what += (what.empty() ? "" : "・") + get("structure");
   std::set<long long> floors;  // the storeys: the levels named "...FL", one per height
   for (const FloorLevel& l : document.settings().levels)
-    if (l.name.size() >= 2 && l.name.compare(l.name.size() - 2, 2, "FL") == 0 && l.basement != "yes") floors.insert(std::llround(l.elevation));
+    if (isFloorLevelName(l.name) && l.basement != "yes") floors.insert(std::llround(l.elevation));
   if (!floors.empty()) what += (what.empty() ? "" : "・") + std::string("地上 ") + std::to_string(floors.size()) + " 階";
   const AreaTable areas = areaTable(document);
   if (areas.legalTotal > 0) what += "・延べ面積 " + fixed(permitTotalFloorArea(document, areas), 2) + " m²";  // lane sectab: as the outline

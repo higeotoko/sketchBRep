@@ -1242,7 +1242,7 @@ void Viewport::syncLabel(const doc::ObjectId& id) {
   if (planFloorZ_ && (room || labelOfAThing(*o)) && at.Z() < *planFloorZ_ - planFloorDepth_) {
     bool storeyUnder = false;
     for (const doc::FloorLevel& l : modeler_.document().settings().levels)
-      storeyUnder |= l.name.size() >= 2 && l.name.compare(l.name.size() - 2, 2, "FL") == 0 && l.elevation < *planFloorZ_ - planFloorDepth_;
+      storeyUnder |= doc::isFloorLevelName(l.name) && l.elevation < *planFloorZ_ - planFloorDepth_;
     if (storeyUnder) return;
   }
   // docs/256: a room's tag a little above its floor, so the floor does not cover it where it lies.

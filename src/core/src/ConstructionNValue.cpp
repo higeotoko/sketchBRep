@@ -353,7 +353,7 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
     {
       std::vector<double> fl;
       for (const doc::FloorLevel& l : d.settings().levels)
-        if (l.name.size() >= 2 && l.name.compare(l.name.size() - 2, 2, "FL") == 0) fl.push_back(l.elevation);
+        if (doc::isFloorLevelName(l.name)) fl.push_back(l.elevation);  // lane bugfix5: 「1階」 too
       std::sort(fl.begin(), fl.end());
       for (int f = 1; f <= static_cast<int>(fl.size()); ++f)
         enclosed[f] = doc::Modeler::enclosedOutlines(d, fl[static_cast<std::size_t>(f - 1)]);

@@ -22,6 +22,7 @@
 #include <nlohmann/json.hpp>
 
 #include "sbr/display/DisplayMesh.h"
+#include "sbr/doc/Schedules.h"  // lane bugfix5: levelNameOfFloor
 
 namespace sbr::construction {
 namespace {
@@ -183,11 +184,8 @@ Result<std::string> structureAssist(const doc::Document& d, const std::string& o
       }
     } else {
       for (int n = 1; n <= 9; ++n) {
-        const std::string token = std::to_string(n) + "FL";
         for (const auto& level : d.settings().levels) {
-          const auto& name = level.name;
-          if (name.size() < token.size() || name.compare(name.size() - token.size(), token.size(), token) != 0) continue;
-          if (name.size() > token.size() && name[name.size() - token.size() - 1] != ' ') continue;
+          if (!doc::levelNameOfFloor(level.name, std::to_string(n))) continue;  // lane bugfix5: 「1階」「1F」 too
           storeys.push_back({std::to_string(n) + "F", std::to_string(n) + "階", level.elevation});
           break;
         }

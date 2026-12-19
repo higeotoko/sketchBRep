@@ -88,14 +88,10 @@ int storeyNumber(const std::string& id) {  // 「1F」「2階」 → 1, 2; 0 whe
 // The storey's drawing height as construction::structuralDiagnostics places it: the lowest level whose name ends with
 // the word "<n>FL" ("<frame> 1FL"), Z=0 without one (a display position, not a structural input).
 double storeyElevation(const Document& d, const std::string& floor) {
-  const std::string token = floor + "FL";
   bool found = false;
   double z = 0;
   for (const auto& level : d.settings().levels) {
-    const auto& n = level.name;
-    const auto at = n.rfind(token);
-    const bool starts = at == 0 || (at != std::string::npos && n[at - 1] == ' ');
-    if (!starts || at + token.size() != n.size()) continue;
+    if (!levelNameOfFloor(level.name, floor)) continue;  // lane bugfix5: 「1階」「1F」 too
     if (!found || level.elevation < z) z = level.elevation;
     found = true;
   }

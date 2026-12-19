@@ -5718,7 +5718,7 @@ namespace {
 std::vector<FloorLevel> floorLevels(const Document& document) {
   std::vector<FloorLevel> out;
   for (const FloorLevel& l : document.settings().levels)
-    if (l.name.size() >= 2 && l.name.compare(l.name.size() - 2, 2, "FL") == 0) out.push_back(l);
+    if (isFloorLevelName(l.name)) out.push_back(l);  // lane bugfix5: 「1階」 too
   std::sort(out.begin(), out.end(), [](const FloorLevel& a, const FloorLevel& b) { return a.elevation < b.elevation; });
   return out;
 }
@@ -6274,7 +6274,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     }
   };
   // Two levels at one height (GL and 1FL) are one storey: the one named "...FL", else the first.
-  auto isFloor = [](const FloorLevel& l) { return l.name.size() >= 2 && l.name.compare(l.name.size() - 2, 2, "FL") == 0; };
+  auto isFloor = [](const FloorLevel& l) { return isFloorLevelName(l.name); };  // lane bugfix5
   auto storeyOf = [&](const FloorLevel& level) -> const FloorLevel& {
     const FloorLevel* chosen = nullptr;
     for (const FloorLevel& l : levels) {
@@ -8810,7 +8810,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   // Plans: one per storey (levels at one height are one storey: the "...FL" one).
   std::vector<FloorLevel> levels = document.settings().levels;
   std::stable_sort(levels.begin(), levels.end(), [](const FloorLevel& a, const FloorLevel& b) { return a.elevation < b.elevation; });
-  auto isFloor = [](const FloorLevel& l) { return l.name.size() >= 2 && l.name.compare(l.name.size() - 2, 2, "FL") == 0; };
+  auto isFloor = [](const FloorLevel& l) { return isFloorLevelName(l.name); };  // lane bugfix5
   for (std::size_t i = 0; i < levels.size(); ++i) {
     bool shadowed = false;
     for (std::size_t j = 0; j < levels.size(); ++j)
@@ -10413,7 +10413,14 @@ draw::Table specificationTable(const Document& document) {
   return t;
 }
 
-bool isFloorLevelName(const std::string& name) { return name.size() >= 2 && name.compare(name.size() - 2, 2, "FL") == 0; }
+bool isFloorLevelName(const std::string& name) {
+  return floorLevelStorey(name) != 0 || (name.size() >= 2 && name.compare(name.size() - 2, 2, "FL") == 0);
+}
+bool levelNameOfFloor(const std::string& name, const std::string& floor) {
+  if (const int want = floorLevelStorey(floor + "FL")) return floorLevelStorey(name) == want;
+  const auto space = name.rfind(' ');
+  return (space == std::string::npos ? name : name.substr(space + 1)) == floor + "FL";
+}
 int floorLevelStorey(const std::string& name) {
   const auto space = name.rfind(' ');
   std::string word = space == std::string::npos ? name : name.substr(space + 1);
