@@ -152,7 +152,7 @@ Result<RoadZoning> roadZoning(const Document& document, const HeightLimitStudy& 
   if (!missing.empty()) {
     std::string t;
     for (const auto& m : missing) t += (t.empty() ? "" : "・") + m;
-    return R::failure(t + "が未入力です（敷地 › 道路で入れます）");
+    return R::failure(t + "が未入力です（申請 › 敷地・配置図 › 道路・接道情報で入れます）");
   }
   std::sort(z.roads.begin(), z.roads.end(), [](const auto& a, const auto& b) { return a.index < b.index; });
   for (std::size_t i = 0; i < z.roads.size(); ++i) {

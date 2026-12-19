@@ -2864,6 +2864,30 @@ void Viewport::setOverlayShapes(const std::vector<std::pair<TopoDS_Shape, Quanti
   redraw();
 }
 
+void Viewport::setSelectedRoomArea(const TopoDS_Shape& area) {
+  if (view_.IsNull()) return;
+  for (const Handle(AIS_Shape)& d : selectedRoom_) context_->Remove(d, Standard_False);
+  selectedRoom_.clear();
+  if (!area.IsNull()) {
+    const Quantity_Color blue(0.16, 0.50, 0.95, Quantity_TOC_RGB);  // the selection's colour
+    Handle(AIS_Shape) fill = new AIS_Shape(area);
+    fill->SetColor(blue);
+    fill->SetTransparency(0.72);
+    fill->SetZLayer(Graphic3d_ZLayerId_Topmost);
+    context_->Display(fill, AIS_Shaded, -1, Standard_False);
+    context_->Deactivate(fill);
+    selectedRoom_.push_back(fill);
+    Handle(AIS_Shape) line = new AIS_Shape(area);
+    line->SetColor(blue);
+    line->SetWidth(3.0);
+    line->SetZLayer(Graphic3d_ZLayerId_Topmost);
+    context_->Display(line, AIS_WireFrame, -1, Standard_False);
+    context_->Deactivate(line);
+    selectedRoom_.push_back(line);
+  }
+  redraw();
+}
+
 void Viewport::setCheckHighlight(const std::vector<std::pair<TopoDS_Shape, Quantity_Color>>& shapes) {
   if (view_.IsNull()) return;
   for (const Handle(AIS_Shape)& d : checkHighlight_) context_->Remove(d, Standard_False);

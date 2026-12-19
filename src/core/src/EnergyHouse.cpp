@@ -226,7 +226,7 @@ HouseXml energyHouseXml(const Document& document) {
   if (floors.totalM2 <= 0) out.missing.push_back({"", "床面積：閉じた室が無い（室ツール）"});
   int region = 0;
   if (!in.region.empty()) region = std::atoi(in.region.c_str());
-  if (region < 1 || region > 8) out.missing.push_back({"", "地域の区分が無い（敷地 › 省エネの適用ルート・地域）"});
+  if (region < 1 || region > 8) out.missing.push_back({"", "地域の区分が無い（省エネ › 省エネの適用ルート・地域）"});
   std::string x = "<House" + escapeAttr("Name", "住宅") + escapeAttr("Type", "Standard,Independent") +
                   escapeAttr("EvaluationMethod", "EntireDwellingUnit") + escapeAttr("TotalArea", fixed(floors.totalM2, 2)) + ">\n";
   const bool pvUsed = get("pv.use") == "yes";
@@ -397,7 +397,7 @@ HouseXml energyHouseXml(const Document& document) {
   out.file = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + x;
   out.body = "<request><model>\n" + x + "</model></request>\n";
   out.hash = fnv(x);
-  out.notes.push_back("住宅版の XML フォーマット仕様書 Ver.3.11.0 の形。名前（House の Name）は「住宅」だけ（物件名・入力責任者は書かない）");
+  out.notes.push_back("住宅版の XML フォーマット仕様書 Ver.3.11.0 の形。名前（House の Name）は「住宅」だけ（工事名・入力責任者は書かない）");
   out.notes.push_back("床面積は室の種類から（主たる居室・その他の居室・合計。非居室は合計との差）");
   out.notes.push_back("暖房・冷房は「居室のみを暖冷房する」（ダクト式セントラル空調機・温水暖房は、このアプリではまだ選べない）");
   return out;

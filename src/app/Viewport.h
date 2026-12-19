@@ -221,6 +221,9 @@ class Viewport : public QWidget {
   // Lane visual1: the overlay (表示 › 重ねて見せる) on a layer of its own (faces half transparent, lines thick), so it
   // stays apart from the structural diagnostics' and a check's lit members. Never picked; empty clears.
   void setOverlayShapes(const std::vector<std::pair<TopoDS_Shape, Quantity_Color>>& shapes);
+  // Lane wording2 (U-12): the area of the room picked in a plan, filled; a null shape clears it.
+  void setSelectedRoomArea(const TopoDS_Shape& area);
+  bool selectedRoomAreaShown() const { return !selectedRoom_.empty(); }
   std::size_t overlayShapeCount() const { return overlay_.size(); }
   // A plan of one level: hide everything above `z` (world mm), like a floor plan's cut, without
   // touching the model. Picking and snapping skip the hidden part. nullopt removes it; leaving the
@@ -647,6 +650,7 @@ class Viewport : public QWidget {
   std::vector<Handle(AIS_Shape)> roles_;
   std::vector<Handle(AIS_Shape)> diagnostics_;
   std::vector<Handle(AIS_Shape)> overlay_;  // lane visual1
+  std::vector<Handle(AIS_Shape)> selectedRoom_;  // lane wording2
   std::vector<Handle(AIS_Shape)> checkHighlight_;  // lane nobori2
   void setFireReviewShapes(const std::vector<std::pair<TopoDS_Shape, Quantity_Color>>& shapes,
                            std::vector<Handle(AIS_Shape)>& display);

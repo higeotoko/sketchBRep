@@ -39,7 +39,7 @@ constexpr double kStairReachMm = 900.0;  // decided here: the 上端 is the stai
 
 constexpr const char* kNationalBasis =
     "消防法施行令 第5条の7・住宅用防災機器の設置及び維持に関する条例の制定に関する基準を定める省令（平成16年総務省令第138号）"
-    "第4条・第7条（e-Gov 法令 API、2026-12-02 に読んだ現行）";
+    "第4条・第7条（e-Gov 法令検索、2026-12-02 に読んだ現行）";
 
 std::string metres(double mm) {
   char b[32];

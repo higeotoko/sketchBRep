@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <nlohmann/json.hpp>
+#include <set>
 #include <string>
 
 #include "sbr/ConstructionGuide.h"
@@ -166,6 +167,37 @@ TEST_F(Persona1b, OwnNamesAreJapanese) {
   EXPECT_TRUE(sbr::doc::isAppDefaultName("Wall 27"));
   EXPECT_FALSE(sbr::doc::isAppDefaultName("南の外壁"));
   EXPECT_FALSE(sbr::doc::isAppDefaultName("壁"));
+}
+
+// Lane wording2 (U-06 の残り): an older file's English names said in Japanese where they are read (the file keeps them),
+// and the AI's name filter finds a name by either language; a person's own name as it is.
+TEST_F(Persona1b, OlderEnglishNamesAreSaidInJapanese) {
+  using sbr::doc::nameHas;
+  using sbr::doc::shownName;
+  using sbr::doc::shownNames;
+  EXPECT_EQ(shownName("Wall 27"), "壁 27");
+  EXPECT_EQ(shownName("Flashing 1"), "雨押さえ 1");
+  EXPECT_EQ(shownName("Wall A"), "Wall A");
+  EXPECT_EQ(shownName("南の外壁"), "南の外壁");
+  EXPECT_EQ(shownName("壁 3"), "壁 3");
+  EXPECT_EQ(shownNames("Slab 1 と Roof 2（Wallpaper 3 は人の名前）"), "床 1 と 屋根 2（Wallpaper 3 は人の名前）");
+  EXPECT_TRUE(nameHas("Wall 27", "壁"));
+  EXPECT_TRUE(nameHas("壁 3", "Wall"));
+  EXPECT_TRUE(nameHas("壁 3", "Wall 3"));
+  EXPECT_FALSE(nameHas("南の外壁", "Wall"));
+  const std::string old =
+      ok("create_wall", {{"points", {{0, 0}, {3640, 0}}}, {"thickness", 120}, {"height", 2800}, {"mitre", false}})["ids"][0];
+  ok("rename", {{"id", old}, {"name", "Wall 27"}});  // as an older file has it
+  const std::string now =
+      ok("create_wall", {{"points", {{0, 2000}, {3640, 2000}}}, {"thickness", 120}, {"height", 2800}, {"mitre", false}})["ids"][0];
+  EXPECT_EQ(modeler.document().find(old)->name, "Wall 27");  // the file keeps it
+  EXPECT_EQ(ok("get_object", {{"id", old}})["name"], "壁 27");
+  for (const char* part : {"Wall", "壁"}) {
+    const json r = ok("query_objects", {{"name", part}, {"fields", {"id", "name"}}});
+    std::set<std::string> ids;
+    for (const json& o : r["objects"]) ids.insert(o["id"].get<std::string>());
+    EXPECT_TRUE(ids.count(old) && ids.count(now)) << part << ": " << r.dump();
+  }
 }
 
 // G-18: the north as a survey gives it, and said by its side.

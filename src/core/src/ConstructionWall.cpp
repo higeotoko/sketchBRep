@@ -786,7 +786,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
       if (stale) notice += "表の確認から1年以上たっています。";
       if (future) notice += "表の施行日・確認日が計算日より後です。この日付では未評価です。";
     }
-    notice += "四分割法は平成12年告示1352号（2025年4月から告示1100号第四）の考え方で別欄に計算。柱頭・柱脚の接合はN値計算（別の計算、docs/358）。"
+    notice += "四分割法は平成12年告示1352号（2025年4月から告示1100号第四）の考え方で別欄に計算。柱頭・柱脚の接合はN値計算（別の計算）。"
               "準耐力壁等は告示1100号 別表第十の式で倍率を出し、存在壁量に入れる（耐力壁だけで必要壁量の1/2以上の確認つき。四分割法には、脆性的な破壊を確かめた場合だけ入れる）。";
     bool scoped = true;
     const std::string frame = in.value("frame", std::string());

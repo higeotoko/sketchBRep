@@ -83,7 +83,7 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen) {
   dialog.setWindowTitle(tr("基礎の配筋・人通口（告示1347号 第一）"));
   dialog.resize(900, 820);
   auto* layout = new QVBoxLayout(&dialog);
-  auto* notice = new QLabel(tr("基礎の鉄筋と人通口を入れます。値は図面・設計者の値を入れます（推測で埋めない）。\n"
+  auto* notice = new QLabel(tr("基礎の鉄筋と人通口を入れます。値は図面・設計者の値を入れます（推測では埋めません）。\n"
                                "照合は告示1347号 第一の数値との比較だけで、基礎の構造計算ではありません。令73・74・79条は参考として並べます。\n"
                                "人通口の補強は告示に決まりが無く、設計の選びとして描くだけです。"),
                             &dialog);

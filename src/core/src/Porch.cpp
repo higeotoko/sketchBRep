@@ -1346,7 +1346,7 @@ std::vector<PermitCheck> slopeLawChecks(const Document& document) {
            "公営住宅・共同住宅など条例の対象の建物では、整備基準を確かめる。";
       unsure = true;
     }
-    d += "\n出典：e-Gov 法令 API で 2026-12-09 に読んだ版（建築基準法施行令：令和8年政令第355号までの改正。バリアフリー法施行令：令和6年政令第221号までの改正）。";
+    d += "\n出典：e-Gov 法令検索 で 2026-12-09 に読んだ版（建築基準法施行令：令和8年政令第355号までの改正。バリアフリー法施行令：令和6年政令第221号までの改正）。";
     out.push_back({p.name + "（法令）", bad ? "規定外" : unsure ? "要確認" : "規定内", d, {p.id}, bad});
   }
   return out;

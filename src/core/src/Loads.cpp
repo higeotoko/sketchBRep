@@ -246,7 +246,7 @@ const LoadRow* loadTableRow(const std::string& id) {
 }
 
 std::string loadTableBasis() {
-  return "建築基準法施行令 第84条（固定荷重）・第85条（積載荷重）の表（e-Gov 法令 API、令和8年11月1日施行の版、2026-12-04 に確認）。"
+  return "建築基準法施行令 第84条（固定荷重）・第85条（積載荷重）の表（e-Gov 法令検索、令和8年11月1日施行の版、2026-12-04 に確認）。"
          "表の値は「数値に面積を乗じて計算することができる」値で、実況に応じた値（製品の重さなど）を出典つきで入れても良い";
 }
 
@@ -347,7 +347,7 @@ std::string leanToLoad(const Document& document, const std::optional<std::array<
     parts.push_back({{"part", what}, {"name", name}, {"unit_n_m2", unit}, {"area_m2", std::round(areaM2 * 100) / 100},
                      {"kn", std::round(unit * areaM2) / 1000}, {"basis", basis}});
   };
-  const std::string how = "ファイル › 構造・材料の入力 › 荷重 で、表の行か、値 N/㎡ と出典を入れます（AI では set_load_inputs）";
+  const std::string how = "申請 › 構造・材料の入力 › 荷重 で、表の行か、値 N/㎡ と出典を入れます（AI では set_load_inputs）";
   const std::string notIncluded = "入れていない物：桁・小屋梁などの横架材、建具（窓・戸）、断熱材、設備（太陽光パネルなど）、多雪区域の積雪荷重。"
                                   "開口の分は壁の面積から引いていません";
   if (!upperPlan) {

@@ -109,13 +109,15 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
   bold.setBold(true);
   summary->setFont(bold);
   layout->addWidget(summary);
-  auto* where = new QLabel(tr("送り先：%1（建築研究所の API、エネルギー消費性能計算プログラム（住宅版）Ver.3.11.0）").arg(energyHouseUrl()));
+  // Lane wording2 (U-05): the address on the tooltip (and in the window that asks before sending).
+  auto* where = new QLabel(tr("送り先：建築研究所の Web プログラム（エネルギー消費性能計算プログラム（住宅版）Ver.3.11.0）"));
+  where->setToolTip(energyHouseUrl());
   where->setObjectName(QStringLiteral("energyHouseWhere"));
   where->setWordWrap(true);
   layout->addWidget(where);
 
   auto* ways = new QHBoxLayout;
-  auto* apply = new QPushButton(tr("入れる"));
+  auto* apply = new QPushButton(tr("設備をモデルに入れる"));  // lane wording2 (U-14): what it puts in
   apply->setObjectName(QStringLiteral("energyHouseApply"));
   apply->setToolTip(tr("この窓で選んだ設備をモデルに入れます（1 回の元に戻す）"));
   auto* send = new QPushButton(tr("Web プログラムで計算する（送る）…"));
@@ -220,7 +222,7 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
 
   auto* credit = new QLabel(QString::fromUtf8(doc::energyWebCredit()) +
                             tr("\n「送る」で、床面積の区分・地域・外皮の値（外皮の Web プログラムの結果）と、ここで選んだ設備の値が、国の研究機関"
-                               "（建築研究所）の API のサーバーへ送られます。物件名・住所・人の名前は送りません。送った値の扱いは API の利用規約に"
+                               "（建築研究所）の API のサーバーへ送られます。工事名・住所・人の名前は送りません。送った値の扱いは API の利用規約に"
                                "書かれていません。自動では送りません（1 回ずつ）。"));
   credit->setObjectName(QStringLiteral("energyHouseCredit"));
   credit->setWordWrap(true);
@@ -381,7 +383,7 @@ void MainWindow::showEnergyHouseDialog(const QString& focusField) {
     if (!xml.complete()) return;
     QMessageBox ask(QMessageBox::Question, tr("Web プログラムへ送る"),
                     tr("次の値を国の Web プログラム（API）へ送ります。よいですか？\n\n送り先：%1\n送る物：床面積の区分・地域・外皮の値（外皮の Web "
-                       "プログラムの結果）・暖冷房・換気・給湯・照明・太陽光の選択。名前は「住宅」だけ（物件名・住所・人の名前は送らない）\n\n%2")
+                       "プログラムの結果）・暖冷房・換気・給湯・照明・太陽光の選択。名前は「住宅」だけ（工事名・住所・人の名前は送らない）\n\n%2")
                         .arg(energyHouseUrl())
                         .arg(QString::fromUtf8(doc::energyWebCredit())),
                     QMessageBox::NoButton, &dialog);

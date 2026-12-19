@@ -962,6 +962,14 @@ std::string levelLabel(const Document& document, const std::string& name);
 // Lane sectab (例題H の 2 回目の比べ 見2): a name the app gave by itself ("Wall 27", "Stair 1": an English kind and a number),
 // not to be written on the paper as if a reader knew it.
 bool isAppDefaultName(const std::string& name);
+// Lane wording2 (U-06 の残り): the app's own English names of older files said in Japanese where a person or the AI reads
+// them (「Wall 27」 → 「壁 27」, 「Roof 1」 → 「屋根 1」; the file keeps its name). Any other name as it is (a person's own).
+std::string shownName(const std::string& name);
+// Every such name in a text (the words of a sheet, a row of the checks), the rest as it is.
+std::string shownNames(const std::string& text);
+// The AI's name filter (query_objects "name"): `part` in the name as kept, as shown, or as the older English one
+// (「Wall」 finds 「壁 3」, 「壁」 finds 「Wall 27」).
+bool nameHas(const std::string& name, const std::string& part);
 // Lane sectab (例題H の 2 回目の比べ 見12): an area as the permit's papers write it, one rule for them all: m² to two decimals,
 // the rest cut off (小数第3位以下を切り捨て, as 熊本の作成例 0-1・0-5 write 69.14 for 69.146). Without " m²" when `unit` is false.
 std::string permitArea(double mm2, bool unit = true);

@@ -27,7 +27,7 @@ GroundLevelStudy groundLevelStudy(const Document& document) {
   GroundLevelStudy out;
   const auto& boundary = document.settings().siteBoundary;
   if (!boundary || !boundary->ground) {
-    out.problem = "建物の接地外周と測点の高さが未入力です（敷地・配置図 → 建物の接地外周・高さ）";
+    out.problem = "建物の接地外周と測点の高さが未入力です（申請 › 敷地・配置図 › 建物の接地外周・高さ）";
     return out;
   }
   const SiteGround& ground = *boundary->ground;

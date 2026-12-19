@@ -44,7 +44,7 @@ inline constexpr const char* kOverlayGuide = "余裕の目安（基準を満た�
 
 struct OverlayLegendRow {
   std::string grade;  // ample / low / short / unknown; permit: 未入力 / 要確認 / 規定外
-  std::string words;  // 「余裕あり（必要÷今 ≦ 0.90）」
+  std::string words;  // 「余裕あり（必要÷存在 ≦ 0.90）」
   std::array<int, 3> rgb{};
 };
 

@@ -1,5 +1,5 @@
 // docs/lanes/fence.md: the site's fences (塀) on the screen. Draw a line (or lines) on the site with the line tool, select
-// them and open 敷地 > 塀を描く (or the 塀 row of stage 1): each selected line becomes a new fence. Pick a fence in the list
+// them and open 申請 > 敷地・配置図 > 塀を描く (or the 塀 row of stage 1): each selected line becomes a new fence. Pick a fence in the list
 // and choose its structure, status and heights (and, for a block fence, thickness, buttresses, bars and footing) below;
 // the comparison with 令第62条の8 / 令第61条 shows as the values are typed. Kept with Modeler::setSiteFences (one undo
 // step); the AI does the same with set_site_fences.

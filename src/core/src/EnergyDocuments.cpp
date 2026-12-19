@@ -144,7 +144,7 @@ EnergyDocumentReview energyDocumentReview(const Document& document, const Drawin
   for (const auto& e : equipment)
     if (e.kind != "water_saving" && e.location.empty() && equipmentLocationGuess(document, e.kind) == "未入力")
       unplaced.push_back(e.name);
-  const std::string placeFix = equipment.empty() ? "設備の機器を入れる（敷地 › 設備の機器...）"
+  const std::string placeFix = equipment.empty() ? "設備の機器を入れる（省エネ › 設備の機器...）"
                                                  : "機器表に位置を入れる（" + joined(unplaced) + "。設備の機器... の「位置」）";
 
   // --- （い）項 ---
@@ -156,19 +156,19 @@ EnergyDocumentReview energyDocumentReview(const Document& document, const Drawin
   {
     EnergyDocumentRow& r = add("（い）", "付近見取図", "方位、道路及び目標となる地物");
     bySheets(r, {"付近見取図", "附近見取図"}, {}, vicinityMapOf(document).has_value(),
-             "付近見取図の位置を入れる（敷地 › 付近見取図の位置）", "付近見取図の紙を図面一式に入れる");
+             "付近見取図の位置を入れる（申請 › 敷地・配置図 › 付近見取図の位置）", "付近見取図の紙を図面一式に入れる");
     r.action = "vicinity";
     r.command = "set_vicinity_map";
   }
   {
     EnergyDocumentRow& r = add("（い）", "配置図", "縮尺及び方位");
-    bySheets(r, {"配置図"}, {"耐力壁"}, north, "敷地の北を入れる（敷地 › 北）", "配置図の紙を図面一式に入れる");
+    bySheets(r, {"配置図"}, {"耐力壁"}, north, "敷地の北を入れる（申請 › 敷地・配置図 › 敷地の真北）", "配置図の紙を図面一式に入れる");
     r.action = "north";
     r.command = "set_site_north";
   }
   {
     EnergyDocumentRow& r = add("（い）", "配置図", "敷地境界線、敷地内における建築物の位置及び申請に係る建築物と他の建築物との別");
-    bySheets(r, {"配置図"}, {"耐力壁"}, site, "敷地境界を入れる（敷地 › 敷地境界）", "配置図の紙を図面一式に入れる");
+    bySheets(r, {"配置図"}, {"耐力壁"}, site, "敷地境界を入れる（申請 › 敷地・配置図 › 選んだ輪郭を敷地境界にする）", "配置図の紙を図面一式に入れる");
     r.action = "site";
     r.command = "set_site_boundary";
   }
@@ -214,7 +214,7 @@ EnergyDocumentReview energyDocumentReview(const Document& document, const Drawin
   }
   {
     EnergyDocumentRow& r = add("（い）", "各階平面図", "縮尺及び方位");
-    bySheets(r, {"平面図"}, {"断熱範囲", "耐力壁", "金物"}, north, "敷地の北を入れる（敷地 › 北）", "平面図の紙を図面一式に入れる");
+    bySheets(r, {"平面図"}, {"断熱範囲", "耐力壁", "金物"}, north, "敷地の北を入れる（申請 › 敷地・配置図 › 敷地の真北）", "平面図の紙を図面一式に入れる");
     r.action = "north";
     r.command = "set_site_north";
   }

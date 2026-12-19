@@ -6,6 +6,7 @@
 #include <QObject>
 
 #include "sbr/doc/Document.h"
+#include "sbr/doc/Schedules.h"
 
 namespace sbr::app {
 
@@ -15,7 +16,7 @@ QString listName(const doc::Document& document, const doc::Object& o) {
   if (kind != o.attributes.end() && kind->second == "room")
     if (const auto* note = std::get_if<doc::TextNote>(&o.recipe.base); note && !note->text.empty())
       return QString::fromStdString(note->text);
-  return QString::fromStdString(o.name);
+  return QString::fromStdString(doc::shownName(o.name));  // lane wording2: 「Wall 27」 of an older file as 「壁 27」
 }
 
 QString openingLabel(std::size_t index, const std::string& mark) {

@@ -6,7 +6,7 @@
 // （ろ）), whether the drawing set shows what the row says is to be shown (明示すべき事項), and if not, what to give and where.
 // What is found or missing only: nothing here judges the plan, and the 判定機関 decides. Nothing is sent anywhere.
 //
-// Source: 施行規則（平成28年国土交通省令第5号）第3条 (e-Gov 法令 API v2, 版 428M60000800005_20250401_506M60000800111,
+// Source: 施行規則（平成28年国土交通省令第5号）第3条 (e-Gov 法令検索 v2, 版 428M60000800005_20250401_506M60000800111,
 // 令和7年4月1日施行の版, read by the research lane on 2026-12-02 and again on 2026-12-03). 第3条第2項: a matter shown on
 // another of the documents need not be shown again (so the 機器表's 位置 stands for the plans' and elevations').
 

@@ -7,7 +7,7 @@
 #include <cmath>
 #include <cstdio>
 
-// Lane smallfix7 (docs/lanes/smallfix7.md). The articles as read on e-Gov 法令 API (2026-12-08):
+// Lane smallfix7 (docs/lanes/smallfix7.md). The articles as read on e-Gov 法令検索 (2026-12-08):
 //   建築基準法 325AC0000000201_20261124_508AC0000000023 第6条第1項・第6条の4第1項
 //   建築基準法施行令 325CO0000000338_20261124_508CO0000000355 第10条
 //   建築基準法施行規則 325M50004000040_20261101_508M60000800085 第1条の3 第1項 表一・表二、第5項 第2号 表二
@@ -26,7 +26,7 @@ namespace {
 
 constexpr const char* kCitation =
     "建築基準法 第6条第1項第3号・第6条の4第1項第3号、令第10条第3号・第4号、施行規則 第1条の3 第5項第2号 表二"
-    "（e-Gov 法令 API、2026-12-08 取得。法 325AC0000000201_20261124_508AC0000000023、令 "
+    "（e-Gov 法令検索、2026-12-08 取得。法 325AC0000000201_20261124_508AC0000000023、令 "
     "325CO0000000338_20261124_508CO0000000355、規則 325M50004000040_20261101_508M60000800085）";
 
 bool contains(const std::string& s, const std::string& part) { return s.find(part) != std::string::npos; }

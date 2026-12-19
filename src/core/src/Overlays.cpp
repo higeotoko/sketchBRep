@@ -57,13 +57,13 @@ double number(const json& j, const char* key, double fallback = -1.0) {
 }
 
 std::vector<OverlayLegendRow> marginLegend(double lowFrom) {
-  return {{"ample", "余裕あり（必要÷今 ≦ " + fixed(lowFrom) + "）", overlayColor("ample")},
-          {"low", "少ない（" + fixed(lowFrom) + " ＜ 必要÷今 ≦ 1.00）", overlayColor("low")},
-          {"short", "足りない（必要÷今 ＞ 1.00）", overlayColor("short")},
+  return {{"ample", "余裕あり（必要÷存在 ≦ " + fixed(lowFrom) + "）", overlayColor("ample")},
+          {"low", "少ない（" + fixed(lowFrom) + " ＜ 必要÷存在 ≦ 1.00）", overlayColor("low")},
+          {"short", "足りない（必要÷存在 ＞ 1.00）", overlayColor("short")},
           {"unknown", "入力不足（出せない：理由は一覧）", overlayColor("unknown")}};
 }
 std::string marginThresholds(double lowFrom) {
-  return "使用率＝必要÷今。" + fixed(lowFrom) + " 以下：余裕あり、" + fixed(lowFrom) + " を超え 1.00 以下：少ない、1.00 を超える：足りない、"
+  return "使用率＝必要÷存在。" + fixed(lowFrom) + " 以下：余裕あり、" + fixed(lowFrom) + " を超え 1.00 以下：少ない、1.00 を超える：足りない、"
          "出せない：入力不足。しきい値 " + fixed(lowFrom) + " は画面で変えられます（計算は変わりません）";
 }
 

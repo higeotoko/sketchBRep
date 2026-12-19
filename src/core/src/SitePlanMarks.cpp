@@ -174,7 +174,7 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
     onTier({uv(a), uv(b), offset(mid, out * T::sideOut * sp), grouped(length)}, -1);
     all.Add(mid.Translated(out * (T::sideOut + 3.0) * sp));
   }
-  notes.push_back("敷地の辺の長さ：敷地境界（指定輪郭）の各辺" + (roadSides.empty() ? std::string() : "（道路側の辺は敷地の内側に書いた）"));
+  notes.push_back("敷地の辺の長さ：敷地境界の各辺" + (roadSides.empty() ? std::string() : "（道路側の辺は敷地の内側に書いた）"));
 
   // 2. From each boundary line (a 2項 road narrower than 4 m: its setback line) to the nearest wall line (壁芯).
   {

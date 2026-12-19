@@ -5,7 +5,7 @@
 //   and the upper half of its walls (軸組 + both finishes);
 // - a steel floor post's load (鋼製束 1 本の負担): (the floor's fixed load + the 床ばり row for the 大引 + the live
 //   load) x the area it holds up, compared with the product's long-term allowable load when its source gives one.
-// The table's values are the article's text only (e-Gov 法令 API, the revision in force from 令和8年11月1日, read
+// The table's values are the article's text only (e-Gov 法令検索, the revision in force from 令和8年11月1日, read
 // 2026-12-04): never a value the text does not give. A part whose row cannot be told from the model is not guessed:
 // it stays without a value, the sum is not made, and what is missing is named.
 #pragma once

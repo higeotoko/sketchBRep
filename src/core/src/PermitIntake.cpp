@@ -338,7 +338,7 @@ IntakeReview intakeReview(const Document& document, const DrawingSet* set, const
         } else if (!reviewed) {
           line.basis = "計画概要の省エネ計画の提出が「提出済」でない";
         } else if (method.empty() || !region->energyReviewDetached.count(method)) {
-          line.basis = "省エネの適用ルート（仕様基準・性能基準）が未入力（敷地 › 省エネの適用ルート・地域）";
+          line.basis = "省エネの適用ルート（仕様基準・性能基準）が未入力（省エネ › 省エネの適用ルート・地域）";
         } else {
           const auto [under, over] = region->energyReviewDetached.at(method);
           const bool large = fee.area >= region->energyReviewEdgeM2 - 1e-9;

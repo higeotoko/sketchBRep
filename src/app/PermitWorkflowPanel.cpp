@@ -159,14 +159,14 @@ void PermitWorkflowPanel::Reading::readSiteChecks() {
   const auto review = translated("要再照合");
   const auto entered = translated("入力済み");
   const auto boundaryHelp = translated("敷地の閉じた折れ線か水平面を1つ選んで登録します。");
-  const auto boundaryEdit = translated("選択した輪郭を登録");
+  const auto boundaryEdit = translated("選んだ輪郭を敷地境界にする");
   const auto geometry = site ? document_.siteBoundaryGeometry(site->outline) :
       Result<doc::SiteBoundaryGeometry>::failure({});
   canPreview_ = geometry.ok();
   if (site) {
     if (geometry) {
       rows_.push_back({translated("敷地境界"), entered,
-          translated("指定輪郭 %1 m²\n確認資料 %2")
+          translated("敷地境界 %1 m²\n確認資料 %2")
               .arg(QString::number(geometry->areaMm2 / 1e6, 'f', 3), QString::fromStdString(site->source)),
           boundaryEdit, Action::Boundary});
     } else {

@@ -61,6 +61,8 @@
 
 #include <Standard_Failure.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
 #include <QAction>
 #include <QClipboard>
 #include <QCoreApplication>
@@ -425,7 +427,7 @@ void MainWindow::buildUi() {
   connect(materialsPanel_, &MaterialsPanel::deleteRequested, this, [this](const std::string& id) {
     const doc::Material* m = modeler_.document().findMaterial(id);
     if (!m) return;
-    if (QMessageBox::question(this, tr("素材を削除"),
+    if (QMessageBox::question(this, tr("マテリアルを削除"),
                               tr("「%1」を削除しますか？使っている面・部材は継承に戻ります（元に戻すで復元できます）")
                                   .arg(QString::fromStdString(m->name))) != QMessageBox::Yes) {
       return;
@@ -494,9 +496,9 @@ void MainWindow::buildUi() {
       {tr("3D"), std::nullopt},
       {tr("平面"), Viewport::StandardView::Top},
       {tr("正面"), Viewport::StandardView::Front},
-      {tr("右"), Viewport::StandardView::Right},
+      {tr("右側面"), Viewport::StandardView::Right},  // lane wording2 (U-07): as the menu 平面・立面モード says them
       {tr("背面"), Viewport::StandardView::Back},
-      {tr("左"), Viewport::StandardView::Left}};
+      {tr("左側面"), Viewport::StandardView::Left}};
   std::vector<QToolButton*> viewBarButtons;
   for (const auto& [label, v] : viewButtons) {
     auto* b = new QToolButton(viewBar);
@@ -728,7 +730,7 @@ void MainWindow::buildUi() {
   connect(panel_, &PropertiesPanel::renameRequested, this,
           [this](const doc::ObjectId& id, const QString& name) {
             const doc::Object* o = modeler_.document().find(id);
-            if (!o || o->name == utf8(name)) return;
+            if (!o || o->name == utf8(name) || doc::shownName(o->name) == utf8(name)) return;  // lane wording2: as shown
             QTimer::singleShot(0, this, [this, id, name] { modeler_.rename(id, utf8(name)); });
           });
   connect(panel_, &PropertiesPanel::annotationTextEdited, this, [this](const doc::ObjectId& id, const QString& text) {
@@ -1716,7 +1718,7 @@ void MainWindow::buildMenus() {
   }
   addDrawingSetMenu(file);  // lane drawhub: 図面一式... (the one door of the drawing set: its preview; DrawingSetMenu.cpp)
   auto* site = file->addMenu(tr("敷地・配置図"));
-  site->addAction(tr("選択した輪郭を敷地境界に指定..."), this, [this] {
+  site->addAction(tr("選んだ輪郭を敷地境界にする..."), this, [this] {
     if (selection_.size() != 1) {
       reportError(tr("敷地の閉じた折れ線か水平面を1つ選びます"));
       return;
@@ -1830,7 +1832,7 @@ void MainWindow::buildMenus() {
   // Lane drawhub: 配置図をプレビュー is in the preview of ファイル › 図面一式... › 1 枚ずつの図面 (showSitePlanAction).
   file->addAction(tr("申請図の工程..."), this, &MainWindow::showPermitWorkflow)
       ->setObjectName(QStringLiteral("permitWorkflowAction"));
-  file->addAction(tr("構造・材料の入力（使用構造材料・内装材・地盤・構造の仕様）..."), this, [this] { showStructureInputsDialog(); })
+  file->addAction(tr("構造・材料の入力（材料・内装・地盤・構造と防火の仕様・金物・鋼製束・荷重・梁の材）..."), this, [this] { showStructureInputsDialog(); })
       ->setObjectName(QStringLiteral("structureInputsAction"));  // docs/367
   // Lane drawhub: the drawing set's PDF, paper, scales, sections, pens and 矩計・展開 are in the preview (ファイル › 図面一式...).
   file->addAction(tr("DWG 変換ソフトの設定..."), this, &MainWindow::configureDwgConverter);
@@ -2113,7 +2115,7 @@ void MainWindow::buildMenus() {
   };
   const ViewEntry views[] = {
       {tr("アイソメ"), "F2", Viewport::StandardView::Iso},
-      {tr("平面 (上)"), "F3", Viewport::StandardView::Top},
+      {tr("上"), "F3", Viewport::StandardView::Top},  // lane wording2 (U-07): 「平面」 is the mode (parallel, fixed)
       {tr("正面"), "F4", Viewport::StandardView::Front},
       {tr("右側面"), "F5", Viewport::StandardView::Right},
       {tr("背面"), "F6", Viewport::StandardView::Back},
@@ -2298,7 +2300,7 @@ void MainWindow::buildMenus() {
       {tr("矩形"), QStringLiteral("R"), ToolId::Rectangle, CursorKind::Rectangle},
       {tr("回転矩形"), QStringLiteral("Shift+R"), ToolId::RotatedRectangle, CursorKind::RotatedRectangle},
       {tr("壁"), QStringLiteral("W"), ToolId::Wall, CursorKind::Wall},
-      {tr("スラブ"), QStringLiteral("Shift+W"), ToolId::Slab, CursorKind::Slab},
+      {tr("床"), QStringLiteral("Shift+W"), ToolId::Slab, CursorKind::Slab},
       {tr("開口"), QStringLiteral("O"), ToolId::Opening, CursorKind::Opening},
       {tr("部材"), QStringLiteral("I"), ToolId::Member, CursorKind::Member},
       {tr("円"), QStringLiteral("C"), ToolId::Circle, CursorKind::Circle},
@@ -2543,11 +2545,11 @@ void MainWindow::buildMenus() {
     connect(a, &QAction::triggered, this, [this, entry = entry] { startMember(entry); });
   }
   tools->addAction(tr("開口を等間隔に配置..."), this, &MainWindow::showOpeningsDialog);
-  QMenu* settingsMenu = tools->addMenu(tr("設定（壁・部材・スラブ・開口）"));
+  QMenu* settingsMenu = tools->addMenu(tr("設定（壁・部材・床・開口）"));
   settingsMenu->setObjectName(QStringLiteral("toolSettingsMenu"));
   settingsMenu->addAction(tr("壁の設定..."), this, &MainWindow::showWallSettingsDialog);
   settingsMenu->addAction(tr("部材の設定..."), this, &MainWindow::showMemberSettingsDialog);
-  settingsMenu->addAction(tr("スラブの設定..."), this, &MainWindow::showSlabSettingsDialog);
+  settingsMenu->addAction(tr("床の設定..."), this, &MainWindow::showSlabSettingsDialog);
   settingsMenu->addAction(tr("開口の設定..."), this, &MainWindow::showOpeningSettingsDialog);
   settingsMenu->addAction(tr("床・屋根の種類（登録・層）..."), this, &MainWindow::showElementTypesDialog)
       ->setObjectName(QStringLiteral("elementTypesAction"));
@@ -2626,16 +2628,65 @@ void MainWindow::buildMenus() {
     QMessageBox::information(
         this, tr("AI 連携"),
         // Lane persona1b (U-20): what each switch of this menu allows, as they are now.
-        tr("「外部 AI からの操作を許可」を ON にすると、このパソコン上の AI クライアント（Claude など）が "
+        tr("「外部 AI からの操作を許可」に印を付けると、このパソコン上の AI クライアント（Claude など）が "
            "モデルを操作できます。<br><br>"
            "・AI の操作も画面と同じ道で行われ、形のチェック・失敗した時の取り消し・元に戻す（Ctrl+Z）が効きます<br>"
-           "・「この PC の AI にファイル操作と画面操作を許す」が ON（初めは ON）の時は、ファイルを開く・保存・書き出しと、"
+           "・「この PC の AI にファイル操作と画面操作を許す」に印がある時（初めは印あり）は、ファイルを開く・保存・書き出しと、"
            "メニュー・窓の操作（入力・ボタン）もできます。AI が開いたファイルは窓の題に出ます<br>"
-           "・それが OFF の時、AI はファイルを開く・上書き保存・書き出しはできません。"
-           "「AI に別名保存を許可」が ON の時だけ、新しい名前の .sbr ファイルに写しを保存できます（すでにあるファイルには書きません）<br>"
+           "・その印が無い時、AI はファイルを開く・上書き保存・書き出しはできません。"
+           "「AI に別名保存を許可」に印がある時だけ、新しい名前の .sbr ファイルに写しを保存できます（すでにあるファイルには書きません）<br>"
            "・通常のMCP接続は同じユーザーのローカルプロセスのみです。リモートMCP接続を開始した場合は専用URLからも操作できます<br><br>"
-           "AIクライアントは利用者が選べます。特定のAIモデルや有料AI API、OpenAI APIキーは必須ではありません。<br>設定: ローカルMCPは sbr_mcp を各クライアントの手順で登録し、外部クライアントは「リモートMCP接続...」を使います。操作の可否はサービス・プラン・環境に依存します。"));
+           "AIクライアントは利用者が選べます。特定の AI や有料の AI の契約は要りません。<br>つなぎ方: この PC の AI には「MCP 設定をコピー」で写した設定を AI の設定に貼ります。ほかの所の AI は「リモートMCP接続...」を使います。操作の可否はサービス・プラン・環境に依存します。"));
   });
+
+  // Lane wording2 (U-09, docs/406 その 9「全部おすすめで」): the permit's menus on the bar in the order of 申請図の工程 (they
+  // were under ファイル › 敷地・配置図, 27 items with the energy ones), and the solid and surface operations as one menu at
+  // the back. The same actions moved (their object names, shortcuts and the AI's ui_trigger by name keep working).
+  {
+    const auto actionOf = [](QMenu* menu, const char* start) -> QAction* {
+      for (QAction* a : menu->actions())
+        if (a->text().startsWith(QString::fromUtf8(start))) return a;
+      return nullptr;
+    };
+    const auto move = [](QMenu* from, QAction* a, QMenu* to) {
+      if (!a) return;
+      from->removeAction(a);
+      to->addAction(a);
+    };
+    auto* permit = new QMenu(tr("申請(&P)"), this);
+    permit->setObjectName(QStringLiteral("permitMenu"));
+    move(file, actionOf(file, "申請図の工程"), permit);
+    permit->addSeparator();
+    QMenu* siteMenu = permit->addMenu(tr("敷地・配置図"));
+    siteMenu->setObjectName(QStringLiteral("siteMenu"));
+    for (const char* t : {"選んだ輪郭を敷地境界にする", "敷地境界の指定を解除", "道路・接道情報", "道路情報の指定を解除", "用途地域の区分",
+                          "高さ制限の条件", "敷地の条例の条件", "地区計画・建築協定", "建物の接地外周・高さ", "接地外周の指定を解除",
+                          "付近見取図の位置", "配置図の排水・擁壁", "塀を描く（選んだ線から）", "塀を描く（敷地でクリック）"})
+      move(site, actionOf(site, t), siteMenu);
+    move(view, siteNorthMenu->menuAction(), siteMenu);  // 敷地の真北 was under 表示
+    permit->addSeparator();
+    move(site, actionOf(site, "防火区画・開口部の確認"), permit);
+    move(site, actionOf(site, "延焼ライン・防火設備の確認"), permit);
+    move(file, actionOf(file, "構造・材料の入力"), permit);
+    permit->addSeparator();
+    for (const char* t : {"計画概要の項目", "確認申請のWord様式", "提出図書を照合"}) move(site, actionOf(site, t), permit);
+    auto* energy = new QMenu(tr("省エネ(&N)"), this);
+    energy->setObjectName(QStringLiteral("energyMenu"));
+    for (const char* t : {"省エネの適用ルート・地域", "外皮の入力表", "省エネの Web プログラムで計算", "設備の機器", "一次エネの設備と計算",
+                          "省エネ適判の図書の照合"})
+      move(site, actionOf(site, t), energy);
+    if (site->actions().isEmpty()) file->removeAction(site->menuAction());  // every item has its place now
+    auto* modeling = new QMenu(tr("モデリング(&M)"), this);
+    modeling->setObjectName(QStringLiteral("modelingMenu"));
+    for (QAction* a : solid->actions()) move(solid, a, modeling);
+    modeling->addSection(tr("曲面"));
+    for (QAction* a : freeform->actions()) move(freeform, a, modeling);
+    menuBar()->removeAction(solid->menuAction());
+    menuBar()->removeAction(freeform->menuAction());
+    menuBar()->insertMenu(ai->menuAction(), permit);
+    menuBar()->insertMenu(ai->menuAction(), energy);
+    menuBar()->insertMenu(ai->menuAction(), modeling);
+  }
 
   QMenu* help = menuBar()->addMenu(tr("ヘルプ(&H)"));
   help->addAction(tr("操作方法・ヘルプ"), QKeySequence(QKeySequence::HelpContents), this, [this] { showHelp(); })
@@ -3219,8 +3270,10 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
   timber->setPopupMode(QToolButton::InstantPopup);
   auto* timberMenu = new QMenu(timber);
   timberMenu->setObjectName(QStringLiteral("architectureTimberMenu"));
-  for (const char* name : {"timberFrameAction", "foundationAction", "foundationMatAction", "foundationPadsAction", "foundationPilesAction", "foundationSupportsAction", "wallsToSillAction", "frameCheckAction", "structureDiagnosticsAction", "wallBaysAction", "wallFrameAction", "bearingWallAction", "wallQuantityAction", "takeOffAction"})
-    timberMenu->addAction(findChild<QAction*>(QLatin1String(name)));
+  // Lane wording2 (U-09): in groups, as the menu 木造・基礎 are (架構 / 基礎 / 確かめ / 壁量・耐力壁 / 拾い出し).
+  for (const char* name : {"timberFrameAction", "", "foundationAction", "foundationMatAction", "foundationPadsAction", "foundationPilesAction", "foundationSupportsAction", "wallsToSillAction", "", "frameCheckAction", "structureDiagnosticsAction", "", "wallBaysAction", "wallFrameAction", "bearingWallAction", "wallQuantityAction", "", "takeOffAction"})
+    if (*name) timberMenu->addAction(findChild<QAction*>(QLatin1String(name)));
+    else timberMenu->addSeparator();
   timber->setMenu(timberMenu);
   bar->addWidget(timber);
   bar->addSeparator();
@@ -3437,8 +3490,8 @@ void MainWindow::showPlanAt(double elevation, const QString& name) {
   viewport_->setWorkOffset(elevation, name);
   viewport_->setFocus();
   setStatus((hideBelowPlan_
-                 ? tr("%1 の高さ %2 で描きます（FL+1100 より上と、下の階は隠しています。「3D」で戻ります）。壁・スラブ・柱・土台を選んで配置できます")
-                 : tr("%1 の高さ %2 で描きます（FL+1100 より上は隠しています。「3D」で戻ります）。壁・スラブ・柱・土台を選んで配置できます"))
+                 ? tr("%1 の高さ %2 で描きます（FL+1100 より上と、下の階は隠しています。「3D」で戻ります）。壁・床・柱・土台を選んで配置できます")
+                 : tr("%1 の高さ %2 で描きます（FL+1100 より上は隠しています。「3D」で戻ります）。壁・床・柱・土台を選んで配置できます"))
                   .arg(name, QString::fromStdString(units::formatLength(elevation, 0))));
 }
 
@@ -4292,7 +4345,7 @@ void MainWindow::buildAiBridge() {
               // docs/254: a person's actions done by the AI (ui_*) and reads leave the tool's own words
               // in the status bar (they were covered by "AI: ui_type" and the like).
               if (effect == api::CommandApi::Effect::Read || command.startsWith(QStringLiteral("ui_"))) return;
-              setTransientStatus(tr("AI: %1").arg(command), 6000);  // lane persona1b (U-13): not left behind
+              setTransientStatus(tr("AI が操作しました（%1）").arg(command), 6000);  // lane wording2 (U-05): in words  // lane persona1b (U-13): not left behind
             } else {
               // Lane persona1b (U-05・U-13): in words, short-lived; the program's message (English) on the tooltip only.
               setTransientStatus(tr("AI の操作が 1 つ通りませんでした（画面とモデルは変わっていません）"), 8000,
@@ -4690,7 +4743,7 @@ void MainWindow::enterGroup(const doc::ObjectId& id) {
     // Make the scope visible: every instance changes (spec 07 §6.2).
     const int count = modeler_.instanceCount(node->editingDefinition) + 1;
     QString text = tr("コンポーネント編集中: %1（終了すると %2 個すべてに反映 / Esc・空白ダブルクリックで終了）")
-                       .arg(QString::fromStdString(g->name))
+                       .arg(QString::fromStdString(doc::shownName(g->name)))
                        .arg(count);
     // The definition is edited as stored; this placement's own settings come back afterwards.
     if (!node->editingOverrides.empty() || node->editingMirrored) {
@@ -4699,7 +4752,7 @@ void MainWindow::enterGroup(const doc::ObjectId& id) {
     contextLabel_->setText(text);
     contextLabel_->setStyleSheet(statusChipStyle(StatusChip::ComponentEdit));
   } else {
-    contextLabel_->setText(tr("グループ編集中: %1（Esc・空白ダブルクリックで終了）").arg(QString::fromStdString(g->name)));
+    contextLabel_->setText(tr("グループ編集中: %1（Esc・空白ダブルクリックで終了）").arg(QString::fromStdString(doc::shownName(g->name))));
     contextLabel_->setStyleSheet(statusChipStyle(StatusChip::GroupEdit));
   }
   contextLabel_->setToolTip(tr("選択ツールで空白をダブルクリック、または Esc で編集終了。作図中のダブルクリックは作図の確定です。"));
@@ -4868,6 +4921,23 @@ void MainWindow::refreshPanels() {
                                                       : std::nullopt);
   }
   panel_->refresh(modeler_, selection_, elementSummary(), selectedOpening());
+  // Lane wording2 (U-12, persona_4): the room picked in a plan shows its area (its name alone turned light blue).
+  {
+    TopoDS_Shape area;
+    if (viewport_->planCut() && selection_.size() == 1)
+      for (const doc::RoomInfo& room : doc::Modeler::roomsIn(modeler_.document())) {
+        if (room.id != selection_.front()) continue;
+        const std::vector<gp_Pnt>& outline = room.innerKnown && room.inner.size() >= 3 ? room.inner : room.centre;
+        if (outline.size() < 3) break;
+        BRepBuilderAPI_MakePolygon polygon;
+        for (const gp_Pnt& p : outline) polygon.Add(gp_Pnt(p.X(), p.Y(), room.at.Z() + 5.0));
+        polygon.Close();
+        if (polygon.IsDone())
+          if (BRepBuilderAPI_MakeFace face(polygon.Wire(), true); face.IsDone()) area = face.Shape();
+        break;
+      }
+    if (!area.IsNull() || viewport_->selectedRoomAreaShown()) viewport_->setSelectedRoomArea(area);
+  }
   const auto& h = modeler_.history();
   undoAction_->setEnabled(h.canUndo());
   redoAction_->setEnabled(h.canRedo());
@@ -5099,7 +5169,7 @@ void MainWindow::showLevelsEditDialog() {
   row->addStretch();
   layout->addLayout(row);
   layout->addWidget(new QLabel(tr("高さは地面（Z=0）から。単位 m も可。立面では横の一点鎖線で出て、吸着できます。\n"
-                                  "平面の「作業面 ▾」から、そのレベルの高さで描けます。\n"
+                                  "ツールバーの「平面で描く」でレベルを選ぶと、そのレベルの高さで描けます。\n"
                                   "階として数えるのは、名前が「FL」で終わるレベル（1FL・2FL）だけです。"
                                   "平屋の屋根の載る高さは「軒高」「桁上」などの名前にします"),
                                &dialog));
@@ -5861,7 +5931,7 @@ QComboBox* typeChooser(QDialog* dialog, const doc::Modeler& m, const std::string
     if (t.part == part) box->addItem(QString::fromStdString(t.name), QString::fromStdString(t.name));
   box->setCurrentIndex(std::max(0, box->findData(QString::fromStdString(current))));
   box->setEnabled(box->count() > 1);
-  box->setToolTip(box->count() > 1 ? QObject::tr("登録した種類（docs/149）で描きます。描いた物にその種類名が付き、登録した値になります")
+  box->setToolTip(box->count() > 1 ? QObject::tr("登録した種類で描きます。描いた物にその種類名が付き、登録した値になります")
                                    : QObject::tr("登録した種類がありません（床・屋根を選んで、プロパティの「…を登録する」で登録できます）"));
   return box;
 }
@@ -5875,7 +5945,7 @@ std::optional<doc::Modeler::ElementTypeDefinition> typeNamed(const doc::Modeler&
 void MainWindow::showSlabSettingsDialog() {
   QDialog dialog(this);
   dialog.setObjectName(QStringLiteral("slabSettingsDialog"));
-  dialog.setWindowTitle(tr("スラブの設定"));
+  dialog.setWindowTitle(tr("床の設定"));
   auto* form = new QFormLayout(&dialog);
   auto* chooser = typeChooser(&dialog, modeler_, "floor", slabTool_->typeName());
   auto* thickness = new QLineEdit(QString::fromStdString(units::formatLength(slabTool_->thickness(), 0)), &dialog);
@@ -6083,10 +6153,10 @@ bool MainWindow::applyPresetPicture(const std::string& id, int index, bool repla
 void MainWindow::editMaterialDialog(const std::string& id) {
   const doc::Material* current = modeler_.document().findMaterial(id);
   QDialog dialog(this);
-  dialog.setWindowTitle(current ? tr("素材を変更") : tr("新しい素材"));
+  dialog.setWindowTitle(current ? tr("マテリアルを変更") : tr("新しいマテリアル"));
   auto* form = new QFormLayout(&dialog);
   auto* name = new QLineEdit(current ? QString::fromStdString(current->name)
-                                     : tr("素材 %1").arg(modeler_.document().materials().size() + 1),
+                                     : tr("マテリアル %1").arg(modeler_.document().materials().size() + 1),
                              &dialog);
   QColor color = current ? QColor::fromRgbF(current->color.r, current->color.g, current->color.b) : QColor(200, 170, 130);
   auto* pick = new QPushButton(&dialog);
@@ -6096,7 +6166,7 @@ void MainWindow::editMaterialDialog(const std::string& id) {
   };
   showColor();
   connect(pick, &QPushButton::clicked, &dialog, [&] {
-    const QColor chosen = QColorDialog::getColor(color, &dialog, tr("素材の色"));
+    const QColor chosen = QColorDialog::getColor(color, &dialog, tr("マテリアルの色"));
     if (chosen.isValid()) color = chosen;
     showColor();
   });
@@ -6145,7 +6215,7 @@ bool MainWindow::setMaterialTexture(const std::string& id, const QString& path) 
 
 bool MainWindow::applyMaterialToSelection(const std::string& id) {
   if (selection_.empty()) {
-    reportError(tr("素材を割り当てる部材（または面）を選びます"));
+    reportError(tr("マテリアルを割り当てる部材（または面）を選びます"));
     return false;
   }
   // Faces selected: those faces; otherwise the selected objects as a whole.
@@ -6975,7 +7045,7 @@ void MainWindow::showStairSettingsDialog() {
   style->addItem(tr("踏板だけ"), QStringLiteral("boards"));
   style->setCurrentIndex(std::max(0, style->findData(QString::fromStdString(current.style))));
   auto* thickness = field(current.thickness, "stairToolThickness");
-  auto* open = new QCheckBox(tr("上の床（スラブ）に開口をあける"), &dialog);
+  auto* open = new QCheckBox(tr("上の床に開口をあける"), &dialog);
   open->setObjectName(QStringLiteral("stairToolOpenFloor"));
   open->setChecked(current.openFloor);
   // docs/143: a spiral stair drawn by its centre and foot.
@@ -7385,7 +7455,7 @@ void MainWindow::showSchedulesDialog() {
     auto* page = new QWidget;
     auto* box = new QVBoxLayout(page);
     auto* table = makeTable("areaTable", {tr("階"), tr("壁で囲まれた面積（壁芯）㎡"), tr("室の数"), tr("室のない閉じた所"), tr("室の合計（壁芯）㎡"),
-                                          tr("室の合計（内法）㎡"), tr("床スラブ ㎡"), tr("法の床面積")},
+                                          tr("室の合計（内法）㎡"), tr("床の部材 ㎡"), tr("法の床面積")},
                             static_cast<int>(areas.rows.size()) + 3);
     for (int row = 0; row < static_cast<int>(areas.rows.size()); ++row) {
       const doc::AreaRow& r = areas.rows[static_cast<std::size_t>(row)];
@@ -8054,7 +8124,7 @@ QMenu* MainWindow::buildContextMenu(const QPoint& pos) {
     if (ids.size() >= 2) {
       const doc::Object* host = document.find(ids.front());
       QAction* follow = menu->addAction(
-          tr("最初に選んだ「%1」に追従させる").arg(host ? QString::fromStdString(host->name) : QString()), this, [this] {
+          tr("最初に選んだ「%1」に追従させる").arg(host ? QString::fromStdString(doc::shownName(host->name)) : QString()), this, [this] {
             const std::vector<doc::ObjectId> followers(selection_.begin() + 1, selection_.end());
             if (report(modeler_.setFollow(followers, selection_.front()))) {
               setStatus(tr("%1 個が「%2」に追従します（手で動かしても追従は続きます）")
@@ -8131,7 +8201,7 @@ QMenu* MainWindow::buildContextMenu(const QPoint& pos) {
       const auto& ref = std::get<doc::ComponentInstance>(single->recipe.base);
       menu->addAction(tr("コンポーネントを編集（%1 個すべてに反映）").arg(modeler_.instanceCount(ref.definitionId)),
                       this, [this, id] { enterGroup(id); });
-      menu->addAction(tr("分解"), this, &MainWindow::explodeSelection);
+      menu->addAction(tr("分解（コンポーネント → 個別オブジェクト）"), this, &MainWindow::explodeSelection);  // lane wording2: as the menu
       QMenu* placement = menu->addMenu(tr("この配置"));
       placement->addAction(tr("この配置だけ独立"), this, [this, id] { placementAction({id}, QStringLiteral("unique")); });
       placement->addAction(tr("この配置だけの寸法を戻す"), this,
@@ -8169,9 +8239,9 @@ QMenu* MainWindow::buildContextMenu(const QPoint& pos) {
       });
     }
     if (single && single->kind() == doc::ObjectKind::Shell) {
-      menu->addAction(tr("穴をふさぐ（ソリッドに戻す）"), this, [this] { report(modeler_.fillHoles(selection_)); });
+      menu->addAction(tr("穴をふさぐ（開いた形状をソリッドに）"), this, [this] { report(modeler_.fillHoles(selection_)); });
     }
-    menu->addAction(tr("非表示"), this, [this] {
+    menu->addAction(tr("選択を非表示"), this, [this] {
       const std::vector<doc::ObjectId> hide = selection_;
       setSelection({});
       report(modeler_.hide(hide));
@@ -8674,7 +8744,7 @@ void MainWindow::exportGeometry(const QString& path, GeometryFormat format) {
   form->addRow(new QLabel(selection_.empty()?tr("出力範囲：表示中のモデル全体"):
       tr("出力範囲：選択したオブジェクト %1 個").arg(selection_.size()),&settings));
   form->addRow(new QLabel(tr("正確な曲線・面・立体をmm基準で書き出します。\n"
-      "形状のみの出力です。編集履歴・名前・タグ・素材はSBR形式で保存します。"),&settings));
+      "形状のみの出力です。編集履歴・名前・タグ・マテリアルはSBR形式で保存します。"),&settings));
   auto* buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel,&settings);
   connect(buttons,&QDialogButtonBox::accepted,&settings,&QDialog::accept);
   connect(buttons,&QDialogButtonBox::rejected,&settings,&QDialog::reject);form->addRow(buttons);
@@ -9059,7 +9129,7 @@ void MainWindow::showSiteGroundDialog() {
   for (const auto& object : doc.objects()) {
     if (!doc.siteGroundBuildingPlacement(outline, object.id)) continue;
     const auto id = QString::fromStdString(object.id);
-    const auto name = QString::fromStdString(object.name);
+    const auto name = QString::fromStdString(doc::shownName(object.name));
     building->addItem(name.isEmpty() ? id : tr("%1  [%2]").arg(name, id.left(8)), id);
   }
   if (!linked.empty()) {
@@ -9895,7 +9965,7 @@ void MainWindow::showRoadHeightPlaneDialog() {
     const QString metres = QString::number(measured->distanceMm / 1000, 'g', 12);
     QMessageBox candidate(QMessageBox::NoIcon, tr("後退距離の採寸"),
                           tr("最短距離は %1 m です。\n最短の部材　%2")
-                              .arg(metres, QString::fromStdString(measured->name)),
+                              .arg(metres, QString::fromStdString(doc::shownName(measured->name))),
                           QMessageBox::NoButton, &dialog);
     candidate.setObjectName(QStringLiteral("roadSetbackCandidateDialog"));
     candidate.setTextFormat(Qt::PlainText);

@@ -7,6 +7,7 @@
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include <ctime>
+#include <optional>
 #include <regex>  // lane hlast
 #include "sbr/doc/DrawingStyle.h"  // lane hlast: the areas' rounding
 #include "sbr/doc/Zoning.h"  // lane sitedraw
@@ -940,7 +941,7 @@ static std::vector<DaylightFactorEstimate> daylightFactorEstimatesMade(const Doc
       continue;
     }
     if (zone.empty()) {
-      e.problem = "用途地域の区分が未入力です（ファイル › 敷地・配置図 › 用途地域の区分...。AI は set_site_zone）";
+      e.problem = "用途地域の区分が未入力です（申請 › 敷地・配置図 › 用途地域の区分...。AI は set_site_zone）";
       out.push_back(e);
       continue;
     }
@@ -1599,7 +1600,7 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
         if (r.attention) targets.insert(targets.end(), r.devices.begin(), r.devices.end());
       }
       details += "\n告示第1826号（平成12年告示第2465号までの改正を入れた国交省の全文と、令和5年国交省告示第207号（令和5年4月1日施行。"
-                 "「必要有効換気量」などの字の改正で、式・係数は同じ）の新旧対照表で確認。docs/research/notices_round2.md §4）。"
+                 "「必要有効換気量」などの字の改正で、式・係数は同じ）の新旧対照表で確認）。"
                  "令第20条の3 第1項第二号（延べ 100㎡以内の一戸建ての住宅の調理室で 12kW 以下・換気の面積が床面積の1/10かつ0.8㎡以上）・"
                  "第三号（調理室以外で 6kW 以下・換気上有効な開口）は、室の開口の「換気の面積」と計画概要の主要用途・延べ面積から"
                  "判定し、当たる室は対象外にしています（開口が換気上有効な位置かは図で確かめます）。"
@@ -1656,7 +1657,7 @@ std::vector<PermitCheck> permitRoofChecks(const Document& document) {
     if (spec.contains("sides") && spec.at("sides").is_array())
       for (const auto& one : spec.at("sides"))
         if (one.is_object()) furthest = std::max(furthest, one.value("eave", 0.0));
-    if (furthest >= 1000.0) details += "\n出が 1 m 以上：先から 1 m を除いた部分が建築面積に入ります（令 2 条 1 項 2 号、docs/141）";
+    if (furthest >= 1000.0) details += "\n出が 1 m 以上：先から 1 m を除いた部分が建築面積に入ります（令 2 条 1 項 2 号）";
     out.push_back({o.name, up != wallsUp.end() ? "入力済み" : "要確認", details, targets, up == wallsUp.end()});
     // docs/lanes/smallrules.md (A8-6): a tile roof's 平部 against the region's V0 (告示109号 第1 第3号ニ).
     if (const TileFastening tiles = tileFastening(document, o); tiles.tile) {
@@ -1724,7 +1725,7 @@ std::vector<PermitCheck> permitRoofChecks(const Document& document) {
   if (!balconies.empty()) {
     std::string details = "バルコニー " + std::to_string(balconies.size()) + " 個" + balconyDetails;
     if (balconies.size() > 5) details += "\nほか " + std::to_string(balconies.size() - 5) + " 個";
-    details += "\n建築面積・床面積への入り方は面積の表の注にあります（docs/163・167・175）。";
+    details += "\n建築面積・床面積への入り方は面積の表の注にあります。";
     out.push_back({"バルコニー", "入力済み", details, balconies});
     // Lane persona3a (K-11): the balcony's waterproofing and drainage are on the plans and sections (the app does not
     // choose them): asked for until given.
@@ -2118,7 +2119,7 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
         }
         if (!unchosen.empty())
           text += (text.empty() ? "" : "\n") + std::string("製品を選んでいない鋼製束 ") + std::to_string(unchosen.size()) +
-                  " 本。すること：ファイル › 構造・材料の入力 › 鋼製束 で製品（調整できる高さと資料）を入れ、床束にまとめて使う製品を選びます。"
+                  " 本。すること：申請 › 構造・材料の入力 › 鋼製束 で製品（調整できる高さと資料）を入れ、床束にまとめて使う製品を選びます。"
                   "1本ずつ違う時は、床束を選んでプロパティの「鋼製束の製品」で選びます（AI では set_floor_post_products・set_floor_post_product）。";
         text += "\n照らす事：コンクリートの上面から大引の下面までの高さが、製品の調整できる高さに入るか（耐力は下の行「鋼製束の耐力」）。";
         out.push_back({"鋼製束の製品", unchosen.empty() ? "入力済み" : "未入力", text, unchosen, !unchosen.empty()});
@@ -2191,7 +2192,7 @@ std::string insulationText(const Object& o) {
 
 // docs/225: the openings of the outer walls (外皮) as the examples' 仕様表 (外皮基準 開口部): 部位
 // (窓 / ドア / 開口（建具なし）), 符号, 仕様 (fitting, product number, glass), 性能値 (heat transmittance U), 数, 資料.
-// The region given for the energy documents (敷地 > 省エネの適用ルート・地域, docs/210); 0: none.
+// The region given for the energy documents (省エネ > 省エネの適用ルート・地域, docs/210); 0: none.
 int energyRegionOf(const Document& document) {
   if (const auto& site = document.settings().siteBoundary)
     if (const Object* outline = document.find(site->outline)) return std::atoi(attribute(*outline, "energy_region").c_str());
@@ -2363,7 +2364,7 @@ draw::Table materialTableOf(const Document& document) {
   }
   t.notes = {"部位・断面・数は木造架構の部材（拾い出し）から。材料・等級・規格・含水率・防腐防蟻は入力した値で、品質の確認はしていません。"
              "含水率・防腐防蟻の空欄は未入力です（地面から 1 m 以内の防腐・防蟻の措置は、構造詳細図（仕様）にも書きます）。"};
-  if (missing > 0) t.notes.push_back("材料が未入力の部位が " + std::to_string(missing) + " 行あります（ファイル › 構造・材料の入力... の「使用構造材料」で入れます）。");
+  if (missing > 0) t.notes.push_back("材料が未入力の部位が " + std::to_string(missing) + " 行あります（申請 › 構造・材料の入力... の「使用構造材料」で入れます）。");
   return t;
 }
 
@@ -2587,7 +2588,7 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
     }
   if (route.empty() || region.empty()) {
     out.push_back({"適用ルート・地域", "未入力",
-                   "どの基準・計算の方法で出すか（仕様基準・性能基準など）と、地域の区分（1〜8）を入れます（ファイル › 敷地・配置図 › 省エネの適用ルート・地域...。"
+                   "どの基準・計算の方法で出すか（仕様基準・性能基準など）と、地域の区分（1〜8）を入れます（省エネ › 省エネの適用ルート・地域...。"
                    "AI は set_energy_route。敷地境界が要ります）。" +
                        (route.empty() ? std::string() : "\n適用ルート：入力済み") + (region.empty() ? std::string() : "\n地域：" + region + " 地域"),
                    {}, true});
@@ -2715,7 +2716,7 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
     std::string listed;
     for (const auto& e : items) listed += (listed.empty() ? "" : "、") + e.name;
     if (items.empty())
-      out.push_back({"設備", "未入力", "暖冷房・換気・給湯・照明の機器を入れます（ファイル › 敷地・配置図 › 設備の機器...。AI は set_equipment）。機器表になり、断熱範囲図の紙に載ります。", {}, true});
+      out.push_back({"設備", "未入力", "暖冷房・換気・給湯・照明の機器を入れます（省エネ › 設備の機器...。AI は set_equipment）。機器表になり、断熱範囲図の紙に載ります。", {}, true});
     else if (!missing.empty()) {
       std::string text = "入れた機器：" + listed + "\n入っていない種類：";
       for (std::size_t i = 0; i < missing.size(); ++i) text += (i ? "・" : "") + missing[i];
@@ -2729,7 +2730,7 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
       if (e.kind == "ventilation" && e.model.empty()) unnamed += (unnamed.empty() ? "" : "、") + e.name;
     if (!unnamed.empty())
       out.push_back({"換気設備の品番", "未入力",
-                     "品番の無い換気の機器：" + unnamed + "\nすること：ファイル › 敷地・配置図 › 設備の機器... で機器の品番を入れます（AI は set_equipment の model）。"
+                     "品番の無い換気の機器：" + unnamed + "\nすること：省エネ › 設備の機器... で機器の品番を入れます（AI は set_equipment の model）。"
                      "必要換気量の計算（全体）の表に「品番 未入力」と出ています。",
                      {}, true});
   }
@@ -2749,7 +2750,7 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
     if (anyFinish && !without.empty())
       out.push_back({"建具の材料（令第20条の7）", "未入力",
                      "建具の室内側の材料が無い室：" + without + "\nすること：室のプロパティの「建具」に材料を入れ、その区分を 内装の材料 で入れます"
-                     "（室を選んで属性の仕上げ、と ファイル › 構造・材料の入力... の「内装材の区分」。AI は set_room_finish の fittings と set_interior_materials）。使用建築材料表に「未入力」と出ています。",
+                     "（室を選んで属性の仕上げ、と 申請 › 構造・材料の入力... の「内装材の区分」。AI は set_room_finish の fittings と set_interior_materials）。使用建築材料表に「未入力」と出ています。",
                      targets, true});
   }
   for (PermitCheck& c : envelopeInputChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy1.md
@@ -2938,7 +2939,7 @@ HeightStudyStatus heightStudyStatus(const Document& document) {
   const auto j = nlohmann::json::parse(document.settings().heightStudy, nullptr, false);
   if (!j.is_object() || !j.contains("site")) return out;  // none stored ("{}")
   const std::string entry =
-      "「ファイル > 申請図の工程」の工程 10「高さ制限の合成」の「合成する条件を選ぶ」で、道路斜線の値（幅員・後退距離など）を今の条件に合わせて"
+      "「申請 > 申請図の工程」の工程 10「高さ制限の合成」の「合成する条件を選ぶ」で、道路斜線の値（幅員・後退距離など）を今の条件に合わせて"
       "開き直し、「合成面を3Dで見る」で保存し直します（AI は set_height_study）。それまで道路斜線・高さ制限の照合は古い値では照らしません。";
   if (j.at("site") != heightStudySite(document)) {
     out.state = HeightStudyState::SiteChanged;
@@ -5074,8 +5075,8 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
   const int sections = static_cast<int>(std::count_if(settings.sections.begin(), settings.sections.end(),
                                                       [](const SectionPlane& s) { return s.active && std::abs(s.normal[2]) < 0.5; }));
   out.push_back({"断面の切る位置", "入力済み",
-                 sections > 0 ? "断面ツールで決めた縦の断面 " + std::to_string(sections) + " か所。図面一式で断面図になり、平面図に切る位置の線が出ます（docs/132）。"
-                              : std::string("断面ツールで決めた所はありません。図面一式では建物の真ん中を通る 2 つの断面（A-A 東西・B-B 南北）を出します（docs/132）。必要な位置は断面ツールで決めます。"),
+                 sections > 0 ? "断面ツールで決めた縦の断面 " + std::to_string(sections) + " か所。図面一式で断面図になり、平面図に切る位置の線が出ます。"
+                              : std::string("断面ツールで決めた所はありません。図面一式では建物の真ん中を通る 2 つの断面（A-A 東西・B-B 南北）を出します。必要な位置は断面ツールで決めます。"),
                  {}});
   if (settings.siteNorth)
     out.push_back({"立面の向き", "入力済み", "真北は図面の上から " + units::formatBearing(settings.siteNorth->angle) +
@@ -5133,7 +5134,7 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
     out.push_back({"高さ制限との照合", "条件変更", status.issue, {}, true});
   } else if (!study) {
     out.push_back({"高さ制限との照合", "未入力",
-                   "高さの検討（道路斜線・隣地斜線・北側斜線・高度地区の値。ファイル › 申請図の工程 の工程 10「高さ制限の合成」で保存）を入れると、建物の部分ごとに制限と比べます。", {}, true});
+                   "高さの検討（道路斜線・隣地斜線・北側斜線・高度地区の値。申請 › 申請図の工程 の工程 10「高さ制限の合成」で保存）を入れると、建物の部分ごとに制限と比べます。", {}, true});
   } else {
     std::vector<ObjectId> parts;
     for (const Object& o : document.objects()) {
@@ -5389,7 +5390,7 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
   static const std::vector<ProjectOutlineField> fields = {
       // docs/231: in the order and with the choices of the application form (建築基準法施行規則 第二号様式
       // 第二面・第三面, as published 2026-04-01 by 長野県, read 2026-11-21).
-      {"project_name", "物件名", "図面の表題欄の工事名にも使います（図面一式の設定で別に入れた時はそちら）", {}},
+      {"project_name", "工事名", "図面の表題欄の工事名にも使います（図面一式の設定で別に入れた時はそちら）", {}},
       {"client", "建築主", "氏名・名称（第二面 1）", {}},
       {"agent", "代理者", "建築士の資格・氏名・事務所（第二面 2。いない時は空のまま）", {}, true},
       {"designer", "設計者", "建築士の資格・氏名・事務所（第二面 3）", {}},
@@ -5405,7 +5406,7 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
       {"energy_web_result", "省エネ計算の結果（外皮・Web プログラム）", "Web プログラムに送った時に入ります（UA・ηAC・ηAH・版・日時）", {}, true},
       // docs/lanes/energy5.md: the 一次エネ (住宅版) result, filled when it is sent.
       {"energy_house_result", "省エネ計算の結果（一次エネ・Web プログラム）", "Web プログラムに送った時に入ります（BEI・達成・版・日時）", {}, true},
-      {"energy_report", "省エネ計算書（PDF）の在りか", "Web プログラムの結果 PDF・適判用 PDF の場所や整理番号（人が入れる）", {}, true},
+      {"energy_report", "省エネ計算書（PDF）の在りか", "Web プログラムの結果 PDF・適判用 PDF の場所や整理番号を手で入れます", {}, true},
       // A5-3 (docs/lanes/intake.md): 第四面 11 イ (the form's text, second.txt 0340); the fee worksheet's ② (ルート２).
       {"review_exception", "審査の特例の適用（法第6条の3第1項ただし書等）", "（第四面 11 イ。横浜市の受付書式の「ルート２」）",
        {{"yes", "有"}, {"no", "無"}}, true},
@@ -5586,7 +5587,7 @@ std::vector<PermitCheck> permitSiteChecks(const Document& document) {
     std::string points;
     for (const gp_Pnt& p : geometry->vertices) points += " (" + number(p.X(), 1) + ", " + number(p.Y(), 1) + ")";
     out.push_back({"敷地境界", "入力済み",
-                   "指定輪郭 " + number(geometry->areaMm2 / 1e6, 3) + " m²\n確認資料 " + site->source + "\n頂点" + points,
+                   "敷地境界 " + number(geometry->areaMm2 / 1e6, 3) + " m²\n確認資料 " + site->source + "\n頂点" + points,
                    {site->outline}});
   }
   if (const auto& north = settings.siteNorth)
@@ -5945,21 +5946,8 @@ std::vector<PermitCheck> permitStageRows(const Document& document, int stage) {
 
 std::string readerWords(const Document& document, std::string s) {
   // The app's own names: an English kind and a number (isAppDefaultName) said as the kind in Japanese, the number kept (the
-  // row's targets select it).
-  static const std::regex own(R"(\b(Wall|Roof|Stair|Slab|Column|Beam|Balcony|Porch|Canopy|Room|Ceiling|Opening) ([0-9]+)\b)");
-  static const std::map<std::string, std::string> kinds{{"Wall", "壁"},     {"Roof", "屋根"},   {"Stair", "階段"},     {"Slab", "床"},
-                                                        {"Column", "柱"},   {"Beam", "梁"},     {"Balcony", "バルコニー"}, {"Porch", "ポーチ"},
-                                                        {"Canopy", "庇"},   {"Room", "室"},     {"Ceiling", "天井"},   {"Opening", "開口"}};
-  std::string out;
-  auto begin = std::sregex_iterator(s.begin(), s.end(), own);
-  std::size_t last = 0;
-  for (auto it = begin; it != std::sregex_iterator(); ++it) {
-    out += s.substr(last, static_cast<std::size_t>(it->position()) - last);
-    out += kinds.at((*it)[1].str()) + " " + (*it)[2].str();
-    last = static_cast<std::size_t>(it->position() + it->length());
-  }
-  out += s.substr(last);
-  s = std::move(out);
+  // row's targets select it). Lane wording2: shownNames, the same for the sheets, the screen and the AI.
+  s = shownNames(s);
   // A member's key after its role's English name ("column column/0/1/2"): the role said, the key in brackets.
   static const std::regex member(R"(\bcolumn (column/[0-9/]+))");
   s = std::regex_replace(s, member, "柱（$1）");
@@ -7552,7 +7540,7 @@ draw::Table scheduleTable(const Document& document, int which) {
       t.rows.push_back({label, it == given.end() ? missing : projectOutlineText(key, it->second), note});
     };
     const std::string source = given.count("source") ? "入力した項目。確認資料 " + given.at("source") : "入力した項目";
-    item("project_name", "物件名", given.count("project_name") ? source : "計画概要の項目（図面一式の物件名）");
+    item("project_name", "工事名", given.count("project_name") ? source : "計画概要の項目（図面一式の工事名）");
     item("client", "建築主", source);
     for (const auto& [key, label] : {std::pair{"agent", "代理者"}, {"designer", "設計者"},
                                      {"supervisor", "工事監理者"}, {"contractor", "工事施工者"}}) {
@@ -8039,7 +8027,7 @@ draw::Table scheduleTable(const Document& document, int which) {
                         pitch.empty() ? "" : pitch + " 寸", roof ? value(2, 0) : "", roof ? value(3, 0) : "", note});
     }
     t.notes = {"床（スラブ）・屋根に付けた種類名ごとです。寸法は mm。同じ種類名の物は「同じ種類の…にする」でそろえられます。"};
-    if (anyRegistered) t.notes.push_back("登録した種類は、その種類名を付けた床・屋根がその値になります（docs/149）。");
+    if (anyRegistered) t.notes.push_back("登録した種類は、その種類名を付けた床・屋根がその値になります。");
     // The build-ups of floor types with layers (docs/151), top to bottom.
     if (reg.is_object())
       for (const auto& [name, entry] : reg.items()) {
@@ -9204,11 +9192,11 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     draw::Table summary = scheduleTable(document, 10);
     if (!spec.title.project.empty())
       for (std::size_t k = 0; k < summary.rows.size(); ++k)
-        if (auto& row = summary.rows[k]; row[0] == "物件名") {
+        if (auto& row = summary.rows[k]; row[0] == "工事名") {
           row[1] = spec.title.project;
           // Lane sectab: the row after it said 「同上」 to the basis replaced here: it gets that basis back.
           if (k + 1 < summary.rows.size() && summary.rows[k + 1].size() > 2 && summary.rows[k + 1][2] == "同上") summary.rows[k + 1][2] = row[2];
-          row[2] = "図面一式の物件名（表題欄）";
+          row[2] = "図面一式の工事名（表題欄）";
         }
     planned.insert(planned.begin(), {summary.title, std::nullopt, summary, {}});
   }
@@ -9910,6 +9898,9 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       for (std::size_t at = sheet.title.find(prefix); at != std::string::npos; at = sheet.title.find(prefix, at)) sheet.title.erase(at, prefix.size());
     }
     draw::finishSheetByHand(sheet, name, byHand);
+    // Lane wording2: the app's own English names of an older file said in Japanese on every sheet (「Slab 1」 → 「床 1」).
+    for (draw::Item& i : sheet.items)
+      if (i.kind == draw::Item::Kind::Text) i.text = shownNames(i.text);
   };
   // The drawings again with their numbers in the title block and with the cut marks.
   for (std::size_t i = 0; i < sheets.size(); ++i) {
@@ -10494,6 +10485,63 @@ double permitTotalFloorArea(const AreaTable& areas) {
   return written;
 }
 
+namespace {
+// Lane wording2: the app's own kinds, the English of older files and the Japanese of Modeler::uniqueName (lane wording).
+const std::vector<std::pair<std::string, std::string>>& appNameKinds() {
+  static const std::vector<std::pair<std::string, std::string>> kinds{
+      {"Wall", "壁"},      {"Roof", "屋根"}, {"Stair", "階段"},   {"Slab", "床"},   {"Column", "柱"},
+      {"Beam", "梁"},      {"Balcony", "バルコニー"}, {"Porch", "ポーチ"}, {"Canopy", "庇"}, {"Room", "室"},
+      {"Ceiling", "天井"}, {"Opening", "開口"}, {"Flashing", "雨押さえ"}};
+  return kinds;
+}
+// "Kind N" (the whole name) → the kind and the number, or nothing.
+std::optional<std::pair<std::string, std::string>> splitAppName(const std::string& name) {
+  const std::size_t space = name.rfind(' ');
+  if (space == std::string::npos || space == 0 || space + 1 >= name.size()) return std::nullopt;
+  if (name.find_first_not_of("0123456789", space + 1) != std::string::npos) return std::nullopt;
+  return std::make_pair(name.substr(0, space), name.substr(space + 1));
+}
+}  // namespace
+
+std::string shownName(const std::string& name) {
+  const auto split = splitAppName(name);
+  if (!split) return name;
+  for (const auto& [english, japanese] : appNameKinds())
+    if (split->first == english) return japanese + " " + split->second;
+  return name;
+}
+
+std::string shownNames(const std::string& text) {
+  if (text.empty()) return text;
+  // Quick: most texts have none (the AI's answers are read whole, docs/lanes/wording2.md).
+  if (std::none_of(appNameKinds().begin(), appNameKinds().end(),
+                   [&](const auto& k) { return text.find(k.first + ' ') != std::string::npos; }))
+    return text;
+  static const std::regex own(
+      R"(\b(Wall|Roof|Stair|Slab|Column|Beam|Balcony|Porch|Canopy|Room|Ceiling|Opening|Flashing) ([0-9]+)\b)");
+  std::string out;
+  std::size_t last = 0;
+  for (auto it = std::sregex_iterator(text.begin(), text.end(), own); it != std::sregex_iterator(); ++it) {
+    out += text.substr(last, static_cast<std::size_t>(it->position()) - last);
+    out += shownName((*it)[1].str() + " " + (*it)[2].str());
+    last = static_cast<std::size_t>(it->position() + it->length());
+  }
+  if (last == 0) return text;
+  out += text.substr(last);
+  return out;
+}
+
+bool nameHas(const std::string& name, const std::string& part) {
+  if (name.find(part) != std::string::npos) return true;
+  const std::string shown = shownName(name);
+  if (shown != name && shown.find(part) != std::string::npos) return true;
+  // A name the app gives now (壁 3) found by the English of older files (Wall).
+  if (const auto split = splitAppName(name))
+    for (const auto& [english, japanese] : appNameKinds())
+      if (split->first == japanese && (english + " " + split->second).find(part) != std::string::npos) return true;
+  return false;
+}
+
 bool isAppDefaultName(const std::string& name) {
   const std::size_t space = name.rfind(' ');
   if (space == std::string::npos || space == 0 || space + 1 >= name.size()) return false;
@@ -10563,7 +10611,7 @@ draw::Table interiorMaterialTable(const Document& document) {
         without += (without.empty() ? "" : "・") + r.name;
     if (!without.empty()) t.notes.push_back("建具の室内側の材料が未入力の室：" + without + "（室のプロパティの「建具」）。");
   }
-  if (missing > 0) t.notes.push_back("区分が未入力の行が " + std::to_string(missing) + " 行あります（ファイル › 構造・材料の入力... の「内装材の区分」で入れます）。");
+  if (missing > 0) t.notes.push_back("区分が未入力の行が " + std::to_string(missing) + " 行あります（申請 › 構造・材料の入力... の「内装材の区分」で入れます）。");
   if (forbidden > 0) t.notes.push_back("第一種の材料を使う行が " + std::to_string(forbidden) + " 行あります。居室の内装には使えません。");
   if (limited > 0)
     t.notes.push_back("第二種・第三種の材料の面積は「ホルムアルデヒド発散建築材料の使用面積」の表で照合します。");

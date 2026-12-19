@@ -151,7 +151,7 @@ SiteOrdinanceInputs inputsOf(const json& j) {
   return i;
 }
 
-const char* kInputWhere = "入力：敷地 › 敷地の条例の条件…（AI は set_site_ordinance）";
+const char* kInputWhere = "入力：申請 › 敷地・配置図 › 敷地の条例の条件…（AI は set_site_ordinance）";
 
 // The storeys (levels that are storeys).
 int storeyCount(const Document& document) {
@@ -1085,7 +1085,7 @@ SiteEnergyZone siteEnergyZone(const Document& document) {
   if (split) {
     const SiteSubArea site = siteSubArea(document);
     if (!site.area) {
-      out.missing = region->name + "の省エネの地域の区分は市の中で分かれ（" + parts.label + "）、敷地の区域がまだ決まっていません（敷地 › 敷地の条例の条件…の「市の中の区域」）";
+      out.missing = region->name + "の省エネの地域の区分は市の中で分かれ（" + parts.label + "）、敷地の区域がまだ決まっていません（申請 › 敷地・配置図 › 敷地の条例の条件…の「市の中の区域」）";
       return out;
     }
     out.zone = site.area->energyZone > 0 ? site.area->energyZone : whole;
@@ -1127,7 +1127,7 @@ SiteSnow siteSnow(const Document& document) {
   if (split) {
     const SiteSubArea site = siteSubArea(document);
     if (!site.area) {
-      out.missing = region->name + "の垂直積雪量は市の中で分かれ（" + parts.label + "）、敷地の区域がまだ決まっていません（敷地 › 敷地の条例の条件…の「市の中の区域」）";
+      out.missing = region->name + "の垂直積雪量は市の中で分かれ（" + parts.label + "）、敷地の区域がまだ決まっていません（申請 › 敷地・配置図 › 敷地の条例の条件…の「市の中の区域」）";
       return out;
     }
     out.part = site.area->name;
@@ -1154,7 +1154,7 @@ SiteSnow siteSnow(const Document& document) {
                   plain(formula.baseElevationM) + " m）" + (formula.minM > 0 ? "、" + plain(formula.minM) + " m を下回る時は " + plain(formula.minM) + " m" : std::string());
     const std::optional<double> elevation = siteOrdinanceInputs(document).siteElevationM;
     if (!elevation) {
-      out.missing = who + "の垂直積雪量は敷地の標高から出す式（" + out.formula + "）なので、敷地の標高の入力が要ります（敷地 › 敷地の条例の条件…の「敷地の標高」、AI は set_site_ordinance の snow.site_elevation_m）";
+      out.missing = who + "の垂直積雪量は敷地の標高から出す式（" + out.formula + "）なので、敷地の標高の入力が要ります（申請 › 敷地・配置図 › 敷地の条例の条件…の「敷地の標高」、AI は set_site_ordinance の snow.site_elevation_m）";
       out.basis = who + "　" + law;
       return out;
     }
@@ -1181,7 +1181,7 @@ SiteWind siteWind(const Document& document) {
   if (split) {
     const SiteSubArea site = siteSubArea(document);  // docs/lanes/regionhiro.md: also found from the 地名地番's town
     if (!site.area || !(site.area->windV0 > 0)) {
-      out.missing = region->name + "の基準風速 V0 は市の中で分かれ（" + parts.label + "）、敷地の区域がまだ選ばれていない（敷地 › 敷地の条例の条件…の「市の中の区域」）ので";
+      out.missing = region->name + "の基準風速 V0 は市の中で分かれ（" + parts.label + "）、敷地の区域がまだ選ばれていない（申請 › 敷地・配置図 › 敷地の条例の条件…の「市の中の区域」）ので";
       return out;
     }
     out.v0 = site.area->windV0;
@@ -1226,11 +1226,11 @@ PermitCheck subAreaCheck(const Document& document, const Region& region) {
   if (!site.area)
     return {kSubAreaItem, "未入力",
             head + "\n" + parts.question + choices + (parts.note.empty() ? std::string() : "\n" + parts.note) + towns +
-                "\n入力：敷地 › 敷地の条例の条件…の「市の中の区域」（AI は set_site_ordinance の area）",
+                "\n入力：申請 › 敷地・配置図 › 敷地の条例の条件…の「市の中の区域」（AI は set_site_ordinance の area）",
             {}, true};
   return {kSubAreaItem, site.how == "入力" ? "入力済み" : "自動",
           "敷地の区域：" + site.area->name + "（" + site.how + "）\n" + head + choices + (parts.note.empty() ? std::string() : "\n" + parts.note) +
-              towns + (site.how == "入力" ? std::string() : "\n違う時は、敷地 › 敷地の条例の条件…の「市の中の区域」で選びます。"),
+              towns + (site.how == "入力" ? std::string() : "\n違う時は、申請 › 敷地・配置図 › 敷地の条例の条件…の「市の中の区域」で選びます。"),
           {}, false};
 }
 
@@ -1243,7 +1243,7 @@ PermitCheck energyZoneCheck(const Document& document) {
   const std::string data = "地域のデータ：" + std::to_string(zone.zone) + " 地域（" + zone.basis + "）。";
   if (given == 0)
     return {kEnergyZoneItem, "未入力",
-            data + "\n省エネの地域の区分がまだ入っていません。敷地 › 省エネの適用ルート・地域…で入れます（AI は set_energy_route の region）。",
+            data + "\n省エネの地域の区分がまだ入っていません。省エネ › 省エネの適用ルート・地域…で入れます（AI は set_energy_route の region）。",
             {}, true};
   if (given != zone.zone)
     return {kEnergyZoneItem, "要確認",

@@ -101,7 +101,7 @@ MaterialsPanel::MaterialsPanel(QWidget* parent) : QWidget(parent) {
   list_ = new QListWidget;
   list_->setObjectName(QStringLiteral("materialList"));
   list_->setIconSize(QSize(28, 20));
-  list_->setToolTip(tr("クリックで塗る素材に（ペイントツールに切り替え）。ダブルクリックで「編集」タブ"));
+  list_->setToolTip(tr("クリックで塗るマテリアルに（ペイントツールに切り替え）。ダブルクリックで「編集」タブ"));
   list_->setContextMenuPolicy(Qt::CustomContextMenu);
   layout->addWidget(list_);
   auto* row = new QHBoxLayout;
@@ -115,7 +115,7 @@ MaterialsPanel::MaterialsPanel(QWidget* parent) : QWidget(parent) {
   row->addWidget(remove_);
   layout->addLayout(row);
   apply_ = new QPushButton(tr("選択に適用"));
-  apply_->setToolTip(tr("選んでいる部材（面を選んでいればその面）にこの素材を割り当てます"));
+  apply_->setToolTip(tr("選んでいる部材（面を選んでいればその面）にこのマテリアルを割り当てます"));
   layout->addWidget(apply_);
 
   auto* menu = new QMenu(presets);
@@ -164,7 +164,7 @@ MaterialsPanel::MaterialsPanel(QWidget* parent) : QWidget(parent) {
       }
       menu.addAction(tr("削除"), this, [this, id] { emit deleteRequested(id); });
     } else {
-      menu.addAction(tr("選択中の部材・面の素材を外す"), this, [this] { emit applyRequested({}); });
+      menu.addAction(tr("選択中の部材・面のマテリアルを外す"), this, [this] { emit applyRequested({}); });
     }
     menu.exec(list_->viewport()->mapToGlobal(pos));
   });
@@ -183,9 +183,9 @@ void MaterialsPanel::refresh(const doc::Document& document, const std::optional<
   if (document.materials() != shown_ || list_->count() == 0) {
     shown_ = document.materials();
     list_->clear();
-    auto* inherit = new QListWidgetItem(swatch({}, true), tr("（素材なし：継承に戻す）"));
+    auto* inherit = new QListWidgetItem(swatch({}, true), tr("（マテリアルなし：継承に戻す）"));
     inherit->setData(Qt::UserRole, QString());
-    inherit->setToolTip(tr("塗ると面・部材の個別の素材を外し、部材全体・グループの素材に戻します"));
+    inherit->setToolTip(tr("塗ると面・部材の個別のマテリアルを外し、部材全体・グループのマテリアルに戻します"));
     list_->addItem(inherit);
     for (const doc::Material& m : shown_) {
       auto* item = new QListWidgetItem(QIcon(MaterialEditor::swatch(document, m, QSize(28, 20))),

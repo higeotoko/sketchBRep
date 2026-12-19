@@ -268,7 +268,7 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   height_->setObjectName(QStringLiteral("wallHeight"));
   co_ = new QComboBox(this);
   co_->setObjectName(QStringLiteral("wallCo"));
-  co_->addItems({tr("未確認"), tr("C0通常区域（同梱表0.2）"), tr("C0指定区域（同梱表0.3）")});
+  co_->addItems({tr("未確認"), tr("C0 通常の区域（0.2）"), tr("C0 指定区域（0.3）")});
   wind_ = new QLineEdit(this);
   wind_->setObjectName(QStringLiteral("wallWindCoefficient"));
   wind_->setPlaceholderText(tr("通常区域50／強風の指定区域は指定された値（50超75以下）"));
@@ -292,7 +292,7 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   auto* fl = new QVBoxLayout(floorsPage);
   floors_ = new QTableWidget(this);
   floors_->setObjectName(QStringLiteral("wallFloors"));
-  setup(floors_, {tr("階ID"), tr("階名"), tr("算定用床面積 m²"), tr("累積荷重 kN"), tr("X風見付 m²"),
+  setup(floors_, {tr("階の記号"), tr("階名"), tr("算定用床面積 m²"), tr("累積荷重 kN"), tr("X風見付 m²"),
                   tr("Y風見付 m²"), tr("壁入力完了"), tr("平面 X最小 mm"), tr("X最大 mm"), tr("Y最小 mm"),
                   tr("Y最大 mm"), tr("下屋の必要壁量 cm/m²"), tr("下屋の重さ kN"), tr("下屋の床面積 m²"),
                   tr("床面積に乗ずる数値 cm/m²"), tr("乗ずる数値の出典"), tr("柱の小径の Wd N/m²"), tr("Wd の出典")});
@@ -326,7 +326,7 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
       tr("下屋の床面積 Af。空欄なら、この階の床面積から上の階の床面積を引いた値を使います。"));
   fl->addWidget(new QLabel(tr("風見付面積：当該階から上の投影面積から、床上1."
                               "35m以下を控除した値。入力した階の壁が揃ってから「壁入力完了」。\n"
-                              "平面の範囲（世界座標の矩形）を入れると四分割法（側端部分の壁量充足率・壁率比）も計算します。"),
+                              "平面の範囲（X・Y の最小と最大 mm）を入れると四分割法（側端部分の壁量充足率・壁率比）も計算します。"),
                            this));
   fl->addWidget(floors_);
   auto* floorButtons = new QHBoxLayout;
@@ -348,7 +348,7 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   wl->addWidget(wallHelp);
   walls_ = new QTableWidget(this);
   walls_->setObjectName(QStringLiteral("wallDesignations"));
-  setup(walls_, {tr("壁ID"), tr("階ID"), tr("方向"), tr("始X"), tr("始Y"), tr("終X"), tr("終Y"),
+  setup(walls_, {tr("壁の記号"), tr("階の記号"), tr("方向"), tr("始X"), tr("始Y"), tr("終X"), tr("終Y"),
                  tr("高さ mm"), tr("仕様"), tr("仕様確認"), tr("柱間隔 mm"), tr("準耐力壁等"), tr("併用の仕様（2つ目）")});
   // docs/lanes/smallfix3.md (docs/406 その 3 の 5): a wall of 筋かい and 面材等 together takes its second specification here.
   walls_->horizontalHeaderItem(12)->setToolTip(
@@ -470,9 +470,12 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   connect(tabs, &QTabWidget::currentChanged, this, [this] { showColumns(); });
   layout->addWidget(tabs, 1);
   auto* tableButtons = new QHBoxLayout;
-  auto* builtinButton = new QPushButton(tr("係数表を現在の同梱版へ切替"), this);
-  auto* tableLoad = new QPushButton(tr("出典付きの係数表JSONを読み込む..."), this);
+  auto* builtinButton = new QPushButton(tr("係数表をアプリの今の版に替える"), this);
+  auto* tableLoad = new QPushButton(tr("係数表をファイルから読む..."), this);
   auto* tableRemove = new QPushButton(tr("係数表を外す"), this);
+  // Lane wording2 (U-05): the words of the developers in the tooltips only.
+  builtinButton->setToolTip(tr("アプリに入っている係数表（出典と版の付いた物）に替えます"));
+  tableLoad->setToolTip(tr("出典付きの係数表（JSON）を読みます"));
   tableButtons->addWidget(builtinButton);
   tableButtons->addWidget(tableLoad);
   tableButtons->addWidget(tableRemove);
@@ -721,7 +724,7 @@ void WallQuantityDialog::addWall(const std::string& value) {
     for (int c = 3; c <= 6; ++c) {
       walls_->item(r, c)->setText(display(w.at(c < 5 ? "start_axes" : "end_axes").at((c - 3) % 2)));
       walls_->item(r, c)->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
-      walls_->item(r, c)->setToolTip(tr("通り芯IDを参照。芯の編集に追従します。"));
+      walls_->item(r, c)->setToolTip(tr("通り芯を参照します。芯を直すと追従します。"));
     }
   } else
     for (int c = 3; c <= 6; ++c) {
@@ -836,7 +839,7 @@ void WallQuantityDialog::reload() {
     columnFcFromMaterials_->setText(fromMaterials.fcFromMaterials
                                         ? tr("構造材料の入力から：%1").arg(QString::fromStdString(fromMaterials.fcSource))
                                         : tr("構造材料の入力（柱・全般の樹種・等級）からは告示1452号の行が決まりません。行を選ぶか、自分の値を入れます"
-                                             "（ファイル › 構造・材料の入力 › 構造材料 の樹種を「すぎ」、等級を「無等級」のように入れると決まります）。"));
+                                             "（申請 › 構造・材料の入力 › 構造材料 の樹種を「すぎ」、等級を「無等級」のように入れると決まります）。"));
   }
   filling_ = false;
   refreshNow();
@@ -1091,7 +1094,7 @@ Status WallQuantityDialog::applyInputs() {
   const auto result = window_->modeler().setWallCalculation(inputs());
   if (result) {
     reload();
-    status_->setText(tr("壁量の入力・係数表をモデルに保存しました（Undo可）。"));
+    status_->setText(tr("壁量の入力・係数表をモデルに保存しました（元に戻せます）。"));
   }
   return result;
 }
