@@ -932,8 +932,9 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       if (contains(name, "地盤面")) return "地盤面";
       if (isGroundLevelName(name)) return "GL";
       if (std::regex_match(name, floorName)) return name;
-      // Lane bugfix2 (コードレビュー 15): 「1階」「1F」 are the 1FL (one reading with the fire spread's storeys)
-      if (const auto storey = storeyOfLevelName(name)) return std::to_string(*storey) + "FL";
+      // Lane bugfix2 (コードレビュー 15): 「1階」「1F」 are the 1FL (lane bugfix4: floorLevelStorey, the one reading of every
+      // caller); a basement's 「地下1階」 is the B1FL
+      if (const int storey = floorLevelStorey(name)) return (storey < 0 ? "B" : "") + std::to_string(std::abs(storey)) + "FL";
       return std::string();
     };
     // The model's levels whose names say no storey nor the ground (a floor named 「床」): their heights are not compared;
@@ -942,7 +943,7 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       std::vector<std::string> unread;
       for (const FloorLevel& l : document.settings().levels) {
         const std::string& name = l.name;
-        if (storeyOfLevelName(name) || isGroundLevelName(name) || contains(name, "地盤面") || std::regex_search(name, std::regex("RFL$"))) continue;
+        if (floorLevelStorey(name) != 0 || isGroundLevelName(name) || contains(name, "地盤面") || std::regex_search(name, std::regex("RFL$"))) continue;
         static const char* const datums[] = {"基礎", "土台", "軒", "最高", "天井", "棟", "桁", "胴差", "小屋", "屋根", "GL"};
         if (std::any_of(std::begin(datums), std::end(datums), [&](const char* d) { return contains(name, d); })) continue;
         if (std::find(unread.begin(), unread.end(), name) == unread.end()) unread.push_back(name);

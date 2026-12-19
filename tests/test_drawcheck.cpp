@@ -631,14 +631,14 @@ TEST(DrawCheck, AnEdgeAcrossAnInnerCornerIsTold) {
 
 // 15・6: 「1階」「1F」 are storeys as 「1FL」 is; a level whose name says none is told once for the set (not lost: no sheet).
 TEST(DrawCheck, StoreyNamesAreReadAlikeAndTheUnreadAreTold) {
-  EXPECT_EQ(storeyOfLevelName("1FL").value_or(0), 1);
-  EXPECT_EQ(storeyOfLevelName("2F").value_or(0), 2);
-  EXPECT_EQ(storeyOfLevelName("1階").value_or(0), 1);
-  EXPECT_EQ(storeyOfLevelName("１階").value_or(0), 1);
-  EXPECT_EQ(storeyOfLevelName("木造架構 1 2FL").value_or(0), 2);
-  EXPECT_FALSE(storeyOfLevelName("GL"));
-  EXPECT_FALSE(storeyOfLevelName("RFL"));
-  EXPECT_FALSE(storeyOfLevelName("基礎天端"));
+  EXPECT_EQ(floorLevelStorey("1FL"), 1);  // lane bugfix4: the one reading (was storeyOfLevelName; the same values)
+  EXPECT_EQ(floorLevelStorey("2F"), 2);
+  EXPECT_EQ(floorLevelStorey("1階"), 1);
+  EXPECT_EQ(floorLevelStorey("１階"), 1);
+  EXPECT_EQ(floorLevelStorey("木造架構 1 2FL"), 2);
+  EXPECT_EQ(floorLevelStorey("GL"), 0);
+  EXPECT_EQ(floorLevelStorey("RFL"), 0);
+  EXPECT_EQ(floorLevelStorey("基礎天端"), 0);
   Modeler m;
   api::CommandApi api{m};
   const auto ok = [&](const std::string& command, json args) {
