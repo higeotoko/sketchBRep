@@ -18,7 +18,7 @@
 
 - 手元（50e3cd9d）：ビルド ok、golden は作り直して PASS、ポータブル版 pads・mat ok、例題 E・F・G・H・FB・GB は error 0、warning は G・H の記載事項 1（軒裏が例題に未入力）だけ、紙の数 105・115・123・127（前と同じ）。
 - レーンで：コア全件 wallrates2 1,851・firezone 1,847・wording 1,847 とも失敗 0（golden を除く）。実表示の GUI：wallrates2 3 本、wording は persona1b の 10 本と既存 187 本中 182 本（落ちた 5 本は環境で落ちる物）。
-- CI：`lane/check-50e3cd9`（golden の commit の前に push したので、golden の 1 本は落ちる見込み）。
+- CI：`lane/check-50e3cd9` で落ちたのは GoldenSheets の 1 本だけ（作り直しは 76de9741 で入れた）。GUI の全件と別の実行ファイルは通った。
 
 ## 3. 問い（どれもおすすめの案で進めてある）
 
