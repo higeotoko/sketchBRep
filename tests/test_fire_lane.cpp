@@ -267,7 +267,7 @@ TEST_F(FireLane, FireDistrictTakesTheClauseAndTheBuildingsConstruction) {
   ASSERT_TRUE(modeler.setLevels({{"", "1FL", 0}, {"", "2FL", 3000}, {"", "3FL", 6000}}));
   EXPECT_EQ(sbr::doc::fireDistrictClause(modeler.document()).clause, 1);
   EXPECT_EQ(stateWith("b_107_2"), "規定外");
-  EXPECT_EQ(stateWith("b_107"), "参考値内");
+  EXPECT_EQ(stateWith("b_107"), "未入力");  // lane firezone2: the outer walls are compared with 令第107条・告示1399号 now
   EXPECT_EQ(sbr::doc::fireEnvelopeOf(modeler.document()).building, "b_107");
   EXPECT_EQ(ok("fire_envelope")["chosen"]["building"], "b_107");
   // G-04: the 準耐火構造 options are named as such (on the elevation, the table, the list to choose from).
@@ -320,9 +320,13 @@ TEST_F(FireLane, QuasiFireproofTakesItsTimesAndNoticeAndComparesTheParts) {
   EXPECT_NE(b.details.find("告示1368号 第1"), std::string::npos);
   b = with({{"building", "b_109_3_2"}, {"wall", "w_1362"}, {"roof", "r_noncomb"}});
   EXPECT_EQ(b.state, "規定外") << b.details;
-  // 第一号: the outer walls 耐火構造, which no option is.
+  // 第一号: the outer walls 耐火構造 (lane firezone2: the option w_fr; 準耐火構造 is short), the roof's 20 分 by 告示1367号.
   b = with({{"building", "b_109_3_1"}, {"wall", "w_qfr"}, {"roof", "r_noncomb"}});
-  EXPECT_EQ(b.state, "要確認") << b.details;
+  EXPECT_EQ(b.state, "規定外") << b.details;
+  EXPECT_NE(b.details.find("耐火構造ではない"), std::string::npos) << b.details;
+  b = with({{"building", "b_109_3_1"}, {"wall", "w_fr"}, {"roof", "r_noncomb"}});
+  EXPECT_EQ(b.state, "参考値内") << b.details;
+  EXPECT_NE(b.details.find("告示1367号 第1"), std::string::npos) << b.details;
   // The AI sees the demands; the old option is marked.
   const auto options = ok("fire_envelope")["options"];
   bool sawDemands = false, sawLegacy = false;
@@ -332,4 +336,50 @@ TEST_F(FireLane, QuasiFireproofTakesItsTimesAndNoticeAndComparesTheParts) {
   }
   EXPECT_TRUE(sawDemands);
   EXPECT_TRUE(sawLegacy);
+}
+
+// docs/lanes/firezone2.md: 耐火 (令第136条の2第一号イ) carries the times of 令第107条 (its table) and the 号 of 告示1399号
+// as renumbered by 令和5年国交告207号; the outer wall may be 耐火構造 (w_fr), which stage 10 compares with b_107's demand.
+// A 耐火構造 wall against a 準耐火・防火 demand is 要確認 (not 規定外): the notices read do not name it.
+TEST_F(FireLane, FireproofTakesItsTimesAndNoticeAndTheFireproofWall) {
+  ASSERT_TRUE(modeler.setLevels({{"", "1FL", 0}, {"", "2FL", 3000}, {"", "3FL", 6000}}));
+  ok("create_wall", {{"points", {{0, 0}, {6000, 0}, {6000, 5000}, {0, 5000}, {0, 0}}}, {"thickness", 120}, {"height", 2800}});
+  ASSERT_TRUE(modeler.setProjectOutline({{"fire_zone", "fire"}, {"structure", "木造"}, {"main_use", "一戸建ての住宅"}}));
+  ASSERT_EQ(sbr::doc::fireDistrictClause(modeler.document()).clause, 1);
+  constexpr const char* kBuilding = "建築物の防火上の構造（令第136条の2）";
+  const auto with = [&](json fire) {
+    fire["source"] = "仕様書";
+    ok("set_fire_envelope", fire);
+    return row(sbr::doc::fireEnvelopeChecks(modeler.document()), kBuilding);
+  };
+  const auto* b107 = sbr::doc::fireSpecOption("b_107");
+  ASSERT_TRUE(b107);
+  EXPECT_NE(b107->label.find("1 時間"), std::string::npos);
+  EXPECT_NE(b107->basis.find("1399号"), std::string::npos);
+  EXPECT_NE(sbr::doc::fireSpecOption("b_108_4")->label.find("耐火性能検証法"), std::string::npos);
+  const auto demands = sbr::doc::fireBuildingDemands("b_107");
+  ASSERT_EQ(demands.size(), 8u);
+  EXPECT_EQ(demands.front().method.rfind("告示1399号 第1第7号", 0), 0u) << demands.front().method;
+  EXPECT_EQ(demands.front().accepts, "fr");
+  auto b = with({{"building", "b_107"}});
+  EXPECT_EQ(b.state, "未入力") << b.details;
+  for (const char* words : {"非損傷 1 時間", "告示1399号 第2第4号", "告示1399号 第3第3号", "告示1399号 第4第4号", "告示1399号 第6",
+                            "令和5年207号（号の付け直し）"})
+    EXPECT_NE(b.details.find(words), std::string::npos) << words << "\n" << b.details;
+  b = with({{"building", "b_107"}, {"wall", "w_qfr"}});
+  EXPECT_EQ(b.state, "規定外") << b.details;
+  b = with({{"building", "b_107"}, {"wall", "w_fr"}});
+  EXPECT_EQ(b.state, "参考値内") << b.details;
+  // The 耐火構造 wall option: named as itself; against 準耐火 (b_107_2 in a 準防火 case is 第二号) and 防火構造 rows 要確認.
+  const auto* fr = sbr::doc::fireSpecOption("w_fr");
+  ASSERT_TRUE(fr);
+  EXPECT_EQ(sbr::doc::fireSpecStructureName(*fr), "耐火構造");
+  EXPECT_EQ(sbr::doc::fireSpecChoiceName(*fr).rfind("耐火構造", 0), 0u);
+  ASSERT_TRUE(modeler.setLevels({{"", "1FL", 0}, {"", "2FL", 3000}}));
+  ASSERT_EQ(sbr::doc::fireDistrictClause(modeler.document()).clause, 2);
+  b = with({{"building", "b_107_2"}, {"wall", "w_fr"}, {"eave", "e_qfr"}, {"roof", "r_qfr"}});
+  EXPECT_EQ(b.state, "要確認") << b.details;
+  EXPECT_NE(b.details.find("審査機関に確かめる"), std::string::npos) << b.details;
+  const auto wallRow = row(sbr::doc::fireEnvelopeChecks(modeler.document()), "外壁の防火（延焼のおそれのある部分）");
+  EXPECT_NE(wallRow.state, "規定外") << wallRow.details;
 }
