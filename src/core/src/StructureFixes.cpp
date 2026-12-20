@@ -115,6 +115,7 @@ nlohmann::json proposeStructureFixes(doc::Modeler& m, const nlohmann::json& a, c
     double sum = 0, len = 0;
     for (const auto& w : quantity.value("walls", json::array()))
       if (w.value("spec", std::string()) == kind && w.value("floor", std::string()) == floor && w.value("status", std::string()) == "evaluated" &&
+          w.value("kind", std::string()) != "semi" &&  // the 準耐力壁 part a row may carry is not the bearing wall's
           w.value("effective_m", json()).is_number() && w.value("length_mm", 0.0) > 0)
         sum += w.at("effective_m").get<double>(), len += w.at("length_mm").get<double>() / 1000.0;
     if (len > 0) return {sum / len, "その階の同じ種類の壁の値（高さの低減を含む）"};
