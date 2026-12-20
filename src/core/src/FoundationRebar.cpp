@@ -497,7 +497,7 @@ bool drawFoundationRebar(draw::View& view, const json& in, double top, double ba
   };
   if (r.contains("cover_stem") && r.contains("top")) coverDim(gp_Pnt2d(-sw / 2, top), gp_Pnt2d(-sw / 2, top - cs), gp_Vec2d(-250, 0));
   view.calculationNotes.push_back(
-      "配筋は基礎計画の入力（generate_foundation の rebar）から描いています。鉄筋の位置はかぶり厚さの入力" +
+      "配筋は基礎計画の入力（AI は generate_foundation の rebar）から描いています。鉄筋の位置はかぶり厚さの入力" +
       std::string(r.contains("cover_stem") && r.contains("cover_base") ? "" : "（無い所は描くための目安：立上り 40・底盤 60 mm）") +
       "によります。継手・定着の位置は描いていません。");
   return true;

@@ -10453,7 +10453,7 @@ draw::Table jointHardwareTable(const Document& document) {
   }
   for (auto& row : rafterTieRows(document)) t.rows.push_back(std::move(row));  // docs/lanes/sheetnotes.md
   t.notes = {"数は架構の部品（表示用の簡略形）から数えています。柱頭・柱脚は N値計算の柱ごと（階ごと）の接合方法の数です。",
-             "製品の選定と、製品の耐力が接合方法以上かの照合は、まだしていません（ロードマップ A1-2）。"};
+             "製品の選定と、製品の耐力が接合方法以上かの照合は、まだしていません。"};
   return t;
 }
 

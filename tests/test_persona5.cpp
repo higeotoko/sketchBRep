@@ -120,10 +120,14 @@ std::string aiWords(const std::string& text, const Leaks& leaks) {
     const std::size_t from = at > 90 ? at - 90 : 0;
     return "…" + text.substr(from, 200) + "…";
   };
-  for (const char* hint : {"AI は", "AI では", "（AI", "AI の"})
+  // cutcheck2: the internal plan's names (「ロードマップ A1-2」) are not the paper's words either
+  for (const char* hint : {"AI は", "AI では", "（AI", "AI の", "ロードマップ"})
     if (const auto at = text.find(hint); at != std::string::npos) return std::string("a hint: ") + around(at);
   static const std::regex key(R"((^|[^A-Za-z0-9_./-])(spec2?|combined|[a-z][a-z0-9]*(_[a-z0-9]+)+)($|[^A-Za-z0-9_]))");
   std::smatch m;
+  // cutcheck2: a key after a tool's name was put in words (「（基礎計画 の rebar）」): a lone ASCII word in a Japanese aside
+  static const std::regex lone(R"(の ([a-z][a-z0-9]*)）)");
+  if (std::regex_search(text, m, lone)) return "a key " + m.str(1) + ": " + around(static_cast<std::size_t>(m.position(1)));
   if (std::regex_search(text, m, key)) return "a key " + m.str(2) + ": " + around(static_cast<std::size_t>(m.position(2)));
   return std::string();
 }
