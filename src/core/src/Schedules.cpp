@@ -2108,6 +2108,42 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
         out.push_back({"上の階の柱を受ける梁（参考）", over > 0 ? "参考値を外れる" : unknown > 0 ? "未評価" : "参考値内", words, targets, over > 0 || unknown > 0});
       }
     }
+    // Lane beams2: every 横架材, as a reference (the same loads and strengths as the row above).
+    {
+      const nlohmann::json all = nlohmann::json::parse(allBeamChecks(document), nullptr, false);
+      const nlohmann::json list = all.is_object() ? all.value("beams", nlohmann::json::array()) : nlohmann::json::array();
+      if (!list.empty()) {
+        const nlohmann::json tally = all.value("counts", nlohmann::json::object());
+        const int within = tally.value("within", 0), over = tally.value("over", 0), unknown = tally.value("not_evaluated", 0);
+        std::vector<ObjectId> targets;
+        std::map<std::string, int> reasons;
+        std::string overText;
+        for (const auto& b : list) {
+          const std::string status = b.value("status", std::string());
+          if (status != "within")
+            for (const auto& id : b.value("beams", nlohmann::json::array()))
+              if (document.find(id.get<std::string>())) targets.push_back(id.get<std::string>());
+          if (status == "over" && overText.size() < 1200) overText += "\n超える：" + b.value("text", std::string());
+          if (status == "not_evaluated") {
+            const nlohmann::json missing = b.value("missing", nlohmann::json::array());
+            if (missing.empty()) ++reasons[b.value("reason", std::string())];
+            for (const auto& m : missing) ++reasons[m.get<std::string>()];
+          }
+        }
+        std::string words = "横架材 " + std::to_string(list.size()) + " 本：参考値の内 " + std::to_string(within) + "、超える " + std::to_string(over) + "、未評価 " + std::to_string(unknown);
+        const nlohmann::json byStorey = all.value("by_storey", nlohmann::json::object());  // a named value: items() of a temporary dangles
+        for (const auto& [storey, c] : byStorey.items())
+          words += "\n・" + storey + "：内 " + std::to_string(c.value("within", 0)) + "・超える " + std::to_string(c.value("over", 0)) + "・未評価 " + std::to_string(c.value("not_evaluated", 0));
+        words += overText;
+        for (const auto& [why, n] : reasons) words += "\n未評価 " + std::to_string(n) + " 本：" + why;
+        if (unknown > 0 || over > 0)
+          words += "\nすること：梁の材は 構造・材料の入力 › 梁の材、荷重は 同 › 荷重 で入れます（AI では set_beam_timber・set_load_inputs・check_beams）。超える時は、梁を大きくする・柱や束を足す・材を変える、を構造の検討で決めます。";
+        words += "\n" + all.value("notice", std::string());
+        for (const auto& a : all.value("assumptions", nlohmann::json::array())) words += "\n・" + a.get<std::string>();
+        words += "\n" + all.value("basis", std::string());
+        out.push_back({"横架材の検討（全部・参考）", over > 0 ? "参考値を外れる" : unknown > 0 ? "未評価" : "参考値内", words, targets, over > 0 || unknown > 0});
+      }
+    }
     // docs/lanes/permit-gaps.md: the 鋼製束: which product each takes, and what to do when none is chosen.
     {
       std::vector<ObjectId> unchosen;

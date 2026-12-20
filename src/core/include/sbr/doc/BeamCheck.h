@@ -60,4 +60,10 @@ std::string beamTimberReport(const Document& document);
 // ...}, text}], "counts": {within, over, not_evaluated}, "assumptions": [text], "basis", "notice"}.
 std::string upperColumnBeamChecks(const Document& document);
 
+// Lane beams2 (docs/lanes/beams2.md): every 横架材 (床梁・胴差・大梁・梁・桁・小屋梁・母屋・棟木), not only the beams that carry an upper
+// storey's column. {"beams": [{id, beams, kind, name, storey, status: within | over | not_evaluated, reason, missing, length_mm,
+// section, spans: [{from_mm, to_mm, span_mm, status, bending_ratio, shear_ratio, load_kn}], worst_span, fix, text}],
+// "counts", "by_kind": {kind: counts}, "by_storey": {storey: counts}, "assumptions", "basis", "notice"}.
+std::string allBeamChecks(const Document& document);
+
 }  // namespace sbr::doc

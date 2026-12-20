@@ -6653,6 +6653,19 @@ const std::vector<CommandDef>& commands() {
        "bending, shear, deflection, text; counts; assumptions (what is and is not counted). Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::upperColumnBeamChecks(m.document())); }},
+      {"check_beams",
+       "docs/lanes/beams2.md: a reference check (参考値: not a 構造計算書, never a pass) of EVERY 横架材 — 床梁・胴差・大梁・梁・桁・小屋梁・"
+       "母屋・棟木 (not 根太・垂木・間柱・土台), not only the beams under an upper storey's column. Members lying level are joined "
+       "into runs; each is held where a column or 束 stands under it or a beam lies under it, and worked as simply supported "
+       "spans between supports. Loads: the floor (half way to the next beam, fixed + 床ばり + live; a ceiling under it above the "
+       "lowest floor), the roof (the nearest 母屋・棟木・桁 takes the roof surface; the top ceiling the nearest 桁・小屋梁), the "
+       "walls on its line, and the reactions of the posts and beams standing on it (令84条・85条 through load_inputs; what the "
+       "table does not name is READ as the nearest row, 要確認). Bending M/Z and shear 1.5Q/A against 令89条's long-term 1.1F/3 "
+       "(F: 告示第1452号 through beam_timber), deflection as 告示第1459号 for floor beams. beams[]: status within | over | "
+       "not_evaluated (reason / missing names what to enter), storey, kind, section, spans, worst_span, fix (for over), text; "
+       "counts; by_kind and by_storey counts; assumptions. Nothing feeds the 壁量 judgement. Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::allBeamChecks(m.document())); }},
       {"floor_post_products",
        "docs/lanes/permit-gaps.md: the 鋼製束 products listed (values and source), the one used for every steel floor post, "
        "and each steel floor post (id, frame_key, its product or none, its own or the one for all). Read only.",
@@ -9143,6 +9156,18 @@ const std::vector<CommandDef>& commands() {
              tally("warning");
              ++total;
            }
+           // Lane beams2: a 横架材 over its long-term allowable stress (参考値) is named: the beam, what it carries, the way out.
+           {
+             const json all = json::parse(doc::allBeamChecks(m.document()), nullptr, false);
+             if (all.is_object())
+               for (const auto& b : all.value("beams", json::array()))
+                 if (b.value("status", std::string()) == "over") {
+                   model.push_back({{"kind", "beam_over"}, {"severity", "warning"}, {"text", "横架材「" + b.value("name", std::string()) + "」（" + b.value("storey", std::string()) + "）が参考の照合で許容を超えます：" + b.value("text", std::string())},
+                                    {"beam", b.value("id", std::string())}, {"basis", "令第82条・第89条（長期の許容応力度）・告示第1452号・第1459号の参考の照合（構造計算書ではありません）"}});
+                   tally("warning");
+                   ++total;
+                 }
+           }
            for (const auto& issue : doc::Modeler::stairFloorIssues(m.document())) {
              model.push_back({{"kind", "stair_floor_closed"}, {"severity", "warning"},
                               {"text", "階段「" + issue.name + "」が着く階の床を床の部材 " + std::to_string(issue.closing) +
@@ -9761,7 +9786,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "floor_post_products",  // docs/lanes/permit-gaps.md
       "load_inputs", "floor_post_loads",  // docs/lanes/loads.md
       "home_fire_alarms",  // docs/lanes/smallfix4.md
-      "beam_timber", "check_upper_column_beams",  // docs/lanes/beamcheck.md
+      "beam_timber", "check_upper_column_beams", "check_beams",  // docs/lanes/beamcheck.md, beams2.md
       "frame_joints",  // lane frame238 (B)
       "wall_sill_fits",  // docs/lanes/sillwall.md
       "earth_floors",  // docs/lanes/doma.md

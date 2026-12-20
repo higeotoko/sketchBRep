@@ -62,6 +62,7 @@ add_executable(sbr_core_tests
   test_bugfix5.cpp  # docs/lanes/bugfix5.md (a storey's floor by floorLevelStorey everywhere: 1階・1F as 1FL)
   test_frame5.cpp  # docs/lanes/frame5.md (N3-02, N3-01, N1-01, G-09)
   test_loads1.cpp  # docs/lanes/loads1.md (loads read from the model: 読み替え)
+  test_beams2.cpp  # docs/lanes/beams2.md (every 横架材 checked)
   test_persona4.cpp  # docs/lanes/persona4.md (the persona re-check: N2-01・U-05, N2-02, F-07, N4-01, 法第52条第2項)
   test_persona5.cpp  # docs/lanes/persona5.md (the cut line's check: C-3, C-6, C-4)
   test_ownerans1.cpp  # docs/lanes/ownerans1.md (the owner's answers of 2026-12-16 to docs/455 §5)
