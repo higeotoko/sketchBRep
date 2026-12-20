@@ -20,6 +20,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SheetNotes.h"
+#include "sbr/doc/SubmissionSet.h"  // lane sheets3
 #include "sbr/draw/SheetCheck.h"
 
 namespace sbr::doc {
@@ -71,7 +72,13 @@ draw::Table coverTable(const Document& document, const std::string& project, con
 
 Result<draw::Sheet> coverSheet(const Document& document, const draw::SheetSpec& spec, std::size_t sheets, const std::string& listNumber,
                                const std::string& heading) {
-  const draw::Table table = coverTable(document, spec.title.project, spec.title.date, sheets, listNumber);
+  draw::Table table = coverTable(document, spec.title.project, spec.title.date, sheets, listNumber);
+  // Lane sheets3 (製図レビュー3 S-6): the application set's cover says its words as its sheets do (its legend 「範囲内」).
+  if (spec.forSubmission) {
+    for (auto& row : table.rows)
+      for (auto& cell : row) cell = asSubmittedCalculation(cell);
+    for (auto& note : table.notes) note = asSubmittedCalculation(note);
+  }
   // The table's own items (drawn first, before the frame and the title block) are moved down under the heading.
   draw::SheetSpec bare = spec;
   bare.frame = false;

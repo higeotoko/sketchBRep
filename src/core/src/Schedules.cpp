@@ -10197,6 +10197,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     coverSpec.labelEdits = labelEdits;  // lane f6
     coverSpec.title.drawing = "表紙";
     coverSpec.title.number = number(0);
+    coverSpec.forSubmission = spec.purpose == "submit";  // lane sheets3 (S-6): its legend as the sheets say it
     auto cover = coverSheet(document, coverSpec, out.sheets.size() + 1, number(1),
                             out.unfinished > 0 ? unfinishedCoverWords(out.unfinished) : coverPurposeWords(spec.purpose));
     if (!cover) return R::failure(cover.error());
