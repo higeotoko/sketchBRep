@@ -9026,7 +9026,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         if (draw::Table statement = energyDesignStatement(document, spec.title.date); !statement.rows.empty())  // lane energyext: 記入日
           planned.push_back({statement.title, std::nullopt, std::move(statement), {}});
       if (which == 7)
-        for (auto& w : windAreaDrawings(document)) planned.push_back({w.name, std::nullopt, std::nullopt, {}, std::move(w.view), spec.scale});
+        for (auto& w : windAreaDrawings(document, spec.scale))
+          planned.push_back({w.name, std::nullopt, std::nullopt, std::move(w.tables), std::move(w.view), spec.scale});
     };
     if (!tableHasContent(table, which)) {
       sheetNotesAfter();

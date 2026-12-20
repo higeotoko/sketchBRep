@@ -9353,12 +9353,15 @@ const std::vector<CommandDef>& commands() {
        "'drawing_set_purpose' (lane submitset): the drawing set the project gives, 'all' (default), 'submit' or 'keep' (as "
        "export_drawing_set's 'purpose'): the screen's 図面一式 and the AI's render / export / check_drawing_set and "
        "permit_intake_review / intake_sheets give it when they are not told one. "
+       "'elevation_levels' (lane draw4, docs/406 その 12 の 2 ④): the levels the elevations write, 'standard' (default: GL and "
+       "each floor's FL, with the eave height and the top height of their height dimensions; 基礎天端・土台天端 only on the "
+       "sections and the 矩計図) or 'all' (every level of the model). "
        "null or \"\" puts one back to its default. With none: what they are now. Returns "
        "drawing_choices.",
        SCHEMA({"type": "object", "properties": {"site_outline_dims": {"type": ["string", "null"]},
                "level_datum": {"type": ["string", "null"]}, "area_rounding": {"type": ["string", "null"]},
                "daylight_height": {"type": ["string", "null"]}, "roof_framing_sheets": {"type": ["string", "null"]},
-               "drawing_set_purpose": {"type": ["string", "null"]}}}),
+               "drawing_set_purpose": {"type": ["string", "null"]}, "elevation_levels": {"type": ["string", "null"]}}}),
        [](doc::Modeler& m, const json& a) {
          std::map<std::string, std::string> given;
          for (const auto& [key, value] : a.items()) {

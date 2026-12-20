@@ -83,6 +83,10 @@ struct DrawingChoices {
   // the AI's commands (render / export / check_drawing_set, permit_intake_review) give the same set: "all" (default), "submit"
   // (the application's), "keep" (every sheet, marked). A command's own 'purpose' comes first.
   std::string drawingSetPurpose = "all";
+  // Lane draw4 (製図レビュー 3 N-6, docs/406 その 12 の 2 ④): the levels an elevation writes: "standard" (default: the GL
+  // (平均地盤面) and the floors' FL, with the 軒の高さ and 最高の高さ of its height dimensions; the 基礎天端・土台天端 and the
+  // frame's other levels are the sections' and the 矩計図's) or "all" (every level of the model, as before).
+  std::string elevationLevels = "standard";
 };
 // key, label, the values with their labels: for the screen and the AI.
 struct DrawingChoiceKind {
