@@ -4833,6 +4833,36 @@ Status Modeler::setJointProducts(const std::vector<JointProduct>& items) {
   return Status::success();
 }
 
+std::map<std::string, std::string> Modeler::columnJointsOf(const Document& document) {
+  std::map<std::string, std::string> out;
+  const nlohmann::json all = nlohmann::json::parse(document.settings().columnJoints, nullptr, false);
+  if (!all.is_object()) return out;
+  for (const auto& [key, mark] : all.items())
+    if (mark.is_string()) out[key] = mark.get<std::string>();
+  return out;
+}
+
+Status Modeler::setColumnJoints(const std::map<std::string, std::string>& items) {
+  nlohmann::json all = nlohmann::json::parse(document_.settings().columnJoints, nullptr, false);
+  if (!all.is_object()) all = nlohmann::json::object();
+  const auto& methods = construction::jointMethods();
+  for (const auto& [key, mark] : items) {
+    if (key.rfind("column/", 0) != 0 || (key.size() < 5 || (key.substr(key.size() - 5) != "/foot" && key.substr(key.size() - 5) != "/head")))
+      return Status::failure("柱の端の鍵「" + key + "」は架構の柱頭・柱脚の鍵（column/i/j/foot・column/i/j/head・column/i/j/2/foot ...）です");
+    if (mark.empty()) {
+      all.erase(key);
+      continue;
+    }
+    if (std::none_of(methods.begin(), methods.end(), [&](const construction::JointMethod& m) { return m.mark == mark; }))
+      return Status::failure("「" + mark + "」は告示1460号 表三の (い)〜(ぬ) ではありません");
+    all[key] = mark;
+  }
+  const std::string text = all.dump();
+  if (text == document_.settings().columnJoints) return Status::success();
+  editSettings(document_, history_, "Column joints", [&](PersistentSettings& s) { s.columnJoints = text; });
+  return Status::success();
+}
+
 // docs/lanes/permit-gaps.md: the 鋼製束 products.
 Modeler::FloorPostProducts Modeler::floorPostProductsOf(const Document& document) {
   FloorPostProducts out;

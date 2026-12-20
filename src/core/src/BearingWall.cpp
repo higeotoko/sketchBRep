@@ -1,6 +1,7 @@
 #include "sbr/BearingWall.h"
 
 #include <algorithm>
+#include <functional>
 #include <tuple>
 #include <chrono>
 #include <cmath>
@@ -1338,6 +1339,176 @@ nlohmann::json addFrameColumn(doc::Modeler& m, const nlohmann::json& a) {
       throw std::runtime_error(text);
     }
     return withRevision({{"preview", true}, {"status", "refused"}, {"refused", refusalsJson(r.list)}}, m);
+  }
+}
+// Lane fix2 (docs/lanes/fix2.md): the wall calculation's table row of a kind (name, ratio, conditions), the table the
+// project saved, else the current one. Read only.
+nlohmann::json bearingWallKindRow(const doc::Document& d, const std::string& kind) {
+  const json table = tableOf(savedWalls(d));
+  const json entries = table.value("entries", json::object());
+  return entries.contains(kind) ? entries.at(kind) : json();
+}
+
+// Lane fix2: several bearing walls put in together, the frame made again ONCE for all of them (add_bearing_walls).
+// Each wall is planned on the model as it is (as add_bearing_wall plans it: refused with the reason as before); their
+// frame inputs and wall-calculation walls are merged; then the frame is made again once and checked once: the end columns
+// stand (G-4), no new fail of check_structure (a fail the frame made again alone brings is told apart, as before).
+nlohmann::json addBearingWalls(doc::Modeler& m, const nlohmann::json& a, const std::function<void(const std::string&)>& step) {
+  const bool preview = a.value("preview", true);
+  if (a.contains("expected_revision") && a.at("expected_revision") != m.history().revision())
+    throw std::runtime_error("The model changed; preview the bearing walls again");
+  const json list = a.value("walls", json::array());
+  if (!list.is_array() || list.empty()) throw std::runtime_error("walls: the bearing walls to put in (each as add_bearing_wall's args)");
+  const auto say = [&](const std::string& what) {
+    if (step) step(what);
+  };
+  try {
+    const Document& d = m.document();
+    const Frame f = frameOf(m, a.value("frame", std::string()));
+    // the ids: free bwN for those not given (each planned on the same model would take the same one)
+    std::set<std::string> ids;
+    const json saved = savedWalls(d);
+    if (saved.is_object())
+      for (const auto& w : saved.value("walls", json::array())) ids.insert(w.value("id", std::string()));
+    int next = 1;
+    say("耐力壁の区間を確かめています");
+    std::vector<Plan> plans;
+    for (json w : list) {
+      if (!w.contains("id")) {
+        while (ids.count("bw" + std::to_string(next))) ++next;
+        w["id"] = "bw" + std::to_string(next);
+      }
+      ids.insert(w.at("id").get<std::string>());
+      if (a.contains("on_modified") && !w.contains("on_modified")) w["on_modified"] = a.at("on_modified");
+      plans.push_back(plan(m, w));
+    }
+    // the frame's inputs after all of them, and the wall calculation after all of them
+    json merged = json::object();
+    json wallInputs = plans.front().wallInputs;
+    for (const Plan& p : plans) {
+      for (const auto& [key, items] : p.frameInputs.items()) {
+        json& into = merged.contains(key) ? merged[key] : (merged[key] = f.inputs.value(key, json::array()));
+        for (const auto& item : items)
+          if (std::find(into.begin(), into.end(), item) == into.end()) into.push_back(item);
+      }
+      if (p.wallInputs.contains("table_snapshot") && p.wallInputs.at("table_snapshot").is_object()) {
+        const json entries = p.wallInputs.at("table_snapshot").value("entries", json::object());  // kept: items() of a temporary dangles
+        for (const auto& [id, row] : entries.items()) wallInputs["table_snapshot"]["entries"][id] = row;
+      }
+    }
+    json walls = wallInputs.value("walls", json::array());
+    for (const Plan& p : plans) walls.push_back(p.wallEntry);
+    wallInputs["walls"] = walls;
+    const auto before = failsOf(d);
+    const auto run = [&](doc::Modeler& target, json& foundations) {
+      if (!merged.empty()) {
+        say("架構を作り直しています（1 回）");
+        makeFrame(target, f.root->id, merged, a, foundations);
+      }
+      // the height measured on the frame made again, unless given (as add_bearing_wall)
+      for (auto& w : wallInputs["walls"])
+        for (std::size_t k = 0; k < plans.size(); ++k)
+          if (w.value("id", std::string()) == plans[k].id && !list.at(k).contains("height_mm"))
+            if (const auto h = measuredHeight(target.document(), plans[k].id)) w["height_mm"] = *h;
+      if (const auto done = target.setWallCalculation(wallInputs.dump()); !done)
+        refuse("WALLS", "壁量の壁を入れられません：" + done.message(), "木造 › 木造の壁量... の窓で入力を確かめます（AI は set_wall_calculation）");
+    };
+    // On a copy (preview) or on the model inside one undo step (apply; taken back whole on a refusal).
+    doc::Modeler scratch;
+    if (preview) scratch.copyFrom(m);
+    doc::Modeler& target = preview ? scratch : m;
+    json foundations = json::array();
+    const bool nested = target.history().inGroup();
+    if (!preview) {
+      if (!a.contains("expected_revision") && !nested)
+        throw std::runtime_error("Preview first and supply expected_revision, or apply inside a revision-checked batch/proposal");
+      target.history().beginGroup("耐力壁をまとめて入れる");
+    }
+    std::vector<Refusal> refusals;
+    json fixed = json::array(), quantity = json::array(), hardware = json::array();
+    std::map<std::string, json> now;
+    try {
+      run(target, foundations);
+      say("確かめています");
+      const Document& after = target.document();
+      for (const Plan& p : plans) {
+        const Interval& iv = p.where.iv;
+        for (const auto& e : {f.at(iv.from.first, iv.from.second), f.at(iv.to.first, iv.to.second)})
+          if (!columnAt(after, e, f.base(iv.storey), f.top(iv.storey)))
+            refusals.push_back({"G-4", "端 " + mm(e.X()) + ", " + mm(e.Y()) + " に柱を立てられませんでした（" + std::to_string(iv.storey) + " 階、" + p.id + "）",
+                                "その点に柱を立てられる区間（土台か、柱で受けた梁の上）を選びます"});
+        hardware.push_back({{"id", p.id},
+                            {"from", f.name(iv.from.first, iv.from.second)},
+                            {"to", f.name(iv.to.first, iv.to.second)},
+                            {"joints", jointsAt(after, p.floor, {f.at(iv.from.first, iv.from.second), f.at(iv.to.first, iv.to.second)})}});
+      }
+      now = failsOf(after);
+      json fresh = diffFails(before, now);
+      if (!fresh.empty() && !merged.empty()) {
+        say("架構だけ作り直した時の結果と比べています");
+        doc::Modeler again;
+        again.copyFrom(m);
+        json ignored = json::array();
+        makeFrame(again, f.root->id, json::object(), a, ignored);
+        const auto base = failsOf(again.document());
+        json kept = json::array();
+        for (const auto& [key, row] : now)
+          if (!before.count(key) && !base.count(key)) kept.push_back(row);
+        fresh = kept;
+      }
+      for (const auto& row : fresh)
+        refusals.push_back({row.value("rule", std::string()), "入れると新しく満たさない所が出ます：" + row.value("message", std::string()),
+                            row.value("fix", std::string()).empty() ? "区間・種類を変えます" : row.value("fix", std::string())});
+      fixed = diffFails(now, before);
+      const auto q = checkWallQuantity(after);
+      if (q)
+        for (const auto& r : json::parse(*q).value("rows", json::array()))
+          quantity.push_back({{"floor", r.value("floor", json())}, {"direction", r.value("direction", json())},
+                              {"existing_m", r.value("existing_m", json())}, {"required_m", r.value("required_m", json())},
+                              {"status", r.value("status", json())}});
+    } catch (...) {
+      if (!preview && !nested && target.history().inGroup()) target.history().abortGroup();
+      throw;
+    }
+    if (!preview) {
+      if (!refusals.empty()) {
+        if (!nested) target.history().abortGroup();
+        throw Refused(refusals);
+      }
+      target.history().endGroup();
+    }
+    json idsOut = json::array();
+    for (const Plan& p : plans) idsOut.push_back(p.id);
+    json out = {{"preview", preview},
+                {"walls", idsOut},
+                {"status", refusals.empty() ? "ok" : "refused"},
+                {"refused", refusalsJson(refusals)},
+                {"effect", {{"fails_before", before.size()}, {"fails_after", now.size()}, {"fails_fixed", fixed},
+                            {"wall_quantity_after", quantity}, {"hardware", hardware}, {"foundations_remade", foundations}}}};
+    out = withRevision(out, m);
+    if (preview && refusals.empty()) out["apply"] = {{"preview", false}, {"expected_revision", m.history().revision()}};
+    return out;
+  } catch (const Refused& r) {
+    if (!preview) throw std::runtime_error(refusalText(r.list));
+    return withRevision({{"preview", true}, {"status", "refused"}, {"refused", refusalsJson(r.list)}}, m);
+  }
+}
+
+// Lane fix2: a column of the frame at a grid crossing without making the frame again: the crossing, and none there yet.
+// {status ok | refused, at, storey, reason}. The frame made again checks it at apply (add_frame_column).
+nlohmann::json frameColumnCandidate(const doc::Modeler& m, const nlohmann::json& at, int storey) {
+  try {
+    const Frame f = frameOf(m, "");
+    std::optional<std::pair<int, int>> ij;
+    if (at.is_string()) ij = f.named(at.get<std::string>());
+    else if (at.is_array() && at.size() >= 2) ij = f.index(gp_Pnt(at[0].get<double>(), at[1].get<double>(), 0), 1.0);
+    if (!ij) return {{"status", "refused"}, {"reason", "架構の通り芯の交点ではありません"}};
+    if (storey < 1 || storey > f.storeys) return {{"status", "refused"}, {"reason", "その階はこの架構にありません"}};
+    if (columnAt(m.document(), f.at(ij->first, ij->second), f.base(storey), f.top(storey)))
+      return {{"status", "refused"}, {"reason", "そこには柱がもうあります"}};
+    return {{"status", "ok"}, {"at", f.name(ij->first, ij->second)}, {"storey", storey}};
+  } catch (const Refused& r) {
+    return {{"status", "refused"}, {"reason", r.list.empty() ? std::string() : r.list.front().reason}};
   }
 }
 }  // namespace sbr::construction

@@ -6,6 +6,7 @@
 #include <QDateTime>
 #include <QDialog>
 #include <QLabel>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QStandardPaths>
 #include <QTreeWidget>
@@ -83,6 +84,12 @@ class StructureFixesGui : public QObject {
     QVERIFY(tree && message);
     QVERIFY2(tree->topLevelItemCount() > 0, qPrintable(message->text()));
     QVERIFY2(message->text().contains(QStringLiteral("直し案")), qPrintable(message->text()));
+    // lane fix2: a bar with the step's name, not just an hourglass
+    auto* bar = dialog->findChild<QProgressBar*>(QStringLiteral("structureFixesProgress"));
+    auto* stepName = dialog->findChild<QLabel*>(QStringLiteral("structureFixesStep"));
+    QVERIFY(bar && stepName);
+    QCOMPARE(bar->value(), 100);
+    QCOMPARE(stepName->text(), QStringLiteral("終わりました"));
     // The 1階 Y NG and its first two proposals (two walls make it).
     QTreeWidgetItem* ng = nullptr;
     for (int i = 0; i < tree->topLevelItemCount(); ++i)

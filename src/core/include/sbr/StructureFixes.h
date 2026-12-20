@@ -12,6 +12,9 @@
 // - What has no proposal is told with the check's own fix (e.g. the N value rows: they choose the 接合方法 and are
 //   never a fail; a fail with no point).
 // Never a bigger section: walls, columns and the joints they need only. Nothing changes until apply.
+#include <functional>
+#include <string>
+
 #include <nlohmann/json.hpp>
 
 namespace sbr::doc { class Modeler; }
@@ -20,9 +23,14 @@ namespace sbr::construction {
 // propose_structure_fixes: args {max_per_ng (default 3), max_trials (default 6, bays tried per fail), kinds?: [wall
 // kinds to try]}. {revision, fails_before, ngs: [{id, rule, text, floor?, direction?, side?, need_m?, have_m?, at?}],
 // proposals: [{id, ngs, kind: bearing_wall | column, title, command, effect, spec?}], not_proposed: [{ng, why, fix}]}.
-nlohmann::json proposeStructureFixes(doc::Modeler& m, const nlohmann::json& args);
+// Lane fix2: told what is being done (percent, the step's name) for the screen's progress bar.
+using Progress = std::function<void(int, const std::string&)>;
+// Lane fix2: the walls' effects are counted from the wall calculation's rows (no frame made again; under a few seconds);
+// the N value's 金物 put lower than needed (set_column_joints) are fails with a proposal to raise them (a mark of 表三).
+nlohmann::json proposeStructureFixes(doc::Modeler& m, const nlohmann::json& args, const Progress& progress = {});
 // apply_structure_fixes: args {ids, preview (default false)}: the proposals of the last propose_structure_fixes on this
 // model (refused when the model changed since), in the order given, as ONE undo step (all or nothing). preview: the same
 // on a copy, nothing changed. {applied, fails_before, fails_after, rows: wall quantity after, ...}.
-nlohmann::json applyStructureFixes(doc::Modeler& m, const nlohmann::json& args);
+// Lane fix2: the bearing walls of the chosen proposals together, the frame made again ONCE (add_bearing_walls).
+nlohmann::json applyStructureFixes(doc::Modeler& m, const nlohmann::json& args, const Progress& progress = {});
 }  // namespace sbr::construction

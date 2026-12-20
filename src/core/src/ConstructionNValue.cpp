@@ -260,6 +260,7 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
     // has column/i/j/foot and column/i/j/head (a through column's head at the eaves), a second-storey one
     // column/i/j/2/foot and column/i/j/2/head (ConstructionFrame verticals()).
     std::map<std::string, std::string> hardware;  // frame key -> object id
+    const std::map<std::string, std::string> installed = doc::Modeler::columnJointsOf(d);  // lane fix2: the 金物 put
     for (const doc::Object& o : d.objects()) {
       const auto kind = o.attributes.find("kind");
       if (kind != o.attributes.end() && kind->second == "column_connection" && o.attributes.count("frame_key"))
@@ -555,18 +556,19 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
             return it == hardware.end() ? std::nullopt : std::optional<std::string>(it->second);
           };
           std::optional<std::string> foot, head;
+          std::string footKey, headKey;
           if (through) {
-            if (f == 1) foot = find(base + "/foot");
-            if (f == storeys) head = find(base + "/head");
+            if (f == 1) foot = find(footKey = base + "/foot");
+            if (f == storeys) head = find(headKey = base + "/head");
           } else if (f == 1) {
-            foot = find(base + "/foot");
-            head = find(base + "/head");
+            foot = find(footKey = base + "/foot");
+            head = find(headKey = base + "/head");
           } else {
-            foot = find(base + "/2/foot");
-            head = find(base + "/2/head");
+            foot = find(footKey = base + "/2/foot");
+            head = find(headKey = base + "/2/head");
           }
-          if (foot) row["foot_hardware"] = *foot;
-          if (head) row["head_hardware"] = *head;
+          if (foot) row["foot_hardware"] = *foot, row["foot_key"] = footKey;
+          if (head) row["head_hardware"] = *head, row["head_key"] = headKey;
         }
         const bool upper = f == 1 && storeys == 2 && inside(2, p);
         const auto isCorner = corner(f, p);
@@ -660,6 +662,29 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
           const bool through = key.find("通し柱") != std::string::npos;
           row["head"] = through && f == 1 && storeys == 2 ? "通し柱（接合なし）" : j->mark;
           row["foot"] = through && f == 2 ? "通し柱（接合なし）" : j->mark;
+          // Lane fix2 (docs/lanes/fix2.md): the 金物 put at each end (its 表三 mark, set_column_joints) against the method
+          // needed: lower is short (a fail of check_structure), none given is missing (not evaluated, the input named).
+          const auto rank = [](const std::string& mark) {
+            const auto& methods = jointMethods();
+            for (std::size_t k = 0; k < methods.size(); ++k)
+              if (methods[k].mark == mark) return static_cast<int>(k);
+            return -1;
+          };
+          json put = json::object();
+          std::string state = "ok";
+          for (const char* end : {"head", "foot"}) {
+            const std::string need = row.value(end, std::string()), keyName = std::string(end) + "_key";
+            if (rank(need) < 0 || !row.contains(keyName)) continue;
+            const auto it = installed.find(row.at(keyName).get<std::string>());
+            if (it == installed.end()) {
+              put[end] = nullptr;
+              if (state == "ok") state = "missing";
+            } else {
+              put[end] = it->second;
+              if (rank(it->second) < rank(need)) state = "short";
+            }
+          }
+          if (!put.empty()) row["installed"] = put, row["installed_status"] = state;
           ++counts[j->mark];
           ++evaluatedColumns;
         } else {

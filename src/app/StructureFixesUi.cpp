@@ -9,6 +9,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QTreeWidget>
 #include <QVBoxLayout>
@@ -16,6 +17,7 @@
 
 #include "AiBridge.h"
 #include "MainWindow.h"
+#include "sbr/StructureFixes.h"
 
 namespace sbr::app {
 using json = nlohmann::json;
@@ -35,6 +37,8 @@ QString effectLine(const json& p) {
                       m2(r.value("required_m", json())), r.value("status_after", std::string()) == "pass" ? QObject::tr("、満たす") : QString());
   }
   parts << QObject::tr("NG %1 → %2 件").arg(e.value("ng_before", 0)).arg(e.value("ng_after", 0));
+  if (p.value("kind", std::string()) == "joint")
+    parts << QObject::tr("金物 %1 → %2").arg(text(p, "from_mark"), text(p, "to_mark"));
   QStringList joints;
   if (e.contains("hardware") && e.at("hardware").is_array())
     for (const json& h : e.at("hardware")) {
@@ -65,6 +69,16 @@ void MainWindow::showStructureFixesDialog() {
   tree->header()->setSectionResizeMode(0, QHeaderView::Interactive);
   tree->setColumnWidth(0, 520);
   layout->addWidget(tree, 1);
+  // Lane fix2: what is being done, as a bar with the step's name (the core says each step).
+  auto* bar = new QProgressBar(dialog);
+  bar->setObjectName(QStringLiteral("structureFixesProgress"));
+  bar->setRange(0, 100);
+  bar->setValue(0);
+  bar->setFormat(QStringLiteral("%p%"));
+  auto* stepName = new QLabel(dialog);
+  stepName->setObjectName(QStringLiteral("structureFixesStep"));
+  layout->addWidget(bar);
+  layout->addWidget(stepName);
   auto* message = new QLabel(dialog);
   message->setObjectName(QStringLiteral("structureFixesMessage"));
   message->setWordWrap(true);
@@ -86,19 +100,28 @@ void MainWindow::showStructureFixesDialog() {
   connect(close, &QPushButton::clicked, dialog, &QDialog::reject);
 
   auto proposals = std::make_shared<json>(json::array());
-  const auto propose = [this, tree, message, proposals] {
+  const construction::Progress progress = [bar, stepName](int percent, const std::string& what) {
+    bar->setValue(percent);
+    stepName->setText(QString::fromStdString(what));
+    QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+  };
+  const auto propose = [this, tree, message, proposals, progress] {
     QApplication::setOverrideCursor(Qt::WaitCursor);
-    message->setText(tr("案を写しのモデルで試しています…"));
-    QApplication::processEvents();
-    const json r = json::parse(aiBridge_->execute(json{{"command", "propose_structure_fixes"}, {"args", json::object()}}.dump()));
+    message->setText(tr("案を数えています…"));
+    json res;
+    QString failed;
+    try {
+      res = construction::proposeStructureFixes(modeler_, json::object(), progress);
+    } catch (const std::exception& e) {
+      failed = QString::fromStdString(e.what());
+    }
     QApplication::restoreOverrideCursor();
     tree->clear();
     *proposals = json::array();
-    if (!r.value("ok", false)) {
-      message->setText(QString::fromStdString(r.value("error", std::string("案を出せません"))));
+    if (!failed.isEmpty()) {
+      message->setText(failed);
       return;
     }
-    const json& res = r.at("result");
     *proposals = res.value("proposals", json::array());
     std::map<std::string, QTreeWidgetItem*> ngs;
     for (const json& n : res.value("ngs", json::array())) {
@@ -139,26 +162,37 @@ void MainWindow::showStructureFixesDialog() {
     return ids;
   };
   connect(again, &QPushButton::clicked, dialog, propose);
-  connect(check, &QPushButton::clicked, dialog, [this, ticked, message] {
+  connect(check, &QPushButton::clicked, dialog, [this, ticked, message, progress] {
     const json ids = ticked();
     if (ids.empty()) {
       message->setText(tr("入れる案にチェックを付けます"));
       return;
     }
     QApplication::setOverrideCursor(Qt::WaitCursor);
-    const json r = json::parse(aiBridge_->execute(json{{"command", "apply_structure_fixes"}, {"args", {{"ids", ids}, {"preview", true}}}}.dump()));
+    json res;
+    QString failed;
+    try {
+      res = construction::applyStructureFixes(modeler_, json{{"ids", ids}, {"preview", true}}, progress);
+    } catch (const std::exception& e) {
+      failed = QString::fromStdString(e.what());
+    }
     QApplication::restoreOverrideCursor();
-    if (!r.value("ok", false)) {
-      message->setText(QString::fromStdString(r.value("error", std::string("確かめられません"))));
+    if (!failed.isEmpty()) {
+      message->setText(failed);
       return;
     }
-    const json& res = r.at("result");
     QStringList rows;
     for (const json& w : res.value("wall_quantity", json::array()))
       rows << tr("%1階 %2 %3/%4 m%5").arg(text(w, "floor"), text(w, "direction"), m2(w.value("existing_m", json())), m2(w.value("required_m", json())),
                                          w.value("status", std::string()) == "pass" ? QStringLiteral("○") : QStringLiteral("×"));
-    message->setText(tr("選んだ %1 案を入れると：NG %2 → %3 件。壁量 %4（写しで試した値。まだ何も変えていません）")
-                         .arg(ids.size()).arg(res.value("fails_before", 0)).arg(res.value("fails_after", 0)).arg(rows.join(QStringLiteral("、"))));
+    QStringList joints;
+    for (const json& w : res.value("hardware", json::array()))
+      for (const json& h : w.value("joints", json::array()))
+        if (!text(h, "joint").isEmpty()) joints << text(h, "joint");
+    joints.removeDuplicates();
+    message->setText(tr("選んだ %1 案を入れると：NG %2 → %3 件。壁量 %4%5（写しで架構を 1 回作り直して確かめた値。まだ何も変えていません）")
+                         .arg(ids.size()).arg(res.value("fails_before", 0)).arg(res.value("fails_after", 0)).arg(rows.join(QStringLiteral("、")))
+                         .arg(joints.isEmpty() ? QString() : tr("。新しい耐力壁の端の柱の接合方法 %1").arg(joints.join(QStringLiteral("・")))));
   });
   connect(show, &QPushButton::clicked, dialog, [this, dialog, ticked, message, proposals] {
     const json ids = ticked();
@@ -166,17 +200,29 @@ void MainWindow::showStructureFixesDialog() {
       message->setText(tr("入れる案にチェックを付けます"));
       return;
     }
-    json commands = json::array();
+    // Lane fix2: every wall of the chosen ones in one add_bearing_walls (the frame made again once), then the columns
+    // and the 金物.
+    json commands = json::array(), walls = json::array(), joints = json::array();
+    std::vector<json> rest;
     for (const json& id : ids)
       for (const json& p : *proposals)
         if (p.value("id", std::string()) == id.get<std::string>()) {
-          // a set: its walls one after another
           const json parts = p.contains("commands") ? p.at("commands") : json::array({p.at("command")});
           for (json c : parts) {
-            c["args"]["preview"] = false;
-            commands.push_back(c);
+            const std::string command = c.value("command", std::string());
+            if (command == "add_bearing_wall") walls.push_back(c.at("args"));
+            else if (command == "set_column_joints")
+              for (const json& it : c.at("args").at("items")) joints.push_back(it);
+            else {
+              c["args"]["preview"] = false;
+              rest.push_back(c);
+            }
           }
         }
+    if (!walls.empty())
+      commands.push_back({{"command", "add_bearing_walls"}, {"args", {{"walls", walls}, {"preview", false}, {"on_modified", "preserve"}}}});
+    for (const json& c : rest) commands.push_back(c);
+    if (!joints.empty()) commands.push_back({{"command", "set_column_joints"}, {"args", {{"items", joints}}}});
     const json request = {{"command", "propose"}, {"args", {{"commands", commands}, {"description", "構造の直し案のプレビュー"}}}};
     const json response = json::parse(aiBridge_->execute(request.dump()));
     if (!response.value("ok", false)) {

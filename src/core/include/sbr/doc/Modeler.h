@@ -4,6 +4,7 @@
 // Every user operation (GUI tools, scripts, future AI agents) goes through this
 // class, so all of them share validation, rollback and undo/redo.
 
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -428,6 +429,10 @@ class Modeler {
   };
   static std::vector<JointProduct> jointProductsOf(const Document& document);
   Status setJointProducts(const std::vector<JointProduct>& items);
+  // Lane fix2 (docs/lanes/fix2.md): the 接合方法 (告示1460号 表三's mark) of the 金物 put at column ends, by the frame's
+  // column-joint keys; `items` key -> mark ("" takes one away), merged into what is there; one undo step.
+  static std::map<std::string, std::string> columnJointsOf(const Document& document);
+  Status setColumnJoints(const std::map<std::string, std::string>& items);
   // docs/lanes/permit-gaps.md: the 鋼製束 (steel floor posts) the frame leaves as 「鋼製束・未選定」 marks. The person lists
   // the products with the values the foundation-support check uses (the height it adjusts over, mm) and their source
   // (catalogue, certificate: required; values are never made up), chooses the one for every steel post ('use') and,

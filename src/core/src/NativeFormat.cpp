@@ -1225,6 +1225,7 @@ std::string serializeDocument(const Document& document) {
   if (s.districtPlan != "{}") root["districtPlan"] = s.districtPlan;  // lane district (other files stay as they were)
   if (s.frameJoints != "{}") root["frameJoints"] = s.frameJoints;  // lane frame238 (other files stay as they were)
   if (s.savedSelections != "{}") root["savedSelections"] = s.savedSelections;
+  if (s.columnJoints != "{}") root["columnJoints"] = s.columnJoints;  // lane fix2 (likewise)
   if (s.plumbing != "{}") root["plumbing"] = s.plumbing;  // lane mep1 (likewise)  // lane smalltools (likewise)
   if (s.siteNorth) {
     root["siteNorth"] = {{"angle", s.siteNorth->angle}, {"source", s.siteNorth->source},
@@ -1461,6 +1462,11 @@ Status deserializeDocument(const std::string& text, Document& document,
       const auto value = root.at("savedSelections").get<std::string>();
       if (!savedSelectionsTextValid(value)) throw std::runtime_error("savedSelections: not a list of selections");
       s.savedSelections = value;
+    }
+    if (root.contains("columnJoints")) {  // lane fix2
+      const auto value = root.at("columnJoints").get<std::string>();
+      if (!json::parse(value, nullptr, false).is_object()) throw std::runtime_error("columnJoints: not an object");
+      s.columnJoints = value;
     }
     if (root.contains("plumbing")) {  // lane mep1
       const auto value = root.at("plumbing").get<std::string>();

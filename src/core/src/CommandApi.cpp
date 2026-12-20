@@ -6665,6 +6665,55 @@ const std::vector<CommandDef>& commands() {
          }
        }},
       // Lane fix1 (docs/lanes/fix1.md): proposals for the structural fails, and one column of the frame.
+      {"set_column_joints",
+       "Lane fix2 (docs/lanes/fix2.md): the 接合方法 of the 金物 put at column ends (a mark of 告示1460号 表三 (い)〜(ぬ)), "
+       "checked against the method the N value needs (column_n_values' installed / installed_status; check_structure "
+       "N-VALUE: lower fails, none given stays not evaluated). 'items': [{key: a column-joint key of the frame "
+       "(column_n_values' head_key / foot_key, e.g. column/3/2/head), or at: [x, y] with floor (the wall calculation's "
+       "floor id) and end: head | foot | both; mark (\"\" takes it away)}]. Merged into what is there. Only marks of the "
+       "table; never a product (set_joint_products names products per mark). One undo step.",
+       SCHEMA({"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object"}}}, "required": ["items"]}),
+       [](doc::Modeler& m, const json& a) {
+         const json rows = json::parse(must(construction::columnNValues(m.document()))).value("columns", json::array());
+         std::map<std::string, std::string> items;
+         for (const json& it : arg(a, "items")) {
+           const std::string mark = textOr(it, "mark", "");
+           if (it.contains("key")) {
+             items[text(it, "key")] = mark;
+             continue;
+           }
+           if (!it.contains("at") || !it.contains("floor")) throw ApiError("each item: key, or at [x, y] with floor and end");
+           const double x = it.at("at")[0].get<double>(), y = it.at("at")[1].get<double>();
+           const std::string floor = it.at("floor").is_string() ? it.at("floor").get<std::string>() : std::to_string(it.at("floor").get<int>());
+           const std::string end = textOr(it, "end", "both");
+           bool found = false;
+           for (const json& c : rows) {
+             if (c.value("floor_id", std::string()) != floor || !c.contains("at")) continue;
+             if (std::hypot(c.at("at")[0].get<double>() - x, c.at("at")[1].get<double>() - y) > 1.0) continue;
+             for (const char* e : {"head", "foot"})
+               if ((end == "both" || end == e) && c.contains(std::string(e) + "_key")) items[c.at(std::string(e) + "_key").get<std::string>()] = mark, found = true;
+           }
+           if (!found) throw ApiError("no column end of floor " + floor + " at [" + std::to_string(std::llround(x)) + ", " + std::to_string(std::llround(y)) +
+                                      "] (column_n_values lists the columns with their head_key / foot_key)");
+         }
+         must(m.setColumnJoints(items));
+         return json{{"items", items.size()}, {"column_joints", json::parse(m.document().settings().columnJoints)}};
+       }},
+      {"add_bearing_walls",
+       "Lane fix2 (docs/lanes/fix2.md): several bearing walls at once ('walls': [add_bearing_wall args...]), each planned on "
+       "the model as it is, the frame made again ONCE for all and checked once (end columns, every new fail of "
+       "check_structure: refused whole with the reasons). preview defaults true (on a copy: the wall quantity rows after, "
+       "the end columns' joints, the fails fixed); apply with preview:false and expected_revision, one undo step.",
+       SCHEMA({"type": "object", "properties": {"walls": {"type": "array", "items": {"type": "object"}}, "frame": {"type": "string"},
+                   "preview": {"type": "boolean"}, "expected_revision": {"type": "integer"}, "on_modified": {"type": "string", "enum": ["ask", "preserve"]}},
+               "required": ["walls"]}),
+       [](doc::Modeler& m, const json& a) {
+         try {
+           return construction::addBearingWalls(m, a);
+         } catch (const std::runtime_error& e) {
+           throw ApiError(e.what());
+         }
+       }},
       {"add_frame_column",
        "Lane fix1: one column of the timber frame at a grid crossing 'at' (\"X3/Y2\" or [x, y]) in 'storey' (1|2), as the "
        "frame's own (generate_frame inputs.columns, the frame made again; the frame's column section, never a bigger one). "
@@ -6690,7 +6739,11 @@ const std::vector<CommandDef>& commands() {
        "(effect.hardware, N value 告示1460号 表三; never a product). check_frame's fails at a point (BRC-01, TMB-01, "
        "COM-02 / TMB-02 with no bearing): a column of the frame there (add_frame_column). Never a bigger section. What has "
        "no proposal is in not_proposed with the check's fix. 'max_per_ng' (default 3), 'max_trials' (bays tried per fail, "
-       "default 6), 'kinds' (wall kinds to try). Apply with apply_structure_fixes {ids}.",
+       "default 6), 'kinds' (wall kinds to try). Apply with apply_structure_fixes {ids}. Lane fix2: the walls' effects are "
+       "counted from the wall calculation's rows (the kind's effective length per metre on that storey; no frame made again: "
+       "seconds), checked with the frame made again ONCE at apply and its preview; the N value's 金物 put lower than the "
+       "method needed (set_column_joints; N-VALUE fail) get a proposal to raise them to that mark (set_column_joints; the "
+       "product only when the person named one for the mark, set_joint_products).",
        SCHEMA({"type": "object", "properties": {"max_per_ng": {"type": "integer"}, "max_trials": {"type": "integer"},
                    "kinds": {"type": "array", "items": {"type": "string"}}}}),
        [](doc::Modeler& m, const json& a) {
@@ -10002,7 +10055,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_joint_products", "used_hardware_table"}, {"set_interior_materials", "interior_material_table"},
       {"set_floor_post_products", "floor_post_products"}, {"set_floor_post_product", "floor_post_products"},
       {"set_frame_joints", "frame_joints"},  // lane frame238 (B)
-      {"add_bearing_wall", "bearing_walls"}, {"remove_bearing_wall", "bearing_walls"}, {"add_frame_column", "check_frame"}, {"apply_structure_fixes", "check_structure"},  // lane bearingwall (M-5)
+      {"add_bearing_wall", "bearing_walls"}, {"remove_bearing_wall", "bearing_walls"}, {"add_frame_column", "check_frame"}, {"set_column_joints", "column_n_values"}, {"add_bearing_walls", "bearing_walls"}, {"apply_structure_fixes", "check_structure"},  // lane bearingwall (M-5)
       {"set_load_inputs", "load_inputs"},  // docs/lanes/loads.md
       {"set_home_fire_alarm_exemption", "home_fire_alarms"},  // docs/lanes/smallfix4.md
       {"set_beam_timber", "beam_timber"},  // docs/lanes/beamcheck.md
@@ -10400,7 +10453,7 @@ CommandApi::Effect CommandApi::effectOf(const std::string& requestJson) const {
   }
   const std::string name = request["command"].get<std::string>();
   if (name == "generate_frame" || name == "generate_foundation" || name == "set_frame_member_sections" ||
-      name == "add_bearing_wall" || name == "remove_bearing_wall" || name == "add_frame_column") {  // lane fix1  // lane bearingwall: a preview only reads
+      name == "add_bearing_wall" || name == "remove_bearing_wall" || name == "add_frame_column" || name == "add_bearing_walls") {  // lane fix1, fix2  // lane bearingwall: a preview only reads
     const json a = request.value("args", json::object());
     return a.is_object() && (!a.contains("preview") || a["preview"] == true) ? Effect::Read
                                                                              : Effect::ModelWrite;
