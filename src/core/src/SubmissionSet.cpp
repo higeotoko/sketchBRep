@@ -161,6 +161,8 @@ std::string withoutFramingSheets(const std::string& text) {
   return out;
 }
 
+const char* lawNotJudgedAside() { return "法規の適合は未評価。"; }
+
 std::string asSubmittedCalculation(const std::string& input) {
   // Lane sheets3 (製図レビュー3 S-6): the app's own asides inside a sentence, taken out where the sentence stays (the
   // 計画概要's 階数 and 建蔽率 rows), and the state 「参考値内」 said as what it is (範囲内: the value within the limit). The
@@ -175,7 +177,11 @@ std::string asSubmittedCalculation(const std::string& input) {
     for (std::size_t at = text.find(from); at != std::string::npos; at = text.find(from, at + std::string(to).size()))
       text.replace(at, std::string(from).size(), to);
   static const char* const disclaimers[] = {"判定ではありません", "最新の基準を確認します", "意匠・概略の検討用", "概略検討用",
-                                            "照査は行っていません", "判定・保証しません", "ツール ›", "適合の判断ではありません"};
+                                            "照査は行っていません", "判定・保証しません", "ツール ›", "適合の判断ではありません",
+                                            // lane persona5 (区切りの点検 C-6): the drawings' (lawNotJudgedAside), the height tables'
+                                            // 「法規適合は未評価」, the 省エネ tables' and the foundation's asides
+                                            "法規の適合は未評価", "法規適合は未評価", "適合の判定（審査）ではありません",
+                                            "安全を確かめたものではありません"};
   if (std::none_of(std::begin(disclaimers), std::end(disclaimers), [&](const char* d) { return contains(text, d); })) return text;
   // Sentence by sentence (。 and line feeds end one); the stamp 「概略検討用／断面・接合未照査」 is one sentence.
   std::string out, sentence;

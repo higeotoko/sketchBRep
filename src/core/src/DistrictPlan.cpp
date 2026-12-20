@@ -386,7 +386,7 @@ PermitCheck ratioRow(const Document& document, const json& d) {
     }
   };
   one(cov, "建蔽率", areas.buildingKnown, areas.buildingArea);
-  one(far, "容積率", areas.ratioKnown, areas.ratioTotal);
+  one(far, "容積率", areas.ratioKnown, permitRatioFloorArea(document, areas) * 1e6);  // lane persona5 (C-4): as written
   details += "\n用途地域の指定の値（計画概要の項目）とも照らし、厳しい方が掛かります（法68条の8：区域の内外にわたる時は面積で按分）。"
              "緩和は見ていません。\n" + std::string(kLawBasis);
   return {kDistrictRatioItem, state, details, {}, attention};
@@ -1120,7 +1120,8 @@ draw::Table districtCheckTable(const Document& document) {
       const auto area = siteAreaM2(document);
       std::string plan = "―";
       if (area && areas.buildingKnown && areas.ratioKnown)
-        plan = fixed(areas.buildingArea / 1e6 / *area * 100, 2) + " %・" + fixed(areas.ratioTotal / 1e6 / *area * 100, 2) + " %";
+        plan = permitRatioText(permitRatioPercent(document, areas.buildingArea, *area * 1e6)) + "・" +  // lane persona5 (C-4)
+               permitRatioText(permitRatioPercent(document, permitRatioFloorArea(document, areas) * 1e6, *area * 1e6));
       t.rows.push_back({"建蔽率・容積率の最高限度", pct(c) + "・" + pct(fa), plan, stateOf(kDistrictRatioItem), "○"});
     }
   }

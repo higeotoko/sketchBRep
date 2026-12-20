@@ -2363,7 +2363,7 @@ void GuiPhase1::permitWordFormsTransferAndEmbedDrawings() {
   const auto building = text(unpack(detailed.docx).value(documentXml));
   QVERIFY(building.count(QStringLiteral("8.120 m")) == 2);
   QVERIFY(building.contains(QStringLiteral("6.580 m")));
-  QVERIFY(building.contains(QStringLiteral("34.58 %")));
+  QVERIFY(building.contains(QStringLiteral("34.59 %")));  // lane persona5: 41.5 ÷ 120, 小数第3位を切り上げ (the papers' rule)
   QVERIFY(building.contains(QStringLiteral("66.67 %")));
   QVERIFY(publicPage.contains(QStringLiteral("66.67 %")));
   QVERIFY(!cover.contains(QStringLiteral("66.67 %")));

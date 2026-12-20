@@ -20,6 +20,7 @@
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/ShadowRegulation.h"  // lane nobori6: eaveBeamTopZ
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SubmissionSet.h"  // lane persona5: lawNotJudgedAside
 #include "sbr/doc/SheetParts.h"  // lane drawlabels (D-22)
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/SepticTank.h"
@@ -4287,8 +4288,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         view.items.push_back(std::move(label));
       }
       view.calculationNotes.push_back(
-          "高さ制限：高さ制限の確認で入力した値による、この断面での最も低い制限（道路・隣地・北側・高度地区）。"
-          "隣地斜線は近似。未確認の範囲は描いていない。法規の適合は未評価。");
+          std::string("高さ制限：高さ制限の確認で入力した値による、この断面での最も低い制限（道路・隣地・北側・高度地区）。"
+                      "隣地斜線は近似。未確認の範囲は描いていない。") + doc::lawNotJudgedAside());  // lane persona5
       detail::addDistrictSectionNotes(spec, view);  // lane district2
     }
     // docs/303: the ground line (GL): the level named GL (or the study's GL), across the building and a
@@ -4403,8 +4404,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               std::snprintf(text, sizeof text, "道路斜線（勾配 %g、適用距離 %.0f m）", s.slope, s.applicationMm / 1000.0);
               char note[400];
               std::snprintf(note, sizeof note,
-                            "道路斜線：高さ制限の確認で入力した値（勾配 %g、適用距離 %.1f m、建物の後退 %.2f m）による。法規の適合は未評価。",
-                            s.slope, s.applicationMm / 1000.0, s.setbackMm / 1000.0);
+                            "道路斜線：高さ制限の確認で入力した値（勾配 %g、適用距離 %.1f m、建物の後退 %.2f m）による。%s",
+                            s.slope, s.applicationMm / 1000.0, s.setbackMm / 1000.0, doc::lawNotJudgedAside());  // lane persona5
               slant = Slant{road.widthMm + s.setbackMm, s.datumZ, s.slope, s.applicationMm, text, note};
             } else if (!seen->first && spec.roadSlant) {
               if (!zoningRead) {
@@ -4428,7 +4429,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                   // One line (a longer one left its last 「。」 alone on the next line in 例題I's west elevation).
                   std::string note = "道路斜線（" + r->name + "）：令132条の区域で幅員 " + metresText(use.widthMm) + " m とみなす（道路 " +
                                      metresText(r->widthMm) + " m、建物の後退 " + metresText(r->setbackMm) +
-                                     " m、保存した高さの検討）。法規の適合は未評価。";
+                                     " m、保存した高さの検討）。" + doc::lawNotJudgedAside();  // lane persona5
                   slant = Slant{use.widthMm + use.parkMm + r->setbackMm, r->roadZMm, zoning->slope, zoning->applicationMm, text,
                                 note};
                 }
