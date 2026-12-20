@@ -8,6 +8,7 @@
 #include "sbr/doc/SheetScales.h"  // lane hfinish
 #include "sbr/doc/LabelEdits.h"   // lane f6
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/PermitApplication.h"  // lane forms1
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/VentilationCalc.h"
@@ -9017,7 +9018,10 @@ const std::vector<CommandDef>& commands() {
        "over_site_boundary (a roof, canopy, balcony, bay window or wall past the site's boundary: error on a road's side, 法第44条第1項; "
        "warning on a neighbour's; part, edge, over_mm), fire_equipment_missing (warning: in a 防火地域 / 準防火地域, openings in the "
        "延焼のおそれのある部分 with no 防火設備 given, 法第61条) and fire_opening_unread (openings whose storey could not be read). "
-       "'errors' and 'warnings' count them. 'content' false: only the words' checks of before.",
+       "'errors' and 'warnings' count them. 'content' false: only the words' checks of before. Lane forms1: with purpose submit / keep "
+       "the set begins with the 確認申請書 (第一面〜第六面, 第五面 per storey) and the 建築計画概要書 (第一面〜第三面); "
+       "'form_fields_missing' lists their items still 未入力 (「確認申請書（第二面）：第二面 【1．建築主】 【ニ．住所】」), filled in the "
+       "project outline (set_project_outline: form_* and the rest).",
        SCHEMA({"type": "object", "properties": {"sheet": {"type": ["string", "integer"]}, "limit": {"type": "integer"},
                "scale": {"type": "number"}, "content": {"type": "boolean"}, "purpose": {"enum": ["all", "submit", "keep"]}}}),
        [](doc::Modeler& m, const json& a) {
@@ -9226,8 +9230,16 @@ const std::vector<CommandDef>& commands() {
              tally("warning");
            }
          }
-         return json{{"sheets", sheets}, {"model", model}, {"total", total}, {"errors", errors}, {"warnings", warnings},
+         json result{{"sheets", sheets}, {"model", model}, {"total", total}, {"errors", errors}, {"warnings", warnings},
                      {"unfinished", set->unfinished}, {"unfinished_sheets", set->unfinishedSheets}};  // lane submitset (S-1)
+         // Lane forms1: the 確認申請書・建築計画概要書's items still 未入力 (the application and kept sets print the forms).
+         if (setSpec.purpose == "submit" || setSpec.purpose == "keep") {
+           json missing = json::array();
+           for (const doc::PermitFormFace& face : doc::permitApplicationFaces(m.document()))
+             for (const auto& item : face.missing) missing.push_back(face.title + "：" + item);
+           result["form_fields_missing"] = missing;
+         }
+         return result;
        }},
       {"drawing_labels",
        "docs/365 (U4), 392 (U5): the words on the drawing set that can be moved by hand (members' marks, bracing and "

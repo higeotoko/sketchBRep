@@ -24,6 +24,12 @@ bool framing(const std::string& name) {
          has(name, "軸組図");
 }
 
+// Lane forms1: the sheets of the 確認申請書 and the 建築計画概要書 (the application and kept sets begin with them).
+bool isForm(const std::string& name) { return name.rfind("確認申請書", 0) == 0 || name.rfind("建築計画概要書", 0) == 0; }
+std::size_t forms(const doc::DrawingSet& set) {
+  return static_cast<std::size_t>(std::count_if(set.names.begin(), set.names.end(), isForm));
+}
+
 std::vector<std::string> words(const doc::DrawingSet& set, std::size_t sheet) {
   std::vector<std::string> out;
   for (const auto& i : set.sheets[sheet].items)
@@ -127,7 +133,8 @@ TEST_F(SubmitSet, ASpecificTimberHousesApplicationLeavesTheFramingOut) {
   const doc::DrawingSet whole = set("all");
   ASSERT_GT(std::count_if(whole.names.begin(), whole.names.end(), framing), 3);
   const doc::DrawingSet unknown = set("submit");
-  EXPECT_EQ(unknown.names.size(), whole.names.size());
+  // Lane forms1: the application and kept sets begin with the 確認申請書・建築計画概要書 (not in the whole set).
+  EXPECT_EQ(unknown.names.size() - forms(unknown), whole.names.size());
   EXPECT_TRUE(listSays(unknown, "未入力")) << "the list should say the input is missing";
   EXPECT_FALSE(listSays(whole, "保存のみ")) << "no 区分 column when nothing is kept only";
 
@@ -139,7 +146,7 @@ TEST_F(SubmitSet, ASpecificTimberHousesApplicationLeavesTheFramingOut) {
   ASSERT_GT(framingCount, 3);
   // The application: no framing plan, no 軸組図; numbered anew from 00 without gaps; the list says what was left out.
   EXPECT_EQ(std::count_if(submit.names.begin(), submit.names.end(), framing), 0);
-  EXPECT_LE(submit.names.size() + static_cast<std::size_t>(framingCount), all.names.size());
+  EXPECT_LE(submit.names.size() - forms(submit) + static_cast<std::size_t>(framingCount), all.names.size());
   std::vector<std::string> numbers;
   for (const auto& n : submit.numbers)
     if (n.size() == 4) numbers.push_back(n);  // A-00, A-02 ... (the list's pages are A-01-1 ...)
@@ -150,7 +157,7 @@ TEST_F(SubmitSet, ASpecificTimberHousesApplicationLeavesTheFramingOut) {
   EXPECT_TRUE(listSays(submit, "仕様表"));
   EXPECT_TRUE(anyWord(submit, 0, "確認申請の提出用")) << "the cover names the set";
   // The kept set: every sheet, the list's 区分 saying which are kept only.
-  EXPECT_EQ(keep.names.size(), all.names.size());
+  EXPECT_EQ(keep.names.size() - forms(keep), all.names.size());
   EXPECT_EQ(keep.names[listSheets(keep).front()].rfind("図面リスト（保存用）", 0), 0u);
   EXPECT_TRUE(listSays(keep, "保存のみ"));
   EXPECT_TRUE(listSays(keep, "建築士法 第24条の4"));
@@ -280,7 +287,9 @@ TEST_F(SubmitSet, TheProjectsChoiceIsTheCommandsDefault) {
   ok("set_drawing_choices", {{"drawing_set_purpose", "submit"}});
   EXPECT_EQ(doc::drawingChoices(m.document()).drawingSetPurpose, "submit");
   const json chosen = ok("check_drawing_set", {{"limit", 1}});
-  EXPECT_LT(chosen.at("sheets").size(), whole.at("sheets").size());
+  std::size_t formSheets = 0;  // lane forms1: the application set begins with the forms
+  for (const auto& s : chosen.at("sheets")) formSheets += isForm(s.value("name", std::string()));
+  EXPECT_LT(chosen.at("sheets").size() - formSheets, whole.at("sheets").size());
   EXPECT_GT(chosen.value("unfinished", 0), 0);
   // Told one, the command gives it.
   const json told = ok("check_drawing_set", {{"limit", 1}, {"purpose", "all"}});

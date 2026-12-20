@@ -1,5 +1,6 @@
 #include "DrawMemo.h"  // lane perfdrawings2
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/PermitApplication.h"  // lane forms1
 #include "sbr/doc/DrawingSetCheck.h"  // lane drawcheck §12: siteOverhangs
 #include "sbr/Units.h"  // lane persona1b (G-18): the north in degrees and minutes
 #include "sbr/doc/DraftTables.h"  // lane draftfix2
@@ -5508,6 +5509,9 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
       {"specific_process", "特定工程", "特定工程工事終了予定年月日と工程（第三面 17。無い時は空のまま）", {}, true},
       {"other_matters", "その他必要な事項", "（第三面 18。無い時は空のまま）", {}, true},
       {"source", "確認資料", "項目を確かめた資料（登記事項証明書・都市計画図など）", {}},
+      // Lane forms1: the 確認申請書 第一面's 宛先 and 日付 (the sheet of the application writes them; 未入力 there when empty).
+      {"form_application_to", "申請先", "建築主事等又は指定確認検査機関の名称（確認申請書 第一面）", {}, true},
+      {"form_application_date", "申請の年月日", "YYYY-MM-DD（確認申請書 第一面）", {}, true},
       {"form_client_kana", "フリガナ", "建築主氏名のフリガナ", {}, true},
       {"form_client_postcode", "郵便番号", "例：231-0005", {}, true},
       {"form_client_address", "住所", "建築主の住所", {}, true},
@@ -9716,6 +9720,19 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       for (std::size_t k = 0; k < plans.size(); ++k)
         plans[k]->view->beamsAboveTo = k + 1 < plans.size() ? plans[k + 1]->view->frame.Location().Z() : 1e9;
     }
+  }
+  // Lane forms1 (docs/lanes/forms1.md): the 確認申請書 (第二号様式 第一面〜第六面) and the 建築計画概要書 (第三号様式) first in the
+  // application and the kept sets, as tables of the 様式's items filled from the outline and the model (PermitApplication.h);
+  // the 概要書's 第三面 is the 配置図. The whole set (all) stays as it was.
+  if (spec.purpose == "submit" || spec.purpose == "keep") {
+    std::vector<Planned> forms;
+    for (PermitFormFace& face : permitApplicationFaces(document)) forms.push_back(Planned{face.title, std::nullopt, std::move(face.table), {}});
+    if (document.settings().siteBoundary) {
+      auto site = draw::sitePlanView();
+      site.title = kPermitSummaryThirdFace;
+      forms.push_back(Planned{site.title, site, std::nullopt, {}});
+    }
+    planned.insert(planned.begin(), std::make_move_iterator(forms.begin()), std::make_move_iterator(forms.end()));
   }
   if (only && std::none_of(planned.begin(), planned.end(), [&](const Planned& p) { return p.name == only->name; })) return giveUp();
   {  // Lane perfdrawings3: the hidden lines of the drawings laid out below (as viewAt asks for them), on several cores.

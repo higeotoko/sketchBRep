@@ -292,9 +292,22 @@ class DrawHubGui : public QObject {
     purpose->setCurrentIndex(purpose->findData(QStringLiteral("submit")));
     QCOMPARE(QString::fromStdString(dialog.purpose()), QStringLiteral("submit"));
     dialog.refreshNow();
-    QVERIFY2(dialog.pages() < whole, qPrintable(QStringLiteral("%1 / %2").arg(dialog.pages()).arg(whole)));
     auto* list = dialog.findChild<QListWidget*>(QStringLiteral("sheetLayoutSheets"));
     QVERIFY(list);
+    // Lane forms1: the application and kept sets begin with the 確認申請書・建築計画概要書 (the whole set has none).
+    const auto formPages = [&] {
+      int n = 0;
+      bool first = false;
+      for (int k = 0; k < list->count(); ++k) {
+        const QString text = list->item(k)->text();
+        if (text.contains(QStringLiteral("確認申請書（")) || text.contains(QStringLiteral("建築計画概要書（"))) ++n;
+        first |= text.contains(QStringLiteral("確認申請書（第一面）"));
+      }
+      return first ? n : -1;
+    };
+    const int submitForms = formPages();
+    QVERIFY2(submitForms > 8, qPrintable(QString::number(submitForms)));
+    QVERIFY2(dialog.pages() - submitForms < whole, qPrintable(QStringLiteral("%1 / %2").arg(dialog.pages()).arg(whole)));
     for (int k = 0; k < list->count(); ++k) {
       const QString text = list->item(k)->text();
       QVERIFY2(!text.contains(QStringLiteral("床伏図")) && !text.contains(QStringLiteral("軸組図")), qPrintable(text));
@@ -316,7 +329,9 @@ class DrawHubGui : public QObject {
     dialog.setPurpose("keep");
     QCOMPARE(purpose->currentData().toString(), QStringLiteral("keep"));
     dialog.refreshNow();
-    QCOMPARE(dialog.pages(), whole);
+    const int keptForms = formPages();
+    QVERIFY2(keptForms > 8, qPrintable(QString::number(keptForms)));
+    QCOMPARE(dialog.pages() - keptForms, whole);
     // Lane bugfix2 (コードレビュー 9): 元に戻す in the window puts the project's choice back, and the window follows it (the
     // choice shown and the set written).
     auto* undo = dialog.findChild<QPushButton*>(QStringLiteral("sheetLayoutUndo"));
@@ -326,7 +341,7 @@ class DrawHubGui : public QObject {
     QCOMPARE(QString::fromStdString(dialog.purpose()), QStringLiteral("submit"));
     QCOMPARE(purpose->currentData().toString(), QStringLiteral("submit"));
     dialog.refreshNow();
-    QVERIFY(dialog.pages() < whole);
+    QVERIFY(dialog.pages() - formPages() < whole);
   }
 
   // For looking at a real project (not run unless SBR_DRAWHUB_EXAMPLE names a copy of one, and SBR_DRAWHUB_SHOTS a folder):
