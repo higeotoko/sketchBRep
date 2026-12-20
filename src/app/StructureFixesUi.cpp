@@ -1,0 +1,194 @@
+// Lane fix1 (docs/lanes/fix1.md): 木造 › 直し案（構造の NG）... The structural fails (NG) of check_structure, each with its
+// proposals (a bearing wall in a named bay of a named kind, a column of the frame at a crossing), every one tried on a copy
+// with its effect (壁量 before → after, NG before → after, the end columns' 接合方法). The person ticks the ones to put in,
+// 「効果を確かめる」 tries them together on a copy, 「青いプレビューで見る」 shows them in blue with 「適用」/「却下」 (one undo
+// step), the same commands as the AI's (propose_structure_fixes / apply_structure_fixes). Nothing changes before 適用.
+#include <QApplication>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QPushButton>
+#include <QTreeWidget>
+#include <QVBoxLayout>
+#include <nlohmann/json.hpp>
+
+#include "AiBridge.h"
+#include "MainWindow.h"
+
+namespace sbr::app {
+using json = nlohmann::json;
+
+namespace {
+QString text(const json& j, const char* key) { return QString::fromStdString(j.value(key, std::string())); }
+QString m2(const json& v) { return v.is_number() ? QString::number(v.get<double>(), 'f', 2) : QStringLiteral("―"); }
+
+// One proposal's effect in a line: the row before → after, the NG count, the end columns' joints.
+QString effectLine(const json& p) {
+  const json e = p.value("effect", json::object());
+  QStringList parts;
+  if (e.contains("row")) {
+    const json r = e.at("row");
+    parts << QObject::tr("%1階 %2 方向の壁量 %3 → %4 m（必要 %5 m%6）")
+                 .arg(text(r, "floor"), text(r, "direction"), m2(r.value("existing_before_m", json())), m2(r.value("existing_after_m", json())),
+                      m2(r.value("required_m", json())), r.value("status_after", std::string()) == "pass" ? QObject::tr("、満たす") : QString());
+  }
+  parts << QObject::tr("NG %1 → %2 件").arg(e.value("ng_before", 0)).arg(e.value("ng_after", 0));
+  QStringList joints;
+  if (e.contains("hardware") && e.at("hardware").is_array())
+    for (const json& h : e.at("hardware")) {
+      const QString j = text(h, "joint");
+      if (!j.isEmpty() && !joints.contains(j)) joints << j;
+    }
+  if (!joints.isEmpty()) parts << QObject::tr("端の柱の接合方法 %1（告示1460号）").arg(joints.join(QStringLiteral("・")));
+  return parts.join(QStringLiteral("、"));
+}
+}  // namespace
+
+void MainWindow::showStructureFixesDialog() {
+  auto* dialog = new QDialog(this);
+  dialog->setObjectName(QStringLiteral("structureFixesDialog"));
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  dialog->setWindowTitle(tr("直し案（構造の NG）"));
+  auto* layout = new QVBoxLayout(dialog);
+  auto* intro = new QLabel(tr("構造の確かめで満たさない所（NG）ごとに、直し案を写しのモデルで試して、効果と一緒に並べます。"
+                              "入れる案にチェックを付けて「効果を確かめる」、良ければ「青いプレビューで見る」→ 上の「適用」。"
+                              "適用するまで何も変わりません。柱・梁を太くする案は出しません（壁・柱・接合の案だけ）。"),
+                           dialog);
+  intro->setWordWrap(true);
+  layout->addWidget(intro);
+  auto* tree = new QTreeWidget(dialog);
+  tree->setObjectName(QStringLiteral("structureFixesTree"));
+  tree->setColumnCount(2);
+  tree->setHeaderLabels({tr("NG と直し案"), tr("効果（写しで試した値）")});
+  tree->header()->setSectionResizeMode(0, QHeaderView::Interactive);
+  tree->setColumnWidth(0, 520);
+  layout->addWidget(tree, 1);
+  auto* message = new QLabel(dialog);
+  message->setObjectName(QStringLiteral("structureFixesMessage"));
+  message->setWordWrap(true);
+  layout->addWidget(message);
+  auto* buttons = new QHBoxLayout;
+  auto* again = new QPushButton(tr("案を出し直す"), dialog);
+  again->setObjectName(QStringLiteral("structureFixesPropose"));
+  auto* check = new QPushButton(tr("効果を確かめる"), dialog);
+  check->setObjectName(QStringLiteral("structureFixesCheck"));
+  auto* show = new QPushButton(tr("青いプレビューで見る"), dialog);
+  show->setObjectName(QStringLiteral("structureFixesShow"));
+  auto* close = new QPushButton(tr("閉じる"), dialog);
+  buttons->addWidget(again);
+  buttons->addStretch(1);
+  buttons->addWidget(check);
+  buttons->addWidget(show);
+  buttons->addWidget(close);
+  layout->addLayout(buttons);
+  connect(close, &QPushButton::clicked, dialog, &QDialog::reject);
+
+  auto proposals = std::make_shared<json>(json::array());
+  const auto propose = [this, tree, message, proposals] {
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    message->setText(tr("案を写しのモデルで試しています…"));
+    QApplication::processEvents();
+    const json r = json::parse(aiBridge_->execute(json{{"command", "propose_structure_fixes"}, {"args", json::object()}}.dump()));
+    QApplication::restoreOverrideCursor();
+    tree->clear();
+    *proposals = json::array();
+    if (!r.value("ok", false)) {
+      message->setText(QString::fromStdString(r.value("error", std::string("案を出せません"))));
+      return;
+    }
+    const json& res = r.at("result");
+    *proposals = res.value("proposals", json::array());
+    std::map<std::string, QTreeWidgetItem*> ngs;
+    for (const json& n : res.value("ngs", json::array())) {
+      auto* item = new QTreeWidgetItem(tree, {QStringLiteral("NG：") + text(n, "text")});
+      item->setData(0, Qt::UserRole, QString());
+      item->setFirstColumnSpanned(true);
+      item->setExpanded(true);
+      ngs[n.value("id", std::string())] = item;
+    }
+    for (const json& p : *proposals) {
+      const json ids = p.value("ngs", json::array());
+      if (ids.empty() || !ngs.count(ids.at(0).get<std::string>())) continue;
+      QString title = text(p, "title");
+      if (ids.size() > 1) title += tr("（ほかの NG にも効く）");
+      auto* item = new QTreeWidgetItem(ngs.at(ids.at(0).get<std::string>()), {title, effectLine(p)});
+      item->setData(0, Qt::UserRole, text(p, "id"));
+      item->setCheckState(0, Qt::Unchecked);
+      if (p.contains("spec") && p.at("spec").contains("conditions"))
+        item->setToolTip(0, tr("壁の仕様の条件（壁量の表の行）：%1").arg(text(p.at("spec"), "conditions")));
+    }
+    for (const json& n : res.value("not_proposed", json::array()))
+      if (ngs.count(n.value("ng", std::string()))) {
+        auto* item = new QTreeWidgetItem(ngs.at(n.value("ng", std::string())), {tr("案なし：%1").arg(text(n, "why")), text(n, "fix")});
+        item->setForeground(0, Qt::gray);
+        item->setData(0, Qt::UserRole, QString());
+      }
+    QStringList notes;
+    for (const json& t : res.value("notes", json::array())) notes << QString::fromStdString(t.get<std::string>());
+    message->setText(res.value("ngs", json::array()).empty()
+                         ? tr("満たさない所（NG）はありません（未評価の所は「架構チェック」で見ます）。")
+                         : tr("NG %1 件、直し案 %2。%3").arg(res.value("fails_before", 0)).arg(proposals->size()).arg(notes.join(QStringLiteral(" "))));
+  };
+  const auto ticked = [tree] {
+    json ids = json::array();
+    for (QTreeWidgetItemIterator it(tree); *it; ++it)
+      if (!(*it)->data(0, Qt::UserRole).toString().isEmpty() && (*it)->checkState(0) == Qt::Checked)
+        ids.push_back((*it)->data(0, Qt::UserRole).toString().toStdString());
+    return ids;
+  };
+  connect(again, &QPushButton::clicked, dialog, propose);
+  connect(check, &QPushButton::clicked, dialog, [this, ticked, message] {
+    const json ids = ticked();
+    if (ids.empty()) {
+      message->setText(tr("入れる案にチェックを付けます"));
+      return;
+    }
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const json r = json::parse(aiBridge_->execute(json{{"command", "apply_structure_fixes"}, {"args", {{"ids", ids}, {"preview", true}}}}.dump()));
+    QApplication::restoreOverrideCursor();
+    if (!r.value("ok", false)) {
+      message->setText(QString::fromStdString(r.value("error", std::string("確かめられません"))));
+      return;
+    }
+    const json& res = r.at("result");
+    QStringList rows;
+    for (const json& w : res.value("wall_quantity", json::array()))
+      rows << tr("%1階 %2 %3/%4 m%5").arg(text(w, "floor"), text(w, "direction"), m2(w.value("existing_m", json())), m2(w.value("required_m", json())),
+                                         w.value("status", std::string()) == "pass" ? QStringLiteral("○") : QStringLiteral("×"));
+    message->setText(tr("選んだ %1 案を入れると：NG %2 → %3 件。壁量 %4（写しで試した値。まだ何も変えていません）")
+                         .arg(ids.size()).arg(res.value("fails_before", 0)).arg(res.value("fails_after", 0)).arg(rows.join(QStringLiteral("、"))));
+  });
+  connect(show, &QPushButton::clicked, dialog, [this, dialog, ticked, message, proposals] {
+    const json ids = ticked();
+    if (ids.empty()) {
+      message->setText(tr("入れる案にチェックを付けます"));
+      return;
+    }
+    json commands = json::array();
+    for (const json& id : ids)
+      for (const json& p : *proposals)
+        if (p.value("id", std::string()) == id.get<std::string>()) {
+          // a set: its walls one after another
+          const json parts = p.contains("commands") ? p.at("commands") : json::array({p.at("command")});
+          for (json c : parts) {
+            c["args"]["preview"] = false;
+            commands.push_back(c);
+          }
+        }
+    const json request = {{"command", "propose"}, {"args", {{"commands", commands}, {"description", "構造の直し案のプレビュー"}}}};
+    const json response = json::parse(aiBridge_->execute(request.dump()));
+    if (!response.value("ok", false)) {
+      message->setText(QString::fromStdString(response.value("error", std::string("プレビューできません"))));
+      return;
+    }
+    proposalLabel_->setText(tr("構造の直し案 %1 つを入れるプレビュー — 「適用」で確定（Ctrl+Z で 1 回で戻せます）、「却下」で取り消し").arg(ids.size()));
+    setStatus(tr("直し案を青色でプレビューしています。確かめて「適用」を押します"));
+    dialog->accept();
+  });
+  dialog->resize(1100, 600);
+  dialog->show();
+  propose();
+}
+}  // namespace sbr::app

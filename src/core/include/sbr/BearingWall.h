@@ -29,6 +29,10 @@ nlohmann::json addBearingWall(doc::Modeler& m, const nlohmann::json& args);
 // remove_bearing_wall: args {id, preview, expected_revision, on_modified}: the wall, its braces, the columns and sills
 // asked for it, in one undo step.
 nlohmann::json removeBearingWall(doc::Modeler& m, const nlohmann::json& args);
+// Lane fix1: add_frame_column: args {at ("X3/Y2" or [x, y]), storey (1|2), frame?, preview (default true),
+// expected_revision, on_modified}: one column of the frame at a grid crossing (inputs.columns), previewed with what it
+// fixes (fails_fixed) and refused when it brings a new fail of check_structure.
+nlohmann::json addFrameColumn(doc::Modeler& m, const nlohmann::json& args);
 // bearing_walls (read back): each wall put in by add_bearing_wall: its interval, kind, the frame's braces and end
 // columns found now, the end columns' joints (N value) and its share of the wall quantity (ratio x length, counted or
 // why not, and its storey and direction's row).
