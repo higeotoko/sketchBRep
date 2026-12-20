@@ -69,6 +69,7 @@ add_executable(sbr_core_tests
   test_loads1.cpp  # docs/lanes/loads1.md (loads read from the model: 読み替え)
   test_beams2.cpp  # docs/lanes/beams2.md (every 横架材 checked)
   test_beams3.cpp  # docs/lanes/beams3.md (横架材の検討表・母屋の支え)
+  test_calls1.cpp  # docs/lanes/calls1.md (lists in one call)
   test_persona4.cpp  # docs/lanes/persona4.md (the persona re-check: N2-01・U-05, N2-02, F-07, N4-01, 法第52条第2項)
   test_persona5.cpp  # docs/lanes/persona5.md (the cut line's check: C-3, C-6, C-4)
   test_forms1.cpp  # docs/lanes/forms1.md (the 確認申請書・建築計画概要書 as sheets)

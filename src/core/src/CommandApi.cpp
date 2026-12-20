@@ -1815,6 +1815,183 @@ json siteInfoJson(const doc::Document& document) {
   return out;
 }
 
+// Lane calls1 (docs/lanes/calls1.md): the bodies of change_device, place_device, place_fixture, set_opening_daylight and
+// permit_checks as functions, so each can take a list ('devices', 'fixtures', 'items', 'stages') and do it in ONE call
+// and ONE undo step (all or none), as a person's several edits are.
+json changeDeviceOne(doc::Modeler& m, const json& a) {
+  const std::string id = text(a, "id");
+  const auto devices = doc::Modeler::devicesIn(m.document());
+  const auto it = std::find_if(devices.begin(), devices.end(), [&](const auto& d) { return d.id == id; });
+  if (it == devices.end()) throw ApiError("Not a device: " + id);
+  gp_Pnt position = it->position;
+  if (a.contains("position")) {
+    const auto& p = a.at("position");
+    if (!p.is_array() || p.size() != 3) throw ApiError("'position' is [x, y, z]");
+    position = gp_Pnt(p[0].get<double>(), p[1].get<double>(), p[2].get<double>());
+  }
+  std::optional<gp_Dir> airflow = it->airflow;
+  if (a.contains("airflow")) {
+    const auto& f = a.at("airflow");
+    if (!f.is_array() || f.size() != 2 || std::hypot(f[0].get<double>(), f[1].get<double>()) < 1e-9)
+      throw ApiError("'airflow' is [x, y], not zero");
+    airflow = gp_Dir(f[0].get<double>(), f[1].get<double>(), 0);
+  }
+  const std::string note = a.contains("note") ? text(a, "note") : it->note;
+  const bool moved = a.contains("position") || a.contains("airflow") || a.contains("note");
+  if (moved)
+    if (const auto done = m.setDevice(id, position, airflow, note); !done) throw ApiError(done.message());
+  // docs/395 (A2-1): the room using fire's inputs; keys not given stay.
+  if (a.contains("fuel") || a.contains("heat") || a.contains("sealed") || a.contains("hood") || a.contains("flow_m3h") ||
+      a.contains("flow_source")) {
+    doc::Modeler::DeviceVentilation v{it->fuel, it->heat, it->sealed, it->hood, it->flowM3h, it->flowSource};
+    if (a.contains("fuel")) v.fuel = text(a, "fuel");
+    if (a.contains("heat")) v.heat = a.at("heat").is_null() ? std::optional<double>() : std::optional<double>(a.at("heat").get<double>());
+    if (a.contains("sealed")) v.sealed = a.at("sealed").get<bool>();
+    if (a.contains("hood")) v.hood = text(a, "hood");
+    if (a.contains("flow_m3h"))
+      v.flowM3h = a.at("flow_m3h").is_null() ? std::optional<double>() : std::optional<double>(a.at("flow_m3h").get<double>());
+    if (a.contains("flow_source")) v.flowSource = text(a, "flow_source");
+    if (const auto done = m.setDeviceVentilation(id, v); !done) throw ApiError(done.message());
+  }
+  if (a.contains("mount"))  // docs/lanes/smallfix.md (A2-4)
+    if (const auto done = m.setDeviceMount(id, text(a, "mount")); !done) throw ApiError(done.message());
+  return json{{"id", id}};
+}
+
+const char* const kDeviceSettingKeys[] = {"fuel", "heat", "sealed", "hood", "flow_m3h", "flow_source"};
+
+// place_device for one device; the keys change_device takes are set on it after it is placed.
+json placeDeviceOne(doc::Modeler& m, const json& a) {
+  std::optional<gp_Dir> airflow;
+  if (a.contains("airflow")) {
+    const auto& v = a.at("airflow");
+    const double x = v.at(0).get<double>(), y = v.at(1).get<double>();
+    if (std::hypot(x, y) < 1e-9) throw ApiError("'airflow' must not be zero");
+    airflow = gp_Dir(x, y, 0);
+  }
+  const ObjectId id = must(m.placeDevice(text(a, "kind"), point(a, "position"), airflow, textOr(a, "note", {}), textOr(a, "mount", {})));
+  json settings = json{{"id", id}};
+  bool any = false;
+  for (const char* k : kDeviceSettingKeys)
+    if (a.contains(k)) {
+      settings[k] = a.at(k);
+      any = true;
+    }
+  if (any) changeDeviceOne(m, settings);
+  return idResult(id);
+}
+
+// Runs 'one' on each item of the list a[key] in one undo step; a refused item is named by its number and all is taken back.
+template <class One>
+json eachItem(doc::Modeler& m, const json& a, const char* key, const char* group, One one) {
+  const json& list = a.at(key);
+  if (!list.is_array() || list.empty()) throw ApiError(std::string("'") + key + "' is a list of at least one");
+  m.history().beginGroup(group);
+  try {
+    json out = json::array();
+    for (std::size_t i = 0; i < list.size(); ++i) {
+      try {
+        out.push_back(one(m, list[i]));
+      } catch (const ApiError& e) {
+        throw ApiError(std::string(key) + " " + std::to_string(i + 1) + ": " + e.what());
+      }
+    }
+    m.history().endGroup();
+    return out;
+  } catch (...) {
+    m.history().abortGroup();
+    throw;
+  }
+}
+
+json placeDevices(doc::Modeler& m, const json& a) {
+  if (a.contains("devices")) {
+    const json made = eachItem(m, a, "devices", "Place devices", placeDeviceOne);
+    json ids = json::array();
+    for (const json& d : made) ids.push_back(d.at("id"));
+    return json{{"ids", ids}, {"count", ids.size()}};
+  }
+  bool any = false;
+  for (const char* k : kDeviceSettingKeys) any = any || a.contains(k);
+  if (!any) return placeDeviceOne(m, a);
+  m.history().beginGroup("Place device");
+  try {
+    json r = placeDeviceOne(m, a);
+    m.history().endGroup();
+    return r;
+  } catch (...) {
+    m.history().abortGroup();
+    throw;
+  }
+}
+
+json placeFixtureOne(doc::Modeler& m, const json& a) {
+  const std::string productId = text(a, "product");
+  const doc::FixtureProduct* product = doc::fixtureProduct(productId);
+  if (!product)
+    throw ApiError(doc::fixtureCatalog().empty() ? "no fixture catalog (fixtures folder beside SketchBRep.exe)"
+                                                  : "no such product: " + productId + " (see fixture_catalog)");
+  gp_Pnt at = point(a, "position");
+  gp_Dir front(0, -1, 0);
+  std::string said;
+  if (a.contains("front")) {
+    const auto f = numbersOr(a, "front");
+    if (f.size() != 2 || std::hypot(f[0], f[1]) < 1e-9) throw ApiError("'front' must be [dx, dy], not zero");
+    front = gp_Dir(f[0], f[1], 0);
+  } else {
+    const doc::FixtureFit fit = doc::fitFixture(m.document(), *product, at);
+    at = fit.position;
+    front = fit.front;
+    said = fit.said;
+  }
+  const ObjectId id = must(doc::placeFixture(m, productId, at, front, a.value("mirrored", false)));
+  json out = json::parse(doc::fixtureJson(m.document(), id));
+  if (!said.empty()) out["placed_as"] = said;
+  return out;
+}
+
+json placeFixtures(doc::Modeler& m, const json& a) {
+  if (!a.contains("fixtures")) return placeFixtureOne(m, a);
+  return json{{"fixtures", eachItem(m, a, "fixtures", "Place fixtures", placeFixtureOne)}};
+}
+
+json setOpeningDaylightOne(doc::Modeler& m, const json& a) {
+  const std::vector<std::size_t> which = openingNumbers(m, a);
+  const double keep = std::numeric_limits<double>::quiet_NaN();  // not given: stays
+  must(m.setOpeningDaylight(text(a, "host"), which, numberOr(a, "factor", keep), textOr(a, "basis", ""),
+                            numberOr(a, "ventilation_m2", keep)));
+  return json::object();
+}
+
+json setOpeningDaylights(doc::Modeler& m, const json& a) {
+  if (!a.contains("items")) return setOpeningDaylightOne(m, a);
+  return json{{"items", eachItem(m, a, "items", "Opening daylight", setOpeningDaylightOne)}};
+}
+
+json permitChecksOne(doc::Modeler& m, const json& a) {
+  const int stage = a.at("stage").get<int>();
+  if (stage < 1 || stage > 12) throw std::runtime_error("stage must be 1 to 12");
+  json rows = json::array();
+  for (const auto& c : doc::permitChecks(m.document(), stage))
+    rows.push_back({{"item", c.item}, {"state", c.state}, {"details", c.details}, {"targets", c.targets},
+                    {"attention", c.attention}});
+  const auto mark = doc::permitConfirmation(m.document(), stage);
+  json confirmation = {{"state", mark.state}, {"changed", mark.changed}};
+  if (!mark.on.empty()) confirmation["on"] = mark.on;
+  if (!mark.by.empty()) confirmation["by"] = mark.by;
+  if (!mark.note.empty()) confirmation["note"] = mark.note;
+  return json{{"stage", stage}, {"rows", std::move(rows)}, {"confirmation", std::move(confirmation)}};
+}
+
+json permitChecksRows(doc::Modeler& m, const json& a) {
+  if (!a.contains("stages")) return permitChecksOne(m, a);
+  const json& list = a.at("stages");
+  if (!list.is_array() || list.empty()) throw ApiError("'stages' is a list of at least one stage");
+  json out = json::array();
+  for (const json& stage : list) out.push_back(permitChecksOne(m, json{{"stage", stage}}));
+  return json{{"stages", out}};
+}
+
 // place_device / change_device: each device with the keys those take, its legend label and the room it is in
 // (a closed room of its storey whose outline has it; the storey up to the next floor level).
 json devicesJson(const doc::Document& document) {
@@ -2095,24 +2272,21 @@ const std::vector<CommandDef>& commands() {
        "power_meter (電力量計), distribution_board (分電盤), water_meter (水道メーター), stop_valve (止水弁), outdoor_tap "
        "(屋外水栓), drain_stack (排水立て管; an upper storey's fixtures drain to the nearest), vent_pipe (通気管), trap "
        "(排水トラップ outside a fixture), cleanout (掃除口), gas_meter, gas_cock; drawn on the services plans only "
-       "(plumbing_info reads the connections).",
+       "(plumbing_info reads the connections). Lane calls1: 'devices': [{kind, position, airflow, note, mount, and the keys "
+       "change_device takes (fuel, heat, sealed, hood, flow_m3h, flow_source)}] places many in ONE call and ONE undo step "
+       "(all or none; 'ids' in the order given, a refused one named by its number). The same change_device keys on one "
+       "device are set on it after it is placed.",
        SCHEMA({"type": "object", "properties": {
          "kind": {"type": "string", "enum": ["smoke_detector", "heat_detector", "exhaust_fan", "range_hood", "supply_vent", "water_heater", "floor_hatch", "undercut", "cooking_appliance",
                                              "service_point", "power_meter", "distribution_board", "water_meter", "stop_valve", "outdoor_tap", "drain_stack", "vent_pipe", "trap", "cleanout", "gas_meter", "gas_cock"]},
          "position": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
          "airflow": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
          "note": {"type": "string"},
-         "mount": {"type": "string", "enum": ["ceiling", "wall"]}}, "required": ["kind", "position"]}),
-       [](doc::Modeler& m, const json& a) {
-         std::optional<gp_Dir> airflow;
-         if (a.contains("airflow")) {
-           const auto& v = a.at("airflow");
-           const double x = v.at(0).get<double>(), y = v.at(1).get<double>();
-           if (std::hypot(x, y) < 1e-9) throw ApiError("'airflow' must not be zero");
-           airflow = gp_Dir(x, y, 0);
-         }
-         return idResult(must(m.placeDevice(text(a, "kind"), point(a, "position"), airflow, textOr(a, "note", {}), textOr(a, "mount", {}))));
-       }},
+         "mount": {"type": "string", "enum": ["ceiling", "wall"]},
+         "fuel": {"type": "string"}, "heat": {"type": "number"}, "sealed": {"type": "boolean"}, "hood": {"type": "string"},
+         "flow_m3h": {"type": "number"}, "flow_source": {"type": "string"},
+         "devices": {"type": "array", "items": {"type": "object"}}}}),
+       [](doc::Modeler& m, const json& a) { return placeDevices(m, a); }},
       {"set_text", "Change the text of a dimension (empty = measured value) or a text note.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "text": {"type": "string"}},
                "required": ["id", "text"]}),
@@ -4391,17 +4565,14 @@ const std::vector<CommandDef>& commands() {
        "the daylight factor (採光補正係数, 令 20 条, 0 to 3) with 'basis' (one line: how it was worked out), and / or "
        "'ventilation_m2' the area that opens for ventilation (法 28 条 2 項). Keys not given stay; a value below 0 "
        "takes it away. Used by "
-       "room_opening_inputs and the permit workflow's stage 4. One undo step.",
+       "room_opening_inputs and the permit workflow's stage 4. One undo step. Lane calls1: 'items': [{host, openings, factor, "
+       "basis, ventilation_m2}] sets many walls' openings in ONE call and ONE undo step (all or none; a refused one named by "
+       "its number).",
        SCHEMA({"type": "object", "properties": {"host": {"type": "string"},
                "openings": {"type": "array", "items": {"type": ["string", "integer"]}}, "factor": {"type": "number"},
-               "basis": {"type": "string"}, "ventilation_m2": {"type": "number"}}, "required": ["host"]}),
-       [](doc::Modeler& m, const json& a) {
-         const std::vector<std::size_t> which = openingNumbers(m, a);
-         const double keep = std::numeric_limits<double>::quiet_NaN();  // not given: stays
-         must(m.setOpeningDaylight(text(a, "host"), which, numberOr(a, "factor", keep), textOr(a, "basis", ""),
-                                   numberOr(a, "ventilation_m2", keep)));
-         return json::object();
-       }},
+               "basis": {"type": "string"}, "ventilation_m2": {"type": "number"},
+               "items": {"type": "array", "items": {"type": "object"}}}}),
+       [](doc::Modeler& m, const json& a) { return setOpeningDaylights(m, a); }},
       {"set_energy_route",
        "docs/210: the route the energy documents follow ('route': spec 仕様基準 / performance 性能基準 / other / \"\"), "
        "the 'region' (1-8, 0: not given) and 'source'. Kept on the site outline (needs the site boundary). One undo step.",
@@ -5723,22 +5894,11 @@ const std::vector<CommandDef>& commands() {
        "ground, zone) or 4 (居室: per room the daylight, ventilation and mechanical comparison; docs/212). Each row: "
        "item, state (未入力 / 入力済み / 要確認 / 要修正 / 階待ち / 通り芯待ち), details, targets (object ids), "
        "attention. 'confirmation' (docs/212): a person's mark on the stage, state 未確認 / 確認済み / 要再確認 (the "
-       "rows changed since; 'changed' names them), on, by, note. What is found or missing only; never a legal judgement.",
-       SCHEMA({"type": "object", "properties": {"stage": {"type": "integer", "minimum": 1, "maximum": 12}}, "required": ["stage"]}),
-       [](doc::Modeler& m, const json& a) {
-         const int stage = a.at("stage").get<int>();
-         if (stage < 1 || stage > 12) throw std::runtime_error("stage must be 1 to 12");
-         json rows = json::array();
-         for (const auto& c : doc::permitChecks(m.document(), stage))
-           rows.push_back({{"item", c.item}, {"state", c.state}, {"details", c.details}, {"targets", c.targets},
-                           {"attention", c.attention}});
-         const auto mark = doc::permitConfirmation(m.document(), stage);
-         json confirmation = {{"state", mark.state}, {"changed", mark.changed}};
-         if (!mark.on.empty()) confirmation["on"] = mark.on;
-         if (!mark.by.empty()) confirmation["by"] = mark.by;
-         if (!mark.note.empty()) confirmation["note"] = mark.note;
-         return json{{"stage", stage}, {"rows", std::move(rows)}, {"confirmation", std::move(confirmation)}};
-       }},
+       "rows changed since; 'changed' names them), on, by, note. What is found or missing only; never a legal judgement. "
+       "Lane calls1: 'stages': [1, 2, ...] (instead of 'stage') answers {stages: [one answer per stage, as above]} in ONE call.",
+       SCHEMA({"type": "object", "properties": {"stage": {"type": "integer", "minimum": 1, "maximum": 12},
+               "stages": {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 12}}}}),
+       [](doc::Modeler& m, const json& a) { return permitChecksRows(m, a); }},
       {"ground_level_table",
        "docs/288: the ground level (地盤面, 建築基準法施行令 第2条第2項 read on e-Gov 2026-11-26) from the measured "
        "contact perimeter (set_site_ground): per edge the horizontal length, the heights at its ends (from the datum), "
@@ -6386,45 +6546,7 @@ const std::vector<CommandDef>& commands() {
                "hood": {"type": "string"}, "flow_m3h": {"type": "number"}, "flow_source": {"type": "string"},
                "mount": {"type": "string", "enum": ["ceiling", "wall", ""]}},
                "required": ["id"]}),
-       [](doc::Modeler& m, const json& a) {
-         const std::string id = text(a, "id");
-         const auto devices = doc::Modeler::devicesIn(m.document());
-         const auto it = std::find_if(devices.begin(), devices.end(), [&](const auto& d) { return d.id == id; });
-         if (it == devices.end()) throw ApiError("Not a device: " + id);
-         gp_Pnt position = it->position;
-         if (a.contains("position")) {
-           const auto& p = a.at("position");
-           if (!p.is_array() || p.size() != 3) throw ApiError("'position' is [x, y, z]");
-           position = gp_Pnt(p[0].get<double>(), p[1].get<double>(), p[2].get<double>());
-         }
-         std::optional<gp_Dir> airflow = it->airflow;
-         if (a.contains("airflow")) {
-           const auto& f = a.at("airflow");
-           if (!f.is_array() || f.size() != 2 || std::hypot(f[0].get<double>(), f[1].get<double>()) < 1e-9)
-             throw ApiError("'airflow' is [x, y], not zero");
-           airflow = gp_Dir(f[0].get<double>(), f[1].get<double>(), 0);
-         }
-         const std::string note = a.contains("note") ? text(a, "note") : it->note;
-         const bool moved = a.contains("position") || a.contains("airflow") || a.contains("note");
-         if (moved)
-           if (const auto done = m.setDevice(id, position, airflow, note); !done) throw ApiError(done.message());
-         // docs/395 (A2-1): the room using fire's inputs; keys not given stay.
-         if (a.contains("fuel") || a.contains("heat") || a.contains("sealed") || a.contains("hood") || a.contains("flow_m3h") ||
-             a.contains("flow_source")) {
-           doc::Modeler::DeviceVentilation v{it->fuel, it->heat, it->sealed, it->hood, it->flowM3h, it->flowSource};
-           if (a.contains("fuel")) v.fuel = text(a, "fuel");
-           if (a.contains("heat")) v.heat = a.at("heat").is_null() ? std::optional<double>() : std::optional<double>(a.at("heat").get<double>());
-           if (a.contains("sealed")) v.sealed = a.at("sealed").get<bool>();
-           if (a.contains("hood")) v.hood = text(a, "hood");
-           if (a.contains("flow_m3h"))
-             v.flowM3h = a.at("flow_m3h").is_null() ? std::optional<double>() : std::optional<double>(a.at("flow_m3h").get<double>());
-           if (a.contains("flow_source")) v.flowSource = text(a, "flow_source");
-           if (const auto done = m.setDeviceVentilation(id, v); !done) throw ApiError(done.message());
-         }
-         if (a.contains("mount"))  // docs/lanes/smallfix.md (A2-4)
-           if (const auto done = m.setDeviceMount(id, text(a, "mount")); !done) throw ApiError(done.message());
-         return json{{"id", id}};
-       }},
+       [](doc::Modeler& m, const json& a) { return changeDeviceOne(m, a); }},
       {"set_joint_products",
        "docs/382 (A1-2): the product chosen per joint mark of 告示1460号 表三, optional (without one the mark's method "
        "「又はこれらと同等以上の接合方法」 stands, as the MLIT manual's sample 使用金物一覧 writes it): 'items' [{mark "
@@ -7160,35 +7282,14 @@ const std::vector<CommandDef>& commands() {
        "the other hand (a kitchen's cooktop end, a bath's tub side). The plan draws its symbol at true size; stage 3 "
        "compares a unit bath with its room's inner size (据付必要寸法) and a toilet with its room's (取付最小スペース, a "
        "guide); stage 4 compares a toilet's room with 令第28条 (a window to the outside, or a fan: the proviso). Answers "
-       "as list_fixtures for it (id, room, outline, check) with 'placed_as' in words.",
+       "as list_fixtures for it (id, room, outline, check) with 'placed_as' in words. Lane calls1: 'fixtures': [{product, "
+       "position, front, mirrored}] places many in ONE call and ONE undo step (all or none; 'fixtures' answers in the "
+       "order given, a refused one named by its number).",
        SCHEMA({"type": "object", "properties": {"product": {"type": "string"},
                "position": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
                "front": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
-               "mirrored": {"type": "boolean"}}, "required": ["product", "position"]}),
-       [](doc::Modeler& m, const json& a) {
-         const std::string productId = text(a, "product");
-         const doc::FixtureProduct* product = doc::fixtureProduct(productId);
-         if (!product)
-           throw ApiError(doc::fixtureCatalog().empty() ? "no fixture catalog (fixtures folder beside SketchBRep.exe)"
-                                                         : "no such product: " + productId + " (see fixture_catalog)");
-         gp_Pnt at = point(a, "position");
-         gp_Dir front(0, -1, 0);
-         std::string said;
-         if (a.contains("front")) {
-           const auto f = numbersOr(a, "front");
-           if (f.size() != 2 || std::hypot(f[0], f[1]) < 1e-9) throw ApiError("'front' must be [dx, dy], not zero");
-           front = gp_Dir(f[0], f[1], 0);
-         } else {
-           const doc::FixtureFit fit = doc::fitFixture(m.document(), *product, at);
-           at = fit.position;
-           front = fit.front;
-           said = fit.said;
-         }
-         const ObjectId id = must(doc::placeFixture(m, productId, at, front, a.value("mirrored", false)));
-         json out = json::parse(doc::fixtureJson(m.document(), id));
-         if (!said.empty()) out["placed_as"] = said;
-         return out;
-       }},
+               "mirrored": {"type": "boolean"}, "fixtures": {"type": "array", "items": {"type": "object"}}}}),
+       [](doc::Modeler& m, const json& a) { return placeFixtures(m, a); }},
       {"change_fixture",
        "docs/lanes/fixtures.md: change a placed fixture ('id', list_fixtures), one undo step: 'product' another size of the "
        "same kind (fixture_catalog; its back stays where it was), 'position' [x, y, z] its centre, 'front' [dx, dy], 'mirrored'; 'refit': true puts it "
