@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <ctime>
+#include <functional>
 #include <unordered_set>
 
 #include <sstream>
@@ -25,6 +26,8 @@
 #include <GProp_GProps.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Pln.hxx>
+#include <gp_Pnt2d.hxx>
+#include <gp_Vec2d.hxx>
 #include <TopoDS.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopoDS_Compound.hxx>
@@ -99,6 +102,62 @@ Result<SiteBoundaryGeometry> Document::siteBoundaryGeometry(const ObjectId& id) 
     BRepGProp::SurfaceProperties(builder.Face(), props);
     out.areaMm2 = props.Mass();
     if (!std::isfinite(out.areaMm2) || out.areaMm2 <= tolerance::kLinear) return R::failure(invalid);
+    out.outlineAreaMm2 = out.areaMm2;
+    out.counted = out.vertices;
+    // Lane draw5: the registered site's 法42条2項 roads entered under 4 m: the outline cut back to each one's setback line
+    // (令第2条第1項第1号 ただし書); the parts beyond kept for the drawings.
+    if (settings().siteBoundary && settings().siteBoundary->outline == id) {
+      gp_XY middle(0, 0);
+      for (const gp_Pnt& v : out.vertices) middle += gp_XY(v.X(), v.Y());
+      middle /= static_cast<double>(out.vertices.size());
+      // The polygon's part on one side of a line (Sutherland–Hodgman): `side` > 0 kept.
+      const auto clip = [](const std::vector<gp_Pnt>& poly, const std::function<double(const gp_Pnt&)>& side) {
+        std::vector<gp_Pnt> kept;
+        for (std::size_t i = 0; i < poly.size(); ++i) {
+          const gp_Pnt& p = poly[i];
+          const gp_Pnt& q = poly[(i + 1) % poly.size()];
+          const double sp = side(p), sq = side(q);
+          if (sp >= 0) kept.push_back(p);
+          if ((sp >= 0) != (sq >= 0)) {
+            const double t = sp / (sp - sq);
+            kept.emplace_back(p.X() + (q.X() - p.X()) * t, p.Y() + (q.Y() - p.Y()) * t, p.Z());
+          }
+        }
+        return kept;
+      };
+      const auto area = [](const std::vector<gp_Pnt>& poly) {
+        double a = 0;
+        for (std::size_t i = 0; i < poly.size(); ++i) {
+          const gp_Pnt& p = poly[i];
+          const gp_Pnt& q = poly[(i + 1) % poly.size()];
+          a += p.X() * q.Y() - q.X() * p.Y();
+        }
+        return std::abs(a) / 2;
+      };
+      for (const SiteRoadEdge& on : siteRoadEdges(out)) {
+        const SiteRoad& road = *on.road;
+        if (road.kind.find("2項") == std::string::npos || !(road.widthMm > 0) || road.widthMm >= 4000.0) continue;
+        gp_Vec2d along(on.edge[1].X() - on.edge[0].X(), on.edge[1].Y() - on.edge[0].Y());
+        if (along.Magnitude() < tolerance::kLinear) continue;
+        along.Normalize();
+        gp_Vec2d outward(-along.Y(), along.X());  // towards the road
+        const gp_Pnt2d edgeMiddle((on.edge[0].X() + on.edge[1].X()) / 2, (on.edge[0].Y() + on.edge[1].Y()) / 2);
+        if (outward.Dot(gp_Vec2d(gp_Pnt2d(middle), edgeMiddle)) < 0) outward.Reverse();
+        // The setback line: 2 m from the centre line (width / 2 out from the edge), on the site's side.
+        const gp_XY onLine = gp_XY(on.edge[0].X(), on.edge[0].Y()) + outward.XY() * (road.widthMm / 2 - 2000.0);
+        const auto beyond = [&](const gp_Pnt& p) { return gp_Vec2d(gp_Pnt2d(onLine), gp_Pnt2d(p.X(), p.Y())).Dot(outward); };
+        auto part = clip(out.vertices, beyond);
+        if (part.size() >= 3 && area(part) > 1.0) out.setbackParts.push_back(std::move(part));
+        out.counted = clip(out.counted, [&](const gp_Pnt& p) { return -beyond(p); });
+      }
+      if (!out.setbackParts.empty() && out.counted.size() >= 3) {
+        out.areaMm2 = area(out.counted);
+        out.setbackMm2 = out.outlineAreaMm2 - out.areaMm2;
+      } else {
+        out.setbackParts.clear();
+        out.counted = out.vertices;
+      }
+    }
     return out;
   } catch (const Standard_Failure&) {
     return R::failure(invalid);

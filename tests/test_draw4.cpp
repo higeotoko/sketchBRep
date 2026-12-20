@@ -228,7 +228,7 @@ TEST_F(Draw4, SecondRoadsSetbackOnTheSiteArea) {
   ASSERT_LT(i, set->sheets.size());
   EXPECT_TRUE(hasText(set->sheets[i], "道路後退線"));
   EXPECT_TRUE(hasText(set->sheets[i], "後退部分"));
-  EXPECT_TRUE(hasText(set->sheets[i], "道路後退部分（参考）"));
+  EXPECT_TRUE(hasText(set->sheets[i], "道路後退部分（算入しない）"));  // lane draw5: taken off the site's area
   // 200 × (the site's 9,460 along the road) = 1.892 m²
   EXPECT_TRUE(hasText(set->sheets[i], "1.892")) << "the part's area";
 }

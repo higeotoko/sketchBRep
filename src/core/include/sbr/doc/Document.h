@@ -175,7 +175,15 @@ struct SiteRoadEdge {
 
 struct SiteBoundaryGeometry {
   std::vector<gp_Pnt> vertices;  // world coordinates; the first point is not repeated
+  // The site's area (敷地面積). Lane draw5 (令第2条第1項第1号 ただし書「法第四十二条第二項…の規定によつて道路の境界線とみなされる
+  // 線と道との間の部分の敷地は、算入しない」): the registered site's outline less the part of it beyond each 法42条2項 road's
+  // setback line (2 m from the road's centre line, on a road entered under 4 m wide: as it is now). A road entered 4 m
+  // or wider is taken as set back already (the outline's edge is the setback line): nothing is taken off, never twice.
   double areaMm2 = 0;
+  double outlineAreaMm2 = 0;                     // the outline's own area (as drawn)
+  double setbackMm2 = 0;                         // the parts not counted (outline − site)
+  std::vector<std::vector<gp_Pnt>> setbackParts;  // each road's part beyond its setback line (for the drawings)
+  std::vector<gp_Pnt> counted;                   // the outline cut back to the setback lines (= vertices when none)
   std::optional<std::array<gp_Pnt, 2>> matchEdge(const gp_Pnt& a, const gp_Pnt& b) const;
 };
 

@@ -104,6 +104,10 @@ void addSiteRatioRows(const Document& document, bool buildingKnown, double build
   // Short labels (the table sits beside a plan when the set asks for it: docs/131), the formulas in the note.
   row("建蔽率", ratioCell(buildingKnown, buildingMm2, value("designated_coverage")));
   row("容積率", ratioCell(ratioKnown, ratioMm2, far));
+  if (geometry->setbackMm2 > 0)  // lane draw5
+    table.notes.push_back("敷地面積は、登録した敷地境界の輪郭 " + permitArea(document, geometry->outlineAreaMm2, false) +
+                          " から法42条2項道路の後退部分 " + permitArea(document, geometry->setbackMm2, false) +
+                          " を除いた値（令第2条第1項第1号ただし書、敷地面積求積図）。");
   table.notes.push_back("敷地面積は登録した敷地境界の輪郭（敷地面積求積図）。建蔽率＝建築面積÷敷地面積、容積率＝容積率の算定の延べ面積÷"
                         "敷地面積（申請の紙の面積どうしで割った値。緩和は見ていない）。"
                         "指定の値は計画概要に入れた物（指定建蔽率・指定容積率。未入力の時は「指定 未入力」）。");

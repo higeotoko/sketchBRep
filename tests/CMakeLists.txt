@@ -96,6 +96,7 @@ add_executable(sbr_core_tests
   test_energyext.cpp  # 床・基礎壁の外気に接する部分 (docs/lanes/energyext.md)
   test_septic.cpp  # 浄化槽 (docs/lanes/septic.md)
   test_draw4.cpp  # 製図の見直し 3（断面・矩計・求積） (docs/lanes/draw4.md)
+  test_draw5.cpp  # 2 項道路の後退部分を敷地面積から引く (docs/lanes/draw5.md)
   test_persona1b.cpp  # docs/lanes/persona1b.md
   test_sitedraw.cpp  # docs/lanes/sitedraw.md
   test_rebarloft.cpp  # docs/lanes/rebarloft.md

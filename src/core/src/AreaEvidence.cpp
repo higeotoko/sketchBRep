@@ -408,10 +408,12 @@ void roadSetbacks(draw::View& view, draw::Table& table, const Document& document
         outline(view, part, draw::Pen::Hidden);
         draw::View::BracingMark m{at(mid, across / 2, 0), "後退部分 " + sqm(area) + " m²（算入しない）", 2.5};
         view.bracingMarks.push_back(m);
-        table.rows.push_back({"", "道路後退部分（参考）", "後退線と道路境界の間（令第2条第1項第1号ただし書）", sqm(area)});
+        // Lane draw5: taken off the site's area (Document::siteBoundaryGeometry): the S parts are the site to the setback
+        // lines, this part a row not counted.
+        table.rows.push_back({"", "道路後退部分（算入しない）", "道路後退線と道路の間（令第2条第1項第1号ただし書）", sqm(area)});
         table.notes.push_back(road.kind + "（幅員 " + mm(road.widthMm) + "）：道路中心線から 2,000 の道路後退線と道路の間の " + sqm(area) +
-                              " m² は敷地面積に算入しない（令第2条第1項第1号ただし書）。登録した敷地境界はこの部分を含むので、"
-                              "敷地境界を道路後退線で入れ直す（面積の表・計画概要の敷地面積はその境界から求める）。");
+                              " m² は敷地面積に算入しない（令第2条第1項第1号ただし書）。S の区画は道路後退線までの敷地で、敷地面積は"
+                              "登録した敷地境界の面積からこの部分を除いた値（面積の表・計画概要と同じ）。");
       }
     } else {
       table.notes.push_back(road.kind + "（幅員 " + mm(road.widthMm) + "、後退後）：敷地の道路側境界を道路後退線（道路中心線から 2,000）"
@@ -499,7 +501,8 @@ std::vector<AreaEvidencePage> areaEvidencePages(const Document& document, const 
   if (const auto& site = document.settings().siteBoundary) {
     if (const auto boundary = document.siteBoundaryGeometry(site->outline); boundary && boundary->vertices.size() >= 3) {
       BRepBuilderAPI_MakePolygon polygon;
-      for (const gp_Pnt& v : boundary->vertices) polygon.Add(gp_Pnt(v.X(), v.Y(), 0.0));
+      // lane draw5: the site counted (cut back to the 法42条2項 roads' setback lines; the outline when there are none)
+      for (const gp_Pnt& v : boundary->counted) polygon.Add(gp_Pnt(v.X(), v.Y(), 0.0));
       polygon.Close();
       TopoDS_Shape face;
       try {

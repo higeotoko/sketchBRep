@@ -1868,7 +1868,15 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     view.items.push_back(std::move(outline));
     char area[64];
     std::snprintf(area, sizeof area, "%.3f", boundary->areaMm2 / 1e6);
-    view.calculationNotes.push_back(std::string("敷地面積（敷地境界） ") + area + " m²");
+    if (boundary->setbackMm2 > 0) {  // lane draw5 (令第2条第1項第1号 ただし書)
+      char outlineArea[64], setback[64];
+      std::snprintf(outlineArea, sizeof outlineArea, "%.3f", boundary->outlineAreaMm2 / 1e6);
+      std::snprintf(setback, sizeof setback, "%.3f", boundary->setbackMm2 / 1e6);
+      view.calculationNotes.push_back(std::string("敷地面積 ") + area + " m²（敷地境界 " + outlineArea + " m² − 法42条2項道路の後退部分 " + setback +
+                                      " m²、令第2条第1項第1号ただし書）");
+    } else {
+      view.calculationNotes.push_back(std::string("敷地面積（敷地境界） ") + area + " m²");
+    }
     view.calculationNotes.push_back("一点鎖線：敷地境界　実線：建物の上面投影（参考）");
     // docs/369: every road of the site (a corner site has more than one); the first one is the one the clearance is
     // measured to.
