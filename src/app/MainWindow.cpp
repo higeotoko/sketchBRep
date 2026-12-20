@@ -2380,6 +2380,9 @@ void MainWindow::buildMenus() {
     sectionPalette->setVisible(sectionShown);
   });
   tools->addSeparator();
+  // Lane layout1 (docs/lanes/layout1.md): a storey's walls, openings and rooms from a table of its rooms, as layout_storey.
+  tools->addAction(tr("間取りから壁・開口・室を作る..."), this, &MainWindow::showLayoutStoreyDialog)
+      ->setObjectName(QStringLiteral("layoutStoreyAction"));
   QMenu* datums = tools->addMenu(tr("通り芯・レベル"));
   datums->setObjectName(QStringLiteral("datumsMenu"));
   datums->addAction(tr("通り芯を作成..."), this, &MainWindow::showGridDialog)
