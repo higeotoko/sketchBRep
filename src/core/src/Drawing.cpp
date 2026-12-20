@@ -71,6 +71,7 @@
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <gp_Pln.hxx>
@@ -2444,6 +2445,61 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   if (spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9 && !std::isnan(spec.wallsBelow) && spec.framingPreset.empty() &&
       spec.bracingFloor.empty())
     storeyFloor = detail::storeyFloorOf(document, spec.wallsBelow, spec.frame.Location().Z());
+  // Lane draw3 (製図レビュー その3 N-1, 施行規則第1条の3 表一 平面図「開口部の位置」): a storey's plan shows every opening of the
+  // storey as an opening, whatever its height: a 腰高窓 or 高窓 over the cut and a 地窓 under it are cut open through the
+  // plan's cut as the openings the cut passes (the wall opened over the opening's width, its fitting in the plan's pen); the
+  // heights are the 建具表's and the elevations'. (They were drawn in the hidden pen over a wall left whole: unread.)
+  // The storey: from its FL to the next (detail::storeyOfCut), by the opening's lowest edge.
+  std::map<doc::ObjectId, std::vector<doc::Modeler::OpeningInfo>> openedThrough;
+  if (spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9 && spec.framingPreset.empty() && spec.bracingFloor.empty()) {
+    const double cutZ = spec.frame.Location().Z();
+    const auto [storeyBottom, storeyTop] = detail::storeyOfCut(document, cutZ, spec.depth);
+    for (const doc::Object& host : document.objects()) {
+      if (host.shape.IsNull() || !host.attributes.count("kind") || host.attributes.at("kind") != "wall") continue;
+      const auto list = doc::Modeler::openingsIn(document, host.id);
+      if (!list) continue;
+      for (const auto& o : *list) {
+        if (std::abs(o.normal.Z()) > 1e-6 || o.depth <= 0 || o.width <= 0) continue;
+        const bool cut = o.bottom < cutZ && cutZ < o.bottom + o.height;
+        if (cut || o.bottom < storeyBottom - 1.0 || o.bottom >= storeyTop - 1.0) continue;
+        openedThrough[host.id].push_back(o);
+      }
+    }
+  }
+  const auto openThrough = [&](const doc::ObjectId& id, const TopoDS_Shape& shape) -> TopoDS_Shape {
+    const auto it = openedThrough.find(id);
+    if (it == openedThrough.end()) return shape;
+    const double cutZ = spec.frame.Location().Z();
+    TopTools_ListOfShape tools;
+    for (const auto& o : it->second) {
+      const gp_Vec nn(o.normal.X(), o.normal.Y(), 0), u = gp_Vec(0, 0, 1).Crossed(nn);
+      // From under the cut to the opening (over it), or from the opening to over the cut (under it).
+      const bool over = o.bottom >= cutZ;
+      const double z0 = over ? cutZ - 20.0 : o.bottom + o.height - 1.0, z1 = over ? o.bottom + 1.0 : cutZ + 20.0;
+      const gp_Pnt face(o.center.X(), o.center.Y(), z0);
+      const auto at = [&](double s, double d) { return face.Translated(u * s - nn * d); };
+      try {
+        BRepBuilderAPI_MakePolygon outline(at(-o.width / 2, -1.0), at(o.width / 2, -1.0), at(o.width / 2, o.depth + 1.0),
+                                           at(-o.width / 2, o.depth + 1.0), Standard_True);
+        const TopoDS_Face base = BRepBuilderAPI_MakeFace(outline.Wire()).Face();
+        tools.Append(BRepPrimAPI_MakePrism(base, gp_Vec(0, 0, z1 - z0)).Shape());
+      } catch (const Standard_Failure&) {
+      }
+    }
+    if (tools.IsEmpty()) return shape;
+    try {
+      TopTools_ListOfShape arguments;
+      arguments.Append(shape);
+      BRepAlgoAPI_Cut cut;
+      cut.SetArguments(arguments);
+      cut.SetTools(tools);
+      cut.SetNonDestructive(Standard_True);
+      cut.Build();
+      if (cut.IsDone() && !cut.Shape().IsNull()) return cut.Shape();
+    } catch (const Standard_Failure&) {
+    }
+    return shape;
+  };
   for (const doc::Object& o : document.objects()) {
     if (o.shape.IsNull() || !selected(document, o, spec)) continue;
     // Lane structdraw (the coordinator's decision, S3 日本住宅・木材技術センター「確認申請図書の作成例（構造図）」pp.2-3 凡例
@@ -2495,7 +2551,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       return kindOf != o.attributes.end() && kindOf->second == "stair";
     };
     try {
-      source = document.worldShape(o);
+      source = openThrough(o.id, document.worldShape(o));  // lane draw3 (N-1)
       if (store && !stairOnPlan()) {
         bodyKey = memo::shapeToken(*store, source);
         boundsKey = keys::keyOf("bounds", *bodyKey, proj.toLocal);
@@ -2822,7 +2878,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             static const std::set<std::string> kTimber = {"sill", "floor_girder", "joist", "rim_beam", "floor_beam", "eave_beam",
                                                           "roof_beam", "rafter", "purlin", "ridge", "sloped_beam", "column",
                                                           "through_column", "stud", "roof_post", "hip_rafter", "valley_rafter"};
-            if (kTimber.count(k->second)) {
+            // Lane draw3 (製図レビュー その3 N-2: one sign for one thing): on a floor plan the columns and studs the cut passes
+            // are marked by their plan symbols (管柱 ⊠, 通し柱 in its ring, 間柱 the diagonal, below): their cut is not crossed
+            // again as the members' cut, nor listed twice in the legend.
+            const bool markedBySymbol = spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9 && spec.framingPreset.empty() &&
+                                        spec.bracingFloor.empty() &&
+                                        (k->second == "column" || k->second == "through_column" || k->second == "stud");
+            if (kTimber.count(k->second) && !markedBySymbol) {
               // the main members a × over the cut (5), the auxiliary ones one diagonal (4) (建築工事標準詳細図 p.3)
               static const std::set<std::string> kAuxiliary = {"stud", "joist", "rafter", "blocking", "roof_post"};
               acrossOf = [](const gp_Pnt&) { return 0.0; };
@@ -3161,8 +3223,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     for (const TopoDS_Edge& e : openingSymbols(document, symbols))
       addLocalEdge(TopoDS::Edge(e.Moved(TopLoc_Location(proj.toLocal))), Pen::Visible, deflection, view.items);
     // Lane drawfix2 (docs/453 D-8): every opening of the storey is on its plan. The ones the cut does not pass through
-    // (a 腰高窓 or 高窓 whose sill is over FL+1100, a 地窓 under it) are drawn where they are in the wall in the hidden
-    // pen (破線), as plans draw what is over the cut, with their own legend row; their marks as the others'.
+    // (a 腰高窓 or 高窓 whose sill is over FL+1100, a 地窓 under it): lane draw3 (N-1) their walls are cut open through the
+    // cut (openThrough, above) and their fittings drawn as the others', in the plan's pen; their marks as the others'.
     SymbolOptions beyond = symbols;
     beyond.beyondCut = true;
     {
@@ -3170,15 +3232,39 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       beyond.storeyBottom = bottom;
       beyond.storeyTop = top;
     }
-    {
-      const std::size_t from = view.items.size();
-      for (const TopoDS_Edge& e : openingSymbols(document, beyond))
-        addLocalEdge(TopoDS::Edge(e.Moved(TopLoc_Location(proj.toLocal))), Pen::Hidden, deflection, view.items);
-      for (std::size_t i = from; i < view.items.size(); ++i) view.items[i].legend = detail::kBeyondCutLegend;
+    for (const TopoDS_Edge& e : openingSymbols(document, beyond))
+      addLocalEdge(TopoDS::Edge(e.Moved(TopLoc_Location(proj.toLocal))), Pen::Visible, deflection, view.items);
+    // Where the layers of walls of a build-up meet, in the cut (docs/124): thin lines. Lane draw3 (N-1): not across the
+    // openings cut open through the cut (the model's layer lines stop at the openings the cut passes only).
+    for (const auto& [a, b] : doc::Modeler::wallLayerLines(document, symbols.z, drawn)) {
+      std::vector<std::pair<double, double>> gaps;  // along a→b, 0..1
+      const gp_Vec ab(a, b);
+      const double len = ab.Magnitude();
+      if (len > 1e-6)
+        for (const auto& [host, list] : openedThrough)
+          for (const auto& o : list) {
+            const gp_Vec nn(o.normal.X(), o.normal.Y(), 0), u = gp_Vec(0, 0, 1).Crossed(nn);
+            if (std::abs(ab.Normalized().Dot(u)) < 0.99) continue;
+            // Within the wall's thickness from the opening's face, along the opening's width.
+            const gp_Vec fromFace(gp_Pnt(o.center.X(), o.center.Y(), a.Z()), a);
+            const double into = -fromFace.Dot(nn);
+            if (into < -2.0 || into > o.depth + 2.0) continue;
+            const double c = -fromFace.Dot(u) / len * (ab.Normalized().Dot(u) > 0 ? 1.0 : -1.0);
+            const double half = o.width / 2 / len;
+            gaps.emplace_back(c - half, c + half);
+          }
+      std::sort(gaps.begin(), gaps.end());
+      double from = 0.0;
+      const auto put = [&](double t0, double t1) {
+        if (t1 - t0 > 1e-6) view.items.push_back(line(Pen::Visible, proj.uv(a.Translated(ab * t0)), proj.uv(a.Translated(ab * t1))));
+      };
+      for (const auto& [g0, g1] : gaps) {
+        if (g1 <= from || g0 >= 1.0) continue;
+        put(from, std::max(from, g0));
+        from = std::max(from, g1);
+      }
+      if (from < 1.0) put(from, 1.0);
     }
-    // Where the layers of walls of a build-up meet, in the cut (docs/124): thin lines.
-    for (const auto& [a, b] : doc::Modeler::wallLayerLines(document, symbols.z, drawn))
-      view.items.push_back(line(Pen::Visible, proj.uv(a), proj.uv(b)));
     // Stairs (docs/112): the walking line up to the cut with its arrow, the break line, "上".
     for (const doc::Object& o : document.objects()) {
       if (!drawn.count(o.id)) continue;
@@ -5071,14 +5157,24 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           };
           if (tryAs(one)) continue;
           const std::string name = view.items[b.first].text;
-          if (tryAs(name)) {
+          const auto nameOnly = [&] {
             const std::string note = "室名だけを書いた室（面積・天井高は室の表）：";
             auto it = std::find_if(view.calculationNotes.begin(), view.calculationNotes.end(),
                                    [&](const std::string& n) { return n.rfind(note, 0) == 0; });
             if (it == view.calculationNotes.end()) view.calculationNotes.push_back(note + name);
             else if (it->find(name) == std::string::npos) *it += "・" + name;
+          };
+          if (tryAs(name)) {
+            nameOnly();
             continue;
           }
+          // Lane draw3 (製図レビュー その3 A-11): a room with no clear place for its name alone either (a トイレ full of its
+          // 便器 and its door's swing): its name alone goes to the sheet, which writes it just outside on a short leader,
+          // else in the room over the thin lines there (stopped short of it), and only then in the margin's column; the
+          // area and the ceiling height are in the room table, as for the rooms above (the long words went to the margin
+          // on a leader across the plan: 例題H A-08 トイレ・洗面脱衣室・床の間).
+          nameOnly();
+          one = name;
         }
         for (std::size_t k = b.first; k < b.first + b.count; ++k) view.items[k].text.clear();  // written once, on the sheet
         view.bracingMarks.push_back({b.at, one, 2.5, false, true});
@@ -5994,9 +6090,10 @@ std::vector<Item> deviceSymbol(const std::string& kind, const gp_Pnt2d& at, cons
     ring(P(0.8, -0.5), 0.45);
     ring(P(0, 0.55), 0.45);
   } else if (kind == "floor_hatch") {
+    // Lane draw3 (製図レビュー その3 N-2: one sign for one thing on a sheet): a lid in the floor, a square in the hidden pen
+    // (破線) with no cross; the crossed square ⊠ is the 管柱's (docs/340).
     box(1.5, 1.5);
-    seg(P(-1.5, -1.5), P(1.5, 1.5));
-    seg(P(-1.5, 1.5), P(1.5, -1.5));
+    out.back().pen = Pen::Hidden;
   } else {
     for (Item& i : mepSymbol(kind, at, unit)) out.push_back(std::move(i));  // lane mep1
   }

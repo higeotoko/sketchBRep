@@ -93,7 +93,9 @@ TEST_F(MarginLayout, WordsWithNoPlaceStandInTheMarginsColumn) {
   ASSERT_LT(x0, x1);
   std::vector<const draw::Item*> closets;
   for (int k = 1; k <= 4; ++k)
-    for (const draw::Item* t : textsWith(plan, "物入" + std::to_string(k))) closets.push_back(t);
+    for (const draw::Item* t : textsWith(plan, "物入" + std::to_string(k)))
+      // lane draw3 (A-11): not the sheet's note naming the rooms written by their names alone (it lists the closets now)
+      if (t->text.rfind("室名だけを書いた室", 0) != 0) closets.push_back(t);
   ASSERT_GE(closets.size(), 3u) << "the closets' names are on the sheet";
   // Lane drawlabels (docs/453 D-28「室名の引出線が建物の外へ長い」): the names that have no place in their rooms are
   // written close by, just outside the north wall (their leaders short), the margin's column only when nothing near is

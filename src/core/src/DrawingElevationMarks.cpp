@@ -39,7 +39,11 @@ std::string grouped(double v) {
 
 void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spec, View& view, double chainU, double outward) {
   // An elevation (not the 道路斜線の検討図 made of one: a study of the heights, its other side the road's slant).
-  if (spec.kind != ViewKind::Elevation || spec.roadSlant) return;
+  // Lane draw3 (製図レビュー その3 A-13): an elevation with the road's slant drawn on it (the drawing set gives every
+  // elevation the slant of the height study; only one that runs off its paper with it has the slant put on a sheet of its
+  // own, named so) is still the elevation: its openings are marked (例題H's four elevations had none). The study sheet
+  // alone is not.
+  if (spec.kind != ViewKind::Elevation || (spec.roadSlant && spec.title.rfind("道路斜線の検討図", 0) == 0)) return;
   gp_Trsf toLocal;
   toLocal.SetTransformation(spec.frame);
   const gp_Trsf toWorld = toLocal.Inverted();
@@ -141,8 +145,11 @@ void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spe
     view.bracingMarks.push_back({named.at, (named.roof ? "屋根 " : "外壁 ") + finish, markH});
   }
 
-  // The openings' heights: FL, sills and heads of the openings seen on each storey.
-  if (seen.empty()) return;
+  // The openings' heights: FL, sills and heads of the openings seen on each storey. Lane draw3 (A-13): not on an elevation
+  // drawn with the road's slant: its side by the building holds the boundaries' and the slant's words (例題H: the chain's
+  // lines ran through 「敷地境界線」「道路斜線…」, and the note's line more put 例題E's east and west elevations off their
+  // paper); the heights are the 建具表's there, the marks under the openings say which.
+  if (seen.empty() || spec.roadSlant) return;
   std::vector<double> floors;
   for (const doc::FloorLevel& l : document.settings().levels)
     if (doc::isFloorLevelName(l.name)) floors.push_back(l.elevation);
