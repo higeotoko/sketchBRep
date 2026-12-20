@@ -115,9 +115,11 @@ TEST_F(Loads, InputsAreARowOrAValueWithItsSource) {
   EXPECT_EQ(part("roof:metal_standing_seam").value("n_m2", 0.0), 200);
   EXPECT_NE(part("roof:metal_standing_seam").value("text", std::string()).find("鋼板"), std::string::npos);
   EXPECT_EQ(part("wall_out:exterior_lath_mortar").value("n_m2", 0.0), 640);
-  EXPECT_EQ(part("wall_in:exterior_lath_mortar").value("from", std::string()), "none");
-  EXPECT_TRUE(part("wall_in:exterior_lath_mortar").at("n_m2").is_null());
-  EXPECT_EQ(part("ceiling").value("from", std::string()), "none");
+  // lane loads1: what the table does not name is READ as the nearest row (shown as a reading), not left out
+  EXPECT_EQ(part("wall_in:exterior_lath_mortar").value("from", std::string()), "reading");
+  EXPECT_EQ(part("wall_in:exterior_lath_mortar").value("n_m2", 0.0), 100);
+  EXPECT_EQ(part("ceiling").value("from", std::string()), "reading");
+  EXPECT_EQ(part("ceiling").value("n_m2", 0.0), 150);
   EXPECT_EQ(part("floor").value("from", std::string()), "none");
   EXPECT_EQ(part("floor_live").value("n_m2", 0.0), 1800);
   EXPECT_EQ(part("ceiling").at("rows").size(), 6u);
@@ -150,7 +152,7 @@ TEST_F(Loads, InputsAreARowOrAValueWithItsSource) {
   std::filesystem::remove(path);
   // One undo step takes it back.
   ASSERT_TRUE(m.undo());
-  EXPECT_EQ(part("ceiling").value("from", std::string()), "none");
+  EXPECT_EQ(part("ceiling").value("from", std::string()), "reading");
 }
 
 // The lean-to's weight: not summed while a part has no value (each is named); summed part by part once they have.
@@ -159,6 +161,7 @@ TEST_F(Loads, TheLeanTosWeightIsSummedFromTheModel) {
   const double fl1 = model.at("fl1"), fl2 = model.at("fl2");
   const double leanArea = 4 * M * 8 * M / 1e6;
   json load = json::parse(leanToLoad(m.document(), upperPlan(), leanArea));
+  // lane loads1: not summed from a reading (the wall quantity takes the table's own rows and the person's values only)
   EXPECT_EQ(load.at("status"), "not_evaluated");
   EXPECT_TRUE(load.at("weight_kn").is_null());
   const std::string missing = load.at("missing").dump();
@@ -232,6 +235,7 @@ TEST_F(Loads, TheQuarterBalanceUsesTheSumAndThePersonsValueComesFirst) {
   // Not summed yet (the ceiling and the walls' inner finish have no value): not evaluated, with what is missing and
   // where to give it; the weight by hand is still named.
   json y = row();
+  // lane loads1: the readings are for the beams' reference check, never for this 四分割 (a 告示1100号 judgement): as before
   EXPECT_EQ(y.at("status"), "not_evaluated");
   const std::string why = y.at("reasons").dump();
   EXPECT_NE(why.find("lean_to_weight_kn"), std::string::npos) << why;

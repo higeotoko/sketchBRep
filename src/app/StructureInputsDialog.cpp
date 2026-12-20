@@ -479,9 +479,10 @@ void MainWindow::showStructureInputsDialog(int tab) {
     // What it takes when nothing is chosen: the row the table's words name, or nothing.
     std::string standing = "未入力（決まっていません）";
     for (const auto& row : loadsBefore.value("table", nlohmann::json::array()))
-      if (p.value("from", std::string()) == "default" && p.contains("choice") && p.at("choice").is_object() &&
-          row.value("id", std::string()) == p.at("choice").value("row", std::string()))
-        standing = "既定：" + row.value("name", std::string()) + " " + std::to_string(static_cast<int>(row.value("n_m2", 0.0))) + " N/㎡";
+      if ((p.value("from", std::string()) == "default" || p.value("from", std::string()) == "reading") && p.contains("choice") &&
+          p.at("choice").is_object() && row.value("id", std::string()) == p.at("choice").value("row", std::string()))
+        standing = std::string(p.value("from", std::string()) == "reading" ? "読み替え（要確認）：" : "既定：") + row.value("name", std::string()) + " " +
+                   std::to_string(static_cast<int>(row.value("n_m2", 0.0))) + " N/㎡";
     combo->addItem(q(standing), QString());
     for (const auto& id : p.value("rows", nlohmann::json::array()))
       for (const auto& row : loadsBefore.value("table", nlohmann::json::array()))
@@ -500,9 +501,10 @@ void MainWindow::showStructureInputsDialog(int tab) {
   {
     auto* page = new QWidget;
     auto* box = new QVBoxLayout(page);
-    box->addWidget(note(tr("下屋の重さ（工程 7 の四分割の下屋の必要壁量）と、鋼製束 1 本の負担（工程 8）に使う、面積あたりの荷重です。"
-                           "建築基準法施行令 第84条・第85条の表の行を選ぶか、表に行が無い物（化粧スレート・サイディング・せっこうボードなど）は"
-                           "製品の資料の値と出典を入れます。決まっていない部位がある間は、下屋の重さは積み上げません（足りない物を工程 7 に出します）。")));
+    box->addWidget(note(tr("下屋の重さ（工程 7 の四分割の下屋の必要壁量）、鋼製束 1 本の負担、上の階の柱を受ける梁（工程 8）に使う、面積あたりの荷重です。"
+                           "建築基準法施行令 第84条・第85条の表の行を選びます。表に行が無い物（化粧スレート・サイディング・せっこうボード・板状の天井）は、"
+                           "いちばん近い行で読み替えて「読み替え（要確認）」と出します（選び直すか、製品の資料の値と出典を入れると置き換わります）。"
+                           "読み替えもできない部位がある間は、下屋の重さは積み上げません（足りない物を工程 7 に出します）。")));
     box->addWidget(loadTable, 1);
     box->addWidget(note(q(loadsBefore.value("basis", std::string()))));
     box->addWidget(note(tr("壁は、軸組（令第84条 150 N/㎡）に両面の仕上げを足します。仕上げが無い面は「自分の値」に 0 と、その事を出典に書きます。"
