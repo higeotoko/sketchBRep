@@ -162,4 +162,11 @@ inline constexpr const char* kStairOverCutLegend = "切断位置より上の階�
 // The legend words of the openings of the storey the cut does not pass through (drawn in the hidden pen).
 inline constexpr const char* kBeyondCutLegend = "平面の切断位置より上・下の建具（腰高窓・高窓・地窓）";
 
+// Lane symscale: the 通し柱's large ring (a plan's, a framing plan's), its radius in the view's units at 1:paper: one size for
+// every ring of the house: 1.5 mm on paper, or round the largest through column's square (1.3 times its half diagonal) when
+// that is larger (a 120 column at 1:50). Before, each ring was sized by its own column, and the legend's sample stayed 1.5 mm.
+double throughRingRadius(const doc::Document& document, double paper);
+// The ring at `centre` (that radius), and its size on paper noted for the legend (View::symbolSizes "through_ring").
+void throughRing(View& view, const gp_Pnt2d& centre, double radius, double paper);
+
 }  // namespace sbr::draw::detail

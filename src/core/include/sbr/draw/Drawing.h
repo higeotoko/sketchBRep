@@ -357,6 +357,9 @@ struct View {
   std::vector<std::string> calculationNotes;  // provenance only; no wall-quantity verdict on a geometry sheet
   std::set<int> hatchPatterns;  // docs/326: the cut layers' hatching drawn (1 single lines: boards, 2 crossed: timber)
   std::set<std::string> symbols;  // docs/327: marks drawn that the legend explains ("through_column")
+  // Lane symscale: a mark's size on paper (mm) where it is not one fixed size, for its legend sample to be the same:
+  // "through_ring" the 通し柱's large ring's radius (detail::throughRingRadius).
+  std::map<std::string, double> symbolSizes;
   // docs/333: boxes (lower left, upper right; model units) kept clear of lines, as a mark drawn on white: the sheet
   // breaks the lines (grids, walls, cut lines) that run into them (a column's numbered square on a bracing plan).
   std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> blanks;
@@ -492,6 +495,7 @@ struct Sheet {
   bool overflows = false;          // docs/378: the drawing or tables run off the frame of the paper asked for
   std::set<int> hatchPatterns;     // docs/326: as the view's, for the legend of a sheet the drawing is put on
   std::set<std::string> symbols;   // docs/327: as the view's
+  std::map<std::string, double> symbolSizes;  // lane symscale: as the view's
 };
 
 // The table on the smallest paper A4..A1 that holds it (or the paper asked for), in the frame

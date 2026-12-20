@@ -1174,7 +1174,9 @@ void liftOverLegend(std::vector<Item>& items, std::size_t drawingEnd, std::size_
 }
 
 void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const std::set<int>& hatchPatterns = {},
-                  const std::set<std::string>& symbols = {}, bool pens = true) {
+                  const std::set<std::string>& symbols = {}, bool pens = true, const std::map<std::string, double>& sizes = {}) {
+  // lane symscale: the 通し柱's ring as drawn (View::symbolSizes), else 1.5 mm
+  const double throughRingMm = sizes.count("through_ring") ? sizes.at("through_ring") : 1.5;
   auto P = [&](double x, double y) { return gp_Pnt2d(x * s, y * s); };
   static constexpr std::pair<Pen, const char*> kLegend[] = {
       {Pen::Hidden, "隠れ線"},          {Pen::Grid, "通り芯・中心線"},   {Pen::Boundary, "敷地境界線"},
@@ -1560,7 +1562,7 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
           items.push_back(line(Pen::Visible, a, c));
           items.push_back(line(Pen::Visible, d, b));
         }
-        if (code == 37 || code == 38) items.push_back(circle(Pen::Visible, P(cx, y), 1.5 * s));
+        if (code == 37 || code == 38) items.push_back(circle(Pen::Visible, P(cx, y), throughRingMm * s));  // lane symscale: as drawn
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
@@ -1698,7 +1700,7 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
         // docs/328: the column's cut crossed (structural timber) and the circle just round it.
         items.push_back(line(Pen::Visible, P(cx - half, y - half), P(cx + half, y + half)));
         items.push_back(line(Pen::Visible, P(cx - half, y + half), P(cx + half, y - half)));
-        items.push_back(circle(Pen::Visible, P(cx, y), 1.5 * s));  // lane submitset: as the plans' ring (1.5 mm, as the structure drawings)
+        items.push_back(circle(Pen::Visible, P(cx, y), throughRingMm * s));  // lane submitset, symscale: as the plans' ring as drawn
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
@@ -3413,9 +3415,10 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     }
   sheet.hatchPatterns = view.hatchPatterns;  // docs/326
   sheet.symbols = view.symbols;              // docs/327
+  sheet.symbolSizes = view.symbolSizes;      // lane symscale
   const std::size_t legendFirst = items.size();  // lane draftfix2
   if (frame && !spec.compactDiagram && view.spec.framingPreset.empty())
-    appendLegend(items, paper, s, view.hatchPatterns, view.symbols);
+    appendLegend(items, paper, s, view.hatchPatterns, view.symbols, true, view.symbolSizes);
   // docs/364: a framing plan names only its marks (the bolts and joints of the 基礎・土台伏図), above its notes.
   bool framingLegend = false;  // lane floorfound: the framing plan's notes then go over the legend (its rows reach down)
   if (frame && !spec.compactDiagram && !view.spec.framingPreset.empty() &&
@@ -3423,7 +3426,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
        view.symbols.count("member_joint") || view.symbols.count("floor_plan_sill") ||  // lane floorfound
        framingMarks(view.symbols) ||  // lane structdraw (A-5)
        view.symbols.count("sloped_beam"))) {  // lane nobori3: the 登り梁's ridge line and fall arrows
-    appendLegend(items, paper, s, {}, view.symbols, false);
+    appendLegend(items, paper, s, {}, view.symbols, false, view.symbolSizes);
     framingLegend = true;
   }
   if (frame && !spec.compactDiagram) liftOverLegend(items, drawingEnd, legendFirst, paper, s);  // lane draftfix2
@@ -3827,9 +3830,10 @@ Result<Sheet> combineSheets(const std::vector<Sheet>& given, const SheetSpec& sp
   for (const Sheet& d : drawings) {
     sheet.hatchPatterns.insert(d.hatchPatterns.begin(), d.hatchPatterns.end());
     sheet.symbols.insert(d.symbols.begin(), d.symbols.end());
+    for (const auto& [k, v] : d.symbolSizes) sheet.symbolSizes[k] = std::max(sheet.symbolSizes[k], v);  // lane symscale
   }
   if (spec.frame) {
-    appendLegend(items, paper, s, sheet.hatchPatterns, sheet.symbols);
+    appendLegend(items, paper, s, sheet.hatchPatterns, sheet.symbols, true, sheet.symbolSizes);
     frameAndTitle(items, paper, spec, sheet.title, s);
   }
   finishWords(items, sheet.title, "cell", spec, s);  // lane f6
@@ -3956,13 +3960,14 @@ static Result<Sheet> layoutSheetWithTablesNow(const View& view, const std::vecto
   }
   sheet.hatchPatterns = view.hatchPatterns;  // docs/326
   sheet.symbols = view.symbols;              // docs/327
-  if (spec.frame && view.spec.framingPreset.empty()) appendLegend(items, paper, s, view.hatchPatterns, view.symbols);
+  sheet.symbolSizes = view.symbolSizes;      // lane symscale
+  if (spec.frame && view.spec.framingPreset.empty()) appendLegend(items, paper, s, view.hatchPatterns, view.symbols, true, view.symbolSizes);
   if (spec.frame && !view.spec.framingPreset.empty() &&
       (view.symbols.count("anchor_bolt") || view.symbols.count("sill_joint") || view.symbols.count("foundation_pile") || view.symbols.count("floor_post") ||
        view.symbols.count("member_joint") || view.symbols.count("floor_plan_sill") ||  // lane floorfound
        framingMarks(view.symbols) ||  // lane structdraw (A-5)
        view.symbols.count("sloped_beam")))  // lane nobori3
-    appendLegend(items, paper, s, {}, view.symbols, false);  // docs/364
+    appendLegend(items, paper, s, {}, view.symbols, false, view.symbolSizes);  // docs/364
   if (spec.frame) frameAndTitle(items, paper, spec, sheetName, s);
   finishWords(items, sheetName, "cell", spec, s);  // lane f6
   sheet.items = std::move(items);

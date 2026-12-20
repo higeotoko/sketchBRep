@@ -12,6 +12,7 @@
 
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"
+#include "sbr/doc/PileSheets.h"
 #include "sbr/doc/Porch.h"
 #include "sbr/doc/Schedules.h"
 
@@ -105,7 +106,9 @@ std::vector<draw::Item> foundationOutdoorMarks(const Document& document, const d
       t.hAlign = 1;
       t.vAlign = 1;
       const gp_Pnt2d c = uv(x, y, top);
-      t.points = {gp_Pnt2d(c.X(), c.Y() + 1.5 * sp)};
+      // Lane symscale: above the pile's mark the middle may have (its cross's reach, half the words' height and 0.5 mm):
+      // the 1.5 mm it was had been 3 mm on the paper while the 伏図 was drawn for 1:100 on its 1:50 sheet.
+      t.points = {gp_Pnt2d(c.X(), c.Y() + (kPileMarkReachMm + t.height / 2 + 0.5) * sp)};
       t.text = "テラス基礎 t" + fmt(top - o.value("bottom_z", top));
       out.push_back(std::move(t));
     }

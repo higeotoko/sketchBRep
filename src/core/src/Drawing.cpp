@@ -5328,17 +5328,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         view.symbols.insert("column_cut");
         continue;
       }
-      Item ring;
-      ring.kind = Item::Kind::Arc;
-      ring.pen = Pen::Visible;
-      ring.centre = proj.uv(gp_Pnt((x0 + x1) / 2, (y0 + y1) / 2, cutZ));
       // Lane submitset (模擬審査 S-2, 施行規則 第1条の3 表一（い）「通し柱…の位置」): as the structure drawings ring it (the
       // large ○ round the □, at least 1.5 mm on paper; DrawingStructMarks.cpp), not just round its corners (docs/328): at
       // 1:100 a ring 0.9 mm round a 120 column lay under the wall's cut lines and the plan had no 通し柱 to read.
-      ring.radius = std::max(0.5 * std::hypot(x1 - x0, y1 - y0) * 1.3, 1.5 * paper);
-      ring.start = 0;
-      ring.sweep = 2 * M_PI;
-      view.items.push_back(std::move(ring));
+      // Lane symscale: one size for every ring (detail::throughRingRadius), told to the legend.
+      detail::throughRing(view, proj.uv(gp_Pnt((x0 + x1) / 2, (y0 + y1) / 2, cutZ)), detail::throughRingRadius(document, paper), paper);
       view.symbols.insert("through_column");
     }
   }
