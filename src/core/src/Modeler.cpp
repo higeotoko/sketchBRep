@@ -12401,6 +12401,65 @@ Status Modeler::changeStair(const ObjectId& id, const geom::StairSpec& spec) {
   return Status::success();
 }
 
+std::vector<Modeler::StairFloorHole> Modeler::stairFloorHoles(const Document& document, double floorZ) {
+  std::vector<StairFloorHole> out;
+  for (const Object& o : document.objects()) {
+    if (attributeText(o, "kind") != "stair") continue;
+    const auto stored = storedStairOf(document, &o);
+    if (!stored) continue;
+    const geom::StairSpec world = stairInFrame(stored->first, stored->second);
+    const double arrives = world.base + world.rise;
+    if (std::abs(arrives - floorZ) > 300.0) continue;
+    double headroom = 2000.0;
+    if (const auto it = o.attributes.find(kStairHeadroom); it != o.attributes.end()) headroom = std::atof(it->second.c_str());
+    const auto tool = geom::stairOpening(world, floorZ - 250.0, floorZ, headroom);
+    if (!tool) continue;
+    Bnd_Box box;
+    BRepBndLib::Add(tool.value(), box);
+    if (box.IsVoid()) continue;
+    double x0, y0, z0, x1, y1, z1;
+    box.Get(x0, y0, z0, x1, y1, z1);
+    out.push_back({o.id, o.name, x0, y0, x1, y1, arrives});
+  }
+  return out;
+}
+
+std::vector<Modeler::StairFloorIssue> Modeler::stairFloorIssues(const Document& document) {
+  std::vector<StairFloorIssue> out;
+  for (const Object& o : document.objects()) {
+    if (attributeText(o, "kind") != "stair") continue;
+    const auto stored = storedStairOf(document, &o);
+    if (!stored) continue;
+    const geom::StairSpec world = stairInFrame(stored->first, stored->second);
+    const double arrives = world.base + world.rise;
+    double headroom = 2000.0;
+    if (const auto it = o.attributes.find(kStairHeadroom); it != o.attributes.end()) headroom = std::atof(it->second.c_str());
+    const auto tool = geom::stairOpening(world, arrives - 250.0, arrives, headroom);
+    if (!tool) continue;
+    Bnd_Box toolBox;
+    BRepBndLib::Add(tool.value(), toolBox);
+    if (toolBox.IsVoid()) continue;
+    int closing = 0;
+    for (const Object& p : document.objects()) {
+      const std::string kind = attributeText(p, "kind");
+      if (kind != "floor_sheathing" && kind != "slab") continue;
+      const Bnd_Box pb = document.worldBounds(p);
+      if (pb.IsVoid() || pb.IsOut(toolBox)) continue;
+      double px0, py0, pz0, px1, py1, pz1;
+      pb.Get(px0, py0, pz0, px1, py1, pz1);
+      if (pz1 < arrives - 150.0 || pz1 > arrives + 50.0) continue;  // the floor the stair arrives at
+      try {
+        BRepAlgoAPI_Common common(document.worldShape(p), tool.value());
+        if (!common.IsDone()) continue;
+        if (geom::volume(common.Shape()) > 20000.0) ++closing;  // 20 cm3
+      } catch (const Standard_Failure&) {
+      }
+    }
+    if (closing > 0) out.push_back({o.id, o.name, closing});
+  }
+  return out;
+}
+
 Result<std::vector<ObjectId>> Modeler::openFloorForStair(const ObjectId& stairId, const std::vector<ObjectId>& slabs,
                                                          double headroom) {
   using R = Result<std::vector<ObjectId>>;

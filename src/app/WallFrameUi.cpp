@@ -41,14 +41,9 @@ bool MainWindow::makeFrameFromWalls(const QString& options) {
     reportError(QString::fromStdString(preview.value("error", std::string("架構を作れません"))));
     return false;
   }
-  args["preview"] = false;
-  args["expected_revision"] = preview.at("result").at("revision");
-  const json done = json::parse(aiBridge_->execute(json{{"command", "generate_frame"}, {"args", args}}.dump()));
-  if (!done.value("ok", false)) {
-    reportError(QString::fromStdString(done.value("error", std::string("架構を作れません"))));
-    return false;
-  }
-  const json& r = done.at("result");
+  // Lane frame5 (N3-01): previewed as the menu's 木造架構を作成・作り直し is (a proposal drawn in blue, 「適用」/「却下」), with
+  // what it keeps of the hand-made parts, the foundation that is to be made again and the warnings told before it is applied.
+  const json& r = preview.at("result");
   const json walls = r.value("from_walls", json::object());
   int columns = 0, asked = 0;
   for (const auto& w : walls.value("members", json::array())) {
@@ -57,17 +52,69 @@ bool MainWindow::makeFrameFromWalls(const QString& options) {
   }
   for (const auto& b : walls.value("beams", json::array()))
     if (b.value("status", std::string()) == "要確認") ++asked;
-  QString text = tr("壁 %1 枚から架構を%2ました（%3 階建て、壁の上の柱 %5 本、通り芯は%4）")
+  json command = {{"command", "generate_frame"}, {"args", args}};
+  command["args"]["preview"] = false;
+  const json request = {{"command", "propose"},
+                        {"args", {{"commands", json::array({command})},
+                                  {"description", frames == 1 ? "壁から架構を作り直すプレビュー" : "壁から架構を作るプレビュー"}}}};
+  const json response = json::parse(aiBridge_->execute(request.dump()));
+  if (!response.value("ok", false)) {
+    reportError(QString::fromStdString(response.value("error", std::string("架構をプレビューできません"))));
+    return false;
+  }
+  QString text = tr("壁 %1 枚から架構を%2プレビュー（%3 階建て、壁の上の柱 %5 本、通り芯は%4）")
                      .arg(walls.value("walls", json::array()).size())
-                     .arg(frames == 1 ? tr("作り直し") : tr("作り"))
+                     .arg(frames == 1 ? tr("作り直す") : tr("作る"))
                      .arg(walls.value("storeys", 1))
                      .arg(walls.value("grid", json::object()).value("from", std::string()) == "grid" ? tr("今の通り芯") : tr("壁から読んだ物"))
                      .arg(columns);
-  if (asked > 0) text += tr("。2 階の柱を受ける梁 %1 本は要確認（申請 › 構造・材料の入力... の「梁の材」で梁の材料を入れると表から選びます。AI は set_beam_timber）").arg(asked);
-  if (!walls.value("skipped", json::array()).empty()) text += tr("。読まなかった壁 %1 枚").arg(walls.at("skipped").size());
-  // lane bugfix1: a frame made before the defaults changed is told which it took and how to have the old layout back
-  if (r.contains("defaults_changed")) text += QStringLiteral("。") + QString::fromStdString(r.at("defaults_changed").value("text", std::string()));
-  setStatus(text + tr("。耐力壁は壁を選んで「耐力壁を入れる」。Ctrl+Z で戻せます"));
+  QStringList extras, details;
+  // the hand-made parts of the frame there: kept, with how many and which
+  const json edited = r.value("hand_edited", json::array());
+  if (frames == 1) {
+    QStringList names;
+    for (const auto& e : edited) {
+      const QString n = QString::fromStdString(e.value("name", std::string()));
+      if (!n.isEmpty() && !names.contains(n) && names.size() < 4) names << n;
+    }
+    if (edited.empty())
+      extras << tr("手で直した部材はありません。今の架構の部材は全部、壁から作った物に置き換わります");
+    else
+      extras << tr("手で直した部材 %1 本（%2）は残します。それ以外は壁から作った物に置き換わります")
+                    .arg(static_cast<qulonglong>(edited.size()))
+                    .arg(names.join(QStringLiteral("・")) + (edited.size() > static_cast<std::size_t>(names.size()) ? tr(" ほか") : QString()));
+  }
+  // the foundation made from the frame's old sills: asked to be made again, said here too
+  for (const auto& f : r.value("foundations", json::array()))
+    if (f.value("status", std::string()) != "current") {
+      extras << tr("基礎「%1」も作り直します（ツール › 基礎 › 木造架構から作り直す。基礎は自動では作り直しません）")
+                    .arg(QString::fromStdString(f.value("name", std::string("基礎"))));
+      break;
+    }
+  for (const auto& o : r.value("stair_openings", json::array()))
+    if (o.value("status", std::string()) == "made") {
+      extras << tr("階段の上の 2 階の床を開けます（%1 か所）").arg(static_cast<qulonglong>(r.at("stair_openings").size()));
+      break;
+    }
+  if (r.contains("foundation_rise"))
+    extras << tr("基礎の立上りが地上 30 cm に足りません（告示1347号。案は警告に）");
+  if (asked > 0) extras << tr("2 階の柱を受ける梁 %1 本は要確認（申請 › 構造・材料の入力... の「梁の材」）").arg(asked);
+  if (!walls.value("skipped", json::array()).empty()) extras << tr("読まなかった壁 %1 枚").arg(walls.at("skipped").size());
+  const json warnings = r.value("warnings", json::array());
+  for (const auto& w : warnings)
+    if (w.is_string()) details << QString::fromStdString(w.get<std::string>());
+  // lane bugfix1: a frame made before the defaults changed is told which it took (the names, not the JSON of the inputs)
+  if (r.contains("defaults_changed")) {
+    QStringList names;
+    for (const auto& i : r.at("defaults_changed").value("items", json::array())) names << QString::fromStdString(i.value("name", std::string()));
+    extras << tr("前の版から既定が変わった項目（%1）は新しい既定で作ります。前の並びに戻す入力は AI の結果（defaults_changed）にあります").arg(names.join(QStringLiteral("・")));
+  }
+  proposalLabel_->setText(text + (extras.isEmpty() ? QString() : QStringLiteral(" — ") + extras.join(QStringLiteral("。"))) +
+                          tr(" — 「適用」で確定、「却下」で取り消し"));
+  proposalLabel_->setToolTip((extras + details).join(QStringLiteral("\n")));
+  QString status = tr("壁から作る架構を青色でプレビューしています。寸法・接合は概略値です");
+  if (!extras.isEmpty()) status += QStringLiteral("。") + extras.join(QStringLiteral("。"));
+  setStatus(status + tr("。確認して「適用」を押します。耐力壁は壁を選んで「耐力壁を入れる」"));
   refreshPanels();
   return true;
 }

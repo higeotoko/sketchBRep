@@ -72,10 +72,12 @@ class WallFrameGui : public QObject {
     QVERIFY(make->text().contains(QStringLiteral("壁から架構を作る")));
     const auto steps = m.history().undoCount();
     make->click();
+    QTRY_VERIFY(w.hasPendingProposal());  // lane frame5 (N3-01): previewed first, then applied
+    w.applyProposal();
     QTRY_COMPARE(frames(m), 1);
     QCOMPARE(m.history().undoCount(), steps + 1);
     QVERIFY(columns(m) > 10);
-    QVERIFY(w.statusText().contains(QStringLiteral("壁 ")));
+    QVERIFY(w.statusText().contains(QStringLiteral("適用")));
     // the same as the AI's command: a column at the interior wall's T, none in the window
     const json back = call(api, "frame_from_walls", json::object());
     QCOMPARE(back.at("frames").size(), std::size_t(1));
@@ -90,6 +92,8 @@ class WallFrameGui : public QObject {
     auto* action = w.findChild<QAction*>(QStringLiteral("wallFrameAction"));
     QVERIFY(action);
     action->trigger();
+    QTRY_VERIFY(w.hasPendingProposal());  // lane frame5 (N3-01): previewed first, then applied
+    w.applyProposal();
     QTRY_COMPARE(m.history().undoCount(), steps + 2);
     QCOMPARE(frames(m), 1);
     QVERIFY(m.undo());
@@ -116,6 +120,8 @@ class WallFrameGui : public QObject {
     QVERIFY(make);
     const auto steps = m.history().undoCount();
     make->click();
+    QTRY_VERIFY(w.hasPendingProposal());  // lane frame5 (N3-01): previewed first, then applied
+    w.applyProposal();
     QTRY_COMPARE(frames(m), 1);
     QCOMPARE(m.history().undoCount(), steps + 1);
     QVERIFY(columns(m) > 10);
@@ -173,6 +179,8 @@ class WallFrameGui : public QObject {
     QVERIFY(!sides->isChecked());
     sides->setChecked(true);
     shown<QPushButton>(w, QStringLiteral("wallFrameApply"))->click();
+    QTRY_VERIFY(w.hasPendingProposal());  // lane frame5 (N3-01): previewed first, then applied
+    w.applyProposal();
     QTRY_COMPARE(frames(m), 1);
     QVERIFY(innerStuds() > 0);
     QCOMPARE(sideColumns(), 2);
@@ -186,15 +194,64 @@ class WallFrameGui : public QObject {
     studs->setChecked(false);
     const auto steps = m.history().undoCount();
     shown<QPushButton>(w, QStringLiteral("wallFrameApply"))->click();
+    QTRY_VERIFY(w.hasPendingProposal());  // lane frame5 (N3-01): previewed first, then applied
+    w.applyProposal();
     QTRY_COMPARE(m.history().undoCount(), steps + 1);
     QVERIFY2(innerStuds() == 0, "after the button");
     QCOMPARE(sideColumns(), 2);
     // the menu keeps the choices the frame was made with
     w.findChild<QAction*>(QStringLiteral("wallFrameAction"))->trigger();
+    QTRY_VERIFY(w.hasPendingProposal());  // lane frame5 (N3-01): previewed first, then applied
+    w.applyProposal();
     QTRY_COMPARE(m.history().undoCount(), steps + 2);
     QVERIFY2(innerStuds() == 0, "after the menu");
     QCOMPARE(sideColumns(), 2);
     QCOMPARE(frames(m), 1);
+  }
+
+  // Lane frame5 (N3-01): 壁から架構を作る is previewed first (as the menu's 作り直し is): nothing is in the model until
+  // 「適用」, 「却下」 leaves it as it was, the status says what is previewed; made again, the hand-made part is told.
+  void theFrameFromWallsIsPreviewedBeforeItIsApplied() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    api::CommandApi api{m};
+    const json outer = call(api, "create_wall", {{"points", json::array({{0, 0}, {0, 4 * M}, {6 * M, 4 * M}, {6 * M, 0}, {0, 0}})},
+                                                 {"type", "exterior_siding"}, {"height", 2700}, {"base", 600}});
+    w.setSelection({outer.at("ids")[3].get<std::string>()});
+    QApplication::processEvents();
+    const auto steps = m.history().undoCount();
+    auto* action = w.findChild<QAction*>(QStringLiteral("wallFrameAction"));
+    QVERIFY(action);
+    action->trigger();
+    QTRY_VERIFY(w.hasPendingProposal());
+    QCOMPARE(frames(m), 0);  // nothing made yet
+    QCOMPARE(m.history().undoCount(), steps);
+    QVERIFY(w.statusText().contains(QStringLiteral("プレビュー")));
+    QVERIFY(w.statusText().contains(QStringLiteral("適用")));
+    QVERIFY2(!w.statusText().contains(QStringLiteral("{\"")), qPrintable(w.statusText()));  // no JSON on the screen
+    w.rejectProposal();
+    QVERIFY(!w.hasPendingProposal());
+    QCOMPARE(frames(m), 0);
+    action->trigger();
+    QTRY_VERIFY(w.hasPendingProposal());
+    w.applyProposal();
+    QCOMPARE(frames(m), 1);
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    // a part moved by hand: made again, the preview says it is kept
+    std::string column;
+    for (const auto& o : m.document().objects())
+      if (o.attributes.count("kind") && o.attributes.at("kind") == "column") {
+        column = o.id;
+        break;
+      }
+    QVERIFY(!column.empty());
+    call(api, "move", {{"ids", json::array({column})}, {"vector", {0, 0, 5}}});
+    action->trigger();
+    QTRY_VERIFY(w.hasPendingProposal());
+    QVERIFY2(w.statusText().contains(QStringLiteral("手で直した部材")), qPrintable(w.statusText()));
+    w.rejectProposal();
   }
 
   void wallsThatDoNotCloseAreRefusedWithTheFix() {

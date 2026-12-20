@@ -29,6 +29,18 @@ std::optional<double> framePacking(const doc::Document& document, const doc::Obj
 // None when the frame is not one or the gap is already that.
 std::optional<std::vector<doc::FloorLevel>> levelsForPacking(const doc::Document& document, const doc::ObjectId& id,
                                                              double packing, nlohmann::json& moved);
+// Lane frame5 (N1-01): the generated frames whose 基礎天端 is less than 300 mm over their GL. 平成12年建設省告示第1347号 第一
+// 第3項三号（べた基礎。布基礎は第4項一号で同じ）：「立上り部分の高さは地上部分で三十センチメートル以上」（国土交通省の告示本文
+// https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006441.pdf、2026-12-20 に画像にして読んだ）。The levels are read as the
+// frame's record binds them (foundation_top, gl, first_fl), as they are now.
+struct FoundationRiseIssue {
+  std::string frameId, frame, firstFlName;
+  double rise = 0, shortfall = 0, firstFl = 0;
+};
+constexpr double kFoundationRiseMm = 300.0;
+std::vector<FoundationRiseIssue> foundationRiseIssues(const doc::Document& document);
+// The sentence for a person (stage 8, check_drawing_set, the frame's preview), with the source and the way out.
+std::string foundationRiseText(const FoundationRiseIssue& issue);
 // Lane frameinputs (抜-2): the generated frame and the frame keys of the given parts (generated, not hand-edited
 // placements of one frame). Throws a message for the person when a part is not one.
 std::pair<doc::ObjectId, std::vector<std::string>> frameMemberKeys(const doc::Document& document,
