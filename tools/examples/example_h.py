@@ -12,6 +12,10 @@
 - 建物（平面・高さ・仕様）は作成例のまま。横浜に移して変えたのは敷地の条件だけ（用途地域・高度地区・防火・道路・地名・地域区分）。
 - 熊本の図に無い物（梁の寸法・非居室の窓の幅・人通口の位置など）は「例題の作り」として決め、記録に書いた。
 
+レーン calls1（docs/lanes/calls1.md）：間取りは `layout_storey`（2 呼び）、機器は `place_device` の devices、水回りは `place_fixture` の fixtures、
+採光補正係数は `set_opening_daylight` の items、段階の検査は `permit_checks` の stages で、それぞれ 1 呼びにした（--no-lists で 1 つずつの形に戻す）。
+接地外周と建物の結び付きは `set_site_ground` の building・confirm_building_placement で（画面の窓を手で操作する呼びを無くした）。
+
 出窓（居間の東、W1.1×H0.7・FL+800・出幅 300）は `make_bay_window`（docs/437）で入れた（レーン hexample）。
 ポーチは main に入った（docs/436）ので `make_porch`（寄り付き型）で入れた。
 
@@ -217,11 +221,11 @@ DOOR_IN = {"type": "swing_single", "hinge": "left", "swing": "in"}
 FOLD = {"type": "folding"}
 OPEN = {"type": "none"}
 
-# 壁の参照（create_wall の返り値の何番目）。外周は外側が左になる向き（時計回り）で描く。
-# 1階は 2 枚に分ける：A＝主部（2 階の下）、B＝北の張り出し（下屋の下。屋根まで立ち上げる）。
-E1, S1, W1, N1W = (f"$wA.ids.{i}" for i in range(4))
-XA_, NE_, XB_, N1, E1N = (f"$wB.ids.{i}" for i in range(5))
-W2, N2, E2, S2 = (f"$w2.ids.{i}" for i in range(4))
+# 壁の参照（layout_storey の答えの walls[0].ids[j]：外周 1 周の壁を点の順に）。1 階の外周は 9 枚、2 階は 4 枚。
+# 1 階の外周の 9 枚は (0,0)→北→東→南の順（点：(0,0) (0,W) (XA,W) (XA,YE) (XB,YE) (XB,YN) (W,YN) (W,W) (W,0) (0,0)）：
+# 0 西・1 北（主部の西側）・2 張り出しの西・3 ポーチの奥・4 ポーチの東・5 北（張り出し）・6 張り出しの東・7 東（主部）・8 南。
+W1, N1W, XA_, NE_, XB_, N1, E1N, E1, S1 = (f"$l1.walls.0.ids.{i}" for i in range(9))
+W2, N2, E2, S2 = (f"$l2.walls.0.ids.{i}" for i in range(4))
 EXT_1 = [E1, S1, W1, N1W, XA_, NE_, XB_, N1, E1N]
 EXT_2 = [W2, N2, E2, S2]
 
@@ -233,57 +237,6 @@ ENTRANCE = {"product": "lixil-giesta2-k2-katabiraki-9242330", "glass": 0}   # �
 # katteguchi-decisions.md 1：勝手口は サーモスⅡ-H 勝手口ドア（中桟腰パネル付）07420。吊元は熊本の平面の読みで左（L）。
 BACK_DOOR = {"product": "lixil-thermos2h-doors-zairai-back_door_mid_rail-07420", "hand": "L", "glass": 0}
 INTERIOR_DOOR = {"product": "lixil-interior-rashissa-door-standard-hata-07720"}
-
-# 開口：(名前, 位置 [x, y], 階の床, 窓台, 寸法 (幅, 高さ) か None, 建具か製品)
-#  製品は dict（sash）、そうでなければ fitting。位置は壁の芯の上（host を省くと、その点の壁に置かれる：docs/lanes/mcp-thick.md）。
-#  置く順は、下の採光の係数（openings の番号）と合わせてある。
-# 建具なしと決める開口（lane ifix）：名前 → (place_openings の結果を保存する名前, その壁で建具なしにする番号。空：全部)
-NO_FITTING = {
-    "床の間": ("op_toko", (2,)),
-    "キッチン－食堂・居間（通り抜け）": ("op_kd", ()),
-}
-
-OPENINGS = [
-    # 1階 外壁（熊本 0-6・0-8）
-    ("和室 南 掃出し", [1820, 0], FL1, 0, None, dict(SASH_CHOICE, product=SASH + "terrace-16018")),
-    ("食堂・居間 南 掃出し", [5460, 0], FL1, 0, None, dict(SASH_CHOICE, product=SASH + "terrace-16018")),
-    # 出窓（熊本 0-6：FL+800、出幅 300、W1.1×H0.7）。開口を置いてから、保存の前に make_bay_window で出窓にする（BAY）。
-    ("食堂・居間 東 出窓", [W, 3868], FL1, 800, (1100, 700), {"type": "window"}),
-    ("勝手口", [W, 5915], FL1, 0, None, BACK_DOOR),
-    ("納戸 西", [0, 5005], FL1, 1300, None, dict(SASH_CHOICE, product=SASH + "mado-07407")),
-    ("玄関", [3185, YE], FL1, 0, None, ENTRANCE),
-    ("トイレ 北", [5005, YN], FL1, 1300, None, dict(SASH_CHOICE, product=SASH + "mado-06007")),
-    ("洗面 東", [W, 8645], FL1, 1300, None, dict(SASH_CHOICE, product=SASH + "mado-07407")),
-    # 1階 内部
-    ("和室 入口", [3185, 3640], FL1, 0, (780, 2000), SLIDE1),
-    ("押入", [910, 2730], FL1, 0, (1650, 1800), SLIDE),
-    ("床の間", [910, 910], FL1, 0, (1650, 2000), OPEN),
-    ("納戸 入口", [2730, 4095], FL1, 0, None, INTERIOR_DOOR),
-    ("物入 入口", [2730, 5915], FL1, 0, None, INTERIOR_DOOR),
-    ("食堂・居間 入口", [3640, 4095], FL1, 0, None, INTERIOR_DOOR),
-    # キッチンと食堂・居間の境（熊本 0-6：X5〜X6 は通り抜け、X6〜X8 はカウンター。壁は無い）。室を分けるため、壁を立てて
-    # 建具の無い開口を 2 つ開けた（例題の作り）。X6 のカウンターの端の壁で分かれるので、開口も 2 つ。
-    ("キッチン－食堂・居間（通り抜け）", [4095, 4550], FL1, 0, (700, 2000), OPEN),
-    ("キッチン－食堂・居間（カウンター）", [5500, 4550], FL1, 0, (1600, 2000), OPEN),
-    ("キッチン－洗面", [5915, 7280], FL1, 0, None, INTERIOR_DOOR),
-    ("ホール－洗面", [5460, 7735], FL1, 0, None, INTERIOR_DOOR),
-    ("トイレ 入口", [5005, 8190], FL1, 0, None, INTERIOR_DOOR),
-    ("浴室 入口", [6370, 9100], FL1, 0, (700, 2000), FOLD),
-    # 2階 外壁（熊本 0-8 の 2 階の窓の方位は §6 #7：平面の方位を採る）
-    ("洋室② 西", [0, 2775], FL2, 1300, None, dict(SASH_CHOICE, product=SASH + "mado-15007")),
-    ("トイレ（2階）西", [0, 4550], FL2, 1300, None, dict(SASH_CHOICE, product=SASH + "mado-06007")),
-    ("洋室① 北", [6370, W], FL2, 1300, None, dict(SASH_CHOICE, product=SASH + "mado-15007")),
-    ("洋室① 東", [W, 5460], FL2, 1300, None, dict(SASH_CHOICE, product=SASH + "mado-15007")),
-    ("主寝室 東", [W, 2730], FL2, 1300, None, dict(SASH_CHOICE, product=SASH + "mado-15007")),
-    ("洋室② 南", [1820, 0], FL2, 1300, None, dict(SASH_CHOICE, product=SASH + "mado-15007")),
-    ("主寝室 南 掃出し", [5460, 0], FL2, 0, None, dict(SASH_CHOICE, product=SASH + "terrace-16018")),
-    # 2階 内部
-    ("洋室② 入口", [3185, 3640], FL2, 0, None, INTERIOR_DOOR),
-    ("主寝室 入口", [3640, 4095], FL2, 0, None, INTERIOR_DOOR),
-    ("洋室① 入口", [3640, 5005], FL2, 0, None, INTERIOR_DOOR),
-    ("トイレ（2階）入口", [910, 5005], FL2, 0, None, INTERIOR_DOOR),
-    ("物入（2階）", [2275, 4550], FL2, 0, (780, 2000), SLIDE),
-]
 
 # 室（熊本 0-2・0-6・0-8）：(保存名, 名前, 位置, 床, 用途, 床, 壁, 天井, 天井高, 採光の区分, 換気)
 ROOMS = [
@@ -386,8 +339,186 @@ LATER = [
     call("set_section", {"origin": [0, 6600, 0], "normal": [0, -1, 0], "name": "A-A", "drawing": True}),
     # レーン sectab（2 回目の比べ §3）：熊本 0-7 の 2面は西から東を見て北が左。アプリは −normal の向きに見るので [-1,0,0]。
     call("set_section", {"origin": [4095, 0, 0], "normal": [-1, 0, 0], "name": "B-B", "drawing": True}),
-    call("set_room_ventilation", {"id": "$rK.id", "whole_house": "include"}),
 ]
+
+
+# ---- レーン layout1・calls1：間取り（layout_storey）-----------------------------------------------------------------
+LISTS = True   # main() の --no-lists で False：機器・水回り・採光補正係数・段階の検査を 1 つずつの呼びにする
+
+HALL1 = [[2730, 3640], [3640, 3640], [3640, 7280], [5460, 7280], [5460, 8190], [4550, 8190], [4550, 10010], [2275, 10010],
+         [2275, 7280], [0, 7280], [0, 6370], [2730, 6370]]       # 玄関・ホール：階段のある帯、廊下、玄関、トイレの前（折れた形）
+HALL2 = [[910, 3640], [1820, 3640], [1820, 4550], [2730, 4550], [2730, 3640], [3640, 3640], [3640, 7280], [0, 7280],
+         [0, 5460], [910, 5460]]                                   # 2 階のホール：階段（吹抜けの上）を含む（階段の脇の壁は walls で足す）
+RECT = {"rWA": [910, 0, 3640, 3640], "rOSH": [0, 1820, 910, 3640], "rTOKO": [0, 0, 910, 1820], "rNAN": [0, 3640, 2730, 5460],
+        "rMONO": [0, 5460, 2730, 6370], "rLD": [3640, 0, W, 4550], "rK": [3640, 4550, W, W], "rHALL": {"points": HALL1},
+        "rSEN": [5460, W, W, 9100], "rBATH": [5460, 9100, W, YN], "rWC1": [4550, 8190, 5460, YN],
+        "rYO2": [0, 0, 3640, 3640], "rMAS": [3640, 0, W, 4550], "rYO1": [3640, 4550, W, W], "rWC2": [0, 3640, 910, 5460],
+        "rMONO2": [1820, 3640, 2730, 4550], "rHALL2": {"points": HALL2}}
+
+
+def op(name, side=None, to=None, at=None, sill=0, size=None, fit=None, no_fitting=False):
+    """layout_storey の室の開口 1 つ。size があれば幅×高さと建具（fitting）、無ければ製品（sash）。"""
+    d = {"name": name}
+    if side:
+        d["side"] = side
+    if to:
+        d["to"] = to
+    if at is not None:
+        d["at"] = at
+    d["sill"] = sill
+    if size:
+        d.update({"width": size[0], "height": size[1], "fitting": fit})
+    else:
+        d["sash"] = fit
+    if no_fitting:
+        d["no_fitting"] = True
+    return d
+
+
+def mado(code, **kw):
+    return dict(SASH_CHOICE, product=SASH + code)
+
+
+# 室ごとの開口（熊本 0-6・0-8）。外壁は side（室のどの辺か）と at（南北の辺は x、東西の辺は y）、内壁は to（相手の室）と at。
+OPEN_OF = {
+    "rWA": [op("和室 南 掃出し", "south", at=1820, fit=mado("terrace-16018")),
+            op("和室 入口", to="玄関・ホール", at=3185, size=(780, 2000), fit=SLIDE1)],
+    "rOSH": [op("押入", to="和室6帖", at=2730, size=(1650, 1800), fit=SLIDE)],
+    "rTOKO": [op("床の間", to="和室6帖", at=910, size=(1650, 2000), fit=OPEN, no_fitting=True)],
+    "rNAN": [op("納戸 西", "west", at=5005, sill=1300, fit=mado("mado-07407")),
+             op("納戸 入口", to="玄関・ホール", at=4095, fit=INTERIOR_DOOR)],
+    "rMONO": [op("物入 入口", to="玄関・ホール", at=5915, fit=INTERIOR_DOOR)],
+    "rLD": [op("食堂・居間 南 掃出し", "south", at=5460, fit=mado("terrace-16018")),
+            # 出窓（熊本 0-6：FL+800、出幅 300、W1.1×H0.7）。開口を置いてから、保存の前に make_bay_window で出窓にする（BAY）。
+            op("食堂・居間 東 出窓", "east", at=3868, sill=800, size=(1100, 700), fit={"type": "window"}),
+            op("食堂・居間 入口", to="玄関・ホール", at=4095, fit=INTERIOR_DOOR),
+            # キッチンと食堂・居間の境（熊本 0-6：X5〜X6 は通り抜け、X6〜X8 はカウンター。壁は無い）。室を分けるため、壁を立てて
+            # 建具の無い開口を 2 つ開けた（例題の作り）。X6 のカウンターの端の壁で分かれるので、開口も 2 つ。
+            op("キッチン－食堂・居間（通り抜け）", to="キッチン", at=4095, size=(700, 2000), fit=OPEN, no_fitting=True),
+            op("キッチン－食堂・居間（カウンター）", to="キッチン", at=5500, size=(1600, 2000), fit=OPEN, no_fitting=True)],
+    "rK": [op("勝手口", "east", at=5915, fit=BACK_DOOR),
+           op("キッチン－洗面", to="洗面脱衣室", at=5915, fit=INTERIOR_DOOR)],
+    "rHALL": [op("玄関", "north", at=3185, fit=ENTRANCE),
+              op("ホール－洗面", to="洗面脱衣室", at=7735, fit=INTERIOR_DOOR)],
+    "rSEN": [op("洗面 東", "east", at=8645, sill=1300, fit=mado("mado-07407"))],
+    "rBATH": [op("浴室 入口", to="洗面脱衣室", at=6370, size=(700, 2000), fit=FOLD)],
+    "rWC1": [op("トイレ 北", "north", at=5005, sill=1300, fit=mado("mado-06007")),
+             op("トイレ 入口", to="玄関・ホール", at=5005, fit=INTERIOR_DOOR)],
+    # 2階 外壁（熊本 0-8 の 2 階の窓の方位は §6 #7：平面の方位を採る）
+    "rYO2": [op("洋室② 西", "west", at=2775, sill=1300, fit=mado("mado-15007")),
+             op("洋室② 南", "south", at=1820, sill=1300, fit=mado("mado-15007")),
+             op("洋室② 入口", to="ホール", at=3185, fit=INTERIOR_DOOR)],
+    "rMAS": [op("主寝室 東", "east", at=2730, sill=1300, fit=mado("mado-15007")),
+             op("主寝室 南 掃出し", "south", at=5460, fit=mado("terrace-16018")),
+             op("主寝室 入口", to="ホール", at=4095, fit=INTERIOR_DOOR)],
+    "rYO1": [op("洋室① 北", "north", at=6370, sill=1300, fit=mado("mado-15007")),
+             op("洋室① 東", "east", at=5460, sill=1300, fit=mado("mado-15007")),
+             op("洋室① 入口", to="ホール", at=5005, fit=INTERIOR_DOOR)],
+    "rWC2": [op("トイレ（2階）西", "west", at=4550, sill=1300, fit=mado("mado-06007")),
+             op("トイレ（2階）入口", to="ホール", at=5005, fit=INTERIOR_DOOR)],
+    "rMONO2": [op("物入（2階）", to="ホール", at=2275, size=(780, 2000), fit=SLIDE)],
+}
+
+
+def finish_of(use, fl, wl, cl, ch):
+    """set_room_finish の値（熊本 0-2 内部仕上表 2 の下地・巾木ほか。docs/lanes/sheetnotes.md）。"""
+    finish = {"floor": fl, "wall": wl, "ceiling": cl, "ceiling_height": ch}
+    if fl in ("フローリング", "スタイロ畳 55", "銘木貼地板", "塩ビ床材", "合板"):
+        finish["floor_base"] = "構造用合板 24mm"
+    # レーン sheets3（製図レビュー3 N-12・S-1）：熊本の図に無い巾木・廻り縁は例題の作り（設計の選び。法の値ではない）。
+    finish.update({"フローリング": {"skirting": "木製巾木"}, "スタイロ畳 55": {"skirting": "畳寄せ"},
+                   "銘木貼地板": {"skirting": "雑巾摺り"}, "塩ビ床材": {"skirting": "ソフト巾木 H60"},
+                   "合板": {"skirting": "なし"}}.get(fl, {}))
+    if wl == "ビニルクロス":
+        finish["wall_base"] = "プラスターボード 12.5mm"
+    elif wl == "合板":
+        finish["wall_base"] = "なし"
+    if cl == "ビニルクロス":
+        finish["ceiling_base"] = "プラスターボード 9.5mm"
+        finish["cornice"] = "木製廻り縁" if use == "和室" else "樹脂製廻り縁"
+    elif cl == "合板":
+        finish["ceiling_base"] = "なし"
+        finish["cornice"] = "なし"
+    # レーン hlast：建具の室内側の材料（使用建築材料表の行「建具」）。
+    finish["fittings"] = "木製建具"
+    return finish
+
+
+# 換気（set_room_ventilation と同じ値）：浴室の換気扇、第3種換気の対象室（熊本 0-8）、キッチンの全般換気（熊本の対象）。
+def ventilation_of(key):
+    if key == "rBATH":
+        return {"fan_m3h": 100, "fan_unit": "浴室換気乾燥暖房機（常時換気機能付）"}
+    if key == "rK":
+        return {"whole_house": "include"}
+    fans = {"rLD": ("1階 第3種換気（トイレの排気機 80 m³/h）", 80), "rWA": ("1階 第3種換気（トイレの排気機 80 m³/h）", 80),
+            "rYO1": ("2階 第3種換気（トイレの排気機 75 m³/h）", 75), "rYO2": ("2階 第3種換気（トイレの排気機 75 m³/h）", 75),
+            "rMAS": ("2階 第3種換気（トイレの排気機 75 m³/h）", 75)}
+    if key in fans:
+        return {"fan_unit": fans[key][0], "fan_m3h": fans[key][1], "method": "type3", "air_pressure": "f3star",
+                "capacity": "obvious", "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（" + K + " 0-8）"}
+    return None
+
+
+def room_of(key):
+    for k, name, at, base, use, fl, wl, cl, ch, kind, vent in ROOMS:
+        if k == key:
+            r = {"name": name, "use": use, "at": at, "finish": finish_of(use, fl, wl, cl, ch),
+                 "daylight": {"kind": kind, "ventilation": vent}, "openings": OPEN_OF.get(key, [])}
+            rect = RECT[key]
+            r.update(rect if isinstance(rect, dict) else {"rect": rect})
+            v = ventilation_of(key)
+            if v:
+                r["ventilation"] = v
+            return r
+    raise KeyError(key)
+
+
+KEYS1 = ["rWA", "rOSH", "rTOKO", "rNAN", "rMONO", "rLD", "rK", "rHALL", "rSEN", "rBATH", "rWC1"]
+KEYS2 = ["rYO2", "rMAS", "rYO1", "rWC2", "rMONO2", "rHALL2"]
+
+
+def room_id(key):
+    """layout_storey の答えの rooms（渡した順）から、室の id。"""
+    return f"$l1.rooms.{KEYS1.index(key)}.id" if key in KEYS1 else f"$l2.rooms.{KEYS2.index(key)}.id"
+
+
+def layout_calls(h1, h2):
+    """1 階・2 階の壁・開口・室・仕上げ・採光の区分・換気を、階ごとに 1 呼びで（レーン layout1）。"""
+    return [
+        call("layout_storey", {"base": FL1, "height": h1, "exterior_type": "exterior_siding", "interior_type": "interior_board",
+                               "split_at": [[W, W]],     # 東の外壁は主部（2 階の下）と張り出し（下屋の下）の 2 枚（屋根に合わせる所が違う）
+                               "walls": [{"points": [[4550, 4550], [4550, 5460]]}],   # X6：カウンターの端の壁
+                               "rooms": [room_of(k) for k in KEYS1]}, save="l1"),
+        call("layout_storey", {"base": FL2, "height": h2, "exterior_type": "exterior_siding", "interior_type": "interior_board",
+                               "walls": [{"points": [[910, 5460], [2275, 5460]]},      # Y7（階段の南）
+                                         {"points": [[2275, 6370], [2275, W]]}],       # 階段の東
+                               "rooms": [room_of(k) for k in KEYS2]}, save="l2"),
+    ]
+
+
+def lump_devices(calls):
+    """機器の呼び（place_device とその後の change_device）を、続く物ごとに 1 つの place_device {devices} にする。"""
+    out, group, by_save = [], [], {}
+
+    def flush():
+        if group:
+            out.append(call("place_device", {"devices": list(group)}))
+            group.clear()
+
+    for c in calls:
+        if c["tool"] == "place_device":
+            item = dict(c["args"])
+            group.append(item)
+            if c.get("save"):
+                by_save[c["save"]] = item
+        elif c["tool"] == "change_device" and str(c["args"].get("id", "")).startswith("$") and \
+                c["args"]["id"][1:].split(".")[0] in by_save:
+            by_save[c["args"]["id"][1:].split(".")[0]].update({k: v for k, v in c["args"].items() if k != "id"})
+        else:
+            flush()
+            out.append(c)
+    flush()
+    return out
 
 
 def dev(kind, pos, air=None, note=None, mount=None, save=None):
@@ -417,8 +548,6 @@ def wall(points, base, height, kind="interior_board", save=None):
 def build(path: str) -> list[dict]:
     h1, h2 = FL2 - FL1, PLATE - FL2
     c: list[dict] = [
-        call("ui_windows", stop=False),
-        call("ui_click", {"window": "作業の復旧", "widget": "#4"}, stop=False),   # 作業の復旧は「あとで」（破棄しない）
         # 0. 通り芯（熊本 0-10：X1〜X9 と X3.5、Y1〜Y13 と Y10.5・Y11.5）
         call("create_grid", {"origin": [0, 0, 0], "x_spacings": [b - a for a, b in zip(GX, GX[1:])],
                              "y_spacings": [b - a for a, b in zip(GY, GY[1:])]}, save="grid"),
@@ -431,78 +560,10 @@ def build(path: str) -> list[dict]:
         call("generate_frame", {"system": "timber", "recipe": "post_beam_2storey", "inputs": FRAME_BASE, "preview": False,
                                 "expected_revision": "$pv.revision"}, save="frame"),
         call("get_levels"),
-        # 2. 壁（熊本 0-6・0-10）。外周 1 階は主部（A）と張り出し（B）に分ける。内壁は長い物から、横切らないように描く（docs/410）。
-        wall([[W, W], [W, 0], [0, 0], [0, W], [XA, W]], FL1, h1, "exterior_siding", "wA"),
-        wall([[XA, W], [XA, YE], [XB, YE], [XB, YN], [W, YN], [W, W]], FL1, h1, "exterior_siding", "wB"),
-        wall([[3640, 0], [3640, W]], FL1, h1),                    # X5
-        wall([[3640, W], [W, W]], FL1, h1),                       # Y9（張り出しの南）
-        wall([[0, 3640], [3640, 3640]], FL1, h1),                 # Y5
-        wall([[910, 0], [910, 3640]], FL1, h1),                   # X2
-        wall([[0, 1820], [910, 1820]], FL1, h1),                  # Y3
-        wall([[2730, 3640], [2730, 6370]], FL1, h1),              # X4
-        wall([[0, 5460], [2730, 5460]], FL1, h1),                 # Y7
-        wall([[0, 6370], [2730, 6370]], FL1, h1),                 # Y8
-        wall([[3640, 4550], [W, 4550]], FL1, h1),                 # Y6（キッチン／食堂・居間：カウンター越しの開口を下で）
-        wall([[4550, 4550], [4550, 5460]], FL1, h1),              # X6（カウンターの端）
-        wall([[5460, W], [5460, YN]], FL1, h1),                   # X7
-        wall([[5460, 9100], [W, 9100]], FL1, h1),                 # Y11
-        wall([[4550, 8190], [4550, YE]], FL1, h1),                # X6（玄関／トイレ）
-        wall([[4550, 8190], [5460, 8190]], FL1, h1),              # Y10（トイレの南）
-        wall([[0, 0], [0, W], [W, W], [W, 0], [0, 0]], FL2, h2, "exterior_siding", "w2"),
-        wall([[3640, 0], [3640, W]], FL2, h2),                    # X5
-        wall([[3640, 4550], [W, 4550]], FL2, h2),                 # Y6
-        wall([[0, 3640], [3640, 3640]], FL2, h2),                 # Y5
-        wall([[910, 3640], [910, 5460]], FL2, h2),                # トイレの東
-        wall([[0, 5460], [2275, 5460]], FL2, h2),                 # Y7（階段の南）
-        wall([[2275, 6370], [2275, W]], FL2, h2),                 # 階段の東
-        wall([[1820, 3640], [1820, 4550], [2730, 4550], [2730, 3640]], FL2, h2),   # 物入（2階）
+        # 2〜4. 間取り：壁（熊本 0-6・0-10）・開口・室・仕上げ・採光の区分・換気を、階ごとに 1 呼びで（layout_storey）。外周 1 階は
+        #    主部と張り出し（下屋の下）の 2 枚に分ける（split_at）。内壁は 1 本の線に 1 枚（長い物から。docs/410）。
+        *layout_calls(h1, h2),
     ]
-    # 3. 開口（host は点から：docs/lanes/mcp-thick.md）
-    for name, at, base, sill, size, fit in OPENINGS:
-        z = base + sill + ((size[1] if size else 700) / 2 if sill else 1000)
-        args = {"at": [at[0], at[1], z], "sill": sill}
-        if size is None:
-            args["sash"] = fit
-        else:
-            args.update({"width": size[0], "height": size[1], "fitting": fit})
-        c.append(call("place_openings", args, save=NO_FITTING.get(name, (None,))[0]))
-    # 建具の無い開口（熊本 0-6 で確かめた：床の間は框の線だけ、キッチン－食堂・居間は通り抜けとカウンターで戸が無い）を
-    # 「建具なし」と決める（lane ifix・smallfix8 §4。段階3「開口」の要確認から外れる。紙は変わらない）。番号は壁の開口の
-    # 置いた順（床の間の壁は押入が 1 番、床の間が 2 番。キッチンの境の壁は 2 つとも建具なし）。
-    for key, numbers in sorted(set(NO_FITTING.values())):
-        args = {"host": f"${key}.host", "no_fitting": True}
-        if numbers:
-            args["openings"] = list(numbers)
-        c.append(call("set_opening_no_fitting", args))
-    # 4. 室・仕上げ・採光の区分
-    for key, name, at, base, use, fl, wl, cl, ch, kind, vent in ROOMS:
-        c.append(call("create_room", {"at": at, "base": base, "name": name}, save=key))
-        finish = {"id": f"${key}.id", "use": use, "floor": fl, "wall": wl, "ceiling": cl, "ceiling_height": ch}
-        # 熊本 0-2 内部仕上表 2 の下地・巾木（docs/lanes/sheetnotes.md）：床 構造用合板 24、壁 PB 12.5、天井 PB 9.5、巾木は木製
-        # （和室は畳寄せ、床の間は雑巾摺り）。
-        if fl in ("フローリング", "スタイロ畳 55", "銘木貼地板", "塩ビ床材", "合板"):
-            finish["floor_base"] = "構造用合板 24mm"
-        # レーン sheets3（製図レビュー3 N-12・S-1）：熊本の図に無い巾木・廻り縁は例題の作り（設計の選び。法の値ではない）。
-        # 塩ビ床材の室はソフト巾木、押入は巾木・廻り縁なし（合板の直張り）。ユニットバスの下地・巾木・廻り縁はアプリが
-        # 「―」（該当なし）にする。
-        finish.update({"フローリング": {"skirting": "木製巾木"}, "スタイロ畳 55": {"skirting": "畳寄せ"},
-                       "銘木貼地板": {"skirting": "雑巾摺り"}, "塩ビ床材": {"skirting": "ソフト巾木 H60"},
-                       "合板": {"skirting": "なし"}}.get(fl, {}))
-        if wl == "ビニルクロス":
-            finish["wall_base"] = "プラスターボード 12.5mm"
-        elif wl == "合板":
-            finish["wall_base"] = "なし"
-        if cl == "ビニルクロス":
-            finish["ceiling_base"] = "プラスターボード 9.5mm"
-            finish["cornice"] = "木製廻り縁" if use == "和室" else "樹脂製廻り縁"
-        elif cl == "合板":
-            finish["ceiling_base"] = "なし"
-            finish["cornice"] = "なし"
-        # レーン hlast：建具の室内側の材料（使用建築材料表の行「建具」）。熊本 0-2 内部仕上表の備考「木製」と注「建築仕上げ材料に
-        # ついては、全て F☆☆☆☆ とする」。
-        finish["fittings"] = "木製建具"
-        c.append(call("set_room_finish", finish))
-        c.append(call("set_room_daylight", {"id": f"${key}.id", "kind": kind, "ventilation": vent}))
     c += [
         # 5. 階段（熊本 0-6・0-7：折り返し、1階は Y8〜Y9 の帯を西へ、Y7〜Y8 を東へ戻って 2 階のホールへ。蹴上 210×14 段、
         #    有効幅 766、手すり。踏面 227.5 は形から出る値で比べる）。折り返しは 1 点まわり（間の直線なし）：2 本の歩行線の
@@ -552,12 +613,10 @@ def build(path: str) -> list[dict]:
         call("create_polygon", {"points": [[p[0], p[1], 0] for p in CONTACT], "name": "接地外周"}, save="contact"),
         call("set_site_ground", {"outline": "$contact.id", "datum": "熊本 0-4 の ±0（道路側の低い所）",
                                  "source": K + " 0-4 配置図・平均地盤面の式",
-                                 "samples": [list(p) for p in CONTACT], "datum_z": ROAD}),
-        call("select", {"ids": []}, stop=False),
-        call("ui_trigger", {"action": "siteGroundAction"}, stop=False),
-        call("ui_set", {"window": "建物の接地外周・高さ", "widget": "siteGroundBuilding", "value": "$frame.frame"}, stop=False),
-        call("ui_set", {"window": "建物の接地外周・高さ", "widget": "siteGroundConfirmPlacement", "value": True}, stop=False),
-        call("ui_click", {"window": "建物の接地外周・高さ", "widget": "OK"}, stop=False),
+                                 "samples": [list(p) for p in CONTACT], "datum_z": ROAD,
+                                 # レーン calls1：建物との結び付きを同じ呼びで（前は画面の窓を ui_* の 5 手で操作していた）。
+                                 # 接地外周の形と測点は上の値のとおりで確かめてある。
+                                 "building": "$frame.frame", "confirm_building_placement": True}),
         call("set_site_drainage", DRAINAGE),
         call("set_site_fences", FENCES),
         call("set_vicinity_map", {"lat": 35.5560, "lon": 139.5310, "zoom": 16, "layer": "pale"}),
@@ -727,13 +786,7 @@ def build(path: str) -> list[dict]:
         call("mep_review", stop=False),
     ]
     # 11. 開口の採光・換気・省エネ
-    c.append(call("set_room_ventilation", {"id": "$rBATH.id", "fan_m3h": 100, "fan_unit": "浴室換気乾燥暖房機（常時換気機能付）"}))
-    for key, unit, m3h in (("rLD", "1階 第3種換気（トイレの排気機 80 m³/h）", 80), ("rWA", "1階 第3種換気（トイレの排気機 80 m³/h）", 80),
-                           ("rYO1", "2階 第3種換気（トイレの排気機 75 m³/h）", 75), ("rYO2", "2階 第3種換気（トイレの排気機 75 m³/h）", 75),
-                           ("rMAS", "2階 第3種換気（トイレの排気機 75 m³/h）", 75)):
-        c.append(call("set_room_ventilation", {"id": f"${key}.id", "fan_unit": unit, "fan_m3h": m3h, "method": "type3",
-                                               "air_pressure": "f3star", "capacity": "obvious",
-                                               "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（" + K + " 0-8）"}))
+    # 室ごとの換気（浴室の換気扇・第3種換気の対象室・キッチンの全般換気）は、間取りの呼び（layout_storey の rooms）に入れた。
     # 採光補正係数（熊本 0-8 の式と値。隣地境界までの距離は熊本と同じ敷地の形なので同じ）。2 階は上限 3.0。
     for host, idx, f, basis in ((S1, [1], 0.97, "0-8：6×1.75/4.42−1.4"), (S1, [2], 1.03, "0-8：6×1.75/4.31−1.4（バルコニー先端から）"),
                                 (E1, [1], 0.35, "0-8：6×1.1/3.76−1.4（換気 1.1×0.7×1/2）"),
@@ -765,7 +818,7 @@ def build(path: str) -> list[dict]:
     mat = {"type": "mat", "frame": "$frame.frame", "stem_width": 150, "stem_height": 600, "slab_thickness": 150,
            "passages": [{"at": [3640, 5005], "width": 600}],
            "earth_floors": [{"outline": [[XA, 8645], [XB, 8645], [XB, YE], [XA, YE]], "top_z": FL1 - 180, "thickness": 150,
-                             "room": "$rHALL.id"}]}
+                             "room": room_id("rHALL")}]}
     rebar = {"rebar": {"top": {"bar": "D13", "count": 1}, "bottom": {"bar": "D13", "count": 1},
                        "vertical": {"bar": "D10", "pitch": 300, "hook": True}, "web": {"bar": "D10", "count": 1},
                        "slab": {"bar": "D13", "pitch": 300, "both_ways": True, "layers": 2},
@@ -790,7 +843,7 @@ def build(path: str) -> list[dict]:
                                                                  "fc_n_mm2": 17.7, "fc_source": COLUMN_SOURCE}}}),
         call("set_attic_storages", ATTIC),
         # 玄関の土間（熊本 0-7：FL−180）。玄関の扉の内の X3.5〜X6・Y10.5〜Y12（框の線、熊本 0-6）。厚さ 150 は例題の作り。
-        call("make_earth_floor", {"room": "$rHALL.id", "outline": [[XA, 8645], [XB, 8645], [XB, YE], [XA, YE]],
+        call("make_earth_floor", {"room": room_id("rHALL"), "outline": [[XA, 8645], [XB, 8645], [XB, YE], [XA, YE]],
                                   "floor_offset": -180, "thickness": 150}, save="doma"),
         # 基礎より先に土間にする（べた基礎を後で作る。基礎の土間コンクリートは earth_floors で同じ範囲を渡す）。
         # 熊本 0-3：鉄筋コンクリート造べた基礎。立上り 150、地上高さ 450、根入れ 300、底盤 150（立上りは底盤の上 600）。
@@ -827,7 +880,28 @@ def build(path: str) -> list[dict]:
         call("bay_windows", stop=False),
         call("save", {"path": path}),
     ]
-    return c
+    return regroup(c) if LISTS else c
+
+
+def regroup(calls):
+    """同じ種類の呼びを 1 つの呼びにまとめる（順序に依らない物だけ：機器・水回り・採光補正係数）。1 つずつの形は --no-lists。"""
+    out, devs, fixs, days = [], [], [], []
+    pos = {}
+    for c in calls:
+        t = c["tool"]
+        bucket = {"place_device": devs, "change_device": devs, "place_fixture": fixs, "set_opening_daylight": days}.get(t)
+        if bucket is None:
+            out.append(c)
+            continue
+        key = "dev" if bucket is devs else t
+        if key not in pos:
+            pos[key] = len(out)
+            out.append(None)
+        bucket.append(c)
+    out[pos["dev"]] = lump_devices(devs)[0]
+    out[pos["place_fixture"]] = call("place_fixture", {"fixtures": [c["args"] for c in fixs]})
+    out[pos["set_opening_daylight"]] = call("set_opening_daylight", {"items": [c["args"] for c in days]})
+    return out
 
 
 def checks() -> list[dict]:
@@ -835,7 +909,8 @@ def checks() -> list[dict]:
     return ([call("earth_floors", stop=False), call("attic_storages", stop=False), call("area_table", stop=False),
              call("check_upper_column_beams", stop=False), call("room_opening_inputs", stop=False),
              call("check_wall_quantity", stop=False), call("envelope_performance", stop=False)] +
-            [call("permit_checks", {"stage": s}, stop=False) for s in range(1, 13)] +
+            ([call("permit_checks", {"stages": list(range(1, 13))}, stop=False)] if LISTS else
+             [call("permit_checks", {"stage": s}, stop=False) for s in range(1, 13)]) +
             [call("render_drawing_set", stop=False), call("check_drawing_set", {"limit": 80}, stop=False)])
 
 
@@ -846,7 +921,11 @@ def main():
     ap.add_argument("--keep-going", action="store_true", help="失敗しても次へ進む（作り直しの調べ用）")
     ap.add_argument("--without-later", action="store_true",
                     help="断面 2 面・キッチンの全般換気（hdraw の後に入った 3 手）を入れない（前の台本と比べる時だけ）")
+    ap.add_argument("--no-lists", action="store_true",
+                    help="機器・水回り・採光補正係数・段階の検査を 1 つずつの呼びにする（レーン calls1 の前の形。数え比べ用）")
     a = ap.parse_args()
+    global LISTS
+    LISTS = not a.no_lists
     body = build(a.save_to)
     if not a.without_later:
         body[-1:-1] = LATER
