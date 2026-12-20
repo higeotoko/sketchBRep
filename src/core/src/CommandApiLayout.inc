@@ -138,7 +138,10 @@ json layoutStorey(doc::Modeler& m, const json& a) {
       }
     return false;
   };
-  std::vector<layout::PlannedWall> walls = plan.walls(standing);
+  std::vector<layout::P2> splits;
+  if (a.contains("split_at"))
+    for (const json& p : a.at("split_at")) splits.push_back(layoutPoint(grid, p, base));
+  std::vector<layout::PlannedWall> walls = plan.walls(standing, splits);
   struct Extra {
     std::vector<layout::P2> points;
     std::string type;
@@ -216,6 +219,12 @@ json layoutStorey(doc::Modeler& m, const json& a) {
                        " wide at " + std::to_string(static_cast<long long>(along)) + " runs past the end of its wall (" +
                        std::to_string(static_cast<long long>(run->a[ax])) + "〜" + std::to_string(static_cast<long long>(run->b[ax])) + ")");
       const double x = ax == 0 ? along : run->a[0], y = ax == 0 ? run->a[1] : along;
+      for (const layout::P2& s : splits) {
+        const double across = ax == 0 ? std::abs(s[1] - y) : std::abs(s[0] - x), at = s[ax];
+        if (across < 1.0 && std::abs(at - along) < std::max(width, 1.0) / 2)
+          throw ApiError("room '" + regions[r].name + "': an opening at " + std::to_string(static_cast<long long>(along)) +
+                         " is across split_at " + std::to_string(static_cast<long long>(at)) + " (two walls there): move one of them");
+      }
       // The same opening asked for from both rooms: once.
       bool twice = false;
       for (const json& done : openings)

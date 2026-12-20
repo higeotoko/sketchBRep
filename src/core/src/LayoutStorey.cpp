@@ -46,8 +46,8 @@ std::vector<double> sortedUnique(std::vector<double> v) {
 
 double cross(const P2& o, const P2& a, const P2& b) { return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); }
 
-// Corners only: the points of a run where it turns.
-std::vector<P2> corners(const std::vector<P2>& pts, bool cyclic) {
+// Corners only: the points of a run where it turns (and those asked to be kept: a wall split there).
+std::vector<P2> corners(const std::vector<P2>& pts, bool cyclic, const std::vector<P2>& keep = {}) {
   if (pts.size() < 3) return pts;
   std::vector<P2> out;
   const std::size_t n = pts.size();
@@ -58,7 +58,31 @@ std::vector<P2> corners(const std::vector<P2>& pts, bool cyclic) {
     }
     const P2& prev = pts[(i + n - 1) % n];
     const P2& next = pts[(i + 1) % n];
-    if (std::abs(cross(prev, pts[i], next)) > 1e-6) out.push_back(pts[i]);
+    const bool kept = std::any_of(keep.begin(), keep.end(), [&](const P2& k) { return same(k, pts[i]); });
+    if (kept || std::abs(cross(prev, pts[i], next)) > 1e-6) out.push_back(pts[i]);
+  }
+  return out;
+}
+
+// The split points that lie inside a segment of the run, put in as points of it.
+std::vector<P2> withSplits(const std::vector<P2>& pts, bool cyclic, const std::vector<P2>& splits) {
+  if (splits.empty() || pts.size() < 2) return pts;
+  std::vector<P2> out;
+  const std::size_t n = pts.size(), segments = cyclic ? n : n - 1;
+  for (std::size_t i = 0; i < n; ++i) {
+    out.push_back(pts[i]);
+    if (i >= segments) break;
+    const P2& a = pts[i];
+    const P2& b = pts[(i + 1) % n];
+    const double len = std::hypot(b[0] - a[0], b[1] - a[1]);
+    std::vector<std::pair<double, P2>> on;
+    for (const P2& s : splits) {
+      const double t = ((s[0] - a[0]) * (b[0] - a[0]) + (s[1] - a[1]) * (b[1] - a[1])) / (len * len);
+      const P2 q{a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])};
+      if (t * len > kEps && (1 - t) * len > kEps && same(q, s)) on.push_back({t, s});
+    }
+    std::sort(on.begin(), on.end(), [](const auto& p, const auto& q) { return p.first < q.first; });
+    for (const auto& [t, s] : on) out.push_back(s);
   }
   return out;
 }
@@ -139,7 +163,7 @@ StoreyLayout::StoreyLayout(std::vector<Region> regions) : regions_(std::move(reg
 
 int StoreyLayout::owner(std::size_t i, std::size_t j) const { return cells_[i * (ys_.size() - 1) + j]; }
 
-std::vector<PlannedWall> StoreyLayout::walls(const std::function<bool(const P2&, const P2&)>& skip) const {
+std::vector<PlannedWall> StoreyLayout::walls(const std::function<bool(const P2&, const P2&)>& skip, const std::vector<P2>& splits) const {
   std::vector<PlannedWall> out;
   if (!error_.empty()) return out;
   // Outer walls: each stretch turned so the room is on its right (outside on the left), joined end to start.
@@ -198,7 +222,7 @@ std::vector<PlannedWall> StoreyLayout::walls(const std::function<bool(const P2&,
   for (const std::size_t k : order)
     if (!edges[k].used && into[key(edges[k].a)] == 0) {
       auto [pts, ring] = follow(k);
-      PlannedWall w{corners(pts, false), true, 0.0};
+      PlannedWall w{corners(withSplits(pts, false, splits), false, splits), true, 0.0};
       w.length = runLength(w.points);
       outer.push_back(std::move(w));
     }
@@ -206,12 +230,12 @@ std::vector<PlannedWall> StoreyLayout::walls(const std::function<bool(const P2&,
     if (edges[k].used) continue;
     auto [pts, ring] = follow(k);
     if (!ring) {
-      PlannedWall w{corners(pts, false), true, 0.0};
+      PlannedWall w{corners(withSplits(pts, false, splits), false, splits), true, 0.0};
       w.length = runLength(w.points);
       outer.push_back(std::move(w));
       continue;
     }
-    std::vector<P2> loop = corners(pts, true);
+    std::vector<P2> loop = corners(withSplits(pts, true, splits), true, splits);
     const auto low = std::min_element(loop.begin(), loop.end(), [](const P2& p, const P2& q) {
       return std::make_pair(p[1], p[0]) < std::make_pair(q[1], q[0]);
     });
@@ -248,11 +272,18 @@ std::vector<PlannedWall> StoreyLayout::walls(const std::function<bool(const P2&,
     std::sort(list.begin(), list.end(), [axis](const Unit* p, const Unit* q) { return p->a[axis] < q->a[axis]; });
     std::vector<P2> run;
     const auto flush = [&] {
-      if (run.size() == 2) inner.push_back({run, false, runLength(run)});
+      if (run.size() == 2) {
+        const std::vector<P2> pieces = withSplits(run, false, splits);
+        for (std::size_t k = 0; k + 1 < pieces.size(); ++k) {
+          const std::vector<P2> piece{pieces[k], pieces[k + 1]};
+          inner.push_back({piece, false, runLength(piece)});
+        }
+      }
       run.clear();
     };
     for (const Unit* u : list) {
-      if (!run.empty() && same(run.back(), u->a)) {
+      const bool split = std::any_of(splits.begin(), splits.end(), [&](const P2& k) { return same(k, u->a); });
+      if (!run.empty() && same(run.back(), u->a) && !split) {
         run.back() = u->b;
       } else {
         flush();

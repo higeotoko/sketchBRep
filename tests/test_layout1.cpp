@@ -232,3 +232,19 @@ TEST_F(Layout1, ItRunsInsideABatchAsOneStep) {
   EXPECT_FALSE(r.value("ok", true));
   EXPECT_EQ(walls(), 5);
 }
+
+// A straight outer wall asked to be two walls at a point (where the part under a lower roof starts): two, end to end.
+TEST_F(Layout1, AnOuterWallIsSplitWhereAsked) {
+  json args = twoRooms();
+  args["split_at"] = {{7280, 3000}};
+  const json r = ok("layout_storey", args);
+  EXPECT_EQ(r.at("walls")[0].at("ids").size(), 5u);  // 4 sides, the east one in two
+  EXPECT_EQ(walls(), 6);
+  // An opening across the split: refused with the reason, nothing made.
+  json across = twoRooms();
+  across["base"] = 4000;
+  across["split_at"] = {{7280, 1820}};
+  const json refused = run("layout_storey", across);
+  EXPECT_NE(refused.value("error", std::string()).find("split_at"), std::string::npos) << refused.dump();
+  EXPECT_EQ(walls(), 6);
+}

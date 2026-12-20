@@ -4326,7 +4326,8 @@ const std::vector<CommandDef>& commands() {
        "floor), fitting (as set_opening_fittings) or sash (as place_openings: a catalog product), no_fitting, name}]}]. "
        "Rooms side by side, never overlapping. Walls: an outer wall round each outline (outside on the outer side), ONE "
        "inner wall on each line two rooms share (never two on one line), none inside a room; 'walls': [{points, type}] adds "
-       "walls of your own (a stub, a counter's end). Wall types: 'exterior_type' / 'interior_type' / 'core', else the most "
+       "walls of your own (a stub, a counter's end); 'split_at': points where a straight wall is two walls end to end (where "
+       "the part under a lower roof starts, to fit it to that roof alone). Wall types: 'exterior_type' / 'interior_type' / 'core', else the most "
        "used ones of the project's walls, else exterior_siding / interior_board, core 105. On a storey with walls already: "
        "the plan's walls that stand there are kept (kept_walls), only the missing ones drawn; a room already there is kept "
        "(its finish set if given); walls of the storey not in the plan (not_in_plan, perhaps drawn by hand) are never "
@@ -4345,7 +4346,7 @@ const std::vector<CommandDef>& commands() {
              "at": {"type": "number"}, "offset": {"type": "number"}, "width": {"type": "number"}, "height": {"type": "number"},
              "sill": {"type": "number"}, "fitting": {"type": "object"}, "sash": {"type": "object"}, "no_fitting": {"type": "boolean"},
              "name": {"type": "string"}}}}}}},
-         "walls": {"type": "array", "items": {"type": "object"}},
+         "walls": {"type": "array", "items": {"type": "object"}}, "split_at": {"type": "array"},
          "exterior_type": {"type": "string"}, "interior_type": {"type": "string"}, "core": {"type": "number"},
          "others": {"enum": ["keep", "remove"]}, "remove": {"type": "array", "items": {"type": "string"}},
          "preview": {"type": "boolean"}}, "required": ["rooms"]}),

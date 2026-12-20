@@ -45,8 +45,9 @@ class StoreyLayout {
   const std::vector<Region>& regions() const { return regions_; }
 
   // The walls: outer runs first (each outline once round, from its lowest-left corner, clockwise), then the inner
-  // runs, longest first. `skip(a, b)` true leaves out that stretch (a wall already standing there).
-  std::vector<PlannedWall> walls(const std::function<bool(const P2&, const P2&)>& skip = {}) const;
+  // runs, longest first. `skip(a, b)` true leaves out that stretch (a wall already standing there). `splits`: points
+  // where a run is two walls end to end (a point on a straight run; e.g. where the part going up to a lower roof starts).
+  std::vector<PlannedWall> walls(const std::function<bool(const P2&, const P2&)>& skip = {}, const std::vector<P2>& splits = {}) const;
   // The pieces of walls between cells (unit stretches), with their two owners, for comparing with walls there.
   struct Unit {
     P2 a, b;
