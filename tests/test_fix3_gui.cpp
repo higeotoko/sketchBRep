@@ -7,6 +7,7 @@
 #include <QComboBox>
 #include <QDateTime>
 #include <QDialog>
+#include <QElapsedTimer>
 #include <QLabel>
 #include <QProgressBar>
 #include <QPushButton>
@@ -160,6 +161,35 @@ class ColumnJointsGui : public QObject {
     // one Ctrl+Z gives it back
     m.undo();
     QCOMPARE(doc::Modeler::columnJointsOf(m.document()).at(row.at("head_key").get<std::string>()), row.at("head").get<std::string>());
+  }
+
+  // On a copy of an example (SBR_FIX3_EXAMPLE, e.g. 例題H with 金物 entered; skipped without it): the first click on a
+  // column reads the N value once (timed), the next is quick; the pick and the check are there; a screenshot to
+  // SBR_FIX3_SHOT. Never saved.
+  void onAnExampleTheFirstClickReadsTheNValueOnce() {
+    const QString path = qEnvironmentVariable("SBR_FIX3_EXAMPLE");
+    if (path.isEmpty()) QSKIP("SBR_FIX3_EXAMPLE not set");
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    QVERIFY(w.openFile(path));
+    auto& m = w.modeler();
+    api::CommandApi api{m};
+    const auto list = posts(m, api);
+    QVERIFY(list.size() >= 2);
+    QElapsedTimer t;
+    t.start();
+    w.setSelection({list.front().first});
+    QTest::qWait(10);
+    const qint64 first = t.restart();
+    w.setSelection({list.at(1).first});
+    QTest::qWait(10);
+    const qint64 second = t.elapsed();
+    auto* check = w.findChild<QLabel*>(QStringLiteral("columnJointCheck"));
+    QVERIFY(check && w.findChild<QComboBox*>(QStringLiteral("columnJointHead")));
+    qInfo("first click %lld ms, second %lld ms; %s", first, second, qPrintable(check->text()));
+    QVERIFY2(second < 1500, qPrintable(QString::number(second)));
+    if (const QString shot = qEnvironmentVariable("SBR_FIX3_SHOT"); !shot.isEmpty()) w.grab().save(shot);
   }
 };
 

@@ -5,6 +5,7 @@
 //   no 横架材 over it; the beams under a second storey's column or wall: chosen from the table or 要確認 and why), the
 //   same as member_info's frame_notes;
 // - a frame made from walls the walls no longer match (frame_from_walls' stale), with 「壁から架構を作り直す」.
+#include <QApplication>
 #include <QComboBox>
 #include <QFormLayout>
 #include <QLabel>
@@ -155,9 +156,24 @@ void PropertiesPanel::addColumnJointRows(const doc::Modeler& modeler, const std:
       return;
     keys.insert(o->attributes.at("frame_key"));
   }
-  const auto made = construction::columnNValues(d);
-  if (!made) return;
-  const json n = json::parse(*made, nullptr, false);
+  // The N value of every column takes seconds on a whole house (例題H about 4 s): read once for the model as it is
+  // (its undo revision, its objects and the 金物 entered), not at every click.
+  struct Cache {
+    const doc::Document* document = nullptr;
+    long long revision = -1;
+    std::size_t objects = 0;
+    std::string joints;
+    json n;
+  };
+  static Cache cache;
+  const long long revision = const_cast<doc::Modeler&>(modeler).history().revision();
+  if (cache.document != &d || cache.revision != revision || cache.objects != d.objects().size() || cache.joints != d.settings().columnJoints) {
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const auto made = construction::columnNValues(d);
+    QApplication::restoreOverrideCursor();
+    cache = {&d, revision, d.objects().size(), d.settings().columnJoints, made ? json::parse(*made, nullptr, false) : json()};
+  }
+  const json& n = cache.n;
   if (!n.is_object()) return;
   const auto& methods = construction::jointMethods();
   const auto rank = [&](const std::string& mark) {
