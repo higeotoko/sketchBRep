@@ -136,3 +136,36 @@ TEST_F(Frame5, TheFloorOverAStairIsOpenedWhenTheFrameIsMadeAndToldWhenItIsNot) {
   EXPECT_TRUE(Modeler::stairFloorIssues(m.document()).empty());
   EXPECT_TRUE(anyHas(open.at("warnings"), "の上の 2 階の床を"));
 }
+
+// Lane frame5b (N3-02, still seen on the persona's copy): the frame made first was given its plan as an outline; made again
+// from the walls (rectangles) its old outline was merged with the new rectangles, and the outline is read first: the plan
+// stayed the old one and the lean-to east of it got no columns, no sills and no roof framing.
+TEST_F(Frame5, AFrameMadeFromAnOutlineTakesTheWallsPlanWhenMadeAgainFromTheWalls) {
+  const json first = frame({{"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"storeys", 1},
+                                        {"first_floor", {{"outline", json::array({{0, 0}, {6, 0}, {6, 4}, {0, 4}})}}}}}});
+  const std::string id = first.at("frame");
+  ok("create_wall", {{"points", json::array({{0, 0}, {0, 4 * M}, {6 * M, 4 * M}, {6 * M, 0}, {0, 0}})},
+                     {"type", "exterior_siding"}, {"base", 600}, {"height", 2700}});
+  ok("create_wall", {{"points", json::array({{6 * M, 0}, {8 * M, 0}, {8 * M, 2 * M}, {6 * M, 2 * M}})},
+                     {"type", "exterior_siding"}, {"base", 600}, {"height", 2700}});
+  // the drawing check tells the wall no frame member stands by (the lean-to's three walls: one 4-point polyline = 3 walls)
+  const auto count = [&] {
+    int n = 0;
+    const json set = ok("check_drawing_set", {{"content", false}});
+    for (const auto& f : set.at("model")) n += f.value("kind", std::string()) == "wall_without_frame";
+    return n;
+  };
+  EXPECT_GE(count(), 1);
+  const json again = ok("generate_frame", {{"from_walls", true}, {"replace", id}, {"on_modified", "preserve"}, {"preview", true}});
+  ASSERT_TRUE(again.contains("first_floor")) << again.dump().substr(0, 1500);
+  const json x = again.at("first_floor").at("plan").at("x");
+  EXPECT_NEAR(x[1].get<double>(), 8 * M, 1.0) << "the plan stayed at " << x.dump() << " (the old outline), not at the lean-to's wall";
+  // made for real: the lean-to has its columns, and the check has nothing to say
+  frame({{"from_walls", true}, {"replace", id}, {"on_modified", "preserve"}});
+  EXPECT_EQ(count(), 0);
+  bool columnInLeanTo = false;
+  const json listed = ok("list_objects");
+  for (const auto& o : listed.at("objects"))
+    if (o.value("name", std::string()).rfind("column column/", 0) == 0 && o.value("name", std::string()).find("column/8/") != std::string::npos) columnInLeanTo = true;
+  EXPECT_TRUE(columnInLeanTo);
+}

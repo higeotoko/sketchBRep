@@ -9132,6 +9132,16 @@ const std::vector<CommandDef>& commands() {
              tally("warning");
              ++total;
            }
+           // Lane frame5b (N3-02): a wall no frame member is near (a wall drawn after the frame, or left out of its plan).
+           for (const auto& w : construction::wallsWithoutFrame(m.document())) {
+             model.push_back({{"kind", "wall_without_frame"}, {"severity", "warning"},
+                              {"text", "壁「" + w.name + "」の所に、木造架構「" + w.frame + "」の柱・土台・間柱がありません（壁が架構の範囲から約 " +
+                                           std::to_string(static_cast<long long>(std::llround(w.beyond))) +
+                                           " mm 外にあります）。伏図・金物の図にも出ません。「壁から架構を作る」で作り直して範囲を壁の全部に合わせます。"},
+                              {"wall", w.wall}, {"frame", w.frameId}, {"beyond_mm", std::round(w.beyond)}});
+             tally("warning");
+             ++total;
+           }
            for (const auto& issue : doc::Modeler::stairFloorIssues(m.document())) {
              model.push_back({{"kind", "stair_floor_closed"}, {"severity", "warning"},
                               {"text", "階段「" + issue.name + "」が着く階の床を床の部材 " + std::to_string(issue.closing) +

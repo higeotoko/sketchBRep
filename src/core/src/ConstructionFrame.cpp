@@ -222,6 +222,54 @@ std::vector<FoundationRiseIssue> foundationRiseIssues(const doc::Document& docum
   return out;
 }
 
+std::vector<WallWithoutFrame> wallsWithoutFrame(const doc::Document& document) {
+  struct Range {
+    const doc::Object* root;
+    double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+  };
+  std::vector<Range> frames;
+  for (const auto& o : document.objects()) {
+    const auto* g = std::get_if<doc::GroupNode>(&o.recipe.base);
+    if (g && !g->constructionFrame.empty()) frames.push_back({&o});
+  }
+  std::vector<WallWithoutFrame> out;
+  if (frames.empty()) return out;
+  const auto bounds = [&](const doc::Object& o) {
+    double x0, y0, z0, x1, y1, z1;
+    document.worldBounds(o).Get(x0, y0, z0, x1, y1, z1);
+    return std::array<double, 6>{x0, y0, z0, x1, y1, z1};
+  };
+  for (const auto& o : document.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || (kind->second != "column" && kind->second != "sill" && kind->second != "stud")) continue;
+    const doc::Object* root = frameRootOf(document, o.id);
+    if (!root) continue;
+    for (auto& f : frames)
+      if (f.root == root) {
+        const auto b = bounds(o);
+        f.x0 = std::min(f.x0, b[0]), f.y0 = std::min(f.y0, b[1]), f.x1 = std::max(f.x1, b[3]), f.y1 = std::max(f.y1, b[4]);
+      }
+  }
+  constexpr double kTol = 500.0;  // how far a wall may reach past the members and still count as inside (a half bay)
+  for (const auto& o : document.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || kind->second != "wall") continue;
+    if (!wallReferenceLine(o, document)) continue;  // shaped by hand: not read into a frame either
+    const auto b = bounds(o);
+    if (b[5] - b[2] < 1500) continue;  // a parapet or a low wall is not a storey's wall
+    double best = 1e300;
+    const Range* nearest = nullptr;
+    for (const auto& f : frames) {
+      if (f.x0 > f.x1) continue;
+      const double beyond = std::max({f.x0 - b[0], f.y0 - b[1], b[3] - f.x1, b[4] - f.y1, 0.0});
+      if (beyond < best) best = beyond, nearest = &f;
+    }
+    if (!nearest || best <= kTol) continue;
+    out.push_back({o.id, o.name, nearest->root->id, nearest->root->name, best});
+  }
+  return out;
+}
+
 std::string foundationRiseText(const FoundationRiseIssue& i) {
   const auto n = [](double v) { return std::to_string(static_cast<long long>(std::llround(v))); };
   std::string text = "基礎の立上りの地上部分の高さが足りません：「" + i.frame + "」の基礎天端は GL+" + n(i.rise) + " mm で、告示の 300 mm に " +
@@ -7704,7 +7752,15 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
                  "regeneration");
         }
       }
-      if (args.contains("inputs")) inputs.merge_patch(args.at("inputs"));
+      if (args.contains("inputs")) {
+        inputs.merge_patch(args.at("inputs"));
+        // Lane frame5b (N3-02, seen again on the persona's copy): a plan is one whole shape ({x,y} or {outline} or
+        // {rectangles}), not a set of keys to mix. Merged key by key, the old frame's {outline} stayed beside the walls'
+        // new {rectangles} and, read first, kept the old plan: the lean-to drawn beyond it got no columns and no roof
+        // framing. A plan that is given replaces the old one whole.
+        for (const char* plan : {"first_floor", "second_floor"})
+          if (args.at("inputs").contains(plan) && args.at("inputs").at(plan).is_object()) inputs[plan] = args.at("inputs").at(plan);
+      }
       // Existing level edits remain the planning heights on regeneration.
       // Existing heights are edited through setLevels, which also moves any
       // other objects attached to them; generation does not bypass that path.
