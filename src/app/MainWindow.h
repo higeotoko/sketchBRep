@@ -399,6 +399,9 @@ class MainWindow : public QMainWindow, public ToolHost {
   // Lane layout1 (docs/lanes/layout1.md): ツール › 間取りから壁・開口・室を作る... (LayoutStoreyUi.cpp): layout_storey from a table of
   // rooms, previewed in blue (propose), applied as one undo step.
   void showLayoutStoreyDialog();
+  // Lane fix1 (docs/lanes/fix1.md): 木造 › 直し案（構造の NG）... (StructureFixesUi.cpp): propose_structure_fixes, ticked ones
+  // tried on a copy, shown in blue (propose), applied as one undo step.
+  void showStructureFixesDialog();
   void editMaterialDialog(const std::string& id);  // "" = new material
   void startSession();
   void clearRecovery();

@@ -2471,6 +2471,9 @@ void MainWindow::buildMenus() {
   timber->addAction(tr("小屋裏物置（ロフト）..."), this, &MainWindow::showAtticStorageDialog)
       ->setObjectName(QStringLiteral("atticStorageAction"));
   timber->addAction(tr("架構チェック"), this, &MainWindow::showFrameCheckPanel)->setObjectName(QStringLiteral("frameCheckAction"));
+  // Lane fix1 (docs/lanes/fix1.md): the proposals for the structural fails, previewed, put in only when asked.
+  timber->addAction(tr("直し案（構造の NG）..."), this, &MainWindow::showStructureFixesDialog)
+      ->setObjectName(QStringLiteral("structureFixesAction"));
   timber->addAction(tr("構造の診断（画面に重ねる）..."), this, &MainWindow::showStructureDiagnostics)
       ->setObjectName(QStringLiteral("structureDiagnosticsAction"));
   QMenu* foundations = tools->addMenu(tr("基礎"));

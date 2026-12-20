@@ -1254,4 +1254,90 @@ nlohmann::json bearingWallsHosted(const doc::Document& d, const doc::ObjectId& w
   }
   return out;
 }
+// Lane fix1 (docs/lanes/fix1.md): one column of the frame at a grid crossing, in one storey, as the frame's own (generate_frame
+// inputs.columns {at, storey}, the frame made again with its hand edits kept as the person chooses: on_modified). Previewed
+// first: what it fixes and every new fail of check_structure it would bring (refused then, nothing changed). No section is
+// chosen here: the frame's own column section (the person changes sections elsewhere; a bigger post is never proposed).
+nlohmann::json addFrameColumn(doc::Modeler& m, const nlohmann::json& a) {
+  const bool preview = a.value("preview", true);
+  if (a.contains("expected_revision") && a.at("expected_revision") != m.history().revision())
+    throw std::runtime_error("The model changed; preview the column again");
+  try {
+    const Frame f = frameOf(m, a.value("frame", std::string()));
+    if (!a.contains("at")) refuse("INPUT", "柱を立てる所がありません", "at に通り芯の交点（\"X3/Y2\"）か [x, y] を渡します");
+    std::optional<std::pair<int, int>> ij;
+    const json& at = a.at("at");
+    if (at.is_string()) ij = f.named(at.get<std::string>());
+    else if (at.is_array() && at.size() >= 2) ij = f.index(gp_Pnt(at[0].get<double>(), at[1].get<double>(), 0), 1.0);
+    if (!ij) refuse("INPUT", "架構の通り芯の交点ではありません", "通り芯の交点（\"X3/Y2\"）を選びます。交点の無い所は通り芯を足してから");
+    const int storey = a.value("storey", 1);
+    if (storey < 1 || storey > f.storeys) refuse("INPUT", "その階はこの架構にありません", "storey を 1 か 2 にします");
+    const gp_Pnt p = f.at(ij->first, ij->second);
+    if (const auto there = columnAt(m.document(), p, f.base(storey), f.top(storey)))
+      refuse("COLUMN", "そこには柱がもうあります（" + *there + "）", "ほかの交点を選びます");
+    json columns = f.inputs.value("columns", json::array());
+    columns.push_back({{"at", {ij->first, ij->second}}, {"storey", storey}});
+    const json inputs = {{"columns", columns}};
+    const auto before = failsOf(m.document());
+    doc::Modeler scratch;
+    scratch.copyFrom(m);
+    json foundations = json::array();
+    makeFrame(scratch, f.root->id, inputs, a, foundations);
+    std::vector<Refusal> refusals;
+    if (!columnAt(scratch.document(), p, f.base(storey), f.top(storey)))
+      refusals.push_back({"G-4", "交点 " + f.name(ij->first, ij->second) + " に柱が立ちませんでした（" + std::to_string(storey) + " 階）",
+                          "柱を受ける土台か梁のある交点を選びます"});
+    const auto now = failsOf(scratch.document());
+    json fresh = diffFails(before, now);
+    if (!fresh.empty()) {  // the frame made again alone may change rows too: not this column's
+      doc::Modeler again;
+      again.copyFrom(m);
+      json ignored = json::array();
+      makeFrame(again, f.root->id, json::object(), a, ignored);
+      const auto base = failsOf(again.document());
+      json kept = json::array();
+      for (const auto& [key, row] : now)
+        if (!before.count(key) && !base.count(key)) kept.push_back(row);
+      fresh = kept;
+    }
+    for (const auto& row : fresh)
+      refusals.push_back({row.value("rule", std::string()), "立てると新しく満たさない所が出ます：" + row.value("message", std::string()),
+                          row.value("fix", std::string()).empty() ? "ほかの交点を選びます" : row.value("fix", std::string())});
+    json out = {{"frame", f.root->id},
+                {"at", f.name(ij->first, ij->second)},
+                {"point", {p.X(), p.Y()}},
+                {"storey", storey},
+                {"effect", {{"fails_before", before.size()}, {"fails_after", now.size()}, {"fails_fixed", diffFails(now, before)},
+                            {"foundations_remade", foundations}}},
+                {"status", refusals.empty() ? "ok" : "refused"},
+                {"refused", refusalsJson(refusals)}};
+    if (preview) {
+      out["preview"] = true;
+      out = withRevision(out, m);
+      if (refusals.empty()) out["apply"] = {{"preview", false}, {"expected_revision", m.history().revision()}};
+      return out;
+    }
+    if (!refusals.empty()) throw Refused(refusals);
+    if (!a.contains("expected_revision") && !m.history().inGroup())
+      throw std::runtime_error("Preview first and supply expected_revision, or apply inside a revision-checked batch/proposal");
+    m.history().beginGroup("架構に柱を立てる");
+    try {
+      json made = json::array();
+      makeFrame(m, f.root->id, inputs, a, made);
+      m.history().endGroup();
+    } catch (...) {
+      m.history().abortGroup();
+      throw;
+    }
+    out["preview"] = false;
+    return withRevision(out, m);
+  } catch (const Refused& r) {
+    if (!preview) {
+      std::string text = "柱を立てられません（何も変えていません）。";
+      for (const auto& x : r.list) text += "［" + x.rule + "］" + x.reason + " 直し方：" + x.fix + "　";
+      throw std::runtime_error(text);
+    }
+    return withRevision({{"preview", true}, {"status", "refused"}, {"refused", refusalsJson(r.list)}}, m);
+  }
+}
 }  // namespace sbr::construction

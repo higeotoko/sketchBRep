@@ -58,6 +58,7 @@
 #include "sbr/ConstructionFrame.h"
 #include "sbr/FrameJoints.h"  // lane frame238 (B)
 #include "sbr/BearingWall.h"  // lane bearingwall (M-5)
+#include "sbr/StructureFixes.h"  // lane fix1
 #include "sbr/WallFrame.h"  // lane wallframe (M-6)
 #include "sbr/LayoutStorey.h"  // lane layout1
 #include "sbr/WallTypes.h"  // lane layout1
@@ -6662,6 +6663,56 @@ const std::vector<CommandDef>& commands() {
            throw ApiError(e.what());
          }
        }},
+      // Lane fix1 (docs/lanes/fix1.md): proposals for the structural fails, and one column of the frame.
+      {"add_frame_column",
+       "Lane fix1: one column of the timber frame at a grid crossing 'at' (\"X3/Y2\" or [x, y]) in 'storey' (1|2), as the "
+       "frame's own (generate_frame inputs.columns, the frame made again; the frame's column section, never a bigger one). "
+       "preview defaults true: what it fixes (effect.fails_fixed) and, refused with {rule, reason, fix} and nothing changed, "
+       "every new fail of check_structure it would bring or a crossing with a column already. Apply with preview:false and "
+       "expected_revision. on_modified as generate_frame. One undo step.",
+       SCHEMA({"type": "object", "properties": {"at": {}, "storey": {"type": "integer"}, "frame": {"type": "string"},
+                   "preview": {"type": "boolean"}, "expected_revision": {"type": "integer"}, "on_modified": {"type": "string", "enum": ["ask", "preserve"]}},
+               "required": ["at"]}),
+       [](doc::Modeler& m, const json& a) {
+         try {
+           return construction::addFrameColumn(m, a);
+         } catch (const std::runtime_error& e) {
+           throw ApiError(e.what());
+         }
+       }},
+      {"propose_structure_fixes",
+       "Lane fix1: proposals for the structural fails (NG) of the timber frame, each tried on a copy with its effect; "
+       "nothing changes. 壁量 (LAT-01: a storey and direction short) and 四分割法 (LAT-02: a side's ratio under 1): a "
+       "bearing wall (add_bearing_wall, verified) in a free bay of a drawn wall of that storey and direction (on the short "
+       "side), of the wall kind the project's wall calculation uses most (a row of its table: 告示1100号), with the row's "
+       "required / existing before and after, the fails before / after and fixed, and the end columns' 柱頭・柱脚 接合方法 "
+       "(effect.hardware, N value 告示1460号 表三; never a product). check_frame's fails at a point (BRC-01, TMB-01, "
+       "COM-02 / TMB-02 with no bearing): a column of the frame there (add_frame_column). Never a bigger section. What has "
+       "no proposal is in not_proposed with the check's fix. 'max_per_ng' (default 3), 'max_trials' (bays tried per fail, "
+       "default 6), 'kinds' (wall kinds to try). Apply with apply_structure_fixes {ids}.",
+       SCHEMA({"type": "object", "properties": {"max_per_ng": {"type": "integer"}, "max_trials": {"type": "integer"},
+                   "kinds": {"type": "array", "items": {"type": "string"}}}}),
+       [](doc::Modeler& m, const json& a) {
+         try {
+           return construction::proposeStructureFixes(m, a);
+         } catch (const std::runtime_error& e) {
+           throw ApiError(e.what());
+         }
+       }},
+      {"apply_structure_fixes",
+       "Lane fix1: put in the proposals 'ids' (f1, f2...) of the last propose_structure_fixes, in that order, as ONE undo "
+       "step (all or nothing: one refused takes all back, with which and why). Refused when the model changed since the "
+       "proposals (propose again). 'preview': true does it on a copy only. Answers the fails (NG) before and after, the "
+       "wall quantity rows and the 四分割法 rows after.",
+       SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}, "preview": {"type": "boolean"}},
+               "required": ["ids"]}),
+       [](doc::Modeler& m, const json& a) {
+         try {
+           return construction::applyStructureFixes(m, a);
+         } catch (const std::runtime_error& e) {
+           throw ApiError(e.what());
+         }
+       }},
       {"remove_bearing_wall",
        "Lane bearingwall (M-5): take out a bearing wall put in by add_bearing_wall ('id'): its wall-quantity wall, the "
        "frame's braces, the columns and sills asked for it (a brace end's own column goes with its brace), the frame made "
@@ -9793,6 +9844,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "area_table", "list_rooms", "column_n_values", "get_levels", "member_info", "drawing_labels",
       "site_info", "fire_spread_conditions", "list_devices", "get_section",
       "bearing_walls",  // lane bearingwall (M-5)
+      "propose_structure_fixes",  // lane fix1
       "frame_from_walls",  // lane wallframe (M-6)
       "wall_setback",  // lane sitedraw
       "site_region",  // docs/lanes/region-layers.md
@@ -9913,7 +9965,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_joint_products", "used_hardware_table"}, {"set_interior_materials", "interior_material_table"},
       {"set_floor_post_products", "floor_post_products"}, {"set_floor_post_product", "floor_post_products"},
       {"set_frame_joints", "frame_joints"},  // lane frame238 (B)
-      {"add_bearing_wall", "bearing_walls"}, {"remove_bearing_wall", "bearing_walls"},  // lane bearingwall (M-5)
+      {"add_bearing_wall", "bearing_walls"}, {"remove_bearing_wall", "bearing_walls"}, {"add_frame_column", "check_frame"}, {"apply_structure_fixes", "check_structure"},  // lane bearingwall (M-5)
       {"set_load_inputs", "load_inputs"},  // docs/lanes/loads.md
       {"set_home_fire_alarm_exemption", "home_fire_alarms"},  // docs/lanes/smallfix4.md
       {"set_beam_timber", "beam_timber"},  // docs/lanes/beamcheck.md
@@ -10311,12 +10363,12 @@ CommandApi::Effect CommandApi::effectOf(const std::string& requestJson) const {
   }
   const std::string name = request["command"].get<std::string>();
   if (name == "generate_frame" || name == "generate_foundation" || name == "set_frame_member_sections" ||
-      name == "add_bearing_wall" || name == "remove_bearing_wall") {  // lane bearingwall: a preview only reads
+      name == "add_bearing_wall" || name == "remove_bearing_wall" || name == "add_frame_column") {  // lane fix1  // lane bearingwall: a preview only reads
     const json a = request.value("args", json::object());
     return a.is_object() && (!a.contains("preview") || a["preview"] == true) ? Effect::Read
                                                                              : Effect::ModelWrite;
   }
-  if (name == "set_foundation_piles" || name == "layout_storey") {  // docs/lanes/pile1.md, lane layout1: a preview only reads
+  if (name == "set_foundation_piles" || name == "layout_storey" || name == "apply_structure_fixes") {  // docs/lanes/pile1.md, lane layout1: a preview only reads
     const json a = request.value("args", json::object());
     return a.is_object() && a.value("preview", false) == true ? Effect::Read : Effect::ModelWrite;
   }
