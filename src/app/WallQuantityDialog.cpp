@@ -258,8 +258,10 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   resize(1160, 820);
   auto* layout = new QVBoxLayout(this);
   auto* explanation = new QLabel(
-      tr("荷重は別途算定して入力します。空欄は未評価です。耐力壁の指定は形状を変更しません。\n"
-         "床面積は小屋裏等を考慮した算定用面積、荷重はその階から上の累積kN。階は下から上の順です。"),
+      tr("累積荷重 kN（その階から上の Σwi）と算定用床面積を空欄にすると、モデルの部位と 構造・材料の入力 › 荷重 の行から"
+         "Σwi と床面積を出して Lw を計算します（告示1100号 第三）。入れた値があればそちらが先です。行の決まらない部位があると未評価です。"
+         "耐力壁の指定は形状を変更しません。\n"
+         "床面積は小屋裏物置を除いた床面積（小屋裏面積はアプリが足す）、荷重はその階から上の累積kN。階は下から上の順です。"),
       this);
   explanation->setWordWrap(true);
   layout->addWidget(explanation);
@@ -286,6 +288,28 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   ratioRounding_->setToolTip(tr("耐力壁仕様一覧・存在壁量の算定に書く有効壁倍率の桁に丸めてから壁長に掛けます"
                                 "（表の上で 壁長×倍率＝存在壁量）。法令に端数の決まりは無いので、確認検査機関に合わせて選びます。"));
   form->addRow(tr("有効壁倍率の端数"), ratioRounding_);
+  // Lane lw1: where the law leaves a choice, its own reading is the default; these are other ways a person may tick.
+  {
+    auto* box = new QWidget(this);
+    auto* row = new QHBoxLayout(box);
+    row->setContentsMargins(0, 0, 0, 0);
+    lwRoundUp_ = new QCheckBox(tr("Lw を 1 cm/m² 単位に切り上げ"), box);
+    lwRoundUp_->setObjectName(QStringLiteral("wallLwRoundUp"));
+    lwRoundUp_->setToolTip(tr("法ではない（安全側の選び方）。告示1100号 第三に Lw の丸めの決まりは無く、初めは丸めません。"));
+    lwPerformanceArea_ = new QCheckBox(tr("掛ける面積を住宅性能表示の床面積に"), box);
+    lwPerformanceArea_->setObjectName(QStringLiteral("wallLwPerformanceArea"));
+    lwPerformanceArea_->setToolTip(tr("法ではない（安全側の選び方）。審査マニュアル 2025 p.86 の参考（法ではない）：1階にポーチ・オーバーハング"
+                                      "（「性能表示の足す面積」列）・バルコニー×0.4、2階に吹抜けを足した面積に Lw を掛けます。法では建築基準法の床面積です。"));
+    lwSnow_ = new QCheckBox(tr("積雪荷重も Σwi に足す"), box);
+    lwSnow_->setObjectName(QStringLiteral("wallLwSnow"));
+    lwSnow_->setToolTip(tr("法ではない（安全側の選び方）。告示1100号 第三（令和7年国交告第215号）は Σwi も Ai も積雪を含めません。"
+                           "特定行政庁の条例・細則が求める時だけ、階ごとの「積雪荷重 kN」と出典を入れて足します。"));
+    row->addWidget(lwRoundUp_);
+    row->addWidget(lwPerformanceArea_);
+    row->addWidget(lwSnow_);
+    row->addStretch(1);
+    form->addRow(tr("法ではない（安全側の選び方）"), box);
+  }
   layout->addLayout(form);
   auto* tabs = new QTabWidget(this);
   auto* floorsPage = new QWidget(tabs);
@@ -295,7 +319,15 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   setup(floors_, {tr("階の記号"), tr("階名"), tr("算定用床面積 m²"), tr("累積荷重 kN"), tr("X風見付 m²"),
                   tr("Y風見付 m²"), tr("壁入力完了"), tr("平面 X最小 mm"), tr("X最大 mm"), tr("Y最小 mm"),
                   tr("Y最大 mm"), tr("下屋の必要壁量 cm/m²"), tr("下屋の重さ kN"), tr("下屋の床面積 m²"),
-                  tr("床面積に乗ずる数値 cm/m²"), tr("乗ずる数値の出典"), tr("柱の小径の Wd N/m²"), tr("Wd の出典")});
+                  tr("床面積に乗ずる数値 cm/m²"), tr("乗ずる数値の出典"), tr("柱の小径の Wd N/m²"), tr("Wd の出典"),
+                  tr("その他の荷重 kN"), tr("その他の荷重の出典"), tr("積雪荷重 kN"), tr("積雪荷重の出典"),
+                  tr("性能表示の足す面積 m²"), tr("足す面積の出典")});
+  // Lane lw1: what the model's loads do not have, each with where it is from.
+  floors_->horizontalHeaderItem(18)->setToolTip(
+      tr("この階の重さ w に足す物（横架材・断熱材・太陽光パネルなど、令第84条の表に行の無い物）。空欄なら足しません"
+         "（足していない物は結果の「Lw の出どころ」に書きます）。"));
+  floors_->horizontalHeaderItem(20)->setToolTip(tr("「積雪荷重も Σwi に足す」を選んだ時だけ使います（法ではない（安全側の選び方））。"));
+  floors_->horizontalHeaderItem(22)->setToolTip(tr("「掛ける面積を住宅性能表示の床面積に」を選んだ時だけ使います（オーバーハングなど、モデルから数えない分）。"));
   // Lane hfinish (docs/438): the 柱の小径's Wd given as it is, with where it is from (as Lw).
   floors_->horizontalHeaderItem(16)->setToolTip(
       tr("この階の柱の小径の Wd（N/m²：その階が負担する単位面積当たりの固定荷重と積載荷重の和、告示1349号 第一）を直に"
@@ -480,6 +512,11 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   tableButtons->addWidget(tableLoad);
   tableButtons->addWidget(tableRemove);
   layout->addLayout(tableButtons);
+  lwBasis_ = new QTextBrowser(this);
+  lwBasis_->setObjectName(QStringLiteral("wallLwBasis"));
+  lwBasis_->setMaximumHeight(150);
+  layout->addWidget(new QLabel(tr("地震の係数 Lw の出どころ（階ごと：モデルの荷重／入れた Σwi／入れた Lw、Σwi の内訳・Ai・Lw）"), this));
+  layout->addWidget(lwBasis_);
   notice_ = new QTextBrowser(this);
   notice_->setObjectName(QStringLiteral("wallNotice"));
   notice_->setMaximumHeight(110);
@@ -540,6 +577,7 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   for (auto* field : {height_, wind_, basis_, semiBrittleBasis_})
     connect(field, &QLineEdit::textChanged, this, [this] { changed(); });
   connect(semiBrittle_, &QCheckBox::toggled, this, [this] { changed(); });
+  for (auto* box : {lwRoundUp_, lwPerformanceArea_, lwSnow_}) connect(box, &QCheckBox::toggled, this, [this] { changed(); });
   connect(ratioRounding_, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] { changed(); });
   connect(co_, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] { changed(); });
   for (auto* table : {floors_, walls_})
@@ -687,6 +725,12 @@ void WallQuantityDialog::addFloor(const std::string& value) {
   floors_->setItem(r, 15, new QTableWidgetItem(QString::fromStdString(f.value("lw_source", std::string()))));
   floors_->setItem(r, 16, item(f.value("wd_n_m2", json())));  // lane hfinish
   floors_->setItem(r, 17, new QTableWidgetItem(QString::fromStdString(f.value("wd_source", std::string()))));
+  int k = 18;  // lane lw1
+  for (const auto& [value, source] : {std::pair<const char*, const char*>{"extra_kn", "extra_source"}, {"snow_kn", "snow_source"},
+                                      {"performance_extra_m2", "performance_extra_source"}}) {
+    floors_->setItem(r, k++, item(f.value(value, json())));
+    floors_->setItem(r, k++, new QTableWidgetItem(QString::fromStdString(f.value(source, std::string()))));
+  }
   // The floor as it was, so the keys this table does not show (side_areas_m2) stay when the screen saves again.
   floors_->item(r, 0)->setData(Qt::UserRole, QString::fromStdString(f.dump()));
 }
@@ -814,6 +858,12 @@ void WallQuantityDialog::reload() {
   for (const auto& w : in.at("walls")) addWall(w.dump());
   semiBrittle_->setChecked(in.value("semi_brittle_checked", false));  // docs/393
   ratioRounding_->setCurrentIndex(in.value("ratio_rounding", std::string("floor")) == "round" ? 1 : 0);  // lane sectab
+  {  // lane lw1
+    const json o = in.value("lw_options", json::object());
+    lwRoundUp_->setChecked(o.value("round_up", false));
+    lwPerformanceArea_->setChecked(o.value("performance_area", false));
+    lwSnow_->setChecked(o.value("snow", false));
+  }
   semiBrittleBasis_->setText(display(in.value("semi_brittle_basis", json())));
   {  // lane colsize: read back
     const json c = in.value("column_size", json::object());
@@ -859,6 +909,9 @@ std::string WallQuantityDialog::inputs() const {
              {"walls", json::array()}};
   if (!frame_.empty()) in["frame"] = frame_;
   if (ratioRounding_->currentIndex() == 1) in["ratio_rounding"] = "round";  // lane sectab (the default floor is not written)
+  in.erase("lw_options");  // lane lw1: written only when one is ticked
+  if (lwRoundUp_->isChecked() || lwPerformanceArea_->isChecked() || lwSnow_->isChecked())
+    in["lw_options"] = {{"round_up", lwRoundUp_->isChecked()}, {"performance_area", lwPerformanceArea_->isChecked()}, {"snow", lwSnow_->isChecked()}};
   // Lane colsize: the 柱の小径's way (nothing written for 第1項 with nothing else given).
   if (columnRoute_ && (columnRoute_->currentIndex() == 1 || !columnAe_->text().trimmed().isEmpty())) {
     json c = {{"route", columnRoute_->currentData().toString().toStdString()}};
@@ -889,7 +942,9 @@ std::string WallQuantityDialog::inputs() const {
       const json before = json::parse(first->data(Qt::UserRole).toString().toStdString(), nullptr, false);
       if (before.is_object()) f = before;
     }
-    for (const auto* shown : {"plan", "lean_to_cm_m2", "lean_to_weight_kn", "lean_to_area_m2", "lw_cm_m2", "lw_source", "wd_n_m2", "wd_source"}) f.erase(shown);
+    for (const auto* shown : {"plan", "lean_to_cm_m2", "lean_to_weight_kn", "lean_to_area_m2", "lw_cm_m2", "lw_source", "wd_n_m2", "wd_source",
+                              "extra_kn", "extra_source", "snow_kn", "snow_source", "performance_extra_m2", "performance_extra_source"})
+      f.erase(shown);
     f.update(json{{"id", cell(floors_, r, 0).toStdString()},
                   {"name", cell(floors_, r, 1).toStdString()},
                   {"area_m2", numeric(cell(floors_, r, 2), place(floors_, r, 2, tr("階の表")))},
@@ -917,6 +972,21 @@ std::string WallQuantityDialog::inputs() const {
       f["wd_n_m2"] = wd;
       f["wd_source"] = cell(floors_, r, 17).trimmed().toStdString();
     }
+    {  // lane lw1
+      int k = 18;
+      for (const auto& [value, source] : {std::pair<const char*, const char*>{"extra_kn", "extra_source"}, {"snow_kn", "snow_source"},
+                                          {"performance_extra_m2", "performance_extra_source"}}) {
+        const json v = numeric(cell(floors_, r, k), place(floors_, r, k, tr("階の表")));
+        if (!v.is_null()) {
+          f[value] = v;
+          f[source] = cell(floors_, r, k + 1).trimmed().toStdString();
+        }
+        k += 2;
+      }
+    }
+    // Lane lw1: area_m2 / weight_kn left empty: the model's (not written as null).
+    for (const auto* key : {"area_m2", "weight_kn"})
+      if (f.contains(key) && f.at(key).is_null()) f.erase(key);
     in["floors"].push_back(f);
   }
   for (int r = 0; r < walls_->rowCount(); ++r) {
@@ -1014,6 +1084,33 @@ void WallQuantityDialog::refreshNow() {
             !w.at("reasons").empty())
           status += " " + display(w.at("id")) + ": " + reasons(w.at("reasons"));
       results_->setItem(r++, c, new QTableWidgetItem(status));
+    }
+    {  // lane lw1: where each storey's Lw came from, with its lines, or what it is missing
+      QString text;
+      for (const auto& row : report.at("rows")) {
+        if (row.value("direction", std::string()) != "X") continue;
+        const std::string route = row.value("lw_route", std::string());
+        text += QStringLiteral("■ ") + display(row.value("name", json())) + QStringLiteral("：") +
+                (route == "given_lw"       ? tr("入れた Lw を使いました（入力の値が先）")
+                 : route == "given_weight" ? tr("入れた Σwi（累積荷重 kN）から計算しました（入力の値が先）")
+                 : route == "model"        ? tr("モデルの荷重から計算しました")
+                                           : tr("未評価（Lw が出ません）")) +
+                QStringLiteral("\n");
+        if (route == "given_lw") text += display(row.value("lw_basis", json())) + QStringLiteral("\n");
+        for (const auto& l : row.value("lw_lines", json::array())) text += QStringLiteral("　") + display(l) + QStringLiteral("\n");
+        const json m = row.value("lw_model", json::object());
+        if (route != "model" && m.value("status", std::string()) == "ok")
+          text += tr("　参考：モデルの荷重からは Lw = %1 cm/m²（Σwi %2 kN）")
+                      .arg(m.at("lw_cm_m2").get<double>(), 0, 'f', 2)
+                      .arg(m.at("sum_kn").get<double>(), 0, 'f', 1) +
+                  QStringLiteral("\n");
+        for (const auto& x : m.value("missing", json::array()))
+          text += tr("　モデルの荷重に足りない物：") + display(x) + QStringLiteral("\n");
+        const json w = row.value("seismic_weight", json::object());
+        if (w.contains("reading") && route == "model") text += QStringLiteral("　") + display(w.at("reading")) + QStringLiteral("\n");
+        if (w.contains("not_included") && route == "model") text += QStringLiteral("　") + display(w.at("not_included")) + QStringLiteral("\n");
+      }
+      lwBasis_->setPlainText(text);
     }
     showColumns();  // lane colsize
     fitResults();

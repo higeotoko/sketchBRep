@@ -41,6 +41,10 @@ class WallQuantityDialog : public QDialog {
   QCheckBox* semiBrittle_ = nullptr;
   QComboBox* ratioRounding_ = nullptr;  // lane sectab: 有効壁倍率の端数（切り捨て／四捨五入）
   QLineEdit* semiBrittleBasis_ = nullptr;
+  // Lane lw1 (docs/lanes/lw1.md): the ways to tick that are not the law (法ではない（安全側の選び方）), and where each storey's Lw
+  // came from (the model's loads, the person's Σw or Lw) with its lines.
+  QCheckBox *lwRoundUp_ = nullptr, *lwPerformanceArea_ = nullptr, *lwSnow_ = nullptr;
+  QTextBrowser* lwBasis_ = nullptr;
   // Lane colsize (docs/406 その 19): the 柱の小径's way (告示1349号 第一第1項 / 第2項) with Ae and Fc, and what it gives.
   void showColumns();
   QTabWidget* tabs_ = nullptr;

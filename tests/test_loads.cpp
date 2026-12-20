@@ -100,7 +100,8 @@ TEST_F(Loads, TheTableIsTheArticles) {
   EXPECT_EQ(value("wall_lath_mortar"), 640);
   EXPECT_EQ(value("wall_komai"), 830);
   EXPECT_EQ(value("live_dwelling_floor"), 1800);
-  EXPECT_EQ(loadTableRows().size(), 25u);
+  EXPECT_EQ(value("live_dwelling_seismic"), 600);  // lane lw1: 令第85条 (一)(は) 地震力を計算する場合
+  EXPECT_EQ(loadTableRows().size(), 26u);
   EXPECT_EQ(loadTableRow("roof_thin_steel")->per, "屋根面");
   EXPECT_NE(loadTableBasis().find("第84条"), std::string::npos);
   EXPECT_NE(loadTableBasis().find("e-Gov"), std::string::npos);

@@ -75,4 +75,21 @@ std::string leanToLoad(const Document& document, const std::optional<std::array<
 // "assumptions": [text], "basis"}.
 std::string floorPostLoads(const Document& document);
 
+// Lane lw1 (docs/lanes/lw1.md): each storey's own weight w (kN) for the earthquake, from the model's parts and the
+// rows / values chosen for them, as 告示1100号 第三 第1項第一号 (令和7年国交告第215号) takes Σwi: 「当該階が地震時に負担する
+// 固定荷重と積載荷重の和」 (the caller adds the storeys above). How the parts are put to the storeys (the reading, said in
+// every result): a roof to the storey it bears on (the highest whose floor is below its plates); a storey's ceiling
+// to it (its floor area); a storey's floor (≥ 2nd) with its 床ばり and the live load of 令第85条 (は) to the storey
+// below; a wall's upper half to its storey and its lower half to the storey below (the 1st storey's lower half to the
+// foundation). Openings are not taken out of the walls. A part whose row is not known is not guessed: the storey is
+// not evaluated and the part is named in `missing`.
+struct SeismicStorey {
+  std::string id, name;
+  double elevation = 0.0;  // mm, the storey's floor level
+  double floorM2 = 0.0;    // its floor area (the ceiling under the storey above, the live load's area)
+};
+// {"storeys": [{"floor", "name", "status": ok | not_evaluated, "w_kn", "parts": [{part, name, unit_n_m2, area_m2, kn,
+// basis}], "missing": [text]}], "how", "not_included", "reading", "basis"}; storeys bottom to top as given.
+std::string seismicStoreyLoads(const Document& document, const std::vector<SeismicStorey>& storeys);
+
 }  // namespace sbr::doc
