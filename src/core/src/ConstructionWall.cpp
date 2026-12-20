@@ -1337,7 +1337,8 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
           if (!model && wind->size() == floors.size()) model = &(*wind)[i].at("wind");
           if (!model || !model->contains(key) || !model->at(key).is_number()) continue;
           const double given = f.at(key).get<double>(), m = model->at(key).get<double>();
-          // as the 見付面積算定図 says it (SheetNotes.cpp): more than 1 m² and a tenth apart
+          // more than 1 m² and a tenth apart (the rough estimate is said here only; the 見付面積算定図 gives the input
+          // once and check_drawing_set compares it with the parts drawn, lane draw6)
           if (std::abs(given - m) > std::max(1.0, 0.1 * given))
             windNotes.push_back({{"floor", id}, {"name", name}, {"key", key}, {"given", given}, {"model", m},
                                {"text", name + " の" + (std::string(key) == "wind_x_m2" ? "X" : "Y") + " 方向の見付面積 " + json(given).dump() +

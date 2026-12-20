@@ -1084,6 +1084,27 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       }
     }
   }
+
+  // ---- 8. the 見付面積算定図's parts against the wall calculation's input (lane draw6, 区切りの点検 C-1) ----
+  // The sheet gives the input (the value the 壁量計算表 uses); its parts drawn summing to another value is a 食い違い between
+  // the sheet's drawing and its value (and the 壁量計算表): told on that sheet, to put right in the input or the shape. A
+  // warning: which is right (the person's own 算定 or the model's shape) is the person's to say.
+  for (const auto& w : set.windAreas) {
+    if (!w.usedM2 || std::llround(*w.usedM2 * 100) == std::llround(w.partsM2 * 100)) continue;
+    std::size_t sheet = DrawingSetFinding::kWholeSet;
+    for (std::size_t i = 0; i < n && sheet == DrawingSetFinding::kWholeSet; ++i)
+      if (base[i] == w.sheet || startsWith(set.names[i], w.sheet)) sheet = i;
+    const auto m2 = [](double v) {
+      char b[32];
+      std::snprintf(b, sizeof b, "%.2f", v);
+      return std::string(b);
+    };
+    add(sheet, "wind_area_differs",
+        "見付面積の入力と図の区画が違う：" + w.storey + "の " + w.direction + " 方向の見付面積は、壁量計算の入力 " + m2(*w.usedM2) +
+            " m²、図の区画の和 " + m2(w.partsM2) + " m²。算定図と壁量計算表が同じ値になるよう、木造の壁量の窓で入力を直すか、"
+            "モデルの形を確かめます。",
+        w.storey + " " + w.direction + " 方向", "昭和56年建設省告示第1100号 第三第1項第二号（見付面積）。見付面積算定図は壁量計算の見付面積の根拠の図");
+  }
   return out;
 }
 

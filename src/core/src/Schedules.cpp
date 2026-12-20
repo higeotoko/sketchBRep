@@ -8936,7 +8936,9 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   struct PlanKept {
     std::vector<Planned> planned;
     std::vector<Cut> cuts;
+    std::vector<DrawingSet::WindArea> windAreas;  // lane draw6
   };
+  std::vector<DrawingSet::WindArea> windAreas;  // lane draw6: the 見付面積算定図's storeys, for check_drawing_set
   draw::memo::Store* const memoStore = draw::memo::current();
   draw::memo::Store* const planStore = planKey && memoStore && memoStore->document == &document ? memoStore : nullptr;
   const draw::keys::Key planMemoKey = planStore ? draw::keys::keyOf("plan", *planKey) : draw::keys::Key();
@@ -8969,6 +8971,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   if (planKept) {
     planned = planKept->planned;
     cuts = planKept->cuts;
+    windAreas = planKept->windAreas;  // lane draw6
   } else {
   // Plans: one per storey (levels at one height are one storey: the "...FL" one).
   std::vector<FloorLevel> levels = document.settings().levels;
@@ -9161,8 +9164,10 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         if (draw::Table statement = energyDesignStatement(document, spec.title.date); !statement.rows.empty())  // lane energyext: 記入日
           planned.push_back({statement.title, std::nullopt, std::move(statement), {}});
       if (which == 7)
-        for (auto& w : windAreaDrawings(document, spec.scale))
+        for (auto& w : windAreaDrawings(document, spec.scale)) {
+          for (const auto& s : w.storeys) windAreas.push_back({w.name, w.direction, s.name, s.partsM2, s.usedM2});  // lane draw6
           planned.push_back({w.name, std::nullopt, std::nullopt, std::move(w.tables), std::move(w.view), spec.scale});
+        }
     };
     if (!tableHasContent(table, which)) {
       sheetNotesAfter();
@@ -9659,7 +9664,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     p.chosenScale = sheetScaleFor(chosenScales, p.scaleKind, p.name, spec.scale, &p.scaleGiven);
     if (std::abs(p.chosenScale - spec.scale) > 1e-9) p.scale = p.chosenScale;
   }
-  if (planStore && !only) planStore->others.put(planMemoKey, std::any(std::make_shared<const PlanKept>(PlanKept{planned, cuts})), planStore->run);
+  if (planStore && !only) planStore->others.put(planMemoKey, std::any(std::make_shared<const PlanKept>(PlanKept{planned, cuts, windAreas})), planStore->run);
   if (memoStore && !only) memoStore->full = true;  // everything kept was asked for: what was not ages
   }  // lane perfdrawings2: planned
   // Lane submitset (SubmissionSet.h): the sheets not attached to the 確認申請 marked, and left out of the application set.
@@ -9724,6 +9729,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     draw::prepareHiddenLines(document, toLay);
   }
   DrawingSet out;
+  out.windAreas = windAreas;  // lane draw6
   std::vector<draw::Sheet> sheets;
   std::vector<std::string> names;
   std::vector<bool> tableOnly;
@@ -10190,6 +10196,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   if (spec.combineViews) {
     DrawingSet merged;
     merged.notes = out.notes;
+    merged.windAreas = out.windAreas;  // lane draw6
     std::size_t single = 0;
     std::vector<bool> singleTable;
     for (std::size_t i = 0; i < names.size();) {

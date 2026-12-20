@@ -684,10 +684,10 @@ std::vector<WindAreaDrawing> windAreaDrawings(const Document& document, double s
       draw::Item cut;
       cut.kind = draw::Item::Kind::Line;
       cut.pen = draw::Pen::HeightReview;  // a dashed coloured line, as a limit drawn on the elevation
+      // lane draw6 (区切りの点検 C-2): its own row in the legend, in its own words (the pen's row says 高さ制限（未確認）)
+      cut.legend = kWindAreaLineLegend;
       cut.points = {gp_Pnt2d(u0, s.cut), gp_Pnt2d(u1, s.cut)};
       view.items.push_back(cut);
-      const auto given = std::string(direction) == "X" ? s.givenX : s.givenY;
-      const auto model = std::string(direction) == "X" ? s.modelX : s.modelY;
       draw::Item label;
       label.kind = draw::Item::Kind::Text;
       label.pen = draw::Pen::Text;
@@ -697,12 +697,9 @@ std::vector<WindAreaDrawing> windAreaDrawings(const Document& document, double s
       label.points = {gp_Pnt2d(u1 + 200, s.cut + 100)};
       label.text = s.name + "の見付面積（FL+1,350 より上）";
       view.items.push_back(label);
-      std::string line = s.name + "：FL+1,350 の線より上の見付面積　壁量計算の入力 " +
-                         (given ? fixed(*given, 2) + " m²" : std::string("未入力")) + "　モデルの形からの概算 " +
-                         (model ? fixed(*model, 2) + " m²" : std::string("―"));
-      if (given && model && std::abs(*given - *model) > std::max(1.0, 0.1 * *given)) line += "（差が大きい：入力を確かめる）";
-      view.calculationNotes.push_back(line);
     }
+    // (lane draw6, 区切りの点検 C-1: the input and the model's rough estimate per storey are no longer written here: the
+    // sheet gives each storey's 見付面積 once, below)
     // Lane draw4 (製図レビュー 3 N-7; 施行規則 第1条の3 表二の求積図「…の求積に必要な…各部分の寸法及び算式」と同じ表し方): the
     // part each storey counts drawn as the 求積図's parts are: from the storey's FL+1,350 line to the next storey's (the top
     // storey's: to the top), each part its width and heights and its code with its area, the formulas in the table beside;
@@ -730,16 +727,27 @@ std::vector<WindAreaDrawing> windAreaDrawings(const Document& document, double s
                                   (k + 1 < storeys.size() ? storeys[k + 1].name + "の FL+1,350 まで" : std::string("上"));
         sums[k] = detail::areaPiecesOf(view, table, loops, std::to_string(k + 1) + "-", range, scale);
       }
+      // Lane draw6 (区切りの点検 C-1): one 見付面積 per storey on paper, the one the wall calculation uses (its input: the
+      // 壁量計算表 reads it); with the parts' sum as its formula when they agree (to the 0.01 m² written), alone when not
+      // (check_drawing_set says they differ: wind_area_differs); the parts' sum when nothing is given.
+      wind.direction = direction;
+      wind.storeys.resize(storeys.size());
       double above = 0.0;
       for (std::size_t k = storeys.size(); k-- > 0;) {
         above += sums[k];
         std::string formula;
         for (std::size_t j = k; j < storeys.size(); ++j) formula += (formula.empty() ? "" : " ＋ ") + std::to_string(j + 1) + "- の合計";
         const auto given = std::string(direction) == "X" ? storeys[k].givenX : storeys[k].givenY;
-        table.rows.push_back({"", storeys[k].name + "の見付面積", formula, fixed(above / 1e6, 2)});
-        std::string note = storeys[k].name + "の見付面積 ＝ " + formula + " ＝ " + fixed(above / 1e6, 2) + " m²（壁量計算の入力 " +
-                           (given ? fixed(*given, 2) + " m²" : std::string("未入力")) + "）";
-        if (given && std::abs(*given - above / 1e6) > std::max(1.0, 0.1 * *given)) note += "　差が大きい：入力か形を確かめる";
+        const double parts = above / 1e6;
+        wind.storeys[k] = {storeys[k].name, parts, given};
+        table.rows.push_back({"", storeys[k].name + "の見付面積", formula, fixed(parts, 2)});
+        std::string note;
+        if (!given)
+          note = storeys[k].name + "の見付面積 ＝ " + formula + " ＝ " + fixed(parts, 2) + " m²（壁量計算の入力は未入力）";
+        else if (std::llround(*given * 100) == std::llround(parts * 100))
+          note = storeys[k].name + "の見付面積 ＝ " + formula + " ＝ " + fixed(*given, 2) + " m²（壁量計算に使った値）";
+        else
+          note = storeys[k].name + "の見付面積 " + fixed(*given, 2) + " m²（壁量計算に使った値）";
         view.calculationNotes.push_back(note);
       }
       view.calculationNotes.push_back("区画（1-1、2-1 …）は各階の FL+1,350 の線から上の外形を、幅・高さの寸法と面積で示す。外形はモデルの見える形を"
@@ -748,8 +756,7 @@ std::vector<WindAreaDrawing> windAreaDrawings(const Document& document, double s
     }
     view.calculationNotes.push_back(std::string(direction) +
                                     " 方向の風を受ける面（" + viewer + "に投影）。各階の床面から 1.35 m 以下の部分を除いた見付面積で、"
-                                    "壁量計算（昭56建告1100号 第三第1項第二号）に使う。概算はモデルの見える形を投影した面積（" +
-                                    assist.value("wind_basis", std::string()) + "）。");
+                                    "壁量計算（昭56建告1100号 第三第1項第二号）に使う。");
     wind.name = spec.title;
     wind.view = std::move(view);
     out.push_back(std::move(wind));

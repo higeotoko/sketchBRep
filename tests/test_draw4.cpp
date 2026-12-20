@@ -264,13 +264,13 @@ TEST_F(Draw4, WindAreaSheetsDrawTheParts) {
       if (i.kind == draw::Item::Kind::Text) code(i.text);
     for (const auto& b : d.view.bracingMarks) code(b.text);
     EXPECT_TRUE(first && second) << d.name;
-    // the storey's sum in the notes: 「1階の見付面積 ＝ 1- の合計 ＋ 2- の合計 ＝ 18.09 m²（壁量計算の入力 20.00 m²）」
+    // the storey's sum of the parts (lane draw6: the sheet writes the input, the sum kept with the drawing)
     bool summed = false;
-    for (const auto& n : d.view.calculationNotes) {
-      if (n.rfind("1階の見付面積 ＝", 0) != 0) continue;
+    for (const auto& s : d.storeys) {
+      if (s.name != "1階") continue;
       summed = true;
-      const auto at = n.rfind("＝ ");
-      const double sum = std::stod(n.substr(at + std::string("＝ ").size()));
+      const double sum = s.partsM2;
+      const std::string n = d.name;
       const double model = assist["wind"][0].value(x ? "wind_x_m2" : "wind_y_m2", 0.0);
       // the outline holds every cell of the estimate and the space under the eaves and verges (the safe side) and a gable's
       // triangle left open in this house
