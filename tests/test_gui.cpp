@@ -15090,7 +15090,10 @@ void GuiPhase1::timberQuantitiesAndFramingExport() {
                              (mark.size() > 1 && mark[0] == 'P' && std::isdigit(static_cast<unsigned char>(mark[1])));
       bool shown = false;
       for (const auto& item : drawing.sheet()->items)
-        if (sheathing ? item.text.rfind("床下地合板：", 0) == 0 : item.text.rfind(mark + " ", 0) == 0) shown = true;
+        // Lane look1: a sheet with more than one note numbers them (「注1　床下地合板：…」).
+        if (sheathing ? (item.text.rfind("床下地合板：", 0) == 0 || (item.text.rfind("注", 0) == 0 && item.text.find("　床下地合板：") != std::string::npos))
+                      : item.text.rfind(mark + " ", 0) == 0)
+          shown = true;
       QVERIFY2(shown, mark.c_str());
       QVERIFY(matchedCsv.contains(mark.c_str()));
     }
