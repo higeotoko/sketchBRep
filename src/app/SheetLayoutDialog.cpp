@@ -232,6 +232,15 @@ class Canvas : public QWidget {
     if (!sheet) return {};
     const QPointF at = toPaper(widget);
     const double s = scaleOfSheet(), reach = std::max(0.6, 4.0 / k());  // 4 pixels round the words at least
+    // Lane draw3fix: the word chosen, when the pointer is on it, before any other word there (two words on one another:
+    // the one taken by its mark or by a click is the one dragged, as a drawing program keeps its choice under the pointer;
+    // before, the smaller of the two was taken: a closet's name under the living room's, since lane draw3 writes the
+    // closets' names in their rooms).
+    if (!selected.empty())
+      for (const draw::Item* i : linesOf(selected)) {
+        const PaperBox b = boxOf(*i, s);
+        if (at.x() >= b.x0 && at.x() <= b.x1 && at.y() >= b.y0 && at.y() <= b.y1) return selected;
+      }
     std::string best;
     double bestArea = 1e300, bestOff = 1e300;
     for (const draw::Item& i : sheet->items) {
