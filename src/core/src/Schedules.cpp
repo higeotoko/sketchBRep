@@ -7512,9 +7512,53 @@ std::vector<VentilationPathRow> ventilationPaths(const Document& document) {
   return out;
 }
 
+// Lane beams3: 横架材の検討表: a row per 横架材 from allBeamChecks (the same values as check_beams), by storey and kind.
+draw::Table beamReviewTable(const Document& document) {
+  draw::Table t;
+  t.title = "横架材の検討表";
+  t.headers = {"階", "種類", "位置 (mm)", "断面 (mm)", "最大の支えの間 (mm)", "荷重 (kN)", "曲げ 応力/許容", "せん断 応力/許容", "たわみ", "判定", "理由・直し方"};
+  const nlohmann::json all = nlohmann::json::parse(allBeamChecks(document), nullptr, false);
+  if (!all.is_object()) return t;
+  const nlohmann::json beams = all.value("beams", nlohmann::json::array());
+  std::vector<const nlohmann::json*> order;
+  for (const auto& b : beams) order.push_back(&b);
+  std::stable_sort(order.begin(), order.end(), [](const nlohmann::json* x, const nlohmann::json* y) {
+    const auto key = [](const nlohmann::json& b) { return std::make_tuple(b.value("storey", std::string()), b.value("name", std::string()), b.value("axis", std::string()), b.value("line_mm", 0.0), b.value("start_mm", 0.0)); };
+    return key(*x) < key(*y);
+  });
+  const auto n1 = [](double v) { return number(v, 2); };
+  for (const nlohmann::json* bp : order) {
+    const nlohmann::json& b = *bp;
+    const std::string status = b.value("status", std::string());
+    const nlohmann::json sec = b.value("section", nlohmann::json::object());
+    const std::string at = std::string(b.value("axis", std::string("x")) == "x" ? "Y " : "X ") + number(b.value("line_mm", 0.0), 0) + "（" +
+                           (b.value("axis", std::string("x")) == "x" ? "X " : "Y ") + number(b.value("start_mm", 0.0), 0) + "〜" + number(b.value("end_mm", 0.0), 0) + "）";
+    std::string span, load, bend, shear, sag, why;
+    if (b.contains("worst_span") && b.at("worst_span").is_object()) {
+      const nlohmann::json w = b.at("worst_span");
+      span = number(w.value("span_mm", 0.0), 0);
+      load = number(w.value("load_kn", 0.0), 2);
+      bend = n1(w.at("bending").value("stress", 0.0)) + "/" + n1(w.at("bending").value("allowable", 0.0));
+      shear = n1(w.at("shear").value("stress", 0.0)) + "/" + n1(w.at("shear").value("allowable", 0.0));
+      if (w.value("deflection_open", false)) sag = "ヤング係数が未入力";
+      else if (w.contains("deflection_ratio") && w.at("deflection_ratio").is_number()) sag = "1/250 の " + number(w.at("deflection_ratio").get<double>() * 100, 0) + "%";
+      else sag = w.value("deflection", std::string()).find("対象外") != std::string::npos ? "対象外" : "検証不要";
+    }
+    if (status == "over") why = b.value("fix", std::string());
+    else if (status == "not_evaluated") why = b.value("reason", std::string());
+    t.rows.push_back({b.value("storey", std::string()), b.value("name", std::string()), at, number(sec.value("width_mm", 0.0), 0) + "×" + number(sec.value("depth_mm", 0.0), 0),
+                      span, load, bend, shear, sag, status == "within" ? "内" : status == "over" ? "超える" : "未評価", why});
+  }
+  t.notes.push_back(all.value("notice", std::string()));
+  for (const auto& a : all.value("assumptions", nlohmann::json::array())) t.notes.push_back(a.get<std::string>());
+  t.notes.push_back(all.value("basis", std::string()));
+  return t;
+}
+
 draw::Table scheduleTable(const Document& document, int which) {
   draw::Table t;
   if (which == 17) return envelopeInputTable(document);   // docs/lanes/energy1.md: 外皮の入力表
+  if (which == 20) return beamReviewTable(document);      // lane beams3: 横架材の検討表 (保存用)
   if (which == 18) return floorAreaClassTable(document);  // docs/lanes/energy1.md: 床面積の区分
   if (which == 19) return envelopePerformanceTable(document);  // docs/lanes/energy2b.md: 外皮の参考計算
   if (which == 16) return ventilationCapacityTable(document);  // A2-6 (docs/lanes/vent3.md): 換気能力の計算書
@@ -9181,7 +9225,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     planned.push_back({e.name, std::nullopt, std::nullopt, {e.table}, std::move(e.view), e.scale});
   // The first planned is the lowest storey's plan.
   if (!enough())
-  for (int which : {0, 1, 2, 3, 4, 6, 14, 16, 7, 12, 13, 15, 8, 9, 11, 17, 18, 19}) {  // docs/lanes/energy1.md: 17・18 after 省エネ仕様  // A2-6: 16 換気能力の計算書 after the ventilation paths  // docs/358: 柱頭柱脚金物算定表 after 存在壁量の算定  // docs/338: the ventilation paths after daylight / ventilation  // docs/332: 耐力壁仕様一覧 and 存在壁量の算定 after the wall quantity  // docs/210: and the energy specification when given  // docs/208: and the wall quantity forms when there is a calculation  // docs/207: and daylight / ventilation when rooms have a kind
+  for (int which : {0, 1, 2, 3, 4, 6, 14, 16, 7, 12, 13, 15, 20, 8, 9, 11, 17, 18, 19}) {  // lane beams3: 20 after the 柱頭柱脚金物算定表  // docs/lanes/energy1.md: 17・18 after 省エネ仕様  // A2-6: 16 換気能力の計算書 after the ventilation paths  // docs/358: 柱頭柱脚金物算定表 after 存在壁量の算定  // docs/338: the ventilation paths after daylight / ventilation  // docs/332: 耐力壁仕様一覧 and 存在壁量の算定 after the wall quantity  // docs/210: and the energy specification when given  // docs/208: and the wall quantity forms when there is a calculation  // docs/207: and daylight / ventilation when rooms have a kind
     // docs/lanes/energy1.md: the envelope's input tables go in the set when the route is 性能基準 (the web programs' inputs).
     if ((which == 17 || which == 18 || which == 19) && envelopeRoute(document) != "performance") continue;  // 19: energy2b
     draw::Table table = scheduleTable(document, which);

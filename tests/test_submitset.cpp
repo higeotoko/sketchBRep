@@ -127,9 +127,11 @@ TEST_F(SubmitSet, ASpecificTimberHousesApplicationLeavesTheFramingOut) {
   const doc::DrawingSet whole = set("all");
   ASSERT_GT(std::count_if(whole.names.begin(), whole.names.end(), framing), 3);
   const doc::DrawingSet unknown = set("submit");
-  EXPECT_EQ(unknown.names.size(), whole.names.size());
+  // Lane beams3: the 横架材の検討表 (a reference check) is the one sheet kept only whatever the input: left out of the application's set.
+  const auto beamTablePages = std::count_if(whole.names.begin(), whole.names.end(), [](const std::string& n) { return n.rfind("横架材の検討表", 0) == 0; });
+  EXPECT_EQ(unknown.names.size() + static_cast<std::size_t>(beamTablePages), whole.names.size());
   EXPECT_TRUE(listSays(unknown, "未入力")) << "the list should say the input is missing";
-  EXPECT_FALSE(listSays(whole, "保存のみ")) << "no 区分 column when nothing is kept only";
+  EXPECT_EQ(listSays(whole, "保存のみ"), beamTablePages > 0) << "the 区分 column only when something is kept only";
 
   ASSERT_TRUE(m.setProjectOutline({{"structural_method", "specification"}, {"structure", "木造"}}));
   const doc::DrawingSet all = set("all");

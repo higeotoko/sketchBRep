@@ -10,7 +10,10 @@
 #include <set>
 #include <tuple>
 
+#include <BRepBuilderAPI_MakeVertex.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
 #include <Bnd_Box.hxx>
+#include <gp_Pnt.hxx>
 #include <nlohmann/json.hpp>
 
 #include "sbr/ConstructionFoundation.h"
@@ -784,6 +787,7 @@ std::string allBeamChecks(const Document& document) {
       "支え：柱・束が梁の下に付く所、下に梁がある所、同じ高さの梁に突き付く端。支えの間ごとに、両端を支えた単純梁として見ます（連続梁の効き・持ち出しは見ない）",
       "床：梁の両側の、同じ向きの隣の梁までの半分ずつを等分布で載せました（床 ＋ 床ばり ＋ 積載。いちばん下の階の床の下には天井が無いので天井は足さない）。吹抜け・階段の所も床として数えます（多め）",
       "屋根：屋根面（勾配なり）を、いちばん近い母屋・棟木・桁が受けると見なしました（屋根 ＋ もや）。天井は、最上階では屋根の下の桁・小屋梁のうちいちばん近い梁が受けると見なしました",
+      "母屋・棟木の端が、隅木・谷木に付く所も支えと見ます（隅木・谷木は見ない。反力は隅木・谷木に渡るだけで、その先は追いません）",
       "柱・束は、受ける梁の反力を足して、足の下の梁に渡します。梁の上の壁は、梁の線の上に立つ壁の全部の高さ（軸組 150 N/㎡ ＋ 両面の仕上げ）、開口の分は引いていません",
       "曲げ σ＝M/Z（Z＝bh²/6）、せん断 τ＝1.5Q/(bh)：長方形の断面の式（材料力学）で、告示・令に式はありません。たわみ（告示第1459号）は床面に用いるはりだけ",
       "梁の端が最後の支えの外へ 1,000 mm まで出ている所（軒の出・ケラバ）は、そこに載る屋根の荷重を端の支えに点の荷重で載せました（持ち出しの曲げは見ない）",
@@ -882,6 +886,18 @@ std::string allBeamChecks(const Document& document) {
                 {"by_storey", json::object()}, {"assumptions", assumptions}, {"basis", timberStrengthBasis()}, {"notice", notice}}.dump();
   }
   // ---- supports
+  // Lane beams3: a 母屋・棟木's end may rest on a hip or valley rafter (a hip roof's purlins end on its hips), which the
+  // frame has no 束 under: the end is a support. The rafters themselves are not checked (the reaction goes to them).
+  struct RafterShape {
+    Box box;
+    TopoDS_Shape shape;
+  };
+  std::vector<RafterShape> hipRafters;
+  for (const auto& o : document.objects()) {
+    const std::string kind = attr(o, document, "kind");
+    if (kind.size() > 7 && kind.compare(kind.size() - 7, 7, "_rafter") == 0)
+      if (const auto b = boxOf(document, o)) hipRafters.push_back({*b, document.worldShape(o)});
+  }
   for (std::size_t i = 0; i < runs.size(); ++i) {
     Run& r = runs[i];
     std::vector<std::tuple<double, int, double, int>> found;  // position, bearer, bearer position, 0 a post / 1 a beam (a post wins at one place)
@@ -917,9 +933,31 @@ std::string allBeamChecks(const Document& document) {
       if (q.line < r.a - 60 || q.line > r.b + 60) continue;
       if (std::abs(q.top - r.bottom) <= 80)  // this run lies on q
         found.emplace_back(q.line, static_cast<int>(j), r.line, 1);
-      else if (std::abs(q.top - r.top) <= 80 && (std::abs(q.line - r.a) <= q.width / 2 + 60 || std::abs(q.line - r.b) <= q.width / 2 + 60))  // butts into q
+      // Lane beams3: where q ends at this run's line too (a corner: each would hold the other up, a loop) only the shorter run
+      // rests on the longer (a balcony's front beam on the tips of the beams that reach out to it; the column is the support
+      // of the corner of two beams as long as each other).
+      else if (std::abs(q.top - r.top) <= 80 && (std::abs(q.line - r.a) <= q.width / 2 + 60 || std::abs(q.line - r.b) <= q.width / 2 + 60) &&
+               (!(std::abs(r.line - q.a) <= r.width / 2 + 60 || std::abs(r.line - q.b) <= r.width / 2 + 60) || r.b - r.a < q.b - q.a - 1))  // butts into q
         found.emplace_back(q.line, static_cast<int>(j), r.line, 1);
     }
+    if ((r.kind == "purlin" || r.kind == "ridge") && !hipRafters.empty())
+      for (const double end : {r.a, r.b}) {
+        bool held = false;
+        for (const auto& [at, bearer, bearerAt, kindOf] : found) held = held || std::abs(at - end) <= 150;
+        if (held) continue;
+        const double zc = (r.top + r.bottom) / 2, px = r.alongX ? end : r.line, py = r.alongX ? r.line : end;
+        for (const auto& h : hipRafters) {
+          if (px < h.box.x0 - 120 || px > h.box.x1 + 120 || py < h.box.y0 - 120 || py > h.box.y1 + 120 || zc < h.box.z0 - 120 || zc > h.box.z1 + 120) continue;
+          try {
+            BRepExtrema_DistShapeShape dist(BRepBuilderAPI_MakeVertex(gp_Pnt(px, py, zc)).Vertex(), h.shape);
+            if (dist.IsDone() && dist.Value() <= std::max(60.0, r.width / 2 + 30)) {
+              found.emplace_back(end, -1, 0.0, 1);
+              break;
+            }
+          } catch (const Standard_Failure&) {
+          }
+        }
+      }
     std::sort(found.begin(), found.end());
     std::vector<bool> fromPost;
     for (const auto& [at, bearer, bearerAt, kindOf] : found) {
@@ -1167,7 +1205,7 @@ std::string allBeamChecks(const Document& document) {
       if (r.depth / L > 1.0 / 12 + 1e-12) w.sagText = "たわみ：D/l ＞ 1/12 なので、告示第1459号 第一 により検証は要りません";
       else if (t.e <= 0) {
         w.sagOpen = true;
-        w.sagText = "たわみ：未評価（D/l ＝ 1/" + num(L / r.depth, 1) + " ≦ 1/12 で検証が要りますが、ヤング係数が入っていません。構造・材料の入力 › 梁の材 に値と出典を入れます）";
+        w.sagText = "たわみ：未評価（D/l ＝ 1/" + num(L / r.depth, 1) + " ≦ 1/12 で検証が要りますが、ヤング係数が入っていません。構造・材料の入力 › 梁の材 の「" + beamRoleName(r.kind == "purlin" || r.kind == "ridge" ? "roof_beam" : r.kind) + "」（なければ「ほかの梁」）の行に、ヤング係数と出典を入れます）";
       } else {
         const double delta = deflection(sag, L, t.e * I), ratio = delta * 2 / L;
         w.sagRatio = ratio * 250;
@@ -1196,7 +1234,8 @@ std::string allBeamChecks(const Document& document) {
       if (z <= r.top + 100) storey = name;
     const std::string kindName = r.kind == "purlin" ? "母屋" : r.kind == "ridge" ? "棟木" : beamRoleName(r.kind);
     const std::string head = kindName + " " + num(r.width, 0) + "×" + num(r.depth, 0);
-    json row = {{"id", r.pieces.front()}, {"beams", r.pieces}, {"kind", r.kind}, {"name", kindName}, {"storey", storey}, {"status", "not_evaluated"},
+    json row = {{"id", r.pieces.front()}, {"beams", r.pieces}, {"kind", r.kind}, {"name", kindName}, {"storey", storey}, {"axis", r.alongX ? "x" : "y"},
+                {"line_mm", std::round(r.line)}, {"start_mm", std::round(r.a)}, {"end_mm", std::round(r.b)}, {"status", "not_evaluated"},
                 {"reason", ""}, {"missing", json::array()}, {"length_mm", std::round(r.b - r.a)}, {"section", {{"width_mm", r.width}, {"depth_mm", r.depth}, {"smallest_of_pieces", r.differ}}},
                 {"spans", json::array()}, {"text", ""}};
     std::string status = "within";
@@ -1232,7 +1271,8 @@ std::string allBeamChecks(const Document& document) {
       else if (!missing.empty() || anyOpen) status = "not_evaluated";
       if (worstRatio >= 0) {
         const Span& w = spans[i][worst];
-        row["worst_span"] = {{"span_mm", std::round(w.L)}, {"bending", {{"stress", std::round(w.sigma * 100) / 100}, {"allowable", std::round(w.fb * 100) / 100}, {"ratio", std::round(w.sigma / w.fb * 100) / 100}}},
+        row["worst_span"] = {{"span_mm", std::round(w.L)}, {"load_kn", std::round(w.columnsN + w.wallsN + w.floorN + w.liveN + w.roofN) / 1000},
+                             {"deflection_ratio", w.sagRatio > 0 ? json(std::round(w.sagRatio * 100) / 100) : json(nullptr)}, {"deflection_open", w.sagOpen}, {"bending", {{"stress", std::round(w.sigma * 100) / 100}, {"allowable", std::round(w.fb * 100) / 100}, {"ratio", std::round(w.sigma / w.fb * 100) / 100}}},
                              {"shear", {{"stress", std::round(w.tau * 100) / 100}, {"allowable", std::round(w.fs * 100) / 100}, {"ratio", std::round(w.tau / w.fs * 100) / 100}}},
                              {"deflection", w.sagText}};
         std::string text = head + "（最大の支えの間 " + num(w.L, 0) + " mm）：曲げ " + num(w.sigma, 2) + (w.sigma <= w.fb ? " ≦ " : " ＞ ") + num(w.fb, 2) + " N/mm²（" +
