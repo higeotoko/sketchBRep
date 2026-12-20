@@ -41,6 +41,14 @@ constexpr double kFoundationRiseMm = 300.0;
 std::vector<FoundationRiseIssue> foundationRiseIssues(const doc::Document& document);
 // The sentence for a person (stage 8, check_drawing_set, the frame's preview), with the source and the way out.
 std::string foundationRiseText(const FoundationRiseIssue& issue);
+// Lane frame5b (N3-02): the walls (a storey high, X・Y direction) that no generated frame has a column, sill or stud near:
+// a wall drawn after the frame was made, or left out of its plan. Only when the document has a generated frame (a model
+// with none is told elsewhere). `beyond` is how far the wall's plan reaches past the frame's members (mm).
+struct WallWithoutFrame {
+  std::string wall, name, frameId, frame;
+  double beyond = 0;
+};
+std::vector<WallWithoutFrame> wallsWithoutFrame(const doc::Document& document);
 // Lane frameinputs (抜-2): the generated frame and the frame keys of the given parts (generated, not hand-edited
 // placements of one frame). Throws a message for the person when a part is not one.
 std::pair<doc::ObjectId, std::vector<std::string>> frameMemberKeys(const doc::Document& document,
