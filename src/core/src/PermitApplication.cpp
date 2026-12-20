@@ -17,6 +17,8 @@
 #include "sbr/doc/FireEnvelope.h"
 #include "sbr/doc/PermitIntake.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/ShadowRegulation.h"
+#include "sbr/doc/SubmissionSet.h"
 #include "sbr/doc/Zoning.h"
 
 namespace sbr::doc {
@@ -81,9 +83,57 @@ std::string number0(double v) {
   return b;
 }
 
+// Lane forms2: 第四面 7 (法第61条) as the fire inputs read: outside a 防火地域・準防火地域 適用を受けない; inside, the building's
+// construction chosen for 令第136条の2 (set_fire_envelope's building: 第一号イ 耐火建築物, 第二号イ 準耐火建築物, 各号ロ by the 号
+// 延焼防止建築物・準延焼防止建築物・その他 — 様式の注意 4⑧), else a building of 第三号・第四号 その他. The code of
+// form_building_article61 and why; "" when the inputs do not say (no 防火地域 given, or a 第一号・第二号 building with no
+// construction chosen).
+std::pair<std::string, std::string> article61Proposal(const Document& document, const std::string& zone) {
+  if (zone.empty()) return {};
+  if (zone != "fire" && zone != "quasi_fire")
+    return {"not_applicable", "計画概要の防火地域「" + projectOutlineText("fire_zone", zone) + "」（防火地域・準防火地域の外）"};
+  const std::string where = zone == "fire" ? "防火地域" : "準防火地域";
+  const FireDistrictClause clause = fireDistrictClause(document);
+  const char* numbers[] = {"", "一", "二", "三", "四"};
+  const std::string item = clause.clause >= 1 && clause.clause <= 4 ? "令第136条の2第" + std::string(numbers[clause.clause]) + "号" : std::string();
+  const FireEnvelope envelope = fireEnvelopeOf(document);
+  if (const FireSpecOption* o = fireSpecOption(envelope.building); o && o->part == "building") {
+    const std::string chosen = where + "・建築物の防火上の構造（" + o->basis + "）";
+    if (o->level == "fr") return {"fireproof", chosen};
+    if (o->level == "qfr") return {"quasi_fireproof", chosen};
+    if (o->level == "time") {
+      if (clause.clause == 1) return {"fire_prevention", chosen + "・" + item + "ロ"};
+      if (clause.clause == 2) return {"quasi_fire_prevention", chosen + "・" + item + "ロ"};
+      if (clause.clause == 3 || clause.clause == 4) return {"other", chosen + "・" + item + "ロ"};
+      return {};
+    }
+  }
+  if (clause.clause == 3 || clause.clause == 4) return {"other", where + "・" + item + "（" + clause.scale + "）"};
+  return {};
+}
+
 }  // namespace
 
-PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea) {
+std::string permitDesignDocumentsProposal(const std::vector<std::string>& sheetNames, const std::string& purpose) {
+  bool design = false, structure = false, equipment = false;
+  const auto has = [](const std::string& name, std::initializer_list<const char*> words) {
+    return std::any_of(words.begin(), words.end(), [&](const char* w) { return name.find(w) != std::string::npos; });
+  };
+  for (const std::string& name : sheetNames) {
+    if (has(name, {"確認申請書", "建築計画概要書", "図面リスト", "表紙"})) continue;
+    if (has(name, {"伏図", "軸組", "基礎", "構造", "壁量", "耐力壁", "N値", "金物", "柱", "梁", "杭", "地盤"})) structure = true;
+    else if (has(name, {"設備", "給排水", "給水", "排水", "配管", "電気", "ガス"})) equipment = true;
+    else design = true;
+  }
+  std::string kinds;
+  for (const auto& [on, word] : {std::pair<bool, const char*>{design, "意匠図"}, {structure, "構造図"}, {equipment, "設備図"}})
+    if (on) kinds += (kinds.empty() ? "" : "・") + std::string(word);
+  return drawingListTitle(purpose == "submit" || purpose == "keep" ? purpose : std::string()) + "に掲げる図書" +
+         (kinds.empty() ? std::string() : "（" + kinds + "）");
+}
+
+PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea, const std::vector<std::string>& sheetNames,
+                                      const std::string& purpose) {
   PermitFormTransfer result;
   const auto outline = projectOutline(document);
   const std::string outlineSource = "計画概要";
@@ -93,6 +143,14 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea) 
   };
   const auto row = [&](const std::string& label, const std::string& value, const std::string& source, const std::string& state,
                        bool only = false) { result.rows.push_back({label, value, source, state, only}); };
+  // Lane forms2: a 案 (the sheets write it with 「（案）」; the Word forms do not) and its row for the person.
+  const auto proposal = [&](const std::string& valueKey, const std::string& value, const std::string& label, const std::string& outlineKey,
+                            const std::string& outlineValue, const std::string& basis, const std::string& shown, bool only = false) {
+    result.proposals.push_back({valueKey, value, label, outlineKey, outlineValue, basis});
+    row(label, shown, basis, "案（未確認）", only);
+    result.rows.back().outlineKey = outlineKey;
+    result.rows.back().outlineValue = outlineValue;
+  };
   const auto field = [&](const std::string& key, const std::string& label, const std::string& value, const std::string& source,
                          bool optional = false) {
     if (!value.empty()) result.values[key] = value;
@@ -233,7 +291,22 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea) 
   verified("building_other", "同一敷地の他の建築物の数（10㎡超）", otherBuildings);
   verified("building_above", "地上階数", above);
   verified("building_below", "地下階数", below);
-  verified("building_height", "最高の高さ", buildingHeight.empty() ? std::string() : buildingHeight + " m");
+  // Lane forms2: the heights the model gives (as the elevations measure them: shadowMeasure, from the 地盤面; the 軒 at the
+  // 軒桁's top, else where the roof bears on the wall) as 案 where the person has given none.
+  const ShadowMeasure measure = shadowMeasure(document);
+  const auto figure = [](double mm) {
+    char b[32];
+    std::snprintf(b, sizeof b, "%.3f", mm / 1000.0);
+    return std::string(b);
+  };
+  std::string proposedHeight;
+  if (buildingHeight.empty() && get("form_building_height").empty() && result.newBuilding && measure.heightMm && *measure.heightMm > 0) {
+    proposedHeight = figure(*measure.heightMm);
+    proposal("building_height", proposedHeight + " m", "最高の高さ", "form_building_height", proposedHeight,
+             "モデル（" + measure.groundName + "から最も高い部分まで）", proposedHeight + " m");
+  } else {
+    verified("building_height", "最高の高さ", buildingHeight.empty() ? std::string() : buildingHeight + " m");
+  }
 
   if (applyArea && buildingDetail) {
     if (!eaves.empty()) result.values["building_eaves"] = eaves + " m";
@@ -420,8 +493,42 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea) 
     }
   }
   const auto eavesInput = get("form_building_eaves");
-  row("最高の軒の高さ", eaves.empty() ? eavesInput : eaves + " m", checked,
-      eaves.empty() ? (eavesInput.empty() ? "要記入" : "入力値を確認") : applyArea && buildingDetail ? "転記" : "候補", true);
+  const std::string heightCap = !buildingHeight.empty() ? buildingHeight : proposedHeight;
+  if (eaves.empty() && eavesInput.empty() && buildingDetail && measure.eaveMm && *measure.eaveMm > 0 &&
+      (heightCap.empty() || *measure.eaveMm <= std::stod(heightCap) * 1000.0 + 0.5)) {
+    const std::string e = figure(*measure.eaveMm);
+    proposal("building_eaves", e + " m", "最高の軒の高さ", "form_building_eaves", e,
+             std::string("モデル（") + measure.groundName + "から" + (eaveBeamTopZ(document) ? "軒桁の上端" : "屋根を支える壁の上端") + "まで）",
+             e + " m", true);
+  } else {
+    row("最高の軒の高さ", eaves.empty() ? eavesInput : eaves + " m", checked,
+        eaves.empty() ? (eavesInput.empty() ? "要記入" : "入力値を確認") : applyArea && buildingDetail ? "転記" : "候補", true);
+  }
+  // Lane forms2: 第二面 3ト・5ト (the 設計図書 of the 代表となる設計者・工事監理者): given, written; else, with the person named,
+  // the drawing list as 案.
+  for (const auto& [role, label] : {std::pair<const char*, const char*>{"designer", "代表設計者・作成又は確認した設計図書"},
+                                    {"supervisor", "代表工事監理者・工事と照合する設計図書"}}) {
+    const std::string key = std::string(role) + "_documents", outlineKey = "form_" + key;
+    const auto given = get(outlineKey);
+    if (!given.empty()) {
+      result.values[key] = given;
+      row(label, given, outlineSource, "転記");
+    } else if (!get(std::string("form_") + role + "_name").empty()) {
+      const std::string text = permitDesignDocumentsProposal(sheetNames, purpose);
+      proposal(key, text, label, outlineKey, text, sheetNames.empty() ? "図面一式の図面リスト" : "図面一式の図面リスト（図面の名前）", text);
+    }
+  }
+  // Lane forms2: 第四面 7 (法第61条): the person's choice, else the 案 of the fire inputs.
+  const auto article61 = get("form_building_article61");
+  if (!article61.empty()) {
+    result.values["check_article61_" + article61] = "1";
+    row("法第61条の規定の適用", projectOutlineText("form_building_article61", article61), outlineSource, "転記", true);
+  } else if (const auto [code, why] = article61Proposal(document, get("fire_zone")); !code.empty()) {
+    proposal("check_article61_" + code, "1", "法第61条の規定の適用", "form_building_article61", code, why,
+             projectOutlineText("form_building_article61", code), true);
+  } else {
+    row("法第61条の規定の適用", {}, "防火の入力", "要選択", true);
+  }
   row("申請日・宛先", get("form_application_date").empty() && get("form_application_to").empty()
                           ? std::string()
                           : get("form_application_to") + " " + japaneseDate(get("form_application_date")),
@@ -437,8 +544,10 @@ namespace {
 enum class Need { Required, IfAny };
 class Face {
  public:
-  Face(std::string title, std::string where, const std::map<std::string, std::string>& values)
-      : where_(std::move(where)), values_(values) {
+  // `proposals`: the 案 by their value's key (lane forms2), written by field() and boxes() only.
+  Face(std::string title, std::string where, const std::map<std::string, std::string>& values,
+       const std::map<std::string, const PermitFormTransfer::Proposal*>* proposals = nullptr)
+      : where_(std::move(where)), values_(values), proposals_(proposals) {
     face_.title = title;
     face_.table.title = std::move(title);
     face_.table.headers = {"欄", "記入"};
@@ -463,6 +572,17 @@ class Face {
     }
     face_.table.rows.push_back({label, written});
   }
+  // Lane forms2: an item of one value by its key: given, written; a 案, written with 「（案）」 and listed apart (not 未入力).
+  void field(const std::string& label, const std::string& key, Need need = Need::Required) {
+    if (has(key)) return item(label, v(key), need);
+    if (const auto* p = proposal(key)) {
+      topLevel(label);
+      face_.table.rows.push_back({label, p->value + kProposedMark});
+      proposed(label, *p, p->value);
+      return;
+    }
+    item(label, {}, need);
+  }
   // Slots: the parts of an item written together (「（一級）建築士（国土交通大臣）登録第12345号」); `filled`: every part given.
   void slots(const std::string& label, const std::string& value, bool filled, bool anyGiven, Need need = Need::Required) {
     topLevel(label);
@@ -480,10 +600,15 @@ class Face {
     std::vector<std::string> marked;
     bool any = false;
     std::size_t length = 0;
+    // Lane forms2: none given, a 案's box marked with 「（案）」 (and listed apart).
+    bool given = false;
+    for (const auto& [key, words] : choices) given |= !key.empty() && has("check_" + key);
     for (const auto& [key, words] : choices) {
-      const bool on = !key.empty() && has("check_" + key);
+      const auto* p = !given && !key.empty() ? proposal("check_" + key) : nullptr;
+      const bool on = !key.empty() && (has("check_" + key) || p);
       any |= on;
-      marked.push_back(std::string(on ? "■" : "□") + words);
+      marked.push_back(std::string(on ? "■" : "□") + words + (p ? kProposedMark : ""));
+      if (p) proposed(label, *p, words);
       length += words.size();
     }
     const std::string unset = !any && need == Need::Required ? "　未入力" : "";
@@ -508,18 +633,30 @@ class Face {
     if (label.rfind(kIndentWord, 0) != 0) section_.clear();
   }
   static constexpr const char* kIndentWord = "　";
-  void missing(const std::string& label) {
+  static constexpr const char* kProposedMark = "（案）";
+  // An item as the lists name it: the face, its heading, the item (「第二面 【1．建築主】 【ニ．住所】」).
+  std::string named(const std::string& label) const {
     auto bare = [](std::string s) {
       while (s.rfind("　", 0) == 0) s.erase(0, std::string("　").size());
       return s;
     };
     const std::string item = bare(label);
     const std::string section = bare(section_);
-    face_.missing.push_back(where_ + " " + (section.empty() || section == item ? item : section + " " + item));
+    return where_ + " " + (section.empty() || section == item ? item : section + " " + item);
+  }
+  void missing(const std::string& label) { face_.missing.push_back(named(label)); }
+  void proposed(const std::string& label, const PermitFormTransfer::Proposal& p, const std::string& written) {
+    face_.proposed.push_back({named(label), written, p.outlineKey, p.outlineValue, p.basis});
+  }
+  const PermitFormTransfer::Proposal* proposal(const std::string& key) const {
+    if (!proposals_) return nullptr;
+    const auto it = proposals_->find(key);
+    return it == proposals_->end() ? nullptr : it->second;
   }
   PermitFormFace face_;
   std::string where_, section_;
   const std::map<std::string, std::string>& values_;
+  const std::map<std::string, const PermitFormTransfer::Proposal*>* proposals_ = nullptr;
 };
 
 constexpr const char* kIndent = "　";
@@ -543,7 +680,7 @@ void architect(Face& f, const std::string& role, int depth, Need need, const cha
   f.item(in(depth, "【ニ．郵便番号】"), v("postcode"), need);
   f.item(in(depth, "【ホ．所在地】"), v("address"), need);
   f.item(in(depth, "【ヘ．電話番号】"), v("phone"), need);
-  if (lastItem) f.item(in(depth, lastItem), {}, need);
+  if (lastItem) f.field(in(depth, lastItem), role + "_documents", need);  // lane forms2: 3ト・5ト
 }
 // An empty block of a 建築士 (「その他の設計者」 ...): its items, left empty (written when there is one).
 void otherArchitect(Face& f, const char* heading, const char* lastItem) {
@@ -675,7 +812,7 @@ void siteAndBuilding(const Document& document, Face& f) {
   f.item(in(1, "【イ．申請に係る建築物の数】"), f.v("building_count"));
   f.item(in(1, "【ロ．同一敷地内の他の建築物の数】"), f.v("building_other"));
   f.head("【13．建築物の高さ等】");
-  f.item(in(1, "【イ．最高の高さ】"), f.v("building_height"));
+  f.field(in(1, "【イ．最高の高さ】"), "building_height");
   f.item(in(1, "【ロ．階数】地上"), f.v("building_above"));
   f.item(in(1, "【ロ．階数】地下"), f.v("building_below"));
   f.item(in(1, "【ハ．構造】"), f.has("structure") ? f.v("structure") + "造" : std::string());
@@ -690,9 +827,12 @@ void siteAndBuilding(const Document& document, Face& f) {
 
 }  // namespace
 
-std::vector<PermitFormFace> permitApplicationFaces(const Document& document) {
-  const PermitFormTransfer t = permitFormTransfer(document, true);
+std::vector<PermitFormFace> permitApplicationFaces(const Document& document, const std::vector<std::string>& sheetNames,
+                                                   const std::string& purpose) {
+  const PermitFormTransfer t = permitFormTransfer(document, true, sheetNames, purpose);
   auto values = t.values;
+  std::map<std::string, const PermitFormTransfer::Proposal*> proposals;  // lane forms2
+  for (const auto& p : t.proposals) proposals[p.valueKey] = &p;
   const auto outline = projectOutline(document);
   const auto given = [&](const char* key) {
     const auto it = outline.find(key);
@@ -702,7 +842,7 @@ std::vector<PermitFormFace> permitApplicationFaces(const Document& document) {
   const std::string a = "確認申請書", s = "建築計画概要書";
   // 第一面
   {
-    Face f(a + "（第一面）", "第一面", values);
+    Face f(a + "（第一面）", "第一面", values, &proposals);
     f.note("建築基準法第6条第1項又は第6条の2第1項の規定による確認を申請します。この申請書及び添付図書に記載の事項は、事実に相違ありません。");
     f.item("建築主事等又は指定確認検査機関", given("form_application_to"));
     f.item("申請の年月日", japaneseDate(given("form_application_date")));
@@ -714,7 +854,7 @@ std::vector<PermitFormFace> permitApplicationFaces(const Document& document) {
   }
   // 第二面
   {
-    Face f(a + "（第二面）", "第二面", values);
+    Face f(a + "（第二面）", "第二面", values, &proposals);
     f.head("建築主等の概要");
     ownersAndArchitects(f, true);
     f.boxes("【7．構造計算適合性判定の申請】", {{"struct_submitted", "申請済"}, {"struct_not_yet", "未申請"}, {"struct_not_required", "申請不要"}});
@@ -725,7 +865,7 @@ std::vector<PermitFormFace> permitApplicationFaces(const Document& document) {
   }
   // 第三面
   {
-    Face f(a + "（第三面）", "第三面", values);
+    Face f(a + "（第三面）", "第三面", values, &proposals);
     f.head("建築物及びその敷地に関する事項");
     siteAndBuilding(document, f);
     f.item("【18．その他必要な事項】", f.v("other_matters"), Need::IfAny);
@@ -734,7 +874,7 @@ std::vector<PermitFormFace> permitApplicationFaces(const Document& document) {
   }
   // 第四面
   {
-    Face f(a + "（第四面）", "第四面", values);
+    Face f(a + "（第四面）", "第四面", values, &proposals);
     f.head("建築物別概要");
     f.item("【1．番号】", f.v("building_count"));
     f.item("【2．用途】", f.has("detail_use_code") ? "（区分 " + f.v("detail_use_code") + "）" + f.v("detail_main_use") : std::string());
@@ -742,7 +882,8 @@ std::vector<PermitFormFace> permitApplicationFaces(const Document& document) {
                                {"detail_work_relocation", "移転"}, {"detail_work_use_change", "用途変更"},
                                {"detail_work_major_repair", "大規模の修繕"}, {"detail_work_major_remodel", "大規模の模様替"}});
     f.item("【4．構造】", f.has("detail_structure") ? f.v("detail_structure") + "造" : std::string());
-    // 5〜7: which applies is the designer's reading of 法第2条第9号の2・第21条・第27条・第61条: not read from the model.
+    // 5・6: which applies is the designer's reading of 法第2条第9号の2・第21条・第27条: not read from the model. 7 (lane forms2):
+    // the person's choice (form_building_article61), else the 案 of the fire inputs.
     f.boxes("【5．主要構造部】",
             {{"", "耐火構造（防火上及び避難上支障がない主要構造部を有しない場合）"}, {"", "耐火構造（防火上及び避難上支障がない主要構造部を有する場合）"},
              {"", "建築基準法施行令第108条の4第1項第1号イ及びロに掲げる基準に適合する構造"}, {"", "準耐火構造"},
@@ -751,16 +892,18 @@ std::vector<PermitFormFace> permitApplicationFaces(const Document& document) {
             {{"", "建築基準法施行令第109条の5第1号に掲げる基準に適合する構造"}, {"", "建築基準法第21条第1項ただし書に該当する建築物"},
              {"", "建築基準法施行令第109条の7第1項第1号に掲げる基準に適合する構造"}, {"", "建築基準法施行令第110条第1号に掲げる基準に適合する構造"},
              {"", "その他"}, {"", "建築基準法第21条又は第27条の規定の適用を受けない"}});
-    f.boxes("【7．建築基準法第61条の規定の適用】", {{"", "耐火建築物"}, {"", "延焼防止建築物"}, {"", "準耐火建築物"}, {"", "準延焼防止建築物"},
-                                                {"", "その他"}, {"", "建築基準法第61条の規定の適用を受けない"}});
+    f.boxes("【7．建築基準法第61条の規定の適用】",
+            {{"article61_fireproof", "耐火建築物"}, {"article61_fire_prevention", "延焼防止建築物"}, {"article61_quasi_fireproof", "準耐火建築物"},
+             {"article61_quasi_fire_prevention", "準延焼防止建築物"}, {"article61_other", "その他"},
+             {"article61_not_applicable", "建築基準法第61条の規定の適用を受けない"}});
     f.head("【8．階数】");
     f.item(in(1, "【イ．地階を除く階数】"), f.v("building_above"));
     f.item(in(1, "【ロ．地階の階数】"), f.v("building_below"));
     f.item(in(1, "【ハ．昇降機塔等の階の数】"), {}, Need::IfAny);
     f.item(in(1, "【ニ．地階の倉庫等の階の数】"), {}, Need::IfAny);
     f.head("【9．高さ】");
-    f.item(in(1, "【イ．最高の高さ】"), f.v("building_height"));
-    f.item(in(1, "【ロ．最高の軒の高さ】"), f.v("building_eaves"));
+    f.field(in(1, "【イ．最高の高さ】"), "building_height");
+    f.field(in(1, "【ロ．最高の軒の高さ】"), "building_eaves");
     // 10: the 設備概要 given in the 計画概要 (給水・給湯・排水・ガス), as the kinds of equipment.
     std::string kinds;
     for (const auto& [key, word] : {std::pair<const char*, const char*>{"supply_water", "給水設備"}, {"supply_hot_water", "給湯設備"},
@@ -804,7 +947,7 @@ std::vector<PermitFormFace> permitApplicationFaces(const Document& document) {
   }
   // 第五面 (one per storey, lowest first: docs/294)
   if (t.storeys.empty()) {
-    Face f(a + "（第五面）", "第五面", values);
+    Face f(a + "（第五面）", "第五面", values, &proposals);
     f.head("建築物の階別概要");
     f.item("【1．番号】", {});
     f.item("【2．階】", {});
@@ -838,13 +981,13 @@ std::vector<PermitFormFace> permitApplicationFaces(const Document& document) {
   }
   // 第六面
   {
-    Face f(a + "（第六面）", "第六面", values);
+    Face f(a + "（第六面）", "第六面", values, &proposals);
     f.head("建築物独立部分別概要");
     f.item(in(1, "【1．番号】"), f.v("building_count"));
     f.item(in(1, "【2．延べ面積】"), f.v("floor_area"));
     f.head(in(1, "【3．建築物の高さ等】"));
-    f.item(in(2, "【イ．最高の高さ】"), f.v("building_height"));
-    f.item(in(2, "【ロ．最高の軒の高さ】"), f.v("building_eaves"));
+    f.field(in(2, "【イ．最高の高さ】"), "building_height");
+    f.field(in(2, "【ロ．最高の軒の高さ】"), "building_eaves");
     f.slots(in(2, "【ハ．階数】"), "地上（" + f.v("building_above") + "）　地下（" + f.v("building_below") + "）",
             f.has("building_above") && f.has("building_below"), f.has("building_above") || f.has("building_below"));
     f.item(in(2, "【ニ．構造】"), f.has("structure") ? f.v("structure") + "造" : std::string());
@@ -866,14 +1009,14 @@ std::vector<PermitFormFace> permitApplicationFaces(const Document& document) {
   }
   // 建築計画概要書 第一面・第二面
   {
-    Face f(s + "（第一面）", "概要書 第一面", values);
+    Face f(s + "（第一面）", "概要書 第一面", values, &proposals);
     f.head("建築主等の概要");
     ownersAndArchitects(f, false);
     f.item("【7．備考】", {}, Need::IfAny);
     out.push_back(f.done());
   }
   {
-    Face f(s + "（第二面）", "概要書 第二面", values);
+    Face f(s + "（第二面）", "概要書 第二面", values, &proposals);
     f.head("建築物及びその敷地に関する事項");
     siteAndBuilding(document, f);
     f.boxes("【18．建築基準法第12条第1項の規定による調査の要否】", {{"", "要"}, {"", "否"}});

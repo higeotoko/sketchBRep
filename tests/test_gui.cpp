@@ -271,6 +271,7 @@ class GuiPhase1 : public QObject {
   void fireCompartmentReviewAssociatesTheDoorAndEquipment();
   void areaEvidenceShowsFloorAndBuildingSheets();
   void permitWordFormsTransferAndEmbedDrawings();
+  void permitWordFormsConfirmProposals();  // lane forms2
   void permitSubmissionReviewFindsModelAndFileCandidates();
   void permitWorkflowAppliesDaylightFactors();
   void permitWorkflowMarksStagesAndAsksAgain();
@@ -2503,6 +2504,63 @@ void GuiPhase1::permitWordFormsTransferAndEmbedDrawings() {
   });
   action->trigger();
   QVERIFY(previewed);
+}
+
+// Lane forms2 (docs/lanes/forms2.md): the 申請書の書式 lists the 案 (the model's 最高の高さ, the 法第61条 of the fire inputs, the
+// 設計図書 of the drawing list) as 案（未確認）; 選んだ案を確定 writes the row chosen only, 案をすべて確定 the rest, each one undo step,
+// and the rows are then 転記.
+void GuiPhase1::permitWordFormsConfirmProposals() {
+  Fixture f;
+  QVERIFY(f.setUp());
+  auto& modeler = f.window.modeler();
+  using Json = nlohmann::json;
+  QVERIFY(modeler.setProjectOutline({{"work_kind", "new"}, {"fire_zone", "article22"}, {"form_designer_name", "試験 設計子"}}));
+  QVERIFY(modeler.setLevels({{"", "1FL", 0}}));
+  api::CommandApi api(modeler);
+  const auto wall = Json::parse(api.execute(Json{{"command", "create_wall"},
+      {"args", {{"points", {{0, 0}, {6000, 0}}}, {"thickness", 160}, {"height", 2900}}}}.dump()));
+  QVERIFY(wall["ok"].get<bool>());
+  auto* action = f.window.findChild<QAction*>(QStringLiteral("permitWordForms"));
+  QVERIFY(action);
+  QString failed = QStringLiteral("no dialog");
+  QTimer::singleShot(0, [&] {
+    auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    if (!dialog) return;
+    auto* table = dialog->findChild<QTableWidget*>(QStringLiteral("permitWordTransfer"));
+    auto* one = dialog->findChild<QPushButton*>(QStringLiteral("permitWordConfirmProposal"));
+    auto* all = dialog->findChild<QPushButton*>(QStringLiteral("permitWordConfirmAllProposals"));
+    const auto proposals = [&] { return table->findItems(QStringLiteral("案（未確認）"), Qt::MatchExactly).size(); };
+    if (!table || !one || !all) failed = QStringLiteral("no table or buttons");
+    else if (proposals() < 3) failed = QStringLiteral("案 rows: %1").arg(proposals());
+    else if (!all->isEnabled() || one->isEnabled()) failed = QStringLiteral("buttons before a row is chosen");
+    else {
+      const auto article61 = table->findItems(QStringLiteral("法第61条の規定の適用"), Qt::MatchExactly);
+      if (article61.isEmpty()) failed = QStringLiteral("no 法第61条 row");
+      else {
+        table->selectRow(article61.front()->row());
+        const bool chosen = one->isEnabled();
+        one->click();
+        const auto outline = doc::projectOutline(modeler.document());
+        const bool onlyIt = outline.count("form_building_article61") && outline.at("form_building_article61") == "not_applicable" &&
+                            !outline.count("form_building_height");
+        all->click();
+        const auto after = doc::projectOutline(modeler.document());
+        if (!chosen || !onlyIt) failed = QStringLiteral("選んだ案を確定");
+        else if (!after.count("form_building_height") || after.at("form_building_height") != "2.900" ||
+                 !after.count("form_designer_documents"))
+          failed = QStringLiteral("案をすべて確定");
+        else if (proposals() != 0 || all->isEnabled()) failed = QStringLiteral("rows after confirming: %1").arg(proposals());
+        else failed.clear();
+      }
+    }
+    dialog->reject();
+  });
+  action->trigger();
+  QVERIFY2(failed.isEmpty(), qPrintable(failed));
+  QVERIFY(modeler.undo());  // 案をすべて確定: one step
+  const auto undone = doc::projectOutline(modeler.document());
+  QVERIFY(!undone.count("form_building_height"));
+  QVERIFY(undone.count("form_building_article61"));
 }
 
 void GuiPhase1::areaEvidenceShowsFloorAndBuildingSheets() {

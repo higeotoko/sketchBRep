@@ -1784,7 +1784,13 @@ void MainWindow::buildMenus() {
       ->setObjectName(QStringLiteral("districtPlanAction"));
   // docs/214: the project's items that are not in the model, for the project outline.
   site->addAction(tr("確認申請のWord様式..."), this, [this] {
-    showPermitForms(modeler_.document(), this, [this] { showProjectOutlineDialog(); });
+    showPermitForms(modeler_.document(), this, [this] { showProjectOutlineDialog(); },
+                    [this](const std::map<std::string, std::string>& items) {  // lane forms2: 案を確定
+                      if (!report(modeler_.setProjectOutline(items))) return false;
+                      setStatus(tr("申請書の案を %1 個確定しました（Ctrl+Z で戻せます）").arg(items.size()));
+                      refreshPanels();
+                      return true;
+                    });
   })->setObjectName(QStringLiteral("permitWordForms"));
   site->addAction(tr("提出図書を照合..."), this, &MainWindow::showPermitSubmission)  // docs/391: the region's forms
       ->setObjectName(QStringLiteral("permitSubmissionAction"));

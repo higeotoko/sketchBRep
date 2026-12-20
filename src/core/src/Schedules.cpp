@@ -5574,6 +5574,8 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
       {"form_designer_postcode", "郵便番号", "例：231-0005", {}, true},
       {"form_designer_address", "所在地", "事務所に属していないときは本人の住所", {}, true},
       {"form_designer_phone", "電話番号", "様式に記載する連絡先", {}, true},
+      // Lane forms2: 第二面 3ト (the 図面一式 writes the drawing list's 案 until it is given here).
+      {"form_designer_documents", "作成又は確認した設計図書", "例：図面リスト（提出用）に掲げる図書（第二面 3ト）", {}, true},
       {"form_supervisor_name", "氏名", "代表工事監理者の氏名", {}, true},
       {"form_supervisor_grade", "建築士の資格", "資格証の区分", {{"first", "一級"}, {"second", "二級"}, {"wood", "木造"}}, true},
       {"form_supervisor_authority", "建築士の登録先", "様式の括弧に入る登録先", {}, true},
@@ -5585,6 +5587,7 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
       {"form_supervisor_postcode", "郵便番号", "例：231-0005", {}, true},
       {"form_supervisor_address", "所在地", "事務所に属していないときは本人の住所", {}, true},
       {"form_supervisor_phone", "電話番号", "様式に記載する連絡先", {}, true},
+      {"form_supervisor_documents", "工事と照合する設計図書", "例：図面リスト（提出用）に掲げる図書（第二面 5ト）", {}, true},
       {"form_contractor_name", "氏名・名称", "代表工事施工者の氏名・名称", {}, true},
       {"form_contractor_office", "営業所名", "代表工事施工者の営業所", {}, true},
       {"form_contractor_postcode", "郵便番号", "例：231-0005", {}, true},
@@ -5595,6 +5598,11 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
       {"form_building_other", "同一敷地の他の建築物の数", "他の建築物なしは 0", {}, true},
       {"form_building_height", "建築物の最高の高さ（m）", "地盤面と算定対象を確認した値", {}, true},
       {"form_building_eaves", "最高の軒の高さ（m）", "地盤面と算定対象を確認した値", {}, true},
+      // Lane forms2: 第四面 7 (様式の注意 4⑧: 延焼防止建築物 = 令第136条の2第1号ロ, 準延焼防止建築物 = 同条第2号ロ). The person's
+      // reading of 法第61条; until given, the 図面一式 writes the 案 of the fire inputs.
+      {"form_building_article61", "建築基準法第61条の規定の適用", "（第四面 7）",
+       {{"fireproof", "耐火建築物"}, {"fire_prevention", "延焼防止建築物"}, {"quasi_fireproof", "準耐火建築物"},
+        {"quasi_fire_prevention", "準延焼防止建築物"}, {"other", "その他"}, {"not_applicable", "適用を受けない"}}, true},
       {"form_building_ratio_site", "算定に使う敷地面積（㎡）", "法令上算入する敷地面積。両方の率で同じ面積を使う場合", {}, true},
       {"form_building_ratio_coverage", "建蔽率の基礎となる建築面積（㎡）", "特例軒等の取扱いを確認した値", {}, true},
       {"form_building_ratio_floor", "容積率の基礎となる延べ面積（㎡）", "不算入部分を控除した確認済みの値", {}, true},
@@ -8910,6 +8918,69 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     // Lane submitset: a sheet that goes only into the kept set (not attached to the 確認申請), and why.
     bool keepOnly = false;
     std::string keepBasis;
+    // Lane forms2: a drawing put on the same sheet before this one, at its own scale (the 概要書 第三面's 付近見取図 with
+    // its 配置図).
+    std::optional<draw::View> companion;
+    double companionScale = 0.0;
+  };
+  // Lane forms2: the companion drawing and this sheet's drawing, each laid out as a picture (its north mark beside it), put
+  // side by side (or one above the other) on the sheet; the companion's lines brought to this sheet's scale (its words keep
+  // their size on paper, its caption its own scale). When the two do not fit the paper: this drawing alone (`fitted` false:
+  // the set puts the companion on the next sheet).
+  const auto withCompanion = [&](const draw::View& view, const std::vector<draw::Table>& beside, const std::optional<draw::View>& companion,
+                                 double companionScale, const draw::SheetSpec& at, Result<draw::Sheet> alone,
+                                 bool* fitted = nullptr) -> Result<draw::Sheet> {
+    if (fitted) *fitted = true;
+    if (!companion || !(companionScale > 0) || !alone) return alone;
+    draw::SheetSpec bare = at;
+    bare.frame = false;
+    bare.paper = "auto";
+    bare.north = true;
+    bare.compactDiagram = true;
+    // The drawing as the face asks (第三号様式 注意 2②: 縮尺・方位・敷地境界線・建築物の位置・道路の位置及び幅員): its notes and
+    // tables are the full drawing's sheet (例題H: the 配置図's 30 lines of notes took the sheet's right side).
+    draw::View plain = view;
+    plain.calculationNotes = {"線の種類と注記は図面一式の配置図のとおり"};
+    plain.siteGroundTable.reset();
+    const auto drawing = draw::layoutSheetWithTables(plain, {}, bare);
+    if (!drawing) return alone;
+    draw::SheetSpec both = at;
+    both.north = false;
+    // The map at its own scale, else at the next usual ones (two steps at most: the 付近見取図's scale is written with it),
+    // as long as the two do not fit the paper (例題H: 1:2500 and its 配置図 at 1:100 ran off the A3).
+    std::vector<double> scales{companionScale};
+    for (const double s : {1500.0, 2000.0, 2500.0, 3000.0, 5000.0, 7500.0, 10000.0, 15000.0, 20000.0, 25000.0})
+      if (s > companionScale + 0.5 && scales.size() < 3) scales.push_back(s);
+    // The map's own notes but the 出典 and the words that it was added to (地理院タイルの利用規約: the two kept on every map;
+    // where to move it, its centre and the 測量成果 note are on the 付近見取図's sheet).
+    draw::View mapView = *companion;
+    if (mapView.calculationNotes.size() > 2) mapView.calculationNotes.resize(2);
+    for (const double mapScale : scales) {
+      draw::SheetSpec mapSpec = bare;
+      mapSpec.scale = mapScale;
+      const auto mapLaid = draw::layoutSheetWithTables(mapView, {}, mapSpec);
+      if (!mapLaid) return alone;
+      draw::Sheet map = *mapLaid;
+      const double k = at.scale / mapScale;
+      for (draw::Item& i : map.items) {
+        for (gp_Pnt2d& q : i.points) q.SetCoord(q.X() * k, q.Y() * k);
+        for (auto& hole : i.holes)
+          for (gp_Pnt2d& q : hole) q.SetCoord(q.X() * k, q.Y() * k);
+        i.centre.SetCoord(i.centre.X() * k, i.centre.Y() * k);
+        i.radius *= k;
+        i.labelAnchor.SetCoord(i.labelAnchor.X() * k, i.labelAnchor.Y() * k);
+      }
+      auto laid = draw::combineSheets({map, *drawing}, both, std::nullopt);
+      if (laid && !laid->overflows) {
+        char words[160];
+        std::snprintf(words, sizeof words, "%s は 1:%.0f、配置図は 1:%.0f", companion->spec.title.c_str(), mapScale, at.scale);
+        draw::Sheet sheet = *laid;
+        sheet.notes.push_back(words);
+        return sheet;
+      }
+    }
+    if (fitted) *fitted = false;
+    return alone;
   };
   // Lane draftfix (A-1): the sheets of the road slant put apart from their elevations start with this.
   static const std::string kSlantSheet = "道路斜線の検討図";
@@ -9806,11 +9877,22 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   // the 概要書's 第三面 is the 配置図. The whole set (all) stays as it was.
   if (spec.purpose == "submit" || spec.purpose == "keep") {
     std::vector<Planned> forms;
-    for (PermitFormFace& face : permitApplicationFaces(document)) forms.push_back(Planned{face.title, std::nullopt, std::move(face.table), {}});
+    // Lane forms2: the sheets' names for the 設計図書 of 第二面 3ト・5ト (their 案).
+    std::vector<std::string> sheetNames;
+    for (const Planned& q : planned) sheetNames.push_back(q.name);
+    for (PermitFormFace& face : permitApplicationFaces(document, sheetNames, spec.purpose))
+      forms.push_back(Planned{face.title, std::nullopt, std::move(face.table), {}});
     if (document.settings().siteBoundary) {
       auto site = draw::sitePlanView();
       site.title = kPermitSummaryThirdFace;
-      forms.push_back(Planned{site.title, site, std::nullopt, {}});
+      Planned third{site.title, site, std::nullopt, {}};
+      // Lane forms2 (第三号様式 第三面: 付近見取図 above, 配置図 below): the vicinity map with it, when its place is given.
+      if (const auto map = vicinityMapOf(document)) {
+        double scale = 0.0;
+        third.companion = vicinityView(document, *map, spec.vicinity, scale);
+        third.companionScale = scale;
+      }
+      forms.push_back(std::move(third));
     }
     planned.insert(planned.begin(), std::make_move_iterator(forms.begin()), std::make_move_iterator(forms.end()));
   }
@@ -10045,6 +10127,18 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
           }
         if (told) laid = draw::layoutSheetWithTables(*named, planned[pi].beside, sheetSpec);
       }
+      // Lane forms2: the 付近見取図 beside it, else (例題H: the 配置図's words take most of the A3) on a sheet of its own after it.
+      bool fitted = true;
+      laid = withCompanion(*named, planned[pi].beside, p.companion, p.companionScale, sheetSpec, std::move(laid), &fitted);
+      if (!fitted && p.companion) {
+        Planned map{planned[pi].name.substr(0, planned[pi].name.rfind("）")) + "・" + p.companion->spec.title + "）", std::nullopt,
+                    std::nullopt, {}, *p.companion, p.companionScale};
+        map.made->spec.title = map.name;
+        planned[pi].companion.reset();
+        planned[pi].companionScale = 0.0;
+        planned.insert(planned.begin() + static_cast<std::ptrdiff_t>(pi) + 1, std::move(map));
+        if (only && !planKept) onlyApartNames.insert(planned[pi + 1].name);
+      }
     } else if (p.table) {
       if (!fixedPaper) sheetSpec.paper = "auto";
       laid = draw::tableSheet(*p.table, sheetSpec);
@@ -10241,6 +10335,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
           if (!plans.empty()) named.spec.title += "（切る位置：" + plans + "）";
         }
         laid = draw::layoutSheetWithTables(named, p->beside, sheetSpec);
+        laid = withCompanion(named, p->beside, p->companion, p->companionScale, sheetSpec, std::move(laid));  // lane forms2
       } else {
         laid = Result<draw::Sheet>::failure(view.error());
       }

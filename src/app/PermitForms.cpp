@@ -276,6 +276,7 @@ QByteArray documentBytes(bool summary, const QMap<QString, QString>& values, con
 struct TransferRow {
   QString label, value, source, state;
   bool applicationOnly = false;
+  QString outlineKey, outlineValue;  // lane forms2: a 案's row: the project outline's field and value that confirm it
 };
 struct Transfer {
   QMap<QString, QString> values;
@@ -292,7 +293,8 @@ Transfer collect(const doc::Document& document, bool applyArea) {
   for (const auto& [key, value] : t.values) result.values.insert(QString::fromStdString(key), QString::fromStdString(value));
   for (const auto& r : t.rows)
     result.rows.push_back({QString::fromStdString(r.label), QString::fromStdString(r.value), QString::fromStdString(r.source),
-                           QString::fromStdString(r.state), r.applicationOnly});
+                           QString::fromStdString(r.state), r.applicationOnly, QString::fromStdString(r.outlineKey),
+                           QString::fromStdString(r.outlineValue)});
   result.newBuilding = t.newBuilding;
   for (const auto& storey : t.storeys) {
     QMap<QString, QString> m;
@@ -402,7 +404,8 @@ QByteArray buildAgreementForm(const doc::Document& document, QStringList* unfill
   return zip(entries);
 }
 
-void showPermitForms(const doc::Document& document, QWidget* parent, const std::function<void()>& editOutline) {
+void showPermitForms(const doc::Document& document, QWidget* parent, const std::function<void()>& editOutline,
+                     const std::function<bool(const std::map<std::string, std::string>&)>& confirm) {
   QDialog dialog(parent);
   dialog.setWindowTitle(tr("確認申請のWord様式"));
   dialog.resize(890, 620);
@@ -455,6 +458,8 @@ void showPermitForms(const doc::Document& document, QWidget* parent, const std::
       for (int col = 0; col < 4; ++col) {
         auto* item = new QTableWidgetItem(values[col]);
         item->setToolTip(values[col]);
+        // Lane forms2: a 案's row keeps the outline's field and value that confirm it.
+        if (!row.outlineKey.isEmpty()) item->setData(Qt::UserRole, QStringList{row.outlineKey, row.outlineValue});
         table->setItem(index, col, item);
       }
     };
@@ -485,13 +490,48 @@ void showPermitForms(const doc::Document& document, QWidget* parent, const std::
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Close);
   auto* edit = buttons->addButton(tr("転記元の項目を編集…"), QDialogButtonBox::ActionRole);
   edit->setObjectName(QStringLiteral("permitWordEditOutline"));
-  QObject::connect(edit, &QPushButton::clicked, &dialog, [&] {
-    editOutline();
+  const auto reload = [&] {
     transfer = collect(document, quantities->isChecked());
     quantities->setEnabled(transfer.newBuilding);
     if (!transfer.newBuilding) quantities->setChecked(false);
     refresh();
+  };
+  QObject::connect(edit, &QPushButton::clicked, &dialog, [&] {
+    editOutline();
+    reload();
   });
+  // Lane forms2 (docs/lanes/forms2.md): a 案 (状態「案（未確認）」: the model's heights, the drawing list, 法第61条 from the fire
+  // inputs) becomes the person's value with one click: the row chosen, or every 案 shown; written to the project outline in
+  // one undo step (Ctrl+Z), the same as editing the items.
+  auto* confirmRow = buttons->addButton(tr("選んだ案を確定"), QDialogButtonBox::ActionRole);
+  confirmRow->setObjectName(QStringLiteral("permitWordConfirmProposal"));
+  auto* confirmAll = buttons->addButton(tr("案をすべて確定"), QDialogButtonBox::ActionRole);
+  confirmAll->setObjectName(QStringLiteral("permitWordConfirmAllProposals"));
+  const auto proposalsOf = [table](bool selectedOnly) {
+    std::map<std::string, std::string> items;
+    for (int r = 0; r < table->rowCount(); ++r) {
+      auto* item = table->item(r, 0);
+      if (!item || (selectedOnly && !item->isSelected())) continue;
+      const QStringList pair = item->data(Qt::UserRole).toStringList();
+      if (pair.size() == 2) items[pair[0].toStdString()] = pair[1].toStdString();
+    }
+    return items;
+  };
+  const auto updateConfirm = [&] {
+    confirmRow->setEnabled(static_cast<bool>(confirm) && !proposalsOf(true).empty());
+    confirmAll->setEnabled(static_cast<bool>(confirm) && !proposalsOf(false).empty());
+  };
+  QObject::connect(table, &QTableWidget::itemSelectionChanged, &dialog, updateConfirm);
+  QObject::connect(table->model(), &QAbstractItemModel::rowsInserted, &dialog, updateConfirm);
+  QObject::connect(table->model(), &QAbstractItemModel::rowsRemoved, &dialog, updateConfirm);
+  for (auto* button : {confirmRow, confirmAll})
+    QObject::connect(button, &QPushButton::clicked, &dialog, [&, button] {
+      const auto items = proposalsOf(button == confirmRow);
+      if (items.empty() || !confirm || !confirm(items)) return;
+      reload();
+      updateConfirm();
+    });
+  updateConfirm();
   buttons->button(QDialogButtonBox::Save)->setText(tr("Wordで書き出す…"));
   buttons->button(QDialogButtonBox::Close)->setText(tr("閉じる"));
   layout->addWidget(buttons);
