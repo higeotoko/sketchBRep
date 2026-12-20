@@ -96,6 +96,34 @@ TEST_F(Draw5, ASecondRoadUnderFourMetresTakesItsSetbackOffTheSite) {
   EXPECT_TRUE(has("1.892"));
 }
 
+// The 2 m taken is said where the setback was taken off (the 求積図 and the 計画概要): the 6 m district's 3 m and the
+// one-sided setback are for the 特定行政庁 to confirm (法第42条第2項); not said when nothing was taken off.
+TEST_F(Draw5, TheTwoMetresTakenAreSaidToBeConfirmed) {
+  const auto noted = [&](bool expected) {
+    const std::string words = "後退距離は 2 m で計算";
+    std::string outline;
+    for (const auto& r : scheduleTable(m.document(), 10).rows)
+      if (!r.empty() && r.front() == "敷地面積") outline = r.back();
+    EXPECT_EQ(outline.find(words) != std::string::npos, expected) << outline;
+    EXPECT_EQ(outline.find("法第42条第2項") != std::string::npos, expected) << outline;
+    const auto set = drawingSet(m.document(), DrawingSetSpec{});
+    ASSERT_TRUE(set) << set.error();
+    std::size_t i = 0;
+    while (i < set->names.size() && set->names[i].find("敷地面積求積図") == std::string::npos) ++i;
+    ASSERT_LT(i, set->names.size());
+    // the note's words on the sheet (a long note may be broken into lines: its first words)
+    const bool onSheet = std::any_of(set->sheets[i].items.begin(), set->sheets[i].items.end(), [&](const draw::Item& it) {
+      return it.kind == draw::Item::Kind::Text && it.text.find(words) != std::string::npos;
+    });
+    EXPECT_EQ(onSheet, expected);
+  };
+  house(3.6);
+  noted(true);
+  ok("set_site_road", {{"start", {-2000, -3000, 0}}, {"end", {7460, -3000, 0}}, {"kind", "法42条2項道路（確認用）"}, {"width_m", 4.0},
+                       {"frontage_m", 9.46}, {"source", "確認用"}});
+  noted(false);
+}
+
 TEST_F(Draw5, ASecondRoadGivenAsSetBackIsNotTakenOffAgain) {
   house(4.0);
   EXPECT_NEAR(siteArea(), kOutline, 1e-3);

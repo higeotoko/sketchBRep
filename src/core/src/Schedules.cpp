@@ -7599,7 +7599,8 @@ draw::Table scheduleTable(const Document& document, int which) {
       t.rows.push_back({"敷地面積", permitArea(document, geometry->areaMm2),
                         geometry->setbackMm2 > 0
                             ? "指定した敷地境界の輪郭の面積 " + number(geometry->outlineAreaMm2 / 1e6, 3) + " m² から、法42条2項道路の道路後退線と道路の間 " +
-                                  number(geometry->setbackMm2 / 1e6, 3) + " m² を除いた面積（令第2条第1項第1号ただし書）。確認資料 " + site->source
+                                  number(geometry->setbackMm2 / 1e6, 3) + " m² を除いた面積（令第2条第1項第1号ただし書）。" + kSecondRoadSetbackNote +
+                                  "。確認資料 " + site->source
                             : "指定した敷地境界の輪郭の面積。確認資料 " + site->source});
     } else {
       t.rows.push_back({"敷地面積", missing, "敷地境界を登録します"});

@@ -520,6 +520,7 @@ std::vector<AreaEvidencePage> areaEvidencePages(const Document& document, const 
         auto& table = page.tables.front();
         areaParts(page.view, table, face, "S", "敷地", true, scale);
         roadSetbacks(page.view, table, document, *boundary, scale);  // lane draw4 (E-6)
+        if (boundary->setbackMm2 > 0) table.notes.push_back(std::string(kSecondRoadSetbackNote) + "。");  // lane draw5
         table.notes.push_back("登録した敷地境界の輪郭（確認資料：" + site->source + "）から求めた値。測量図の求積と照合する。");
         table.notes.push_back("曲線の境界は頂点を結んだ折れ線として扱う。算式の寸法は mm、面積表示は丸めています。合計の（　）は申請書・計画概要に書く値（小数第3位以下を切り捨て）。");
         paginate(page, {"", "敷地面積 合計", "S の合計", sqm(boundary->areaMm2) + "（" + permitArea(document, boundary->areaMm2, false) + "）"});
