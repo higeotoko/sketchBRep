@@ -450,13 +450,12 @@ std::string upperColumnBeamChecks(const Document& document) {
     const std::string key = "roof:" + (o ? attr(*o, document, "roof_type") : std::string());
     const LoadValue roofing = loadValueFor(document, key);
     const auto [purlins, widest] = roofPurlinSupports(document, roof);
-    // Lane loads1: the table's purlin rows stop at 4 m. A longer span is READ as the last row (the 4 m row), told in the
-    // assumptions (the purlin's own weight is the small part of a roof's load; the span itself is NOB-02's to judge).
-    const LoadRow* purlin = purlins == 0 ? nullptr : loadTableRow(widest <= 2000 + 1 ? "purlin_2m" : "purlin_4m");
-    if (purlins > 0 && widest > 4000 + 1)
-      purlinReadings.push_back("屋根「" + roof.name + "」のもや：支点間が " + num(widest, 0) + " mm で、令第84条の表（4 m 以下まで）に行が無いので、4 m 以下の行（100 N/㎡）で読み替えました（要確認。支点間を 4 m 以下にするか、もやの重さを実況で入れます）");
+    // The table's purlin rows stop at 4 m: a longer span has no row and the roof is not evaluated (lane loads1 read it as
+    // the 4 m row; Owner 2026-12-21 (docs/406 その 13): 「読み替えはやめて未評価に戻して」).
+    const LoadRow* purlin = purlins == 0 ? nullptr : loadTableRow(widest <= 2000 + 1 ? "purlin_2m" : widest <= 4000 + 1 ? "purlin_4m" : "");
     std::string lack;
     if (!roofing.known) lack = "屋根「" + roof.name + "」の重さ：" + loadPartLabel(key) + " に当たる令第84条の行が決まっていません";
+    else if (purlins > 0 && !purlin) lack = "屋根「" + roof.name + "」のもや：支点間の距離が " + num(widest, 0) + " mm で、令第84条の表（4 m 以下まで）に行がありません";
     double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
     for (const auto& plane : roof.planes)
       for (const auto& face : plane.faces)
@@ -993,9 +992,9 @@ std::string allBeamChecks(const Document& document) {
     const std::string key = "roof:" + (o ? attr(*o, document, "roof_type") : std::string());
     const LoadValue roofing = loadValueFor(document, key);
     const auto [purlins, widest] = roofPurlinSupports(document, roof);
-    const LoadRow* purlin = purlins == 0 ? nullptr : loadTableRow(widest <= 2000 + 1 ? "purlin_2m" : "purlin_4m");
-    if (purlins > 0 && widest > 4000 + 1)
-      purlinReadings.push_back("屋根「" + roof.name + "」のもや：支点間が " + num(widest, 0) + " mm で、令第84条の表（4 m 以下まで）に行が無いので、4 m 以下の行（100 N/㎡）で読み替えました（要確認）");
+    // A purlin span over 4 m has no row in the table: not evaluated (Owner 2026-12-21 (docs/406 その 13): 「読み替えはやめて未評価に戻して」).
+    const LoadRow* purlin = purlins == 0 ? nullptr : loadTableRow(widest <= 2000 + 1 ? "purlin_2m" : widest <= 4000 + 1 ? "purlin_4m" : "");
+    const bool purlinUnknown = purlins > 0 && !purlin;
     std::vector<int> carriers, ceilers;
     for (std::size_t i = 0; i < runs.size(); ++i) {
       const Run& r = runs[i];
@@ -1031,6 +1030,7 @@ std::string allBeamChecks(const Document& document) {
         if (const int c = nearest(carriers); c >= 0) {
           Run& r = runs[static_cast<std::size_t>(c)];
           if (!roofing.known) roofMissing[static_cast<std::size_t>(c)] = "屋根「" + roof.name + "」の重さ：" + loadPartLabel(key) + " に当たる令第84条の行が決まっていません";
+          else if (purlinUnknown) roofMissing[static_cast<std::size_t>(c)] = "屋根「" + roof.name + "」のもや：支点間の距離が " + num(widest, 0) + " mm で、令第84条の表（4 m 以下まで）に行がありません";
           else {
             const double n = surface * (roofing.value + (purlin ? purlin->value : 0));
             r.roofLoad.emplace_back(std::clamp(r.alongX ? x : y, r.a, r.b) - r.a, n);

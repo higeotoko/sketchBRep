@@ -1,7 +1,6 @@
-// Lane loads1 (docs/lanes/loads1.md): the loads of the parts the 令第84条 table does not name (化粧スレート・サイディング・
-// せっこうボード・天井) are READ as the nearest row, so that the reference check of the beams that carry an upper storey's
-// column does not stop at 「未評価」 for want of a row. A reading is shown as one (from: reading), is replaced by what the
-// person chooses, and is told in the check's assumptions.
+// Lane loads1 (docs/lanes/loads1.md) and the owner's decision of 2026-12-21 (docs/406 その 13: 「読み替えはやめて未評価に戻して」):
+// the parts the 令第84条 table does not name (化粧スレート・サイディング・せっこうボード・天井) are NOT read as another row. The beam
+// stays 「未評価」 with the missing row named, and is worked out once the person picks a row or gives a value with its source.
 #include <gtest/gtest.h>
 
 #include <nlohmann/json.hpp>
@@ -72,24 +71,21 @@ struct Loads1 : testing::Test {
 };
 }  // namespace
 
-TEST_F(Loads1, ARoofTheTableDoesNotNameIsReadAsTheNearestRowAndToldSoAndTheBeamIsWorkedOut) {
+TEST_F(Loads1, ARoofTheTableDoesNotNameIsNotReadAsAnotherRowAndTheBeamStaysUnevaluatedNamingIt) {
   frame("slate");
-  // before this lane the beam stayed 「未評価」: no row for 化粧スレート and no row for the ceiling
   const json all = beams();
   ASSERT_EQ(all.at("beams").size(), 1u) << all.dump().substr(0, 600);
   const json b = all.at("beams")[0];
-  EXPECT_NE(b.at("status"), "not_evaluated") << b.at("reason");
-  EXPECT_EQ(all.at("counts").at("not_evaluated"), 0);
-  // shown as a reading, not as the table's own word
+  EXPECT_EQ(b.at("status"), "not_evaluated") << b.dump().substr(0, 600);
+  EXPECT_NE(b.at("reason").get<std::string>().find("屋根"), std::string::npos) << b.at("reason");
   const json roof = part("roof:slate"), ceiling = part("ceiling");
-  EXPECT_EQ(roof.at("from"), "reading");
-  EXPECT_EQ(roof.at("choice").at("row"), "roof_thick_slate");
-  EXPECT_EQ(roof.at("n_m2"), 440);
-  EXPECT_EQ(ceiling.at("from"), "reading");
-  EXPECT_NE(roof.at("text").get<std::string>().find("読み替え"), std::string::npos);
-  bool told = false;
-  for (const auto& a : all.at("assumptions")) told = told || a.get<std::string>().find("読み替え") != std::string::npos;
-  EXPECT_TRUE(told) << all.at("assumptions").dump();
+  EXPECT_EQ(roof.at("from"), "none");
+  EXPECT_TRUE(roof.at("n_m2").is_null());
+  EXPECT_EQ(ceiling.at("from"), "none");
+  for (const auto& a : all.at("assumptions")) EXPECT_EQ(a.get<std::string>().find("読み替え"), std::string::npos) << a;
+  // the person's row and value: worked out
+  ok("set_load_inputs", {{"parts", {{"roof:slate", {{"n_m2", 250}, {"source", "製品のカタログ（例）"}}}, {"ceiling", {{"row", "ceiling_board"}}}}}});
+  EXPECT_NE(beams().at("beams")[0].at("status"), "not_evaluated");
 }
 
 TEST_F(Loads1, WhatThePersonChoosesReplacesTheReadingAndAKnownRowIsNotAReading) {
@@ -104,13 +100,13 @@ TEST_F(Loads1, WhatThePersonChoosesReplacesTheReadingAndAKnownRowIsNotAReading) 
   EXPECT_EQ(part("roof:metal_standing_seam").at("from"), "default");
 }
 
-TEST_F(Loads1, AWallTypeTheTableDoesNotNameIsReadForTheBeamsWallToo) {
+TEST_F(Loads1, AWallTypeTheTableDoesNotNameIsNotReadEither) {
   ok("create_wall", {{"points", json::array({{0, 0}, {4000, 0}})}, {"type", "exterior_siding"}, {"base", 0}, {"height", 2700}});
   ok("create_wall", {{"points", json::array({{0, 2000}, {4000, 2000}})}, {"type", "interior_board"}, {"base", 0}, {"height", 2700}});
-  EXPECT_EQ(part("wall_out:exterior_siding").at("from"), "reading");
-  EXPECT_EQ(part("wall_in:exterior_siding").at("from"), "reading");
-  EXPECT_EQ(part("wall_out:interior_board").at("n_m2"), 100);
-  EXPECT_EQ(part("wall_in:interior_board").at("n_m2"), 100);
+  EXPECT_EQ(part("wall_out:exterior_siding").at("from"), "none");
+  EXPECT_EQ(part("wall_in:exterior_siding").at("from"), "none");
+  EXPECT_TRUE(part("wall_out:interior_board").at("n_m2").is_null());
+  EXPECT_TRUE(part("wall_in:interior_board").at("n_m2").is_null());
   // a lath-mortar wall keeps the table's own row outside
   ok("create_wall", {{"points", json::array({{0, 4000}, {4000, 4000}})}, {"type", "exterior_lath_mortar"}, {"base", 0}, {"height", 2700}});
   EXPECT_EQ(part("wall_out:exterior_lath_mortar").at("from"), "default");
@@ -126,13 +122,14 @@ TEST_F(Loads1, ARoofWithNoRowToReadStaysUnevaluatedAndIsNamed) {
   EXPECT_EQ(b.at("status"), "not_evaluated");
   EXPECT_NE(b.at("reason").get<std::string>().find("屋根"), std::string::npos) << b.at("reason");
   // given by the person: worked out
-  ok("set_load_inputs", {{"parts", {{"roof:", {{"n_m2", 260}, {"source", "製品のカタログ（例）"}}}}}});
+  ok("set_load_inputs", {{"parts", {{"roof:", {{"n_m2", 260}, {"source", "製品のカタログ（例）"}}}, {"ceiling", {{"row", "ceiling_board"}}}}}});
   EXPECT_NE(beams().at("beams")[0].at("status"), "not_evaluated");
 }
 
 // An NG ends with a way out: the depth that would carry it, a shorter span or a stronger timber.
 TEST_F(Loads1, ABeamThatIsOverEndsWithAWayOut) {
   frame("slate", 150);
+  ok("set_load_inputs", {{"parts", {{"roof:slate", {{"n_m2", 250}, {"source", "製品のカタログ（例）"}}}, {"ceiling", {{"row", "ceiling_board"}}}}}});
   const json b = beams().at("beams")[0];
   ASSERT_EQ(b.at("status"), "over") << b.dump().substr(0, 800);
   ASSERT_TRUE(b.contains("fix")) << b.dump().substr(0, 800);

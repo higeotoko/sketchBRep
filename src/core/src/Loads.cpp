@@ -50,8 +50,8 @@ std::string groupOf(const std::string& key) {
 //   person's to change).
 // - ラスモルタル: 鉄網モルタル塗.
 // - the floor's live load: 令第85条 (一)(い).
-// Nothing else is taken for granted here. (化粧スレート, サイディング, せっこうボード and the ceiling have no row of their own: they are READ as
-// the nearest row by readingRow() below, shown as a reading.)
+// Nothing else is taken for granted here. (化粧スレート, サイディング, せっこうボード and the ceiling have no row of their own: they stay
+// 未評価, see readingRow() below.)
 std::string defaultRow(const std::string& key) {
   if (key == "roof:clay_tile") return "roof_tile";
   if (key == "roof:metal_standing_seam" || key == "roof:metal_horizontal") return "roof_thin_steel";
@@ -59,10 +59,8 @@ std::string defaultRow(const std::string& key) {
   if (key == "floor_live") return "live_dwelling_floor";
   return "";
 }
-// Lane loads1 (owner 2026-12-21「おまかせで進めて」: no 横架材 left 未評価 for want of a row): a part whose material the table
-// does not name by itself is READ as the row of the table whose words are nearest to it, so that the check can run.
-// It is shown as a reading (読み替え・要確認), never as the table's own word, can be changed on the screen and by
-// set_load_inputs, and every result made with one says so. The values are the table's (令第84条) and nothing else.
+// Lane loads1 had READ a part whose material the table does not name by itself as the row whose words are nearest to it
+// (the owner stopped it on 2026-12-21, see readingRow). What it had read, for the record:
 // - 化粧スレート葺き: no row of its own; the table's 「厚形スレートぶき」 (the row with スレート in its name; thicker, so the
 //   heavier reading).
 // - 窯業系・金属サイディング（外壁の外側）、石膏ボード（壁の内側・内壁）: 「下見板張、羽目板張又は繊維板張」 (a board-like finish).
@@ -70,17 +68,10 @@ std::string defaultRow(const std::string& key) {
 struct Reading {
   std::string row, note;
 };
-std::optional<Reading> readingRow(const std::string& key) {
-  if (key == "roof:slate")
-    return Reading{"roof_thick_slate", "化粧スレートの行は表に無いので、名に「スレート」が付く「厚形スレートぶき」で読みました（化粧スレートは薄いので重めの読みです）。製品の重さが分かれば値と出典を入れて置き換えます"};
-  const std::string board = "板・ボード系の仕上げを「下見板張、羽目板張又は繊維板張」の行で読みました。塗り壁・タイルなどの時は行を選び、製品の重さが分かれば値と出典を入れます";
-  if (key == "wall_out:exterior_siding" || key == "wall_out:exterior_metal")
-    return Reading{"wall_board", "サイディングを" + board};
-  if (key == "wall_out:interior_board" || key == "wall_in:interior_board" || key == "wall_in:exterior_siding" ||
-      key == "wall_in:exterior_metal" || key == "wall_in:exterior_lath_mortar" || key == "wall_in:exterior_lath_mortar_direct")
-    return Reading{"wall_board", "石膏ボードを" + board};
-  if (key == "ceiling")
-    return Reading{"ceiling_board", "板状の天井（せっこうボード張など）を「繊維板張、打上げ板張、合板張又は金属板張」の行で読みました。しっくい・モルタル塗りなどの時は行を選びます"};
+std::optional<Reading> readingRow(const std::string&) {
+  // Owner 2026-12-21 (docs/406 その 13): 「読み替えはやめて未評価に戻して」. A part the table does not name by itself
+  // (化粧スレート・サイディング・せっこうボード・板状の天井) is not read as another row: it stays 未評価 with the missing row named,
+  // until a person picks a row or enters a value with its source. (Lane loads1 had read them as the nearest row.)
   return std::nullopt;
 }
 std::string defaultNote(const std::string& key) {

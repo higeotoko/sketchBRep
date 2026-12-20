@@ -248,8 +248,8 @@ TEST_F(BeamCheck, DeepBeamsNeedNoDeflectionCheckAndWallsAreCounted) {
   // A wall on the beam's line from x 0 to 6000, 2600 high: ラスモルタル 640 outside; its inside has no row: said.
   ok("create_wall", {{"points", json::array({{0, 0}, {6000, 0}})}, {"type", "exterior_lath_mortar"}, {"height", 2600}, {"base", 3000}});
   b = beamOf(beams(), rim[0]);
-  // lane loads1: its inside is read as 繊維板張 (100) like the table's board row, so the beam is worked out with the wall
-  EXPECT_EQ(b.at("status"), "within") << b.dump();
+  EXPECT_EQ(b.at("status"), "not_evaluated");
+  EXPECT_NE(b.at("reason").get<std::string>().find("梁の上の壁の重さ"), std::string::npos) << b.dump();
   const json parts = ok("load_inputs").at("parts");
   json given = {{"ceiling", {{"row", "ceiling_board"}}}};
   for (const auto& p : parts)
