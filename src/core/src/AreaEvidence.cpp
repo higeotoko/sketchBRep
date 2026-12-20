@@ -6,6 +6,7 @@
 #include <numeric>
 #include <string>
 
+#include <BRep_Builder.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -18,6 +19,8 @@
 #include <Standard_Failure.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
+#include <cstdlib>
 
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Operations.h"
@@ -151,36 +154,112 @@ void outline(draw::View& view, const Loop& points, draw::Pen pen) {
 }
 
 // Lane draftfix2 (製図レビュー A-9, 製図の慣行 of a 求積図): the part's code with its area (F1 41.405 m²), so the drawing
-// is read against the table without it; and the factors of its formula drawn as dimensions inside the part (its width
-// along its lower side, its height at its left side, and at its right side when the part is a trapezoid), written as the
-// formula writes them. A part too small for them (under 12 mm on paper either way) has its code and area only.
-void mark(draw::View& view, const Cell& cell, const std::string& code, double scale) {
+// is read against the table without it; and the factors of its formula drawn as dimensions (its width along its lower
+// side, its height at its left side, and at its right side when the part is a trapezoid), written as the formula writes
+// them.
+// Lane draw4 (製図レビュー 3 S-12・N-10; 施行規則 第1条の3 表二 床面積求積図・建築面積求積図・敷地面積求積図「…の求積に必要な
+// …各部分の寸法及び算式」): one rule for every part, however small:
+// - its dimensions always: inside it (4 mm in) along a side when the part is wide enough there for the dimension and its
+//   value (below); else outside it, on the side away from the drawing's middle (`middle`: the outside of the parts, where the other parts
+//   are not), so a narrow part (an eaves strip E1 2,275 × 910) has its 2,275 and its 910 too.
+// - its code and area inside it: looked for clear (off the dimensions, the lines) within the part's own box, else the
+//   code over the area as two lines in its middle (a part 2,275 wide at 1:100); only a part too small for those has them
+//   on a leader (the margin's column, the sheet's one rule for words with no place).
+//   Before, a part under 3.4 m wide at 1:100 had them on a leader to wherever was clear first, often in the next part.
+void mark(draw::View& view, const Cell& cell, const std::string& code, double scale, const gp_Pnt2d& middle) {
   const std::string words = code + " " + sqm(cell.area()) + " m²";
   const double wordsW = (0.6 * static_cast<double>(code.size()) + 6.0 * 0.6 + 2.0) * 2.5 + 2.0;  // paper mm, roughly
-  constexpr double kDimIn = 4.0, kRoom = 12.0;  // paper mm
-  const bool dimensioned = cell.width() >= kRoom * scale && std::min(cell.height0(), cell.height1()) >= kRoom * scale;
-  if (dimensioned) {
-    const double base = std::max(cell.lower0, cell.lower1);
-    view.dimensions.push_back({gp_Pnt2d(cell.x0, base), gp_Pnt2d(cell.x1, base), gp_Vec2d(0, kDimIn * scale), mm(cell.width())});
-    view.dimensions.push_back({gp_Pnt2d(cell.x0, cell.lower0), gp_Pnt2d(cell.x0, cell.upper0), gp_Vec2d(kDimIn * scale, 0), mm(cell.height0())});
-    if (std::abs(cell.height0() - cell.height1()) > kTol)
-      view.dimensions.push_back({gp_Pnt2d(cell.x1, cell.lower1), gp_Pnt2d(cell.x1, cell.upper1), gp_Vec2d(-kDimIn * scale, 0), mm(cell.height1())});
+  constexpr double kDimIn = 4.0, kRoom = 12.0, kBand = kDimIn + 3.5;  // paper mm
+  const double low = std::min(cell.height0(), cell.height1());
+  // Lane draw4: a dimension inside a part only where its value stands between its own ends (a value wider than its line is
+  // written past an end, onto the next part's dimensions: 例題G's 450 and 365, 937.75); a side's height inside where the
+  // part holds its band (4 mm in and its value, 8.5 mm: a canopy 937.75 wide at 1:100).
+  const double valueWidth = 0.6 * 2.5 * static_cast<double>(mm(cell.width()).size());  // paper mm, roughly
+  const bool heightInside = cell.width() >= (kBand + 1.0) * scale;
+  // the width's value in the middle of its line, clear of the heights' bands at both sides when they are inside
+  const bool widthInside = low >= kRoom * scale && cell.width() >= ((heightInside ? 2 * kBand : 3.0) + valueWidth) * scale;
+  const bool trapezoid = std::abs(cell.height0() - cell.height1()) > kTol;
+  const gp_Pnt2d c = cell.center();
+  {
+    // The width: along the lower side inside, else along the side away from the middle (its lower or its upper).
+    const bool under = c.Y() <= middle.Y();
+    if (widthInside || under) {
+      const double base = widthInside ? std::max(cell.lower0, cell.lower1) : std::min(cell.lower0, cell.lower1);
+      view.dimensions.push_back({gp_Pnt2d(cell.x0, base), gp_Pnt2d(cell.x1, base), gp_Vec2d(0, (widthInside ? 1 : -1) * kDimIn * scale), mm(cell.width())});
+    } else {
+      const double top = std::max(cell.upper0, cell.upper1);
+      view.dimensions.push_back({gp_Pnt2d(cell.x0, top), gp_Pnt2d(cell.x1, top), gp_Vec2d(0, kDimIn * scale), mm(cell.width())});
+    }
   }
-  // In the middle only when it is clear of the dimensions inside the part (their lines 4 mm in, their values beside them);
-  // else placed where clear, on a leader to the middle.
-  const double aside = dimensioned ? 2 * (kDimIn + 3.5) : 0.0;
-  if (cell.width() < (wordsW + aside) * scale || std::min(cell.height0(), cell.height1()) < (3.5 + aside) * scale) {
-    view.bracingMarks.push_back({cell.center(), words, 2.5});
+  // A side's height inside (4 mm in) when the part is wide enough and the side tall enough for its value to stand clear
+  // over the width's line (twice the room: lane draw4, a 1,205 side at 1:100 had its value on the width's line); else
+  // outside on its own side. A rectangle's one height: its left side's, or the side away from the middle when outside.
+  const auto inside = [&](double h) { return heightInside && h >= 2 * kRoom * scale; };
+  const auto side = [&](bool right) {
+    const double x = right ? cell.x1 : cell.x0, lo = right ? cell.lower1 : cell.lower0, hi = right ? cell.upper1 : cell.upper0;
+    const double dir = (inside(hi - lo) ? 1.0 : -1.0) * (right ? -1.0 : 1.0);
+    view.dimensions.push_back({gp_Pnt2d(x, lo), gp_Pnt2d(x, hi), gp_Vec2d(dir * kDimIn * scale, 0), mm(hi - lo)});
+  };
+  const bool leftInside = inside(cell.height0()), rightInside = inside(cell.height1());
+  if (trapezoid) {
+    side(false);
+    side(true);
+  } else {
+    side(!(leftInside || c.X() <= middle.X()));
+  }
+  // The words: in the middle when clear of the dimensions inside the part with room to spare (as before); else inside the
+  // part where clear; else on a leader.
+  const double aside = (widthInside || heightInside) ? 2 * kBand : 0.0;
+  if (cell.width() >= (wordsW + aside) * scale && low >= (3.5 + aside) * scale) {
+    draw::Item label;
+    label.kind = draw::Item::Kind::Text;
+    label.pen = draw::Pen::Text;
+    label.points = {c};
+    label.text = words;
+    label.height = 2.5;
+    label.hAlign = label.vAlign = 1;
+    view.items.push_back(std::move(label));
     return;
   }
-  draw::Item label;
-  label.kind = draw::Item::Kind::Text;
-  label.pen = draw::Pen::Text;
-  label.points = {cell.center()};
-  label.text = words;
-  label.height = 2.5;
-  label.hAlign = label.vAlign = 1;
-  view.items.push_back(std::move(label));
+  // The part's own box as the words may stand in it: off the bands of the dimensions drawn inside it.
+  const double x0 = cell.x0 + (leftInside ? kBand * scale : 0.0), x1 = cell.x1 - (trapezoid && rightInside ? kBand * scale : 0.0);
+  const double y0 = std::max(cell.lower0, cell.lower1) + (widthInside ? kBand * scale : 0.0), y1 = std::min(cell.upper0, cell.upper1);
+  draw::View::BracingMark m{c, words, 2.5};
+  if (x1 - x0 >= (wordsW + 1.0) * scale && y1 - y0 >= 3.5 * scale) {
+    m.within = true;
+    m.lo = gp_Pnt2d(x0, y0);
+    m.hi = gp_Pnt2d(x1, y1);
+    m.at = gp_Pnt2d((x0 + x1) / 2, (y0 + y1) / 2);
+    view.bracingMarks.push_back(m);
+    return;
+  }
+  // Too narrow for one line: the code over the area, two lines in the middle of the box (as a 求積図 writes a narrow part).
+  const std::string area = sqm(cell.area()) + " m²";
+  const auto width = [](const std::string& s) {  // paper mm at 2.5: ASCII and Latin (²) 0.6 of the height, the others 1.0
+    double w = 0;
+    for (std::size_t i = 0; i < s.size();) {
+      const unsigned char ch = static_cast<unsigned char>(s[i]);
+      const std::size_t n = ch >= 0xF0 ? 4 : ch >= 0xE0 ? 3 : ch >= 0xC0 ? 2 : 1;
+      w += (n <= 2 ? 0.6 : 1.0) * 2.5;
+      i += n;
+    }
+    return w;
+  };
+  if (x1 - x0 >= (std::max(width(code), width(area)) + 1.5) * scale && y1 - y0 >= (2 * 2.5 + 2.0) * scale) {
+    const gp_Pnt2d mid((x0 + x1) / 2, (y0 + y1) / 2);
+    for (const auto& [words2, dy] : {std::pair{code, 1.75}, std::pair{area, -1.75}}) {
+      draw::Item label;
+      label.kind = draw::Item::Kind::Text;
+      label.pen = draw::Pen::Text;
+      label.points = {gp_Pnt2d(mid.X(), mid.Y() + dy * scale)};
+      label.text = words2;
+      label.height = 2.5;
+      label.hAlign = label.vAlign = 1;
+      view.items.push_back(std::move(label));
+    }
+    return;
+  }
+  view.bracingMarks.push_back(m);
 }
 
 void areaParts(draw::View& view, draw::Table& formulas, const TopoDS_Shape& shape, const std::string& prefix,
@@ -191,6 +270,21 @@ void areaParts(draw::View& view, draw::Table& formulas, const TopoDS_Shape& shap
   Footprint plan;
   try { plan = footprint(shape); } catch (const Standard_Failure&) {}
   const auto cells = dimensionedCells(plan, exact);
+  // Lane draw4: the middle of the page's parts (those drawn already and these), the side a small part's dimensions keep
+  // away from.
+  gp_Pnt2d middle;
+  {
+    double lo[2] = {1e300, 1e300}, hi[2] = {-1e300, -1e300};
+    const auto take = [&](const gp_Pnt2d& p) {
+      lo[0] = std::min(lo[0], p.X()); lo[1] = std::min(lo[1], p.Y()); hi[0] = std::max(hi[0], p.X()); hi[1] = std::max(hi[1], p.Y());
+    };
+    for (const draw::Item& i : view.items)
+      if (i.kind == draw::Item::Kind::Polyline || i.kind == draw::Item::Kind::Fill)
+        for (const gp_Pnt2d& p : i.points) take(p);
+    for (const auto& polygon : plan.faces)
+      for (const gp_Pnt2d& p : polygon.outer) take(p);
+    if (lo[0] <= hi[0]) middle = gp_Pnt2d((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2);
+  }
   for (const auto& polygon : plan.faces) {
     if (counted && shade) {
       draw::Item fill;
@@ -215,10 +309,114 @@ void areaParts(draw::View& view, draw::Table& formulas, const TopoDS_Shape& shap
     const auto code = prefix + std::to_string(i + 1);
     outline(view, {{c.x0, c.lower0}, {c.x1, c.lower1}, {c.x1, c.upper1}, {c.x0, c.upper0}},
             counted ? draw::Pen::Visible : draw::Pen::Hidden);
-    mark(view, c, code, scale);
+    mark(view, c, code, scale, middle);
     const std::string height = std::abs(c.height0() - c.height1()) <= kTol ? mm(c.height0())
         : "(" + mm(c.height0()) + " + " + mm(c.height1()) + ") ÷ 2";
     formulas.rows.push_back({code, description, mm(c.width()) + " × " + height, sqm(c.area())});
+  }
+}
+
+// Lane draw4 (製図レビュー 3 E-6, mockreview E-6; 令第2条第1項第1号 ただし書「法第四十二条第二項…の規定によつて道路の境界線と
+// みなされる線と道との間の部分の敷地は、算入しない」, 施行規則 第1条の3 表二 敷地面積求積図「敷地面積の求積に必要な敷地の各
+// 部分の寸法及び算式」): on the 敷地面積求積図, each 法42条2項 road's centre line (道路中心線) and the setback line 2 m from
+// it on the site's side (道路後退線, the line the site is measured to), with the 2,000 from the centre line, so the
+// drawing shows that the part between the setback line and the road is not counted:
+// - the road as given after the setback (its width 4 m or more: the site's edge is the setback line): the centre line
+//   2,000 out from the edge, the edge written as the setback line;
+// - the road given as it is now (under 4 m): the setback line inside the site and the part beyond it (後退部分) drawn
+//   with its area and the words that it is not counted; the site's outline as given still holds it, which the notes say
+//   (the outline is to be given to the setback line; the area is not cut here, so the area table and this sheet agree).
+// Other roads (法42条1項) are as given (their edge is the boundary). The one-sided setback (a cliff or river opposite: 4 m
+// from the far side) and 法42条3項・5項 are not known from the input: told, not drawn.
+void roadSetbacks(draw::View& view, draw::Table& table, const Document& document, const SiteBoundaryGeometry& boundary, double scale) {
+  const auto line = [&](draw::Pen pen, const gp_Pnt2d& a, const gp_Pnt2d& b) {
+    draw::Item item;
+    item.kind = draw::Item::Kind::Line;
+    item.pen = pen;
+    item.points = {a, b};
+    view.items.push_back(std::move(item));
+  };
+  gp_XY centre(0, 0);
+  for (const gp_Pnt& v : boundary.vertices) centre += gp_XY(v.X(), v.Y());
+  centre /= static_cast<double>(boundary.vertices.size());
+  for (const SiteRoadEdge& on : document.siteRoadEdges(boundary)) {
+    const SiteRoad& road = *on.road;
+    const bool second = road.kind.find("2項") != std::string::npos;
+    if (!second) {
+      if (road.kind.find("3項") != std::string::npos || road.kind.find("5項") != std::string::npos)
+        table.notes.push_back(road.kind + "：みなし境界線の位置は入力から分からないので、後退部分は描いていない（令第2条第1項第1号ただし書は要確認）。");
+      continue;
+    }
+    if (road.widthMm <= 0) {
+      table.notes.push_back(road.kind + "：幅員が未入力のため、道路中心線・道路後退線は描いていない。");
+      continue;
+    }
+    const gp_Pnt2d a(on.edge[0].X(), on.edge[0].Y()), b(on.edge[1].X(), on.edge[1].Y());
+    gp_Vec2d along(a, b);
+    if (along.Magnitude() < 1.0) continue;
+    along.Normalize();
+    gp_Vec2d out(-along.Y(), along.X());
+    const gp_Pnt2d mid((a.XY() + b.XY()) / 2);
+    if (gp_Vec2d(gp_Pnt2d(centre), mid).Dot(out) < 0) out.Reverse();
+    const auto at = [&](const gp_Pnt2d& p, double across, double past) { return p.Translated(out * across + along * past); };
+    const double length = a.Distance(b);
+    // The centre line along the site's edge (as long as the edge: the sheet's width is the drawing's and its formulas').
+    line(draw::Pen::Grid, at(a, road.widthMm / 2, 0), at(b, road.widthMm / 2, 0));
+    draw::Item centreWords;
+    centreWords.kind = draw::Item::Kind::Text;
+    centreWords.pen = draw::Pen::Text;
+    centreWords.text = "道路中心線";
+    centreWords.height = 2.5;
+    centreWords.hAlign = 1;
+    centreWords.vAlign = 0;
+    {
+      double angle = std::atan2(along.Y(), along.X());
+      if (angle > std::acos(-1.0) / 2 + 1e-9) angle -= std::acos(-1.0);
+      if (angle < -std::acos(-1.0) / 2 + 1e-9) angle += std::acos(-1.0);
+      centreWords.angle = angle;
+    }
+    centreWords.points = {at(mid, road.widthMm / 2 + 1.0 * scale, length / 4)};
+    view.items.push_back(centreWords);
+    const double across = std::min(0.0, road.widthMm / 2 - 2000.0);  // the setback line from the edge (negative: inside the site)
+    const double dimAt = -length / 4;
+    view.dimensions.push_back({at(mid, road.widthMm / 2, dimAt), at(mid, across, dimAt), gp_Vec2d(along * (6.0 * scale)), "2,000"});
+    draw::Item setbackWords = centreWords;
+    setbackWords.vAlign = 2;
+    setbackWords.text = across < -1.0 ? "道路後退線" : "道路後退線（＝敷地の道路側境界）";
+    setbackWords.points = {at(mid, across - 1.0 * scale, length / 4)};
+    view.items.push_back(setbackWords);
+    if (across < -1.0) {
+      // The part beyond the setback line: the site's polygon on the road's side of it.
+      std::vector<gp_Pnt2d> poly;
+      for (const gp_Pnt& v : boundary.vertices) poly.emplace_back(v.X(), v.Y());
+      const gp_Pnt2d onLine = at(a, across, 0);
+      const auto side = [&](const gp_Pnt2d& p) { return gp_Vec2d(onLine, p).Dot(out); };  // > 0: beyond the line
+      std::vector<gp_Pnt2d> part;
+      for (std::size_t i = 0; i < poly.size(); ++i) {
+        const gp_Pnt2d& p = poly[i];
+        const gp_Pnt2d& q = poly[(i + 1) % poly.size()];
+        const double sp = side(p), sq = side(q);
+        if (sp >= 0) part.push_back(p);
+        if ((sp >= 0) != (sq >= 0)) part.push_back(p.Translated(gp_Vec2d(p, q) * (sp / (sp - sq))));
+      }
+      double area = 0;
+      for (std::size_t i = 0; i < part.size(); ++i) area += part[i].X() * part[(i + 1) % part.size()].Y() - part[(i + 1) % part.size()].X() * part[i].Y();
+      area = std::abs(area) / 2;
+      line(draw::Pen::Boundary, at(a, across, 0), at(b, across, 0));
+      view.dimensions.push_back({at(mid, 0, dimAt / 2), at(mid, across, dimAt / 2), gp_Vec2d(along * (6.0 * scale)), mm(-across)});
+      if (part.size() >= 3 && area > 1.0) {
+        outline(view, part, draw::Pen::Hidden);
+        draw::View::BracingMark m{at(mid, across / 2, 0), "後退部分 " + sqm(area) + " m²（算入しない）", 2.5};
+        view.bracingMarks.push_back(m);
+        table.rows.push_back({"", "道路後退部分（参考）", "後退線と道路境界の間（令第2条第1項第1号ただし書）", sqm(area)});
+        table.notes.push_back(road.kind + "（幅員 " + mm(road.widthMm) + "）：道路中心線から 2,000 の道路後退線と道路の間の " + sqm(area) +
+                              " m² は敷地面積に算入しない（令第2条第1項第1号ただし書）。登録した敷地境界はこの部分を含むので、"
+                              "敷地境界を道路後退線で入れ直す（面積の表・計画概要の敷地面積はその境界から求める）。");
+      }
+    } else {
+      table.notes.push_back(road.kind + "（幅員 " + mm(road.widthMm) + "、後退後）：敷地の道路側境界を道路後退線（道路中心線から 2,000）"
+                            "として求積した。後退部分は敷地に含めていない（令第2条第1項第1号ただし書）。");
+    }
   }
 }
 
@@ -264,6 +462,36 @@ void paginate(AreaEvidencePage& page, std::vector<std::string> total) {
 }
 }  // namespace
 
+double areaPiecesOf(draw::View& view, draw::Table& formulas, const std::vector<std::vector<gp_Pnt2d>>& polygons,
+                    const std::string& prefix, const std::string& description, double scale) {
+  TopoDS_Compound all;
+  BRep_Builder builder;
+  builder.MakeCompound(all);
+  int made = 0;
+  for (const auto& loop : polygons) {
+    if (loop.size() < 3) continue;
+    try {
+      BRepBuilderAPI_MakePolygon polygon;
+      for (const gp_Pnt2d& p : loop) polygon.Add(gp_Pnt(p.X(), p.Y(), 0.0));
+      polygon.Close();
+      if (!polygon.IsDone()) continue;
+      BRepBuilderAPI_MakeFace face(polygon.Wire(), true);
+      if (!face.IsDone()) continue;
+      BRepPrimAPI_MakePrism prism(face.Face(), gp_Vec(0, 0, 1));  // as the floors: a 1 mm prism, its top at Z 1
+      if (!prism.IsDone()) continue;
+      builder.Add(all, prism.Shape());
+      ++made;
+    } catch (const Standard_Failure&) {}
+  }
+  if (made == 0) return 0.0;
+  const std::size_t before = formulas.rows.size();
+  areaParts(view, formulas, all, prefix, description, true, scale, false);
+  double sum = 0.0;
+  for (std::size_t i = before; i < formulas.rows.size(); ++i)
+    if (formulas.rows[i].size() >= 4) sum += std::atof(formulas.rows[i][3].c_str()) * 1e6;
+  return sum;
+}
+
 std::vector<AreaEvidencePage> areaEvidencePages(const Document& document, const AreaTable& areas,
                                                  const AreaGeometry& geometry, double scale) {
   std::vector<AreaEvidencePage> result;
@@ -288,6 +516,7 @@ std::vector<AreaEvidencePage> areaEvidencePages(const Document& document, const 
         auto page = pageFor(document, "敷地面積求積図");
         auto& table = page.tables.front();
         areaParts(page.view, table, face, "S", "敷地", true, scale);
+        roadSetbacks(page.view, table, document, *boundary, scale);  // lane draw4 (E-6)
         table.notes.push_back("登録した敷地境界の輪郭（確認資料：" + site->source + "）から求めた値。測量図の求積と照合する。");
         table.notes.push_back("曲線の境界は頂点を結んだ折れ線として扱う。算式の寸法は mm、面積表示は丸めています。合計の（　）は申請書・計画概要に書く値（小数第3位以下を切り捨て）。");
         paginate(page, {"", "敷地面積 合計", "S の合計", sqm(boundary->areaMm2) + "（" + permitArea(document, boundary->areaMm2, false) + "）"});

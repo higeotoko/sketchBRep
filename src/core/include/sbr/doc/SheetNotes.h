@@ -60,8 +60,10 @@ std::vector<std::string> coverNotes(const Document& document);
 struct WindAreaDrawing {
   std::string name;
   draw::View view;
+  std::vector<draw::Table> tables;  // lane draw4 (N-7): the 見付面積's parts and their formulas, beside the drawing
 };
-std::vector<WindAreaDrawing> windAreaDrawings(const Document& document);
+// `scale`: the sheet's (the parts' dimensions and words are sized to it, as a 求積図's).
+std::vector<WindAreaDrawing> windAreaDrawings(const Document& document, double scale = 100.0);
 
 // 25: 省エネ基準適否チェックリスト (仕様基準), as 熊本 添付3 lays it out: 断熱材の熱抵抗 by part, 開口部の熱貫流率・日射遮蔽,
 // 設備機器 (暖冷房・換気・給湯・照明), each 適 / 不適 / 該当なし / 要確認, from the insulation and opening tables' own

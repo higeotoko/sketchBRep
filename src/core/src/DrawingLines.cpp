@@ -244,6 +244,36 @@ void placeAirflows(std::vector<Item>& items, const View& view, const std::map<st
   std::vector<WordBox> words;  // the words already on the drawing (the rooms' names and areas, the marks)
   for (const Item& i : items)
     if (i.kind == Item::Kind::Text && !i.text.empty() && !i.points.empty()) words.push_back(wordBox(i, scale, 0.8));
+  // Lane draw4 (製図レビュー 3 A-12): the doors' swings (開き勝手: the quarter circle a leaf sweeps, JIS A 0150 付表1 の開き戸)
+  // are kept clear of as the words are: an arrow over a swing read as the door's line (例題H A-09, the 2 階トイレ). A swing
+  // is an arc of a door's width (300 to 1,800 mm) over a quarter turn at most; the sector it sweeps is what is kept off.
+  struct Swing {
+    gp_Pnt2d centre;
+    double radius, start, sweep;
+  };
+  std::vector<Swing> swings;
+  for (const Item& i : items)
+    if (i.kind == Item::Kind::Arc && (i.pen == Pen::Visible || i.pen == Pen::Hidden) && i.radius >= 300.0 && i.radius <= 1800.0 &&
+        std::abs(i.sweep) <= M_PI / 2 + 1e-6 && std::abs(i.sweep) > 1e-3)
+      swings.push_back({i.centre, i.radius, i.sweep >= 0 ? i.start : i.start + i.sweep, std::abs(i.sweep)});
+  const auto inSwing = [&](const gp_Pnt2d& p) {
+    for (const Swing& s : swings) {
+      const gp_Vec2d d(s.centre, p);
+      if (d.Magnitude() > s.radius + 0.5 * scale) continue;
+      double t = std::atan2(d.Y(), d.X()) - s.start;
+      while (t < 0) t += 2 * M_PI;
+      while (t >= 2 * M_PI) t -= 2 * M_PI;
+      if (t <= s.sweep) return true;
+    }
+    return false;
+  };
+  const auto throughSwing = [&](const gp_Pnt2d& a, const gp_Pnt2d& b) {
+    if (swings.empty()) return false;
+    const int n = std::max(2, static_cast<int>(a.Distance(b) / (0.5 * scale)) + 1);
+    for (int k = 0; k <= n; ++k)
+      if (inSwing(gp_Pnt2d(a.XY() + (b.XY() - a.XY()) * (static_cast<double>(k) / n)))) return true;
+    return false;
+  };
   for (const View::Airflow& flow : view.airflows) {
     gp_Vec2d along(flow.a, flow.b);
     const double length = along.Magnitude();
@@ -280,6 +310,7 @@ void placeAirflows(std::vector<Item>& items, const View& view, const std::map<st
           for (std::size_t k = 0; k + 1 < part.points.size(); ++k) {
             const gp_Pnt2d a = part.points[k].Translated(shift), b = part.points[k + 1].Translated(shift);
             n += static_cast<int>(std::count_if(words.begin(), words.end(), [&](const WordBox& w) { return crosses(a, b, w); }));
+            n += throughSwing(a, b) ? 1 : 0;  // lane draw4 (A-12)
           }
         return n;
       };

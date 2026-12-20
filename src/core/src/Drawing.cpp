@@ -1366,11 +1366,19 @@ int insulationPatternOf(const std::string& words) {
     if (words.find(word) != std::string::npos) return 3;
   return 0;
 }
-int hatchPattern(const std::string& name, const std::string& role, int filled = 0) {
+// Lane draw4 (製図レビュー 3 N-5・A-6; JIS A 0150:1999 13.2.6「断面部分相互…を見分けるために、異なる…網掛け」, 13.6.1・付表2
+// 材料構造表示記号「木材及び木造壁」「保温吸音材」（縮尺 1/20・1/50 程度は実形）, 13.6.3「表示記号にないものは…実形をかき、
+// 所要の説明を記入する」): at a detail's scale (`detail`: 1:50 or finer, the 矩計図 and the 構造詳細図), a layer of spaced
+// members (the wall's 柱・間柱 core, a floor's 根太・大引, a roof's 垂木) is not solid wood where it is cut: between the
+// members it is the insulation filled in (`filled`), else the space (outlined, left blank); the members the cut does pass
+// through are the frame's own bodies, crossed there (構造材だけ木材の切り口). At 1:100 a wall is one 木造壁 as before.
+int hatchPattern(const std::string& name, const std::string& role, int filled = 0, bool detail = false) {
   if (const int p = insulationPatternOf(name)) return p;
-  bool timber = role == "core";
-  for (const char* word : {"柱", "間柱", "根太", "垂木", "大引", "梁", "土台"})
-    timber = timber || name.find(word) != std::string::npos;
+  bool spaced = role == "core";
+  for (const char* word : {"柱", "間柱", "根太", "垂木", "大引"}) spaced = spaced || name.find(word) != std::string::npos;
+  if (detail && spaced) return filled;
+  bool timber = spaced;
+  for (const char* word : {"梁", "土台"}) timber = timber || name.find(word) != std::string::npos;
   if (timber) return filled ? filled : 2;
   for (const char* word : {"合板", "野地板", "面材"})
     if (name.find(word) != std::string::npos) return 1;
@@ -2822,6 +2830,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         // slope, each over the part of the cut where that slope is the nearest.
         std::vector<std::function<double(const gp_Pnt&)>> acrossSlopes;
         if (spec.hatchScale > 0.0) {
+          const bool detailHatch = spec.hatchScale <= 50.0;  // lane draw4: a detail's scale (1:50 or finer)
           const auto usage = doc::Modeler::layerUsage(document, o);
           if (usage && usage->wall) {
             const auto planes = doc::Modeler::wallLayerPlanes(document, o);
@@ -2836,7 +2845,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               acrossOf = [p0, m, e1](const gp_Pnt& w) { return gp_Vec(p0, w).Dot(m) + e1; };
               for (std::size_t k = 0; k < usage->layers.size(); ++k)
                 bands.push_back({std::min(e[k], e[k + 1]), std::max(e[k], e[k + 1]),
-                                 hatchPattern(usage->layers[k].name, layers[k].value("role", std::string()), filledInsulation(o))});
+                                 hatchPattern(usage->layers[k].name, layers[k].value("role", std::string()), filledInsulation(o), detailHatch)});
               std::sort(bands.begin(), bands.end(), [](const HatchBand& l, const HatchBand& r) { return l.lo < r.lo; });
             }
           } else if (usage && o.attributes.count("kind") && o.attributes.at("kind") == "slab" && std::abs(n.Z()) < 0.5) {
@@ -2845,7 +2854,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             acrossOf = [top](const gp_Pnt& w) { return top - w.Z(); };
             double d = 0.0;
             for (const auto& l : usage->layers) {
-              bands.push_back({d, d + l.thickness, hatchPattern(l.name, "", filledInsulation(o))});
+              bands.push_back({d, d + l.thickness, hatchPattern(l.name, "", filledInsulation(o), detailHatch)});
               d += l.thickness;
             }
           } else if (usage && o.attributes.count("kind") && o.attributes.at("kind") == "roof") {
@@ -2867,7 +2876,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             if (!acrossSlopes.empty()) {
               double d = 0.0;
               for (const auto& l : usage->layers) {
-                bands.push_back({d, d + l.thickness, hatchPattern(l.name, "", filledInsulation(o))});
+                bands.push_back({d, d + l.thickness, hatchPattern(l.name, "", filledInsulation(o), detailHatch)});
                 d += l.thickness;
               }
             }
@@ -4842,12 +4851,20 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       view.calculationNotes.push_back("高さの ±0：" + (site->ground->datum.empty() ? std::string("敷地の基準点") : site->ground->datum) + "（配置図と同じ）" + basis);
     else if (!dimensionBasis.empty())
       view.calculationNotes.push_back(dimensionBasis);
+    // Lane draw4 (製図レビュー 3 N-6, docs/406 その 12 の 2 ④): an elevation writes the GL and the floors' FL (its height
+    // dimensions the 軒の高さ and 最高の高さ); the 基礎天端・土台天端 and a frame's other levels are the sections' and the
+    // 矩計図's, unless the person chose every level (drawing choice elevation_levels "all").
+    const bool everyLevel = spec.kind != ViewKind::Elevation || doc::drawingChoices(document).elevationLevels == "all";
+    const auto onElevation = [](const std::string& name) {
+      return doc::isFloorLevelName(name) || doc::floorLevelStorey(name) != 0 || name.find("GL") != std::string::npos || name.find("地盤面") != std::string::npos;
+    };
     for (const doc::FloorLevel& l : document.settings().levels) {
       LevelMark m;
       m.v = proj.uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), l.elevation)).Y();
       m.name = l.name;
       m.elevation = l.elevation - siteDatumZ(document);  // lane hdraw: from the site plan's ±0
       if (framePrefixes.size() == 1 && m.name.rfind(*framePrefixes.begin(), 0) == 0) m.name.erase(0, framePrefixes.begin()->size());
+      if (!everyLevel && !onElevation(m.name)) continue;
       view.levels.push_back(m);
     }
   }
