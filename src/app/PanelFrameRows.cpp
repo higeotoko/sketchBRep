@@ -5,6 +5,7 @@
 //   no 横架材 over it; the beams under a second storey's column or wall: chosen from the table or 要確認 and why), the
 //   same as member_info's frame_notes;
 // - a frame made from walls the walls no longer match (frame_from_walls' stale), with 「壁から架構を作り直す」.
+#include <QComboBox>
 #include <QFormLayout>
 #include <QLabel>
 #include <QPushButton>
@@ -14,6 +15,7 @@
 
 #include "PropertiesPanel.h"
 #include "sbr/BearingWall.h"
+#include "sbr/ConstructionWall.h"
 #include "sbr/FrameMemberNotes.h"
 #include "sbr/doc/Modeler.h"
 
@@ -134,6 +136,140 @@ void PropertiesPanel::addFrameMemberRows(const doc::Modeler& modeler, const std:
     const QString id = QString::fromStdString(b);
     connect(remove, &QPushButton::clicked, this, [this, id] { emit bearingWallRemoveRequested(id); });
     form_->addRow(remove);
+  }
+}
+
+// Lane fix3 (docs/lanes/fix3.md): the 金物 actually put at the selected frame columns' 柱頭 and 柱脚 - a pick of 告示1460号
+// 表三's (い)〜(ぬ) (the names the app has) or 未入力 for each end, many columns set together (one undo step), the method
+// the N value needs written beside it and the check: lower than needed NG, not entered 未評価. Only marks; the products
+// are named per mark (申請 › 構造・材料の入力, set_joint_products).
+void PropertiesPanel::addColumnJointRows(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection) {
+  if (selection.empty() || selection.size() > 200) return;
+  const doc::Document& d = modeler.document();
+  std::set<std::string> keys;  // the selected columns' frame keys
+  for (const auto& id : selection) {
+    const doc::Object* o = d.find(id);
+    if (!o) return;
+    const auto kind = o->attributes.find("kind");
+    if (kind == o->attributes.end() || (kind->second != "column" && kind->second != "through_column") || !o->attributes.count("frame_key"))
+      return;
+    keys.insert(o->attributes.at("frame_key"));
+  }
+  const auto made = construction::columnNValues(d);
+  if (!made) return;
+  const json n = json::parse(*made, nullptr, false);
+  if (!n.is_object()) return;
+  const auto& methods = construction::jointMethods();
+  const auto rank = [&](const std::string& mark) {
+    for (std::size_t k = 0; k < methods.size(); ++k)
+      if (methods[k].mark == mark) return static_cast<int>(k);
+    return -1;
+  };
+  struct End {
+    std::string key, need, have;  // have: "" not entered
+  };
+  std::vector<End> heads, foots;
+  const auto all = doc::Modeler::columnJointsOf(d);
+  for (const auto& c : n.value("columns", json::array())) {
+    const std::string column = c.value("column", std::string());
+    if (!keys.count(column.substr(0, column.find("（")))) continue;
+    const json put = c.value("installed", json::object());
+    for (const char* e : {"head", "foot"}) {
+      const std::string keyName = std::string(e) + "_key";
+      if (!c.contains(keyName)) continue;
+      End end{c.at(keyName).get<std::string>(), c.value(e, std::string()), std::string()};
+      if (rank(end.need) < 0) end.need.clear();
+      if (put.contains(e) && put.at(e).is_string()) end.have = put.at(e).get<std::string>();
+      else if (all.count(end.key)) end.have = all.at(end.key);
+      (std::string(e) == "head" ? heads : foots).push_back(end);
+    }
+  }
+  auto* title = new QLabel(tr("<b>柱頭・柱脚の金物（付けた物）</b>"));
+  title->setObjectName(QStringLiteral("partTitle"));
+  form_->addRow(title);
+  if (heads.empty() && foots.empty()) {
+    auto* none = new QLabel(tr("この柱には、柱頭・柱脚の接合の場所がありません（架構の接合金物が無い柱。架構を作り直すと出ます）"));
+    none->setObjectName(QStringLiteral("columnJointNone"));
+    none->setWordWrap(true);
+    form_->addRow(none);
+    return;
+  }
+  const auto needText = [&](const std::vector<End>& ends) {
+    std::set<std::string> needs;
+    for (const End& e : ends) needs.insert(e.need.empty() ? std::string("未評価") : e.need);
+    QStringList out;
+    for (const auto& v : needs) out << QString::fromStdString(v);
+    return out.join(QStringLiteral("・"));
+  };
+  int ng = 0, missing = 0, ok = 0;
+  QStringList shortEnds;
+  for (const auto* list : {&heads, &foots})
+    for (const End& e : *list) {
+      if (e.need.empty()) continue;
+      if (e.have.empty()) ++missing;
+      else if (rank(e.have) < rank(e.need)) {
+        ++ng;
+        if (shortEnds.size() < 4)
+          shortEnds << tr("%1 %2 ＜ 要る %3").arg(list == &heads ? tr("柱頭") : tr("柱脚"), QString::fromStdString(e.have), QString::fromStdString(e.need));
+      } else ++ok;
+    }
+  const auto pick = [&](const std::vector<End>& ends, const QString& part, const QString& name) {
+    auto* combo = new QComboBox;
+    combo->setObjectName(name);
+    combo->addItem(tr("未入力"), QString());
+    for (const auto& m : methods)
+      combo->addItem(QStringLiteral("%1 %2（%3）").arg(QString::fromStdString(m.mark), QString::fromStdString(m.name), QString::fromStdString(m.abbreviation)),
+                     QString::fromStdString(m.mark));
+    std::set<std::string> have;
+    for (const End& e : ends) have.insert(e.have);
+    if (ends.empty()) {
+      combo->setEnabled(false);
+      combo->setToolTip(tr("この柱の%1には接合がありません（通し柱の続く端など）").arg(part));
+    } else {
+      if (have.size() == 1) combo->setCurrentIndex(std::max(0, combo->findData(QString::fromStdString(*have.begin()))));
+      else {
+        combo->setCurrentIndex(-1);
+        combo->setPlaceholderText(tr("（柱ごとに違う）"));
+      }
+      combo->setToolTip(tr("この%1に実際に付けた金物の接合方法（告示1460号 表三の記号）。要る接合方法（N値）より低いと構造の確かめで NG。"
+                           "選んだ柱 %2 本の%1をまとめて決めます（Ctrl+Z で 1 回で戻せます。AI の set_column_joints と同じ）")
+                            .arg(part).arg(keys.size()));
+      std::vector<std::string> endKeys;
+      for (const End& e : ends) endKeys.push_back(e.key);
+      connect(combo, &QComboBox::activated, this, [this, endKeys, combo] {
+        json items = json::object();
+        for (const auto& k : endKeys) items[k] = combo->currentData().toString().toStdString();
+        emit columnJointsChosen(QString::fromStdString(items.dump()));
+      });
+    }
+    form_->addRow(tr("%1（要る %2）").arg(part, ends.empty() ? tr("―") : needText(ends)), combo);
+  };
+  pick(heads, tr("柱頭"), QStringLiteral("columnJointHead"));
+  pick(foots, tr("柱脚"), QStringLiteral("columnJointFoot"));
+  QString verdict;
+  if (ng > 0) verdict = tr("照合：NG %1 か所（%2）。要る接合方法以上の金物を選びます").arg(ng).arg(shortEnds.join(QStringLiteral("、")));
+  else if (missing > 0) verdict = tr("照合：未評価（金物が未入力の端 %1 か所）").arg(missing);
+  else if (ok > 0) verdict = tr("照合：OK（付けた金物が要る接合方法以上）");
+  else verdict = tr("照合：未評価（N値を求められない柱。柱頭柱脚金物算定表の理由）");
+  auto* check = new QLabel(verdict);
+  check->setObjectName(QStringLiteral("columnJointCheck"));
+  check->setWordWrap(true);
+  if (ng > 0) check->setStyleSheet(QStringLiteral("color: #c00000; font-weight: bold;"));
+  else if (missing > 0) check->setStyleSheet(QStringLiteral("color: #b35900;"));
+  form_->addRow(check);
+  // One click to put what the N value needs at every end of the selected columns (marks only, never a product).
+  json need = json::object();
+  for (const auto* list : {&heads, &foots})
+    for (const End& e : *list)
+      if (!e.need.empty() && e.have != e.need) need[e.key] = e.need;
+  if (!need.empty()) {
+    auto* match = new QPushButton(tr("要る接合方法にそろえる（%1 か所）").arg(need.size()));
+    match->setObjectName(QStringLiteral("columnJointMatchNeed"));
+    match->setToolTip(tr("選んだ柱の柱頭・柱脚を、N値で要る接合方法の記号にします（実際に付ける金物と同じか確かめてから。製品は記号ごとに"
+                         "申請 › 構造・材料の入力 で選びます）"));
+    const QString items = QString::fromStdString(need.dump());
+    connect(match, &QPushButton::clicked, this, [this, items] { emit columnJointsChosen(items); });
+    form_->addRow(match);
   }
 }
 

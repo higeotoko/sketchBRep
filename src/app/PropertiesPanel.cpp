@@ -732,6 +732,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     }
     floorPostRow();
     addFrameMemberRows(modeler, selection);  // lane gui2 (docs/453 §2.3): first - what asks to be looked at, 耐力壁を外す
+    addColumnJointRows(modeler, selection);  // lane fix3: the columns' 柱頭・柱脚 金物
     jointRow();
     addWallsStaleRow(modeler, selection);  // lane gui2 (docs/453 §2.3): walls changed since the frame was made
     bearingWallRow();
@@ -744,6 +745,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
   const doc::ObjectId id = o->id;
   floorPostRow();  // docs/lanes/permit-gaps.md: a steel floor post: its product first
   addFrameMemberRows(modeler, selection);  // lane gui2: a frame's member: its notes, 耐力壁を外す, the frame's staleness
+  addColumnJointRows(modeler, selection);  // lane fix3: a frame column: the 金物 put at its 柱頭・柱脚
   jointRow();      // lane frame238 (B): a member's joint / a brace's cross reinforcement
   addWallsStaleRow(modeler, selection);          // lane gui2: walls changed since the frame was made (first)
   addHostedBearingWallRows(modeler, selection);  // lane gui2: a wall: its bearing walls, 外す

@@ -3662,6 +3662,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         int written = 0;
         std::set<std::string> used;  // lane structdraw (A-8): the marks written, for their rows
         bool holdDowns = false;
+        int installedWritten = 0, installedShort = 0;  // lane fix3
         for (const auto& c : n.is_object() ? n.value("columns", nlohmann::json::array()) : nlohmann::json::array()) {
           if (c.value("floor_id", std::string()) != spec.bracingFloor || !c.contains("at")) continue;
           const gp_Pnt2d at = proj.uv(gp_Pnt(c.at("at").at(0).get<double>(), c.at("at").at(1).get<double>(), z));
@@ -3690,6 +3691,40 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             }
             const bool headThrough = head.find("通し柱") != std::string::npos, footThrough = foot.find("通し柱") != std::string::npos;
             text = headThrough ? "柱脚" + foot : footThrough ? "柱頭" + head : head == foot ? head : "柱頭" + head + "・柱脚" + foot;
+            // Lane fix3 (docs/lanes/fix3.md): the 金物 entered at the ends (set_column_joints, the properties panel) beside
+            // the method needed: 「付」 and what is put, NG at an end lower than needed (a thick triangle by the column).
+            const nlohmann::json put = c.value("installed", nlohmann::json::object());
+            bool entered = false;
+            for (const auto& [e, v] : put.items()) entered = entered || v.is_string();
+            if (entered) {
+              const auto rank = [](const std::string& mark) {
+                const auto& methods = construction::jointMethods();
+                for (std::size_t k = 0; k < methods.size(); ++k)
+                  if (methods[k].mark == mark) return static_cast<int>(k);
+                return -1;
+              };
+              std::string have, bad;
+              for (const char* e : {"head", "foot"}) {
+                if (!put.contains(e)) continue;
+                const std::string part = std::string(e) == "head" ? "柱頭" : "柱脚";
+                const std::string mark = put.at(e).is_string() ? put.at(e).get<std::string>() : std::string("未入力");
+                have += (have.empty() ? "" : "・") + (put.size() > 1 ? part : std::string()) + mark;
+                if (put.at(e).is_string() && rank(mark) < rank(c.value(e, std::string()))) bad += (bad.empty() ? "" : "・") + part;
+              }
+              text += "［付" + have + "］";
+              if (!bad.empty()) {
+                text += " " + bad + "NG";
+                const double h = 2.2 * paperScale;
+                Item triangle;
+                triangle.kind = Item::Kind::Polyline;
+                triangle.pen = Pen::Cut;
+                triangle.closed = true;
+                triangle.points = {at.Translated(gp_Vec2d(-h, -0.6 * h)), at.Translated(gp_Vec2d(h, -0.6 * h)), at.Translated(gp_Vec2d(0, 1.1 * h))};
+                view.items.push_back(std::move(triangle));
+                ++installedShort;
+              }
+              ++installedWritten;
+            }
           }
           view.bracingMarks.push_back({gp_Pnt2d(at.X() - 1.5 * paperScale, at.Y() + 2.0 * paperScale), text, 2.5});  // lane drawcheck: 2.5 mm (was 2.0)
           ++written;
@@ -3697,6 +3732,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         view.calculationNotes.push_back(
             written > 0 ? "柱の横の（い）〜（ぬ）：N値計算による柱頭・柱脚の接合方法（告示1460号 表三）。番号と値は柱頭柱脚金物算定表による。"
                         : "N値計算の結果がありません（柱頭柱脚金物算定表を参照）");
+        if (installedWritten > 0)  // lane fix3
+          view.calculationNotes.push_back("［付…］：その柱の端に付けた金物の接合方法（入れた記号）。" +
+                                          (installedShort > 0 ? "太い△と NG：要る接合方法より低い端（" + std::to_string(installedShort) + " 本）。"
+                                                              : std::string("要る接合方法より低い端はありません。")));
         // Lane structdraw (A-8): what each mark on this plan is (the table 表三 as the N value calculation uses it).
         double below = -1e300;
         std::string legend;
