@@ -60,7 +60,10 @@ int wallFloorIndex(const AtticStorage& s, const json& floors) {
     std::string n = s.level;
     const auto space = n.rfind(' ');
     if (space != std::string::npos) n = n.substr(space + 1);
-    if (n.size() > 2 && n.compare(n.size() - 2, 2, "FL") == 0) {
+    if (const int k = floorLevelStorey(n); k > 0) {  // lane bugfix5: 「2階」「2F」 as 「2FL」
+      want.push_back(std::to_string(k) + "F");
+      want.push_back(std::to_string(k) + "階");
+    } else if (n.size() > 2 && n.compare(n.size() - 2, 2, "FL") == 0) {
       want.push_back(n.substr(0, n.size() - 1));                 // 2F
       want.push_back(n.substr(0, n.size() - 2) + "階");          // 2階
     }

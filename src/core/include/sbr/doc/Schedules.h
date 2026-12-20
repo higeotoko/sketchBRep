@@ -947,6 +947,8 @@ draw::Table interiorAreaTable(const Document& document);
 // docs/295: names of levels. A storey's level ends in "FL" (1FL, 2FL, RFL, "木造架構 1 2FL"); the ground is "GL"
 // (spaces and a frame's prefix such as "木造架構 1 " ignored). When any level of the model is a floor level,
 // the others (基礎天端, 土台天端, 桁天端 ...) are not storeys: no plan, no floor area.
+// Lane bugfix5: a floor by the one reading of the storeys (floorLevelStorey: 「1階」「1F」「B1F」「地下1階」 are floors as 1FL and
+// B1FL are), and any other name ending in FL (RFL: the top of the top storey; a loft's 「ロフトFL」) as before.
 bool isFloorLevelName(const std::string& name);
 // The storey a level's name says by its last word (a frame's 「木造架構 1 2FL」 by 「2FL」): 「<n>FL」「<n>F」「<n>階」 (full-width
 // figures too: 「１階」) is n, 1 for the lowest above ground; a basement's 「B<n>FL」「B<n>F」「地下<n>階」 is -n; anything else
@@ -954,6 +956,10 @@ bool isFloorLevelName(const std::string& name);
 // read these apart; lane bugfix4: one reading for every caller (令第43条, the frame window, stage 2, the sheets' heights,
 // the fire spread's storeys).
 int floorLevelStorey(const std::string& name);
+// Lane bugfix5: whether a level's name is the floor of the storey a wall calculation or a frame names by its number ("1",
+// "2", "B1"): by floorLevelStorey (「1FL」「1F」「1階」「木造架構 1 1FL」 are all of "1"); a floor named by another word ("R")
+// by the name's last word 「<floor>FL」 as before.
+bool levelNameOfFloor(const std::string& name, const std::string& floor);
 // Lane persona1a (U-16, ペルソナ点検 UI): a level as the papers and the screen name it: a generated frame's own level
 // (「木造架構 1 1FL」: the frame's group name, a space, the label) by its label (「1FL」) when no other level is named so;
 // any other name as it is. The level keeps its name (the frame finds its levels by id).

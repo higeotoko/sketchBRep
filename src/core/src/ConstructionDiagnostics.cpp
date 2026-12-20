@@ -11,6 +11,7 @@
 #include "sbr/ConstructionCheck.h"
 #include "sbr/ConstructionFoundation.h"
 #include "sbr/ConstructionWall.h"
+#include "sbr/doc/Schedules.h"  // lane bugfix5: levelNameOfFloor
 
 namespace sbr::construction {
 namespace {
@@ -21,14 +22,10 @@ constexpr const char* kVersion = "structural-diagnostics-1";
 // ends with the word "<n>FL" (the timber recipe names them "<frame> 1FL"). Without one the wall is drawn at Z=0
 // and the result says so; it is a display position, not a structural input.
 std::pair<double, bool> storeyElevation(const doc::Document& d, const std::string& floor) {
-  const std::string token = floor + "FL";
   bool found = false;
   double z = 0;
   for (const auto& level : d.settings().levels) {
-    const auto& n = level.name;
-    const auto at = n.rfind(token);
-    const bool starts = at == 0 || (at != std::string::npos && n[at - 1] == ' ');
-    if (!starts || at + token.size() != n.size()) continue;
+    if (!doc::levelNameOfFloor(level.name, floor)) continue;  // lane bugfix5: 「1階」「1F」 too
     if (!found || level.elevation < z) z = level.elevation;
     found = true;
   }

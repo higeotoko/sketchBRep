@@ -18,6 +18,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Region.h"
+#include "sbr/doc/Schedules.h"  // lane bugfix5: isFloorLevelName
 
 #include <nlohmann/json.hpp>
 
@@ -56,7 +57,7 @@ struct Storey {
 std::vector<Storey> storeysOf(const Document& document) {
   std::vector<Storey> out;
   for (const FloorLevel& l : document.settings().levels)
-    if (l.name.size() >= 2 && l.name.compare(l.name.size() - 2, 2, "FL") == 0)
+    if (isFloorLevelName(l.name))  // lane bugfix5: 「1階」 too
       out.push_back({l.id, l.name, l.elevation, l.basement == "yes"});
   std::sort(out.begin(), out.end(), [](const Storey& a, const Storey& b) { return a.elevation < b.elevation; });
   return out;

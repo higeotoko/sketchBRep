@@ -10534,7 +10534,7 @@ const FloorLevel* levelAtHeight(const std::vector<FloorLevel>& levels, double z)
   const FloorLevel* found = nullptr;
   for (const FloorLevel& l : levels) {
     if (std::abs(l.elevation - z) > 1e-6) continue;
-    const bool floor = l.name.size() >= 2 && l.name.compare(l.name.size() - 2, 2, "FL") == 0;
+    const bool floor = isFloorLevelName(l.name);  // lane bugfix5: 「1階」 too
     if (!found || floor) found = &l;
     if (floor) break;
   }

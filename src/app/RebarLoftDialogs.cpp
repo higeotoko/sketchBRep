@@ -37,6 +37,7 @@
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/FoundationRebar.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/Schedules.h"  // lane bugfix5: isFloorLevelName
 
 namespace sbr::app {
 using json = nlohmann::json;
@@ -400,7 +401,7 @@ void MainWindow::showAtticStorageDialog() {
     if (!s) {
       // The highest storey with a floor by default (a loft is usually over the top storey).
       for (int i = levels.size() - 1; i >= 0; --i)
-        if (levels[i].endsWith(QStringLiteral("FL"))) {
+        if (doc::isFloorLevelName(levels[i].toStdString())) {  // lane bugfix5: 「2階」 too
           level->setCurrentIndex(i);
           break;
         }

@@ -24,6 +24,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/Schedules.h"  // lane bugfix5: isFloorLevelName
 
 namespace sbr::doc {
 namespace {
@@ -58,7 +59,7 @@ int severity(const std::string& state) {
 std::vector<FloorLevel> storeys(const Document& document) {
   std::vector<FloorLevel> out;
   for (const FloorLevel& l : document.settings().levels)
-    if (l.name.size() >= 2 && l.name.compare(l.name.size() - 2, 2, "FL") == 0) out.push_back(l);
+    if (isFloorLevelName(l.name)) out.push_back(l);  // lane bugfix5: 「1階」 too
   std::sort(out.begin(), out.end(), [](const FloorLevel& a, const FloorLevel& b) { return a.elevation < b.elevation; });
   // Lane drawcheck §12 (ペルソナ 2 G-01・G-03): a frame's own floor levels (「木造架構 1 1FL」) are the same storeys as 1FL:
   // one per storey name (the last word), the lowest kept. They were counted as storeys: 4 for a two-storey house.
