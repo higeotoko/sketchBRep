@@ -1751,7 +1751,9 @@ json siteInfoJson(const doc::Document& document) {
   const auto geometry = document.siteBoundaryGeometry(site->outline);
   json roads = json::array();
   if (geometry) {
-    boundary["area_m2"] = geometry->areaMm2 / 1e6;
+    boundary["area_m2"] = geometry->areaMm2 / 1e6;  // lane draw5: the site's area (法42条2項 roads' setback parts left out)
+    boundary["outline_area_m2"] = geometry->outlineAreaMm2 / 1e6;
+    boundary["setback_area_m2"] = geometry->setbackMm2 / 1e6;
     json vertices = json::array();
     for (const gp_Pnt& p : geometry->vertices) vertices.push_back(toJson(p));
     boundary["vertices"] = vertices;

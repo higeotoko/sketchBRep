@@ -108,8 +108,12 @@ int main(int argc, char** argv) {
       for (auto& [k, v] : s.at("counts").items()) summary["kinds"][k] = summary["kinds"].value(k, 0) + v.get<int>();
     }
     if (res.contains("model")) summary["model"] = res.at("model");
+    // lane draw5: the site's area, the outline's and the 法42条2項 roads' setback parts left out of it
+    if (const auto& site = modeler.document().settings().siteBoundary)
+      if (const auto g = modeler.document().siteBoundaryGeometry(site->outline))
+        summary["site"] = {{"area_m2", g->areaMm2 / 1e6}, {"outline_m2", g->outlineAreaMm2 / 1e6}, {"setback_m2", g->setbackMm2 / 1e6}};
     std::cout << name << ": " << summary["sheets"].size() << " sheets, errors " << summary["errors"] << ", warnings "
-              << summary["warnings"] << ", kinds " << summary["kinds"].dump() << "\n";
+              << summary["warnings"] << ", kinds " << summary["kinds"].dump() << ", site " << summary.value("site", json()).dump() << "\n";
     out[name] = summary;
     if (!wanted.empty() && !pngDir.empty()) {
       doc::DrawingSetSpec spec;

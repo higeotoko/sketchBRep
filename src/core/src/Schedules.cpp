@@ -5597,7 +5597,11 @@ std::vector<PermitCheck> permitSiteChecks(const Document& document) {
     std::string points;
     for (const gp_Pnt& p : geometry->vertices) points += " (" + number(p.X(), 1) + ", " + number(p.Y(), 1) + ")";
     out.push_back({"敷地境界", "入力済み",
-                   "敷地境界 " + number(geometry->areaMm2 / 1e6, 3) + " m²\n確認資料 " + site->source + "\n頂点" + points,
+                   "敷地境界 " + number(geometry->outlineAreaMm2 / 1e6, 3) + " m²" +
+                       (geometry->setbackMm2 > 0 ? "（敷地面積 " + number(geometry->areaMm2 / 1e6, 3) + " m²：法42条2項道路の後退部分 " +
+                                                       number(geometry->setbackMm2 / 1e6, 3) + " m² を除く）"
+                                                 : std::string()) +
+                       "\n確認資料 " + site->source + "\n頂点" + points,
                    {site->outline}});
   }
   if (const auto& north = settings.siteNorth)
@@ -7591,7 +7595,13 @@ draw::Table scheduleTable(const Document& document, int which) {
     if (given.count("specific_process")) item("specific_process", "特定工程", source);  // docs/232
     if (given.count("other_matters")) item("other_matters", "その他必要な事項", source);
     if (geometry) {
-      t.rows.push_back({"敷地面積", permitArea(document, geometry->areaMm2), "指定した敷地境界の輪郭の面積。確認資料 " + site->source});
+      // Lane draw5 (令第2条第1項第1号 ただし書): the outline less the 法42条2項 roads' setback parts.
+      t.rows.push_back({"敷地面積", permitArea(document, geometry->areaMm2),
+                        geometry->setbackMm2 > 0
+                            ? "指定した敷地境界の輪郭の面積 " + number(geometry->outlineAreaMm2 / 1e6, 3) + " m² から、法42条2項道路の道路後退線と道路の間 " +
+                                  number(geometry->setbackMm2 / 1e6, 3) + " m² を除いた面積（令第2条第1項第1号ただし書）。" + kSecondRoadSetbackNote +
+                                  "。確認資料 " + site->source
+                            : "指定した敷地境界の輪郭の面積。確認資料 " + site->source});
     } else {
       t.rows.push_back({"敷地面積", missing, "敷地境界を登録します"});
     }
