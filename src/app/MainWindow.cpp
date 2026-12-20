@@ -1413,6 +1413,19 @@ void MainWindow::buildUi() {
               refreshPanels();
             });
           });
+  // Lane fix3 (docs/lanes/fix3.md): the 金物 put at the selected columns' ends (set_column_joints, one undo step).
+  connect(panel_, &PropertiesPanel::columnJointsChosen, this, [this](const QString& items) {
+    QTimer::singleShot(0, this, [this, items] {
+      std::map<std::string, std::string> map;
+      const nlohmann::json j = nlohmann::json::parse(items.toStdString(), nullptr, false);
+      if (j.is_object())
+        for (auto it = j.begin(); it != j.end(); ++it) map[it.key()] = it->is_string() ? it->get<std::string>() : std::string();
+      const Status s = modeler_.setColumnJoints(map);
+      if (!s) reportError(tr("柱頭・柱脚の金物を決められません: %1").arg(userMessage(QString::fromStdString(s.message()))));
+      else setStatus(tr("柱の端 %1 か所の金物を決めました（N値と照らします：柱頭柱脚金物算定表・構造の確かめ。Ctrl+Z で戻せます）").arg(map.size()));
+      refreshPanels();
+    });
+  });
   // Lane bearingwall (M-5): 耐力壁を入れる from the properties panel (the selected wall's interval or two columns).
   connect(panel_, &PropertiesPanel::bearingWallRequested, this, [this](const QString& args) {
     QTimer::singleShot(0, this, [this, args] { putBearingWall(args.toStdString()); });

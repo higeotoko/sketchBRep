@@ -7586,6 +7586,39 @@ draw::Table scheduleTable(const Document& document, int which) {
     const auto num = [](const nlohmann::json& d, const char* key, int places) {
       return d.contains(key) && d.at(key).is_number() ? number(d.at(key).get<double>(), places) : std::string();
     };
+    // Lane fix3 (docs/lanes/fix3.md): once a 金物 is entered at some column end (set_column_joints, the properties panel),
+    // the table says what is put against what is needed, each end: two columns before the last (none entered: as before).
+    bool anyPut = false;
+    for (const auto& c : columns) {
+      const nlohmann::json put = c.value("installed", nlohmann::json::object());  // a local: items() of a temporary dangles
+      for (const auto& [end, v] : put.items()) anyPut = anyPut || v.is_string();
+    }
+    if (anyPut) t.headers.insert(t.headers.end() - 1, {"付けた金物 柱頭／柱脚", "照合"});
+    const auto installedCells = [](const nlohmann::json& c) -> std::vector<std::string> {
+      const nlohmann::json put = c.value("installed", nlohmann::json::object());
+      if (put.empty()) return {"", ""};
+      const auto have = [&](const char* end) {
+        return !put.contains(end) ? std::string("―") : put.at(end).is_string() ? put.at(end).get<std::string>() : std::string("未入力");
+      };
+      std::vector<std::string> bad;
+      const auto rank = [](const std::string& mark) {
+        const auto& methods = construction::jointMethods();
+        for (std::size_t k = 0; k < methods.size(); ++k)
+          if (methods[k].mark == mark) return static_cast<int>(k);
+        return -1;
+      };
+      for (const char* end : {"head", "foot"})
+        if (put.contains(end) && put.at(end).is_string() && rank(put.at(end).get<std::string>()) < rank(c.value(end, std::string())))
+          bad.push_back(std::string(end) == "head" ? "柱頭" : "柱脚");
+      const std::string state = c.value("installed_status", std::string());
+      std::string verdict = state == "ok" ? "OK" : state == "missing" ? "未評価（未入力の端あり）" : "OK";
+      if (!bad.empty()) {
+        verdict = "NG（";
+        for (std::size_t k = 0; k < bad.size(); ++k) verdict += (k ? "・" : "") + bad[k];
+        verdict += "が要るより低い）";
+      }
+      return {have("head") + "／" + have("foot"), verdict};
+    };
     for (const auto& c : columns) {
       const nlohmann::json dirs = c.value("directions", nlohmann::json::object());
       const bool ok = c.value("status", std::string()) == "evaluated";
@@ -7604,7 +7637,14 @@ draw::Table scheduleTable(const Document& document, int which) {
                           num(d, "B2", 1), num(d, "H2/2.7", 2), num(d, "L", 1), num(d, "N", 2), ok ? num(c, "N", 2) : "",
                           ok ? c.value("head", std::string()) : "未評価：" + why, ok ? c.value("foot", std::string()) : "",
                           construction::jointTableCell(c.dump())});
+      if (anyPut) {
+        const auto cells = installedCells(c);
+        for (std::size_t k = t.rows.size() - dirs.size(); k < t.rows.size(); ++k) t.rows[k].insert(t.rows[k].end() - 1, cells.begin(), cells.end());
+      }
     }
+    if (anyPut)
+      t.notes.push_back("付けた金物：柱の端ごとに入れた接合方法の記号（プロパティの「柱頭・柱脚の金物」、AI の set_column_joints）。"
+                        "照合：要る接合方法（N値）より低い端は NG、入れていない端は未評価。");
     t.notes.push_back(n.value("basis", std::string()));
     t.notes.push_back(n.value("table_basis", std::string()));
     for (const auto& note : n.value("notes", nlohmann::json::array())) t.notes.push_back(note.get<std::string>());

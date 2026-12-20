@@ -82,6 +82,9 @@ class PropertiesPanel : public QWidget {
   void balconyEdited(const doc::ObjectId& id, const QString& key, double value, const QString& text);
   // docs/lanes/permit-gaps.md: the 鋼製束 product for the selected steel floor posts ("": the one for all).
   void floorPostProductChosen(const std::vector<doc::ObjectId>& ids, const QString& product);
+  // Lane fix3 (docs/lanes/fix3.md): the 金物 put at the selected frame columns' ends, a 表三 mark each ("": 未入力),
+  // as set_column_joints' items {key: mark} in JSON (one undo step for all).
+  void columnJointsChosen(const QString& items);
   // Lane frame238 (B): the joint (継手の形・緊結) or the cross brace's reinforcement for the selected members or joint
   // marks: a row of checks.json joint_specs ("": none), its product and source when it needs them, for the members or
   // (wholeRole) every member of their roles.
@@ -187,6 +190,9 @@ class PropertiesPanel : public QWidget {
   // asks to be looked at (no_head, the beams under the second storey's columns), the bearing wall they were made for
   // with 「耐力壁を外す」, and a frame made from walls that the walls no longer match with 「作り直す」.
   void addFrameMemberRows(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection);
+  // Lane fix3 (PanelFrameRows.cpp): frame columns selected: the 金物 put at the 柱頭 and the 柱脚 (a pick of 表三's
+  // (い)〜(ぬ) or 未入力), the method the N value needs beside it, and the check (NG / 未入力 / OK).
+  void addColumnJointRows(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection);
   // A drawn wall selected: the bearing walls put in on it, each with 「耐力壁を外す」.
   void addHostedBearingWallRows(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection);
   // A frame made from walls that no longer match them: the row saying so (with the button to make it again when

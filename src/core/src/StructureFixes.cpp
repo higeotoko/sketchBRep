@@ -86,6 +86,27 @@ nlohmann::json proposeStructureFixes(doc::Modeler& m, const nlohmann::json& a, c
   step(55, "N値と付けた金物を読んでいます");
   const json nvalues = parsed(columnNValues(d));
   const int failsBefore = diagnosis.value("verdict", json::object()).value("fail", 0);
+  // Lane fix3: the column (object id) of an N値 row of check_structure (its target: a column end's 金物 object) and the
+  // end's key (column_n_values' head_key / foot_key).
+  std::map<std::string, std::string> postByFrameKey;
+  for (const doc::Object& o : d.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind != o.attributes.end() && (kind->second == "column" || kind->second == "through_column") && o.attributes.count("frame_key"))
+      postByFrameKey[o.attributes.at("frame_key")] = o.id;
+  }
+  const auto nValuePost = [&](const json& row) -> std::pair<std::string, std::string> {
+    const json targets = row.value("targets", json::array());
+    const std::string target = targets.empty() || !targets.at(0).is_string() ? std::string() : targets.at(0).get<std::string>();
+    if (target.empty()) return {};
+    for (const auto& c : nvalues.value("columns", json::array()))
+      for (const char* end : {"head", "foot"})
+        if (c.value(std::string(end) + "_hardware", std::string()) == target) {
+          const std::string column = c.value("column", std::string());
+          const auto it = postByFrameKey.find(column.substr(0, column.find("（")));
+          if (it != postByFrameKey.end()) return {it->second, c.value(std::string(end) + "_key", std::string())};
+        }
+    return {};
+  };
   json out = {{"revision", m.history().revision()},
               {"fails_before", failsBefore},
               {"ngs", json::array()},
@@ -184,7 +205,11 @@ nlohmann::json proposeStructureFixes(doc::Modeler& m, const nlohmann::json& a, c
     if (rule == "LAT-01" || rule == "LAT-02") continue;  // from the wall quantity's own rows, above
     Ng n{"ng" + std::to_string(++ngNumber), rule};
     n.row = row;
-    out["ngs"].push_back({{"id", n.id}, {"rule", rule}, {"text", row.value("message", std::string())}, {"at", row.value("at", json::array())}});
+    json entry = {{"id", n.id}, {"rule", rule}, {"text", row.value("message", std::string())}, {"at", row.value("at", json::array())}};
+    // Lane fix3 (docs/lanes/fix3.md): an N値 row names its column (the object), so the window can select it and show it.
+    if (rule == "N-VALUE")
+      if (const auto post = nValuePost(row); !post.first.empty()) entry["column"] = post.first, entry["key"] = post.second;
+    out["ngs"].push_back(entry);
     ngs.push_back(n);
   }
   const int ngTotal = static_cast<int>(ngs.size());
@@ -385,6 +410,7 @@ nlohmann::json proposeStructureFixes(doc::Modeler& m, const nlohmann::json& a, c
                   {"to_mark", need},
                   {"effect", {{"fixes", json::array({ng.id})}, {"ng_before", ngTotal}, {"ng_after", ngTotal - 1}}}};
         if (!product.empty()) p["product"] = product;
+        if (const auto post = nValuePost(row); !post.first.empty()) p["column"] = post.first;  // lane fix3
         addProposal(p, ng.id);
         continue;
       }

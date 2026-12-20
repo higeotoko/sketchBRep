@@ -17,6 +17,7 @@
 
 #include "AiBridge.h"
 #include "MainWindow.h"
+#include "Viewport.h"
 #include "sbr/StructureFixes.h"
 
 namespace sbr::app {
@@ -127,6 +128,11 @@ void MainWindow::showStructureFixesDialog() {
     for (const json& n : res.value("ngs", json::array())) {
       auto* item = new QTreeWidgetItem(tree, {QStringLiteral("NG：") + text(n, "text")});
       item->setData(0, Qt::UserRole, QString());
+      if (n.contains("column")) {  // lane fix3: an N値 row: its column, selected and shown when the row is clicked
+        item->setData(0, Qt::UserRole + 1, text(n, "column"));
+        item->setText(0, item->text(0) + tr("　［クリックで柱を選んで見る］"));
+        item->setToolTip(0, tr("クリックすると、この柱を選んで画面に映します。プロパティの「柱頭・柱脚の金物」で付けた金物を直せます"));
+      }
       item->setFirstColumnSpanned(true);
       item->setExpanded(true);
       ngs[n.value("id", std::string())] = item;
@@ -139,6 +145,7 @@ void MainWindow::showStructureFixesDialog() {
       auto* item = new QTreeWidgetItem(ngs.at(ids.at(0).get<std::string>()), {title, effectLine(p)});
       item->setData(0, Qt::UserRole, text(p, "id"));
       item->setCheckState(0, Qt::Unchecked);
+      if (p.contains("column")) item->setData(0, Qt::UserRole + 1, text(p, "column"));  // lane fix3
       if (p.contains("spec") && p.at("spec").contains("conditions"))
         item->setToolTip(0, tr("壁の仕様の条件（壁量の表の行）：%1").arg(text(p.at("spec"), "conditions")));
     }
@@ -162,6 +169,17 @@ void MainWindow::showStructureFixesDialog() {
     return ids;
   };
   connect(again, &QPushButton::clicked, dialog, propose);
+  // Lane fix3 (docs/lanes/fix3.md): an N値 row (or its proposal) clicked: its column selected and shown in the view (the
+  // properties panel then has its 柱頭・柱脚 金物).
+  connect(tree, &QTreeWidget::currentItemChanged, dialog, [this](QTreeWidgetItem* item) {
+    if (!item) return;
+    const QString column = item->data(0, Qt::UserRole + 1).toString();
+    if (column.isEmpty()) return;
+    const std::vector<doc::ObjectId> ids{column.toStdString()};
+    setSelection(ids);
+    viewport_->fitObjects(ids);
+    setStatus(tr("N値の柱を選びました（プロパティの「柱頭・柱脚の金物」で付けた金物を直せます）"));
+  });
   connect(check, &QPushButton::clicked, dialog, [this, ticked, message, progress] {
     const json ids = ticked();
     if (ids.empty()) {
