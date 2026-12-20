@@ -65,6 +65,11 @@ std::string withoutFramingSheets(const std::string& text);
 // 「照査は行っていません」) and the app's menus (「ツール ›」) left out, the basis, version and date kept. The screen and the kept
 // set keep them as they are. Empty when nothing is left.
 std::string asSubmittedCalculation(const std::string& text);
+// Lane persona5 (区切りの点検 C-6・S-6 の残り): the app's own aside that it did not judge the law, one sentence, as every drawing
+// that draws a limit (the sections' 高さ制限, the elevations' 道路斜線) writes it: the one place it is written, and one of the
+// asides asSubmittedCalculation leaves out of the application set (the kept set and the screen keep it). 「接道は未評価」 is not
+// one of them: it stays on every set (docs/406 その 9).
+const char* lawNotJudgedAside();  // 「法規の適合は未評価。」
 // Whether words still point at a framing plan or a 軸組図 (for the check and the tests).
 bool pointsAtFramingSheet(const std::string& text);
 

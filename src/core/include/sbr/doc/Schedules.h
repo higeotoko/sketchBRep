@@ -993,6 +993,10 @@ std::string permitAreaRule(const Document& document);
 // unrounded areas and printed them rounded (43.60 %), the 面積の表 divided the written ones and cut them (43.59 %).
 double permitRatioPercent(const Document& document, double areaMm2, double siteMm2);
 std::string permitRatioText(double percent);  // 「43.60 %」
+// Lane persona5 (区切りの点検 C-4): the 容積率の算定の延べ面積 as the papers write it (m²): the 延べ面積 as written (the storeys'
+// sum, permitTotalFloorArea) when nothing is left out of it, else that area as written. Every 容積率 divides this (in mm², through
+// permitRatioPercent): 74.78 % had been the unrounded total (122.144 m²) cut once, not the 122.13 m² on the paper (74.77 %).
+double permitRatioFloorArea(const Document& document, const struct AreaTable& areas);
 // Lane hlast (例題H の 3 回目の比べ 見2): a stage row's words as the paper says them: the app's own names (Wall 8 → 壁 8),
 // the input keys a person reads (lean_to_cm_m2 → 下屋の必要壁量), and with one frame its name before the storeys. permitChecks
 // gives its rows so; the keys stay where the row names the AI's own way.

@@ -5063,9 +5063,9 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
                                   : "\n指定容積率は未入力（計画概要）：前面道路の幅員による " + number(limit, 0) + " % と比べます。";
         std::string state = "要確認";
         if (areas.ratioKnown && geometry && geometry->areaMm2 > 0) {
-          const double plan = areas.ratioTotal / geometry->areaMm2 * 100.0;
+          const double plan = permitRatioPercent(document, permitRatioFloorArea(document, areas) * 1e6, geometry->areaMm2);  // lane persona5
           state = plan <= limit + 1e-9 ? "参考値内" : "規定外";
-          details += "\n計画の容積率 " + number(plan, 2) + " %（容積率の算定の延べ面積 ÷ 敷地面積。緩和は見ていない）" +
+          details += "\n計画の容積率 " + permitRatioText(plan) + "（容積率の算定の延べ面積 ÷ 敷地面積。緩和は見ていない）" +
                      (state == "参考値内" ? " ≦ " : " ＞ ") + number(limit, 0) + " %";
         } else {
           details += "\n計画の容積率は出せません（敷地の境界・面積の表）。";
@@ -7744,12 +7744,7 @@ draw::Table scheduleTable(const Document& document, int which) {
     }
     if (areas.ratioKnown) {
       // Lane sectab (見12): the same as the total above when nothing is left out of it (the sum of the storeys as written).
-      double written = 0;
-      for (const AreaRow& row : areas.rows)
-        if (row.legalKnown && row.regions > 0 && !row.basement) written += permitAreaValue(document, row.legalFloor);
-      t.rows.push_back({"容積率の算定の延べ面積",
-                        std::abs(areas.ratioTotal - areas.legalTotal) < 1.0 && written > 0 ? number(written, 2) + " m²" : permitArea(document, areas.ratioTotal),
-                        "面積の表"});
+      t.rows.push_back({"容積率の算定の延べ面積", number(permitRatioFloorArea(document, areas), 2) + " m²", "面積の表"});
     }
     // Lane sitedraw (例題H の抜け 1): the zoning rows of 熊本 0-1 (Zoning.h).
     {
@@ -7757,7 +7752,8 @@ draw::Table scheduleTable(const Document& document, int which) {
       const auto ratio = [&](bool known, double area) {
         return known && siteArea ? std::optional<double>(permitRatioPercent(document, area, geometry->areaMm2)) : std::nullopt;
       };
-      auto rows = zoningOutlineRows(document, ratio(areas.buildingKnown, areas.buildingArea), ratio(areas.ratioKnown, areas.ratioTotal));
+      auto rows = zoningOutlineRows(document, ratio(areas.buildingKnown, areas.buildingArea),
+                                    ratio(areas.ratioKnown, permitRatioFloorArea(document, areas) * 1e6));  // lane persona5 (C-4)
       if (!rows.empty() && !daylightZone.empty()) rows.front()[2] += "。採光の区分 " + daylightZone;
       for (auto& row : rows) t.rows.push_back(std::move(row));
     }
@@ -8220,7 +8216,7 @@ draw::Table scheduleTable(const Document& document, int which) {
                       !a.ratioKnown ? "未評価" : allKnown && std::abs(a.ratioTotal - a.legalTotal) < 1.0 ? number(written, 2) : permitArea(document, a.ratioTotal, false)});
     t.rows.push_back({"建築面積", "", "", "", "", "", "", a.buildingKnown ? permitArea(document, a.buildingArea, false) : "未評価"});
     // Lane draftfix2 (製図レビュー A-6・A-10): the site's area and the plan's ratios against the designated ones, as the 計画概要.
-    addSiteRatioRows(document, a.buildingKnown, a.buildingArea, a.ratioKnown, a.ratioTotal, t);
+    addSiteRatioRows(document, a.buildingKnown, a.buildingArea, a.ratioKnown, permitRatioFloorArea(document, a) * 1e6, t);  // lane persona5
     t.notes = {"モデルから測った面積です。法の床面積・延べ面積・建築面積は、下の決まりで出しました（確認申請に使う時は、特定行政庁・確認検査機関の取扱いを確かめます）。法の床面積の列は申請の紙の値（" + permitAreaRule(document) + "、延べ面積は各階の和）。"};
     // On a sheet a note is one line: long ones are broken after a 。 or a 、 (about 100 characters a line).
     for (const std::string& n : a.legalNotes) {
@@ -10664,6 +10660,11 @@ double permitTotalFloorArea(const Document& document, const AreaTable& areas) {
   for (const AreaRow& r : areas.rows)
     if (r.legalKnown && r.regions > 0 && !r.basement) written += permitAreaValue(document, r.legalFloor);
   return written;
+}
+
+double permitRatioFloorArea(const Document& document, const AreaTable& areas) {
+  const double written = permitTotalFloorArea(document, areas);
+  return std::abs(areas.ratioTotal - areas.legalTotal) < 1.0 && written > 0 ? written : permitAreaValue(document, areas.ratioTotal);
 }
 
 std::string permitAreaRule(const Document& document) {

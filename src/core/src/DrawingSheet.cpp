@@ -70,6 +70,9 @@ Item circle(Pen pen, const gp_Pnt2d& c, double r) {
 // (docs/358) left off, and its input keys and tool names (side_areas_m2, set_wall_calculation ...) said as what they are.
 // The tables and reports the AI reads keep them (only the sheets are changed here).
 std::string paperWords(std::string s) {
+  // Lane persona5 (区切りの点検 C-3): the AI's own way of doing it (「（AI は set_x の y と z）」) out of the paper's words as of the
+  // 工程's rows (withoutToolHints): a table's note was printed with the tool and its JSON keys (A-36 柱頭柱脚金物算定表).
+  if (s.find("AI") != std::string::npos) s = doc::withoutToolHints(std::move(s));
   if (s.find('_') == std::string::npos && s.find("docs/") == std::string::npos) return s;
   static const std::vector<std::pair<std::string, std::string>> words = {
       {"side_areas_m2", "側端部分の床面積"},

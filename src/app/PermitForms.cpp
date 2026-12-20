@@ -464,7 +464,10 @@ Transfer collect(const doc::Document& document, bool applyArea) {
       row(label, get(key), ratioSource, state);
       return;
     }
-    const auto percentage = QString::number(100.0 * numerator / confirmedSite, 'f', 2) + " %";
+    // Lane persona5 (区切りの点検 C-4): the papers' rule (doc::permitRatioPercent: 小数第3位を切り上げ) on the confirmed areas as
+    // entered (it was rounded: 41.5 ÷ 120 read 34.58 % where the 計画概要's rule writes 34.59 %).
+    const auto percentage =
+        QString::fromStdString(doc::permitRatioText(std::ceil(numerator / confirmedSite * 100.0 * 100.0 - 1e-6) / 100.0));
     const bool transfer = applyArea && result.newBuilding;
     if (transfer) {
       result.values.insert(areaKey, permitSquareMetres(numerator));
