@@ -75,12 +75,12 @@ TEST_F(Draw5, ASecondRoadUnderFourMetresTakesItsSetbackOffTheSite) {
   EXPECT_NEAR(info["boundary"].value("setback_area_m2", 0.0), kSetback, 1e-3);
   // the 計画概要's 敷地面積 (written cut to two places: 83.24)
   EXPECT_EQ(cell(scheduleTable(m.document(), 10), "敷地面積").rfind("83.24", 0), 0u) << cell(scheduleTable(m.document(), 10), "敷地面積");
-  // the 面積の表's 敷地面積 and its 建蔽率 (19.87 m² / 83.24 = 23.87 %)
+  // the 面積の表's 敷地面積 and its 建蔽率 (19.87 m² / 83.24 = 23.8707 %: cut up at the 3rd place, lane sheets3 N-3 → 23.88 %)
   draw::Table areas;
   for (int which = 0; which < 40 && areas.title != "面積の表"; ++which) areas = scheduleTable(m.document(), which);
   ASSERT_EQ(areas.title, "面積の表");
   EXPECT_EQ(last(areas, "敷地面積").rfind("83.24", 0), 0u) << last(areas, "敷地面積");
-  EXPECT_EQ(last(areas, "建蔽率").rfind("23.87", 0), 0u) << last(areas, "建蔽率");
+  EXPECT_EQ(last(areas, "建蔽率").rfind("23.88", 0), 0u) << last(areas, "建蔽率");
   // the 敷地面積求積図: S parts of the counted site, the setback part a row not counted, the total the same
   const auto set = drawingSet(m.document(), DrawingSetSpec{});
   ASSERT_TRUE(set) << set.error();
