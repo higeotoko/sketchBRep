@@ -149,7 +149,7 @@ TEST_F(DraftFix, TheOutlineGivesThePlansRatioBesideTheDesignatedOne) {
   };
   const std::string row = "建蔽率／容積率（計画と指定）";
   EXPECT_NE(cell(row, 1).find("（指定 未入力）"), std::string::npos) << cell(row, 1);
-  EXPECT_NE(cell(row, 2).find("set_project_outline"), std::string::npos);
+  EXPECT_NE(cell(row, 2).find("計画概要に入れる"), std::string::npos);  // lane persona4 (U-05): the place, not the AI's tool (it was 「（set_project_outline）」)
   ok("set_project_outline", {{"items", {{"designated_coverage", "60"}, {"designated_far", "200"}}}});
   EXPECT_NE(cell(row, 1).find("60 %"), std::string::npos) << cell(row, 1);
   EXPECT_NE(cell(row, 1).find("200 %"), std::string::npos);

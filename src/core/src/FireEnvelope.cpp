@@ -161,6 +161,21 @@ std::string fireSpecStructureName(const FireSpecOption& o) {
   return o.level == "fire" ? "防火構造" : o.level == "quasi" ? "準防火構造" : o.level == "shielded" ? "小屋裏と遮る" : "告示の仕様";
 }
 
+std::string fireSpecBasisWritten(const FireEnvelope& e, const FireSpecOption& o) {
+  if (e.building == "b_107_2") {
+    if (o.code == "w_qfr") return "告示1358号 第1第3号（耐力壁）・第4号（非耐力壁）";
+    if (o.code == "e_qfr") return "告示1358号 第5第2号";
+    if (o.code == "e_shielded") return "告示1358号 第5第2号 括弧書き";  // 「外壁によつて小屋裏又は天井裏と防火上有効に遮られているものを除く」
+  }
+  return o.basis;
+}
+namespace {
+// The 軒裏 shielded by the outer wall (no 防火被覆 asked of it): the notice it is excluded by, as the building is.
+std::string shieldedEaveClause(const FireEnvelope& e) {
+  return e.building == "b_107_2" ? "告示1358号 第5第2号 の除外" : "告示1359号 第2 の除外";
+}
+}  // namespace
+
 std::string fireSpecChoiceName(const FireSpecOption& o) {
   if (o.label.rfind("準耐火構造", 0) == 0) return o.label + "（防火構造の構造方法の一つ：" + o.basis + "）";
   if (o.label.rfind("耐火構造", 0) == 0) return o.label + "（" + o.basis + "）";
@@ -638,7 +653,7 @@ static std::vector<PermitCheck> fireEnvelopeChecksMade(const Document& document)
     if (need == "open") return {item, "未評価", why, {}, true};
     if (need == "unknown") return {item, "未入力", why, {}, true};
     const FireSpecOption* o = fireSpecOption(code);
-    std::string chosen = o ? o->label + "（" + o->basis + (o->certified ? "　認定 " + cert : std::string()) + "）" : "未入力";
+    std::string chosen = o ? o->label + "（" + fireSpecBasisWritten(e, *o) + (o->certified ? "　認定 " + cert : std::string()) + "）" : "未入力";
     std::string details = why + basis + "\n選んだ仕様：" + chosen;
     std::string state;
     const bool enough = o && (o->level == need || o->level == "fire" || (std::string(part) == "eave" && o->level == "shielded"));
@@ -657,7 +672,7 @@ static std::vector<PermitCheck> fireEnvelopeChecksMade(const Document& document)
     else
       details += "\n延焼のおそれのある部分に掛かる外壁 " + std::to_string(spread.walls.size()) + " 枚（掛かる部分を図で確かめる）：" + wallList;
     if (std::string(part) == "eave" && o && o->level == "shielded")
-      details += "\n軒裏は外壁で小屋裏・天井裏と防火上有効に遮られている（告示1359号 第2 の除外）として、軒裏の防火被覆を求めていません。";
+      details += "\n軒裏は外壁で小屋裏・天井裏と防火上有効に遮られている（" + shieldedEaveClause(e) + "）として、軒裏の防火被覆を求めていません。";
     if (state == "規定外")
       details += need == "fire" ? "\n防火構造が要ります（準防火構造では足りません）。" : "\n準防火構造以上が要ります。";
     if (fireproof)
@@ -686,7 +701,7 @@ static std::vector<PermitCheck> fireEnvelopeChecksMade(const Document& document)
     std::string state;
     if (!o) {
       state = "未入力";
-      details += "\n選んだ構造：未入力（構造・材料の入力 › 防火の仕様 の「建築物の防火上の構造」、set_fire_envelope の building）。";
+      details += "\n選んだ構造：未入力（構造・材料の入力 › 防火の仕様 の「建築物の防火上の構造」）。";
     } else {
       details += "\n選んだ構造：" + fireSpecStructureName(*o) + "　" + o->label + "（" + o->basis + "）";
       if (o->level == "time") {
@@ -739,7 +754,7 @@ static std::vector<PermitCheck> fireEnvelopeChecksMade(const Document& document)
             const int asked = d.accepts == "qfr" ? 3 : d.accepts == "fire" ? 2 : 0;
             if (asked == 0 || rank(c->level) == 0 || rank(c->level) >= asked) unsure = true;
           }
-          details += "　→ 入力：" + c->label + "（" + c->basis + "）";
+          details += "　→ 入力：" + c->label + "（" + fireSpecBasisWritten(e, *c) + "）";
           if (meets) details += "：足りる";
           else if (unsure) {
             ask = true;
@@ -812,9 +827,9 @@ std::vector<FireElevationLabel> fireElevationLabels(const Document& document, co
   }
   double highest = -std::numeric_limits<double>::infinity();
   for (const auto& f : facing) highest = std::max(highest, f.box.CornerMax().Z());
-  const auto name = [](const FireSpecOption& o, const std::string& cert) {
+  const auto name = [&](const FireSpecOption& o, const std::string& cert) {
     // Short on the drawing: the notice's clause (the materials are on the 構造詳細図 and in the specification).
-    return o.certified ? o.label + " " + cert : "（" + o.basis + "）";
+    return o.certified ? o.label + " " + cert : "（" + fireSpecBasisWritten(e, o) + "）";
   };
   // Lane hdraw (例題H の最後の比べ #19): the largest wall first, each words once on the elevation (a wall each wrote the same
   // 「延焼のおそれのある部分の外壁：防火構造」 twice and more).
@@ -835,7 +850,7 @@ std::vector<FireElevationLabel> fireElevationLabels(const Document& document, co
     if (hi.Z() >= highest - 1.0)
       once({gp_Pnt(mid.X(), mid.Y(), hi.Z() - 300.0),
             !eave                       ? std::string("延焼のおそれのある部分の軒裏の構造：未入力")
-            : eave->level == "shielded" ? std::string("軒裏：外壁で小屋裏と遮る（告示1359号 第2 の除外）")
+            : eave->level == "shielded" ? "軒裏：外壁で小屋裏と遮る（" + shieldedEaveClause(e) + "）"
                                         : "延焼のおそれのある部分の軒裏：" + fireSpecStructureName(*eave) + " " + name(*eave, e.eaveCert)});
   }
   return out;
@@ -1144,7 +1159,7 @@ draw::Table fireSpreadSheetTable(const Document& document, const FireSpreadStudy
     return fireSpecStructureName(*o);  // lane drawcheck §12 (G-04): 準耐火構造 as it is, not 「防火構造」
   };
   // What to look at, short (the whole of it is stage 10's row).
-  const auto what = [](const PermitCheck& c, const std::string& code) {
+  const auto what = [&](const PermitCheck& c, const std::string& code) {
     const FireSpecOption* o = fireSpecOption(code);
     if (c.state == "規定外")
       return std::string(c.details.find("防火構造が要ります") != std::string::npos ? "防火構造が要る（準防火構造では足りない）"
@@ -1155,8 +1170,8 @@ draw::Table fireSpreadSheetTable(const Document& document, const FireSpreadStudy
       return std::string(c.details.find("第136条の2第一号") != std::string::npos   ? "令第136条の2第一号の構造による"
                          : c.details.find("第136条の2第二号") != std::string::npos ? "令第136条の2第二号の構造による"
                                                                                    : "令第136条の2 の号の構造による");
-    if (o->level == "shielded") return std::string("告示1359号 第2 の除外（軒裏の防火被覆なし）");
-    return o->certified ? std::string("認定書で照合") : o->basis;
+    if (o->level == "shielded") return shieldedEaveClause(e) + "（軒裏の防火被覆なし）";
+    return o->certified ? std::string("認定書で照合") : fireSpecBasisWritten(e, *o);
   };
   std::vector<std::vector<std::string>> rows;
   // One row per storey (the walls in it counted, the nearest distance): the openings' rows stay on the same sheet; the

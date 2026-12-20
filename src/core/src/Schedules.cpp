@@ -5040,6 +5040,39 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
       out.push_back({districtRegion->name + "の" + districtRegion->heightDistrictLabel, "基準値", std::move(details), {}});
     }
     addMinimumHeightCheck(document, out);  // docs/lanes/region2.md
+    // Lane persona4 (ペルソナ再点検 G-08 の残り): 法第52条第2項, the 容積率 by the 前面道路's width, against the plan's.
+    {
+      const std::string item = "容積率（前面道路の幅員：法第52条第2項）";
+      const RoadFloorAreaRatio road = roadFloorAreaRatio(document);
+      if (!road.known) {
+        out.push_back({item, "未入力", road.note + "。前面道路の幅員と用途地域から、容積率の限度を出します。", {}, true});
+      } else if (!road.applies) {
+        out.push_back({item, "対象外", road.note, {}});
+      } else {
+        const auto given = projectOutline(document);
+        double designated = 0;
+        try {
+          designated = given.count("designated_far") ? std::stod(given.at("designated_far")) : 0.0;
+        } catch (...) {
+        }
+        const double limit = designated > 0 ? std::min(designated, road.percent) : road.percent;
+        const AreaTable areas = areaTable(document);
+        const auto geometry = document.siteBoundaryGeometry(settings.siteBoundary->outline);
+        std::string details = road.note;
+        details += designated > 0 ? "\n指定容積率 " + number(designated, 0) + " %。小さい方の " + number(limit, 0) + " % と比べます。"
+                                  : "\n指定容積率は未入力（計画概要）：前面道路の幅員による " + number(limit, 0) + " % と比べます。";
+        std::string state = "要確認";
+        if (areas.ratioKnown && geometry && geometry->areaMm2 > 0) {
+          const double plan = areas.ratioTotal / geometry->areaMm2 * 100.0;
+          state = plan <= limit + 1e-9 ? "参考値内" : "規定外";
+          details += "\n計画の容積率 " + number(plan, 2) + " %（容積率の算定の延べ面積 ÷ 敷地面積。緩和は見ていない）" +
+                     (state == "参考値内" ? " ≦ " : " ＞ ") + number(limit, 0) + " %";
+        } else {
+          details += "\n計画の容積率は出せません（敷地の境界・面積の表）。";
+        }
+        out.push_back({item, state, details, {}, state != "参考値内"});
+      }
+    }
   }
   // docs/369: a frame's own ground level too ("木造架構 1 GL"), as everywhere else (isGroundLevelName).
   const FloorLevel* gl = nullptr;
@@ -5438,6 +5471,9 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
        {{"urbanization", "都市計画区域内（市街化区域）"}, {"control", "都市計画区域内（市街化調整区域）"},
         {"non_divided", "都市計画区域内（区域区分非設定）"}, {"quasi", "準都市計画区域内"},
         {"outside", "都市計画区域及び準都市計画区域外"}}},
+      // Lane persona4 (ペルソナ再点検 F-07): the 用途地域 by its name (第三面 5 の用途地域、計画概要 A-02). The heights are measured
+      // by the 高さ制限の条件's own (敷地 › 高さ制限の条件); A-02 writes that one when given, this one otherwise, and says when they differ.
+      {"use_district", "用途地域", "都市計画図の用途地域（第三面 5）。高さ制限の条件の用途地域と同じ物を選びます", heightZoneChoices(), true},
       // Lane persona1b (U-18): one way for a 法22条区域 - chosen here, it is written in 第三面 5 as well (PermitForms).
       {"fire_zone", "防火地域", "（第三面 4。法 22 条区域は「指定なし（法 22 条区域）」を選びます。第三面 5「その他の区域」にも自動で書きます）",
        {{"fire", "防火地域"}, {"quasi_fire", "準防火地域"}, {"none", "指定なし"}, {"article22", "指定なし（法 22 条区域）"}}},
@@ -5955,7 +5991,14 @@ std::vector<PermitCheck> permitChecksMade(const Document& document, int stage) {
 // the model does. Stage 12 reads the marks of stages 1-11 (人の確認): a mark given or taken makes it again, not the others.
 std::vector<PermitCheck> permitStageRows(const Document& document, int stage) {
   return document.kept<std::vector<PermitCheck>>(
-      "permit_stage_rows:" + std::to_string(stage), [&] { return permitChecksMade(document, stage); }, stage == 12);
+      "permit_stage_rows:" + std::to_string(stage),
+      [&] {
+        std::vector<PermitCheck> rows = permitChecksMade(document, stage);
+        // Lane persona4 (U-05): the screen's rows (the 工程 panel reads these) without the AI's tools: 「（AI では …）」.
+        for (PermitCheck& r : rows) r.details = withoutToolHints(std::move(r.details));
+        return rows;
+      },
+      stage == 12);
 }
 
 std::string readerWords(const Document& document, std::string s) {
@@ -6005,6 +6048,59 @@ std::vector<PermitCheck> permitChecks(const Document& document, int stage) {
     }
     return rows;
   }, stage == 12);
+}
+
+std::string withoutToolHints(std::string s) {
+  static const std::string open = "（", close = "）", stop = "。", comma = "、";
+  const auto at = [&](std::size_t i, const std::string& w) { return s.compare(i, w.size(), w) == 0; };
+  for (;;) {
+    std::size_t p = std::string::npos;
+    for (const char* hint : {"AI では ", "AI は "}) p = std::min(p, s.find(hint));
+    if (p == std::string::npos) return s;
+    // the bracket the hint opens: taken away whole (its spaces before it too)
+    if (p >= open.size() && at(p - open.size(), open)) {
+      std::size_t i = p, depth = 1;
+      while (i < s.size() && depth > 0) {
+        if (at(i, open)) ++depth, i += open.size();
+        else if (at(i, close)) --depth, i += close.size();
+        else ++i;
+      }
+      std::size_t from = p - open.size();
+      while (from > 0 && s[from - 1] == ' ') --from;
+      s.erase(from, i - from);
+      continue;
+    }
+    // else to the end of its sentence (kept), the bracket it is in closing (kept, the 。 or 、 before it away), or the line
+    std::size_t i = p, depth = 0;
+    bool closes = false, ends = false;
+    while (i < s.size() && s[i] != '\n') {
+      if (at(i, open)) ++depth, i += open.size();
+      else if (at(i, close)) {
+        if (depth == 0) {
+          closes = true;
+          break;
+        }
+        --depth, i += close.size();
+      } else if (depth == 0 && at(i, stop)) {
+        i += stop.size();
+        ends = true;
+        break;
+      } else ++i;
+    }
+    std::size_t from = p;
+    while (from > 0 && s[from - 1] == ' ') --from;
+    if (closes) {
+      for (const std::string* sep : {&stop, &comma})
+        if (from >= sep->size() && at(from - sep->size(), *sep)) {
+          from -= sep->size();
+          break;
+        }
+    } else if (ends && from >= comma.size() && at(from - comma.size(), comma)) {
+      from -= comma.size();  // 「…、AI では x。次」 → 「…。次」: the sentence ends where the hint began
+      i -= stop.size();
+    }
+    s.erase(from, i - from);
+  }
 }
 
 namespace {

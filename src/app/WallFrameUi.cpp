@@ -103,11 +103,10 @@ bool MainWindow::makeFrameFromWalls(const QString& options) {
   const json warnings = r.value("warnings", json::array());
   for (const auto& w : warnings)
     if (w.is_string()) details << QString::fromStdString(w.get<std::string>());
-  // lane bugfix1: a frame made before the defaults changed is told which it took (the names, not the JSON of the inputs)
+  // lane bugfix1: a frame made before the defaults changed is told which it took; lane persona4 (U-05): in words, no JSON or keys
   if (r.contains("defaults_changed")) {
-    QStringList names;
-    for (const auto& i : r.at("defaults_changed").value("items", json::array())) names << QString::fromStdString(i.value("name", std::string()));
-    extras << tr("前の版から既定が変わった項目（%1）は新しい既定で作ります。前の並びに戻す入力は AI の結果（defaults_changed）にあります").arg(names.join(QStringLiteral("・")));
+    const std::string said = r.at("defaults_changed").value("text", std::string());
+    if (!said.empty()) extras << QString::fromStdString(said);
   }
   proposalLabel_->setText(text + (extras.isEmpty() ? QString() : QStringLiteral(" — ") + extras.join(QStringLiteral("。"))) +
                           tr(" — 「適用」で確定、「却下」で取り消し"));

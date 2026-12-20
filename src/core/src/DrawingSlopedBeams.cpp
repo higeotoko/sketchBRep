@@ -439,7 +439,7 @@ Table slopedBeamTable(const doc::Document& document, const ViewSpec& spec) {
   }
   if (t.rows.empty()) return t;
   t.notes = {"材長は部材の芯の長さ（端部の切りの前）。天端は両端の鉛直切りでの上端の高さ（屋根の下面）。符号は伏図の符号・拾い出しと同じ。",
-             "支え・仕口・定尺の照合は架構チェック（check_frame）の受け持ちです。"};
+             "支え・仕口・定尺の照合は架構チェックの受け持ちです。"};
   return t;
 }
 

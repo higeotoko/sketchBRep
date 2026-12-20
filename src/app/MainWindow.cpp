@@ -7611,14 +7611,14 @@ void MainWindow::showSchedulesDialog() {
         table->setItem(row, c, new QTableWidgetItem(QString::fromStdString(form.rows[static_cast<std::size_t>(row)][static_cast<std::size_t>(c)])));
     table->resizeColumnsToContents();
     QString text = !form.rows.empty() ? QString()
-                   : which == 11      ? tr("断熱・建具の性能がまだ入っていません（壁・床・屋根を選んで ツール › 設定 › 選んだ壁・床・屋根の断熱...、窓を選んで属性の開口の「性能...」。AI は set_insulation・set_opening_performance）。\n")
-                   : which == 14      ? tr("給気口・換気扇がまだ置かれていません（建築のツールバーの「機器」で平面に置きます。AI は place_device）。\n")
+                   : which == 11      ? tr("断熱・建具の性能がまだ入っていません（壁・床・屋根を選んで ツール › 設定 › 選んだ壁・床・屋根の断熱...、窓を選んで属性の開口の「性能...」）。\n")
+                   : which == 14      ? tr("給気口・換気扇がまだ置かれていません（建築のツールバーの「機器」で平面に置きます）。\n")
                    : which == 15      ? tr("N値の計算の結果がありません（木造架構と、壁量の計算の入力）。\n")
-                   : which == 16      ? tr("換気能力の計算の入力がありません（室のプロパティの「能力の計算…」、AI の set_ventilation_calc）。\n")
+                   : which == 16      ? tr("換気能力の計算の入力がありません（室のプロパティの「能力の計算…」）。\n")
                    : which == 17      ? tr("外皮の部位（外壁・床・天井・屋根）がまだありません。\n")
                    : which == 18      ? tr("閉じた室がまだありません（室ツール）。\n")
                    : which == 19      ? tr("外皮の部位（外壁・床・天井・屋根）がまだありません。\n")
-                                      : tr("壁量の計算の入力がありません（木造 › 木造の壁量... の窓で入れます。AI は set_wall_calculation）。\n");
+                                      : tr("壁量の計算の入力がありません（木造 › 木造の壁量... の窓で入れます）。\n");
     for (const std::string& n : form.notes) text += (text.isEmpty() ? QString() : QStringLiteral("\n")) + QString::fromStdString(n);
     box->addWidget(table, 1);
     box->addWidget(note((std::string(name) + "Note").c_str(), text));

@@ -448,7 +448,7 @@ void PermitWorkflowPanel::Reading::readRoomOpeningChecks() {
     return off > 0 ? translated("要確認") : open > 0 ? unevaluated : data.rooms.empty() ? missing : translated("参考値内");
   };
   const auto basis = translated("\n開口ごとの採光補正係数・換気に有効な面積は、壁を選んでプロパティの開口の「採光係数」「換気」で入れます"
-                                "（AI では set_opening_daylight）。室の区分は室のプロパティの「居室の区分」（AI では set_room_daylight）。"
+                                "。室の区分は室のプロパティの「居室の区分」。"
                                 "ボタンで、入力の無い開口の壁（どの開口にも入っている時は室）を選びます。"
                                 "\n根拠：建築基準法 第 28 条 1・2・4 項、施行令 第 19 条 3 項（表（三）住宅の居住のための居室 1/7）・第 20 条"
                                 "（e-Gov、2026-11-20 確認）。合否の判定ではありません。");
@@ -494,7 +494,7 @@ void PermitWorkflowPanel::Reading::readRoomOpeningChecks() {
   }
   rows_.push_back({translated("機械換気"), summary(mechanicalOff, mechanicalOpen),
       translated("参考値を外れる室 %1、未入力・未評価の室 %2。室ごとに 回数（住宅等の居室 0.5、その他 0.3）×床面積×天井高 を、"
-                 "入れた有効換気量（室のプロパティの「機械換気の量」、AI では set_room_ventilation）と比べます（施行令 第 20 条の 8、e-Gov 2026-11-21 確認）。"
+                 "入れた有効換気量（室のプロパティの「機械換気の量」）と比べます（施行令 第 20 条の 8、e-Gov 2026-11-21 確認）。"
                  "給排気の経路、1台で複数の室をまかなう時の合計、機器の資料は見ていません。ボタンで、照らせていない室を選びます。")
           .arg(mechanicalOff).arg(mechanicalOpen), selectButton(mechanicalTargets),
       mechanicalTargets.isEmpty() ? Action::None : Action::SelectObjects, mechanicalOff + mechanicalOpen > 0,

@@ -996,7 +996,11 @@ std::string permitRatioText(double percent);  // 「43.60 %」
 // Lane hlast (例題H の 3 回目の比べ 見2): a stage row's words as the paper says them: the app's own names (Wall 8 → 壁 8),
 // the input keys a person reads (lean_to_cm_m2 → 下屋の必要壁量), and with one frame its name before the storeys. permitChecks
 // gives its rows so; the keys stay where the row names the AI's own way.
-std::string readerWords(const Document& document, std::string text);  // 「小数第3位以下を切り捨て」 or 「小数第3位を四捨五入」
+std::string readerWords(const Document& document, std::string text);
+// Lane persona4 (ペルソナ再点検 U-05・N2-01): a text for the screen or the paper without the AI's own way of doing it: 「（AI では
+// set_x）」 taken away whole; 「…で入れます。AI は set_x の y）」 to 「…で入れます）」; 「…。AI は set_x。次の文」 to 「…。次の文」.
+// The AI reads the tools' own descriptions; the person, the menu's way written beside it.
+std::string withoutToolHints(std::string text);  // 「小数第3位以下を切り捨て」 or 「小数第3位を四捨五入」
 bool isGroundLevelName(const std::string& name);
 bool levelIsStorey(const std::vector<FloorLevel>& levels, const FloorLevel& level);
 

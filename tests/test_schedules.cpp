@@ -3907,7 +3907,7 @@ TEST_F(Schedules, ProjectOutlineReadsTheSiteAndTheAreas) {
   EXPECT_NE(rowOf(outline, "用途地域・高度地区・風致")[2].find("採光の区分 住居系"), std::string::npos);
   // Lane draftfix (A-6): the plan's ratio in the content beside the designated one; not given: 未入力 and where to enter it.
   EXPECT_EQ(rowOf(outline, "建蔽率／容積率（計画と指定）")[1], "25.00 %（指定 未入力）／25.00 %（指定 未入力）");  // 48 / 192
-  EXPECT_NE(rowOf(outline, "建蔽率／容積率（計画と指定）")[2].find("set_project_outline"), std::string::npos);
+  EXPECT_NE(rowOf(outline, "建蔽率／容積率（計画と指定）")[2].find("計画概要に入れる"), std::string::npos);  // lane persona4 (U-05): not the tool
   sbr::doc::DrawingSetSpec spec;
   spec.title.project = "架空の家";
   const auto set = sbr::doc::drawingSet(modeler.document(), spec);

@@ -93,6 +93,13 @@ struct FireEnvelope {
   }
 };
 FireEnvelope fireEnvelopeOf(const Document& document);
+// Lane persona4 (ペルソナ再点検 N2-02): the notice's clause an outer wall's or eave's choice is written by. Of a 準耐火建築物
+// (令第136条の2第二号イ, 主要構造部が令第107条の2: the building option b_107_2) the 準耐火構造 wall and eave are of 準耐火構造's own
+// methods, 平成12年建設省告示第1358号: 第1第3号（耐力壁である外壁）・第4号（非耐力壁である外壁の延焼のおそれのある部分）and 第5第2号
+// （軒裏）, as the notice's text reads (国交省 告示データ 平成29年国交告第203号の改正までの版、2026-12-20 に読んだ; the later amendments
+// kept the numbers: docs/lanes/firezone2.md). Every other choice (and of other buildings) by its own clause (option.basis):
+// 告示1359号 第1第1号イ writes 準耐火構造 as one of 防火構造's ways.
+std::string fireSpecBasisWritten(const FireEnvelope& envelope, const FireSpecOption& option);
 // docs/lanes/smallrules.md: a kitchen method as stored or given, with the old "notice251_4" (告示251号 第四号 before
 // 令和6年告示第221号 renumbered it 第五号) read as "notice251_5"; anything else as it is.
 std::string kitchenMethodCode(const std::string& method);

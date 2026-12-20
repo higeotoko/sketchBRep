@@ -8169,8 +8169,10 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
         names += (names.empty() ? "" : "・") + std::string(d.name);
       }
       if (!items.empty()) {
+        // Lane persona4 (U-05): the way back in the items' own words (each 「前 → 今」: the one before the arrow), not as
+        // the JSON of the inputs (the status bar showed 「{"sills_under_braces":false}」); the inputs are in restore_inputs.
         const std::string text = "前の版から既定が変わった項目 " + std::to_string(items.size()) + " 件（" + names +
-                                 "）を新しい既定で作り直しました。前の並びに戻すには、架構の入力に " + back.dump() + " を入れて作り直します";
+                                 "）を新しい既定で作り直しました。前の並びに戻すには、架構の入力でその項目を矢印の前の選び方にして作り直します";
         resultJson["defaults_changed"] = {{"items", items}, {"restore_inputs", back}, {"text", text}};
         resultJson["warnings"].push_back(text + "。");
       }

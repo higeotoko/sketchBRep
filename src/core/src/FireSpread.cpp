@@ -245,7 +245,7 @@ void reviewOpenings(const Document& document, FireSpreadStudy& study) {
                           (row.fireCertification.empty() ? std::string() : "（" + row.fireCertification + "）") + "。製品資料で照合";
           else if (applies) {
             result.status = State::EquipmentMissing;
-            result.note = "防火設備が未入力（法第61条：延焼のおそれのある部分の開口。開口の防火設備で入れる、set_opening_fire_equipment）";
+            result.note = "防火設備が未入力（法第61条：延焼のおそれのある部分の開口）";
           }
         } else {
           result.status = State::BeyondStudiedLines;
