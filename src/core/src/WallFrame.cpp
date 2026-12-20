@@ -759,6 +759,10 @@ struct Reader {
     levelReport["gl"] = {{"z", glZ}, {"from", gl ? gl->name : "1FL − 600（仮）"}};
     report["levels"] = levelReport;
     if (gridId.empty()) inputs["origin"] = {ox, oy, glZ};
+    // Lane frame5 (N3-02): made again over a frame that was made on a grid, the frame's own inputs are taken first and a
+    // grid left in them wins over the lines read from the walls: the plan stopped at that grid's last line (a lean-to
+    // drawn east of it, X14〜X17, had no plan, no 小屋組, and left the floor and foundation sheets at X14). null takes it away.
+    if (gridId.empty() && !replacing.empty()) inputs["grid"] = nullptr;
     return inputs;
   }
 
@@ -810,6 +814,7 @@ json wallFrameInputs(const doc::Modeler& m, const json& options, const std::stri
   // what the walls decide, to tell later whether they still read the same (frame_from_walls stale)
   json decided = inputs;
   decided.erase("levels");
+  decided.erase("grid");  // lane frame5: only a way of taking the frame's old grid away
   report["decided"] = decided;
   return json{{"inputs", inputs}, {"report", report}};
 }

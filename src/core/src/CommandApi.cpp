@@ -9115,6 +9115,25 @@ const std::vector<CommandDef>& commands() {
              tally(severity);
              ++total;
            }
+         // Lane frame5 (N1-01・G-09): a 基礎天端 under GL+300 (告示1347号 第一 第3項三号); a stair whose floor above is closed.
+         if (wanted.empty()) {
+           for (const auto& issue : construction::foundationRiseIssues(m.document())) {
+             model.push_back({{"kind", "foundation_rise_short"}, {"severity", "warning"}, {"text", construction::foundationRiseText(issue)},
+                              {"frame", issue.frameId}, {"rise_mm", std::round(issue.rise)}, {"shortfall_mm", std::round(issue.shortfall)},
+                              {"basis", "平成12年建設省告示第1347号 第一 第3項三号（布基礎は第4項一号）"}});
+             tally("warning");
+             ++total;
+           }
+           for (const auto& issue : doc::Modeler::stairFloorIssues(m.document())) {
+             model.push_back({{"kind", "stair_floor_closed"}, {"severity", "warning"},
+                              {"text", "階段「" + issue.name + "」が着く階の床を床の部材 " + std::to_string(issue.closing) +
+                                           " 枚が塞いでいます（開口が無く、2 階平面図に階段が描かれません）。架構を作り直すと階段の範囲を床の開口にします"
+                                           "（スラブは open_floor_for_stair）。"},
+                              {"stair", issue.stair}, {"closing", issue.closing}});
+             tally("warning");
+             ++total;
+           }
+         }
          // Lane drawcheck §12 (ペルソナ 2 G-05): in a 防火地域 / 準防火地域, the openings in the 延焼のおそれのある部分 with no
          // 防火設備 given (法第61条), and those whose storey could not be read (not compared at all).
          if (wanted.empty()) {

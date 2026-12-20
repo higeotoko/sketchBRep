@@ -269,6 +269,8 @@ class Gui2 : public QObject {
     QVERIFY(remake);
     const auto steps = m.history().undoCount();
     remake->click();
+    QTRY_VERIFY(w.hasPendingProposal());  // lane frame5 (N3-01): previewed first, then applied
+    w.applyProposal();
     QTRY_COMPARE(m.history().undoCount(), steps + 1);
     QCOMPARE(frames(m), 1);
     QVERIFY(!call(api, "frame_from_walls", json::object()).at("frames")[0].at("stale").get<bool>());

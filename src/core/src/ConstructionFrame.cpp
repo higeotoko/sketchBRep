@@ -199,6 +199,43 @@ std::optional<double> framePacking(const doc::Document& document, const doc::Obj
   }
 }
 
+std::vector<FoundationRiseIssue> foundationRiseIssues(const doc::Document& document) {
+  std::vector<FoundationRiseIssue> out;
+  const auto elevation = [&](const std::string& id) -> std::optional<doc::FloorLevel> {
+    for (const auto& l : document.settings().levels)
+      if (l.id == id) return l;
+    return std::nullopt;
+  };
+  for (const auto& o : document.objects()) {
+    const auto* g = std::get_if<doc::GroupNode>(&o.recipe.base);
+    if (!g || g->constructionFrame.empty()) continue;
+    const json manifest = json::parse(g->constructionFrame, nullptr, false);
+    if (!manifest.is_object() || !manifest.contains("levels") || !manifest.at("levels").is_object()) continue;
+    const json& bound = manifest.at("levels");
+    const auto idOf = [&](const char* key) { return bound.contains(key) && bound.at(key).is_string() ? bound.at(key).get<std::string>() : std::string(); };
+    const auto top = elevation(idOf("foundation_top")), gl = elevation(idOf("gl")), first = elevation(idOf("first_fl"));
+    if (!top || !gl) continue;
+    const double rise = top->elevation - gl->elevation;
+    if (rise >= kFoundationRiseMm - 0.5) continue;
+    out.push_back({o.id, o.name, first ? first->name : std::string(), rise, kFoundationRiseMm - rise, first ? first->elevation : 0.0});
+  }
+  return out;
+}
+
+std::string foundationRiseText(const FoundationRiseIssue& i) {
+  const auto n = [](double v) { return std::to_string(static_cast<long long>(std::llround(v))); };
+  std::string text = "基礎の立上りの地上部分の高さが足りません：「" + i.frame + "」の基礎天端は GL+" + n(i.rise) + " mm で、告示の 300 mm に " +
+                     n(i.shortfall) + " mm 足りません（平成12年建設省告示第1347号 第一 第3項三号「立上り部分の高さは地上部分で三十センチメートル以上」、"
+                     "布基礎は第4項一号。国土交通省の告示本文、2026-12-20 確認）。";
+  if (!i.firstFlName.empty())
+    text += "案：1FL「" + i.firstFlName + "」を " + n(i.shortfall) + " mm 上げて " + n(i.firstFl + i.shortfall) +
+            " mm にし、基礎天端を GL+300 にして架構を作り直します（レベルの編集か、AI は set_levels。壁・床・室は 1FL に付いて動きます）。"
+            "地盤面（GL）が実際の地面の高さかも確かめます。";
+  else
+    text += "案：1FL を " + n(i.shortfall) + " mm 上げ、基礎天端を GL+300 にして架構を作り直します。地盤面（GL）が実際の地面の高さかも確かめます。";
+  return text;
+}
+
 std::optional<std::vector<doc::FloorLevel>> levelsForPacking(const doc::Document& document, const doc::ObjectId& id,
                                                              double packing, json& moved) {
   moved = json::array();
@@ -929,7 +966,7 @@ struct Plan {
   void prepareGrid() {
     module = num(inputs, "module", preset("module"));
     need(module >= 100 && module <= 10000, "module must be 100 to 10000 mm");
-    if (inputs.contains("grid")) {
+    if (inputs.contains("grid") && !inputs.at("grid").is_null()) {  // lane frame5: null = not given (from_walls, made again)
       gridId = inputs.at("grid").get<std::string>();
       const auto* g = modeler.gridSpec(gridId);
       need(g != nullptr, "inputs.grid is not a structural grid");
@@ -2403,7 +2440,7 @@ struct Plan {
     }
     // a second-floor opening (a stairwell): its sides are 大梁 (the trimmers of the hole frame into them; a 240 deep
     // trimmer would hang off a 小梁's side)
-    for (const auto& e : inputs.value("floor_openings", json::array())) {
+    for (const auto& e : floorOpeningsAll()) {
       if (!e.is_object() || e.value("storey", 2) != 2 || !e.contains("x") || !e.contains("y")) continue;
       const json x = e.at("x"), y = e.at("y");
       if (!x.is_array() || !y.is_array() || x.size() != 2 || y.size() != 2) continue;
@@ -2669,7 +2706,7 @@ struct Plan {
           for (const Rect& r : earthFloors()) holes.push_back(r);
           for (const auto& b : bathFloors()) holes.push_back(b.area);  // lane floorfound (D-24)
         }
-        for (const auto& entry : inputs.value("floor_openings", json::array()))
+        for (const auto& entry : floorOpeningsAll())
           if (entry.is_object() && integer(entry, "storey", 2, 1, storeys) == floor) holes.push_back(rectangle(entry, nx, ny));
         const auto lines = [&](int lo, int hi, const std::set<int>& skip) {
           std::vector<int> out;
@@ -2864,8 +2901,64 @@ struct Plan {
     }
   }
   json floorBraceNotes = json::array();  // lane ownerans1
+  // Lane frame5 (G-09): the openings given (inputs.floor_openings) and, unless stair_openings is off, one over each stair
+  // made by the stair tool that arrives at the second floor (the cells its opening touches, a plan box rounded out to
+  // the grid: 概略). Given ones win where they meet. Told in stairOpeningNotes (and the warnings).
+  json floorOpeningsAllCache = json::array(), stairOpeningNotes = json::array();
+  bool floorOpeningsAllMade = false;
+  const json& floorOpeningsAll() {
+    if (floorOpeningsAllMade) return floorOpeningsAllCache;
+    floorOpeningsAllMade = true;
+    json all = inputs.value("floor_openings", json::array());
+    if (!all.is_array()) all = json::array();
+    const json mode = inputs.value("stair_openings", json("auto"));
+    need(mode == "auto" || mode == "off", "stair_openings must be auto or off (階段の上の床を自動で開けるか)");
+    if (storeys == 2 && mode == "auto") {
+      std::vector<Rect> taken;
+      for (const auto& e : all)
+        if (e.is_object() && e.value("storey", 2) == 2 && e.contains("x") && e.contains("y")) taken.push_back(rectangle(e, nx, ny));
+      const gp_Trsf toGrid = gridWorld.Inverted();
+      for (const auto& h : Modeler::stairFloorHoles(modeler.document(), height("second_fl"))) {
+        const gp_Pnt a = gp_Pnt(h.x0, h.y0, 0).Transformed(toGrid), b = gp_Pnt(h.x1, h.y1, 0).Transformed(toGrid);
+        const double lx0 = std::min(a.X(), b.X()), lx1 = std::max(a.X(), b.X()), ly0 = std::min(a.Y(), b.Y()), ly1 = std::max(a.Y(), b.Y());
+        const double tol = 50;
+        int i0 = -1, i1 = -1, j0 = -1, j1 = -1;
+        for (int i = 0; i < nx; ++i)
+          if (x(i + 1) > lx0 + tol && x(i) < lx1 - tol) i0 = i0 < 0 ? i : i0, i1 = i + 1;
+        for (int j = 0; j < ny; ++j)
+          if (y(j + 1) > ly0 + tol && y(j) < ly1 - tol) j0 = j0 < 0 ? j : j0, j1 = j + 1;
+        if (i0 < 0 || j0 < 0) continue;
+        const Rect r{i0, i1, j0, j1};
+        const std::string where = grid.x.at(i0).name + "〜" + grid.x.at(i1).name + "・" + grid.y.at(j0).name + "〜" + grid.y.at(j1).name;
+        json note = {{"stair", h.stair}, {"name", h.name}, {"storey", 2}, {"x", {i0, i1}}, {"y", {j0, j1}}, {"range", where}};
+        if (!upper.covers(r)) {
+          note["status"] = "outside";
+          warnings.push_back("階段「" + h.name + "」の上の 2 階の床を開けられません（" + where +
+                             " が 2 階の床の外にかかっています）。階段の位置か 2 階の平面を確かめます（要確認）。");
+          stairOpeningNotes.push_back(note);
+          continue;
+        }
+        bool meets = false;
+        for (const Rect& t : taken)
+          meets = meets || (std::max(r.x0, t.x0) < std::min(r.x1, t.x1) && std::max(r.y0, t.y0) < std::min(r.y1, t.y1));
+        if (meets) {
+          note["status"] = "given";
+          stairOpeningNotes.push_back(note);  // an opening given there: as given
+          continue;
+        }
+        taken.push_back(r);
+        all.push_back({{"storey", 2}, {"x", {i0, i1}}, {"y", {j0, j1}}, {"stair", h.stair}});
+        note["status"] = "made";
+        stairOpeningNotes.push_back(note);
+        warnings.push_back("階段「" + h.name + "」の上の 2 階の床を、" + where +
+                           " の範囲で開けました（階段の段の上に頭上 2000 mm が無い所を通り芯の升目に切り上げた概略の範囲。受け梁の断面・"
+                           "仕上げ後の有効寸法は未照査。開けない時は stair_openings: off）。");
+      }
+    }
+    return floorOpeningsAllCache = all;
+  }
   void floorOpenings() {
-    const auto requested = inputs.value("floor_openings", json::array());
+    const auto requested = floorOpeningsAll();
     need(requested.is_array() && requested.size() <= 100, "floor_openings needs at most 100 rectangles");
     struct Void {
       int storey;
@@ -8036,6 +8129,29 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     if (const json note = plan.planNote(); !note.is_null()) resultJson["first_floor"] = note;  // lane lshape
     const json floorFound = plan.floorFoundNotes();  // lane floorfound (kept in a local: items() of a temporary dangles)
     for (const auto& [key, value] : floorFound.items()) resultJson[key] = value;
+    // Lane frame5 (G-09): the openings made over the stairs. (N1-01): a 基礎天端 under GL+300, said in the warnings
+    // (the preview's count) with the source and the way out; (N3-01): the parts made by hand that a frame made again keeps.
+    resultJson["stair_openings"] = plan.stairOpeningNotes;
+    if (resultJson.contains("floor_buildup") && resultJson.at("floor_buildup").contains("foundation_rise_mm")) {
+      const double rise = resultJson.at("floor_buildup").at("foundation_rise_mm").get<double>();
+      if (rise < construction::kFoundationRiseMm - 0.5) {
+        const construction::FoundationRiseIssue issue{"", "木造架構", std::string(), rise, construction::kFoundationRiseMm - rise, 0.0};
+        resultJson["foundation_rise"] = {{"rise_mm", rise}, {"required_mm", construction::kFoundationRiseMm}, {"shortfall_mm", construction::kFoundationRiseMm - rise},
+                                         {"raise_first_fl_by_mm", construction::kFoundationRiseMm - rise},
+                                         {"source", "平成12年建設省告示第1347号 第一 第3項三号（布基礎は第4項一号）"}, {"text", construction::foundationRiseText(issue)}};
+        resultJson["warnings"].push_back(construction::foundationRiseText(issue));
+      }
+    }
+    {
+      json edited = json::array();
+      for (const auto& id : dirty)
+        if (id != replacing)
+          if (const Object* o = document_.find(id)) {
+            const auto kind = o->attributes.find("kind");
+            edited.push_back({{"id", id}, {"name", o->name}, {"kind", kind == o->attributes.end() ? std::string() : kind->second}});
+          }
+      resultJson["hand_edited"] = edited;
+    }
     // Lane bugfix1 (the owner's rule, decided by the usual practice): a frame made before the defaults of the week of
     // 2026-12-14 changed (its record has no defaults_version) and made again keeps the new defaults, but is told which
     // of them it took (its saved inputs did not name them) and the inputs that give the layout it had: never silently.

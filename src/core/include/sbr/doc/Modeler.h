@@ -950,6 +950,23 @@ class Modeler {
   Result<std::vector<ObjectId>> openFloorForStair(const ObjectId& stair, const std::vector<ObjectId>& slabs = {},
                                                   double headroom = 2000.0);
   Status closeFloorForStair(const ObjectId& stair);
+  // Lane frame5 (G-09): the stairs made by the stair tool that arrive at the floor whose top is at `floorZ` (within 300 mm)
+  // and need it open (a tread with less than the stair's headroom, 2000 mm, under the floor's underside 250 mm below):
+  // each one's plan box (world x0, y0, x1, y1) of the opening.
+  struct StairFloorHole {
+    ObjectId stair;
+    std::string name;
+    double x0 = 0, y0 = 0, x1 = 0, y1 = 0, arrives = 0;
+  };
+  static std::vector<StairFloorHole> stairFloorHoles(const Document& document, double floorZ);
+  // Lane frame5 (G-09): the stairs whose opening in the floor they arrive at is still closed by a floor piece of the
+  // frame (floor_sheathing) or a slab: {stair, name, pieces closing it}.
+  struct StairFloorIssue {
+    ObjectId stair;
+    std::string name;
+    int closing = 0;
+  };
+  static std::vector<StairFloorIssue> stairFloorIssues(const Document& document);
   // Lane doma (docs/428 P0'): floors made by the slab tool with their top at `floorZ` opened over `outline` (world, plan)
   // for the earth floor of `room` (one opening per room, made again when called again); an empty outline closes them.
   // The slabs changed (none is no error). The rest of an earth floor: sbr/doc/EarthFloor.h.

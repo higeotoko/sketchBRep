@@ -58,6 +58,7 @@ add_executable(sbr_core_tests
   test_bugfix1.cpp  # docs/lanes/bugfix1.md (the week's review, handson 9)
   test_bugfix1_examples.cpp  # docs/lanes/bugfix1.md (no unsupported 2nd-floor beam on the examples F・G・H・N)
   test_bugfix3.cpp  # docs/lanes/bugfix3.md (the code review of 2026-12-20: 11, 14, 18, 20, 27)
+  test_frame5.cpp  # docs/lanes/frame5.md (N3-02, N3-01, N1-01, G-09)
   test_ownerans1.cpp  # docs/lanes/ownerans1.md (the owner's answers of 2026-12-16 to docs/455 §5)
   test_upperfree.cpp  # docs/lanes/upperfree.md (L 字・張り出しの 2 階)
   test_persona1a.cpp  # docs/lanes/persona1a.md (ペルソナ点検 若手・平屋 F-10〜F-25)
