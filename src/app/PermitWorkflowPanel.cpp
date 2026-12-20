@@ -670,7 +670,7 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
       continue;
     }
     // Lane beamcheck: the beams under the upper columns: to the structure inputs' 梁の材 / 荷重 tabs.
-    if (stage == 8 && c.item == "上の階の柱を受ける梁（参考）") {
+    if (stage == 8 && (c.item == "上の階の柱を受ける梁（参考）" || c.item == "横架材の検討（全部・参考）")) {  // lane beams3: the row of every 横架材 too
       const bool noTimber = c.details.find("梁の材（樹種・等級）が入っていません") != std::string::npos ||
                             c.details.find("ヤング係数が入っていません") != std::string::npos;
       const bool noLoad = c.details.find("令第84条の行が決まっていません") != std::string::npos;

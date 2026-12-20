@@ -97,6 +97,8 @@ SubmissionRules::SubmissionRules(const Document& document) : timber_(specificTim
 
 SheetUse SubmissionRules::use(const std::string& sheetName) const {
   if (timber_.applies() && framingSheetName(sheetName)) return {true, kTimberBasis};
+  // Lane beams3: the 横架材の検討表 is a reference check (参考値: not a 構造計算書), kept with the drawings, not attached.
+  if (sheetName.rfind("横架材の検討表", 0) == 0) return {true, "参考の照合（構造計算書ではありません）：確認申請には添付しない保存用の図書"};
   // 新3号・建築士の設計: a sheet that stands only for documents not to attach (as attachmentExemptionListNote does).
   DrawingSet one;
   one.names = {sheetName};
