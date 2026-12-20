@@ -3,6 +3,8 @@
 #include <QByteArray>
 #include <QStringList>
 #include <functional>
+#include <map>
+#include <string>
 
 class QWidget;
 
@@ -28,6 +30,8 @@ struct PermitFormDraft {
 // names the items left for the person.
 QByteArray buildAgreementForm(const doc::Document& document, QStringList* unfilled = nullptr);
 PermitFormDraft buildPermitForm(const doc::Document& document, const PermitFormOptions& options);
-void showPermitForms(const doc::Document& document, QWidget* parent, const std::function<void()>& editOutline);
+// Lane forms2: `confirm` writes a 案's outline items (one undo step; false: refused) — the dialog's 案を確定 buttons.
+void showPermitForms(const doc::Document& document, QWidget* parent, const std::function<void()>& editOutline,
+                     const std::function<bool(const std::map<std::string, std::string>&)>& confirm = {});
 
 }  // namespace sbr::app

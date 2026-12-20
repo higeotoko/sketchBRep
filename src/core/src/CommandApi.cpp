@@ -9065,7 +9065,10 @@ const std::vector<CommandDef>& commands() {
        "'errors' and 'warnings' count them. 'content' false: only the words' checks of before. Lane forms1: with purpose submit / keep "
        "the set begins with the 確認申請書 (第一面〜第六面, 第五面 per storey) and the 建築計画概要書 (第一面〜第三面); "
        "'form_fields_missing' lists their items still 未入力 (「確認申請書（第二面）：第二面 【1．建築主】 【ニ．住所】」), filled in the "
-       "project outline (set_project_outline: form_* and the rest).",
+       "project outline (set_project_outline: form_* and the rest). Lane forms2: 'form_fields_proposed' the items written as 案（未確認） "
+       "(the sheets mark them 「（案）」): 第二面 3ト・5ト the drawing list, 第四面 7 法第61条 from the fire inputs, the 最高の高さ・軒の高さ "
+       "from the model; each {item, value, basis, set_project_outline: {key: value}}: the person confirms one by giving those items "
+       "(set_project_outline), never by the AI's own judgement. The 概要書 第三面 has the 付近見取図 beside the 配置図 (set_vicinity_map).",
        SCHEMA({"type": "object", "properties": {"sheet": {"type": ["string", "integer"]}, "limit": {"type": "integer"},
                "scale": {"type": "number"}, "content": {"type": "boolean"}, "purpose": {"enum": ["all", "submit", "keep"]}}}),
        [](doc::Modeler& m, const json& a) {
@@ -9278,10 +9281,20 @@ const std::vector<CommandDef>& commands() {
                      {"unfinished", set->unfinished}, {"unfinished_sheets", set->unfinishedSheets}};  // lane submitset (S-1)
          // Lane forms1: the 確認申請書・建築計画概要書's items still 未入力 (the application and kept sets print the forms).
          if (setSpec.purpose == "submit" || setSpec.purpose == "keep") {
-           json missing = json::array();
-           for (const doc::PermitFormFace& face : doc::permitApplicationFaces(m.document()))
+           // Lane forms2: the 案 apart from the 未入力 (each with the set_project_outline items that confirm it). The sheets'
+           // names as the forms were made of them (the forms' own left out).
+           std::vector<std::string> sheetNames;
+           for (const auto& n : set->names)
+             if (n.rfind("確認申請書", 0) != 0 && n.rfind("建築計画概要書", 0) != 0) sheetNames.push_back(n);
+           json missing = json::array(), proposed = json::array();
+           for (const doc::PermitFormFace& face : doc::permitApplicationFaces(m.document(), sheetNames, setSpec.purpose)) {
              for (const auto& item : face.missing) missing.push_back(face.title + "：" + item);
+             for (const auto& p : face.proposed)
+               proposed.push_back({{"item", face.title + "：" + p.item}, {"value", p.value}, {"basis", p.basis},
+                                   {"set_project_outline", {{p.key, p.keyValue}}}});
+           }
            result["form_fields_missing"] = missing;
+           result["form_fields_proposed"] = proposed;
          }
          return result;
        }},
