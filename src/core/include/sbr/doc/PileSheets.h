@@ -46,5 +46,7 @@ draw::Table pilePlaceTable(const Document& document);
 // The pile's mark (⊕: a circle 1.6 mm in radius on paper with its cross) centred at `at`; `unit` is 1 mm on paper in
 // the coordinates of `at`.
 std::vector<draw::Item> pileMark(const gp_Pnt2d& at, double unit);
+// How far the mark reaches from its centre on paper (mm): its cross's arms (lane symscale: words beside it keep clear).
+inline constexpr double kPileMarkReachMm = 2.2;
 
 }  // namespace sbr::doc

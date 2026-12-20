@@ -233,12 +233,12 @@ inline void add(Hasher& h, const View::WallOpening& x) {  // lane draftfix
 inline void add(Hasher& h, const View& x) {
   const auto& [items, grids, cuts, levels, dimensions, dimensionZone, dimensionKeepOut, members, bracingMarks, levelTextHeight,
                levelValueHeight, dimensionTextHeight, noteTextHeight, markTextHeight, leaderAngle, roomTags, roomAreas, airflows, minU, minV,
-               maxU, maxV, frameExtent, spec, objects, notes, calculationNotes, hatchPatterns, symbols, blanks, trueNorth,
+               maxU, maxV, frameExtent, spec, objects, notes, calculationNotes, hatchPatterns, symbols, symbolSizes, blanks, trueNorth,
                siteGroundTable, keyPlan, floorPlan, outerOpenings] = x;
   addAll(h, items, grids, cuts, levels, dimensions, dimensionZone, dimensionKeepOut, members, bracingMarks, levelTextHeight,
          levelValueHeight, dimensionTextHeight, noteTextHeight, markTextHeight, leaderAngle, roomTags, roomAreas, airflows, minU, minV, maxU,
-         maxV, frameExtent, spec, objects, notes, calculationNotes, hatchPatterns, symbols, blanks, trueNorth, siteGroundTable,
-         keyPlan, floorPlan, outerOpenings);  // lane draftfix
+         maxV, frameExtent, spec, objects, notes, calculationNotes, hatchPatterns, symbols, symbolSizes, blanks, trueNorth, siteGroundTable,
+         keyPlan, floorPlan, outerOpenings);  // lane draftfix; lane symscale: symbolSizes
 }
 inline void add(Hasher& h, const TitleBlock& x) {
   const auto& [project, drawing, number, author, date] = x;
@@ -253,8 +253,8 @@ inline void add(Hasher& h, const SheetSpec& x) {
   addAll(h, scale, paper, frame, title, north, compactDiagram, forSubmission, labelPlacements, labelEdits);
 }
 inline void add(Hasher& h, const Sheet& x) {
-  const auto& [items, scale, paper, paperWidth, paperHeight, title, notes, overflows, hatchPatterns, symbols] = x;
-  addAll(h, items, scale, paper, paperWidth, paperHeight, title, notes, overflows, hatchPatterns, symbols);
+  const auto& [items, scale, paper, paperWidth, paperHeight, title, notes, overflows, hatchPatterns, symbols, symbolSizes] = x;
+  addAll(h, items, scale, paper, paperWidth, paperHeight, title, notes, overflows, hatchPatterns, symbols, symbolSizes);  // lane symscale
 }
 
 template <class... T> Key keyOf(const T&... v) {

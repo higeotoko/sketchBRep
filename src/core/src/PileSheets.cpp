@@ -217,7 +217,7 @@ std::vector<draw::Item> pileMark(const gp_Pnt2d& at, double unit) {
     draw::Item l;
     l.kind = draw::Item::Kind::Line;
     l.pen = draw::Pen::Visible;
-    const gp_Vec2d v(d.X() * 2.2 * unit, d.Y() * 2.2 * unit);
+    const gp_Vec2d v(d.X() * kPileMarkReachMm * unit, d.Y() * kPileMarkReachMm * unit);
     l.points = {at.Translated(-v), at.Translated(v)};
     out.push_back(l);
   }

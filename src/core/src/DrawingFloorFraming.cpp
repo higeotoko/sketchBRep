@@ -144,14 +144,7 @@ void addFloorFramingMarks(const doc::Document& document, const ViewSpec& spec, c
           view.items.push_back(segment(p, q));
         view.symbols.insert("frame_column");
         if (kind == "through_column") {
-          Item ring;
-          ring.kind = Item::Kind::Arc;
-          ring.pen = Pen::Visible;
-          ring.centre = proj.uv(gp_Pnt((x0 + x1) / 2, (y0 + y1) / 2, z0));
-          ring.radius = std::max(0.5 * std::hypot(x1 - x0, y1 - y0) * 1.3, 1.5 * paper);
-          ring.start = 0;
-          ring.sweep = 2 * std::acos(-1.0);
-          view.items.push_back(std::move(ring));
+          throughRing(view, proj.uv(gp_Pnt((x0 + x1) / 2, (y0 + y1) / 2, z0)), throughRingRadius(document, paper), paper);  // lane symscale
           view.symbols.insert("frame_through");
         }
       }

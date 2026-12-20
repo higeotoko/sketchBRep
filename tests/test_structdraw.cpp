@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <map>
 #include <nlohmann/json.hpp>
 #include <set>
 #include <string>
@@ -137,6 +138,59 @@ TEST_F(StructDraw, SecondFloorPlanDrawsTheColumnsBelowAndTheBeamsOverTheSheathin
   int sheathingMarks = 0;
   for (const auto& mk : v.members) sheathingMarks += mk.role == "floor_sheathing";
   EXPECT_EQ(sheathingMarks, 0);
+}
+
+// Lane symscale: the framing plans of the drawing set at their sheet's scale (the default 1:50, nothing chosen): each mark
+// drawn the size of its legend sample on the paper (1:1): the 小屋束 ○, the 床束 ○, the M12 ○, the M16 △, the 通し柱's
+// ring. Before, the marks were drawn for 1:100 on the 1:50 sheet, twice their samples.
+TEST_F(StructDraw, FramingMarksAreTheirLegendSamplesSize) {
+  house();
+  const auto set = drawingSet(m.document(), DrawingSetSpec{});
+  ASSERT_TRUE(set.ok()) << (set.ok() ? "" : set.error());
+  // a mark's kind and its size on paper (mm, its largest extent)
+  using Kind = std::string;
+  const auto kindOf = [](const draw::Item& i) -> Kind {
+    if (i.pen != draw::Pen::Visible) return "";
+    if (i.kind == draw::Item::Kind::Arc && std::abs(i.sweep - 2 * M_PI) < 1e-6) return "arc ring";
+    if (i.kind != draw::Item::Kind::Polyline || !i.closed) return "";
+    if (i.points.size() == 24) return "ring 24";
+    if (i.points.size() == 16) return "ring 16";
+    return "";
+  };
+  const auto sizeOf = [](const draw::Item& i, double scale) {
+    if (i.kind == draw::Item::Kind::Arc) return 2 * i.radius / scale;
+    double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+    for (const auto& p : i.points) x0 = std::min(x0, p.X()), y0 = std::min(y0, p.Y()), x1 = std::max(x1, p.X()), y1 = std::max(y1, p.Y());
+    return std::max(x1 - x0, y1 - y0) / scale;
+  };
+  int sheets = 0, compared = 0;
+  for (std::size_t k = 0; k < set->sheets.size(); ++k) {
+    const std::string& name = set->names[k];
+    const bool framing = name.find("伏図") != std::string::npos && name.find("耐力壁") == std::string::npos;
+    if (!framing) continue;
+    const draw::Sheet& sheet = set->sheets[k];
+    const double scale = sheet.scale > 0 ? sheet.scale : 1.0;
+    std::size_t legend = sheet.items.size();
+    for (std::size_t i = 0; i < sheet.items.size(); ++i)
+      if (sheet.items[i].kind == draw::Item::Kind::Text && sheet.items[i].text == "凡例") legend = std::min(legend, i);
+    if (legend == sheet.items.size()) continue;
+    ++sheets;
+    EXPECT_NEAR(scale, 50, 1e-9) << name << ": at the framing plans' default scale";
+    std::map<Kind, std::set<long>> drawn, samples;  // sizes in 0.05 mm
+    for (std::size_t i = 0; i < sheet.items.size(); ++i) {
+      const Kind kind = kindOf(sheet.items[i]);
+      if (kind.empty()) continue;
+      (i < legend ? drawn : samples)[kind].insert(std::lround(sizeOf(sheet.items[i], scale) / 0.05));
+    }
+    for (const auto& [kind, sizes] : drawn)
+      for (long size : sizes) {
+        ++compared;
+        EXPECT_TRUE(samples[kind].count(size) || samples[kind].count(size - 1) || samples[kind].count(size + 1))
+            << name << ": a " << kind << " drawn " << size * 0.05 << " mm; its samples: " << json(samples[kind]).dump();
+      }
+  }
+  EXPECT_GE(sheets, 3);
+  EXPECT_GT(compared, 0);
 }
 
 // A-5: the 小屋束 a small open ring (S3 p.4), the through column the large one; nothing filled.

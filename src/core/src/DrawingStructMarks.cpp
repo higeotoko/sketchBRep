@@ -87,7 +87,7 @@ Item segment(const gp_Pnt2d& a, const gp_Pnt2d& b, Pen pen = Pen::Visible) {
 // A 小屋束 standing over a column is drawn over its mark (S3 p.4 draws the ○ over the × where they meet).
 enum class ColumnStyle { Box, Cross, Upper, Both };
 void columnSymbol(View& view, const gp_Trsf& toLocal, const Box3& b, double z, bool through, ColumnStyle style, double paper,
-                  bool roofPlan = false) {
+                  bool roofPlan, double ringRadius) {
   const auto uv = [&](double x, double y) {
     const gp_Pnt l = gp_Pnt(x, y, z).Transformed(toLocal);
     return gp_Pnt2d(l.X(), l.Y());
@@ -117,14 +117,7 @@ void columnSymbol(View& view, const gp_Trsf& toLocal, const Box3& b, double z, b
   view.symbols.insert(style == ColumnStyle::Box ? "frame_column" : style == ColumnStyle::Cross ? "lower_column"
                       : style == ColumnStyle::Upper ? "upper_column_box" : "column_both");
   if (!through) return;
-  Item ring;
-  ring.kind = Item::Kind::Arc;
-  ring.pen = Pen::Visible;
-  ring.centre = uv((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
-  ring.radius = std::max(0.5 * std::hypot(b.x1 - b.x0, b.y1 - b.y0) * 1.3, 1.5 * paper);
-  ring.start = 0;
-  ring.sweep = 2 * M_PI;
-  view.items.push_back(std::move(ring));
+  throughRing(view, uv((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2), ringRadius, paper);  // lane symscale: one size for all
   view.symbols.insert(roofPlan ? "frame_through_below" : "frame_through");
 }
 
@@ -177,7 +170,8 @@ void addRoofPlanMarks(const doc::Document& document, const ViewSpec& spec, View&
     bool under = false;
     for (const Box3& b : beams)
       under = under || (cx >= b.x0 - 1 && cx <= b.x1 + 1 && cy >= b.y0 - 1 && cy <= b.y1 + 1 && std::abs(c->z1 - b.z0) < 60.0);
-    if (under) columnSymbol(view, toLocal, *c, c->z1, kind == "through_column", ColumnStyle::Cross, paper, true);
+    if (under)
+      columnSymbol(view, toLocal, *c, c->z1, kind == "through_column", ColumnStyle::Cross, paper, true, throughRingRadius(document, paper));
   }
   if (slopedFrame) return;  // the 登り梁's own marks say the roof
   // the roofs over these beams: their upper faces' falls and pitches, their eaves' and ridges' lines
@@ -251,6 +245,28 @@ bool holdDownMark(const std::string& mark) {
 }
 
 }  // namespace
+
+double throughRingRadius(const doc::Document& document, double paper) {
+  double radius = 1.5 * paper;
+  for (const doc::Object& o : document.objects()) {
+    if (attribute(o, "kind") != "through_column" || o.shape.IsNull()) continue;
+    if (const auto b = boxOf(document, o)) radius = std::max(radius, 0.5 * std::hypot(b->x1 - b->x0, b->y1 - b->y0) * 1.3);
+  }
+  return radius;
+}
+
+void throughRing(View& view, const gp_Pnt2d& centre, double radius, double paper) {
+  Item ring;
+  ring.kind = Item::Kind::Arc;
+  ring.pen = Pen::Visible;
+  ring.centre = centre;
+  ring.radius = radius;
+  ring.start = 0;
+  ring.sweep = 2 * M_PI;
+  view.items.push_back(std::move(ring));
+  double& noted = view.symbolSizes["through_ring"];
+  noted = std::max(noted, radius / paper);
+}
 
 std::vector<HoldDown> holdDownColumns(const doc::Document& document, bool* evaluated) {
   std::vector<HoldDown> out;
@@ -413,7 +429,7 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
       if ((kind != "column" && kind != "through_column") || !inScope(document, spec, o)) continue;
       const auto b = boxOf(document, o);
       if (!b || b->z0 < sillTop - 300.0 || b->z0 > sillTop + 300.0) continue;
-      columnSymbol(view, toLocal, *b, b->z0, kind == "through_column", ColumnStyle::Box, paper);
+      columnSymbol(view, toLocal, *b, b->z0, kind == "through_column", ColumnStyle::Box, paper, false, throughRingRadius(document, paper));
       standing.push_back({*b, kind == "through_column"});
     }
     // The hold-down anchor bolts: at the first storey's columns whose foot takes an 引き寄せ金物, beside the column on the
@@ -545,9 +561,10 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
     if (b->z0 < floor2 - 500.0 && b->z1 >= floor2 - 700.0 && b->z1 <= floor2 + 50.0 && underFloor(*b)) at(*b).below = true;
     else if (b->z0 >= floor2 - 700.0 && b->z0 <= floor2 + 300.0) at(*b).above = true;
   }
+  const double ring = throughRingRadius(document, paper);  // lane symscale
   for (const Seen& s : seen)
     columnSymbol(view, toLocal, s.box, floor2, s.through,
-                 s.below && s.above ? ColumnStyle::Both : s.below ? ColumnStyle::Cross : ColumnStyle::Upper, paper);
+                 s.below && s.above ? ColumnStyle::Both : s.below ? ColumnStyle::Cross : ColumnStyle::Upper, paper, false, ring);
 }
 
 }  // namespace sbr::draw::detail

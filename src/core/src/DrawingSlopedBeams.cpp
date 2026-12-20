@@ -373,14 +373,7 @@ void columnsUnder(const doc::Document& document, const ViewSpec& spec, View& vie
     view.symbols.insert("lower_column");
     if (kind == "through_column") {
       const double paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
-      Item ring;
-      ring.kind = Item::Kind::Arc;
-      ring.pen = Pen::Visible;
-      ring.centre = proj.uv(gp_Pnt((x0 + x1) / 2, (y0 + y1) / 2, z1));
-      ring.radius = std::max(0.5 * std::hypot(x1 - x0, y1 - y0) * 1.3, 1.5 * paper);
-      ring.start = 0;
-      ring.sweep = 2 * std::acos(-1.0);
-      view.items.push_back(std::move(ring));
+      throughRing(view, proj.uv(gp_Pnt((x0 + x1) / 2, (y0 + y1) / 2, z1)), throughRingRadius(document, paper), paper);  // lane symscale
       view.symbols.insert("frame_through_below");
     }
     if (z1 > *plate + 50.0) markOnce(view, proj.uv(gp_Pnt((x0 + x1) / 2, (y0 + y1) / 2, z1)), "棟持ち柱");

@@ -8652,6 +8652,17 @@ static draw::ViewSpec viewAtScale(const draw::ViewSpec& view, double scale) {
   return hatched;
 }
 
+// Lane symscale: a drawing made here before it is laid out (the 伏図, the 杭位置図, the 軸組図: made at once to cut them into
+// parts and to take their member marks into a table) has its marks and words sized for the scale of the sheet it goes on,
+// chosen or the kind's default alike (sheetScaleFor): before, only a chosen scale was given to it, and a 伏図 laid out at its
+// default 1:50 had its marks (柱・通し柱・小屋束・床束・アンカーボルト...) and words drawn for 1:100, twice the legend's
+// samples. Its hatching stays as the drawing has it (the framing plans none).
+static draw::ViewSpec markedAtScale(const draw::ViewSpec& view, double scale) {
+  draw::ViewSpec at = view;
+  at.paperScale = scale;
+  return at;
+}
+
 static Result<DrawingSet> drawingSetMade(const Document& document, const DrawingSetSpec& given, const std::string* planKey, OnlySheet* only) {
   const auto placements = labelPlacementsOf(document);  // docs/365
   const auto labelEdits = labelEditsOf(document);  // lane f6
@@ -9221,8 +9232,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     // Lane hfinish: or at the scale the person chose (its words placed for that scale).
     bool given = false;
     const double chosen = sheetScaleFor(chosenScales, "framing", framing->title, spec.scale, &given);
-    draw::ViewSpec at = *framing;
-    if (given) at.paperScale = chosen;
+    const draw::ViewSpec at = markedAtScale(*framing, chosen);  // lane symscale: chosen or not
     if (const auto first = draw::makeView(document, at)) {
       // Lane drawmarks (§11, the owner's answer「1:50 にそろえて」): at its scale always; cut into parts at grid lines (or
       // on a larger paper) when it does not fit the set's paper, never made smaller.
@@ -9261,7 +9271,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       piles.title = "杭位置図";
       bool pileGiven = false;
       const double pileScale = sheetScaleFor(chosenScales, "framing", piles.title, spec.scale, &pileGiven);
-      piles.paperScale = pileScale;
+      piles = markedAtScale(piles, pileScale);  // lane symscale: the same as the 伏図
       if (const auto made = draw::makeView(document, piles)) {
         Planned p{piles.title, std::nullopt, std::nullopt, {}, *made, pileScale};
         p.scaleKind = "framing";
@@ -9320,7 +9330,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         // Lane hfinish: or at the scale the person chose.
         bool given = false;
         const double chosen = sheetScaleFor(chosenScales, "frame_elevation", s.title, spec.scale, &given);
-        if (given) s.paperScale = chosen;
+        s = markedAtScale(s, chosen);  // lane symscale: chosen or not
         if (const auto made = draw::makeView(document, s)) {
           Planned p{s.title, std::nullopt, std::nullopt, {}, *made, chosen};
           p.scaleKind = "frame_elevation";
