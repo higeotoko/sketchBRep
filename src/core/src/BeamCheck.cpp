@@ -435,6 +435,7 @@ std::string upperColumnBeamChecks(const Document& document) {
   std::map<std::string, Share> shares;
   const LoadValue ceiling = loadValueFor(document, "ceiling");
   bool anyRoof = false;
+  std::vector<std::string> purlinReadings;  // lane loads1
   for (const auto& roof : construction::roofsToFit(document, gp_Trsf())) {
     std::vector<const Piece*> under;
     for (const auto& c : columns)
@@ -445,10 +446,13 @@ std::string upperColumnBeamChecks(const Document& document) {
     const std::string key = "roof:" + (o ? attr(*o, document, "roof_type") : std::string());
     const LoadValue roofing = loadValueFor(document, key);
     const auto [purlins, widest] = roofPurlinSupports(document, roof);
-    const LoadRow* purlin = purlins == 0 ? nullptr : loadTableRow(widest <= 2000 + 1 ? "purlin_2m" : widest <= 4000 + 1 ? "purlin_4m" : "");
+    // Lane loads1: the table's purlin rows stop at 4 m. A longer span is READ as the last row (the 4 m row), told in the
+    // assumptions (the purlin's own weight is the small part of a roof's load; the span itself is NOB-02's to judge).
+    const LoadRow* purlin = purlins == 0 ? nullptr : loadTableRow(widest <= 2000 + 1 ? "purlin_2m" : "purlin_4m");
+    if (purlins > 0 && widest > 4000 + 1)
+      purlinReadings.push_back("屋根「" + roof.name + "」のもや：支点間が " + num(widest, 0) + " mm で、令第84条の表（4 m 以下まで）に行が無いので、4 m 以下の行（100 N/㎡）で読み替えました（要確認。支点間を 4 m 以下にするか、もやの重さを実況で入れます）");
     std::string lack;
     if (!roofing.known) lack = "屋根「" + roof.name + "」の重さ：" + loadPartLabel(key) + " に当たる令第84条の行が決まっていません";
-    else if (purlins > 0 && !purlin) lack = "屋根「" + roof.name + "」のもや：支点間の距離が " + num(widest, 0) + " mm で、令第84条の表（4 m 以下まで）に行がありません";
     double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
     for (const auto& plane : roof.planes)
       for (const auto& face : plane.faces)
@@ -521,6 +525,17 @@ std::string upperColumnBeamChecks(const Document& document) {
     floor.value = row->value;
     floor.text = "令第84条 " + row->part + " " + row->name + " " + num(row->value, 0) + " N/㎡";
     assumptions.push_back("床の仕上げを選んでいないので、木造の床の行の大きい方（畳敷 340 N/㎡）で見ました（構造・材料の入力 › 荷重 の「1階の床」と同じ入力）");
+  }
+  // Lane loads1: the parts the table does not name (化粧スレート・サイディング・せっこうボード・天井) are READ as the nearest row
+  // (Loads.cpp readingRow): told here, and in the result's "readings", so that nobody takes them for the table's own word.
+  json readings = json::array();
+  for (const auto& part : json::parse(loadInputsReport(document)).value("parts", json::array()))
+    if (part.value("from", std::string()) == "reading") readings.push_back({{"key", part.value("key", std::string())}, {"label", part.value("label", std::string())}, {"text", part.value("text", std::string())}});
+  for (const auto& t : purlinReadings) assumptions.push_back(t);
+  if (!readings.empty()) {
+    std::string list;
+    for (const auto& r : readings) list += (list.empty() ? "" : "、") + r.at("label").get<std::string>();
+    assumptions.push_back("表に行が無い物は、いちばん近い行で読み替えました（要確認。構造・材料の入力 › 荷重 で行を選ぶか、製品の値と出典を入れると置き換わります）：" + list);
   }
   // たわみ: 告示第1459号 第二 一 lets the live load be 令第85条の表 (は) (住宅の居室 600 N/㎡); a value of the person's own
   // (the real state) is used as it is.
@@ -733,6 +748,20 @@ std::string upperColumnBeamChecks(const Document& document) {
                   " N/mm²（" + num(sigma / fb * 100, 0) + "%）、せん断 " + num(tau, 2) + (shearOk ? " ≦ " : " ＞ ") + num(fs, 2) + " N/mm²（" +
                   num(tau / fs * 100, 0) + "%）、" + sagRow.at("text").get<std::string>() + "。材：" + t.text +
                   (differ ? "。断面の違う梁が続くので、小さい方で見ました" : "");
+    // Lane loads1: an NG ends with a way out (never a bare 「over」): the depth that would carry it (a rectangle's formulas, the
+    // same width), or a shorter span, or a stronger timber. The size is for the bending and the shear; the たわみ needs E.
+    if (over) {
+      const double needBend = std::sqrt(6 * f.moment / (width * fb)), needShear = 1.5 * std::max(f.left, f.right) / (width * fs);
+      const double need = std::ceil(std::max(needBend, needShear) / 30.0) * 30.0;  // to the next 30 mm
+      std::string fix;
+      if (!bendingOk || !shearOk)
+        fix = "直し方：せいを " + num(need, 0) + " mm 以上にする（幅 " + num(width, 0) + " mm のまま。いまは " + num(depth, 0) + " mm）、または支えの間 " +
+              num(L, 0) + " mm の途中に柱・梁を足して短くする、または基準強度の高い材を梁の材で選ぶ";
+      else
+        fix = "直し方：せいを上げる、または支えの間を短くする、またはヤング係数の高い材を梁の材で選ぶ";
+      row["fix"] = fix;
+      row["text"] = row["text"].get<std::string>() + "。" + fix;
+    }
     ++counts[status];
     rows.push_back(row);
   }
