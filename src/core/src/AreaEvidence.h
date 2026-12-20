@@ -23,6 +23,12 @@ struct AreaEvidencePage {
   std::vector<draw::Table> continuation;
 };
 
+// Lane draw4 (製図レビュー 3 N-7): polygons on a drawing (its own u, v: an elevation's 見付面積) cut into parts and marked
+// as a 求積図's are (the one rule of areaParts: each part's dimensions and its code with its area, a row of the formulas
+// in `formulas`); the parts' area (mm2) returned. Codes `prefix` 1, 2, ...
+double areaPiecesOf(draw::View& view, draw::Table& formulas, const std::vector<std::vector<gp_Pnt2d>>& polygons,
+                    const std::string& prefix, const std::string& description, double scale);
+
 std::vector<AreaEvidencePage> areaEvidencePages(const Document& document, const AreaTable& areas,
                                                  const AreaGeometry& geometry, double scale);
 

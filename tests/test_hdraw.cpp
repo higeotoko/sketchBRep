@@ -235,6 +235,8 @@ TEST_F(HDraw, TextHeightsAreChosenAndTheLevelsAreWrittenOnShoulders) {
   ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", -600}}, {{"name", "基礎天端"}, {"elevation", -150}},
                                 {{"name", "土台天端"}, {"elevation", -105}}, {{"name", "1FL"}, {"elevation", 0}}, {{"name", "2FL"}, {"elevation", 3000}}}}});
   ok("create_wall", {{"points", {{0, 0}, {8000, 0}, {8000, 6000}, {0, 6000}, {0, 0}}}, {"thickness", 200}, {"height", 3000}});
+  // lane draw4 (docs/406 その 12 の 2 ④): the elevations write the 基礎天端・土台天端 only when the person chooses every level
+  ok("set_drawing_choices", {{"elevation_levels", "all"}});
   const auto levelWords = [&](const std::string& name) {
     const auto set = drawingSet(m.document(), DrawingSetSpec{});
     std::vector<draw::Item> out;

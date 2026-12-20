@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include <Bnd_Box.hxx>
 
@@ -78,8 +80,48 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
   }
   if (!wall) return std::nullopt;
 
-  // The section through the wall's middle, seen from +X (its outside, -Y, on the left).
-  const double x = (wallBox.x0 + wallBox.x1) / 2;
+  // The section through the wall, seen from +X (its outside, -Y, on the left).
+  // Lane draw4 (製図レビュー 3 N-5; JIS A 0150:1999 12.1「断面の見る位置と方向…は、伝達する情報のニーズに合わせて選ぶ」, the
+  // 矩計図's own rule, SectionDetails.cpp cutAlong): where the wall is as it mostly is (一般部): its middle, else the
+  // nearest of 3/8, 5/8, 1/4, 3/4, 1/8, 7/8 of it that is clear of the walls across it within the strip the detail shows
+  // (a wall in the cut's plane was drawn as one cut face: the room behind the eave all the timber's cross), of its
+  // openings, and of the posts standing in it (a post cut along its length is a column, not the wall); then clear of the
+  // walls and openings only; else its middle.
+  double x = (wallBox.x0 + wallBox.x1) / 2;
+  {
+    const double y0 = roofBox.y0 - 300, y1 = wallBox.y1 + 1500;
+    std::vector<std::pair<double, double>> across, openings, posts;  // (centre, half width) along X
+    for (const Object& o : document.objects()) {
+      if (&o == wall || !document.isVisible(o.id)) continue;
+      const auto b = boxOf(document, o);
+      // within the heights the detail shows (from below the wall's top to over the eave)
+      const double z0 = std::min(roofBox.z0, wallBox.z1) - 1200, z1 = std::max(roofBox.z0, wallBox.z1) + 900;
+      if (!b || b->z1 < z0 || b->z0 > z1) continue;
+      const std::string kind = kindOf(o);
+      if (kind == "wall" && b->y1 - b->y0 > b->x1 - b->x0 && b->y1 > y0 && b->y0 < y1)
+        across.push_back({(b->x0 + b->x1) / 2, (b->x1 - b->x0) / 2 + 150.0});
+      const bool post = o.attributes.count("frame_key") && (kind == "column" || kind == "through_column" || kind == "stud");
+      if (post && b->y1 > wallBox.y0 - 1 && b->y0 < wallBox.y1 + 1) posts.push_back({(b->x0 + b->x1) / 2, (b->x1 - b->x0) / 2 + 30.0});
+      // a beam running across the wall (along Y) in the strip: cut along its length too
+      if (o.attributes.count("frame_key") && !post && b->y1 - b->y0 > 3 * (b->x1 - b->x0) && b->y1 > y0 && b->y0 < y1)
+        posts.push_back({(b->x0 + b->x1) / 2, (b->x1 - b->x0) / 2 + 30.0});
+    }
+    if (const auto made = Modeler::openingsIn(document, wall->id))
+      for (const auto& op : *made) openings.push_back({op.center.X(), op.width / 2 + 100.0});
+    const auto clearOf = [](double at, const std::vector<std::pair<double, double>>& things) {
+      return std::none_of(things.begin(), things.end(), [&](const auto& t) { return std::abs(at - t.first) < t.second; });
+    };
+    bool found = false;
+    for (const bool withPosts : {true, false})
+      for (const double f : {0.5, 0.375, 0.625, 0.25, 0.75, 0.125, 0.875}) {
+        if (found) break;
+        const double at = wallBox.x0 + (wallBox.x1 - wallBox.x0) * f;
+        if (clearOf(at, across) && clearOf(at, openings) && (!withPosts || clearOf(at, posts))) {
+          x = at;
+          found = true;
+        }
+      }
+  }
   const double eaveZ = roofBox.z0;
   draw::ViewSpec spec = draw::sectionView(gp_Pnt(x, (wallBox.y0 + wallBox.y1) / 2, eaveZ), gp_Dir(1, 0, 0));
   spec.title = "外壁・軒先の断面";

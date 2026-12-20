@@ -2293,8 +2293,15 @@ TEST(WallLayerLines, CutLayersAreHatchedAtAScale) {
     }
     return out;
   };
-  // Plan 1:20: along the south wall (x 300..5700), the exterior is below y 0 (its line on the core's middle).
-  const auto plan = diagonals(sbr::draw::planView(1100), 20);
+  // Plan 1:100 (lane draw4: a wall one 木造壁 there, JIS A 0150 付表2 の 1/100 程度; at a detail's scale, 1:50 or finer, the
+  // core of spaced members is crossed only where the frame's members are cut): along the south wall (x 300..5700), the
+  // exterior is below y 0 (its line on the core's middle).
+  const auto plan = diagonals(sbr::draw::planView(1100), 100);
+  const auto detailPlan = diagonals(sbr::draw::planView(1100), 20);
+  EXPECT_TRUE(std::none_of(detailPlan.begin(), detailPlan.end(),
+                           [](const Diag& d) { return !d.rising && std::min(d.a.X(), d.b.X()) > 300 && std::max(d.a.X(), d.b.X()) < 5700 &&
+                                                      std::max(d.a.Y(), d.b.Y()) < 52.5 && std::min(d.a.Y(), d.b.Y()) > -52.5; }))
+      << "1:20: the core between the studs is not crossed as solid timber";
   int core = 0, ply = 0;
   for (const Diag& d : plan) {
     if (std::min(d.a.X(), d.b.X()) < 300 || std::max(d.a.X(), d.b.X()) > 5700 || std::max(d.a.Y(), d.b.Y()) > 200) continue;
@@ -2311,7 +2318,7 @@ TEST(WallLayerLines, CutLayersAreHatchedAtAScale) {
     EXPECT_LE(y1, 52.5 + 1e-6);
     EXPECT_GE(y0, -95.5 + 16 + 18 - 1e-6) << "the batten (18) and the siding (16) are not hatched";
   }
-  EXPECT_GT(core, 20);
+  EXPECT_GT(core, 8);  // lane draw4: at 1:100 (150 apart)
   // lane structdraw (建築工事標準詳細図 p.3: the diagonal is the 化粧材's): the plywood as stacked lines along it, no diagonal
   EXPECT_EQ(ply, 0);
   {
@@ -2326,20 +2333,22 @@ TEST(WallLayerLines, CutLayersAreHatchedAtAScale) {
         ++stacked;
     EXPECT_GE(stacked, 2) << "the plywood's stacked lines (9 mm outside the core)";
   }
-  // 1:50: the same pattern, 2.5 times as far apart.
-  const auto coarse = diagonals(sbr::draw::planView(1100), 50);
-  EXPECT_LT(coarse.size() * 2, plan.size());
+  // 1:200: the same pattern, twice as far apart.
+  const auto coarse = diagonals(sbr::draw::planView(1100), 200);
+  EXPECT_LT(coarse.size(), plan.size());
   // Without a scale (the screen): none.
   EXPECT_TRUE(diagonals(sbr::draw::planView(1100), 0).empty());
   // docs/326: the sheet's legend shows both hatchings drawn (timber crossed, plywood single).
   {
     sbr::draw::ViewSpec spec = sbr::draw::planView(1100);
-    spec.hatchScale = 20;
+    spec.hatchScale = 100;
     const auto view = sbr::draw::makeView(modeler.document(), spec);
     ASSERT_TRUE(view);
     EXPECT_EQ(view->hatchPatterns, (std::set<int>{1, 2}));
+    spec.hatchScale = 20;  // lane draw4: the plywood's only at a detail's scale
+    EXPECT_EQ(sbr::draw::makeView(modeler.document(), spec)->hatchPatterns, (std::set<int>{1}));
     sbr::draw::SheetSpec sheetSpec;
-    sheetSpec.scale = 20;
+    sheetSpec.scale = 100;
     const auto sheet = sbr::draw::layoutSheet(*view, sheetSpec);
     ASSERT_TRUE(sheet);
     int named = 0;
@@ -2348,9 +2357,16 @@ TEST(WallLayerLines, CutLayersAreHatchedAtAScale) {
                (item.text.rfind("構造用の木材の切り口", 0) == 0 || item.text == "合板・野地板・面材の切り口（積層の線）");  // lane structdraw
     EXPECT_EQ(named, 2);
   }
-  // A section across the floor, looking east: the joists (z -144..-39) crossed, the plywood
-  // (-39..-15) single lines, the flooring not.
-  const auto section = diagonals(sbr::draw::sectionView(gp_Pnt(3000, 2000, 0), gp_Dir(1, 0, 0)), 20);
+  // A section across the floor, looking east (1:100): the joists' layer (z -144..-39) crossed, the plywood
+  // (-39..-15) single lines, the flooring not. Lane draw4: at 1:20 the joists' layer is the space between them (no joist
+  // bodies in this model), not crossed.
+  {
+    const auto detail = diagonals(sbr::draw::sectionView(gp_Pnt(3000, 2000, 0), gp_Dir(1, 0, 0)), 20);
+    EXPECT_TRUE(std::none_of(detail.begin(), detail.end(), [](const Diag& d) {
+      return !d.rising && std::max(d.a.Y(), d.b.Y()) <= -39 + 1e-6 && std::min(d.a.Y(), d.b.Y()) >= -144 - 1e-6;
+    }));
+  }
+  const auto section = diagonals(sbr::draw::sectionView(gp_Pnt(3000, 2000, 0), gp_Dir(1, 0, 0)), 100);
   int joists = 0, plywood = 0;
   for (const Diag& d : section) {
     const double z0 = std::min(d.a.Y(), d.b.Y()), z1 = std::max(d.a.Y(), d.b.Y());
@@ -2363,7 +2379,7 @@ TEST(WallLayerLines, CutLayersAreHatchedAtAScale) {
       ++plywood;
     }
   }
-  EXPECT_GT(joists, 20);
+  EXPECT_GT(joists, 8);  // lane draw4: at 1:100
   EXPECT_EQ(plywood, 0);  // lane structdraw: the plywood's stacked lines, not diagonals
 }
 

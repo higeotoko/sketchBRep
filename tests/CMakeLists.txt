@@ -93,6 +93,7 @@ add_executable(sbr_core_tests
   test_energydoc.cpp  # docs/lanes/energydoc.md
   test_energyext.cpp  # 床・基礎壁の外気に接する部分 (docs/lanes/energyext.md)
   test_septic.cpp  # 浄化槽 (docs/lanes/septic.md)
+  test_draw4.cpp  # 製図の見直し 3（断面・矩計・求積） (docs/lanes/draw4.md)
   test_persona1b.cpp  # docs/lanes/persona1b.md
   test_sitedraw.cpp  # docs/lanes/sitedraw.md
   test_rebarloft.cpp  # docs/lanes/rebarloft.md
@@ -419,6 +420,9 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_energyext_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_energyext COMMAND sbr_energyext_gui_tests)
   set_tests_properties(gui_energyext PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_draw4_examples test_draw4_examples.cpp)  # 例題の写しの点検と絵 (docs/lanes/draw4.md)
+  target_link_libraries(sbr_draw4_examples PRIVATE sbr_ui nlohmann_json::nlohmann_json)
+  set_source_files_properties(test_draw4_examples.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
   add_executable(sbr_septic_gui_tests test_septic_gui.cpp)  # 浄化槽 (docs/lanes/septic.md)
   set_target_properties(sbr_septic_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_septic_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

@@ -423,4 +423,142 @@ Result<std::string> structureAssist(const doc::Document& d, const std::string& o
     return Result<std::string>::failure(e.what());
   }
 }
+namespace {
+using Profile = std::vector<std::array<double, 2>>;
+// Douglas–Peucker: the points kept within `tol` of the polyline through the kept ones.
+void simplify(const Profile& p, std::size_t a, std::size_t b, double tol, std::vector<bool>& keep) {
+  if (b <= a + 1) return;
+  const double ux = p[b][0] - p[a][0], uz = p[b][1] - p[a][1], len = std::hypot(ux, uz);
+  double worst = -1;
+  std::size_t at = a;
+  for (std::size_t k = a + 1; k < b; ++k) {
+    const double d = len < 1e-9 ? std::hypot(p[k][0] - p[a][0], p[k][1] - p[a][1])
+                                : std::abs(ux * (p[k][1] - p[a][1]) - uz * (p[k][0] - p[a][0])) / len;
+    if (d > worst) {
+      worst = d;
+      at = k;
+    }
+  }
+  if (worst <= tol) return;
+  keep[at] = true;
+  simplify(p, a, at, tol, keep);
+  simplify(p, at, b, tol, keep);
+}
+Profile simplified(const Profile& p, double tol) {
+  if (p.size() <= 2) return p;
+  std::vector<bool> keep(p.size(), false);
+  keep.front() = keep.back() = true;
+  simplify(p, 0, p.size() - 1, tol, keep);
+  Profile out;
+  for (std::size_t k = 0; k < p.size(); ++k)
+    if (keep[k]) out.push_back({std::round(p[k][0]), std::round(p[k][1])});
+  return out;
+}
+}  // namespace
+
+std::vector<std::vector<std::array<double, 2>>> windOutlines(const doc::Document& d, bool windAlongX, double lo, double hi,
+                                                             double cell) {
+  std::vector<std::vector<std::array<double, 2>>> out;
+  cell = std::clamp(cell, 5.0, 500.0);
+  std::vector<Mesh> meshes;
+  Bnd_Box all;
+  for (const auto& o : d.objects()) {
+    if (o.isContainer() || !d.isVisible(o.id) || o.layer == "Grid") continue;
+    const auto shape = d.worldShape(o);
+    if (shape.IsNull()) continue;
+    const Bnd_Box bb = d.worldBounds(o);
+    if (bb.IsVoid()) continue;
+    meshes.push_back(meshOf(shape, std::max(1.0, cell / 5)));
+    if (meshes.back().triangles.empty()) {
+      meshes.pop_back();
+      continue;
+    }
+    all.Add(bb);
+  }
+  if (all.IsVoid()) return out;
+  const Box w = boxOf(all);
+  const double h0 = windAlongX ? w.y0 : w.x0, h1 = windAlongX ? w.y1 : w.x1;
+  Raster r(h0 - cell, h1 + cell, w.z0 - cell, w.z1 + cell, cell);
+  for (const auto& m : meshes)
+    for (const auto& t : m.triangles) {
+      const auto h = [&](const gp_Pnt& p) { return windAlongX ? p.Y() : p.X(); };
+      r.triangle(h(t[0]), t[0].Z(), h(t[1]), t[1].Z(), h(t[2]), t[2].Z());
+    }
+  // Each column's lowest and highest filled cell in the band (their centres in [lo, hi)).
+  std::vector<std::optional<std::pair<double, double>>> columns(static_cast<std::size_t>(r.nu));
+  for (int i = 0; i < r.nu; ++i)
+    for (int j = 0; j < r.nv; ++j) {
+      const double zc = r.v0 + (j + .5) * cell;
+      if (zc < lo || zc >= hi || !r.bits[static_cast<std::size_t>(j) * r.nu + i]) continue;
+      const double z0 = std::max(lo, r.v0 + j * cell), z1 = std::min(hi, r.v0 + (j + 1) * cell);
+      auto& c = columns[static_cast<std::size_t>(i)];
+      c = c ? std::make_pair(std::min(c->first, z0), std::max(c->second, z1)) : std::make_pair(z0, z1);
+    }
+  // Each column from the band's foot (the FL+1,350 line) up to its highest filled cell: the space under an eave or a
+  // verge counted with it (the safe side for the 必要壁量: a larger 見付面積), as the outline of the elevation is the
+  // area the wind meets and a drawing of it is of simple parts (the soffit's notches were slivers of a few cm).
+  for (auto& c : columns)
+    if (c) c->first = std::max(lo, r.v0);
+  for (int i = 0; i < r.nu;) {
+    if (!columns[static_cast<std::size_t>(i)]) {
+      ++i;
+      continue;
+    }
+    int k = i;
+    while (k < r.nu && columns[static_cast<std::size_t>(k)]) ++k;
+    // Columns i .. k-1 filled: the upper and lower profiles through the columns' middles (the run's end columns at its
+    // edges), each a step where a column's height changes.
+    Profile upper, lower;
+    for (int c = i; c < k; ++c) {
+      const auto& [z0, z1] = *columns[static_cast<std::size_t>(c)];
+      const double u = c == i ? r.u0 + c * cell : c == k - 1 ? r.u0 + (c + 1) * cell : r.u0 + (c + .5) * cell;
+      upper.push_back({u, z1});
+      lower.push_back({u, z0});
+    }
+    upper = simplified(upper, 1.5 * cell);
+    lower = simplified(lower, 1.5 * cell);
+    // The corners of both profiles within 200 mm (two cells at least) of one another along h are one place (their middle,
+    // to the 5 mm; a gap of a few cm between two blocks is no part of its own): a
+    // step of the outline is upright and the parts have no slivers between the upper's corner and the lower's.
+    {
+      std::vector<double> us;
+      for (const Profile* p : {&upper, &lower})
+        for (const auto& q : *p) us.push_back(q[0]);
+      std::sort(us.begin(), us.end());
+      std::vector<std::pair<double, double>> groups;  // (first, last) of each group
+      for (const double u : us)
+        if (groups.empty() || u - groups.back().second > std::max(2 * cell, 200.0)) groups.push_back({u, u});
+        else groups.back().second = u;
+      const double first = us.front(), last = us.back();
+      const auto snap = [&](double u) {
+        for (const auto& [a, b] : groups)
+          if (u >= a - 1e-9 && u <= b + 1e-9) {
+            if (a <= first + 1e-9) return a;  // the run's own ends stay where they are
+            if (b >= last - 1e-9) return b;
+            return std::round((a + b) / 2 / 5.0) * 5.0;
+          }
+        return u;
+      };
+      for (Profile* p : {&upper, &lower}) {
+        for (auto& q : *p) q[0] = snap(q[0]);
+        // the same place twice in a row: an upright step (both kept), three or more: the ends only
+        Profile kept;
+        for (std::size_t n = 0; n < p->size(); ++n) {
+          if (kept.size() >= 2 && std::abs(kept[kept.size() - 1][0] - (*p)[n][0]) < 1e-9 &&
+              std::abs(kept[kept.size() - 2][0] - (*p)[n][0]) < 1e-9)
+            kept.back() = (*p)[n];
+          else
+            kept.push_back((*p)[n]);
+        }
+        *p = std::move(kept);
+      }
+    }
+    std::vector<std::array<double, 2>> polygon = lower;
+    for (auto it = upper.rbegin(); it != upper.rend(); ++it) polygon.push_back(*it);
+    if (polygon.size() >= 3) out.push_back(std::move(polygon));
+    i = k;
+  }
+  return out;
+}
+
 }  // namespace sbr::construction

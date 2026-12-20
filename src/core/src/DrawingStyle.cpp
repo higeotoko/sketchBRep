@@ -93,6 +93,8 @@ const std::vector<DrawingChoiceKind>& drawingChoiceKinds() {  // lane layout (do
        {{"one", "1 枚（桁と登り梁を一緒に）"}, {"split", "桁の高さと登り梁の 2 枚に分ける"}}},
       {"drawing_set_purpose", "図面一式の出す範囲",  // lane submitset (F-20)
        {{"all", "全部"}, {"submit", "提出用（確認申請に添付する図面）"}, {"keep", "保存用（全部。提出か保存のみかを図面リストに）"}}},
+      {"elevation_levels", "立面図に書くレベル",  // lane draw4 (docs/406 その 12 の 2 ④)
+       {{"standard", "GL・各階の FL・軒の高さ・最高の高さ（基礎天端・土台天端は断面図・矩計図だけ）"}, {"all", "モデルのレベルを全部"}}},
   };
   return kinds;
 }
@@ -104,6 +106,7 @@ std::string drawingChoiceOf(const DrawingChoices& c, const std::string& key) {
   if (key == "daylight_height") return c.daylightHeight;
   if (key == "roof_framing_sheets") return c.roofFramingSheets;
   if (key == "drawing_set_purpose") return c.drawingSetPurpose;
+  if (key == "elevation_levels") return c.elevationLevels;
   return {};
 }
 
@@ -122,6 +125,7 @@ DrawingChoices drawingChoices(const Document& document) {
         else if (kind.key == "daylight_height") c.daylightHeight = v;
         else if (kind.key == "roof_framing_sheets") c.roofFramingSheets = v;
         else if (kind.key == "drawing_set_purpose") c.drawingSetPurpose = v;
+        else if (kind.key == "elevation_levels") c.elevationLevels = v;
       }
   }
   return c;
