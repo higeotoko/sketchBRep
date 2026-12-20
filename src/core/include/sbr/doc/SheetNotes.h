@@ -6,6 +6,7 @@
 // 建築基準法 第40条, 同施行令 第22条・第39条・第47条・第129条の2の3・第129条の2の4; the 仕様基準 (告示第266号) from the
 // notice's own text (国土交通省, 最終改正 令和6年告示第975号; the notice is not on e-Gov).
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -55,12 +56,23 @@ std::string outsideFinish(const Object& object);
 std::vector<std::string> coverNotes(const Document& document);
 
 // 22: 見付面積算定図: for each direction (X: the east elevation, Y: the south elevation) the elevation with the line 1,350
-// above each storey's floor and the areas above it (as entered in the wall calculation, and the model's own estimate);
+// above each storey's floor, the parts above it with their dimensions and areas, and each storey's 見付面積: the one the
+// wall calculation uses (lane draw6, 区切りの点検 C-1: one value on paper; the model's rough estimate is not written);
 // none without a wall calculation.
+// Lane draw6 (C-2): the legend's words for the storeys' FL+1,350 lines (the sheet's dashed lines, from which up the
+// 見付面積 is taken, as the words beside each line say; not a height limit). One line in the legend's column.
+inline constexpr const char* kWindAreaLineLegend = "各階の FL+1,350 の線";
+struct WindAreaStorey {
+  std::string name;
+  double partsM2 = 0.0;           // the sum of the parts drawn from this storey's line up (m²)
+  std::optional<double> usedM2;   // the wall calculation's input (m²); none when not given
+};
 struct WindAreaDrawing {
   std::string name;
   draw::View view;
   std::vector<draw::Table> tables;  // lane draw4 (N-7): the 見付面積's parts and their formulas, beside the drawing
+  std::string direction;            // lane draw6: "X" or "Y"
+  std::vector<WindAreaStorey> storeys;  // lane draw6: from the lowest
 };
 // `scale`: the sheet's (the parts' dimensions and words are sized to it, as a 求積図's).
 std::vector<WindAreaDrawing> windAreaDrawings(const Document& document, double scale = 100.0);

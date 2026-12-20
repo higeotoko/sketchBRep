@@ -888,6 +888,14 @@ struct DrawingSet {
   // other sets.
   int unfinished = 0;
   std::vector<std::string> unfinishedSheets;
+  // Lane draw6 (区切りの点検 C-1): each 見付面積算定図's storeys: the parts' sum drawn and the wall calculation's input, for
+  // check_drawing_set (wind_area_differs) to say when they differ.
+  struct WindArea {
+    std::string sheet, direction, storey;
+    double partsM2 = 0.0;
+    std::optional<double> usedM2;
+  };
+  std::vector<WindArea> windAreas;
 };
 Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& spec);
 // Lane perfdrawings2 (docs/lanes/perfdrawings2.md): one sheet of the set, by its number (A-08), its name (1FL 平面図) or
