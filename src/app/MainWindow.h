@@ -396,7 +396,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   // frame there made again (replace, keeping hand edits), previewed then applied as one undo step.
   // Lane wallframe2: options (from_walls options as JSON) from the properties panel; none: those the frame was made with.
   bool makeFrameFromWalls(const QString& options = QString());
-  // Lane layout1 (docs/lanes/layout1.md): ツール › 間取りから壁・開口・室を作る... (LayoutStoreyUi.cpp): layout_storey from a table of
+  // Lane layout1 (docs/lanes/layout1.md): ツール › 壁（間取り・角の留め） › 間取りから壁・開口・室を作る... (LayoutStoreyUi.cpp): layout_storey from a table of
   // rooms, previewed in blue (propose), applied as one undo step.
   void showLayoutStoreyDialog();
   // Lane fix1 (docs/lanes/fix1.md): 木造 › 直し案（構造の NG）... (StructureFixesUi.cpp): propose_structure_fixes, ticked ones

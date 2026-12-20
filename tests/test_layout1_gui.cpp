@@ -1,4 +1,4 @@
-// Lane layout1 (docs/lanes/layout1.md) on the screen: ツール › 間取りから壁・開口・室を作る... A table of rooms (name, use, the
+// Lane layout1 (docs/lanes/layout1.md) on the screen: ツール › 壁（間取り・角の留め） › 間取りから壁・開口・室を作る... A table of rooms (name, use, the
 // four sides, openings in words), 「間取りを確かめる」 draws the walls worked out, 「作る」 shows them in blue (propose) and
 // 「適用」 makes walls, openings and rooms as ONE undo step. Made again with a wall drawn by hand: asked (残す / 消す).
 #include <QtTest/QtTest>

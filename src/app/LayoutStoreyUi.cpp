@@ -1,4 +1,4 @@
-// Lane layout1 (docs/lanes/layout1.md): ツール › 間取りから壁・開口・室を作る... on the screen. A table of the storey's rooms
+// Lane layout1 (docs/lanes/layout1.md): ツール › 壁（間取り・角の留め） › 間取りから壁・開口・室を作る... on the screen. A table of the storey's rooms
 // (name, use, the four sides on grid line names or mm, openings in a few words: 「南 窓 1650、寝室へ 戸」), a plan
 // picture of the walls worked out, then the same command as the AI's (layout_storey) as a proposal drawn in blue with
 // 「適用」/「却下」 (one undo step), as 壁から架構を作る does. Walls of the storey that are not in the table are asked about

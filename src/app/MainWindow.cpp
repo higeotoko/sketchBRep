@@ -2380,9 +2380,6 @@ void MainWindow::buildMenus() {
     sectionPalette->setVisible(sectionShown);
   });
   tools->addSeparator();
-  // Lane layout1 (docs/lanes/layout1.md): a storey's walls, openings and rooms from a table of its rooms, as layout_storey.
-  tools->addAction(tr("間取りから壁・開口・室を作る..."), this, &MainWindow::showLayoutStoreyDialog)
-      ->setObjectName(QStringLiteral("layoutStoreyAction"));
   QMenu* datums = tools->addMenu(tr("通り芯・レベル"));
   datums->setObjectName(QStringLiteral("datumsMenu"));
   datums->addAction(tr("通り芯を作成..."), this, &MainWindow::showGridDialog)
@@ -2440,8 +2437,13 @@ void MainWindow::buildMenus() {
                    : tr("%1の角の留めを外しました（Ctrl+Z で戻せます）").arg(which));
       refreshPanels();
     };
-    QMenu* corners = tools->addMenu(tr("壁の角（留め）"));
+    // Lane layout1 (docs/lanes/layout1.md): a storey's walls, openings and rooms from a table of its rooms, as layout_storey. In
+    // the walls' submenu with the corners (the Tools menu keeps at most 10 groups, GuiPhase1::toolsMenuIsGrouped...).
+    QMenu* corners = tools->addMenu(tr("壁（間取り・角の留め）"));
     corners->setObjectName(QStringLiteral("wallCornersMenu"));
+    corners->addAction(tr("間取りから壁・開口・室を作る..."), this, &MainWindow::showLayoutStoreyDialog)
+        ->setObjectName(QStringLiteral("layoutStoreyAction"));
+    corners->addSeparator();
     auto* on = corners->addAction(tr("壁の角を留めにする（選んだ壁、無ければ全部）"));
     on->setObjectName(QStringLiteral("mitreWallCornersAction"));
     on->setToolTip(tr("2 枚の壁が合う角で、両方の壁の端を角の対角線で切ります。壁の面に継ぎ目の線が出ず、"
@@ -5543,7 +5545,7 @@ void MainWindow::showWallSettingsDialog() {
   auto* mitre = new QCheckBox(tr("2 枚の壁が合う角を留め（対角線）にする"), &dialog);
   mitre->setObjectName(QStringLiteral("wallSettingsMitre"));
   mitre->setChecked(current.mitre);
-  mitre->setToolTip(tr("外すと、片方の壁が通り、もう片方が突き付く角になります（ツール > 壁の角（留め）で後から変えられます）"));
+  mitre->setToolTip(tr("外すと、片方の壁が通り、もう片方が突き付く角になります（ツール > 壁（間取り・角の留め）で後から変えられます）"));
   auto syncEnabled = [type, core, outside, thickness, justification] {
     const bool typed = !type->currentData().toString().isEmpty();
     core->setEnabled(typed);
