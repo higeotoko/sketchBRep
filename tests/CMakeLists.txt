@@ -41,6 +41,7 @@ add_executable(sbr_core_tests
   test_drawmarks.cpp  # docs/lanes/drawmarks.md
   test_drawfix2.cpp  # docs/lanes/drawfix2.md
   test_draw3.cpp  # docs/lanes/draw3.md
+  test_layout1.cpp  # docs/lanes/layout1.md
   test_drawlabels.cpp  # docs/lanes/drawlabels.md
   test_drawsmall2.cpp  # docs/lanes/drawsmall2.md
   test_frame238.cpp  # docs/lanes/frame238.md
@@ -609,6 +610,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_wallframe_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_wallframe COMMAND sbr_wallframe_gui_tests)
   set_tests_properties(gui_wallframe PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_layout1_gui_tests test_layout1_gui.cpp)  # docs/lanes/layout1.md
+  set_target_properties(sbr_layout1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_layout1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_layout1 COMMAND sbr_layout1_gui_tests)
+  set_tests_properties(gui_layout1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_gui2_gui_tests test_gui2_gui.cpp)  # docs/lanes/gui2.md (docs/453 §2.3)
   set_target_properties(sbr_gui2_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_gui2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

@@ -59,6 +59,8 @@
 #include "sbr/FrameJoints.h"  // lane frame238 (B)
 #include "sbr/BearingWall.h"  // lane bearingwall (M-5)
 #include "sbr/WallFrame.h"  // lane wallframe (M-6)
+#include "sbr/LayoutStorey.h"  // lane layout1
+#include "sbr/WallTypes.h"  // lane layout1
 #include "sbr/FrameMemberNotes.h"  // lane gui2
 #include "sbr/KernelError.h"
 #include "sbr/draw/Drawing.h"
@@ -1879,6 +1881,8 @@ struct CommandDef {
 };
 
 #define SCHEMA(...) #__VA_ARGS__
+
+#include "CommandApiLayout.inc"  // lane layout1
 
 // docs/lanes/smallfix3.md: names that do not depend on the region. The table keeps the names first given (from
 // 横浜市) so earlier scripts still run; each gets the region-neutral name as a second entry with the same handler.
@@ -4307,6 +4311,45 @@ const std::vector<CommandDef>& commands() {
          const GridLookup grid(m.document());
          return idResult(must(m.createRoom(grid.point(arg(a, "at"), numberOr(a, "base", 0.0)), text(a, "name"))));
        }},
+      // Lane layout1 (docs/lanes/layout1.md): a storey from its rooms' outlines.
+      {"layout_storey",
+       "Lane layout1: one storey's walls, openings and rooms from its rooms' outlines, in ONE undo step (as a person's "
+       "edits: every piece goes through create_wall / place_openings / create_room / set_room_finish / set_room_daylight / "
+       "set_room_ventilation and is refused and taken back whole when any is). The storey: 'level' (name or id, get_levels) "
+       "or 'base' (mm); the walls go up to the next level, or 'height'. 'rooms': [{name, rect: [x0, y0, x1, y1] (mm or grid "
+       "line names) | rect: {x: [X1, X5], y: [Y1, Y4]} | points: right-angled outline, use (用途), finish {floor, wall, "
+       "ceiling, ceiling_height, ... as set_room_finish}, daylight {kind, ventilation, ... as set_room_daylight}, ventilation "
+       "{... as set_room_ventilation}, at (the room's point, default its middle), room: false (a space walled round but no "
+       "room: a stairwell), openings: [{side: south|north|east|west (an outer wall), to: <room name> (the wall to that room), "
+       "kind window|door (default window outside, door inside), at (x on a south / north side, y on east / west; default "
+       "the middle of the longest stretch) or offset (from the stretch's west / south end), width, height, sill (from the "
+       "floor), fitting (as set_opening_fittings) or sash (as place_openings: a catalog product), no_fitting, name}]}]. "
+       "Rooms side by side, never overlapping. Walls: an outer wall round each outline (outside on the outer side), ONE "
+       "inner wall on each line two rooms share (never two on one line), none inside a room; 'walls': [{points, type}] adds "
+       "walls of your own (a stub, a counter's end). Wall types: 'exterior_type' / 'interior_type' / 'core', else the most "
+       "used ones of the project's walls, else exterior_siding / interior_board, core 105. On a storey with walls already: "
+       "the plan's walls that stand there are kept (kept_walls), only the missing ones drawn; a room already there is kept "
+       "(its finish set if given); walls of the storey not in the plan (not_in_plan, perhaps drawn by hand) are never "
+       "removed unasked: apply is refused until 'others': keep | remove (or 'remove': ids). 'preview': true changes nothing "
+       "and answers the plan (walls, kept_walls, not_in_plan, question, openings, rooms with area_m2). The answer: walls "
+       "(exterior, points, type, ids: one per side in order), openings (room, side, to, at, host, number), rooms (name, "
+       "id, at), issues (rooms not closed, members in openings).",
+       SCHEMA({"type": "object", "properties": {
+         "level": {"type": "string"}, "base": {"type": "number"}, "height": {"type": "number"},
+         "rooms": {"type": "array", "items": {"type": "object", "properties": {
+           "name": {"type": "string"}, "rect": {}, "points": {"type": "array"}, "use": {"type": "string"},
+           "finish": {"type": "object"}, "daylight": {"type": "object"}, "ventilation": {"type": "object"}, "at": {},
+           "room": {"type": "boolean"},
+           "openings": {"type": "array", "items": {"type": "object", "properties": {
+             "side": {"enum": ["south", "north", "east", "west"]}, "to": {"type": "string"}, "kind": {"enum": ["window", "door"]},
+             "at": {"type": "number"}, "offset": {"type": "number"}, "width": {"type": "number"}, "height": {"type": "number"},
+             "sill": {"type": "number"}, "fitting": {"type": "object"}, "sash": {"type": "object"}, "no_fitting": {"type": "boolean"},
+             "name": {"type": "string"}}}}}}},
+         "walls": {"type": "array", "items": {"type": "object"}},
+         "exterior_type": {"type": "string"}, "interior_type": {"type": "string"}, "core": {"type": "number"},
+         "others": {"enum": ["keep", "remove"]}, "remove": {"type": "array", "items": {"type": "string"}},
+         "preview": {"type": "boolean"}}, "required": ["rooms"]}),
+       [](doc::Modeler& m, const json& a) { return layoutStorey(m, a); }},
       {"room_at",
        "The region plan point 'at' is in on the floor at 'base' (default 0), without making a room: closed, "
        "areas (m2: area_centre within wall lines 壁芯, area_inner within wall faces 内法 or null when the faces "
@@ -9848,7 +9891,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_opening_veranda", "list_openings"}, {"set_opening_no_fitting", "list_openings"}, {"set_opening_performance", "list_openings"},
       {"set_opening_fire_equipment", "list_openings"}, {"apply_daylight_factors", "list_openings"},
       // rooms
-      {"create_room", "list_rooms"}, {"set_room_finish", "room_schedule"}, {"set_room_daylight", "room_opening_inputs"},
+      {"create_room", "list_rooms"}, {"layout_storey", "list_rooms"}, {"set_room_finish", "room_schedule"}, {"set_room_daylight", "room_opening_inputs"},
       {"set_room_ventilation", "room_opening_inputs"}, {"set_ventilation_calc", "ventilation_calc"},
       {"set_envelope_inputs", "envelope_inputs"},  // docs/lanes/energy1.md
       {"send_envelope_xml", "energy_web_info"},  // docs/lanes/energy4.md (the app's command: keeps the result)
@@ -10272,7 +10315,7 @@ CommandApi::Effect CommandApi::effectOf(const std::string& requestJson) const {
     return a.is_object() && (!a.contains("preview") || a["preview"] == true) ? Effect::Read
                                                                              : Effect::ModelWrite;
   }
-  if (name == "set_foundation_piles") {  // docs/lanes/pile1.md: a preview only reads
+  if (name == "set_foundation_piles" || name == "layout_storey") {  // docs/lanes/pile1.md, lane layout1: a preview only reads
     const json a = request.value("args", json::object());
     return a.is_object() && a.value("preview", false) == true ? Effect::Read : Effect::ModelWrite;
   }
