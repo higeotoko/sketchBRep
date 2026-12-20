@@ -616,11 +616,10 @@ std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document
     std::string basis = coverage.empty() || far.empty() ? "指定は未入力：計画概要に入れる"
                         : !coveragePercent || !floorAreaRatioPercent ? "未計算：敷地の境界・面積の表から出せない"
                                                                      : "面積 ÷ 敷地面積（参考。緩和は見ていない）";
-    if (road.applies) {
-      const auto cut = road.note.find("。");  // the reading only (the source is on stage 2's row)
-      basis += "。容積率の限度は" + std::string(byRoad ? "前面道路の幅員による値（指定より小さい）" : "指定の値（前面道路の幅員による値以下）") +
-               "：" + (cut == std::string::npos ? road.note : road.note.substr(0, cut));
-    }
+    // Short (a wider cell splits the 計画概要 onto two sheets): the 号 and the figures are on the stage's row 「容積率（前面道路の
+    // 幅員：法第52条第2項）」; here only that the limit is the road's when it is the smaller.
+    if (byRoad && coveragePercent && floorAreaRatioPercent) basis = "面積 ÷ 敷地面積。容積率の限度は法第52条第2項（道路の幅員）";
+    else if (byRoad) basis += "。容積率の限度は法第52条第2項（道路の幅員）";
     rows.push_back({"建蔽率／容積率（計画と指定）", cell(coverage, coveragePercent) + "／" + cell(far, floorAreaRatioPercent, byRoad ? "限度" : "指定"), basis});
   }
   const ShadowRegulationResult shadow = shadowRegulationCheck(document);

@@ -6058,7 +6058,7 @@ std::string withoutToolHints(std::string s) {
     }
     // else to the end of its sentence (kept), the bracket it is in closing (kept, the 。 or 、 before it away), or the line
     std::size_t i = p, depth = 0;
-    bool closes = false;
+    bool closes = false, ends = false;
     while (i < s.size() && s[i] != '\n') {
       if (at(i, open)) ++depth, i += open.size();
       else if (at(i, close)) {
@@ -6069,17 +6069,22 @@ std::string withoutToolHints(std::string s) {
         --depth, i += close.size();
       } else if (depth == 0 && at(i, stop)) {
         i += stop.size();
+        ends = true;
         break;
       } else ++i;
     }
     std::size_t from = p;
     while (from > 0 && s[from - 1] == ' ') --from;
-    if (closes)
+    if (closes) {
       for (const std::string* sep : {&stop, &comma})
         if (from >= sep->size() && at(from - sep->size(), *sep)) {
           from -= sep->size();
           break;
         }
+    } else if (ends && from >= comma.size() && at(from - comma.size(), comma)) {
+      from -= comma.size();  // 「…、AI では x。次」 → 「…。次」: the sentence ends where the hint began
+      i -= stop.size();
+    }
     s.erase(from, i - from);
   }
 }

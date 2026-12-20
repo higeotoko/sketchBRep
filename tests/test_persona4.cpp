@@ -366,3 +366,16 @@ TEST_F(Persona4, TheFrontRoadsWidthLimitsTheFloorAreaRatio) {
   ok("set_site_road", {{"start", {-1500, -3000, 0}}, {"end", {12500, -3000, 0}}, {"kind", "法42条1項1号道路"}, {"source", "架空の道路台帳"}});
   EXPECT_EQ(row(doc::permitElevationChecks(modeler.document()), "容積率（前面道路の幅員：法第52条第2項）").state, "未入力");
 }
+
+// U-05: the AI's way taken out of a row's words, the person's way and the sentences kept whole.
+TEST(Persona4Words, ToolHintsAreTakenOut) {
+  using doc::withoutToolHints;
+  EXPECT_EQ(withoutToolHints("窓を選んで入れます（AI では set_opening_daylight）。次の文"), "窓を選んで入れます。次の文");
+  EXPECT_EQ(withoutToolHints("（木造の壁量の窓で入れます。AI は set_wall_calculation の floors）"), "（木造の壁量の窓で入れます）");
+  EXPECT_EQ(withoutToolHints("（室のプロパティの「能力の計算…」、AI では set_ventilation_calc）。"), "（室のプロパティの「能力の計算…」）。");
+  EXPECT_EQ(withoutToolHints("表の窓で出します。AI は export_schedule の ventilation。入力は室で"), "表の窓で出します。入力は室で");
+  EXPECT_EQ(withoutToolHints("「換気能力の計算書」、AI では export_schedule の ventilation_capacity。入力は室で"), "「換気能力の計算書」。入力は室で");
+  EXPECT_EQ(withoutToolHints("前（AI は list_sections（timber））後"), "前後");
+  EXPECT_EQ(withoutToolHints("一行目。AI は set_x\n二行目"), "一行目。\n二行目");
+  EXPECT_EQ(withoutToolHints("AI の入力はありません"), "AI の入力はありません") << "not a hint";
+}

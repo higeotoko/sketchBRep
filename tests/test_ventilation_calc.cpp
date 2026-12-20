@@ -99,7 +99,9 @@ TEST_F(VentilationCalc, NothingUntilACalculationIsAskedFor) {
   ASSERT_FALSE(r.is_null());
   EXPECT_EQ(r["state"], "要確認");
   EXPECT_EQ(unit()["state"], "未入力");
-  EXPECT_NE(r["details"].get<std::string>().find("set_ventilation_calc"), std::string::npos);
+  // lane persona4 (U-05): where a person enters it, not the AI's tool (it said 「AI では set_ventilation_calc」)
+  EXPECT_NE(r["details"].get<std::string>().find("室のプロパティの「能力の計算…」"), std::string::npos) << r["details"];
+  EXPECT_EQ(r["details"].get<std::string>().find("set_ventilation_calc"), std::string::npos) << r["details"];
 }
 
 TEST_F(VentilationCalc, ADuctedFanAgainstTheLossesOfItsWay) {
