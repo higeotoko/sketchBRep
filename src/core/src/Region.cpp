@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <regex>
 
 #include <nlohmann/json.hpp>
 
@@ -40,6 +41,30 @@ std::vector<RegionSlantSegment> slantOf(const json& list) {
     out.push_back({p.value("from_m", 0.0) * 1000, p.value("base_m", 0.0) * 1000, p.value("slope", 0.0)});
   std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.fromMm < b.fromMm; });
   return out;
+}
+
+// Lane persona4 (U-05): the region files say where their values were read in the repository's records
+// (「docs/research/yokohama_home_fire_alarms.md §2.3、」 in an exemption's text): kept in "record", taken out of the words the
+// screen and the papers show (the 工程 3 row showed the file's place).
+std::string withoutRepositoryPlaces(std::string s) {
+  static const std::regex place(
+      R"((^|[^A-Za-z0-9_])docs/[A-Za-z0-9_./\-]*[A-Za-z0-9_]( ?§[0-9][0-9.]*(・§?[0-9][0-9.]*)*)?( ?その ?[0-9]+)?( [A-Z]-[0-9]+)?(、|：|: |:|・| )?)");
+  if (s.find("docs/") == std::string::npos) return s;
+  s = std::regex_replace(s, place, "$1");
+  for (const char* empty : {"（）", "（、", "（・"})
+    for (auto at = s.find(empty); at != std::string::npos; at = s.find(empty, at))
+      s.replace(at, std::string(empty).size(), std::string(empty) == "（）" ? "" : "（");
+  for (auto at = s.find(" （"); at != std::string::npos; at = s.find(" （", at)) s.erase(at, 1);
+  return s;
+}
+void dropRepositoryPlaces(json& j, const std::string& key = std::string()) {
+  if (j.is_string()) {
+    if (key != "record" && key != "url") j = withoutRepositoryPlaces(j.get<std::string>());
+  } else if (j.is_object()) {
+    for (auto& [k, v] : j.items()) dropRepositoryPlaces(v, k);
+  } else if (j.is_array()) {
+    for (auto& v : j) dropRepositoryPlaces(v, key);
+  }
 }
 
 Region parse(const json& j) {
@@ -307,6 +332,7 @@ const std::vector<Region>& regions() {
       std::string text;
       for (unsigned i = 0; i < *f.count; ++i) text += f.parts[i];
       json j = json::parse(text);
+      dropRepositoryPlaces(j);  // lane persona4 (U-05)
       const std::string id = j.at("id").get<std::string>();
       files[id] = std::move(j);
     }

@@ -58,6 +58,7 @@ add_executable(sbr_core_tests
   test_bugfix1.cpp  # docs/lanes/bugfix1.md (the week's review, handson 9)
   test_bugfix1_examples.cpp  # docs/lanes/bugfix1.md (no unsupported 2nd-floor beam on the examples F・G・H・N)
   test_bugfix3.cpp  # docs/lanes/bugfix3.md (the code review of 2026-12-20: 11, 14, 18, 20, 27)
+  test_persona4.cpp  # docs/lanes/persona4.md (the persona re-check: N2-01・U-05, N2-02, F-07, N4-01, 法第52条第2項)
   test_ownerans1.cpp  # docs/lanes/ownerans1.md (the owner's answers of 2026-12-16 to docs/455 §5)
   test_upperfree.cpp  # docs/lanes/upperfree.md (L 字・張り出しの 2 階)
   test_persona1a.cpp  # docs/lanes/persona1a.md (ペルソナ点検 若手・平屋 F-10〜F-25)
@@ -216,7 +217,7 @@ set_source_files_properties(test_dxf.cpp test_golden_sheets.cpp PROPERTIES
 set_source_files_properties(test_frame_opening_side_columns.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_smallfix10.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_bugfix1_examples.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-set_source_files_properties(test_bugfix3.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_bugfix3.cpp test_persona4.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_mep.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")  # lane mep1
 target_link_libraries(sbr_core_tests PRIVATE sbr::core nlohmann_json::nlohmann_json GTest::gtest_main)
 # Lane perfdrawings3: the hidden lines worked out in processes of their own (sbr_cli --hlr-job), when sbr_cli is built.

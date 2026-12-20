@@ -497,6 +497,64 @@ std::string wallSetbackJson(const Document& document) {
   return out.dump();
 }
 
+RoadFloorAreaRatio roadFloorAreaRatio(const Document& document) {
+  RoadFloorAreaRatio out;
+  const auto given = projectOutline(document);
+  const std::string zone = !siteHeightConditions(document).zone.empty() ? siteHeightConditions(document).zone
+                           : given.count("use_district")                 ? given.at("use_district")
+                                                                         : std::string();
+  out.zone = zone;
+  static const std::string source =
+      "建築基準法 第52条第2項（e-Gov 法令検索、令和8年法律第23号の改正 2026-11-24 施行の版、2026-12-20 取得）";
+  const auto& boundary = document.settings().siteBoundary;
+  std::vector<const SiteRoad*> roads;
+  if (boundary && boundary->road) roads.push_back(&*boundary->road);
+  if (boundary)
+    for (const SiteRoad& r : boundary->otherRoads) roads.push_back(&r);
+  if (roads.empty()) {
+    out.note = "前面道路が未入力（敷地 › 道路で入れます）";
+    return out;
+  }
+  bool unknown = false, counted4 = false;
+  for (const SiteRoad* r : roads) {
+    if (r->widthMm <= 0) {
+      unknown = true;
+      continue;
+    }
+    double w = r->widthMm / 1000.0;
+    if (w < 4.0 && r->kind.find("2項") != std::string::npos) w = 4.0, counted4 = true;
+    out.widthM = std::max(out.widthM, w);
+  }
+  if (out.widthM >= 12.0) {  // the widest is 12 m or more: the paragraph is not applied, whatever the others are
+    out.known = true;
+    out.note = "前面道路の幅員 " + fixed(out.widthM, 2) + " m（12 m 以上）：第52条第2項は掛かりません。" + source;
+    return out;
+  }
+  if (unknown) {
+    out.note = "幅員の無い道路があります（敷地 › 道路で幅員を入れます）";
+    return out;
+  }
+  if (zone.empty()) {
+    out.note = "用途地域が未入力（計画概要か、敷地 › 高さ制限の条件で入れます）";
+    return out;
+  }
+  out.known = out.applies = true;
+  static const std::set<std::string> first{"low_1", "low_2", "rural_residential"};
+  static const std::set<std::string> second{"mid_high_1", "mid_high_2", "residential_1", "residential_2", "quasi_residential"};
+  out.item = first.count(zone) ? 1 : second.count(zone) ? 2 : 3;
+  out.coefficient = out.item == 3 ? 0.6 : 0.4;
+  out.percent = std::round(out.widthM * 100.0 * out.coefficient * 100.0) / 100.0;
+  const std::string tenths = out.item == 3 ? "6/10" : "4/10";
+  out.note = "法第52条第2項第" + std::string(out.item == 1 ? "一" : out.item == 2 ? "二" : "三") + "号（" + zoneNameOf(zone) + "）：前面道路 " +
+             fixed(out.widthM, 2) + " m × " + tenths + " ＝ " + fixed(out.percent, 0) + " %";
+  if (counted4) out.note += "（法第42条第2項の道路：中心線から 2 m の線を境界線とみなすので、幅員 4 m として）";
+  if (out.item == 2) out.note += "。特定行政庁が指定する区域では 6/10（区域は確かめていない）";
+  if (out.item == 3) out.note += "。特定行政庁が指定する区域では 4/10 又は 8/10（区域は確かめていない）";
+  if (out.item == 2) out.note += "。高層住居誘導地区の住宅（同号括弧書き）は見ていない";
+  out.note += "。" + source;
+  return out;
+}
+
 std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document, std::optional<double> coveragePercent,
                                                          std::optional<double> floorAreaRatioPercent) {
   // Kept to a few rows (two values in a row, short notes): the 計画概要 stays on one sheet.
@@ -509,10 +567,17 @@ std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document
   for (const auto& [code, name] : heightDistrictChoices())
     if (code == conditions.district) district = name;
   if (conditions.district == "none") district = "指定なし";
+  // Lane persona4 (F-07): the 用途地域 of the 高さ制限の条件 (the heights are measured by it), else the 計画概要's; told when the two
+  // differ (A-02 read 「未入力」 with no place to give it but the heights' conditions).
+  const std::string outlineZone = value("use_district");
+  const std::string zone = conditions.zone.empty() ? outlineZone : conditions.zone;
+  std::string zoneNote = "高さ制限の条件・入力した項目";
+  if (!conditions.zone.empty() && !outlineZone.empty() && outlineZone != conditions.zone)
+    zoneNote += "。要確認：計画概要の用途地域（" + zoneNameOf(outlineZone) + "）と違います（高さ制限の条件の物を書いています）";
   rows.push_back({"用途地域・高度地区・風致",
-                  (conditions.zone.empty() ? missing : zoneNameOf(conditions.zone)) + "／" + district + "／" +
+                  (zone.empty() ? missing : zoneNameOf(zone)) + "／" + district + "／" +
                       (value("scenic_district").empty() ? missing : value("scenic_district")),
-                  "高さ制限の条件・入力した項目"});
+                  zoneNote});
   // 指定建蔽率・容積率 (the 容積率 also from the 日影規制's conditions when not given here), with the site's as 参考.
   // Lane draftfix (製図レビュー A-6): the plan's ratios in the content with the designated ones (27.64 % ≦ 60 %), as the
   // 申請書 and the area tables write them: the content read 「未入力／未入力」 with the plan's ratios only in the note as 参考.
@@ -522,22 +587,41 @@ std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document
     std::string coverage = value("designated_coverage"), far = value("designated_far");
     const ShadowConditions shadow = shadowConditions(document);
     if (far.empty() && shadow.farPercent > 0) far = std::to_string(shadow.farPercent);
-    const auto cell = [&](const std::string& limit, std::optional<double> actual) {
+    // Lane persona4: the 容積率 compared with the smaller of the 指定 and 法第52条第2項's (the 前面道路's width).
+    const RoadFloorAreaRatio road = roadFloorAreaRatio(document);
+    bool byRoad = false;
+    if (road.applies && !far.empty()) {
+      double l = 0;
+      try {
+        l = std::stod(far);
+      } catch (...) {
+      }
+      if (l > 0 && road.percent < l - 1e-9) {
+        far = fixed(road.percent, 0);
+        byRoad = true;
+      }
+    }
+    const auto cell = [&](const std::string& limit, std::optional<double> actual, const char* word = "指定") {
       double l = 0;
       try {
         l = limit.empty() ? 0 : std::stod(limit);
       } catch (...) {
       }
       const std::string plan = actual ? fixed(*actual, 2) + " %" : "未計算";
-      if (limit.empty()) return plan + "（指定 " + missing + "）";
+      if (limit.empty()) return plan + "（" + word + " " + missing + "）";
       const std::string designated = (l > 0 ? fixed(l, 0) : limit) + " %";
-      if (!actual || !(l > 0)) return plan + "（指定 " + designated + "）";
+      if (!actual || !(l > 0)) return plan + "（" + word + " " + designated + "）";
       return plan + (*actual <= l + 1e-9 ? " ≦ " : " ＞ ") + designated;
     };
-    const std::string basis = coverage.empty() || far.empty() ? "指定は未入力：計画概要に入れる（set_project_outline）"
-                              : !coveragePercent || !floorAreaRatioPercent ? "未計算：敷地の境界・面積の表から出せない"
-                                                                           : "面積 ÷ 敷地面積（参考。緩和は見ていない）";
-    rows.push_back({"建蔽率／容積率（計画と指定）", cell(coverage, coveragePercent) + "／" + cell(far, floorAreaRatioPercent), basis});
+    std::string basis = coverage.empty() || far.empty() ? "指定は未入力：計画概要に入れる"
+                        : !coveragePercent || !floorAreaRatioPercent ? "未計算：敷地の境界・面積の表から出せない"
+                                                                     : "面積 ÷ 敷地面積（参考。緩和は見ていない）";
+    if (road.applies) {
+      const auto cut = road.note.find("。");  // the reading only (the source is on stage 2's row)
+      basis += "。容積率の限度は" + std::string(byRoad ? "前面道路の幅員による値（指定より小さい）" : "指定の値（前面道路の幅員による値以下）") +
+               "：" + (cut == std::string::npos ? road.note : road.note.substr(0, cut));
+    }
+    rows.push_back({"建蔽率／容積率（計画と指定）", cell(coverage, coveragePercent) + "／" + cell(far, floorAreaRatioPercent, byRoad ? "限度" : "指定"), basis});
   }
   const ShadowRegulationResult shadow = shadowRegulationCheck(document);
   const ShadowMeasure& m = shadow.measure;

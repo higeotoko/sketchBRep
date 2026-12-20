@@ -82,6 +82,22 @@ std::string wallSetbackJson(const Document& document);
 std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document, std::optional<double> coveragePercent,
                                                          std::optional<double> floorAreaRatioPercent);
 
+// Lane persona4 (ペルソナ再点検 G-08 の残り): 建築基準法 第52条第2項 (e-Gov 法令検索、令和8年法律第23号の改正 2026-11-24 施行の版、
+// 2026-12-20 に本文を取得): a 前面道路 (the widest when two or more) under 12 m limits the 容積率 to its width in metres times
+// 第一号 4/10 (第一種・第二種低層住居専用地域・田園住居地域), 第二号 4/10 (第一種・第二種中高層住居専用地域・第一種・第二種住居地域・
+// 準住居地域; 特定行政庁が指定する区域は 6/10), 第三号 6/10 (その他; 指定する区域は 4/10 又は 8/10). A road of 法第42条第2項
+// narrower than 4 m is counted 4 m (its line 2 m from the centre is the road's boundary, 同項). The 特定行政庁's designated
+// areas and the 高層住居誘導地区 are not known to the app: said, not assumed.
+struct RoadFloorAreaRatio {
+  bool known = false;    // the 用途地域 and the roads' widths given
+  bool applies = false;  // known and the 前面道路 under 12 m
+  double widthM = 0, coefficient = 0, percent = 0;
+  int item = 0;          // 第2項の号 (1, 2, 3)
+  std::string zone;      // the 用途地域's code it was read by
+  std::string note;      // the reading, the source, what is not looked at; why not known
+};
+RoadFloorAreaRatio roadFloorAreaRatio(const Document& document);
+
 // The 設備概要 given (給水・給湯・排水・ガス) as one line for the 計画概要's notes (a row would widen the table past
 // the sheet); empty when none is given.
 std::string supplyOutlineText(const Document& document);

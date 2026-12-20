@@ -9087,7 +9087,7 @@ const std::vector<CommandDef>& commands() {
            if (!open.empty()) {
              model.push_back({{"kind", "wall_above_sill"},
                               {"text", "外壁 " + std::to_string(open.size()) + " 枚が、下の土台まで下りていません。立面図・断面図で、基礎の上の土台がむき出しに見えます。"
-                                       "建築 › 木造 › 「外壁を土台まで下ろす（水切り）」（AI では fit_walls_to_sill）で下ろします"},
+                                       "建築 › 木造 › 「外壁を土台まで下ろす（水切り）」で下ろします"},
                               {"walls", open}, {"severity", doc::drawingFindingSeverity("wall_above_sill")}});
              tally(doc::drawingFindingSeverity("wall_above_sill"));
              ++total;
@@ -9128,8 +9128,8 @@ const std::vector<CommandDef>& commands() {
            if (!missing.empty()) {
              model.push_back({{"kind", "fire_equipment_missing"}, {"severity", "warning"},
                               {"text", "延焼のおそれのある部分の外壁の開口 " + std::to_string(missing.size()) +
-                                           " か所に防火設備が未入力です（防火地域・準防火地域：建築基準法 第61条）。開口を選んで防火設備を入れます"
-                                           "（AI では set_opening_fire_equipment）。表「外壁・軒裏・開口部の延焼確認」に「防火設備が未入力」と出ています。"},
+                                           " か所に防火設備が未入力です（防火地域・準防火地域：建築基準法 第61条）。開口を選んで防火設備を入れます。"
+                                           "表「外壁・軒裏・開口部の延焼確認」に「防火設備が未入力」と出ています。"},
                               {"openings", missing}, {"basis", "建築基準法 第61条"}});
              tally("warning");
              ++total;

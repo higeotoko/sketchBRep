@@ -2083,7 +2083,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
                                            : tr("<br>金物：%1 / %2").arg(attr("eave_hardware"), attr("ridge_hardware"))));
       info->setObjectName(QStringLiteral("slopedBeamInfo"));
       info->setWordWrap(true);
-      info->setToolTip(tr("登り梁は架構の入力（木造架構の画面の「小屋組の形」、AI は generate_frame の roof_framing・noboribari）で作ります。"
+      info->setToolTip(tr("登り梁は架構の入力（木造架構の画面の「小屋組の形」）で作ります。"
                           "1 本の断面は右クリックの「架構の部材の断面」で変えられ、作り直しても残ります。"));
       form_->addRow(info);
     }

@@ -60,7 +60,7 @@ std::vector<OverlayLegendRow> marginLegend(double lowFrom) {
   return {{"ample", "余裕あり（必要÷存在 ≦ " + fixed(lowFrom) + "）", overlayColor("ample")},
           {"low", "少ない（" + fixed(lowFrom) + " ＜ 必要÷存在 ≦ 1.00）", overlayColor("low")},
           {"short", "足りない（必要÷存在 ＞ 1.00）", overlayColor("short")},
-          {"unknown", "入力不足（出せない：理由は一覧）", overlayColor("unknown")}};
+          {"unknown", "入力不足・入力を確かめる（出せない：理由は一覧）", overlayColor("unknown")}};
 }
 std::string marginThresholds(double lowFrom) {
   return "使用率＝必要÷存在。" + fixed(lowFrom) + " 以下：余裕あり、" + fixed(lowFrom) + " を超え 1.00 以下：少ない、1.00 を超える：足りない、"
@@ -126,6 +126,18 @@ void wallsOverlay(const Document& d, Overlay& out) {
   }
   // 壁量: one item per storey and direction, with its walls as lines.
   std::map<std::pair<std::string, std::string>, std::size_t> rowItem;
+  // Lane persona4 (ペルソナ再点検 N4-01): the rows whose inputs differ from the model (the house changed after they were given,
+  // input_differs: stage 7 says 要確認) are not graded by the old figures (they showed 余裕あり in green): grey, with why.
+  std::map<std::pair<std::string, std::string>, std::string> stale;
+  for (const auto& row : wq.value("rows", json::array())) {
+    std::string differs;
+    for (const auto& d : row.value("input_differs", json::array()))
+      if (d.is_string()) differs += (differs.empty() ? "" : "／") + d.get<std::string>();
+    if (!differs.empty()) stale[{row.value("floor", std::string()), row.value("direction", std::string())}] = differs;
+  }
+  const auto staleText = [](const std::string& differs) {
+    return "入力がモデルと違います（形を変えた後、入れ直していない？）：" + differs + "。木造の壁量の窓で入れ直すと色が出ます";
+  };
   for (const auto& row : wq.value("rows", json::array())) {
     OverlayItem item;
     item.group = "壁量";
@@ -133,7 +145,12 @@ void wallsOverlay(const Document& d, Overlay& out) {
     item.label = floor + " " + direction + " 方向";
     const double existing = number(row, "existing_m"), required = number(row, "required_m");
     const std::string status = row.value("status", std::string("not_evaluated"));
-    if (status == "not_evaluated" || required < 0 || existing < 0) {
+    if (const auto old = stale.find({floor, direction}); old != stale.end()) {
+      item.grading.least = "unknown";
+      item.detail = staleText(old->second) + (required >= 0 && existing >= 0 ? "（今の入力では 必要 " + fixed(required) + " m ÷ 存在 " +
+                                                                                  fixed(existing) + " m）"
+                                                                            : std::string());
+    } else if (status == "not_evaluated" || required < 0 || existing < 0) {
       item.grading.least = "unknown";
       item.detail = "未評価：" + joined(row.value("reasons", json::array()));
     } else {
@@ -173,7 +190,10 @@ void wallsOverlay(const Document& d, Overlay& out) {
       const bool low = s.value("side", std::string()) == "low";
       item.label = floor + " " + direction + " 方向の側端（" + (direction == "X" ? "Y" : "X") + " の" + (low ? "小さい" : "大きい") + "側）";
       const double ratio = number(s, "ratio"), required = number(s, "required_m"), existing = number(s, "existing_m");
-      if (status == "not_evaluated" || ratio < 0) {
+      if (const auto old = stale.find({floor, direction}); old != stale.end()) {  // lane persona4 (N4-01)
+        item.grading.least = "unknown";
+        item.detail = staleText(old->second);
+      } else if (status == "not_evaluated" || ratio < 0) {
         item.grading.least = "unknown";
         item.detail = "未評価：" + joined(row.value("reasons", json::array()));
       } else {
