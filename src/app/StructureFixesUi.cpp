@@ -34,7 +34,7 @@ QString effectLine(const json& p) {
                  .arg(text(r, "floor"), text(r, "direction"), m2(r.value("existing_before_m", json())), m2(r.value("existing_after_m", json())),
                       m2(r.value("required_m", json())), r.value("status_after", std::string()) == "pass" ? QObject::tr("、満たす") : QString());
   }
-  parts << QObject::tr("NG %1 → %2 件").arg(e.value("fails_before", 0)).arg(e.value("fails_after", 0));
+  parts << QObject::tr("NG %1 → %2 件").arg(e.value("ng_before", 0)).arg(e.value("ng_after", 0));
   QStringList joints;
   if (e.contains("hardware") && e.at("hardware").is_array())
     for (const json& h : e.at("hardware")) {
@@ -170,9 +170,12 @@ void MainWindow::showStructureFixesDialog() {
     for (const json& id : ids)
       for (const json& p : *proposals)
         if (p.value("id", std::string()) == id.get<std::string>()) {
-          json c = p.at("command");
-          c["args"]["preview"] = false;
-          commands.push_back(c);
+          // a set: its walls one after another
+          const json parts = p.contains("commands") ? p.at("commands") : json::array({p.at("command")});
+          for (json c : parts) {
+            c["args"]["preview"] = false;
+            commands.push_back(c);
+          }
         }
     const json request = {{"command", "propose"}, {"args", {{"commands", commands}, {"description", "構造の直し案のプレビュー"}}}};
     const json response = json::parse(aiBridge_->execute(request.dump()));

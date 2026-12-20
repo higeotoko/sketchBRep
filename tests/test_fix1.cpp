@@ -151,15 +151,21 @@ TEST_F(Fix1, AShortStoreyGetsBearingWallProposalsWithTheirEffectAndNothingChange
   ASSERT_FALSE(ng.empty()) << p.at("ngs").dump();
   int forIt = 0;
   for (const auto& q : p.at("proposals")) {
-    const std::string command = q.at("command").at("command");
-    EXPECT_TRUE(command == "add_bearing_wall" || command == "add_frame_column") << command;
-    EXPECT_FALSE(q.at("command").at("args").contains("section"));
+    // a set (組) is walls one after another; every command is a wall or a column, none changes a section
+    const json commands = q.contains("commands") ? q.at("commands") : json::array({q.at("command")});
+    for (const auto& c : commands) {
+      const std::string command = c.at("command");
+      EXPECT_TRUE(command == "add_bearing_wall" || command == "add_frame_column") << command;
+      EXPECT_FALSE(c.at("args").contains("section"));
+    }
+    if (q.at("kind") == "set") continue;
     bool mine = false;
     for (const auto& n : q.at("ngs")) mine = mine || n == ng;
     if (!mine) continue;
     ++forIt;
     const json& e = q.at("effect");
     EXPECT_GT(e.at("row").at("existing_after_m").get<double>(), e.at("row").at("existing_before_m").get<double>()) << q.dump();
+    EXPECT_LE(e.at("ng_after").get<int>(), e.at("ng_before").get<int>());
     EXPECT_TRUE(e.contains("hardware")) << q.dump();
     EXPECT_EQ(q.at("spec").at("kind"), "brace_45x90");  // the kind the project's walls use
     EXPECT_FALSE(q.value("title", std::string()).empty());
@@ -182,8 +188,9 @@ TEST_F(Fix1, ChosenProposalsGoInAsOneUndoStepAndLowerTheFails) {
     if (n.at("rule") == "LAT-01" && n.at("floor") == "1" && n.at("direction") == "Y") ng = n.at("id");
   json ids = json::array();
   for (const auto& q : p.at("proposals"))
-    for (const auto& n : q.at("ngs"))
-      if (n == ng) ids.push_back(q.at("id"));
+    if (q.at("kind") != "set")
+      for (const auto& n : q.at("ngs"))
+        if (n == ng) ids.push_back(q.at("id"));
   ASSERT_EQ(ids.size(), 2u) << p.dump().substr(0, 3000);
   // preview: on a copy only
   const long long revision = m.history().revision();
@@ -236,4 +243,26 @@ TEST_F(Fix1, AColumnOfTheFrameIsPreviewedThenPutIn) {
   EXPECT_EQ(again.value("status", std::string()), "refused");
   const json corner = ok("add_frame_column", {{"at", "X1/Y1"}, {"storey", 1}});
   EXPECT_EQ(corner.value("status", std::string()), "refused");
+}
+
+// A row no one wall meets (1階 Y: 3.64 m of the wind's 6.00 m): a set of the walls tried, checked together on a copy,
+// whose NG count is the copy's; applied alone it puts the row right.
+TEST_F(Fix1, ARowNoOneWallMeetsGetsASetTriedTogether) {
+  house(45, 15);
+  const json p = ok("propose_structure_fixes", {{"max_per_ng", 1}, {"max_trials", 4}});
+  std::string ng;
+  for (const auto& n : p.at("ngs"))
+    if (n.at("rule") == "LAT-01" && n.at("floor") == "1" && n.at("direction") == "Y") ng = n.at("id");
+  json set;
+  for (const auto& q : p.at("proposals"))
+    if (q.at("kind") == "set" && q.at("ngs")[0] == ng) set = q;
+  ASSERT_FALSE(set.is_null()) << p.dump().substr(0, 3000);
+  EXPECT_EQ(set.at("commands").size(), 2u);
+  EXPECT_TRUE(set.at("effect").value("tried_together", false));
+  EXPECT_EQ(set.at("effect").at("row").at("status_after"), "pass") << set.dump();
+  EXPECT_LT(set.at("effect").at("ng_after").get<int>(), set.at("effect").at("ng_before").get<int>());
+  const long long revision = m.history().revision();
+  ok("apply_structure_fixes", {{"ids", {set.at("id")}}});
+  EXPECT_EQ(m.history().revision(), revision + 1);
+  EXPECT_EQ(row("1", "Y").at("status"), "pass");
 }

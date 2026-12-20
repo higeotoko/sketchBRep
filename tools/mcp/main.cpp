@@ -237,7 +237,9 @@ int main(int argc, char** argv) {
       // takes about 54 s headless and the set about 124 s in the app, past 120 s with the app's drawing.
       const bool wholeSet = command == "render_drawing_set" || command == "export_drawing_set" ||
                             command == "check_drawing_set" || command == "permit_intake_review" ||
-                            command == "drawing_labels";
+                            command == "drawing_labels" ||
+                            // lane fix1: proposals are tried on copies of the model (the frame made again for each)
+                            command == "propose_structure_fixes" || command == "apply_structure_fixes";
       const std::string response = connection->send(r, !listing, wholeSet ? 900000 : 120000);
       const auto parsed = nlohmann::json::parse(response, nullptr, false);
       if (request.value("command", std::string()) == "describe" && !parsed.value("ok", false)) {
