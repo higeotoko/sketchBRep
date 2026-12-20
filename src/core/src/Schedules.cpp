@@ -7539,6 +7539,28 @@ draw::Table beamReviewTable(const Document& document) {
     return key(*x) < key(*y);
   });
   const auto n1 = [](double v) { return number(v, 2); };
+  // A 未評価 reason can name many missing parts (each wall on the beam, inside and outside: 「…／…／…」). The cell keeps it
+  // short (the distinct parts once, numbered as the table's notes), so that the table stays on its sheet; the notes say
+  // each missing part once, with where to give it (owner 2026-12-21: no 読み替え, so these reasons are the common case).
+  std::vector<std::string> missingParts;
+  const auto shortReason = [&](const std::string& reason) {
+    std::vector<std::string> parts;
+    for (std::size_t from = 0;;) {
+      const std::size_t at = reason.find("／", from);
+      std::string part = reason.substr(from, at == std::string::npos ? std::string::npos : at - from);
+      if (!part.empty() && std::find(parts.begin(), parts.end(), part) == parts.end()) parts.push_back(part);
+      if (at == std::string::npos) break;
+      from = at + std::string("／").size();
+    }
+    if (parts.size() <= 1 && reason.size() <= 90) return reason;
+    std::string cell = "足りない入力：";
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+      auto it = std::find(missingParts.begin(), missingParts.end(), parts[i]);
+      if (it == missingParts.end()) it = missingParts.insert(missingParts.end(), parts[i]);
+      cell += (i ? "・" : "") + std::string("※") + std::to_string(it - missingParts.begin() + 1);
+    }
+    return cell;
+  };
   for (const nlohmann::json* bp : order) {
     const nlohmann::json& b = *bp;
     const std::string status = b.value("status", std::string());
@@ -7557,11 +7579,13 @@ draw::Table beamReviewTable(const Document& document) {
       else sag = w.value("deflection", std::string()).find("対象外") != std::string::npos ? "対象外" : "検証不要";
     }
     if (status == "over") why = b.value("fix", std::string());
-    else if (status == "not_evaluated") why = b.value("reason", std::string());
+    else if (status == "not_evaluated") why = shortReason(b.value("reason", std::string()));
     t.rows.push_back({b.value("storey", std::string()), b.value("name", std::string()), at, number(sec.value("width_mm", 0.0), 0) + "×" + number(sec.value("depth_mm", 0.0), 0),
                       span, load, bend, shear, sag, status == "within" ? "内" : status == "over" ? "超える" : "未評価", why});
   }
   t.notes.push_back(all.value("notice", std::string()));
+  for (std::size_t i = 0; i < missingParts.size(); ++i)
+    t.notes.push_back("※" + std::to_string(i + 1) + " " + missingParts[i] + "（構造・材料の入力 › 荷重 で行を選ぶか、値と出典を入れます）");
   for (const auto& a : all.value("assumptions", nlohmann::json::array())) t.notes.push_back(a.get<std::string>());
   t.notes.push_back(all.value("basis", std::string()));
   return t;
