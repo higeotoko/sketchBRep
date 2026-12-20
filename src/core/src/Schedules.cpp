@@ -7632,7 +7632,7 @@ draw::Table scheduleTable(const Document& document, int which) {
     {
       const bool siteArea = geometry && geometry->areaMm2 > 0;
       const auto ratio = [&](bool known, double area) {
-        return known && siteArea ? std::optional<double>(area / geometry->areaMm2 * 100) : std::nullopt;
+        return known && siteArea ? std::optional<double>(permitRatioPercent(document, area, geometry->areaMm2)) : std::nullopt;
       };
       auto rows = zoningOutlineRows(document, ratio(areas.buildingKnown, areas.buildingArea), ratio(areas.ratioKnown, areas.ratioTotal));
       if (!rows.empty() && !daylightZone.empty()) rows.front()[2] += "。採光の区分 " + daylightZone;
@@ -8728,6 +8728,13 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   const auto asSubmitted = [&](auto& thing) {
     if (!submitting) return;
     if constexpr (std::is_same_v<std::decay_t<decltype(thing)>, draw::Table>) {
+      // Lane sheets3 (製図レビュー3 N-13): the application set lists what is used: a type registered and not used yet (種類の
+      // 表, count 0) is not a row of it (it stays on the kept set and the screen).
+      thing.rows.erase(std::remove_if(thing.rows.begin(), thing.rows.end(),
+                                      [](const std::vector<std::string>& row) {
+                                        return std::find(row.begin(), row.end(), "登録だけ（まだ使っていない）") != row.end();
+                                      }),
+                       thing.rows.end());
       for (auto& row : thing.rows)
         for (auto& cell : row) cell = submitted(cell);
       submittedList(thing.notes);
@@ -8737,6 +8744,27 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       for (auto& i : thing.items)
         if (i.kind == draw::Item::Kind::Text) i.text = submitted(i.text);
       for (auto& m : thing.bracingMarks) m.text = submitted(m.text);
+    }
+  };
+  // Lane sheets3 (製図レビュー3 S-4): in the whole and the kept sets (purpose all・keep) of a 特定木造建築物, a sheet marked 提出
+  // does not point at the framing plans marked 保存のみ either (it goes to the application without them): the same sentences
+  // as the application set's (withoutFramingSheets). The 保存のみ sheets keep theirs. The asides (S-6) stay: not the
+  // application set.
+  const bool attachedPointOnly = given.purpose != "submit" && submission.timber().applies();
+  const auto pointsOnlyAttached = [&](auto& thing) {
+    const auto each = [](std::vector<std::string>& list) {
+      for (auto& n : list) n = withoutFramingSheets(n);
+    };
+    if constexpr (std::is_same_v<std::decay_t<decltype(thing)>, draw::Table>) {
+      for (auto& row : thing.rows)
+        for (auto& cell : row) cell = withoutFramingSheets(cell);
+      each(thing.notes);
+    } else {
+      each(thing.calculationNotes);
+      each(thing.notes);
+      for (auto& i : thing.items)
+        if (i.kind == draw::Item::Kind::Text) i.text = withoutFramingSheets(i.text);
+      for (auto& m : thing.bracingMarks) m.text = withoutFramingSheets(m.text);
     }
   };
   const auto finishView = [&](const std::string& name, const draw::ViewSpec& spec, bool groundTableApart, draw::View& v) {
@@ -8757,6 +8785,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       }
     }
     asSubmitted(v);  // lane submitset
+    if (attachedPointOnly && !submission.use(name).keepOnly) pointsOnlyAttached(v);  // lane sheets3 (S-4)
   };
   std::set<std::string> preparedEarly;  // lane perfdrawings3: the drawings whose hidden lines were worked out while planning
   // Sections (docs/132).
@@ -9508,6 +9537,11 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     p.keepOnly = use.keepOnly;
     p.keepBasis = use.basis;
     framingSheets |= framingSheetName(p.name);
+    if (attachedPointOnly && !p.keepOnly) {  // lane sheets3 (S-4)
+      if (p.table) pointsOnlyAttached(*p.table);
+      for (draw::Table& t : p.beside) pointsOnlyAttached(t);
+      if (p.made) pointsOnlyAttached(*p.made);
+    }
   }
   // A table beside a drawing left out (登り梁の表: the members' sizes) stays, on a sheet of its own in the drawing's
   // place; the drawing's 部材符号表 (its marks, read only on the drawing) goes with it.
@@ -10102,7 +10136,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   listRow({number(1), list.title, "", ""}, false);
   for (std::size_t i = 0; i < out.sheets.size(); ++i) {
     char scale[32];
-    std::snprintf(scale, sizeof scale, "1:%g", out.sheets[i].scale);
+    std::snprintf(scale, sizeof scale, out.sheets[i].notToScale ? "縮尺なし" : "1:%g", out.sheets[i].scale);  // lane sheets3 (N-8)
     const bool keep = std::find(keptOnly.begin(), keptOnly.end(), out.numbers[i] + " " + out.names[i]) != keptOnly.end();
     listRow({out.numbers[i], out.names[i], tableOnly[i] ? "" : scale, out.sheets[i].paper}, keep);
   }
@@ -10123,20 +10157,26 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   // A3, on 4 pages), when that keeps the table within the paper's width; each page its own number (A-01-1, A-01-2: the
   // sheets after the list keep theirs, which the plans' cut marks and the cover name).
   auto listPages = fixedPaper ? draw::fitTable(list, listSpec) : std::vector<draw::Table>{list};
-  if (fixedPaper && listPages.size() > 1) {
-    draw::Table two = list;
-    const std::size_t half = (list.rows.size() + 1) / 2;
-    two.headers.insert(two.headers.end(), list.headers.begin(), list.headers.end());
-    two.rows.clear();
-    for (std::size_t i = 0; i < half; ++i) {
-      std::vector<std::string> row = list.rows[i];
-      if (i + half < list.rows.size()) row.insert(row.end(), list.rows[i + half].begin(), list.rows[i + half].end());
-      else row.resize(two.headers.size());
-      two.rows.push_back(std::move(row));
+  // Lane sheets3 (製図レビュー3 S-15): three columns too, when two still take three pages (例題H: the third page held 7
+  // rows), if the paper's width holds them; the fewest pages, two columns when they are as few.
+  for (std::size_t columns = 2; fixedPaper && listPages.size() > 1 && columns <= 3; ++columns) {
+    draw::Table side = list;
+    const std::size_t per = (list.rows.size() + columns - 1) / columns;
+    side.headers.clear();
+    for (std::size_t c = 0; c < columns; ++c) side.headers.insert(side.headers.end(), list.headers.begin(), list.headers.end());
+    side.rows.clear();
+    for (std::size_t i = 0; i < per; ++i) {
+      std::vector<std::string> row;
+      for (std::size_t c = 0; c < columns; ++c) {
+        std::vector<std::string> cells = i + c * per < list.rows.size() ? list.rows[i + c * per] : std::vector<std::string>();
+        cells.resize(list.headers.size());
+        row.insert(row.end(), cells.begin(), cells.end());
+      }
+      side.rows.push_back(std::move(row));
     }
-    auto twoPages = draw::fitTable(two, listSpec);
-    if (!twoPages.empty() && twoPages.front().headers.size() == two.headers.size() && twoPages.size() < listPages.size())
-      listPages = std::move(twoPages);
+    auto sidePages = draw::fitTable(side, listSpec);
+    if (!sidePages.empty() && sidePages.front().headers.size() == side.headers.size() && sidePages.size() < listPages.size())
+      listPages = std::move(sidePages);
   }
   for (std::size_t k = listPages.size(); k-- > 0;) {
     const std::string pageNumber = listPages.size() > 1 ? number(1) + "-" + std::to_string(k + 1) : number(1);  // lane draftfix2
@@ -10463,6 +10503,18 @@ double permitAreaValue(const Document& document, double mm2) {
 
 std::string permitArea(const Document& document, double mm2, bool unit) {
   return number(permitAreaValue(document, mm2), 2) + (unit ? " m²" : "");
+}
+
+double permitRatioPercent(const Document& document, double areaMm2, double siteMm2) {
+  const double site = permitAreaValue(document, siteMm2);
+  if (!(site > 0)) return 0.0;
+  return std::ceil(permitAreaValue(document, areaMm2) / site * 100.0 * 100.0 - 1e-6) / 100.0;
+}
+
+std::string permitRatioText(double percent) {
+  char b[32];
+  std::snprintf(b, sizeof b, "%.2f %%", percent);
+  return b;
 }
 
 double permitTotalFloorArea(const Document& document, const AreaTable& areas) {

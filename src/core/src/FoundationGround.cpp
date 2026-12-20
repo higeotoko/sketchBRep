@@ -229,12 +229,23 @@ draw::Table foundationGroundTable(const FoundationGroundStudy& study) {
   draw::Table t;
   t.title = "基礎・地盤説明書";
   t.headers = {"区分", "項目", "内容", "平成12年建設省告示第1347号", "照合"};
-  for (const auto& r : study.rows) t.rows.push_back({r.part, r.item, r.value, r.rule, r.result});
+  // Lane sheets3 (製図レビュー3 N-11): a row with no rule of the 告示 (the survey's results: the 告示 has no figure for them)
+  // reads 「―」 in the rule and the 照合, not blank (the table's second page had seven rows of nothing but 「地盤」).
+  bool dashed = false;
+  for (const auto& r : study.rows) {
+    const auto cell = [&](const std::string& v) {
+      if (!v.empty()) return v;
+      dashed = true;
+      return std::string("―");
+    };
+    t.rows.push_back({r.part, r.item, r.value, cell(r.rule), cell(r.result)});
+  }
   t.notes = {
       "地盤の欄は入力された調査結果、基礎の欄はモデルの基礎計画（generate_foundation）の寸法です。",
       "照合は告示の数値との比較だけです。構造計算・地盤の安全を確かめたものではありません。配筋は入力の値です。令第73・74・79条は参考です。",
       std::string("告示の本文：") + kFoundationNoticeSource + "（" + kFoundationNoticeCheckedOn + " 確認。その後の改正の有無は別途確認）",
   };
+  if (dashed) t.notes.push_back("―：告示に数値の決まりが無い行（調査の結果・設計の選びの記録）。");
   // Lane pile2: the piles' rows, when there are any.
   if (std::any_of(study.rows.begin(), study.rows.end(), [](const FoundationRow& r) {
         return r.part.find("（基礎ぐい）") != std::string::npos;

@@ -103,12 +103,46 @@ Result<draw::Sheet> coverSheet(const Document& document, const draw::SheetSpec& 
     sheet.items.push_back(std::move(w));
   };
   const double top = sheet.paperHeight - 10.0;  // the frame's top
-  words(table.rows.front()[1] == "未入力" ? std::string("（工事名 未入力）") : table.rows.front()[1], top - 14.0, 9.0);
-  words(heading, top - 28.0, 6.0);
+  double lowest = sheet.paperHeight, left = sheet.paperWidth, right = 0.0;
+  for (std::size_t k = 0; k < own; ++k) {
+    const draw::Item& i = sheet.items[k];
+    // A word's length on paper: full-width characters as wide as high, the others 0.6 (as the drawings reckon it).
+    double words = 0.0;
+    if (i.kind == draw::Item::Kind::Text)
+      for (std::size_t c = 0; c < i.text.size();) {
+        const unsigned char b = static_cast<unsigned char>(i.text[c]);
+        const std::size_t n = b >= 0xF0 ? 4 : b >= 0xE0 ? 3 : b >= 0xC0 ? 2 : 1;
+        words += (n == 1 ? 0.6 : 1.0) * i.height;
+        c += n;
+      }
+    for (const gp_Pnt2d& p : i.points) {
+      lowest = std::min(lowest, p.Y() / s);
+      left = std::min(left, p.X() / s);
+      right = std::max(right, p.X() / s + words);
+    }
+  }
+  // Lane sheets3 (製図レビュー3 A-15): the name, the heading and the table in the middle of the paper (the table sat at the
+  // top left, the right half and the bottom of the cover empty): across, under the name; down, halfway to the title block
+  // (bottom right, 32 mm and a margin), which it stays above.
+  const double room = lowest - (10.0 + 32.0 + 8.0);
+  const double down = room > 10.0 ? room / 2 : 0.0;
+  const double across = right > left ? std::clamp(sheet.paperWidth / 2 - (left + right) / 2, 0.0,
+                                                  std::max(0.0, sheet.paperWidth - 15.0 - right)) : 0.0;
+  if (down > 0 || across > 0) {
+    for (std::size_t k = 0; k < own; ++k) {
+      draw::Item& i = sheet.items[k];
+      const gp_Vec2d by(across * s, -down * s);
+      for (gp_Pnt2d& p : i.points) p.Translate(by);
+      for (auto& hole : i.holes)
+        for (gp_Pnt2d& p : hole) p.Translate(by);
+      i.centre.Translate(by);
+      i.labelAnchor.Translate(by);
+    }
+    lowest -= down;
+  }
+  words(table.rows.front()[1] == "未入力" ? std::string("（工事名 未入力）") : table.rows.front()[1], top - 14.0 - down, 9.0);
+  words(heading, top - 28.0 - down, 6.0);
   // Whether it still fits (the table is short; a long one on a small paper).
-  double lowest = sheet.paperHeight;
-  for (std::size_t k = 0; k < own; ++k)
-    for (const gp_Pnt2d& p : sheet.items[k].points) lowest = std::min(lowest, p.Y() / s);
   if (lowest < 10.0 + 4.0) {
     sheet.notes.push_back("表紙の表が紙の下にはみ出します。用紙を大きくします");
     sheet.overflows = true;

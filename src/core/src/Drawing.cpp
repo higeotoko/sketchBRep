@@ -1919,7 +1919,30 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           // 道路）") at a smaller scale (A3: 1:150) does not run through the width's dimension.
           const double length = b.Distance(a);
           const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
-          const double dimAlong = -length / 2 + std::clamp(length * 0.1, 300.0, 1500.0);
+          double dimAlong = -length / 2 + std::clamp(length * 0.1, 300.0, 1500.0);
+          // Lane sheets3 (製図レビュー3 B-1): at the end with more room from the drainage's marks and lines (the 公共ます,
+          // the 最終汚水ます and its pipe to the road: 例題H's 「4,000」 sat on the 最終汚水ます's leader at the east end).
+          {
+            const doc::SiteDrainage drainage = doc::siteDrainageOf(document);
+            std::vector<gp_Pnt> marks;
+            for (const auto& p : drainage.points) marks.emplace_back(p.at[0], p.at[1], mid.Z());
+            for (const auto& r : drainage.routes)
+              for (const auto& p : r.points) marks.emplace_back(p[0], p[1], mid.Z());
+            for (const auto& s : drainage.sewers)
+              for (const auto& p : s.points) marks.emplace_back(p[0], p[1], mid.Z());
+            const auto clearance = [&](double along) {
+              const gp_Pnt p0 = at(mid, 0, along), p1 = at(mid, road.widthMm, along);
+              const gp_Vec d(p0, p1);
+              double best = 1e300;
+              for (const gp_Pnt& m : marks) {
+                const double t = d.SquareMagnitude() > 0 ? std::clamp(gp_Vec(p0, m).Dot(d) / d.SquareMagnitude(), 0.0, 1.0) : 0.0;
+                best = std::min(best, m.Distance(p0.Translated(d * t)));
+              }
+              return best;
+            };
+            const double other = -dimAlong;
+            if (!marks.empty() && clearance(other) > clearance(dimAlong) + 1.0) dimAlong = other;
+          }
           DimensionMark width;
           width.a = proj.uv(at(mid, 0, dimAlong));
           width.b = proj.uv(at(mid, road.widthMm, dimAlong));
@@ -1945,8 +1968,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               i += n;
             }
             const double half = paperW * sp / 2, gap = 3.0 * sp;
-            double centre = (dimAlong + length / 2) / 2;
-            if (centre - half < dimAlong + gap) centre = dimAlong + gap + half;
+            // The name in the rest of the run, on the other side of the width's dimension (lane sheets3: it may be at either end).
+            const double toward = dimAlong < 0 ? 1.0 : -1.0;
+            double centre = (dimAlong + toward * length / 2) / 2;
+            if (toward > 0 && centre - half < dimAlong + gap) centre = dimAlong + gap + half;
+            if (toward < 0 && centre + half > dimAlong - gap) centre = dimAlong - gap - half;
             name.points = {proj.uv(at(mid, road.widthMm * 0.75, centre))};
           }
           // docs/369: along the road (kept upright): a road running up the sheet (a corner site's other road) had its

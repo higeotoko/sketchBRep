@@ -6,6 +6,8 @@
 #include <string>
 
 #include <Bnd_Box.hxx>
+#include <gp_Pnt.hxx>
+#include <gp_Trsf.hxx>
 
 #include <map>
 #include <set>
@@ -77,6 +79,24 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
     }
   }
   if (!wall) return std::nullopt;
+  // Lane sheets3 (製図レビュー3 N-4): the 軒の出 from the line the roof bears on, as every sheet gives it (the elevations, the
+  // 矩計図 and the 種類の表 read the roof's own value: from its outline, the walls' 通り芯). It was from the middle of the wall's
+  // box here (735 for the 750 of the others: the wall's layers are not even about its 通り芯) and from the outer face in the
+  // table (654). Without an outline under the wall: the box's middle, as before.
+  double bearing = (wallBox.y0 + wallBox.y1) / 2;
+  if (const auto stored = roof->attributes.find("roof_spec"); stored != roof->attributes.end()) {
+    const auto j = nlohmann::json::parse(stored->second, nullptr, false);
+    if (j.is_object() && j.contains("outline") && j.at("outline").is_array()) {
+      const gp_Trsf w = document.worldTransform(*roof);
+      double best = 1e300;
+      for (const auto& corner : j.at("outline"))
+        if (corner.is_array() && corner.size() >= 2 && corner[0].is_number() && corner[1].is_number()) {
+          const gp_Pnt p = gp_Pnt(corner[0].get<double>(), corner[1].get<double>(), 0).Transformed(w);
+          if (p.X() >= wallBox.x0 - 1 && p.X() <= wallBox.x1 + 1) best = std::min(best, p.Y());
+        }
+      if (best >= roofBox.y0 && best <= wallBox.y1 + 1) bearing = best;
+    }
+  }
 
   // The section through the wall's middle, seen from +X (its outside, -Y, on the left).
   const double x = (wallBox.x0 + wallBox.x1) / 2;
@@ -109,7 +129,7 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
   // it, the frame's members it cuts by their names and sections (as the 矩計図 names them), and that the wall goes on below.
   {
     draw::View& view = out.view;
-    const double core = (wallBox.y0 + wallBox.y1) / 2;
+    const double core = bearing;
     const double low = std::min(eaveZ, wallBox.z1) - 1100, high = std::max(eaveZ, wallBox.z1) + 800;
     draw::Item axis;
     axis.kind = draw::Item::Kind::Line;
@@ -187,7 +207,8 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
   } else {
     t.rows.push_back({"屋根ふき材の取付け", "未入力（屋根のプロパティの「屋根の構成」で選ぶと、告示109号 第1 の取付けを書きます）", "", ""});
   }
-  t.rows.push_back({"軒の出", mm(std::max(0.0, wallBox.y0 - roofBox.y0)) + "（外壁の外面から屋根の端まで、この断面で）", "", ""});
+  t.rows.push_back({"軒の出", mm(std::max(0.0, bearing - roofBox.y0)) + "（外壁の通り芯から。外壁の外面から " +
+                                 mm(std::max(0.0, wallBox.y0 - roofBox.y0)) + "）", "", ""});
   // docs/lanes/firedraw.md (A8-6): the fire construction as chosen (構造・材料の入力 › 防火の仕様, set_fire_envelope).
   const FireEnvelope fire = fireEnvelopeOf(document);
   // Lane sectab (例題H の 2 回目の比べ E・申7): nothing chosen where no rule applies (stage 10's row 対象外: a 法22条区域's eaves)
@@ -227,6 +248,16 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
     t.notes.insert(t.notes.end(), roofType->notes.begin(), roofType->notes.end());
     t.notes.push_back(construction::roofFixingBasis());
   }
+  // Lane sheets3 (製図レビュー3 N-11): the 厚さ and 断熱 of a row that has none (the roofing, the 軒の出, the fire specs) read
+  // 「―」: the table's second page (its right columns) was blank down most of its rows.
+  bool dashed = false;
+  for (auto& row : t.rows)
+    for (std::size_t c = 2; c < row.size(); ++c)
+      if (row[c].empty() && !row[0].empty()) {
+        row[c] = "―";
+        dashed = true;
+      }
+  if (dashed) t.notes.push_back("―：該当なし。");
   return out;
 }
 

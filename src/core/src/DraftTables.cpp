@@ -13,12 +13,6 @@ namespace sbr::doc {
 namespace {
 const char* const kDash = "―";  // U+2015: in Shift_JIS (the DXF and JWW writers), U+2014 is not
 
-std::string percent(double v) {
-  char b[32];
-  std::snprintf(b, sizeof b, "%.2f %%", v);
-  return b;
-}
-
 void replaceAll(std::string& s, const std::string& from, const std::string& to) {
   for (std::size_t at = s.find(from); at != std::string::npos; at = s.find(from, at + to.size())) s.replace(at, from.size(), to);
 }
@@ -82,17 +76,17 @@ void addSiteRatioRows(const Document& document, bool buildingKnown, double build
   const auto ratioCell = [&](bool known, double mm2, const std::string& limit) {
     if (!known) return std::string("未評価");
     // As the 申請書 writes them: the areas as written (permitArea's rule), divided.
-    const double planned = permitAreaValue(document, mm2) / permitAreaValue(document, siteMm2) * 100.0;
+    const double planned = permitRatioPercent(document, mm2, siteMm2);  // lane sheets3 (N-3): the one rule
     double l = 0;
     try {
       l = limit.empty() ? 0 : std::stod(limit);
     } catch (...) {
     }
-    if (limit.empty()) return percent(planned) + "（指定 未入力）";
+    if (limit.empty()) return permitRatioText(planned) + "（指定 未入力）";
     char d[32];
     std::snprintf(d, sizeof d, "%g %%", l);
-    if (!(l > 0)) return percent(planned) + "（指定 " + limit + "）";
-    return percent(planned) + (planned <= l + 1e-9 ? " ≦ " : " ＞ ") + d;
+    if (!(l > 0)) return permitRatioText(planned) + "（指定 " + limit + "）";
+    return permitRatioText(planned) + (planned <= l + 1e-9 ? " ≦ " : " ＞ ") + d;
   };
   const auto row = [&](const std::string& label, const std::string& v) {
     std::vector<std::string> r(table.headers.size(), kDash);
@@ -105,7 +99,7 @@ void addSiteRatioRows(const Document& document, bool buildingKnown, double build
   row("建蔽率", ratioCell(buildingKnown, buildingMm2, value("designated_coverage")));
   row("容積率", ratioCell(ratioKnown, ratioMm2, far));
   table.notes.push_back("敷地面積は登録した敷地境界の輪郭（敷地面積求積図）。建蔽率＝建築面積÷敷地面積、容積率＝容積率の算定の延べ面積÷"
-                        "敷地面積（申請の紙の面積どうしで割った値。緩和は見ていない）。"
+                        "敷地面積（申請の紙の面積どうしで割り、小数第3位を切り上げた値。緩和は見ていない）。"
                         "指定の値は計画概要に入れた物（指定建蔽率・指定容積率。未入力の時は「指定 未入力」）。");
 }
 

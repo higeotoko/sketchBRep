@@ -377,9 +377,9 @@ PermitCheck ratioRow(const Document& document, const json& d) {
       attention = true;
       return;
     }
-    const double actual = value / 1e6 / *area * 100;
+    const double actual = permitRatioPercent(document, value, *area * 1e6);  // lane sheets3 (N-3): as the other papers
     const bool ok = actual <= limit + 1e-9;
-    details += std::string("\n") + name + " " + fixed(actual, 2) + " % " + (ok ? "≦ " : "＞ ") + num(limit) + " %（条例）";
+    details += std::string("\n") + name + " " + permitRatioText(actual) + " " + (ok ? "≦ " : "＞ ") + num(limit) + " %（条例）";
     if (!ok) {
       state = "規定外";
       attention = true;
