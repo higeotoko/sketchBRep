@@ -7183,12 +7183,18 @@ const std::vector<CommandDef>& commands() {
        }},
       {"apply_pipe_routes",
        "Lane mep1 段 2: propose_pipe_routes written as runs (one undo step); the runs proposed before and not changed "
-       "since are taken away first (the person's stay). 'systems' as propose_pipe_routes. Returns the ids and notes.",
-       SCHEMA({"type": "object", "properties": {"systems": {"type": "array", "items": {"type": "string"}}}}),
+       "since are taken away first (the person's stay). 'systems' as propose_pipe_routes. Lane sheets3 (製図レビュー3 S-1): "
+       "'drain_slope' (e.g. \"1/100\", the person's choice: the law gives no figure) is given to the drain runs written "
+       "(they are level as proposed: their slope was 未入力 on the 計算書). Returns the ids and notes.",
+       SCHEMA({"type": "object", "properties": {"systems": {"type": "array", "items": {"type": "string"}},
+                                                "drain_slope": {"type": "string"}}}),
        [](doc::Modeler& m, const json& a) {
          std::vector<std::string> systems;
          if (a.contains("systems")) systems = a.at("systems").get<std::vector<std::string>>();
-         const doc::RouteProposal p = doc::proposePipeRoutes(m.document(), systems);
+         doc::RouteProposal p = doc::proposePipeRoutes(m.document(), systems);
+         if (const std::string slope = textOr(a, "drain_slope", {}); !slope.empty())
+           for (doc::PipeRunInput& r : p.runs)
+             if (r.system == "drain" && r.slope.empty()) r.slope = slope;
          const auto ids = must(doc::applyPipeRoutes(m, p));
          return json{{"ids", ids}, {"notes", p.notes}};
        }},

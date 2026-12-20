@@ -3448,7 +3448,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   // The drawing's caption below it.
   const std::string title = view.spec.title.empty() ? spec.title.drawing : view.spec.title;
   char scaleText[32];
-  std::snprintf(scaleText, sizeof scaleText, "S=1:%g", s);
+  std::snprintf(scaleText, sizeof scaleText, view.notToScale ? "縮尺なし" : "S=1:%g", s);
   const double captionGap = 9.0 * s;
   const std::string caption = spec.compactDiagram ? title
       : title.empty() ? std::string(scaleText) : title + "  " + scaleText;
@@ -3499,6 +3499,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   Sheet sheet;
   if (crowded) sheet.notes.push_back("部材符号が混み合っています。縮尺・タグ・符号の表示を調整します");
   sheet.scale = s;
+  sheet.notToScale = view.notToScale;  // lane sheets3 (N-8)
   for (const Paper& p : kPapers) {
     if (spec.paper != "auto" && spec.paper != p.name) continue;
     double x0, y0, x1, y1;
@@ -3602,7 +3603,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     framingLegend = true;
   }
   if (frame && !spec.compactDiagram) liftOverLegend(items, drawingEnd, legendFirst, paper, s);  // lane draftfix2
-  if (frame) frameAndTitle(items, paper, spec, title, s);
+  if (frame) frameAndTitle(items, paper, spec, title, s, !view.notToScale);
   if (!view.spec.framingPreset.empty() && !view.symbols.count("foundation_pile") && !spec.forSubmission) {  // lane pile2: with the piles, in the notes; lane submitset
     // Lane floorfound: with a legend, over its title (凡例) instead of under its rows (the 1階床伏図's five rows ran into them).
     const double noteY = framingLegend ? kMargin + kTitleH + 3 : kMargin + 4;
@@ -4087,6 +4088,7 @@ static Result<Sheet> layoutSheetWithTablesNow(const View& view, const std::vecto
   };
   Sheet sheet;
   sheet.scale = s;
+  sheet.notToScale = view.notToScale;  // lane sheets3 (N-8)
   for (const std::string& n : drawn->notes) sheet.notes.push_back(n);
   const Paper* paper = nullptr;
   bool below = false;
@@ -4140,7 +4142,7 @@ static Result<Sheet> layoutSheetWithTablesNow(const View& view, const std::vecto
        framingMarks(view.symbols) ||  // lane structdraw (A-5)
        view.symbols.count("sloped_beam")))  // lane nobori3
     appendLegend(items, paper, s, {}, view.symbols, false, view.symbolSizes);  // docs/364
-  if (spec.frame) frameAndTitle(items, paper, spec, sheetName, s);
+  if (spec.frame) frameAndTitle(items, paper, spec, sheetName, s, !view.notToScale);
   finishWords(items, sheetName, "cell", spec, s);  // lane f6
   sheet.items = std::move(items);
   return sheet;

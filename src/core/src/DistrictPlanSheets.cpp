@@ -240,7 +240,7 @@ void addDistrictSitePlanMarks(const doc::Document& document, const ViewSpec& spe
       // One short line: the sheet's notes column decides its scale (more lines took 例題H's site plan off A3 at 1:200).
       (void)faces;
       std::string note = std::string(same ? "二点鎖線：外壁後退ライン・地区計画の壁面の位置の限度の線" : "長い破線（地区計画）：壁面の位置の限度の線") + "（" + sides +
-                         "、細則 別表第1 (65)）。×：外壁又は柱の面の位置";
+                         "、細則 別表第1 (65)）。×：外壁又は柱の面の位置（「面」は境界線から）";  // lane sheets3 (B-2): what 「面 1,745」 measures
       if (law54.applies && !same) {
         const double law = law54.limitMm;
         const auto stricter = [&](double district) {

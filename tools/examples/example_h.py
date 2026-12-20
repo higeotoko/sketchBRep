@@ -480,14 +480,24 @@ def build(path: str) -> list[dict]:
         finish = {"id": f"${key}.id", "use": use, "floor": fl, "wall": wl, "ceiling": cl, "ceiling_height": ch}
         # 熊本 0-2 内部仕上表 2 の下地・巾木（docs/lanes/sheetnotes.md）：床 構造用合板 24、壁 PB 12.5、天井 PB 9.5、巾木は木製
         # （和室は畳寄せ、床の間は雑巾摺り）。
-        if fl in ("フローリング", "スタイロ畳 55", "銘木貼地板", "塩ビ床材"):
+        if fl in ("フローリング", "スタイロ畳 55", "銘木貼地板", "塩ビ床材", "合板"):
             finish["floor_base"] = "構造用合板 24mm"
+        # レーン sheets3（製図レビュー3 N-12・S-1）：熊本の図に無い巾木・廻り縁は例題の作り（設計の選び。法の値ではない）。
+        # 塩ビ床材の室はソフト巾木、押入は巾木・廻り縁なし（合板の直張り）。ユニットバスの下地・巾木・廻り縁はアプリが
+        # 「―」（該当なし）にする。
         finish.update({"フローリング": {"skirting": "木製巾木"}, "スタイロ畳 55": {"skirting": "畳寄せ"},
-                       "銘木貼地板": {"skirting": "雑巾摺り"}}.get(fl, {}))
+                       "銘木貼地板": {"skirting": "雑巾摺り"}, "塩ビ床材": {"skirting": "ソフト巾木 H60"},
+                       "合板": {"skirting": "なし"}}.get(fl, {}))
         if wl == "ビニルクロス":
             finish["wall_base"] = "プラスターボード 12.5mm"
+        elif wl == "合板":
+            finish["wall_base"] = "なし"
         if cl == "ビニルクロス":
             finish["ceiling_base"] = "プラスターボード 9.5mm"
+            finish["cornice"] = "木製廻り縁" if use == "和室" else "樹脂製廻り縁"
+        elif cl == "合板":
+            finish["ceiling_base"] = "なし"
+            finish["cornice"] = "なし"
         # レーン hlast：建具の室内側の材料（使用建築材料表の行「建具」）。熊本 0-2 内部仕上表の備考「木製」と注「建築仕上げ材料に
         # ついては、全て F☆☆☆☆ とする」。
         finish["fittings"] = "木製建具"
@@ -597,12 +607,15 @@ def build(path: str) -> list[dict]:
         # 熊本 0-12・添付3：給湯はエコキュート（0-1 はガス給湯器。§6 #6 で 0-12 を採った）。
         call("set_equipment", {"items": [
             # レーン hlast（docs/406 その 16 の 2）：熊本 0-6 は品番を伏字（○○○-△△）にしているので、例題には架空の品番と書く。
+            # レーン sheets3（製図レビュー3 E-3・S-1）：位置と制御方法は熊本の図に無いので例題の作り（設計の選び）。
             {"kind": "ventilation", "name": "壁付式第三種換気設備（センサー24換気）", "model": "架空の品番（例題）", "value": "0.5 回/h",
-             "source": K + " 0-8・0-12"},
-            {"kind": "hot_water", "name": "電気ヒートポンプ給湯機（エコキュート）", "value": "JIS 効率 3.8", "source": K + " 0-12"},
+             "location": "トイレ・洗面脱衣室 壁付け（給気口は各居室）", "control": "24時間連続運転", "source": K + " 0-8・0-12"},
+            {"kind": "hot_water", "name": "電気ヒートポンプ給湯機（エコキュート）", "value": "JIS 効率 3.8", "location": "屋外 北側",
+             "control": "リモコン（湯温・時間）", "source": K + " 0-12"},
             {"kind": "heating_cooling", "name": "ルームエアコン", "value": "エネルギー消費効率の区分（い）", "count": 5,
-             "source": K + " 0-12"},
-            {"kind": "lighting", "name": "LED 照明", "value": "非居室すべて LED", "source": K + " 0-12"}]}),
+             "location": "各居室 壁掛け", "control": "リモコン（温度・運転モード）", "source": K + " 0-12"},
+            {"kind": "lighting", "name": "LED 照明", "value": "非居室すべて LED", "location": "各室 天井",
+             "control": "壁スイッチ（入切）。トイレ・玄関は人感センサー", "source": K + " 0-12"}]}),
         call("set_structural_materials", {"items": [
             {"role": "default", "material": "すぎ", "grade": "無等級", "source": K + " 0-2・0-3"},
             {"role": "sill", "material": "ひのき", "grade": "無等級", "source": K + " 0-2"},
@@ -628,7 +641,10 @@ def build(path: str) -> list[dict]:
                                       "supply_pipe": "引込 ステンレス管、敷地内 耐衝撃性硬質塩化ビニル管、住戸内 架橋ポリエチレン管",
                                       "drain_pipe": "硬質塩化ビニル製排水管 勾配 1/100 以上、コンクリート製桝・硬質塩化ビニル製桝"}),
         # 法22条区域：外壁は防火構造（窯業系サイディング 18、PC030BE-9201）、屋根は不燃（化粧スレート）。
-        call("set_fire_envelope", {"wall": "w_ho_siding", "roof": "r_noncomb", "source": K + " 0-2・0-3"}),
+        # レーン sheets3（製図レビュー3 S-5・S-1）：軒裏は熊本の図に無いので例題の作り（設計の選び）。外壁を野地板まで張り上げ、
+        # 小屋裏と防火上有効に遮る納まり（告示1359号 第2 柱書き）。法22条区域なので軒裏の規定は掛からないが、立面図に明示する。
+        call("set_fire_envelope", {"wall": "w_ho_siding", "eave": "e_shielded", "roof": "r_noncomb",
+                                   "source": K + " 0-2・0-3。軒裏は " + F}),
     ]
     # 10. 設備（熊本 0-6：住警器 S＝光電式煙（和室・寝室 3・階段）、H＝定温式熱（キッチン）、第3種換気、火気使用室）
     c += [
@@ -703,7 +719,8 @@ def build(path: str) -> list[dict]:
         call("set_electrical_service", {"supply": "単相3線式 100V/200V（架空）", "service": "架空引込み", "source": MEP_K}),
         # 段 2：経路の案（器具・メーター・ますのつながりから。直交・床下・勾配なし）と、排水の算出の基準。政令・告示
         # （令129条の2の4、昭50建告1597号）に管径・勾配の数値が無いので、基準は人が採る物。ここは架空の仮の値。
-        call("apply_pipe_routes"),
+        # レーン sheets3（製図レビュー3 S-1）：排水管の勾配は例題の作り（設計の選び。下の仮の基準の 100φ の値）。
+        call("apply_pipe_routes", {"drain_slope": "1/100"}),
         call("set_drain_basis", {"name": "例題の仮の基準（架空。実際は申請先・自治体の排水設備の指針による）", "source": MEP_F,
                                  "slopes": [{"max_diameter": 75, "min_slope": "1/50"}, {"max_diameter": 150, "min_slope": "1/100"}]}),
         call("list_pipe_runs", stop=False),

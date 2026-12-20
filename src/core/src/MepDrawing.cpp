@@ -303,6 +303,7 @@ void frame(draw::View& view, double scale, double width, double bottom) {
 draw::View plumbingSystemView(const Document& document, double scale) {
   draw::View view;
   view.spec.title = kPlumbingSystemTitle;
+  view.notToScale = true;  // lane sheets3 (N-8): a 系統図
   const PlumbingSystem s = plumbingSystem(document);
   double bottom = 0;
   bottom = std::min(bottom, drawTree(view, s.supply, 0, 0, scale, "給水・給湯（水道 → メーター → 止水弁 → 器具）"));
@@ -336,6 +337,7 @@ draw::View plumbingSystemView(const Document& document, double scale) {
 draw::View electricalDetailView(const Document& document, double scale) {
   draw::View view;
   view.spec.title = kElectricalDetailTitle;
+  view.notToScale = true;  // lane sheets3 (N-8): the wiring's connections
   const PlumbingSystem s = plumbingSystem(document);
   const PlumbingData d = plumbingOf(document);
   std::vector<SystemNode> nodes = s.electrical;

@@ -161,9 +161,21 @@ std::string withoutFramingSheets(const std::string& text) {
   return out;
 }
 
-std::string asSubmittedCalculation(const std::string& text) {
+std::string asSubmittedCalculation(const std::string& input) {
+  // Lane sheets3 (製図レビュー3 S-6): the app's own asides inside a sentence, taken out where the sentence stays (the
+  // 計画概要's 階数 and 建蔽率 rows), and the state 「参考値内」 said as what it is (範囲内: the value within the limit). The
+  // stage rows on the screen keep their words; 「接道は未評価」 stays (docs/406 その 9).
+  static const std::pair<const char*, const char*> asides[] = {
+      {"（法の階数の数え方ではありません）", ""},
+      {"（参考。緩和は見ていない）", ""},
+      {"参考値内", "範囲内"},  // the state word, wherever it is written (the cover's legend says what it means)
+  };
+  std::string text = input;
+  for (const auto& [from, to] : asides)
+    for (std::size_t at = text.find(from); at != std::string::npos; at = text.find(from, at + std::string(to).size()))
+      text.replace(at, std::string(from).size(), to);
   static const char* const disclaimers[] = {"判定ではありません", "最新の基準を確認します", "意匠・概略の検討用", "概略検討用",
-                                            "照査は行っていません", "判定・保証しません", "ツール ›"};
+                                            "照査は行っていません", "判定・保証しません", "ツール ›", "適合の判断ではありません"};
   if (std::none_of(std::begin(disclaimers), std::end(disclaimers), [&](const char* d) { return contains(text, d); })) return text;
   // Sentence by sentence (。 and line feeds end one); the stamp 「概略検討用／断面・接合未照査」 is one sentence.
   std::string out, sentence;

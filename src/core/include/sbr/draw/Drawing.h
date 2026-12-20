@@ -380,6 +380,9 @@ struct View {
     bool outKnown = false;  // lane persona3a (K-14): `out` read from the storey's own rooms (the layout keeps it)
   };
   std::vector<WallOpening> outerOpenings;
+  // Lane sheets3 (製図レビュー3 N-8): a diagram with no scale (系統図・結線図: the connections, not the places): its caption
+  // reads 「縮尺なし」 and the title block's 縮尺 「—」 (they read S=1:100 / 1:100). Last, as DrawKeys.h binds the members.
+  bool notToScale = false;
 };
 
 // The view of the visible model. Heavy for large models (hidden lines):
@@ -496,6 +499,7 @@ struct Sheet {
   std::set<int> hatchPatterns;     // docs/326: as the view's, for the legend of a sheet the drawing is put on
   std::set<std::string> symbols;   // docs/327: as the view's
   std::map<std::string, double> symbolSizes;  // lane symscale: as the view's
+  bool notToScale = false;         // lane sheets3 (N-8): as the view's (the list's 縮尺 「縮尺なし」)
 };
 
 // The table on the smallest paper A4..A1 that holds it (or the paper asked for), in the frame

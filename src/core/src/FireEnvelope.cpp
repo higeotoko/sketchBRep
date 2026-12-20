@@ -79,6 +79,7 @@ std::vector<FloorLevel> storeys(const Document& document) {
 
 const std::vector<FireSpecOption>& fireSpecOptions() {
   // 告示1359号 第1（外壁）・第2（軒裏）（令和3年513号の改正後）、1362号 第1（準防火構造）、1365号 第1（屋根）.
+  // Lane sheets3 (模擬審査 S-8): each option says its 屋内 side (it read 「屋内 同上」, the option above it, on the papers).
   static const std::vector<FireSpecOption> options{
       {"w_qfr", "wall", "fire", "準耐火構造", "告示1359号 第1第1号イ"},
       {"w_ro1", "wall", "fire", "木材の間柱・下地：GW50（0.01以上）又はRW（0.024以上）充填＋せっこうボード12以上／鉄網軽量モルタル15以上",
@@ -88,12 +89,12 @@ const std::vector<FireSpecOption>& fireSpecOptions() {
       {"w_ho_mortar", "wall", "fire",
        "屋内 せっこうボード9.5以上 又は GW・RW75＋合板等4以上／屋外 鉄網モルタル・木ずりしっくい 塗厚20以上",
        "告示1359号 第1第1号ホ(3)(i)(ロ)・(ii)(ロ)"},
-      {"w_ho_board", "wall", "fire", "屋内 同上／屋外 木毛セメント板・せっこうボード＋モルタル・しっくい15以上",
+      {"w_ho_board", "wall", "fire", "屋内 せっこうボード9.5以上 又は GW・RW75＋合板等4以上／屋外 木毛セメント板・せっこうボード＋モルタル・しっくい15以上",
        "告示1359号 第1第1号ホ(3)(i)(ロ)・(ii)(ハ)"},
-      {"w_ho_cement", "wall", "fire", "屋内 同上／屋外 硬質木片セメント板12以上", "告示1359号 第1第1号ホ(3)(i)(ロ)・(ii)(ヘ)"},
-      {"w_ho_siding", "wall", "fire", "屋内 同上／屋外 窯業系サイディング15以上（中空部ありは18以上・中空部を除き7以上）",
+      {"w_ho_cement", "wall", "fire", "屋内 せっこうボード9.5以上 又は GW・RW75＋合板等4以上／屋外 硬質木片セメント板12以上", "告示1359号 第1第1号ホ(3)(i)(ロ)・(ii)(ヘ)"},
+      {"w_ho_siding", "wall", "fire", "屋内 せっこうボード9.5以上 又は GW・RW75＋合板等4以上／屋外 窯業系サイディング15以上（中空部ありは18以上・中空部を除き7以上）",
        "告示1359号 第1第1号ホ(3)(i)(ロ)・(ii)(ト)"},
-      {"w_ho_earth", "wall", "fire", "屋内 同上／屋外 土塗壁 塗厚20以上（下見板を張ったものを含む）",
+      {"w_ho_earth", "wall", "fire", "屋内 せっこうボード9.5以上 又は GW・RW75＋合板等4以上／屋外 土塗壁 塗厚20以上（下見板を張ったものを含む）",
        "告示1359号 第1第1号ホ(3)(i)(ロ)・(ii)(ニ)"},
       {"w_cert_fire", "wall", "fire", "防火構造の大臣認定", "法2条8号の認定", true},
       {"w_1362", "wall", "quasi",
@@ -1105,6 +1106,22 @@ PermitCheck fireLayerCheck(const Document& document) {
 
 draw::Table fireSpreadSheetTable(const Document& document, const FireSpreadStudy& study) {
   draw::Table table = fireSpreadTable(study);
+  // Lane sheets3 (製図レビュー3 S-8, 模擬審査 S-8): the articles by the zone, as e-Gov's text of 建築基準法 reads them
+  // (325AC0000000201_20261124_508AC0000000023, read 2026-12-20): 第2条第6号 defines the 延焼のおそれのある部分 (the 3 m / 5 m);
+  // 第61条 is of the buildings in a 防火地域・準防火地域 (its openings' 防火設備); in a 法第22条 区域 第23条 is of the 外壁 of a
+  // 木造建築物等 (準防火性能). The note named 第61条 for every zone (例題G・H are 法22条区域).
+  {
+    const auto outline = projectOutline(document);
+    const std::string zone = outline.count("fire_zone") ? outline.at("fire_zone") : std::string();
+    const std::string head = "延焼のおそれのある部分：建築基準法 第2条第6号（隣地境界線・道路中心線等から 1階 3 m、2階以上 5 m）。"
+                             "距離は開口の外壁面全幅からの水平最短距離。";
+    std::string rule;
+    if (zone == "fire" || zone == "quasi_fire")
+      rule = std::string(zone == "fire" ? "防火地域" : "準防火地域") + "：外壁の開口部で延焼のおそれのある部分に防火設備（法第61条）。";
+    else if (zone == "article22")
+      rule = "法第22条区域：外壁で延焼のおそれのある部分は準防火性能（法第23条。木造建築物等）。開口部の防火設備の定めは無い。";
+    if (!table.notes.empty() && table.notes.front().rfind("建築基準法 第2条第6号", 0) == 0) table.notes.front() = head + rule;
+  }
   const std::vector<PermitCheck> checks = fireEnvelopeChecks(document);
   const auto stateOf = [&](const std::string& item) -> const PermitCheck* {
     for (const PermitCheck& c : checks)

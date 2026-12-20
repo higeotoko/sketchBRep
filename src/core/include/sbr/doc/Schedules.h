@@ -987,6 +987,12 @@ double permitAreaValue(const Document& document, double mm2);
 std::string permitArea(const Document& document, double mm2, bool unit = true);
 double permitTotalFloorArea(const Document& document, const struct AreaTable& areas);
 std::string permitAreaRule(const Document& document);
+// Lane sheets3 (製図レビュー3 N-3): the 建蔽率・容積率 as every paper writes them (表紙・計画概要・面積の表・地区計画の照合),
+// one rule: the two areas as written (permitAreaValue) divided, in percent to two decimals rounded up (小数第3位を切り上げ:
+// the written ratio is never under the real one, so a ≦ the limit holds for the real figure too). The 計画概要 divided the
+// unrounded areas and printed them rounded (43.60 %), the 面積の表 divided the written ones and cut them (43.59 %).
+double permitRatioPercent(const Document& document, double areaMm2, double siteMm2);
+std::string permitRatioText(double percent);  // 「43.60 %」
 // Lane hlast (例題H の 3 回目の比べ 見2): a stage row's words as the paper says them: the app's own names (Wall 8 → 壁 8),
 // the input keys a person reads (lean_to_cm_m2 → 下屋の必要壁量), and with one frame its name before the storeys. permitChecks
 // gives its rows so; the keys stay where the row names the AI's own way.

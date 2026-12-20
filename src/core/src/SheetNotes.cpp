@@ -325,16 +325,41 @@ void finishScheduleColumns(const Document& document, const RoomSchedule& rooms, 
   };
   const Column columns[] = {{5, "廻り縁", &RoomRow::cornice}, {5, "天井の下地", &RoomRow::ceilingBase},
                             {4, "壁の下地", &RoomRow::wallBase}, {3, "巾木", &RoomRow::skirting}, {3, "床の下地", &RoomRow::floorBase}};
+  // Lane sheets3 (製図レビュー3 N-12): a cell with nothing to give is 「―」 (該当なし), not 「未入力」: the 下地 and the 巾木・
+  // 廻り縁 of a finish that is a unit (システムバス・ユニットバス: the maker's unit has its own floor, walls and ceiling), and
+  // what the person entered as none (「なし」「―」「-」). 「未入力」 stays for what should be given and is not.
+  const auto unit = [](const std::string& finish) {
+    return finish.find("システムバス") != std::string::npos || finish.find("ユニットバス") != std::string::npos;
+  };
+  const auto none = [](const std::string& v) { return v == "なし" || v == "無し" || v == "―" || v == "-" || v == "—" || v == "－"; };
+  bool unitDash = false, noneDash = false;
+  const auto cellOf = [&](const RoomRow& r, const Column& c) -> std::string {
+    const std::string v = r.*c.field;
+    if (none(v)) {
+      noneDash = true;
+      return "―";
+    }
+    if (!v.empty()) return v;
+    const std::string& finish = c.after == 3 ? r.floor : c.after == 4 ? r.wall : r.ceiling;
+    if (unit(finish)) {
+      unitDash = true;
+      return "―";
+    }
+    return v;
+  };
   bool added = false;
   for (const Column& c : columns) {
     // Lane draftfix2 (製図レビュー A-10, 製図の慣行): every column always (a 仕上げ表 shows each finish with what it is on and
     // its 巾木・廻り縁; one not entered reads 「未入力」, as the schedule's other blanks).
     table.headers.insert(table.headers.begin() + static_cast<std::ptrdiff_t>(c.after) + 1, c.header);
     for (std::size_t i = 0; i < rooms.rows.size(); ++i)
-      table.rows[i].insert(table.rows[i].begin() + static_cast<std::ptrdiff_t>(c.after) + 1, rooms.rows[i].*c.field);
+      table.rows[i].insert(table.rows[i].begin() + static_cast<std::ptrdiff_t>(c.after) + 1, cellOf(rooms.rows[i], c));
     added = true;
   }
   if (added) table.notes.push_back("下地・巾木・廻り縁は室ごとに入れた物（室のプロパティ）。");
+  if (unitDash || noneDash)
+    table.notes.push_back(std::string("―：該当なし（") + (unitDash ? "ユニットバスは床・壁・天井を製品で納めるので、下地・巾木・廻り縁は無い" : "") +
+                          (unitDash && noneDash ? "。" : "") + (noneDash ? "室のプロパティで「なし」と入れた所" : "") + "）。");
   if (!restricted.empty()) {
     table.headers.push_back("内装制限");
     for (std::size_t i = 0; i < rooms.rows.size(); ++i)

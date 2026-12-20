@@ -36,6 +36,7 @@
 #include <QTemporaryDir>
 #include <QPageSize>
 #include <QPainter>
+#include <QPaintEngine>
 #include <QPainterPath>
 #include <algorithm>
 
@@ -168,7 +169,17 @@ void renderSheet(QPainter& p, const draw::Sheet& sheet, const QRectF& target) {
           p.save();
           p.translate(map(i.points[0]));
           p.rotate(-i.angle * 180 / M_PI);
-          p.drawText(QPointF(dx, dy), text);
+          // Lane sheets3 (製図レビュー3 B-7): on a picture (PNG, the preview) the words by their outlines: at small sizes MS
+          // Gothic's own bitmaps took some characters (工・事・入・力), which looked bold beside the others in one cell. The
+          // PDF keeps them as text (to be searched and copied).
+          const QPaintEngine* engine = p.paintEngine();
+          if (!engine || engine->type() != QPaintEngine::Raster) {
+            p.drawText(QPointF(dx, dy), text);
+          } else {
+            QPainterPath outline;
+            outline.addText(QPointF(dx, dy), font, text);
+            p.fillPath(outline, pen.color());
+          }
           p.restore();
           break;
         }

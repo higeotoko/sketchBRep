@@ -1676,6 +1676,7 @@
    "skirting": "畳寄せ",
    "wall_base": "プラスターボード 12.5mm",
    "ceiling_base": "プラスターボード 9.5mm",
+   "cornice": "木製廻り縁",
    "fittings": "木製建具"
   }
  },
@@ -1708,6 +1709,11 @@
    "wall": "合板",
    "ceiling": "合板",
    "ceiling_height": 2400,
+   "floor_base": "構造用合板 24mm",
+   "skirting": "なし",
+   "wall_base": "なし",
+   "ceiling_base": "なし",
+   "cornice": "なし",
    "fittings": "木製建具"
   }
  },
@@ -1744,6 +1750,7 @@
    "skirting": "雑巾摺り",
    "wall_base": "プラスターボード 12.5mm",
    "ceiling_base": "プラスターボード 9.5mm",
+   "cornice": "樹脂製廻り縁",
    "fittings": "木製建具"
   }
  },
@@ -1780,6 +1787,7 @@
    "skirting": "木製巾木",
    "wall_base": "プラスターボード 12.5mm",
    "ceiling_base": "プラスターボード 9.5mm",
+   "cornice": "樹脂製廻り縁",
    "fittings": "木製建具"
   }
  },
@@ -1816,6 +1824,7 @@
    "skirting": "木製巾木",
    "wall_base": "プラスターボード 12.5mm",
    "ceiling_base": "プラスターボード 9.5mm",
+   "cornice": "樹脂製廻り縁",
    "fittings": "木製建具"
   }
  },
@@ -1852,6 +1861,7 @@
    "skirting": "木製巾木",
    "wall_base": "プラスターボード 12.5mm",
    "ceiling_base": "プラスターボード 9.5mm",
+   "cornice": "樹脂製廻り縁",
    "fittings": "木製建具"
   }
  },
@@ -1888,6 +1898,7 @@
    "skirting": "木製巾木",
    "wall_base": "プラスターボード 12.5mm",
    "ceiling_base": "プラスターボード 9.5mm",
+   "cornice": "樹脂製廻り縁",
    "fittings": "木製建具"
   }
  },
@@ -1924,6 +1935,7 @@
    "skirting": "木製巾木",
    "wall_base": "プラスターボード 12.5mm",
    "ceiling_base": "プラスターボード 9.5mm",
+   "cornice": "樹脂製廻り縁",
    "fittings": "木製建具"
   }
  },
@@ -1957,8 +1969,10 @@
    "ceiling": "ビニルクロス",
    "ceiling_height": 2400,
    "floor_base": "構造用合板 24mm",
+   "skirting": "ソフト巾木 H60",
    "wall_base": "プラスターボード 12.5mm",
    "ceiling_base": "プラスターボード 9.5mm",
+   "cornice": "樹脂製廻り縁",
    "fittings": "木製建具"
   }
  },
@@ -2024,8 +2038,10 @@
    "ceiling": "ビニルクロス",
    "ceiling_height": 2400,
    "floor_base": "構造用合板 24mm",
+   "skirting": "ソフト巾木 H60",
    "wall_base": "プラスターボード 12.5mm",
    "ceiling_base": "プラスターボード 9.5mm",
+   "cornice": "樹脂製廻り縁",
    "fittings": "木製建具"
   }
  },
@@ -2062,6 +2078,7 @@
    "skirting": "木製巾木",
    "wall_base": "プラスターボード 12.5mm",
    "ceiling_base": "プラスターボード 9.5mm",
+   "cornice": "樹脂製廻り縁",
    "fittings": "木製建具"
   }
  },
@@ -2098,6 +2115,7 @@
    "skirting": "木製巾木",
    "wall_base": "プラスターボード 12.5mm",
    "ceiling_base": "プラスターボード 9.5mm",
+   "cornice": "樹脂製廻り縁",
    "fittings": "木製建具"
   }
  },
@@ -2134,6 +2152,7 @@
    "skirting": "木製巾木",
    "wall_base": "プラスターボード 12.5mm",
    "ceiling_base": "プラスターボード 9.5mm",
+   "cornice": "樹脂製廻り縁",
    "fittings": "木製建具"
   }
  },
@@ -2167,8 +2186,10 @@
    "ceiling": "ビニルクロス",
    "ceiling_height": 2400,
    "floor_base": "構造用合板 24mm",
+   "skirting": "ソフト巾木 H60",
    "wall_base": "プラスターボード 12.5mm",
    "ceiling_base": "プラスターボード 9.5mm",
+   "cornice": "樹脂製廻り縁",
    "fittings": "木製建具"
   }
  },
@@ -2205,6 +2226,7 @@
    "skirting": "木製巾木",
    "wall_base": "プラスターボード 12.5mm",
    "ceiling_base": "プラスターボード 9.5mm",
+   "cornice": "樹脂製廻り縁",
    "fittings": "木製建具"
   }
  },
@@ -2241,6 +2263,7 @@
    "skirting": "木製巾木",
    "wall_base": "プラスターボード 12.5mm",
    "ceiling_base": "プラスターボード 9.5mm",
+   "cornice": "樹脂製廻り縁",
    "fittings": "木製建具"
   }
  },
@@ -5238,12 +5261,16 @@
      "name": "壁付式第三種換気設備（センサー24換気）",
      "model": "架空の品番（例題）",
      "value": "0.5 回/h",
+     "location": "トイレ・洗面脱衣室 壁付け（給気口は各居室）",
+     "control": "24時間連続運転",
      "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8・0-12"
     },
     {
      "kind": "hot_water",
      "name": "電気ヒートポンプ給湯機（エコキュート）",
      "value": "JIS 効率 3.8",
+     "location": "屋外 北側",
+     "control": "リモコン（湯温・時間）",
      "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-12"
     },
     {
@@ -5251,12 +5278,16 @@
      "name": "ルームエアコン",
      "value": "エネルギー消費効率の区分（い）",
      "count": 5,
+     "location": "各居室 壁掛け",
+     "control": "リモコン（温度・運転モード）",
      "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-12"
     },
     {
      "kind": "lighting",
      "name": "LED 照明",
      "value": "非居室すべて LED",
+     "location": "各室 天井",
+     "control": "壁スイッチ（入切）。トイレ・玄関は人感センサー",
      "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-12"
     }
    ]
@@ -5377,8 +5408,9 @@
   "tool": "set_fire_envelope",
   "args": {
    "wall": "w_ho_siding",
+   "eave": "e_shielded",
    "roof": "r_noncomb",
-   "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-2・0-3"
+   "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-2・0-3。軒裏は 例題H の作り（熊本の図に値が無い所）"
   }
  },
  {
@@ -6037,7 +6069,9 @@
  },
  {
   "tool": "apply_pipe_routes",
-  "args": {}
+  "args": {
+   "drain_slope": "1/100"
+  }
  },
  {
   "tool": "set_drain_basis",
