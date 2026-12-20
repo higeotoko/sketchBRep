@@ -40,6 +40,7 @@ add_executable(sbr_core_tests
   test_framegen.cpp  # docs/lanes/framegen.md
   test_drawmarks.cpp  # docs/lanes/drawmarks.md
   test_drawfix2.cpp  # docs/lanes/drawfix2.md
+  test_look1.cpp  # docs/lanes/look1.md
   test_draw3.cpp  # docs/lanes/draw3.md
   test_layout1.cpp  # docs/lanes/layout1.md
   test_fix1.cpp  # docs/lanes/fix1.md

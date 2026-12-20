@@ -337,6 +337,28 @@ std::string carryWord(std::string& line, unsigned char next) {
   return carry;
 }
 
+// Lane look1 (製図の慣行: 注記の行は語の切れ目で折る): a note's line full, the part after its last break within the last 12
+// characters (after 、。・／：）, a space) goes on to the next line, so a word is not cut in two (「踏」「面」: a reader, and the
+// set's checks of the words a sheet states, read it whole). Nothing within `keep` bytes (a line's own indent) is a break.
+std::string carryPhrase(std::string& line, std::size_t keep) {
+  static const char* const breaks[] = {"、", "。", "・", "／", "：", "）", ")", " ", "　", "，", ","};
+  std::size_t at = line.size();
+  for (int chars = 0; at > keep && chars < 12; ++chars) {
+    std::size_t start = at - 1;
+    while (start > keep && (static_cast<unsigned char>(line[start]) & 0xC0) == 0x80) --start;  // the character's first byte
+    const std::string c = line.substr(start, at - start);
+    for (const char* b : breaks)
+      if (c == b) {
+        if (at == line.size() || start <= keep) return {};  // the line ends at a break already, or nothing would be left
+        std::string carry = line.substr(at);
+        line.erase(at);
+        return carry;
+      }
+    at = start;
+  }
+  return {};
+}
+
 template <typename IsClear>
 bool findNearbyPosition(Item& label, double scale, int maxSteps, IsClear isClear) {
   const gp_Pnt2d original = label.points.front();
@@ -2878,6 +2900,13 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   const double cotAngle = 1.0 / std::tan(view.leaderAngle * M_PI / 180.0);
   // Lane drawmarks (M-8): the members' lines (seen, cut, hidden) no member's leader may cross (rule MK-1).
   const MemberLines memberLines = view.members.empty() ? MemberLines{} : MemberLines(items);
+  // Lane look1: the marks placed with a bent leader (not by hand, not on their member): the point, and the items made for it
+  // (its leader's lines, then its words last), for the swap below.
+  struct Placed {
+    gp_Pnt2d point;
+    std::size_t from = 0, to = 0;
+  };
+  std::vector<Placed> placedMarks;
   for (const auto& mark : view.members) {
     const auto pushBent = [&](Item words) {
       breakWords(words, spec.labelEdits);  // lane f6
@@ -2957,6 +2986,18 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       }
       return true;
     };
+    // Lane look1 (製図の慣行: 引出線どうしは交差させない): the leaders already drawn on the sheet (the words' pen's lines). A
+    // place whose bent line crosses none of them is looked for first, in each of the searches below, before the same search
+    // as before: a mark that found a place before still finds one, and only its leader's crossing is avoided when it can be.
+    std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> leadersDrawn;
+    for (const Item& i : items)
+      if (i.pen == Pen::Text && i.kind == Item::Kind::Line && i.points.size() == 2) leadersDrawn.push_back({i.points[0], i.points[1]});
+    const auto uncrossed = [&] {
+      const double middle = at.Y() + height * s / 2;
+      const gp_Pnt2d knee(mark.at.X() + (right ? 1.0 : -1.0) * std::abs(middle - mark.at.Y()) * cotAngle, middle);
+      const gp_Pnt2d start(right ? at.X() - 1.0 * s : at.X() + width + 1.0 * s, middle);
+      return !crossesAny(mark.at, knee, leadersDrawn, 0.5 * s) && !crossesAny(knee, start, leadersDrawn, 0.0);
+    };
     // Lane hlast: and on a site plan, a leader across none of the building's or the dimensions' lines.
     const std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> siteLines = sitePlan ? sitePlanLines(items) : std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>>{};
     const auto crossesNone = [&] {
@@ -2977,9 +3018,11 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       const gp_Pnt2d start(right ? at.X() - 1.0 * s : at.X() + width + 1.0 * s, middle);
       return !memberLines.crosses(mark.at, knee, mark.body, 0.8 * s) && !memberLines.crosses(knee, start, mark.body, 0.0);
     };
-    for (int attempt = 0; attempt < 32 && !found; ++attempt)
-      found = clear = place(attempt) && crossesNone() && offMembers() &&
-                      textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), items, s, kLabelGap) && leaderClear();
+    for (const bool avoid : {true, false})  // lane look1: a leader crossing no other first
+      for (int attempt = 0; attempt < 32 && !found; ++attempt)
+        found = clear = place(attempt) && crossesNone() && offMembers() &&
+                        textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), items, s, kLabelGap) && leaderClear() &&
+                        (!avoid || uncrossed());
     // docs/lanes/gfix.md (例題G 7): next, clear of every word already written (a dimension's value, another member's
     // words) and of the marks that cannot stop at it (the ● of a column or bolt, a circle), over lines only, which stop
     // at its box: a crowded roof framing plan put "B09 120×240" on a "910".
@@ -3027,19 +3070,22 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     const auto withinDrawing = [&] { return box.x0 >= model.x0 && box.x1 <= model.x1 && box.y0 >= model.y0 && box.y1 <= model.y1; };
     // Near only (to the sixth ring, about 23 mm): further out the leaders ran long across the 軸組図 (例題F Y1); such a
     // mark is written as before (lane drawlabels, オーナーへの問い).
-    for (int attempt = 0; attempt < 24 && !found && memberRule; ++attempt)
-      if ((found = clear = place(attempt) && withinDrawing() &&
-                           textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), items, s, kLabelGap) && leaderClear()))
-        acrossMembers = !offMembers();
+    for (const bool avoid : {true, false})  // lane look1
+      for (int attempt = 0; attempt < 24 && !found && memberRule; ++attempt)
+        if ((found = clear = place(attempt) && withinDrawing() &&
+                             textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), items, s, kLabelGap) && leaderClear() &&
+                             (!avoid || uncrossed())))
+          acrossMembers = !offMembers();
     // Nothing near: on the member as before (MK-2, the lines under the words broken; ask the owner, docs/lanes/drawlabels.md
     // §8-1), rather than over other words (例題E's 火打 HU01 went on a 「910」).
     // Told as crowded too (the set then writes the marks short with the 部材符号表 and lays them again).
     const bool wasFound = found;
     writeOnMember(false);
     acrossMembers = acrossMembers || (!wasFound && found);
-    for (int attempt = 0; attempt < 48 && !found; ++attempt)
-      found = place(attempt) && offMembers() && textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), wordsAndCuts, s, kLabelGap) &&
-              leaderClear();
+    for (const bool avoid : {true, false})  // lane look1
+      for (int attempt = 0; attempt < 48 && !found; ++attempt)
+        found = place(attempt) && offMembers() && textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), wordsAndCuts, s, kLabelGap) &&
+                leaderClear() && (!avoid || uncrossed());
     // Where it is that crowded, as before (clear of the other labels only), and the lines under it stop at its
     // box, as if it were written on white (docs/333's blanks).
     // Lane frame-roof: as far as the sixteenth ring before two labels are written over each other (a 寄棟's roof
@@ -3051,8 +3097,10 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     // what cannot stop at them: other words and the marks (the ● of a bolt or a column, a circle) and the cut sections.
     // The lines under them stop at them, as before; only the leader may now cross a member's line. Out to the sixteenth
     // ring, before the words go anywhere clear of the other labels only (例題G A-62: 「B27」 on a bolt's ●).
-    for (int attempt = 0; attempt < 64 && !found && memberRule; ++attempt)
-      found = place(attempt) && textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), wordsAndCuts, s, kLabelGap) && leaderClear();
+    for (const bool avoid : {true, false})  // lane look1
+      for (int attempt = 0; attempt < 64 && !found && memberRule; ++attempt)
+        found = place(attempt) && textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), wordsAndCuts, s, kLabelGap) && leaderClear() &&
+                (!avoid || uncrossed());
     for (int attempt = 0; attempt < 64 && !found; ++attempt) found = place(attempt);
     crowded |= beyondRule || acrossMembers;
     labels.push_back(box);
@@ -3068,7 +3116,109 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       items.push_back(std::move(words));
       continue;
     }
+    const std::size_t placedFrom = items.size();
     pushBent(words);
+    if (!editOf(spec.labelEdits, key)) placedMarks.push_back({mark.at, placedFrom, items.size()});  // lane look1
+  }
+  // Lane look1 (製図の慣行: 引出線どうしを交差させない): two marks whose leaders still cross (each placed in turn, the second
+  // found no place clear of the first's line) have their words' places swapped when that uncrosses them: the same two
+  // places on the paper, each word written where the other was: when the two are about as wide (within 1 mm) nothing new is
+  // covered; else each must be clear there of every other line and word (as a place is first looked for). Kept only when it
+  // lowers the leaders' crossings on the sheet; at most three rounds.
+  if (placedMarks.size() >= 2) {
+    std::vector<bool> gone(items.size(), false);
+    const auto isGone = [&](std::size_t k) { return k < gone.size() && gone[k]; };
+    using Segments = std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>>;
+    const auto leaderOf = [&](const Placed& p) {
+      Segments out;
+      for (std::size_t k = p.from; k + 1 < p.to; ++k)
+        if (!isGone(k) && items[k].pen == Pen::Text && items[k].kind == Item::Kind::Line && items[k].points.size() == 2)
+          out.push_back({items[k].points[0], items[k].points[1]});
+      return out;
+    };
+    const auto crossings = [](const Segments& a, const Segments& b) {
+      int n = 0;
+      for (const auto& [p, q] : a) n += crossesAny(p, q, b, 0.0) ? 1 : 0;
+      return n;
+    };
+    const auto allLeaders = [&](std::size_t skipA, std::size_t skipB) {
+      Segments out;
+      for (std::size_t m = 0; m < placedMarks.size(); ++m)
+        if (m != skipA && m != skipB)
+          for (const auto& seg : leaderOf(placedMarks[m])) out.push_back(seg);
+      return out;
+    };
+    const auto widthOf = [&](const Item& words) {
+      Box b;
+      extentOf(words, s, b);
+      return b.x1 - b.x0;
+    };
+    for (int round = 0; round < 3; ++round) {
+      bool swapped = false;
+      for (std::size_t a = 0; a < placedMarks.size(); ++a)
+        for (std::size_t b = a + 1; b < placedMarks.size(); ++b) {
+          const Segments la = leaderOf(placedMarks[a]), lb = leaderOf(placedMarks[b]);
+          if (crossings(la, lb) == 0) continue;
+          const Item& wa = items[placedMarks[a].to - 1];
+          const Item& wb = items[placedMarks[b].to - 1];
+          if (wa.kind != Item::Kind::Text || wb.kind != Item::Kind::Text || wa.points.empty() || wb.points.empty()) continue;
+          Item na = wa, nb = wb;
+          na.points.front() = wb.points.front();
+          nb.points.front() = wa.points.front();
+          if (std::abs(widthOf(wa) - widthOf(wb)) > 1.0 * s) {
+            std::vector<Item> rest;
+            for (std::size_t k = 0; k < items.size(); ++k) {
+              const bool own = (k >= placedMarks[a].from && k < placedMarks[a].to) || (k >= placedMarks[b].from && k < placedMarks[b].to);
+              if (!isGone(k) && !own) rest.push_back(items[k]);
+            }
+            if (!textIsClear(na, rest, s, kLabelGap) || !textIsClear(nb, rest, s, kLabelGap)) continue;
+          }
+          std::vector<const Item*> others;
+          for (std::size_t k = 0; k < items.size(); ++k)
+            if (!isGone(k) && items[k].kind == Item::Kind::Text && k != placedMarks[a].to - 1 && k != placedMarks[b].to - 1)
+              others.push_back(&items[k]);
+          others.push_back(&na);
+          others.push_back(&nb);
+          Box ba, bb;
+          extentOf(na, s, ba);
+          extentOf(nb, s, bb);
+          const std::vector<Item> leaderA = bentLeader(placedMarks[a].point, ba, view.leaderAngle, s, others, false, 0);
+          const std::vector<Item> leaderB = bentLeader(placedMarks[b].point, bb, view.leaderAngle, s, others, false, 0);
+          const auto segments = [](const std::vector<Item>& leader) {
+            Segments out;
+            for (const Item& i : leader)
+              if (i.kind == Item::Kind::Line && i.points.size() == 2) out.push_back({i.points[0], i.points[1]});
+            return out;
+          };
+          const Segments na2 = segments(leaderA), nb2 = segments(leaderB);
+          const Segments rest = allLeaders(a, b);
+          const int before = crossings(la, lb) + crossings(la, rest) + crossings(lb, rest);
+          const int after = crossings(na2, nb2) + crossings(na2, rest) + crossings(nb2, rest);
+          if (crossings(na2, nb2) > 0 || after >= before) continue;
+          // the swap: the old items gone, the new ones after the others
+          for (const std::size_t m : {a, b})
+            for (std::size_t k = placedMarks[m].from; k < placedMarks[m].to; ++k) gone[k] = true;
+          const auto put = [&](std::size_t m, const std::vector<Item>& leader, const Item& words) {
+            placedMarks[m].from = items.size();
+            for (const Item& i : leader) items.push_back(i);
+            items.push_back(words);
+            placedMarks[m].to = items.size();
+            gone.resize(items.size(), false);
+          };
+          const Item keepA = na, keepB = nb;  // copies: the vector may move
+          put(a, leaderA, keepA);
+          put(b, leaderB, keepB);
+          swapped = true;
+        }
+      if (!swapped) break;
+    }
+    if (std::find(gone.begin(), gone.end(), true) != gone.end()) {
+      std::vector<Item> kept;
+      kept.reserve(items.size());
+      for (std::size_t k = 0; k < items.size(); ++k)
+        if (!isGone(k)) kept.push_back(std::move(items[k]));
+      items = std::move(kept);
+    }
   }
   // docs/333: lines stop at the view's blank boxes (as if the marks there were drawn on white). A polyline is
   // broken into its sides; a side along a box's edge (the mark's own outline) is kept.
@@ -3419,7 +3569,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
              h <= fixed->h - kMargin - (kMargin + kTitleH + 4) - noteLines * 4.0 - 2 * kPad;
     };
     const auto lineCount = [&](const std::vector<std::string>& notes) {
-      std::size_t n = 0;
+      std::size_t n = 0;  // lane look1: the numbers are outside the lines' length (wrapped below)
       for (const auto& note : notes) n += 1 + static_cast<std::size_t>(textWidth(note, view.noteTextHeight) / (90 * view.noteTextHeight * 0.95));
       return n;
     };
@@ -3437,7 +3587,8 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       std::stable_sort(longest.begin(), longest.end(), [&](std::size_t a, std::size_t b) {
         return textWidth(items[a].text, items[a].height) > textWidth(items[b].text, items[b].height);
       });
-      int key = 0;
+      // Lane look1: after the sheet's own notes, which are numbered 注1, 注2 ... (wrapped below), so the keys go on from them.
+      int key = static_cast<int>(sheetNotes.size());
       for (const std::size_t k : longest) {
         const std::string mark = "注" + std::to_string(++key);
         sheetNotes.push_back(mark + "：" + items[k].text);
@@ -3461,22 +3612,54 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
 
   // The paper: the smallest that holds it (paper mm = real / scale).
   const bool frame = spec.frame;
+  // Lane look1 (SumiCAD との比べ §3-7「注が文字の壁」, 製図の慣行: 注記は番号を付けて書く): two notes or more are numbered
+  // 注1, 注2 ... in the order they are given (a margin's word written as a key keeps its 「注n：」, its number after these),
+  // and the lines a note wraps to stand in from its number (a hanging indent), so each note reads as one and where the next
+  // begins shows. The number and the indent are outside the line's length: a note wraps as it did, into as many lines,
+  // so the drawing keeps its room and its scale (an elevation with more lines ran off its paper and lost its road slant
+  // to a sheet of its own). A single note as before. Only the layout of the words: every note is kept.
   const auto wrapped = [&](int perLine) {
     std::vector<std::string> lines;
+    const bool numbered = sheetNotes.size() >= 2;
+    int number = 0;
     for (const auto& given : sheetNotes) {  // lane hlast: with the margin's words written as keys
-      const std::string note = paperWords(given);  // lane hdraw: wrapped as it is written
+      std::string note = paperWords(given);  // lane hdraw: wrapped as it is written
+      int indent = 0;  // characters the lines after the first stand in
+      std::size_t numberDigits = 0;  // half-width figures of its number (the indent's width follows them)
+      if (numbered) {
+        // 「注n：」 of a margin's key: its own number, the indent under its words
+        std::size_t digits = 0;
+        const std::string mark = "注", colon = "：";
+        if (note.rfind(mark, 0) == 0)
+          while (mark.size() + digits < note.size() && std::isdigit(static_cast<unsigned char>(note[mark.size() + digits]))) ++digits;
+        if (digits > 0 && note.compare(mark.size() + digits, colon.size(), colon) == 0) {
+          note = note.substr(0, mark.size() + digits) + "　" + note.substr(mark.size() + digits + colon.size());
+          numberDigits = digits;
+          indent = 2 + static_cast<int>(digits);
+        } else {
+          const std::string prefix = "注" + std::to_string(++number);
+          note = prefix + "　" + note;
+          numberDigits = prefix.size() - mark.size();
+          indent = 2 + static_cast<int>(numberDigits);
+        }
+      }
+      // as wide as 「注n　」 in the sheet's font: 注 and the space full width, each figure half
+      const std::string pad = indent == 0 ? std::string() : "　" + std::string(numberDigits, ' ') + "　";
       std::string line;
-      int count = 0;
+      int count = -indent;  // lane look1: its number is outside the length
       for (unsigned char c : note) {
         if ((c & 0xC0) != 0x80 && count++ == perLine) {
           std::string carry = carryWord(line, c);  // lane hdraw: not inside a number
+          if (carry.empty()) carry = carryPhrase(line, pad.size());  // lane look1: not inside a word
           lines.push_back(line);
-          count = 1 + static_cast<int>(carry.size());
-          line = std::move(carry);
+          std::size_t carried = 0;  // its characters
+          for (unsigned char b : carry) carried += (b & 0xC0) != 0x80;
+          count = 1 + static_cast<int>(carried);
+          line = pad + std::move(carry);
         }
         line += static_cast<char>(c);
       }
-      if (!line.empty()) lines.push_back(line);
+      if (!line.empty() && line != pad) lines.push_back(line);
     }
     return lines;
   };
