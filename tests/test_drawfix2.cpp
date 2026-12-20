@@ -85,17 +85,16 @@ TEST_F(DrawFix2, EveryOpeningOfTheStoreyIsOnItsPlan) {
     if (floor == 0.0)
       for (const auto& [mark, n] : upper)
         if (!ground.count(mark)) EXPECT_EQ(marks.count(mark), 0u) << "the upper floor's " << mark << " on the ground floor's plan";
-    // The openings beyond the cut: hidden pen, their legend words. Ground floor: the 腰高窓 (two glass lines and the
-    // sliding leaves), the 高窓 and the 地窓; upper floor: its 腰高窓.
-    int beyond = 0;
+    // The openings beyond the cut: lane draw3 (製図レビュー その3 N-1) drawn as the others, in the plan's pen with their
+    // walls cut open (tests/test_draw3.cpp), no longer in the hidden pen with a legend row of their own. Ground floor: the
+    // 腰高窓 (its glass lines), the 高窓 and the 地窓; upper floor: its 腰高窓.
     double xMin = 1e9, xMax = -1e9;
-    for (const draw::Item& i : view->items)
-      if (!i.legend.empty() && i.legend.find("切断位置より上・下の建具") != std::string::npos) {
-        ++beyond;
-        EXPECT_EQ(i.pen, draw::Pen::Hidden);
+    for (const draw::Item& i : view->items) {
+      EXPECT_TRUE(i.legend.find("切断位置より上・下の建具") == std::string::npos) << "FL " << floor;
+      if (i.pen == draw::Pen::Visible && i.kind == draw::Item::Kind::Line && i.points.size() == 2 &&
+          std::abs(i.points[0].Y() - i.points[1].Y()) < 1 && (std::abs(i.points[0].Y()) < 80 || std::abs(i.points[0].Y() - 5460) < 80))
         for (const auto& p : i.points) xMin = std::min(xMin, p.X()), xMax = std::max(xMax, p.X());
-      }
-    EXPECT_GT(beyond, 0) << "FL " << floor;
+    }
     if (floor == 0.0) {
       EXPECT_LT(xMin, 3640 - 600 + 50) << "the 地窓 (x 2840..4440) and the 腰高窓 (x 3600..4800)";
       EXPECT_GT(xMax, 6200 + 400 - 50) << "the 高窓 (x 5800..6600)";
