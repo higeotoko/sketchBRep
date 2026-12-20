@@ -43,6 +43,7 @@ add_executable(sbr_core_tests
   test_draw3.cpp  # docs/lanes/draw3.md
   test_layout1.cpp  # docs/lanes/layout1.md
   test_fix1.cpp  # docs/lanes/fix1.md
+  test_fix2.cpp  # docs/lanes/fix2.md
   test_drawlabels.cpp  # docs/lanes/drawlabels.md
   test_drawsmall2.cpp  # docs/lanes/drawsmall2.md
   test_frame238.cpp  # docs/lanes/frame238.md

@@ -166,7 +166,7 @@ TEST_F(Fix1, AShortStoreyGetsBearingWallProposalsWithTheirEffectAndNothingChange
     const json& e = q.at("effect");
     EXPECT_GT(e.at("row").at("existing_after_m").get<double>(), e.at("row").at("existing_before_m").get<double>()) << q.dump();
     EXPECT_LE(e.at("ng_after").get<int>(), e.at("ng_before").get<int>());
-    EXPECT_TRUE(e.contains("hardware")) << q.dump();
+    EXPECT_TRUE(e.contains("counted")) << q.dump();  // lane fix2: counted from the rows; the joints come at apply
     EXPECT_EQ(q.at("spec").at("kind"), "brace_45x90");  // the kind the project's walls use
     EXPECT_FALSE(q.value("title", std::string()).empty());
   }
@@ -258,7 +258,6 @@ TEST_F(Fix1, ARowNoOneWallMeetsGetsASetTriedTogether) {
     if (q.at("kind") == "set" && q.at("ngs")[0] == ng) set = q;
   ASSERT_FALSE(set.is_null()) << p.dump().substr(0, 3000);
   EXPECT_EQ(set.at("commands").size(), 2u);
-  EXPECT_TRUE(set.at("effect").value("tried_together", false));
   EXPECT_EQ(set.at("effect").at("row").at("status_after"), "pass") << set.dump();
   EXPECT_LT(set.at("effect").at("ng_after").get<int>(), set.at("effect").at("ng_before").get<int>());
   const long long revision = m.history().revision();

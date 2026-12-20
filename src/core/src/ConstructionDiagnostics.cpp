@@ -136,13 +136,63 @@ json standingChecks(const doc::Document& d, const json& frame, const json& suppo
     }
   // N value: it chooses each column's joint (告示1460号 表三); matching it with the frame's hardware is not done, so the
   // row stays not_evaluated with what was worked out.
+  // Lane fix2 (docs/lanes/fix2.md): each end's 金物 put (set_column_joints) against the method needed: lower fails, none
+  // given stays not evaluated with the input named; with none given anywhere, one row as before.
   if (const auto n = columnNValues(d)) {
     const json report = json::parse(*n);
     const int done = report.value("evaluated", 0), left = report.value("not_evaluated", 0);
-    std::string message = "N値で柱頭・柱脚の接合方法を選んだ柱 " + std::to_string(done) + " 本、未評価 " + std::to_string(left) +
-                          " 本。選んだ接合方法と架構の金物の実物の照合は未実装（満たすという判定ではない）";
-    for (const auto& why : report.value("reasons", json::array())) message += "／" + why.get<std::string>();
-    add("N-VALUE", "not_evaluated", "joint_match_not_implemented", message, json::array(), json::array());
+    bool anyPut = false;
+    for (const auto& c : report.value("columns", json::array())) {
+      const json put = c.value("installed", json::object());  // kept: items() of a temporary dangles
+      for (const auto& [end, mark] : put.items()) anyPut = anyPut || mark.is_string();
+    }
+    const auto where = [](const json& c) {
+      const json at = c.value("at", json::array());
+      std::string text = c.value("floor", std::string()) + " 柱 " + std::to_string(c.value("number", 0));
+      if (at.is_array() && at.size() >= 2)
+        text += "（" + std::to_string(std::llround(at[0].get<double>())) + ", " + std::to_string(std::llround(at[1].get<double>())) + "）";
+      return text;
+    };
+    if (!anyPut) {
+      std::string message = "N値で柱頭・柱脚の接合方法を選んだ柱 " + std::to_string(done) + " 本、未評価 " + std::to_string(left) +
+                            " 本。付けた金物の接合方法が未入力なので照合していません（満たすという判定ではない）。直し方：柱の端ごとに付けた金物の"
+                            "接合方法（告示1460号 表三の記号）を入れます（AI は set_column_joints）";
+      for (const auto& why : report.value("reasons", json::array())) message += "／" + why.get<std::string>();
+      add("N-VALUE", "not_evaluated", "installed_joint_missing", message, json::array(), json::array());
+    } else {
+      for (const auto& c : report.value("columns", json::array())) {
+        const json put = c.value("installed", json::object());
+        for (const char* end : {"head", "foot"}) {
+          if (!put.contains(end)) continue;
+          const std::string need = c.value(end, std::string()), part = std::string(end) == "head" ? "柱頭" : "柱脚";
+          const json target = json::array({c.value(std::string(end) + "_hardware", std::string())});
+          const json at = c.contains("at") ? json::array({c.at("at")}) : json::array();
+          if (put.at(end).is_null()) {
+            add("N-VALUE", "not_evaluated", "installed_joint_missing",
+                where(c) + " の" + part + "：付けた金物の接合方法が未入力（要る接合方法 " + need + "）。直し方：付けた金物の接合方法を入れます（AI は set_column_joints）",
+                target, at);
+            continue;
+          }
+          const std::string have = put.at(end).get<std::string>();
+          const auto& methods = jointMethods();
+          const auto rank = [&](const std::string& mk) {
+            for (std::size_t k = 0; k < methods.size(); ++k)
+              if (methods[k].mark == mk) return static_cast<int>(k);
+            return -1;
+          };
+          if (rank(have) < rank(need))
+            add("N-VALUE", "fail", "installed_joint_short",
+                where(c) + " の" + part + "：付けた金物 " + have + " は、N値で要る接合方法 " + need + " に足りません（平12建告1460号 表三）。直し方：金物を " +
+                    need + " 以上の接合方法の物にします（AI は set_column_joints）",
+                target, at);
+          else
+            add("N-VALUE", "pass", "installed_joint_ok", where(c) + " の" + part + "：付けた金物 " + have + " ≧ 要る " + need, target, at);
+        }
+      }
+      if (left > 0)
+        add("N-VALUE", "not_evaluated", "n_value_not_evaluated", "N値を求められない柱 " + std::to_string(left) + " 本（柱頭柱脚金物算定表の理由）",
+            json::array(), json::array());
+    }
   }
   if (supports.is_object() && supports.contains("rows"))
     for (const auto& r : supports.at("rows")) {

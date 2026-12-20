@@ -11,6 +11,7 @@
 // What does not stand as a bearing wall is refused with the reason and how to put it right, nothing changed: an opening
 // in the interval (G-1〜G-3, G-5), a brace or a wall already there, a kind the table has not, and every new fail that
 // check_structure (check_frame's rows, the wall quantity) would show after it.
+#include <functional>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
@@ -33,6 +34,14 @@ nlohmann::json removeBearingWall(doc::Modeler& m, const nlohmann::json& args);
 // expected_revision, on_modified}: one column of the frame at a grid crossing (inputs.columns), previewed with what it
 // fixes (fails_fixed) and refused when it brings a new fail of check_structure.
 nlohmann::json addFrameColumn(doc::Modeler& m, const nlohmann::json& args);
+// Lane fix2 (docs/lanes/fix2.md): the wall calculation's table row of a wall kind (name, ratio, conditions), or null.
+nlohmann::json bearingWallKindRow(const doc::Document& d, const std::string& kind);
+// Lane fix2: add_bearing_walls: args {walls: [add_bearing_wall args...], preview (default true), expected_revision,
+// on_modified, frame?}: every wall planned on the model as it is, the frame made again ONCE for all, checked once (end
+// columns, new fails); apply in one undo step, all or nothing. `step` is told what is being done (a progress bar).
+nlohmann::json addBearingWalls(doc::Modeler& m, const nlohmann::json& args, const std::function<void(const std::string&)>& step = {});
+// Lane fix2: whether a column of the frame can be asked for at a crossing (cheap: no frame made again).
+nlohmann::json frameColumnCandidate(const doc::Modeler& m, const nlohmann::json& at, int storey);
 // bearing_walls (read back): each wall put in by add_bearing_wall: its interval, kind, the frame's braces and end
 // columns found now, the end columns' joints (N value) and its share of the wall quantity (ratio x length, counted or
 // why not, and its storey and direction's row).
