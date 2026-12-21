@@ -121,6 +121,9 @@ struct SiteWind {
   std::string part;  // the part of the city it was taken for ("" when the city has one value)
 };
 SiteWind siteWind(const Document& document);
+// Lane region1: the above from the region's own data only (siteWind also takes a national candidate the person confirmed,
+// RegionValues.h, where the region's data has none).
+SiteWind siteWindOfRegion(const Document& document);
 // docs/lanes/regionhiro.md: the site's 省エネ 地域の区分 as the region's data gives it (告示265号 別表第10; the part of
 // the city where it differs): 0 when not known, `missing` saying why.
 inline constexpr const char* kEnergyZoneItem = "省エネの地域区分（地域のデータ）";
@@ -129,6 +132,7 @@ struct SiteEnergyZone {
   std::string basis, missing, part;
 };
 SiteEnergyZone siteEnergyZone(const Document& document);
+SiteEnergyZone siteEnergyZoneOfRegion(const Document& document);  // lane region1: the region's own data only
 // docs/lanes/regionhiro.md: the site's 垂直積雪量 (令86条3項, the 特定行政庁's 細則): a number of the region (or its
 // part), or a formula of the site's height above sea level; 0 when not known, `missing` saying why (no data, the part
 // not chosen, or the height not given: 「敷地の標高の入力が要る」). `formula` the formula and the numbers in words.
@@ -140,6 +144,7 @@ struct SiteSnow {
   bool hasData = false;    // the region has a 垂直積雪量 at all (a number or a formula)
 };
 SiteSnow siteSnow(const Document& document);
+SiteSnow siteSnowOfRegion(const Document& document);  // lane region1: the region's own data only
 // docs/lanes/regionhiro.md: the cliff rule's height for the building's side (広島県: above, a cliff over 2 m; below, one
 // of 5 m or more): `heightM`, and whether a cliff of exactly that height is in (以上) or not (超). In the data:
 // "cliff": {"height_over_m": 2, "below": {"height_min_m": 5}} ("above" / "below", each "height_over_m" (超) or

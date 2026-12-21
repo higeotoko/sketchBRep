@@ -112,6 +112,19 @@ int main(int argc, char** argv) {
     if (const auto& site = modeler.document().settings().siteBoundary)
       if (const auto g = modeler.document().siteBoundaryGeometry(site->outline))
         summary["site"] = {{"area_m2", g->areaMm2 / 1e6}, {"outline_m2", g->outlineAreaMm2 / 1e6}, {"setback_m2", g->setbackMm2 / 1e6}};
+    // lane region1: the region values found from the example's municipality (candidates) against what it typed, and the
+    // drawing set's errors once every confirmable candidate is confirmed (in memory: nothing is saved)
+    if (qEnvironmentVariableIsSet("SBR_REGION1_EXAMPLES")) {
+      const json region = json::parse(api.execute(json{{"command", "site_region"}, {"args", json::object()}}.dump()));
+      summary["region"] = {{"municipality", region["result"].value("municipality", json())}, {"candidates", region["result"].value("candidates", json())}};
+      const json accepted = json::parse(api.execute(json{{"command", "set_site_region"}, {"args", {{"accept", "all"}}}}.dump()));
+      summary["region"]["accept_ok"] = accepted.value("ok", false);
+      if (!accepted.value("ok", false)) summary["region"]["accept_error"] = accepted.value("error", std::string());
+      summary["region"]["after"] = accepted.value("result", json()).value("candidates", json());
+      const json again = json::parse(api.execute(json{{"command", "check_drawing_set"}, {"args", {{"limit", 2000}}}}.dump()));
+      summary["region"]["after_errors"] = again["result"].value("errors", -1);
+      summary["region"]["after_warnings"] = again["result"].value("warnings", -1);
+    }
     std::cout << name << ": " << summary["sheets"].size() << " sheets, errors " << summary["errors"] << ", warnings "
               << summary["warnings"] << ", kinds " << summary["kinds"].dump() << ", site " << summary.value("site", json()).dump() << "\n";
     out[name] = summary;

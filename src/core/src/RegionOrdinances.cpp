@@ -13,6 +13,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Region.h"
+#include "sbr/doc/RegionValues.h"  // lane region1
 #include "sbr/doc/SheetNotes.h"
 
 namespace sbr::doc {
@@ -1065,7 +1066,28 @@ SiteSubArea siteSubArea(const Document& document) {
   return {};
 }
 
+namespace {
+// Lane region1: the region's own data has no value: the one the person confirmed from the national table, if any.
+template <class Out>
+bool fromConfirmed(const Document& document, const char* key, Out& out, double& value) {
+  std::string basis;
+  const auto v = confirmedRegionValue(document, key, &basis);
+  if (!v) return false;
+  value = *v;
+  out.basis = basis;
+  out.missing.clear();
+  return true;
+}
+}  // namespace
+
 SiteEnergyZone siteEnergyZone(const Document& document) {
+  SiteEnergyZone out = siteEnergyZoneOfRegion(document);
+  double v = 0;
+  if (out.zone == 0 && fromConfirmed(document, "energy_zone", out, v)) out.zone = static_cast<int>(std::lround(v));
+  return out;
+}
+
+SiteEnergyZone siteEnergyZoneOfRegion(const Document& document) {
   SiteEnergyZone out;
   const Region* region = regionOf(document);
   if (!region) {
@@ -1103,6 +1125,16 @@ SiteEnergyZone siteEnergyZone(const Document& document) {
 }
 
 SiteSnow siteSnow(const Document& document) {
+  SiteSnow out = siteSnowOfRegion(document);
+  double v = 0;
+  if (!out.hasData && fromConfirmed(document, "snow", out, v)) {
+    out.depthM = v;
+    out.hasData = true;
+  }
+  return out;
+}
+
+SiteSnow siteSnowOfRegion(const Document& document) {
   SiteSnow out;
   const Region* region = regionOf(document);
   if (!region) {
@@ -1168,6 +1200,13 @@ SiteSnow siteSnow(const Document& document) {
 }
 
 SiteWind siteWind(const Document& document) {
+  SiteWind out = siteWindOfRegion(document);
+  double v = 0;
+  if (!(out.v0 > 0) && fromConfirmed(document, "wind_v0", out, v)) out.v0 = v;
+  return out;
+}
+
+SiteWind siteWindOfRegion(const Document& document) {
   SiteWind out;
   const Region* region = regionOf(document);
   if (!region) {

@@ -18,6 +18,7 @@
 #include "sbr/doc/CommandStack.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/FoundationGround.h"
+#include "sbr/doc/RegionValues.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/VicinityMap.h"
@@ -320,6 +321,11 @@ class Modeler {
   // "" none; an empty line takes the field away), in one undo step. `name` names the undo step.
   Status setProjectOutlineData(const std::string& key, const std::string& json, const std::string& lineKey,
                                const std::string& line, const std::string& name);
+  // Lane region1 (docs/lanes/region1.md): the person's word on the site's region values (RegionValues.h): the
+  // municipality, the former municipality of a divided one, candidates confirmed or taken back. A confirmed 省エネ region
+  // fills the energy route's region and a confirmed frost depth the foundation ground's, when none was typed (a typed
+  // value wins). One undo step; refused (nothing changes) for a candidate that is not confirmable.
+  Status setRegionValues(const RegionValuesEdit& edit);
   // docs/224: the building's equipment for the energy documents, as given (the whole list replaced;
   // empty: none). `kind`: heating_cooling (暖冷房), ventilation (換気), hot_water (給湯), lighting
   // (照明), solar (太陽光発電), other; name (required), model, value (性能値 as written in the

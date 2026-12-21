@@ -4432,6 +4432,32 @@ Status Modeler::setEnergyWebRecord(const std::string& recordJson, const std::str
   return Status::success();
 }
 
+Status Modeler::setRegionValues(const RegionValuesEdit& edit) {
+  const RegionValuesResult r = editRegionValues(document_, edit);
+  if (!r.error.empty()) return Status::failure(r.error);
+  history_.beginGroup("Region Values");
+  Status done = setProjectOutlineData("region_values", r.json, "", "", "Region Values");
+  if (done && r.energyZone) {
+    std::string route;
+    if (const auto& site = document_.settings().siteBoundary)
+      if (const Object* outline = document_.find(site->outline))
+        if (const auto it = outline->attributes.find("energy_route"); it != outline->attributes.end()) route = it->second;
+    done = setEnergyRoute(route, *r.energyZone, r.energySource);
+  }
+  if (done && r.frostMm) {
+    FoundationGround g = foundationGroundOf(document_);
+    g.frostDepthMm = *r.frostMm;
+    if (g.source.empty()) g.source = r.frostSource;
+    done = setFoundationGround(g);
+  }
+  if (!done) {
+    history_.abortGroup();
+    return done;
+  }
+  history_.endGroup();
+  return Status::success();
+}
+
 Status Modeler::setProjectOutlineData(const std::string& key, const std::string& json, const std::string& lineKey,
                                       const std::string& line, const std::string& name) {
   const nlohmann::json data = nlohmann::json::parse(json, nullptr, false);
