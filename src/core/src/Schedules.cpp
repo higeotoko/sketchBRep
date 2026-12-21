@@ -1,6 +1,7 @@
 #include "DrawMemo.h"  // lane perfdrawings2
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/PermitApplication.h"  // lane forms1
+#include "sbr/doc/OtherLaws.h"  // lane otherlaw1
 #include "sbr/doc/DrawingSetCheck.h"  // lane drawcheck §12: siteOverhangs
 #include "sbr/Units.h"  // lane persona1b (G-18): the north in degrees and minutes
 #include "sbr/doc/DraftTables.h"  // lane draftfix2
@@ -9959,6 +9960,13 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       forms.push_back(std::move(third));
     }
     planned.insert(planned.begin(), std::make_move_iterator(forms.begin()), std::make_move_iterator(forms.end()));
+    // Lane otherlaw1: the applications and notices outside the permit, a short table right after the 計画概要 (that one
+    // fills its A3: a row more would put it on a sheet more, and wider 根拠 split it by its columns). The 建築基準関係規定
+    // not answered say 未入力: the set stays 未完.
+    const auto summary = std::find_if(planned.begin(), planned.end(), [](const Planned& q) { return q.name == "計画概要"; });
+    draw::Table laws = otherLawsTable(document);
+    const std::string lawsName = laws.title;
+    planned.insert(summary == planned.end() ? planned.end() : summary + 1, Planned{lawsName, std::nullopt, std::move(laws), {}});
   }
   if (only && std::none_of(planned.begin(), planned.end(), [&](const Planned& p) { return p.name == only->name; })) return giveUp();
   {  // Lane perfdrawings3: the hidden lines of the drawings laid out below (as viewAt asks for them), on several cores.

@@ -300,7 +300,10 @@ class DrawHubGui : public QObject {
       bool first = false;
       for (int k = 0; k < list->count(); ++k) {
         const QString text = list->item(k)->text();
-        if (text.contains(QStringLiteral("確認申請書（")) || text.contains(QStringLiteral("建築計画概要書（"))) ++n;
+        // lane otherlaw1: and the table 「その他の申請・届出」 (the application and kept sets only)
+        if (text.contains(QStringLiteral("確認申請書（")) || text.contains(QStringLiteral("建築計画概要書（")) ||
+            text.contains(QStringLiteral("その他の申請・届出")))
+          ++n;
         first |= text.contains(QStringLiteral("確認申請書（第一面）"));
       }
       return first ? n : -1;

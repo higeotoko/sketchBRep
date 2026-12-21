@@ -6,6 +6,7 @@
 #include "sbr/doc/DistrictPlan.h"  // lane district
 #include "sbr/doc/SelectionTools.h"  // lane smalltools
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/OtherLaws.h"  // lane otherlaw1
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
@@ -4392,9 +4393,9 @@ bool numberField(const std::string& label) {
 }
 }  // namespace
 
-Status Modeler::setProjectOutline(const std::map<std::string, std::string>& items) {
-  nlohmann::json all = nlohmann::json::parse(document_.settings().projectOutline, nullptr, false);
-  if (!all.is_object()) all = nlohmann::json::object();
+namespace {
+// The outline's fields set in `all` (as setProjectOutline checks them).
+Status applyOutlineItems(nlohmann::json& all, const std::map<std::string, std::string>& items) {
   for (const auto& [key, value] : items) {
     const auto& fields = projectOutlineFields();
     const auto field = std::find_if(fields.begin(), fields.end(), [&](const ProjectOutlineField& f) { return f.key == key; });
@@ -4413,8 +4414,32 @@ Status Modeler::setProjectOutline(const std::map<std::string, std::string>& item
     if (stored.empty()) all.erase(key);
     else all[key] = stored;
   }
+  return Status::success();
+}
+}  // namespace
+
+Status Modeler::setProjectOutline(const std::map<std::string, std::string>& items) {
+  nlohmann::json all = nlohmann::json::parse(document_.settings().projectOutline, nullptr, false);
+  if (!all.is_object()) all = nlohmann::json::object();
+  if (Status s = applyOutlineItems(all, items); !s) return s;
   const std::string text = all.dump();
   editSettings(document_, history_, "Project Outline", [&](PersistentSettings& s) { s.projectOutline = text; });
+  return Status::success();
+}
+
+Status Modeler::setOtherLaws(const std::string& patchJson) {
+  std::string record;
+  std::map<std::string, std::string> outline;
+  if (const std::string error = mergeOtherLaws(document_, patchJson, &record, &outline); !error.empty())
+    return Status::failure("その他の申請・届出：" + error);
+  nlohmann::json all = nlohmann::json::parse(document_.settings().projectOutline, nullptr, false);
+  if (!all.is_object()) all = nlohmann::json::object();
+  if (Status s = applyOutlineItems(all, outline); !s) return s;
+  const nlohmann::json r = nlohmann::json::parse(record);
+  if (r.empty()) all.erase(kOtherLawsKey);
+  else all[kOtherLawsKey] = r;
+  const std::string text = all.dump();
+  editSettings(document_, history_, "Other Laws", [&](PersistentSettings& s) { s.projectOutline = text; });
   return Status::success();
 }
 

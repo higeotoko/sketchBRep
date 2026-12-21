@@ -312,6 +312,10 @@ class Modeler {
   // docs/214: items of the project outline (keys of doc::projectOutlineFields(); "" takes one
   // away; others stay). One line each; a field with choices takes one of its values. One undo step.
   Status setProjectOutline(const std::map<std::string, std::string>& items);
+  // Lane otherlaw1 (OtherLaws.h): the applications and notices outside the permit and the scope's answers, a patch
+  // ({"apps": {key: {status, doc, date, note}}, "scope": {key: value}}); 工事種別・区域区分 go to their outline fields.
+  // One undo step; nothing changes on an error.
+  Status setOtherLaws(const std::string& patchJson);
   // docs/lanes/energy4.md: the national web program's answer kept in the project outline: `record` (a JSON object, key
   // energy_web, not a field of its own) and its one line (field energy_web_result), in one undo step.
   Status setEnergyWebRecord(const std::string& recordJson, const std::string& line);

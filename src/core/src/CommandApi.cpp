@@ -9,6 +9,7 @@
 #include "sbr/doc/LabelEdits.h"   // lane f6
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/PermitApplication.h"  // lane forms1
+#include "sbr/doc/OtherLaws.h"  // lane otherlaw1
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/VentilationCalc.h"
@@ -7120,6 +7121,36 @@ const std::vector<CommandDef>& commands() {
          const auto t = doc::interiorMaterialTable(m.document());
          return json{{"headers", t.headers}, {"rows", t.rows}, {"notes", t.notes}, {"csv", doc::tableCsv(t)}};
        }},
+      {"other_laws",
+       "Lane otherlaw1: the applications and notices outside the permit (one checklist the designer keeps) and the scope "
+       "of the app's checks. Read: no 'set'. Write: 'set' {\"apps\": {key: {status, doc, date, note} | null}, \"scope\": "
+       "{key: value | \"\"}} (one undo step; nothing changes on an error). apps keys: water (給水装置工事 水道法16条), sewer "
+       "(排水設備 下水道法10条), septic (浄化槽法3条の2・5条), fill (宅地造成及び特定盛土等規制法), development (都市計画法29・"
+       "43条), river_basin (特定都市河川浸水被害対策法10条) — these six are 建築基準関係規定 (建築基準法施行令 第9条): not "
+       "answered, the table 「その他の申請・届出」 (after the 計画概要 in the application and kept sets) prints 未入力 and the set stays 未完 — and farmland (農地法4・5条), road (道路法24条), road_use "
+       "(道路交通法77条), recycle (建設リサイクル法10条), asbestos (大気汚染防止法18条の15), buried (文化財保護法93条), "
+       "felling (森林法10条の8), other (its name in note). status: needed (要・未申請) / applied (申請・届出済み) / obtained "
+       "(許可・受理済み) / none (該当なし); doc: the document's number, date: as written. The person's record: never decide "
+       "for them whether an application is needed. scope keys: work_kind (the outline's 工事種別), use (detached / other), "
+       "method (timber_frame / other), city_planning (the outline's 区域区分), farmland (no / yes), hazard (none / sediment / "
+       "disaster / both). Returns 'apps' rows, 'scope' rows with their state (範囲内 / 判定の範囲外 / 未回答 / 記録が要る / "
+       "入力どおり) and 'verdict' (範囲内 / 判定の範囲外 / 未回答). 判定の範囲外 is never a pass: the app's checks do not "
+       "cover the building (only 新築・一戸建ての住宅・木造軸組).",
+       SCHEMA({"type": "object", "properties": {"set": {"type": "object"}}}),
+       [](doc::Modeler& m, const json& a) {
+         if (a.contains("set")) must(m.setOtherLaws(a.at("set").dump()));
+         const doc::OtherLawsState s = doc::otherLaws(m.document());
+         json apps = json::array(), scope = json::array();
+         for (const auto& r : s.rows)
+           apps.push_back({{"key", r.item.key}, {"name", r.item.name}, {"basis", r.item.basis},
+                           {"standard_related", r.item.standardRelated}, {"status", r.status}, {"doc", r.doc}, {"date", r.date},
+                           {"note", r.note}, {"text", r.text()}, {"hint", r.item.hint}});
+         for (const auto& q : s.scope)
+           scope.push_back({{"key", q.key}, {"label", q.label}, {"value", q.value}, {"value_label", q.valueLabel},
+                            {"from", q.from}, {"state", q.state}, {"basis", q.basis}});
+         return json{{"apps", apps}, {"scope", scope}, {"verdict", s.verdict},
+                     {"unanswered_standard_related", s.unansweredStandard}, {"source", doc::kOtherLawsCitation}};
+       }},
       {"set_project_outline",
        "docs/214: items of the project outline that are not in the model, as the person gives them: 'items' "
        "{key: text}; keys (docs/231: as the application form 第二号様式 第二面・第三面) project_name (物件名, also the "
@@ -9526,6 +9557,39 @@ const std::vector<CommandDef>& commands() {
            result["form_fields_missing"] = missing;
            result["form_fields_proposed"] = proposed;
          }
+         // Lane otherlaw1: the scope of the checks and the 建築基準関係規定 not answered (warnings: the person's to answer).
+         if (wanted.empty()) {
+           const doc::OtherLawsState laws = doc::otherLaws(m.document());
+           json scope = json::array();
+           for (const auto& q : laws.scope)
+             scope.push_back({{"key", q.key}, {"label", q.label}, {"value", q.valueLabel}, {"state", q.state}, {"basis", q.basis}});
+           result["check_scope"] = {{"verdict", laws.verdict}, {"questions", scope}};
+           if (laws.verdict != "範囲内") {
+             std::string list;
+             for (const auto& q : laws.scope)
+               if (q.state != "範囲内" && q.state != "入力どおり")
+                 list += (list.empty() ? "" : "、") + q.label + "（" + q.state + (q.valueLabel.empty() ? "" : "：" + q.valueLabel) + "）";
+             const bool out = laws.verdict == "判定の範囲外";
+             result["model"].push_back(
+                 {{"kind", out ? "check_scope_out" : "check_scope_unanswered"}, {"severity", "warning"},
+                  {"text", out ? "判定の範囲外：アプリの照合は新築・一戸建ての住宅・木造軸組だけです。" + list +
+                                     "。照合の結果は、この建物の合格を表しません（申請 › その他の申請・届出と照合の範囲）。"
+                               : "照合の範囲の問いに答えていません：" + list + "（申請 › その他の申請・届出と照合の範囲）。"}});
+             result["warnings"] = result["warnings"].get<int>() + 1;
+             result["total"] = result["total"].get<int>() + 1;
+           }
+           if (!laws.unansweredStandard.empty()) {
+             std::string list;
+             for (const auto& n : laws.unansweredStandard) list += (list.empty() ? "" : "・") + n;
+             result["model"].push_back(
+                 {{"kind", "other_law_unanswered"}, {"severity", "warning"}, {"items", laws.unansweredStandard},
+                  {"text", "建築基準関係規定（建築基準法施行令 第9条）の申請・届出 " + std::to_string(laws.unansweredStandard.size()) +
+                               " 件が未入力です：" + list + "。要・申請済み・許可済み・該当なしを入れます（提出用の表「その他の申請・届出」に「未入力」と出ます）。"},
+                  {"basis", "建築基準法施行令 第9条"}});
+             result["warnings"] = result["warnings"].get<int>() + 1;
+             result["total"] = result["total"].get<int>() + 1;
+           }
+         }
          return result;
        }},
       {"drawing_labels",
@@ -10163,6 +10227,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_level_basement", "get_levels"},
       {"set_work_grid", "work_grid"},  // C9-1 (docs/lanes/ux4.md), joined at the merge (docs/414)
       // project's inputs for the permit documents
+      {"other_laws", "other_laws"},  // lane otherlaw1: reads itself (given no set, it only reads)
       {"set_project_outline", "project_outline"}, {"set_site_region", "site_region"}, {"confirm_permit_stage", "permit_checks"},
       {"set_equipment", "list_equipment"}, {"set_structural_materials", "structural_material_table"},
       {"set_foundation_ground", "foundation_ground_table"}, {"set_structural_specs", "structural_spec_table"},

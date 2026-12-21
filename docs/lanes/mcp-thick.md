@@ -96,6 +96,7 @@
 | 書く命令 | 読み返し | 中身 |
 |---|---|---|
 | set_drawing_pen | set_drawing_pen（キーを何も渡さない時は今の値を返す） | 同じキー |
+| other_laws | other_laws（`set` を渡さない時は読むだけ。レーン otherlaw1） | 同じキー |
 | set_detail_drawings | detail_drawings | 前から（キーは見比べていない） |
 | set_label_position | drawing_labels | 前から（key で引ける。図面一式を組むので重い） |
 
@@ -200,7 +201,7 @@ roof_types・roof_info・stair_info・room_at・ventilation_calc・list_types・
 - 「前から（見比べていない）」の読み返し（roof_info・stair_info・balcony_info・list_types・detail_drawings など）：キーの全部の見比べはしていない。
 - `place_openings` の点で探すのは、壁の道具で描いた壁（形を手で変えていない物）だけ。手で変えた壁は「通る壁がありません」になる。その時は `host` で指す。
 - 機器の一覧の **画面**（表の窓の「機器」のタブなど）は作っていない。人は平面図の記号と、選んだ時のプロパティで見る。オーナーの「直感操作が 1 の 1」に合わせるなら、表の窓に機器の一覧を足すのが次（小さい）。
-- `set_drawing_pen` は自分が読み返し（キーを渡さない時に今の値）。別の読む命令にはしていない。
+- `set_drawing_pen` は自分が読み返し（キーを渡さない時に今の値）。別の読む命令にはしていない。`other_laws`（レーン otherlaw1）も同じ。
 
 ## マージの注意
 
