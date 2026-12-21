@@ -1333,7 +1333,7 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   // lane nobori3: a line with its own legend words has its row on a framing plan too (the 登り梁's ridge line and arrows;
   // the pens' own rows stay off there)
   for (const Named& n : named)
-    if (pens || symbols.count("sloped_beam")) {
+    if (pens || symbols.count("sloped_beam") || symbols.count("roof_sway")) {  // lane sway1: the 振れ止め's dashed lines
       rows.push_back({n.pen, n.words});
       rowDash.push_back(n.dash);
     }

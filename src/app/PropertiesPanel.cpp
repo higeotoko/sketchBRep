@@ -2054,6 +2054,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           {"brace", tr("筋かい")}, {"purlin", tr("母屋")}, {"ridge", tr("棟木")}, {"hip_rafter", tr("隅木")}, {"valley_rafter", tr("谷木")}, {"roof_post", tr("小屋束")},
           {"sloped_beam", tr("登り梁")},  // lane nobori1
           {"blocking", tr("転び止め")}, {"horizontal_brace", tr("火打梁")},  // lane nobori2
+          {"roof_nuki", tr("小屋貫")}, {"roof_sway_brace", tr("桁行筋かい")},  // lane sway1
           {"floor_post", tr("床束")}, {"floor_girder", tr("大引")}, {"lintel", tr("まぐさ")}};
       if (const auto found = names.find(role); found != names.end()) what = found->second;
     }

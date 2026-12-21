@@ -60,6 +60,16 @@ QString measures(const json& row) {
     return QStringLiteral("柱 %1〜%2 mm ／ 1FL %3・2FL %4 mm")
         .arg(number(m.at("start_z")), number(m.at("end_z")), number(r.at("first_fl")),
              number(r.at("second_fl")));
+  // lane sway1: the 振れ止め rows
+  if (row.at("rule").get<std::string>() == "SWAY-01") {
+    if (m.contains("post_height_mm")) return QStringLiteral("小屋束の横架材の間 %1 mm（600 mm を超える）").arg(number(m.at("post_height_mm")));
+    if (m.contains("posts"))
+      return QStringLiteral("小屋束 %1 本 ／ 600 mm 超 %2 本 ／ 小屋貫 %3 ／ 桁行筋かい %4")
+          .arg(m.value("posts", 0))
+          .arg(m.value("over_600", 0))
+          .arg(m.value("nuki", 0))
+          .arg(m.value("braces", 0));
+  }
   // lane nobori2: the 登り梁 rows
   if (row.at("rule").get<std::string>().rfind("NOB-", 0) == 0) {
     if (m.contains("max_span"))

@@ -2411,7 +2411,7 @@ draw::Table materialTableOf(const Document& document) {
   std::map<std::string, std::size_t> rank;
   for (const char* role : {"sill", "floor_girder", "floor_post", "joist", "floor_sheathing", "through_column", "column",
                            "stud", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "sloped_beam", "blocking", "horizontal_brace", "brace",
-                           "roof_post", "purlin", "ridge", "rafter", "hip_rafter", "valley_rafter", "rafter_hanger", "lintel", "window_sill"})
+                           "roof_post", "roof_nuki", "roof_sway_brace", "purlin", "ridge", "rafter", "hip_rafter", "valley_rafter", "rafter_hanger", "lintel", "window_sill"})
     rank.emplace(role, rank.size());
   std::stable_sort(order.begin(), order.end(), [&](const auto& a, const auto& b) {
     const auto ra = rank.count(a.first) ? rank.at(a.first) : rank.size();
@@ -9789,7 +9789,11 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         }
       for (const doc::Object& o : document.objects()) {
         const auto kind = o.attributes.find("kind");
-        if (kind == o.attributes.end() || kind->second != "brace" || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+        // lane sway1: and the 小屋組's 振れ止め (小屋貫・桁行筋かい along a 母屋・棟木): its line gets its 軸組図, so they are shown
+        if (kind == o.attributes.end() ||
+            (kind->second != "brace" && kind->second != "roof_nuki" && kind->second != "roof_sway_brace") || o.shape.IsNull() ||
+            !document.isVisible(o.id))
+          continue;
         const Bnd_Box box = document.worldBounds(o);
         if (box.IsVoid()) continue;
         double x0, y0, z0, x1, y1, z1;

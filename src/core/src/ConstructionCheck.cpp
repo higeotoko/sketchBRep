@@ -45,7 +45,9 @@ const std::vector<std::string> kRules = {"COM-01", "COM-02", "COM-03", "MOD-01",
                                          // lane posts (D-5): a second-storey bearing wall over the first storey's
                                          "BRC-03",
                                          // lane facepanel (M-7): the 面材's joints and edges (告示1100号 第一第二号)
-                                         "PNL-01", "PNL-02"};
+                                         "PNL-01", "PNL-02",
+                                         // lane sway1: the 小屋組's 振れ止め (令46条3項・平28国交告691号 第三号ホ)
+                                         "SWAY-01"};
 std::string attr(const Object& o, const std::string& key) {
   const auto it = o.attributes.find(key);
   return it == o.attributes.end() ? "" : it->second;
@@ -1248,6 +1250,88 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
                     {"url", "https://www.mlit.go.jp/common/001288915.pdf"},
                     {"page", "PDF p12"}}}});
         }
+      }
+    }
+    // ---- Lane sway1 (docs/lanes/sway1.md): SWAY-01 the 振れ止め of the 小屋組 (令46条3項), per frame with 小屋束 ----
+    // A frame whose 小屋ばり組 the person declared as 平28国交告691号 第三号 (inputs.roof_sway.route notice691_3, 令和5年国交告
+    // 第229号): each 小屋束 whose 「小屋束に接する横架材の相互間の垂直距離」 (read as its own length between them) is over
+    // 600 mm needs a 小屋貫 (27×105 以上) or a 桁行筋かい (15×90 以上, N50 × 2 at its ends) in the 桁行方向 against it
+    // (第三号ホ): fail with the fix, else pass. Any other frame: 令46条3項 asks for 振れ止め with no size: a row to show them
+    // on the drawings (not evaluated, never a fail).
+    if (wanted.count("SWAY-01")) {
+      const json swaySource = {
+          {"order", {{"name", "建築基準法施行令 第46条第3項"}, {"url", "https://laws.e-gov.go.jp/law/325CO0000000338"}, {"read", "2026-12-21"}}},
+          {"notice_229",
+           {{"name", "令和5年国土交通省告示第229号（平成28年国土交通省告示第691号の一部改正：第三号の新設）"},
+            {"url", "https://www.mlit.go.jp/jutakukentiku/build/content/001598636.pdf"},
+            {"read", "2026-12-21"}}},
+          {"advice_588",
+           {{"name", "国住指第588号（令和5年3月28日）3．小屋束に接する横架材について"},
+            {"url", "https://www.mlit.go.jp/jutakukentiku/build/content/001600650.pdf"},
+            {"read", "2026-12-21"}}}};
+      std::map<std::string, std::vector<const Member*>> postsByFrame, swayByFrame;
+      for (const auto& m : members) {
+        if (m.role == "roof_post") postsByFrame[m.frame].push_back(&m);
+        if (m.role == "roof_nuki" || m.role == "roof_sway_brace") swayByFrame[m.frame].push_back(&m);
+      }
+      const auto meets = [&](const Member& a, const Member& b) {
+        if (a.bounds.IsVoid() || b.bounds.IsVoid()) return false;
+        Bnd_Box box = a.bounds;
+        box.Enlarge(tol + 1);
+        return !box.IsOut(b.bounds);
+      };
+      for (const auto& [frame, posts] : postsByFrame) {
+        if (std::none_of(posts.begin(), posts.end(), [](const Member* p) { return p->selected; })) continue;
+        const auto manifest = manifests.find(frame);
+        const json sway = manifest != manifests.end() && manifest->second.is_object()
+                              ? manifest->second.value("inputs", json::object()).value("roof_sway", json::object())
+                              : json::object();
+        const bool route = sway.is_object() && sway.value("route", json()) == "notice691_3";
+        const auto& held = swayByFrame[frame];
+        std::vector<std::string> ids, over, ok;
+        json points = json::array();
+        int nuki = 0, braces = 0;
+        for (const auto* s : held) (s->role == "roof_nuki" ? nuki : braces)++;
+        for (const auto* p : posts) {
+          ids.push_back(p->object->id);
+          const double h = std::abs(p->b.Z() - p->a.Z());
+          if (h <= 600 + 1e-6) continue;
+          over.push_back(p->object->id);
+          const bool has = std::any_of(held.begin(), held.end(), [&](const Member* s) { return meets(*p, *s); });
+          if (!route) continue;
+          if (has) {
+            ok.push_back(p->object->id);
+            continue;
+          }
+          emit("SWAY-01", {p->object->id}, "fail", "sway_missing_over_600",
+               "小屋束の横架材の間 " + std::to_string(std::llround(h)) + " mm（600 mm を超える）に、桁行方向の小屋貫・桁行筋かいが取り付いていません"
+               "（平28国交告691号 第三号ホ）。直し方：架構の入力 roof_sway {members: nuki}（小屋貫 27×105）か {members: brace}（桁行筋かい 15×90、"
+               "端部 N50 二本以上）で作り直す（generate_frame のプレビュー→適用）。同じ母屋・棟木の下に並ぶ束が無い束（隅木・谷木の下など）は"
+               "作り直しでは入らないので、振れ止めを手で入れるか、構造計算（令46条3項ただし書）で確かめます",
+               {{"post_height_mm", std::round(h)}, {"point", point(p->a)}, {"route", "notice691_3"}},
+               {{"limit_mm", 600},
+                {"law", "平28国交告691号 第三号ホ（令和5年国交告第229号）"},
+                {"fix", {{"command", "generate_frame"}, {"inputs", {{"roof_sway", {{"members", "nuki"}, {"route", "notice691_3"}}}}}}},
+                {"source", swaySource}});
+        }
+        if (route) {
+          if (over.size() == ok.size())
+            emit("SWAY-01", over.empty() ? ids : ok, "pass", "sway_over_600_held",
+                 over.empty() ? "小屋束の横架材の間はどれも 600 mm 以下です（平28国交告691号 第三号ホの小屋貫・桁行筋かいは要らない）"
+                              : "600 mm を超える小屋束 " + std::to_string(over.size()) + " 本のどれにも、小屋貫・桁行筋かいが取り付いています（平28国交告691号 第三号ホ）",
+                 {{"posts", posts.size()}, {"over_600", over.size()}, {"nuki", nuki}, {"braces", braces}, {"route", "notice691_3"}},
+                 {{"limit_mm", 600}, {"law", "平28国交告691号 第三号ホ（令和5年国交告第229号）"}, {"source", swaySource}});
+          continue;
+        }
+        // Not the 第三号 route: 令46条3項 alone (no size, no 600 mm): show the 振れ止め on the drawings.
+        emit("SWAY-01", ids, "not_evaluated", "sway_show_on_drawing",
+             "小屋組の振れ止めを図に示します（令46条3項「小屋組には振れ止めを設けなければならない」。寸法・間隔の決まりは無いので要確認。"
+             "小屋束 " + std::to_string(posts.size()) + " 本、うち横架材の間が 600 mm を超える物 " + std::to_string(over.size()) + " 本。" +
+                 (nuki + braces > 0 ? "架構に小屋貫 " + std::to_string(nuki) + " 本・桁行筋かい " + std::to_string(braces) + " 本があります（小屋伏図・軸組図に出ます）"
+                                    : "架構に振れ止めの材はありません（roof_sway で小屋貫・桁行筋かいを作れます）") +
+                 "。平28国交告691号 第三号の小屋ばり組と決めた時だけ 600 mm の行で判定します（roof_sway.route）",
+             {{"posts", posts.size()}, {"over_600", over.size()}, {"nuki", nuki}, {"braces", braces}},
+             {{"law", "令46条3項（小屋組には振れ止めを設ける。寸法の決まりは無い）"}, {"source", swaySource}});
       }
     }
     bool complete = true;

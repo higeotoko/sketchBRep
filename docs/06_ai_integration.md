@@ -246,6 +246,8 @@ DWG は GUI から ODA File Converter で変換する。
 `check_frame {system:"timber", frame?, rules?, pair_budget?}` は読み取り専用。
 4段階の結果、対象ID、理由コード、測定値と単位、必要値と出典、検査器の版、検査時のrevisionを返す。
 例：`{"command":"check_frame","args":{"rules":["MOD-01","TMB-01"]}}`。
+
+小屋組の振れ止め（[sway1](lanes/sway1.md)）：`generate_frame` の `roof_sway {members: none|nuki|brace, when: over600|all, route: null|notice691_3}` で、母屋・棟木の下に並ぶ小屋束の間に小屋貫（`roof_nuki` 27×105）か桁行筋かい（`roof_sway_brace` 15×90、端部 N50×2）を作る（結果の `roof_sway`：made・lines・skipped・not_reached）。`check_frame` の `SWAY-01`：`route` が `notice691_3`（平28国交告691号 第三号の小屋ばり組と人が決めた）の時だけ、600 mm を超える小屋束に振れ止めが無いのを不合格（`required.fix`）、ほかは「振れ止めを図に示す」の未評価の行（令46条3項、寸法の決まりは無い）。
 未評価を合格と扱わず、結果によって人の編集を止めない。
 詳しい判定範囲・情報不足・接合の扱いは [56_frame_checks_stage3.md](56_frame_checks_stage3.md)。
 
