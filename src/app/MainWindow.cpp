@@ -9701,7 +9701,42 @@ void MainWindow::showOtherLawsDialog() {
     scopeForm->addRow(name, box);
     scopeBoxes.emplace_back(q.key, box);
   }
+  // Lane otherlaw2: the size by 建築基準法 第20条第1項 (read from the outline and the model), and the record of an attached
+  // structural calculation (the route the structure checks read: StructureRoute). Typed from the engineer's book.
+  const doc::StructureRouteState route = doc::structureRoute(modeler_.document());
+  {
+    const auto s = std::find_if(state.scope.begin(), state.scope.end(), [](const auto& x) { return x.key == "structure_scale"; });
+    QString text = s == state.scope.end() ? QString() : QString::fromStdString(s->valueLabel);
+    if (s != state.scope.end() && s->state != "範囲内")
+      text += QStringLiteral(" <span style='color:%1'>（%2）</span>")
+                  .arg(s->state == "入力どおり" ? QStringLiteral("#606060") : QStringLiteral("#d03030"), QString::fromStdString(s->state));
+    auto* scale = new QLabel(text);
+    scale->setObjectName(QStringLiteral("otherLawsScale"));
+    scale->setWordWrap(true);
+    if (route.reference()) scale->setToolTip(QString::fromStdString(route.sentence()));
+    scopeForm->addRow(tr("規模（建築基準法 第20条第1項）"), scale);
+  }
   layout->addWidget(scopeBox);
+  auto* calcBox = new QGroupBox(tr("添付する構造計算書（許容応力度計算など）：構造設計者の書類から写します"));
+  auto* calcForm = new QFormLayout(calcBox);
+  auto* calcTitle = new QLineEdit(QString::fromStdString(route.calculation.title));
+  calcTitle->setObjectName(QStringLiteral("otherLawsCalcTitle"));
+  calcTitle->setPlaceholderText(tr("構造計算書の名前・番号"));
+  auto* calcBy = new QLineEdit(QString::fromStdString(route.calculation.by));
+  calcBy->setObjectName(QStringLiteral("otherLawsCalcBy"));
+  calcBy->setPlaceholderText(tr("作成者（構造設計者の氏名・資格・登録番号）"));
+  auto* calcDate = new QLineEdit(QString::fromStdString(route.calculation.date));
+  calcDate->setObjectName(QStringLiteral("otherLawsCalcDate"));
+  calcDate->setPlaceholderText(tr("日付"));
+  for (QLineEdit* e : {calcTitle, calcBy, calcDate}) e->setMaxLength(100);
+  calcForm->addRow(tr("名前・番号"), calcTitle);
+  calcForm->addRow(tr("作成者"), calcBy);
+  calcForm->addRow(tr("日付"), calcDate);
+  auto* calcNote = new QLabel(tr("入れると、壁量・四分割・N値・柱の小径・横架材の照合は「構造計算書による（入力どおり）」の参考になります。"
+                                 "アプリは計算書の中身を照らしません。名前・番号と作成者の両方を入れます（空にすると記録を外します）。"));
+  calcNote->setWordWrap(true);
+  calcForm->addRow(calcNote);
+  layout->addWidget(calcBox);
   auto* note = new QLabel(tr("確認申請の外で要る申請・届出を、設計者が記録する一覧です。アプリは要るかどうかを判定しません。"
                              "★は建築基準関係規定（建築基準法施行令 第9条）：未入力の間は、提出用の図面一式の表「その他の申請・届出」"
                              "（計画概要の次）に「未入力」と出て、図面一式は未完のままです。答えた物もその表に出ます（★でない物の「該当なし」は出しません）。"));
@@ -9772,7 +9807,12 @@ void MainWindow::showOtherLawsDialog() {
       scope[key] = value;
     }
   }
-  const nlohmann::json patch = {{"apps", apps}, {"scope", scope}};
+  nlohmann::json patch = {{"apps", apps}, {"scope", scope}};
+  {
+    const std::string t = calcTitle->text().trimmed().toStdString(), b = calcBy->text().trimmed().toStdString(),
+                      d = calcDate->text().trimmed().toStdString();
+    patch["structure_calc"] = t.empty() && b.empty() && d.empty() ? nlohmann::json() : nlohmann::json{{"title", t}, {"by", b}, {"date", d}};
+  }
   // Nothing changed: no undo step.
   std::string record;
   std::map<std::string, std::string> outline;

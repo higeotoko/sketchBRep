@@ -7262,7 +7262,14 @@ const std::vector<CommandDef>& commands() {
        "method (timber_frame / other), city_planning (the outline's 区域区分), farmland (no / yes), hazard (none / sediment / "
        "disaster / both). Returns 'apps' rows, 'scope' rows with their state (範囲内 / 判定の範囲外 / 未回答 / 記録が要る / "
        "入力どおり) and 'verdict' (範囲内 / 判定の範囲外 / 未回答). 判定の範囲外 is never a pass: the app's checks do not "
-       "cover the building (only 新築・一戸建ての住宅・木造軸組).",
+       "cover the building (only 新築・一戸建ての住宅・木造軸組). Lane otherlaw2: the scope also has structure_scale "
+       "(建築基準法 第20条第1項: 木造で地上 3 階以上・延べ 300 m² 超 (第三号) or 地上 4 階以上・高さ 16 m 超 (第二号) needs "
+       "an allowable-stress calculation: 判定の範囲外, the structure checks 壁量・四分割・N値・柱の小径・横架材 say 参考 only). "
+       "set {\"structure_calc\": {title, by, date} | null}: the record of an attached structural calculation — title (its "
+       "name / number), by (the structural designer and their registration), date — both title and by, copied from the "
+       "engineer's book: never type them for the user. Given, the route is calculation_attached: the structure rows say "
+       "構造計算書による（入力どおり）. Returns 'structure_route' {route: wall_quantity / calculation_attached (later "
+       "app_allowable_stress), needs_calculation, clause, reasons, measured, calculation, text}.",
        SCHEMA({"type": "object", "properties": {"set": {"type": "object"}}}),
        [](doc::Modeler& m, const json& a) {
          if (a.contains("set")) must(m.setOtherLaws(a.at("set").dump()));
@@ -7275,7 +7282,12 @@ const std::vector<CommandDef>& commands() {
          for (const auto& q : s.scope)
            scope.push_back({{"key", q.key}, {"label", q.label}, {"value", q.value}, {"value_label", q.valueLabel},
                             {"from", q.from}, {"state", q.state}, {"basis", q.basis}});
-         return json{{"apps", apps}, {"scope", scope}, {"verdict", s.verdict},
+         const doc::StructureRouteState route = doc::structureRoute(m.document());
+         const json structureRoute = {
+             {"route", route.routeKey()}, {"needs_calculation", route.needsCalculation}, {"clause", route.clause},
+             {"reasons", route.reasons}, {"measured", route.measured}, {"state", route.rowState()}, {"text", route.sentence()},
+             {"calculation", {{"title", route.calculation.title}, {"by", route.calculation.by}, {"date", route.calculation.date}}}};
+         return json{{"apps", apps}, {"scope", scope}, {"verdict", s.verdict}, {"structure_route", structureRoute},
                      {"unanswered_standard_related", s.unansweredStandard}, {"source", doc::kOtherLawsCitation}};
        }},
       {"set_project_outline",

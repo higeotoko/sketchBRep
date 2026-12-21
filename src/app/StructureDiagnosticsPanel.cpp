@@ -34,6 +34,7 @@ QString verdict(const std::string& s) {
   if (s == "interference") return QStringLiteral("食い込み");
   if (s == "partial") return QStringLiteral("一部だけ");
   if (s == "ambiguous") return QStringLiteral("候補が複数");
+  if (s == "reference") return QStringLiteral("参考（判定しない）");  // lane otherlaw2: off the 壁量の道
   return QStringLiteral("未評価");
 }
 // The edges of a box only: a marker outline, not a shaded block over the model.
@@ -45,6 +46,7 @@ TopoDS_Shape outline(const gp_Pnt& lo, const gp_Pnt& hi) {
 Quantity_Color rgb(double r, double g, double b) { return Quantity_Color(r, g, b, Quantity_TOC_RGB); }
 Quantity_Color tone(const std::string& status) {
   if (status == "pass") return rgb(.16, .66, .32);
+  if (status == "reference") return rgb(.55, .55, .55);  // lane otherlaw2: 参考 (neither green nor red)
   if (status == "fail" || status == "missing" || status == "interference") return rgb(.90, .20, .16);
   return rgb(.96, .64, .10);
 }
