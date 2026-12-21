@@ -66,4 +66,9 @@
 
 ## 6. コア全件・golden
 
-（全件の結果の後に書く）
+- コア全件（3 つに分けて流した。最後の build＝d587e70e のコード）：2,018 本のうち、通過 1,996・飛ばし 21・失敗 1。
+  - 落ちたのは `GoldenSheets.TheDrawingSetSaysWhatItSaidBefore` だけ（予定どおり）。
+  - 1 回目の全件で `HDraw.TextHeightsAreChosenAndTheLevelsAreWrittenOnShoulders` が落ちた（§4）。直して作り直し、全件を流し直したのが上の数。
+- **golden で変わる紙**（4 枚。tests/data/golden_sheets.json は commit していない）：A-07 南立面図、A-08 東立面図、A-09 北立面図、A-10 西立面図。高さの字の置き場が右の列に移り、引出線（line/text 4 本）が無くなった。値は変わらない。
+- 例題の数（§4 の表）は、最後の build でもう一度流して同じだった。
+- **時間**：20:00 までにコードを push した（d587e70e、18:33）。全件の結果は、PC が 2 時間ほど止まっていたので 21:12 に出た。この記録の追記はその後。
