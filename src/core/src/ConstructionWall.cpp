@@ -6,6 +6,8 @@
 #include "sbr/PanelWalls.h"     // lane facepanel (M-7): the 面材 against the notice's row
 #include "sbr/ConstructionAssist.h"  // lane persona3a (K-04): the model's 見付面積
 #include "sbr/doc/Schedules.h"       // lane persona3a (K-04): the model's floor areas
+#include "sbr/doc/Porch.h"           // lane lw1: the porches (住宅性能表示の床面積, an option)
+#include <Bnd_Box.hxx>
 
 #include <algorithm>
 #include <array>
@@ -542,7 +544,15 @@ std::string normalizeWallInputs(const std::string& input) {
   json in = json::parse(input);
   keys(in, {"schema_version", "frame", "height_m", "co_designated", "wind_coefficient_cm_m2", "input_basis",
             "floors", "walls", "table_snapshot", "semi_brittle_checked", "semi_brittle_basis", "ratio_rounding", "column_size",
-            "eccentricity"});
+            "eccentricity", "lw_options"});
+  // Lane lw1: where the law leaves a choice, the ways a person may tick that are not the law (法ではない（安全側の選び方）).
+  if (in.contains("lw_options")) {
+    const auto& o = in.at("lw_options");
+    require(o.is_object(), "lw_options は {round_up, performance_area, snow}（どれも true / false）です");
+    keys(o, {"round_up", "performance_area", "snow"});
+    for (const auto* k : {"round_up", "performance_area", "snow"})
+      require(!o.contains(k) || o.at(k).is_boolean(), std::string("lw_options.") + k + " は true / false です");
+  }
   // Lane wallrates: 告示1100号 第四 ただし書き: the 偏心率 the person's structural calculation (令第82条の6第2号ロ) found.
   if (in.contains("eccentricity")) {
     const auto& e = in.at("eccentricity");
@@ -619,7 +629,19 @@ std::string normalizeWallInputs(const std::string& input) {
   require(in.at("floors").is_array() && in.at("floors").size() <= 2, "床の指定は1〜2階が対象です");
   for (const auto& f : in.at("floors")) {
     keys(f, {"id", "name", "area_m2", "weight_kn", "wind_x_m2", "wind_y_m2", "walls_complete", "plan", "side_areas_m2",
-             "lean_to_cm_m2", "lean_to_weight_kn", "lean_to_area_m2", "lw_cm_m2", "lw_source", "wd_n_m2", "wd_source"});
+             "lean_to_cm_m2", "lean_to_weight_kn", "lean_to_area_m2", "lw_cm_m2", "lw_source", "wd_n_m2", "wd_source",
+             "extra_kn", "extra_source", "snow_kn", "snow_source", "performance_extra_m2", "performance_extra_source"});
+    // Lane lw1: what the model's loads do not have (その他の荷重 kN: 横架材・断熱材・設備など; 積雪荷重 kN when the option is
+    // ticked; the 品確法 area's overhang m2 when that option is ticked), each with where it is from.
+    for (const auto& [value, source] : {std::pair<const char*, const char*>{"extra_kn", "extra_source"}, {"snow_kn", "snow_source"},
+                                        {"performance_extra_m2", "performance_extra_source"}}) {
+      if (number(f, value, true))
+        require(f.contains(source) && f.at(source).is_string() && !f.at(source).get<std::string>().empty(),
+                std::string(value) + " を入れる時は、その出典（" + source + "）が必要です");
+      else
+        require(!f.contains(source) || f.at(source).is_null() || (f.at(source).is_string() && f.at(source).get<std::string>().empty()),
+                std::string(source) + " は " + value + " と一緒に入れます");
+    }
     // Lane hfinish (docs/438): the storey's Wd (N/m², 告示1349号 第一 the 柱の小径's 「当該階が負担する単位面積当たりの固定
     // 荷重と積載荷重の和」) given as it is, with where it is from, as Lw is: used instead of weight_kn ÷ area_m2.
     if (number(f, "wd_n_m2")) {
@@ -1173,6 +1195,89 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
         atticOf[static_cast<std::size_t>(k)] += share.a;
         atticWords[static_cast<std::size_t>(k)] += (atticWords[static_cast<std::size_t>(k)].empty() ? "" : "／") + share.basis;
       }
+    // Lane lw1 (docs/lanes/lw1.md): Σwi of 告示1100号 第三 第1項第一号 (令和7年国交告第215号) from the model's parts
+    // (sbr/doc/Loads.h seismicStoreyLoads, the rows of 令第84条 and 令第85条 (は)), each storey's own weight w plus the
+    // storeys above it. The person's values win where they are given: lw_cm_m2 (Lw itself), weight_kn (Σwi). The floor
+    // area Afi is area_m2 when given, else the model's 法の床面積 of the storey; the 小屋裏面積 is added as before.
+    const json lwOptions = in.value("lw_options", json::object());
+    const bool roundUp = lwOptions.value("round_up", false), performanceArea = lwOptions.value("performance_area", false),
+               snowOption = lwOptions.value("snow", false);
+    std::vector<double> modelAreaOf(floors.size(), -1.0), voidOf(floors.size(), 0.0);
+    std::vector<std::optional<double>> ownOf(floors.size()), sumOf(floors.size());  // the model's w and Σw (kN)
+    std::vector<json> ownParts(floors.size(), json::array()), ownMissing(floors.size(), json::array());
+    json modelLoads;
+    {
+      const doc::AreaTable areas = doc::areaTable(d);
+      std::vector<const doc::AreaRow*> storeys;
+      for (const doc::AreaRow& r : areas.rows)
+        if (r.enclosedKnown && r.legalKnown && !r.level.empty() && !r.basement) storeys.push_back(&r);
+      std::vector<doc::SeismicStorey> seismic;
+      bool matched = true;
+      for (std::size_t i = 0; i < floors.size(); ++i) {
+        const json& f = floors[i];
+        const std::string id = f.at("id").is_string() ? f.at("id").get<std::string>() : f.at("id").dump();
+        const std::string name = f.value("name", id);
+        const doc::AreaRow* storey = nullptr;
+        for (const doc::AreaRow* r : storeys)
+          if (r->level == name) storey = r;
+        // By order when the names differ: the lowest storeys (a 小屋裏物置 floored with a slab reads as one more level, on top).
+        if (!storey && storeys.size() >= floors.size()) storey = storeys[i];
+        if (!storey) {
+          matched = false;
+          continue;
+        }
+        modelAreaOf[i] = std::round(storey->legalFloor / 1e4) / 100;
+        voidOf[i] = storey->voidArea / 1e6;
+        const double area = number(f, "area_m2") ? f.at("area_m2").get<double>() : modelAreaOf[i];
+        seismic.push_back({id, name, storey->elevation, area});
+      }
+      if (matched && !floors.empty()) {
+        modelLoads = json::parse(doc::seismicStoreyLoads(d, seismic));
+        const auto& list = modelLoads.at("storeys");
+        for (std::size_t i = 0; i < floors.size(); ++i) {
+          const json& m = list.at(i);
+          ownParts[i] = m.at("parts");
+          ownMissing[i] = m.at("missing");
+          const json& f = floors[i];
+          if (number(f, "extra_kn", true))
+            ownParts[i].push_back({{"part", "その他"}, {"name", "その他の荷重（入力の値）"}, {"kn", f.at("extra_kn").get<double>()},
+                                   {"basis", "入力の値 extra_kn。出典：" + f.at("extra_source").get<std::string>()}});
+          if (snowOption) {
+            if (number(f, "snow_kn", true))
+              ownParts[i].push_back({{"part", "積雪"}, {"name", "積雪荷重（入力の値・法ではない（安全側の選び方））"}, {"kn", f.at("snow_kn").get<double>()},
+                                     {"basis", "入力の値 snow_kn。出典：" + f.at("snow_source").get<std::string>()}});
+            else
+              ownMissing[i].push_back("積雪荷重を足す選び方にしたので、この階の積雪荷重 kN と出典（snow_kn・snow_source）が要ります");
+          }
+          if (!ownMissing[i].empty()) continue;
+          double w = m.at("w_kn").get<double>();
+          if (number(f, "extra_kn", true)) w += f.at("extra_kn").get<double>();
+          if (snowOption) w += f.at("snow_kn").get<double>();
+          ownOf[i] = w;
+        }
+        for (std::size_t i = floors.size(); i-- > 0;) {
+          if (!ownOf[i] || (i + 1 < floors.size() && !sumOf[i + 1])) continue;
+          sumOf[i] = *ownOf[i] + (i + 1 < floors.size() ? *sumOf[i + 1] : 0.0);
+        }
+      }
+    }
+    // The Σw each storey uses (the person's weight_kn first) and where it is from.
+    std::vector<std::optional<double>> weightOf(floors.size());
+    std::vector<std::string> weightFrom(floors.size());
+    for (std::size_t i = 0; i < floors.size(); ++i) {
+      if (number(floors[i], "weight_kn")) {
+        weightOf[i] = floors[i].at("weight_kn").get<double>();
+        weightFrom[i] = "given";
+      } else if (sumOf[i]) {
+        weightOf[i] = *sumOf[i];
+        weightFrom[i] = "model";
+      }
+    }
+    const auto kn = [](double v) {
+      char t[32];
+      std::snprintf(t, sizeof t, "%.1f", v);
+      return std::string(t);
+    };
     for (std::size_t i = 0; i < floors.size(); ++i) {
       const auto& f = floors[i];
       for (const auto* direction : {"X", "Y"}) {
@@ -1204,14 +1309,73 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
         else {
           const auto eq = table.value("earthquake", json());
           const auto wind = table.value("wind", json());
-          const bool eqInputs = number(f, "area_m2") && number(f, "weight_kn") && !floors.empty() &&
-                                number(floors[0], "weight_kn") && number(in, "height_m") &&
-                                in.contains("co_designated") && in.at("co_designated").is_boolean();
-          bool loadOrder = true;
-          for (std::size_t k = 1; k < floors.size(); ++k)
-            if (!number(floors[k - 1], "weight_kn") || !number(floors[k], "weight_kn") ||
-                floors[k - 1].at("weight_kn").get<double>() < floors[k].at("weight_kn").get<double>())
-              loadOrder = false;
+          // Lane lw1: the model's Σwi and Lw (shown even where the person's value is used, to compare).
+          const double areaUsed = number(f, "area_m2") ? f.at("area_m2").get<double>() : modelAreaOf[i];
+          json modelWeight = {{"own_parts", ownParts[i]}, {"missing", ownMissing[i]},
+                              {"own_kn", ownOf[i] ? json(*ownOf[i]) : json(nullptr)}, {"sum_kn", sumOf[i] ? json(*sumOf[i]) : json(nullptr)}};
+          if (!modelLoads.is_null()) {
+            modelWeight["reading"] = modelLoads.at("reading");
+            modelWeight["not_included"] = modelLoads.at("not_included");
+            modelWeight["how"] = modelLoads.at("how");
+          } else {
+            modelWeight["missing"].push_back("壁量の階（名前・数）がモデルの階（レベル）と対応しません：モデルの荷重から Σwi を出せません");
+          }
+          for (std::size_t k = i + 1; k < floors.size(); ++k)
+            if (!ownOf[k]) modelWeight["missing"].push_back(floors[k].value("name", std::string("上の階")) + " の重さが出ないので、この階の Σwi も出ません");
+          row["seismic_weight"] = modelWeight;
+          // The formula of 告示1100号 第三 with a Σw (route: given | model) -> {lw, ai, alpha, period, co, lines}.
+          const auto formula = [&](const std::vector<std::optional<double>>& weights, std::vector<std::string>& why) -> std::optional<json> {
+            if (!number(in, "height_m")) why.push_back("建物の高さ h（height_m。T = h(0.02+0.01α) に使います）が入っていません");
+            if (!in.contains("co_designated") || !in.at("co_designated").is_boolean())
+              why.push_back("区域の確認（C0：令第88条第2項の区域か。co_designated）が入っていません");
+            if (areaUsed <= 0) why.push_back("床面積 Afi（area_m2。モデルの階からも出ません）");
+            if (!weights[i]) why.push_back("Σwi（その階から上の重さ）が出ていません");
+            else if (!weights[0])
+              why.push_back("αi の分母になる " + floors[0].value("name", std::string("1階")) +
+                            " の Σw（地上部分の全体の重さ）が出ていません（昭和55年建設省告示第1793号 第三。下の階の足りない物を入れます）");
+            for (std::size_t k = 1; k < floors.size(); ++k)
+              if (weights[k] && weights[k - 1] && *weights[k - 1] < *weights[k]) why.push_back("荷重の大小関係が不正です（下の階の Σwi が上の階より小さい）");
+            if (!why.empty()) return std::nullopt;
+            const double alpha = *weights[i] / *weights[0];
+            const double h = in.at("height_m").get<double>();
+            const double period = eq.at("period_per_height_m").get<double>() * h;
+            const double ai = 1 + (1 / std::sqrt(alpha) - alpha) * 2 * period / (1 + 3 * period);
+            const double co = eq.at(in.at("co_designated").get<bool>() ? "co_designated" : "co_normal");
+            const double af = areaUsed + atticOf[i];
+            double lw = ai * co * *weights[i] / (eq.at("denominator_cm").get<double>() * af);
+            const double raw = lw;
+            if (roundUp) lw = std::ceil(lw - 1e-9);
+            char line[512];
+            json lines = json::array();
+            std::snprintf(line, sizeof line, "αi = Σwi / Σw1 = %.1f / %.1f = %.3f（昭和55年建設省告示第1793号 第三）", *weights[i], *weights[0], alpha);
+            lines.push_back(line);
+            std::snprintf(line, sizeof line, "T = h(0.02 + 0.01α) = %.3f × 0.03 = %.3f 秒（同告示 第二。α = 1：柱・はりの大部分が木造）", h, period);
+            lines.push_back(line);
+            std::snprintf(line, sizeof line, "Ai = 1 + (1/√αi − αi) × 2T/(1 + 3T) = %.3f", ai);
+            lines.push_back(line);
+            std::snprintf(line, sizeof line, "C0 = %.1f（令第88条第2項%s）", co, in.at("co_designated").get<bool>() ? "ただし書の区域" : "");
+            lines.push_back(line);
+            std::snprintf(line, sizeof line, "Afi = %.2f m²%s", af, atticOf[i] > 0 ? "（床面積＋小屋裏面積、告示1100号 第三 第2項）" : number(f, "area_m2") ? "（入力の値 area_m2）" : "（モデルの法の床面積）");
+            lines.push_back(line);
+            std::snprintf(line, sizeof line, "Lw = Ai·C0·Σwi / (0.0196·Afi) = %.3f × %.1f × %.1f / (0.0196 × %.2f) = %.2f cm/m²%s", ai, co, *weights[i], af, raw,
+                          roundUp ? "（法ではない（安全側の選び方）：1 cm/m² 単位に切り上げ）" : "（端数は丸めない：告示に丸めの決まりは無い）");
+            lines.push_back(line);
+            return json{{"lw", lw}, {"lw_unrounded", raw}, {"ai", ai}, {"alpha", alpha}, {"period", period}, {"co", co}, {"af", af}, {"lines", lines}};
+          };
+          // The model's own value (always worked out, for comparison).
+          std::vector<std::string> modelWhy;
+          std::vector<std::optional<double>> modelWeights(floors.size());
+          for (std::size_t k = 0; k < floors.size(); ++k) modelWeights[k] = sumOf[k];
+          if (!eq.is_null()) {
+            if (const auto m = formula(modelWeights, modelWhy)) {
+              row["lw_model"] = {{"status", "ok"}, {"lw_cm_m2", m->at("lw")}, {"sum_kn", *sumOf[i]}, {"ai", m->at("ai")}, {"lines", m->at("lines")}};
+            } else {
+              json missing = row["seismic_weight"]["missing"];
+              for (const auto& w : modelWhy)
+                if (w.find("Σwi") == std::string::npos) missing.push_back(w);
+              row["lw_model"] = {{"status", "not_evaluated"}, {"lw_cm_m2", nullptr}, {"missing", missing}};
+            }
+          }
           if (eq.is_null())
             reason("必要壁量の地震係数表がありません");
           else if (number(f, "lw_cm_m2")) {
@@ -1224,6 +1388,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
               row["earthquake_cm_m2"] = lw;
               row["earthquake_m"] = lw * area / 100;
               row["lw_given"] = true;
+              row["lw_route"] = "given_lw";
               row["lw_source"] = f.at("lw_source");
               row["lw_basis"] = "階の床面積に乗ずる数値 Lw は入力した人の値（" + json(lw).dump() + " cm/m²。出典：" +
                                 f.at("lw_source").get<std::string>() +
@@ -1234,26 +1399,78 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
                                      atticWords[i];
               }
             }
-          } else if (!eqInputs || !loadOrder)
-            reason("床面積・累積荷重・高さ・C0区域指定が不足または荷重の大小関係が不正です");
-          else {
-            const double alpha = f.at("weight_kn").get<double>() / floors[0].at("weight_kn").get<double>();
-            const double period =
-                eq.at("period_per_height_m").get<double>() * in.at("height_m").get<double>();
-            const double ai = 1 + (1 / std::sqrt(alpha) - alpha) * 2 * period / (1 + 3 * period);
-            const double co = eq.at(in.at("co_designated").get<bool>() ? "co_designated" : "co_normal");
-            const double area = f.at("area_m2").get<double>() + atticOf[i];  // lane rebarloft: 床面積＋小屋裏面積
-            const double coefficient =
-                ai * co * f.at("weight_kn").get<double>() /
-                (eq.at("denominator_cm").get<double>() * area);
-            row["ai"] = ai;
-            row["co"] = co;
-            row["earthquake_cm_m2"] = coefficient;
-            row["earthquake_m"] = coefficient * area / 100;
-            if (atticOf[i] > 0) {
-              row["attic_m2"] = atticOf[i];
-              row["attic_basis"] = "床面積 " + json(f.at("area_m2").get<double>()).dump() + "m² に小屋裏面積を加えた面積（告示1100号 第三 第1項一号・第2項）：" +
-                                   atticWords[i];
+          } else {
+            std::vector<std::string> why;
+            if (const auto m = formula(weightOf, why)) {
+              const double lw = m->at("lw").get<double>();
+              double multiplied = m->at("af").get<double>();
+              std::string areaNote;
+              // 法ではない（安全側の選び方）: the 品確法 area of the 審査マニュアル 2025 p.86 (参考): the 1st storey with its porches, the
+              // overhang and 0.4 of the balconies, an upper storey with its 吹抜け. Lw stays that of the 法の床面積.
+              if (performanceArea) {
+                double plus = 0;
+                std::string what;
+                if (i == 0) {
+                  const json porches = json::parse(doc::porchesJson(d), nullptr, false);
+                  double porch = 0;
+                  if (porches.is_object())
+                    for (const auto& p : porches.value("porches", json::array()))
+                      if (p.value("width", 0.0) > 0 && p.value("depth", 0.0) > 0) porch += p.value("width", 0.0) * p.value("depth", 0.0) / 1e6;
+                  double balcony = 0;
+                  for (const auto& o : d.objects())
+                    if (const auto k = o.attributes.find("kind"); k != o.attributes.end() && k->second == "balcony" && !o.shape.IsNull()) {
+                      const Bnd_Box b = d.worldBounds(o);
+                      if (b.IsVoid()) continue;
+                      double x0, y0, z0, x1, y1, z1;
+                      b.Get(x0, y0, z0, x1, y1, z1);
+                      balcony += (x1 - x0) * (y1 - y0) / 1e6;
+                    }
+                  plus += porch + 0.4 * balcony;
+                  what = "ポーチ " + kn(porch) + "㎡ ＋ バルコニー " + kn(balcony) + "㎡ × 0.4";
+                } else {
+                  plus += voidOf[i];
+                  what = "吹抜け " + kn(voidOf[i]) + "㎡";
+                }
+                if (number(f, "performance_extra_m2", true)) {
+                  plus += f.at("performance_extra_m2").get<double>();
+                  what += " ＋ 入力の面積 " + kn(f.at("performance_extra_m2").get<double>()) + "㎡（出典：" + f.at("performance_extra_source").get<std::string>() + "）";
+                } else if (i == 0) {
+                  what += "（オーバーハングはモデルから数えていません：入れる時は performance_extra_m2）";
+                }
+                multiplied += plus;
+                areaNote = "法ではない（安全側の選び方）：必要壁量に掛ける面積に、住宅性能表示の床面積の足し分（審査マニュアル 2025 p.86 の参考、法ではない）を足しました：" + what;
+              }
+              row["ai"] = m->at("ai");
+              row["co"] = m->at("co");
+              row["earthquake_cm_m2"] = lw;
+              row["earthquake_m"] = lw * multiplied / 100;
+              row["lw_route"] = weightFrom[i] == "given" ? "given_weight" : "model";
+              json lines = json::array();
+              if (weightFrom[i] == "given")
+                lines.push_back("Σwi = " + kn(*weightOf[i]) + " kN（入力の値 weight_kn。人の値が先。モデルの荷重からは " +
+                                (sumOf[i] ? kn(*sumOf[i]) + " kN" : std::string("出ていません")) + "）");
+              else {
+                std::string sum;
+                for (const auto& p : ownParts[i])
+                  if (p.value("kn", 0.0) > 0) sum += (sum.empty() ? "" : " ＋ ") + p.value("part", std::string()) + " " + kn(p.value("kn", 0.0));
+                lines.push_back("この階の重さ w = " + sum + " ＝ " + kn(*ownOf[i]) + " kN（令第84条・第85条（は）の行 × モデルの面積）");
+                lines.push_back("Σwi = " + kn(*sumOf[i]) + " kN（この階から上の w の和。告示1100号 第三「当該階が地震時に負担する固定荷重と積載荷重の和」）");
+              }
+              for (const auto& l : m->at("lines")) lines.push_back(l);
+              if (!areaNote.empty()) lines.push_back(areaNote);
+              row["lw_lines"] = lines;
+              std::string text;
+              for (const auto& l : lines) text += (text.empty() ? "" : "\n") + l.get<std::string>();
+              row["lw_basis"] = text;
+              if (atticOf[i] > 0) {
+                row["attic_m2"] = atticOf[i];
+                row["attic_basis"] = "床面積 " + kn(areaUsed) + "m² に小屋裏面積を加えた面積（告示1100号 第三 第1項一号・第2項）：" + atticWords[i];
+              }
+            } else {
+              row["lw_route"] = "none";
+              for (const auto& w : why) row["reasons"].push_back("Lw が出ません：" + w);
+              if (!weightOf[i])
+                for (const auto& m : row["seismic_weight"]["missing"]) row["reasons"].push_back("モデルの荷重に足りない物：" + m.get<std::string>());
             }
           }
           const char* windKey = direction == std::string("X") ? "wind_x_m2" : "wind_y_m2";

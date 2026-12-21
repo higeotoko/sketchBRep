@@ -1799,7 +1799,11 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
     const std::string details = "存在壁量 " + metres(row.value("existing_m", nlohmann::json())) + "　必要壁量 " +
                                 metres(row.value("required_m", nlohmann::json())) + reasons(row) +
                                 // lane gridframe: Lw given as it is (the person's value, its source)
-                                (row.value("lw_given", false) ? "\n" + row.value("lw_basis", std::string()) : std::string());
+                                (row.value("lw_given", false) ? "\n" + row.value("lw_basis", std::string()) : std::string()) +
+                                // lane lw1: Lw from the formula (the model's Σwi or the person's): its lines
+                                (row.value("lw_route", std::string()) == "model" || row.value("lw_route", std::string()) == "given_weight"
+                                     ? "\n" + row.value("lw_basis", std::string())
+                                     : std::string());
     const std::string name = row.value("name", floor);  // the storey's name for people (floor: its id)
     // Lane persona3a (K-04): the inputs differ from the model (the house changed after they were given): looked at.
     std::string stale;
@@ -8129,6 +8133,14 @@ draw::Table scheduleTable(const Document& document, int which) {
         // Lane gridframe: Lw given as it is (the person's value and its source), said under the table once per storey.
         if (row.value("lw_given", false) && direction == "X")
           t.notes.push_back(row.value("name", id) + "：" + row.value("lw_basis", std::string()));
+        // Lane lw1: Lw worked out from the model's loads (令第84条・第85条（は）): Σwi's parts, Ai, Lw, under the table.
+        if (row.value("lw_route", std::string()) == "model" && direction == "X") {
+          t.notes.push_back(row.value("name", id) + "：地震の係数 Lw はモデルの荷重から計算（告示1100号 第三、令和7年国交告第215号）");
+          for (const auto& l : row.value("lw_lines", nlohmann::json::array()))
+            if (l.is_string()) t.notes.push_back("　" + l.get<std::string>());
+        }
+        if (row.value("lw_route", std::string()) == "given_weight" && direction == "X")
+          t.notes.push_back(row.value("name", id) + "：地震の係数 Lw は入力の Σwi（累積荷重 " + num(floor, "weight_kn", 1) + " kN）から告示1100号 第三の式で計算");
       }
     } else if (which == 8) {
       t.title = "耐力壁の一覧";
