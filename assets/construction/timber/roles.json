@@ -401,6 +401,26 @@
       "note": "登り梁の振れ止め（令46条3項）。登り梁が載る桁・棟木・母屋の上で、隣り合う登り梁の間に入れる（docs/lanes/nobori2.md）。符号の頭文字は K（転び止め。梁の B と分ける、docs/lanes/nobori6.md。set_construction_overrides で図面ごとに選べる）。",
       "jointless": true
     },
+    "roof_nuki": {
+      "name": "小屋貫",
+      "mark_prefix": "KN",
+      "default_section": "TIMBER-27x105",
+      "sections": [
+        "TIMBER-27x105"
+      ],
+      "note": "小屋組の振れ止め（令46条3項）。母屋・棟木の下に並ぶ小屋束を桁行方向につなぐ。平28国交告691号 第三号ホ（令和5年国交告第229号）：小屋束に接する横架材の相互間の垂直距離が 600 mm を超える時、厚さ 27・幅 105 以上（docs/lanes/sway1.md）。符号の頭文字 KN は業界で決まった字ではない。",
+      "jointless": true
+    },
+    "roof_sway_brace": {
+      "name": "桁行筋かい",
+      "mark_prefix": "KS",
+      "default_section": "TIMBER-15x90",
+      "sections": [
+        "TIMBER-15x90"
+      ],
+      "note": "小屋組の振れ止め（令46条3項）。母屋・棟木の下の小屋束の面に、桁行方向に斜めに打つ。平28国交告691号 第三号ホ：厚さ 15・幅 90 以上、端部を N50 二本以上で小屋束に打ち付ける（docs/lanes/sway1.md）。符号の頭文字 KS は業界で決まった字ではない。",
+      "jointless": true
+    },
     "lintel": {
       "name": "まぐさ",
       "mark_prefix": "MG",

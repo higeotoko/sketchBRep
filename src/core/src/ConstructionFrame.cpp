@@ -5013,6 +5013,139 @@ struct Plan {
   // 下屋 round the second storey - a 火打梁 at the 桁's top across the corner inside, as the floors' (令46条3項・平28国交告691号
   // 一: 隅角に火打ち材; the same form NOB-03 looks for in a 登り梁 zone, which noboriBraces() makes). The 入隅 gets none,
   // as the floors. A 登り梁 zone keeps its own (noboriBraces). inputs.roof_braces: false leaves them out (told).
+  // Lane sway1 (docs/lanes/sway1.md): the 振れ止め of a 和小屋 (令46条3項「小屋組には振れ止めを設けなければならない」).
+  // inputs.roof_sway: {members: none (default) | nuki | brace, when: over600 (default) | all, route: notice691_3?}.
+  // Along each 母屋・棟木 (the 小屋組's 桁行方向, 平28国交告691号 第三号ホ as amended by 令和5年国交告第229号), between the 小屋束 standing under
+  // it side by side: a 小屋貫 (27×105, through the posts at the middle of their common height) or a 桁行筋かい (15×90, on
+  // the posts' face, from one's foot to the next's head, turning each bay on the other face; its ends N50 × 2 told on it). over600:
+  // only a pair where a post is taller than 600 mm (第三号ホ's 「小屋束に接する横架材の相互間の垂直距離が六百ミリメートルを
+  // 超える場合」, read as the post's own length between them). `route` is the person's word that the 小屋ばり組 is made as
+  // 第三号 (火打ち・板なし): check_frame SWAY-01 then judges the 600 mm; otherwise it asks only to show the 振れ止め.
+  json swayNotes = json::object();
+  void roofSway() {
+    const json spec = inputs.value("roof_sway", json());
+    if (spec.is_null()) return;
+    need(spec.is_object(), "roof_sway must be {members: none|nuki|brace, when: over600|all, route: notice691_3}");
+    for (const auto& [k, v] : spec.items())
+      need(k == "members" || k == "when" || k == "route", "roof_sway: unknown key " + k + " (members・when・route)");
+    const std::string kind = spec.value("members", std::string("none")), when = spec.value("when", std::string("over600"));
+    need(kind == "none" || kind == "nuki" || kind == "brace", "roof_sway.members must be none, nuki (小屋貫) or brace (桁行筋かい)");
+    need(when == "over600" || when == "all", "roof_sway.when must be over600 or all");
+    if (spec.contains("route") && !spec.at("route").is_null())
+      need(spec.at("route") == "notice691_3", "roof_sway.route is notice691_3 (平28国交告691号 第三号の小屋ばり組) or null");
+    swayNotes = {{"members", kind}, {"when", when}, {"route", spec.value("route", json())}, {"made", 0}, {"lines", 0}, {"skipped", json::array()}};
+    if (kind == "none") return;
+    // The posts under each 母屋・棟木: its axis over the post in plan (60 mm), its underside at the post's head (60 mm).
+    std::map<std::string, std::vector<std::size_t>> under;  // the purlin's key -> posts
+    for (std::size_t i = 0; i < pieces.size(); ++i) {
+      const Piece& post = pieces[i];
+      if (!post.hardware.empty() || post.role != "roof_post") continue;
+      const double top = std::max(post.from.Z(), post.to.Z());
+      for (const Piece& b : pieces) {
+        if (!b.hardware.empty() || (b.role != "purlin" && b.role != "ridge")) continue;
+        if (std::abs(b.from.Z() - b.to.Z()) > 1) continue;
+        const gp_Vec along(gp_Pnt(b.from.X(), b.from.Y(), 0), gp_Pnt(b.to.X(), b.to.Y(), 0));
+        const double length = along.Magnitude();
+        if (length < 1) continue;
+        const gp_Vec to(gp_Pnt(b.from.X(), b.from.Y(), 0), gp_Pnt(post.from.X(), post.from.Y(), 0));
+        const double t = to.Dot(along) / length;
+        const double off = (to - along * (t / length)).Magnitude();
+        const double underside = std::min(b.from.Z(), b.to.Z()) - b.section.depth / 2;
+        if (t < -60 || t > length + 60 || off > 60 || std::abs(underside - top) > 60) continue;
+        under[b.key].push_back(i);
+        break;
+      }
+    }
+    const geom::Section nuki = section("roof_nuki"), brace = section("roof_sway_brace");
+    int made = 0, lines = 0;
+    std::set<std::string> reached;  // the posts a 小屋貫・桁行筋かい was made against
+    json skipped = json::array();
+    for (auto& [purlin, posts] : under) {
+      if (posts.size() < 2) continue;
+      const Piece* line = nullptr;
+      for (const Piece& b : pieces)
+        if (b.key == purlin) line = &b;
+      const gp_Vec dir = gp_Vec(gp_Pnt(line->from.X(), line->from.Y(), 0), gp_Pnt(line->to.X(), line->to.Y(), 0)).Normalized();
+      std::sort(posts.begin(), posts.end(), [&](std::size_t a, std::size_t b) {
+        return gp_Vec(line->from, pieces[a].from).Dot(dir) < gp_Vec(line->from, pieces[b].from).Dot(dir);
+      });
+      bool any = false;
+      for (std::size_t n = 0; n + 1 < posts.size(); ++n) {
+        const Piece a = pieces[posts[n]], b = pieces[posts[n + 1]];
+        const double aLow = std::min(a.from.Z(), a.to.Z()), aTop = std::max(a.from.Z(), a.to.Z());
+        const double bLow = std::min(b.from.Z(), b.to.Z()), bTop = std::max(b.from.Z(), b.to.Z());
+        if (when == "over600" && aTop - aLow <= 600 && bTop - bLow <= 600) continue;
+        const double lo = std::max(aLow, bLow), hi = std::min(aTop, bTop);
+        const std::string key = purlin + "/sway/" + std::to_string(n);
+        if (kind == "nuki") {
+          if (hi - lo < nuki.depth + 20) {
+            skipped.push_back(key);
+            continue;
+          }
+          const double z = (lo + hi) / 2;
+          Piece p = a;
+          p.role = "roof_nuki";
+          p.key = key;
+          // face to face between the two posts (the 貫 goes through them: the 貫穴 is not drawn)
+          p.from = gp_Pnt(a.from.X(), a.from.Y(), z).Translated(dir * (a.section.width / 2));
+          p.to = gp_Pnt(b.from.X(), b.from.Y(), z).Translated(-dir * (b.section.width / 2));
+          p.section = nuki;
+          p.catalog = nuki.catalog;
+          p.anchorUp = 0;
+          p.roll = 0;
+          p.attributes["sway"] = "小屋貫（平28国交告691号 第三号ホ：厚さ27・幅105 以上、桁行方向）";
+          add(std::move(p));
+        } else {
+          if (hi - lo < 320) {
+            skipped.push_back(key);
+            continue;
+          }
+          // on the posts' face, from a's foot to b's head; each next bay the other way on the posts' other face (the two
+          // braces meeting at one post do not lie in each other)
+          const bool up = n % 2 == 0;
+          const gp_Vec side = gp_Vec(-dir.Y(), dir.X(), 0) * ((a.section.width / 2 + brace.width / 2) * (up ? 1 : -1));
+          Piece p = a;
+          p.role = "roof_sway_brace";
+          p.key = key;
+          // 60 mm in from the beam under and the purlin over (the brace's square end stays clear of them)
+          p.from = gp_Pnt(a.from.X(), a.from.Y(), up ? lo + 60 : hi - 60).Translated(side);
+          p.to = gp_Pnt(b.from.X(), b.from.Y(), up ? hi - 60 : lo + 60).Translated(side);
+          p.section = brace;
+          p.catalog = brace.catalog;
+          p.anchorUp = 0;
+          p.roll = 0;
+          p.attributes["sway"] = "桁行筋かい（平28国交告691号 第三号ホ：厚さ15・幅90 以上、端部を N50 二本以上で小屋束に打ち付け）";
+          p.attributes["nails"] = "N50×2（両端、小屋束へ）";
+          add(std::move(p));
+        }
+        ++made;
+        any = true;
+        reached.insert(a.key);
+        reached.insert(b.key);
+      }
+      lines += any;
+    }
+    swayNotes["made"] = made;
+    swayNotes["lines"] = lines;
+    swayNotes["skipped"] = skipped;
+    // The posts that should have one and got none: no other post under the same 母屋・棟木 to join (a 束 under a 隅木・谷木,
+    // a lone one): told, to be put in by hand or checked otherwise.
+    json notReached = json::array();
+    for (const Piece& post : pieces) {
+      if (!post.hardware.empty() || post.role != "roof_post" || reached.count(post.key)) continue;
+      const double h = std::abs(post.to.Z() - post.from.Z());
+      if (when == "over600" && h <= 600) continue;
+      notReached.push_back({{"key", post.key}, {"height_mm", std::round(h)}, {"at", {std::round(post.from.X()), std::round(post.from.Y())}}});
+    }
+    swayNotes["not_reached"] = notReached;
+    if (!notReached.empty())
+      warnings.push_back("小屋束 " + std::to_string(notReached.size()) + " 本は、同じ母屋・棟木の下に並ぶ束が無いので" +
+                         (kind == "nuki" ? "小屋貫" : "桁行筋かい") +
+                         "を入れていません（隅木・谷木の下の束など。roof_sway.not_reached）。振れ止めは手で入れるか、設計で確かめます");
+    if (!skipped.empty())
+      warnings.push_back("小屋束の間 " + std::to_string(skipped.size()) + " か所は、共通の高さが足りないので" +
+                         (kind == "nuki" ? "小屋貫" : "桁行筋かい") + "を入れていません（roof_sway.skipped）");
+  }
   json roofBraceNotes = json::array();
   void roofBraces() {
     const json asked = inputs.value("roof_braces", json(true));
@@ -5431,6 +5564,7 @@ struct Plan {
     roofBraces();     // lane roofframe (D-6)
     rafterHangers();  // lane roofframe (D-7)
     gableFill();      // lane roofframe (D-23)
+    roofSway();       // lane sway1: 小屋貫・桁行筋かい between the 小屋束 (令46条3項・平28国交告691号 第三号ホ)
     // Lane roofframe (D-21): the 下屋's 小屋組 told on its parts, so the 小屋伏図 and the 下屋伏図 are drawn apart.
     for (auto& p : pieces)
       if (p.stage == "小屋組" && std::any_of(lowerRoofPrefixes.begin(), lowerRoofPrefixes.end(),
@@ -8174,6 +8308,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
              {"head_ties", plan.headTieNotes},                    // lane framefix (D-4): the 頭つなぎ under a 登り梁 roof
              {"opening_posts_not_made", plan.postNotes},          // lane framefix (D-1): where a 窓柱 could not stand
              {"roof_braces", plan.roofBraceNotes},                // lane roofframe (D-6): the 小屋ばり組's corner 火打梁
+             {"roof_sway", plan.swayNotes},                       // lane sway1: the 小屋貫・桁行筋かい between the 小屋束
              {"rafter_hangers", plan.hangerNotes},                // lane roofframe (D-7): the 垂木掛け on the upper walls
              {"gable_walls", plan.gableNotes},                    // lane roofframe (D-23): the 妻小屋束・間柱 of the gable walls
              {"verges", plan.vergeNotes},                         // lane roofframe (D-23): a 登り梁 roof's verge not carried

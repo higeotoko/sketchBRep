@@ -2921,7 +2921,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             // crossed as the legend's 構造用の木材の切り口 (it was a grey fill, the wall's core crossed instead).
             static const std::set<std::string> kTimber = {"sill", "floor_girder", "joist", "rim_beam", "floor_beam", "eave_beam",
                                                           "roof_beam", "rafter", "purlin", "ridge", "sloped_beam", "column",
-                                                          "through_column", "stud", "roof_post", "hip_rafter", "valley_rafter"};
+                                                          "through_column", "stud", "roof_post", "hip_rafter", "valley_rafter",
+                                                          "roof_nuki", "roof_sway_brace"};  // lane sway1
             // Lane draw3 (製図レビュー その3 N-2: one sign for one thing): on a floor plan the columns and studs the cut passes
             // are marked by their plan symbols (管柱 ⊠, 通し柱 in its ring, 間柱 the diagonal, below): their cut is not crossed
             // again as the members' cut, nor listed twice in the legend.
@@ -2930,7 +2931,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                                         (k->second == "column" || k->second == "through_column" || k->second == "stud");
             if (kTimber.count(k->second) && !markedBySymbol) {
               // the main members a × over the cut (5), the auxiliary ones one diagonal (4) (建築工事標準詳細図 p.3)
-              static const std::set<std::string> kAuxiliary = {"stud", "joist", "rafter", "blocking", "roof_post"};
+              static const std::set<std::string> kAuxiliary = {"stud", "joist", "rafter", "blocking", "roof_post", "roof_nuki", "roof_sway_brace"};
               acrossOf = [](const gp_Pnt&) { return 0.0; };
               bands.push_back({-1.0, 1.0, kAuxiliary.count(k->second) ? 4 : 5});
             }
@@ -5627,6 +5628,24 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         hidden += !rafterShown(o.attributes.at("frame_key"));
         continue;
       }
+      // Lane sway1 (docs/lanes/sway1.md): the 振れ止め under the 母屋・棟木 (小屋貫 / 桁行筋かい) - hidden under them from above -
+      // as a dashed line along its length, named in the legend (令46条3項: show the 振れ止め on the drawings).
+      if ((kind->second == "roof_nuki" || kind->second == "roof_sway_brace") && selected(document, o, spec)) {
+        const Bnd_Box sb = document.worldBounds(o);
+        if (sb.IsVoid()) continue;
+        double x0, y0, z0, x1, y1, z1;
+        sb.Get(x0, y0, z0, x1, y1, z1);
+        const bool alongX = x1 - x0 >= y1 - y0;
+        const double cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+        Item sway;
+        sway.kind = Item::Kind::Line;
+        sway.pen = Pen::Hidden;
+        sway.points = {proj.uv(alongX ? gp_Pnt(x0, cy, z1) : gp_Pnt(cx, y0, z1)), proj.uv(alongX ? gp_Pnt(x1, cy, z1) : gp_Pnt(cx, y1, z1))};
+        sway.legend = kind->second == "roof_nuki" ? "小屋貫（振れ止め・母屋／棟木の下、桁行方向）" : "桁行筋かい（振れ止め・小屋束の面、桁行方向）";
+        view.items.push_back(std::move(sway));
+        view.symbols.insert("roof_sway");
+        continue;
+      }
       if (kind->second != "roof_post" || !selected(document, o, spec)) continue;
       const Bnd_Box b = document.worldBounds(o);
       if (b.IsVoid()) continue;
@@ -5898,7 +5917,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       }
     }
     static const std::set<std::string> kInRows = {"joist", "rafter", "stud", "floor_girder", "floor_post", "purlin",
-                                                  "roof_post", "sloped_beam", "blocking", "floor_sheathing"};
+                                                  "roof_post", "sloped_beam", "blocking", "floor_sheathing",
+                                                  "roof_nuki", "roof_sway_brace"};  // lane sway1
     for (const int axis : {0, 1}) {
       const auto along = [&](std::size_t k) { return axis == 0 ? marks[k].at.X() : marks[k].at.Y(); };
       const auto across = [&](std::size_t k) { return axis == 0 ? marks[k].at.Y() : marks[k].at.X(); };

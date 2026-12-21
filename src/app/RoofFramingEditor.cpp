@@ -20,6 +20,7 @@
 #include <QSpinBox>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <algorithm>
 #include <cmath>
 #include <set>
 
@@ -160,6 +161,35 @@ RoofFramingEditor makeRoofFramingEditor(QWidget* parent, const json& initial, co
     layout->addLayout(row);
     zones.push_back({key, group});
   }
+  // Lane sway1 (docs/lanes/sway1.md): the 和小屋's 振れ止め (令46条3項): 小屋貫・桁行筋かい between the 小屋束 along each
+  // 母屋・棟木, and the person's word that the 小屋ばり組 is made as 平28国交告691号 第三号 (then check_frame SWAY-01 judges 600 mm).
+  const json swaySpec = initial.value("roof_sway", json::object());
+  auto* swayRow = new QWidget(box);
+  swayRow->setObjectName(QStringLiteral("timberRoofSway"));
+  auto* swayLayout = new QHBoxLayout(swayRow);
+  swayLayout->setContentsMargins(0, 0, 0, 0);
+  swayLayout->addWidget(new QLabel(tr("和小屋の振れ止め"), swayRow));
+  auto* swayMembers = new QComboBox(swayRow);
+  swayMembers->setObjectName(QStringLiteral("timberRoofSwayMembers"));
+  swayMembers->addItem(tr("作らない（図に示すだけ）"), QStringLiteral("none"));
+  swayMembers->addItem(tr("小屋貫 27×105"), QStringLiteral("nuki"));
+  swayMembers->addItem(tr("桁行筋かい 15×90（N50×2）"), QStringLiteral("brace"));
+  swayMembers->setCurrentIndex(std::max(0, swayMembers->findData(QString::fromStdString(swaySpec.is_object() ? swaySpec.value("members", std::string("none")) : std::string("none")))));
+  swayMembers->setToolTip(tr("令46条3項は小屋組に振れ止めを求めます（寸法の決まりは無い）。母屋・棟木の下に並ぶ小屋束を、桁行方向に小屋貫か桁行筋かいでつなぎます。\n"
+                             "大きさは平28国交告691号 第三号ホ（小屋貫 厚さ27・幅105 以上、桁行筋かい 厚さ15・幅90 以上で端部 N50 二本以上）。"));
+  auto* swayOver = new QCheckBox(tr("横架材の間が 600 mm を超える所だけ"), swayRow);
+  swayOver->setObjectName(QStringLiteral("timberRoofSwayOver600"));
+  swayOver->setChecked(!swaySpec.is_object() || swaySpec.value("when", std::string("over600")) != "all");
+  auto* swayRoute = new QCheckBox(tr("小屋ばり組を平28国交告691号 第三号で作る（火打ち・板なし）"), swayRow);
+  swayRoute->setObjectName(QStringLiteral("timberRoofSwayRoute"));
+  swayRoute->setChecked(swaySpec.is_object() && swaySpec.value("route", json()) == "notice691_3");
+  swayRoute->setToolTip(tr("選ぶと、架構チェック SWAY-01 が、小屋束の横架材の間が 600 mm を超える所に小屋貫・桁行筋かいが無いのを不合格にします（第三号ホ）。\n"
+                           "選ばない時は、振れ止めを図に示す確認の行（未評価）だけです。第三号のほかの条件（イ〜リ）は見ていません。"));
+  swayLayout->addWidget(swayMembers);
+  swayLayout->addWidget(swayOver);
+  swayLayout->addWidget(swayRoute);
+  swayLayout->addStretch(1);
+  layout->addWidget(swayRow);
   // The 登り梁's choices.
   auto* options = new QWidget(box);
   auto* form = new QFormLayout(options);
@@ -320,6 +350,7 @@ RoofFramingEditor makeRoofFramingEditor(QWidget* parent, const json& initial, co
   const bool hadFraming = initial.contains("roof_framing") && !initial.at("roof_framing").is_null();
   const bool hadOptions = initial.contains("noboribari") && !initial.at("noboribari").is_null();
   const bool hadSection = initial.value("sections", json::object()).contains("sloped_beam");
+  const bool hadSway = initial.contains("roof_sway") && !initial.at("roof_sway").is_null();
   editor.markPrefix = [=]() -> std::string {
     bool any = false;
     for (const auto& z : zones) any |= z.group->checkedId() == 1;
@@ -329,6 +360,17 @@ RoofFramingEditor makeRoofFramingEditor(QWidget* parent, const json& initial, co
     const QString main = zones[0].group->checkedId() == 1 ? QStringLiteral("noboribari") : QStringLiteral("wagoya");
     const QString lower = zones[1].group->checkedId() == 1 ? QStringLiteral("noboribari") : QStringLiteral("wagoya");
     const bool any = main == QStringLiteral("noboribari") || lower == QStringLiteral("noboribari");
+    {  // lane sway1: written only when something is chosen (null when replacing a frame that had it)
+      const std::string members = swayMembers->currentData().toString().toStdString();
+      if (members != "none" || swayRoute->isChecked() || !swayOver->isChecked()) {
+        json sway = {{"members", members}, {"when", swayOver->isChecked() ? "over600" : "all"}};
+        sway["route"] = swayRoute->isChecked() ? json("notice691_3") : json(nullptr);
+        if (!replacing && sway["route"].is_null()) sway.erase("route");
+        inputs["roof_sway"] = sway;
+      } else if (replacing && hadSway) {
+        inputs["roof_sway"] = nullptr;
+      }
+    }
     if (!any) {
       if (replacing && hadFraming) inputs["roof_framing"] = nullptr;
       if (replacing && hadOptions) inputs["noboribari"] = nullptr;
