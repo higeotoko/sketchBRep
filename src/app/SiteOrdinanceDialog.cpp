@@ -24,6 +24,8 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Region.h"
 #include "sbr/doc/RegionOrdinances.h"
+#include "sbr/doc/RegionValues.h"  // lane region1
+#include <QPushButton>
 #include "sbr/doc/Schedules.h"
 
 namespace sbr::app {
@@ -205,6 +207,38 @@ void MainWindow::showSiteOrdinanceDialog(const QString& part) {
   valuesGroup->setVisible(hasZone || hasSnow);
   layout->addWidget(valuesGroup);
 
+  // Lane region1 (docs/lanes/region1.md): the site's region values from its municipality (the national table), each a
+  // candidate with its source; the former municipality where the notice divides the town; one button confirms them.
+  auto* candGroup = new QGroupBox(tr("地域の値の候補（市区町村から・出典つき）"), page);
+  candGroup->setObjectName(QStringLiteral("siteRegionValuesGroup"));
+  auto* candForm = new QFormLayout(candGroup);
+  auto* candHead = new QLabel(candGroup);
+  candHead->setObjectName(QStringLiteral("siteRegionValuesMunicipality"));
+  candHead->setWordWrap(true);
+  candForm->addRow(candHead);
+  struct CandidateRow {
+    std::string key;
+    QLabel* text = nullptr;
+    QComboBox* former = nullptr;
+  };
+  std::vector<CandidateRow> candRows;
+  for (const auto& [key, label] : doc::regionValueKeys()) {
+    CandidateRow row{key, resultLabel(candGroup, ("siteRegionValue_" + key).c_str()), new QComboBox(candGroup)};
+    row.former->setObjectName(q("siteRegionValueFormer_" + key));
+    auto* box = new QWidget(candGroup);
+    auto* v = new QVBoxLayout(box);
+    v->setContentsMargins(0, 0, 0, 0);
+    v->addWidget(row.former);
+    v->addWidget(row.text);
+    candForm->addRow(q(label), box);
+    candRows.push_back(row);
+  }
+  auto* acceptAll = new QPushButton(tr("候補を確定する（確定できる物を全部）"), candGroup);
+  acceptAll->setObjectName(QStringLiteral("siteRegionValuesAccept"));
+  acceptAll->setToolTip(tr("手で入れた値（省エネの地域の区分・凍結深度）はそのまま。未確認・旧市町村が要る・入力が要る物は確定しません。Ctrl+Z 1 回で戻せます"));
+  candForm->addRow(acceptAll);
+  layout->addWidget(candGroup);
+
   auto* sourceForm = new QFormLayout;
   auto* source = new QLineEdit(page);
   source->setObjectName(QStringLiteral("siteOrdinanceSource"));
@@ -268,6 +302,28 @@ void MainWindow::showSiteOrdinanceDialog(const QString& part) {
       else if (c.item == doc::kEnergyZoneItem) zoneResult->setText(rowText(c));  // docs/lanes/regionhiro.md
       else if (c.item == doc::kSnowItem) snowResult->setText(rowText(c));
     }
+    // lane region1: the candidates
+    const doc::SiteRegionValues values = doc::siteRegionValues(document);
+    candHead->setText(values.municipality
+                          ? tr("市区町村：%1%2（%3、コード %4）。値は候補：確定するまで照合に使いません。手で入れた値が優先です。")
+                                .arg(q(values.municipality->prefecture), q(values.municipality->name), q(values.how),
+                                     q(values.municipality->code))
+                          : tr("市区町村が分かりません：計画概要の地名地番に都道府県から入れます。"));
+    bool any = false;
+    for (std::size_t i = 0; i < candRows.size() && i < values.items.size(); ++i) {
+      const doc::RegionCandidate& c = values.items[i];
+      CandidateRow& row = candRows[i];
+      row.text->setText(q("【" + c.state + "】" + c.text + (c.source.empty() ? std::string() : "\n出典：" + c.source) +
+                          (c.verification.empty() ? std::string() : "\n確かめ方：" + c.verification)));
+      row.former->clear();
+      row.former->addItem(tr("旧市町村を選ぶ"), QString());
+      for (const auto& [former, value] : c.parts) row.former->addItem(q(former), q(former));
+      const int at = row.former->findData(q(c.former));
+      row.former->setCurrentIndex(at < 0 ? 0 : at);
+      row.former->setVisible(!c.parts.empty());
+      any = any || c.confirmable && c.state != "確定";
+    }
+    acceptAll->setEnabled(any);
     loading = false;
   };
   const auto apply = [&](const nlohmann::json& patch) {
@@ -294,6 +350,26 @@ void MainWindow::showSiteOrdinanceDialog(const QString& part) {
     apply({{"snow", {{"site_elevation_m", elevation->value() < 0 ? nlohmann::json(nullptr) : nlohmann::json(elevation->value())}}}});
   });
   connect(source, &QLineEdit::editingFinished, &dialog, [&] { apply({{"source", source->text().trimmed().toStdString()}}); });
+  // lane region1: the person's word on the candidates
+  const auto editValues = [&](const doc::RegionValuesEdit& edit) {
+    if (loading) return;
+    if (report(modeler_.setRegionValues(edit))) refreshPanels();
+    QTimer::singleShot(0, &dialog, [&] { refresh(); });
+  };
+  for (const CandidateRow& row : candRows) {
+    const std::string key = row.key;
+    QComboBox* box = row.former;
+    connect(box, &QComboBox::currentIndexChanged, &dialog, [&, key, box] {
+      doc::RegionValuesEdit edit;
+      edit.formers[key] = box->currentData().toString().toStdString();
+      editValues(edit);
+    });
+  }
+  connect(acceptAll, &QPushButton::clicked, &dialog, [&] {
+    doc::RegionValuesEdit edit;
+    edit.accept = {"all"};
+    editValues(edit);
+  });
   refresh();
 
   // The part the row asked for: in view and with the focus.
@@ -302,6 +378,7 @@ void MainWindow::showSiteOrdinanceDialog(const QString& part) {
                    : part == QLatin1String("height") ? static_cast<QWidget*>(water)
                    : part == QLatin1String("area")   ? static_cast<QWidget*>(area)
                    : part == QLatin1String("snow")   ? static_cast<QWidget*>(elevation)  // docs/lanes/regionhiro.md
+                   : part == QLatin1String("values") ? static_cast<QWidget*>(acceptAll)  // lane region1
                                                      : static_cast<QWidget*>(flag);
   QTimer::singleShot(0, &dialog, [scroll, focus] {
     scroll->ensureWidgetVisible(focus);

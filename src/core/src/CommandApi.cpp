@@ -1,6 +1,7 @@
 #include <ctime>
 #include "sbr/doc/Region.h"
 #include "sbr/doc/RegionOrdinances.h"  // docs/lanes/region2.md
+#include "sbr/doc/RegionValues.h"  // lane region1
 #include "sbr/doc/SashCatalog.h"  // docs/lanes/sash.md
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
@@ -1678,6 +1679,28 @@ struct RefModelerScope {
 
 // --- read-backs (docs/lanes/mcp-thick.md): what the set_* commands wrote, with their keys ------------------
 
+// Lane region1 (docs/lanes/region1.md): the site's region values as candidates with their sources.
+json regionValuesJson(const doc::Document& document) {
+  const auto values = doc::siteRegionValues(document);
+  json out = json::array();
+  for (const auto& c : values.items) {
+    json parts = json::array();
+    for (const auto& [former, value] : c.parts) parts.push_back({{"former", former}, {"value", value}});
+    const auto opt = [](const std::optional<double>& v) { return v ? json(*v) : json(nullptr); };
+    out.push_back({{"key", c.key}, {"label", c.label}, {"unit", c.unit}, {"state", c.state}, {"value", opt(c.value)},
+                   {"confirmed", opt(c.confirmed)}, {"given", opt(c.given)}, {"region_data", opt(c.regionData)},
+                   {"former", c.former}, {"parts", parts}, {"needs", c.needs}, {"text", c.text}, {"source", c.source},
+                   {"url", c.url}, {"verification", c.verification}, {"verified", c.verified}, {"confirmable", c.confirmable}});
+  }
+  return out;
+}
+json municipalityJson(const doc::Document& document) {
+  const auto values = doc::siteRegionValues(document);
+  if (!values.municipality) return nullptr;
+  return {{"code", values.municipality->code}, {"prefecture", values.municipality->prefecture},
+          {"name", values.municipality->name}, {"how", values.how}};
+}
+
 // docs/lanes/region-layers.md: the site's region, its layers and items (site_region, set_site_region).
 json siteRegionJson(const doc::Document& document) {
   const auto choice = doc::regionChoiceOf(document);
@@ -1692,6 +1715,8 @@ json siteRegionJson(const doc::Document& document) {
   json choices = json::array();
   for (const auto& [id, label] : doc::regionOutlineChoices()) choices.push_back({{"id", id}, {"name", label}});
   out["choices"] = std::move(choices);
+  out["municipality"] = municipalityJson(document);  // lane region1
+  out["candidates"] = regionValuesJson(document);
   return out;
 }
 
@@ -1812,6 +1837,9 @@ json siteInfoJson(const doc::Document& document) {
   out["fences"] = json::parse(settings.siteFences, nullptr, false);
   // set_fire_spread_conditions
   out["fire_spread_conditions"] = fireSpreadConditionsJson(document);
+  // lane region1: the region values (candidates with their sources; set_site_region confirms)
+  out["municipality"] = municipalityJson(document);
+  out["region_values"] = regionValuesJson(document);
   return out;
 }
 
@@ -7176,21 +7204,58 @@ const std::vector<CommandDef>& commands() {
        "null: none), 'how' (選択 = chosen / 地名地番から = from the address / 高度地区から / 使わない（選択） / 該当なし), "
        "'layers' (国 then 都道府県, 消防, 市区町村: id, name, kind) and 'items' (each rule item: key, label, state "
        "データあり / 出典だけ / 無し（確かめ済み） / 未確認, 'from' the layer it came from, 'text' its source or what is missing), "
-       "'choices' (the regions there is data for). set_site_region chooses. Read only.",
+       "'choices' (the regions there is data for). set_site_region chooses. Lane region1: 'municipality' (code, prefecture, "
+       "name, how: 選択 / 地名地番から / 地域のデータ…) and 'candidates': the site's region values from the national table, "
+       "each {key (seismic_z, wind_v0, energy_zone, snow m, frost mm), label, state (候補 / 確定 / 入力 / 入力と候補が違う / "
+       "旧市町村が要る / 入力が要る / 未確認 / 定め無し / データ無し), value (the candidate; null while undecided), confirmed, "
+       "given (typed by hand: it wins), region_data, former, parts [{former, value}] (a municipality the notice divides by "
+       "its former municipalities, the names as of the notice), needs, text, source, url, verification, verified, "
+       "confirmable}. A candidate is used only once confirmed; 未確認 rows never. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return siteRegionJson(m.document()); }},
       {"set_site_region",
        "docs/lanes/region-layers.md: choose the site's region (the project outline's 地域のデータ) when the one found from the "
        "address is wrong: 'region' an id of site_region's choices, \"auto\" (found from the 地名地番 again) or \"none\" "
-       "(the national rules only). Only on the person's word. One undo step. Answers as site_region does.",
-       SCHEMA({"type": "object", "properties": {"region": {"type": "string"}}, "required": ["region"]}),
+       "(the national rules only). Lane region1: 'municipality' a code (site_region's municipality.code; \"auto\": from the "
+       "address again), 'former' {key: the former municipality (one of the candidate's parts), \"\" clears}, 'accept' the "
+       "keys to confirm (or \"all\": every confirmable one; a key not confirmable is refused, nothing changes), 'clear' keys "
+       "whose confirmation is taken back. A confirmed 省エネ region fills set_energy_route's region and a confirmed frost "
+       "depth set_foundation_ground's when none was typed. Only on the person's word. One undo step. Answers as site_region "
+       "does.",
+       SCHEMA({"type": "object", "properties": {"region": {"type": "string"}, "municipality": {"type": "string"},
+                                                "former": {"type": "object"}, "accept": {"type": ["array", "string"]},
+                                                "clear": {"type": "array", "items": {"type": "string"}}}}),
        [](doc::Modeler& m, const json& a) {
-         const std::string id = a.at("region").get<std::string>();
-         if (id != "auto" && id != "none") {
-           const doc::Region* r = doc::regionById(id);
-           if (!r || !r->isSite()) throw ApiError("Unknown region: use one of site_region's choices, auto or none");
+         const bool values = a.contains("municipality") || a.contains("former") || a.contains("accept") || a.contains("clear");
+         if (!a.contains("region") && !values) throw ApiError("give 'region', or 'municipality' / 'former' / 'accept' / 'clear'");
+         if (a.contains("region") && values) throw ApiError("'region' is set apart from the region values (two calls)");
+         if (a.contains("region")) {
+           const std::string id = a.at("region").get<std::string>();
+           if (id != "auto" && id != "none") {
+             const doc::Region* r = doc::regionById(id);
+             if (!r || !r->isSite()) throw ApiError("Unknown region: use one of site_region's choices, auto or none");
+           }
+           must(m.setProjectOutline({{"region", id == "auto" ? std::string() : id}}));
+           return siteRegionJson(m.document());
          }
-         must(m.setProjectOutline({{"region", id == "auto" ? std::string() : id}}));
+         doc::RegionValuesEdit edit;
+         if (a.contains("municipality")) edit.municipality = a.at("municipality").get<std::string>();
+         if (a.contains("former")) {
+           if (!a.at("former").is_object()) throw ApiError("'former' is {key: former municipality}");
+           for (const auto& [key, value] : a.at("former").items()) {
+             if (!value.is_string()) throw ApiError("'former' values are names (\"\" clears)");
+             edit.formers[key] = value.get<std::string>();
+           }
+         }
+         if (a.contains("accept")) {
+           const json& acc = a.at("accept");
+           if (acc.is_string()) edit.accept.push_back(acc.get<std::string>());
+           else
+             for (const auto& k : acc) edit.accept.push_back(k.get<std::string>());
+         }
+         if (a.contains("clear"))
+           for (const auto& k : a.at("clear")) edit.clear.push_back(k.get<std::string>());
+         must(m.setRegionValues(edit));
          return siteRegionJson(m.document());
        }},
       // docs/lanes/sash.md: the sash catalog (wood-sash-library), and a product put on an opening.
