@@ -4840,6 +4840,13 @@ Status Modeler::setFoundationGround(const FoundationGround& g) {
   put("improvement", g.improvement);
   if (g.frostDepthMm) j["frost_depth_mm"] = *g.frostDepthMm;
   put("source", g.source);
+  for (const auto& [key, text] : {std::pair<const char*, const std::string*>{"sws", &g.sws}, {"improvement_detail", &g.improvementDetail},
+                                  {"settlement_review", &g.settlementReview}})
+    if (!text->empty()) {
+      const auto parsed = nlohmann::json::parse(*text, nullptr, false);
+      if (!parsed.is_object()) return Status::failure("地盤の入力（" + std::string(key) + "）が読めません");
+      j[key] = parsed;
+    }
   const std::string text = j.dump();
   editSettings(document_, history_, "Foundation ground", [&](PersistentSettings& s) { s.foundationGround = text; });
   return Status::success();

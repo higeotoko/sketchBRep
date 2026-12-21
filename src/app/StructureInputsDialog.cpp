@@ -12,6 +12,7 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QTabWidget>
@@ -179,6 +180,84 @@ void MainWindow::showStructureInputsDialog(int tab) {
   auto* groundSource = new QLineEdit(q(ground.source));
   groundSource->setObjectName(QStringLiteral("groundSource"));
   groundSource->setPlaceholderText(tr("何か入れた時は必須（地盤調査報告書の名前など）"));
+  // Lane ground1 (docs/lanes/ground1.md): the SWS report table pasted, qa from it, the 自沈 layers, the improvement.
+  const nlohmann::json swsBefore = nlohmann::json::parse(ground.sws.empty() ? "{}" : ground.sws, nullptr, false);
+  auto* swsText = new QPlainTextEdit;
+  swsText->setObjectName(QStringLiteral("groundSwsText"));
+  swsText->setPlaceholderText(tr("地盤調査報告書の表をここに貼り付けます（Excel・CSV・文字のまま）。\n例：\n深さ(m)\tWsw(kN)\t半回転数Na\t自沈\n0.25\t0.5\t0\t自沈\n0.50\t1.0\t12"));
+  swsText->setFixedHeight(110);
+  if (swsBefore.is_object() && swsBefore.contains("rows")) {
+    QString t = QStringLiteral("深さ(mm)\tWsw(kN)\tNsw(半回転/m)\t半回転数Na\t自沈\n");
+    for (const auto& r : swsBefore.at("rows")) {
+      const auto cellOf = [&](const char* k) { return r.contains(k) && r.at(k).is_number() ? QString::number(r.at(k).get<double>(), 'g', 10) : QString(); };
+      t += cellOf("depth_mm") + QLatin1Char('\t') + cellOf("wsw_kn") + QLatin1Char('\t') + cellOf("nsw") + QLatin1Char('\t') + cellOf("half_turns") + QLatin1Char('\t') +
+           (r.value("sinks", false) ? QStringLiteral("自沈") : QString()) + QLatin1Char('\n');
+    }
+    swsText->setPlainText(t);
+  }
+  auto* swsBase = new QLineEdit(swsBefore.is_object() && swsBefore.contains("base_depth_mm") ? QString::number(swsBefore.at("base_depth_mm").get<double>(), 'g', 10) : QString());
+  swsBase->setObjectName(QStringLiteral("groundSwsBase"));
+  swsBase->setPlaceholderText(tr("基礎の底の GL からの深さ（mm）。qa は、ここから下方 2 m の読みで出します"));
+  auto* swsStep = new QLineEdit(swsBefore.is_object() && swsBefore.contains("step_cm") ? QString::number(swsBefore.at("step_cm").get<double>(), 'g', 10) : QStringLiteral("25"));
+  swsStep->setObjectName(QStringLiteral("groundSwsStep"));
+  auto* swsResult = new QLabel;
+  swsResult->setObjectName(QStringLiteral("groundSwsResult"));
+  swsResult->setWordWrap(true);
+  const auto swsRefresh = [swsText, swsBase, swsStep, swsResult, this] {
+    nlohmann::json in = {{"text", swsText->toPlainText().toStdString()}};
+    bool ok = false;
+    const double base = swsBase->text().toDouble(&ok);
+    if (ok) in["base_depth_mm"] = base;
+    const double step = swsStep->text().toDouble(&ok);
+    if (ok) in["step_cm"] = step;
+    if (swsText->toPlainText().trimmed().isEmpty()) {
+      swsResult->setText(tr("SWS の表は入っていません"));
+      return;
+    }
+    std::string error;
+    const std::string text = doc::normalizeSws(in.dump(), error);
+    if (text.empty()) {
+      swsResult->setText(tr("表を読めません：%1").arg(QString::fromStdString(error)));
+      return;
+    }
+    doc::FoundationGround probe;
+    probe.sws = text;
+    const doc::SwsStudy study = doc::swsStudyOf(probe);
+    QString out = QString::fromStdString(study.text) + QStringLiteral("\n") + QString::fromStdString(study.formula);
+    if (study.sinkCount > 0) out += tr("\n自沈した層が %1 か所あります。沈下の検討が要ります（下の欄に記録するまで 未判定）。").arg(study.sinkCount);
+    swsResult->setText(out);
+    (void)this;
+  };
+  QObject::connect(swsText, &QPlainTextEdit::textChanged, swsResult, swsRefresh);
+  QObject::connect(swsBase, &QLineEdit::textChanged, swsResult, swsRefresh);
+  QObject::connect(swsStep, &QLineEdit::textChanged, swsResult, swsRefresh);
+  const nlohmann::json settleBefore = nlohmann::json::parse(ground.settlementReview.empty() ? "{}" : ground.settlementReview, nullptr, false);
+  auto* settleText = new QLineEdit(settleBefore.is_object() ? q(settleBefore.value("text", std::string())) : QString());
+  settleText->setObjectName(QStringLiteral("groundSettleText"));
+  auto* settleSource = new QLineEdit(settleBefore.is_object() ? q(settleBefore.value("source", std::string())) : QString());
+  settleSource->setObjectName(QStringLiteral("groundSettleSource"));
+  const nlohmann::json impBefore = nlohmann::json::parse(ground.improvementDetail.empty() ? "{}" : ground.improvementDetail, nullptr, false);
+  auto* impType = new QComboBox;
+  impType->setObjectName(QStringLiteral("groundImprovementType"));
+  impType->addItem(tr("（種類を選ばない）"), QString());
+  for (const auto& [id, label] : {std::pair<const char*, const char*>{"surface", "表層改良"}, {"column", "柱状改良"}, {"small_steel_pile", "小口径鋼管杭"}, {"replacement", "置換"}})
+    impType->addItem(QString::fromUtf8(label), QString::fromLatin1(id));
+  impType->setCurrentIndex(std::max(0, impType->findData(impBefore.is_object() ? q(impBefore.value("type", std::string())) : QString())));
+  std::vector<std::pair<const char*, QLineEdit*>> impDims;
+  auto* impRow = new QWidget;
+  auto* impLayout = new QHBoxLayout(impRow);
+  impLayout->setContentsMargins(0, 0, 0, 0);
+  for (const auto& [key, label] : {std::pair<const char*, const char*>{"diameter_mm", "径"}, {"length_mm", "長さ"}, {"thickness_mm", "厚さ"}, {"depth_mm", "深さ"}, {"spacing_mm", "間隔"}, {"count", "本数"}}) {
+    auto* edit = new QLineEdit(impBefore.is_object() && impBefore.contains(key) ? QString::number(impBefore.at(key).get<double>(), 'g', 10) : QString());
+    edit->setObjectName(QStringLiteral("groundImp_%1").arg(QString::fromLatin1(key)));
+    edit->setPlaceholderText(QString::fromUtf8(label));
+    edit->setMaximumWidth(80);
+    impLayout->addWidget(edit);
+    impDims.emplace_back(key, edit);
+  }
+  auto* impDesign = new QLineEdit(impBefore.is_object() ? q(impBefore.value("design", std::string())) : QString());
+  impDesign->setObjectName(QStringLiteral("groundImprovementDesign"));
+  impDesign->setPlaceholderText(tr("改良設計書の名前（設計の中身は判定しません）"));
   {
     auto* page = new QWidget;
     auto* form = new QFormLayout(page);
@@ -189,8 +268,18 @@ void MainWindow::showStructureInputsDialog(int tab) {
     form->addRow(tr("長期許容応力度（kN/m²）"), allowable);
     form->addRow(tr("その求め方"), basis);
     form->addRow(tr("地盤改良（なし／方法）"), improvement);
+    form->addRow(tr("改良の種類と寸法（任意）"), impType);
+    form->addRow(QString(), impRow);
+    form->addRow(tr("改良設計書"), impDesign);
     form->addRow(tr("凍結深度（mm）"), frost);
     form->addRow(tr("資料（報告書）"), groundSource);
+    form->addRow(note(tr("SWS（スクリューウエイト貫入試験）の表：報告書の表を貼ると、告示1113号 第2 の式で qa（長期許容応力度）を出します。")));
+    form->addRow(tr("SWS の表（貼り付け）"), swsText);
+    form->addRow(tr("基礎の底の深さ（mm）"), swsBase);
+    form->addRow(tr("1 回の読みの長さ（cm）"), swsStep);
+    form->addRow(tr("読み取り結果"), swsResult);
+    form->addRow(tr("沈下の検討（自沈層があるとき）"), settleText);
+    form->addRow(tr("その出どころ"), settleSource);
     tabs->addTab(page, tr("基礎・地盤"));
   }
 
@@ -602,6 +691,48 @@ void MainWindow::showStructureInputsDialog(int tab) {
     g.basis = s(basis->text());
     g.improvement = s(improvement->text());
     g.source = s(groundSource->text());
+    {  // Lane ground1: the SWS table, the improvement and the settlement review
+      std::string error;
+      if (!swsText->toPlainText().trimmed().isEmpty()) {
+        nlohmann::json in = {{"text", swsText->toPlainText().toStdString()}};
+        bool numOk = false;
+        const double base = swsBase->text().toDouble(&numOk);
+        if (numOk) in["base_depth_mm"] = base;
+        const double step = swsStep->text().toDouble(&numOk);
+        if (numOk) in["step_cm"] = step;
+        g.sws = doc::normalizeSws(in.dump(), error);
+        if (g.sws.empty()) {
+          message->setText(tr("SWS の表：%1").arg(QString::fromStdString(error)));
+          return;
+        }
+      }
+      if (!impType->currentData().toString().isEmpty()) {
+        nlohmann::json in = {{"type", impType->currentData().toString().toStdString()}};
+        for (const auto& [key, edit] : impDims)
+          if (!edit->text().trimmed().isEmpty()) {
+            bool numOk = false;
+            const double v = edit->text().toDouble(&numOk);
+            if (!numOk) {
+              message->setText(tr("地盤改良の寸法は数で入れます"));
+              return;
+            }
+            in[key] = v;
+          }
+        if (!s(impDesign->text()).empty()) in["design"] = s(impDesign->text());
+        g.improvementDetail = doc::normalizeImprovementDetail(in.dump(), error);
+        if (g.improvementDetail.empty()) {
+          message->setText(tr("地盤改良：%1").arg(QString::fromStdString(error)));
+          return;
+        }
+      }
+      if (!s(settleText->text()).empty() || !s(settleSource->text()).empty()) {
+        if (s(settleText->text()).empty() || s(settleSource->text()).empty()) {
+          message->setText(tr("沈下の検討は、内容とその出どころを両方入れます"));
+          return;
+        }
+        g.settlementReview = nlohmann::json{{"text", s(settleText->text())}, {"source", s(settleSource->text())}}.dump();
+      }
+    }
     bool ok = true;
     const auto number = [&](QLineEdit* field, const QString& what) -> std::optional<double> {
       const QString t = field->text().trimmed();
@@ -659,7 +790,9 @@ void MainWindow::showStructureInputsDialog(int tab) {
     const bool groundSame = groundBefore.surveyMethod == g.surveyMethod && groundBefore.surveyDate == g.surveyDate &&
                             groundBefore.soil == g.soil && groundBefore.allowableKNm2 == g.allowableKNm2 &&
                             groundBefore.basis == g.basis && groundBefore.improvement == g.improvement &&
-                            groundBefore.frostDepthMm == g.frostDepthMm && groundBefore.source == g.source;
+                            groundBefore.frostDepthMm == g.frostDepthMm && groundBefore.source == g.source &&
+                            nlohmann::json::parse(groundBefore.sws.empty() ? "{}" : groundBefore.sws, nullptr, false) == nlohmann::json::parse(g.sws.empty() ? "{}" : g.sws, nullptr, false) &&
+                            groundBefore.improvementDetail == g.improvementDetail && groundBefore.settlementReview == g.settlementReview;
     const bool specsSame = specsBefore.roofing == sp.roofing && specsBefore.frameMethod == sp.frameMethod &&
                            specsBefore.joints == sp.joints && specsBefore.wallBase == sp.wallBase &&
                            specsBefore.decay == sp.decay && specsBefore.source == sp.source &&

@@ -6320,13 +6320,37 @@ const std::vector<CommandDef>& commands() {
        "docs/308: the ground survey's results for the 基礎・地盤説明書, as the person gives them (all replaced; "
        "{} takes them away): survey_method (e.g. スクリューウエイト貫入試験), survey_date, soil, allowable_kn_m2 (地盤の長期許容応力度, "
        "after improvement when improved), basis (how it was found), improvement (なし or the method), frost_depth_mm, "
-       "source (the survey report, required when anything is given). Never guess a bearing value. One undo step. "
+       "source (the survey report, required when anything is given). Never guess a bearing value. Lane ground1: sws {text (the report's table "
+       "pasted, or rows [{depth_mm, wsw_kn, nsw | half_turns, sinks}]), base_depth_mm (the foundation's bottom under GL), step_cm (25)} -> read sws_study "
+       "for qa and the layers that sank; settlement_review {text, source} records the 沈下の検討 a person made; improvement_detail {type "
+       "surface|column|small_steel_pile|replacement, diameter_mm, length_mm, thickness_mm, depth_mm, spacing_mm, count, design (the improvement "
+       "design's name; recorded, never judged)}. These three keep what is there when absent ({} takes one away). One undo step. "
        "foundation_ground_table reads the statement (also in the drawing set).",
        SCHEMA({"type": "object", "properties": {"survey_method": {"type": "string"}, "survey_date": {"type": "string"},
                "soil": {"type": "string"}, "allowable_kn_m2": {"type": "number"}, "basis": {"type": "string"},
-               "improvement": {"type": "string"}, "frost_depth_mm": {"type": "number"}, "source": {"type": "string"}}}),
+               "improvement": {"type": "string"}, "frost_depth_mm": {"type": "number"}, "source": {"type": "string"},
+               "sws": {"type": "object"}, "improvement_detail": {"type": "object"}, "settlement_review": {"type": "object"}}}),
        [](doc::Modeler& m, const json& a) {
-         doc::FoundationGround g;
+         doc::FoundationGround g = doc::foundationGroundOf(m.document());  // lane ground1: sws / improvement_detail / settlement_review keep what is there when absent ({} takes it away)
+         std::string error;
+         if (a.contains("sws")) {
+           g.sws = doc::normalizeSws(a.at("sws").dump(), error);
+           if (!error.empty()) throw ApiError(error);
+         }
+         if (a.contains("improvement_detail")) {
+           g.improvementDetail = doc::normalizeImprovementDetail(a.at("improvement_detail").dump(), error);
+           if (!error.empty()) throw ApiError(error);
+         }
+         if (a.contains("settlement_review")) {
+           const json& r = a.at("settlement_review");
+           if (r.is_object() && !r.empty()) {
+             if (!r.contains("text") || !r.at("text").is_string() || r.value("source", std::string()).empty())
+               throw ApiError("settlement_review は {text（沈下の検討の記録）, source（出どころ）} です");
+             g.settlementReview = json{{"text", r.at("text")}, {"source", r.at("source")}}.dump();
+           } else g.settlementReview.clear();
+         }
+         g.surveyMethod.clear(), g.surveyDate.clear(), g.soil.clear(), g.basis.clear(), g.improvement.clear(), g.source.clear();
+         g.allowableKNm2.reset(), g.frostDepthMm.reset();  // the older keys are replaced as before
          g.surveyMethod = a.value("survey_method", std::string());
          g.surveyDate = a.value("survey_date", std::string());
          g.soil = a.value("soil", std::string());
@@ -6338,6 +6362,15 @@ const std::vector<CommandDef>& commands() {
          if (const auto done = m.setFoundationGround(g); !done) throw ApiError(done.message());
          return json{{"ok", true}};
        }},
+      {"sws_study",
+       "docs/lanes/ground1.md: the SWS (スクリューウエイト貫入試験) table given with set_foundation_ground sws {text (the report's table pasted: "
+       "depth, Wsw, half turns Na per step or Nsw per metre, 自沈), base_depth_mm (the foundation's bottom under GL), step_cm (default 25)}: qa "
+       "as 平13国交告第1113号 第2 (3) 式 reads in the 審査マニュアル p.115 (qa = 30 + 0.6 Nsw, Nsw the mean over the 2 m under the base, a "
+       "reading over 150 counts as 150), the formula and the rows used, and the layers that sank (a 沈下の検討 is then asked: 未判定 until "
+       "set_foundation_ground settlement_review {text, source} records it). The notice's own text and its load / depth conditions for a "
+       "sinking layer were not read (二次資料・未照合): no sinking layer is passed or failed by a number. Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::swsStudyJson(doc::foundationGroundOf(m.document()))); }},
       {"set_site_drainage",
        "docs/369 (A8-4): what the site plan (配置図) shows of the site's drainage and safety, as the person gives it (all "
        "replaced; {} takes it away): 'points' [{kind sewage_basin 汚水ます / rain_basin 雨水ます / public_basin 公共ます / "
@@ -10270,6 +10303,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "load_inputs", "floor_post_loads",  // docs/lanes/loads.md
       "home_fire_alarms",  // docs/lanes/smallfix4.md
       "beam_timber", "check_upper_column_beams", "check_beams",  // docs/lanes/beamcheck.md, beams2.md
+      "sws_study",  // docs/lanes/ground1.md
       "frame_joints",  // lane frame238 (B)
       "wall_sill_fits",  // docs/lanes/sillwall.md
       "earth_floors",  // docs/lanes/doma.md
