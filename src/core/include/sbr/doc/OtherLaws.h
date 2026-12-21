@@ -61,9 +61,42 @@ struct OtherLawsState {
   std::vector<std::string> unansweredStandard;  // names of the 建築基準関係規定 rows not answered
 };
 OtherLawsState otherLaws(const Document& document);
+
+// Lane otherlaw2 (docs/lanes/otherlaw2.md): how the structure is shown safe. The ONE value the structure checks read
+// (permit_checks stage 7 and the 横架材 rows of stage 8, the sheets' 照合・判定 columns of 壁量・四分割・N値・柱の小径・
+// 横架材, check_structure): with any route but WallQuantity, or a building that needs an allowable-stress calculation
+// (建築基準法 第20条第1項第二号・第三号), they show 「参考」 only, never OK or NG.
+enum class StructureRoute {
+  WallQuantity,         // 壁量の道: the app's comparisons (壁量・四分割・N値・柱の小径・横架材) as they are
+  CalculationAttached,  // 構造計算書: a structural calculation attached (its record), printed as entered, never judged
+  AppAllowableStress,   // アプリの許容応力度計算: not offered yet — a later lane adds it here (and its own rows)
+};
+struct StructureCalculationRecord {  // as the person entered it from the engineer's book (never typed by the app)
+  std::string title, by, date;       // 構造計算書の名前・番号 / 作成者（構造設計者・登録）/ 日付
+  bool given() const { return !title.empty() && !by.empty(); }
+};
+struct StructureRouteState {
+  StructureRoute route = StructureRoute::WallQuantity;
+  bool needsCalculation = false;  // 法第20条第1項第二号・第三号（木造）
+  std::string clause;             // 「第二号」/「第三号」 (empty: neither)
+  std::string reasons;            // 「地上 3 階」「延べ面積 312.40 m²」「高さ 16.40 m」 (what makes it so)
+  std::string measured;           // the figures read (storeys, area, height) and where from, for the reader
+  StructureCalculationRecord calculation;
+  bool reference() const { return route != StructureRoute::WallQuantity || needsCalculation; }
+  std::string routeKey() const;   // wall_quantity / calculation_attached / app_allowable_stress
+  std::string rowState() const;   // 判定の範囲外 / 構造計算書による（入力どおり） / "" (the app's own)
+  std::string cellWord() const;   // the sheets' 照合 cells: 参考（範囲外）/ 参考（構造計算書） / ""
+  std::string sentence() const;   // the whole of it, with 法第20条 (empty for the app's own)
+};
+StructureRouteState structureRoute(const Document& document);
+// A structure table (壁量計算表・四分割・柱頭柱脚金物算定表・横架材の検討表・柱の小径) as the route says: its 照合・判定 cells
+// (columns 「照合」「判定」「令43条1項」「令43条6項…」) say cellWord, and the sentence is its first note. Nothing when the
+// route is the app's own.
+void structureTableAsReference(draw::Table& table, const StructureRouteState& route);
 // The JSON object kept in the project outline (key other_laws): {"apps": {key: {status, doc, date, note}}, "scope": {key: value}}.
 extern const char* const kOtherLawsKey;
-// A patch over the record (`patch`: {"apps": {key: {status, doc, date, note} | null}, "scope": {key: value}}; "" or null
+// A patch over the record (`patch`: {"apps": {key: {status, doc, date, note} | null}, "scope": {key: value},
+// "structure_calc": {title, by, date} | null (lane otherlaw2)}; "" or null
 // takes an answer away). Fills `record` (the new record, JSON text) and `outline` (outline fields to set: work_kind,
 // city_planning). An error names what is wrong (unknown key, status, too long).
 std::string mergeOtherLaws(const Document& document, const std::string& patchJson, std::string* record,

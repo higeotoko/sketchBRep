@@ -6095,6 +6095,24 @@ std::vector<PermitCheck> permitChecks(const Document& document, int stage) {
       r.item = readerWords(document, r.item);
       r.details = readerWords(document, r.details);
     }
+    // Lane otherlaw2: off the 壁量の道 (a building that needs an allowable-stress calculation, or a structural calculation
+    // recorded: StructureRoute, OtherLaws.h) the structure rows say 参考, never 参考値内・規定外・要確認; the stage begins
+    // with the route's own row. Stage 7: 耐力壁・N値・柱の小径; stage 8: the 横架材 rows.
+    if (stage == 7 || stage == 8) {
+      const StructureRouteState route = structureRoute(document);
+      if (route.reference()) {
+        bool any = false;
+        for (PermitCheck& r : rows) {
+          if (stage == 8 && r.item.find("横架材") == std::string::npos && r.item.find("柱を受ける梁") == std::string::npos) continue;
+          r.state = "参考";
+          r.attention = false;
+          any = true;
+        }
+        if (any || stage == 7)
+          rows.insert(rows.begin(), PermitCheck{"構造の確かめ方（建築基準法 第20条）", route.rowState(), route.sentence(), {},
+                                                route.route != StructureRoute::CalculationAttached});
+      }
+    }
     return rows;
   }, stage == 12);
 }
@@ -7592,7 +7610,18 @@ draw::Table beamReviewTable(const Document& document) {
   return t;
 }
 
+namespace {
+draw::Table scheduleTableMade(const Document& document, int which);
+}
+// Lane otherlaw2: the structure tables (7 壁量計算表, 9 四分割, 15 柱頭柱脚金物算定表, 20 横架材の検討表) say 参考 in their
+// 照合・判定 cells off the 壁量の道 (StructureRoute, OtherLaws.h).
 draw::Table scheduleTable(const Document& document, int which) {
+  draw::Table t = scheduleTableMade(document, which);
+  if (which == 7 || which == 9 || which == 15 || which == 20) structureTableAsReference(t, structureRoute(document));
+  return t;
+}
+namespace {
+draw::Table scheduleTableMade(const Document& document, int which) {
   draw::Table t;
   if (which == 17) return envelopeInputTable(document);   // docs/lanes/energy1.md: 外皮の入力表
   if (which == 20) return beamReviewTable(document);      // lane beams3: 横架材の検討表 (保存用)
@@ -8403,6 +8432,7 @@ draw::Table scheduleTable(const Document& document, int which) {
   if (which >= 0 && which <= 3) squareMetres(t);
   return t;
 }
+}  // namespace
 
 // docs/233: the vicinity map as a drawing: the picture of the tiles with the site in the middle
 // (view mm = ground mm, north up), the site marked, at the smallest usual scale at which the picture
@@ -9848,7 +9878,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   }
   if (!enough())
   if (const auto columns = columnRows(document); !columns.empty()) {
-    const auto table = columnTable(columns, columnSizeRouteOf(document));  // lane colsize
+    auto table = columnTable(columns, columnSizeRouteOf(document));  // lane colsize
+    structureTableAsReference(table, structureRoute(document));  // lane otherlaw2: 参考 only off the 壁量の道
     planned.push_back({table.title, std::nullopt, table, {}});
   }
   if (!enough()) {

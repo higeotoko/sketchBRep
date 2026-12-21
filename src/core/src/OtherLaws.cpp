@@ -2,12 +2,16 @@
 #include "sbr/doc/OtherLaws.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <optional>
 #include <map>
 
 #include <nlohmann/json.hpp>
 
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/ShadowRegulation.h"  // lane otherlaw2: the storeys and the height
 
 namespace sbr::doc {
 
@@ -17,7 +21,7 @@ const char* const kOtherLawsCitation =
     "下水道法 第10条（2026-08-17 の版）、浄化槽法 第3条の2・第5条（2026-12-18 の版）、宅地造成及び特定盛土等規制法 第12条・"
     "第27条・第30条（2025-06-01 の版）、都市計画法 第29条・第43条（2026-11-24 の版）、特定都市河川浸水被害対策法 第10条、農地法 "
     "第4条・第5条、道路法 第24条、道路交通法 第77条、建設リサイクル法 第10条・同法施行令 第2条、大気汚染防止法 第18条の15、"
-    "文化財保護法 第93条、森林法 第10条の8（e-Gov 法令 API v2、2026-12-21 に読んだ）";
+    "文化財保護法 第93条、森林法 第10条の8、建築基準法 第20条第1項（2026-11-24 の版）（e-Gov 法令 API v2、2026-12-21 に読んだ）";
 
 const std::vector<OtherLawItem>& otherLawItems() {
   static const std::vector<OtherLawItem> items = {
@@ -122,6 +126,130 @@ bool oneLine(const std::string& s) {
 }
 }  // namespace
 
+// Lane otherlaw2: 建築基準法 第20条第1項 (e-Gov 法令 API v2, revision 325AC0000000201_20261124_508AC0000000023, read
+// 2026-12-21): 第二号 「木造の建築物（地階を除く階数が四以上であるもの又は高さが十六メートルを超えるものに限る。）」, 第三号
+// 「第六条第一項第一号又は第二号に掲げる建築物（木造の建築物にあつては、地階を除く階数が三以上であるもの又は延べ面積が三百平方
+// メートルを超えるものに限る。）」 — その構造方法は「構造耐力上主要な部分ごとに応力度が許容応力度を超えないことを確かめることその他の
+// 政令で定める基準に従つた構造計算」 で確かめる（第三号イ）。
+namespace {
+std::optional<double> numberIn(const std::string& s) {
+  if (s.empty()) return std::nullopt;
+  char* end = nullptr;
+  const double v = std::strtod(s.c_str(), &end);
+  if (end == s.c_str()) return std::nullopt;
+  return v;
+}
+std::string fixed(double v, int digits) {
+  char b[48];
+  std::snprintf(b, sizeof b, "%.*f", digits, v);
+  return b;
+}
+StructureCalculationRecord calculationOf(const nlohmann::json& record) {
+  StructureCalculationRecord c;
+  if (record.contains("structure_calc") && record.at("structure_calc").is_object()) {
+    const auto& j = record.at("structure_calc");
+    c.title = textAt(j, "title");
+    c.by = textAt(j, "by");
+    c.date = textAt(j, "date");
+  }
+  return c;
+}
+}  // namespace
+
+std::string StructureRouteState::routeKey() const {
+  return route == StructureRoute::CalculationAttached ? "calculation_attached"
+         : route == StructureRoute::AppAllowableStress ? "app_allowable_stress"
+                                                        : "wall_quantity";
+}
+std::string StructureRouteState::rowState() const {
+  if (route == StructureRoute::CalculationAttached) return "構造計算書による（入力どおり）";
+  if (needsCalculation) return "判定の範囲外";
+  return {};
+}
+std::string StructureRouteState::cellWord() const {
+  if (route == StructureRoute::CalculationAttached) return "参考（構造計算書）";
+  if (needsCalculation) return "参考（範囲外）";
+  return {};
+}
+std::string StructureRouteState::sentence() const {
+  const std::string what = "壁量・四分割・N値・柱の小径・横架材のアプリの照合は参考で、適否を表しません。";
+  if (route == StructureRoute::CalculationAttached)
+    return "構造計算書による（入力どおり）：「" + calculation.title + "」（" + calculation.by +
+           (calculation.date.empty() ? "" : "、" + calculation.date) + "）。" + what;
+  if (needsCalculation)
+    return "判定の範囲外（許容応力度計算が要る：建築基準法 第20条第1項" + clause + "。" + reasons + "）。" + what +
+           "構造計算書を添える時は、その名前・番号と作成者を記録します。";
+  return {};
+}
+
+StructureRouteState structureRoute(const Document& document) {
+  return document.kept<StructureRouteState>("structure_route", [&] {
+    StructureRouteState s;
+    s.calculation = calculationOf(recordOf(document));
+    if (s.calculation.given()) s.route = StructureRoute::CalculationAttached;
+    const auto given = projectOutline(document);
+    const auto outline = [&](const char* key) { return given.count(key) ? given.at(key) : std::string(); };
+    const ShadowMeasure measure = shadowMeasure(document);
+    // The larger of the outline's (as the person confirmed it) and the model's: a difference never makes the scope smaller.
+    std::optional<double> storeys = numberIn(outline("form_building_above"));
+    std::string storeysFrom = "計画概要の地上階数";
+    if (measure.known && measure.storeys > 0 && (!storeys || measure.storeys > *storeys + 1e-9))
+      storeysFrom = storeys ? "モデルのレベル（計画概要の地上階数 " + fixed(*storeys, 0) + " より多い）" : "モデルのレベル",
+      storeys = measure.storeys;
+    std::optional<double> height = numberIn(outline("form_building_height"));
+    std::string heightFrom = "計画概要の最高の高さ";
+    if (measure.heightMm && (!height || *measure.heightMm / 1000.0 > *height + 1e-6))
+      heightFrom = height ? "モデル（地盤面から。計画概要の最高の高さ " + fixed(*height, 2) + " m より高い）" : "モデル（地盤面から）",
+      height = *measure.heightMm / 1000.0;
+    const AreaTable areas = areaTable(document);
+    const std::optional<double> area = areas.legalTotal > 0 ? std::optional<double>(areas.legalTotal / 1e6) : std::nullopt;
+    std::vector<std::string> measured, second, third;
+    if (storeys) {
+      measured.push_back("地上 " + fixed(*storeys, 0) + " 階（" + storeysFrom + "）");
+      if (*storeys >= 4 - 1e-9) second.push_back("地上 " + fixed(*storeys, 0) + " 階");
+      else if (*storeys >= 3 - 1e-9) third.push_back("地上 " + fixed(*storeys, 0) + " 階");
+    }
+    if (height) {
+      measured.push_back("高さ " + fixed(*height, 2) + " m（" + heightFrom + "）");
+      if (*height > 16.0 + 1e-9) second.push_back("高さ " + fixed(*height, 2) + " m");
+    }
+    if (area) {
+      measured.push_back("延べ面積 " + fixed(*area, 2) + " m²（面積の表）");
+      if (*area > 300.0 + 1e-9) third.push_back("延べ面積 " + fixed(*area, 2) + " m²");
+    }
+    const auto join = [](const std::vector<std::string>& v) {
+      std::string out;
+      for (const auto& x : v) out += (out.empty() ? "" : "・") + x;
+      return out;
+    };
+    s.measured = join(measured);
+    if (!second.empty()) {
+      s.needsCalculation = true;
+      s.clause = "第二号";
+      s.reasons = join(second);
+    } else if (!third.empty()) {
+      s.needsCalculation = true;
+      s.clause = "第三号";
+      s.reasons = join(third);
+    }
+    return s;
+  });
+}
+
+void structureTableAsReference(draw::Table& table, const StructureRouteState& route) {
+  if (!route.reference()) return;
+  const std::string word = route.cellWord();
+  std::vector<std::size_t> columns;
+  for (std::size_t c = 0; c < table.headers.size(); ++c) {
+    const std::string& h = table.headers[c];
+    if (h == "照合" || h == "判定" || h == "令43条1項" || h.rfind("令43条6項", 0) == 0) columns.push_back(c);
+  }
+  for (auto& row : table.rows)
+    for (std::size_t c : columns)
+      if (c < row.size() && !row[c].empty()) row[c] = word;
+  table.notes.insert(table.notes.begin(), route.sentence());
+}
+
 OtherLawsState otherLaws(const Document& document) {
   OtherLawsState out;
   const nlohmann::json record = recordOf(document);
@@ -206,6 +334,27 @@ OtherLawsState otherLaws(const Document& document) {
     }
     out.scope.push_back(s);
   }
+  // Lane otherlaw2: the size by 建築基準法 第20条第1項 (二号・三号: an allowable-stress calculation) — out of the app's
+  // checks until a structural calculation is recorded (then as entered).
+  {
+    const StructureRouteState route = structureRoute(document);
+    OtherLawsState::Scope s;
+    s.key = "structure_scale";
+    s.label = "規模（建築基準法 第20条第1項）";
+    s.value = route.measured;
+    s.valueLabel = route.measured.empty() ? "モデルから読めない" : route.measured;
+    s.from = "計画概要とモデル";
+    if (route.route == StructureRoute::CalculationAttached) {
+      s.state = "入力どおり";
+      s.basis = route.sentence();
+    } else if (route.needsCalculation) {
+      s.state = "判定の範囲外";
+      s.basis = "許容応力度計算が要る（建築基準法 第20条第1項" + route.clause + "：" + route.reasons + "）";
+    } else {
+      s.state = "範囲内";
+    }
+    out.scope.push_back(s);
+  }
   const auto any = [&](const char* state) {
     return std::any_of(out.scope.begin(), out.scope.end(), [&](const auto& s) { return s.state == state; });
   };
@@ -221,7 +370,27 @@ std::string mergeOtherLaws(const Document& document, const std::string& patchJso
   if (!record.contains("apps") || !record.at("apps").is_object()) record["apps"] = nlohmann::json::object();
   if (!record.contains("scope") || !record.at("scope").is_object()) record["scope"] = nlohmann::json::object();
   for (const auto& [key, value] : patch.items())
-    if (key != "apps" && key != "scope") return "知らない項目 " + key + "（apps・scope だけ）";
+    if (key != "apps" && key != "scope" && key != "structure_calc") return "知らない項目 " + key + "（apps・scope・structure_calc だけ）";
+  // Lane otherlaw2: the record of an attached structural calculation (名前・番号, 作成者, 日付), as the person gives it.
+  if (patch.contains("structure_calc")) {
+    const nlohmann::json& c = patch.at("structure_calc");
+    if (c.is_null()) {
+      record.erase("structure_calc");
+    } else {
+      if (!c.is_object()) return "structure_calc は {title, by, date} です";
+      nlohmann::json entry = nlohmann::json::object();
+      for (const auto& [field, v] : c.items()) {
+        if (field != "title" && field != "by" && field != "date") return "structure_calc に " + field + " はありません";
+        if (!v.is_string()) return "structure_calc." + field + " は字で入れます";
+        if (!oneLine(v.get<std::string>())) return "structure_calc." + field + " は1行、100 字までです";
+        if (!v.get<std::string>().empty()) entry[field] = v.get<std::string>();
+      }
+      if (!entry.empty() && (!entry.contains("title") || !entry.contains("by")))
+        return "構造計算書の記録は、名前・番号（title）と作成者（by）の両方を入れます";
+      if (entry.empty()) record.erase("structure_calc");
+      else record["structure_calc"] = entry;
+    }
+  }
   if (patch.contains("apps")) {
     if (!patch.at("apps").is_object()) return "apps は {項目: {status, doc, date, note}} です";
     for (const auto& [key, value] : patch.at("apps").items()) {

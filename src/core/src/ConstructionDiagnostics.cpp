@@ -11,6 +11,7 @@
 #include "sbr/ConstructionCheck.h"
 #include "sbr/ConstructionFoundation.h"
 #include "sbr/ConstructionWall.h"
+#include "sbr/doc/OtherLaws.h"  // lane otherlaw2: the structure route
 #include "sbr/doc/Schedules.h"  // lane bugfix5: levelNameOfFloor
 
 namespace sbr::construction {
@@ -362,6 +363,26 @@ Result<std::string> structuralDiagnostics(const doc::Document& d, const std::str
     // Checks this app does not compute yet: shown as unassessed, never as passing.
     out["unassessed"] = {"四分割法の下屋・一部だけ上階が載る側端部分", "N値で選んだ柱頭・柱脚の接合方法と金物の実物の照合", "柱の小径・直下率",
                          "横架材の断面", "地盤・基礎の構造計算", "筋かい・面材の金物と仕口の耐力"};
+    // Lane otherlaw2: off the 壁量の道 (StructureRoute) every pass / fail says 参考 ("reference", the app's own kept as
+    // app_status) and the verdict is the route's sentence: never OK or NG.
+    const doc::StructureRouteState route = doc::structureRoute(d);
+    out["structure_route"] = {{"route", route.routeKey()}, {"needs_calculation", route.needsCalculation},
+                              {"clause", route.clause}, {"reasons", route.reasons}, {"measured", route.measured},
+                              {"state", route.rowState()}, {"text", route.sentence()}};
+    if (route.reference()) {
+      const auto asReference = [](json& rows, const char* key) {
+        for (auto& row : rows)
+          if (row.contains(key) && row.at(key).is_string() && (row.at(key) == "pass" || row.at(key) == "fail")) {
+            row["app_status"] = row.at(key);
+            row[key] = "reference";
+          }
+      };
+      asReference(out["checks"], "status");
+      if (out["wall_quantity"].contains("rows")) asReference(out["wall_quantity"]["rows"], "status");
+      if (out["wall_quantity"].contains("quarter")) asReference(out["wall_quantity"]["quarter"], "status");
+      asReference(out["walls"], "row_status");
+      out["verdict"] = {{"status", "reference"}, {"text", route.sentence()}, {"app", out["verdict"]}};
+    }
     return out.dump();
   } catch (const std::exception& e) {
     return Result<std::string>::failure(e.what());

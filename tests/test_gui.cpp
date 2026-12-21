@@ -274,6 +274,7 @@ class GuiPhase1 : public QObject {
   void permitWordFormsTransferAndEmbedDrawings();
   void permitWordFormsConfirmProposals();  // lane forms2
   void otherLawsDialogRecordsInOneStep();  // lane otherlaw1
+  void otherLawsDialogRecordsTheStructuralCalculation();  // lane otherlaw2
   void permitSubmissionReviewFindsModelAndFileCandidates();
   void permitWorkflowAppliesDaylightFactors();
   void permitWorkflowMarksStagesAndAsksAgain();
@@ -2561,6 +2562,50 @@ void GuiPhase1::otherLawsDialogRecordsInOneStep() {
   QCOMPARE(modeler.history().undoCount(), steps + 1);
   QVERIFY(modeler.undo());
   QVERIFY(doc::otherLaws(modeler.document()).rows.front().status.empty());
+}
+
+// Lane otherlaw2: the same window shows the size by 法第20条 and takes the record of an attached structural calculation
+// (名前・番号, 作成者, 日付): OK writes it in one undo step, the route becomes 構造計算書; only a title (no 作成者) is refused.
+void GuiPhase1::otherLawsDialogRecordsTheStructuralCalculation() {
+  Fixture f;
+  QVERIFY(f.setUp(4000, 3000));
+  auto& modeler = f.window.modeler();
+  auto* action = f.window.findChild<QAction*>(QStringLiteral("otherLawsAction"));
+  QVERIFY(action);
+  const auto steps = modeler.history().undoCount();
+  bool seen = false;
+  QTimer::singleShot(0, &f.window, [&] {
+    auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    if (!dialog) return;
+    auto* t = dialog->findChild<QLineEdit*>(QStringLiteral("otherLawsCalcTitle"));
+    seen = t && dialog->findChild<QLabel*>(QStringLiteral("otherLawsScale"));
+    if (t) t->setText(QStringLiteral("構造計算書 第1号"));  // no 作成者: refused
+    dialog->accept();
+  });
+  action->trigger();
+  QVERIFY(seen);
+  QCOMPARE(modeler.history().undoCount(), steps);
+  QCOMPARE(doc::structureRoute(modeler.document()).route, doc::StructureRoute::WallQuantity);
+  seen = false;
+  QTimer::singleShot(0, &f.window, [&] {
+    auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    if (!dialog) return;
+    auto* t = dialog->findChild<QLineEdit*>(QStringLiteral("otherLawsCalcTitle"));
+    auto* b = dialog->findChild<QLineEdit*>(QStringLiteral("otherLawsCalcBy"));
+    seen = t && b;
+    if (!seen) return dialog->reject();
+    t->setText(QStringLiteral("構造計算書 第1号"));
+    b->setText(QStringLiteral("架空 構造設計者（構造設計一級建築士 第0000号）"));
+    dialog->accept();
+  });
+  action->trigger();
+  QVERIFY(seen);
+  QCOMPARE(modeler.history().undoCount(), steps + 1);
+  const doc::StructureRouteState route = doc::structureRoute(modeler.document());
+  QCOMPARE(route.route, doc::StructureRoute::CalculationAttached);
+  QCOMPARE(QString::fromStdString(route.calculation.by), QStringLiteral("架空 構造設計者（構造設計一級建築士 第0000号）"));
+  QVERIFY(modeler.undo());
+  QCOMPARE(doc::structureRoute(modeler.document()).route, doc::StructureRoute::WallQuantity);
 }
 
 void GuiPhase1::permitWordFormsConfirmProposals() {
