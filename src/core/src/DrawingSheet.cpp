@@ -2714,6 +2714,67 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   // worked out first and the column moved left by the most of them, the triangles staying left of the dimensions and the
   // drawing (before, the steps went right into the dimensions).
   const double stepW = mark + 0.6 * s;
+  // Lane look2 (docs/lanes/look2.md): an elevation writes its heights in one column right of the drawing and its
+  // dimensions, as drafted elevations do: GL・1FL・2FL・軒高・最高高さ each a ▽ (the ground ▼) and its name and height on
+  // one line after it; the ±0 said once at the column's head. A level's line runs across the drawing to its triangle
+  // (軒高・最高高さ: a short line only); words that would come too close to the ones under them go up, on a leader.
+  if (view.spec.kind == ViewKind::Elevation && !levels.empty()) {
+    double rightmost = model.x1;
+    for (const DimensionMark& d : view.dimensions)
+      for (const gp_Pnt2d& p : {d.a, d.b}) rightmost = std::max(rightmost, p.X() + std::max(0.0, d.offset.X()) + 4.0 * s);
+    const double colX = rightmost + 3.0 * s;  // the triangles' left
+    std::vector<int> stepRight(levels.size(), 0);
+    for (std::size_t i = 1; i < levels.size(); ++i)
+      if (levels[i].v - levels[i - 1].v < 1.2 * mark) stepRight[i] = stepRight[i - 1] + 1;
+    const int most = *std::max_element(stepRight.begin(), stepRight.end());
+    const double wordsX = colX + (most + 1) * stepW + 1.5 * s;  // every name starts here: one column
+    double previousY = -1e300;
+    for (std::size_t li = 0; li < levels.size(); ++li) {
+      const LevelMark& l = levels[li];
+      const double at = colX + stepRight[li] * stepW;
+      const double tipY = l.v;
+      items.push_back(line(Pen::Level, gp_Pnt2d(l.height ? at - 3.0 * s : model.x0 - margin, tipY), gp_Pnt2d(at + mark, tipY)));
+      Item triangle;
+      triangle.pen = Pen::Level;
+      triangle.points = {gp_Pnt2d(at, tipY + 0.9 * mark), gp_Pnt2d(at + mark, tipY + 0.9 * mark), gp_Pnt2d(at + mark / 2, tipY)};
+      const bool ground = doc::isGroundLevelName(l.name) || l.name.find("地盤面") != std::string::npos;
+      triangle.kind = ground ? Item::Kind::Fill : Item::Kind::Polyline;
+      triangle.closed = true;
+      items.push_back(std::move(triangle));
+      // The words' middle a little over the triangle's middle; up where the ones under them are within a line.
+      const double wordY = std::max(tipY + 0.45 * mark, previousY + row);
+      const gp_Pnt2d nameAt(wordsX, wordY);
+      const std::string levelKey = labelKey(view.spec.title, "level", l.name, nameAt);
+      const bool byHand = spec.labelPlacements.count(levelKey) > 0;
+      if (!byHand && wordY > tipY + 0.45 * mark + 0.3 * s) {
+        items.push_back(line(Pen::Text, gp_Pnt2d(at + mark, tipY + 0.9 * mark), gp_Pnt2d(wordsX - 1.0 * s, wordY)));
+      }
+      const std::size_t wordsFirst = items.size();
+      items.push_back(text(Pen::Level, nameAt, l.name, nameH, 0, 1));
+      items.push_back(text(Pen::Level, gp_Pnt2d(wordsX + textWidth(l.name, nameH) * s + 1.0 * s, wordY), heightText(l), valueH, 0, 1));
+      if (movableGroup(items, wordsFirst, items.size(), wordsFirst, levelKey, nameAt, spec.labelPlacements, s)) {
+        breakWords(items[wordsFirst], spec.labelEdits);  // lane f6
+        Box words;
+        extentOf(items[wordsFirst], s, words);
+        extentOf(items[wordsFirst + 1], s, words);
+        std::vector<const Item*> others;
+        for (const Item& i : items)
+          if (i.kind == Item::Kind::Text) others.push_back(&i);
+        const LabelEdit* e = editOf(spec.labelEdits, levelKey);
+        if (!e || e->leader != 2)
+          for (Item& i : bentLeader(gp_Pnt2d(at + mark, tipY + 0.9 * mark), words, e && e->angle ? e->angle : view.leaderAngle, s, others, false,
+                                    e ? e->side : 0)) {
+            i.byHand = true;
+            items.push_back(std::move(i));
+          }
+      }
+      previousY = wordY;
+    }
+    // The ±0 once, over the column (the sheet's note says it in full).
+    if (!view.levelDatum.empty())
+      items.push_back(text(Pen::Text, gp_Pnt2d(colX, previousY + row + 1.0 * s), "±0：" + view.levelDatum, valueH, 0, 1));
+    levels.clear();  // drawn: the left column's loop below has nothing to do
+  }
   std::vector<int> stepOf(levels.size(), 0);
   {
     double v = -1e300, shoulder = -1e300;

@@ -4280,6 +4280,24 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                                    "軒の高さ " + grouped(eave - *ground)});
       view.dimensions.push_back({gp_Pnt2d(side, at(*ground)), gp_Pnt2d(side, at(top)), gp_Vec2d(outward * 26.0 * sp, 0),
                                  "最高の高さ " + grouped(top - *ground)});
+      // Lane look2 (docs/lanes/look2.md): an elevation's column of heights has the 軒高 and the 最高高さ too, from the same
+      // ±0 as the levels (the dimensions keep the heights from the ground).
+      if (spec.kind == ViewKind::Elevation && spec.levels) {
+        if (eave > *ground + 1.0) {
+          LevelMark m;
+          m.v = at(eave);
+          m.name = "軒高";
+          m.elevation = eave - siteDatumZ(document);
+          m.height = true;
+          view.levels.push_back(m);
+        }
+        LevelMark m;
+        m.v = at(top);
+        m.name = "最高高さ";
+        m.elevation = top - siteDatumZ(document);
+        m.height = true;
+        view.levels.push_back(m);
+      }
       // Lane draftfix2 (A-13): the openings' heights on the building's other side (the height dimensions' extension lines
       // ran through them beyond).
       if (spec.annotations) detail::addElevationOpeningMarks(document, spec, view, roadRight ? right : leftEdge, -outward);
@@ -4919,12 +4937,18 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     // Lane hdraw (例題H の最後の比べ #6): one ±0 for the set: when the site's ground gives its datum's height in the model, the
     // levels are written from that datum, as the site plan's points are (熊本の作成例 0-7: GL+400 over the road's ±0).
     const std::string basis = dimensionBasis.empty() ? std::string() : "。" + dimensionBasis;  // lane drawfix2 (D-11)
-    if (doc::drawingChoices(document).levelDatum == "building_gl")  // lane layout (docs/406 その 14 の 2)
+    if (doc::drawingChoices(document).levelDatum == "building_gl") {  // lane layout (docs/406 その 14 の 2)
       view.calculationNotes.push_back("高さの ±0：建物の周りの GL" + basis);
-    else if (const auto& site = document.settings().siteBoundary; site && site->ground && site->ground->datumZ)
+      view.levelDatum = "建物の周りの GL";  // lane look2
+    } else if (const auto& site = document.settings().siteBoundary; site && site->ground && site->ground->datumZ) {
       view.calculationNotes.push_back("高さの ±0：" + (site->ground->datum.empty() ? std::string("敷地の基準点") : site->ground->datum) + "（配置図と同じ）" + basis);
-    else if (!dimensionBasis.empty())
-      view.calculationNotes.push_back(dimensionBasis);
+      view.levelDatum = (site->ground->datum.empty() ? std::string("敷地の基準点") : site->ground->datum) + "（配置図と同じ）";
+    } else {
+      if (!dimensionBasis.empty()) view.calculationNotes.push_back(dimensionBasis);
+      // Lane look2: the heights are from the model's 0; said as 「GL」 only when a GL is there (else nothing, as before).
+      for (const doc::FloorLevel& l : document.settings().levels)
+        if (doc::isGroundLevelName(l.name) && std::abs(l.elevation - siteDatumZ(document)) < 0.5) view.levelDatum = "GL";
+    }
     // Lane draw4 (製図レビュー 3 N-6, docs/406 その 12 の 2 ④): an elevation writes the GL and the floors' FL (its height
     // dimensions the 軒の高さ and 最高の高さ); the 基礎天端・土台天端 and a frame's other levels are the sections' and the
     // 矩計図's, unless the person chose every level (drawing choice elevation_levels "all").
