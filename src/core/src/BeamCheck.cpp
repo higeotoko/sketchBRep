@@ -157,6 +157,59 @@ const std::vector<TimberStrengthRow>& timberStrengthRows() {
         if (machine[s.group][i] > 0)
           out.push_back({std::string("machine/") + s.id + "/" + grade[i], "機械等級区分", s.name, grade[i], machine[s.group][i], s.fs,
                          machineFc[s.group][i]});
+    // Lane wood1: the JAS's E of the machine grades. 製材の日本農林規格 (平成19年農林水産省告示第1083号) 第6条, the table of 機械等級区分構造用製材:
+    // E50 3.9以上5.9未満, E70 5.9以上7.8未満, E90 7.8以上9.8未満, E110 9.8以上11.8未満, E130 11.8以上13.7未満, E150 13.7以上 (GPa).
+    // Read on the MAFF copy (https://www.maff.go.jp/j/jas/jas_kikaku/pdf/kikaku_40.pdf) on 2026-12-21. The grade is a range: the lower
+    // limit is the design value (the larger deflection: the safer side for 告示1459号).
+    {
+      const double lowGpa[6] = {3.9, 5.9, 7.8, 9.8, 11.8, 13.7};
+      for (auto& r : out) {
+        if (r.kind != "機械等級区分") continue;
+        for (int i = 0; i < 6; ++i)
+          if (r.grade == grade[i]) {
+            r.eLow = lowGpa[i] * 1000;
+            r.eSource = "製材の日本農林規格（平成19年農林水産省告示第1083号）第6条 機械等級区分構造用製材の表：" + r.grade + " の曲げヤング係数は " +
+                        num(lowGpa[i], 1) + " GPa 以上（等級の範囲の下限。平均値の規定は無い）";
+          }
+      }
+    }
+    // Lane wood1: 集成材. E from 集成材の日本農林規格 (平成19年農林水産省告示第1152号, 最終改正 平成24年農林水産省告示第1587号 as the MAFF copy
+    // kikaku_47.pdf shows), 表15 (異等級構成集成材) and 表23 (同一等級構成集成材): 平均値 and 下限値, GPa. The design value is the 下限値.
+    // Fb / Fs of 集成材 are in 平成13年国土交通省告示第1024号 第三, whose text could not be read (the MLIT has no consolidated
+    // copy; the 官報 copy is an image): the rows carry no strength and the person gives it, with its source.
+    {
+      struct G { const char* id; const char* species; const char* grade; double mean, low; };
+      const G glulam[] = {
+          {"glulam/sym/E170-F495", "対称異等級構成集成材", "E170-F495", 17.0, 14.0}, {"glulam/sym/E150-F435", "対称異等級構成集成材", "E150-F435", 15.0, 12.5},
+          {"glulam/sym/E135-F375", "対称異等級構成集成材", "E135-F375", 13.5, 11.5}, {"glulam/sym/E120-F330", "対称異等級構成集成材", "E120-F330", 12.0, 10.0},
+          {"glulam/sym/E105-F300", "対称異等級構成集成材", "E105-F300", 10.5, 9.0},  {"glulam/sym/E95-F270", "対称異等級構成集成材", "E95-F270", 9.5, 8.0},
+          {"glulam/sym/E85-F255", "対称異等級構成集成材", "E85-F255", 8.5, 7.0},     {"glulam/sym/E75-F240", "対称異等級構成集成材", "E75-F240", 7.5, 6.5},
+          {"glulam/sym/E65-F225", "対称異等級構成集成材", "E65-F225", 6.5, 5.5},     {"glulam/sym/E65-F220", "対称異等級構成集成材", "E65-F220", 6.5, 5.5},
+          {"glulam/sym/E55-F200", "対称異等級構成集成材", "E55-F200", 5.5, 4.5},
+          {"glulam/me/ME120-F330", "特定対称異等級構成集成材", "ME120-F330", 12.0, 10.0}, {"glulam/me/ME105-F300", "特定対称異等級構成集成材", "ME105-F300", 10.5, 9.0},
+          {"glulam/me/ME95-F270", "特定対称異等級構成集成材", "ME95-F270", 9.5, 8.0},     {"glulam/me/ME85-F255", "特定対称異等級構成集成材", "ME85-F255", 8.5, 7.0},
+          {"glulam/asym/E160-F480", "非対称異等級構成集成材", "E160-F480", 16.0, 13.5}, {"glulam/asym/E140-F420", "非対称異等級構成集成材", "E140-F420", 14.0, 11.5},
+          {"glulam/asym/E125-F360", "非対称異等級構成集成材", "E125-F360", 12.5, 10.5}, {"glulam/asym/E110-F315", "非対称異等級構成集成材", "E110-F315", 11.0, 9.0},
+          {"glulam/asym/E100-F285", "非対称異等級構成集成材", "E100-F285", 10.0, 8.5}, {"glulam/asym/E90-F255", "非対称異等級構成集成材", "E90-F255", 9.0, 7.5},
+          {"glulam/asym/E80-F240", "非対称異等級構成集成材", "E80-F240", 8.0, 6.5},   {"glulam/asym/E70-F225", "非対称異等級構成集成材", "E70-F225", 7.0, 6.0},
+          {"glulam/asym/E60-F210", "非対称異等級構成集成材", "E60-F210", 6.0, 5.0},   {"glulam/asym/E60-F205", "非対称異等級構成集成材", "E60-F205", 6.0, 5.0},
+          {"glulam/asym/E50-F170", "非対称異等級構成集成材", "E50-F170", 5.0, 4.5},
+          {"glulam/same/E190", "同一等級構成集成材", "E190", 19.0, 16.0}, {"glulam/same/E170", "同一等級構成集成材", "E170", 17.0, 14.0},
+          {"glulam/same/E150", "同一等級構成集成材", "E150", 15.0, 12.5}, {"glulam/same/E135", "同一等級構成集成材", "E135", 13.5, 11.5},
+          {"glulam/same/E120", "同一等級構成集成材", "E120", 12.0, 10.0}, {"glulam/same/E105", "同一等級構成集成材", "E105", 10.5, 9.0},
+          {"glulam/same/E95", "同一等級構成集成材", "E95", 9.5, 8.0},     {"glulam/same/E85", "同一等級構成集成材", "E85", 8.5, 7.0},
+          {"glulam/same/E75", "同一等級構成集成材", "E75", 7.5, 6.5},     {"glulam/same/E65", "同一等級構成集成材", "E65", 6.5, 5.5},
+          {"glulam/same/E55", "同一等級構成集成材", "E55", 5.5, 4.5},
+      };
+      for (const G& g : glulam) {
+        TimberStrengthRow r{g.id, "集成材", g.species, g.grade, 0.0, 0.0, 0.0};
+        r.eMean = g.mean * 1000;
+        r.eLow = g.low * 1000;
+        r.eSource = std::string("集成材の日本農林規格（平成19年農林水産省告示第1152号、平成24年告示第1587号の改正まで）") + (std::string(g.id).rfind("glulam/same", 0) == 0 ? "表23" : "表15") +
+                    "：曲げヤング係数 平均値 " + num(g.mean, 1) + "・下限値 " + num(g.low, 1) + " GPa（設計には下限値）";
+        out.push_back(r);
+      }
+    }
     out.push_back({"ungraded/matsu", "無等級材", "あかまつ、くろまつ及びべいまつ", "", 28.2, 2.4, 22.2});
     out.push_back({"ungraded/hinoki", "無等級材", "からまつ、ひば、ひのき、べいひ及びべいひば", "", 26.7, 2.1, 20.7});
     out.push_back({"ungraded/tsuga", "無等級材", "つが及びべいつが", "", 25.2, 2.1, 19.2});
@@ -226,7 +279,18 @@ Result<std::string> beamTimberText(const std::vector<std::pair<std::string, Beam
     if (!c.row.empty()) {
       if (!timberStrengthRow(c.row))
         return R::failure(label + "：告示第1452号の行 " + c.row + " がありません（beam_timber の table に、選べる行があります。例：machine/sugi/E70、ungraded/matsu）");
-      if (c.fb >= 0 || c.fs >= 0) return R::failure(label + "：告示の行か、基準強度の値と出典か、どちらか一方を入れます");
+      const auto* picked = timberStrengthRow(c.row);
+      if (picked->fb > 0) {
+        if (c.fb >= 0 || c.fs >= 0) return R::failure(label + "：告示の行か、基準強度の値と出典か、どちらか一方を入れます");
+      } else if (c.fb >= 0 || c.fs >= 0 || !c.source.empty()) {  // lane wood1: a grade with E only (集成材): its strength is the person's
+        if (!std::isfinite(c.fb) || !std::isfinite(c.fs) || c.fb <= 0 || c.fs <= 0 || c.fb > 200 || c.fs > 50)
+          return R::failure(label + "：" + picked->species + " " + picked->grade + " は基準強度が入っていない行です。曲げ Fb と せん断 Fs（N/mm²）を両方入れます");
+        if (c.source.empty()) return R::failure(label + "：基準強度の出典（告示第1024号の表・材の認定書など）が要ります");
+        if (!oneLine(c.source)) return R::failure(label + "：出典は1行、100 字までです");
+        j["fb"] = c.fb;
+        j["fs"] = c.fs;
+        j["source"] = c.source;
+      }
       j["row"] = c.row;
     } else {
       if (!std::isfinite(c.fb) || !std::isfinite(c.fs) || c.fb <= 0 || c.fs <= 0 || c.fb > 200 || c.fs > 50)
@@ -255,6 +319,7 @@ struct Timber {
   bool known = false;
   double fb = 0, fs = 0, e = -1;
   std::string text, eText, role;  // role: the choice that gave it
+  std::string why;                // lane wood1: what is missing when a chosen row does not give the strength
 };
 Timber timberFor(const std::vector<std::pair<std::string, BeamTimberChoice>>& given, const std::string& role) {
   Timber out;
@@ -262,7 +327,8 @@ Timber timberFor(const std::vector<std::pair<std::string, BeamTimberChoice>>& gi
     for (const auto& [k, c] : given) {
       if (k != key || out.known) continue;
       out.role = key;
-      if (const auto* row = c.row.empty() ? nullptr : timberStrengthRow(c.row)) {
+      const auto* row = c.row.empty() ? nullptr : timberStrengthRow(c.row);
+      if (row && row->fb > 0) {
         out.known = true;
         out.fb = row->fb;
         out.fs = row->fs;
@@ -274,9 +340,15 @@ Timber timberFor(const std::vector<std::pair<std::string, BeamTimberChoice>>& gi
         out.fs = c.fs;
         out.text = "入力の値 Fb " + num(c.fb, 1) + "・Fs " + num(c.fs, 1) + " N/mm²（出典：" + c.source + "）";
       }
-      if (out.known && c.e > 0) {
+      if (row && !out.known)
+        out.why = "梁の材：" + row->kind + " " + row->species + " " + row->grade +
+                  " の基準強度（曲げ Fb・せん断 Fs）は平成13年国土交通省告示第1024号 第三にあり、その本文を読めていないので入れていません。梁の材の欄に、Fb・Fs の値と出典（告示の表・材の認定書など）を入れます";
+      if (c.e > 0 && (out.known || row)) {
         out.e = c.e;
         out.eText = "ヤング係数 " + num(c.e, 0) + " N/mm²（出典：" + c.eSource + "）";
+      } else if (row && row->eLow > 0 && row->verified) {
+        out.e = row->eLow;
+        out.eText = "ヤング係数 " + num(row->eLow, 0) + " N/mm²（" + row->eSource + "）";
       }
     }
   return out;
@@ -294,6 +366,7 @@ std::string beamTimberReport(const Document& document) {
     for (const auto& [k, c] : given)
       if (k == role) {
         choice = !c.row.empty() ? json{{"row", c.row}} : json{{"fb", c.fb}, {"fs", c.fs}, {"source", c.source}};
+        if (!c.row.empty() && c.fb > 0) choice.update(json{{"fb", c.fb}, {"fs", c.fs}, {"source", c.source}});
         if (c.e > 0) {
           choice["e"] = c.e;
           choice["e_source"] = c.eSource;
@@ -309,11 +382,15 @@ std::string beamTimberReport(const Document& document) {
                      {"fs", t.known ? json(t.fs) : json(nullptr)},
                      {"e", t.e > 0 ? json(t.e) : json(nullptr)},
                      {"text", t.known ? t.text + (t.e > 0 ? "、" + t.eText : "、ヤング係数は未入力（たわみは出しません）")
-                                      : "未入力（告示第1452号の行か、基準強度の値と出典を入れます）"}});
+                                      : !t.why.empty() ? t.why + (t.e > 0 ? "（" + t.eText + "）" : std::string())
+                                                       : "未入力（告示第1452号の行か、基準強度の値と出典を入れます）"}});
   }
   json table = json::array();
   for (const auto& r : timberStrengthRows())
-    table.push_back({{"id", r.id}, {"kind", r.kind}, {"species", r.species}, {"grade", r.grade}, {"fb", r.fb}, {"fs", r.fs}});
+    table.push_back({{"id", r.id}, {"kind", r.kind}, {"species", r.species}, {"grade", r.grade},
+                     {"fb", r.fb > 0 ? json(r.fb) : json(nullptr)}, {"fs", r.fb > 0 ? json(r.fs) : json(nullptr)}, {"strength_read", r.fb > 0},
+                     {"e_low", r.eLow > 0 ? json(r.eLow) : json(nullptr)}, {"e_mean", r.eMean > 0 ? json(r.eMean) : json(nullptr)},
+                     {"e_source", r.eLow > 0 ? json(r.eSource) : json(nullptr)}, {"verified", r.verified}});
   return json{{"roles", roles}, {"table", table}, {"basis", timberStrengthBasis()}}.dump();
 }
 
@@ -681,7 +758,7 @@ std::string upperColumnBeamChecks(const Document& document) {
     if (width <= 0 || L <= 1) missing.push_back("梁の断面・支えの間が読めません");
     const Timber t = timberFor(timber, s.role);
     if (!t.known)
-      missing.push_back("梁の材（樹種・等級）が入っていません。申請 › 構造・材料の入力 › 梁の材 で、告示第1452号の行か、基準強度の値と出典を入れます（AI では set_beam_timber）");
+      missing.push_back(!t.why.empty() ? t.why : "梁の材（樹種・等級）が入っていません。申請 › 構造・材料の入力 › 梁の材 で、告示第1452号の行か、基準強度の値と出典を入れます（AI では set_beam_timber）");
     if (!missing.empty()) {
       row["missing"] = missing;
       std::string why;
@@ -1179,7 +1256,7 @@ std::string allBeamChecks(const Document& document) {
     }
     for (const auto& p : carried) w.columnsN += p.second;
     const Timber t = timberFor(timber, r.kind == "purlin" || r.kind == "ridge" ? "roof_beam" : r.kind);
-    if (!t.known) note("梁の材（樹種・等級）が入っていません。申請 › 構造・材料の入力 › 梁の材 で、告示第1452号の行か、基準強度の値と出典を入れます（AI では set_beam_timber）");
+    if (!t.known) note(!t.why.empty() ? t.why : "梁の材（樹種・等級）が入っていません。申請 › 構造・材料の入力 › 梁の材 で、告示第1452号の行か、基準強度の値と出典を入れます（AI では set_beam_timber）");
     if (r.width <= 0 || L <= 1) note("梁の断面・支えの間が読めません");
     if (!w.missing.empty()) {
       w.done = true;

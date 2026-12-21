@@ -6650,7 +6650,12 @@ const std::vector<CommandDef>& commands() {
        "them, e.g. machine/sugi/E70, visual/beimatsu/ko2, ungraded/matsu); or fb / fs (曲げ・せん断の基準強度 N/mm2) with "
        "their source, for a timber the table does not hold (集成材: its own notice). e: ヤング係数 N/mm2 with e_source "
        "(never in the law's text: from the timber's standard or the design standard the person uses); without it the "
-       "たわみ is not worked out. Only what the person said: never guess a species, a grade or a value from a name. The "
+       "たわみ is not worked out. Lane wood1: a machine grade row (machine/<species>/E50..E150) brings its E from the 製材 "
+       "JAS (the range's lower limit, source in the table: e_low, e_source), a 集成材 row (glulam/sym|me|asym/E120-F330, "
+       "glulam/same/E120: 集成材のJAS 表15・表23, e_mean and e_low, the lower limit is used) brings E but no Fb / Fs "
+       "(告示第1024号 第三 was not read: strength_read false): give fb / fs / source next to the row. Your own e with "
+       "e_source wins over the grade's. 目視等級・無等級 rows have no E: left 未評価. Only what the person said: never guess a species, "
+       "a grade or a value from a name. The "
        "whole setting is replaced ({} takes all away). One undo step.",
        SCHEMA({"type": "object", "properties": {"roles": {"type": "object"}}, "required": ["roles"]}),
        [](doc::Modeler& m, const json& a) {

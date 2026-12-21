@@ -30,6 +30,14 @@ struct TimberStrengthRow {
   double fb = 0.0;      // 曲げの基準強度 N/mm2
   double fs = 0.0;      // せん断の基準強度 N/mm2
   double fc = 0.0;      // lane colsize: 圧縮の基準強度 N/mm2 (告示1349号 第一第2項 for the 柱の小径)
+  // Lane wood1 (docs/lanes/wood1.md): the Young's modulus of a grade, from the JAS (not in any notice), N/mm2; 0 = the grade
+  // defines none (目視等級区分・無等級材: never guessed). The design value is eLow, the lower limit: the larger deflection,
+  // the safer side for 告示1459号. eMean is the JAS's 平均値 where it has one (集成材); sawn timber's JAS gives a range only.
+  double eLow = 0.0;
+  double eMean = 0.0;
+  std::string eSource;  // which standard, article / table, and what the number is
+  // false: a row whose text could not be read in the primary source (kept out of the judgement).
+  bool verified = true;
 };
 // 平成12年建設省告示第1452号 第一号 (目視等級区分)・第二号 (機械等級区分)・第五号 (無等級材): Fb and Fs.
 const std::vector<TimberStrengthRow>& timberStrengthRows();

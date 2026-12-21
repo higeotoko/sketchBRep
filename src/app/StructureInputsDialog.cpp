@@ -533,8 +533,12 @@ void MainWindow::showStructureInputsDialog(int tab) {
     combo->addItem(p.value("role", std::string()) == "default" ? tr("未入力（決まっていません）") : tr("「ほかの梁（まとめて）」と同じ"), QString());
     for (const auto& row : timberBefore.value("table", nlohmann::json::array())) {
       const std::string grade = row.value("grade", std::string());
-      combo->addItem(q(row.value("kind", std::string()) + " " + row.value("species", std::string()) + (grade.empty() ? "" : " " + grade) + "（Fb " +
-                       QString::number(row.value("fb", 0.0), 'f', 1).toStdString() + "・Fs " + QString::number(row.value("fs", 0.0), 'f', 1).toStdString() + "）"),
+      const std::string strength = row.value("strength_read", true)
+          ? "Fb " + QString::number(row.value("fb", 0.0), 'f', 1).toStdString() + "・Fs " + QString::number(row.value("fs", 0.0), 'f', 1).toStdString()
+          : std::string("Fb・Fs は自分の値（告示第1024号）");
+      const std::string young = row.contains("e_low") && row.at("e_low").is_number()
+          ? "・E " + QString::number(row.at("e_low").get<double>(), 'f', 0).toStdString() + "（JAS 下限）" : std::string();
+      combo->addItem(q(row.value("kind", std::string()) + " " + row.value("species", std::string()) + (grade.empty() ? "" : " " + grade) + "（" + strength + young + "）"),
                      q(row.value("id", std::string())));
     }
     combo->addItem(tr("自分の値を入れる（右の Fb・Fs と出典）"), QStringLiteral("custom"));
@@ -542,7 +546,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
     const std::string row = given ? p.at("choice").value("row", std::string()) : std::string();
     combo->setCurrentIndex(std::max(0, combo->findData(!given ? QString() : row.empty() ? QStringLiteral("custom") : q(row))));
     timberTable->setCellWidget(r, 1, combo);
-    const bool custom = given && row.empty();
+    const bool custom = given && p.at("choice").contains("fb");
     timberTable->setItem(r, 2, new QTableWidgetItem(custom ? QString::number(p.at("choice").value("fb", 0.0), 'g', 10) : QString()));
     timberTable->setItem(r, 3, new QTableWidgetItem(custom ? QString::number(p.at("choice").value("fs", 0.0), 'g', 10) : QString()));
     timberTable->setItem(r, 4, new QTableWidgetItem(custom ? q(p.at("choice").value("source", std::string())) : QString()));
@@ -782,6 +786,11 @@ void MainWindow::showStructureInputsDialog(int tab) {
           if (c.fs < 0) c.fs = 0;
         } else {
           c.row = chosen;
+          if (const auto* picked = doc::timberStrengthRow(chosen); picked && picked->fb <= 0) {  // lane wood1: 集成材 has E only; Fb / Fs are the person's
+            c.fb = value(r, 2, "Fb");
+            c.fs = value(r, 3, "Fs");
+            c.source = cell(timberTable, r, 4);
+          }
         }
         c.e = value(r, 5, "ヤング係数");
         c.eSource = cell(timberTable, r, 6);
