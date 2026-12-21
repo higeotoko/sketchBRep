@@ -2727,7 +2727,19 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     for (std::size_t i = 1; i < levels.size(); ++i)
       if (levels[i].v - levels[i - 1].v < 1.2 * mark) stepRight[i] = stepRight[i - 1] + 1;
     const int most = *std::max_element(stepRight.begin(), stepRight.end());
-    const double wordsX = colX + (most + 1) * stepW + 1.5 * s;  // every name starts here: one column
+    // The words' heights first (each a line over the one under it at least), then the column's x: right of every
+    // raised one's leader, a slant at the project's angle (docs/406 その 12 の 2) from its triangle up to the words'
+    // height and a straight run after it.
+    std::vector<double> wordYs(levels.size());
+    {
+      double below = -1e300;
+      for (std::size_t li = 0; li < levels.size(); ++li) below = wordYs[li] = std::max(levels[li].v + 0.45 * mark, below + row);
+    }
+    double wordsX = colX + (most + 1) * stepW + 1.5 * s;  // every name starts here: one column
+    for (std::size_t li = 0; li < levels.size(); ++li) {
+      const double up = wordYs[li] - (levels[li].v + 0.9 * mark);
+      if (up > 0) wordsX = std::max(wordsX, colX + stepRight[li] * stepW + mark + up / slope + 2.5 * s);
+    }
     double previousY = -1e300;
     for (std::size_t li = 0; li < levels.size(); ++li) {
       const LevelMark& l = levels[li];
@@ -2742,12 +2754,15 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       triangle.closed = true;
       items.push_back(std::move(triangle));
       // The words' middle a little over the triangle's middle; up where the ones under them are within a line.
-      const double wordY = std::max(tipY + 0.45 * mark, previousY + row);
+      const double wordY = wordYs[li];
       const gp_Pnt2d nameAt(wordsX, wordY);
       const std::string levelKey = labelKey(view.spec.title, "level", l.name, nameAt);
       const bool byHand = spec.labelPlacements.count(levelKey) > 0;
-      if (!byHand && wordY > tipY + 0.45 * mark + 0.3 * s) {
-        items.push_back(line(Pen::Text, gp_Pnt2d(at + mark, tipY + 0.9 * mark), gp_Pnt2d(wordsX - 1.0 * s, wordY)));
+      if (!byHand && wordY > tipY + 0.9 * mark + 0.1 * s) {
+        const gp_Pnt2d from(at + mark, tipY + 0.9 * mark);
+        const gp_Pnt2d knee(from.X() + (wordY - from.Y()) / slope, wordY);
+        items.push_back(line(Pen::Text, from, knee));
+        items.push_back(line(Pen::Text, knee, gp_Pnt2d(wordsX - 1.0 * s, wordY)));
       }
       const std::size_t wordsFirst = items.size();
       items.push_back(text(Pen::Level, nameAt, l.name, nameH, 0, 1));
