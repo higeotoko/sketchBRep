@@ -2,6 +2,7 @@
 #include "sbr/doc/Region.h"
 #include "sbr/doc/RegionOrdinances.h"  // docs/lanes/region2.md
 #include "sbr/doc/RegionValues.h"  // lane region1
+#include "sbr/doc/PermitChanges.h"  // lane change1
 #include "sbr/doc/SashCatalog.h"  // docs/lanes/sash.md
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
@@ -1680,6 +1681,19 @@ struct RefModelerScope {
 };
 
 // --- read-backs (docs/lanes/mcp-thick.md): what the set_* commands wrote, with their keys ------------------
+
+// Lane change1 (docs/lanes/change1.md): the frozen set and the changes since, and the 軽微な変更説明書.
+json permitChangesJson(const doc::Document& document) {
+  const doc::PermitFreeze f = doc::permitFreezeOf(document);
+  json changes = json::array();
+  for (const auto& c : doc::permitChanges(document))
+    changes.push_back({{"item", c.item}, {"verdict", c.verdict}, {"article", c.article}, {"drawings", c.drawings},
+                       {"summary", c.summary}, {"note", c.note}, {"ids", c.ids}});
+  const draw::Table t = doc::permitChangeTable(document);
+  return {{"frozen", f.frozen}, {"date", f.date}, {"number", f.number}, {"changes", changes},
+          {"sheet", {{"title", t.title}, {"headers", t.headers}, {"rows", t.rows}, {"notes", t.notes}}},
+          {"basis", "建築基準法施行規則 第3条の2 第1項（e-Gov 325M50004000040、令和8年11月24日施行の版）・法第6条第1項後段"}};
+}
 
 // Lane region1 (docs/lanes/region1.md): the site's region values as candidates with their sources.
 json regionValuesJson(const doc::Document& document) {
@@ -7374,6 +7388,30 @@ const std::vector<CommandDef>& commands() {
          must(m.setRegionValues(edit));
          return siteRegionJson(m.document());
        }},
+      // Lane change1 (docs/lanes/change1.md): changes after the 確認済証.
+      {"freeze_permit_set",
+       "Lane change1: freeze the permitted set when the 確認済証 is given: 'date' (its date) and 'number' (its number), as the "
+       "person gives them. A snapshot of the model (objects, openings) and of the drawing set's values (height, storeys, areas, "
+       "the sheets' numbers and names) is kept in the file. Refused when already frozen. One undo step. Answers as "
+       "permit_changes.",
+       SCHEMA({"type": "object", "properties": {"date": {"type": "string"}, "number": {"type": "string"}}, "required": ["date", "number"]}),
+       [](doc::Modeler& m, const json& a) {
+         must(m.freezePermitSet(a.value("date", std::string()), a.value("number", std::string()), doc::permitSnapshot(m.document(), true)));
+         return permitChangesJson(m.document());
+       }},
+      {"unfreeze_permit_set", "Lane change1: unfreeze the permitted set (the snapshot is dropped). One undo step. Answers as permit_changes.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) {
+         must(m.unfreezePermitSet());
+         return permitChangesJson(m.document());
+       }},
+      {"permit_changes",
+       "Lane change1: the frozen set (frozen, date, number) and every change since it, each {item, verdict (軽微な変更の見込み / "
+       "計画変更が要る見込み / 未判定), article (the 号 of 規則第3条の2第1項, or why none), drawings (the frozen set's sheets), summary, "
+       "note (the 号's exceptions to confirm; always that the examining body decides), ids}, and 'sheet' the 軽微な変更説明書 "
+       "(title, headers 変更の項目 / 該当号 / 変更された設計図書 / 変更の概要 / 備考, rows: the 軽微 ones, notes). Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return permitChangesJson(m.document()); }},
       // docs/lanes/sash.md: the sash catalog (wood-sash-library), and a product put on an opening.
       {"sash_catalog",
        "docs/lanes/sash.md: the sash catalog built in (LIXIL wood-house sashes from the wood-sash-library: the maker's "
@@ -10284,7 +10322,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
   // docs/lanes/mcp-thick.md: reads that were left out above (so the AI's client asked before each), and the new
   // read-backs.
   static const std::set<std::string> reads = {
-      "roof_types", "roof_info", "sloped_beams" /* lane nobori1 */, "sloped_ceiling" /* lane nobori4 */, "stair_info", "room_at", "ventilation_calc", "list_types", "balcony_info",
+      "permit_changes" /* lane change1 */, "roof_types", "roof_info", "sloped_beams" /* lane nobori1 */, "sloped_ceiling" /* lane nobori4 */, "stair_info", "room_at", "ventilation_calc", "list_types", "balcony_info",
       "list_fitting_types", "layer_quantities", "opening_schedule", "room_schedule", "list_equipment", "fire_envelope",
       "area_table", "list_rooms", "column_n_values", "get_levels", "member_info", "drawing_labels",
       "site_info", "fire_spread_conditions", "list_devices", "get_section",
@@ -10409,6 +10447,7 @@ const std::map<std::string, std::string>& readBacks() {
       // project's inputs for the permit documents
       {"other_laws", "other_laws"},  // lane otherlaw1: reads itself (given no set, it only reads)
       {"set_project_outline", "project_outline"}, {"set_site_region", "site_region"}, {"confirm_permit_stage", "permit_checks"},
+      {"freeze_permit_set", "permit_changes"}, {"unfreeze_permit_set", "permit_changes"},  // lane change1
       {"set_equipment", "list_equipment"}, {"set_structural_materials", "structural_material_table"},
       {"set_foundation_ground", "foundation_ground_table"}, {"set_structural_specs", "structural_spec_table"},
       {"set_joint_products", "used_hardware_table"}, {"set_interior_materials", "interior_material_table"},

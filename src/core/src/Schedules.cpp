@@ -2,6 +2,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/PermitApplication.h"  // lane forms1
 #include "sbr/doc/OtherLaws.h"  // lane otherlaw1
+#include "sbr/doc/PermitChanges.h"  // lane change1
 #include "sbr/doc/DrawingSetCheck.h"  // lane drawcheck §12: siteOverhangs
 #include "sbr/Units.h"  // lane persona1b (G-18): the north in degrees and minutes
 #include "sbr/doc/DraftTables.h"  // lane draftfix2
@@ -9470,6 +9471,10 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   if (!enough())
   if (auto table = districtCheckTable(document); !table.rows.empty())  // lane district2: 地区計画の照合表
     planned.push_back({table.title, std::nullopt, std::move(table), {}});
+  // Lane change1 (docs/lanes/change1.md): the 軽微な変更説明書 while the permitted set is frozen and it has rows (not in the
+  // application set: it goes with the 完了検査).
+  if (!enough() && spec.purpose != "submit")
+    if (auto table = permitChangeTable(document); !table.rows.empty()) planned.push_back({table.title, std::nullopt, std::move(table), {}});
   // docs/208: a plan of the bracing walls for each storey of the wall calculation (its n-th storey
   // on the model's n-th floor level, or the ground when there are fewer levels).
   if (!enough() && document.settings().wallCalculation != "{}") {

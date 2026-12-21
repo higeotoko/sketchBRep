@@ -39,6 +39,7 @@ add_library(sbr_ui STATIC
   SheetScaleDialog.cpp  # lane hfinish (docs/406 その 11 の 1)
   DrawingChoicesUi.cpp  # lane layout (docs/406 その 14 の 3)
   SiteOrdinanceDialog.cpp  # docs/lanes/region2.md
+  PermitChangesDialog.cpp  # lane change1: 確認済の図書と変更（軽微な変更）
   DistrictPlanDialog.cpp  # lane district
   SashDialog.cpp  # docs/lanes/sash.md
   DetailDrawingsDialog.cpp  # A6-6 (docs/lanes/kanabakari.md)

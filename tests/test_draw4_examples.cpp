@@ -7,6 +7,7 @@
 #include <QImage>
 #include <QPainter>
 #include <QtGlobal>
+#include <algorithm>
 #include <cctype>
 #include <cstdlib>
 #include <fstream>
@@ -14,6 +15,7 @@
 #include <iostream>
 #include <map>
 #include <sstream>
+#include <Bnd_Box.hxx>
 #include <nlohmann/json.hpp>
 #include "DrawingExport.h"
 #include "sbr/api/CommandApi.h"
@@ -96,6 +98,82 @@ int main(int argc, char** argv) {
       replayCalls(modeler, std::string(SBR_SOURCE_DIR "/tools/examples/example_") + lower + "_calls.json");
     }
     api::CommandApi api{modeler};
+    // Lane change1 (docs/lanes/change1.md): on the copy, the permitted set frozen, then a window moved, a partition moved and
+    // the building made taller (2FL and the levels above it 300 mm up; what does not follow its level is moved up too); the
+    // changes and the 軽微な変更説明書 kept for the summary. Nothing is saved.
+    json changeProof;
+    if (qEnvironmentVariableIsSet("SBR_CHANGE1")) {
+      const auto call = [&](const std::string& command, const json& args) {
+        return json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+      };
+      changeProof["freeze"] = call("freeze_permit_set", {{"date", "2026-12-21"}, {"number", "第R08確認建築架空000001号"}}).value("ok", false);
+      // a window: the first opening of an outer wall that moves 300 mm along it
+      for (const auto& h : call("list_openings", json::object())["result"].value("hosts", json::array())) {
+        const doc::Object* wall = modeler.document().find(h.value("host", std::string()));
+        if (!wall || !doc::Modeler::exteriorWallNormal(modeler.document(), *wall)) continue;
+        for (const auto& o : h.value("openings", json::array())) {
+          const json moved = call("move_opening", {{"host", h["host"]}, {"opening", o["id"]}, {"offset", o.value("offset", 0.0) + 300}});
+          if (!moved.value("ok", false)) continue;
+          changeProof["window"] = {{"wall", h["name"]}, {"opening", o["id"]}, {"width", o["width"]}, {"height", o["height"]}};
+          break;
+        }
+        if (changeProof.contains("window")) break;
+      }
+      // a partition: an inside wall moved 100 mm across its thin side, one whose move does not part or join walls (the
+      // walls joined to it may follow)
+      const auto madeOrRemoved = [&] {
+        for (const auto& c : call("permit_changes", json::object())["result"].value("changes", json::array()))
+          if (c.value("item", std::string()).find("設ける") != std::string::npos || c.value("item", std::string()).find("無くす") != std::string::npos)
+            return true;
+        return false;
+      };
+      std::vector<std::pair<std::string, std::string>> inside;
+      for (const doc::Object& o : modeler.document().objects()) {
+        const auto k = o.attributes.find("kind");
+        if (k != o.attributes.end() && k->second == "wall" && !doc::Modeler::exteriorWallNormal(modeler.document(), o))
+          inside.push_back({o.id, doc::shownName(o.name)});
+      }
+      for (const auto& [id, wallName] : inside) {
+        const doc::Object* o = modeler.document().find(id);
+        if (!o) continue;
+        const Bnd_Box b = modeler.document().worldBounds(*o);
+        if (b.IsVoid()) continue;
+        double x0, y0, z0, x1, y1, z1;
+        b.Get(x0, y0, z0, x1, y1, z1);
+        const json v = (x1 - x0) < (y1 - y0) ? json{100, 0, 0} : json{0, 100, 0};
+        if (!call("move", {{"ids", {id}}, {"vector", v}}).value("ok", false)) continue;
+        if (madeOrRemoved()) {
+          call("undo", json::object());
+          continue;
+        }
+        changeProof["partition"] = {{"name", wallName}, {"vector", v}};
+        break;
+      }
+      // taller: the roofs 300 mm up (the eaves and the top of the building)
+      const auto top = [&] {
+        double z = -1e18;
+        for (const doc::Object& o : modeler.document().objects()) {
+          const Bnd_Box b = modeler.document().worldBounds(o);
+          if (b.IsVoid()) continue;
+          double x0, y0, z0, x1, y1, z1;
+          b.Get(x0, y0, z0, x1, y1, z1);
+          z = std::max(z, z1);
+        }
+        return z;
+      };
+      const double before = top();
+      json roofs = json::array();
+      for (const doc::Object& o : modeler.document().objects()) {
+        const auto k = o.attributes.find("kind");
+        if (k != o.attributes.end() && k->second == "roof") roofs.push_back(o.id);
+      }
+      const json up = call("move", {{"ids", roofs}, {"vector", {0, 0, 300}}});
+      changeProof["roofs"] = roofs.size();
+      changeProof["roofs_ok"] = up.value("ok", false);
+      if (!up.value("ok", false)) changeProof["roofs_error"] = up.value("error", std::string());
+      changeProof["height_mm"] = {before, top()};
+      changeProof["changes"] = call("permit_changes", json::object())["result"];
+    }
     const json r = json::parse(api.execute(json{{"command", "check_drawing_set"}, {"args", {{"limit", 2000}}}}.dump()));
     if (!r.value("ok", false)) {
       std::cout << name << ": check failed " << r.dump().substr(0, 400) << "\n";
@@ -125,6 +203,7 @@ int main(int argc, char** argv) {
       summary["region"]["after_errors"] = again["result"].value("errors", -1);
       summary["region"]["after_warnings"] = again["result"].value("warnings", -1);
     }
+    if (!changeProof.is_null()) summary["change1"] = changeProof;
     std::cout << name << ": " << summary["sheets"].size() << " sheets, errors " << summary["errors"] << ", warnings "
               << summary["warnings"] << ", kinds " << summary["kinds"].dump() << ", site " << summary.value("site", json()).dump() << "\n";
     out[name] = summary;
