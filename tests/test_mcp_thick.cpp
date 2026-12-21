@@ -51,8 +51,8 @@ TEST_F(McpThick, EveryWritingCommandHasAReadBack) {
       continue;
     }
     const std::string back = c.at("read_back");
-    // set_drawing_pen with none of its keys says what the pen is.
-    if (back == name && name == "set_drawing_pen") continue;
+    // set_drawing_pen with none of its keys says what the pen is; other_laws (lane otherlaw1) without 'set' only reads.
+    if (back == name && (name == "set_drawing_pen" || name == "other_laws")) continue;
     if (!effect.count(back) || effect.at(back) != "read") wrong.push_back(name + " -> " + back);
   }
   EXPECT_GT(writes, 150);

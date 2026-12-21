@@ -24,8 +24,11 @@ bool framing(const std::string& name) {
          has(name, "軸組図");
 }
 
-// Lane forms1: the sheets of the 確認申請書 and the 建築計画概要書 (the application and kept sets begin with them).
-bool isForm(const std::string& name) { return name.rfind("確認申請書", 0) == 0 || name.rfind("建築計画概要書", 0) == 0; }
+// Lane forms1: the sheets of the 確認申請書 and the 建築計画概要書 (the application and kept sets begin with them). Lane
+// otherlaw1: and the table 「その他の申請・届出」 after the 計画概要 (those sets only).
+bool isForm(const std::string& name) {
+  return name.rfind("確認申請書", 0) == 0 || name.rfind("建築計画概要書", 0) == 0 || name == "その他の申請・届出";
+}
 std::size_t forms(const doc::DrawingSet& set) {
   return static_cast<std::size_t>(std::count_if(set.names.begin(), set.names.end(), isForm));
 }

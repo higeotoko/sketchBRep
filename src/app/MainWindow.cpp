@@ -24,6 +24,7 @@
 #include "sbr/OpeningSymbols.h"
 #include <QTabWidget>
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/OtherLaws.h"  // lane otherlaw1
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include "sbr/doc/FireSpread.h"
@@ -1809,6 +1810,9 @@ void MainWindow::buildMenus() {
       ->setObjectName(QStringLiteral("permitSubmissionAction"));
   site->addAction(tr("計画概要の項目..."), this, [this] { showProjectOutlineDialog(); })
       ->setObjectName(QStringLiteral("projectOutlineAction"));
+  // Lane otherlaw1: the applications and notices outside the permit and the scope of the checks, next to the outline.
+  site->addAction(tr("その他の申請・届出と照合の範囲..."), this, &MainWindow::showOtherLawsDialog)
+      ->setObjectName(QStringLiteral("otherLawsAction"));
   // docs/215: the energy route and region (docs/210).
   site->addAction(tr("省エネの適用ルート・地域..."), this, &MainWindow::showEnergyRouteDialog)
       ->setObjectName(QStringLiteral("energyRouteAction"));
@@ -2696,7 +2700,8 @@ void MainWindow::buildMenus() {
     move(site, actionOf(site, "延焼ライン・防火設備の確認"), permit);
     move(file, actionOf(file, "構造・材料の入力"), permit);
     permit->addSeparator();
-    for (const char* t : {"計画概要の項目", "確認申請のWord様式", "提出図書を照合"}) move(site, actionOf(site, t), permit);
+    for (const char* t : {"計画概要の項目", "その他の申請・届出と照合の範囲", "確認申請のWord様式", "提出図書を照合"})
+      move(site, actionOf(site, t), permit);
     auto* energy = new QMenu(tr("省エネ(&N)"), this);
     energy->setObjectName(QStringLiteral("energyMenu"));
     for (const char* t : {"省エネの適用ルート・地域", "外皮の入力表", "省エネの Web プログラムで計算", "設備の機器", "一次エネの設備と計算",
@@ -9646,6 +9651,136 @@ void MainWindow::showProjectOutlineDialog(const QString& focusKey) {
   if (changed.empty()) return;
   if (report(modeler_.setProjectOutline(changed)))
     setStatus(tr("計画概要の項目を %1 個決めました（Ctrl+Z で戻せます）").arg(changed.size()));
+  refreshPanels();
+}
+
+// Lane otherlaw1 (docs/lanes/otherlaw1.md): one place for the applications and notices outside the permit (the designer's
+// record: 要・申請済み・許可済み・該当なし, the document's number and date) and the scope's questions. The app never decides
+// whether one is needed; OK writes them in one undo step (Modeler::setOtherLaws), as the AI's other_laws does.
+void MainWindow::showOtherLawsDialog() {
+  const doc::OtherLawsState state = doc::otherLaws(modeler_.document());
+  QDialog dialog(this);
+  dialog.setObjectName(QStringLiteral("otherLawsDialog"));
+  dialog.setWindowTitle(tr("その他の申請・届出と照合の範囲"));
+  dialog.resize(1000, 640);
+  auto* layout = new QVBoxLayout(&dialog);
+  auto* scopeBox = new QGroupBox(tr("照合の範囲（アプリが照らすのは 新築・一戸建ての住宅・木造軸組 だけ）"));
+  auto* scopeForm = new QFormLayout(scopeBox);
+  const QString verdictText =
+      state.verdict == "範囲内" ? tr("今の答え：範囲内")
+      : state.verdict == "判定の範囲外"
+          ? tr("<span style='color:#d03030'><b>今の答え：判定の範囲外</b></span>（アプリの照合の結果は、この建物の合格を表しません）")
+          : tr("<b>今の答え：未回答</b>（答えるまで、照合の結果は範囲内と言えません）");
+  auto* verdict = new QLabel(verdictText);
+  verdict->setObjectName(QStringLiteral("otherLawsVerdict"));
+  scopeForm->addRow(verdict);
+  std::vector<std::pair<std::string, QComboBox*>> scopeBoxes;
+  for (const doc::ScopeQuestion& q : doc::scopeQuestions()) {
+    const auto s = std::find_if(state.scope.begin(), state.scope.end(), [&](const auto& x) { return x.key == q.key; });
+    auto* box = new QComboBox;
+    box->setObjectName(QStringLiteral("otherLawsScope_") + QString::fromStdString(q.key));
+    // An answer read from the outline (主要用途・構造 in the form's words) is shown as such; choosing writes an answer.
+    const bool derived = s != state.scope.end() && !s->value.empty() && s->from != "回答" && q.outlineKey.empty();
+    box->addItem(derived ? tr("%1（%2）").arg(QString::fromStdString(s->valueLabel), QString::fromStdString(s->from)) : tr("未回答"),
+                 QString());
+    for (const auto& [code, label] : q.choices) box->addItem(QString::fromStdString(label), QString::fromStdString(code));
+    if (s != state.scope.end() && !derived) box->setCurrentIndex(std::max(0, box->findData(QString::fromStdString(s->value))));
+    box->setToolTip(QString::fromStdString(q.hint));
+    QString label = QString::fromStdString(q.label);
+    if (s != state.scope.end() && s->state != "範囲内")
+      label += QStringLiteral(" <span style='color:%1'>（%2）</span>")
+                   .arg(s->state == "入力どおり" ? QStringLiteral("#606060") : QStringLiteral("#d03030"), QString::fromStdString(s->state));
+    auto* name = new QLabel(label);
+    if (s != state.scope.end() && !s->basis.empty()) name->setToolTip(QString::fromStdString(s->basis));
+    scopeForm->addRow(name, box);
+    scopeBoxes.emplace_back(q.key, box);
+  }
+  layout->addWidget(scopeBox);
+  auto* note = new QLabel(tr("確認申請の外で要る申請・届出を、設計者が記録する一覧です。アプリは要るかどうかを判定しません。"
+                             "★は建築基準関係規定（建築基準法施行令 第9条）：未入力の間は、提出用の図面一式の表「その他の申請・届出」"
+                             "（計画概要の次）に「未入力」と出て、図面一式は未完のままです。答えた物もその表に出ます（★でない物の「該当なし」は出しません）。"));
+  note->setWordWrap(true);
+  layout->addWidget(note);
+  auto* table = new QTableWidget(static_cast<int>(state.rows.size()), 6);
+  table->setObjectName(QStringLiteral("otherLawsTable"));
+  table->setHorizontalHeaderLabels({tr("申請・届出"), tr("根拠"), tr("状態"), tr("書類の番号"), tr("日付"), tr("注")});
+  table->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
+  table->horizontalHeader()->setStretchLastSection(true);
+  table->setColumnWidth(0, 300);
+  table->setColumnWidth(1, 240);
+  table->setColumnWidth(2, 130);
+  for (int r = 0; r < static_cast<int>(state.rows.size()); ++r) {
+    const auto& row = state.rows[static_cast<std::size_t>(r)];
+    auto* name = new QTableWidgetItem((row.item.standardRelated ? QStringLiteral("★ ") : QString()) + QString::fromStdString(row.item.name));
+    name->setFlags(name->flags() & ~Qt::ItemIsEditable);
+    name->setToolTip(QString::fromStdString(row.item.hint));
+    name->setData(Qt::UserRole, QString::fromStdString(row.item.key));
+    table->setItem(r, 0, name);
+    auto* basis = new QTableWidgetItem(QString::fromStdString(row.item.basis));
+    basis->setFlags(basis->flags() & ~Qt::ItemIsEditable);
+    basis->setToolTip(QString::fromStdString(row.item.basis));
+    table->setItem(r, 1, basis);
+    auto* status = new QComboBox;
+    status->setObjectName(QStringLiteral("otherLawsStatus_") + QString::fromStdString(row.item.key));
+    status->addItem(tr("未入力"), QString());
+    for (const auto& [code, label] : doc::otherLawStatuses()) status->addItem(QString::fromStdString(label), QString::fromStdString(code));
+    status->setCurrentIndex(std::max(0, status->findData(QString::fromStdString(row.status))));
+    table->setCellWidget(r, 2, status);
+    table->setItem(r, 3, new QTableWidgetItem(QString::fromStdString(row.doc)));
+    table->setItem(r, 4, new QTableWidgetItem(QString::fromStdString(row.date)));
+    table->setItem(r, 5, new QTableWidgetItem(QString::fromStdString(row.note)));
+  }
+  layout->addWidget(table, 1);
+  auto* source = new QLabel(tr("根拠の本文：%1").arg(QString::fromUtf8(doc::kOtherLawsCitation)));
+  source->setWordWrap(true);
+  source->setStyleSheet(QStringLiteral("color:#606060"));
+  layout->addWidget(source);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  buttons->setObjectName(QStringLiteral("otherLawsButtons"));
+  layout->addWidget(buttons);
+  connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+  connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  if (dialog.exec() != QDialog::Accepted) return;
+  nlohmann::json apps = nlohmann::json::object(), scope = nlohmann::json::object();
+  for (int r = 0; r < table->rowCount(); ++r) {
+    const std::string key = table->item(r, 0)->data(Qt::UserRole).toString().toStdString();
+    const std::string status = qobject_cast<QComboBox*>(table->cellWidget(r, 2))->currentData().toString().toStdString();
+    if (status.empty()) {
+      apps[key] = nullptr;
+      continue;
+    }
+    nlohmann::json entry = {{"status", status}};
+    const char* fields[] = {"doc", "date", "note"};
+    for (int c = 3; c < 6; ++c)
+      if (const auto* item = table->item(r, c)) entry[fields[c - 3]] = item->text().trimmed().toStdString();
+    apps[key] = entry;
+  }
+  const auto given = doc::projectOutline(modeler_.document());
+  for (const auto& [key, box] : scopeBoxes) {
+    const std::string value = box->currentData().toString().toStdString();
+    const auto q = std::find_if(doc::scopeQuestions().begin(), doc::scopeQuestions().end(), [&](const auto& x) { return x.key == key; });
+    if (!q->outlineKey.empty()) {  // the outline's own field: written only when changed
+      const auto it = given.find(q->outlineKey);
+      if (value != (it == given.end() ? std::string() : it->second)) scope[key] = value;
+    } else {
+      scope[key] = value;
+    }
+  }
+  const nlohmann::json patch = {{"apps", apps}, {"scope", scope}};
+  // Nothing changed: no undo step.
+  std::string record;
+  std::map<std::string, std::string> outline;
+  if (doc::mergeOtherLaws(modeler_.document(), patch.dump(), &record, &outline).empty() && outline.empty()) {
+    const nlohmann::json all = nlohmann::json::parse(modeler_.document().settings().projectOutline, nullptr, false);
+    const nlohmann::json now = all.is_object() && all.contains(doc::kOtherLawsKey) ? all.at(doc::kOtherLawsKey) : nlohmann::json::object();
+    if (nlohmann::json::parse(record) == now) return;
+  }
+  if (report(modeler_.setOtherLaws(patch.dump()))) {
+    const doc::OtherLawsState after = doc::otherLaws(modeler_.document());
+    setStatus(tr("その他の申請・届出と照合の範囲を記録しました：照合の範囲 %1・建築基準関係規定の未入力 %2 件（Ctrl+Z で戻せます）")
+                  .arg(QString::fromStdString(after.verdict))
+                  .arg(after.unansweredStandard.size()));
+  }
   refreshPanels();
 }
 

@@ -103,6 +103,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showDrawingDialog();
   // docs/390: `focusKey` (an item's key, e.g. "region") opens its tab with the cursor in it.
   void showProjectOutlineDialog(const QString& focusKey = {});
+  void showOtherLawsDialog();  // lane otherlaw1: その他の申請・届出と照合の範囲
   void showPermitSubmission();
   void showEnergyRouteDialog();
   void showEquipmentDialog();  // docs/226

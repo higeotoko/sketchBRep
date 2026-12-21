@@ -108,6 +108,7 @@
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/NativeFormat.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/OtherLaws.h"  // lane otherlaw1
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
@@ -272,6 +273,7 @@ class GuiPhase1 : public QObject {
   void areaEvidenceShowsFloorAndBuildingSheets();
   void permitWordFormsTransferAndEmbedDrawings();
   void permitWordFormsConfirmProposals();  // lane forms2
+  void otherLawsDialogRecordsInOneStep();  // lane otherlaw1
   void permitSubmissionReviewFindsModelAndFileCandidates();
   void permitWorkflowAppliesDaylightFactors();
   void permitWorkflowMarksStagesAndAsksAgain();
@@ -2509,6 +2511,58 @@ void GuiPhase1::permitWordFormsTransferAndEmbedDrawings() {
 // Lane forms2 (docs/lanes/forms2.md): the 申請書の書式 lists the 案 (the model's 最高の高さ, the 法第61条 of the fire inputs, the
 // 設計図書 of the drawing list) as 案（未確認）; 選んだ案を確定 writes the row chosen only, 案をすべて確定 the rest, each one undo step,
 // and the rows are then 転記.
+// Lane otherlaw1: 申請 › その他の申請・届出と照合の範囲: one place for the checklist and the scope's questions; OK writes
+// what was chosen in one undo step (the same record the AI's other_laws writes); OK with nothing changed writes nothing.
+void GuiPhase1::otherLawsDialogRecordsInOneStep() {
+  Fixture f;
+  QVERIFY(f.setUp(4000, 3000));
+  auto& modeler = f.window.modeler();
+  auto* action = f.window.findChild<QAction*>(QStringLiteral("otherLawsAction"));
+  QVERIFY(action);
+  auto* permit = f.window.findChild<QMenu*>(QStringLiteral("permitMenu"));
+  QVERIFY(permit && permit->actions().contains(action));
+  QString verdictText;
+  bool seen = false;
+  QTimer::singleShot(0, &f.window, [&] {
+    auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    if (!dialog) return;
+    seen = dialog->objectName() == QStringLiteral("otherLawsDialog");
+    auto* water = dialog->findChild<QComboBox*>(QStringLiteral("otherLawsStatus_water"));
+    auto* method = dialog->findChild<QComboBox*>(QStringLiteral("otherLawsScope_method"));
+    auto* table = dialog->findChild<QTableWidget*>(QStringLiteral("otherLawsTable"));
+    auto* verdict = dialog->findChild<QLabel*>(QStringLiteral("otherLawsVerdict"));
+    if (!water || !method || !table || !verdict) return dialog->reject();
+    verdictText = verdict->text();
+    water->setCurrentIndex(water->findData(QStringLiteral("applied")));
+    for (int r = 0; r < table->rowCount(); ++r)
+      if (table->item(r, 0)->data(Qt::UserRole).toString() == QStringLiteral("water")) table->item(r, 3)->setText(QStringLiteral("第12号"));
+    method->setCurrentIndex(method->findData(QStringLiteral("timber_frame")));
+    dialog->accept();
+  });
+  const auto steps = modeler.history().undoCount();
+  action->trigger();
+  QVERIFY(seen);
+  QVERIFY2(verdictText.contains(QStringLiteral("未回答")), qPrintable(verdictText));
+  QCOMPARE(modeler.history().undoCount(), steps + 1);
+  const doc::OtherLawsState state = doc::otherLaws(modeler.document());
+  const auto water = std::find_if(state.rows.begin(), state.rows.end(), [](const auto& r) { return r.item.key == "water"; });
+  QVERIFY(water != state.rows.end());
+  QCOMPARE(QString::fromStdString(water->status), QStringLiteral("applied"));
+  QCOMPARE(QString::fromStdString(water->doc), QStringLiteral("第12号"));
+  QCOMPARE(state.unansweredStandard.size(), std::size_t(5));
+  const auto method = std::find_if(state.scope.begin(), state.scope.end(), [](const auto& s) { return s.key == "method"; });
+  QCOMPARE(QString::fromStdString(method->value), QStringLiteral("timber_frame"));
+  QVERIFY2(f.window.statusText().contains(QStringLiteral("その他の申請・届出")), qPrintable(f.window.statusText()));
+  // Opened again and OK with nothing changed: no undo step.
+  QTimer::singleShot(0, &f.window, [] {
+    if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) dialog->accept();
+  });
+  action->trigger();
+  QCOMPARE(modeler.history().undoCount(), steps + 1);
+  QVERIFY(modeler.undo());
+  QVERIFY(doc::otherLaws(modeler.document()).rows.front().status.empty());
+}
+
 void GuiPhase1::permitWordFormsConfirmProposals() {
   Fixture f;
   QVERIFY(f.setUp());
