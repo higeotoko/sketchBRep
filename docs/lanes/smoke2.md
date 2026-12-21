@@ -162,6 +162,8 @@
   - 落ちたのは `McpThick.EveryWritingCommandHasAReadBack`。原因は 2 つ。
     - 読み返しの表に足した行のコメント（`// lane smoke2`）が、同じ行にあった `set_opening_performance` の行を消していた。
     - `smoke_windowless_rooms` を読むだけの道具の一覧に入れていなかった。
-  - 直して、作り直し、そのテストと Smoke2・採光の表のテストを流し直した（下の追記）。
+  - 直して作り直し、McpThick 7 本・Smoke2 3 本・採光の表・道具の一覧のテスト（14 本）を流した：全部通過。
+  - その後、落ちた分（3 つのうちの 2 番目、shard 1）を全部流し直した：通過 660・飛ばし 5・失敗 0。
+  - **合わせて：1,996 本のうち、通過 1,975・飛ばし 21・失敗 0**（shard 0：656・10、shard 1：660・5、shard 2：659・6）。
 - **golden**：`GoldenSheets.TheDrawingSetSaysWhatItSaidBefore` は通った。golden の家には居室の区分が無く、採光・換気計算表の紙が無いので、変わる紙は無い。tests/data/golden_sheets.json は触っていない。
 - 例題の写しでは、採光・換気計算表の紙（E〜H）に「排煙に有効な面積」の列と注が 1 行増える。紙の中身は変わる（字だけ。今までの値は変わらない）。
