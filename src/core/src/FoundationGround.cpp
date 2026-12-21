@@ -128,6 +128,36 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
     const std::string withPiles =
         piles ? "＋基礎ぐい（鋼管杭 " + std::to_string(piles->piles.size()) + " 本）" : std::string();
     if (type == "pads") {
+      // Lane found2: 接地圧 of an 独立基礎 (審査マニュアル 第5章 Q2-3: 建物本体の基礎から独立した基礎は接地圧の検討等が要る。計算は
+      // 小規模建築物基礎設計指針 6.7節 を参考にできる、とだけあって式は無い). Here: (柱の長期軸力 + 基礎の自重) / 底面積 against the
+      // ground's 長期許容応力度 qa — a plain statics comparison (the 指針 not read), with the axial force the designer's own.
+      {
+        const auto f1 = [](double v) { char b[32]; std::snprintf(b, sizeof b, "%.1f", v); return std::string(b); };
+        const double w = in.value("width", 300.0), dp = in.value("depth", 300.0), h = in.value("height", 150.0), gamma = in.value("pad_unit_weight", 24.0);
+        const std::string rule =
+            "審査マニュアル 第5章 Q2-3：建物本体から独立した基礎は接地圧の検討等が必要（計算は小規模建築物基礎設計指針 6.7節を参考にできる。式は書かれていない）。"
+            "ここは（柱の長期軸力＋基礎の自重 γ " + f1(gamma) + " kN/m³）÷ 底面積 ≦ 地盤の長期許容応力度 qa の力学の参考比べ（指針は未読）";
+        std::string value, result;
+        if (!g.allowableKNm2) {
+          value = "地盤の長期許容応力度 qa が未入力です（地盤の入力 set_foundation_ground）";
+          result = "未入力";
+        } else if (!in.contains("pad_axial_kn")) {
+          value = "柱の長期軸力が未入力です（generate_foundation の inputs.pad_axial_kn と pad_axial_source に、設計者の軸力と出どころを入れます）";
+          result = "未入力";
+        } else {
+          const double n = in.value("pad_axial_kn", 0.0), area = w * dp / 1e6, own = gamma * h / 1000, q = n / area + own, qa = *g.allowableKNm2;
+          value = "接地圧 " + f1(q) + " kN/m²（軸力 " + f1(n) + " kN ÷ 底面積 " + f1(area) + " m² ＋ 自重 " + f1(own) +
+                  " kN/m²）、qa " + f1(qa) + " kN/m²。軸力の出どころ：" + in.value("pad_axial_source", std::string());
+          if (q <= qa + 1e-9) result = "参考（qa 以下）";
+          else {
+            const double room = qa - own;
+            result = "参考（qa 超）";
+            value += room > 0 ? "。直し方：底面積を " + f1(n / room) + " m² 以上（正方形なら一辺 " + f1(std::sqrt(n / room) * 1000) + " mm 以上）にします"
+                              : "。直し方：qa が自重だけで尽きています。地盤を改良する・基礎ぐいにします";
+          }
+        }
+        rows.push_back({part, "接地圧（独立基礎）", value, rule, result});
+      }
       if (!piles) {
         rows.push_back({part, "種類", "束石・独立基礎（床束の下）", "", "対象外"});
         continue;
@@ -215,6 +245,7 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
     {
       json all = in;  // lane bugfix1 (review 1): with the added 人通口 (the plan's record, not its inputs)
       if (const json passages = foundationPassageRows(manifest); !passages.empty()) all["passages"] = passages;
+      if (manifest.contains("passage_checks")) all["passage_checks"] = manifest.at("passage_checks");  // lane found2
       addFoundationRebarRows(document, all, part, rows);
     }
     addFoundationOutdoorRows(document, manifest, part, rows);  // lane porch2

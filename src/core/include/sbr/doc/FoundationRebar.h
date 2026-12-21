@@ -56,6 +56,17 @@ nlohmann::json foundationPassageRows(const nlohmann::json& manifest, bool addedO
 // inputs.passages[].reinforcement: {bar, extend (mm each side), diagonal, anchorage (mm)} (designer's choice).
 nlohmann::json normalizePassageReinforcement(const nlohmann::json& reinforcement);
 
+// Lane found2 (docs/lanes/found2.md): a 人通口 against 国土交通省住宅局「申請・審査マニュアル」（2024年11月 第3版）第3章 p.118
+// 図3-35 注1)〜6): 横筋 D13 (長さ 550＋幅＋550 以上)・斜め筋 D10 (定着 400 以上)、幅 600 以下、柱間隔 1.82 m 以下の下部で柱から近い方の
+// 端まで 300 以内、柱間隔が 1.82 m を超える下部は構造計算。審査の手引きで法令の規定ではない。
+// passage: {width, reinforcement?{bar, extend, diagonal, anchorage}}; spanMm: the posts' spacing either side of it (centre to
+// centre), nearMm: the clear distance from a post's face to its nearer end; nullopt: not read. Returns {status: ok | ng |
+// undecided, items: [{item, status, text}], fix, basis}.
+nlohmann::json foundationPassageCheck(const nlohmann::json& passage, std::optional<double> spanMm, std::optional<double> nearMm);
+inline constexpr char kPassageBasis[] =
+    "申請・審査マニュアル（国土交通省住宅局、2024年11月 第3版）第3章 図3-35 人通口まわりの補強例 注1)〜6)（p.118）。"
+    "審査の手引きの例で、法令の規定ではない（平12建告1347号に人通口の値は無い）";
+
 // The rows of one strip or mat plan (its inputs and name) for the 基礎・地盤説明書 (FoundationGround.cpp).
 void addFoundationRebarRows(const Document& document, const nlohmann::json& inputs, const std::string& part,
                             std::vector<FoundationRow>& rows);

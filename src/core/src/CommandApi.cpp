@@ -6395,8 +6395,9 @@ const std::vector<CommandDef>& commands() {
        "docs/308: 基礎・地盤説明書: the ground survey's results given with set_foundation_ground and the model's "
        "foundation plans (kind, stem, slab or footing, depth under GL) beside the figures of 平成12年建設省告示第1347号, "
        "each row 規定内 / 規定外 / 未入力 / 未評価 / 対象外, and 参考 rows for 令73・74・79. A comparison with the notice's figures only, "
-       "not a structural check; rebar as given in generate_foundation inputs.rebar (未入力 without it), the 人通口 listed (no rule to "
-       "compare with). Rows, notes and CSV. Read only.",
+       "not a structural check; rebar as given in generate_foundation inputs.rebar (未入力 without it), the 人通口 against 申請・審査マニュアル 図3-35 (a "
+       "guide, not a law: width 600 or less, nearer end within 300 of a post, posts 1.82 m or less apart, D13 / D10 bars; 未判定 "
+       "names the input or the 構造計算), and an 独立基礎's 接地圧 against qa (needs inputs.pad_axial_kn). Rows, notes and CSV. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) {
          const auto study = doc::foundationGroundStudy(m.document());
@@ -7982,7 +7983,9 @@ const std::vector<CommandDef>& commands() {
        "Geometry only: soil, capacity, frost and ventilation remain unassessed. "
        "docs/lanes/rebarloft.md: passages also on a strip foundation (cut from the stem's top down by default; from: \"bottom\" from its "
        "bottom up, a mat's default), each with an optional reinforcement {bar:\"D13\", extend:550 (mm each side), diagonal:\"D10\", "
-       "anchorage:400 (mm)} (the designer's choice: the notice has no rule for a 人通口, drawn, never compared). "
+       "anchorage:400 (mm)} (the notice has no rule for a 人通口: each is checked against 審査マニュアル 図3-35 注1)〜6), a guide not a law, "
+       "result passage_checks [{at, width, status ok|ng|undecided, items, fix, span_mm, near_mm}]; added passages sit within 300 of a post). "
+       "pads: pad_axial_kn + pad_axial_source (the post's long-term axial force, the designer's) and pad_unit_weight (default 24 kN/m3) give the 接地圧 row. "
        "rebar (strip and mat; null takes it away): {top:{bar,count}, bottom:{bar,count} (立上りの主筋: 上端・下部の底盤), "
        "vertical:{bar,pitch,hook} (立上りの縦の補強筋), web:{bar,count}, slab:{bar,pitch,both_ways,layers 1|2,hook} (mat), "
        "footing:{bar,pitch}, footing_edge:{bar} (strip, 第4項三号), vent:{bar} (換気口の周辺), grade (SD295), concrete_fc, slump, "
