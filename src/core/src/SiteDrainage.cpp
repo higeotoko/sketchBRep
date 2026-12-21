@@ -14,7 +14,7 @@ namespace {
 using nlohmann::json;
 
 const std::set<std::string>& pointKinds() {
-  static const std::set<std::string> kinds{"sewage_basin", "rain_basin", "public_basin", "manhole"};
+  static const std::set<std::string> kinds{"sewage_basin", "rain_basin", "public_basin", "manhole", "downspout"};
   return kinds;
 }
 const std::set<std::string>& routeKinds() {
@@ -61,6 +61,7 @@ std::string drainagePointName(const std::string& kind) {
   if (kind == "rain_basin") return "雨水ます";
   if (kind == "public_basin") return "公共ます";
   if (kind == "manhole") return "マンホール";
+  if (kind == "downspout") return "竪樋";  // lane rule13b
   return kind;
 }
 
@@ -75,10 +76,12 @@ std::string drainageRouteName(const std::string& kind) {
 SiteDrainageCheck siteDrainageCheck(const Document& document) {
   const SiteDrainage d = siteDrainageOf(document);
   const std::string law = "（規則第1条の3 表一 配置図・表五（三）法第31条）";
+  const RainRoute rain = rainRoute(document);  // lane rule13b
   if (d.empty())
     return {"未入力",
-            "配置図に、排水ます・下水管と流れる向き・公共下水道（または浄化槽）の位置と、擁壁（無い時は「擁壁なし」）を入れます" +
-                law + "。",
+            "配置図に、排水ます・下水管と流れる向き・公共下水道（または浄化槽）の位置" +
+                std::string(rain.roofs ? "、雨水の排出経路（竪樋・雨水ます・雨水管・雨水の放流先）" : "") +
+                "と、擁壁（無い時は「擁壁なし」）を入れます" + law + "。",
             true};
   const bool septic = d.disposal == "septic";
   int sewage = 0, publicBasin = 0;
@@ -101,18 +104,57 @@ SiteDrainageCheck siteDrainageCheck(const Document& document) {
     missing.push_back("公共下水道（本管または公共ます）" + std::string(d.disposal.empty() ? "、または浄化槽" : ""));
   }
   if (d.walls.empty() && !d.noRetainingWall) missing.push_back("擁壁（無い時は「擁壁なし」）");
+  missing.insert(missing.end(), rain.missing.begin(), rain.missing.end());  // lane rule13b: the rain's way
   std::string details = "ます " + std::to_string(d.points.size()) + "（汚水ます " + std::to_string(sewage) + "・公共ます " +
                         std::to_string(publicBasin) + "）、排水管 " + std::to_string(d.routes.size()) + "、公共下水道の本管 " +
                         std::to_string(d.sewers.size()) +
                         (septic ? "、浄化槽 " + std::to_string(d.septicTanks.size()) : std::string()) + "、擁壁 " +
                         (d.walls.empty() ? std::string(d.noRetainingWall ? "なし" : "未入力") : std::to_string(d.walls.size())) +
-                        "\n確認資料 " + d.source;
+                        (rain.roofs ? "\n" + rain.words() : std::string()) + "\n確認資料 " + d.source;
   if (!missing.empty()) {
     details += "\n足りない物：";
     for (std::size_t i = 0; i < missing.size(); ++i) details += (i ? "・" : "") + missing[i];
     return {"入力不足", details + law, true};
   }
   return {"入力済み", details + "\n配置図に描きます" + law + "。排水の設計（管径・勾配・放流先の可否）の判定ではありません。", false};
+}
+
+std::string RainRoute::words() const {
+  std::vector<std::string> parts;
+  if (downspouts > 0) parts.push_back("竪樋 " + std::to_string(downspouts));
+  if (basins > 0) parts.push_back("雨水ます " + std::to_string(basins));
+  if (pipes > 0) parts.push_back("雨水管 " + std::to_string(pipes));
+  if (!outlet.empty()) parts.push_back("放流先 " + outlet);
+  std::string out = "雨水の排出経路：";
+  for (std::size_t i = 0; i < parts.size(); ++i) out += (i ? " → " : "") + parts[i];
+  if (!missing.empty()) {
+    out += parts.empty() ? "未入力（" : "（未入力：";
+    for (std::size_t i = 0; i < missing.size(); ++i) out += (i ? "・" : "") + missing[i];
+    out += "）";
+  }
+  return out;
+}
+
+RainRoute rainRoute(const Document& document) {
+  RainRoute r;
+  for (const Object& o : document.objects()) {
+    const auto k = o.attributes.find("kind");
+    if (k != o.attributes.end() && k->second == "roof" && document.isVisible(o.id)) r.roofs = true;
+  }
+  const SiteDrainage d = siteDrainageOf(document);
+  for (const DrainagePoint& p : d.points) {
+    if (p.kind == "downspout") ++r.downspouts;
+    if (p.kind == "rain_basin") ++r.basins;
+  }
+  for (const DrainageRoute& route : d.routes)
+    if (route.kind == "rain" || route.kind == "combined") ++r.pipes;
+  r.outlet = d.rainOutlet;
+  if (!r.roofs) return r;
+  if (r.downspouts == 0) r.missing.push_back("竪樋");
+  if (r.basins == 0) r.missing.push_back("雨水ます");
+  if (r.pipes == 0 && r.outlet.find("浸透") == std::string::npos) r.missing.push_back("雨水管");
+  if (r.outlet.empty()) r.missing.push_back("雨水の放流先");
+  return r;
 }
 
 SiteDrainage siteDrainageOf(const Document& document) {
@@ -161,6 +203,7 @@ SiteDrainage siteDrainageOf(const Document& document) {
     s.note = t.value("note", std::string());
     d.septicTanks.push_back(std::move(s));
   }
+  d.rainOutlet = j.value("rain_outlet", std::string());  // lane rule13b
   d.source = j.value("source", std::string());
   return d;
 }
@@ -176,7 +219,8 @@ Result<std::string> normalizeSiteDrainage(const std::string& text) {
       if (!p.is_object()) return R::failure("points の各行は {kind, at, name, note} です");
       const auto kind = p.value("kind", std::string());
       if (!pointKinds().count(kind))
-        return R::failure("ますの種類は sewage_basin（汚水ます）・rain_basin（雨水ます）・public_basin（公共ます）・manhole（マンホール）です");
+        return R::failure("ますの種類は sewage_basin（汚水ます）・rain_basin（雨水ます）・public_basin（公共ます）・manhole（マンホール）・"
+                          "downspout（竪樋）です");
       const auto at = xy(p.value("at", json()));
       if (!at) return R::failure("ますの位置 at は [x, y]（mm）で入れます");
       if (!oneLine(p, "name", 60) || !oneLine(p, "note")) return R::failure("ますの名前・注記は1行で入れます");
@@ -281,6 +325,10 @@ Result<std::string> normalizeSiteDrainage(const std::string& text) {
     }
   }
   if (!disposal.empty()) out["disposal"] = disposal;
+  // Lane rule13b: where the rain goes (道路側溝・公共下水道（雨水管）・敷地内浸透 ...), one line.
+  if (j.contains("rain_outlet") && !j.at("rain_outlet").is_string()) return R::failure("雨水の放流先 rain_outlet は字で入れます");
+  if (!oneLine(j, "rain_outlet", 100)) return R::failure("雨水の放流先は 1 行（100 字まで）で入れます");
+  if (const std::string outlet = j.value("rain_outlet", std::string()); !outlet.empty()) out["rain_outlet"] = outlet;
   if (!oneLine(j, "source")) return R::failure("確認資料は1行で入れます");
   const auto source = j.value("source", std::string());
   if (!out.empty() && source.find_first_not_of(" \t") == std::string::npos)

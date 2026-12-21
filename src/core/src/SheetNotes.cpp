@@ -226,8 +226,10 @@ std::vector<std::vector<std::string>> specificationLawRows(const Document& docum
     const std::string part = "屋根ふき材等（令第39条）";
     Words fixing;
     std::string state;
+    bool roofs = false;  // lane rule13b
     for (const Object& o : document.objects()) {
       if (attr(o, "kind") != "roof") continue;
+      roofs = true;
       if (const construction::RoofType* t = roofTypeOf(o)) {
         for (const std::string& f : t->fixing)
           if (f.find("告示109号 第1 第1号") == std::string::npos && f.find("（同 第2号）") == std::string::npos) fixing.add(t->roofing + "：" + f);
@@ -244,6 +246,10 @@ std::vector<std::vector<std::string>> specificationLawRows(const Document& docum
         out.push_back({part, "屋根ふき材の固定方法",
                        roofing.text + "。屋根の構成（屋根の種類）が無いので留め付けの書き方は出していない（屋根の種類で選ぶ）", "要確認",
                        "構造詳細図（仕様）"});
+      // Lane rule13b (規則第1条の3 表二（一）構造詳細図「…取付け部分の構造方法」): a roof with neither its roofing nor its
+      // build-up given: the row all the same, 未入力 with the input that gives it.
+      else if (roofs)
+        out.push_back({part, "屋根ふき材の固定方法", "未入力（屋根のプロパティの「屋根の構成」で選ぶ）", "未入力", "構造詳細図（仕様）"});
     } else {
       for (const std::string& f : fixing.list)
         out.push_back({part, "屋根ふき材の固定方法", clip(f, 90), state.empty() ? "入力済み" : state, "構造詳細図（仕様）"});

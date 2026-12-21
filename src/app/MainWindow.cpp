@@ -7261,7 +7261,9 @@ bool MainWindow::saveScheduleDrawing(int table, const QString& path) {
   draw::SheetSpec spec;
   spec.title.drawing = t.title;
   spec.title.project = QSettings().value(QStringLiteral("drawing/project")).toString().toStdString();
-  spec.title.author = QSettings().value(QStringLiteral("drawing/author")).toString().toStdString();
+  // Lane rule13b (規則第1条の3 第1項第一号): the case's designer first, as the drawing set's sheets (docs/363).
+  spec.title.author = doc::designerOnDrawings(modeler_.document());
+  if (spec.title.author.empty()) spec.title.author = QSettings().value(QStringLiteral("drawing/author")).toString().toStdString();
   const auto sheet = draw::tableSheet(t, spec);
   if (!sheet) {
     reportError(tr("表の図面を作れませんでした: %1").arg(userMessage(QString::fromStdString(sheet.error()))));
@@ -11140,7 +11142,9 @@ void MainWindow::showCombinedHeightDialog() {
         const auto outline = doc::projectOutline(document);
         if (const auto it = outline.find("project_name"); it != outline.end()) sheetSpec.title.project = it->second;
       }
-      sheetSpec.title.author = QSettings().value(QStringLiteral("drawing/author")).toString().toStdString();
+      sheetSpec.title.author = doc::designerOnDrawings(document);  // lane rule13b: the case's designer first
+      if (sheetSpec.title.author.empty())
+        sheetSpec.title.author = QSettings().value(QStringLiteral("drawing/author")).toString().toStdString();
       sheetSpec.title.date = QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd")).toStdString();
       sheetSpec.title.drawing = report->section.spec.title;
       auto sectionSheet = draw::layoutSheet(report->section, sheetSpec);

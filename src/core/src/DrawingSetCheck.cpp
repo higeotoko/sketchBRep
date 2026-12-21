@@ -17,6 +17,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SiteDrainage.h"  // lane rule13b
 #include "sbr/doc/Zoning.h"  // lane bugfix2
 #include "sbr/draw/Drawing.h"
 #include "sbr/draw/SheetCheck.h"
@@ -47,6 +48,17 @@ constexpr const char* kTable2Stair =
     "その構造）、建築基準法施行令 第23条・第25条（e-Gov 2026-12-17 確認）";
 constexpr const char* kTable2Alarm =
     "建築基準法施行規則 第1条の3 表二（六十五）消防法第九条の二（各階平面図：住宅用防災機器の位置及び種類）（e-Gov 2026-12-17 確認）";
+// Lane rule13b: the law's words read on e-Gov on 2026-12-21 (施行規則 325M50004000040_20261124_508M60000800088; 施行令
+// 325CO0000000338_20261124_508CO0000000355).
+constexpr const char* kTable1Site =
+    "建築基準法施行規則 第1条の3 第1項 表一（い）配置図「下水管、下水溝又はためますその他これらに類する施設の位置及び排出経路又は"
+    "処理経路」（e-Gov 2026-12-21 確認）";
+constexpr const char* kDesignerName =
+    "建築基準法施行規則 第1条の3 第1項第一号「正本に添える図書にあつては、当該図書の設計者の氏名が記載されたものに限る。」"
+    "（e-Gov 2026-12-21 確認）";
+constexpr const char* kTable2Roofing =
+    "建築基準法施行規則 第1条の3 第1項 表二（一）構造詳細図「屋根ふき材…の取付け部分の構造方法」・建築基準法施行令 第39条第2項"
+    "（e-Gov 2026-12-21 確認）、昭和46年建設省告示第109号 第1";
 constexpr const char* kOtherDrawing =
     "同 第6項：明示すべき事項は、他の図書に明示してその図書を添えれば、元の図書に書かなくてよい（一式のどの紙にあってもよい）";
 constexpr const char* kExampleS3 =
@@ -961,6 +973,104 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
           blank ? "立面図の延焼のおそれのある部分の軒裏の構造が未入力です（構造の仕様（防火）で選びます）。"
                 : "立面図に延焼のおそれのある部分の軒裏の構造がありません（外壁だけ）。",
           "軒裏の構造", kTable1Elevation, std::nullopt, 0.0, blank ? "warning" : "");
+    }
+  }
+
+  // ---- 6b. lane rule13b: the rest of the 施行規則 第1条の3 ----
+  {
+    bool roofs = false;
+    for (const Object& o : document.objects()) {
+      const auto k = o.attributes.find("kind");
+      if (k != o.attributes.end() && k->second == "roof" && document.isVisible(o.id)) roofs = true;
+    }
+    // 表一（い）配置図: the rain's way (the site plan writes it in one line, 「雨水の排出経路：…」, naming what is 未入力).
+    const auto sitePlans = sheetsWhere([](const std::string& b) { return contains(b, "配置図"); });
+    if (roofs && !sitePlans.empty()) {
+      // the note's line with the lines it wraps onto: the next words while a 「（」 is open or they go on with 「→」「（」
+      const auto count = [](const std::string& s, const std::string& w) {
+        std::size_t c = 0;
+        for (std::size_t at = s.find(w); at != std::string::npos; at = s.find(w, at + w.size())) ++c;
+        return c;
+      };
+      std::string line;
+      for (const draw::Sheet* sh : sheetPointers(sitePlans)) {
+        const auto words = wordsOf(*sh);
+        for (std::size_t k = 0; k < words.size() && line.empty(); ++k) {
+          if (!contains(words[k]->text, "雨水の排出経路")) continue;
+          line = words[k]->text;
+          for (std::size_t j = k + 1; j < words.size() && j <= k + 4; ++j) {
+            std::string next = words[j]->text;  // a wrapped line starts with the note's indent (spaces, 全角の空白)
+            for (bool trimmed = true; trimmed;) {
+              trimmed = false;
+              for (const std::string space : {std::string(" "), std::string("　")})
+                if (next.rfind(space, 0) == 0) {
+                  next.erase(0, space.size());
+                  trimmed = true;
+                }
+            }
+            const bool open = count(line, "（") > count(line, "）");
+            if (words[j]->pen != words[k]->pen || !(open || next.rfind("→", 0) == 0 || next.rfind("（", 0) == 0)) break;
+            line += next;
+          }
+        }
+      }
+      if (line.empty())
+        statement(sitePlans.front(), "配置図に雨水の排出経路（竪樋・雨水ます・雨水管・雨水の放流先）がありません。", "雨水の排出経路", kTable1Site);
+      else if (contains(line, "未入力")) {
+        // the names in 「（未入力：竪樋・…）」 or 「未入力（竪樋・…）」
+        std::string what = line.substr(line.find("未入力") + std::string("未入力").size());
+        for (const char* lead : {"：", "（"})
+          if (what.rfind(lead, 0) == 0) what = what.substr(std::string(lead).size());
+        if (const auto close = what.find("）"); close != std::string::npos) what = what.substr(0, close);
+        add(sitePlans.front(), "statement_missing", "配置図の雨水の排出経路に未入力の物があります（" + what + "。排水の入力で入れます）。",
+            "雨水の排出経路", kTable1Site, std::nullopt, 0.0, "warning");
+      }
+    }
+    // 表二（一）構造詳細図: how the roofing is fixed (令第39条第2項): the 外壁・屋根の構成's 「屋根ふき材の取付け」 or the 仕様表's
+    // 「屋根ふき材の固定方法」; 未入力 there (no roof build-up chosen) is the person's input still to come.
+    if (roofs && n > 0) {
+      bool said = false, blank = false;
+      std::size_t where = DrawingSetFinding::kWholeSet;
+      for (std::size_t i = 0; i < n; ++i)
+        for (const Item* t : wordsOf(set.sheets[i])) {
+          if (contains(t->text, "屋根ふき材の取付け") || contains(t->text, "屋根ふき材の固定方法")) {
+            said = true;
+            if (where == DrawingSetFinding::kWholeSet) where = i;
+          }
+          if (contains(t->text, "屋根の構成") && (contains(t->text, "未入力") || contains(t->text, "出していない"))) blank = true;
+        }
+      if (!said) {
+        const auto details = sheetsWhere([](const std::string& b) { return contains(b, "構造詳細図"); });
+        statement(details.empty() ? DrawingSetFinding::kWholeSet : details.front(),
+                  "屋根ふき材の取付け部分の構造方法（令第39条第2項・告示109号 第1）が、構造詳細図・ほかのどの紙にもありません。",
+                  "屋根ふき材の取付け", std::string(kTable2Roofing) + "。" + kOtherDrawing);
+      } else if (blank) {
+        add(where, "statement_missing",
+            "屋根ふき材の取付け部分の構造方法が未入力です（屋根のプロパティの「屋根の構成」で選びます）。", "屋根ふき材の取付け",
+            kTable2Roofing, std::nullopt, 0.0, "warning");
+      }
+    }
+    // 第1項第一号: the designer's name on every paper (the title block of each sheet: the tables' and the cover's too).
+    {
+      const auto outline = projectOutline(document);
+      const auto it = outline.find("form_designer_name");
+      const std::string name = it == outline.end() ? std::string() : it->second;
+      if (name.find_first_not_of(" \t　") == std::string::npos) {
+        if (n > 0)
+          add(DrawingSetFinding::kWholeSet, "statement_missing",
+              "設計者の氏名が未入力です（計画概要の「設計者の氏名」）。図面の表題欄に入りません。", "設計者の氏名", kDesignerName,
+              std::nullopt, 0.0, "warning");
+      } else {
+        for (std::size_t i = 0; i < n; ++i) {
+          bool block = false, named = false;
+          for (const Item& t : set.sheets[i].items) {
+            if (t.kind != Item::Kind::Text) continue;
+            block = block || t.pen == Pen::TitleBlock;
+            named = named || contains(t.text, name);
+          }
+          if (block && !named) statement(i, set.names[i] + "の表題欄に設計者の氏名がありません。", "設計者の氏名", kDesignerName);
+        }
+      }
     }
   }
 

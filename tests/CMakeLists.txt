@@ -104,6 +104,7 @@ add_executable(sbr_core_tests
   test_draftfix.cpp  # docs/lanes/draftfix.md
   test_draftfix2.cpp  # docs/lanes/draftfix2.md
   test_sheets3.cpp  # docs/lanes/sheets3.md
+  test_rule13b.cpp  # docs/lanes/rule13b.md
   test_framecheck.cpp  # docs/lanes/framecheck.md
   test_baywindow.cpp  # docs/lanes/baywindow.md
   test_sheetnotes.cpp  # docs/lanes/sheetnotes.md

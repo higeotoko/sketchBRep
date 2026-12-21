@@ -6272,7 +6272,9 @@ const std::vector<CommandDef>& commands() {
       {"set_site_drainage",
        "docs/369 (A8-4): what the site plan (配置図) shows of the site's drainage and safety, as the person gives it (all "
        "replaced; {} takes it away): 'points' [{kind sewage_basin 汚水ます / rain_basin 雨水ます / public_basin 公共ます / "
-       "manhole, at [x, y] mm, name, note}], 'routes' [{kind sewage / rain / combined, points [[x, y], ...] from upstream to "
+       "manhole / downspout 竪樋 (lane rule13b), at [x, y] mm, name, note}], 'rain_outlet' 雨水の放流先 (e.g. 道路側溝, "
+       "敷地内浸透; lane rule13b: with roofs in the model, stage 1 and the site plan name the 竪樋・雨水ます・雨水管・放流先 not "
+       "given as 未入力), 'routes' [{kind sewage / rain / combined, points [[x, y], ...] from upstream to "
        "downstream, pipe (e.g. VUφ100), slope (e.g. 1/100)}], 'sewers' [{points, label}] the public sewer main in the "
        "road, 'retaining_walls' [{points, height_mm, structure, existing, note}] or 'no_retaining_wall': true, and "
        "'source' (下水道台帳・現況測量図など, required with anything). 規則第1条の3 表一 配置図 (擁壁・下水管・ためます・"
@@ -6287,6 +6289,7 @@ const std::vector<CommandDef>& commands() {
        "number of people by JIS A 3302-1988) and mep_review (表一（四）の行). Nothing is filled in by guess.",
        SCHEMA({"type": "object", "properties": {"points": {"type": "array"}, "routes": {"type": "array"},
                "sewers": {"type": "array"}, "retaining_walls": {"type": "array"}, "no_retaining_wall": {"type": "boolean"},
+               "rain_outlet": {"type": "string"},
                "disposal": {"type": "string", "enum": ["public_sewer", "septic", ""]},
                "septic_tanks": {"type": "array", "items": {"type": "object", "properties": {
                    "at": {"type": "array", "items": {"type": "number"}}, "width_mm": {"type": "number"},
@@ -9201,6 +9204,9 @@ const std::vector<CommandDef>& commands() {
          sheetSpec.labelEdits = doc::labelEditsOf(m.document());  // lane f6
          sheetSpec.title = {textOr(a, "project", {}), spec.title, textOr(a, "number", {}), textOr(a, "author", {}),
                             textOr(a, "date", {})};
+         // Lane rule13b (規則第1条の3 第1項第一号: the designer's name on each paper): a sheet written alone names the
+         // designer of the 計画概要 as the set's sheets do, when no author is given.
+         if (sheetSpec.title.author.empty()) sheetSpec.title.author = doc::designerOnDrawings(m.document());
          std::vector<draw::Table> tables;
          json leftOut = json::array();
          if (a.contains("tables")) {
@@ -9248,6 +9254,7 @@ const std::vector<CommandDef>& commands() {
          sheetSpec.frame = a.value("frame", true);
          sheetSpec.title = {textOr(a, "project", {}), table.title, textOr(a, "number", {}), textOr(a, "author", {}),
                             textOr(a, "date", {})};
+         if (sheetSpec.title.author.empty()) sheetSpec.title.author = doc::designerOnDrawings(m.document());  // lane rule13b
          const draw::Sheet sheet = must(draw::tableSheet(table, sheetSpec));
          const std::string path = text(a, "path");
          const std::string ext = path.size() > 4 ? path.substr(path.size() - 4) : std::string();

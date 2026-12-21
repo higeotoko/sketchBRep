@@ -21,7 +21,9 @@ namespace sbr::doc {
 class Document;
 
 struct DrainagePoint {
-  std::string kind;  // sewage_basin 汚水ます / rain_basin 雨水ます / public_basin 公共ます / manhole マンホール
+  // sewage_basin 汚水ます / rain_basin 雨水ます / public_basin 公共ます / manhole マンホール / downspout 竪樋 (lane rule13b:
+  // where the roof's water comes down, the rain's way starting there)
+  std::string kind;
   std::array<double, 2> at{};  // world X, Y (mm)
   std::string name;  // optional label (e.g. "No.1")
   std::string note;  // optional (e.g. "φ150 深さ 600")
@@ -79,10 +81,12 @@ struct SiteDrainage {
   // Lane septic: where the sewage goes: public_sewer 公共下水道 / septic 浄化槽 / "" not chosen.
   std::string disposal;
   std::vector<SepticTank> septicTanks;
+  // Lane rule13b: where the rain goes in the end (雨水の放流先: 道路側溝・公共下水道（雨水管）・敷地内浸透 ...), as given.
+  std::string rainOutlet;
   std::string source;
   bool empty() const {
     return points.empty() && routes.empty() && sewers.empty() && walls.empty() && !noRetainingWall && disposal.empty() &&
-           septicTanks.empty() && source.empty();
+           septicTanks.empty() && rainOutlet.empty() && source.empty();
   }
 };
 
@@ -97,6 +101,19 @@ struct SiteDrainageCheck {
   bool attention = false;
 };
 SiteDrainageCheck siteDrainageCheck(const Document& document);
+// Lane rule13b (規則第1条の3 表一（い）配置図「下水管、下水溝又はためますその他これらに類する施設の位置及び排出経路又は処理
+// 経路」, e-Gov 2026-12-21): the rain's way from the roofs as given: the 竪樋, the 雨水ます, the 雨水管 (rain or combined
+// routes) and where it goes. `missing` names each one not given (none asked when the model has no roof; the 雨水管 not
+// asked when the rain soaks into the site: an outlet saying 浸透). Nothing is guessed from the roofs' shapes.
+struct RainRoute {
+  bool roofs = false;
+  int downspouts = 0, basins = 0, pipes = 0;
+  std::string outlet;
+  std::vector<std::string> missing;
+  // 「雨水の排出経路：竪樋 2 → 雨水ます 1 → 雨水管 1 → 放流先 道路側溝」, 「（未入力：竪樋・雨水の放流先）」 after what is missing.
+  std::string words() const;
+};
+RainRoute rainRoute(const Document& document);
 // Words for a point's / route's kind ("汚水ます", "汚水管" ...).
 std::string drainagePointName(const std::string& kind);
 std::string drainageRouteName(const std::string& kind);
