@@ -3872,9 +3872,9 @@ TEST_F(Schedules, DaylightTableListsTheRoomsGivenAKind) {
   EXPECT_EQ(total[4], "計");
   EXPECT_NE(total[7].find("／必要 3.43"), std::string::npos) << total[7];  // 24 m2 / 7
   EXPECT_NE(total[8].find("／必要 1.20"), std::string::npos) << total[8];  // 24 m2 / 20
-  EXPECT_EQ(total[9].rfind("採光 ", 0), 0u);
+  EXPECT_EQ(total[10].rfind("採光 ", 0), 0u);  // lane smoke2: the 排煙 column is [9]
   bool basis = false;
-  for (const auto& r : table.rows) basis = basis || r[10] == "架空の係数";
+  for (const auto& r : table.rows) basis = basis || r[11] == "架空の係数";
   EXPECT_TRUE(basis);
   // As a sheet of its own (DXF) and as CSV.
   const auto dir = std::filesystem::temp_directory_path() / "sbr-daylight-table";

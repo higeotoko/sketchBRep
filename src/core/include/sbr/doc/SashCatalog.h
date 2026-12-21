@@ -68,6 +68,9 @@ struct SashProduct {
   // (LIXIL's 右吊元・左吊元 are seen from outside, the side an outward door opens to): that source, else empty.
   std::string handSource;
   double effectiveWidth = -1;
+  // Lane smoke2: the catalog's way of opening as it writes it (「FIX（開かない）」「上げ下げ」「縦すべり出し」…), empty when
+  // it gives none.
+  std::string openingWay;
   bool fireRated() const { return !fire.empty(); }
   bool interior() const { return frames.empty(); }
 };
