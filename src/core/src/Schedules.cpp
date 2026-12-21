@@ -38,6 +38,7 @@
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
 #include "sbr/doc/RegionalRules.h"  // docs/lanes/rules-fire.md
 #include "sbr/doc/VentilationCalc.h"
+#include "sbr/doc/SmokeWindowless.h"  // lane smoke2
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/EnvelopePerformance.h"  // docs/lanes/energy2b.md
 #include "sbr/doc/EnergyDocuments.h"  // docs/lanes/energy3.md
@@ -251,9 +252,14 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
       if (parsed.is_object()) decidedBare = parsed;
     }
     std::map<std::string, std::string> withoutGlass;
+    std::map<std::string, std::string> sashWays;  // lane smoke2: the catalog's way of opening (FIX, 上げ下げ ...)
     if (!attribute(o, "opening_sash").empty())
-      for (const OpeningSash& s : openingSashes(document, o.id))
+      for (const OpeningSash& s : openingSashes(document, o.id)) {
         if (!s.stale && s.noGlass) withoutGlass[s.openingId] = s.label;
+        if (!s.stale)
+          if (const SashProduct* p = sashProduct(s.choice.product); p && !p->openingWay.empty())
+            sashWays[s.openingId] = p->openingWay + "（製品「" + s.label + "」）";
+      }
     for (const Modeler::OpeningInfo& op : *openings) {
       if (std::abs(op.normal.Z()) > 1e-6 || op.depth < 1.0) continue;
       OpeningRow row;
@@ -265,6 +271,7 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
       } else {
         row.kind = type != "window" && op.sill < 1.0 ? "door" : "window";
         row.fitting = fittingName(*fitting);
+        row.fittingType = type;  // lane smoke2
       }
       if (const auto given = own.find(op.id); given != own.end() && given->is_object()) {
         row.mark = given->value("mark", std::string());
@@ -290,7 +297,10 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
         row.daylightBasis = given->value("basis", std::string());
         row.ventilationM2 = given->value("ventilation_m2", -1.0);
         row.veranda = given->value("veranda", false);
+        row.smokeRatio = given->value("smoke_ratio", -1.0);  // lane smoke2
+        row.smokeBasis = given->value("smoke_basis", std::string());
       }
+      if (const auto it = sashWays.find(op.id); it != sashWays.end()) row.sashWay = it->second;  // lane smoke2
       if (const auto it = withoutGlass.find(op.id); it != withoutGlass.end())
         row.noDaylight = "製品「" + it->second + "」はガラスの無い扉（採光なし）";
       row.width = op.width;
@@ -519,6 +529,8 @@ RoomRow makeRoomRow(const Document& document, const RoomInfo& r) {
       row.hchoShinkabe = daylight.value("hcho_shinkabe", std::string());
       row.fireRoom = daylight.value("fire_room", std::string());
       row.wholeHouse = daylight.value("whole_house", std::string());  // lane hdraw
+      row.smokeExemption = daylight.value("smoke_exemption", std::string());  // lane smoke2
+      row.smokeSource = daylight.value("smoke_source", std::string());
       if (daylight.contains("hcho_open_m2") && daylight.at("hcho_open_m2").is_number())
         row.hchoOpenM2 = daylight.at("hcho_open_m2").get<double>();
     }
@@ -5868,6 +5880,8 @@ std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
   // 令128条の4第4項・第128条の5第6項: a house of 2 or more storeys: a room with fire (こんろ…) below its top floor; its
   // walls and ceiling by the materials' fire class, or 告示225号 (docs/lanes/fire.md, FireEnvelope.cpp).
   out.push_back(interiorFireCheck(document));
+  // Lane smoke2 (docs/lanes/smoke2.md): 排煙上の無窓居室 (令116条の2第1項第二号), 排煙設備 (令126条の2), 内装 (令128条の3の2).
+  for (auto& c : smokeWindowlessChecks(document)) out.push_back(std::move(c));
   // 令117条: the evacuation section (令126条 the handrails of balconies on the 2nd floor or above ...) applies only to
   // 法別表第1 (い)(1)-(4) buildings, 3 storeys or more, a floor with a 居室 without windows of 1/20 for daylight
   // (令116条の2第1項第1号), or over 1,000 m².
@@ -8187,7 +8201,14 @@ draw::Table scheduleTable(const Document& document, int which) {
     const RoomOpeningInputs inputs = roomOpeningInputs(document);
     t.title = "採光・換気計算表";
     t.headers = {"室名", "階", "区分", "床面積 (m2)", "開口", "開口の面積 (m2)", "採光補正係数", "採光に有効な面積 (m2)",
-                 "換気に有効な面積 (m2)", "照合", "係数の根拠"};
+                 "換気に有効な面積 (m2)", "排煙に有効な面積 (m2)", "照合", "係数の根拠"};
+    // Lane smoke2: the 排煙 column (令116条の2第1項第二号): each opening's part that opens inside the band (告示992号).
+    const SmokeReview smoke = smokeWindowlessReview(document);
+    const auto smokeRoom = [&](const ObjectId& id) -> const SmokeRoom* {
+      for (const SmokeRoom& s : smoke.rooms)
+        if (s.id == id) return &s;
+      return nullptr;
+    };
     const auto daylightKindName = [](const std::string& k) {
       return k == "dwelling" ? std::string("住宅の居室") : k == "other" ? std::string("その他の居室") : k == "none" ? std::string("居室でない") : std::string("未入力");
     };
@@ -8202,6 +8223,13 @@ draw::Table scheduleTable(const Document& document, int which) {
         return number(std::ceil(permitAreaValue(document, r.centreArea) / part * 100.0 - 1e-7) / 100.0, 2);
       };
       bool first = true;
+      const SmokeRoom* sr = smokeRoom(r.id);
+      const auto smokeCell = [&](const OpeningRow& o) -> std::string {
+        if (!sr) return "";
+        for (const SmokeOpening& s : sr->openings)
+          if (s.openingId == o.openingId) return s.ratio < 0 ? std::string("未判定") : permitArea(document, s.area, false);
+        return "";
+      };
       for (std::size_t i : entry.openingIndices) {
         const OpeningRow& o = inputs.openings[i];
         const double area = o.width * o.height / 1e6;
@@ -8209,12 +8237,12 @@ draw::Table scheduleTable(const Document& document, int which) {
         t.rows.push_back({first ? r.name : "", first ? r.level : "", first ? daylightKindName(r.daylightKind) : "", first ? floor : "",
                           o.mark, permitArea(document, area * 1e6, false), none ? "数えない" : o.daylightFactor >= 0 ? number(o.daylightFactor, 2) : "未入力",
                           none ? "0" : o.daylightFactor >= 0 ? permitArea(document, area * o.daylightFactor * 1e6, false) : "",
-                          o.ventilationM2 >= 0 ? permitArea(document, o.ventilationM2 * 1e6, false) : "未入力", "",
+                          o.ventilationM2 >= 0 ? permitArea(document, o.ventilationM2 * 1e6, false) : "未入力", smokeCell(o), "",
                           none ? o.noDaylight + "。採光のための開口部に当たらない（法 28 条 1 項）" : o.daylightBasis});
         first = false;
       }
       if (first)
-        t.rows.push_back({r.name, r.level, daylightKindName(r.daylightKind), floor, "（開口候補なし）", "", "", "", "", "", ""});
+        t.rows.push_back({r.name, r.level, daylightKindName(r.daylightKind), floor, "（開口候補なし）", "", "", "", "", "", "", ""});
       const bool dwelling = r.daylightKind == "dwelling";
       t.rows.push_back({"", "", "", "", "計", "", "",
                         dwelling && entry.factorsMissing == 0 && r.counted
@@ -8223,7 +8251,13 @@ draw::Table scheduleTable(const Document& document, int which) {
                         r.ventilation != "equipment" && entry.ventilationMissing == 0 && r.counted
                             ? permitArea(document, entry.ventilationArea, false) + "／必要 " + need(20.0)
                             : "",
-                        "採光 " + check.daylightState + "・換気 " + check.ventilationState + "・機械換気 " + check.mechanicalState, ""});
+                        // lane smoke2: the band's openable area against 1/50 (the joined room's too: the room as one)
+                        sr && sr->state != "未判定" && sr->joined.empty() ? permitArea(document, sr->area, false) + "／必要 " + need(50.0)
+                        : sr && sr->state != "未判定" ? permitArea(document, sr->area, false) + "（" + sr->joined.front() + " と一室）"
+                                                     : std::string(),
+                        "採光 " + check.daylightState + "・換気 " + check.ventilationState + "・機械換気 " + check.mechanicalState +
+                            (sr ? "・排煙 " + sr->state : std::string()),
+                        ""});
     }
     t.notes = {"面積は" + permitAreaRule(document) + "（必要な面積は切り上げ）。床面積は室の壁芯の面積。開口は、室の壁の区間に収まる矩形の開口（候補）で、外気に面する物（内壁の戸など室の中の開口は数えない）。開口の面積は建具表の幅×高さ。",
                "採光：住宅の居住のための居室は、採光に有効な面積の合計を床面積の 1/7 と比べる（建築基準法 第 28 条 1 項、施行令 第 19 条 3 項 表（三））。"
@@ -8232,6 +8266,9 @@ draw::Table scheduleTable(const Document& document, int which) {
                "法令は e-Gov 法令検索で 2026-11-20 に確認（建築基準法 令和8年5月27日施行版、施行令 令和8年11月1日施行版）。",
                "機械換気：必要有効換気量＝回数（住宅等の居室 0.5、その他 0.3）×床面積×天井高と、入れた有効換気量を比べる（施行令 第 20 条の 8、2026-11-21 確認）。",
                "ふすま・障子などで一続きにした二室は、合わせて一室として照らす（法 28 条 4 項）。",
+               "排煙：天井又は壁の帯（天井高 2.6 m 以下は天井から下方 80 cm 以内、2.6 m 超は床から 1.8 m 以上。令和7年国交告第992号）にある開放できる部分を、"
+               "床面積の 1/50 と比べる（施行令 第 116 条の 2 第 1 項第二号、e-Gov 2026-12-21 確認）。1/50 未満は排煙上の無窓居室。"
+               "引違い・片引きは半分、開き戸は全部、FIX は 0。開き方の分からない開口は未判定（すべり出しはメーカーの角度で人が割合を入れる）。",
                "照合は参考で、合否の判定ではない。天窓・大臣の定める緩和・1台で複数の室をまかなう換気設備の合計は見ていない。"};
   } else if (which == 5) {
     // docs/172: the quantities of the layers.

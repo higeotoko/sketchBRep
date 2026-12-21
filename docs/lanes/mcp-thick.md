@@ -56,6 +56,7 @@
 | create_room | list_rooms | 形が違う（面積・輪郭） |
 | set_room_finish | room_schedule（set_room_finish 自身も全部の値を返す） | 同じキー |
 | set_room_daylight・set_room_ventilation | room_opening_inputs | 形が違う（室ごとの採光・換気の入力の表） |
+| set_opening_smoke・set_room_smoke | smoke_windowless_rooms | 形が違う（室ごとの排煙上の無窓の判定。開口の `ratio`・`how`、室の `smoke_equipment`）。lane smoke2 |
 | set_ventilation_calc | ventilation_calc | 形が違う（計算書の形） |
 
 ### 建物の要素

@@ -1162,6 +1162,14 @@ class Modeler {
   // docs/211: openings with a veranda 90 cm wide or more outside them (令 20 条 2 項: the daylight
   // factor worked out x 0.7), by opening id in "opening_daylight". One undo step.
   Status setOpeningVeranda(const ObjectId& host, const std::vector<std::size_t>& indices, bool veranda);
+  // Lane smoke2 (docs/lanes/smoke2.md): for 排煙 (令116条の2第1項第二号), the part (0 to 1) of an opening's area inside the
+  // band (告示992号) that opens, as a person read it from the maker (a すべり出し窓's angle and the reading used), with
+  // its basis (required with a part). Below 0 takes it away. Kept in "opening_daylight". One undo step.
+  Status setOpeningSmoke(const ObjectId& host, const std::vector<std::size_t>& indices, double ratio, const std::string& basis);
+  // Lane smoke2: what a person decided for a room's 排煙設備 (令126条の2): notice1436_3i (告示1436号 第三号イ, its
+  // conditions checked by them), equipment (排煙設備を設ける, 令126条の3), other (another exemption, named in the
+  // source), "" (none: taken away); the source (required unless ""). In "room_daylight". One undo step.
+  Status setRoomSmoke(const ObjectId& room, const std::string& exemption, const std::string& source);
   // Lane smallfix8 (docs/444): openings decided to have no fitting (建具なし: a passage without a door), by opening id in
   // "opening_no_fitting"; false takes the decision away. Setting a fitting later takes it away too. One undo step.
   Status setOpeningNoFitting(const ObjectId& host, const std::vector<std::size_t>& indices, bool noFitting);

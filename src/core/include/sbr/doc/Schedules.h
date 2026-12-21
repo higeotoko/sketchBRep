@@ -60,6 +60,13 @@ struct OpeningRow {
   std::string noDaylight;
   // Lane smallfix8 (docs/444): decided to have no fitting (建具なし, Modeler::setOpeningNoFitting): not "要確認" at 工程 3.
   bool noFitting = false;
+  // Lane smoke2 (docs/lanes/smoke2.md): the fitting's kind as kept ("sliding_double", "projected" ...; empty: none), the
+  // catalog product's way of opening when it has one (「FIX（開かない）」「上げ下げ」…), and what a person gave for 排煙
+  // (令116条の2第1項第二号): the part of the opening's area inside the band that opens (0 to 1; below 0: not given) and
+  // its basis (the maker's angle and the reading used).
+  std::string fittingType, sashWay;
+  double smokeRatio = -1.0;
+  std::string smokeBasis;
 };
 
 // One line of the door and window schedule: a mark and how many there are.
@@ -130,6 +137,10 @@ struct RoomRow {
   std::string hchoRoute, hchoShinkabe, fireRoom;
   std::string wholeHouse;  // lane hdraw (docs/439): include / exclude in 必要換気量の計算（全体）, "" from the ventilation paths
   double hchoOpenM2 = -1.0;
+  // Lane smoke2: what a person decided about the 排煙設備 of this room (Modeler::setRoomSmoke): notice1436_3i (告示1436号
+  // 第三号イ, checked by them), equipment (排煙設備を設ける), other (another exemption, named in the source), empty: none;
+  // and the source they read.
+  std::string smokeExemption, smokeSource;
 };
 
 struct RoomSchedule {

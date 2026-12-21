@@ -8238,6 +8238,81 @@ Status Modeler::setOpeningVeranda(const ObjectId& hostId, const std::vector<std:
   return Status::success();
 }
 
+Status Modeler::setOpeningSmoke(const ObjectId& hostId, const std::vector<std::size_t>& indices, double ratio,
+                                const std::string& basis) {
+  const Object* host = document_.find(hostId);
+  if (!host) return Status::failure("Object not found");
+  if (host->locked) return Status::failure("The object is locked");
+  const auto list = openings(hostId);
+  if (!list) return list.status();
+  if (list->empty()) return Status::failure("This object has no openings");
+  if (!std::isfinite(ratio) || ratio > 1.0) return Status::failure("The part that opens is 0 to 1 (below 0 takes it away)");
+  if (ratio >= 0.0 && basis.empty())
+    return Status::failure("Give the basis (the maker's angle and how the part was read) with the part that opens");
+  if (basis.size() > 600 || basis.find_first_of("\r\n") != std::string::npos)
+    return Status::failure("A basis is one line of at most 200 characters");
+  Object object = *host;
+  ensureOpeningIds(object);
+  nlohmann::json all = nlohmann::json::object();
+  if (const auto stored = object.attributes.find("opening_daylight"); stored != object.attributes.end()) {
+    const nlohmann::json parsed = nlohmann::json::parse(stored->second, nullptr, false);
+    if (parsed.is_object()) all = parsed;
+  }
+  std::vector<std::size_t> targets = indices;
+  if (targets.empty())
+    for (const auto& o : *list) targets.push_back(o.index);
+  const std::vector<OpeningRef> refs = rectangularOpenings(object);
+  for (const std::size_t index : targets) {
+    const auto it = std::find_if(refs.begin(), refs.end(), [&](const OpeningRef& o) { return o.index == index; });
+    if (it == refs.end()) return Status::failure("No opening " + std::to_string(index));
+    nlohmann::json one = all.contains(openingKey(*it)) && all.at(openingKey(*it)).is_object() ? all.at(openingKey(*it)) : nlohmann::json::object();
+    if (ratio >= 0.0) {
+      one["smoke_ratio"] = ratio;
+      one["smoke_basis"] = basis;
+    } else {
+      one.erase("smoke_ratio");
+      one.erase("smoke_basis");
+    }
+    if (one.empty()) all.erase(openingKey(*it));
+    else all[openingKey(*it)] = one;
+  }
+  if (all.empty()) object.attributes.erase("opening_daylight");
+  else object.attributes["opening_daylight"] = all.dump();
+  ChangeSet changes(document_);
+  changes.modify(object);
+  history_.execute(changes.build("Opening Smoke"));
+  return Status::success();
+}
+
+Status Modeler::setRoomSmoke(const ObjectId& room, const std::string& exemption, const std::string& source) {
+  const Object* marker = document_.find(room);
+  if (!marker || !isRoomMarker(*marker)) return Status::failure("Not a room made by the room tool");
+  if (marker->locked) return Status::failure("The object is locked");
+  if (!exemption.empty() && exemption != "notice1436_3i" && exemption != "equipment" && exemption != "other")
+    return Status::failure("A room's smoke decision is notice1436_3i, equipment, other or empty");
+  if (!exemption.empty() && source.empty()) return Status::failure("Give the source read for the decision");
+  if (source.size() > 600 || source.find_first_of("\r\n") != std::string::npos)
+    return Status::failure("A source is one line of at most 200 characters");
+  Object object = *marker;
+  nlohmann::json j = nlohmann::json::object();
+  if (const auto it = object.attributes.find("room_daylight"); it != object.attributes.end()) {
+    const nlohmann::json parsed = nlohmann::json::parse(it->second, nullptr, false);
+    if (parsed.is_object()) j = parsed;
+  }
+  j.erase("smoke_exemption");
+  j.erase("smoke_source");
+  if (!exemption.empty()) {
+    j["smoke_exemption"] = exemption;
+    j["smoke_source"] = source;
+  }
+  if (j.empty()) object.attributes.erase("room_daylight");
+  else object.attributes["room_daylight"] = j.dump();
+  ChangeSet changes(document_);
+  changes.modify(object);
+  history_.execute(changes.build("Room Smoke"));
+  return Status::success();
+}
+
 Status Modeler::setOpeningNoFitting(const ObjectId& hostId, const std::vector<std::size_t>& indices, bool noFitting) {
   const Object* host = document_.find(hostId);
   if (!host) return Status::failure("Object not found");

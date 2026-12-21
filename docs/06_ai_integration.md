@@ -337,6 +337,8 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 
 申請図の段階（`permit_checks`）：段階 2 の「階（レベル）」の文はレベルの数と階として数える数を言い、同じ階のレベルが 2 つ以上なら要確認（[persona1a](lanes/persona1a.md)）。段階 4 など居室の採光・換気の行は未評価のまま、モデルから求めた係数・引違いの片側分での参考の面積と見込みを文に足す（[persona1b](lanes/persona1b.md)）。段階 7 に「柱の小径 13.5 cm（令第43条第2項）」（地階を除く階数が 3 以上の時）と「柱の欠き取り（令第43条第4項）」（柱がある時。未評価／入力済み）（[wallrates](lanes/wallrates.md)）。
 
+排煙上の無窓居室（[docs/lanes/smoke2.md](lanes/smoke2.md)）：`smoke_windowless_rooms` は居室ごとに、令和7年国交告第992号の帯（天井高 2.6 m 以下は天井から下方 80 cm 以内、超えると床から 1.8 m 以上）の中の開放できる部分を床面積の 1/50 と比べ、`state`（無窓／無窓でない／未判定）と理由、開口ごとの `in_band_mm`・`ratio`・`how`・足りない `input`、無窓（又は未判定）の室の `smoke_equipment`（令126条の2 と告示1436号 第三号イ：モデルで条件が全部見える時だけ「要しない」、他は「人の確認」）、`interior_restricted`（令128条の3の2）、`not_done`（SketchBRep が照らさない物）を返す。`set_opening_smoke`（`ratio` 0〜1 と `basis` 必須。すべり出し窓のメーカーの角度など）、`set_room_smoke`（`exemption`：notice1436_3i／equipment／other／、`source` 必須）。工程 4 に「排煙上の無窓居室」「排煙設備」「無窓居室の内装の制限」の行、採光・換気計算表に「排煙に有効な面積」の列。`list_openings` の開口に `smoke` {ratio, basis}。
+
 建具の符号とバルコニー（[docs/lanes/persona3a.md](lanes/persona3a.md)）：`fix_opening_marks` は今の建具の符号を固定する（`release: true` で外す）。後で足した同じ物は同じ符号、新しい物は後ろの番号。読み返しは `opening_schedule`（行に `fixed`・`products`＝品番の違い）。`create_balcony`／`change_balcony` に `waterproof`・`drain`（文字）、読み返しは `balcony_info`。
 
 ## 給排水衛生・電気設備

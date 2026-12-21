@@ -98,6 +98,7 @@
 
 #include "sbr/doc/ChangeSummary.h"
 #include "sbr/doc/SubmissionSet.h"  // lane submitset
+#include "sbr/doc/SmokeWindowless.h"  // lane smoke2
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include "sbr/geom/FaceRef.h"
@@ -3526,6 +3527,8 @@ const std::vector<CommandDef>& commands() {
                  if (d.contains(key)) day[key] = d.at(key);
                if (!day.empty()) entry["daylight"] = day;
                if (d.value("veranda", false)) entry["veranda"] = true;
+               if (d.contains("smoke_ratio"))  // lane smoke2
+                 entry["smoke"] = {{"ratio", d.at("smoke_ratio")}, {"basis", d.value("smoke_basis", std::string())}};
              }
              if (const json p = of(performance); !p.is_null()) {
                json perf = {{"u_value", p.value("u", 0.0)}, {"glass", p.value("glass", std::string())},
@@ -5395,6 +5398,43 @@ const std::vector<CommandDef>& commands() {
          must(m.setOpeningVeranda(text(a, "host"), which, a.at("veranda").get<bool>()));
          return json::object();
        }},
+      {"set_opening_smoke",
+       "Lane smoke2 (docs/lanes/smoke2.md): for 排煙 (令116条の2第1項第二号), the part ('ratio', 0 to 1) of the opening's "
+       "area inside the band (令和7年国交告第992号: 天井高 2.6 m 以下は天井から下方 80 cm 以内、超えると床から 1.8 m 以上) that "
+       "opens, as read from the maker (a すべり出し窓's angle and the reading used), with its 'basis' (required). For "
+       "openings of 'host' ('openings': ids or indices, all when omitted). A ratio below 0 takes it away. Without it, a "
+       "すべり出し・上げ下げ・両引き・折れ戸 or an unknown 窓 inside the band stays 未判定 (引違い・片引き count half, 開き戸 all, "
+       "FIX 0). Read back with smoke_windowless_rooms. One undo step.",
+       SCHEMA({"type": "object", "properties": {"host": {"type": "string"},
+               "openings": {"type": "array", "items": {"type": ["string", "integer"]}}, "ratio": {"type": "number"},
+               "basis": {"type": "string"}},
+               "required": ["host", "ratio"]}),
+       [](doc::Modeler& m, const json& a) {
+         const std::vector<std::size_t> which = openingNumbers(m, a);
+         must(m.setOpeningSmoke(text(a, "host"), which, a.at("ratio").get<double>(), textOr(a, "basis", "")));
+         return json::object();
+       }},
+      {"set_room_smoke",
+       "Lane smoke2: what a person decided for the 排煙設備 (令126条の2) of room 'id' when the model cannot show it: "
+       "'exemption' notice1436_3i (平成12年建設省告示第1436号 第三号イ: 階数 2 以下・延べ面積 200 m² 以下の住宅の居室で、床面積の "
+       "1/20 以上の換気上有効な開口部を有するもの; its conditions checked by them), equipment (排煙設備を設ける), other "
+       "(another exemption: name it in the source) or \"\" (taken away); 'source' (what they read, required). A decision "
+       "the model contradicts (e.g. 延べ面積 over 200 m²) shows 要確認. One undo step.",
+       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "exemption": {"type": "string"},
+               "source": {"type": "string"}}, "required": ["id", "exemption"]}),
+       [](doc::Modeler& m, const json& a) {
+         must(m.setRoomSmoke(text(a, "id"), text(a, "exemption"), textOr(a, "source", "")));
+         return json::object();
+       }},
+      {"smoke_windowless_rooms",
+       "Lane smoke2: each 居室 against 排煙上の無窓居室 (令116条の2第1項第二号): the band of the wall (令和7年国交告第992号), each "
+       "outer opening's height inside it, the part that opens and how it was read (or the input missing), the area "
+       "counted against 1/50 of the floor (壁芯), and the state 無窓 / 無窓でない / 未判定 with the reason; for a room that is "
+       "or may be 無窓, the 排煙設備 (令126条の2) and 告示1436号 第三号イ from what the model shows (else 人の確認), and "
+       "'interior_restricted' (令128条の3の2第一号: 無窓 and over 50 m²). 'not_done' lists the checks that depend on it "
+       "which SketchBRep does not make. A comparison, never a pass. Areas m2, lengths mm.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::smokeWindowlessJson(m.document())); }},
       {"set_opening_no_fitting",
        "Lane smallfix8 (docs/444): openings of 'host' ('openings': ids or indices, all when omitted) decided to have no "
        "fitting ('no_fitting': true; 建具なし, e.g. a passage without a door), or not decided (false). Such an opening "
@@ -10111,7 +10151,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       name == "preview" || name == "query_objects" || name == "aggregate" || name == "get_changes" ||
       name == "list_openings" || name == "list_materials" || name == "material_at" ||
       name == "placement_parameters" || name == "list_sections" || name == "get_construction_guide" ||
-      name == "get_sun" || name == "get_site_ground_status" || name == "room_opening_inputs" || name == "permit_checks" || name == "permit_intake_review" || name == "ground_level_table" || name == "structural_material_table" || name == "foundation_ground_table" || name == "column_table" || name == "height_study" || name == "interior_area_table" || name == "structural_spec_table" || name == "specification_table" || name == "sheet_note_tables" || name == "joint_hardware_table" || name == "used_hardware_table" || name == "interior_material_table" || name == "check_drawing_set" || name == "project_outline" || name == "daylight_factor_estimates" ||
+      name == "get_sun" || name == "get_site_ground_status" || name == "room_opening_inputs" || name == "smoke_windowless_rooms" || name == "permit_checks" || name == "permit_intake_review" || name == "ground_level_table" || name == "structural_material_table" || name == "foundation_ground_table" || name == "column_table" || name == "height_study" || name == "interior_area_table" || name == "structural_spec_table" || name == "specification_table" || name == "sheet_note_tables" || name == "joint_hardware_table" || name == "used_hardware_table" || name == "interior_material_table" || name == "check_drawing_set" || name == "project_outline" || name == "daylight_factor_estimates" ||
       name == "overhang_checks" ||  // docs/lanes/energy2.md
       name == "detail_drawings" ||  // docs/lanes/kanabakari.md
       name == "work_grid" ||  // docs/lanes/ux4.md
@@ -10228,7 +10268,9 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_opening_fittings", "list_openings"}, {"change_opening_type", "list_openings"},
       {"define_fitting_type", "list_fitting_types"}, {"remove_fitting_type", "list_fitting_types"},
       {"set_opening_mark", "list_openings"}, {"set_opening_daylight", "list_openings"}, {"fix_opening_marks", "opening_schedule"},  // lane persona3a
-      {"set_opening_veranda", "list_openings"}, {"set_opening_no_fitting", "list_openings"}, {"set_opening_performance", "list_openings"},
+      {"set_opening_veranda", "list_openings"}, {"set_opening_no_fitting", "list_openings"},
+      {"set_opening_performance", "list_openings"},
+      {"set_opening_smoke", "smoke_windowless_rooms"}, {"set_room_smoke", "smoke_windowless_rooms"},  // lane smoke2
       {"set_opening_fire_equipment", "list_openings"}, {"apply_daylight_factors", "list_openings"},
       // rooms
       {"create_room", "list_rooms"}, {"layout_storey", "list_rooms"}, {"set_room_finish", "room_schedule"}, {"set_room_daylight", "room_opening_inputs"},

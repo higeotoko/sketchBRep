@@ -132,6 +132,7 @@ SashFamily parseFamily(const json& j) {
     json fitting = p.value("fitting", json::object());
     if (fitting.is_object() && fitting.contains("opening")) {
       const std::string way = fitting.at("opening").is_string() ? fitting.at("opening").get<std::string>() : std::string();
+      q.openingWay = way;  // lane smoke2
       fitting.erase("opening");
       if (way == "縦すべり出し") fitting.update({{"type", "projected"}, {"pivot", "vertical"}});
       if (way == "横すべり出し") fitting.update({{"type", "projected"}, {"pivot", "horizontal"}});
