@@ -2179,6 +2179,20 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       for (const auto& point : drainage.points) {
         const gp_Pnt2d c = uv(point.at);
         const double r = 1.6 * sp;
+        // Lane rule13b: a 竪樋 is a small square at the wall (the rain's way starts there), 「竪」 and its name beside it.
+        if (point.kind == "downspout") {
+          const double h = 0.8 * sp;
+          Item box;
+          box.kind = Item::Kind::Polyline;
+          box.pen = Pen::Visible;
+          box.closed = true;
+          box.points = {c.Translated(gp_Vec2d(-h, -h)), c.Translated(gp_Vec2d(h, -h)), c.Translated(gp_Vec2d(h, h)), c.Translated(gp_Vec2d(-h, h))};
+          view.items.push_back(box);
+          std::string text = "竪" + (point.name.empty() ? std::string() : " " + point.name);
+          if (!point.note.empty()) text += " " + point.note;
+          view.bracingMarks.push_back({c.Translated(gp_Vec2d(h * 3.0, h * 2.0)), text, view.markTextHeight});
+          continue;
+        }
         Item circle;
         circle.kind = Item::Kind::Arc;
         circle.pen = Pen::Visible;
@@ -2227,11 +2241,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       std::string legend = "排水：";
       std::set<std::string> kinds;
       for (const auto& p : drainage.points) kinds.insert(p.kind);
-      for (const char* k : {"sewage_basin", "rain_basin", "public_basin", "manhole"})
+      for (const char* k : {"sewage_basin", "rain_basin", "public_basin", "manhole", "downspout"})
         if (kinds.count(k))
           legend += std::string(legend.size() > 9 ? "　" : "") +
                     (std::string(k) == "sewage_basin" ? "○汚 " : std::string(k) == "rain_basin" ? "○雨 " :
-                     std::string(k) == "public_basin" ? "◎公 " : "○M ") + doc::drainagePointName(k);
+                     std::string(k) == "public_basin" ? "◎公 " : std::string(k) == "downspout" ? "□竪 " : "○M ") + doc::drainagePointName(k);
       if (!drainage.routes.empty()) legend += "　実線と矢印：排水管と流れる向き";
       if (!drainage.sewers.empty()) legend += "　一点鎖線：公共下水道";
       if (tanks > 0) legend += "　対角線の四角：浄化槽（法第31条第2項）";
@@ -2253,6 +2267,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       else if (drainage.noRetainingWall) view.calculationNotes.push_back("擁壁：なし");
       view.calculationNotes.push_back("排水・擁壁の根拠：" + drainage.source);
     }
+    // Lane rule13b (規則第1条の3 表一（い）配置図「…ためますその他これらに類する施設の位置及び排出経路」): the rain's way from
+    // the roofs in one line, what is not given named 未入力 (with no drainage given at all too: the roofs' water has a way).
+    if (const doc::RainRoute rain = doc::rainRoute(document); rain.roofs) view.calculationNotes.push_back(rain.words());
     // docs/lanes/fence.md: the fences as given (set_site_fences): 規則第1条の3 表二（一） 配置図「補強コンクリートブロック造の
     // 塀の位置」. The block (masonry) part as a double line its thickness apart (thick new, thin existing, dashed with
     // crosses removed); the fence part as ticks across the line; its kind, heights and status in words beside it.

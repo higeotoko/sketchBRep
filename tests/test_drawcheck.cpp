@@ -276,6 +276,7 @@ TEST(DrawCheck, TheStatementsTheRulesAskFor) {
   EXPECT_FALSE(has("軒の出"));
   EXPECT_FALSE(has("手すり")) << "no stairs in the model: not asked";
   for (const auto& f : missing) {
+    if (f.other == "設計者の氏名") continue;  // lane rule13b: the model has no designer given (a warning, its own test)
     EXPECT_EQ(f.severity, "error");
     EXPECT_NE(f.basis.find("施行規則 第1条の3"), std::string::npos) << f.basis;
     EXPECT_NE(f.basis.find("e-Gov"), std::string::npos) << "the law's words read on e-Gov";

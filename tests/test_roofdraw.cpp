@@ -155,19 +155,16 @@ TEST_F(RoofDraw, AMemberThroughTheRoofIsToldByTheDrawingCheck) {
   EXPECT_EQ(found[0].members.size(), ofKind("rafter").size());
   EXPECT_NEAR(found[0].most, (105 - 73.4) * std::sqrt(1.16), 0.5);
   EXPECT_NE(found[0].text.find("屋根ふき材の下に隠れるはずの部材"), std::string::npos) << found[0].text;
-  // The model's findings, not the scope's and the other laws' (lane otherlaw1: every house without those answers has them).
-  const auto ofModel = [](const json& check) {
-    json out = json::array();
-    for (const auto& f : check.at("model"))
-      if (const std::string k = f.value("kind", ""); k.rfind("check_scope", 0) != 0 && k != "other_law_unanswered") out.push_back(f);
-    return out;
+  // Lane rule13b: the set's own findings may tell more (the designer's name not given): the ones of this kind counted.
+  const auto through = [](const json& checked) {
+    return std::count_if(checked.at("model").begin(), checked.at("model").end(),
+                         [](const json& f) { return f.value("kind", std::string()) == "frame_through_roof"; });
   };
   const json checked = call("check_drawing_set", json::object());
-  ASSERT_EQ(ofModel(checked).size(), 1u) << checked.dump().substr(0, 600);
-  EXPECT_EQ(ofModel(checked)[0].at("kind"), "frame_through_roof");
+  ASSERT_EQ(through(checked), 1) << checked.dump().substr(0, 600);
   EXPECT_GE(checked.at("total").get<int>(), 1);
   call("set_roof_type", {{"ids", json::array({roof})}, {"type", ""}});
   call("change_roof", {{"id", roof}, {"thickness", 150}});
   EXPECT_TRUE(construction::membersThroughRoofs(m.document()).empty());
-  EXPECT_TRUE(ofModel(call("check_drawing_set", json::object())).empty());
+  EXPECT_EQ(through(call("check_drawing_set", json::object())), 0);
 }
