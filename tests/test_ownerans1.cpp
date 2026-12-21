@@ -208,7 +208,7 @@ TEST_F(OwnerAns1, AddedPassagesAreReinforced) {
   ASSERT_FALSE(row.is_null());
   EXPECT_NE(row[2].get<std::string>().find("補強 2 か所"), std::string::npos) << row.dump();
   EXPECT_NE(row[2].get<std::string>().find("既定の補強"), std::string::npos) << row.dump();
-  EXPECT_NE(row[3].get<std::string>().find("人通口の値は無し"), std::string::npos) << row.dump();
+  EXPECT_NE(row[3].get<std::string>().find("告示に値なし"), std::string::npos) << row.dump();
   // a given one with its own reinforcement: the added one takes the same
   const json given = foundation({{"replace", f.at("foundation")},
                                  {"inputs", {{"passages", json::array({{{"at", {3 * M, 3 * M}},

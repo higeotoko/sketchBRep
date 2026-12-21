@@ -83,6 +83,7 @@ struct Sources {
   // Lane bugfix1 (review 1): the rows of the passages added (made again each time from the stems): the plan's record
   // (manifest auto_passages), not the person's inputs.
   json autoRows=json::array();
+  json passageChecks=json::array();  // lane found2: each passage against 審査マニュアル 図3-35 (FoundationRebar.h foundationPassageCheck)
   std::string type="strip";
   bool pads=false, mat=false;
   double padWidth=0,padDepth=0,padHeight=0;
@@ -227,7 +228,15 @@ struct Sources {
     type=inputs.value("type",std::string("strip"));
     need(type=="strip" || type=="pads" || type=="mat","typeはstrip/pads/matです");pads=type=="pads";mat=type=="mat";
     if(pads) {
-      allowed(inputs,{"type","sources","width","depth","height","top_z","piles"});readPiles();
+      allowed(inputs,{"type","sources","width","depth","height","top_z","piles","pad_axial_kn","pad_axial_source","pad_unit_weight"});readPiles();
+      // Lane found2: the 独立基礎's 接地圧 (FoundationGround.cpp): the post's long-term axial force (the designer's, with its source)
+      // and the concrete's unit weight (shown, changeable: 24 kN/m3 when not given).
+      if(inputs.contains("pad_axial_kn")) {
+        need(inputs["pad_axial_kn"].is_number() && inputs["pad_axial_kn"].get<double>()>0 && inputs["pad_axial_kn"].get<double>()<=2000,"pad_axial_knは柱の長期軸力（kN、0を超え2000以下）です");
+        need(inputs.contains("pad_axial_source") && inputs["pad_axial_source"].is_string() && !inputs["pad_axial_source"].get<std::string>().empty(),"pad_axial_sourceに軸力の出どころ（設計者の軸力表など）を入れます");
+      }
+      if(inputs.contains("pad_unit_weight"))
+        need(inputs["pad_unit_weight"].is_number() && inputs["pad_unit_weight"].get<double>()>=10 && inputs["pad_unit_weight"].get<double>()<=30,"pad_unit_weightはコンクリートの単位体積重量（kN/m3、10〜30）です");
       need(inputs.contains("sources") && inputs["sources"].is_array(),"実在する床束・柱のsources配列を指定します");
       std::set<ObjectId> ids;for(const auto& id:inputs["sources"]) ids.insert(id.get<std::string>());
       need(!ids.empty() && ids.size()<=200,"床束・柱を1〜200本選択します。未選定の目印は対象にできません");
@@ -900,7 +909,7 @@ void autoPassages(const Document& d, Sources& plan, const std::vector<gp_Pnt>& l
     columns.push_back({gp_Pnt((b.CornerMin().X()+b.CornerMax().X())/2,(b.CornerMin().Y()+b.CornerMax().Y())/2,0),
                        (b.CornerMax().X()-b.CornerMin().X())/2,(b.CornerMax().Y()-b.CornerMin().Y())/2});
   }
-  struct Stretch { int l,r; const Sill* line; double s0,s1; };
+  struct Stretch { int l,r; const Sill* line; double s0,s1; std::map<double,double> stops; };
   std::vector<Stretch> stretches;
   for (const auto& line : plan.lines) {
     if (plan.entranceRuns.count(line.id) || outerRun(plan,line,loop)) continue;
@@ -921,7 +930,7 @@ void autoPassages(const Document& d, Sources& plan, const std::vector<gp_Pnt>& l
         cuts.push_back({end-100,0.0}); std::sort(cuts.begin(),cuts.end());
         for (std::size_t k=0;k+1<cuts.size();++k) {
           const double a=cuts[k].first+(k==0?0.0:cuts[k].second), b=cuts[k+1].first-(k+2==cuts.size()?0.0:cuts[k+1].second);
-          if (b-a>=width) stretches.push_back({std::min(curL,curR),std::max(curL,curR),&line,a,b});
+          if (b-a>=width) stretches.push_back({std::min(curL,curR),std::max(curL,curR),&line,a,b,stops});
         }
       }
     };
@@ -937,7 +946,15 @@ void autoPassages(const Document& d, Sources& plan, const std::vector<gp_Pnt>& l
     if (root(st.l)==root(st.r)) continue;
     parent[static_cast<std::size_t>(root(st.l))]=root(st.r);
     const gp_Dir along(gp_Vec(st.line->a,st.line->b));
-    const gp_Pnt centre=st.line->a.Translated(gp_Vec(along)*((st.s0+st.s1)/2));
+    // Lane found2: 審査マニュアル 図3-35 注4) asks the nearer end of a 人通口 within 300 mm of a post: the middle of the free
+    // stretch is kept unless an end of the stretch (a post's face and 50 clear) brings it nearer.
+    double at=(st.s0+st.s1)/2;
+    {
+      const auto nearOf=[&](double c){ double best=1e300; for (const auto& [t,half] : st.stops) best=std::min(best,std::max(0.0,std::abs(c-t)-half-width/2)); return best; };
+      const double c1=st.s0+width/2, c2=st.s1-width/2;
+      if (nearOf(at)>300 && c1<=c2+1e-6) { const double n1=nearOf(c1), n2=nearOf(c2); if (std::min(n1,n2)<nearOf(at)) at=n1<=n2?c1:c2; }
+    }
+    const gp_Pnt centre=st.line->a.Translated(gp_Vec(along)*at);
     Passage p{centre.X(),centre.Y(),width,height,!plan.mat};
     if (plan.innerDiffers() && plan.innerRuns.count(st.line->id)) p.height=std::min(p.height,plan.innerHeightOf()-50);
     plan.passages.push_back(p);
@@ -956,6 +973,67 @@ void autoPassages(const Document& d, Sources& plan, const std::vector<gp_Pnt>& l
     plan.passageNotes["text"]="床下の区画 "+std::to_string(real)+" を人通口でつなぎました（足した人通口 "+std::to_string(added.size())+
                               "。位置は内部の立上りの柱を避けた区間の中ほど。足した人通口の補強は"+
                               (reinforcementFrom=="given"?std::string("手で入れた人通口と同じ"):std::string("既定（横筋 D13 両側 550・斜め筋 D10 定着 400、慣行の目安。告示1347号に人通口の値は無し）"))+"）";
+}
+// Lane found2: each 人通口 (given and added) against 申請・審査マニュアル 図3-35 注1)〜6) (FoundationRebar.h): the posts either side
+// of it on the stem it cuts (centre spacing), the clear distance from a post's face to its nearer end, its bars.
+void passageChecks(const Document& d, Sources& plan) {
+  plan.passageChecks=json::array();
+  if (plan.passages.empty() || plan.lines.empty()) return;
+  const auto widthOf=[&](const Sill& l){ return plan.innerDiffers() && plan.innerRuns.count(l.id) ? plan.innerWidthOf() : plan.stemWidth; };
+  struct Column { gp_Pnt at; double halfX, halfY; };
+  std::vector<Column> columns;
+  for (const auto& o : d.objects()) {
+    const std::string kind=attr(o,d,"kind");
+    if ((kind!="column" && kind!="through_column") || o.shape.IsNull()) continue;
+    const auto b=d.worldBounds(o); if (b.IsVoid()) continue;
+    if (std::abs(b.CornerMin().Z()-plan.lines.front().bottom)>600) continue;
+    columns.push_back({gp_Pnt((b.CornerMin().X()+b.CornerMax().X())/2,(b.CornerMin().Y()+b.CornerMax().Y())/2,0),
+                       (b.CornerMax().X()-b.CornerMin().X())/2,(b.CornerMax().Y()-b.CornerMin().Y())/2});
+  }
+  const auto toSegment=[](double x,double y,const gp_Pnt& a,const gp_Pnt& b){
+    const double dx=b.X()-a.X(), dy=b.Y()-a.Y(), l2=dx*dx+dy*dy;
+    const double t=l2>0?std::clamp(((x-a.X())*dx+(y-a.Y())*dy)/l2,0.0,1.0):0.0;
+    return std::hypot(x-(a.X()+t*dx),y-(a.Y()+t*dy));
+  };
+  const auto reinforcementAt=[&](double x,double y)->json {
+    for (const char* key : {"passages"}) for (const auto& p : plan.inputs.value(key,json::array()))
+      if (p.is_object() && p.contains("at") && std::abs(p["at"][0].get<double>()-x)<1 && std::abs(p["at"][1].get<double>()-y)<1 && p.contains("reinforcement")) return p["reinforcement"];
+    for (const auto& p : plan.autoRows)
+      if (p.contains("at") && std::abs(p["at"][0].get<double>()-x)<1 && std::abs(p["at"][1].get<double>()-y)<1 && p.contains("reinforcement")) return p["reinforcement"];
+    return json();
+  };
+  for (const auto& p : plan.passages) {
+    std::optional<double> span, near;
+    for (const auto& line : plan.lines) {
+      const gp_Vec u(line.a,line.b); const double len=u.Magnitude(); if (len<1) continue;
+      const gp_Dir along(u);
+      const double s=gp_Vec(line.a,gp_Pnt(p.x,p.y,line.a.Z())).Dot(gp_Vec(along));
+      if (s<0 || s>len || toSegment(p.x,p.y,line.a,line.b)>widthOf(line)/2+1) continue;
+      std::optional<double> lo,hi; double loHalf=0,hiHalf=0;
+      for (const auto& col : columns) {
+        const gp_Pnt q(col.at.X(),col.at.Y(),line.a.Z());
+        if (toSegment(q.X(),q.Y(),line.a,line.b)>widthOf(line)/2+1) continue;
+        const double t=gp_Vec(line.a,q).Dot(gp_Vec(along)), half=std::abs(along.X())*col.halfX+std::abs(along.Y())*col.halfY;
+        if (t<=s) { if (!lo || t>*lo) { lo=t; loHalf=half; } }
+        else if (!hi || t<*hi) { hi=t; hiHalf=half; }
+      }
+      if (lo && hi) span=*hi-*lo;
+      double best=1e300;
+      if (lo) best=std::min(best,std::max(0.0,(s-p.width/2)-(*lo+loHalf)));
+      if (hi) best=std::min(best,std::max(0.0,(*hi-hiHalf)-(s+p.width/2)));
+      if (best<1e299) near=best;
+      break;
+    }
+    json passage={{"width",p.width}};
+    if (const json rf=reinforcementAt(p.x,p.y); rf.is_object()) passage["reinforcement"]=rf;
+    json row=doc::foundationPassageCheck(passage,span,near);
+    row.erase("basis");
+    row["at"]={std::round(p.x*10)/10,std::round(p.y*10)/10};
+    row["width"]=p.width;
+    if (span) row["span_mm"]=std::round(*span);
+    if (near) row["near_mm"]=std::round(*near);
+    plan.passageChecks.push_back(row);
+  }
 }
 std::vector<Object> padObjects(const Document& d,const Sources& plan,const ObjectId& root,json& sourceTops) {
   std::vector<Object> out;std::map<std::string,std::size_t> positions;
@@ -1121,6 +1199,7 @@ json report(const Document& d, const Object& root) {
                {"quantities",json::object()}, {"verified",false},
                {"unassessed",{"地盤・支持力・沈下","基礎断面の構造計算","配筋・かぶり・定着","耐力壁と柱の荷重伝達","凍結深度・地形","人通口・配管・換気"}}};
   if (const json added=doc::foundationPassageRows(manifest,true); !added.empty()) result["auto_passages"]=added;  // lane bugfix1
+  if (manifest.contains("passage_checks")) result["passage_checks"]=manifest["passage_checks"];  // lane found2: 審査マニュアル 図3-35 (a guide, not a law)
   const bool mat=manifest.at("inputs").value("type",std::string("strip"))=="mat";
   if (mat) result["unassessed"]={"地盤・支持力・沈下","耐圧盤・立上りの構造計算","配筋・かぶり・定着","耐力壁と柱の荷重伝達",
                                   "地盤面からの根入れ深さ・凍結深度・地形","防湿・断熱・床下換気","人通口の補強・床下の点検経路","配管の貫通"};
@@ -1278,6 +1357,7 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
       std::optional<std::vector<gp_Pnt>> loop;
       try { loop=outline(document_,plan); } catch(const std::exception&) {}
       if(loop) autoPassages(document_,plan,*loop);
+      passageChecks(document_,plan);  // lane found2
     }
     if (replace.empty()) for (const auto& candidate:document_.objects()) {
       const auto stored=candidate.attributes.find(kManifest); if(stored==candidate.attributes.end()) continue;
@@ -1357,6 +1437,7 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     json manifest={{"version",1},{"inputs",plan.inputs},{"source_key",plan.key},{"source_signature",plan.signature},
                    {"roles",json::object()},{"top_z",plan.top},{"parts",json::object()}};
     if(!plan.autoRows.empty()) manifest["auto_passages"]=plan.autoRows;  // lane bugfix1 (review 1)
+    if(!plan.passageChecks.empty()) manifest["passage_checks"]=plan.passageChecks;  // lane found2
     if(!plan.pads) manifest["defaults_version"]=2;  // lane bugfix1: made with passages_auto's default true
     // Lane porch2: the interior runs (their own size), the outdoor footings as made and what they were made from.
     if(!plan.innerRuns.empty() && plan.innerDiffers()) {
@@ -1430,6 +1511,13 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     }
     if(!plan.passageNotes.empty()) r["underfloor_passages"]=plan.passageNotes;  // lane floorfound (D-13)
     if(!plan.autoRows.empty()) r["auto_passages"]=plan.autoRows;  // lane bugfix1 (review 1)
+    if(!plan.passageChecks.empty()) {  // lane found2
+      r["passage_checks"]=plan.passageChecks;
+      for(const auto& c : plan.passageChecks)
+        if(c.value("status",std::string())=="ng")
+          r["warnings"].push_back("人通口 ("+std::to_string(std::lround(c["at"][0].get<double>()))+", "+std::to_string(std::lround(c["at"][1].get<double>()))+
+                                  ") が審査マニュアル 図3-35 に合いません（手引きで法令の規定ではない）。"+c.value("fix",std::string()));
+    }
     // Lane bugfix1 (the owner's rule): a plan made before 人通口 were added by default (no defaults_version) and made
     // again keeps the new default, told with the input that gives the plan it had (never silently).
     if(old && !plan.pads && previous.value("defaults_version",1)<2 && !previous.at("inputs").contains("passages_auto") &&

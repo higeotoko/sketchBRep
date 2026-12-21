@@ -93,6 +93,7 @@ std::vector<Plan> plansOf(const Document& document) {
     if (type == "pads") continue;
     json all = in;  // lane bugfix1 (review 1): with the added 人通口 (the plan's record)
     if (const json rows = foundationPassageRows(manifest); !rows.empty()) all["passages"] = rows;
+    if (manifest.contains("passage_checks")) all["passage_checks"] = manifest.at("passage_checks");  // lane found2
     out.push_back({root.name.empty() ? std::string("基礎") : root.name, all, type == "mat"});
   }
   return out;
@@ -230,6 +231,72 @@ json normalizePassageReinforcement(const json& r) {
   if (r.contains("diagonal")) out["diagonal"] = bar(r, "diagonal", "人通口の斜め筋");
   if (r.contains("anchorage")) out["anchorage"] = positive(r, "anchorage", "人通口の斜め筋の定着（mm）", 0, 5000);
   return out;
+}
+
+namespace {
+const char* statusWord(const std::string& s) { return s == "ok" ? "合う" : s == "ng" ? "合わない" : "未判定"; }
+}  // namespace
+json foundationPassageCheck(const json& passage, std::optional<double> spanMm, std::optional<double> nearMm) {
+  json items = json::array();
+  std::string fix;
+  const auto add = [&](const char* name, const std::string& status, const std::string& text) { items.push_back({{"item", name}, {"status", status}, {"text", text}}); };
+  const auto addFix = [&](const std::string& f) { fix += (fix.empty() ? "" : "／") + f; };
+  const double width = passage.value("width", 600.0);
+  // 注4): width 600 or less
+  if (width <= 600 + 1e-9) add("幅", "ok", "幅 " + fmt(width) + " mm ≦ 600 mm（図3-35 注4）");
+  else {
+    add("幅", "ng", "幅 " + fmt(width) + " mm ＞ 600 mm（図3-35 注4）");
+    addFix("幅を 600 mm 以下にします（超える時は構造計算で補強を決めます）");
+  }
+  // 注4)・5): posts' spacing 1.82 m or less (over it: a calculation)
+  if (!spanMm) add("柱の間隔", "undecided", "人通口の上の土台を支える柱の位置が読めません（柱を入れると判定します）");
+  else if (*spanMm <= 1820 + 1e-6) add("柱の間隔", "ok", "柱の間隔 " + fmt(std::round(*spanMm)) + " mm ≦ 1,820 mm（図3-35 注4）");
+  else
+    add("柱の間隔", "undecided",
+        "柱の間隔 " + fmt(std::round(*spanMm)) + " mm ＞ 1,820 mm：構造計算を行い適切な補強にします（図3-35 注5）。この手引きの例では判定しません");
+  // 注4): from a post to the nearer end 300 or less
+  if (!nearMm) add("柱からの距離", "undecided", "人通口に近い柱の位置が読めません");
+  else if (*nearMm <= 300 + 1e-6) add("柱からの距離", "ok", "柱の面から近い方の端まで " + fmt(std::round(*nearMm)) + " mm ≦ 300 mm（図3-35 注4）");
+  else {
+    add("柱からの距離", "ng", "柱の面から近い方の端まで " + fmt(std::round(*nearMm)) + " mm ＞ 300 mm（図3-35 注4）");
+    addFix("人通口を柱の側へ " + fmt(std::ceil(*nearMm - 300)) + " mm 以上寄せます（柱から近い方の端まで 300 mm 以内）");
+  }
+  // 注1)〜3): D13 横筋 (550 + width + 550), D10 斜め筋 (anchorage 400)
+  const json rf = passage.value("reinforcement", json());
+  if (!rf.is_object() || rf.empty()) {
+    add("補強", "undecided", "補強筋が入力されていません（横筋 D13 を両側 550 mm、斜め筋 D10 を定着 400 mm、が図3-35 の例）。人通口の入力に reinforcement を入れます");
+  } else {
+    std::string problems;
+    const auto bar = rf.contains("bar") && rf.at("bar").is_string() ? parseRebarBar(rf.at("bar").get<std::string>()) : std::nullopt;
+    const auto dia = rf.contains("diagonal") && rf.at("diagonal").is_string() ? parseRebarBar(rf.at("diagonal").get<std::string>()) : std::nullopt;
+    std::string missing;
+    if (!bar) missing += "横筋の径・";
+    else if (bar->dia < 13 - 1e-9) problems += "横筋が " + bar->text + "（D13 以上）・";
+    if (!rf.contains("extend")) missing += "横筋の延ばし・";
+    else if (rf.value("extend", 0.0) < 550 - 1e-9) problems += "横筋の延ばしが片側 " + fmt(rf.value("extend", 0.0)) + " mm（550 mm 以上）・";
+    if (!dia) missing += "斜め筋の径・";
+    else if (dia->dia < 10 - 1e-9) problems += "斜め筋が " + dia->text + "（D10 以上）・";
+    if (!rf.contains("anchorage")) missing += "斜め筋の定着・";
+    else if (rf.value("anchorage", 0.0) < 400 - 1e-9) problems += "斜め筋の定着が " + fmt(rf.value("anchorage", 0.0)) + " mm（400 mm 以上）・";
+    if (!problems.empty()) {
+      problems.erase(problems.size() - std::string("・").size());
+      add("補強", "ng", problems + "（図3-35 注1)〜3)）");
+      addFix("補強を 横筋 D13（両側 550 mm 以上＝全長 550＋幅＋550 以上）・斜め筋 D10（定着 400 mm 以上、または通し筋）にします");
+    } else if (!missing.empty()) {
+      missing.erase(missing.size() - std::string("・").size());
+      add("補強", "undecided", "補強の入力に足りない所：" + missing);
+    } else {
+      add("補強", "ok", "横筋 " + rf.value("bar", std::string()) + "（両側 " + fmt(rf.value("extend", 0.0)) + " mm、全長 " +
+                            fmt(2 * rf.value("extend", 0.0) + width) + " mm）・斜め筋 " + rf.value("diagonal", std::string()) + "（定着 " +
+                            fmt(rf.value("anchorage", 0.0)) + " mm）（図3-35 注1)〜3)）");
+    }
+  }
+  std::string status = "ok";
+  for (const auto& i : items) {
+    if (i.at("status") == "ng") status = "ng";
+    else if (i.at("status") == "undecided" && status == "ok") status = "undecided";
+  }
+  return {{"status", status}, {"items", items}, {"fix", fix}, {"basis", kPassageBasis}};
 }
 
 void addFoundationRebarRows(const Document& document, const json& in, const std::string& part, std::vector<FoundationRow>& rows) {
@@ -371,10 +438,18 @@ void addFoundationRebarRows(const Document& document, const json& in, const std:
                        std::to_string(reinforced) + " か所";
     if (!bars.empty()) text += "：" + bars;
     if (byDefault) text += "（" + std::to_string(byDefault) + " か所は既定の補強）";
-    rows.push_back({part, "人通口", text,
-                    "告示1347号 第一に人通口の値は無し（第3項五号ニは換気口の周りの径 9 mm 以上の補強筋だけ）。補強は設計の選び・慣行の目安"
-                    "（審査マニュアル 図3-35 の例）",
-                    ""});
+    // Lane found2: against 審査マニュアル 図3-35 注1)〜6) (guidance, not a law): each passage's verdict from the plan's record.
+    std::string result;
+    if (const json checks = in.value("passage_checks", json::array()); checks.is_array() && !checks.empty()) {
+      int ng = 0, undecided = 0;
+      for (const auto& c : checks) {
+        ng += c.value("status", std::string()) == "ng";
+        undecided += c.value("status", std::string()) == "undecided";
+      }
+      text += " 手引き照合 " + std::to_string(checks.size() - ng - undecided) + " 合・" + std::to_string(ng) + " 不合・" + std::to_string(undecided) + " 未判定";
+      result = ng ? "手引きに合わない" : undecided ? "未判定" : "手引きに合う";
+    }
+    rows.push_back({part, "人通口", text, "告示に値なし。審査マニュアル 図3-35 注（手引き・法令外）", result});
   }
 }
 
@@ -608,10 +683,26 @@ std::vector<PermitCheck> foundationRebarChecks(const Document& document) {
     if (!reference.empty())
       out.push_back({plan.name + " 配筋（令73・74・79条、参考）", referenceMissing ? "未入力" : "参考",
                      std::string(kOrderSource) + "。" + reference + (referenceMissing ? how : std::string()), {}, referenceMissing});
-    if (!passage.empty())
-      out.push_back({plan.name + " 人通口", "入力済み", passage + "\n立上りを切る所。告示に決まりが無いため照合はしていません。人通口の上の土台は、人通口を"
-                                                                  "またぐ物として「土台・柱の支え」で支えに数えます（土台の断面・継手の位置は図書で確かめます）。",
-                     {}});
+    if (!passage.empty()) {
+      // Lane found2: the 審査マニュアル 図3-35's conditions (guidance, not a law); ng / undecided are said with their fix.
+      int ng = 0, undecided = 0;
+      std::string lines;
+      for (const auto& c : plan.inputs.value("passage_checks", json::array())) {
+        const std::string st = c.value("status", std::string());
+        ng += st == "ng";
+        undecided += st == "undecided";
+        if (st == "ok") continue;
+        const json at = c.value("at", json::array({0, 0}));
+        lines += "\n・人通口 (" + fmt(std::round(at.at(0).get<double>())) + ", " + fmt(std::round(at.at(1).get<double>())) + ") " + statusWord(st) + "：";
+        for (const auto& i : c.value("items", json::array()))
+          if (i.value("status", std::string()) != "ok") lines += i.value("text", std::string()) + "。";
+        if (!c.value("fix", std::string()).empty()) lines += "直し方：" + c.value("fix", std::string());
+      }
+      out.push_back({plan.name + " 人通口", ng ? "要確認" : undecided ? "未判定" : "入力済み",
+                     passage + "\n" + std::string(kPassageBasis) + lines +
+                         "\n人通口の上の土台は、人通口をまたぐ物として「土台・柱の支え」で支えに数えます（土台の断面・継手の位置は図書で確かめます）。",
+                     {}, ng > 0 || undecided > 0});
+    }
   }
   return out;
 }
@@ -622,6 +713,8 @@ std::vector<draw::Item> foundationPassageMarks(const Document& document, const d
   // Lane structdraw (A-9): the reinforcements of all the passages drawn (said once when they are alike).
   std::set<std::string> reinforcements;
   std::vector<std::pair<std::size_t, std::string>> words;  // the text items and their reinforcement's words
+  int checked = 0, notFit = 0, undecided = 0;  // lane found2: the passages against 図3-35
+  std::string firstFix;
   if (spec.kind != draw::ViewKind::Plan || spec.framingPreset != "foundation") return out;
   const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
   for (const Object& root : document.objects()) {
@@ -632,6 +725,13 @@ std::vector<draw::Item> foundationPassageMarks(const Document& document, const d
     if (!manifest.is_object() || !manifest.contains("inputs")) continue;
     const json& in = manifest.at("inputs");
     const double sw = in.value("stem_width", 150.0), z = manifest.value("top_z", 0.0);
+    for (const auto& c : manifest.value("passage_checks", json::array())) {
+      ++checked;
+      const std::string st = c.value("status", std::string());
+      notFit += st == "ng";
+      undecided += st == "undecided";
+      if (st == "ng" && firstFix.empty()) firstFix = c.value("fix", std::string());
+    }
     for (const auto& p : foundationPassageRows(manifest)) {  // lane bugfix1: the added ones too
       if (!p.contains("at") || !p.at("at").is_array() || p.at("at").size() != 2 || !p.contains("along")) continue;
       const double x = p.at("at")[0].get<double>(), y = p.at("at")[1].get<double>(), w = p.value("width", 600.0);
@@ -685,6 +785,14 @@ std::vector<draw::Item> foundationPassageMarks(const Document& document, const d
     if (!alike && !rf.empty()) out[k].text += "（" + rf + "）";
   if (alike && !reinforcements.empty() && !reinforcements.begin()->empty())
     notes->push_back("人通口の補強：" + *reinforcements.begin() + "（各人通口。配筋は構造詳細図「人通口まわりの補強」）。");
+  // Lane found2: the 審査マニュアル 図3-35's conditions (guidance, not a law), said once on the plan.
+  if (notes && checked > 0) {
+    std::string t = "人通口 " + std::to_string(checked) + " か所を審査マニュアル 図3-35 注（幅 600 以下・柱から 300 以内・横筋 D13 550・斜め筋 D10 定着 400。手引きで法令の規定ではない）と照合：" +
+                    std::to_string(checked - notFit - undecided) + " か所 合う";
+    if (notFit) t += "・" + std::to_string(notFit) + " か所 合わない（" + firstFix + "）";
+    if (undecided) t += "・" + std::to_string(undecided) + " か所 未判定（柱間隔 1.82 m 超は構造計算、または入力不足）";
+    notes->push_back(t + "。");
+  }
   return out;
 }
 
