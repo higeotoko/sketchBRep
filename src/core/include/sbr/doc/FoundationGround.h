@@ -24,11 +24,40 @@ struct FoundationGround {
   std::string improvement;   // 地盤改良: empty = not given, "なし" or the method
   std::optional<double> frostDepthMm;
   std::string source;        // the survey report
+  // Lane ground1 (docs/lanes/ground1.md), each a JSON object's text, "" = not given:
+  //  sws: {base_depth_mm (the foundation's bottom under GL), step_cm (the length one reading stands for, 25), rows: [{depth_mm
+  //       (the reading's bottom), wsw_kn, nsw (half turns per metre) | half_turns (per step), sinks}]};
+  //  improvementDetail: {type surface|column|small_steel_pile|replacement, diameter_mm, length_mm, thickness_mm, depth_mm,
+  //       spacing_mm, count, design (the improvement design's name)};
+  //  settlementReview: {text, source}: a person's record of the 沈下の検討 the notice asks for after a layer that sank.
+  std::string sws, improvementDetail, settlementReview;
   bool empty() const {
     return surveyMethod.empty() && surveyDate.empty() && soil.empty() && !allowableKNm2 && basis.empty() &&
-           improvement.empty() && !frostDepthMm && source.empty();
+           improvement.empty() && !frostDepthMm && source.empty() && sws.empty() && improvementDetail.empty() && settlementReview.empty();
   }
 };
+
+// Lane ground1 (JSON passed as text: this header is included where nlohmann is not). The SWS report table pasted (tab, comma or
+// space separated, a header line optional) -> the text of rows [{depth_mm, wsw_kn?, nsw? | half_turns?, sinks}]. nullopt with the
+// line that cannot be read in `error`.
+std::optional<std::string> parseSwsText(const std::string& text, std::string& error);
+// The input {text | rows, base_depth_mm, step_cm} (JSON text) checked and written in one form ("" with `error` when it cannot be).
+std::string normalizeSws(const std::string& inputJson, std::string& error);
+std::string normalizeImprovementDetail(const std::string& inputJson, std::string& error);
+// qa as 平成13年国土交通省告示第1113号 第2 (3) 式 reads in the 審査マニュアル (p.115): qa = 30 + 0.6 Nsw (kN/m²), Nsw the mean over the
+// 2 m under the foundation's bottom of the half turns per metre (a reading over 150 counts as 150); the rows weighted by
+// how much of each lies in the 2 m. status: none (no table) | ok | undecided (text names what is missing).
+struct SwsStudy {
+  std::string status = "none";
+  std::optional<double> nswMean, qa;
+  std::string formula, text;
+  std::string rowsUsed = "[]", sinkLayers = "[]";  // JSON texts
+  std::size_t rowsUsedCount = 0, sinkCount = 0;
+  std::string settlementStatus = "none";  // none | needed | recorded
+  std::string settlementText;
+};
+SwsStudy swsStudyOf(const FoundationGround& ground);
+std::string swsStudyJson(const FoundationGround& ground);  // JSON text
 
 FoundationGround foundationGroundOf(const Document& document);
 

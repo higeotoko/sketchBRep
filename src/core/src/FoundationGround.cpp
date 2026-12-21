@@ -65,6 +65,344 @@ void addPileRows(const PilePlan& plan, const std::string& part, std::vector<Foun
 }
 }  // namespace
 
+// ---- Lane ground1 (docs/lanes/ground1.md): the SWS report table, qa, the layers that sank, the improvement. ----
+namespace {
+using nlohmann::json;
+std::string trimmed(std::string s) {
+  const auto isSpace = [](unsigned char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
+  while (!s.empty() && isSpace(static_cast<unsigned char>(s.back()))) s.pop_back();
+  std::size_t a = 0;
+  while (a < s.size() && isSpace(static_cast<unsigned char>(s[a]))) ++a;
+  s = s.substr(a);
+  if (s.size() >= 3 && s.compare(0, 3, "\xE3\x80\x80") == 0) s = trimmed(s.substr(3));  // a full-width space
+  return s;
+}
+std::vector<std::string> tokensOf(const std::string& line) {
+  std::vector<std::string> out;
+  const char sep = line.find('\t') != std::string::npos ? '\t' : line.find(',') != std::string::npos ? ',' : ' ';
+  std::string cur;
+  const auto flush = [&] {
+    if (sep != ' ' || !trimmed(cur).empty()) out.push_back(trimmed(cur));
+    cur.clear();
+  };
+  for (char c : line) {
+    if (c == sep) flush();
+    else cur += c;
+  }
+  flush();
+  return out;
+}
+bool numberOf(const std::string& token, double& v) {
+  const std::string t = trimmed(token);
+  if (t.empty()) return false;
+  char* end = nullptr;
+  v = std::strtod(t.c_str(), &end);
+  return end && *end == 0 && std::isfinite(v);
+}
+bool has(const std::string& s, const char* part) { return s.find(part) != std::string::npos; }
+std::string lowerAscii(std::string s) {
+  for (char& c : s)
+    if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+  return s;
+}
+constexpr const char* kImprovementTypes[][2] = {{"surface", "表層改良"}, {"column", "柱状改良"}, {"small_steel_pile", "小口径鋼管杭"}, {"replacement", "置換"}};
+}  // namespace
+
+namespace {
+std::optional<json> parseSwsRows(const std::string& text, std::string& error) {
+  std::vector<std::string> lines;
+  {
+    std::string cur;
+    for (char c : text) {
+      if (c == '\n') {
+        lines.push_back(cur);
+        cur.clear();
+      } else cur += c;
+    }
+    lines.push_back(cur);
+  }
+  int depthCol = 0, wswCol = 1, turnCol = 2, nswCol = -1, sinkCol = -1;
+  enum { Unknown, Metre, Millimetre } depthUnit = Unknown;
+  bool wswInNewton = false, headerSeen = false;
+  std::vector<json> rows;
+  std::vector<double> rawDepth;
+  for (std::size_t n = 0; n < lines.size(); ++n) {
+    if (trimmed(lines[n]).empty()) continue;
+    const auto tokens = tokensOf(lines[n]);
+    double first = 0;
+    if (!headerSeen && rows.empty() && !tokens.empty() && !numberOf(tokens[0], first)) {  // the header
+      headerSeen = true;
+      depthCol = -1, wswCol = -1, turnCol = -1;
+      for (std::size_t k = 0; k < tokens.size(); ++k) {
+        const std::string t = lowerAscii(tokens[k]);
+        const int col = static_cast<int>(k);
+        if (has(t, "深") || has(t, "depth")) {
+          depthCol = col;
+          depthUnit = has(t, "mm") ? Millimetre : (has(t, "m)") || has(t, "(m") || has(t, "_m") || has(t, "ｍ") || t.back() == 'm') ? Metre : Unknown;
+        } else if (has(t, "wsw") || has(t, "荷重")) {
+          wswCol = col;
+          wswInNewton = !has(t, "kn") && (has(t, "(n)") || has(t, "_n") || has(t, "[n]"));
+        } else if (has(t, "nsw")) nswCol = col;
+        else if (has(t, "半回転") || has(t, "na") || has(t, "half")) turnCol = col;
+        else if (has(t, "自沈") || has(t, "備考") || has(t, "sink")) sinkCol = col;
+      }
+      if (depthCol < 0) {
+        error = std::to_string(n + 1) + " 行目：見出しに深さの列がありません（深さ(m) など）";
+        return std::nullopt;
+      }
+      continue;
+    }
+    json row = json::object();
+    const auto at = [&](int col) -> const std::string* { return col >= 0 && col < static_cast<int>(tokens.size()) ? &tokens[static_cast<std::size_t>(col)] : nullptr; };
+    double v = 0;
+    const std::string* d = at(depthCol);
+    if (!d || !numberOf(*d, v)) {
+      error = std::to_string(n + 1) + " 行目：深さの数を読めません（" + trimmed(lines[n]) + "）";
+      return std::nullopt;
+    }
+    rawDepth.push_back(v);
+    row["depth_mm"] = v;  // unit settled below
+    if (const std::string* w = at(wswCol); w && !trimmed(*w).empty()) {
+      if (!numberOf(*w, v)) {
+        error = std::to_string(n + 1) + " 行目：Wsw の数を読めません（" + trimmed(lines[n]) + "）";
+        return std::nullopt;
+      }
+      row["wsw_kn"] = wswInNewton ? v / 1000 : v;
+    }
+    for (const auto& [col, key] : {std::pair<int, const char*>{nswCol, "nsw"}, {turnCol, "half_turns"}})
+      if (const std::string* t = at(col); t && !trimmed(*t).empty()) {
+        if (!numberOf(*t, v) || v < 0) {
+          error = std::to_string(n + 1) + " 行目：半回転数の数を読めません（" + trimmed(lines[n]) + "）";
+          return std::nullopt;
+        }
+        row[key] = v;
+      }
+    bool sinks = false;
+    if (const std::string* s = at(sinkCol)) sinks = has(*s, "自沈") || *s == "○" || lowerAscii(*s) == "true" || lowerAscii(*s) == "yes" || *s == "1";
+    row["sinks"] = sinks;
+    if (!row.contains("nsw") && !row.contains("half_turns") && !sinks) {
+      error = std::to_string(n + 1) + " 行目：半回転数（Nsw か Na）の列が要ります（" + trimmed(lines[n]) + "）";
+      return std::nullopt;
+    }
+    rows.push_back(row);
+  }
+  if (rows.empty()) {
+    error = "SWS の表の行がありません";
+    return std::nullopt;
+  }
+  bool metres = depthUnit == Metre;
+  if (depthUnit == Unknown) {
+    metres = true;
+    for (double d : rawDepth) metres = metres && d <= 30;
+  }
+  json out = json::array();
+  for (auto& r : rows) {
+    if (metres) r["depth_mm"] = r["depth_mm"].get<double>() * 1000;
+    out.push_back(r);
+  }
+  std::sort(out.begin(), out.end(), [](const json& a, const json& b) { return a["depth_mm"].get<double>() < b["depth_mm"].get<double>(); });
+  for (std::size_t k = 1; k < out.size(); ++k)
+    if (out[k]["depth_mm"].get<double>() - out[k - 1]["depth_mm"].get<double>() < 1e-6) {
+      error = "同じ深さの行が 2 つあります（" + number(out[k]["depth_mm"].get<double>()) + " mm）";
+      return std::nullopt;
+    }
+  return out;
+}
+}  // namespace
+std::optional<std::string> parseSwsText(const std::string& text, std::string& error) {
+  const auto rows = parseSwsRows(text, error);
+  if (!rows) return std::nullopt;
+  return rows->dump();
+}
+namespace {
+std::string normalizeSwsJson(const json& in, std::string& error) {
+  if (in.is_null() || (in.is_object() && in.empty())) return {};
+  if (!in.is_object()) {
+    error = "sws は {text か rows, base_depth_mm, step_cm} の object です";
+    return {};
+  }
+  json rows = json::array();
+  if (in.contains("text") && in.at("text").is_string()) {
+    const auto parsed = parseSwsRows(in.at("text").get<std::string>(), error);
+    if (!parsed) return {};
+    rows = *parsed;
+  } else if (in.contains("rows") && in.at("rows").is_array()) {
+    for (const auto& r : in.at("rows")) {
+      if (!r.is_object() || !r.contains("depth_mm") || !r.at("depth_mm").is_number() || (!r.contains("nsw") && !r.contains("half_turns") && !r.value("sinks", false))) {
+        error = "sws.rows の行は {depth_mm, nsw か half_turns (か sinks), wsw_kn} です";
+        return {};
+      }
+      json row = {{"depth_mm", r.at("depth_mm")}, {"sinks", r.value("sinks", false)}};
+      for (const char* k : {"wsw_kn", "nsw", "half_turns"})
+        if (r.contains(k) && r.at(k).is_number() && r.at(k).get<double>() >= 0) row[k] = r.at(k);
+      rows.push_back(row);
+    }
+  } else {
+    error = "sws に text（報告書の表）か rows が要ります";
+    return {};
+  }
+  if (rows.size() > 400) {
+    error = "SWS の行は 400 行までです";
+    return {};
+  }
+  json out = {{"rows", rows}};
+  if (in.contains("base_depth_mm") && !in.at("base_depth_mm").is_null()) {
+    if (!in.at("base_depth_mm").is_number() || in.at("base_depth_mm").get<double>() < 0 || in.at("base_depth_mm").get<double>() > 20000) {
+      error = "base_depth_mm は基礎の底の GL からの深さ（0〜20000 mm）です";
+      return {};
+    }
+    out["base_depth_mm"] = in.at("base_depth_mm");
+  }
+  double step = 25;
+  if (in.contains("step_cm") && !in.at("step_cm").is_null()) {
+    if (!in.at("step_cm").is_number() || in.at("step_cm").get<double>() < 5 || in.at("step_cm").get<double>() > 100) {
+      error = "step_cm は 1 回の読みが受け持つ長さ（5〜100 cm、既定 25）です";
+      return {};
+    }
+    step = in.at("step_cm").get<double>();
+  }
+  out["step_cm"] = step;
+  return out.dump();
+}
+std::string normalizeImprovementDetailJson(const json& in, std::string& error) {
+  if (in.is_null() || (in.is_object() && in.empty())) return {};
+  if (!in.is_object()) {
+    error = "improvement_detail は {type, diameter_mm, length_mm, …, design} の object です";
+    return {};
+  }
+  const std::string type = in.value("type", std::string());
+  bool known = false;
+  for (const auto& t : kImprovementTypes) known = known || type == t[0];
+  if (!known) {
+    error = "改良の種類は surface（表層改良）・column（柱状改良）・small_steel_pile（小口径鋼管杭）・replacement（置換）のどれかです";
+    return {};
+  }
+  json out = {{"type", type}};
+  for (const char* k : {"diameter_mm", "length_mm", "thickness_mm", "depth_mm", "spacing_mm", "count"})
+    if (in.contains(k) && !in.at(k).is_null()) {
+      if (!in.at(k).is_number() || in.at(k).get<double>() <= 0 || in.at(k).get<double>() > 100000) {
+        error = std::string(k) + " は 0 より大きい数です";
+        return {};
+      }
+      out[k] = in.at(k);
+    }
+  if (in.contains("design") && in.at("design").is_string() && !in.at("design").get<std::string>().empty()) {
+    const std::string d = in.at("design").get<std::string>();
+    if (d.size() > 300 || d.find('\n') != std::string::npos) {
+      error = "改良設計書の名前は 1 行、100 字までです";
+      return {};
+    }
+    out["design"] = d;
+  }
+  return out.dump();
+}
+struct SwsStudyJ {
+  std::string status = "none";
+  std::optional<double> nswMean, qa;
+  std::string formula, text;
+  json rowsUsed = json::array(), sinkLayers = json::array();
+  std::string settlementStatus = "none", settlementText;
+};
+SwsStudyJ swsStudyCore(const FoundationGround& g) {
+  SwsStudyJ s;
+  const json j = json::parse(g.sws.empty() ? "{}" : g.sws, nullptr, false);
+  if (!j.is_object() || !j.contains("rows")) return s;
+  s.status = "undecided";
+  const json rows = j.at("rows");
+  const double step = j.value("step_cm", 25.0) * 10;  // mm one reading stands for
+  s.formula = "qa ＝ 30 ＋ 0.6 × Nsw（kN/m²）。Nsw：基礎の底から下方 2 m 以内の 1 m あたり半回転数の平均（150 を超える読みは 150）";
+  // the layers that sank (flagged, or no half turn at all under a load)
+  for (const auto& r : rows) {
+    const bool noTurn = (r.contains("nsw") && r.at("nsw").get<double>() == 0) || (r.contains("half_turns") && r.at("half_turns").get<double>() == 0);
+    if (r.value("sinks", false) || (noTurn && r.contains("wsw_kn")))
+      s.sinkLayers.push_back({{"depth_mm", r.at("depth_mm")}, {"wsw_kn", r.contains("wsw_kn") ? r.at("wsw_kn") : json()}});
+  }
+  if (!s.sinkLayers.empty()) {
+    const json review = json::parse(g.settlementReview.empty() ? "{}" : g.settlementReview, nullptr, false);
+    const bool recorded = review.is_object() && !review.value("text", std::string()).empty() && !review.value("source", std::string()).empty();
+    s.settlementStatus = recorded ? "recorded" : "needed";
+    if (recorded) s.settlementText = review.value("text", std::string()) + "（" + review.value("source", std::string()) + "）";
+  }
+  if (!j.contains("base_depth_mm")) {
+    s.text = "基礎の底の深さ（GL から、mm）が入っていません（sws.base_depth_mm）。qa の範囲「基礎の底から下方 2 m」が決まりません";
+    return s;
+  }
+  const double base = j.at("base_depth_mm").get<double>(), top = base, bottom = base + 2000;
+  double covered = 0, sum = 0, tableEnd = 0;
+  for (const auto& r : rows) {
+    const double d = r.at("depth_mm").get<double>();
+    tableEnd = std::max(tableEnd, d);
+    double nsw = 0;
+    if (r.contains("nsw")) nsw = r.at("nsw").get<double>();
+    else if (r.contains("half_turns")) nsw = r.at("half_turns").get<double>() * 1000.0 / step;
+    else continue;  // a layer that only sank: no half turn read
+    const double overlap = std::max(0.0, std::min(d, bottom) - std::max(d - step, top));
+    if (overlap <= 0) continue;
+    const double counted = std::min(nsw, 150.0);
+    covered += overlap;
+    sum += counted * overlap;
+    s.rowsUsed.push_back({{"depth_mm", d}, {"nsw", nsw}, {"counted_nsw", counted}, {"overlap_mm", overlap}});
+  }
+  if (covered < 2000 - 1e-6) {
+    s.text = "基礎の底（GL−" + number(base / 1000) + " m）から下方 2 m（GL−" + number(base / 1000) + "〜" + number(bottom / 1000) + " m）の読みが足りません（読みがあるのは " +
+             number(covered / 1000) + " m 分、表は GL−" + number(tableEnd / 1000) + " m まで）";
+    s.rowsUsed = json::array();
+    return s;
+  }
+  s.nswMean = sum / covered;
+  s.qa = 30 + 0.6 * *s.nswMean;
+  s.status = "ok";
+  s.text = "qa ＝ 30 ＋ 0.6 × " + number(std::round(*s.nswMean * 100) / 100) + " ＝ " + number(std::round(*s.qa * 100) / 100) + " kN/m²（GL−" +
+           number(base / 1000) + "〜" + number(bottom / 1000) + " m の " + std::to_string(s.rowsUsed.size()) + " 行）";
+  return s;
+}
+
+}  // namespace
+std::string normalizeSws(const std::string& inputJson, std::string& error) {
+  return normalizeSwsJson(json::parse(inputJson, nullptr, false), error);
+}
+std::string normalizeImprovementDetail(const std::string& inputJson, std::string& error) {
+  return normalizeImprovementDetailJson(json::parse(inputJson, nullptr, false), error);
+}
+SwsStudy swsStudyOf(const FoundationGround& g) {
+  const SwsStudyJ c = swsStudyCore(g);
+  SwsStudy s;
+  s.status = c.status, s.nswMean = c.nswMean, s.qa = c.qa, s.formula = c.formula, s.text = c.text;
+  s.rowsUsed = c.rowsUsed.dump(), s.sinkLayers = c.sinkLayers.dump();
+  s.rowsUsedCount = c.rowsUsed.size(), s.sinkCount = c.sinkLayers.size();
+  s.settlementStatus = c.settlementStatus, s.settlementText = c.settlementText;
+  return s;
+}
+std::string swsStudyJson(const FoundationGround& g) {
+  const SwsStudyJ s = swsStudyCore(g);
+  json out = {{"status", s.status}, {"formula", s.formula}, {"text", s.text}, {"rows_used", s.rowsUsed}, {"sink_layers", s.sinkLayers},
+              {"settlement", {{"status", s.settlementStatus}, {"text", s.settlementText}}},
+              {"qa_kn_m2", s.qa ? json(*s.qa) : json()}, {"nsw_mean", s.nswMean ? json(*s.nswMean) : json()},
+              {"basis", "平成13年国土交通省告示第1113号 第2 (3) 式を、国土交通省の申請・審査マニュアル（2024年11月 第3版）p.115 の引用と照合した。"
+                        "告示の本文そのものは読めていない（二次資料・未照合）。自沈層の荷重・深さの条件値は本文を読めていないので判定に使わず、自沈した層をすべて挙げる"}};
+  const json j = json::parse(g.sws.empty() ? "{}" : g.sws, nullptr, false);
+  if (j.is_object()) {
+    if (j.contains("base_depth_mm")) out["base_depth_mm"] = j.at("base_depth_mm");
+    out["step_cm"] = j.value("step_cm", 25.0);
+  }
+  return out.dump();
+}
+
+std::string improvementDetailText(const std::string& detail) {
+  const json j = json::parse(detail.empty() ? "{}" : detail, nullptr, false);
+  if (!j.is_object() || !j.contains("type")) return {};
+  std::string name = j.value("type", std::string());
+  for (const auto& t : kImprovementTypes)
+    if (name == t[0]) name = t[1];
+  std::string dims;
+  for (const auto& [key, label] : {std::pair<const char*, const char*>{"diameter_mm", "径"}, {"length_mm", "長さ"}, {"thickness_mm", "厚さ"},
+                                    {"depth_mm", "深さ"}, {"spacing_mm", "間隔"}, {"count", "本数"}})
+    if (j.contains(key)) dims += std::string(dims.empty() ? "" : "・") + label + " " + number(j.at(key).get<double>()) + (std::string(key) == "count" ? "" : " mm");
+  std::string out = name + "（" + (dims.empty() ? std::string("寸法 未入力") : dims) + "）";
+  if (j.contains("design")) out += "、改良設計書：" + j.at("design").get<std::string>() + "（設計の中身は判定していません）";
+  return out;
+}
+
 FoundationGround foundationGroundOf(const Document& document) {
   FoundationGround g;
   const json j = json::parse(document.settings().foundationGround, nullptr, false);
@@ -77,12 +415,23 @@ FoundationGround foundationGroundOf(const Document& document) {
   g.improvement = j.value("improvement", std::string());
   if (j.contains("frost_depth_mm") && j.at("frost_depth_mm").is_number()) g.frostDepthMm = j.at("frost_depth_mm").get<double>();
   g.source = j.value("source", std::string());
+  if (j.contains("sws") && j.at("sws").is_object()) g.sws = j.at("sws").dump();  // lane ground1
+  if (j.contains("improvement_detail") && j.at("improvement_detail").is_object()) g.improvementDetail = j.at("improvement_detail").dump();
+  if (j.contains("settlement_review") && j.at("settlement_review").is_object()) g.settlementReview = j.at("settlement_review").dump();
   return g;
 }
 
 FoundationGroundStudy foundationGroundStudy(const Document& document) {
   FoundationGroundStudy study;
   study.ground = foundationGroundOf(document);
+  // Lane ground1: with a SWS table and no qa given (and the ground not improved), qa is the notice's formula's.
+  const SwsStudyJ sws = swsStudyCore(study.ground);
+  const bool improved = !study.ground.improvementDetail.empty() || (!study.ground.improvement.empty() && study.ground.improvement != "なし");
+  std::optional<double> givenQa = study.ground.allowableKNm2;
+  if (!study.ground.allowableKNm2 && sws.status == "ok" && !improved) {
+    study.ground.allowableKNm2 = sws.qa;
+    if (study.ground.basis.empty()) study.ground.basis = "SWS の表から告示1113号 第2(3)式で計算";
+  }
   const FoundationGround& g = study.ground;
   auto& rows = study.rows;
   const auto given = [](const std::string& s) { return s.empty() ? std::string("未入力") : s; };
@@ -93,7 +442,34 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
                   g.allowableKNm2 ? number(*g.allowableKNm2) + " kN/m²" + (g.basis.empty() ? "" : "（" + g.basis + "）")
                                   : std::string("未入力"),
                   "", g.allowableKNm2 ? "" : "未入力"});
-  rows.push_back({"地盤", "地盤改良", given(g.improvement), "", g.improvement.empty() ? "未入力" : ""});
+  {
+    // Lane ground1: the improvement by its type and size (or 寸法 未入力), its design recorded by name, never judged.
+    const std::string detail = improvementDetailText(g.improvementDetail);
+    std::string value = detail.empty() ? given(g.improvement) : detail + (g.improvement.empty() ? std::string() : "／" + g.improvement);
+    rows.push_back({"地盤", "地盤改良", value, detail.empty() ? "" : "改良の設計は名前だけ記録し、判定しません",
+                    g.improvement.empty() && detail.empty() ? "未入力" : ""});
+  }
+  if (sws.status != "none") {
+    // Lane ground1: qa from the table, as 平13国交告1113号 第2 (3) 式 reads in the 審査マニュアル p.115; the layers that sank.
+    std::string result = sws.status == "ok" ? "参考（計算値）" : "未判定";
+    std::string value = sws.text;
+    if (sws.status == "ok" && givenQa && std::abs(*givenQa - *sws.qa) > 0.05) {
+      result = "要確認";
+      value += "。入力の長期許容応力度 " + number(*givenQa) + " kN/m² と違います";
+    }
+    if (improved) value += "（改良した地盤では、改良後の値を設計書から入れます）";
+    rows.push_back({"地盤", "SWS 試験からの qa", value, "告示1113号 第2(3)式（審査マニュアル p.115 で照合。告示本文は未読）", result});
+    if (!sws.sinkLayers.empty()) {
+      std::string list;
+      for (const auto& l : sws.sinkLayers)
+        list += std::string(list.empty() ? "" : "、") + "GL−" + number(l.at("depth_mm").get<double>() / 1000) + " m" +
+                (l.at("wsw_kn").is_number() ? "（Wsw " + number(l.at("wsw_kn").get<double>()) + " kN で自沈）" : std::string("（自沈）"));
+      rows.push_back({"地盤", "自沈層", list, "審査マニュアル p.115：自沈する層があれば沈下の検討が要る。告示の荷重・深さの条件値は未読のため、自沈した層をすべて挙げる",
+                      "要確認"});
+      rows.push_back({"地盤", "沈下の検討", sws.settlementStatus == "recorded" ? "記録：" + sws.settlementText : std::string("記録なし（沈下その他の地盤の変形を考慮した検討を、人が記録します）"),
+                      "内容は判定しません", sws.settlementStatus == "recorded" ? "記録済み" : "未判定"});
+    }
+  }
   rows.push_back({"地盤", "凍結深度", g.frostDepthMm ? mm(*g.frostDepthMm) : std::string("未入力"), "",
                   g.frostDepthMm ? "" : "未入力"});
   rows.push_back({"地盤", "調査の資料", given(g.source), "", g.source.empty() ? "未入力" : ""});
