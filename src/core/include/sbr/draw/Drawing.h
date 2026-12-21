@@ -251,6 +251,9 @@ struct LevelMark {
   double v = 0.0;  // height on the view
   std::string name;
   double elevation = 0.0;
+  // Lane look2: a height that is not a level of the model (an elevation's 軒高・最高高さ): in the elevation's column of
+  // heights, with a short line from the column (no line across the drawing).
+  bool height = false;
 };
 struct DimensionMark {
   gp_Pnt2d a, b;    // measured points
@@ -283,6 +286,9 @@ struct View {
   };
   std::vector<CutLine> cuts;  // plans: spec.cutMarks on the view (docs/132)
   std::vector<LevelMark> levels;
+  // Lane look2: what the heights' ±0 is, in a few words (「敷地の基準点」「建物の周りの GL」), written once at the head of an
+  // elevation's column of heights; empty: not said there.
+  std::string levelDatum;
   std::vector<DimensionMark> dimensions;
   // Lane sitedims: the site's outline on the view (a site plan). With it, the dimensions' values are placed after every
   // dimension's lines are drawn (clear of the tiers drawn after them too), each kept on its side of the outline

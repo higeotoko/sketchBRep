@@ -173,8 +173,8 @@ inline void add(Hasher& h, const GridMark& x) {
   addAll(h, name, family, point, direction, inPlan);
 }
 inline void add(Hasher& h, const LevelMark& x) {
-  const auto& [v, name, elevation] = x;
-  addAll(h, v, name, elevation);
+  const auto& [v, name, elevation, height] = x;  // lane look2: height
+  addAll(h, v, name, elevation, height);
 }
 inline void add(Hasher& h, const DimensionMark& x) {
   const auto& [a, b, offset, text, keep] = x;
@@ -231,11 +231,11 @@ inline void add(Hasher& h, const View::WallOpening& x) {  // lane draftfix
   addAll(h, a, b, out, outKnown);
 }
 inline void add(Hasher& h, const View& x) {
-  const auto& [items, grids, cuts, levels, dimensions, dimensionZone, dimensionKeepOut, members, bracingMarks, levelTextHeight,
+  const auto& [items, grids, cuts, levels, levelDatum, dimensions, dimensionZone, dimensionKeepOut, members, bracingMarks, levelTextHeight,
                levelValueHeight, dimensionTextHeight, noteTextHeight, markTextHeight, leaderAngle, roomTags, roomAreas, airflows, minU, minV,
                maxU, maxV, frameExtent, spec, objects, notes, calculationNotes, hatchPatterns, symbols, symbolSizes, blanks, trueNorth,
                siteGroundTable, keyPlan, floorPlan, outerOpenings, notToScale] = x;
-  addAll(h, items, grids, cuts, levels, dimensions, dimensionZone, dimensionKeepOut, members, bracingMarks, levelTextHeight,
+  addAll(h, items, grids, cuts, levels, levelDatum, dimensions, dimensionZone, dimensionKeepOut, members, bracingMarks, levelTextHeight,
          levelValueHeight, dimensionTextHeight, noteTextHeight, markTextHeight, leaderAngle, roomTags, roomAreas, airflows, minU, minV, maxU,
          maxV, frameExtent, spec, objects, notes, calculationNotes, hatchPatterns, symbols, symbolSizes, blanks, trueNorth, siteGroundTable,
          keyPlan, floorPlan, outerOpenings, notToScale);  // lane draftfix; lane symscale: symbolSizes; lane sheets3

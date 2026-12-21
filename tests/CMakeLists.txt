@@ -42,6 +42,7 @@ add_executable(sbr_core_tests
   test_drawfix2.cpp  # docs/lanes/drawfix2.md
   test_look1.cpp  # docs/lanes/look1.md
   test_smoke2.cpp  # docs/lanes/smoke2.md
+  test_look2.cpp  # docs/lanes/look2.md
   test_draw3.cpp  # docs/lanes/draw3.md
   test_layout1.cpp  # docs/lanes/layout1.md
   test_fix1.cpp  # docs/lanes/fix1.md

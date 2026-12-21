@@ -270,7 +270,9 @@ TEST_F(HDraw, TextHeightsAreChosenAndTheLevelsAreWrittenOnShoulders) {
   EXPECT_EQ(ok("set_text_heights", {{"leader_angle", 30}})["leader_angle"], 30);
   EXPECT_FALSE(call("set_text_heights", {{"leader_angle", 37}}).value("ok", true));
   EXPECT_EQ(doc::leaderAngle(m.document()), 30);
-  // The levels' leaders: a slant at that angle and a straight line (no other slant), each level one of each.
+  // The levels' leaders: a slant at that angle and a straight line (no other slant). Lane look2: an elevation's heights stand
+  // in one column on the right, a leader only for the words raised over their triangle (土台天端 and 1FL, close over
+  // 基礎天端), each one of each.
   {
     const auto set = drawingSet(m.document(), DrawingSetSpec{});
     int slants = 0, flats = 0, others = 0;
@@ -282,8 +284,8 @@ TEST_F(HDraw, TextHeightsAreChosenAndTheLevelsAreWrittenOnShoulders) {
       else if (std::abs(a - 30) < 0.5) ++slants;
       else ++others;
     }
-    EXPECT_GE(slants, 5);
-    EXPECT_GE(flats, 5);
+    EXPECT_GE(slants, 2);
+    EXPECT_EQ(slants, flats);
     EXPECT_EQ(others, 0);
   }
 }
