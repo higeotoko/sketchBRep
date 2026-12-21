@@ -463,7 +463,7 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
     columnFcRow_->setObjectName(QStringLiteral("columnSizeFcRow"));
     columnFcRow_->addItem(tr("構造材料の入力（柱・全般の樹種・等級）から"), QString());
     for (const auto& r : doc::timberStrengthRows())
-      columnFcRow_->addItem(QStringLiteral("%1 %2 %3（Fc %4）")
+      if (r.fc > 0) columnFcRow_->addItem(QStringLiteral("%1 %2 %3（Fc %4）")
                                 .arg(QString::fromStdString(r.kind), QString::fromStdString(r.species), QString::fromStdString(r.grade))
                                 .arg(r.fc, 0, 'f', 1),
                             QString::fromStdString(r.id));

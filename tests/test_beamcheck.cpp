@@ -110,7 +110,7 @@ TEST(BeamCheckTable, TheRowsAreTheNotices) {
     const auto* r = timberStrengthRow(id);
     return r ? r->fs : -1.0;
   };
-  EXPECT_EQ(timberStrengthRows().size(), 54u + 49u + 6u);
+  EXPECT_EQ(timberStrengthRows().size(), 54u + 49u + 6u + 37u);  // lane wood1: + 37 集成材 grades
   EXPECT_EQ(fb("visual/akamatsu/ko1"), 33.6);
   EXPECT_EQ(fb("visual/beimatsu/ko2"), 22.8);
   EXPECT_EQ(fb("visual/hinoki/otsu3"), 23.4);
@@ -144,7 +144,7 @@ TEST_F(BeamCheck, TheTimberIsAnInputReadBackAndSaved) {
     return json();
   };
   EXPECT_EQ(roleOf("default").at("from"), "none");
-  EXPECT_EQ(ok("beam_timber").at("table").size(), 109u);
+  EXPECT_EQ(ok("beam_timber").at("table").size(), 109u + 37u);  // lane wood1: + 37 集成材 grades (JAS)
   const auto before = serializeDocument(m.document());
   EXPECT_NE(refused("set_beam_timber", {{"roles", {{"default", {{"row", "machine/sugi/E60"}}}}}}).find("告示第1452号の行"), std::string::npos);
   EXPECT_NE(refused("set_beam_timber", {{"roles", {{"default", {{"fb", 30.0}, {"fs", 3.0}}}}}}).find("出典"), std::string::npos);
