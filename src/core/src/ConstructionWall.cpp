@@ -1220,7 +1220,8 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
         const doc::AreaRow* storey = nullptr;
         for (const doc::AreaRow* r : storeys)
           if (r->level == name) storey = r;
-        if (!storey && storeys.size() == floors.size()) storey = storeys[i];
+        // By order when the names differ: the lowest storeys (a 小屋裏物置 floored with a slab reads as one more level, on top).
+        if (!storey && storeys.size() >= floors.size()) storey = storeys[i];
         if (!storey) {
           matched = false;
           continue;
