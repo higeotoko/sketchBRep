@@ -2697,6 +2697,10 @@ void MainWindow::buildMenus() {
     move(file, actionOf(file, "構造・材料の入力"), permit);
     permit->addSeparator();
     for (const char* t : {"計画概要の項目", "確認申請のWord様式", "提出図書を照合"}) move(site, actionOf(site, t), permit);
+    // Lane change1: after the 確認済証: freeze the set, the changes since and the 軽微な変更説明書.
+    permit->addSeparator();
+    permit->addAction(tr("確認済の図書と変更（軽微な変更）..."), this, [this] { showPermitChangesDialog(); })
+        ->setObjectName(QStringLiteral("permitChangesAction"));
     auto* energy = new QMenu(tr("省エネ(&N)"), this);
     energy->setObjectName(QStringLiteral("energyMenu"));
     for (const char* t : {"省エネの適用ルート・地域", "外皮の入力表", "省エネの Web プログラムで計算", "設備の機器", "一次エネの設備と計算",

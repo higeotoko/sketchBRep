@@ -326,6 +326,10 @@ class Modeler {
   // fills the energy route's region and a confirmed frost depth the foundation ground's, when none was typed (a typed
   // value wins). One undo step; refused (nothing changes) for a candidate that is not confirmable.
   Status setRegionValues(const RegionValuesEdit& edit);
+  // Lane change1 (docs/lanes/change1.md): the permitted set frozen (the 確認済証's date and number, a snapshot made by
+  // doc::permitSnapshot) or unfrozen; each one undo step. Freezing again while frozen is refused (unfreeze first).
+  Status freezePermitSet(const std::string& date, const std::string& number, const std::string& snapshot);
+  Status unfreezePermitSet();
   // docs/224: the building's equipment for the energy documents, as given (the whole list replaced;
   // empty: none). `kind`: heating_cooling (暖冷房), ventilation (換気), hot_water (給湯), lighting
   // (照明), solar (太陽光発電), other; name (required), model, value (性能値 as written in the

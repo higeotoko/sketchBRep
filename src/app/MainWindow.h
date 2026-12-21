@@ -432,6 +432,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showStructureInputsDialog(int tab = 0);
   void showBasementDialog();  // A4-4 (BasementDialog.cpp)
   void showSiteOrdinanceDialog(const QString& part = {});  // docs/lanes/region2.md (SiteOrdinanceDialog.cpp)
+  void showPermitChangesDialog();  // lane change1 (PermitChangesDialog.cpp)
   void showDistrictPlanDialog(const QString& part = {});   // lane district (DistrictPlanDialog.cpp)
   // docs/lanes/sash.md (SashDialog.cpp): a product for an opening; with no host, the product the opening tool places.
   void showSashDialog(const doc::ObjectId& host, int index);

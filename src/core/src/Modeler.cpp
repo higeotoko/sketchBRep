@@ -4432,6 +4432,24 @@ Status Modeler::setEnergyWebRecord(const std::string& recordJson, const std::str
   return Status::success();
 }
 
+Status Modeler::freezePermitSet(const std::string& date, const std::string& number, const std::string& snapshot) {
+  if (date.empty()) return Status::failure("確認済証の交付日を入れます");
+  if (number.empty()) return Status::failure("確認済証の番号を入れます");
+  if (!oneLine(date, 60) || !oneLine(number, 200)) return Status::failure("交付日・番号は 1 行で入れます");
+  const nlohmann::json shot = nlohmann::json::parse(snapshot, nullptr, false);
+  if (!shot.is_object()) return Status::failure("凍結する図書の写しが読めません");
+  const nlohmann::json outline = nlohmann::json::parse(document_.settings().projectOutline, nullptr, false);
+  if (outline.is_object() && outline.contains("permit_freeze")) return Status::failure("もう凍結しています（解いてから凍結し直します）");
+  return setProjectOutlineData("permit_freeze", nlohmann::json{{"date", date}, {"number", number}, {"snapshot", shot}}.dump(), "", "",
+                               "Freeze Permitted Set");
+}
+
+Status Modeler::unfreezePermitSet() {
+  const nlohmann::json outline = nlohmann::json::parse(document_.settings().projectOutline, nullptr, false);
+  if (!outline.is_object() || !outline.contains("permit_freeze")) return Status::failure("凍結していません");
+  return setProjectOutlineData("permit_freeze", "{}", "", "", "Unfreeze Permitted Set");
+}
+
 Status Modeler::setRegionValues(const RegionValuesEdit& edit) {
   const RegionValuesResult r = editRegionValues(document_, edit);
   if (!r.error.empty()) return Status::failure(r.error);

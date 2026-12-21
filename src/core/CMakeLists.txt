@@ -58,6 +58,7 @@ add_library(sbr_core STATIC
   src/InteriorElevations.cpp
   src/Region.cpp
   src/RegionValues.cpp  # lane region1: the national region values per municipality (候補)
+  src/PermitChanges.cpp  # lane change1: changes after the 確認済証 (規則第3条の2)
   src/ShadowRegulation.cpp  # docs/lanes/height2.md
   src/RoadZones.cpp  # docs/lanes/height2.md
   src/HeightTwoApi.cpp  # docs/lanes/height2.md
