@@ -424,14 +424,11 @@ FoundationGround foundationGroundOf(const Document& document) {
 FoundationGroundStudy foundationGroundStudy(const Document& document) {
   FoundationGroundStudy study;
   study.ground = foundationGroundOf(document);
-  // Lane ground1: with a SWS table and no qa given (and the ground not improved), qa is the notice's formula's.
+  // Lane ground1: qa from a SWS table is shown for reference only. The formula is the 審査マニュアル's quote of 告示1113号 第2;
+  // the notice's own text was not read (二次資料・未照合), so it never becomes the qa the checks use by itself (docs/406
+  // その 16). The person enters qa (the report's value, or this one once checked against the notice).
   const SwsStudyJ sws = swsStudyCore(study.ground);
-  const bool improved = !study.ground.improvementDetail.empty() || (!study.ground.improvement.empty() && study.ground.improvement != "なし");
   std::optional<double> givenQa = study.ground.allowableKNm2;
-  if (!study.ground.allowableKNm2 && sws.status == "ok" && !improved) {
-    study.ground.allowableKNm2 = sws.qa;
-    if (study.ground.basis.empty()) study.ground.basis = "SWS の表から告示1113号 第2(3)式で計算";
-  }
   const FoundationGround& g = study.ground;
   auto& rows = study.rows;
   const auto given = [](const std::string& s) { return s.empty() ? std::string("未入力") : s; };
@@ -457,8 +454,10 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
       result = "要確認";
       value += "。入力の長期許容応力度 " + number(*givenQa) + " kN/m² と違います";
     }
+    const bool improved = !g.improvementDetail.empty() || (!g.improvement.empty() && g.improvement != "なし");
     if (improved) value += "（改良した地盤では、改良後の値を設計書から入れます）";
-    rows.push_back({"地盤", "SWS 試験からの qa", value, "告示1113号 第2(3)式（審査マニュアル p.115 で照合。告示本文は未読）", result});
+    else if (sws.status == "ok" && !givenQa) value += "。長期許容応力度には使っていません（式は審査マニュアルの引用で、告示の本文は未照合。報告書の値か、確かめたこの値を入れます）";
+    rows.push_back({"地盤", "SWS 試験からの qa", value, "告示1113号 第2(3)式（審査マニュアル p.115 の引用。告示本文は二次資料・未照合）", result});
     if (!sws.sinkLayers.empty()) {
       std::string list;
       for (const auto& l : sws.sinkLayers)
