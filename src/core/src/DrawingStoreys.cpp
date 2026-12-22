@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <set>
+#include <string>
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -152,6 +154,26 @@ LowerStoreyPart lowerStoreyPart(const doc::Document& document, const doc::Object
   for (int i = 0; i < 3; ++i)
     if (floor.covers(alongX ? xs[i] : (x0 + x1) / 2, alongX ? (y0 + y1) / 2 : ys[i])) ++under;
   return under == 0 ? LowerStoreyPart::LeftOut : LowerStoreyPart::AsBefore;
+}
+
+std::set<std::string> lowerStoreyWalls(const doc::Document& document, const ViewSpec& spec) {
+  std::set<std::string> out;
+  if (spec.kind != ViewKind::Plan) return out;
+  const double cutZ = spec.frame.Location().Z();
+  double floorZ = spec.wallsBelow;
+  if (std::isnan(floorZ)) {
+    bool below = false;
+    for (const doc::FloorLevel& l : document.settings().levels) {
+      if (!doc::isFloorLevelName(l.name) || l.elevation > cutZ + 1e-6) continue;
+      if (!std::isnan(floorZ)) below = below || std::abs(l.elevation - floorZ) > 1000.0;
+      if (std::isnan(floorZ) || l.elevation > floorZ) floorZ = l.elevation;
+    }
+    if (!below) return out;  // the lowest storey: nothing of a storey below (a frame's 1FL beside the 1FL is one storey)
+  }
+  const StoreyFloor floor = storeyFloorOf(document, floorZ, cutZ);
+  for (const doc::Object& o : document.objects())
+    if (kindOf(o) == "wall" && !o.shape.IsNull() && lowerStoreyPart(document, o, floor) == LowerStoreyPart::LeftOut) out.insert(o.id);
+  return out;
 }
 
 std::vector<std::pair<gp_Pnt, gp_Pnt>> roofWallMeetLines(const doc::Document& document, const gp_Dir& towardsViewer,

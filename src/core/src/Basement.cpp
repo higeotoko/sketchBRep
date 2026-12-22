@@ -61,6 +61,18 @@ BasementGrounds basementGrounds(const Document& document) {
   } else if (study.state == "区分を確認" || study.state == "区分が必要") {
     out.problem = "地盤面算出表が「" + study.state + "」" + (study.problem.empty() ? std::string() : "（" + study.problem + "）");
   }
+  // Lane tablefix 6: one 地盤面 calculated (the difference within 3 m), in the model's heights: that one, the same the
+  // 平均地盤面 of the sections and the 地盤面算出表 are; the GL's level only without it.
+  if (study.state == "算出") {
+    if (study.levelZ) {
+      out.grounds = {{"地盤面", *study.levelZ}};
+      out.calculated = true;
+      out.source = "地盤面算出表の地盤面（基準点のモデル高さ Z から）";
+      return out;
+    }
+    out.problem = "地盤面算出表の地盤面はあるが、基準点のモデル高さ Z が未入力なので、階の高さと比べられない（接地外周・高さの画面で入れる。"
+                  "レベル「GL」の高さで見た）";
+  }
   for (const FloorLevel& l : document.settings().levels)
     if (isGroundLevelName(l.name)) {
       out.grounds = {{"GL", l.elevation}};

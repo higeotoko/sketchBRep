@@ -86,7 +86,7 @@ HchoRouteResult hchoRouteResult(const RoomRow& room) {
       return r;
     }
     const double floor = room.centreArea / 1e6, need = floor * 15.0 / 10000.0;
-    const std::string needText = "床面積 " + fixed(floor, 2) + "㎡ × 15/10000 = " + fixed(need * 1e4, 1) + "㎠";
+    const std::string needText = "床面積 " + fixed(writtenRoomArea(room), 2) + "㎡ × 15/10000 = " + fixed(need * 1e4, 1) + "㎠";
     if (room.hchoOpenM2 < 0) {
       r.state = "未入力";
       r.text = "告示273号 " + which + "：開口部等の換気上有効な面積の合計を入れます（" + needText + " 以上、" + part + " 二）。";
@@ -177,11 +177,11 @@ FireRoomFindings fireRoomFindings(const Document& document, const ObjectId& room
         fails.push_back("延べ面積 " + fixed(total, 2) + "㎡ が 100㎡ を超えます");
       }
       if (heatKw > 12.0 + 1e-9) fails.push_back(heat + " が 12kW を超えます");
-      if (open + 1e-12 < need) fails.push_back(openText + " が 床面積 " + fixed(floor, 2) + "㎡ の 1/10（0.8㎡ 未満なら 0.8㎡）= " + fixed(need, 2) + "㎡ に足りません");
+      if (open + 1e-12 < need) fails.push_back(openText + " が 床面積 " + fixed(writtenRoomArea(room), 2) + "㎡ の 1/10（0.8㎡ 未満なら 0.8㎡）= " + fixed(need, 2) + "㎡ に足りません");
       if (fails.empty()) {
         f.exempt = true;
         f.exemptText = "令第20条の3 第1項第二号：延べ面積 " + fixed(total, 2) + "㎡（100㎡ 以内）の一戸建ての住宅の調理室" + assumed + "で、" + heat +
-                       "（12kW 以下）、" + openText + " ≧ " + fixed(need, 2) + "㎡（床面積 " + fixed(floor, 2) +
+                       "（12kW 以下）、" + openText + " ≧ " + fixed(need, 2) + "㎡（床面積 " + fixed(writtenRoomArea(room), 2) +
                        "㎡ の 1/10、0.8㎡ 以上）。換気設備は要りません（開口が換気上有効な位置かは図で確かめます）";
       } else {
         std::string line = "令第20条の3 第1項第二号（小さい住宅の調理室）に当たりません" + assumed + "：";

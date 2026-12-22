@@ -286,6 +286,15 @@ struct DrainCalcRow {
 };
 std::vector<DrainCalcRow> drainCalculation(const Document& document);
 draw::Table drainCalculationTable(const Document& document);
+// Lane tablefix (docs/lanes/tablefix.md 8, PipeMaterialMatch.cpp): the pipes' materials of the 構造の仕様 (仕様表) against the
+// rows of the 使用材料表, by kind (給水・給湯管: 引込み管・給水管・給湯管, 排水管). No row where one of the two is not given.
+struct PipeMaterialMatch {
+  std::string what;                   // 給水・給湯管 / 排水管
+  std::string state;                  // 一致 / 食い違い / 未評価 (words not read as a kind)
+  std::string onlySpecs, onlyTable;   // the kinds only one of the two names
+  std::string text;                   // for a person; empty when they agree
+};
+std::vector<PipeMaterialMatch> pipeMaterialMatches(const Document& document);
 extern const char* const kDrainCalcTitle;  // 排水のための配管設備の容量及び傾斜の計算書
 std::string pipeRunsJson(const Document& document);
 std::string routeProposalJson(const RouteProposal& proposal);

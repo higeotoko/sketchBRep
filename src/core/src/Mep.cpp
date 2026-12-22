@@ -686,6 +686,10 @@ std::vector<MepReviewRow> mepReview(const Document& document) {
     r.state = given.materials.empty() ? "未入力" : basic ? "入力済み" : "入力不足";
     r.details = given.materials.empty() ? "set_pipe_materials・配管設備の画面で入れる"
                                         : std::to_string(given.materials.size()) + " 行" + (basic ? "" : "（給水管・排水管の行が要る）");
+    for (const PipeMaterialMatch& m : pipeMaterialMatches(document)) {  // lane tablefix 8
+      if (m.state == "食い違い") r.state = "要確認";
+      if (!m.text.empty()) r.details += "。" + m.text;
+    }
     out.push_back(r);
   }
   // 配管設備の仕様書.

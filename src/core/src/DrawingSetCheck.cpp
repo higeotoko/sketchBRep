@@ -19,6 +19,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SiteDrainage.h"  // lane rule13b
 #include "sbr/doc/Zoning.h"  // lane bugfix2
+#include "sbr/doc/Mep.h"  // lane tablefix 8
 #include "sbr/draw/Drawing.h"
 #include "sbr/draw/SheetCheck.h"
 
@@ -1214,6 +1215,15 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
             " m²、図の区画の和 " + m2(w.partsM2) + " m²。算定図と壁量計算表が同じ値になるよう、木造の壁量の窓で入力を直すか、"
             "モデルの形を確かめます。",
         w.storey + " " + w.direction + " 方向", "昭和56年建設省告示第1100号 第三第1項第二号（見付面積）。見付面積算定図は壁量計算の見付面積の根拠の図");
+  }
+  // ---- 9. the pipes' materials: the 仕様表 (構造の仕様) against the 使用材料表 (lane tablefix 8) ----
+  for (const PipeMaterialMatch& m : pipeMaterialMatches(document)) {
+    if (m.state != "食い違い") continue;
+    std::size_t sheet = DrawingSetFinding::kWholeSet;
+    for (std::size_t i = 0; i < n && sheet == DrawingSetFinding::kWholeSet; ++i)
+      if (startsWith(set.names[i], kPipeMaterialTitle)) sheet = i;
+    add(sheet, "pipe_material_differs", m.text + "。正しい方にそろえます（構造の仕様の給排水管、又は配管設備の使用材料表の行）。", m.what,
+        "建築基準法施行規則 第1条の3 第4項 表一（十）「配管設備の使用材料表」と、仕様表の 令第129条の2の4 の行。同じ管の材料が2枚で違うと、どちらで審査するか決まらない");
   }
   return out;
 }

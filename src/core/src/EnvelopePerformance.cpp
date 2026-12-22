@@ -1,6 +1,8 @@
 // docs/lanes/energy2b.md (A3-2 段2): the envelope's reference calculation (UA・ηAH・ηAC). See EnvelopePerformance.h.
 #include "sbr/doc/EnvelopePerformance.h"
 
+#include "ThicknessText.h"  // lane tablefix
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -92,7 +94,7 @@ void foundationWallU(EnvelopeHeatRow& r) {
       rWords = "断熱 R " + fixed(rIns, 2);
     } else if (p.conductivity > 0 && p.thickness > 0) {
       rIns = p.thickness / 1000.0 / p.conductivity;
-      rWords = "断熱 R " + fixed(rIns, 2) + "（" + fixed(p.thickness, 0) + "÷" + fixed(p.conductivity, 3) + "）";
+      rWords = "断熱 R " + fixed(rIns, 2) + "（" + thicknessText(p.thickness) + "÷" + fixed(p.conductivity, 3) + "）";
     } else {
       r.heatMissing.push_back("立上りの断熱材の熱伝導率 λ か熱抵抗 R が無い");
       return;
@@ -132,7 +134,7 @@ void generalU(EnvelopeHeatRow& r) {
     rWords = "R " + fixed(rIns, 2);
   } else if (p.conductivity > 0 && p.thickness > 0) {
     rIns = p.thickness / 1000.0 / p.conductivity;
-    rWords = "R " + fixed(rIns, 2) + "（" + fixed(p.thickness, 0) + "÷" + fixed(p.conductivity, 3) + "）";
+    rWords = "R " + fixed(rIns, 2) + "（" + thicknessText(p.thickness) + "÷" + fixed(p.conductivity, 3) + "）";
   } else {
     r.heatMissing.push_back("断熱材の熱伝導率 λ か熱抵抗 R が無い");
     return;
@@ -157,7 +159,7 @@ void generalU(EnvelopeHeatRow& r) {
     const double rWood = p.thickness / 1000.0 / kWoodConductivity;
     const double uBridge = 1.0 / (rs + rWood), uIns = 1.0 / (rs + rIns);
     r.u = bridge * uBridge + insulated * uIns;
-    r.uBasis = "面積比率法 " + fixed(bridge, 2) + "×" + fixed(uBridge, 3) + "（軸組：木材 " + fixed(p.thickness, 0) + "÷0.12）＋" +
+    r.uBasis = "面積比率法 " + fixed(bridge, 2) + "×" + fixed(uBridge, 3) + "（軸組：木材 " + thicknessText(p.thickness) + "÷0.12）＋" +
                fixed(insulated, 2) + "×" + fixed(uIns, 3) + "（断熱：" + rWords + "）、" + rsWords;
     r.uShort = "面積比率法 " + fixed(bridge, 2) + "／" + fixed(insulated, 2) + "・R " + fixed(rIns, 2) + "・Rs " + fixed(rs, 2);
     return;

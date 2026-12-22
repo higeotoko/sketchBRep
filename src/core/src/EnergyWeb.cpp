@@ -11,6 +11,8 @@
 
 #include "sbr/doc/EnvelopeInputs.h"
 #include "sbr/doc/Modeler.h"
+
+#include "ThicknessText.h"  // lane tablefix
 #include "EnergyWebText.h"
 
 namespace sbr::doc {
@@ -165,7 +167,7 @@ std::string partXml(const EnvelopeHeatRow& r, EnergyWebRow& row, std::set<std::s
     const std::string thickness = fixed(p.thickness / 1000.0, 4);
     std::string info = p.material;
     if (p.conductivity <= 0) info += "（R " + fixed(p.resistance, 2) + " と厚さから）";
-    row.values = "面積比率法・断熱 " + fixed(p.thickness, 0) + " mm λ " + fixed(lambda, 3) + "・軸組の木材 " + fixed(p.thickness, 0) +
+    row.values = "面積比率法・断熱 " + thicknessText(p.thickness) + " mm λ " + fixed(lambda, 3) + "・軸組の木材 " + thicknessText(p.thickness) +
                  " mm・面積 " + fixed(p.areaM2, 2) + " m²";
     notes.insert("面積比率法の行は断熱材の層と、軸組部分（熱橋部）は断熱材と同じ厚さの天然木材の層だけを書いた（参考計算と同じ仮定）。"
                  "せっこうボード・面材などほかの層は書いていない");
