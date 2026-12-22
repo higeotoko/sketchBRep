@@ -38,15 +38,39 @@ def hokkaido_gun():
     return gun
 
 
+def hokkaido_gun_now():
+    """北海道の町村の郡 as 北海道庁 lists the town halls' addresses (src/hk_addr.xlsx: 道内市町村の所在地・電話番号・メール
+    アドレスなど, 2026-04-01; 「虻田郡ニセコ町字…」). For a town e-Stat's 廃置分合等 rows never name since 1970 (no merger, no
+    change of name or 郡), so the 郡 it had in 1980 and 2000 is today's. The 北方領土's villages are not in the list."""
+    import openpyxl
+    sheet = openpyxl.load_workbook(os.path.join(SRC, "hk_addr.xlsx"), read_only=True).worksheets[0]
+    out, town = {}, ""
+    for row in sheet.iter_rows(values_only=True):
+        cells = ["" if c is None else re.sub(r"[ 　]", "", str(c)).strip() for c in row]
+        first = cells[0].split("\n")[0] if cells else ""
+        if re.search("[市町村]$", first):
+            town = first
+        if not town or town.endswith("市"):
+            continue
+        for c in cells[1:]:
+            m = re.match(r"(?:北海道)?([^0-9]{1,5}?郡)(.*)", c)
+            if m and norm(m.group(2)).startswith(norm(town)):
+                if out.setdefault(town, m.group(1)) != m.group(1):
+                    raise ValueError("two 郡 for " + town)
+    return out
+
+
 class Snap:
     """The municipalities at a date, and their 郡 (北海道: from e-Stat's 廃置分合等 rows, else unknown)."""
 
     def __init__(self, name):
         self.ents = L.snapshot(name)
-        hk = hokkaido_gun()
+        hk, hk_now = hokkaido_gun(), hokkaido_gun_now()
         for e in self.ents:
             if e["parent"].endswith("支庁") or e["pref"] == "北海道":  # a 支庁's towns: their 郡 from the 廃置分合等 rows
                 e["gun"] = hk.get((e["pref"], e["code"], e["name"])) if not e["name"].endswith("市") else ""
+                if e["gun"] is None and e["pref"] == "北海道" and not "01695" <= e["code"] <= "01700":
+                    e["gun"] = hk_now.get(e["name"])
                 if e["gun"] is None and e["pref"] == "東京都":
                     e["gun"] = ""  # 東京都の島の町村 belong to no 郡
             else:
@@ -177,7 +201,7 @@ def assign(snap, groups, default, label, problems):
                     out |= set(by_name[(pref, n)])
                 elif n.endswith("郡"):
                     out |= set(by_gun.get((pref, n), []))
-                    if not by_gun.get((pref, n)) and pref != "北海道":
+                    if not by_gun.get((pref, n)):
                         problems.append((label, pref, "郡 with no towns", n))
                     if pref == "北海道":
                         unknown.update(hk_unknown)  # a 郡 named: the towns of unknown 郡 may be in it

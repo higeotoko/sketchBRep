@@ -3,6 +3,10 @@ snow / frost rules read for this lane (横浜市, 熊本県)."""
 import json, os, sys, collections
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import lineage
+import snow_frost  # lane region2: the 特定行政庁's snow and frost rules read on 2026-12-22
+
 OUT = sys.argv[1]
 rows = json.load(open(os.path.join(HERE, "values.json"), encoding="utf-8"))
 TODAY = "2026-12-21"
@@ -76,7 +80,7 @@ def compact(v, key):
     if "split" in v:
         return {"split": [[p["former"], p["value"]] for p in v["split"]]}
     if "unverified" in v:
-        why = ("北海道の町村の郡を一次資料で確かめていない（告示は郡の名で掲げる。e-Stat の廃置分合の行に郡が出ない町村）"
+        why = ("北方領土の村。告示は郡の名で掲げ、北海道庁の町村の一覧（所在地）に無いので郡を確かめていない"
                if key in ("seismic_z", "wind_v0") else "確かめていない")
         return {"unverified": why}
     return None
@@ -101,10 +105,24 @@ for r in rows:
                          "note": "細則の表で、町の中の区域と敷地の標高で値が分かれる（その他の区域は 0.06×標高＋21 cm、1 cm 未満切り捨て）。区域と標高を入れるまで未判定"}
     municipalities[r["code"]] = m
 
+by2001, _, _, now = lineage.carry("ac_2001.csv", "2001-08-01")
+more, more_sources = snow_frost.rows(now, by2001)
+for code, row in more.items():
+    for key, value in row.items():
+        if key in municipalities[code]:
+            raise ValueError("%s %s is given twice" % (code, key))
+        municipalities[code][key] = value
+sources.update(more_sources)
+sources["hokkaido_gun"] = {
+    "title": "北海道 道内市町村の所在地・電話番号・メールアドレスなど（令和8年4月1日現在）",
+    "url": "https://www.pref.hokkaido.lg.jp/ss/scs/2020dounaisityousonsyozaiti.html", "checked_on": "2026-12-22",
+    "note": "北海道の町村の郡を、役場の所在地（「虻田郡ニセコ町…」）で読んだ。e-Stat の廃置分合に 1970 年から一度も出ない町村は、告示の日も同じ郡",
+}
+
 doc = {
     "id": "jp-municipal-values",
     "note": "lane region1（docs/lanes/region1.md）：市区町村ごとの国の告示の値（Z・V0・省エネの地域の区分）と、特定行政庁の積雪・凍結深度（読んだ所だけ）。値は「候補」：人が確定するまで判定に使わない。unverified の行は確定もできない",
-    "checked_on": TODAY,
+    "checked_on": "2026-12-22",
     "sources": sources,
     "municipalities": municipalities,
 }
@@ -119,10 +137,13 @@ with open(OUT, "w", encoding="utf-8", newline="\n") as f:
     f.write('\n},\n"municipalities":{\n')
     f.write(",\n".join("%s:%s" % (json.dumps(k), json.dumps(v, ensure_ascii=False, separators=(",", ":"))) for k, v in municipalities.items()))
     f.write("\n}\n}\n")
-    json.loads(open(OUT, encoding="utf-8").read()) if False else None
 c = collections.Counter()
 for m in municipalities.values():
     for k in ("seismic_z", "wind_v0", "energy_zone"):
         v = m.get(k)
         c[(k, "split" if isinstance(v, dict) and "split" in v else "unverified" if isinstance(v, dict) else "none" if v is None else "value")] += 1
+    for k in ("snow", "frost"):
+        v = m.get(k)
+        if v is not None:
+            c[(k, "none" if v.get("none") else "split" if "split" in v else "needs" if "needs" in v else "value")] += 1
 print(sorted(c.items()), os.path.getsize(OUT))
