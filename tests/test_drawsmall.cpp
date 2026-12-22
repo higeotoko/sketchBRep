@@ -163,8 +163,16 @@ TEST_F(DrawSmall, AirflowArrowsFollowTheVentilationPath) {
     // across the room (it was most of the 3.8 m).
     EXPECT_GT(l->points[0].Distance(l->points[1]), 5.0 * 100);
     EXPECT_LE(l->points[0].Distance(l->points[1]), 12.0 * 100 + 1e-6);
-    // The vents are on the rooms' middle line (y 3000), where their names are: the arrow goes aside, clear of them.
-    EXPECT_GE(std::abs(l->points[0].Y() - l->labelAnchor.Y()), 2.5 * 100 - 1e-6);
+    // The vents are on the rooms' middle line (y 3000), where their names are: the arrow goes aside or (docs/467) turns about
+    // where the air goes out, clear of them.
+    EXPECT_GE(std::max(std::abs(l->points[0].Y() - l->labelAnchor.Y()), std::abs(l->points[0].Y() - l->points[1].Y())), 2.5 * 100 - 1e-6);
+    for (const Item& i : sheet->items) {
+      if (i.kind != Item::Kind::Text || (i.text != "居間" && i.text != "洗面")) continue;
+      for (int k = 0; k <= 20; ++k) {
+        const gp_Pnt2d q(l->points[0].XY() + (l->points[1].XY() - l->points[0].XY()) * (k / 20.0));
+        EXPECT_GT(q.Distance(i.points[0]), 100.0) << "the arrow through " << i.text;
+      }
+    }
   }
   bool legend = false;
   for (const Item& i : sheet->items) legend = legend || i.text.find("空気の流れ") == 0;

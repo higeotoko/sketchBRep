@@ -25,13 +25,14 @@ struct SheetFix2 : testing::Test {
     return r.value("result", json::object());
   }
   std::string south;
-  // Walls 8000 x 5000 (120 thick, 3000 tall) with a flat slab over them out to y = -(60 + eave), the boundary at -2000.
+  // Walls 8000 x 5000 (120 thick, 3000 tall) with a gable roof over them, its eave out to y = -eave, the boundary at -1400.
   void house(double eave) {
     south = ok("create_wall", {{"points", {{0, 0}, {8000, 0}, {8000, 5000}, {0, 5000}, {0, 0}}}, {"thickness", 120}, {"height", 3000}})["ids"][0];
     ok("place_openings", {{"host", south}, {"face_normal", {0, -1, 0}}, {"count", 1}, {"width", 1600}, {"height", 1100}, {"sill", 900}});
-    ok("create_box", {{"origin", {-500, -60 - eave, 3000}}, {"width", 9000}, {"depth", 5120 + 2 * eave}, {"height", 100}});
+    ok("create_roof", {{"outline", {{0, 0}, {8000, 0}, {8000, 5000}, {0, 5000}}}, {"kind", "gable"}, {"height", 3000}, {"pitch", 4},
+                       {"eave", eave}, {"gable_eave", 450}, {"gable_sides", {1, 3}}});
     const std::string outline =
-        ok("create_polygon", {{"points", {{-5000, -2000, 0}, {13000, -2000, 0}, {13000, 10000, 0}, {-5000, 10000, 0}}}})["id"];
+        ok("create_polygon", {{"points", {{-5000, -1400, 0}, {13000, -1400, 0}, {13000, 10000, 0}, {-5000, 10000, 0}}}})["id"];
     ok("set_site_boundary", {{"outline", outline}, {"source", "架空の測量図"}});
     ok("set_site_zone", {{"zone", "residential"}, {"source", "架空の都市計画図"}});
   }
@@ -47,7 +48,7 @@ struct SheetFix2 : testing::Test {
 // The horizontal distance is from the eave's tip itself, wherever it falls between the 100 mm steps.
 TEST_F(SheetFix2, DaylightIsMeasuredFromTheEavesTip) {
   house(756);
-  EXPECT_NEAR(estimate().horizontal, 2000 - 60 - 756, 0.2);
+  EXPECT_NEAR(estimate().horizontal, 1400 - 756, 0.2);
 }
 
 // A factor given over the model's is told by check_drawing_set; one at or under it is not.
@@ -109,8 +110,8 @@ TEST_F(SheetFix2, TheBalconysFrontBeamReachesItsEnd) {
   constexpr double M = 910, FL1 = 600, FL2 = 3500, PLATE = 6200;
   std::string south2;
   for (const auto& [base, top] : {std::pair{FL1, FL2}, std::pair{FL2, PLATE}})
-    south2 = ok("create_wall", {{"points", json::array({{0, 0}, {6 * M, 0}, {6 * M, 4 * M}, {0, 4 * M}, {0, 0}})},
-                                {"type", "exterior_siding"}, {"base", base}, {"height", top - base}})["ids"][0];
+    south2 = ok("create_wall", {{"points", json::array({{0, 0}, {0, 4 * M}, {6 * M, 4 * M}, {6 * M, 0}, {0, 0}})},
+                                {"type", "exterior_siding"}, {"base", base}, {"height", top - base}})["ids"][3];
   ok("create_roof", {{"outline", json::array({{0, 0}, {6 * M, 0}, {6 * M, 4 * M}, {0, 4 * M}})}, {"kind", "gable"},
                      {"height", PLATE}, {"pitch", 4}, {"eave", 600}, {"gable_eave", 450}, {"gable_sides", {1, 3}}});
   ok("create_balcony", {{"host", south2}, {"at", {4 * M, -500}}, {"top", FL2 - 30}, {"width", 4 * M}, {"depth", M}});
@@ -136,7 +137,7 @@ TEST_F(SheetFix2, DrainsTakeTheIndoorPipesSize) {
   const std::string outline = ok("create_polygon", {{"points", {{0, 0, 0}, {12000, 0, 0}, {12000, 12000, 0}, {0, 12000, 0}}}})["id"];
   ok("set_site_boundary", {{"outline", outline}, {"source", "架空の測量図"}});
   ok("set_site_drainage", {{"points", {{{"kind", "sewage_basin"}, {"at", {9000, 3000}}, {"name", "No.1"}}}}, {"source", "架空"}});
-  ok("place_fixture", {{"kind", "toilet"}, {"position", {3000, 3000, 600}}});
+  ok("place_fixture", {{"product", "amage-tank"}, {"position", {3000, 3000, 600}}});
   ok("set_pipe_materials", {{"rows", {{{"system", "drain"}, {"place", "屋外埋設"}, {"material", "VU"}, {"diameter", "100φ"}},
                                       {{"system", "drain"}, {"place", "床下・PS"}, {"material", "VP"}, {"diameter", "40・50・75φ"}}}}});
   const json p = ok("propose_pipe_routes", {{"systems", {"drain"}}});
