@@ -4529,7 +4529,8 @@ const std::vector<std::pair<std::string, std::string>>& Modeler::deviceKinds() {
       {"undercut", "ドアのアンダーカット等（通気措置）"},
       {"water_heater", "給湯器"},
       {"floor_hatch", "床下点検口"},
-      {"cooking_appliance", "こんろ等（火を使用する設備器具）"}};
+      {"cooking_appliance", "こんろ等（火を使用する設備器具）"},
+      {"ceiling_hatch", "天井点検口"}};  // lane ceiling1: on the 天井伏図 (CeilingPlan.h), its size in the note
   // Lane mep1 (docs/lanes/mep1.md): the services' points (Mep.h) after these.
   static const std::vector<std::pair<std::string, std::string>> all = [] {
     auto out = kinds;
@@ -4543,18 +4544,20 @@ namespace {
 // docs/lanes/smallfix.md (A2-4): a detector's mount; the words when it is wrong.
 std::string deviceMountProblem(const std::string& kind, const std::string& mount) {
   if (mount.empty()) return {};
-  if (kind != "smoke_detector" && kind != "heat_detector") return "付け方（天井付け・壁付け）は感知器に入れます";
+  if (!Modeler::deviceTakesMount(kind)) return "付け方（天井付け・壁付け）は感知器に入れます";
   if (mount != "ceiling" && mount != "wall") return "付け方は ceiling（天井付け）・wall（壁付け）です";
   return {};
 }
 }  // namespace
+
+bool Modeler::deviceTakesMount(const std::string& kind) { return kind == "smoke_detector" || kind == "heat_detector"; }
 
 Result<ObjectId> Modeler::placeDevice(const std::string& kind, const gp_Pnt& position, const std::optional<gp_Dir>& airflow,
                                       const std::string& note, const std::string& mount) {
   const auto& kinds = deviceKinds();
   const auto found = std::find_if(kinds.begin(), kinds.end(), [&](const auto& k) { return k.first == kind; });
   if (found == kinds.end())
-    return Result<ObjectId>::failure("device kind: smoke_detector, heat_detector, exhaust_fan, range_hood, supply_vent, water_heater, floor_hatch, undercut, cooking_appliance"
+    return Result<ObjectId>::failure("device kind: smoke_detector, heat_detector, exhaust_fan, range_hood, supply_vent, water_heater, floor_hatch, undercut, cooking_appliance, ceiling_hatch"
                                      " or (lane mep1) service_point, power_meter, distribution_board, water_meter, stop_valve, outdoor_tap, drain_stack, vent_pipe, trap, cleanout, gas_meter, gas_cock");
   if (const std::string problem = deviceMountProblem(kind, mount); !problem.empty()) return Result<ObjectId>::failure(problem);
   // docs/337: a cooking appliance is shown with its kind and heat output (規則第1条の3 表1: かまど、こんろその他設備器具の
@@ -4651,7 +4654,7 @@ Status Modeler::setDeviceMount(const ObjectId& id, const std::string& mount) {
   if (!current || current->attributes.count("kind") == 0 || current->attributes.at("kind") != "device")
     return Status::failure("Not a device");
   const std::string kind = current->attributes.count("device") ? current->attributes.at("device") : std::string();
-  if (kind != "smoke_detector" && kind != "heat_detector") return Status::failure("付け方（天井付け・壁付け）は感知器に入れます");
+  if (!deviceTakesMount(kind)) return Status::failure("付け方（天井付け・壁付け）は感知器に入れます");
   if (const std::string problem = deviceMountProblem(kind, mount); !problem.empty()) return Status::failure(problem);
   const auto now = current->attributes.find("device_mount");
   if ((now == current->attributes.end() ? std::string() : now->second) == mount) return Status::success();

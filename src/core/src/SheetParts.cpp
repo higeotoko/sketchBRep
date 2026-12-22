@@ -20,6 +20,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SheetNotes.h"
+#include "sbr/doc/ConstructionSet.h"  // lane ceiling1
 #include "sbr/doc/SubmissionSet.h"  // lane sheets3
 #include "sbr/draw/SheetCheck.h"
 
@@ -79,6 +80,7 @@ Result<draw::Sheet> coverSheet(const Document& document, const draw::SheetSpec& 
       for (auto& cell : row) cell = asSubmittedCalculation(cell);
     for (auto& note : table.notes) note = asSubmittedCalculation(note);
   }
+  if (heading == coverPurposeWords(kConstructionPurpose)) asConstructionCover(table);  // lane ceiling1
   // The table's own items (drawn first, before the frame and the title block) are moved down under the heading.
   draw::SheetSpec bare = spec;
   bare.frame = false;
@@ -281,12 +283,11 @@ std::vector<std::array<double, 4>> planOpenings(const Document& document, const 
 
 }  // namespace
 
-void addFloorHoleMarks(const Document& document, const draw::ViewSpec& spec, const gp_Trsf& toLocal, draw::View& view) {
-  if (spec.kind != draw::ViewKind::Plan || (spec.framingPreset != "first_floor" && spec.framingPreset != "second_floor")) return;
-  const auto all = planOpenings(document, spec.framingPreset);
+std::vector<FloorHole> floorHoles(const Document& document, const std::string& preset) {
+  const auto all = planOpenings(document, preset);
   // planOpenings gives the stairs first (as they come in the document) and the frame's holes; told apart here.
   std::vector<std::array<double, 4>> stairs, holes;
-  const int storey = spec.framingPreset == "first_floor" ? 1 : 2;
+  const int storey = preset == "first_floor" ? 1 : 2;
   for (const Object& o : document.objects()) {
     const auto kind = o.attributes.find("kind");
     if (storey != 2 || kind == o.attributes.end() || kind->second != "stair" || o.shape.IsNull()) continue;
@@ -299,10 +300,19 @@ void addFloorHoleMarks(const Document& document, const draw::ViewSpec& spec, con
   for (const auto& r : all)
     if (std::find(stairs.begin(), stairs.end(), r) == stairs.end()) holes.push_back(r);
   if (holes.empty()) holes = stairs;  // no holes given to the frame: the stairs' extent
-  const double sp = spec.paperScale > 0 ? spec.paperScale : 50.0;
+  std::vector<FloorHole> out;
   for (const auto& h : holes) {
     bool stair = false;
     for (const auto& s : stairs) stair = stair || (s[0] < h[2] - 1 && s[2] > h[0] + 1 && s[1] < h[3] - 1 && s[3] > h[1] + 1);
+    out.push_back({h, stair});
+  }
+  return out;
+}
+
+void addFloorHoleMarks(const Document& document, const draw::ViewSpec& spec, const gp_Trsf& toLocal, draw::View& view) {
+  if (spec.kind != draw::ViewKind::Plan || (spec.framingPreset != "first_floor" && spec.framingPreset != "second_floor")) return;
+  const double sp = spec.paperScale > 0 ? spec.paperScale : 50.0;
+  for (const auto& [h, stair] : floorHoles(document, spec.framingPreset)) {
     const auto uv = [&](double x, double y) {
       const gp_Pnt l = gp_Pnt(x, y, 0).Transformed(toLocal);
       return gp_Pnt2d(l.X(), l.Y());

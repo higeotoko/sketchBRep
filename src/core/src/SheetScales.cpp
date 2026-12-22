@@ -31,6 +31,7 @@ const std::vector<SheetScaleKind>& sheetScaleKinds() {
       {"insulation", "断熱範囲図", 0.0, false},
       {"framing", "伏図", 50.0, true},
       {"frame_elevation", "軸組図", 50.0, true},
+      {"ceiling", "天井伏図", 50.0, true},  // lane ceiling1
   };
   return kinds;
 }

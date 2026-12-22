@@ -21,6 +21,7 @@
 #include "sbr/doc/DrawingStyle.h"  // lane hdraw
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
+#include "sbr/doc/CeilingPlan.h"  // lane ceiling1
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include "sbr/doc/Schedules.h"
 
@@ -1143,7 +1144,7 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
       label.points.front() = mark.at.Translated(it->second * scale);
       label.byHand = true;  // lane f6
       const LabelEdit* e = editOf(edits, label.labelKey);
-      if (it->second.Magnitude() > 3.0 || (e && e->leader == 1)) leaders.emplace_back(mark.at, label.points.front());
+      if (it->second.Magnitude() > 3.0 || (e && e->leader == 1)) leaders.emplace_back(mark.target.value_or(mark.at), label.points.front());
       extentOf(label, scale, occupied);
       items.push_back(std::move(label));
       continue;
@@ -1316,10 +1317,10 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
     // steps): to the margin's column with its leader, as the words with no place, not over the dimensions.
     if (!clear && (!mark.opening || !offTheTiers(label))) {
       label.points.front() = mark.at;
-      margin.emplace_back(mark.at, std::move(label));
+      margin.emplace_back(mark.target.value_or(mark.at), std::move(label));
       continue;
     }
-    if (!mark.at.IsEqual(label.points.front(), 1e-9)) leaders.emplace_back(mark.at, label.points.front());
+    if (!mark.at.IsEqual(label.points.front(), 1e-9)) leaders.emplace_back(mark.target.value_or(mark.at), label.points.front());
     extentOf(label, scale, occupied);
     items.push_back(std::move(label));
   }
@@ -4095,11 +4096,13 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   sheet.symbols = view.symbols;              // docs/327
   sheet.symbolSizes = view.symbolSizes;      // lane symscale
   const std::size_t legendFirst = items.size();  // lane draftfix2
-  if (frame && !spec.compactDiagram && view.spec.framingPreset.empty())
+  // Lane ceiling1: the 天井伏図 is read as a plan (every mark and line of it in the legend), not as a framing plan.
+  const bool framing = !view.spec.framingPreset.empty() && view.spec.framingPreset != doc::kCeilingPlanPreset;
+  if (frame && !spec.compactDiagram && !framing)
     appendLegend(items, paper, s, view.hatchPatterns, view.symbols, true, view.symbolSizes);
   // docs/364: a framing plan names only its marks (the bolts and joints of the 基礎・土台伏図), above its notes.
   bool framingLegend = false;  // lane floorfound: the framing plan's notes then go over the legend (its rows reach down)
-  if (frame && !spec.compactDiagram && !view.spec.framingPreset.empty() &&
+  if (frame && !spec.compactDiagram && framing &&
       (view.symbols.count("anchor_bolt") || view.symbols.count("sill_joint") || view.symbols.count("foundation_pile") || view.symbols.count("floor_post") ||
        view.symbols.count("member_joint") || view.symbols.count("floor_plan_sill") ||  // lane floorfound
        framingMarks(view.symbols) ||  // lane structdraw (A-5)
@@ -4109,7 +4112,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   }
   if (frame && !spec.compactDiagram) liftOverLegend(items, drawingEnd, legendFirst, paper, s);  // lane draftfix2
   if (frame) frameAndTitle(items, paper, spec, title, s, !view.notToScale);
-  if (!view.spec.framingPreset.empty() && !view.symbols.count("foundation_pile") && !spec.forSubmission) {  // lane pile2: with the piles, in the notes; lane submitset
+  if (framing && !view.symbols.count("foundation_pile") && !spec.forSubmission) {  // lane pile2: with the piles, in the notes; lane submitset
     // Lane floorfound: with a legend, over its title (凡例) instead of under its rows (the 1階床伏図's five rows ran into them).
     const double noteY = framingLegend ? kMargin + kTitleH + 3 : kMargin + 4;
     items.push_back(
@@ -4807,8 +4810,9 @@ static Result<Sheet> layoutSheetWithTablesNow(const View& view, const std::vecto
   sheet.hatchPatterns = view.hatchPatterns;  // docs/326
   sheet.symbols = view.symbols;              // docs/327
   sheet.symbolSizes = view.symbolSizes;      // lane symscale
-  if (spec.frame && view.spec.framingPreset.empty()) appendLegend(items, paper, s, view.hatchPatterns, view.symbols, true, view.symbolSizes);
-  if (spec.frame && !view.spec.framingPreset.empty() &&
+  const bool framing = !view.spec.framingPreset.empty() && view.spec.framingPreset != doc::kCeilingPlanPreset;  // lane ceiling1
+  if (spec.frame && !framing) appendLegend(items, paper, s, view.hatchPatterns, view.symbols, true, view.symbolSizes);
+  if (spec.frame && framing &&
       (view.symbols.count("anchor_bolt") || view.symbols.count("sill_joint") || view.symbols.count("foundation_pile") || view.symbols.count("floor_post") ||
        view.symbols.count("member_joint") || view.symbols.count("floor_plan_sill") ||  // lane floorfound
        framingMarks(view.symbols) ||  // lane structdraw (A-5)

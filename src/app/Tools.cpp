@@ -8,6 +8,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SashCatalog.h"
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
+#include "sbr/doc/CeilingPlan.h"  // lane ceiling1
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 
 #include "Messages.h"
@@ -3040,6 +3041,11 @@ void DeviceTool::activate() {
   pressed_.reset();
   host_.viewport().setPickMode(PickMode::None);
   host_.viewport().clearPreview();
+  if (kind_ == doc::kCeilingHatchKind) {  // lane ceiling1
+    host_.setStatus(QObject::tr("%1（%2）: 室の中の、付ける所をクリック（その室の天井に付きます）")
+                        .arg(deviceLabel(kind_), note_.empty() ? QObject::tr("寸法 未入力") : QString::fromStdString(note_)));
+    return;
+  }
   host_.setStatus(flows(kind_) ? QObject::tr("%1: 置く所で押して、空気の向きへドラッグ（作業面の階の床、FL+%2）")
                                      .arg(deviceLabel(kind_)).arg(heightFor(kind_))
                                : QObject::tr("%1: 置く所をクリック（作業面の階の床、FL+%2）").arg(deviceLabel(kind_)).arg(heightFor(kind_)));
@@ -3061,7 +3067,10 @@ std::optional<gp_Pnt> DeviceTool::floorPoint(const ToolEvent& e) {
 
 void DeviceTool::place(const gp_Pnt& at, const std::optional<gp_Dir>& airflow) {
   doc::Modeler& m = host_.modeler();
-  const gp_Pnt position(at.X(), at.Y(), at.Z() + heightFor(kind_));
+  gp_Pnt position(at.X(), at.Y(), at.Z() + heightFor(kind_));
+  const bool hatch = kind_ == doc::kCeilingHatchKind;  // lane ceiling1: on its room's ceiling
+  const auto ceiling = hatch ? doc::ceilingHeightAt(m.document(), at.X(), at.Y(), at.Z()) : std::optional<double>();
+  if (hatch) position.SetZ(ceiling.value_or(at.Z() + 2400.0));
   const auto id = m.placeDevice(kind_, position, airflow, note_);
   host_.viewport().clearPreview();
   if (!id) {
@@ -3069,6 +3078,13 @@ void DeviceTool::place(const gp_Pnt& at, const std::optional<gp_Dir>& airflow) {
     return;
   }
   host_.setSelection({id.value()});
+  if (hatch) {
+    host_.setStatus(ceiling ? QObject::tr("天井点検口を置きました（天井の高さ FL+%1。図面一式の「実施図」の天井伏図に出ます。Ctrl+Z で戻せます）")
+                                  .arg(*ceiling - at.Z(), 0, 'f', 0)
+                            : QObject::tr("天井点検口を置きました（ここの天井の高さが未入力なので、画面では仮に FL+2400 に見せています。図面一式の「実施図」の"
+                                          "天井伏図に出ます。Ctrl+Z で戻せます）"));
+    return;
+  }
   host_.setStatus(QObject::tr("%1 を置きました（FL+%2。平面図に記号が出ます。Ctrl+Z で戻せます）")
                       .arg(deviceLabel(kind_)).arg(heightFor(kind_)));
 }

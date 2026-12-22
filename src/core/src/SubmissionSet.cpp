@@ -1,4 +1,5 @@
 #include "sbr/doc/SubmissionSet.h"
+#include "sbr/doc/ConstructionSet.h"
 
 #include "sbr/doc/AttachmentExemption.h"
 #include "sbr/doc/ColumnCheck.h"
@@ -45,7 +46,7 @@ const char* const kSubmissionCitation =
 
 bool framingSheetName(const std::string& name) { return framingSheetOf(name); }
 
-bool validDrawingSetPurpose(const std::string& purpose) { return purpose == "all" || purpose == "submit" || purpose == "keep"; }
+bool validDrawingSetPurpose(const std::string& purpose) { return purpose == "all" || purpose == "submit" || purpose == "keep" || purpose == kConstructionPurpose; }
 
 SpecificTimberReading specificTimberReading(const Document& document) {
   SpecificTimberReading r;
@@ -312,11 +313,11 @@ std::string unfinishedListNote(int count, const std::vector<std::string>& sheets
 }
 
 std::string drawingListTitle(const std::string& purpose) {
-  return purpose == "submit" ? "図面リスト（提出用）" : purpose == "keep" ? "図面リスト（保存用）" : "図面リスト";
+  return purpose == "submit" ? "図面リスト（提出用）" : purpose == "keep" ? "図面リスト（保存用）" : purpose == kConstructionPurpose ? "図面リスト（実施図）" : "図面リスト";
 }
 
 std::string coverPurposeWords(const std::string& purpose) {
-  return purpose == "submit" ? "図面一式（確認申請の提出用）" : purpose == "keep" ? "図面一式（保存用）" : "図面一式";
+  return purpose == "submit" ? "図面一式（確認申請の提出用）" : purpose == "keep" ? "図面一式（保存用）" : purpose == kConstructionPurpose ? "実施図" : "図面一式";
 }
 
 std::vector<std::vector<std::string>> framingSpecificationRows(const Document& document) {

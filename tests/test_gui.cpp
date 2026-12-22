@@ -2097,7 +2097,8 @@ void GuiPhase1::regionRowOpensTheOutlineAtTheRegion() {
       if (!dialog) return;
       auto* box = dialog->findChild<QComboBox*>(QStringLiteral("projectOutline_region"));
       if (!box) return dialog->reject();
-      focused = box->hasFocus() || QApplication::focusWidget() == box;
+      // The window system activates the dialog when it gets to it (a loaded machine: later than 50 ms): waited for.
+      focused = QTest::qWaitFor([&] { return box->hasFocus() || QApplication::focusWidget() == box; }, 5000);
       autoFirst = box->itemText(0) == QStringLiteral("地名地番から自動");
       box->setCurrentIndex(box->findData(QStringLiteral("jp-14100")));
       dialog->accept();

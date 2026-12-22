@@ -117,6 +117,8 @@
 #include "sbr/doc/LabelEdits.h"       // lane f6
 #include <mutex>                      // lane f6 (DrawingSetCache)
 #include "sbr/doc/SheetParts.h"       // lane hfinish
+#include "sbr/doc/CeilingPlan.h"  // lane ceiling1
+#include "sbr/doc/ConstructionSet.h"  // lane ceiling1
 #include "sbr/doc/SubmissionSet.h"    // lane submitset
 #include <type_traits>                // lane submitset
 #include "sbr/geom/Measure.h"
@@ -9287,6 +9289,7 @@ static std::string scaleKindOf(const draw::ViewSpec& v) {
          : v.columnJoints                      ? "column_joints"  // lane structdraw: before 耐力壁配置図 (it has a floor too)
          : !v.bracingFloor.empty()             ? "bracing"
          : v.insulation                        ? "insulation"
+         : v.framingPreset == kCeilingPlanPreset ? "ceiling"  // lane ceiling1
          : v.kind == draw::ViewKind::Plan && v.framingPreset.empty() ? "plan"
                                                                      : "";
 }
@@ -9330,6 +9333,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     return R::failure("the sheet is given from the whole set");
   };
   if (only && (spec.tablesWithPlan || spec.combineViews || spec.heightEvidence)) return giveUp();
+  const bool construction = spec.purpose == kConstructionPurpose;  // lane ceiling1 (ConstructionSet.h): its order is its own
+  if (only && construction) return giveUp();
   struct Planned {
     std::string name;
     std::optional<draw::ViewSpec> view;
@@ -9471,7 +9476,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   // does not point at the framing plans marked 保存のみ either (it goes to the application without them): the same sentences
   // as the application set's (withoutFramingSheets). The 保存のみ sheets keep theirs. The asides (S-6) stay: not the
   // application set.
-  const bool attachedPointOnly = given.purpose != "submit" && submission.timber().applies();
+  const bool attachedPointOnly = given.purpose != "submit" && given.purpose != kConstructionPurpose && submission.timber().applies();
   const auto pointsOnlyAttached = [&](auto& thing) {
     const auto each = [](std::vector<std::string>& list) {
       for (auto& n : list) n = withoutFramingSheets(n);
@@ -10276,7 +10281,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   if (memoStore && !only) memoStore->full = true;  // everything kept was asked for: what was not ages
   }  // lane perfdrawings2: planned
   // Lane submitset (SubmissionSet.h): the sheets not attached to the 確認申請 marked, and left out of the application set.
-  if (!validDrawingSetPurpose(spec.purpose)) return R::failure("出す範囲（purpose）は all・submit・keep のどれかです");
+  if (!validDrawingSetPurpose(spec.purpose)) return R::failure("出す範囲（purpose）は all・submit・keep・construction のどれかです");
   std::vector<std::string> leftOut;
   bool framingSheets = false;
   for (Planned& p : planned) {
@@ -10360,6 +10365,54 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     const std::string lawsName = laws.title;
     planned.insert(summary == planned.end() ? planned.end() : summary + 1, Planned{lawsName, std::nullopt, std::move(laws), {}});
   }
+  // Lane ceiling1 (ConstructionSet.h): the construction set: a 天井伏図 after each storey's floor plan, the sheets made for the
+  // application left out, the rest in the order of its disciplines, without the application's height limits.
+  std::vector<LeftOutSheet> notConstruction;
+  if (construction) {
+    std::vector<Planned> kept, tablesApart;
+    for (Planned& p : planned) {
+      p.keepOnly = false;
+      const ConstructionSheet sheet = constructionSheet(p.name);
+      const bool floorPlan = p.view && p.view->kind == draw::ViewKind::Plan && p.view->framingPreset.empty() && p.view->bracingFloor.empty() &&
+                             !p.view->insulation && !p.view->pilePlan && !p.view->mep && !p.view->columnJoints;
+      if (floorPlan) {
+        const std::string suffix = "平面図";
+        std::string storey = p.view->title;
+        if (const auto at = storey.rfind(suffix); at != std::string::npos) storey.erase(at);
+        while (!storey.empty() && storey.back() == ' ') storey.pop_back();
+        const std::string name = ceilingPlanTitle(storey);
+        Planned c{name, ceilingPlanSpec(document, *p.view, name), std::nullopt, {}};
+        c.beside = ceilingPlanTables(document, *c.view);
+        c.scaleKind = scaleKindOf(*c.view);
+        c.chosenScale = sheetScaleFor(chosenScales, c.scaleKind, name, spec.scale, &c.scaleGiven);
+        c.scale = c.chosenScale;
+        c.scaleGroup = "天井伏図";
+        kept.push_back(std::move(c));
+      }
+      if (!sheet.in) {
+        notConstruction.push_back({p.name, sheet.reason});
+        continue;
+      }
+      if (p.view) p.view->roadSlant.reset(), p.view->heightEnvelope.clear();
+      // A table beside a drawing of another discipline (the 機器表 by the 断熱範囲図) goes to its own discipline's sheets.
+      for (auto t = p.beside.begin(); t != p.beside.end();) {
+        const ConstructionSheet its = constructionSheet(t->title);
+        if (its.order / 1000 == sheet.order / 1000 && its.in) {
+          ++t;
+          continue;
+        }
+        if (its.in) tablesApart.push_back(Planned{t->title, std::nullopt, std::move(*t), {}});
+        else notConstruction.push_back({t->title, its.reason});
+        t = p.beside.erase(t);
+      }
+      kept.push_back(std::move(p));
+    }
+    for (Planned& t : tablesApart)
+      if (std::none_of(kept.begin(), kept.end(), [&](const Planned& q) { return q.name == t.name; })) kept.push_back(std::move(t));
+    std::stable_sort(kept.begin(), kept.end(),
+                     [](const Planned& a, const Planned& b) { return constructionSheet(a.name).order < constructionSheet(b.name).order; });
+    planned = std::move(kept);
+  }
   if (only && std::none_of(planned.begin(), planned.end(), [&](const Planned& p) { return p.name == only->name; })) return giveUp();
   {  // Lane perfdrawings3: the hidden lines of the drawings laid out below (as viewAt asks for them), on several cores.
     std::vector<draw::ViewSpec> toLay;
@@ -10368,6 +10421,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     draw::prepareHiddenLines(document, toLay);
   }
   DrawingSet out;
+  out.purpose = spec.purpose;  // lane ceiling1
   out.windAreas = windAreas;  // lane draw6
   std::vector<draw::Sheet> sheets;
   std::vector<std::string> names;
@@ -10717,7 +10771,9 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     }
   }
   // Numbers: the list is 01, the drawings 02, 03, ...
+  std::vector<std::string> ownNumbers;  // lane ceiling1: the construction set's sheets by discipline (from the third: 02)
   auto number = [&](std::size_t k) {
+    if (k >= 2 && k - 2 < ownNumbers.size()) return ownNumbers[k - 2];
     char text[16];
     std::snprintf(text, sizeof text, "%02zu", k);
     return spec.prefix + text;
@@ -10851,6 +10907,12 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       sheetOf[i] = n++;
     }
   }
+  if (construction) {
+    std::vector<std::string> firsts;
+    for (std::size_t i = 0; i < names.size(); ++i)
+      if (i == 0 || sheetOf[i] != sheetOf[i - 1]) firsts.push_back(names[i]);
+    ownNumbers = constructionNumbers(firsts, spec.prefix);
+  }
   if (only)  // a sheet that gives other sheets' numbers: of the whole set (those after it are not planned here)
     for (const Planned& q : planned) {
       if (q.name != only->name) continue;
@@ -10936,7 +10998,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         if (!viewSpec.insulation) viewSpec.hatchScale = p->scale;
       }
       // Plans: where the sections are cut, with their sheet numbers.
-      if (viewSpec.kind == draw::ViewKind::Plan) {
+      if (viewSpec.kind == draw::ViewKind::Plan && viewSpec.framingPreset != kCeilingPlanPreset) {  // lane ceiling1: the floor plans' marks
         for (const Cut& c : cuts)
           for (std::size_t k = 0; k < names.size(); ++k)
             if (names[k] == c.name) viewSpec.cutMarks.push_back({c.point, c.toward, c.label, number(sheetOf[k] + 2)});
@@ -11025,6 +11087,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   if (spec.combineViews || paired) {
     DrawingSet merged;
     merged.notes = out.notes;
+    merged.purpose = out.purpose;  // lane ceiling1
     merged.windAreas = out.windAreas;  // lane draw6
     std::size_t single = 0;
     std::vector<bool> singleTable;
@@ -11113,8 +11176,11 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   // Lane hfinish (docs/406 その 11 の 2): the purpose and the legend are on the cover now.
   list.notes = {"モデルから作った図面です。図面を変えた時は、もう一度書き出します。表紙（" + number(0) + "）に目的・凡例があります。"};
   // Lane smallfix7: 新3号・建築士の設計 (given): the documents not to attach (AttachmentExemption.cpp).
-  if (auto exempt = attachmentExemptionListNote(document, out.numbers, out.names); !exempt.empty()) list.notes.push_back(exempt);
+  if (construction)  // lane ceiling1: what the set is and what was left out, instead of the application's words
+    for (auto& n : constructionListNotes(notConstruction)) list.notes.push_back(std::move(n));
+  else if (auto exempt = attachmentExemptionListNote(document, out.numbers, out.names); !exempt.empty()) list.notes.push_back(exempt);
   if (out.unfinished > 0) list.notes.push_back(unfinishedListNote(out.unfinished, unfinishedShort));  // lane submitset (S-1)
+  if (!construction)
   for (auto& n : submission.listNotes(spec.purpose, spec.purpose == "submit" ? leftOut : keptOnly, framingSheets))
     list.notes.push_back(std::move(n));  // lane submitset
   draw::SheetSpec listSpec;

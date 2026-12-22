@@ -2550,7 +2550,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       }
       auto* note = new QLineEdit(QString::fromStdString(info.note));
       note->setObjectName(QStringLiteral("deviceNote"));
-      note->setToolTip(tr("凡例に出る注記（例：100φ・防火覆い付）。こんろ等は種別と発熱量"));
+      note->setToolTip(tr("凡例に出る注記（例：100φ・防火覆い付）。こんろ等は種別と発熱量、天井点検口は寸法（例：450×450）"));
       const auto changed = [this, id, x, y, z, angle, note, info] {
         const double deg = angle ? angle->value() : std::numeric_limits<double>::quiet_NaN();
         const double was = info.airflow ? std::atan2(info.airflow->Y(), info.airflow->X()) * 180.0 / 3.14159265358979323846 : deg;

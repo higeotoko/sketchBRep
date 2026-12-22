@@ -8,6 +8,7 @@
 //   over the grid's marks and dimensions, docs/lanes/gridframe.md), the marks are written as their symbols only
 //   (「B09」) and the symbols' sections and pitches are in a table beside the drawing.
 
+#include <array>
 #include <optional>
 #include <string>
 #include <vector>
@@ -47,6 +48,12 @@ bool memberMarksAsTable(std::optional<draw::View>& made, std::vector<draw::Table
 // The same on a view: the symbols' table (empty when there are no marks); the marks are left as their symbols.
 draw::Table memberMarkTable(draw::View& view);
 
+// Lane ceiling1: those holes ({x0, y0, x1, y1}, world), and whether a stair is in each.
+struct FloorHole {
+  std::array<double, 4> at{};
+  bool stair = false;
+};
+std::vector<FloorHole> floorHoles(const Document& document, const std::string& preset);
 // Lane drawlabels (docs/453 D-22): on a floor framing plan (first_floor / second_floor), each hole in the floor - the
 // frame's floor_openings of that storey, else (the 2階床伏図) the stairs' extent - crossed (×) and named at its middle
 // (「階段」 where a stair is in it, else 「吹抜」), as framing plans mark a hole; the crossing lines stop at the word.
