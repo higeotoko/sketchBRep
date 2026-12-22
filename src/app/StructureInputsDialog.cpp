@@ -224,7 +224,8 @@ void MainWindow::showStructureInputsDialog(int tab) {
     probe.sws = text;
     const doc::SwsStudy study = doc::swsStudyOf(probe);
     QString out = QString::fromStdString(study.text) + QStringLiteral("\n") + QString::fromStdString(study.formula);
-    if (study.sinkCount > 0) out += tr("\n自沈した層が %1 か所あります。沈下の検討が要ります（下の欄に記録するまで 未判定）。").arg(study.sinkCount);
+    if (study.sinkApplies > 0) out += tr("\n沈下の検討が要る自沈層が %1 か所あります（告示1113号 第2：基礎の底から 2 m 以内で 1 kN 以下、2 m を超え 5 m 以内で 500 N 以下）。下の欄に記録するまで 未判定です。").arg(study.sinkApplies);
+    else if (study.sinkCount > 0) out += tr("\n自沈した層が %1 か所ありますが、告示1113号 第2 の荷重・深さには当たりません。").arg(study.sinkCount);
     swsResult->setText(out);
     (void)this;
   };
@@ -273,7 +274,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
     form->addRow(tr("改良設計書"), impDesign);
     form->addRow(tr("凍結深度（mm）"), frost);
     form->addRow(tr("資料（報告書）"), groundSource);
-    form->addRow(note(tr("SWS（スクリューウエイト貫入試験）の表：報告書の表を貼ると、告示1113号 第2 の式で qa（長期許容応力度）を出します。")));
+    form->addRow(note(tr("SWS（スクリューウエイト貫入試験）の表：報告書の表を貼ると、告示1113号 第2 の式で qa を出します。上の長期許容応力度が空で、地盤改良が無い時は、この値を使います。")));
     form->addRow(tr("SWS の表（貼り付け）"), swsText);
     form->addRow(tr("基礎の底の深さ（mm）"), swsBase);
     form->addRow(tr("1 回の読みの長さ（cm）"), swsStep);
@@ -606,10 +607,11 @@ void MainWindow::showStructureInputsDialog(int tab) {
   // source; and the Young's modulus (never in the law's text) with its source.
   const nlohmann::json timberBefore = nlohmann::json::parse(doc::beamTimberReport(document));
   const nlohmann::json timberRoles = timberBefore.value("roles", nlohmann::json::array());
-  auto* timberTable = new QTableWidget(static_cast<int>(timberRoles.size()), 7);
+  auto* timberTable = new QTableWidget(static_cast<int>(timberRoles.size()), 8);
   timberTable->setObjectName(QStringLiteral("beamTimberTable"));
-  timberTable->setHorizontalHeaderLabels({tr("梁の役"), tr("木材の基準強度（告示第1452号の行を選ぶ）"), tr("自分の値 Fb N/mm²"), tr("自分の値 Fs N/mm²"),
-                                          tr("基準強度の出典（自分の値の時は必須）"), tr("ヤング係数 N/mm²（任意）"), tr("ヤング係数の出典")});
+  timberTable->setHorizontalHeaderLabels({tr("梁の役"), tr("木材の基準強度（告示第1452号・第1024号の行を選ぶ）"), tr("自分の値 Fb N/mm²"), tr("自分の値 Fs N/mm²"),
+                                          tr("基準強度の出典（自分の値の時は必須）"), tr("ヤング係数 N/mm²（任意）"), tr("ヤング係数の出典"),
+                                          tr("集成材のラミナの樹種（せん断 Fs）")});
   timberTable->horizontalHeader()->setStretchLastSection(true);
   for (int r = 0; r < static_cast<int>(timberRoles.size()); ++r) {
     const auto& p = timberRoles[static_cast<std::size_t>(r)];
@@ -622,9 +624,15 @@ void MainWindow::showStructureInputsDialog(int tab) {
     combo->addItem(p.value("role", std::string()) == "default" ? tr("未入力（決まっていません）") : tr("「ほかの梁（まとめて）」と同じ"), QString());
     for (const auto& row : timberBefore.value("table", nlohmann::json::array())) {
       const std::string grade = row.value("grade", std::string());
-      const std::string strength = row.value("strength_read", true)
-          ? "Fb " + QString::number(row.value("fb", 0.0), 'f', 1).toStdString() + "・Fs " + QString::number(row.value("fs", 0.0), 'f', 1).toStdString()
-          : std::string("Fb・Fs は自分の値（告示第1024号）");
+      // Lane wood2: 集成材 has Fb by its grade and Fs by the laminae's species (the last column); a 集成材 row that names no number of
+      // laminae has no strength: only listed when it is the one chosen (a plan saved before).
+      const bool read = row.value("strength_read", true);
+      const bool chosen = p.contains("choice") && p.at("choice").is_object() && p.at("choice").value("row", std::string()) == row.value("id", std::string());
+      if (!read && !chosen) continue;
+      const std::string strength = !read ? std::string("積層数が決まらない等級：Fb・Fs は自分の値")
+          : "Fb " + QString::number(row.value("fb", 0.0), 'f', 1).toStdString() +
+                (row.contains("fs") && row.at("fs").is_number() ? "・Fs " + QString::number(row.at("fs").get<double>(), 'f', 1).toStdString()
+                 : row.value("kind", std::string()) == "集成材" ? std::string("・Fs は右の樹種") : std::string("・Fs は自分の値"));
       const std::string young = row.contains("e_low") && row.at("e_low").is_number()
           ? "・E " + QString::number(row.at("e_low").get<double>(), 'f', 0).toStdString() + "（JAS 下限）" : std::string();
       combo->addItem(q(row.value("kind", std::string()) + " " + row.value("species", std::string()) + (grade.empty() ? "" : " " + grade) + "（" + strength + young + "）"),
@@ -635,13 +643,26 @@ void MainWindow::showStructureInputsDialog(int tab) {
     const std::string row = given ? p.at("choice").value("row", std::string()) : std::string();
     combo->setCurrentIndex(std::max(0, combo->findData(!given ? QString() : row.empty() ? QStringLiteral("custom") : q(row))));
     timberTable->setCellWidget(r, 1, combo);
-    const bool custom = given && p.at("choice").contains("fb");
-    timberTable->setItem(r, 2, new QTableWidgetItem(custom ? QString::number(p.at("choice").value("fb", 0.0), 'g', 10) : QString()));
+    const bool ownFb = given && p.at("choice").contains("fb"), custom = given && p.at("choice").contains("fs");
+    timberTable->setItem(r, 2, new QTableWidgetItem(ownFb ? QString::number(p.at("choice").value("fb", 0.0), 'g', 10) : QString()));
     timberTable->setItem(r, 3, new QTableWidgetItem(custom ? QString::number(p.at("choice").value("fs", 0.0), 'g', 10) : QString()));
     timberTable->setItem(r, 4, new QTableWidgetItem(custom ? q(p.at("choice").value("source", std::string())) : QString()));
     const bool young = given && p.at("choice").contains("e");
     timberTable->setItem(r, 5, new QTableWidgetItem(young ? QString::number(p.at("choice").value("e", 0.0), 'g', 10) : QString()));
     timberTable->setItem(r, 6, new QTableWidgetItem(young ? q(p.at("choice").value("e_source", std::string())) : QString()));
+    // Lane wood2: the laminae's species of a 集成材 (告示1024号 第三), each also with 幅はぎ未評価ラミナ (x 0.6).
+    auto* lamina = new QComboBox;
+    lamina->setObjectName(QStringLiteral("beamTimberLamina%1").arg(r));
+    lamina->addItem(tr("（集成材の時に選ぶ）"), QString());
+    for (const auto& l : doc::laminaSpecies()) {
+      const QString id = q(l.id), species = q(l.species);
+      lamina->addItem(tr("%1（Fs %2）").arg(species).arg(l.fs, 0, 'f', 1), id);
+      lamina->addItem(tr("%1、幅はぎ未評価ラミナを含む（Fs %2 × 0.6）").arg(species).arg(l.fs, 0, 'f', 1), id + QStringLiteral("|unrated"));
+    }
+    if (given && p.at("choice").contains("lamina"))
+      lamina->setCurrentIndex(std::max(0, lamina->findData(q(p.at("choice").value("lamina", std::string()) +
+                                                             (p.at("choice").value("edge_joint_unrated", false) ? "|unrated" : "")))));
+    timberTable->setCellWidget(r, 7, lamina);
   }
   {
     auto* page = new QWidget;
@@ -651,7 +672,9 @@ void MainWindow::showStructureInputsDialog(int tab) {
                            "いちばん上の「ほかの梁（まとめて）」に入れると、下で選んでいない役の梁にも使います。")));
     box->addWidget(timberTable, 1);
     box->addWidget(note(q(timberBefore.value("basis", std::string()))));
-    box->addWidget(note(tr("集成材など、表に無い材は「自分の値を入れる」で、曲げ Fb・せん断 Fs の基準強度と出典（告示の番号・材の規格）を入れます。"
+    box->addWidget(note(tr("集成材は、等級の行とラミナの樹種（いちばん右）を選びます。曲げには、梁せいに応じた寸法調整係数を自動で乗じます。"
+                           "単板積層材（LVL）は、等級の行を選び、せん断 Fs の値と出典を入れます。"
+                           "表に無い材は「自分の値を入れる」で、曲げ Fb・せん断 Fs の基準強度と出典（告示の番号・材の規格）を入れます。"
                            "ヤング係数は令・告示第1452号に値が無いので、材の規格や設計の規準の値を出典つきで入れます。"
                            "入れない時は、たわみの検証が要る梁（梁せい÷支えの間 が 1/12 以下）のたわみを未評価にします。")));
     tabs->addTab(page, tr("梁の材"));
@@ -919,7 +942,11 @@ void MainWindow::showStructureInputsDialog(int tab) {
           if (c.fs < 0) c.fs = 0;
         } else {
           c.row = chosen;
-          if (const auto* picked = doc::timberStrengthRow(chosen); picked && picked->fb <= 0) {  // lane wood1: 集成材 has E only; Fb / Fs are the person's
+          const QString lamina = qobject_cast<QComboBox*>(timberTable->cellWidget(r, 7))->currentData().toString();
+          c.lamina = lamina.section(QLatin1Char('|'), 0, 0).toStdString();
+          c.edgeJointUnrated = lamina.endsWith(QStringLiteral("|unrated"));
+          // Lane wood1・wood2: a row without its own Fs (集成材・LVL) takes the person's beside it.
+          if (const auto* picked = doc::timberStrengthRow(chosen); picked && picked->fs <= 0) {
             c.fb = value(r, 2, "Fb");
             c.fs = value(r, 3, "Fs");
             c.source = cell(timberTable, r, 4);

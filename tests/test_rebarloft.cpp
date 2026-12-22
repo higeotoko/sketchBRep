@@ -102,7 +102,7 @@ TEST_F(Rebar, MatRebarOfTheExampleIsWithinTheNoticeAndShownEverywhere) {
   EXPECT_EQ(results()["配筋"], "未入力");
   ASSERT_NE(stage8("配筋（告示1347号"), nullptr);
   EXPECT_EQ(stage8("配筋（告示1347号")->state, "未入力");
-  // The example's bars (熊本県の作成例・審査マニュアル): within 第3項五号イ・ロ・ハ.
+  // The example's bars (熊本県の作成例・審査マニュアル): within 第3項五号・六号・七号.
   std::string plan;
   for (const auto& o : m.document().objects())
     if (o.attributes.count("foundation_plan")) plan = o.id;

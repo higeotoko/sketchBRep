@@ -66,7 +66,7 @@ TEST(ColumnBuckling, FcOfTheNotice1452Rows) {
   EXPECT_DOUBLE_EQ(timberStrengthRow("machine/sugi/E70")->fc, 23.4);
   EXPECT_DOUBLE_EQ(timberStrengthRow("machine/hinoki/E150")->fc, 44.4);
   for (const auto& r : timberStrengthRows())
-    if (r.kind != "集成材") EXPECT_GT(r.fc, 0.0) << r.id;  // lane wood1: 集成材 rows carry E only (告示1024号 not read)
+    if (r.kind != "集成材") EXPECT_GT(r.fc, 0.0) << r.id;  // (集成材: 告示1024号, not a column's row)
 }
 
 TEST(ColumnBuckling, RowFromTheStructuralMaterials) {

@@ -74,6 +74,7 @@ add_executable(sbr_core_tests
   test_beams2.cpp  # docs/lanes/beams2.md (every 横架材 checked)
   test_ground1.cpp  # docs/lanes/ground1.md (SWS table, qa, self-settling layers, improvement)
   test_wood1.cpp  # docs/lanes/wood1.md (JAS E of grades, glulam rows)
+  test_wood2.cpp  # docs/lanes/wood2.md (告示1024 集成材・LVL, 告示1113 qa・自沈層, 告示1347 の号)
   test_found2.cpp  # docs/lanes/found2.md (人通口の手引きとの照合・独立基礎の接地圧)
   test_beams3.cpp  # docs/lanes/beams3.md (横架材の検討表・母屋の支え)
   test_calls1.cpp  # docs/lanes/calls1.md (lists in one call)

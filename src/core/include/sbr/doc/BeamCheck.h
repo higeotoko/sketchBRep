@@ -38,7 +38,20 @@ struct TimberStrengthRow {
   std::string eSource;  // which standard, article / table, and what the number is
   // false: a row whose text could not be read in the primary source (kept out of the judgement).
   bool verified = true;
+  // Lane wood2 (docs/lanes/wood2.md): 集成材・単板積層材 by 平成13年国土交通省告示第1024号 第三 第二号イ, "" for the rows of 告示1452号.
+  std::string source;    // notice, table, page and URL the strength was read from
+  double ft = 0.0;       // 引張りの基準強度 (shown, not used by the check)
+  double fbOther = 0.0;  // 集成材: Fb 幅方向; LVL: Fb 縦使い (fb is then 平使い, the lower of the two)
+  int sizeTable = 0;     // fb is multiplied by glulamSizeFactor(sizeTable, the depth): 19 異等級構成, 28 同一等級構成, 0 none
 };
+// 寸法調整係数 of 集成材の日本農林規格 (JAS 1152:2026) 表19 / 表28, by the depth in the laminating direction (mm). 1 for table 0.
+double glulamSizeFactor(int table, double depthMm);
+// 告示1024号 第三 の「集成材のせん断の基準強度」: by the laminae's species. fs: 積層方向 (a beam laid flat-laminated), fsWidth: 幅方向.
+struct LaminaSpecies {
+  std::string id, species;
+  double fs = 0.0, fsWidth = 0.0;
+};
+const std::vector<LaminaSpecies>& laminaSpecies();
 // 平成12年建設省告示第1452号 第一号 (目視等級区分)・第二号 (機械等級区分)・第五号 (無等級材): Fb and Fs.
 const std::vector<TimberStrengthRow>& timberStrengthRows();
 const TimberStrengthRow* timberStrengthRow(const std::string& id);
@@ -52,6 +65,8 @@ struct BeamTimberChoice {
   std::string source;      // required with fb / fs
   double e = -1.0;         // ヤング係数 N/mm2 (optional: without it the たわみ is not worked out)
   std::string eSource;     // required with e
+  std::string lamina;      // lane wood2: a LaminaSpecies id, for a 集成材 row's Fs
+  bool edgeJointUnrated = false;  // せん断面に幅はぎ未評価ラミナを含む: Fs x 0.6 (the notice's ただし書)
 };
 // The roles a choice may be given for ("default": every role not given).
 const std::vector<std::string>& beamTimberRoles();

@@ -881,7 +881,7 @@ void autoPassages(const Document& d, Sources& plan, const std::vector<gp_Pnt>& l
   const double width=plan.passages.empty()?600.0:plan.passages.front().width, height=plan.passages.empty()?330.0:plan.passages.front().height;
   // Lane ownerans1 (the owner's answer 2026-12-16: 人通口「必要なら入れて」): an added passage is reinforced as the ones
   // given by hand are: the first given one's reinforcement, else the default below. 告示1347号 第一 has no value for a
-  // 人通口 (第3項五号ニ asks bars of 9 mm or more only round a 換気口): the default is the usual practice's
+  // 人通口 (第3項八号 asks bars of 9 mm or more only round a 換気口): the default is the usual practice's
   // (慣行の目安: 横筋 D13 を開口の上下に、両側へ 550 延ばす、斜め筋 D10 定着 400), the designer's to change.
   json reinforcement={{"bar","D13"},{"extend",550},{"diagonal","D10"},{"anchorage",400}};
   std::string reinforcementFrom="default";

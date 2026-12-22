@@ -183,7 +183,7 @@ ColumnSizeRoute columnSizeRouteOf(const Document& document) {
   if (c.contains("fc_n_mm2") && c.at("fc_n_mm2").is_number() && c.at("fc_n_mm2").get<double>() > 0) {
     out.fcNmm2 = c.at("fc_n_mm2").get<double>();
     out.fcSource = c.value("fc_source", std::string());
-  } else if (const auto* row = timberStrengthRow(c.value("fc_row", std::string())); row && row->fc > 0) {
+  } else if (const auto* row = timberStrengthRow(c.value("fc_row", std::string())); row && row->fc > 0 && row->source.empty()) {  // lane wood2: 告示1452号's rows only
     out.fcRow = row->id;
     out.fcNmm2 = row->fc;
     std::snprintf(text, sizeof text, "%.1f", row->fc);

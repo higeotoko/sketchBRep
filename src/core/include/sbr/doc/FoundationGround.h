@@ -52,7 +52,8 @@ struct SwsStudy {
   std::optional<double> nswMean, qa;
   std::string formula, text;
   std::string rowsUsed = "[]", sinkLayers = "[]";  // JSON texts
-  std::size_t rowsUsedCount = 0, sinkCount = 0;
+  std::size_t rowsUsedCount = 0, sinkCount = 0;  // sinkCount: every layer that sank
+  std::size_t sinkApplies = 0;                   // lane wood2: those the notice's ただし書 names (or whose load / depth is not known)
   std::string settlementStatus = "none";  // none | needed | recorded
   std::string settlementText;
 };
