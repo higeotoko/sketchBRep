@@ -259,6 +259,20 @@ void mark(draw::View& view, const Cell& cell, const std::string& code, double sc
     }
     return;
   }
+  // Lane readfix (見直し 8): a narrow tall part has them on one line up its height (a leader took 「1-4」 into the part beside
+  // it, read as that part's).
+  if (x1 - x0 >= 3.1 * scale && y1 - y0 >= (width(words) + 1.5) * scale) {
+    draw::Item label;
+    label.kind = draw::Item::Kind::Text;
+    label.pen = draw::Pen::Text;
+    label.points = {gp_Pnt2d((x0 + x1) / 2, (y0 + y1) / 2)};
+    label.text = words;
+    label.height = 2.5;
+    label.angle = M_PI / 2;
+    label.hAlign = label.vAlign = 1;
+    view.items.push_back(std::move(label));
+    return;
+  }
   view.bracingMarks.push_back(m);
 }
 

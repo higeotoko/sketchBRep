@@ -465,7 +465,7 @@ draw::Table otherLawsTable(const Document& document) {
     t.rows.push_back({other ? r.note : r.item.name, shown.text(), shortBasis.at(r.item.key),
                       r.item.standardRelated ? "建築基準関係規定（令第9条" + r.item.item9 + "）" : "その他"});
   }
-  t.notes = {"状態は設計者の記録です（要否と許可の有無は、アプリでは判定していません）。建築基準関係規定は建築基準法施行令 第9条の規定。"};
+  t.notes = {"状態は設計者の記録です（要否と許可の有無を、この表では判定していません）。建築基準関係規定は建築基準法施行令 第9条の規定。"};
   return t;
 }
 

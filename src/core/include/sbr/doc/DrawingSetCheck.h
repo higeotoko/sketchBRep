@@ -54,6 +54,8 @@ struct DrawingSetFinding {
 //                                     gives (lane draw6, 区切りの点検 C-1: 見付面積の入力と図の区画が違う)
 //   pipe_material_differs   (warning) the 仕様表's 給水・給湯管 / 排水管 (構造の仕様) naming other materials than the
 //                                     配管設備の使用材料表 (lane tablefix 8: two inputs for one thing)
+//   sheet_reference_missing (warning) a sheet that points at another by its name (「…」に書きました, a table's 詳しくは, a
+//                                     構造詳細図（…）) when no sheet of the set has that name (lane readfix, 例題H の紙の見直し 2)
 // statement_missing also tells the elevations that mark the 外壁 in the 延焼のおそれのある部分 without the 軒裏 over it
 // (模擬審査 S-5; a warning when written 未入力).
 std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document, const DrawingSet& set);

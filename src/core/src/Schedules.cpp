@@ -2514,7 +2514,7 @@ draw::Table equipmentTable(const Document& document) {
       else if (!k->habitable) others += (others.empty() ? "" : "・") + r.name;
     }
     if (!others.empty()) spec.push_back("　非居室（室の種類から）：" + others);
-    if (unknown > 0) spec.push_back("　室の種類が決まらない室 " + std::to_string(unknown) + "（プロパティの「室の種類」で選びます）");
+    if (unknown > 0) spec.push_back("　室の種類が決まらない室 " + std::to_string(unknown));
   }
   if (has("hot_water")) {
     if (region == 0) {
@@ -7046,7 +7046,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
                            "（区分ごとに、延べ面積に割合を掛けた面積まで）。根拠：施行令 第 2 条 第 1 項 第 4 号ただし書・第 3 項、建築基準法 第 52 条 第 6 項 "
                            "第 1 号・第 2 号、施行令 第 135 条の 16、e-Gov 法令検索で 2026-11-17 に読んだ版（令：令和 8 年 11 月 1 日施行、法：令和 8 年 5 月 27 日施行）。");
   if (out.ratioParts.empty()) {
-    out.legalNotes.push_back("容積率の区分を付けた室が無いので、容積率の算定の延べ面積は延べ面積と同じ（車庫・備蓄倉庫・昇降路・共用廊下などがあれば、室のプロパティで区分を付けます）。");
+    out.legalNotes.push_back("容積率の区分を付けた室が無いので、容積率の算定の延べ面積は延べ面積と同じ（車庫・備蓄倉庫・昇降路・共用廊下などの区分を付けた室があれば、分けて算定します）。");
   } else {
     for (const AreaTable::RatioPart& part : out.ratioParts) {
       std::string line = "容積率の算定で入れない部分：" + part.label + " " + std::to_string(part.rooms) + " 室 " + number(part.area / 1e6, 2) + " ㎡";
@@ -7425,8 +7425,15 @@ std::vector<FireRoomRow> fireRoomVentilation(const Document& document) {
       continue;
     }
     row.requiredM3h = n * kq;
+    // Lane readfix (見直し 8): K·Q with as many figures as make the product come out as written (「30 × 8.00 = 239.9」 did
+    // not): two when they do.
+    const auto factorShown = [](double factor, int times, double product) {
+      for (int places = 2; places < 5; ++places)
+        if (const std::string shown = number(factor, places); number(std::stod(shown) * times, 1) == number(product, 1)) return shown;
+      return number(factor, 5);
+    };
     row.effectiveM3h = effective;
-    std::string formula = "必要換気量 V = N·K·Q = " + std::to_string(n) + " × " + number(kq, 2) + " = " + number(row.requiredM3h, 1) +
+    std::string formula = "必要換気量 V = N·K·Q = " + std::to_string(n) + " × " + factorShown(kq, n, row.requiredM3h) + " = " + number(row.requiredM3h, 1) +
                           " m³/h（告示第1826号 第三）";
     if (missing || flowMissing) {
       row.state = "入力不足";
@@ -7590,11 +7597,45 @@ std::vector<VentilationPathRow> ventilationPaths(const Document& document) {
   return out;
 }
 
+namespace {
+// Lane readfix (例題H の紙の見直し 7): where a line stands by the grid's names (「Y2」, 「Y2+455」 off it), as the framing plans
+// say it: the coordinates of the model (「X -0〜7280」) are on no drawing. By mm when there is no grid square to the model.
+struct GridNames {
+  std::vector<std::pair<double, std::string>> x, y;  // where (world mm), the name
+};
+GridNames gridNamesOf(const Document& document) {
+  GridNames out;
+  for (const Object& o : document.objects()) {
+    const auto* node = std::get_if<GroupNode>(&o.recipe.base);
+    if (!node || !node->grid || !document.isVisible(o.id)) continue;
+    const gp_Trsf w = document.worldTransform(o);
+    if (gp_Vec(1, 0, 0).Transformed(w).Magnitude() < 1e-9 || std::abs(gp_Dir(1, 0, 0).Transformed(w).X() - 1.0) > 1e-9) continue;
+    for (const GridAxis& a : node->grid->x) out.x.push_back({gp_Pnt(a.offset, 0, 0).Transformed(w).X(), a.name});
+    for (const GridAxis& a : node->grid->y) out.y.push_back({gp_Pnt(0, a.offset, 0).Transformed(w).Y(), a.name});
+    break;  // the first grid, as the plans' names
+  }
+  return out;
+}
+std::string placeByGrid(const std::vector<std::pair<double, std::string>>& axes, double at) {
+  const long mm = std::lround(at);  // (never 「-0」)
+  if (axes.empty()) return std::to_string(mm);
+  const auto nearest = std::min_element(axes.begin(), axes.end(), [&](const auto& a, const auto& b) { return std::abs(a.first - at) < std::abs(b.first - at); });
+  const long off = std::lround(at - nearest->first);
+  if (std::labs(off) <= 1) return nearest->second;
+  return nearest->second + (off > 0 ? "+" : "−") + std::to_string(std::labs(off));
+}
+}  // namespace
+
 // Lane beams3: 横架材の検討表: a row per 横架材 from allBeamChecks (the same values as check_beams), by storey and kind.
-draw::Table beamReviewTable(const Document& document) {
+// Lane readfix (見直し 5): `missingFirst`: the set's sheets: the rows without a value (未評価: no load to reckon with) that share
+// their storey, kind, section and missing inputs are one row with every beam's place, after the rows with values; and
+// the missing inputs are a table of their own, before it: those the most beams wait for first. The values are the same.
+draw::Table beamReviewTable(const Document& document, draw::Table* missingFirst = nullptr) {
   draw::Table t;
   t.title = "横架材の検討表";
-  t.headers = {"階", "種類", "位置 (mm)", "断面 (mm)", "最大の支えの間 (mm)", "荷重 (kN)", "曲げ 応力/許容", "せん断 応力/許容", "たわみ", "判定", "理由・直し方"};
+  t.headers = {"階", "種類", "位置", "断面 (mm)", "最大の支えの間 (mm)", "荷重 (kN)", "曲げ 応力/許容", "せん断 応力/許容", "たわみ", "判定", "理由・直し方"};
+  t.keyColumns = 3;  // lane readfix: 階・種類・位置 name the beam
+  const GridNames grid = gridNamesOf(document);
   const nlohmann::json all = nlohmann::json::parse(allBeamChecks(document), nullptr, false);
   if (!all.is_object()) return t;
   const nlohmann::json beams = all.value("beams", nlohmann::json::array());
@@ -7609,7 +7650,7 @@ draw::Table beamReviewTable(const Document& document) {
   // short (the distinct parts once, numbered as the table's notes), so that the table stays on its sheet; the notes say
   // each missing part once, with where to give it (owner 2026-12-21: no 読み替え, so these reasons are the common case).
   std::vector<std::string> missingParts;
-  const auto shortReason = [&](const std::string& reason) {
+  const auto partsOf = [](const std::string& reason) {
     std::vector<std::string> parts;
     for (std::size_t from = 0;;) {
       const std::size_t at = reason.find("／", from);
@@ -7618,21 +7659,49 @@ draw::Table beamReviewTable(const Document& document) {
       if (at == std::string::npos) break;
       from = at + std::string("／").size();
     }
-    if (parts.size() <= 1 && reason.size() <= 90) return reason;
+    return parts;
+  };
+  std::map<std::string, std::map<std::string, int>> waiting;  // missing input -> the beams that wait for it, by storey and kind
+  if (missingFirst) {
+    std::map<std::string, int> beamsOf;
+    for (const nlohmann::json* b : order)
+      if (b->value("status", std::string()) == "not_evaluated")
+        for (const std::string& part : partsOf(b->value("reason", std::string()))) {
+          if (std::find(missingParts.begin(), missingParts.end(), part) == missingParts.end()) missingParts.push_back(part);
+          ++beamsOf[part];
+          ++waiting[part][b->value("storey", std::string()) + " " + b->value("name", std::string())];
+        }
+    std::stable_sort(missingParts.begin(), missingParts.end(), [&](const auto& a, const auto& b) { return beamsOf[a] > beamsOf[b]; });
+  }
+  const auto shortReason = [&](const std::string& reason) {
+    const std::vector<std::string> parts = partsOf(reason);
+    if (!missingFirst && parts.size() <= 1 && reason.size() <= 90) return reason;
+    if (parts.empty()) return reason;
     std::string cell = "足りない入力：";
-    for (std::size_t i = 0; i < parts.size(); ++i) {
-      auto it = std::find(missingParts.begin(), missingParts.end(), parts[i]);
-      if (it == missingParts.end()) it = missingParts.insert(missingParts.end(), parts[i]);
-      cell += (i ? "・" : "") + std::string("※") + std::to_string(it - missingParts.begin() + 1);
+    std::vector<std::size_t> marks;
+    for (const std::string& part : parts) {
+      auto it = std::find(missingParts.begin(), missingParts.end(), part);
+      if (it == missingParts.end()) it = missingParts.insert(missingParts.end(), part);
+      marks.push_back(static_cast<std::size_t>(it - missingParts.begin()) + 1);
     }
+    if (missingFirst) std::sort(marks.begin(), marks.end());  // the same inputs in another order are the same reason
+    for (std::size_t i = 0; i < marks.size(); ++i) cell += (i ? "・" : "") + std::string("※") + std::to_string(marks[i]);
     return cell;
   };
+  struct Same {  // the beams of one grouped row: their lines by where they run from and to
+    std::string storey, kind, section, why;
+    int count = 0;
+    std::vector<std::pair<std::string, std::vector<std::string>>> lines;
+  };
+  std::vector<Same> groups;
   for (const nlohmann::json* bp : order) {
     const nlohmann::json& b = *bp;
     const std::string status = b.value("status", std::string());
     const nlohmann::json sec = b.value("section", nlohmann::json::object());
-    const std::string at = std::string(b.value("axis", std::string("x")) == "x" ? "Y " : "X ") + number(b.value("line_mm", 0.0), 0) + "（" +
-                           (b.value("axis", std::string("x")) == "x" ? "X " : "Y ") + number(b.value("start_mm", 0.0), 0) + "〜" + number(b.value("end_mm", 0.0), 0) + "）";
+    const bool alongX = b.value("axis", std::string("x")) == "x";
+    const auto place = [&](bool x, const char* key) { return (grid.x.empty() ? std::string(x ? "X " : "Y ") : std::string()) + placeByGrid(x ? grid.x : grid.y, b.value(key, 0.0)); };
+    const std::string on = place(!alongX, "line_mm"), run = "（" + place(alongX, "start_mm") + "〜" + place(alongX, "end_mm") + "）";
+    const std::string at = on + run;
     std::string span, load, bend, shear, sag, why;
     if (b.contains("worst_span") && b.at("worst_span").is_object()) {
       const nlohmann::json w = b.at("worst_span");
@@ -7646,11 +7715,49 @@ draw::Table beamReviewTable(const Document& document) {
     }
     if (status == "over") why = b.value("fix", std::string());
     else if (status == "not_evaluated") why = shortReason(b.value("reason", std::string()));
-    t.rows.push_back({b.value("storey", std::string()), b.value("name", std::string()), at, number(sec.value("width_mm", 0.0), 0) + "×" + number(sec.value("depth_mm", 0.0), 0),
+    const std::string section = number(sec.value("width_mm", 0.0), 0) + "×" + number(sec.value("depth_mm", 0.0), 0);
+    if (missingFirst && status == "not_evaluated" && span.empty()) {
+      const std::string storey = b.value("storey", std::string()), kind = b.value("name", std::string());
+      auto same = std::find_if(groups.begin(), groups.end(), [&](const Same& g) { return g.storey == storey && g.kind == kind && g.section == section && g.why == why; });
+      if (same == groups.end()) same = groups.insert(groups.end(), Same{storey, kind, section, why, 0, {}});
+      ++same->count;
+      auto line = std::find_if(same->lines.begin(), same->lines.end(), [&](const auto& l) { return l.first == run; });
+      if (line == same->lines.end()) line = same->lines.insert(same->lines.end(), {run, {}});
+      line->second.push_back(on);
+      continue;
+    }
+    t.rows.push_back({b.value("storey", std::string()), b.value("name", std::string()), at, section,
                       span, load, bend, shear, sag, status == "within" ? "内" : status == "over" ? "超える" : "未評価", why});
   }
+  for (const Same& g : groups) {
+    std::string places;
+    for (const auto& [run, lines] : g.lines) {
+      places += places.empty() ? "" : "、";
+      for (std::size_t k = 0; k < lines.size(); ++k) places += (k ? "・" : "") + lines[k];
+      places += run;
+    }
+    t.rows.push_back({g.storey, g.kind + (g.count > 1 ? " " + std::to_string(g.count) + " 本" : ""), places, g.section, "", "", "", "", "", "未評価", g.why});
+  }
   t.notes.push_back(all.value("notice", std::string()));
-  for (std::size_t i = 0; i < missingParts.size(); ++i)
+  if (missingFirst && !missingParts.empty()) {
+    draw::Table& m = *missingFirst;
+    m.title = t.title + "（足りない入力）";
+    m.headers = {"番号", "足りない入力", "入れる所", "これを待つ横架材"};
+    for (std::size_t i = 0; i < missingParts.size(); ++i) {
+      const std::string& part = missingParts[i];
+      const std::string where = part.find("載る柱・梁の荷重") != std::string::npos ? "上に載る梁の行が埋まると出ます"
+                                : part.find("ヤング係数") != std::string::npos    ? "構造・材料の入力 › 梁の材"
+                                : part.find("令第84条") != std::string::npos      ? "構造・材料の入力 › 荷重 で行を選ぶか、値と出典を入れます"
+                                                                                  : "—";
+      std::string beamsWaiting;
+      int count = 0;
+      for (const auto& [kind, n] : waiting[part]) beamsWaiting += (beamsWaiting.empty() ? "" : "・") + kind + " " + std::to_string(n), count += n;
+      m.rows.push_back({"※" + std::to_string(i + 1), part, where, std::to_string(count) + " 本（" + beamsWaiting + "）"});
+    }
+    m.notes = {"待つ横架材の多い順です。入れると「" + t.title + "」の「未評価」の行が計算されます（一つの横架材が二つ以上を待つことがあります）。"};
+    t.notes.push_back("値の無い「未評価」の横架材は、階・種類・断面・足りない入力が同じものを一行にまとめました。※の中身は「" + m.title + "」にあります。");
+  }
+  for (std::size_t i = 0; !missingFirst && i < missingParts.size(); ++i)
     t.notes.push_back("※" + std::to_string(i + 1) + " " + missingParts[i] + "（構造・材料の入力 › 荷重 で行を選ぶか、値と出典を入れます）");
   for (const auto& a : all.value("assumptions", nlohmann::json::array())) t.notes.push_back(a.get<std::string>());
   t.notes.push_back(all.value("basis", std::string()));
@@ -7744,7 +7851,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
       }
     }
     if (anyPut)
-      t.notes.push_back("付けた金物：柱の端ごとに入れた接合方法の記号（プロパティの「柱頭・柱脚の金物」、AI の set_column_joints）。"
+      t.notes.push_back("付けた金物：柱の端ごとに入れた接合方法の記号。"
                         "照合：要る接合方法（N値）より低い端は NG、入れていない端は未評価。");
     t.notes.push_back(n.value("basis", std::string()));
     t.notes.push_back(n.value("table_basis", std::string()));
@@ -7793,10 +7900,10 @@ draw::Table scheduleTableMade(const Document& document, int which) {
       t.rows.push_back({r.level, r.name, r.habitable ? "居室" : "", std::to_string(r.supply), std::to_string(r.exhaust),
                         r.path.empty() ? "なし" : path, required, unit, note.empty() ? "経路あり" : "要確認：" + note});
     }
-    t.notes = {"平面図に置いた給気口・換気扇・レンジフード・アンダーカット等（建築のツールバーの「機器」で置いた物）から読んだ経路です。室は壁芯の輪郭で、その階の床から上の階の床まで。",
+    t.notes = {"平面図に置いた給気口・換気扇・レンジフード・アンダーカット等から読んだ経路です。室は壁芯の輪郭で、その階の床から上の階の床まで。",
                "アンダーカット等は、その向きの手前の室から先の室への空気の道として数えています。",
                "必要換気量は居室の 換気回数（住宅等の居室 0.5、その他 0.3）×床面積×天井高（施行令 第 20 条の 8、e-Gov 2026-11-21 確認）。"
-               "換気設備と有効換気量は室に入れた値（室のプロパティの「換気設備」「機械換気の量」）。同じ名前の室は 1 台として合計で比べます。"
+               "換気設備と有効換気量は室に入れた値。同じ名前の室は 1 台として合計で比べます。"
                "給排気の経路の圧力損失、機器の資料は見ていません。"};
     return t;
   }
@@ -8430,7 +8537,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
       t.rows.push_back({key.second, roof ? "屋根" : "床", std::to_string(at.count), thickness,
                         pitch.empty() ? "" : pitch + " 寸", roof ? value(2, 0) : "", roof ? value(3, 0) : "", note});
     }
-    t.notes = {"床（スラブ）・屋根に付けた種類名ごとです。寸法は mm。同じ種類名の物は「同じ種類の…にする」でそろえられます。"};
+    t.notes = {"床（スラブ）・屋根に付けた種類名ごとです。寸法は mm。数は同じ種類名の物の数です。"};
     if (anyRegistered) t.notes.push_back("登録した種類は、その種類名を付けた床・屋根がその値になります。");
     if (fittings > 0) t.notes.push_back("建具の種類（登録 " + std::to_string(fittings) + "）はこの表に入れていません。使っている建具は建具表にあります。");
     // The build-ups of floor types with layers (docs/151), top to bottom.
@@ -8591,7 +8698,7 @@ draw::View vicinityView(const Document& document, const VicinityMap& map, const 
     note.hAlign = 1;
     note.vAlign = 1;
     note.points = {gp_Pnt2d((x0 + x1) / 2, y0 + 13 * scale)};
-    note.text = "地図は、画面の「図面一式を書き出す」で";
+    note.text = "地図は、図面一式を書き出す時に";
     view.items.push_back(note);
     note.points = {gp_Pnt2d((x0 + x1) / 2, y0 + 9 * scale)};
     note.text = "国土地理院の地図タイルから入ります";
@@ -9500,6 +9607,12 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     // docs/lanes/energy1.md: the envelope's input tables go in the set when the route is 性能基準 (the web programs' inputs).
     if ((which == 17 || which == 18 || which == 19) && envelopeRoute(document) != "performance") continue;  // 19: energy2b
     draw::Table table = scheduleTable(document, which);
+    if (which == 20 && tableHasContent(table, which)) {  // lane readfix: its missing inputs first, its rows of one reason as one
+      draw::Table missing;
+      table = beamReviewTable(document, &missing);
+      structureTableAsReference(table, structureRoute(document));
+      if (!missing.rows.empty() && !spec.tablesWithPlan) planned.push_back({missing.title, std::nullopt, std::move(missing), {}});
+    }
     // docs/lanes/sheetnotes.md: 外部仕上表 after the 仕上げ表, 必要換気量の計算（全体）after the ventilation paths, the 仕様基準
     // checklist after the 省エネ仕様の表, the 見付面積算定図 after the 壁量計算表 (each when the model has what it needs).
     const auto sheetNotesAfter = [&] {
@@ -10141,6 +10254,45 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   // drawing, lane drawmarks MK-3), so the 部材符号表 that do not fit beside their drawings go into one table of the
   // whole set, after the last drawing that has one, not each on a sheet of its own (例題G: 16 sheets of a few rows).
   const std::string kAllMarks = "部材符号表";
+  // Lane readfix (見直し 2): a sheet pointed at by its name is given with its 図番: the room for it kept in this first
+  // layout, the number put in the second (sheetNumbersIn), when the sheets are numbered.
+  const std::string kSheetNumberRoom = "（図番0000）";
+  {
+    std::vector<std::string> sheetNames;
+    for (const Planned& q : planned)
+      if (!q.name.empty()) sheetNames.push_back(q.name);
+    std::sort(sheetNames.begin(), sheetNames.end(), [](const std::string& a, const std::string& b) { return a.size() > b.size(); });
+    const std::string dot = "・";
+    const auto pointed = [&](const std::string& cell) {
+      std::string out;
+      for (std::size_t at = 0; at < cell.size();) {
+        const auto name = std::find_if(sheetNames.begin(), sheetNames.end(), [&](const std::string& n) {
+          return cell.compare(at, n.size(), n) == 0 && (at + n.size() == cell.size() || cell.compare(at + n.size(), dot.size(), dot) == 0);
+        });
+        if (name != sheetNames.end()) {
+          out += *name + kSheetNumberRoom;
+          at += name->size();
+        } else {
+          const std::size_t next = cell.find(dot, at);
+          if (next == std::string::npos) return out + cell.substr(at);
+          out += cell.substr(at, next - at);
+          at = next;
+        }
+        if (at < cell.size()) out += dot, at += dot.size();
+      }
+      return out;
+    };
+    const auto pointAll = [&](draw::Table& t) {
+      const auto column = static_cast<std::size_t>(std::find(t.headers.begin(), t.headers.end(), "詳しくは") - t.headers.begin());
+      if (column == t.headers.size()) return;
+      for (auto& row : t.rows)
+        if (column < row.size()) row[column] = pointed(row[column]);
+    };
+    for (Planned& q : planned) {
+      if (q.table) pointAll(*q.table);
+      for (draw::Table& t : q.beside) pointAll(t);
+    }
+  }
   {
     std::size_t last = planned.size();
     for (std::size_t k = 0; k < planned.size(); ++k)
@@ -10196,6 +10348,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         }
         planned.erase(planned.begin() + static_cast<std::ptrdiff_t>(pi));
         planned.insert(planned.begin() + static_cast<std::ptrdiff_t>(pi), split.begin(), split.end());
+      } else if (pages.size() == 1) {
+        planned[pi].table = std::move(pages.front());  // lane readfix: on one sheet with its long cells in lines
       }
     }
     Planned p = planned[pi];  // lane draftfix: its road slant may be put apart below
@@ -10251,14 +10405,22 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
               }
               for (const std::string& n : t.notes)
                 if (std::find(all->notes.begin(), all->notes.end(), n) == all->notes.end()) all->notes.push_back(n);
-              for (std::string& n : named->calculationNotes)
-                if (const auto at = n.find("「" + t.title + "」"); at != std::string::npos)
-                  n.replace(at, t.title.size() + std::string("「」").size(), "「" + kAllMarks + "」");
+              // Lane readfix (見直し 2): the drawing kept for the second layout too (only this one's was changed: the
+              // sheets of the set named 「部材符号表（基礎・土台伏図）」, which is not in it).
+              for (draw::View* v : {&*named, planned[pi].made ? &*planned[pi].made : nullptr})
+                for (std::size_t k = 0; v && k < v->calculationNotes.size(); ++k)
+                  if (std::string& n = v->calculationNotes[k]; true)
+                    if (const auto at = n.find("「" + t.title + "」"); at != std::string::npos)
+                      n.replace(at, t.title.size() + std::string("「」").size(), "「" + kAllMarks + kSheetNumberRoom + "」");
               return;
             }
           if (!apartTables.insert(signature(t)).second) return;
           // A drawing named after its table (地盤面算出表) is named as the drawing; the table keeps the name.
-          if (t.title == planned[pi].name) planned[pi].name += "（図）";
+          if (t.title == planned[pi].name) {
+            planned[pi].name += "（図）";
+            // Lane readfix (見直し 8): and says so under the drawing (two sheets were both titled 地盤面算出表)
+            if (planned[pi].made && planned[pi].made->spec.title == t.title) named->spec.title = planned[pi].made->spec.title = planned[pi].name;
+          }
           const auto taken = [&](const std::string& n) {
             return std::any_of(planned.begin(), planned.end(), [&](const Planned& q) { return q.name == n; }) ||
                    std::any_of(moved.begin(), moved.end(), [&](const Planned& q) { return q.name == n; });
@@ -10518,13 +10680,51 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     for (std::size_t i = 0; i < names.size(); ++i)
       if (pairOf[i] != 0 && names[i] == only->name) return giveUp();
   }
+  // Lane readfix: the 図番 in the room kept for it: of the sheet named before it (the first of its pages, 「A-122〜」); no
+  // sheet of that name: no number (check_drawing_set says so: sheet_reference_missing).
   std::vector<std::size_t> sheetOf(names.size());
+  const auto sheetNumbersIn = [&](std::string s) {
+    for (std::size_t at = s.find(kSheetNumberRoom); at != std::string::npos; at = s.find(kSheetNumberRoom, at)) {
+      std::string number_, before = s.substr(0, at);
+      before.erase(std::remove(before.begin(), before.end(), '\n'), before.end());  // a cell broken into lines
+      std::size_t longest = 0;
+      for (std::size_t k = 0; k < names.size(); ++k) {
+        const std::string base = sheetBaseName(names[k]);
+        if (base.size() <= longest || before.size() < base.size() || before.compare(before.size() - base.size(), base.size(), base) != 0) continue;
+        longest = base.size();
+        number_ = "（" + number(sheetOf[k] + 2) + (base != names[k] ? "〜" : "") + "）";
+      }
+      s.replace(at, kSheetNumberRoom.size(), number_);
+      at += number_.size();
+    }
+    return s;
+  };
+  const auto numbersInTable = [&](draw::Table& t) {
+    for (auto& row : t.rows)
+      for (auto& cell : row)
+        if (cell.find('0') != std::string::npos) cell = sheetNumbersIn(std::move(cell));
+  };
   for (std::size_t i = 0, n = 0; i < names.size(); ++i) {
     if (i > 0 && ((groupOf(i) != 0 && groupOf(i) == groupOf(i - 1)) || (pairOf[i] != 0 && pairOf[i] == pairOf[i - 1]))) {
       sheetOf[i] = sheetOf[i - 1];
     } else {
       sheetOf[i] = n++;
     }
+  }
+  if (only)  // a sheet that gives other sheets' numbers: of the whole set (those after it are not planned here)
+    for (const Planned& q : planned) {
+      if (q.name != only->name) continue;
+      const auto points = [&](const draw::Table& t) { return std::find(t.headers.begin(), t.headers.end(), "詳しくは") != t.headers.end(); };
+      if ((q.table && points(*q.table)) || std::any_of(q.beside.begin(), q.beside.end(), points) ||
+          (q.made && std::any_of(q.made->calculationNotes.begin(), q.made->calculationNotes.end(),
+                                 [&](const std::string& n) { return n.find(kSheetNumberRoom) != std::string::npos; })))
+        return giveUp();
+    }
+  for (Planned& q : planned) {
+    if (q.table) numbersInTable(*q.table);
+    for (draw::Table& t : q.beside) numbersInTable(t);
+    if (q.made)
+      for (std::string& n : q.made->calculationNotes) n = sheetNumbersIn(std::move(n));
   }
   std::vector<std::optional<draw::Sheet>> bare(names.size());
   std::vector<std::optional<gp_Dir2d>> northOf(names.size());
@@ -11003,11 +11203,13 @@ draw::Table specificationTable(const Document& document) {
   if (materials.rows.empty() && !foundation && fenceRows.empty()) return t;
   // 1. The foundation: its rows of the 基礎・地盤説明書 (the ground's own rows stay there).
   const std::string base = "基礎の構造方法・寸法・材料";
+  const std::string detail = foundationDetailTitle(document);  // lane readfix: the sheet's own name
+  const std::string ground = "基礎・地盤説明書" + (detail.empty() ? std::string() : "・" + detail);
   if (!foundation)
     t.rows.push_back({base, "種類", "モデルに基礎の計画がありません（ツール › 基礎 › 布基礎計画・べた基礎計画で作ります）", "未入力", "基礎・地盤説明書"});
   for (const FoundationRow& r : study.rows) {
     if (r.part == "地盤") continue;
-    t.rows.push_back({base, r.part + "　" + r.item, r.value, r.result, "基礎・地盤説明書・基礎断面詳細図"});
+    t.rows.push_back({base, r.part + "　" + r.item, r.value, r.result, ground});
   }
   // 2. The members: role, section, count, material and grade.
   const std::string members = "部材の寸法・構造方法・材料";
@@ -11300,9 +11502,9 @@ draw::Table interiorMaterialTable(const Document& document) {
     for (const RoomRow& r : roomSchedule(document).rows)
       if (r.daylightKind != "none" && r.fittings.empty() && (!r.floor.empty() || !r.wall.empty() || !r.ceiling.empty()))
         without += (without.empty() ? "" : "・") + r.name;
-    if (!without.empty()) t.notes.push_back("建具の室内側の材料が未入力の室：" + without + "（室のプロパティの「建具」）。");
+    if (!without.empty()) t.notes.push_back("建具の室内側の材料が未入力の室：" + without + "。");
   }
-  if (missing > 0) t.notes.push_back("区分が未入力の行が " + std::to_string(missing) + " 行あります（申請 › 構造・材料の入力... の「内装材の区分」で入れます）。");
+  if (missing > 0) t.notes.push_back("区分が未入力の行が " + std::to_string(missing) + " 行あります。");
   if (forbidden > 0) t.notes.push_back("第一種の材料を使う行が " + std::to_string(forbidden) + " 行あります。居室の内装には使えません。");
   if (limited > 0)
     t.notes.push_back("第二種・第三種の材料の面積は「ホルムアルデヒド発散建築材料の使用面積」の表で照合します。");

@@ -633,7 +633,7 @@ std::vector<MepReviewRow> mepReview(const Document& document) {
       if (drawn.count("drain") && drawn.count("water")) {
         r.state = "入力済み";
         r.details = std::to_string(fixtures.size()) + " 個の器具、経路 " + std::to_string(pipeRunsIn(document).size()) +
-                    " 本（系統ごとの線種・管径・勾配）。構造との取り合いは見ていない（段 4）";
+                    " 本（系統ごとの線種・管径・勾配）。構造との取り合いは見ていない";
       } else {
         r.state = "要確認";
         r.details = std::to_string(fixtures.size()) + " 個の器具と点の位置・系統（接続の関係）まで。排水・給水の経路が未入力"
@@ -669,14 +669,14 @@ std::vector<MepReviewRow> mepReview(const Document& document) {
     r.state = vent ? "入力済み" : fixtures.empty() ? "未入力" : "入力不足";
     r.details = std::string("通気管：") + (vent ? std::to_string(count("vent_pipe")) + " 個" : "未入力") +
                 "／排水トラップ：器具トラップは器具の位置（器具の外のトラップは " + std::to_string(count("trap")) +
-                " 個）／阻集器：住宅では通常なし（あれば構造詳細図、段 4）";
+                " 個）／阻集器：住宅では通常なし（あれば構造詳細図）";
     out.push_back(r);
   }
   // Lane septic: the sewage's end: the choice of public sewer or septic tank, and the tank's rows (表一（四）).
   for (MepReviewRow& row : septicReview(document)) out.push_back(std::move(row));
   // 防火区画等の貫通 (表一（十）各階平面図・断面図・系統図).
   out.push_back({"", "給水管、配電管その他の管が防火区画等を貫通する部分の位置及び構造", plan, "未評価",
-                 "区画の貫通は段 4（経路が要る）。区画の無い住宅では該当しない"});
+                 "区画の貫通は見ていない。区画の無い住宅では該当しない"});
   // 配管設備の使用材料表.
   {
     MepReviewRow r{"", "配管設備に用いる材料の種別", kPipeMaterialTitle, "", ""};

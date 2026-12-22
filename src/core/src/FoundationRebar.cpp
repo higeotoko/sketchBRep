@@ -1,4 +1,5 @@
 // Lane rebarloft (docs/lanes/rebarloft.md): the rebar of a foundation plan and its 人通口. See FoundationRebar.h.
+#include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/FoundationRebar.h"
 
 #include <algorithm>
@@ -412,7 +413,7 @@ void addFoundationRebarRows(const Document& document, const json& in, const std:
                       "令第73条1項：末端はかぎ状に。異形鉄筋は出すみ部分を除き省略可（参考）",
                       round.empty() ? "参考（以上）" : "参考（下回る）"});
     }
-    rows.push_back({part, "配筋のまとめ", summaryOf(r, mat), "仕様表・構造詳細図（基礎）に書く行", ""});
+    rows.push_back({part, "配筋のまとめ", summaryOf(r, mat), "仕様表・" + foundationDetailTitle(document) + "に書く行", ""});
   }
   // 人通口: the notice has no rule (告示1347号 第一: 第3項八号 asks bars of 9 mm or more round a 換気口 only); the
   // reinforcement as given, and (lane ownerans1) the one the added passages carry (the given one's, else the default).

@@ -328,7 +328,7 @@ draw::View plumbingSystemView(const Document& document, double scale) {
   frame(view, scale, 280, bottom);
   view.calculationNotes.push_back(std::string("配管設備の系統図（") + kBasis +
                                   "（十））：配管設備の種類・末端の連結先・給水管の止水弁・排水トラップ・通気管の位置を、"
-                                  "器具と点の接続の関係から描いた。経路・管径・勾配は描いていない（段 2）。");
+                                  "器具と点の接続の関係から描いた。経路・管径・勾配は、この図には描いていない。");
   view.calculationNotes.push_back("給湯の線は破線。器具の排水の行き先は、人が選ばなければ最寄りの汚水ます（2 階以上は最寄りの排水立て管）。");
   for (const std::string& n : s.notes) view.calculationNotes.push_back("未入力：" + n);
   return view;
@@ -347,7 +347,7 @@ draw::View electricalDetailView(const Document& document, double scale) {
   view.calculationNotes.push_back(std::string("電気設備の構造詳細図（") + kBasis + "（五））：受電設備の電気配線の状況。"
                                   "常用の電源の種類：" + (d.electrical.supply.empty() ? "未入力" : d.electrical.supply) +
                                   (d.electrical.service.empty() ? "" : "／引込み：" + d.electrical.service) + "。");
-  view.calculationNotes.push_back("予備電源・非常用の照明装置は住宅では通常なし（あれば別に描く）。回路・コンセント・照明は段 3。");
+  view.calculationNotes.push_back("予備電源・非常用の照明装置は住宅では通常なし（あれば別に描く）。回路・コンセント・照明は、この図には描いていない。");
   if (!d.electrical.source.empty()) view.calculationNotes.push_back("資料：" + d.electrical.source);
   return view;
 }

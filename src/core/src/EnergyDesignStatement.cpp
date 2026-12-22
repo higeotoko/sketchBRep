@@ -202,7 +202,7 @@ draw::Table energyDesignStatement(const Document& document, const std::string& d
           outsideNeeds.empty() ? outsideNeed : joined(outsideNeeds), verdict, insulationSheets);
     } else if (floorsNotGiven > 0) {
       t.rows.push_back({"外皮：断熱仕様", "床（外気に接する部分）",
-                        "未入力（外気に接するかの入力が無い床 " + std::to_string(floorsNotGiven) + "。断熱の入力で選ぶ）", outsideNeed,
+                        "未入力（外気に接するかの入力が無い床 " + std::to_string(floorsNotGiven) + "）", outsideNeed,
                         "要確認", insulationSheets});
       all.push_back("要確認");
     } else {
@@ -229,7 +229,7 @@ draw::Table energyDesignStatement(const Document& document, const std::string& d
           otherNeed, "適", insulationSheets);
     } else if (stemsNotGiven > 0) {
       t.rows.push_back({"外皮：断熱仕様", "基礎壁（その他の部分）",
-                        "未入力（外気に接するかの入力が無い基礎壁 " + std::to_string(stemsNotGiven) + "。断熱の入力で選ぶ）", otherNeed,
+                        "未入力（外気に接するかの入力が無い基礎壁 " + std::to_string(stemsNotGiven) + "）", otherNeed,
                         "要確認", insulationSheets});
       all.push_back("要確認");
     } else {
@@ -326,7 +326,7 @@ draw::Table energyDesignStatement(const Document& document, const std::string& d
              "値は断熱仕様表・開口部仕様表・機器表と同じ入力から。入力の無い欄は「未入力」（推し量って埋めていない）。"
              "複数の仕様がある部位は全部を書き、適否は一番悪い物で付けた（ツールは性能の低い方を書く）。",
              "記入日は図面の日付（表題欄）と同じ。設計者の記名は計画概要の設計者の欄から。設備機器の効率・窓の U・η はカタログ等の根拠資料を添える。",
-             "床・基礎壁の「外気に接する部分」「その他の部分」は、断熱の入力で選んだ物（選んでいない床はその他、基礎壁は外気に接する部分として"
+             "床・基礎壁の「外気に接する部分」「その他の部分」は、入力で選んだ物（選んでいない床はその他、基礎壁は外気に接する部分として"
              "比べ、要確認）。外気に接する床のうち床面積の合計の 5％以下の部分はその他の部分とみなせる（告示第266号 1(2)ロ(イ) 備考）。",
              "参考の照合で、適合の判定（審査）ではありません。申請先と申請時点の告示で確かめます。"};
   return t;

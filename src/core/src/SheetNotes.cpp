@@ -1,4 +1,5 @@
 // Lane sheetnotes (docs/lanes/sheetnotes.md): the drawings' and tables' missing words. See sbr/doc/SheetNotes.h.
+#include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/SheetNotes.h"
 #include "sbr/doc/FoundationInsulation.h"  // lane energyfix
 
@@ -71,17 +72,6 @@ bool sameFloor(double a, double b) { return std::abs(a - b) < 1.0; }
 
 std::string firstLine(const std::string& s) { return s.substr(0, s.find('\n')); }
 
-// A table's cell is one line that the sheet does not wrap: at most `n` characters, cut with "…" (the rest is in the
-// stage's row, named in the 詳しくは column).
-std::string clip(const std::string& s, std::size_t n = 60) {
-  std::size_t chars = 0;
-  for (std::size_t k = 0; k < s.size(); ++k) {
-    if ((static_cast<unsigned char>(s[k]) & 0xC0) == 0x80) continue;
-    if (++chars > n) return s.substr(0, k) + "…";
-  }
-  return s;
-}
-
 // The first sentence (up to its "。", without it).
 std::string firstSentence(const std::string& s) {
   const std::string line = firstLine(s);
@@ -136,7 +126,7 @@ std::vector<std::string> planSheetNotes(const Document& document, double floorZ)
                               : spec->handrail == "both"  ? "両側"
                                                           : "";
     line += "・手すり " + (sides.empty() ? rail : sides + " 高さ " + mm(spec->handrailHeight) + " mm");
-    line += "（令第23条・第25条。工程 5 の値）";
+    line += "（令第23条・第25条）";
     out.push_back(line);
   }
   // 19: the rooms with fire on this floor: V = N·K·Q against the hoods and fans, and the 内装制限 of their walls and ceiling.
@@ -189,7 +179,7 @@ std::vector<std::vector<std::string>> rafterTieRows(const Document& document) {
   }
   if (rafters == 0 || eaves == 0) return out;
   const std::string given = structuralSpecsOf(document).rafterTie;
-  out.push_back({"垂木と軒桁", "ひねり金物等", std::to_string(rafters), given.empty() ? std::string("製品未選定") : clip(given, 40),
+  out.push_back({"垂木と軒桁", "ひねり金物等", std::to_string(rafters), given.empty() ? std::string("製品未選定") : given,
                  "垂木ごとに 1 か所（令第47条、小屋組の接合）"});
   return out;
 }
@@ -220,7 +210,7 @@ std::vector<std::vector<std::string>> specificationLawRows(const Document& docum
     // The ground under the floor: an insulated foundation's stems (基礎断熱) and the packing, as given.
     if (!foundationInsulationText(document).empty()) text += "。基礎断熱工法";
     if (const std::string vent = underfloorVentText(specs); !vent.empty()) text += "。" + vent;
-    out.push_back({part, "床の高さ・防湿方法", clip(text, 90), c.state, "工程 8・基礎断面詳細図"});
+    out.push_back({part, "床の高さ・防湿方法", text, c.state, foundationDetailTitle(document)});
   }
   // 令第39条: how the roofing (and the walls' outer boards) are fixed against wind and quakes.
   {
@@ -250,10 +240,10 @@ std::vector<std::vector<std::string>> specificationLawRows(const Document& docum
       // Lane rule13b (規則第1条の3 表二（一）構造詳細図「…取付け部分の構造方法」): a roof with neither its roofing nor its
       // build-up given: the row all the same, 未入力 with the input that gives it.
       else if (roofs)
-        out.push_back({part, "屋根ふき材の固定方法", "未入力（屋根のプロパティの「屋根の構成」で選ぶ）", "未入力", "構造詳細図（仕様）"});
+        out.push_back({part, "屋根ふき材の固定方法", "未入力（屋根の構成）", "未入力", "構造詳細図（仕様）"});
     } else {
       for (const std::string& f : fixing.list)
-        out.push_back({part, "屋根ふき材の固定方法", clip(f, 90), state.empty() ? "入力済み" : state, "構造詳細図（仕様）"});
+        out.push_back({part, "屋根ふき材の固定方法", f, state.empty() ? "入力済み" : state, "構造詳細図（仕様）"});
     }
   }
   // 令第129条の2の3第二号: equipment other than lifts fixed by the minister's way (給湯設備の転倒防止).
@@ -267,7 +257,7 @@ std::vector<std::vector<std::string>> specificationLawRows(const Document& docum
     if (!heaters.empty() || placed || !specs.waterHeater.empty()) {
       const std::string what = heaters.empty() ? std::string("給湯設備") : heaters.joined();
       out.push_back({part, "給湯設備の転倒防止",
-                     clip(specs.waterHeater.empty() ? what + "：転倒防止の留め方が未入力（構造の仕様）" : what + "：" + specs.waterHeater, 90),
+                     specs.waterHeater.empty() ? what + "：転倒防止の留め方が未入力（構造の仕様）" : what + "：" + specs.waterHeater,
                      specs.waterHeater.empty() ? "未入力" : "入力済み", "機器表・平面図"});
     }
   }
@@ -291,12 +281,12 @@ std::vector<std::vector<std::string>> specificationLawRows(const Document& docum
         return {};
       };
       const std::string supplyDiffers = differs("給水・給湯管"), drainDiffers = differs("排水管");
-      out.push_back({part, "給水・給湯管", specs.supplyPipe.empty() ? std::string("未入力（構造の仕様）") : clip(specs.supplyPipe, 90) + supplyDiffers,
+      out.push_back({part, "給水・給湯管", specs.supplyPipe.empty() ? std::string("未入力（構造の仕様）") : specs.supplyPipe + supplyDiffers,
                      specs.supplyPipe.empty() ? "未入力" : supplyDiffers.empty() ? "入力済み" : "要確認", "設備の図（別途）"});
       std::string drain = specs.drainPipe;
       if (!routes.empty()) drain += (drain.empty() ? "" : "。") + std::string("配置図の排水：") + routes.joined();
-      out.push_back({part, "排水管・排水桝", drain.empty() ? std::string("未入力（構造の仕様）") : clip(drain, 90) + drainDiffers,
-                     specs.drainPipe.empty() ? (routes.empty() ? "未入力" : "要確認") : drainDiffers.empty() ? "入力済み" : "要確認", "配置図（排水）"});
+      out.push_back({part, "排水管・排水桝", drain.empty() ? std::string("未入力（構造の仕様）") : drain + drainDiffers,
+                     specs.drainPipe.empty() ? (routes.empty() ? "未入力" : "要確認") : drainDiffers.empty() ? "入力済み" : "要確認", "配置図"});
     }
   }
   // 法第40条: the region's own ordinance rules for the site (がけ・路地状敷地・角敷地...), as stage 1 compares them.
@@ -306,7 +296,7 @@ std::vector<std::vector<std::string>> specificationLawRows(const Document& docum
     const std::string fire = fireAreaCheck(document).item;
     for (const PermitCheck& c : siteOrdinanceChecks(document)) {
       if (c.item == fire) continue;
-      out.push_back({"条例による制限の附加（法第40条）", c.item, clip(firstSentence(c.details), 70), c.state, "工程 1（敷地）・" + clip(title, 20)});
+      out.push_back({"条例による制限の附加（法第40条）", c.item, firstSentence(c.details), c.state, title});
     }
   }
   return out;
@@ -315,7 +305,7 @@ std::vector<std::vector<std::string>> specificationLawRows(const Document& docum
 std::vector<std::string> specificationLawNotes() {
   return {"令第22条・第39条・第47条・第129条の2の3・第129条の2の4、法第40条は e-Gov 法令検索の本文（建築基準法施行令 令和8年11月1日"
           "施行版、建築基準法 令和8年11月24日施行版）で確かめた（2026-12-06）。条文が引く告示（建築設備の構造方法など）の本文は照合していない。",
-          "令第22条の行は工程 8 の照合、法第40条の行は工程 1 の条例の照合の要約です（長い所は「…」で切り、全文は工程の行にあります）。"
+          "法第40条の行は条例の照合の要約です。"
           "令第39条：屋根ふき材は構造部材に取り付け、さび止め・防腐の措置をする（昭和46年告示第109号 第1）。"
           "令第129条の2の3第二号：昇降機以外の建築設備は構造耐力上安全なものとして大臣が定めた構造方法による。"
           "令第129条の2の4：給水・排水の配管設備（第1項・第2項・第3項。排水トラップ・通気管・公共下水道への接続などは設備の図で）。"};
@@ -371,16 +361,16 @@ void finishScheduleColumns(const Document& document, const RoomSchedule& rooms, 
       table.rows[i].insert(table.rows[i].begin() + static_cast<std::ptrdiff_t>(c.after) + 1, cellOf(rooms.rows[i], c));
     added = true;
   }
-  if (added) table.notes.push_back("下地・巾木・廻り縁は室ごとに入れた物（室のプロパティ）。");
+  if (added) table.notes.push_back("下地・巾木・廻り縁は室ごとに入れた物。");
   if (unitDash || noneDash)
     table.notes.push_back(std::string("―：該当なし（") + (unitDash ? "ユニットバスは床・壁・天井を製品で納めるので、下地・巾木・廻り縁は無い" : "") +
-                          (unitDash && noneDash ? "。" : "") + (noneDash ? "室のプロパティで「なし」と入れた所" : "") + "）。");
+                          (unitDash && noneDash ? "。" : "") + (noneDash ? "「なし」と入れた所" : "") + "）。");
   if (!restricted.empty()) {
     table.headers.push_back("内装制限");
     for (std::size_t i = 0; i < rooms.rows.size(); ++i)
       table.rows[i].push_back(restricted.count(rooms.rows[i].id) ? "準不燃" : "対象外");  // lane draftfix2: no blank
     table.notes.push_back("内装制限「準不燃」：階数が2以上の住宅の最上階以外の階で火を使用する室。壁・天井の室内に面する部分を準不燃材料"
-                          "（不燃材料を含む）でする（令第128条の4第4項・第128条の5第6項）。照合は工程 4 の「内装制限（火を使用する室）」。");
+                          "（不燃材料を含む）でする（令第128条の4第4項・第128条の5第6項）。");
   }
 }
 
@@ -590,8 +580,8 @@ draw::Table exteriorFinishTable(const Document& document) {
   word("軒天", "ext_soffit", f.hasRoof);
   word("破風・鼻隠し", "ext_fascia", f.hasRoof);
   word("雨樋", "ext_gutter", f.hasRoof);
-  if (!f.windows.empty()) t.rows.push_back({"開口部（窓）", clip(f.windows.joined(), 50), "建具表・開口部仕様表"});
-  if (!f.doors.empty()) t.rows.push_back({"開口部（ドア）", clip(f.doors.joined(), 50), "建具表・開口部仕様表"});
+  if (!f.windows.empty()) t.rows.push_back({"開口部（窓）", f.windows.joined(), "建具表・開口部仕様表"});
+  if (!f.doors.empty()) t.rows.push_back({"開口部（ドア）", f.doors.joined(), "建具表・開口部仕様表"});
   word("雨戸・シャッター", "ext_shutter", false);
   word("ポーチ", "ext_porch", f.hasPorch);
   word("ベランダ・バルコニー", "ext_balcony", f.hasBalcony);
@@ -966,7 +956,7 @@ draw::Table energySpecChecklist(const Document& document) {
                  " 地域・一戸建て・木造軸組構法の値。床は「その他の部分」、基礎壁は「外気に接する部分」の値で比べています。",
              "設備機器は、機器の種類と効率をカタログで確かめる物です。給湯（5〜7 地域の CO2 冷媒ヒートポンプ）と照明（LED・蛍光灯）は、"
              "入れた名前に機器の種類が書いてある時、給湯（石油・ガス）のモード熱効率と換気の比消費電力は入れた数字が書いてある時だけ"
-             "「適」にしています。設備だけの「要確認」は、工程 9 の残りに数えません（カタログで確かめる事）。",
+             "「適」にしています。設備の「要確認」は、カタログで確かめる事です。",
              "参考の照合で、適合の判定（審査）ではありません。"};
   return t;
 }
