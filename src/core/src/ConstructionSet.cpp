@@ -59,6 +59,7 @@ const Rule kRules[] = {
     {"柱頭柱脚金物算定表", 0, 0, kStructure},
     {"横架材の検討表", 0, 0, kStructure},
     {"柱の小径", 0, 0, kStructure},
+    {"人通口の照合表", 0, 0, kStructure},
     // 設備
     {"設備図", 'M', 10, ""},
     {"電灯・コンセント図", 'M', 15, ""},  // lane light1

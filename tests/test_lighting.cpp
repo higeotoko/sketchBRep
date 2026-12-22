@@ -277,6 +277,27 @@ TEST_F(Lighting, ThePermitSetsStayAsTheyWereAndTheWholeSetToo) {
   }
 }
 
+// With lane ceiling1: the construction set has them among its 設備 (M-) when the house has any, without the choice of the
+// whole set, no empty sheet otherwise, and no 天井伏図 of an 電灯・コンセント図.
+TEST_F(Lighting, TheConstructionSetHasThemWhenThereAreAny) {
+  EXPECT_EQ(setText("construction").find("電灯・コンセント図\n"), std::string::npos);
+  for (const std::string& r : {living, hall, toilet}) ok("apply_room_devices", {{"room", r}});
+  doc::DrawingSetSpec spec;
+  spec.purpose = "construction";
+  const auto set = doc::drawingSet(m.document(), spec);
+  ASSERT_TRUE(set) << set.error();
+  int plans = 0, tables = 0, ceilings = 0;
+  for (std::size_t i = 0; i < set->names.size(); ++i) {
+    if (set->names[i].find("天井伏図") != std::string::npos) ++ceilings;
+    if (!doc::isElectricalSheet(set->names[i])) continue;
+    EXPECT_EQ(set->numbers[i].substr(0, 2), "M-") << set->names[i];
+    (set->names[i].find("器具表") != std::string::npos ? tables : plans) += 1;
+  }
+  EXPECT_EQ(plans, 1);
+  EXPECT_GE(tables, 1);
+  EXPECT_EQ(ceilings, 1);
+}
+
 TEST_F(Lighting, TheSheetHasTheDevicesOverALightPlanWithALegendOfOnlyThem) {
   const std::string a = ok("place_device", {{"kind", "ceiling_light"}, {"position", {2000, 2200, 0}}})["id"];
   const std::string s = ok("place_device", {{"kind", "switch"}, {"position", {4400, 2600, 0}}})["id"];

@@ -6393,9 +6393,10 @@ std::vector<Item> deviceSymbol(const std::string& kind, const gp_Pnt2d& at, cons
   } else {
     for (Item& i : mepSymbol(kind, at, unit)) out.push_back(std::move(i));  // lane mep1
     // Lane ceiling1: a kind with no symbol of its own yet is still seen, and the legend (of the same symbol) names it.
+    // The lights and the like have theirs (lane light1), the same on the 天井伏図 as on the 電灯・コンセント図.
+    if (kind.rfind("light:", 0) == 0) out = lightSample(kind, at, unit);  // the legend's sample ("light:<order>.<variant>")
+    else if (doc::isLightDeviceKind(kind)) out = lightSymbol(kind, at, gp_Vec2d(airflow), unit);
     if (out.empty()) ring(at, 1.2), ring(at, 0.3);
-    if (kind.rfind("light:", 0) == 0)  // lane light1: the legend's sample ("light:<order>.<variant>")
-      out = lightSample(kind, at, unit);
   }
   return out;
 }

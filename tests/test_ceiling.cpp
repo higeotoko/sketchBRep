@@ -10,6 +10,7 @@
 #include "sbr/doc/DrawingSetCheck.h"
 #include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/Mep.h"
+#include "sbr/doc/Lighting.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SubmissionSet.h"
@@ -170,7 +171,9 @@ TEST_F(Ceiling, EveryKindOfDeviceCanBeOnIt) {  // no kinds written down in the d
   double x = 400;
   std::vector<std::string> labels;
   for (const auto& [kind, label] : doc::Modeler::deviceKinds()) {
+    if (const auto* light = doc::lightDeviceKind(kind); light && light->place != "ceiling") continue;  // on a wall or the ground
     json args{{"kind", kind}, {"position", {x, 1800, 2400}}, {"airflow", {1, 0}}};
+    if (doc::isLightDeviceKind(kind)) args.erase("airflow");
     if (kind == "cooking_appliance") args["note"] = "電気 5.8kW";
     ok("place_device", args);
     x += 150;
