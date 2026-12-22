@@ -455,10 +455,22 @@ void addCeilingPlanMarks(const Document& document, const ViewSpec& spec, View& v
             else x1 = b[0];
           }
         }
-        for (const Room& r : rooms) {  // to the faces of the walls round it
-          if (r.outline.size() < 3 || !inside(r.outline, (x0 + x1) / 2, (y0 + y1) / 2)) continue;
-          const auto b = boxOf(r);
-          hole.at = {std::max(x0, b[0]), std::max(y0, b[1]), std::min(x1, b[2]), std::min(y1, b[3])};
+        for (const Room& r : rooms) {  // to the faces of the walls round it: the room's edges met from its middle
+          const double cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+          if (r.outline.size() < 3 || !inside(r.outline, cx, cy)) continue;
+          for (std::size_t i = 0, j = r.outline.size() - 1; i < r.outline.size(); j = i++) {
+            const gp_Pnt &a = r.outline[i], &b = r.outline[j];
+            if ((a.Y() > cy) != (b.Y() > cy)) {
+              const double x = a.X() + (b.X() - a.X()) * (cy - a.Y()) / (b.Y() - a.Y());
+              if (x <= cx) x0 = std::max(x0, x);
+              else x1 = std::min(x1, x);
+            }
+            if ((a.X() > cx) != (b.X() > cx)) {
+              const double y = a.Y() + (b.Y() - a.Y()) * (cx - a.X()) / (b.X() - a.X());
+              if (y <= cy) y0 = std::max(y0, y);
+              else y1 = std::min(y1, y);
+            }
+          }
           break;
         }
         if (x1 - x0 < 100 || y1 - y0 < 100) continue;
