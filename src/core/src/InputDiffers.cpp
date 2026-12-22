@@ -1,0 +1,85 @@
+// Values given by a person against the model's own dimensions (Schedules.h, inputDiffers; docs/467).
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <map>
+#include <nlohmann/json.hpp>
+#include <set>
+
+#include "sbr/doc/ColumnCheck.h"
+#include "sbr/doc/Schedules.h"
+
+namespace sbr::doc {
+namespace {
+std::string fixed(double v, int decimals) {
+  char b[48];
+  std::snprintf(b, sizeof b, "%.*f", decimals, v);
+  return b;
+}
+}  // namespace
+
+std::vector<InputDiffer> inputDiffers(const Document& document) {
+  std::vector<InputDiffer> out;
+  // 採光補正係数: over the model's by more than its written second decimal.
+  {
+    bool given = false;
+    const OpeningSchedule schedule = openingSchedule(document);
+    for (const OpeningRow& o : schedule.rows) given = given || o.daylightFactor >= 0;
+    if (given) {
+      std::map<std::string, const OpeningRow*> rows;
+      for (const OpeningRow& o : schedule.rows)
+        if (o.daylightFactor >= 0 && o.noDaylight.empty()) rows[o.openingId] = &o;
+      std::set<std::string> said;
+      for (const DaylightFactorEstimate& e : daylightFactorEstimates(document)) {
+        const auto it = rows.find(e.openingId);
+        if (it == rows.end() || !e.problem.empty() || e.factor < 0 || it->second->daylightFactor <= e.factor + 0.01) continue;
+        const std::string text = it->second->mark + " の採光補正係数 " + fixed(it->second->daylightFactor, 2) + "（入力）は、モデルの寸法から出した " +
+                                 fixed(e.factor, 2) + "（水平距離 " + fixed(e.horizontal, 0) + " ÷ 垂直距離 " + fixed(e.vertical, 0) +
+                                 "）より大きい。係数を入れ直すか、測り方の根拠を確かめる。";
+        if (said.insert(text).second) out.push_back({"daylight_factor_differs", text});
+      }
+    }
+  }
+  // 道路斜線の建物の後退 (法56条2項: the least distance from the building to the road boundary). The parts 令130条の12 may leave
+  // out (a porch, a fence, a small shed) are not measured.
+  if (const auto study = savedHeightStudy(document); study && study->road && study->road->range.buildingSetbackMm > 0) {
+    std::vector<ObjectId> parts;
+    for (const Object& o : document.objects()) {
+      if (o.shape.IsNull() || !document.isVisible(o.id)) continue;
+      const auto k = o.attributes.find("kind");
+      if (k == o.attributes.end()) continue;
+      if (k->second == "wall" || k->second == "roof" || k->second == "balcony" || k->second == "baywindow" || k->second == "canopy") parts.push_back(o.id);
+    }
+    if (!parts.empty())
+      if (const auto measured = measureRoadBuildingSetback(document, parts); measured && study->road->range.buildingSetbackMm > measured->distanceMm + 5.0)
+        out.push_back({"road_setback_differs", "道路斜線の建物の後退 " + fixed(study->road->range.buildingSetbackMm / 1000, 3) + " m（入力）は、モデルの建物から道路の境界線まで " +
+                                                   fixed(measured->distanceMm / 1000, 3) + " m（" + measured->name + "）より大きい。後退距離を入れ直す。"});
+  }
+  // 準耐力壁等の横架材間内法寸法 (告示1100号 別表第十) against the storey's columns between their beams.
+  if (document.settings().wallCalculation != "{}") {
+    const auto input = nlohmann::json::parse(document.settings().wallCalculation, nullptr, false);
+    const auto floors = input.is_object() ? input.value("floors", nlohmann::json::array()) : nlohmann::json::array();
+    const auto columns = columnRows(document);
+    for (std::size_t i = 0; i < floors.size(); ++i) {
+      if (!floors[i].is_object() || !floors[i].contains("id")) continue;
+      std::set<double> lengths;
+      double longest = 0;
+      for (const ColumnRow& r : columns)
+        if (r.storey == static_cast<int>(i) + 1 && r.distanceMm > 0) lengths.insert(r.distanceMm), longest = std::max(longest, r.distanceMm);
+      if (lengths.empty()) continue;
+      std::set<double> said;
+      for (const auto& w : input.value("walls", nlohmann::json::array())) {
+        if (!w.is_object() || !w.contains("semi") || !w.at("semi").is_object() || !w.contains("floor") || w.at("floor") != floors[i].at("id")) continue;
+        const auto& s = w.at("semi");
+        if (!s.contains("clear_height_mm") || !s.at("clear_height_mm").is_number()) continue;
+        const double given = s.at("clear_height_mm").get<double>();
+        if (std::any_of(lengths.begin(), lengths.end(), [&](double l) { return std::abs(l - given) <= 30.0; }) || !said.insert(given).second) continue;
+        out.push_back({"clear_height_differs", floors[i].value("name", std::to_string(i + 1) + "階") + " の準耐力壁等の横架材間内法寸法 " + fixed(given, 0) +
+                                                   " mm（入力）が、架構の柱の横架材間 " + fixed(longest, 0) + " mm と違う。"});
+      }
+    }
+  }
+  return out;
+}
+
+}  // namespace sbr::doc

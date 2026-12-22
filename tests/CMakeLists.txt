@@ -129,6 +129,7 @@ add_executable(sbr_core_tests
   test_draw5.cpp  # 2 項道路の後退部分を敷地面積から引く (docs/lanes/draw5.md)
   test_draw6.cpp  # 見付面積算定図の値を 1 つに・凡例 (docs/lanes/draw6.md)
   test_tablefix.cpp  # 図面と表の食い違い 9 件 (docs/lanes/tablefix.md)
+  test_sheetfix2.cpp  # docs/467
   test_region1.cpp  # 市区町村から地域の値の候補（出典つき） (docs/lanes/region1.md)
   test_region2b.cpp  # 北海道の郡・特定行政庁の積雪と凍結深度 (docs/lanes/region2.md 2 本目)
   test_change1.cpp  # 確認済証の後の変更：凍結・規則3条の2 の照合・軽微な変更説明書 (docs/lanes/change1.md)

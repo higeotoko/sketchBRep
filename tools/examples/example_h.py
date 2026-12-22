@@ -162,9 +162,9 @@ def brace_columns():
 def wall_rows():
     """壁量の入力（set_wall_calculation の walls）：筋かいと同じ柱間。高さは横架材間内法（熊本 表1）。
     準耐力壁（熊本 表1 の a・b：石膏ボード 12.5 床勝ち大壁、基準倍率 0.9、係数 0.6、下地張材の実高さ 240 cm、
-    横架材間内法 1階 278.6・2階 270.0 cm）は、熊本の図で「a」「b」の付いた柱間に、筋かいと別の行で入れる。"""
+    横架材間内法は例題の架構の値 1階 2,740・2階 2,606 mm。熊本は 278.6・270.0 cm）は、熊本の図で「a」「b」の付いた柱間に、筋かいと別の行で入れる。"""
     rows = []
-    for storey, bays, h in ((1, BRACES_1, 2786), (2, BRACES_2, 2700)):
+    for storey, bays, h in ((1, BRACES_1, 2740), (2, BRACES_2, 2606)):
         for a, b, semi, *span in bays:
             d = "X" if a[1] == b[1] else "Y"
             rows.append({"id": f"w{len(rows) + 1}", "floor": str(storey), "direction": d, "spec": "brace_45x90",
@@ -633,9 +633,9 @@ def build(path: str) -> list[dict]:
                                                            {"start": NW_P, "end": SW_}],
                                             "parallel_road_confirmed": True, "source": K + " 0-4"}),
         # 高さ：一低層（道路斜線 1.25・適用距離 20 m、隣地斜線なし、絶対高さ 10 m）、横浜 第1種高度地区（北 5 m＋0.6）。
-        # 道路斜線は道路の中心の高さ（熊本 ±0）から、後退距離は熊本 0-7 の「最小の水平距離 630」。
+        # 道路斜線は道路の中心の高さ（熊本 ±0）から、後退距離はこのモデルの建物から道路境界までの最短 603（熊本 0-7 は 630）。
         call("set_height_study", {"ground_z": 0, "road": {"edge_z": ROAD + 4000 * 1.25, "slope": 1.25, "width_m": 4,
-                                                          "distance_m": 20, "setback_m": 0.63},
+                                                          "distance_m": 20, "setback_m": 0.603},
                                   "north_rise_m": 5, "district": True, "single_north_road": True,
                                   "boundaries": [[SE_, NE_P], [SW_, SE_], [NW_P, SW_]]}),
         # 9. 計画概要（熊本 0-1。建築主・地名は架空、横浜）
@@ -662,7 +662,7 @@ def build(path: str) -> list[dict]:
             "ext_soffit": "繊維混入ケイ酸カルシウム板張 厚11mm（MN-8579）",
             "ext_fascia": "ケイ酸カルシウム板サイディング張り 厚12mm",
             "ext_gutter": "軒樋 塩ビ製 120角、縦樋 塩ビ製 φ50",
-            "ext_shutter": "雨戸付アルミサッシ 6か所",
+            "ext_shutter": "なし",
             "ext_porch": "300角タイル貼り",
             # レーン hexample：熊本 0-2 外部仕上表の「ベランダ」の行（下地だけが書いてある）。
             "ext_balcony": "床 T1構造用合板 厚12mm 二重張り下地",
@@ -677,7 +677,7 @@ def build(path: str) -> list[dict]:
             # レーン sheets3（製図レビュー3 E-3・S-1）：位置と制御方法は熊本の図に無いので例題の作り（設計の選び）。
             {"kind": "ventilation", "name": "壁付式第三種換気設備（センサー24換気）", "model": "架空の品番（例題）", "value": "0.5 回/h",
              "location": "トイレ・洗面脱衣室 壁付け（給気口は各居室）", "control": "24時間連続運転", "source": K + " 0-8・0-12"},
-            {"kind": "hot_water", "name": "電気ヒートポンプ給湯機（エコキュート）", "value": "JIS 効率 3.8", "location": "屋外 北側",
+            {"kind": "hot_water", "name": "電気ヒートポンプ給湯機（エコキュート）", "value": "JIS 効率 3.8", "location": "屋外 東側",
              "control": "リモコン（湯温・時間）", "source": K + " 0-12"},
             {"kind": "heating_cooling", "name": "ルームエアコン", "value": "エネルギー消費効率の区分（い）", "count": 5,
              "location": "各居室 壁掛け", "control": "リモコン（温度・運転モード）", "source": K + " 0-12"},
@@ -787,7 +787,7 @@ def build(path: str) -> list[dict]:
         # 段 2：経路の案（器具・メーター・ますのつながりから。直交・床下・勾配なし）と、排水の算出の基準。政令・告示
         # （令129条の2の4、昭50建告1597号）に管径・勾配の数値が無いので、基準は人が採る物。ここは架空の仮の値。
         # レーン sheets3（製図レビュー3 S-1）：排水管の勾配は例題の作り（設計の選び。下の仮の基準の 100φ の値）。
-        call("apply_pipe_routes", {"drain_slope": "1/100"}),
+        call("apply_pipe_routes", {"drain_slope": "1/50"}),
         call("set_drain_basis", {"name": "例題の仮の基準（架空。実際は申請先・自治体の排水設備の指針による）", "source": MEP_F,
                                  "slopes": [{"max_diameter": 75, "min_slope": "1/50"}, {"max_diameter": 150, "min_slope": "1/100"}]}),
         call("list_pipe_runs", stop=False),
@@ -804,6 +804,8 @@ def build(path: str) -> list[dict]:
         if host == E1:
             args["ventilation_m2"] = 0.385   # 出窓の仮の開口（製品が無いので換気の面積を入れる。熊本 0-8 の 0.38）
         c.append(call("set_opening_daylight", args))
+    # 係数はこのモデルの寸法から出し直す（熊本の値は軒・バルコニーの出が違い、3 か所で大きすぎた。換気の面積は上の入力のまま）。
+    c.append(call("apply_daylight_factors", {}))
     # 製品の無い外壁の開口（出窓の仮の開口）：熊本 0-12 の ② 金属製建具 Low-E 二重複層 A6 日射取得型 U=4.1 η=0.51。
     c.append(call("set_opening_performance", {"host": E1, "openings": [1], "u_value": 4.1, "glass": "Low-E 二重複層 A6（日射取得型）",
                                               "source": K + " 0-12", "solar_gain": 0.51}))

@@ -356,6 +356,7 @@ struct View {
   struct Airflow {
     gp_Pnt2d a, b;
     std::string room;
+    std::vector<gp_Pnt2d> outline;  // the room's; empty: not known
   };
   std::vector<Airflow> airflows;
   double minU = 0, minV = 0, maxU = 0, maxV = 0;  // extent of the model's lines

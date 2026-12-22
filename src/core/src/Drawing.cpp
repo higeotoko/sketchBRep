@@ -5891,7 +5891,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         if (step.floor < lowest || step.floor >= nextFloor) continue;
         const gp_Pnt2d a = proj.uv(step.from), b = proj.uv(step.to);
         if (!seen.insert({std::llround(a.X()), std::llround(a.Y()), std::llround(b.X()), std::llround(b.Y())}).second) continue;
-        view.airflows.push_back({a, b, step.room});
+        std::vector<gp_Pnt2d> outline;
+        for (const gp_Pnt& p : step.outline) outline.push_back(proj.uv(p));
+        view.airflows.push_back({a, b, step.room, std::move(outline)});
       }
     if (!view.airflows.empty()) view.symbols.insert("airflow");
   }

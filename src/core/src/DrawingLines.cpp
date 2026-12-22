@@ -279,14 +279,57 @@ void placeAirflows(std::vector<Item>& items, const View& view, const std::map<st
     const double length = along.Magnitude();
     if (length < 1e-6) continue;
     along /= length;
+    // Inside the room (its outline known): in a room that is no rectangle the straight way from where the air comes in ran
+    // through the next room and its walls (例題H A-08: the hall's, out of the kitchen).
+    const auto inRoom = [&](const gp_Pnt2d& p) {
+      const auto& o = flow.outline;
+      bool in = o.size() < 3;
+      for (std::size_t i = 0, j = o.empty() ? 0 : o.size() - 1; !(o.size() < 3) && i < o.size(); j = i++)
+        if ((o[i].Y() > p.Y()) != (o[j].Y() > p.Y()) &&
+            p.X() < (o[j].X() - o[i].X()) * (p.Y() - o[i].Y()) / (o[j].Y() - o[i].Y()) + o[i].X())
+          in = !in;
+      return in;
+    };
     // Clear of the symbols at its ends (the vents' and fans' are about 3 mm across), a quarter of it at most each.
     const double trim = std::min(3.0 * scale, length * 0.25);
     // Lane draftfix2 (製図レビュー A-12, 製図の慣行): a short arrow (12 mm on paper at most) into where the air leaves the
     // room (the undercut, the fan), not a line across the whole room: the long ones ran over the plan's names and walls
     // and were read as the plan's own lines.
     constexpr double kLongest = 12.0;  // paper mm
-    const gp_Pnt2d to = flow.b.Translated(-along * trim);
     const double drawn = std::min(length - 2 * trim, kLongest * scale);
+    // Its way turned about where the air goes out, 15 degrees at a time, the least turn that keeps it in the room and off the
+    // words and the swings; else the least that keeps it in the room; else as it was. (Moved aside instead, below, only where
+    // no turn is clear: a long way aside it points at the wall beside the door, 例題H A-09.)
+    {
+      const auto arrowAt = [&](double turn) {
+        const gp_Vec2d d = along.Rotated(turn);
+        const gp_Pnt2d head = flow.b.Translated(-d * trim);
+        return std::make_pair(head.Translated(-d * drawn), head);
+      };
+      const auto stays = [&](double turn) {
+        const auto [a, b] = arrowAt(turn);
+        for (int k = 0; k <= 12; ++k)
+          if (!inRoom(gp_Pnt2d(a.XY() + (b.XY() - a.XY()) * (k / 12.0)))) return false;
+        return true;
+      };
+      const auto clear = [&](double turn) {
+        const auto [a, b] = arrowAt(turn);
+        return std::none_of(words.begin(), words.end(), [&](const WordBox& w) { return crosses(a, b, w); }) && !throughSwing(a, b);
+      };
+      std::optional<double> inside, best;
+      for (int k = 0; k <= 5 && !best; ++k)
+        for (const double sign : {1.0, -1.0}) {
+          const double turn = sign * k * M_PI / 12;
+          if (!stays(turn)) continue;
+          if (!inside) inside = turn;
+          if (clear(turn)) {
+            best = turn;
+            break;
+          }
+        }
+      if (flow.outline.size() >= 3 && (best || inside)) along.Rotate(best ? *best : *inside);
+    }
+    const gp_Pnt2d to = flow.b.Translated(-along * trim);
     const gp_Pnt2d from = to.Translated(-along * drawn);
     std::vector<Item> arrow = airflowArrow(from, to, scale);
     if (arrow.empty()) continue;
@@ -315,7 +358,8 @@ void placeAirflows(std::vector<Item>& items, const View& view, const std::map<st
         return n;
       };
       int fewest = crossings(by);
-      for (int step = 1; step <= 6 && fewest > 0; ++step)
+      const int farthest = flow.outline.size() >= 3 ? 1 : 6;  // the room known: at the door still (turned above)
+      for (int step = 1; step <= farthest && fewest > 0; ++step)
         for (const double sign : {1.0, -1.0}) {
           const gp_Vec2d shift = side * (sign * step * 2.5 * scale);
           const int n = crossings(shift);

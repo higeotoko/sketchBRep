@@ -1785,7 +1785,8 @@ std::vector<UnsupportedRoofEdge> unsupportedRoofEdges(const Document& document) 
                 break;
               }
             }
-            while (overhang < 3000 && at(x + nx * (overhang + 10), y + ny * (overhang + 10)) >= 0) overhang += 10;
+            for (const double by : {10.0, 1.0, 0.1})  // to the edge itself (750 read as 740 in tens)
+              while (overhang < 3000 && at(x + nx * (overhang + by), y + ny * (overhang + by)) >= 0) overhang += by;
           }
         }
         if (!lone) {

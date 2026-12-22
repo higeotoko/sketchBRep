@@ -9558,7 +9558,8 @@ const std::vector<CommandDef>& commands() {
        "statement_missing (what 施行規則 第1条の3 asks the plans / sections for: 住宅用防災機器, 階段・手すり, 床高・防湿・換気孔・"
        "ねずみよけ, 地盤面・各階の高さ・軒の出 ...; found on any sheet counts, 第6項), drawing_off_paper / drawing_off_frame (lines), "
        "scale_mismatch (one kind of drawing at different scales), small_text (under 2.5 mm, or the person's smaller choice), "
-       "height_mismatch (one level - 地盤面, GL, each FL - at different heights on different sheets), wind_area_differs (warning, lane "
+       "height_mismatch (one level - 地盤面, GL, each FL - at different heights on different sheets), daylight_factor_differs / road_setback_differs / clear_height_differs (warning: a value given that the model's dimensions do not bear out), "
+       "wind_area_differs (warning, lane "
        "draw6: a 見付面積算定図 whose parts drawn sum to other than the wall calculation's 見付面積 input it gives), "
        "pipe_material_differs (warning, lane tablefix: the pipes' materials of the structural specs, on the 仕様表, against the rows "
        "of set_pipe_materials), sheet_reference_missing (warning, lane readfix: a sheet "
@@ -9819,6 +9820,11 @@ const std::vector<CommandDef>& commands() {
                                        "床ならスラブツールで床を描き、吹抜けなら室を外します"}});
              ++total;
              tally("warning");
+           }
+           for (const doc::InputDiffer& d : doc::inputDiffers(m.document())) {
+             model.push_back({{"kind", d.kind}, {"severity", "warning"}, {"text", d.text}});
+             tally("warning");
+             ++total;
            }
            if (m.document().settings().wallCalculation != "{}")
              if (const auto made = construction::checkWallQuantity(m.document())) {

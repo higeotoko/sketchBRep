@@ -533,10 +533,15 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
   // 6. The daylight's horizontal distances (★), one per side and distance.
   {
     std::set<std::pair<long long, long long>> shown;
+    std::string overRoad;
     int drawn = 0;
     for (const auto& e : habitableDaylight(document)) {
       // Facing a road: 令20条2項1号イ (to the road's far side); the neighbours' sides are the ones the 審査 reads.
-      if (e.facesRoad) continue;
+      if (e.facesRoad) {  // its line would run over the road: its value among the notes, for the elevation's ★H
+        const std::string d = grouped(e.horizontal);
+        if (overRoad.find(d) == std::string::npos) overRoad += (overRoad.empty() ? "" : "・") + d;
+        continue;
+      }
       const long long side = std::llround(std::atan2(e.outward.Y(), e.outward.X()) * 180.0 / std::acos(-1.0) / 5.0);
       if (!shown.insert({side, std::llround(e.horizontal / 10.0)}).second || drawn >= 12) continue;
       const gp_Pnt from(e.top.X(), e.top.Y(), z), to(e.boundaryPoint.X(), e.boundaryPoint.Y(), z);
@@ -551,6 +556,8 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
     if (drawn > 0)
       notes.push_back("★：採光の水平距離（令20条2項1号：開口部の直上の建築物の部分から隣地境界線・道の反対側の境界線まで。居室の開口ごと、"
                       "同じ向き・同じ距離は 1 つ）。垂直距離は立面図");
+    if (!overRoad.empty())
+      notes.push_back("★：道に面する開口部の採光の水平距離（道の反対側の境界線まで）" + overRoad + "（線は描いていない）。垂直距離は立面図");
   }
 
   // 7. The wall setback's limit line (法54条, Zoning.h).

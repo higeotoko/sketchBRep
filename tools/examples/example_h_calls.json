@@ -5152,7 +5152,7 @@
     "slope": 1.25,
     "width_m": 4,
     "distance_m": 20,
-    "setback_m": 0.63
+    "setback_m": 0.603
    },
    "north_rise_m": 5,
    "district": true,
@@ -5238,7 +5238,7 @@
     "ext_soffit": "繊維混入ケイ酸カルシウム板張 厚11mm（MN-8579）",
     "ext_fascia": "ケイ酸カルシウム板サイディング張り 厚12mm",
     "ext_gutter": "軒樋 塩ビ製 120角、縦樋 塩ビ製 φ50",
-    "ext_shutter": "雨戸付アルミサッシ 6か所",
+    "ext_shutter": "なし",
     "ext_porch": "300角タイル貼り",
     "ext_balcony": "床 T1構造用合板 厚12mm 二重張り下地",
     "designated_coverage": "50",
@@ -5270,7 +5270,7 @@
      "kind": "hot_water",
      "name": "電気ヒートポンプ給湯機（エコキュート）",
      "value": "JIS 効率 3.8",
-     "location": "屋外 北側",
+     "location": "屋外 東側",
      "control": "リモコン（湯温・時間）",
      "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-12"
     },
@@ -6071,7 +6071,7 @@
  {
   "tool": "apply_pipe_routes",
   "args": {
-   "drain_slope": "1/100"
+   "drain_slope": "1/50"
   }
  },
  {
@@ -6250,6 +6250,10 @@
   }
  },
  {
+  "tool": "apply_daylight_factors",
+  "args": {}
+ },
+ {
   "tool": "set_opening_performance",
   "args": {
    "host": "$wA.ids.0",
@@ -6332,7 +6336,7 @@
        910,
        0
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true
      },
      {
@@ -6348,7 +6352,7 @@
        3640,
        0
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true
      },
      {
@@ -6364,7 +6368,7 @@
        4550,
        0
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true
      },
      {
@@ -6380,10 +6384,10 @@
        4550,
        0
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true,
       "semi": {
-       "clear_height_mm": 2786,
+       "clear_height_mm": 2740,
        "layers": [
         {
          "material": "board",
@@ -6411,7 +6415,7 @@
        7280,
        0
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true
      },
      {
@@ -6427,10 +6431,10 @@
        7280,
        0
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true,
       "semi": {
-       "clear_height_mm": 2786,
+       "clear_height_mm": 2740,
        "layers": [
         {
          "material": "board",
@@ -6458,7 +6462,7 @@
        910,
        3640
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true
      },
      {
@@ -6474,7 +6478,7 @@
        1820,
        3640
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true
      },
      {
@@ -6490,7 +6494,7 @@
        7280,
        4550
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true
      },
      {
@@ -6506,10 +6510,10 @@
        7280,
        4550
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true,
       "semi": {
-       "clear_height_mm": 2786,
+       "clear_height_mm": 2740,
        "layers": [
         {
          "material": "board",
@@ -6537,7 +6541,7 @@
        910,
        5460
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true
      },
      {
@@ -6553,10 +6557,10 @@
        910,
        5460
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true,
       "semi": {
-       "clear_height_mm": 2786,
+       "clear_height_mm": 2740,
        "layers": [
         {
          "material": "board",
@@ -6584,7 +6588,7 @@
        2275,
        5460
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true
      },
      {
@@ -6600,10 +6604,10 @@
        2275,
        5460
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true,
       "semi": {
-       "clear_height_mm": 2786,
+       "clear_height_mm": 2740,
        "layers": [
         {
          "material": "board",
@@ -6631,7 +6635,7 @@
        910,
        7280
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true
      },
      {
@@ -6647,7 +6651,7 @@
        2275,
        7280
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true
      },
      {
@@ -6663,7 +6667,7 @@
        5460,
        7280
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true
      },
      {
@@ -6679,10 +6683,10 @@
        5005,
        7280
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true,
       "semi": {
-       "clear_height_mm": 2786,
+       "clear_height_mm": 2740,
        "layers": [
         {
          "material": "board",
@@ -6710,7 +6714,7 @@
        7280,
        7280
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true
      },
      {
@@ -6726,10 +6730,10 @@
        7280,
        7280
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true,
       "semi": {
-       "clear_height_mm": 2786,
+       "clear_height_mm": 2740,
        "layers": [
         {
          "material": "board",
@@ -6757,7 +6761,7 @@
        7280,
        10920
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true
      },
      {
@@ -6773,7 +6777,7 @@
        0,
        1820
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true
      },
      {
@@ -6789,7 +6793,7 @@
        0,
        4550
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true
      },
      {
@@ -6805,10 +6809,10 @@
        0,
        4550
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true,
       "semi": {
-       "clear_height_mm": 2786,
+       "clear_height_mm": 2740,
        "layers": [
         {
          "material": "board",
@@ -6836,7 +6840,7 @@
        0,
        7280
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true
      },
      {
@@ -6852,7 +6856,7 @@
        3640,
        910
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true
      },
      {
@@ -6868,10 +6872,10 @@
        3640,
        910
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true,
       "semi": {
-       "clear_height_mm": 2786,
+       "clear_height_mm": 2740,
        "layers": [
         {
          "material": "board",
@@ -6899,7 +6903,7 @@
        3640,
        3640
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true
      },
      {
@@ -6915,10 +6919,10 @@
        3640,
        3640
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true,
       "semi": {
-       "clear_height_mm": 2786,
+       "clear_height_mm": 2740,
        "layers": [
         {
          "material": "board",
@@ -6946,7 +6950,7 @@
        3640,
        7280
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true
      },
      {
@@ -6962,10 +6966,10 @@
        3640,
        7280
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true,
       "semi": {
-       "clear_height_mm": 2786,
+       "clear_height_mm": 2740,
        "layers": [
         {
          "material": "board",
@@ -6993,7 +6997,7 @@
        7280,
        1365
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true
      },
      {
@@ -7009,10 +7013,10 @@
        7280,
        1365
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true,
       "semi": {
-       "clear_height_mm": 2786,
+       "clear_height_mm": 2740,
        "layers": [
         {
          "material": "board",
@@ -7040,7 +7044,7 @@
        7280,
        5460
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true
      },
      {
@@ -7056,10 +7060,10 @@
        7280,
        5460
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true,
       "semi": {
-       "clear_height_mm": 2786,
+       "clear_height_mm": 2740,
        "layers": [
         {
          "material": "board",
@@ -7087,7 +7091,7 @@
        7280,
        10920
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true
      },
      {
@@ -7103,7 +7107,7 @@
        2275,
        10010
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true
      },
      {
@@ -7119,10 +7123,10 @@
        2275,
        10010
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true,
       "semi": {
-       "clear_height_mm": 2786,
+       "clear_height_mm": 2740,
        "layers": [
         {
          "material": "board",
@@ -7150,7 +7154,7 @@
        4550,
        10920
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true
      },
      {
@@ -7166,10 +7170,10 @@
        4550,
        10920
       ],
-      "height_mm": 2786,
+      "height_mm": 2740,
       "verified": true,
       "semi": {
-       "clear_height_mm": 2786,
+       "clear_height_mm": 2740,
        "layers": [
         {
          "material": "board",
@@ -7197,7 +7201,7 @@
        910,
        7280
       ],
-      "height_mm": 2700,
+      "height_mm": 2606,
       "verified": true
      },
      {
@@ -7213,10 +7217,10 @@
        910,
        7280
       ],
-      "height_mm": 2700,
+      "height_mm": 2606,
       "verified": true,
       "semi": {
-       "clear_height_mm": 2700,
+       "clear_height_mm": 2606,
        "layers": [
         {
          "material": "board",
@@ -7244,7 +7248,7 @@
        5460,
        7280
       ],
-      "height_mm": 2700,
+      "height_mm": 2606,
       "verified": true
      },
      {
@@ -7260,10 +7264,10 @@
        5460,
        7280
       ],
-      "height_mm": 2700,
+      "height_mm": 2606,
       "verified": true,
       "semi": {
-       "clear_height_mm": 2700,
+       "clear_height_mm": 2606,
        "layers": [
         {
          "material": "board",
@@ -7291,7 +7295,7 @@
        910,
        0
       ],
-      "height_mm": 2700,
+      "height_mm": 2606,
       "verified": true
      },
      {
@@ -7307,10 +7311,10 @@
        910,
        0
       ],
-      "height_mm": 2700,
+      "height_mm": 2606,
       "verified": true,
       "semi": {
-       "clear_height_mm": 2700,
+       "clear_height_mm": 2606,
        "layers": [
         {
          "material": "board",
@@ -7338,7 +7342,7 @@
        7280,
        0
       ],
-      "height_mm": 2700,
+      "height_mm": 2606,
       "verified": true
      },
      {
@@ -7354,10 +7358,10 @@
        7280,
        0
       ],
-      "height_mm": 2700,
+      "height_mm": 2606,
       "verified": true,
       "semi": {
-       "clear_height_mm": 2700,
+       "clear_height_mm": 2606,
        "layers": [
         {
          "material": "board",
@@ -7385,7 +7389,7 @@
        7280,
        4550
       ],
-      "height_mm": 2700,
+      "height_mm": 2606,
       "verified": true
      },
      {
@@ -7401,10 +7405,10 @@
        7280,
        4550
       ],
-      "height_mm": 2700,
+      "height_mm": 2606,
       "verified": true,
       "semi": {
-       "clear_height_mm": 2700,
+       "clear_height_mm": 2606,
        "layers": [
         {
          "material": "board",
@@ -7432,7 +7436,7 @@
        910,
        3640
       ],
-      "height_mm": 2700,
+      "height_mm": 2606,
       "verified": true
      },
      {
@@ -7448,10 +7452,10 @@
        910,
        3640
       ],
-      "height_mm": 2700,
+      "height_mm": 2606,
       "verified": true,
       "semi": {
-       "clear_height_mm": 2700,
+       "clear_height_mm": 2606,
        "layers": [
         {
          "material": "board",
@@ -7479,7 +7483,7 @@
        0,
        910
       ],
-      "height_mm": 2700,
+      "height_mm": 2606,
       "verified": true
      },
      {
@@ -7495,10 +7499,10 @@
        0,
        910
       ],
-      "height_mm": 2700,
+      "height_mm": 2606,
       "verified": true,
       "semi": {
-       "clear_height_mm": 2700,
+       "clear_height_mm": 2606,
        "layers": [
         {
          "material": "board",
@@ -7526,7 +7530,7 @@
        0,
        7280
       ],
-      "height_mm": 2700,
+      "height_mm": 2606,
       "verified": true
      },
      {
@@ -7542,10 +7546,10 @@
        0,
        7280
       ],
-      "height_mm": 2700,
+      "height_mm": 2606,
       "verified": true,
       "semi": {
-       "clear_height_mm": 2700,
+       "clear_height_mm": 2606,
        "layers": [
         {
          "material": "board",
@@ -7573,7 +7577,7 @@
        7280,
        910
       ],
-      "height_mm": 2700,
+      "height_mm": 2606,
       "verified": true
      },
      {
@@ -7589,10 +7593,10 @@
        7280,
        910
       ],
-      "height_mm": 2700,
+      "height_mm": 2606,
       "verified": true,
       "semi": {
-       "clear_height_mm": 2700,
+       "clear_height_mm": 2606,
        "layers": [
         {
          "material": "board",
@@ -7620,7 +7624,7 @@
        7280,
        7280
       ],
-      "height_mm": 2700,
+      "height_mm": 2606,
       "verified": true
      },
      {
@@ -7636,10 +7640,10 @@
        7280,
        7280
       ],
-      "height_mm": 2700,
+      "height_mm": 2606,
       "verified": true,
       "semi": {
-       "clear_height_mm": 2700,
+       "clear_height_mm": 2606,
        "layers": [
         {
          "material": "board",
@@ -7667,7 +7671,7 @@
        3640,
        1820
       ],
-      "height_mm": 2700,
+      "height_mm": 2606,
       "verified": true
      },
      {
@@ -7683,10 +7687,10 @@
        3640,
        1820
       ],
-      "height_mm": 2700,
+      "height_mm": 2606,
       "verified": true,
       "semi": {
-       "clear_height_mm": 2700,
+       "clear_height_mm": 2606,
        "layers": [
         {
          "material": "board",
@@ -7714,7 +7718,7 @@
        3640,
        7280
       ],
-      "height_mm": 2700,
+      "height_mm": 2606,
       "verified": true
      },
      {
@@ -7730,10 +7734,10 @@
        3640,
        7280
       ],
-      "height_mm": 2700,
+      "height_mm": 2606,
       "verified": true,
       "semi": {
-       "clear_height_mm": 2700,
+       "clear_height_mm": 2606,
        "layers": [
         {
          "material": "board",

@@ -773,10 +773,20 @@ struct VentilationPathRow {
     std::string room;
     gp_Pnt from, to;
     double floor = 0.0;
+    std::vector<gp_Pnt> outline;  // the room's (壁芯): the arrow is kept inside it
   };
   std::vector<Step> steps;
 };
 std::vector<VentilationPathRow> ventilationPaths(const Document& document);
+
+// Values a person gave that the model's own dimensions do not bear out (例題H, the sheets read again 2026-12-23): the value
+// given stays the one used; said on the sheet and by check_drawing_set. Kinds: daylight_factor_differs (a 採光補正係数 over
+// the one the model gives: the light side), road_setback_differs (the road slant's 建物の後退 over the building's distance to
+// the road), clear_height_differs (a 準耐力壁等's 横架材間内法寸法 other than the frame's columns).
+struct InputDiffer {
+  std::string kind, text;
+};
+std::vector<InputDiffer> inputDiffers(const Document& document);
 
 // docs/395 (A2-1): each room with a cooking appliance (火を使用する室, 令第20条の3): the appliances' fuels and heats, the
 // hood's form, the airflow it needs (昭和45年建設省告示第1826号 第三: V = N·K·Q; N 40 a fan without a hood, 30 a hood イ形,

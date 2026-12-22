@@ -223,8 +223,8 @@ inline void add(Hasher& h, const View::RoomTag& x) {
   addAll(h, item, outline);
 }
 inline void add(Hasher& h, const View::Airflow& x) {
-  const auto& [a, b, room] = x;
-  addAll(h, a, b, room);
+  const auto& [a, b, room, outline] = x;
+  addAll(h, a, b, room, outline);
 }
 inline void add(Hasher& h, const View::WallOpening& x) {  // lane draftfix
   const auto& [a, b, out, outKnown] = x;  // lane persona3a: outKnown

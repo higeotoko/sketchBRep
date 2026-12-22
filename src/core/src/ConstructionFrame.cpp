@@ -7735,7 +7735,19 @@ struct Plan {
           made.attributes["overhang_member"] = posts ? "バルコニーの床梁（受け柱で受ける）" : "跳ね出し梁（バルコニー）";
         }
         // the front beam (鼻先の梁) from the first to the last
-        const gp_Pnt f0 = tips.front(), f1 = tips.back();
+        // and on out past them to the balcony's own ends where no cantilever could be (持ち出し): the floor's edge there had no
+        // beam at all (例題H A-74, X8 to X9). Its section is the design's: told below (要確認).
+        gp_Pnt f0 = tips.front(), f1 = tips.back();
+        if (!posts)
+          for (gp_Pnt* end : {&f0, &f1}) {
+            const gp_Pnt& other = end == &f0 ? f1 : f0;
+            const double at = side->alongX ? end->X() : end->Y();
+            const bool low = at < (side->alongX ? other.X() : other.Y());
+            const double edge = low ? side->s0 : side->s1;
+            if (std::abs(edge - at) <= 100 || (low ? edge > at : edge < at)) continue;
+            const double to = edge + (low ? 1 : -1) * section("floor_beam").width / 2;
+            side->alongX ? end->SetX(to) : end->SetY(to);
+          }
         member("floor_beam", "balcony/" + o.id + "/front", f0, f1, "second_fl", "second_fl", "2階床組");
         Piece& front = named("balcony/" + o.id + "/front");
         front.attributes["overhang"] = "carried";
@@ -7758,8 +7770,8 @@ struct Plan {
         overhangMemberNotes.push_back(note);
         if (!bare.empty())
           warnings.push_back("要確認：" + o.name + "：バルコニーの端 " + bare.dump() +
-                             "（mm、壁に沿った位置）は跳ね出し梁・鼻先の梁で受けていません（端の通りが家の外周で、側の胴差と隅の柱がある所です）。"
-                             "受け柱（posts）にするか、隅の柱から持ち出す梁など受け方を設計で決めます");
+                             "（mm、壁に沿った位置）は、鼻先の梁を跳ね出し梁の先から持ち出しています（端の通りが家の外周で、側の胴差と隅の柱があり、跳ね出し梁を通せない所です）。"
+                             "持ち出しで足りるか、受け柱（posts）や隅の柱から持ち出す梁にするかを設計で決めます");
         warnings.push_back(std::string(posts ? "" : "要確認：") + o.name + "：2階の床梁 " + std::to_string(runs.size()) + " 本を外へ " +
                            mm(reach) + " 延ばし" + (posts ? "、先の梁を受け柱で受けました" : "て跳ね出し梁にし、先に鼻先の梁を渡しました") +
                            "（胴差は跳ね出し梁で切りました）。" +

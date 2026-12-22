@@ -1037,17 +1037,17 @@ static std::vector<DaylightFactorEstimate> daylightFactorEstimatesMade(const Doc
     const gp_Vec along(gp_Vec(0, 0, 1).Crossed(gp_Vec(outward)));
     const double half = std::max(0.0, row.width / 2 - 1.0);
     bool found = false;
-    for (double s : {-half, 0.0, half}) {
-      for (double d = -1.0; d < std::min(reach, 6000.0); d += 100.0) {  // -1: the host wall itself
+    double bestS = 0.0, bestD = 0.0;
+    const auto look = [&](double s, double d) {
         const gp_Pnt p = face.Translated(gp_Vec(outward) * d + along * s);
         // Lane ifix (誤-7): "underside" takes, at each point, the lowest face above the opening of the parts other than
         // its own wall (the roof's, the eaves' and canopies' undersides); by default the highest point (令20条2項1号:
         // each part's points, the smallest ratio).
         const auto top = underside ? lowestOver(parts, row.host, p.X(), p.Y(), centre.Z(), 20000.0)
                                    : highestOver(parts, p.X(), p.Y(), centre.Z());
-        if (!top) continue;
+        if (!top) return;
         const double horizontal = reach - d, vertical = top->first - centre.Z();
-        if (vertical <= 1.0) continue;
+        if (vertical <= 1.0) return;
         const double ratio = horizontal / vertical;
         if (!found || ratio < e.ratio) {
           found = true;
@@ -1056,9 +1056,20 @@ static std::vector<DaylightFactorEstimate> daylightFactorEstimatesMade(const Doc
           e.vertical = vertical;
           e.over = top->second->name;
           e.top = gp_Pnt(p.X(), p.Y(), top->first);  // lane sitedraw
+          bestS = s;
+          bestD = d;
         }
+    };
+    for (double s : {-half, 0.0, half})
+      for (double d = -1.0; d < std::min(reach, 6000.0); d += 100.0) look(s, d);  // -1: the host wall itself
+    // The 100 mm steps stop up to 100 short of a part's edge (an eave's tip): the horizontal distance read long, the factor
+    // on the light side (例題H A-04: 1,166 for 1,110). Found again round the best, to 0.1 mm.
+    if (found && bestD > 0.0)
+      for (const double step : {10.0, 1.0, 0.1}) {
+        const double from = bestD, s = bestS;
+        for (int k = -10; k <= 10; ++k)
+          if (const double d = from + k * step; k != 0 && d >= -1.0 && d < reach) look(s, d);
       }
-    }
     // Lane sitedraw: where it was measured (the site plan's D, the elevations' H).
     e.centre = centre;
     e.outward = gp_Dir(outward.X(), outward.Y(), 0);
@@ -7595,7 +7606,7 @@ std::vector<VentilationPathRow> ventilationPaths(const Document& document) {
       const auto r = static_cast<std::size_t>(chain[k]);
       const gp_Pnt out = k + 1 < chain.size() ? leadsTo[r].at(chain[k + 1]) : nearest(exhaustAt[r], in);
       if (gp_Pnt(in.X(), in.Y(), 0).Distance(gp_Pnt(out.X(), out.Y(), 0)) > 1.0)
-        row.steps.push_back({rooms[r].info.name, in, out, rooms[r].z0 + 1.0});
+        row.steps.push_back({rooms[r].info.name, in, out, rooms[r].z0 + 1.0, rooms[r].info.centre});
       in = out;
     }
     const bool anything = row.supply + row.exhaust + static_cast<int>(row.cooking) > 0 || !leadsTo[i].empty();
@@ -8377,6 +8388,10 @@ draw::Table scheduleTableMade(const Document& document, int which) {
         for (const auto& d : row.value("input_differs", nlohmann::json::array()))  // lane persona3a (K-04)
           if (std::find(t.notes.begin(), t.notes.end(), "要確認：入力がモデルと違う：" + d.get<std::string>()) == t.notes.end())
             t.notes.push_back("要確認：入力がモデルと違う：" + d.get<std::string>());
+        // The floor area's product differs by the 小屋裏面積 added to it (例題H A-28: 69.14 x 35.0 is not 2,541.35).
+        if (row.contains("attic_m2") && row.at("attic_m2").is_number() && direction == "X")
+          t.notes.push_back(row.value("name", id) + "：地震の必要壁量は、床面積 " + num(floor, "area_m2", 2) + " m² に小屋裏物置の小屋裏面積 a " +
+                            num(row, "attic_m2", 2) + " m² を足した面積に係数を掛けた（告示1100号 第三 第1項一号・第2項。a は小屋裏物置の表）");
         // Lane gridframe: Lw given as it is (the person's value and its source), said under the table once per storey.
         if (row.value("lw_given", false) && direction == "X")
           t.notes.push_back(row.value("name", id) + "：" + row.value("lw_basis", std::string()));
@@ -8404,7 +8419,12 @@ draw::Table scheduleTableMade(const Document& document, int which) {
         t.rows.push_back({floor.value("name", id), w.value("direction", std::string()), w.contains("id") && w.at("id").is_string() ? w.at("id").get<std::string>() : std::string(),
                           symbols.count(construction::wallSymbolKey(report, w)) ? symbols.at(construction::wallSymbolKey(report, w)) : std::string(),
                           specName, w.contains("length_mm") && w.at("length_mm").is_number() ? number(w.at("length_mm").get<double>() / 10, 2) : std::string(),
-                          num(w, "ratio", 1), num(w, "height_factor", 2), cm(w, "effective_m"),
+                          // two decimals where one does not say it (a 準耐力壁等's 0.46: 0.5 x the length was not the quantity)
+                          w.contains("ratio") && w.at("ratio").is_number() &&
+                                  std::abs(w.at("ratio").get<double>() * 10 - std::round(w.at("ratio").get<double>() * 10)) > 1e-6
+                              ? num(w, "ratio", 2)
+                              : num(w, "ratio", 1),
+                          num(w, "height_factor", 2), cm(w, "effective_m"),
                           w.value("status", std::string()) == "evaluated" ? "計算に入れた" : "未評価",
                           why.empty() ? w.value("conditions", std::string()) : why});
       }
@@ -8508,6 +8528,8 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                "床面積の 1/50 と比べる（施行令 第 116 条の 2 第 1 項第二号、e-Gov 2026-12-21 確認）。1/50 未満は排煙上の無窓居室。"
                "引違い・片引きは半分、開き戸は全部、FIX は 0。開き方の分からない開口は未判定（すべり出しはメーカーの角度で人が割合を入れる）。",
                "照合は参考で、合否の判定ではない。天窓・大臣の定める緩和・1台で複数の室をまかなう換気設備の合計は見ていない。"};
+    for (const InputDiffer& d : inputDiffers(document))
+      if (d.kind == "daylight_factor_differs") t.notes.push_back("要確認：" + d.text);
     for (const SmokeRoom& s : smoke.rooms) {  // lane energyfix
       const std::string how = smokeHandlingText(s);
       if (how.empty()) continue;
@@ -8821,6 +8843,15 @@ draw::View vicinityView(const Document& document, const VicinityMap& map, const 
   ring.radius = 4.0 * scale;
   ring.sweep = 2 * 3.14159265358979323846;
   if (!outlined) view.items.push_back(ring);
+  // On a white ground, over the map's own words (例題H A-03: written over 「青葉区」).
+  if (picture) {
+    draw::Item ground;
+    ground.kind = draw::Item::Kind::Image;
+    ground.points = {gp_Pnt2d(5.0 * scale, -2.3 * scale), gp_Pnt2d(13.0 * scale, 2.3 * scale)};
+    ground.imageWidth = ground.imageHeight = 1;
+    ground.rgba = std::make_shared<const std::vector<unsigned char>>(4, static_cast<unsigned char>(255));
+    view.items.push_back(std::move(ground));
+  }
   draw::Item label;
   label.kind = draw::Item::Kind::Text;
   label.pen = draw::Pen::Text;
@@ -10383,6 +10414,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         std::none_of(planned.begin(), planned.end(), [&](const Planned& q) { return q.name == kAllMarks; })) {
       draw::Table all;
       all.title = kAllMarks;
+      all.notes.push_back("伏図・軸組図に符号を書いた材だけの数（図に描かない面材・材は入らない）。全部の数量は木拾い表・使用構造材料一覧表。");
       Planned marks{kAllMarks, std::nullopt, all, {}};
       // Lane submitset: kept only when every drawing whose marks it holds is.
       marks.keepOnly = true;
@@ -10949,7 +10981,9 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         out.sheets.back().notes.push_back(std::move(note));
     out.numbers.push_back(number(sheetOf[i] + 2));
     out.names.push_back(names[i]);
-    if (given.onSheet && !spec.combineViews && !paired && !only) {  // lane perfdrawings2: the sheet as it will be in the set
+    // lane perfdrawings2: the sheet as it will be in the set (the elevations put together come with the whole set: only they,
+    // the sheets on their own keep their number and name)
+    if (given.onSheet && !spec.combineViews && !only) {
       draw::Sheet done = out.sheets.back();
       finishSheet(done, names[i]);
       given.onSheet(out.numbers.back(), names[i], done);

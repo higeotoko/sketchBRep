@@ -64,6 +64,38 @@ std::string materialSize(const PlumbingData& d, const std::string& system) {
   return {};
 }
 
+// A drain inside the building (each run proposed is one, a fixture's or a stack's to its basin): the row of the materials
+// that is not the outdoor one's (例題H A-67: the first row's, the buried 100φ, was written on every pipe indoors), and of
+// several sizes in one row (「40・50・75φ」) the largest, never under what is needed; the person makes the rest smaller.
+struct DrainSize {
+  std::string size;
+  bool chosen = false;  // the largest of several
+};
+DrainSize indoorDrainSize(const PlumbingData& d) {
+  const PipeMaterial* row = nullptr;
+  for (const PipeMaterial& m : d.materials)
+    if (m.system == "drain" && !m.diameter.empty() && m.place.find("屋外") == std::string::npos) {
+      row = &m;
+      break;
+    }
+  if (!row) return {materialSize(d, "drain"), false};
+  std::vector<double> sizes;
+  const std::string& s = row->diameter;
+  for (std::size_t i = 0; i < s.size();)
+    if (std::isdigit(static_cast<unsigned char>(s[i]))) {
+      std::size_t n = i;
+      while (n < s.size() && (std::isdigit(static_cast<unsigned char>(s[n])) || s[n] == '.')) ++n;
+      sizes.push_back(std::atof(s.substr(i, n - i).c_str()));
+      i = n;
+    } else {
+      ++i;
+    }
+  if (sizes.size() < 2) return {s, false};
+  char text[32];
+  std::snprintf(text, sizeof text, "%gφ", *std::max_element(sizes.begin(), sizes.end()));
+  return {text, true};
+}
+
 // The things a run's end may join: fixtures, the services' points (and the water heater), the basins.
 struct EndPoint {
   std::string key, name;
@@ -223,6 +255,7 @@ RouteProposal proposePipeRoutes(const Document& document, const std::vector<std:
       if ("basin:" + std::to_string(b.number) == key) return gp_Pnt(b.at[0], b.at[1], pipeZ(floors, 0));
     return std::nullopt;
   };
+  const DrainSize drainSize = indoorDrainSize(given);
   const auto add = [&](const char* system, std::vector<gp_Pnt> points, const std::string& from, const std::string& to) {
     if (points.size() < 2) return;
     PipeRunInput r;
@@ -230,7 +263,7 @@ RouteProposal proposePipeRoutes(const Document& document, const std::vector<std:
     r.points = std::move(points);
     r.from = from;
     r.to = to;
-    r.size = materialSize(given, system);
+    r.size = r.system == "drain" ? drainSize.size : materialSize(given, system);
     r.proposed = true;
     out.runs.push_back(std::move(r));
   };
@@ -309,6 +342,8 @@ RouteProposal proposePipeRoutes(const Document& document, const std::vector<std:
       for (const Modeler::DeviceInfo& b : byKind["distribution_board"])
         add("power", squarePath(from->position, b.position, cableZ(b.position)), from->id, b.id);
   }
+  if (drainSize.chosen && std::any_of(out.runs.begin(), out.runs.end(), [](const PipeRunInput& r) { return r.system == "drain"; }))
+    out.notes.push_back("排水管の太さは、使用材料の屋内の行にある中でいちばん太い " + drainSize.size + " にしました。細い管でよい所は経路ごとに直します");
   out.notes.push_back("案は軸にそろえた折れ線（先に X、次に Y）。梁・土台・基礎・壁との取り合い（貫通）は見ていません（段 4）");
   out.notes.push_back("案は水平（勾配なし）。排水の勾配は人が入れます（経路を選んでプロパティ、または set_pipe_run の slope）");
   return out;
