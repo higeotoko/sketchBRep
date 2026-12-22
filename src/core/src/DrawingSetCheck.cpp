@@ -16,6 +16,7 @@
 
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"
+#include "sbr/doc/ConstructionSet.h"  // lane ceiling1
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SiteDrainage.h"  // lane rule13b
 #include "sbr/doc/Zoning.h"  // lane bugfix2
@@ -483,6 +484,9 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
   for (std::size_t i = 0; i < n; ++i) base[i] = sheetBaseName(set.names[i]);
   const auto add = [&](std::size_t sheet, const std::string& kind, std::string text, std::string other, std::string basis,
                        std::optional<gp_Pnt2d> at = std::nullopt, double height = 0.0, std::string severity = {}) {
+    // Lane ceiling1: what 施行規則 第1条の3 asks of the application's drawings is not asked of the construction set (its site
+    // plan's boundary, its notices ... are the application's; the other checks are the same).
+    if (set.purpose == kConstructionPurpose && kind == "statement_missing") return;
     DrawingSetFinding f;
     f.sheet = sheet;
     f.kind = kind;

@@ -26,6 +26,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/OtherLaws.h"  // lane otherlaw1
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
+#include "sbr/doc/CeilingPlan.h"  // lane ceiling1
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include "sbr/doc/FireSpread.h"
 #include "sbr/KernelError.h"
@@ -3170,16 +3171,38 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     toolActions_[static_cast<int>(ToolId::Device)] = device;
     auto* button = new QToolButton(bar);
     button->setObjectName(QStringLiteral("architectureDevice"));
-    device->setToolTip(tr("機器: 給気口・換気扇・レンジフード・感知器・こんろなど（右の矢印で種類）。"
+    device->setToolTip(tr("機器: 給気口・換気扇・レンジフード・感知器・天井点検口・こんろなど（右の矢印で種類）。"
                           "クリックで置く。空気の向きがある物は、押して空気の向きへドラッグ"));
     button->setDefaultAction(device);
     button->setPopupMode(QToolButton::MenuButtonPopup);
-    button->setToolTip(tr("機器: 給気口・換気扇・レンジフード・感知器・こんろなど（右の矢印で種類）。"
+    button->setToolTip(tr("機器: 給気口・換気扇・レンジフード・感知器・天井点検口・こんろなど（右の矢印で種類）。"
                           "クリックで置く。空気の向きがある物は、押して空気の向きへドラッグ"));
     auto* kinds = new QMenu(button);
     for (const auto& [key, label] : doc::Modeler::deviceKinds()) {
       if (doc::isMepDeviceKind(key)) continue;  // lane mep1: under 設備
       const std::string kind = key;
+      if (kind == doc::kCeilingHatchKind) {  // lane ceiling1: its size first (the drawing shows it at its size)
+        auto* sizes = kinds->addMenu(QString::fromStdString(label));
+        sizes->menuAction()->setObjectName(QStringLiteral("deviceKind_ceiling_hatch"));
+        for (const char* size : {"450×450", "600×600"}) {
+          const std::string given = size;
+          sizes->addAction(QString::fromUtf8(size), this, [this, kind, given] { chooseDevice(kind, given); })
+              ->setObjectName(QStringLiteral("deviceKind_ceiling_hatch_%1").arg(QString::fromUtf8(size).left(3)));
+        }
+        sizes->addAction(tr("ほかの寸法..."), this, [this, kind] {
+               bool ok = false;
+               const QString text = QInputDialog::getText(this, tr("天井点検口"), tr("寸法（幅×奥行き、mm）"), QLineEdit::Normal, tr("450×600"), &ok);
+               if (!ok) return;
+               if (!doc::sizeInNote(text.toStdString())) {
+                 statusBar()->showMessage(tr("寸法は「450×600」のように入れます"));
+                 return;
+               }
+               chooseDevice(kind, text.trimmed().toStdString());
+             })->setObjectName(QStringLiteral("deviceKind_ceiling_hatch_other"));
+        sizes->addAction(tr("寸法は後で決める（図面は「未入力」）"), this, [this, kind] { chooseDevice(kind); })
+            ->setObjectName(QStringLiteral("deviceKind_ceiling_hatch_later"));
+        continue;
+      }
       kinds->addAction(QString::fromStdString(label), this, [this, kind] { chooseDevice(kind); })
           ->setObjectName(QStringLiteral("deviceKind_") + QString::fromStdString(kind));
     }
@@ -3622,7 +3645,7 @@ void MainWindow::buildAiBridge() {
     if (a.contains("scale")) spec.scale = a["scale"].get<double>();  // docs/250: e.g. 20 to look at corners
     spec.combineViews = a.value("combine_views", false);  // docs/306
     spec.purpose = a.value("purpose", doc::drawingChoices(modeler_.document()).drawingSetPurpose);  // lane submitset (F-20)
-    if (!doc::validDrawingSetPurpose(spec.purpose)) throw std::runtime_error("'purpose': all, submit or keep");
+    if (!doc::validDrawingSetPurpose(spec.purpose)) throw std::runtime_error("'purpose': all, submit, keep or construction");
     // Lane perfdrawings2 (docs/lanes/perfdrawings2.md): one sheet asked for by its number or name (no PDF): that sheet
     // alone is made where its place in the set can be known without the rest (doc::drawingSetSheet: the drawings before
     // it are made once, the ones after it are not); 'sheets' then lists it alone and 'partial' is true. Otherwise the

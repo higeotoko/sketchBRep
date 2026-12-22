@@ -99,6 +99,7 @@
 #include <TopoDS.hxx>
 
 #include "sbr/doc/ChangeSummary.h"
+#include "sbr/doc/ConstructionSet.h"  // lane ceiling1
 #include "sbr/doc/SubmissionSet.h"  // lane submitset
 #include "sbr/doc/SmokeWindowless.h"  // lane smoke2
 #include <BRepExtrema_DistShapeShape.hxx>
@@ -1859,6 +1860,15 @@ json siteInfoJson(const doc::Document& document) {
   return out;
 }
 
+// Lane ceiling1: the set the intake's forms are held against: an application's set, so the whole one when the project's choice
+// is the construction drawings (which are not sent in).
+std::string permitPurpose(const doc::Modeler& m, const json& a) {
+  const std::string chosen = doc::drawingChoices(m.document()).drawingSetPurpose;
+  const std::string purpose = textOr(a, "purpose", chosen == doc::kConstructionPurpose ? std::string("all") : chosen);
+  if (purpose == doc::kConstructionPurpose) throw ApiError("'purpose': all, submit or keep (the construction set is not an application's)");
+  return purpose;
+}
+
 // Lane calls1 (docs/lanes/calls1.md): the bodies of change_device, place_device, place_fixture, set_opening_daylight and
 // permit_checks as functions, so each can take a list ('devices', 'fixtures', 'items', 'stages') and do it in ONE call
 // and ONE undo step (all or none), as a person's several edits are.
@@ -2306,7 +2316,9 @@ const std::vector<CommandDef>& commands() {
       {"place_device",
        "docs/334: Place a device the plan shows where it is (規則1条の3 表1: 給気口・排気機の位置、住宅用防災機器の位置及び種類): "
        "kind smoke_detector / heat_detector / exhaust_fan / range_hood / supply_vent / water_heater / floor_hatch / undercut / "
-       "cooking_appliance (docs/337: こんろ等; its 'note' required: 種別及び発熱量, e.g. \"ガスこんろ 都市ガス 10.78kW\"), "
+       "cooking_appliance (docs/337: こんろ等; its 'note' required: 種別及び発熱量, e.g. \"ガスこんろ 都市ガス 10.78kW\") / ceiling_hatch "
+       "(天井点検口, lane ceiling1: its 'note' the size \"450×450\" when known, else the drawing says 未入力; on the 天井伏図 of the "
+       "construction set only, z the ceiling's height), "
        "'position' [x,y,z] in mm (z its height, e.g. the storey's FL + 2100), 'airflow' [dx,dy] the way its air goes "
        "(fans and range hoods: out; supply vents: in; undercuts: through the door) and an optional one-line 'note' for the "
        "legend (\"100φ・防火覆い付 FL+2100\"). Drawn on the plan of its storey with the MLIT manual's symbols. "
@@ -2321,7 +2333,7 @@ const std::vector<CommandDef>& commands() {
        "(all or none; 'ids' in the order given, a refused one named by its number). The same change_device keys on one "
        "device are set on it after it is placed.",
        SCHEMA({"type": "object", "properties": {
-         "kind": {"type": "string", "enum": ["smoke_detector", "heat_detector", "exhaust_fan", "range_hood", "supply_vent", "water_heater", "floor_hatch", "undercut", "cooking_appliance",
+         "kind": {"type": "string", "enum": ["smoke_detector", "heat_detector", "exhaust_fan", "range_hood", "supply_vent", "water_heater", "floor_hatch", "undercut", "cooking_appliance", "ceiling_hatch",
                                              "service_point", "power_meter", "distribution_board", "water_meter", "stop_valve", "outdoor_tap", "drain_stack", "vent_pipe", "trap", "cleanout", "gas_meter", "gas_cock"]},
          "position": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
          "airflow": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
@@ -6069,7 +6081,7 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec setSpec;
          setSpec.scale = numberOr(a, "scale", 100.0);
-         setSpec.purpose = textOr(a, "purpose", doc::drawingChoices(m.document()).drawingSetPurpose);  // lane submitset (F-20: the project's choice by default): the sheet numbers of the set chosen
+         setSpec.purpose = permitPurpose(m, a);  // lane submitset (F-20: the project's choice by default): the sheet numbers of the set chosen
          if (!doc::validDrawingSetPurpose(setSpec.purpose)) throw ApiError("'purpose': all, submit or keep");
          setSpec.cache = apiDrawingSetCache();  // lane f6: the views kept while only the papers' hand work changes
          const auto set = doc::drawingSet(m.document(), setSpec);
@@ -6131,7 +6143,7 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec setSpec;
          setSpec.scale = numberOr(a, "scale", 100.0);
-         setSpec.purpose = textOr(a, "purpose", doc::drawingChoices(m.document()).drawingSetPurpose);  // lane submitset (F-20: the project's choice by default)
+         setSpec.purpose = permitPurpose(m, a);  // lane submitset (F-20: the project's choice by default)
          if (!doc::validDrawingSetPurpose(setSpec.purpose)) throw ApiError("'purpose': all, submit or keep");
          setSpec.cache = apiDrawingSetCache();  // lane f6: the views kept while only the papers' hand work changes
          const auto set = doc::drawingSet(m.document(), setSpec);
@@ -9532,7 +9544,7 @@ const std::vector<CommandDef>& commands() {
        "wall_inputs_differ, mark_over_products (lane persona3a: the area table, the wall quantity's inputs and the door "
        "schedule against the model), counted in total. "
        "'sheet': only that one (number such as A-15, "
-       "1-based index, or name); 'limit' per sheet (default 50). 'purpose' (all / submit / keep) as export_drawing_set. The vicinity map's picture is not fetched here. Lane drawcheck "
+       "1-based index, or name); 'limit' per sheet (default 50). 'purpose' (all / submit / keep / construction) as export_drawing_set. The vicinity map's picture is not fetched here. Lane drawcheck "
        "(docs/lanes/drawcheck.md): each finding has 'severity' (error / warning) and, for the kinds below, 'basis' (where the rule "
        "comes from); more kinds per sheet: mark_not_in_legend (a mark drawn on a structural sheet with no sample of its shape in the "
        "legend), legend_sample_unused, structure_missing (the 基礎・土台伏図's columns and anchor bolts M12 / M16, an upper 床伏図's "
@@ -9553,12 +9565,12 @@ const std::vector<CommandDef>& commands() {
        "from the model; each {item, value, basis, set_project_outline: {key: value}}: the person confirms one by giving those items "
        "(set_project_outline), never by the AI's own judgement. The 概要書 第三面 has the 付近見取図 beside the 配置図 (set_vicinity_map).",
        SCHEMA({"type": "object", "properties": {"sheet": {"type": ["string", "integer"]}, "limit": {"type": "integer"},
-               "scale": {"type": "number"}, "content": {"type": "boolean"}, "purpose": {"enum": ["all", "submit", "keep"]}}}),
+               "scale": {"type": "number"}, "content": {"type": "boolean"}, "purpose": {"enum": ["all", "submit", "keep", "construction"]}}}),
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec setSpec;
          setSpec.scale = numberOr(a, "scale", 100.0);
          setSpec.purpose = textOr(a, "purpose", doc::drawingChoices(m.document()).drawingSetPurpose);  // lane submitset (F-20: the project's choice by default)
-         if (!doc::validDrawingSetPurpose(setSpec.purpose)) throw ApiError("'purpose': all, submit or keep");
+         if (!doc::validDrawingSetPurpose(setSpec.purpose)) throw ApiError("'purpose': all, submit, keep or construction");
          setSpec.cache = apiDrawingSetCache();  // lane f6: the views kept while only the papers' hand work changes  // docs/250
          const auto set = doc::drawingSet(m.document(), setSpec);
          if (!set) throw ApiError(set.error());
@@ -9966,7 +9978,7 @@ const std::vector<CommandDef>& commands() {
        "'roof_framing_sheets' (lane nobori3, docs/406 その 22): a frame with 登り梁 (generate_frame roof_framing): the 小屋伏図 as "
        "'one' sheet (default) or 'split' into 小屋伏図（桁の高さ） (the members other than the roof plane's) and 小屋伏図（登り梁） "
        "(登り梁・棟木・母屋・隅木・谷木・垂木), as 西ノ島町 S-17・S-18; a frame without 登り梁 keeps one. "
-       "'drawing_set_purpose' (lane submitset): the drawing set the project gives, 'all' (default), 'submit' or 'keep' (as "
+       "'drawing_set_purpose' (lane submitset): the drawing set the project gives, 'all' (default), 'submit', 'keep' or 'construction' (as "
        "export_drawing_set's 'purpose'): the screen's 図面一式 and the AI's render / export / check_drawing_set and "
        "permit_intake_review / intake_sheets give it when they are not told one. "
        "'elevation_levels' (lane draw4, docs/406 その 12 の 2 ④): the levels the elevations write, 'standard' (default: GL and "
@@ -10157,7 +10169,10 @@ const std::vector<CommandDef>& commands() {
        "cut, with the sections' sheet numbers. Lane submitset: 'purpose' all (default: every sheet), submit (the documents "
        "attached to the 確認申請: a 特定木造建築物's framing plans and 軸組図 left out, per 施行規則 第1条の3 第1項第1号イ(2), when "
        "set_project_outline structural_method is specification and the structure is timber; a 新3号 building's documents not to "
-       "attach; numbered anew) or keep (every sheet, the list's 区分 column saying 提出 / 保存のみ). With submit the words still 未入力 / "
+       "attach; numbered anew) or keep (every sheet, the list's 区分 column saying 提出 / 保存のみ) or construction (lane ceiling1, 実施図: the drawings for the work: "
+       "the sheets made for the application left out, the list says which and why; a 天井伏図 per storey with the ceiling heights, "
+       "finishes, 天井点検口 and what is placed on the ceilings, with their distances from the walls; numbered 意匠 A-, 構造 S-, 設備 "
+       "M-). With submit the words still 未入力 / "
        "要確認 are counted ('unfinished', 'unfinished_sheets'; the cover and the list say 未完), and 'stop_when_unfinished' true "
        "writes nothing then (default false: written, told). Files that are there are not replaced: "
        "refused, nothing written (a set of the same prefix in the folder is refused before the set is made). (One PDF of all the sheets: from the app's File menu.) 'format' layout (docs/185): "
@@ -10167,7 +10182,7 @@ const std::vector<CommandDef>& commands() {
                "scale": {"type": "number"}, "paper": {"type": "string"}, "prefix": {"type": "string"},
                "project": {"type": "string"}, "author": {"type": "string"}, "date": {"type": "string"},
                "tables_with_plan": {"type": "boolean"}, "combine_views": {"type": "boolean"}, "sections": {"type": "boolean"},
-               "purpose": {"enum": ["all", "submit", "keep"]}, "stop_when_unfinished": {"type": "boolean"}},
+               "purpose": {"enum": ["all", "submit", "keep", "construction"]}, "stop_when_unfinished": {"type": "boolean"}},
                "required": ["folder"]}),
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec spec;
@@ -10181,7 +10196,7 @@ const std::vector<CommandDef>& commands() {
          spec.combineViews = a.value("combine_views", false);
          spec.sections = a.value("sections", true);
          spec.purpose = textOr(a, "purpose", doc::drawingChoices(m.document()).drawingSetPurpose);  // lane submitset (F-20: the project's choice by default)
-         if (!doc::validDrawingSetPurpose(spec.purpose)) throw ApiError("'purpose': all, submit or keep");
+         if (!doc::validDrawingSetPurpose(spec.purpose)) throw ApiError("'purpose': all, submit, keep or construction");
          const std::string format = textOr(a, "format", "dxf");
          if (format != "dxf" && format != "jww" && format != "layout") throw ApiError("'format': dxf, jww or layout");
          // Lane perfdrawings: the folder looked at before the set is made (making it takes a minute or more): a set of
@@ -11031,11 +11046,11 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
        "app's own under the temporary folder (emptied each time). Returns the paths, each sheet's number, name, "
        "paper and notes (e.g. does not fit), and the set's notes. 'sheet' (a number such as A-15, the 1-based "
        "index, or the drawing's name such as 断熱範囲図（1FL）) also returns that sheet's picture; with 'texts': true, "
-       "also every text on it (docs/246), to check what it says. 'scale' (default 100, docs/250): e.g. 20. With 'sheet', only that sheet is pictured and no PDF is written unless 'pdf': true. Lane perfdrawings2: asked for by its number or name (not its index), that sheet alone is made where its place in the set can be known without the rest (the drawings before it are made once, the ones after it are not): 'sheets' then lists it alone and 'partial' is true (call without 'sheet' for the list of all the sheets). 'tables_with_plan', 'combine_views' and 'purpose' (all / submit / keep, lane submitset) as in export_drawing_set. With a vicinity "
+       "also every text on it (docs/246), to check what it says. 'scale' (default 100, docs/250): e.g. 20. With 'sheet', only that sheet is pictured and no PDF is written unless 'pdf': true. Lane perfdrawings2: asked for by its number or name (not its index), that sheet alone is made where its place in the set can be known without the rest (the drawings before it are made once, the ones after it are not): 'sheets' then lists it alone and 'partial' is true (call without 'sheet' for the list of all the sheets). 'tables_with_plan', 'combine_views' and 'purpose' (all / submit / keep / construction) as in export_drawing_set. With a vicinity "
        "map set, its tiles come from 国土地理院 (cache, else fetched), as the File menu does.",
        R"({"type": "object", "properties": {"sheet": {"type": ["string", "integer"]},
            "texts": {"type": "boolean"}, "tables_with_plan": {"type": "boolean"}, "combine_views": {"type": "boolean"},
-           "purpose": {"enum": ["all", "submit", "keep"]},
+           "purpose": {"enum": ["all", "submit", "keep", "construction"]},
            "scale": {"type": "number"},
            "pdf": {"type": "boolean"}}})",
        nullptr, Effect::Read},

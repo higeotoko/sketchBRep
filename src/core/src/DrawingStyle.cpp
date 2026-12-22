@@ -92,7 +92,8 @@ const std::vector<DrawingChoiceKind>& drawingChoiceKinds() {  // lane layout (do
       {"roof_framing_sheets", "登り梁の小屋伏図",  // lane nobori3 (docs/406 その 22)
        {{"one", "1 枚（桁と登り梁を一緒に）"}, {"split", "桁の高さと登り梁の 2 枚に分ける"}}},
       {"drawing_set_purpose", "図面一式の出す範囲",  // lane submitset (F-20)
-       {{"all", "全部"}, {"submit", "提出用（確認申請に添付する図面）"}, {"keep", "保存用（全部。提出か保存のみかを図面リストに）"}}},
+       {{"all", "全部"}, {"submit", "提出用（確認申請に添付する図面）"}, {"keep", "保存用（全部。提出か保存のみかを図面リストに）"},
+        {"construction", "実施図（工事に使う図面の一式）"}}}  /* lane ceiling1 */,
       {"elevation_levels", "立面図に書くレベル",  // lane draw4 (docs/406 その 12 の 2 ④)
        {{"standard", "GL・各階の FL・軒の高さ・最高の高さ（基礎天端・土台天端は断面図・矩計図だけ）"}, {"all", "モデルのレベルを全部"}}},
   };

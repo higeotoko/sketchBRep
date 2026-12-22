@@ -334,6 +334,8 @@ struct View {
     // margin's column with its leader as other words with no place: a section's 「CH=」, placed after the rooms' names,
     // from the place SectionRooms.cpp found clear (the fine search over every room took the drawing set hours).
     bool nearOnly = false;
+    // Lane ceiling1: what its leader points at when the words are moved away from `at` (a fitting's centre); `at` when not set.
+    std::optional<gp_Pnt2d> target;
   };
   std::vector<BracingMark> bracingMarks;
   // Lane hdraw: the words' heights the project chose (doc::textHeights), for the sheet's layout (mm on paper).

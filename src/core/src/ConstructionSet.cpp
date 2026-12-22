@@ -1,0 +1,154 @@
+// Lane ceiling1: the construction drawings' set. See ConstructionSet.h.
+#include "sbr/doc/ConstructionSet.h"
+
+#include <algorithm>
+#include <cstdio>
+
+namespace sbr::doc {
+namespace {
+struct Rule {
+  const char* words;  // in the sheet's name
+  char discipline;    // 0: left out
+  int order;
+  const char* reason;
+};
+
+constexpr const char* kForms = "確認申請の書類・照合の表";
+constexpr const char* kAreas = "面積・高さの算定";
+constexpr const char* kEnergy = "省エネの計算・届出の書類";
+constexpr const char* kAir = "採光・換気・シックハウスの計算";
+constexpr const char* kStructure = "構造の確かめの計算（決まった金物・耐力壁は伏図と配置図にあります）";
+
+// The first rule whose words are in the name.
+const Rule kRules[] = {
+    // left out: made for the application, not for the work
+    {"確認申請書", 0, 0, kForms},
+    {"建築計画概要書", 0, 0, kForms},
+    {"その他の申請・届出", 0, 0, kForms},
+    {"添付を要しない図書", 0, 0, kForms},
+    {"図書の種類", 0, 0, kForms},
+    {"軽微な変更", 0, 0, kForms},
+    {"変更の一覧", 0, 0, kForms},
+    {"地区計画の照合表", 0, 0, kForms},
+    {"仕様表（建築基準法関係）", 0, 0, kForms},
+    {"延焼確認", 0, 0, kForms},
+    {"防火区画の", 0, 0, kForms},
+    {"防火区画表", 0, 0, kForms},
+    {"求積図", 0, 0, kAreas},
+    {"面積の表", 0, 0, kAreas},
+    {"室の表", 0, 0, kAreas},
+    {"見付面積", 0, 0, kAreas},
+    {"地盤面算出表", 0, 0, kAreas},
+    {"小屋裏物置の扱い", 0, 0, kAreas},
+    {"高さ制限", 0, 0, kAreas},
+    {"道路斜線", 0, 0, kAreas},
+    {"省エネ", 0, 0, kEnergy},
+    {"外皮の", 0, 0, kEnergy},
+    {"床面積の区分", 0, 0, kEnergy},
+    {"採光・換気計算表", 0, 0, kAir},
+    {"換気能力の計算書", 0, 0, kAir},
+    {"必要換気量", 0, 0, kAir},
+    {"換気経路の表", 0, 0, kAir},
+    {"ホルムアルデヒド", 0, 0, kAir},
+    {"使用建築材料表", 0, 0, kAir},
+    {"容量及び傾斜の計算書", 0, 0, kAir},
+    {"壁量計算表", 0, 0, kStructure},
+    {"存在壁量", 0, 0, kStructure},
+    {"四分割", 0, 0, kStructure},
+    {"耐力壁の一覧", 0, 0, kStructure},
+    {"柱頭柱脚金物算定表", 0, 0, kStructure},
+    {"横架材の検討表", 0, 0, kStructure},
+    {"柱の小径", 0, 0, kStructure},
+    // 設備
+    {"設備図", 'M', 10, ""},
+    {"配管設備", 'M', 20, ""},
+    {"電気設備", 'M', 20, ""},
+    {"浄化槽", 'M', 20, ""},
+    {"機器表", 'M', 30, ""},
+    // 意匠: the reflected ceiling plan after the floor plans, before the framing plans' 「伏図」
+    {"天井伏図", 'A', 40, ""},
+    // 意匠: before the words of others in their names (仕様表, 仕上)
+    {"断熱", 'A', 90, ""},  // 断熱範囲図, 断熱仕様表
+    {"開口部仕様表", 'A', 81, ""},
+    {"矩計図", 'A', 70, ""},
+    // 構造
+    {"仕様表", 'S', 10, ""},
+    {"使用構造材料", 'S', 11, ""},
+    {"耐力壁仕様", 'S', 11, ""},
+    {"基礎・地盤", 'S', 12, ""},
+    {"杭", 'S', 13, ""},
+    {"伏図", 'S', 20, ""},
+    {"登り梁の表", 'S', 20, ""},
+    {"部材符号表", 'S', 20, ""},
+    {"軸組図", 'S', 30, ""},
+    {"耐力壁配置図", 'S', 40, ""},
+    {"柱頭柱脚金物算定平面図", 'S', 41, ""},
+    {"金物", 'S', 42, ""},
+    {"配筋表", 'S', 50, ""},
+    {"構造詳細図", 'S', 50, ""},
+    {"基礎", 'S', 50, ""},
+    {"接合", 'S', 50, ""},
+    // 意匠
+    {"計画概要", 'A', 0, ""},
+    {"付近見取図", 'A', 1, ""},
+    {"配置図", 'A', 2, ""},
+    {"接地外周の高さ", 'A', 2, ""},
+    {"仕上", 'A', 10, ""},
+    {"外壁・屋根の構成", 'A', 11, ""},
+    {"種類の表", 'A', 12, ""},
+    {"層の数量", 'A', 12, ""},
+    {"平面図", 'A', 30, ""},
+    {"立面図", 'A', 50, ""},
+    {"展開図", 'A', 75, ""},
+    {"断面図", 'A', 60, ""},
+    {"建具表", 'A', 80, ""},
+};
+constexpr int kOthers = 95;  // the sheets not named above, last of the 意匠
+}  // namespace
+
+ConstructionSheet constructionSheet(const std::string& name) {
+  for (const Rule& r : kRules)
+    if (name.find(r.words) != std::string::npos) {
+      if (r.discipline == 0) return {false, 'A', 0, r.reason};
+      return {true, r.discipline, (r.discipline == 'A' ? 0 : r.discipline == 'S' ? 1000 : 2000) + r.order, {}};
+    }
+  return {true, 'A', kOthers, {}};
+}
+
+std::vector<std::string> constructionNumbers(const std::vector<std::string>& names, const std::string& prefix) {
+  std::vector<std::string> out;
+  int a = 1, s = 0, m = 0;  // the 意匠's from 02
+  for (const std::string& name : names) {
+    const char d = constructionSheet(name).discipline;
+    char text[16];
+    std::snprintf(text, sizeof text, "%02d", d == 'S' ? ++s : d == 'M' ? ++m : ++a);
+    out.push_back((d == 'S' ? std::string("S-") : d == 'M' ? std::string("M-") : prefix) + text);
+  }
+  return out;
+}
+
+std::vector<std::string> constructionListNotes(const std::vector<LeftOutSheet>& leftOut) {
+  std::vector<std::string> notes{"実施図：工事に使う図面の一式です。図番の S- は構造、M- は設備、そのほかは意匠です。確認申請に出す図面は、図面一式の"
+                                 "「出す範囲」の提出用で作ります。"};
+  std::vector<std::pair<std::string, std::string>> groups;  // the reason -> the sheets
+  for (const LeftOutSheet& l : leftOut) {
+    auto it = std::find_if(groups.begin(), groups.end(), [&](const auto& g) { return g.first == l.reason; });
+    if (it == groups.end()) it = groups.insert(groups.end(), {l.reason, std::string()});
+    it->second += (it->second.empty() ? "" : "・") + l.name;
+  }
+  if (!groups.empty()) {
+    std::string words = "工事の図面でないので外した紙（全部・保存用にあります）：";
+    for (std::size_t i = 0; i < groups.size(); ++i) words += (i ? "／" : "") + groups[i].first + "＝" + groups[i].second;
+    notes.push_back(words + "。");
+  }
+  notes.push_back("まだ作っていない図：屋根伏図・電気設備の配線（照明・コンセント）・造作と家具の詳細。");
+  return notes;
+}
+
+void asConstructionCover(draw::Table& cover) {
+  for (std::string& n : cover.notes)
+    if (n.rfind("目的：", 0) == 0)
+      n = "目的：工事に使う図面（実施図）です。同じモデルから書きました。確認申請に添える図面は「提出用」の図面一式です。「未入力」は、まだ決まって"
+          "いない所です。";
+}
+}  // namespace sbr::doc

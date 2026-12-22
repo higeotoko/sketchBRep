@@ -283,7 +283,7 @@ class DrawHubGui : public QObject {
     QVERIFY(QTest::qWaitForWindowExposed(&dialog));
     auto* purpose = dialog.findChild<QComboBox*>(QStringLiteral("sheetLayoutPurpose"));
     QVERIFY(purpose);
-    QCOMPARE(purpose->count(), 3);
+    QCOMPARE(purpose->count(), 4);  // lane ceiling1: 実施図
     QCOMPARE(QString::fromStdString(dialog.purpose()), QStringLiteral("all"));  // as before
     dialog.refreshNow();
     const int whole = dialog.pages();

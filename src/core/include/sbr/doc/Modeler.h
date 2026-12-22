@@ -351,6 +351,7 @@ class Modeler {
   // others none) and a note for the legend ("100φ・防火覆い付"). Kinds: smoke_detector, heat_detector, exhaust_fan,
   // range_hood, supply_vent, water_heater, floor_hatch, undercut. One undo step.
   static const std::vector<std::pair<std::string, std::string>>& deviceKinds();  // key, legend label
+  static bool deviceTakesMount(const std::string& kind);  // lane ceiling1: a kind that says ceiling or wall (the detectors)
   // docs/lanes/smallfix.md (A2-4): a detector's 'mount' ("ceiling" 天井付け / "wall" 壁付け; empty: not given).
   Result<ObjectId> placeDevice(const std::string& kind, const gp_Pnt& position, const std::optional<gp_Dir>& airflow,
                                const std::string& note, const std::string& mount = {});

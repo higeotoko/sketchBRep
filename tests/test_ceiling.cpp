@@ -1,0 +1,262 @@
+// Lane ceiling1 (docs/lanes/ceiling1.md): the construction drawings' set (実施図の一式) and its reflected ceiling plans
+// (天井伏図), the ceiling hatch (天井点検口).
+#include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <set>
+
+#include "sbr/api/CommandApi.h"
+#include "sbr/doc/DrawingSetCheck.h"
+#include "sbr/doc/DrawingStyle.h"
+#include "sbr/doc/Mep.h"
+#include "sbr/doc/Modeler.h"
+#include "sbr/doc/Schedules.h"
+#include "sbr/doc/SubmissionSet.h"
+
+using json = nlohmann::json;
+using sbr::api::CommandApi;
+namespace doc = sbr::doc;
+namespace draw = sbr::draw;
+
+namespace {
+bool has(const std::string& s, const std::string& part) { return s.find(part) != std::string::npos; }
+
+struct Ceiling : testing::Test {
+  doc::Modeler m;
+  CommandApi api{m};
+  std::shared_ptr<doc::DrawingSetCache> cache = doc::newDrawingSetCache();
+  json call(const std::string& command, json args = json::object()) {
+    return json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+  }
+  json ok(const std::string& command, json args = json::object()) {
+    json r = call(command, args);
+    EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump().substr(0, 800);
+    return r.value("result", json());
+  }
+  std::string living, store;
+  // One storey, two rooms side by side (x 0..4550 and 4550..7280, y 0..3640): the living room's ceiling 2,400 with its finish,
+  // the store with nothing given.
+  void house() {
+    ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", -400}}, {{"name", "1FL"}, {"elevation", 0}}, {{"name", "2FL"}, {"elevation", 2900}}}}});
+    ok("create_wall", {{"points", {{0, 0}, {7280, 0}, {7280, 3640}, {0, 3640}, {0, 0}}}, {"thickness", 120}, {"height", 2700}});
+    ok("create_wall", {{"points", {{4550, 0}, {4550, 3640}}}, {"thickness", 100}, {"height", 2700}});
+    living = ok("create_room", {{"at", {2000, 1800}}, {"name", "居間"}}).at("id");
+    store = ok("create_room", {{"at", {5900, 1800}}, {"name", "納戸"}}).at("id");
+    doc::RoomFinish f;
+    f.ceiling = "ビニルクロス";
+    f.ceilingBase = "石こうボード 9.5";
+    f.ceilingHeight = 2400;
+    ASSERT_TRUE(m.setRoomFinish(living, f));
+  }
+  doc::DrawingSet set(const std::string& purpose) {
+    doc::DrawingSetSpec spec;
+    spec.purpose = purpose;
+    spec.cache = cache;
+    const auto made = doc::drawingSet(m.document(), spec);
+    EXPECT_TRUE(made) << made.error();
+    return made ? *made : doc::DrawingSet{};
+  }
+  static std::vector<std::string> words(const draw::Sheet& sheet) {
+    std::vector<std::string> out;
+    for (const auto& i : sheet.items)
+      if (i.kind == draw::Item::Kind::Text) out.push_back(i.text);
+    return out;
+  }
+  static int count(const draw::Sheet& sheet, const std::string& part) {
+    const auto w = words(sheet);
+    return static_cast<int>(std::count_if(w.begin(), w.end(), [&](const std::string& t) { return has(t, part); }));
+  }
+  static const draw::Sheet* sheet(const doc::DrawingSet& s, const std::string& name) {
+    for (std::size_t k = 0; k < s.names.size(); ++k)
+      if (s.names[k] == name) return &s.sheets[k];
+    return nullptr;
+  }
+};
+const std::string kPlan = "1FL 天井伏図";
+}  // namespace
+
+TEST_F(Ceiling, TheConstructionSetIsItsOwnAndTheOthersStay) {
+  ok("generate_frame", {{"preview", false}, {"expected_revision", m.history().revision()},
+                        {"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"roof", "gable"}, {"ridge_axis", "x"}}}});
+  const auto all = set("all"), submit = set("submit"), keep = set("keep"), work = set("construction");
+  for (const auto* s : {&all, &submit, &keep})
+    for (const auto& n : s->names) EXPECT_FALSE(has(n, "天井伏図")) << n;
+  const auto in = [&](const std::string& part) {
+    return std::any_of(work.names.begin(), work.names.end(), [&](const std::string& n) { return has(n, part); });
+  };
+  for (const char* n : {"平面図", "天井伏図", "立面図", "断面図", "小屋伏図", "軸組図", "図面リスト（実施図）", "表紙"}) EXPECT_TRUE(in(n)) << n;
+  for (const char* n : {"求積図", "確認申請書", "概要書", "面積の表", "その他の申請", "壁量計算表"}) EXPECT_FALSE(in(n)) << n;
+  // Every sheet of the whole set is in the construction set or told as left out on its list.
+  std::string list;
+  for (std::size_t k = 0; k < work.names.size(); ++k)
+    if (has(work.names[k], "図面リスト"))
+      for (const auto& t : words(work.sheets[k])) list += t;
+  const auto base = [](const std::string& n) { return n.substr(0, n.find("（1/")); };
+  for (const std::string& name : all.names) {
+    if (has(name, "図面リスト") || has(name, "/")) continue;
+    EXPECT_TRUE(std::find(work.names.begin(), work.names.end(), name) != work.names.end() || has(list, base(name))) << name;
+  }
+  EXPECT_TRUE(has(list, "面積の表")) << list;
+  // Its own numbers: no number twice; the framing plans S-, the plans A- from 02, one after another.
+  std::set<std::string> numbers(work.numbers.begin(), work.numbers.end());
+  EXPECT_EQ(numbers.size(), work.numbers.size());
+  int a = 1, s = 0;
+  for (std::size_t k = 0; k < work.names.size(); ++k) {
+    const std::string& number = work.numbers[k];
+    if (has(work.names[k], "表紙") || has(work.names[k], "図面リスト")) continue;
+    char want[8];
+    if (number.rfind("S-", 0) == 0) std::snprintf(want, sizeof want, "S-%02d", ++s);
+    else if (number.rfind("A-", 0) == 0) std::snprintf(want, sizeof want, "A-%02d", ++a);
+    else continue;
+    EXPECT_EQ(number, want) << work.names[k];
+    EXPECT_EQ(has(work.names[k], "小屋伏図") || has(work.names[k], "軸組図") ? number[0] : 'S', 'S') << work.names[k];
+    if (has(work.names[k], "天井伏図")) EXPECT_EQ(number[0], 'A');
+  }
+  EXPECT_GT(s, 0);
+}
+
+TEST_F(Ceiling, HeightsAndFinishesAreTheRoomsAndWhatIsNotGivenIsSaid) {
+  house();
+  const auto work = set("construction");
+  const draw::Sheet* plan = sheet(work, kPlan);
+  ASSERT_TRUE(plan);
+  EXPECT_GE(count(*plan, "居間"), 2);  // on the plan and in the table
+  EXPECT_GE(count(*plan, "CH=2,400"), 1);
+  EXPECT_GE(count(*plan, "C1"), 2);
+  EXPECT_GE(count(*plan, "石こうボード 9.5"), 1);
+  EXPECT_GE(count(*plan, "CH=未入力"), 1);
+  EXPECT_GE(count(*plan, "仕上 未入力"), 1);
+  EXPECT_GE(count(*plan, "野縁"), 1);  // said not to be in the model
+  EXPECT_EQ(count(*plan, "概略検討用"), 0);
+}
+
+TEST_F(Ceiling, WhateverIsOnTheCeilingIsDrawnWithItsDistancesAndNamed) {
+  house();
+  ok("place_device", {{"kind", "smoke_detector"}, {"position", {1500, 1200, 2390}}, {"mount", "ceiling"}});
+  ok("place_device", {{"kind", "supply_vent"}, {"position", {3000, 2500, 2400}}, {"airflow", {1, 0}}});       // on the ceiling by where it is
+  ok("place_device", {{"kind", "exhaust_fan"}, {"position", {200, 3000, 2100}}, {"airflow", {-1, 0}}});       // high on a wall
+  ok("place_device", {{"kind", "floor_hatch"}, {"position", {2500, 600, 0}}});                               // in the floor: not here
+  ok("place_device", {{"kind", "heat_detector"}, {"position", {5900, 1500, 2300}}});                         // ceiling or wall: not said
+  ok("place_device", {{"kind", "ceiling_hatch"}, {"position", {4000, 700, 2400}}, {"note", "450×450"}});
+  const auto work = set("construction");
+  const draw::Sheet* plan = sheet(work, kPlan);
+  ASSERT_TRUE(plan);
+  for (const char* n : {"煙式感知器", "給気口", "換気扇", "熱式感知器", "天井点検口"}) EXPECT_GE(count(*plan, n), 2) << n;  // legend and table
+  EXPECT_EQ(count(*plan, "床下点検口"), 0);
+  EXPECT_GE(count(*plan, "付け方 未入力"), 1);
+  EXPECT_GE(count(*plan, "FL+2,100"), 1);
+  EXPECT_GE(count(*plan, "1,440"), 1);  // the detector from the west wall's face (1,500 - 60)
+  EXPECT_GE(count(*plan, "1,140"), 1);  // and from the south wall's (1,200 - 60)
+  EXPECT_GE(count(*plan, "500"), 1);    // the hatch from the partition's face (4,550 - 50 - 4,000)
+  // The hatch at its size: a square of 450.
+  const bool square = std::any_of(plan->items.begin(), plan->items.end(), [](const draw::Item& i) {
+    return i.kind == draw::Item::Kind::Polyline && i.closed && i.points.size() == 4 && std::abs(i.points[0].Distance(i.points[1]) - 450) < 1 &&
+           std::abs(i.points[1].Distance(i.points[2]) - 450) < 1;
+  });
+  EXPECT_TRUE(square);
+  // The check of the set finds nothing wrong with it.
+  for (const auto& f : doc::checkDrawingSetContents(m.document(), work))
+    EXPECT_FALSE(f.severity == "error" && f.sheet < work.names.size() && work.names[f.sheet] == kPlan) << f.kind << ": " << f.text;
+  // The floor plan and the permit sets do not draw the hatch.
+  const auto all = set("all");
+  const draw::Sheet* floor = sheet(all, "1FL 平面図");
+  ASSERT_TRUE(floor);
+  EXPECT_EQ(count(*floor, "天井点検口"), 0);
+}
+
+TEST_F(Ceiling, EveryKindOfDeviceCanBeOnIt) {  // no kinds written down in the drawing (docs/428 P3: lighting is added by a lane of its own)
+  house();
+  double x = 400;
+  std::vector<std::string> labels;
+  for (const auto& [kind, label] : doc::Modeler::deviceKinds()) {
+    json args{{"kind", kind}, {"position", {x, 1800, 2400}}, {"airflow", {1, 0}}};
+    if (kind == "cooking_appliance") args["note"] = "電気 5.8kW";
+    ok("place_device", args);
+    x += 150;
+    if (!doc::isMepDeviceKind(kind)) labels.push_back(label);  // the services' points are the services plans'
+  }
+  const auto work = set("construction");
+  const draw::Sheet* plan = sheet(work, kPlan);
+  ASSERT_TRUE(plan);
+  for (const auto& label : labels) EXPECT_GE(count(*plan, label.substr(0, 12)), 1) << label;
+}
+
+TEST_F(Ceiling, AHatchWithNoSizeSaysSo) {
+  house();
+  ok("place_device", {{"kind", "ceiling_hatch"}, {"position", {4000, 700, 2400}}});
+  const auto work = set("construction");
+  const draw::Sheet* plan = sheet(work, kPlan);
+  ASSERT_TRUE(plan);
+  EXPECT_GE(count(*plan, "寸法 未入力"), 1);
+}
+
+TEST_F(Ceiling, NoCeilingUnderTheStairsHole) {
+  house();
+  EXPECT_EQ(count(*sheet(set("construction"), kPlan), "この階の天井はありません"), 0);
+  ok("create_stair", {{"path", {{500, 3000}, {3500, 3000}}}, {"base", 0}, {"rise", 2900}, {"width", 900}});
+  const auto work = set("construction");
+  const draw::Sheet* plan = sheet(work, kPlan);
+  ASSERT_TRUE(plan);
+  EXPECT_GE(count(*plan, "階段"), 1);
+  EXPECT_GE(count(*plan, "この階の天井はありません"), 1);
+}
+
+// A store under the stair, longer than the hole over it, keeps its ceiling: the cross is only beside it (例題 H's).
+TEST_F(Ceiling, TheHoleStopsAtTheStoreUnderTheStair) {
+  house();
+  ok("create_wall", {{"points", {{0, 2700}, {4550, 2700}}}, {"thickness", 100}, {"height", 2700}});
+  ok("create_room", {{"at", {2000, 3200}}, {"name", "物入"}});
+  ok("create_stair", {{"path", {{300, 2300}, {3500, 2300}}}, {"base", 0}, {"rise", 2900}, {"width", 2400}});
+  const auto made = set("construction");
+  const draw::Sheet* plan = sheet(made, kPlan);
+  ASSERT_TRUE(plan);
+  // The word at the hole's middle: below the store's wall (y 2,650), so nearer the living room's name than the store's.
+  double stair = 0, storeAt = 0;
+  for (const auto& i : plan->items) {
+    if (i.kind != draw::Item::Kind::Text) continue;
+    if (i.text == "階段") stair = i.points.front().Y();
+    if (i.text.rfind("物入", 0) == 0) storeAt = i.points.front().Y();
+  }
+  ASSERT_NE(stair, 0);
+  ASSERT_NE(storeAt, 0);
+  EXPECT_LT(stair, storeAt - 1000.0);  // the uncut hole's middle is at y 2,300, the cut one's at about 1,875
+}
+
+TEST_F(Ceiling, ADroppedPartIsDrawnWithItsHeight) {
+  house();
+  // A dropped part: a ceiling board at 2,200 in a corner of the living room.
+  const std::string board = ok("create_box", {{"origin", {60, 60, 2200}}, {"width", 1200}, {"depth", 900}, {"height", 12}}).at("id");
+  ASSERT_TRUE(m.setAttribute({board}, "kind", "ceiling"));
+  const auto work = set("construction");
+  const draw::Sheet* plan = sheet(work, kPlan);
+  ASSERT_TRUE(plan);
+  EXPECT_GE(count(*plan, "CH=2,200"), 1);
+  EXPECT_GE(count(*plan, "高さの変わり目"), 1);  // in the legend
+}
+
+TEST_F(Ceiling, ASlopedCeilingSaysItsLowestAndHighestAndWhichWayItFalls) {
+  house();
+  ok("create_roof", {{"outline", json::array({{0, 0}, {7280, 0}, {7280, 3640}, {0, 3640}})}, {"kind", "gable"}, {"height", 2700}, {"pitch", 4}});
+  // With its 2,400 kept, that is the highest it goes and this roof is all over it: flat.
+  ok("set_room_finish", {{"id", living}, {"ceiling_shape", "sloped"}});
+  EXPECT_EQ(count(*sheet(set("construction"), kPlan), "〜"), 0);
+  ok("set_room_finish", {{"id", living}, {"ceiling_shape", "sloped"}, {"ceiling_height", 0}});
+  const auto work = set("construction");
+  const draw::Sheet* plan = sheet(work, kPlan);
+  ASSERT_TRUE(plan);
+  EXPECT_GE(count(*plan, "〜"), 1) << [&] { std::string t; for (const auto& w : words(*plan)) t += w + "|"; return t; }();
+  EXPECT_GE(count(*plan, "矢印の先が低い"), 1);
+}
+
+TEST_F(Ceiling, TheCommandsTakeTheChoice) {
+  house();
+  const json checked = ok("check_drawing_set", {{"purpose", "construction"}, {"content", true}});
+  EXPECT_TRUE(checked.contains("errors"));
+  EXPECT_FALSE(call("check_drawing_set", {{"purpose", "work"}}).value("ok", true));
+  // Kept as the project's choice (the 図面一式 window's), the permit's intake still held against the application's sheets.
+  ok("set_drawing_choices", {{"drawing_set_purpose", "construction"}});
+  EXPECT_EQ(doc::drawingChoices(m.document()).drawingSetPurpose, "construction");
+  EXPECT_TRUE(call("permit_intake_review").value("ok", false));
+  EXPECT_FALSE(call("permit_intake_review", {{"purpose", "construction"}}).value("ok", true));
+}

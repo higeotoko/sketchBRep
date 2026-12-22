@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 #include <set>
 #include "sbr/draw/Drawing.h"
+#include "sbr/doc/CeilingPlan.h"
 
 #include "DrawMemo.h"  // lane perfdrawings2
 #include "DrawHiddenJobs.h"  // lane perfdrawings3
@@ -3274,7 +3275,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   for (Item& h : hatches) view.items.push_back(std::move(h));     // docs/173
   // Door / window symbols of the openings this plan cuts through, to their real width and
   // the wall's thickness (OpeningSymbols.h).
-  if (spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9) {
+  // Lane ceiling1: the 天井伏図 has no doors' swings nor openings' marks (CeilingPlan.cpp draws where the openings are).
+  const bool ceilingPlan = spec.framingPreset == doc::kCeilingPlanPreset;
+  if (spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9 && !ceilingPlan) {
     // Lane draftfix (A-3〜A-5): a floor plan (平面図) is laid out with its three tiers of dimensions (DrawingSheet.cpp).
     view.floorPlan = spec.annotations && spec.grid && !spec.window && spec.framingPreset.empty() && !spec.memberLabels &&
                      spec.bracingFloor.empty() && !spec.columnJoints && !spec.insulation && !spec.pilePlan && spec.roles.empty() &&
@@ -5060,7 +5063,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           if (!roomCeilingsRead) roomCeilingList = doc::roomCeilings(document), roomCeilingsRead = true;
           if (const auto ceiling = doc::ceilingOver(roomCeilingList, p); ceiling && p.Z() > *ceiling + 1.0) continue;
           const auto device = o.attributes.find("device");
-          if (device == o.attributes.end()) continue;
+          if (device == o.attributes.end() || device->second == doc::kCeilingHatchKind) continue;  // lane ceiling1: the 天井伏図's
           // Lane mep1: the services' points on the services plans (with the water heater), the others on the plans.
           if (spec.mep ? doc::mepSystemOf(device->second).empty() : doc::isMepDeviceKind(device->second)) continue;
           gp_Vec2d airflow(1, 0);
@@ -5523,7 +5526,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   }
   // docs/327: a plan circles the through columns (通し柱) its cut passes, as submitted plans mark them: a circle
   // round the column's square (docs/328: not larger; it was drawn at least 1.8 mm on paper, twice the column).
-  if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && spec.bracingFloor.empty()) {
+  if (spec.kind == ViewKind::Plan && (spec.framingPreset.empty() || ceilingPlan) && spec.bracingFloor.empty()) {
     const double cutZ = spec.frame.Location().Z();
     const double paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
     for (const doc::Object& o : document.objects()) {
@@ -5533,6 +5536,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       if (kind == o.attributes.end() || o.shape.IsNull() || !document.isVisible(o.id)) continue;
       const bool through = kind->second == "through_column", column = kind->second == "column", stud = kind->second == "stud";
       if (!through && !column && !stud) continue;
+      if (stud && ceilingPlan) continue;  // lane ceiling1: not among the bodies it draws
       if (std::find(spec.excludeTags.begin(), spec.excludeTags.end(), o.layer) != spec.excludeTags.end()) continue;
       if (!spec.tags.empty() && std::find(spec.tags.begin(), spec.tags.end(), o.layer) == spec.tags.end()) continue;
       const Bnd_Box b = document.worldBounds(o);
@@ -6150,6 +6154,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                         view.levels.end());
   }
   if (spec.mep && spec.kind == ViewKind::Plan) doc::addMepPlanMarks(document, spec, view);  // lane mep1
+  if (spec.framingPreset == doc::kCeilingPlanPreset) doc::addCeilingPlanMarks(document, spec, view);  // lane ceiling1
   if (spec.window) clipToWindow(view, *spec.window);  // docs/383
   if (view.items.empty() && view.grids.empty()) {
     return R::failure(cutting ? "Nothing on this side of the cut: check the cut height or the side looked at"
@@ -6240,8 +6245,17 @@ std::vector<Item> deviceSymbol(const std::string& kind, const gp_Pnt2d& at, cons
     // (破線) with no cross; the crossed square ⊠ is the 管柱's (docs/340).
     box(1.5, 1.5);
     out.back().pen = Pen::Hidden;
+  } else if (kind == doc::kCeilingHatchKind) {
+    // Lane ceiling1: 点検口 is a crossed square (建築工事設計図書作成基準 令和2年改定 別表1), here in its frame: the crossed square
+    // alone is the 管柱's on these sheets (docs/340).
+    box(1.5, 1.5);
+    box(1.0, 1.0);
+    seg(P(-1.0, -1.0), P(1.0, 1.0));
+    seg(P(-1.0, 1.0), P(1.0, -1.0));
   } else {
     for (Item& i : mepSymbol(kind, at, unit)) out.push_back(std::move(i));  // lane mep1
+    // Lane ceiling1: a kind with no symbol of its own yet is still seen, and the legend (of the same symbol) names it.
+    if (out.empty()) ring(at, 1.2), ring(at, 0.3);
   }
   return out;
 }

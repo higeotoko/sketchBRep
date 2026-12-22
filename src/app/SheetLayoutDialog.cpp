@@ -1390,11 +1390,14 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
   d->purposeBox->addItem(QStringLiteral("全部"), QStringLiteral("all"));
   d->purposeBox->addItem(QStringLiteral("提出用（確認申請に添付する図面）"), QStringLiteral("submit"));
   d->purposeBox->addItem(QStringLiteral("保存用（全部。提出か保存のみかを図面リストに）"), QStringLiteral("keep"));
+  d->purposeBox->addItem(QStringLiteral("実施図（工事に使う図面の一式）"), QStringLiteral("construction"));  // lane ceiling1
   d->purposeBox->setCurrentIndex(std::max(0, d->purposeBox->findData(QString::fromStdString(d->spec.purpose))));
   d->purposeBox->setToolTip(QStringLiteral(
       "提出用：構造計算をしない木造（特定木造建築物）は、基礎伏図・床伏図・小屋伏図・軸組図を外して図番を振り直します"
       "（施行規則 第1条の3 第1項第1号イ(2)）。構造計算をしたかどうかは、計画概要の「構造の確かめ方」で入れます。\n"
-      "保存用：作った図面の全部。建築士事務所は設計図書を15年間保存します（建築士法 第24条の4）。"));
+      "保存用：作った図面の全部。建築士事務所は設計図書を15年間保存します（建築士法 第24条の4）。\n"
+      "実施図：工事に使う図面。天井伏図が加わり、申請だけに要る書類・計算・求積図は外れます（外した紙は図面リストに出ます）。"
+      "図番は意匠 A-・構造 S-・設備 M-。"));
   bar->addWidget(d->purposeBox);
   d->stopUnfinished = new QCheckBox(QStringLiteral("未入力が残る時は書き出さない"));
   d->stopUnfinished->setObjectName(QStringLiteral("sheetLayoutStopUnfinished"));
@@ -1691,6 +1694,8 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
     d->setPurpose(chosen);
     d->say(d->spec.purpose == "submit" ? QStringLiteral("提出用の図面一式を作っています（添付しない図面を外して、図番を振り直します）")
            : d->spec.purpose == "keep" ? QStringLiteral("保存用の図面一式を作っています（全部の図面。図面リストに提出か保存のみか）")
+           : d->spec.purpose == "construction"
+               ? QStringLiteral("実施図の一式を作っています（天井伏図を加え、申請だけに要る紙を外して、図番を振り直します）")
                                        : QStringLiteral("全部の図面を作っています"));
   });
   connect(d->arrangementBox, &QComboBox::currentIndexChanged, this, [this](int) {
