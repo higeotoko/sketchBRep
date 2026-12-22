@@ -26,6 +26,7 @@
 #include "sbr/doc/SepticTank.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
+#include "sbr/doc/Lighting.h"  // docs/lanes/light1.md
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include "sbr/doc/Porch.h"  // docs/lanes/porch.md
 #include "sbr/doc/BayWindow.h"  // docs/lanes/baywindow.md
@@ -1828,6 +1829,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   if (!spec.within.empty() && (!document.find(spec.within) || !document.find(spec.within)->isContainer()))
     return R::failure("within must name a group");
   View view;
+  // Lane light1: the storey's lights, switches, outlets and air conditioners, on its 電灯・コンセント図 only.
+  std::optional<doc::ElectricalPlan> electrical;
+  if (spec.electrical && spec.kind == ViewKind::Plan) electrical = doc::electricalPlan(document, spec);
   view.spec = spec;
   // Lane hdraw: the words' heights the project chose (DrawingStyle.h).
   const doc::TextHeights heights = doc::textHeights(document);
@@ -5000,6 +5004,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     std::map<doc::ObjectId, std::vector<std::string>> roomLines;  // docs/298
     std::map<doc::ObjectId, std::vector<gp_Pnt2d>> roomOutlines;
     std::vector<gp_Pnt2d> devicePoints;
+    if (electrical) {  // lane light1: before the rooms' names are placed, which keep off them
+      devicePoints = electrical->points;
+      view.items.insert(view.items.end(), electrical->items.begin(), electrical->items.end());
+    }
     std::vector<doc::RoomCeiling> roomCeilingList;
     bool roomCeilingsRead = false;
     for (const doc::Object& o : document.objects()) {
@@ -5050,6 +5058,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         // level above the cut), drawn as its symbol; on no other view.
         if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "device") {
           if (spec.kind != ViewKind::Plan || !spec.framingPreset.empty() || !spec.bracingFloor.empty() || spec.insulation) continue;
+          // Lane light1: the lights, switches, outlets and air conditioners only on the 電灯・コンセント図, which has no others.
+          if (const auto light = o.attributes.find("device"); electrical || (light != o.attributes.end() && doc::isLightDeviceKind(light->second))) continue;
           const double cutZ = spec.frame.Location().Z();
           double nextFloor = cutZ + 3000.0;
           for (const doc::FloorLevel& l : document.settings().levels)
@@ -5121,6 +5131,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                   lines.push_back(f == 0 ? std::string("(FL±0)")
                                          : "(FL" + std::string(f > 0 ? "+" : "-") + std::to_string(std::llabs(f)) + ")");
                 }
+                if (electrical) lines.resize(1);  // lane light1: the name only
                 roomLines[r.id] = std::move(lines);
               }
             }
@@ -5321,7 +5332,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   // (改正建築基準法 2階建ての木造一戸建て住宅等の確認申請・審査マニュアル, 耐力壁図 legend) draws them: beside the
   // wall line, an open right triangle for a single brace, its upright side at the brace's head (柱頭), and an open
   // isosceles triangle for crossed braces (ダブル). Plans and bracing plans; framing plans draw the members.
-  if (spec.kind == ViewKind::Plan && spec.framingPreset.empty()) {
+  if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && !electrical) {
     const double cutZ = spec.frame.Location().Z();
     const double paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
     struct BraceEnds {
@@ -6150,6 +6161,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                         view.levels.end());
   }
   if (spec.mep && spec.kind == ViewKind::Plan) doc::addMepPlanMarks(document, spec, view);  // lane mep1
+  if (electrical) doc::finishElectricalPlan(document, *electrical, view);  // lane light1
   if (spec.window) clipToWindow(view, *spec.window);  // docs/383
   if (view.items.empty() && view.grids.empty()) {
     return R::failure(cutting ? "Nothing on this side of the cut: check the cut height or the side looked at"
@@ -6242,6 +6254,8 @@ std::vector<Item> deviceSymbol(const std::string& kind, const gp_Pnt2d& at, cons
     out.back().pen = Pen::Hidden;
   } else {
     for (Item& i : mepSymbol(kind, at, unit)) out.push_back(std::move(i));  // lane mep1
+    if (kind.rfind("light:", 0) == 0)  // lane light1: the legend's sample ("light:<order>.<variant>")
+      out = lightSample(kind, at, unit);
   }
   return out;
 }

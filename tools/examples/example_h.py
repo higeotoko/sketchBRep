@@ -911,6 +911,17 @@ def regroup(calls):
     return out
 
 
+# レーン light1（docs/lanes/light1.md）：--lighting の時だけ。室ごとの案（room_device_proposal と同じ物）を 1 呼びで置き、
+# 電灯・コンセント図を図面一式（全部）の最後に入れる。数・高さは目安のまま（熊本の図には無い）＝例題の作り。申請図は変わらない。
+LIGHTING_ROOMS = ["和室6帖", "納戸", "食堂・居間", "キッチン", "玄関・ホール", "洗面脱衣室", "浴室", "1FL トイレ",
+                  "洋室②8帖", "主寝室10帖", "洋室①6帖", "2FL トイレ", "ホール"]
+
+
+def lighting() -> list[dict]:
+    return [call("apply_room_devices", {"rooms": [{"room": r} for r in LIGHTING_ROOMS]}, save="lighting"),
+            call("set_drawing_choices", {"electrical_plans": "on"})]
+
+
 def checks() -> list[dict]:
     """段階 1〜12 と図面一式（render_drawing_set・check_drawing_set）。"""
     return ([call("earth_floors", stop=False), call("attic_storages", stop=False), call("area_table", stop=False),
@@ -930,12 +941,16 @@ def main():
                     help="断面 2 面・キッチンの全般換気（hdraw の後に入った 3 手）を入れない（前の台本と比べる時だけ）")
     ap.add_argument("--no-lists", action="store_true",
                     help="機器・水回り・採光補正係数・段階の検査を 1 つずつの呼びにする（レーン calls1 の前の形。数え比べ用）")
+    ap.add_argument("--lighting", action="store_true",
+                    help="照明・スイッチ・コンセント・エアコンを室ごとの案で置き、電灯・コンセント図を図面一式（全部）に入れる（レーン light1）")
     a = ap.parse_args()
     global LISTS
     LISTS = not a.no_lists
     body = build(a.save_to)
     if not a.without_later:
         body[-1:-1] = LATER
+    if a.lighting:
+        body[-1:-1] = lighting()
     calls = body + checks() + [call("ui_trigger", {"action": "ファイル/終了"}, stop=False)]
     if a.keep_going:
         for c in calls:

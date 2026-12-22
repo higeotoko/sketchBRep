@@ -2,6 +2,7 @@
 #include "TrimWall.h"  // lane trimedit
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
+#include "sbr/doc/Lighting.h"  // docs/lanes/light1.md
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include "sbr/doc/DistrictPlan.h"  // lane district
 #include "sbr/doc/SelectionTools.h"  // lane smalltools
@@ -4534,6 +4535,7 @@ const std::vector<std::pair<std::string, std::string>>& Modeler::deviceKinds() {
   static const std::vector<std::pair<std::string, std::string>> all = [] {
     auto out = kinds;
     for (const MepDeviceKind& k : mepDeviceKinds()) out.push_back({k.key, k.label});
+    for (const LightDeviceKind& k : lightDeviceKinds()) out.push_back({k.key, k.label});  // lane light1 (Lighting.h)
     return out;
   }();
   return all;
@@ -4555,7 +4557,8 @@ Result<ObjectId> Modeler::placeDevice(const std::string& kind, const gp_Pnt& pos
   const auto found = std::find_if(kinds.begin(), kinds.end(), [&](const auto& k) { return k.first == kind; });
   if (found == kinds.end())
     return Result<ObjectId>::failure("device kind: smoke_detector, heat_detector, exhaust_fan, range_hood, supply_vent, water_heater, floor_hatch, undercut, cooking_appliance"
-                                     " or (lane mep1) service_point, power_meter, distribution_board, water_meter, stop_valve, outdoor_tap, drain_stack, vent_pipe, trap, cleanout, gas_meter, gas_cock");
+                                     " or (lane mep1) service_point, power_meter, distribution_board, water_meter, stop_valve, outdoor_tap, drain_stack, vent_pipe, trap, cleanout, gas_meter, gas_cock"
+                                     " or (lane light1) ceiling_light, downlight, wall_light, switch, switch_3way, outlet, data_outlet, tv_outlet, ac_indoor, ac_outdoor");
   if (const std::string problem = deviceMountProblem(kind, mount); !problem.empty()) return Result<ObjectId>::failure(problem);
   // docs/337: a cooking appliance is shown with its kind and heat output (規則第1条の3 表1: かまど、こんろその他設備器具の
   // 位置、種別及び発熱量), which its note carries.
@@ -17966,7 +17969,7 @@ Status mirrorObjectForLane(Object& o, const gp_Trsf& parentWorld, const gp_Trsf&
     if (kind == "fixture" || kind == "device") {
       // Moved and turned rigidly about its own point (its front / airflow in the mirror plane's
       // reflection); a fixture is turned over as well.
-      const char* key = kind == "fixture" ? "fixture_front" : "device_airflow";
+      const char* key = kind == "fixture" ? "fixture_front" : o.attributes.count("device_front") ? "device_front" : "device_airflow";  // lane light1
       double x = 1, y = 0;
       bool has = false;
       if (const auto it = o.attributes.find(key); it != o.attributes.end())

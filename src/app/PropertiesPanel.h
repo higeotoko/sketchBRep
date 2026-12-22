@@ -56,6 +56,9 @@ class PropertiesPanel : public QWidget {
   void pipeRunEdited(const doc::ObjectId& id, const QString& change);
   // docs/lanes/smallfix.md (A2-4): a detector's mount ("ceiling", "wall", empty: not given).
   void deviceMountEdited(const doc::ObjectId& id, const QString& mount);
+  // Lane light1: a light, a switch, an outlet or an air conditioner (its height above the floor).
+  void lightDeviceEdited(const doc::ObjectId& id, double height, int count, bool earth, bool weatherproof, const QString& product,
+                         const QString& note);
   // docs/lanes/smallfix4.md (A2-4): a room's or a stair's 住宅用防災機器 exemption (equipment code, "" none; source).
   void homeAlarmExemptionEdited(const doc::ObjectId& id, const QString& equipment, const QString& source);
   void curvePointEdited(const doc::ObjectId& id, int index, double x, double y, double z);

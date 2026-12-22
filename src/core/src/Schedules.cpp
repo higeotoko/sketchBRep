@@ -8,6 +8,7 @@
 #include "sbr/doc/DraftTables.h"  // lane draftfix2
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
+#include "sbr/doc/Lighting.h"  // docs/lanes/light1.md
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include <ctime>
 #include <optional>
@@ -10056,6 +10057,27 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     draw::Table laws = otherLawsTable(document);
     const std::string lawsName = laws.title;
     planned.insert(summary == planned.end() ? planned.end() : summary + 1, Planned{lawsName, std::nullopt, std::move(laws), {}});
+  }
+  // Lane light1 (docs/lanes/light1.md §5): the 電灯・コンセント図 of the construction set (実施図), after every other sheet of
+  // the whole set and only when the project chose them (electrical_plans): never in 提出用・保存用. When the construction set
+  // has its own purpose (lane ceiling1), its condition goes here in place of these two.
+  if (spec.purpose == "all" && drawingChoices(document).electricalPlans == "on") {
+    std::vector<Planned> sheets;
+    const std::string planWords = " 平面図";
+    for (const Planned& p : planned) {
+      if (!p.view || p.view->kind != draw::ViewKind::Plan || p.view->mep) continue;
+      const bool named = p.name.size() > planWords.size() && p.name.compare(p.name.size() - planWords.size(), planWords.size(), planWords) == 0;
+      if (!named && p.name != "平面図") continue;
+      Planned q = p;
+      q.name = electricalPlanTitle(named ? p.name.substr(0, p.name.size() - planWords.size()) : std::string());
+      q.beside.clear();
+      q.view->electrical = true;
+      q.view->title = q.name;
+      sheets.push_back(std::move(q));
+    }
+    if (draw::Table table = lightDeviceTable(document); !sheets.empty() && !table.rows.empty())
+      sheets.push_back({table.title, std::nullopt, table, {}});
+    for (Planned& q : sheets) planned.push_back(std::move(q));
   }
   if (only && std::none_of(planned.begin(), planned.end(), [&](const Planned& p) { return p.name == only->name; })) return giveUp();
   {  // Lane perfdrawings3: the hidden lines of the drawings laid out below (as viewAt asks for them), on several cores.

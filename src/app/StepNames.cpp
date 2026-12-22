@@ -24,6 +24,7 @@ const std::map<std::string, QString>& wholeNames() {
       {"Opening Size", QStringLiteral("開口の大きさ")},
       {"Members on Grid", QStringLiteral("通り芯に柱・梁を配置")},
       {"Place on grid", QStringLiteral("通り芯に配置")},
+      {"Light switches", QStringLiteral("照明とスイッチのつなぎ")},  // lane light1
       {"Pin To Grid", QStringLiteral("通り芯に付ける")},
       {"Unpin From Grid", QStringLiteral("通り芯から外す")},
       {"Guide to Level", QStringLiteral("ガイドをレベルに")},
@@ -100,6 +101,8 @@ const std::map<std::string, QString>& things() {
       {"Storey", QStringLiteral("階")},        {"Levels", QStringLiteral("レベル")},
       {"To Levels", QStringLiteral("レベル")}, {"Unique", QStringLiteral("固有にする")},
       {"device", QStringLiteral("設備")},      {"device mount", QStringLiteral("設備の取付")},
+      {"light device", QStringLiteral("照明・電気")}, {"room devices", QStringLiteral("室の照明・電気")},  // lane light1
+      {"device row", QStringLiteral("照明・電気")},
       {"device ventilation", QStringLiteral("設備の換気")}, {"fixture", QStringLiteral("水回り")},
       {"each", QStringLiteral("それぞれ")},    {"Roof Flashing", QStringLiteral("屋根の水切り")},
       {"Roof Joins", QStringLiteral("屋根のつながり")}, {"Earth Floor", QStringLiteral("土間")},
