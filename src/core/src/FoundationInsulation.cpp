@@ -8,6 +8,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/SheetNotes.h"  // energyRegion
+#include "ThicknessText.h"  // lane tablefix
 
 namespace sbr::doc {
 namespace {
@@ -98,7 +99,7 @@ std::vector<std::vector<std::string>> foundationInsulationRows(const Document& d
     const std::string placed = s.placement == "fill" ? "（充填）" : s.placement == "outside" ? "（外張り）" : s.placement == "inside" ? "（内張り）" : "";
     std::vector<std::string> row = {part,
                                     s.text.empty() ? "断熱材の入力なし" : s.material + placed,
-                                    s.text.empty() ? "" : fixed(s.thickness, 0),
+                                    s.text.empty() ? "" : thicknessText(s.thickness),
                                     s.resistance > 0 ? "R=" + fixed(s.resistance, 2) : "未入力",
                                     "",
                                     s.need,
