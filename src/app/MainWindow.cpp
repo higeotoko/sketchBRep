@@ -51,6 +51,7 @@
 #include "WorkAxisTool.h"    // C9-1 段4 (docs/lanes/ux4.md)
 #include "FenceTool.h"       // lane smallfix6
 #include "PipeRunTool.h"     // lane mep1 段 2
+#include "LightTool.h"       // lane light1
 #include "PileTool.h"        // lane pile3
 #include "TrimTools.h"       // lane trimedit
 #include "MirrorTools.h"      // lane mirror
@@ -261,6 +262,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   });
   pileTool_ = std::make_unique<PileTool>(*this);  // lane pile3 (docs/lanes/pile3.md)
   pipeRunTool_ = std::make_unique<PipeRunTool>(*this);  // lane mep1 段 2
+  lightTool_ = std::make_unique<LightTool>(*this);  // lane light1 (docs/lanes/light1.md)
   edgePointTool_ = std::make_unique<EdgePointTool>(*this);  // lane trimedit
   trimTool_ = std::make_unique<TrimTool>(*this);            // lane trimedit
   mirrorTool_ = std::make_unique<MirrorTool>(*this);  // lane mirror
@@ -3189,7 +3191,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
                           "クリックで置く。空気の向きがある物は、押して空気の向きへドラッグ"));
     auto* kinds = new QMenu(button);
     for (const auto& [key, label] : doc::Modeler::deviceKinds()) {
-      if (doc::isMepDeviceKind(key)) continue;  // lane mep1: under 設備
+      if (doc::isMepDeviceKind(key) || doc::isLightDeviceKind(key)) continue;  // lane mep1: under 設備; lane light1: 照明・電気
       const std::string kind = key;
       if (kind == doc::kCeilingHatchKind) {  // lane ceiling1: its size first (the drawing shows it at its size)
         auto* sizes = kinds->addMenu(QString::fromStdString(label));
@@ -3307,6 +3309,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     button->setMenu(menu);
     bar->addWidget(button);
   }
+  addLightToolbarButton(bar);  // lane light1
   {
     // Lane smallfix6 (docs/lanes/fence.md §7 の 1): the 塀 tool - a site's fence clicked on the site; its window opens
     // when done.
@@ -4009,7 +4012,7 @@ void MainWindow::buildAiBridge() {
         {"fixture", ToolId::Fixture}, {"fence", ToolId::Fence}, {"pile", ToolId::Pile}, {"pipe_run", ToolId::PipeRun},
         {"edge_point", ToolId::EdgePoint}, {"trim", ToolId::Trim} /* lane trimedit */,
         {"mirror", ToolId::Mirror}, {"array", ToolId::Array} /* lane mirror */,
-        {"stretch", ToolId::Stretch} /* lane stretch */};
+        {"stretch", ToolId::Stretch} /* lane stretch */, {"light", ToolId::Light} /* lane light1 */};
     const std::string name = a.value("tool", std::string());
     const auto it = tools.find(name);
     if (it == tools.end()) {
@@ -4586,6 +4589,7 @@ void MainWindow::activateTool(ToolId id) {
     case ToolId::Fence: active_ = fenceTool_.get(); break;  // lane smallfix6
     case ToolId::PipeRun: active_ = pipeRunTool_.get(); break;  // lane mep1 段 2
     case ToolId::Pile: active_ = pileTool_.get(); break;  // lane pile3
+    case ToolId::Light: active_ = lightTool_.get(); break;  // lane light1
     case ToolId::EdgePoint: active_ = edgePointTool_.get(); break;  // lane trimedit
     case ToolId::Trim: active_ = trimTool_.get(); break;            // lane trimedit
     case ToolId::Mirror: active_ = mirrorTool_.get(); break;  // lane mirror

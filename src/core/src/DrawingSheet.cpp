@@ -1621,6 +1621,11 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
       deviceKinds.push_back(key);
       hatches.push_back({1000 + static_cast<int>(deviceKinds.size()) - 1, label});
     }
+  for (const std::string& symbol : symbols)  // lane light1: the 電灯・コンセント図's ("light:<order>.<variant>|words")
+    if (const auto bar = symbol.find('|'); symbol.rfind("light:", 0) == 0 && bar != std::string::npos) {
+      deviceKinds.push_back(symbol.substr(0, bar));
+      hatches.push_back({1000 + static_cast<int>(deviceKinds.size()) - 1, symbol.substr(bar + 1)});
+    }
   if (symbols.count("airflow")) hatches.push_back({19, "空気の流れ（給気口から排気まで、換気経路の表の経路）"});  // A2-2
   // docs/335: the 防火設備 drawn, a row per specification.
   for (const std::string& symbol : symbols)

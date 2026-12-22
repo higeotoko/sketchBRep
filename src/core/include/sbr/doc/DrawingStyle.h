@@ -87,6 +87,9 @@ struct DrawingChoices {
   // (平均地盤面) and the floors' FL, with the 軒の高さ and 最高の高さ of its height dimensions; the 基礎天端・土台天端 and the
   // frame's other levels are the sections' and the 矩計図's) or "all" (every level of the model, as before).
   std::string elevationLevels = "standard";
+  // Lane light1 (docs/lanes/light1.md): the 電灯・コンセント図 (construction drawings, not the permit's) in the drawing set:
+  // "off" (default) or "on": after every other sheet of the whole set (purpose all) only; never in 提出用・保存用.
+  std::string electricalPlans = "off";
 };
 // key, label, the values with their labels: for the screen and the AI.
 struct DrawingChoiceKind {

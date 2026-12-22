@@ -220,6 +220,9 @@ struct ViewSpec {
   // Lane mep1 (docs/lanes/mep1.md): a plan of the building services (給排水衛生・電気設備図): the services' points (and
   // the water heater) instead of the other devices, and each fixture's taps, drain and where it drains to (Mep.h).
   bool mep = false;
+  // Lane light1 (docs/lanes/light1.md): the storey's 電灯・コンセント図 of the construction set (Lighting.h): the lights,
+  // switches, outlets and air conditioners over the plan drawn light, instead of the other devices.
+  bool electrical = false;
 };
 
 // Lane roofframe (D-21): how many 垂木 of each run a 小屋伏図 draws (the rest are told in a note).

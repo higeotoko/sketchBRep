@@ -61,6 +61,8 @@ const Rule kRules[] = {
     {"柱の小径", 0, 0, kStructure},
     // 設備
     {"設備図", 'M', 10, ""},
+    {"電灯・コンセント図", 'M', 15, ""},  // lane light1
+    {"照明・コンセント・空調 器具表", 'M', 16, ""},
     {"配管設備", 'M', 20, ""},
     {"電気設備", 'M', 20, ""},
     {"浄化槽", 'M', 20, ""},
@@ -141,7 +143,7 @@ std::vector<std::string> constructionListNotes(const std::vector<LeftOutSheet>& 
     for (std::size_t i = 0; i < groups.size(); ++i) words += (i ? "／" : "") + groups[i].first + "＝" + groups[i].second;
     notes.push_back(words + "。");
   }
-  notes.push_back("まだ作っていない図：屋根伏図・電気設備の配線（照明・コンセント）・造作と家具の詳細。");
+  notes.push_back("まだ作っていない図：屋根伏図・電気設備の配線・造作と家具の詳細。");
   return notes;
 }
 

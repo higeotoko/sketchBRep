@@ -49,6 +49,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SashCatalog.h"  // docs/lanes/sash.md
 #include "sbr/doc/Fixtures.h"
+#include "sbr/doc/Lighting.h"  // docs/lanes/light1.md
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md  // docs/lanes/fixtures.md
 #include "sbr/doc/SectionDetails.h"
 #include "sbr/doc/VentilationCalc.h"
@@ -2524,7 +2525,73 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     form_->addRow(tr("マテリアル"), button);
   }
   const bool device = o->attributes.count("kind") && o->attributes.at("kind") == "device";
-  if (device) {
+  if (device && doc::isLightDeviceKind(o->attributes.count("device") ? o->attributes.at("device") : std::string())) {
+    // Lane light1 (docs/lanes/light1.md): its height above the floor, how many, its make and the switches' letter.
+    for (const doc::LightDevice& d : doc::lightDevicesIn(document)) {
+      if (d.id != id) continue;
+      const doc::LightDeviceKind* kind = doc::lightDeviceKind(d.kind);
+      const doc::LightModel rooms = doc::lightModel(document);
+      const doc::LightRoom* room = rooms.roomOf(d);
+      form_->addRow(new QLabel(tr("<b>%1</b>%2").arg(QString::fromStdString(kind->label).toHtmlEscaped(),
+                                                    room ? tr("（%1）").arg(QString::fromStdString(room->name).toHtmlEscaped()) : QString())));
+      const double was = rooms.heightOf(d);
+      auto* height = lengthSpin(was);
+      height->setObjectName(QStringLiteral("lightHeight"));
+      height->setRange(-1000, 20000);
+      auto* count = new NumberSpinBox(NumberSpinBox::Kind::Plain);
+      count->setObjectName(QStringLiteral("lightCount"));
+      count->setDecimals(0);
+      count->setRange(1, 10);
+      count->setValue(d.count);
+      auto* earth = new QCheckBox(tr("アース付き（E）"));
+      earth->setObjectName(QStringLiteral("lightEarth"));
+      earth->setChecked(d.earth);
+      auto* proof = new QCheckBox(tr("防雨形（WP）"));
+      proof->setObjectName(QStringLiteral("lightWeatherproof"));
+      proof->setChecked(d.weatherproof);
+      auto* product = new QLineEdit(QString::fromStdString(d.product));
+      product->setObjectName(QStringLiteral("lightProduct"));
+      product->setPlaceholderText(tr("未入力（メーカー・品番）"));
+      auto* note = new QLineEdit(QString::fromStdString(d.note));
+      note->setObjectName(QStringLiteral("deviceNote"));
+      const auto changed = [this, id, height, count, earth, proof, product, note, d, was] {
+        if (std::abs(height->value() - was) < 0.05 && std::lround(count->value()) == d.count && earth->isChecked() == d.earth &&
+            proof->isChecked() == d.weatherproof && product->text().toStdString() == d.product && note->text().toStdString() == d.note)
+          return;
+        emit lightDeviceEdited(id, height->value(), static_cast<int>(std::lround(count->value())), earth->isChecked(), proof->isChecked(),
+                               product->text(), note->text());
+      };
+      for (QDoubleSpinBox* spin : {static_cast<QDoubleSpinBox*>(height), static_cast<QDoubleSpinBox*>(count)})
+        connect(spin, &QDoubleSpinBox::editingFinished, this, changed);
+      for (QCheckBox* box : {earth, proof}) connect(box, &QCheckBox::clicked, this, changed);
+      for (QLineEdit* line : {product, note}) connect(line, &QLineEdit::editingFinished, this, changed);
+      if (kind->place == "wall") {
+        form_->addRow(d.guide ? tr("床からの高さ（目安のまま）") : tr("床からの高さ"), height);
+        if (d.guide) height->setToolTip(QString::fromStdString(kind->basis));
+      } else {
+        height->setParent(this), height->hide(), height->deleteLater();
+      }
+      if (kind->group == "switch" || kind->group == "outlet") form_->addRow(kind->group == "switch" ? tr("連数") : tr("口数"), count);
+      else count->setParent(this), count->hide(), count->deleteLater();
+      if (d.kind == "outlet") {
+        form_->addRow(QString(), earth);
+        form_->addRow(QString(), proof);
+      } else {
+        for (QCheckBox* box : {earth, proof}) box->setParent(this), box->hide(), box->deleteLater();
+      }
+      form_->addRow(tr("品番・製品名"), product);
+      form_->addRow(tr("注記"), note);
+      if (kind->group == "light" || kind->group == "switch") {
+        const auto letters = doc::lightCircuitLetters(document);
+        const auto it = letters.find(id);
+        auto* by = new QLabel(it != letters.end() ? tr("%1（同じ字の照明とスイッチ）").arg(QString::fromStdString(it->second))
+                                                  : tr("未入力：照明とスイッチを一緒に選び、照明・電気 ▸ 選んだ照明とスイッチをつなぐ"));
+        by->setObjectName(QStringLiteral("lightLetters"));
+        by->setWordWrap(true);
+        form_->addRow(tr("点滅"), by);
+      }
+    }
+  } else if (device) {
     // docs/385 (U6): a placed device: where it is, its height, the way its air goes and its note.
     const auto devices = doc::Modeler::devicesIn(document);
     const auto found = std::find_if(devices.begin(), devices.end(), [&](const auto& d) { return d.id == id; });

@@ -9,6 +9,7 @@
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
 #include "ThicknessText.h"  // lane tablefix
+#include "sbr/doc/Lighting.h"  // docs/lanes/light1.md
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include <ctime>
 #include <optional>
@@ -10365,6 +10366,27 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     const std::string lawsName = laws.title;
     planned.insert(summary == planned.end() ? planned.end() : summary + 1, Planned{lawsName, std::nullopt, std::move(laws), {}});
   }
+  // Lane light1 (docs/lanes/light1.md §5): the 電灯・コンセント図 of the construction set (実施図), after every other sheet of
+  // the whole set and only when the project chose them (electrical_plans): never in 提出用・保存用. In the construction set
+  // (lane ceiling1) when the house has any of them: it puts them in their place below.
+  if ((construction && !lightDevicesIn(document).empty()) || (spec.purpose == "all" && drawingChoices(document).electricalPlans == "on")) {
+    std::vector<Planned> sheets;
+    const std::string planWords = " 平面図";
+    for (const Planned& p : planned) {
+      if (!p.view || p.view->kind != draw::ViewKind::Plan || p.view->mep) continue;
+      const bool named = p.name.size() > planWords.size() && p.name.compare(p.name.size() - planWords.size(), planWords.size(), planWords) == 0;
+      if (!named && p.name != "平面図") continue;
+      Planned q = p;
+      q.name = electricalPlanTitle(named ? p.name.substr(0, p.name.size() - planWords.size()) : std::string());
+      q.beside.clear();
+      q.view->electrical = true;
+      q.view->title = q.name;
+      sheets.push_back(std::move(q));
+    }
+    if (draw::Table table = lightDeviceTable(document); !sheets.empty() && !table.rows.empty())
+      sheets.push_back({table.title, std::nullopt, table, {}});
+    for (Planned& q : sheets) planned.push_back(std::move(q));
+  }
   // Lane ceiling1 (ConstructionSet.h): the construction set: a 天井伏図 after each storey's floor plan, the sheets made for the
   // application left out, the rest in the order of its disciplines, without the application's height limits.
   std::vector<LeftOutSheet> notConstruction;
@@ -10374,7 +10396,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       p.keepOnly = false;
       const ConstructionSheet sheet = constructionSheet(p.name);
       const bool floorPlan = p.view && p.view->kind == draw::ViewKind::Plan && p.view->framingPreset.empty() && p.view->bracingFloor.empty() &&
-                             !p.view->insulation && !p.view->pilePlan && !p.view->mep && !p.view->columnJoints;
+                             !p.view->insulation && !p.view->pilePlan && !p.view->mep && !p.view->electrical && !p.view->columnJoints;
       if (floorPlan) {
         const std::string suffix = "平面図";
         std::string storey = p.view->title;

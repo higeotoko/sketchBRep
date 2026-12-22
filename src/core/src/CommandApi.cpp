@@ -5,6 +5,7 @@
 #include "sbr/doc/PermitChanges.h"  // lane change1
 #include "sbr/doc/SashCatalog.h"  // docs/lanes/sash.md
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
+#include "sbr/doc/Lighting.h"  // docs/lanes/light1.md
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include "sbr/doc/AtticStorage.h"  // docs/lanes/rebarloft.md
 #include "sbr/doc/SheetAgreement.h"  // lane energyfix
@@ -1875,11 +1876,14 @@ std::string permitPurpose(const doc::Modeler& m, const json& a) {
 // Lane calls1 (docs/lanes/calls1.md): the bodies of change_device, place_device, place_fixture, set_opening_daylight and
 // permit_checks as functions, so each can take a list ('devices', 'fixtures', 'items', 'stages') and do it in ONE call
 // and ONE undo step (all or none), as a person's several edits are.
+#include "CommandApiLighting.inc"  // lane light1
+
 json changeDeviceOne(doc::Modeler& m, const json& a) {
   const std::string id = text(a, "id");
   const auto devices = doc::Modeler::devicesIn(m.document());
   const auto it = std::find_if(devices.begin(), devices.end(), [&](const auto& d) { return d.id == id; });
   if (it == devices.end()) throw ApiError("Not a device: " + id);
+  if (doc::isLightDeviceKind(it->kind)) return changeLightOne(m, a);  // lane light1
   gp_Pnt position = it->position;
   if (a.contains("position")) {
     const auto& p = a.at("position");
@@ -1918,7 +1922,11 @@ json changeDeviceOne(doc::Modeler& m, const json& a) {
 const char* const kDeviceSettingKeys[] = {"fuel", "heat", "sealed", "hood", "flow_m3h", "flow_source"};
 
 // place_device for one device; the keys change_device takes are set on it after it is placed.
-json placeDeviceOne(doc::Modeler& m, const json& a) {
+json placeDeviceOne(doc::Modeler& m, const json& a, std::optional<doc::LightModel>& rooms) {
+  if (doc::isLightDeviceKind(textOr(a, "kind", {}))) {  // lane light1 (the rooms and walls read once for a list)
+    if (!rooms) rooms = doc::lightModel(m.document());
+    return placeLightOne(m, a, *rooms);
+  }
   std::optional<gp_Dir> airflow;
   if (a.contains("airflow")) {
     const auto& v = a.at("airflow");
@@ -1962,18 +1970,19 @@ json eachItem(doc::Modeler& m, const json& a, const char* key, const char* group
 }
 
 json placeDevices(doc::Modeler& m, const json& a) {
+  std::optional<doc::LightModel> rooms;
   if (a.contains("devices")) {
-    const json made = eachItem(m, a, "devices", "Place devices", placeDeviceOne);
+    const json made = eachItem(m, a, "devices", "Place devices", [&](doc::Modeler& to, const json& d) { return placeDeviceOne(to, d, rooms); });
     json ids = json::array();
     for (const json& d : made) ids.push_back(d.at("id"));
     return json{{"ids", ids}, {"count", ids.size()}};
   }
   bool any = false;
   for (const char* k : kDeviceSettingKeys) any = any || a.contains(k);
-  if (!any) return placeDeviceOne(m, a);
+  if (!any) return placeDeviceOne(m, a, rooms);
   m.history().beginGroup("Place device");
   try {
-    json r = placeDeviceOne(m, a);
+    json r = placeDeviceOne(m, a, rooms);
     m.history().endGroup();
     return r;
   } catch (...) {
@@ -2082,6 +2091,10 @@ json devicesJson(const doc::Document& document) {
     }
     return in;
   };
+  std::map<doc::ObjectId, doc::LightDevice> lights;  // lane light1
+  for (const doc::LightDevice& d : doc::lightDevicesIn(document)) lights[d.id] = d;
+  const auto letters = lights.empty() ? std::map<doc::ObjectId, std::string>() : doc::lightCircuitLetters(document);
+  const doc::LightModel lightRooms = lights.empty() ? doc::LightModel() : doc::lightModel(document);
   json list = json::array();
   for (const auto& d : doc::Modeler::devicesIn(document)) {
     std::string label = d.kind;
@@ -2100,6 +2113,7 @@ json devicesJson(const doc::Document& document) {
         break;
       }
     j["room"] = room;
+    if (const auto it = lights.find(d.id); it != lights.end()) addLightJson(j, it->second, lightRooms, letters);
     list.push_back(std::move(j));
   }
   return list;
@@ -2334,10 +2348,19 @@ const std::vector<CommandDef>& commands() {
        "(plumbing_info reads the connections). Lane calls1: 'devices': [{kind, position, airflow, note, mount, and the keys "
        "change_device takes (fuel, heat, sealed, hood, flow_m3h, flow_source)}] places many in ONE call and ONE undo step "
        "(all or none; 'ids' in the order given, a refused one named by its number). The same change_device keys on one "
-       "device are set on it after it is placed.",
+       "device are set on it after it is placed. "
+       "Lane light1 (docs/lanes/light1.md): for the 電灯・コンセント図 (drawing choice electrical_plans; on no permit sheet): "
+       "ceiling_light, downlight, wall_light, switch, switch_3way, outlet, data_outlet (LAN), tv_outlet, ac_indoor, ac_outdoor. "
+       "Their 'position' is a place near the wall or in the room (z any height of the storey): each goes to the ceiling or "
+       "the wall face that suits it, clear of doors and windows ('placed_as' says where), at 'height' above the floor (else the "
+       "usual one, 目安); with 'front' [dx, dy] or 'snap' false it stays exactly at 'position'. 'count' (口数・連数), 'earth', "
+       "'weatherproof', 'product'. room_device_proposal gives a room's usual set, place_device_row a row of them.",
        SCHEMA({"type": "object", "properties": {
          "kind": {"type": "string", "enum": ["smoke_detector", "heat_detector", "exhaust_fan", "range_hood", "supply_vent", "water_heater", "floor_hatch", "undercut", "cooking_appliance", "ceiling_hatch",
-                                             "service_point", "power_meter", "distribution_board", "water_meter", "stop_valve", "outdoor_tap", "drain_stack", "vent_pipe", "trap", "cleanout", "gas_meter", "gas_cock"]},
+                                             "service_point", "power_meter", "distribution_board", "water_meter", "stop_valve", "outdoor_tap", "drain_stack", "vent_pipe", "trap", "cleanout", "gas_meter", "gas_cock",
+                                             "ceiling_light", "downlight", "wall_light", "switch", "switch_3way", "outlet", "data_outlet", "tv_outlet", "ac_indoor", "ac_outdoor"]},
+         "height": {"type": "number"}, "count": {"type": "integer"}, "earth": {"type": "boolean"}, "weatherproof": {"type": "boolean"},
+         "product": {"type": "string"}, "front": {"type": "array", "items": {"type": "number"}}, "snap": {"type": "boolean"},
          "position": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
          "airflow": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
          "note": {"type": "string"},
@@ -2346,6 +2369,7 @@ const std::vector<CommandDef>& commands() {
          "flow_m3h": {"type": "number"}, "flow_source": {"type": "string"},
          "devices": {"type": "array", "items": {"type": "object"}}}}),
        [](doc::Modeler& m, const json& a) { return placeDevices(m, a); }},
+#include "CommandApiLightingTable.inc"  // lane light1
       {"set_text", "Change the text of a dimension (empty = measured value) or a text note.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "text": {"type": "string"}},
                "required": ["id", "text"]}),
@@ -6276,6 +6300,8 @@ const std::vector<CommandDef>& commands() {
        "water heaters, hatches, undercuts, cooking appliances), each with the keys place_device / change_device take: id, "
        "kind (and its legend 'label'), position [x, y, z], airflow [x, y] or null, note, mount, fuel, heat, sealed, hood, "
        "flow_m3h, flow_source; and 'room' {id, name, level} the closed room of its storey it is in (null: none). "
+       "Lane light1: the lights, switches, outlets and air conditioners also height, count, earth, weatherproof, product, front, "
+       "guide (true: its height or count is still 目安), switches (a light's) and letters (イ・ロ…). "
        "'kind' filters by kind. (list_equipment is the energy documents' 機器表, set_equipment.)",
        SCHEMA({"type": "object", "properties": {"kind": {"type": "string"}}}),
        [](doc::Modeler& m, const json& a) {
@@ -6683,12 +6709,16 @@ const std::vector<CommandDef>& commands() {
        "a cooking appliance's 'fuel' (city_gas / lpg / kerosene / electric), 'heat' (kW; kerosene kg/h) and 'sealed' "
        "(密閉式); a range hood's 'hood' (i: イ形 / ro: ロ形 / none) and a hood's or a fan's 'flow_m3h' (effective airflow) "
        "with 'flow_source' (the maker's sheet ...). Stage 3 works out the airflow each room needs (告示第1826号 第三). "
-       "A detector's 'mount': ceiling (天井付け) / wall (壁付け) / \"\" (not given) (docs/lanes/smallfix.md).",
+       "A detector's 'mount': ceiling (天井付け) / wall (壁付け) / \"\" (not given) (docs/lanes/smallfix.md). Lane light1: a "
+       "light's, a switch's, an outlet's or an air conditioner's 'height' (above the floor), 'count', 'earth', 'weatherproof', "
+       "'product', 'note', 'position' (snapped again to its wall at the same height, unless 'front' or 'snap' false).",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "position": {"type": "array", "items": {"type": "number"}},
                "airflow": {"type": "array", "items": {"type": "number"}}, "note": {"type": "string"},
                "fuel": {"type": "string"}, "heat": {"type": "number"}, "sealed": {"type": "boolean"},
                "hood": {"type": "string"}, "flow_m3h": {"type": "number"}, "flow_source": {"type": "string"},
-               "mount": {"type": "string", "enum": ["ceiling", "wall", ""]}},
+               "mount": {"type": "string", "enum": ["ceiling", "wall", ""]},
+               "height": {"type": "number"}, "count": {"type": "integer"}, "earth": {"type": "boolean"}, "weatherproof": {"type": "boolean"},
+               "product": {"type": "string"}, "front": {"type": "array", "items": {"type": "number"}}, "snap": {"type": "boolean"}},
                "required": ["id"]}),
        [](doc::Modeler& m, const json& a) { return changeDeviceOne(m, a); }},
       {"set_joint_products",
@@ -10086,12 +10116,15 @@ const std::vector<CommandDef>& commands() {
        "'elevation_levels' (lane draw4, docs/406 その 12 の 2 ④): the levels the elevations write, 'standard' (default: GL and "
        "each floor's FL, with the eave height and the top height of their height dimensions; 基礎天端・土台天端 only on the "
        "sections and the 矩計図) or 'all' (every level of the model). "
+       "'electrical_plans' (lane light1): the 電灯・コンセント図 of each storey and the table of its devices, 'off' (default) or 'on' "
+       "(at the end of the whole set 'all' only, never in 'submit' or 'keep'). "
        "null or \"\" puts one back to its default. With none: what they are now. Returns "
        "drawing_choices.",
        SCHEMA({"type": "object", "properties": {"site_outline_dims": {"type": ["string", "null"]},
                "level_datum": {"type": ["string", "null"]}, "area_rounding": {"type": ["string", "null"]},
                "daylight_height": {"type": ["string", "null"]}, "roof_framing_sheets": {"type": ["string", "null"]},
-               "drawing_set_purpose": {"type": ["string", "null"]}, "elevation_levels": {"type": ["string", "null"]}}}),
+               "drawing_set_purpose": {"type": ["string", "null"]}, "elevation_levels": {"type": ["string", "null"]},
+               "electrical_plans": {"type": ["string", "null"]}}}),
        [](doc::Modeler& m, const json& a) {
          std::map<std::string, std::string> given;
          for (const auto& [key, value] : a.items()) {
@@ -10471,6 +10504,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "district_plan",  // lane district
       "sash_catalog", "opening_sashes",  // docs/lanes/sash.md
       "fixture_catalog", "list_fixtures",  // docs/lanes/fixtures.md
+      "room_device_proposal",  // lane light1
       "plumbing_info", "mep_review", "list_pipe_runs", "propose_pipe_routes",  // lane mep1
       "envelope_inputs",  // docs/lanes/energy1.md
       "floor_post_products",  // docs/lanes/permit-gaps.md
@@ -10551,6 +10585,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"create_member", "member_info"}, {"change_member", "member_info"}, {"place_members_on_grid", "list_objects"},
       {"generate_frame", "check_frame"}, {"set_frame_member_sections", "check_frame"}, {"generate_foundation", "check_foundation"}, {"set_foundation_piles", "foundation_piles"},  // docs/lanes/pile1.md
       {"place_device", "list_devices"}, {"change_device", "list_devices"},
+      {"place_device_row", "list_devices"}, {"apply_room_devices", "list_devices"}, {"set_light_switches", "list_devices"},  // lane light1
       {"place_fixture", "list_fixtures"}, {"change_fixture", "list_fixtures"},  // docs/lanes/fixtures.md
       {"set_pipe_materials", "plumbing_info"}, {"set_plumbing_spec", "plumbing_info"},  // lane mep1
       {"set_electrical_service", "plumbing_info"}, {"set_fixture_plumbing", "plumbing_info"},

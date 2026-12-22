@@ -1,0 +1,193 @@
+#pragma once
+
+// Lane light1 (docs/lanes/light1.md, docs/428 P4): the lights, switches, outlets and air conditioners a person places, the
+// usual set offered for a room, and the 電灯・コンセント図 of the construction set. No wiring routes.
+//
+// - Each is a device (docs/334: Modeler::placeDevice, a point object with its kind) of a kind of lightDeviceKinds(), with
+//   attributes of its own: device_count (口数・連数), device_earth, device_weatherproof, device_product, device_front (the
+//   way it faces, off its wall), device_guide (its height or count is still the usual one, 目安) and, on a light,
+//   light_switches (the switches that work it). They are on no plan of the permit set (makeView leaves them out there);
+//   only a plan with ViewSpec::electrical draws them.
+// - fitLightDevice finds the wall face or the ceiling that suits the kind, clear of doors and windows; the screen's tool
+//   and the commands use the same function.
+// - proposeRoomDevices gives a room's usual devices by its kind and size. Every count and height in it that is a habit
+//   and no rule says 目安 and where it comes from; nothing is placed until the person says so.
+
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <gp_Dir.hxx>
+#include <gp_Pnt.hxx>
+#include <gp_Pnt2d.hxx>
+#include <gp_Vec2d.hxx>
+
+#include "sbr/Types.h"
+#include "sbr/doc/Object.h"
+#include "sbr/draw/Drawing.h"
+
+namespace sbr::doc {
+
+class Document;
+class Modeler;
+
+struct LightDeviceKind {
+  std::string key, label;
+  std::string place;   // ceiling / wall / ground
+  std::string group;   // light / switch / outlet / air
+  double height = 0;   // the usual height of its middle above the floor (mm, 目安); a ceiling's: 0
+  std::string basis;   // where that height comes from
+};
+const std::vector<LightDeviceKind>& lightDeviceKinds();
+const LightDeviceKind* lightDeviceKind(const std::string& kind);
+bool isLightDeviceKind(const std::string& kind);
+
+// ---- what is placed
+
+struct LightDevice {
+  ObjectId id;
+  std::string kind;
+  gp_Pnt position;             // world: on the wall's face or the ceiling; the outdoor unit's middle on the ground
+  std::optional<gp_Dir> front;  // the way it faces (off its wall); none: not on a wall
+  int count = 1;               // 口数 (outlets), 連数 (switches)
+  bool earth = false, weatherproof = false;
+  std::string product, note;
+  bool guide = false;          // its height or count is still the usual one (目安), not the person's
+  std::vector<ObjectId> switches;  // a light's switches that are there (gone ones are left out)
+};
+std::vector<LightDevice> lightDevicesIn(const Document& document);
+
+// Placing and changing: one undo step each; refused in words (nothing changed). Keys not given stay.
+struct LightDeviceInput {
+  std::string kind;  // placing only
+  std::optional<gp_Pnt> position;
+  std::optional<gp_Dir> front;
+  std::optional<int> count;
+  std::optional<bool> earth, weatherproof, guide;
+  std::optional<std::string> product, note;
+};
+Result<ObjectId> placeLightDevice(Modeler& modeler, const LightDeviceInput& input);
+Status changeLightDevice(Modeler& modeler, const ObjectId& id, const LightDeviceInput& input);
+// The switches that work these lights, instead of the ones they had ({}: none).
+Status setLightSwitches(Modeler& modeler, const std::vector<ObjectId>& lights, const std::vector<ObjectId>& switches);
+// イ, ロ, ハ…: a letter for every different set of switches in the house; by object: a light's letter, a switch's letters.
+std::map<ObjectId, std::string> lightCircuitLetters(const Document& document);
+
+// ---- where they go
+
+// The rooms and walls of the model as the placing reads them (made once, used for every move of the cursor).
+struct LightRoom {
+  ObjectId id;
+  std::string name, kind, level;  // kind: a code of roomKinds(), may be empty
+  int storey = -1;
+  double floorZ = 0;              // its floor (the storey's FL and the room's own offset)
+  double ceilingZ = 0;
+  bool ceilingGiven = false;      // false: FL + 2,400 taken
+  double areaM2 = 0;
+  std::vector<gp_Pnt> outline;    // the wall faces (内法) when known, else the walls' centres
+  std::vector<gp_Pnt> centre;
+  bool inner = false;
+};
+struct LightModel {
+  struct Opening {
+    gp_Pnt middle;  // in the middle of the wall
+    gp_Dir normal;  // the face it was cut from
+    double width = 0, bottom = 0, top = 0, depth = 0;
+    bool door = false;      // a way through, its sill on the floor
+    int latch = 0;          // the side of the door's handle along Z × normal: +1 / -1; 0: not known
+  };
+  struct Fixture {
+    std::string kind;
+    std::vector<gp_Pnt> outline;
+    double height = 0;
+  };
+  std::vector<std::pair<std::string, double>> storeys;  // name, FL; from the lowest
+  std::vector<LightRoom> rooms;
+  std::vector<Opening> openings;
+  std::vector<Fixture> fixtures;
+  double groundZ = 0;
+
+  int storeyAt(double z) const;  // the storey whose floor is at or under z (-1: under the lowest)
+  const LightRoom* roomAt(const gp_Pnt& p) const;  // by plan and height
+  const LightRoom* roomOf(const LightDevice& device) const;  // a wall's device: the room it faces
+  double heightOf(const LightDevice& device) const;  // above the floor of its room, else of its storey; ground: 0
+  int storeyOf(const LightDevice& device) const;     // the outdoor unit on the ground: the lowest
+};
+LightModel lightModel(const Document& document);
+
+struct LightFit {
+  gp_Pnt position;
+  std::optional<gp_Dir> front;
+  ObjectId room;      // empty: outside
+  double height = 0;  // above the floor
+  std::string said;   // what was done, for the status line
+};
+// `pick`: the place on the floor plane pointed at (its z the storey's FL). `height`: above the floor (else the usual one).
+Result<LightFit> fitLightDevice(const LightModel& model, const std::string& kind, const gp_Pnt& pick,
+                                std::optional<double> height = std::nullopt);
+// `count` along the line from-to, both ends taken, each fitted (two at one place: one).
+Result<std::vector<LightFit>> fitLightRow(const LightModel& model, const std::string& kind, const gp_Pnt& from, const gp_Pnt& to,
+                                          int count, std::optional<double> height = std::nullopt);
+
+// ---- from the room
+
+struct RoomDeviceRow {
+  std::string key;      // "1", "2" …: names the row when it is edited
+  std::string kind, purpose;  // purpose: 「冷蔵庫」「室の出入口の脇」…
+  gp_Pnt position;
+  std::optional<gp_Dir> front;
+  double height = 0;
+  int count = 1;
+  bool earth = false, weatherproof = false;
+  bool on = true;       // offered ticked
+  std::string basis;    // 目安：… (where the height, the count or the place comes from)
+  std::vector<std::string> switches;  // a light: the rows of the switches that work it
+};
+struct RoomDeviceProposal {
+  ObjectId room;
+  std::string name, kind;
+  double areaM2 = 0;
+  std::vector<RoomDeviceRow> rows;
+  std::vector<std::string> notes;
+};
+// A row's height (from the room's floor) changed: its place goes up or down with it.
+void setRowHeight(RoomDeviceRow& row, double height);
+Result<RoomDeviceProposal> proposeRoomDevices(const Document& document, const ObjectId& room);
+// The rows that are `on`, placed and joined to their switches: one undo step. A height or a count the person changed is
+// theirs, no 目安 (`edited`: the rows' keys).
+Result<std::vector<ObjectId>> applyRoomDevices(Modeler& modeler, const RoomDeviceProposal& proposal,
+                                               const std::set<std::string>& edited = {});
+
+// ---- the drawing
+
+// "1FL 電灯・コンセント図"
+std::string electricalPlanTitle(const std::string& storey);
+bool isElectricalSheet(const std::string& name);
+extern const char* const kLightTableTitle;
+// The devices of the house by kind, make and height: 数・品番・室. No rows: none placed.
+draw::Table lightDeviceTable(const Document& document);
+
+// The storey's devices as drawn: symbols (black, on the view's plane), where they are, and their words.
+struct ElectricalPlan {
+  std::vector<draw::Item> items;
+  std::vector<gp_Pnt2d> points;
+  std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> blanks;  // the words' boxes, where the plan's lines stop
+  std::vector<std::pair<std::string, std::vector<gp_Pnt2d>>> rooms;  // the rooms' names and outlines on the plan
+  std::set<std::string> symbols;  // for the legend: "light:<order>.<variant>|words"
+  std::vector<std::string> notes;
+};
+ElectricalPlan electricalPlan(const Document& document, const draw::ViewSpec& spec);
+// The plan under them made light (its lines grey, only the rooms' names of its words), and the words and notes added.
+void finishElectricalPlan(const Document& document, const ElectricalPlan& plan, draw::View& view);
+
+}  // namespace sbr::doc
+
+namespace sbr::draw {
+// The symbol of a variant ("outlet.2.E.WP") with its wall's face at `at`, facing `front`; `unit`: mm per paper mm.
+std::vector<Item> lightSymbol(const std::string& variant, const gp_Pnt2d& at, const gp_Vec2d& front, double unit);
+// The legend's sample of "light:<order>.<variant>", its middle at `at`.
+std::vector<Item> lightSample(const std::string& key, const gp_Pnt2d& at, double unit);
+}  // namespace sbr::draw

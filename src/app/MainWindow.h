@@ -17,6 +17,7 @@
 #include "Tools.h"
 #include "sbr/geom/Progress.h"
 #include "Viewport.h"
+#include "sbr/doc/Lighting.h"  // lane light1
 #include "sbr/doc/Modeler.h"
 
 class QAction;
@@ -83,7 +84,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   // Used by tests and the command line.
   bool openFile(const QString& path);
   bool saveFile(const QString& path);
-  enum class ToolId { Select, Line, Rectangle, PushPull, Move, Rotate, Offset, Curve, Revolve, Measure, Circle, Paint, Eraser, Arc, Dimension, Text, Section, FollowMe, Protractor, Polygon, Scale, Wall, Slab, Opening, Paste, ComponentAxes, RotatedRectangle, Member, Sweep2, EdgeSurface, Patch, Fillet, Chamfer, Shell, Room, Roof, Stair, DoorSwing, SiteNorth, Device, WorkAxis, Fixture, Fence, Pile, EdgePoint, Trim, Mirror, Array, Stretch, PipeRun, Count };
+  enum class ToolId { Select, Line, Rectangle, PushPull, Move, Rotate, Offset, Curve, Revolve, Measure, Circle, Paint, Eraser, Arc, Dimension, Text, Section, FollowMe, Protractor, Polygon, Scale, Wall, Slab, Opening, Paste, ComponentAxes, RotatedRectangle, Member, Sweep2, EdgeSurface, Patch, Fillet, Chamfer, Shell, Room, Roof, Stair, DoorSwing, SiteNorth, Device, WorkAxis, Fixture, Fence, Pile, EdgePoint, Trim, Mirror, Array, Stretch, PipeRun, Light, Count };
   void activateTool(ToolId id);
   // Component placement commands on the instances among `ids`: "unique",
   // "reset", "mirror0".."mirror2" (red / green / blue) or "axes" (tool).
@@ -173,6 +174,11 @@ class MainWindow : public QMainWindow, public ToolHost {
   void addPileToolbarButton(class QToolBar* bar);  // lane ifix: the 杭 button on the architecture toolbar
   QString pileSummary(const doc::ObjectId& plan) const;
   class PileTool* pileTool() const;
+  // Lane light1 (docs/lanes/light1.md, LightPanel.cpp): the 照明・電気 button, a room's proposal to accept, change or leave.
+  void addLightToolbarButton(class QToolBar* bar);
+  void showRoomDevicesPanel(const doc::RoomDeviceProposal& proposal);
+  void linkSelectedLights();
+  class LightTool* lightTool() const;
   void showAtticStorageDialog();
   void removeEarthFloorOf(const doc::ObjectId& room);
   void showDetailDrawingsDialog();  // A6-6 (docs/lanes/kanabakari.md): which walls the 矩計図 are cut across, which rooms get a 展開図
@@ -595,6 +601,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   std::unique_ptr<class FenceTool> fenceTool_;  // lane smallfix6 (FenceTool.h)
   std::unique_ptr<class PipeRunTool> pipeRunTool_;  // lane mep1 段 2 (PipeRunTool.h)
   std::unique_ptr<class PileTool> pileTool_;  // lane pile3 (PileTool.h)
+  std::unique_ptr<class LightTool> lightTool_;  // lane light1 (LightTool.h)
   std::unique_ptr<class EdgePointTool> edgePointTool_;  // lane trimedit (TrimTools.h)
   std::unique_ptr<class TrimTool> trimTool_;            // lane trimedit
   std::unique_ptr<class MirrorTool> mirrorTool_;  // lane mirror (MirrorTools.h)

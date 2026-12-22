@@ -96,6 +96,8 @@ const std::vector<DrawingChoiceKind>& drawingChoiceKinds() {  // lane layout (do
         {"construction", "実施図（工事に使う図面の一式）"}}}  /* lane ceiling1 */,
       {"elevation_levels", "立面図に書くレベル",  // lane draw4 (docs/406 その 12 の 2 ④)
        {{"standard", "GL・各階の FL・軒の高さ・最高の高さ（基礎天端・土台天端は断面図・矩計図だけ）"}, {"all", "モデルのレベルを全部"}}},
+      {"electrical_plans", "電灯・コンセント図",  // lane light1 (docs/428 P4): until the construction set has a purpose of its own
+       {{"off", "図面一式に入れない"}, {"on", "図面一式（全部）の最後に入れる（提出用・保存用には入れない）"}}},
   };
   return kinds;
 }
@@ -108,6 +110,7 @@ std::string drawingChoiceOf(const DrawingChoices& c, const std::string& key) {
   if (key == "roof_framing_sheets") return c.roofFramingSheets;
   if (key == "drawing_set_purpose") return c.drawingSetPurpose;
   if (key == "elevation_levels") return c.elevationLevels;
+  if (key == "electrical_plans") return c.electricalPlans;  // lane light1
   return {};
 }
 
@@ -127,6 +130,7 @@ DrawingChoices drawingChoices(const Document& document) {
         else if (kind.key == "roof_framing_sheets") c.roofFramingSheets = v;
         else if (kind.key == "drawing_set_purpose") c.drawingSetPurpose = v;
         else if (kind.key == "elevation_levels") c.elevationLevels = v;
+        else if (kind.key == "electrical_plans") c.electricalPlans = v;  // lane light1
       }
   }
   return c;
