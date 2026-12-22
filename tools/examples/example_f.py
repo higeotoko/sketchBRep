@@ -388,7 +388,7 @@ def build(path: str) -> list[dict]:
                                                            {"start": SITE_PTS[3], "end": SITE_PTS[0]}],
                                             "parallel_road_confirmed": True, "source": F}),
         call("set_height_study", {"ground_z": 0, "road": {"edge_z": 6000 * 1.25, "slope": 1.25, "width_m": 6, "distance_m": 20,
-                                                          "setback_m": 3.5},
+                                                          "setback_m": 2.9},
                                   "north_rise_m": 10, "district": True, "single_north_road": False,
                                   "boundaries": [[SITE_PTS[2], SITE_PTS[3]], [SITE_PTS[3], SITE_PTS[0]]],
                                   # docs/lanes/height2.md (令132条): 東の道路の路面の中心も敷地と同じ高さ（架空）。後退距離は

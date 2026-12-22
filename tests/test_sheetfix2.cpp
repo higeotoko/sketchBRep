@@ -90,7 +90,9 @@ TEST_F(SheetFix2, TheAirsArrowStaysInItsRoom) {
   // the room's corner on the sheet
   const draw::Item* drawn = nullptr;
   for (const auto& i : sheet->items)
-    if (i.kind == draw::Item::Kind::Polyline && i.points.size() == room.size() && i.labelKey.empty()) drawn = &i;
+    if (i.kind == draw::Item::Kind::Polyline && i.points.size() == room.size() && i.labelKey.empty() &&
+        std::abs(i.points[0].Distance(i.points[1]) - room[0].Distance(room[1])) < 1)
+      drawn = &i;
   ASSERT_NE(drawn, nullptr);
   const gp_Vec2d shift(room[0], drawn->points[0]);
   int arrows = 0;
@@ -144,4 +146,46 @@ TEST_F(SheetFix2, DrainsTakeTheIndoorPipesSize) {
   ASSERT_FALSE(p["runs"].empty()) << p.dump();
   for (const auto& r : p["runs"]) EXPECT_EQ(r["size"], "75φ");
   EXPECT_NE(p.dump().find("いちばん太い"), std::string::npos);
+}
+
+// A door beside a corner: the arrow keeps in its room, clear of the wall's line beside it, though a name is in its way.
+TEST_F(SheetFix2, TheAirsArrowMovedOffANameStaysInItsRoom) {
+  const std::vector<gp_Pnt2d> room = {{0, 0}, {3640, 0}, {3640, 2730}, {0, 2730}};
+  draw::View view;
+  view.maxU = 3640;
+  view.maxV = 2730;
+  draw::Item frame;
+  frame.kind = draw::Item::Kind::Polyline;
+  frame.points = room;
+  frame.closed = true;
+  view.items.push_back(frame);
+  draw::Item name;
+  name.kind = draw::Item::Kind::Text;
+  name.points = {gp_Pnt2d(900, 700)};
+  name.text = "洋室";
+  name.height = 300;
+  name.hAlign = 1;
+  view.items.push_back(name);
+  view.airflows.push_back({gp_Pnt2d(1820, 1365), gp_Pnt2d(0, 450), "洋室", room});
+  draw::SheetSpec spec;
+  spec.scale = 100;
+  const auto sheet = draw::layoutSheet(view, spec);
+  ASSERT_TRUE(sheet) << sheet.error();
+  const draw::Item* drawn = nullptr;
+  for (const auto& i : sheet->items)
+    if (i.kind == draw::Item::Kind::Polyline && i.points.size() == room.size() && i.labelKey.empty() &&
+        std::abs(i.points[0].Distance(i.points[1]) - room[0].Distance(room[1])) < 1)
+      drawn = &i;
+  ASSERT_NE(drawn, nullptr);
+  const gp_Vec2d shift(room[0], drawn->points[0]);
+  int arrows = 0;
+  for (const auto& i : sheet->items) {
+    if (i.labelKey.find("airflow") == std::string::npos) continue;
+    ++arrows;
+    for (const gp_Pnt2d& q : i.points) {
+      const gp_Pnt2d p = q.Translated(-shift);
+      EXPECT_TRUE(p.X() > 99 && p.Y() > 99) << p.X() << ", " << p.Y();
+    }
+  }
+  EXPECT_GE(arrows, 1);
 }

@@ -296,38 +296,41 @@ void placeAirflows(std::vector<Item>& items, const View& view, const std::map<st
     // room (the undercut, the fan), not a line across the whole room: the long ones ran over the plan's names and walls
     // and were read as the plan's own lines.
     constexpr double kLongest = 12.0;  // paper mm
-    const double drawn = std::min(length - 2 * trim, kLongest * scale);
-    // Its way turned about where the air goes out, 15 degrees at a time, the least turn that keeps it in the room and off the
-    // words and the swings; else the least that keeps it in the room; else as it was. (Moved aside instead, below, only where
-    // no turn is clear: a long way aside it points at the wall beside the door, 例題H A-09.)
-    {
-      const auto arrowAt = [&](double turn) {
-        const gp_Vec2d d = along.Rotated(turn);
-        const gp_Pnt2d head = flow.b.Translated(-d * trim);
-        return std::make_pair(head.Translated(-d * drawn), head);
+    double drawn = std::min(length - 2 * trim, kLongest * scale);
+    // Inside the room with 1 mm on paper to its walls' lines on either side.
+    const auto staysIn = [&](const gp_Pnt2d& a, const gp_Pnt2d& b) {
+      if (a.Distance(b) < 1e-6) return false;
+      gp_Vec2d side(-(b.Y() - a.Y()), b.X() - a.X());
+      side *= scale / side.Magnitude();
+      for (int k = 0; k <= 12; ++k) {
+        const gp_Pnt2d p(a.XY() + (b.XY() - a.XY()) * (k / 12.0));
+        if (!inRoom(p) || !inRoom(p.Translated(side)) || !inRoom(p.Translated(-side))) return false;
+      }
+      return true;
+    };
+    // Turned about where the air goes out, 15 degrees at a time, or shorter (3/4, a half): the least change that keeps it in
+    // the room and off the words and the swings; else the least that keeps it in the room; else as it was. (Only moved aside,
+    // it went through the wall beside the door into the next room: 例題H A-08・A-09.)
+    if (flow.outline.size() >= 3) {
+      struct Way {
+        double turn, length, cost;
       };
-      const auto stays = [&](double turn) {
-        const auto [a, b] = arrowAt(turn);
-        for (int k = 0; k <= 12; ++k)
-          if (!inRoom(gp_Pnt2d(a.XY() + (b.XY() - a.XY()) * (k / 12.0)))) return false;
-        return true;
-      };
-      const auto clear = [&](double turn) {
-        const auto [a, b] = arrowAt(turn);
-        return std::none_of(words.begin(), words.end(), [&](const WordBox& w) { return crosses(a, b, w); }) && !throughSwing(a, b);
-      };
-      std::optional<double> inside, best;
-      for (int k = 0; k <= 5 && !best; ++k)
-        for (const double sign : {1.0, -1.0}) {
-          const double turn = sign * k * M_PI / 12;
-          if (!stays(turn)) continue;
-          if (!inside) inside = turn;
-          if (clear(turn)) {
-            best = turn;
-            break;
-          }
+      std::optional<Way> inside, best;
+      for (int k = -6; k <= 6; ++k)
+        for (const double part : {1.0, 0.75, 0.5}) {
+          const Way way{k * M_PI / 12, drawn * part, std::abs(k) + (1 - part) * 8 + (k < 0 ? 0.01 : 0.0)};
+          if (best && way.cost >= best->cost) continue;
+          const gp_Vec2d d = along.Rotated(way.turn);
+          const gp_Pnt2d head = flow.b.Translated(-d * trim), tail = head.Translated(-d * way.length);
+          if (!staysIn(tail, head)) continue;
+          if (!inside || way.cost < inside->cost) inside = way;
+          if (std::none_of(words.begin(), words.end(), [&](const WordBox& w) { return crosses(tail, head, w); }) && !throughSwing(tail, head))
+            best = way;
         }
-      if (flow.outline.size() >= 3 && (best || inside)) along.Rotate(best ? *best : *inside);
+      if (const auto& way = best ? best : inside) {
+        along.Rotate(way->turn);
+        drawn = way->length;
+      }
     }
     const gp_Pnt2d to = flow.b.Translated(-along * trim);
     const gp_Pnt2d from = to.Translated(-along * drawn);
@@ -358,10 +361,11 @@ void placeAirflows(std::vector<Item>& items, const View& view, const std::map<st
         return n;
       };
       int fewest = crossings(by);
-      const int farthest = flow.outline.size() >= 3 ? 1 : 6;  // the room known: at the door still (turned above)
-      for (int step = 1; step <= farthest && fewest > 0; ++step)
+      const bool known = flow.outline.size() >= 3;  // the room known: at the door still (turned above), and in the room
+      for (int step = 1; step <= (known ? 1 : 6) && fewest > 0; ++step)
         for (const double sign : {1.0, -1.0}) {
           const gp_Vec2d shift = side * (sign * step * 2.5 * scale);
+          if (known && !staysIn(from.Translated(shift), to.Translated(shift))) continue;
           const int n = crossings(shift);
           if (n < fewest) {
             fewest = n;

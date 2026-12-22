@@ -165,7 +165,7 @@ TEST_F(DrawSmall, AirflowArrowsFollowTheVentilationPath) {
     EXPECT_LE(l->points[0].Distance(l->points[1]), 12.0 * 100 + 1e-6);
     // The vents are on the rooms' middle line (y 3000), where their names are: the arrow goes aside or (docs/467) turns about
     // where the air goes out, clear of them.
-    EXPECT_GE(std::max(std::abs(l->points[0].Y() - l->labelAnchor.Y()), std::abs(l->points[0].Y() - l->points[1].Y())), 2.5 * 100 - 1e-6);
+    EXPECT_GE(std::max(std::abs(l->points[0].Y() - l->labelAnchor.Y()), std::abs(l->points[0].Y() - l->points[1].Y())), 2.0 * 100);
     for (const Item& i : sheet->items) {
       if (i.kind != Item::Kind::Text || (i.text != "居間" && i.text != "洗面")) continue;
       for (int k = 0; k <= 20; ++k) {

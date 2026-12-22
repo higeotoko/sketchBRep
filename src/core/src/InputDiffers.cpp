@@ -53,7 +53,7 @@ std::vector<InputDiffer> inputDiffers(const Document& document) {
     if (!parts.empty())
       if (const auto measured = measureRoadBuildingSetback(document, parts); measured && study->road->range.buildingSetbackMm > measured->distanceMm + 5.0)
         out.push_back({"road_setback_differs", "道路斜線の建物の後退 " + fixed(study->road->range.buildingSetbackMm / 1000, 3) + " m（入力）は、モデルの建物から道路の境界線まで " +
-                                                   fixed(measured->distanceMm / 1000, 3) + " m（" + measured->name + "）より大きい。後退距離を入れ直す。"});
+                                                   fixed(measured->distanceMm / 1000, 3) + " m（" + measured->name + "）より大きい。後退距離を入れ直すか、その部分が除ける物か（令第130条の12）を確かめる。"});
   }
   // 準耐力壁等の横架材間内法寸法 (告示1100号 別表第十) against the storey's columns between their beams.
   if (document.settings().wallCalculation != "{}") {

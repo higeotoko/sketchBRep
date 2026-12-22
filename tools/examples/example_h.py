@@ -675,8 +675,8 @@ def build(path: str) -> list[dict]:
         call("set_equipment", {"items": [
             # レーン hlast（docs/406 その 16 の 2）：熊本 0-6 は品番を伏字（○○○-△△）にしているので、例題には架空の品番と書く。
             # レーン sheets3（製図レビュー3 E-3・S-1）：位置と制御方法は熊本の図に無いので例題の作り（設計の選び）。
-            {"kind": "ventilation", "name": "壁付式第三種換気設備（センサー24換気）", "model": "架空の品番（例題）", "value": "0.5 回/h",
-             "location": "トイレ・洗面脱衣室 壁付け（給気口は各居室）", "control": "24時間連続運転", "source": K + " 0-8・0-12"},
+            {"kind": "ventilation", "name": "壁付式第三種換気設備（センサー24換気）", "model": "架空の品番（例題）", "value": "0.5 回/h", "count": 2,
+             "location": "トイレ（1階・2階）壁付け（給気口は各居室）", "control": "24時間連続運転", "source": K + " 0-8・0-12"},
             {"kind": "hot_water", "name": "電気ヒートポンプ給湯機（エコキュート）", "value": "JIS 効率 3.8", "location": "屋外 東側",
              "control": "リモコン（湯温・時間）", "source": K + " 0-12"},
             {"kind": "heating_cooling", "name": "ルームエアコン", "value": "エネルギー消費効率の区分（い）", "count": 5,
