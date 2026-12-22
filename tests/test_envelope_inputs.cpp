@@ -281,8 +281,7 @@ TEST_F(EnvelopeInputs, FloorsFromRoomsAndDoorsOrWindows) {
 // to the floor (marked AD…) is a 窓 there, checked for its solar gain and in the 窓の面積の合計; a hinged door is a ドア. Before
 // (例題H's AD3) the sash was a ドア and its solar gain never looked at.
 TEST_F(EnvelopeInputs, TheSpecificationTableReadsASlidingSashDownToTheFloorAsAWindow) {
-  ok("set_site_boundary", {{"outline", outline}, {"source", "架空の測量図"}});
-  ok("set_energy_route", {{"route", "spec"}, {"region", 6}, {"source", "架空の案内"}});
+  site("spec");
   ok("place_openings", {{"host", east}, {"face_normal", {1, 0, 0}}, {"count", 2}, {"width", 900}, {"height", 2000}, {"sill", 0}});
   ok("set_opening_fittings", {{"host", east}, {"openings", {1}}, {"fitting", {{"type", "swing_single"}, {"hinge", "left"}, {"swing", "out"}}}});
   ok("set_opening_fittings", {{"host", east}, {"openings", {2}}, {"fitting", {{"type", "sliding_double"}}}});
