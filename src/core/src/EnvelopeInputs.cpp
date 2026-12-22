@@ -377,7 +377,7 @@ std::string envelopeFrameOf(const Document& document, const ObjectId& wall, cons
   return text(*frames, openingId.c_str());
 }
 
-EnvelopeInputs envelopeInputs(const Document& document) {
+static EnvelopeInputs envelopeInputsMade(const Document& document) {
   EnvelopeInputs out;
   if (const auto& site = document.settings().siteBoundary)
     if (const Object* outline = document.find(site->outline)) out.region = attr(*outline, "energy_region");
@@ -1086,6 +1086,11 @@ EnvelopeInputs envelopeInputs(const Document& document) {
       "計算（UA・ηAC・一次エネ）はしていません。Web プログラムに入れる値の一覧で、どこにも送りません"
       "（2026-12-02 に読んだ版）。"};
   return out;
+}
+
+// Lane perf4: read for every plan with an earth floor and for the envelope's own tables (Document::kept).
+EnvelopeInputs envelopeInputs(const Document& document) {
+  return document.kept<EnvelopeInputs>("envelope_inputs", [&] { return envelopeInputsMade(document); });
 }
 
 namespace {

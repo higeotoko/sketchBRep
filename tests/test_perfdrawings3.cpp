@@ -245,6 +245,7 @@ struct Model {
     DrawingSetSpec spec;
     spec.title.date = "2026-12-15";
     spec.cache = cache;
+    spec.nothingKept = !cache;  // lane perf4: made afresh
     const draw::DrawingsKept before = cache ? drawingSetKept(cache, m.document(), spec) : draw::DrawingsKept{};
     const auto t0 = std::chrono::steady_clock::now();
     const auto s = drawingSet(m.document(), spec);

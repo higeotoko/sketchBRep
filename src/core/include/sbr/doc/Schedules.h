@@ -885,7 +885,10 @@ struct DrawingSetSpec {
   std::optional<draw::ViewSpec::RoadSlant> roadSlant;
   // docs/319: the app's live height study (else the one kept with the model) for the sections' limits.
   std::optional<HeightLimitStudy> heightStudy;
-  std::shared_ptr<DrawingSetCache> cache;  // lane f6: kept by the caller between makings; none: everything made anew
+  // Lane f6: kept by the caller between makings; none: the set made anew (lane perf4: with a cache of its own, dropped
+  // with the call: a view two of its sheets need is made once).
+  std::shared_ptr<DrawingSetCache> cache;
+  bool nothingKept = false;  // lane perf4: no view, cut or paper given again even within the set (the caches' tests check against it)
   // Lane submitset (SubmissionSet.h): which sheets: "all" (every sheet, as before), "submit" (the documents attached to the
   // 確認申請: the framing plans and the 軸組図 of a 特定木造建築物, and a 新3号 building's documents not to attach, left
   // out, the rest numbered in order) or "keep" (every sheet, the list saying which are 保存のみ). The list and the cover say

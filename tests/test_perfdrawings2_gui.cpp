@@ -77,6 +77,7 @@ std::string afreshSheet(const doc::Document& document, const std::string& part) 
   spec.title.project = QSettings().value(QStringLiteral("drawing/project")).toString().toStdString();
   spec.title.author = QSettings().value(QStringLiteral("drawing/author")).toString().toStdString();
   spec.title.date = QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd")).toStdString();
+  spec.nothingKept = true;  // lane perf4
   const auto set = doc::drawingSet(document, spec);
   if (!set) return {};
   for (std::size_t i = 0; i < set->sheets.size(); ++i)

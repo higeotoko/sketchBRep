@@ -145,6 +145,8 @@ add_executable(sbr_core_tests
   test_perfdrawings.cpp  # lane perfdrawings (docs/lanes/perfdrawings.md)
   test_perfdrawings2.cpp  # lane perfdrawings2 (docs/lanes/perfdrawings2.md)
   test_perfdrawings3.cpp  # lane perfdrawings3 (docs/lanes/perfdrawings3.md)
+  test_perf4.cpp  # lane perf4 (docs/lanes/perf4.md)
+  ExampleHouse.cpp  # lane perf4: the example houses made once for the suite
   test_wallmove.cpp  # lane wallmove (docs/lanes/wallmove.md)
   test_pointref.cpp  # lane pointref (docs/lanes/pointref.md)
   test_hlast.cpp  # lane hlast (例題H の 3 回目の比べ)
@@ -255,6 +257,7 @@ set_source_files_properties(test_frame_opening_side_columns.cpp PROPERTIES COMPI
 set_source_files_properties(test_smallfix10.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_bugfix1_examples.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_bugfix3.cpp test_persona4.cpp test_persona5.cpp test_readfix.cpp test_forms1.cpp test_forms2.cpp test_otherlaw1.cpp test_otherlaw2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(ExampleHouse.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")  # lane perf4
 set_source_files_properties(test_mep.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")  # lane mep1
 target_link_libraries(sbr_core_tests PRIVATE sbr::core nlohmann_json::nlohmann_json GTest::gtest_main)
 # Lane perfdrawings3: the hidden lines worked out in processes of their own (sbr_cli --hlr-job), when sbr_cli is built.

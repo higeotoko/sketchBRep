@@ -13,6 +13,7 @@
 #include <sstream>
 #include <string>
 
+#include "ExampleHouse.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
@@ -22,56 +23,8 @@ using namespace sbr;
 using nlohmann::json;
 
 namespace {
-json lookup(const json& saved, const std::string& path) {
-  std::stringstream in(path);
-  std::string part;
-  std::getline(in, part, '.');
-  json v = saved.at(part);
-  while (std::getline(in, part, '.')) v = v.is_array() ? json(v.at(std::stoul(part))) : json(v.at(part));
-  return v;
-}
-json substitute(const json& v, const json& saved) {
-  if (v.is_string() && !v.get<std::string>().empty() && v.get<std::string>()[0] == '$') return lookup(saved, v.get<std::string>().substr(1));
-  if (v.is_array()) {
-    json out = json::array();
-    for (const auto& x : v) out.push_back(substitute(x, saved));
-    return out;
-  }
-  if (v.is_object()) {
-    json out = json::object();
-    for (const auto& [k, x] : v.items()) out[k] = substitute(x, saved);
-    return out;
-  }
-  return v;
-}
-// An example house as its script makes it (tools/examples/example_*_calls.json through the command API; the drawing,
-// export and check steps skipped), as test_bugfix1_examples.cpp makes it.
-void example(doc::Modeler& m, const std::string& name) {
-  static const std::set<std::string> skippedNames = {"save", "save_copy", "open", "select", "set_view", "preview", "permit_checks",
-                                                     "check_drawing_set", "check_frame", "check_structure", "check_foundation",
-                                                     "check_wall_quantity", "column_n_values", "take_off", "area_table"};
-  const std::filesystem::path path = std::filesystem::path(SBR_SOURCE_DIR) / "tools" / "examples" / ("example_" + name + "_calls.json");
-  std::ifstream file(path, std::ios::binary);
-  ASSERT_TRUE(file) << path.string();
-  const json calls = json::parse(file);
-  api::CommandApi api(m);
-  json saved = json::object();
-  for (const auto& c : calls) {
-    const std::string tool = c.at("tool");
-    bool skip = skippedNames.count(tool) > 0;
-    for (const char* p : {"ui_", "export_", "capture_", "render_", "send_"}) skip = skip || tool.rfind(p, 0) == 0;
-    if (skip) continue;
-    json args;
-    try {
-      args = substitute(c.value("args", json::object()), saved);
-    } catch (const std::exception&) {
-      continue;
-    }
-    const json r = json::parse(api.execute(json{{"command", tool}, {"args", args}}.dump()));
-    if (!r.value("ok", false)) continue;
-    if (c.contains("save")) saved[c.at("save").get<std::string>()] = r.value("result", json());
-  }
-}
+// An example house as its script makes it (made once for the suite, opened by each test: ExampleHouse.h, lane perf4).
+void example(doc::Modeler& m, const std::string& name) { test::exampleHouse(m, name); }
 
 // What a person reading the papers or the screen should not meet (U-05): the AI's tool names, JSON, the repository's files.
 struct Leaks {
@@ -149,6 +102,7 @@ TEST_P(Persona5Examples, ThePapersOfBothSetsSayNoAiWordsAndTheApplicationNoAside
   for (const char* purpose : {"submit", "keep"}) {
     doc::DrawingSetSpec spec;
     spec.purpose = purpose;
+    spec.cache = doc::sharedDrawingSetCache();  // lane perf4: as the app makes it (the views the two sets share made once)
     const auto set = doc::drawingSet(m.document(), spec);
     ASSERT_TRUE(set) << set.error();
     const bool submit = std::string(purpose) == "submit";
@@ -194,6 +148,7 @@ TEST(Persona5Ratio, TheFloorAreaRatioIsTheWrittenTotalOverTheWrittenSite) {
   for (const char* purpose : {"submit", "keep"}) {
     doc::DrawingSetSpec spec;
     spec.purpose = purpose;
+    spec.cache = doc::sharedDrawingSetCache();  // lane perf4: as the app makes it (the views the two sets share made once)
     const auto set = doc::drawingSet(d, spec);
     ASSERT_TRUE(set) << set.error();
     for (std::size_t i = 0; i < set->sheets.size(); ++i)

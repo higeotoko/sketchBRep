@@ -5,7 +5,9 @@
 #include <optional>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <map>
+#include <memory>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -136,6 +138,58 @@ Mesh meshOf(const TopoDS_Shape& shape, double deflection) {
   return out;
 }
 
+// Lane perf4: the building's outlines (all that is seen but the grid) on the YZ and the XZ planes, in cells of `cell`: one
+// making for the storeys' estimates and the 見付面積算定図's outlines (Document::kept). `box`: nothing seen when empty.
+struct Outlines {
+  std::optional<Box> box;
+  std::optional<Raster> yz, xz;  // none: too large for the cell (of(): said as ever, by the one that needs it)
+  std::string yzProblem, xzProblem;
+  std::size_t skipped = 0;  // objects without faces
+  const Raster& of(bool alongX) const {
+    const auto& raster = alongX ? yz : xz;
+    if (!raster) throw std::runtime_error(alongX ? yzProblem : xzProblem);
+    return *raster;
+  }
+};
+std::shared_ptr<const Outlines> outlinesOf(const doc::Document& d, double cell) {
+  char name[64];
+  std::snprintf(name, sizeof name, "wind_outlines:%.17g", cell);
+  return d.kept<std::shared_ptr<const Outlines>>(name, [&] {
+    auto out = std::make_shared<Outlines>();
+    std::vector<Mesh> meshes;
+    Bnd_Box all;
+    for (const auto& o : d.objects()) {
+      if (o.isContainer() || !d.isVisible(o.id) || o.layer == "Grid") continue;
+      const auto shape = d.worldShape(o);
+      if (shape.IsNull()) continue;
+      const Bnd_Box bb = d.worldBounds(o);
+      if (bb.IsVoid()) continue;
+      meshes.push_back(meshOf(shape, std::max(1.0, cell / 5)));
+      if (meshes.back().triangles.empty()) { meshes.pop_back(); ++out->skipped; continue; }
+      all.Add(bb);
+    }
+    if (all.IsVoid()) return std::shared_ptr<const Outlines>(out);
+    const Box w = boxOf(all);
+    out->box = w;
+    try {
+      out->yz.emplace(w.y0 - cell, w.y1 + cell, w.z0 - cell, w.z1 + cell, cell);
+    } catch (const std::runtime_error& e) {
+      out->yzProblem = e.what();
+    }
+    try {
+      out->xz.emplace(w.x0 - cell, w.x1 + cell, w.z0 - cell, w.z1 + cell, cell);
+    } catch (const std::runtime_error& e) {
+      out->xzProblem = e.what();
+    }
+    for (const auto& m : meshes)
+      for (const auto& t : m.triangles) {
+        if (out->yz) out->yz->triangle(t[0].Y(), t[0].Z(), t[1].Y(), t[1].Z(), t[2].Y(), t[2].Z());
+        if (out->xz) out->xz->triangle(t[0].X(), t[0].Z(), t[1].X(), t[1].Z(), t[2].X(), t[2].Z());
+      }
+    return std::shared_ptr<const Outlines>(out);
+  });
+}
+
 struct Member {
   std::string id, name, role;
   Box box;
@@ -202,11 +256,8 @@ Result<std::string> structureAssist(const doc::Document& d, const std::string& o
     };
 
     // --- collect shapes and members
-    std::vector<Mesh> meshes;
     std::vector<std::pair<const doc::Object*, Box>> slabs;
     std::vector<Member> members;
-    Bnd_Box all;
-    std::size_t skipped = 0;
     for (const auto& o : d.objects()) {
       if (o.isContainer() || !d.isVisible(o.id) || o.layer == "Grid") continue;
       const auto shape = d.worldShape(o);
@@ -224,10 +275,8 @@ Result<std::string> structureAssist(const doc::Document& d, const std::string& o
         m.alongX = dx >= dy;
         members.push_back(m);
       }
-      meshes.push_back(meshOf(shape, std::max(1.0, cell / 5)));
-      if (meshes.back().triangles.empty()) { meshes.pop_back(); ++skipped; continue; }
-      all.Add(bb);
     }
+    const auto outlines = outlinesOf(d, cell);  // lane perf4
     json out = {{"system", "timber"},
                 {"version", kVersion},
                 {"sequence", d.sequence()},
@@ -240,15 +289,10 @@ Result<std::string> structureAssist(const doc::Document& d, const std::string& o
 
     // --- wind projected areas: X (force along X) = projection on the YZ plane, Y = on XZ
     json wind = json::array();
-    if (!all.IsVoid() && !storeys.empty()) {
-      const Box w = boxOf(all);
-      Raster yz(w.y0 - cell, w.y1 + cell, w.z0 - cell, w.z1 + cell, cell);
-      Raster xz(w.x0 - cell, w.x1 + cell, w.z0 - cell, w.z1 + cell, cell);
-      for (const auto& m : meshes)
-        for (const auto& t : m.triangles) {
-          yz.triangle(t[0].Y(), t[0].Z(), t[1].Y(), t[1].Z(), t[2].Y(), t[2].Z());
-          xz.triangle(t[0].X(), t[0].Z(), t[1].X(), t[1].Z(), t[2].X(), t[2].Z());
-        }
+    if (outlines->box && !storeys.empty()) {
+      const Box& w = *outlines->box;
+      const Raster& yz = outlines->of(true);
+      const Raster& xz = outlines->of(false);
       for (const auto& s : storeys)
         wind.push_back({{"floor", s.id}, {"cut_z", s.fl + cut}, {"wind_x_m2", round2(yz.areaAbove(s.fl + cut))},
                         {"wind_y_m2", round2(xz.areaAbove(s.fl + cut))}});
@@ -415,7 +459,7 @@ Result<std::string> structureAssist(const doc::Document& d, const std::string& o
       suggested.push_back(f);
     }
     out["suggested_wall_floors"] = suggested;
-    out["skipped_without_faces"] = skipped;
+    out["skipped_without_faces"] = outlines->skipped;
     return out.dump();
   } catch (const std::exception& e) {
     return Result<std::string>::failure(e.what());
@@ -458,30 +502,9 @@ std::vector<std::vector<std::array<double, 2>>> windOutlines(const doc::Document
                                                              double cell) {
   std::vector<std::vector<std::array<double, 2>>> out;
   cell = std::clamp(cell, 5.0, 500.0);
-  std::vector<Mesh> meshes;
-  Bnd_Box all;
-  for (const auto& o : d.objects()) {
-    if (o.isContainer() || !d.isVisible(o.id) || o.layer == "Grid") continue;
-    const auto shape = d.worldShape(o);
-    if (shape.IsNull()) continue;
-    const Bnd_Box bb = d.worldBounds(o);
-    if (bb.IsVoid()) continue;
-    meshes.push_back(meshOf(shape, std::max(1.0, cell / 5)));
-    if (meshes.back().triangles.empty()) {
-      meshes.pop_back();
-      continue;
-    }
-    all.Add(bb);
-  }
-  if (all.IsVoid()) return out;
-  const Box w = boxOf(all);
-  const double h0 = windAlongX ? w.y0 : w.x0, h1 = windAlongX ? w.y1 : w.x1;
-  Raster r(h0 - cell, h1 + cell, w.z0 - cell, w.z1 + cell, cell);
-  for (const auto& m : meshes)
-    for (const auto& t : m.triangles) {
-      const auto h = [&](const gp_Pnt& p) { return windAlongX ? p.Y() : p.X(); };
-      r.triangle(h(t[0]), t[0].Z(), h(t[1]), t[1].Z(), h(t[2]), t[2].Z());
-    }
+  const auto outlines = outlinesOf(d, cell);  // lane perf4
+  if (!outlines->box) return out;
+  const Raster& r = outlines->of(windAlongX);
   // Each column's lowest and highest filled cell in the band (their centres in [lo, hi)).
   std::vector<std::optional<std::pair<double, double>>> columns(static_cast<std::size_t>(r.nu));
   for (int i = 0; i < r.nu; ++i)

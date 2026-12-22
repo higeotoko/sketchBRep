@@ -28,6 +28,11 @@ using namespace sbr::doc;
 using nlohmann::json;
 
 namespace {
+// The set made afresh: no view, cut or paper of it given again, even within it (lane perf4).
+Result<DrawingSet> afreshSet(const Document& document, DrawingSetSpec spec) {
+  spec.nothingKept = true;
+  return drawingSet(document, spec);
+}
 
 // Everything a sheet carries, as text (two sheets are the same when this is).
 std::string textOf(const DrawingSet& set, std::size_t i) {
@@ -110,7 +115,7 @@ TEST(PerfDrawings2, Profile) {
     DrawingSetSpec spec;
     spec.title.date = "2026-12-11";
     const auto t0 = std::chrono::steady_clock::now();
-    const auto set = drawingSet(c.m.document(), spec);
+    const auto set = afreshSet(c.m.document(), spec);
     ASSERT_TRUE(set) << set.error();
     std::fprintf(stderr, "SET|%s|%zu sheets|%.1f s\n", path.c_str(), set->sheets.size(), seconds(t0));
     if (dump) {
@@ -157,7 +162,7 @@ struct Through : Changes {
     last = *a;
     if (compare) {
       t = std::chrono::steady_clock::now();
-      const auto b = drawingSet(m.document(), spec);
+      const auto b = afreshSet(m.document(), spec);
       out.afresh = seconds(t);
       EXPECT_TRUE(b) << b.error();
       if (b) out.differs = differences(*a, *b);
@@ -287,7 +292,7 @@ TEST_F(PerfDrawings2House, ASheetAskedForAloneIsTheSetsSheet) {
     s.names = {one.name};
     return textOf(s, 0);
   };
-  const auto whole = drawingSet(m.document(), spec);
+  const auto whole = afreshSet(m.document(), spec);
   ASSERT_TRUE(whole) << whole.error();
   int alone = 0;
   for (std::size_t i = 0; i < whole->sheets.size(); ++i) {
@@ -320,7 +325,7 @@ TEST_F(PerfDrawings2House, ASheetAskedForAloneIsTheSetsSheet) {
     cached.cache = newDrawingSetCache();
     ASSERT_TRUE(drawingSet(m.document(), cached));
     ok("rename", {{"id", room->id}, {"name", "食堂"}});
-    const auto changed = drawingSet(m.document(), spec);
+    const auto changed = afreshSet(m.document(), spec);
     ASSERT_TRUE(changed);
     ASSERT_EQ(changed->names[at], whole->names[at]);
     const auto one = drawingSetSheet(m.document(), cached, whole->numbers[at]);
@@ -388,7 +393,7 @@ TEST(PerfDrawings2, ExamplesThroughSmallChanges) {
     // One sheet asked for alone, each with a cache of its own (nothing kept): the seconds, and the sheet checked against
     // the whole set's.
     if (t.compare && t.last) {
-      const auto afresh = drawingSet(t.m.document(), t.spec);
+      const auto afresh = afreshSet(t.m.document(), t.spec);
       ASSERT_TRUE(afresh) << afresh.error();
       for (const char* part : {"配置図", "平面図", "A-A 断面図", "南立面図", "耐力壁配置図", "伏図", "軸組図", "求積図"}) {
         std::size_t at = afresh->names.size();

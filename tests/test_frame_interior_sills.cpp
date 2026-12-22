@@ -408,7 +408,9 @@ TEST_F(FrameInteriorSills, MemberMarkMovedByHandStaysWhereItWasPut) {
 // table's rules), and back where they were made on undo.
 TEST_F(FrameInteriorSills, GridLevelDimensionAndTableMovedByHand) {
   frame({{"x_bays", 8}});
-  const auto made = doc::drawingSet(m.document(), {});
+  doc::DrawingSetSpec spec;
+  spec.cache = doc::newDrawingSetCache();  // lane perf4: as the app: the words moved by hand lay the papers out again, not the views
+  const auto made = doc::drawingSet(m.document(), spec);
   ASSERT_TRUE(made) << made.error();
   struct Found {
     std::size_t sheet = 0;
@@ -437,7 +439,7 @@ TEST_F(FrameInteriorSills, GridLevelDimensionAndTableMovedByHand) {
     const double s = made->sheets[f.sheet].scale;
     const gp_Vec2d offset(gp_Vec2d(f.anchor, f.at).X() / s + 12.0, gp_Vec2d(f.anchor, f.at).Y() / s - 9.0);
     ASSERT_TRUE(m.setLabelPlacement(f.key, std::make_pair(offset.X(), offset.Y())));
-    const auto moved = doc::drawingSet(m.document(), {});
+    const auto moved = doc::drawingSet(m.document(), spec);
     ASSERT_TRUE(moved) << moved.error();
     const draw::Sheet& sheet = moved->sheets[f.sheet];
     const draw::Item* word = nullptr;
@@ -461,7 +463,7 @@ TEST_F(FrameInteriorSills, GridLevelDimensionAndTableMovedByHand) {
       EXPECT_TRUE(leader);
     }
     ASSERT_TRUE(m.undo());
-    const auto back = doc::drawingSet(m.document(), {});
+    const auto back = doc::drawingSet(m.document(), spec);
     ASSERT_TRUE(back);
     for (const auto& item : back->sheets[f.sheet].items)
       if (item.labelKey == f.key) {

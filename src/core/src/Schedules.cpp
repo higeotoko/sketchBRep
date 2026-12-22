@@ -887,6 +887,15 @@ struct PartShape {
   const Object* object = nullptr;
   TopoDS_Shape shape;
   Bnd_Box box;
+  // Lane perf4: the shape read into OCCT's ray tool once, for all the rays asked of it (reading it in is the slow part).
+  IntCurvesFace_ShapeIntersector& rays() const {
+    if (!loaded) {
+      loaded = std::make_shared<IntCurvesFace_ShapeIntersector>();
+      loaded->Load(shape, 1e-4);
+    }
+    return *loaded;
+  }
+  mutable std::shared_ptr<IntCurvesFace_ShapeIntersector> loaded;
 };
 
 // The highest point of the building over plan point (x, y) above `zMin`, and what it is.
@@ -898,8 +907,7 @@ std::optional<std::pair<double, const Object*>> highestOver(const std::vector<Pa
     p.box.Get(x0, y0, z0, x1, y1, z1);
     if (x < x0 || x > x1 || y < y0 || y > y1 || z1 <= zMin) continue;
     if (top && z1 <= top->first) continue;
-    IntCurvesFace_ShapeIntersector cut;
-    cut.Load(p.shape, 1e-4);
+    IntCurvesFace_ShapeIntersector& cut = p.rays();
     cut.Perform(gp_Lin(gp_Pnt(x, y, zMin), gp::DZ()), 0.0, z1 - zMin + 1.0);
     if (!cut.IsDone()) continue;
     for (int i = 1; i <= cut.NbPnt(); ++i) {
@@ -915,8 +923,7 @@ bool meetsAnotherWall(const std::vector<PartShape>& parts, const ObjectId& host,
                       double reach) {
   for (const PartShape& p : parts) {
     if (p.object->id == host || attribute(*p.object, "kind") != "wall") continue;
-    IntCurvesFace_ShapeIntersector cut;
-    cut.Load(p.shape, 1e-4);
+    IntCurvesFace_ShapeIntersector& cut = p.rays();
     cut.Perform(gp_Lin(from, dir), 1.0, reach);
     if (cut.IsDone() && cut.NbPnt() > 0) return true;
   }
@@ -1108,8 +1115,7 @@ std::optional<std::pair<double, const Object*>> lowestOver(const std::vector<Par
     p.box.Get(x0, y0, z0, x1, y1, z1);
     if (x < x0 || x > x1 || y < y0 || y > y1 || z1 <= zMin || z0 > zMin + reach) continue;
     if (low && z0 >= low->first) continue;
-    IntCurvesFace_ShapeIntersector cut;
-    cut.Load(p.shape, 1e-4);
+    IntCurvesFace_ShapeIntersector& cut = p.rays();
     cut.Perform(gp_Lin(gp_Pnt(x, y, zMin), gp::DZ()), 0.0, reach);
     if (!cut.IsDone()) continue;
     for (int i = 1; i <= cut.NbPnt(); ++i) {
@@ -1142,7 +1148,7 @@ std::vector<std::optional<gp_Dir>> outwardDirections(const Document& document, c
   return out;
 }
 
-std::vector<OverhangCheck> overhangChecks(const Document& document, bool slidingDoors) {
+static std::vector<OverhangCheck> overhangChecksMade(const Document& document, bool slidingDoors) {
   std::vector<OverhangCheck> out;
   std::vector<PartShape> parts;
   for (const Object& o : document.objects()) {
@@ -1241,6 +1247,12 @@ std::vector<OverhangCheck> overhangChecks(const Document& document, bool sliding
     out.push_back(c);
   }
   return out;
+}
+
+// Lane perf4: asked by several tables of one set (Document::kept: the same document state, the same rows).
+std::vector<OverhangCheck> overhangChecks(const Document& document, bool slidingDoors) {
+  return document.kept<std::vector<OverhangCheck>>(slidingDoors ? "overhang_checks:sliding_doors" : "overhang_checks",
+                                                   [&] { return overhangChecksMade(document, slidingDoors); });
 }
 
 std::string overhangText(const OverhangCheck& c) {
@@ -9029,6 +9041,9 @@ std::string planKeyOf(const DrawingSetCache::Entry& c, const Document& document,
   gmtime_r(&now, &utc);
 #endif
   std::strftime(day, sizeof day, "%Y-%m-%d", &utc);
+  // Lane perf4: the 軽微な変更説明書 is planned for the sets of purpose all and keep only (drawingSetMade): with one to plan,
+  // the application set's plan is another one; with none the purposes share the plan.
+  if (given.purpose == "submit" && !permitChangeTable(document).rows.empty()) planKey += "|submit";
   return planKey + "|" + day;
 }
 // Lane perfdrawings2: one sheet asked for (drawingSetSheet): its name; `gaveUp`: it can be given only as part of the
@@ -9067,7 +9082,12 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
 
 Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& given) {
   // Lane f6: made again of the same model (only the papers' hand work changed): the views as they were made.
-  if (!given.cache) return drawingSetMade(document, given);
+  if (given.nothingKept) return drawingSetMade(document, given);
+  if (!given.cache) {  // lane perf4: a cache of this making alone: what one set needs twice is made once
+    DrawingSetSpec once = given;
+    once.cache = newDrawingSetCache();
+    return drawingSet(document, once);
+  }
   const auto entry = entryOf(*given.cache, specKeyOf(document, given), true);
   DrawingSetCache::Entry& c = *entry;
   std::lock_guard<std::mutex> cacheBusy(c.busy);
