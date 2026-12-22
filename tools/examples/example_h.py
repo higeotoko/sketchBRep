@@ -760,7 +760,7 @@ def build(path: str) -> list[dict]:
         dev("drain_stack", [455, 3400, FL1], note="PS1（架空）"),
         dev("vent_pipe", [7100, 9300, FL1], note="VP50（架空）"),
         dev("vent_pipe", [455, 3200, FL2], note="伸頂通気 VP50（架空）"),
-        dev("gas_meter", [W + 300, 5500, 0], note="都市ガス 13A（" + MEP_K + "）"),
+        dev("gas_meter", [W + 300, 5200, 0], note="都市ガス 13A（" + MEP_K + "）"),
         dev("gas_cock", [6680, 5150, FL1 + 600]),
         call("set_pipe_materials", {"rows": [
             {"system": "service", "place": "屋外埋設", "material": "硬質ポリ塩化ビニル管（VP）", "diameter": "20A", "source": MEP_K},

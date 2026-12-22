@@ -179,7 +179,7 @@ TEST_F(EnergyFix, TheFoundationsInsulationIsTheSameOnEverySheet) {
   EXPECT_EQ(plain->stemInsulationAt.size(), 2u);
   int bands = 0;
   for (const auto& i : plain->items)
-    if (i.pen == draw::Pen::Insulation && i.closed && i.points.size() == 4) {
+    if (i.closed && i.points.size() == 4 && std::abs(i.width - 0.13) < 1e-9) {
       ++bands;
       EXPECT_NEAR(std::abs(i.points[1].X() - i.points[0].X()), 50.0, 1e-6);
     }

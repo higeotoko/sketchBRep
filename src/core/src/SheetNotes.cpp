@@ -283,8 +283,8 @@ std::vector<std::vector<std::string>> specificationLawRows(const Document& docum
       const std::string supplyDiffers = differs("給水・給湯管"), drainDiffers = differs("排水管");
       out.push_back({part, "給水・給湯管", specs.supplyPipe.empty() ? std::string("未入力（構造の仕様）") : specs.supplyPipe + supplyDiffers,
                      specs.supplyPipe.empty() ? "未入力" : supplyDiffers.empty() ? "入力済み" : "要確認",
-                     // docs/467 §5: the services' sheets by their names in the set, when the set has them
-                     hasMepInput(document) ? "各階の給排水衛生・電気設備図、" + std::string(kPlumbingSystemTitle) : "設備の図（別途）"});
+                     // docs/467 §5: the services' sheet by its name in the set, when the set has it
+                     hasMepInput(document) ? std::string(kPlumbingSystemTitle) : "設備の図（別途）"});
       std::string drain = specs.drainPipe;
       if (!routes.empty()) drain += (drain.empty() ? "" : "。") + std::string("配置図の排水：") + routes.joined();
       out.push_back({part, "排水管・排水桝", drain.empty() ? std::string("未入力（構造の仕様）") : drain + drainDiffers,

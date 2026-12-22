@@ -4085,13 +4085,18 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             return;
           }
           if (!spec.insulation) {
-            Item band;
+            Item band;  // thin, with the walls' zigzag in it (the 断熱ライン's pen read as a line of its own)
             band.kind = Item::Kind::Polyline;
-            band.pen = Pen::Insulation;
+            band.pen = Pen::Visible;
+            band.width = 0.13;
             band.closed = true;
             const double h = s.thickness / 2;
             band.points = {gp_Pnt2d(u - h, face[1]), gp_Pnt2d(u + h, face[1]), gp_Pnt2d(u + h, face[2]), gp_Pnt2d(u - h, face[2])};
             view.items.push_back(std::move(band));
+            if (auto zigzag = insulationZigzag(gp_Pnt2d(u, face[1]), gp_Pnt2d(u, face[2]), s.thickness, spec.paperScale)) {
+              zigzag->width = 0.13;
+              view.items.push_back(std::move(*zigzag));
+            }
             view.stemInsulationAt.push_back(gp_Pnt2d(u, face[1] + (face[2] - face[1]) * 0.35));
             marked = true;
             return;
