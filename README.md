@@ -226,7 +226,20 @@ Phase 0 の CLI 検証: `build/tools/phase0/sbr_phase0 1000 2000 3000 box.step`
 - [docs/17_wheel_zoom.md](docs/17_wheel_zoom.md) — ホイールズーム（カーソルの下の点へ一定の比率で寄る）の原因・設計・テスト・SketchUp 実機比較の手順
 - [docs/16_review_2026-10-23.md](docs/16_review_2026-10-23.md) — 外部レビュー（2026-10-23）の改善案 15 件の採否と対応状況（P0 は実装済み）
 
-## ライセンスに関する注意
+## 著作権
+
+Copyright © 2026 higeotoko. All rights reserved.
+
+このリポジトリのプログラム・文書・図の著作権は作者にあります。オープンソースではありません。
+作者の書面による許可なく、利用・複製・改変・再配布・転載・機械学習への利用をすることを禁じます
+（GitHub の利用規約が認める範囲での閲覧とフォークを除きます）。
+
+This is not open-source software. No use, copying, modification or redistribution without the author's written permission,
+except as GitHub's Terms of Service allow.
+
+第三者のライブラリ・データと、法令・告示の本文は、この表示の対象外です。それぞれの権利者と条件に従います。
+
+## 第三者のライブラリのライセンス
 
 Open CASCADE Technology は LGPL 2.1（+ 例外）、Qt 6 は LGPL 3 / 商用のデュアルライセンス、openNURBS（3DM）は MIT 系の openNURBS ライセンス（同梱の zlib・freetype を含む）です。
 配布形態（動的リンク・再リンク可能性の確保など）は [docs/01_feasibility.md](docs/01_feasibility.md#ライセンス) を参照してください。
