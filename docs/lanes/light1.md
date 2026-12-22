@@ -50,14 +50,20 @@
 ## 5. 申請図を変えない事と、天井伏図のレーン（`lane/ceiling1`）とのつなぎ方
 
 - 今は `purpose == "all"` かつ図面の選び `electrical_plans == "on"`（初めは off）の時だけ、**一式の一番最後**に足す。前の紙の図番は変わらない（例題 H：139 枚 → 142 枚。前の 139 枚で違うのは表紙の枚数と図面リストだけ）。提出用（submit）・保存用（keep）には、選んでも入らない。
-- つなぎ方：`src/core/src/Schedules.cpp` の `drawingSet` の中、「Lane light1」の塊の条件 1 行を、`lane/ceiling1` が足す実施図の purpose に替える。
-  ```cpp
-  if (spec.purpose == "all" && drawingChoices(document).electricalPlans == "on") {   // 今
-  if (spec.purpose == "construction") {                                              // 実施図の purpose が入ったら（名前は ceiling1 に合わせる）
-  ```
-  紙の判定は `doc::isElectricalSheet(name)`。照明が 1 つも無い時の扱い（紙を出すか）は実施図の側で決める（図は「置かれていません」と注を出す）。つないだら、選び `electrical_plans` とメニューの切り替えは外してよい。
-- 天井伏図に照明を描く時は `lightDevicesIn` のうち `lightDeviceKind(kind)->place == "ceiling"` の物と `draw::lightSymbol` を使う。
-- 2026-12-22 の時点で origin の `lane/ceiling1` は `lane/wood2` と同じ所で、まだ中身が無い（取り合いは確かめていない）。
+- **つなぎ方**（`lane/ceiling1` 3ba98d72 と手元で合体させ、例題 H で確かめた。合体版は push していない）。ぶつかるのは `CommandApi.cpp`・`Drawing.cpp`・`Modeler.cpp`・`Schedules.cpp` の計 5 か所：
+  1. `CommandApi.cpp`・`Modeler.cpp`：機器の種類の一覧。このレーンの側を残し、`ceiling_hatch` を足す。
+  2. `Drawing.cpp`：2 か所とも両方を残す。凡例の見本の所は ceiling1 の「仮の記号（`if (out.empty())`）」を先、このレーンの `lightSample` を後に。
+  3. `Schedules.cpp`：両方を残し、**このレーンの塊を先**（ceiling1 の並べ替えの前）に置く。条件は
+     ```cpp
+     if ((construction && !lightDevicesIn(document).empty()) ||
+         (spec.purpose == "all" && drawingChoices(document).electricalPlans == "on")) {
+     ```
+     （`!lightDevicesIn(...)` が無いと、照明を置いていない家にも空の電灯・コンセント図が出る。合体版の試しは `construction ||` だけの形で行い、その空の紙が出る事を見た。）
+  4. 同じ所の ceiling1 の `floorPlan` の判定に `&& !p.view->electrical` を足す（無いと、電灯・コンセント図からも天井伏図が作られる）。
+  5. `ConstructionSet.cpp` の `kRules` の「設備」に 2 行：`{"電灯・コンセント図", 'M', 15, ""},` と `{"照明・コンセント・空調 器具表", 'M', 16, ""},`。
+  - 結果（例題 H に器具を置いた物、実施図 97 枚）：M-03・M-04 が 1FL・2FL の電灯・コンセント図、M-05 が器具表。
+  - つないだら、選び `electrical_plans` とメニューの切り替えは外してよい。
+- ceiling1 の天井伏図は記号の無い種類を仮の記号（◎）で出す。照明を同じ記号にする時は `lightDevicesIn` のうち `lightDeviceKind(kind)->place == "ceiling"` の物と `draw::lightSymbol` を使う。
 
 ## 6. docs/90（BIM の約束）
 
@@ -65,7 +71,12 @@ B-01・B-03・B-05・B-06・B-07・B-09 を満たす。B-02 は一部（置く�
 
 ## 7. 確認（3 段階）
 
-（確認中。結果はこのあとのコミットで書く）
+- **計算テスト済み**：手元（Linux、546f95ca）で ctest 全 2182 件が通過（うち `Lighting.*` 9 件が新しい）。
+- **申請図が変わらない事**：例題 F・G・H の同じ保存ファイルを変更前（4fa6ca13）と変更後で描かせ、提出用・保存用・全部の図の中身が 1 文字も違わない。例題 H に器具を置いた物でも、提出用・保存用は同じ。比べた後の直しは、電灯・コンセント図の描き方とスイッチの目安の文だけ。例題 E は元の保存ファイルがリポジトリに無く、**同じ比べ方はできていない**。
+- **GUI 自動確認済み**：手元の Xvfb で画面のテスト 98 件が通過（上の 2182 件の内。`gui_lighting` は、置く・並べる・数字で直す・室からの案を直して置く・やめる）。
+- **図を見た**：例題 H（`--lighting`）の 1FL・2FL の電灯・コンセント図と、室からの案のパネル。器具表は、書かれた字だけを読んだ。
+- **Windows 実機確認**：していない。
+- GitHub の CI：546f95ca を実行中（この行を書いた時点で結果は出ていない）。
 
 ## 8. 残り
 
