@@ -68,6 +68,10 @@ struct OpeningRow {
   double smokeRatio = -1.0;
   std::string smokeBasis;
 };
+// Of the energy rules' two words, whether an outer opening is a ドア (else a 窓). 告示第266号 1(3) (read again 2026-12-22,
+// mlit.go.jp/common/001880628.pdf p.12) has no ドア: its solar rule is for openings 「面積の大部分が透明材料であるもの」. A sliding
+// full-height glass opening is such a one whatever its mark (AD…): only a hinged door is ドア here, as on the 外皮の入力表.
+bool energyDoor(const OpeningRow& opening);
 
 // One line of the door and window schedule: a mark and how many there are.
 struct OpeningTypeRow {

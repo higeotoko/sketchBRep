@@ -12,6 +12,7 @@
 #include "sbr/doc/EnvelopeInputs.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetNotes.h"
 
 using json = nlohmann::json;
 using sbr::api::CommandApi;
@@ -274,4 +275,31 @@ TEST_F(EnvelopeInputs, FloorsFromRoomsAndDoorsOrWindows) {
     if (p["id"] == east) (p["part"] == "door" ? doors : eastWindows) += p["part"] == "door" || p["part"] == "window";
   EXPECT_EQ(doors, 1) << all.dump();
   EXPECT_EQ(eastWindows, 1) << all.dump();
+}
+
+// 開口部仕様表 (仕様基準) reads the same: 告示第266号 1(3)ロ is for openings mostly of transparent material, so a sliding sash down
+// to the floor (marked AD…) is a 窓 there, checked for its solar gain and in the 窓の面積の合計; a hinged door is a ドア. Before
+// (例題H's AD3) the sash was a ドア and its solar gain never looked at.
+TEST_F(EnvelopeInputs, TheSpecificationTableReadsASlidingSashDownToTheFloorAsAWindow) {
+  ok("set_energy_route", {{"route", "spec"}, {"region", 6}, {"source", "架空の案内"}});
+  ok("place_openings", {{"host", east}, {"face_normal", {1, 0, 0}}, {"count", 2}, {"width", 900}, {"height", 2000}, {"sill", 0}});
+  ok("set_opening_fittings", {{"host", east}, {"openings", {1}}, {"fitting", {{"type", "swing_single"}, {"hinge", "left"}, {"swing", "out"}}}});
+  ok("set_opening_fittings", {{"host", east}, {"openings", {2}}, {"fitting", {{"type", "sliding_double"}}}});
+  ok("set_opening_performance", {{"host", east}, {"u_value", 2.33}, {"source", "架空のカタログ"}});
+  const sbr::draw::Table table = sbr::doc::openingSpecificationTable(modeler.document());
+  int doors = 0, sashes = 0;
+  for (const auto& r : table.rows) {
+    if (r.at(3) != "U=2.33") continue;
+    if (r.at(0) == "ドア") {
+      ++doors;
+      EXPECT_EQ(r.at(6).find("η"), std::string::npos) << r.at(6);
+    } else if (r.at(2).find("引") != std::string::npos) {
+      ++sashes;
+      EXPECT_EQ(r.at(0), "窓");
+      EXPECT_NE(r.at(6).find("η≦0.59"), std::string::npos) << r.at(6);
+      EXPECT_NE(r.at(7).find("η 未入力"), std::string::npos) << r.at(7);
+    }
+  }
+  EXPECT_EQ(doors, 1);
+  EXPECT_EQ(sashes, 1);
 }

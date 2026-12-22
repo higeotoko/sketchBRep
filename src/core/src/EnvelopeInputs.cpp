@@ -583,7 +583,7 @@ EnvelopeInputs envelopeInputs(const Document& document) {
       if (r.host != o.id) continue;
       EnvelopePart q;
       // A door is a hinged leaf (開き戸); a sliding sash down to the floor (掃き出し窓) is a window (大部分が透明材料).
-      q.part = r.kind == "door" && r.fitting.find("開き") != std::string::npos ? "door" : "window";
+      q.part = energyDoor(r) ? "door" : "window";
       q.id = o.id;
       q.openingId = r.openingId;
       q.index = r.index;

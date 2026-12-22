@@ -2276,6 +2276,10 @@ int energyRegionOf(const Document& document) {
 double windowSpecU(int region) { return region <= 3 ? 2.3 : region == 4 ? 3.5 : region <= 7 ? 4.7 : -1; }
 double windowSpecEta(int region) { return region >= 5 && region <= 7 ? 0.59 : region == 8 ? 0.53 : -1; }
 
+}  // namespace
+bool energyDoor(const OpeningRow& opening) { return opening.kind == "door" && opening.fitting.find("開き") != std::string::npos; }
+namespace {
+
 draw::Table openingSpecTable(const Document& document) {
   draw::Table t;
   t.title = "開口部仕様表";
@@ -2290,7 +2294,7 @@ draw::Table openingSpecTable(const Document& document) {
   // A3-3 (docs/lanes/energy2.md): ひさし、軒等 from the model, for the regions with a solar shading rule.
   std::map<std::string, OverhangCheck> overhangs;
   if (windowSpecEta(region) > 0)
-    for (OverhangCheck& c : overhangChecks(document)) overhangs[c.host + "#" + std::to_string(c.index)] = std::move(c);
+    for (OverhangCheck& c : overhangChecks(document, true)) overhangs[c.host + "#" + std::to_string(c.index)] = std::move(c);
   for (const OpeningRow& o : openingSchedule(document).rows) {
     if (o.inner) continue;  // the envelope only
     std::string spec = o.fitting;
@@ -2299,7 +2303,8 @@ draw::Table openingSpecTable(const Document& document) {
     const std::string value = o.uValue < 0 ? "未入力"
                               : "U=" + number(o.uValue, 2) + (o.solarGain >= 0 ? "　η=" + number(o.solarGain, 2) : std::string());
     anyRated = anyRated || o.uValue >= 0;
-    const std::string part = o.kind == "door" ? "ドア" : o.kind == "window" ? "窓" : "開口（建具なし）";
+    const bool door = energyDoor(o), window = !door && (o.kind == "window" || o.kind == "door");
+    const std::string part = door ? "ドア" : window ? "窓" : "開口（建具なし）";
     // docs/229: the reference values and how they compare. docs/230: doors by their U only (the solar
     // gain is for openings mostly of transparent material).
     std::string need, verdict;
@@ -2307,7 +2312,7 @@ draw::Table openingSpecTable(const Document& document) {
       need = "地域未入力";
       verdict = "未評価";
     } else {
-      const double u = windowSpecU(region), eta = o.kind == "door" ? -1.0 : windowSpecEta(region);
+      const double u = windowSpecU(region), eta = door ? -1.0 : windowSpecEta(region);
       std::vector<std::string> needs, verdicts;
       if (u > 0) {
         needs.push_back("U≦" + number(u, 1));
@@ -2340,7 +2345,7 @@ draw::Table openingSpecTable(const Document& document) {
       }
     }
     // Openings of one mark and spec in one row; split when their verdicts differ (one under the eaves, one not).
-    Row& r = rows[(o.kind == "door" ? "1" : o.kind == "window" ? "0" : "2") + o.mark + "｜" + spec + "｜" + value + "｜" + verdict];
+    Row& r = rows[(door ? "1" : window ? "0" : "2") + o.mark + "｜" + spec + "｜" + value + "｜" + verdict];
     if (r.count == 0) r.cells = {part, o.mark, spec, value, "", o.performanceSource, need, verdict};
     ++r.count;
   }
@@ -2351,7 +2356,7 @@ draw::Table openingSpecTable(const Document& document) {
   }
   t.notes = {"外壁の窓・ドア・開口です。性能値は入れた熱貫流率 U（W/(m2K)）と日射熱取得率 η（入れた物）。",
              "基準値(参考)：仕様基準（平成28年国土交通省告示第266号、最終改正 令和6年告示第975号）1(3) の開口部の熱貫流率と"
-             "日射遮蔽（5〜8 地域）の値。告示の本文から取った（2026-11-21）。ドアは熱貫流率だけ（日射遮蔽は透明な開口部が対象）。",
+             "日射遮蔽（5〜8 地域）の値。告示の本文から取った（2026-11-21）。日射遮蔽は面積の大部分が透明な開口部が対象なので、引違いの掃き出し窓は符号が AD でも窓に数え、開き戸だけをドアとして熱貫流率だけを照らす。",
              "日射遮蔽（告示 1(3)ロ、本文で確認 2026-12-01）は、開口部の η、ガラスの η（5〜7 地域 0.73 以下・8 地域 0.66 以下、JIS R 3106）、"
              "付属部材（紙障子・外付けブラインド・同等以上で開口部に建築的に取り付ける物）、ひさし・軒等（オーバーハング型で、外壁からの出が"
              "その下端から開口部の下端までの高さの 0.3 倍以上）のいずれかで満たす。ひさし・軒等はモデルの形から照らす：窓の幅の"
@@ -2364,7 +2369,7 @@ draw::Table openingSpecTable(const Document& document) {
   // Windows here: the outer walls' windows and plain openings (no skylights are modelled).
   double windows = 0.0;
   for (const OpeningRow& o : openingSchedule(document).rows)
-    if (!o.inner && o.kind != "door") windows += o.width * o.height;
+    if (!o.inner && !energyDoor(o)) windows += o.width * o.height;
   const AreaTable areas = areaTable(document);
   const double floor = areas.legalTotal > 0.0 ? areas.legalTotal : areas.enclosedTotal;
   if (floor <= 0.0) {
