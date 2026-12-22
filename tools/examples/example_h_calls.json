@@ -6000,6 +6000,12 @@
     },
     {
      "system": "water",
+     "place": "屋外埋設（敷地内）",
+     "material": "耐衝撃性硬質塩化ビニル管（HIVP）",
+     "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-2・0-3"
+    },
+    {
+     "system": "water",
      "place": "床下・壁内",
      "material": "架橋ポリエチレン管",
      "diameter": "13・16A",

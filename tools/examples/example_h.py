@@ -764,6 +764,8 @@ def build(path: str) -> list[dict]:
         dev("gas_cock", [6680, 5150, FL1 + 600]),
         call("set_pipe_materials", {"rows": [
             {"system": "service", "place": "屋外埋設", "material": "硬質ポリ塩化ビニル管（VP）", "diameter": "20A", "source": MEP_K},
+            # 敷地内の給水管は HIVP（2026-12-22 の回答。仕様表と同じ）。呼び径は決まっていないので入れない（未入力）。
+            {"system": "water", "place": "屋外埋設（敷地内）", "material": "耐衝撃性硬質塩化ビニル管（HIVP）", "source": K + " 0-2・0-3"},
             {"system": "water", "place": "床下・壁内", "material": "架橋ポリエチレン管", "diameter": "13・16A",
              "measure": "保温材付き（防露）", "source": MEP_F},
             {"system": "hot_water", "place": "床下・壁内", "material": "架橋ポリエチレン管", "diameter": "13・16A",
