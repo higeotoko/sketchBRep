@@ -142,6 +142,9 @@ draw::Table fireSpreadSheetTable(const Document& document, const FireSpreadStudy
 struct FireElevationLabel {
   gp_Pnt at;
   std::string text;
+  // Lane look3: the wall it names, and other places on it its words may be led from.
+  ObjectId wall;
+  std::vector<gp_Pnt> along;
 };
 std::vector<FireElevationLabel> fireElevationLabels(const Document& document, const gp_Dir& toViewer);
 

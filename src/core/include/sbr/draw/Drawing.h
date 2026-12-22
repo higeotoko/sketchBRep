@@ -334,6 +334,11 @@ struct View {
     // margin's column with its leader as other words with no place: a section's 「CH=」, placed after the rooms' names,
     // from the place SectionRooms.cpp found clear (the fine search over every room took the drawing set hours).
     bool nearOnly = false;
+    // Lane look3 (docs/lanes/look3.md): an elevation's material (外壁・屋根・サッシ and the outer wall's fire construction):
+    // written off the building (whose box is `lo`-`hi`), by whichever of the places it is seen at (`at` or one of
+    // `seenAt`) gives a leader that crosses no other leader and no word, the shortest over the fewest lines.
+    bool material = false;
+    std::vector<gp_Pnt2d> seenAt;
   };
   std::vector<BracingMark> bracingMarks;
   // Lane hdraw: the words' heights the project chose (doc::textHeights), for the sheet's layout (mm on paper).
@@ -535,8 +540,9 @@ Result<Sheet> layoutSheetWithTables(const View& view, const std::vector<Table>& 
 // smallest paper A4..A1 that holds them ("auto"; else the one asked for, with a note when they run off),
 // in the frame with the title block and the legend of the lines used.
 // spec.north: a north mark (trueNorth, else up) at the top right of the frame.
+// Lane look3: `notes`: the drawings' notes, numbered together above them (two elevations on one sheet).
 Result<Sheet> combineSheets(const std::vector<Sheet>& drawings, const SheetSpec& spec,
-                            const std::optional<gp_Dir2d>& trueNorth = std::nullopt);
+                            const std::optional<gp_Dir2d>& trueNorth = std::nullopt, const std::vector<std::string>& notes = {});
 
 // Lane f6: a sheet made outside these functions (the cover, a sheet drawn item by item): its words given keys (kind
 // cell, by their count among the same words of `title`), moved and broken as the person did, and marked by hand. A

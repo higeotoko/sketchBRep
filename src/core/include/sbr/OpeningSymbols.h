@@ -73,5 +73,10 @@ struct FittingSolid {
   doc::ObjectId host;
   std::string openingId;
 };
-std::vector<FittingSolid> fittingSolids(const doc::Document& document, const std::set<std::string>* only = nullptr);
+// Lane look3 (docs/lanes/look3.md): `catalogue` (the elevations): a window or a sliding unit with a product of the sash
+// catalogue is given its frame between the catalogue's outer size W x H and its inner reference size w x h, its panes
+// without stiles (the catalogue gives no width of a sash's stile), and a sliding unit's meeting line (召合せ) where its
+// panes meet. Without a product: as before.
+std::vector<FittingSolid> fittingSolids(const doc::Document& document, const std::set<std::string>* only = nullptr,
+                                        bool catalogue = false);
 }  // namespace sbr::draw

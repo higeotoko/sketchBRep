@@ -56,6 +56,19 @@ int countText(const draw::Sheet& sheet, const std::string& text) {
   return static_cast<int>(std::count_if(sheet.items.begin(), sheet.items.end(),
                                         [&](const draw::Item& i) { return i.kind == draw::Item::Kind::Text && i.text == text; }));
 }
+// Of one drawing on its sheet (lane look3: two elevations share one when both fit): the words nearest its caption.
+int countOf(const draw::Sheet& sheet, const std::string& drawing, const std::string& text) {
+  std::vector<std::pair<std::string, double>> captions;
+  for (const draw::Item& i : sheet.items)
+    if (i.kind == draw::Item::Kind::Text && i.height == 5.0 && i.text.find("S=1:") != std::string::npos) captions.push_back({i.text, i.points.front().X()});
+  return static_cast<int>(std::count_if(sheet.items.begin(), sheet.items.end(), [&](const draw::Item& i) {
+    if (i.kind != draw::Item::Kind::Text || i.text != text || captions.empty()) return false;
+    const auto nearest = std::min_element(captions.begin(), captions.end(), [&](const auto& a, const auto& b) {
+      return std::abs(a.second - i.points.front().X()) < std::abs(b.second - i.points.front().X());
+    });
+    return nearest->first.rfind(drawing, 0) == 0;
+  }));
+}
 bool hasText(const draw::Sheet& sheet, const std::string& part) {
   return std::any_of(sheet.items.begin(), sheet.items.end(),
                      [&](const draw::Item& i) { return i.kind == draw::Item::Kind::Text && i.text.find(part) != std::string::npos; });
@@ -81,8 +94,8 @@ TEST_F(SecTab, PitchMarksAreOnTheRoofsSeen) {
   ASSERT_LT(north, set->names.size());
   ASSERT_LT(section, set->names.size());
   // The house's roof: its east and west hips seen sideways from the south and the north, one mark each.
-  EXPECT_EQ(countText(set->sheets[south], "10"), 2);
-  EXPECT_EQ(countText(set->sheets[north], "10"), 4);  // and the wing's two before it
+  EXPECT_EQ(countOf(set->sheets[south], "南立面図", "10"), 2);
+  EXPECT_EQ(countOf(set->sheets[north], "北立面図", "10"), 4);  // and the wing's two before it
   EXPECT_EQ(countText(set->sheets[section], "10"), 2);
 }
 
