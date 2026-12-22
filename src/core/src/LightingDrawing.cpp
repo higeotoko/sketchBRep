@@ -225,6 +225,15 @@ void nameInRooms(const ElectricalPlan& plan, double unit, draw::View& view) {
   std::vector<Box2> taken;
   for (const draw::Item& i : view.items)
     if (i.rgb == 0 || i.kind == draw::Item::Kind::Text) taken.push_back(boxOf({i}, unit));
+  std::vector<gp_Pnt2d> walls;  // along the cut lines: a wall can stand inside a room's outline (by a stair)
+  for (const draw::Item& i : view.items) {
+    if (i.pen != draw::Pen::Cut || i.points.empty() || (i.kind != draw::Item::Kind::Line && i.kind != draw::Item::Kind::Polyline)) continue;
+    for (std::size_t k = 0; k + (i.closed ? 0 : 1) < i.points.size(); ++k) {
+      const gp_Pnt2d a = i.points[k], b = i.points[(k + 1) % i.points.size()];
+      const int n = 1 + static_cast<int>(a.Distance(b) / (0.5 * unit));
+      for (int q = 0; q <= n; ++q) walls.push_back(a.Translated(gp_Vec2d(a, b) * (static_cast<double>(q) / n)));
+    }
+  }
   std::vector<draw::View::BracingMark> left;
   for (draw::View::BracingMark& m : view.bracingMarks) {
     const auto room = std::find_if(plan.rooms.begin(), plan.rooms.end(), [&](const auto& r) { return r.first == m.text && within2d(r.second, m.at); });
@@ -265,7 +274,7 @@ void nameInRooms(const ElectricalPlan& plan, double unit, draw::View& view) {
           std::vector<draw::Item> probe = linesAt(x, y);
           const Box2 b = boxOf(probe, unit);
           if (std::any_of(taken.begin(), taken.end(), [&](const Box2& t) { return b.hits(t, 0.5 * unit); })) continue;
-          bool in = true;
+          bool in = std::none_of(walls.begin(), walls.end(), [&](const gp_Pnt2d& w) { return w.X() > b.x0 && w.X() < b.x1 && w.Y() > b.y0 && w.Y() < b.y1; });
           for (int k = 0; k <= 4 && in; ++k)  // along its box: a corner of an L-shaped room can stand between its ends
             for (const double edge : {b.y0 - 0.2 * unit, b.y1 + 0.2 * unit}) in = in && within2d(room->second, gp_Pnt2d(b.x0 + (b.x1 - b.x0) * k / 4, edge));
           if (in) best = cost, lines = std::move(probe);
@@ -334,6 +343,8 @@ ElectricalPlan electricalPlan(const Document& document, const draw::ViewSpec& sp
     const gp_Vec v(o, p);
     return gp_Pnt2d(v.Dot(gp_Vec(xd)), v.Dot(gp_Vec(yd)));
   };
+  // The air conditioners first: they keep to their wall, the outlets and terminals beside them step aside.
+  std::stable_partition(here.begin(), here.end(), [](const LightDevice& d) { return d.kind == "ac_indoor"; });
   const auto clear = [&](const Box2& b) { return std::none_of(placed.begin(), placed.end(), [&](const Box2& p) { return b.hits(p, 0.3 * unit); }); };
   for (const LightDevice& d : here) {
     const LightDeviceKind& kind = *lightDeviceKind(d.kind);

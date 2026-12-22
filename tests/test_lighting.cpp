@@ -332,6 +332,14 @@ TEST_F(Lighting, SymbolsOnOneSpotAreDrawnSideBySide) {
   bool said = false;
   for (const std::string& n : plan.notes) said = said || n.find("ずらして") != std::string::npos;
   EXPECT_TRUE(said);
+  // An air conditioner put after an outlet there keeps to the wall all the same: the outlet's symbol steps aside.
+  ok("place_device", {{"kind", "outlet"}, {"position", {60, 1000, 0}}});
+  ok("place_device", {{"kind", "ac_indoor"}, {"position", {60, 1000, 0}}});
+  double nearest = 1e9;
+  for (const draw::Item& i : doc::electricalPlan(m.document(), spec).items)
+    if (i.kind == draw::Item::Kind::Polyline && i.points.size() == 4)
+      for (const gp_Pnt2d& p : i.points) nearest = std::min(nearest, std::abs(p.X() - 60));
+  EXPECT_LT(nearest, 1.0);
 }
 
 TEST_F(Lighting, AMirroredDeviceStillFacesItsRoom) {
