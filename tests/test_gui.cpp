@@ -7266,9 +7266,13 @@ void GuiPhase1::groupEditModeAndLooseFaceDelete() {
   QTest::qWait(500);
   click(f.vp, f.vp->toWidget(gp_Pnt(3200, 200, 0)));
   QCOMPARE(f.window.selection(), std::vector<doc::ObjectId>{rect});
-  for (QAction* action : f.window.findChildren<QAction*>()) {
-    if (action->text() == QStringLiteral("削除")) action->trigger();
-  }
+  // Found first, triggered after: deleting rebuilds the material menu, so the rest of the list holds deleted actions (reading
+  // them corrupted the heap: every run on Windows, now and then on the Linux CI).
+  QAction* erase = nullptr;
+  for (QAction* action : f.window.findChildren<QAction*>())
+    if (!erase && action->text() == QStringLiteral("削除")) erase = action;
+  QVERIFY(erase);
+  erase->trigger();
   QTest::qWait(30);
   QVERIFY(!m.document().find(rect));
 
