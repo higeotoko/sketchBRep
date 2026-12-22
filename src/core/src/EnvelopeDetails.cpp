@@ -24,6 +24,8 @@
 #include "sbr/doc/RoofLayers.h"  // docs/lanes/rooflayers.md
 #include "sbr/doc/Roofing.h"  // docs/lanes/owner-small.md
 
+#include "ThicknessText.h"  // lane tablefix
+
 namespace sbr::doc {
 namespace {
 
@@ -221,7 +223,7 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
     const std::string insulation = Modeler::insulationText(o);
     for (std::size_t i = 0; i < usage->layers.size(); ++i)
       t.rows.push_back({i == 0 ? part + (usage->setName.empty() ? "" : "（" + usage->setName + "）") : "", usage->layers[i].name,
-                        mm(usage->layers[i].thickness), i == 0 ? insulation : ""});
+                        thicknessText(usage->layers[i].thickness), i == 0 ? insulation : ""});
   };
   layers(*wall, "外壁");
   layers(*roof, "屋根");
@@ -230,7 +232,7 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
     if (const Object* ceiling = document.find(c)) {
       const auto layer = ceilingInsulationLayer(document, *ceiling);
       t.rows.push_back({layer && layer->position == "beam_top" ? "桁上の断熱" : "天井の断熱", Modeler::insulationText(*ceiling),
-                        layer ? mm(layer->thickness) : "", layer && layer->position == "beam_top" ? "外皮（桁上断熱）" : "外皮（天井断熱）"});
+                        layer ? thicknessText(layer->thickness) : "", layer && layer->position == "beam_top" ? "外皮（桁上断熱）" : "外皮（天井断熱）"});
       break;  // one: the table is the eave's
     }
   // docs/lanes/rooflayers.md (A8-6): the roofing and how it is fixed, from the build-up chosen for the roof.

@@ -8,6 +8,7 @@
 #include "sbr/doc/DraftTables.h"  // lane draftfix2
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
+#include "ThicknessText.h"  // lane tablefix
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include <ctime>
 #include <optional>
@@ -485,6 +486,7 @@ RoomRow makeRoomRow(const Document& document, const RoomInfo& r) {
   row.counted = r.closed && r.problem.empty();
   row.problem = r.problem;
   row.centreArea = r.centreArea;
+  row.writtenAreaM2 = permitAreaValue(document, r.centreArea);  // lane tablefix 3
   row.innerKnown = r.innerKnown;
   row.innerArea = r.innerArea;
   row.innerPerimeter = r.innerPerimeter;
@@ -733,7 +735,7 @@ RoomDaylightCheck roomDaylightCheck(const RoomOpeningInput& input) {
     } else {
       const double n = route.n ? *route.n : room.daylightKind == "dwelling" ? 0.5 : 0.3;
       const double required = n * room.centreArea / 1e6 * room.ceilingHeight / 1000;
-      std::string need = "必要有効換気量 " + number(n, 1) + "×" + number(room.centreArea / 1e6, 2) + "×" +
+      std::string need = "必要有効換気量 " + number(n, 1) + "×" + number(writtenRoomArea(room), 2) + "×" +
                          number(room.ceilingHeight / 1000, 2) + " = " + number(required, 1) + " m³/h（" +
                          (route.n ? route.text
                                   : std::string("令 20 条の 8 第 1 項第 1 号イ（1）、") +
@@ -2247,7 +2249,7 @@ namespace {
 std::string insulationText(const Object& o) {
   const nlohmann::json j = nlohmann::json::parse(attribute(o, "insulation"), nullptr, false);
   if (!j.is_object()) return {};
-  std::string text = j.value("material", std::string()) + " " + number(j.value("thickness_mm", 0.0), 0) + " mm";
+  std::string text = j.value("material", std::string()) + " " + thicknessText(j.value("thickness_mm", 0.0)) + " mm";
   const std::string placement = j.value("placement", std::string());
   if (!placement.empty()) text += placement == "fill" ? "（充填）" : placement == "outside" ? "（外張り）" : "（内張り）";
   if (j.contains("resistance")) text += "　R " + number(j.at("resistance").get<double>(), 2);
@@ -2587,7 +2589,7 @@ draw::Table insulationSpecTable(const Document& document) {
     row.material = j.value("material", std::string()) +
                    (beamTop ? "（桁上断熱・外張り）"
                     : placement == "fill" ? "（充填）" : placement == "outside" ? "（外張り）" : placement == "inside" ? "（内張り）" : "");
-    row.thickness = number(j.value("thickness_mm", 0.0), 0);
+    row.thickness = thicknessText(j.value("thickness_mm", 0.0));
     double r = -1;
     if (j.contains("resistance") && j.at("resistance").get<double>() > 0) r = j.at("resistance").get<double>();
     else if (j.contains("conductivity") && j.at("conductivity").get<double>() > 0)
@@ -6506,6 +6508,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     if (isGround(l)) ground = l.elevation;
   if (ground) out.groundKnown = true, out.ground = *ground;
   out.grounds = basementGrounds(document);  // A4-4: the parts of the ground when worked out, else GL
+  if (out.grounds.calculated) out.groundKnown = true, out.ground = out.grounds.grounds.front().z;  // lane tablefix 6
   // The next floor up (the ground level is not a floor).
   auto nextAbove = [&](double z) -> std::optional<double> {
     std::optional<double> best;
@@ -7094,8 +7097,12 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
       out.legalNotes.push_back("地盤面：" + out.grounds.source + "（" + parts + "）。階ごとに、指定した区分、無ければいちばん低い区分で地階を判定した（判定されにくい側）。"
                                "地階は令 1 条 2 号（床が地盤面下で、床から地盤面までが天井の高さの 1/3 以上）。" + kBasementLaw + "。");
     } else {
-      out.legalNotes.push_back("地盤面：レベル「GL」の高さ " + number(out.grounds.grounds.front().z, 0) + " とした（建物が周りの地面と接する位置の平均の高さ、令 2 条 2 項。高低差が 3 m を超える時の扱いは見ていない）。"
-                               "地階は令 1 条 2 号（床が地盤面下で、床から地盤面までが天井の高さの 1/3 以上）、e-Gov 法令検索で 2026-11-17 に読んだ版。");
+      out.legalNotes.push_back((out.grounds.calculated
+                                   ? "地盤面：" + out.grounds.source + "、Z " + number(out.grounds.grounds.front().z, 0) + " とした（建物が周りの地面と接する位置の平均の高さ、令 2 条 2 項）。"
+                                   : "地盤面：レベル「GL」の高さ " + number(out.grounds.grounds.front().z, 0) +
+                                         " とした（建物が周りの地面と接する位置の平均の高さ、令 2 条 2 項。高低差が 3 m を超える時の扱いは見ていない）。") +
+                               std::string(
+                               "地階は令 1 条 2 号（床が地盤面下で、床から地盤面までが天井の高さの 1/3 以上）、e-Gov 法令検索で 2026-11-17 に読んだ版。"));
     }
     for (const AreaRow& r : out.rows)
       if (r.basement)
@@ -7183,7 +7190,10 @@ Result<std::vector<draw::Sheet>> areaEvidenceSheets(const Document& document, do
 std::string roomTagText(const RoomRow& room) {
   if (!room.closed) return room.name + "（閉じていない）";
   if (!room.counted) return room.name;
-  return room.name + "  " + number(room.centreArea / 1e6, 2) + " m²";
+  return room.name + "  " + number(writtenRoomArea(room), 2) + " m²";
+}
+double writtenRoomArea(const RoomRow& room) {
+  return room.writtenAreaM2 >= 0 ? room.writtenAreaM2 : std::floor(room.centreArea / 1e4 + 1e-6) / 100.0;
 }
 // Lane ifix (例題I 誤-2): on the permit's papers, the area as they write it (permitArea: 切り捨て or as chosen).
 std::string roomTagText(const Document& document, const RoomRow& room) {
@@ -8349,11 +8359,17 @@ draw::Table scheduleTableMade(const Document& document, int which) {
       bool registered = false, differs = false;
       std::vector<std::optional<double>> want;  // the registered values (docs/149)
     };
+    int fittings = 0;  // lane tablefix 7
     std::map<std::pair<int, std::string>, Values> types;  // (0 floor / 1 roof, name)
     const nlohmann::json reg = nlohmann::json::parse(document.settings().elementTypes, nullptr, false);
     if (reg.is_object())
       for (const auto& [name, entry] : reg.items()) {
         if (!entry.is_object()) continue;
+        // Lane tablefix 7: a registered 建具 (docs/lanes/fittype.md) is not a floor nor a roof: the 建具表 has them.
+        if (entry.value("part", std::string()) == "fitting") {
+          ++fittings;
+          continue;
+        }
         const bool roof = entry.value("part", "") == "roof";
         Values& at = types[{roof ? 1 : 0, name}];
         at.registered = true;
@@ -8403,24 +8419,29 @@ draw::Table scheduleTableMade(const Document& document, int which) {
       if (at.registered) note = at.count == 0 ? "登録だけ（まだ使っていない）" : at.differs ? "登録済み・登録した値と違う物があります" : "登録済み";
       else if (at.mixed) note = "値の違う物が混ざっています（1 つ目の値）";
       const std::string pitch = roof ? value(1, 1) : "";
-      t.rows.push_back({key.second, roof ? "屋根" : "床", std::to_string(at.count), value(0, 0),
+      const std::string thickness = !at.want.empty() && at.want[0] ? thicknessText(*at.want[0])  // lane tablefix 5
+                                    : at.v.empty()                 ? std::string()
+                                                                   : thicknessText(at.v[0]);
+      t.rows.push_back({key.second, roof ? "屋根" : "床", std::to_string(at.count), thickness,
                         pitch.empty() ? "" : pitch + " 寸", roof ? value(2, 0) : "", roof ? value(3, 0) : "", note});
     }
     t.notes = {"床（スラブ）・屋根に付けた種類名ごとです。寸法は mm。同じ種類名の物は「同じ種類の…にする」でそろえられます。"};
     if (anyRegistered) t.notes.push_back("登録した種類は、その種類名を付けた床・屋根がその値になります。");
+    if (fittings > 0) t.notes.push_back("建具の種類（登録 " + std::to_string(fittings) + "）はこの表に入れていません。使っている建具は建具表にあります。");
     // The build-ups of floor types with layers (docs/151), top to bottom.
     if (reg.is_object())
       for (const auto& [name, entry] : reg.items()) {
         if (!entry.is_object() || !entry.contains("layers") || !entry.at("layers").is_array() || entry.at("layers").empty()) continue;
+        if (entry.value("part", std::string()) == "fitting") continue;
         std::string text = name + " の構成（上から）：";
         double sum = 0.0;
         bool first = true;
         for (const auto& l : entry.at("layers")) {
-          text += (first ? "" : "・") + l.value("name", std::string()) + " " + number(l.value("thickness", 0.0), 0);
+          text += (first ? "" : "・") + l.value("name", std::string()) + " " + thicknessText(l.value("thickness", 0.0));
           sum += l.value("thickness", 0.0);
           first = false;
         }
-        text += "（計 " + number(sum, 0) + "）";
+        text += "（計 " + thicknessText(sum) + "）";
         if (entry.contains("thickness") && std::abs(entry.at("thickness").get<double>() - sum) > 0.5)
           text += "。厚さと合いません（図面に層の線は出ません）";
         t.notes.push_back(text + "。");

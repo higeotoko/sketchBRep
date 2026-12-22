@@ -34,6 +34,8 @@
 #include "sbr/doc/RoofLayers.h"
 #include "sbr/geom/Measure.h"
 
+#include "ThicknessText.h"  // lane tablefix
+
 namespace sbr::doc {
 namespace {
 
@@ -169,7 +171,7 @@ void readInsulation(const Object& o, EnvelopePart& p) {
 
 std::string insulationCell(const EnvelopePart& p) {
   if (p.material.empty()) return {};
-  std::string t = p.material + " " + fixed(p.thickness, 0) + " mm";
+  std::string t = p.material + " " + thicknessText(p.thickness) + " mm";
   if (p.conductivity > 0) t += "　λ " + fixed(p.conductivity, 3);
   const double r = p.resistance > 0 ? p.resistance : p.conductivity > 0 ? p.thickness / 1000.0 / p.conductivity : 0.0;
   if (r > 0) t += "　R " + fixed(r, 2);

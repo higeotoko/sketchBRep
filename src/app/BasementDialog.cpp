@@ -63,7 +63,7 @@ void MainWindow::showBasementDialog() {
   auto* mark = new QPushButton(&dialog);
   mark->setObjectName(QStringLiteral("basementMarkRooms"));
   layout->addWidget(mark, 0, Qt::AlignLeft);
-  layout->addWidget(new QLabel(tr("地盤面は、地盤面算出表の区分ごとの地盤面（基準点のモデル高さ Z がある時）、無ければレベル「GL」。"
+  layout->addWidget(new QLabel(tr("地盤面は、地盤面算出表の区分ごとの地盤面（基準点のモデル高さ Z がある時）、無ければ算出した地盤面、それも無ければレベル「GL」。"
                                   "区分を選ばない階は、いちばん低い区分で判定します（地階と判定されにくい側）。"
                                   "変えるとすぐ反映します（1 回ずつ Ctrl+Z で戻せます）。"),
                                &dialog));

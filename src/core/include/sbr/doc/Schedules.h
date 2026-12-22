@@ -103,6 +103,7 @@ struct RoomRow {
   bool counted = false;     // closed and not sharing its region: in the totals
   std::string problem;
   double centreArea = 0.0;  // mm2 (壁芯)
+  double writtenAreaM2 = -1.0;  // lane tablefix 3: the same as every permit paper writes it (permitAreaValue), below 0: not known
   bool innerKnown = false;
   double innerArea = 0.0, innerPerimeter = 0.0;  // mm2, mm (内法)
   gp_Pnt at;
@@ -691,7 +692,7 @@ struct AreaTable {
   int balconiesByNotice = 0;      // docs/175: worked out by the notice (floor area left to it)
   double balconyFloorArea = 0.0;  // mm2 of balconies counted as floor area
   double balconyArea = 0.0;  // mm2 in plan of all of them (width x depth)
-  // docs/166: the ground (the level named GL), when there is one.
+  // docs/166: the ground (the level named GL), when there is one; lane tablefix 6: the calculated 地盤面 before it.
   bool groundKnown = false;
   double ground = 0.0;
   BasementGrounds grounds;  // A4-4: the ground(s) the storeys are judged against
@@ -731,6 +732,8 @@ Result<std::vector<draw::Sheet>> areaEvidenceSheets(const Document& document, do
 // lines (壁芯) as the walls are now; a room no longer enclosed says so. The unit is written
 // "m²": the view's font has no glyph for the one-character square metre sign.
 std::string roomTagText(const RoomRow& room);
+// Lane tablefix 3: the room's 壁芯 area (m²) as written on every permit paper (writtenAreaM2, else cut the same way).
+double writtenRoomArea(const RoomRow& room);
 // Lane ifix (例題I 誤-2): the drawings' tag, the area as the permit's papers write it (permitArea).
 std::string roomTagText(const Document& document, const RoomRow& room);
 

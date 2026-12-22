@@ -611,7 +611,8 @@ def build(path: str) -> list[dict]:
                                             "source": "例題H の敷地の決め（横浜市 第一種低層住居専用地域 50/100・第1種高度地区。架空の地番）"}),
         # 横浜市建築基準条例 第3条（がけ）：南の隣地は −1,600〜−1,700（熊本 0-4）。建物の周り +400 から 2.0〜2.1 m 下。
         call("set_site_ordinance", {"flag_lot": {"is": "no"}, "cliff": {"is": "yes", "height_mm": 2100, "distance_mm": 2500,
-                                    "side": "below", "measure": "none"},
+                                    "side": "above", "measure": "none",
+                                    "place": "南の隣地との境"},
                                     "source": K + " 0-4 配置図（南の隣地 −1,600・−1,700）"}),
         call("set_site_zone", {"zone": "residential", "source": "例題H の敷地の決め（第一種低層住居専用地域）"}),
         # 地区計画・建築協定（docs/406 その 13 の 2、docs/lanes/district.md §4）

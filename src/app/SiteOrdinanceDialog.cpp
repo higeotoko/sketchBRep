@@ -116,6 +116,9 @@ void MainWindow::showSiteOrdinanceDialog(const QString& part) {
   auto* cliffMeasure = choices(cliffGroup, "siteOrdinanceCliffMeasure",
                                {{tr("未入力"), {}}, {tr("擁壁を設ける"), QStringLiteral("retaining_wall")},
                                 {tr("除く場合に当たる（資料あり）"), QStringLiteral("exempt")}, {tr("何もしない"), QStringLiteral("none")}});
+  auto* cliffPlace = new QLineEdit(cliffGroup);  // lane tablefix 9
+  cliffPlace->setObjectName(QStringLiteral("siteOrdinanceCliffPlace"));
+  cliffPlace->setPlaceholderText(tr("例：南の隣地との境（配置図・断面図の注に出ます）"));
   auto* cliffResult = resultLabel(cliffGroup, "siteOrdinanceCliffResult");
   // docs/lanes/regionhiro.md: the region's heights by the building's side (広島県: above over 2 m, below 5 m or more).
   auto* cliffRule = new QLabel(cliffGroup);
@@ -127,6 +130,7 @@ void MainWindow::showSiteOrdinanceDialog(const QString& part) {
   cliffForm->addRow(tr("がけの下端から建物まで"), cliffDistance);
   cliffForm->addRow(tr("建物の位置"), cliffSide);
   cliffForm->addRow(tr("擁壁など"), cliffMeasure);
+  cliffForm->addRow(tr("がけの位置"), cliffPlace);
   cliffForm->addRow(cliffResult);
   layout->addWidget(cliffGroup);
 
@@ -265,13 +269,14 @@ void MainWindow::showSiteOrdinanceDialog(const QString& part) {
     cliffDistance->setValue(in.cliffDistanceMm / 1000);
     select(cliffSide, in.cliffSide);
     select(cliffMeasure, in.cliffMeasure);
+    if (!cliffPlace->hasFocus()) cliffPlace->setText(q(in.cliffPlace));
     select(cornerCut, in.cornerCut);
     water->setValue(in.northWaterMm / 1000);
     higher->setValue(in.northGroundHigherMm / 1000);
     select(minimum, in.minimumHeightArea);
     if (!source->hasFocus()) source->setText(q(in.source));
     for (QWidget* w : std::initializer_list<QWidget*>{flagLength, flagWidth}) w->setEnabled(in.flagLot != "no");
-    for (QWidget* w : std::initializer_list<QWidget*>{cliffHeight, cliffDistance, cliffSide, cliffMeasure}) w->setEnabled(in.cliff != "no");
+    for (QWidget* w : std::initializer_list<QWidget*>{cliffHeight, cliffDistance, cliffSide, cliffMeasure, cliffPlace}) w->setEnabled(in.cliff != "no");
     // docs/lanes/regionhiro.md: where the distance is measured from, and the heights by side.
     const doc::CliffRule rule = doc::siteCliffRule(document);
     if (auto* distanceLabel = qobject_cast<QLabel*>(cliffForm->labelForField(cliffDistance)))
@@ -341,6 +346,7 @@ void MainWindow::showSiteOrdinanceDialog(const QString& part) {
   connect(cliffDistance, &QDoubleSpinBox::valueChanged, &dialog, [&] { apply({{"cliff", {{"distance_mm", mm(cliffDistance)}}}}); });
   connect(cliffSide, &QComboBox::currentIndexChanged, &dialog, [&] { apply({{"cliff", {{"side", data(cliffSide)}}}}); });
   connect(cliffMeasure, &QComboBox::currentIndexChanged, &dialog, [&] { apply({{"cliff", {{"measure", data(cliffMeasure)}}}}); });
+  connect(cliffPlace, &QLineEdit::editingFinished, &dialog, [&] { apply({{"cliff", {{"place", cliffPlace->text().trimmed().toStdString()}}}}); });
   connect(cornerCut, &QComboBox::currentIndexChanged, &dialog, [&] { apply({{"corner", {{"cut", data(cornerCut)}}}}); });
   connect(water, &QDoubleSpinBox::valueChanged, &dialog, [&] { apply({{"height", {{"north_water_mm", mm(water)}}}}); });
   connect(higher, &QDoubleSpinBox::valueChanged, &dialog, [&] { apply({{"height", {{"north_ground_higher_mm", mm(higher)}}}}); });

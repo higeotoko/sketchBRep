@@ -10,7 +10,8 @@
 //    height where the building meets the ground, within each 3 m where it differs by more than 3 m.
 //  - 施行令 第2条第2項 (the same words) for the building area's ground.
 // The ground: the designer's parts (SiteGround::zones, A4-1) where the ground level table works them out with the
-// datum's model height; else the level named GL (docs/166).
+// datum's model height; else (lane tablefix 6) the one 地盤面 that table calculated, with that height; else the level
+// named GL (docs/166).
 
 #include "sbr/doc/Document.h"
 #include "sbr/Types.h"
@@ -36,6 +37,7 @@ struct BasementGround {
 struct BasementGrounds {
   std::vector<BasementGround> grounds;  // empty: not known
   bool zoned = false;                   // the parts of the ground (A4-1)
+  bool calculated = false;              // the one 地盤面 of the 地盤面算出表 (lane tablefix 6)
   std::string source;                   // what they are, in Japanese
   std::string problem;                  // why the parts are not used, when they are given but not usable
 };

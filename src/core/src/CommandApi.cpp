@@ -7767,7 +7767,8 @@ const std::vector<CommandDef>& commands() {
        "docs/lanes/region2.md: what the person says about the site for the region's rules (one undo step; sections given "
        "are merged, keys left out stay, a number 0 or null clears it, \"\" clears a choice): 'flag_lot' {is yes/no, "
        "length_mm, width_mm (the passage's narrowest)}, 'cliff' {is yes/no, height_mm, distance_mm (from the cliff's foot "
-       "to the building), side above/below, measure retaining_wall/exempt/none}, 'corner' {cut yes/no: the corner's cut "
+       "to the building), side above/below, measure retaining_wall/exempt/none, "
+       "place (where it is, in words: written on the 配置図 and the sections with the rest)}, 'corner' {cut yes/no: the corner's cut "
        "is made road-like}, 'height' {north_water_mm (water or railway north), north_ground_higher_mm (the ground north "
        "is higher by), minimum_area yes/no (in the minimum height's area)}, 'area' {id: the part of the city, one of "
        "site_ordinance's areas; \"\" clears (then the part is found from the 地名地番's town where the data lists it)}, "
@@ -7782,7 +7783,8 @@ const std::vector<CommandDef>& commands() {
                "cliff": {"type": "object", "properties": {"is": {"type": "string", "enum": ["", "yes", "no"]},
                          "height_mm": {"type": ["number", "null"]}, "distance_mm": {"type": ["number", "null"]},
                          "side": {"type": "string", "enum": ["", "above", "below"]},
-                         "measure": {"type": "string", "enum": ["", "retaining_wall", "exempt", "none"]}}},
+                         "measure": {"type": "string", "enum": ["", "retaining_wall", "exempt", "none"]},
+                         "place": {"type": "string"}}},
                "corner": {"type": "object", "properties": {"cut": {"type": "string", "enum": ["", "yes", "no"]}}},
                "height": {"type": "object", "properties": {"north_water_mm": {"type": ["number", "null"]},
                           "north_ground_higher_mm": {"type": ["number", "null"]},
@@ -9551,7 +9553,9 @@ const std::vector<CommandDef>& commands() {
        "ねずみよけ, 地盤面・各階の高さ・軒の出 ...; found on any sheet counts, 第6項), drawing_off_paper / drawing_off_frame (lines), "
        "scale_mismatch (one kind of drawing at different scales), small_text (under 2.5 mm, or the person's smaller choice), "
        "height_mismatch (one level - 地盤面, GL, each FL - at different heights on different sheets), wind_area_differs (warning, lane "
-       "draw6: a 見付面積算定図 whose parts drawn sum to other than the wall calculation's 見付面積 input it gives). 'model' also has "
+       "draw6: a 見付面積算定図 whose parts drawn sum to other than the wall calculation's 見付面積 input it gives), "
+       "pipe_material_differs (warning, lane tablefix: the pipes' materials of the structural specs, on the 仕様表, against the rows "
+       "of set_pipe_materials). 'model' also has "
        "over_site_boundary (a roof, canopy, balcony, bay window or wall past the site's boundary: error on a road's side, 法第44条第1項; "
        "warning on a neighbour's; part, edge, over_mm), fire_equipment_missing (warning: in a 防火地域 / 準防火地域, openings in the "
        "延焼のおそれのある部分 with no 防火設備 given, 法第61条) and fire_opening_unread (openings whose storey could not be read). "

@@ -111,6 +111,7 @@ json inputsAsJson(const SiteOrdinanceInputs& i) {
   putMm(cliff, "distance_mm", i.cliffDistanceMm);
   put(cliff, "side", i.cliffSide);
   put(cliff, "measure", i.cliffMeasure);
+  put(cliff, "place", i.cliffPlace);
   put(corner, "cut", i.cornerCut);
   putMm(height, "north_water_mm", i.northWaterMm);
   putMm(height, "north_ground_higher_mm", i.northGroundHigherMm);
@@ -140,6 +141,7 @@ SiteOrdinanceInputs inputsOf(const json& j) {
   i.cliffDistanceMm = num(cliff, "distance_mm");
   i.cliffSide = text(cliff, "side");
   i.cliffMeasure = text(cliff, "measure");
+  i.cliffPlace = text(cliff, "place");
   i.cornerCut = text(corner, "cut");
   i.northWaterMm = num(height, "north_water_mm");
   i.northGroundHigherMm = num(height, "north_ground_higher_mm");
@@ -521,6 +523,26 @@ SiteOrdinanceInputs siteOrdinanceInputs(const Document& document) {
   return inputsOf(json::parse(it->second, nullptr, false));
 }
 
+std::string cliffPlanNote(const Document& document) {
+  const SiteOrdinanceInputs in = siteOrdinanceInputs(document);
+  if (in.cliff != "yes") return {};
+  return "がけ：高さ " + (in.cliffHeightMm > 0 ? metres(in.cliffHeightMm) : std::string("未入力")) + "、位置 " +
+         (in.cliffPlace.empty() ? std::string("未入力") : in.cliffPlace);
+}
+
+std::string cliffSectionNote(const Document& document) {
+  const SiteOrdinanceInputs in = siteOrdinanceInputs(document);
+  if (in.cliff != "yes") return {};
+  const CliffRule rule = siteCliffRule(document);
+  const std::string from = rule.belowFromTop && in.cliffSide == "below"  ? "がけの上端から建物まで "
+                           : rule.belowFromTop && in.cliffSide.empty() ? "がけから建物まで "
+                                                                       : "がけの下端から建物まで ";
+  return "がけ：高さ " + (in.cliffHeightMm > 0 ? metres(in.cliffHeightMm) : std::string("未入力")) + "、" + from +
+         (in.cliffDistanceMm > 0 ? metres(in.cliffDistanceMm) : std::string("未入力")) + "、建物は" +
+         (in.cliffSide == "above" ? "がけの上" : in.cliffSide == "below" ? "がけの下" : "がけの上か下か未入力") + "。位置：" +
+         (in.cliffPlace.empty() ? std::string("未入力") : in.cliffPlace) + "（入力した値。がけの線は描いていない）";
+}
+
 std::string siteOrdinanceInputsJson(const SiteOrdinanceInputs& inputs) { return inputsAsJson(inputs).dump(); }
 
 Status setSiteOrdinance(Modeler& modeler, const std::string& patchJson) {
@@ -535,7 +557,7 @@ Status setSiteOrdinance(Modeler& modeler, const std::string& patchJson) {
   json current = inputsAsJson(siteOrdinanceInputs(document));
   static const std::map<std::string, std::vector<std::string>> keys = {
       {"flag_lot", {"is", "length_mm", "width_mm"}},
-      {"cliff", {"is", "height_mm", "distance_mm", "side", "measure"}},
+      {"cliff", {"is", "height_mm", "distance_mm", "side", "measure", "place"}},
       {"corner", {"cut"}},
       {"height", {"north_water_mm", "north_ground_higher_mm", "minimum_area"}},
       {"area", {"id"}}};  // docs/lanes/kanto2.md
@@ -580,6 +602,14 @@ Status setSiteOrdinance(Modeler& modeler, const std::string& patchJson) {
     for (const auto& [key, v] : value.items()) {
       if (std::find(known->second.begin(), known->second.end(), key) == known->second.end())
         return Status::failure(section + " に " + key + " はありません");
+      if (key == "place") {  // lane tablefix 9: free words, one line
+        if (!v.is_string()) return Status::failure("cliff.place は文字で渡します");
+        const std::string s = v.get<std::string>();
+        if (s.size() > 180 || s.find('\n') != std::string::npos) return Status::failure("がけの位置は1行、60 字までです");
+        if (s.empty()) merged.erase(key);
+        else merged[key] = s;
+        continue;
+      }
       if (key.size() > 3 && key.compare(key.size() - 3, 3, "_mm") == 0) {
         if (v.is_null()) {
           merged.erase(key);
@@ -846,6 +876,8 @@ std::vector<PermitCheck> siteOrdinanceChecks(const Document& document) {
       const SiteOrdinanceInputs in = siteOrdinanceInputs(document);
       out.push_back(flagLotCheck(document, in, *region, bo));
       out.push_back(cliffCheck(in, *region, bo));
+      if (in.cliff == "yes")  // lane tablefix 9
+        out.back().details += in.cliffPlace.empty() ? "\nがけの位置：未入力（配置図・断面図の注に「未入力」と出ます）。" : "\nがけの位置：" + in.cliffPlace + "（配置図・断面図の注に出ます）。";
       out.push_back(cornerCheck(document, in, *region, bo));
     }
   }

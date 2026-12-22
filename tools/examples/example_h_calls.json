@@ -4680,7 +4680,8 @@
     "is": "yes",
     "height_mm": 2100,
     "distance_mm": 2500,
-    "side": "below",
+    "side": "above",
+    "place": "南の隣地との境",
     "measure": "none"
    },
    "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-4 配置図（南の隣地 −1,600・−1,700）"

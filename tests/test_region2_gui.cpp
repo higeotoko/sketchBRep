@@ -9,6 +9,7 @@
 #include <QDockWidget>
 #include <QDoubleSpinBox>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
 #include <QStandardPaths>
@@ -113,6 +114,28 @@ class Region2Gui : public QObject {
     edit->click();
     QVERIFY(cliffFocused);
     QTRY_COMPARE(rowOf(doc::kCliffItem)->text(1), QStringLiteral("対象外"));
+
+    // 3b. Lane tablefix (docs/lanes/tablefix.md 9): where the cliff is, in words, kept and told by the row.
+    checks->setCurrentItem(rowOf(doc::kCliffItem));
+    QString cliffTold;
+    QTimer::singleShot(150, [&] {
+      auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if (!dialog) return;
+      auto* box = dialog->findChild<QComboBox*>(QStringLiteral("siteOrdinanceCliff"));
+      auto* place = dialog->findChild<QLineEdit*>(QStringLiteral("siteOrdinanceCliffPlace"));
+      if (box && place) {
+        box->setCurrentIndex(box->findData(QStringLiteral("yes")));
+        QApplication::processEvents();
+        place->setText(QStringLiteral("南の隣地との境"));
+        emit place->editingFinished();
+        QApplication::processEvents();
+        if (auto* label = dialog->findChild<QLabel*>(QStringLiteral("siteOrdinanceCliffResult"))) cliffTold = label->text();
+      }
+      dialog->reject();
+    });
+    edit->click();
+    QCOMPARE(QString::fromStdString(doc::siteOrdinanceInputs(m.document()).cliffPlace), QStringLiteral("南の隣地との境"));
+    QVERIFY2(cliffTold.contains(QStringLiteral("がけの位置：南の隣地との境")), qPrintable(cliffTold));
 
     // 4. 防火の区域: 防火地域 not given → its button opens the project outline (at 防火地域).
     auto* fire = rowOf(doc::kFireAreaItem);

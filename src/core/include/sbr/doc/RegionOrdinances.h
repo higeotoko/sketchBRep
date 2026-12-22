@@ -39,6 +39,7 @@ struct SiteOrdinanceInputs {
   double cliffDistanceMm = 0;             // from the cliff's foot (下端) to the building, horizontally
   std::string cliffSide;                  // "above" (the building on top) / "below"
   std::string cliffMeasure;               // "retaining_wall" (擁壁を設ける) / "exempt" (除く場合に当たる) / "none"
+  std::string cliffPlace;                 // lane tablefix 9: where the cliff is, in words (「南の隣地との境」)
   std::string cornerCut;                  // the corner's cut (隅切り) is made into road-like ground
   double northWaterMm = 0;                // 高度地区: the width of water or a railway north (水面・線路敷など)
   double northGroundHigherMm = 0;         // 高度地区: how much higher the ground north is than the site's
@@ -51,9 +52,14 @@ struct SiteOrdinanceInputs {
 };
 SiteOrdinanceInputs siteOrdinanceInputs(const Document& document);
 // The inputs as JSON text: {"flag_lot": {"is", "length_mm", "width_mm"}, "cliff": {"is", "height_mm", "distance_mm",
-// "side", "measure"}, "corner": {"cut"}, "height": {"north_water_mm", "north_ground_higher_mm", "minimum_area"},
+// "side", "measure", "place"}, "corner": {"cut"}, "height": {"north_water_mm", "north_ground_higher_mm", "minimum_area"},
 // "source"} (the same keys set_site_ordinance takes).
 std::string siteOrdinanceInputsJson(const SiteOrdinanceInputs& inputs);
+// Lane tablefix 9: the cliff given, in one note: on the site plan its height and place, on the sections those with its
+// distance to the building and the building's side; each 未入力 when not given, empty when no cliff is given. The place is
+// words: the model has no line for it.
+std::string cliffPlanNote(const Document& document);
+std::string cliffSectionNote(const Document& document);
 // Merges the sections given (JSON text in the form above; a section's keys left out stay) and keeps them on the site
 // outline: one undo step. Fails without a site boundary, on a wrong value, or a locked outline.
 Status setSiteOrdinance(Modeler& modeler, const std::string& patchJson);

@@ -25,6 +25,7 @@
 #include "sbr/doc/FireEnvelope.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Porch.h"
+#include "sbr/doc/Mep.h"  // lane tablefix 8
 #include "sbr/doc/Schedules.h"  // lane bugfix5: isFloorLevelName
 #include "sbr/doc/Region.h"
 #include "sbr/doc/RegionalRules.h"  // lane hdraw
@@ -33,6 +34,8 @@
 #include "sbr/doc/Roofing.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/geom/Stair.h"
+
+#include "ThicknessText.h"  // lane tablefix
 
 namespace sbr::doc {
 namespace {
@@ -280,12 +283,20 @@ std::vector<std::vector<std::string>> specificationLawRows(const Document& docum
     }
     const bool any = !drainage.empty() || !specs.supplyPipe.empty() || !specs.drainPipe.empty();
     if (any) {
-      out.push_back({part, "給水・給湯管", specs.supplyPipe.empty() ? std::string("未入力（構造の仕様）") : clip(specs.supplyPipe, 90),
-                     specs.supplyPipe.empty() ? "未入力" : "入力済み", "設備の図（別途）"});
+      // Lane tablefix 8: against the 使用材料表's rows (two inputs for one thing: PipeMaterialMatch.cpp).
+      const auto matches = pipeMaterialMatches(document);
+      const auto differs = [&](const char* what) -> std::string {  // (which kinds: check_drawing_set, the 設備の確認)
+        for (const PipeMaterialMatch& m : matches)
+          if (m.what == what && m.state == "食い違い") return "（使用材料表と違う）";
+        return {};
+      };
+      const std::string supplyDiffers = differs("給水・給湯管"), drainDiffers = differs("排水管");
+      out.push_back({part, "給水・給湯管", specs.supplyPipe.empty() ? std::string("未入力（構造の仕様）") : clip(specs.supplyPipe, 90) + supplyDiffers,
+                     specs.supplyPipe.empty() ? "未入力" : supplyDiffers.empty() ? "入力済み" : "要確認", "設備の図（別途）"});
       std::string drain = specs.drainPipe;
       if (!routes.empty()) drain += (drain.empty() ? "" : "。") + std::string("配置図の排水：") + routes.joined();
-      out.push_back({part, "排水管・排水桝", drain.empty() ? std::string("未入力（構造の仕様）") : clip(drain, 90),
-                     specs.drainPipe.empty() ? (routes.empty() ? "未入力" : "要確認") : "入力済み", "配置図（排水）"});
+      out.push_back({part, "排水管・排水桝", drain.empty() ? std::string("未入力（構造の仕様）") : clip(drain, 90) + drainDiffers,
+                     specs.drainPipe.empty() ? (routes.empty() ? "未入力" : "要確認") : drainDiffers.empty() ? "入力済み" : "要確認", "配置図（排水）"});
     }
   }
   // 法第40条: the region's own ordinance rules for the site (がけ・路地状敷地・角敷地...), as stage 1 compares them.
@@ -462,10 +473,10 @@ draw::Table ventilationVolumeTable(const Document& document) {
   for (const std::string& level : levels) {
     double a = 0, v = 0, q = 0;
     for (const Row* r : byLevel[level]) {
-      t.rows.push_back({level, r->room->name + (r->route ? "（経路）" : ""), fixed(r->area, 2), fixed(r->height, 2), fixed(r->volume, 2),
+      t.rows.push_back({level, r->room->name + (r->route ? "（経路）" : ""), fixed(writtenRoomArea(*r->room), 2), fixed(r->height, 2), fixed(r->volume, 2),
                         fixed(r->required / r->volume, 2), fixed(r->required, 2),
                         r->room->fanM3h > 0 ? fixed(r->room->fanM3h, 1) + (r->room->fanUnit.empty() ? "" : "（" + r->room->fanUnit + "）") : ""});
-      a += r->area, v += r->volume, q += r->required;
+      a += writtenRoomArea(*r->room), v += r->volume, q += r->required;
     }
     t.rows.push_back({level, "小計", fixed(a, 2), "", fixed(v, 2), "", fixed(q, 2), ""});
     area += a, volume += v, required += q;
@@ -474,7 +485,8 @@ draw::Table ventilationVolumeTable(const Document& document) {
   t.rows.push_back({"合計", "換気対象", fixed(area, 2), "", fixed(volume, 2), "", fixed(required, 2), fixed(design, 1)});
   t.rows.push_back({"判定", "設計換気回数", "", "", "", fixed(rate, 2), "", design + 1e-9 >= required ? "必要量以上（参考）" : "必要量に足りない"});
   t.notes = {"必要有効換気量 Vr ＝ n·A·h（令第20条の8 第1項第一号イ(1)。住宅等の居室 n＝0.5 回/h、その他の居室 0.3 回/h。"
-             "A は室の壁芯の面積、h は天井高）。室ごとの値は換気経路の表・採光・換気計算表と同じ。",
+             "A は室の壁芯の面積、h は天井高）。床面積は室の表・採光・換気計算表と同じ書き方の値（小計・合計は書いた値の和）。"
+             "気積と必要有効換気量は端数を切る前の面積から出しています（書いた面積から出すより小さくなりません）。",
              "設計換気量：" + designFrom + "。設計換気回数＝設計換気量÷換気対象気積。合否の判定ではありません。"};
   if (onRoute > 0)  // lane hfinish
     t.notes.push_back("（経路）：居室ではないが、居室から排気までの換気経路（換気経路の表）に入る室。令第20条の7 第1項第一号の括弧書き"
@@ -522,7 +534,7 @@ std::string outsideFinishOf(const Object& o) {
     const std::string name = attr(o, "wall_type_name");
     if (name.find("外壁") == std::string::npos) return {};
   }
-  return outer.value("name", std::string()) + " t" + fixed(outer.value("thickness", 0.0), 0);
+  return outer.value("name", std::string()) + " t" + thicknessText(outer.value("thickness", 0.0));
 }
 
 ExteriorFinishes exteriorFinishesOf(const Document& document) {
@@ -845,7 +857,7 @@ std::vector<ChecklistRow> checklistRows(const Document& document) {
     for (const FoundationStemInsulation& stem : stems) {
       if ((stem.exposure == "other") != other) continue;
       if (stem.text.empty()) values.add(stem.name + " 断熱材の入力なし");
-      else values.add(stem.material + " " + fixed(stem.thickness, 0) + " mm " + (stem.resistance > 0 ? "R=" + fixed(stem.resistance, 2) : std::string("R 未入力")));
+      else values.add(stem.material + " " + thicknessText(stem.thickness) + " mm " + (stem.resistance > 0 ? "R=" + fixed(stem.resistance, 2) : std::string("R 未入力")));
       verdicts.push_back(stem.verdict);
       notGiven += stem.exposure.empty();
     }

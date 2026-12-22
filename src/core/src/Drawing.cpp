@@ -17,6 +17,8 @@
 #include <optional>
 
 #include "sbr/OpeningSymbols.h"
+#include "ThicknessText.h"  // lane tablefix
+#include "sbr/doc/RegionOrdinances.h"  // lane tablefix 9
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/ShadowRegulation.h"  // lane nobori6: eaveBeamTopZ
 #include "sbr/doc/Schedules.h"
@@ -747,9 +749,7 @@ void addEarthFloors(const doc::Document& document, const ViewSpec& spec, const P
                     of->second == e.shape.room && document.isVisible(o.id);
       }
       if (!concrete) continue;
-      char t[32];
-      std::snprintf(t, sizeof t, "%.0f", e.shape.thickness);
-      lines = {"土間コンクリート", std::string("t") + t + "（天端 " + earthFloorLevelText(e.shape.floorOffset) + "）"};
+      lines = {"土間コンクリート", "t" + doc::thicknessText(e.shape.thickness) + "（天端 " + earthFloorLevelText(e.shape.floorOffset) + "）"};
     } else if (!e.shape.whole) {
       lines = {"土間", "(" + earthFloorLevelText(e.shape.floorOffset) + ")"};
     }
@@ -2562,8 +2562,14 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     }
     return shape;
   };
+  // Lane tablefix 2: with the ground drawn as measured, not the flat outlines of the site and of the contact perimeter too.
+  std::set<doc::ObjectId> flatGround;
+  if ((spec.kind == ViewKind::Section || spec.kind == ViewKind::Elevation) && spec.heightDims && detail::groundOffLevel(document)) {
+    flatGround.insert(document.settings().siteBoundary->outline);
+    flatGround.insert(document.settings().siteBoundary->ground->outline);
+  }
   for (const doc::Object& o : document.objects()) {
-    if (o.shape.IsNull() || !selected(document, o, spec)) continue;
+    if (o.shape.IsNull() || !selected(document, o, spec) || flatGround.count(o.id)) continue;
     // Lane structdraw (the coordinator's decision, S3 日本住宅・木材技術センター「確認申請図書の作成例（構造図）」pp.2-3 凡例
     // 「根太」): a 床伏図 draws the joists dashed and thin (DrawingStructMarks.cpp), not as bodies over the girders; they stay
     // members of the plan (their marks, the 部材符号表 and the take-off as before).
@@ -3228,6 +3234,12 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       const auto before = view.calculationNotes.size();
       wallDistances = detail::addSitePlanMarks(document, spec, view, all);
       detail::addDistrictSitePlanMarks(document, spec, view);  // lane district2
+      // Lane tablefix 9: the cliff given, after the 擁壁's words where they are (no line of its own on a full sheet).
+      if (const std::string cliff = doc::cliffPlanNote(document); !cliff.empty()) {
+        const auto wall = std::find(view.calculationNotes.begin(), view.calculationNotes.end(), std::string("擁壁：なし"));
+        if (wall != view.calculationNotes.end()) *wall += "　" + cliff;
+        else view.calculationNotes.push_back(cliff);
+      }
       marksNotes.assign(view.calculationNotes.begin() + static_cast<std::ptrdiff_t>(before), view.calculationNotes.end());
       view.calculationNotes.resize(before);
     }
@@ -3637,9 +3649,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     const double paperScale = spec.paperScale > 0 ? spec.paperScale : 100.0;
     // docs/333: the model's walls as the manual's 耐力壁図 draws them: 一般壁 a thin line along the middle of the wall,
     // 開口部 a double line (0.5 mm apart on paper each side); the bearing walls of the calculation thick, below.
+    const auto below = detail::lowerStoreyWalls(document, spec);  // lane tablefix 1: a 下屋's walls reaching past this floor
     for (const auto& run : doc::Modeler::wallLines(document, z)) {
       const doc::Object* wall = document.find(run.wall);
-      if (!wall || !document.isVisible(run.wall)) continue;
+      if (!wall || !document.isVisible(run.wall) || below.count(run.wall)) continue;
       if (std::find(spec.excludeTags.begin(), spec.excludeTags.end(), wall->layer) != spec.excludeTags.end()) continue;
       if (!spec.tags.empty() && std::find(spec.tags.begin(), spec.tags.end(), wall->layer) == spec.tags.end()) continue;
       const gp_Pnt2d a = proj.uv(run.a), b = proj.uv(run.b);
@@ -3927,7 +3940,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     const double z = spec.frame.Location().Z();
     std::map<std::string, std::set<doc::ObjectId>> walls;
     std::set<std::string> places;
+    const auto below = detail::lowerStoreyWalls(document, spec);  // lane tablefix 1: counted on their own storey's sheet
     for (const auto& run : doc::Modeler::insulationRuns(document, z)) {
+      if (below.count(run.wall)) continue;
       auto zigzag = insulationZigzag(proj.uv(run.a), proj.uv(run.b), run.thickness, spec.paperScale);
       if (!zigzag) continue;
       view.items.push_back(std::move(*zigzag));
@@ -4728,12 +4743,24 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         }
         const std::vector<bool> fencesNamed = detail::addElevationSiteMarks(document, spec, *gl, left, rightmost, view, u0, u1);  // lane sitedraw
         detail::addDistrictElevationMarks(document, spec, view, fencesNamed);  // lane district2
-        view.items.push_back(line(Pen::Ground, gp_Pnt2d(u0, v), gp_Pnt2d(u1, v)));
+        // Lane tablefix 2: the ground as measured round the building (GroundProfile.cpp), else the GL's level line.
+        const detail::GroundProfile ground = detail::groundProfile(document, spec, *gl, siteDatumZ(document), u0, u1);
+        for (std::size_t i = 0; i + 1 < ground.line.size(); ++i) {
+          const gp_Pnt2d &a = ground.line[i], &b = ground.line[i + 1];
+          view.items.push_back(line(Pen::Ground, gp_Pnt2d(a.X(), v + a.Y() - *gl), gp_Pnt2d(b.X(), v + b.Y() - *gl)));
+        }
+        for (const auto& [at, words] : ground.labels)  // put where nothing is drawn when the sheet is laid out
+          view.bracingMarks.push_back({gp_Pnt2d(at.X(), v + at.Y() - *gl - 4.5 * sp), words, 2.5});
+        if (!ground.note.empty()) view.calculationNotes.push_back(ground.note);
+        if (spec.kind == ViewKind::Section && !spec.insulation)  // lane tablefix 9: the whole of it on the sections
+          if (const std::string cliff = doc::cliffSectionNote(document); !cliff.empty()) view.calculationNotes.push_back(cliff);
         const double step = 4.0 * sp, len = 2.0 * sp;
         // The symbol only past the building's ends: under the building the span dimensions are read.
         for (const auto& [from, to] : {std::make_pair(u0, left), std::make_pair(rightmost, u1)})
-          for (double u = from + step / 2; u + len <= to; u += step)
-            view.items.push_back(line(Pen::Visible, gp_Pnt2d(u + len, v), gp_Pnt2d(u, v - len)));
+          for (double u = from + step / 2; u + len <= to; u += step) {
+            const double g = v + ground.at(u + len / 2) - *gl;
+            view.items.push_back(line(Pen::Visible, gp_Pnt2d(u + len, g), gp_Pnt2d(u, g - len)));
+          }
       }
     }
     {

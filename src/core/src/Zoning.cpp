@@ -90,13 +90,15 @@ std::tuple<double, std::array<double, 2>, std::array<double, 2>> segmentToSegmen
 }
 
 // A shape's edges in plan, as segments (curves in pieces).
-std::vector<Segment2> planSegments(const TopoDS_Shape& shape) {
+// (only the edges reaching above `overZ`, when given)
+std::vector<Segment2> planSegments(const TopoDS_Shape& shape, double overZ = -1e300) {
   std::vector<Segment2> out;
   for (TopExp_Explorer e(shape, TopAbs_EDGE); e.More(); e.Next()) {
     try {
       BRepAdaptor_Curve c(TopoDS::Edge(e.Current()));
       const int pieces = c.GetType() == GeomAbs_Line ? 1 : 8;
       const double t0 = c.FirstParameter(), t1 = c.LastParameter();
+      if (std::max({c.Value(t0).Z(), c.Value((t0 + t1) / 2).Z(), c.Value(t1).Z()}) <= overZ) continue;
       gp_Pnt prev = c.Value(t0);
       for (int i = 1; i <= pieces; ++i) {
         const gp_Pnt p = c.Value(t0 + (t1 - t0) * i / pieces);
@@ -276,7 +278,12 @@ WallSetbackResult measureWallPosition(const Document& document, double roadLimit
     const std::string kind = attributeOf(o, "kind");
     const bool wall = kind == "wall", column = kind == "column" || kind == "through_column";
     if (!wall && !column && kind != "baywindow" && kind != "balcony") continue;
-    const auto m = measure(planSegments(document.worldShape(o)));
+    // Lane tablefix 4: a wall with its skirt past the sill is measured to its outer face, as 延焼確認 does (FireEnvelope.cpp):
+    // the 水切り (20 beyond the face, at the foot) is not the 外壁's 面 of 法54条.
+    std::vector<Segment2> face;
+    if (wall && o.attributes.count("sill_skirt"))
+      if (const auto foot = Modeler::wallFootZ(document, o)) face = planSegments(document.worldShape(o), *foot + tolerance::kLinear);
+    const auto m = measure(face.empty() ? planSegments(document.worldShape(o)) : face);
     if (!m) continue;
     WallSetbackPart part = *m;
     part.id = o.id;
@@ -422,7 +429,7 @@ WallSetbackResult wallSetbackCheck(const Document& document) {
   };
   r.lines.push_back("限度 " + r.limitText + "（" + r.zoneName + "、法54条1項。限度は 1.5 m 又は 1 m：同条2項）。");
   if (r.closest)
-    r.lines.push_back("外壁・柱の面から敷地境界線までの最短 " + grouped(r.closest->distanceMm) + " mm（" + r.closest->name + "）。");
+    r.lines.push_back("外壁・柱の面から敷地境界線までの最短 " + grouped(r.closest->distanceMm) + " mm（" + r.closest->name + "。外壁は仕上げの面から、足元の水切りは入れない）。");
   for (auto& l : measured) r.lines.push_back(std::move(l));
   for (const WallSetbackPart& p : r.under) {
     std::string line = "・" + std::string(kindName(p.kind)) + "「" + p.name + "」 " + grouped(p.distanceMm) + " mm ＜ " + grouped(limit) + " mm";

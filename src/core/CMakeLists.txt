@@ -93,6 +93,8 @@ add_library(sbr_core STATIC
   src/SectionRooms.cpp  # lane hdraw
   src/DrawingSeen.cpp  # lane sectab
   src/DrawingStoreys.cpp  # lane drawfix2
+  src/GroundProfile.cpp  # lane tablefix
+  src/PipeMaterialMatch.cpp  # lane tablefix
   src/DrawingColumnTags.cpp  # lane drawlabels
   src/DrawingSlopedBeams.cpp  # lane nobori3
   src/DrawingFloorFraming.cpp  # lane floorfound

@@ -152,6 +152,24 @@ struct StoreyFloor {
 StoreyFloor storeyFloorOf(const doc::Document& document, double floorZ, double cutZ);
 enum class LowerStoreyPart { AsBefore, SeenFromAbove, LeftOut };
 LowerStoreyPart lowerStoreyPart(const doc::Document& document, const doc::Object& o, const StoreyFloor& floor);
+// Lane tablefix (docs/lanes/tablefix.md 1): the walls of the storeys below that a plan cut at spec's height meets though they
+// are not of its storey (LeftOut above: fitted up to a 下屋's roof past this storey's floor): the plans drawn from the walls'
+// lines (the bracing plan, the column joints' plan, the insulation ranges) leave them out as the floor plan does. The
+// storey's floor: spec.wallsBelow, else the floor level under the cut when there is one below it.
+std::set<std::string> lowerStoreyWalls(const doc::Document& document, const ViewSpec& spec);
+// Lane tablefix 2 (GroundProfile.cpp): the ground line of a section or an elevation from u0 to u1, as (u, model Z), from the
+// contact perimeter's measured heights; the GL's level line where there are none to draw. `labels`: the levels off the GL
+// (heights from `datumZ`, the level marks' ±0). `note`: what the line is, or what is missing.
+struct GroundProfile {
+  std::vector<gp_Pnt2d> line;
+  std::vector<std::pair<gp_Pnt2d, std::string>> labels;
+  std::string note;
+  double at(double u) const;  // the line's Z at u (its ends' beyond them)
+};
+// Whether the measured ground is off the GL's level somewhere (and can be put on a drawing): the sections and elevations
+// then leave out the site's and the contact perimeter's outlines (flat faces at the GL, a second ground line).
+bool groundOffLevel(const doc::Document& document);
+GroundProfile groundProfile(const doc::Document& document, const ViewSpec& spec, double glZ, double datumZ, double u0, double u1);
 // D-9: elevations: the lines where a roof's upper faces run into the walls standing over it (a 下屋 against the storey
 // above): two bodies meeting make no edge of either, so the hidden lines had none. Those seen from the viewer, in world.
 std::vector<std::pair<gp_Pnt, gp_Pnt>> roofWallMeetLines(const doc::Document& document, const gp_Dir& towardsViewer,
