@@ -142,10 +142,17 @@ TEST_F(Smoke2, TheHouseExemptionNeedsItsConditionsShownOrAPersonsSource) {
   // 1.5 m² open for ventilation ≥ 28.98 / 20 = 1.45 m²: every condition is in the model.
   ok("set_opening_daylight", {{"host", south}, {"ventilation_m2", 1.5}});
   r = smokeRoom();
-  EXPECT_EQ(r.at("smoke_equipment"), "告示1436号 第三号イで要しない") << r.dump();
-  const json equipment = row("排煙設備");
+  // Lane energyfix: that they are met does not choose the exemption: 未入力 until the designer gives it.
+  EXPECT_EQ(r.at("smoke_equipment"), "未入力") << r.dump();
+  EXPECT_TRUE(has(r.at("smoke_equipment_text"), "条件にはモデルでは合う"));
+  json equipment = row("排煙設備");
   ASSERT_TRUE(equipment.is_object());
+  EXPECT_EQ(equipment.at("state"), "未入力");
+  ok("set_room_smoke", {{"id", room}, {"exemption", "notice1436_3i"}, {"source", "試験用"}});
+  EXPECT_EQ(smokeRoom().at("smoke_equipment"), "告示1436号 第三号イで要しない");
+  equipment = row("排煙設備");
   EXPECT_EQ(equipment.at("state"), "参考値内");
+  ok("set_room_smoke", {{"id", room}, {"exemption", ""}});
   // Too little air: the exemption is not met; a person's tick is then 要確認 (the model says otherwise).
   ok("set_opening_daylight", {{"host", south}, {"ventilation_m2", 0.5}});
   EXPECT_EQ(smokeRoom().at("smoke_equipment"), "排煙設備が要る");

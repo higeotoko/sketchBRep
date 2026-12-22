@@ -47,6 +47,9 @@ struct SmokeRoom {
   // 令第126条の2 for a 無窓 room (and what it would be for one 未判定): 排煙設備が要る / 告示1436号 第三号イで要しない /
   // 人の確認 / 排煙設備を設ける（人の決め）/ empty for a room that is not 無窓.
   std::string smokeEquipment, smokeEquipmentText;
+  // Lane energyfix: what the person decided (Modeler::setRoomSmoke: notice1436_3i / equipment / other; empty: not given)
+  // and its source.
+  std::string decision, decisionSource;
   // 令第128条の3の2第一号 (無窓 and over 50 m², ceiling 6 m or less): its 内装 (令第128条の5第5項).
   bool interiorRestricted = false;
 };
@@ -58,6 +61,9 @@ struct SmokeReview {
 };
 
 SmokeReview smokeWindowlessReview(const Document& document);
+// Lane energyfix: how a 無窓 (or 未判定) room is handled, as the sheets write it: the decision with its source, or 「未入力」
+// (never chosen by the app); empty for a room that is not 無窓.
+std::string smokeHandlingText(const SmokeRoom& room);
 std::string smokeWindowlessJson(const Document& document);
 // The rows of 工程 9 (居室): one for 排煙上の無窓居室 and, when a room is 無窓, one for 排煙設備 (令第126条の2) and one
 // for 内装の制限 (令第128条の3の2).

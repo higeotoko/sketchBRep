@@ -1,0 +1,49 @@
+#pragma once
+// Lane energyfix (docs/lanes/energyfix.md, 3 and 4): inputs that contradict one another once they are on the sheets.
+//  - the 機器表 (set_equipment) against the devices placed on the plans (place_device): how many, and in which rooms;
+//  - 充填断熱 (set_insulation, placement fill) against the thickness of the layer it goes in (垂木, 柱・間柱 ...).
+// Neither side is taken as right: the person puts one right. Told by stage 9, by check_drawing_set (warnings), on the
+// sheet's own table, and (the insulation) at once when it is given.
+
+#include <string>
+#include <vector>
+
+#include "sbr/doc/Object.h"
+
+namespace sbr::doc {
+
+class Document;
+struct PermitCheck;
+
+struct EquipmentMismatch {
+  std::string kind;               // the equipment's kind (ventilation / hot_water)
+  std::string text;               // what differs, one line
+  std::vector<ObjectId> devices;  // the devices on the plans it is about
+};
+std::vector<EquipmentMismatch> equipmentMismatches(const Document& document);
+
+struct InsulationDepthIssue {
+  std::vector<ObjectId> ids;     // the parts of one build-up and insulation
+  std::string part;              // 屋根 / 壁 / 床
+  std::string insulation;        // Modeler::insulationText
+  std::string layer;             // the layer(s) the insulation goes in; empty: the build-up does not tell (not compared)
+  double thickness = 0.0, room = 0.0;  // mm: the insulation's, the layer's
+  std::string text;              // one line
+};
+// `only`: these parts alone (empty: all). Parts whose layer is not known are given with an empty `layer`.
+std::vector<InsulationDepthIssue> insulationDepthIssues(const Document& document, const std::vector<ObjectId>& only = {});
+// The lines of those thicker than their layer (not the unknown ones), joined with "\n"; empty: none.
+std::string insulationDepthWarning(const Document& document, const std::vector<ObjectId>& only = {});
+
+// What check_drawing_set tells of the model (warnings): equipment_differs, insulation_over_layer and
+// smoke_handling_missing (a 無窓 room whose 排煙設備 or exemption is not given: SmokeWindowless.h).
+struct SheetAgreementFinding {
+  std::string kind, text;
+  std::vector<ObjectId> ids;
+};
+std::vector<SheetAgreementFinding> sheetAgreementFindings(const Document& document);
+
+// The rows of stage 9.
+std::vector<PermitCheck> sheetAgreementChecks(const Document& document);
+
+}  // namespace sbr::doc

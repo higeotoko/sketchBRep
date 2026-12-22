@@ -36,7 +36,8 @@
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
 #include "sbr/doc/DrawingStyle.h"  // docs/lanes/drawsmall.md
 #include "sbr/doc/EarthFloor.h"  // docs/lanes/doma.md
-#include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/doma.md (the 基礎断熱's scope)
+#include "sbr/doc/EnvelopeInputs.h"
+#include "sbr/doc/FoundationInsulation.h"  // lane energyfix  // docs/lanes/doma.md (the 基礎断熱's scope)
 #include "sbr/doc/Region.h"  // docs/lanes/smallfix4.md
 #include "sbr/doc/RegionalRules.h"  // docs/lanes/gfix.md
 #include "sbr/doc/Modeler.h"
@@ -2479,6 +2480,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   // insulation, and what has insulation given but could not be marked.
   std::map<std::string, std::map<std::string, std::set<doc::ObjectId>>> insulationMarked;
   std::set<std::string> insulationNotMarked, insulationPlaces;
+  std::vector<std::pair<doc::ObjectId, std::vector<std::array<double, 3>>>> cutStems;  // lane energyfix
   std::vector<InsulationPiece> insulationPieces;  // A6-2: the marks' pieces, for the 断熱ライン
   // docs/165: in plans, the cut lines of each wall of a build-up (its layers as the key), so
   // that where two walls of one build-up touch, the line between them can be left out.
@@ -2742,6 +2744,16 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           }
         }
       }
+      // Lane energyfix: the foundation's stems the cut goes across, for their insulation's marks (made after the bodies).
+      if (spec.insulation && spec.kind == ViewKind::Section)
+        if (const auto stemKind = o.attributes.find("kind"); stemKind != o.attributes.end() && stemKind->second == "foundation_stem") {
+          std::vector<std::array<double, 3>> sides;  // u, v0, v1 of the upright lines
+          for (std::size_t i = cutFrom; i < cut.size(); ++i)
+            if (const auto& p = cut[i].points; p.size() == 2 && std::abs(p[0].X() - p[1].X()) < 1.0 && std::abs(p[0].Y() - p[1].Y()) > 100.0)
+              sides.push_back({p[0].X(), std::min(p[0].Y(), p[1].Y()), std::max(p[0].Y(), p[1].Y())});
+          std::sort(sides.begin(), sides.end());
+          cutStems.push_back({o.id, std::move(sides)});
+        }
       if (compartmentView && cut.size() > cutFrom) {
         const auto record = doc::fireCompartmentBoundary(o);
         if (record) {
@@ -3965,6 +3977,16 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     // floor's insulation range stops at it: the floor is opened there). Where the foundation's stems carry insulation
     // for the earth floors only (基礎断熱 of the 土間床等: envelope_inputs foundation scope earth), the 断熱ライン goes round
     // the earth floor along its stems.
+    // Lane energyfix: 基礎断熱 on the storey over the foundation, whatever its scope: said with its insulation (a house
+    // insulated at its whole foundation read 「入力がありません」).
+    const std::string stemInsulation = [&]() -> std::string {
+      double top = -1e300;
+      for (const doc::FoundationStemInsulation& s : doc::foundationStemInsulation(document))
+        if (const doc::Object* o = document.find(s.id); o && !s.text.empty() && !o->shape.IsNull())
+          if (const Bnd_Box b = document.worldBounds(*o); !b.IsVoid()) top = std::max(top, b.CornerMax().Z());
+      return top < z && z - top < 3000.0 ? doc::foundationInsulationText(document) : std::string();
+    }();
+    if (!stemInsulation.empty()) view.calculationNotes.push_back("基礎断熱：基礎の立上りの断熱　" + stemInsulation);
     {
       const auto earths = earthFloorsOnPlan(document, spec, proj);
       bool stemsInsulated = false;
@@ -3993,6 +4015,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             insulationPieces.push_back({e.outline[k], e.outline[(k + 1) % e.outline.size()], e.shape.room});
         view.calculationNotes.push_back("土間床等の範囲：「" + e.shape.name + "」の土間（" + earthFloorLevelText(e.shape.floorOffset) + "）。" +
                                         (stemsInsulated ? "周りの基礎の立上りに断熱（基礎断熱）"
+                                         : !stemInsulation.empty() ? "建物の基礎断熱（外周の基礎の立上り）の内側"
                                                         : "周りの基礎の立上りの断熱は入力がありません（基礎の立上りに断熱を入れると、断熱ラインが土間を回ります）"));
       }
     }
@@ -4013,8 +4036,39 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   }
   // docs/217: the legend of a section's insulation marks.
   if (spec.kind == ViewKind::Section && spec.insulation) {
+    // Lane energyfix: 基礎断熱: a mark on the face of the outermost stems cut (inside unless given outside), as the
+    // foundation's own section draws the band.
+    if (!cutStems.empty()) {
+      double left = 1e300, right = -1e300;
+      for (const auto& [id, sides] : cutStems)
+        if (!sides.empty()) left = std::min(left, sides.front()[0]), right = std::max(right, sides.back()[0]);
+      for (const doc::FoundationStemInsulation& s : doc::foundationStemInsulation(document)) {
+        const auto cutStem = std::find_if(cutStems.begin(), cutStems.end(), [&](const auto& c) { return c.first == s.id; });
+        if (s.text.empty() || cutStem == cutStems.end()) continue;
+        const auto& sides = cutStem->second;
+        bool marked = false, outOfWindow = false;
+        const auto mark = [&](const std::array<double, 3>& outer, const std::array<double, 3>& inner, double inward) {
+          if (std::abs(outer[0] - inner[0]) > 600.0) return;  // cut along the stem
+          const double u = s.placement == "outside" ? outer[0] - inward * s.thickness / 2 : inner[0] + inward * s.thickness / 2;
+          const auto& face = s.placement == "outside" ? outer : inner;
+          if (spec.window && (u < (*spec.window)[0] || u > (*spec.window)[2] || face[2] < (*spec.window)[1] || face[1] > (*spec.window)[3])) {
+            outOfWindow = true;  // a detail of another part of the section
+            return;
+          }
+          auto zigzag = insulationZigzag(gp_Pnt2d(u, face[1]), gp_Pnt2d(u, face[2]), s.thickness, spec.paperScale);
+          if (!zigzag) return;
+          view.items.push_back(std::move(*zigzag));
+          insulationPieces.push_back({gp_Pnt2d(u, face[1]), gp_Pnt2d(u, face[2]), s.id});
+          marked = true;
+        };
+        if (sides.size() >= 2 && std::abs(sides.front()[0] - left) < 1.0) mark(sides[0], sides[1], 1.0);
+        if (sides.size() >= 2 && std::abs(sides.back()[0] - right) < 1.0) mark(sides.back(), sides[sides.size() - 2], -1.0);
+        if (marked) insulationMarked["基礎"][s.text].insert(s.id);
+        else if (!outOfWindow) insulationNotMarked.insert("基礎：" + s.text);
+      }
+    }
     if (insulationMarked.empty()) view.calculationNotes.push_back("この断面で切る壁・床・屋根に、断熱の入力はありません");
-    for (const char* part : {"壁", "床", "天井", "桁上", "屋根"}) {  // docs/lanes/rooflayers.md: 桁上断熱
+    for (const char* part : {"壁", "床", "天井", "桁上", "屋根", "基礎"}) {  // docs/lanes/rooflayers.md: 桁上断熱
       const auto it = insulationMarked.find(part);
       if (it == insulationMarked.end()) continue;
       for (const auto& [text, ids] : it->second) {

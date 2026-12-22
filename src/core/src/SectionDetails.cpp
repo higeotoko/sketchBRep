@@ -26,6 +26,7 @@
 #include "sbr/doc/Roofing.h"  // docs/lanes/owner-small.md
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"  // lane drawcheck (模擬審査 S-3)
+#include "sbr/doc/FoundationInsulation.h"  // lane energyfix
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
@@ -995,7 +996,10 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     if (baseTop && ground) note = "天端：地盤面 +" + mm(*baseTop - *ground);
     t.rows.push_back({"基礎", type, "", note});
     t.rows.push_back({"", "寸法・配筋は基礎伏図と基礎の断面詳細図による", "", ""});
+    const std::string insulated = foundationInsulationText(document);  // lane energyfix: 基礎断熱
+    if (!insulated.empty()) t.rows.push_back({"", "基礎断熱（立上り）", "", insulated});
     if (baseTop) callout(core, *baseTop - 150.0, foundationWords(document));  // lane structdraw (C-5): with its sizes
+    if (baseTop && !insulated.empty()) callout(core, *baseTop - 300.0, "基礎断熱：" + insulated);
   }
   // Lane sectab (例題H の 2 回目の比べ 見2): the wall named as a reader finds it (its side, by the true north when given), not
   // by the app's own name for it (「Wall 27」) or its id; a name the person gave is kept.

@@ -41,6 +41,7 @@ add_executable(sbr_core_tests
   test_drawmarks.cpp  # docs/lanes/drawmarks.md
   test_drawfix2.cpp  # docs/lanes/drawfix2.md
   test_look1.cpp  # docs/lanes/look1.md
+  test_energyfix.cpp  # docs/lanes/energyfix.md
   test_smoke2.cpp  # docs/lanes/smoke2.md
   test_look2.cpp  # docs/lanes/look2.md
   test_draw3.cpp  # docs/lanes/draw3.md
@@ -447,6 +448,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_persona3a_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_persona3a COMMAND sbr_persona3a_gui_tests)
   set_tests_properties(gui_persona3a PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_energyfix_gui_tests test_energyfix_gui.cpp)  # 排煙（無窓の扱い）の入力 (docs/lanes/energyfix.md)
+  set_target_properties(sbr_energyfix_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_energyfix_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_energyfix COMMAND sbr_energyfix_gui_tests)
+  set_tests_properties(gui_energyfix PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_energyext_gui_tests test_energyext_gui.cpp)  # 床・基礎壁の外気に接する部分 (docs/lanes/energyext.md)
   set_target_properties(sbr_energyext_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_energyext_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

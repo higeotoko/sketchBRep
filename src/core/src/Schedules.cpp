@@ -40,6 +40,8 @@
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
 #include "sbr/doc/RegionalRules.h"  // docs/lanes/rules-fire.md
 #include "sbr/doc/VentilationCalc.h"
+#include "sbr/doc/FoundationInsulation.h"  // lane energyfix
+#include "sbr/doc/SheetAgreement.h"  // lane energyfix
 #include "sbr/doc/SmokeWindowless.h"  // lane smoke2
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/EnvelopePerformance.h"  // docs/lanes/energy2b.md
@@ -2460,6 +2462,7 @@ draw::Table equipmentTable(const Document& document) {
                             std::to_string(e.count), e.source});
       }
   t.notes = {"入れた機器と資料の一覧です。基準値との照合・一次エネルギー消費量の計算はしていません。"};
+  for (const EquipmentMismatch& d : equipmentMismatches(document)) t.notes.push_back("要確認：" + d.text);  // lane energyfix
   // docs/238: what the 仕様基準 asks of each kind of equipment in the table, as 告示第266号 2 gives it
   // (最終改正 令和6年告示第975号, read 2026-11-21), for the site's region. Only for reference: the kind of
   // machine (room air conditioner, gas boiler...) is not known, so nothing is judged.
@@ -2570,7 +2573,7 @@ draw::Table insulationSpecTable(const Document& document) {
     bool outsideAir = false;  // lane energyext: a floor given as 外気に接する部分
   };
   std::map<std::pair<int, std::string>, Row> rows;  // (part order, key) -> row
-  bool beamTops = false;
+  bool beamTops = false, stems = false;
   for (const Object& o : document.objects()) {
     const std::string kind = attribute(o, "kind");
     const int order = kind == "roof" ? 0 : kind == "ceiling" ? 1 : kind == "wall" ? 2 : kind == "slab" ? 3 : -1;  // docs/236
@@ -2621,12 +2624,21 @@ draw::Table insulationSpecTable(const Document& document) {
                       : r.outsideAir                                  ? "床（外気に接する部分）"  // lane energyext
                                                                       : parts[key.first],
                       r.material, r.thickness, r.value, std::to_string(r.count), r.need, r.verdict});
+  for (auto& r : foundationInsulationRows(document)) {  // lane energyfix: 基礎断熱, as the other sheets read it
+    stems = true;
+    t.rows.push_back(std::move(r));
+  }
   t.notes = {"性能値は、入れた熱抵抗 R、または厚さ÷熱伝導率（m2K/W）。",
              "基準値(参考)：仕様基準（平成28年国土交通省告示第266号、最終改正 令和6年告示第975号）1(2)ロ の断熱材の熱抵抗の"
              "基準値、一戸建て・木造軸組構法の値。告示の本文と照らした（2026-11-21）。",
              "床は「その他の部分」の値。断熱の入力で「外気に接する部分」とした床（跳ね出し・ピロティ上など）は、その行の値（充填 5.2・5.2・3.3、"
-             "外張 3.8・3.8・2.5）。基礎・枠組壁工法・"
+             "外張 3.8・3.8・2.5）。枠組壁工法・"
              "熱貫流率 U による確かめ方は見ていない。合否の判定ではありません。申請先と申請時点の告示で確かめます。"};
+  if (stems)
+    t.notes.push_back("基礎壁は、基礎の立上りに入れた断熱（基礎断熱）を、土間床等の外周部分の基礎壁の基準値と比べる。「外気に接する部分」か"
+                      "「その他の部分」かが未入力の物は両方の値と比べ、高い方の値以上なら満たす、間なら要確認、低い方の値未満なら不足とする。");
+  if (const std::string over = insulationDepthWarning(document); !over.empty())  // lane energyfix
+    t.notes.push_back("要確認：" + over);
   // docs/lanes/rooflayers.md (A3-4): 天井断熱 is 充填 (告示266号: 天井にあっては天井面); 桁上断熱 is 外張断熱 (同 備考1: 屋根
   // 及び天井にあっては屋根たる木、小屋梁及び軒桁の室外側), the row 屋根又は天井.
   if (beamTops)
@@ -2825,6 +2837,7 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
   for (PermitCheck& c : energyDocumentChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy3.md
   for (PermitCheck& c : bayWindowEnergyChecks(document)) out.push_back(std::move(c));  // docs/lanes/baywindow.md
   for (PermitCheck& c : energyChecklistStageRows(document)) out.push_back(std::move(c));  // docs/lanes/sheetnotes.md
+  for (PermitCheck& c : sheetAgreementChecks(document)) out.push_back(std::move(c));  // docs/lanes/energyfix.md
   return out;
 }
 
@@ -8240,6 +8253,11 @@ draw::Table scheduleTableMade(const Document& document, int which) {
         if (s.id == id) return &s;
       return nullptr;
     };
+    // Lane energyfix: how a 無窓 room is handled, in the cell in short and in the notes with its source.
+    const auto smokeHandled = [](const SmokeRoom& s) -> std::string {
+      if (smokeHandlingText(s).empty()) return "";
+      return s.decision.empty() ? "（扱い 未入力）" : s.decision == "equipment" ? "（排煙設備を設ける）" : s.decision == "other" ? "（ほかの除外）" : "（告示1436号 第三号イ）";
+    };
     const auto daylightKindName = [](const std::string& k) {
       return k == "dwelling" ? std::string("住宅の居室") : k == "other" ? std::string("その他の居室") : k == "none" ? std::string("居室でない") : std::string("未入力");
     };
@@ -8287,7 +8305,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                         : sr && sr->state != "未判定" ? permitArea(document, sr->area, false) + "（" + sr->joined.front() + " と一室）"
                                                      : std::string(),
                         "採光 " + check.daylightState + "・換気 " + check.ventilationState + "・機械換気 " + check.mechanicalState +
-                            (sr ? "・排煙 " + sr->state : std::string()),
+                            (sr ? "・排煙 " + sr->state + smokeHandled(*sr) : std::string()),
                         ""});
     }
     t.notes = {"面積は" + permitAreaRule(document) + "（必要な面積は切り上げ）。床面積は室の壁芯の面積。開口は、室の壁の区間に収まる矩形の開口（候補）で、外気に面する物（内壁の戸など室の中の開口は数えない）。開口の面積は建具表の幅×高さ。",
@@ -8301,6 +8319,13 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                "床面積の 1/50 と比べる（施行令 第 116 条の 2 第 1 項第二号、e-Gov 2026-12-21 確認）。1/50 未満は排煙上の無窓居室。"
                "引違い・片引きは半分、開き戸は全部、FIX は 0。開き方の分からない開口は未判定（すべり出しはメーカーの角度で人が割合を入れる）。",
                "照合は参考で、合否の判定ではない。天窓・大臣の定める緩和・1台で複数の室をまかなう換気設備の合計は見ていない。"};
+    for (const SmokeRoom& s : smoke.rooms) {  // lane energyfix
+      const std::string how = smokeHandlingText(s);
+      if (how.empty()) continue;
+      t.notes.push_back("排煙上の無窓居室の扱い（施行令 第 126 条の 2）：" + s.name + (s.level.empty() ? "" : "（" + s.level + "）") +
+                        (s.state == "未判定" ? "［無窓かは未判定］" : "") + "　" + how +
+                        (s.decision.empty() ? "。排煙設備を設けるか、設けない根拠（除外の条文・告示）を設計者が決めて記入する。" : "。"));
+    }
   } else if (which == 5) {
     // docs/172: the quantities of the layers.
     const LayerQuantities q = layerQuantities(document);

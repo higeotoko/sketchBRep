@@ -7,6 +7,7 @@
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include "sbr/doc/AtticStorage.h"  // docs/lanes/rebarloft.md
+#include "sbr/doc/SheetAgreement.h"  // lane energyfix
 #include "sbr/doc/SheetScales.h"  // lane hfinish
 #include "sbr/doc/LabelEdits.h"   // lane f6
 #include "sbr/doc/Schedules.h"
@@ -4637,7 +4638,8 @@ const std::vector<CommandDef>& commands() {
        "floors (slabs) and foundation stems: outside_air (外気に接する部分: a floor over outside air, 跳ね出し・ピロティ上; a stem "
        "with outside air on its other side) or other (その他の部分), \"\" not given, as 告示第266号 1(2)ロ(イ) tells the parts "
        "apart; kept with or without insulation. Given without 'material', only the exposure changes (the insulation stays). "
-       "The 断熱仕様表, the 仕様基準 checklist and the 設計内容説明書 compare each part with its own value.",
+       "The 断熱仕様表, the 仕様基準 checklist and the 設計内容説明書 compare each part with its own value. 'warning' (lane "
+       "energyfix): 充填 thicker than the layer it goes in (垂木, 柱 ...), kept as given.",
        SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}, "material": {"type": "string"},
                "thickness_mm": {"type": "number"}, "conductivity": {"type": "number"}, "resistance": {"type": "number"},
                "placement": {"enum": ["fill", "outside", "inside", ""]}, "source": {"type": "string"},
@@ -4651,7 +4653,9 @@ const std::vector<CommandDef>& commands() {
          must(m.setInsulation(ids(a, "ids"), textOr(a, "material", ""), numberOr(a, "thickness_mm", 0.0), numberOr(a, "conductivity", 0.0),
                               numberOr(a, "resistance", 0.0), textOr(a, "placement", ""), textOr(a, "source", ""), textOr(a, "position", ""),
                               a.contains("exposure") ? std::optional<std::string>(text(a, "exposure")) : std::nullopt));
-         return json::object();
+         json result = json::object();  // lane energyfix
+         if (const std::string over = doc::insulationDepthWarning(m.document(), ids(a, "ids")); !over.empty()) result["warning"] = over;
+         return result;
        }},
       {"set_opening_performance",
        "docs/210: the performance of openings of 'host' ('openings': ids or indices, all when omitted): 'u_value' heat "
@@ -5445,7 +5449,8 @@ const std::vector<CommandDef>& commands() {
        "Lane smoke2: each 居室 against 排煙上の無窓居室 (令116条の2第1項第二号): the band of the wall (令和7年国交告第992号), each "
        "outer opening's height inside it, the part that opens and how it was read (or the input missing), the area "
        "counted against 1/50 of the floor (壁芯), and the state 無窓 / 無窓でない / 未判定 with the reason; for a room that is "
-       "or may be 無窓, the 排煙設備 (令126条の2) and 告示1436号 第三号イ from what the model shows (else 人の確認), and "
+       "or may be 無窓, the 排煙設備 (令126条の2): 'handling' what the designer decided with its source (未入力: not given; ask, never "
+       "choose the exemption yourself), and whether the model meets 告示1436号 第三号イ (for reference), and "
        "'interior_restricted' (令128条の3の2第一号: 無窓 and over 50 m²). 'not_done' lists the checks that depend on it "
        "which SketchBRep does not make. A comparison, never a pass. Areas m2, lengths mm.",
        SCHEMA({"type": "object", "properties": {}}),
@@ -6156,7 +6161,8 @@ const std::vector<CommandDef>& commands() {
        "One undo step. list_equipment reads them; drawn as the 機器表 on the insulation sheets. docs/lanes/energy3.md "
        "(規則第3条 表（は）, 省エネ適判の機器表): 'location' 位置 (e.g. \"LDK 壁付け\", \"屋外 北側\") and 'control' 制御方法 "
        "(e.g. \"リモコン（温度・時間）\", \"人感センサー\", \"24時間連続運転\"); kinds solar_hot_water 太陽熱給湯 and "
-       "water_saving 節湯器具 (種別・位置・数). energy_document_review shows what the 適判 documents still lack.",
+       "water_saving 節湯器具 (種別・位置・数). 'differs' (lane energyfix): how the table disagrees with the devices on the "
+       "plans (ventilation / hot_water: count, rooms); ask which is right. energy_document_review shows what the 適判 documents still lack.",
        SCHEMA({"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {
                    "kind": {"enum": ["heating_cooling", "ventilation", "hot_water", "lighting", "solar", "other",
                                      "solar_hot_water", "water_saving"]},
@@ -6179,7 +6185,9 @@ const std::vector<CommandDef>& commands() {
            items.push_back(std::move(e));
          }
          must(m.setEquipment(items));
-         return json{{"count", items.size()}};
+         json result{{"count", items.size()}};
+         for (const auto& d : doc::equipmentMismatches(m.document())) result["differs"].push_back(d.text);  // lane energyfix
+         return result;
        }},
       {"set_vicinity_map",
        "docs/233: where the vicinity map (付近見取図) of the drawing set is centred: 'lat', 'lon' (WGS84 degrees, the site; "
@@ -9530,7 +9538,9 @@ const std::vector<CommandDef>& commands() {
        "them: lines on the roofing in elevations and the site plan; text, roof, members, most_mm) and wall_above_sill "
        "(outer walls over a sill not carried down past it: the sill is bare in elevations; text, walls), room_without_floor, "
        "wall_inputs_differ, mark_over_products (lane persona3a: the area table, the wall quantity's inputs and the door "
-       "schedule against the model), counted in total. "
+       "schedule against the model), counted in total. Lane energyfix (warnings): equipment_differs (the 機器表 against the "
+       "devices on the plans: count, rooms), insulation_over_layer (充填断熱 thicker than its layer), smoke_handling_missing "
+       "(a 排煙上の無窓居室 with no handling given: ask the designer, then set_room_smoke). "
        "'sheet': only that one (number such as A-15, "
        "1-based index, or name); 'limit' per sheet (default 50). 'purpose' (all / submit / keep) as export_drawing_set. The vicinity map's picture is not fetched here. Lane drawcheck "
        "(docs/lanes/drawcheck.md): each finding has 'severity' (error / warning) and, for the kinds below, 'basis' (where the rule "
@@ -9772,6 +9782,12 @@ const std::vector<CommandDef>& commands() {
              tally("warning");
            }
          }
+         if (wanted.empty())  // lane energyfix: inputs that contradict one another on the sheets, or are missing there
+           for (const doc::SheetAgreementFinding& f : doc::sheetAgreementFindings(m.document())) {
+             model.push_back({{"kind", f.kind}, {"severity", doc::drawingFindingSeverity(f.kind)}, {"text", f.text}, {"ids", f.ids}});
+             ++total;
+             tally("warning");
+           }
          json result{{"sheets", sheets}, {"model", model}, {"total", total}, {"errors", errors}, {"warnings", warnings},
                      {"unfinished", set->unfinished}, {"unfinished_sheets", set->unfinishedSheets}};  // lane submitset (S-1)
          // Lane forms1: the 確認申請書・建築計画概要書's items still 未入力 (the application and kept sets print the forms).
