@@ -17,6 +17,7 @@
 #include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetNotes.h"
 #include "sbr/draw/Drawing.h"
 
 using json = nlohmann::json;
@@ -134,6 +135,15 @@ TEST_F(DrawSmall, AirflowArrowsFollowTheVentilationPath) {
   EXPECT_TRUE(plan(1100).airflows.empty());  // no devices
   const std::string cut = ventilate();
   const auto rows = sbr::doc::ventilationPaths(modeler.document());
+  // docs/467 §5: a room on a 居室's way that is not one itself is in the interior's table as （経路）, as the volume counts it.
+  {
+    const auto routes = sbr::doc::ventilationRoutes(modeler.document());
+    for (const auto& r : sbr::doc::roomSchedule(modeler.document()).rows)
+      if (routes.count(r.id)) {
+        EXPECT_FALSE(sbr::doc::requiredAirflow(r)) << r.name;
+        EXPECT_GT(routes.at(r.id).rate, 0) << r.name;
+      }
+  }
   const auto row = std::find_if(rows.begin(), rows.end(), [](const auto& r) { return r.name == "居間"; });
   ASSERT_NE(row, rows.end());
   ASSERT_EQ(row->path.size(), 2u);

@@ -321,7 +321,9 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
                   tr("Y最大 mm"), tr("下屋の必要壁量 cm/m²"), tr("下屋の重さ kN"), tr("下屋の床面積 m²"),
                   tr("床面積に乗ずる数値 cm/m²"), tr("乗ずる数値の出典"), tr("柱の小径の Wd N/m²"), tr("Wd の出典"),
                   tr("その他の荷重 kN"), tr("その他の荷重の出典"), tr("積雪荷重 kN"), tr("積雪荷重の出典"),
-                  tr("性能表示の足す面積 m²"), tr("足す面積の出典")});
+                  tr("性能表示の足す面積 m²"), tr("足す面積の出典"),
+                  tr("下屋の必要壁量の出典")});  // docs/467 §5
+  floors_->horizontalHeaderItem(24)->setToolTip(tr("「下屋の必要壁量 cm/m²」に入れた値の出どころ。四分割法の図と表にそのまま出ます。"));
   // Lane lw1: what the model's loads do not have, each with where it is from.
   floors_->horizontalHeaderItem(18)->setToolTip(
       tr("この階の重さ w に足す物（横架材・断熱材・太陽光パネルなど、令第84条の表に行の無い物）。空欄なら足しません"
@@ -732,6 +734,7 @@ void WallQuantityDialog::addFloor(const std::string& value) {
     floors_->setItem(r, k++, item(f.value(value, json())));
     floors_->setItem(r, k++, new QTableWidgetItem(QString::fromStdString(f.value(source, std::string()))));
   }
+  floors_->setItem(r, 24, new QTableWidgetItem(QString::fromStdString(f.value("lean_to_source", std::string()))));
   // The floor as it was, so the keys this table does not show (side_areas_m2) stay when the screen saves again.
   floors_->item(r, 0)->setData(Qt::UserRole, QString::fromStdString(f.dump()));
 }
@@ -943,7 +946,7 @@ std::string WallQuantityDialog::inputs() const {
       const json before = json::parse(first->data(Qt::UserRole).toString().toStdString(), nullptr, false);
       if (before.is_object()) f = before;
     }
-    for (const auto* shown : {"plan", "lean_to_cm_m2", "lean_to_weight_kn", "lean_to_area_m2", "lw_cm_m2", "lw_source", "wd_n_m2", "wd_source",
+    for (const auto* shown : {"plan", "lean_to_cm_m2", "lean_to_source", "lean_to_weight_kn", "lean_to_area_m2", "lw_cm_m2", "lw_source", "wd_n_m2", "wd_source",
                               "extra_kn", "extra_source", "snow_kn", "snow_source", "performance_extra_m2", "performance_extra_source"})
       f.erase(shown);
     f.update(json{{"id", cell(floors_, r, 0).toStdString()},
@@ -962,7 +965,10 @@ std::string WallQuantityDialog::inputs() const {
     }
     if (given == 4) f["plan"] = {{"x", {edges[0], edges[1]}}, {"y", {edges[2], edges[3]}}};
     else if (given) throw std::runtime_error("平面の範囲は4つとも入力します（四分割法）");
-    if (const auto leanTo = numeric(cell(floors_, r, 11), place(floors_, r, 11, tr("階の表"))); !leanTo.is_null()) f["lean_to_cm_m2"] = leanTo;  // docs/393
+    if (const auto leanTo = numeric(cell(floors_, r, 11), place(floors_, r, 11, tr("階の表"))); !leanTo.is_null()) {  // docs/393
+      f["lean_to_cm_m2"] = leanTo;
+      if (const auto from = cell(floors_, r, 24).trimmed(); !from.isEmpty()) f["lean_to_source"] = from.toStdString();
+    }
     if (const auto weight = numeric(cell(floors_, r, 12), place(floors_, r, 12, tr("階の表"))); !weight.is_null()) f["lean_to_weight_kn"] = weight;
     if (const auto area = numeric(cell(floors_, r, 13), place(floors_, r, 13, tr("階の表"))); !area.is_null()) f["lean_to_area_m2"] = area;
     if (const auto lw = numeric(cell(floors_, r, 14), place(floors_, r, 14, tr("階の表"))); !lw.is_null()) {  // lane gridframe

@@ -232,11 +232,11 @@ inline void add(Hasher& h, const View::WallOpening& x) {  // lane draftfix
 }
 inline void add(Hasher& h, const View& x) {
   const auto& [items, grids, cuts, levels, levelDatum, dimensions, dimensionZone, dimensionKeepOut, members, bracingMarks, levelTextHeight,
-               levelValueHeight, dimensionTextHeight, noteTextHeight, markTextHeight, leaderAngle, roomTags, roomAreas, airflows, minU, minV,
+               levelValueHeight, dimensionTextHeight, noteTextHeight, markTextHeight, leaderAngle, roomTags, roomAreas, airflows, markBoxes, stemInsulationAt, minU, minV,
                maxU, maxV, frameExtent, spec, objects, notes, calculationNotes, hatchPatterns, symbols, symbolSizes, blanks, trueNorth,
                siteGroundTable, keyPlan, floorPlan, outerOpenings, notToScale] = x;
   addAll(h, items, grids, cuts, levels, levelDatum, dimensions, dimensionZone, dimensionKeepOut, members, bracingMarks, levelTextHeight,
-         levelValueHeight, dimensionTextHeight, noteTextHeight, markTextHeight, leaderAngle, roomTags, roomAreas, airflows, minU, minV, maxU,
+         levelValueHeight, dimensionTextHeight, noteTextHeight, markTextHeight, leaderAngle, roomTags, roomAreas, airflows, markBoxes, stemInsulationAt, minU, minV, maxU,
          maxV, frameExtent, spec, objects, notes, calculationNotes, hatchPatterns, symbols, symbolSizes, blanks, trueNorth, siteGroundTable,
          keyPlan, floorPlan, outerOpenings, notToScale);  // lane draftfix; lane symscale: symbolSizes; lane sheets3
 }

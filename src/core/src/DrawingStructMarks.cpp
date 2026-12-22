@@ -114,6 +114,12 @@ void columnSymbol(View& view, const gp_Trsf& toLocal, const Box3& b, double z, b
                     gp_Pnt2d(m.X() - hx, m.Y() + hy)};
     view.items.push_back(std::move(outer));
   }
+  {
+    const double g = style == ColumnStyle::Upper ? 0.4 * paper : 0.0;
+    const auto [x0, x1] = std::minmax({c00.X(), c10.X(), c11.X(), c01.X()});
+    const auto [y0, y1] = std::minmax({c00.Y(), c10.Y(), c11.Y(), c01.Y()});
+    view.markBoxes.push_back({gp_Pnt2d(x0 - g, y0 - g), gp_Pnt2d(x1 + g, y1 + g)});
+  }
   view.symbols.insert(style == ColumnStyle::Box ? "frame_column" : style == ColumnStyle::Cross ? "lower_column"
                       : style == ColumnStyle::Upper ? "upper_column_box" : "column_both");
   if (!through) return;

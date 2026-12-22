@@ -359,6 +359,10 @@ struct View {
     std::vector<gp_Pnt2d> outline;  // the room's; empty: not known
   };
   std::vector<Airflow> airflows;
+  // docs/467 §5: a framing plan's own marks (a column's □ and ×), each its box: no member's words are written over one.
+  std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> markBoxes;
+  // docs/467 §5: a section's 基礎断熱 as drawn: a point in each band, for the leader that names it.
+  std::vector<gp_Pnt2d> stemInsulationAt;
   double minU = 0, minV = 0, maxU = 0, maxV = 0;  // extent of the model's lines
   // Lane nobori6 (例題N C7): laid out as if its lines reached at least this box (u0, v0, u1, v1; view units): the sheets of
   // one plan read over one another (the split 小屋伏図) are framed alike, their grids where the other's are.

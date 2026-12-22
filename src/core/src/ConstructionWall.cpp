@@ -227,7 +227,9 @@ json quarterBalance(const doc::Document& d, const json& in, const json& rows, co
         std::string leanBasis, leanMissing;
         if (f.contains("lean_to_cm_m2") && f.at("lean_to_cm_m2").get<double>() > 0) {
           leanLw = f.at("lean_to_cm_m2").get<double>();
-          leanBasis = "下屋：平屋としての値（入力の値 lean_to_cm_m2、審査マニュアル p.99 図3-18）";
+          const std::string from = f.value("lean_to_source", std::string());
+          leanBasis = "下屋（上の階が載らない側端部分）：平屋としての値（入力の値。出典：" + (from.empty() ? std::string("未入力") : from) +
+                      "。確認申請・審査マニュアル p.99 図3-18）";
           // docs/lanes/smallfix4.md (A1-9): the sum from the model still shown beside it (stage 7's 下屋の重さ row says
           // the value given is used); only where the upper floor does not cover this one.
           if (upper && upperPlan) {
@@ -629,7 +631,7 @@ std::string normalizeWallInputs(const std::string& input) {
   require(in.at("floors").is_array() && in.at("floors").size() <= 2, "床の指定は1〜2階が対象です");
   for (const auto& f : in.at("floors")) {
     keys(f, {"id", "name", "area_m2", "weight_kn", "wind_x_m2", "wind_y_m2", "walls_complete", "plan", "side_areas_m2",
-             "lean_to_cm_m2", "lean_to_weight_kn", "lean_to_area_m2", "lw_cm_m2", "lw_source", "wd_n_m2", "wd_source",
+             "lean_to_cm_m2", "lean_to_source", "lean_to_weight_kn", "lean_to_area_m2", "lw_cm_m2", "lw_source", "wd_n_m2", "wd_source",
              "extra_kn", "extra_source", "snow_kn", "snow_source", "performance_extra_m2", "performance_extra_source"});
     // Lane lw1: what the model's loads do not have (その他の荷重 kN: 横架材・断熱材・設備など; 積雪荷重 kN when the option is
     // ticked; the 品確法 area's overhang m2 when that option is ticked), each with where it is from.
@@ -642,6 +644,9 @@ std::string normalizeWallInputs(const std::string& input) {
         require(!f.contains(source) || f.at(source).is_null() || (f.at(source).is_string() && f.at(source).get<std::string>().empty()),
                 std::string(source) + " は " + value + " と一緒に入れます");
     }
+    // docs/467 §5: where the 下屋's value given is from; not asked for (projects saved before have none): the sheets say 未入力.
+    require(!f.contains("lean_to_source") || f.at("lean_to_source").is_null() || f.at("lean_to_source").is_string(),
+            "lean_to_source は出典の文字です");
     // Lane hfinish (docs/438): the storey's Wd (N/m², 告示1349号 第一 the 柱の小径's 「当該階が負担する単位面積当たりの固定
     // 荷重と積載荷重の和」) given as it is, with where it is from, as Lw is: used instead of weight_kn ÷ area_m2.
     if (number(f, "wd_n_m2")) {

@@ -282,7 +282,9 @@ std::vector<std::vector<std::string>> specificationLawRows(const Document& docum
       };
       const std::string supplyDiffers = differs("給水・給湯管"), drainDiffers = differs("排水管");
       out.push_back({part, "給水・給湯管", specs.supplyPipe.empty() ? std::string("未入力（構造の仕様）") : specs.supplyPipe + supplyDiffers,
-                     specs.supplyPipe.empty() ? "未入力" : supplyDiffers.empty() ? "入力済み" : "要確認", "設備の図（別途）"});
+                     specs.supplyPipe.empty() ? "未入力" : supplyDiffers.empty() ? "入力済み" : "要確認",
+                     // docs/467 §5: the services' sheets by their names in the set, when the set has them
+                     hasMepInput(document) ? "各階の給排水衛生・電気設備図、" + std::string(kPlumbingSystemTitle) : "設備の図（別途）"});
       std::string drain = specs.drainPipe;
       if (!routes.empty()) drain += (drain.empty() ? "" : "。") + std::string("配置図の排水：") + routes.joined();
       out.push_back({part, "排水管・排水桝", drain.empty() ? std::string("未入力（構造の仕様）") : drain + drainDiffers,
@@ -377,6 +379,29 @@ void finishScheduleColumns(const Document& document, const RoomSchedule& rooms, 
 // ---------------------------------------------------------------------------------------------------------------
 // 21: the ventilation of the whole house.
 
+std::map<ObjectId, VentilationRoute> ventilationRoutes(const Document& document) {
+  std::map<ObjectId, VentilationRoute> out;
+  const RoomSchedule rooms = roomSchedule(document);
+  std::map<ObjectId, VentilationRoute> served;  // 居室 -> its n (Vr / its volume), of a dwelling or not
+  for (const RoomRow& r : rooms.rows)
+    if (const auto required = requiredAirflow(r); required && r.ceilingHeight > 0 && r.centreArea > 0)
+      served[r.id] = {*required / (r.centreArea / 1e6 * r.ceilingHeight / 1000), r.daylightKind == "dwelling"};
+  if (served.empty()) return out;
+  for (const VentilationPathRow& p : ventilationPaths(document)) {
+    const auto from = served.find(p.room);
+    if (!p.habitable || from == served.end()) continue;
+    for (std::size_t k = 1; k < p.path.size(); ++k)
+      for (const RoomRow& r : rooms.rows) {
+        if (r.name != p.path[k] || r.level != p.level || requiredAirflow(r)) continue;
+        if (r.wholeHouse == "exclude") continue;  // lane hdraw (docs/439): left out by the person
+        if (r.ceilingHeight <= 0 || r.centreArea <= 0 || !r.counted) continue;
+        const auto [it, added] = out.insert({r.id, from->second});
+        if (!added) it->second.dwelling |= from->second.dwelling;
+      }
+  }
+  return out;
+}
+
 draw::Table ventilationVolumeTable(const Document& document) {
   draw::Table t;
   t.title = "必要換気量の計算（全体）";
@@ -405,19 +430,14 @@ draw::Table ventilationVolumeTable(const Document& document) {
     for (const Row& r : rows) rateOf[r.room->id] = r.required / r.volume;
     std::set<ObjectId> taken;
     for (const Row& r : rows) taken.insert(r.room->id);
-    for (const VentilationPathRow& p : ventilationPaths(document)) {
-      const auto rate = rateOf.find(p.room);
-      if (!p.habitable || rate == rateOf.end()) continue;
-      for (std::size_t k = 1; k < p.path.size(); ++k)
-        for (const RoomRow& r : rooms.rows) {
-          if (r.name != p.path[k] || r.level != p.level || taken.count(r.id) || requiredAirflow(r)) continue;
-          if (r.wholeHouse == "exclude") continue;  // lane hdraw (docs/439): left out by the person
-          if (r.ceilingHeight <= 0 || r.centreArea <= 0 || !r.counted) continue;
-          const double area = r.centreArea / 1e6, height = r.ceilingHeight / 1000;
-          rows.push_back({&r, area, height, area * height, rate->second * area * height, true});
-          taken.insert(r.id);
-          ++onRoute;
-        }
+    const auto routes = ventilationRoutes(document);
+    for (const RoomRow& r : rooms.rows) {
+      const auto route = routes.find(r.id);
+      if (route == routes.end() || taken.count(r.id)) continue;
+      const double area = r.centreArea / 1e6, height = r.ceilingHeight / 1000;
+      rows.push_back({&r, area, height, area * height, route->second.rate * area * height, true});
+      taken.insert(r.id);
+      ++onRoute;
     }
     // Lane hdraw (docs/439): the rooms the person put in (not 居室, not on a way), at the highest n of the 居室 (the house's
     // 0.5 回/h as the 居室's).

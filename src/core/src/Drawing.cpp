@@ -2754,7 +2754,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         }
       }
       // Lane energyfix: the foundation's stems the cut goes across, for their insulation's marks (made after the bodies).
-      if (spec.insulation && spec.kind == ViewKind::Section)
+      // (docs/467 §5: a plain section and the 矩計図 too)
+      if (spec.kind == ViewKind::Section && spec.framingPreset.empty() && spec.bracingFloor.empty())
         if (const auto stemKind = o.attributes.find("kind"); stemKind != o.attributes.end() && stemKind->second == "foundation_stem") {
           std::vector<std::array<double, 3>> sides;  // u, v0, v1 of the upright lines
           for (std::size_t i = cutFrom; i < cut.size(); ++i)
@@ -3926,7 +3927,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             view.calculationNotes.push_back("四分割 " + row.value("direction", std::string()) + " " +
                                             (strip.value("side", std::string()) == "low" ? "下側" : "上側") + "の側端部分：床面積 " +
                                             strip.at("area_basis").get<std::string>() + "　必要 " +
-                                            strip.value("required_basis", std::string("未評価")));
+                                            strip.value("required_basis", std::string("未評価")) +
+                                            (strip.value("upper_floor", std::string()) == "none" && strip.contains("lw_basis")
+                                                 ? "。" + strip.value("lw_basis", std::string())
+                                                 : std::string()));
         }
       }
     }
@@ -4058,7 +4062,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     for (std::string& note : insulationPlaceNotes(places)) view.calculationNotes.push_back(std::move(note));
   }
   // docs/217: the legend of a section's insulation marks.
-  if (spec.kind == ViewKind::Section && spec.insulation) {
+  // docs/467 §5 (例題H A-10・A-11・A-16): and on a plain section and the 矩計図 as a band at its true thickness, as the
+  // foundation's own section draws it (they had none, and the 矩計図's leader named the concrete).
+  if (spec.kind == ViewKind::Section && (spec.insulation || !cutStems.empty())) {
     // Lane energyfix: 基礎断熱: a mark on the face of the outermost stems cut (inside unless given outside), as the
     // foundation's own section draws the band.
     if (!cutStems.empty()) {
@@ -4078,6 +4084,18 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             outOfWindow = true;  // a detail of another part of the section
             return;
           }
+          if (!spec.insulation) {
+            Item band;
+            band.kind = Item::Kind::Polyline;
+            band.pen = Pen::Insulation;
+            band.closed = true;
+            const double h = s.thickness / 2;
+            band.points = {gp_Pnt2d(u - h, face[1]), gp_Pnt2d(u + h, face[1]), gp_Pnt2d(u + h, face[2]), gp_Pnt2d(u - h, face[2])};
+            view.items.push_back(std::move(band));
+            view.stemInsulationAt.push_back(gp_Pnt2d(u, face[1] + (face[2] - face[1]) * 0.35));
+            marked = true;
+            return;
+          }
           auto zigzag = insulationZigzag(gp_Pnt2d(u, face[1]), gp_Pnt2d(u, face[2]), s.thickness, spec.paperScale);
           if (!zigzag) return;
           view.items.push_back(std::move(*zigzag));
@@ -4090,6 +4108,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         else if (!outOfWindow) insulationNotMarked.insert("基礎：" + s.text);
       }
     }
+    if (spec.insulation) {
     if (insulationMarked.empty()) view.calculationNotes.push_back("この断面で切る壁・床・屋根に、断熱の入力はありません");
     for (const char* part : {"壁", "床", "天井", "桁上", "屋根", "基礎"}) {  // docs/lanes/rooflayers.md: 桁上断熱
       const auto it = insulationMarked.find(part);
@@ -4109,6 +4128,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     for (const std::string& t : insulationNotMarked)
       view.calculationNotes.push_back(t + "：この断面では印を描けませんでした（壁に沿って切っている等）");
     for (std::string& note : insulationPlaceNotes(insulationPlaces)) view.calculationNotes.push_back(std::move(note));
+    }
   }
   // A6-2 (docs/lanes/drawsmall.md): the 断熱ライン, as 熊本県's 省エネ仕様基準適合説明図 (記載例) draws the insulation on its
   // plans and section: one coloured thick line along the marks, unbroken (across the openings, the walls' and the roof's
@@ -5149,7 +5169,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           double nextFloor = cutZ + 3000.0;
           for (const doc::FloorLevel& l : document.settings().levels)
             if (doc::isFloorLevelName(l.name) && l.elevation > cutZ + 1.0) nextFloor = std::min(nextFloor, l.elevation);
-          const double lowest = cutZ - (spec.depth > 0 ? spec.depth : 1500.0);
+          const double lowest = spec.mep ? doc::mepPlanLowest(document, cutZ, spec.depth) : cutZ - (spec.depth > 0 ? spec.depth : 1500.0);
           if (p.Z() < lowest || p.Z() >= nextFloor) continue;
           // docs/lanes/gfix.md (例題G 1): not one above its room's ceiling (in the space over it; stage 3 asks).
           if (!roomCeilingsRead) roomCeilingList = doc::roomCeilings(document), roomCeilingsRead = true;

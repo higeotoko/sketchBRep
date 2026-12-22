@@ -171,6 +171,19 @@ TEST_F(EnergyFix, TheFoundationsInsulationIsTheSameOnEverySheet) {
   const auto section = draw::makeView(m.document(), cut);
   ASSERT_TRUE(section) << section.error();
   EXPECT_TRUE(anyHas(section->calculationNotes, "基礎の断熱　押出法ポリスチレンフォーム 3種bA 50 mm（内張り）（2 個）"));
+  // docs/467 §5: a plain section draws it too, a band 50 mm thick on the inner face of either outer stem, and the 省エネ仕様の
+  // 表 has its row.
+  cut.insulation = false;
+  const auto plain = draw::makeView(m.document(), cut);
+  ASSERT_TRUE(plain) << plain.error();
+  EXPECT_EQ(plain->stemInsulationAt.size(), 2u);
+  int bands = 0;
+  for (const auto& i : plain->items)
+    if (i.pen == draw::Pen::Insulation && i.closed && i.points.size() == 4) {
+      ++bands;
+      EXPECT_NEAR(std::abs(i.points[1].X() - i.points[0].X()), 50.0, 1e-6);
+    }
+  EXPECT_EQ(bands, 2);
 }
 
 // 3. The 機器表 against the fans on the plans: the count and the rooms.

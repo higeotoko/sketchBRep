@@ -6128,7 +6128,7 @@ std::string readerWords(const Document& document, std::string s) {
   // The input keys said as what they are, the key itself kept after them where the AI's way is named (「AI では …」).
   static const std::vector<std::pair<std::string, std::string>> keys{
       {"lean_to_cm_m2", "下屋の必要壁量（cm/m²）"}, {"wd_n_m2", "柱の小径の Wd"}, {"wd_source", "Wd の出典"},
-      {"side_areas_m2", "側端部分の床面積"},      {"foundation_edge_footing", "基礎の端の布基礎"}};
+      {"side_areas_m2", "側端部分の床面積"},      {"lean_to_source", "下屋の必要壁量の出典"},      {"foundation_edge_footing", "基礎の端の布基礎"}};
   for (const auto& [key, said] : keys) {
     if (s.find(key) == std::string::npos) continue;
     std::string done;
@@ -8031,12 +8031,13 @@ draw::Table scheduleTableMade(const Document& document, int which) {
     std::map<std::pair<std::string, std::string>, std::pair<int, std::pair<std::string, std::string>>> parts;
     for (const Object& o : document.objects()) {
       const std::string kind = attribute(o, "kind");
-      if (kind != "wall" && kind != "slab" && kind != "roof" && kind != "ceiling") continue;  // docs/236
+      const bool stem = kind == "foundation_stem";  // docs/467 §5: 基礎断熱, as the 断熱仕様表 has it
+      if (!stem && kind != "wall" && kind != "slab" && kind != "roof" && kind != "ceiling") continue;  // docs/236
       const std::string text = insulationText(o);
       if (text.empty()) continue;
-      const std::string part = kind == "wall" ? "外皮：壁" : kind == "slab" ? "外皮：床" : kind == "ceiling" ? "外皮：天井" : "外皮：屋根";
+      const std::string part = stem ? "外皮：基礎" : kind == "wall" ? "外皮：壁" : kind == "slab" ? "外皮：床" : kind == "ceiling" ? "外皮：天井" : "外皮：屋根";
       std::string name = kind == "wall" ? attribute(o, "wall_type_name") : attribute(o, "type_name");
-      if (name.empty()) name = kind == "wall" ? "（仕様なし）" : o.name;
+      if (name.empty()) name = stem ? "基礎の立上り" : kind == "wall" ? "（仕様なし）" : o.name;
       const nlohmann::json j = nlohmann::json::parse(attribute(o, "insulation"), nullptr, false);
       auto& entry = parts[{part, name + "｜" + text}];
       ++entry.first;
@@ -8439,7 +8440,10 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                             side == "low" ? "下側（小さい座標）" : side == "high" ? "上側（大きい座標）" : side, num(s, "area_m2", 2), num(s, "required_m", 2),
                             num(s, "existing_m", 2), num(s, "ratio", 2), first ? num(row, "wall_ratio", 2) : "",
                             first ? state(row.value("status", std::string())) : "",
-                            first ? (row.value("basis", std::string()) + (reasons(row).empty() ? "" : "／" + reasons(row))) : ""});
+                            (first ? row.value("basis", std::string()) + (reasons(row).empty() ? "" : "／" + reasons(row)) : std::string()) +
+                                (s.value("upper_floor", std::string()) == "none" && s.contains("lw_basis")  // docs/467 §5
+                                     ? (first ? "／" : "") + s.value("lw_basis", std::string())
+                                     : std::string())});
           first = false;
         }
         if (first)
@@ -11581,8 +11585,14 @@ draw::Table interiorMaterialTable(const Document& document) {
   t.headers = {"室名", "階", "部位", "仕上げ", "ホルムアルデヒドの区分", "表示", "令20条の7", "資料"};
   const auto given = Modeler::interiorMaterialsOf(document);
   int missing = 0, forbidden = 0, limited = 0;
+  // docs/467 §5: a hall or a toilet on a 居室's way to the exhaust is read as 居室 in the whole of this 節 (令第20条の7
+  // 第1項第一号's 括弧書き), so its interior too, as the volume ventilated counts it.
+  const std::map<ObjectId, VentilationRoute> routes = ventilationRoutes(document);
+  std::string bare;
   for (const RoomRow& r : roomSchedule(document).rows) {
-    if (r.daylightKind == "none") continue;
+    const bool route = routes.count(r.id) > 0;
+    if (r.daylightKind == "none" && !route) continue;
+    if (r.floor.empty() && r.wall.empty() && r.ceiling.empty()) bare += (bare.empty() ? "" : "・") + r.name;
     // Lane hlast (例題H の 3 回目の比べ 申7): the fittings' inner side too (令第20条の7 counts it in the interior).
     const std::pair<const char*, const std::string*> parts[] = {{"床", &r.floor}, {"壁", &r.wall}, {"天井", &r.ceiling}, {"建具", &r.fittings}};
     for (const auto& [part, finish] : parts) {
@@ -11605,17 +11615,21 @@ draw::Table interiorMaterialTable(const Document& document) {
         cls = "規制対象外";
         rule = "制限なし";
       }
-      t.rows.push_back({r.name, r.level, part, *finish, cls, m ? m->mark : "", rule, m ? m->source : ""});
+      t.rows.push_back({r.name + (route ? "（経路）" : ""), r.level, part, *finish, cls, m ? m->mark : "", rule, m ? m->source : ""});
     }
   }
   if (t.rows.empty()) return t;
   t.notes = {"居室（居室でないと入れた室を除く）の床・壁・天井の仕上げと、材料ごとに入れたホルムアルデヒドの区分です。",
              "根拠：建築基準法施行令 第20条の7（e-Gov で 2026-11-26 に確認）。建具の室内側も内装に含まれる（行「建具」）。"};
+  if (!routes.empty())
+    t.notes.push_back("（経路）：居室ではないが、居室から排気までの換気経路に入り、令第20条の7 第1項第一号の括弧書き（常時開放された開口部を"
+                      "通じて居室と相互に通気が確保される廊下その他の部分）により居室に含める室。必要換気量の計算の（経路）と同じ室です。");
+  if (!bare.empty()) t.notes.push_back("仕上げが未入力の室：" + bare + "。");
   {
     // Lane hlast: the rooms whose fittings' material is not given (室のプロパティの「建具」、AI は set_room_finish の fittings).
     std::string without;
     for (const RoomRow& r : roomSchedule(document).rows)
-      if (r.daylightKind != "none" && r.fittings.empty() && (!r.floor.empty() || !r.wall.empty() || !r.ceiling.empty()))
+      if ((r.daylightKind != "none" || routes.count(r.id)) && r.fittings.empty() && (!r.floor.empty() || !r.wall.empty() || !r.ceiling.empty()))
         without += (without.empty() ? "" : "・") + r.name;
     if (!without.empty()) t.notes.push_back("建具の室内側の材料が未入力の室：" + without + "。");
   }
@@ -11647,13 +11661,15 @@ draw::Table interiorAreaTable(const Document& document) {
   for (const RoomRow& r : rooms)
     if (!r.fanUnit.empty() && r.innerKnown && r.ceilingHeight > 0)
       unitVolume[r.fanUnit] += r.innerArea / 1e6 * r.ceilingHeight / 1000.0;
+  const std::map<ObjectId, VentilationRoute> routes = ventilationRoutes(document);  // docs/467 §5, as in the 使用建築材料表
   int over = 0, open = 0;
   for (const RoomRow& r : rooms) {
-    if (r.daylightKind == "none") continue;
+    const auto route = routes.find(r.id);
+    if (r.daylightKind == "none" && route == routes.end()) continue;
     const std::string f = classOf(r.floor), w = classOf(r.wall), c = classOf(r.ceiling);
     const auto limited = [](const std::string& k) { return k == "second" || k == "third"; };
     if (!limited(f) && !limited(w) && !limited(c)) continue;
-    const bool dwelling = r.daylightKind == "dwelling";
+    const bool dwelling = r.daylightKind == "dwelling" || (route != routes.end() && route->second.dwelling);
     char a[32], nText[32], s2Text[32], s3Text[32], sum[32];
     if (!r.innerKnown || !(r.ceilingHeight > 0)) {
       ++open;

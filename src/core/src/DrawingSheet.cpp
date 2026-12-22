@@ -76,6 +76,7 @@ std::string paperWords(std::string s) {
   if (s.find('_') == std::string::npos && s.find("docs/") == std::string::npos) return s;
   static const std::vector<std::pair<std::string, std::string>> words = {
       {"side_areas_m2", "側端部分の床面積"},
+      {"lean_to_source", "下屋の必要壁量の出典"},
       {"set_wall_calculation", "壁量の計算の入力"},
       {"set_site_fences", "塀の入力"},
       {"place_device", "平面図に置いた機器"},
@@ -3344,8 +3345,17 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     std::vector<Item> wordsAndCuts;
     if (!found)
       for (const Item& i : items)
-        if (i.kind == Item::Kind::Text || i.kind == Item::Kind::Fill || i.kind == Item::Kind::Arc || (i.pen == Pen::Cut && memberRule))
+        if (i.kind == Item::Kind::Text || i.kind == Item::Kind::Fill || i.kind == Item::Kind::Arc || (i.pen == Pen::Cut && memberRule) ||
+            (memberRule && i.kind == Item::Kind::Polyline && i.closed && i.points.size() >= 12))  // docs/467 §5: a ring drawn as a polygon
           wordsAndCuts.push_back(i);
+    // docs/467 §5 (例題H A-74: 「G01 240」 over a 1階の柱's ×): the columns' marks cannot stop at the words either.
+    if (!found && memberRule)
+      for (const auto& [lo, hi] : view.markBoxes) {
+        Item mark;
+        mark.kind = Item::Kind::Fill;
+        mark.points = {lo, gp_Pnt2d(hi.X(), lo.Y()), hi, gp_Pnt2d(lo.X(), hi.Y())};
+        wordsAndCuts.push_back(std::move(mark));
+      }
     // Lane drawmarks (M-8, MK-2): no place beside the member lets the leader keep off the others' lines: the words are
     // written on the member itself, with no leader (as a 軸組図 writes "B03" on its beam) - lane drawlabels: inside it.
     bool onMember = false;

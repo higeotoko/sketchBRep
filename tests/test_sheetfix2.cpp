@@ -10,6 +10,7 @@
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetNotes.h"
 #include "sbr/draw/Drawing.h"
 
 using namespace sbr;
@@ -188,4 +189,65 @@ TEST_F(SheetFix2, TheAirsArrowMovedOffANameStaysInItsRoom) {
     }
   }
   EXPECT_GE(arrows, 1);
+}
+
+// The meters and the stop valve stand on the ground, under the lowest floor: the services plan of that storey has them.
+TEST_F(SheetFix2, TheServicesPlanShowsWhatStandsOnTheGround) {
+  ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", 600}}, {{"name", "2FL"}, {"elevation", 3600}}}}});
+  ok("create_wall", {{"points", {{0, 0}, {6000, 0}, {6000, 5000}, {0, 5000}, {0, 0}}}, {"thickness", 120}, {"height", 6000}, {"base", 600}});
+  for (const char* kind : {"water_meter", "stop_valve", "gas_meter"})
+    ok("place_device", {{"kind", kind}, {"position", {kind[0] == 'w' ? 7600 : kind[0] == 's' ? 7000 : 8200, -800, 0}}});
+  const auto shown = [&](double cut) {
+    draw::ViewSpec plan = draw::planView(cut);
+    plan.depth = 1500;
+    plan.mep = true;
+    const auto view = draw::makeView(m.document(), plan);
+    EXPECT_TRUE(view) << view.error();
+    int n = 0;
+    for (const std::string& s : view->symbols)
+      for (const char* kind : {"device:water_meter", "device:stop_valve", "device:gas_meter"}) n += s.rfind(kind, 0) == 0;
+    return n;
+  };
+  EXPECT_EQ(shown(2100), 3);  // 1FL + 1500
+  EXPECT_EQ(shown(5100), 0);  // 2FL + 1500
+}
+
+// A beam's words go on the beam beside the column's × that stands at its middle, not over it.
+TEST_F(SheetFix2, AMembersWordsKeepOffTheColumnsMark) {
+  draw::View view;
+  view.minU = 0, view.maxU = 3640, view.minV = 0, view.maxV = 400;
+  const auto beam = [&](double y) {
+    draw::Item outline;
+    outline.kind = draw::Item::Kind::Polyline;
+    outline.closed = true;
+    outline.points = {{0, y}, {3640, y}, {3640, y + 120}, {0, y + 120}};
+    view.items.push_back(outline);
+    return outline.points;
+  };
+  // beams side by side, so no leader gets out to a clear place
+  for (int k = 0; k < 3; ++k) {
+    const auto body = beam(k * 140.0);
+    view.members.push_back({gp_Pnt2d(1820, k * 140.0 + 60), "G0" + std::to_string(k + 1) + " 240", body});
+  }
+  const auto words = [&] {  // G02's words, from the left end of the lowest beam
+    draw::SheetSpec spec;
+    spec.scale = 50;
+    const auto sheet = draw::layoutSheet(view, spec);
+    EXPECT_TRUE(sheet) << sheet.error();
+    gp_Pnt2d origin(1e300, 1e300), at;
+    int found = 0;
+    for (const auto& i : sheet->items) {
+      if (i.pen == draw::Pen::Visible && i.kind != draw::Item::Kind::Text)  // the beams (their lines stop at the words)
+        for (const gp_Pnt2d& p : i.points) origin = gp_Pnt2d(std::min(origin.X(), p.X()), std::min(origin.Y(), p.Y()));
+      if (i.kind == draw::Item::Kind::Text && i.text == "G02 240") at = i.points[0], ++found;
+    }
+    EXPECT_EQ(found, 1);
+    return gp_Pnt2d(at.X() - origin.X(), at.Y() - origin.Y());
+  };
+  // The mark put where the words went without it: they go elsewhere.
+  const gp_Pnt2d before = words();
+  view.markBoxes.push_back({gp_Pnt2d(before.X() + 100, before.Y() + 10), gp_Pnt2d(before.X() + 220, before.Y() + 110)});
+  const gp_Pnt2d after = words();
+  EXPECT_TRUE(after.X() > before.X() + 220 || after.X() + 400 < before.X() + 100 || after.Y() > before.Y() + 110 || after.Y() + 125 < before.Y() + 10)
+      << before.X() << ", " << before.Y() << " -> " << after.X() << ", " << after.Y();
 }

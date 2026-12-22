@@ -733,6 +733,14 @@ std::vector<MepReviewRow> mepReview(const Document& document) {
   return out;
 }
 
+double mepPlanLowest(const Document& document, double cutZ, double depth) {
+  const double seen = cutZ - (depth > 0 ? depth : 1500.0);
+  bool below = false, any = false;
+  for (const FloorLevel& l : document.settings().levels)
+    if (isFloorLevelName(l.name)) any = true, below |= l.elevation < seen - 100.0;
+  return any && !below ? -1e9 : seen;
+}
+
 bool hasMepInput(const Document& document) {
   if (!plumbingOf(document).empty()) return true;
   if (const SiteDrainage site = siteDrainageOf(document); site.disposal == "septic" || !site.septicTanks.empty()) return true;

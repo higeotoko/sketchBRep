@@ -176,6 +176,9 @@ std::vector<MepReviewRow> mepReview(const Document& document);
 
 // Whether the model has anything of the services drawings (a fixture, a services point, anything given).
 bool hasMepInput(const Document& document);
+// The height a services plan cut at cutZ looks down to (docs/467 §5): on the lowest storey to the ground and under it, where the
+// water and gas meters, the stop valve and an outdoor water heater stand; else the depth the plan sees.
+double mepPlanLowest(const Document& document, double cutZ, double depth);
 
 // For the AI: everything above as JSON.
 std::string plumbingInfoJson(const Document& document);

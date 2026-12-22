@@ -816,7 +816,7 @@ def build(path: str) -> list[dict]:
         # レーン gridframe：熊本は表計算ツール（日本住宅・木材技術センター ver1.3、添付2）の「階の床面積に乗ずる数値」
         # 1階 35・2階 23 を使う。その値を直に入れる（lw_cm_m2 と出典 lw_source）。Σw の逆算は止めた。
         # 1 階の北の側端（2 階が載らない）は熊本 0-11 の平屋扱いの係数 17 を lean_to_cm_m2 に。
-        {"id": "1", "name": "1階", "area_m2": area_m2(L_MM), "lw_cm_m2": 35, "lw_source": LW_SOURCE, "lean_to_cm_m2": 17,
+        {"id": "1", "name": "1階", "area_m2": area_m2(L_MM), "lw_cm_m2": 35, "lw_source": LW_SOURCE, "lean_to_cm_m2": 17, "lean_to_source": K + " 0-11",
         # 見付面積は、このモデルの見付面積算定図の区画の和（熊本 0-10 表2 は 49.78・39.76、2 階 17.51・17.51 で、軒の出の違いだけ小さい）。
          "wind_x_m2": 52.35, "wind_y_m2": 41.47,
          "walls_complete": True, "plan": {"x": [0, W], "y": [0, YN]}, "side_areas_m2": "$frame.first_floor.side_areas_m2",

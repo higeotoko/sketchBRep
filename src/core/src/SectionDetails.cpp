@@ -1002,7 +1002,13 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     const std::string insulated = foundationInsulationText(document);  // lane energyfix: 基礎断熱
     if (!insulated.empty()) t.rows.push_back({"", "基礎断熱（立上り）", "", insulated});
     if (baseTop) callout(core, *baseTop - 150.0, foundationWords(document));  // lane structdraw (C-5): with its sizes
-    if (baseTop && !insulated.empty()) callout(core, *baseTop - 300.0, "基礎断熱：" + insulated);
+    if (baseTop && !insulated.empty()) {  // docs/467 §5: to the insulation drawn, not to the concrete
+      const gp_Pnt2d* band = nullptr;
+      for (const gp_Pnt2d& p : view.stemInsulationAt)
+        if (!band || std::abs(p.X() - core) < std::abs(band->X() - core)) band = &p;
+      if (band) view.members.push_back({*band, "基礎断熱：" + insulated});
+      else callout(core, *baseTop - 300.0, "基礎断熱：" + insulated);
+    }
   }
   // Lane sectab (例題H の 2 回目の比べ 見2): the wall named as a reader finds it (its side, by the true north when given), not
   // by the app's own name for it (「Wall 27」) or its id; a name the person gave is kept.

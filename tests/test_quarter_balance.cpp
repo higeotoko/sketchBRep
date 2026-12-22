@@ -120,6 +120,10 @@ TEST_F(QuarterBalance, LeanToSidePartsTakeTheSingleStoreyValue) {
   EXPECT_DOUBLE_EQ(y["strips"][1]["lw_cm_m2"].get<double>(), 11.0);
   EXPECT_NEAR(y["strips"][1]["required_m"].get<double>(), y["strips"][1]["area_m2"].get<double>() * 0.11, 1e-9);
   EXPECT_NE(y["strips"][1]["lw_basis"].get<std::string>().find("平屋"), std::string::npos);
+  EXPECT_NE(y["strips"][1]["lw_basis"].get<std::string>().find("出典：未入力"), std::string::npos);  // docs/467 §5
+  in["floors"][0]["lean_to_source"] = "確認用の早見表";
+  y = row(in, "1", "Y");
+  EXPECT_NE(y["strips"][1]["lw_basis"].get<std::string>().find("出典：確認用の早見表"), std::string::npos);
   EXPECT_NEAR(y["strips"][0]["lw_cm_m2"].get<double>(), lw, 1e-9);
 }
 

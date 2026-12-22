@@ -357,7 +357,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
   double nextFloor = cutZ + 3000.0;
   for (const FloorLevel& l : document.settings().levels)
     if (isFloorLevelName(l.name) && l.elevation > cutZ + 1.0) nextFloor = std::min(nextFloor, l.elevation);
-  const double lowest = cutZ - (spec.depth > 0 ? spec.depth : 1500.0);
+  const double lowest = mepPlanLowest(document, cutZ, spec.depth);
   const gp_Pnt o = spec.frame.Location();
   const gp_Dir xd = spec.frame.XDirection(), yd = spec.frame.YDirection();
   const auto uv = [&](const gp_Pnt& p) {
@@ -382,7 +382,9 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
       const double pad = 0.4 * unit;
       wordBoxes.push_back({gp_Pnt2d(x0 - pad, y0 - pad), gp_Pnt2d(x0 + w + pad, y0 + h + pad)});
     }
+    std::vector<gp_Pnt2d> deviceAt;  // docs/467 §5: every services symbol of this storey, with letters or not
     for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
+      if (!mepSystemOf(d.kind).empty() && d.position.Z() >= lowest && d.position.Z() < nextFloor) deviceAt.push_back(uv(d.position));
       if (!isMepDeviceKind(d.kind) || d.position.Z() < lowest || d.position.Z() >= nextFloor) continue;
       const auto [hw, hh] = draw::mepSymbolClear(d.kind);
       if (hw <= 0) continue;
@@ -554,7 +556,8 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
             const double r = 1.2 * unit;
             return pa.X() > box.first.X() - r && pa.X() < box.second.X() + r && pa.Y() > box.first.Y() - r && pa.Y() < box.second.Y() + r;
           });
-          if (onSymbol) continue;
+          const bool onDevice = std::any_of(deviceAt.begin(), deviceAt.end(), [&](const gp_Pnt2d& c) { return c.Distance(pa) < 2.5 * unit; });
+          if (onSymbol || onDevice) continue;
           if ((aIn || bIn || (std::min(a.Z(), b.Z()) < lowest && std::max(a.Z(), b.Z()) >= nextFloor)) && !riser) {
             for (draw::Item& i2 : draw::mepSymbol("mep_mark:drain", pa, unit * 1.2)) {
               i2.rgb = style.rgb;
