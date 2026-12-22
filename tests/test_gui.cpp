@@ -10681,9 +10681,12 @@ void GuiPhase1::rightClickMenuFollowsTheSelection() {
     if (a->text() == QStringLiteral("マテリアル")) materials = a->menu();
   }
   QVERIFY(materials);
-  for (QAction* a : materials->actions()) {
-    if (a->text() == QStringLiteral("赤")) a->trigger();
-  }
+  // Found first, triggered after: a change of material rebuilds menus (see groupEditModeAndLooseFaceDelete).
+  QAction* paint = nullptr;
+  for (QAction* a : materials->actions())
+    if (!paint && a->text() == QStringLiteral("赤")) paint = a;
+  QVERIFY(paint);
+  paint->trigger();
   QCOMPARE(m.document().find(box)->material, *red);
   delete menu;
 }
