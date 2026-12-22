@@ -54,6 +54,7 @@ MunicipalValue valueOf(const std::string& key, const json& v) {
   for (const auto& n : v.value("needs", json::array()))
     if (n.is_string()) out.needs.push_back(n.get<std::string>());
   out.note = str(v, "note");
+  out.heavySnow = str(v, "heavy");
   if (!str(v, "source").empty()) out.sourceKey = str(v, "source");
   return out;
 }
@@ -67,6 +68,14 @@ std::string number(double v, int places) {
     if (s.back() == '.') s.pop_back();
   }
   return s;
+}
+
+// Whether a 垂直積雪量 of `depth` metres (none: not decided) is in a 多雪区域, by what the 特定行政庁 says of it.
+std::optional<bool> heavySnowAt(const std::string& rule, const std::optional<double>& depth) {
+  if (rule == "none") return false;
+  if (rule == "all") return true;
+  if (rule == "1m" && depth) return *depth >= 1.0 - 1e-9;
+  return std::nullopt;
 }
 
 std::string valueWords(const std::string& key, double v) {
@@ -145,12 +154,29 @@ std::optional<double> regionDataValue(const Document& document, const std::strin
   return std::nullopt;
 }
 
+// Lane region2 (2 本目): what the person picked and confirmed holds for the municipality it was said of only (「ほかの区域」 is
+// an area of many towns; a value of 横浜市 is not one of 札幌市): for another one it is kept, not used.
+json formersFor(const json& rv, const Municipality* m) {
+  const std::string place = str(rv, "formers_of");
+  if (!m || (!place.empty() && place != m->code)) return json::object();
+  return rv.value("formers", json::object());
+}
+json confirmedFor(const json& rv, const Municipality* m) {
+  json out = json::object();
+  if (!m) return out;
+  const json all = rv.value("confirmed", json::object());
+  for (const auto& [key, k] : all.items())
+    if (k.is_object() && str(k, "where") == m->prefecture + m->name) out[key] = k;
+  return out;
+}
+
 std::vector<RegionCandidate> candidatesFor(const Document& document, const json& rv, const Municipality* m) {
   std::vector<RegionCandidate> out;
-  const json formers = rv.value("formers", json::object()), confirmed = rv.value("confirmed", json::object());
+  const json formers = formersFor(rv, m), confirmed = confirmedFor(rv, m);
   for (const auto& [key, label] : regionValueKeys()) {
     RegionCandidate c;
     bool noneRule = false;
+    std::string heavyRule;
     c.key = key;
     c.label = label;
     c.unit = key == "seismic_z" ? "" : key == "wind_v0" ? "m/s" : key == "energy_zone" ? "地域" : key == "snow" ? "m" : "mm";
@@ -174,6 +200,7 @@ std::vector<RegionCandidate> candidatesFor(const Document& document, const json&
       c.needs = v.needs;
       c.verified = v.unverified.empty() && (ms.verification == "primary" || ms.verification == "copy_checked");
       const std::string where = m->prefecture + m->name;
+      heavyRule = v.heavySnow;
       if (!v.unverified.empty()) {
         c.state = "未確認";
         c.text = where + "の" + label + "は未確認：" + v.unverified + "。判定に使わない";
@@ -192,21 +219,25 @@ std::vector<RegionCandidate> candidatesFor(const Document& document, const json&
         const auto part = std::find_if(v.parts.begin(), v.parts.end(), [&](const auto& p) { return p.first == c.former; });
         std::string list;
         for (const auto& p : v.parts) list += (list.empty() ? "" : "・") + p.first + " " + valueWords(key, p.second);
+        const bool areas = key == "snow";  // the 細則's own areas, named as it names them (「旧七山村」「ほかの区域」)
         if (part == v.parts.end()) {
           c.former.clear();
-          c.state = "旧市町村が要る";
-          c.text = where + "の" + label + "は旧市町村で分かれる（" + ms.namesAsOf + "の区域：" + list + "）。敷地の旧市町村を選ぶまで未判定";
+          c.state = areas ? "区域が要る" : "旧市町村が要る";
+          c.text = areas ? where + "の" + label + "は区域で分かれる（" + list + "。" + ms.source.citation + "）。敷地の区域を選ぶまで未判定"
+                         : where + "の" + label + "は旧市町村で分かれる（" + ms.namesAsOf + "の区域：" + list + "）。敷地の旧市町村を選ぶまで未判定";
         } else {
           c.value = part->second;
           c.state = "候補";
           c.confirmable = true;
-          c.text = "候補 " + valueWords(key, part->second) + "（" + where + "のうち旧" + c.former + "、" + ms.source.citation + "）";
+          c.text = "候補 " + valueWords(key, part->second) + "（" + where + "のうち" + (areas ? "" : "旧") + c.former + "、" + ms.source.citation + "）";
+          if (!v.note.empty()) c.text += "。" + v.note;
         }
       } else if (v.value) {
         c.value = v.value;
         c.state = "候補";
         c.confirmable = true;
         c.text = "候補 " + valueWords(key, *v.value) + "（" + where + "、" + ms.source.citation + "）";
+        if (!v.note.empty()) c.text += "。" + v.note;
       } else {
         c.state = "データ無し";
         c.text = where + "の" + label + "は、表にまだ無い（未確認）";
@@ -227,6 +258,14 @@ std::vector<RegionCandidate> candidatesFor(const Document& document, const json&
     }
     if (c.regionData && c.value && std::abs(*c.regionData - *c.value) > 1e-9)
       c.text += "。地域のデータ（" + valueWords(key, *c.regionData) + "）と違う：確かめる";
+    if (key == "snow" && !heavyRule.empty()) {
+      c.heavySnow = heavySnowAt(heavyRule, c.confirmed ? c.confirmed : c.value);
+      c.text += heavyRule == "none"   ? "。多雪区域の指定は無い"
+                : heavyRule == "all" ? "。多雪区域"
+                : !c.heavySnow       ? "。1 m 以上になる時は多雪区域"
+                : *c.heavySnow       ? "。多雪区域（垂直積雪量 1 m 以上）"
+                                     : "。多雪区域（1 m 以上）にはあたらない";
+    }
     out.push_back(std::move(c));
   }
   return out;
@@ -286,6 +325,7 @@ const Municipality* municipalityOfAddress(const std::string& address) {
   bool tie = false;
   for (const Municipality& m : municipalities()) {
     if (!prefecture.empty() && m.prefecture != prefecture) continue;
+    if (m.code >= "01695" && m.code <= "01700" && m.name == "泊村") continue;  // 古宇郡泊村, not 国後郡's (北方領土)
     if (m.name.empty() || rest.rfind(m.name, 0) != 0) continue;
     if (!best || m.name.size() > best->name.size()) {
       best = &m;
@@ -322,13 +362,16 @@ SiteRegionValues siteRegionValues(const Document& document) {
 }
 
 std::optional<double> confirmedRegionValue(const Document& document, const std::string& key, std::string* basis) {
-  const json confirmed = regionValuesJson(document).value("confirmed", json::object());
-  if (!confirmed.contains(key) || !confirmed.at(key).is_object()) return std::nullopt;
+  const json rv = regionValuesJson(document);
+  if (!rv.contains("confirmed")) return std::nullopt;
+  std::string how;
+  const json confirmed = confirmedFor(rv, siteMunicipality(document, rv, &how));
+  if (!confirmed.contains(key)) return std::nullopt;
   const json& k = confirmed.at(key);
   if (!k.contains("value") || !k.at("value").is_number()) return std::nullopt;
   if (basis) {
     std::string where = str(k, "where");
-    if (!str(k, "former").empty()) where += "（旧" + str(k, "former") + "）";
+    if (!str(k, "former").empty()) where += std::string(key == "snow" ? "（" : "（旧") + str(k, "former") + "）";
     *basis = where + "　" + str(k, "source") + "（候補を確定した値）";
   }
   return k.at("value").get<double>();
@@ -351,7 +394,7 @@ RegionValuesResult editRegionValues(const Document& document, const RegionValues
   }
   std::string how;
   const Municipality* m = siteMunicipality(document, rv, &how);
-  json formers = rv.value("formers", json::object());
+  json formers = formersFor(rv, m);
   for (const auto& [key, former] : edit.formers) {
     if (!known.count(key)) {
       out.error = "地域の値に " + key + " はありません";
@@ -366,13 +409,19 @@ RegionValuesResult editRegionValues(const Document& document, const RegionValues
       if (const auto at = m->values.find(key); at != m->values.end())
         ok = std::any_of(at->second.parts.begin(), at->second.parts.end(), [&](const auto& p) { return p.first == former; });
     if (!ok) {
-      out.error = std::string("旧市町村「") + former + "」は、この市区町村の" + key + "の区域にありません";
+      out.error = std::string("「") + former + "」は、この市区町村の" + key + "の区域（parts）にありません";
       return out;
     }
     formers[key] = former;
   }
-  if (formers.empty()) rv.erase("formers");
-  else rv["formers"] = formers;
+  if (!edit.formers.empty()) {
+    rv.erase("formers");
+    rv.erase("formers_of");
+    if (!formers.empty()) {
+      rv["formers"] = formers;
+      rv["formers_of"] = m->code;
+    }
+  }
   json confirmed = rv.value("confirmed", json::object());
   for (const std::string& key : edit.clear) confirmed.erase(key);
   if (confirmed.empty()) rv.erase("confirmed");

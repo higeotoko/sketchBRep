@@ -129,14 +129,16 @@ TEST_F(Region1, ASnowValueByDistrictAndHeightStaysUndecided) {
   EXPECT_DOUBLE_EQ(item(ok("site_region"), "snow").value("value", 0.0), 0.20);
 }
 
-// An unverified row (北海道 town whose 郡 was not read from a primary source) is never a candidate and never confirmed.
+// An unverified row (a village of the 北方領土, whose 郡 no list read here gives) is never a candidate and never confirmed.
+// (Lane region2: 当別町 and 北海道's other towns, unverified here before, have their values now: test_region2b.cpp.)
 TEST_F(Region1, AnUnverifiedRowIsNeverUsed) {
-  site("北海道石狩郡当別町架空1番");
+  site("北海道色丹郡色丹村架空1番");
   const json r = ok("site_region");
-  EXPECT_EQ(r["municipality"].value("code", std::string()), "01303");
-  const json z = item(r, "seismic_z");
+  EXPECT_EQ(r["municipality"].value("code", std::string()), "01695");
+  const json z = item(r, "wind_v0");
   EXPECT_EQ(z.value("state", std::string()), "未確認") << z.dump();
   EXPECT_FALSE(z.value("verified", true));
-  EXPECT_FALSE(run("set_site_region", {{"accept", {"seismic_z"}}}).value("ok", true));
-  EXPECT_DOUBLE_EQ(item(r, "energy_zone").value("value", 0.0), 2);  // the 省エネ table names the town itself
+  EXPECT_FALSE(run("set_site_region", {{"accept", {"wind_v0"}}}).value("ok", true));
+  ok("set_site_region", {{"accept", "all"}});  // everything confirmable: not this one
+  EXPECT_DOUBLE_EQ(doc::siteWind(m.document()).v0, 0.0);
 }

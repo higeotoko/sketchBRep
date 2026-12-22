@@ -31,6 +31,9 @@ struct MunicipalValue {
   bool none = false;                                    // the 特定行政庁 has no such rule (read: 定め無し)
   std::vector<std::string> needs;                       // what the person gives first (区域, 敷地の標高): 未判定
   std::string note, sourceKey;
+  // Lane region2 (2 本目): 多雪区域 as the 特定行政庁 says it (snow only): "none" (it designates none), "1m" (where the
+  // 垂直積雪量 is 1 m or more), "all" (the whole municipality); "" not read.
+  std::string heavySnow;
 };
 struct Municipality {
   std::string code, prefecture, name;
@@ -54,7 +57,7 @@ const std::vector<std::pair<std::string, std::string>>& regionValueKeys();
 // One region value of the site, as the person reads it.
 struct RegionCandidate {
   std::string key, label, unit;
-  // 候補 / 確定 / 入力 / 入力と候補が違う / 旧市町村が要る / 入力が要る / 未確認 / 定め無し / データ無し
+  // 候補 / 確定 / 入力 / 入力と候補が違う / 旧市町村が要る / 区域が要る (snow by area) / 入力が要る / 未確認 / 定め無し / データ無し
   std::string state;
   std::optional<double> value;      // the candidate (the chosen part's when divided)
   std::optional<double> confirmed;  // confirmed by the person
@@ -65,6 +68,7 @@ struct RegionCandidate {
   std::vector<std::string> needs;
   std::string text, source, url, verification, note;
   bool verified = false, confirmable = false;
+  std::optional<bool> heavySnow;  // the site is in a 多雪区域 (snow; none: not read, or the value not decided yet)
 };
 struct SiteRegionValues {
   const Municipality* municipality = nullptr;
@@ -72,7 +76,8 @@ struct SiteRegionValues {
   std::vector<RegionCandidate> items;
 };
 SiteRegionValues siteRegionValues(const Document& document);
-// The value the person confirmed for a key (what is used where the region data has none), with its words.
+// The value the person confirmed for a key (what is used where the region data has none), with its words. Only while the
+// site is in the municipality it was confirmed for (lane region2: the address changed later does not carry it along).
 std::optional<double> confirmedRegionValue(const Document& document, const std::string& key, std::string* basis = nullptr);
 // The project outline's region_values after the person's word: `municipality` ("" keeps, "auto" from the address again),
 // `formers` (key -> the former municipality; "" clears), `accept` (keys, or {"all"}: every confirmable one), `clear` (keys

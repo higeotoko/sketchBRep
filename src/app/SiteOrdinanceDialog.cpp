@@ -239,7 +239,7 @@ void MainWindow::showSiteOrdinanceDialog(const QString& part) {
   }
   auto* acceptAll = new QPushButton(tr("候補を確定する（確定できる物を全部）"), candGroup);
   acceptAll->setObjectName(QStringLiteral("siteRegionValuesAccept"));
-  acceptAll->setToolTip(tr("手で入れた値（省エネの地域の区分・凍結深度）はそのまま。未確認・旧市町村が要る・入力が要る物は確定しません。Ctrl+Z 1 回で戻せます"));
+  acceptAll->setToolTip(tr("手で入れた値（省エネの地域の区分・凍結深度）はそのまま。未確認・旧市町村や区域が要る・入力が要る物は確定しません。Ctrl+Z 1 回で戻せます"));
   candForm->addRow(acceptAll);
   layout->addWidget(candGroup);
 
@@ -321,12 +321,13 @@ void MainWindow::showSiteOrdinanceDialog(const QString& part) {
       row.text->setText(q("【" + c.state + "】" + c.text + (c.source.empty() ? std::string() : "\n出典：" + c.source) +
                           (c.verification.empty() ? std::string() : "\n確かめ方：" + c.verification)));
       row.former->clear();
-      row.former->addItem(tr("旧市町村を選ぶ"), QString());
+      row.former->addItem(row.key == "snow" ? tr("敷地の区域を選ぶ") : tr("旧市町村を選ぶ"), QString());
       for (const auto& [former, value] : c.parts) row.former->addItem(q(former), q(former));
       const int at = row.former->findData(q(c.former));
       row.former->setCurrentIndex(at < 0 ? 0 : at);
       row.former->setVisible(!c.parts.empty());
-      any = any || c.confirmable && c.state != "確定";
+      // (a value already in, by hand or by this button, is nothing left to confirm: lane region2)
+      any = any || (c.confirmable && (c.state == "候補" || c.state == "定め無し"));
     }
     acceptAll->setEnabled(any);
     loading = false;

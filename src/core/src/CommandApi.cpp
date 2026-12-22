@@ -1707,7 +1707,8 @@ json regionValuesJson(const doc::Document& document) {
     out.push_back({{"key", c.key}, {"label", c.label}, {"unit", c.unit}, {"state", c.state}, {"value", opt(c.value)},
                    {"confirmed", opt(c.confirmed)}, {"given", opt(c.given)}, {"region_data", opt(c.regionData)},
                    {"former", c.former}, {"parts", parts}, {"needs", c.needs}, {"text", c.text}, {"source", c.source},
-                   {"url", c.url}, {"verification", c.verification}, {"verified", c.verified}, {"confirmable", c.confirmable}});
+                   {"url", c.url}, {"verification", c.verification}, {"verified", c.verified}, {"confirmable", c.confirmable},
+                   {"heavy_snow", c.heavySnow ? json(*c.heavySnow) : json(nullptr)}});
   }
   return out;
 }
@@ -7364,10 +7365,11 @@ const std::vector<CommandDef>& commands() {
        "'choices' (the regions there is data for). set_site_region chooses. Lane region1: 'municipality' (code, prefecture, "
        "name, how: 選択 / 地名地番から / 地域のデータ…) and 'candidates': the site's region values from the national table, "
        "each {key (seismic_z, wind_v0, energy_zone, snow m, frost mm), label, state (候補 / 確定 / 入力 / 入力と候補が違う / "
-       "旧市町村が要る / 入力が要る / 未確認 / 定め無し / データ無し), value (the candidate; null while undecided), confirmed, "
+       "旧市町村が要る / 区域が要る / 入力が要る / 未確認 / 定め無し / データ無し), value (the candidate; null while undecided), confirmed, "
        "given (typed by hand: it wins), region_data, former, parts [{former, value}] (a municipality the notice divides by "
        "its former municipalities, the names as of the notice), needs, text, source, url, verification, verified, "
-       "confirmable}. A candidate is used only once confirmed; 未確認 rows never. Read only.",
+       "confirmable, heavy_snow (snow: in a 多雪区域 or not; null: not read or not decided)}. A candidate is used only once "
+       "confirmed, and only while the site is in that municipality; 未確認 rows never. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return siteRegionJson(m.document()); }},
       {"set_site_region",
