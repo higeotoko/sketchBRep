@@ -99,3 +99,22 @@ TEST_F(Beams3, AMissingModulusNamesTheRoleItIsToBeGivenFor) {
       named = named || b.at("worst_span").at("deflection").get<std::string>().find("「床梁」") != std::string::npos;
   EXPECT_TRUE(named) << result.at("beams")[0].dump().substr(0, 800);
 }
+
+// docs/467 §7: the 下屋's top cells went to the upper storey's 桁 on the wall it leans on; and of a 桁 with two loads without
+// a value (its roof's and the ceiling's) only the last found was named.
+TEST_F(Beams3, ALeanToRoofIsNotOnTheUpperStoreysEaveAndEveryMissingLoadIsNamed) {
+  const json roof = ok("create_roof", {{"outline", json::array({{0, 0}, {6000, 0}, {6000, 2000}, {0, 2000}})}, {"kind", "shed"}, {"height", 3000},
+                                       {"slope", 4}, {"overhang", 0}, {"thickness", 100}});
+  const auto low = member("eave_beam", {0, 0, 3000}, {6000, 0, 3000}, 120, 240);
+  const auto high = member("eave_beam", {0, 1900, 5700}, {6000, 1900, 5700}, 120, 240);
+  for (double x : {0.0, 3000.0, 6000.0}) {
+    member("column", {x, 0, 0}, {x, 0, 2760}, 105);
+    member("column", {x, 1900, 0}, {x, 1900, 5460}, 105);
+  }
+  const json result = json::parse(allBeamChecks(m.document()));
+  const json l = of(result, low), h = of(result, high);
+  ASSERT_TRUE(l.is_object() && h.is_object()) << result.dump().substr(0, 600);
+  EXPECT_EQ(h.dump().find("屋根「"), std::string::npos) << h.dump().substr(0, 900);
+  EXPECT_NE(l.dump().find("屋根「"), std::string::npos) << l.dump().substr(0, 900);
+  EXPECT_NE(l.dump().find("天井の重さ"), std::string::npos) << l.dump().substr(0, 900);
+}

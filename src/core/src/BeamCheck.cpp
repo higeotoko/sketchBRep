@@ -1341,7 +1341,11 @@ std::string allBeamChecks(const Document& document) {
   for (const auto& part : json::parse(loadInputsReport(document)).value("parts", json::array()))
     if (part.value("from", std::string()) == "reading") readings.push_back(part.value("label", std::string()));
   std::vector<std::string> purlinReadings;
-  std::vector<std::string> roofMissing(runs.size());  // per run: a roof/ceiling load that has no value
+  std::vector<std::vector<std::string>> roofMissing(runs.size());  // per run: the roof/ceiling loads that have no value, all of them
+  const auto lacks = [&](int run, const std::string& what) {
+    auto& list = roofMissing[static_cast<std::size_t>(run)];
+    if (std::find(list.begin(), list.end(), what) == list.end()) list.push_back(what);
+  };
   const auto segDistance = [](const Run& r, double x, double y) {
     const double along = r.alongX ? x : y, cross = r.alongX ? y : x;
     const double d = along < r.a ? r.a - along : along > r.b ? along - r.b : 0.0;
@@ -1360,9 +1364,14 @@ std::string allBeamChecks(const Document& document) {
     for (std::size_t i = 0; i < runs.size(); ++i) {
       const Run& r = runs[i];
       const bool roofMember = r.kind == "purlin" || r.kind == "ridge" || r.kind == "eave_beam";
-      const double mx = r.alongX ? (r.a + r.b) / 2 : r.line, my = r.alongX ? r.line : (r.a + r.b) / 2;
-      const bool onRoof = roof.planeAt(mx, my) >= 0 || roof.planeAt(r.alongX ? r.a + (r.b - r.a) / 4 : r.line, r.alongX ? r.line : r.a + (r.b - r.a) / 4) >= 0 ||
-                          roof.planeAt(r.alongX ? r.a + 3 * (r.b - r.a) / 4 : r.line, r.alongX ? r.line : r.a + 3 * (r.b - r.a) / 4) >= 0;
+      // Under the roof at its middle or a quarter of it, and not over the roof there (docs/467 §7: a 下屋 beside the upper
+      // storey's wall gave its top cells to the upper storey's 桁 on that wall's line).
+      const auto under = [&](double k) {
+        const double at = r.a + k * (r.b - r.a), x = r.alongX ? at : r.line, y = r.alongX ? r.line : at;
+        const int plane = roof.planeAt(x, y);
+        return plane >= 0 && r.top <= roof.planes[static_cast<std::size_t>(plane)].z(x, y) + 250;
+      };
+      const bool onRoof = under(0.5) || under(0.25) || under(0.75);
       if (roofMember && onRoof && r.top >= roof.bearing - 250) carriers.push_back(static_cast<int>(i));
       if ((r.kind == "roof_beam" || r.kind == "eave_beam") && r.top >= roof.bearing - 700 && r.top <= roof.bearing + 150 && onRoof) ceilers.push_back(static_cast<int>(i));
     }
@@ -1390,8 +1399,8 @@ std::string allBeamChecks(const Document& document) {
         };
         if (const int c = nearest(carriers); c >= 0) {
           Run& r = runs[static_cast<std::size_t>(c)];
-          if (!roofing.known) roofMissing[static_cast<std::size_t>(c)] = "屋根「" + roof.name + "」の重さ：" + loadPartLabel(key) + " に当たる令第84条の行が決まっていません";
-          else if (purlinUnknown) roofMissing[static_cast<std::size_t>(c)] = "屋根「" + roof.name + "」のもや：支点間の距離が " + num(widest, 0) + " mm で、令第84条の表（4 m 以下まで）に行がありません";
+          if (!roofing.known) lacks(c, "屋根「" + roof.name + "」の重さ：" + loadPartLabel(key) + " に当たる令第84条の行が決まっていません");
+          else if (purlinUnknown) lacks(c, "屋根「" + roof.name + "」のもや：支点間の距離が " + num(widest, 0) + " mm で、令第84条の表（4 m 以下まで）に行がありません");
           else {
             const double n = surface * (roofing.value + (purlin ? purlin->value : 0));
             r.roofLoad.emplace_back(std::clamp(r.alongX ? x : y, r.a, r.b) - r.a, n);
@@ -1401,7 +1410,7 @@ std::string allBeamChecks(const Document& document) {
         if (inside(roof.outline, x, y))
           if (const int c = nearest(ceilers); c >= 0) {
             Run& r = runs[static_cast<std::size_t>(c)];
-            if (!ceiling.known) roofMissing[static_cast<std::size_t>(c)] = "天井の重さ：天井に当たる令第84条の行が決まっていません（せっこうボード張の行は表にありません）";
+            if (!ceiling.known) lacks(c, "天井の重さ：天井に当たる令第84条の行が決まっていません（せっこうボード張の行は表にありません）");
             else {
               const double n = cell * cell / 1e6 * ceiling.value;
               r.roofLoad.emplace_back(std::clamp(r.alongX ? x : y, r.a, r.b) - r.a, n);
@@ -1462,7 +1471,7 @@ std::string allBeamChecks(const Document& document) {
     };
     Loads dead, liveU, carried;  // dead: N at x; liveU: per 1 N/m2; carried: points
     // roof / ceiling cells it gets
-    if (!roofMissing[i].empty()) note(roofMissing[i]);
+    for (const std::string& m : roofMissing[i]) note(m);
     for (const auto& [x, n] : r.roofLoad) {
       // the part of the roof that overhangs the last support (an 軒の出・ケラバ) is put on that support as a point load
       const double pos = x + r.a - from;
