@@ -216,7 +216,7 @@ TEST_F(Kanabakari, InTheDrawingSetAfterTheElevations) {
   ASSERT_NE(at, set->names.end());
   const std::size_t i = static_cast<std::size_t>(at - set->names.begin());
   ASSERT_GT(i, 0u);
-  EXPECT_EQ(set->names[i - 1], "西立面図");
+  EXPECT_NE(set->names[i - 1].find("西立面図"), std::string::npos) << set->names[i - 1];  // lane look3: or with the north one
   const auto& sheet = set->sheets[i];
   dump(sheet, "kanabakari");
   // lane ownerans1 (the owner: 「慣習に則って」): always 1:30; its table on the next sheet when they do not fit together,
