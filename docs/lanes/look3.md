@@ -57,3 +57,44 @@
 - `FireEnvelope.h/.cpp`：`FireElevationLabel::wall`・`along`（延焼の外壁の字を引き出せる、同じ壁のほかの点）。
 - `OpeningSymbols.cpp`：`fittingSolids(…, catalogue)`。立面図だけが使う。
 - `Schedules.cpp`：2 面を 1 枚に（`pairOf`）、配置図の 1:250。
+
+## 3. テスト（`tests/test_look3.cpp`）
+
+- `MaterialsAreNamedOffTheBuildingOnUncrossedLeaders`：屋根・外壁・サッシの名前が 1 つずつ、建物の近くに。引出線の交差は 0。
+- `ASashIsDrawnWithTheCataloguesFrameAndItsMeetingLine`：1,650 × 1,100 の引違いの縦の線は、中心から −845・−825・0・825・845 だけ（枠の外・中、召合せ。框の線は無い）。
+- `TheDrawingStandsInTheMiddleAtTheLargestScaleItFits`：長い塀の字があっても配置図は 1:150 以上、図は注の左の空きの真ん中。
+- `TwoElevationsShareASheetWhenBothFit`：平屋は「南立面図・東立面図」「北立面図・西立面図」の 2 枚。題と縮尺は 2 つ、図面リストに 1 行ずつ。
+- `ElevationsTooLargeForTwoKeepTheirOwnSheets`：大きい家は 4 枚のまま。
+- **直す前に落ちること**：テストのファイルを本線 dff1c729 のヘッダーでコンパイルし、dff1c729 の sbr_core.lib とつないで流した。上の 4 本が落ちた。5 本目は「まとめない」方を守るテストなので、前のコードでも通る。
+- 直した前のテスト：
+  - `Look2.ElevationHeightsStandInOneColumnOnTheRight`：2 面が 1 枚に載る家なので、高さの列は面の数だけあると直した。
+  - `SecTab.PitchMarksAreOnTheRoofsSeen`：勾配の印を、紙ごとでなく図（一番近い題）ごとに数える。
+
+## 4. 例題 E〜H（写しで。保存していない）
+
+前は本線 dff1c729 の sbr_cli、後はこのレーンの sbr_cli。
+
+| 例題 | 紙の数 前→後 | error | warning（前と同じ） | 配置図の縮尺 前→後 | 引出線の交差：配置図 | 立面 4 面 |
+|---|---|---|---|---|---|---|
+| E | 111 → 111 | 0 → 0 | statement_missing 1・wind_area_differs 4 | 1:150 → 1:150 | 2 → 2 | 1 → 1 |
+| F | 118 → 118 | 0 → 0 | statement_missing 1・wind_area_differs 4 | **1:300 → 1:150** | 7 → 2 | 0 → 0 |
+| G | 128 → 128 | 0 → 0 | statement_missing 2・wind_area_differs 4 | 1:150 → 1:150 | 2 → 2 | 0 → 0 |
+| H | 137 → 137 | 0 → 0 | statement_missing 2・wind_area_differs 4 | **1:200 → 1:150** | 8 → 4 | 1 → 0 |
+
+- 重なりの warning は前も後も 0。地盤面算出表（図）も大きくなった（F 1:200 → 1:150、H 1:150 → 1:100）。
+- E の西立面図の 1 つは、採光の距離（★H）どうしで、材料の字ではない（前から）。
+- **字を全部くらべた**（E〜H の全部の紙。注の番号と行の折り方は除く）：
+  - 立面図から無くなった字は、反対側の壁の開口の符号だけ（E 北 AW4・AD3、E 南 AW3、F 南 AW1、F 東 AW3、F 西 AW2、G 南 AW2）。
+  - 増えた字は、サッシの名前と、バルコニーの奥の戸の符号（E 南・H 南の AD3）。
+  - 配置図・地盤面算出表（図）・図面リストは縮尺の字だけ。ほかの紙（E 107・F 111・G 124・H 130 枚）は同じ。
+- **1:50 の立面図**：試しに「立面図 1:50」を選ぶと、紙に入らず道路斜線の検討図が分かれて紙が増える（E 111 → 114、H 137 → 141）。1:100 のままがよい。
+- **2 面を 1 枚**：E〜H と、例題 I（平屋）・N でも 1 つもまとまらない。2 階建ては 1 面が 130 mm 前後の高さで、A3 の空き（注の下で 210〜230 mm）に 2 つ入らない。I は道路斜線を描いた面が高い。
+- 例題 I の error 4 は前の本線でも 4（このレーンの物ではない）。N は 0。
+- 絵：共有ノート `look3_img/`（E〜H の配置図と立面図 4 面、_before と _after、40 枚）。20 枚の after は全部目で見た。
+
+## 5. 残した物・問い
+
+1. 長い斜めの引出線が残る面：F 南・F 東・G 南（延焼の外壁）、H 西（サッシ）。交わらずに短く置ける所が無い。延焼の外壁の字（約 90 mm）を短くするか、いつも注にするかは、記載事項に関わるので決めていない。
+2. E 西立面図の ★H どうしの交差（前から）。
+3. 上げ下げ窓の召合せ（横の線）：カタログに上下の分け方が無いので描いていない。
+4. 断面図の高さの列（左のまま。オーナーに聞く）、目地（壁の種類に板の大きさと向きが要る）。
