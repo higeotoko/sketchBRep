@@ -37,8 +37,8 @@ struct TableFix : testing::Test {
   // A lean-to east of a two-storey part: its walls fitted up to its roof, past the upper plan's cut (test_drawfix2.cpp).
   void leanToHouse() {
     levels();
-    ok("create_wall", {{"points", {{0, 0}, {10920, 0}, {10920, 5460}, {0, 5460}, {0, 0}}}, {"thickness", 120}, {"base", 0}, {"height", 2900}});
-    ok("create_wall", {{"points", {{7280, 0}, {7280, 5460}}}, {"thickness", 120}, {"base", 0}, {"height", 2900}});
+    ok("create_wall", {{"points", {{0, 0}, {7280, 0}, {7280, 5460}, {0, 5460}, {0, 0}}}, {"thickness", 120}, {"base", 0}, {"height", 2900}});
+    ok("create_wall", {{"points", {{7280, 0}, {10920, 0}, {10920, 5460}, {7280, 5460}}}, {"thickness", 120}, {"base", 0}, {"height", 2900}});
     ok("create_wall", {{"points", {{0, 0}, {7280, 0}, {7280, 5460}, {0, 5460}, {0, 0}}}, {"thickness", 120}, {"base", 2900}, {"height", 2700}});
     ok("create_slab", {{"outline", {{0, 0}, {7280, 0}, {7280, 5460}, {0, 5460}}}, {"top", 2900}, {"thickness", 24}});
     ok("create_roof", {{"outline", {{0, 0}, {7280, 0}, {7280, 5460}, {0, 5460}}}, {"kind", "gable"}, {"height", 5600}, {"pitch", 4}, {"eave", 600}});
@@ -69,7 +69,7 @@ TEST_F(TableFix, UpperStoreySheetsLeaveOutTheLeanTosWalls) {
   json walls = json::array();
   for (const auto& o : m.document().objects())
     if (o.attributes.count("kind") && o.attributes.at("kind") == "wall") walls.push_back(o.id);
-  ASSERT_EQ(walls.size(), 9u);
+  ASSERT_EQ(walls.size(), 11u);
   ok("set_insulation", {{"ids", walls}, {"material", "グラスウール 16K"}, {"thickness_mm", 100}, {"conductivity", 0.045}, {"source", "架空"}});
   const auto eastmost = [&](double floor, bool below, const std::string& bracing, bool joints) {
     draw::ViewSpec spec = draw::planView(floor + 1100.0);
@@ -86,7 +86,7 @@ TEST_F(TableFix, UpperStoreySheetsLeaveOutTheLeanTosWalls) {
       for (const auto& i : view->items)
         if (bracing.empty() ? i.pen == draw::Pen::Insulation : i.kind != draw::Item::Kind::Text)
           for (const auto& p : i.points) x = std::max(x, p.X());
-    if (view && bracing.empty()) EXPECT_TRUE(hasLine(view->calculationNotes, floor > 0 ? "（4 枚）" : "（5 枚）")) << testing::PrintToString(view->calculationNotes);
+    if (view && bracing.empty()) EXPECT_TRUE(hasLine(view->calculationNotes, floor > 0 ? "（4 枚）" : "（7 枚）")) << testing::PrintToString(view->calculationNotes);
     return x;
   };
   for (const bool below : {true, false}) {
@@ -110,6 +110,7 @@ TEST_F(TableFix, SectionsAndElevationsDrawTheMeasuredGround) {
   ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", 600}}}}});
   ok("create_wall", {{"points", {{1000, 1000}, {9000, 1000}, {9000, 7000}, {1000, 7000}, {1000, 1000}}}, {"thickness", 120}, {"base", 0}, {"height", 3000}});
   groundOn(0, -400);
+  int told = 0;  // the views whose note gives the heights off the GL's level, with their points
   const auto grounds = [&](draw::ViewSpec spec) {
     spec.heightDims = true;
     spec.paperScale = 100;
@@ -120,6 +121,7 @@ TEST_F(TableFix, SectionsAndElevationsDrawTheMeasuredGround) {
     for (const auto& i : view->items)
       if (i.pen == draw::Pen::Ground)
         for (const auto& p : i.points) z = {std::min(z.first, p.Y()), std::max(z.second, p.Y())};
+    told += hasLine(view->calculationNotes, "GL と違う所：P") && hasLine(view->calculationNotes, "は -400");
     // No second ground: the site's outline, flat at the GL, was cut 3 to 8 m out of the building's middle.
     if (spec.kind == draw::ViewKind::Section)
       for (const auto& i : view->items)
@@ -142,6 +144,7 @@ TEST_F(TableFix, SectionsAndElevationsDrawTheMeasuredGround) {
   }
   EXPECT_NEAR(low, -400, 1);
   EXPECT_EQ(sloped, 2) << "the east and the west elevation";
+  EXPECT_EQ(told, 4) << "the section, the north, the east and the west elevation";
 }
 
 // 3: one room, one area: cut off to 0.01 m² on the 必要換気量の計算 as on the 室の表, the totals the sums of what is written.
