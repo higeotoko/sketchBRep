@@ -38,6 +38,12 @@ void onModal(const QString& name, std::function<void(QDialog*)> fn, int tries = 
     else if (tries > 0) onModal(name, fn, tries - 1, not_);
   });
 }
+// The button with this text, found first and pressed once: a press can close the window or fill it again, so the list
+// of its buttons is not read after it.
+void press(QDialog* d, const QString& text) {
+  for (auto* b : d->findChildren<QPushButton*>())
+    if (b->text() == text) return b->click();
+}
 std::string methodOf(const doc::Document& d, const std::string& id) {
   const auto* o = d.find(id);
   if (!o || !o->attributes.count("envelope")) return {};
@@ -397,14 +403,12 @@ class EnvelopeInputsGui : public QObject {
         if (!send) return d->reject();
         // first 「やめる」: nothing goes out
         onModal(QStringLiteral("energyWebConfirm"), [&](QDialog* ask) {
-          for (auto* b : ask->findChildren<QPushButton*>())
-            if (b->text() == QStringLiteral("やめる")) b->click();
+          press(ask, QStringLiteral("やめる"));
           QTimer::singleShot(50, [&, d, send] {
             stopped = calls == 0;
             // then 「送る」
             onModal(QStringLiteral("energyWebConfirm"), [&](QDialog* ask2) {
-              for (auto* b : ask2->findChildren<QPushButton*>())
-                if (b->text() == QStringLiteral("送る")) b->click();
+              press(ask2, QStringLiteral("送る"));
               QTimer::singleShot(100, [&, d] {
                 auto* result = d->findChild<QTableWidget*>(QStringLiteral("energyWebResult"));
                 auto* note = d->findChild<QLabel*>(QStringLiteral("energyWebResultNote"));
@@ -470,15 +474,13 @@ class EnvelopeInputsGui : public QObject {
           for (auto* b : error->findChildren<QPushButton*>()) {
             if (b->text() == QStringLiteral("XML を書き出す…")) offered = true;
           }
-          for (auto* b : error->findChildren<QPushButton*>())
-            if (b->text() == QStringLiteral("閉じる")) b->click();
+          press(error, QStringLiteral("閉じる"));
           QTimer::singleShot(50, [&, d] {
             d->reject();
             done = true;
           });
         }, 200, ask);
-        for (auto* b : ask->findChildren<QPushButton*>())
-          if (b->text() == QStringLiteral("送る")) b->click();
+        press(ask, QStringLiteral("送る"));
       });
       send->click();
     });
@@ -555,8 +557,7 @@ class EnvelopeInputsGui : public QObject {
           h->findChild<QPushButton*>(QStringLiteral("energyHouseApply"))->click();
           applied = doc::energyHouseSpec(m.document()).count("light.main.kind") > 0;
           onModal(QStringLiteral("energyHouseConfirm"), [&](QDialog* ask) {
-            for (auto* b : ask->findChildren<QPushButton*>())
-              if (b->text() == QStringLiteral("送る")) b->click();
+            press(ask, QStringLiteral("送る"));
             QTimer::singleShot(100, [&, h] {
               auto* result = h->findChild<QTableWidget*>(QStringLiteral("energyHouseResult"));
               shown = result && result->rowCount() > 0 && result->item(0, 1) && result->item(0, 1)->text() == QStringLiteral("0.85");

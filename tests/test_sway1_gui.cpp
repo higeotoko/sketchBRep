@@ -97,8 +97,11 @@ class Sway1Gui : public QObject {
     QCOMPARE(pass, 1);
     QCOMPARE(fail, 0);
     // (the panel shows the problems only at first: a passed row after 「不適合・未評価だけ表示」 is unticked)
+    QCheckBox* onlyProblems = nullptr;  // found first, unticked after: that fills the panel again
     for (auto* box : panel->findChildren<QCheckBox*>())
-      if (box->text() == QStringLiteral("不適合・未評価だけ表示")) box->setChecked(false);
+      if (!onlyProblems && box->text() == QStringLiteral("不適合・未評価だけ表示")) onlyProblems = box;
+    QVERIFY(onlyProblems);
+    onlyProblems->setChecked(false);
     QApplication::processEvents();
     auto* table = panel->findChild<QTableWidget*>(QStringLiteral("frameCheckResults"));
     QVERIFY(table);
