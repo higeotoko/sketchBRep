@@ -49,7 +49,8 @@
   - コア全件 2077 件：直した後の成功 2049・スキップ 27・失敗 1。失敗は `GoldenSheets.TheDrawingSetSaysWhatItSaidBefore` だけ（§5。まとめ役が作り直す）。全件を流した後に直した 5 件は、直してから流し直して成功。
   - 例題 E は、途中からの差分の台本しか無く、最初から作り直せないので見ていない。F・G・H・N を `*_calls.json` から作り直し、前と後の紙の字を全部比べた：紙から消えた・増えた数字は、所見 8a の係数（8.00 → 7.998、10.03 → 10.025）、1階床伏図の通りと全長、下屋・小屋伏図の間柱の符号、文から外した工程の番号、ページの番号（2/2）、折らずに出るようになった条例の日付などだけ。横架材の検討表は並べ方が変わるので、この比べからは外した。
   - `check_drawing_set`：F・G・H・N の 8 通り（提出用・保存用・H の全部）で error 0、警告の件数と中身は前と同じ。
-- GUI 自動確認済み：Xvfb で 20 本（drawhub・hdraw・perfdrawings 1〜2・drawsmall・hfinish・permitspeed・f6・fire_draw_lane・fire_lane・table_columns・district・height2・kanto1〜3・intake_lane・beamcheck・gui2・energy_shading_rooms）が成功。大きい `sbr_gui_tests` はローカルでは流していない（CI で見る）。
+- GUI 自動確認済み：Xvfb で 20 本（drawhub・hdraw・perfdrawings 1〜2・drawsmall・hfinish・permitspeed・f6・fire_draw_lane・fire_lane・table_columns・district・height2・kanto1〜3・intake_lane・beamcheck・gui2・energy_shading_rooms）が成功。大きい `sbr_gui_tests` は 4 つに分けて流し、並列の重さで `regionRowOpensTheOutlineAtTheRegion` が 1 回落ちた（単独では成功）。
+- CI（GitHub、Linux、run 51051322407 の 1 回目、`020d109c`）：2179 件のうち失敗 2。golden（予定どおり）と `gui_phase1`（SegFault）。後の方は `groupEditModeAndLooseFaceDelete` の中で落ちた。ローカルの Linux でも繰り返すとときどき落ち、3 回とも `QAction::text()`：「削除」を実行して消えた画面の項目を、テストのループが読んでいる。lane wording・sheets3・rule13b に記録のある前からの落ち方で、このレーンは画面のコードを変えていない。テストは直さず、失敗したジョブを流し直した。
 - Windows 実機確認（人の操作）：していない。
 - 例題 H の紙は、画像にして目で見た（横架材の検討表・開口部仕様表・省エネのチェックリスト・仕様表・1階床伏図・見付面積算定図・系統図・基礎地盤説明書・種類の表）。
 
