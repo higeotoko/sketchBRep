@@ -1158,7 +1158,7 @@ draw::Table districtCheckTable(const Document& document) {
   }
   t.notes.push_back(districtTitle(document) + "。出典：" + sourceText(d));
   if (d.contains("straddle")) t.notes.push_back(straddleText(d) + "条例第11条（用途・敷地面積は過半の地区の規定を敷地の全部に。ほかの項目は部分ごと：未確定）。");
-  t.notes.push_back("判定は工程 1・10 の行と同じ（比べただけで、適合の判断ではありません）。「届出で確認」は計画書にあって条例に無い項目：確認の対象でなく、届出で照らされます。");
+  t.notes.push_back("判定は入力した値と比べただけで、適合の判断ではありません。「届出で確認」は計画書にあって条例に無い項目：確認の対象でなく、届出で照らされます。");
   for (auto& n : notes) t.notes.push_back(std::move(n));
   t.notes.push_back(kLawBasis);
   return t;

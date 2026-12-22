@@ -96,6 +96,12 @@ TEST_F(TableFix, UpperStoreySheetsLeaveOutTheLeanTosWalls) {
     EXPECT_GT(eastmost(0, below, "", false), 10800) << "断熱範囲図（1FL）: its own storey";
     EXPECT_GT(eastmost(0, below, "1", false), 10800) << "耐力壁配置図（1階）: its own storey";
   }
+  // Walls of a build-up (例題H): the lines between their layers too, which the bracing plans drew for every wall.
+  ok("set_wall_type", {{"ids", walls}, {"type", "exterior_siding"}});
+  for (const bool joints : {false, true}) {
+    EXPECT_LT(eastmost(2900, false, "2", joints), 7480) << "layered, joints " << joints;
+    EXPECT_GT(eastmost(0, false, "1", joints), 10800) << "layered, its own storey, joints " << joints;
+  }
 }
 
 // 2: the ground of a section and of an elevation at the heights measured round the building; the GL's level line where they

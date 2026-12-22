@@ -3326,7 +3326,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       addLocalEdge(TopoDS::Edge(e.Moved(TopLoc_Location(proj.toLocal))), Pen::Visible, deflection, view.items);
     // Where the layers of walls of a build-up meet, in the cut (docs/124): thin lines. Lane draw3 (N-1): not across the
     // openings cut open through the cut (the model's layer lines stop at the openings the cut passes only).
-    for (const auto& [a, b] : doc::Modeler::wallLayerLines(document, symbols.z, drawn)) {
+    // Not on a bracing plan (docs/333: its walls are single lines): it draws no bodies, so `drawn` is empty there, which
+    // wallLayerLines takes as every wall (例題H A-53: the layers of all of them, a 下屋's reaching past the floor too).
+    const auto layerEdges = spec.bracingFloor.empty() ? doc::Modeler::wallLayerLines(document, symbols.z, drawn)
+                                                      : std::vector<std::pair<gp_Pnt, gp_Pnt>>{};
+    for (const auto& [a, b] : layerEdges) {
       std::vector<std::pair<double, double>> gaps;  // along a→b, 0..1
       const gp_Vec ab(a, b);
       const double len = ab.Magnitude();
