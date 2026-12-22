@@ -90,7 +90,7 @@ void MainWindow::addLightToolbarButton(QToolBar* bar) {
   });
   connect(panel_, &PropertiesPanel::lightDeviceEdited, this,
           [this](const doc::ObjectId& id, double height, int count, bool earth, bool weatherproof, const QString& product, const QString& note) {
-            QTimer::singleShot(0, this, [=, this] {
+            QTimer::singleShot(0, this, [=] {
               const doc::LightModel model = doc::lightModel(modeler_.document());
               for (const doc::LightDevice& d : doc::lightDevicesIn(modeler_.document())) {
                 if (d.id != id) continue;
