@@ -23,13 +23,14 @@ namespace sbr::doc {
 const std::vector<LightDeviceKind>& lightDeviceKinds() {
   // The heights are common habits in houses, no rule's values (docs/lanes/light1.md §3 says where each was read).
   static const std::string habit = "目安：住宅でよくある高さ（法令・規格の値ではない）";
+  static const std::string switchHabit = "目安：床から 1,100～1,200 が標準的という配線器具メーカー（パナソニック）の案内による。法令・規格の値ではない";
   static const std::string ceiling = "天井付け（室の天井高さ）";
   static const std::vector<LightDeviceKind> kinds = {
       {"ceiling_light", "シーリングライト", "ceiling", "light", 0, ceiling},
       {"downlight", "ダウンライト", "ceiling", "light", 0, ceiling},
       {"wall_light", "壁付け照明", "wall", "light", 2000, habit},
-      {"switch", "スイッチ", "wall", "switch", 1100, habit},
-      {"switch_3way", "スイッチ（3路）", "wall", "switch", 1100, habit},
+      {"switch", "スイッチ", "wall", "switch", 1100, switchHabit},
+      {"switch_3way", "スイッチ（3路）", "wall", "switch", 1100, switchHabit},
       {"outlet", "コンセント", "wall", "outlet", 250, habit},
       {"data_outlet", "LAN（情報コンセント）", "wall", "outlet", 250, habit},
       {"tv_outlet", "テレビ端子", "wall", "outlet", 250, habit},
