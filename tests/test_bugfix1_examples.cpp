@@ -11,6 +11,7 @@
 #include <sstream>
 #include <string>
 
+#include "ExampleHouse.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
 
@@ -100,6 +101,7 @@ TEST_P(ExampleHouses, NoSecondFloorBeamEndIsHeldByNothing) {
   }
   EXPECT_GT(ends, 0);
   EXPECT_TRUE(bad.empty()) << bad;
+  test::keepExampleHouse(m, GetParam());  // lane perf4: for the tests that look at this house
 }
 
 INSTANTIATE_TEST_SUITE_P(BugFix1, ExampleHouses, testing::Values("f", "g", "h", "n"));

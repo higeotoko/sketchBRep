@@ -582,7 +582,9 @@ class Document {
   void settingsChanged(bool affectsObjects = true, bool layoutOnly = false, bool marksOnly = false);
   // Lane f6: counts up with every change but those that only put the drawings' words by hand: while it is the same,
   // the model the drawings are made of is the same (the drawing set keeps its views by it, Schedules.h DrawingSetCache).
-  std::uint64_t modelStamp() const { return sequence_ - layoutOnly_; }
+  // Lane perf4: a number of this change alone in the program (a copy has its document's until one of them changes): two
+  // copies of one document, each changed once in its own way, were at the same count and could be taken for one model.
+  std::uint64_t modelStamp() const { return stamp_; }
 
  private:
   void touch(const ObjectId& id);
@@ -620,6 +622,9 @@ class Document {
   std::uint64_t sequence_ = 0;
   std::uint64_t layoutOnly_ = 0;  // lane f6
   std::uint64_t marksOnly_ = 0;   // lane permitspeed
+  std::uint64_t definitionsOnly_ = 0;  // lane perf4: component definitions put or removed (no object display follows them)
+  std::uint64_t stamp_ = 0;            // lane perf4: modelStamp()
+  void changed();                      // lane perf4: the model is another one now: a new stamp_
   std::uint64_t fullChangeSequence_ = 0;  // last change that affects everything
 
   KeptState keptState(bool withMarks) const;  // lane permitspeed

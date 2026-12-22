@@ -635,7 +635,12 @@ std::vector<WindAreaDrawing> windAreaDrawings(const Document& document, double s
   // The model's own estimate (the same 1,350 mm cut as 昭56建告1100号 第三第1項第二号 (since 2025-04-01; 令第46条第4項 表3
   // before): the part above FL+1.35 m).
   json assist;
-  if (const auto made = construction::structureAssist(document)) assist = json::parse(*made, nullptr, false);
+  // (Lane perf4: as the wall quantity's check keeps it.)
+  const std::string made = document.kept<std::string>("wall_quantity_wind", [&] {
+    const auto r = construction::structureAssist(document);
+    return r ? *r : std::string();
+  });
+  if (!made.empty()) assist = json::parse(made, nullptr, false);
   if (!assist.is_object() || !assist.contains("storeys")) return out;
   struct Storey {
     std::string name;

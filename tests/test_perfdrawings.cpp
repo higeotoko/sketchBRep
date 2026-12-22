@@ -62,6 +62,7 @@ struct SharedDrawingSet : testing::Test {
     cached.cache = sharedDrawingSetCache();
     DrawingSetSpec afresh = given;
     afresh.cache = nullptr;
+    afresh.nothingKept = true;
     const auto a = drawingSet(m.document(), cached);
     const auto b = drawingSet(m.document(), afresh);
     ASSERT_TRUE(a) << a.error();

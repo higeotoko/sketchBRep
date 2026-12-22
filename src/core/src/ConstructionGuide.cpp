@@ -2,6 +2,9 @@
 #include "sbr/ConstructionWall.h"
 
 #include <cmath>
+#include <deque>
+#include <memory>
+#include <mutex>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -307,8 +310,29 @@ std::string sectionLabel(const nlohmann::json& sections, const std::string& id) 
 }
 void validateOverrides(const std::string& system, const std::string& overrides) { (void)effective(system, overrides); }
 
+namespace {
+// Lane perf4: the guide with a project's overrides, checked and merged once for each text of overrides (a frame asks for
+// its members' sections one by one). It is made of the built-in guide and that text alone, so it cannot go stale; the last
+// few texts are kept (an edit of the overrides is another text; two documents may have two). A bad text throws every time.
+std::shared_ptr<const json> effectiveKept(const std::string& overrides) {
+  static std::mutex lock;
+  static std::deque<std::pair<std::string, std::shared_ptr<const json>>> kept;
+  {
+    std::lock_guard<std::mutex> l(lock);
+    for (const auto& [text, data] : kept)
+      if (text == overrides) return data;
+  }
+  auto made = std::make_shared<const json>(effective("timber", overrides));
+  std::lock_guard<std::mutex> l(lock);
+  kept.emplace_front(overrides, made);
+  if (kept.size() > 8) kept.pop_back();
+  return made;
+}
+}  // namespace
+
 geom::Section section(const std::string& id, const std::string& overrides) {
-  const auto data = effective("timber", overrides);
+  const auto kept = effectiveKept(overrides);
+  const json& data = *kept;
   const auto& entries = data.at("sections").at("entries");
   require(entries.contains(id), "unknown section '" + id + "'");
   return asSection(id, entries.at(id));

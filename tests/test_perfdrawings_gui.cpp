@@ -137,6 +137,7 @@ class PerfDrawingsGui : public QObject {
         const auto kept = doc::keptDrawingSet(spec.cache, w.modeler().document(), spec);
         QVERIFY(kept.set && kept.current);
         spec.cache = nullptr;
+        spec.nothingKept = true;  // lane perf4: made afresh
         t.start();
         const auto fresh = doc::drawingSet(w.modeler().document(), spec);
         QVERIFY(fresh);
@@ -164,6 +165,7 @@ std::string afreshFirstSheet(const doc::Document& document) {
   spec.title.project = QSettings().value(QStringLiteral("drawing/project")).toString().toStdString();
   spec.title.author = QSettings().value(QStringLiteral("drawing/author")).toString().toStdString();
   spec.title.date = QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd")).toStdString();
+  spec.nothingKept = true;  // lane perf4
   const auto set = doc::drawingSet(document, spec);  // no cache
   return set && !set->sheets.empty() ? textOf(set->sheets.front()) : std::string();
 }

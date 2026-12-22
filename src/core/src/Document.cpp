@@ -3,6 +3,7 @@
 #include "sbr/Codec.h"
 #include "sbr/geom/Operations.h"
 
+#include <atomic>
 #include <algorithm>
 #include <cmath>
 #include <ctime>
@@ -638,7 +639,14 @@ void Document::replaceMany(const std::vector<const Object*>& objects) {
   notify();
 }
 
+// Lane perf4: see modelStamp().
+void Document::changed() {
+  static std::atomic<std::uint64_t> last{0};
+  stamp_ = ++last;
+}
+
 void Document::touch(const ObjectId& id) {
+  changed();
   ++sequence_;
   log_.push_back({sequence_, id});
   // Bound the log: consumers further behind resynchronise fully.
@@ -660,9 +668,10 @@ std::optional<std::vector<ObjectId>> Document::changedSince(std::uint64_t sequen
 }
 
 void Document::settingsChanged(bool affectsObjects, bool layoutOnly, bool marksOnly) {
-  if (affectsObjects) fullChangeSequence_ = ++sequence_;
+  const std::uint64_t stamp = stamp_;
+  if (affectsObjects) changed(), fullChangeSequence_ = ++sequence_;
   else touch({});  // A view-only revision, without invalidating object displays.
-  if (layoutOnly) ++layoutOnly_;  // lane f6: the model's stamp stays
+  if (layoutOnly) ++layoutOnly_, stamp_ = stamp;  // lane f6: the model's stamp stays
   if (marksOnly) ++marksOnly_;    // lane permitspeed: the kept results that do not read the marks stay
   notify();
 }
@@ -671,11 +680,13 @@ void Document::putDefinition(const ComponentDefinition& definition) {
   for (ComponentDefinition& d : definitions_) {
     if (d.id == definition.id) {
       d = definition;
+      ++definitionsOnly_, changed();  // lane perf4: what is kept of the document (kept, modelStamp) is of the old one
       notify();
       return;
     }
   }
   definitions_.push_back(definition);
+  ++definitionsOnly_, changed();  // lane perf4
   notify();
 }
 
@@ -684,6 +695,7 @@ void Document::removeDefinition(const std::string& id) {
                                  [&](const ComponentDefinition& d) { return d.id == id; });
   if (it == definitions_.end()) return;
   definitions_.erase(it, definitions_.end());
+  ++definitionsOnly_, changed();  // lane perf4
   notify();
 }
 
@@ -742,6 +754,7 @@ void Document::putMaterial(const Material& material) {
     }
   }
   if (!found) materials_.push_back(material);
+  changed();
   fullChangeSequence_ = ++sequence_;
   notify();
 }
@@ -750,6 +763,7 @@ void Document::removeMaterial(const std::string& id) {
   const auto it = std::remove_if(materials_.begin(), materials_.end(), [&](const Material& m) { return m.id == id; });
   if (it == materials_.end()) return;
   materials_.erase(it, materials_.end());
+  changed();
   fullChangeSequence_ = ++sequence_;
   notify();
 }
@@ -763,6 +777,7 @@ void Document::clear() {
   settings_ = DocumentSettings{};
   invalidateIndex();
   log_.clear();
+  changed();
   fullChangeSequence_ = ++sequence_;
   notify();
 }
@@ -781,7 +796,7 @@ namespace sbr::doc {
 // have its settings written directly), and the day (UTC) for the checks that look at the date.
 KeptState Document::keptState(bool withMarks) const {
   KeptState state;
-  state.sequence = sequence_ - layoutOnly_ - (withMarks ? 0 : marksOnly_);
+  state.sequence = sequence_ + definitionsOnly_ - layoutOnly_ - (withMarks ? 0 : marksOnly_);
   const std::time_t now = std::time(nullptr);
   std::tm utc{};
 #ifdef _WIN32
