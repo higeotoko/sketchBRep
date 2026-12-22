@@ -704,6 +704,21 @@ draw::Table foundationGroundTable(const FoundationGroundStudy& study) {
   return t;
 }
 
+namespace {
+std::string foundationDetailTitleOf(bool mat) { return std::string("構造詳細図（") + (mat ? "べた基礎" : "布基礎") + "の断面）"; }
+}  // namespace
+std::string foundationDetailTitle(const Document& document) {
+  for (const Object& root : document.objects()) {
+    const auto stored = root.attributes.find("foundation_plan");
+    if (stored == root.attributes.end()) continue;
+    const json manifest = json::parse(stored->second, nullptr, false);
+    if (!manifest.is_object() || !manifest.contains("inputs")) continue;
+    const std::string type = manifest.at("inputs").value("type", std::string("strip"));
+    if (type != "pads") return foundationDetailTitleOf(type == "mat");  // the plan foundationDetailView draws
+  }
+  return {};
+}
+
 std::optional<draw::View> foundationDetailView(const Document& document) {
   using draw::Item;
   using draw::Pen;
@@ -762,7 +777,7 @@ std::optional<draw::View> foundationDetailView(const Document& document) {
   draw::View view;
   view.spec.kind = draw::ViewKind::Section;
   // 構造詳細図 by name: the intake check sheet (docs/286) looks for the drawing by it.
-  view.spec.title = std::string("構造詳細図（") + (mat ? "べた基礎" : "布基礎") + "の断面）";
+  view.spec.title = foundationDetailTitleOf(mat);
   const auto P = [](double u, double v) { return gp_Pnt2d(u, v); };
   const auto concrete = [&](std::vector<gp_Pnt2d> loop) {
     Item fill;

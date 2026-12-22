@@ -1,4 +1,5 @@
 // docs/lanes/kanabakari.md (A6-6): the 矩計図 of the drawing set, from the model.
+#include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/SectionDetails.h"
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 
@@ -994,7 +995,9 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     std::string note;
     if (baseTop && ground) note = "天端：地盤面 +" + mm(*baseTop - *ground);
     t.rows.push_back({"基礎", type, "", note});
-    t.rows.push_back({"", "寸法・配筋は基礎伏図と基礎の断面詳細図による", "", ""});
+    // Lane readfix: the sheets by the names they have in the set (an independent foundation has no section of its own).
+    const std::string detail = foundationDetailTitle(document);
+    t.rows.push_back({"", "寸法・配筋は基礎・土台伏図" + (detail.empty() ? std::string() : "と" + detail) + "による", "", ""});
     if (baseTop) callout(core, *baseTop - 150.0, foundationWords(document));  // lane structdraw (C-5): with its sizes
   }
   // Lane sectab (例題H の 2 回目の比べ 見2): the wall named as a reader finds it (its side, by the true north when given), not

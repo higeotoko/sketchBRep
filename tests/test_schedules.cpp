@@ -4893,7 +4893,7 @@ TEST_F(Schedules, VicinityMapSheet) {
     ASSERT_GE(set->names.size(), 3u);
     EXPECT_EQ(set->names[3], "付近見取図");  // after the cover, the list and the outline
     const auto t = texts(set->sheets[3]);
-    EXPECT_TRUE(contains(t, "地図は、画面の「図面一式を書き出す」で"));
+    EXPECT_TRUE(contains(t, "地図は、図面一式を書き出す時に"));
     EXPECT_TRUE(contains(t, "出典：国土地理院「地理院タイル」（淡色地図）"));
     EXPECT_TRUE(contains(t, "基本測量成果"));
   }

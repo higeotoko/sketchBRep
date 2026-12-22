@@ -325,7 +325,7 @@ draw::Table columnTable(const std::vector<ColumnRow>& rows, const ColumnSizeRout
         std::string("荷重負担面積 Ae：") + ae + (route.aeM2 ? "（出典：" + (route.aeSource.empty() ? std::string("未入力") : route.aeSource) + "）" : std::string()) +
             "。圧縮基準強度 Fc：" + fc +
             (!route.fcNmm2 ? std::string() : route.aeM2 && route.fcSource == route.aeSource ? std::string("（出典：Ae と同じ）") : "（出典：" + route.fcSource + "）") + "。",
-        "第2項（荷重の実況に応じた計算）に当たるか、Wd・Ae・Fc がその柱の実況か、の判断は入力した人がします。アプリは入力の値で式を計算しただけです。",
+        "第2項（荷重の実況に応じた計算）に当たるか、Wd・Ae・Fc がその柱の実況か、の判断は設計者がします。この表は、入れた値で式を計算したものです。",
         std::string("木材の基準強度：平成12年建設省告示第1452号（国土交通省 告示・通達データベースの本文、平成27年8月4日改正までの版、2026-12-08 確認）") +
             kTimberStrengthSource,
     };

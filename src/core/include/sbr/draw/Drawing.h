@@ -516,6 +516,8 @@ Result<Sheet> tableSheet(const Table& table, const SheetSpec& spec);
 // docs/378 (A8-9): the table as pages that each fit spec.paper (a fixed paper such as "A3"): its notes wrapped, its
 // columns in groups after the first column (repeated on each) when it is too wide, its rows in runs when it is too
 // tall; the titles "（1/3）" ... when there is more than one page, the notes on the last. "auto": the table as it is.
+// Lane readfix: too wide, its long cells are broken into lines first (its rows whole on one sheet), and only when that
+// takes more sheets or leaves columns too narrow to read are the columns split.
 std::vector<Table> fitTable(const Table& table, const SheetSpec& spec);
 
 // The paper the view fits at that scale ("auto": the smallest A4..A1 that
@@ -542,6 +544,10 @@ Result<Sheet> combineSheets(const std::vector<Sheet>& drawings, const SheetSpec&
 // cell, by their count among the same words of `title`), moved and broken as the person did, and marked by hand. A
 // sheet these functions made is left as it is (its words have their keys).
 void finishSheetByHand(Sheet& sheet, const std::string& title, const SheetSpec& spec);
+
+// Lane readfix: a sheet's words, those on several lines (labelLine: a table's long cell, words broken by hand) as one
+// again, at the point they were put about: what reads a sheet's statements reads them whole, not a line of them.
+std::vector<Item> wholeWords(const Sheet& sheet);
 
 // Writers. DXF: R12 (AC1009), real size, layers per pen, Japanese text in
 // Shift_JIS ($DWGCODEPAGE ANSI_932) as Jw_cad and AutoCAD read it. JWW:

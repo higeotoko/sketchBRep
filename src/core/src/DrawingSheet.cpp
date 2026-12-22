@@ -234,15 +234,16 @@ std::string keyKind(const std::string& key) {
   const auto a = key.find('|'), b = a == std::string::npos ? a : key.find('|', a + 1);
   return b == std::string::npos ? std::string() : key.substr(a + 1, b - a - 1);
 }
+std::string withoutLineFeeds(std::string s) {
+  s.erase(std::remove(s.begin(), s.end(), '\n'), s.end());
+  return s;
+}
 // The words broken where the person broke them (the same words, only with line feeds; anything else is left as written:
 // the drawing says what the model says).
 void breakWords(Item& word, const std::map<std::string, LabelEdit>& edits) {
   const LabelEdit* e = editOf(edits, word.labelKey);
-  if (!e || e->text.empty() || word.text.find('\n') != std::string::npos) return;
-  std::string joined;
-  for (const char c : e->text)
-    if (c != '\n') joined += c;
-  if (joined == word.text) word.text = e->text;
+  if (!e || e->text.empty()) return;
+  if (withoutLineFeeds(e->text) == withoutLineFeeds(word.text)) word.text = e->text;
 }
 // Each line of broken words made an item of its own (the writers and the sheet check know words of one line): the lines
 // one under another across the words' own direction, each aligned as the words were; they share the key, and each
@@ -349,6 +350,7 @@ std::string carryPhrase(std::string& line, std::size_t keep) {
     const std::string c = line.substr(start, at - start);
     for (const char* b : breaks)
       if (c == b) {
+        if (c == "," && at < line.size() && std::isdigit(static_cast<unsigned char>(line[at]))) break;  // lane readfix: 「7,280」
         if (at == line.size() || start <= keep) return {};  // the line ends at a break already, or nothing would be left
         std::string carry = line.substr(at);
         line.erase(at);
@@ -829,7 +831,7 @@ void handWords(std::vector<Item>& items, const std::string& title, const char* k
     Item& i = items[k];
     if (i.kind != Item::Kind::Text || i.points.empty() || i.text.empty()) continue;
     if (i.labelKey.empty()) {
-      std::string key = byPlace ? labelKey(title, kind, i.text, i.points.front()) : title + "|" + kind + "|" + i.text + "|n";
+      std::string key = byPlace ? labelKey(title, kind, i.text, i.points.front()) : title + "|" + kind + "|" + withoutLineFeeds(i.text) + "|n";
       const int n = ++seen[key];
       if (!byPlace) key += std::to_string(n);
       else if (n > 1) key += "#" + std::to_string(n);
@@ -3612,7 +3614,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   for (const Item& i : items) layoutExtentOf(i, s, all);  // lane f6: not by what was moved by hand
   if (all.empty())
     for (const Item& i : items) extentOf(i, s, all);
-  if (spec.compactDiagram && spec.north && (view.spec.kind == ViewKind::Plan || view.spec.kind == ViewKind::SitePlan)) {
+  if (spec.compactDiagram && spec.north && !view.notToScale && (view.spec.kind == ViewKind::Plan || view.spec.kind == ViewKind::SitePlan)) {
     appendNorthMark(items, gp_Pnt2d(all.x1 + 10 * s, all.y1 - 8 * s), s, view.trueNorth);
     // A scale bar remains correct when the diagram is resized in another document.
     const double metres = 0.025 * s;
@@ -3837,7 +3839,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
                              : besideW > 0 ? P(paper->w - kMargin - besideW, paper->h - kMargin - 3 - i * 4.0)  // lane hfinish
                                            : P(kLeftMargin + 2, paper->h - kMargin - 3 - i * 4.0),
                          calculationLines[i], spec.compactDiagram ? 2.8 : view.noteTextHeight, 0, 0));  // lane hdraw
-  if (!spec.compactDiagram && spec.north && (view.spec.kind == ViewKind::Plan || view.spec.kind == ViewKind::SitePlan)) {
+  if (!spec.compactDiagram && spec.north && !view.notToScale && (view.spec.kind == ViewKind::Plan || view.spec.kind == ViewKind::SitePlan)) {
     appendNorthMark(items, P(ax1 + keyPlanW - 15, ay1 - 16), s, view.trueNorth);
   }
   // Lane drawmarks (§12): the key plan, its top right corner left of the north mark, below the notes.
@@ -3891,9 +3893,16 @@ namespace sbr::draw {
 namespace {
 constexpr double kTextH = 3.0, kRowH = 7.0, kCellPad = 2.0, kTableTitleH = 10.0, kNoteH = 5.0;
 
+// Lane readfix: a cell of several lines (broken by wrapCells) makes its row as high as they need.
+double rowHeight(const std::vector<std::string>& cells) {
+  int lines = 1;
+  for (const std::string& c : cells) lines = std::max(lines, lineCount(c));
+  return kRowH + (lines - 1) * kLineStep * kTextH;
+}
 // A table's column widths (paper mm) and the room it takes (with its title and notes).
 struct TableSize {
   std::vector<double> widths;
+  std::vector<double> heights;  // the heading's, then each row's
   double tableW = 0, w = 0, h = 0;
 };
 TableSize tableSize(const Table& table) {
@@ -3909,7 +3918,10 @@ TableSize tableSize(const Table& table) {
   double noteW = 0;
   for (const std::string& n : table.notes) noteW = std::max(noteW, textWidth(n, 2.5));
   out.w = std::max(out.tableW, noteW);
-  out.h = kTableTitleH + kRowH * (table.rows.size() + 1) + kNoteH * table.notes.size();
+  out.heights.push_back(rowHeight(table.headers));
+  for (const auto& row : table.rows) out.heights.push_back(rowHeight(row));
+  out.h = kTableTitleH + kNoteH * table.notes.size();
+  for (double h : out.heights) out.h += h;
   return out;
 }
 
@@ -3928,6 +3940,64 @@ std::vector<std::string> wrapText(const std::string& text, double width, double 
     const std::string ch = text.substr(i, n);
     if (!line.empty() && textWidth(line + ch, height) > width) {
       std::string carry = carryWord(line, static_cast<unsigned char>(ch[0]));  // lane hdraw
+      lines.push_back(line);
+      line = std::move(carry);
+    }
+    line += ch;
+    i += n;
+  }
+  if (!line.empty() || lines.empty()) lines.push_back(line);
+  return lines;
+}
+// Lane readfix: a cell's lines: as wrapText, a line ending at a break of the sentence when one is near.
+std::vector<std::string> wrapCell(const std::string& text, double width) {
+  std::vector<std::string> lines;
+  std::string line;
+  for (std::size_t i = 0; i < text.size();) {
+    const unsigned char c = static_cast<unsigned char>(text[i]);
+    const std::size_t n = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
+    const std::string ch = text.substr(i, n);
+    if (!line.empty() && textWidth(line + ch, kTextH) > width) {
+      // No line starts with a mark that closes what is before it (。、）」).
+      static const char* const closing[] = {"。", "、", "）", "」", "・", "，"};
+      // A short bracket is not cut in two (「（A-131）」).
+      const std::string opening = "（";
+      if (const auto at = line.rfind(opening); at != std::string::npos && at > 0 && line.find("）", at) == std::string::npos) {
+        std::size_t chars = 0;
+        for (std::size_t k = at; k < line.size(); ++k) chars += (static_cast<unsigned char>(line[k]) & 0xC0) != 0x80;
+        if (chars <= 8 && text.compare(i - (line.size() - at), line.size() - at, line, at) == 0) {
+          std::string carry = line.substr(at);
+          line.erase(at);
+          carry = carryWord(line, 'a') + carry;  // the word it is of (「X6（Y1〜Y9）」)
+          lines.push_back(line);
+          line = std::move(carry) + ch;
+          i += n;
+          continue;
+        }
+      }
+      const bool closes = std::any_of(std::begin(closing), std::end(closing), [&](const char* k) { return ch == k; });
+      std::string carry = closes ? std::string() : carryWord(line, c);
+      if (const std::string sign = "="; !carry.empty() && line.size() > 1 && line.back() == '=') {  // 「U=1.78」
+        line.pop_back();
+        carry = carryWord(line, 'a') + sign + carry;
+      }
+      if (closes) {
+        // (the character before it goes on with it, and the closing marks before that: 「…）」 + 「）」)
+        for (std::size_t at = line.size(); at > 1;) {
+          std::size_t start = at - 1;
+          while (start > 0 && (static_cast<unsigned char>(line[start]) & 0xC0) == 0x80) --start;
+          const std::string last = line.substr(start, at - start);
+          if (start == 0) break;
+          at = start;
+          if (std::any_of(std::begin(closing), std::end(closing), [&](const char* k) { return last == k; })) continue;
+          carry = line.substr(at);
+          line.erase(at);
+          if (halfWidthWord(static_cast<unsigned char>(carry.front()))) carry = carryWord(line, 'a') + carry;  // 「Y3・」
+          break;
+        }
+      } else if (carry.empty()) {
+        carry = carryPhrase(line, line.size() / 2);
+      }
       lines.push_back(line);
       line = std::move(carry);
     }
@@ -3959,28 +4029,30 @@ void drawTable(const Table& table, const TableSize& size, double left, double to
   items.push_back(text(Pen::Text, titleAt, table.title, 5.0, 0, 1));
   const double gridTop = top - kTableTitleH;
   const std::size_t lines = table.rows.size() + 1;
+  std::vector<double> tops(1, gridTop);  // of the heading, of each row; the last: the grid's bottom
+  for (double h : size.heights) tops.push_back(tops.back() - h);
   // Rules: across under the title, under the headings (heavier), under each row; and the columns.
   for (std::size_t r = 0; r <= lines; ++r) {
-    const double y = gridTop - kRowH * r;
+    const double y = tops[r];
     items.push_back(line(r == 1 ? Pen::Cut : Pen::Visible, P(left, y), P(left + size.tableW, y)));
   }
   double x = left;
   for (std::size_t c = 0; c <= size.widths.size(); ++c) {
-    items.push_back(line(Pen::Visible, P(x, gridTop), P(x, gridTop - kRowH * lines)));
+    items.push_back(line(Pen::Visible, P(x, gridTop), P(x, tops.back())));
     if (c < size.widths.size()) x += size.widths[c];
   }
   auto row = [&](std::size_t r, const std::vector<std::string>& cells) {
     double cx = left;
     for (std::size_t c = 0; c < size.widths.size(); ++c) {
       if (c < cells.size() && !cells[c].empty())
-        items.push_back(text(Pen::Text, P(cx + kCellPad, gridTop - kRowH * r - kRowH / 2), cells[c], kTextH, 0, 1));
+        items.push_back(text(Pen::Text, P(cx + kCellPad, (tops[r] + tops[r + 1]) / 2), cells[c], kTextH, 0, 1));
       cx += size.widths[c];
     }
   };
   row(0, table.headers);
   for (std::size_t r = 0; r < table.rows.size(); ++r) row(r + 1, table.rows[r]);
   for (std::size_t n = 0; n < table.notes.size(); ++n)
-    items.push_back(text(Pen::Text, P(left, gridTop - kRowH * lines - kNoteH * (n + 0.8)), table.notes[n], 2.5, 0, 1));
+    items.push_back(text(Pen::Text, P(left, tops.back() - kNoteH * (n + 0.8)), table.notes[n], 2.5, 0, 1));
   movableGroup(items, first, items.size(), first, labelKey(table.title, "table", table.title, titleAt), titleAt, placed, s);
 }
 }  // namespace
@@ -4036,6 +4108,28 @@ Result<Sheet> tableSheet(const Table& given, const SheetSpec& spec) {
   return sheet;
 }
 
+std::vector<Item> wholeWords(const Sheet& sheet) {
+  std::vector<Item> out;
+  int lines = 1;
+  for (const Item& i : sheet.items) {
+    if (i.kind != Item::Kind::Text || i.points.empty()) continue;
+    if (i.labelLine > 0 && !out.empty() && i.labelLine == lines && out.back().labelKey == i.labelKey) {
+      Item& whole = out.back();
+      whole.text += i.text;
+      // about the point the words were put at: the middle of the lines, or the first line's
+      if (i.vAlign == 1) {
+        gp_XY sum = whole.points.front().XY() * lines;  // the middle of those joined so far
+        whole.points.front() = gp_Pnt2d((sum + i.points.front().XY()) / (lines + 1));
+      }
+      ++lines;
+      continue;
+    }
+    out.push_back(i);
+    lines = 1;
+  }
+  return out;
+}
+
 void finishSheetByHand(Sheet& sheet, const std::string& title, const SheetSpec& spec) {  // lane f6
   finishWords(sheet.items, title, "cell", spec, sheet.scale > 0 ? sheet.scale : 1.0);
 }
@@ -4077,16 +4171,42 @@ std::vector<Table> splitTableOnce(const Table& given, double availW, double avai
   }
   // Rows: as many as fit under the title and the headings, the notes' room kept on every page.
   const double notesH = kNoteH * table.notes.size();
-  const std::size_t perPage =
-      std::max<std::size_t>(1, static_cast<std::size_t>(std::floor((availH - kTableTitleH - kRowH - notesH) / kRowH)));
-  const std::size_t runs = std::max<std::size_t>(1, (table.rows.size() + perPage - 1) / perPage);
+  const double rowsH = availH - kTableTitleH - size.heights.front() - notesH;
+  std::vector<std::pair<std::size_t, std::size_t>> runs;  // the rows of each page: first, one past the last
+  for (std::size_t k = 0; k < table.rows.size() || runs.empty();) {
+    const std::size_t first = k;
+    double used = 0;
+    while (k < table.rows.size() && (k == first || used + size.heights[k + 1] <= rowsH + 1e-9)) used += size.heights[++k];
+    runs.push_back({first, k});
+    if (table.rows.empty()) break;
+  }
+  // Lane readfix: the notes stand on the last page only: when keeping no room for them on the others takes fewer sheets.
+  if (runs.size() > 2 && notesH > 0) {
+    std::vector<std::pair<std::size_t, std::size_t>> full;
+    for (std::size_t k = 0; k < table.rows.size();) {
+      const std::size_t first = k;
+      double used = 0;
+      while (k < table.rows.size() && (k == first || used + size.heights[k + 1] <= rowsH + notesH + 1e-9)) used += size.heights[++k];
+      full.push_back({first, k});
+    }
+    // the last page's rows leave the notes their room, or the rest of them go on to one more
+    double used = 0;
+    std::size_t k = full.back().first;
+    while (k < full.back().second && used + size.heights[k + 1] <= rowsH + 1e-9) used += size.heights[++k];
+    if (k < full.back().second) {
+      const std::size_t end = full.back().second;
+      full.back().second = std::max(k, full.back().first + 1);
+      if (full.back().second < end) full.push_back({full.back().second, end});
+    }
+    if (full.size() < runs.size()) runs = std::move(full);
+  }
   std::vector<Table> pages;
   for (const auto& group : groups)
-    for (std::size_t r = 0; r < runs; ++r) {
+    for (const auto& [firstRow, endRow] : runs) {
       Table page;
       page.keyColumns = table.keyColumns;
       for (std::size_t c : group) page.headers.push_back(table.headers[c]);
-      for (std::size_t k = r * perPage; k < std::min(table.rows.size(), (r + 1) * perPage); ++k) {
+      for (std::size_t k = firstRow; k < endRow; ++k) {
         std::vector<std::string> cells;
         for (std::size_t c : group) cells.push_back(c < table.rows[k].size() ? table.rows[k][c] : std::string());
         page.rows.push_back(std::move(cells));
@@ -4098,6 +4218,40 @@ std::vector<Table> splitTableOnce(const Table& given, double availW, double avai
   pages.back().notes = given.notes;
   pages.back() = withWrappedNotes(pages.back(), std::min(250.0, availW), availW);
   return pages;
+}
+
+// Lane readfix (例題H の紙の見直し 1): a table wider than the page with its long cells broken into lines, so that each row
+// is read whole on one sheet (split by its columns, the sheets on the right had the reasons and the sources without the
+// names of the rows). The columns wider than the rest give way, all to one width, the narrow ones (marks, figures) keep
+// theirs. Nothing when even so the long columns would be too narrow to read (many columns): split by its columns then,
+// the row's key columns on every page.
+std::optional<Table> wrapCells(const Table& given, double availW) {
+  constexpr double kNarrowest = 32.0;  // paper mm: ten characters a line
+  const TableSize size = tableSize(given);
+  if (size.tableW <= availW) return given;
+  double left = availW;
+  std::vector<double> widths = size.widths;
+  std::sort(widths.begin(), widths.end());
+  double most = 0;
+  for (std::size_t k = 0; k < widths.size(); ++k) {
+    most = left / static_cast<double>(widths.size() - k);
+    if (widths[k] > most) break;
+    left -= widths[k];
+  }
+  most = std::floor(most * 100.0) / 100.0;  // (never over the page by a rounding)
+  if (most < kNarrowest) return std::nullopt;
+  Table out = given;
+  const auto wrap = [&](std::vector<std::string>& cells) {
+    for (std::size_t c = 0; c < cells.size() && c < size.widths.size(); ++c) {
+      if (textWidth(cells[c], kTextH) + 2 * kCellPad <= most) continue;
+      std::string text;
+      for (std::string line : wrapCell(withoutLineFeeds(cells[c]), most - 2 * kCellPad)) text += (text.empty() ? "" : "\n") + line;
+      cells[c] = std::move(text);
+    }
+  };
+  wrap(out.headers);
+  for (auto& row : out.rows) wrap(row);
+  return out;
 }
 
 // Whether a table (its notes as they are) fits the page's room.
@@ -4132,6 +4286,13 @@ std::vector<Table> fitTable(const Table& given, const SheetSpec& spec) {
   // again (docs/378), which now finds it fits.
   std::vector<Table> pages;
   splitTableToFit(given, availW, availH, 0, pages);
+  // Lane readfix: the rows whole (their long cells in lines) rather than split by the columns, unless that takes more sheets.
+  if (pages.size() > 1 && pages.front().headers.size() < given.headers.size())
+    if (const auto whole = wrapCells(given, availW)) {
+      std::vector<Table> rows;
+      splitTableToFit(*whole, availW, availH, 0, rows);
+      if (rows.size() <= pages.size()) pages = std::move(rows);
+    }
   if (pages.size() > 1)
     for (std::size_t i = 0; i < pages.size(); ++i)
       pages[i].title = given.title + "（" + std::to_string(i + 1) + "/" + std::to_string(pages.size()) + "）";
@@ -4313,7 +4474,7 @@ static Result<Sheet> layoutSheetWithTablesNow(const View& view, const std::vecto
   for (const Item& i : items) layoutExtentOf(i, s, box);  // lane f6: not by what was moved by hand
   if (box.empty())
     for (const Item& i : items) extentOf(i, s, box);
-  if (spec.north && (view.spec.kind == ViewKind::Plan || view.spec.kind == ViewKind::SitePlan)) {
+  if (spec.north && !view.notToScale && (view.spec.kind == ViewKind::Plan || view.spec.kind == ViewKind::SitePlan)) {
     const std::size_t first = items.size();
     appendNorthMark(items, gp_Pnt2d(box.x1 + 14 * s, box.y1 - 8 * s), s, view.trueNorth);
     for (std::size_t i = first; i < items.size(); ++i) extentOf(items[i], s, box);

@@ -280,12 +280,12 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
     for (const auto& issue : review.issues)
       if (issue.wall == wall->id) text = "要確認：" + issue.text + "（仕様は " + review.compared + "）";
     if (text.rfind("参考値内", 0) == 0 && !review.issues.empty())
-      text = "この壁は参考値内。ほかの外壁 " + std::to_string(review.issues.size()) + " 枚が要確認（申請図の工程 10「外壁の層と防火の仕様」）";
+      text = "この壁は参考値内。ほかの外壁 " + std::to_string(review.issues.size()) + " 枚が要確認（外壁の層と防火の仕様）";
     t.rows.push_back({"外壁の層と仕様", text, "", ""});
   }
   t.notes = {"断面はモデルの外壁と屋根を、外壁の中ほどで切った物（1:20）。層の線と切り口はモデルの種類の層から描いている。",
              "防火の仕様は構造・材料の入力の「防火の仕様」で選んだ物（層から自動では当てていない）。地域・規模による要否と延焼のおそれの"
-             "ある部分の照合は、申請図の工程 10 の「外壁の防火」「軒裏の防火」「屋根の構造」「外壁の層と防火の仕様」の行。"};
+             "ある部分の照合は、外壁・軒裏・開口部の延焼確認の表。"};
   if (roofType) {
     t.notes.insert(t.notes.end(), roofType->notes.begin(), roofType->notes.end());
     t.notes.push_back(construction::roofFixingBasis());

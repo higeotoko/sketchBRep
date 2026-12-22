@@ -67,6 +67,8 @@ constexpr const char* kExampleS4 = "熊本県「確認申請図書の作成例�
 constexpr const char* kPracticeLegend = "製図の慣行：図に描いた記号は凡例にあり、凡例の見本は図と同じ形";
 constexpr const char* kPracticeText =
     "製図の慣行（draftfix2 A-7）：A3 に刷って読む字は 2.5 mm 以上（本人が字の高さを小さく選んだ時はその高さ）";
+constexpr const char* kPracticeReference = "製図の慣行：ほかの図を参照する時は、図面一式にある図面の名前（図番）で書く";
+constexpr std::array<const char*, 7> kPointing = {"に書", "にあり", "に描", "を見", "の表", "のとおり", "（A-"};  // after 「name」: points at it
 constexpr const char* kPracticeScale =
     "製図の慣行：同じ種類の図は同じ縮尺（建築工事設計図書作成基準 p.10 の図面ごとの尺度、熊本県・愛知県の作成例の立面図は全て 1/100）";
 constexpr const char* kPracticePaper = "紙に描いた物は枠の中（建築工事設計図書作成基準：原図の大きさと輪郭）";
@@ -312,13 +314,17 @@ bool statesIn(const std::string& text, const std::string& w) {
 bool oneTableRow(const draw::Sheet& sheet, const Item& a, const Item& b) {
   const double s = sheet.scale > 0 ? sheet.scale : 1.0;
   const double x0 = std::min(a.points[0].X(), b.points[0].X()), x1 = std::max(a.points[0].X(), b.points[0].X());
-  const double y = a.points[0].Y(), reach = (std::max(a.height, b.height) * 1.5 + 2.0) * s;
+  // Lane readfix: a row with a cell of several lines is as high as they need: the rules of a table (Visible, the heading's
+  // Cut) within the highest row's half.
+  const double y = a.points[0].Y(), reach = 30.0 * s, nearby = (std::max(a.height, b.height) * 1.5 + 2.0) * s;
+  double reachOf = nearby;
   const auto spans = [&](const gp_Pnt2d& p, const gp_Pnt2d& q) {
-    return std::abs(p.Y() - q.Y()) < 1e-6 * s + 1e-9 && std::abs(p.Y() - y) <= reach && std::min(p.X(), q.X()) <= x0 + 1e-6 &&
+    return std::abs(p.Y() - q.Y()) < 1e-6 * s + 1e-9 && std::abs(p.Y() - y) <= reachOf && std::min(p.X(), q.X()) <= x0 + 1e-6 &&
            std::max(p.X(), q.X()) >= x1 - 1e-6;
   };
   for (const Item& i : sheet.items) {
     if (i.kind != Item::Kind::Line && i.kind != Item::Kind::Polyline) continue;
+    reachOf = i.kind == Item::Kind::Line && (i.pen == Pen::Visible || i.pen == Pen::Cut) ? reach : nearby;
     for (std::size_t k = 0; k + 1 < i.points.size(); ++k)
       if (spans(i.points[k], i.points[k + 1])) return true;
     if (i.closed && i.points.size() > 2 && spans(i.points.back(), i.points.front())) return true;
@@ -328,14 +334,14 @@ bool oneTableRow(const draw::Sheet& sheet, const Item& a, const Item& b) {
 
 bool says(const std::vector<const draw::Sheet*>& sheets, const std::vector<std::string>& words) {
   for (const draw::Sheet* s : sheets) {
-    const auto all = wordsOf(*s);
+    const auto all = draw::wholeWords(*s);
     const double tol = 0.6 * (s->scale > 0 ? s->scale : 1.0);
-    for (const Item* i : all)
+    for (const Item& i : all)
       for (const std::string& w : words) {
-        if (!statesIn(i->text, w)) continue;
-        const bool blankRow = std::any_of(all.begin(), all.end(), [&](const Item* o) {
-          return o != i && std::abs(o->angle - i->angle) < 1e-6 && std::abs(o->points[0].Y() - i->points[0].Y()) < tol &&
-                 startsWith(o->text, "未入力") && oneTableRow(*s, *i, *o);
+        if (!statesIn(i.text, w)) continue;
+        const bool blankRow = std::any_of(all.begin(), all.end(), [&](const Item& o) {
+          return &o != &i && std::abs(o.angle - i.angle) < 1e-6 && std::abs(o.points[0].Y() - i.points[0].Y()) < tol &&
+                 startsWith(o.text, "未入力") && oneTableRow(*s, i, o);
         });
         if (!blankRow) return true;
       }
@@ -572,6 +578,84 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
           std::string(g.name) + "の縮尺がそろっていません：この紙は 1:" + std::to_string(sc) + "、ほかの " + std::to_string(most) +
               " 枚は 1:" + std::to_string(common) + "。並べて見比べる図なので同じ縮尺にします。",
           "1:" + std::to_string(sc), kPracticeScale, std::nullopt, 0.0, g.strict ? "error" : "warning");
+    }
+  }
+
+  // ---- 2b. lane readfix: the sheets pointed at by name are in the set ----
+  {
+    std::set<std::string> known(base.begin(), base.end());
+    for (std::size_t i = 0; i < n; ++i) {
+      if (const std::string name = sheetBaseName(set.sheets[i].title); !name.empty()) known.insert(name);
+      for (const Item* t : wordsOf(set.sheets[i]))
+        if (t->height >= 4.0 && t->pen != Pen::TitleBlock) known.insert(sheetBaseName(t->text));  // a drawing's or a table's title on it
+    }
+    const auto aKindOfSheet = [](std::string name) {  // named as a drawing or a table is, its bracket apart
+      if (const auto at = name.find("（"); at != std::string::npos) name.erase(at);
+      return endsWith(name, "図") || endsWith(name, "表") || endsWith(name, "説明書") || endsWith(name, "一覧");
+    };
+    const auto withoutNumber = [](std::string s) {  // 「構造詳細図（べた基礎の断面）（A-131）」
+      static const std::regex number(R"(（[A-Z]-\d+(〜)?）)");
+      return std::regex_replace(s, number, "");
+    };
+    const auto there = [&](const std::string& name) {
+      return known.count(name) || std::any_of(known.begin(), known.end(), [&](const std::string& k) {
+               return endsWith(k, " " + name) || startsWith(k, name + "（");  // 平面図: the 1FL 平面図; 配置図: the 配置図（検討用）
+             });
+    };
+    for (std::size_t i = 0; i < n; ++i) {
+      const std::vector<Item> words = draw::wholeWords(set.sheets[i]);
+      const double s = set.sheets[i].scale > 0 ? set.sheets[i].scale : 1.0;
+      std::set<std::string> told;
+      const auto missing = [&](const std::string& name, const Item& at) {
+        if (name.empty() || there(name) || !told.insert(name).second) return;
+        add(i, "sheet_reference_missing", "「" + name + "」を見るように書いていますが、その名前の紙がこの図面一式にありません。", name,
+            kPracticeReference, onPaper(at.points.front(), s), at.height);
+      };
+      std::optional<Item> column;  // a table's 詳しくは
+      for (const Item& t : words) {
+        if (t.pen == Pen::TitleBlock) continue;
+        if (t.text == "詳しくは") {
+          column = t;
+          continue;
+        }
+        const std::string text = withoutNumber(t.text);
+        if (column && std::abs(t.points.front().X() - column->points.front().X()) < 0.01 * s && t.height == column->height &&
+            t.points.front().Y() < column->points.front().Y()) {
+          // the names joined by 「・」 (a name may have one in it: 基礎・地盤説明書)
+          const std::string dot = "・";
+          for (std::size_t at = 0; at < text.size();) {
+            std::size_t longest = 0;
+            for (const std::string& k : known)
+              if (k.size() > longest && text.compare(at, k.size(), k) == 0 &&
+                  (at + k.size() == text.size() || text.compare(at + k.size(), dot.size(), dot) == 0))
+                longest = k.size();
+            std::size_t end = longest ? at + longest : std::min(text.find(dot, at), text.size());
+            if (const std::string name = text.substr(at, end - at); !longest && aKindOfSheet(name) && !contains(name, "別途")) missing(name, t);
+            at = end < text.size() ? end + dot.size() : end;
+          }
+          continue;
+        }
+        const std::string open = "「", close = "」";
+        for (std::size_t at = text.find(open); at != std::string::npos; at = text.find(open, at + open.size())) {
+          const std::size_t end = text.find(close, at);
+          if (end == std::string::npos) break;
+          const std::string name = sheetBaseName(text.substr(at + open.size(), end - at - open.size())), after = text.substr(end + close.size());
+          const bool points = std::any_of(kPointing.begin(), kPointing.end(), [&](const char* w) { return startsWith(after, w); });
+          if (points && aKindOfSheet(name)) missing(name, t);
+        }
+        const std::string detail = "構造詳細図（", shut = "）";
+        for (std::size_t at = text.find(detail); at != std::string::npos; at = text.find(detail, at + detail.size())) {
+          const std::size_t end = text.find(shut, at);
+          if (end == std::string::npos) break;
+          const std::string name = text.substr(at, end + shut.size() - at), after = text.substr(end + shut.size());
+          // (its whole name: not the 電気設備の構造詳細図（…）, a drawing of another name)
+          const std::string before = text.substr(0, at);
+          static const char* const starts[] = {"「", "・", "と", "、", "は", "：", "。"};
+          if (!before.empty() && std::none_of(std::begin(starts), std::end(starts), [&](const char* w) { return endsWith(before, w); })) continue;
+          if (startsWith(after, "は描か") || std::isdigit(static_cast<unsigned char>(name[detail.size()]))) continue;
+          missing(name, t);
+        }
+      }
     }
   }
 
@@ -943,8 +1027,8 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       // anywhere apart in the set (a 「ただし書」 of another article).
       bool exempt = false;
       for (const draw::Sheet* sh : everySheet)
-        for (const Item* t : wordsOf(*sh))
-          exempt = exempt || ((statesIn(t->text, "ただし書")) && (statesIn(t->text, "令第22条") || statesIn(t->text, "令22条")));
+        for (const Item& t : draw::wholeWords(*sh))
+          exempt = exempt || ((statesIn(t.text, "ただし書")) && (statesIn(t.text, "令第22条") || statesIn(t.text, "令22条")));
       if (!says(everySheet, {"防湿"}))
         statement(firstSection, "最下階の木造の床の防湿方法（令第22条：防湿フィルム・土間コンクリートなど）が、断面図・ほかのどの紙にもありません。",
                   "防湿方法", std::string(kTable2Floor) + "。" + kOtherDrawing);
@@ -1032,12 +1116,12 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       bool said = false, blank = false;
       std::size_t where = DrawingSetFinding::kWholeSet;
       for (std::size_t i = 0; i < n; ++i)
-        for (const Item* t : wordsOf(set.sheets[i])) {
-          if (contains(t->text, "屋根ふき材の取付け") || contains(t->text, "屋根ふき材の固定方法")) {
+        for (const Item& t : draw::wholeWords(set.sheets[i])) {
+          if (contains(t.text, "屋根ふき材の取付け") || contains(t.text, "屋根ふき材の固定方法")) {
             said = true;
             if (where == DrawingSetFinding::kWholeSet) where = i;
           }
-          if (contains(t->text, "屋根の構成") && (contains(t->text, "未入力") || contains(t->text, "出していない"))) blank = true;
+          if (contains(t.text, "屋根の構成") && (contains(t.text, "未入力") || contains(t.text, "出していない"))) blank = true;
         }
       if (!said) {
         const auto details = sheetsWhere([](const std::string& b) { return contains(b, "構造詳細図"); });

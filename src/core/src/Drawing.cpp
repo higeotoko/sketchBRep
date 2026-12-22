@@ -456,6 +456,9 @@ bool selected(const doc::Document& d, const doc::Object& o, const ViewSpec& spec
     }
     if (!spec.roofZone.empty() && !key.empty() && (zone == "lower") != (spec.roofZone == "lower")) return false;
     if (role == "rafter" && !key.empty() && !rafterShown(key)) return false;
+    // Lane readfix (見直し 8): a wall's 間柱 are of the 軸組図, not of a roof's framing (the short ones over a 下屋 were marked
+    // on the 下屋伏図 as if they were its members).
+    if (role == "stud") return false;
   }
   // docs/260 (owner 2026-11-22 "書かないようにする"): a plan at 1:50 or larger (1:20...) leaves out
   // the site's outline: drawn, it took the paper (at 1:20 the drawing did not fit A1).

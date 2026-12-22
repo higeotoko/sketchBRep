@@ -149,6 +149,7 @@ std::string withoutFramingSheets(const std::string& text) {
   // jointHardwareTable, DrawingSlopedBeams.cpp), each said without the plan.
   static const std::pair<const char*, const char*> sentences[] = {
       {"寸法・配筋は基礎伏図と基礎の断面詳細図による", "寸法・配筋は基礎の断面詳細図と仕様表（基礎の構造方法・寸法）による"},
+      {"寸法・配筋は基礎・土台伏図", "寸法・配筋は仕様表"},  // lane readfix: 「…と構造詳細図（べた基礎の断面）による」
       {"断面記号 F1：外周の立上り（基礎・土台伏図の F1 の所）。", "断面記号 F1：外周の立上り（建物の外周の全長）。"},
       {"数と位置は、接合金物の一覧・基礎・土台伏図・柱頭柱脚金物算定平面図と同じモデルによります。",
        "数と位置は、接合金物の一覧・柱頭柱脚金物算定平面図と同じモデルによります。"},
@@ -165,7 +166,38 @@ std::string withoutFramingSheets(const std::string& text) {
 
 const char* lawNotJudgedAside() { return "法規の適合は未評価。"; }
 
+namespace {
+std::string withoutProgramPlaces(std::string text) {
+  // Lane readfix (例題H の紙の見直し 3): where in the program a value is put in (「（室のプロパティの「建具」）」, 「（申請 › 構造・材料
+  // の入力 …）」) is of the screen and the kept set: taken out with its brackets (no brackets within).
+  for (std::size_t open = text.find("（"); open != std::string::npos;) {
+    const std::string left = "（", right = "）";
+    const std::size_t close = text.find(right, open), next = text.find(left, open + left.size());
+    if (close == std::string::npos) break;
+    if (next != std::string::npos && next < close) {
+      open = next;
+      continue;
+    }
+    const std::string inside = text.substr(open, close - open);
+    if (contains(inside, "プロパティ") || contains(inside, " › ")) {
+      text.erase(open, close + right.size() - open);
+      open = text.find(left, open);
+    } else {
+      open = next;
+    }
+  }
+  return text;
+}
+std::string withoutAsides(const std::string& input);
+}  // namespace
+
 std::string asSubmittedCalculation(const std::string& input) {
+  if (input.rfind("併用の壁の入れ方：", 0) == 0) return {};  // lane readfix: a hint of how to put the walls in
+  return withoutProgramPlaces(withoutAsides(input));
+}
+
+namespace {
+std::string withoutAsides(const std::string& input) {
   // Lane sheets3 (製図レビュー3 S-6): the app's own asides inside a sentence, taken out where the sentence stays (the
   // 計画概要's 階数 and 建蔽率 rows), and the state 「参考値内」 said as what it is (範囲内: the value within the limit). The
   // stage rows on the screen keep their words; 「接道は未評価」 stays (docs/406 その 9).
@@ -210,6 +242,7 @@ std::string asSubmittedCalculation(const std::string& input) {
   while (!out.empty() && (out.front() == '\n' || out.front() == ' ')) out.erase(out.begin());
   return out;
 }
+}  // namespace
 
 bool pointsAtFramingSheet(const std::string& text) {
   static const char* const words[] = {"基礎伏図", "土台伏図", "床伏図", "小屋伏図", "下屋伏図", "軸組図", "伏図の"};
@@ -234,8 +267,7 @@ std::pair<int, int> unfinishedWords(const draw::Sheet& sheet) {
   };
   const double s = sheet.scale > 0 ? sheet.scale : 1.0;
   std::vector<std::pair<double, int>> rows;  // baseline, what it holds (1: 未入力, 2: 要確認, 3: both)
-  for (const draw::Item& i : sheet.items) {
-    if (i.kind != draw::Item::Kind::Text || i.points.empty()) continue;
+  for (const draw::Item& i : draw::wholeWords(sheet)) {  // lane readfix: a cell of several lines is one thing left
     const int what = (marked(i.text, "未入力") ? 1 : 0) | (marked(i.text, "要確認") ? 2 : 0);
     if (!what) continue;
     const double y = i.points.front().Y();

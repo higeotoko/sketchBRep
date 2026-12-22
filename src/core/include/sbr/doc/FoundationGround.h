@@ -83,5 +83,7 @@ draw::Table foundationGroundTable(const FoundationGroundStudy& study);
 // (GL) and the dimensions the 基礎・地盤説明書 compares (height above ground, thicknesses, depth under GL).
 // Drawn to be laid out at 1:20. Empty when the model has no strip or mat foundation plan.
 std::optional<draw::View> foundationDetailView(const Document& document);
+// Lane readfix: that drawing's title (構造詳細図（べた基礎の断面）…), for the sheets that point at it; empty when there is none.
+std::string foundationDetailTitle(const Document& document);
 
 }  // namespace sbr::doc

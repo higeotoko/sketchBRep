@@ -121,6 +121,14 @@ void addFloorFramingMarks(const doc::Document& document, const ViewSpec& spec, c
       box.pen = Pen::Visible;
       box.closed = true;
       box.points = {c00, c10, c11, c01};
+      // Lane readfix (例題H の紙の見直し 4): the drawing's extent reaches the sills too (it was the 大引's: a plan cut into parts
+      // was cut inside its outer sills, without their grid lines and the overall length).
+      for (const gp_Pnt2d& p : box.points) {
+        view.minU = std::min(view.minU, p.X());
+        view.maxU = std::max(view.maxU, p.X());
+        view.minV = std::min(view.minV, p.Y());
+        view.maxV = std::max(view.maxV, p.Y());
+      }
       view.items.push_back(std::move(box));
       sillTop = std::max(sillTop, z1);
       if (const std::string key = attribute(o, "frame_key"); !key.empty()) sillKeys.insert(key);
