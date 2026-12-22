@@ -48,6 +48,8 @@ draw::Table ventilationVolumeTable(const Document& document);
 struct VentilationRoute {
   double rate = 0.0;
   bool dwelling = false;
+  bool chosen = false;  // not on a way: put in by the person (RoomRow::wholeHouse "include"), at the highest n of the 居室
+  const char* mark() const { return chosen ? "（換気対象）" : "（経路）"; }
 };
 std::map<ObjectId, VentilationRoute> ventilationRoutes(const Document& document);
 

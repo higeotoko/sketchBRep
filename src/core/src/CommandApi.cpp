@@ -4238,7 +4238,8 @@ const std::vector<CommandDef>& commands() {
        "room with its ホール); omit for the whole room. 'floor_offset': the earth floor's top from the FL in mm, 0 or "
        "less (e.g. -180); omit to keep the one given before / the room's 床の高さ. 'thickness': the 土間コンクリート (mm, "
        "default 150: a size for drawing, no design value). 'fill' (default true: the fill under the concrete), 'step' "
-       "(default true: 上がり框), 'frame' / 'foundation' (default true: make them again). What it does, in one undo "
+       "(default true: 上がり框), 'frame' / 'foundation' (default true: make them again), 'doors' (default true: the outer walls' "
+       "doors onto it let down from the FL to its top, sizes kept; doors_lowered). What it does, in one undo "
        "step (refused as a whole when a part fails): keeps the earth floor on the room (the whole room: also its "
        "床の高さ); opens the floors made by create_slab over it; makes again each timber frame whose grid the outline "
        "lies on with inputs.earth_floors (no 大引・根太・床板・床束 inside, a 土台 on every side) and each foundation "
@@ -4252,8 +4253,8 @@ const std::vector<CommandDef>& commands() {
        "it back; remove_earth_floor takes it away.",
        SCHEMA({"type": "object", "properties": {"room": {"type": "string"}, "outline": {"type": "array"},
                "floor_offset": {"type": "number"}, "thickness": {"type": "number"}, "fill": {"type": "boolean"},
-               "step": {"type": "boolean"}, "frame": {"type": "boolean"}, "foundation": {"type": "boolean"}},
-               "required": ["room"]}),
+               "step": {"type": "boolean"}, "frame": {"type": "boolean"}, "foundation": {"type": "boolean"},
+               "doors": {"type": "boolean"}}, "required": ["room"]}),
        [](doc::Modeler& m, const json& a) { return json::parse(must(doc::makeEarthFloor(m, a.dump()))); }},
       {"remove_earth_floor",
        "docs/lanes/doma.md: the earth floor of 'room' (make_earth_floor) taken away: the floors closed, the frames and "
@@ -9669,6 +9670,25 @@ const std::vector<CommandDef>& commands() {
              tally(doc::drawingFindingSeverity("earth_floor_not_shaped"));
              ++total;
            }
+         }
+         // docs/467 §6: an opening wider than the clear width between its columns (the frame kept them at its edges and said
+         // so when it was made; the sheets show the door over the columns).
+         if (wanted.empty()) {
+           std::map<std::string, int> columnsIn;  // "host index" -> how many columns it runs into
+           for (const doc::Object& o : m.document().objects())
+             if (const auto it = o.attributes.find("opening_edge_in_column"); it != o.attributes.end()) ++columnsIn[it->second];
+           if (!columnsIn.empty())
+             for (const doc::OpeningRow& r : doc::openingSchedule(m.document()).rows) {
+               const auto it = columnsIn.find(r.host + " " + std::to_string(r.index));
+               if (it == columnsIn.end()) continue;
+               model.push_back({{"kind", "opening_over_column"}, {"severity", "warning"}, {"ids", {r.host}}, {"opening", r.openingId},
+                                {"columns", it->second},
+                                {"text", "開口 " + (r.mark.empty() ? r.hostName : r.mark) + "（幅 " + std::to_string(std::lround(r.width)) +
+                                             "）の縁が、脇の柱 " + std::to_string(it->second) +
+                                             " 本に掛かります。柱の内法に収まる幅にするか、開口か柱の位置を動かします"}});
+               tally("warning");
+               ++total;
+             }
          }
          // Lane drawcheck §12 (ペルソナ 2 G-02): a roof, a canopy, a balcony past the site's boundary (法第44条 on a road's side).
          if (wanted.empty())

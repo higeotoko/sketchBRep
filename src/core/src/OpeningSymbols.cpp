@@ -221,7 +221,7 @@ std::vector<TopoDS_Edge> openingSymbols(const doc::Document& d, const SymbolOpti
       const std::string type = it->value("type", std::string("none"));
       // Only openings the plan cut passes through (a high window above the cut is not drawn).
       const bool cut = o.bottom < options.z && options.z < o.bottom + o.height;
-      if (options.beyondCut ? cut || o.bottom < options.storeyBottom - 1.0 || o.bottom >= options.storeyTop - 1.0 : !cut) continue;
+      if (options.beyondCut ? cut || o.storeyZ() < options.storeyBottom - 1.0 || o.bottom >= options.storeyTop - 1.0 : !cut) continue;
       if (std::abs(o.normal.Z()) > 1e-6 || o.depth <= 0) continue;
       const gp_Vec n(o.normal.X(), o.normal.Y(), 0), u = gp_Vec(0, 0, 1).Crossed(n);
       const double w = o.width, t = o.depth;

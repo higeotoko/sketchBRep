@@ -7144,8 +7144,9 @@ Result<std::vector<std::size_t>> Modeler::openingIndices(const ObjectId& hostId,
 
 namespace {
 // The host with one opening moved (not rebuilt yet), or why it cannot go there.
+// `under`: how far under the wall's foot it may reach (a door let down to an earth floor); one there already stays there.
 Result<Object> withOpeningMoved(const Document& document_, const ObjectId& hostId, std::size_t index,
-                                const gp_Vec& worldDelta) {
+                                const gp_Vec& worldDelta, double under = 0.0) {
   using R = Result<Object>;
   const Object* current = document_.find(hostId);
   if (!current) return R::failure("Object not found");
@@ -7173,10 +7174,15 @@ Result<Object> withOpeningMoved(const Document& document_, const ObjectId& hostI
   if (!found) return R::failure("No opening " + std::to_string(index) + " in this object");
   const std::vector<OpeningExtent> extents = openingExtents(object, world);
   const TopoDS_Shape shape = document_.worldShape(*current);
+  const std::vector<OpeningExtent> was = openingExtents(*current, world);
   for (const OpeningExtent& e : extents) {
     if (e.index != index) continue;
     auto wall = hostExtent(shape, gp_Vec(gp::DZ().Crossed(e.normal)));
     wall[2] += skirtDropOf(*current);  // lane sillwall: from the wall's foot
+    double lowest = wall[2] - under;
+    for (const OpeningExtent& o : was)
+      if (o.index == index) lowest = std::min(lowest, o.z0);
+    wall[2] = lowest;
     if (e.u0 < wall[0] - tolerance::kLinear || e.u1 > wall[1] + tolerance::kLinear ||
         e.z0 < wall[2] - tolerance::kLinear || e.z1 > wall[3] + tolerance::kLinear)
       return R::failure("The opening does not fit on the wall there");
@@ -7188,10 +7194,30 @@ Result<Object> withOpeningMoved(const Document& document_, const ObjectId& hostI
 }
 }  // namespace
 
+namespace {
+// The wall's outer skirt and 水切り made again, open at the doors that reach under its foot (defined with the skirts).
+void openSkirtAtDoors(const Document& document, Object& wall, const RegenContext& context);
+}  // namespace
+
 Status Modeler::moveOpening(const ObjectId& hostId, std::size_t index, const gp_Vec& worldDelta) {
   auto moved = withOpeningMoved(document_, hostId, index, worldDelta);
   if (!moved) return moved.status();
+  openSkirtAtDoors(document_, moved.value(), document_.regenContext());
   return commitModified(std::move(moved.value()), "Move Opening");
+}
+
+Status Modeler::lowerDoorToFloor(const ObjectId& hostId, std::size_t index, double z) {
+  const auto list = openings(hostId);
+  if (!list) return list.status();
+  for (const OpeningInfo& o : *list) {
+    if (o.index != index) continue;
+    if (std::abs(o.bottom - z) < tolerance::kLinear) return Status::success();
+    auto moved = withOpeningMoved(document_, hostId, index, gp_Vec(0, 0, z - o.bottom), 600.0);
+    if (!moved) return moved.status();
+    openSkirtAtDoors(document_, moved.value(), document_.regenContext());
+    return commitModified(std::move(moved.value()), "Door To Floor");
+  }
+  return Status::failure("No opening " + std::to_string(index) + " in this object");
 }
 
 Status Modeler::canMoveOpening(const ObjectId& hostId, std::size_t index, const gp_Vec& worldDelta) const {
@@ -7251,6 +7277,7 @@ Result<std::string> Modeler::copyOpening(const ObjectId& hostId, std::size_t ind
       normal = facing >= 0 ? *left : left->Reversed();
     }
     at = gp_Pnt(worldDelta.XYZ());
+    sill = std::max(sill, 0.0);  // a door let down to an earth floor stands on the other wall's foot
   }
   // What the openings were before: the new one is the one not among them.
   std::set<std::string> before;
@@ -11167,13 +11194,27 @@ std::vector<TopoDS_Shape> skirtPieces(const Object& o, const WallBand& band) {
   };
   const gp_Vec x(rect.plane.xDir), y(rect.plane.yDir()), z(rect.plane.normal);
   const gp_Pnt lineStart = rect.plane.origin.Translated(y * band.lineOffset);  // the wall's line, at its start
-  const auto strip = [&](double ca, double cb, double za, double zb) -> TopoDS_Shape {
+  // docs/467 §6: "gaps" [[from, to], ...] along the line, in order: the doors that reach under the wall's foot.
+  std::vector<std::pair<std::optional<double>, std::optional<double>>> runs;  // empty: the wall's end
+  std::optional<double> from;
+  bool open = true;  // a run may start here
+  for (const auto& g : j.value("gaps", nlohmann::json::array())) {
+    if (!g.is_array() || g.size() != 2) continue;
+    const double a = g[0].get<double>(), b = g[1].get<double>();
+    if (a > (from ? *from : 0.0) + 1) runs.emplace_back(from, a);
+    from = b;
+    open = b < length - 1;
+  }
+  if (open) runs.emplace_back(from, std::nullopt);
+  const auto strip = [&](const auto& run, double ca, double cb, double za, double zb) -> TopoDS_Shape {
     const auto at = [&](double along, double across) { return lineStart.Translated(x * along + y * across + z * za); };
+    const auto start = [&](double across) { return run.first ? *run.first : alongAt(0, across); };
+    const auto end = [&](double across) { return run.second ? *run.second : alongAt(1, across); };
     BRepBuilderAPI_MakePolygon polygon;
-    polygon.Add(at(alongAt(0, ca), ca));
-    polygon.Add(at(alongAt(1, ca), ca));
-    polygon.Add(at(alongAt(1, cb), cb));
-    polygon.Add(at(alongAt(0, cb), cb));
+    polygon.Add(at(start(ca), ca));
+    polygon.Add(at(end(ca), ca));
+    polygon.Add(at(end(cb), cb));
+    polygon.Add(at(start(cb), cb));
     polygon.Close();
     if (!polygon.IsDone()) return {};
     BRepBuilderAPI_MakeFace made(polygon.Wire(), Standard_True);
@@ -11181,13 +11222,15 @@ std::vector<TopoDS_Shape> skirtPieces(const Object& o, const WallBand& band) {
     return BRepPrimAPI_MakePrism(made.Face(), z * (zb - za)).Shape();
   };
   try {
-    const TopoDS_Shape skirt = strip(innerAt, face, -drop, 0.0);
-    if (skirt.IsNull()) return out;
-    out.push_back(skirt);
-    // 水切り: out from the outer face, at the foot of the skirt.
-    if (drop > kDripHigh + 1) {
-      const TopoDS_Shape drip = strip(face, face + side * kDripOut, -drop, -drop + kDripHigh);
-      if (!drip.IsNull()) out.push_back(drip);
+    for (const auto& run : runs) {
+      const TopoDS_Shape skirt = strip(run, innerAt, face, -drop, 0.0);
+      if (skirt.IsNull()) continue;
+      out.push_back(skirt);
+      // 水切り: out from the outer face, at the foot of the skirt.
+      if (drop > kDripHigh + 1) {
+        const TopoDS_Shape drip = strip(run, face, face + side * kDripOut, -drop, -drop + kDripHigh);
+        if (!drip.IsNull()) out.push_back(drip);
+      }
     }
   } catch (const Standard_Failure&) {
     out.clear();
@@ -11377,6 +11420,19 @@ bool applyWallSkirt(const Document& document, Object& wall, const RegenContext& 
     nlohmann::json j = nlohmann::json::parse(it->second, nullptr, false);
     if (j.is_object()) {
       j["ends"] = skirtEnds(document, changes, wall);
+      j.erase("gaps");
+      if (const auto own = wallBand(document, wall)) {
+        std::vector<std::pair<double, double>> gaps;
+        for (const OpeningExtent& e : openingExtents(wall, document.worldTransform(wall))) {
+          if (e.z0 > own->z0 - 1.0) continue;
+          const gp_Vec u(gp::DZ().Crossed(e.normal));
+          const double at = gp_Vec(own->start.XYZ()).Dot(u), way = gp_Vec(own->dir).Dot(u) < 0 ? -1.0 : 1.0;
+          const double a = (e.u0 - at) * way, b = (e.u1 - at) * way;
+          gaps.emplace_back(std::min(a, b), std::max(a, b));
+        }
+        std::sort(gaps.begin(), gaps.end());
+        if (!gaps.empty()) j["gaps"] = gaps;
+      }
       wall.attributes[kSillSkirt] = j.dump();
     }
   }
@@ -11389,6 +11445,20 @@ bool applyWallSkirt(const Document& document, Object& wall, const RegenContext& 
   wall.hiddenEdges.clear();
   if (deferWall(wall)) return true;  // lane wallmove
   return rebuild(wall, context) && !wall.shape.IsNull();
+}
+
+void openSkirtAtDoors(const Document& document, Object& wall, const RegenContext& context) {
+  const auto skirt = wall.attributes.find(kSillSkirt);
+  if (skirt == wall.attributes.end()) return;
+  bool under = skirt->second.find("\"gaps\"") != std::string::npos;
+  if (const auto band = wallBand(document, wall))
+    for (const OpeningExtent& e : openingExtents(wall, document.worldTransform(wall))) under |= e.z0 < band->z0 - 1.0;
+  if (!under) return;
+  const auto materials = wall.faceMaterials;
+  const auto hidden = wall.hiddenEdges;
+  if (applyWallSkirt(document, wall, context)) return;
+  wall.faceMaterials = materials;
+  wall.hiddenEdges = hidden;
 }
 
 // The skirts of the walls changed in `changes` (moved, longer, another build-up): made again; where the sill under
@@ -14426,6 +14496,7 @@ Status Modeler::setOpeningSize(const ObjectId& hostId, const std::vector<std::si
     rect.height = h;
     replaceOperand(object.recipe, o.path, 0, std::move(recipe));
   }
+  openSkirtAtDoors(document_, object, document_.regenContext());
   // Grown openings must not run into each other (holes would merge).
   const std::vector<OpeningExtent> extents = openingExtents(object, world);
   for (std::size_t i = 0; i < extents.size(); ++i) {

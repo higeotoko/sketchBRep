@@ -120,7 +120,7 @@ Result<Door> doorOf(const Document& document, const ObjectId& host, const std::s
   d.floorLevel = it->bottom;
   double best = -1e300;
   for (const FloorLevel& l : document.settings().levels)
-    if (!isGroundLevelName(l.name) && l.elevation <= it->bottom + 1.0 && l.elevation > best) best = l.elevation;
+    if (!isGroundLevelName(l.name) && l.elevation <= it->storeyZ() + 1.0 && l.elevation > best) best = l.elevation;
   if (best > -1e299) d.floorLevel = best;
   return d;
 }
@@ -694,7 +694,7 @@ Result<Built> build(const Document& document, PorchSpec s) {
   } else if (const auto doma = earthFloorTopBehind(document, *door)) {
     b.top = *doma;
   } else {
-    b.top = doorFoot - 180.0;
+    b.top = door->info.sill < -1.0 ? doorFoot : doorFoot - 180.0;  // a door let down to its 土間 stands on the porch
   }
   if (b.top < b.ground - 1e-6) return R::failure("The porch's top is under the ground");
   if (b.top > doorFoot + 1.0) return R::failure("The porch's top is over the door's foot");

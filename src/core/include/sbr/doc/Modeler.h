@@ -1097,6 +1097,9 @@ class Modeler {
     gp_Dir normal;                     // of the face it was cut from (world)
     double along = 0.0;                // horizontal extent along the wall (Z x normal)
     double depth = 0.0;                // through the host, from the face along -normal (wall thickness)
+    // The height its storey is told by: the wall's foot for a door let down to an earth floor (sill under 0,
+    // lowerDoorToFloor), else its bottom.
+    double storeyZ() const { return sill < 0.0 ? bottom - sill : bottom; }
   };
   Result<std::vector<OpeningInfo>> openings(const ObjectId& host) const;
   // The same, from a document alone (drawings run on a copy without a Modeler).
@@ -1328,6 +1331,10 @@ class Modeler {
   // (along the wall and up / down). It must stay inside the wall and clear of the other
   // openings. Its size and fitting stay. One undo step.
   Status moveOpening(const ObjectId& host, std::size_t index, const gp_Vec& worldDelta);
+  // docs/467 §6: a door's foot at world height `z`: under the wall's foot (at most 600), down past the FL to the earth
+  // floor (土間) in front of which it stands, or back up. Its size stays (the head goes with it); the outer layers let
+  // down over the sill and the 水切り are open there. One undo step.
+  Status lowerDoorToFloor(const ObjectId& host, std::size_t index, double z);
   // Whether that move would be accepted (the same checks), changing nothing: what a tool
   // shows while the opening is dragged.
   Status canMoveOpening(const ObjectId& host, std::size_t index, const gp_Vec& worldDelta) const;

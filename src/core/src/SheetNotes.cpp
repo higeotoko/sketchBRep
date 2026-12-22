@@ -395,10 +395,19 @@ std::map<ObjectId, VentilationRoute> ventilationRoutes(const Document& document)
         if (r.name != p.path[k] || r.level != p.level || requiredAirflow(r)) continue;
         if (r.wholeHouse == "exclude") continue;  // lane hdraw (docs/439): left out by the person
         if (r.ceilingHeight <= 0 || r.centreArea <= 0 || !r.counted) continue;
-        const auto [it, added] = out.insert({r.id, from->second});
+        const auto [it, added] = out.insert({r.id, {from->second.rate, from->second.dwelling, false}});
         if (!added) it->second.dwelling |= from->second.dwelling;
       }
   }
+  // Lane hdraw (docs/439): the rooms the person put in (not 居室, not on a way), at the highest n of the 居室 (the house's
+  // 0.5 回/h as the 居室's); docs/467 §6: here, so that the 使用建築材料表 has the same rooms.
+  VentilationRoute highest{0.0, false, true};
+  for (const auto& [id, s] : served) {
+    highest.rate = std::max(highest.rate, s.rate);
+    highest.dwelling |= s.dwelling;
+  }
+  for (const RoomRow& r : rooms.rows)
+    if (r.wholeHouse == "include" && !requiredAirflow(r) && r.ceilingHeight > 0 && r.centreArea > 0 && r.counted) out.insert({r.id, highest});
   return out;
 }
 
@@ -410,7 +419,7 @@ draw::Table ventilationVolumeTable(const Document& document) {
   struct Row {
     const RoomRow* room;
     double area, height, volume, required;
-    bool route = false;  // lane hfinish: not a 居室, on a 居室's way to the exhaust
+    const char* mark = "";  // lane hfinish: not a 居室: on a 居室's way to the exhaust, or put in by the person
   };
   std::vector<Row> rows;
   for (const RoomRow& r : rooms.rows) {
@@ -424,10 +433,8 @@ draw::Table ventilationVolumeTable(const Document& document) {
   // the hall, the toilet, the stairs ...). 令第20条の7 第1項第一号 reads 居室 as 「常時開放された開口部を通じてこれと相互に通
   // 気が確保される廊下その他の建築物の部分を含む」 for this 節 (令第20条の7〜20条の9; e-Gov API 2026-12-07): they are in the
   // volume ventilated, at the n of the 居室 whose way it is.
-  int onRoute = 0;
+  int onRoute = 0, chosen = 0;
   {
-    std::map<ObjectId, double> rateOf;  // 居室 -> its n (Vr / its volume)
-    for (const Row& r : rows) rateOf[r.room->id] = r.required / r.volume;
     std::set<ObjectId> taken;
     for (const Row& r : rows) taken.insert(r.room->id);
     const auto routes = ventilationRoutes(document);
@@ -435,21 +442,9 @@ draw::Table ventilationVolumeTable(const Document& document) {
       const auto route = routes.find(r.id);
       if (route == routes.end() || taken.count(r.id)) continue;
       const double area = r.centreArea / 1e6, height = r.ceilingHeight / 1000;
-      rows.push_back({&r, area, height, area * height, route->second.rate * area * height, true});
+      rows.push_back({&r, area, height, area * height, route->second.rate * area * height, route->second.mark()});
       taken.insert(r.id);
-      ++onRoute;
-    }
-    // Lane hdraw (docs/439): the rooms the person put in (not 居室, not on a way), at the highest n of the 居室 (the house's
-    // 0.5 回/h as the 居室's).
-    double highest = 0;
-    for (const auto& [id, n] : rateOf) highest = std::max(highest, n);
-    for (const RoomRow& r : rooms.rows) {
-      if (r.wholeHouse != "include" || taken.count(r.id) || requiredAirflow(r) || highest <= 0) continue;
-      if (r.ceilingHeight <= 0 || r.centreArea <= 0 || !r.counted) continue;
-      const double area = r.centreArea / 1e6, height = r.ceilingHeight / 1000;
-      rows.push_back({&r, area, height, area * height, highest * area * height, true});
-      taken.insert(r.id);
-      ++onRoute;
+      ++(route->second.chosen ? chosen : onRoute);
     }
     // In the order of the room schedule (the 居室 and the others of a storey together).
     std::map<ObjectId, std::size_t> order;
@@ -483,7 +478,7 @@ draw::Table ventilationVolumeTable(const Document& document) {
   for (const std::string& level : levels) {
     double a = 0, v = 0, q = 0;
     for (const Row* r : byLevel[level]) {
-      t.rows.push_back({level, r->room->name + (r->route ? "（経路）" : ""), fixed(writtenRoomArea(*r->room), 2), fixed(r->height, 2), fixed(r->volume, 2),
+      t.rows.push_back({level, r->room->name + r->mark, fixed(writtenRoomArea(*r->room), 2), fixed(r->height, 2), fixed(r->volume, 2),
                         fixed(r->required / r->volume, 2), fixed(r->required, 2),
                         r->room->fanM3h > 0 ? fixed(r->room->fanM3h, 1) + (r->room->fanUnit.empty() ? "" : "（" + r->room->fanUnit + "）") : ""});
       a += writtenRoomArea(*r->room), v += r->volume, q += r->required;
@@ -502,6 +497,8 @@ draw::Table ventilationVolumeTable(const Document& document) {
     t.notes.push_back("（経路）：居室ではないが、居室から排気までの換気経路（換気経路の表）に入る室。令第20条の7 第1項第一号の括弧書き"
                       "（常時開放された開口部を通じて居室と相互に通気が確保される廊下その他の部分は居室に含む）により換気対象に入れ、"
                       "その経路の居室と同じ換気回数で数えました。");
+  if (chosen > 0)
+    t.notes.push_back("（換気対象）：採光では居室に数えていないが、室の入力で全般換気の対象に入れた室。居室の換気回数（一番大きい値）で数えました。");
   // The equipment (品番) and the power's frequency.
   Words machines;
   for (const auto& e : Modeler::equipmentOf(document))

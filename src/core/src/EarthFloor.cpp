@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <optional>
 #include <set>
 
 #include <Bnd_Box.hxx>
@@ -470,7 +471,45 @@ bool anyFoundation(const Document& d) {
 
 // Makes the frames and the foundations again for the room's earth floor (`shape` null: without it). Throws a
 // std::runtime_error to refuse the whole step; what was done and left is written to `result`.
-void remake(Modeler& m, const ObjectId& room, const EarthFloorShape* shape, bool frames, bool foundations, json& result) {
+// docs/467 §6: the outer walls' doors onto the earth floor (one goes in and out at its level: 玄関ドア), their feet at it;
+// a door in an inner wall leads up to the raised floor and stays at the FL (its step is the 上がり框).
+std::vector<OpeningRow> entranceDoors(const Document& d, const EarthFloorShape& s) {
+  std::vector<OpeningRow> out;
+  for (const OpeningRow& o : openingSchedule(d).rows) {
+    if (o.kind != "door" || o.inner || std::abs(o.storeyZ() - s.floorZ) > 5.0) continue;
+    for (std::size_t i = 0; i < s.outline.size(); ++i) {
+      const gp_Pnt& a = s.outline[i];
+      const gp_Pnt& b = s.outline[(i + 1) % s.outline.size()];
+      const double dx = b.X() - a.X(), dy = b.Y() - a.Y(), len = std::hypot(dx, dy);
+      if (len < 10.0 || std::abs(dx * o.normal.X() + dy * o.normal.Y()) > 0.02 * len) continue;
+      const double along = ((o.center.X() - a.X()) * dx + (o.center.Y() - a.Y()) * dy) / len;
+      if (along < 0 || along > len || toSegment(o.center.X(), o.center.Y(), a, b) > 300.0) continue;
+      out.push_back(o);
+      break;
+    }
+  }
+  return out;
+}
+// Those doors at `z` (none: back at their walls' feet). How many moved.
+int doorsTo(Modeler& m, const EarthFloorShape& s, std::optional<double> z, json& result) {
+  int moved = 0;
+  for (const OpeningRow& o : entranceDoors(m.document(), s)) {
+    const double to = z ? *z : o.storeyZ();
+    if (std::abs(o.bottom - to) < 1.0) continue;
+    const std::string name = o.mark.empty() ? "玄関の扉" : "扉 " + o.mark;
+    if (const Status done = m.lowerDoorToFloor(o.host, o.index, to); !done) {
+      result["notes"].push_back(name + " の下端は土間に合わせられませんでした（" + done.message() + "）。");
+      continue;
+    }
+    ++moved;
+    result["notes"].push_back(name + " の下端を" + (z ? "土間（" + flText(to - s.floorZ) + "）に合わせました" : std::string("FL に戻しました")) +
+                              "（扉の大きさはそのままで、上端も一緒に動きます）。");
+  }
+  return moved;
+}
+
+void remake(Modeler& m, const ObjectId& room, const EarthFloorShape* shape, bool frames, bool foundations, json& result,
+            bool doorsMoved = false) {
   result["frames"] = json::array();
   result["foundations"] = json::array();
   std::set<ObjectId> covering, remade;
@@ -496,7 +535,7 @@ void remake(Modeler& m, const ObjectId& room, const EarthFloorShape* shape, bool
       row["text"] = "土間の外周が架構「" + f.name + "」の通り芯に乗っていないので、この架構の床組は抜いていません。土間の範囲を通り芯に"
                     "合わせるか、架構の入力 earth_floors（通り芯の番号の長方形）を入れます。";
     }
-    if (next == f.inputs.value("earth_floors", json::array())) {
+    if (next == f.inputs.value("earth_floors", json::array()) && !(doorsMoved && hadMine)) {
       if (!row.contains("status")) {
         row["status"] = "unchanged";
         row["text"] = "架構「" + f.name + "」の土間は前と同じです（作り直していません）。";
@@ -599,7 +638,7 @@ Result<std::string> makeEarthFloor(Modeler& m, const std::string& argsJson) {
   if (!a.is_object() || !a.contains("room") || !a.at("room").is_string()) return R::failure("土間にする室（room: 室の id）を指定します");
   for (const auto& [key, unused] : a.items()) {
     (void)unused;
-    static const std::set<std::string> known = {"room", "outline", "floor_offset", "thickness", "fill", "step", "frame", "foundation"};
+    static const std::set<std::string> known = {"room", "outline", "floor_offset", "thickness", "fill", "step", "frame", "foundation", "doors"};
     if (!known.count(key)) return R::failure("不明な項目: " + key);
   }
   const ObjectId roomId = a.at("room").get<std::string>();
@@ -656,7 +695,7 @@ Result<std::string> makeEarthFloor(Modeler& m, const std::string& argsJson) {
     s.thickness = a.at("thickness").get<double>();
   }
   if (!std::isfinite(s.thickness) || s.thickness < 30.0 || s.thickness > 1000.0) return R::failure("土間コンクリートの厚さは 30〜1000 mm です");
-  for (const char* key : {"fill", "step", "frame", "foundation"})
+  for (const char* key : {"fill", "step", "frame", "foundation", "doors"})
     if (a.contains(key) && !a.at(key).is_boolean()) return R::failure(std::string(key) + " は true / false です");
   s.fill = a.value("fill", kept ? kept->fill : true);
   s.step = a.value("step", kept ? kept->step : true);
@@ -686,7 +725,9 @@ Result<std::string> makeEarthFloor(Modeler& m, const std::string& argsJson) {
     const auto opened = m.setEarthFloorOpenings(roomId, s.outline, s.floorZ);
     if (!opened) throw std::runtime_error(opened.error());
     result["floors_opened"] = *opened;
-    remake(m, roomId, &s, a.value("frame", true), a.value("foundation", true), result);
+    const int doors = a.value("doors", true) ? doorsTo(m, s, s.top(), result) : 0;
+    result["doors_lowered"] = doors;
+    remake(m, roomId, &s, a.value("frame", true), a.value("foundation", true), result, doors > 0);
     // The steps, after the frames (the sills under them are the new ones).
     result["steps"] = json::array();
     if (s.step && s.floorOffset < -1.0) {
@@ -764,6 +805,7 @@ Result<std::string> removeEarthFloor(Modeler& m, const std::string& argsJson) {
     const auto closed = m.setEarthFloorOpenings(roomId, {}, kept->floorZ);
     if (!closed) throw std::runtime_error(closed.error());
     result["floors_closed"] = *closed;
+    doorsTo(m, *kept, std::nullopt, result);
     remake(m, roomId, nullptr, true, true, result);
   } catch (const std::exception& e) {
     m.history().abortGroup();
@@ -797,6 +839,10 @@ std::string earthFloorsJson(const Document& document) {
     if (framing > 0)
       problems.push_back("土間の中に床組（大引・根太・床板・床束）が " + std::to_string(framing) +
                          " 本残っています。もう一度「土間にする」（make_earth_floor）で架構を作り直します。");
+    for (const OpeningRow& o : entranceDoors(document, s))
+      if (std::abs(o.bottom - s.top()) > 5.0)
+        problems.push_back((o.mark.empty() ? std::string("玄関の扉") : "扉 " + o.mark) + " の下端が土間より " + mm(o.bottom - s.top()) +
+                           " mm " + "上にあります（立面図・断面図で、扉の下に壁が残ります）。もう一度「土間にする」（make_earth_floor）で合わせます。");
     const ObjectId concrete = concreteOf(document, s.room);
     if (foundation && concrete.empty())
       problems.push_back("基礎に土間コンクリートが入っていません。もう一度「土間にする」（make_earth_floor）で基礎を作り直します。");

@@ -40,6 +40,7 @@ struct OpeningRow {
   std::string level;      // name of the level the wall stands on, if any
   gp_Pnt center;          // world, on the face it was cut from
   double bottom = 0.0;    // world z of its lowest edge
+  double storeyZ() const { return sill < 0.0 ? bottom - sill : bottom; }  // as Modeler::OpeningInfo::storeyZ
   gp_Dir normal;          // of that face
   double depth = 0.0;     // through the wall
   // docs/203: given by a person (Modeler::setOpeningDaylight); below 0: not given.

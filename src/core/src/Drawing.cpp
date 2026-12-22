@@ -2526,7 +2526,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       for (const auto& o : *list) {
         if (std::abs(o.normal.Z()) > 1e-6 || o.depth <= 0 || o.width <= 0) continue;
         const bool cut = o.bottom < cutZ && cutZ < o.bottom + o.height;
-        if (cut || o.bottom < storeyBottom - 1.0 || o.bottom >= storeyTop - 1.0) continue;
+        if (cut || o.storeyZ() < storeyBottom - 1.0 || o.bottom >= storeyTop - 1.0) continue;
         openedThrough[host.id].push_back(o);
       }
     }
@@ -3486,7 +3486,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       for (const doc::OpeningRow& r : doc::openingSchedule(document).rows) {
         const bool cut = !(symbols.z < r.bottom || symbols.z >= r.bottom + r.height);
         // lane drawfix2 (D-8): and the storey's openings over or under the cut (drawn in the hidden pen above)
-        if (!drawn.count(r.host) || (!cut && (r.bottom < beyond.storeyBottom - 1.0 || r.bottom >= beyond.storeyTop - 1.0))) continue;
+        if (!drawn.count(r.host) || (!cut && (r.storeyZ() < beyond.storeyBottom - 1.0 || r.bottom >= beyond.storeyTop - 1.0))) continue;
         Item mark;
         mark.kind = Item::Kind::Text;
         mark.pen = Pen::Text;

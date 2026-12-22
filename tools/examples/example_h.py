@@ -405,7 +405,7 @@ OPEN_OF = {
             op("キッチン－食堂・居間（カウンター）", to="キッチン", at=5500, size=(1600, 2000), fit=OPEN, no_fitting=True)],
     "rK": [op("勝手口", "east", at=5915, fit=BACK_DOOR),
            op("キッチン－洗面", to="洗面脱衣室", at=5915, fit=INTERIOR_DOOR)],
-    "rHALL": [op("玄関", "north", at=3185, fit=ENTRANCE),
+    "rHALL": [op("玄関", "north", at=2957.5, fit=ENTRANCE),
               op("ホール－洗面", to="洗面脱衣室", at=7735, fit=INTERIOR_DOOR)],
     "rSEN": [op("洗面 東", "east", at=8645, sill=1300, fit=mado("mado-07407"))],
     "rBATH": [op("浴室 入口", to="洗面脱衣室", at=6370, size=(700, 2000), fit=FOLD)],
@@ -881,7 +881,7 @@ def build(path: str) -> list[dict]:
                                 "conductivity": 0.028, "placement": "inside", "source": K + " 0-12（R=1.8）"}, stop=False),
         call("set_envelope_inputs", {"items": [{"id": "$env.foundation.stem", "foundation": "whole"}]}, stop=False),
         # ポーチ（熊本 0-6・0-2：寄り付き、X3.5〜X6、奥行 910、300 角タイル、段あり）。
-        call("make_porch", {"at": [3185, YE], "type": "recessed", "width": XB - XA, "depth": YN - YE,
+        call("make_porch", {"at": [2957.5, YE], "type": "recessed", "width": XB - XA, "depth": YN - YE,
                             "recess": {"width": XB - XA, "depth": YN - YE}, "finish": "300角磁器タイル"}, save="porch"),
         call("porches", stop=False),
         # 勝手口の外の段（katteguchi-decisions.md 3：地面の段）

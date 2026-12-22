@@ -180,6 +180,9 @@ TEST_F(HDraw, WholeHouseVentilationTakesTheRoomsThePersonChose) {
   EXPECT_FALSE(hasRoom("納戸"));  // not on a way: out by default
   ok("set_room_ventilation", {{"id", store}, {"whole_house", "include"}});
   EXPECT_TRUE(hasRoom("納戸"));
+  // docs/467 §6: not on a way, so by its own mark; and the same rooms in the 使用建築材料表.
+  EXPECT_NE(doc::ventilationVolumeTable(m.document()).rows.size(), 0u);
+  EXPECT_TRUE(doc::ventilationRoutes(m.document()).at(store).chosen);
   EXPECT_EQ(ok("room_opening_inputs").dump().find("\"whole_house\":\"include\"") != std::string::npos, true);
   ok("set_room_ventilation", {{"id", store}, {"whole_house", "exclude"}});
   EXPECT_FALSE(hasRoom("納戸"));

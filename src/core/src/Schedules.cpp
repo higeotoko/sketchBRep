@@ -324,7 +324,7 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
         const auto sameStorey = [&](const gp_Pnt& p) {
           if (!rooms) rooms = Modeler::roomsIn(document);
           for (const RoomInfo& r : *rooms) {
-            if (!r.closed || r.centre.size() < 3 || r.at.Z() > op.bottom + 1.0 || op.bottom - r.at.Z() > 2500.0) continue;
+            if (!r.closed || r.centre.size() < 3 || r.at.Z() > op.storeyZ() + 1.0 || op.bottom - r.at.Z() > 2500.0) continue;
             bool inside = false;
             for (std::size_t i = 0, j = r.centre.size() - 1; i < r.centre.size(); j = i++) {
               const gp_Pnt& a = r.centre[i];
@@ -619,7 +619,7 @@ static RoomOpeningInputs roomOpeningInputsMade(const Document& document) {
         const double scale = std::abs(document.worldTransform(*host).ScaleFactor());
         for (std::size_t i : openings->second) {
           const auto& opening = out.openings[i];
-          if (opening.bottom < floor - tolerance::kLinear ||
+          if (opening.storeyZ() < floor - tolerance::kLinear ||
               (next != levels.end() && opening.bottom + opening.height * scale > next->elevation + tolerance::kLinear) ||
               !facesRoomSegment(room, opening, scale)) continue;
           // docs/lanes/permit-gaps.md: a door in an inner wall gives no daylight or air from outside (法 28 条).
@@ -8536,6 +8536,27 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                "照合は参考で、合否の判定ではない。天窓・大臣の定める緩和・1台で複数の室をまかなう換気設備の合計は見ていない。"};
     for (const InputDiffer& d : inputDiffers(document))
       if (d.kind == "daylight_factor_differs") t.notes.push_back("要確認：" + d.text);
+    // docs/467 §6: a kitchen left out of the 居室 but open (no door) to one: read as one room, what the daylight comes to.
+    for (const RoomOpeningInput& k : inputs.rooms) {
+      if (k.room.daylightKind != "none" || !k.room.counted || !isKitchenRoom(k.room)) continue;
+      for (const RoomOpeningInput& h : inputs.rooms) {
+        if (h.room.daylightKind != "dwelling" || !h.room.counted) continue;
+        const bool open = std::any_of(k.innerIndices.begin(), k.innerIndices.end(), [&](std::size_t i) {
+          return inputs.openings[i].kind == "opening" && std::count(h.innerIndices.begin(), h.innerIndices.end(), i) > 0;
+        });
+        if (!open) continue;
+        const double both = permitAreaValue(document, h.room.centreArea) + permitAreaValue(document, k.room.centreArea);
+        const double need = std::ceil(both / 7.0 * 100.0 - 1e-7) / 100.0;
+        std::string text = "要確認：" + k.room.name + "は「居室でない」の入力なので表に入れていません。" + h.room.name +
+                           "と戸の無い開口でつながるので、一室と見る扱いなら、床面積 " + number(both, 2) + " の 1/7 ＝ 必要 " + number(need, 2);
+        if (h.factorsMissing == 0 && k.factorsMissing == 0) {
+          const double have = permitAreaValue(document, h.daylightArea + k.daylightArea);
+          text += " に対し有効 " + number(have, 2) + (have + 1e-9 >= need ? "（足りる）" : "（足りない）");
+        }
+        t.notes.push_back(text + "。別の室とする扱いを申請先に確かめます。");
+        break;
+      }
+    }
     for (const SmokeRoom& s : smoke.rooms) {  // lane energyfix
       const std::string how = smokeHandlingText(s);
       if (how.empty()) continue;
@@ -11617,7 +11638,7 @@ draw::Table interiorMaterialTable(const Document& document) {
         cls = "規制対象外";
         rule = "制限なし";
       }
-      t.rows.push_back({r.name + (route ? "（経路）" : ""), r.level, part, *finish, cls, m ? m->mark : "", rule, m ? m->source : ""});
+      t.rows.push_back({r.name + (route ? routes.at(r.id).mark() : ""), r.level, part, *finish, cls, m ? m->mark : "", rule, m ? m->source : ""});
     }
   }
   if (t.rows.empty()) return t;
@@ -11626,6 +11647,9 @@ draw::Table interiorMaterialTable(const Document& document) {
   if (!routes.empty())
     t.notes.push_back("（経路）：居室ではないが、居室から排気までの換気経路に入り、令第20条の7 第1項第一号の括弧書き（常時開放された開口部を"
                       "通じて居室と相互に通気が確保される廊下その他の部分）により居室に含める室。必要換気量の計算の（経路）と同じ室です。");
+  if (std::any_of(routes.begin(), routes.end(), [](const auto& r) { return r.second.chosen; }))
+    t.notes.push_back("（換気対象）：採光では居室に数えていないが、室の入力で全般換気の対象に入れた室。必要換気量の計算の（換気対象）と同じ室で、"
+                      "内装の材料も同じ条で照合します。");
   if (!bare.empty()) t.notes.push_back("仕上げが未入力の室：" + bare + "。");
   {
     // Lane hlast: the rooms whose fittings' material is not given (室のプロパティの「建具」、AI は set_room_finish の fittings).

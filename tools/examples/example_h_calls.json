@@ -1225,7 +1225,7 @@
   "tool": "place_openings",
   "args": {
    "at": [
-    3185,
+    2957.5,
     10010,
     1630
    ],
@@ -8214,7 +8214,7 @@
   "tool": "make_porch",
   "args": {
    "at": [
-    3185,
+    2957.5,
     10010
    ],
    "type": "recessed",

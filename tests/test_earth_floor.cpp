@@ -8,6 +8,8 @@
 #include <nlohmann/json.hpp>
 #include <string>
 
+#include <BRepAlgoAPI_Common.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
 #include <Bnd_Box.hxx>
 
 #include "sbr/api/CommandApi.h"
@@ -205,6 +207,59 @@ TEST_F(EarthFloors, AWalledRoomBecomesAnEarthFloorInOneStep) {
   EXPECT_TRUE(ofKind("foundation_earth_floor").empty());
   EXPECT_TRUE(ofKind("entrance_step").empty());
   EXPECT_EQ(earthFloorIssues(m.document()).size(), 1u);
+}
+
+// docs/467 §6 (例題H の 3 回目の読み A2): the outer wall's door onto the 土間 stands on it: its foot let down from the FL, its size
+// kept, nothing of the wall's skirt or 水切り left under it; back at the FL when the earth floor is taken away. The door of the
+// inner wall (up to the hall) stays at the FL. A door wider than the clear width between its columns is told by the check.
+TEST_F(EarthFloors, TheEntranceDoorStandsOnTheEarthFloor) {
+  house();
+  entranceRoom();
+  ok("fit_walls_to_sill");
+  std::string east;
+  for (const std::string& id : ofKind("wall"))
+    if (const auto b = box(id); b[0] > 5 * M && b[4] - b[1] > 3 * M) east = id;
+  ASSERT_FALSE(east.empty());
+  ok("place_openings", {{"host", east}, {"face_normal", {1, 0, 0}}, {"at", {6 * M, M, fl + 1000}}, {"width", 800}, {"height", 2000}, {"sill", 0},
+                        {"fitting", {{"type", "swing_single"}}}});
+  const auto door = [&](const std::string& host) { return m.openings(host).value().at(0); };
+  const auto wallIn = [&](double y0, double y1, double z0, double z1) {
+    const auto b = box(east);
+    const TopoDS_Shape part = BRepPrimAPI_MakeBox(gp_Pnt(b[0] - 10, y0, z0), gp_Pnt(b[3] + 10, y1, z1)).Shape();
+    return geom::volume(BRepAlgoAPI_Common(m.document().worldShape(*m.document().find(east)), part).Shape());
+  };
+  EXPECT_GT(wallIn(M - 390, M + 390, fl - 170, fl), 1000.0);  // the skirt runs under a door at the FL
+  // Left at the FL when asked, and the drawing set's check says so.
+  json r = ok("make_earth_floor", {{"room", entrance}, {"floor_offset", -180}, {"doors", false}});
+  EXPECT_NEAR(door(east).bottom, fl, 1e-6);
+  ASSERT_EQ(earthFloorIssues(m.document()).size(), 1u);
+  EXPECT_NE(earthFloorIssues(m.document())[0].find("180 mm 上にあります"), std::string::npos) << earthFloorIssues(m.document())[0];
+  const auto revision = m.history().revision();
+  r = ok("make_earth_floor", {{"room", entrance}, {"floor_offset", -180}});
+  EXPECT_EQ(r.at("doors_lowered"), 1) << r.dump();
+  EXPECT_NEAR(door(east).bottom, fl - 180, 1e-6);
+  EXPECT_NEAR(door(east).sill, -180, 1e-3);
+  EXPECT_NEAR(door(east).height, 2000, 1e-6);
+  EXPECT_NEAR(door(innerWall).bottom, fl, 1e-6);
+  EXPECT_LT(wallIn(M - 390, M + 390, fl - 200, fl + 1800), 1.0);  // nothing across the door
+  EXPECT_GT(wallIn(2 * M, 3 * M, fl - 170, fl), 1000.0);         // the skirt beside it stays
+  EXPECT_TRUE(earthFloorIssues(m.document()).empty()) << earthFloorIssues(m.document())[0];
+  // Still the 玄関's door for the rooms' openings (its foot is under the FL).
+  const json inputs = ok("room_opening_inputs");
+  bool found = false;
+  for (const auto& row : inputs.at("rooms"))
+    if (row.dump().find(entrance) != std::string::npos) found = row.dump().find(door(east).id) != std::string::npos;
+  EXPECT_TRUE(found) << inputs.dump().substr(0, 1500);
+  // Moved along the wall and made wider, it stays there and the skirt opens where it is now.
+  ASSERT_TRUE(m.moveOpening(east, 1, gp_Vec(0, 100, 0)));
+  ASSERT_TRUE(m.setOpeningSize(east, {1}, 900.0, std::nullopt, false));
+  EXPECT_NEAR(door(east).bottom, fl - 180, 1e-6);
+  EXPECT_LT(wallIn(M + 100 - 440, M + 100 + 440, fl - 200, fl + 1800), 1.0);
+  EXPECT_GT(wallIn(M - 390, M - 360, fl - 170, fl), 100.0);
+  EXPECT_NE(m.history().revision(), revision);
+  ok("remove_earth_floor", {{"room", entrance}});
+  EXPECT_NEAR(door(east).bottom, fl, 1e-6);
+  EXPECT_GT(wallIn(M - 300, M + 390, fl - 170, fl), 1000.0);
 }
 
 // A part of a room (a 玄関 that is one room with its hall): the outline given; a step along each side inside the room;

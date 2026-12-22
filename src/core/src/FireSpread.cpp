@@ -214,7 +214,7 @@ void reviewOpenings(const Document& document, FireSpreadStudy& study) {
     }
     if (study.changed || references.empty()) result.note = "基準線を確認";
     else if (!normal || std::abs(normal->Dot(row.normal)) < 1 - 1e-6) result.note = "壁種と外側を確認";
-    else if (floor == study.floors.end() || row.bottom < from - tolerance::kLinear || row.bottom + row.height > to + tolerance::kLinear)
+    else if (floor == study.floors.end() || row.storeyZ() < from - tolerance::kLinear || row.bottom + row.height > to + tolerance::kLinear)
       result.note = "開口の所属階を確認";
     else {
       TopoDS_Shape opening = BRepBuilderAPI_MakeEdge(flat(a), flat(b)).Edge();
