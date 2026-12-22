@@ -180,11 +180,12 @@ GroundProfile groundProfile(const doc::Document& document, const ViewSpec& spec,
     std::snprintf(text, sizeof text, "%+lld", v);
     return v == 0 ? std::string("±0") : std::string(text);
   };
-  std::map<long long, std::string> elsewhere;  // height -> P5・P6
+  std::map<long long, std::string> elsewhere, offGl;  // height -> P5・P6: not on the line; on it and not the GL's
   for (std::size_t i = 0; i < r.heightsMm.size(); ++i) {
     const double z = measured0 + r.heightsMm[i];
-    if (std::any_of(line.begin(), line.end(), [&](const gp_Pnt2d& p) { return std::abs(p.Y() - z) < kSame; })) continue;
-    std::string& names = elsewhere[std::llround(z)];
+    const bool drawn = std::any_of(line.begin(), line.end(), [&](const gp_Pnt2d& p) { return std::abs(p.Y() - z) < kSame; });
+    if (drawn && std::abs(z - glZ) < kSame) continue;
+    std::string& names = (drawn ? offGl : elsewhere)[std::llround(z)];
     names += (names.empty() ? "P" : "・P") + std::to_string(i + 1);
   }
   const bool level = std::all_of(line.begin(), line.end(), [&](const gp_Pnt2d& p) { return std::abs(p.Y() - glZ) < kSame; });
@@ -192,9 +193,14 @@ GroundProfile groundProfile(const doc::Document& document, const ViewSpec& spec,
   const bool section = spec.kind == ViewKind::Section;
   out.note = section ? "地盤線：この断面が接地外周を横切る所の測点の高さ（地盤面算出表）。外側は測っていないので水平に延ばした"
                      : "地盤線：見える側の接地外周の測点の高さ（地盤面算出表）。建物の端より外は測っていないので水平に延ばした";
-  if (!elsewhere.empty()) {
+  const auto listed = [&](const std::map<long long, std::string>& heights) {
     std::string list;
-    for (const auto& [z, names] : elsewhere) list += (list.empty() ? "" : "、") + names + " は " + words(static_cast<double>(z));
+    for (const auto& [z, names] : heights) list += (list.empty() ? "" : "、") + names + " は " + words(static_cast<double>(z));
+    return list;
+  };
+  if (!offGl.empty()) out.note += "。GL と違う所：" + listed(offGl);
+  if (!elsewhere.empty()) {
+    const std::string list = listed(elsewhere);
     out.note += section ? "。この断面が通らない所の地盤：" + list : "。この面から見えない所の地盤：" + list;
   }
   if (level) return out;

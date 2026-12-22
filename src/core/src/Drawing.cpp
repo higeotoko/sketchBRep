@@ -4690,8 +4690,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           const gp_Pnt2d &a = ground.line[i], &b = ground.line[i + 1];
           view.items.push_back(line(Pen::Ground, gp_Pnt2d(a.X(), v + a.Y() - *gl), gp_Pnt2d(b.X(), v + b.Y() - *gl)));
         }
-        for (const auto& [at, words] : ground.labels)  // put where nothing is drawn when the sheet is laid out
-          view.bracingMarks.push_back({gp_Pnt2d(at.X(), v + at.Y() - *gl - 4.5 * sp), words, 2.5});
+        // Past the building's ends, under the line, put where nothing is drawn when the sheet is laid out. Between them the
+        // spans and the foundation's lines leave no place by the line: the note gives those heights with their points.
+        for (const auto& [at, words] : ground.labels)
+          if (at.X() < left || at.X() > rightmost) view.bracingMarks.push_back({gp_Pnt2d(at.X(), v + at.Y() - *gl - 4.5 * sp), words, 2.5});
         if (!ground.note.empty()) view.calculationNotes.push_back(ground.note);
         if (spec.kind == ViewKind::Section && !spec.insulation)  // lane tablefix 9: the whole of it on the sections
           if (const std::string cliff = doc::cliffSectionNote(document); !cliff.empty()) view.calculationNotes.push_back(cliff);
