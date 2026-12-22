@@ -263,3 +263,44 @@ TEST_F(Ceiling, TheCommandsTakeTheChoice) {
   EXPECT_TRUE(call("permit_intake_review").value("ok", false));
   EXPECT_FALSE(call("permit_intake_review", {{"purpose", "construction"}}).value("ok", true));
 }
+
+// Together with lane light1: a wall's air conditioner lies along its wall; the outlets and switches are the 電灯・コンセント図's.
+TEST_F(Ceiling, AnAirConditionerLiesAlongItsWallAndOutletsAreNotOnIt) {
+  house();
+  ok("place_device", {{"kind", "ac_indoor"}, {"position", {2000, 100, 0}}});
+  ok("place_device", {{"kind", "outlet"}, {"position", {1000, 100, 0}}, {"height", 2150}});
+  const auto work = set("construction");
+  const draw::Sheet* plan = sheet(work, kPlan);
+  ASSERT_TRUE(plan);
+  EXPECT_EQ(count(*plan, "コンセント"), 0);
+  EXPECT_GE(count(*plan, "エアコン"), 1);
+  bool along = false;
+  for (const auto& l : doc::lightDevicesIn(m.document()))
+    if (l.kind == "ac_indoor") along = l.front && std::abs(l.front->Y()) > 0.99;
+  ASSERT_TRUE(along);
+  int lying = 0, across = 0;
+  for (const draw::Item& i : plan->items)
+    if (i.kind == draw::Item::Kind::Polyline && i.closed && i.points.size() == 4) {
+      const double w = std::abs(i.points[2].X() - i.points[0].X()), h = std::abs(i.points[2].Y() - i.points[0].Y());
+      const double s = plan->scale, lo = std::min(w, h) / s, hi = std::max(w, h) / s;
+      if (hi / std::max(lo, 1e-9) > 2.0 && hi > 5.0 && hi < 12.0 && lo > 1.0 && lo < 4.0) ++(w > h ? lying : across);
+    }
+  EXPECT_GE(lying, 1);
+  (void)across;  // the legend's sample
+}
+
+TEST_F(Ceiling, NoLightIsProposedUnderTheStairsHole) {
+  house();
+  const auto lights = [&] {
+    int n = 0;
+    for (const auto& room : doc::Modeler::roomsIn(m.document()))
+      if (const auto p = doc::proposeRoomDevices(m.document(), room.id))
+        for (const auto& r : p->rows)
+          if (r.kind == "ceiling_light" || r.kind == "downlight")
+            if (r.position.X() > 500 && r.position.X() < 3500 && r.position.Y() > 0 && r.position.Y() < 4500) ++n;
+    return n;
+  };
+  ASSERT_GE(lights(), 1);
+  ok("create_stair", {{"path", {{500, 2250}, {3500, 2250}}}, {"base", 0}, {"rise", 2900}, {"width", 3600}});
+  EXPECT_EQ(lights(), 0);
+}

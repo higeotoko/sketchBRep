@@ -22,6 +22,7 @@
 
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"
+#include "sbr/doc/Lighting.h"
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
@@ -262,7 +263,11 @@ std::vector<CeilingFitting> ceilingFittings(const Document& document, const View
   const auto rooms = roomsOf(document, storey);
   std::map<std::string, std::string> labels(Modeler::deviceKinds().begin(), Modeler::deviceKinds().end());
   std::vector<CeilingFitting> out;
+  // Lane light1's: the way each faces off its wall. The switches and the outlets are the 電灯・コンセント図's, however high.
+  std::map<ObjectId, std::optional<gp_Dir>> fronts;
+  for (const LightDevice& l : lightDevicesIn(document)) fronts[l.id] = l.front;
   for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
+    if (const LightDeviceKind* light = lightDeviceKind(d.kind); light && (light->group == "switch" || light->group == "outlet")) continue;
     if (d.position.Z() < storey.floor - 1.0 || d.position.Z() >= storey.next || !document.isVisible(d.id)) continue;
     const Room* room = nullptr;
     for (const Room& r : rooms)
@@ -278,6 +283,7 @@ std::vector<CeilingFitting> ceilingFittings(const Document& document, const View
     f.room = room ? room->info.name : std::string();
     f.position = d.position;
     f.airflow = d.airflow;
+    if (const auto front = fronts.find(d.id); front != fronts.end()) f.airflow = front->second;
     f.fromFloor = d.position.Z() - storey.floor;
     const auto ceiling = room ? room->ceilingAt(d.position.X(), d.position.Y()) : std::optional<double>();
     // What the person said goes first; then where it is; no kind is named here but the hatch (always in the ceiling).

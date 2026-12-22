@@ -10,6 +10,8 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Lighting.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetParts.h"
 
 namespace sbr::doc {
 namespace {
@@ -271,12 +273,23 @@ Result<RoomDeviceProposal> proposeRoomDevices(const Document& document, const Ob
     const bool down = hall || kind == "toilet" || kind == "washroom" || kind == "storage";
     const double every = down ? kDownlightEveryM2 : kLightEveryM2;
     const int n = std::clamp(static_cast<int>(std::ceil(room.areaM2 / every - 0.15)), 1, down ? 6 : 4);
+    // No ceiling under the hole of the floor above (the stair's, a 吹抜): none proposed there.
+    std::vector<FloorHole> holes;
+    if (room.storey >= 0 && floorLevelStorey(model.storeys[static_cast<std::size_t>(room.storey)].first) == 1 && kind != "storage") holes = floorHoles(document, "second_floor");
+    bool underHole = false;
     for (const gp_Pnt& p : middlePlaces(room, n)) {
+      if (std::any_of(holes.begin(), holes.end(), [&](const FloorHole& h) {
+            return p.X() > h.at[0] - 100 && p.X() < h.at[2] + 100 && p.Y() > h.at[1] - 100 && p.Y() < h.at[3] + 100;
+          })) {
+        underHole = true;
+        continue;
+      }
       RoomDeviceRow& r = make.add(down ? "downlight" : "ceiling_light", wet ? "浴室の照明（防湿・防雨形）" : "室の照明", p, std::nullopt,
                                   room.ceilingZ - room.floorZ,
                                   std::string(kOwnCount) + "（" + std::to_string(std::lround(every)) + " ㎡ に 1 台）。明るさは器具の光束で決める");
       r.switches = switches;
     }
+    if (underHole) out.notes.push_back("階段・吹抜の下には天井が無いので、照明を置いていません。壁付けか上の階の天井の照明を足します");
     if (wet) out.notes.push_back("ユニットバスは照明が付く製品が多いので、製品の仕様を見て、二重なら外します");
     if (!room.ceilingGiven) out.notes.push_back("天井高さが未入力なので、照明は床から 2,400 に置く案です");
   }
