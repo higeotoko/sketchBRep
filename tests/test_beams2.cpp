@@ -132,7 +132,7 @@ TEST_F(Beams2, AFloorBeamOverEightMetresHasNoRowAndStaysUnevaluated) {
   const json b = of(result, beam[0]);
   ASSERT_TRUE(b.is_object()) << result.dump().substr(0, 800);
   EXPECT_EQ(b.at("status"), "not_evaluated") << b.dump().substr(0, 800);
-  EXPECT_NE(b.at("reason").get<std::string>().find("8190 mm"), std::string::npos) << b.at("reason");
+  EXPECT_NE(b.at("reason").get<std::string>().find("8,190 mm"), std::string::npos) << b.at("reason");
   for (const auto& a : result.at("assumptions")) EXPECT_EQ(a.get<std::string>().find("読み替え"), std::string::npos) << a;
 }
 
