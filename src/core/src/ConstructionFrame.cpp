@@ -24,6 +24,7 @@
 #include "sbr/doc/Fixtures.h"  // lane floorfound (D-24): the unit baths
 #include "sbr/doc/Modeler.h"
 #include "sbr/PanelWalls.h"  // lane wallrates2: 別表第四
+#include "sbr/doc/FoundationRebar.h"  // lane sheetfix1: foundationPassageRows
 #include "sbr/doc/NativeFormat.h"
 #include "sbr/doc/Schedules.h"  // lane wallrates3: floorLevelStorey
 #include "sbr/geom/Measure.h"
@@ -1875,6 +1876,23 @@ struct Plan {
       if (ends) return r.alongX ? half : -half;
       return half;
     };
+    // Lane sheetfix1 (A-5): the 人通口 of the foundation plans in the model (a foundation follows its frame, so a frame made again
+    // finds them), in the grid's plan: a bolt whose place no rule fixes keeps out of them.
+    struct Opening { gp_Pnt at; gp_Dir along; double half; };
+    std::vector<Opening> passages;
+    for (const auto& o : modeler.document().objects()) {
+      const auto stored = o.attributes.find("foundation_plan");
+      if (stored == o.attributes.end()) continue;
+      const json manifest = json::parse(stored->second, nullptr, false);
+      if (!manifest.is_object()) continue;
+      const json rows = doc::foundationPassageRows(manifest);
+      for (const auto& p : rows) {
+        if (!p.is_object() || !p.contains("at") || !p.contains("along")) continue;
+        const gp_Trsf toGrid = gridWorld.Inverted();
+        passages.push_back({gp_Pnt(p["at"][0].get<double>(), p["at"][1].get<double>(), 0).Transformed(toGrid),
+                            gp_Dir(p["along"][0].get<double>(), p["along"][1].get<double>(), 0).Transformed(toGrid), p.value("width", 600.0) / 2 + 50});
+      }
+    }
     for (const SillRun& r : runs) {
       const auto pos = [&](int k) { return r.alongX ? x(k) : y(k); };
       const auto point = [&](double t) { return r.alongX ? gp_Pnt(t, y(r.line), z) : gp_Pnt(x(r.line), t, z); };
@@ -1956,6 +1974,23 @@ struct Plan {
           }
         return t;
       };
+      const auto clearOfPassages = [&](double t, double lo, double hi) {
+        for (const Opening& p : passages) {
+          if (std::abs(r.alongX ? p.along.X() : p.along.Y()) < 0.99 || std::abs((r.alongX ? p.at.Y() - y(r.line) : p.at.X() - x(r.line))) > 100) continue;
+          const double c = r.alongX ? p.at.X() : p.at.Y();
+          if (std::abs(t - c) >= p.half - 1e-6) continue;
+          double best = t, move = 1e300;
+          for (const double side : {c - p.half, c + p.half}) {
+            const double to = clearOfColumns(side, lo, hi);
+            if (to <= lo + 100 || to >= hi - 100 || std::abs(to - c) < p.half - 1e-6) continue;
+            // (the gaps either side stay within the 2,700 when they can: else the loop puts another bolt in)
+            const double cost = std::abs(to - t) + (std::max(to - lo, hi - to) > 2700 ? 1e4 : 0);
+            if (cost < move) move = cost, best = to;
+          }
+          return best;
+        }
+        return t;
+      };
       std::sort(bolts.begin(), bolts.end());
       std::vector<double> kept;
       for (const double t : bolts)
@@ -1964,7 +1999,7 @@ struct Plan {
         more = false;
         for (std::size_t n = 0; n + 1 < kept.size(); ++n)
           if (kept[n + 1] - kept[n] > 2700 + 1e-6) {
-            kept.insert(kept.begin() + static_cast<long>(n) + 1, clearOfColumns((kept[n] + kept[n + 1]) / 2, kept[n], kept[n + 1]));
+            kept.insert(kept.begin() + static_cast<long>(n) + 1, clearOfPassages(clearOfColumns((kept[n] + kept[n + 1]) / 2, kept[n], kept[n + 1]), kept[n], kept[n + 1]));
             more = true;
             break;
           }

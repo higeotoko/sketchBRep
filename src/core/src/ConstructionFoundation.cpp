@@ -378,7 +378,7 @@ struct Sources {
       need(given <= 20, "passagesは20個までの配列です");
       json normalized = json::array();
       for (const auto& p : inputs["passages"]) {
-        allowed(p, {"at", "width", "height", "from", "reinforcement", "along", "auto", "reinforcement_from"});
+        allowed(p, {"at", "width", "height", "from", "reinforcement", "along", "auto", "reinforcement_from", "why_here", "bolts_unavoidable"});
         if (p.value("auto", false)) continue;  // lane floorfound (D-13): made again each time from the stems
         need(p.contains("at") && p["at"].is_array() && p["at"].size() == 2 && p["at"][0].is_number() && p["at"][1].is_number(),
              "人通口のatは平面の点[x,y]（mm）です");
@@ -809,6 +809,64 @@ Object matStems(const Document& d, const Sources& plan, const ObjectId& root, co
   }
   return part(d, root, "foundation_stem", "基礎立上り（計画）", Recipe{cut,{}});
 }
+// Lane sheetfix1 (A-5, A-6): what stands on the stems near a 人通口: the columns (each with its half sizes) and the anchor bolts.
+struct StemColumn { gp_Pnt at; double halfX, halfY; };
+std::vector<StemColumn> stemColumns(const Document& d, const Sources& plan) {
+  std::vector<StemColumn> columns;
+  for (const auto& o : d.objects()) {
+    const std::string kind=attr(o,d,"kind");
+    if ((kind!="column" && kind!="through_column") || o.shape.IsNull()) continue;
+    const auto b=d.worldBounds(o); if (b.IsVoid()) continue;
+    if (std::abs(b.CornerMin().Z()-plan.lines.front().bottom)>600) continue;
+    columns.push_back({gp_Pnt((b.CornerMin().X()+b.CornerMax().X())/2,(b.CornerMin().Y()+b.CornerMax().Y())/2,0),
+                       (b.CornerMax().X()-b.CornerMin().X())/2,(b.CornerMax().Y()-b.CornerMin().Y())/2});
+  }
+  return columns;
+}
+std::vector<gp_Pnt> stemBolts(const Document& d, const Sources& plan) {
+  std::vector<gp_Pnt> bolts;
+  for (const auto& o : d.objects()) {
+    if (attr(o,d,"kind")!="anchor_bolt") continue;
+    const auto b=d.worldBounds(o); if (b.IsVoid()) continue;
+    if (std::abs((b.CornerMin().Z()+b.CornerMax().Z())/2-plan.lines.front().bottom)>1000) continue;
+    bolts.push_back(gp_Pnt((b.CornerMin().X()+b.CornerMax().X())/2,(b.CornerMin().Y()+b.CornerMax().Y())/2,0));
+  }
+  return bolts;
+}
+// The columns either side of a 人通口 (its middle at s from the run's start) on the straight stem it is in: the run and those
+// that go on in line with it (a sill is cut at its joints and where another crosses; the stem and the posts' spacing are not).
+struct PassageFit { std::optional<double> span, near; };
+PassageFit passageFit(const Sources& plan, const std::vector<StemColumn>& columns, const Sill& line, double stemWidth, double s, double width) {
+  PassageFit out;
+  const gp_Vec u(line.a,line.b); const double len=u.Magnitude(); if (len<1) return out;
+  const gp_Dir along(u);
+  const auto place=[&](const gp_Pnt& p){ const gp_Vec v(line.a,gp_Pnt(p.X(),p.Y(),line.a.Z())); const double t=v.Dot(gp_Vec(along)); return std::pair{t,std::sqrt(std::max(0.0,v.SquareMagnitude()-t*t))}; };
+  double from=0,to=len;
+  for (bool more=true; more;) {
+    more=false;
+    for (const auto& l : plan.lines) {
+      const auto [a,offA]=place(l.a); const auto [b,offB]=place(l.b);
+      if (offA>5 || offB>5) continue;
+      const double lo=std::min(a,b), hi=std::max(a,b);
+      if (hi<from-250 || lo>to+250 || (lo>=from-1e-6 && hi<=to+1e-6)) continue;
+      from=std::min(from,lo); to=std::max(to,hi); more=true;
+    }
+  }
+  std::optional<double> lo,hi; double loHalf=0,hiHalf=0;
+  for (const auto& col : columns) {
+    const auto [t,off]=place(col.at);
+    if (off>stemWidth/2+1 || t<from-stemWidth/2-1 || t>to+stemWidth/2+1) continue;
+    const double half=std::abs(along.X())*col.halfX+std::abs(along.Y())*col.halfY;
+    if (t<=s) { if (!lo || t>*lo) { lo=t; loHalf=half; } }
+    else if (!hi || t<*hi) { hi=t; hiHalf=half; }
+  }
+  if (lo && hi) out.span=*hi-*lo;
+  double best=1e300;
+  if (lo) best=std::min(best,std::max(0.0,(s-width/2)-(*lo+loHalf)));
+  if (hi) best=std::min(best,std::max(0.0,(*hi-hiHalf)-(s+width/2)));
+  if (best<1e299) out.near=best;
+  return out;
+}
 // Lane floorfound (D-13, docs/453 §4.2): the underfloor compartments (床下の区画: the floor's area inside the outer stems,
 // parted by the interior stems; an earth floor's area is no underfloor) all reached through 人通口. The compartments are
 // found on a 50 mm raster of the plan; each interior run divides the two it lies between. Starting from the passages
@@ -899,17 +957,9 @@ void autoPassages(const Document& d, Sources& plan, const std::vector<gp_Pnt>& l
     }
   // the columns standing on the sills (their plan centres)
   // Lane bugfix1 (review 6): each with its half width across the run it stands on (its own section; a 105 角 was assumed)
-  struct Column { gp_Pnt at; double halfX, halfY; };
-  std::vector<Column> columns;
-  for (const auto& o : d.objects()) {
-    const std::string kind=attr(o,d,"kind");
-    if ((kind!="column" && kind!="through_column") || o.shape.IsNull()) continue;
-    const auto b=d.worldBounds(o); if (b.IsVoid()) continue;
-    if (std::abs(b.CornerMin().Z()-plan.lines.front().bottom)>600) continue;
-    columns.push_back({gp_Pnt((b.CornerMin().X()+b.CornerMax().X())/2,(b.CornerMin().Y()+b.CornerMax().Y())/2,0),
-                       (b.CornerMax().X()-b.CornerMin().X())/2,(b.CornerMax().Y()-b.CornerMin().Y())/2});
-  }
-  struct Stretch { int l,r; const Sill* line; double s0,s1; std::map<double,double> stops; };
+  const std::vector<StemColumn> columns=stemColumns(d,plan);
+  const std::vector<gp_Pnt> bolts=stemBolts(d,plan);
+  struct Stretch { int l,r; const Sill* line; double s0,s1; double at=0; int rank=0; PassageFit fit; };
   std::vector<Stretch> stretches;
   for (const auto& line : plan.lines) {
     if (plan.entranceRuns.count(line.id) || outerRun(plan,line,loop)) continue;
@@ -930,7 +980,28 @@ void autoPassages(const Document& d, Sources& plan, const std::vector<gp_Pnt>& l
         cuts.push_back({end-100,0.0}); std::sort(cuts.begin(),cuts.end());
         for (std::size_t k=0;k+1<cuts.size();++k) {
           const double a=cuts[k].first+(k==0?0.0:cuts[k].second), b=cuts[k+1].first-(k+2==cuts.size()?0.0:cuts[k+1].second);
-          if (b-a>=width) stretches.push_back({std::min(curL,curR),std::max(curL,curR),&line,a,b,stops});
+          if (b-a<width) continue;
+          // Lane sheetfix1 (A-5, A-6): the place in this stretch: the middle (as found2), or beside a post or a bolt, the one
+          // that has no bolt in it (0), fits the guide's posts (図3-35 注4)), is nearest the middle.
+          Stretch st{std::min(curL,curR),std::max(curL,curR),&line,a,b};
+          const double low=a+width/2, high=b-width/2, middle=(a+b)/2;
+          std::vector<double> places{middle,low,high}, inLine;
+          for (const auto& p : bolts) {
+            if (toSegment(p.X(),p.Y(),line.a,line.b)>widthOf(line)/2+1) continue;
+            const double t=gp_Vec(line.a,gp_Pnt(p.X(),p.Y(),line.a.Z())).Dot(gp_Vec(along));
+            inLine.push_back(t);
+            for (const double side : {-1.0,1.0}) places.push_back(t+side*(width/2+50));
+          }
+          bool first=true;
+          for (const double c : places) {
+            if (c<low-1e-6 || c>high+1e-6) continue;
+            const PassageFit fit=passageFit(plan,columns,line,widthOf(line),c,width);
+            // (a place with fewer bolts first, then one that fits the posts: 10 for each bolt)
+            const int bolt=static_cast<int>(std::count_if(inLine.begin(),inLine.end(),[&](double t){ return std::abs(t-c)<width/2+50-1e-6; }));
+            const int rank=10*bolt+(!fit.near || *fit.near>300+1e-6?2:!fit.span || *fit.span>1820+1e-6?1:0);
+            if (first || rank<st.rank || (rank==st.rank && std::abs(c-middle)<std::abs(st.at-middle)-1e-6)) { st.at=c; st.rank=rank; st.fit=fit; first=false; }
+          }
+          stretches.push_back(st);
         }
       }
     };
@@ -940,27 +1011,26 @@ void autoPassages(const Document& d, Sources& plan, const std::vector<gp_Pnt>& l
     }
     close(len);
   }
-  std::stable_sort(stretches.begin(),stretches.end(),[](const Stretch& a,const Stretch& b){ return a.s1-a.s0>b.s1-b.s0; });
+  // Lane sheetfix1 (A-6): the stretches where the conditions hold first (so the compartments are joined there when they can be),
+  // then the longest as before.
+  std::stable_sort(stretches.begin(),stretches.end(),[](const Stretch& a,const Stretch& b){ return a.rank!=b.rank ? a.rank<b.rank : a.s1-a.s0>b.s1-b.s0; });
   json added=json::array();
   for (const auto& st : stretches) {
     if (root(st.l)==root(st.r)) continue;
     parent[static_cast<std::size_t>(root(st.l))]=root(st.r);
     const gp_Dir along(gp_Vec(st.line->a,st.line->b));
-    // Lane found2: 審査マニュアル 図3-35 注4) asks the nearer end of a 人通口 within 300 mm of a post: the middle of the free
-    // stretch is kept unless an end of the stretch (a post's face and 50 clear) brings it nearer.
-    double at=(st.s0+st.s1)/2;
-    {
-      const auto nearOf=[&](double c){ double best=1e300; for (const auto& [t,half] : st.stops) best=std::min(best,std::max(0.0,std::abs(c-t)-half-width/2)); return best; };
-      const double c1=st.s0+width/2, c2=st.s1-width/2;
-      if (nearOf(at)>300 && c1<=c2+1e-6) { const double n1=nearOf(c1), n2=nearOf(c2); if (std::min(n1,n2)<nearOf(at)) at=n1<=n2?c1:c2; }
-    }
-    const gp_Pnt centre=st.line->a.Translated(gp_Vec(along)*at);
+    const gp_Pnt centre=st.line->a.Translated(gp_Vec(along)*st.at);
     Passage p{centre.X(),centre.Y(),width,height,!plan.mat};
     if (plan.innerDiffers() && plan.innerRuns.count(st.line->id)) p.height=std::min(p.height,plan.innerHeightOf()-50);
     plan.passages.push_back(p);
     json row={{"at",{std::round(p.x*10)/10,std::round(p.y*10)/10}},{"width",p.width},{"height",p.height},
               {"along",{std::round(along.X()*1e6)/1e6,std::round(along.Y()*1e6)/1e6}},{"auto",true},
               {"reinforcement",reinforcement},{"reinforcement_from",reinforcementFrom}};
+    if (st.rank>0)  // lane sheetfix1 (A-6): why it is not where the guide's example puts one
+      row["why_here"]=st.rank>=10?"床下の区画をつなぐ立上りに、アンカーボルト（土台の端・継手・耐力壁の柱のそばの決まった位置）を避けて置ける所がありません"
+                     :st.rank==2?"床下の区画をつなぐ立上りに、柱から 300 mm 以内で置ける所がありません"
+                                :"床下の区画をつなぐ立上りに、両側の柱の間隔が 1.82 m 以下の所がありません（柱を足すと置けます）";
+    if (st.rank>=10) row["bolts_unavoidable"]=true;
     added.push_back(row);
   }
   std::set<int> apart; for (int k=0;k<count;++k) if (area[static_cast<std::size_t>(k)]>=0.25e6) apart.insert(root(k));
@@ -980,16 +1050,7 @@ void passageChecks(const Document& d, Sources& plan) {
   plan.passageChecks=json::array();
   if (plan.passages.empty() || plan.lines.empty()) return;
   const auto widthOf=[&](const Sill& l){ return plan.innerDiffers() && plan.innerRuns.count(l.id) ? plan.innerWidthOf() : plan.stemWidth; };
-  struct Column { gp_Pnt at; double halfX, halfY; };
-  std::vector<Column> columns;
-  for (const auto& o : d.objects()) {
-    const std::string kind=attr(o,d,"kind");
-    if ((kind!="column" && kind!="through_column") || o.shape.IsNull()) continue;
-    const auto b=d.worldBounds(o); if (b.IsVoid()) continue;
-    if (std::abs(b.CornerMin().Z()-plan.lines.front().bottom)>600) continue;
-    columns.push_back({gp_Pnt((b.CornerMin().X()+b.CornerMax().X())/2,(b.CornerMin().Y()+b.CornerMax().Y())/2,0),
-                       (b.CornerMax().X()-b.CornerMin().X())/2,(b.CornerMax().Y()-b.CornerMin().Y())/2});
-  }
+  const std::vector<StemColumn> columns=stemColumns(d,plan);
   const auto toSegment=[](double x,double y,const gp_Pnt& a,const gp_Pnt& b){
     const double dx=b.X()-a.X(), dy=b.Y()-a.Y(), l2=dx*dx+dy*dy;
     const double t=l2>0?std::clamp(((x-a.X())*dx+(y-a.Y())*dy)/l2,0.0,1.0):0.0;
@@ -1009,19 +1070,8 @@ void passageChecks(const Document& d, Sources& plan) {
       const gp_Dir along(u);
       const double s=gp_Vec(line.a,gp_Pnt(p.x,p.y,line.a.Z())).Dot(gp_Vec(along));
       if (s<0 || s>len || toSegment(p.x,p.y,line.a,line.b)>widthOf(line)/2+1) continue;
-      std::optional<double> lo,hi; double loHalf=0,hiHalf=0;
-      for (const auto& col : columns) {
-        const gp_Pnt q(col.at.X(),col.at.Y(),line.a.Z());
-        if (toSegment(q.X(),q.Y(),line.a,line.b)>widthOf(line)/2+1) continue;
-        const double t=gp_Vec(line.a,q).Dot(gp_Vec(along)), half=std::abs(along.X())*col.halfX+std::abs(along.Y())*col.halfY;
-        if (t<=s) { if (!lo || t>*lo) { lo=t; loHalf=half; } }
-        else if (!hi || t<*hi) { hi=t; hiHalf=half; }
-      }
-      if (lo && hi) span=*hi-*lo;
-      double best=1e300;
-      if (lo) best=std::min(best,std::max(0.0,(s-p.width/2)-(*lo+loHalf)));
-      if (hi) best=std::min(best,std::max(0.0,(*hi-hiHalf)-(s+p.width/2)));
-      if (best<1e299) near=best;
+      const PassageFit fit=passageFit(plan,columns,line,widthOf(line),s,p.width);
+      span=fit.span; near=fit.near;
       break;
     }
     json passage={{"width",p.width}};
@@ -1032,6 +1082,8 @@ void passageChecks(const Document& d, Sources& plan) {
     row["width"]=p.width;
     if (span) row["span_mm"]=std::round(*span);
     if (near) row["near_mm"]=std::round(*near);
+    for (const auto& a : plan.autoRows)
+      if (a.contains("why_here") && row["at"]==a["at"] && row["status"]!="ok") row["why_here"]=a["why_here"];
     plan.passageChecks.push_back(row);
   }
 }
@@ -1496,7 +1548,7 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     // Lane rebarloft: the rebar is compared with the notice in foundation_ground_table / stage 8; say so instead of 未照査.
     if(plan.inputs.contains("rebar")) r["warnings"].push_back("配筋は入力の値です。告示1347号 第一の数値との照合は基礎・地盤説明書（foundation_ground_table）と工程 8に出します。"
       "構造計算ではありません。");
-    if(!plan.mat && !plan.passages.empty()) r["warnings"].push_back("人通口は立上りの天端から下へ切っています（from: bottom で下から）。補強は入力の値を描くだけで、告示に決まりが無いため照合していません。");
+    if(!plan.mat && !plan.passages.empty()) r["warnings"].push_back("人通口は立上りの天端から下へ切っています（from: bottom で下から）。補強は入力の値を描くだけで、告示に決まりは無く、審査マニュアル 図3-35 の例（手引き）と照合します（passage_checks）。");
     if(!plan.outdoor.empty()) r["warnings"].push_back("独立柱の基礎・テラス基礎は、ポーチ・スロープの柱と床の形から作った計画形状です（寸法の初期値は描くための値で、"
       "設計値ではありません）。地盤・支持力・配筋・柱脚金物との納まりは確認していません。家の基礎と重なる所は除いています。");  // lane porch2
     if(!plan.innerRuns.empty() && plan.innerDiffers()) r["warnings"].push_back("内部の立上りは幅 "+std::to_string(std::lround(plan.innerWidthOf()))+

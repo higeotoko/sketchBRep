@@ -89,6 +89,20 @@ SpecificTimberReading specificTimberReading(const Document& document) {
   return r;
 }
 
+RoofSwayReading roofSwayReading(const Document& document) {
+  RoofSwayReading r;
+  for (const Object& o : document.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end()) continue;
+    r.posts += kind->second == "roof_post";
+    r.nuki += kind->second == "roof_nuki";
+    r.braces += kind->second == "roof_sway_brace";
+  }
+  const std::string given = structuralSpecsOf(document).floorBracing;
+  for (const char* word : {"振れ止", "振止", "小屋貫", "小屋筋かい", "桁行筋かい"}) r.given = r.given || contains(given, word);
+  return r;
+}
+
 SubmissionRules::SubmissionRules(const Document& document) : timber_(specificTimberReading(document)) {
   const AttachmentExemption e = attachmentExemption(document);
   if (e.state == "適用")
@@ -98,6 +112,8 @@ SubmissionRules::SubmissionRules(const Document& document) : timber_(specificTim
 SheetUse SubmissionRules::use(const std::string& sheetName) const {
   if (timber_.applies() && framingSheetName(sheetName)) return {true, kTimberBasis};
   // Lane beams3: the 横架材の検討表 is a reference check (参考値: not a 構造計算書), kept with the drawings, not attached.
+  // Lane sheetfix1 (A-6): the 人通口の照合表 (the guide's example, no law) likewise.
+  if (sheetName.rfind("人通口の照合表", 0) == 0) return {true, "審査の手引きの例との照合（法令の規定ではありません）：確認申請には添付しない保存用の図書"};
   if (sheetName.rfind("横架材の検討表", 0) == 0) return {true, "参考の照合（構造計算書ではありません）：確認申請には添付しない保存用の図書"};
   // 新3号・建築士の設計: a sheet that stands only for documents not to attach (as attachmentExemptionListNote does).
   DrawingSet one;
@@ -369,6 +385,13 @@ std::vector<std::vector<std::string>> framingSpecificationRows(const Document& d
                                                        : "モデルの" + modelBraces + "。床組・小屋ばり組の仕様は未入力")
                                 : braces + (modelBraces.empty() ? std::string() : "（モデルの" + modelBraces + "）"),
                  specs.floorBracing.empty() ? (modelBraces.empty() ? "未入力" : "要確認") : "入力済み", ""});
+  // Lane sheetfix1 (A-10): the 小屋組's 振れ止め by itself: 火打 are not one.
+  if (const RoofSwayReading sway = roofSwayReading(document); sway.posts > 0) {
+    const std::string model = "小屋貫 " + std::to_string(sway.nuki) + " 本・桁行筋かい " + std::to_string(sway.braces) + " 本";
+    out.push_back({part, "小屋組の振れ止め（令第46条第3項）",
+                   sway.missing() ? (sway.given ? "モデルにありません（" + model + "）。仕様の入力に記載あり（上の行）" : "モデルにありません（" + model + "）。仕様も未入力") : "モデルの" + model,
+                   !sway.missing() ? "モデルの値" : sway.given ? "要確認" : "未入力", sway.missing() ? "" : "小屋伏図・軸組図"});
+  }
   // 令第46条第4項: the walls' quantity, on the sheets that show it.
   out.push_back({part, "軸組の量と配置（令第46条第4項）", "壁量計算表・存在壁量の算定・耐力壁配置図のとおり", "", "壁量計算表・耐力壁配置図"});
   // 令第47条: the joints (the row above), the roof's.

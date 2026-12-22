@@ -2155,6 +2155,12 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
           words += "\n・" + storey + "：内 " + std::to_string(c.value("within", 0)) + "・超える " + std::to_string(c.value("over", 0)) + "・未評価 " + std::to_string(c.value("not_evaluated", 0));
         words += overText;
         for (const auto& [why, n] : reasons) words += "\n未評価 " + std::to_string(n) + " 本：" + why;
+        for (const auto& b : list)  // lane sheetfix1 (A-3): long, told by the length
+          if (b.contains("long_span"))
+            words += "\n長い：" + b.value("storey", std::string()) + " " + b.value("name", std::string()) + "（" + (b.value("axis", std::string()) == "x" ? "Y " : "X ") +
+                     number(b.value("line_mm", 0.0), 0) + "）" + b.at("long_span").value("text", std::string());
+        const nlohmann::json edges = all.value("unsupported_roof_edges", nlohmann::json::array());  // A-4
+        for (const auto& e : edges) words += "\n" + e.value("text", std::string());
         if (unknown > 0 || over > 0)
           words += "\nすること：梁の材は 構造・材料の入力 › 梁の材、荷重は 同 › 荷重 で入れます（AI では set_beam_timber・set_load_inputs・check_beams）。超える時は、梁を大きくする・柱や束を足す・材を変える、を構造の検討で決めます。";
         words += "\n" + all.value("notice", std::string());
@@ -7570,6 +7576,7 @@ draw::Table beamReviewTable(const Document& document) {
   const nlohmann::json all = nlohmann::json::parse(allBeamChecks(document), nullptr, false);
   if (!all.is_object()) return t;
   const nlohmann::json beams = all.value("beams", nlohmann::json::array());
+  t.keyColumns = 3;  // lane sheetfix1: when the columns are split, the place goes with the reasons
   std::vector<const nlohmann::json*> order;
   for (const auto& b : beams) order.push_back(&b);
   std::stable_sort(order.begin(), order.end(), [](const nlohmann::json* x, const nlohmann::json* y) {
@@ -7577,11 +7584,18 @@ draw::Table beamReviewTable(const Document& document) {
     return key(*x) < key(*y);
   });
   const auto n1 = [](double v) { return number(v, 2); };
+  const auto whole = [](double v) { return number(std::round(v) + 0.0, 0); };  // (never "-0")
   // A 未評価 reason can name many missing parts (each wall on the beam, inside and outside: 「…／…／…」). The cell keeps it
   // short (the distinct parts once, numbered as the table's notes), so that the table stays on its sheet; the notes say
   // each missing part once, with where to give it (owner 2026-12-21: no 読み替え, so these reasons are the common case).
   std::vector<std::string> missingParts;
-  const auto shortReason = [&](const std::string& reason) {
+  std::vector<bool> isFix;  // lane sheetfix1: a numbered 直し方 (no "where to give it" after it)
+  const auto noteNumber = [&](const std::string& words, bool fix) {
+    auto it = std::find(missingParts.begin(), missingParts.end(), words);
+    if (it == missingParts.end()) it = missingParts.insert(missingParts.end(), words), isFix.push_back(fix);
+    return "※" + std::to_string(it - missingParts.begin() + 1);
+  };
+  const auto shortReason = [&](const std::string& reason, bool numbered = false) {
     std::vector<std::string> parts;
     for (std::size_t from = 0;;) {
       const std::size_t at = reason.find("／", from);
@@ -7590,21 +7604,25 @@ draw::Table beamReviewTable(const Document& document) {
       if (at == std::string::npos) break;
       from = at + std::string("／").size();
     }
-    if (parts.size() <= 1 && reason.size() <= 90) return reason;
+    if (parts.size() <= 1 && reason.size() <= 90 && !numbered) return reason;
     std::string cell = "足りない入力：";
     for (std::size_t i = 0; i < parts.size(); ++i) {
-      auto it = std::find(missingParts.begin(), missingParts.end(), parts[i]);
-      if (it == missingParts.end()) it = missingParts.insert(missingParts.end(), parts[i]);
-      cell += (i ? "・" : "") + std::string("※") + std::to_string(it - missingParts.begin() + 1);
+      cell += (i ? "・" : "") + noteNumber(parts[i], false);
     }
     return cell;
+  };
+  bool anyLong = false;
+  const auto groupedMm = [](double v) {
+    std::string s = number(v, 0);
+    for (int k = static_cast<int>(s.size()) - 3; k > 0; k -= 3) s.insert(static_cast<std::size_t>(k), ",");
+    return s;
   };
   for (const nlohmann::json* bp : order) {
     const nlohmann::json& b = *bp;
     const std::string status = b.value("status", std::string());
     const nlohmann::json sec = b.value("section", nlohmann::json::object());
-    const std::string at = std::string(b.value("axis", std::string("x")) == "x" ? "Y " : "X ") + number(b.value("line_mm", 0.0), 0) + "（" +
-                           (b.value("axis", std::string("x")) == "x" ? "X " : "Y ") + number(b.value("start_mm", 0.0), 0) + "〜" + number(b.value("end_mm", 0.0), 0) + "）";
+    const std::string at = std::string(b.value("axis", std::string("x")) == "x" ? "Y " : "X ") + whole(b.value("line_mm", 0.0)) + "（" +
+                           (b.value("axis", std::string("x")) == "x" ? "X " : "Y ") + whole(b.value("start_mm", 0.0)) + "〜" + whole(b.value("end_mm", 0.0)) + "）";
     std::string span, load, bend, shear, sag, why;
     if (b.contains("worst_span") && b.at("worst_span").is_object()) {
       const nlohmann::json w = b.at("worst_span");
@@ -7616,14 +7634,34 @@ draw::Table beamReviewTable(const Document& document) {
       else if (w.contains("deflection_ratio") && w.at("deflection_ratio").is_number()) sag = "1/250 の " + number(w.at("deflection_ratio").get<double>() * 100, 0) + "%";
       else sag = w.value("deflection", std::string()).find("対象外") != std::string::npos ? "対象外" : "検証不要";
     }
-    if (status == "over") why = b.value("fix", std::string());
-    else if (status == "not_evaluated") why = shortReason(b.value("reason", std::string()));
+    if (status == "over") why = b.value("fix", std::string()).size() > 90 ? "直し方 " + noteNumber(b.value("fix", std::string()), true) : b.value("fix", std::string());
+    else if (status == "not_evaluated") why = shortReason(b.value("reason", std::string()), b.contains("long_span"));
+    // Lane sheetfix1 (A-2): the widest span between supports, not the widest that could be worked out. The numbers of a
+    // shorter span are not put beside it as if they were its own.
+    if (const double widest = b.value("max_span_mm", 0.0); widest > 0) {
+      const nlohmann::json w = b.value("worst_span", nlohmann::json::object());
+      const double shown = w.value("span_mm", 0.0);
+      if (widest > shown + 1) {
+        span = number(widest, 0);
+        if (shown > 0 && (b.value("max_span_known", true) || status == "over")) span += "（右の数値は " + number(shown, 0) + " の間）";
+        else {
+          if (shown > 0) why = "計算は " + number(shown, 0) + " の間だけ" + (why.empty() ? "" : "。") + why;
+          load = bend = shear = sag = "未計算";
+        }
+      }
+    }
+    if (b.contains("long_span")) {  // A-3: the length in the cell, the rest once in the notes
+      anyLong = true;
+      why = "支えの間 " + groupedMm(b.at("long_span").value("span_mm", 0.0)) + " mm（4 m 超）" + (why.empty() ? "" : "。") + why;
+    }
     t.rows.push_back({b.value("storey", std::string()), b.value("name", std::string()), at, number(sec.value("width_mm", 0.0), 0) + "×" + number(sec.value("depth_mm", 0.0), 0),
                       span, load, bend, shear, sag, status == "within" ? "内" : status == "over" ? "超える" : "未評価", why});
   }
   t.notes.push_back(all.value("notice", std::string()));
   for (std::size_t i = 0; i < missingParts.size(); ++i)
-    t.notes.push_back("※" + std::to_string(i + 1) + " " + missingParts[i] + "（構造・材料の入力 › 荷重 で行を選ぶか、値と出典を入れます）");
+    t.notes.push_back("※" + std::to_string(i + 1) + " " + missingParts[i] + (isFix[i] ? "" : "（構造・材料の入力 › 荷重 で行を選ぶか、値と出典を入れます）"));
+  if (anyLong) t.notes.push_back("支えの間が 4 m を超える梁は、計算できない時も長さを知らせます（4 m は目安で、法令の限度ではありません）。途中に柱を足すか、荷重と梁の材を入れて計算します");
+  for (const auto& e : all.value("unsupported_roof_edges", nlohmann::json::array())) t.notes.push_back(e.value("text", std::string()));  // lane sheetfix1 (A-4)
   for (const auto& a : all.value("assumptions", nlohmann::json::array())) t.notes.push_back(a.get<std::string>());
   t.notes.push_back(all.value("basis", std::string()));
   return t;
@@ -9897,6 +9935,12 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   if (auto passage = foundationPassageDetailView(document)) {
     const std::string name = passage->spec.title;
     planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(*passage), 30.0});
+  }
+  // Lane sheetfix1 (A-6): the 人通口 against the guide's example (保存用 only: SubmissionRules).
+  if (!enough())
+  if (auto table = foundationPassageTable(document); !table.rows.empty()) {
+    const std::string name = table.title;
+    planned.push_back({name, std::nullopt, std::move(table), {}});
   }
   // docs/lanes/porch2.md: the porches' post footings and terrace foundations, at 1:20.
   if (!enough())

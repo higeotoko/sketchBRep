@@ -4079,14 +4079,24 @@ std::vector<Table> splitTableOnce(const Table& given, double availW, double avai
   const double notesH = kNoteH * table.notes.size();
   const std::size_t perPage =
       std::max<std::size_t>(1, static_cast<std::size_t>(std::floor((availH - kTableTitleH - kRowH - notesH) / kRowH)));
-  const std::size_t runs = std::max<std::size_t>(1, (table.rows.size() + perPage - 1) / perPage);
+  // Lane sheetfix1: long notes (over a third of the page: 横架材の検討表's) are drawn on the last page only, so the others
+  // are filled with rows; the last page keeps the rows that fit over them.
+  std::vector<std::size_t> cuts{0};
+  if (notesH > availH / 3) {
+    const std::size_t full = std::max<std::size_t>(1, static_cast<std::size_t>(std::floor((availH - kTableTitleH - kRowH) / kRowH)));
+    while (table.rows.size() - cuts.back() > perPage) cuts.push_back(cuts.back() + std::min(full, table.rows.size() - cuts.back() - 1));
+  } else {
+    while (table.rows.size() - cuts.back() > perPage) cuts.push_back(cuts.back() + perPage);
+  }
+  const std::size_t runs = cuts.size();
+  cuts.push_back(table.rows.size());
   std::vector<Table> pages;
   for (const auto& group : groups)
     for (std::size_t r = 0; r < runs; ++r) {
       Table page;
       page.keyColumns = table.keyColumns;
       for (std::size_t c : group) page.headers.push_back(table.headers[c]);
-      for (std::size_t k = r * perPage; k < std::min(table.rows.size(), (r + 1) * perPage); ++k) {
+      for (std::size_t k = cuts[r]; k < cuts[r + 1]; ++k) {
         std::vector<std::string> cells;
         for (std::size_t c : group) cells.push_back(c < table.rows[k].size() ? table.rows[k][c] : std::string());
         page.rows.push_back(std::move(cells));

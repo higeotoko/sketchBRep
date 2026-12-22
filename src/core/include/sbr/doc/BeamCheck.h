@@ -87,6 +87,19 @@ std::string upperColumnBeamChecks(const Document& document);
 // storey's column. {"beams": [{id, beams, kind, name, storey, status: within | over | not_evaluated, reason, missing, length_mm,
 // section, spans: [{from_mm, to_mm, span_mm, status, bending_ratio, shear_ratio, load_kn}], worst_span, fix, text}],
 // "counts", "by_kind": {kind: counts}, "by_storey": {storey: counts}, "assumptions", "basis", "notice"}.
+// Lane sheetfix1 (docs/lanes/sheetfix1.md): each beam also has max_span_mm (the widest span between supports, worked out or
+// not) with max_span_known, and long_span {span_mm, supports_found, spans, text} when a span over 4 m could not be worked out
+// (told by its length, not a verdict); the result has unsupported_roof_edges.
 std::string allBeamChecks(const Document& document);
+
+// Lane sheetfix1 (A-4): a stretch of a roof's eave (on its bearing line) with no 桁, beam or post under it, though the roof has
+// a frame under it. insideMm: from the bearing line in to the nearest one (-1: none); overhangMm: the eave past the line.
+struct UnsupportedRoofEdge {
+  ObjectId roof;
+  std::string name;
+  double x0 = 0, y0 = 0, x1 = 0, y1 = 0, lengthMm = 0, insideMm = -1, overhangMm = 0;
+};
+std::vector<UnsupportedRoofEdge> unsupportedRoofEdges(const Document& document);
+std::string unsupportedRoofEdgeText(const UnsupportedRoofEdge& edge);
 
 }  // namespace sbr::doc

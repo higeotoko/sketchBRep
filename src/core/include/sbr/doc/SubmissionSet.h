@@ -35,6 +35,14 @@ SpecificTimberReading specificTimberReading(const Document& document);
 bool framingSheetName(const std::string& name);
 
 // Why one sheet goes only into the kept set ("" : it is in the application set too).
+// Lane sheetfix1 (A-10): the 小屋組's 振れ止め (令第46条第3項) in the model: its 小屋束, the 小屋貫 and 桁行筋かい, and whether the
+// specifications given (floor_bracing) speak of one.
+struct RoofSwayReading {
+  int posts = 0, nuki = 0, braces = 0;
+  bool given = false;
+  bool missing() const { return posts > 0 && nuki + braces == 0; }
+};
+RoofSwayReading roofSwayReading(const Document& document);
 struct SheetUse {
   bool keepOnly = false;
   std::string basis;  // the rule (short)
