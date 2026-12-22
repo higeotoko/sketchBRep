@@ -1404,7 +1404,6 @@ std::string allBeamChecks(const Document& document) {
   std::vector<std::vector<Span>> spans(runs.size());
   for (std::size_t i = 0; i < runs.size(); ++i) spans[i].resize(runs[i].sup.size() >= 2 ? runs[i].sup.size() - 1 : 0);
   std::set<std::pair<std::size_t, std::size_t>> visiting;
-  std::vector<std::string> longFloorReadings;  // spans over 8 m: read as the last 床ばり row
   std::function<Span&(std::size_t, std::size_t)> work = [&](std::size_t i, std::size_t j) -> Span& {
     Span& w = spans[i][j];
     if (w.done || visiting.count({i, j})) return w;
@@ -1481,8 +1480,9 @@ std::string allBeamChecks(const Document& document) {
         if (c > r.line + 1) above = std::min(above, c);
       }
       w.width = (below > -1e299 ? (r.line - below) / 2 : 0) + (above < 1e299 ? (above - r.line) / 2 : 0);
-      beamRow = loadTableRow(L <= 4000 + 1 ? "floor_beam_4m" : L <= 6000 + 1 ? "floor_beam_6m" : "floor_beam_8m");
-      if (L > 8000 + 1) longFloorReadings.push_back(num(L, 0));
+      // Over 8 m the table has no 床ばり row: not evaluated, never read as the 8 m row (docs/406 その 13, no 読み替え).
+      beamRow = loadTableRow(L <= 4000 + 1 ? "floor_beam_4m" : L <= 6000 + 1 ? "floor_beam_6m" : L <= 8000 + 1 ? "floor_beam_8m" : "");
+      if (!beamRow && w.width > 0) note("支えの間が " + num(L, 0) + " mm で、令第84条の床ばりの行（8 m 以下まで）にありません");
       if (!live.known) note("床の積載荷重が未入力です");
       const bool ceilingBelow = r.top > lowestFloorTop + 600;
       if (w.width > 0 && ceilingBelow && !ceiling.known) note("天井の重さ：天井に当たる令第84条の行が決まっていません（せっこうボード張の行は表にありません）");
@@ -1632,13 +1632,6 @@ std::string allBeamChecks(const Document& document) {
     const auto at = [&](const char* k) { const auto it = c.find(k); return it == c.end() ? 0 : it->second; };
     return json{{"within", at("within")}, {"over", at("over")}, {"not_evaluated", at("not_evaluated")}};
   };
-  if (!longFloorReadings.empty()) {
-    std::sort(longFloorReadings.begin(), longFloorReadings.end());
-    longFloorReadings.erase(std::unique(longFloorReadings.begin(), longFloorReadings.end()), longFloorReadings.end());
-    std::string list;
-    for (const auto& t : longFloorReadings) list += (list.empty() ? "" : "、") + t + " mm";
-    assumptions.push_back("床梁の支えの間が 8 m を超える所（" + list + "）は、令第84条の表（床ばり：張り間 8 m 以下まで）に行が無いので、8 m 以下の行（250 N/㎡）で読み替えました（要確認。支えの間を短くするか、床ばりの重さを実況で入れます）");
-  }
   json kindJson = json::object(), storeyJson = json::object();
   for (const auto& [k, c] : byKind) kindJson[k] = countsJson(c);
   for (const auto& [k, c] : byStorey) storeyJson[k] = countsJson(c);

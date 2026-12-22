@@ -119,6 +119,23 @@ TEST_F(Beams2, WhatCannotBeWorkedOutIsNamed) {
   EXPECT_NE(result.at("beams")[0].at("reason").get<std::string>().find("梁の材"), std::string::npos);
 }
 
+// 令第84条's 床ばり rows stop at 8 m: a longer span is 未評価 naming it, not read as the 8 m row (docs/406 その 13).
+TEST_F(Beams2, AFloorBeamOverEightMetresHasNoRowAndStaysUnevaluated) {
+  ObjectId beam[2];
+  for (int line = 0; line < 2; ++line) {
+    const double y = line * 2000.0;
+    for (double x : {0.0, 8190.0}) member("column", {x, y, 540}, {x, y, 2550}, 105);
+    beam[line] = member("floor_beam", {0, y, 3000}, {8190, y, 3000}, 120, 450);
+  }
+  ok("set_beam_timber", {{"roles", {{"default", {{"row", "ungraded/sugi"}, {"e", 7000}, {"e_source", "試験の例"}}}}}});
+  const json result = all();
+  const json b = of(result, beam[0]);
+  ASSERT_TRUE(b.is_object()) << result.dump().substr(0, 800);
+  EXPECT_EQ(b.at("status"), "not_evaluated") << b.dump().substr(0, 800);
+  EXPECT_NE(b.at("reason").get<std::string>().find("8190 mm"), std::string::npos) << b.at("reason");
+  for (const auto& a : result.at("assumptions")) EXPECT_EQ(a.get<std::string>().find("読み替え"), std::string::npos) << a;
+}
+
 // A roof's 母屋 and 棟木 take the roof surface; a 桁 takes its eave: every one ends with a result.
 TEST_F(Beams2, TheMembersOfARoofTakeTheRoofSurface) {
   // a 6000 x 4000 shed roof on two 桁 lines (y 0 and 4000) held by columns; purlins between held by 束
