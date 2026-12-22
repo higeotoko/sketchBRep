@@ -19,6 +19,7 @@
 #include "DrawMemo.h"  // lane perfdrawings2
 #include "sbr/draw/SheetCheck.h"
 #include "sbr/doc/DrawingStyle.h"  // lane hdraw
+#include "sbr/doc/Lighting.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
 #include "sbr/doc/CeilingPlan.h"  // lane ceiling1
@@ -1881,7 +1882,7 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
       }
       if (hatches[h].first >= 1000) {  // docs/334: a device, its symbol as on the plan
         const std::string& kind = deviceKinds[static_cast<std::size_t>(hatches[h].first - 1000)];
-        for (Item& item : deviceSymbol(kind, P(x + sample / 2, y), gp_Vec2d(1, 0), s)) items.push_back(std::move(item));
+        for (Item& item : deviceSymbol(kind, P(x + sample / 2, y), doc::isLightDeviceKind(kind) ? gp_Vec2d(0, 1) : gp_Vec2d(1, 0), s)) items.push_back(std::move(item));
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }

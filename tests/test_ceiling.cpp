@@ -304,3 +304,33 @@ TEST_F(Ceiling, NoLightIsProposedUnderTheStairsHole) {
   ok("create_stair", {{"path", {{500, 2250}, {3500, 2250}}}, {"base", 0}, {"rise", 2900}, {"width", 3600}});
   EXPECT_EQ(lights(), 0);
 }
+
+// 例題 H: the unit proposed for a room was put over the room's supply vent.
+TEST_F(Ceiling, TheAirConditionerIsProposedClearOfTheVents) {
+  house();
+  const auto unit = [&]() -> std::optional<gp_Pnt> {
+    const auto p = doc::proposeRoomDevices(m.document(), living);
+    if (p)
+      for (const auto& r : p->rows)
+        if (r.kind == "ac_indoor") return r.position;
+    return std::nullopt;
+  };
+  const auto before = unit();
+  ASSERT_TRUE(before);
+  ok("place_device", {{"kind", "supply_vent"}, {"position", {before->X(), before->Y(), 2100}}, {"airflow", {1, 0}}});
+  const auto after = unit();
+  ASSERT_TRUE(after);
+  EXPECT_GT(gp_Pnt2d(before->X(), before->Y()).Distance(gp_Pnt2d(after->X(), after->Y())), 450.0);
+}
+
+TEST_F(Ceiling, TheLegendsAirConditionerLiesDown) {
+  house();
+  ok("place_device", {{"kind", "ac_indoor"}, {"position", {2000, 100, 0}}});
+  const auto work = set("construction");
+  const draw::Sheet* plan = sheet(work, kPlan);
+  ASSERT_TRUE(plan);
+  for (const draw::Item& i : plan->items) {
+    if (i.kind != draw::Item::Kind::Text || i.text != "AC") continue;
+    EXPECT_NEAR(std::abs(std::sin(i.angle)), 0.0, 1e-6);  // one on the plan, one in the legend: both level
+  }
+}

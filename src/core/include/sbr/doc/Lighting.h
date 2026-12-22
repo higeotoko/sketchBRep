@@ -108,6 +108,7 @@ struct LightModel {
   std::vector<LightRoom> rooms;
   std::vector<Opening> openings;
   std::vector<Fixture> fixtures;
+  std::vector<gp_Pnt> vents;  // the other devices there are (vents, fans, hoods, detectors): nothing is put over them
   double groundZ = 0;
 
   int storeyAt(double z) const;  // the storey whose floor is at or under z (-1: under the lowest)

@@ -287,6 +287,8 @@ std::vector<std::pair<double, double>> freeOn(const LightModel& model, const Wal
     }
     if (nearest < 250.0 && farthest > 0) taken.push_back({t0 - half, t1 + half});
   }
+  for (const gp_Pnt& p : model.vents)
+    if (std::abs(p.Z() - z) < 240.0 && std::abs(wall.off(p)) < 200.0) taken.push_back({wall.at(p) - half - 120.0, wall.at(p) + half + 120.0});
   std::sort(taken.begin(), taken.end());
   std::vector<std::pair<double, double>> out;
   double from = half + 30.0;
@@ -457,6 +459,8 @@ LightModel lightModel(const Document& document) {
     // A kitchen's wall over the worktop is free (its hanging cupboards are not known here).
     m.fixtures.push_back({f.kind, f.outline(), f.kind == "kitchen" ? 900.0 : f.product->height > 0 ? f.product->height : 900.0});
   }
+  for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document))
+    if (!isLightDeviceKind(d.kind)) m.vents.push_back(d.position);
   return m;
 }
 
