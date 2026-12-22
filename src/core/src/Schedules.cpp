@@ -10260,8 +10260,11 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       // docs/378: a drawing that still runs off, at the next smaller scale: made again for it, so its words are
       // placed where they are clear at that scale.
       const double base = sheetSpec.scale;
-      for (double step : {1.5, 2.0, 3.0}) {
+      for (double step : {1.5, 2.0, 2.5, 3.0}) {
         if (!fixedPaper || !laid || !laid->overflows) break;
+        // Lane look3: 1:250 (one of sheetScaleChoices) for the site plan, drawn at the largest scale it fits at; the
+        // others' steps as before.
+        if (step == 2.5 && !(p.view && p.view->kind == draw::ViewKind::SitePlan && std::abs(base * step - 250.0) < 1e-6)) continue;
         sheetSpec.scale = base * step;
         planned[pi].scale = sheetSpec.scale;
         if (p.view) {
@@ -10381,9 +10384,92 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     if (p->view->kind == draw::ViewKind::Elevation || p->view->kind == draw::ViewKind::Section) return 2;
     return 0;
   };
+  // Lane look3 (docs/lanes/look3.md): two elevations next to each other in the set on one sheet when both fit it at their
+  // scale (the four are at one), with nothing beside them: 南・東, then 北・西. One whose road slant is on a sheet of its own
+  // right after it keeps its sheet. The notes of the two are written once, above them.
+  std::vector<int> pairOf(names.size(), 0);  // the pair's number, 0: on a sheet of its own
+  std::vector<std::vector<std::string>> pairNotes(1);
+  const auto elevationView = [&](std::size_t i) -> std::optional<draw::View> {
+    const Planned* p = plannedOf(i);
+    draw::ViewSpec v = viewAtScale(*p->view, p->scale > 0 ? p->scale : spec.scale);
+    const auto view = draw::makeView(document, v);
+    if (!view) return std::nullopt;
+    draw::View named = *view;
+    finishView(names[i], *p->view, p->groundTableApart, named);
+    return named;
+  };
+  const auto pairSpec = [&](std::size_t i) {
+    const Planned* p = plannedOf(i);
+    draw::SheetSpec at;
+    at.scale = p->scale > 0 ? p->scale : spec.scale;
+    at.paper = "auto";
+    at.frame = false;
+    at.north = false;
+    at.title = spec.title;
+    at.title.drawing = names[i];
+    at.forSubmission = spec.purpose == "submit";
+    at.labelPlacements = placements;
+    at.labelEdits = labelEdits;
+    return at;
+  };
+  const auto pairable = [&](std::size_t i) {
+    const Planned* p = plannedOf(i);
+    return p && p->view && p->view->kind == draw::ViewKind::Elevation && p->scaleGroup == "立面図" && !p->made && p->beside.empty() &&
+           p->slantSheet.empty() && p->paper.empty();
+  };
+  const auto mayShare = [&](std::size_t a, std::size_t b) {
+    double w = 15.0, h = 15.0, areaW = 0, areaH = 0;  // paper mm, with the gap between them (combineSheets)
+    for (const std::size_t k : {a, b}) {
+      const draw::Sheet& s = sheets[k];
+      const double floor = 46.0 * s.scale;  // over the title block and the legend
+      double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+      for (const draw::Item& i : s.items) {
+        if (i.kind != draw::Item::Kind::Line || i.pen == draw::Pen::TitleBlock || i.pen == draw::Pen::Frame || i.pen == draw::Pen::Text) continue;
+        if (std::any_of(i.points.begin(), i.points.end(), [&](const gp_Pnt2d& p) { return p.Y() < floor; })) continue;
+        for (const gp_Pnt2d& p : i.points) x0 = std::min(x0, p.X()), y0 = std::min(y0, p.Y()), x1 = std::max(x1, p.X()), y1 = std::max(y1, p.Y());
+      }
+      if (x0 > x1) return false;
+      w += (x1 - x0) / s.scale, h += (y1 - y0) / s.scale + 9.0;
+      areaW = s.paperWidth - 30.0, areaH = s.paperHeight - 56.0;
+    }
+    return w <= areaW || h <= areaH;
+  };
+  if (fixedPaper && !spec.combineViews)
+    for (std::size_t i = 0; i + 1 < names.size(); ++i) {
+      if (pairOf[i] != 0 || !pairable(i) || !pairable(i + 1)) continue;
+      // Too tall one over the other and too wide side by side already by their lines on their own sheets (their words and
+      // captions only add to them): not laid out to see.
+      if (!mayShare(i, i + 1)) continue;
+      std::vector<draw::Sheet> two;
+      std::vector<std::string> notes;
+      for (const std::size_t k : {i, i + 1}) {
+        auto view = elevationView(k);
+        if (!view) break;
+        for (const std::string& n : view->calculationNotes)
+          if (std::find(notes.begin(), notes.end(), n) == notes.end()) notes.push_back(n);
+        view->calculationNotes.clear();
+        auto laid = draw::layoutSheet(*view, pairSpec(k));
+        if (!laid) break;
+        two.push_back(std::move(*laid));
+      }
+      if (two.size() != 2) continue;
+      draw::SheetSpec at = pairSpec(i);
+      at.frame = true;
+      at.paper = spec.paper;
+      const auto both = draw::combineSheets(two, at, std::nullopt, notes);
+      if (!both || both->overflows) continue;
+      pairOf[i] = pairOf[i + 1] = static_cast<int>(pairNotes.size());
+      pairNotes.push_back(std::move(notes));
+    }
+  const bool paired = pairNotes.size() > 1;
+  if (only && paired) {
+    // The sheet asked for by itself: one of the two is on a sheet of another name.
+    for (std::size_t i = 0; i < names.size(); ++i)
+      if (pairOf[i] != 0 && names[i] == only->name) return giveUp();
+  }
   std::vector<std::size_t> sheetOf(names.size());
   for (std::size_t i = 0, n = 0; i < names.size(); ++i) {
-    if (i > 0 && groupOf(i) != 0 && groupOf(i) == groupOf(i - 1)) {
+    if (i > 0 && ((groupOf(i) != 0 && groupOf(i) == groupOf(i - 1)) || (pairOf[i] != 0 && pairOf[i] == pairOf[i - 1]))) {
       sheetOf[i] = sheetOf[i - 1];
     } else {
       sheetOf[i] = n++;
@@ -10438,7 +10524,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     sheetSpec.labelEdits = labelEdits;  // lane f6
     sheetSpec.title.drawing = names[i];
     sheetSpec.title.number = number(sheetOf[i] + 2);
-    if (groupOf(i) != 0) {  // laid out without its frame here, put on the shared sheet below
+    if (groupOf(i) != 0 || pairOf[i] != 0) {  // laid out without its frame here, put on the shared sheet below
       sheetSpec.frame = false;
       sheetSpec.north = false;
       sheetSpec.paper = "auto";
@@ -10495,6 +10581,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
               }
           if (!plans.empty()) named.spec.title += "（切る位置：" + plans + "）";
         }
+        if (pairOf[i] != 0) named.calculationNotes.clear();  // lane look3: written once for the two
         laid = draw::layoutSheetWithTables(named, p->beside, sheetSpec);
         laid = withCompanion(named, p->beside, p->companion, p->companionScale, sheetSpec, std::move(laid));  // lane forms2
       } else {
@@ -10506,7 +10593,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       // As far as the first layout goes (3 times the scale asked for), not again from where that left it.
       const double asked = p->chosenScale > 0 ? p->chosenScale : spec.scale;  // lane hfinish
       for (double step : {1.5, 2.0, 3.0}) {
-        if (!fixedPaper || groupOf(i) != 0 || !laid || !laid->overflows) break;
+        if (!fixedPaper || groupOf(i) != 0 || pairOf[i] != 0 || !laid || !laid->overflows) break;
         if (asked * step <= sheetSpec.scale + 1e-9) continue;
         sheetSpec.scale = asked * step;
         draw::ViewSpec smaller = viewSpec;
@@ -10517,7 +10604,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     } else if (p) {
       laid = draw::tableSheet(*p->table, sheetSpec);
     }
-    if (groupOf(i) != 0) {
+    if (groupOf(i) != 0 || pairOf[i] != 0) {
       if (laid) bare[i] = std::move(*laid);
       else out.notes.push_back(names[i] + ": " + laid.error());
       continue;
@@ -10530,7 +10617,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         out.sheets.back().notes.push_back(std::move(note));
     out.numbers.push_back(number(sheetOf[i] + 2));
     out.names.push_back(names[i]);
-    if (given.onSheet && !spec.combineViews && !only) {  // lane perfdrawings2: the sheet as it will be in the set
+    if (given.onSheet && !spec.combineViews && !paired && !only) {  // lane perfdrawings2: the sheet as it will be in the set
       draw::Sheet done = out.sheets.back();
       finishSheet(done, names[i]);
       given.onSheet(out.numbers.back(), names[i], done);
@@ -10542,14 +10629,14 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     return out;
   }
   // docs/306: the shared sheets, in their place in the set.
-  if (spec.combineViews) {
+  if (spec.combineViews || paired) {
     DrawingSet merged;
     merged.notes = out.notes;
     merged.windAreas = out.windAreas;  // lane draw6
     std::size_t single = 0;
     std::vector<bool> singleTable;
     for (std::size_t i = 0; i < names.size();) {
-      if (groupOf(i) == 0) {
+      if (groupOf(i) == 0 && pairOf[i] == 0) {
         merged.sheets.push_back(out.sheets[single]);
         merged.numbers.push_back(out.numbers[single]);
         merged.names.push_back(out.names[single]);
@@ -10568,7 +10655,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       // The elevations and sections under one short name (each drawing keeps its own caption).
       if (groupOf(i) == 2) name = "立面図・断面図";
       draw::SheetSpec sheetSpec;
-      sheetSpec.scale = spec.scale;
+      sheetSpec.scale = pairOf[i] != 0 && plannedOf(i)->scale > 0 ? plannedOf(i)->scale : spec.scale;  // lane look3
       sheetSpec.paper = spec.paper;
       sheetSpec.title = spec.title;
       sheetSpec.forSubmission = spec.purpose == "submit";  // lane submitset
@@ -10579,7 +10666,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       sheetSpec.title.number = number(sheetOf[i] + 2);
       sheetSpec.north = groupOf(i) == 1;
       auto laid = drawings.empty() ? Result<draw::Sheet>::failure("No drawing")
-                                   : draw::combineSheets(drawings, sheetSpec, northOf[i]);
+                                   : draw::combineSheets(drawings, sheetSpec, northOf[i], pairNotes[static_cast<std::size_t>(pairOf[i])]);
       if (laid) {
         for (const std::string& n : laid->notes) merged.notes.push_back(name + ": " + n);
         merged.sheets.push_back(std::move(*laid));

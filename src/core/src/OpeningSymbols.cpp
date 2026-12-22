@@ -1,6 +1,7 @@
 #include "sbr/OpeningSymbols.h"
 
 #include <cmath>
+#include <map>
 #include <set>
 
 #include <BRepAlgoAPI_Cut.hxx>
@@ -14,6 +15,7 @@
 
 #include "sbr/doc/BayWindow.h"  // docs/lanes/baywindow.md
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/SashCatalog.h"  // lane look3
 
 namespace sbr::draw {
 namespace {
@@ -311,7 +313,7 @@ std::vector<TopoDS_Edge> openingSymbols(const doc::Document& d, const SymbolOpti
   }
   return out;
 }
-std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<std::string>* only) {
+std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<std::string>* only, bool catalogue) {
   // Lane baywindow: the windows of the bay windows (出窓) the wall openings' fittings do not draw (their sides), and
   // the openings that carry one: their fitting stands at the bay's front.
   std::vector<FittingSolid> out = doc::bayWindowFittings(d, only);
@@ -324,6 +326,15 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
     if (!fittings.is_object()) continue;
     const auto list = doc::Modeler::openingsIn(d, host.id);
     if (!list) continue;
+    std::map<std::string, const doc::SashProduct*> products;  // lane look3: opening id -> its product of the catalogue
+    std::map<std::string, bool> outerSize;                    // cut to the outer size (W x H), else to the inner one
+    if (catalogue && host.attributes.count("opening_sash"))
+      for (const doc::OpeningSash& s : doc::openingSashes(d, host.id))
+        if (const doc::SashProduct* p = s.stale || s.interior ? nullptr : doc::sashProduct(s.choice.product);
+            p && p->w > 0 && p->h > 0 && p->W > p->w && p->H > p->h) {
+          products[s.openingId] = p;
+          outerSize[s.openingId] = s.choice.size == "outer";
+        }
     for (auto o : *list) {
       if (!bays.adjust(host.id, o)) continue;  // lane baywindow
       const auto it = fittings.find(o.id);
@@ -355,6 +366,38 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
       auto add = [&](const TopoDS_Shape& shape, const char* part) {
         if (!shape.IsNull()) out.push_back({shape, part, host.id, o.id});
       };
+      // Lane look3: a window or a sliding unit of the catalogue: its frame's outer and inner lines, its panes, and the
+      // meeting line of a sliding one. The frame is (W - w) / 2 wide at each side; the catalogue gives H - h only as a
+      // whole: 30 on every unit standing on the floor (its head: it has no sill member over the floor), so a head of 30 and
+      // the rest at the sill. An opening cut to the inner size has the frame round it (on the wall's face), one cut to
+      // the outer size inside it.
+      if (const auto product = products.find(o.id); product != products.end() && (isWindow(type) || type == "sliding_double" || type == "sliding_single")) {
+        const doc::SashProduct& p = *product->second;
+        const double side = (p.W - p.w) / 2, whole = p.H - p.h, head = std::min(30.0, whole), sill = whole - head;
+        const bool outer = outerSize[o.id];
+        const double in0 = outer ? -w / 2 + side : -w / 2, in1 = outer ? w / 2 - side : w / 2;
+        const double iz0 = outer ? z0 + sill : z0, iz1 = outer ? z0 + h - head : z0 + h;
+        if (in1 - in0 > 50.0 && iz1 - iz0 > 50.0) {
+          const double front = outer ? 0.0 : -10.0, back = outer ? t : 0.0;  // on the wall's face, or lining the opening
+          const TopoDS_Shape ringOuter = box(in0 - side, in1 + side, iz0 - sill, iz1 + head, front, back);
+          const TopoDS_Shape ringInner = box(in0, in1, iz0 - (sill > 0 ? 0.0 : 1.0), iz1, front - 1.0, back + 1.0);
+          if (!ringOuter.IsNull() && !ringInner.IsNull()) {
+            BRepAlgoAPI_Cut frame(ringOuter, ringInner);
+            if (frame.IsDone()) add(frame.Shape(), "frame");
+          }
+          const int panes = type == "sliding_double" ? (p.panels == 4 ? 4 : 2) : type == "sliding_single" ? 2 : 1;
+          for (int k = 0; k < panes; ++k) {
+            // Every other pane on the track in front, whole; the ones behind go on under it, so the one line seen between
+            // two of them is where they meet.
+            const bool before = k % 2 == 0;
+            const double s0 = in0 + (in1 - in0) * k / panes - (before || k == 0 ? 0.0 : 20.0);
+            const double s1 = in0 + (in1 - in0) * (k + 1) / panes + (before || k == panes - 1 ? 0.0 : 20.0);
+            const double d0 = t / 2 + (before ? -20.0 : 10.0);
+            add(box(s0, s1, iz0, iz1, d0, d0 + kPane), "glass");
+          }
+          if (type != "projected") continue;
+        }
+      }
       // The frame: the opening's lining, less what is inside it.
       const double iw = w - 2 * kFrame, bottom = door ? 0.0 : kFrame, ih = h - kFrame - bottom;
       const TopoDS_Shape outer = box(-w / 2, w / 2, z0, z0 + h, 0, t);

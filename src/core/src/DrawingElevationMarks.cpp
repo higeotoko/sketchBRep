@@ -14,6 +14,7 @@
 #include <optional>
 
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepClass_FaceClassifier.hxx>
 #include <BRep_Tool.hxx>
 #include <BRepGProp.hxx>
 #include <Bnd_Box.hxx>
@@ -22,6 +23,8 @@
 #include <TopoDS.hxx>
 
 #include "sbr/doc/Document.h"
+#include "sbr/doc/Modeler.h"
+#include "sbr/doc/SashCatalog.h"  // lane look3
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SheetNotes.h"
 
@@ -35,6 +38,12 @@ std::string grouped(double v) {
   for (int i = static_cast<int>(d.size()) - 3; i > 0; i -= 3) d.insert(static_cast<std::size_t>(i), ",");
   return d;
 }
+struct Box2 {
+  double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+  void add(const gp_Pnt2d& p) {
+    x0 = std::min(x0, p.X()), y0 = std::min(y0, p.Y()), x1 = std::max(x1, p.X()), y1 = std::max(y1, p.Y());
+  }
+};
 }  // namespace
 
 void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spec, View& view, double chainU, double outward) {
@@ -62,12 +71,25 @@ void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spe
   };
   std::vector<Seen> seen;
   std::vector<double> sills, heads;
+  // Lane look3 (docs/lanes/look3.md): the sashes' products (maker and series) and where they are seen.
+  std::map<std::string, std::vector<gp_Pnt2d>> sashes;
+  std::map<std::string, std::map<std::string, std::string>> sashOf;  // host -> opening id -> 「LIXIL EW」
   for (const doc::OpeningRow& r : doc::openingSchedule(document).rows) {
     if (r.inner || r.width <= 0 || r.height <= 0 || r.mark.empty()) continue;
     if (std::abs(gp_Vec(r.normal).Dot(gp_Vec(viewer))) < 0.7) continue;
-    const gp_Pnt middle(r.center.X(), r.center.Y(), r.bottom + r.height / 2);
+    // Lane look3: an opening of the wall on the building's other side is not on this elevation, though it is seen through a
+    // window of this side that stands in line with it (例題E の北立面図: 「AD3」 of the south wall on the north's bare wall).
+    if (const doc::Object* host = document.find(r.host))
+      if (const auto outside = doc::Modeler::exteriorWallNormal(document, *host); outside && outside->Dot(viewer) < 0.5) continue;
+    gp_Pnt middle(r.center.X(), r.center.Y(), r.bottom + r.height / 2);
     // From the wall's face towards the viewer (the face it was cut from may be the inner one: through its own wall).
-    if (!seenFromViewer(document, middle, viewer, r.host, 1e7)) continue;
+    // Lane look3: or its upper or lower part (a window behind a balcony's wall: its middle is hidden, its head seen).
+    bool shown = false;
+    for (const double t : {0.5, 0.9, 0.1}) {
+      middle.SetZ(r.bottom + r.height * t);
+      if ((shown = seenFromViewer(document, middle, viewer, r.host, 1e7))) break;
+    }
+    if (!shown) continue;
     const gp_Vec along = gp_Vec(r.normal).Crossed(gp_Vec(0, 0, 1));
     if (along.Magnitude() < 1e-9) continue;
     const gp_Vec half = along.Normalized() * (r.width / 2);
@@ -75,6 +97,23 @@ void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spe
     seen.push_back({std::min(ua, ub), std::max(ua, ub), r.bottom, r.bottom + r.height});
     sills.push_back(r.bottom);
     heads.push_back(r.bottom + r.height);
+    if (r.kind == "window") {
+      if (!sashOf.count(r.host)) {
+        auto& names = sashOf[r.host];
+        if (const doc::Object* host = document.find(r.host); host && host->attributes.count("opening_sash"))
+          for (const doc::OpeningSash& s : doc::openingSashes(document, r.host)) {
+            const doc::SashFamily* family = nullptr;
+            if (!s.stale && !s.interior && doc::sashProduct(s.choice.product, &family) && family)
+              names[s.openingId] = family->maker + " " + family->series;
+          }
+      }
+      const auto& names = sashOf.at(r.host);
+      if (const auto it = names.find(r.openingId); it != names.end()) {
+        const double in = std::min(150.0, (ub > ua ? ub - ua : ua - ub) / 4), z = std::abs(middle.Z() - r.bottom - r.height / 2) < 1.0 ? r.bottom + r.height * 0.6 : middle.Z();
+        const double v = uv(gp_Pnt(r.center.X(), r.center.Y(), z)).Y();
+        for (const double u : {std::min(ua, ub) + in, std::max(ua, ub) - in}) sashes[it->second].emplace_back(u, v);
+      }
+    }
     // Its mark under it, close by where clear (as a plan's opening marks).
     const gp_Pnt2d under = uv(gp_Pnt(r.center.X(), r.center.Y(), r.bottom));
     view.bracingMarks.push_back({gp_Pnt2d(under.X(), under.Y() - (markH / 2 + 1.2) * sp), r.mark, markH, true});
@@ -90,10 +129,23 @@ void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spe
     gp_Pnt2d at;
     double area = 0.0;
     bool roof = false;
+    // Lane look3: the face it is on, to look for the other places it is seen at.
+    TopoDS_Face face;
+    Bnd_Box box;
+    std::string object;
   };
   std::map<std::string, Named> finishes;
+  Box2 building;  // lane look3: the walls' and the roofs' extent on the view
   for (const doc::Object& o : document.objects()) {
     if (o.shape.IsNull() || !document.isVisible(o.id)) continue;
+    if (const auto k = o.attributes.find("kind"); k != o.attributes.end() && (k->second == "wall" || k->second == "roof"))
+      if (const Bnd_Box b = document.worldBounds(o); !b.IsVoid()) {
+        double x0, y0, z0, x1, y1, z1;
+        b.Get(x0, y0, z0, x1, y1, z1);
+        for (const double x : {x0, x1})
+          for (const double y : {y0, y1})
+            for (const double z : {z0, z1}) building.add(uv(gp_Pnt(x, y, z)));
+      }
     const std::string finish = doc::outsideFinish(o);
     if (finish.empty()) continue;
     const bool roof = o.attributes.count("kind") && o.attributes.at("kind") == "roof";
@@ -102,6 +154,7 @@ void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spe
       double area;
       gp_Pnt centre;
       Bnd_Box box;
+      TopoDS_Face face;
     };
     std::vector<FaceSeen> faces;
     const TopoDS_Shape shape = document.worldShape(o);
@@ -116,7 +169,7 @@ void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spe
       BRepGProp::SurfaceProperties(face, props);
       Bnd_Box b;
       for (TopExp_Explorer v(face, TopAbs_VERTEX); v.More(); v.Next()) b.Add(BRep_Tool::Pnt(TopoDS::Vertex(v.Current())));
-      faces.push_back({props.Mass() * std::abs(n.Dot(viewer)), props.CentreOfMass(), b});
+      faces.push_back({props.Mass() * std::abs(n.Dot(viewer)), props.CentreOfMass(), b, face});
     }
     std::sort(faces.begin(), faces.end(), [](const FaceSeen& a, const FaceSeen& b) { return a.area > b.area; });
     for (const FaceSeen& f : faces) {
@@ -134,15 +187,76 @@ void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spe
         const gp_Pnt2d q = uv(p);
         if (!roof && onOpening(q.X(), p.Z())) continue;
         if (!seenFromViewer(document, p, viewer, o.id, 1e7)) continue;
-        finishes[finish] = {q, f.area, roof};
+        finishes[finish] = {q, f.area, roof, f.face, f.box, o.id};
         break;
       }
     }
   }
+  // Lane look3 (docs/lanes/look3.md): the materials (roofs, walls, sashes) written off the building, each from whichever of
+  // the places it is seen at gives a leader that crosses no other (BracingMark::material); the outer wall's fire
+  // construction (fireElevationLabels, put on the view before) as they are.
+  const auto asMaterial = [&](View::BracingMark& mark) {
+    mark.material = true;
+    mark.lo = gp_Pnt2d(building.x0, building.y0);
+    mark.hi = gp_Pnt2d(building.x1, building.y1);
+  };
+  const bool known = building.x0 <= building.x1;
   for (const auto& [finish, named] : finishes) {
     if (named.area <= 0) continue;
     // Its words at the point; placed where clear on the sheet with a leader back to it (the margin's column at worst).
-    view.bracingMarks.push_back({named.at, (named.roof ? "屋根 " : "外壁 ") + finish, markH});
+    View::BracingMark mark{named.at, (named.roof ? "屋根 " : "外壁 ") + finish, markH};
+    if (known) {
+      asMaterial(mark);
+      const gp_Pln plane = BRepAdaptor_Surface(named.face).Plane();
+      const double across = gp_Vec(viewer).Dot(gp_Vec(plane.Axis().Direction()));
+      double x0, y0, z0, x1, y1, z1;
+      named.box.Get(x0, y0, z0, x1, y1, z1);
+      for (const double tz : {0.2, 0.5, 0.8})
+        for (const double tu : {0.06, 0.3, 0.7, 0.94}) {
+          gp_Pnt p(x0 + (x1 - x0) * tu, y0 + (y1 - y0) * tu, z0 + (z1 - z0) * tz);
+          if (std::abs(across) > 1e-6)  // onto the face's plane, along the way it is looked at
+            p.Translate(gp_Vec(viewer) * (gp_Vec(p, plane.Location()).Dot(gp_Vec(plane.Axis().Direction())) / across));
+          const gp_Pnt2d q = uv(p);
+          if ((!named.roof && onOpening(q.X(), p.Z())) || q.Distance(named.at) < 1.0) continue;
+          if (BRepClass_FaceClassifier(named.face, p, 1.0).State() != TopAbs_IN) continue;
+          if (!seenFromViewer(document, p, viewer, named.object, 1e7)) continue;
+          mark.seenAt.push_back(q);
+        }
+      // A roof seen from its gable end shows its verge only, a band along the slopes: its middle is on the wall under it.
+      // The points are looked for up the face at each place along it, and that middle left out.
+      if (named.roof) {
+        const auto onFace = [&](double tu) {
+          for (double t = 0.01; t < 1.0; t += 0.02) {
+            gp_Pnt p(x0 + (x1 - x0) * tu, y0 + (y1 - y0) * tu, z0 + (z1 - z0) * t);
+            if (std::abs(across) > 1e-6)
+              p.Translate(gp_Vec(viewer) * (gp_Vec(p, plane.Location()).Dot(gp_Vec(plane.Axis().Direction())) / across));
+            if (BRepClass_FaceClassifier(named.face, p, 1.0).State() == TopAbs_IN && seenFromViewer(document, p, viewer, named.object, 1e7)) {
+              mark.seenAt.push_back(uv(p));
+              return;
+            }
+          }
+        };
+        if (mark.seenAt.empty())
+          for (const double tu : {0.1, 0.25, 0.4, 0.6, 0.75, 0.9}) onFace(tu);
+        if (!mark.seenAt.empty()) mark.at = mark.seenAt.front(), mark.seenAt.erase(mark.seenAt.begin());
+      }
+    }
+    view.bracingMarks.push_back(std::move(mark));
+  }
+  if (known) {
+    for (const auto& [name, places] : sashes) {
+      View::BracingMark mark{places.front(), "サッシ " + name, markH};
+      asMaterial(mark);
+      mark.seenAt.assign(places.begin() + 1, places.end());
+      view.bracingMarks.push_back(std::move(mark));
+    }
+    for (View::BracingMark& mark : view.bracingMarks)
+      if (mark.text.rfind("延焼のおそれのある部分の外壁", 0) == 0) {
+        asMaterial(mark);
+        const double zero = uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), 0.0)).Y();
+        mark.seenAt.erase(std::remove_if(mark.seenAt.begin(), mark.seenAt.end(), [&](const gp_Pnt2d& p) { return onOpening(p.X(), p.Y() - zero); }),
+                          mark.seenAt.end());
+      }
   }
 
   // The openings' heights: FL, sills and heads of the openings seen on each storey. Lane draw3 (A-13): not on an elevation

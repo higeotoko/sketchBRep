@@ -66,12 +66,20 @@ TEST_F(Look2, ElevationHeightsStandInOneColumnOnTheRight) {
     for (const char* want : {"GL", "1FL", "2FL", "軒高", "最高高さ"})
       EXPECT_TRUE(std::any_of(names.begin(), names.end(), [&](const auto& n) { return n.first == want; })) << want << " missing: " << all;
     ASSERT_FALSE(names.empty());
-    // One column: every name starts at the same x, right of the drawing.
-    for (const auto& [n, x] : names) EXPECT_NEAR(x, names.front().second, 0.01) << n;
-    if (drawingRight > -1e299) EXPECT_GT(names.front().second, drawingRight) << "right of the drawing";
-    // The ±0 said once, over the column.
+    // One column for each elevation on the sheet (lane look3: two when both fit): every name of it starts at the same x.
+    std::vector<double> columns;
+    for (const auto& [n, x] : names)
+      if (std::none_of(columns.begin(), columns.end(), [&](double c) { return std::abs(c - x) < 0.01; })) columns.push_back(x);
+    std::size_t onSheet = 0;
+    for (std::size_t at = 0; (at = set->names[k].find("立面図", at)) != std::string::npos; ++at) ++onSheet;
+    EXPECT_EQ(columns.size(), onSheet) << all;
+    for (const double c : columns)
+      EXPECT_EQ(std::count_if(names.begin(), names.end(), [&](const auto& n) { return std::abs(n.second - c) < 0.01; }), 5);
+    // Right of the drawing (the last one's column, of the whole sheet).
+    if (drawingRight > -1e299) EXPECT_GT(*std::max_element(columns.begin(), columns.end()), drawingRight) << "right of the drawing";
+    // The ±0 said over the column.
     EXPECT_TRUE(head) << "no 「±0：」 at the column's head";
-    EXPECT_LT(headX, names.front().second);
+    EXPECT_LT(headX, *std::max_element(columns.begin(), columns.end()));
   }
   EXPECT_GE(elevations, 1);
 }

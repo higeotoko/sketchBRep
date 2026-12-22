@@ -3040,12 +3040,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     };
     std::shared_ptr<const Fittings> fittings;
     const bool ofModel = store && store->document == &document;
-    const keys::Key fittingsKey = ofModel ? keys::keyOf("fittings", store->model, hosts) : keys::Key();
+    const bool catalogue = spec.kind == ViewKind::Elevation;  // lane look3: the products' own frames
+    const keys::Key fittingsKey = ofModel ? keys::keyOf("fittings", store->model, hosts, catalogue) : keys::Key();
     if (const std::any* before = ofModel ? store->others.find(fittingsKey, store->run) : nullptr)
       fittings = std::any_cast<std::shared_ptr<const Fittings>>(*before);
     if (!fittings) {
       auto made = std::make_shared<Fittings>();
-      made->solids = fittingSolids(document, &hosts);
+      made->solids = fittingSolids(document, &hosts, catalogue);
       if (store)
         for (const FittingSolid& f : made->solids) made->keys.push_back(memo::shapeContentKey(f.shape));
       fittings = made;
@@ -4118,7 +4119,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   // (and the eaves') as chosen; nothing when none is chosen.
   if (spec.kind == ViewKind::Elevation && spec.annotations && !spec.window)
     for (const auto& label : doc::fireElevationLabels(document, n))
+    {
       view.bracingMarks.push_back({proj.uv(label.at), label.text, 2.5});
+      for (const gp_Pnt& p : label.along)  // lane look3: seen, on its wall (off the openings: addElevationOpeningMarks)
+        if (detail::seenFromViewer(document, p, n, label.wall, 1e7)) view.bracingMarks.back().seenAt.push_back(proj.uv(p));
+    }
   // docs/lanes/firedraw.md (A8-7): the 延焼のおそれのある部分 on the walls facing the viewer (from the fire lines).
   if (spec.kind == ViewKind::Elevation && spec.annotations && !spec.window) {
     // docs/lanes/smallfix.md (A8-7): the boxes of one distance that touch on the view (walls side by side, a wall's

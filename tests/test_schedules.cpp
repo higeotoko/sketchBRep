@@ -2403,7 +2403,11 @@ TEST_F(Schedules, ASetOfDrawingsCarriesSheetNumbers) {
   }
   auto has = [&](const std::string& name) { return std::find(set->names.begin(), set->names.end(), name) != set->names.end(); };
   EXPECT_TRUE(has("1FL 平面図"));
-  EXPECT_TRUE(has("南立面図") && has("西立面図"));
+  // Lane look3: the elevations, two to a sheet when both fit (「南立面図・東立面図」).
+  const auto hasElevation = [&](const std::string& name) {
+    return std::any_of(set->names.begin(), set->names.end(), [&](const std::string& n) { return n.find(name) != std::string::npos; });
+  };
+  EXPECT_TRUE(hasElevation("南立面図") && hasElevation("西立面図"));
   EXPECT_TRUE(has("建具表") && has("室の表") && has("面積の表"));
   EXPECT_FALSE(has("仕上げ表"));
   // Each sheet's title block carries its number; the list names every sheet.
@@ -2476,7 +2480,9 @@ TEST_F(Schedules, TheSetHasSectionsMarkedOnThePlans) {
   auto set = sbr::doc::drawingSet(modeler.document(), spec);
   ASSERT_TRUE(set) << set.error();
   auto index = [&](const std::string& name) {
-    const auto it = std::find(set->names.begin(), set->names.end(), name);
+    const auto it = std::find_if(set->names.begin(), set->names.end(), [&](const std::string& n) {
+      return n == name || (name.find("立面図") != std::string::npos && n.find(name) != std::string::npos);  // lane look3: two on a sheet
+    });
     return it == set->names.end() ? -1 : static_cast<int>(it - set->names.begin());
   };
   // Through the middle: A-A and B-B, after the plans, before the elevations.
@@ -5557,7 +5563,7 @@ TEST(PermitIntake, OnlyFloorLevelsAreStoreysAndNorthIsSetByTheApi) {
     if (name.size() > 9 && name.compare(name.size() - 9, 9, "平面図") == 0) plans.push_back(name);
   EXPECT_EQ(plans, (std::vector<std::string>{"1FL 平面図", "2FL 平面図"}));
   // docs/296: the elevations give the heights from the ground (GL here): the storeys, the eaves, the top.
-  const auto south = std::find(set->names.begin(), set->names.end(), std::string("南立面図"));
+  const auto south = std::find_if(set->names.begin(), set->names.end(), [](const std::string& n) { return n.find("南立面図") != std::string::npos; });
   ASSERT_NE(south, set->names.end());
   const auto& sheet = set->sheets[static_cast<std::size_t>(south - set->names.begin())];
   const auto hasText = [&](const std::string& s) {
@@ -6146,7 +6152,7 @@ TEST(PermitIntake, EavesStayAtTheRoofsBearingWhenWallsAreFitted) {
   const auto set = sbr::doc::drawingSet(modeler.document(), {});
   ASSERT_TRUE(set) << set.error();
   for (const char* name : {"南立面図", "東立面図"}) {
-    const auto at = std::find(set->names.begin(), set->names.end(), std::string(name));
+    const auto at = std::find_if(set->names.begin(), set->names.end(), [&](const std::string& n) { return n.find(name) != std::string::npos; });
     ASSERT_NE(at, set->names.end());
     const auto& sheet = set->sheets[static_cast<std::size_t>(at - set->names.begin())];
     bool eaves = false, top = false;

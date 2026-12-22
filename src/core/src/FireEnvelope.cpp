@@ -843,10 +843,14 @@ std::vector<FireElevationLabel> fireElevationLabels(const Document& document, co
   for (const auto& f : facing) {
     const gp_Pnt lo = f.box.CornerMin(), hi = f.box.CornerMax();
     const gp_Pnt mid((lo.X() + hi.X()) / 2, (lo.Y() + hi.Y()) / 2, (lo.Z() + hi.Z()) / 2);
+    std::vector<gp_Pnt> along;  // lane look3
+    for (const double tz : {0.5, 0.25, 0.75})
+      for (const double t : {0.06, 0.2, 0.35, 0.65, 0.8, 0.94})
+        along.emplace_back(lo.X() + (hi.X() - lo.X()) * t, lo.Y() + (hi.Y() - lo.Y()) * t, lo.Z() + (hi.Z() - lo.Z()) * tz);
     if (wall)
-      once({mid, "延焼のおそれのある部分の外壁：" + fireSpecStructureName(*wall) + " " + name(*wall, e.wallCert)});
+      once({mid, "延焼のおそれのある部分の外壁：" + fireSpecStructureName(*wall) + " " + name(*wall, e.wallCert), f.o->id, along});
     else
-      once({mid, "延焼のおそれのある部分の外壁の構造：未入力"});  // lane drawcheck (S-5): as the 軒裏
+      once({mid, "延焼のおそれのある部分の外壁の構造：未入力", f.o->id, along});  // lane drawcheck (S-5): as the 軒裏
     if (hi.Z() >= highest - 1.0)
       once({gp_Pnt(mid.X(), mid.Y(), hi.Z() - 300.0),
             !eave                       ? std::string("延焼のおそれのある部分の軒裏の構造：未入力")
