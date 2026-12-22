@@ -3929,7 +3929,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                                             strip.at("area_basis").get<std::string>() + "　必要 " +
                                             strip.value("required_basis", std::string("未評価")) +
                                             (strip.value("upper_floor", std::string()) == "none" && strip.contains("lw_basis")
-                                                 ? "。" + strip.value("lw_basis", std::string())
+                                                 ? "（下屋：平屋としての値。根拠は四分割の表）"
                                                  : std::string()));
         }
       }

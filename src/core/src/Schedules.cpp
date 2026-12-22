@@ -8431,6 +8431,8 @@ draw::Table scheduleTableMade(const Document& document, int which) {
       }
     } else {
       t.title = "四分割（側端部分）";
+      // The 下屋's value: its formula or its source; the weight's own sum (the next line) is in the application's stage 7.
+      const auto firstLine = [](const std::string& w) { return w.substr(0, w.find('\n')); };
       t.headers = {"階", "方向", "側端", "面積 (m2)", "必要 (m)", "存在 (m)", "充足率", "壁率比", "照合", "見た決まり・理由"};
       for (const auto& row : report.value("quarter_balance", nlohmann::json::array())) {
         bool first = true;
@@ -8442,7 +8444,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                             first ? state(row.value("status", std::string())) : "",
                             (first ? row.value("basis", std::string()) + (reasons(row).empty() ? "" : "／" + reasons(row)) : std::string()) +
                                 (s.value("upper_floor", std::string()) == "none" && s.contains("lw_basis")  // docs/467 §5
-                                     ? (first ? "／" : "") + s.value("lw_basis", std::string())
+                                     ? (first ? "／" : "") + firstLine(s.value("lw_basis", std::string()))
                                      : std::string())});
           first = false;
         }
