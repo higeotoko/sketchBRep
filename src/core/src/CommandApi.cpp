@@ -41,6 +41,7 @@
 #include "PointRef.h"  // docs/lanes/pointref.md
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/FoundationGround.h"
+#include "sbr/doc/FoundationRebar.h"
 #include "sbr/doc/Loads.h"  // docs/lanes/loads.md
 #include "sbr/doc/BeamCheck.h"  // docs/lanes/beamcheck.md
 #include "sbr/doc/ColumnCheck.h"
@@ -6452,9 +6453,9 @@ const std::vector<CommandDef>& commands() {
        "docs/308: 基礎・地盤説明書: the ground survey's results given with set_foundation_ground and the model's "
        "foundation plans (kind, stem, slab or footing, depth under GL) beside the figures of 平成12年建設省告示第1347号, "
        "each row 規定内 / 規定外 / 未入力 / 未評価 / 対象外, and 参考 rows for 令73・74・79. A comparison with the notice's figures only, "
-       "not a structural check; rebar as given in generate_foundation inputs.rebar (未入力 without it), the 人通口 against 申請・審査マニュアル 図3-35 (a "
-       "guide, not a law: width 600 or less, nearer end within 300 of a post, posts 1.82 m or less apart, D13 / D10 bars; 未判定 "
-       "names the input or the 構造計算), and an 独立基礎's 接地圧 against qa (needs inputs.pad_axial_kn). Rows, notes and CSV. Read only.",
+       "not a structural check; rebar as given in generate_foundation inputs.rebar (未入力 without it), the 人通口 as made (their "
+       "comparison with 申請・審査マニュアル 図3-35, a guide and not a law, is in check_drawing_set's passage_guide, passage_checks of "
+       "generate_foundation and the 保存用 sheet 人通口の照合表), and an 独立基礎's 接地圧 against qa (needs inputs.pad_axial_kn). Rows, notes and CSV. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) {
          const auto study = doc::foundationGroundStudy(m.document());
@@ -7078,6 +7079,9 @@ const std::vector<CommandDef>& commands() {
        "table does not name is READ as the nearest row, 要確認). Bending M/Z and shear 1.5Q/A against 令89条's long-term 1.1F/3 "
        "(F: 告示第1452号 through beam_timber), deflection as 告示第1459号 for floor beams. beams[]: status within | over | "
        "not_evaluated (reason / missing names what to enter), storey, kind, section, spans, worst_span, fix (for over), text; "
+       "max_span_mm the widest distance between supports, worked out or not (max_span_known); long_span when it is over 4 m and could not be "
+       "worked out (told by its length, never a verdict); a run ends where another beam passes through or the depth changes; "
+       "unsupported_roof_edges[]: eaves with no 桁 or post under them; "
        "counts; by_kind and by_storey counts; assumptions. Nothing feeds the 壁量 judgement. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::allBeamChecks(m.document())); }},
@@ -8086,7 +8090,7 @@ const std::vector<CommandDef>& commands() {
        "docs/lanes/rebarloft.md: passages also on a strip foundation (cut from the stem's top down by default; from: \"bottom\" from its "
        "bottom up, a mat's default), each with an optional reinforcement {bar:\"D13\", extend:550 (mm each side), diagonal:\"D10\", "
        "anchorage:400 (mm)} (the notice has no rule for a 人通口: each is checked against 審査マニュアル 図3-35 注1)〜6), a guide not a law, "
-       "result passage_checks [{at, width, status ok|ng|undecided, items, fix, span_mm, near_mm}]; added passages sit within 300 of a post). "
+       "result passage_checks [{at, width, status ok|ng|undecided, items, fix, span_mm, near_mm}]; added passages sit where the guide's conditions hold and no anchor bolt stands, else say why_here). "
        "pads: pad_axial_kn + pad_axial_source (the post's long-term axial force, the designer's) and pad_unit_weight (default 24 kN/m3) give the 接地圧 row. "
        "rebar (strip and mat; null takes it away): {top:{bar,count}, bottom:{bar,count} (立上りの主筋: 上端・下部の底盤), "
        "vertical:{bar,pitch,hook} (立上りの縦の補強筋), web:{bar,count}, slab:{bar,pitch,both_ways,layers 1|2,hook} (mat), "
@@ -9684,6 +9688,26 @@ const std::vector<CommandDef>& commands() {
              tally("warning");
              ++total;
            }
+           // Lane sheetfix1 (A-5, A-6): bolts standing in a 人通口; the 人通口 that do not fit the guide's example.
+           for (const auto& c : doc::passageBoltClashes(m.document())) {
+             model.push_back({{"kind", "bolt_in_passage"}, {"severity", "warning"},
+                              {"text", c.plan + " の" + (c.added ? "足した" : "") + "人通口（" + std::to_string(std::llround(c.x)) + ", " + std::to_string(std::llround(c.y)) +
+                                           "）の中に、アンカーボルトが " + std::to_string(c.bolts.size()) + " 本立ちます。" +
+                                           (c.unavoidable ? "この立上りには、決まった位置のボルト（土台の端・継手・耐力壁の柱のそば）を避けて置ける所がありません。土台の継手か耐力壁の位置を変えるか、"
+                                                         "この区画に床下点検口を設けて人通口を外します。"
+                                            : c.added ? "基礎を作り直すとボルトを避けた所に置き直します。"
+                                                    : "人通口を立上りに沿って " + std::to_string(std::llround(c.moveMm)) + " mm ずらします（土台の端・継手・耐力壁の柱のそばのボルトは位置の決まりが先です。"
+                                                      "それ以外のボルトは、架構を作り直すと人通口を避けます）。")},
+                              {"at", {std::round(c.x), std::round(c.y)}}, {"bolts", c.bolts}, {"auto", c.added}, {"move_mm", c.moveMm}});
+             tally("warning");
+             ++total;
+           }
+           if (const auto guide = doc::passageGuideReport(m.document()); guide.ng + guide.undecided > 0) {
+             model.push_back({{"kind", "passage_guide"}, {"severity", "warning"}, {"text", guide.text}, {"passages", guide.passages},
+                              {"basis", doc::kPassageBasis}});
+             tally("warning");
+             ++total;
+           }
            // Lane frame5b (N3-02): a wall no frame member is near (a wall drawn after the frame, or left out of its plan).
            for (const auto& w : construction::wallsWithoutFrame(m.document())) {
              model.push_back({{"kind", "wall_without_frame"}, {"severity", "warning"},
@@ -9697,6 +9721,35 @@ const std::vector<CommandDef>& commands() {
            // Lane beams2: a 横架材 over its long-term allowable stress (参考値) is named: the beam, what it carries, the way out.
            {
              const json all = json::parse(doc::allBeamChecks(m.document()), nullptr, false);
+             // Lane sheetfix1: the long spans not worked out (A-3, one warning) and the eaves with nothing under them (A-4).
+             if (all.is_object()) {
+               json longOnes = json::array();
+               double most = 0;
+               for (const auto& b : all.value("beams", json::array()))
+                 if (b.contains("long_span")) {
+                   const double mm = b.at("long_span").value("span_mm", 0.0);
+                   longOnes.push_back({{"beam", b.value("id", std::string())}, {"storey", b.value("storey", std::string())}, {"name", b.value("name", std::string())},
+                                       {"axis", b.value("axis", std::string())}, {"line_mm", b.value("line_mm", 0.0)}, {"span_mm", mm}, {"supports_found", b.at("long_span").value("supports_found", true)}});
+                   most = std::max(most, mm);
+                 }
+               if (!longOnes.empty()) {
+                 model.push_back({{"kind", "beam_long_span"}, {"severity", "warning"},
+                                  {"text", "支えの間が 4 m を超える横架材 " + std::to_string(longOnes.size()) + " 本を計算できていません（いちばん長い所 " +
+                                               std::to_string(std::llround(most)) + " mm）。長さだけを知らせています（4 m は目安で、法令の限度ではありません）。"
+                                               "途中に柱を足すか、荷重と梁の材を入れて計算します（構造・材料の入力、check_beams）。"},
+                                  {"beams", longOnes}});
+                 tally("warning");
+                 ++total;
+               }
+               for (const auto& e : all.value("unsupported_roof_edges", json::array())) {
+                 json f = e;
+                 f["kind"] = "roof_edge_unsupported";
+                 f["severity"] = "warning";
+                 model.push_back(f);
+                 tally("warning");
+                 ++total;
+               }
+             }
              if (all.is_object())
                for (const auto& b : all.value("beams", json::array()))
                  if (b.value("status", std::string()) == "over") {

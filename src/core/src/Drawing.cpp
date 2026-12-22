@@ -5796,6 +5796,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       ++posts;
     }
     if (posts > 0) view.symbols.insert("roof_post");
+    // Lane sheetfix1 (A-10): no 振れ止め drawn because there is none: said.
+    if (posts > 0)
+      if (const doc::RoofSwayReading sway = doc::roofSwayReading(document); sway.missing())
+        view.calculationNotes.push_back(std::string("小屋組の振れ止め（令第46条第3項）：小屋貫・桁行筋かいはモデルにありません") + (sway.given ? "（仕様表の記載による）。" : "（未入力）。"));
     if (hidden > 0)
       view.calculationNotes.push_back("垂木は屋根面ごとに端の " + std::to_string(kRaftersShown) + " 本だけを描いています（全 " +
                                       std::to_string(rafters) + " 本。ほかも同じ間隔で全面に入ります。間隔は部材符号表）。");

@@ -68,6 +68,31 @@ inline constexpr char kPassageBasis[] =
     "申請・審査マニュアル（国土交通省住宅局、2024年11月 第3版）第3章 図3-35 人通口まわりの補強例 注1)〜6)（p.118）。"
     "審査の手引きの例で、法令の規定ではない（平12建告1347号に人通口の値は無い）";
 
+// Lane sheetfix1 (A-6): what the sheets say of the guide: the example the passages are made after, not a verdict.
+inline constexpr char kPassageGuideWords[] =
+    "告示第1347号に人通口の決まりは無く、国交省 審査マニュアル 図3-35 の例（幅 600 以下、柱間 1.82 m 以下、柱から 300 以内、横筋 550＋幅＋550、斜め筋の定着 400。"
+    "手引きで、法令の規定ではない）を目安にする";
+// Lane sheetfix1 (A-6): 人通口の照合表 (保存用 only): each 人通口 against the guide's example and the anchor bolts, with the reason and
+// the fix. No rows without a 人通口.
+draw::Table foundationPassageTable(const Document& document);
+// Lane sheetfix1 (A-5): the 人通口 with anchor bolts standing in them, on the model as it is now.
+struct PassageBolts {
+  std::string plan;
+  double x = 0, y = 0, width = 0;
+  bool added = false;            // one the app added
+  std::vector<std::string> bolts;  // ids
+  bool unavoidable = false;      // an added one with no place clear of the bolts in its stretch of stem
+  double moveMm = 0;             // along the stem to have none in it (the nearer way)
+};
+std::vector<PassageBolts> passageBoltClashes(const Document& document);
+// The 人通口 that do not fit the guide (or could not be judged), one text; empty: none.
+struct PassageGuideReport {
+  int total = 0, ng = 0, undecided = 0;
+  nlohmann::json passages = nlohmann::json::array();  // the ng and undecided ones' records
+  std::string text;
+};
+PassageGuideReport passageGuideReport(const Document& document);
+
 // The rows of one strip or mat plan (its inputs and name) for the 基礎・地盤説明書 (FoundationGround.cpp).
 void addFoundationRebarRows(const Document& document, const nlohmann::json& inputs, const std::string& part,
                             std::vector<FoundationRow>& rows);

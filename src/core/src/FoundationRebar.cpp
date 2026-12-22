@@ -251,7 +251,8 @@ json foundationPassageCheck(const json& passage, std::optional<double> spanMm, s
     addFix("幅を 600 mm 以下にします（超える時は構造計算で補強を決めます）");
   }
   // 注4)・5): posts' spacing 1.82 m or less (over it: a calculation)
-  if (!spanMm) add("柱の間隔", "undecided", "人通口の上の土台を支える柱の位置が読めません（柱を入れると判定します）");
+  if (!spanMm && nearMm) add("柱の間隔", "undecided", "人通口の片側にしか柱がありません（もう片側は立上りの端まで柱が無い）。柱の間隔が測れないので判定しません");  // lane sheetfix1
+  else if (!spanMm) add("柱の間隔", "undecided", "人通口の上の土台を支える柱の位置が読めません（柱を入れると判定します）");
   else if (*spanMm <= 1820 + 1e-6) add("柱の間隔", "ok", "柱の間隔 " + fmt(std::round(*spanMm)) + " mm ≦ 1,820 mm（図3-35 注4）");
   else
     add("柱の間隔", "undecided",
@@ -440,18 +441,9 @@ void addFoundationRebarRows(const Document& document, const json& in, const std:
                        std::to_string(reinforced) + " か所";
     if (!bars.empty()) text += "：" + bars;
     if (byDefault) text += "（" + std::to_string(byDefault) + " か所は既定の補強）";
-    // Lane found2: against 審査マニュアル 図3-35 注1)〜6) (guidance, not a law): each passage's verdict from the plan's record.
-    std::string result;
-    if (const json checks = in.value("passage_checks", json::array()); checks.is_array() && !checks.empty()) {
-      int ng = 0, undecided = 0;
-      for (const auto& c : checks) {
-        ng += c.value("status", std::string()) == "ng";
-        undecided += c.value("status", std::string()) == "undecided";
-      }
-      text += " 手引き照合 " + std::to_string(checks.size() - ng - undecided) + " 合・" + std::to_string(ng) + " 不合・" + std::to_string(undecided) + " 未判定";
-      result = ng ? "手引きに合わない" : undecided ? "未判定" : "手引きに合う";
-    }
-    rows.push_back({part, "人通口", text, "告示に値なし。審査マニュアル 図3-35 注（手引き・法令外）", result});
+    // Lane sheetfix1 (A-6): this row is on sheets that go to the 確認申請: what is made, not the guide's verdict (found2 wrote it
+    // here): that is in the 人通口の照合表 (保存用), check_drawing_set and stage 8.
+    rows.push_back({part, "人通口", text, "告示に値なし。目安：審査マニュアル 図3-35 の例（手引き・法令外）", ""});
   }
 }
 
@@ -643,8 +635,7 @@ std::optional<draw::View> foundationPassageDetailView(const Document& document) 
       line(Pen::Text, P(-half - 40, sh / 2 - 60), P(-half + 40, sh / 2 + 60));  // break marks
       line(Pen::Text, P(half - 40, sh / 2 - 60), P(half + 40, sh / 2 + 60));
       view.bracingMarks.push_back({P(0, fromTop ? (o0 + 0.0) / 2 : (o1 + sh) / 2), "人通口 幅 " + fmt(w), 2.5});
-      view.calculationNotes.push_back("人通口の補強は設計の選びとして入れた値です。告示第1347号に人通口の決まりは無く、照合していません"
-                                      "（国交省 審査マニュアル 図3-35 の例：幅 600 以下、柱間 1.82 m 以下、横筋 550＋幅＋550、斜め筋の定着 400）。");
+      view.calculationNotes.push_back("人通口の補強は設計の選びとして入れた値です。" + std::string(kPassageGuideWords) + "。");
       view.calculationNotes.push_back("立上りを横から見た図です（" + plan.name + "）。かぶりは描くための目安です。");
       return view;
     }
@@ -715,8 +706,6 @@ std::vector<draw::Item> foundationPassageMarks(const Document& document, const d
   // Lane structdraw (A-9): the reinforcements of all the passages drawn (said once when they are alike).
   std::set<std::string> reinforcements;
   std::vector<std::pair<std::size_t, std::string>> words;  // the text items and their reinforcement's words
-  int checked = 0, notFit = 0, undecided = 0;  // lane found2: the passages against 図3-35
-  std::string firstFix;
   if (spec.kind != draw::ViewKind::Plan || spec.framingPreset != "foundation") return out;
   const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
   for (const Object& root : document.objects()) {
@@ -727,13 +716,6 @@ std::vector<draw::Item> foundationPassageMarks(const Document& document, const d
     if (!manifest.is_object() || !manifest.contains("inputs")) continue;
     const json& in = manifest.at("inputs");
     const double sw = in.value("stem_width", 150.0), z = manifest.value("top_z", 0.0);
-    for (const auto& c : manifest.value("passage_checks", json::array())) {
-      ++checked;
-      const std::string st = c.value("status", std::string());
-      notFit += st == "ng";
-      undecided += st == "undecided";
-      if (st == "ng" && firstFix.empty()) firstFix = c.value("fix", std::string());
-    }
     for (const auto& p : foundationPassageRows(manifest)) {  // lane bugfix1: the added ones too
       if (!p.contains("at") || !p.at("at").is_array() || p.at("at").size() != 2 || !p.contains("along")) continue;
       const double x = p.at("at")[0].get<double>(), y = p.at("at")[1].get<double>(), w = p.value("width", 600.0);
@@ -787,15 +769,132 @@ std::vector<draw::Item> foundationPassageMarks(const Document& document, const d
     if (!alike && !rf.empty()) out[k].text += "（" + rf + "）";
   if (alike && !reinforcements.empty() && !reinforcements.begin()->empty())
     notes->push_back("人通口の補強：" + *reinforcements.begin() + "（各人通口。配筋は構造詳細図「人通口まわりの補強」）。");
-  // Lane found2: the 審査マニュアル 図3-35's conditions (guidance, not a law), said once on the plan.
-  if (notes && checked > 0) {
-    std::string t = "人通口 " + std::to_string(checked) + " か所を審査マニュアル 図3-35 注（幅 600 以下・柱から 300 以内・横筋 D13 550・斜め筋 D10 定着 400。手引きで法令の規定ではない）と照合：" +
-                    std::to_string(checked - notFit - undecided) + " か所 合う";
-    if (notFit) t += "・" + std::to_string(notFit) + " か所 合わない（" + firstFix + "）";
-    if (undecided) t += "・" + std::to_string(undecided) + " か所 未判定（柱間隔 1.82 m 超は構造計算、または入力不足）";
-    notes->push_back(t + "。");
-  }
+  // Lane sheetfix1 (A-6): the guide's example the passages are made after, in the words of every sheet; the verdicts are in the
+  // 人通口の照合表 (保存用).
+  if (notes && !words.empty()) notes->push_back("人通口：" + std::string(kPassageGuideWords) + "。");
   return out;
+}
+
+namespace {
+json passageRecord(const json& manifest, const json& passage) {
+  for (const auto& c : manifest.value("passage_checks", json::array()))
+    if (c.contains("at") && std::abs(c["at"][0].get<double>() - passage["at"][0].get<double>()) < 1 && std::abs(c["at"][1].get<double>() - passage["at"][1].get<double>()) < 1) return c;
+  return json();
+}
+// Every 人通口 of the plans in the model, with its plan's name and record.
+template <class Fn> void eachPassage(const Document& document, const Fn& fn) {
+  for (const Object& root : document.objects()) {
+    const auto stored = root.attributes.find("foundation_plan");
+    if (stored == root.attributes.end()) continue;
+    const json manifest = json::parse(stored->second, nullptr, false);
+    if (!manifest.is_object() || !manifest.contains("inputs")) continue;
+    const json rows = foundationPassageRows(manifest);
+    for (const auto& p : rows)
+      if (p.is_object() && p.contains("at") && p.at("at").is_array() && p.at("at").size() == 2 && p.contains("along"))
+        fn(root.name.empty() ? std::string("基礎") : root.name, manifest, p);
+  }
+}
+}  // namespace
+
+std::vector<PassageBolts> passageBoltClashes(const Document& document) {
+  struct Bolt {
+    ObjectId id;
+    double x, y, z;
+  };
+  std::vector<Bolt> bolts;
+  for (const Object& o : document.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || kind->second != "anchor_bolt") continue;
+    const Bnd_Box b = document.worldBounds(o);
+    if (b.IsVoid()) continue;
+    bolts.push_back({o.id, (b.CornerMin().X() + b.CornerMax().X()) / 2, (b.CornerMin().Y() + b.CornerMax().Y()) / 2, (b.CornerMin().Z() + b.CornerMax().Z()) / 2});
+  }
+  std::vector<PassageBolts> out;
+  eachPassage(document, [&](const std::string& plan, const json& manifest, const json& p) {
+    const double x = p["at"][0], y = p["at"][1], ax = p["along"][0], ay = p["along"][1], w = p.value("width", 600.0);
+    const double stem = manifest.at("inputs").value("stem_width", 150.0), top = manifest.value("top_z", 0.0);
+    PassageBolts row{plan, x, y, w, p.value("auto", false), {}, p.value("bolts_unavoidable", false), 0};
+    double low = 1e300, high = -1e300;
+    for (const Bolt& b : bolts) {
+      const double s = (b.x - x) * ax + (b.y - y) * ay, t = -(b.x - x) * ay + (b.y - y) * ax;
+      if (std::abs(t) > stem / 2 || std::abs(s) >= w / 2 - 1e-6 || std::abs(b.z - top) > 1000) continue;
+      row.bolts.push_back(b.id);
+      low = std::min(low, s), high = std::max(high, s);
+    }
+    if (row.bolts.empty()) return;
+    const double forward = high + w / 2 + 50, back = w / 2 + 50 - low;  // 50: the concrete between
+    row.moveMm = std::ceil(std::min(forward, back));
+    out.push_back(row);
+  });
+  return out;
+}
+
+PassageGuideReport passageGuideReport(const Document& document) {
+  PassageGuideReport r;
+  std::string lines;
+  eachPassage(document, [&](const std::string&, const json& manifest, const json& p) {
+    const json c = passageRecord(manifest, p);
+    ++r.total;
+    const std::string st = c.is_object() ? c.value("status", std::string()) : std::string("undecided");
+    if (st == "ok") return;
+    ++(st == "ng" ? r.ng : r.undecided);
+    json row = c.is_object() ? c : json{{"at", p.at("at")}, {"width", p.value("width", 600.0)}, {"status", "undecided"}};
+    row["auto"] = p.value("auto", false);
+    r.passages.push_back(row);
+    if (st != "ng") return;
+    lines += "（" + fmt(std::round(p["at"][0].get<double>())) + ", " + fmt(std::round(p["at"][1].get<double>())) + "）" + (p.value("auto", false) ? "足した物。" : "") + c.value("fix", std::string());
+    if (!c.value("why_here", std::string()).empty()) lines += "。" + c.value("why_here", std::string());
+  });
+  if (r.ng + r.undecided > 0)
+    r.text = "人通口 " + std::to_string(r.total) + " か所のうち、審査マニュアル 図3-35 の例に合わない " + std::to_string(r.ng) + "・未判定 " + std::to_string(r.undecided) +
+             "（手引きで、法令の規定ではありません。所ごとの理由は保存用の「人通口の照合表」）。" + (lines.empty() ? "" : "合わない所：" + lines);
+  return r;
+}
+
+draw::Table foundationPassageTable(const Document& document) {
+  draw::Table t;
+  t.title = "人通口の照合表";
+  t.headers = {"基礎", "位置 (mm)", "入れ方", "幅", "柱の間隔", "柱から", "補強", "中のボルト", "照合", "理由・直し方"};
+  const auto clashes = passageBoltClashes(document);
+  std::vector<std::string> reasons;  // each once in the notes, by its number in the cells
+  eachPassage(document, [&](const std::string& plan, const json& manifest, const json& p) {
+    const json c = passageRecord(manifest, p);
+    const double x = p["at"][0], y = p["at"][1];
+    const auto part = [&](const char* name) {
+      for (const auto& i : c.is_object() ? c.value("items", json::array()) : json::array())
+        if (i.value("item", std::string()) == name) return i;
+      return json::object();
+    };
+    std::string why;
+    const auto say = [&](const std::string& s) {
+      if (s.empty()) return;
+      auto it = std::find(reasons.begin(), reasons.end(), s);
+      if (it == reasons.end()) it = reasons.insert(reasons.end(), s);
+      why += (why.empty() ? "※" : "・※") + std::to_string(it - reasons.begin() + 1);
+    };
+    if (!c.is_object()) say("照合の記録がありません（基礎を作り直すと照合します）");
+    else {
+      for (const char* name : {"幅", "柱の間隔", "柱からの距離", "補強"})
+        if (const json i = part(name); i.value("status", std::string("ok")) != "ok") say(i.value("text", std::string()));
+      say(c.value("why_here", std::string()));
+      if (!c.value("fix", std::string()).empty()) say("直し方：" + c.value("fix", std::string()));
+    }
+    std::size_t inside = 0;
+    for (const auto& b : clashes)
+      if (std::abs(b.x - x) < 1 && std::abs(b.y - y) < 1) {
+        inside = b.bolts.size();
+        say("アンカーボルトが開口の中に " + std::to_string(inside) + " 本あります" + (b.unavoidable ? std::string() : "（" + fmt(b.moveMm) + " mm ずらすと外れます）"));
+      }
+    const std::string st = c.is_object() ? c.value("status", std::string()) : std::string();
+    t.rows.push_back({plan, fmt(std::round(x)) + ", " + fmt(std::round(y)), p.value("auto", false) ? "足した物" : "入力", fmt(p.value("width", 600.0)),
+                      c.is_object() && c.contains("span_mm") ? fmt(c.at("span_mm").get<double>()) : "―", c.is_object() && c.contains("near_mm") ? fmt(c.at("near_mm").get<double>()) : "―",
+                      part("補強").value("status", std::string()) == "ok" ? "合う" : part("補強").value("status", std::string()) == "ng" ? "合わない" : "未判定",
+                      std::to_string(inside) + " 本", st == "ok" ? "合う" : st == "ng" ? "合わない" : "未判定", why});
+  });
+  if (t.rows.empty()) return t;
+  for (std::size_t i = 0; i < reasons.size(); ++i) t.notes.push_back("※" + std::to_string(i + 1) + " " + reasons[i]);
+  for (const std::string& s : {std::string(kPassageBasis) + "。", std::string("柱の間隔は柱の中心の間、柱からは柱の面から近い方の開口の端まで。照合は基礎を作った時の柱の位置、ボルトは今のモデルの位置です。")}) t.notes.push_back(s);
+  return t;
 }
 
 }  // namespace sbr::doc

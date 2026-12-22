@@ -185,7 +185,10 @@ TEST_F(Rebar, StripFootingBarsOnlyOverTwoHundredFortyAndPassagesCutFromTheTop) {
   EXPECT_NEAR(r["quantities"]["foundation_stem"]["volume_m3"].get<double>(), before - .6 * .15 * .33, 1e-8);
   EXPECT_EQ(r["inputs"]["passages"][0]["reinforcement"]["bar"], "D13");
   EXPECT_FALSE(r["inputs"]["passages"][0].contains("from"));  // the strip's default (top)
-  EXPECT_NE(results()["人通口"], "");  // lane found2: checked against 審査マニュアル 図3-35 (a guide): ok / ng / undecided
+  // Lane sheetfix1: the guide's verdict (審査マニュアル 図3-35) is not on the 基礎・地盤説明書, which is submitted; the row stays there
+  // without one, and stage 8 below tells it.
+  ASSERT_EQ(results().count("人通口"), 1u);
+  EXPECT_EQ(results()["人通口"], "");
   // The sill over it spans it: still carried (the notch's bottom is no second top of the stem).
   {
     const auto supports = construction::foundationSupports(m.document());

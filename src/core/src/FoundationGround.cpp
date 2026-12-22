@@ -32,6 +32,14 @@ std::string number(double v) {
   return b;
 }
 std::string atLeast(bool ok) { return ok ? "規定内" : "規定外"; }
+// Lane sheetfix1 (A-12): the lowest ground touching the building (the contact perimeter's measured points), in the model's
+// heights; nullopt without them or without the datum's height.
+std::optional<double> lowestGroundZ(const Document& document) {
+  const GroundLevelStudy study = groundLevelStudy(document);
+  const auto& boundary = document.settings().siteBoundary;
+  if (!study.report || !boundary || !boundary->ground || !boundary->ground->datumZ) return std::nullopt;
+  return *boundary->ground->datumZ + study.lowMm;
+}
 
 // Lane pile2: the plan's piles (nullptr: none).
 const PilePlan* pilesOf(const std::vector<PilePlan>& plans, const std::string& foundation) {
@@ -626,8 +634,15 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
     const std::string depthRule = std::string(mat ? "第3項四号" : "第4項一号") + "：" + mm(minDepth) +
                                   " 以上（底部が雨水等の影響を受けない密実で良好な地盤に達する場合を除く）";
     if (gl && bottom < 1e299) {
-      const double depth = *gl - bottom;
-      rows.push_back({part, "根入れの深さ", mm(depth) + "（GL から基礎の底まで）", depthRule, atLeast(depth >= minDepth - 1e-6)});
+      // Lane sheetfix1 (A-12): where the ground at the building is lower than GL (the contact perimeter's measured points), the
+      // depth in the ground is less: read at the lowest one.
+      const double lowest = lowestGroundZ(document).value_or(*gl);
+      const double depth = std::min(*gl, lowest) - bottom;
+      std::string words = mm(*gl - bottom) + "（GL から基礎の底まで）";
+      if (lowest < *gl - 1)
+        words += depth >= 0 ? "。地盤の低い所（GL−" + number(*gl - lowest) + "）では " + mm(depth)
+                            : "。地盤の低い所（GL−" + number(*gl - lowest) + "）では基礎の底が地盤より " + mm(-depth) + " 高い";
+      rows.push_back({part, "根入れの深さ", words, depthRule, atLeast(depth >= minDepth - 1e-6)});
       rows.push_back({part, "凍結深度との比較", mm(depth), "第3項四号：凍結深度よりも深くする（又は凍上を防ぐ措置）",
                       g.frostDepthMm ? atLeast(depth >= *g.frostDepthMm - 1e-6) : "未入力"});
     } else {
@@ -934,6 +949,9 @@ std::optional<draw::View> foundationDetailView(const Document& document) {
     std::snprintf(below, sizeof below, "根入れ深さ %.0f", *gl - bottom);
     view.dimensions.push_back({P(-sw / 2, *gl), P(-sw / 2, top), gp_Vec2d(-600, 0), above});
     view.dimensions.push_back({P(-sw / 2, *gl), P(-sw / 2, bottom), gp_Vec2d(-600, 0), below});
+    if (const auto lowest = lowestGroundZ(document); lowest && *lowest < *gl - 1)  // lane sheetfix1 (A-12)
+      view.calculationNotes.push_back("根入れ深さは GL からの値です。地盤の低い所（GL−" + number(*gl - *lowest) + "）では " +
+                                      (*lowest >= bottom ? number(*lowest - bottom) + " mm。" : "基礎の底が地盤より " + number(bottom - *lowest) + " mm 高い。"));
   }
   // Lane pile2 (docs/lanes/pile2.md): the pile's head under the section, when the plan has piles: a pipe of the diameter
   // given from the concrete's bottom over it (up into the concrete by spec.embed_mm when given), cut off by a break line
@@ -995,8 +1013,18 @@ std::optional<draw::View> foundationDetailView(const Document& document) {
   // (addInnerStemDetail); otherwise they are of this section.
   const bool innerOwn = manifest.is_object() && manifest.contains("inputs") &&
                         (manifest.at("inputs").contains("inner_stem_width") || manifest.at("inputs").contains("inner_stem_height"));
+  // Lane sheetfix1 (A-13): a mat's thickened edge is under the outer stem only: the interior ones stand on the slab, over a
+  // ground beam of their own size when one is given (inner_depth).
+  std::string innerWords = "内部の立上りもこの断面と同じ。";
+  if (mat && manifest.is_object() && manifest.contains("inputs")) {
+    const json& given = manifest.at("inputs");
+    const double ed = given.value("edge_depth", 150.0), ew = given.value("edge_width", 300.0), id = given.value("inner_depth", 0.0), iw = given.value("inner_width", 300.0);
+    if (std::abs(ed - id) > 1e-6 || (id > 0 && std::abs(ew - iw) > 1e-6))
+      innerWords = id > 0 ? "内部の立上りは幅・高さがこの断面と同じで、耐圧盤の下の張り出しは幅 " + number(iw) + "・深さ " + number(id) + "。"
+                          : "内部の立上りは幅・高さがこの断面と同じで、耐圧盤の下の張り出し（幅 " + number(ew) + "・深さ " + number(ed) + "）は外周だけ。";
+  }
   view.calculationNotes.push_back(std::string("断面記号 F1：外周の立上り（基礎・土台伏図の F1 の所）。") +
-                                  (innerOwn ? "内部の立上りはこの紙の右の図。" : "内部の立上りもこの断面と同じ。"));
+                                  (innerOwn ? std::string("内部の立上りはこの紙の右の図。") : innerWords));
   return view;
 }
 

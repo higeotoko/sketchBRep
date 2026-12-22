@@ -137,10 +137,10 @@ TEST_F(Found2, AGivenPassageFarFromThePostsIsNgInEveryOutput) {
   ASSERT_TRUE(c.contains("near_mm"));
   EXPECT_EQ(c.at("status"), c.at("near_mm").get<double>() > 300 + 1e-6 ? "ng" : "ok") << c.dump();
   if (c.at("status") == "ng") {
-    // the 基礎・地盤説明書's row and stage 8's row say it
+    // stage 8's row says it; the 基礎・地盤説明書's row (a 提出 sheet) says what is made, not the guide's verdict (lane sheetfix1)
     const json row = rowOf("人通口");
     ASSERT_TRUE(row.is_object());
-    EXPECT_NE(row.at("result").get<std::string>(), "");
+    EXPECT_EQ(row.at("result").get<std::string>(), "");
     EXPECT_NE(row.at("rule").get<std::string>().find("図3-35"), std::string::npos);
     EXPECT_LE(row.at("rule").get<std::string>().size(), 150u) << "a long cell runs the table off the sheet";
     bool stage = false;

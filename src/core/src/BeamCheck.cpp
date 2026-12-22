@@ -1094,6 +1094,9 @@ std::string upperColumnBeamChecks(const Document& document) {
 // side), the roof (a 母屋・棟木・桁: the roof surface nearest to it, a rafter held by it), a ceiling, the walls on its line,
 // and the reactions of the posts and beams standing on it (a post takes the reactions of what it holds up, and hands them
 // to the beam under its foot). Joists, rafters and studs are not checked. A reference check, as upperColumnBeamChecks.
+// Lane sheetfix1 (A-3): spans told by their length alone. Not a law's value: the end of the shortest 床ばり row (and the last
+// もや row) of 令第84条's table, over which a beam is a long one for a house.
+constexpr double kLongSpanMm = 4000;
 std::string allBeamChecks(const Document& document) {
   const std::string notice = "参考値です（構造計算書ではありません）。横架材を、柱・束・下の梁で支えられた間ごとに単純に支えた形で、長期（固定荷重＋積載荷重）だけを見ています";
   json assumptions = json::array({
@@ -1141,11 +1144,11 @@ std::string allBeamChecks(const Document& document) {
     std::vector<std::string> pieces;
     bool alongX = true;
     double line = 0, a = 0, b = 0, top = 0, bottom = 0, width = 0, depth = 0;
-    bool differ = false;
     std::vector<double> sup;          // support positions along the run
     std::vector<int> bearer;          // the run under each support (-1: ground / unknown)
     std::vector<double> bearerAt;     // where on that run
     std::string noSupport;
+    int before = -1, after = -1;      // lane sheetfix1: the run whose end touches this one's start / end (cut at a change of section)
     Loads roofLoad;                   // N at positions along the run (the roof / ceiling cells it gets)
     double roofN = 0, ceilN = 0;
   };
@@ -1166,10 +1169,30 @@ std::string allBeamChecks(const Document& document) {
         if (open) runs.push_back(cur);
         open = false;
       };
+      // Lane sheetfix1 (A-1): short pieces between crossing beams of the same height (床小梁 between 大梁) are beams of their
+      // own: the run ends where a beam across, in one piece past this line on both sides, passes the joint. A joint in the
+      // open (継手) with one section goes on as one run.
+      const auto crossed = [&](const Piece& p, double line, double joint) {
+        return std::any_of(members.begin(), members.end(), [&](const Piece& q) {
+          if (q.alongX == p.alongX || std::abs(q.box.z1 - p.box.z1) > 80) return false;
+          const double at = q.alongX ? q.box.cy() : q.box.cx(), half = (q.alongX ? q.box.y1 - q.box.y0 : q.box.x1 - q.box.x0) / 2;
+          const double from = q.alongX ? q.box.x0 : q.box.y0, to = q.alongX ? q.box.x1 : q.box.y1;
+          return std::abs(at - joint) <= half + 20 && from < line - 100 && to > line + 100;
+        });
+      };
+      int touching = -1;
       for (const Piece* p : list) {
         const double s = p->alongX ? p->box.x0 : p->box.y0, e = p->alongX ? p->box.x1 : p->box.y1;
         const double w = std::round((p->alongX ? p->box.y1 - p->box.y0 : p->box.x1 - p->box.x0) * 100) / 100, h = std::round((p->box.z1 - p->box.z0) * 100) / 100;
         if (open && s > cur.b + 20) close();
+        else if (open) {
+          const bool other = std::abs(w - cur.width) > 0.5 || std::abs(h - cur.depth) > 0.5;
+          if (other || crossed(*p, cur.line, (cur.b + s) / 2)) {
+            const bool ends = other && !crossed(*p, cur.line, (cur.b + s) / 2);
+            close();
+            if (ends) touching = static_cast<int>(runs.size()) - 1;
+          }
+        }
         if (!open) {
           cur = Run{};
           cur.kind = p->kind;
@@ -1182,13 +1205,16 @@ std::string allBeamChecks(const Document& document) {
           cur.width = w;
           cur.depth = h;
           cur.name = p->name;
+          if (touching >= 0) {
+            runs[static_cast<std::size_t>(touching)].after = static_cast<int>(runs.size());
+            cur.before = touching;
+            touching = -1;
+          }
           open = true;
         } else {
           cur.b = std::max(cur.b, e);
           cur.top = std::max(cur.top, p->box.z1);
           cur.bottom = std::min(cur.bottom, p->box.z0);
-          if (std::abs(w - cur.width) > 0.5 || std::abs(h - cur.depth) > 0.5) cur.differ = true;
-          if (w * h * h < cur.width * cur.depth * cur.depth) cur.width = w, cur.depth = h;
         }
         cur.pieces.push_back(p->id);
       }
@@ -1286,8 +1312,28 @@ std::string allBeamChecks(const Document& document) {
       r.bearer.push_back(bearer);
       r.bearerAt.push_back(bearerAt);
     }
-    if (r.sup.size() < 2) r.noSupport = "支えが 2 つ以上見つかりません（柱・束・下の梁で支えられている所が読めません）";
   }
+  // Lane sheetfix1 (A-1): where a run was cut only because the section changes (no beam across), the end away from a post
+  // hangs on the other piece's end near its post (a 継手 past a column): that end is held there, its load on that piece's
+  // nearest support.
+  const std::vector<Run> asFound = runs;
+  const auto endHeld = [&](const Run& r, bool atEnd) {
+    return !r.sup.empty() && (atEnd ? r.b - r.sup.back() : r.sup.front() - r.a) <= 300;
+  };
+  for (Run& r : runs)
+    for (const bool atEnd : {false, true}) {
+      const int beside = atEnd ? r.after : r.before;
+      if (beside < 0) continue;
+      const Run& self = asFound[static_cast<std::size_t>(&r - runs.data())];
+      const Run& other = asFound[static_cast<std::size_t>(beside)];
+      if (endHeld(self, atEnd) || !endHeld(other, !atEnd)) continue;
+      const double at = atEnd ? r.b : r.a, on = atEnd ? other.sup.front() : other.sup.back();
+      r.sup.insert(atEnd ? r.sup.end() : r.sup.begin(), at);
+      r.bearer.insert(atEnd ? r.bearer.end() : r.bearer.begin(), beside);
+      r.bearerAt.insert(atEnd ? r.bearerAt.end() : r.bearerAt.begin(), on);
+    }
+  for (Run& r : runs)
+    if (r.sup.size() < 2) r.noSupport = "支えが 2 つ以上見つかりません（柱・束・下の梁で支えられている所が読めません）";
   // ---- the roofs: surface (and the top ceiling) to the nearest member
   const LoadValue ceiling = loadValueFor(document, "ceiling");
   const LoadValue live = loadValueFor(document, "floor_live");
@@ -1540,6 +1586,7 @@ std::string allBeamChecks(const Document& document) {
     return w;
   };
   // ---- the rows
+  int longSpans = 0;
   std::map<std::string, int> counts;
   std::map<std::string, std::map<std::string, int>> byKind, byStorey;
   json rows = json::array();
@@ -1555,7 +1602,7 @@ std::string allBeamChecks(const Document& document) {
     const std::string head = kindName + " " + num(r.width, 0) + "×" + num(r.depth, 0);
     json row = {{"id", r.pieces.front()}, {"beams", r.pieces}, {"kind", r.kind}, {"name", kindName}, {"storey", storey}, {"axis", r.alongX ? "x" : "y"},
                 {"line_mm", std::round(r.line)}, {"start_mm", std::round(r.a)}, {"end_mm", std::round(r.b)}, {"status", "not_evaluated"},
-                {"reason", ""}, {"missing", json::array()}, {"length_mm", std::round(r.b - r.a)}, {"section", {{"width_mm", r.width}, {"depth_mm", r.depth}, {"smallest_of_pieces", r.differ}}},
+                {"reason", ""}, {"missing", json::array()}, {"length_mm", std::round(r.b - r.a)}, {"section", {{"width_mm", r.width}, {"depth_mm", r.depth}, {"smallest_of_pieces", false}}},
                 {"spans", json::array()}, {"text", ""}};
     std::string status = "within";
     std::vector<std::string> missing;
@@ -1565,11 +1612,12 @@ std::string allBeamChecks(const Document& document) {
     } else {
       // a beam end that runs past its last support (a cantilever) is not worked out
       if (r.sup.front() - r.a > 1000 || r.b - r.sup.back() > 1000) missing.push_back("梁の端が支えの外に " + num(std::max(r.sup.front() - r.a, r.b - r.sup.back()), 0) + " mm 出ています（1,000 mm までの持ち出しは、載る荷重を支えに点の荷重で載せますが、それを超える持ち出しの計算は未対応です）");
-      std::size_t worst = 0;
+      std::size_t worst = 0, widest = 0;
       double worstRatio = -1;
       bool anyOver = false, anyOpen = false;
       for (std::size_t j = 0; j < spans[i].size(); ++j) {
         const Span& w = work(i, j);
+        if (w.L > spans[i][widest].L + 0.5) widest = j;
         json sj = {{"from_mm", std::round(r.sup[j])}, {"to_mm", std::round(r.sup[j + 1])}, {"span_mm", std::round(w.L)}};
         if (!w.known) {
           for (const auto& m : w.missing)
@@ -1588,13 +1636,18 @@ std::string allBeamChecks(const Document& document) {
       }
       if (anyOver) status = "over";
       else if (!missing.empty() || anyOpen) status = "not_evaluated";
+      // Lane sheetfix1 (A-2): the widest span between supports, worked out or not (the worst of the worked-out ones may be a
+      // short one beside it).
+      const Span& wide = spans[i][widest];
+      row["max_span_mm"] = std::round(wide.L);
+      row["max_span_known"] = wide.known;
       if (worstRatio >= 0) {
         const Span& w = spans[i][worst];
         row["worst_span"] = {{"span_mm", std::round(w.L)}, {"load_kn", std::round(w.columnsN + w.wallsN + w.floorN + w.liveN + w.roofN) / 1000},
                              {"deflection_ratio", w.sagRatio > 0 ? json(std::round(w.sagRatio * 100) / 100) : json(nullptr)}, {"deflection_open", w.sagOpen}, {"bending", {{"stress", std::round(w.sigma * 100) / 100}, {"allowable", std::round(w.fb * 100) / 100}, {"ratio", std::round(w.sigma / w.fb * 100) / 100}}},
                              {"shear", {{"stress", std::round(w.tau * 100) / 100}, {"allowable", std::round(w.fs * 100) / 100}, {"ratio", std::round(w.tau / w.fs * 100) / 100}}},
                              {"deflection", w.sagText}};
-        std::string text = head + "（最大の支えの間 " + num(w.L, 0) + " mm）：曲げ " + num(w.sigma, 2) + (w.sigma <= w.fb ? " ≦ " : " ＞ ") + num(w.fb, 2) + " N/mm²（" +
+        std::string text = head + (wide.L > w.L + 1 ? "（計算した支えの間 " + num(w.L, 0) + " mm。最大の支えの間は " + num(wide.L, 0) + " mm" + (wide.known ? "" : "で未計算") + "）" : "（最大の支えの間 " + num(w.L, 0) + " mm）") + "：曲げ " + num(w.sigma, 2) + (w.sigma <= w.fb ? " ≦ " : " ＞ ") + num(w.fb, 2) + " N/mm²（" +
                            num(w.sigma / w.fb * 100, 0) + "%）、せん断 " + num(w.tau, 2) + (w.tau <= w.fs ? " ≦ " : " ＞ ") + num(w.fs, 2) + " N/mm²（" + num(w.tau / w.fs * 100, 0) + "%）、" + w.sagText + w.sizeText;
         if (anyOver) {
           double need = std::ceil(std::max(std::sqrt(6 * w.moment / (r.width * w.fb)), 1.5 * std::max(w.left, w.right) / (r.width * w.fs)) / 30.0) * 30.0;
@@ -1623,6 +1676,24 @@ std::string allBeamChecks(const Document& document) {
     } else if (status == "not_evaluated") {
       row["reason"] = "たわみ：ヤング係数が入っていません";
     }
+    // Lane sheetfix1 (A-3): a long span is told by its length even when it could not be worked out (a missing load). Not a verdict.
+    {
+      json over = json::array();
+      double most = 0;
+      for (std::size_t j = 0; j < spans[i].size(); ++j)
+        if (spans[i][j].L > kLongSpanMm + 1 && !spans[i][j].known) {
+          over.push_back({{"from_mm", std::round(r.sup[j])}, {"to_mm", std::round(r.sup[j + 1])}, {"span_mm", std::round(spans[i][j].L)}});
+          most = std::max(most, spans[i][j].L);
+        }
+      const bool loose = spans[i].empty() && r.b - r.a > kLongSpanMm + 1;
+      if (!over.empty() || loose) {
+        const std::string told = loose ? "支えが 2 つ読めない長さ " + num(r.b - r.a, 0) + " mm の梁（" + num(kLongSpanMm / 1000, 0) + " m を超える）。計算はしていません"
+                                       : "支えの間が " + num(most, 0) + " mm と長い（" + num(kLongSpanMm / 1000, 0) + " m を超える）。計算はしていません";
+        row["long_span"] = {{"span_mm", std::round(loose ? r.b - r.a : most)}, {"supports_found", !loose}, {"spans", over}, {"text", told}};
+        row["text"] = row.value("text", std::string()) + "。" + told;
+        ++longSpans;
+      }
+    }
     ++counts[status];
     ++byKind[r.kind][status];
     ++byStorey[storey][status];
@@ -1635,8 +1706,113 @@ std::string allBeamChecks(const Document& document) {
   json kindJson = json::object(), storeyJson = json::object();
   for (const auto& [k, c] : byKind) kindJson[k] = countsJson(c);
   for (const auto& [k, c] : byStorey) storeyJson[k] = countsJson(c);
+  if (longSpans > 0)
+    assumptions.push_back("支えの間が " + num(kLongSpanMm / 1000, 0) + " m を超えて計算できなかった梁 " + std::to_string(longSpans) +
+                          " 本は、長さだけを知らせています（" + num(kLongSpanMm / 1000, 0) + " m は知らせるための目安で、法令の限度ではありません。足りない入力を入れると計算します）");
+  // Lane sheetfix1 (A-4): the eaves with no 桁 under them.
+  json edges = json::array();
+  for (const auto& e : unsupportedRoofEdges(document))
+    edges.push_back({{"roof", e.roof}, {"name", e.name}, {"from", {std::round(e.x0), std::round(e.y0)}}, {"to", {std::round(e.x1), std::round(e.y1)}},
+                     {"length_mm", std::round(e.lengthMm)}, {"inside_mm", e.insideMm < 0 ? json(nullptr) : json(std::round(e.insideMm))},
+                     {"overhang_mm", std::round(e.overhangMm)}, {"text", unsupportedRoofEdgeText(e)}});
   return json{{"beams", rows}, {"counts", countsJson(counts)}, {"by_kind", kindJson}, {"by_storey", storeyJson}, {"assumptions", assumptions},
-              {"basis", timberStrengthBasis()}, {"notice", notice}}.dump();
+              {"basis", timberStrengthBasis()}, {"notice", notice}, {"unsupported_roof_edges", edges}}.dump();
+}
+
+std::vector<UnsupportedRoofEdge> unsupportedRoofEdges(const Document& document) {
+  std::vector<UnsupportedRoofEdge> out;
+  std::vector<Box> beams, posts;
+  std::vector<bool> roofMember;
+  for (const auto& o : document.objects()) {
+    const std::string kind = attr(o, document, "kind");
+    const bool post = kind == "column" || kind == "through_column" || kind == "roof_post";
+    const bool roofOnly = kind == "purlin" || kind == "ridge" || kind == "eave_beam";
+    if (!post && !roofOnly && !beamRole(kind)) continue;
+    const auto b = boxOf(document, o);
+    if (!b) continue;
+    if (post) posts.push_back(*b);
+    else beams.push_back(*b), roofMember.push_back(roofOnly);
+  }
+  const double reach = 200;  // a member this near the bearing line in plan is under it (half a wall)
+  for (const auto& roof : construction::roofsToFit(document, gp_Trsf())) {
+    const auto at = [&](double x, double y) { return roof.planeAt(x, y); };
+    // Under the roof at (x, y): a member there whose top is at the roof's underside (its section's depth and a 火打 below it).
+    const auto held = [&](double x, double y, double z) {
+      const auto near = [&](const Box& b, double low, double high) {
+        const double dx = std::max({b.x0 - x, 0.0, x - b.x1}), dy = std::max({b.y0 - y, 0.0, y - b.y1});
+        return std::hypot(dx, dy) <= reach && b.z1 >= z - low && b.z1 <= z + high;
+      };
+      return std::any_of(beams.begin(), beams.end(), [&](const Box& b) { return near(b, 500, 200); }) ||
+             std::any_of(posts.begin(), posts.end(), [&](const Box& b) { return near(b, 500, 400); });
+    };
+    // A roof with no member of a roof frame under it is not framed yet (or is a canopy): allBeamChecks names it otherwise.
+    bool framed = false;
+    for (std::size_t i = 0; i < beams.size() && !framed; ++i)
+      framed = roofMember[i] && at(beams[i].cx(), beams[i].cy()) >= 0 && beams[i].z1 >= roof.bearing - 250;
+    if (!framed || roof.outline.size() < 3) continue;
+    double area = 0;
+    for (std::size_t i = 0; i < roof.outline.size(); ++i) {
+      const auto &p = roof.outline[i], &q = roof.outline[(i + 1) % roof.outline.size()];
+      area += p.x * q.y - q.x * p.y;
+    }
+    for (std::size_t i = 0; i < roof.outline.size(); ++i) {
+      const auto &p = roof.outline[i], &q = roof.outline[(i + 1) % roof.outline.size()];
+      const double length = std::hypot(q.x - p.x, q.y - p.y);
+      if (length < 300) continue;
+      const double ux = (q.x - p.x) / length, uy = (q.y - p.y) / length;
+      const double nx = area > 0 ? uy : -uy, ny = area > 0 ? -ux : ux;  // outwards
+      const double step = 50;
+      std::optional<UnsupportedRoofEdge> open;
+      const auto close = [&] {
+        if (open && open->lengthMm >= 300) out.push_back(*open);
+        open.reset();
+      };
+      for (double t = step / 2; t < length; t += step) {
+        const double x = p.x + ux * t, y = p.y + uy * t;
+        const int plane = at(x - nx * 5, y - ny * 5);
+        bool lone = false;
+        double inside = -1, overhang = 0;
+        if (plane >= 0) {
+          const auto& f = roof.planes[static_cast<std::size_t>(plane)];
+          const double fall = -(f.a * nx + f.b * ny);  // > 0: falls outwards
+          // An eave: the rafters come down square to it. A verge (ケラバ) is the purlins' ends, a high side the wall's.
+          if (fall > 0.9 * f.slope() && !held(x, y, f.z(x, y))) {
+            lone = true;
+            for (double d = step; d <= 6000 && at(x - nx * d, y - ny * d) >= 0; d += step) {
+              const double ix = x - nx * d, iy = y - ny * d;
+              if (held(ix, iy, roof.planes[static_cast<std::size_t>(at(ix, iy))].z(ix, iy))) {
+                inside = d + reach;
+                break;
+              }
+            }
+            while (overhang < 3000 && at(x + nx * (overhang + 10), y + ny * (overhang + 10)) >= 0) overhang += 10;
+          }
+        }
+        if (!lone) {
+          close();
+          continue;
+        }
+        if (open && std::abs(open->insideMm - inside) > step) close();
+        if (!open) {
+          open = UnsupportedRoofEdge{roof.id, roof.name, x - ux * step / 2, y - uy * step / 2, 0, 0, 0, inside, overhang};
+        }
+        open->x1 = x + ux * step / 2, open->y1 = y + uy * step / 2;
+        open->lengthMm += step;
+        open->overhangMm = std::max(open->overhangMm, overhang);
+      }
+      close();
+    }
+  }
+  return out;
+}
+
+std::string unsupportedRoofEdgeText(const UnsupportedRoofEdge& e) {
+  std::string text = "屋根「" + e.name + "」の軒（" + num(e.x0, 0) + ", " + num(e.y0, 0) + "）〜（" + num(e.x1, 0) + ", " + num(e.y1, 0) + "）の長さ " +
+                     num(e.lengthMm, 0) + " mm に、屋根を受ける桁・柱がありません。";
+  text += e.insideMm < 0 ? std::string("内側にも受ける桁・梁が見つかりません。")
+                         : "いちばん近い桁・梁は約 " + num(e.insideMm, 0) + " mm 内側で、軒の出 " + num(e.overhangMm, 0) + " mm と合わせて約 " + num(e.insideMm + e.overhangMm, 0) +
+                               " mm を垂木が持ち出します。";
+  return text + "直し方：この軒の下に桁と柱を足す、または屋根をその所で切ります（強さの計算はしていません）";
 }
 
 }  // namespace sbr::doc
