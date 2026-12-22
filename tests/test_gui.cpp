@@ -14916,7 +14916,7 @@ void GuiPhase1::leanToLoadOnTheWallQuantityScreen() {
     dialog.show();
     dialog.refreshNow();
     auto* floorsTable = dialog.findChild<QTableWidget*>(QStringLiteral("wallFloors"));
-    QVERIFY(floorsTable && floorsTable->columnCount() == 24);  // lane lw1: + その他の荷重・積雪荷重・性能表示の足す面積（各 出典）; lane gridframe: + Lw・出典; lane hfinish: + Wd・出典
+    QVERIFY(floorsTable && floorsTable->columnCount() == 25);  // lane lw1: + その他の荷重・積雪荷重・性能表示の足す面積（各 出典）; lane gridframe: + Lw・出典; lane hfinish: + Wd・出典
     QVERIFY(floorsTable->horizontalHeaderItem(12)->text().contains(QStringLiteral("下屋の重さ")));
     const auto yRow = [&] {
       const json report = json::parse(dialog.reportJson());  // a named value: a temporary's member dangles in range-for
@@ -15062,7 +15062,7 @@ void GuiPhase1::semiBearingWallOnTheWallQuantityScreen() {
     QCOMPARE(report["inputs"]["semi_brittle_basis"].get<std::string>(), std::string("試験の根拠"));
     // docs/393 (A1-9): the 下屋's single-storey value on the floors' table.
     auto* floorsTable = dialog.findChild<QTableWidget*>(QStringLiteral("wallFloors"));
-    QVERIFY(floorsTable && floorsTable->columnCount() == 24);  // lane lw1: + その他の荷重・積雪荷重・性能表示の足す面積（各 出典）; docs/lanes/permit-gaps.md: + 下屋の重さ・床面積; lane gridframe: + Lw・出典; lane hfinish: + Wd・出典
+    QVERIFY(floorsTable && floorsTable->columnCount() == 25);  // lane lw1: + その他の荷重・積雪荷重・性能表示の足す面積（各 出典）; docs/lanes/permit-gaps.md: + 下屋の重さ・床面積; lane gridframe: + Lw・出典; lane hfinish: + Wd・出典
     floorsTable->item(0, 11)->setText(QStringLiteral("11"));
     dialog.refreshNow();
     report = json::parse(dialog.reportJson());

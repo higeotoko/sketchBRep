@@ -115,8 +115,10 @@ void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spe
       }
     }
     // Its mark under it, close by where clear (as a plan's opening marks).
-    const gp_Pnt2d under = uv(gp_Pnt(r.center.X(), r.center.Y(), r.bottom));
-    view.bracingMarks.push_back({gp_Pnt2d(under.X(), under.Y() - (markH / 2 + 1.2) * sp), r.mark, markH, true});
+    // A door let down to its 土間 has the porch and its steps under it: over its head (docs/467 §6).
+    const bool onPorch = r.kind == "door" && r.sill < -1.0;
+    const gp_Pnt2d edge = uv(gp_Pnt(r.center.X(), r.center.Y(), onPorch ? r.bottom + r.height : r.bottom));
+    view.bracingMarks.push_back({gp_Pnt2d(edge.X(), edge.Y() + (onPorch ? 1 : -1) * (markH / 2 + 1.2) * sp), r.mark, markH, true});
   }
 
   // The finishes seen, each named once.

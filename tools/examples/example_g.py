@@ -207,7 +207,7 @@ OPENINGS = [
     ("納戸 南", S1, "S", [10465, 0], 780, 900, 1200, SLIDE),
     # 1階 東（道路側）：納戸の窓、玄関の扉
     ("納戸 東", E1, "E", [W, 1820], 780, 900, 1200, SLIDE),
-    ("玄関", E1, "E", [W, 4095], 780, 2000, 0, DOOR_OUT),
+    ("玄関", E1, "E", [W, 3640], 780, 2000, 0, DOOR_OUT),
     # 1階 帯の北：ホール
     ("ホール 北", NB, "N", [7735, YB], 780, 900, 1200, SLIDE),
     # 1階 西：LDK・洋室
@@ -639,16 +639,16 @@ def build(path: str) -> list[dict]:
                                 "thickness_mm": 105, "conductivity": 0.038, "placement": "fill", "source": F}),
         call("set_insulation", {"ids": ["$roof2.id", "$roof1.id"], "material": "グラスウール 16K", "thickness_mm": 180,
                                 "conductivity": 0.038, "placement": "fill", "source": F}),
-        # docs/lanes/doma.md（docs/428 P0'）：玄関の土間。玄関（3×3 間）のうち、玄関の扉（東の外壁、Y=4095）の前の 2×2 間
+        # docs/lanes/doma.md（docs/428 P0'）：玄関の土間。玄関（3×3 間）のうち、玄関の扉（東の外壁、Y=3640）の前の 2×2 間
         # （X12〜X14・Y4〜Y6 の通り）を土間にする（室の一部）。FL−180 は熊本県の作成例の玄関と同じ数字（法令の値ではない）、
         # 土間コンクリートの厚さ 150 は架空。床組を抜き、周りに土台・立上り、土間コンクリート、上がり框。架構と基礎は同じ入力で
         # 作り直される（1 手）。画面では、床に長方形を描いて選び、ツール › 基礎 ›「土間にする」。
         call("make_earth_floor", {"room": "$rGEN.id", "outline": [[x(11), x(3)], [x(13), x(3)], [x(13), x(5)], [x(11), x(5)]],
                                   "floor_offset": -180, "thickness": 150}, save="doma"),
-        # docs/lanes/porch.md（docs/428 §4 の 6）：玄関の扉（東の外壁、Y=4095）の前のポーチ。ひさし型で、前の両角に柱（105 角）、
+        # docs/lanes/porch.md（docs/428 §4 の 6）：玄関の扉（東の外壁、Y=3640）の前のポーチ。ひさし型で、前の両角に柱（105 角）、
         # 庇 出 1,500（柱の外の出は 1 m 未満）。神奈川県取扱基準 図2-9：柱の中心線で囲まれた部分が建築面積に入る
         # （床面積には入れない）。幅 2,000・奥行 910・段は自動。値は架空。
-        call("make_porch", {"at": [W, 4095], "width": 2000, "depth": 910, "posts": "front_corners",
+        call("make_porch", {"at": [W, 3640], "width": 2000, "depth": 910, "posts": "front_corners",
                             "canopy": {"depth": 1500, "extra": 700}, "finish": "300角タイル（架空）"}, save="porch"),
         call("porches", stop=False),
         # docs/lanes/baywindow.md（docs/428 §4 の 5）：和室の南の窓（1650×1100、窓台 900）を出窓にする。台形の出窓（袖は 45°で

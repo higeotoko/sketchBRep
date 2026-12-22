@@ -1519,12 +1519,23 @@ void liftOverLegend(std::vector<Item>& items, std::size_t drawingEnd, std::size_
   if (legend.x1 < drawing.x0 || legend.x0 > drawing.x1) return;  // not under it
   const double need = legend.y1 + 2.0 * s - drawing.y0;
   if (need <= 0) return;
-  double ceiling = (paper->h - kMargin - 1.0) * s;
+  const double top = (paper->h - kMargin - 1.0) * s;
+  double ceiling = top;
   const double middle = (drawing.y0 + drawing.y1) / 2;
+  double blockedFrom = drawing.x1 + 1.0 * s;  // the left end of what stops it
   for (std::size_t k = drawingEnd; k < legendFirst; ++k) {
     Box b;
     extentOf(items[k], s, b);
-    if (!b.empty() && b.y0 > middle && b.x1 >= drawing.x0 && b.x0 <= drawing.x1) ceiling = std::min(ceiling, b.y0 - 1.0 * s);
+    if (b.empty() || b.y0 <= middle || b.x1 < drawing.x0 || b.x0 > drawing.x1) continue;
+    ceiling = std::min(ceiling, b.y0 - 1.0 * s);
+    if (b.y0 - 1.0 * s < drawing.y1 + need) blockedFrom = std::min(blockedFrom, b.x0);
+  }
+  // docs/467 §6 (the 提出用 1FL 設備図 of example H): stopped by the north mark at its right corner only, with room on the
+  // left and over it: moved left clear of the mark first, then up as far as it needs.
+  if (const double left = drawing.x1 + 1.0 * s - blockedFrom;
+      left > 0 && ceiling - drawing.y1 < need && top - drawing.y1 >= need && drawing.x0 - left >= (kLeftMargin + 1.0) * s) {
+    for (std::size_t k = 0; k < drawingEnd; ++k) translate(items[k], -left, 0);
+    ceiling = top;
   }
   const double by = std::min(need, ceiling - drawing.y1);
   if (by <= 0) return;
