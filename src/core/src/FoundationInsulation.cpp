@@ -1,0 +1,118 @@
+// Lane energyfix (docs/lanes/energyfix.md, 2): see FoundationInsulation.h.
+#include "sbr/doc/FoundationInsulation.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <nlohmann/json.hpp>
+
+#include "sbr/doc/Document.h"
+#include "sbr/doc/Modeler.h"
+#include "sbr/doc/SheetNotes.h"  // energyRegion
+
+namespace sbr::doc {
+namespace {
+
+using nlohmann::json;
+
+std::string attr(const Object& o, const char* key) {
+  const auto it = o.attributes.find(key);
+  return it == o.attributes.end() ? std::string() : it->second;
+}
+
+std::string fixed(double v, int digits) {
+  char text[32];
+  std::snprintf(text, sizeof text, "%.*f", digits, v);
+  return text;
+}
+
+double numberIn(const json& j, const char* key) {
+  return j.contains(key) && j.at(key).is_number() ? j.at(key).get<double>() : 0.0;
+}
+
+// 土間床等の外周部分の基礎壁, 木造軸組構法 (告示第266号 1(2)ロ(イ)の表、国土交通省の告示本文 PDF、最終改正 令和6年告示第975号、
+// 2026-12-06・2026-12-17 に読んだ: docs/lanes/sheetnotes.md, energydoc.md). Below 0: no value for the region (8).
+double needOf(int region, bool other) {
+  if (region > 7) return -1.0;
+  return other ? (region <= 3 ? 1.2 : 0.5) : (region <= 3 ? 3.5 : 1.7);
+}
+
+}  // namespace
+
+std::vector<FoundationStemInsulation> foundationStemInsulation(const Document& document) {
+  std::vector<FoundationStemInsulation> out;
+  const int region = energyRegion(document);
+  for (const Object& o : document.objects()) {
+    if (attr(o, "kind") != "foundation_stem") continue;
+    FoundationStemInsulation s;
+    s.id = o.id;
+    s.name = o.name;
+    s.text = Modeler::insulationText(o);
+    s.exposure = attr(o, "insulation_exposure");
+    if (s.text.empty() && s.exposure.empty()) continue;
+    if (!s.text.empty()) {
+      const json j = json::parse(attr(o, "insulation"), nullptr, false);
+      s.material = j.value("material", std::string());
+      s.placement = j.value("placement", std::string());
+      s.thickness = numberIn(j, "thickness_mm");
+      if (const double r = numberIn(j, "resistance"); r > 0) s.resistance = r;
+      else if (const double lambda = numberIn(j, "conductivity"); lambda > 0) s.resistance = s.thickness / 1000.0 / lambda;
+    }
+    if (region < 1 || region > 8) {
+      s.need = "地域未入力";
+      s.verdict = "未評価";
+    } else {
+      const double outside = needOf(region, false), other = needOf(region, true);
+      const double need = s.exposure == "other" ? other : outside;
+      s.need = need < 0 ? "基準なし" : "R≧" + fixed(need, 1);
+      if (need < 0) s.verdict = "対象外";
+      else if (s.text.empty()) s.verdict = "未入力";
+      else if (s.resistance <= 0) s.verdict = "未評価";
+      else if (s.resistance + 1e-9 >= need) s.verdict = "満たす";
+      else s.verdict = s.exposure.empty() && s.resistance + 1e-9 >= other ? "要確認" : "不足";
+    }
+    out.push_back(std::move(s));
+  }
+  return out;
+}
+
+std::string foundationInsulationText(const Document& document) {
+  std::vector<std::string> seen;
+  std::string out;
+  for (const Object& o : document.objects()) {
+    if (attr(o, "kind") != "foundation_stem") continue;
+    const std::string text = Modeler::insulationText(o);
+    if (text.empty() || std::find(seen.begin(), seen.end(), text) != seen.end()) continue;
+    seen.push_back(text);
+    out += (out.empty() ? "" : "、") + text;
+  }
+  return out;
+}
+
+std::vector<std::vector<std::string>> foundationInsulationRows(const Document& document) {
+  std::vector<std::vector<std::string>> rows;
+  std::vector<int> counts;
+  for (const FoundationStemInsulation& s : foundationStemInsulation(document)) {
+    const std::string part = s.exposure == "other"         ? "基礎壁（その他の部分）"
+                             : s.exposure == "outside_air" ? "基礎壁（外気に接する部分）"
+                                                           : "基礎壁（外気に接するかは未入力）";
+    const std::string placed = s.placement == "fill" ? "（充填）" : s.placement == "outside" ? "（外張り）" : s.placement == "inside" ? "（内張り）" : "";
+    std::vector<std::string> row = {part,
+                                    s.text.empty() ? "断熱材の入力なし" : s.material + placed,
+                                    s.text.empty() ? "" : fixed(s.thickness, 0),
+                                    s.resistance > 0 ? "R=" + fixed(s.resistance, 2) : "未入力",
+                                    "",
+                                    s.need,
+                                    s.verdict};
+    const auto same = std::find(rows.begin(), rows.end(), row);
+    if (same == rows.end()) {
+      rows.push_back(std::move(row));
+      counts.push_back(1);
+    } else {
+      ++counts[static_cast<std::size_t>(same - rows.begin())];
+    }
+  }
+  for (std::size_t i = 0; i < rows.size(); ++i) rows[i][4] = std::to_string(counts[i]);
+  return rows;
+}
+
+}  // namespace sbr::doc

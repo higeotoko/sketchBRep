@@ -36,6 +36,7 @@
 #include <nlohmann/json.hpp>
 #include "sbr/Units.h"
 #include "sbr/WallTypes.h"
+#include "sbr/doc/SmokeWindowless.h"  // lane energyfix
 #include "sbr/doc/RoofLayers.h"  // docs/lanes/rooflayers.md
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include <QLocale>
@@ -1765,6 +1766,49 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
             if (unit->text().trimmed() != unit0) emit roomFanUnitEdited(id, unit->text().trimmed());
           });
           form_->addRow(tr("一続きの室"), joined);
+          // Lane energyfix: how a 排煙上の無窓居室 is handled: the designer's decision with its source, for a room that is
+          // (or may be) one, or has a decision.
+          {
+            const QString smoke0 = QString::fromStdString(daylight.is_object() ? daylight.value("smoke_exemption", std::string()) : std::string());
+            const QString source0 = QString::fromStdString(daylight.is_object() ? daylight.value("smoke_source", std::string()) : std::string());
+            QString state, model;
+            for (const doc::SmokeRoom& r : doc::smokeWindowlessReview(modeler.document()).rooms)
+              if (r.id == id) state = QString::fromStdString(r.state), model = QString::fromStdString(r.smokeEquipmentText);
+            if (!smoke0.isEmpty() || (!state.isEmpty() && state != QStringLiteral("無窓でない"))) {
+              auto* smoke = new QComboBox;
+              smoke->setObjectName(QStringLiteral("roomSmokeHandling"));
+              smoke->addItem(tr("未入力（%1）").arg(state), QString());
+              smoke->addItem(tr("排煙設備を設ける"), QStringLiteral("equipment"));
+              smoke->addItem(tr("告示1436号 第三号イ（設けない）"), QStringLiteral("notice1436_3i"));
+              smoke->addItem(tr("ほかの除外（設けない）"), QStringLiteral("other"));
+              if (pendingSmoke_.first != id) pendingSmoke_ = {};
+              const bool pending = !pendingSmoke_.second.isEmpty();
+              smoke->setCurrentIndex(std::max(0, smoke->findData(pending ? pendingSmoke_.second : smoke0)));
+              smoke->setToolTip(tr("排煙上の無窓居室（施行令 第 116 条の 2 第 1 項第二号）の扱い（施行令 第 126 条の 2）。アプリは選びません。"
+                                   "設計者が決めて、下の欄に出どころを入れると、採光・換気計算表に出ます。\n%1").arg(model));
+              auto* source = new QLineEdit(source0);
+              source->setObjectName(QStringLiteral("roomSmokeSource"));
+              source->setMaxLength(200);
+              source->setPlaceholderText(tr("必須：確かめた条文・告示・打合せなど"));
+              smoke->setEnabled(!o->locked);
+              source->setEnabled(!o->locked);
+              const auto changed = [this, id, smoke, source, smoke0, source0] {
+                const QString how = smoke->currentData().toString(), from = source->text().trimmed();
+                pendingSmoke_ = {};
+                if (how == smoke0 && (from == source0 || how.isEmpty())) return;
+                if (!how.isEmpty() && from.isEmpty()) {  // kept in the model only with its source
+                  pendingSmoke_ = {id, how};
+                  source->setFocus();
+                  return;
+                }
+                emit roomSmokeEdited(id, how, how.isEmpty() ? QString() : from);
+              };
+              connect(smoke, qOverload<int>(&QComboBox::activated), this, changed);
+              connect(source, &QLineEdit::editingFinished, this, changed);
+              form_->addRow(tr("排煙（無窓の扱い）"), smoke);
+              form_->addRow(tr("排煙の扱いの出どころ"), source);
+            }
+          }
           heading(tr("■ 24 時間換気・シックハウス（工程 4）"));  // lane persona1b (F-18)
           form_->addRow(tr("換気設備"), unit);
           form_->addRow(tr("機械換気の量"), fan);

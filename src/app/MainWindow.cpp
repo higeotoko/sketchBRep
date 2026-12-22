@@ -14,6 +14,7 @@
 #include "StepNames.h"  // lane gui3
 #include "sbr/ConstructionFrame.h"  // lane frameinputs
 #include "sbr/FrameJoints.h"  // lane frame238 (B)
+#include "sbr/doc/SheetAgreement.h"  // lane energyfix
 #include "sbr/doc/Region.h"
 #include "sbr/doc/RegionOrdinances.h"  // docs/lanes/regionhiro.md
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
@@ -1562,6 +1563,15 @@ void MainWindow::buildUi() {
       const Status s = modeler_.setRoomVentilation(id, partner, std::numeric_limits<double>::quiet_NaN(), std::nullopt, given);
       if (!s) reportError(tr("全体の換気の計算に入れるかを変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
       else setStatus(tr("全体の換気の計算に入れるかを決めました（この室だけ。Ctrl+Z で戻せます）"));
+      refreshPanels();
+    });
+  });
+  connect(panel_, &PropertiesPanel::roomSmokeEdited, this, [this](const doc::ObjectId& id, const QString& exemption, const QString& source) {
+    QTimer::singleShot(0, this, [this, id, exemption, source] {  // lane energyfix
+      const Status s = modeler_.setRoomSmoke(id, exemption.toStdString(), source.toStdString());
+      if (!s) reportError(tr("排煙の扱いを変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
+      else setStatus(exemption.isEmpty() ? tr("排煙の扱いを未入力に戻しました（Ctrl+Z で戻せます）")
+                                         : tr("排煙の扱いを入れました（採光・換気計算表に出ます。Ctrl+Z で戻せます）"));
       refreshPanels();
     });
   });
@@ -11761,8 +11771,11 @@ void MainWindow::showEquipmentDialog() {
     e.control = text(row, 7);
     items.push_back(std::move(e));
   }
-  if (report(modeler_.setEquipment(items)))
-    setStatus(tr("設備の機器を %1 つにしました（Ctrl+Z で戻せます）").arg(items.size()));
+  if (report(modeler_.setEquipment(items))) {
+    const auto differs = doc::equipmentMismatches(modeler_.document());  // lane energyfix
+    setStatus(differs.empty() ? tr("設備の機器を %1 つにしました（Ctrl+Z で戻せます）").arg(items.size())
+                              : tr("設備の機器を入れましたが、要確認：%1").arg(QString::fromStdString(differs.front().text)));
+  }
   refreshPanels();
 }
 
@@ -11895,9 +11908,12 @@ void MainWindow::showInsulationDialog() {
                                     placement->currentData().toString().toStdString(), source->text().trimmed().toStdString(),
                                     position ? position->currentData().toString().toStdString() : std::string(),
                                     exposure ? std::optional<std::string>(exposure->currentData().toString().toStdString())
-                                             : std::nullopt)))
-    setStatus(name.empty() ? tr("%1 個の断熱を消しました").arg(ids.size())
-                           : tr("%1 個に断熱を入れました（Ctrl+Z で戻せます）").arg(ids.size()));
+                                             : std::nullopt))) {
+    const QString over = QString::fromStdString(doc::insulationDepthWarning(modeler_.document(), ids));  // lane energyfix
+    setStatus(name.empty()     ? tr("%1 個の断熱を消しました").arg(ids.size())
+              : !over.isEmpty() ? tr("断熱を入れましたが、要確認：%1").arg(over)
+                                : tr("%1 個に断熱を入れました（Ctrl+Z で戻せます）").arg(ids.size()));
+  }
   refreshPanels();
 }
 

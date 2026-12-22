@@ -241,12 +241,22 @@ SmokeReview reviewMade(const Document& document) {
       for (const auto& f : fails) list += (list.empty() ? "" : "、") + f;
       std::string open;
       for (const auto& u : unknown) open += (open.empty() ? "" : "、") + u;
+      room.decision = decided;
+      room.decisionSource = r.smokeSource;
       if (decided == "equipment") {
         room.smokeEquipment = "排煙設備を設ける（人の決め）";
         room.smokeEquipmentText = sourceText;
-      } else if (fails.empty() && unknown.empty()) {
-        room.smokeEquipment = "告示1436号 第三号イで要しない";
-        room.smokeEquipmentText = "モデルで条件を照らした：住宅・階数 " + std::to_string(storeys) + "・延べ面積 " + m2(total) + "・" + ventText + conditions;
+      } else if (fails.empty() && unknown.empty() && decided != "other") {
+        // Lane energyfix: that the model meets the conditions does not choose the exemption: the designer does (set_room_smoke).
+        const std::string met = "モデルで条件を照らした：住宅・階数 " + std::to_string(storeys) + "・延べ面積 " + m2(total) + "・" + ventText + conditions;
+        if (decided.empty()) {
+          room.smokeEquipment = "未入力";
+          room.smokeEquipmentText = "排煙設備を設けるか、どの除外によるかの入力がありません。参考：告示1436号 第三号イの条件にはモデルでは合う。" + met +
+                                    "。よるかどうかは設計者が決めて、室のプロパティの「排煙（無窓の扱い）」に出どころと入れる（AI は set_room_smoke）";
+        } else {
+          room.smokeEquipment = "告示1436号 第三号イで要しない";
+          room.smokeEquipmentText = sourceText + "。" + met;
+        }
       } else if (!fails.empty() && decided == "notice1436_3i") {
         room.smokeEquipment = "要確認";
         room.smokeEquipmentText = sourceText + "。ただしモデルでは条件に合わない：" + list + conditions;
@@ -294,6 +304,15 @@ SmokeReview smokeWindowlessReview(const Document& document) {
   return document.kept<SmokeReview>("smoke_windowless_review", [&] { return reviewMade(document); });
 }
 
+std::string smokeHandlingText(const SmokeRoom& r) {
+  if (r.state == "無窓でない") return {};
+  if (r.decision.empty()) return "未入力";
+  const std::string what = r.decision == "notice1436_3i" ? "排煙設備を設けない（平成12年建設省告示第1436号 第三号イ）"
+                           : r.decision == "equipment"   ? "排煙設備を設ける（令第126条の3）"
+                                                         : "排煙設備を設けない（ほかの除外）";
+  return what + "。出どころ：" + r.decisionSource + (r.smokeEquipment == "要確認" ? "。モデルの条件と合わない（要確認）" : "");
+}
+
 std::string smokeWindowlessJson(const Document& document) {
   const SmokeReview review = smokeWindowlessReview(document);
   nlohmann::json rooms = nlohmann::json::array();
@@ -308,6 +327,7 @@ std::string smokeWindowlessJson(const Document& document) {
                      {"ceiling_mm", r.ceiling}, {"band", r.band}, {"band_low_mm", r.bandLow}, {"band_high_mm", r.bandHigh},
                      {"openings", openings}, {"area_m2", r.area / 1e6}, {"required_m2", r.required / 1e6}, {"state", r.state},
                      {"reason", r.reason}, {"smoke_equipment", r.smokeEquipment}, {"smoke_equipment_text", r.smokeEquipmentText},
+                     {"handling", smokeHandlingText(r)}, {"handling_given", !r.decision.empty()},
                      {"interior_restricted", r.interiorRestricted}});
   }
   return nlohmann::json{{"rooms", rooms}, {"notes", review.notes}, {"not_done", review.notDone}}.dump();
@@ -336,18 +356,19 @@ std::vector<PermitCheck> smokeWindowlessChecks(const Document& document) {
   // 令第126条の2 for the rooms that are (or may be) 無窓.
   std::string equipment;
   std::vector<ObjectId> equipmentTargets;
-  bool needs = false, open = false;
+  bool needs = false, open = false, missing = false;
   for (const SmokeRoom& r : review.rooms) {
     if (r.smokeEquipment.empty()) continue;
     equipment += "\n" + r.name + (r.state == "未判定" ? "（無窓かは未判定。無窓だとすると）" : "") + "：" + r.smokeEquipment + "　" + r.smokeEquipmentText;
     needs |= r.smokeEquipment == "排煙設備が要る";
     open |= r.smokeEquipment == "人の確認" || r.smokeEquipment == "要確認";
+    missing |= r.smokeEquipment == "未入力";
     if (r.smokeEquipment != "告示1436号 第三号イで要しない") equipmentTargets.push_back(r.id);
   }
   if (!equipment.empty())
-    out.push_back({"排煙設備（令第126条の2）", needs ? "規定外" : open ? "要確認" : "参考値内",
+    out.push_back({"排煙設備（令第126条の2）", needs ? "規定外" : open ? "要確認" : missing ? "未入力" : "参考値内",
                    "無窓（又は未判定）の居室の排煙設備と、告示1436号 第三号イ（令第126条の2第1項第五号の大臣の定め）：" + equipment,
-                   equipmentTargets, needs || open});
+                   equipmentTargets, needs || open || missing});
   std::string restricted;
   std::vector<ObjectId> restrictedTargets;
   for (const SmokeRoom& r : review.rooms)

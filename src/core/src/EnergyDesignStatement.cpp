@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 
+#include "sbr/doc/FoundationInsulation.h"  // lane energyfix
 #include "sbr/doc/Document.h"
 #include "sbr/doc/EnvelopeInputs.h"
 #include "sbr/doc/Modeler.h"
@@ -155,14 +156,21 @@ draw::Table energyDesignStatement(const Document& document, const std::string& d
   // Lane energyext: floors and foundation stems are given as 外気に接する部分 / その他の部分 (set_insulation 'exposure',
   // attribute insulation_exposure); one not given is read as before (a floor その他, a stem 外気に接する) and said to be
   // looked at (要確認). 告示 備考6: 外気に接する床のうち床面積の合計の 5％以下の部分は「その他の部分」とみなせる (the person's call).
-  int floorsNotGiven = 0, stemsNotGiven = 0;
+  // Lane energyfix: the stems' verdict is the checklist's (one source, FoundationInsulation.h): a stem not given is compared
+  // with both values there, and only where the part decides is it 要確認.
+  int floorsNotGiven = 0, stemsNotGiven = 0, stemsOpen = 0;
+  for (const FoundationStemInsulation& s : foundationStemInsulation(document))
+    if (s.exposure.empty()) {
+      ++stemsNotGiven;
+      stemsOpen += s.verdict != "満たす";
+    }
   for (const Object& o : document.objects()) {
     const auto kind = o.attributes.find("kind");
-    if (kind == o.attributes.end() || (kind->second != "slab" && kind->second != "foundation_stem")) continue;
+    if (kind == o.attributes.end() || kind->second != "slab") continue;
     const auto ins = o.attributes.find("insulation");
     const bool insulated = ins != o.attributes.end() && has(ins->second, "\"material\"");
     const bool given = o.attributes.count("insulation_exposure") > 0;
-    if (insulated && !given) ++(kind->second == "slab" ? floorsNotGiven : stemsNotGiven);
+    if (insulated && !given) ++floorsNotGiven;
   }
   {
     std::vector<std::string> values, needs, verdicts, outsideValues, outsideNeeds, outsideVerdicts;
@@ -210,14 +218,15 @@ draw::Table energyDesignStatement(const Document& document, const std::string& d
     const std::string need = region < 1 || region > 8 ? "地域未入力" : region <= 3 ? "R≧3.5" : region <= 7 ? "R≧1.7" : "基準なし";
     const std::string value = r ? (*r)[3] : std::string("未入力");
     const std::string verdict = r ? (*r)[4] : region < 1 || region > 8 ? "未入力" : "該当なし";
-    const bool any = r && (*r)[3] != "該当部位なし";
-    row("外皮：断熱仕様", "基礎壁（外気に接する部分）",
-        value + (any && stemsNotGiven > 0 ? "（外気に接するかの入力が無い基礎壁 " + std::to_string(stemsNotGiven) + " を含む）" : std::string()),
-        need, any && stemsNotGiven > 0 && verdict == "適" ? "要確認" : verdict, insulationSheets);
+    row("外皮：断熱仕様", "基礎壁（外気に接する部分）", value, need, verdict, insulationSheets);
     const auto* o = checklistRow(checklist, "土間床等の外周部分の基礎壁（その他の部分）");
     const std::string otherNeed = region < 1 || region > 8 ? "地域未入力" : region <= 3 ? "R≧1.2" : region <= 7 ? "R≧0.5" : "基準なし";
     if (o) {
       row("外皮：断熱仕様", "基礎壁（その他の部分）", (*o)[3], otherNeed, (*o)[4], insulationSheets);
+    } else if (stemsNotGiven > 0 && stemsOpen == 0) {  // lane energyfix: either part's value is met
+      row("外皮：断熱仕様", "基礎壁（その他の部分）",
+          "未入力（外気に接するかの入力が無い基礎壁 " + std::to_string(stemsNotGiven) + "。上の行に含む）",
+          otherNeed, "適", insulationSheets);
     } else if (stemsNotGiven > 0) {
       t.rows.push_back({"外皮：断熱仕様", "基礎壁（その他の部分）",
                         "未入力（外気に接するかの入力が無い基礎壁 " + std::to_string(stemsNotGiven) + "。断熱の入力で選ぶ）", otherNeed,

@@ -130,6 +130,8 @@ class PropertiesPanel : public QWidget {
   void ventilationCalcRequested(const doc::ObjectId& id);  // A2-6 (docs/lanes/vent3.md): 換気能力の計算の画面
   // Lane hdraw (docs/439): this room in 必要換気量の計算（全体） or not (include / exclude; empty: from the ventilation paths).
   void roomWholeHouseEdited(const doc::ObjectId& id, const QString& value);
+  // Lane energyfix: how a 排煙上の無窓居室 is handled (notice1436_3i / equipment / other; empty: not given) and its source.
+  void roomSmokeEdited(const doc::ObjectId& id, const QString& exemption, const QString& source);
   // A6-6 (docs/lanes/kanabakari.md): the 矩計図 across this wall / the 展開図 of this room in the drawing set, or not.
   void detailDrawingEdited(const doc::ObjectId& id, bool on);
   // docs/215: the insulation of the selected walls / slabs / roofs, and an opening's performance,
@@ -215,6 +217,8 @@ class PropertiesPanel : public QWidget {
   QLabel* attributesHeading_ = nullptr;  // lane persona1b (U-12): what is selected, by kind and name
   bool updating_ = false;
   bool detailsExpanded_ = false;  // remembered across selections
+  // Lane energyfix: a room's 排煙 handling chosen, its source not typed yet (kept over a refresh of the panel).
+  std::pair<doc::ObjectId, QString> pendingSmoke_;
   bool placementOnly_ = false;    // component dimensions: this placement only
   bool wallLengthFromStart_ = false;  // a wall's typed length moves the end it was drawn from (docs/lanes/corners.md)
 };

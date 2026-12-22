@@ -1,5 +1,6 @@
 // Lane sheetnotes (docs/lanes/sheetnotes.md): the drawings' and tables' missing words. See sbr/doc/SheetNotes.h.
 #include "sbr/doc/SheetNotes.h"
+#include "sbr/doc/FoundationInsulation.h"  // lane energyfix
 
 #include <algorithm>
 #include <cmath>
@@ -214,10 +215,7 @@ std::vector<std::vector<std::string>> specificationLawRows(const Document& docum
     if (const std::size_t open = text.find("（直下の地面から床の上面まで"); open != std::string::npos)
       text = text.substr(0, open) + (text.find("45 cm 未満", open) != std::string::npos ? "（45 cm 未満）" : "（45 cm 以上）");
     // The ground under the floor: an insulated foundation's stems (基礎断熱) and the packing, as given.
-    bool stemInsulated = false;
-    for (const Object& o : document.objects())
-      if (attr(o, "kind") == "foundation_stem" && !attr(o, "insulation").empty()) stemInsulated = true;
-    if (stemInsulated) text += "。基礎断熱工法";
+    if (!foundationInsulationText(document).empty()) text += "。基礎断熱工法";
     if (const std::string vent = underfloorVentText(specs); !vent.empty()) text += "。" + vent;
     out.push_back({part, "床の高さ・防湿方法", clip(text, 90), c.state, "工程 8・基礎断面詳細図"});
   }
@@ -836,32 +834,26 @@ std::vector<ChecklistRow> checklistRows(const Document& document) {
   // 国土交通省の告示本文 PDF、最終改正 令和6年告示第975号、2026-12-06 読んだ) and, lane energyext, その他の部分 (同 1・2 1.2、3 1.2、
   // 4 0.5、5〜7 0.5、8 なし; 同 PDF p.6、2026-12-17 読んだ, docs/lanes/energydoc.md). A stem not given (insulation_exposure) is
   // 外気に接する部分, as before.
+  // Lane energyfix: the stems as every sheet reads them (FoundationInsulation.h). One not given is compared with both
+  // values and stands in the 外気に接する部分 row, said so.
+  const auto stems = foundationStemInsulation(document);
   for (const bool other : {false, true}) {
     const double need = other ? (region <= 3 ? 1.2 : region <= 7 ? 0.5 : -1) : (region <= 3 ? 3.5 : region <= 7 ? 1.7 : -1);
     std::vector<std::string> verdicts;
     Words values;
-    for (const Object& o : document.objects()) {
-      if (attr(o, "kind") != "foundation_stem") continue;
-      if ((attr(o, "insulation_exposure") == "other") != other) continue;
-      const json j = json::parse(attr(o, "insulation"), nullptr, false);
-      if (!j.is_object() || j.value("material", std::string()).empty()) {
-        if (attr(o, "insulation_exposure").empty()) continue;  // not part of the envelope as far as given
-        values.add(o.name + " 断熱材の入力なし");
-        verdicts.push_back("未入力");
-        continue;
-      }
-      double r = -1;
-      if (j.contains("resistance") && j.at("resistance").is_number() && j.at("resistance").get<double>() > 0) r = j.at("resistance").get<double>();
-      else if (j.contains("conductivity") && j.at("conductivity").is_number() && j.at("conductivity").get<double>() > 0)
-        r = j.value("thickness_mm", 0.0) / 1000 / j.at("conductivity").get<double>();
-      values.add(j.value("material", std::string()) + " " + fixed(j.value("thickness_mm", 0.0), 0) + " mm " +
-                 (r > 0 ? "R=" + fixed(r, 2) : std::string("R 未入力")));
-      verdicts.push_back(need < 0 ? "対象外" : r <= 0 ? "未評価" : r + 1e-9 >= need ? "満たす" : "不足");
+    int notGiven = 0;
+    for (const FoundationStemInsulation& stem : stems) {
+      if ((stem.exposure == "other") != other) continue;
+      if (stem.text.empty()) values.add(stem.name + " 断熱材の入力なし");
+      else values.add(stem.material + " " + fixed(stem.thickness, 0) + " mm " + (stem.resistance > 0 ? "R=" + fixed(stem.resistance, 2) : std::string("R 未入力")));
+      verdicts.push_back(stem.verdict);
+      notGiven += stem.exposure.empty();
     }
     if (other && values.empty()) continue;  // その他の部分: a row only when some stem is given so
     out.push_back({"1 断熱材の熱抵抗", std::string("土間床等の外周部分の基礎壁（") + (other ? "その他の部分" : "外気に接する部分") + "）",
                    need < 0 ? "基準なし" : "R≧" + fixed(need, 1),
-                   values.empty() ? "該当部位なし" : values.joined("、"),
+                   values.empty() ? "該当部位なし"
+                                  : values.joined("、") + (notGiven > 0 ? "（外気に接するかの入力が無い基礎壁 " + std::to_string(notGiven) + " を含む）" : std::string()),
                    verdicts.empty() ? "該当なし" : need < 0 ? "該当なし" : checklistVerdict(verdicts)});
   }
   // 2. 開口部の熱貫流率・日射遮蔽 (告示第266号 1(3)).
