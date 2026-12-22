@@ -309,27 +309,30 @@ void placeAirflows(std::vector<Item>& items, const View& view, const std::map<st
       return true;
     };
     // Turned about where the air goes out, 15 degrees at a time, or shorter (3/4, a half): the least change that keeps it in
-    // the room and off the words and the swings; else the least that keeps it in the room; else as it was. (Only moved aside,
-    // it went through the wall beside the door into the next room: 例題H A-08・A-09.)
+    // the room and off the words and the swings; where no way stays in the room, as it was. (Only moved aside, it went through the wall beside the door into the next room: 例題H A-08・A-09.)
     if (flow.outline.size() >= 3) {
       struct Way {
         double turn, length, cost;
       };
-      std::optional<Way> inside, best;
+      // Of the ways in the room, the one whose arrow (its head too) is over the fewest words and swings; then the least change.
+      std::optional<Way> best;
       for (int k = -6; k <= 6; ++k)
-        for (const double part : {1.0, 0.75, 0.5}) {
-          const Way way{k * M_PI / 12, drawn * part, std::abs(k) + (1 - part) * 8 + (k < 0 ? 0.01 : 0.0)};
-          if (best && way.cost >= best->cost) continue;
+        for (const double part : {1.0, 0.75, 0.5, 0.35}) {
+          Way way{k * M_PI / 12, drawn * part, std::abs(k) + (1 - part) * 8 + (k < 0 ? 0.01 : 0.0)};
           const gp_Vec2d d = along.Rotated(way.turn);
           const gp_Pnt2d head = flow.b.Translated(-d * trim), tail = head.Translated(-d * way.length);
           if (!staysIn(tail, head)) continue;
-          if (!inside || way.cost < inside->cost) inside = way;
-          if (std::none_of(words.begin(), words.end(), [&](const WordBox& w) { return crosses(tail, head, w); }) && !throughSwing(tail, head))
-            best = way;
+          for (const Item& piece : airflowArrow(tail, head, scale))
+            for (std::size_t n = 0; n + 1 < piece.points.size(); ++n) {
+              const gp_Pnt2d &a = piece.points[n], &b = piece.points[n + 1];
+              way.cost += 100.0 * static_cast<double>(std::count_if(words.begin(), words.end(), [&](const WordBox& w) { return crosses(a, b, w); }));
+              way.cost += throughSwing(a, b) ? 100.0 : 0.0;
+            }
+          if (!best || way.cost < best->cost) best = way;
         }
-      if (const auto& way = best ? best : inside) {
-        along.Rotate(way->turn);
-        drawn = way->length;
+      if (best) {
+        along.Rotate(best->turn);
+        drawn = best->length;
       }
     }
     const gp_Pnt2d to = flow.b.Translated(-along * trim);
