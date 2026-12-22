@@ -463,7 +463,8 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
     columnFcRow_->setObjectName(QStringLiteral("columnSizeFcRow"));
     columnFcRow_->addItem(tr("構造材料の入力（柱・全般の樹種・等級）から"), QString());
     for (const auto& r : doc::timberStrengthRows())
-      if (r.fc > 0) columnFcRow_->addItem(QStringLiteral("%1 %2 %3（Fc %4）")
+      if (r.fc > 0 && r.source.empty()) columnFcRow_->addItem(  // lane wood2: 告示1452号's rows (集成材 has its own notice)
+          QStringLiteral("%1 %2 %3（Fc %4）")
                                 .arg(QString::fromStdString(r.kind), QString::fromStdString(r.species), QString::fromStdString(r.grade))
                                 .arg(r.fc, 0, 'f', 1),
                             QString::fromStdString(r.id));

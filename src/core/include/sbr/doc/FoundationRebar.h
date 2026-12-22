@@ -7,11 +7,12 @@
 // house's foundation is not settled by the text: 令第71条).
 //
 // The notice's figures (read on 2026-12-05, research note rebar-loft-source.md §1.1):
-//   第3項五号イ: 立上りの主筋 径12 mm 以上の異形鉄筋を、立上りの上端と立上りの下部の底盤にそれぞれ 1 本以上
-//   第3項五号ロ: 立上りの補強筋 径9 mm 以上を 30 cm 以下の間隔で縦に
-//   第3項五号ハ: べた基礎の底盤の補強筋 径9 mm 以上を縦横に 30 cm 以下の間隔で
-//   第3項五号ニ: 換気口を設ける時は、その周辺に径9 mm 以上の補強筋
-//   第4項一号: 布基礎は第3項の各号（五号ハを除く）による
+//   (令和6年国土交通省告示第1005号 第四条, in force 2025-04-01, made 五号イ・ロ・ハ・ニ into 五号・六号・七号・八号: lane wood2)
+//   第3項五号: 立上りの主筋 径12 mm 以上の異形鉄筋を、立上りの上端と立上りの下部の底盤にそれぞれ 1 本以上
+//   第3項六号: 立上りの補強筋 径9 mm 以上を 30 cm 以下の間隔で縦に
+//   第3項七号: べた基礎の底盤の補強筋 径9 mm 以上を縦横に 30 cm 以下の間隔で
+//   第3項八号: 換気口を設ける時は、その周辺に径9 mm 以上の補強筋
+//   第4項一号: 布基礎は第3項の各号（七号を除く）による
 //   第4項三号: 布基礎の底盤の幅が 24 cm を超える時、底盤に径9 mm 以上を 30 cm 以下の間隔で、底盤の両端の径9 mm 以上と緊結
 // The notice has nothing on a 人通口: its reinforcement is the designer's choice, shown as given and never compared.
 //
@@ -46,7 +47,7 @@ std::optional<RebarBar> parseRebarBar(const std::string& text);
 //   web {bar, count}                                腹筋（告示に決まり無し）
 //   slab {bar, pitch, both_ways, layers 1|2, hook}  べた基礎の底盤
 //   footing {bar, pitch}, footing_edge {bar}        布基礎の底盤（第4項三号）
-//   vent {bar}                                      換気口の周辺（五号ニ）
+//   vent {bar}                                      換気口の周辺（八号）
 //   grade, concrete_fc (N/mm2), slump (cm), cover_stem / cover_base (mm), lap (×径), anchorage (×径), source
 nlohmann::json normalizeFoundationRebar(const nlohmann::json& rebar, bool mat);
 // Lane bugfix1 (review 1): a strip or mat plan's 人通口 rows from its record (manifest): the given ones (inputs.passages)

@@ -6379,10 +6379,11 @@ const std::vector<CommandDef>& commands() {
       {"sws_study",
        "docs/lanes/ground1.md: the SWS (スクリューウエイト貫入試験) table given with set_foundation_ground sws {text (the report's table pasted: "
        "depth, Wsw, half turns Na per step or Nsw per metre, 自沈), base_depth_mm (the foundation's bottom under GL), step_cm (default 25)}: qa "
-       "as 平13国交告第1113号 第2 (3) 式 reads in the 審査マニュアル p.115 (qa = 30 + 0.6 Nsw, Nsw the mean over the 2 m under the base, a "
-       "reading over 150 counts as 150), the formula and the rows used, and the layers that sank (a 沈下の検討 is then asked: 未判定 until "
-       "set_foundation_ground settlement_review {text, source} records it). The notice's own text and its load / depth conditions for a "
-       "sinking layer were not read (二次資料・未照合): no sinking layer is passed or failed by a number. Read only.",
+       "by 平13国交告第1113号 第2 (3) 式 (qa = 30 + 0.6 Nsw, Nsw the mean over the 2 m under the base, a "
+       "reading over 150 counts as 150), the formula and the rows used, and the layers that sank, each with applies / why by the notice's ただし書 (within 2 m under the base at 1 kN or less, over 2 m to 5 m at "
+       "500 N or less; an unknown load or base depth applies): a 沈下の検討 is then asked, 未判定 until set_foundation_ground "
+       "settlement_review {text, source} records it. below: what the table does not reach of the 5 m. The qa stands in where the person "
+       "gave no allowable_kn_m2 and the ground is not improved (foundation_ground_table says so). Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::swsStudyJson(doc::foundationGroundOf(m.document()))); }},
       {"set_site_drainage",
@@ -6775,8 +6776,11 @@ const std::vector<CommandDef>& commands() {
        "(never in the law's text: from the timber's standard or the design standard the person uses); without it the "
        "たわみ is not worked out. Lane wood1: a machine grade row (machine/<species>/E50..E150) brings its E from the 製材 "
        "JAS (the range's lower limit, source in the table: e_low, e_source), a 集成材 row (glulam/sym|me|asym/E120-F330, "
-       "glulam/same/E120: 集成材のJAS 表15・表23, e_mean and e_low, the lower limit is used) brings E but no Fb / Fs "
-       "(告示第1024号 第三 was not read: strength_read false): give fb / fs / source next to the row. Your own e with "
+       "glulam/same/E120-F375) brings Fb of 告示第1024号 第三 (lane wood2; the check multiplies it by the JAS size factor of the "
+       "beam's depth) and E (e_low); its Fs is by the laminae's species: give lamina (an id of beam_timber's laminae, e.g. sugi, "
+       "hinoki, spruce) and edge_joint_unrated true when 幅はぎ未評価ラミナ are in the shear plane (x 0.6). An LVL row "
+       "(lvl/a/120E-450FHV, Fb of 平使い: the lower) needs fs with source (its shear table was not read). Your own fb / fs / source "
+       "beside such a row win. Your own e with "
        "e_source wins over the grade's. 目視等級・無等級 rows have no E: left 未評価. Only what the person said: never guess a species, "
        "a grade or a value from a name. The "
        "whole setting is replaced ({} takes all away). One undo step.",
@@ -6793,6 +6797,8 @@ const std::vector<CommandDef>& commands() {
            c.source = j.value("source", std::string());
            if (j.contains("e") && !j.at("e").is_null()) c.e = number(j, "e");
            c.eSource = j.value("e_source", std::string());
+           c.lamina = j.value("lamina", std::string());  // lane wood2
+           c.edgeJointUnrated = j.value("edge_joint_unrated", false);
            choices.emplace_back(role, c);
          }
          const auto checked = doc::beamTimberText(choices);
@@ -6803,7 +6809,8 @@ const std::vector<CommandDef>& commands() {
       {"beam_timber",
        "docs/lanes/beamcheck.md: the beams' timber as it stands: every role (default, 胴差, 床梁, …) with whether the model "
        "has such beams, what it takes now (from: given | default | none), its Fb / Fs / E and how it reads; the table "
-       "(告示第1452号 第一号・第二号・第五号: id, kind, species, grade, fb, fs) and where it is read from. Read only.",
+       "(告示第1452号 第一号・第二号・第五号, and 告示第1024号 第三 for 集成材・LVL: id, kind, species, grade, fc, ft, fb, fs, source), the laminae "
+       "(id, species, fs) for a 集成材's Fs, and where it is read from. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::beamTimberReport(m.document())); }},
       {"frame_joints",
@@ -8073,7 +8080,7 @@ const std::vector<CommandDef>& commands() {
        "vertical:{bar,pitch,hook} (立上りの縦の補強筋), web:{bar,count}, slab:{bar,pitch,both_ways,layers 1|2,hook} (mat), "
        "footing:{bar,pitch}, footing_edge:{bar} (strip, 第4項三号), vent:{bar} (換気口の周辺), grade (SD295), concrete_fc, slump, "
        "cover_stem, cover_base (mm), lap, anchorage (×径), source}. A bar is \"D13\" (異形鉄筋) or \"φ9\" (丸鋼). Compared with "
-       "告示1347号 第一 第3項五号・第4項三号 in foundation_ground_table and stage 8; 令73・74・79 for reference only. Never guess bars: "
+       "告示1347号 第一 第3項五号〜八号・第4項三号 in foundation_ground_table and stage 8; 令73・74・79 for reference only. Never guess bars: "
        "use the drawings' or the person's values. "
        "docs/lanes/pile1.md: piles (基礎ぐい, 小口径鋼管杭) under any type: piles:{spec:{kind:steel_pipe, method, install "
        "(rotary|driven|pressed|vibrated|bored|other), approval (minister|certified|technical|none), approval_no, approval_by, pipe_d, "

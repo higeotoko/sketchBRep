@@ -302,7 +302,15 @@ struct SwsStudyJ {
   std::string formula, text;
   json rowsUsed = json::array(), sinkLayers = json::array();
   std::string settlementStatus = "none", settlementText;
+  std::size_t sinkApplies = 0;
+  std::string below;  // lane wood2: what the table does not reach of the 5 m
 };
+// Lane wood2 (docs/lanes/wood2.md): 告示1113号 第2 as read on 2026-12-22 in 国土交通省 関東地方整備局's two copies of its text (最終改正 平成19年告示
+// 第1232号), with 令和6年告示第1005号 第八条 (スウェーデン式サウンディング → スクリューウエイト貫入試験).
+constexpr const char* kSwsNotice =
+    "平成13年国土交通省告示第1113号 第2（本文：国土交通省 関東地方整備局の資料 https://www.ktr.mlit.go.jp/ktr_content/content/000710706.pdf 28〜30頁・"
+    "https://www.ktr.mlit.go.jp/ktr_content/content/000707901.pdf 9〜10頁、試験の名前は令和6年告示第1005号 第八条で改正 "
+    "https://www.mlit.go.jp/jutakukentiku/build/content/001754982.pdf 19頁。2026-12-22 確認）";
 SwsStudyJ swsStudyCore(const FoundationGround& g) {
   SwsStudyJ s;
   const json j = json::parse(g.sws.empty() ? "{}" : g.sws, nullptr, false);
@@ -317,7 +325,35 @@ SwsStudyJ swsStudyCore(const FoundationGround& g) {
     if (r.value("sinks", false) || (noTurn && r.contains("wsw_kn")))
       s.sinkLayers.push_back({{"depth_mm", r.at("depth_mm")}, {"wsw_kn", r.contains("wsw_kn") ? r.at("wsw_kn") : json()}});
   }
-  if (!s.sinkLayers.empty()) {
+  // ただし書: 基礎の底部から下方 2 m 以内に荷重 1 kN 以下で自沈する層、2 m を超え 5 m 以内に 500 N 以下で自沈する層. A layer whose load, or the base's
+  // depth, is not known is not passed over.
+  for (auto& l : s.sinkLayers) {
+    const double d = l.at("depth_mm").get<double>();
+    bool applies = true;
+    std::string why;
+    if (!j.contains("base_depth_mm")) why = "基礎の底の深さが未入力";
+    else {
+      const double base = j.at("base_depth_mm").get<double>();
+      const bool near = d > base + 1e-6 && d - step < base + 2000 - 1e-6, far = d > base + 2000 + 1e-6 && d - step < base + 5000 - 1e-6;
+      const bool load = l.at("wsw_kn").is_number();
+      const double w = load ? l.at("wsw_kn").get<double>() : 0;
+      if (!near && !far) applies = false, why = d <= base + 1e-6 ? "基礎の底より上" : "基礎の底から 5 m を超える";
+      else if (!load) why = "自沈した荷重が読めない";
+      else if (near && w <= 1.0 + 1e-9) why = "基礎の底から 2 m 以内で 1 kN 以下";
+      else if (far && w <= 0.5 + 1e-9) why = "基礎の底から 2 m を超え 5 m 以内で 500 N 以下";
+      else applies = false, why = near ? "2 m 以内で 1 kN を超える" : "2 m を超え 5 m 以内で 500 N を超える";
+    }
+    l["applies"] = applies;
+    l["why"] = why;
+    s.sinkApplies += applies;
+  }
+  if (j.contains("base_depth_mm") && !rows.empty()) {
+    double end = 0;
+    for (const auto& r : rows) end = std::max(end, r.at("depth_mm").get<double>());
+    const double need = j.at("base_depth_mm").get<double>() + 5000;
+    if (end < need - 1e-6) s.below = "表は GL−" + number(end / 1000) + " m までで、基礎の底から 5 m（GL−" + number(need / 1000) + " m）までの自沈は読めません（貫入が止まった深さかを報告書で確かめます）";
+  }
+  if (s.sinkApplies > 0) {
     const json review = json::parse(g.settlementReview.empty() ? "{}" : g.settlementReview, nullptr, false);
     const bool recorded = review.is_object() && !review.value("text", std::string()).empty() && !review.value("source", std::string()).empty();
     s.settlementStatus = recorded ? "recorded" : "needed";
@@ -335,7 +371,7 @@ SwsStudyJ swsStudyCore(const FoundationGround& g) {
     double nsw = 0;
     if (r.contains("nsw")) nsw = r.at("nsw").get<double>();
     else if (r.contains("half_turns")) nsw = r.at("half_turns").get<double>() * 1000.0 / step;
-    else continue;  // a layer that only sank: no half turn read
+    else if (!r.value("sinks", false)) continue;  // (a layer that only sank turned 0 times)
     const double overlap = std::max(0.0, std::min(d, bottom) - std::max(d - step, top));
     if (overlap <= 0) continue;
     const double counted = std::min(nsw, 150.0);
@@ -369,7 +405,7 @@ SwsStudy swsStudyOf(const FoundationGround& g) {
   SwsStudy s;
   s.status = c.status, s.nswMean = c.nswMean, s.qa = c.qa, s.formula = c.formula, s.text = c.text;
   s.rowsUsed = c.rowsUsed.dump(), s.sinkLayers = c.sinkLayers.dump();
-  s.rowsUsedCount = c.rowsUsed.size(), s.sinkCount = c.sinkLayers.size();
+  s.rowsUsedCount = c.rowsUsed.size(), s.sinkCount = c.sinkLayers.size(), s.sinkApplies = c.sinkApplies;
   s.settlementStatus = c.settlementStatus, s.settlementText = c.settlementText;
   return s;
 }
@@ -378,8 +414,9 @@ std::string swsStudyJson(const FoundationGround& g) {
   json out = {{"status", s.status}, {"formula", s.formula}, {"text", s.text}, {"rows_used", s.rowsUsed}, {"sink_layers", s.sinkLayers},
               {"settlement", {{"status", s.settlementStatus}, {"text", s.settlementText}}},
               {"qa_kn_m2", s.qa ? json(*s.qa) : json()}, {"nsw_mean", s.nswMean ? json(*s.nswMean) : json()},
-              {"basis", "平成13年国土交通省告示第1113号 第2 (3) 式を、国土交通省の申請・審査マニュアル（2024年11月 第3版）p.115 の引用と照合した。"
-                        "告示の本文そのものは読めていない（二次資料・未照合）。自沈層の荷重・深さの条件値は本文を読めていないので判定に使わず、自沈した層をすべて挙げる"}};
+              {"below", s.below.empty() ? json() : json(s.below)},
+              {"basis", std::string(kSwsNotice) + "。(3)項の式 qa＝30＋0.6Nsw。ただし書：基礎の底部から下方 2 m 以内に 1 kN 以下で自沈する層、又は 2 m を超え 5 m 以内に "
+                        "500 N 以下で自沈する層がある時は、建築物の自重による沈下その他の地盤の変形等を考慮し、有害な損傷・変形・沈下が生じないことを確かめる"}};
   const json j = json::parse(g.sws.empty() ? "{}" : g.sws, nullptr, false);
   if (j.is_object()) {
     if (j.contains("base_depth_mm")) out["base_depth_mm"] = j.at("base_depth_mm");
@@ -424,11 +461,15 @@ FoundationGround foundationGroundOf(const Document& document) {
 FoundationGroundStudy foundationGroundStudy(const Document& document) {
   FoundationGroundStudy study;
   study.ground = foundationGroundOf(document);
-  // Lane ground1: qa from a SWS table is shown for reference only. The formula is the 審査マニュアル's quote of 告示1113号 第2;
-  // the notice's own text was not read (二次資料・未照合), so it never becomes the qa the checks use by itself (docs/406
-  // その 16). The person enters qa (the report's value, or this one once checked against the notice).
+  // Lane ground1・wood2: qa from a SWS table, by 告示1113号 第2 (3) 式 (its own text read: docs/lanes/wood2.md). It stands in only
+  // where the person gave none and the ground is not improved, and says where it is from; it is never written into the input.
   const SwsStudyJ sws = swsStudyCore(study.ground);
   std::optional<double> givenQa = study.ground.allowableKNm2;
+  const bool improved = !study.ground.improvementDetail.empty() || (!study.ground.improvement.empty() && study.ground.improvement != "なし");
+  if (!givenQa && sws.status == "ok" && !improved) {
+    study.ground.allowableKNm2 = std::round(*sws.qa * 100) / 100;
+    study.ground.basis = "SWS の表から計算：告示1113号 第2(3)項の式" + (study.ground.basis.empty() ? std::string() : "。" + study.ground.basis);
+  }
   const FoundationGround& g = study.ground;
   auto& rows = study.rows;
   const auto given = [](const std::string& s) { return s.empty() ? std::string("未入力") : s; };
@@ -447,27 +488,27 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
                     g.improvement.empty() && detail.empty() ? "未入力" : ""});
   }
   if (sws.status != "none") {
-    // Lane ground1: qa from the table, as 平13国交告1113号 第2 (3) 式 reads in the 審査マニュアル p.115; the layers that sank.
-    std::string result = sws.status == "ok" ? "参考（計算値）" : "未判定";
+    // Lane ground1・wood2: qa from the table by 平13国交告1113号 第2 (3) 式; the layers that sank by its ただし書.
+    std::string result = sws.status == "ok" ? "計算値" : "未判定";
     std::string value = sws.text;
     if (sws.status == "ok" && givenQa && std::abs(*givenQa - *sws.qa) > 0.05) {
       result = "要確認";
       value += "。入力の長期許容応力度 " + number(*givenQa) + " kN/m² と違います";
     }
-    const bool improved = !g.improvementDetail.empty() || (!g.improvement.empty() && g.improvement != "なし");
     if (improved) value += "（改良した地盤では、改良後の値を設計書から入れます）";
-    else if (sws.status == "ok" && !givenQa) value += "。長期許容応力度には使っていません（式は審査マニュアルの引用で、告示の本文は未照合。報告書の値か、確かめたこの値を入れます）";
-    rows.push_back({"地盤", "SWS 試験からの qa", value, "告示1113号 第2(3)式（審査マニュアル p.115 の引用。告示本文は二次資料・未照合）", result});
+    else if (sws.status == "ok" && !givenQa) value += "。入力が無いので長期許容応力度に使っています";
+    rows.push_back({"地盤", "SWS 試験からの qa", value, "告示1113号 第2(3)項：qa＝30＋0.6Nsw", result});
     if (!sws.sinkLayers.empty()) {
       std::string list;
       for (const auto& l : sws.sinkLayers)
         list += std::string(list.empty() ? "" : "、") + "GL−" + number(l.at("depth_mm").get<double>() / 1000) + " m" +
-                (l.at("wsw_kn").is_number() ? "（Wsw " + number(l.at("wsw_kn").get<double>()) + " kN で自沈）" : std::string("（自沈）"));
-      rows.push_back({"地盤", "自沈層", list, "審査マニュアル p.115：自沈する層があれば沈下の検討が要る。告示の荷重・深さの条件値は未読のため、自沈した層をすべて挙げる",
-                      "要確認"});
-      rows.push_back({"地盤", "沈下の検討", sws.settlementStatus == "recorded" ? "記録：" + sws.settlementText : std::string("記録なし（沈下その他の地盤の変形を考慮した検討を、人が記録します）"),
+                (l.at("wsw_kn").is_number() ? "（" + number(l.at("wsw_kn").get<double>()) + " kN。" : std::string("（")) + l.at("why").get<std::string>() + "）";
+      rows.push_back({"地盤", "自沈層", list, "告示1113号 第2 ただし書：底から 2 m 以内 1 kN 以下、2 m 超 5 m 以内 500 N 以下",
+                      sws.sinkApplies > 0 ? "要確認" : "該当なし"});
+      if (sws.sinkApplies > 0) rows.push_back({"地盤", "沈下の検討", sws.settlementStatus == "recorded" ? "記録：" + sws.settlementText : std::string("記録なし（沈下その他の地盤の変形を考慮した検討を、人が記録します）"),
                       "内容は判定しません", sws.settlementStatus == "recorded" ? "記録済み" : "未判定"});
     }
+    if (!sws.below.empty()) rows.push_back({"地盤", "自沈層（表の下）", sws.below, "告示1113号 第2 ただし書：底から 5 m 以内", "要確認"});
   }
   rows.push_back({"地盤", "凍結深度", g.frostDepthMm ? mm(*g.frostDepthMm) : std::string("未入力"), "",
                   g.frostDepthMm ? "" : "未入力"});
@@ -616,7 +657,7 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
       }
       rows.push_back({part, "底盤の幅", mm(width), rule, result});
     }
-    // Lane rebarloft: the rebar as given against 第3項五号・第4項三号 (FoundationRebar.cpp), and the 人通口.
+    // Lane rebarloft: the rebar as given against 第3項五号〜八号・第4項三号 (FoundationRebar.cpp), and the 人通口.
     {
       json all = in;  // lane bugfix1 (review 1): with the added 人通口 (the plan's record, not its inputs)
       if (const json passages = foundationPassageRows(manifest); !passages.empty()) all["passages"] = passages;

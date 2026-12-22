@@ -30,15 +30,16 @@ std::string fmt(double v) {
 std::string mm(double v) { return fmt(v) + " mm"; }
 
 // The words of the notice and of the order, as read (rebar-loft-source.md §1.1・§1.2, 2026-12-05).
-constexpr const char* kTop = "第3項五号イ：径12 mm 以上の異形鉄筋、立上りの上端に 1 本以上";
-constexpr const char* kBottom = "第3項五号イ：径12 mm 以上の異形鉄筋、下部の底盤に 1 本以上";
-constexpr const char* kVertical = "第3項五号ロ：径9 mm 以上を 30 cm 以下の間隔で縦に";
-constexpr const char* kSlab = "第3項五号ハ：径9 mm 以上を縦横に 30 cm 以下の間隔で";
+constexpr const char* kTop = "第3項五号：径12 mm 以上の異形鉄筋、立上りの上端に 1 本以上";
+constexpr const char* kBottom = "第3項五号：径12 mm 以上の異形鉄筋、下部の底盤に 1 本以上";
+constexpr const char* kVertical = "第3項六号：径9 mm 以上を 30 cm 以下の間隔で縦に";
+constexpr const char* kSlab = "第3項七号：径9 mm 以上を縦横に 30 cm 以下の間隔で";
 constexpr const char* kFooting = "第4項三号：幅 24 cm 超の時、径9 mm 以上 @30 cm 以下、両端の径9 mm 以上と緊結";
-constexpr const char* kVent = "第3項五号ニ：換気口の周辺に径9 mm 以上の補強筋";
+constexpr const char* kVent = "第3項八号：換気口の周辺に径9 mm 以上の補強筋";
 constexpr const char* kNoticeSource =
     "平成12年建設省告示第1347号 第一（令和7年国土交通省告示第215号による改正後。https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006441.pdf 、"
-    "https://www.mlit.go.jp/jutakukentiku/build/content/001879919.pdf 、2026-12-05 確認。2017〜令和7年の間の改正の告示は本文を読んでいない）";
+    "https://www.mlit.go.jp/jutakukentiku/build/content/001879919.pdf 、2026-12-05 確認。"
+    "令和6年国土交通省告示第1005号 第四条（令和7年4月1日施行）で旧五号イ〜ニが五号〜八号になった：https://www.mlit.go.jp/jutakukentiku/build/content/001754982.pdf 5〜7頁、2026-12-22 確認）";
 constexpr const char* kOrderSource =
     "建築基準法施行令（e-Gov 325CO0000000338、2026-11-01 施行の版、2026-12-05 確認）。第3章第6節（令73・74・79）が木造の家の基礎に"
     "審査の項目として掛かるかは令第71条の本文では決めきれないため、参考として並べます";
@@ -304,10 +305,10 @@ void addFoundationRebarRows(const Document& document, const json& in, const std:
   const json r = in.value("rebar", json());
   if (!r.is_object() || r.empty()) {
     rows.push_back({part, "配筋", "モデルに配筋の入力がありません",
-                    mat ? std::string("第3項五号イ・ロ・ハ（・ニ）") : std::string("第4項一号（第3項五号イ・ロ・ニ）・三号"), "未入力"});
+                    mat ? std::string("第3項五号・六号・七号（・八号）") : std::string("第4項一号（第3項五号・六号・八号）・三号"), "未入力"});
   } else {
     const std::string grade = r.value("grade", std::string());
-    // 五号イ: deformed, 12 mm or more, one or more, at the top and in the base under the stem.
+    // 五号: deformed, 12 mm or more, one or more, at the top and in the base under the stem.
     for (const auto& [key, item, rule] : {std::tuple{"top", "立上りの主筋（上端）", kTop}, std::tuple{"bottom", "立上りの主筋（下部の底盤）", kBottom}}) {
       if (!r.contains(key)) {
         rows.push_back({part, item, "未入力", rule, "未入力"});
@@ -352,7 +353,7 @@ void addFoundationRebarRows(const Document& document, const json& in, const std:
         rows.push_back({part, "底盤の補強筋", value, kFooting, result});
       }
     }
-    // 五号ニ: the vents of the stems (令22条), from the structural specification's underfloor ventilation.
+    // 八号: the vents of the stems (令22条), from the structural specification's underfloor ventilation.
     const std::string vent = structuralSpecsOf(document).underfloorVent;
     if (r.contains("vent")) {
       const auto b = barOf(r.at("vent"));
@@ -413,7 +414,7 @@ void addFoundationRebarRows(const Document& document, const json& in, const std:
     }
     rows.push_back({part, "配筋のまとめ", summaryOf(r, mat), "仕様表・構造詳細図（基礎）に書く行", ""});
   }
-  // 人通口: the notice has no rule (告示1347号 第一: 第3項五号ニ asks bars of 9 mm or more round a 換気口 only); the
+  // 人通口: the notice has no rule (告示1347号 第一: 第3項八号 asks bars of 9 mm or more round a 換気口 only); the
   // reinforcement as given, and (lane ownerans1) the one the added passages carry (the given one's, else the default).
   const json passages = in.value("passages", json::array());
   if (!passages.empty()) {

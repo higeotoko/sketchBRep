@@ -141,6 +141,40 @@ class BeamCheckGui : public QObject {
              qPrintable(details->text()));
     QVERIFY(m.undo());
     QCOMPARE(m.document().settings().beamTimber, std::string("{}"));
+
+    // Lane wood2 (docs/lanes/wood2.md): a 集成材 grade and its laminae's species (the last column), kept when opened again.
+    item = row();
+    QVERIFY(item);
+    checks->setCurrentItem(item);
+    bool offered = false, kept = false;
+    whenDialog(QStringLiteral("structureInputsDialog"), [&](QDialog* dialog) {
+      auto* table = dialog->findChild<QTableWidget*>(QStringLiteral("beamTimberTable"));
+      auto* choice = qobject_cast<QComboBox*>(table->cellWidget(0, 1));
+      auto* lamina = qobject_cast<QComboBox*>(table->cellWidget(0, 7));
+      offered = lamina && lamina->findData(QStringLiteral("sugi|unrated")) > 0 && choice->findData(QStringLiteral("glulam/same/E120-F375")) > 0 &&
+                choice->findData(QStringLiteral("glulam/same/E120")) < 0;  // names no number of laminae: not offered anew
+      choice->setCurrentIndex(choice->findData(QStringLiteral("glulam/sym/E120-F330")));
+      if (lamina) lamina->setCurrentIndex(lamina->findData(QStringLiteral("spruce")));
+      dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+      if (dialog->isVisible()) dialog->reject();
+    });
+    edit->click();
+    QVERIFY(offered);
+    const json glulam = json::parse(m.document().settings().beamTimber);
+    QCOMPARE(glulam.at("roles").at("default").at("lamina").get<std::string>(), std::string("spruce"));
+    item = row();
+    QVERIFY(item);
+    checks->setCurrentItem(item);
+    QVERIFY2(details->text().contains(QStringLiteral("寸法調整係数")) && details->text().contains(QStringLiteral("E120-F330")), qPrintable(details->text()));
+    whenDialog(QStringLiteral("structureInputsDialog"), [&](QDialog* dialog) {
+      auto* table = dialog->findChild<QTableWidget*>(QStringLiteral("beamTimberTable"));
+      kept = qobject_cast<QComboBox*>(table->cellWidget(0, 1))->currentData().toString() == QStringLiteral("glulam/sym/E120-F330") &&
+             qobject_cast<QComboBox*>(table->cellWidget(0, 7))->currentData().toString() == QStringLiteral("spruce");
+      dialog->reject();
+    });
+    QVERIFY(edit->isEnabled());
+    edit->click();
+    QVERIFY(kept);
   }
 };
 
