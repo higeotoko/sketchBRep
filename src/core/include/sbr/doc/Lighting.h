@@ -175,6 +175,7 @@ struct ElectricalPlan {
   std::vector<draw::Item> items;
   std::vector<gp_Pnt2d> points;
   std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> blanks;  // the words' boxes, where the plan's lines stop
+  std::vector<std::pair<std::string, std::vector<gp_Pnt2d>>> rooms;  // the rooms' names and outlines on the plan
   std::set<std::string> symbols;  // for the legend: "light:<order>.<variant>|words"
   std::vector<std::string> notes;
 };

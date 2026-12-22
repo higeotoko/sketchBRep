@@ -294,7 +294,7 @@ TEST_F(Lighting, TheSheetHasTheDevicesOverALightPlanWithALegendOfOnlyThem) {
   EXPECT_EQ(w.count("イ"), 2u);        // by the light and by its switch
   EXPECT_EQ(w.count("H=1100"), 1u);    // only the outlet unlike the legend's
   EXPECT_TRUE(says(*e, "コンセント　2 口　H=250"));
-  EXPECT_TRUE(says(*e, "JIS C 0303 の図記号ではない"));
+  EXPECT_TRUE(says(*e, "公共建築設備工事標準図（電気設備工事編）令和7年版の図示記号"));
   EXPECT_FALSE(says(*e, "ダウンライト"));  // not used, not in the legend
   EXPECT_FALSE(says(*e, "室外機"));
   EXPECT_FALSE(says(*e, "24 時間換気"));
