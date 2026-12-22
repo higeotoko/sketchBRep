@@ -109,7 +109,7 @@ TEST_F(SheetNotes, PlanNotesForStairsAndTheRoomWithFire) {
   EXPECT_TRUE(has(notes, "有効幅 800 mm")) << testing::PrintToString(notes);
   EXPECT_TRUE(has(notes, "蹴上"));
   EXPECT_TRUE(has(notes, "火気使用室（台所）")) << testing::PrintToString(notes);
-  EXPECT_TRUE(has(notes, "30 × 8.00")) << testing::PrintToString(notes);  // V = 30 × 0.93 × 8.6
+  EXPECT_TRUE(has(notes, "30 × 7.998")) << testing::PrintToString(notes);  // V = 30 × 0.93 × 8.6
   EXPECT_TRUE(has(notes, "内装制限（令第128条の5第6項）")) << testing::PrintToString(notes);
   // Not on the upper floor.
   EXPECT_FALSE(has(sbr::doc::planSheetNotes(modeler.document(), 3000.0), "火気使用室"));

@@ -2504,7 +2504,7 @@ draw::Table equipmentTable(const Document& document) {
       else if (!k->habitable) others += (others.empty() ? "" : "・") + r.name;
     }
     if (!others.empty()) spec.push_back("　非居室（室の種類から）：" + others);
-    if (unknown > 0) spec.push_back("　室の種類が決まっていない室 " + std::to_string(unknown));
+    if (unknown > 0) spec.push_back("　室の種類が決まらない室 " + std::to_string(unknown));
   }
   if (has("hot_water")) {
     if (region == 0) {

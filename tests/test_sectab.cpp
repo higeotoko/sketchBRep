@@ -150,6 +150,12 @@ TEST_F(SecTab, SplitTablesKeepTheRowNamesOnEveryPage) {
   t.keyColumns = 2;
   const std::string wide(300, 'x');
   for (int i = 0; i < 4; ++i) t.rows.push_back({"基礎の構造方法・寸法・材料", "立上りの厚さ " + std::to_string(i), wide, "参考値内", wide});
+  // Lane readfix: two long cells a row are broken into lines and the rows kept whole; the columns are split only when there
+  // are too many of them to be read so.
+  for (int c = 0; c < 12; ++c) {
+    t.headers.push_back("項目 " + std::to_string(c));
+    for (auto& row : t.rows) row.push_back(wide);
+  }
   draw::SheetSpec spec;
   spec.paper = "A3";
   const auto pages = draw::fitTable(t, spec);
