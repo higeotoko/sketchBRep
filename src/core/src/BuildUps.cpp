@@ -1,0 +1,180 @@
+// The parts' build-ups and their symbols (BuildUps.h).
+#include "sbr/doc/BuildUps.h"
+
+#include <algorithm>
+#include <cmath>
+#include <set>
+#include <tuple>
+
+#include <Bnd_Box.hxx>
+
+#include "sbr/doc/Document.h"
+#include "sbr/doc/Modeler.h"
+#include "sbr/doc/Schedules.h"
+#include "sbr/doc/SectionDetails.h"
+
+namespace sbr::doc {
+namespace {
+std::string kindOf(const Object& o) {
+  const auto k = o.attributes.find("kind");
+  return k == o.attributes.end() ? std::string() : k->second;
+}
+std::string figure(double v) {
+  const long long tenths = std::llround(v * 10.0);
+  return std::to_string(tenths / 10) + (tenths % 10 ? "." + std::to_string(std::llabs(tenths % 10)) : std::string());
+}
+void once(std::vector<std::string>& list, const std::string& word) {
+  if (!word.empty() && std::find(list.begin(), list.end(), word) == list.end()) list.push_back(word);
+}
+// The floor level's name at or under a height (「1FL」).
+std::string storeyAt(const Document& document, double z) {
+  std::string name;
+  double best = -1e300;
+  for (const FloorLevel& l : document.settings().levels)
+    if (isFloorLevelName(l.name) && l.elevation <= z + 600.0 && l.elevation > best) best = l.elevation, name = levelLabel(document, l.name);
+  return name;
+}
+// The closed rooms, from the lowest storey, in the order the plans take them.
+std::vector<RoomInfo> roomsUpwards(const Document& document) {
+  std::vector<RoomInfo> rooms = Modeler::roomsIn(document);
+  std::stable_sort(rooms.begin(), rooms.end(),
+                   [](const RoomInfo& a, const RoomInfo& b) { return std::llround(a.at.Z() / 1000.0) < std::llround(b.at.Z() / 1000.0); });
+  return rooms;
+}
+std::string joined(const std::vector<std::string>& list) {
+  std::string out;
+  for (const std::string& s : list) out += (out.empty() ? "" : "・") + s;
+  return out;
+}
+}  // namespace
+
+std::map<ObjectId, std::string> ceilingCodes(const Document& document) {
+  std::map<ObjectId, std::string> out;
+  std::vector<std::tuple<std::string, std::string, std::string>> kinds;
+  for (const RoomInfo& room : roomsUpwards(document)) {
+    const Object* marker = document.find(room.id);
+    if (!marker) continue;
+    const RoomFinish f = roomFinishOf(*marker);
+    if (f.ceiling.empty() || f.noCeiling) continue;
+    const auto key = std::make_tuple(f.ceiling, f.ceilingBase, f.cornice);
+    auto it = std::find(kinds.begin(), kinds.end(), key);
+    if (it == kinds.end()) it = kinds.insert(kinds.end(), key);
+    out[room.id] = "C" + std::to_string(it - kinds.begin() + 1);
+  }
+  return out;
+}
+
+BuildUps buildUps(const Document& document) {
+  BuildUps out;
+  // One build-up, one symbol: a build-up any outer wall has is an outer wall's wherever it is (the wall between a room and the
+  // one-storey roof beside it, a curved one), so the rest of the same walls are never listed again as inner ones.
+  const auto keyOf = [](const Object& o, const Modeler::LayerUsage& usage) {
+    std::string key = usage.setName + "|" + Modeler::insulationText(o);
+    for (const auto& l : usage.layers) key += "|" + l.name + " " + figure(l.thickness);
+    return key;
+  };
+  std::set<std::string> outer;
+  for (const KanabakariCut& c : kanabakariCandidates(document))
+    if (const Object* o = document.find(c.wall))
+      if (const auto usage = Modeler::layerUsage(document, *o)) outer.insert(keyOf(*o, *usage));
+
+  struct Part {
+    const char* kind;
+    const char* letters;
+    const char* words;
+    int outside;  // a wall: 1 the outer ones, 0 the others; -1: no matter
+  };
+  static const Part parts[] = {{"roof", "R", "屋根", -1}, {"wall", "W", "外壁", 1}, {"wall", "W", "内壁", 0}, {"slab", "FS", "床の構造", -1}};
+  std::map<std::string, int> count;
+  for (const Part& part : parts) {
+    std::map<std::string, std::size_t> known;  // the build-up -> its place in the list
+    for (const Object& o : document.objects()) {
+      if (kindOf(o) != part.kind || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+      const Bnd_Box box = document.worldBounds(o);
+      if (box.IsVoid()) continue;
+      double x0, y0, z0, x1, y1, z1;
+      box.Get(x0, y0, z0, x1, y1, z1);
+      const std::string place = part.kind == std::string("roof") ? std::string() : storeyAt(document, part.kind == std::string("slab") ? z1 : z0);
+      const auto usage = Modeler::layerUsage(document, o);
+      const bool given = usage && !usage->layers.empty();
+      if (part.outside >= 0 && (given && outer.count(keyOf(o, *usage)) > 0) != (part.outside == 1)) continue;
+      if (!given) {
+        if (part.kind != std::string("slab")) once(out.bare, (part.outside >= 0 ? std::string("壁") : std::string(part.words)) + (place.empty() ? "" : "（" + place + "）"));
+        continue;
+      }
+      BuildUp b;
+      b.part = part.words;
+      b.name = usage->setName;
+      b.insulation = Modeler::insulationText(o);
+      for (const auto& l : usage->layers) {
+        b.layers += (b.layers.empty() ? "" : "＋") + l.name + (l.thickness > 0 ? " " + figure(l.thickness) : std::string());
+        b.thickness += l.thickness;
+      }
+      const std::string key = keyOf(o, *usage);
+      auto it = known.find(key);
+      if (it == known.end()) {
+        b.code = part.letters + std::to_string(++count[part.letters]);
+        it = known.emplace(key, out.list.size()).first;
+        out.list.push_back(std::move(b));
+      }
+      once(out.list[it->second].places, place);
+      out.ofObject[o.id] = out.list[it->second].code;
+    }
+  }
+
+  // The rooms' floor finishes and ceilings.
+  const auto rooms = roomsUpwards(document);
+  std::map<std::string, std::size_t> floors, ceilings;
+  std::vector<BuildUp> ceilingRows;
+  out.ceilingOf = ceilingCodes(document);
+  const auto withBase = [](const std::string& finish, const std::string& base) { return finish + "＋下地 " + (base.empty() ? "未入力" : base); };
+  for (const RoomInfo& room : rooms) {
+    const Object* marker = document.find(room.id);
+    if (!marker) continue;
+    const RoomFinish f = roomFinishOf(*marker);
+    if (!f.floor.empty()) {
+      const std::string key = f.floor + "|" + f.floorBase;
+      auto it = floors.find(key);
+      if (it == floors.end()) {
+        BuildUp b;
+        b.code = "FF" + std::to_string(floors.size() + 1);
+        b.part = "床の仕上げ";
+        b.layers = withBase(f.floor, f.floorBase);
+        it = floors.emplace(key, out.list.size()).first;
+        out.list.push_back(std::move(b));
+      }
+      once(out.list[it->second].places, room.name);
+      out.floorOf[room.id] = out.list[it->second].code;
+    }
+    if (const auto code = out.ceilingOf.find(room.id); code != out.ceilingOf.end()) {
+      auto it = ceilings.find(code->second);
+      if (it == ceilings.end()) {
+        BuildUp b;
+        b.code = code->second;
+        b.part = "天井";
+        b.layers = withBase(f.ceiling, f.ceilingBase) + (f.cornice.empty() ? "" : "、廻り縁 " + f.cornice);
+        it = ceilings.emplace(code->second, ceilingRows.size()).first;
+        ceilingRows.push_back(std::move(b));
+      }
+      once(ceilingRows[it->second].places, room.name);
+    }
+  }
+  for (BuildUp& b : ceilingRows) out.list.push_back(std::move(b));
+  return out;
+}
+
+draw::Table buildUpTable(const Document& document) {
+  const BuildUps all = buildUps(document);
+  draw::Table t;
+  t.title = "部位の構成表";
+  t.headers = {"記号", "部位", "構成（屋根・壁は外から、床は上から。数字は厚さ mm）", "厚さの計 (mm)", "断熱", "使う所"};
+  for (const BuildUp& b : all.list)
+    t.rows.push_back({b.code, b.part, (b.name.empty() ? "" : "【" + b.name + "】") + b.layers, b.thickness > 0 ? figure(b.thickness) : "—",
+                      b.insulation.empty() ? "—" : b.insulation, b.places.empty() ? "—" : joined(b.places)});
+  if (t.rows.empty()) return t;
+  t.notes.push_back("矩計図・天井伏図は、この表の記号（R 屋根・W 壁・FS 床の構造・FF 床の仕上げ・C 天井）で部位を指します。"
+                    "基礎伏図の F1 などは基礎の断面の記号で、この表の記号ではありません。");
+  if (!all.bare.empty()) t.notes.push_back("構成が未入力で、記号の無い部位：" + joined(all.bare));
+  return t;
+}
+}  // namespace sbr::doc

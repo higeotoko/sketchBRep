@@ -25,6 +25,7 @@
 #include "sbr/ConstructionQuantity.h"  // lane drawlabels (D-20)
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/Roofing.h"  // docs/lanes/owner-small.md
+#include "sbr/doc/BuildUps.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"  // lane drawcheck (模擬審査 S-3)
 #include "sbr/doc/FoundationInsulation.h"  // lane energyfix
@@ -502,7 +503,8 @@ std::string layersKey(const Document& document, const Object& o) {
   return key;
 }
 
-KanabakariDrawing drawingOf(const Document& document, const Model& m, const KanabakariCut& cut, const std::string& name, double scale) {
+KanabakariDrawing drawingOf(const Document& document, const Model& m, const KanabakariCut& cut, const std::string& name, double scale,
+                            const BuildUps* symbols) {
   KanabakariDrawing out;
   out.name = name;
   out.cut = cut;
@@ -842,6 +844,8 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
   // Lane drawlabels (D-20): a part named with its insulation, 防湿 and 通気層 (its type's layers of those, outside first;
   // else its insulation as given; else 「未入力」), as the 矩計図 writes them by the part.
   const auto withLayers = [&](const Object& o, const std::string& part, bool envelope) {
+    if (symbols)
+      if (const auto code = symbols->ofObject.find(o.id); code != symbols->ofObject.end()) return code->second + " " + part;
     std::string keys;
     if (const auto usage = Modeler::layerUsage(document, o))
       for (const auto& l : usage->layers)
@@ -989,8 +993,12 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
         ceilingLine.points = {gp_Pnt2d(face, at(*it->ceiling)), gp_Pnt2d(across(wall.inner - kInside), at(*it->ceiling))};
         view.items.push_back(std::move(ceilingLine));
       }
-      callout(face + 600.0, *it->ceiling, "天井");
+      const auto code = symbols ? symbols->ceilingOf.find(it->room->id) : std::map<ObjectId, std::string>::const_iterator{};
+      callout(face + 600.0, *it->ceiling, symbols && code != symbols->ceilingOf.end() ? code->second + " 天井" : std::string("天井"));
     }
+    if (symbols)
+      if (const auto code = symbols->floorOf.find(it->room->id); code != symbols->floorOf.end())
+        callout(face + 700.0, it->floor, code->second + " 床");
   }
   if (const std::string type = foundationType(document); !type.empty()) {
     std::string note;
@@ -1147,7 +1155,8 @@ std::vector<KanabakariCut> kanabakariCandidates(const Document& document) {
   return out;
 }
 
-std::vector<KanabakariDrawing> kanabakariDrawings(const Document& document, const std::string& paper) {
+std::vector<KanabakariDrawing> kanabakariDrawings(const Document& document, const std::string& paper, bool symbols) {
+  const BuildUps codes = symbols ? buildUps(document) : BuildUps{};
   std::vector<KanabakariDrawing> out;
   const Model m = readModel(document);
   const auto cuts = cutsOf(document, m, detailDrawingsOf(document));
@@ -1158,15 +1167,22 @@ std::vector<KanabakariDrawing> kanabakariDrawings(const Document& document, cons
     // table do not fit the paper together, the table goes on a sheet of its own after it (the drawing stays 1:30).
     // The drawing that does not fit by itself either goes on the next larger paper that holds it (never made smaller,
     // as the framing plans), told in its notes.
-    KanabakariDrawing drawing = drawingOf(document, m, cuts[i], name, 30.0);
+    KanabakariDrawing drawing = drawingOf(document, m, cuts[i], name, 30.0, symbols ? &codes : nullptr);
+    if (symbols) {
+      drawing.table.rows.clear();
+      for (std::string& n : drawing.table.notes) drawing.view.calculationNotes.push_back(std::move(n));
+      drawing.table.notes.clear();
+      if (!codes.list.empty())
+        drawing.view.calculationNotes.push_back("R・W・FS・FF・C と数字は部位の構成の記号です。中身は「部位の構成表」を見ます。");
+    }
     if (paper != "auto") {
       draw::SheetSpec sheet;
       sheet.scale = 30.0;
       sheet.paper = paper;
-      const auto laid = draw::layoutSheetWithTables(drawing.view, {drawing.table}, sheet);
+      const auto laid = draw::layoutSheetWithTables(drawing.view, drawing.table.rows.empty() ? std::vector<draw::Table>{} : std::vector<draw::Table>{drawing.table}, sheet);
       drawing.tableApart = !laid || laid->overflows;
       if (drawing.tableApart) {
-        // the notes say how the drawing was cut and measured: they stay with the drawing
+        // (none with symbols) the notes say how the drawing was cut and measured: they stay with the drawing
         for (std::string& n : drawing.table.notes) drawing.view.calculationNotes.push_back(std::move(n));
         drawing.table.notes.clear();
         const auto alone = draw::layoutSheetWithTables(drawing.view, {}, sheet);

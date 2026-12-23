@@ -20,6 +20,7 @@
 #include <BRepTools.hxx>
 #include <BRepTools_WireExplorer.hxx>
 
+#include "sbr/doc/BuildUps.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/Lighting.h"
@@ -157,15 +158,11 @@ std::vector<Room> roomsOf(const Document& document, const Storey& storey) {
       break;
     }
   }
-  // The finishes' symbols, in the rooms' order: C1, C2 ... one for each finish with its board and its cornice.
-  std::vector<std::tuple<std::string, std::string, std::string>> kinds;
-  for (Room& r : out) {
-    if (r.finish.ceiling.empty() || r.finish.noCeiling) continue;
-    const auto key = std::make_tuple(r.finish.ceiling, r.finish.ceilingBase, r.finish.cornice);
-    auto it = std::find(kinds.begin(), kinds.end(), key);
-    if (it == kinds.end()) it = kinds.insert(kinds.end(), key);
-    r.code = "C" + std::to_string(it - kinds.begin() + 1);
-  }
+  // The finishes' symbols, one for each finish with its board and its cornice, through the building (BuildUps.h): C1 is the
+  // same ceiling on every storey's plan and in the 部位の構成表.
+  const auto codes = ceilingCodes(document);
+  for (Room& r : out)
+    if (const auto code = codes.find(r.info.id); code != codes.end()) r.code = code->second;
   return out;
 }
 

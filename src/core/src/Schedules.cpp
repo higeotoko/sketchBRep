@@ -119,6 +119,7 @@
 #include <mutex>                      // lane f6 (DrawingSetCache)
 #include "sbr/doc/SheetParts.h"       // lane hfinish
 #include "sbr/doc/CeilingPlan.h"  // lane ceiling1
+#include "sbr/doc/BuildUps.h"
 #include "sbr/doc/ConstructionSet.h"  // lane ceiling1
 #include "sbr/doc/SubmissionSet.h"    // lane submitset
 #include <type_traits>                // lane submitset
@@ -9159,6 +9160,7 @@ std::string planKeyOf(const DrawingSetCache::Entry& c, const Document& document,
   std::strftime(day, sizeof day, "%Y-%m-%d", &utc);
   // Lane perf4: the 軽微な変更説明書 is planned for the sets of purpose all and keep only (drawingSetMade): with one to plan,
   // the application set's plan is another one; with none the purposes share the plan.
+  if (given.purpose == kConstructionPurpose) planKey += "|construction";  // its 矩計図 and 部位の構成表 are its own
   if (given.purpose == "submit" && !permitChangeTable(document).rows.empty()) planKey += "|submit";
   return planKey + "|" + day;
 }
@@ -9722,9 +9724,17 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     }
     draw::prepareHiddenLines(document, early);
   }
+  if (spec.purpose == kConstructionPurpose && !enough())
+    if (draw::Table parts = buildUpTable(document); !parts.rows.empty()) planned.push_back({parts.title, std::nullopt, std::move(parts), {}});
   // A6-6 (docs/lanes/kanabakari.md): the 矩計図 after the elevations, at 1:30 or 1:50, its build-ups beside it.
   if (!enough())
-  for (auto& k : kanabakariDrawings(document, spec.paper)) {
+  for (auto& k : kanabakariDrawings(document, spec.paper, spec.purpose == kConstructionPurpose)) {
+    if (k.table.rows.empty()) {  // the construction set's: its build-ups are the 部位の構成表's
+      Planned alone{k.name, std::nullopt, std::nullopt, {}, std::move(k.view), k.scale};
+      alone.paper = k.paper;
+      planned.push_back(std::move(alone));
+      continue;
+    }
     if (!k.tableApart) {
       planned.push_back({k.name, std::nullopt, std::nullopt, {k.table}, std::move(k.view), k.scale});
       continue;

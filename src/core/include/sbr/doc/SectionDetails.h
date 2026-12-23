@@ -81,7 +81,9 @@ struct KanabakariDrawing {
 // the cut window's sill and head, the eaves' overhang, the roof's pitch, the rooms' names and the parts' names; beside
 // it the parts' layers (the walls', floors' and roof's types), insulation and the rooms' finishes. Every figure is the
 // model's; what the model does not have is 未入力 or left out, never assumed.
-std::vector<KanabakariDrawing> kanabakariDrawings(const Document& document, const std::string& paper = "A3");
+// `symbols` (the construction set): the parts are pointed at with the 部位の構成表's symbols (BuildUps.h) in place of a part of
+// their layers in words, and there is no table of its own (the 部位の構成表 has it once for the building).
+std::vector<KanabakariDrawing> kanabakariDrawings(const Document& document, const std::string& paper = "A3", bool symbols = false);
 
 // 展開図 (InteriorElevations.cpp). The rooms one can be asked for: the rooms with a marker that walls close.
 struct InteriorElevationRoom {

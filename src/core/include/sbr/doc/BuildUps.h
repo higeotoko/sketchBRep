@@ -1,0 +1,37 @@
+// The symbols of the parts' build-ups (部位の構成の記号) on the construction drawings: a roof R1…, an outer wall W1…, an
+// inner wall W…, a floor's structure FS1…, a floor's finish FF1… (not F1: the foundation's section mark) and a ceiling
+// C1…, one for each build-up of the whole building. The 部位の構成表 says once what each is made of; the 矩計図 and the
+// 天井伏図 point with the symbol alone. Everything is the model's: a part with no build-up given has no symbol.
+#pragma once
+#include <map>
+#include <string>
+#include <vector>
+
+#include "sbr/Types.h"
+#include "sbr/doc/Object.h"
+#include "sbr/draw/Drawing.h"
+
+namespace sbr::doc {
+class Document;
+
+struct BuildUp {
+  std::string code, part;     // "W1", 「外壁」
+  std::string name;           // the type's name, may be empty
+  std::string layers;         // 「窯業系サイディング 16＋通気胴縁（通気層） 18＋…」, outside or top first
+  double thickness = 0.0;     // the layers' sum; 0: not known
+  std::string insulation;
+  std::vector<std::string> places;  // the storeys or the rooms, each once
+};
+struct BuildUps {
+  std::vector<BuildUp> list;                 // roofs, outer walls, inner walls, floors, floor finishes, ceilings
+  std::map<ObjectId, std::string> ofObject;  // a roof, a wall, a slab -> its symbol
+  std::map<ObjectId, std::string> floorOf;   // a room (its marker) -> its floor finish's
+  std::map<ObjectId, std::string> ceilingOf; // a room -> its ceiling's
+  std::vector<std::string> bare;             // the parts there are with no build-up given: 「内壁（1FL）」
+};
+BuildUps buildUps(const Document& document);
+// The rooms' ceiling symbols alone (the 天井伏図's), numbered through the building from the lowest storey.
+std::map<ObjectId, std::string> ceilingCodes(const Document& document);
+// 部位の構成表; no rows without a build-up.
+draw::Table buildUpTable(const Document& document);
+}  // namespace sbr::doc

@@ -7,6 +7,7 @@
 #include <set>
 
 #include "sbr/api/CommandApi.h"
+#include "sbr/doc/BuildUps.h"
 #include "sbr/doc/DrawingSetCheck.h"
 #include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/Mep.h"
@@ -333,4 +334,38 @@ TEST_F(Ceiling, TheLegendsAirConditionerLiesDown) {
     if (i.kind != draw::Item::Kind::Text || i.text != "AC") continue;
     EXPECT_NEAR(std::abs(std::sin(i.angle)), 0.0, 1e-6);  // one on the plan, one in the legend: both level
   }
+}
+
+// The parts' symbols (BuildUps.h): one ceiling, one symbol through the building, on the plans, the 矩計図 and the table.
+TEST_F(Ceiling, TheBuildUpsHaveOneSymbolThroughTheBuilding) {
+  house();
+  ok("create_wall", {{"points", {{0, 0}, {7280, 0}, {7280, 3640}, {0, 3640}, {0, 0}}}, {"thickness", 120}, {"height", 2700}, {"base", 2900}});
+  const std::string up = ok("create_room", {{"at", {2000, 1800}}, {"base", 2900}, {"name", "洋室"}}).at("id");
+  doc::RoomFinish f;
+  f.floor = "フローリング";
+  f.ceiling = "木羽目板";
+  f.ceilingBase = "石こうボード 9.5";
+  f.ceilingHeight = 2400;
+  ASSERT_TRUE(m.setRoomFinish(up, f));
+  const auto codes = doc::ceilingCodes(m.document());
+  ASSERT_TRUE(codes.count(living) && codes.count(up));
+  EXPECT_EQ(codes.at(living), "C1");
+  EXPECT_EQ(codes.at(up), "C2");  // it was C1 again on the 2FL's plan
+  const auto table = doc::buildUpTable(m.document());
+  std::set<std::string> seen;
+  std::set<std::string> made;
+  for (const auto& row : table.rows) {
+    EXPECT_TRUE(seen.insert(row[0]).second) << row[0];
+    if (row[0][0] == 'W') EXPECT_TRUE(made.insert(row[2] + "|" + row[4]).second) << row[2];  // one build-up, one symbol
+  }
+  EXPECT_TRUE(seen.count("C1") && seen.count("C2") && seen.count("FF1"));
+  const auto work = set("construction");
+  ASSERT_TRUE(sheet(work, "部位の構成表"));
+  const draw::Sheet* section = sheet(work, "矩計図");
+  ASSERT_TRUE(section);
+  EXPECT_GE(count(*section, " 天井"), 1);
+  EXPECT_EQ(sheet(work, "矩計図　各部の構成・仕上げ"), nullptr);
+  // The other sets are as they were.
+  const auto all = set("all");
+  EXPECT_EQ(sheet(all, "部位の構成表"), nullptr);
 }
