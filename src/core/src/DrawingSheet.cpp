@@ -2427,6 +2427,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   };
   // The chains of each side (0 under, 1 left, 2 over, 3 right), innermost first.
   std::array<std::vector<std::vector<double>>, 4> chains;
+  std::array<bool, 4> openingTier{};  // lane plandetail: whether the innermost is the openings'
   if (tiers) {
     for (int side = 0; side < 4; ++side) {
       const int family = side % 2 == 0 ? 0 : 1;
@@ -2436,6 +2437,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       for (const double c : own[family])
         if (side < 2 || reachesFar(family, c)) axes.push_back(c);
       std::vector<double> edges;
+      std::vector<std::pair<double, double>> widths;  // lane plandetail: the openings' own spans on this side
       for (const View::WallOpening& o : view.outerOpenings) {
         // The way out of the wall: the opening's face may be the wall's inner one (its normal into the room). A point
         // 300 mm along it in a room's floor turns it round; with no rooms, it is turned away from the storey's middle.
@@ -2457,16 +2459,19 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
         if (side >= 2 && (axes.empty() || at < axes.front() - 1.0 || at > axes.back() + 1.0)) continue;
         edges.push_back(family == 0 ? o.a.X() : o.a.Y());
         edges.push_back(family == 0 ? o.b.X() : o.b.Y());
+        widths.push_back(std::minmax(edges[edges.size() - 2], edges.back()));
       }
       if (!edges.empty()) {
         std::vector<double> chain = edges;
         for (const double c : axes) {
+          // Lane plandetail: an opening's width is one size, not cut by a grid line over it.
+          if (detailTiers && std::any_of(widths.begin(), widths.end(), [&](const auto& w) { return c > w.first + 1.0 && c < w.second - 1.0; })) continue;
           const bool near = std::any_of(edges.begin(), edges.end(), [&](double e) { return std::abs(e - c) < 4.0 * s; });
           if (!near || c == axes.front() || c == axes.back()) chain.push_back(c);
         }
         std::sort(chain.begin(), chain.end());
         chain.erase(std::unique(chain.begin(), chain.end(), [](double a, double b) { return std::abs(a - b) < 1.0; }), chain.end());
-        if (chain.size() >= 2) chains[side].push_back(chain);
+        if (chain.size() >= 2) chains[side].push_back(chain), openingTier[side] = true;
       }
       // Lane plandetail: the grid lines' spans and the whole once, by their bubbles (under and on the left).
       if (detailTiers && side >= 2) continue;
@@ -2651,7 +2656,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   };
   // Lane plandetail: a span of the openings' tier from one grid line to the next is the grid lines' own: not written twice.
   const auto writtenByAxes = [&](int side, std::size_t tier, double a, double b) {
-    if (!detailTiers || tier != 0 || (side < 2 && chains[side].size() < 2)) return false;
+    if (!detailTiers || tier != 0 || !openingTier[side]) return false;
     const std::vector<double>& axes = own[side % 2 == 0 ? 0 : 1];
     for (std::size_t i = 0; i + 1 < axes.size(); ++i)
       if (std::abs(axes[i] - a) < 1.0 && std::abs(axes[i + 1] - b) < 1.0) return true;

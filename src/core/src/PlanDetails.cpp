@@ -181,6 +181,7 @@ struct Wall {
   double length = 0, lo = 0, hi = 0;  // its faces across, from the line
   bool outer = false;
   gp_Vec2d out;        // outer: the way out
+  bool setBack = false;  // outer, far behind the building's face on that side: dimensioned by itself, not in the sheet's tiers
   std::string code;
   int axis = -1;       // 0: along x, 1: along y, -1: slanted
   double along(const gp_Pnt2d& p) const { return gp_Vec2d(a, p).Dot(d); }
@@ -378,15 +379,19 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
   if (!std::isnan(spec.wallsBelow)) floor = draw::detail::storeyFloorOf(document, spec.wallsBelow, cutZ);
   std::vector<Wall> walls;
   std::vector<const Object*> bent;  // walls with no straight line of their own
-  std::vector<gp_Pnt2d> columns;
-  std::map<std::size_t, double> half;
+  struct Column {
+    gp_Pnt2d at;
+    double half;
+  };
+  std::vector<Column> columns;
   for (const Object& o : document.objects()) {
     const std::string kind = attr(o, "kind");
     if ((kind != "wall" && kind != "column" && kind != "through_column") || !shown(o)) continue;
     const Bnd_Box box = document.worldBounds(o);
     if (box.IsVoid() || box.CornerMin().Z() > cutZ || box.CornerMax().Z() < cutZ) continue;
     if (kind != "wall") {
-      columns.push_back(uv(gp_Pnt((box.CornerMin().XYZ() + box.CornerMax().XYZ()) / 2)));
+      const gp_XYZ size = box.CornerMax().XYZ() - box.CornerMin().XYZ();
+      columns.push_back({uv(gp_Pnt((box.CornerMin().XYZ() + box.CornerMax().XYZ()) / 2)), std::min(size.X(), size.Y()) / 2});
       continue;
     }
     if (floor && draw::detail::lowerStoreyPart(document, o, *floor) == draw::detail::LowerStoreyPart::LeftOut) continue;
@@ -427,8 +432,8 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
     for (Wall& w : walls) {
       if (w.axis < 0) continue;
       const double c = w.axis == 0 ? w.a.Y() : w.a.X(), lo = w.axis == 0 ? all.y0 : all.x0, hi = w.axis == 0 ? all.y1 : all.x1;
-      if (std::abs(c - lo) > 1.0 && std::abs(c - hi) > 1.0) continue;
-      const double way = std::abs(c - lo) <= 1.0 ? -1.0 : 1.0;
+      if (c - lo > 200.0 && hi - c > 200.0) continue;  // (a wall's line may reach past the corner by its half)
+      const double way = c - lo <= 200.0 ? -1.0 : 1.0;
       w.outer = true;
       w.out = w.axis == 0 ? gp_Vec2d(0, way) : gp_Vec2d(way, 0);
     }
@@ -443,6 +448,20 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
       holes.push_back({&r, k, c - r.width / 2, c + r.width / 2});
     }
   }
+
+  // The tiers over the drawing and on its right are of the faces there; a wall set back from them (an L-shaped house) has
+  // its openings' sizes by itself. (Under and on the left the tiers have every grid line of the storey.)
+  for (Wall& w : walls) {
+    if (!w.outer || w.axis < 0 || w.out.X() + w.out.Y() < 0.5) continue;
+    for (const Wall& o : walls)
+      if (o.outer && o.axis == w.axis && o.out.Dot(w.out) > 0.5 && gp_Vec2d(w.a, o.a).Dot(w.out) > 1500.0) w.setBack = true;
+  }
+  view.outerOpenings.erase(std::remove_if(view.outerOpenings.begin(), view.outerOpenings.end(), [&](const View::WallOpening& o) {
+    const gp_Pnt2d mid((o.a.XY() + o.b.XY()) / 2);
+    return std::any_of(holes.begin(), holes.end(), [&](const Hole& h) {
+      return walls[h.wall].setBack && mid.Distance(uv(gp_Pnt(h.row->center.X(), h.row->center.Y(), cutZ))) < 1.0;
+    });
+  }), view.outerOpenings.end());
 
   // --- the lines the sizes start from: the grid lines, else (none in the model) the outer walls' centres ---
   if (spec.grid && view.grids.empty()) {
@@ -474,7 +493,8 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
   // --- the columns off the grid lines ---
   std::vector<std::vector<double>> columnsIn(walls.size());  // along each wall
   std::vector<std::pair<gp_Pnt2d, int>> loneColumns;           // (where, the family it is off)
-  for (const gp_Pnt2d& c : columns) {
+  bool flush = false;  // a column whose face is an opening's end: told by the opening
+  for (const auto& [c, half] : columns) {
     bool any = false;
     for (std::size_t k = 0; k < walls.size(); ++k) {
       const Wall& w = walls[k];
@@ -483,8 +503,14 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
       any = true;
       // At a wall's end a column belongs to the corner: told by the wall across it, or by the wall's own end.
       if (w.axis >= 0 ? onAxis(w.axis, w.axis == 0 ? c.X() : c.Y()) : s < 200.0 || s > w.length - 200.0) continue;
+      if (std::any_of(holes.begin(), holes.end(), [&](const Hole& h) {
+            return h.wall == k && (std::abs(h.from - half - s) < 8.0 || std::abs(h.to + half - s) < 8.0);
+          })) {
+        flush = true;
+        continue;
+      }
       if (std::none_of(columnsIn[k].begin(), columnsIn[k].end(), [&](double x) { return std::abs(x - s) < kSame; })) columnsIn[k].push_back(s);
-      if (w.outer && w.axis >= 0)  // in the outer walls' tier, as an opening of no width (its centre)
+      if (w.outer && w.axis >= 0 && !w.setBack)  // in the outer walls' tier, as an opening of no width (its centre)
         view.outerOpenings.push_back({c, c, w.out, true});
     }
     if (!any)
@@ -501,7 +527,9 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
         const Box2 b = boxOf(i, sp);
         if (!b.empty()) building.add({b.x0, b.y0}), building.add({b.x1, b.y1});
       }
-  const Box2 limit = building.grown((kPlanDetailBand - 0.7) * sp);
+  // The first tier's values stand on its line: under the building and on its right they come 3.5 mm towards it.
+  const double free = (kPlanDetailBand - 0.7) * sp, valued = (kPlanDetailBand - 1.0 - heights.dimension - 0.3) * sp;
+  const Box2 limit{building.x0 - free, building.y0 - valued, building.x1 + valued, building.y1 + free};
   // Of a drawing in parts: what is measured in this part.
   const auto here = [&](const gp_Pnt2d& p) {
     return !spec.window || (p.X() >= (*spec.window)[0] && p.X() <= (*spec.window)[2] && p.Y() >= (*spec.window)[1] && p.Y() <= (*spec.window)[3]);
@@ -571,13 +599,34 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
   //    wall's end). The square outer walls' are in the sheet's tiers.
   for (std::size_t k = 0; k < walls.size(); ++k) {
     const Wall& w = walls[k];
-    if (w.outer && w.axis >= 0) continue;
+    if (w.outer && w.axis >= 0 && !w.setBack) continue;
     std::vector<double> starts;  // along the wall
     if (w.axis >= 0) {
       const gp_Vec2d unit = w.axis == 0 ? gp_Vec2d(1, 0) : gp_Vec2d(0, 1);
       for (const double c : axes[static_cast<std::size_t>(w.axis)]) starts.push_back((c - (w.axis == 0 ? w.a.X() : w.a.Y())) * unit.Dot(w.d));
     }
-    if (starts.empty()) starts = {0.0, w.length};
+    if (starts.empty()) {
+      // Its ends where its line meets the lines of the walls there (a mitred wall's own body starts at a face).
+      starts = {0.0, w.length};
+      std::array<const Wall*, 2> by{};
+      for (const std::size_t end : {std::size_t{0}, std::size_t{1}}) {
+        double least = 400.0;
+        for (const Wall& o : walls) {
+          const double turn = w.d.Crossed(o.d);
+          if (&o == &w || std::abs(turn) < 0.1) continue;
+          const double s = gp_Vec2d(w.a, o.a).Crossed(o.d) / turn, on = o.along(w.at(s, 0));
+          const double away = std::abs(s - (end == 0 ? 0.0 : w.length));
+          if (on < -400.0 || on > o.length + 400.0 || away >= least) continue;
+          least = away, starts[end] = s, by[end] = &o;
+        }
+        // Where the building turns from a square outer wall into this one: in that side's tier, when no grid line is there.
+        if (w.outer && by[end] && by[end]->outer && by[end]->axis >= 0) {
+          const gp_Pnt2d corner = w.at(starts[end], 0);
+          const int family = by[end]->axis;
+          if (!onAxis(family, family == 0 ? corner.X() : corner.Y())) view.outerOpenings.push_back({corner, corner, by[end]->out, true});
+        }
+      }
+    }
     std::sort(starts.begin(), starts.end());
     std::vector<std::vector<double>> needed;  // the points of each, from its start
     const auto need = [&](double from, double to) {
@@ -593,7 +642,7 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
     for (const Hole& h : holes)
       if (h.wall == k) need(h.from, h.to);
     for (const double c : columnsIn[k]) need(c, c);
-    if (w.axis < 0) needed.push_back({0.0, w.length});  // a slanted wall's own length, by its line
+    if (w.axis < 0) needed.push_back({starts.front(), starts.back()});  // a slanted wall's own length, by its line
     for (auto& p : needed) std::sort(p.begin(), p.end());
     std::sort(needed.begin(), needed.end());
     std::vector<std::vector<double>> chains;  // those that run over one another as one
@@ -605,7 +654,10 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
     for (auto& p : chains) {
       if (w.axis >= 0)
         for (const double s : starts)
-          if (s > p.front() && s < p.back()) p.push_back(s);
+          if (s > p.front() && s < p.back() && std::none_of(holes.begin(), holes.end(), [&](const Hole& h) {
+                return h.wall == k && s > h.from + kSame && s < h.to - kSame;  // an opening's width is one size
+              }))
+            p.push_back(s);
       std::sort(p.begin(), p.end());
       p.erase(std::unique(p.begin(), p.end(), [](double x, double y) { return std::abs(x - y) < kSame; }), p.end());
       if (p.size() < 2) continue;
@@ -632,24 +684,55 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
 
   // 2. The rooms' clear sizes between the finished faces, both ways of each room, near a wall of it.
   for (const RoomHere& r : rooms) {
-    if (!r.info.closed || r.inner.size() < 3) {
-      if (here(r.at)) noSize.insert(r.info.name);
-      continue;
-    }
     if (!here(r.at)) continue;
     gp_Vec2d way(1, 0);
     double longest = 0;
-    for (std::size_t i = 0; i < r.inner.size(); ++i) {
-      const gp_Vec2d side(r.inner[i], r.inner[(i + 1) % r.inner.size()]);
+    // No simple outline between the faces (a wall ending free in the room): the two sizes through the room's marker, from
+    // the walls' faces on either side of it.
+    const bool byWalls = r.inner.size() < 3;
+    if (!r.info.closed || (byWalls && r.centre.size() < 3)) {
+      noSize.insert(r.info.name);
+      continue;
+    }
+    const std::vector<gp_Pnt2d>& outline = byWalls ? r.centre : r.inner;
+    for (std::size_t i = 0; i < outline.size(); ++i) {
+      const gp_Vec2d side(outline[i], outline[(i + 1) % outline.size()]);
       if (side.Magnitude() > longest) longest = side.Magnitude(), way = side.Normalized();
     }
     if (std::abs(way.X()) < std::abs(way.Y())) way = gp_Vec2d(way.Y(), -way.X());
     if (way.X() < 0) way.Reverse();
     Box2 area;
-    for (const gp_Pnt2d& p : r.inner) area.add(p);
+    for (const gp_Pnt2d& p : outline) area.add(p);
     for (const gp_Vec2d& d : {way, gp_Vec2d(-way.Y(), way.X())}) {
       const gp_Vec2d e(-d.Y(), d.X());
-      for (const Clear& c : clearSizes(r.inner, d)) {
+      std::vector<Clear> sizes;
+      if (!byWalls) {
+        sizes = clearSizes(r.inner, d);
+      } else {
+        const double s0 = r.at.X() * d.X() + r.at.Y() * d.Y(), t0 = r.at.X() * e.X() + r.at.Y() * e.Y();
+        Clear c{-1e300, 1e300, {{-1e300, 1e300}}};
+        for (const Wall& w : walls) {
+          if (std::abs(w.d.Dot(d)) > 0.005) continue;
+          const double t1 = w.a.X() * e.X() + w.a.Y() * e.Y(), t2 = w.b.X() * e.X() + w.b.Y() * e.Y();
+          if (std::min(t1, t2) > t0 || std::max(t1, t2) < t0) continue;
+          const double line = w.a.X() * d.X() + w.a.Y() * d.Y(), turned = w.n.Dot(d);
+          const double f1 = line + std::min(w.lo * turned, w.hi * turned), f2 = line + std::max(w.lo * turned, w.hi * turned);
+          const bool before = f2 <= s0, after = f1 >= s0;
+          if ((before && f2 > c.from) || (after && f1 < c.to)) (before ? c.from : c.to) = before ? f2 : f1;
+        }
+        // Across it, as far as nothing else stands between: the walls there and the room's own outline.
+        for (const Wall& w : walls)
+          for (const double q : {w.lo, w.hi})
+            for (const gp_Pnt2d& p : {w.at(0, q), w.at(w.length, q)}) {
+              const double s = p.X() * d.X() + p.Y() * d.Y(), t = p.X() * e.X() + p.Y() * e.Y();
+              if (s < c.from - 1.0 || s > c.to + 1.0) continue;
+              if (t <= t0) c.over[0].first = std::max(c.over[0].first, t);
+              else c.over[0].second = std::min(c.over[0].second, t);
+            }
+        if (c.from > -1e299 && c.to < 1e299 && c.over[0].first > -1e299 && c.over[0].second < 1e299 && c.to - c.from >= kLeastSize) sizes.push_back(c);
+        else noSize.insert(r.info.name);
+      }
+      for (const Clear& c : sizes) {
         const std::vector<Item> around = ground.near(area);
         std::optional<std::vector<Item>> best;
         double cost = 1e300;
@@ -659,7 +742,7 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
               const Chain chain{gp_Pnt2d(0, 0), d, e, {c.from, c.to}};
               std::vector<Item> lines = chainLines(chain, t, std::nullopt, sp);
               auto values = chainValues(chain, t, lines, around, sp, heights.dimension, gap, true);
-              if (!values || !draw::textFitsInside(values->front(), r.inner, sp, 0.2)) continue;
+              if (!values || !draw::textFitsInside(values->front(), outline, sp, 0.2)) continue;
               const auto crossed = tryPlace(lines, around, sp, gap);
               if (!crossed) continue;
               const double fromWall = std::min(t - lo, hi - t) / sp;
@@ -739,7 +822,7 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
       if (used + 2 >= layouts.size() && !under.empty()) noName.insert(r.info.name + "（" + one + "）");  // the name alone, or without its CH
       keep(std::move(*best));
     } else {
-      view.bracingMarks.push_back({r.at, r.info.name + (one.empty() ? "" : " " + one), 2.5, false, true});  // led out by the sheet's layout
+      view.bracingMarks.push_back({r.at, r.info.name + (one.empty() ? "" : " " + one), 2.5, false, true, false, {}, {}});  // led out by the sheet's layout
     }
   }
 
@@ -920,7 +1003,9 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
   if (!points.empty()) points += "の構成の記号（部位の構成表）。";
   if (!holes.empty()) points += "開口の符号は建具表と同じです。";
   if (!points.empty()) view.calculationNotes.push_back(points);
-  view.calculationNotes.push_back("室の中の寸法は壁の仕上げ面どうしの内法。柱は中心、開口は建具表の幅の位置。通り芯どうしと全体の寸法は下と左に 1 回だけ書いています。");
+  view.calculationNotes.push_back(std::string("室の中の寸法は壁の仕上げ面どうしの内法。") + (columns.empty() ? "" : "柱は中心。") +
+                                  (holes.empty() ? "" : "開口は建具表の幅の位置。") + "通り芯どうしと全体の寸法は下と左に 1 回だけ書いています。");
+  if (flush) view.calculationNotes.push_back("開口のすぐ脇の柱（面が開口の端とそろう柱）は、開口の端の寸法で位置が決まるため、柱の寸法を省いています。");
   std::set<std::string> bare;
   bool uncodedOuter = false, uncodedInner = false;
   for (const Wall& w : walls)

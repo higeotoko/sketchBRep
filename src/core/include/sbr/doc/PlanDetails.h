@@ -21,7 +21,7 @@ inline bool planDetail(const draw::ViewSpec& spec) { return spec.framingPreset =
 inline bool storeyPlan(const draw::ViewSpec& spec) { return spec.framingPreset.empty() || planDetail(spec); }
 
 // Paper mm from the building to the first tier of dimensions: the outer openings' marks stand in it.
-inline constexpr double kPlanDetailBand = 9.0;
+inline constexpr double kPlanDetailBand = 10.5;
 
 std::string planDetailTitle(const std::string& storey);  // 「1FL 平面詳細図」; no storey: 「平面詳細図」
 draw::ViewSpec planDetailSpec(const draw::ViewSpec& floorPlan, const std::string& title, double scale);
