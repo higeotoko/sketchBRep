@@ -283,7 +283,7 @@ TEST_F(SpecWords, WhatIsGivenIsReadFromWhereItIsAndTheBuildUpsByTheirSymbols) {
   for (const auto& o : m.document().objects())
     if (const auto k = o.attributes.find("kind"); k != o.attributes.end() && k->second == "wall") walls.push_back(o.id);
   ok("set_insulation", {{"ids", walls}, {"material", "グラスウール 16K"}, {"thickness_mm", 105}, {"conductivity", 0.038}, {"placement", "fill"}, {"source", "入力"}});
-  const auto t = table({"部位の構成表"});
+  const auto t = table({"部位の構成表", "仕上げ表"});
   EXPECT_EQ(cell(t, "一般", "工期（予定）"), "2027-04-01 〜 未入力");
   EXPECT_EQ(cell(t, "屋根工事", "雨樋"), "塩化ビニル製 半丸 105");
   EXPECT_EQ(cell(t, "外装工事", "外壁の構成"), "記号 W1");
@@ -292,6 +292,7 @@ TEST_F(SpecWords, WhatIsGivenIsReadFromWhereItIsAndTheBuildUpsByTheirSymbols) {
   EXPECT_EQ(cell(t, "内装工事", "床"), "記号 FF1");
   EXPECT_EQ(cell(t, "内装工事", "壁"), "ビニルクロス＋下地 未入力（居間）");
   EXPECT_EQ(cell(t, "内装工事", "天井"), "未入力：居間");
+  EXPECT_EQ(cell(t, "内装工事", "巾木", 3), "仕上げ表");
   EXPECT_EQ(cell(t, "設備工事", "給水管"), "床下：架橋ポリエチレン管 13");
   EXPECT_TRUE(has(cell(t, "設備工事", "給湯設備"), "型番 未入力"));
   // What the 部位の構成表 says is not said again.

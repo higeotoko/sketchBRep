@@ -315,7 +315,7 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
           without.add(r.name);
         }
       }
-      const std::vector<std::string> where = codes ? table : std::vector<std::string>{"内部仕上表", "仕上表"};
+      const std::vector<std::string> where = codes ? table : std::vector<std::string>{"仕上げ表"};
       if (codes && !symbols(part).empty()) w.row(item, "記号 " + symbols(part), where);
       for (const auto& [key, names] : by) w.row(item, key + "（" + names.joined() + "）", where);
       if (!without.list.empty()) w.row(item, kOpen + "：" + without.joined(), where);
