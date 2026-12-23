@@ -120,6 +120,7 @@
 #include "sbr/doc/SheetParts.h"       // lane hfinish
 #include "sbr/doc/CeilingPlan.h"  // lane ceiling1
 #include "sbr/doc/BuildUps.h"
+#include "sbr/doc/RoofPlan.h"
 #include "sbr/doc/ConstructionSet.h"  // lane ceiling1
 #include "sbr/doc/SubmissionSet.h"    // lane submitset
 #include <type_traits>                // lane submitset
@@ -9293,6 +9294,7 @@ static std::string scaleKindOf(const draw::ViewSpec& v) {
          : !v.bracingFloor.empty()             ? "bracing"
          : v.insulation                        ? "insulation"
          : v.framingPreset == kCeilingPlanPreset ? "ceiling"  // lane ceiling1
+         : v.framingPreset == kRoofPlanPreset ? "plan"
          : v.kind == draw::ViewKind::Plan && v.framingPreset.empty() ? "plan"
                                                                      : "";
 }
@@ -10441,6 +10443,13 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     }
     for (Planned& t : tablesApart)
       if (std::none_of(kept.begin(), kept.end(), [&](const Planned& q) { return q.name == t.name; })) kept.push_back(std::move(t));
+    if (hasRoofs(document)) {  // docs/lanes/roofspec.md
+      Planned roof{kRoofPlanTitle, roofPlanSpec(document), std::nullopt, {}};
+      roof.scaleKind = scaleKindOf(*roof.view);
+      roof.chosenScale = sheetScaleFor(chosenScales, roof.scaleKind, roof.name, spec.scale, &roof.scaleGiven);
+      roof.scale = roof.chosenScale;
+      kept.push_back(std::move(roof));
+    }
     std::stable_sort(kept.begin(), kept.end(),
                      [](const Planned& a, const Planned& b) { return constructionSheet(a.name).order < constructionSheet(b.name).order; });
     planned = std::move(kept);
@@ -11030,7 +11039,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         if (!viewSpec.insulation) viewSpec.hatchScale = p->scale;
       }
       // Plans: where the sections are cut, with their sheet numbers.
-      if (viewSpec.kind == draw::ViewKind::Plan && viewSpec.framingPreset != kCeilingPlanPreset) {  // lane ceiling1: the floor plans' marks
+      if (viewSpec.kind == draw::ViewKind::Plan && viewSpec.framingPreset != kCeilingPlanPreset && viewSpec.framingPreset != kRoofPlanPreset) {  // lane ceiling1: the floor plans' marks
         for (const Cut& c : cuts)
           for (std::size_t k = 0; k < names.size(); ++k)
             if (names[k] == c.name) viewSpec.cutMarks.push_back({c.point, c.toward, c.label, number(sheetOf[k] + 2)});

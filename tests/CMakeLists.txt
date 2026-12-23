@@ -172,6 +172,7 @@ add_executable(sbr_core_tests
   test_roof_flashing.cpp
   test_roof_join.cpp
   test_roof_skeleton.cpp
+  test_roofspec.cpp  # docs/lanes/roofspec.md
   test_stair.cpp
   test_schedules.cpp
   test_command_api_files.cpp
