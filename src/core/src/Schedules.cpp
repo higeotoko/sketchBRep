@@ -121,6 +121,7 @@
 #include "sbr/doc/CeilingPlan.h"  // lane ceiling1
 #include "sbr/doc/BuildUps.h"
 #include "sbr/doc/RoofPlan.h"
+#include "sbr/doc/SpecSheet.h"
 #include "sbr/doc/ConstructionSet.h"  // lane ceiling1
 #include "sbr/doc/SubmissionSet.h"    // lane submitset
 #include <type_traits>                // lane submitset
@@ -10449,6 +10450,15 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       roof.chosenScale = sheetScaleFor(chosenScales, roof.scaleKind, roof.name, spec.scale, &roof.scaleGiven);
       roof.scale = roof.chosenScale;
       kept.push_back(std::move(roof));
+    }
+    {
+      std::vector<std::string> names;  // what the 特記仕様書 may point to: the set's sheets and the tables on them
+      for (const Planned& p : kept) {
+        names.push_back(p.name);
+        if (p.table) names.push_back(p.table->title);
+        for (const draw::Table& t : p.beside) names.push_back(t.title);
+      }
+      if (draw::Table words = specSheetTable(document, names); !words.rows.empty()) kept.push_back(Planned{kSpecSheetTitle, std::nullopt, std::move(words), {}});
     }
     std::stable_sort(kept.begin(), kept.end(),
                      [](const Planned& a, const Planned& b) { return constructionSheet(a.name).order < constructionSheet(b.name).order; });
