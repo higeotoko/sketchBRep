@@ -289,7 +289,10 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
       marks[{o.inner ? 2 : o.kind == "window" ? 0 : 1, s.joined("　")}].add(o.mark);
     }
     static const char* const kinds[] = {"外部の窓", "外部のドア", "内部の建具"};
-    for (const auto& [key, m] : marks) w.row(kinds[key.first], m.joined() + "：" + key.second, key.first == 2 ? std::vector<std::string>{"建具表"} : std::vector<std::string>{"建具表", "開口部仕様表"});
+    for (auto& [key, m] : marks) {
+      std::sort(m.list.begin(), m.list.end(), [](const std::string& a, const std::string& b) { return a.size() != b.size() ? a.size() < b.size() : a < b; });
+      w.row(kinds[key.first], m.joined() + "：" + key.second, key.first == 2 ? std::vector<std::string>{"建具表"} : std::vector<std::string>{"建具表", "開口部仕様表"});
+    }
   }
 
   // ---- inside
