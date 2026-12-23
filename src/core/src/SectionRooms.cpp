@@ -1,5 +1,6 @@
 // Lane hdraw (例題H の最後の比べ #3): the rooms on the sections, their names and ceiling heights (SectionRooms.h).
 #include "sbr/doc/SectionRooms.h"
+#include "sbr/doc/PlanDetails.h"
 
 #include <algorithm>
 #include <cmath>
@@ -359,7 +360,7 @@ void addSectionRooms(const Document& document, const draw::ViewSpec& spec, const
 
 void addBalconyWords(const Document& document, const draw::ViewSpec& spec, const gp_Trsf& toLocal,
                      std::vector<draw::View::BracingMark>& marks) {
-  if (spec.kind != draw::ViewKind::Plan || !spec.framingPreset.empty() || !spec.bracingFloor.empty() || spec.insulation ||
+  if (spec.kind != draw::ViewKind::Plan || !storeyPlan(spec) || !spec.bracingFloor.empty() || spec.insulation ||
       spec.columnJoints)
     return;
   // The storey's floor: the highest floor level at or under the cut.

@@ -1,5 +1,6 @@
 // Lane baywindow (docs/428 §4 の 5, docs/lanes/baywindow.md): the bay window (出窓). See sbr/doc/BayWindow.h.
 #include "sbr/doc/BayWindow.h"
+#include "sbr/doc/PlanDetails.h"
 
 #include <algorithm>
 #include <cmath>
@@ -885,7 +886,7 @@ std::string bayWindowsJson(const Document& document) {
 std::vector<draw::Item> bayWindowItems(const Document& document, const draw::ViewSpec& spec, const gp_Trsf& toLocal,
                                        std::vector<draw::View::BracingMark>& marks) {
   std::vector<draw::Item> out;
-  const bool plan = spec.kind == draw::ViewKind::Plan && spec.framingPreset.empty() && spec.bracingFloor.empty() && !spec.insulation;
+  const bool plan = spec.kind == draw::ViewKind::Plan && storeyPlan(spec) && spec.bracingFloor.empty() && !spec.insulation;
   if (!plan) return out;
   const auto uv = [&](const gp_Pnt& p) {
     const gp_Pnt l = p.Transformed(toLocal);

@@ -1,0 +1,972 @@
+// Lane plandetail: the plan details (平面詳細図). See PlanDetails.h and docs/lanes/plandetail.md.
+//
+// How the marks are placed (one pass, no mark moved after it): what makeView has drawn is what they keep off. Each mark has
+// a list of places in the order a drafter would try them; the first with every word clear is taken (the fewest lines crossed
+// by its own lines among the near ones), and it is an obstacle for the next. The order: what has the fewest places first (the
+// openings and columns along a wall), then the clear sizes, the rooms' names, the walls' symbols, the openings' marks.
+#include "sbr/doc/PlanDetails.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <functional>
+#include <map>
+#include <optional>
+#include <set>
+
+#include <BRepAdaptor_Surface.hxx>
+#include <Bnd_Box.hxx>
+#include <BRep_Tool.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Face.hxx>
+#include <TopoDS_Vertex.hxx>
+#include <gp_Cylinder.hxx>
+#include <gp_Trsf.hxx>
+
+#include "DrawingInternal.h"
+#include "sbr/doc/BuildUps.h"
+#include "sbr/doc/Document.h"
+#include "sbr/doc/DrawingStyle.h"
+#include "sbr/doc/EarthFloor.h"
+#include "sbr/doc/Modeler.h"
+#include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetParts.h"
+#include "sbr/draw/SheetCheck.h"
+
+namespace sbr::doc {
+namespace {
+using draw::Item;
+using draw::Pen;
+using draw::View;
+using draw::ViewSpec;
+
+constexpr double kGap = 0.5;            // paper mm a word keeps off lines and words (0.2 where nothing else is clear)
+constexpr double kLeastSize = 300.0;    // mm: a recess shallower or a strip narrower than this has no size of its own (内法)
+constexpr double kCutPen = 0.35;        // paper mm: the cut's outline, thin enough for a 9 mm layer at 1:50 to be seen
+constexpr double kLayerPen = 0.13;
+constexpr double kSame = 2.0;           // mm: the same place on a line
+
+std::string attr(const Object& o, const char* key) {
+  const auto it = o.attributes.find(key);
+  return it == o.attributes.end() ? std::string() : it->second;
+}
+std::string thousands(double v) {
+  const long long n = std::llround(v);
+  std::string s = std::to_string(std::llabs(n));
+  for (int i = static_cast<int>(s.size()) - 3; i > 0; i -= 3) s.insert(static_cast<std::size_t>(i), ",");
+  return (n < 0 ? "-" : "") + s;
+}
+double wordWidth(const std::string& s, double height) {  // as the sheet's layout and check estimate it
+  double n = 0;
+  for (const char ch : s) {
+    const unsigned char c = static_cast<unsigned char>(ch);
+    if ((c & 0xC0) != 0x80) n += c >= 0xE0 ? 1.0 : 0.6;
+  }
+  return n * height;
+}
+bool inside(const std::vector<gp_Pnt2d>& poly, const gp_Pnt2d& p) {
+  bool in = false;
+  for (std::size_t i = 0, j = poly.size() - 1; i < poly.size(); j = i++)
+    if ((poly[i].Y() > p.Y()) != (poly[j].Y() > p.Y()) &&
+        p.X() < (poly[j].X() - poly[i].X()) * (p.Y() - poly[i].Y()) / (poly[j].Y() - poly[i].Y()) + poly[i].X())
+      in = !in;
+  return in;
+}
+Item segment(Pen pen, const gp_Pnt2d& a, const gp_Pnt2d& b) {
+  Item i;
+  i.kind = Item::Kind::Line;
+  i.pen = pen;
+  i.points = {a, b};
+  return i;
+}
+Item word(Pen pen, const gp_Pnt2d& at, const std::string& text, double height, int vAlign = 1, double angle = 0.0) {
+  Item i;
+  i.kind = Item::Kind::Text;
+  i.pen = pen;
+  i.points = {at};
+  i.text = text;
+  i.height = height;
+  i.hAlign = 1;
+  i.vAlign = vAlign;
+  i.angle = angle;
+  return i;
+}
+struct Box2 {
+  double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+  void add(const gp_Pnt2d& p) { x0 = std::min(x0, p.X()), y0 = std::min(y0, p.Y()), x1 = std::max(x1, p.X()), y1 = std::max(y1, p.Y()); }
+  bool empty() const { return x0 > x1; }
+  Box2 grown(double d) const { return {x0 - d, y0 - d, x1 + d, y1 + d}; }
+  bool meets(const Box2& o) const { return x0 <= o.x1 && o.x0 <= x1 && y0 <= o.y1 && o.y0 <= y1; }
+  bool has(const gp_Pnt2d& p) const { return p.X() >= x0 && p.X() <= x1 && p.Y() >= y0 && p.Y() <= y1; }
+};
+Box2 boxOf(const Item& i, double sp) {
+  Box2 b;
+  if (i.kind == Item::Kind::Arc) {
+    b.add(i.centre.Translated(gp_Vec2d(i.radius, i.radius)));
+    b.add(i.centre.Translated(gp_Vec2d(-i.radius, -i.radius)));
+    return b;
+  }
+  for (const gp_Pnt2d& p : i.points) b.add(p);
+  if (i.kind == Item::Kind::Text && !b.empty()) b = b.grown((wordWidth(i.text, i.height) + i.height) * sp);
+  return b;
+}
+
+// What is drawn so far, and whether a mark may be put on it.
+class Ground {
+ public:
+  Ground(const std::vector<Item>& items, double sp) : sp_(sp) {
+    for (const Item& i : items) add(i);
+  }
+  void add(const Item& i) {
+    // The grid lines and the dashed ones stop at the words when the sheet is laid out; the large fills have their outlines.
+    if (i.kind == Item::Kind::Image || i.pen == Pen::Grid || i.pen == Pen::Hidden || i.pen == Pen::Level) return;
+    if (i.kind == Item::Kind::Text && i.text.empty()) return;
+    items_.push_back(i);
+    boxes_.push_back(boxOf(i, sp_));
+  }
+  // The obstacles near a place, for the tries there.
+  std::vector<Item> near(const Box2& where) const {
+    std::vector<Item> out;
+    for (std::size_t k = 0; k < items_.size(); ++k)
+      if (boxes_[k].meets(where)) out.push_back(items_[k]);
+    return out;
+  }
+
+ private:
+  double sp_;
+  std::vector<Item> items_;
+  std::vector<Box2> boxes_;
+};
+
+// A mark's items at one place: nullopt when a word of it is not clear; else what its lines cross.
+std::optional<int> tryPlace(const std::vector<Item>& mark, const std::vector<Item>& around, double sp, double gap) {
+  int crossed = 0;
+  std::vector<Item> words, lines;
+  for (const Item& i : mark) (i.kind == Item::Kind::Text ? words : lines).push_back(i);
+  for (std::size_t k = 0; k < words.size(); ++k) {
+    if (!draw::textIsClear(words[k], around, sp, gap)) return std::nullopt;
+    for (std::size_t j = 0; j < k; ++j)
+      if (!draw::textIsClear(words[k], {words[j]}, sp, 0.2)) return std::nullopt;
+    if (!draw::textIsClear(words[k], lines, sp, 0.0)) return std::nullopt;
+  }
+  for (const Item& a : around) {
+    if (a.kind == Item::Kind::Text) {
+      if (!draw::textIsClear(a, lines, sp, 0.2)) return std::nullopt;
+      continue;
+    }
+    if (a.kind != Item::Kind::Line || a.points.size() != 2) continue;
+    for (const Item& l : lines) {
+      if (l.kind != Item::Kind::Line || l.points.size() != 2) continue;
+      const gp_Vec2d r(l.points[0], l.points[1]), s(a.points[0], a.points[1]), q(l.points[0], a.points[0]);
+      const double den = r.Crossed(s);
+      if (std::abs(den) < 1e-9) {  // along one another: a dimension line on a drawn line is not read
+        if (r.Magnitude() > 1e-9 && std::abs(q.Crossed(r.Normalized())) < 0.4 * sp) {
+          const double t0 = q.Dot(r) / r.SquareMagnitude(), t1 = t0 + s.Dot(r) / r.SquareMagnitude();
+          if (std::max(t0, t1) > 0.02 && std::min(t0, t1) < 0.98) crossed += 6;
+        }
+        continue;
+      }
+      const double t = q.Crossed(s) / den, u = q.Crossed(r) / den;
+      if (t > 0.01 && t < 0.99 && u > 0 && u < 1) ++crossed;
+    }
+  }
+  return crossed;
+}
+
+struct Wall {
+  const Object* object = nullptr;
+  gp_Pnt2d a, b;       // its line (壁芯 as drawn)
+  gp_Vec2d d, n;       // along it, to its left
+  double length = 0, lo = 0, hi = 0;  // its faces across, from the line
+  bool outer = false;
+  gp_Vec2d out;        // outer: the way out
+  std::string code;
+  int axis = -1;       // 0: along x, 1: along y, -1: slanted
+  double along(const gp_Pnt2d& p) const { return gp_Vec2d(a, p).Dot(d); }
+  double across(const gp_Pnt2d& p) const { return gp_Vec2d(a, p).Dot(n); }
+  gp_Pnt2d at(double s, double t) const { return a.Translated(d * s + n * t); }
+};
+struct RoomHere {
+  RoomInfo info;
+  RoomFinish finish;
+  gp_Pnt2d at;
+  std::vector<gp_Pnt2d> centre, inner;
+};
+struct Hole {
+  const OpeningRow* row = nullptr;
+  std::size_t wall = 0;
+  double from = 0, to = 0;  // along the wall
+};
+
+// A dimension's line and values: `points` along `d` from `origin` (sorted), the line `off` to the side `n` of it, the ends
+// drawn from `foot`. A value wider than its span goes under the line, or past an end. All its layouts are tried.
+struct Chain {
+  gp_Pnt2d origin;
+  gp_Vec2d d, n;
+  std::vector<double> points;
+};
+std::vector<Item> chainLines(const Chain& c, double off, std::optional<double> foot, double sp) {
+  std::vector<Item> out;
+  const auto P = [&](double s, double t) { return c.origin.Translated(c.d * s + c.n * t); };
+  out.push_back(segment(Pen::Dimension, P(c.points.front(), off), P(c.points.back(), off)));
+  const gp_Vec2d tick = (c.d + gp_Vec2d(-c.d.Y(), c.d.X())).Normalized() * (0.9 * sp);
+  const double side = foot ? (off > *foot ? 1.0 : -1.0) : 0.0;
+  for (const double s : c.points) {
+    const gp_Pnt2d p = P(s, off);
+    out.push_back(segment(Pen::Dimension, p.Translated(-tick), p.Translated(tick)));
+    if (foot && std::abs(off - *foot) > 2.0 * sp)
+      out.push_back(segment(Pen::Dimension, P(s, *foot + side * 0.8 * sp), P(s, off + side * 0.8 * sp)));
+  }
+  return out;
+}
+double readAngle(const gp_Vec2d& d) {
+  double angle = std::atan2(d.Y(), d.X());
+  if (angle > M_PI / 2 + 1e-9) angle -= M_PI;
+  if (angle < -M_PI / 2 + 1e-9) angle += M_PI;
+  return angle;
+}
+// The values of a chain put at their places clear of everything, one after another; nullopt when one has none.
+std::optional<std::vector<Item>> chainValues(const Chain& c, double off, const std::vector<Item>& lines, const std::vector<Item>& around,
+                                             double sp, double height, double gap, bool slide) {
+  const double angle = readAngle(c.d);
+  const gp_Vec2d up(-std::sin(angle), std::cos(angle)), read(std::cos(angle), std::sin(angle));
+  const double forward = read.Dot(c.d) > 0 ? 1.0 : -1.0;
+  std::vector<Item> placed;
+  for (std::size_t k = 0; k + 1 < c.points.size(); ++k) {
+    const double a = c.points[k], b = c.points[k + 1];
+    const std::string value = thousands(b - a);
+    const double wide = wordWidth(value, height) * sp;
+    const bool fits = b - a > wide + 1.2 * sp;
+    std::vector<std::pair<double, bool>> spots;  // (its middle along, over the line)
+    if (fits) {
+      spots.push_back({(a + b) / 2, true});
+      if (slide)
+        for (const double f : {0.35, 0.65, 0.2, 0.8})
+          if (const double m = a + (b - a) * f; m - wide / 2 > a + 0.5 * sp && m + wide / 2 < b - 0.5 * sp) spots.push_back({m, true});
+      spots.push_back({(a + b) / 2, false});
+    } else {
+      const double beside = wide / 2 + 1.2 * sp;
+      if (k == 0) spots.push_back({a - beside, true});
+      if (k + 2 == c.points.size()) spots.push_back({b + beside, true});
+      spots.push_back({(a + b) / 2, false});
+      spots.push_back({a - beside + 0.8 * sp, false});
+      spots.push_back({b + beside - 0.8 * sp, false});
+    }
+    bool done = false;
+    for (const auto& [m, over] : spots) {
+      const gp_Pnt2d on = c.origin.Translated(c.d * m + c.n * off);
+      Item v = word(Pen::Dimension, on.Translated(up * ((over ? 0.9 : -0.9) * sp)), value, height, over ? 0 : 2, angle);
+      if (!draw::textIsClear(v, around, sp, gap) || !draw::textIsClear(v, lines, sp, 0.05) || !draw::textIsClear(v, placed, sp, 0.3)) continue;
+      placed.push_back(std::move(v));
+      done = true;
+      break;
+    }
+    if (!done) return std::nullopt;
+  }
+  (void)forward;
+  return placed;
+}
+
+struct Clear {
+  double from = 0, to = 0;                        // the faces, along the way measured
+  std::vector<std::pair<double, double>> over;    // where across it the two faces look at each other
+  double reach() const {
+    double r = 0;
+    for (const auto& [a, b] : over) r += b - a;
+    return r;
+  }
+};
+// The clear sizes of an outline along `d`: every pair of faces square to it that look at each other, once each.
+std::vector<Clear> clearSizes(const std::vector<gp_Pnt2d>& poly, const gp_Vec2d& d) {
+  const gp_Vec2d e(-d.Y(), d.X());
+  const auto S = [&](const gp_Pnt2d& p) { return p.X() * d.X() + p.Y() * d.Y(); };
+  const auto T = [&](const gp_Pnt2d& p) { return p.X() * e.X() + p.Y() * e.Y(); };
+  std::vector<double> breaks;
+  for (const gp_Pnt2d& p : poly) breaks.push_back(T(p));
+  std::sort(breaks.begin(), breaks.end());
+  std::vector<Clear> out;
+  for (std::size_t k = 0; k + 1 < breaks.size(); ++k) {
+    if (breaks[k + 1] - breaks[k] < 1.0) continue;
+    const double t = (breaks[k] + breaks[k + 1]) / 2;
+    std::vector<std::pair<double, bool>> hits;  // (where, whether that face is square to the way measured)
+    for (std::size_t i = 0; i < poly.size(); ++i) {
+      const gp_Pnt2d &p = poly[i], &q = poly[(i + 1) % poly.size()];
+      if ((T(p) > t) == (T(q) > t)) continue;
+      const double f = (t - T(p)) / (T(q) - T(p));
+      const gp_Vec2d side(p, q);
+      hits.push_back({S(p) + (S(q) - S(p)) * f, std::abs(side.Normalized().Dot(d)) < 0.005 && side.Magnitude() > 100.0});
+    }
+    std::sort(hits.begin(), hits.end());
+    for (std::size_t h = 0; h + 1 < hits.size(); h += 2) {
+      if (!hits[h].second || !hits[h + 1].second) continue;
+      const double a = hits[h].first, b = hits[h + 1].first;
+      auto same = std::find_if(out.begin(), out.end(), [&](const Clear& c) { return std::abs(c.from - a) < kSame && std::abs(c.to - b) < kSame; });
+      if (same == out.end()) out.push_back({a, b, {}}), same = out.end() - 1;
+      if (!same->over.empty() && std::abs(same->over.back().second - breaks[k]) < 1.0) same->over.back().second = breaks[k + 1];
+      else same->over.push_back({breaks[k], breaks[k + 1]});
+    }
+  }
+  std::vector<Clear> kept;
+  for (const Clear& c : out)
+    if (c.to - c.from >= kLeastSize && (c.reach() >= kLeastSize || out.size() == 1)) kept.push_back(c);
+  return kept;
+}
+
+std::string joined(const std::set<std::string>& names) {
+  std::string s;
+  for (const std::string& n : names) s += (s.empty() ? "" : "・") + n;
+  return s;
+}
+}  // namespace
+
+std::string planDetailTitle(const std::string& storey) { return (storey.empty() ? std::string() : storey + " ") + "平面詳細図"; }
+
+ViewSpec planDetailSpec(const ViewSpec& floorPlan, const std::string& title, double scale) {
+  ViewSpec v = floorPlan;
+  v.framingPreset = kPlanDetailPreset;
+  v.title = title;
+  v.paperScale = v.hatchScale = scale;
+  v.layerLineWidth = kLayerPen;
+  v.mep = v.electrical = false;
+  v.beamsAboveTo.reset();
+  v.cutMarks.clear();
+  v.roadSlant.reset();
+  v.heightEnvelope.clear();
+  return v;
+}
+
+void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& view) {
+  const double sp = spec.paperScale > 0 ? spec.paperScale : 50.0;
+  const double cutZ = spec.frame.Location().Z();
+  gp_Trsf local;
+  local.SetTransformation(spec.frame);
+  const auto uv = [&](const gp_Pnt& p) {
+    const gp_Pnt q = p.Transformed(local);
+    return gp_Pnt2d(q.X(), q.Y());
+  };
+  const TextHeights heights = textHeights(document);
+  const auto [storeyBottom, storeyTop] = draw::detail::storeyOfCut(document, cutZ, spec.depth);
+  for (Item& i : view.items)
+    if (i.pen == Pen::Cut && i.width <= 0) i.width = kCutPen;
+
+  // --- what there is on the storey ---
+  std::vector<RoomHere> rooms;
+  for (RoomInfo& r : Modeler::roomsIn(document)) {
+    if (r.at.Z() < storeyBottom - 1.0 || r.at.Z() >= storeyTop - 1.0) continue;
+    const Object* marker = document.find(r.id);
+    if (!marker || !document.isVisible(r.id)) continue;
+    RoomHere h;
+    h.at = uv(r.at);
+    for (const gp_Pnt& p : r.centre) h.centre.push_back(uv(p));
+    if (r.innerKnown)
+      for (const gp_Pnt& p : r.inner) h.inner.push_back(uv(p));
+    h.finish = roomFinishOf(*marker);
+    h.info = std::move(r);
+    rooms.push_back(std::move(h));
+  }
+  const auto inRoom = [&](const gp_Pnt2d& p) {
+    return std::any_of(rooms.begin(), rooms.end(), [&](const RoomHere& r) { return r.info.closed && r.centre.size() >= 3 && inside(r.centre, p); });
+  };
+  const BuildUps codes = buildUps(document);
+  const auto shown = [&](const Object& o) {
+    if (o.shape.IsNull() || !document.isVisible(o.id)) return false;
+    if (std::find(spec.excludeTags.begin(), spec.excludeTags.end(), o.layer) != spec.excludeTags.end()) return false;
+    return spec.tags.empty() || std::find(spec.tags.begin(), spec.tags.end(), o.layer) != spec.tags.end();
+  };
+  std::optional<draw::detail::StoreyFloor> floor;
+  if (!std::isnan(spec.wallsBelow)) floor = draw::detail::storeyFloorOf(document, spec.wallsBelow, cutZ);
+  std::vector<Wall> walls;
+  std::vector<const Object*> bent;  // walls with no straight line of their own
+  std::vector<gp_Pnt2d> columns;
+  std::map<std::size_t, double> half;
+  for (const Object& o : document.objects()) {
+    const std::string kind = attr(o, "kind");
+    if ((kind != "wall" && kind != "column" && kind != "through_column") || !shown(o)) continue;
+    const Bnd_Box box = document.worldBounds(o);
+    if (box.IsVoid() || box.CornerMin().Z() > cutZ || box.CornerMax().Z() < cutZ) continue;
+    if (kind != "wall") {
+      columns.push_back(uv(gp_Pnt((box.CornerMin().XYZ() + box.CornerMax().XYZ()) / 2)));
+      continue;
+    }
+    if (floor && draw::detail::lowerStoreyPart(document, o, *floor) == draw::detail::LowerStoreyPart::LeftOut) continue;
+    const auto line = Modeler::wallReferenceLine(document, o);
+    if (!line) {
+      bent.push_back(&o);
+      continue;
+    }
+    Wall w;
+    w.object = &o;
+    w.a = uv(line->first), w.b = uv(line->second);
+    w.length = w.a.Distance(w.b);
+    if (w.length < 1.0) continue;
+    w.d = gp_Vec2d(w.a, w.b).Normalized();
+    w.n = gp_Vec2d(-w.d.Y(), w.d.X());
+    w.axis = std::abs(w.d.Y()) < 1e-4 ? 0 : std::abs(w.d.X()) < 1e-4 ? 1 : -1;
+    w.lo = 1e300, w.hi = -1e300;
+    for (TopExp_Explorer v(document.worldShape(o), TopAbs_VERTEX); v.More(); v.Next()) {
+      const double t = w.across(uv(BRep_Tool::Pnt(TopoDS::Vertex(v.Current()))));
+      w.lo = std::min(w.lo, t), w.hi = std::max(w.hi, t);
+    }
+    int left = 0, right = 0;
+    for (const double f : {0.1, 0.3, 0.5, 0.7, 0.9}) {
+      const bool l = inRoom(w.at(w.length * f, w.hi + 150.0)), r = inRoom(w.at(w.length * f, w.lo - 150.0));
+      left += l && !r, right += r && !l;
+    }
+    if ((left > 0 || right > 0) && attr(o, "wall_type").rfind("interior", 0) != 0) {
+      w.outer = true;
+      w.out = left >= right ? -w.n : w.n;
+    }
+    if (const auto it = codes.ofObject.find(o.id); it != codes.ofObject.end()) w.code = it->second;
+    walls.push_back(std::move(w));
+  }
+  // The ways out by the walls' ends where the storey has no rooms to tell by: from its middle.
+  if (std::none_of(rooms.begin(), rooms.end(), [](const RoomHere& r) { return r.info.closed; })) {
+    Box2 all;
+    for (const Wall& w : walls) all.add(w.a), all.add(w.b);
+    for (Wall& w : walls) {
+      if (w.axis < 0) continue;
+      const double c = w.axis == 0 ? w.a.Y() : w.a.X(), lo = w.axis == 0 ? all.y0 : all.x0, hi = w.axis == 0 ? all.y1 : all.x1;
+      if (std::abs(c - lo) > 1.0 && std::abs(c - hi) > 1.0) continue;
+      const double way = std::abs(c - lo) <= 1.0 ? -1.0 : 1.0;
+      w.outer = true;
+      w.out = w.axis == 0 ? gp_Vec2d(0, way) : gp_Vec2d(way, 0);
+    }
+  }
+  const OpeningSchedule schedule = openingSchedule(document);
+  std::vector<Hole> holes;
+  for (const OpeningRow& r : schedule.rows) {
+    if (r.storeyZ() < storeyBottom - 1.0 || r.bottom >= storeyTop - 1.0) continue;
+    for (std::size_t k = 0; k < walls.size(); ++k) {
+      if (walls[k].object->id != r.host) continue;
+      const double c = walls[k].along(uv(gp_Pnt(r.center.X(), r.center.Y(), cutZ)));
+      holes.push_back({&r, k, c - r.width / 2, c + r.width / 2});
+    }
+  }
+
+  // --- the lines the sizes start from: the grid lines, else (none in the model) the outer walls' centres ---
+  if (spec.grid && view.grids.empty()) {
+    for (const Wall& w : walls) {
+      if (!w.outer || w.axis < 0) continue;
+      const int family = w.axis == 0 ? 1 : 0;  // a line across y is a y line
+      const double c = family == 1 ? w.a.Y() : w.a.X();
+      if (std::any_of(view.grids.begin(), view.grids.end(), [&](const draw::GridMark& g) {
+            return g.family == family && std::abs((family == 1 ? g.point.Y() : g.point.X()) - c) < 1.0;
+          }))
+        continue;
+      draw::GridMark g;
+      g.family = family;
+      g.point = w.a;
+      g.direction = family == 1 ? gp_Dir2d(1, 0) : gp_Dir2d(0, 1);
+      g.inPlan = true;
+      view.grids.push_back(g);
+    }
+    if (!view.grids.empty()) view.calculationNotes.push_back("通り芯がモデルに無いため、外壁の壁芯（一点鎖線）を寸法の基準にしています。");
+  }
+  std::array<std::vector<double>, 2> axes;
+  for (const draw::GridMark& g : view.grids)
+    if (g.inPlan && (g.family == 0 || g.family == 1)) axes[static_cast<std::size_t>(g.family)].push_back(g.family == 1 ? g.point.Y() : g.point.X());
+  for (auto& a : axes) std::sort(a.begin(), a.end());
+  const auto onAxis = [&](int family, double c) {
+    return std::any_of(axes[static_cast<std::size_t>(family)].begin(), axes[static_cast<std::size_t>(family)].end(), [&](double a) { return std::abs(a - c) < kSame; });
+  };
+
+  // --- the columns off the grid lines ---
+  std::vector<std::vector<double>> columnsIn(walls.size());  // along each wall
+  std::vector<std::pair<gp_Pnt2d, int>> loneColumns;           // (where, the family it is off)
+  for (const gp_Pnt2d& c : columns) {
+    bool any = false;
+    for (std::size_t k = 0; k < walls.size(); ++k) {
+      const Wall& w = walls[k];
+      const double s = w.along(c), t = w.across(c);
+      if (s < -200.0 || s > w.length + 200.0 || t < w.lo - 1.0 || t > w.hi + 1.0) continue;
+      any = true;
+      // At a wall's end a column belongs to the corner: told by the wall across it, or by the wall's own end.
+      if (w.axis >= 0 ? onAxis(w.axis, w.axis == 0 ? c.X() : c.Y()) : s < 200.0 || s > w.length - 200.0) continue;
+      if (std::none_of(columnsIn[k].begin(), columnsIn[k].end(), [&](double x) { return std::abs(x - s) < kSame; })) columnsIn[k].push_back(s);
+      if (w.outer && w.axis >= 0)  // in the outer walls' tier, as an opening of no width (its centre)
+        view.outerOpenings.push_back({c, c, w.out, true});
+    }
+    if (!any)
+      for (const int family : {0, 1})
+        if (!onAxis(family, family == 0 ? c.X() : c.Y())) loneColumns.push_back({c, family});
+  }
+
+  // --- placing ---
+  Ground ground(view.items, sp);
+  Box2 building;  // as the sheet's layout reads it (DrawingSheet.cpp): the tiers stand off this
+  for (const Item& i : view.items)
+    if (i.pen == Pen::Cut || i.pen == Pen::Visible || i.pen == Pen::Fill)
+      if (i.kind != Item::Kind::Text) {
+        const Box2 b = boxOf(i, sp);
+        if (!b.empty()) building.add({b.x0, b.y0}), building.add({b.x1, b.y1});
+      }
+  const Box2 limit = building.grown((kPlanDetailBand - 0.7) * sp);
+  // Of a drawing in parts: what is measured in this part.
+  const auto here = [&](const gp_Pnt2d& p) {
+    return !spec.window || (p.X() >= (*spec.window)[0] && p.X() <= (*spec.window)[2] && p.Y() >= (*spec.window)[1] && p.Y() <= (*spec.window)[3]);
+  };
+  std::set<std::string> noSize, noName, noWall, noMark, noFinish, noPlace;
+  const auto keep = [&](std::vector<Item>&& items) {
+    for (Item& i : items) {
+      ground.add(i);
+      view.items.push_back(std::move(i));
+    }
+  };
+  const auto within = [&](const std::vector<Item>& items) {
+    for (const Item& i : items) {
+      if (i.kind != Item::Kind::Text) {
+        for (const gp_Pnt2d& p : i.points)
+          if (!limit.has(p)) return false;
+        continue;
+      }
+      const double w = wordWidth(i.text, i.height) * sp / 2, h = i.height * sp / 2;
+      const double c = std::abs(std::cos(i.angle)), s = std::abs(std::sin(i.angle));
+      const double shift = i.vAlign == 0 ? h : i.vAlign == 2 ? -h : 0;
+      const gp_Pnt2d m = i.points[0].Translated(gp_Vec2d(-std::sin(i.angle), std::cos(i.angle)) * shift);
+      const Box2 b{m.X() - w * c - h * s, m.Y() - w * s - h * c, m.X() + w * c + h * s, m.Y() + w * s + h * c};
+      if (b.x0 < limit.x0 || b.y0 < limit.y0 || b.x1 > limit.x1 || b.y1 > limit.y1) return false;
+    }
+    return true;
+  };
+  // A chain by a wall: at the distances and on the sides given, the place with the least crossed; near first.
+  struct Side {
+    double foot, way;  // the wall's face across, and which way from it
+  };
+  const auto placeBy = [&](const Chain& c, const std::vector<Side>& sides, double from, double to) {
+    Box2 area;
+    for (const double s : {c.points.front(), c.points.back()})
+      for (const Side& side : sides) {
+        area.add(c.origin.Translated(c.d * s + c.n * side.foot));
+        area.add(c.origin.Translated(c.d * s + c.n * (side.foot + side.way * to * sp)));
+      }
+    const std::vector<Item> around = ground.near(area.grown(10.0 * sp));
+    for (const double gap : {kGap, 0.2}) {
+      std::optional<std::vector<Item>> best;
+      double cost = 1e300;
+      for (std::size_t k = 0; k < sides.size(); ++k)
+        for (double q = from; q <= to + 1e-9; q += 0.5) {
+          const double off = sides[k].foot + sides[k].way * q * sp;
+          std::vector<Item> lines = chainLines(c, off, sides[k].foot, sp);
+          if (!within(lines)) continue;
+          auto values = chainValues(c, off, lines, around, sp, heights.dimension, gap, false);
+          if (!values || !within(*values)) continue;
+          const auto crossed = tryPlace(lines, around, sp, gap);
+          if (!crossed) continue;
+          const double own = *crossed * 2.0 + q * 0.7 + static_cast<double>(k) * 2.0;
+          if (own >= cost) continue;
+          cost = own;
+          lines.insert(lines.end(), values->begin(), values->end());
+          best = std::move(lines);
+        }
+      if (best) {
+        keep(std::move(*best));
+        return true;
+      }
+    }
+    return false;
+  };
+
+  // 1. The openings and the columns along the inner walls (from the nearest grid line) and along the slanted ones (from the
+  //    wall's end). The square outer walls' are in the sheet's tiers.
+  for (std::size_t k = 0; k < walls.size(); ++k) {
+    const Wall& w = walls[k];
+    if (w.outer && w.axis >= 0) continue;
+    std::vector<double> starts;  // along the wall
+    if (w.axis >= 0) {
+      const gp_Vec2d unit = w.axis == 0 ? gp_Vec2d(1, 0) : gp_Vec2d(0, 1);
+      for (const double c : axes[static_cast<std::size_t>(w.axis)]) starts.push_back((c - (w.axis == 0 ? w.a.X() : w.a.Y())) * unit.Dot(w.d));
+    }
+    if (starts.empty()) starts = {0.0, w.length};
+    std::sort(starts.begin(), starts.end());
+    std::vector<std::vector<double>> needed;  // the points of each, from its start
+    const auto need = [&](double from, double to) {
+      double start = starts.front(), least = 1e300;
+      for (const double s : starts) {
+        const double away = s <= from + kSame ? from - s : s >= to - kSame ? s - to : 1e299;
+        if (away < least) least = away, start = s;
+      }
+      std::vector<double> p{start, from};
+      if (to - from > kSame) p.push_back(to);
+      needed.push_back(p);
+    };
+    for (const Hole& h : holes)
+      if (h.wall == k) need(h.from, h.to);
+    for (const double c : columnsIn[k]) need(c, c);
+    if (w.axis < 0) needed.push_back({0.0, w.length});  // a slanted wall's own length, by its line
+    for (auto& p : needed) std::sort(p.begin(), p.end());
+    std::sort(needed.begin(), needed.end());
+    std::vector<std::vector<double>> chains;  // those that run over one another as one
+    for (const auto& p : needed) {
+      if (!chains.empty() && p.front() < chains.back().back() - kSame) chains.back().insert(chains.back().end(), p.begin(), p.end());
+      else chains.push_back(p);
+      std::sort(chains.back().begin(), chains.back().end());
+    }
+    for (auto& p : chains) {
+      if (w.axis >= 0)
+        for (const double s : starts)
+          if (s > p.front() && s < p.back()) p.push_back(s);
+      std::sort(p.begin(), p.end());
+      p.erase(std::unique(p.begin(), p.end(), [](double x, double y) { return std::abs(x - y) < kSame; }), p.end());
+      if (p.size() < 2) continue;
+      if (!here(w.at((p.front() + p.back()) / 2, 0))) continue;
+      Chain c{w.a, w.d, w.n, p};
+      std::vector<Side> sides{{w.hi, 1.0}, {w.lo, -1.0}};
+      if (w.outer && w.out.Dot(w.n) < 0) std::swap(sides[0], sides[1]);
+      if (!placeBy(c, sides, 3.5, 16.0)) {
+        for (const Hole& h : holes)
+          if (h.wall == k && h.from >= p.front() - kSame && h.to <= p.back() + kSame) noPlace.insert(h.row->mark);
+        if (std::none_of(holes.begin(), holes.end(), [&](const Hole& h) { return h.wall == k; })) noPlace.insert("壁の中の柱");
+      }
+    }
+  }
+  for (const auto& [c, family] : loneColumns) {
+    const auto& lines = axes[static_cast<std::size_t>(family)];
+    if (lines.empty() || !here(c)) continue;
+    const double at = family == 0 ? c.X() : c.Y();
+    const double start = *std::min_element(lines.begin(), lines.end(), [&](double a, double b) { return std::abs(a - at) < std::abs(b - at); });
+    Chain chain{c, family == 0 ? gp_Vec2d(1, 0) : gp_Vec2d(0, 1), family == 0 ? gp_Vec2d(0, 1) : gp_Vec2d(-1, 0),
+                {std::min(0.0, start - at), std::max(0.0, start - at)}};
+    if (!placeBy(chain, {{60.0, 1.0}, {-60.0, -1.0}}, 2.0, 12.0)) noPlace.insert("独立柱");
+  }
+
+  // 2. The rooms' clear sizes between the finished faces, both ways of each room, near a wall of it.
+  for (const RoomHere& r : rooms) {
+    if (!r.info.closed || r.inner.size() < 3) {
+      if (here(r.at)) noSize.insert(r.info.name);
+      continue;
+    }
+    if (!here(r.at)) continue;
+    gp_Vec2d way(1, 0);
+    double longest = 0;
+    for (std::size_t i = 0; i < r.inner.size(); ++i) {
+      const gp_Vec2d side(r.inner[i], r.inner[(i + 1) % r.inner.size()]);
+      if (side.Magnitude() > longest) longest = side.Magnitude(), way = side.Normalized();
+    }
+    if (std::abs(way.X()) < std::abs(way.Y())) way = gp_Vec2d(way.Y(), -way.X());
+    if (way.X() < 0) way.Reverse();
+    Box2 area;
+    for (const gp_Pnt2d& p : r.inner) area.add(p);
+    for (const gp_Vec2d& d : {way, gp_Vec2d(-way.Y(), way.X())}) {
+      const gp_Vec2d e(-d.Y(), d.X());
+      for (const Clear& c : clearSizes(r.inner, d)) {
+        const std::vector<Item> around = ground.near(area);
+        std::optional<std::vector<Item>> best;
+        double cost = 1e300;
+        for (const double gap : {kGap, 0.2}) {
+          for (const auto& [lo, hi] : c.over)
+            for (double t = lo + 0.8 * sp; t <= hi - 0.8 * sp; t += 0.5 * sp) {
+              const Chain chain{gp_Pnt2d(0, 0), d, e, {c.from, c.to}};
+              std::vector<Item> lines = chainLines(chain, t, std::nullopt, sp);
+              auto values = chainValues(chain, t, lines, around, sp, heights.dimension, gap, true);
+              if (!values || !draw::textFitsInside(values->front(), r.inner, sp, 0.2)) continue;
+              const auto crossed = tryPlace(lines, around, sp, gap);
+              if (!crossed) continue;
+              const double fromWall = std::min(t - lo, hi - t) / sp;
+              const double own = *crossed * 2.0 + std::abs(fromWall - 4.0) * 0.4;
+              if (own >= cost) continue;
+              cost = own;
+              lines.insert(lines.end(), values->begin(), values->end());
+              best = std::move(lines);
+            }
+          if (best) break;
+        }
+        if (best) keep(std::move(*best));
+        else noSize.insert(r.info.name);
+      }
+    }
+  }
+
+  // 3. The rooms' names with their floor's symbol and heights.
+  const auto earth = earthFloorsIn(document);
+  for (const RoomHere& r : rooms) {
+    if (!here(r.at)) continue;
+    std::vector<std::string> under;
+    const auto code = codes.floorOf.find(r.info.id);
+    if (code != codes.floorOf.end()) under.push_back(code->second);
+    else noFinish.insert(r.info.name);
+    if (r.finish.ceilingHeight > 0) under.push_back("CH=" + thousands(r.finish.ceilingHeight));
+    // (A part of the room as an earth floor has its own FL written in it.)
+    const bool partEarth = std::any_of(earth.begin(), earth.end(), [&](const EarthFloorShape& f) { return f.room == r.info.id && !f.whole; });
+    if (r.finish.floorOffset && !partEarth) {
+      const long long f = std::llround(*r.finish.floorOffset);
+      under.push_back(f == 0 ? std::string("FL±0") : "FL" + std::string(f > 0 ? "+" : "-") + std::to_string(std::llabs(f)));
+    }
+    struct Layout {
+      std::vector<std::string> lines;
+      double name;
+    };
+    std::vector<Layout> layouts;
+    std::string one;
+    for (const std::string& u : under) one += (one.empty() ? "" : " ") + u;
+    std::vector<std::string> stacked{r.info.name};
+    stacked.insert(stacked.end(), under.begin(), under.end());
+    layouts.push_back({one.empty() ? std::vector<std::string>{r.info.name} : std::vector<std::string>{r.info.name, one}, heights.room});
+    layouts.push_back({stacked, heights.room});
+    layouts.push_back({stacked, 2.5});
+    if (!one.empty()) layouts.push_back({{r.info.name + " " + one}, 2.5});
+    if (code != codes.floorOf.end()) layouts.push_back({{r.info.name, code->second}, 2.5});
+    layouts.push_back({{r.info.name}, 2.5});
+    const std::vector<gp_Pnt2d>& outline = r.inner.size() >= 3 ? r.inner : r.centre;
+    Box2 area;
+    for (const gp_Pnt2d& p : outline) area.add(p);
+    if (area.empty()) area = Box2{r.at.X() - 900, r.at.Y() - 900, r.at.X() + 900, r.at.Y() + 900};
+    const std::vector<Item> around = ground.near(area.grown(2.0 * sp));
+    std::optional<std::vector<Item>> best;
+    std::size_t used = 0;
+    for (std::size_t l = 0; l < layouts.size() && !best; ++l) {
+      double cost = 1e300;
+      const double step = 0.7 * sp;
+      for (double y = area.y0; y <= area.y1; y += step)
+        for (double x = area.x0; x <= area.x1; x += step) {
+          const double away = std::hypot(x - r.at.X(), y - r.at.Y());
+          if (away >= cost) continue;
+          std::vector<Item> tag;
+          bool clear = true;
+          const double pitch = 3.4 * sp, top = y + pitch * (static_cast<double>(layouts[l].lines.size()) - 1) / 2;
+          for (std::size_t k = 0; k < layouts[l].lines.size() && clear; ++k) {
+            Item t = word(Pen::Text, gp_Pnt2d(x, top - pitch * static_cast<double>(k)), layouts[l].lines[k], k == 0 ? layouts[l].name : 2.5);
+            clear = (outline.size() < 3 || draw::textFitsInside(t, outline, sp, 0.3)) && draw::textIsClear(t, around, sp, l + 1 < layouts.size() ? kGap : 0.2);
+            tag.push_back(std::move(t));
+          }
+          if (!clear) continue;
+          cost = away;
+          best = std::move(tag);
+          used = l;
+        }
+    }
+    if (best) {
+      if (used + 2 >= layouts.size() && !under.empty()) noName.insert(r.info.name + "（" + one + "）");  // the name alone, or without its CH
+      keep(std::move(*best));
+    } else {
+      view.bracingMarks.push_back({r.at, r.info.name + (one.empty() ? "" : " " + one), 2.5, false, true});  // led out by the sheet's layout
+    }
+  }
+
+  // 4. The walls' symbols, one for each run of a wall of one build-up: a ring with the symbol, led from the wall.
+  std::vector<bool> told(walls.size(), false);
+  for (std::size_t k = 0; k < walls.size(); ++k) {
+    const Wall& w = walls[k];
+    if (told[k]) continue;
+    if (w.code.empty()) {
+      told[k] = true;
+      continue;
+    }
+    std::vector<std::size_t> run{k};
+    told[k] = true;
+    for (std::size_t at = 0; at < run.size(); ++at)
+      for (std::size_t j = 0; j < walls.size(); ++j) {
+        const Wall &p = walls[run[at]], &q = walls[j];
+        if (told[j] || q.code != w.code || std::abs(q.d.Crossed(p.d)) > 0.002 || std::abs(p.across(q.a)) > 5.0) continue;
+        const double s0 = std::min(p.along(q.a), p.along(q.b)), s1 = std::max(p.along(q.a), p.along(q.b));
+        if (s0 > p.length + 250.0 || s1 < -250.0) continue;
+        told[j] = true;
+        run.push_back(j);
+      }
+    const double radius = std::max(2.3, wordWidth(w.code, 2.5) / 2 + 0.5);
+    std::optional<std::vector<Item>> best;
+    double cost = 1e300;
+    bool any = false;
+    for (const std::size_t j : run) {
+      const Wall& q = walls[j];
+      Box2 area;
+      area.add(q.a), area.add(q.b);
+      const std::vector<Item> around = ground.near(area.grown(16.0 * sp));
+      for (double s = 150.0; s <= q.length - 150.0 + 1e-6; s += std::max(50.0, (q.length - 300.0) / 40.0)) {
+        if (std::any_of(holes.begin(), holes.end(), [&](const Hole& h) { return h.wall == j && s > h.from - 60.0 && s < h.to + 60.0; })) continue;
+        if (std::any_of(columnsIn[j].begin(), columnsIn[j].end(), [&](double c) { return std::abs(c - s) < 80.0; })) continue;
+        if (!here(q.at(s, 0))) continue;
+        any = true;
+        for (const double way : {1.0, -1.0}) {
+          const bool outside = q.outer && q.out.Dot(q.n) * way > 0;
+          const double face = way > 0 ? q.hi : q.lo;
+          for (double away = 1.5; away <= 9.0; away += 0.75) {
+            const double own = away + std::abs(s - q.length / 2) / q.length * 3.0 + (outside ? 6.0 : 0.0);
+            if (own >= cost) continue;
+            const gp_Pnt2d c = q.at(s, face + way * (away + radius) * sp);
+            Item probe = word(Pen::Text, c, "口", 2.0 * radius);  // the ring's square
+            if (!draw::textIsClear(probe, around, sp, 0.3)) continue;
+            std::vector<Item> mark{segment(Pen::Text, q.at(s, face - way * std::min(25.0, (q.hi - q.lo) / 2)), q.at(s, face + way * away * sp))};
+            const auto crossed = tryPlace(mark, around, sp, 0.2);
+            if (!crossed || own + *crossed * 1.0 >= cost) continue;
+            if (std::any_of(rooms.begin(), rooms.end(), [&](const RoomHere& r) {  // in the room by the wall, not past another wall
+                  return r.centre.size() >= 3 && !outside && inside(r.centre, q.at(s, face + way * 20.0)) && !inside(r.centre, c);
+                }))
+              continue;
+            Item ring;
+            ring.kind = Item::Kind::Arc;
+            ring.pen = Pen::Text;
+            ring.centre = c;
+            ring.radius = radius * sp;
+            ring.start = 0;
+            ring.sweep = 2 * M_PI;
+            mark.push_back(ring);
+            mark.push_back(word(Pen::Text, c, w.code, 2.5));
+            if (!within({probe})) continue;
+            cost = own + *crossed * 1.0;
+            best = std::move(mark);
+          }
+        }
+      }
+    }
+    if (best) keep(std::move(*best));
+    else if (any) noWall.insert(w.code);
+  }
+
+  // 5. The openings' marks, as the 建具表 has them, by each opening: outside the outer walls first.
+  for (const Hole& h : holes) {
+    const Wall& w = walls[h.wall];
+    const double mid = (h.from + h.to) / 2;
+    if (!here(w.at(mid, 0)) || h.row->mark.empty()) continue;
+    const double height = heights.mark, wide = wordWidth(h.row->mark, height);
+    const double reach = std::abs(w.n.X()) * wide / 2 + std::abs(w.n.Y()) * height / 2;  // half its size across the wall
+    Box2 area;
+    area.add(w.at(h.from, w.lo)), area.add(w.at(h.to, w.hi));
+    const std::vector<Item> around = ground.near(area.grown(24.0 * sp));
+    std::optional<std::vector<Item>> best;
+    double cost = 1e300;
+    for (const double gap : {kGap, 0.2}) {
+      for (const double way : {1.0, -1.0}) {
+        const bool second = w.outer && w.out.Dot(w.n) * way < 0;
+        const double face = way > 0 ? w.hi : w.lo;
+        for (double off = 0.7; off <= 14.0; off += 0.5)
+          for (int slide = -8; slide <= 8; ++slide) {
+            const double s = mid + slide * 1.2 * sp;
+            const bool led = off > 3.5 || s < h.from || s > h.to;
+            const double own = off + std::abs(slide) * 0.4 + (second ? 5.0 : 0.0) + (led ? 3.0 : 0.0);
+            if (own >= cost) continue;
+            std::vector<Item> mark{word(Pen::Text, w.at(s, face + way * (off + reach) * sp), h.row->mark, height)};
+            if (led) {
+              const double foot = std::clamp(s, h.from + 30.0, h.to - 30.0);
+              mark.push_back(segment(Pen::Text, w.at(foot, face), w.at(s, face + way * (off - 0.4) * sp)));
+            }
+            const auto crossed = tryPlace(mark, around, sp, gap);
+            if (!crossed || own + *crossed * 2.0 >= cost || !within(mark)) continue;
+            cost = own + *crossed * 2.0;
+            best = std::move(mark);
+          }
+      }
+      if (best) break;
+    }
+    if (best) keep(std::move(*best));
+    else noMark.insert(h.row->mark);
+  }
+
+  // 6. The walls that are not straight: their radius and centre, as the model has them.
+  for (const Object* o : bent) {
+    std::set<long long> radii;
+    std::optional<gp_Pnt2d> centre, seen;
+    double least = 1e300;
+    const TopoDS_Shape shape = document.worldShape(*o);
+    for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) {
+      const BRepAdaptor_Surface s(TopoDS::Face(f.Current()));
+      if (s.GetType() != GeomAbs_Cylinder || std::abs(s.Cylinder().Axis().Direction().Z()) < 0.9999) continue;
+      radii.insert(std::llround(s.Cylinder().Radius()));
+      if (s.Cylinder().Radius() >= least) continue;
+      least = s.Cylinder().Radius();
+      centre = uv(s.Cylinder().Location());
+      seen = uv(s.Value((s.FirstUParameter() + s.LastUParameter()) / 2, (s.FirstVParameter() + s.LastVParameter()) / 2));
+    }
+    const std::string name = o->name.empty() ? "壁" : o->name;
+    if (!centre || !seen) {
+      view.calculationNotes.push_back("「" + name + "」：直線の壁ではないため、層と内法は描いていません（輪郭だけ）。");
+      continue;
+    }
+    std::string note = "「" + name + "」：曲がった壁。半径（面）";
+    for (const long long r : radii) note += (r == *radii.begin() ? " R" : "・R") + thousands(static_cast<double>(r));
+    const auto from = [&](int family, double at) -> std::string {
+      const draw::GridMark* near = nullptr;
+      const auto c = [&](const draw::GridMark& g) { return family == 0 ? g.point.X() : g.point.Y(); };
+      for (const draw::GridMark& g : view.grids)
+        if (g.inPlan && g.family == family && !g.name.empty() && (!near || std::abs(c(g) - at) < std::abs(c(*near) - at))) near = &g;
+      if (!near) return {};
+      const double off = at - c(*near);
+      if (std::abs(off) < 1.0) return near->name + " 通り上";
+      return near->name + " 通りから" + (family == 0 ? (off > 0 ? "右" : "左") : (off > 0 ? "上" : "下")) + "へ " + thousands(std::abs(off));
+    };
+    const std::string x = from(0, centre->X()), y = from(1, centre->Y());
+    if (!x.empty() && !y.empty()) note += "、中心は " + x + "・" + y;
+    view.calculationNotes.push_back(note + "。層はモデルに無いため描いていません。");
+    if (!here(*seen)) continue;
+    const gp_Vec2d in = gp_Vec2d(*seen, *centre).Magnitude() > 1.0 ? gp_Vec2d(*seen, *centre).Normalized() : gp_Vec2d(0, 1);
+    const std::string value = "R" + thousands(least);
+    Box2 area;
+    area.add(*seen);
+    const std::vector<Item> around = ground.near(area.grown(30.0 * sp));
+    for (double off = 5.0; off <= 22.0; off += 0.75) {
+      bool done = false;
+      for (const double turn : {0.0, 0.35, -0.35, 0.7, -0.7}) {
+        const gp_Vec2d to = in.Rotated(turn);
+        const double clear = std::abs(to.X()) * wordWidth(value, 2.5) / 2 + std::abs(to.Y()) * 1.25 + 0.5;
+        const gp_Pnt2d at = seen->Translated(to * (off * sp));
+        std::vector<Item> mark{segment(Pen::Dimension, *seen, at.Translated(-to * (clear * sp))), word(Pen::Dimension, at, value, heights.dimension)};
+        for (const double a : {0.35, -0.35}) mark.push_back(segment(Pen::Dimension, *seen, seen->Translated(to.Rotated(a) * (1.8 * sp))));
+        if (!tryPlace(mark, around, sp, kGap)) continue;
+        keep(std::move(mark));
+        done = true;
+        break;
+      }
+      if (done) break;
+    }
+  }
+
+  // --- what the drawing points at, and what found no place ---
+  bool anyWall = false, anyFloor = false;
+  for (const Wall& w : walls) anyWall = anyWall || !w.code.empty();
+  for (const RoomHere& r : rooms) anyFloor = anyFloor || codes.floorOf.count(r.info.id);
+  std::string points;
+  if (anyWall) points += "○の W…は壁";
+  if (anyFloor) points += std::string(points.empty() ? "" : "、") + "FF…は床";
+  if (!points.empty()) points += "の構成の記号（部位の構成表）。";
+  if (!holes.empty()) points += "開口の符号は建具表と同じです。";
+  if (!points.empty()) view.calculationNotes.push_back(points);
+  view.calculationNotes.push_back("室の中の寸法は壁の仕上げ面どうしの内法。柱は中心、開口は建具表の幅の位置。通り芯どうしと全体の寸法は下と左に 1 回だけ書いています。");
+  std::set<std::string> bare;
+  bool uncodedOuter = false, uncodedInner = false;
+  for (const Wall& w : walls)
+    if (w.code.empty()) (w.outer ? uncodedOuter : uncodedInner) = true;
+  if (uncodedOuter) bare.insert("外壁");
+  if (uncodedInner) bare.insert("内壁");
+  if (!bare.empty()) view.calculationNotes.push_back("構成が未入力の" + joined(bare) + "があります（層と記号なし）。");
+  if (!noFinish.empty()) view.calculationNotes.push_back("床の仕上げが未入力の室：" + joined(noFinish));
+  if (!noSize.empty()) view.calculationNotes.push_back("内法を書いていない寸法がある室（輪郭が閉じていない、または書く場所が無い）：" + joined(noSize));
+  if (!noName.empty()) view.calculationNotes.push_back("室に書ききれないもの：" + joined(noName));
+  if (!noPlace.empty()) view.calculationNotes.push_back("位置の寸法を書く場所が無いもの：" + joined(noPlace));
+  if (!noWall.empty()) view.calculationNotes.push_back("記号を書く場所が無い壁がある構成：" + joined(noWall));
+  if (!noMark.empty()) view.calculationNotes.push_back("符号を書く場所が無い開口：" + joined(noMark));
+  if (spec.window) {  // a drawing in parts: the outer walls' openings of this part
+    auto& list = view.outerOpenings;
+    list.erase(std::remove_if(list.begin(), list.end(), [&](const View::WallOpening& o) { return !here(gp_Pnt2d((o.a.XY() + o.b.XY()) / 2)); }), list.end());
+  }
+}
+
+std::vector<PlanDetailSheet> planDetailSheets(const Document& document, const ViewSpec& floorPlan, const std::string& title, double scale,
+                                              const std::string& paper) {
+  std::vector<PlanDetailSheet> out;
+  const ViewSpec spec = planDetailSpec(floorPlan, title, scale);
+  const auto whole = draw::makeView(document, spec);
+  if (!whole) return out;
+  const auto fits = [&](const std::string& on) {
+    draw::SheetSpec probe;
+    probe.scale = scale;
+    probe.paper = on;
+    probe.title.drawing = title;
+    const auto laid = draw::layoutSheetWithTables(*whole, {}, probe);
+    return laid && !laid->overflows;
+  };
+  if (paper == "auto" || fits(paper)) return {{title, *whole, ""}};
+  const std::string larger = paper == "A4" || paper == "A3" ? "A2" : paper;
+  // framingParts: the whole on that paper, else cut at grid lines (each part with a key plan and the reason), else larger.
+  for (const FramingPart& part : framingParts(document, spec, *whole, scale, larger)) {
+    std::optional<View> made;
+    if (!part.spec.window) made = *whole;
+    else if (const auto cut = draw::makeView(document, part.spec)) made = *cut;
+    else continue;
+    if (!part.note.empty()) made->calculationNotes.push_back(part.note);
+    made->keyPlan = part.keyPlan;
+    const std::string on = part.paper.empty() ? larger : part.paper;
+    out.push_back({title + part.suffix, std::move(*made), on == paper ? std::string() : on});
+  }
+  return out;
+}
+}  // namespace sbr::doc
