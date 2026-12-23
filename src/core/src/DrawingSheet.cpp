@@ -1627,6 +1627,12 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
       deviceKinds.push_back(symbol.substr(0, bar));
       hatches.push_back({1000 + static_cast<int>(deviceKinds.size()) - 1, symbol.substr(bar + 1)});
     }
+  std::vector<int> ceilingFinishes;  // lane ceiling2: the 天井伏図's finishes, each its pattern and its symbol
+  for (const std::string& symbol : symbols)
+    if (const auto bar = symbol.find('|'); symbol.rfind(doc::kCeilingFinishSymbol, 0) == 0 && bar != std::string::npos) {
+      ceilingFinishes.push_back(std::atoi(symbol.c_str() + std::string(doc::kCeilingFinishSymbol).size()));
+      hatches.push_back({500 + static_cast<int>(ceilingFinishes.size()) - 1, symbol.substr(bar + 1)});
+    }
   if (symbols.count("airflow")) hatches.push_back({19, "空気の流れ（給気口から排気まで、換気経路の表の経路）"});  // A2-2
   // docs/335: the 防火設備 drawn, a row per specification.
   for (const std::string& symbol : symbols)
@@ -1882,7 +1888,23 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
       }
       if (hatches[h].first >= 1000) {  // docs/334: a device, its symbol as on the plan
         const std::string& kind = deviceKinds[static_cast<std::size_t>(hatches[h].first - 1000)];
-        for (Item& item : deviceSymbol(kind, P(x + sample / 2, y), doc::isLightDeviceKind(kind) ? gp_Vec2d(0, 1) : gp_Vec2d(1, 0), s)) items.push_back(std::move(item));
+        // lane ceiling2: a light's on the 天井伏図 with its middle in the row (a wall light's lay on the row over it)
+        for (Item& item : doc::isLightDeviceKind(kind) ? lightSample("light." + kind, P(x + sample / 2, y), s)
+                                                       : deviceSymbol(kind, P(x + sample / 2, y), gp_Vec2d(1, 0), s))
+          items.push_back(std::move(item));
+        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
+        continue;
+      }
+      if (hatches[h].first >= 500) {  // lane ceiling2: a ceiling finish's pattern, as on the plan
+        const int index = ceilingFinishes[static_cast<std::size_t>(hatches[h].first - 500)];
+        Item box;
+        box.kind = Item::Kind::Polyline;
+        box.pen = Pen::Visible;
+        box.closed = true;
+        box.points = {P(x, y - 1.9), P(x + sample, y - 1.9), P(x + sample, y + 1.9), P(x, y + 1.9)};
+        if (index < 9999)
+          for (Item& i : doc::ceilingPattern(index, {box.points}, {}, s)) items.push_back(std::move(i));
+        items.push_back(std::move(box));
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }

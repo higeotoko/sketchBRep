@@ -20,6 +20,7 @@
 #include <BRepTools.hxx>
 #include <BRepTools_WireExplorer.hxx>
 
+#include "CeilingDistances.h"
 #include "sbr/doc/BuildUps.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"
@@ -186,10 +187,7 @@ std::string placeWords(const std::string& place) {
   return place == "ceiling" ? "天井付け" : place == "wall" ? "壁付け" : "付け方 " + kUnknown;
 }
 
-struct Rect {
-  double x0, y0, x1, y1;
-  bool meets(const Rect& o) const { return x0 < o.x1 && o.x0 < x1 && y0 < o.y1 && o.y0 < y1; }
-};
+using ceiling::Rect;
 
 Item segment(Pen pen, const gp_Pnt2d& a, const gp_Pnt2d& b) {
   Item i;
@@ -214,6 +212,215 @@ double wordsWidth(const std::string& s, double height) {  // paper mm, as the sh
   return n * height;
 }
 }  // namespace
+
+namespace {
+// The parts of the segment inside one of `areas` and in none of `holes` (outer loops).
+std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> partsInside(const gp_Pnt2d& a, const gp_Pnt2d& b, const std::vector<std::vector<gp_Pnt2d>>& areas,
+                                                       const std::vector<std::vector<gp_Pnt2d>>& holes) {
+  const gp_Vec2d d(a, b);
+  std::vector<std::pair<double, int>> ends;  // where the segment goes in (+1) and out (-1); a hole's the other way, by 1000
+  const auto cross = [&](const std::vector<gp_Pnt2d>& loop, int weight) {
+    std::vector<double> ts;
+    for (std::size_t i = 0, j = loop.size() - 1; i < loop.size(); j = i++) {
+      const gp_Vec2d side(loop[j], loop[i]);
+      const double den = d.Crossed(side);
+      if (std::abs(den) < 1e-9) continue;
+      const gp_Vec2d w(a, loop[j]);
+      const double t = w.Crossed(side) / den, k = w.Crossed(d) / den;
+      if (k >= 0 && k < 1) ts.push_back(t);
+    }
+    std::sort(ts.begin(), ts.end());
+    for (std::size_t i = 0; i + 1 < ts.size(); i += 2) {
+      const double t0 = std::clamp(ts[i], 0.0, 1.0), t1 = std::clamp(ts[i + 1], 0.0, 1.0);
+      if (t1 > t0) ends.push_back({t0, weight}), ends.push_back({t1, -weight});
+    }
+  };
+  for (const auto& loop : areas)
+    if (loop.size() >= 3) cross(loop, 1);
+  if (ends.empty()) return {};
+  for (const auto& loop : holes)
+    if (loop.size() >= 3) cross(loop, -1000);
+  std::sort(ends.begin(), ends.end());
+  std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> out;
+  int in = 0;
+  double from = 0;
+  for (std::size_t i = 0; i < ends.size();) {
+    const double t = ends[i].first;
+    const bool was = in > 0;
+    for (; i < ends.size() && ends[i].first - t < 1e-9; ++i) in += ends[i].second;
+    if (!was && in > 0) from = t;
+    if (was && in <= 0 && t - from > 1e-9) out.push_back({a.Translated(d * from), a.Translated(d * t)});
+  }
+  return out;
+}
+}  // namespace
+
+std::vector<Item> ceilingPattern(int index, const std::vector<std::vector<gp_Pnt2d>>& areas, const std::vector<std::vector<gp_Pnt2d>>& holes,
+                                 double unit) {
+  // A family of parallel lines: its slant (degrees), the distance between lines, and strokes (`on`, 0: unbroken) and gaps
+  // along them, each next line's strokes moved by `shift`; `offset`: the whole family moved across. Paper mm.
+  struct Family {
+    double degrees, pitch, on = 0, off = 0, shift = 0, offset = 0;
+  };
+  // Told apart by their shape, not by how dark they are.
+  static const std::vector<std::vector<Family>> kinds{
+      {{45, 4}},                                                    // slanted lines
+      {{0, 4}, {90, 4}},                                            // squares
+      {{90, 2.5}},                                                  // upright lines
+      {{0, 3, 0.8, 5.2, 3}},                                        // short strokes, wide apart
+      {{135, 3, 4, 1.6}},                                           // broken lines slanted the other way
+      {{45, 4.5}, {135, 4.5}},                                      // lozenges
+      {{0, 2.5, 0, 0, 0, 1.25}},                                    // level lines
+      {{0, 3, 1.6, 4.4, 3}, {90, 3, 1.6, 4.4, 3}},                  // crosses
+      {{45, 5}, {45, 5, 0, 0, 0, 1.0}},                             // slanted lines in pairs
+      {{0, 3, 0, 0, 0, 1.5}, {90, 4, 3, 3, 3}},                     // bricks
+      {{90, 5}, {90, 5, 0, 0, 0, 1.0}},                             // upright lines in pairs
+      {{0, 3.9}, {60, 3.9}, {120, 3.9}},                            // triangles
+  };
+  std::vector<Item> out;
+  if (index < 0) return out;
+  const std::size_t round = static_cast<std::size_t>(index) / kinds.size();
+  // Past the last kind: the same kinds again, wider apart each round.
+  const double wider = 1.0 + 0.6 * static_cast<double>(round);
+  double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+  for (const auto& loop : areas)
+    for (const gp_Pnt2d& p : loop) x0 = std::min(x0, p.X()), y0 = std::min(y0, p.Y()), x1 = std::max(x1, p.X()), y1 = std::max(y1, p.Y());
+  if (!(x1 > x0) || !(y1 > y0) || !(unit > 0)) return out;
+  const double pi = std::acos(-1.0);
+  for (const Family& f : kinds[static_cast<std::size_t>(index) % kinds.size()]) {
+    const double angle = f.degrees * pi / 180.0, pitch = f.pitch * wider * unit;
+    const gp_Vec2d along(std::cos(angle), std::sin(angle)), across(-std::sin(angle), std::cos(angle));
+    double s0 = 1e300, s1 = -1e300, t0 = 1e300, t1 = -1e300;
+    for (const gp_Pnt2d& p : {gp_Pnt2d(x0, y0), gp_Pnt2d(x1, y0), gp_Pnt2d(x1, y1), gp_Pnt2d(x0, y1)}) {
+      const double t = p.X() * across.X() + p.Y() * across.Y(), s = p.X() * along.X() + p.Y() * along.Y();
+      s0 = std::min(s0, s), s1 = std::max(s1, s), t0 = std::min(t0, t), t1 = std::max(t1, t);
+    }
+    // From the area's middle, so a legend's small sample shows it as the room does.
+    const double mid = (t0 + t1) / 2 + f.offset * unit;
+    for (long long n = static_cast<long long>(std::floor((t0 - mid) / pitch)); mid + static_cast<double>(n) * pitch <= t1; ++n) {
+      const double t = mid + static_cast<double>(n) * pitch;
+      const auto at = [&](double s) { return gp_Pnt2d(along.X() * s + across.X() * t, along.Y() * s + across.Y() * t); };
+      for (const auto& [a, b] : partsInside(at(s0 - unit), at(s1 + unit), areas, holes)) {
+        const auto put = [&](const gp_Pnt2d& p, const gp_Pnt2d& q) {
+          if (p.Distance(q) < 0.15 * unit) return;
+          Item i = segment(Pen::Visible, p, q);
+          i.legend = draw::kCeilingPatternLegend + std::string("C") + std::to_string(index + 1);
+          i.rgb = 0x8C8C8C;
+          i.width = 0.09;
+          out.push_back(std::move(i));
+        };
+        if (f.on <= 0) {
+          put(a, b);
+          continue;
+        }
+        const double period = (f.on + f.off) * unit, start = (n % 2 ? f.shift : 0.0) * unit + (s0 + s1) / 2 - f.on * unit / 2;
+        const double from = a.X() * along.X() + a.Y() * along.Y(), to = b.X() * along.X() + b.Y() * along.Y();
+        for (double s = start + std::floor((from - start) / period) * period; s < to; s += period)
+          if (const double p = std::max(s, from), q = std::min(s + f.on * unit, to); q > p) put(at(p), at(q));
+      }
+    }
+  }
+  return out;
+}
+
+void ceiling::addDistances(const std::vector<gp_Pnt2d>& area, const std::vector<Stop>& given, const std::vector<Rect>& symbols, double unit,
+                           double textHeight, std::vector<draw::DimensionMark>& out, std::vector<draw::Item>& marks, std::vector<Rect>& written) {
+  std::vector<gp_Pnt2d> places;
+  for (const Stop& p : given) places.push_back(p.at);
+  for (const bool across : {true, false}) {
+    const auto s = [&](const gp_Pnt2d& p) { return across ? p.X() : p.Y(); };  // along the dimension
+    const auto t = [&](const gp_Pnt2d& p) { return across ? p.Y() : p.X(); };
+    const auto P = [&](double a, double b) { return across ? gp_Pnt2d(a, b) : gp_Pnt2d(b, a); };
+    // The room's edges the line at `at` meets on both sides of `from`.
+    const auto wallsAt = [&](double from, double at) {
+      double lo = -1e300, hi = 1e300;
+      for (std::size_t i = 0, j = area.size() - 1; i < area.size(); j = i++) {
+        const double ta = t(area[i]), tb = t(area[j]);
+        if ((ta > at) == (tb > at)) continue;
+        const double x = s(area[i]) + (s(area[j]) - s(area[i])) * (at - ta) / (tb - ta);
+        if (x <= from) lo = std::max(lo, x);
+        else hi = std::min(hi, x);
+      }
+      return std::make_pair(lo, hi);
+    };
+    std::vector<std::vector<std::size_t>> rows;  // the fittings on one line
+    std::vector<std::size_t> order;
+    for (std::size_t k = 0; k < places.size(); ++k)
+      if (across ? given[k].across : given[k].up) order.push_back(k);
+    std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return t(places[a]) < t(places[b]); });
+    for (const std::size_t k : order) {
+      if (rows.empty() || std::abs(t(places[rows.back().front()]) - t(places[k])) > 5.0) rows.emplace_back();
+      rows.back().push_back(k);
+    }
+    std::stable_sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return a.size() > b.size(); });
+    std::vector<double> told;
+    for (auto& row : rows) {
+      std::sort(row.begin(), row.end(), [&](std::size_t a, std::size_t b) { return s(places[a]) < s(places[b]); });
+      std::vector<double> stops;
+      for (const std::size_t k : row) {
+        const double x = s(places[k]);
+        if (std::any_of(told.begin(), told.end(), [&](double q) { return std::abs(q - x) < 1.0; })) continue;
+        told.push_back(x);
+        stops.push_back(x);
+      }
+      if (stops.empty()) continue;
+      const double line = t(places[row.front()]);
+      const double lo = wallsAt(stops.front(), line).first, hi = wallsAt(stops.back(), line).second;
+      if (lo < -1e299 && hi > 1e299) continue;
+      if (stops.front() - lo <= hi - stops.back()) stops.insert(stops.begin(), lo);
+      else stops.push_back(hi);
+      // Beside the symbols, on the side with the fewest things in the way (inside the room when it can be).
+      double best = 0, least = 1e300;
+      for (const double off : {-3.6, 3.6, -5.5, 5.5, -8.0, 8.0, -11.0, 11.0}) {
+        const double at = line + off * unit, from = std::min(at, at + (across ? 3.2 : -3.2) * unit), to = std::max(at, at + (across ? 3.2 : -3.2) * unit);
+        const gp_Pnt2d p = P(stops.front(), from), q = P(stops.back(), to);
+        const Rect band{std::min(p.X(), q.X()), std::min(p.Y(), q.Y()), std::max(p.X(), q.X()), std::max(p.Y(), q.Y())};
+        double cost = std::abs(off) * 0.05;
+        for (const Rect& b : symbols) cost += band.meets(b) ? 1.0 : 0.0;
+        for (const Rect& b : written) cost += band.meets(b) ? 1.0 : 0.0;
+        const gp_Pnt2d m = P((stops.front() + stops.back()) / 2, at);
+        bool in = false;
+        for (std::size_t i = 0, j = area.size() - 1; i < area.size(); j = i++)
+          if ((area[i].Y() > m.Y()) != (area[j].Y() > m.Y()) &&
+              m.X() < (area[j].X() - area[i].X()) * (m.Y() - area[i].Y()) / (area[j].Y() - area[i].Y()) + area[i].X())
+            in = !in;
+        if (!in) cost += 3.0;
+        if (cost < least) least = cost, best = off;
+      }
+      const gp_Vec2d offset = across ? gp_Vec2d(0, best * unit) : gp_Vec2d(best * unit, 0);
+      for (std::size_t k = 0; k + 1 < stops.size(); ++k) {
+        draw::DimensionMark d;
+        d.a = P(stops[k], line);
+        d.b = P(stops[k + 1], line);
+        d.offset = offset;
+        d.text = thousands(std::abs(stops[k + 1] - stops[k]));
+        out.push_back(d);
+        const gp_Pnt2d a = d.a.Translated(offset), b = d.b.Translated(offset);
+        for (Item i : {segment(Pen::Dimension, a, b), segment(Pen::Dimension, d.a, a), segment(Pen::Dimension, d.b, b)}) marks.push_back(i);
+        for (const gp_Pnt2d& end : {a, b})  // and the slanted strokes at its ends
+          marks.push_back(segment(Pen::Dimension, end.Translated(gp_Vec2d(-1.0, -1.0) * unit), end.Translated(gp_Vec2d(1.0, 1.0) * unit)));
+        Item value;  // where the value will be: over its line
+        value.kind = Item::Kind::Text;
+        value.pen = Pen::Dimension;
+        value.text = d.text;
+        value.height = textHeight;
+        value.hAlign = 1;
+        value.angle = across ? 0.0 : std::acos(-1.0) / 2;
+        value.points = {gp_Pnt2d((a.XY() + b.XY()) / 2).Translated(across ? gp_Vec2d(0, unit) : gp_Vec2d(-unit, 0))};
+        marks.push_back(value);
+        // Its value once more: the other way's line rather goes across the line than through the figure.
+        const gp_Pnt2d c = value.points.front();
+        const double along = wordsWidth(d.text, textHeight) * unit / 2 + unit, high = 1.6 * unit;
+        written.push_back(across ? Rect{c.X() - along, c.Y() - 0.3 * unit, c.X() + along, c.Y() + 2 * high}
+                                 : Rect{c.X() - 2 * high, c.Y() - along, c.X() + 0.3 * unit, c.Y() + along});
+      }
+      const gp_Pnt2d p = P(stops.front(), line + best * unit), q = P(stops.back(), line + best * unit);
+      const double up = 3.6 * unit;
+      written.push_back(across ? Rect{std::min(p.X(), q.X()), p.Y() - 0.5 * unit, std::max(p.X(), q.X()), p.Y() + up}
+                                      : Rect{p.X() - up, std::min(p.Y(), q.Y()), p.X() + 0.5 * unit, std::max(p.Y(), q.Y())});
+    }
+  }
+}
 
 std::string ceilingPlanTitle(const std::string& storey) { return storey.empty() ? "天井伏図" : storey + " 天井伏図"; }
 bool ceilingPlanName(const std::string& name) { return name.find("天井伏図") != std::string::npos; }
@@ -432,6 +639,7 @@ void addCeilingPlanMarks(const Document& document, const ViewSpec& spec, View& v
   // The rooms' outlines, the slopes and the steps.
   std::vector<Item> marks;       // what the words keep clear of
   std::vector<Rect> symbolBoxes;
+  std::vector<std::vector<gp_Pnt2d>> bare;  // where no finish's pattern goes: the floor's holes, the symbols
   // The hole of the floor over the first storey (the stair's, a 吹抜): no ceiling there, crossed as the 床伏図 cross it.
   for (const FloorLevel& l : document.settings().levels)
     if (floorLevelStorey(l.name) == 1 && std::abs(l.elevation - storey.floor) < 1.0) {
@@ -485,6 +693,7 @@ void addCeilingPlanMarks(const Document& document, const ViewSpec& spec, View& v
         word.height = heights.room;
         word.hAlign = word.vAlign = 1;
         word.points = {gp_Pnt2d((c[0].XY() + c[2].XY()) / 2)};
+        bare.push_back(c);
         std::vector<Item> drawn{loopOf(Pen::Visible, c)};
         for (const auto& [p, q] : {std::make_pair(c[0], c[2]), std::make_pair(c[1], c[3])})
           for (const auto& [from, to] : draw::clearOfText(p, q, {&word}, unit, 0.8)) drawn.push_back(segment(Pen::Visible, from, to));
@@ -627,90 +836,45 @@ void addCeilingPlanMarks(const Document& document, const ViewSpec& spec, View& v
     std::vector<std::size_t> mine;
     for (std::size_t k = 0; k < fittings.size(); ++k)
       if (fittings[k].place != "wall" && inside(r.outline, fittings[k].position.X(), fittings[k].position.Y())) mine.push_back(k);
-    for (const bool across : {true, false}) {
-      const auto s = [&](const gp_Pnt2d& p) { return across ? p.X() : p.Y(); };  // along the dimension
-      const auto t = [&](const gp_Pnt2d& p) { return across ? p.Y() : p.X(); };
-      const auto P = [&](double a, double b) { return across ? gp_Pnt2d(a, b) : gp_Pnt2d(b, a); };
-      // The room's edges the line at `at` meets on both sides of `from`.
-      const auto wallsAt = [&](double from, double at) {
-        double lo = -1e300, hi = 1e300;
-        for (std::size_t i = 0, j = area.size() - 1; i < area.size(); j = i++) {
-          const double ta = t(area[i]), tb = t(area[j]);
-          if ((ta > at) == (tb > at)) continue;
-          const double x = s(area[i]) + (s(area[j]) - s(area[i])) * (at - ta) / (tb - ta);
-          if (x <= from) lo = std::max(lo, x);
-          else hi = std::min(hi, x);
-        }
-        return std::make_pair(lo, hi);
-      };
-      std::vector<std::vector<std::size_t>> rows;  // the fittings on one line
-      std::vector<std::size_t> order = mine;
-      std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return t(centres[a]) < t(centres[b]); });
-      for (const std::size_t k : order) {
-        if (rows.empty() || std::abs(t(centres[rows.back().front()]) - t(centres[k])) > 5.0) rows.emplace_back();
-        rows.back().push_back(k);
+    std::vector<ceiling::Stop> stops;
+    for (const std::size_t k : mine) stops.push_back({centres[k]});
+    ceiling::addDistances(area, stops, symbolBoxes, unit, heights.dimension, view.dimensions, marks, dimensionBoxes);
+  }
+
+  // Lane ceiling2: each finish's own pattern under it all (the lines stop at the words when the sheet is laid out), and
+  // its row in the legend: its symbol and its name, with the board under it when the name alone is another's too.
+  for (const Rect& b : symbolBoxes) {
+    const double g = 0.6 * unit;
+    bare.push_back({gp_Pnt2d(b.x0 - g, b.y0 - g), gp_Pnt2d(b.x1 + g, b.y0 - g), gp_Pnt2d(b.x1 + g, b.y1 + g), gp_Pnt2d(b.x0 - g, b.y1 + g)});
+  }
+  {
+    std::map<int, const Room*> finishes;
+    bool notGiven = false;
+    std::vector<Item> patterns;
+    for (const Room& r : rooms) {
+      if (r.finish.noCeiling || r.outline.size() < 3) continue;
+      if (r.code.size() < 2) {
+        notGiven = true;
+        continue;
       }
-      std::stable_sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return a.size() > b.size(); });
-      std::vector<double> told;
-      for (auto& row : rows) {
-        std::sort(row.begin(), row.end(), [&](std::size_t a, std::size_t b) { return s(centres[a]) < s(centres[b]); });
-        std::vector<double> stops;
-        for (const std::size_t k : row) {
-          const double x = s(centres[k]);
-          if (std::any_of(told.begin(), told.end(), [&](double q) { return std::abs(q - x) < 1.0; })) continue;
-          told.push_back(x);
-          stops.push_back(x);
-        }
-        if (stops.empty()) continue;
-        const double line = t(centres[row.front()]);
-        const double lo = wallsAt(stops.front(), line).first, hi = wallsAt(stops.back(), line).second;
-        if (lo < -1e299 && hi > 1e299) continue;
-        if (stops.front() - lo <= hi - stops.back()) stops.insert(stops.begin(), lo);
-        else stops.push_back(hi);
-        // Beside the symbols, on the side with the fewest things in the way (inside the room when it can be).
-        double best = 0, least = 1e300;
-        for (const double off : {-3.6, 3.6, -5.5, 5.5, -8.0, 8.0, -11.0, 11.0}) {
-          const double at = line + off * unit, from = std::min(at, at + (across ? 3.2 : -3.2) * unit), to = std::max(at, at + (across ? 3.2 : -3.2) * unit);
-          const gp_Pnt2d p = P(stops.front(), from), q = P(stops.back(), to);
-          const Rect band{std::min(p.X(), q.X()), std::min(p.Y(), q.Y()), std::max(p.X(), q.X()), std::max(p.Y(), q.Y())};
-          double cost = std::abs(off) * 0.05;
-          for (const Rect& b : symbolBoxes) cost += band.meets(b) ? 1.0 : 0.0;
-          for (const Rect& b : dimensionBoxes) cost += band.meets(b) ? 1.0 : 0.0;
-          const gp_Pnt2d m = P((stops.front() + stops.back()) / 2, at);
-          bool in = false;
-          for (std::size_t i = 0, j = area.size() - 1; i < area.size(); j = i++)
-            if ((area[i].Y() > m.Y()) != (area[j].Y() > m.Y()) &&
-                m.X() < (area[j].X() - area[i].X()) * (m.Y() - area[i].Y()) / (area[j].Y() - area[i].Y()) + area[i].X())
-              in = !in;
-          if (!in) cost += 3.0;
-          if (cost < least) least = cost, best = off;
-        }
-        const gp_Vec2d offset = across ? gp_Vec2d(0, best * unit) : gp_Vec2d(best * unit, 0);
-        for (std::size_t k = 0; k + 1 < stops.size(); ++k) {
-          draw::DimensionMark d;
-          d.a = P(stops[k], line);
-          d.b = P(stops[k + 1], line);
-          d.offset = offset;
-          d.text = thousands(std::abs(stops[k + 1] - stops[k]));
-          view.dimensions.push_back(d);
-          const gp_Pnt2d a = d.a.Translated(offset), b = d.b.Translated(offset);
-          for (Item i : {segment(Pen::Dimension, a, b), segment(Pen::Dimension, d.a, a), segment(Pen::Dimension, d.b, b)}) marks.push_back(i);
-          Item value;  // where the value will be: over its line
-          value.kind = Item::Kind::Text;
-          value.pen = Pen::Dimension;
-          value.text = d.text;
-          value.height = heights.dimension;
-          value.hAlign = 1;
-          value.angle = across ? 0.0 : std::acos(-1.0) / 2;
-          value.points = {gp_Pnt2d((a.XY() + b.XY()) / 2).Translated(across ? gp_Vec2d(0, unit) : gp_Vec2d(-unit, 0))};
-          marks.push_back(value);
-        }
-        const gp_Pnt2d p = P(stops.front(), line + best * unit), q = P(stops.back(), line + best * unit);
-        const double up = 3.6 * unit;
-        dimensionBoxes.push_back(across ? Rect{std::min(p.X(), q.X()), p.Y() - 0.5 * unit, std::max(p.X(), q.X()), p.Y() + up}
-                                        : Rect{p.X() - up, std::min(p.Y(), q.Y()), p.X() + 0.5 * unit, std::max(p.Y(), q.Y())});
-      }
+      const int index = std::atoi(r.code.c_str() + 1) - 1;
+      finishes.emplace(index, &r);
+      std::vector<std::vector<gp_Pnt2d>> areas;
+      if (r.slope)  // where it is: a part under no roof has none
+        for (const SlopedCeilingPiece& p : r.slope->pieces) areas.push_back(uvs(p.outline));
+      else areas.push_back(uvs(r.outline));
+      for (Item& i : ceilingPattern(index, areas, bare, unit)) patterns.push_back(std::move(i));
     }
+    view.items.insert(view.items.begin(), std::make_move_iterator(patterns.begin()), std::make_move_iterator(patterns.end()));
+    for (const auto& [index, r] : finishes) {
+      std::string words = r->code + "　" + r->finish.ceiling;
+      if (std::any_of(finishes.begin(), finishes.end(), [&, of = r](const auto& f) { return f.second != of && f.second->finish.ceiling == of->finish.ceiling; }))
+        words += "（下地 " + (r->finish.ceilingBase.empty() ? kUnknown : r->finish.ceilingBase) + "・廻り縁 " + (r->finish.cornice.empty() ? kUnknown : r->finish.cornice) + "）";
+      char order[8];
+      std::snprintf(order, sizeof order, "%04d", std::min(index, 9998));
+      view.symbols.insert(kCeilingFinishSymbol + std::string(order) + "|" + words);
+    }
+    if (notGiven) view.symbols.insert(kCeilingFinishSymbol + std::string("9999|天井の仕上 ") + kUnknown + "（模様なし）");
   }
 
   // Each step's own height, then the rooms' words: the name, the finish's symbol and the ceiling height, clear of all that.
@@ -767,11 +931,32 @@ void addCeilingPlanMarks(const Document& document, const ViewSpec& spec, View& v
     else if (r.code.size() > 0) ways.insert(ways.begin() + (r.slope ? 1 : 0), {{r.info.name, heights.room}, {finish + "  " + height, heights.dimension}});
     ways.push_back({{r.info.name + " " + finish + (finish.empty() ? "" : " ") + height, heights.dimension}});
     const bool placed = std::any_of(ways.begin(), ways.end(), [&](const auto& lines) { return put(lines, area, want); });
-    if (!placed)
-      view.bracingMarks.push_back({want, r.info.name + " " + finish + (finish.empty() ? "" : " ") + height, heights.dimension, false, true});
+    if (placed) continue;
+    // A room too small for them (a toilet, a store): outside on a leader, off the other rooms' floors. The leader's point
+    // is in the room, off the symbols and the lines there, the nearest such place to the room's marker.
+    View::BracingMark mark{want, r.info.name + " " + finish + (finish.empty() ? "" : " ") + height, heights.dimension, false, true};
+    double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+    for (const gp_Pnt2d& p : area) x0 = std::min(x0, p.X()), y0 = std::min(y0, p.Y()), x1 = std::max(x1, p.X()), y1 = std::max(y1, p.Y());
+    double nearest = 1e300;
+    for (double x = x0 + unit; x < x1; x += unit)
+      for (double y = y0 + unit; y < y1; y += unit) {
+        const gp_Pnt2d c(x, y);
+        if (c.Distance(want) >= nearest) continue;
+        Item dot;
+        dot.kind = Item::Kind::Text;
+        dot.text = "・";
+        dot.height = 1.0;
+        dot.hAlign = dot.vAlign = 1;
+        dot.points = {c};
+        if (!draw::textFitsInside(dot, area, unit, 0.3) || !draw::textIsClear(dot, marks, unit, 0.3)) continue;
+        nearest = c.Distance(want), mark.at = c;
+      }
+    view.bracingMarks.push_back(std::move(mark));
   }
 
   view.calculationNotes.push_back("天井を床に映して見た向き（平面図と同じ向き）。CH は室の床から天井までの高さ、C1・C2…は天井仕上表の記号。");
+  if (std::any_of(view.symbols.begin(), view.symbols.end(), [](const std::string& k) { return k.rfind(kCeilingFinishSymbol, 0) == 0; }))
+    view.calculationNotes.push_back("天井の模様は仕上の記号の見分けで、仕上材の割付ではありません。");
   if (!view.dimensions.empty())
     view.calculationNotes.push_back("寸法は室の壁の面から器具の芯まで（mm）。壁付けの器具は FL からの高さを添えています。");
   if (view.symbols.count("floor_hole_stair") || view.symbols.count("floor_hole"))
