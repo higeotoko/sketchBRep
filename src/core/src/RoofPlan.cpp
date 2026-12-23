@@ -95,6 +95,7 @@ struct Roof {
   const Object* object = nullptr;
   std::optional<geom::RoofSpec> spec;
   bool canopy = false;
+  std::string joined;  // the ids of the roofs it is joined to (Modeler::joinRoofs), as kept on it
 };
 struct Line {
   RoofLineKind kind;
@@ -210,13 +211,15 @@ Roofs roofsOf(const Document& document) {
     Roof roof;
     roof.object = &o;
     roof.canopy = kindOf(o) == "canopy";
+    if (const auto joins = o.attributes.find("roof_joins"); joins != o.attributes.end()) roof.joined = joins->second;
     if (const auto spec = Modeler::roofSpecIn(document, o.id)) roof.spec = *spec;
     const std::size_t index = out.roofs.size();
     out.roofs.push_back(roof);
     TopTools_IndexedDataMapOfShapeListOfShape facesOf;
-    TopExp::MapShapesAndAncestors(document.worldShape(o), TopAbs_EDGE, TopAbs_FACE, facesOf);
+    const TopoDS_Shape shape = document.worldShape(o);  // once: a moved roof's faces are not the same ones asked for again
+    TopExp::MapShapesAndAncestors(shape, TopAbs_EDGE, TopAbs_FACE, facesOf);
     std::vector<std::pair<TopoDS_Face, std::size_t>> upper;
-    for (TopExp_Explorer f(document.worldShape(o), TopAbs_FACE); f.More(); f.Next()) {
+    for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) {
       const TopoDS_Face face = TopoDS::Face(f.Current());
       if (auto s = slopeOf(face, out.curved)) {
         s->roof = index;
@@ -294,6 +297,14 @@ bool coveredAt(const Roofs& all, std::size_t roof, const gp_XY& p, double z) {
   return std::any_of(all.slopes.begin(), all.slopes.end(), [&](const Slope& s) { return s.roof != roof && s.zAt(p) > z + 5.0 && s.covers(p); });
 }
 
+// Whether it is a roof it is joined to that is over it: then the line is the end of what runs in under the other's boards, in
+// one body with it, and is no line of the roof.
+bool withinJoined(const Roofs& all, std::size_t roof, const gp_XY& p, double z) {
+  return std::any_of(all.slopes.begin(), all.slopes.end(), [&](const Slope& s) {
+    return s.roof != roof && all.roofs[roof].joined.find(all.roofs[s.roof].object->id) != std::string::npos && s.zAt(p) > z + 5.0 && s.covers(p);
+  });
+}
+
 std::vector<RoofLine> piecesOf(const Roofs& all) {
   std::vector<RoofLine> out;
   for (const Line& l : all.lines) {
@@ -313,10 +324,14 @@ std::vector<RoofLine> piecesOf(const Roofs& all) {
     std::sort(at.begin(), at.end());
     const auto point = [&](double t) { return gp_Pnt(l.a.XYZ() + (l.b.XYZ() - l.a.XYZ()) * t); };
     const double length = l.a.Distance(l.b);
-    const std::size_t first = out.size();
+    std::size_t first = out.size();
     for (std::size_t i = 0; i + 1 < at.size(); ++i) {
       if ((at[i + 1] - at[i]) * length < 0.5) continue;
       const gp_Pnt mid = point((at[i] + at[i + 1]) / 2);
+      if (withinJoined(all, l.roof, gp_XY(mid.X(), mid.Y()), mid.Z())) {
+        first = out.size();  // (what comes after it is a piece of its own)
+        continue;
+      }
       const bool covered = coveredAt(all, l.roof, gp_XY(mid.X(), mid.Y()), mid.Z());
       if (out.size() > first && out.back().covered == covered) out.back().b = point(at[i + 1]);
       else out.push_back({l.kind, all.roofs[l.roof].object->id, point(at[i]), point(at[i + 1]), covered});
