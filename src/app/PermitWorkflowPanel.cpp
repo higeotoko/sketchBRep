@@ -30,6 +30,8 @@
 #include <QVBoxLayout>
 
 #include "InputLinks.h"
+#include <nlohmann/json.hpp>
+
 #include "sbr/FrameBraces.h"  // lane uxwalk1: is there a frame
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DistrictPlan.h"  // lane district
@@ -465,7 +467,7 @@ void PermitWorkflowPanel::Reading::readRoomOpeningChecks() {
                                 "\n根拠：建築基準法 第 28 条 1・2・4 項、施行令 第 19 条 3 項（表（三）住宅の居住のための居室 1/7）・第 20 条"
                                 "（e-Gov、2026-11-20 確認）。合否の判定ではありません。");
   rows_.push_back({translated("採光"), summary(daylightOff, daylightOpen),
-      translated("参考値を外れる室 %1、未入力・未評価の室 %2。採光補正係数そのもの（隣地境界線などまでの距離÷高さ）は、まだモデルから求めていません。")
+      translated("参考値を外れる室 %1、未入力・未評価の室 %2。採光補正係数は、この下の「採光補正係数（モデルから）」の行のボタンで、敷地と建物の形から求めて入れられます。")
               .arg(daylightOff).arg(daylightOpen) + basis, selectButton(daylightTargets),
       daylightTargets.isEmpty() ? Action::None : Action::SelectObjects, daylightOff + daylightOpen > 0,
       daylightTargets.join(QLatin1Char('\n'))});
@@ -833,7 +835,19 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
       continue;
     }
     // Lane uxwalk1: the walls are in and only 「壁入力完了」 is not ticked: the row said so, but not where the tick is.
-    if (select && stage == 7 && c.attention && c.details.find("入力完了が未確認") != std::string::npos) {
+    // Whether the storey has any is read from the input itself (the check names no wall while it is not evaluated).
+    const bool quantityRow = stage == 7 && c.attention && QString::fromStdString(c.item).endsWith(QStringLiteral("方向の壁量"));
+    bool wallsIn = false;
+    if (quantityRow) {
+      const auto saved = nlohmann::json::parse(document_.settings().wallCalculation, nullptr, false);
+      const int storey = doc::floorLevelStorey(c.item.substr(0, c.item.find(' ')));
+      if (saved.is_object() && saved.contains("walls") && saved.contains("floors") && saved.at("floors").is_array() && storey >= 1 &&
+          static_cast<std::size_t>(storey) <= saved.at("floors").size()) {
+        const auto floor = saved.at("floors").at(static_cast<std::size_t>(storey - 1)).value("id", nlohmann::json());
+        for (const auto& wall : saved.at("walls")) wallsIn = wallsIn || (wall.is_object() && wall.value("floor", nlohmann::json()) == floor);
+      }
+    }
+    if ((select || wallsIn) && stage == 7 && c.attention && c.details.find("入力完了が未確認") != std::string::npos) {
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state),
                        translated("この階の耐力壁を入れ終えたら、「木造の壁量」の窓の「壁入力完了」に印を付けて保存します。それで比べた結果が出ます。\n") + QString::fromStdString(c.details),
                        translated("木造の壁量を開く..."), Action::MenuCommand, c.attention, QStringLiteral("wallQuantityAction")});
@@ -841,7 +855,7 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
     }
     // Lane uxwalk1: a storey's 壁量 with no bearing wall yet: the walls they go into are selected (the storey's outer walls,
     // on its floor), and the properties beside show 「選んだ壁へまとめて入れる...」.
-    if (!select && stage == 7 && c.attention && QString::fromStdString(c.item).endsWith(QStringLiteral("方向の壁量"))) {
+    if (!select && quantityRow && !wallsIn) {
       const int storey = doc::floorLevelStorey(c.item.substr(0, c.item.find(' ')));
       QStringList outer;
       for (const doc::FloorLevel& level : document_.settings().levels) {
@@ -864,6 +878,32 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
         continue;
       }
     }
+    // Lane uxwalk1: no 床下点検口 yet: put one (the row selected six foundation parts, with nothing to do to them).
+    if (stage == 3 && c.attention && c.details.find("床下点検口が 1 か所も入力されていない") != std::string::npos) {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("床下点検口を置く"), Action::Device, c.attention, QStringLiteral("floor_hatch")});
+      continue;
+    }
+    // Lane uxwalk1: a room whose air has no way to the exhaust: its door's アンダーカット (the row had no button).
+    if (!select && stage == 3 && c.item == "換気経路" && c.attention && c.details.find("アンダーカット等でつながっていません") != std::string::npos) {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("戸のアンダーカットを置く"), Action::Device, c.attention, QStringLiteral("undercut")});
+      continue;
+    }
+    // Lane uxwalk1: it selected eight walls, and the field it names is not there for several: the first one's window, which
+    // gives the others the same.
+    if (select && stage == 9 && c.item == "建具の性能" && c.attention) {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("性能を入れる（まだの建具から）..."), Action::OpeningPerformance, c.attention});
+      continue;
+    }
+    // Lane uxwalk1: 「…付ける」で付けられます, and its button only selected them.
+    if (select && stage == 2 && c.attention && c.details.find("通り芯に付ける") != std::string::npos) {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("この %1 個を通り芯に付ける").arg(ids.size()), Action::MenuCommand, c.attention,
+                       QStringLiteral("pinToGridAction\n") + ids.join(QLatin1Char('\n'))});
+      continue;
+    }
     // Lane uxwalk1: walls, floors and roofs with no insulation: selected and their window opened (it was three menus down).
     if (select && stage == 9 && c.attention &&
         (c.item == "床・屋根の断熱" || c.details.find("断熱の入っていない壁") != std::string::npos)) {
@@ -876,6 +916,7 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
     if (!select) {
       struct Way { int stage; const char* item; const char* button; Action action; const char* target; };
       static const Way ways[] = {
+          {12, "検討用の出力", "図面一式を開く...", Action::MenuCommand, "sheetLayoutAction"},
           {4, "敷地内の通路（令第128条）", "敷地内の通路を入れる...", Action::MenuCommand, "sitePassageAction"},
           {5, "階段", "階段を描く", Action::DrawInPlan, "stair"},
           {6, "屋根", "屋根を描く", Action::DrawInPlan, "roof"},
@@ -883,10 +924,11 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
           {7, "柱頭・柱脚の接合（N値計算）", "木造の壁量を開く...", Action::MenuCommand, "wallQuantityAction"},
           {8, "基礎", "べた基礎を作る...", Action::MenuCommand, "foundationMatAction"},
           {8, " 配筋（告示1347号 第一）", "配筋・人通口を開く...", Action::MenuCommand, "foundationRebarAction"},  // of each plan
+          {8, " 配筋（令73・74・79条、参考）", "配筋・人通口を開く...", Action::MenuCommand, "foundationRebarAction"},
           {10, "高さ制限との照合", "高さ制限の合成を開く...", Action::CombinedHeight, ""},
       };
       const auto way = std::find_if(std::begin(ways), std::end(ways), [&](const Way& w) { return w.stage == stage && (c.item == w.item || (w.item[0] == ' ' && QString::fromStdString(c.item).endsWith(QString::fromUtf8(w.item)))); });
-      if (way != std::end(ways) && c.attention) {
+      if (way != std::end(ways) && (c.attention || c.state == "未入力" || stage == 12)) {
         const bool frameFirst = stage == 8 && frameMissing;  // the foundation stands under the frame's sills
         rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
                          frameFirst ? translated("先に壁から架構を作る") : translated(way->button), way->action, c.attention,

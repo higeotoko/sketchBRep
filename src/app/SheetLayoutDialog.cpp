@@ -1388,6 +1388,7 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
   d->arrangementBox->addItem(QStringLiteral("1 枚に 1 つの図（図番つき）"), 0);
   d->arrangementBox->addItem(QStringLiteral("表を 1 階の平面図に並べる"), 1);
   d->arrangementBox->addItem(QStringLiteral("平面図・立面図と断面図をそれぞれ 1 枚にまとめる"), 2);
+  d->arrangementBox->setMinimumWidth(d->arrangementBox->fontMetrics().horizontalAdvance(d->arrangementBox->itemText(0)) + 40);  // lane uxwalk1: its 1st choice was cut
   d->arrangementBox->setToolTip(QStringLiteral("書き出す時も、このまとめ方で書き出します"));
   bar->addWidget(d->arrangementBox);
   // Lane submitset (docs/lanes/submitset.md): the application's sheets or the office's.
@@ -1617,7 +1618,9 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
   d->word->setObjectName(QStringLiteral("sheetLayoutWord"));
   d->word->setWordWrap(true);
   panel->addWidget(d->word);
-  panel->addWidget(new QLabel(QStringLiteral("改行（切りたい所で Enter。字は変えられません）")));
+  auto* wrapNote = new QLabel(QStringLiteral("改行（切りたい所で Enter。字は変えられません）"));
+  wrapNote->setWordWrap(true);  // lane uxwalk1: 「…変えられませ」 was cut
+  panel->addWidget(wrapNote);
   d->text = new QPlainTextEdit;
   d->text->setObjectName(QStringLiteral("sheetLayoutText"));
   d->text->setFixedHeight(64);

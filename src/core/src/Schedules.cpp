@@ -2227,6 +2227,7 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
     std::map<std::string, int> counts;
     std::vector<ObjectId> looseIds;
     std::string loose, onBeam;
+    std::vector<std::pair<std::string, int>> looseLines;
     for (const auto& row : rows) {
       const std::string status = row.value("status", std::string("not_evaluated"));
       ++counts[status];
@@ -2234,14 +2235,23 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
       // Lane supports2: an upper storey's column held by a beam between supports that reach the foundation: a way down
       // by the shapes (the beam's size is not looked at: said below).
       if (status == "on_beam") {
-        if (onBeam.size() < 400) onBeam += "\n　" + row.value("name", std::string()) + "：" + row.value("path", std::string());
+        std::string name = row.value("name", std::string());
+        // Lane uxwalk1: a frame's own mark 「column/0/2/2」 is no name to find it by: where it stands.
+        if (const Object* o = row.contains("id") && row.at("id").is_string() ? document.find(row.at("id").get<std::string>()) : nullptr;
+            o && name.find("column") != std::string::npos) {
+          const Bnd_Box box = document.worldBounds(*o);
+          if (!box.IsVoid())
+            name = "上の階の柱（" + number((box.CornerMin().X() + box.CornerMax().X()) / 2, 0) + ", " +
+                   number((box.CornerMin().Y() + box.CornerMax().Y()) / 2, 0) + "）";
+        }
+        if (onBeam.size() < 400) onBeam += "\n　" + name + "：" + row.value("path", std::string());
         continue;
       }
       if (row.contains("id") && row.at("id").is_string() && document.find(row.at("id").get<std::string>()))
         looseIds.push_back(row.at("id").get<std::string>());
-      if (looseIds.size() <= 5) {
+      {
         // docs/lanes/permit-gaps.md: a steel floor post given a product goes by it (its mark is named 「鋼製束・未選定」).
-        loose += "\n" + (row.contains("product") ? "鋼製束（" + row.value("product", std::string()) + "）" : row.value("name", std::string())) + "　" +
+        std::string line = "\n" + (row.contains("product") ? "鋼製束（" + row.value("product", std::string()) + "）" : row.value("name", std::string())) + "　" +
                  (status == "missing" ? "支えが見つからない" : status == "partial" ? "一部だけ支えに乗る"
                   : status == "on_joint" ? "2本の土台の継ぎ目に乗る（継手の位置は仕様書で確かめる）"  // docs/348
                   : status == "out_of_range"  // docs/lanes/permit-gaps.md
@@ -2250,8 +2260,12 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
                                  ? number(row.at("post_height_mm").get<double>(), 0) + " mm）"
                                  : std::string("—）"))
                   : status == "not_evaluated" ? "未評価" : status);
-        if (row.value("upper", false) && status == "missing") loose += "（上の階の柱）";
-        if (const std::string why = row.value("reason", std::string()); !why.empty()) loose += "（" + why + "）";
+        if (row.value("upper", false) && status == "missing") line += "（上の階の柱）";
+        if (const std::string why = row.value("reason", std::string()); !why.empty()) line += "（" + why + "）";
+        // Lane uxwalk1: twenty posts with one and the same line were five of them and 「ほか 16」: one line and how many.
+        const auto same = std::find_if(looseLines.begin(), looseLines.end(), [&](const auto& l) { return l.first == line; });
+        if (same == looseLines.end()) looseLines.emplace_back(line, 1);
+        else ++same->second;
       }
     }
     const int held = counts["detected"] + counts["on_beam"];
@@ -2259,8 +2273,13 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
                           std::to_string(counts["detected"]) +
                           (counts["on_beam"] > 0 ? "、梁で受ける（上の階の柱） " + std::to_string(counts["on_beam"]) : std::string()) +
                           "、それ以外 " + std::to_string(static_cast<int>(rows.size()) - held);
+    int told = 0, untold = 0;
+    for (const auto& [line, count] : looseLines) {
+      if (++told > 5) untold += count;
+      else loose += line + (count > 1 ? "　× " + std::to_string(count) : std::string());
+    }
     details += loose;
-    if (looseIds.size() > 5) details += "\nほか " + std::to_string(looseIds.size() - 5);
+    if (untold > 0) details += "\nほか " + std::to_string(untold);
     if (counts["on_beam"] > 0)
       details += "\n梁で受ける柱 " + std::to_string(counts["on_beam"]) +
                  " 本：柱の真下に柱が無く、梁が両側の支え（基礎まで届く柱・梁）の間で受けています。梁の大きさ（曲げ・せん断・たわみ）は、"
@@ -7852,6 +7871,15 @@ LayerQuantities layerQuantities(const Document& document) {
   return out;
 }
 
+// Lane uxwalk1: the room a device is in. A vent goes through the outer wall, and one pressed on the wall's outer half was in
+// no room (「給気口が室にありません」): then the room its air comes to (a supply) or leaves (an exhaust), as the undercut's.
+template <typename RoomOf>
+int ventRoom(const Modeler::DeviceInfo& d, const RoomOf& roomOf) {
+  const int at = roomOf(d.position);
+  if (at >= 0 || !d.airflow || (d.kind != "supply_vent" && d.kind != "exhaust_fan" && d.kind != "range_hood")) return at;
+  return roomOf(d.position.Translated(gp_Vec(*d.airflow) * (d.kind == "supply_vent" ? 400.0 : -400.0)));
+}
+
 std::vector<FireRoomRow> fireRoomVentilation(const Document& document) {
   std::vector<FireRoomRow> out;
   const auto devices = Modeler::devicesIn(document);
@@ -7896,7 +7924,7 @@ std::vector<FireRoomRow> fireRoomVentilation(const Document& document) {
   std::map<int, std::vector<const Modeler::DeviceInfo*>> byRoom;
   for (const auto& d : devices)
     if (d.kind == "cooking_appliance" || d.kind == "range_hood" || d.kind == "exhaust_fan" || d.kind == "supply_vent")
-      byRoom[roomOf(d.position)].push_back(&d);
+      byRoom[ventRoom(d, roomOf)].push_back(&d);
   const auto fuelName = [](const std::string& f) {
     return f == "city_gas" ? "都市ガス" : f == "lpg" ? "LPガス" : f == "kerosene" ? "灯油" : f == "electric" ? "電気" : "燃料未入力";
   };
@@ -8076,7 +8104,7 @@ std::vector<VentilationPathRow> ventilationPaths(const Document& document) {
       if (from >= 0 && to >= 0 && from != to) leadsTo[static_cast<std::size_t>(from)].emplace(to, d.position);
       continue;
     }
-    const int r = roomOf(d.position);
+    const int r = ventRoom(d, roomOf);
     if (r < 0) continue;
     supply[static_cast<std::size_t>(r)] += d.kind == "supply_vent";
     exhaust[static_cast<std::size_t>(r)] += d.kind == "exhaust_fan" || d.kind == "range_hood";
@@ -9541,7 +9569,7 @@ std::string designerOnDrawings(const Document& document) {
     return it == outline.end() ? std::string() : it->second;
   };
   const std::string name = value("form_designer_name");
-  if (name.empty()) return {};
+  if (name.empty()) return value("designer");  // lane uxwalk1: as the cover reads it (a title block left empty with 設計者 given)
   const std::string grade = value("form_designer_grade");
   std::string out = grade == "first" ? "一級建築士" : grade == "second" ? "二級建築士" : grade == "wood" ? "木造建築士" : "";
   if (!out.empty()) {

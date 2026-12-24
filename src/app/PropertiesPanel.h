@@ -132,6 +132,8 @@ class PropertiesPanel : public QWidget {
   // how 第1 一 is checked (calculated / obvious) and its basis; empty: not given.
   void roomVentilationBasisEdited(const doc::ObjectId& id, const QString& method, const QString& pressure,
                                   const QString& capacity, const QString& basis);
+  // Lane uxwalk1: several rooms at one time: `key` vent_method / vent_pressure / vent_capacity, the rest of each kept.
+  void roomsVentilationEdited(const std::vector<doc::ObjectId>& ids, const QString& key, const QString& value);
   // docs/lanes/vent2.md: this room's 告示273号 route (n1 / n2_1 / n2_2 / n2_3 / n2_4), its open area (m2, below 0: none),
   // its 真壁造 condition (no_boards / wood_frames) and 令第20条の3's kitchen / other; empty: not given.
   void roomVentilationRouteEdited(const doc::ObjectId& id, const QString& route, double openM2, const QString& shinkabe,

@@ -233,7 +233,7 @@ FireRoomFindings fireRoomFindings(const Document& document, const ObjectId& room
     f.lines.push_back("レンジフード（排気フードを有する排気筒）：排気口は適当な位置でよい（イ(2) 括弧書き）。排気フードは不燃材料で造る（第2項第四号）");
   const bool fansPresent = !fans.empty() || !hoods.empty();
   if (supplies.empty()) {
-    f.lines.push_back("給気口が室にありません（place_device の supply_vent）。給気口は燃焼を妨げないように設けます（第2項第二号）。"
+    f.lines.push_back("給気口が室にありません（平面の「機器」› 給気口 で、外壁から室の中へ向けて置きます）。給気口は燃焼を妨げないように設けます（第2項第二号）。"
                       "窓・アンダーカットから給気するなら図に示します");
     // Not 要確認 by itself: with fans the supply's place and area are 適当な (イ(1)・(3)), and a window or the next room's
     // vents often serve; the line says what to show.

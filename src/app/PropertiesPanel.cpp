@@ -494,7 +494,7 @@ void PropertiesPanel::fitFormToWidth() {
   // Lane uxwalk1: so did a window's or door's rows of fields (幅・高さ・種類・開き方): they go on in the next line.
   for (QWidget* row : formHost_->findChildren<QWidget*>()) {
     auto* line = qobject_cast<QHBoxLayout*>(row->layout());
-    if (!line || line->count() < 3 || line->minimumSize().width() <= 220) continue;
+    if (!line || line->count() < 2 || line->minimumSize().width() <= 220) continue;
     bool plain = true;
     for (int i = 0; i < line->count(); ++i) plain = plain && !line->itemAt(i)->layout();
     if (!plain) continue;
@@ -3919,6 +3919,40 @@ void PropertiesPanel::addRoomsFinishRows(const doc::Modeler& modeler, const std:
     emit roomsFinishEdited(ids, QStringLiteral("ceiling_height"), QString::number(*mm, 'g', 10));
   });
   form_->addRow(tr("天井高"), height);
+  // Lane uxwalk1: the permit stage 3 selects every 居室 with no 換気の方式, and the panel of several rooms had no such row.
+  auto* vent = new QLabel(tr("<b>室 %1 つの 24 時間換気</b>").arg(selection.size()));
+  vent->setObjectName(QStringLiteral("roomsVentTitle"));
+  form_->addRow(vent);
+  const auto choice = [&](const QString& label, const char* key, std::initializer_list<std::pair<QString, QString>> items) {
+    std::vector<QString> now;
+    for (const doc::ObjectId& id : ids) {
+      const doc::Object* o = modeler.document().find(id);
+      const auto it = o->attributes.find("room_daylight");
+      const auto j = it == o->attributes.end() ? nlohmann::json() : nlohmann::json::parse(it->second, nullptr, false);
+      now.push_back(j.is_object() ? QString::fromStdString(j.value(key, std::string())) : QString());
+    }
+    const bool alike = std::all_of(now.begin(), now.end(), [&](const QString& v) { return v == now.front(); });
+    auto* box = new QComboBox;
+    box->setObjectName(QStringLiteral("rooms_") + QLatin1String(key));
+    box->addItem(alike ? tr("未入力") : tr("（室ごとに違う。選ぶと全部同じに）"), QString());
+    for (const auto& [text, value] : items) box->addItem(text, value);
+    if (alike) box->setCurrentIndex(std::max(0, box->findData(now.front())));
+    box->setEnabled(!locked);
+    const QString k = QLatin1String(key);
+    connect(box, qOverload<int>(&QComboBox::activated), this, [this, ids, box, k, alike, first = now.front()] {
+      const QString value = box->currentData().toString();
+      if ((!alike && !value.isEmpty()) || (alike && value != first)) emit roomsVentilationEdited(ids, k, value);
+    });
+    form_->addRow(label, box);
+  };
+  choice(tr("換気の方式"), "vent_method", {{tr("第一種（給気機＋排気機）"), QStringLiteral("type1")},
+                                           {tr("第二種（給気機＋排気口）"), QStringLiteral("type2")},
+                                           {tr("第三種（給気口＋排気機）"), QStringLiteral("type3")}});
+  choice(tr("天井裏等との空気圧"), "vent_pressure", {{tr("居室の空気圧を天井裏等以上にする"), QStringLiteral("positive")},
+                                                     {tr("イ：気密層・通気止めで区画"), QStringLiteral("airtight")},
+                                                     {tr("ロ：天井裏等の下地材を F☆☆☆ 以上"), QStringLiteral("f3star")}});
+  choice(tr("能力の確かめ方"), "vent_capacity", {{tr("全圧力損失を考慮した計算"), QStringLiteral("calculated")},
+                                                 {tr("明らかな場合（ただし書き）"), QStringLiteral("obvious")}});
 }
 
 void PropertiesPanel::addAlarmExemptionRows(const doc::Modeler& modeler, const doc::Object& o) {

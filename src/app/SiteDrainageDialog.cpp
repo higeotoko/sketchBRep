@@ -236,7 +236,16 @@ void MainWindow::showSiteDrainageDialog() {
     if (fromLines) {
       auto* fromButton = new QPushButton(fromLabel);
       fromButton->setObjectName(t->objectName() + QStringLiteral("FromLines"));
-      connect(fromButton, &QPushButton::clicked, &dialog, fromLines);
+      // Lane uxwalk1: with no line selected it did nothing and told nothing.
+      connect(fromButton, &QPushButton::clicked, &dialog, [&dialog, t, fromLines] {
+        const int before = t->rowCount();
+        fromLines();
+        if (auto* told = dialog.findChild<QLabel*>(QStringLiteral("siteDrainageMessage")))
+          told->setText(t->rowCount() > before
+                            ? tr("選んだ線から %1 行足しました。種類などは表で変えられます。").arg(t->rowCount() - before)
+                            : tr("線が選ばれていません。この窓を閉じ、平面で線（L）を敷地に描いて選んでから、もう一度開きます。"
+                                 "位置が分かっている時は「行を足す」で数を入れます。"));
+      });
       buttons->addWidget(fromButton);
     }
     auto* removeButton = new QPushButton(tr("選んだ行を消す"));

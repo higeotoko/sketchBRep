@@ -383,10 +383,14 @@ void SelectTool::mousePress(const ToolEvent& e) {
       std::string kind;
       if (leaf)
         if (const auto it = leaf->attributes.find("kind"); it != leaf->attributes.end()) kind = it->second;
-      background = m.gridSpec(root) != nullptr || kind == "slab" || kind == "room";
+      // Lane uxwalk1: and on the joists under its floor, which lie everywhere: the click in the LDK took the whole frame.
+      background = m.gridSpec(root) != nullptr || kind == "slab" || kind == "room" || host_.viewport().frameUnderFloor(picked->objectId);
     }
-    if (background) {
-      if (const auto room = planRoomAt(host_, e.pos)) {
+    // Lane uxwalk1: a fixture as drawn, before the room it stands in and the floor's framing under it.
+    std::optional<doc::ObjectId> under;
+    if (background || host_.viewport().inFrame(picked->objectId)) under = host_.viewport().fixtureAt(e.pos);
+    if (under || background) {
+      if (const auto room = under ? under : planRoomAt(host_, e.pos)) {
         beforeElements_ = host_.elementSelection();
         beforeWhole_ = host_.wholeSelection();
         boxStart_ = e.pos;
@@ -3139,7 +3143,31 @@ void DeviceTool::place(const gp_Pnt& at, const std::optional<gp_Dir>& airflow) {
   const bool hatch = kind_ == doc::kCeilingHatchKind;  // lane ceiling1: on its room's ceiling
   const auto ceiling = hatch ? doc::ceilingHeightAt(m.document(), at.X(), at.Y(), at.Z()) : std::optional<double>();
   if (hatch) position.SetZ(ceiling.value_or(at.Z() + 2400.0));
+  // Lane uxwalk1: 「IHクッキングヒーター（電気）5.8kW」 was given in words, and the 火を使用する室 asked its fuel and heat again.
+  // What the words say plainly (one fuel, one kW) goes in with it, in one undo step; else they stay to be chosen.
+  std::optional<doc::Modeler::DeviceVentilation> said;
+  if (kind_ == "cooking_appliance") {
+    const QString words = QString::fromStdString(note_);
+    std::vector<std::string> fuels;
+    if (words.contains(QStringLiteral("都市ガス"))) fuels.push_back("city_gas");
+    if (words.contains(QRegularExpression(QStringLiteral("LP|ＬＰ|プロパン")))) fuels.push_back("lpg");
+    if (words.contains(QStringLiteral("灯油"))) fuels.push_back("kerosene");
+    if (words.contains(QRegularExpression(QStringLiteral("IH|ＩＨ|電気")))) fuels.push_back("electric");
+    if (fuels.size() == 1) {
+      said.emplace();
+      said->fuel = fuels.front();
+      static const QRegularExpression kilowatts(QStringLiteral("([0-9]+(?:\\.[0-9]+)?) ?kW"));
+      auto found = kilowatts.globalMatch(words);
+      if (fuels.front() != "kerosene" && found.hasNext()) {  // 灯油 is by kg/h
+        const double heat = found.next().captured(1).toDouble();
+        if (!found.hasNext() && heat > 0 && heat < 1000) said->heat = heat;
+      }
+    }
+  }
+  if (said) m.history().beginGroup("Place device");
   const auto id = m.placeDevice(kind_, position, airflow, note_);
+  if (said && id) (void)m.setDeviceVentilation(id.value(), *said);
+  if (said) m.history().endGroup();
   host_.viewport().clearPreview();
   if (!id) {
     host_.reportError(QString::fromStdString(id.error()));

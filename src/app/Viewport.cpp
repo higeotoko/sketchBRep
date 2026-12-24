@@ -1,7 +1,10 @@
 #include "Viewport.h"
 #include <TColStd_IndexedDataMapOfStringString.hxx>  // docs/lanes/smallfix4.md
 #include "sbr/OpeningSymbols.h"
+#include "sbr/doc/CeilingPlan.h"
+#include "sbr/doc/Fixtures.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/draw/Drawing.h"
 #include "sbr/doc/RoadZones.h"  // docs/lanes/height2.md
 #include "sbr/doc/WorkGrid.h"  // C9-1 (docs/lanes/ux4.md)
 #include "sbr/geom/Stair.h"
@@ -1232,8 +1235,25 @@ void Viewport::syncLabel(const doc::ObjectId& id) {
   Handle(AIS_TextLabel) text = new AIS_TextLabel();
   // A room's tag (name and area, docs/104) once it has been read; its name until then.
   const auto roomTag = roomTags_.find(id);
-  text->SetText(TCollection_ExtendedString((roomTag != roomTags_.end() ? roomTag->second : label->text).c_str(), Standard_True));  // UTF-8
   const auto kindOf = o->attributes.find("kind");
+  // Lane uxwalk1: in a plan its symbol is drawn, and the product's whole name (「シエラS 壁付 I 型 間口 2100」) lay over the
+  // room's and the next fixture's: 「キッチン」 (the whole name is in the properties and the list).
+  std::string shown = roomTag != roomTags_.end() ? roomTag->second : label->text;
+  if (planCutZ_ && kindOf != o->attributes.end() && kindOf->second == "fixture")
+    if (const auto id2 = o->attributes.find("fixture_product"); id2 != o->attributes.end())
+      if (const doc::FixtureProduct* product = doc::fixtureProduct(id2->second))
+        for (const auto& [key, word] : doc::fixtureKinds())
+          if (key == product->kind) shown = word;
+  if (planCutZ_ && kindOf != o->attributes.end() && kindOf->second == "device") {  // 「こんろ等（火を使用する設備器具）」: 「こんろ等」
+    const auto device = o->attributes.find("device");
+    const bool detector = device != o->attributes.end() && (device->second == "smoke_detector" || device->second == "heat_detector");
+    const std::string open = "（", close = "）";
+    if (const auto from = shown.find(open); from != std::string::npos && from > 0) {
+      const auto to = shown.find(close, from);
+      shown = detector && to != std::string::npos ? shown.substr(from + open.size(), to - from - open.size()) : shown.substr(0, from);
+    }
+  }
+  text->SetText(TCollection_ExtendedString(shown.c_str(), Standard_True));  // UTF-8
   const bool room = kindOf != o->attributes.end() && kindOf->second == "room";
   gp_Pnt at = label->position.Transformed(modeler_.document().worldTransform(*o));
   // Lane persona1b (K-19): a plan of an upper storey hides the storey below, and its rooms' and things' names with it
@@ -2392,6 +2412,7 @@ std::optional<doc::ObjectId> Viewport::pickObject(const QPoint& pos) {
       else if (!standing && !underPlanFloor(*o)) standing = id;
     }
     std::optional<doc::ObjectId> chosen = thing;
+    if (!chosen && (!standing || underPlanFloor(*document.find(*standing)) || inFrame(*standing))) chosen = fixtureAt(pos);  // lane uxwalk1
     if (!chosen && (!standing || underPlanFloor(*document.find(*standing)))) {
       // The point on the plan at the cut; an opening cut there whose gap it lies in gives its wall.
       const snap::Ray ray = rayAt(pos);
@@ -2422,6 +2443,69 @@ std::optional<doc::ObjectId> Viewport::pickObject(const QPoint& pos) {
   const auto id = idOf(context_->DetectedInteractive());
   if (id && freshen(*id)) return pickObject(pos);
   return id;
+}
+
+bool Viewport::onPlanStorey(double z) const {
+  if (!planCutZ_) return false;
+  double nextFloor = *planCutZ_ + 3000.0;
+  for (const doc::FloorLevel& l : modeler_.document().settings().levels)
+    if (doc::isFloorLevelName(l.name) && l.elevation > *planCutZ_ + 1.0) nextFloor = std::min(nextFloor, l.elevation);
+  return z >= (planFloorZ_ ? *planFloorZ_ - planFloorDepth_ : *planCutZ_ - 1500.0) && z < nextFloor;
+}
+
+bool Viewport::inFrame(const doc::ObjectId& id) const {
+  const doc::Object* root = modeler_.document().find(modeler_.document().rootOf(id));
+  const auto* group = root ? std::get_if<doc::GroupNode>(&root->recipe.base) : nullptr;
+  return group && !group->constructionFrame.empty();
+}
+
+bool Viewport::frameUnderFloor(const doc::ObjectId& id) const {
+  const doc::Object* o = modeler_.document().find(id);
+  return o && inFrame(id) && underPlanFloor(*o);
+}
+
+// Lane uxwalk1: only the small cross at a fixture's middle took the click, and a click on the basin as drawn chose the
+// floor's framing under it. The smallest one there (a pan in a wide unit).
+std::optional<doc::ObjectId> Viewport::fixtureAt(const QPoint& pos) const {
+  if (!planCutZ_ || view_.IsNull()) return std::nullopt;
+  const snap::Ray ray = rayAt(pos);
+  if (std::abs(ray.direction.Z()) <= 1e-6) return std::nullopt;
+  const gp_Pnt at = ray.origin.Translated(gp_Vec(ray.direction) * ((*planCutZ_ - ray.origin.Z()) / ray.direction.Z()));
+  std::optional<doc::ObjectId> found;
+  double least = 1e300;
+  for (const doc::Object& o : modeler_.document().objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || kind->second != "fixture" || !modeler_.document().isVisible(o.id) || hiddenInView(o)) continue;
+    const auto placed = fixtureInPlan(o);
+    if (!placed) continue;
+    const gp_Vec2d d(placed->at, gp_Pnt2d(at.X(), at.Y()));
+    const double area = placed->product->width * placed->product->depth;
+    if (area >= least || std::abs(d.Dot(placed->front)) > placed->product->depth / 2 || std::abs(d.Crossed(placed->front)) > placed->product->width / 2)
+      continue;
+    least = area;
+    found = o.id;
+  }
+  return found;
+}
+
+std::optional<Viewport::PlanFixture> Viewport::fixtureInPlan(const doc::Object& o) const {
+  const auto* note = std::get_if<doc::TextNote>(&o.recipe.base);
+  const auto id = o.attributes.find("fixture_product");
+  const doc::FixtureProduct* product = id == o.attributes.end() ? nullptr : doc::fixtureProduct(id->second);
+  if (!note || !product) return std::nullopt;
+  const gp_Trsf world = modeler_.document().worldTransform(o);
+  const gp_Pnt at = note->position.Transformed(world);
+  if (!onPlanStorey(at.Z())) return std::nullopt;
+  return PlanFixture{product, gp_Pnt2d(at.X(), at.Y()), planWay(o, "fixture_front", gp_Vec2d(0, -1), world)};
+}
+
+// The way a fixture faces or a device blows, as kept ("x y"), in the plan.
+gp_Vec2d Viewport::planWay(const doc::Object& o, const char* key, const gp_Vec2d& otherwise, const gp_Trsf& world) {
+  const auto a = o.attributes.find(key);
+  double x = 0, y = 0;
+  if (a == o.attributes.end() || std::sscanf(a->second.c_str(), "%lf %lf", &x, &y) != 2 || std::hypot(x, y) < 1e-9) return otherwise;
+  const gp_Dir d = gp_Dir(x, y, 0).Transformed(world);
+  return std::hypot(d.X(), d.Y()) > 1e-9 ? gp_Vec2d(d.X(), d.Y()).Normalized() : otherwise;
 }
 
 bool Viewport::underPlanFloor(const doc::Object& o) const {
@@ -3723,6 +3807,46 @@ void Viewport::syncOpeningSymbols() {
     for (std::size_t i = 1; i < marks->walk.size(); ++i) add(marks->walk[i - 1], marks->walk[i]);
     for (const auto& [a, b] : marks->arrow) add(a, b);
     for (std::size_t i = 1; i < marks->breakLine.size(); ++i) add(marks->breakLine[i - 1], marks->breakLine[i]);
+  }
+  // Lane uxwalk1: the fixtures and devices of the storey at their true size, as the plan drawing has them. The screen had a
+  // small cross and the name only: a basin in the way of a door was not seen until the sheet.
+  {
+    const double z = *planCutZ_ - 1.0;
+    const auto line = [&](const gp_Pnt2d& a, const gp_Pnt2d& b) {
+      if (a.Distance(b) < 1e-3) return;
+      BRepBuilderAPI_MakeEdge edge(gp_Pnt(a.X(), a.Y(), z), gp_Pnt(b.X(), b.Y(), z));
+      if (edge.IsDone()) edges.push_back(edge.Edge());
+    };
+    for (const doc::Object& o : modeler_.document().objects()) {
+      const auto kind = o.attributes.find("kind");
+      if (kind == o.attributes.end() || (kind->second != "fixture" && kind->second != "device")) continue;
+      const auto* note = std::get_if<doc::TextNote>(&o.recipe.base);
+      if (!note || !modeler_.document().isVisible(o.id) || hiddenInView(o)) continue;
+      const gp_Trsf world = modeler_.document().worldTransform(o);
+      const gp_Pnt at = note->position.Transformed(world);
+      if (!onPlanStorey(at.Z())) continue;
+      std::vector<draw::Item> items;
+      if (kind->second == "fixture") {
+        const auto mirror = o.attributes.find("fixture_mirror");
+        if (const auto placed = fixtureInPlan(o))
+          items = draw::fixtureSymbol(*placed->product, placed->at, placed->front, mirror != o.attributes.end() && mirror->second == "1");
+      } else if (const auto device = o.attributes.find("device"); device != o.attributes.end() && device->second != doc::kCeilingHatchKind) {
+        items = draw::deviceSymbol(device->second, gp_Pnt2d(at.X(), at.Y()), planWay(o, "device_airflow", gp_Vec2d(1, 0), world), 50.0);  // as on a 1/50 sheet
+      }
+      for (const draw::Item& item : items) {
+        if (item.kind == draw::Item::Kind::Line || item.kind == draw::Item::Kind::Polyline || item.kind == draw::Item::Kind::Fill) {
+          for (std::size_t i = 1; i < item.points.size(); ++i) line(item.points[i - 1], item.points[i]);
+          if (item.points.size() > 2 && (item.closed || item.kind == draw::Item::Kind::Fill)) line(item.points.back(), item.points.front());
+        } else if (item.kind == draw::Item::Kind::Arc) {
+          const int n = std::max(4, static_cast<int>(std::ceil(std::abs(item.sweep) / 0.27)));
+          const auto on = [&](int i) {
+            const double a = item.start + item.sweep * i / n;
+            return gp_Pnt2d(item.centre.X() + item.radius * std::cos(a), item.centre.Y() + item.radius * std::sin(a));
+          };
+          for (int i = 1; i <= n; ++i) line(on(i - 1), on(i));
+        }
+      }
+    }
   }
   if (edges.empty()) return;
   TopoDS_Compound compound;

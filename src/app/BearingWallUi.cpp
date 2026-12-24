@@ -164,6 +164,23 @@ void MainWindow::showBearingWallDialog() {
                                  : tr("壁（何枚でも）か、柱を 2 本選んでから使います（壁なら柱の間の区間を選べます）。"));
     return;
   }
+  // Lane uxwalk1: with no storey in the 壁量 yet every place is refused (the core's WALLS rule), told only after eleven places
+  // had been ticked, and the ticks were gone. Told before the window opens, with the way there.
+  const json saved = json::parse(modeler_.document().settings().wallCalculation, nullptr, false);
+  if (!saved.is_object() || !saved.value("floors", json()).is_array() || saved.at("floors").empty()) {
+    const QString text = tr("先に「木造の壁量」で、階の床面積・荷重を入れます（モデルから読める値は入っています。保存して閉じるだけでも進めます）。\n"
+                            "耐力壁はその階の壁として数えるので、階がまだ無いと入れられません。");
+    setStatus(text.section(QLatin1Char('\n'), 0, 0));
+    auto* box = new QMessageBox(QMessageBox::Information, tr("耐力壁の前に、壁量の入力"), text, QMessageBox::NoButton, this);
+    box->setObjectName(QStringLiteral("bearingWallsFirstBox"));
+    QPushButton* open = box->addButton(tr("木造の壁量を開く..."), QMessageBox::AcceptRole);
+    connect(open, &QPushButton::clicked, this, [this] { QTimer::singleShot(0, this, [this] { showWallQuantityDialog(); }); });
+    box->addButton(tr("閉じる"), QMessageBox::RejectRole);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->setWindowModality(Qt::NonModal);
+    box->show();
+    return;
+  }
   QDialog dialog(this);
   dialog.setObjectName(QStringLiteral("bearingWallDialog"));
   dialog.setWindowTitle(tr("耐力壁を入れる"));

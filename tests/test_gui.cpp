@@ -3309,8 +3309,7 @@ void GuiPhase1::permitWorkflowShowsGridAndPlanChecks() {
   QVERIFY(details->text().contains(QStringLiteral("通り芯に付いていない壁 4 枚")));
   QVERIFY(edit->isVisible());
   edit->click();
-  QCOMPARE(f.window.selection().size(), std::size_t(4));
-  QVERIFY(call("pin_to_grid", Json::object())["ok"].get<bool>());
+  QCOMPARE(f.window.selection().size(), std::size_t(4));  // Lane uxwalk1: and put on the grid by the same button
   QTRY_COMPARE(rowOf(QStringLiteral("壁と通り芯"))->text(1), QStringLiteral("入力済み"));
 
   phases->setCurrentRow(2);
