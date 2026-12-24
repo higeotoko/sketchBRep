@@ -81,6 +81,7 @@
 #include <GProp_GProps.hxx>
 
 #include "AiBridge.h"
+#include "GuiGroups.h"
 #include "CrashLog.h"
 #include "sbr/geom/Sun.h"
 #include "SunDialog.h"
@@ -8862,8 +8863,9 @@ void GuiPhase1::curvedPartPreviewIsWhatPushPullMakes() {
   // While moving: the face alone (instant); at rest: the whole solid.
   QCOMPARE(f.vp->previewShape().ShapeType(), TopAbs_FACE);
   QTest::qWait(400);
+  // Waited for, not timed: beside other tests the rest takes longer than 400 ms (docs/lanes/guisplit1.md).
+  QTRY_VERIFY(!f.vp->previewShape().IsNull() && f.vp->previewShape().ShapeType() != TopAbs_FACE);
   const TopoDS_Shape preview = f.vp->previewShape();
-  QVERIFY(!preview.IsNull());
   const double shown = geom::volume(preview);
   // Committed there: the same shape as shown (before, the preview was the
   // whole side pulled out: far more volume).
@@ -11557,7 +11559,7 @@ const bool kOwnBridgeName = [] {
 }();
 }  // namespace
 
-QTEST_MAIN(GuiPhase1)
+SBR_GROUPED_TEST_MAIN(GuiPhase1)  // --group K/N (GuiGroups.h)
 #include "test_gui.moc"
 
 
