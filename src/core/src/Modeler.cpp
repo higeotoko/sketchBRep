@@ -5055,6 +5055,14 @@ Status Modeler::setBeamTimber(const std::string& text) {
   return Status::success();
 }
 
+// docs/lanes/seismic1.md.
+Status Modeler::setSeismicInputs(const std::string& text) {
+  if (!nlohmann::json::parse(text, nullptr, false).is_object()) return Status::failure("地震力の入力が読めません");
+  if (text == document_.settings().seismicInputs) return Status::success();
+  editSettings(document_, history_, "Seismic inputs", [&](PersistentSettings& s) { s.seismicInputs = text; });
+  return Status::success();
+}
+
 // Lane rebarloft (docs/lanes/rebarloft.md): the attic storage's text, checked by AtticStorage.cpp (atticStoragesText).
 Status Modeler::setAtticStoragesText(const std::string& text) {
   if (!nlohmann::json::parse(text, nullptr, false).is_object()) return Status::failure("小屋裏物置の入力が読めません");

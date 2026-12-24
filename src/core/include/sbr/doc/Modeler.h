@@ -475,6 +475,8 @@ class Modeler {
   Status setLoadInputs(const std::string& text);
   // docs/lanes/beamcheck.md: the beams' timber for the reference check (BeamCheck.h beamTimberText's text). One undo step.
   Status setBeamTimber(const std::string& text);
+  // docs/lanes/seismic1.md: the 地震力's inputs (SeismicLoad.h seismicInputsText's text: checked there). One undo step.
+  Status setSeismicInputs(const std::string& text);
   // docs/lanes/rebarloft.md: the 小屋裏物置 as stored text (AtticStorage.h atticStoragesText's text). One undo step.
   Status setAtticStoragesText(const std::string& text);
   // Lane hfinish: the drawing set's scales per sheet as stored text (SheetScales.h sheetScalesText's text). One undo step.

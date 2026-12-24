@@ -6,6 +6,7 @@
 #include "WallQuantityDialog.h"
 #include "WallBaysDialog.h"
 #include "FoundationSupportsDialog.h"
+#include "SeismicLoadDialog.h"  // lane seismic1
 #include "SelectionUi.h"  // lane smalltools (docs/lanes/smalltools.md)
 #include "FrameCheckPanel.h"
 #include "StructureDiagnosticsPanel.h"
@@ -2508,6 +2509,9 @@ void MainWindow::buildMenus() {
   // Lane rebarloft (docs/lanes/rebarloft.md): 小屋裏物置 (階・床面積に入れない判定、壁量への加算).
   timber->addAction(tr("小屋裏物置（ロフト）..."), this, &MainWindow::showAtticStorageDialog)
       ->setObjectName(QStringLiteral("atticStorageAction"));
+  // Lane seismic1 (docs/lanes/seismic1.md): the weight by storey and the 地震力 of 令第88条, as seismic_load.
+  timber->addAction(tr("建物の重さと地震力（令88条）..."), this, [this] { SeismicLoadDialog(this).exec(); })
+      ->setObjectName(QStringLiteral("seismicLoadAction"));
   timber->addAction(tr("架構チェック"), this, &MainWindow::showFrameCheckPanel)->setObjectName(QStringLiteral("frameCheckAction"));
   // Lane fix1 (docs/lanes/fix1.md): the proposals for the structural fails, previewed, put in only when asked.
   timber->addAction(tr("直し案（構造の NG）..."), this, &MainWindow::showStructureFixesDialog)
@@ -3785,6 +3789,7 @@ void MainWindow::buildAiBridge() {
         {"insulation", [this] { showInsulationDialog(); }},
         {"schedules", [this] { showSchedulesDialog(); }},
         {"rooms", [this] { showRoomsDialog(); }},
+        {"seismic_load", [this] { SeismicLoadDialog(this).exec(); }},  // docs/lanes/seismic1.md
         {"levels", [this] { showLevelsDialog(); }},
         {"site_road", [this] { showSiteRoadDialog(); }},
         {"site_drainage", [this] { showSiteDrainageDialog(); }},

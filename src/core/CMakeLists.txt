@@ -9,6 +9,7 @@ add_library(sbr_core STATIC
   src/ConstructionFoundation.cpp
   src/FoundationSupports.cpp
   src/Loads.cpp
+  src/SeismicLoad.cpp  # docs/lanes/seismic1.md
   src/BeamCheck.cpp
   src/ConstructionCheck.cpp
   src/CheckMemo.cpp  # lane bwspeed (docs/lanes/bwspeed.md)
