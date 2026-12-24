@@ -452,7 +452,8 @@ TEST_P(FormCheck1Figures, TheFormsAndTheDrawingsSayTheSameFigures) {
     }
   }
   EXPECT_EQ(papers, 2);
-  // 第四面 12: each storey's floor area is the 面積の表's.
+  // 第四面 12: each storey's floor area is the 面積の表's. 例題 I is a 改築 whose 申請部分 is not given: its storeys are left 未入力.
+  if (!doc::permitFormTransfer(d, true).newBuilding) return;
   for (const auto& f : doc::permitApplicationFaces(d)) {
     if (f.title != kFourth) continue;
     const auto t = doc::areaTable(d);
