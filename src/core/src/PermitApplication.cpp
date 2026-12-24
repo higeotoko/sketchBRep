@@ -13,11 +13,16 @@
 
 #include "sbr/ConstructionQuantity.h"
 #include "sbr/doc/ColumnCheck.h"
+#include "sbr/doc/DistrictPlan.h"  // lane auditfix2
 #include "sbr/doc/Document.h"
 #include "sbr/doc/FireEnvelope.h"
+#include "sbr/doc/Mep.h"  // lane auditfix2
+#include "sbr/doc/Modeler.h"
 #include "sbr/doc/PermitIntake.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SepticTank.h"
 #include "sbr/doc/ShadowRegulation.h"
+#include "sbr/doc/SiteDrainage.h"  // lane auditfix2
 #include "sbr/doc/SubmissionSet.h"
 #include "sbr/doc/Zoning.h"
 
@@ -112,6 +117,61 @@ std::pair<std::string, std::string> article61Proposal(const Document& document, 
   return {};
 }
 
+// Lane auditfix2 (審査の目 B-1): 第三面 5 欄 「その他の区域、地域、地区又は街区」: the 地区計画 (as the 計画概要 writes it: districtOtherZones)
+// and the 高度地区 of the heights' conditions, after what the person gave (not twice). They were on the 計画概要 only.
+std::string withDistricts(const Document& document, std::string zones) {
+  zones = districtOtherZones(document, zones);
+  const std::string code = siteHeightConditions(document).district;
+  if (code.empty() || code == "none" || zones.find("高度地区") != std::string::npos) return zones;
+  std::string name = code;
+  for (const auto& [key, label] : heightDistrictChoices())
+    if (key == code) name = label;
+  if (const auto space = name.find(' '); space != std::string::npos) name = name.substr(space + 1);  // 「横浜市 第1種高度地区」
+  if (name.find("高度地区") == std::string::npos) name = "高度地区（" + name + "）";
+  return zones.empty() ? name : zones + "、" + name;
+}
+
+// Lane auditfix2 (審査の目 B-2): 第四面 10 欄: the 建築設備 (法第2条第3号: 電気、ガス、給水、排水、換気、暖房、冷房 … 汚物処理) the
+// sheets of the set draw or list: from the outline's words (給水・給湯・排水・ガス), the fixtures and devices placed, the drains
+// and the 機器表. A gas given as none (「なし（オール電化）」) is none.
+std::string buildingServices(const Document& document) {
+  const auto outline = projectOutline(document);
+  const auto given = [&](const char* key) {
+    const auto it = outline.find(key);
+    if (it == outline.end()) return false;
+    const std::string w = simplified(it->second);
+    for (const char* none : {"なし", "無し", "無", "該当なし", "引込みなし", "―", "-"})
+      if (w.rfind(none, 0) == 0) return false;
+    return !w.empty();
+  };
+  std::set<std::string> devices, equipment, materials;
+  for (const auto& d : Modeler::devicesIn(document)) devices.insert(d.kind);
+  for (const auto& e : Modeler::equipmentOf(document)) equipment.insert(e.kind);
+  const PlumbingData mep = plumbingOf(document);
+  for (const auto& m : mep.materials) materials.insert(m.system);
+  const bool fixtures = !fixturePlumbing(document).empty();
+  const auto any = [&](std::initializer_list<const char*> kinds) {
+    return std::any_of(kinds.begin(), kinds.end(), [&](const char* k) { return devices.count(k) > 0; });
+  };
+  const bool heat = equipment.count("heating_cooling") > 0;
+  const std::pair<bool, const char*> all[] = {
+      {any({"service_point", "power_meter", "distribution_board", "smoke_detector", "heat_detector"}) || !mep.electrical.empty() ||
+           equipment.count("lighting"),
+       "電気設備"},
+      {given("supply_gas") || any({"gas_meter", "gas_cock"}) || materials.count("gas"), "ガス設備"},
+      {given("supply_water") || fixtures || any({"water_meter", "stop_valve"}), "給水設備"},
+      {given("supply_hot_water") || any({"water_heater"}) || equipment.count("hot_water"), "給湯設備"},
+      {given("supply_drainage") || fixtures || !drainBasins(document).empty(), "排水設備"},
+      {any({"exhaust_fan", "supply_vent", "range_hood"}) || equipment.count("ventilation"), "換気設備"},
+      {heat, "暖房設備・冷房設備"},
+      {!siteDrainageOf(document).septicTanks.empty(), "汚物処理設備（浄化槽）"},
+  };
+  std::string out;
+  for (const auto& [on, word] : all)
+    if (on) out += (out.empty() ? "" : "、") + std::string(word);
+  return out;
+}
+
 }  // namespace
 
 std::string permitDesignDocumentsProposal(const std::vector<std::string>& sheetNames, const std::string& purpose) {
@@ -203,7 +263,7 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea, 
     static const std::regex article("(第)?( |　)*(2|２)(2|２)( |　)*条");
     if (!std::regex_search(zones, article)) zones = zones.empty() ? std::string("法第22条区域") : zones + "、法第22条区域";
   }
-  field("other_zones", "その他の区域", zones, outlineSource, true);
+  field("other_zones", "その他の区域", withDistricts(document, zones), outlineSource, true);
   const auto& boundary = document.settings().siteBoundary;
   std::string width, frontage, siteArea, zone;
   double measuredSiteMm2 = 0.0;
@@ -227,16 +287,22 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea, 
     if (key == zoneKey && !key.empty()) zone = label;
   field("main_use", "主要用途", get("main_use"), outlineSource);
   field("use_code", "主要用途の区分", get("use_code"), outlineSource);
-  result.newBuilding = choice("work_kind", "work_", "工事種別") == "new";
+  // Lane auditfix2 (審査の目 A-9): a 改築・移転 of the whole building (work_extent) is written as a new one: the 申請部分 is the
+  // building. Any other work: what does not depend on the 申請部分 (the site, the 用途地域, the storeys, the heights) is written,
+  // and the areas' totals; the 申請部分 stays 未入力 (the model does not say which part it is).
+  const std::string workKind = choice("work_kind", "work_", "工事種別");
+  const bool wholeWork = (workKind == "rebuild" || workKind == "relocation") && get("work_extent") == "whole";
+  result.newBuilding = workKind == "new" || wholeWork;
   const auto area = areaTable(document);
   const bool knownFloor = applicationFloorAreaKnown(area);
-  const auto candidate = [&](const std::string& key, const std::string& label, const std::string& value, const std::string& source) {
-    const bool use = applyArea && result.newBuilding && !value.empty();
+  const auto candidate = [&](const std::string& key, const std::string& label, const std::string& value, const std::string& source,
+                             bool anyWork = false) {
+    const bool use = applyArea && (result.newBuilding || (anyWork && !workKind.empty())) && !value.empty();
     if (use) result.values[key] = value;
     row(label, value, source, use ? "転記" : value.empty() ? "要記入" : "候補");
   };
-  candidate("site_area", "敷地面積", siteArea, "敷地境界");
-  candidate("zone", "用途地域", zone, "高さの制限の設定");
+  candidate("site_area", "敷地面積", siteArea, "敷地境界", true);
+  candidate("zone", "用途地域", zone, "高さの制限の設定", true);
   candidate("building_area", "建築面積", area.buildingKnown && area.buildingArea > 0 ? squareMetres(area.buildingArea) : std::string(),
             "面積の根拠図");
   // Lane persona5 の申し送り: the 延べ面積 as the papers write it (the storeys as written, added: permitTotalFloorArea), not
@@ -247,6 +313,10 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea, 
     return std::string(b);
   };
   candidate("floor_area", "延べ面積", knownFloor ? totalWritten() : std::string(), "面積の根拠図");
+  if (applyArea && !result.newBuilding && !workKind.empty()) {
+    if (area.buildingKnown && area.buildingArea > 0) result.values["building_area_total"] = squareMetres(area.buildingArea);
+    if (knownFloor) result.values["floor_area_total"] = totalWritten();
+  }
   const auto structure = get("structure");
   // The first slot ends in a printed 造. Mixed structures must be allocated to both slots.
   static const std::regex single("^(木|鉄骨|軽量鉄骨|鉄筋コンクリート|鉄骨鉄筋コンクリート|組積|補強コンクリートブロック)造$");
@@ -278,7 +348,7 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea, 
   const auto verified = [&](const char* formKey, const std::string& label, const std::string& value) {
     const auto entered = get(std::string("form_") + formKey);
     if (value.empty() && !entered.empty()) row(label, entered, checked, "入力値を確認");
-    else candidate(formKey, label, value, checked);
+    else candidate(formKey, label, value, checked, true);
   };
   const auto buildingHeight = height("form_building_height");
   auto eaves = height("form_building_eaves");
@@ -287,7 +357,8 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea, 
   const auto above = integer("form_building_above", 1);
   const auto below = integer("form_building_below", 0);
   const bool buildingDetail = result.newBuilding && knownFloor && area.legalTotal > 10'000'000.0;
-  candidate("building_count", "申請に係る建築物の数", buildingDetail ? std::string("1") : std::string(), "単一棟の新築・延べ面積が10㎡超");
+  const bool anyWorkDetail = !workKind.empty() && knownFloor && area.legalTotal > 10'000'000.0;
+  candidate("building_count", "申請に係る建築物の数", buildingDetail ? std::string("1") : std::string(), wholeWork ? "単一棟の全部の工事・延べ面積が10㎡超" : "単一棟の新築・延べ面積が10㎡超");
   verified("building_other", "同一敷地の他の建築物の数（10㎡超）", otherBuildings);
   verified("building_above", "地上階数", above);
   verified("building_below", "地下階数", below);
@@ -300,7 +371,7 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea, 
     return std::string(b);
   };
   std::string proposedHeight;
-  if (buildingHeight.empty() && get("form_building_height").empty() && result.newBuilding && measure.heightMm && *measure.heightMm > 0) {
+  if (buildingHeight.empty() && get("form_building_height").empty() && !workKind.empty() && measure.heightMm && *measure.heightMm > 0) {
     proposedHeight = figure(*measure.heightMm);
     proposal("building_height", proposedHeight + " m", "最高の高さ", "form_building_height", proposedHeight,
              "モデル（" + measure.groundName + "から最も高い部分まで）", proposedHeight + " m");
@@ -308,11 +379,11 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea, 
     verified("building_height", "最高の高さ", buildingHeight.empty() ? std::string() : buildingHeight + " m");
   }
 
-  if (applyArea && buildingDetail) {
+  if (applyArea && anyWorkDetail) {
     if (!eaves.empty()) result.values["building_eaves"] = eaves + " m";
     result.values["detail_main_use"] = get("main_use");
     result.values["detail_use_code"] = get("use_code");
-    result.values["check_detail_work_new"] = "1";
+    result.values["check_detail_work_" + workKind] = "1";
     if (singleStructure) result.values["detail_structure"] = structureWord;
   }
   const auto ratioSource = get("form_building_ratio_source");
@@ -494,7 +565,7 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea, 
   }
   const auto eavesInput = get("form_building_eaves");
   const std::string heightCap = !buildingHeight.empty() ? buildingHeight : proposedHeight;
-  if (eaves.empty() && eavesInput.empty() && buildingDetail && measure.eaveMm && *measure.eaveMm > 0 &&
+  if (eaves.empty() && eavesInput.empty() && anyWorkDetail && measure.eaveMm && *measure.eaveMm > 0 &&
       (heightCap.empty() || *measure.eaveMm <= std::stod(heightCap) * 1000.0 + 0.5)) {
     const std::string e = figure(*measure.eaveMm);
     proposal("building_eaves", e + " m", "最高の軒の高さ", "form_building_eaves", e,
@@ -502,7 +573,7 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea, 
              e + " m", true);
   } else {
     row("最高の軒の高さ", eaves.empty() ? eavesInput : eaves + " m", checked,
-        eaves.empty() ? (eavesInput.empty() ? "要記入" : "入力値を確認") : applyArea && buildingDetail ? "転記" : "候補", true);
+        eaves.empty() ? (eavesInput.empty() ? "要記入" : "入力値を確認") : applyArea && anyWorkDetail ? "転記" : "候補", true);
   }
   // Lane forms2: 第二面 3ト・5ト (the 設計図書 of the 代表となる設計者・工事監理者): given, written; else, with the person named,
   // the drawing list as 案.
@@ -516,6 +587,32 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea, 
     } else if (!get(std::string("form_") + role + "_name").empty()) {
       const std::string text = permitDesignDocumentsProposal(sheetNames, purpose);
       proposal(key, text, label, outlineKey, text, sheetNames.empty() ? "図面一式の図面リスト" : "図面一式の図面リスト（図面の名前）", text);
+    }
+  }
+  // Lane auditfix2 (審査の目 B-2): 第四面 16・17: the person's, else the 案 the drawings show: the lowest storey's floor over the GL
+  // (as the 令第22条 row reads it) and 水洗 when the toilets' drains go to a public sewer or a septic tank.
+  {
+    const auto given = get("form_building_floor_height");
+    double floor = 0;
+    if (const auto h = lowestFloorHeight(document)) floor = *h;
+    if (!given.empty()) {
+      result.values["floor_height"] = given + " mm";
+      row("居室の床の高さ", given + " mm", outlineSource, "転記", true);
+    } else if (floor > 0) {
+      proposal("floor_height", number0(floor) + " mm", "居室の床の高さ", "form_building_floor_height", number0(floor),
+               "モデル（GL から最下階の床の上面まで）", number0(floor) + " mm", true);
+    }
+    const auto toilet = get("form_building_toilet");
+    bool toilets = false;
+    for (const auto& f : fixturePlumbing(document)) toilets = toilets || f.kind == "toilet";
+    const std::string disposal = sewageDisposalOf(document);
+    const SiteDrainage site = siteDrainageOf(document);
+    if (!toilet.empty()) {
+      result.values["toilet_kind"] = projectOutlineText("form_building_toilet", toilet);
+      row("便所の種類", result.values["toilet_kind"], outlineSource, "転記", true);
+    } else if (toilets && (disposal == "septic" || disposal == "public_sewer" || !site.sewers.empty())) {
+      proposal("toilet_kind", "水洗", "便所の種類", "form_building_toilet", "flush",
+               std::string("置いた便器と敷地の排水（") + (disposal == "septic" ? "浄化槽" : "公共下水道") + "）", "水洗", true);
     }
   }
   // Lane forms2: 第四面 7 (法第61条): the person's choice, else the 案 of the fire inputs.
@@ -784,7 +881,16 @@ void siteAndBuilding(const Document& document, Face& f) {
   std::optional<double> siteMm2;
   if (const auto& b = document.settings().siteBoundary)
     if (const auto g = document.siteBoundaryGeometry(b->outline); g && g->areaMm2 > 0) siteMm2 = g->areaMm2;
-  const bool newSingle = f.has("building_count");
+  // Lane auditfix2 (A-9): another work than a new building: the totals, the 申請部分 未入力 (「（申請部分）　（合計）49.27 ㎡　未入力の所あり」).
+  const auto areaItem = [&](const std::string& label, const std::string& key, const std::string& shown) {
+    if (const std::string total = f.v(key); shown.empty() && !total.empty())
+      f.slots(label, "（申請部分）　（合計）" + total, false, true);
+    else
+      f.item(label, three(shown));
+  };
+  // The rates are of every building on the site: the model's, when nothing else stands there.
+  const bool newSingle = f.has("building_count") || (f.has("building_area_total") && f.v("building_other") == "0");
+  const bool ratesOnly = !f.has("building_count") && newSingle;
   std::string coverageArea = f.v("coverage_area"), coverage = f.v("coverage_percent");
   if (coverage.empty() && newSingle && siteMm2 && areas.buildingKnown) {
     coverageArea = permitArea(document, areas.buildingArea, false) + " ㎡";
@@ -799,11 +905,12 @@ void siteAndBuilding(const Document& document, Face& f) {
     ratio = permitRatioText(permitRatioPercent(document, written * 1e6, *siteMm2));
   }
   f.head("【10．建築面積】");
-  f.item(in(1, "【イ．建築物全体】"), three(f.v("building_area")));
-  f.item(in(1, "【ロ．建蔽率の算定の基礎となる建築面積】"), three(coverageArea));
+  areaItem(in(1, "【イ．建築物全体】"), "building_area_total", f.v("building_area"));
+  if (ratesOnly && !coverageArea.empty()) f.slots(in(1, "【ロ．建蔽率の算定の基礎となる建築面積】"), "（申請部分）　（合計）" + coverageArea, false, true);
+  else f.item(in(1, "【ロ．建蔽率の算定の基礎となる建築面積】"), three(coverageArea));
   f.item(in(1, "【ハ．建蔽率】"), coverage);
   f.head("【11．延べ面積】");
-  f.item(in(1, "【イ．建築物全体】"), three(f.v("floor_area")));
+  areaItem(in(1, "【イ．建築物全体】"), "floor_area_total", f.v("floor_area"));
   for (const char* part : {"【ロ．地階の住宅又は老人ホーム等の部分】", "【ハ．エレベーターの昇降路の部分】", "【ニ．共同住宅又は老人ホーム等の共用の廊下等の部分】",
                            "【ホ．認定機械室等の部分】", "【ヘ．自動車車庫等の部分】", "【ト．備蓄倉庫の部分】", "【チ．蓄電池の設置部分】",
                            "【リ．自家発電設備の設置部分】", "【ヌ．貯水槽の設置部分】", "【ル．宅配ボックスの設置部分】", "【ヲ．その他の不算入部分】",
@@ -907,12 +1014,8 @@ std::vector<PermitFormFace> permitApplicationFaces(const Document& document, con
     f.head("【9．高さ】");
     f.field(in(1, "【イ．最高の高さ】"), "building_height");
     f.field(in(1, "【ロ．最高の軒の高さ】"), "building_eaves");
-    // 10: the 設備概要 given in the 計画概要 (給水・給湯・排水・ガス), as the kinds of equipment.
-    std::string kinds;
-    for (const auto& [key, word] : {std::pair<const char*, const char*>{"supply_water", "給水設備"}, {"supply_hot_water", "給湯設備"},
-                                    {"supply_drainage", "排水設備"}, {"supply_gas", "ガス設備"}})
-      if (!given(key).empty()) kinds += (kinds.empty() ? "" : "、") + std::string(word);
-    f.item("【10．建築設備の種類】", kinds);
+    // 10: the kinds of equipment the set's sheets draw and list (lane auditfix2: buildingServices).
+    f.item("【10．建築設備の種類】", buildingServices(document));
     f.head("【11．確認の特例】");
     const std::string exception = given("review_exception");
     if (exception == "yes") values["check_exception_yes"] = "1";
@@ -941,9 +1044,10 @@ std::vector<PermitFormFace> permitApplicationFaces(const Document& document, con
     };
     f.item("【13．屋根】", spec(e.roof, e.roofCert));
     f.item("【14．外壁】", spec(e.wall, e.wallCert));
-    f.item("【15．軒裏】", spec(e.eave, e.eaveCert));
-    f.item("【16．居室の床の高さ】", {});
-    f.item("【17．便所の種類】", {});
+    // Lane auditfix2 (B-5): no fire choice: the 軒天's words (外部仕上げ), as the 外部仕上表 has them.
+    f.item("【15．軒裏】", spec(e.eave, e.eaveCert).empty() ? given("ext_soffit") : spec(e.eave, e.eaveCert));
+    f.field("【16．居室の床の高さ】", "floor_height");
+    f.field("【17．便所の種類】", "toilet_kind");
     f.item("【18．その他必要な事項】", {}, Need::IfAny);
     f.item("【19．備考】", {}, Need::IfAny);
     out.push_back(f.done());

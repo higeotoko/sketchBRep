@@ -274,7 +274,15 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
     return o->label + "（" + o->basis + (o->certified ? "　認定 " + cert : std::string()) + "）";
   };
   t.rows.push_back({"外壁の防火の仕様", chosen(fire.wall, fire.wallCert, "外壁の防火"), "", ""});
-  t.rows.push_back({"軒裏の防火の仕様", chosen(fire.eave, fire.eaveCert, "軒裏の防火"), "", ""});
+  // Lane auditfix2 (審査の目 B-5): with the 軒天's words when no fire construction is chosen, and 「対象外」 said together with the
+  // construction still to be written (the elevations of a 法22条区域 state the 軒裏 all the same).
+  std::string eaveWords = chosen(fire.eave, fire.eaveCert, "軒裏の防火");
+  if (!fireSpecOption(fire.eave)) {
+    if (const std::string soffit = soffitWords(document); !soffit.empty()) eaveWords = soffit + "（外部仕上げの軒天）";
+    else if (eaveWords.rfind("対象外", 0) == 0 && !fireSpreadWalls(document).walls.empty())
+      eaveWords += "。立面図に書く構造は未入力（防火の仕様）";
+  }
+  t.rows.push_back({"軒裏の防火の仕様", eaveWords, "", ""});
   t.rows.push_back({"屋根の防火の仕様", chosen(fire.roof, fire.roofCert, "屋根の構造"), "", ""});
   const FireLayerReview review = fireLayerReview(document);
   if (review.state == "参考値内" || review.state == "要確認") {
