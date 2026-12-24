@@ -1,4 +1,5 @@
 #include "sbr/geom/Collada.h"
+#include "sbr/InputGuard.h"
 #include "sbr/KernelError.h"
 
 #include <algorithm>
@@ -273,7 +274,8 @@ std::string unescape(const std::string& s) {
       out += s[i];
       continue;
     }
-    const std::size_t end = s.find(';', i);
+    // A name of a character is short: looking to the end of the file at every '&' took hours on a broken one.
+    const std::size_t end = s.substr(i, 12).find(';') == std::string::npos ? std::string::npos : s.find(';', i);
     if (end == std::string::npos) {
       out += s[i];
       continue;
@@ -287,6 +289,7 @@ std::string unescape(const std::string& s) {
     else if (!e.empty() && e[0] == '#') {
       unsigned long code = e.size() > 1 && (e[1] == 'x' || e[1] == 'X') ? std::stoul(e.substr(2), nullptr, 16)
                                                                          : std::stoul(e.substr(1));
+      if (code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF)) code = 0xFFFD;
       // UTF-8
       if (code < 0x80) out += static_cast<char>(code);
       else if (code < 0x800) {
@@ -385,6 +388,7 @@ Result<std::unique_ptr<Xml>> parseXml(const std::string& s) {
       Xml* raw = node.get();
       stack.back()->children.push_back(std::move(node));
       if (!selfClosing) stack.push_back(raw);
+      if (stack.size() > 1000) return R::failure("Broken XML (elements nested too deep)");
       i = j;
     }
   }
@@ -417,7 +421,8 @@ std::vector<int> integers(const std::string& text) {
       ++p;
       continue;
     }
-    out.push_back(static_cast<int>(v));
+    // Past any index: no corner, never another one's number.
+    out.push_back(v < 0 || v > 2147483647L ? -1 : static_cast<int>(v));
     p = end;
   }
   return out;
@@ -595,7 +600,12 @@ struct Reader {
         if (const Xml* acc = tc->child("accessor")) stride = std::max(3, std::atoi(acc->attr("stride").c_str()));
       }
       std::vector<gp_Pnt> pts;
-      for (std::size_t i = 0; i + 2 < v.size(); i += stride) pts.push_back(apply(m, v[i], v[i + 1], v[i + 2]));
+      for (std::size_t i = 0; i + 2 < v.size(); i += stride) {
+        pts.push_back(apply(m, v[i], v[i + 1], v[i + 2]));
+        const gp_Pnt& p = pts.back();
+        if (!(std::abs(p.X()) <= kMostCoordinate && std::abs(p.Y()) <= kMostCoordinate && std::abs(p.Z()) <= kMostCoordinate))
+          throw std::runtime_error("coordinates out of range");  // NaN too
+      }
       return &(sources[id] = std::move(pts));
     };
     const bool mirrored = determinant3(m) < 0;
@@ -616,6 +626,7 @@ struct Reader {
       const std::vector<gp_Pnt>* pts = nullptr;
       for (const Xml* in : prim->all("input")) {
         const int offset = std::atoi(in->attr("offset").c_str());
+        if (offset < 0 || offset > 1000) throw std::runtime_error("broken input offset");
         stride = std::max(stride, offset + 1);
         if (in->attr("semantic") == "VERTEX") {
           vertexOffset = offset;
@@ -654,9 +665,15 @@ struct Reader {
         std::size_t at = 0;
         for (int size : sizes) {
           Tri f;
+          if (size < 0 || static_cast<std::size_t>(size) > n - std::min(at, n)) {
+            // More corners than the file has: cut off or broken. The faces after it cannot be told.
+            ++report.unsupported["faces with missing corners"];
+            break;
+          }
           for (int k = 0; k < size; ++k) {
             if (const auto c = corner(p, at + k)) f.corners.push_back(*c);
           }
+          if (f.corners.size() != static_cast<std::size_t>(size)) ++report.unsupported["faces with missing corners"];
           at += size;
           if (mirrored) std::reverse(f.corners.begin(), f.corners.end());
           f.color = color;
@@ -731,8 +748,14 @@ struct Reader {
     }
   }
 
+  std::size_t placed = 0;
   void node(const Xml& n, const Matrix& parent, int depth) {
-    if (depth > 64) return;  // a node instancing itself
+    // Nodes that place nodes multiply (each level times the last): lane robust1 gives them an end.
+    if (++placed > 1000000) throw std::runtime_error("more than 1000000 placed nodes");
+    if (depth > 64) {  // a node instancing itself
+      ++report.unsupported["nodes in themselves or nested too deep"];
+      return;
+    }
     const Matrix m = multiply(parent, nodeTransform(n));
     const std::string name = n.attr("name");
     for (const auto& c : n.children) {

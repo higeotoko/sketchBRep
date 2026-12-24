@@ -33,8 +33,10 @@ Status deserializeDocument(const std::string& text, Document& document,
 // fast load, a few objects at a time.
 std::optional<std::string> checkRecipe(const Object& object, const RegenContext& context);
 
-// Atomic save: writes "<path>.tmp", verifies it parses, then renames.
-Status saveDocument(const Document& document, const std::string& path);
+// Atomic save: writes "<path>.tmp", puts it on the disk, verifies it parses, then renames; the old file stays whatever
+// fails before. With `backups` > 0 the versions before are kept as rotateBackups does, once the new one is sound; a
+// backup that could not be made does not stop the save (`backupProblem` says why).
+Status saveDocument(const Document& document, const std::string& path, int backups = 0, std::string* backupProblem = nullptr);
 // Before overwriting `path`: keeps the previous `generations` versions as
 // "<path>.bak1" (newest) .. "<path>.bakN". Nothing to do when `path` does
 // not exist yet. The current file is copied, not moved, so a failing save

@@ -1974,7 +1974,8 @@ class Modeler {
 
   // --- files --------------------------------------------------------------
   void newDocument();
-  Status save(const std::string& path);
+  // `backups`: how many of the versions before are kept beside the file (doc::saveDocument).
+  Status save(const std::string& path, int backups = 0, std::string* backupProblem = nullptr);
   // A copy of the model in a new .sbr file (docs/111): never over a file that is there, and the
   // document stays as it is (not marked saved; the user's own file is untouched).
   Status saveCopy(const std::string& path) const;

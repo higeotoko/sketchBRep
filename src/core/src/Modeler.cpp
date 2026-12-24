@@ -1,6 +1,7 @@
 #include "sbr/doc/Modeler.h"
 #include "TrimWall.h"  // lane trimedit
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
+#include "sbr/InputGuard.h"  // lane robust1
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
 #include "sbr/doc/Lighting.h"  // docs/lanes/light1.md
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
@@ -16412,8 +16413,8 @@ Status Modeler::saveCopy(const std::string& path) const {
   return saveDocument(document_, path);
 }
 
-Status Modeler::save(const std::string& path) {
-  const Status saved = saveDocument(document_, path);
+Status Modeler::save(const std::string& path, int backups, std::string* backupProblem) {
+  const Status saved = saveDocument(document_, path, backups, backupProblem);
   if (saved) history_.markClean();
   return saved;
 }
@@ -17120,11 +17121,11 @@ Result<std::vector<ObjectId>> Modeler::addColouredParts(const std::vector<geom::
   for (const geom::ColladaPart& part : parts) {
     Object o;
     o.id = generateObjectId();
-    o.name = part.name.empty() ? uniqueName("Imported") : part.name;
+    o.name = part.name.empty() ? uniqueName("Imported") : cleanUtf8(part.name);  // lane robust1
     // docs/183: the tag it came with; the information it carried kept as it was (not as the
     // object's own: the imported shape is not the wall, roof... its tool made), and the id of
     // the object it was written from.
-    if (!part.layer.empty()) o.layer = part.layer;
+    if (!part.layer.empty()) o.layer = cleanUtf8(part.layer);
     if (!part.attributes.empty()) {
       nlohmann::json carried = nlohmann::json::object();
       for (const auto& [key, value] : part.attributes) carried[key] = value;
@@ -17296,7 +17297,8 @@ Result<std::vector<ObjectId>> Modeler::addImported(const std::vector<geom::Named
     Object o;
     o.id = generateObjectId();
     if (!part.layer.empty()) o.layer = part.layer;
-    std::string name = part.name.empty() ? uniqueName("Imported") : part.name;
+    o.layer = cleanUtf8(o.layer);  // lane robust1: a broken byte could not be written in a project file
+    std::string name = part.name.empty() ? uniqueName("Imported") : cleanUtf8(part.name);
     // Keep names unique within the batch as well.
     const std::string baseName = name;
     auto& suffix = nextSuffix[baseName];

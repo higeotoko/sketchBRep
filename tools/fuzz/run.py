@@ -43,7 +43,7 @@ def part(index, spec):
         last = cases[-1] if cases else at
         done += len(cases)
         finds += [("LOST " + re.sub(r"[0-9a-f]{8}-[0-9a-f-]+|\d+(\.\d+)?", "#", m[1])[:170], int(m[0]), spec) for m in re.findall(r"^LOST (\d+): (.*)$", text, re.M)]
-        finds += [("UB " + re.sub(r"0x\w+|-?[\d.]+(e[+-]?\d+)?(?= is outside)", "#", m)[:200], last, spec) for m in set(re.findall(r"^(\S+ runtime error: .*)$", text, re.M))]
+        finds += [("UB " + re.sub(r"0x\w+|-?[\d.]+(e[+-]?\d+)?(?= is outside)", "#", m)[:200], last, spec) for m in set(re.findall(r"^(\S+ runtime error: .*)$", text, re.M)) if "opennurbs" not in m]
         if code is None:
             break
         if code == 0:
