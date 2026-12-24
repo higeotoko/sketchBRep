@@ -1,0 +1,17 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_h}"}},
+ {"tool": "set_site_drainage", "args": {"points": [{"kind": "sewage_basin", "at": [7870, 2000], "name": "No.1"}, {"kind": "sewage_basin", "at": [7870, 5000], "name": "No.2"}, {"kind": "sewage_basin", "at": [7870, 8500], "name": "No.3"}, {"kind": "sewage_basin", "at": [7870, 11470], "name": "最終汚水桝"}, {"kind": "public_basin", "at": [7870, 13300], "note": "公共汚水桝（架空）"}, {"kind": "rain_basin", "at": [8630, 11200], "name": "雨水浸透桝1"}, {"kind": "rain_basin", "at": [-1350, -1900], "name": "雨水浸透桝2"}, {"kind": "rain_basin", "at": [8630, -1900], "name": "雨水浸透桝3"}, {"kind": "downspout", "at": [-100, -100], "name": "1"}, {"kind": "downspout", "at": [7380, -100], "name": "2"}, {"kind": "downspout", "at": [7380, 11020], "name": "3"}], "routes": [{"kind": "sewage", "points": [[7870, 2000], [7870, 5000], [7870, 8500], [7870, 11470], [7870, 13300]], "pipe": "VUφ100", "slope": "1/100"}, {"kind": "rain", "points": [[8630, -1900], [8630, 11200]], "pipe": "VUφ100", "slope": "1/100"}], "sewers": [{"points": [[-3000, 14350], [10500, 14350]], "label": "公共下水道（分流式・汚水）（架空）"}], "no_retaining_wall": true, "rain_outlet": "敷地内浸透（雨水浸透桝 3 か所）", "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-4 配置図・0-13 設備平面図（位置は目視）"}, "note": "竪樋 3 か所と雨水の放流先（台本にはレーン rule13b で入っている）"},
+ {"tool": "check_wall_quantity", "args": {}, "stop_on_error": false},
+ {"tool": "column_n_values", "args": {}, "stop_on_error": false},
+ {"tool": "room_opening_inputs", "args": {}, "stop_on_error": false},
+ {"tool": "permit_checks", "args": {"stage": 1}, "stop_on_error": false},
+ {"tool": "permit_checks", "args": {"stage": 4}, "stop_on_error": false},
+ {"tool": "permit_checks", "args": {"stage": 7}, "stop_on_error": false},
+ {"tool": "permit_checks", "args": {"stage": 8}, "stop_on_error": false},
+ {"tool": "render_drawing_set", "args": {}, "stop_on_error": false},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_h}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]
