@@ -221,7 +221,7 @@ def build(path):
         call("create_polygon", {"points": SITE, "name": "敷地"}, save="site"),
         call("set_site_boundary", {"outline": "$site.id", "source": "架空の地積測量図（例題K）"}),
         call("set_site_north", {"angle": 0, "source": "架空の地積測量図（例題K）", "checked_on": "2026-12-24"}),
-        call("set_site_road", {"start": SITE[2], "end": SITE[3], "kind": "法42条1項1号道路（市道、架空）", "width_m": 6.0,
+        call("set_site_road", {"start": SITE[2], "end": SITE[3], "kind": "法42条1項1号道路（市道、架空）", "width_m": 6.0, "surface_z": ROAD_Z,
                                "frontage_m": (X1 - X0) / 1000, "source": "架空の道路台帳（例題K）"}),
         call("set_site_height_conditions", {"zone": "low_1", "district": "none", "source": "架空の都市計画図（例題K）"}),
         call("set_site_zone", {"zone": "residential", "source": "架空の都市計画図（例題K）"}),
