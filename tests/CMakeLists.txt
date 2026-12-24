@@ -190,6 +190,7 @@ add_executable(sbr_core_tests
   test_schedules.cpp
   test_command_api_files.cpp
   test_ifc_export.cpp
+  test_exchange1.cpp  # docs/lanes/exchange1.md
   test_level_attachment.cpp
   test_wall_types.cpp
   test_structural_diagnostics.cpp
@@ -293,6 +294,7 @@ if(SBR_WITH_OPENNURBS)
   target_sources(sbr_core_tests PRIVATE test_rhino3dm_report.cpp)
   target_link_libraries(sbr_core_tests PRIVATE opennurbsStatic)
   target_compile_definitions(sbr_core_tests PRIVATE ON_CMAKE_BUILD)
+  set_source_files_properties(test_exchange1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_TEST_HAS_3DM)  # docs/lanes/exchange1.md
 endif()
 
 include(GoogleTest)

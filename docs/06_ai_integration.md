@@ -87,6 +87,7 @@ ChatGPTの経路は `ChatGPT → 利用者のHTTPSトンネル → McpHttpServer
 - 3DM: `export_3dm` / `import_3dm`（ファイル系なのでアプリ経由では無効、`sbr_cli` 等で使用）
 - 履歴・ファイル: `undo`, `redo`, `save`, `open`, `export_step`（**アプリ経由では無効**）
 - STL: `export_stl {path, ids?, linear_deflection_mm?}`（バイナリSTL・mm、近似精度の既定0.1 mm／最小0.001 mm）。ファイル系のためアプリ経由・preview・原子的batchでは実行しない。表示中の面／立体のみが対象で、線・マテリアルは含めない
+- STEP: `import_step {path}` / `export_step {path, ids?}`。読み込みは製品ごとに 1 つの物（名前・色・位置つき、mm。操作の履歴とタグ・建物の情報は STEP に無い）。ファイルI/Oのため、アプリ経由・preview・原子的batchでは実行しない（[docs/lanes/exchange1.md](lanes/exchange1.md)）。
 - BREP / IGES: `import_brep {path}` / `import_iges {path}` / `export_brep {path, ids?}` / `export_iges {path, ids?}`。曲線・面・立体の形状のみ、mm基準。4つともファイルI/Oのためアプリ経由・preview・原子的batchでは実行しない。詳細は [形式追加の説明](30_geometry_exchange_formats.md)。
 - アプリ起動中のみ: `get_selection`（ユーザーが選んだ物・面）, `select`, `set_view`, `capture_view`（ビューの PNG を AI に画像で返す）, `list_scenes`, `go_to_scene`（保存ビューの表示・保存）, `render_drawing_set`（図面一式をファイルメニューと同じ PDF と、シートごとの PNG に。docs/241）, `capture_window`（メイン画面や各窓を、利用者が見る姿のまま PNG に。窓は開いて撮ってキャンセルで閉じる。docs/241）。この PC の AI だけ（docs/242）：ファイルのコマンド（save・open・export_*）、`ui_windows`・`ui_list`・`ui_capture`・`ui_set`・`ui_click`・`ui_trigger`・`ui_key`（メニュー・窓を人と同じに操作）。ChatGPT の接続（クラウドからトンネル経由）には、ファイルと窓の操作は出さない
 - 意味の属性: `set_attribute`（`kind=wall`、`level=2F` などのキーと値。複数対象を Undo 1 回で）。`query_objects` / `edit_each` の `attributes` 条件（`"*"` はキーがあれば何でも）と、`aggregate` の `group_by: "attribute:level"` で使える。形状には影響せず、名前や AI の推測を事実扱いしないための「明示的な意味」

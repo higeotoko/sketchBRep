@@ -35,6 +35,8 @@ struct NamedShape {
   std::string name;
   std::optional<std::array<double, 3>> color;  // RGB 0..1
   std::string layer;                           // tag / Rhino layer (3DM)
+  // docs/lanes/exchange1.md: what it is (key, value): written to 3DM as the object's user text; the others leave it out.
+  std::vector<std::pair<std::string, std::string>> texts = {};
 };
 
 // STEP with names and colours (XCAF). Each part becomes a product.

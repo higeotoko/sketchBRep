@@ -9657,6 +9657,11 @@ const std::vector<CommandDef>& commands() {
                           {"complete", !report.incomplete()}, {"summary", report.summary()}};
          return out;
        }},
+      {"import_step",  // lane exchange1: the screen had it, the AI did not
+       "Import a STEP file (.step / .stp): each product an object with its name and colour, placed as in its assembly, "
+       "in mm. History, tags and building information are not in STEP. One undo step.",
+       SCHEMA({"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}),
+       [](doc::Modeler& m,const json& a){return idsResult(must(m.importStep(text(a,"path"))));}},
       {"import_brep", "Import OCCT text BRep geometry, assuming mm. Project history and materials are not imported.",
        SCHEMA({"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}),
        [](doc::Modeler& m,const json& a){return idsResult(must(m.importBrep(text(a,"path"))));}},
@@ -10739,7 +10744,9 @@ const std::vector<CommandDef>& commands() {
       {"export_ifc",
        "Export the building as IFC4 (.ifc) for other BIM software: storeys from the levels; walls (create_wall) "
        "with their openings as voids, and a window / door for each opening with a fitting (a fitting with its "
-       "sill on the floor is a door); slabs; roofs; stairs; ceiling boards (make_ceilings) as ceilings of their rooms; canopies (make_canopy) as slabs of type CANOPY connected to their walls; columns, beams and members; rooms as spaces with their areas; "
+       "sill on the floor is a door); slabs; roofs; stairs; ceiling boards (make_ceilings) as ceilings of their rooms; canopies (make_canopy) as slabs of type CANOPY connected to their walls; columns, beams and members with their section, axis line and timber (set_structural_materials); wall, floor and window types with their layers; "
+       "insulation, U values, glass and fire specs as given; bearing walls; foundations, sheathing and hardware as what they are; rooms as spaces with their areas and what is around them; "
+       "the site's outline, address, north and place; fixtures, devices, pipes and cables by their places and lines; colours; "
        "grids; other solids as proxies. Lengths in mm. Element ids stay the same when exported again. Returns "
        "counts and 'notes' (what was assumed or left out). Lines, faces and notes are not exported.",
        SCHEMA({"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}),
@@ -10748,7 +10755,9 @@ const std::vector<CommandDef>& commands() {
          return json{{"storeys", s.storeys}, {"walls", s.walls}, {"slabs", s.slabs}, {"roofs", s.roofs}, {"stairs", s.stairs}, {"columns", s.columns},
                      {"beams", s.beams}, {"members", s.members}, {"openings", s.openings}, {"windows", s.windows},
                      {"doors", s.doors}, {"spaces", s.spaces}, {"grids", s.grids}, {"proxies", s.proxies}, {"piles", s.piles},
-                     {"ceilings", s.coverings}, {"canopies", s.canopies}, {"balconies", s.balconies}, {"railings", s.railings}, {"layer_sets", s.layerSets}, {"skipped", s.skipped}, {"notes", s.notes}};
+                     {"ceilings", s.coverings}, {"canopies", s.canopies}, {"balconies", s.balconies}, {"railings", s.railings}, {"layer_sets", s.layerSets},
+                     {"plates", s.plates}, {"footings", s.footings}, {"hardware", s.hardware}, {"others", s.others}, {"sections", s.sections}, {"types", s.types},
+                     {"bearing_walls", s.bearingWalls}, {"boundaries", s.boundaries}, {"fixtures", s.fixtures}, {"devices", s.devices}, {"pipes", s.pipes}, {"skipped", s.skipped}, {"notes", s.notes}};
        }},
       {"export_step", "Export visible objects (or 'ids') to STEP with names and colours.",
        SCHEMA({"type": "object", "properties": {"path": {"type": "string"},
@@ -10765,7 +10774,7 @@ const std::vector<CommandDef>& commands() {
 
 bool isFileCommand(const std::string& name) {
   return name == "save" || name == "save_copy" || name == "open" || name == "export_ifc" || name == "export_step" || name == "export_stl" || name == "export_3dm" ||
-         name == "import_brep" || name == "export_brep" || name == "import_iges" || name == "export_iges" ||
+         name == "import_step" || name == "import_brep" || name == "export_brep" || name == "import_iges" || name == "export_iges" ||
          name == "import_3dm" || name == "import_dxf" || name == "import_jww" || name == "set_material_texture" || name == "export_dae" ||
          name == "import_dae" || name == "export_skp" || name == "import_skp" || name == "sync_skp" || name == "export_drawing" || name == "export_schedule" || name == "export_drawing_set" || name == "export_gltf" ||
          name == "export_envelope_xml" ||  // docs/lanes/energy4.md
