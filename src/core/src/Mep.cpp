@@ -341,6 +341,37 @@ std::vector<DrainBasin> drainBasins(const Document& document) {
   return out;
 }
 
+std::map<int, int> drainBasinsDownstream(const Document& document) {
+  std::map<int, int> out;
+  const auto basins = drainBasins(document);
+  constexpr double kOnPipe = 400.0;  // as a run's end joins what is within 400 mm (addPipeRun)
+  for (const DrainageRoute& route : siteDrainageOf(document).routes) {
+    if (route.kind != "sewage" && route.kind != "combined") continue;
+    std::vector<std::pair<double, const DrainBasin*>> along;  // how far down the pipe each basin on it is
+    for (const DrainBasin& b : basins) {
+      double run = 0, best = kOnPipe, at = -1;
+      for (std::size_t i = 0; i + 1 < route.points.size(); ++i) {
+        const auto &p = route.points[i], &q = route.points[i + 1];
+        const double dx = q[0] - p[0], dy = q[1] - p[1], l = std::hypot(dx, dy);
+        if (l < 1e-6) continue;
+        const double t = std::clamp(((b.at[0] - p[0]) * dx + (b.at[1] - p[1]) * dy) / (l * l), 0.0, 1.0);
+        if (const double d = std::hypot(b.at[0] - p[0] - dx * t, b.at[1] - p[1] - dy * t); d < best) best = d, at = run + t * l;
+        run += l;
+      }
+      if (at >= 0) along.push_back({at, &b});
+    }
+    std::sort(along.begin(), along.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    for (std::size_t i = 0; i + 1 < along.size(); ++i) {
+      const int from = along[i].second->number, to = along[i + 1].second->number;
+      if (along[i].second->kind == "public_basin" || out.count(from)) continue;
+      bool round = false;  // pipes drawn against each other: no basin runs back to itself
+      for (int k = to; !round && out.count(k); k = out.at(k)) round = out.at(k) == from;
+      if (!round) out[from] = to;
+    }
+  }
+  return out;
+}
+
 std::vector<FixturePlumbing> fixturePlumbing(const Document& document) {
   std::vector<FixturePlumbing> out;
   const auto floors = floorsOf(document);
@@ -525,8 +556,14 @@ PlumbingSystem plumbingSystem(const Document& document) {
         s.drain.push_back({"basin:" + std::to_string(b.number), "end", "basin", b.name, "", false});
         top = "basin:" + std::to_string(b.number);
       }
+    // Lane auditfix2 (審査の目 B-14): each basin runs to the next one down its 汚水管 as the 配置図 draws it (they were all put
+    // on the 公共ます side by side); one on no pipe, to the end.
+    const auto next = drainBasinsDownstream(document);
     for (const DrainBasin& b : basins)
-      if (b.kind != "public_basin") s.drain.push_back({"basin:" + std::to_string(b.number), top, "basin", b.name, "", false});
+      if (b.kind != "public_basin") {
+        const auto to = next.find(b.number);
+        s.drain.push_back({"basin:" + std::to_string(b.number), to == next.end() ? top : "basin:" + std::to_string(to->second), "basin", b.name, "", false});
+      }
     // A stack goes down to the nearest basin of the site's own.
     for (const Point2& st : stacks) {
       std::string to = top;

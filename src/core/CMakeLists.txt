@@ -74,6 +74,7 @@ add_library(sbr_core STATIC
   src/SiteFence.cpp
   src/VentilationBasis.cpp
   src/VentilationCalc.cpp
+  src/VentilationUnits.cpp  # docs/lanes/auditfix2.md
   src/EnvelopeInputs.cpp  # docs/lanes/energy1.md
   src/EarthFloor.cpp  # docs/lanes/doma.md
   src/Porch.cpp  # docs/lanes/porch.md

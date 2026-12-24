@@ -10,6 +10,7 @@
 #include <nlohmann/json.hpp>
 
 #include "sbr/doc/VentilationBasis.h"
+#include "sbr/doc/VentilationUnits.h"  // lane auditfix2
 
 namespace sbr::doc {
 
@@ -333,6 +334,7 @@ std::vector<VentUnitCalc> ventilationCapacityCalcs(const Document& document) {
     units[key].push_back(&r);
   }
   std::vector<VentUnitCalc> out;
+  const auto needs_ = ventilationUnits(document);  // lane auditfix2: the rooms on the ways, as the other sheets
   for (const std::string& key : order) {
     std::vector<const RoomRow*> rooms = units[key];
     std::stable_partition(rooms.begin(), rooms.end(), [](const RoomRow* r) { return habitable(*r); });
@@ -370,6 +372,19 @@ std::vector<VentUnitCalc> ventilationCapacityCalcs(const Document& document) {
       }
     }
     if (!calc && !needs) continue;
+    std::string sharedWords;
+    if (const VentilationUnitNeed* unit = [&]() -> const VentilationUnitNeed* {
+          for (const RoomRow* r : rooms)
+            if (habitable(*r))
+              if (const auto* of = ventilationUnitOf(needs_, r->id)) return of;
+          return nullptr;
+        }()) {
+      if (unit->problem.empty()) required = unit->required;
+      for (std::size_t k = 0; k < unit->otherNames.size(); ++k)
+        for (const RoomRow& r : schedule.rows)
+          if (r.id == unit->others[k]) u.roomLines.push_back((r.level.empty() ? "" : r.level + " ") + unit->otherNames[k]);
+      for (const auto& s : unit->sharedNames) sharedWords += (sharedWords.empty() ? "" : "・") + s;
+    }
     u.hasCalc = calc.has_value();
     if (!u.roomLines.empty() && unknown.empty()) u.required = required;
     if (calc)
@@ -422,6 +437,8 @@ std::vector<VentUnitCalc> ventilationCapacityCalcs(const Document& document) {
                           " m³/h（令第20条の8 第1項第一号イ(1)(2)）" + (ok ? "" : "：足りません"));
         }
       }
+      if (!sharedWords.empty())
+        lines.push_back(sharedWords + " はほかの換気設備とも経路でつながります。合わせた比べは必要換気量の計算（全体）の表。");
       for (const VentFanResult& f : u.fans)
         if (f.state != "足りる") lines.push_back(f.fan.name + "：" + f.state + "　" + f.text);
       state = short_ ? "不足" : open ? "未評価" : "足りる";

@@ -157,7 +157,7 @@ TEST_F(SheetNotes, WholeHouseVentilationTable) {
   EXPECT_EQ((*total)[7], "60.0");
   const auto* judged = row(t, "判定");
   ASSERT_NE(judged, nullptr);
-  EXPECT_EQ((*judged)[7], "必要量以上（参考）");  // 0.5 x 7.8 x 5.8 x 2.4 = 54.3 <= 60
+  EXPECT_EQ((*judged)[7], "60.0：必要量以上（参考）");  // lane auditfix2: per unit; 0.5 x 7.8 x 5.8 x 2.4 = 54.3 <= 60
   EXPECT_TRUE(has(t.notes, "品番 VD-15"));
   EXPECT_TRUE(has(t.notes, "電源周波数：50 Hz"));
 }

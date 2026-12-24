@@ -198,6 +198,10 @@ struct RoomOpeningInput {
   double fanUnitRequired = 0.0;
   std::string fanUnitProblem;
   double fanUnitAirflow = 0.0;
+  // Lane auditfix2 (VentilationUnits.h): `fanUnitRequired` has the rooms on the 居室's way too (令 20 条の 7 第 1 項第 1 号の
+  // 括弧書き): their names; and the units that serve such a room together with this one, compared as one.
+  std::vector<std::string> fanUnitRoutes, fanUnitShared, fanUnitSharedWith;
+  double fanUnitGroupAirflow = 0.0, fanUnitGroupRequired = 0.0;
 };
 
 struct RoomOpeningInputs {
@@ -330,6 +334,8 @@ struct SiteHeightConditions {
 };
 const std::vector<std::pair<std::string, std::string>>& heightZoneChoices();
 const std::vector<std::pair<std::string, std::string>>& heightDistrictChoices();
+// Lane auditfix2: the lowest storey's floor over the GL (mm), as the 令第22条 row reads it; none with no 「GL」 or 「1FL」 level.
+std::optional<double> lowestFloorHeight(const Document& document);
 SiteHeightConditions siteHeightConditions(const Document& document);
 // docs/388・docs/lanes/region-layers.md: a height district of the region data (Region.h): its absolute height (0: none),
 // its north slant as pieces (empty: none; northRiseMm is the first piece's height at the boundary), where the slant
@@ -765,6 +771,8 @@ struct VentilationPathRow {
   bool cooking = false;   // a cooking appliance in it (令第20条の3)
   int supply = 0, exhaust = 0;
   std::vector<std::string> path;  // the rooms the air goes through to an exhaust (this one first); empty: none
+  std::vector<ObjectId> pathRooms;  // lane auditfix2: the same rooms by id (two トイレ of a storey have one name)
+  double exhaustM3h = 0.0;          // the 換気扇 placed in this room together (m3/h; range hoods left out)
   bool attention = false;
   std::string note;
   // A2-2 (docs/lanes/drawsmall.md): the same way across each room of `path`, for the plan's arrows: from where the air
