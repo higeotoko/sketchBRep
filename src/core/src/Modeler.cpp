@@ -17179,6 +17179,43 @@ Status Modeler::load(const std::string& path, std::vector<std::string>* warnings
   return Status::success();
 }
 
+std::vector<Modeler::FittingPart> Modeler::fittingParts(const std::vector<ObjectId>& wanted) const {
+  std::vector<FittingPart> out;
+  std::set<std::string> hosts;
+  for (const ObjectId& id : wanted)
+    if (document_.find(id) && document_.isVisible(id)) hosts.insert(id);  // walls, and the bay windows' own panes
+  if (hosts.empty()) return out;
+  std::map<std::string, std::string> marks;  // wall:opening -> AW1 ...
+  const OpeningSchedule schedule = openingSchedule(document_);
+  for (const OpeningRow& row : schedule.rows) marks[row.host + ":" + row.openingId] = row.mark;
+  std::map<std::string, std::size_t> made;  // one part for each frame, glass and leaf of an opening
+  BRep_Builder builder;
+  for (const draw::FittingSolid& s : draw::fittingSolids(document_, &hosts)) {
+    if (s.part == "symbol") continue;
+    const std::string opening = s.host + ":" + s.openingId;
+    const auto [it, fresh] = made.try_emplace(opening + ":" + s.part, out.size());
+    if (fresh) {
+      FittingPart part;
+      TopoDS_Compound compound;
+      builder.MakeCompound(compound);
+      part.shape = compound;
+      part.host = s.host;
+      const auto mark = marks.find(opening);
+      const bool glass = s.part == "glass", leaf = s.part == "leaf";
+      const char* what = glass ? "ガラス" : leaf ? "扉" : s.part == "sash" ? "障子" : s.part == "handle" ? "取っ手" : "枠";
+      part.name = (mark != marks.end() && !mark->second.empty() ? mark->second : std::string("建具")) + " " + what;
+      part.material = std::string("建具 ") + what;
+      if (const Object* host = document_.find(s.host)) part.layer = host->layer == "Default" ? std::string() : host->layer;
+      if (glass) part.color = {0.62, 0.80, 0.92, 0.45};
+      else if (leaf) part.color = {0.72, 0.56, 0.38, 1.0};
+      else part.color = {0.30, 0.30, 0.32, 1.0};
+      out.push_back(part);
+    }
+    builder.Add(out[it->second].shape, s.shape);
+  }
+  return out;
+}
+
 std::vector<geom::NamedShape> Modeler::exportParts(const std::vector<ObjectId>& ids) const {
   std::vector<ObjectId> wanted;
   if (ids.empty()) {
@@ -17196,13 +17233,21 @@ std::vector<geom::NamedShape> Modeler::exportParts(const std::vector<ObjectId>& 
         o->kind() == ObjectKind::Guide) {
       continue;
     }
-    parts.push_back(geom::NamedShape{document_.worldShape(*o), o->name,
+    parts.push_back(geom::NamedShape{document_.worldShape(*o), shownName(o->name),  // as the screen names it ("壁 1")
                                      [&] {
                                        const Color c = document_.displayColor(*o);  // per-face colours: not yet
                                        return std::array<double, 3>{c.r, c.g, c.b};
                                      }(),
                                      o->layer == "Default" ? std::string() : o->layer});
+    auto& texts = parts.back().texts;
+    texts.emplace_back("sbr_id", o->id);
+    for (const char* key : {"kind", "wall_type_name", "type_name", "material_class"})
+      if (const std::string value = attributeOf(*o, key); !value.empty()) texts.emplace_back(key, value);
+    if (const Material* m = document_.findMaterial(document_.inheritedMaterial(*o))) texts.emplace_back("material", m->name);
   }
+  for (const FittingPart& f : fittingParts(wanted))
+    parts.push_back(geom::NamedShape{f.shape, f.name, std::array<double, 3>{f.color[0], f.color[1], f.color[2]}, f.layer,
+                                     {{"kind", "opening_fitting"}, {"material", f.material}, {"host", f.host}}});
   return parts;
 }
 
@@ -17233,7 +17278,7 @@ Status Modeler::exportGltf(const std::string& path, const std::vector<ObjectId>&
     if (o->kind() == ObjectKind::Annotation || o->kind() == ObjectKind::Guide || o->kind() == ObjectKind::Curve) continue;
     geom::GltfPart part;
     part.shape = document_.worldShape(*o);
-    part.name = o->name;
+    part.name = shownName(o->name);
     const Color c = document_.displayColor(*o);  // per-face materials: not yet
     part.color = {c.r, c.g, c.b, document_.displayOpacity(*o)};
     if (const Material* m = document_.findMaterial(document_.inheritedMaterial(*o))) {
@@ -17241,6 +17286,15 @@ Status Modeler::exportGltf(const std::string& path, const std::vector<ObjectId>&
       part.metallic = m->metallic;
       part.roughness = m->roughness;
     }
+    parts.push_back(part);
+  }
+  for (const FittingPart& f : fittingParts(wanted)) {
+    geom::GltfPart part;
+    part.shape = f.shape;
+    part.name = f.name;
+    part.materialName = f.material;
+    part.color = f.color;
+    part.roughness = f.color[3] < 1.0 ? 0.1 : 0.6;
     parts.push_back(part);
   }
   if (parts.empty()) return Status::failure("Nothing to export");
@@ -17255,9 +17309,26 @@ Status Modeler::export3dm(const std::string& path, const std::vector<ObjectId>& 
 
 Status Modeler::exportCollada(const std::string& path, const std::vector<ObjectId>& ids,
                               const geom::ColladaExportOptions& options) const {
-  const auto parts = colouredParts(ids);
-  if (!parts) return parts.status();
-  return geom::writeCollada(*parts, path, options);
+  const auto coloured = colouredParts(ids);
+  if (!coloured) return coloured.status();
+  std::vector<geom::ColladaPart> parts = *coloured;
+  for (geom::ColladaPart& part : parts) part.name = shownName(part.name);
+  // Not into SketchUp's file: what comes back from it is matched with the model's objects (syncSkp).
+  std::vector<ObjectId> wanted;
+  if (ids.empty()) {
+    for (const Object& o : document_.objects()) wanted.push_back(o.id);
+  } else {
+    for (const ObjectId& root : topmost(ids))
+      for (const ObjectId& id : document_.subtree(root)) wanted.push_back(id);
+  }
+  for (const FittingPart& f : fittingParts(wanted)) {
+    geom::ColladaPart part;
+    part.shape = f.shape;
+    part.name = f.name;
+    part.color = {f.color[0], f.color[1], f.color[2], f.color[3]};
+    parts.push_back(std::move(part));
+  }
+  return geom::writeCollada(parts, path, options);
 }
 
 Status Modeler::exportSkp(const std::string& path, const std::vector<ObjectId>& ids, const geom::SkpExportOptions& options) const {
