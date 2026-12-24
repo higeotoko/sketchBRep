@@ -429,11 +429,11 @@ std::string memberChecks(const Document& document, const MemberForceMap& compute
           const auto part = [&](const std::optional<double>& x, bool& known, const char* what) {
             if (!x) {
               known = false;
-              if (f.given) add(lacks, loadName(load) + "の" + what + "が未入力です（無い時は 0 と入れます）");
+              if (f.given) add(lacks, loadName(load) + " の" + what + "が未入力です（無い時は 0 と入れます）");
             }
             return x.value_or(0.0) * times;
           };
-          if (!f.given) add(lacks, loadName(load) + "による柱の力が未入力です");
+          if (!f.given) add(lacks, loadName(load) + " による柱の力が未入力です");
           else if (std::find(sources.begin(), sources.end(), json(f.source)) == sources.end()) sources.push_back(f.source);
           const double pn = part(f.force.nKn, knownN, "軸力"), pm = part(f.force.mKnm, knownM, "曲げ"), pq = part(f.force.qKn, knownQ, "せん断");
           n += either ? std::abs(pn) : pn, pull += either ? -std::abs(pn) : pn;  // W and K act either way
@@ -515,10 +515,10 @@ std::string memberChecks(const Document& document, const MemberForceMap& compute
       double m2 = 0, q2 = 0;
       if (*q.lateral) {
         const Found f = forceFor(own, computed, keys, q.lateral);
-        if (!f.given) add(lacks, loadName(q.lateral) + "による梁の力が未入力です");
+        if (!f.given) add(lacks, loadName(q.lateral) + " による梁の力が未入力です");
         else {
           if (std::find(sources.begin(), sources.end(), json(f.source)) == sources.end()) sources.push_back(f.source);
-          if (!f.force.mKnm || !f.force.qKn) add(lacks, loadName(q.lateral) + "による梁の曲げ・せん断のどちらかが未入力です（無い時は 0 と入れます）");
+          if (!f.force.mKnm || !f.force.qKn) add(lacks, loadName(q.lateral) + " による梁の曲げ・せん断のどちらかが未入力です（無い時は 0 と入れます）");
         }
         m2 = std::abs(f.force.mKnm.value_or(0)) * 1e6, q2 = std::abs(f.force.qKn.value_or(0)) * 1e3;
       }
