@@ -789,6 +789,47 @@ struct Plan {
   }
   // After every piece is planned: a post standing under a beam whose own section changed its underside now stands up
   // to the new underside (the lowest one over it), so a shallower 小屋梁 leaves no gap and a deeper one no overlap.
+  // Lane guidefix1 (docs/lanes/guide2.md 不具合 7): the first storey's columns are planned under the 床梁's depth. With the
+  // 胴差 of another depth (sections.floor_beam or rim_beam given alone), those on the outline stopped short of the 胴差
+  // (its braces with them: BRC-01), or ran into it. Each such column goes to the lowest underside of the second floor's
+  // beams that are really over it: a deeper floor beam ending on it still bears on it.
+  void followRimSection() {
+    if (storeys != 2) return;
+    const double planned = section("floor_beam").depth;
+    if (std::abs(section("rim_beam").depth - planned) < 1e-6) return;
+    const double top = supportTop("second_fl"), old = top - planned;
+    int moved = 0;
+    for (auto& c : pieces) {
+      if (!c.hardware.empty() || (c.role != "column" && c.role != "stud") || c.stage != "1階軸組") continue;
+      if (std::abs(c.from.X() - c.to.X()) > 1e-6 || std::abs(c.from.Y() - c.to.Y()) > 1e-6) continue;
+      gp_Pnt& head = c.to.Z() >= c.from.Z() ? c.to : c.from;
+      if (std::abs(head.Z() - old) > 0.5) continue;
+      double underside = 1e300;
+      for (const auto& b : pieces) {
+        if (!b.hardware.empty() || b.stage != "2階床組" || (b.role != "floor_beam" && b.role != "rim_beam")) continue;
+        if (std::abs(b.from.Z() - b.to.Z()) > 1e-6 || std::abs(b.from.Z() - top) > 0.5) continue;
+        const gp_Vec axis(gp_Pnt(b.from.X(), b.from.Y(), 0), gp_Pnt(b.to.X(), b.to.Y(), 0));
+        const gp_Vec to(gp_Pnt(b.from.X(), b.from.Y(), 0), gp_Pnt(head.X(), head.Y(), 0));
+        const double length = axis.Magnitude();
+        if (length < 1) continue;
+        const double t = to.Dot(axis) / length;
+        if (t < -1e-3 || t > length + 1e-3 || std::abs(to.Crossed(axis).Z()) / length > b.section.width / 2 + 1e-3) continue;
+        underside = std::min(underside, b.from.Z() - b.section.depth);
+      }
+      if (underside > 1e299 || std::abs(underside - head.Z()) < 1e-6) continue;
+      head.SetZ(underside);
+      // The head's fitting: of the grid's columns "column/i/j/head" (the column "column/i/j/1"), else of the column's own key.
+      Piece* plate = pieceByKey(c.key + "/head");
+      if (!plate && c.key.size() > 2 && c.key.compare(c.key.size() - 2, 2, "/1") == 0) plate = pieceByKey(c.key.substr(0, c.key.size() - 2) + "/head");
+      if (plate) {
+        plate->from.SetZ(underside);
+        plate->to.SetZ(underside);
+      }
+      ++moved;
+    }
+    if (moved)
+      warnings.push_back("胴差と床梁の成が違うので、1 階の柱・間柱 " + std::to_string(moved) + " 本の頭を、上に載る梁の下端に合わせました。");
+  }
   void followMemberSections() {
     // The json kept in a local: a range-for over items() of the temporary value() returns would read it after it is
     // gone (the CI's Linux build crashed there; lane frameinputs).
@@ -7991,6 +8032,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     // lands between columns (lane rim-eave-runs).
     plan.supportJoints();
     // Lane frameinputs (抜-2): the posts under a beam of its own section follow its underside.
+    plan.followRimSection();  // lane guidefix1: before the members of their own section
     plan.followMemberSections();
     // Lane framegen (G-7): the braces' heads at their columns' tops, once every post has its final height.
     plan.braceHeads();
@@ -8328,6 +8370,30 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     after.levels = plan.levels;
     std::stable_sort(after.levels.begin(), after.levels.end(),
                      [](const FloorLevel& a, const FloorLevel& b) { return a.elevation < b.elevation; });
+    // Lane guidefix1 (docs/lanes/guide2.md 不具合 18): a ground given before there was a building stayed 「建物未関連」 for good.
+    // The model's first frame, standing over that perimeter, is what it is of: related in this same step.
+    if (!oldRoot && after.siteBoundary && after.siteBoundary->ground && !after.siteBoundary->ground->placement &&
+        std::none_of(document_.objects().begin(), document_.objects().end(), [](const Object& o) {
+          const auto* g = std::get_if<GroupNode>(&o.recipe.base);
+          return g && !g->constructionFrame.empty();
+        })) {
+      Bnd_Box posts;
+      for (const auto& p : plan.pieces)
+        if (p.hardware.empty() && (p.role == "column" || p.role == "through_column")) posts.Add(plan.world(p.from));
+      const auto perimeter = document_.siteBoundaryGeometry(after.siteBoundary->ground->outline);
+      if (perimeter && !posts.IsVoid()) {
+        double x0, y0, z0, x1, y1, z1;
+        posts.Get(x0, y0, z0, x1, y1, z1);
+        if (overSitePerimeter(perimeter->vertices, (x0 + x1) / 2, (y0 + y1) / 2)) {
+          SiteGroundPlacement placement{root.id};
+          std::size_t k = 0;
+          for (int row = 1; row <= 3; ++row)
+            for (int col = 1; col <= 4; ++col) placement.worldTransform[k++] = rootWorld.Value(row, col);
+          after.siteBoundary->ground->placement = placement;
+          plan.warnings.push_back("接地外周・高さを、この架構に関連付けました（建物を動かした時に、測点の照合をやり直すよう知らせます）。");
+        }
+      }
+    }
     if (after != before) command.settings = SettingsDelta{before, after};
     json resultJson =
         json{{"frame", root.id},

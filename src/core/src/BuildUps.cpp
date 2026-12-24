@@ -166,7 +166,7 @@ BuildUps buildUps(const Document& document) {
 draw::Table buildUpTable(const Document& document) {
   const BuildUps all = buildUps(document);
   draw::Table t;
-  t.title = "部位の構成表";
+  t.title = kBuildUpTableTitle;
   t.headers = {"記号", "部位", "構成（屋根・壁は外から、床は上から。数字は厚さ mm）", "厚さの計 (mm)", "断熱", "使う所"};
   for (const BuildUp& b : all.list)
     t.rows.push_back({b.code, b.part, (b.name.empty() ? "" : "【" + b.name + "】") + b.layers, b.thickness > 0 ? figure(b.thickness) : "—",

@@ -1564,7 +1564,11 @@ static std::string beamChecksMade(const Document& document, const std::optional<
       for (const auto& face : plane.faces)
         for (const auto& loop : face)
           for (const auto& p : loop) x0 = std::min(x0, p.x), x1 = std::max(x1, p.x), y0 = std::min(y0, p.y), y1 = std::max(y1, p.y);
-    if (carriers.empty()) lostRoofs.push_back(roof.name);
+    if (carriers.empty()) {
+      lostRoofs.push_back(roof.name);
+      // Lane codereview1: the beams that hold its frame up do not have its load: not 「within」 without it.
+      for (const int c : ceilers) lacks(c, "屋根「" + roof.name + "」の荷重を受ける母屋・棟木・桁が見つからないので、この梁にかかる屋根の荷重が出せません");
+    }
     const double cell = 100;
     for (double x = x0 + cell / 2; x < x1; x += cell)
       for (double y = y0 + cell / 2; y < y1; y += cell) {
@@ -1697,7 +1701,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
         const double at = runs[k].bearerAt[s];
         if (at < from - 1e-9 || (at >= to && !(j + 2 == r.sup.size() && at <= to + 1e-9))) continue;
         double reaction = 0, snowReaction = 0;
-        bool ok = true;
+        bool ok = !spans[k].empty();  // lane codereview1: held in one place only, it is not worked out and its load is not known
         for (const int side : {-1, 0}) {  // the span left of the support, the span right of it
           const long idx = static_cast<long>(s) + side;
           if (idx < 0 || idx >= static_cast<long>(spans[k].size())) continue;

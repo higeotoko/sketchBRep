@@ -1,4 +1,5 @@
 // Lane rebarloft (docs/lanes/rebarloft.md): the rebar of a foundation plan and its 人通口. See FoundationRebar.h.
+#include "sbr/doc/SiteFit.h"  // lane sitefix1
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/FoundationRebar.h"
 
@@ -707,6 +708,10 @@ std::vector<draw::Item> foundationPassageMarks(const Document& document, const d
   std::set<std::string> reinforcements;
   std::vector<std::pair<std::size_t, std::string>> words;  // the text items and their reinforcement's words
   if (spec.kind != draw::ViewKind::Plan || spec.framingPreset != "foundation") return out;
+  std::vector<SiteFit> wrong;
+  if (spec.forWork)
+    for (SiteFit& f : siteFits(document))
+      if (f.kind == "column_in_passage" || f.kind == "bolt_in_passage" || f.kind == "bolt_beside_passage") wrong.push_back(std::move(f));
   const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
   for (const Object& root : document.objects()) {
     const auto stored = root.attributes.find("foundation_plan");
@@ -750,6 +755,8 @@ std::vector<draw::Item> foundationPassageMarks(const Document& document, const d
         t.vAlign = ay > 0 ? 0 : 2;
       }
       t.text = "人通口 W" + fmt(w);
+      if (std::any_of(wrong.begin(), wrong.end(), [&](const SiteFit& f) { return std::hypot(f.at.X() - x, f.at.Y() - y) < 1.0; }))
+        t.text += "（要確認）";  // lane sitefix1 (review8 A-2): the note says what stands in it
       // Lane ownerans1: its reinforcement read on the plan (the added ones carry one too), the bars in the 構造詳細図.
       std::string rfWords;
       if (const json rf = p.value("reinforcement", json()); rf.is_object() && !rf.empty())

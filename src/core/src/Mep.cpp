@@ -329,7 +329,7 @@ std::vector<DrainBasin> drainBasins(const Document& document) {
   std::map<std::string, int> counts;
   for (std::size_t i = 0; i < site.points.size(); ++i) {
     const DrainagePoint& p = site.points[i];
-    if (p.kind == "rain_basin") continue;
+    if (p.kind == "rain_basin" || p.kind == "downspout") continue;  // the rain's (lane auditfix1, 審査 A-7: a 竪樋 is no basin)
     DrainBasin b;
     b.number = static_cast<int>(i) + 1;
     b.kind = p.kind;
@@ -337,6 +337,37 @@ std::vector<DrainBasin> drainBasins(const Document& document) {
     const int n = ++counts[p.kind];
     b.name = drainagePointName(p.kind) + " " + (p.name.empty() ? "No." + std::to_string(n) : p.name);
     out.push_back(std::move(b));
+  }
+  return out;
+}
+
+std::map<int, int> drainBasinsDownstream(const Document& document) {
+  std::map<int, int> out;
+  const auto basins = drainBasins(document);
+  constexpr double kOnPipe = 400.0;  // as a run's end joins what is within 400 mm (addPipeRun)
+  for (const DrainageRoute& route : siteDrainageOf(document).routes) {
+    if (route.kind != "sewage" && route.kind != "combined") continue;
+    std::vector<std::pair<double, const DrainBasin*>> along;  // how far down the pipe each basin on it is
+    for (const DrainBasin& b : basins) {
+      double run = 0, best = kOnPipe, at = -1;
+      for (std::size_t i = 0; i + 1 < route.points.size(); ++i) {
+        const auto &p = route.points[i], &q = route.points[i + 1];
+        const double dx = q[0] - p[0], dy = q[1] - p[1], l = std::hypot(dx, dy);
+        if (l < 1e-6) continue;
+        const double t = std::clamp(((b.at[0] - p[0]) * dx + (b.at[1] - p[1]) * dy) / (l * l), 0.0, 1.0);
+        if (const double d = std::hypot(b.at[0] - p[0] - dx * t, b.at[1] - p[1] - dy * t); d < best) best = d, at = run + t * l;
+        run += l;
+      }
+      if (at >= 0) along.push_back({at, &b});
+    }
+    std::sort(along.begin(), along.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    for (std::size_t i = 0; i + 1 < along.size(); ++i) {
+      const int from = along[i].second->number, to = along[i + 1].second->number;
+      if (along[i].second->kind == "public_basin" || out.count(from)) continue;
+      bool round = false;  // pipes drawn against each other: no basin runs back to itself
+      for (int k = to; !round && out.count(k); k = out.at(k)) round = out.at(k) == from;
+      if (!round) out[from] = to;
+    }
   }
   return out;
 }
@@ -525,8 +556,14 @@ PlumbingSystem plumbingSystem(const Document& document) {
         s.drain.push_back({"basin:" + std::to_string(b.number), "end", "basin", b.name, "", false});
         top = "basin:" + std::to_string(b.number);
       }
+    // Lane auditfix2 (審査の目 B-14): each basin runs to the next one down its 汚水管 as the 配置図 draws it (they were all put
+    // on the 公共ます side by side); one on no pipe, to the end.
+    const auto next = drainBasinsDownstream(document);
     for (const DrainBasin& b : basins)
-      if (b.kind != "public_basin") s.drain.push_back({"basin:" + std::to_string(b.number), top, "basin", b.name, "", false});
+      if (b.kind != "public_basin") {
+        const auto to = next.find(b.number);
+        s.drain.push_back({"basin:" + std::to_string(b.number), to == next.end() ? top : "basin:" + std::to_string(to->second), "basin", b.name, "", false});
+      }
     // A stack goes down to the nearest basin of the site's own.
     for (const Point2& st : stacks) {
       std::string to = top;
@@ -563,6 +600,15 @@ PlumbingSystem plumbingSystem(const Document& document) {
     if (mepPoints(document, "vent_pipe").empty() && !fixtures.empty())
       s.notes.push_back("通気管の位置が未入力です（表一（十）系統図「排水トラップ、通気管等の位置」。器具トラップは器具に含む）");
   }
+  // Lane auditfix1 (審査 A-7; 規則第1条の3 第4項 表一（十）系統図「配管設備の末端の連結先」): the rain's own way, as the site plan has it.
+  if (!s.drain.empty() && !site.empty())
+    if (const RainRoute rain = rainRoute(document); rain.roofs) {
+      // Together, not one by one: which 竪樋 runs to which ます is not in the model.
+      const auto many = [](const char* what, int n) { return std::string(what) + (n > 0 ? "（" + std::to_string(n) + " か所）" : " 未入力"); };
+      s.rain.push_back({"rain_end", "", "main", "雨水の放流先：" + (rain.outlet.empty() ? std::string("未入力") : rain.outlet), "", false});
+      s.rain.push_back({"rain_basin", "rain_end", "basin", many("雨水ます", rain.basins), "", false});
+      s.rain.push_back({"downspout", "rain_basin", "drain", many("竪樋", rain.downspouts), "", false});
+    }
   // The electricity.
   const auto service = mepPoints(document, "service_point");
   const auto power = mepPoints(document, "power_meter");
@@ -780,7 +826,7 @@ std::string plumbingInfoJson(const Document& document) {
       a.push_back({{"id", n.id}, {"parent", n.parent}, {"kind", n.kind}, {"label", n.label}, {"note", n.note}, {"hot", n.hot}});
     return a;
   };
-  out["system"] = {{"supply", nodes(s.supply)}, {"drain", nodes(s.drain)}, {"electrical", nodes(s.electrical)},
+  out["system"] = {{"supply", nodes(s.supply)}, {"drain", nodes(s.drain)}, {"rain", nodes(s.rain)}, {"electrical", nodes(s.electrical)},
                    {"end", s.end}, {"notes", s.notes}};
   json kinds = json::array();
   for (const MepDeviceKind& k : mepDeviceKinds())

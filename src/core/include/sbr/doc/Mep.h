@@ -140,6 +140,9 @@ struct DrainBasin {
   std::array<double, 2> at{};
 };
 std::vector<DrainBasin> drainBasins(const Document& document);
+// Lane auditfix2: the basin each one runs to (by number), down the 汚水管・合流管 of the site's drainage it stands on; a basin on
+// no pipe, or the last on its pipe, is not in it.
+std::map<int, int> drainBasinsDownstream(const Document& document);
 std::vector<FixturePlumbing> fixturePlumbing(const Document& document);
 // drainTo: "auto" (the nearest), "basin:N" or a drain stack's id; hot: "auto" / "yes" / "no". One undo step.
 Status setFixturePlumbing(Modeler& modeler, const ObjectId& fixture, const std::optional<std::string>& drainTo,
@@ -157,6 +160,7 @@ struct SystemNode {
 };
 struct PlumbingSystem {
   std::vector<SystemNode> supply, drain;
+  std::vector<SystemNode> rain;        // lane auditfix1: 雨水の放流先 ← 雨水ます ← 竪樋, apart from the sewage (its missing ones 未入力)
   std::vector<SystemNode> electrical;  // 受電点 → 電力量計 → 分電盤
   std::vector<std::string> notes;      // what is missing, in words
   std::string end;                     // 配管設備の末端の連結先 (公共下水道 …); empty: not given

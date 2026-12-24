@@ -1,4 +1,5 @@
 // docs/lanes/kanabakari.md (A6-6): the 矩計図 of the drawing set, from the model.
+#include "WorkMarks.h"
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/SectionDetails.h"
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
@@ -26,6 +27,7 @@
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/Roofing.h"  // docs/lanes/owner-small.md
 #include "sbr/doc/BuildUps.h"
+#include "sbr/doc/SiteFit.h"  // lane sitefix1
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"  // lane drawcheck (模擬審査 S-3)
 #include "sbr/doc/FoundationInsulation.h"  // lane energyfix
@@ -546,6 +548,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
   spec.hatchScale = scale;
   spec.sectionDepth = kDepth;
   spec.annotations = false;
+  spec.forWork = symbols != nullptr;  // lane sitefix1: the construction set's
   const auto uv = [&](const gp_Pnt& p) {
     const gp_Vec d(spec.frame.Location(), p);
     return gp_Pnt2d(d.Dot(gp_Vec(spec.frame.XDirection())), d.Dot(gp_Vec(spec.frame.YDirection())));
@@ -727,6 +730,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     RoomFinish finish;
     std::optional<double> ceiling;  // world z of the ceiling's underside
     std::optional<double> slopedHere;  // lane nobori4: a sloped ceiling's underside over the cut (world z)
+    std::optional<double> average;     // lane auditfix1: the sloped ceiling's average height (令第21条第2項), mm from the floor
     bool ceilingBody = false;          // lane structdraw (C-5): a ceiling body drawn (else its line is drawn here)
   };
   std::vector<Storey> storeys;
@@ -754,7 +758,10 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
       }
       if (!st.ceiling && st.finish.ceilingHeight > 0) st.ceiling = st.floor + st.finish.ceilingHeight;
       st.slopedHere = slopedCeilingHere(document, *st.room, st.finish, inside);  // lane nobori4
-      if (st.slopedHere) st.ceiling = *st.slopedHere;
+      if (st.slopedHere) {
+        st.ceiling = *st.slopedHere;
+        if (const auto whole = slopedCeiling(document, *st.room, st.finish)) st.average = whole->average;
+      }
     }
     storeys.push_back(st);
   }
@@ -763,9 +770,18 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     if (!st.room) continue;
     const double top = st.ceiling ? *st.ceiling : st.floor + 2400.0;
     view.items.push_back(textItem(gp_Pnt2d(face + 950.0, at((st.floor + top) / 2)), st.room->name, 3.0));
+    // Lane auditfix1 (審査 A-11): a sloped ceiling: the height dimensioned where its line stands (its end on the ceiling's
+    // line) and said to be that place's; the room's 天井高 is the average, as on the other sheets.
+    if (st.slopedHere && st.average) {
+      const double u = face + 1450.0 + 2.0 * sp;
+      const double here = slopedCeilingHere(document, *st.room, st.finish, cut.point.Translated(outward * (wall.inner - (u - face)))).value_or(*st.ceiling);
+      view.dimensions.push_back({gp_Pnt2d(u, at(st.floor)), gp_Pnt2d(u, at(here)), gp_Vec2d(0, 0), "この位置の高さ " + mm(here - st.floor)});
+      view.items.push_back(textItem(gp_Pnt2d(face + 950.0, at((st.floor + top) / 2) - 5.0 * sp), "平均CH=" + mm(*st.average), 2.5));
+      continue;
+    }
     if (st.ceiling && *st.ceiling > st.floor + 1.0)
       view.dimensions.push_back({gp_Pnt2d(face + 1450.0, at(st.floor)), gp_Pnt2d(face + 1450.0, at(*st.ceiling)), gp_Vec2d(2.0 * sp, 0),
-                                 (st.slopedHere ? "CH=" + mm(*st.ceiling - st.floor) + "（勾配天井）" : "CH=" + mm(*st.ceiling - st.floor))});
+                                 "CH=" + mm(*st.ceiling - st.floor)});
   }
   const auto sashRows = openingSchedule(document).rows;  // lane drawlabels (D-20)
   for (const WallLine* w : stack) {
@@ -797,7 +813,22 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
           std::string words = "サッシ " + r.mark;
           if (!r.fitting.empty()) words += " " + r.fitting;
           if (!r.product.empty()) words += "（" + r.product + "）";
-          view.members.push_back({gp_Pnt2d(across((wall.outer + wall.inner) / 2), at(o.bottom + o.height * 0.75)), words});
+          double u = across((wall.outer + wall.inner) / 2);
+          const double v = at(o.bottom + o.height * 0.75);
+          if (symbols) {  // lane sitefix1 (B-3): on the sash as it is drawn there, not in the hole beside it
+            const double lo = std::min(across(wall.outer), across(wall.inner)), hi = std::max(across(wall.outer), across(wall.inner));
+            std::optional<double> pane;
+            for (const draw::Item& i : view.items) {
+              if ((i.pen != draw::Pen::Cut && i.pen != draw::Pen::Visible) || i.points.size() < 2) continue;
+              for (std::size_t k = 0; k + 1 < i.points.size(); ++k) {
+                const gp_Pnt2d &p = i.points[k], &q = i.points[k + 1];
+                if (std::abs(p.X() - q.X()) > 1.0 || std::min(p.Y(), q.Y()) > v || std::max(p.Y(), q.Y()) < v) continue;
+                if (p.X() > lo + 2.0 && p.X() < hi - 2.0 && (!pane || std::abs(p.X() - u) < std::abs(*pane - u))) pane = p.X();
+              }
+            }
+            if (pane) u = *pane;
+          }
+          view.members.push_back({gp_Pnt2d(u, v), words});
           break;
         }
     }
@@ -898,7 +929,10 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
           mid = wall.outer + 150.0;
           if (b->z1 - b->z0 > 400.0) z = b->z1 - (mid - outLo) / std::max(1.0, outHi - outLo) * (b->z1 - b->z0) - 60.0;
         }
-        const std::string words = part.value("role_name", role) + " " + part.value("section", std::string());
+        std::string words = part.value("role_name", role) + " " + part.value("section", std::string());
+        // Lane sitefix2 (A-6): on the construction set's, the floor beams' tops from the FL.
+        if (symbols && (role == "rim_beam" || role == "floor_beam"))
+          if (const std::string top = heightFromFloor(document, b->z1); !top.empty()) words += " 天端 " + top;
         auto it = nearest.find(role);
         if (it == nearest.end() || distance < it->second.first)
           nearest[role] = {distance, {gp_Pnt2d(across(mid), at(z)), words}};
@@ -936,8 +970,28 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
       std::string level;
       for (const FloorLevel& l : floors)
         if (l.elevation <= w->z0 + 600.0) level = l.name;
+      // Lane sitefix1: as the sheet shows it (「2FL」 of 「木造架構 1 2FL」): shortened after the layout, the words were left
+      // apart from their leader.
+      if (symbols) level = levelLabel(document, level);
       const std::string part = "外壁" + (stack.size() > 1 && !level.empty() ? "（" + level + "）" : std::string());
-      callout(core, (w->z0 + std::min(w->z1, eave > -1e299 ? eave : w->z1)) / 2 + 500.0, withLayers(*w->object, part, true));
+      double height = (w->z0 + std::min(w->z1, eave > -1e299 ? eave : w->z1)) / 2 + 500.0, depth = core;
+      if (symbols) {
+        // Lane sitefix1 (review8 B-3): into the wall's own layers: the middle of the tallest part of it the cut runs through
+        // (not in its opening), just inside its outer face (the frame's members are further in).
+        const double s = gp_Vec(w->a, cut.point).Dot(w->along), top = std::min(w->z1, eave > -1e299 ? eave : w->z1);
+        std::vector<std::pair<double, double>> holes;
+        for (const auto& o : openingsOf(document, *w))
+          if (std::abs(o.s - s) < o.width / 2) holes.push_back({o.bottom, o.bottom + o.height});
+        std::sort(holes.begin(), holes.end());
+        double from = w->z0, best = 0.0;
+        holes.push_back({top, top});
+        for (const auto& [lo, hi] : holes) {
+          if (std::min(lo, top) - from > best) best = std::min(lo, top) - from, height = (from + std::min(lo, top)) / 2;
+          from = std::max(from, hi);
+        }
+        depth = across(wall.outer - 15.0);
+      }
+      callout(depth, height, withLayers(*w->object, part, true));
       const std::string key = layersKey(document, *w->object);
       if (it != stack.rbegin() && key == before) {
         t.rows.push_back({part, "上の階の外壁と同じ", "", ""});
@@ -995,7 +1049,9 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
         view.items.push_back(std::move(ceilingLine));
       }
       const auto code = symbols ? symbols->ceilingOf.find(it->room->id) : std::map<ObjectId, std::string>::const_iterator{};
-      callout(face + 600.0, *it->ceiling, symbols && code != symbols->ceilingOf.end() ? code->second + " 天井" : std::string("天井"));
+      // Lane sitefix1 (B-3): further in on the construction set's: at 600 the 軒桁's words stand under the ceiling, and the
+      // leader had no way down (例題G: up through the beam and the roof). A sloped one where its height was taken.
+      callout(face + (symbols && !it->slopedHere ? 950.0 : 600.0), *it->ceiling, symbols && code != symbols->ceilingOf.end() ? code->second + " 天井" : std::string("天井"));
     }
     if (symbols)
       if (const auto code = symbols->floorOf.find(it->room->id); code != symbols->floorOf.end())
@@ -1043,6 +1099,11 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
                     : std::string("地盤面（地盤面算出表、または GL のレベル）がモデルに無いので、地盤面からの高さ（軒高・最高の高さ）は書いていません。"
                                   "レベルの印の軒高は、この断面の外壁の上端（屋根が載る高さ）です。"),
              "記載事項は、国土交通省「建築工事設計図書作成基準（令和2年改定）」と同資料 (11) 矩計図 に倣っています。"};
+  if (symbols) {  // lane sitefix1 (review8 B-3, B-4): what is not on the drawing, by name
+    if (roof)
+      if (std::string note = absentEavesNote(document); !note.empty()) t.notes.push_back(std::move(note));
+    if (cut.throughWindow) t.notes.push_back("サッシは建具の大きさと位置だけを描いています。枠の断面・水切り・防水テープの納まりはモデルに無く、未入力です。");
+  }
   return out;
 }
 

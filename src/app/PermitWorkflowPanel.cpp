@@ -218,6 +218,10 @@ void PermitWorkflowPanel::Reading::readSiteChecks() {
         lines << (roads.size() > 1 ? translated("道路 %1：").arg(lines.size() + 1) : QString()) +
                      translated("種別 %1\n幅員 %2　接道長 %3\n確認資料 %4")
                          .arg(kind, width, frontage, QString::fromStdString(one.source));
+        if (const auto issue = doc::roadSurfaceIssue(document_, one); !issue.empty()) {  // lane auditfix1
+          lines.back() += QStringLiteral("\n") + QString::fromStdString(issue);
+          partial = true;
+        }
       }
       rows_.push_back({roadLabel, partial ? translated("入力不足") : entered, lines.join(QStringLiteral("\n")),
                        roadEdit, Action::SavedRoad, partial});
@@ -240,7 +244,7 @@ void PermitWorkflowPanel::Reading::readSiteChecks() {
         const bool linked = ground->placement.has_value();
         QString details = translated("参考平均 %1（基準点 %2）\n確認資料 %3")
             .arg(metres(report->averageMm()), QString::fromStdString(ground->datum), QString::fromStdString(ground->source));
-        if (!linked) details += translated("\n移動時の再照合に使う建物を関連付けます。");
+        if (!linked) details += translated("\n参考平均はこのまま使えます。右のボタンの「関連する建物」で建物を選ぶと、建物を動かした時に測点の照合をやり直すよう知らせます（木造架構を作ると、その架構に自動で関連付けます）。");
         rows_.push_back({groundLabel, linked ? translated("参考値あり") : translated("建物未関連"),
                          details, groundEdit, Action::SavedGround, !linked});
       }
@@ -284,10 +288,11 @@ void PermitWorkflowPanel::Reading::readSiteChecks() {
     }
   }
   // docs/lanes/fence.md: the fences (a row each, and the rows to look at), each to the fences' screen.
+  const bool fences = !doc::siteFencesOf(document_).fences.empty();
   if (canPreview_)
     for (const auto& c : doc::siteFenceChecks(document_))
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
-                       translated("塀を描く"), Action::SiteFence, c.attention});
+                       fences ? translated("塀を直す") : translated("塀を描く・塀なし"), Action::SiteFence, c.attention});
   // docs/lanes/porch.md: the porches and outside steps (a row each), each to its window; none: how to add one.
   for (const auto& c : doc::porchSiteChecks(document_))
     rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),

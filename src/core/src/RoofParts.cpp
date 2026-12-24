@@ -1,5 +1,6 @@
 // The parts on a roof (RoofParts.h, docs/lanes/roofparts1.md).
 #include "sbr/doc/RoofParts.h"
+#include "sbr/doc/RoofPartsJson.h"
 
 #include <algorithm>
 #include <cmath>
@@ -19,6 +20,7 @@
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
+#include <TopTools_ListOfShape.hxx>
 #include <gp_Lin.hxx>
 #include <gp_Pln.hxx>
 

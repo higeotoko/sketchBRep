@@ -81,6 +81,7 @@
 #include <GProp_GProps.hxx>
 
 #include "AiBridge.h"
+#include "GuiGroups.h"
 #include "CrashLog.h"
 #include "sbr/geom/Sun.h"
 #include "SunDialog.h"
@@ -623,11 +624,13 @@ void GuiPhase1::sitePlanFromASelectedBoundary() {
     dialog->findChild<QComboBox*>(QStringLiteral("siteRoadKind"))->setEditText(QStringLiteral("検討用道路"));  // lane persona1b: a combo with 法42条
     dialog->findChild<QDoubleSpinBox*>(QStringLiteral("siteRoadWidth"))->setValue(5.2);
     dialog->findChild<QDoubleSpinBox*>(QStringLiteral("siteRoadFrontage"))->setValue(9.4);
+    dialog->findChild<QLineEdit*>(QStringLiteral("siteRoadSurfaceZ"))->setText(QStringLiteral("-400"));  // lane auditfix1
     dialog->accept();
   });
   road->trigger();
   QVERIFY2(modeler.document().settings().siteBoundary->road, qPrintable(f.window.lastError()));
   QCOMPARE(modeler.document().settings().siteBoundary->road->widthMm, 5200.0);
+  QCOMPARE(modeler.document().settings().siteBoundary->road->surfaceZ.value_or(0.0), -400.0);
 
   const auto contact = modeler.createPolyline({gp_Pnt(2010, 2590, 0), gp_Pnt(3800, 2590, 0),
       gp_Pnt(5320, 2590, 0), gp_Pnt(5320, 6900, 0), gp_Pnt(2010, 6900, 0), gp_Pnt(2010, 2590, 0)});
@@ -8631,20 +8634,20 @@ void GuiPhase1::levelsInElevationsAndPlans() {
     QVERIFY(f.window.screen()->grabWindow(0).copy(f.window.frameGeometry()).save(shot));
   }
   f.window.activateTool(MainWindow::ToolId::Line);
-  click(f.vp, f.vp->toWidget(gp_Pnt(-500, 0, 3300)));
-  click(f.vp, f.vp->toWidget(gp_Pnt(2000, 0, 3300)));
+  click(f.vp, f.vp->toWidget(gp_Pnt(-500, 0, 3600)));
+  click(f.vp, f.vp->toWidget(gp_Pnt(2000, 0, 3600)));
   QTest::keyClick(f.vp, Qt::Key_Escape);
   const doc::Object& drawn = m.document().objects().back();
   QCOMPARE(drawn.kind(), doc::ObjectKind::Curve);
   const Bnd_Box line = geom::exactBounds(m.document().worldShape(drawn));
-  QVERIFY2(std::abs(line.CornerMin().Z() - 3300) < 1e-6 && std::abs(line.CornerMax().Z() - 3300) < 1e-6,
+  QVERIFY2(std::abs(line.CornerMin().Z() - 3600) < 1e-6 && std::abs(line.CornerMax().Z() - 3600) < 1e-6,
            qPrintable(QString::number(line.CornerMin().Z())));
   // The plan offers the levels as work planes.
   f.vp->lockView(Viewport::StandardView::Top);
   const auto choices = f.window.workPlaneChoices();
   QCOMPARE(choices.size(), std::size_t(3));
   QCOMPARE(choices[2].name, QStringLiteral("2FL"));
-  QVERIFY(std::abs(choices[2].offset - 3300) < 1e-9);
+  QVERIFY(std::abs(choices[2].offset - 3600) < 1e-9);
   // Back to 3D: the grid's names again, no datums.
   f.vp->unlockView();
   QCOMPARE(f.vp->elevationDatumCount(), 0);
@@ -8862,8 +8865,9 @@ void GuiPhase1::curvedPartPreviewIsWhatPushPullMakes() {
   // While moving: the face alone (instant); at rest: the whole solid.
   QCOMPARE(f.vp->previewShape().ShapeType(), TopAbs_FACE);
   QTest::qWait(400);
+  // Waited for, not timed: beside other tests the rest takes longer than 400 ms (docs/lanes/guisplit1.md).
+  QTRY_VERIFY(!f.vp->previewShape().IsNull() && f.vp->previewShape().ShapeType() != TopAbs_FACE);
   const TopoDS_Shape preview = f.vp->previewShape();
-  QVERIFY(!preview.IsNull());
   const double shown = geom::volume(preview);
   // Committed there: the same shape as shown (before, the preview was the
   // whole side pulled out: far more volume).
@@ -11557,7 +11561,8 @@ const bool kOwnBridgeName = [] {
 }();
 }  // namespace
 
-QTEST_MAIN(GuiPhase1)
+// --group K/N or alone (GuiGroups.h); alone: its limit is a time (200 ms).
+SBR_GROUPED_TEST_MAIN(GuiPhase1, "openingKeepsTheWindowResponsive")
 #include "test_gui.moc"
 
 

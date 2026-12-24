@@ -1,0 +1,60 @@
+#pragma once
+// Lane sitefix1 (docs/lanes/sitefix1.md; the site people's reading of the sheets, docs/lanes/review8.md): what does not fit
+// when the house is built as it is drawn. Found from the model alone, for any house, and told in two places: by
+// check_drawing_set (every purpose) and on the construction set's own sheets (実施図; the application's are not touched).
+// Nothing is moved or decided here, and none of it is a check against the law.
+//
+//   column_in_passage      a column on the stem's opening for people (人通口): there is no concrete under it
+//   bolt_beside_passage    an anchor bolt less than kPassageEdgeMm from such an opening's edge
+//   floor_over_level       a room's floor (finish + base, as given) thicker than what is between the FL and the 大引・土台 (or
+//                          the floor beams) under it
+//   door_off_earth_floor   a door in an outer wall over an earth floor (土間) whose foot is not at the earth floor's height
+//   sill_across_entrance   a sill (土台) running on across such a door over the earth floor's top
+//   kitchen_on_earth_floor a kitchen, a cooker or a hood standing over the part of a room that is an earth floor
+// and, already told by the check under its own name, for the sheets only:
+//   bolt_in_passage (FoundationRebar.h), insulation_over_layer (SheetAgreement.h)
+
+#include <string>
+#include <vector>
+
+#include <gp_Pnt.hxx>
+
+#include "sbr/doc/Object.h"
+
+namespace sbr::doc {
+class Document;
+
+// The least concrete left between a bolt and a 人通口's end: the distance the app itself keeps when it places one
+// (ConstructionFoundation.cpp); the drawing's guide, not a law's value.
+inline constexpr double kPassageEdgeMm = 50.0;
+
+struct SiteFit {
+  std::string kind;
+  std::string text;   // where and what, in the drawings' words (one sentence without its 「。」)
+  std::string todo;   // what a person can change, for the check
+  std::vector<ObjectId> ids;
+  gp_Pnt at;          // the place in the model
+  bool elsewhere = false;  // told by another check already
+  int storey = 0;          // the storey it is on (floorLevelStorey: 1, 2 …); 0: not of one storey, or not known
+};
+std::vector<SiteFit> siteFits(const Document& document);
+
+// The notes of one sheet of the construction set (「要確認：…。」), by its name; the ones of one kind in one note, a storey's
+// sheet with that storey's only.
+std::vector<std::string> siteFitNotes(const std::vector<SiteFit>& fits, const std::string& sheet);
+
+// What the construction set says is not in the model, by name, so nobody looks for it on the drawing:
+// the eaves' parts (軒天・鼻隠し・破風・軒樋), each with its words in the 外部仕上表 or 「未入力」; empty without a roof.
+std::string absentEavesNote(const Document& document);
+// An outer wall with a 通気層 but no 防水紙 among its layers: what the structure's specifications say of it, or 「未入力」;
+// empty when every such wall has the layer.
+std::string waterproofSheetNote(const Document& document);
+
+// A finish's thickness as its words give it (「スタイロ畳 55」「構造用合板 24mm」「合板12＋フローリング12」): the sum of what
+// is said to be a thickness; 0 when none is. Densities (16K), sizes (45×45), pitches (@303) and grades (3種) are not.
+// `whole`: every part of the words had one.
+double givenThickness(const std::string& words, bool* whole = nullptr);
+
+// The place on the grid: 「Y5 通り X2〜X3」, 「X4 通り Y3」 (on both: 「X4・Y3」); the coordinates when there is no grid.
+std::string gridPlace(const Document& document, const gp_Pnt& at);
+}  // namespace sbr::doc

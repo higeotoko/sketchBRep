@@ -1,4 +1,5 @@
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/RoofPartsJson.h"
 #include "TrimWall.h"  // lane trimedit
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include "sbr/doc/ExteriorWorks.h"  // lane exterior1
@@ -25,6 +26,7 @@
 #include "sbr/WallTypes.h"
 #include "sbr/RoofTypes.h"  // docs/lanes/rooflayers.md
 #include "sbr/doc/RoofLayers.h"  // docs/lanes/rooflayers.md
+#include "sbr/doc/Loads.h"  // docs/lanes/guidefix1.md
 #include "sbr/OpeningSymbols.h"
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionFrame.h"
@@ -5511,7 +5513,7 @@ Status Modeler::setSiteBoundary(const std::optional<SiteBoundary>& boundary) {
 
 Status Modeler::setSiteRoad(const std::array<gp_Pnt, 2>& edge, SiteRoad road, bool another) {
   if (road.source.empty() || !std::isfinite(road.widthMm) || !std::isfinite(road.frontageMm) ||
-      road.widthMm < 0 || road.frontageMm < 0)
+      road.widthMm < 0 || road.frontageMm < 0 || (road.surfaceZ && !std::isfinite(*road.surfaceZ)))
     return Status::failure("道路の根拠と、確認できた寸法を入力します");
   const auto& boundary = document_.settings().siteBoundary;
   if (!boundary) return Status::failure("先に敷地境界を指定します");
@@ -7110,21 +7112,28 @@ void eraseOperand(Recipe& recipe, const std::vector<std::size_t>& path, std::siz
 // A Subtract left with nothing to subtract is its first operand: an inner one is replaced by
 // that operand in its parent, the outermost by the operand's recipe with `placement` taking
 // the operand's placement.
+bool hasLoneSubtract(const Recipe& recipe) {
+  const auto* boolean = std::get_if<BooleanFeature>(&recipe.base);
+  if (!boolean) return false;
+  if (boolean->kind == BooleanKind::Subtract && boolean->operands.size() == 1) return true;
+  return std::any_of(boolean->operands.begin(), boolean->operands.end(),
+                     [](const BooleanOperand& op) { return op.recipe && hasLoneSubtract(*op.recipe); });
+}
 void collapseSubtracts(Recipe& recipe, gp_Trsf& placement) {
   auto* boolean = std::get_if<BooleanFeature>(&recipe.base);
-  if (!boolean || boolean->kind != BooleanKind::Subtract || boolean->operands.empty() || !recipe.modifiers.empty())
-    return;
-  BooleanOperand& base = boolean->operands.front();
-  if (!base.recipe) return;
-  if (const auto* below = std::get_if<BooleanFeature>(&base.recipe->base);
-      below && below->kind == BooleanKind::Subtract && below->operands.size() == 1) {
-    Recipe inner = *base.recipe;
-    gp_Trsf p = base.placement;
+  if (!boolean) return;
+  // Lane mcpwalk1: at any depth (a wall with mitred corners or fitted to a roof holds its openings inside another Boolean).
+  for (BooleanOperand& op : boolean->operands) {
+    if (!op.recipe || !hasLoneSubtract(*op.recipe)) continue;
+    Recipe inner = *op.recipe;
+    gp_Trsf p = op.placement;
     collapseSubtracts(inner, p);
-    base.recipe = std::make_shared<const Recipe>(std::move(inner));
-    base.placement = p;
+    op.recipe = std::make_shared<const Recipe>(std::move(inner));
+    op.placement = p;
   }
-  if (boolean->operands.size() != 1) return;
+  if (boolean->kind != BooleanKind::Subtract || boolean->operands.size() != 1 || !recipe.modifiers.empty()) return;
+  const BooleanOperand& base = boolean->operands.front();
+  if (!base.recipe) return;
   placement = placement * base.placement;
   Recipe only = *base.recipe;  // `base` lives in `recipe`: copy before replacing it
   recipe = std::move(only);
@@ -7506,7 +7515,7 @@ Status Modeler::setOpeningFittings(const ObjectId& hostId, const std::vector<std
   if (!host) return Status::failure("Object not found");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   // docs/171: a fitting type by its name: its kind and sizes, the hands given kept.
   std::string given = fitting;
   {
@@ -7770,7 +7779,10 @@ Result<int> Modeler::setRoofType(const std::vector<ObjectId>& ids, const std::st
     if (!defined) return fail(defined.error());
     changed = *defined;
   }
+  const BuildUpLoads loads = loadsForBuildUp(document_, ids, type);  // lane guidefix1: before the roofs change
   if (const Status s = setAttribute(ids, "roof_type", type); !s) return fail(s.message());
+  if (loads.carried)
+    if (const Status s = setLoadInputs(loads.text); !s) return fail(s.message());
   history_.endGroup();
   return changed;
 }
@@ -8298,7 +8310,7 @@ Status Modeler::setOpeningPerformance(const ObjectId& hostId, const std::vector<
   if (host->locked) return Status::failure("The object is locked");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   if (!std::isfinite(uValue) || uValue > 10) return Status::failure("熱貫流率は 0〜10 W/(m²·K) です");
   if (!std::isfinite(solarGain) || solarGain > 1) return Status::failure("日射熱取得率 η は 0〜1 です");  // docs/227
   if (!oneLine(glass, 180) || !oneLine(source, 300)) return Status::failure("ガラス・資料は1行です");
@@ -8340,7 +8352,7 @@ Status Modeler::setOpeningFireEquipment(const ObjectId& hostId, const std::vecto
   if (host->locked) return Status::failure("The object is locked");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   if (!oneLine(spec, 180) || !oneLine(certification, 120) || !oneLine(source, 300))
     return Status::failure("仕様・認定番号・資料は1行です");
   if (!spec.empty() && source.empty()) return Status::failure("防火設備の資料（カタログ・認定書など）を入力します");
@@ -8375,7 +8387,7 @@ Status Modeler::setOpeningVeranda(const ObjectId& hostId, const std::vector<std:
   if (host->locked) return Status::failure("The object is locked");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   Object object = *host;
   ensureOpeningIds(object);
   nlohmann::json all = nlohmann::json::object();
@@ -8411,7 +8423,7 @@ Status Modeler::setOpeningSmoke(const ObjectId& hostId, const std::vector<std::s
   if (host->locked) return Status::failure("The object is locked");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   if (!std::isfinite(ratio) || ratio > 1.0) return Status::failure("The part that opens is 0 to 1 (below 0 takes it away)");
   if (ratio >= 0.0 && basis.empty())
     return Status::failure("Give the basis (the maker's angle and how the part was read) with the part that opens");
@@ -8485,7 +8497,7 @@ Status Modeler::setOpeningNoFitting(const ObjectId& hostId, const std::vector<st
   if (host->locked) return Status::failure("The object is locked");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   Object object = *host;
   ensureOpeningIds(object);
   nlohmann::json all = nlohmann::json::object();
@@ -8521,7 +8533,7 @@ Status Modeler::setOpeningDaylight(const ObjectId& hostId, const std::vector<std
   if (host->locked) return Status::failure("The object is locked");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   // NaN: not given (what is stored stays); below 0: taken away.
   if (std::isinf(factor) || factor > 3.0) return Status::failure("A daylight factor is 0 to 3 (令 20 条 2 項: at most 3.0)");
   if (std::isinf(ventilationM2) || ventilationM2 > 100.0) return Status::failure("An area open for ventilation is 0 to 100 m2");
@@ -8717,7 +8729,7 @@ Status Modeler::setOpeningMarks(const ObjectId& hostId, const std::vector<std::s
   if (!host) return Status::failure("Object not found");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   if (mark.size() > 40 || product.size() > 120) return Status::failure("A mark is at most 40 and a product number 120 characters");
   if (mark.find_first_of("\r\n") != std::string::npos || product.find_first_of("\r\n") != std::string::npos)
     return Status::failure("A mark or a product number is one line");
@@ -9585,7 +9597,13 @@ Result<Modeler::GridPinning> Modeler::pinToGrid(const std::vector<ObjectId>& ids
   } else {
     for (const Object& o : document_.objects()) {
       if (!gridSpec(o.id)) continue;
-      if (gridObject) return R::failure("There are several grids: name the one to pin to");
+      if (gridObject) {
+        // Lane mcpwalk1: which ones there are, so that the next call can name one.
+        std::string named;
+        for (const Object& g : document_.objects())
+          if (gridSpec(g.id)) named += (named.empty() ? "" : ", ") + g.name + " = " + g.id;
+        return R::failure("There are several grids: name the one to pin to: " + named);
+      }
       gridObject = &o;
     }
     if (!gridObject) return R::failure("There is no grid to pin to");
@@ -12885,6 +12903,7 @@ std::vector<Modeler::StairFloorIssue> Modeler::stairFloorIssues(const Document& 
     BRepBndLib::Add(tool.value(), toolBox);
     if (toolBox.IsVoid()) continue;
     int closing = 0;
+    std::vector<ObjectId> closers;
     for (const Object& p : document.objects()) {
       const std::string kind = attributeText(p, "kind");
       if (kind != "floor_sheathing" && kind != "slab") continue;
@@ -12893,14 +12912,24 @@ std::vector<Modeler::StairFloorIssue> Modeler::stairFloorIssues(const Document& 
       double px0, py0, pz0, px1, py1, pz1;
       pb.Get(px0, py0, pz0, px1, py1, pz1);
       if (pz1 < arrives - 150.0 || pz1 > arrives + 50.0) continue;  // the floor the stair arrives at
+      // Lane mcpwalk1: a slab is looked at with the opening open_floor_for_stair cuts in it (from its own underside), not
+      // with the 250 mm of a floor made of members: a slab just opened was said to close the stair.
+      TopoDS_Shape hole = tool.value();
+      double bottom = 0, top = 0;
+      if (kind == "slab" && slabLevels(document, p, bottom, top) && bottom < arrives) {
+        if (const auto own = geom::stairOpening(world, bottom, arrives, headroom)) hole = own.value();
+      }
       try {
-        BRepAlgoAPI_Common common(document.worldShape(p), tool.value());
+        BRepAlgoAPI_Common common(document.worldShape(p), hole);
         if (!common.IsDone()) continue;
-        if (geom::volume(common.Shape()) > 20000.0) ++closing;  // 20 cm3
+        if (geom::volume(common.Shape()) > 20000.0) {  // 20 cm3
+          ++closing;
+          closers.push_back(p.id);
+        }
       } catch (const Standard_Failure&) {
       }
     }
-    if (closing > 0) out.push_back({o.id, o.name, closing});
+    if (closing > 0) out.push_back({o.id, o.name, closing, std::move(closers)});
   }
   return out;
 }
@@ -14829,11 +14858,17 @@ Result<std::vector<ObjectId>> Modeler::setWallType(const std::vector<ObjectId>& 
     out.push_back(object.id);
   }
   // Mitred corners (docs/159) are made again for the new thicknesses, in the same undo step.
+  const BuildUpLoads loads = loadsForBuildUp(document_, ids, type->id);  // lane guidefix1: before the walls change
   history_.beginGroup(command.name);
   history_.execute(std::move(command));
   ChangeSet corners(document_);
   refitWallCorners(document_, corners, document_.regenContext());
   history_.execute(corners.build("Wall Type"));
+  if (loads.carried)
+    if (const Status s = setLoadInputs(loads.text); !s) {
+      history_.abortGroup();
+      return R::failure(s.message());
+    }
   history_.endGroup();
   return out;
 }
@@ -17179,6 +17214,43 @@ Status Modeler::load(const std::string& path, std::vector<std::string>* warnings
   return Status::success();
 }
 
+std::vector<Modeler::FittingPart> Modeler::fittingParts(const std::vector<ObjectId>& wanted) const {
+  std::vector<FittingPart> out;
+  std::set<std::string> hosts;
+  for (const ObjectId& id : wanted)
+    if (document_.find(id) && document_.isVisible(id)) hosts.insert(id);  // walls, and the bay windows' own panes
+  if (hosts.empty()) return out;
+  std::map<std::string, std::string> marks;  // wall:opening -> AW1 ...
+  const OpeningSchedule schedule = openingSchedule(document_);
+  for (const OpeningRow& row : schedule.rows) marks[row.host + ":" + row.openingId] = row.mark;
+  std::map<std::string, std::size_t> made;  // one part for each frame, glass and leaf of an opening
+  BRep_Builder builder;
+  for (const draw::FittingSolid& s : draw::fittingSolids(document_, &hosts)) {
+    if (s.part == "symbol") continue;
+    const std::string opening = s.host + ":" + s.openingId;
+    const auto [it, fresh] = made.try_emplace(opening + ":" + s.part, out.size());
+    if (fresh) {
+      FittingPart part;
+      TopoDS_Compound compound;
+      builder.MakeCompound(compound);
+      part.shape = compound;
+      part.host = s.host;
+      const auto mark = marks.find(opening);
+      const bool glass = s.part == "glass", leaf = s.part == "leaf";
+      const char* what = glass ? "ガラス" : leaf ? "扉" : s.part == "sash" ? "障子" : s.part == "handle" ? "取っ手" : "枠";
+      part.name = (mark != marks.end() && !mark->second.empty() ? mark->second : std::string("建具")) + " " + what;
+      part.material = std::string("建具 ") + what;
+      if (const Object* host = document_.find(s.host)) part.layer = host->layer == "Default" ? std::string() : host->layer;
+      if (glass) part.color = {0.62, 0.80, 0.92, 0.45};
+      else if (leaf) part.color = {0.72, 0.56, 0.38, 1.0};
+      else part.color = {0.30, 0.30, 0.32, 1.0};
+      out.push_back(part);
+    }
+    builder.Add(out[it->second].shape, s.shape);
+  }
+  return out;
+}
+
 std::vector<geom::NamedShape> Modeler::exportParts(const std::vector<ObjectId>& ids) const {
   std::vector<ObjectId> wanted;
   if (ids.empty()) {
@@ -17196,13 +17268,21 @@ std::vector<geom::NamedShape> Modeler::exportParts(const std::vector<ObjectId>& 
         o->kind() == ObjectKind::Guide) {
       continue;
     }
-    parts.push_back(geom::NamedShape{document_.worldShape(*o), o->name,
+    parts.push_back(geom::NamedShape{document_.worldShape(*o), shownName(o->name),  // as the screen names it ("壁 1")
                                      [&] {
                                        const Color c = document_.displayColor(*o);  // per-face colours: not yet
                                        return std::array<double, 3>{c.r, c.g, c.b};
                                      }(),
                                      o->layer == "Default" ? std::string() : o->layer});
+    auto& texts = parts.back().texts;
+    texts.emplace_back("sbr_id", o->id);
+    for (const char* key : {"kind", "wall_type_name", "type_name", "material_class"})
+      if (const std::string value = attributeOf(*o, key); !value.empty()) texts.emplace_back(key, value);
+    if (const Material* m = document_.findMaterial(document_.inheritedMaterial(*o))) texts.emplace_back("material", m->name);
   }
+  for (const FittingPart& f : fittingParts(wanted))
+    parts.push_back(geom::NamedShape{f.shape, f.name, std::array<double, 3>{f.color[0], f.color[1], f.color[2]}, f.layer,
+                                     {{"kind", "opening_fitting"}, {"material", f.material}, {"host", f.host}}});
   return parts;
 }
 
@@ -17233,7 +17313,7 @@ Status Modeler::exportGltf(const std::string& path, const std::vector<ObjectId>&
     if (o->kind() == ObjectKind::Annotation || o->kind() == ObjectKind::Guide || o->kind() == ObjectKind::Curve) continue;
     geom::GltfPart part;
     part.shape = document_.worldShape(*o);
-    part.name = o->name;
+    part.name = shownName(o->name);
     const Color c = document_.displayColor(*o);  // per-face materials: not yet
     part.color = {c.r, c.g, c.b, document_.displayOpacity(*o)};
     if (const Material* m = document_.findMaterial(document_.inheritedMaterial(*o))) {
@@ -17241,6 +17321,15 @@ Status Modeler::exportGltf(const std::string& path, const std::vector<ObjectId>&
       part.metallic = m->metallic;
       part.roughness = m->roughness;
     }
+    parts.push_back(part);
+  }
+  for (const FittingPart& f : fittingParts(wanted)) {
+    geom::GltfPart part;
+    part.shape = f.shape;
+    part.name = f.name;
+    part.materialName = f.material;
+    part.color = f.color;
+    part.roughness = f.color[3] < 1.0 ? 0.1 : 0.6;
     parts.push_back(part);
   }
   if (parts.empty()) return Status::failure("Nothing to export");
@@ -17255,9 +17344,26 @@ Status Modeler::export3dm(const std::string& path, const std::vector<ObjectId>& 
 
 Status Modeler::exportCollada(const std::string& path, const std::vector<ObjectId>& ids,
                               const geom::ColladaExportOptions& options) const {
-  const auto parts = colouredParts(ids);
-  if (!parts) return parts.status();
-  return geom::writeCollada(*parts, path, options);
+  const auto coloured = colouredParts(ids);
+  if (!coloured) return coloured.status();
+  std::vector<geom::ColladaPart> parts = *coloured;
+  for (geom::ColladaPart& part : parts) part.name = shownName(part.name);
+  // Not into SketchUp's file: what comes back from it is matched with the model's objects (syncSkp).
+  std::vector<ObjectId> wanted;
+  if (ids.empty()) {
+    for (const Object& o : document_.objects()) wanted.push_back(o.id);
+  } else {
+    for (const ObjectId& root : topmost(ids))
+      for (const ObjectId& id : document_.subtree(root)) wanted.push_back(id);
+  }
+  for (const FittingPart& f : fittingParts(wanted)) {
+    geom::ColladaPart part;
+    part.shape = f.shape;
+    part.name = f.name;
+    part.color = {f.color[0], f.color[1], f.color[2], f.color[3]};
+    parts.push_back(std::move(part));
+  }
+  return geom::writeCollada(parts, path, options);
 }
 
 Status Modeler::exportSkp(const std::string& path, const std::vector<ObjectId>& ids, const geom::SkpExportOptions& options) const {

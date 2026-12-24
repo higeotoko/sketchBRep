@@ -42,6 +42,7 @@ add_library(sbr_core STATIC
   src/Schedules.cpp
   src/FoundationInsulation.cpp  # lane energyfix
   src/SheetAgreement.cpp  # lane energyfix
+  src/SiteFit.cpp  # lane sitefix1
   src/SmokeWindowless.cpp  # docs/lanes/smoke2.md
   src/FireSpread.cpp
   src/FireEnvelope.cpp
@@ -82,6 +83,7 @@ add_library(sbr_core STATIC
   src/PartialDetails.cpp  # lane exterior1: the 部分詳細図
   src/VentilationBasis.cpp
   src/VentilationCalc.cpp
+  src/VentilationUnits.cpp  # docs/lanes/auditfix2.md
   src/EnvelopeInputs.cpp  # docs/lanes/energy1.md
   src/EarthFloor.cpp  # docs/lanes/doma.md
   src/Porch.cpp  # docs/lanes/porch.md
@@ -98,6 +100,7 @@ add_library(sbr_core STATIC
   src/SpecSheet.cpp  # 特記仕様書 (the same)
   src/CeilingPlan.cpp  # lane ceiling1: the 天井伏図
   src/PlanDetails.cpp  # lane plandetail: the 平面詳細図
+  src/WorkMarks.cpp  # lane sitefix2: the 実施図 marks
   src/ConstructionSet.cpp  # lane ceiling1: the 実施図 set
   src/SheetParts.cpp  # lane hfinish: the cover, the member marks' table
   src/BalconyArea.cpp  # docs/lanes/smallfix6.md
@@ -169,6 +172,7 @@ add_library(sbr_core STATIC
   src/Inference.cpp
   src/Freeform.cpp
   src/CommandApi.cpp
+  src/CommandHelp.cpp  # docs/lanes/mcpwalk1.md
   src/PointRef.cpp  # docs/lanes/pointref.md
   src/McpServer.cpp
   src/Annotation.cpp

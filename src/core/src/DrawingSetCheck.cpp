@@ -18,7 +18,10 @@
 #include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/ConstructionSet.h"  // lane ceiling1
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetNotes.h"  // lane auditfix1
+#include "sbr/doc/PermitApplication.h"  // lane auditfix2
 #include "sbr/doc/SiteDrainage.h"  // lane rule13b
+#include "sbr/doc/VentilationUnits.h"  // lane auditfix2
 #include "sbr/doc/Zoning.h"  // lane bugfix2
 #include "sbr/doc/Mep.h"  // lane tablefix 8
 #include "sbr/draw/Drawing.h"
@@ -55,6 +58,14 @@ constexpr const char* kTable2Alarm =
 constexpr const char* kTable1Site =
     "建築基準法施行規則 第1条の3 第1項 表一（い）配置図「下水管、下水溝又はためますその他これらに類する施設の位置及び排出経路又は"
     "処理経路」（e-Gov 2026-12-21 確認）";
+// Lane auditfix2: read on e-Gov on 2026-12-24, the same editions.
+constexpr const char* kTable1Vicinity =
+    "建築基準法施行規則 第1条の3 第1項 表一（い）付近見取図「方位、道路及び目標となる地物」（新3号の一戸建ての住宅でも省けない："
+    "同 第5項第2号 表二）（e-Gov 2026-12-24 確認）";
+constexpr const char* kForm = "建築基準法施行規則 第1条の3 第1項（別記第二号様式）・第3項（別記第三号様式）（e-Gov 2026-12-24 確認）";
+constexpr const char* kVentilation =
+    "建築基準法施行令 第20条の8 第1項第一号イ(1)(2)（1 台が 2 以上の居室に係る時は、それぞれの必要有効換気量の合計以上）、第20条の7 "
+    "第1項第一号（経路の廊下などは居室に含む）（e-Gov 2026-12-24 確認）";
 constexpr const char* kDesignerName =
     "建築基準法施行規則 第1条の3 第1項第一号「正本に添える図書にあつては、当該図書の設計者の氏名が記載されたものに限る。」"
     "（e-Gov 2026-12-21 確認）";
@@ -480,6 +491,8 @@ std::string drawingFindingSeverity(const std::string& kind) {
   static const std::set<std::string> errors = {
       "off_paper",          "does_not_fit",      "tiny_text",         "text_on_text",     "frame_through_roof",
       "mark_not_in_legend", "structure_missing", "statement_missing", "drawing_off_paper", "height_mismatch",
+      "ventilation_short",  // lane auditfix2 (令第20条の8)
+      "wind_area_short", "member_in_opening",  // lane auditfix1
       "over_site_boundary"};  // lane drawcheck §12: a road's side (a neighbour's: warning, given with the finding)
   return errors.count(kind) ? "error" : "warning";
 }
@@ -1168,6 +1181,88 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
     }
   }
 
+  // ---- 6c. lane auditfix2 (docs/lanes/auditfix2.md): what stops the application and was told nowhere ----
+  {
+    // A-8: no 付近見取図 in the set (a real site: its boundary given), not even a word of it.
+    const auto maps = sheetsWhere([](const std::string& b) { return contains(b, "付近見取図") || contains(b, "附近見取図"); });
+    if (!plans.empty() && maps.empty() && document.settings().siteBoundary)
+      statement(DrawingSetFinding::kWholeSet,
+                "付近見取図がありません（申請に要る図書）。申請 › 敷地・配置図 › 付近見取図の位置 で、敷地の緯度・経度を入れます（AI は set_vicinity_map）。",
+                "付近見取図", kTable1Vicinity);
+    // A-9: the forms' items still 未入力, the main ones named with where they are given.
+    if (std::any_of(set.names.begin(), set.names.end(), [](const std::string& s) { return contains(s, "確認申請書") || contains(s, "建築計画概要書"); })) {
+      struct Main {
+        const char *words, *what, *where;
+        const char* also = "";  // the item too, of a heading's several (the 氏名, not the 郵便番号)
+      };
+      static const Main kMain[] = {
+          {"【1．建築主】", "建築主の氏名", "計画概要の項目", "氏名"},
+          {"【1．建築主】", "建築主の住所", "計画概要の項目", "住所"},
+          {"設計者", "設計者の氏名", "計画概要の項目", "氏名"},
+          {"【1．地名地番】", "地名地番", "計画概要の項目"},
+          {"【イ．幅員】", "道路の幅員", "敷地の道路"},
+          {"【ロ．敷地と接している部分の長さ】", "接道の長さ", "敷地の道路"},
+          {"【イ．敷地面積】", "敷地面積", "敷地境界"},
+          {"【ロ．用途地域等】", "用途地域", "高さの制限の設定・計画概要の項目"},
+          {"建築物の容積率】", "指定容積率", "計画概要の項目"},
+          {"建築物の建蔽率】", "指定建蔽率", "計画概要の項目"},
+          {"【8．主要用途】", "主要用途", "計画概要の項目"},
+          {"【9．工事種別】", "工事種別", "計画概要の項目"},
+          {"【10．建築面積】", "建築面積・建蔽率", "敷地境界・工事種別（改築・移転は「改築・移転の範囲」も）"},
+          {"【11．延べ面積】", "延べ面積・容積率", "敷地境界・工事種別（改築・移転は「改築・移転の範囲」も）"},
+          {"【イ．最高の高さ】", "最高の高さ", "計画概要の項目（最高の高さ）"},
+          {"【ロ．階数】", "階数", "計画概要の項目（地上階数・地下階数）"},
+          {"【ハ．構造】", "構造", "計画概要の項目"},
+      };
+      std::vector<std::string> mainItems;
+      std::size_t rest = 0;
+      std::string others;
+      std::set<std::string> seen;
+      for (const PermitFormFace& face : permitApplicationFaces(document, set.names, set.purpose)) {
+        if (contains(face.title, "概要書")) continue;  // the same items again
+        for (const std::string& item : face.missing) {
+          const Main* found = nullptr;
+          if (contains(face.title, "第二面") || contains(face.title, "第三面"))
+            for (const Main& m : kMain)
+              if (!found && contains(item, m.words) && contains(item, m.also)) found = &m;
+          if (!found) {
+            if (++rest <= 6) others += (others.empty() ? "" : "・") + item;
+          } else if (seen.insert(found->what).second) {
+            mainItems.push_back(std::string(found->what) + "（" + found->where + "）");
+          }
+        }
+      }
+      std::size_t at = DrawingSetFinding::kWholeSet;
+      for (std::size_t i = 0; i < n && at == DrawingSetFinding::kWholeSet; ++i)
+        if (contains(set.names[i], mainItems.empty() ? "確認申請書（第四面）" : "確認申請書（第三面）")) at = i;
+      if (!mainItems.empty()) {
+        std::string list;
+        for (const auto& m : mainItems) list += (list.empty() ? "" : "、") + m;
+        add(at, "statement_missing",
+            "確認申請書・建築計画概要書の主な欄が未入力です：" + list + "。かっこの所で入れます（計画概要の項目は 申請 › 計画概要の項目、AI は set_project_outline）。",
+            "申請書の主な欄", kForm, std::nullopt, 0.0, "warning");
+      }
+      if (rest > 0)
+        add(at, "statement_missing",
+            "確認申請書のほかの欄が " + std::to_string(rest) + " か所 未入力です：" + others + (rest > 6 ? " ほか" : "") +
+                "。計画概要の項目・構造と防火の仕様で入れるか、申請書に書きます。",
+            "申請書のほかの欄", kForm, std::nullopt, 0.0, "warning");
+    }
+    // A-2: a ventilation unit short of what its rooms need.
+    const auto air = sheetsWhere([](const std::string& b) { return contains(b, "必要換気量の計算") || contains(b, "換気経路の表"); });
+    if (!air.empty())
+      for (const VentilationUnitNeed& u : ventilationUnits(document)) {
+        if (!u.comparable() || u.enough()) continue;
+        char flow[160];
+        if (u.airflow + 1e-9 < u.required) std::snprintf(flow, sizeof flow, "有効換気量 %.1f m³/h ＜ 必要 %.2f m³/h", u.airflow, u.required);
+        else std::snprintf(flow, sizeof flow, "共に受け持つ設備と合わせて %.1f m³/h ＜ 必要 %.2f m³/h", u.groupAirflow, u.groupRequired);
+        add(air.front(), "ventilation_short",
+            u.label() + "の 24 時間換気が足りません：" + flow + "（受け持ち：" + u.served() +
+                "）。機器の有効換気量を必要量以上の物にして、室のプロパティの「機械換気の量」に入れます。",
+            u.name.empty() ? u.roomNames.front() : u.name, kVentilation);
+      }
+  }
+
   // ---- 7. the heights of one level, the same on every sheet (模擬審査 S-3) ----
   // A level mark is its name and its height on one line (▽ then 「平均地盤面 +63」: the name's words, then the height's
   // words, both of the level's pen, at the same height on the paper). The 地盤面 (平均地盤面 or 地盤面), the GL and each
@@ -1293,6 +1388,8 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
   // The sheet gives the input (the value the 壁量計算表 uses); its parts drawn summing to another value is a 食い違い between
   // the sheet's drawing and its value (and the 壁量計算表): told on that sheet, to put right in the input or the shape. A
   // warning: which is right (the person's own 算定 or the model's shape) is the person's to say.
+  // Lane auditfix1 (審査 A-1): where the parts' sum turns an enough wall quantity short, an error of its own.
+  const auto shortfalls = set.windAreas.empty() ? std::vector<WindAreaShortfall>{} : windAreaShortfalls(document);
   for (const auto& w : set.windAreas) {
     const auto m2 = [](double v) {
       char b[32];
@@ -1304,6 +1401,14 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
     std::size_t sheet = DrawingSetFinding::kWholeSet;
     for (std::size_t i = 0; i < n && sheet == DrawingSetFinding::kWholeSet; ++i)
       if (base[i] == w.sheet || startsWith(set.names[i], w.sheet)) sheet = i;
+    const auto shortfall = std::find_if(shortfalls.begin(), shortfalls.end(),
+                                        [&](const WindAreaShortfall& s) { return s.storey == w.storey && s.direction == w.direction; });
+    if (shortfall != shortfalls.end()) {
+      add(sheet, "wind_area_short",
+          "見付面積を図の区画の和にすると壁量が足りない：" + shortfall->text + "。木造の壁量の窓で見付面積を直し、耐力壁を足します。",
+          w.storey + " " + w.direction + " 方向", "建築基準法施行令 第46条第4項。昭和56年建設省告示第1100号 第三第1項第二号（見付面積）");
+      continue;
+    }
     add(sheet, "wind_area_differs",
         "見付面積の入力と図の区画が違う：" + w.storey + "の " + w.direction + " 方向の見付面積は、壁量計算の入力 " + m2(*w.usedM2) +
             " m²、図の区画の和 " + m2(w.partsM2) + " m²。算定図と壁量計算表が同じ値になるよう、木造の壁量の窓で入力を直すか、"

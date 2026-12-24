@@ -3,6 +3,7 @@
 #include "sbr/Codec.h"
 #include "sbr/geom/Operations.h"
 
+#include <Bnd_Box.hxx>
 #include <atomic>
 #include <algorithm>
 #include <cmath>
@@ -233,6 +234,41 @@ Result<SiteGroundPlacement> Document::siteGroundBuildingPlacement(const ObjectId
     }
   }
   return placement;
+}
+
+ObjectId Document::frameOnSiteGround(const ObjectId& outline) const {
+  const auto geometry = siteBoundaryGeometry(outline);
+  if (!geometry) return {};
+  const Object* frame = nullptr;
+  for (const Object& o : objects()) {
+    const auto* group = std::get_if<GroupNode>(&o.recipe.base);
+    if (!group || group->constructionFrame.empty()) continue;
+    if (frame) return {};  // more than one: the person chooses
+    frame = &o;
+  }
+  if (!frame) return {};
+  Bnd_Box box;  // of its columns (the frame's own bounds hold its endless grid lines)
+  for (const ObjectId& id : subtree(frame->id)) {
+    const Object* o = find(id);
+    const auto kind = o ? o->attributes.find("kind") : std::map<std::string, std::string>::const_iterator();
+    if (o && kind != o->attributes.end() && (kind->second == "column" || kind->second == "through_column")) box.Add(worldBounds(*o));
+  }
+  if (box.IsVoid()) return {};
+  double x0, y0, z0, x1, y1, z1;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  return overSitePerimeter(geometry->vertices, (x0 + x1) / 2, (y0 + y1) / 2) ? frame->id : ObjectId{};
+}
+
+bool overSitePerimeter(const std::vector<gp_Pnt>& vertices, double x, double y) {
+  if (vertices.empty()) return false;
+  double x0 = vertices.front().X(), x1 = x0, y0 = vertices.front().Y(), y1 = y0;
+  for (const gp_Pnt& p : vertices) {
+    x0 = std::min(x0, p.X());
+    x1 = std::max(x1, p.X());
+    y0 = std::min(y0, p.Y());
+    y1 = std::max(y1, p.Y());
+  }
+  return x > x0 && x < x1 && y > y0 && y < y1;
 }
 
 Status Document::checkSiteGroundPlacement(const SiteGround& ground) const {

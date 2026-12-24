@@ -1,4 +1,5 @@
 // 屋根伏図 (RoofPlan.h).
+#include "MarkPlacing.h"
 #include "sbr/doc/RoofPlan.h"
 
 #include <algorithm>
@@ -26,6 +27,7 @@
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Wire.hxx>
 #include <gp_Pln.hxx>
+#include <nlohmann/json.hpp>
 
 #include "sbr/doc/BuildUps.h"
 #include "sbr/doc/Document.h"
@@ -749,6 +751,7 @@ Result<draw::View> roofPlanView(const Document& document, draw::View view) {
     return true;
   };
   std::set<std::size_t> named;
+  bool canopyMeasured = false;  // lane sitefix2
   std::string bare;
   const auto wide = [&](const std::string& text, double height) {  // half the words' width on the model
     double n = 0;
@@ -816,6 +819,37 @@ Result<draw::View> roofPlanView(const Document& document, draw::View view) {
     if (!placed) view.bracingMarks.push_back({uv(s.places.front().X(), s.places.front().Y()), text, heights.dimension});
   }
 
+  // Lane sitefix2 (B-15): a canopy's depth from the wall's face and its width (from the nearest grid line).
+  std::string unplaced;
+  for (const Roof& roof : all.roofs) {
+    if (!roof.canopy) continue;
+    const auto stored = roof.object->attributes.find("canopy");
+    const auto c = stored == roof.object->attributes.end() ? nlohmann::json() : nlohmann::json::parse(stored->second, nullptr, false);
+    const auto face = c.is_object() ? c.value("face", std::vector<double>{}) : std::vector<double>{};
+    const auto out = c.is_object() ? c.value("out", std::vector<double>{}) : std::vector<double>{};
+    if (face.size() < 2 || out.size() < 2) continue;
+    const double depth = c.value("depth", 0.0), width = c.value("width", 0.0);
+    const gp_Pnt2d f = uv(face[0], face[1]);
+    const gp_Vec2d d(f, uv(face[0] + out[0], face[1] + out[1]));
+    if (depth <= 0 || width <= 0 || d.Magnitude() < 1e-9) continue;
+    const gp_Vec2d o = d.Normalized(), w(-o.Y(), o.X());
+    draw::placing::Ground ground(view.items, unit);
+    const auto anywhere = [](const std::vector<Item>&) { return true; };
+    const auto put2 = [&](const draw::placing::Chain& chain, const std::vector<draw::placing::Side>& sides, double from, double to) {
+      auto placed = draw::placing::placeChain(chain, sides, from, to, ground, unit, heights.dimension, anywhere);
+      if (!placed) return false;
+      for (Item& i : *placed) ground.add(i), put(std::move(i));
+      return true;
+    };
+    // its depth across it, near one end; its width along its outer edge, inside it
+    const bool deep = put2({f, o, w, {0.0, depth}}, {{width / 2, -1.0}, {-width / 2, 1.0}}, 1.5, std::max(3.0, width / unit - 1.5));
+    const bool broad = put2({f, w, -o, {-width / 2, width / 2}}, {{-depth, 1.0}, {0.0, -1.0}}, 1.5, std::max(3.0, depth / unit - 1.5));
+    if (!deep || !broad)
+      unplaced += (unplaced.empty() ? "" : "・") + std::string("出 ") + draw::placing::thousands(depth) + " 幅 " + draw::placing::thousands(width);
+    canopyMeasured = true;
+  }
+  if (!unplaced.empty()) view.calculationNotes.push_back("寸法を書く場所が無い庇：" + unplaced + "。");
+
   // The lines' names, along them.
   std::set<std::pair<std::string, RoofLineKind>> told;
   const auto lengthOf = [](const RoofLine& l) { return std::hypot(l.b.X() - l.a.X(), l.b.Y() - l.a.Y()); };
@@ -875,6 +909,7 @@ Result<draw::View> roofPlanView(const Document& document, draw::View view) {
   auto& notes = view.calculationNotes;
   notes.push_back("屋根を上から見た図です。棟・谷・軒先などの線と勾配は、屋根の形から取っています。R1・R2…は部位の構成表の記号です。");
   if (measured) notes.push_back("軒・けらばの出は、屋根を受ける線（壁や桁の芯）から先までの水平の長さ（mm）です。");
+  if (canopyMeasured) notes.push_back("庇の出は、外壁の外面から先までの水平の長さ（mm）です。");
   if (walls.empty()) notes.push_back("壁で囲まれた形が無いので、外壁の線はありません。");
   if (unread) notes.push_back("形を直接直した屋根は、元の寸法が残っていないので出の寸法がありません。");
   if (all.curved) notes.push_back("曲がった面の屋根は、勾配を書いていません。");

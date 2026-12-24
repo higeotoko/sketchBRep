@@ -39,6 +39,7 @@ struct CornerSite {
     r.source = "架空の道路台帳";
     r.widthMm = width;
     r.frontageMm = frontage;
+    r.surfaceZ = 0.0;  // lane auditfix1: the height is a statement of the site plan too
     return r;
   }
   void twoRoads() {

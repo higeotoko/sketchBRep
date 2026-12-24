@@ -87,6 +87,7 @@ ChatGPTの経路は `ChatGPT → 利用者のHTTPSトンネル → McpHttpServer
 - 3DM: `export_3dm` / `import_3dm`（ファイル系なのでアプリ経由では無効、`sbr_cli` 等で使用）
 - 履歴・ファイル: `undo`, `redo`, `save`, `open`, `export_step`（**アプリ経由では無効**）
 - STL: `export_stl {path, ids?, linear_deflection_mm?}`（バイナリSTL・mm、近似精度の既定0.1 mm／最小0.001 mm）。ファイル系のためアプリ経由・preview・原子的batchでは実行しない。表示中の面／立体のみが対象で、線・マテリアルは含めない
+- STEP: `import_step {path}` / `export_step {path, ids?}`。読み込みは製品ごとに 1 つの物（名前・色・位置つき、mm。操作の履歴とタグ・建物の情報は STEP に無い）。ファイルI/Oのため、アプリ経由・preview・原子的batchでは実行しない（[docs/lanes/exchange1.md](lanes/exchange1.md)）。
 - BREP / IGES: `import_brep {path}` / `import_iges {path}` / `export_brep {path, ids?}` / `export_iges {path, ids?}`。曲線・面・立体の形状のみ、mm基準。4つともファイルI/Oのためアプリ経由・preview・原子的batchでは実行しない。詳細は [形式追加の説明](30_geometry_exchange_formats.md)。
 - アプリ起動中のみ: `get_selection`（ユーザーが選んだ物・面）, `select`, `set_view`, `capture_view`（ビューの PNG を AI に画像で返す）, `list_scenes`, `go_to_scene`（保存ビューの表示・保存）, `render_drawing_set`（図面一式をファイルメニューと同じ PDF と、シートごとの PNG に。docs/241）, `capture_window`（メイン画面や各窓を、利用者が見る姿のまま PNG に。窓は開いて撮ってキャンセルで閉じる。docs/241）。この PC の AI だけ（docs/242）：ファイルのコマンド（save・open・export_*）、`ui_windows`・`ui_list`・`ui_capture`・`ui_set`・`ui_click`・`ui_trigger`・`ui_key`（メニュー・窓を人と同じに操作）。ChatGPT の接続（クラウドからトンネル経由）には、ファイルと窓の操作は出さない
 - 意味の属性: `set_attribute`（`kind=wall`、`level=2F` などのキーと値。複数対象を Undo 1 回で）。`query_objects` / `edit_each` の `attributes` 条件（`"*"` はキーがあれば何でも）と、`aggregate` の `group_by: "attribute:level"` で使える。形状には影響せず、名前や AI の推測を事実扱いしないための「明示的な意味」
@@ -358,6 +359,8 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 
 図面どうしの食い違い（[docs/lanes/energyfix.md](lanes/energyfix.md)）：`check_drawing_set` の `model` に warning で `equipment_differs`（機器表と平面図の機器の台数・位置）、`insulation_over_layer`（入る層より厚い充填断熱）、`smoke_handling_missing`（排煙上の無窓居室の扱いが未入力）。どれも `text` と `ids`。`set_equipment` の結果に `differs`、`set_insulation` の結果に `warning`（有る時だけ）。`smoke_windowless_rooms` の室に `handling`（扱いと出どころ、又は「未入力」）と `handling_given`。**除外を AI が選ばない**：設計者に聞いてから `set_room_smoke`。
 
+納まらない物（[docs/lanes/sitefix1.md](lanes/sitefix1.md)）：`check_drawing_set` の `model` に warning で `column_in_passage`（人通口の上の柱）、`bolt_beside_passage`（人通口の縁から 50 mm 未満のアンカーボルト。描くための目安で、法令の値ではない）、`floor_over_level`（床の仕上げ＋下地が、FL と大引・土台天端の間より厚い）、`door_off_earth_floor`（外の戸の下端が土間の高さと違う）、`sill_across_entrance`（その戸の下を土台が通る）、`kitchen_on_earth_floor`（土間の上の台所の器具）。どれも `text`（直し方まで）と `ids`、`at`。実施図（`purpose` construction）には同じ事が「要確認（このままでは納まりません）」の注で出る。申請の図面には出ない。
+
 建具の符号とバルコニー（[docs/lanes/persona3a.md](lanes/persona3a.md)）：`fix_opening_marks` は今の建具の符号を固定する（`release: true` で外す）。後で足した同じ物は同じ符号、新しい物は後ろの番号。読み返しは `opening_schedule`（行に `fixed`・`products`＝品番の違い）。`create_balcony`／`change_balcony` に `waterproof`・`drain`（文字）、読み返しは `balcony_info`。
 
 ## 給排水衛生・電気設備
@@ -400,3 +403,14 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 - 起動の時・新規の時の既定：選択ツール・外壁 窯業系サイディング・申請図の工程が 1 で開く（`MainWindow::startNewProject`。[wording](lanes/wording.md)）。
 - 物の初めの名前は和文（壁 1 など）。`query_objects` の `name` で絞る時は和文で。架構チェック・構造の診断の画面の言葉は「満たす／満たさない」（wording）。
 - ヘルプの木造の手引きは人向けの版。AI の `get_construction_guide` は今まで通り（persona1b）。
+
+### 初めての AI のための追加（[docs/lanes/mcpwalk1.md](lanes/mcpwalk1.md)、2026-12-24）
+
+- `find_commands {query, limit?}`：言葉（日本語・英語）で命令をさがす。`{names: [...]}` でその命令の説明と引数を全部読む。読むだけ。
+- `get_construction_guide {system: timber, section}`：手引きを 1 章ずつ読む。`section: work_order` が「家を 1 棟作る順」（敷地から申請図・実施図まで、段ごとの命令と、つまずきやすい所）。`section` を書かなければ今までどおり全部。
+- `brief: true`：答えの短い形。`list_objects`・`list_openings`・`generate_frame`・`generate_foundation`・`check_structure`・`structure_assist`・`add_bearing_walls`・`check_wall_quantity`・`set_wall_calculation`・`roof_types`・`permit_checks`・`check_drawing_set`・`render_drawing_set`・`export_drawing_set`。省いた物は `left_out` に名前が出る。書かなければ今までの答えのまま。
+- `permit_checks {}`（引数なし）：全部の工程の、残っている行だけ。工程の `title` と、行ごとに入れる命令の名前 `command` が付く。
+- 答えの横の知らせ（`notes`。MCP では 2 つ目の文 `note: …`）：説明に無い引数を渡した時、短い形のある長い答えの時。答えの中身の形は変わらない。
+- 断る時の文：足りない引数の名前と、その命令が受け取る引数の一覧を言う。
+- `set_site_boundary` の `points`、`set_site_ground` の `outline` の省略：外周の線を先に描かなくてよい。`set_wall_calculation` の `merge: true`：渡した所だけ直す。
+- 環境変数 `SBR_MCP_SHORT_TOOLS=1`：`tools/list` の説明を始めの 1 文ほどに短くする（一覧の全部は約 500 KB）。続きは `find_commands {names}`。

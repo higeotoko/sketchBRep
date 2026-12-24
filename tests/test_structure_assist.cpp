@@ -65,6 +65,15 @@ TEST_F(StructureAssist, FloorSlabAreaAndPlanPerStorey) {
   EXPECT_NEAR(r["suggested_wall_floors"][1]["area_m2"].get<double>(), 28.0, 0.05);
 }
 
+// Lane mcpwalk1: the plan's extent as drawn, not rounded to the 25 mm cells of the areas.
+TEST_F(StructureAssist, ThePlansExtentIsTheSlabsOwn) {
+  levels();
+  call("create_slab", {{"outline", {{0, 0}, {8190, 0}, {8190, 7280}, {0, 7280}}}, {"top", 3000}, {"thickness", 28}});
+  const auto plan = assist()["suggested_wall_floors"][1]["plan"];
+  EXPECT_EQ(plan["x"], json::array({0.0, 8190.0})) << plan.dump();
+  EXPECT_EQ(plan["y"], json::array({0.0, 7280.0})) << plan.dump();
+}
+
 TEST_F(StructureAssist, ColumnAlignmentListsPostsStandingOnBeams) {
   levels();
   member({0, 0, 0}, {0, 0, 2760}, "column");

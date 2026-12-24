@@ -28,6 +28,11 @@ Result<std::string> structureAssist(const doc::Document& document, const std::st
 std::vector<std::vector<std::array<double, 2>>> windOutlines(const doc::Document& document, bool windAlongX, double lo,
                                                              double hi, double cellMm = 25.0);
 
+// Lane guidefix1 (docs/lanes/guide2.md 不具合 5): each storey's 見付面積 (mm²) above its cut (`cuts`: model Z, from the lowest
+// up) as the 見付面積算定図 sums it: the parts of windOutlines, those of the storeys over it added.
+std::vector<double> windStoreyAreas(const doc::Document& document, bool windAlongX, const std::vector<double>& cuts,
+                                    double cellMm = 25.0);
+
 // Lane wind1 (docs/lanes/wind1.md): the bodies the projections above are made of (all that is seen but the grid), as
 // triangles in the world, for the wind pressure's faces (doc/WindLoad.h): one choice of what the wind meets for the wall
 // quantity's 見付面積 and for 令87条. `lo`, `hi`: their box (x, y, z); no bodies: nothing seen.

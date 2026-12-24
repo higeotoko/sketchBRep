@@ -1203,6 +1203,24 @@ nlohmann::json bearingWallChoices(const doc::Modeler& m, const std::vector<doc::
         if (sameRun(b, storey, s, e, true)) row["blocked"] = "もう筋かいがあります";
       out["intervals"].push_back(row);
     };
+    // Lane guidefix1 (docs/lanes/guide2.md 不具合 11): several walls: the bays of each, for add_bearing_walls at once.
+    const bool walls = selection.size() > 1 && std::all_of(selection.begin(), selection.end(), [&](const doc::ObjectId& id) {
+      const doc::Object* o = d.find(id);
+      return o && attr(*o, "kind") == "wall";
+    });
+    if (walls) {
+      for (const doc::ObjectId& id : selection) {
+        const json one = bearingWallChoices(m, {id});
+        for (const auto& row : one.at("intervals")) {
+          const auto same = std::find_if(out["intervals"].begin(), out["intervals"].end(), [&](const json& r) {
+            return r.at("storey") == row.at("storey") && r.at("from") == row.at("from") && r.at("to") == row.at("to");
+          });
+          if (same == out["intervals"].end()) out["intervals"].push_back(row);
+        }
+        if (one.contains("problem") && !out.contains("problem")) out["problem"] = one.at("problem");
+      }
+      return out;
+    }
     if (selection.size() == 2) {
       json a = {{"columns", selection}};
       const Resolved r = resolve(m, a);

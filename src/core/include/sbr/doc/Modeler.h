@@ -1003,6 +1003,7 @@ class Modeler {
     ObjectId stair;
     std::string name;
     int closing = 0;
+    std::vector<ObjectId> closers;  // lane mcpwalk1: the floor members in the way
   };
   static std::vector<StairFloorIssue> stairFloorIssues(const Document& document);
   // Lane doma (docs/428 P0'): floors made by the slab tool with their top at `floorZ` opened over `outline` (world, plan)
@@ -2130,6 +2131,14 @@ class Modeler {
   std::vector<geom::NamedShape> exportParts(const std::vector<ObjectId>& ids) const;
   Result<TopoDS_Shape> exportGeometry(const std::vector<ObjectId>& ids, bool facesOnly = false) const;
   // The visible objects (or `ids` and what is under them) as coloured parts, for COLLADA and SketchUp.
+  // docs/lanes/exchange1.md: the windows and doors shown in the openings of these objects (frames, glass, leaves), as
+  // parts to export with them: they are no objects of the model.
+  struct FittingPart {
+    TopoDS_Shape shape;
+    std::string name, material, layer, host;
+    std::array<double, 4> color{};  // RGB, opacity: as the screen shows them
+  };
+  std::vector<FittingPart> fittingParts(const std::vector<ObjectId>& wanted) const;
   Result<std::vector<geom::ColladaPart>> colouredParts(const std::vector<ObjectId>& ids) const;
   // Coloured parts read from a file as objects, one undo step.
   Result<std::vector<ObjectId>> addColouredParts(const std::vector<geom::ColladaPart>& parts, const std::string& path,

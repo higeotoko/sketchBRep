@@ -124,6 +124,13 @@ const Entry kEntries[] = {
     {"No levels in the model: everything is on one storey", "レベルが無いので、全部を 1 つの階「GL」（高さ 0）に入れました"},
     {"Curved faces are written as triangles", "曲がった面は、三角形に分けて書き出しました"},
     {"visible objects without volume (lines, faces, notes) are not exported", "体積の無い物（線・面・注記）は書き出していません"},
+    // docs/lanes/exchange1.md
+    {"The site's latitude and longitude are the middle of the vicinity map", "敷地の緯度・経度は、付近見取図の地図の中心です（測った値ではありません）"},
+    {"Levels that are not floors have no elements in them", "床の高さでないレベル（土台天端・桁天端など）には物を入れず、近い階に入れました"},
+    {"Hardware whose product is not chosen is written as a place marker", "製品が未選定の金物・継手は、位置の目印として書き出しました"},
+    {"The timber's species is not given", "樹種が未入力の木材があります（「樹種は未入力」と書き出しました）"},
+    {"ThermalTransmittance of walls, floors and roofs is the app's reference value", "壁・床・屋根の熱貫流率は、このアプリの参考値です（正式な外皮計算ではありません）"},
+    {"Fixtures, devices, pipes and cables are written by their places and lines", "衛生器具・機器・配管・配線は、位置と線だけを書き出しました（モデルに立体がありません）"},
     {"no level above it, its space is 2400 high", "上にレベルが無い室は、高さ 2400 の空間として書き出しました"},
     {"is not exported:", "書き出していない室があります（閉じていない、または、ほかの室と同じ場所）"},
     {"cannot be fitted to the roof", "屋根に合わせられない壁があります（形を直接変えた壁、または全体が屋根より上にある壁）。何も変えていません"},

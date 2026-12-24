@@ -546,7 +546,7 @@ class EnvelopeInputsGui : public QObject {
         // the first missing row is the main rooms' lighting: a double click goes to its tab and field
         emit missing->itemDoubleClicked(missing->item(0));
         QTimer::singleShot(50, [&, h, tabs, kind] {
-          jumped = tabs->tabText(tabs->currentIndex()) == QStringLiteral("照明") && kind->hasFocus();
+          jumped = tabs->tabText(tabs->currentIndex()) == QStringLiteral("照明") && QTest::qWaitFor([&] { return kind->hasFocus(); }, 5000);
           kind->setCurrentIndex(kind->findData(QStringLiteral("LED")));
           emit kind->activated(kind->currentIndex());
           for (const char* key : {"energyHouse_light.main.multi", "energyHouse_light.main.dimming"}) {
