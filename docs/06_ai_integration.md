@@ -337,6 +337,8 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 
 実施図（[docs/lanes/ceiling1.md](lanes/ceiling1.md)）：`export_drawing_set`・`render_drawing_set`・`check_drawing_set`・`set_drawing_choices` の `purpose` に `construction`（工事に使う図面の一式。階ごとの天井伏図が加わり、申請だけに要る紙を外して、図番を意匠 A-・構造 S-・設備 M- で振る。`permit_intake_review`・`intake_sheets` は申請の一式だけ）。`place_device` の `ceiling_hatch`（天井点検口。`note` に寸法「450×450」、無ければ図面は「寸法 未入力」）。
 
+実施図の展開図と特記仕様書の入力（[docs/lanes/interior1.md](lanes/interior1.md)）：`purpose` が `construction` の一式には、`set_detail_drawings` の `elevation_rooms` が空でも全部の室の展開図が入る（室を選んであればその室だけ。1/50 で 1 枚に何室も）。`spec_inputs`（読む：`items`・`rows`・`missing`＝特記仕様書でまだ「未入力」の行と、それを入れる窓・命令）と `set_spec_inputs`（`items` {key: 言葉}・`rows` [{work, item, words}] は全体の置き換え）。ほかに置き場所のある行は、その命令の名前を付けて断る。
+
 提出用・保存用（[docs/lanes/submitset.md](lanes/submitset.md)）：`export_drawing_set`・`render_drawing_set`・`check_drawing_set` の `purpose`（`all` 既定／`submit` 提出用：特定木造建築物の伏図・軸組図、新3号の添付を要しない図書を外して図番を振り直す／`keep` 保存用：全部、図面リストに「区分」）。`set_project_outline` の `structural_method`（`specification` 仕様規定／`calculation` 構造計算。木造で仕様規定なら特定木造建築物）。`set_structural_specs` の `beam_notch`（令44条）・`brace_notch`（令45条4項）・`floor_bracing`（令46条3項）は、仕様表の「部材（伏図・軸組図の事項）」の行に出る。
 
 省エネの設計内容説明書（[docs/lanes/energydoc.md](lanes/energydoc.md)・[docs/lanes/energyext.md](lanes/energyext.md)）：`sheet_note_tables` に `energy_design_statement`（設計内容説明書（省エネ基準・仕様基準）。建築基準法施行規則 第1条の3 表二（八十五の二）。国交省 仕様表作成ツールの C 仕様表の並び：基本情報・断熱仕様 7 部位・窓・ドア・設備 5 種・判定。入力の無い欄は未入力。適用ルートが仕様基準の時だけ行がある。「記入日」の行は、図面の日付が無いので未入力）。図面一式の紙の並びでは、チェックリストの後に「設計内容説明書（省エネ基準・仕様基準）」（提出用）。`list_equipment`・機器表の位置・制御方法の列は、適用ルートによらず出る（規則 表二（八十五の二）も求める）。`set_insulation` の `exposure`（`outside_air` 外気に接する部分／`other` その他の部分／""。床と基礎の立上りだけ）は、`material` なしで区別だけ変えられる。

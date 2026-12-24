@@ -1,5 +1,6 @@
 // 特記仕様書 of the construction set (docs/lanes/roofspec.md): by kind of work, what the model and its settings say of
-// the house. Nothing is kept here: every value is read from where it was given, and what is not given is 「未入力」. No
+// the house. Nothing is kept here: every value is read from where it was given (the temporary works and the like, which no
+// other place has: SpecInputs.h), and what is not given is 「未入力」. No
 // words of a published specification, and no general promise of workmanship: only what this house's data says.
 #pragma once
 #include <string>

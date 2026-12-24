@@ -124,6 +124,7 @@
 #include "sbr/doc/RoofPlan.h"
 #include "sbr/doc/SpecSheet.h"
 #include "sbr/doc/ConstructionSet.h"  // lane ceiling1
+#include "sbr/doc/InteriorDetailSheets.h"  // lane interior1
 #include "sbr/doc/JoineryKeyPlan.h"  // lane workdraw1
 #include "sbr/doc/SectionDetailSheets.h"  // lane workdraw1
 #include "sbr/doc/SubmissionSet.h"    // lane submitset
@@ -9753,7 +9754,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     planned.push_back(std::move(drawingSheet));
     planned.push_back({tableName, std::nullopt, std::move(k.table), {}});
   }
-  if (!enough())
+  if (!enough() && !construction)  // lane interior1: the construction set's are its own (below)
   for (auto& e : interiorElevationDrawings(document, spec.paper))  // the 展開図 of the rooms asked for
     planned.push_back({e.name, std::nullopt, std::nullopt, {e.table}, std::move(e.view), e.scale});
   // The first planned is the lowest storey's plan.
@@ -10486,6 +10487,11 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       Planned key{plan.name, std::nullopt, std::nullopt, {}, std::move(plan.view), plan.scale};
       key.scaleGroup = "建具キープラン";
       kept.push_back(std::move(key));
+    }
+    for (InteriorDetailSheet& e : interiorDetailSheets(document, spec.paper)) {  // lane interior1
+      Planned walls{e.name, std::nullopt, std::nullopt, {}, std::move(e.view), e.scale};
+      walls.paper = e.paper;
+      kept.push_back(std::move(walls));
     }
     for (Planned& t : tablesApart)
       if (std::none_of(kept.begin(), kept.end(), [&](const Planned& q) { return q.name == t.name; })) kept.push_back(std::move(t));

@@ -171,6 +171,9 @@ extern const char* const kLightTableTitle;
 // The devices of the house by kind, make and height: 数・品番・室. No rows: none placed.
 draw::Table lightDeviceTable(const Document& document);
 
+// A device's symbol for the legend ("light:<order>.<variant>", draw::lightSample) and what the legend says it is.
+std::pair<std::string, std::string> lightLegend(const LightDevice& device);
+
 // The storey's devices as drawn: symbols (black, on the view's plane), where they are, and their words.
 struct ElectricalPlan {
   std::vector<draw::Item> items;
