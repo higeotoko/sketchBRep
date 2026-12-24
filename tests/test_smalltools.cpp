@@ -80,6 +80,14 @@ TEST_F(SmallTools, InterferenceOfANonConvexSolidUsesTheBoolean) {
   EXPECT_EQ(r["clashes"][0]["method"], "boolean");
   EXPECT_EQ(idSet(json::array({r["clashes"][0]["a"], r["clashes"][0]["b"]})), (std::set<std::string>{l, hit}));
   EXPECT_NEAR(r["clashes"][0]["volume_mm3"].get<double>(), 200 * 200 * 100, 1);
+  EXPECT_EQ(r["time_limit"]["pairs_not_checked"], 0);
+
+  // Lane fuzz1: out of time, the pairs not looked at are said, not taken as clear.
+  box(100, 600, 900, 200, 200, 200, "on top too");
+  const json out = ok("check_interference", {{"time_limit_s", 1e-9}});
+  EXPECT_EQ(out["count"], 1) << out.dump();
+  EXPECT_EQ(out["time_limit"]["pairs_not_checked"], 2);  // (the other box and the one in the notch)
+  EXPECT_FALSE(out["time_limit"]["message"].get<std::string>().empty());
 }
 
 // Timber frame members against each other are COM-01's; the allowance table leaves out the pairs drawn on purpose;

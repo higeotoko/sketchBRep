@@ -9790,9 +9790,10 @@ const std::vector<CommandDef>& commands() {
        "'allowed' (each row with its reason and how many pairs it took). Each clash: a, b (ids, names, kinds), "
        "volume_mm3, center, bounds {min, max} of the overlap (sorted by volume). Overlaps below min_volume (mm3, "
        "default 1000) are touches. Hidden objects only with include_hidden. A pair whose Boolean fails is in "
-       "not_evaluated. Shape only: not a structural approval.",
+       "not_evaluated. Working the overlaps out takes time_limit_s at most (default 60); pairs not reached are counted in "
+       "time_limit.pairs_not_checked: not evaluated, not clear. Shape only: not a structural approval.",
        SCHEMA({"type": "object", "properties": {"ids": {}, "against": {"enum": ["selection", "model"]},
-               "include_hidden": {"type": "boolean"}, "min_volume": {"type": "number"}, "limit": {"type": "integer"}}}),
+               "include_hidden": {"type": "boolean"}, "min_volume": {"type": "number"}, "limit": {"type": "integer"}, "time_limit_s": {"type": "number"}}}),
        [](doc::Modeler& m, const json& a) {
          try {
            return interference::checkInterference(m.document(), interference::optionsFromJson(a));
