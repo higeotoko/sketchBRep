@@ -155,7 +155,7 @@ TEST_F(Struct2, SidePartsShowTheirFloorAreaGround) {
   const auto view = draw::makeView(m.document(), spec);
   ASSERT_TRUE(view) << view.error();
   int notes = 0;
-  for (const auto& n : view->calculationNotes) notes += n.find("四分割 X 下側の側端部分：床面積 10.000m×1.000m=10.00m²") != std::string::npos;
+  for (const auto& n : view->calculationNotes) notes += n.find("四分割 X 図の下側の側端部分：床面積 10.000m×1.000m=10.00m²") != std::string::npos;
   EXPECT_EQ(notes, 1);
 }
 
