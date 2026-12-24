@@ -563,6 +563,14 @@ const std::vector<std::string>& beamTimberRoles() {
 // Lane uifix2 (docs/lanes/uifix2.md): every role its own words, as the properties panel names them (beam 梁, girder
 // 大梁; both from the member tool or create_member, not the frame). Before, beam and girder were both 「梁」 and the
 // 梁の材 tab showed two rows of the same name.
+std::string sagDenominatorText(double ratio) {
+  if (!(ratio > 0)) return "∞";
+  std::string text = num(1 / ratio, 0);
+  if (ratio > 1.0 / 250 + 1e-12)
+    for (int decimals = 1; decimals <= 3 && std::stod(text) >= 250.0; ++decimals) text = num(1 / ratio, decimals);
+  return text;
+}
+
 std::string beamRoleName(const std::string& role) {
   return role == "default" ? "ほかの梁（まとめて）" : role == "rim_beam" ? "胴差" : role == "floor_beam" ? "床梁" : role == "eave_beam" ? "桁"
        : role == "roof_beam" ? "小屋梁" : role == "girder" ? "大梁" : role == "beam" ? "梁（胴差・床梁などに分けていない梁）" : role;
@@ -1219,7 +1227,7 @@ std::string upperColumnBeamChecks(const Document& document) {
         sagOver = ratio > 1.0 / 250 + 1e-12;
         sagRow = {{"status", sagOver ? "over" : "within"}, {"d_over_l", depth / L}, {"delta_mm", std::round(delta * 100) / 100},
                   {"ratio_denominator", ratio > 0 ? std::round(1 / ratio) : 0}, {"e_n_mm2", t.e},
-                  {"text", "たわみ " + num(delta, 1) + " mm × 変形増大係数 2 ÷ " + num(L, 0) + " ＝ 1/" + (ratio > 0 ? num(1 / ratio, 0) : std::string("∞")) +
+                  {"text", "たわみ " + num(delta, 1) + " mm × 変形増大係数 2 ÷ " + num(L, 0) + " ＝ 1/" + sagDenominatorText(ratio) +
                            (sagOver ? " ＞ " : " ≦ ") + "1/250（" + t.eText + "）"}};
       }
     }
@@ -1799,7 +1807,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
         const double delta = deflection(sag, L, t.e * I), ratio = delta * 2 / L;
         w.sagRatio = ratio * 250;
         if (ratio > 1.0 / 250 + 1e-12) w.over = true;
-        w.sagText = "たわみ " + num(delta, 1) + " mm × 変形増大係数 2 ÷ " + num(L, 0) + " ＝ 1/" + (ratio > 0 ? num(1 / ratio, 0) : std::string("∞")) + (ratio > 1.0 / 250 ? " ＞ " : " ≦ ") + "1/250";
+        w.sagText = "たわみ " + num(delta, 1) + " mm × 変形増大係数 2 ÷ " + num(L, 0) + " ＝ 1/" + sagDenominatorText(ratio) + (ratio > 1.0 / 250 ? " ＞ " : " ≦ ") + "1/250";
       }
     }
     if (w.sigma > w.fb + 1e-9 || w.tau > w.fs + 1e-9) w.over = true;

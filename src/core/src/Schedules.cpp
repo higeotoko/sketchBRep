@@ -71,6 +71,7 @@
 #include "sbr/WallTypes.h"
 
 #include <algorithm>
+#include <iterator>
 #include <limits>
 #include <cmath>
 #include <cstdint>
@@ -1168,6 +1169,48 @@ static std::vector<DaylightFactorEstimate> daylightFactorEstimatesMade(const Doc
         for (int k = -10; k <= 10; ++k)
           if (const double d = from + k * step; k != 0 && d >= -1.0 && d < reach) look(s, d);
       }
+    // Lane reviewfix1 (review10 §2 の 1): and the parts set back from the opening's plane (令20条2項1号「開口部の直上垂直面から
+    // 後退し…する部分がある場合においては、その部分を含み」): the roof up to its ridge, an upper storey behind a lower roof. Only
+    // what stands high enough there to give a smaller ratio than the best so far is looked at, so the walk in ends by itself.
+    if (found) {
+      double highest = centre.Z();
+      for (const PartShape& p : parts) highest = std::max(highest, p.box.CornerMax().Z());
+      const auto lookBack = [&](double s, double d) {
+        const gp_Pnt p = face.Translated(gp_Vec(outward) * d + along * s);
+        const double horizontal = reach - d;
+        const auto top = highestOver(parts, p.X(), p.Y(), centre.Z() + horizontal / e.ratio);
+        if (!top) return;
+        double z = top->first;
+        if (underside) {  // that part's own lower face there (a ceiling or a floor below it is not what faces outside)
+          for (const PartShape& part : parts) {
+            if (part.object != top->second) continue;
+            IntCurvesFace_ShapeIntersector& cut = part.rays();
+            cut.Perform(gp_Lin(gp_Pnt(p.X(), p.Y(), centre.Z()), gp::DZ()), 0.0, z - centre.Z() + 1.0);
+            if (!cut.IsDone()) continue;
+            for (int i = 1; i <= cut.NbPnt(); ++i)
+              if (const double at = cut.Pnt(i).Z(); at > centre.Z() + 1.0) z = std::min(z, at);
+          }
+        }
+        const double vertical = z - centre.Z();
+        if (vertical <= 1.0 || horizontal / vertical >= e.ratio) return;
+        e.ratio = horizontal / vertical;
+        e.horizontal = horizontal;
+        e.vertical = vertical;
+        e.over = top->second->name;
+        e.top = gp_Pnt(p.X(), p.Y(), z);
+        bestS = s;
+        bestD = d;
+      };
+      constexpr double kBack = 100.0;  // under a wall's thickness
+      for (const double s : {-half, 0.0, half})
+        for (double d = -kBack; reach - d < e.ratio * (highest - centre.Z()); d -= kBack) lookBack(s, d);
+      if (bestD <= -kBack)
+        for (const double step : {10.0, 1.0, 0.1}) {
+          const double from = bestD, s = bestS;
+          for (int k = -10; k <= 10; ++k)
+            if (const double d = from + k * step; k != 0 && d < -1.0) lookBack(s, d);
+        }
+    }
     // Lane sitedraw: where it was measured (the site plan's D, the elevations' H).
     e.centre = centre;
     e.outward = gp_Dir(outward.X(), outward.Y(), 0);
@@ -1206,6 +1249,7 @@ static std::vector<DaylightFactorEstimate> daylightFactorEstimatesMade(const Doc
     e.factor = f;
     e.basis = "令 20 条 2 項 " + item + "：" + rule + (e.facesRoad ? "。道の反対側の境界線まで" : "") +
               (underside ? "。垂直距離は直上の部分（屋根・軒・ひさし）の下端まで（図面の描き方で選んだ）" : "。垂直距離は直上の部分の上端まで") +
+              (bestD < -1.0 ? "。開口部の面から " + number(-bestD, 0) + " mm 後ろの部分（棟・上の階など）で決まる" : "") +
               "。天窓・公園や川に面する場合は見ていない";
     out.push_back(e);
   }

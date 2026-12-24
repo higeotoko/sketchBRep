@@ -7,6 +7,7 @@
 #include <nlohmann/json.hpp>
 
 #include "sbr/api/CommandApi.h"
+#include "sbr/doc/BeamCheck.h"
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
@@ -50,6 +51,34 @@ struct SheetFix2 : testing::Test {
 TEST_F(SheetFix2, DaylightIsMeasuredFromTheEavesTip) {
   house(756);
   EXPECT_NEAR(estimate().horizontal, 1400 - 756, 0.2);
+}
+
+// Lane reviewfix1 (令20条2項1号): a part set back from the opening's plane counts too: an upper storey behind the window,
+// its face 1,440 in from the outer face's line of the lower wall, 9,000 high.
+TEST_F(SheetFix2, DaylightCountsTheUpperStoreySetBack) {
+  south = ok("create_wall", {{"points", {{0, 0}, {8000, 0}, {8000, 5000}, {0, 5000}, {0, 0}}}, {"thickness", 120}, {"height", 3000}})["ids"][0];
+  ok("place_openings", {{"host", south}, {"face_normal", {0, -1, 0}}, {"count", 1}, {"width", 1600}, {"height", 1100}, {"sill", 900}});
+  const std::string outline =
+      ok("create_polygon", {{"points", {{-5000, -1400, 0}, {13000, -1400, 0}, {13000, 10000, 0}, {-5000, 10000, 0}}}})["id"];
+  ok("set_site_boundary", {{"outline", outline}, {"source", "架空の測量図"}});
+  ok("set_site_zone", {{"zone", "residential"}, {"source", "架空の都市計画図"}});
+  const auto low = estimate();
+  EXPECT_NEAR(low.vertical, 3000 - 1450, 0.01);
+  ok("create_wall", {{"points", {{0, 1500}, {8000, 1500}}}, {"thickness", 120}, {"height", 6000}, {"base", 3000}});
+  const auto high = estimate();
+  EXPECT_NEAR(high.vertical, 9000 - 1450, 0.01);
+  EXPECT_NEAR(high.horizontal, 1400 + 1500 - 60, 0.5);
+  EXPECT_LT(high.factor, low.factor);
+  EXPECT_NE(high.basis.find("後ろの部分"), std::string::npos) << high.basis;
+}
+
+// Lane reviewfix1 (excheck1 §4 の 4): a deflection a little over the limit is not written 「1/250 ＞ 1/250」.
+TEST(ReviewFix1, ADeflectionJustOverTheLimitReadsSo) {
+  EXPECT_EQ(doc::sagDenominatorText(1.0 / 300), "300");
+  EXPECT_EQ(doc::sagDenominatorText(1.0 / 250), "250");
+  EXPECT_EQ(doc::sagDenominatorText(1.0 / 249.7), "249.7");
+  EXPECT_EQ(doc::sagDenominatorText(1.0 / 249.98), "249.98");
+  EXPECT_EQ(doc::sagDenominatorText(0), "∞");
 }
 
 // A factor given over the model's is told by check_drawing_set; one at or under it is not.

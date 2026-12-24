@@ -239,7 +239,8 @@ std::string roomCeilingWords(const RoomRow& room);
 // docs/205: the daylight factor (採光補正係数, 令 20 条 2 項 1-3 号) of each wall opening worked out
 // from the model: outwards is the side where a level ray from its centre meets no other wall; the
 // horizontal distance runs from each part of the building over the opening to the site boundary it
-// faces (across the road to its far side); the vertical one from that part's top to the opening's
+// faces (across the road to its far side), the parts set back from the opening's plane (a ridge, an
+// upper storey) included; the vertical one from that part's top to the opening's
 // centre; the smallest ratio is used, and the zone's formula with its floors and cap. Skylights,
 // verandas, parks and rivers, and canopies that do not hinder daylight are not looked at. A value
 // to check and give (set_opening_daylight), not a pass. factor below 0: see problem.

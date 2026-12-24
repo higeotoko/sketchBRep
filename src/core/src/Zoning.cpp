@@ -336,10 +336,14 @@ WallSetbackResult measureWallPosition(const Document& document, double roadLimit
     r.summary = "壁が無いので、外壁から境界線までを測れません";
     return r;
   }
+  // Lane reviewfix1 (excheck1 §4 の 1): of parts as near within 0.5 mm, the first in the model: by "<" alone the rounding of a
+  // saved file changed which wall was named.
+  constexpr double kSame = 0.5;
   for (const WallSetbackPart& p : all) {
-    if ((p.kind == "wall" || p.kind == "column") && (!r.closest || p.distanceMm < r.closest->distanceMm)) r.closest = p;
-    if ((p.kind == "wall" || p.kind == "column") && p.roadMm >= 0 && (!r.closestRoad || p.roadMm < r.closestRoad->roadMm)) r.closestRoad = p;
-    if ((p.kind == "wall" || p.kind == "column") && p.neighborMm >= 0 && (!r.closestNeighbor || p.neighborMm < r.closestNeighbor->neighborMm))
+    if ((p.kind == "wall" || p.kind == "column") && (!r.closest || p.distanceMm < r.closest->distanceMm - kSame)) r.closest = p;
+    if ((p.kind == "wall" || p.kind == "column") && p.roadMm >= 0 && (!r.closestRoad || p.roadMm < r.closestRoad->roadMm - kSame)) r.closestRoad = p;
+    if ((p.kind == "wall" || p.kind == "column") && p.neighborMm >= 0 &&
+        (!r.closestNeighbor || p.neighborMm < r.closestNeighbor->neighborMm - kSame))
       r.closestNeighbor = p;
     if (p.againstMm < p.limitMm - 0.5) r.under.push_back(p);
   }
