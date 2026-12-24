@@ -2792,7 +2792,7 @@ void MainWindow::buildMenus() {
     siteMenu->setObjectName(QStringLiteral("siteMenu"));
     for (const char* t : {"選んだ輪郭を敷地境界にする", "敷地境界の指定を解除", "道路・接道情報", "道路情報の指定を解除", "用途地域の区分",
                           "高さ制限の条件", "敷地の条例の条件", "地区計画・建築協定", "建物の接地外周・高さ", "接地外周の指定を解除",
-                          "付近見取図の位置", "配置図の排水・擁壁", "塀を描く（選んだ線から）", "塀を描く（敷地でクリック）", "外構を入れる", "屋根の部品"})
+                          "付近見取図の位置", "配置図の排水・擁壁", "塀を描く（選んだ線から）", "塀を描く（敷地でクリック）", "外構を入れる", "敷地内の通路", "屋根の部品"})
       move(site, actionOf(site, t), siteMenu);
     move(view, siteNorthMenu->menuAction(), siteMenu);  // 敷地の真北 was under 表示
     permit->addSeparator();
@@ -9337,7 +9337,7 @@ void MainWindow::showSiteRoadDialog() {
   auto* width = addLength(tr("幅員"), "siteRoadWidth", road.widthMm);
   auto* frontage = addLength(tr("接道長（確認した値）"), "siteRoadFrontage", road.frontageMm);
   // Lane auditfix1 (審査 A-3): the road surface's height at its centre (model Z), written on the site plan and the sections.
-  auto* surface = new QLineEdit(road.surfaceZ ? QString::number(*road.surfaceZ, 'f', 0) : QString());
+  auto* surface = new QLineEdit(road.surfaceZ ? QString::number(*road.surfaceZ, 'g', 10) : QString());
   surface->setObjectName(QStringLiteral("siteRoadSurfaceZ"));
   surface->setPlaceholderText(tr("未入力（高さの検討の道路の高さがあれば使う）"));
   form->addRow(tr("路面の中心の高さ：モデル高さ Z（mm）"), surface);

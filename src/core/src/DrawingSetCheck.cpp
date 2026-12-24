@@ -1254,7 +1254,7 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
     // A-2: a ventilation unit short of what its rooms need.
     const auto air = sheetsWhere([](const std::string& b) { return contains(b, "必要換気量の計算") || contains(b, "換気経路の表"); });
     if (!air.empty())
-      for (const VentilationUnitNeed& u : ventilationUnits(document)) {
+      for (const VentilationUnitNeed& u : ventilationUnits(document, ventilationFromPlacedFans(document))) {  // lane codereview2: as the sheet
         if (!u.comparable() || u.enough()) continue;
         char flow[160];
         if (u.airflow + 1e-9 < u.required) std::snprintf(flow, sizeof flow, "有効換気量 %.1f m³/h ＜ 必要 %.2f m³/h", u.airflow, u.required);

@@ -49,6 +49,8 @@ class FurnishingGrips {
   FurnishingGrips(ToolHost& host, RecentEdit& recent) : host_(host), recent_(recent) {}
   void refresh(const std::optional<QPoint>& cursor = std::nullopt);
   void clear();
+  // Lane codereview2: its grips are up though the selection is another now (the view has one set of grips for doors and furnishings).
+  bool stale() const;
   bool pressGrip(const ToolEvent& e);
   // A press on this one (selected by the caller): a drag from here moves it.
   void armMove(const ToolEvent& e, const doc::ObjectId& id);

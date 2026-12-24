@@ -89,7 +89,7 @@ class GuiUxReview2 : public QObject {
     const auto* site = window.findChild<QMenu*>(s8("siteMenu"));
     const auto* timber = window.findChild<QMenu*>(s8("timberToolsMenu"));
     QVERIFY(site && timber);
-    for (const char* name : {"exteriorWorksAction", "roofPartsAction", "siteDrainageAction"})
+    for (const char* name : {"exteriorWorksAction", "roofPartsAction", "siteDrainageAction", "sitePassageAction"})  // (the last: lane codereview2)
       QVERIFY2(site->actions().contains(window.findChild<QAction*>(QString::fromLatin1(name))), name);
     std::vector<qsizetype> at;
     for (const char* name : {"seismicLoadAction", "windLoadAction", "memberCheckAction", "groundStressAction"})

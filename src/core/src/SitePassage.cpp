@@ -226,12 +226,14 @@ std::optional<MainEntrance> mainEntrance(const Document& document) {
 SitePassageReview sitePassageReview(const Document& document) {
   SitePassageReview out;
   // 令第127条 → 法第35条.
-  int storeys = 0;
-  for (const FloorLevel& l : document.settings().levels) storeys += isFloorLevelName(l.name) ? 1 : 0;
+  const int storeys = static_cast<int>(buildingStoreys(document).size());  // lane codereview2: the one count of every article (not RFL, nor a frame's second 1FL)
   const double total = areaTable(document).legalTotal / 1e6;
   std::vector<std::string> why, open;
   if (storeys >= 3) why.push_back("階数 " + std::to_string(storeys));
   if (total > 1000.0) why.push_back("延べ面積 1,000 m² 超");
+  // Lane codereview2: nothing to count is not 「対象外」.
+  if (storeys == 0) open.push_back("階数（階のレベル）が未入力");
+  if (total <= 0) open.push_back("延べ面積が出ない（壁で閉じた階が無い）");
   {
     const auto outline = projectOutline(document);
     const auto it = outline.find("main_use");
@@ -244,7 +246,7 @@ SitePassageReview sitePassageReview(const Document& document) {
              "展示場", "キャバレー", "ナイトクラブ", "ダンスホール", "遊技場"}))
       why.push_back("用途（" + use + "）が法別表第一（い）欄の特殊建築物");
     else if (use.empty()) open.push_back("主要用途が未入力");
-    else if (use.find("住宅") == std::string::npos || use.find("兼") != std::string::npos)
+    else if (use.find("住宅") == std::string::npos || has({"兼", "併用", "店舗", "事務所"}))
       open.push_back("用途（" + use + "）が法別表第一（い）欄（一）〜（四）項の特殊建築物に当たるか");
   }
   {
@@ -366,7 +368,7 @@ PermitCheck sitePassageCheck(const Document& document) {
     c.details = (r.applies == "適用" ? "令第127条で当たります：" : "令第127条で当たるかを決められません：") + r.reason +
                 "。当たる時は、屋外への出口から道又は公園、広場その他の空地まで、幅員 " + mm(r.requiredMm) + " mm 以上の通路が要ります（" + r.requiredWhy + "）。";
     for (std::size_t i = 0; i < r.words.size(); ++i) c.details += "\n通路 " + std::to_string(i + 1) + "：" + r.states[i] + "（" + r.words[i] + "）";
-    if (r.words.empty()) c.details += "\n通路：未入力。敷地 > 敷地内の通路・主な出入口 で、出口から道までの線と幅員を入れると配置図に出ます。";
+    if (r.words.empty()) c.details += "\n通路：未入力。申請 › 敷地・配置図 › 敷地内の通路・主な出入口を入れる で、出口から道までの線と幅員を入れると配置図に出ます。";
     c.details += "\n幅員は入れた値との比べで、適合の判定ではありません（令第127条・第128条、e-Gov 2026-12-24 確認）。";
   }
   return c;

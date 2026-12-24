@@ -734,6 +734,8 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     std::optional<double> average;     // lane auditfix1: the sloped ceiling's average height (令第21条第2項), mm from the floor
     const Object* ceilingObject = nullptr;  // lane houses2: that body (its insulation)
     bool openAbove = false;             // lane houses2: a void over it: its ceiling is the void's
+    ObjectId ceilingRoom;               // lane codereview2: then the void's room, and its ceiling's finish
+    std::string ceilingFinish;
     bool ceilingBody = false;          // lane structdraw (C-5): a ceiling body drawn (else its line is drawn here)
   };
   std::vector<Storey> storeys;
@@ -779,6 +781,8 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     low.slopedHere = up.slopedHere;
     low.average = std::nullopt;
     low.openAbove = true;
+    low.ceilingRoom = up.room->id;
+    low.ceilingFinish = up.finish.ceiling;
     up.room = nullptr;
     up.ceiling = std::nullopt;
     up.slopedHere = std::nullopt;
@@ -1062,7 +1066,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     t.rows.push_back({"仕上げ（" + it->room->name + "・" + it->level + "）", "床：" + word(f.floor), "",
                       it->ceiling ? "天井高 " + mm(*it->ceiling - it->floor) : "天井高 未入力"});
     t.rows.push_back({"", "壁：" + word(f.wall), "", ""});
-    t.rows.push_back({"", "天井：" + word(f.ceiling), "", ""});
+    t.rows.push_back({"", "天井：" + word(it->openAbove ? it->ceilingFinish : f.ceiling), "", ""});
     if (it->ceiling) {
       // Lane structdraw (C-5): with no ceiling body (its height only from the finish), its line drawn (the 「天井」 leader
       // pointed at nothing).
@@ -1091,7 +1095,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
           view.items.push_back(std::move(*zigzag));
         }
       }
-      const auto code = symbols ? symbols->ceilingOf.find(it->room->id) : std::map<ObjectId, std::string>::const_iterator{};
+      const auto code = symbols ? symbols->ceilingOf.find(it->openAbove ? it->ceilingRoom : it->room->id) : std::map<ObjectId, std::string>::const_iterator{};
       // Lane sitefix1 (B-3): further in on the construction set's: at 600 the 軒桁's words stand under the ceiling, and the
       // leader had no way down (例題G: up through the beam and the roof). A sloped one where its height was taken.
       callout(face + (symbols && !it->slopedHere ? 950.0 : 600.0), *it->ceiling, symbols && code != symbols->ceilingOf.end() ? code->second + " 天井" : withInsulation);

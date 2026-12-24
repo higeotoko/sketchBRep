@@ -509,6 +509,7 @@ bool OpeningGrips::mouseRelease(const ToolEvent& e) {
     return true;
   }
   recent_.mark(m);
+  recent_.by = this;
   last_ = g;
   reselect(g.host, g.id);
   if (g.end == 0) {
@@ -527,7 +528,7 @@ bool OpeningGrips::mouseRelease(const ToolEvent& e) {
 
 bool OpeningGrips::applyMeasurement(const QString& text) {
   doc::Modeler& m = host_.modeler();
-  if (!last_ || !recent_.fresh(m)) return false;
+  if (!last_ || recent_.by != this || !recent_.fresh(m)) return false;  // lane codereview2: a furnishing dragged since is not taken back
   const auto value = units::parseLength(text.trimmed().toStdString());
   if (!value) {
     host_.reportError(QObject::tr("長さを入力します: %1").arg(text));

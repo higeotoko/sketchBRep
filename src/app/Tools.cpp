@@ -219,7 +219,14 @@ void SelectTool::applyMeasurement(const QString& text) {
 }
 
 void SelectTool::mouseMove(const ToolEvent& e) {
+  // Lane codereview2: the view has one set of grips: those of what was selected before go first, and what is selected shows its own.
+  if (furnishingGrips().stale()) {
+    furnishingGrips().clear();
+    openingGrips().clear();
+  }
+  const bool ofOpening = openingGrips().showing();
   if (openingGrips().mouseMove(e)) return;  // lane gui3: dragging a door / window (or its end); else its grips
+  if (ofOpening && !openingGrips().showing()) furnishingGrips().clear();
   if (!boxStart_ && furnishingGrips().mouseMove(e)) return;  // lane furniture1
   if (boxStart_) {
     if (!boxOverElement_ || (e.pos - *boxStart_).manhattanLength() >= 5) {

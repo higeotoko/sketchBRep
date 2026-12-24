@@ -33,6 +33,7 @@ class OpeningGrips {
   // The grips of the selected opening (none when the selection is not one opening); the cursor over one of them.
   void refresh(const std::optional<QPoint>& cursor = std::nullopt);
   void clear();
+  bool showing() const { return shownFor_.has_value(); }  // lane codereview2
   // A press on a grip of the selected opening: a change of width begins. True when taken.
   bool pressGrip(const ToolEvent& e);
   // A press on this opening (already selected by the caller): a drag from here slides it along its wall.

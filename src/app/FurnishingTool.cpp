@@ -251,6 +251,12 @@ void FurnishingGrips::clear() {
   }
 }
 
+bool FurnishingGrips::stale() const {
+  if (!shownFor_) return false;
+  const std::vector<doc::ObjectId> ids = host_.wholeSelection();
+  return ids.size() != 1 || ids.front() != shownFor_->first || !host_.elementSelection().empty();
+}
+
 // How far along the grip's axis the cursor's ray passes nearest.
 std::optional<double> FurnishingGrips::alongAt(const Grip& grip, const QPoint& pos) const {
   const snap::Ray ray = host_.viewport().rayAt(pos);
@@ -446,7 +452,7 @@ bool FurnishingGrips::mouseRelease(const ToolEvent&) {
   host_.viewport().hideSnap();
   const bool moved = g.grip.what == What::Move
                          ? gp_Vec(gp_Pnt(g.from.place.TranslationPart()), gp_Pnt(g.place.TranslationPart())).Magnitude() > 0.5 ||
-                               !gp_Dir(0, -1, 0).Transformed(g.place).IsParallel(g.from.front(), 1e-6)
+                               !gp_Dir(0, -1, 0).Transformed(g.place).IsEqual(g.from.front(), 1e-6)
                          : std::abs(g.value - g.grip.value) > 0.5;
   if (!moved || !g.why.isEmpty()) {
     if (!g.why.isEmpty()) host_.reportError(QObject::tr("造作を変えられません：%1").arg(g.why));
@@ -464,6 +470,7 @@ bool FurnishingGrips::mouseRelease(const ToolEvent&) {
     return true;
   }
   recent_.mark(m);
+  recent_.by = this;
   last_ = g;
   host_.viewport().syncNow();
   host_.setSelection({g.from.id});
@@ -486,7 +493,9 @@ bool FurnishingGrips::mouseRelease(const ToolEvent&) {
 
 bool FurnishingGrips::applyMeasurement(const QString& text) {
   doc::Modeler& m = host_.modeler();
-  if (!last_ || !recent_.fresh(m)) return false;
+  if (!last_ || recent_.by != this || !recent_.fresh(m)) return false;
+  // Lane codereview2: another one selected since: the number is not for the one dragged before.
+  if (const auto ids = host_.wholeSelection(); ids.size() != 1 || ids.front() != last_->from.id) return false;
   const auto value = units::parseLength(text.trimmed().toStdString());
   if (!value) {
     host_.reportError(QObject::tr("長さを入力します: %1").arg(text));
@@ -495,7 +504,7 @@ bool FurnishingGrips::applyMeasurement(const QString& text) {
   Grab g = *last_;
   if (g.grip.what == What::Move) {
     const gp_Pnt from(g.from.place.TranslationPart()), to(g.place.TranslationPart());
-    if (from.Distance(to) < 0.5 || !gp_Dir(0, -1, 0).Transformed(g.place).IsParallel(g.from.front(), 1e-6)) {
+    if (from.Distance(to) < 0.5 || !gp_Dir(0, -1, 0).Transformed(g.place).IsEqual(g.from.front(), 1e-6)) {  // (the wall opposite is another too)
       host_.reportError(QObject::tr("ほかの壁へ動かした時は、距離では直せません"));
       return true;
     }

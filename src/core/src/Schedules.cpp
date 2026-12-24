@@ -598,8 +598,21 @@ bool facesRoomSegment(const RoomInfo& room, const OpeningRow& opening, double sc
 
 bool namedAsVoid(const std::string& roomName) {
   // Lane bugfix3 (review 18): a 吹抜け written 「吹き抜け」「ふきぬけ」 is one too (only 「吹抜」 was read).
-  for (const char* word : {"吹抜", "吹き抜", "吹きぬ", "ふきぬけ", "フキヌケ"})
-    if (roomName.find(word) != std::string::npos) return true;
+  for (const char* word : {"吹抜", "吹き抜", "吹きぬ", "ふきぬけ", "フキヌケ"}) {
+    const auto at = roomName.find(word);
+    if (at == std::string::npos) continue;
+    // Lane codereview2: a room under one, or with one, has its floor: 「居間（上は吹抜け）」 (as the 矩計図 writes it), 「吹抜けのある居間」,
+    // 「吹抜けリビング」. (「リビング吹抜け」 and 「玄関上吹抜け」 are the voids over them.)
+    const std::string before = roomName.substr(0, at);
+    for (const char* over : {"上は", "上が", "上部は", "上部が", "上：", "（上部", "(上部"})
+      if (const std::string o = over; before.size() >= o.size() && before.compare(before.size() - o.size(), o.size(), o) == 0) return false;
+    std::string after = roomName.substr(at + std::string(word).size());
+    for (const char* tail : {"け", "ケ"})
+      if (after.rfind(tail, 0) == 0) after.erase(0, std::string(tail).size());
+    for (const char* room : {"の", "リビング", "ダイニング", "居間", "LD", "ＬＤ", "DK", "ＤＫ", "ホール", "玄関"})
+      if (after.rfind(room, 0) == 0) return false;
+    return true;
+  }
   return false;
 }
 
@@ -805,7 +818,8 @@ RoomDaylightCheck roomDaylightCheck(const RoomOpeningInput& input) {
         } else {
           const bool group = input.fanUnitGroupAirflow > 0;
           const bool together = !group || input.fanUnitGroupAirflow + 1e-9 >= input.fanUnitGroupRequired;
-          out.mechanicalState = input.fanUnitAirflow + 1e-9 >= input.fanUnitRequired && together ? "参考値内" : "参考値を外れる";
+          const bool open = !input.fanUnitShared.empty() && !group;  // lane codereview2: rooms shared with a unit that has no airflow yet
+          out.mechanicalState = input.fanUnitAirflow + 1e-9 < input.fanUnitRequired || !together ? "参考値を外れる" : open ? "未評価" : "参考値内";
           out.mechanicalText = "有効換気量 " + number(input.fanUnitAirflow, 1) + " m³/h／" + unit + "の必要有効換気量の合計 " +
                                number(input.fanUnitRequired, 1) + " m³/h（令 20 条の 8 第 1 項第 1 号イ（2）" +
                                (input.fanUnitRoutes.empty() && input.fanUnitShared.empty()
@@ -817,6 +831,11 @@ RoomDaylightCheck roomDaylightCheck(const RoomOpeningInput& input) {
             for (const auto& w : input.fanUnitSharedWith) with += (with.empty() ? "" : "・") + w;
             out.mechanicalText += shared + " は " + with + " とも経路でつながるので、合わせた有効換気量 " + number(input.fanUnitGroupAirflow, 1) +
                                   " m³/h と必要量の合計 " + number(input.fanUnitGroupRequired, 1) + " m³/h でも比べます" + (together ? "。" : "：足りません。");
+          }
+          if (open) {
+            std::string shared;
+            for (const auto& s : input.fanUnitShared) shared += (shared.empty() ? "" : "・") + s;
+            out.mechanicalText += shared + " を共に受け持つ設備の有効換気量か必要量が決まらないので、合わせて比べていません。";
           }
           out.mechanicalText += "この室の" + need;
         }
@@ -1489,7 +1508,8 @@ OpeningMembers membersThroughOpenings(const Document& document) {
     const std::string kind = attribute(o, "kind");
     const bool brace = kind == "brace";
     if (kind != "column" && kind != "through_column" && kind != "stud" && !brace) continue;
-    if (o.shape.IsNull() || !document.isVisible(o.id)) continue;
+    // Lane codereview2: a brace hidden (its tag off) is still counted by the 壁量, so it is looked at here too.
+    if (o.shape.IsNull() || (!brace && !document.isVisible(o.id))) continue;
     ++out.looked;
     const Bnd_Box box = document.worldBounds(o);
     if (box.IsVoid()) continue;
@@ -6200,7 +6220,11 @@ std::vector<FloorLevel> floorLevels(const Document& document) {
 bool isHouse(const Document& document) {
   const auto outline = projectOutline(document);
   const auto use = outline.find("main_use");
-  return use != outline.end() && use->second.find("住宅") != std::string::npos;
+  // Lane codereview2: 「共同住宅」 is a 特殊建築物 (法別表第一（い）欄（二）), and a house with a shop or an office may be one.
+  if (use == outline.end() || use->second.find("住宅") == std::string::npos) return false;
+  for (const char* other : {"共同住宅", "兼", "併用", "店舗", "事務所"})
+    if (use->second.find(other) != std::string::npos) return false;
+  return true;
 }
 }  // namespace
 
@@ -12290,6 +12314,11 @@ OtherSiteBuildings otherSiteBuildings(const Document& document) {
   if (count) out.count = static_cast<int>(*count);
   out.buildingMm2 = building.value_or(0.0) * 1e6;
   out.floorMm2 = floor.value_or(0.0) * 1e6;
+  // Lane codereview2: a number that cannot be read (「1棟」) is not none; and an area given with the number 0 (a shed of 10 m² or
+  // less) is in the rates, so in the 合計 too.
+  const auto entry = given.find("form_building_other");
+  const bool unread = entry != given.end() && !entry->second.empty() && !count;
+  if (out.count <= 0 && (unread || out.buildingMm2 > 0 || out.floorMm2 > 0)) out.count = 1;
   out.known = out.count <= 0 || (building && floor);
   return out;
 }

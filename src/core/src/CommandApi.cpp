@@ -1498,10 +1498,10 @@ json generateFrameCommand(doc::Modeler& m, const json& given) {
   json a = given;
   json fromWalls = nullptr;
   // Lane mcpwalk1: written among the inputs, from_walls was passed over without a word and a house of 10 x 8 bays was made
-  // instead; it is read there too. (The record a frame keeps in inputs.from_walls has its axes and walls.)
+  // instead; it is read there too. (The record a frame keeps in inputs.from_walls has its axes; {walls: [ids]} is a person's: lane codereview2.)
   if (!a.contains("from_walls") && a.contains("inputs") && a.at("inputs").is_object() && a.at("inputs").contains("from_walls")) {
     const json& asked = a.at("inputs").at("from_walls");
-    if (asked.is_boolean() || (asked.is_object() && !asked.contains("axes") && !asked.contains("walls"))) {
+    if (asked.is_boolean() || (asked.is_object() && !asked.contains("axes"))) {
       a["from_walls"] = asked;
       a["inputs"].erase("from_walls");
     }
@@ -9238,7 +9238,9 @@ const std::vector<CommandDef>& commands() {
        SCHEMA({"type": "object", "properties": {"outline": {"type": ["string", "null"]}, "points": {"type": "array"},
                "source": {"type": "string"}}}),
        [](doc::Modeler& m, const json& a) {
-         if (a.contains("points") && !a.contains("outline")) {  // lane mcpwalk1
+         const bool points = a.contains("points") && !a.at("points").is_null(), outline = a.contains("outline") && !a.at("outline").is_null();
+         if (points && outline) throw ApiError("give 'outline' or 'points', not both");  // lane codereview2
+         if (points) {  // lane mcpwalk1
            const HistoryGroup group(m, "敷地境界");
            const doc::SiteBoundary made{outlineFromPoints(m, a.at("points"), "敷地"), textOr(a, "source", {})};
            must(m.setSiteBoundary(made));
@@ -11353,6 +11355,7 @@ json runBatch(const Context& c, const json& args, int depth) {
   m.history().beginGroup(args.value("name", std::string("AI batch")));
   json results = json::array();
   for (std::size_t i = 0; i < list.size(); ++i) {
+    const bool grouped = m.history().inGroup();  // (a step that opens a file ends the batch's own step)
     json r;
     try {
       r = run(c, resolveRefs(list[i], results), depth + 1);
@@ -11364,6 +11367,10 @@ json runBatch(const Context& c, const json& args, int depth) {
       throw ApiError("step " + std::to_string(i + 1) + " failed: " + r.value("error", std::string()) +
                      " (all steps reverted)");
     }
+    // Lane codereview2: some edits, refused, take back the whole group they are in: the steps before were still answered as done.
+    if (!r.value("ok", false) && grouped && !m.history().inGroup())
+      throw ApiError("step " + std::to_string(i + 1) + " failed: " + r.value("error", std::string()) +
+                     " (this edit takes the model back to before the batch when it is refused: all steps reverted, the later ones not run; run it on its own)");
     results.push_back(std::move(r));
   }
   const long long before = m.history().revision();

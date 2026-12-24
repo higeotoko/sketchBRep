@@ -113,7 +113,9 @@ std::optional<json> layoutOpeningsFromWords(const QString& words, QString* error
     if (const QString at = m.captured(6); !at.isEmpty()) {
       bool number = false;
       const double mm = at.toDouble(&number);
-      o["at"] = number ? json(mm) : json(at.toUpper().toStdString());
+      // Lane codereview2: as written when it has a letter that is not X / Y's (「Aa」, 例題I); 「x3」 is X3 as before.
+      static const QRegularExpression usual(QStringLiteral("^[xy][0-9]+$"));
+      o["at"] = number ? json(mm) : json((usual.match(at).hasMatch() ? at.toUpper() : at).toStdString());
     }
     out.push_back(std::move(o));
   }
