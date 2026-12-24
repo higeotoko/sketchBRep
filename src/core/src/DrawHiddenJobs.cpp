@@ -30,6 +30,7 @@
 #include <windows.h>
 #else
 #include <fcntl.h>
+#include <signal.h>
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -422,14 +423,26 @@ class WorkerProcess {
     DWORD written = 0;
     return WriteFile(toChild_, text.data(), static_cast<DWORD>(text.size()), &written, nullptr) && written == text.size();
 #else
+    // Lane codereview1: a worker that ended between two jobs: the write is an error here, not the SIGPIPE that ends the program.
+    sigset_t pipe, before;
+    sigemptyset(&pipe);
+    sigaddset(&pipe, SIGPIPE);
+    pthread_sigmask(SIG_BLOCK, &pipe, &before);
     std::size_t done = 0;
-    while (done < text.size()) {
+    bool ok = true, broken = false;
+    while (ok && done < text.size()) {
       const ssize_t n = ::write(toChild_, text.data() + done, text.size() - done);
       if (n < 0 && errno == EINTR) continue;
-      if (n <= 0) return false;
-      done += static_cast<std::size_t>(n);
+      if (n <= 0) ok = false, broken = errno == EPIPE;
+      else done += static_cast<std::size_t>(n);
     }
-    return true;
+    if (broken && !sigismember(&before, SIGPIPE)) {  // the one this write left for this thread
+      int got = 0;
+      sigset_t waiting;
+      if (sigpending(&waiting) == 0 && sigismember(&waiting, SIGPIPE)) sigwait(&pipe, &got);
+    }
+    pthread_sigmask(SIG_SETMASK, &before, nullptr);
+    return ok;
 #endif
   }
   bool readLine(std::string& line) {

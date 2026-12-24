@@ -361,6 +361,17 @@ SiteRegionValues siteRegionValues(const Document& document) {
   return out;
 }
 
+std::optional<bool> confirmedHeavySnow(const SiteRegionValues& values) {
+  if (!values.municipality) return std::nullopt;
+  const auto at = values.municipality->values.find("snow");
+  if (at == values.municipality->values.end() || !at->second.unverified.empty()) return std::nullopt;
+  if (at->second.heavySnow == "none") return false;
+  if (at->second.heavySnow == "all") return true;
+  for (const RegionCandidate& c : values.items)
+    if (c.key == "snow" && c.confirmed) return c.heavySnow;
+  return std::nullopt;
+}
+
 std::optional<double> confirmedRegionValue(const Document& document, const std::string& key, std::string* basis) {
   const json rv = regionValuesJson(document);
   if (!rv.contains("confirmed")) return std::nullopt;

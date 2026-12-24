@@ -76,6 +76,9 @@ struct SiteRegionValues {
   std::vector<RegionCandidate> items;
 };
 SiteRegionValues siteRegionValues(const Document& document);
+// Lane codereview1: whether the site is in a 多雪区域 by the region's values, for a calculation: by what the 特定行政庁 designates,
+// and where that turns on the 垂直積雪量, by the value the person confirmed (never by a candidate). None: not known.
+std::optional<bool> confirmedHeavySnow(const SiteRegionValues& values);
 // The value the person confirmed for a key (what is used where the region data has none), with its words. Only while the
 // site is in the municipality it was confirmed for (lane region2: the address changed later does not carry it along).
 std::optional<double> confirmedRegionValue(const Document& document, const std::string& key, std::string* basis = nullptr);
