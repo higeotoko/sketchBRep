@@ -52,4 +52,4 @@
 - 系統図の雨水は auditfix1 の「雨水」の系統を残し、このレーンの注は消した（「この図の排水は汚水・雑排水」が、雨水も描く図と食い違うため）。
 - 軒裏の字は本線の言葉、引出線の先はこのレーンの軒の先端の高さ。
 - sitefix2 の設備図の字の置き方（`placeServiceWords`）も、器具の排水の記号そのものを指すようにした（例題 F の台所と洗面で、先が何も無い所にあった）。
-- 合わせた後のテスト：関係する 871 件のうち 869 件が通った。落ちた 2 件は、図面の文字の見本（golden。違いは本線の「隣地境界線」と注の書き方だけ。レーンでは作り直さない）と、`LawAudit.EveryMachineOfAKindMustMeetTheSpecification`（テストの書き方：中身 1 つの波かっこが MSVC で一覧にならない。このレーンの変更とは関係ない）。例題 6 軒の実施図と提出用で `leader_off_target` は 0。GUI 自動確認は `sbr_smallfix_gui_tests` が通った。
+- 合わせた後のテスト（`b3afbfaf` と合わせた時）：関係する 871 件のうち 869 件が通った。落ちた 2 件のうち図面の文字の見本（golden）は、本線の新しい見本（`1fb8d4ac`）を取り込んだ後に通った。残る 1 件は `LawAudit.EveryMachineOfAKindMustMeetTheSpecification`（テストの書き方：中身 1 つの波かっこが MSVC で一覧にならない。このレーンの変更とは関係ない）。例題 6 軒の実施図と提出用で `leader_off_target` は 0（exinput1 の新しい入力ではまだ描いていない）。GUI 自動確認は `sbr_smallfix_gui_tests` の 5 件が通った。

@@ -2107,7 +2107,9 @@
      "eave_joint": "watariago",
      "seat_depth": 30,
      "ridge_joint": "on_ridge",
-     "purlins": "none"
+     "purlins": "none",
+     "eave_hardware": "登り梁受け金物＋羽子板ボルト M12（架空の製品）",
+     "ridge_hardware": "羽子板ボルト M12 両側（架空の製品）"
     },
     "columns": [
      {
@@ -2134,6 +2136,7 @@
     ],
     "member_sections": {
      "column/2/4/2": "TIMBER-120x120",
+     "column/3/4/2": "TIMBER-120x120",
      "column/4/4/2": "TIMBER-120x120",
      "column/7/4/2": "TIMBER-120x120"
     }
@@ -2916,7 +2919,9 @@
      "eave_joint": "watariago",
      "seat_depth": 30,
      "ridge_joint": "on_ridge",
-     "purlins": "none"
+     "purlins": "none",
+     "eave_hardware": "登り梁受け金物＋羽子板ボルト M12（架空の製品）",
+     "ridge_hardware": "羽子板ボルト M12 両側（架空の製品）"
     },
     "columns": [
      {
@@ -2943,6 +2948,7 @@
     ],
     "member_sections": {
      "column/2/4/2": "TIMBER-120x120",
+     "column/3/4/2": "TIMBER-120x120",
      "column/4/4/2": "TIMBER-120x120",
      "column/7/4/2": "TIMBER-120x120"
     }
@@ -3712,7 +3718,9 @@
      "eave_joint": "watariago",
      "seat_depth": 30,
      "ridge_joint": "on_ridge",
-     "purlins": "none"
+     "purlins": "none",
+     "eave_hardware": "登り梁受け金物＋羽子板ボルト M12（架空の製品）",
+     "ridge_hardware": "羽子板ボルト M12 両側（架空の製品）"
     },
     "columns": [
      {
@@ -3739,6 +3747,7 @@
     ],
     "member_sections": {
      "column/2/4/2": "TIMBER-120x120",
+     "column/3/4/2": "TIMBER-120x120",
      "column/4/4/2": "TIMBER-120x120",
      "column/7/4/2": "TIMBER-120x120"
     }
@@ -4046,7 +4055,39 @@
       12500,
       -1500
      ],
-     "name": "R1"
+     "name": "雨水浸透桝1"
+    },
+    {
+     "kind": "rain_basin",
+     "at": [
+      -1500,
+      -1500
+     ],
+     "name": "雨水浸透桝2"
+    },
+    {
+     "kind": "downspout",
+     "at": [
+      -100,
+      7380
+     ],
+     "name": "1"
+    },
+    {
+     "kind": "downspout",
+     "at": [
+      -100,
+      -100
+     ],
+     "name": "2"
+    },
+    {
+     "kind": "downspout",
+     "at": [
+      11020,
+      -100
+     ],
+     "name": "3"
     }
    ],
    "routes": [
@@ -4085,8 +4126,8 @@
      "kind": "rain",
      "points": [
       [
-       11400,
-       -300
+       11020,
+       -100
       ],
       [
        12500,
@@ -4095,8 +4136,47 @@
      ],
      "pipe": "VUφ100",
      "slope": "1/100"
+    },
+    {
+     "kind": "rain",
+     "points": [
+      [
+       -100,
+       7380
+      ],
+      [
+       -700,
+       7380
+      ],
+      [
+       -700,
+       -1500
+      ],
+      [
+       -1500,
+       -1500
+      ]
+     ],
+     "pipe": "VUφ100",
+     "slope": "1/100"
+    },
+    {
+     "kind": "rain",
+     "points": [
+      [
+       -100,
+       -100
+      ],
+      [
+       -700,
+       -100
+      ]
+     ],
+     "pipe": "VUφ100",
+     "slope": "1/100"
     }
    ],
+   "rain_outlet": "敷地内浸透（雨水浸透桝 2 か所）（架空）",
    "sewers": [
     {
      "points": [
@@ -4248,6 +4328,11 @@
     "form_building_above": "2",
     "form_building_below": "0",
     "form_building_other": "0",
+    "designated_coverage": "60",
+    "designated_far": "150",
+    "form_client_kana": "カクウ ケンチクヌシ",
+    "form_client_address": "横浜市西区架空町2番3",
+    "use_district": "mid_high_1",
     "source": "架空の登記事項証明書・都市計画図（例題N）",
     "form_supervisor_name": "架空 監理者F",
     "form_supervisor_grade": "second",
@@ -4267,6 +4352,7 @@
     {
      "kind": "ventilation",
      "name": "第3種換気（架空）",
+     "count": 3,
      "value": "比消費電力 0.3 W/(m3/h)",
      "source": "架空（通し確認用の例題N）"
     },
@@ -4311,7 +4397,7 @@
     {
      "role": "floor_sheathing",
      "material": "構造用合板",
-     "grade": "特類 2級",
+     "grade": "特類 2級 t28",
      "source": "架空（通し確認用の例題N）"
     }
    ]
@@ -4525,7 +4611,7 @@
   "args": {
    "id": "$hood.id",
    "hood": "i",
-   "flow_m3h": 400,
+   "flow_m3h": 450,
    "flow_source": "架空のレンジフードの製品資料（静圧－風量。例題N）"
   }
  },
@@ -4622,7 +4708,32 @@
     0,
     1
    ],
-   "note": "100φ・防火覆い付 FL+2100"
+   "note": "24h 100φ 80 m³/h・防火覆い付 FL+2100"
+  }
+ },
+ {
+  "tool": "place_device",
+  "args": {
+   "kind": "exhaust_fan",
+   "position": [
+    1180,
+    150,
+    2700
+   ],
+   "airflow": [
+    0,
+    -1
+   ],
+   "note": "24h 100φ 120 m³/h・防火覆い付 FL+2100"
+  },
+  "save": "fan24"
+ },
+ {
+  "tool": "change_device",
+  "args": {
+   "id": "$fan24.id",
+   "flow_m3h": 120,
+   "flow_source": "架空の換気扇の製品資料（静圧－風量。例題N）"
   }
  },
  {
@@ -4814,7 +4925,7 @@
   "args": {
    "id": "$rMAS.id",
    "fan_unit": "2階 第3種換気（架空）",
-   "fan_m3h": 60,
+   "fan_m3h": 80,
    "method": "type3",
    "air_pressure": "f3star",
    "capacity": "obvious",
@@ -4826,7 +4937,7 @@
   "args": {
    "id": "$rKID.id",
    "fan_unit": "2階 第3種換気（架空）",
-   "fan_m3h": 60,
+   "fan_m3h": 80,
    "method": "type3",
    "air_pressure": "f3star",
    "capacity": "obvious",
@@ -4898,8 +5009,8 @@
       "name": "1階",
       "area_m2": 79.5,
       "weight_kn": 230,
-      "wind_x_m2": 30,
-      "wind_y_m2": 42,
+      "wind_x_m2": 42.44,
+      "wind_y_m2": 56.15,
       "walls_complete": true,
       "plan": {
        "x": [
@@ -4918,8 +5029,8 @@
       "name": "2階",
       "area_m2": 53.0,
       "weight_kn": 90,
-      "wind_x_m2": 14,
-      "wind_y_m2": 14,
+      "wind_x_m2": 18.44,
+      "wind_y_m2": 24.89,
       "walls_complete": true,
       "plan": {
        "x": [

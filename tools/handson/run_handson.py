@@ -75,12 +75,11 @@ class Mcp:
         """{'ok', 'result' (parsed JSON or text), 'text', 'images': [bytes]}"""
         msg = self.request("tools/call", {"name": tool, "arguments": args})
         res = msg.get("result", {})
-        text = "".join(c.get("text", "") for c in res.get("content", []) if c.get("type") == "text")
+        texts = [c.get("text", "") for c in res.get("content", []) if c.get("type") == "text"]
+        text = "\n".join(texts)
         images = [base64.b64decode(c["data"]) for c in res.get("content", []) if c.get("type") == "image"]
         try:
-            # Lane houses2: the answer is the first text; notes may stand after it as texts of their own ("this answer is
-            # 61 KB; ..."), and joined with them it was no JSON, so "$name.path" found nothing in a long answer.
-            parsed = json.loads(next((c.get("text", "") for c in res.get("content", []) if c.get("type") == "text"), ""))
+            parsed = json.loads(texts[0] if texts else "")  # the answer; a note beside it ("this answer is 28 KB") comes after
         except ValueError:
             parsed = text
         return {"ok": not res.get("isError", True) and "error" not in msg, "result": parsed, "text": text, "images": images}
