@@ -413,6 +413,6 @@ TEST(WindowSideUprights, OneUprightEachSideOfTheWindow) {
   // every lintel / sill end still bears; nothing new fails COM-02 on them
   const auto checked = construction::checkFrame(m.document(), json{{"rules", {"COM-02"}}}.dump());
   ASSERT_TRUE(checked);
-  for (const auto& row : json::parse(*checked).at("results"))
+  for (const auto& row : json(json::parse(*checked).at("results")))
     if (row.at("status") == "fail") ADD_FAILURE() << row.dump();
 }

@@ -484,7 +484,7 @@ TEST_F(Schedules, AnOpeningTypeIsChangedEverywhereAtOnce) {
   json r = ok("change_opening_type", {{"mark", sliding}, {"width", 1800}, {"product", "AL-1800"}});
   EXPECT_EQ(r["changed"], 2);
   EXPECT_EQ(modeler.history().undoCount(), steps + 1);
-  for (const auto& o : *modeler.openings(south)) {
+  for (const auto& o : std::vector(*modeler.openings(south))) {
     EXPECT_NEAR(o.width, 1800, 1e-6);
     EXPECT_NEAR(o.height, 1200, 1e-6);
     EXPECT_NEAR(o.sill, 900, 1e-6);
@@ -494,12 +494,12 @@ TEST_F(Schedules, AnOpeningTypeIsChangedEverywhereAtOnce) {
   for (const auto& row : sbr::doc::openingSchedule(modeler.document()).rows) products += row.product == "AL-1800";
   EXPECT_EQ(products, 2);
   ASSERT_TRUE(modeler.undo());
-  for (const auto& o : *modeler.openings(south)) EXPECT_NEAR(o.width, 1600, 1e-6);
+  for (const auto& o : std::vector(*modeler.openings(south))) EXPECT_NEAR(o.width, 1600, 1e-6);
   // Too wide for the wall with two of them: refused, nothing changed; an unknown mark too.
   EXPECT_FALSE(call("change_opening_type", {{"mark", sliding}, {"width", 4200}}).value("ok", true));
   EXPECT_FALSE(call("change_opening_type", {{"mark", "ZZ-9"}, {"width", 1000}}).value("ok", true));
   EXPECT_EQ(modeler.history().undoCount(), steps);
-  for (const auto& o : *modeler.openings(south)) EXPECT_NEAR(o.width, 1600, 1e-6);
+  for (const auto& o : std::vector(*modeler.openings(south))) EXPECT_NEAR(o.width, 1600, 1e-6);
   // A mark given by hand to three windows in two walls; one of them changed by hand; the others
   // made like it ('like').
   ok("set_opening_mark", {{"host", south}, {"mark", "AW-1"}});
@@ -1559,7 +1559,7 @@ TEST_F(Schedules, FittingTypesAreKindsAndSizesByName) {
   for (const auto& s : sbr::draw::fittingSolids(modeler.document()))
     if (s.host == east && s.part == "leaf") EXPECT_NEAR(sbr::geom::volume(s.shape), 840.0 * 2070 * 35, 1.0);
   // Not among the floor / roof types.
-  for (const auto& t : ok("list_types")["types"]) EXPECT_NE(t["name"], "AW-1");
+  for (const auto& t : json(ok("list_types")["types"])) EXPECT_NE(t["name"], "AW-1");
   // Refused: an unknown name, none as a type, a name that is a floor type.
   EXPECT_FALSE(call("set_opening_fittings", {{"host", north}, {"fitting", {{"type_name", "W-9"}}}}).value("ok", true));
   EXPECT_FALSE(call("define_fitting_type", {{"name", "X"}, {"fitting", {{"type", "none"}}}}).value("ok", true));

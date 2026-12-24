@@ -68,7 +68,7 @@ struct ThroughColumns : testing::Test {
     const auto result = construction::checkFrame(m.document(), R"({"rules":["COM-01"]})");
     EXPECT_TRUE(result) << result.error();
     int n = 0;
-    for (const auto& row : json::parse(*result).at("results")) {
+    for (const auto& row : json(json::parse(*result).at("results"))) {
       if (!row.at("targets").empty()) ++n;
       else n += row.at("measured").at("collisions").get<int>();
     }

@@ -70,6 +70,7 @@
 #include "sbr/LayoutStorey.h"  // lane layout1
 #include "sbr/WallTypes.h"  // lane layout1
 #include "sbr/FrameMemberNotes.h"  // lane gui2
+#include "sbr/InputGuard.h"  // lane robust1
 #include "sbr/KernelError.h"
 #include "sbr/draw/Drawing.h"
 #include "sbr/draw/SheetCheck.h"
@@ -3123,7 +3124,9 @@ const std::vector<CommandDef>& commands() {
            if (a.contains("count")) throw ApiError("give 'count' or 'spacing', not both");
            const double spacing = number(a, "spacing");
            if (!(spacing > 0)) throw ApiError("'spacing' must be positive");
-           count = static_cast<int>(std::floor(from.Distance(to) / spacing + 1e-9));
+           const double fit = std::floor(from.Distance(to) / spacing + 1e-9);
+           if (fit > 10000) throw ApiError("'spacing' would make more than 10000 copies");  // lane robust1: before it is an int
+           count = static_cast<int>(fit);
            if (count < 1) throw ApiError("not even one copy fits: 'spacing' is longer than from -> to");
            const gp_Vec unit = gp_Vec(from, to).Normalized();
            return idsResult(must(m.distribute(ids(a, "ids"), from, from.Translated(unit * spacing * count), count)));
@@ -4516,7 +4519,8 @@ const std::vector<CommandDef>& commands() {
          const doc::BayWindowSpec spec = must(doc::bayWindowSpecFromJson(args.dump()));
          const std::string id = must(doc::makeBayWindow(m, spec));
          json made{{"id", id}};
-         for (const json& b : json::parse(doc::bayWindowsJson(m.document())).at("bay_windows"))
+         const json all = json::parse(doc::bayWindowsJson(m.document()));  // kept: a loop over a part of what is gone reads freed memory
+         for (const json& b : all.at("bay_windows"))
            if (b.value("id", std::string()) == id) made["bay_window"] = b;
          return made;
        }},
@@ -4536,7 +4540,8 @@ const std::vector<CommandDef>& commands() {
          const doc::BayWindowSpec spec = must(doc::bayWindowSpecFromJson(args.dump(), info->spec));
          const std::string id = must(doc::changeBayWindow(m, text(a, "id"), spec));
          json made{{"id", id}};
-         for (const json& b : json::parse(doc::bayWindowsJson(m.document())).at("bay_windows"))
+         const json all = json::parse(doc::bayWindowsJson(m.document()));  // kept: a loop over a part of what is gone reads freed memory
+         for (const json& b : all.at("bay_windows"))
            if (b.value("id", std::string()) == id) made["bay_window"] = b;
          return made;
        }},
@@ -9320,8 +9325,11 @@ const std::vector<CommandDef>& commands() {
       {"open", "Open a project (.sbr), replacing the current model.",
        SCHEMA({"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}),
        [](doc::Modeler& m, const json& a) {
-         must(m.load(text(a, "path")));
-         return json{{"objects", m.document().objects().size()}};
+         std::vector<std::string> warnings;
+         must(m.load(text(a, "path"), &warnings, false));
+         json out{{"objects", m.document().objects().size()}};
+         if (!warnings.empty()) out["warnings"] = warnings;  // lane robust1: what the file had and could not be read
+         return out;
        }},
       {"export_3dm", "Export visible objects (or 'ids') to a Rhino .3dm file: exact NURBS, names, colours, tags as layers.",
        SCHEMA({"type": "object", "properties": {"path": {"type": "string"},
@@ -10975,15 +10983,37 @@ void sayOwnNames(json& j) {
   }
 }
 
+// Lane robust1: a number no building has, as its key says it; none when all are usable. Such a number (1e300) is
+// infinite once squared, and then neither the kernel nor the saved file can say it.
+std::string numberOutOfRange(const json& v, const std::string& key) {
+  if (v.is_number()) return std::abs(v.get<double>()) <= kMostArgument ? std::string() : key;
+  if (v.is_structured())
+    for (const auto& [k, one] : v.items())
+      if (std::string found = numberOutOfRange(one, v.is_object() ? k : key); !found.empty()) return found;
+  return {};
+}
+
+// The answer as text: a broken byte in it (a path, another program's name) must not take the program down.
+std::string answerText(const json& answer) { return answer.dump(-1, ' ', false, json::error_handler_t::replace); }
+
+std::string commandName(const json& request) {
+  if (!request.is_object() || !request.contains("command") || !request["command"].is_string()) return {};
+  return request["command"].get<std::string>();
+}
+
 }  // namespace
 
 std::string CommandApi::execute(const std::string& requestJson) {
+  if (!jsonNestingWithin(requestJson, kMostCommandNesting)) return R"({"ok":false,"error":"invalid JSON: nested too deep"})";
   json request;
   try {
     request = json::parse(requestJson);
   } catch (const json::exception& e) {
-    return json{{"ok", false}, {"error", std::string("invalid JSON: ") + e.what()}}.dump();
+    return json{{"ok", false}, {"error", std::string("invalid JSON: ") + e.what()}}.dump(-1, ' ', false, json::error_handler_t::replace);
   }
+  if (request.is_object() && request.contains("args"))
+    if (const std::string key = numberOutOfRange(request["args"], "args"); !key.empty())
+      return answerText({{"ok", false}, {"error", "'" + key + "': a number out of range (at most 2147483647)"}});
   const bool inGroup = modeler_.history().inGroup();
   const std::size_t editedWalls = modeler_.editedWallsSerial(), recutRoofs = modeler_.recutRoofsSerial();
   json result = run(Context{modeler_, options_, extensions_, *this}, request, 0);
@@ -11003,8 +11033,8 @@ std::string CommandApi::execute(const std::string& requestJson) {
     modeler_.history().abortGroup();
     if (result.value("ok", false)) result = json{{"ok", false}, {"error", "internal error: an edit was left open (reverted)"}};
   }
-  if (request.is_object() && request.value("command", std::string()) != "describe") sayOwnNames(result);
-  return result.dump();
+  if (commandName(request) != "describe") sayOwnNames(result);
+  return answerText(result);
 }
 
 const char* CommandApi::toString(Effect effect) {
@@ -11018,6 +11048,7 @@ const char* CommandApi::toString(Effect effect) {
 }
 
 CommandApi::Effect CommandApi::effectOf(const std::string& requestJson) const {
+  if (!jsonNestingWithin(requestJson, kMostCommandNesting)) return Effect::ModelWrite;
   const json request = json::parse(requestJson, nullptr, false);
   if (!request.is_object() || !request.contains("command") || !request["command"].is_string()) {
     return Effect::ModelWrite;
@@ -11031,14 +11062,14 @@ CommandApi::Effect CommandApi::effectOf(const std::string& requestJson) const {
   }
   if (name == "set_foundation_piles" || name == "layout_storey" || name == "apply_structure_fixes") {  // docs/lanes/pile1.md, lane layout1: a preview only reads
     const json a = request.value("args", json::object());
-    return a.is_object() && a.value("preview", false) == true ? Effect::Read : Effect::ModelWrite;
+    return a.is_object() && a.contains("preview") && a["preview"] == true ? Effect::Read : Effect::ModelWrite;
   }
   if (name == "batch") {
     const json args = request.value("args", json::object());
     if (!args.is_object() || !args.contains("commands") || !args["commands"].is_array()) return Effect::ModelWrite;
     Effect most = Effect::Read;
     for (const json& step : args["commands"]) {
-      if (step.is_object() && step.value("command", std::string()) == "batch") return Effect::ModelWrite;
+      if (step.is_object() && commandName(step) == "batch") return Effect::ModelWrite;
       most = std::max(most, effectOf(step.dump()));
     }
     return most;
