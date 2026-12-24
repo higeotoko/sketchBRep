@@ -399,6 +399,7 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
   struct Body {
     double u0, u1, z0, z1, d0, d1;
     std::string words, size;
+    bool built = false;  // a 造作 (lane furniture1)
   };
   std::vector<Body> bodies;
   const auto inRoom = [&](double x, double y) {
@@ -488,7 +489,8 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
     if (!seen(b)) continue;
     out.furnishings = true;
     const bool faced = gp_Vec(f.front()).Dot(way) < -0.7;
-    if (faced) b.size = "W" + mm(f.spec.width) + (f.spec.kind == "closet" ? "" : " 床から" + mm(furnishingTop(f.spec)));
+    if (faced) b.size = "W" + mm(f.spec.width) + (f.spec.kind == "closet" ? "" : f.spec.mount > 0 ? " 上端 " + mm(furnishingTop(f.spec)) : " H" + mm(furnishingTop(f.spec)));
+    b.built = true;
     if (faced && f.needsBacking() && onWall((b.u0 + b.u1) / 2, along(f.at(0, 0, 0)))) {
       const FurnishingSpec& s = f.spec;
       if (s.kind == "closet") {
@@ -701,7 +703,12 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
     const Rect self{b.u0, b.z0, b.u1, b.z1}, wide{std::max(look.u0, b.u0 - w), std::max(floor, b.z0 - 2 * h), std::min(look.u1, b.u1 + w), std::min(top, b.z1 + 3 * h)};
     const gp_Pnt2d want((b.u0 + b.u1) / 2, (b.z0 + b.z1) / 2 + (b.size.empty() ? 0.0 : h * 0.7));
     auto at = board.place(w, h, self, want);
-    if (!at) at = board.place(w, h, wide, want);
+    if (!at) {
+      const std::size_t kept = board.shunned.size();
+      if (b.built) board.shunned.push_back({b.u0, b.z0 - 1.8 * sp, b.u1, b.z1 + 1.8 * sp});  // a pipe, a board on its edge: beside it
+      at = board.place(w, h, wide, want);
+      board.shunned.resize(kept);
+    }
     if (!at) {
       out.unplaced.push_back(b.words);
       continue;

@@ -608,7 +608,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   std::unique_ptr<RoomTool> roomTool_;
   std::unique_ptr<DeviceTool> deviceTool_;  // docs/367
   std::unique_ptr<FixtureTool> fixtureTool_;  // docs/lanes/fixtures.md
-  std::unique_ptr<FurnishingTool> furnishingTool_;  // docs/lanes/furniture1.md
+  std::unique_ptr<class FurnishingTool> furnishingTool_;  // docs/lanes/furniture1.md
   std::unique_ptr<class FenceTool> fenceTool_;  // lane smallfix6 (FenceTool.h)
   std::unique_ptr<class PipeRunTool> pipeRunTool_;  // lane mep1 段 2 (PipeRunTool.h)
   std::unique_ptr<class PileTool> pileTool_;  // lane pile3 (PileTool.h)

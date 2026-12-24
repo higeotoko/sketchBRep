@@ -554,7 +554,12 @@ Result<ObjectId> placeFurnishing(Modeler& modeler, const FurnishingInput& input,
     place = fit.place;
     if (said) *said = fit.said;
   }
-  if (spec.mark.empty()) spec.mark = freeMark(modeler.document());
+  if (spec.mark.empty()) {  // the same thing again has the same mark
+    if (const auto checked = checkedFurnishing(spec); checked)
+      for (const FurnishingInfo& f : furnishingsIn(modeler.document(), true))
+        if (sameKey(f.spec) == sameKey(*checked)) spec.mark = f.spec.mark;
+    if (spec.mark.empty()) spec.mark = freeMark(modeler.document());
+  }
   Object o;
   o.name = modeler.freshName(!spec.name.empty() ? spec.name : kind->label);
   o.transform = place;

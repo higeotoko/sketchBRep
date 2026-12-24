@@ -85,6 +85,47 @@ std::string joined(const std::vector<std::string>& of, const char* by = "・") {
   return w;
 }
 
+// The hidden lines that lie on lines seen, taken out (the back's edges behind the front's: all level or upright here).
+void offTheSeen(std::vector<Item>& items) {
+  std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> seen;
+  const auto runs = [](const Item& i, const auto& use) {
+    if (i.kind != Item::Kind::Line && i.kind != Item::Kind::Polyline) return;
+    for (std::size_t k = 1; k < i.points.size(); ++k) use(i.points[k - 1], i.points[k]);
+    if (i.closed && i.points.size() > 2) use(i.points.back(), i.points.front());
+  };
+  std::vector<Item> kept, hidden;
+  for (Item& i : items) {
+    if (i.pen != Pen::Hidden) runs(i, [&](const gp_Pnt2d& a, const gp_Pnt2d& b) { seen.push_back({a, b}); });
+    (i.pen == Pen::Hidden ? hidden : kept).push_back(std::move(i));
+  }
+  for (const Item& i : hidden)
+    runs(i, [&](const gp_Pnt2d& a, const gp_Pnt2d& b) {
+      const double length = a.Distance(b);
+      if (length < 1.0) return;
+      const gp_Vec2d way = gp_Vec2d(a, b) / length;
+      std::vector<std::pair<double, double>> covered;
+      for (const auto& [p, q] : seen) {
+        if (std::abs(way.Crossed(gp_Vec2d(a, p))) > 0.5 || std::abs(way.Crossed(gp_Vec2d(a, q))) > 0.5) continue;
+        const double s = way.Dot(gp_Vec2d(a, p)), t = way.Dot(gp_Vec2d(a, q));
+        covered.push_back({std::min(s, t), std::max(s, t)});
+      }
+      std::sort(covered.begin(), covered.end());
+      covered.push_back({length, length});
+      double from = 0;
+      for (const auto& [s, t] : covered) {
+        if (std::min(s, length) - from > 1.0) {
+          Item left = i;
+          left.kind = Item::Kind::Line;
+          left.closed = false;
+          left.points = {a.Translated(way * from), a.Translated(way * std::min(s, length))};
+          kept.push_back(std::move(left));
+        }
+        from = std::max(from, t);
+      }
+    });
+  items = std::move(kept);
+}
+
 struct Block {
   std::string mark;
   draw::View view;  // from 0, 0 (lower left)
@@ -116,6 +157,7 @@ Result<Block> blockOf(const Group& g, double sp) {
     auto made = draw::makeView(alone, spec);
     if (!made) return Status::failure(made.error());
     draw::View v = std::move(*made);
+    if (spec.hidden) offTheSeen(v.items);
     const auto shift = [&](gp_Pnt2d& p) { p.SetCoord(p.X() + dx, p.Y() + dy); };
     for (Item& i : v.items) {
       if (i.kind == Item::Kind::Text) continue;

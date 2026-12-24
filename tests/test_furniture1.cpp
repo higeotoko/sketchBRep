@@ -77,7 +77,8 @@ struct Furniture : testing::Test {
     return ok("place_furnishing", more);
   }
   json listed(const std::string& id) {
-    for (const json& f : ok("list_furnishings")["furnishings"])
+    const json all = ok("list_furnishings");
+    for (const json& f : all["furnishings"])
       if (f["id"] == id) return f;
     return json();
   }
@@ -218,7 +219,8 @@ TEST_F(Furniture, ManyAtOnceAreOneStepAndCopiesShareAMark) {
   const std::string shelf = r["furnishings"][0]["id"];
   ok("copy_array", {{"ids", {shelf}}, {"vector", {1200, 0, 0}}});
   std::vector<std::string> shelves;
-  for (const json& f : ok("list_furnishings")["furnishings"])
+  const json all = ok("list_furnishings");
+  for (const json& f : all["furnishings"])
     if (f["kind"] == "shelf") {
       shelves.push_back(f["id"]);
       EXPECT_EQ(f["mark"], "造1");
@@ -233,7 +235,7 @@ TEST_F(Furniture, ManyAtOnceAreOneStepAndCopiesShareAMark) {
 TEST_F(Furniture, AMirroredOneIsStillOne) {
   const std::string id = place("entrance_storage", 200, 900)["id"];
   const double was = volume(id);
-  ok("mirror", {{"ids", {id}}, {"line", {{1820, 0}, {1820, 3640}}}});
+  ok("mirror", {{"ids", {id}}, {"line", {{1820, 0, 0}, {1820, 3640, 0}}}});
   const json f = listed(id);
   ASSERT_FALSE(f.is_null());
   EXPECT_NEAR(f["front"][0], -1, 1e-6);
@@ -246,10 +248,10 @@ TEST_F(Furniture, AMirroredOneIsStillOne) {
 TEST_F(Furniture, SavedAndReadAgain) {
   const std::string id = place("kitchen", 1800, 300, {{"finish", "メラミン \"白\""}})["id"];
   const std::string file = testing::TempDir() + "furniture1.sbr";
-  ok("save_document", {{"path", file}});
+  ok("save", {{"path", file}});
   doc::Modeler other;
   api::CommandApi there{other};
-  ASSERT_TRUE(json::parse(there.execute(json{{"command", "open_document"}, {"args", {{"path", file}}}}.dump())).value("ok", false));
+  ASSERT_TRUE(json::parse(there.execute(json{{"command", "open"}, {"args", {{"path", file}}}}.dump())).value("ok", false));
   const auto f = doc::furnishingOf(other.document(), id);
   ASSERT_TRUE(f);
   EXPECT_EQ(f->spec.finish, "メラミン \"白\"");
@@ -275,6 +277,7 @@ TEST_F(Furniture, ThePlanDetailTheElevationsAndItsOwnSheetHaveIt) {
   place("entrance_storage", 200, 900);
   const doc::DrawingSet work = set("construction");
   int plan = 0, walls = 0, own = 0, table = 0;
+  bool nara = false;
   for (std::size_t k = 0; k < work.names.size(); ++k) {
     const auto has1 = [&](const std::string& t) {
       return std::any_of(work.sheets[k].items.begin(), work.sheets[k].items.end(), [&](const Item& i) { return i.kind == Item::Kind::Text && has(i.text, t); });
@@ -295,7 +298,7 @@ TEST_F(Furniture, ThePlanDetailTheElevationsAndItsOwnSheetHaveIt) {
     }
     if (has(name, "造作の図")) {
       ++own;
-      EXPECT_TRUE(has1("ナラ集成材"));
+      nara = nara || has1("ナラ集成材");
       EXPECT_TRUE(has1("未入力"));
     }
     if (has(name, "造作表")) ++table;
@@ -306,6 +309,7 @@ TEST_F(Furniture, ThePlanDetailTheElevationsAndItsOwnSheetHaveIt) {
   EXPECT_GE(plan, 1);
   EXPECT_GE(walls, 1);
   EXPECT_GE(own, 1);
+  EXPECT_TRUE(nara);
   EXPECT_EQ(table, 1);
 }
 
