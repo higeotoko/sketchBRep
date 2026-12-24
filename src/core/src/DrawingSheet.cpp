@@ -3977,16 +3977,56 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   double besideW = 0.0;
   // Lane drawmarks (§12): a key plan's width (and the north mark's beside it) kept clear at the right of the drawing area.
   double keyPlanW = 0.0;
+  // Lane workdraw1: a section's key plan is put in the corner beside the roof when that is free (no width kept for it).
+  Box sectionKey;
   if (frame && !spec.compactDiagram && !view.keyPlan.empty()) {
     Box kp;
     for (const Item& i : view.keyPlan) extentOf(i, 1.0, kp);
-    if (!kp.empty()) keyPlanW = kp.x1 - kp.x0 + 30.0;
+    if (view.spec.kind == ViewKind::Section) sectionKey = kp;
+    else if (!kp.empty()) keyPlanW = kp.x1 - kp.x0 + 30.0;
   }
   auto areaOf = [&](const Paper& p, double& x0, double& y0, double& x1, double& y1) {
     x0 = frame ? kLeftMargin : kMargin;
     x1 = p.w - kMargin - (besideW > 0 ? besideW + 6 : 0.0) - keyPlanW;
     y0 = frame ? kMargin + kTitleH + 4 : kMargin;
     y1 = p.h - kMargin - (besideW > 0 ? 0.0 : calculationLines.size() * 4.0);
+  };
+  // Lane workdraw1: how far the drawing is moved on the paper so the section's key plan's corner is free: centred, else to the
+  // left, down; nullopt: no place.
+  const auto besideKeyPlan = [&](const Paper& p) -> std::optional<gp_Vec2d> {
+    double x0, y0, x1, y1;
+    areaOf(p, x0, y0, x1, y1);
+    const Box key{(x1 - 2 + sectionKey.x0 - 3) * s, (y1 - 2 + sectionKey.y0 - 3) * s, (x1 + 2) * s, (y1 + 2) * s};
+    const double cx = (x0 + x1) / 2 * s - (all.x0 + all.x1) / 2, cy = (y0 + y1) / 2 * s - (all.y0 - captionGap + all.y1) / 2;
+    const double left = std::min(cx, (x0 + kPad) * s - all.x0), down = std::min(cy, (y0 + kPad) * s - (all.y0 - captionGap));
+    for (const double fx : {0.0, 0.5, 1.0})
+      for (const double fy : {0.0, 0.5, 1.0}) {
+        const gp_Vec2d move(cx + (left - cx) * fx, cy + (down - cy) * fy);
+        const Box at{key.x0 - move.X(), key.y0 - move.Y(), key.x1 - move.X(), key.y1 - move.Y()};
+        const auto crosses = [&](const gp_Pnt2d& a, const gp_Pnt2d& b) {  // the segment, any part of it in the corner
+          double t0 = 0.0, t1 = 1.0;
+          for (const auto& [from, step, lo, hi] : {std::make_tuple(a.X(), b.X() - a.X(), at.x0, at.x1), std::make_tuple(a.Y(), b.Y() - a.Y(), at.y0, at.y1)}) {
+            if (std::abs(step) < 1e-9) {
+              if (from < lo || from > hi) return false;
+              continue;
+            }
+            t0 = std::max(t0, std::min((lo - from) / step, (hi - from) / step)), t1 = std::min(t1, std::max((lo - from) / step, (hi - from) / step));
+          }
+          return t0 <= t1;
+        };
+        const bool taken = std::any_of(items.begin(), items.end(), [&](const Item& i) {
+          if (i.kind == Item::Kind::Line || i.kind == Item::Kind::Polyline || i.kind == Item::Kind::Fill) {
+            for (std::size_t k = 0; k + 1 < i.points.size(); ++k)
+              if (crosses(i.points[k], i.points[k + 1])) return true;
+            return i.closed && i.points.size() > 2 && crosses(i.points.back(), i.points.front());
+          }
+          Box b;
+          extentOf(i, s, b);
+          return !b.empty() && b.x0 < at.x1 && b.x1 > at.x0 && b.y0 < at.y1 && b.y1 > at.y0;
+        });
+        if (!taken) return move;
+      }
+    return std::nullopt;
   };
   const Paper* paper = nullptr;
   Sheet sheet;
@@ -4026,6 +4066,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
         besideW = saved;
       }
     }
+    if (fits && !sectionKey.empty()) fits = besideKeyPlan(p).has_value();  // lane workdraw1
     if (spec.paper != "auto" || fits) {
       paper = &p;
       if (!fits) {
@@ -4069,6 +4110,8 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
                             std::max(cx - dx, (ax1 - kPad) * s - captionW / 2 - dx));
     }
   }
+  if (!sectionKey.empty())  // lane workdraw1
+    if (const auto move = besideKeyPlan(*paper)) dx = move->X(), dy = move->Y();
   for (Item& i : items) translate(i, dx, dy);
   (void)width;
   items.push_back(text(Pen::Text, gp_Pnt2d(captionX + dx, all.y0 + dy - captionGap / 2), caption, 5.0, 1, 1));
@@ -4090,10 +4133,13 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   if (!spec.compactDiagram && spec.north && !view.notToScale && (view.spec.kind == ViewKind::Plan || view.spec.kind == ViewKind::SitePlan)) {
     appendNorthMark(items, P(ax1 + keyPlanW - 15, ay1 - 16), s, view.trueNorth);
   }
-  // Lane drawmarks (§12): the key plan, its top right corner left of the north mark, below the notes.
-  if (keyPlanW > 0)
+  // Lane drawmarks (§12): the key plan, its top right corner left of the north mark, below the notes. Lane workdraw1: a
+  // section's (no north mark) in the corner itself.
+  if (keyPlanW > 0 || !sectionKey.empty())
     for (Item i : view.keyPlan) {
-      const auto place = [&](gp_Pnt2d& q) { q = P(ax1 + keyPlanW - 28 + q.X(), ay1 - 6 + q.Y()); };
+      const auto place = [&](gp_Pnt2d& q) {
+        q = sectionKey.empty() ? P(ax1 + keyPlanW - 28 + q.X(), ay1 - 6 + q.Y()) : P(ax1 - 2 + q.X(), ay1 - 2 + q.Y());
+      };
       for (gp_Pnt2d& q : i.points) place(q);
       place(i.centre);
       items.push_back(std::move(i));

@@ -223,6 +223,9 @@ struct ViewSpec {
   // Lane light1 (docs/lanes/light1.md): the storey's 電灯・コンセント図 of the construction set (Lighting.h): the lights,
   // switches, outlets and air conditioners over the plan drawn light, instead of the other devices.
   bool electrical = false;
+  // Lane workdraw1 (docs/lanes/workdraw1.md): a section of the building alone (the 断面詳細図): the site's boundaries, roads,
+  // fences and cliff stay on the 配置図, so the building is drawn as large as the paper lets it.
+  bool withoutSite = false;
 };
 
 // Lane roofframe (D-21): how many 垂木 of each run a 小屋伏図 draws (the rest are told in a note).
