@@ -7422,14 +7422,16 @@ const std::vector<CommandDef>& commands() {
        "preview defaults true (a scratch copy: status ok|refused, braces, columns_added, the wall entry, effect "
        "{wall_quantity_before/after (the storey and direction's row and the wall's own), hardware (the end columns' "
        "joints), fails_fixed}); apply with preview:false and expected_revision from preview. on_modified as "
-       "generate_frame. Read back with bearing_walls; remove_bearing_wall takes it out.",
+       "generate_frame. 'complete_when_enough' true (default false): on apply, when the storey's walls are now enough (wall "
+       "quantity and quarter balance, both directions) its walls_complete is set in the same undo step (walls_complete.marked). "
+       "Read back with bearing_walls; remove_bearing_wall takes it out.",
        SCHEMA({"type": "object", "properties": {
                    "wall": {"type": "string"}, "from": {}, "to": {}, "columns": {"type": "array", "items": {"type": "string"}},
                    "storey": {"type": "integer"}, "kind": {"type": "string"}, "kind2": {"type": "string"},
                    "brace_section": {"type": "string"}, "pattern": {"type": "string", "enum": ["single", "cross"]},
                    "verified": {"type": "boolean"}, "id": {"type": "string"}, "height_mm": {"type": "number"},
                    "frame": {"type": "string"}, "preview": {"type": "boolean"}, "expected_revision": {"type": "integer"},
-                   "on_modified": {"type": "string", "enum": ["ask", "preserve"]},
+                   "on_modified": {"type": "string", "enum": ["ask", "preserve"]}, "complete_when_enough": {"type": "boolean"},
                    "panel": {"type": "object", "properties": {
                        "material": {"type": "string"}, "thickness_mm": {"type": "number"}, "grade": {"type": "string"},
                        "exterior": {"type": "boolean"}, "nail": {"type": "string"}, "edge_spacing_mm": {"type": "number"},
@@ -7482,8 +7484,10 @@ const std::vector<CommandDef>& commands() {
        "Lane fix2 (docs/lanes/fix2.md): several bearing walls at once ('walls': [add_bearing_wall args...]), each planned on "
        "the model as it is, the frame made again ONCE for all and checked once (end columns, every new fail of "
        "check_structure: refused whole with the reasons). preview defaults true (on a copy: the wall quantity rows after, "
-       "the end columns' joints, the fails fixed); apply with preview:false and expected_revision, one undo step.",
+       "the end columns' joints, the fails fixed); apply with preview:false and expected_revision, one undo step. "
+       "'complete_when_enough' as add_bearing_wall's, for all of them.",
        SCHEMA({"type": "object", "properties": {"walls": {"type": "array", "items": {"type": "object"}}, "frame": {"type": "string"},
+                   "complete_when_enough": {"type": "boolean"},
                    "preview": {"type": "boolean"}, "expected_revision": {"type": "integer"}, "on_modified": {"type": "string", "enum": ["ask", "preserve"]}},
                "required": ["walls"]}),
        [](doc::Modeler& m, const json& a) {
@@ -12136,7 +12140,8 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
       {"ui_set",
        "docs/242: set a widget as a person would: 'widget' (ref from ui_list), 'value' "
        "(text, number, true / false, a list's item text or data, a tab's name). A table cell: 'row' and 'column' "
-       "(0-based) with the cell's text or the value of the list / number / check box in it. 'window' as in ui_list.",
+       "(0-based) with the cell's text or the value of the list / number / check box in it. A list's row with a mark: 'row' "
+       "and true / false. 'window' as in ui_list.",
        R"({"type": "object", "properties": {"window": {"type": "string"}, "widget": {"type": "string"},
            "value": {}, "row": {"type": "integer"}, "column": {"type": "integer"}}, "required": ["widget", "value"]})",
        nullptr, Effect::ViewWrite},

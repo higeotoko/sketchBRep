@@ -25,6 +25,8 @@
 #include <QWidget>
 #include <QLabel>
 #include <gp_Ax3.hxx>
+#include <gp_Pnt2d.hxx>
+#include <gp_Vec2d.hxx>
 #include <Quantity_Color.hxx>
 
 #include <AIS_InteractiveContext.hxx>
@@ -40,6 +42,7 @@
 #include <V3d_Viewer.hxx>
 
 #include "sbr/display/DisplayMesh.h"
+#include "sbr/doc/Fixtures.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/snap/Inference.h"
 
@@ -155,6 +158,10 @@ class Viewport : public QWidget {
   // Direction the camera looks in.
   gp_Dir viewDirection() const;
   std::optional<doc::ObjectId> pickObject(const QPoint& pos);
+  // Lane uxwalk1: in a plan, the fixture whose shape lies under the cursor; and whether an object is of a timber frame.
+  std::optional<doc::ObjectId> fixtureAt(const QPoint& pos) const;
+  bool inFrame(const doc::ObjectId& id) const;
+  bool frameUnderFloor(const doc::ObjectId& id) const;  // of a frame, and wholly under the plan's floor (joists, sills)
   // Face or edge under the cursor (PickMode::Elements).
   std::optional<ElementRef> pickElement(const QPoint& pos, bool throughFaces = false);  // throughFaces: a frame's edge behind a face too
   // Face or edge under the cursor whatever the tool's pick mode (the
@@ -374,6 +381,9 @@ class Viewport : public QWidget {
   std::optional<gp_Pnt> lastWheelAnchor() const;
   QString lastWheelAnchorSource() const { return QString::fromLatin1(wheel_.source); }
   void fitObjects(const std::vector<doc::ObjectId>& ids);
+  // Lane trialwalk1: a flat outline made by numbers with one corner in the view at most looks as if nothing had been made:
+  // shows everything then; true when it did.
+  bool fitWhenOutOfView(const doc::ObjectId& id);
   // Lane smalltools: the view fitted to a box (the interference check goes to an overlap).
   void fitBox(const Bnd_Box& box);
   void storeCamera(doc::CameraState& state) const;
@@ -719,6 +729,15 @@ class Viewport : public QWidget {
   std::optional<StoreyShown> storey_;
   bool outsideStorey(const doc::Object& o, const std::optional<StoreyShown>& storey) const;
   double planFloorDepth_ = 400.0;
+  // Lane uxwalk1: what stands on the plan's storey, and a fixture there as its shape lies.
+  struct PlanFixture {
+    const doc::FixtureProduct* product;
+    gp_Pnt2d at;
+    gp_Vec2d front;
+  };
+  bool onPlanStorey(double z) const;
+  std::optional<PlanFixture> fixtureInPlan(const doc::Object& o) const;
+  static gp_Vec2d planWay(const doc::Object& o, const char* key, const gp_Vec2d& otherwise, const gp_Trsf& world);
   bool belowPlanFloor(const doc::Object& o) const;
   void resyncForPlanFloor(std::optional<double> before, double depthBefore);
   Handle(AIS_Shape) snapMarker_;

@@ -31,6 +31,8 @@ std::vector<InputPlace> inputPlacesOf(const QString& missing);
 // The words for a person: what a report says to an AI (「（AI は set_wind_load）」) and the path to the window one is in
 // already are left out.
 QString wordsForPerson(const QString& text);
+// Lane uxwalk1: only what is said to an AI left out (the paths to other windows stay): for the panels and the status bar.
+QString withoutAiWords(const QString& text);
 
 // `head`, then a line for each of `missing` with its places as links. For a QLabel: rich text, all of `missing` escaped.
 QString missingAsLinks(const QString& head, const QStringList& missing, const QStringList& after = {});

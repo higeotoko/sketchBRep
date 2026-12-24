@@ -19,21 +19,52 @@
 #include "BearingWallKindRows.h"  // lane gui2
 #include "MainWindow.h"
 #include "Messages.h"
+#include "InputLinks.h"
 #include "sbr/BearingWall.h"
 
 namespace sbr::app {
 using json = nlohmann::json;
 
+// Lane trialguide1: what became of 「壁入力完了」 with the walls just put in (complete_when_enough).
+static QString completedText(const json& result) {
+  const json done = result.value("walls_complete", json::object());
+  const auto names = [&done](const char* key) {
+    QStringList out;
+    const json list = done.is_object() ? done.value(key, json::array()) : json::array();
+    for (const auto& n : list) out << QString::fromStdString(n.get<std::string>());
+    return out.join(QStringLiteral("・"));
+  };
+  QString text;
+  if (const QString marked = names("marked"); !marked.isEmpty())
+    text += MainWindow::tr("%1は足りました（「壁入力完了」に印を付けました）。").arg(marked);
+  if (const QString balance = names("balance"); !balance.isEmpty())
+    text += MainWindow::tr("%1は長さは足りましたが、配置のつり合い（四分割法）がまだです。").arg(balance);
+  // Lane trialwalk1: a quantity that cannot be worked out says what is lacking, and where it is put in.
+  const json unknown = done.is_object() ? done.value("not_evaluated", json::array()) : json::array();
+  for (const auto& f : unknown) {
+    QStringList why;
+    const json reasons = f.value("reasons", json::array());
+    for (const auto& r : reasons) why << withoutAiWords(QString::fromStdString(r.get<std::string>()));
+    const auto more = why.size() - 2;
+    if (more > 0) why = why.mid(0, 2);
+    text += MainWindow::tr("%1の壁量はまだ計算できません：%2%3（ツール › 木造 › 木造の壁量 で入れます）。")
+                .arg(QString::fromStdString(f.value("name", std::string())), why.join(QStringLiteral("、")),
+                     more > 0 ? MainWindow::tr(" ほか %1 件").arg(more) : QString());
+  }
+  return text;
+}
+
 bool MainWindow::putBearingWall(const std::string& argsJson) {
   json args = json::parse(argsJson);
+  args["complete_when_enough"] = true;
   args["preview"] = true;
   const json preview = json::parse(aiBridge_->executeForPerson(json{{"command", "add_bearing_wall"}, {"args", args}}.dump()));
   const auto refused = [this](const json& list, const QString& fallback) {
     QStringList lines;
     for (const auto& r : list)
       lines << tr("・%1\n　直し方：%2")
-                   .arg(QString::fromStdString(r.value("reason", std::string())))
-                   .arg(QString::fromStdString(r.value("fix", std::string())));
+                   .arg(withoutAiWords(QString::fromStdString(r.value("reason", std::string()))))
+                   .arg(withoutAiWords(QString::fromStdString(r.value("fix", std::string()))));
     const QString text = tr("耐力壁を入れられません（何も変えていません）\n%1").arg(lines.isEmpty() ? fallback : lines.join(QStringLiteral("\n")));
     reportError(text);
     // Lane gui3 (hands-on report 2026-12-17): the status bar's notice goes in seconds and named only the AI's command.
@@ -97,7 +128,7 @@ bool MainWindow::putBearingWall(const std::string& argsJson) {
                 .arg(after.at("existing_m").get<double>(), 0, 'f', 2)
                 .arg(after.at("required_m").get<double>(), 0, 'f', 2);
   if (!r.value("wall", json::object()).value("verified", false)) text += tr("（仕様を確かめるまで壁量に数えません）");
-  setStatus(text + tr("。Ctrl+Z で戻せます"));
+  setStatus(text + tr("。") + completedText(r) + tr("Ctrl+Z で戻せます"));
   refreshPanels();
   return true;
 }
@@ -105,7 +136,7 @@ bool MainWindow::putBearingWall(const std::string& argsJson) {
 // Lane guidefix1 (不具合 11): several bearing walls at once: add_bearing_walls previewed, then applied as one undo step. A
 // refusal (which place, why, how to put it right) stays on the screen; nothing is changed then.
 bool MainWindow::putBearingWalls(const std::string& listJson) {
-  json args = {{"walls", json::parse(listJson)}, {"preview", true}};
+  json args = {{"walls", json::parse(listJson)}, {"preview", true}, {"complete_when_enough", true}};
   const auto refused = [this](const QString& why, bool wallInputs = false) {
     const QString text = tr("耐力壁をまとめて入れられません（何も変えていません）\n%1").arg(why);
     reportError(text);
@@ -129,7 +160,7 @@ bool MainWindow::putBearingWalls(const std::string& listJson) {
     bool wallInputs = false;
     for (const auto& r : p.value("refused", json::array())) wallInputs |= r.value("rule", std::string()) == "WALLS";
     for (const auto& r : p.value("refused", json::array()))
-      lines << tr("・%1\n　直し方：%2").arg(QString::fromStdString(r.value("reason", std::string())), QString::fromStdString(r.value("fix", std::string())));
+      lines << tr("・%1\n　直し方：%2").arg(withoutAiWords(QString::fromStdString(r.value("reason", std::string()))), withoutAiWords(QString::fromStdString(r.value("fix", std::string()))));
     return refused(lines.isEmpty() ? tr("理由が分かりません") : lines.join(QStringLiteral("\n")), wallInputs);
   }
   args["preview"] = false;
@@ -149,7 +180,7 @@ bool MainWindow::putBearingWalls(const std::string& listJson) {
   for (const auto& w : args.at("walls")) verified = verified && w.value("verified", false);
   setStatus(tr("耐力壁を %1 か所に入れました。").arg(r.value("walls", json::array()).size()) +
             (rows.isEmpty() ? QString() : tr("壁量：%1。").arg(rows.join(QStringLiteral("、")))) +
-            (verified ? QString() : tr("（仕様を確かめるまで壁量に数えません）")) + tr("Ctrl+Z で 1 回で戻せます"));
+            (verified ? QString() : tr("（仕様を確かめるまで壁量に数えません）")) + completedText(r) + tr("Ctrl+Z で 1 回で戻せます"));
   refreshPanels();
   return true;
 }
@@ -161,6 +192,23 @@ void MainWindow::showBearingWallDialog() {
                              choices.contains("problem")
                                  ? QString::fromStdString(choices.at("problem").get<std::string>())
                                  : tr("壁（何枚でも）か、柱を 2 本選んでから使います（壁なら柱の間の区間を選べます）。"));
+    return;
+  }
+  // Lane uxwalk1: with no storey in the 壁量 yet every place is refused (the core's WALLS rule), told only after eleven places
+  // had been ticked, and the ticks were gone. Told before the window opens, with the way there.
+  const json saved = json::parse(modeler_.document().settings().wallCalculation, nullptr, false);
+  if (!saved.is_object() || !saved.value("floors", json()).is_array() || saved.at("floors").empty()) {
+    const QString text = tr("先に「木造の壁量」で、階の床面積・荷重を入れます（モデルから読める値は入っています。保存して閉じるだけでも進めます）。\n"
+                            "耐力壁はその階の壁として数えるので、階がまだ無いと入れられません。");
+    setStatus(text.section(QLatin1Char('\n'), 0, 0));
+    auto* box = new QMessageBox(QMessageBox::Information, tr("耐力壁の前に、壁量の入力"), text, QMessageBox::NoButton, this);
+    box->setObjectName(QStringLiteral("bearingWallsFirstBox"));
+    QPushButton* open = box->addButton(tr("木造の壁量を開く..."), QMessageBox::AcceptRole);
+    connect(open, &QPushButton::clicked, this, [this] { QTimer::singleShot(0, this, [this] { showWallQuantityDialog(); }); });
+    box->addButton(tr("閉じる"), QMessageBox::RejectRole);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->setWindowModality(Qt::NonModal);
+    box->show();
     return;
   }
   QDialog dialog(this);

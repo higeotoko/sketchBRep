@@ -1,5 +1,8 @@
 #include "NumberFields.h"  // lane persona1b (G-06)
 #include "PropertiesPanel.h"
+
+#include "FlowRow.h"  // lane uxwalk1
+#include "InputLinks.h"
 #include "ListNames.h"  // lane guifix4
 #include "Messages.h"
 
@@ -29,6 +32,7 @@
 #include <QSpinBox>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSplitter>
 #include <QCompleter>
 #include <QToolButton>
@@ -343,6 +347,7 @@ PropertiesPanel::PropertiesPanel(QWidget* parent) : QWidget(parent) {
   scroll->setWidgetResizable(true);
   scroll->setFrameShape(QFrame::NoFrame);
   scroll->setWidget(formHost_);
+  connect(scroll->verticalScrollBar(), &QScrollBar::rangeChanged, this, &PropertiesPanel::showPickedOpening);  // lane uxwalk1
   attributesLayout->addWidget(scroll, 1);
   split->addWidget(attributes);
   split->setStretchFactor(0, 1);
@@ -449,9 +454,29 @@ void PropertiesPanel::refresh(const doc::Modeler& modeler,
   }
   tree_->viewport()->update();
   updating_ = false;
+  // Lane uxwalk1: a window or door clicked had its rows far below the wall's (the bearing wall's, the frame's, the layers'):
+  // nothing of it was in sight. Picked anew, the panel goes to its heading; its value changed, the panel stays.
+  const bool picked = focusOpening > 0 && (focusOpening != focusOpening_ || selection != focusSelection_);
   focusOpening_ = focusOpening;
+  focusSelection_ = selection;
   rebuildForm(modeler, selection, elementSummary);
   fitFormToWidth();
+  if (picked) {
+    // The rows are laid out later (from a short form, the bar has no way to go yet): when its range grows too.
+    openingToShow_ = true;
+    QTimer::singleShot(0, this, &PropertiesPanel::showPickedOpening);
+    QTimer::singleShot(300, this, [this] {
+      showPickedOpening();
+      openingToShow_ = false;
+    });
+  }
+}
+
+void PropertiesPanel::showPickedOpening() {
+  if (!openingToShow_) return;
+  const auto* heading = formHost_->findChild<QLabel*>(QStringLiteral("openingFocus"));
+  auto* scroll = findChild<QScrollArea*>(QStringLiteral("attributesScroll"));
+  if (heading && scroll) scroll->verticalScrollBar()->setValue(heading->mapTo(formHost_, QPoint(0, 0)).y());
 }
 
 // Lane guidefix1 (docs/lanes/guide2.md 不具合 20): the rows inside the panel's width, not beside it. A choice list asked for the
@@ -466,6 +491,22 @@ void PropertiesPanel::fitFormToWidth() {
     box->setMinimumContentsLength(8);
     box->view()->setMinimumWidth(std::min(longest + 48, 900));
     if (box->toolTip().isEmpty()) box->setToolTip(box->currentText());
+  }
+  // Lane uxwalk1: so did a window's or door's rows of fields (幅・高さ・種類・開き方): they go on in the next line.
+  for (QWidget* row : formHost_->findChildren<QWidget*>()) {
+    auto* line = qobject_cast<QHBoxLayout*>(row->layout());
+    if (!line || line->count() < 2 || line->minimumSize().width() <= 220) continue;
+    bool plain = true;
+    for (int i = 0; i < line->count(); ++i) plain = plain && !line->itemAt(i)->layout();
+    if (!plain) continue;
+    std::vector<QWidget*> fields;
+    while (QLayoutItem* item = line->takeAt(0)) {
+      if (item->widget()) fields.push_back(item->widget());
+      delete item;
+    }
+    delete line;
+    auto* flow = new FlowRow(row);
+    for (QWidget* field : fields) flow->addWidget(field);
   }
   for (QLabel* label : formHost_->findChildren<QLabel*>())
     if (!label->wordWrap() && label->pixmap(Qt::ReturnByValue).isNull() && label->sizeHint().width() > 160) label->setWordWrap(true);
@@ -653,7 +694,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     title->setObjectName(QStringLiteral("partTitle"));
     form_->addRow(title);
     if (choices.at("intervals").empty()) {
-      auto* hint = new QLabel(QString::fromStdString(choices.at("problem").get<std::string>()));
+      auto* hint = new QLabel(withoutAiWords(QString::fromStdString(choices.at("problem").get<std::string>())));
       hint->setObjectName(QStringLiteral("bearingWallProblem"));
       hint->setWordWrap(true);
       form_->addRow(hint);
@@ -3650,8 +3691,8 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         if (same > 1) {
           auto* match = new QToolButton;
           match->setObjectName(QStringLiteral("openingMatchType"));
-          match->setText(tr("同じ符号（%1）のほか %2 個を、これと同じ大きさ・建具・品番にする").arg(QString::fromStdString(scheduled->mark)).arg(same - 1));
-          match->setToolTip(tr("建具表で同じ符号の開口（どの壁でも）が、この開口の幅・高さ・建具・品番になります。位置と腰高はそのまま。Ctrl+Z 1 回で戻せます"));
+          match->setText(tr("ほかの %1（%2 個）もこれに合わせる").arg(QString::fromStdString(scheduled->mark)).arg(same - 1));
+          match->setToolTip(tr("建具表で同じ符号のほかの開口（どの壁でも）が、この開口の幅・高さ・建具・品番になります。位置と腰高はそのまま。Ctrl+Z 1 回で戻せます"));
           match->setEnabled(markEdit->isEnabled());
           connect(match, &QToolButton::clicked, this, [this, id, index] { emit openingTypeMatched(id, index); });
           lines->addWidget(match);
@@ -3899,6 +3940,40 @@ void PropertiesPanel::addRoomsFinishRows(const doc::Modeler& modeler, const std:
     emit roomsFinishEdited(ids, QStringLiteral("ceiling_height"), QString::number(*mm, 'g', 10));
   });
   form_->addRow(tr("天井高"), height);
+  // Lane uxwalk1: the permit stage 3 selects every 居室 with no 換気の方式, and the panel of several rooms had no such row.
+  auto* vent = new QLabel(tr("<b>室 %1 つの 24 時間換気</b>").arg(selection.size()));
+  vent->setObjectName(QStringLiteral("roomsVentTitle"));
+  form_->addRow(vent);
+  const auto choice = [&](const QString& label, const char* key, std::initializer_list<std::pair<QString, QString>> items) {
+    std::vector<QString> now;
+    for (const doc::ObjectId& id : ids) {
+      const doc::Object* o = modeler.document().find(id);
+      const auto it = o->attributes.find("room_daylight");
+      const auto j = it == o->attributes.end() ? nlohmann::json() : nlohmann::json::parse(it->second, nullptr, false);
+      now.push_back(j.is_object() ? QString::fromStdString(j.value(key, std::string())) : QString());
+    }
+    const bool alike = std::all_of(now.begin(), now.end(), [&](const QString& v) { return v == now.front(); });
+    auto* box = new QComboBox;
+    box->setObjectName(QStringLiteral("rooms_") + QLatin1String(key));
+    box->addItem(alike ? tr("未入力") : tr("（室ごとに違う。選ぶと全部同じに）"), QString());
+    for (const auto& [text, value] : items) box->addItem(text, value);
+    if (alike) box->setCurrentIndex(std::max(0, box->findData(now.front())));
+    box->setEnabled(!locked);
+    const QString k = QLatin1String(key);
+    connect(box, qOverload<int>(&QComboBox::activated), this, [this, ids, box, k, alike, first = now.front()] {
+      const QString value = box->currentData().toString();
+      if ((!alike && !value.isEmpty()) || (alike && value != first)) emit roomsVentilationEdited(ids, k, value);
+    });
+    form_->addRow(label, box);
+  };
+  choice(tr("換気の方式"), "vent_method", {{tr("第一種（給気機＋排気機）"), QStringLiteral("type1")},
+                                           {tr("第二種（給気機＋排気口）"), QStringLiteral("type2")},
+                                           {tr("第三種（給気口＋排気機）"), QStringLiteral("type3")}});
+  choice(tr("天井裏等との空気圧"), "vent_pressure", {{tr("居室の空気圧を天井裏等以上にする"), QStringLiteral("positive")},
+                                                     {tr("イ：気密層・通気止めで区画"), QStringLiteral("airtight")},
+                                                     {tr("ロ：天井裏等の下地材を F☆☆☆ 以上"), QStringLiteral("f3star")}});
+  choice(tr("能力の確かめ方"), "vent_capacity", {{tr("全圧力損失を考慮した計算"), QStringLiteral("calculated")},
+                                                 {tr("明らかな場合（ただし書き）"), QStringLiteral("obvious")}});
 }
 
 void PropertiesPanel::addAlarmExemptionRows(const doc::Modeler& modeler, const doc::Object& o) {

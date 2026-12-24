@@ -383,10 +383,14 @@ void SelectTool::mousePress(const ToolEvent& e) {
       std::string kind;
       if (leaf)
         if (const auto it = leaf->attributes.find("kind"); it != leaf->attributes.end()) kind = it->second;
-      background = m.gridSpec(root) != nullptr || kind == "slab" || kind == "room";
+      // Lane uxwalk1: and on the joists under its floor, which lie everywhere: the click in the LDK took the whole frame.
+      background = m.gridSpec(root) != nullptr || kind == "slab" || kind == "room" || host_.viewport().frameUnderFloor(picked->objectId);
     }
-    if (background) {
-      if (const auto room = planRoomAt(host_, e.pos)) {
+    // Lane uxwalk1: a fixture as drawn, before the room it stands in and the floor's framing under it.
+    std::optional<doc::ObjectId> under;
+    if (background || host_.viewport().inFrame(picked->objectId)) under = host_.viewport().fixtureAt(e.pos);
+    if (under || background) {
+      if (const auto room = under ? under : planRoomAt(host_, e.pos)) {
         beforeElements_ = host_.elementSelection();
         beforeWhole_ = host_.wholeSelection();
         boxStart_ = e.pos;
@@ -1180,8 +1184,10 @@ void LineTool::applyMeasurement(const QString& text) {
 void PlanPolylineTool::activate() {
   resetTracking();
   host_.viewport().setPickMode(PickMode::None);
-  host_.setMeasurement(QObject::tr("長さ"), QString());
-  host_.setStatus(startText() + QStringLiteral("（") + settingsText() + QStringLiteral("）"));
+  host_.setMeasurement(QObject::tr("最初の点 X,Y"), QString());
+  // Lane uxwalk1: the stair's and the roof's own words carry the settings already (they stood twice in the line).
+  const QString start = startText(), settings = settingsText();
+  host_.setStatus(start.contains(settings) ? start : start + QStringLiteral("（") + settings + QStringLiteral("）"));
 }
 
 void PlanPolylineTool::cancel() {
@@ -1228,10 +1234,12 @@ std::optional<gp_Pnt> PlanPolylineTool::pointAt(const ToolEvent& e) {
   if (!r.valid()) return std::nullopt;
   gp_Pnt p = r.point;
   if (!points_.empty()) p.SetZ(points_.front().Z());
-  host_.setStatus((points_.empty() ? startText()
+  const QString start = startText(), settings = settingsText();
+  const bool told = points_.empty() && start.contains(settings);  // lane uxwalk1: the settings once in the line
+  host_.setStatus((points_.empty() ? start
                                    : QObject::tr("次の点 / 始点で閉じる / ダブルクリック・Enter で確定 / "
                                                  "Esc で 1 点戻す")) +
-                  QStringLiteral("  [") + snapLabel(r.kind) + QStringLiteral("]  ") + settingsText() + lockSuffix());
+                  QStringLiteral("  [") + snapLabel(r.kind) + QStringLiteral("]  ") + (told ? QString() : settings) + lockSuffix());
   return p;
 }
 
@@ -1280,7 +1288,7 @@ void PlanPolylineTool::finish(bool closed) {
   current_.reset();
   resetLock();
   host_.viewport().clearPreview();
-  host_.setMeasurement(QObject::tr("長さ"), QString());
+  host_.setMeasurement(QObject::tr("最初の点 X,Y"), QString());
 }
 
 void PlanPolylineTool::updatePreview() {
@@ -1299,13 +1307,43 @@ void PlanPolylineTool::applyMeasurement(const QString& text) {
     finish(closesOnFinish());
     return;
   }
+  // Lane uxwalk1: 「X,Y」 is a point's place in the plan (the first point too, which had to be clicked where a grid or a
+  // corner caught it): 5915,3185 of a stair between two grid lines, or a roof's corners one after the other.
+  if (text.contains(QLatin1Char(',')) || text.contains(QStringLiteral("，"))) {
+    QString typed = text;
+    typed.remove(QLatin1Char('[')).remove(QLatin1Char(']')).replace(QStringLiteral("，"), QStringLiteral(","));
+    const auto at = units::parseLengthSlots(typed.toStdString());
+    if (!at || at->size() != 2 || !(*at)[0] || !(*at)[1]) {
+      host_.reportError(QObject::tr("点の位置は X,Y の形で入力します（例 1820,0）: %1").arg(text));
+      return;
+    }
+    const gp_Pln plane = host_.viewport().constructionPlane();
+    if (!plane.Axis().Direction().IsParallel(gp::DZ(), 1e-9)) {
+      host_.reportError(QObject::tr("点の位置を数字で決められるのは、平面を見ている時です。立面では点をクリックします"));
+      return;
+    }
+    const gp_Pnt point(*(*at)[0], *(*at)[1], points_.empty() ? plane.Location().Z() : points_.front().Z());
+    if (!points_.empty() && point.Distance(points_.back()) < tolerance::kMinDimension) {
+      host_.reportError(QObject::tr("前の点と同じ位置です: %1").arg(text));
+      return;
+    }
+    addPoint(point);
+    current_ = points_.empty() ? std::nullopt : std::optional<gp_Pnt>(point);
+    updatePreview();
+    if (points_.empty()) return;  // back on the first point: closed and made
+    host_.setMeasurement(QObject::tr("長さ"), QString());
+    host_.setStatus(QObject::tr("%1 点目を X %2, Y %3 に決めました。次の点をクリックするか、位置 X,Y（または方向を示して長さ）を入力します。Enter で確定")
+                        .arg(points_.size())
+                        .arg(mm(*(*at)[0]), mm(*(*at)[1])));
+    return;
+  }
   const auto length = parseOne(text);
   if (!length || *length <= 0) {
     host_.reportError(QObject::tr("長さを解釈できません: %1").arg(text));
     return;
   }
   if (points_.empty() || !current_ || current_->Distance(points_.back()) < 1e-9) {
-    host_.reportError(QObject::tr("始点をクリックし、方向を示してから長さを入力します"));
+    host_.reportError(QObject::tr("始点をクリックし（または位置を X,Y で入力し）、方向を示してから長さを入力します"));
     return;
   }
   const gp_Dir dir(gp_Vec(points_.back(), *current_));
@@ -3105,7 +3143,34 @@ void DeviceTool::place(const gp_Pnt& at, const std::optional<gp_Dir>& airflow) {
   const bool hatch = kind_ == doc::kCeilingHatchKind;  // lane ceiling1: on its room's ceiling
   const auto ceiling = hatch ? doc::ceilingHeightAt(m.document(), at.X(), at.Y(), at.Z()) : std::optional<double>();
   if (hatch) position.SetZ(ceiling.value_or(at.Z() + 2400.0));
+  // Lane uxwalk1: 「IHクッキングヒーター（電気）5.8kW」 was given in words, and the 火を使用する室 asked its fuel and heat again.
+  // What the words say plainly (one fuel, one kW) goes in with it, in one undo step; else they stay to be chosen.
+  std::optional<doc::Modeler::DeviceVentilation> said;
+  if (kind_ == "cooking_appliance") {
+    const QString words = QString::fromStdString(note_);
+    std::vector<std::string> fuels;
+    if (words.contains(QStringLiteral("都市ガス"))) fuels.push_back("city_gas");
+    if (words.contains(QRegularExpression(QStringLiteral("LP|ＬＰ|プロパン")))) fuels.push_back("lpg");
+    if (words.contains(QStringLiteral("灯油"))) fuels.push_back("kerosene");
+    if (words.contains(QRegularExpression(QStringLiteral("IH|ＩＨ|電気")))) fuels.push_back("electric");
+    // Lane uxwalk2: 「ガスこんろ（電気点火）」 was read as electric, and its kitchen fell out of 令第20条の3 in silence: a gas not
+    // named 都市ガス or LP is a fuel still to be chosen, whatever else is electric on it.
+    if (words.contains(QRegularExpression(QStringLiteral("ガス|ｶﾞｽ"))) && fuels == std::vector<std::string>{"electric"}) fuels.clear();
+    if (fuels.size() == 1) {
+      said.emplace();
+      said->fuel = fuels.front();
+      static const QRegularExpression kilowatts(QStringLiteral("([0-9]+(?:\\.[0-9]+)?) ?kW"));
+      auto found = kilowatts.globalMatch(words);
+      if (fuels.front() != "kerosene" && found.hasNext()) {  // 灯油 is by kg/h
+        const double heat = found.next().captured(1).toDouble();
+        if (!found.hasNext() && heat > 0 && heat < 1000) said->heat = heat;
+      }
+    }
+  }
+  if (said) m.history().beginGroup("Place device");
   const auto id = m.placeDevice(kind_, position, airflow, note_);
+  if (said && id) (void)m.setDeviceVentilation(id.value(), *said);
+  if (said) m.history().endGroup();
   host_.viewport().clearPreview();
   if (!id) {
     host_.reportError(QString::fromStdString(id.error()));
@@ -4015,6 +4080,9 @@ void RectangleTool::applyMeasurement(const QString& text) {
       return;
     }
     commit(w, h);
+    // Lane trialwalk1: a site of 13 m by 13.5 m typed in a view of a few metres: its edges were all outside.
+    if (lastCreated_ && host_.modeler().document().find(*lastCreated_) && host_.viewport().fitWhenOutOfView(*lastCreated_))
+      host_.setStatus(QObject::tr("矩形を作りました。画面に入らない大きさなので、全体が見えるようにしました（次の角は [X,Y] と入力）"));
     return;
   }
   // Re-edit the rectangle that was just drawn (parametric, keeps the corner).
@@ -4032,6 +4100,7 @@ void RectangleTool::applyMeasurement(const QString& text) {
         return t;
       });
       if (!s) host_.reportError(QString::fromStdString(s.message()));
+      else host_.viewport().fitWhenOutOfView(*lastCreated_);
       return;
     }
   }

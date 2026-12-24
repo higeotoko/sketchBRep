@@ -84,6 +84,7 @@
 #include <QSettings>
 #include <QDate>
 #include <cmath>
+#include <filesystem>
 #include <QImage>
 
 #include <Standard_Version.hxx>
@@ -151,6 +152,7 @@
 
 #include "AiBridge.h"
 #include "McpHttpServer.h"
+#include "InputLinks.h"
 #include "Messages.h"
 #include "ProgressDialog.h"
 #include "WheelZoom.h"
@@ -1569,6 +1571,30 @@ void MainWindow::buildUi() {
               refreshPanels();
             });
           });
+  // Lane uxwalk1: one of these for several rooms: what each has of the others stays; one undo step.
+  connect(panel_, &PropertiesPanel::roomsVentilationEdited, this,
+          [this](const std::vector<doc::ObjectId>& ids, const QString& key, const QString& value) {
+            QTimer::singleShot(0, this, [this, ids, key, value] {
+              modeler_.history().beginGroup("Room Ventilation");
+              Status s = Status::success();
+              for (const doc::ObjectId& id : ids) {
+                const doc::Object* o = modeler_.document().find(id);
+                if (!o) continue;
+                const auto it = o->attributes.find("room_daylight");
+                auto j = it == o->attributes.end() ? nlohmann::json() : nlohmann::json::parse(it->second, nullptr, false);
+                if (!j.is_object()) j = nlohmann::json::object();
+                const auto of = [&](const char* k) { return key == QLatin1String(k) ? value.toStdString() : j.value(k, std::string()); };
+                const doc::Modeler::VentilationBasis given{of("vent_method"), of("vent_pressure"), of("vent_capacity"), of("vent_capacity_basis")};
+                s = modeler_.setRoomVentilation(id, j.value("joined_with", std::string()), std::numeric_limits<double>::quiet_NaN(), std::nullopt, given);
+                if (!s) break;
+              }
+              if (s) modeler_.history().endGroup();
+              else modeler_.history().abortGroup();
+              if (!s) reportError(tr("換気の方式・空気圧・能力の確かめ方を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
+              else setStatus(tr("%1 室の換気の入力を変えました（Ctrl+Z で 1 回で戻せます）").arg(ids.size()));
+              refreshPanels();
+            });
+          });
   // docs/lanes/vent2.md: 告示273号 and 令第20条の3's kitchen / other, for this room only.
   connect(panel_, &PropertiesPanel::roomVentilationRouteEdited, this,
           [this](const doc::ObjectId& id, const QString& route, double openM2, const QString& shinkabe, const QString& fireRoom) {
@@ -1783,7 +1809,8 @@ void MainWindow::buildMenus() {
   });
   file->addAction(tr("開く(&O)..."), QKeySequence::Open, this, &MainWindow::open);
   file->addAction(tr("保存(&S)"), QKeySequence::Save, this, &MainWindow::save);
-  file->addAction(tr("名前を付けて保存(&A)..."), QKeySequence::SaveAs, this, &MainWindow::saveAs);
+  file->addAction(tr("名前を付けて保存(&A)..."), QKeySequence::SaveAs, this, &MainWindow::saveAs)
+      ->setObjectName(QStringLiteral("saveAsAction"));
   QMenu* recent = file->addMenu(tr("最近使ったファイル"));
   recent->setObjectName(QStringLiteral("recentFilesMenu"));
   connect(recent, &QMenu::aboutToShow, this, [this, recent] { fillRecentFilesMenu(recent); });
@@ -1813,7 +1840,7 @@ void MainWindow::buildMenus() {
     const auto& previous = modeler_.document().settings().siteBoundary;
     // Lane persona1b (F-06): the outline's area and the source in one window.
     const auto given = askSource(this, tr("敷地境界"), tr("選んだ輪郭を敷地境界にします（敷地面積 %1 m²）。").arg(geometry->areaMm2 / 1e6, 0, 'f', 3),
-                                 tr("確認に使った資料（測量図など）"), previous ? QString::fromStdString(previous->source) : QString(), false);
+                                 tr("確認に使った資料（測量図など）"), previous ? QString::fromStdString(previous->source) : QString(), true);
     const bool ok = given.has_value();
     const QString source = given ? given->source : QString();
     if (ok && report(modeler_.setSiteBoundary(doc::SiteBoundary{outline, source.toStdString()})))
@@ -1844,7 +1871,8 @@ void MainWindow::buildMenus() {
     // Lane persona1b (F-06): the group and its source in one window.
     const auto given = askChoiceWithSource(this, tr("用途地域の区分"), tr("採光補正係数の式（施行令 第 20 条 2 項 1〜3 号）を選ぶ区分です。"),
                                            tr("区分"), labels, attribute("use_zone").isEmpty() ? 3 : now,  // lane uxreview2: OK registered 住居系 nobody had chosen
-                                           tr("確認に使った資料（都市計画図など）"), attribute("use_zone_source"), false);
+                                           tr("確認に使った資料（都市計画図など）"), attribute("use_zone_source"), true,
+                                           static_cast<int>(codes.size()) - 1);  // lane trialwalk1: refused after it had closed
     if (!given) return;
     const QString zone = codes.at(given->choice);
     const QString source = zone.isEmpty() ? QString() : given->source;
@@ -2339,14 +2367,11 @@ void MainWindow::buildMenus() {
   })->setObjectName(QStringLiteral("sunAction"));
   auto* siteNorthMenu = view->addMenu(tr("敷地の真北"));
   auto askNorthSource = [this]() -> QString {
-    bool ok = false;
+    // Lane uxwalk1: OK waits for the source and says so (pressed empty, the window went and the reason was in the bar below).
     const auto& north = modeler_.document().settings().siteNorth;
-    const QString previous = north ? QString::fromStdString(north->source) : QString();
-    const QString source = QInputDialog::getText(
-        this, tr("敷地の真北"), tr("確認に使った資料（測量図など）"), QLineEdit::Normal,
-        previous, &ok).trimmed();
-    if (ok && source.isEmpty()) setStatus(tr("真北の確認資料を入力します"));
-    return ok ? source : QString();
+    const auto given = askSource(this, tr("敷地の真北"), tr("OK の後、平面で真北を示す矢印の根元と先端をクリックします。"),
+                                 tr("確認に使った資料（測量図など）"), north ? QString::fromStdString(north->source) : QString(), true);
+    return given ? given->source : QString();
   };
   siteNorthMenu->addAction(tr("図面の2点から設定..."), this, [this, askNorthSource] {
     const QString source = askNorthSource();
@@ -2514,6 +2539,24 @@ void MainWindow::buildMenus() {
   datums->setObjectName(QStringLiteral("datumsMenu"));
   datums->addAction(tr("通り芯を作成..."), this, &MainWindow::showGridDialog)
       ->setObjectName(QStringLiteral("createGridAction"));
+  // Lane uxwalk1: made here, not with the storey menu each time it opens: 申請図の工程 2 triggers it too.
+  auto* pinToGrid = new QAction(tr("柱・梁・壁を通り芯に付ける"), this);
+  pinToGrid->setObjectName(QStringLiteral("pinToGridAction"));
+  connect(pinToGrid, &QAction::triggered, this, [this] {
+    const auto pinned = modeler_.pinToGrid(selection_, {});
+    if (!pinned) {
+      reportError(tr("通り芯に付けられません: %1").arg(userMessage(QString::fromStdString(pinned.error()))));
+      return;
+    }
+    QString text = tr("%1 つを通り芯に付けました（うち壁 %2。通り芯・レベルを動かすと付いてきます。Ctrl+Z で戻せます）")
+                       .arg(pinned->pinned).arg(pinned->walls);
+    if (!pinned->left.empty()) {
+      QStringList names;
+      for (const std::string& n : pinned->left) names << QString::fromStdString(n);
+      text += tr("。付けなかった物（両端が交点に無い・柱梁壁でない）：%1").arg(names.join(QStringLiteral("、")));
+    }
+    setStatus(text);
+  });
   // Lane persona1b (U-10): the grid's own windows were only on the right-click menu. Here too: the grid selected, else the
   // model's only grid; with several and none selected, the person is told to pick one.
   const auto gridToEdit = [this]() -> std::optional<doc::ObjectId> {
@@ -2806,7 +2849,7 @@ void MainWindow::buildMenus() {
     siteMenu->setObjectName(QStringLiteral("siteMenu"));
     for (const char* t : {"選んだ輪郭を敷地境界にする", "敷地境界の指定を解除", "道路・接道情報", "道路情報の指定を解除", "用途地域の区分",
                           "高さ制限の条件", "敷地の条例の条件", "地区計画・建築協定", "建物の接地外周・高さ", "接地外周の指定を解除",
-                          "付近見取図の位置", "配置図の排水・擁壁", "塀を描く（選んだ線から）", "塀を描く（敷地でクリック）", "外構を入れる", "敷地内の通路", "屋根の部品"})
+                          "付近見取図の位置", "配置図の排水・擁壁", "塀を描く（選んだ線から）", "塀を描く（敷地でクリック）", "外構を入れる", "敷地内の通路", "境界標（杭）の種類", "屋根の部品"})
       move(site, actionOf(site, t), siteMenu);
     move(view, siteNorthMenu->menuAction(), siteMenu);  // 敷地の真北 was under 表示
     permit->addSeparator();
@@ -2835,7 +2878,11 @@ void MainWindow::buildMenus() {
           if (auto* action = findChild<QAction*>(QLatin1String(name))) timberMenu->insertAction(after, action);
         timberMenu->insertSeparator(after);
       }
-    if (site->actions().isEmpty()) file->removeAction(site->menuAction());  // every item has its place now
+    // Lane uxwalk1: an item added since and not named above belongs with the site too, not in a second menu left under ファイル
+    // (the third time one was: 外構, 屋根の部品, then 境界標).
+    for (QAction* a : site->actions())
+      if (!a->isSeparator()) move(site, a, siteMenu);
+    file->removeAction(site->menuAction());
     auto* modeling = new QMenu(tr("モデリング(&M)"), this);
     modeling->setObjectName(QStringLiteral("modelingMenu"));
     for (QAction* a : solid->actions()) move(solid, a, modeling);
@@ -2856,6 +2903,16 @@ void MainWindow::buildMenus() {
       ->setObjectName(QStringLiteral("bugReportAction"));
   help->addSeparator();
   help->addAction(tr("SketchBRep について"), this, &MainWindow::showAbout);
+}
+
+// Lane uxwalk1: the lowest thing a level's plan shows. A level that is no floor (軒高) shows the storey under it: the roof is
+// drawn on its walls, and nothing of them was in sight.
+static double planFloorOf(const doc::Document& document, double elevation, const QString& name) {
+  if (doc::floorLevelStorey(name.toStdString()) != 0) return elevation;
+  std::optional<double> under;
+  for (const doc::FloorLevel& level : document.settings().levels)
+    if (doc::floorLevelStorey(level.name) != 0 && level.elevation < elevation - 1.0 && (!under || level.elevation > *under)) under = level.elevation;
+  return under.value_or(elevation);
 }
 
 void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
@@ -2917,7 +2974,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
       hideBelowPlan_ = on;
       // In a plan now: applies at once, at the floor being drawn on.
       if (viewport_->planCut())
-        viewport_->setPlanFloor(on ? std::optional<double>(viewport_->workOffset()) : std::nullopt);
+        viewport_->setPlanFloor(on ? std::optional<double>(planFloorOf(modeler_.document(), viewport_->workOffset(), viewport_->workOffsetName())) : std::nullopt);
       setStatus(on ? tr("平面では下の階を隠します") : tr("平面でも下の階を表示します"));
     });
     // docs/120: in 3D, one storey only (the others are not shown; the model is not changed).
@@ -2986,21 +3043,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     // docs/122: members drawn before, onto the grid's crossings.
     auto* pin = menu->addAction(tr("柱・梁・壁を通り芯に付ける（選んだ物、無ければ全部）"));
     pin->setObjectName(QStringLiteral("architecturePinToGrid"));
-    connect(pin, &QAction::triggered, this, [this] {
-      const auto pinned = modeler_.pinToGrid(selection_, {});
-      if (!pinned) {
-        reportError(tr("通り芯に付けられません: %1").arg(userMessage(QString::fromStdString(pinned.error()))));
-        return;
-      }
-      QString text = tr("%1 つを通り芯に付けました（うち壁 %2。通り芯・レベルを動かすと付いてきます。Ctrl+Z で戻せます）")
-                         .arg(pinned->pinned).arg(pinned->walls);
-      if (!pinned->left.empty()) {
-        QStringList names;
-        for (const std::string& n : pinned->left) names << QString::fromStdString(n);
-        text += tr("。付けなかった物（両端が交点に無い・柱梁壁でない）：%1").arg(names.join(QStringLiteral("、")));
-      }
-      setStatus(text);
-    });
+    connect(pin, &QAction::triggered, findChild<QAction*>(QStringLiteral("pinToGridAction")), &QAction::trigger);
     // docs/144: and let go again.
     auto* unpin = menu->addAction(tr("通り芯から外す（選んだ物、無ければ全部）"));
     unpin->setObjectName(QStringLiteral("architectureUnpinFromGrid"));
@@ -3699,7 +3742,7 @@ void MainWindow::showPlanAt(double elevation, const QString& name) {
   // set before the work plane so the toolbar label already names the cut.
   viewport_->setPlanCut(elevation + 1100);
   // The storeys below are left out too (docs/90 G-03), unless switched off in this menu.
-  viewport_->setPlanFloor(hideBelowPlan_ ? std::optional<double>(elevation) : std::nullopt);
+  viewport_->setPlanFloor(hideBelowPlan_ ? std::optional<double>(planFloorOf(modeler_.document(), elevation, name)) : std::nullopt);
   viewport_->setWorkOffset(elevation, name);
   viewport_->setFocus();
   setStatus((hideBelowPlan_
@@ -4950,7 +4993,7 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
 
 void MainWindow::reportError(const QString& raw) {
   static_cast<GuiProgress*>(progress_.get())->finish();
-  const QString text = userMessage(raw);
+  const QString text = userMessage(withoutAiWords(raw));  // lane uxwalk1
   lastError_ = text;
   statusBar()->showMessage(text, 8000);
   // docs/lanes/uxreview1.md: a refusal looked like any guidance; now it stands out until it goes away.
@@ -5479,6 +5522,7 @@ void MainWindow::showLevelsEditDialog() {
     t->insertRow(0);
     t->setItem(0, 0, new QTableWidgetItem(name));
     t->setItem(0, 1, new QTableWidgetItem(QString::fromStdString(units::formatLength(top, 0))));
+    t->setCurrentCell(0, 0);  // lane uxwalk1: the name typed next is the new row's (軒高), not the row's chosen before
     (void)addRow;
   });
   connect(remove, &QPushButton::clicked, t, [t] {
@@ -5832,7 +5876,7 @@ void MainWindow::showGridDialog() {
   originY->setObjectName(QStringLiteral("gridOriginY"));
   form->addRow(tr("X1 の位置 X (mm)"), originX);
   form->addRow(tr("Y1 の位置 Y (mm)"), originY);
-  form->addRow(new QLabel(tr("X1・Y1 の交点から並べます（0, 0 はモデルの原点）。「3600*3」で 3 スパン。単位 m も可"), &dialog));
+  form->addRow(new QLabel(tr("X1・Y1 の交点から並べます（0, 0 はモデルの原点）。「910*8」で 910 が 8 つ（木造の半間）。単位 m も可"), &dialog));
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
   form->addRow(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -7138,7 +7182,9 @@ void MainWindow::showRoofSettingsDialog() {
   next.cutByUpperStorey = cutUpper->isChecked();
   next.fitWalls = fitWalls->isChecked();
   roofTool_->setSettings(next);
-  setStatus(roofTool_->settingsText());
+  // Lane uxwalk1: the values given, the tool is the next thing wanted (the line spoke of them with 「選択」 still on).
+  if (active_ != roofTool_.get()) activateTool(ToolId::Roof);
+  else setStatus(roofTool_->settingsText());
 }
 
 void MainWindow::showElementTypesDialog() {
@@ -7468,7 +7514,9 @@ void MainWindow::showStairSettingsDialog() {
     return;
   }
   stairTool_->setSettings(next);
-  setStatus(stairTool_->settingsText());
+  // Lane uxwalk1: the values given, the tool is the next thing wanted (the line spoke of them with 「選択」 still on).
+  if (active_ != stairTool_.get()) activateTool(ToolId::Stair);
+  else setStatus(stairTool_->settingsText());
 }
 
 namespace {
@@ -8752,7 +8800,8 @@ bool MainWindow::openFile(const QString& path) {
     QMessageBox::warning(this, tr("読み込み時の警告"), lines.join(QStringLiteral("\n")));
   }
   updateTitle();
-  if (active_) active_->activate();
+  // Lane uxwalk1: a model opened is looked at first: a click to see something must not draw a rectangle on it.
+  activateTool(ToolId::Select);
   return true;
 }
 
@@ -8872,7 +8921,12 @@ bool MainWindow::save() {
 }
 
 bool MainWindow::saveAs() {
-  QString path = QFileDialog::getSaveFileName(this, tr("名前を付けて保存"), currentPath_,
+  QString start = currentPath_;
+  if (start.isEmpty()) {  // lane trialwalk1: the first save began in the app's own folder, gone with the next version of it
+    start = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    if (start.isEmpty() || !QFileInfo(start).isDir()) start = QDir::homePath();
+  }
+  QString path = QFileDialog::getSaveFileName(this, tr("名前を付けて保存"), start,
                                               tr("SketchBRep (*.sbr)"));
   if (path.isEmpty()) return false;
   if (!path.endsWith(QStringLiteral(".sbr"), Qt::CaseInsensitive)) path += QStringLiteral(".sbr");
@@ -9511,6 +9565,35 @@ void MainWindow::showSiteGroundDialog() {
       }
     }
   }
+  // Lane uxwalk1: whatever happened to be selected (the frame, a wall) was refused with the kind of line wanted, and nothing
+  // told where to draw it. The one given before is opened again; with none, the ground's plan and the rectangle tool.
+  double ground = 0.0;
+  for (const doc::FloorLevel& level : doc.settings().levels)
+    if (level.name == "GL") ground = level.elevation;
+  if (selectedBuilding.empty() && (outline.empty() || outline == site->outline || !doc.siteBoundaryGeometry(outline))) {
+    if (previous && doc.siteBoundaryGeometry(previous->outline)) {
+      outline = previous->outline;
+    } else {
+      // Drawn already: the last plain outline on the ground within the site (under the walls it can hardly be clicked).
+      outline.clear();
+      const auto siteBox = doc.find(site->outline) ? doc.worldBounds(*doc.find(site->outline)) : Bnd_Box();
+      for (const auto& o : doc.objects()) {
+        if (o.id == site->outline || o.attributes.count("kind") || !o.parent.empty() || !doc.isVisible(o.id)) continue;
+        if (o.kind() != doc::ObjectKind::Curve && o.kind() != doc::ObjectKind::Face) continue;
+        const Bnd_Box box = doc.worldBounds(o);
+        if (box.IsVoid() || siteBox.IsVoid() || std::abs(box.CornerMin().Z() - ground) > 1000 || box.CornerMin().X() < siteBox.CornerMin().X() - 1 ||
+            box.CornerMin().Y() < siteBox.CornerMin().Y() - 1 || box.CornerMax().X() > siteBox.CornerMax().X() + 1 || box.CornerMax().Y() > siteBox.CornerMax().Y() + 1)
+          continue;
+        if (doc.siteBoundaryGeometry(o.id)) outline = o.id;
+      }
+    }
+    if (outline.empty() || outline == site->outline) {
+      showPlanAt(ground, QStringLiteral("GL"));
+      activateTool(ToolId::Rectangle);
+      setTransientStatus(tr("建物が地面に接する輪郭（外壁の通り芯の四角など）を描きます。描いたら、もう一度「接地外周・高さを開く」を押します（四角でない時は線 L で閉じます）"), 30000);
+      return;
+    }
+  }
   if (outline.empty() || outline == site->outline) {
     reportError(tr("敷地境界とは別に、建物が地面に接する閉じた輪郭を1つ選びます"));
     return;
@@ -9785,6 +9868,45 @@ void MainWindow::showPermitWorkflow() {
       case Action::North: trigger("siteNorthByAngleAction"); break;
       case Action::Levels: trigger("editLevelsAction"); break;  // docs/lanes/uxreview1.md
       case Action::Grid: trigger("createGridAction"); break;
+      case Action::LayoutStorey: trigger("layoutStoreyAction"); break;  // lane uxwalk1
+      case Action::MenuCommand: {  // the action's name, then what it works on (each on a line): selected first
+        const QStringList parts = target.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        if (parts.isEmpty()) break;
+        if (parts.size() > 1) {
+          std::vector<doc::ObjectId> on;
+          for (const QString& id : parts.mid(1)) on.push_back(id.toStdString());
+          setSelection(on);
+        }
+        trigger(parts.front().toLatin1().constData());
+        break;
+      }
+      case Action::OpeningPerformance: {
+        const doc::OpeningSchedule schedule = doc::openingSchedule(modeler_.document());
+        const doc::OpeningRow* first = nullptr;
+        for (const auto& r : schedule.rows) {
+          if (r.inner || r.uValue >= 0) continue;
+          if (!first || (first->kind != "window" && r.kind == "window")) first = &r;
+        }
+        if (!first) break;
+        const doc::ObjectId host = first->host;
+        const int index = static_cast<int>(first->index);
+        setSelection({host});
+        showOpeningPerformanceDialog(host, index);
+        refreshPanels();
+        break;
+      }
+      case Action::DrawInPlan: {
+        // A stair starts on the lowest floor, a roof on the highest level (軒高): their plan, then the tool.
+        const doc::FloorLevel* at = nullptr;
+        const bool roof = target == QStringLiteral("roof");
+        for (const doc::FloorLevel& level : modeler_.document().settings().levels)
+          if (roof ? !at || level.elevation > at->elevation
+                   : doc::floorLevelStorey(level.name) > 0 && (!at || level.elevation < at->elevation))
+            at = &level;
+        if (at) showPlanAt(at->elevation, QString::fromStdString(at->name));
+        activateTool(roof ? ToolId::Roof : ToolId::Stair);
+        break;
+      }
       case Action::Zone: trigger("siteZoneAction"); break;  // docs/206
       case Action::Outline:  // docs/214; docs/390: `target` an item to open at
         if (target.isEmpty()) trigger("projectOutlineAction");
@@ -9810,6 +9932,28 @@ void MainWindow::showPermitWorkflow() {
         if (!parts.isEmpty()) {  // after the tool is in hand, so the places stay selected
           std::vector<doc::ObjectId> ids;
           for (const QString& id : parts) ids.push_back(id.toStdString());
+          // Lane uxwalk1: a click puts it on the plan's storey, and 1FL's was open with every place still short on 2FL: the
+          // plan of the lowest storey still short, unless the one open is short of it too. (A stair: at its upper end.)
+          const doc::FloorLevel* go = nullptr;
+          bool here = false;
+          for (const doc::ObjectId& id : ids) {
+            const doc::Object* o = modeler_.document().find(id);
+            const Bnd_Box box = o ? modeler_.document().worldBounds(*o) : Bnd_Box();
+            if (box.IsVoid()) continue;
+            const auto kindOf = o->attributes.find("kind");
+            const bool stair = kindOf != o->attributes.end() && kindOf->second == "stair";
+            const double z = stair ? box.CornerMax().Z() : box.CornerMin().Z();
+            const doc::FloorLevel* at = nullptr;
+            for (const doc::FloorLevel& level : modeler_.document().settings().levels)
+              if (doc::floorLevelStorey(level.name) != 0 && level.elevation < z + 300 && (!at || level.elevation > at->elevation)) at = &level;
+            if (!at) continue;
+            here = here || (viewport_->planCut() && std::abs(viewport_->workOffset() - at->elevation) < 1);
+            if (!go || at->elevation < go->elevation) go = at;
+          }
+          if (go && !here) {
+            showPlanAt(go->elevation, QString::fromStdString(go->name));
+            chooseDevice(kind);
+          }
           setSelection(ids);
         }
         break;
@@ -9826,16 +9970,25 @@ void MainWindow::showPermitWorkflow() {
       case Action::SiteDrainage: showSiteDrainageDialog(); break;  // docs/369
       case Action::SiteFence:  // docs/lanes/fence.md. Lane smallfix6: nothing selected and no fence yet: draw one on the site
         if (const auto given = nlohmann::json::parse(modeler_.document().settings().siteFences, nullptr, false);
-            selection_.empty() && (!given.is_object() || given.value("fences", nlohmann::json::array()).empty())) {
+            !given.is_object() || given.value("fences", nlohmann::json::array()).empty()) {
           // Lane guidefix1 (不具合 8): the row says 「塀が無い時は『塀なし』」, and its button only drew: asked which.
           QMessageBox box(QMessageBox::Question, tr("塀"), tr("敷地に塀はありますか？"), QMessageBox::Cancel, this);
           box.setObjectName(QStringLiteral("siteFenceChoice"));
           auto* draw = box.addButton(tr("塀を描く"), QMessageBox::AcceptRole);
           draw->setObjectName(QStringLiteral("siteFenceChoiceDraw"));
+          // Lane uxwalk1: a line still selected (the drain's, given just before) became a fence at once: asked too.
+          bool line = false;
+          for (const doc::ObjectId& id : selection_)
+            if (const auto* o = modeler_.document().find(id)) line = line || o->kind() == doc::ObjectKind::Curve;
+          auto* lines = line ? box.addButton(tr("選んでいる線を塀にする"), QMessageBox::AcceptRole) : nullptr;
+          if (lines) lines->setObjectName(QStringLiteral("siteFenceChoiceLines"));
           auto* none = box.addButton(tr("塀なし（確認した）"), QMessageBox::AcceptRole);
           none->setObjectName(QStringLiteral("siteFenceChoiceNone"));
           box.exec();
-          if (box.clickedButton() == draw) {
+          if (lines && box.clickedButton() == lines) {
+            showSiteFenceDialog();
+            refreshPanels();
+          } else if (box.clickedButton() == draw) {
             viewport_->setStandardView(Viewport::StandardView::Top);
             activateTool(ToolId::Fence);
           } else if (box.clickedButton() == none) {
@@ -10300,15 +10453,25 @@ void MainWindow::showSiteHeightConditionsDialog() {
     box->setCurrentIndex(std::max(0, box->findData(QString::fromStdString(selected))));
     return box;
   };
-  auto* zone = combo(doc::heightZoneChoices(), current.zone, QStringLiteral("siteHeightZone"));
+  // Lane uxwalk1: the 用途地域 given in the 計画概要 (the same choices) was asked again from 「未入力」: it stands here, told, to be saved.
+  const auto outlined = doc::projectOutline(modeler_.document());
+  const auto fromOutline = [&](const char* key) { const auto it = outlined.find(key); return it == outlined.end() ? std::string() : it->second; };
+  const bool carried = current.zone.empty() && !fromOutline("use_district").empty();
+  auto* zone = combo(doc::heightZoneChoices(), carried ? fromOutline("use_district") : current.zone, QStringLiteral("siteHeightZone"));
   auto* district = combo(districtChoices, current.district, QStringLiteral("siteHeightDistrict"));
-  auto* source = new QLineEdit(QString::fromStdString(current.source));
+  auto* source = new QLineEdit(QString::fromStdString(carried && current.source.empty() ? fromOutline("source") : current.source));
   source->setObjectName(QStringLiteral("siteHeightSource"));
   source->setMaxLength(100);
   source->setPlaceholderText(tr("資料名・確認日"));
   form->addRow(tr("用途地域"), zone);
   form->addRow(tr("高度地区"), district);
   form->addRow(tr("確認資料"), source);
+  if (carried && zone->currentIndex() > 0) {
+    auto* told = new QLabel(tr("用途地域と資料は、計画概要の項目から写しました。合っていれば高度地区を選んで保存します。"));
+    told->setObjectName(QStringLiteral("siteHeightCarried"));
+    told->setWordWrap(true);
+    form->addRow(told);
+  }
   auto* error = new QLabel;
   error->setTextFormat(Qt::PlainText);
   error->setWordWrap(true);
@@ -12320,8 +12483,26 @@ void MainWindow::showInsulationDialog() {
                             "外気に接する床のうち床面積の合計の 5％以下の部分は、その他の部分とみなせます（同告示 備考6）。"));
     form->addRow(tr("外気に接するか"), exposure);
   }
+  auto* why = new QLabel;
+  why->setObjectName(QStringLiteral("insulationWhy"));
+  why->setWordWrap(true);
+  layout->addWidget(why);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
   layout->addWidget(buttons);
+  // Lane trialwalk1: a material with no 資料 was refused after the window had closed, and all that was typed was gone.
+  const auto canGo = [material, thickness, source, why, buttons] {
+    QString lacking;
+    if (!material->text().trimmed().isEmpty()) {
+      if (thickness->value() <= 0) lacking = tr("厚さを入れると OK を押せます");
+      else if (source->text().trimmed().isEmpty()) lacking = tr("資料（カタログ・仕様書など）を書くと OK を押せます");
+    }
+    why->setText(lacking);
+    buttons->button(QDialogButtonBox::Ok)->setEnabled(lacking.isEmpty());
+  };
+  connect(material, &QLineEdit::textChanged, &dialog, canGo);
+  connect(source, &QLineEdit::textChanged, &dialog, canGo);
+  connect(thickness, qOverload<double>(&QDoubleSpinBox::valueChanged), &dialog, canGo);
+  canGo();
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   if (dialog.exec() != QDialog::Accepted) return;
@@ -12492,12 +12673,60 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
   }
   form->addRow(tr("ガラス"), glass);
   form->addRow(tr("資料"), source);
+  // Lane uxwalk1: a house has fifteen windows of one series: the others with nothing given take the same at one time
+  // (off until ticked; windows with windows, doors with doors; what was given stays).
+  std::vector<const doc::OpeningRow*> others;
+  if (row && !row->inner)
+    for (const auto& r : schedule.rows)
+      if (&r != row && !r.inner && r.kind == row->kind && r.uValue < 0) others.push_back(&r);
+  auto* alsoOthers = new QCheckBox(tr("まだ値の無い、ほかの外部の%1 %2 か所にも同じ値を入れる")
+                                       .arg(row && row->kind == "door" ? tr("ドア") : tr("窓")).arg(others.size()));
+  alsoOthers->setObjectName(QStringLiteral("openingPerformanceOthers"));
+  alsoOthers->setToolTip(tr("熱貫流率を入れ終えた開口は変えません。取り消しは Ctrl+Z 1 回です"));
+  alsoOthers->setVisible(!others.empty() && row->kind != "opening");
+  layout->addWidget(alsoOthers);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
   layout->addWidget(buttons);
+  // Lane uxwalk1: a U value with no 資料 was refused after the window had closed, and all that was typed was gone.
+  const auto canGo = [u, source, buttons] {
+    const bool ready = u->value() < 0 || !source->text().trimmed().isEmpty();
+    buttons->button(QDialogButtonBox::Ok)->setEnabled(ready);
+    buttons->button(QDialogButtonBox::Ok)->setToolTip(ready ? QString() : tr("資料（カタログなど）を書くと押せます"));
+  };
+  connect(u, qOverload<double>(&QDoubleSpinBox::valueChanged), &dialog, canGo);
+  connect(source, &QLineEdit::textChanged, &dialog, canGo);
+  canGo();
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   if (dialog.exec() != QDialog::Accepted) return;
   const double value = u->value() < 0 ? -1.0 : u->value();
+  if (alsoOthers->isVisibleTo(&dialog) && alsoOthers->isChecked() && value >= 0) {
+    std::map<doc::ObjectId, std::vector<std::size_t>> at{{host, {static_cast<std::size_t>(index)}}};
+    for (const auto* r : others) at[r->host].push_back(r->index);
+    std::vector<doc::EnvelopeEdit> frames;
+    for (const auto& [wall, indices] : at)
+      for (const std::size_t i : indices) {
+        doc::EnvelopeEdit edit;
+        edit.id = wall;
+        edit.index = i;
+        edit.frame = frame->currentData().toString().toStdString();
+        frames.push_back(std::move(edit));
+      }
+    modeler_.history().beginGroup("Opening Performance");
+    Status done = Status::success();
+    for (const auto& [wall, indices] : at) {
+      done = modeler_.setOpeningPerformance(wall, indices, value, glass->text().trimmed().toStdString(), source->text().trimmed().toStdString(),
+                                            eta->value() < 0 ? -1.0 : eta->value(), glassEta->value() < 0 ? -1.0 : glassEta->value(),
+                                            shading->currentData().toString().toStdString());
+      if (!done) break;
+    }
+    if (done && frame->currentIndex() > 0) done = doc::setEnvelopeInputs(modeler_, frames);
+    if (done) modeler_.history().endGroup();
+    else modeler_.history().abortGroup();
+    if (report(done)) setStatus(tr("開口 %1 か所の性能を決めました（Ctrl+Z で戻せます）").arg(others.size() + 1));
+    refreshPanels();
+    return;
+  }
   if (report(modeler_.setOpeningPerformance(host, {static_cast<std::size_t>(index)}, value, glass->text().trimmed().toStdString(),
                                             source->text().trimmed().toStdString(), eta->value() < 0 ? -1.0 : eta->value(),
                                             glassEta->value() < 0 ? -1.0 : glassEta->value(),

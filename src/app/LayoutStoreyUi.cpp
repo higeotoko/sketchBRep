@@ -16,12 +16,17 @@
 #include <QSpinBox>
 #include <QTableWidget>
 #include <QVBoxLayout>
+#include <cmath>
 #include <map>
 #include <optional>
+#include <set>
+#include <string>
 #include <nlohmann/json.hpp>
 
 #include "AiBridge.h"
 #include "MainWindow.h"
+#include "Messages.h"
+#include "sbr/doc/Schedules.h"
 
 namespace sbr::app {
 using json = nlohmann::json;
@@ -146,6 +151,20 @@ void MainWindow::showLayoutStoreyDialog() {
   level->setObjectName(QStringLiteral("layoutStoreyLevel"));
   for (const doc::FloorLevel& l : modeler_.levels())
     level->addItem(QStringLiteral("%1（%2）").arg(QString::fromStdString(l.name)).arg(l.elevation), QString::fromStdString(l.id));
+  // Lane uxwalk1: it opened at the lowest level, GL, and the ground floor was made on the ground. It opens at the lowest storey
+  // (1FL, 2FL...) with no room yet: 1FL first, then 2FL for the next.
+  {
+    std::set<std::string> withRooms;
+    for (const doc::RoomRow& r : doc::roomSchedule(modeler_.document()).rows) withRooms.insert(r.level);
+    int first = -1, empty = -1;
+    for (int i = 0; i < static_cast<int>(modeler_.levels().size()); ++i) {
+      const std::string& name = modeler_.levels()[static_cast<std::size_t>(i)].name;
+      if (!doc::isFloorLevelName(name)) continue;
+      if (first < 0) first = i;
+      if (empty < 0 && !withRooms.count(name)) empty = i;
+    }
+    if (first >= 0) level->setCurrentIndex(empty >= 0 ? empty : first);
+  }
   if (level->count() == 0) level->addItem(tr("Z=0（レベルなし）"), QString());
   auto* height = new QSpinBox(dialog);
   height->setObjectName(QStringLiteral("layoutStoreyHeight"));
@@ -164,6 +183,10 @@ void MainWindow::showLayoutStoreyDialog() {
   table->setObjectName(QStringLiteral("layoutStoreyRooms"));
   table->setHorizontalHeaderLabels({tr("室名"), tr("用途"), tr("西"), tr("南"), tr("東"), tr("北"), tr("開口")});
   table->horizontalHeader()->setSectionResizeMode(6, QHeaderView::Stretch);
+  // Lane uxwalk1: seven columns of 100 left 30 px for the openings, the longest words of the row.
+  table->setColumnWidth(0, 110);
+  table->setColumnWidth(1, 110);
+  for (int c = 2; c < 6; ++c) table->setColumnWidth(c, 52);
   const auto addRow = [table] {
     table->insertRow(table->rowCount());
     for (int c = 0; c < table->columnCount(); ++c) table->setItem(table->rowCount() - 1, c, new QTableWidgetItem);
@@ -277,7 +300,7 @@ void MainWindow::showLayoutStoreyDialog() {
     (*a)["preview"] = true;
     const json r = json::parse(aiBridge_->executeForPerson(json{{"command", "layout_storey"}, {"args", *a}}.dump()));
     if (!r.value("ok", false)) {
-      message->setText(QString::fromStdString(r.value("error", std::string("間取りを読めません"))));
+      message->setText(userMessage(QString::fromStdString(r.value("error", std::string("間取りを読めません")))));
       picture->plan = json();
       picture->update();
       return;
@@ -287,11 +310,18 @@ void MainWindow::showLayoutStoreyDialog() {
     picture->update();
     int outer = 0, inner = 0;
     for (const json& w : plan.at("walls")) ++(w.value("exterior", false) ? outer : inner);
+    // Lane uxwalk1: the types by the names of the wall's list, not by their codes (exterior_siding).
+    const auto* types = findChild<QComboBox*>(QStringLiteral("architectureWallType"));
+    const auto typeName = [&](const char* key) {
+      const QString code = QString::fromStdString(plan.at("wall_types").value(key, std::string()));
+      const int at = types ? types->findData(code) : -1;
+      return at >= 0 ? types->itemText(at) : code;
+    };
     QString text = tr("外壁 %1 本・内壁 %2 本（%3・%4）、開口 %5、室 %6。")
                        .arg(outer)
                        .arg(inner)
-                       .arg(QString::fromStdString(plan.at("wall_types").value("exterior", std::string())))
-                       .arg(QString::fromStdString(plan.at("wall_types").value("interior", std::string())))
+                       .arg(typeName("exterior"))
+                       .arg(typeName("interior"))
                        .arg(plan.at("openings").size())
                        .arg(plan.at("rooms").size());
     if (!plan.at("kept_walls").empty()) text += tr("今ある壁 %1 枚はそのまま使います。").arg(plan.at("kept_walls").size());
@@ -308,7 +338,7 @@ void MainWindow::showLayoutStoreyDialog() {
     message->setText(text);
   });
   connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
-  connect(make, &QPushButton::clicked, dialog, [this, dialog, args, check, message, others] {
+  connect(make, &QPushButton::clicked, dialog, [this, dialog, args, check, message, others, level] {
     check->click();  // the plan as it is now (and the question about walls not in it)
     auto a = args();
     if (!a) return;
@@ -329,6 +359,14 @@ void MainWindow::showLayoutStoreyDialog() {
       message->setText(QString::fromStdString(response.value("error", std::string("プレビューできません"))));
       return;
     }
+    // Lane trialwalk1: 2FL's walls previewed in the plan of 1FL are above its cut: nothing blue was seen. The plan goes to the
+    // storey previewed (3D stays as it is).
+    if (viewport_->planCut())
+      for (const doc::FloorLevel& l : modeler_.levels())
+        if (QString::fromStdString(l.id) == level->currentData().toString() && std::abs(*viewport_->planCut() - (l.elevation + 1100)) > 1) {
+          showPlanAt(l.elevation, QString::fromStdString(l.name));
+          break;
+        }
     const json& plan = tried.at("result");
     proposalLabel_->setText(tr("間取りから壁 %1 本・開口 %2・室 %3 を作るプレビュー — 「適用」で確定（Ctrl+Z で 1 回で戻せます）、「却下」で取り消し")
                                 .arg(plan.at("walls").size())
