@@ -121,11 +121,13 @@ TEST_F(LawAudit, TheEvacuationSectionCountsEachStoreyOnce) {
   ASSERT_TRUE(m.setProjectOutline({{"main_use", "一戸建ての住宅"}}));
   ASSERT_TRUE(m.setLevels({{"", "1FL", 0}, {"", "2FL", 3000}, {"", "木造架構 1 1FL", 0}, {"", "木造架構 1 2FL", 3000}, {"", "RFL", 6000}}));
   auto r = row(doc::permitRoomLawChecks(m.document()), kEvacuation);
-  EXPECT_EQ(r.state, "対象外") << r.details;
-  EXPECT_NE(r.details.find("階数 2"), std::string::npos) << r.details;
+  // Two storeys give no reason of 令第117条; with no 居室 yet the row waits (lane codereview3), it is not 対象外.
+  EXPECT_EQ(r.state, "未評価") << r.details;
+  EXPECT_EQ(r.details.find("階数"), std::string::npos) << r.details;
   ASSERT_TRUE(m.setLevels({{"", "1FL", 0}, {"", "2FL", 3000}, {"", "3FL", 6000}}));
   r = row(doc::permitRoomLawChecks(m.document()), kEvacuation);
   EXPECT_EQ(r.state, "要確認") << r.details;
+  EXPECT_NE(r.details.find("階数 3"), std::string::npos) << r.details;
 }
 
 // 法第52条第2項: 幅員 × 4/10 has no rounding: 5.47 m → 218.8 %, not 219 %.
@@ -150,6 +152,23 @@ TEST_F(LawAudit, TheStoreysAreCountedOnceForEveryArticle) {
   EXPECT_EQ(names({level("B1FL", -2800), level("1FL", 0)}), "B1FL,1FL");
   EXPECT_EQ(names({level("床FL", 0)}), "床FL");
   EXPECT_EQ(names({level("GL", 0)}), "");
+}
+
+// 令第117条, the other side of TheEvacuationSectionCountsEachStoreyOnce: with a 居室 whose windows are enough the row is 対象外, on two
+// storeys (the frame's own levels are not more); the same room without its window is not.
+TEST_F(LawAudit, TheEvacuationSectionIsNotAskedOfALitHouseOfTwoStoreys) {
+  ok("create_wall", {{"points", {{0, 0}, {6000, 0}, {6000, 5000}, {0, 5000}, {0, 0}}}, {"thickness", 120}, {"height", 2800}});
+  ASSERT_TRUE(m.setProjectOutline({{"main_use", "一戸建ての住宅"}}));
+  ASSERT_TRUE(m.setLevels({{"", "1FL", 0}, {"", "2FL", 3000}, {"", "木造架構 1 1FL", 0}, {"", "木造架構 1 2FL", 3000}, {"", "RFL", 6000}}));
+  const std::string living = ok("create_room", {{"at", {3000, 2500}}, {"base", 0}, {"name", "居間"}})["id"];
+  ok("set_room_daylight", {{"id", living}, {"kind", "dwelling"}});
+  auto r = row(doc::permitRoomLawChecks(m.document()), kEvacuation);
+  EXPECT_EQ(r.state, "要確認") << r.details;
+  ok("place_openings", {{"at", {3000, 0, 2000}}, {"width", 2600}, {"height", 1800}});
+  site();
+  r = row(doc::permitRoomLawChecks(m.document()), kEvacuation);
+  EXPECT_EQ(r.state, "対象外") << r.details;
+  EXPECT_NE(r.details.find("階数 2"), std::string::npos) << r.details;
 }
 
 TEST_F(LawAudit, TheRoadsRatioIsNotRoundedUp) {

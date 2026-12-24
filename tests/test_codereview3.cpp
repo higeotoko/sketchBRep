@@ -148,6 +148,7 @@ TEST_F(CodeReview3, TwoLevelsOfOneStoreyAreOneStorey) {
 // 令第117条: no 居室 looked at is not 「対象外」; 換気経路: nor 「どの居室からも排気まで着く」.
 TEST_F(CodeReview3, NoHabitableRoomIsNotAllOfThem) {
   const auto law = [&] { return row(permitRoomLawChecks(m.document()), "避難施設の規定（令第5章第2節）"); };
+  outline("main_use", "一戸建ての住宅");
   EXPECT_EQ(law().state, "未評価") << law().details;
   levels({{"GL", 0}, {"1FL", 600}});
   box(600, 2900);
@@ -203,7 +204,7 @@ TEST_F(CodeReview3, PartsWithoutInsulationAreNamed) {
   EXPECT_FALSE(has(all(insulationSpecificationTable(m.document())), "吸音材"));
   EXPECT_EQ(insulationSpecificationTable(m.document()).rows.size(), before);
   // a window with no performance is a window
-  ok("place_openings", {{"host", walls[0]}, {"face_normal", {0, -1, 0}}, {"at", {1800, 0, 2000}}, {"width", 1600}, {"height", 1100}});
+  ok("place_openings", {{"at", {1800, 0, 2000}}, {"width", 1600}, {"height", 1100}});
   EXPECT_FALSE(openingSpecificationTable(m.document()).rows.empty());
 }
 
@@ -235,12 +236,13 @@ TEST_F(CodeReview3, AfterTheFreezeAHoleAndAnUntypedWallAreTold) {
   EXPECT_TRUE(ok("permit_changes").at("changes").empty()) << ok("permit_changes").dump().substr(0, 900);
   ok("move", {{"ids", {plain}}, {"vector", {455, 0, 0}}});
   bool told = false;
-  for (const auto& c : ok("permit_changes").at("changes"))
+  const json moved = ok("permit_changes");  // (kept: the loop reads it)
+  for (const auto& c : moved.at("changes"))
     if (has(c.at("item"), "壁の変更")) {
       told = true;
       EXPECT_EQ(c.at("verdict"), "未判定") << c.dump();
     }
-  EXPECT_TRUE(told);
+  EXPECT_TRUE(told) << ok("permit_changes").dump().substr(0, 1500);
   EXPECT_FALSE(has(ok("permit_changes").dump(), slab));
   ok("open_floor_for_stair", {{"stair", stair}});
   EXPECT_TRUE(has(ok("permit_changes").dump(), slab)) << ok("permit_changes").dump().substr(0, 1500);
@@ -259,12 +261,14 @@ TEST_F(CodeReview3, AConfirmedHeightIsHeldAgainstTheModel) {
   const auto stage = row(permitSiteChecks(m.document()), "申請書の高さ・階数（確認した値）");
   EXPECT_EQ(stage.state, "要確認");
   EXPECT_TRUE(stage.attention);
+  EXPECT_EQ(permitSiteChecks(m.document()).back().item, "計画概要の項目") << "the panel reads the last row";
 }
 
 // An inner group that fails takes back its own edits alone: what the outer one made stays, in one undo step.
 TEST_F(CodeReview3, AnInnerGroupThatFailsLeavesTheOuterOnes) {
   const auto box3 = [&](double x) { return ok("create_box", {{"origin", {x, 0, 0}}, {"width", 100}, {"depth", 100}, {"height", 100}}); };
   auto& history = m.history();
+  const std::string before = m.document().settings().projectOutline;
   history.beginGroup("outer");
   box3(0);
   history.beginGroup("inner");
@@ -274,7 +278,7 @@ TEST_F(CodeReview3, AnInnerGroupThatFailsLeavesTheOuterOnes) {
   history.abortGroup();
   EXPECT_EQ(history.groupDepth(), 1);
   EXPECT_EQ(m.document().objects().size(), 1u);
-  EXPECT_EQ(m.document().settings().projectOutline, "");
+  EXPECT_EQ(m.document().settings().projectOutline, before);
   box3(1000);
   history.endGroup();
   EXPECT_EQ(m.document().objects().size(), 2u);
@@ -328,7 +332,7 @@ TEST_F(CodeReview3, TheIfcTypesKeepTheirIds) {
   Modeler::MemberSpec post;
   post.start = gp_Pnt(0, 0, 600), post.end = gp_Pnt(0, 0, 3500);
   post.section.width = post.section.depth = 105;
-  post.role = "post";
+  post.role = "column";
   post.materialClass = "timber";
   ASSERT_TRUE(m.createMember(post));
   const auto types = [&](const std::string& entity) {

@@ -239,7 +239,7 @@ TEST_F(RoofLayers, CeilingInsulationIsALayerOfItsOwn) {
   std::vector<std::string> texts;
   std::string all;
   for (std::size_t i = 0; i < set->names.size(); ++i)
-    if (set->names[i] == "断熱範囲図（1FL）")
+    if (set->names[i] == "断熱範囲図（1FL）" || set->names[i] == "断熱仕様表")  // (its own sheet when the plan has no room)
       for (const auto& item : set->sheets[i].items)
         if (item.kind == sbr::draw::Item::Kind::Text) {
           texts.push_back(item.text);
@@ -249,6 +249,8 @@ TEST_F(RoofLayers, CeilingInsulationIsALayerOfItsOwn) {
   EXPECT_NE(std::find(texts.begin(), texts.end(), "R≧4.0"), texts.end());
   EXPECT_NE(std::find(texts.begin(), texts.end(), "満たす"), texts.end());  // 100 / 0.022 = 4.55
   EXPECT_NE(all.find("外張断熱工法の一つ"), std::string::npos);
+  // Lane codereview3: the walls without insulation are in the table too, never read as given.
+  EXPECT_NE(std::find(texts.begin(), texts.end(), "（断熱材の入力なし）"), texts.end());
   (void)board;
 }
 
