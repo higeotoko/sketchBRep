@@ -83,30 +83,36 @@ std::vector<ColumnPart> columnParts(const Document& document) {
 }
 }  // namespace
 
+std::string cornerColumnWords(const CornerColumns& corners) {
+  return "2 階の外側の隅 " + std::to_string(corners.corners) + " か所のうち通し柱 " + std::to_string(corners.through) + " か所" +
+         (corners.oneStorey > 0 ? "。ほかに上に 2 階の無い隅（下屋）" + std::to_string(corners.oneStorey) + " か所" : std::string());
+}
+
 CornerColumns cornerColumns(const Document& document) {
   CornerColumns out;
   const auto storeys = buildingStoreys(document);  // 令第43条第5項 「階数が二以上の建築物」 (lane lawaudit1: not RFL)
   const auto parts = columnParts(document);
   if (storeys.size() < 2 || parts.empty()) return out;
   out.applies = true;
-  // The distinct plan positions (to 1 mm) and whether a through column stands at each.
-  std::map<std::pair<long long, long long>, bool> at;
+  using At = std::pair<long long, long long>;
+  // The distinct plan positions (to 1 mm) and whether a through column stands at each; and which have a column over them in the
+  // second storey.
+  const double second = storeys[1].elevation;  // lane lawaudit1: the storeys, low to high
+  std::map<At, bool> at, upper;
   for (const ColumnPart& p : parts) {
-    auto& through = at[{std::llround(p.x), std::llround(p.y)}];
-    through = through || p.role == "through_column";
+    const At xy{std::llround(p.x), std::llround(p.y)};
+    at[xy] = at[xy] || p.role == "through_column";
+    if (std::max(p.from, p.to) > second + 1000.0) upper[xy] = true;
   }
-  std::vector<std::pair<long long, long long>> points;
-  for (const auto& [xy, through] : at) points.push_back(xy);
   // Andrew's monotone chain: the hull's corners (collinear points left out).
-  std::sort(points.begin(), points.end());
   const auto cross = [](const auto& o, const auto& a, const auto& b) {
     return static_cast<double>(a.first - o.first) * static_cast<double>(b.second - o.second) -
            static_cast<double>(a.second - o.second) * static_cast<double>(b.first - o.first);
   };
-  std::vector<std::pair<long long, long long>> hull;
-  if (points.size() < 3) {
-    hull = points;
-  } else {
+  const auto hullOf = [&](const std::map<At, bool>& of) {
+    std::vector<At> points, hull;
+    for (const auto& [xy, unused] : of) points.push_back(xy);  // (a map: sorted)
+    if (points.size() < 3) return points;
     for (int pass = 0; pass < 2; ++pass) {
       const std::size_t start = hull.size();
       for (const auto& p : points) {
@@ -116,19 +122,16 @@ CornerColumns cornerColumns(const Document& document) {
       hull.pop_back();
       std::reverse(points.begin(), points.end());
     }
+    return hull;
+  };
+  // Lane review10: the corners are the two-storey part's (the second storey's columns' outer corners): a one-storey part (下屋)
+  // beside it made its own corners the building's and hid the second storey's behind them. The corners of the 下屋 are told apart.
+  for (const At& corner : hullOf(upper.empty() ? at : upper)) {
+    ++out.corners;
+    out.through += at[corner] ? 1 : 0;
   }
-  out.corners = static_cast<int>(hull.size());
-  for (const auto& corner : hull) out.through += at[corner] ? 1 : 0;
-  // Lane houses2: a corner with no column over the first storey's (a one-storey part, 下屋): told apart, for the reader to judge.
-  if (storeys.size() >= 2) {
-    const double second = storeys[1].elevation;  // lane lawaudit1: the storeys, low to high
-    for (const auto& corner : hull) {
-      if (at[corner]) continue;
-      out.oneStorey += std::none_of(parts.begin(), parts.end(), [&](const ColumnPart& p) {
-        return std::llround(p.x) == corner.first && std::llround(p.y) == corner.second && std::max(p.from, p.to) > second + 1000.0;
-      });
-    }
-  }
+  if (!upper.empty())
+    for (const At& corner : hullOf(at)) out.oneStorey += upper.count(corner) == 0;
   return out;
 }
 
@@ -140,6 +143,29 @@ std::optional<double> clearDistanceIn(const Document& document, double z0, doubl
     out = std::max(out.value_or(0.0), p.to - p.from);
   }
   return out;
+}
+
+std::string columnPairWords(const Document& document, double z0, double z1) {
+  double least = 0, leastLongest = 0, longest = 0, longestSize = 0;
+  const auto parts = columnParts(document);
+  const auto each = [&](const auto& take) {
+    for (const ColumnPart& p : parts) {
+      const double mid = (p.from + p.to) / 2;
+      if (mid >= z0 && mid < z1) take(std::min(p.width, p.depth), p.to - p.from);
+    }
+  };
+  each([&](double size, double) { least = least > 0 ? std::min(least, size) : size; });
+  each([&](double size, double length) {
+    if (std::abs(size - least) < 0.5) leastLongest = std::max(leastLongest, length);
+    // (of columns as long as the longest, the smallest)
+    if (length > longest + 0.5 || (length > longest - 0.5 && size < longestSize)) longestSize = size;
+    longest = std::max(longest, length);
+  });
+  if (least <= 0 || longestSize <= least + 0.5) return {};
+  char text[240];
+  std::snprintf(text, sizeof text, "小径が一番小さい柱（%.0f mm）の横架材間は最大 %.3f m、横架材間が一番長い柱（%.3f m）の小径は %.0f mm（別の柱）", least,
+                leastLongest / 1000.0, longest / 1000.0, longestSize);
+  return text;
 }
 
 namespace {
@@ -447,9 +473,7 @@ draw::Table structuralSpecTable(const Document& document) {
   }
   // docs/329: the corner columns of a building of two storeys or more.
   if (const auto corners = cornerColumns(document); corners.applies) {
-    const std::string text = "外側の隅 " + std::to_string(corners.corners) + " か所のうち通し柱 " + std::to_string(corners.through) +
-                             " か所" + (corners.oneStorey > 0 ? "・上に 2 階の無い隅（下屋）" + std::to_string(corners.oneStorey) + " か所" : std::string()) + "（入隅などの「これに準ずる柱」は別途）";
-    t.rows.push_back({"隅柱の通し柱", text, "令第43条第5項（接合部を通し柱と同等以上に補強した場合を除く）",
+    t.rows.push_back({"隅柱の通し柱", cornerColumnWords(corners) + "（入隅などの「これに準ずる柱」は別途）", "令第43条第5項（接合部を通し柱と同等以上に補強した場合を除く）",
                       corners.through == corners.corners ? "規定内" : "要確認"});
   }
   given("構造耐力上主要な部分である軸組等の構造方法", s.frameMethod, "令第46条");

@@ -23,6 +23,11 @@ struct VentilationUnitNeed {
   std::string problem;                   // why the sum cannot be worked out; empty when it can
   // Rooms on the ways of 居室 of several units: compared with those units together, not put on one of them.
   std::vector<std::string> sharedNames, sharedWith;
+  // Lane review10: of `rooms`, those whose way on the plan does not get to a 24-hour exhaust (VentilationPathRow::reaches): the
+  // unit's airflow does not air them as drawn, whatever its figure. Empty when no 換気扇 is on the plans (nothing to go by).
+  std::vector<ObjectId> cutOff;
+  std::vector<std::string> cutOffNames;
+  std::string cutOffWords() const;  // 「DK・洋室は、平面図の経路が排気まで届いていない」; empty: none
   double groupAirflow = 0.0, groupRequired = 0.0;  // the units' together, the shared rooms in the need (0: not to compare)
 
   // Lane codereview2: rooms shared with a unit whose airflow or need is not known: not compared yet, so not 「必要量以上」.

@@ -29,6 +29,8 @@ constexpr const char* kKind = "porch";
 constexpr double kMaxRise = 180.0;  // the default steps' rise at most (for drawing: no law's value)
 // The sources (read in this lane, 2026-12-06).
 constexpr const char* kKanagawa = "神奈川県 建築基準法取扱基準（令和7年4月1日版・同年12月1日一部改訂。横浜市の取扱基準集が案内）";
+// Lane review10: with the words for a site elsewhere.
+std::string kanagawa(const Document& document) { return kKanagawa + kanagawaRuleAside(document); }
 constexpr const char* kGroundText =
     "屋根・柱・壁の無い地面の上の物は建築物の部分として数えない（法2条1号の読み。資料に個別の項目なし）";
 
@@ -1080,22 +1082,22 @@ std::vector<PorchCount> porchCounts(const Document& document, const PlanTest& in
       const PlanRect inside{-b / 2, 0.0, b / 2, a};
       addRect(c.building, inside);
       c.buildingMm2 = a * b;
-      c.buildingText = "寄り付き型：外壁等中心線で囲まれた部分に含む（" + std::string(kKanagawa) + " p48 図2-7）。奥行 a " + mm(a) +
+      c.buildingText = "寄り付き型：外壁等中心線で囲まれた部分に含む（" + kanagawa(document) + " p48 図2-7）。奥行 a " + mm(a) +
                        "（壁芯から）× 間口 b " + mm(b) + " = " + m2(a * b) + "。";
       if (p.spec.enclosed) {
         c.floorMm2 = a * b;
         addRect(c.floorParts, inside);
         c.floorText = "床面積に入れる " + m2(c.floorMm2) + "：シャッター・扉・囲い等を常設して閉鎖的に区画（屋内的用途。" +
-                      std::string(kKanagawa) + " p12 (2)、住指発第115号 1(2)）。";
+                      kanagawa(document) + " p12 (2)、住指発第115号 1(2)）。";
       } else if (a > b + 0.5) {
         c.floorMm2 = (a - b) * b;
         addRect(c.floorParts, {-b / 2, 0.0, b / 2, a - b});
         c.floorText = "一部を床面積に入れる " + m2(c.floorMm2) + "：寄り付き型で奥行 a " + mm(a) + " が間口 b " + mm(b) +
-                      " を超える部分 c × b = " + mm(a - b) + " × " + mm(b) + "（概ね a：b ＝ 1：1 を超える部分。" + std::string(kKanagawa) +
+                      " を超える部分 c × b = " + mm(a - b) + " × " + mm(b) + "（概ね a：b ＝ 1：1 を超える部分。" + kanagawa(document) +
                       " p12 (3) 図1-10）。";
         c.lookAt.push_back("寄り付き型の「概ね a：b ＝ 1：1」の取り方（奥行・間口をどこから測るか）を確認検査機関に確かめる。");
       } else {
-        c.floorText = "床面積に入れない：寄り付き型で奥行 a " + mm(a) + " が間口 b " + mm(b) + " 以下（" + std::string(kKanagawa) +
+        c.floorText = "床面積に入れない：寄り付き型で奥行 a " + mm(a) + " が間口 b " + mm(b) + " 以下（" + kanagawa(document) +
                       " p12 (3) 図1-10。原則として床面積に算入しない：住指発第115号 1(2)）。";
       }
       if (canopy) c.canopy = canopy->id;  // within the walls' lines: its own count left out
@@ -1109,7 +1111,7 @@ std::vector<PorchCount> porchCounts(const Document& document, const PlanTest& in
         c.floorText = std::string("床面積に入れない：") +
                       (slope ? "屋外のスロープは屋内的用途に供しない部分として、ポーチと同じく数えない（住指発第115号 1(2) のポーチの扱いに準じた読み。"
                                "スロープを名指しした項目は読んだ資料に無い）。"
-                             : "ポーチは原則として床面積に算入しない（住指発第115号 1(2)、" + std::string(kKanagawa) + " p11〜12）。");
+                             : "ポーチは原則として床面積に算入しない（住指発第115号 1(2)、" + kanagawa(document) + " p11〜12）。");
         if (slope) c.lookAt.push_back("屋根の下のスロープを床面積に入れない扱いを確認検査機関に確かめる。");
         const auto it = underRoof.find(p.id);
         const RoofPart none;
@@ -1122,7 +1124,7 @@ std::vector<PorchCount> porchCounts(const Document& document, const PlanTest& in
           if (r.walls) what += std::string(what.empty() ? "" : "・") + "袖壁 " + std::to_string(r.walls) + " 枚";
           c.buildingText = "主屋の屋根の下" + (what.empty() ? std::string() : "、" + what) +
                            "：柱（袖壁・建物の壁）の中心線と外壁の中心線で囲まれた部分 " + m2(r.mm2) +
-                           "（令2条1項2号「外壁又はこれに代わる柱の中心線」、" + kKanagawa + " p49 図2-9 の考え方）。" +
+                           "（令2条1項2号「外壁又はこれに代わる柱の中心線」、" + kanagawa(document) + " p49 図2-9 の考え方）。" +
                            "柱の外の軒の出は屋根の軒として数える（端から 1 m 後退。面積の表の屋根の分）。";
           c.lookAt.push_back("屋根の下の柱で囲まれた部分の取り方（同じ壁の並びのポーチ・スロープの柱を結ぶ線）を確認検査機関に確かめる。");
         } else {
@@ -1154,13 +1156,13 @@ std::vector<PorchCount> porchCounts(const Document& document, const PlanTest& in
           if (lines.empty()) {
             c.buildingText = sizes + "：庇の端から水平距離 1 m 後退した線の内側" +
                              (c.buildingMm2 > 0 ? " " + m2(c.buildingMm2) : std::string("は無い（入れない）")) +
-                             "（令2条1項2号、" + kKanagawa + " p48 図2-8）。";
+                             "（令2条1項2号、" + kanagawa(document) + " p48 図2-8）。";
           } else {
             std::string what;
             if (posts) what += "柱 " + std::to_string(posts) + " 本";
             if (walls) what += std::string(what.empty() ? "" : "・") + "袖壁 " + std::to_string(walls) + " 枚";
             c.buildingText = sizes + "、" + what + "：柱（袖壁）を外壁に代わる柱とし、その中心線で囲まれた部分と、庇の端から 1 m 後退した線" +
-                             "（柱の外の出が 1 m 未満の辺は柱の中心線）の内側 " + m2(c.buildingMm2) + "（" + kKanagawa + " p49 図2-9）。";
+                             "（柱の外の出が 1 m 未満の辺は柱の中心線）の内側 " + m2(c.buildingMm2) + "（" + kanagawa(document) + " p49 図2-9）。";
           }
           if (!leftFree || !rightFree) c.buildingText += "庇の" + std::string(!leftFree && !rightFree ? "両側" : !leftFree ? "左" : "右") +
                                                          "は建物の壁に付くので、そこからは後退しない。";
@@ -1175,11 +1177,11 @@ std::vector<PorchCount> porchCounts(const Document& document, const PlanTest& in
         addRect(c.building, whole);
         c.buildingMm2 = std::max(c.buildingMm2, c.floorMm2);
         c.floorText = "床面積に入れる " + m2(c.floorMm2) + "：シャッター・扉・囲い等を常設して閉鎖的に区画（屋内的用途。" +
-                      std::string(kKanagawa) + " p12 (2)、住指発第115号 1(2)）。";
+                      kanagawa(document) + " p12 (2)、住指発第115号 1(2)）。";
         c.buildingText += "囲いの中（壁芯から " + mm(reach) + "）も入れる。";
         c.lookAt.push_back("囲い・扉を常設したポーチの建築面積の取り方（囲いの中心線まで）を確認検査機関に確かめる。");
       } else {
-        c.floorText = "床面積に入れない：ポーチは原則として床面積に算入しない（住指発第115号 1(2)、" + std::string(kKanagawa) +
+        c.floorText = "床面積に入れない：ポーチは原則として床面積に算入しない（住指発第115号 1(2)、" + kanagawa(document) +
                       " p11〜12）。通常の出入りに必要な大きさを超える時などは、玄関・道路との位置関係・機能・用途を総合して判断（同 p12 (3)）。";
       }
     }
@@ -1395,7 +1397,7 @@ std::string porchesJson(const Document& document) {
   }
   return json{{"porches", list},
               {"text", list.empty() ? "ポーチ・外の段・スロープはありません（make_porch・make_slope で足します）。"
-                                    : "面積は面積の表（area_table）と工程 3・6 の行に入っています。根拠：" + std::string(kKanagawa) +
+                                    : "面積は面積の表（area_table）と工程 3・6 の行に入っています。根拠：" + kanagawa(document) +
                                           "、住指発第115号 1(2)、令2条1項2号。"}}
       .dump();
 }

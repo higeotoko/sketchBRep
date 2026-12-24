@@ -30,6 +30,12 @@ std::string VentilationUnitNeed::served(const std::string& except) const {
   return out;
 }
 
+std::string VentilationUnitNeed::cutOffWords() const {
+  std::string names;
+  for (const std::string& n : cutOffNames) names += (names.empty() ? "" : "・") + n;
+  return names.empty() ? names : names + " は、平面図の経路が 24 時間換気の排気まで届いていません（換気経路の表）";
+}
+
 std::vector<VentilationUnitNeed> ventilationUnits(const Document& document, bool placed) {
   std::vector<VentilationUnitNeed> units;
   const RoomSchedule schedule = roomSchedule(document);
@@ -80,8 +86,16 @@ std::vector<VentilationUnitNeed> ventilationUnits(const Document& document, bool
       u.problem = r.name + " の必要有効換気量を出せません（居室の区分・天井高・室の範囲" + (openVoidOf(r).empty() ? "" : "・上の吹抜けの天井高") + "）";
     }
   }
+  // Lane review10: the ways as drawn, once a 換気扇 is on the plans.
+  const auto drawn = ventilationPaths(document);
+  if (std::any_of(drawn.begin(), drawn.end(), [](const VentilationPathRow& p) { return p.exhaustM3h > 0; }))
+    for (const auto& p : drawn)
+      if (const auto unit = unitOf.find(p.room); unit != unitOf.end() && !p.reaches) {
+        units[unit->second].cutOff.push_back(p.room);
+        units[unit->second].cutOffNames.push_back(p.name);
+      }
   // Lane codereview2: a room on the way with no ceiling height has no volume and was left out unsaid: the sum is not whole.
-  for (const auto& p : ventilationPaths(document)) {
+  for (const auto& p : drawn) {
     const auto unit = unitOf.find(p.room);
     if (unit == unitOf.end()) continue;
     for (std::size_t k = 1; k < p.pathRooms.size(); ++k) {

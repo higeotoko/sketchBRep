@@ -191,7 +191,7 @@ void completeMemberMarks(const Document& document, draw::Table& table, bool whol
     table.rows.push_back({mark, m.name, m.section, m.measured ? lengthWords(m) : std::string(), std::to_string(m.count), like->second.first, like->second.second, ""});
   }
   for (std::string& n : table.notes)
-    if (n.rfind("伏図・軸組図に符号を書いた材だけの数", 0) == 0)
+    if (n.rfind("伏図・軸組図に符号を書いた材だけの表", 0) == 0)
       n = "本数は建物の全部の数です（図に符号を書いていない同じ名称の材も入る）。図に描かない面材は入らない（木拾い表・使用構造材料一覧表）。";
   const auto tell = [&](std::string words) {  // once: a drawing's table is joined into the set's
     if (std::find(table.notes.begin(), table.notes.end(), words) == table.notes.end()) table.notes.push_back(std::move(words));
@@ -218,6 +218,7 @@ void hardwareForWork(const Document& document, draw::Table& table) {
   for (auto& row : table.rows) {
     if (row[1] == "アンカーボルト") {
       row[1] = "アンカーボルト M12（土台緊結用）";
+      swap(row[4], "基礎・土台伏図の●", "基礎・土台伏図の○");
       swap(row[4], "伏図の印（凡例のアンカーボルト）", "伏図の○（凡例のアンカーボルト M12）");  // (M16 has a mark of its own)
     }
     if (row[1] == kHoldDownBoltRow) swap(row[4], kHoldDownBoltPlace, "基礎・土台伏図の△の柱");

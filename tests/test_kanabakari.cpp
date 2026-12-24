@@ -157,6 +157,7 @@ TEST_F(Kanabakari, UnderAVoidTheRoomGoesUpToItsCeiling) {
   const auto set = sbr::doc::drawingSet(modeler.document(), sbr::doc::DrawingSetSpec{});
   ASSERT_TRUE(set) << set.error();
   bool named = false, floorSaid = false;
+  bool voids = false, rooms = false;  // lane reviewfix1 (review10 §2 の 8): the void's height is not called the room's 天井高
   int sheets = 0;
   for (std::size_t i = 0; i < set->names.size(); ++i)
     if (set->names[i].rfind("矩計図", 0) == 0) {
@@ -164,10 +165,14 @@ TEST_F(Kanabakari, UnderAVoidTheRoomGoesUpToItsCeiling) {
       for (const Item& item : set->sheets[i].items) {
         named = named || item.text.find("居間（上は吹抜け）") != std::string::npos;
         floorSaid = floorSaid || item.text.find("床（2FL）") != std::string::npos;
+        voids = voids || item.text.rfind("吹抜けの天井まで ", 0) == 0;
+        rooms = rooms || item.text.find("仕上げ表の天井高 2,400") != std::string::npos;
       }
     }
   EXPECT_GE(sheets, 1);
   EXPECT_TRUE(named);
+  EXPECT_TRUE(voids);
+  EXPECT_TRUE(rooms);
   EXPECT_FALSE(floorSaid);
   // 仕上げ表: no floor there, so nothing asked for under it
   const auto finishes = sbr::doc::scheduleTable(modeler.document(), 3);

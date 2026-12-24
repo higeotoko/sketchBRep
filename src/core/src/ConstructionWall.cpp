@@ -808,7 +808,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
     else {
       notice += "壁量の根拠: " + table.at("basis").get<std::string>() + "／施行 " +
                 table.at("effective_from").get<std::string>() + "／表の確認日 " +
-                table.at("checked_on").get<std::string>() + "／版 " + table.at("version").get<std::string>() +
+                table.at("checked_on").get<std::string>() +  // (the table's version name is in the report's table: lane review10)
                 "。最新の基準を確認します。";
       if (stale) notice += "表の確認から1年以上たっています。";
       if (future) notice += "表の施行日・確認日が計算日より後です。この日付では未評価です。";

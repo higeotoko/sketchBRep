@@ -4008,6 +4008,48 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       pitchMark.target = mid;  // lane drawpolish1: on the arrow
       view.bracingMarks.push_back(std::move(pitchMark));
     }
+  // Lane reviewfix1 (review10 §2 の 7): a 庇 on the storeys' plans: over the cut in dashes (the overhead lines of a plan) on the
+  // storey under it, and as seen from above on the storey over it (it lies under that floor's depth of view). Its three
+  // outer sides from the wall's face, as it was made.
+  if (spec.annotations && spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9 && spec.framingPreset.empty() && spec.bracingFloor.empty() &&
+      !spec.insulation && !spec.mep && !spec.electrical && !spec.memberLabels && spec.within.empty()) {
+    const double cutZ = spec.frame.Location().Z();
+    double nextFloor = 1e300, floorBelow = -1e300;
+    const double floor = spec.wallsBelow;  // NaN: not a storey's plan of the set
+    for (const doc::FloorLevel& l : document.settings().levels) {
+      if (!doc::isFloorLevelName(l.name)) continue;
+      if (l.elevation > cutZ) nextFloor = std::min(nextFloor, l.elevation);
+      if (!std::isnan(floor) && l.elevation < floor - 1000.0) floorBelow = std::max(floorBelow, l.elevation);
+    }
+    int overhead = 0;
+    for (const doc::Object& o : document.objects()) {
+      const auto kind = o.attributes.find("kind");
+      const auto kept = o.attributes.find("canopy");
+      if (kind == o.attributes.end() || kind->second != "canopy" || kept == o.attributes.end() || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+      const Bnd_Box b = document.worldBounds(o);
+      if (b.IsVoid()) continue;
+      const double z0 = b.CornerMin().Z(), z1 = b.CornerMax().Z();
+      const bool over = z0 > cutZ && z0 < nextFloor;
+      const bool under = !std::isnan(floor) && floorBelow > -1e299 && z1 < floor && z0 > floorBelow;
+      if (!over && !under) continue;
+      const auto j = nlohmann::json::parse(kept->second, nullptr, false);
+      if (!j.is_object()) continue;
+      const auto face = j.value("face", std::vector<double>{}), out = j.value("out", std::vector<double>{});
+      const double half = j.value("width", 0.0) / 2, depth = j.value("depth", 0.0);
+      if (face.size() < 2 || out.size() < 2 || !(half > 0) || !(depth > 0)) continue;
+      const gp_Trsf world = document.worldTransform(o);
+      const auto at = [&](double along, double away) {
+        return proj.uv(gp_Pnt(face[0] - out[1] * along + out[0] * away, face[1] + out[0] * along + out[1] * away, 0).Transformed(world));
+      };
+      Item edge;
+      edge.kind = Item::Kind::Polyline;
+      edge.pen = over ? Pen::Hidden : Pen::Visible;
+      edge.points = {at(-half, 0), at(-half, depth), at(half, depth), at(half, 0)};
+      view.items.push_back(std::move(edge));
+      overhead += over;
+    }
+    if (overhead) view.calculationNotes.push_back("外壁の外の破線は、上の庇（" + std::to_string(overhead) + " 枚）の先です。");
+  }
   if ((sitePlan && !exterior) || (spec.kind == ViewKind::Plan && spec.framingPreset.empty() &&
                    !spec.memberLabels && spec.bracingFloor.empty() && !spec.insulation && spec.within.empty() &&
                    !(spec.mep && spec.workInFull))) {  // lane sitefix2 (A-9)
@@ -4389,11 +4431,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             std::snprintf(v, sizeof v, "%.2fm", strip.at(key).get<double>());
             return v;
           };
-          char buf[128];
-          std::snprintf(buf, sizeof buf, "%s 側端 必要%s 存在%s", row.value("direction", std::string()).c_str(),
-                        metresOf("required_m").c_str(), metresOf("existing_m").c_str());
+          // Lane review10: which of the direction's two side parts (they had one name: 「X 側端」 twice).
           // Lane structdraw (A-8): its result by it (存在 ≧ 必要: 充足), 2.5 mm as the other words.
-          std::string words = buf;
+          std::string words = row.value("direction", std::string()) + " " +
+                              doc::stripSideWord(document, row.value("direction", std::string()), strip.value("side", std::string())) +
+                              "の側端 必要" + metresOf("required_m") + " 存在" + metresOf("existing_m");
           if (strip.contains("required_m") && strip.at("required_m").is_number() && strip.contains("existing_m") &&
               strip.at("existing_m").is_number())
             words += strip.at("existing_m").get<double>() + 1e-9 >= strip.at("required_m").get<double>() ? "　充足" : "　不足";
@@ -4990,9 +5032,19 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         label.points = {gp_Pnt2d((a.X() + b.X()) / 2, (a.Y() + b.Y()) / 2 + 1.0 * sp)};
         view.items.push_back(std::move(label));
       }
+      // Lane review10: the limits that are on this section, named (all four were, whatever the study had), and 隣地斜線's remark
+      // only with it.
+      std::map<std::string, double> lowestAll;
+      std::string sources;
+      for (const auto& span : spec.heightEnvelope) {
+        const double low = std::min(span.a.Y(), span.b.Y());
+        const auto [it, fresh] = lowestAll.try_emplace(span.source, low);
+        if (fresh) sources += (sources.empty() ? "" : "・") + span.source;
+        it->second = std::min(it->second, low);
+      }
       view.calculationNotes.push_back(
-          std::string("高さ制限：高さ制限の確認で入力した値による、この断面での最も低い制限（道路・隣地・北側・高度地区）。"
-                      "隣地斜線は近似。未確認の範囲は描いていない。") + doc::lawNotJudgedAside());  // lane persona5
+          "高さ制限：入力した値（高さ制限の確認・計画概要）による、この断面での制限（" + sources + "）。斜線・高度地区は所ごとに一番低い物。" +
+          (lowestAll.count("隣地斜線") ? "隣地斜線は近似。" : "") + "未確認の範囲は描いていない。" + doc::lawNotJudgedAside());  // lane persona5
       if (!lowestOf.empty()) {  // lane auditfix1: the limits' heights in figures, from the sheet's ±0
         std::string words;
         for (const auto& [source, z] : lowestOf) {
@@ -5000,6 +5052,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           words += (words.empty() ? "" : "、") + source + " " + (h < 0 ? "-" : "+") + groupedMm(h);
         }
         view.calculationNotes.push_back("各部分の高さの限度：線で示す。描いた線の一番低い所の高さ " + words);
+        std::string above;  // lane review10: those too far up to draw, said (a limit was left out without a word)
+        for (const auto& [source, z] : lowestAll)
+          if (!lowestOf.count(source)) above += (above.empty() ? "" : "、") + source + " +" + groupedMm(z - siteDatumZ(document));
+        if (!above.empty()) view.calculationNotes.push_back("ほかの限度（図の上に出るので線は描いていない。一番低い所の高さ）：" + above);
       } else if (lowestLimit < 1e299) {
         view.calculationNotes.push_back("各部分の高さの限度：この断面では一番低い所でも建物の最も高い所より " +
                                         groupedMm(lowestLimit - (top > -1e299 ? top : 0.0)) + " mm 上（線は描いていない）");
@@ -5770,7 +5826,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           for (Item& item : deviceSymbol(device->second, proj.uv(p), airflow, unit)) view.items.push_back(std::move(item));
           devicePoints.push_back(proj.uv(p));
           const auto note = o.attributes.find("device_note");
-          view.symbols.insert("device:" + device->second + "|" + (note != o.attributes.end() ? note->second : std::string()));
+          const auto fuel = o.attributes.find("device_fuel");  // lane review10: the legend's words (DrawingSheet.cpp)
+          const std::string electric =
+              device->second == "cooking_appliance" && fuel != o.attributes.end() && fuel->second == "electric" ? "electric:" : "";
+          view.symbols.insert("device:" + device->second + "|" + electric + (note != o.attributes.end() ? note->second : std::string()));
           // docs/lanes/smallfix4.md (A2-4): the 住宅用防災機器's ordinance (the region's fire prevention ordinance) for the
           // legend, when the region's data holds it.
           if (device->second == "smoke_detector" || device->second == "heat_detector")

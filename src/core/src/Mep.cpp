@@ -583,8 +583,8 @@ PlumbingSystem plumbingSystem(const Document& document) {
                          fixtureName(f) + " 排水（器具トラップ）", note, false});
     }
     if (unconnected > 0)
-      s.notes.push_back(std::to_string(unconnected) + " 個の器具の排水の行き先が決まりません（敷地の排水に汚水ますを入れる："
-                        "set_site_drainage、または器具ごとに選ぶ）");
+      s.notes.push_back(std::to_string(unconnected) + " 個の器具の排水の行き先が決まりません（敷地の排水の汚水ますも、"
+                        "器具ごとの行き先も 未入力）");
     // The vents, traps and cleanouts placed: by the nearest stack or fixture.
     for (const char* kind : {"vent_pipe", "trap", "cleanout"})
       for (const Point2& p : mepPoints(document, kind)) {

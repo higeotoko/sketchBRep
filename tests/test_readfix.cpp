@@ -183,6 +183,8 @@ TEST(Readfix, SubmittedWordsLeaveOutTheProgramsPlaces) {
   EXPECT_EQ(doc::asSubmittedCalculation("未入力：値をまだ入れていない（室のプロパティで入れる）。"), "未入力：値をまだ入れていない。");
   EXPECT_EQ(doc::asSubmittedCalculation("区分が未入力の行が 3 行あります（申請 › 構造・材料の入力... の「内装材の区分」で入れます）。"), "区分が未入力の行が 3 行あります。");
   EXPECT_EQ(doc::asSubmittedCalculation("柱（120×120）は通し柱"), "柱（120×120）は通し柱");
+  // lane reviewfix1 (review10 §2 の 10・14): the menus written with 「▸」 too
+  EXPECT_EQ(doc::asSubmittedCalculation("水道メーターが未入力です（設備 ▸ 水道メーター）"), "水道メーターが未入力です");
 }
 
 // The whole of 例題H, its two sets.
@@ -259,6 +261,8 @@ TEST_P(ReadfixExampleH, SheetsReadAndPointAtSheetsThatAreThere) {
     }
     for (const auto& f : doc::checkDrawingSetContents(m.document(), *set)) {
       EXPECT_NE(f.kind, "sheet_reference_missing") << (f.sheet < set->names.size() ? set->names[f.sheet] : "") << ": " << f.text;
+      // Lane reviewfix1: the example's own 根入れ (50 mm where the ground is lowest) is told since lane review10.
+      if (f.kind == "outside_rule" && has(f.text, "根入れの深さが規定外")) continue;
       EXPECT_NE(f.severity, "error") << f.text;
     }
   }

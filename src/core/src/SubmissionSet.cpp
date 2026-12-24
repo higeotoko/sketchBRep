@@ -183,6 +183,57 @@ std::string withoutFramingSheets(const std::string& text) {
   return out;
 }
 
+std::string withoutLeftOutSheets(const std::string& cell, const SubmissionRules& rules) {
+  const std::string dot = "・";
+  std::vector<std::string> names;
+  for (std::size_t at = 0; at <= cell.size();) {
+    const std::size_t end = std::min(cell.find(dot, at), cell.size());
+    names.push_back(cell.substr(at, end - at));
+    at = end + dot.size();
+  }
+  // A name with 「・」 in it (基礎・土台伏図, 構造詳細図（筋かい・継手・梁端）) is tried joined, the longest first.
+  std::string out;
+  bool any = false;
+  for (std::size_t i = 0; i < names.size();) {
+    std::string name = names[i];
+    std::size_t used = 1;
+    bool leftOut = false;
+    for (std::size_t n = std::min<std::size_t>(names.size() - i, 4); n >= 1 && !leftOut; --n) {
+      std::string joined;
+      for (std::size_t k = 0; k < n; ++k) joined += (k ? dot : std::string()) + names[i + k];
+      // several sheets are not one name: 「使用構造材料一覧表・小屋伏図」 is two
+      const auto aSheet = [](const std::string& s) {
+        for (const std::string end : {"図", "表", "一覧", "説明書", "）"})
+          if (s.size() >= end.size() && s.compare(s.size() - end.size(), end.size(), end) == 0) return true;
+        return false;
+      };
+      bool one = true;
+      for (std::size_t k = 0; k + 1 < n; ++k) one = one && !aSheet(names[i + k]);
+      if (one && rules.use(joined).keepOnly) leftOut = true, used = n;
+    }
+    if (leftOut) any = true;
+    else out += (out.empty() ? "" : dot) + name;
+    i += used;
+  }
+  return !any ? cell : out.empty() ? std::string("―") : out;
+}
+
+const char* const kDetailNotAttached = "構造詳細図（添付を要しない図書）";
+
+std::string withoutLeftOutDetails(const std::string& text, const SubmissionRules& rules) {
+  const std::string open = "構造詳細図（", close = "）", kept = kDetailNotAttached;
+  std::string out = text;
+  for (std::size_t at = out.find(open); at != std::string::npos; at = out.find(open, at + open.size())) {
+    // (not 「電気設備の構造詳細図（…）」, a drawing of another name)
+    if (at >= 3 && out.compare(at - 3, 3, "の") == 0) continue;
+    const std::size_t end = out.find(close, at);
+    if (end == std::string::npos) break;
+    const std::string name = out.substr(at, end + close.size() - at);
+    if (name != kept && rules.use(name).keepOnly) out.replace(at, name.size(), kept);
+  }
+  return out;
+}
+
 const char* lawNotJudgedAside() { return "法規の適合は未評価。"; }
 
 namespace {
@@ -384,9 +435,8 @@ std::vector<std::vector<std::string>> framingSpecificationRows(const Document& d
     if (corners.applies)
       // Lane sheeteyes1: the corners of a 下屋 told apart, as the 構造詳細図（仕様） does (they read as corners to be strengthened).
       out.push_back({sill, "隅柱（令第43条第5項）",
-                     "隅 " + std::to_string(corners.corners) + " か所のうち通し柱 " + std::to_string(corners.through) + " か所" +
-                         (corners.oneStorey > 0 ? "・上に 2 階の無い隅（下屋）" + std::to_string(corners.oneStorey) + " か所" : "") +
-                         (corners.through + corners.oneStorey < corners.corners ? "。通し柱でない隅は接合部を通し柱と同等以上に（N値計算）" : ""),
+                     cornerColumnWords(corners) +
+                         (corners.through < corners.corners ? "。通し柱でない隅は接合部を通し柱と同等以上に（N値計算）" : ""),
                      corners.through < corners.corners ? "要確認" : "モデルの値", "構造詳細図・柱頭柱脚金物算定表"});
     if (slender > 0) {
       char text[96];
@@ -419,6 +469,23 @@ std::vector<std::vector<std::string>> framingSpecificationRows(const Document& d
   std::string modelBraces;
   for (const auto& r : materials.rows)
     if (r.size() >= 3 && contains(r[0], "火打")) modelBraces += (modelBraces.empty() ? "" : "、") + r[0] + " " + r[1] + " mm " + r[2] + " 本";
+  // Lane review10: where they are, the 0 of a place said too (「火打梁 9 本」 read as the floors' and the roof's, all were the roof's).
+  if (!modelBraces.empty()) {
+    std::map<std::string, int> places;
+    const std::size_t storeys = buildingStoreys(document).size();
+    for (std::size_t k = 2; k <= storeys; ++k) places[std::to_string(k) + "階の床組"] = 0;
+    int roofs = 0;
+    for (const Object& o : document.objects()) {
+      const auto kind = o.attributes.find("kind");
+      if (kind == o.attributes.end() || kind->second != "horizontal_brace") continue;
+      const std::size_t floor = o.layer.find("床組");
+      if (floor == std::string::npos) ++roofs;
+      else ++places[o.layer.substr(0, floor) + "の床組"];
+    }
+    std::string where;
+    for (const auto& [place, n] : places) where += place + " " + std::to_string(n) + " 本・";
+    modelBraces += "（" + where + "小屋ばり組 " + std::to_string(roofs) + " 本）";
+  }
   if (!specs.floorNailing.empty()) braces += (braces.empty() ? "" : "。") + std::string("床下地合板のくぎ：") + specs.floorNailing;
   out.push_back({part, "床組・小屋ばり組・小屋組の振れ止め（令第46条第3項）",
                  braces.empty() ? (modelBraces.empty() ? std::string("未入力（構造の仕様の「床組・小屋ばり組」）")

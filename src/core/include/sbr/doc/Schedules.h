@@ -48,6 +48,16 @@ struct OpeningRow {
   double daylightFactor = -1.0;  // 採光補正係数 (令 20 条)
   std::string daylightBasis;
   double ventilationM2 = -1.0;   // area open for ventilation (法 28 条 2 項), m2
+  // Lane reviewfix1 (review10 §2 の 2): the area of its glass as given (m2; below 0: not given), and what is counted for
+  // daylight (mm2): the glass when given, else the whole opening.
+  double glassM2 = -1.0;
+  // The opening made smaller after its glass was given: never more than the opening (said on the table).
+  bool glassOverOpening() const { return glassM2 * 1e6 > width * height + 1.0; }
+  double daylightMm2() const { return glassM2 >= 0.0 && !glassOverOpening() ? glassM2 * 1e6 : width * height; }
+  // A hinged door with no glass area given: its panels and frame would be counted as glass (said so, never cut by a guess).
+  bool wholeDoorCounted() const {
+    return kind == "door" && glassM2 < 0.0 && noDaylight.empty() && fitting.find("開き") != std::string::npos;
+  }
   bool veranda = false;          // docs/211: a veranda 90 cm wide or more outside it (令 20 条 2 項: x 0.7)
   // docs/210: its performance as given (Modeler::setOpeningPerformance); below 0: not given.
   double uValue = -1.0;  // W/(m2 K)
@@ -201,6 +211,9 @@ struct RoomOpeningInput {
   // docs/203: from the candidates and what was given for them. Areas in mm2.
   double daylightArea = 0.0;      // Σ width × height × daylight factor
   int factorsMissing = 0;         // candidates with no daylight factor given
+  // Lane reviewfix1: of daylightArea, the hinged doors counted whole (no glass area given: OpeningRow::wholeDoorCounted), and how many.
+  double wholeDoorDaylight = 0.0, pairedWholeDoorDaylight = 0.0;
+  int wholeDoors = 0, pairedWholeDoors = 0;
   // Lane persona1b (F-17): the factors worked out from the model (docs/205) for the candidates with none given: the
   // daylight area with them (given + worked out) and the candidates neither has. For the text only: not a pass.
   double estimatedDaylight = 0.0;
@@ -227,6 +240,7 @@ struct RoomOpeningInput {
   // Lane auditfix2 (VentilationUnits.h): `fanUnitRequired` has the rooms on the 居室's way too (令 20 条の 7 第 1 項第 1 号の
   // 括弧書き): their names; and the units that serve such a room together with this one, compared as one.
   std::vector<std::string> fanUnitRoutes, fanUnitShared, fanUnitSharedWith;
+  bool fanUnitCutOff = false;  // lane review10: on the plan this room's air does not get to a 24-hour exhaust (VentilationUnits.h)
   double fanUnitGroupAirflow = 0.0, fanUnitGroupRequired = 0.0;
 };
 
@@ -238,6 +252,8 @@ struct RoomOpeningInputs {
 // smallfix5: the candidates of a room left out of the daylight (doors without glass), for the text: 「（AD1 は採光に
 // 数えない：…）」; empty when none.
 std::string noDaylightText(const RoomOpeningInput& input, const std::vector<OpeningRow>& openings);
+// Lane reviewfix1: the hinged doors counted whole, for the text; empty when none.
+std::string wholeDoorText(const RoomOpeningInput& input, const std::vector<OpeningRow>& openings);
 RoomOpeningInputs roomOpeningInputs(const Document& document);
 
 // docs/203: a room's daylight and ventilation against 法 28 条 1・2 項 and 令 19 条 3 項 (住宅の居住
@@ -256,11 +272,14 @@ RoomDaylightCheck roomDaylightCheck(const RoomOpeningInput& input);
 // docs/213: Vr = n A h (m3/h, 令 20 条の 8) of a 居室, or nothing when its kind, extent or ceiling
 // height is missing (or it is not a 居室).
 std::optional<double> requiredAirflow(const RoomRow& room);
+// Lane review10: the room's 天井高 as the 室の表 says it (mm): 「2400」, 「平均 2850」 (sloped), 「天井なし」 or 「未入力」.
+std::string roomCeilingWords(const RoomRow& room);
 
 // docs/205: the daylight factor (採光補正係数, 令 20 条 2 項 1-3 号) of each wall opening worked out
 // from the model: outwards is the side where a level ray from its centre meets no other wall; the
 // horizontal distance runs from each part of the building over the opening to the site boundary it
-// faces (across the road to its far side); the vertical one from that part's top to the opening's
+// faces (across the road to its far side), the parts set back from the opening's plane (a ridge, an
+// upper storey) included; the vertical one from that part's top to the opening's
 // centre; the smallest ratio is used, and the zone's formula with its floors and cap. Skylights,
 // verandas, parks and rivers, and canopies that do not hinder daylight are not looked at. A value
 // to check and give (set_opening_daylight), not a pass. factor below 0: see problem.
@@ -827,6 +846,7 @@ struct VentilationPathRow {
   double exhaustM3h = 0.0;          // the 換気扇 placed in this room together (m3/h; range hoods left out)
   bool attention = false;
   std::string note;
+  bool reaches = true;  // lane review10: of a 居室: false when its way ends at no exhaust, or at a range hood alone
   // A2-2 (docs/lanes/drawsmall.md): the same way across each room of `path`, for the plan's arrows: from where the air
   // comes in (this room's supply vent, else the middle of its floor; then the undercut it came through) to where it
   // goes out (the undercut to the next room, the exhaust nearest in the last). World points; `floor` the room's floor.
@@ -842,7 +862,8 @@ std::vector<VentilationPathRow> ventilationPaths(const Document& document);
 
 // Values a person gave that the model's own dimensions do not bear out (例題H, the sheets read again 2026-12-23): the value
 // given stays the one used; said on the sheet and by check_drawing_set. Kinds: daylight_factor_differs (a 採光補正係数 over
-// the one the model gives: the light side), road_setback_differs (the road slant's 建物の後退 over the building's distance to
+// the one the model gives: the light side), height_ground_differs (the height
+// study's ground against the 平均地盤面 worked out), road_setback_differs (the road slant's 建物の後退 over the building's distance to
 // the road), clear_height_differs (a 準耐力壁等's 横架材間内法寸法 other than the frame's columns).
 struct InputDiffer {
   std::string kind, text;

@@ -14,13 +14,16 @@
 #include <regex>
 #include <set>
 
+#include "sbr/doc/ColumnCheck.h"  // lane review10
 #include "sbr/doc/Document.h"
+#include "sbr/doc/FoundationGround.h"  // lane review10
 #include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/ConstructionSet.h"  // lane ceiling1
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SheetNotes.h"  // lane auditfix1
 #include "sbr/doc/PermitApplication.h"  // lane auditfix2
 #include "sbr/doc/SiteDrainage.h"  // lane rule13b
+#include "sbr/doc/SubmissionSet.h"  // lane reviewfix1
 #include "sbr/doc/VentilationUnits.h"  // lane auditfix2
 #include "sbr/doc/VentilationBasis.h"  // lane refcompare2
 #include "sbr/doc/Zoning.h"  // lane bugfix2
@@ -494,6 +497,7 @@ std::string drawingFindingSeverity(const std::string& kind) {
       "mark_not_in_legend", "structure_missing", "statement_missing", "drawing_off_paper", "height_mismatch",
       "ventilation_short",  // lane auditfix2 (令第20条の8)
       "wind_area_short", "member_in_opening",  // lane auditfix1
+      "outside_rule",  // lane review10: a 規定外 row of the set's own tables (基礎の構造方法 告示1347号, 柱の小径 令第43条)
       "over_site_boundary"};  // lane drawcheck §12: a road's side (a neighbour's: warning, given with the finding)
   return errors.count(kind) ? "error" : "warning";
 }
@@ -633,6 +637,9 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       const double s = set.sheets[i].scale > 0 ? set.sheets[i].scale : 1.0;
       std::set<std::string> told;
       const bool list = contains(set.sheets[i].title, "図面リスト（実施図）");
+      // Lane reviewfix1: the application's list names the 構造詳細図 left out of it as not here (a note of several lines, each
+      // its own words on the sheet: told by the sheet, not by how the note begins).
+      const bool submitList = contains(set.sheets[i].title, "図面リスト（提出用）");
       const auto missing = [&](const std::string& name, const Item& at) {
         if (name.empty() || there(name) || (list && contains(leftOut, name)) || !told.insert(name).second) return;
         add(i, "sheet_reference_missing", "「" + name + "」を見るように書いていますが、その名前の紙がこの図面一式にありません。", name,
@@ -670,11 +677,13 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
           const bool points = std::any_of(kPointing.begin(), kPointing.end(), [&](const char* w) { return startsWith(after, w); });
           if (points && aKindOfSheet(name)) missing(name, t);
         }
+        if (submitList) continue;
         const std::string detail = "構造詳細図（", shut = "）";
         for (std::size_t at = text.find(detail); at != std::string::npos; at = text.find(detail, at + detail.size())) {
           const std::size_t end = text.find(shut, at);
           if (end == std::string::npos) break;
           const std::string name = text.substr(at, end + shut.size() - at), after = text.substr(end + shut.size());
+          if (name == kDetailNotAttached) continue;  // lane reviewfix1: said to be left out
           // (its whole name: not the 電気設備の構造詳細図（…）, a drawing of another name)
           const std::string before = text.substr(0, at);
           static const char* const starts[] = {"「", "・", "と", "、", "は", "：", "。"};
@@ -1263,6 +1272,11 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
     const auto air = sheetsWhere([](const std::string& b) { return contains(b, "必要換気量の計算") || contains(b, "換気経路の表"); });
     if (!air.empty())
       for (const VentilationUnitNeed& u : ventilationUnits(document, ventilationFromPlacedFans(document))) {  // lane codereview2: as the sheet
+        if (!u.cutOff.empty())  // lane review10: the way as drawn does not get to the exhaust
+          add(air.front(), "ventilation_way_open",
+              u.label() + "：" + u.cutOffWords() + "。戸のアンダーカット・ガラリ、又は通気口を平面図に置いて（機器ツール。AI は place_device）、"
+                          "排気のある室までつなぎます。",
+              u.name.empty() ? u.roomNames.front() : u.name, kVentilation);
         if (!u.comparable() || u.enough()) continue;
         char flow[160];
         if (u.airflow + 1e-9 < u.required) std::snprintf(flow, sizeof flow, "有効換気量 %.1f m³/h ＜ 必要 %.2f m³/h", u.airflow, u.required);
@@ -1287,6 +1301,37 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
                 (doubtful.empty() ? std::string() : doubtful + " は第三種換気で「居室の空気圧を天井裏等以上」の入力（負圧になりやすい）") +
                 "。室のプロパティの「天井裏等との空気圧」（AI は set_room_ventilation の air_pressure）で、本文・イ・ロのどれかを入れます。",
             "天井裏等", "平成15年国土交通省告示第274号 第一第三号");
+    }
+  }
+
+  // ---- 6d. lane review10: what the set's own tables say is outside a rule, told by the check too (例題H's 根入れ 50 mm read 「規定外」
+  // on two sheets and the check had no error of it) ----
+  {
+    const auto sheetOf = [&](std::initializer_list<const char*> names) {
+      for (const char* name : names)
+        if (const auto at = sheetsWhere([&](const std::string& b) { return contains(b, name); }); !at.empty()) return at.front();
+      return DrawingSetFinding::kWholeSet;
+    };
+    const std::size_t foundationSheet = sheetOf({"基礎・地盤説明書", "仕様表", "基礎伏図"});
+    for (const FoundationRow& r : foundationGroundStudy(document).rows)
+      if (r.result == "規定外")
+        add(foundationSheet, "outside_rule",
+            r.part + "の" + r.item + "が規定外です：" + r.value + "（" + r.rule + "）。基礎の計画・地盤の入力を直すか、構造計算で確かめて資料を付けます。",
+            r.part + " " + r.item, std::string("平成12年建設省告示第1347号・令第38条（") + kFoundationNoticeSource + "）");
+    const std::size_t columnSheet = sheetOf({"柱の小径", "仕様表"});
+    for (const ColumnRow& r : columnRows(document)) {
+      const double size = std::min(r.widthMm, r.depthMm);
+      const bool thin = r.requiredMm && size + 1e-9 < *r.requiredMm, slender = r.slenderness > 150.0 + 1e-9;
+      if (!thin && !slender) continue;
+      char text[240];
+      if (thin)
+        std::snprintf(text, sizeof text, "%d階の%s %.0f×%.0f（%d 本、横架材間 %.0f mm）の小径が、必要な小径 %.1f mm に足りません", r.storey, r.role.c_str(),
+                      r.widthMm, r.depthMm, r.count, r.distanceMm, *r.requiredMm);
+      else
+        std::snprintf(text, sizeof text, "%d階の%s %.0f×%.0f（%d 本、横架材間 %.0f mm）の有効細長比 %.1f が 150 を超えています", r.storey, r.role.c_str(),
+                      r.widthMm, r.depthMm, r.count, r.distanceMm, r.slenderness);
+      add(columnSheet, "outside_rule", std::string(text) + "。柱の断面を大きくするか、横架材間を短くします。", "柱の小径",
+          thin ? "令第43条第1項・第2項" : "令第43条第6項");
     }
   }
 

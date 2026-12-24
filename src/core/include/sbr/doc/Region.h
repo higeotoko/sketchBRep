@@ -226,6 +226,10 @@ PrefectureOrdinance prefectureOrdinanceOf(const Document& document);
 // The region whose ordinance the site is read with: regionOf, else the prefecture's. Only for the rows that carry the
 // caution (がけ・路地状・角敷地・日影・角地の建蔽率); everything else reads regionOf.
 const Region* ordinanceRegionOf(const Document& document);
+// Lane review10: the app reads the 床面積・建築面積 handling of porches, canopies and bay windows from 神奈川県's 取扱基準. For a
+// site known to be elsewhere (its 地名地番, else its region): 「〔参考：敷地は神奈川県の外…〕」; empty in 神奈川県, or
+// when the place is not known.
+std::string kanagawaRuleAside(const Document& document);
 // The region a 地名地番 names (「東京都世田谷区…」「世田谷区…」, docs/research/regional_layers_nationwide.md §5 の 11): its
 // full name first, then its name where the address names no other prefecture before it; nullptr: none.
 const Region* regionOfAddress(const std::string& address);
