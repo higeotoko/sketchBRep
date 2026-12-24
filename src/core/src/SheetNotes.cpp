@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <limits>
 #include <map>
 #include <optional>
@@ -674,8 +675,8 @@ std::vector<std::string> coverNotes(const Document& document) {
   if (!get("main_use").empty()) what += get("main_use");
   if (!get("structure").empty()) what += (what.empty() ? "" : "・") + get("structure");
   std::set<long long> floors;  // the storeys: the levels named "...FL", one per height
-  for (const FloorLevel& l : document.settings().levels)
-    if (isFloorLevelName(l.name) && l.basement != "yes") floors.insert(std::llround(l.elevation));
+  for (const FloorLevel& l : buildingStoreys(document))  // lane lawaudit1
+    if (!levelIsBasement(l)) floors.insert(std::llround(l.elevation));
   if (!floors.empty()) what += (what.empty() ? "" : "・") + std::string("地上 ") + std::to_string(floors.size()) + " 階";
   const AreaTable areas = areaTable(document);
   if (areas.legalTotal > 0) what += "・延べ面積 " + fixed(permitTotalFloorArea(document, areas), 2) + " m²";  // lane sectab: as the outline
@@ -1017,14 +1018,21 @@ std::vector<ChecklistRow> checklistRows(const Document& document) {
   // 3. 設備機器 (告示第266号 2): which machines meet the notice is in their catalogues; the words given are compared only
   // where they name the machine the notice names.
   const auto items = Modeler::equipmentOf(document);
-  const auto named = [&](const char* kind, std::initializer_list<const char*> words) {
+  // Lane lawaudit1: the notice asks it of the machines the house takes (「単位住戸に採用する給湯設備」, 「非居室に白熱灯…を採用しない」):
+  // 適 only when every machine of the kind says so. One LED lamp beside a 白熱灯, one エコキュート beside another heater, was 適.
+  const auto named = [](const std::string& all, std::initializer_list<const char*> words) {
+    for (const char* w : words)
+      if (all.find(w) != std::string::npos) return true;
+    return false;
+  };
+  const auto every = [&](const char* kind, const std::function<bool(const std::string&)>& meets) {
+    bool any = false;
     for (const auto& e : items) {
       if (e.kind != kind) continue;
-      const std::string all = e.name + " " + e.model + " " + e.value;
-      for (const char* w : words)
-        if (all.find(w) != std::string::npos) return true;
+      any = true;
+      if (!meets(e.name + " " + e.model + " " + e.value)) return false;
     }
-    return false;
+    return any;
   };
   const auto listed = [&](const char* kind) {
     Words w;
@@ -1032,23 +1040,16 @@ std::vector<ChecklistRow> checklistRows(const Document& document) {
       if (e.kind == kind) w.add(e.name + (e.model.empty() ? "" : " " + e.model) + (e.value.empty() ? "" : " " + e.value));
     return w;
   };
-  // A number written after `label` in the words given ("モード熱効率 83.7%", "比消費電力 0.3"): the smallest (largest) of
-  // the machines of the kind, for the notice's lower (upper) bound; none when one machine of the kind does not say it.
-  const auto figure = [&](const char* kind, const char* label, bool lowest) -> std::optional<double> {
-    std::optional<double> out;
-    for (const auto& e : items) {
-      if (e.kind != kind) continue;
-      const std::string all = e.name + " " + e.model + " " + e.value;
-      const std::size_t at = all.find(label);
-      if (at == std::string::npos) return std::nullopt;
-      const char* from = all.c_str() + at + std::string(label).size();
-      while (*from == ' ' || *from == ':' || *from == '=') ++from;
-      char* end = nullptr;
-      const double v = std::strtod(from, &end);
-      if (end == from) return std::nullopt;
-      out = !out ? v : lowest ? std::min(*out, v) : std::max(*out, v);
-    }
-    return out;
+  // A number written after `label` in a machine's words ("モード熱効率 83.7%", "比消費電力 0.3").
+  const auto figure = [](const std::string& all, const char* label) -> std::optional<double> {
+    const std::size_t at = all.find(label);
+    if (at == std::string::npos) return std::nullopt;
+    const char* from = all.c_str() + at + std::string(label).size();
+    while (*from == ' ' || *from == ':' || *from == '=') ++from;
+    char* end = nullptr;
+    const double v = std::strtod(from, &end);
+    if (end == from) return std::nullopt;
+    return v;
   };
   for (const auto& [kind, part] : {std::pair{"heating_cooling", "暖冷房設備"}, std::pair{"ventilation", "換気設備"},
                                    std::pair{"hot_water", "給湯設備"}, std::pair{"lighting", "照明設備"}}) {
@@ -1058,17 +1059,22 @@ std::vector<ChecklistRow> checklistRows(const Document& document) {
     if (std::string(kind) == "hot_water") {
       need = region <= 4 ? "石油 81.3％・ガス 83.7％以上、又は CO2 冷媒の電気ヒートポンプ（効率の下限あり）"
                          : "石油 77.8％・ガス 78.2％以上、又は CO2 冷媒の電気ヒートポンプ給湯機";
-      if (region >= 5 && named(kind, {"エコキュート", "CO2", "自然冷媒"})) verdict = "適";
       // 石油・ガスの給湯機：モード熱効率が両方の下限（1〜4 地域 83.7、5〜7 地域 78.2）以上なら、燃料によらず満たす。
-      if (const auto eff = figure(kind, "モード熱効率", true); eff && verdict != "適" && *eff + 1e-9 >= (region <= 4 ? 83.7 : 78.2))
+      if (every(kind, [&](const std::string& all) {
+            const auto eff = figure(all, "モード熱効率");
+            return (region >= 5 && named(all, {"エコキュート", "CO2", "自然冷媒"})) || (eff && *eff + 1e-9 >= (region <= 4 ? 83.7 : 78.2));
+          }))
         verdict = "適";
     } else if (std::string(kind) == "lighting") {
       need = "非居室に白熱灯又はこれと同等以下の照明を使わない";
-      if (named(kind, {"LED", "蛍光灯"})) verdict = "適";
+      if (every(kind, [&](const std::string& all) { return named(all, {"LED", "蛍光灯"}) && !named(all, {"白熱"}); })) verdict = "適";
     } else if (std::string(kind) == "ventilation") {
       need = "比消費電力 0.3 W/(m³/h) 以下、又は内径 75 mm 以上のダクト式第二種・第三種・壁付式第二種・第三種など";
-      if (const auto w = figure(kind, "比消費電力", false); w && *w <= 0.3 + 1e-9) verdict = "適";
-      if (named(kind, {"壁付式第二種", "壁付式第三種", "壁付け式第二種", "壁付け式第三種"})) verdict = "適";
+      if (every(kind, [&](const std::string& all) {
+            const auto w = figure(all, "比消費電力");
+            return (w && *w <= 0.3 + 1e-9) || named(all, {"壁付式第二種", "壁付式第三種", "壁付け式第二種", "壁付け式第三種"});
+          }))
+        verdict = "適";
     } else {
       need = "ルームエアコンは 能力÷消費電力 が告示の式以上、ほか告示の機器";
     }

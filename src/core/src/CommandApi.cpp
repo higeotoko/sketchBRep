@@ -6264,7 +6264,7 @@ const std::vector<CommandDef>& commands() {
        "dwelling) held up against the drawing set made now and the model. 'rows' [{group, document 図書, matter 明示すべき事項 "
        "(the rule's words), state (shown 明示あり / missing 抜け / check 要確認 / outside アプリ外 / if_used 該当時), state_label, "
        "where (sheets, or the 機器表's 位置 under 第3条第2項), fix (what to give, in words), screen, command (the command "
-       "that gives it), targets}], counts shown / missing / to_check, 'required' (false for 仕様基準: no 適判, 規則第2条第1号イ). "
+       "that gives it), targets}], counts shown / missing / to_check, 'required' (false for 仕様基準: no 適判, 規則第2条第1項第1号イ; and for a 新3号 building by an architect, 法第11条第1項). "
        "Names and inputs matched only: the 判定機関 decides. Nothing is sent anywhere.",
        SCHEMA({"type": "object", "properties": {"scale": {"type": "number"}}}),
        [](doc::Modeler& m, const json& a) {
@@ -6666,11 +6666,11 @@ const std::vector<CommandDef>& commands() {
        "drainage design. One undo step. Lane septic (docs/lanes/septic.md): 'disposal' public_sewer 公共下水道 / septic "
        "浄化槽 (法第31条第2項: where the sewage does not go to a public sewer with a treatment plant) and 'septic_tanks' "
        "[{at [x, y] mm (centre), width_mm, length_mm, name, people 処理対象人員, people_method 算出方法, model 型式・認定番号, "
-       "method 処理方式, bod_removal % / bod_out mg/L / coliform 個/mL (the tank's performance as its papers give it), zone "
+       "method 処理方式, bod_removal % / bod_out mg/L / coliform CFU/mL (the tank's performance as its papers give it), zone "
        "special / lenient / other (令第32条第1項の表の区域), volumes 各槽の有効容量, discharge 放流先又は放流方法, structure "
        "構造詳細図 (the drawing attached), note}] (規則第1条の3 第4項 表一（四）); route kind 'effluent' is the tank's 放流管. "
        "Given tanks make disposal septic. Read back: plumbing_info.septic (the performance against 令第32条, a reference "
-       "number of people by JIS A 3302-1988) and mep_review (表一（四）の行). Nothing is filled in by guess.",
+       "number of people by JIS A 3302-2000) and mep_review (表一（四）の行). Nothing is filled in by guess.",
        SCHEMA({"type": "object", "properties": {"points": {"type": "array"}, "routes": {"type": "array"},
                "sewers": {"type": "array"}, "retaining_walls": {"type": "array"}, "no_retaining_wall": {"type": "boolean"},
                "rain_outlet": {"type": "string"},
@@ -6894,8 +6894,8 @@ const std::vector<CommandDef>& commands() {
       {"column_table",
        "docs/310: 構造詳細図（柱の小径・有効細長比）: the timber columns (take_off column / through_column) grouped by "
        "section and the vertical distance between the horizontal members they meet, with smaller side / distance and the "
-       "effective slenderness ratio against 令第43条第6項 (150 以下). The ratio of 令第43条第1項 is set by a notice and "
-       "is not compared (未評価). Rows, notes and CSV. Lane wallrates: article43 {paragraph2 (令第43条第2項: 地階を除く階数 > 2 "
+       "effective slenderness ratio against 令第43条第6項 (150 以下). The ratio of 令第43条第1項 (告示1349号) "
+       "is not compared here (未評価): the wall calculation's column_size does. Rows, notes and CSV. Lane wallrates: article43 {paragraph2 (令第43条第2項: 地階を除く階数 > 2 "
        "の 1 階の柱 13.5 cm 以上; the ただし書き not evaluated), paragraph4 (第4項: each row's 所要断面積 and its 1/3; the "
        "notches are not in the model: not_evaluated unless set_wall_calculation column_size.notch_checked + notch_basis)}. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
@@ -8916,7 +8916,7 @@ const std::vector<CommandDef>& commands() {
        "Alternatively wall grid+start_axes/end_axes:[xAxisId,yAxisId] follows grid edits. "
        "verified confirms full construction/connection conditions from guide; not inferred from geometry. "
        "Omitting table_snapshot selects current built-in table; null removes it; custom tables require metadata. "
-       "A wall of 筋かい and 面材等 together (docs/lanes/smallfix3.md, as 告示1100号 第三 writes it): the wall's 'spec' and "
+       "A wall of 筋かい and 面材等 together (docs/lanes/smallfix3.md, as 告示1100号 第一第十三号・第二第十三号 write it): the wall's 'spec' and "
        "'spec2', one brace entry and one 面材等 entry of the table (the table's entries stay single); its ratio is the "
        "brace part (reduced for height) plus the 面材等 part, 7 at most; the report names it 'spec+spec2' and lists both "
        "in 'specs'; column_n_values takes the parts as they are (brace_ratio, other_ratio, not capped). The earlier form, "

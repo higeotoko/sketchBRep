@@ -24,6 +24,7 @@
 #include <TopoDS_Vertex.hxx>
 #include <gp_Cylinder.hxx>
 #include <gp_Trsf.hxx>
+#include <nlohmann/json.hpp>
 
 #include <nlohmann/json.hpp>
 

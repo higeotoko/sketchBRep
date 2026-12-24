@@ -208,9 +208,9 @@ FarLimit farLimit(const Document& document, const std::string& designatedFar) {
       designated = designatedFar.empty() ? 0 : std::stod(designatedFar);
     } catch (...) {
     }
-    if (designated > 0 && road.percent < designated) out.percent = number0(road.percent);
+    if (designated > 0 && road.percent < designated) out.percent = ratioLimitText(road.percent);  // lane lawaudit1: 法第52条第2項 has no rounding
     if (designated <= 0)
-      out = {{}, "指定容積率が未入力。前面道路の幅員による限度は " + number0(road.percent) + " %、法第52条第2項"};
+      out = {{}, "指定容積率が未入力。前面道路の幅員による限度は " + ratioLimitText(road.percent) + " %、法第52条第2項"};
   }
   return out;
 }

@@ -158,10 +158,8 @@ const char* kInputWhere = "入力：申請 › 敷地・配置図 › 敷地の�
 
 // The storeys (levels that are storeys).
 int storeyCount(const Document& document) {
-  const auto& levels = document.settings().levels;
-  int n = 0;
-  for (const FloorLevel& l : levels) n += levelIsStorey(levels, l) ? 1 : 0;
-  return n;
+  const auto storeys = buildingStoreys(document);  // lane lawaudit1: one per storey, not RFL nor a loft's floor
+  return static_cast<int>(storeys.empty() ? document.settings().levels.size() : storeys.size());
 }
 double groundZ(const Document& document) {
   for (const FloorLevel& l : document.settings().levels)

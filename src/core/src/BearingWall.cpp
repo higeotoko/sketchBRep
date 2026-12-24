@@ -462,7 +462,11 @@ KindPlan kindOf(const json& table, const json& a) {
     k.spec2 = a.at("kind2");
     if (!rowOf(k.spec2, k.entry2)) refuse("KIND", "kind2「" + k.spec2 + "」は壁量の表の行にありません", "表の行から選びます");
     if (k.entry.value("brace", false) == k.entry2.value("brace", false))
-      refuse("KIND", "併用は、筋かいの行 1 つと面材等の行 1 つです（告示1100号 第三）", "kind か kind2 の片方を面材等の行にします");
+      refuse("KIND", "併用は、筋かいの行 1 つと面材等の行 1 つです（告示1100号 第一第十三号・別表第十一）", "kind か kind2 の片方を面材等の行にします");
+    for (const json* e : {&k.entry, &k.entry2})  // lane lawaudit1: 別表第十一 pairs 第七号の土塗壁 with no 筋かい
+      if (e->value("notice_item", std::string()) == "7")
+        refuse("KIND", "土塗壁（告示1100号 第一第七号）と筋かいの併用は、告示の併用の組にありません（第一第十三号・別表第十一）",
+               "土塗壁は別表第一(一)の行 mud_wall（0.5）にするか、筋かいだけの行にします");
   }
   const std::string braceSpec = k.entry.value("brace", false) ? k.spec : (!k.spec2.empty() && k.entry2.value("brace", false) ? k.spec2 : "");
   // the 面材 row and its item of 告示1100号 別表第二 (the frame makes its sheets only for (一)〜(十四), lane wallrates)

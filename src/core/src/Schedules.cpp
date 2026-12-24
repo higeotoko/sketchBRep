@@ -1673,7 +1673,7 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
     if (supply + exhaust == 0)
       out.push_back({"給気口・排気機の位置", "未入力",
                      "給気口・換気扇の位置がありません（建築のツールバーの「機器」で平面に置きます。AI は place_device）。平面図に給気機又は給気口、排気機又は排気口の位置を書きます"
-                     "（法第28条の2・令第20条の8、規則第1条の3 表1）。",
+                     "（法第28条の2・令第20条の8、規則第1条の3 第1項 表二（十））。",
                      {}, true});
     else
       out.push_back({"給気口・排気機の位置", "入力済み",
@@ -2718,6 +2718,11 @@ draw::Table insulationSpecTable(const Document& document) {
       row.verdict = "未評価";
     } else if (placement.empty()) {
       row.need = "工法未入力";
+      row.verdict = "未評価";
+    } else if (placement == "inside" && order != 2) {
+      // Lane lawaudit1: 告示第266号 1(2)ロ(イ) 備考1: 「内張断熱」 is a wall's; the 屋根・天井・床 have no value for it (they were
+      // compared with the lower 外張 one).
+      row.need = "告示の表に無い（内張りは壁だけ）";
       row.verdict = "未評価";
     } else {
       const double need = (placement == "fill" ? spec.fill : spec.outside)[specColumn(region)];
@@ -5274,18 +5279,19 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
         } catch (...) {
         }
         const double limit = designated > 0 ? std::min(designated, road.percent) : road.percent;
+        const std::string limitText = ratioLimitText(limit);  // lane lawaudit1: not rounded to a whole %
         const AreaTable areas = areaTable(document);
         const auto geometry = document.siteBoundaryGeometry(settings.siteBoundary->outline);
         std::string details = road.note;
-        details += designated > 0 ? "\n指定容積率 " + number(designated, 0) + " %。小さい方の " + number(limit, 0) + " % と比べます。"
-                                  : "\n指定容積率は未入力（計画概要）：前面道路の幅員による " + number(limit, 0) + " % と比べます。";
+        details += designated > 0 ? "\n指定容積率 " + number(designated, 0) + " %。小さい方の " + limitText + " % と比べます。"
+                                  : "\n指定容積率は未入力（計画概要）：前面道路の幅員による " + limitText + " % と比べます。";
         std::string state = "要確認";
         const OtherSiteBuildings others = otherSiteBuildings(document);  // lane formcheck1
         if (areas.ratioKnown && others.known && geometry && geometry->areaMm2 > 0) {
           const double plan = permitRatioPercent(document, permitRatioFloorArea(document, areas) * 1e6 + others.floorMm2, geometry->areaMm2);  // lane persona5
           state = plan <= limit + 1e-9 ? "参考値内" : "規定外";
           details += "\n計画の容積率 " + permitRatioText(plan) + "（容積率の算定の延べ面積 ÷ 敷地面積。緩和は見ていない）" +
-                     (state == "参考値内" ? " ≦ " : " ＞ ") + number(limit, 0) + " %";
+                     (state == "参考値内" ? " ≦ " : " ＞ ") + limitText + " %";
         } else {
           details += others.known ? "\n計画の容積率は出せません（敷地の境界・面積の表）。"
                                   : "\n計画の容積率は出せません（同一敷地の他の建築物の面積が未入力：計画概要の項目の「建築物」）。";
@@ -6134,7 +6140,14 @@ std::vector<FloorLevel> floorLevels(const Document& document) {
   std::vector<FloorLevel> out;
   for (const FloorLevel& l : document.settings().levels)
     if (isFloorLevelName(l.name)) out.push_back(l);  // lane bugfix5: 「1階」 too
-  std::sort(out.begin(), out.end(), [](const FloorLevel& a, const FloorLevel& b) { return a.elevation < b.elevation; });
+  std::stable_sort(out.begin(), out.end(), [](const FloorLevel& a, const FloorLevel& b) { return a.elevation < b.elevation; });
+  // Lane lawaudit1: one per storey (1FL and 「木造架構 1 1FL」 are the same one), as the 「階（レベル）」 row counts them:
+  // a two-storey house with a frame's own levels was 「階数 4」, over 令第117条's 3.
+  std::set<int> seen;
+  out.erase(std::remove_if(out.begin(), out.end(), [&](const FloorLevel& l) {
+              const int storey = floorLevelStorey(l.name);
+              return storey != 0 && !seen.insert(storey).second;
+            }), out.end());
   return out;
 }
 bool isHouse(const Document& document) {
@@ -6187,7 +6200,8 @@ std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
   // 法別表第1 (い)(1)-(4) buildings, 3 storeys or more, a floor with a 居室 without windows of 1/20 for daylight
   // (令116条の2第1項第1号), or over 1,000 m².
   {
-    const auto floors = floorLevels(document);
+    const auto floors = buildingStoreys(document);  // lane lawaudit1: not RFL nor a loft's floor
+    const auto second = std::find_if(floors.begin(), floors.end(), [](const FloorLevel& l) { return floorLevelStorey(l.name) >= 2; });
     const double total = areaTable(document).legalTotal / 1e6;
     const bool house = isHouse(document);
     // 令116条の2第1項第1号: a 居室 whose windows' daylight area (令20条) is under 1/20 of its floor. The factors given on
@@ -6249,14 +6263,14 @@ std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
                      {}, true});
       // docs/397 (A7-3): 令第126条 第1項 (e-Gov 2026-11-30): the balconies on the 2nd floor or above, their parapets or
       // rails 1.1 m high or more (from each balcony's floor).
-      if (floors.size() >= 2) {
+      if (second != floors.end()) {
         std::vector<ObjectId> low, without;
         int upper = 0;
         std::string lines;
         for (const Object& o : document.objects()) {
           if (attribute(o, "kind") != "balcony") continue;
           const nlohmann::json b = nlohmann::json::parse(attribute(o, "balcony"), nullptr, false);
-          if (!b.is_object() || b.value("top", 0.0) < floors[1].elevation - 500.0) continue;  // below the 2nd floor
+          if (!b.is_object() || b.value("top", 0.0) < second->elevation - 500.0) continue;  // below the 2nd floor
           ++upper;
           const std::string rail = b.value("rail", std::string("wall"));
           const double height = b.value("rail_height", 1100.0);
@@ -6571,10 +6585,7 @@ namespace {
 // a 2FL given before its walls are drawn is a second storey to come, and a stair would climb to it), and no attic storage
 // (小屋裏物置) reached by a fixed stair. Nothing otherwise: the line stays 未入力.
 std::optional<std::string> singleStoreyWithoutStair(const Document& document) {
-  int floors = 0;
-  for (const FloorLevel& l : document.settings().levels)
-    if (isFloorLevelName(l.name) && !atticFloorLevel(document, l)) ++floors;  // lane smallfix9: not a loft's floor (ロフトFL)
-  if (floors > 1) return std::nullopt;
+  if (buildingStoreys(document).size() > 1) return std::nullopt;  // lane smallfix9: not a loft's floor (ロフトFL)
   int storeys = 0;
   for (const AreaRow& row : areaTable(document).rows)
     if (row.enclosedKnown && row.regions > 0) ++storeys;
@@ -12234,6 +12245,26 @@ bool isGroundLevelName(const std::string& name) {
 bool levelIsStorey(const std::vector<FloorLevel>& levels, const FloorLevel& level) {
   const bool anyFloor = std::any_of(levels.begin(), levels.end(), [](const FloorLevel& l) { return isFloorLevelName(l.name); });
   return !anyFloor || isFloorLevelName(level.name);
+}
+
+bool levelIsBasement(const FloorLevel& level) { return floorLevelStorey(level.name) < 0 || level.basement == "yes"; }
+
+std::vector<FloorLevel> buildingStoreys(const Document& document) {
+  std::vector<FloorLevel> all, out;
+  for (const FloorLevel& l : document.settings().levels)
+    if (isFloorLevelName(l.name)) all.push_back(l);
+  std::stable_sort(all.begin(), all.end(), [](const FloorLevel& a, const FloorLevel& b) { return a.elevation < b.elevation; });
+  const bool numbered = std::any_of(all.begin(), all.end(), [](const FloorLevel& l) { return floorLevelStorey(l.name) != 0; });
+  std::set<std::string> seen;
+  for (const FloorLevel& l : all) {
+    const int storey = floorLevelStorey(l.name);
+    if (numbered && storey == 0) continue;  // RFL beside 1FL, 2FL
+    if (atticFloorLevel(document, l)) continue;
+    const auto space = l.name.rfind(' ');
+    const std::string key = storey != 0 ? std::to_string(storey) : space == std::string::npos ? l.name : l.name.substr(space + 1);
+    if (seen.insert(key).second) out.push_back(l);
+  }
+  return out;
 }
 
 draw::Table interiorMaterialTable(const Document& document) {

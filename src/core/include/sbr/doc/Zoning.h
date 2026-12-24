@@ -97,6 +97,8 @@ struct RoadFloorAreaRatio {
   std::string note;      // the reading, the source, what is not looked at; why not known
 };
 RoadFloorAreaRatio roadFloorAreaRatio(const Document& document);
+// A limit of the ratios in %, to 2 decimals without trailing zeros (218.8, 160): 法第52条第2項 has no rounding (lane lawaudit1).
+std::string ratioLimitText(double percent);
 
 // The 設備概要 given (給水・給湯・排水・ガス) as one line for the 計画概要's notes (a row would widen the table past
 // the sheet); empty when none is given.
