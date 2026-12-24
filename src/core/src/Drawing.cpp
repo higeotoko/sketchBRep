@@ -2829,6 +2829,14 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     const bool gone = cutting && uz0 > kOnPlane && lower != detail::LowerStoreyPart::SeenFromAbove;
     const bool beyondDepth = !sitePlan && uz1 < -keepDepth;
     if (gone || beyondDepth) continue;
+    // Lane houses2: a floor plan looks 400 under its floor (docs/251), and the frame's floor is not on it: where the floor's
+    // beams are shallow (300) the heads of the storey below's columns came into that and stood as empty squares in this
+    // storey's rooms. A column, stud or brace that ends under this floor is the storey below's: not on this plan.
+    if (storeyFloor && uz0 < -keepDepth && spec.frame.Location().Z() + uz1 < storeyFloor->floorZ - 1.0 && doc::storeyPlan(spec)) {
+      static const std::set<std::string> kUprights = {"column", "through_column", "stud", "brace"};
+      const auto kindOf = o.attributes.find("kind");
+      if (kindOf != o.attributes.end() && kUprights.count(kindOf->second)) continue;
+    }
     const bool across = cutting && uz1 > kOnPlane && lower != detail::LowerStoreyPart::SeenFromAbove;
     if (body && !o.hiddenEdges.empty()) {  // lane intersect
       for (const auto& l : doc::hiddenEdgeLines(o, document.worldTransform(o), n)) {

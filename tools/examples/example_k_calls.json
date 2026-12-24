@@ -191,13 +191,6 @@
      {
       "at": [
        1,
-       1
-      ],
-      "storey": 1
-     },
-     {
-      "at": [
-       1,
        2
       ],
       "storey": 1
@@ -505,29 +498,8 @@
      },
      {
       "at": [
-       4,
-       9
-      ],
-      "storey": 2
-     },
-     {
-      "at": [
-       4,
-       10
-      ],
-      "storey": 2
-     },
-     {
-      "at": [
        1,
        9
-      ],
-      "storey": 2
-     },
-     {
-      "at": [
-       5,
-       5
       ],
       "storey": 2
      },
@@ -537,14 +509,28 @@
        6
       ],
       "storey": 2
-     },
-     {
-      "at": [
-       5,
-       7
-      ],
-      "storey": 2
      }
+    ],
+    "roof_sway": {
+     "members": "nuki",
+     "when": "over600"
+    },
+    "member_sections": {
+     "floor/2/beam/2": "TIMBER-120x360"
+    },
+    "no_first_storey_columns": [
+     [
+      8,
+      5
+     ],
+     [
+      8,
+      6
+     ],
+     [
+      8,
+      7
+     ]
     ],
     "floor_openings": [
      {
@@ -767,13 +753,6 @@
      {
       "at": [
        1,
-       1
-      ],
-      "storey": 1
-     },
-     {
-      "at": [
-       1,
        2
       ],
       "storey": 1
@@ -1081,29 +1060,8 @@
      },
      {
       "at": [
-       4,
-       9
-      ],
-      "storey": 2
-     },
-     {
-      "at": [
-       4,
-       10
-      ],
-      "storey": 2
-     },
-     {
-      "at": [
        1,
        9
-      ],
-      "storey": 2
-     },
-     {
-      "at": [
-       5,
-       5
       ],
       "storey": 2
      },
@@ -1113,14 +1071,28 @@
        6
       ],
       "storey": 2
-     },
-     {
-      "at": [
-       5,
-       7
-      ],
-      "storey": 2
      }
+    ],
+    "roof_sway": {
+     "members": "nuki",
+     "when": "over600"
+    },
+    "member_sections": {
+     "floor/2/beam/2": "TIMBER-120x360"
+    },
+    "no_first_storey_columns": [
+     [
+      8,
+      5
+     ],
+     [
+      8,
+      6
+     ],
+     [
+      8,
+      7
+     ]
     ],
     "floor_openings": [
      {
@@ -1889,7 +1861,7 @@
        "side": "south",
        "at": 4095,
        "sash": {
-        "product": "lixil-thermos2h-sliding-zairai-mado-07409",
+        "product": "lixil-thermos2h-sliding-zairai-mado-06009",
         "frame": "ブリッジ枠",
         "glass": 0
        }
@@ -1947,6 +1919,23 @@
     },
     {
      "name": "吹抜け",
+     "use": "吹抜け",
+     "finish": {
+      "floor": "フローリング",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall": "ビニルクロス",
+      "wall_base": "せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
      "openings": [
       {
        "name": "吹抜け 南",
@@ -1960,11 +1949,23 @@
        }
       },
       {
-       "name": "吹抜け 腰壁の上",
+       "name": "吹抜け 腰壁の上1",
        "sill": 1100,
        "to": "ホール",
-       "at": 5460,
-       "width": 3400,
+       "at": 4550,
+       "width": 1650,
+       "height": 1200,
+       "fitting": {
+        "type": "none"
+       },
+       "no_fitting": true
+      },
+      {
+       "name": "吹抜け 腰壁の上2",
+       "sill": 1100,
+       "to": "ホール",
+       "at": 6370,
+       "width": 1650,
        "height": 1200,
        "fitting": {
         "type": "none"
@@ -1977,8 +1978,7 @@
       3640,
       7280,
       7280
-     ],
-     "room": false
+     ]
     },
     {
      "name": "納戸",
@@ -2236,7 +2236,11 @@
    "height": 6176,
    "pitch": 4,
    "eave": 600,
-   "gable_eave": 450
+   "gable_eave": 450,
+   "gable_sides": [
+    0,
+    3
+   ]
   },
   "save": "roof2"
  },
@@ -2518,13 +2522,6 @@
      {
       "at": [
        1,
-       1
-      ],
-      "storey": 1
-     },
-     {
-      "at": [
-       1,
        2
       ],
       "storey": 1
@@ -2832,29 +2829,8 @@
      },
      {
       "at": [
-       4,
-       9
-      ],
-      "storey": 2
-     },
-     {
-      "at": [
-       4,
-       10
-      ],
-      "storey": 2
-     },
-     {
-      "at": [
        1,
        9
-      ],
-      "storey": 2
-     },
-     {
-      "at": [
-       5,
-       5
       ],
       "storey": 2
      },
@@ -2864,14 +2840,28 @@
        6
       ],
       "storey": 2
-     },
-     {
-      "at": [
-       5,
-       7
-      ],
-      "storey": 2
      }
+    ],
+    "roof_sway": {
+     "members": "nuki",
+     "when": "over600"
+    },
+    "member_sections": {
+     "floor/2/beam/2": "TIMBER-120x360"
+    },
+    "no_first_storey_columns": [
+     [
+      8,
+      5
+     ],
+     [
+      8,
+      6
+     ],
+     [
+      8,
+      7
+     ]
     ],
     "floor_openings": [
      {
@@ -3110,13 +3100,6 @@
      {
       "at": [
        1,
-       1
-      ],
-      "storey": 1
-     },
-     {
-      "at": [
-       1,
        2
       ],
       "storey": 1
@@ -3424,29 +3407,8 @@
      },
      {
       "at": [
-       4,
-       9
-      ],
-      "storey": 2
-     },
-     {
-      "at": [
-       4,
-       10
-      ],
-      "storey": 2
-     },
-     {
-      "at": [
        1,
        9
-      ],
-      "storey": 2
-     },
-     {
-      "at": [
-       5,
-       5
       ],
       "storey": 2
      },
@@ -3456,14 +3418,28 @@
        6
       ],
       "storey": 2
-     },
-     {
-      "at": [
-       5,
-       7
-      ],
-      "storey": 2
      }
+    ],
+    "roof_sway": {
+     "members": "nuki",
+     "when": "over600"
+    },
+    "member_sections": {
+     "floor/2/beam/2": "TIMBER-120x360"
+    },
+    "no_first_storey_columns": [
+     [
+      8,
+      5
+     ],
+     [
+      8,
+      6
+     ],
+     [
+      8,
+      7
+     ]
     ],
     "floor_openings": [
      {
@@ -3511,6 +3487,30 @@
    "expected_revision": "$pv2.apply.expected_revision"
   },
   "save": "frame2"
+ },
+ {
+  "tool": "set_opening_mark",
+  "args": {
+   "host": "$l1.openings.12.host",
+   "openings": [
+    "$l1.openings.12.number"
+   ],
+   "mark": "WT1"
+  }
+ },
+ {
+  "tool": "set_opening_mark",
+  "args": {
+   "host": "$l2.openings.11.host",
+   "openings": [
+    "$l2.openings.11.number"
+   ],
+   "mark": "WT2"
+  }
+ },
+ {
+  "tool": "pin_to_grid",
+  "args": {}
  },
  {
   "tool": "create_polygon",
@@ -3579,7 +3579,7 @@
   "tool": "set_site_height_conditions",
   "args": {
    "zone": "low_1",
-   "district": "",
+   "district": "none",
    "source": "架空の都市計画図（例題K）"
   }
  },
@@ -3979,7 +3979,7 @@
     "slope": 1.25,
     "width_m": 6,
     "distance_m": 20,
-    "setback_m": 2.0
+    "setback_m": 1.99
    },
    "north_rise_m": 5,
    "district": false,
@@ -4192,6 +4192,26 @@
   }
  },
  {
+  "tool": "set_site_region",
+  "args": {
+   "former": {
+    "wind_v0": "浦和市"
+   },
+   "accept": [
+    "seismic_z",
+    "energy_zone"
+   ]
+  }
+ },
+ {
+  "tool": "set_site_ordinance",
+  "args": {
+   "area": {
+    "id": "urawa_iwatsuki"
+   }
+  }
+ },
+ {
   "tool": "set_equipment",
   "args": {
    "items": [
@@ -4203,6 +4223,14 @@
      "count": 2,
      "location": "洗面脱衣室・2階トイレ 壁付け",
      "control": "24時間連続運転",
+     "source": "架空（例題K）"
+    },
+    {
+     "kind": "ventilation",
+     "name": "局所換気扇（架空）",
+     "count": 2,
+     "location": "浴室・1階トイレ 壁付け",
+     "control": "壁スイッチ",
      "source": "架空（例題K）"
     },
     {
@@ -4248,6 +4276,30 @@
      "role": "sill",
      "material": "ひのき",
      "grade": "無等級",
+     "source": "架空（例題K）"
+    },
+    {
+     "role": "rim_beam",
+     "material": "すぎ",
+     "grade": "JAS 機械等級区分 E70",
+     "source": "架空（例題K）"
+    },
+    {
+     "role": "floor_beam",
+     "material": "すぎ",
+     "grade": "JAS 機械等級区分 E70",
+     "source": "架空（例題K）"
+    },
+    {
+     "role": "eave_beam",
+     "material": "すぎ",
+     "grade": "JAS 機械等級区分 E70",
+     "source": "架空（例題K）"
+    },
+    {
+     "role": "roof_beam",
+     "material": "すぎ",
+     "grade": "JAS 機械等級区分 E70",
      "source": "架空（例題K）"
     },
     {
@@ -4897,6 +4949,9 @@
     },
     "floor": {
      "row": "floor_board"
+    },
+    "floor_upper": {
+     "row": "floor_board"
     }
    }
   }
@@ -4914,8 +4969,8 @@
       "id": "1",
       "name": "1階",
       "area_m2": 71.21,
-      "wind_x_m2": 45.0,
-      "wind_y_m2": 50.0,
+      "wind_x_m2": 56.49,
+      "wind_y_m2": 45.27,
       "walls_complete": true,
       "plan": {
        "x": [
@@ -4927,14 +4982,16 @@
         10010
        ]
       },
-      "side_areas_m2": "$frame2.first_floor.side_areas_m2"
+      "side_areas_m2": "$frame2.first_floor.side_areas_m2",
+      "wd_n_m2": 3850,
+      "wd_source": "壁量計算表の重さ 231.2 kN に積載の差（令85条（ろ）1,300 − （は）600 N/m²）× 2階 59.62 m² を足し、71.21 m² で割った（架空（例題K））"
      },
      {
       "id": "2",
       "name": "2階",
       "area_m2": 59.62,
-      "wind_x_m2": 20.0,
-      "wind_y_m2": 25.0,
+      "wind_x_m2": 23.43,
+      "wind_y_m2": 19.65,
       "walls_complete": true,
       "plan": {
        "x": [
@@ -4955,7 +5012,9 @@
         18.2182,
         11.5934
        ]
-      }
+      },
+      "wd_n_m2": 1280,
+      "wd_source": "壁量計算表の重さ 75.6 kN ÷ 床面積 59.62 m²（架空（例題K））"
      }
     ],
     "walls": []
@@ -5305,7 +5364,7 @@
      "verified": true
     },
     {
-     "kind": "brace_45x90",
+     "kind": "brace_cross_45x90",
      "storey": 2,
      "from": [
       0,
@@ -5318,7 +5377,7 @@
      "verified": true
     },
     {
-     "kind": "brace_45x90",
+     "kind": "brace_cross_45x90",
      "storey": 2,
      "from": [
       3640,
@@ -5331,20 +5390,7 @@
      "verified": true
     },
     {
-     "kind": "brace_45x90",
-     "storey": 2,
-     "from": [
-      4550,
-      3640
-     ],
-     "to": [
-      3640,
-      3640
-     ],
-     "verified": true
-    },
-    {
-     "kind": "brace_45x90",
+     "kind": "brace_cross_45x90",
      "storey": 2,
      "from": [
       6370,
@@ -5500,20 +5546,7 @@
      "verified": true
     },
     {
-     "kind": "brace_45x90",
-     "storey": 2,
-     "from": [
-      7280,
-      3640
-     ],
-     "to": [
-      7280,
-      4550
-     ],
-     "verified": true
-    },
-    {
-     "kind": "brace_45x90",
+     "kind": "brace_cross_45x90",
      "storey": 2,
      "from": [
       7280,
@@ -5521,12 +5554,12 @@
      ],
      "to": [
       7280,
-      6370
+      8190
      ],
      "verified": true
     },
     {
-     "kind": "brace_45x90",
+     "kind": "brace_cross_45x90",
      "storey": 2,
      "from": [
       7280,
@@ -5886,7 +5919,7 @@
      "verified": true
     },
     {
-     "kind": "brace_45x90",
+     "kind": "brace_cross_45x90",
      "storey": 2,
      "from": [
       0,
@@ -5899,7 +5932,7 @@
      "verified": true
     },
     {
-     "kind": "brace_45x90",
+     "kind": "brace_cross_45x90",
      "storey": 2,
      "from": [
       3640,
@@ -5912,20 +5945,7 @@
      "verified": true
     },
     {
-     "kind": "brace_45x90",
-     "storey": 2,
-     "from": [
-      4550,
-      3640
-     ],
-     "to": [
-      3640,
-      3640
-     ],
-     "verified": true
-    },
-    {
-     "kind": "brace_45x90",
+     "kind": "brace_cross_45x90",
      "storey": 2,
      "from": [
       6370,
@@ -6081,20 +6101,7 @@
      "verified": true
     },
     {
-     "kind": "brace_45x90",
-     "storey": 2,
-     "from": [
-      7280,
-      3640
-     ],
-     "to": [
-      7280,
-      4550
-     ],
-     "verified": true
-    },
-    {
-     "kind": "brace_45x90",
+     "kind": "brace_cross_45x90",
      "storey": 2,
      "from": [
       7280,
@@ -6102,12 +6109,12 @@
      ],
      "to": [
       7280,
-      6370
+      8190
      ],
      "verified": true
     },
     {
-     "kind": "brace_45x90",
+     "kind": "brace_cross_45x90",
      "storey": 2,
      "from": [
       7280,
@@ -6130,37 +6137,10 @@
   "args": {
    "roles": {
     "default": {
-     "row": "ungraded/sugi"
+     "row": "machine/sugi/E70"
     }
    }
   }
- },
- {
-  "tool": "make_earth_floor",
-  "args": {
-   "room": "$l1.rooms.5.id",
-   "outline": [
-    [
-     1820,
-     8190
-    ],
-    [
-     3640,
-     8190
-    ],
-    [
-     3640,
-     10010
-    ],
-    [
-     1820,
-     10010
-    ]
-   ],
-   "floor_offset": -180,
-   "thickness": 150
-  },
-  "save": "doma"
  },
  {
   "tool": "generate_foundation",
@@ -6171,6 +6151,36 @@
     "stem_width": 150,
     "stem_height": 550,
     "slab_thickness": 150,
+    "passages": [
+     {
+      "at": [
+       5460,
+       9460
+      ],
+      "width": 600,
+      "height": 330,
+      "reinforcement": {
+       "bar": "D13",
+       "extend": 550,
+       "diagonal": "D10",
+       "anchorage": 400
+      }
+     },
+     {
+      "at": [
+       910,
+       4910
+      ],
+      "width": 600,
+      "height": 330,
+      "reinforcement": {
+       "bar": "D13",
+       "extend": 550,
+       "diagonal": "D10",
+       "anchorage": 400
+      }
+     }
+    ],
     "rebar": {
      "top": {
       "bar": "D13",
@@ -6216,6 +6226,36 @@
     "stem_width": 150,
     "stem_height": 550,
     "slab_thickness": 150,
+    "passages": [
+     {
+      "at": [
+       5460,
+       9460
+      ],
+      "width": 600,
+      "height": 330,
+      "reinforcement": {
+       "bar": "D13",
+       "extend": 550,
+       "diagonal": "D10",
+       "anchorage": 400
+      }
+     },
+     {
+      "at": [
+       910,
+       4910
+      ],
+      "width": 600,
+      "height": 330,
+      "reinforcement": {
+       "bar": "D13",
+       "extend": 550,
+       "diagonal": "D10",
+       "anchorage": 400
+      }
+     }
+    ],
     "rebar": {
      "top": {
       "bar": "D13",
@@ -6252,6 +6292,33 @@
    "expected_revision": "$fd.revision"
   },
   "save": "fdA"
+ },
+ {
+  "tool": "make_earth_floor",
+  "args": {
+   "room": "$l1.rooms.5.id",
+   "outline": [
+    [
+     1820,
+     8190
+    ],
+    [
+     3640,
+     8190
+    ],
+    [
+     3640,
+     10010
+    ],
+    [
+     1820,
+     10010
+    ]
+   ],
+   "floor_offset": -180,
+   "thickness": 150
+  },
+  "save": "doma"
  },
  {
   "tool": "set_floor_post_products",
@@ -6340,7 +6407,36 @@
  },
  {
   "tool": "make_ceilings",
-  "args": {},
+  "args": {
+   "rooms": [
+    "$l1.rooms.0.id",
+    "$l1.rooms.1.id",
+    "$l1.rooms.2.id",
+    "$l1.rooms.3.id",
+    "$l1.rooms.4.id",
+    "$l1.rooms.5.id",
+    "$l1.rooms.6.id",
+    "$l1.rooms.7.id",
+    "$l1.rooms.8.id",
+    "$l1.rooms.9.id"
+   ]
+  },
+  "save": "ceil1"
+ },
+ {
+  "tool": "make_ceilings",
+  "args": {
+   "rooms": [
+    "$l2.rooms.0.id",
+    "$l2.rooms.1.id",
+    "$l2.rooms.2.id",
+    "$l2.rooms.3.id",
+    "$l2.rooms.4.id",
+    "$l2.rooms.5.id",
+    "$l2.rooms.6.id",
+    "$l2.rooms.7.id"
+   ]
+  },
   "save": "ceil"
  },
  {
@@ -6394,11 +6490,124 @@
   }
  },
  {
-  "tool": "query_objects",
+  "tool": "set_insulation",
   "args": {
-   "kind": "ceiling"
-  },
-  "save": "qc"
+   "ids": "$ceil.ids",
+   "material": "高性能グラスウール 16K",
+   "thickness_mm": 155,
+   "conductivity": 0.038,
+   "position": "ceiling",
+   "placement": "fill",
+   "source": "架空（例題K）"
+  }
+ },
+ {
+  "tool": "set_insulation",
+  "args": {
+   "ids": [
+    "$roof1.id"
+   ],
+   "material": "フェノールフォーム保温板 1種2号",
+   "thickness_mm": 90,
+   "conductivity": 0.02,
+   "placement": "outside",
+   "source": "架空（例題K）"
+  }
+ },
+ {
+  "tool": "other_laws",
+  "args": {
+   "set": {
+    "apps": {
+     "water": {
+      "status": "needed",
+      "note": "給水装置工事の申込み（架空（例題K））"
+     },
+     "sewer": {
+      "status": "needed",
+      "note": "排水設備の計画の確認（架空（例題K））"
+     },
+     "septic": {
+      "status": "none",
+      "note": "架空（例題K）"
+     },
+     "fill": {
+      "status": "none",
+      "note": "架空（例題K）"
+     },
+     "development": {
+      "status": "none",
+      "note": "架空（例題K）"
+     },
+     "river_basin": {
+      "status": "none",
+      "note": "架空（例題K）"
+     },
+     "farmland": {
+      "status": "none",
+      "note": "架空（例題K）"
+     },
+     "felling": {
+      "status": "none",
+      "note": "架空（例題K）"
+     }
+    },
+    "scope": {
+     "method": "timber_frame",
+     "farmland": "no",
+     "hazard": "none"
+    }
+   }
+  }
+ },
+ {
+  "tool": "apply_room_devices",
+  "args": {
+   "rooms": [
+    {
+     "room": "$l1.rooms.0.id"
+    },
+    {
+     "room": "$l1.rooms.3.id"
+    },
+    {
+     "room": "$l1.rooms.4.id"
+    },
+    {
+     "room": "$l1.rooms.5.id"
+    },
+    {
+     "room": "$l1.rooms.6.id"
+    },
+    {
+     "room": "$l1.rooms.7.id"
+    },
+    {
+     "room": "$l1.rooms.8.id"
+    },
+    {
+     "room": "$l2.rooms.0.id"
+    },
+    {
+     "room": "$l2.rooms.1.id"
+    },
+    {
+     "room": "$l2.rooms.2.id"
+    },
+    {
+     "room": "$l2.rooms.5.id"
+    },
+    {
+     "room": "$l2.rooms.7.id"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "set_drawing_choices",
+  "args": {
+   "electrical_plans": "on"
+  }
  },
  {
   "tool": "set_section",

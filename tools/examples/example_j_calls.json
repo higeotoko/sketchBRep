@@ -206,14 +206,6 @@
       5
      ],
      [
-      11,
-      5
-     ],
-     [
-      12,
-      5
-     ],
-     [
       1,
       6
      ],
@@ -285,7 +277,11 @@
       9,
       3
      ]
-    ]
+    ],
+    "roof_sway": {
+     "members": "nuki",
+     "when": "over600"
+    }
    },
    "preview": true
   },
@@ -498,14 +494,6 @@
       5
      ],
      [
-      11,
-      5
-     ],
-     [
-      12,
-      5
-     ],
-     [
       1,
       6
      ],
@@ -577,7 +565,11 @@
       9,
       3
      ]
-    ]
+    ],
+    "roof_sway": {
+     "members": "nuki",
+     "when": "over600"
+    }
    },
    "preview": false,
    "expected_revision": "$pv.revision"
@@ -1449,14 +1441,6 @@
       5
      ],
      [
-      11,
-      5
-     ],
-     [
-      12,
-      5
-     ],
-     [
       1,
       6
      ],
@@ -1529,6 +1513,10 @@
       3
      ]
     ],
+    "roof_sway": {
+     "members": "nuki",
+     "when": "over600"
+    },
     "opening_hosts": [
      "$l1.walls.0.ids.0",
      "$l1.walls.0.ids.1",
@@ -1747,14 +1735,6 @@
       5
      ],
      [
-      11,
-      5
-     ],
-     [
-      12,
-      5
-     ],
-     [
       1,
       6
      ],
@@ -1827,6 +1807,10 @@
       3
      ]
     ],
+    "roof_sway": {
+     "members": "nuki",
+     "when": "over600"
+    },
     "opening_hosts": [
      "$l1.walls.0.ids.0",
      "$l1.walls.0.ids.1",
@@ -1839,6 +1823,20 @@
    "expected_revision": "$pv2.apply.expected_revision"
   },
   "save": "frame2"
+ },
+ {
+  "tool": "set_opening_mark",
+  "args": {
+   "host": "$l1.openings.13.host",
+   "openings": [
+    "$l1.openings.13.number"
+   ],
+   "mark": "WT1"
+  }
+ },
+ {
+  "tool": "pin_to_grid",
+  "args": {}
  },
  {
   "tool": "create_polygon",
@@ -1907,7 +1905,7 @@
   "tool": "set_site_height_conditions",
   "args": {
    "zone": "low_1",
-   "district": "",
+   "district": "none",
    "source": "架空の都市計画図（例題J）"
   }
  },
@@ -2503,6 +2501,16 @@
   }
  },
  {
+  "tool": "set_site_region",
+  "args": {
+   "accept": [
+    "seismic_z",
+    "wind_v0",
+    "energy_zone"
+   ]
+  }
+ },
+ {
   "tool": "set_equipment",
   "args": {
    "items": [
@@ -2514,6 +2522,14 @@
      "count": 1,
      "location": "洗面脱衣室 壁付け",
      "control": "24時間連続運転",
+     "source": "架空（例題J）"
+    },
+    {
+     "kind": "ventilation",
+     "name": "局所換気扇（架空）",
+     "count": 2,
+     "location": "浴室・トイレ 壁付け",
+     "control": "壁スイッチ",
      "source": "架空（例題J）"
     },
     {
@@ -2559,6 +2575,18 @@
      "role": "sill",
      "material": "ひのき",
      "grade": "無等級",
+     "source": "架空（例題J）"
+    },
+    {
+     "role": "eave_beam",
+     "material": "すぎ",
+     "grade": "JAS 機械等級区分 E70",
+     "source": "架空（例題J）"
+    },
+    {
+     "role": "roof_beam",
+     "material": "すぎ",
+     "grade": "JAS 機械等級区分 E70",
      "source": "架空（例題J）"
     },
     {
@@ -3165,8 +3193,8 @@
       "id": "1",
       "name": "1階",
       "area_m2": 86.12,
-      "wind_x_m2": 30.0,
-      "wind_y_m2": 40.0,
+      "wind_x_m2": 19.0,
+      "wind_y_m2": 32.53,
       "walls_complete": true,
       "plan": {
        "x": [
@@ -3177,7 +3205,9 @@
         0,
         7280
        ]
-      }
+      },
+      "wd_n_m2": 1620,
+      "wd_source": "壁量計算表の重さ 139.0 kN ÷ 床面積 86.12 m²（平屋なので積載は無い。架空（例題J））"
      }
     ],
     "walls": []
@@ -4014,37 +4044,10 @@
   "args": {
    "roles": {
     "default": {
-     "row": "ungraded/sugi"
+     "row": "machine/sugi/E70"
     }
    }
   }
- },
- {
-  "tool": "make_earth_floor",
-  "args": {
-   "room": "$l1.rooms.7.id",
-   "outline": [
-    [
-     3640,
-     5460
-    ],
-    [
-     5460,
-     5460
-    ],
-    [
-     5460,
-     7280
-    ],
-    [
-     3640,
-     7280
-    ]
-   ],
-   "floor_offset": -180,
-   "thickness": 150
-  },
-  "save": "doma"
  },
  {
   "tool": "generate_foundation",
@@ -4055,6 +4058,36 @@
     "stem_width": 150,
     "stem_height": 550,
     "slab_thickness": 150,
+    "passages": [
+     {
+      "at": [
+       2730,
+       6010
+      ],
+      "width": 600,
+      "height": 330,
+      "reinforcement": {
+       "bar": "D13",
+       "extend": 550,
+       "diagonal": "D10",
+       "anchorage": 400
+      }
+     },
+     {
+      "at": [
+       3185,
+       5460
+      ],
+      "width": 600,
+      "height": 330,
+      "reinforcement": {
+       "bar": "D13",
+       "extend": 550,
+       "diagonal": "D10",
+       "anchorage": 400
+      }
+     }
+    ],
     "rebar": {
      "top": {
       "bar": "D13",
@@ -4100,6 +4133,36 @@
     "stem_width": 150,
     "stem_height": 550,
     "slab_thickness": 150,
+    "passages": [
+     {
+      "at": [
+       2730,
+       6010
+      ],
+      "width": 600,
+      "height": 330,
+      "reinforcement": {
+       "bar": "D13",
+       "extend": 550,
+       "diagonal": "D10",
+       "anchorage": 400
+      }
+     },
+     {
+      "at": [
+       3185,
+       5460
+      ],
+      "width": 600,
+      "height": 330,
+      "reinforcement": {
+       "bar": "D13",
+       "extend": 550,
+       "diagonal": "D10",
+       "anchorage": 400
+      }
+     }
+    ],
     "rebar": {
      "top": {
       "bar": "D13",
@@ -4136,6 +4199,33 @@
    "expected_revision": "$fd.revision"
   },
   "save": "fdA"
+ },
+ {
+  "tool": "make_earth_floor",
+  "args": {
+   "room": "$l1.rooms.7.id",
+   "outline": [
+    [
+     3640,
+     5460
+    ],
+    [
+     5460,
+     5460
+    ],
+    [
+     5460,
+     7280
+    ],
+    [
+     3640,
+     7280
+    ]
+   ],
+   "floor_offset": -180,
+   "thickness": 150
+  },
+  "save": "doma"
  },
  {
   "tool": "set_floor_post_products",
@@ -4249,11 +4339,102 @@
   }
  },
  {
-  "tool": "query_objects",
+  "tool": "set_insulation",
   "args": {
-   "kind": "ceiling"
-  },
-  "save": "qc"
+   "ids": "$ceil.ids",
+   "material": "高性能グラスウール 16K",
+   "thickness_mm": 155,
+   "conductivity": 0.038,
+   "position": "ceiling",
+   "placement": "fill",
+   "source": "架空（例題J）"
+  }
+ },
+ {
+  "tool": "other_laws",
+  "args": {
+   "set": {
+    "apps": {
+     "water": {
+      "status": "needed",
+      "note": "給水装置工事の申込み（架空（例題J））"
+     },
+     "sewer": {
+      "status": "needed",
+      "note": "排水設備の計画の確認（架空（例題J））"
+     },
+     "septic": {
+      "status": "none",
+      "note": "架空（例題J）"
+     },
+     "fill": {
+      "status": "none",
+      "note": "架空（例題J）"
+     },
+     "development": {
+      "status": "none",
+      "note": "架空（例題J）"
+     },
+     "river_basin": {
+      "status": "none",
+      "note": "架空（例題J）"
+     },
+     "farmland": {
+      "status": "none",
+      "note": "架空（例題J）"
+     },
+     "felling": {
+      "status": "none",
+      "note": "架空（例題J）"
+     }
+    },
+    "scope": {
+     "method": "timber_frame",
+     "farmland": "no",
+     "hazard": "none"
+    }
+   }
+  }
+ },
+ {
+  "tool": "apply_room_devices",
+  "args": {
+   "rooms": [
+    {
+     "room": "$l1.rooms.0.id"
+    },
+    {
+     "room": "$l1.rooms.1.id"
+    },
+    {
+     "room": "$l1.rooms.2.id"
+    },
+    {
+     "room": "$l1.rooms.3.id"
+    },
+    {
+     "room": "$l1.rooms.4.id"
+    },
+    {
+     "room": "$l1.rooms.5.id"
+    },
+    {
+     "room": "$l1.rooms.7.id"
+    },
+    {
+     "room": "$l1.rooms.8.id"
+    },
+    {
+     "room": "$l1.rooms.10.id"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "set_drawing_choices",
+  "args": {
+   "electrical_plans": "on"
+  }
  },
  {
   "tool": "set_section",

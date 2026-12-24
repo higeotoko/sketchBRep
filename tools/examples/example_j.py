@@ -80,6 +80,7 @@ FRAME = {
     "sections": {"sill": "TIMBER-120x120", "floor_sheathing": "PLYWOOD-24", "eave_beam": "TIMBER-120x240",
                  "roof_beam": "TIMBER-120x240", "column": "TIMBER-120x120", "through_column": "TIMBER-120x120"},
     "interior_sills": SILLS, "columns": COLUMNS,
+    "roof_sway": {"members": "nuki", "when": "over600"},   # 小屋組の振れ止め（令46条3項）
 }
 
 # 耐力壁：(種類, 端, 端)。どれも開口の無い柱間。
@@ -155,6 +156,8 @@ def devices():
         device("distribution_board", p(3.5), p(6.2), FL1 + 1800, note="主幹 60A（架空）"),
         device("vent_pipe", p(2.8), p(7.8), FL1, note="VP50（架空）")]
 
+
+NO_LIGHTS = ("クローゼット", "玄関収納")
 
 def build(path):
     more = dict(FRAME, opening_hosts=EXT, omit_columns_in_openings=True)
@@ -284,6 +287,8 @@ def build(path):
                                 "placement": "fill", "source": F}),
         call("set_insulation", {"ids": "$ceil.ids", **CEILING, "source": F}),
         other_laws(F),
+        call("apply_room_devices", {"rooms": [{"room": f"$l1.rooms.{i}.id"} for i, r in enumerate(ROOMS) if r["name"] not in NO_LIGHTS]}),
+        call("set_drawing_choices", {"electrical_plans": "on"}),
         # 8. 断面 2 面・照明
         call("set_section", {"origin": [0, p(2.5), 0], "normal": [0, -1, 0], "name": "A-A", "drawing": True}),
         call("set_section", {"origin": [p(5) + 200, 0, 0], "normal": [1, 0, 0], "name": "B-B", "drawing": True}),

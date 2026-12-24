@@ -110,7 +110,7 @@ def wc_marks(save, rooms, first=1):
 
 
 PASSAGE = {"width": 600, "height": 330, "reinforcement": {"bar": "D13", "extend": 550, "diagonal": "D10", "anchorage": 400}}
-CEILING = {"material": "高性能グラスウール 16K", "thickness_mm": 155, "conductivity": 0.038, "position": "ceiling"}
+CEILING = {"material": "高性能グラスウール 16K", "thickness_mm": 155, "conductivity": 0.038, "position": "ceiling", "placement": "fill"}
 APPS = {"water": "給水装置工事の申込み", "sewer": "排水設備の計画の確認"}
 
 

@@ -215,7 +215,9 @@ json layoutStorey(doc::Modeler& m, const json& a) {
       }
       const int ax = axisOf(*run);
       if (width > 0 && (along - width / 2 < run->a[ax] - 1e-6 || along + width / 2 > run->b[ax] + 1e-6))
-        throw ApiError("room '" + regions[r].name + "': an opening " + std::to_string(static_cast<long long>(width)) +
+        throw ApiError("room '" + regions[r].name + "': an opening " +
+                       (o.contains("name") && o.at("name").is_string() ? "「" + o.at("name").get<std::string>() + "」 " : std::string()) +
+                       std::to_string(static_cast<long long>(width)) +
                        " wide at " + std::to_string(static_cast<long long>(along)) + " runs past the end of its wall (" +
                        std::to_string(static_cast<long long>(run->a[ax])) + "〜" + std::to_string(static_cast<long long>(run->b[ax])) + ")");
       const double x = ax == 0 ? along : run->a[0], y = ax == 0 ? run->a[1] : along;

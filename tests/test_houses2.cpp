@@ -7,6 +7,7 @@
 
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/draw/Drawing.h"
 
 using namespace sbr;
 using namespace sbr::doc;
@@ -48,7 +49,7 @@ TEST_F(Houses2, UnderALeanToTheUprightsReachItsEaveBeam) {
     return b;
   };
   for (const auto& o : m.document().objects())
-    if (o.attributes.count("frame_key") && o.attributes.at("frame_key").rfind("roof/lower/eaves/", 0) == 0) eave = bounds(o)[2];
+    if (o.attributes.count("kind") && o.attributes.at("kind") == "eave_beam" && o.attributes.at("frame_key").rfind("roof/lower/0/eaves/", 0) == 0) eave = bounds(o)[2];
   ASSERT_GT(eave, 0.0);
   int columns = 0, studs = 0;
   for (const auto& o : m.document().objects()) {
@@ -83,7 +84,8 @@ TEST_F(Houses2, AnOuterWallWhoseMiddleMeetsAnInnerWallHasItsDirection) {
   ok("set_site_boundary", {{"outline", site}, {"source", "架空"}});
   ok("set_site_north", {{"angle", 0}, {"source", "架空"}});
   int walls = 0, north = 0;
-  for (const auto& p : ok("envelope_inputs").at("parts")) {
+  const json inputs = ok("envelope_inputs");
+  for (const auto& p : inputs.at("parts")) {
     if (p.value("part", std::string()) != "wall") continue;
     ++walls;
     EXPECT_FALSE(p.value("direction", std::string()).empty()) << p.dump();
@@ -124,4 +126,42 @@ TEST_F(Houses2, GableSidesOfARightAngledLAreUsed) {
     return ok("create_roof", {{"outline", box}, {"kind", "gable"}, {"height", 3000}, {"pitch", 4}, {"eave", 600}, {"gable_sides", sides}}).value("ridge_height", 0.0);
   };
   EXPECT_NEAR(ridge({0, 2}) - ridge({1, 3}), 0.4 * 2 * M, 1);
+}
+
+// The second floor's plan of the drawing set: the first storey's columns under shallow floor beams (300: their heads within
+// the 400 the plan looks under its floor) are not on it. (Before: empty squares in the middle of its rooms.)
+TEST_F(Houses2, ThePlanOfAnUpperFloorHasNoColumnsOfTheStoreyBelow) {
+  json inputs = {{"x_bays", 4}, {"y_bays", 4}, {"storeys", 2}, {"finish_thickness", 12},
+                 {"sections", {{"floor_beam", "TIMBER-120x300"}, {"rim_beam", "TIMBER-120x300"}, {"eave_beam", "TIMBER-120x240"}}},
+                 {"columns", {{{"at", {2, 2}}, {"storey", 1}}}}};
+  const json preview = ok("generate_frame", {{"inputs", inputs}});
+  ok("generate_frame", {{"inputs", inputs}, {"preview", false}, {"expected_revision", preview.value("revision", -1)}});
+  double floor2 = 0, head = 0;
+  for (const auto& o : m.document().objects()) {
+    if (!o.attributes.count("frame_key")) continue;
+    std::array<double, 6> b{};
+    if (o.shape.IsNull()) continue;
+    m.document().worldBounds(o).Get(b[0], b[1], b[2], b[3], b[4], b[5]);
+    if (o.attributes.at("frame_key") == "column/2/2/1") head = b[5];
+    if (o.attributes.at("frame_key").rfind("floor/2/cell/", 0) == 0) floor2 = std::max(floor2, b[5]);
+  }
+  floor2 += 12;
+  ASSERT_GT(head, floor2 - 400.0);  // within what the plan looks at
+  draw::ViewSpec spec;
+  spec.kind = draw::ViewKind::Plan;
+  spec.frame = gp_Ax3(gp_Pnt(0, 0, floor2 + 1100), gp_Dir(0, 0, 1), gp_Dir(1, 0, 0));
+  spec.depth = 1500;
+  spec.wallsBelow = floor2;
+  spec.excludeTags = {"2階床組", "小屋組", "金物"};
+  const auto squares = [&] {
+    const auto view = draw::makeView(m.document(), spec);
+    EXPECT_TRUE(view) << (view ? "" : view.error());
+    int n = 0;
+    if (view)
+      for (const auto& i : view->items)
+        for (const auto& p : i.points)
+          if (std::abs(std::abs(p.X() - 2 * M) - 60) < 1 && std::abs(std::abs(p.Y() - 2 * M) - 60) < 1) ++n;
+    return n;
+  };
+  EXPECT_EQ(squares(), 0);
 }
