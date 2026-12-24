@@ -1,0 +1,176 @@
+"""例題J・K（レーン houses2、docs/lanes/houses2.md）の台本が共に使う部品。
+
+値はすべて架空の家の物。実在の設計図・人・土地の値は入れない。どの関数も MCP の呼び（JSON）を作って返すだけで、
+アプリには触らない。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from pathlib import Path
+
+M = 910
+
+SLIDE = {"type": "sliding_double"}
+SLIDE1 = {"type": "sliding_single"}
+FOLD = {"type": "folding"}
+OPEN = {"type": "none"}
+SASH = "lixil-thermos2h-sliding-zairai-"
+ENTRANCE = {"product": "lixil-giesta2-k2-katabiraki-9242330", "glass": 0}
+BACK_DOOR = {"product": "lixil-thermos2h-doors-zairai-back_door_mid_rail-07420", "hand": "L", "glass": 0}
+DOOR = {"product": "lixil-interior-rashissa-door-standard-hata-07720"}
+WC_DOOR = {"product": "lixil-interior-rashissa-door-toilet-hata-07720"}
+CLOSET = {"product": "lixil-interior-rashissa-closet-sliding-double-standard-1620"}
+
+
+def p(i: float) -> float:
+    """間（910）→ mm。"""
+    v = i * M
+    return int(v) if float(v).is_integer() else v
+
+
+def call(tool, args=None, save=None, stop=True):
+    c = {"tool": tool, "args": args or {}}
+    if save:
+        c["save"] = save
+    if not stop:
+        c["stop_on_error"] = False
+    return c
+
+
+def mado(code):
+    return {"product": SASH + code, "frame": "ブリッジ枠", "glass": 0}
+
+
+def op(name, side=None, to=None, at=None, sill=0, size=None, fit=None):
+    """室の開口 1 つ（layout_storey）。at は間（910）の位置。size があれば幅×高さと建具、無ければ製品。"""
+    d = {"name": name, "sill": sill}
+    if side:
+        d["side"] = side
+    if to:
+        d["to"] = to
+    d["at"] = p(at)
+    if size:
+        d.update({"width": size[0], "height": size[1], "fitting": fit})
+        if fit is OPEN:
+            d["no_fitting"] = True
+    else:
+        d["sash"] = fit
+    return d
+
+
+FINISH = {
+    "living": {"floor": "フローリング", "floor_base": "構造用合板 24mm", "skirting": "木製巾木", "wall": "ビニルクロス",
+               "wall_base": "せっこうボード 12.5mm", "ceiling": "ビニルクロス", "ceiling_base": "せっこうボード 9.5mm",
+               "cornice": "樹脂製廻り縁"},
+    "wet": {"floor": "クッションフロア", "floor_base": "構造用合板 24mm", "skirting": "ソフト巾木 H60", "wall": "ビニルクロス",
+            "wall_base": "耐水せっこうボード 12.5mm", "ceiling": "ビニルクロス", "ceiling_base": "せっこうボード 9.5mm",
+            "cornice": "樹脂製廻り縁"},
+    "tatami": {"floor": "薄畳 15", "floor_base": "構造用合板 24mm", "skirting": "畳寄せ", "wall": "珪藻土塗り",
+               "wall_base": "せっこうボード 12.5mm", "ceiling": "杉板張り", "ceiling_base": "せっこうボード 9.5mm",
+               "cornice": "木製廻り縁"},
+    "closet": {"floor": "合板", "floor_base": "構造用合板 24mm", "skirting": "雑巾摺り", "wall": "合板", "wall_base": "なし",
+               "ceiling": "合板", "ceiling_base": "なし", "cornice": "なし"},
+    "bath": {"floor": "システムバス", "wall": "システムバス", "ceiling": "システムバス"},
+}
+
+
+def room(name, shape, use, kind="living", ch=2400, daylight="none", vent="", openings=(), ventilation=None, at=None):
+    """室 1 つ（layout_storey の rooms）。shape：(x0, y0, x1, y1) か点の並び（どちらも間）。"""
+    r = {"name": name, "use": use, "finish": dict(FINISH[kind], ceiling_height=ch, fittings="木製建具"),
+         "daylight": {"kind": daylight, "ventilation": vent}, "openings": list(openings)}
+    if isinstance(shape, tuple):
+        r["rect"] = [p(v) for v in shape]
+    else:
+        r["points"] = [[p(a), p(b)] for a, b in shape]
+    if ventilation:
+        r["ventilation"] = ventilation
+    if at:
+        r["at"] = [p(at[0]), p(at[1])]
+    return r
+
+
+def fan(unit, m3h, basis):
+    """居室の第3種換気（令20条の8・告示274号）。"""
+    return {"fan_unit": unit, "fan_m3h": m3h, "method": "type3", "air_pressure": "f3star", "capacity": "obvious",
+            "capacity_basis": basis}
+
+
+def device(kind, x, y, z, air=None, note=None, mount=None, **more):
+    """設備の点 1 つ。x・y は mm。"""
+    d = {"kind": kind, "position": [x, y, z], **more}
+    if air:
+        d["airflow"] = air
+    if note:
+        d["note"] = note
+    if mount:
+        d["mount"] = mount
+    return d
+
+
+def area_m2(pts):
+    s = 0.0
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:] + pts[:1]):
+        s += x0 * y1 - x1 * y0
+    return math.floor(abs(s) / 2 / 1e4 + 1e-7) / 100
+
+
+def frame_calls(inputs, more):
+    """架構を通り芯から 1 回。preview → 適用。"""
+    return [call("generate_frame", {**more, "inputs": inputs, "preview": True}, save="pv" if "replace" not in more else "pv2"),
+            call("generate_frame", {**more, "inputs": inputs, "preview": False, "expected_revision":
+                                    "$pv.revision" if "replace" not in more else "$pv2.apply.expected_revision"},
+                 save="frame" if "replace" not in more else "frame2")]
+
+
+def pipe_materials(src):
+    pvc, pex = "硬質ポリ塩化ビニル管", "架橋ポリエチレン管"
+    return [
+        call("set_pipe_materials", {"rows": [
+            {"system": "service", "place": "屋外埋設", "material": "水道用ポリエチレン二層管", "diameter": "20φ", "source": src},
+            {"system": "water", "place": "床下・壁内", "material": pex, "diameter": "13・16φ", "measure": "保温材付き（防露）", "source": src},
+            {"system": "hot_water", "place": "床下・壁内", "material": pex, "diameter": "13・16φ", "measure": "保温材付き", "source": src},
+            {"system": "drain", "place": "屋外埋設", "material": pvc + "（VU）", "diameter": "100φ", "source": src},
+            {"system": "drain", "place": "床下・PS", "material": pvc + "（VP）", "diameter": "40・50・75φ", "source": src},
+            {"system": "vent", "place": "PS・壁内", "material": pvc + "（VP）", "diameter": "50φ", "source": src}]}),
+        call("set_plumbing_spec", {"items": {
+            "corrosion": "地中埋設の金属管なし（樹脂管）", "safety_device": "給湯機の逃し弁・減圧弁（製品の標準）",
+            "backflow": "水栓は有効な吐水口空間を確保する", "freeze": "屋外露出部の給水管に保温材を巻く",
+            "tank_rust": "該当なし（給水タンクを設けない直結給水のため）", "water_hammer": "給水管に水撃防止器を設ける",
+            "trap": "器具トラップの封水深 50〜100 mm（製品）"}}),
+        call("set_electrical_service", {"supply": "単相3線式 100V/200V", "service": "架空引込み", "source": src}),
+        call("apply_pipe_routes", {"drain_slope": "1/50"}),
+        call("set_drain_basis", {"name": "例題の仮の基準（架空。実際は申請先の排水設備の指針による）", "source": src,
+                                 "slopes": [{"max_diameter": 75, "min_slope": "1/50"}, {"max_diameter": 150, "min_slope": "1/100"}]}),
+    ]
+
+
+def interior_materials(src):
+    rows = [("フローリング", "F☆☆☆☆"), ("ビニルクロス", "F☆☆☆☆"), ("クッションフロア", "F☆☆☆☆"), ("薄畳 15", "F☆☆☆☆"),
+            ("珪藻土塗り", "対象外"), ("杉板張り", "対象外"), ("合板", "F☆☆☆☆"), ("システムバス", "対象外"), ("木製建具", "F☆☆☆☆")]
+    return call("set_interior_materials", {"items": [
+        {"name": n, "class": "exempt", "mark": m, "source": src,
+         **({"fire": "quasi_noncombustible"} if n == "ビニルクロス" else {})} for n, m in rows]})
+
+
+def checks():
+    """段階 1〜12 と図面の点検。"""
+    return [call(t, a, stop=False) for t, a in (
+        ("earth_floors", {}), ("area_table", {}), ("check_wall_quantity", {}), ("column_n_values", {}),
+        ("check_upper_column_beams", {}), ("room_opening_inputs", {}), ("envelope_performance", {}),
+        ("permit_checks", {"stages": list(range(1, 13))}), ("render_drawing_set", {}), ("check_drawing_set", {"limit": 80}))]
+
+
+def write(name, build):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--save-to", default="{" + name + "}")
+    ap.add_argument("--out", default=str(Path(__file__).with_name(name + "_calls.json")))
+    ap.add_argument("--keep-going", action="store_true", help="失敗しても次へ進む（作り直しの調べ用）")
+    a = ap.parse_args()
+    calls = build(a.save_to) + checks() + [call("ui_trigger", {"action": "ファイル/終了"}, stop=False)]
+    if a.keep_going:
+        for c in calls:
+            c["stop_on_error"] = False
+    Path(a.out).write_text(json.dumps(calls, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(a.out, len(calls))

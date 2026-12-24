@@ -1,0 +1,6517 @@
+[
+ {
+  "tool": "generate_frame",
+  "args": {
+   "system": "timber",
+   "recipe": "post_beam_2storey",
+   "inputs": {
+    "x_bays": 10,
+    "y_bays": 11,
+    "module": 910,
+    "storeys": 2,
+    "roof": "gable",
+    "ridge_axis": "x",
+    "roof_pitch": 4,
+    "first_floor": {
+     "outline": [
+      [
+       0,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       4,
+       4
+      ],
+      [
+       10,
+       4
+      ],
+      [
+       10,
+       11
+      ],
+      [
+       0,
+       11
+      ]
+     ]
+    },
+    "second_floor": {
+     "outline": [
+      [
+       0,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       4,
+       4
+      ],
+      [
+       8,
+       4
+      ],
+      [
+       8,
+       11
+      ],
+      [
+       0,
+       11
+      ]
+     ]
+    },
+    "foundation_top": 400,
+    "finish_thickness": 12,
+    "storey_height": 2900,
+    "eave_height": 2700,
+    "first_floor_system": "joistless",
+    "second_floor_system": "joistless",
+    "sections": {
+     "sill": "TIMBER-120x120",
+     "floor_sheathing": "PLYWOOD-24",
+     "column": "TIMBER-120x120",
+     "through_column": "TIMBER-120x120",
+     "floor_beam": "TIMBER-120x300",
+     "rim_beam": "TIMBER-120x300",
+     "eave_beam": "TIMBER-120x240",
+     "roof_beam": "TIMBER-120x240"
+    },
+    "through_columns": "corners",
+    "interior_sills": [
+     {
+      "from": [
+       0,
+       4
+      ],
+      "to": [
+       4,
+       4
+      ]
+     },
+     {
+      "from": [
+       1,
+       0
+      ],
+      "to": [
+       1,
+       6
+      ]
+     },
+     {
+      "from": [
+       0,
+       2
+      ],
+      "to": [
+       1,
+       2
+      ]
+     },
+     {
+      "from": [
+       0,
+       6
+      ],
+      "to": [
+       2,
+       6
+      ]
+     },
+     {
+      "from": [
+       4,
+       4
+      ],
+      "to": [
+       4,
+       11
+      ]
+     },
+     {
+      "from": [
+       2,
+       6
+      ],
+      "to": [
+       2,
+       11
+      ]
+     },
+     {
+      "from": [
+       0,
+       9
+      ],
+      "to": [
+       8,
+       9
+      ]
+     },
+     {
+      "from": [
+       4,
+       8
+      ],
+      "to": [
+       8,
+       8
+      ]
+     },
+     {
+      "from": [
+       8,
+       8
+      ],
+      "to": [
+       8,
+       11
+      ]
+     },
+     {
+      "from": [
+       6,
+       8
+      ],
+      "to": [
+       6,
+       11
+      ]
+     }
+    ],
+    "columns": [
+     {
+      "at": [
+       1,
+       1
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       2
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       4
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       5
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       6
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       4
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       3,
+       4
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       6
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       7
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       10
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       5
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       6
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       7
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       10
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       5,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       6,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       7,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       8,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       8,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       8,
+       10
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       5,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       6,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       7,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       6,
+       10
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       3,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       1
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       1,
+       2
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       1,
+       3
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       1,
+       4
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       2,
+       4
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       3,
+       4
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       5,
+       8
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       6,
+       8
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       7,
+       8
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       4,
+       8
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       3,
+       8
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       2,
+       9
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       2,
+       10
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       3,
+       9
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       3,
+       10
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       4,
+       9
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       4,
+       10
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       1,
+       9
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       5,
+       5
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       5,
+       6
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       5,
+       7
+      ],
+      "storey": 2
+     }
+    ],
+    "floor_openings": [
+     {
+      "storey": 2,
+      "x": [
+       0,
+       2
+      ],
+      "y": [
+       6,
+       9
+      ]
+     },
+     {
+      "storey": 2,
+      "x": [
+       5,
+       8
+      ],
+      "y": [
+       4,
+       8
+      ]
+     }
+    ]
+   },
+   "preview": true
+  },
+  "save": "pv"
+ },
+ {
+  "tool": "generate_frame",
+  "args": {
+   "system": "timber",
+   "recipe": "post_beam_2storey",
+   "inputs": {
+    "x_bays": 10,
+    "y_bays": 11,
+    "module": 910,
+    "storeys": 2,
+    "roof": "gable",
+    "ridge_axis": "x",
+    "roof_pitch": 4,
+    "first_floor": {
+     "outline": [
+      [
+       0,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       4,
+       4
+      ],
+      [
+       10,
+       4
+      ],
+      [
+       10,
+       11
+      ],
+      [
+       0,
+       11
+      ]
+     ]
+    },
+    "second_floor": {
+     "outline": [
+      [
+       0,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       4,
+       4
+      ],
+      [
+       8,
+       4
+      ],
+      [
+       8,
+       11
+      ],
+      [
+       0,
+       11
+      ]
+     ]
+    },
+    "foundation_top": 400,
+    "finish_thickness": 12,
+    "storey_height": 2900,
+    "eave_height": 2700,
+    "first_floor_system": "joistless",
+    "second_floor_system": "joistless",
+    "sections": {
+     "sill": "TIMBER-120x120",
+     "floor_sheathing": "PLYWOOD-24",
+     "column": "TIMBER-120x120",
+     "through_column": "TIMBER-120x120",
+     "floor_beam": "TIMBER-120x300",
+     "rim_beam": "TIMBER-120x300",
+     "eave_beam": "TIMBER-120x240",
+     "roof_beam": "TIMBER-120x240"
+    },
+    "through_columns": "corners",
+    "interior_sills": [
+     {
+      "from": [
+       0,
+       4
+      ],
+      "to": [
+       4,
+       4
+      ]
+     },
+     {
+      "from": [
+       1,
+       0
+      ],
+      "to": [
+       1,
+       6
+      ]
+     },
+     {
+      "from": [
+       0,
+       2
+      ],
+      "to": [
+       1,
+       2
+      ]
+     },
+     {
+      "from": [
+       0,
+       6
+      ],
+      "to": [
+       2,
+       6
+      ]
+     },
+     {
+      "from": [
+       4,
+       4
+      ],
+      "to": [
+       4,
+       11
+      ]
+     },
+     {
+      "from": [
+       2,
+       6
+      ],
+      "to": [
+       2,
+       11
+      ]
+     },
+     {
+      "from": [
+       0,
+       9
+      ],
+      "to": [
+       8,
+       9
+      ]
+     },
+     {
+      "from": [
+       4,
+       8
+      ],
+      "to": [
+       8,
+       8
+      ]
+     },
+     {
+      "from": [
+       8,
+       8
+      ],
+      "to": [
+       8,
+       11
+      ]
+     },
+     {
+      "from": [
+       6,
+       8
+      ],
+      "to": [
+       6,
+       11
+      ]
+     }
+    ],
+    "columns": [
+     {
+      "at": [
+       1,
+       1
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       2
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       4
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       5
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       6
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       4
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       3,
+       4
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       6
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       7
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       10
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       5
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       6
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       7
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       10
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       5,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       6,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       7,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       8,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       8,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       8,
+       10
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       5,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       6,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       7,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       6,
+       10
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       3,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       1
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       1,
+       2
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       1,
+       3
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       1,
+       4
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       2,
+       4
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       3,
+       4
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       5,
+       8
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       6,
+       8
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       7,
+       8
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       4,
+       8
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       3,
+       8
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       2,
+       9
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       2,
+       10
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       3,
+       9
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       3,
+       10
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       4,
+       9
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       4,
+       10
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       1,
+       9
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       5,
+       5
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       5,
+       6
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       5,
+       7
+      ],
+      "storey": 2
+     }
+    ],
+    "floor_openings": [
+     {
+      "storey": 2,
+      "x": [
+       0,
+       2
+      ],
+      "y": [
+       6,
+       9
+      ]
+     },
+     {
+      "storey": 2,
+      "x": [
+       5,
+       8
+      ],
+      "y": [
+       4,
+       8
+      ]
+     }
+    ]
+   },
+   "preview": false,
+   "expected_revision": "$pv.revision"
+  },
+  "save": "frame"
+ },
+ {
+  "tool": "layout_storey",
+  "args": {
+   "base": 576,
+   "height": 2900,
+   "exterior_type": "exterior_siding",
+   "interior_type": "interior_board",
+   "split_at": [
+    [
+     7280,
+     10010
+    ],
+    [
+     7280,
+     3640
+    ]
+   ],
+   "rooms": [
+    {
+     "name": "和室",
+     "use": "和室",
+     "finish": {
+      "floor": "薄畳 15",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "畳寄せ",
+      "wall": "珪藻土塗り",
+      "wall_base": "せっこうボード 12.5mm",
+      "ceiling": "杉板張り",
+      "ceiling_base": "せっこうボード 9.5mm",
+      "cornice": "木製廻り縁",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "dwelling",
+      "ventilation": "window"
+     },
+     "openings": [
+      {
+       "name": "和室 南",
+       "sill": 0,
+       "side": "south",
+       "at": 1820,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-terrace-16520",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "和室 東",
+       "sill": 900,
+       "side": "east",
+       "at": 1820,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-16511",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "和室 入口",
+       "sill": 0,
+       "to": "玄関・ホール",
+       "at": 2275,
+       "width": 780,
+       "height": 2000,
+       "fitting": {
+        "type": "sliding_single"
+       }
+      }
+     ],
+     "rect": [
+      910,
+      0,
+      3640,
+      3640
+     ],
+     "ventilation": {
+      "fan_unit": "1階 第3種換気（洗面脱衣室の排気機 150 m³/h）",
+      "fan_m3h": 150,
+      "method": "type3",
+      "air_pressure": "f3star",
+      "capacity": "obvious",
+      "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（製品の静圧－風量から。架空（例題K））"
+     }
+    },
+    {
+     "name": "床の間",
+     "use": "床の間",
+     "finish": {
+      "floor": "薄畳 15",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "畳寄せ",
+      "wall": "珪藻土塗り",
+      "wall_base": "せっこうボード 12.5mm",
+      "ceiling": "杉板張り",
+      "ceiling_base": "せっこうボード 9.5mm",
+      "cornice": "木製廻り縁",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "床の間",
+       "sill": 0,
+       "to": "和室",
+       "at": 910,
+       "width": 1650,
+       "height": 2000,
+       "fitting": {
+        "type": "none"
+       },
+       "no_fitting": true
+      }
+     ],
+     "rect": [
+      0,
+      0,
+      910,
+      1820
+     ]
+    },
+    {
+     "name": "押入",
+     "use": "収納",
+     "finish": {
+      "floor": "合板",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "雑巾摺り",
+      "wall": "合板",
+      "wall_base": "なし",
+      "ceiling": "合板",
+      "ceiling_base": "なし",
+      "cornice": "なし",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "押入",
+       "sill": 0,
+       "to": "和室",
+       "at": 2730,
+       "width": 1650,
+       "height": 1800,
+       "fitting": {
+        "type": "sliding_double"
+       }
+      }
+     ],
+     "rect": [
+      0,
+      1820,
+      910,
+      3640
+     ]
+    },
+    {
+     "name": "LDK",
+     "use": "居間・食事室・台所",
+     "finish": {
+      "floor": "フローリング",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall": "ビニルクロス",
+      "wall_base": "せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "dwelling",
+      "ventilation": "window"
+     },
+     "openings": [
+      {
+       "name": "LDK 南1",
+       "sill": 0,
+       "side": "south",
+       "at": 5460,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-terrace-16520",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "LDK 南2",
+       "sill": 900,
+       "side": "south",
+       "at": 7735,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-07411",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "LDK 東",
+       "sill": 900,
+       "side": "east",
+       "at": 5460,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-16511",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "キッチン 東",
+       "sill": 1300,
+       "side": "east",
+       "at": 8645,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-07407",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "勝手口",
+       "sill": 0,
+       "side": "north",
+       "at": 7735,
+       "sash": {
+        "product": "lixil-thermos2h-doors-zairai-back_door_mid_rail-07420",
+        "hand": "L",
+        "glass": 0
+       }
+      },
+      {
+       "name": "LDK 入口",
+       "sill": 0,
+       "to": "玄関・ホール",
+       "at": 5915,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      }
+     ],
+     "points": [
+      [
+       3640,
+       3640
+      ],
+      [
+       9100,
+       3640
+      ],
+      [
+       9100,
+       10010
+      ],
+      [
+       7280,
+       10010
+      ],
+      [
+       7280,
+       7280
+      ],
+      [
+       3640,
+       7280
+      ]
+     ],
+     "ventilation": {
+      "fan_unit": "1階 第3種換気（洗面脱衣室の排気機 150 m³/h）",
+      "fan_m3h": 150,
+      "method": "type3",
+      "air_pressure": "f3star",
+      "capacity": "obvious",
+      "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（製品の静圧－風量から。架空（例題K））"
+     },
+     "at": [
+      6370,
+      5460
+     ]
+    },
+    {
+     "name": "トイレ",
+     "use": "便所",
+     "finish": {
+      "floor": "クッションフロア",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "ソフト巾木 H60",
+      "wall": "ビニルクロス",
+      "wall_base": "耐水せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": "equipment"
+     },
+     "openings": [
+      {
+       "name": "トイレ 西",
+       "sill": 1300,
+       "side": "west",
+       "at": 4095,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-06007",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "トイレ 入口",
+       "sill": 0,
+       "to": "玄関・ホール",
+       "at": 5005,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-toilet-hata-07720"
+       }
+      }
+     ],
+     "rect": [
+      0,
+      3640,
+      910,
+      5460
+     ]
+    },
+    {
+     "name": "玄関・ホール",
+     "use": "玄関・廊下・階段",
+     "finish": {
+      "floor": "フローリング",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall": "ビニルクロス",
+      "wall_base": "せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "玄関",
+       "sill": 0,
+       "side": "north",
+       "at": 2730,
+       "sash": {
+        "product": "lixil-giesta2-k2-katabiraki-9242330",
+        "glass": 0
+       }
+      }
+     ],
+     "points": [
+      [
+       910,
+       3640
+      ],
+      [
+       3640,
+       3640
+      ],
+      [
+       3640,
+       7280
+      ],
+      [
+       5460,
+       7280
+      ],
+      [
+       5460,
+       8190
+      ],
+      [
+       3640,
+       8190
+      ],
+      [
+       3640,
+       10010
+      ],
+      [
+       1820,
+       10010
+      ],
+      [
+       1820,
+       8190
+      ],
+      [
+       0,
+       8190
+      ],
+      [
+       0,
+       5460
+      ],
+      [
+       910,
+       5460
+      ]
+     ],
+     "at": [
+      2730,
+      5460
+     ]
+    },
+    {
+     "name": "土間収納",
+     "use": "収納",
+     "finish": {
+      "floor": "合板",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "雑巾摺り",
+      "wall": "合板",
+      "wall_base": "なし",
+      "ceiling": "合板",
+      "ceiling_base": "なし",
+      "cornice": "なし",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "土間収納 入口",
+       "sill": 0,
+       "to": "玄関・ホール",
+       "at": 8645,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      }
+     ],
+     "rect": [
+      0,
+      8190,
+      1820,
+      10010
+     ]
+    },
+    {
+     "name": "洗面脱衣室",
+     "use": "洗面所",
+     "finish": {
+      "floor": "クッションフロア",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "ソフト巾木 H60",
+      "wall": "ビニルクロス",
+      "wall_base": "耐水せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": "equipment"
+     },
+     "openings": [
+      {
+       "name": "洗面 北",
+       "sill": 1300,
+       "side": "north",
+       "at": 4095,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-07407",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "洗面 入口",
+       "sill": 0,
+       "to": "玄関・ホール",
+       "at": 4095,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      }
+     ],
+     "rect": [
+      3640,
+      8190,
+      5460,
+      10010
+     ]
+    },
+    {
+     "name": "浴室",
+     "use": "浴室",
+     "finish": {
+      "floor": "システムバス",
+      "wall": "システムバス",
+      "ceiling": "システムバス",
+      "ceiling_height": 2200,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": "equipment"
+     },
+     "openings": [
+      {
+       "name": "浴室 北",
+       "sill": 1300,
+       "side": "north",
+       "at": 6825,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-07407",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "浴室 入口",
+       "sill": 0,
+       "to": "洗面脱衣室",
+       "at": 8645,
+       "width": 700,
+       "height": 2000,
+       "fitting": {
+        "type": "folding"
+       }
+      }
+     ],
+     "rect": [
+      5460,
+      8190,
+      7280,
+      10010
+     ],
+     "ventilation": {
+      "fan_m3h": 100,
+      "fan_unit": "浴室換気扇（架空）"
+     }
+    },
+    {
+     "name": "食品庫",
+     "use": "収納",
+     "finish": {
+      "floor": "合板",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "雑巾摺り",
+      "wall": "合板",
+      "wall_base": "なし",
+      "ceiling": "合板",
+      "ceiling_base": "なし",
+      "cornice": "なし",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "食品庫 入口",
+       "sill": 0,
+       "to": "LDK",
+       "at": 7735,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      }
+     ],
+     "rect": [
+      5460,
+      7280,
+      7280,
+      8190
+     ]
+    }
+   ]
+  },
+  "save": "l1"
+ },
+ {
+  "tool": "layout_storey",
+  "args": {
+   "base": 3476,
+   "height": 2700,
+   "exterior_type": "exterior_siding",
+   "interior_type": "interior_board",
+   "rooms": [
+    {
+     "name": "WIC",
+     "use": "収納",
+     "finish": {
+      "floor": "合板",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "雑巾摺り",
+      "wall": "合板",
+      "wall_base": "なし",
+      "ceiling": "合板",
+      "ceiling_base": "なし",
+      "cornice": "なし",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "WIC 入口",
+       "sill": 0,
+       "to": "主寝室",
+       "at": 3185,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      }
+     ],
+     "rect": [
+      0,
+      0,
+      910,
+      3640
+     ]
+    },
+    {
+     "name": "主寝室",
+     "use": "寝室",
+     "finish": {
+      "floor": "フローリング",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall": "ビニルクロス",
+      "wall_base": "せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "dwelling",
+      "ventilation": "window"
+     },
+     "openings": [
+      {
+       "name": "主寝室 南",
+       "sill": 0,
+       "side": "south",
+       "at": 1820,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-terrace-16520",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "主寝室 東",
+       "sill": 900,
+       "side": "east",
+       "at": 1820,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-16511",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "主寝室 入口",
+       "sill": 0,
+       "to": "ホール",
+       "at": 2275,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      }
+     ],
+     "rect": [
+      910,
+      0,
+      3640,
+      3640
+     ],
+     "ventilation": {
+      "fan_unit": "2階 第3種換気（トイレの排気機 100 m³/h）",
+      "fan_m3h": 100,
+      "method": "type3",
+      "air_pressure": "f3star",
+      "capacity": "obvious",
+      "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（製品の静圧－風量から。架空（例題K））"
+     }
+    },
+    {
+     "name": "ホール",
+     "use": "廊下・階段",
+     "finish": {
+      "floor": "フローリング",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall": "ビニルクロス",
+      "wall_base": "せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "ホール 南",
+       "sill": 1100,
+       "side": "south",
+       "at": 4095,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-07409",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "ホール 西",
+       "sill": 1100,
+       "side": "west",
+       "at": 4095,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-07409",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      }
+     ],
+     "points": [
+      [
+       0,
+       3640
+      ],
+      [
+       4550,
+       3640
+      ],
+      [
+       4550,
+       7280
+      ],
+      [
+       2730,
+       7280
+      ],
+      [
+       2730,
+       10010
+      ],
+      [
+       1820,
+       10010
+      ],
+      [
+       1820,
+       8190
+      ],
+      [
+       0,
+       8190
+      ]
+     ],
+     "at": [
+      2730,
+      5460
+     ]
+    },
+    {
+     "name": "吹抜け",
+     "openings": [
+      {
+       "name": "吹抜け 南",
+       "sill": 900,
+       "side": "south",
+       "at": 5460,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-16511",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "吹抜け 腰壁の上",
+       "sill": 1100,
+       "to": "ホール",
+       "at": 5460,
+       "width": 3400,
+       "height": 1200,
+       "fitting": {
+        "type": "none"
+       },
+       "no_fitting": true
+      }
+     ],
+     "rect": [
+      4550,
+      3640,
+      7280,
+      7280
+     ],
+     "room": false
+    },
+    {
+     "name": "納戸",
+     "use": "収納",
+     "finish": {
+      "floor": "合板",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "雑巾摺り",
+      "wall": "合板",
+      "wall_base": "なし",
+      "ceiling": "合板",
+      "ceiling_base": "なし",
+      "cornice": "なし",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "納戸 入口",
+       "sill": 0,
+       "to": "ホール",
+       "at": 8645,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      }
+     ],
+     "rect": [
+      0,
+      8190,
+      1820,
+      9100
+     ]
+    },
+    {
+     "name": "トイレ",
+     "use": "便所",
+     "finish": {
+      "floor": "クッションフロア",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "ソフト巾木 H60",
+      "wall": "ビニルクロス",
+      "wall_base": "耐水せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": "equipment"
+     },
+     "openings": [
+      {
+       "name": "トイレ 西",
+       "sill": 1300,
+       "side": "west",
+       "at": 9555,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-06007",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "トイレ 入口",
+       "sill": 0,
+       "to": "ホール",
+       "at": 9555,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-toilet-hata-07720"
+       }
+      }
+     ],
+     "rect": [
+      0,
+      9100,
+      1820,
+      10010
+     ]
+    },
+    {
+     "name": "クローゼット",
+     "use": "収納",
+     "finish": {
+      "floor": "合板",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "雑巾摺り",
+      "wall": "合板",
+      "wall_base": "なし",
+      "ceiling": "合板",
+      "ceiling_base": "なし",
+      "cornice": "なし",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "クローゼット 入口",
+       "sill": 0,
+       "to": "子供室",
+       "at": 8645,
+       "sash": {
+        "product": "lixil-interior-rashissa-closet-sliding-double-standard-1620"
+       }
+      }
+     ],
+     "rect": [
+      2730,
+      7280,
+      3640,
+      10010
+     ]
+    },
+    {
+     "name": "子供室",
+     "use": "寝室",
+     "finish": {
+      "floor": "フローリング",
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall": "ビニルクロス",
+      "wall_base": "せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "ceiling_height": 2400,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "dwelling",
+      "ventilation": "window"
+     },
+     "openings": [
+      {
+       "name": "子供室 北",
+       "sill": 900,
+       "side": "north",
+       "at": 5460,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-16511",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "子供室 東",
+       "sill": 1100,
+       "side": "east",
+       "at": 8645,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-07409",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "子供室 入口",
+       "sill": 0,
+       "to": "ホール",
+       "at": 4095,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      }
+     ],
+     "rect": [
+      3640,
+      7280,
+      7280,
+      10010
+     ],
+     "ventilation": {
+      "fan_unit": "2階 第3種換気（トイレの排気機 100 m³/h）",
+      "fan_m3h": 100,
+      "method": "type3",
+      "air_pressure": "f3star",
+      "capacity": "obvious",
+      "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（製品の静圧－風量から。架空（例題K））"
+     }
+    }
+   ]
+  },
+  "save": "l2"
+ },
+ {
+  "tool": "create_stair",
+  "args": {
+   "path": [
+    [
+     1300,
+     5460
+    ],
+    [
+     1300,
+     7735
+    ],
+    [
+     520,
+     7735
+    ],
+    [
+     520,
+     5460
+    ]
+   ],
+   "base": 576,
+   "top": 3476,
+   "width": 780,
+   "risers": 16,
+   "turns": "landing",
+   "handrail": "both"
+  },
+  "save": "stair"
+ },
+ {
+  "tool": "create_roof",
+  "args": {
+   "outline": [
+    [
+     0,
+     0
+    ],
+    [
+     3640,
+     0
+    ],
+    [
+     3640,
+     3640
+    ],
+    [
+     7280,
+     3640
+    ],
+    [
+     7280,
+     10010
+    ],
+    [
+     0,
+     10010
+    ]
+   ],
+   "kind": "gable",
+   "height": 6176,
+   "pitch": 4,
+   "eave": 600,
+   "gable_eave": 450
+  },
+  "save": "roof2"
+ },
+ {
+  "tool": "create_roof",
+  "args": {
+   "outline": [
+    [
+     7280,
+     3640
+    ],
+    [
+     9100,
+     3640
+    ],
+    [
+     9100,
+     10010
+    ],
+    [
+     7280,
+     10010
+    ]
+   ],
+   "kind": "shed",
+   "height": 3476,
+   "pitch": 1.5,
+   "eave": 600,
+   "gable_eave": 450,
+   "fall": [
+    1,
+    0
+   ],
+   "wall_sides": [
+    3
+   ]
+  },
+  "save": "roof1"
+ },
+ {
+  "tool": "set_roof_type",
+  "args": {
+   "ids": [
+    "$roof2.id",
+    "$roof1.id"
+   ],
+   "type": "metal_standing_seam"
+  }
+ },
+ {
+  "tool": "fit_walls_to_roof",
+  "args": {
+   "roof": "$roof2.id"
+  }
+ },
+ {
+  "tool": "fit_walls_to_roof",
+  "args": {
+   "roof": "$roof1.id",
+   "walls": [
+    "$l1.walls.0.ids.2",
+    "$l1.walls.0.ids.3",
+    "$l1.walls.0.ids.4"
+   ]
+  }
+ },
+ {
+  "tool": "flash_roof",
+  "args": {
+   "id": "$roof1.id"
+  }
+ },
+ {
+  "tool": "create_balcony",
+  "args": {
+   "host": "$l2.walls.0.ids.5",
+   "at": [
+    2275,
+    -455
+   ],
+   "width": 2730,
+   "depth": 910,
+   "top": 3376,
+   "rail": "bars",
+   "rail_height": 1100,
+   "waterproof": "FRP防水",
+   "drain": "排水口 1 か所・オーバーフロー管（架空）"
+  },
+  "save": "balcony"
+ },
+ {
+  "tool": "generate_frame",
+  "args": {
+   "replace": "$frame.frame",
+   "inputs": {
+    "x_bays": 10,
+    "y_bays": 11,
+    "module": 910,
+    "storeys": 2,
+    "roof": "gable",
+    "ridge_axis": "x",
+    "roof_pitch": 4,
+    "first_floor": {
+     "outline": [
+      [
+       0,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       4,
+       4
+      ],
+      [
+       10,
+       4
+      ],
+      [
+       10,
+       11
+      ],
+      [
+       0,
+       11
+      ]
+     ]
+    },
+    "second_floor": {
+     "outline": [
+      [
+       0,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       4,
+       4
+      ],
+      [
+       8,
+       4
+      ],
+      [
+       8,
+       11
+      ],
+      [
+       0,
+       11
+      ]
+     ]
+    },
+    "foundation_top": 400,
+    "finish_thickness": 12,
+    "storey_height": 2900,
+    "eave_height": 2700,
+    "first_floor_system": "joistless",
+    "second_floor_system": "joistless",
+    "sections": {
+     "sill": "TIMBER-120x120",
+     "floor_sheathing": "PLYWOOD-24",
+     "column": "TIMBER-120x120",
+     "through_column": "TIMBER-120x120",
+     "floor_beam": "TIMBER-120x300",
+     "rim_beam": "TIMBER-120x300",
+     "eave_beam": "TIMBER-120x240",
+     "roof_beam": "TIMBER-120x240"
+    },
+    "through_columns": "corners",
+    "interior_sills": [
+     {
+      "from": [
+       0,
+       4
+      ],
+      "to": [
+       4,
+       4
+      ]
+     },
+     {
+      "from": [
+       1,
+       0
+      ],
+      "to": [
+       1,
+       6
+      ]
+     },
+     {
+      "from": [
+       0,
+       2
+      ],
+      "to": [
+       1,
+       2
+      ]
+     },
+     {
+      "from": [
+       0,
+       6
+      ],
+      "to": [
+       2,
+       6
+      ]
+     },
+     {
+      "from": [
+       4,
+       4
+      ],
+      "to": [
+       4,
+       11
+      ]
+     },
+     {
+      "from": [
+       2,
+       6
+      ],
+      "to": [
+       2,
+       11
+      ]
+     },
+     {
+      "from": [
+       0,
+       9
+      ],
+      "to": [
+       8,
+       9
+      ]
+     },
+     {
+      "from": [
+       4,
+       8
+      ],
+      "to": [
+       8,
+       8
+      ]
+     },
+     {
+      "from": [
+       8,
+       8
+      ],
+      "to": [
+       8,
+       11
+      ]
+     },
+     {
+      "from": [
+       6,
+       8
+      ],
+      "to": [
+       6,
+       11
+      ]
+     }
+    ],
+    "columns": [
+     {
+      "at": [
+       1,
+       1
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       2
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       4
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       5
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       6
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       4
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       3,
+       4
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       6
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       7
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       10
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       5
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       6
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       7
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       10
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       5,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       6,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       7,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       8,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       8,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       8,
+       10
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       5,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       6,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       7,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       6,
+       10
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       3,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       1
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       1,
+       2
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       1,
+       3
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       1,
+       4
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       2,
+       4
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       3,
+       4
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       5,
+       8
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       6,
+       8
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       7,
+       8
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       4,
+       8
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       3,
+       8
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       2,
+       9
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       2,
+       10
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       3,
+       9
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       3,
+       10
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       4,
+       9
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       4,
+       10
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       1,
+       9
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       5,
+       5
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       5,
+       6
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       5,
+       7
+      ],
+      "storey": 2
+     }
+    ],
+    "floor_openings": [
+     {
+      "storey": 2,
+      "x": [
+       0,
+       2
+      ],
+      "y": [
+       6,
+       9
+      ]
+     },
+     {
+      "storey": 2,
+      "x": [
+       5,
+       8
+      ],
+      "y": [
+       4,
+       8
+      ]
+     }
+    ],
+    "opening_hosts": [
+     "$l1.walls.0.ids.0",
+     "$l1.walls.0.ids.1",
+     "$l1.walls.0.ids.2",
+     "$l1.walls.0.ids.3",
+     "$l1.walls.0.ids.4",
+     "$l1.walls.0.ids.5",
+     "$l1.walls.0.ids.6",
+     "$l1.walls.0.ids.7",
+     "$l2.walls.0.ids.0",
+     "$l2.walls.0.ids.1",
+     "$l2.walls.0.ids.2",
+     "$l2.walls.0.ids.3",
+     "$l2.walls.0.ids.4",
+     "$l2.walls.0.ids.5"
+    ],
+    "omit_columns_in_openings": true
+   },
+   "preview": true
+  },
+  "save": "pv2"
+ },
+ {
+  "tool": "generate_frame",
+  "args": {
+   "replace": "$frame.frame",
+   "inputs": {
+    "x_bays": 10,
+    "y_bays": 11,
+    "module": 910,
+    "storeys": 2,
+    "roof": "gable",
+    "ridge_axis": "x",
+    "roof_pitch": 4,
+    "first_floor": {
+     "outline": [
+      [
+       0,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       4,
+       4
+      ],
+      [
+       10,
+       4
+      ],
+      [
+       10,
+       11
+      ],
+      [
+       0,
+       11
+      ]
+     ]
+    },
+    "second_floor": {
+     "outline": [
+      [
+       0,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       4,
+       4
+      ],
+      [
+       8,
+       4
+      ],
+      [
+       8,
+       11
+      ],
+      [
+       0,
+       11
+      ]
+     ]
+    },
+    "foundation_top": 400,
+    "finish_thickness": 12,
+    "storey_height": 2900,
+    "eave_height": 2700,
+    "first_floor_system": "joistless",
+    "second_floor_system": "joistless",
+    "sections": {
+     "sill": "TIMBER-120x120",
+     "floor_sheathing": "PLYWOOD-24",
+     "column": "TIMBER-120x120",
+     "through_column": "TIMBER-120x120",
+     "floor_beam": "TIMBER-120x300",
+     "rim_beam": "TIMBER-120x300",
+     "eave_beam": "TIMBER-120x240",
+     "roof_beam": "TIMBER-120x240"
+    },
+    "through_columns": "corners",
+    "interior_sills": [
+     {
+      "from": [
+       0,
+       4
+      ],
+      "to": [
+       4,
+       4
+      ]
+     },
+     {
+      "from": [
+       1,
+       0
+      ],
+      "to": [
+       1,
+       6
+      ]
+     },
+     {
+      "from": [
+       0,
+       2
+      ],
+      "to": [
+       1,
+       2
+      ]
+     },
+     {
+      "from": [
+       0,
+       6
+      ],
+      "to": [
+       2,
+       6
+      ]
+     },
+     {
+      "from": [
+       4,
+       4
+      ],
+      "to": [
+       4,
+       11
+      ]
+     },
+     {
+      "from": [
+       2,
+       6
+      ],
+      "to": [
+       2,
+       11
+      ]
+     },
+     {
+      "from": [
+       0,
+       9
+      ],
+      "to": [
+       8,
+       9
+      ]
+     },
+     {
+      "from": [
+       4,
+       8
+      ],
+      "to": [
+       8,
+       8
+      ]
+     },
+     {
+      "from": [
+       8,
+       8
+      ],
+      "to": [
+       8,
+       11
+      ]
+     },
+     {
+      "from": [
+       6,
+       8
+      ],
+      "to": [
+       6,
+       11
+      ]
+     }
+    ],
+    "columns": [
+     {
+      "at": [
+       1,
+       1
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       2
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       4
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       5
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       6
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       4
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       3,
+       4
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       6
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       7
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       2,
+       10
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       5
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       6
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       7
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       4,
+       10
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       5,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       6,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       7,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       8,
+       8
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       8,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       8,
+       10
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       5,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       6,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       7,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       6,
+       10
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       3,
+       9
+      ],
+      "storey": 1
+     },
+     {
+      "at": [
+       1,
+       1
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       1,
+       2
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       1,
+       3
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       1,
+       4
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       2,
+       4
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       3,
+       4
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       5,
+       8
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       6,
+       8
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       7,
+       8
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       4,
+       8
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       3,
+       8
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       2,
+       9
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       2,
+       10
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       3,
+       9
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       3,
+       10
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       4,
+       9
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       4,
+       10
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       1,
+       9
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       5,
+       5
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       5,
+       6
+      ],
+      "storey": 2
+     },
+     {
+      "at": [
+       5,
+       7
+      ],
+      "storey": 2
+     }
+    ],
+    "floor_openings": [
+     {
+      "storey": 2,
+      "x": [
+       0,
+       2
+      ],
+      "y": [
+       6,
+       9
+      ]
+     },
+     {
+      "storey": 2,
+      "x": [
+       5,
+       8
+      ],
+      "y": [
+       4,
+       8
+      ]
+     }
+    ],
+    "opening_hosts": [
+     "$l1.walls.0.ids.0",
+     "$l1.walls.0.ids.1",
+     "$l1.walls.0.ids.2",
+     "$l1.walls.0.ids.3",
+     "$l1.walls.0.ids.4",
+     "$l1.walls.0.ids.5",
+     "$l1.walls.0.ids.6",
+     "$l1.walls.0.ids.7",
+     "$l2.walls.0.ids.0",
+     "$l2.walls.0.ids.1",
+     "$l2.walls.0.ids.2",
+     "$l2.walls.0.ids.3",
+     "$l2.walls.0.ids.4",
+     "$l2.walls.0.ids.5"
+    ],
+    "omit_columns_in_openings": true
+   },
+   "preview": false,
+   "expected_revision": "$pv2.apply.expected_revision"
+  },
+  "save": "frame2"
+ },
+ {
+  "tool": "create_polygon",
+  "args": {
+   "points": [
+    [
+     -1800,
+     -4000,
+     0
+    ],
+    [
+     13200,
+     -4000,
+     0
+    ],
+    [
+     13200,
+     13000,
+     0
+    ],
+    [
+     -1800,
+     13000,
+     0
+    ]
+   ],
+   "name": "敷地"
+  },
+  "save": "site"
+ },
+ {
+  "tool": "set_site_boundary",
+  "args": {
+   "outline": "$site.id",
+   "source": "架空の地積測量図（例題K）"
+  }
+ },
+ {
+  "tool": "set_site_north",
+  "args": {
+   "angle": 0,
+   "source": "架空の地積測量図（例題K）",
+   "checked_on": "2026-12-24"
+  }
+ },
+ {
+  "tool": "set_site_road",
+  "args": {
+   "start": [
+    13200,
+    13000,
+    0
+   ],
+   "end": [
+    -1800,
+    13000,
+    0
+   ],
+   "kind": "法42条1項1号道路（市道、架空）",
+   "width_m": 6.0,
+   "frontage_m": 15.0,
+   "source": "架空の道路台帳（例題K）"
+  }
+ },
+ {
+  "tool": "set_site_height_conditions",
+  "args": {
+   "zone": "low_1",
+   "district": "",
+   "source": "架空の都市計画図（例題K）"
+  }
+ },
+ {
+  "tool": "set_site_zone",
+  "args": {
+   "zone": "residential",
+   "source": "架空の都市計画図（例題K）"
+  }
+ },
+ {
+  "tool": "set_district_plan",
+  "args": {
+   "status": "outside",
+   "source": {
+    "title": "架空の地番のため照合していない（例題の前提）"
+   }
+  }
+ },
+ {
+  "tool": "set_building_agreement",
+  "args": {
+   "status": "outside",
+   "source": {
+    "title": "架空の地番のため照合していない（例題の前提）"
+   }
+  }
+ },
+ {
+  "tool": "create_polygon",
+  "args": {
+   "points": [
+    [
+     0,
+     0,
+     0
+    ],
+    [
+     3640,
+     0,
+     0
+    ],
+    [
+     3640,
+     3640,
+     0
+    ],
+    [
+     9100,
+     3640,
+     0
+    ],
+    [
+     9100,
+     10010,
+     0
+    ],
+    [
+     0,
+     10010,
+     0
+    ]
+   ],
+   "name": "接地外周"
+  },
+  "save": "contact"
+ },
+ {
+  "tool": "set_site_ground",
+  "args": {
+   "outline": "$contact.id",
+   "datum": "KBM（架空）",
+   "source": "架空の高低測量（例題K）",
+   "samples": [
+    [
+     0,
+     0,
+     0
+    ],
+    [
+     3640,
+     0,
+     0
+    ],
+    [
+     3640,
+     3640,
+     0
+    ],
+    [
+     9100,
+     3640,
+     0
+    ],
+    [
+     9100,
+     10010,
+     0
+    ],
+    [
+     0,
+     10010,
+     0
+    ]
+   ],
+   "datum_z": 0,
+   "building": "$frame.frame",
+   "confirm_building_placement": true
+  }
+ },
+ {
+  "tool": "set_site_drainage",
+  "args": {
+   "points": [
+    {
+     "kind": "sewage_basin",
+     "at": [
+      -800,
+      4500
+     ],
+     "name": "No.1"
+    },
+    {
+     "kind": "sewage_basin",
+     "at": [
+      -800,
+      10700
+     ],
+     "name": "No.2"
+    },
+    {
+     "kind": "sewage_basin",
+     "at": [
+      9900,
+      8800
+     ],
+     "name": "No.3"
+    },
+    {
+     "kind": "sewage_basin",
+     "at": [
+      9900,
+      10900
+     ],
+     "name": "No.4"
+    },
+    {
+     "kind": "sewage_basin",
+     "at": [
+      5900,
+      10900
+     ],
+     "name": "No.5"
+    },
+    {
+     "kind": "sewage_basin",
+     "at": [
+      4300,
+      12400
+     ],
+     "name": "最終汚水桝"
+    },
+    {
+     "kind": "public_basin",
+     "at": [
+      4300,
+      13500
+     ],
+     "note": "公共汚水桝（架空）"
+    },
+    {
+     "kind": "rain_basin",
+     "at": [
+      -1100,
+      -900
+     ],
+     "name": "雨水浸透桝1"
+    },
+    {
+     "kind": "rain_basin",
+     "at": [
+      4500,
+      -900
+     ],
+     "name": "雨水浸透桝2"
+    },
+    {
+     "kind": "rain_basin",
+     "at": [
+      10200,
+      2700
+     ],
+     "name": "雨水浸透桝3"
+    },
+    {
+     "kind": "downspout",
+     "at": [
+      -100,
+      -100
+     ],
+     "name": "1"
+    },
+    {
+     "kind": "downspout",
+     "at": [
+      3740,
+      -100
+     ],
+     "name": "2"
+    },
+    {
+     "kind": "downspout",
+     "at": [
+      9200,
+      3540
+     ],
+     "name": "3"
+    }
+   ],
+   "routes": [
+    {
+     "kind": "sewage",
+     "points": [
+      [
+       -800,
+       4500
+      ],
+      [
+       -800,
+       10700
+      ],
+      [
+       -800,
+       12400
+      ],
+      [
+       4300,
+       12400
+      ],
+      [
+       4300,
+       13500
+      ]
+     ],
+     "pipe": "VUφ100",
+     "slope": "1/50"
+    },
+    {
+     "kind": "sewage",
+     "points": [
+      [
+       9900,
+       8800
+      ],
+      [
+       9900,
+       10900
+      ],
+      [
+       5900,
+       10900
+      ],
+      [
+       4300,
+       12400
+      ]
+     ],
+     "pipe": "VUφ100",
+     "slope": "1/50"
+    },
+    {
+     "kind": "rain",
+     "points": [
+      [
+       -100,
+       -100
+      ],
+      [
+       -1100,
+       -900
+      ]
+     ],
+     "pipe": "VUφ100",
+     "slope": "1/100"
+    },
+    {
+     "kind": "rain",
+     "points": [
+      [
+       3740,
+       -100
+      ],
+      [
+       4500,
+       -900
+      ]
+     ],
+     "pipe": "VUφ100",
+     "slope": "1/100"
+    },
+    {
+     "kind": "rain",
+     "points": [
+      [
+       9200,
+       3540
+      ],
+      [
+       10200,
+       2700
+      ]
+     ],
+     "pipe": "VUφ100",
+     "slope": "1/100"
+    }
+   ],
+   "sewers": [
+    {
+     "points": [
+      [
+       -2800,
+       16000
+      ],
+      [
+       14200,
+       16000
+      ]
+     ],
+     "label": "公共下水道（分流式・汚水）φ200（架空）"
+    }
+   ],
+   "no_retaining_wall": true,
+   "rain_outlet": "敷地内浸透（雨水浸透桝 3 か所）",
+   "source": "架空の下水道台帳・現況測量図（例題K）"
+  }
+ },
+ {
+  "tool": "set_vicinity_map",
+  "args": {
+   "lat": 35.87,
+   "lon": 139.65,
+   "zoom": 16,
+   "layer": "pale"
+  }
+ },
+ {
+  "tool": "set_fire_spread_conditions",
+  "args": {
+   "boundaries": [
+    {
+     "start": [
+      -1800,
+      -4000,
+      0
+     ],
+     "end": [
+      13200,
+      -4000,
+      0
+     ]
+    },
+    {
+     "start": [
+      13200,
+      -4000,
+      0
+     ],
+     "end": [
+      13200,
+      13000,
+      0
+     ]
+    },
+    {
+     "start": [
+      -1800,
+      13000,
+      0
+     ],
+     "end": [
+      -1800,
+      -4000,
+      0
+     ]
+    }
+   ],
+   "parallel_road_confirmed": true,
+   "source": "架空（例題K）"
+  }
+ },
+ {
+  "tool": "set_height_study",
+  "args": {
+   "ground_z": 0,
+   "road": {
+    "edge_z": 7400.0,
+    "slope": 1.25,
+    "width_m": 6,
+    "distance_m": 20,
+    "setback_m": 2.0
+   },
+   "north_rise_m": 5,
+   "district": false,
+   "single_north_road": true,
+   "boundaries": [
+    [
+     [
+      -1800,
+      -4000,
+      0
+     ],
+     [
+      13200,
+      -4000,
+      0
+     ]
+    ],
+    [
+     [
+      13200,
+      -4000,
+      0
+     ],
+     [
+      13200,
+      13000,
+      0
+     ]
+    ],
+    [
+     [
+      -1800,
+      13000,
+      0
+     ],
+     [
+      -1800,
+      -4000,
+      0
+     ]
+    ]
+   ]
+  }
+ },
+ {
+  "tool": "set_exterior_works",
+  "args": {
+   "works": [
+    {
+     "kind": "parking",
+     "points": [
+      [
+       10400,
+       7500
+      ],
+      [
+       12900,
+       7500
+      ],
+      [
+       12900,
+       13000
+      ],
+      [
+       10400,
+       13000
+      ]
+     ],
+     "finish": "土間コンクリート",
+     "cars": 1,
+     "slope": "2%",
+     "fall": [
+      [
+       11650,
+       7500
+      ],
+      [
+       11650,
+       13000
+      ]
+     ],
+     "name": "駐車"
+    },
+    {
+     "kind": "approach",
+     "points": [
+      [
+       2000,
+       11300
+      ],
+      [
+       3500,
+       11300
+      ],
+      [
+       3500,
+       13000
+      ],
+      [
+       2000,
+       13000
+      ]
+     ],
+     "finish": "300角タイル",
+     "name": "アプローチ"
+    },
+    {
+     "kind": "tree",
+     "points": [
+      [
+       7000,
+       0
+      ],
+      [
+       9500,
+       -1500
+      ]
+     ],
+     "finish": "アオダモ",
+     "height_mm": 3500,
+     "spread_mm": 1800
+    }
+   ],
+   "heights": [
+    {
+     "at": [
+      2700,
+      13000
+     ],
+     "height_mm": -50,
+     "name": "道路境界"
+    },
+    {
+     "at": [
+      6500,
+      1500
+     ],
+     "height_mm": 0,
+     "name": "庭"
+    }
+   ],
+   "none": [
+    "gate",
+    "gate_post"
+   ],
+   "source": "架空（例題K）"
+  }
+ },
+ {
+  "tool": "set_site_fences",
+  "args": {
+   "none": true,
+   "source": "架空（例題K）"
+  }
+ },
+ {
+  "tool": "set_project_outline",
+  "args": {
+   "items": {
+    "project_name": "架空住宅K新築工事",
+    "client": "架空 建築主K",
+    "designer": "架空設計事務所",
+    "supervisor": "架空設計事務所",
+    "contractor": "未定",
+    "structural_review": "not_required",
+    "review_exception": "no",
+    "energy_plan": "not_required",
+    "address": "埼玉県さいたま市浦和区架空町2番3",
+    "residence": "埼玉県さいたま市浦和区架空町2番3号",
+    "city_planning": "urbanization",
+    "fire_zone": "article22",
+    "other_zones": "法第22条区域",
+    "main_use": "一戸建ての住宅",
+    "use_code": "08010",
+    "work_kind": "new",
+    "structure": "木造",
+    "structural_method": "specification",
+    "start_date": "2027-06-01",
+    "finish_date": "2027-12-20",
+    "form_building_above": "2",
+    "form_building_below": "0",
+    "form_building_other": "0",
+    "source": "架空の都市計画図（例題K）",
+    "form_supervisor_name": "架空 監理者K",
+    "form_supervisor_grade": "second",
+    "form_supervisor_authority": "埼玉県知事",
+    "form_supervisor_number": "00003",
+    "form_designer_name": "架空 設計者K",
+    "form_designer_grade": "second",
+    "form_designer_authority": "埼玉県知事",
+    "form_designer_number": "00004",
+    "power_frequency": "50",
+    "ext_foundation": "鉄筋コンクリート造べた基礎",
+    "ext_soffit": "ケイ酸カルシウム板 厚12mm",
+    "ext_fascia": "窯業系 破風板 厚18mm",
+    "ext_gutter": "軒樋 塩ビ製 120角、縦樋 塩ビ製 φ60",
+    "ext_shutter": "なし",
+    "ext_porch": "300角タイル貼り",
+    "ext_balcony": "床 FRP防水、手すり アルミ製 H1,100",
+    "designated_coverage": "50",
+    "designated_far": "100",
+    "height_limit": "10",
+    "wall_setback": "1.0",
+    "scenic_district": "指定なし",
+    "supply_water": "給水本管より",
+    "supply_hot_water": "電気ヒートポンプ給湯機（エコキュート）より",
+    "supply_drainage": "汚水雑排水〜下水道本管",
+    "supply_gas": "なし（オール電化）"
+   }
+  }
+ },
+ {
+  "tool": "set_equipment",
+  "args": {
+   "items": [
+    {
+     "kind": "ventilation",
+     "name": "壁付け第3種換気（架空）",
+     "model": "架空の品番（例題）",
+     "value": "比消費電力 0.3 W/(m3/h)",
+     "count": 2,
+     "location": "洗面脱衣室・2階トイレ 壁付け",
+     "control": "24時間連続運転",
+     "source": "架空（例題K）"
+    },
+    {
+     "kind": "hot_water",
+     "name": "電気ヒートポンプ給湯機（エコキュート）",
+     "value": "JIS 効率 3.8",
+     "count": 1,
+     "location": "屋外 東側",
+     "control": "リモコン（湯温・時間）",
+     "source": "架空（例題K）"
+    },
+    {
+     "kind": "heating_cooling",
+     "name": "ルームエアコン",
+     "value": "エネルギー消費効率の区分（い）",
+     "count": 4,
+     "location": "各居室 壁掛け",
+     "control": "リモコン（温度・運転モード）",
+     "source": "架空（例題K）"
+    },
+    {
+     "kind": "lighting",
+     "name": "LED 照明",
+     "value": "非居室すべて LED",
+     "location": "各室 天井",
+     "control": "壁スイッチ（入切）",
+     "source": "架空（例題K）"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "set_structural_materials",
+  "args": {
+   "items": [
+    {
+     "role": "default",
+     "material": "すぎ",
+     "grade": "無等級",
+     "source": "架空（例題K）"
+    },
+    {
+     "role": "sill",
+     "material": "ひのき",
+     "grade": "無等級",
+     "source": "架空（例題K）"
+    },
+    {
+     "role": "floor_sheathing",
+     "material": "構造用合板",
+     "grade": "特類 2級",
+     "source": "架空（例題K）"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "set_interior_materials",
+  "args": {
+   "items": [
+    {
+     "name": "フローリング",
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
+     "source": "架空（例題K）"
+    },
+    {
+     "name": "ビニルクロス",
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
+     "source": "架空（例題K）",
+     "fire": "quasi_noncombustible"
+    },
+    {
+     "name": "クッションフロア",
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
+     "source": "架空（例題K）"
+    },
+    {
+     "name": "薄畳 15",
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
+     "source": "架空（例題K）"
+    },
+    {
+     "name": "珪藻土塗り",
+     "class": "exempt",
+     "mark": "対象外",
+     "source": "架空（例題K）"
+    },
+    {
+     "name": "杉板張り",
+     "class": "exempt",
+     "mark": "対象外",
+     "source": "架空（例題K）"
+    },
+    {
+     "name": "合板",
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
+     "source": "架空（例題K）"
+    },
+    {
+     "name": "システムバス",
+     "class": "exempt",
+     "mark": "対象外",
+     "source": "架空（例題K）"
+    },
+    {
+     "name": "木製建具",
+     "class": "exempt",
+     "mark": "F☆☆☆☆",
+     "source": "架空（例題K）"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "set_foundation_ground",
+  "args": {
+   "survey_method": "スクリューウエイト貫入試験",
+   "survey_date": "2026-11-20",
+   "soil": "関東ローム（架空）",
+   "allowable_kn_m2": 30,
+   "basis": "SWS試験の結果から（架空）",
+   "improvement": "なし",
+   "frost_depth_mm": 0,
+   "source": "架空（例題K）"
+  }
+ },
+ {
+  "tool": "set_structural_specs",
+  "args": {
+   "roofing": "ガルバリウム鋼板 立平葺き",
+   "frame_method": "在来軸組構法（令46条）",
+   "joints": "告示1460号による金物",
+   "wall_base": "透湿防水シート・通気胴縁 18",
+   "decay": "土台ひのき・地面から1m以内の柱・筋かいに防腐防蟻剤",
+   "source": "架空（例題K）",
+   "underfloor_vent": "packing",
+   "packing_cm2_per_m": 75,
+   "rodent_guard": true,
+   "rafter_tie": "ひねり金物 ST-15（たるき−軒桁）",
+   "water_heater": "平12建告第1388号の構造方法に従い設置（貯湯タンクをアンカーボルトで固定）",
+   "supply_pipe": "引込 水道用ポリエチレン二層管、住戸内 架橋ポリエチレン管",
+   "drain_pipe": "硬質塩化ビニル管 勾配 1/50 以上、塩ビ製桝",
+   "floor_nailing": "N75 @150",
+   "beam_notch": "中央部の下側に欠き込みなし",
+   "brace_notch": "欠き込みなし（たすき掛けは間柱を欠く）",
+   "floor_bracing": "火打梁・床下地合板、小屋組に振れ止め",
+   "column_notch": "所要断面積の 1/3 以上の欠き取りなし"
+  }
+ },
+ {
+  "tool": "set_fire_envelope",
+  "args": {
+   "wall": "w_ho_siding",
+   "eave": "e_shielded",
+   "roof": "r_noncomb",
+   "source": "架空（例題K）"
+  }
+ },
+ {
+  "tool": "place_device",
+  "args": {
+   "devices": [
+    {
+     "kind": "heat_detector",
+     "position": [
+      8190,
+      8190,
+      2926
+     ],
+     "mount": "ceiling"
+    },
+    {
+     "kind": "smoke_detector",
+     "position": [
+      2275,
+      2366,
+      2926
+     ],
+     "mount": "ceiling"
+    },
+    {
+     "kind": "smoke_detector",
+     "position": [
+      2275,
+      2366,
+      5826
+     ],
+     "mount": "ceiling"
+    },
+    {
+     "kind": "smoke_detector",
+     "position": [
+      5460,
+      8554,
+      5826
+     ],
+     "mount": "ceiling"
+    },
+    {
+     "kind": "smoke_detector",
+     "position": [
+      910,
+      4550,
+      5826
+     ],
+     "mount": "ceiling"
+    },
+    {
+     "kind": "cooking_appliance",
+     "position": [
+      8700,
+      9373,
+      1426
+     ],
+     "fuel": "electric",
+     "note": "IHクッキングヒーター 3口（架空）"
+    },
+    {
+     "kind": "range_hood",
+     "position": [
+      8850,
+      9373,
+      2676
+     ],
+     "flow_m3h": 400,
+     "flow_source": "架空の製品資料（例題K）",
+     "airflow": [
+      1,
+      0
+     ],
+     "note": "150φ FL+2100"
+    },
+    {
+     "kind": "supply_vent",
+     "position": [
+      3185,
+      150,
+      2676
+     ],
+     "airflow": [
+      0,
+      1
+     ],
+     "note": "100φ FL+2100"
+    },
+    {
+     "kind": "supply_vent",
+     "position": [
+      4095,
+      3790,
+      2676
+     ],
+     "airflow": [
+      0,
+      1
+     ],
+     "note": "100φ FL+2100"
+    },
+    {
+     "kind": "supply_vent",
+     "position": [
+      3185,
+      150,
+      5576
+     ],
+     "airflow": [
+      0,
+      1
+     ],
+     "note": "100φ FL+2100"
+    },
+    {
+     "kind": "supply_vent",
+     "position": [
+      4095,
+      9860,
+      5576
+     ],
+     "airflow": [
+      0,
+      -1
+     ],
+     "note": "100φ FL+2100"
+    },
+    {
+     "kind": "exhaust_fan",
+     "position": [
+      5005,
+      9860,
+      2676
+     ],
+     "airflow": [
+      0,
+      1
+     ],
+     "note": "24h 100φ 150 m³/h FL+2100"
+    },
+    {
+     "kind": "exhaust_fan",
+     "position": [
+      5915,
+      9860,
+      2676
+     ],
+     "airflow": [
+      0,
+      1
+     ],
+     "note": "浴室 100φ 100 m³/h"
+    },
+    {
+     "kind": "exhaust_fan",
+     "position": [
+      150,
+      5005,
+      2676
+     ],
+     "airflow": [
+      -1,
+      0
+     ],
+     "note": "便所 100φ"
+    },
+    {
+     "kind": "exhaust_fan",
+     "position": [
+      1365,
+      9860,
+      5576
+     ],
+     "airflow": [
+      0,
+      1
+     ],
+     "note": "24h 100φ 100 m³/h FL+2100"
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      2275,
+      3640,
+      676
+     ],
+     "airflow": [
+      0,
+      1
+     ]
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      3640,
+      5915,
+      676
+     ],
+     "airflow": [
+      -1,
+      0
+     ]
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      4095,
+      8190,
+      676
+     ],
+     "airflow": [
+      0,
+      1
+     ]
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      2275,
+      3640,
+      3576
+     ],
+     "airflow": [
+      0,
+      1
+     ]
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      4095,
+      7280,
+      3576
+     ],
+     "airflow": [
+      0,
+      -1
+     ]
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      1820,
+      9555,
+      3576
+     ],
+     "airflow": [
+      -1,
+      0
+     ]
+    },
+    {
+     "kind": "floor_hatch",
+     "position": [
+      4550,
+      8645,
+      576
+     ]
+    },
+    {
+     "kind": "ceiling_hatch",
+     "position": [
+      4823,
+      9100,
+      2976
+     ],
+     "note": "450×450"
+    },
+    {
+     "kind": "ceiling_hatch",
+     "position": [
+      455,
+      1820,
+      5876
+     ],
+     "note": "450×450"
+    },
+    {
+     "kind": "water_heater",
+     "position": [
+      9700,
+      6370,
+      0
+     ],
+     "note": "エコキュート（架空）"
+    },
+    {
+     "kind": "water_meter",
+     "position": [
+      1200,
+      12500,
+      0
+     ],
+     "note": "20φ（架空）"
+    },
+    {
+     "kind": "stop_valve",
+     "position": [
+      1200,
+      12000,
+      0
+     ],
+     "note": "20φ（架空）"
+    },
+    {
+     "kind": "service_point",
+     "position": [
+      300,
+      10410,
+      5676
+     ],
+     "note": "架空引込み（架空）"
+    },
+    {
+     "kind": "power_meter",
+     "position": [
+      700,
+      10210,
+      2076
+     ]
+    },
+    {
+     "kind": "distribution_board",
+     "position": [
+      910,
+      9828,
+      2376
+     ],
+     "note": "主幹 60A（架空）"
+    },
+    {
+     "kind": "drain_stack",
+     "position": [
+      182,
+      9282,
+      576
+     ],
+     "note": "PS（土間収納の隅、架空）"
+    },
+    {
+     "kind": "vent_pipe",
+     "position": [
+      182,
+      9828,
+      3476
+     ],
+     "note": "伸頂通気 VP50（架空）"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "place_fixture",
+  "args": {
+   "fixtures": [
+    {
+     "product": "lidea-1616",
+     "position": [
+      6370,
+      9100,
+      576
+     ]
+    },
+    {
+     "product": "piara-750",
+     "position": [
+      5278,
+      9464,
+      576
+     ]
+    },
+    {
+     "product": "pf-6464",
+     "position": [
+      3822,
+      9373,
+      576
+     ]
+    },
+    {
+     "product": "satis-s",
+     "position": [
+      455,
+      3913,
+      576
+     ]
+    },
+    {
+     "product": "satis-s",
+     "position": [
+      273,
+      9555,
+      3476
+     ]
+    },
+    {
+     "product": "sierra-wall-2250",
+     "position": [
+      8800,
+      8372,
+      576
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "tool": "set_pipe_materials",
+  "args": {
+   "rows": [
+    {
+     "system": "service",
+     "place": "屋外埋設",
+     "material": "水道用ポリエチレン二層管",
+     "diameter": "20φ",
+     "source": "架空（例題K）"
+    },
+    {
+     "system": "water",
+     "place": "床下・壁内",
+     "material": "架橋ポリエチレン管",
+     "diameter": "13・16φ",
+     "measure": "保温材付き（防露）",
+     "source": "架空（例題K）"
+    },
+    {
+     "system": "hot_water",
+     "place": "床下・壁内",
+     "material": "架橋ポリエチレン管",
+     "diameter": "13・16φ",
+     "measure": "保温材付き",
+     "source": "架空（例題K）"
+    },
+    {
+     "system": "drain",
+     "place": "屋外埋設",
+     "material": "硬質ポリ塩化ビニル管（VU）",
+     "diameter": "100φ",
+     "source": "架空（例題K）"
+    },
+    {
+     "system": "drain",
+     "place": "床下・PS",
+     "material": "硬質ポリ塩化ビニル管（VP）",
+     "diameter": "40・50・75φ",
+     "source": "架空（例題K）"
+    },
+    {
+     "system": "vent",
+     "place": "PS・壁内",
+     "material": "硬質ポリ塩化ビニル管（VP）",
+     "diameter": "50φ",
+     "source": "架空（例題K）"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "set_plumbing_spec",
+  "args": {
+   "items": {
+    "corrosion": "地中埋設の金属管なし（樹脂管）",
+    "safety_device": "給湯機の逃し弁・減圧弁（製品の標準）",
+    "backflow": "水栓は有効な吐水口空間を確保する",
+    "freeze": "屋外露出部の給水管に保温材を巻く",
+    "tank_rust": "該当なし（給水タンクを設けない直結給水のため）",
+    "water_hammer": "給水管に水撃防止器を設ける",
+    "trap": "器具トラップの封水深 50〜100 mm（製品）"
+   }
+  }
+ },
+ {
+  "tool": "set_electrical_service",
+  "args": {
+   "supply": "単相3線式 100V/200V",
+   "service": "架空引込み",
+   "source": "架空（例題K）"
+  }
+ },
+ {
+  "tool": "apply_pipe_routes",
+  "args": {
+   "drain_slope": "1/50"
+  }
+ },
+ {
+  "tool": "set_drain_basis",
+  "args": {
+   "name": "例題の仮の基準（架空。実際は申請先の排水設備の指針による）",
+   "source": "架空（例題K）",
+   "slopes": [
+    {
+     "max_diameter": 75,
+     "min_slope": "1/50"
+    },
+    {
+     "max_diameter": 150,
+     "min_slope": "1/100"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "apply_daylight_factors",
+  "args": {}
+ },
+ {
+  "tool": "set_load_inputs",
+  "args": {
+   "parts": {
+    "wall_out:exterior_siding": {
+     "n_m2": 200,
+     "source": "架空（例題K）"
+    },
+    "wall_in:exterior_siding": {
+     "n_m2": 150,
+     "source": "架空（例題K）"
+    },
+    "wall_out:interior_board": {
+     "n_m2": 100,
+     "source": "架空（例題K）"
+    },
+    "wall_in:interior_board": {
+     "n_m2": 100,
+     "source": "架空（例題K）"
+    },
+    "ceiling": {
+     "n_m2": 100,
+     "source": "架空（例題K）"
+    },
+    "floor": {
+     "row": "floor_board"
+    }
+   }
+  }
+ },
+ {
+  "tool": "set_wall_calculation",
+  "args": {
+   "inputs": {
+    "height_m": 7.6,
+    "co_designated": false,
+    "wind_coefficient_cm_m2": 50,
+    "input_basis": "見付面積は見付面積算定図の区画の和（架空（例題K））",
+    "floors": [
+     {
+      "id": "1",
+      "name": "1階",
+      "area_m2": 71.21,
+      "wind_x_m2": 45.0,
+      "wind_y_m2": 50.0,
+      "walls_complete": true,
+      "plan": {
+       "x": [
+        0,
+        9100
+       ],
+       "y": [
+        0,
+        10010
+       ]
+      },
+      "side_areas_m2": "$frame2.first_floor.side_areas_m2"
+     },
+     {
+      "id": "2",
+      "name": "2階",
+      "area_m2": 59.62,
+      "wind_x_m2": 20.0,
+      "wind_y_m2": 25.0,
+      "walls_complete": true,
+      "plan": {
+       "x": [
+        0,
+        7280
+       ],
+       "y": [
+        0,
+        10010
+       ]
+      },
+      "side_areas_m2": {
+       "X": [
+        9.1091,
+        18.2182
+       ],
+       "Y": [
+        18.2182,
+        11.5934
+       ]
+      }
+     }
+    ],
+    "walls": []
+   }
+  }
+ },
+ {
+  "tool": "add_bearing_walls",
+  "args": {
+   "walls": [
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      910,
+      0
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      2730,
+      0
+     ],
+     "to": [
+      3640,
+      0
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      3640,
+      3640
+     ],
+     "to": [
+      4550,
+      3640
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      6370,
+      3640
+     ],
+     "to": [
+      7280,
+      3640
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      8190,
+      3640
+     ],
+     "to": [
+      9100,
+      3640
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      910,
+      10010
+     ],
+     "to": [
+      1820,
+      10010
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      4550,
+      10010
+     ],
+     "to": [
+      5460,
+      10010
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      5460,
+      10010
+     ],
+     "to": [
+      6370,
+      10010
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      8190,
+      10010
+     ],
+     "to": [
+      9100,
+      10010
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 1,
+     "from": [
+      0,
+      3640
+     ],
+     "to": [
+      910,
+      3640
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 1,
+     "from": [
+      3640,
+      3640
+     ],
+     "to": [
+      2730,
+      3640
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      3640,
+      7280
+     ],
+     "to": [
+      4550,
+      7280
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      6370,
+      7280
+     ],
+     "to": [
+      7280,
+      7280
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      0,
+      910
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      0,
+      2730
+     ],
+     "to": [
+      0,
+      3640
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      0,
+      5460
+     ],
+     "to": [
+      0,
+      6370
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      0,
+      9100
+     ],
+     "to": [
+      0,
+      10010
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      9100,
+      3640
+     ],
+     "to": [
+      9100,
+      4550
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      9100,
+      6370
+     ],
+     "to": [
+      9100,
+      7280
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      9100,
+      9100
+     ],
+     "to": [
+      9100,
+      10010
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      3640,
+      0
+     ],
+     "to": [
+      3640,
+      910
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      3640,
+      2730
+     ],
+     "to": [
+      3640,
+      3640
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 1,
+     "from": [
+      3640,
+      4550
+     ],
+     "to": [
+      3640,
+      3640
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 1,
+     "from": [
+      3640,
+      6370
+     ],
+     "to": [
+      3640,
+      7280
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      7280,
+      8190
+     ],
+     "to": [
+      7280,
+      9100
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      7280,
+      9100
+     ],
+     "to": [
+      7280,
+      10010
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      910,
+      0
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      3640,
+      0
+     ],
+     "to": [
+      2730,
+      0
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      4550,
+      3640
+     ],
+     "to": [
+      3640,
+      3640
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      6370,
+      3640
+     ],
+     "to": [
+      7280,
+      3640
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      0,
+      10010
+     ],
+     "to": [
+      910,
+      10010
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      3640,
+      10010
+     ],
+     "to": [
+      4550,
+      10010
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      7280,
+      10010
+     ],
+     "to": [
+      6370,
+      10010
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      4550,
+      7280
+     ],
+     "to": [
+      5460,
+      7280
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      7280,
+      7280
+     ],
+     "to": [
+      6370,
+      7280
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      0,
+      910
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      0,
+      2730
+     ],
+     "to": [
+      0,
+      3640
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      0,
+      6370
+     ],
+     "to": [
+      0,
+      5460
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      0,
+      8190
+     ],
+     "to": [
+      0,
+      9100
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      3640,
+      0
+     ],
+     "to": [
+      3640,
+      910
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      3640,
+      3640
+     ],
+     "to": [
+      3640,
+      2730
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      7280,
+      3640
+     ],
+     "to": [
+      7280,
+      4550
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      7280,
+      7280
+     ],
+     "to": [
+      7280,
+      6370
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      7280,
+      10010
+     ],
+     "to": [
+      7280,
+      9100
+     ],
+     "verified": true
+    }
+   ],
+   "preview": true
+  },
+  "save": "bw"
+ },
+ {
+  "tool": "add_bearing_walls",
+  "args": {
+   "walls": [
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      910,
+      0
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      2730,
+      0
+     ],
+     "to": [
+      3640,
+      0
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      3640,
+      3640
+     ],
+     "to": [
+      4550,
+      3640
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      6370,
+      3640
+     ],
+     "to": [
+      7280,
+      3640
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      8190,
+      3640
+     ],
+     "to": [
+      9100,
+      3640
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      910,
+      10010
+     ],
+     "to": [
+      1820,
+      10010
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      4550,
+      10010
+     ],
+     "to": [
+      5460,
+      10010
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      5460,
+      10010
+     ],
+     "to": [
+      6370,
+      10010
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      8190,
+      10010
+     ],
+     "to": [
+      9100,
+      10010
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 1,
+     "from": [
+      0,
+      3640
+     ],
+     "to": [
+      910,
+      3640
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 1,
+     "from": [
+      3640,
+      3640
+     ],
+     "to": [
+      2730,
+      3640
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      3640,
+      7280
+     ],
+     "to": [
+      4550,
+      7280
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      6370,
+      7280
+     ],
+     "to": [
+      7280,
+      7280
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      0,
+      910
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      0,
+      2730
+     ],
+     "to": [
+      0,
+      3640
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      0,
+      5460
+     ],
+     "to": [
+      0,
+      6370
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      0,
+      9100
+     ],
+     "to": [
+      0,
+      10010
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      9100,
+      3640
+     ],
+     "to": [
+      9100,
+      4550
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      9100,
+      6370
+     ],
+     "to": [
+      9100,
+      7280
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      9100,
+      9100
+     ],
+     "to": [
+      9100,
+      10010
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      3640,
+      0
+     ],
+     "to": [
+      3640,
+      910
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      3640,
+      2730
+     ],
+     "to": [
+      3640,
+      3640
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 1,
+     "from": [
+      3640,
+      4550
+     ],
+     "to": [
+      3640,
+      3640
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 1,
+     "from": [
+      3640,
+      6370
+     ],
+     "to": [
+      3640,
+      7280
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      7280,
+      8190
+     ],
+     "to": [
+      7280,
+      9100
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_cross_45x90",
+     "storey": 1,
+     "from": [
+      7280,
+      9100
+     ],
+     "to": [
+      7280,
+      10010
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      910,
+      0
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      3640,
+      0
+     ],
+     "to": [
+      2730,
+      0
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      4550,
+      3640
+     ],
+     "to": [
+      3640,
+      3640
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      6370,
+      3640
+     ],
+     "to": [
+      7280,
+      3640
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      0,
+      10010
+     ],
+     "to": [
+      910,
+      10010
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      3640,
+      10010
+     ],
+     "to": [
+      4550,
+      10010
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      7280,
+      10010
+     ],
+     "to": [
+      6370,
+      10010
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      4550,
+      7280
+     ],
+     "to": [
+      5460,
+      7280
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      7280,
+      7280
+     ],
+     "to": [
+      6370,
+      7280
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      0,
+      910
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      0,
+      2730
+     ],
+     "to": [
+      0,
+      3640
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      0,
+      6370
+     ],
+     "to": [
+      0,
+      5460
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      0,
+      8190
+     ],
+     "to": [
+      0,
+      9100
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      3640,
+      0
+     ],
+     "to": [
+      3640,
+      910
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      3640,
+      3640
+     ],
+     "to": [
+      3640,
+      2730
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      7280,
+      3640
+     ],
+     "to": [
+      7280,
+      4550
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      7280,
+      7280
+     ],
+     "to": [
+      7280,
+      6370
+     ],
+     "verified": true
+    },
+    {
+     "kind": "brace_45x90",
+     "storey": 2,
+     "from": [
+      7280,
+      10010
+     ],
+     "to": [
+      7280,
+      9100
+     ],
+     "verified": true
+    }
+   ],
+   "preview": false,
+   "expected_revision": "$bw.revision"
+  },
+  "save": "bwA"
+ },
+ {
+  "tool": "set_beam_timber",
+  "args": {
+   "roles": {
+    "default": {
+     "row": "ungraded/sugi"
+    }
+   }
+  }
+ },
+ {
+  "tool": "make_earth_floor",
+  "args": {
+   "room": "$l1.rooms.5.id",
+   "outline": [
+    [
+     1820,
+     8190
+    ],
+    [
+     3640,
+     8190
+    ],
+    [
+     3640,
+     10010
+    ],
+    [
+     1820,
+     10010
+    ]
+   ],
+   "floor_offset": -180,
+   "thickness": 150
+  },
+  "save": "doma"
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "inputs": {
+    "type": "mat",
+    "frame": "$frame.frame",
+    "stem_width": 150,
+    "stem_height": 550,
+    "slab_thickness": 150,
+    "rebar": {
+     "top": {
+      "bar": "D13",
+      "count": 1
+     },
+     "bottom": {
+      "bar": "D13",
+      "count": 1
+     },
+     "vertical": {
+      "bar": "D10",
+      "pitch": 200,
+      "hook": true
+     },
+     "web": {
+      "bar": "D10",
+      "count": 1
+     },
+     "slab": {
+      "bar": "D13",
+      "pitch": 200,
+      "both_ways": true,
+      "layers": 1
+     },
+     "grade": "SD295",
+     "concrete_fc": 24,
+     "slump": 18,
+     "cover_stem": 40,
+     "cover_base": 60,
+     "source": "架空（例題K）"
+    }
+   },
+   "preview": true
+  },
+  "save": "fd"
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "inputs": {
+    "type": "mat",
+    "frame": "$frame.frame",
+    "stem_width": 150,
+    "stem_height": 550,
+    "slab_thickness": 150,
+    "rebar": {
+     "top": {
+      "bar": "D13",
+      "count": 1
+     },
+     "bottom": {
+      "bar": "D13",
+      "count": 1
+     },
+     "vertical": {
+      "bar": "D10",
+      "pitch": 200,
+      "hook": true
+     },
+     "web": {
+      "bar": "D10",
+      "count": 1
+     },
+     "slab": {
+      "bar": "D13",
+      "pitch": 200,
+      "both_ways": true,
+      "layers": 1
+     },
+     "grade": "SD295",
+     "concrete_fc": 24,
+     "slump": 18,
+     "cover_stem": 40,
+     "cover_base": 60,
+     "source": "架空（例題K）"
+    }
+   },
+   "preview": false,
+   "expected_revision": "$fd.revision"
+  },
+  "save": "fdA"
+ },
+ {
+  "tool": "set_floor_post_products",
+  "args": {
+   "products": [
+    {
+     "name": "鋼製束（架空）",
+     "adjust_min_mm": 200,
+     "adjust_max_mm": 700,
+     "load_kn": 9.0,
+     "source": "架空（例題K）"
+    }
+   ],
+   "use": "鋼製束（架空）"
+  }
+ },
+ {
+  "tool": "make_porch",
+  "args": {
+   "at": [
+    2730,
+    10010
+   ],
+   "width": 1820,
+   "depth": 1200,
+   "canopy": {
+    "depth": 900,
+    "extra": 450
+   },
+   "finish": "300角タイル"
+  },
+  "save": "porch"
+ },
+ {
+  "tool": "make_porch",
+  "args": {
+   "at": [
+    7735,
+    10010
+   ],
+   "type": "ground"
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "set_energy_route",
+  "args": {
+   "route": "spec",
+   "region": 6,
+   "source": "架空（例題K）"
+  }
+ },
+ {
+  "tool": "create_slab",
+  "args": {
+   "outline": [
+    [
+     0,
+     0
+    ],
+    [
+     3640,
+     0
+    ],
+    [
+     3640,
+     3640
+    ],
+    [
+     9100,
+     3640
+    ],
+    [
+     9100,
+     10010
+    ],
+    [
+     0,
+     10010
+    ]
+   ],
+   "top": 576,
+   "thickness": 24
+  },
+  "save": "slab"
+ },
+ {
+  "tool": "make_ceilings",
+  "args": {},
+  "save": "ceil"
+ },
+ {
+  "tool": "set_insulation",
+  "args": {
+   "ids": [
+    "$slab.id"
+   ],
+   "material": "押出法ポリスチレンフォーム 3種bA",
+   "thickness_mm": 65,
+   "conductivity": 0.028,
+   "placement": "fill",
+   "source": "架空（例題K）"
+  }
+ },
+ {
+  "tool": "set_envelope_inputs",
+  "args": {
+   "items": [
+    {
+     "id": "$slab.id",
+     "method": "rigid"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "set_insulation",
+  "args": {
+   "ids": [
+    "$l1.walls.0.ids.0",
+    "$l1.walls.0.ids.1",
+    "$l1.walls.0.ids.2",
+    "$l1.walls.0.ids.3",
+    "$l1.walls.0.ids.4",
+    "$l1.walls.0.ids.5",
+    "$l1.walls.0.ids.6",
+    "$l1.walls.0.ids.7",
+    "$l2.walls.0.ids.0",
+    "$l2.walls.0.ids.1",
+    "$l2.walls.0.ids.2",
+    "$l2.walls.0.ids.3",
+    "$l2.walls.0.ids.4",
+    "$l2.walls.0.ids.5"
+   ],
+   "material": "高性能グラスウール 16K",
+   "thickness_mm": 105,
+   "conductivity": 0.038,
+   "placement": "fill",
+   "source": "架空（例題K）"
+  }
+ },
+ {
+  "tool": "query_objects",
+  "args": {
+   "kind": "ceiling"
+  },
+  "save": "qc"
+ },
+ {
+  "tool": "set_section",
+  "args": {
+   "origin": [
+    0,
+    5005,
+    0
+   ],
+   "normal": [
+    0,
+    -1,
+    0
+   ],
+   "name": "A-A",
+   "drawing": true
+  }
+ },
+ {
+  "tool": "set_section",
+  "args": {
+   "origin": [
+    2930,
+    0,
+    0
+   ],
+   "normal": [
+    1,
+    0,
+    0
+   ],
+   "name": "B-B",
+   "drawing": true
+  }
+ },
+ {
+  "tool": "save",
+  "args": {
+   "path": "{example_k}"
+  }
+ },
+ {
+  "tool": "earth_floors",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "area_table",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "check_wall_quantity",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "column_n_values",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "check_upper_column_beams",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "room_opening_inputs",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "envelope_performance",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "permit_checks",
+  "args": {
+   "stages": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "render_drawing_set",
+  "args": {},
+  "stop_on_error": false
+ },
+ {
+  "tool": "check_drawing_set",
+  "args": {
+   "limit": 80
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "ui_trigger",
+  "args": {
+   "action": "ファイル/終了"
+  },
+  "stop_on_error": false
+ }
+]
