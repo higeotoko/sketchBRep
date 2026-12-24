@@ -430,6 +430,17 @@ std::string windLoadReport(const Document& document, const std::optional<WindLoa
             s.cf += a * cf;
           }
       }
+      // Slivers of round things (a pipe, a gutter) are no roof to read: their force is told in the wall's row.
+      for (auto it = sums.begin(); it != sums.end();) {
+        if (it->first.second == kWall || it->second.area >= 0.05) {
+          ++it;
+          continue;
+        }
+        auto& wall = sums[{it->first.first, kWall}];
+        wall.area += it->second.area;
+        wall.cf += it->second.cf;
+        it = sums.erase(it);
+      }
       for (const auto& [key, s] : sums) {
         const auto& [side, face] = key;
         const bool known = side == 1 || face != kWall || (r && h > 0);

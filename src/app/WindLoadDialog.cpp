@@ -191,6 +191,7 @@ void MainWindow::showWindLoadDialog() {
                        q(s.at("url").get<std::string>()).toHtmlEscaped(), q(s.at("read_on").get<std::string>()));
     basis->setHtml(html + QStringLiteral("</ul>"));
     message->hide();
+    for (QTableWidget* t : {storeys, parts, roof}) fitColumnsToContents(t);  // the tables are empty until the 区分 is chosen
   };
   QObject::connect(roughness, &QComboBox::currentIndexChanged, &dialog, refresh);
   QObject::connect(split, &QComboBox::currentIndexChanged, &dialog, refresh);
@@ -206,9 +207,8 @@ void MainWindow::showWindLoadDialog() {
     }
     dialog.accept();
   });
-  refresh();
   dialog.ensurePolished();
-  for (QTableWidget* t : {storeys, parts, roof}) fitColumnsToContents(t);
+  refresh();
   dialog.resize(1000, 700);
   if (dialog.exec() == QDialog::Accepted) setStatus(tr("風圧力の入力を保存しました"));
 }

@@ -303,3 +303,29 @@ TEST_F(Wind1, TheInputsAreKeptCheckedAndUndone) {
   ok("undo");
   EXPECT_TRUE(doc::windLoadInputsOf(m.document()).roughness.empty());
 }
+
+// A downpipe is round: its slivers of slope are told in the wall's row, not as roofs of 0.00 m², and no force is lost.
+TEST_F(Wind1, ARoundPipeMakesNoRowsOfRoof) {
+  site();
+  levels({{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", 500}}});
+  box(6000, 4000, 500, 3000);
+  ok("set_wind_load", {{"roughness", "III"}, {"height_m", 3.5}, {"eave_height_m", 3.5}});
+  json ring = json::array();  // eight sides, 60 mm in radius, lying in front of the wall: its upper slopes face the wind at 45°
+  for (int i = 0; i < 8; ++i) {
+    const double t = (i + .5) * 3.14159265358979 / 4;
+    ring.push_back({2000, -200 + 60 * std::cos(t), 3000 + 60 * std::sin(t)});
+  }
+  const std::string pipe = ok("create_polygon", {{"points", ring}})["id"];
+  const double before = row(ok("wind_load"), "Y", "1F").at("force_kn");
+  ok("extrude", {{"id", pipe}, {"distance", 800}});
+  const json r = ok("wind_load");
+  const json storey = side(r, "+Y").at("storeys").at(0);
+  double windward = 0;
+  for (const auto& p : storey.at("parts")) {
+    const std::string part = p.at("part");
+    EXPECT_EQ(part.find("屋根"), std::string::npos) << p.dump();
+    if (part.find("風上") == 0) windward += p.at("area_m2").get<double>();
+  }
+  EXPECT_NEAR(windward, storey.at("area_m2").get<double>(), 0.011);
+  EXPECT_NEAR(storey.at("force_kn").get<double>(), before, 0.05);
+}
