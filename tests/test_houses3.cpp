@@ -373,8 +373,9 @@ TEST_F(Houses3, AHippedLeanToHasAnArrowPerSlope) {
   ok("create_wall", {{"points", {{0, 0}, {5460, 0}, {5460, 5460}, {0, 5460}, {0, 0}}}, {"thickness", 120}, {"base", 2900}, {"height", 2700}});
   ok("create_slab", {{"outline", {{0, 0}, {5460, 0}, {5460, 5460}, {0, 5460}}}, {"top", 2900}, {"thickness", 24}});
   ok("create_roof", {{"outline", {{5460, 0}, {10920, 0}, {10920, 5460}, {5460, 5460}}}, {"kind", "hip"}, {"height", 2900}, {"pitch", 3}, {"eave", 450}});
-  draw::ViewSpec spec = draw::planView(4400);
+  draw::ViewSpec spec = draw::planView(4000);  // as the drawing set makes the 2FL's
   spec.depth = 1500;
+  spec.wallsBelow = 2900;
   spec.paperScale = 100;
   const auto view = draw::makeView(m.document(), spec);
   ASSERT_TRUE(view) << view.error();
