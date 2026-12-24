@@ -16,6 +16,7 @@
 #include "sbr/doc/FireEnvelope.h"
 #include "sbr/doc/FireSpread.h"
 #include "sbr/doc/HouseWords.h"
+#include "sbr/doc/InteriorDetailSheets.h"
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/NativeFormat.h"
@@ -289,4 +290,19 @@ TEST_F(Housefix2, WhatIsLeftOutSaysWhy) {
   EXPECT_EQ(asSubmittedCalculation("配管・配線の経路は未入力（設備 ▸ 配管を引く／経路の案を出す）。"), "配管・配線の経路は未入力。");
   EXPECT_EQ(asSubmittedCalculation("留め方：未入力（構造の仕様「柱」、又は接合金物で入れる）。"), "留め方：未入力。");
   EXPECT_EQ(asSubmittedCalculation("出典（構造の仕様の表）。"), "出典（構造の仕様の表）。");
+}
+
+// The range hood of the plan is on the elevation of the wall it is on, and on that one only.
+TEST_F(Housefix2, TheRangeHoodIsOnItsWall) {
+  open("k");
+  int hoods = 0;
+  for (const auto& d : Modeler::devicesIn(m.document())) hoods += d.kind == "range_hood";
+  ASSERT_EQ(hoods, 1);
+  int marks = 0, notes = 0;
+  for (const InteriorDetailSheet& s : interiorDetailSheets(m.document(), "A3")) {
+    for (const draw::Item& i : s.view.items) marks += i.kind == draw::Item::Kind::Text && has(i.text, "レンジフード H=");
+    for (const std::string& n : s.view.calculationNotes) notes += has(n, "レンジフードの＋");
+  }
+  EXPECT_EQ(marks, 1);
+  EXPECT_EQ(notes, 1);
 }

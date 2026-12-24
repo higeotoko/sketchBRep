@@ -225,12 +225,7 @@ Result<Made> lookAt(const Document& document, const Room& r, int k, double scale
   // size is not given: its middle is marked, with its name.
   for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
     if (d.kind != "range_hood" || d.position.Z() < r.floor || d.position.Z() > r.top || !document.isVisible(d.id)) continue;
-    std::array<double, 4> reach{};
-    for (std::size_t way = 0; way < 4; ++way)
-      while (reach[way] < 20000.0 && inOutline(r.outline, d.position.X() + kLook[way][0] * reach[way], d.position.Y() + kLook[way][1] * reach[way]))
-        reach[way] += 50.0;
-    const auto nearest = std::min_element(reach.begin(), reach.end());
-    if (*nearest <= 0.0 || nearest - reach.begin() != k) continue;  // not in the room, or another wall's
+    if (interior::nearestSide(r.outline, d.position.X(), d.position.Y()) != k) continue;  // not in the room, or another wall's
     const double u = gp_Vec(c, gp_Pnt(d.position.X(), d.position.Y(), 0)).Dot(right), z = d.position.Z(), arm = 2.0 * scale;
     for (const auto& [du, dz] : {std::pair{arm, 0.0}, std::pair{0.0, arm}}) {
       draw::Item cross;
@@ -362,6 +357,14 @@ InteriorElevationDrawing drawingOf(const Document& document, const Room& r, cons
 }
 
 }  // namespace
+
+int interior::nearestSide(const std::vector<gp_Pnt>& outline, double x, double y) {
+  std::array<double, 4> reach{};
+  for (std::size_t way = 0; way < 4; ++way)
+    while (reach[way] < 20000.0 && inOutline(outline, x + kLook[way][0] * reach[way], y + kLook[way][1] * reach[way])) reach[way] += 50.0;
+  const auto nearest = std::min_element(reach.begin(), reach.end());
+  return *nearest <= 0.0 ? -1 : static_cast<int>(nearest - reach.begin());
+}
 
 std::optional<interior::Room> interior::roomOf(const Document& document, const RoomInfo& info) { return readRoom(document, info); }
 

@@ -237,7 +237,7 @@ struct Drawn {
   bool bareWall = false;         // a wall met without a build-up
   bool close = false;            // devices so near one another that one distance is given for them
   int guides = 0;                // devices whose height is still the usual one (目安)
-  bool fixtures = false;
+  bool fixtures = false, hood = false;
   bool furnishings = false, backing = false, backingOpen = false;  // lane furniture1: 造作, 下地の補強, its material 未入力
   std::vector<std::string> unplaced;  // marks that found no clear place
 };
@@ -684,6 +684,21 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
     else upright(o.z0, o.z1);
   }
 
+  // Lane housefix2: the range hood on this wall: its middle and its height (its size is the product's, not given).
+  for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
+    if (d.kind != "range_hood" || d.position.Z() < floor || d.position.Z() > top || !document.isVisible(d.id)) continue;
+    const double u = across(d.position), z = d.position.Z(), arm = 2.0 * sp;
+    if (u < look.u0 || u > look.u1 || along(d.position) < look.depth || interior::nearestSide(r.outline, d.position.X(), d.position.Y()) != look.side) continue;
+    v.items.push_back(segment(Pen::Visible, gp_Pnt2d(u - arm, z), gp_Pnt2d(u + arm, z)));
+    v.items.push_back(segment(Pen::Visible, gp_Pnt2d(u, z - arm), gp_Pnt2d(u, z + arm)));
+    board.take({u - arm, z - arm, u + arm, z + arm});
+    out.hood = true;
+    const std::string text = "レンジフード H=" + mm(z - floor);
+    const double w = wordsWidth(text, kSmall) * sp, h = kSmall * sp;
+    if (const auto at = board.place(w, h, {look.u0, std::max(floor, z - 12 * h), look.u1, std::min(top, z + 6 * h)}, gp_Pnt2d(u, z + arm + h))) board.write(*at, text, kSmall);
+    else out.unplaced.push_back(text);
+  }
+
   // The openings' marks, in their openings; else beside them.
   for (const Seen& o : openings) {
     if (o.mark.empty()) continue;
@@ -1063,7 +1078,7 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
     std::vector<std::string> problems, trimWords, unplaced;
     int guides = 0;
     bool more = false;  // an a2 …
-    bool close = false, products = false, furnishings = false, backing = false, backingOpen = false;
+    bool close = false, products = false, hoods = false, furnishings = false, backing = false, backingOpen = false;
     double widest = 0, tallest = 0;
     for (const RoomPlan& p : rooms) {
       if (p.room.level != level) continue;
@@ -1079,6 +1094,7 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
         guides += d->guides;
         close = close || d->close;
         products = products || d->fixtures;
+        hoods = hoods || d->hood;
         furnishings = furnishings || d->furnishings, backing = backing || d->backing, backingOpen = backingOpen || d->backingOpen;
         k.walls.insert(d->walls.begin(), d->walls.end());
         k.bare = k.bare || d->bareWall;
@@ -1183,6 +1199,7 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
         };
         if (guides) v.calculationNotes.push_back("要確認：高さが目安のままのコンセント・スイッチなど " + std::to_string(guides) + " 個（住宅でよくある値。決まりではない）。");
         if (products) v.calculationNotes.push_back("キッチン・洗面化粧台・便器などは、製品の幅と高さの四角で描いています（形は製品の図による）。");
+        if (hoods) v.calculationNotes.push_back("レンジフードの＋は中心と床からの高さです。大きさは未入力（製品で決める）。");
         if (furnishings) v.calculationNotes.push_back("造…は造作の符号です。寸法・材料・仕上・金物は「造作の図」と「造作表」を見ます。");
         if (backing)
           v.calculationNotes.push_back(std::string("「下地」の破線は、物を壁だけで支える所（手すり・棚・エアコンなど）の印です。石こうボードだけでは支えられないので、合板などの下地を入れます。") +
