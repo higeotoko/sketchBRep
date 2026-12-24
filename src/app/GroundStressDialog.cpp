@@ -219,7 +219,8 @@ void MainWindow::showGroundStressDialog() {
     };
     if (const json given = at(in, "loads", "", "parts"); given.is_array())
       for (const auto& p : given) addPart(p);
-    parts->setMinimumHeight(110);
+    parts->setFixedHeight(130);  // 下のボタンが、スクロールしなくても見える高さ
+    parts->horizontalHeader()->setStretchLastSection(true);
     form->addRow(note(tr("線や部分ごとに見る時：その部分にかかる力（基礎と土の重さも入れた値）と底の面積を入れます。")));
     form->addRow(parts);
     auto* add = new QPushButton(tr("部分の行を足す"));
