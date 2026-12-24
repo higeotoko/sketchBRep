@@ -70,6 +70,7 @@
 #include "PrecutTables.h"        // lane precut1
 #include "sbr/doc/AtticStorage.h"  // lane ifix: 誤-1
 #include "AreaEvidence.h"
+#include "GroundWork.h"  // lane refcompare3
 #include "sbr/WallTypes.h"
 
 #include <algorithm>
@@ -10897,6 +10898,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   if (!enough())
   if (auto detail = foundationDetailView(document)) {
     const std::string name = detail->spec.title;
+    if (construction) addGroundWork(document, *detail);  // lane refcompare3
     // docs/lanes/rebarloft.md: the rebar table beside it when the plan has rebar.
     std::vector<draw::Table> beside;
     if (auto rebar = foundationRebarTable(document); !rebar.rows.empty()) beside.push_back(std::move(rebar));

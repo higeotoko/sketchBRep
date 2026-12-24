@@ -109,6 +109,7 @@ add_library(sbr_core STATIC
   src/CeilingPlan.cpp  # lane ceiling1: the 天井伏図
   src/PlanDetails.cpp  # lane plandetail: the 平面詳細図
   src/WorkMarks.cpp  # lane sitefix2: the 実施図 marks
+  src/GroundWork.cpp  # lane refcompare3: the foundation under the ground, on the same sheets
   src/PrecutTables.cpp  # lane precut1: the members and the hardware of the 実施図 counted whole
   src/ConstructionSet.cpp  # lane ceiling1: the 実施図 set
   src/SheetParts.cpp  # lane hfinish: the cover, the member marks' table

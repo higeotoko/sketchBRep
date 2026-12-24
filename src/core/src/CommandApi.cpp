@@ -7807,7 +7807,8 @@ const std::vector<CommandDef>& commands() {
       {"spec_inputs",  // docs/lanes/interior1.md
        "The 特記仕様書's own inputs (the construction set's sheet of specifications): what no other command keeps. 'items' "
        "[{key, work, item, words (\"\" when not given), hint, always}] (仮設工事: temp_scaffold, temp_protection, temp_power, "
-       "temp_water ...; always: 未入力 on the sheet until given, the rest is on it only when given), 'rows' [{work, item, words}] "
+       "temp_water ...; 基礎工事: ground_base 地業, ground_blinding 捨てコンクリート, ground_damp 防湿シート, also on the construction "
+       "set's foundation drawings, the first two drawn when a thickness (「厚 60」) is in the words; always: 未入力 on the sheet until given, the rest is on it only when given), 'rows' [{work, item, words}] "
        "the person added, 'missing' [{work, item, words, window, command}]: every row of the sheet that still says 未入力 and "
        "where it is given (most in other commands). Read only; set_spec_inputs changes items and rows.",
        SCHEMA({"type": "object", "properties": {}}),
