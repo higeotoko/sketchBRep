@@ -8,6 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 option(SBR_BUILD_APP   "Build the Qt desktop application" ON)
 option(SBR_BUILD_TESTS "Build automated tests" ON)
 option(SBR_BUILD_TOOLS "Build CLI verification tools" ON)
+option(SBR_BUILD_FUZZ  "Build sbr_fuzz: broken files and arguments made by machine (docs/lanes/robust1.md)" OFF)
 option(SBR_WITH_OPENNURBS "Rhino .3dm import/export (downloads openNURBS)" ON)
 # SketchUp .skp import/export (docs/181): the SketchUp SDK folder on this PC (Windows). Its
 # headers are compiled against; SketchUpAPI.dll is loaded from it at run time, never linked or
@@ -57,6 +58,10 @@ if(SBR_BUILD_TOOLS)
   if(SBR_BUILD_APP)
     add_subdirectory(tools/mcp)  # talks to the app over Qt's local socket
   endif()
+endif()
+
+if(SBR_BUILD_FUZZ)
+  add_subdirectory(tools/fuzz)
 endif()
 
 if(SBR_BUILD_APP)

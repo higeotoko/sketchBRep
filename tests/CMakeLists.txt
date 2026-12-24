@@ -1,6 +1,7 @@
 find_package(GTest REQUIRED)
 
 add_executable(sbr_core_tests
+  test_robust1.cpp  # lane robust1 (docs/lanes/robust1.md)
   test_geometry_exchange.cpp
   test_stl.cpp
   test_dxf.cpp

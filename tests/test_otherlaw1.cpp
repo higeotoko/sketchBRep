@@ -211,6 +211,6 @@ TEST(OtherLaw1, WrongAnswersChangeNothing) {
   }
   // null or an empty status takes an answer away.
   ok(api, "other_laws", {{"set", {{"apps", {{"water", nullptr}}}}}});
-  for (const auto& a : ok(api, "other_laws", json::object()).at("apps"))
+  for (const auto& a : json(ok(api, "other_laws", json::object()).at("apps")))
     if (a.value("key", "") == "water") EXPECT_EQ(a.value("status", "x"), "");
 }

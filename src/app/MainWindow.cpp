@@ -6525,8 +6525,14 @@ void MainWindow::autosaveInBackground() {
             statusBar()->showMessage(tr("自動保存できませんでした: %1").arg(QString::fromStdString(s.message())), 8000);
             return;
           }
-          QFile::remove(target);
-          QFile::rename(part, target);
+          // In one step: removed first, a crash (or a failed rename) here left no recovery file at all.
+          std::error_code error;
+          std::filesystem::rename(std::filesystem::u8path(utf8(part)), std::filesystem::u8path(utf8(target)), error);
+          if (error) {
+            QFile::remove(part);
+            statusBar()->showMessage(tr("自動保存できませんでした: %1").arg(QString::fromLocal8Bit(error.message().c_str())), 8000);
+            return;
+          }
           QFile meta(target.chopped(4) + QStringLiteral(".json"));
           if (meta.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
             const nlohmann::json j = {{"original", utf8(original)},
@@ -8622,10 +8628,9 @@ bool MainWindow::saveFile(const QString& path) {
   viewport_->storeCamera(modeler_.document().settings().camera);
   noteActivity(QStringLiteral("save: ") + QFileInfo(path).fileName());
   // Previous versions of the file stay as .bak1 .. .bakN.
-  if (const Status kept = doc::rotateBackups(utf8(path), backupGenerations_); !kept) {
-    reportError(QString::fromStdString(kept.message()));
-  }
-  const Status s = modeler_.save(utf8(path));
+  std::string backupProblem;
+  const Status s = modeler_.save(utf8(path), backupGenerations_, &backupProblem);
+  if (!backupProblem.empty()) reportError(QString::fromStdString(backupProblem));
   if (!s) {
     reportError(tr("保存できませんでした: %1").arg(QString::fromStdString(s.message())));
     QMessageBox::critical(this, tr("保存エラー"), QString::fromStdString(s.message()));
@@ -8999,6 +9004,8 @@ void MainWindow::importColladaFile(const QString& path) {
                      .arg(QString::fromStdString(report.units));
   if (report.degenerate > 0) text += tr("。小さすぎる面など %1 枚は省きました").arg(report.degenerate);
   if (report.textured > 0) text += tr("。テクスチャ %1 個は色で表示します").arg(report.textured);
+  for (const auto& [what, count] : report.unsupported)  // lane robust1: what was left out is said, not only to the AI
+    text += tr("。読めない物: %1 %2 個").arg(QString::fromStdString(what)).arg(count);
   setStatus(text);
 }
 

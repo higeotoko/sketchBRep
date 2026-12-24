@@ -1,3 +1,4 @@
+#include "sbr/InputGuard.h"
 #include "sbr/TextEncoding.h"
 #include "sbr/geom/Dxf.h"
 #include "sbr/KernelError.h"
@@ -10,10 +11,12 @@
 #include <Precision.hxx>
 #include <gp.hxx>
 #include <locale>
+#include <map>
 #include <sstream>
 #include <stdexcept>
 
 #include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepCheck_Analyzer.hxx>
@@ -29,6 +32,10 @@
 #include <TopoDS_Wire.hxx>
 #include <TopoDS_Compound.hxx>
 #include <BRep_Builder.hxx>
+#include <BRep_Tool.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Edge.hxx>
+#include <TopoDS_Vertex.hxx>
 
 namespace sbr::geom {
 namespace {
@@ -197,10 +204,11 @@ TopoDS_Shape curve(const Entity& e) {
     std::vector<Vertex> vertices;
     if (e.type == "LWPOLYLINE") {
       bool hasY = true;
+      const double elevation = e.number(38);  // once: looked for at each vertex, a long polyline took hours
       for (const auto& p : e.data) {
         if (p.code == 10) {
           if (!hasY) throw std::runtime_error("Missing polyline Y");
-          vertices.push_back({gp_Pnt(numeric(p.value), 0, e.number(38)), 0}); hasY = false;
+          vertices.push_back({gp_Pnt(numeric(p.value), 0, elevation), 0}); hasY = false;
         } else if (p.code == 20 || p.code == 42) {
           if (vertices.empty()) throw std::runtime_error("Invalid polyline vertex order");
           if (p.code == 20) { vertices.back().p.SetY(numeric(p.value)); hasY = true; }
@@ -222,6 +230,31 @@ TopoDS_Shape curve(const Entity& e) {
     if (vertices.size() < 2) throw std::runtime_error("Too few polyline vertices");
     BRepBuilderAPI_MakeWire wire;
     const std::size_t count = (flags & 1) ? vertices.size() : vertices.size() - 1;
+    if (count > 1000) {
+      // MakeWire looks through all corners it has for each edge added: 20000 (a contour of a map) took 18 s, ten times
+      // as many half an hour.  The same edges on the same corners, joined here.
+      std::map<std::pair<double, double>, TopoDS_Vertex> corners;
+      const auto corner = [&](const gp_Pnt& p) -> const TopoDS_Vertex& {
+        TopoDS_Vertex& v = corners[{p.X(), p.Y()}];
+        if (v.IsNull()) v = BRepBuilderAPI_MakeVertex(p).Vertex();
+        return v;
+      };
+      BRep_Builder builder;
+      TopoDS_Wire joined;
+      builder.MakeWire(joined);
+      for (std::size_t i = 0; i < count; ++i) {
+        const gp_Pnt &a = vertices[i].p, &b = vertices[(i + 1) % vertices.size()].p;
+        const TopoDS_Edge alone = segment(a, b, vertices[i].bulge);
+        double first = 0, last = 0;
+        const Handle(Geom_Curve) line = BRep_Tool::Curve(alone, first, last);
+        const bool along = line->Value(first).Distance(a) <= line->Value(first).Distance(b);
+        BRepBuilderAPI_MakeEdge edge(line, along ? corner(a) : corner(b), along ? corner(b) : corner(a), first, last);
+        if (!edge.IsDone()) throw std::runtime_error("Disconnected DXF polyline");
+        builder.Add(joined, TopoDS::Edge(edge.Edge().Oriented(along ? TopAbs_FORWARD : TopAbs_REVERSED)));
+      }
+      joined.Closed(BRep_Tool::IsClosed(joined));
+      return joined;
+    }
     for (std::size_t i = 0; i < count; ++i) {
       wire.Add(segment(vertices[i].p, vertices[(i + 1) % vertices.size()].p, vertices[i].bulge));
       if (!wire.IsDone()) throw std::runtime_error("Disconnected DXF polyline");
@@ -316,13 +349,18 @@ Result<std::vector<NamedShape>> readDxf(const std::string& path, const DxfImport
     // Older DXF in a code page: Japanese (ANSI_932, and files that do not
     // say, as Jw_cad writes them) and Western (ANSI_1252) are converted;
     // others are refused rather than read as broken names.
-    if (version < "AC1021" && codepage != "UTF-8") {
+    const bool codePaged = version < "AC1021" && codepage != "UTF-8";
+    // Lane robust1: a file that says UTF-8 and is not (in part): the broken texts alone are read in the code page, or
+    // with U+FFFD for what cannot be read. Kept as they were, their tags could not be written in a project file.
+    bool broken = false;
+    if (!codePaged) for (const auto& item : pairs) broken = broken || !validUtf8(item.value);
+    if (codePaged || broken) {
       bool raw = false;
       for (const auto& item : pairs) for (unsigned char c : item.value) raw = raw || c >= 128;
       if (raw) {
         const bool japanese = codepage.empty() || codepage == "ANSI_932" || codepage == "DOS932";
         const bool western = codepage == "ANSI_1252";
-        if (!japanese && !western)
+        if (!japanese && !western && !broken)
           throw std::runtime_error("DXF text in code page " + codepage + ": export UTF-8 (AutoCAD 2007+) DXF first");
         auto convert = [&](const std::string& in) -> std::optional<std::string> {
           if (japanese) return fromShiftJis(in);
@@ -336,8 +374,12 @@ Result<std::vector<NamedShape>> readDxf(const std::string& path, const DxfImport
         auto fix = [&](std::string& v) {
           bool high = false;
           for (unsigned char c : v) high = high || c >= 128;
-          if (!high) return;
-          const auto converted = convert(v);
+          if (!high || (broken && validUtf8(v))) return;
+          const auto converted = broken && !japanese && !western ? std::nullopt : convert(v);
+          if (!converted && broken) {
+            v = cleanUtf8(v);
+            return;
+          }
           if (!converted)
             throw std::runtime_error("DXF text is not Shift_JIS (no code page given): export UTF-8 (AutoCAD 2007+) DXF first");
           v = *converted;
@@ -357,7 +399,7 @@ Result<std::vector<NamedShape>> readDxf(const std::string& path, const DxfImport
           renamed[key] = std::move(block);
         }
         blocks = std::move(renamed);
-        report.convertedFrom = japanese ? "Shift_JIS" : "Windows-1252";
+        report.convertedFrom = japanese ? "Shift_JIS" : western ? "Windows-1252" : "broken UTF-8";
       }
     }
     report.unitsKnown = units != 0;
@@ -388,6 +430,15 @@ Result<std::vector<NamedShape>> readDxf(const std::string& path, const DxfImport
         return;
       }
       try {
+        // Lane robust1: numbers no drawing has (1e300) would become infinite when scaled and placed.
+        const auto check = [&](const Entity& one) {
+          for (const auto& d : one.data)
+            if (((d.code >= 10 && d.code < 40) || (d.code == 40 && one.type != "SPLINE")) &&
+                std::abs(numeric(d.value)) * report.scaleToMm > kMostCoordinate)
+              throw std::runtime_error("coordinates out of range");
+        };
+        check(e);
+        for (const Entity& v : e.vertices) check(v);
         auto shape = curve(e);
         shape = BRepBuilderAPI_Transform(shape, transform, true).Shape();
         if (!BRepCheck_Analyzer(shape).IsValid()) throw std::runtime_error("invalid shape");

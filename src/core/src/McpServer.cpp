@@ -15,6 +15,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "sbr/InputGuard.h"
+
 namespace sbr::api {
 namespace {
 
@@ -93,7 +95,19 @@ const char* McpServer::instructions() {
          "and choose dimensions from list_sections {system, role}, rather than general knowledge.";
 }
 
+// Lane robust1: whatever a client sends is answered, never the end of the program (and of the work open in it).
 std::optional<std::string> McpServer::handle(const std::string& message) {
+  if (!jsonNestingWithin(message, kMostCommandNesting)) return rpcError(nullptr, -32600, "invalid request: nested too deep").dump();
+  try {
+    return answer(message);
+  } catch (const std::exception& e) {
+    const json request = json::parse(message, nullptr, false);
+    const json id = request.is_object() && request.contains("id") ? request["id"] : json();
+    return rpcError(id, -32602, std::string("invalid request: ") + e.what()).dump(-1, ' ', false, json::error_handler_t::replace);
+  }
+}
+
+std::optional<std::string> McpServer::answer(const std::string& message) {
   json request;
   try {
     request = json::parse(message);

@@ -350,7 +350,7 @@ TEST_F(Attic, WallQuantityAddsTheAtticAreaToItsStoreyAndTheOneUnder) {
   // The notice's words as they stand (side_parts: whole, the switch): the storey's whole a in every side part.
   ok("set_attic_storages", {{"items", json::array({loft()})}, {"side_parts", "whole"}});
   EXPECT_EQ(ok("attic_storages")["side_parts"], "whole");
-  for (const auto& q : run()["quarter_balance"])
+  for (const auto& q : json(run()["quarter_balance"]))
     for (const auto& s : q["strips"]) {
       ASSERT_TRUE(s.contains("attic_m2")) << s.dump();
       EXPECT_NEAR(s["attic_m2"].get<double>(), a, 1e-6);

@@ -1154,7 +1154,8 @@ nlohmann::json bearingWallChoices(const doc::Modeler& m, const std::vector<doc::
   const json in = savedWalls(d);
   json table = tableOf(in);
   // Lane facepanel (M-7): the current table's rows the saved one lacks are offered too (added with the wall).
-  for (const auto& [id, e] : json::parse(wallTables()).at("entries").items())
+  const json current = json::parse(wallTables());  // kept: a loop over a part of what is gone reads freed memory
+  for (const auto& [id, e] : current.at("entries").items())
     if (!table.at("entries").contains(id)) table["entries"][id] = e;
   // Lane wallrates: in the notice's order: the braces (片掛け, then たすき掛け, by section), 別表第一's 木ずり, 別表第二
   // (一)〜(十四), then the rows of the person's own table.

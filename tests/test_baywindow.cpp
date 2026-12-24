@@ -73,6 +73,7 @@ TEST_F(BayWindows, ABoxBayThatMeetsTheNoticeIsNotCounted) {
   const double floor0 = floor(), building0 = building();
   const auto steps = m.history().undoCount();
   const json made = ok("make_bay_window", {{"host", south}, {"opening", 1}, {"room_ceiling", 2400}});
+  EXPECT_EQ(made.at("bay_window").at("id"), made.at("id"));  // read from freed memory before lane robust1
   EXPECT_EQ(m.history().undoCount(), steps + 1);
   const json b = bay(made.at("id"));
   ASSERT_TRUE(b.is_object());

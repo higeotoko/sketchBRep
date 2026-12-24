@@ -100,7 +100,7 @@ TEST_F(OtherLaw2H, ThreeStoreysNeedAnAllowableStressCalculation) {
   EXPECT_NE(stage7.at("rows")[0].value("details", "").find("第20条第1項第三号"), std::string::npos);
   for (std::size_t k = 1; k < stage7.at("rows").size(); ++k)
     EXPECT_EQ(stage7.at("rows")[k].value("state", ""), "参考") << stage7.at("rows")[k].dump().substr(0, 200);
-  for (const auto& r : ok(api, "permit_checks", {{"stage", 8}}).at("rows"))
+  for (const auto& r : json(ok(api, "permit_checks", {{"stage", 8}}).at("rows")))
     if (r.value("item", "").find("横架材") != std::string::npos) EXPECT_EQ(r.value("state", ""), "参考") << r.dump().substr(0, 200);
   const auto [cells, note] = wallTableVerdicts(modeler->document());
   ASSERT_FALSE(cells.empty());
