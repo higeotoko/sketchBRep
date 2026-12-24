@@ -1201,6 +1201,7 @@ std::string serializeDocument(const Document& document) {
       {"floorPostProducts", s.floorPostProducts},  // docs/lanes/permit-gaps.md
       {"loadInputs", s.loadInputs},  // docs/lanes/loads.md
       {"beamTimber", s.beamTimber},  // docs/lanes/beamcheck.md
+      {"seismicInputs", s.seismicInputs},  // docs/lanes/seismic1.md
       {"atticStorages", s.atticStorages},  // docs/lanes/rebarloft.md
       {"sun",
        {{"month", s.sun.month},
@@ -1492,6 +1493,11 @@ Status deserializeDocument(const std::string& text, Document& document,
       const auto value = root.at("beamTimber").get<std::string>();
       if (!json::parse(value, nullptr, false).is_object()) throw std::runtime_error("beamTimber: not an object");
       s.beamTimber = value;
+    }
+    if (root.contains("seismicInputs")) {  // docs/lanes/seismic1.md
+      const auto value = root.at("seismicInputs").get<std::string>();
+      if (!json::parse(value, nullptr, false).is_object()) throw std::runtime_error("seismicInputs: not an object");
+      s.seismicInputs = value;
     }
     if (root.contains("loadInputs")) {  // docs/lanes/loads.md
       const auto value = root.at("loadInputs").get<std::string>();

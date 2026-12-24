@@ -49,6 +49,7 @@ add_library(sbr_ui STATIC
   BayWindowDialog.cpp  # docs/lanes/baywindow.md
   RebarLoftDialogs.cpp  # docs/lanes/rebarloft.md
   FoundationSupportsDialog.cpp FoundationSupportsDialog.h
+  SeismicLoadDialog.cpp SeismicLoadDialog.h  # docs/lanes/seismic1.md
   FrameCheckPanel.cpp FrameCheckPanel.h
   StructureDiagnosticsPanel.cpp StructureDiagnosticsPanel.h
   OverlayPanel.cpp OverlayPanel.h  # lane visual1

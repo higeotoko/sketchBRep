@@ -87,9 +87,26 @@ struct SeismicStorey {
   std::string id, name;
   double elevation = 0.0;  // mm, the storey's floor level
   double floorM2 = 0.0;    // its floor area (the ceiling under the storey above, the live load's area)
+  // Lane seismic1: its ceiling's area where it differs from the floor's: under a 吹抜け there is no ceiling, and the
+  // 吹抜け's own ceiling is the upper storey's. Below 0: the floor's area.
+  double ceilingM2 = -1.0;
 };
 // {"storeys": [{"floor", "name", "status": ok | not_evaluated, "w_kn", "parts": [{part, name, unit_n_m2, area_m2, kn,
 // basis}], "missing": [text]}], "how", "not_included", "reading", "basis"}; storeys bottom to top as given.
 std::string seismicStoreyLoads(const Document& document, const std::vector<SeismicStorey>& storeys);
+// Lane seismic1 (docs/lanes/seismic1.md): each storey's ceilingM2 from the 吹抜け of each storey (m2, bottom to top): with
+// its own 吹抜け (the ceiling up there is this storey's), without the one of the storey above.
+void ceilingsByVoid(std::vector<SeismicStorey>& storeys, const std::vector<double>& voidM2);
+// The storey a height is in: the highest whose floor is at or below it (100 mm allowed), or -1 under the 1st.
+int seismicStoreyAt(const std::vector<SeismicStorey>& storeys, double z);
+// Each wall's halves by storey, as seismicStoreyLoads takes them (openings not taken out). fromAbove: the lower half of
+// a wall of the storey above.
+struct SeismicWallShare {
+  ObjectId id;
+  std::size_t storey = 0;
+  bool fromAbove = false;
+  double areaM2 = 0.0;
+};
+std::vector<SeismicWallShare> seismicWallShares(const Document& document, const std::vector<SeismicStorey>& storeys);
 
 }  // namespace sbr::doc
