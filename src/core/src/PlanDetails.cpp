@@ -23,6 +23,7 @@
 #include <TopoDS_Vertex.hxx>
 #include <gp_Cylinder.hxx>
 #include <gp_Trsf.hxx>
+#include <nlohmann/json.hpp>
 
 #include "DrawingInternal.h"
 #include "MarkPlacing.h"
@@ -31,6 +32,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/EarthFloor.h"
+#include "sbr/doc/Furnishing.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SheetParts.h"
@@ -328,6 +330,42 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
     if (!any)
       for (const int family : {0, 1})
         if (!onAxis(family, family == 0 ? c.X() : c.Y())) loneColumns.push_back({c, family});
+  }
+
+  // Lane furniture1: the 造作, seen from above; what is over the cut dashed (「破線：切断面より上の造作」).
+  struct Made {
+    FurnishingInfo info;
+    gp_Pnt2d at;  // the middle of it
+  };
+  std::vector<Made> made;
+  for (FurnishingInfo& f : furnishingsIn(document)) {
+    const double z = f.place.TranslationPart().Z();
+    const Object* object = document.find(f.id);
+    if (!object || !shown(*object) || z < storeyBottom - 700.0 || z >= storeyTop - 700.0) continue;
+    const auto box = [&](double depth, double from, double top) {
+      const double w = f.spec.width / 2;
+      Item i;
+      i.kind = Item::Kind::Polyline;
+      i.closed = true;
+      i.pen = z + top > cutZ + 1.0 ? Pen::Hidden : Pen::Visible;
+      if (i.pen == Pen::Hidden) i.legend = "切断面より上の造作";
+      i.width = 0.18;
+      for (const gp_Pnt& p : {f.at(-w, -from, 0), f.at(w, -from, 0), f.at(w, -depth, 0), f.at(-w, -depth, 0)}) i.points.push_back(uv(p));
+      view.items.push_back(std::move(i));
+    };
+    const FurnishingSpec& s = f.spec;
+    if (s.kind == "closet") {
+      if (s.middle > 0) box(s.depth, 0, s.middle);
+      if (s.upperDepth > 0) box(s.upperDepth, 0, s.height);
+    } else if (s.kind == "hanger_pipe" || s.kind == "handrail") {
+      box(s.depth + s.board / 2, s.depth - s.board / 2, furnishingTop(s));
+    } else if (s.kind == "shelf" && s.tiers > 1 && z + s.mount + s.board < cutZ && z + furnishingTop(s) > cutZ) {
+      box(s.depth, 0, s.mount + s.board);  // cut through: its lower boards are seen
+    } else {
+      box(s.depth, 0, furnishingTop(s));
+    }
+    const gp_Pnt middle = f.at(0, -furnishingReach(s) / 2, 0);
+    made.push_back({std::move(f), uv(middle)});
   }
 
   // --- placing ---
@@ -651,6 +689,16 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
     }
   }
 
+  // Lane furniture1: the 造作's marks, as the 造作の図 and the 造作表 have them.
+  for (const Made& m : made) {
+    if (!here(m.at)) continue;
+    std::optional<std::vector<Item>> placed;
+    for (const std::string& words : {m.info.spec.mark + " " + m.info.label, m.info.spec.mark})
+      if ((placed = placeWordNear(m.at, words, heights.dimension, ground, sp, 14.0, within))) break;
+    if (placed) keep(std::move(*placed));
+    else noPlace.insert(m.info.spec.mark + "（" + m.info.label + "）");
+  }
+
   // 4. The walls' symbols, one for each run of a wall of one build-up: a ring with the symbol, led from the wall.
   std::vector<bool> told(walls.size(), false);
   for (std::size_t k = 0; k < walls.size(); ++k) {
@@ -830,6 +878,7 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
   if (!points.empty()) view.calculationNotes.push_back(points);
   view.calculationNotes.push_back(std::string("室の中の寸法は壁の仕上げ面どうしの内法。") + (columns.empty() ? "" : "柱は中心。") +
                                   (holes.empty() ? "" : "開口は建具表の幅の位置。") + "通り芯どうしと全体の寸法は下と左に 1 回だけ書いています。");
+  if (!made.empty()) view.calculationNotes.push_back("造…は造作の符号（造作の図・造作表・展開図と同じ）。");
   if (flush) view.calculationNotes.push_back("開口のすぐ脇の柱（面が開口の端とそろう柱）は、開口の端の寸法で位置が決まるため、柱の寸法を省いています。");
   std::set<std::string> bare;
   bool uncodedOuter = false, uncodedInner = false;

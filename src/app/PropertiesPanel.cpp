@@ -26,6 +26,7 @@
 #include <QPixmap>
 #include <QMenu>
 #include <QLineEdit>
+#include <QSpinBox>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSplitter>
@@ -50,6 +51,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SashCatalog.h"  // docs/lanes/sash.md
 #include "sbr/doc/Fixtures.h"
+#include "sbr/doc/Furnishing.h"
 #include "sbr/doc/Lighting.h"  // docs/lanes/light1.md
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md  // docs/lanes/fixtures.md
 #include "sbr/doc/SectionDetails.h"
@@ -2928,6 +2930,79 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       label->setWordWrap(true);
       form_->addRow(label);
     }
+  }
+  // Lane furniture1: a 造作: its sizes, its words (none given: 未入力), whether its wall needs 下地の補強, what does not fit.
+  if (const auto f = doc::isFurnishing(*o) ? doc::furnishingOf(document, id) : std::nullopt) {
+    const doc::FurnishingSpec& s = f->spec;
+    const doc::FurnishingKind* kind = doc::furnishingKind(s.kind);
+    form_->addRow(new QLabel(tr("<b>造作：%1　%2</b>").arg(QString::fromStdString(s.mark).toHtmlEscaped(), QString::fromStdString(kind->label).toHtmlEscaped())));
+    const auto send = [this, id](const std::string& key, const nlohmann::json& value) { emit furnishingEdited(id, QString::fromStdString(nlohmann::json{{key, value}}.dump())); };
+    const bool bar = s.kind == "hanger_pipe" || s.kind == "handrail", closet = s.kind == "closet", cabinet = s.kind == "entrance_storage" || s.kind == "washstand" || s.kind == "kitchen";
+    const auto size = [&](const char* key, const QString& label, double value, const QString& hint = QString()) {
+      auto* spin = lengthSpin(value);
+      spin->setObjectName(QStringLiteral("furnishing_") + QString::fromLatin1(key));
+      spin->setToolTip(hint);
+      connect(spin, &QDoubleSpinBox::editingFinished, this, [send, spin, value, k = std::string(key)] {
+        if (std::abs(spin->value() - value) > 1e-6) send(k, spin->value());
+      });
+      form_->addRow(label, spin);
+    };
+    size("width", tr("幅"), s.width, tr("壁に沿った長さ（真ん中はそのまま）"));
+    size("depth", closet ? tr("中段の奥行") : bar ? tr("壁から芯まで") : tr("奥行"), s.depth);
+    if (closet) {
+      size("middle", tr("中段の上端"), s.middle, tr("床から。0 で中段なし"));
+      size("height", tr("枕棚の上端"), s.height, tr("床から"));
+      size("upper_depth", tr("枕棚の奥行"), s.upperDepth, tr("0 で枕棚なし"));
+    } else {
+      if (cabinet || (s.kind == "shelf" && s.tiers > 1)) size("height", tr("高さ"), s.height);
+      size("mount", tr("取付高さ（%1）").arg(QString::fromStdString(kind->mountWord)), s.mount, tr("床の仕上げから"));
+    }
+    size("board", bar ? tr("径") : tr("板の厚さ"), s.board);
+    const auto count = [&](const char* key, const QString& label, int value) {
+      auto* spin = new QSpinBox;
+      spin->setObjectName(QStringLiteral("furnishing_") + QString::fromLatin1(key));
+      spin->setRange(0, 20);
+      spin->setValue(value);
+      connect(spin, &QSpinBox::editingFinished, this, [send, spin, value, k = std::string(key)] {
+        if (spin->value() != value) send(k, spin->value());
+      });
+      form_->addRow(label, spin);
+    };
+    if (cabinet || s.kind == "shelf") count("tiers", cabinet ? tr("中の棚板") : tr("棚板の枚数"), s.tiers);
+    if (cabinet) count("doors", tr("扉の枚数"), s.doors);
+    for (const auto& [key, label, value, hint] : std::vector<std::tuple<const char*, QString, std::string, QString>>{
+             {"mark", tr("符号"), s.mark, tr("造1 …")},
+             {"name", tr("名前"), s.name, QString::fromStdString(kind->label)},
+             {"material", tr("材料"), s.material, tr("未入力")},
+             {"finish", tr("仕上"), s.finish, tr("未入力")},
+             {"hardware", tr("金物"), s.hardware, tr("未入力")},
+             {"backing", tr("壁の下地の補強"), s.backing, f->needsBacking() ? tr("未入力（例：合板の厚さ）") : tr("ふつうは要らない種類")},
+             {"note", tr("備考"), s.note, QString()}}) {
+      auto* edit = new QLineEdit(QString::fromStdString(value));
+      edit->setObjectName(QStringLiteral("furnishing_") + QString::fromLatin1(key));
+      edit->setPlaceholderText(hint);
+      connect(edit, &QLineEdit::editingFinished, this, [send, edit, k = std::string(key), was = value] {
+        const std::string now = edit->text().trimmed().toStdString();
+        if (now != was) send(k, now);
+      });
+      form_->addRow(label, edit);
+    }
+    auto* backing = new QCheckBox(tr("展開図に下地の印を付ける"));
+    backing->setObjectName(QStringLiteral("furnishing_needs_backing"));
+    backing->setChecked(f->needsBacking());
+    connect(backing, &QCheckBox::toggled, this, [send](bool on) { send("needs_backing", on); });
+    form_->addRow(QString(), backing);
+    auto* refit = new QPushButton(tr("近くの壁に付け直す"));
+    refit->setObjectName(QStringLiteral("furnishing_refit"));
+    connect(refit, &QPushButton::clicked, this, [send] { send("refit", true); });
+    form_->addRow(QString(), refit);
+    QString about = f->roomName.empty() ? tr("室の外") : tr("室：%1").arg(QString::fromStdString(f->roomName));
+    if (s.guide) about += tr("\n寸法は既定（目安）のままです");
+    for (const std::string& p : f->problems) about += tr("\n要確認：%1").arg(QString::fromStdString(p));
+    auto* label = new QLabel(about);
+    label->setObjectName(QStringLiteral("furnishingAbout"));
+    label->setWordWrap(true);
+    form_->addRow(label);
   }
   // Lane mep1 段 2: a run of a pipe or a cable: its system, size, place and slope (the drain's: 「1/100」), what it joins.
   if (doc::isPipeRun(*o)) {
