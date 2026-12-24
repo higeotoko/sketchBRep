@@ -426,6 +426,9 @@ def build(path: str) -> list[dict]:
         # 8. 敷地：18 m × 14 m の角地。南に幅員 6 m、東に幅員 4.5 m の道路。
         call("create_polygon", {"points": SITE_PTS, "name": "敷地"}, save="site"),
         call("set_site_boundary", {"outline": "$site.id", "source": "架空の地積測量図（例題N）"}),
+        # 境界標（レーン sheeteyes1）：道路との境の点は金属標、隣地どうしの点はコンクリート杭（架空の測量図の決め）。
+        call("set_site_markers", {"points": [{"point": k, "marker": "metal" if k in (1, 2, 3) else "concrete"} for k in (1, 2, 3, 4)],
+                                  "source": "架空の地積測量図（例題N）"}),
         call("set_site_north", {"angle": -12, "source": "架空の地積測量図（例題N）", "checked_on": "2026-11-30"}),
         call("set_site_road", {"start": SITE_PTS[0], "end": SITE_PTS[1], "kind": "法42条1項1号道路（架空）", "width_m": 6.0,
                                "frontage_m": SW / 1000, "source": "架空の道路台帳（例題N）"}),
