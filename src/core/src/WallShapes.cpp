@@ -272,18 +272,19 @@ bool makeAll(const std::vector<Object*>& walls, const RegenContext& context) {
   };
   std::vector<std::thread> others;
   const std::size_t count = std::min(groups.size(), static_cast<std::size_t>(threads()));
-  try {
-    others.reserve(count);
-    for (std::size_t i = 1; i < count; ++i) {
-      {
-        const std::lock_guard<std::mutex> lock(mutex);
-        ++running;
-      }
-      others.emplace_back(runBeside);
+  others.reserve(count);
+  for (std::size_t i = 1; i < count; ++i) {
+    {
+      const std::lock_guard<std::mutex> lock(mutex);
+      ++running;
     }
-  } catch (const std::exception&) {  // no more threads to be had: with those there are
-    const std::lock_guard<std::mutex> lock(mutex);
-    running = others.size();
+    try {
+      others.emplace_back(runBeside);
+    } catch (const std::exception&) {  // no more threads to be had: with those there are (some may have ended already)
+      const std::lock_guard<std::mutex> lock(mutex);
+      --running;
+      break;
+    }
   }
   run(0);
   {
