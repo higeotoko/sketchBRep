@@ -135,6 +135,11 @@ TEST_F(Precut1, MarksTableCountsTheWholeModel) {
     std::map<std::string, int> read;
     for (const auto& row : t.rows) read[row[0]] = std::stoi(row[4]);
     EXPECT_EQ(read, model[name]) << name;
+    // lane reviewfix1 (review10 §2 の 12): the application set's rows count the whole building too
+    draw::Table other = empty(first, name, section[first]);
+    doc::countMarksInModel(document(), other);
+    ASSERT_EQ(other.rows.size(), 1u);
+    EXPECT_EQ(other.rows[0][4], std::to_string(model[name][first])) << name;
   }
   // and in the set: the sheet's row of the 火打梁 has the number of all the floors'
   const int braces = model["火打梁"].begin()->second;

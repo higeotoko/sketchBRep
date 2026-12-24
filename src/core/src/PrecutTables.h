@@ -20,6 +20,9 @@ class Document;
 // has a joint at its end, not in it: only the ones within a member are given.
 std::map<std::string, std::vector<gp_Pnt>> jointsInMembers(const Document& document);
 
+// The set's 部材符号表: each row's count from the whole model (the rows come from the drawings, each counting its own).
+void countMarksInModel(const Document& document, draw::Table& table);
+
 // The set's 部材符号表 made whole: every row's count and lengths from the whole model (a drawing's rows count what is of its own
 // tags), a joined member's length with its pieces (「7280（3790＋3490）」), and a row for each mark of the names in the table
 // that no drawing's leader has (a mark under 「R01ほか」, a stud left out where the marks crowd).

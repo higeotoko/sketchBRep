@@ -1072,8 +1072,11 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     const auto word = [](const std::string& w) { return w.empty() ? std::string("未入力") : w; };
     // One row for each of the floor, the walls and the ceiling (on one row the words ran into the next columns).
     t.rows.push_back({"仕上げ（" + it->room->name + "・" + it->level + "）", "床：" + word(f.floor), "",
-                      it->ceiling ? "天井高 " + mm(*it->ceiling - it->floor) : "天井高 未入力"});
-    t.rows.push_back({"", "壁：" + word(f.wall), "", ""});
+                      !it->ceiling ? "天井高 未入力" : (it->openAbove ? "吹抜けの天井まで " : "天井高 ") + mm(*it->ceiling - it->floor)});
+    // Lane reviewfix1 (review10 §2 の 8): under a 吹抜け the height here is the void's: called 天井高 it was not the room's own
+    // of the 仕上げ表 (例題K: 5,300 and 2,400); that one is said too.
+    t.rows.push_back({"", "壁：" + word(f.wall), "",
+                      it->openAbove && it->ceiling && f.ceilingHeight > 0 ? "仕上げ表の天井高 " + mm(f.ceilingHeight) : std::string()});
     t.rows.push_back({"", "天井：" + word(it->openAbove ? it->ceilingFinish : f.ceiling), "", ""});
     if (it->ceiling) {
       // Lane structdraw (C-5): with no ceiling body (its height only from the finish), its line drawn (the 「天井」 leader

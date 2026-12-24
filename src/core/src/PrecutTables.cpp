@@ -95,6 +95,19 @@ std::map<std::string, std::vector<gp_Pnt>> jointsInMembers(const Document& docum
   return out;
 }
 
+void countMarksInModel(const Document& document, draw::Table& table) {
+  constexpr std::size_t kMark = 0, kSection = 2, kCount = 4, kColumns = 8;
+  if (table.rows.empty() || table.headers.size() != kColumns) return;
+  std::map<std::string, int> counts;  // mark + section -> members
+  const json report = wholeTakeOff(document);
+  for (const json& part : report.value("parts", json::array()))
+    ++counts[part.value("mark", std::string()) + "\n" + part.value("section", std::string())];
+  for (auto& row : table.rows) {
+    if (row.size() != kColumns) continue;
+    if (const auto it = counts.find(row[kMark] + "\n" + row[kSection]); it != counts.end()) row[kCount] = std::to_string(it->second);
+  }
+}
+
 void completeMemberMarks(const Document& document, draw::Table& table) {
   enum { kMark, kName, kSection, kLength, kCount, kMaterial, kGrade, kPitch, kColumns };
   if (table.rows.empty() || table.headers.size() != kColumns) return;
@@ -181,7 +194,7 @@ void completeMemberMarks(const Document& document, draw::Table& table) {
     table.rows.push_back({mark, m.name, m.section, m.measured ? lengthWords(m) : std::string(), std::to_string(m.count), like->second.first, like->second.second, ""});
   }
   for (std::string& n : table.notes)
-    if (n.rfind("伏図・軸組図に符号を書いた材だけの数", 0) == 0)
+    if (n.rfind("伏図・軸組図に符号を書いた材だけの表", 0) == 0)
       n = "本数は建物の全部の数です（図に符号を書いていない同じ名称の材も入る）。図に描かない面材は入らない（木拾い表・使用構造材料一覧表）。";
   if (pieces)
     table.notes.push_back("長さの（＋）は、継手の印で分けた 1 本ずつの長さです（印の位置まで。継手・仕口の重ねとほぞの長さは 未入力で、入っていません）。本数は継ぐ前の通しの数。");

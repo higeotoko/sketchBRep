@@ -267,7 +267,8 @@ void addDistrictSitePlanMarks(const doc::Document& document, const ViewSpec& spe
           gp_XY middle(0, 0);
           for (const gp_Pnt& p : r.limitLine) middle += uv(p).XY();
           middle /= static_cast<double>(r.limitLine.size());
-          if (side.Dot(gp_Vec2d(gp_Pnt2d(middle), face)) < 0) side.Reverse();
+          // (over 1 mm: a face at the building's middle is on neither side, and the rounding is not to choose)
+          if (side.Dot(gp_Vec2d(gp_Pnt2d(middle), face)) < -1.0) side.Reverse();
           side *= SiteDimensionTiers::faceBeside * sp;
         }
         DimensionMark faceMark{uv(at[1]), face, side, "面 " + grouped(mm)};

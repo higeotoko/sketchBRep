@@ -183,6 +183,8 @@ TEST(Readfix, SubmittedWordsLeaveOutTheProgramsPlaces) {
   EXPECT_EQ(doc::asSubmittedCalculation("未入力：値をまだ入れていない（室のプロパティで入れる）。"), "未入力：値をまだ入れていない。");
   EXPECT_EQ(doc::asSubmittedCalculation("区分が未入力の行が 3 行あります（申請 › 構造・材料の入力... の「内装材の区分」で入れます）。"), "区分が未入力の行が 3 行あります。");
   EXPECT_EQ(doc::asSubmittedCalculation("柱（120×120）は通し柱"), "柱（120×120）は通し柱");
+  // lane reviewfix1 (review10 §2 の 10・14): the menus written with 「▸」 too
+  EXPECT_EQ(doc::asSubmittedCalculation("水道メーターが未入力です（設備 ▸ 水道メーター）"), "水道メーターが未入力です");
 }
 
 // The whole of 例題H, its two sets.

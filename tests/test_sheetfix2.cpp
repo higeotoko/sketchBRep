@@ -302,6 +302,30 @@ TEST_F(SheetFix2, OfWallsAsNearTheFirstIsNamed) {
   EXPECT_EQ(r.closest->id, nearer);
 }
 
+// Lane reviewfix1 (excheck1 §4 の 2): all of a wall along the boundary is as near: the point named on it does not move from one
+// end to the other with a rounding (例題H: the 「面」 dimension was at another place after the file was opened again).
+TEST_F(SheetFix2, TheNearestPointOfAWallAlongTheBoundaryDoesNotJump) {
+  const auto measured = [](double tilt) {
+    doc::Modeler model;
+    api::CommandApi commands{model};
+    const auto run = [&](const std::string& command, const json& args) {
+      const json r = json::parse(commands.execute(json{{"command", command}, {"args", args}}.dump()));
+      EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump().substr(0, 600);
+      return r.value("result", json());
+    };
+    const std::string site = run("create_polygon", {{"points", {{-3000, -3000, 0}, {12000, -3000, 0}, {12000, 9000, 0}, {-3000, 9000, 0}}}})["id"];
+    run("set_site_boundary", {{"outline", site}, {"source", "架空の測量図"}});
+    run("create_wall", {{"points", {{0, -tilt}, {6000, tilt}}}, {"thickness", 120}, {"height", 3000}});
+    return doc::measureWallPosition(model.document(), 1000, 1000, false);
+  };
+  const auto one = measured(0.002), other = measured(-0.002);
+  ASSERT_TRUE(one.closestNeighbor);
+  ASSERT_TRUE(other.closestNeighbor);
+  EXPECT_NEAR(one.closestNeighbor->neighborMm, other.closestNeighbor->neighborMm, 0.1);
+  EXPECT_LT(one.closestNeighbor->neighborAt[0].Distance(other.closestNeighbor->neighborAt[0]), 1.0);
+  EXPECT_LT(one.closestNeighbor->nearest[0].Distance(other.closestNeighbor->nearest[0]), 1.0);
+}
+
 // Lane reviewfix1 (review10 §2 の 5): the height study's ground against the 平均地盤面 worked out from the 接地外周.
 TEST_F(SheetFix2, TheHeightStudysGroundIsHeldToTheAverageGround) {
   house(600);

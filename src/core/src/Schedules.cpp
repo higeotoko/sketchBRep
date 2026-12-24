@@ -9054,6 +9054,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                    "必要壁量 (cm)", "存在壁量 (cm)", "照合", "理由"};
       const std::string windCoefficient = num(inputs, "wind_coefficient_cm_m2", 0);
       const auto shortfalls = windAreaShortfalls(document);  // lane auditfix1 (審査 A-1)
+      bool roundedProduct = false;  // lane reviewfix1 (review10 §2 の 13)
       for (const auto& row : report.value("rows", nlohmann::json::array())) {
         const std::string id = row.value("floor", std::string()), direction = row.value("direction", std::string());
         if (id.empty()) continue;
@@ -9061,7 +9062,19 @@ draw::Table scheduleTableMade(const Document& document, int which) {
         const auto shortfall = std::find_if(shortfalls.begin(), shortfalls.end(),
                                             [&](const WindAreaShortfall& s) { return s.floor == id && s.direction == direction; });
         if (shortfall != shortfalls.end()) t.notes.push_back("要確認：" + shortfall->text);
-        t.rows.push_back({row.value("name", id), direction, num(floor, "area_m2", 2), num(row, "earthquake_cm_m2", 1), cm(row, "earthquake_m"),
+        // Lane reviewfix1 (review10 §2 の 13): the coefficient with two decimals where one does not say it (例題K: 30.3 here, 30.29
+        // under the table), and said when the written numbers' product is not the written quantity.
+        std::string coefficient = num(row, "earthquake_cm_m2", 1);
+        if (row.contains("earthquake_cm_m2") && row.at("earthquake_cm_m2").is_number()) {
+          const double value = row.at("earthquake_cm_m2").get<double>();
+          if (std::abs(value * 10 - std::round(value * 10)) > 1e-6) coefficient = num(row, "earthquake_cm_m2", 2);
+          if (floor.contains("area_m2") && floor.at("area_m2").is_number() && row.contains("earthquake_m") && row.at("earthquake_m").is_number() &&
+              !row.contains("attic_m2")) {
+            const double written = std::round(floor.at("area_m2").get<double>() * 100) / 100 * std::round(value * 100) / 100;
+            roundedProduct = roundedProduct || std::abs(written - row.at("earthquake_m").get<double>() * 100) > 0.005;
+          }
+        }
+        t.rows.push_back({row.value("name", id), direction, num(floor, "area_m2", 2), coefficient, cm(row, "earthquake_m"),
                           num(floor, direction == "X" ? "wind_x_m2" : "wind_y_m2", 2), windCoefficient, cm(row, "wind_m"),
                           cm(row, "required_m"), cm(row, "existing_m"),
                           // lane persona3a (K-04): inputs that differ from the model are looked at, not 参考値内
@@ -9092,6 +9105,8 @@ draw::Table scheduleTableMade(const Document& document, int which) {
         if (row.value("lw_route", std::string()) == "given_weight" && direction == "X")
           t.notes.push_back(row.value("name", id) + "：地震の係数 Lw は入力の Σwi（累積荷重 " + num(floor, "weight_kn", 1) + " kN）から告示1100号 第三の式で計算");
       }
+      if (roundedProduct)
+        t.notes.push_back("地震の必要壁量は、丸める前の床面積と係数を掛けた値（書いた値どうしの掛け算とは、最後の桁が違うことがある）");
     } else if (which == 8) {
       t.title = "耐力壁の一覧";
       t.headers = {"階", "方向", "符号", "壁記号", "仕様", "長さ (cm)", "倍率", "高さの係数", "存在壁量 (cm)", "状態", "条件・理由"};
@@ -11481,7 +11496,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         std::none_of(planned.begin(), planned.end(), [&](const Planned& q) { return q.name == kAllMarks; })) {
       draw::Table all;
       all.title = kAllMarks;
-      all.notes.push_back("伏図・軸組図に符号を書いた材だけの数（図に描かない面材・材は入らない）。全部の数量は木拾い表・使用構造材料一覧表。");
+      all.notes.push_back("伏図・軸組図に符号を書いた材だけの表（図に描かない面材・材は入らない）。本数は建物全体の同じ符号の材の数。全部の数量は木拾い表・使用構造材料一覧表。");
       Planned marks{kAllMarks, std::nullopt, all, {}};
       // Lane submitset: kept only when every drawing whose marks it holds is.
       marks.keepOnly = true;
@@ -11513,7 +11528,10 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         while (j < s.size() && std::isdigit(static_cast<unsigned char>(s[j]))) ++j;
         return std::make_tuple(s.substr(0, i), j > i ? std::stoi(s.substr(i, j - i)) : 0, s.substr(j));
       };
+      // Lane reviewfix1 (review10 §2 の 12): a drawing's table counts the members on that drawing; the set's one the whole
+      // building's (例題N: the 火打梁 4 of the first plan, 12 in the 仕様表 and the 使用構造材料一覧表).
       if (construction) completeMemberMarks(document, all);  // lane precut1
+      else countMarksInModel(document, all);
       std::stable_sort(all.rows.begin(), all.rows.end(), [&](const auto& a, const auto& b) { return split(a[0]) < split(b[0]); });
     }
     if (fixedPaper && planned[pi].table && !planned[pi].view && !planned[pi].made) {

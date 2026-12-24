@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <regex>
@@ -1624,7 +1625,7 @@ void frameAndTitle(std::vector<Item>& items, const Paper* paper, const SheetSpec
       std::string first = c.value.substr(0, best), second = c.value.substr(best);
       for (const char* space : {"　", " "})
         if (second.rfind(space, 0) == 0) second = second.substr(std::string(space).size());
-      const double height = std::clamp(c.width / bestWidth, kSmallest, std::min(kLargest, row / 2 - 0.5));
+      const double height = std::clamp(c.width / bestWidth, kSmallest, std::min(kLargest, row / 2 - 1.0));  // lane reviewfix1: 0.5 mm clear of the frame (0.25 touched it)
       items.push_back(text(Pen::TitleBlock, P(c.x + label + 2, c.y + row * 3 / 4), first, height, 0, 1));
       items.push_back(text(Pen::TitleBlock, P(c.x + label + 2, c.y + row / 4), second, height, 0, 1));
     }

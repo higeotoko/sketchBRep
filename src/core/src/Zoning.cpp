@@ -54,6 +54,17 @@ std::pair<double, std::array<double, 2>> pointToSegment(double x, double y, cons
   return {std::hypot(x - px, y - py), {px, py}};
 }
 
+// Lane reviewfix1 (excheck1 §4 の 2): distances within this (mm) are one distance, and the point is told by its place, not by
+// "<" alone: all of a wall along the boundary is as near, and the rounding of a saved file moved the point from one end of
+// it to the other (例題H: 「面 1,300」 was drawn at another place after the file was opened again).
+constexpr double kSameDistance = 0.01;
+bool nearer(double d, const std::array<double, 2>& p, double best, const std::array<double, 2>& at) {
+  if (d < best - kSameDistance) return true;
+  if (d > best + kSameDistance) return false;
+  if (std::abs(p[0] - at[0]) > 1.0) return p[0] < at[0];
+  return p[1] < at[1] - 1.0;
+}
+
 // The nearest points of two segments (the distance, a's point, b's point). Segments that cross: 0.
 std::tuple<double, std::array<double, 2>, std::array<double, 2>> segmentToSegment(const Segment2& a, const Segment2& b) {
   const auto cross = [](double ux, double uy, double vx, double vy) { return ux * vy - uy * vx; };
@@ -68,7 +79,7 @@ std::tuple<double, std::array<double, 2>, std::array<double, 2>> segmentToSegmen
   }
   std::tuple<double, std::array<double, 2>, std::array<double, 2>> best{1e300, {}, {}};
   const auto keep = [&](double d, std::array<double, 2> p, std::array<double, 2> q) {
-    if (d < std::get<0>(best)) best = {d, p, q};
+    if (nearer(d, p, std::get<0>(best), std::get<1>(best))) best = {d, p, q};
   };
   {
     const auto [d, q] = pointToSegment(a.ax, a.ay, b);
@@ -242,24 +253,26 @@ WallSetbackResult measureWallPosition(const Document& document, double roadLimit
       const Segment2& b = boundary->lines[i];
       double lineBest = 1e300;
       std::array<gp_Pnt, 2> lineAt{};
+      std::array<double, 2> placed{};
       for (const Segment2& p : segments) {
         const auto [d, at, on] = segmentToSegment(p, b);
-        if (d < lineBest) {
+        if (nearer(d, at, lineBest, placed)) {
           lineBest = d;
+          placed = at;
           lineAt = {gp_Pnt(at[0], at[1], boundary->z), gp_Pnt(on[0], on[1], boundary->z)};
         }
       }
-      if (lineBest < best) {
+      if (lineBest < best - kSameDistance) {  // as near to two lines (a corner): the first line
         best = lineBest;
         w.distanceMm = lineBest;
         w.nearest = lineAt;
       }
       double& side = boundary->road[i] ? w.roadMm : w.neighborMm;
-      if (side < 0 || lineBest < side) {
+      if (side < 0 || lineBest < side - kSameDistance) {
         side = lineBest;
         (boundary->road[i] ? w.roadAt : w.neighborAt) = lineAt;
       }
-      if (limits[i] - lineBest > worst) {
+      if (limits[i] - lineBest > worst + kSameDistance) {
         worst = limits[i] - lineBest;
         w.againstMm = lineBest;
         w.limitMm = limits[i];

@@ -248,7 +248,7 @@ std::string withoutProgramPlaces(std::string text) {
       continue;
     }
     const std::string inside = text.substr(open, close - open);
-    if (contains(inside, "プロパティ") || contains(inside, " › ")) {
+    if (contains(inside, "プロパティ") || contains(inside, " › ") || contains(inside, " ▸ ")) {
       text.erase(open, close + right.size() - open);
       open = text.find(left, open);
     } else {
