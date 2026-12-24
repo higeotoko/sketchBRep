@@ -183,13 +183,13 @@ void addPostMarks(const doc::Document& document, const ViewSpec& spec, View& vie
     if (attribute(o, "upper_column_on_beam").empty()) continue;
     // D-5: 上階柱 at its foot, 受け梁 under the beam it stands on.
     const gp_Pnt2d foot = uv(mid);
-    view.bracingMarks.push_back({gp_Pnt2d(foot.X() + 1.2 * paper, foot.Y() + 3.0 * paper), "上階柱", 2.5});  // lane drawcheck: 2.5 mm (was 1.8)
+    view.bracingMarks.push_back(View::BracingMark::led(gp_Pnt2d(foot.X() + 1.2 * paper, foot.Y() + 3.0 * paper), foot, "上階柱", 2.5));  // lane drawcheck: 2.5 mm (was 1.8)
     double under = foot.Y();
     for (const auto& beam : beams)
       if (beam.x1 >= mid.X() - 1 && beam.x0 <= mid.X() + 1 && beam.y1 >= mid.Y() - 1 && beam.y0 <= mid.Y() + 1 &&
           std::abs(beam.z1 - b->z0) < 2)
         under = std::min(under, uv(gp_Pnt(mid.X(), mid.Y(), beam.z0)).Y());
-    view.bracingMarks.push_back({gp_Pnt2d(foot.X() + 1.2 * paper, under - 1.5 * paper), "受け梁", 2.5});
+    view.bracingMarks.push_back(View::BracingMark::led(gp_Pnt2d(foot.X() + 1.2 * paper, under - 1.5 * paper), gp_Pnt2d(foot.X(), under), "受け梁", 2.5));
     view.symbols.insert("upper_column");
   }
 }

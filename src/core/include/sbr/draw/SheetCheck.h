@@ -15,12 +15,15 @@ namespace sbr::draw {
 
 // Words smaller than this on paper (mm) are pointed at.
 constexpr double kSmallestTextMm = 1.8;
+// A leader's tip this far (mm on paper) from every line drawn points at nothing.
+constexpr double kLeaderReachMm = 1.0;
 
 struct SheetFinding {
   // text_on_text (words on other words), line_through_text (a line through the words; `other`
   // names the kind of line), off_paper (words beyond the paper), tiny_text (smaller than
   // kSmallestTextMm), off_frame (words beyond the sheet's frame, docs/257), does_not_fit (the
-  // sheet's own note that the drawing does not fit its paper, docs/257).
+  // sheet's own note that the drawing does not fit its paper, docs/257), leader_off_target (lane drawpolish1: a leader's tip
+  // more than kLeaderReachMm from every drawn line and in no small symbol: it points at nothing).
   std::string kind;
   std::string text, other;
   gp_Pnt2d at;          // the words' anchor on paper (mm from the lower left)

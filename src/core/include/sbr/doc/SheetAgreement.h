@@ -30,6 +30,10 @@ struct InsulationDepthIssue {
   double thickness = 0.0, room = 0.0;  // mm: the insulation's, the layer's
   std::string text;              // one line
 };
+// Lane drawpolish1: the layers (their places in Modeler::layerUsage) the part's insulation as given is in: the one named as
+// insulation, else for 充填 the members' (柱・間柱, 垂木, 根太・大引; never a 通気 one). Empty: none given, or the build-up has
+// no layer for it (外張り). Where the drawings put the insulation's pattern, and the tables its words.
+std::vector<std::size_t> insulatedLayers(const Document& document, const Object& object);
 // `only`: these parts alone (empty: all). Parts whose layer is not known are given with an empty `layer`.
 std::vector<InsulationDepthIssue> insulationDepthIssues(const Document& document, const std::vector<ObjectId>& only = {});
 // The lines of those thicker than their layer (not the unknown ones), joined with "\n"; empty: none.

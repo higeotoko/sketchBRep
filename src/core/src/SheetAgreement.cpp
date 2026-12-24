@@ -75,6 +75,7 @@ std::vector<PlacedRoom> placedRooms(const Document& document) {
 struct Cavity {
   std::string names;
   double thickness = 0.0;
+  std::vector<std::size_t> layers = {};  // lane drawpolish1
 };
 std::optional<Cavity> cavityOf(const Document& document, const Object& o, const std::string& kind, const std::string& material) {
   const auto usage = Modeler::layerUsage(document, o);
@@ -105,6 +106,7 @@ std::optional<Cavity> cavityOf(const Document& document, const Object& o, const 
     Cavity& c = core[i] ? members : named;
     c.names += (c.names.empty() ? "" : "＋") + l.name;
     c.thickness += l.thickness;
+    c.layers.push_back(i);
   }
   if (members.names.empty() && named.names.empty()) return std::nullopt;
   return named.thickness > members.thickness ? named : members;
@@ -180,6 +182,20 @@ std::vector<EquipmentMismatch> equipmentMismatches(const Document& document) {
       out.push_back({p.equipment, std::string(p.table) + "の位置が違います：平面図で" + p.plan + "のある「" + joined(onlyPlan) + "」が、機器表の位置にありません", ids});
   }
   return out;
+}
+
+std::vector<std::size_t> insulatedLayers(const Document& document, const Object& object) {
+  const json given = json::parse(attr(object, "insulation"), nullptr, false);
+  if (!given.is_object() || given.value("material", std::string()).empty()) return {};
+  const auto usage = Modeler::layerUsage(document, object);
+  if (!usage) return {};
+  const std::string material = given.value("material", std::string());
+  std::vector<std::size_t> out;
+  for (std::size_t i = 0; i < usage->layers.size(); ++i)
+    if (has(usage->layers[i].name, "断熱") || has(usage->layers[i].name, material)) out.push_back(i);
+  if (!out.empty() || given.value("placement", std::string()) != "fill") return out;
+  const auto cavity = cavityOf(document, object, attr(object, "kind"), material);
+  return cavity ? cavity->layers : out;
 }
 
 std::vector<InsulationDepthIssue> insulationDepthIssues(const Document& document, const std::vector<ObjectId>& only) {

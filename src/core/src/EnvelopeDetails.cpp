@@ -27,6 +27,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RoofLayers.h"  // docs/lanes/rooflayers.md
 #include "sbr/doc/Roofing.h"  // docs/lanes/owner-small.md
+#include "sbr/doc/SheetAgreement.h"
 
 #include "ThicknessText.h"  // lane tablefix
 
@@ -193,7 +194,7 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
     axis.pen = draw::Pen::Grid;
     axis.points = {uv(core, low), uv(core, high)};
     view.items.push_back(axis);
-    view.bracingMarks.push_back({uv(core, high).Translated(gp_Vec2d(0, 3.0 * 20)), "外壁の通り芯", 2.5});
+    view.bracingMarks.push_back(draw::View::BracingMark::led(uv(core, high).Translated(gp_Vec2d(0, 3.0 * 20)), uv(core, high), "外壁の通り芯", 2.5));
     if (core - roofBox.y0 > 1.0)
       view.dimensions.push_back({uv(roofBox.y0, eaveZ), uv(core, eaveZ), gp_Vec2d(0, -std::max(0.0, eaveZ - low) * 0.5),
                                  (verge ? "けらばの出 " : "軒の出 ") + mm(core - roofBox.y0)});
@@ -234,9 +235,10 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
       return;
     }
     const std::string insulation = Modeler::insulationText(o);
+    const std::vector<std::size_t> in = insulatedLayers(document, o);  // lane drawpolish1: beside the layer it is in
     for (std::size_t i = 0; i < usage->layers.size(); ++i)
       t.rows.push_back({i == 0 ? part + (usage->setName.empty() ? "" : "（" + usage->setName + "）") : "", usage->layers[i].name,
-                        thicknessText(usage->layers[i].thickness), i == 0 ? insulation : ""});
+                        thicknessText(usage->layers[i].thickness), i == (in.empty() ? 0 : in.front()) ? insulation : ""});
   };
   layers(*wall, "外壁");
   layers(*roof, "屋根");

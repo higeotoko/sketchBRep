@@ -105,6 +105,9 @@ struct Item {
   // words (empty: the pen's own row).
   int dash = 0;
   std::string legend;
+  // Lane drawpolish1: the small circle at a leader's tip, which is to be on what the words name (a drawn line or symbol):
+  // the sheet check (leader_off_target) looks at it. `text` of the circle: the words led.
+  bool leaderTip = false;
   // Lane hlast (例題H の 3 回目の比べ 見13): words laid in the margin's column (layInMargin): when only they keep the drawing
   // off its paper at the scale chosen, they are written as a key (注1) there and in full among the drawing's notes, so
   // the scale is decided by the drawing itself, not by them.
@@ -370,6 +373,16 @@ struct View {
     // Lane workfix1: with `room`, a 天井伏図's room too small for its words: led out from one of these points in the room by
     // the way that goes over the least of the other rooms (straight out of its outer wall), the shortest of those.
     std::vector<gp_Pnt2d> outFrom;
+    // Lane drawpolish1: the point named is somewhere in an area (a paving, a room), not on a drawn line: the sheet check's
+    // leader_off_target looks at the others.
+    bool area = false;
+    // Lane drawpolish1: words first looked for at `at`, beside what they name; a leader, when they are moved, to the thing
+    // itself (`on`), never to the place beside it.
+    static BracingMark led(const gp_Pnt2d& at, const gp_Pnt2d& on, std::string text, double height) {
+      BracingMark m{at, std::move(text), height};
+      m.target = on;
+      return m;
+    }
   };
   std::vector<BracingMark> bracingMarks;
   // Lane hdraw: the words' heights the project chose (doc::textHeights), for the sheet's layout (mm on paper).

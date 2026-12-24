@@ -1246,8 +1246,8 @@ void placeServiceWords(const std::vector<PipeWords>& pipes, const std::vector<Vi
     if (best) keep(std::move(*best));
     else ++noPlace[p->system + " " + p->words];
   }
-  for (const View::BracingMark& f : fixtures) {
-    if (auto placed = placeWordNear(f.at, f.text, f.height, ground, sp, 12.0, within)) keep(std::move(*placed));
+  for (const View::BracingMark& f : fixtures) {  // lane drawpolish1: a leader to the drain itself, not to the place beside it
+    if (auto placed = placeWordNear(f.target.value_or(f.at), f.text, f.height, ground, sp, 12.0, within)) keep(std::move(*placed));
     else view.bracingMarks.push_back(f);
   }
   if (!pipes.empty()) view.calculationNotes.push_back("管径・勾配は、その管の線に沿って管と同じ色で書いています。");
