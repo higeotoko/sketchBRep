@@ -133,6 +133,7 @@
 "snow_kagoshima_shi":{"title":"鹿児島市建築基準法施行細則 第9条の2","url":"http://g-reiki.city.kagoshima.lg.jp/kagoshima2/reiki_honbun/q702RG00000599.html","checked_on":"2026-12-22","citation":"鹿児島市建築基準法施行細則 第9条の2","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/region2.md（2 本目）"},
 "hokkaido_gun":{"title":"北海道 道内市町村の所在地・電話番号・メールアドレスなど（令和8年4月1日現在）","url":"https://www.pref.hokkaido.lg.jp/ss/scs/2020dounaisityousonsyozaiti.html","checked_on":"2026-12-22","note":"北海道の町村の郡を、役場の所在地（「虻田郡ニセコ町…」）で読んだ。e-Stat の廃置分合に 1970 年から一度も出ない町村は、告示の日も同じ郡"},
 "snow_aomori_shi":{"title":"青森市建築基準法施行細則 第33条","url":"https://www.city.aomori.aomori.jp/area/reiki/reiki_honbun/r180RG00000440.html","checked_on":"2026-12-24","citation":"青森市建築基準法施行細則 第33条","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/snow2.md"},
+"snow_morioka":{"title":"盛岡市建築基準法施行細則 第15条","url":"https://www.city.morioka.iwate.jp/faq/1036934/sumai/kenchiku/1029066.html","checked_on":"2026-12-24","citation":"盛岡市建築基準法施行細則 第15条","verification":"primary","verification_text":"特定行政庁の公式の文書に載っている、細則の条文・別表で読んだ","record":"docs/lanes/snow2.md"},
 "snow_hirosaki":{"title":"弘前市建築基準法施行細則 第17条","url":"https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A7A02175C&houcd=H418902100148","checked_on":"2026-12-24","citation":"弘前市建築基準法施行細則 第17条","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/snow2.md"},
 "snow_ota":{"title":"太田市建築基準法施行細則 第18条","url":"https://krr125.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf","checked_on":"2026-12-24","citation":"太田市建築基準法施行細則 第18条","verification":"primary","verification_text":"市の例規集で、細則を検索して本文を読んだ（URL は例規集の入口）","record":"docs/lanes/snow2.md"}
 },
@@ -362,7 +363,7 @@
 "02445":{"p":"青森県","n":"南部町","seismic_z":1.0,"wind_v0":34,"energy_zone":3,"snow":{"value_m":0.8,"source":"snow_aomori","heavy":"all"}},
 "02446":{"p":"青森県","n":"階上町","seismic_z":1.0,"wind_v0":34,"energy_zone":3,"snow":{"value_m":0.9,"source":"snow_aomori","heavy":"all"}},
 "02450":{"p":"青森県","n":"新郷村","seismic_z":1.0,"wind_v0":34,"energy_zone":3,"snow":{"value_m":1.3,"source":"snow_aomori","heavy":"all"}},
-"03201":{"p":"岩手県","n":"盛岡市","seismic_z":1.0,"wind_v0":30,"energy_zone":3},
+"03201":{"p":"岩手県","n":"盛岡市","seismic_z":1.0,"wind_v0":30,"energy_zone":3,"snow":{"needs":["敷地の標高"],"note":"d（m）＝ 0.0015×標高＋0.58","source":"snow_morioka","heavy":"1m"}},
 "03202":{"p":"岩手県","n":"宮古市","seismic_z":1.0,"wind_v0":30,"energy_zone":4,"snow":{"needs":["敷地の標高","海率"],"note":"d（m）＝ α×標高＋β×海率＋γ（細則の表の、区域ごとの係数）","source":"snow_iwate","heavy":"1m"},"frost":{"none":true,"source":"snow_iwate"}},
 "03203":{"p":"岩手県","n":"大船渡市","seismic_z":1.0,"wind_v0":30,"energy_zone":4,"snow":{"needs":["敷地の標高","海率"],"note":"d（m）＝ α×標高＋β×海率＋γ（細則の表の、区域ごとの係数）","source":"snow_iwate","heavy":"1m"},"frost":{"none":true,"source":"snow_iwate"}},
 "03205":{"p":"岩手県","n":"花巻市","seismic_z":1.0,"wind_v0":30,"energy_zone":3,"snow":{"needs":["敷地の標高","海率"],"note":"d（m）＝ α×標高＋β×海率＋γ（細則の表の、区域ごとの係数）","source":"snow_iwate","heavy":"1m"},"frost":{"none":true,"source":"snow_iwate"}},
