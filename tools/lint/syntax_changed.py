@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Reads the changed files with GCC (-fsyntax-only: no objects, no link), on Linux with the CI's packages installed.
 
-    python3 tools/lint/syntax_changed.py                     # changed since origin/main's fork point
+    python3 tools/lint/syntax_changed.py                     # changed since the work branch (CLAUDE.md)
     python3 tools/lint/syntax_changed.py origin/lane/base479 # since that branch
     python3 tools/lint/syntax_changed.py --files src/app/Tools.cpp tests/test_api.cpp
 
@@ -53,7 +53,7 @@ def commands(folder: Path) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="GCC reads the changed files, without building")
-    parser.add_argument("base", nargs="?", default="origin/main")
+    parser.add_argument("base", nargs="?", default=portable_cpp.WORK_BRANCH)
     parser.add_argument("--files", nargs="+", help="these files, whatever has changed")
     parser.add_argument("--users", type=int, default=6, help="how many files to read a changed header through (default 6)")
     parser.add_argument("--build", default="build-lint", help="the CMake folder (default build-lint)")

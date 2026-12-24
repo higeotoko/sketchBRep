@@ -2,7 +2,7 @@
 """Finds, without a build, C++ that one of our two compilers refuses (docs/lanes/winlint1.md).
 
     python3 tools/lint/portable_cpp.py                      # everything under src, tests, tools (seconds)
-    python3 tools/lint/portable_cpp.py --changed            # only the files changed since the work branch left main's line
+    python3 tools/lint/portable_cpp.py --changed            # only the files changed since the work branch (CLAUDE.md)
     python3 tools/lint/portable_cpp.py --changed origin/lane/base479
     python3 tools/lint/portable_cpp.py src/app/Tools.cpp    # only these files
 
@@ -40,6 +40,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 FOLDERS = ("src", "tests", "tools")
 SUFFIXES = (".cpp", ".h")
+WORK_BRANCH = "origin/claude/sketchbrep-modeler-spec-4wnp0b"
 
 # ---------------------------------------------------------------- reading a file
 
@@ -634,6 +635,21 @@ def changed_files(root: Path, base: str) -> set:
     return {n for n in names if n}
 
 
+def added_lines(root: Path, base: str) -> set:
+    """(file, line) of the lines written since the fork from base; a new file not yet in git counts whole as (file, 0)."""
+    def git(*a):
+        return subprocess.run(["git", "-C", str(root), "-c", "core.quotepath=off", *a], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace").stdout
+    lines, name = set(), ""
+    for text in git("diff", "-U0", "--diff-filter=d", git("merge-base", "HEAD", base).strip()).split("\n"):
+        if text.startswith("+++ b/"):
+            name = text[6:]
+        m = re.match(r"@@ -\S+ \+(\d+)(?:,(\d+))? @@", text)
+        if m:
+            lines.update((name, int(m.group(1)) + i) for i in range(int(m.group(2) or 1)))
+    return lines | {(n, 0) for n in git("ls-files", "--others", "--exclude-standard").split("\n") if n}
+
+
 def check(root: Path, wanted=None):
     """(findings, notes): each (file, line, rule, message)."""
     WINDOWS_NAMES.clear()
@@ -657,8 +673,8 @@ def check(root: Path, wanted=None):
 def main() -> int:
     parser = argparse.ArgumentParser(description="C++ that MSVC or GCC refuses, found without a build (docs/lanes/winlint1.md)")
     parser.add_argument("files", nargs="*", help="only these files (default: all)")
-    parser.add_argument("--changed", nargs="?", const="origin/main", metavar="BASE", help="only the files changed since BASE (default origin/main)")
-    parser.add_argument("--notes", action="store_true", help="also the notes, which never fail (shown anyway with --changed or files)")
+    parser.add_argument("--changed", nargs="?", const=WORK_BRANCH, metavar="BASE", help=f"only the files changed since BASE (default {WORK_BRANCH})")
+    parser.add_argument("--notes", action="store_true", help="also the notes, which never fail (shown anyway with files, and with --changed those on new lines)")
     parser.add_argument("--root", default=str(HERE.parent.parent), help="the checkout to read")
     options = parser.parse_args()
     root = Path(options.root).resolve()
@@ -668,6 +684,9 @@ def main() -> int:
     if options.files:
         wanted = (wanted or set()) | {Path(f).resolve().relative_to(root).as_posix() for f in options.files}
     found, notes = check(root, wanted)
+    if options.changed and not options.files and not options.notes:
+        new = added_lines(root, options.changed)
+        notes = [x for x in notes if x[:2] in new or (x[0], 0) in new]
     sys.stdout.reconfigure(encoding="utf-8")
     for name, line, rule, message in found:
         print(f"{name}:{line}: [{rule}] {message}")

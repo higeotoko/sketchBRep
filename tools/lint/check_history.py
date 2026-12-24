@@ -40,6 +40,7 @@ CASES = [  # commit, rule, file, a word of the message ("note": only a note is e
     ("906b3e26", "missing-include", "src/core/src/PlanDetails.cpp", "nlohmann"),
     ("7cac34ad", "result-ternary", "src/core/src/Schedules.cpp", "wallType"),
     ("0c6e13d0", "cpp20-lib", "src/app/PermitWorkflowPanel.cpp", "erase_if"),
+    ("f4eeb94c", "macro-in-expression", "tests/test_codereview3.cpp", "EXPECT_EQ"),
 ]
 
 
