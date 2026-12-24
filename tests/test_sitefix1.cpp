@@ -223,12 +223,8 @@ TEST_F(SiteFix, TheEntrancesDoorSillAndKitchenAreComparedWithTheEarthFloor) {
   EXPECT_TRUE(checked("door_off_earth_floor"));
   EXPECT_TRUE(has(words("construction", "平面詳細図"), "の土間"));
   EXPECT_TRUE(of("kitchen_on_earth_floor").empty());
-  const json catalog = ok("fixture_catalog");  // kept: a range-for over a temporary's member would dangle
-  std::string kitchen;
-  for (const auto& [key, list] : catalog.items())
-    if (list.is_array())
-      for (const auto& p : list)
-        if (p.is_object() && p.value("kind", std::string()) == "kitchen" && kitchen.empty()) kitchen = p.at("id");
+  const json catalog = ok("fixture_catalog", {{"kind", "kitchen"}});
+  const std::string kitchen = catalog.at("families")[0].at("products")[0].at("id");
   ok("place_fixture", {{"product", kitchen}, {"position", {5 * M, M, fl}}, {"front", {0, 1}}});
   EXPECT_EQ(of("kitchen_on_earth_floor").size(), 1u);
 }

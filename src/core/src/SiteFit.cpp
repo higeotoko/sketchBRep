@@ -377,8 +377,8 @@ std::vector<SiteFit> siteFits(const Document& document) {
     std::sort(levels.begin(), levels.end(), [](const FloorLevel& a, const FloorLevel& b) { return a.elevation < b.elevation; });
     for (SiteFit& f : out) {
       if (f.kind == "column_in_passage" || f.kind == "bolt_in_passage" || f.kind == "bolt_beside_passage") continue;
-      for (std::size_t i = 0; i < levels.size(); ++i)
-        if (levels[i].elevation <= f.at.Z() + 600.0) f.level = levels[i].name, f.storey = static_cast<int>(i) + 1;
+      for (const FloorLevel& l : levels)
+        if (isFloorLevelName(l.name) && l.elevation <= f.at.Z() + 600.0) f.storey = floorLevelStorey(l.name);
     }
   }
   for (const InsulationDepthIssue& i : insulationDepthIssues(document)) {
@@ -408,10 +408,15 @@ std::vector<std::string> siteFitNotes(const std::vector<SiteFit>& fits, const st
       {"door_off_earth_floor", {"建具表", "平面詳細図"}},
       {"kitchen_on_earth_floor", {"平面詳細図"}},
   };
-  const bool ofStorey = has(sheet, "平面詳細図") || has(sheet, "床伏図");
-  const auto here = [&](const SiteFit& f) {
-    return !ofStorey || f.level.empty() || has(sheet, f.level) || has(sheet, std::to_string(f.storey) + "階");
-  };
+  // A storey's sheet by its name: 「1FL 平面詳細図」, 「1階床伏図（1/2…）」.
+  int storey = 0;
+  for (const char* w : {"平面詳細図", "床伏図"})
+    if (const auto at = sheet.find(w); at != std::string::npos) {
+      std::string name = sheet.substr(0, at);
+      while (!name.empty() && name.back() == ' ') name.pop_back();
+      storey = floorLevelStorey(name);
+    }
+  const auto here = [&](const SiteFit& f) { return storey == 0 || f.storey == 0 || f.storey == storey; };
   std::vector<std::string> out;
   for (const Place& p : places) {
     if (std::none_of(p.sheets.begin(), p.sheets.end(), [&](const char* w) { return has(sheet, w); })) continue;

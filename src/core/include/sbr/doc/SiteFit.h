@@ -35,8 +35,7 @@ struct SiteFit {
   std::vector<ObjectId> ids;
   gp_Pnt at;          // the place in the model
   bool elsewhere = false;  // told by another check already
-  std::string level;       // the FL it is on (its name); empty: of the whole house
-  int storey = 0;          // its number from the lowest (1, 2 …; 0: not known), for 「1階床伏図」
+  int storey = 0;          // the storey it is on (floorLevelStorey: 1, 2 …); 0: not of one storey, or not known
 };
 std::vector<SiteFit> siteFits(const Document& document);
 

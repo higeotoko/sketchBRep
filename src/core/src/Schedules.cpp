@@ -10088,7 +10088,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     // Lane hfinish: or at the scale the person chose (its words placed for that scale).
     bool given = false;
     const double chosen = sheetScaleFor(chosenScales, "framing", framing->title, spec.scale, &given);
-    const draw::ViewSpec at = markedAtScale(*framing, chosen);  // lane symscale: chosen or not
+    draw::ViewSpec at = markedAtScale(*framing, chosen);  // lane symscale: chosen or not
+    at.forWork = spec.purpose == kConstructionPurpose;  // lane sitefix1: what does not fit, marked and told on it
     if (const auto first = draw::makeView(document, at)) {
       // Lane drawmarks (§11, the owner's answer「1:50 にそろえて」): at its scale always; cut into parts at grid lines (or
       // on a larger paper) when it does not fit the set's paper, never made smaller.
@@ -10625,8 +10626,6 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     {  // Lane sitefix1: what does not fit when built as drawn, on the sheets it is read on (the views' own: Drawing.cpp).
       const std::vector<SiteFit> fits = siteFits(document);
       for (Planned& p : kept) {
-        if (p.view && p.view->kind == draw::ViewKind::Plan && !p.view->framingPreset.empty() && !siteFitNotes(fits, p.name).empty())
-          p.view->forWork = true;
         if (!p.table) continue;
         for (std::string& note : siteFitNotes(fits, p.table->title)) p.table->notes.push_back(std::move(note));
         if (p.table->title == kBuildUpTableTitle)
