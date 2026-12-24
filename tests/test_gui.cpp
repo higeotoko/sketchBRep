@@ -966,6 +966,7 @@ void GuiPhase1::permitWorkflowTracksSiteInputsAndStaleGround() {
   road.kind = "検討用道路";
   road.widthMm = 5200;
   road.frontageMm = 9400;
+  road.surfaceZ = -100;  // lane auditfix1: without the height of its surface the road is 入力不足 and the first to look at
   QVERIFY(modeler.setSiteRoad({gp_Pnt(0, 0, 0), gp_Pnt(10000, 0, 0)}, road));
   const auto house = f.box(1800, 2350, 5200, 6800, 3500);
   const auto outline = modeler.createPolyline({gp_Pnt(2000, 2500, 0), gp_Pnt(6800, 2500, 0), gp_Pnt(6800, 9000, 0),
