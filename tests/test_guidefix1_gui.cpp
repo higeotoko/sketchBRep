@@ -1,8 +1,10 @@
 // Lane guidefix1 (docs/lanes/guidefix1.md): the faults of docs/lanes/guide2.md that are the screen's, each as a person meets it.
 #include <map>
+#include <set>
 #include <QtTest/QtTest>
 #include <QAbstractButton>
 #include <QAction>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -201,6 +203,52 @@ class GuiGuideFix1 : public QObject {
     QVERIFY2(w.statusText().contains(QStringLiteral("3 か所")), qPrintable(w.statusText()));
     QVERIFY(w.modeler().undo());
     QCOMPARE(braces(), std::size_t(0));
+  }
+
+  // Lane trialguide1: the walls just put in are enough: 「壁入力完了」 is ticked with them (no second visit to 木造の壁量), said
+  // on the status line, and one Ctrl+Z takes both back.
+  void bearingWallsEnoughMarkTheStoreyComplete() {
+    MainWindow w;
+    QVERIFY(shown(w));
+    run(w, "create_wall", {{"points", json::array({{0, 0}, {6 * M, 0}, {6 * M, 4 * M}, {0, 4 * M}})}, {"closed", true}, {"thickness", 120}, {"height", 2700}, {"base", 600}});
+    const auto made = w.modeler().generateFrame(R"({"inputs":{"x_bays":6,"y_bays":4,"storeys":1}})");
+    QVERIFY2(made, made.error().c_str());
+    run(w, "set_wall_calculation", {{"inputs", {{"height_m", 5.0}, {"co_designated", false}, {"wind_coefficient_cm_m2", 50}, {"input_basis", "t"}, {"walls", json::array()},
+        {"floors", {{{"id", "1"}, {"name", "1階"}, {"area_m2", 19.87}, {"wind_x_m2", 2}, {"wind_y_m2", 2}, {"plan", {{"x", {0, 6 * M}}, {"y", {0, 4 * M}}}}, {"walls_complete", false}, {"weight_kn", 8}}}}}}});
+    const auto complete = [&w] {
+      return json::parse(w.modeler().document().settings().wallCalculation).at("floors")[0].value("walls_complete", false);
+    };
+    QVERIFY(!complete());
+    const auto walls = ofKind(w, "wall");
+    QCOMPARE(walls.size(), std::size_t(4));
+    w.setSelection(walls);
+    QTRY_VERIFY(w.findChild<QPushButton*>(QStringLiteral("bearingWallsOpen")));
+    bool seen = false;
+    int marked = 0;
+    whenDialog("bearingWallDialog", &seen, [&](QDialog* d) {
+      auto* places = d->findChild<QListWidget*>(QStringLiteral("bearingWallDialogPlaces"));
+      auto* verified = d->findChild<QCheckBox*>(QStringLiteral("bearingWallDialogVerified"));
+      auto* kind = d->findChild<QComboBox*>(QStringLiteral("bearingWallDialogKind"));
+      if (!places || !verified || !kind) return;
+      kind->setCurrentIndex(kind->findData(QStringLiteral("brace_45x90")));
+      verified->setChecked(true);
+      std::set<std::string> done;  // one place in each of the four walls
+      for (int i = 0; i < places->count(); ++i) {
+        if (!(places->item(i)->flags() & Qt::ItemIsUserCheckable)) continue;
+        const json args = json::parse(places->item(i)->data(Qt::UserRole).toString().toStdString());
+        if (done.insert(args.at("wall").get<std::string>()).second) places->item(i)->setCheckState(Qt::Checked), ++marked;
+      }
+      d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+    });
+    w.findChild<QPushButton*>(QStringLiteral("bearingWallsOpen"))->click();
+    QTRY_VERIFY_WITH_TIMEOUT(seen, 10000);
+    QCOMPARE(marked, 4);
+    if (auto* box = w.findChild<QMessageBox*>(QStringLiteral("bearingWallsRefusedBox"))) QFAIL(qPrintable(box->text()));
+    QTRY_VERIFY2_WITH_TIMEOUT(complete(), qPrintable(w.statusText()), 20000);
+    QVERIFY2(w.statusText().contains(QStringLiteral("壁入力完了")), qPrintable(w.statusText()));
+    QVERIFY(w.modeler().undo());
+    QVERIFY(!complete());
+    QCOMPARE(construction::bearingWalls(w.modeler()).at("count").get<int>(), 0);
   }
 
   // 12: rooms selected together: one row changes them all.

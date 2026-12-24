@@ -24,8 +24,26 @@
 namespace sbr::app {
 using json = nlohmann::json;
 
+// Lane trialguide1: what became of 「壁入力完了」 with the walls just put in (complete_when_enough).
+static QString completedText(const json& result) {
+  const json done = result.value("walls_complete", json::object());
+  const auto names = [&done](const char* key) {
+    QStringList out;
+    const json list = done.is_object() ? done.value(key, json::array()) : json::array();
+    for (const auto& n : list) out << QString::fromStdString(n.get<std::string>());
+    return out.join(QStringLiteral("・"));
+  };
+  QString text;
+  if (const QString marked = names("marked"); !marked.isEmpty())
+    text += MainWindow::tr("%1は足りました（「壁入力完了」に印を付けました）。").arg(marked);
+  if (const QString balance = names("balance"); !balance.isEmpty())
+    text += MainWindow::tr("%1は長さは足りましたが、配置のつり合い（四分割法）がまだです。").arg(balance);
+  return text;
+}
+
 bool MainWindow::putBearingWall(const std::string& argsJson) {
   json args = json::parse(argsJson);
+  args["complete_when_enough"] = true;
   args["preview"] = true;
   const json preview = json::parse(aiBridge_->executeForPerson(json{{"command", "add_bearing_wall"}, {"args", args}}.dump()));
   const auto refused = [this](const json& list, const QString& fallback) {
@@ -97,7 +115,7 @@ bool MainWindow::putBearingWall(const std::string& argsJson) {
                 .arg(after.at("existing_m").get<double>(), 0, 'f', 2)
                 .arg(after.at("required_m").get<double>(), 0, 'f', 2);
   if (!r.value("wall", json::object()).value("verified", false)) text += tr("（仕様を確かめるまで壁量に数えません）");
-  setStatus(text + tr("。Ctrl+Z で戻せます"));
+  setStatus(text + tr("。") + completedText(r) + tr("Ctrl+Z で戻せます"));
   refreshPanels();
   return true;
 }
@@ -105,7 +123,7 @@ bool MainWindow::putBearingWall(const std::string& argsJson) {
 // Lane guidefix1 (不具合 11): several bearing walls at once: add_bearing_walls previewed, then applied as one undo step. A
 // refusal (which place, why, how to put it right) stays on the screen; nothing is changed then.
 bool MainWindow::putBearingWalls(const std::string& listJson) {
-  json args = {{"walls", json::parse(listJson)}, {"preview", true}};
+  json args = {{"walls", json::parse(listJson)}, {"preview", true}, {"complete_when_enough", true}};
   const auto refused = [this](const QString& why, bool wallInputs = false) {
     const QString text = tr("耐力壁をまとめて入れられません（何も変えていません）\n%1").arg(why);
     reportError(text);
@@ -149,7 +167,7 @@ bool MainWindow::putBearingWalls(const std::string& listJson) {
   for (const auto& w : args.at("walls")) verified = verified && w.value("verified", false);
   setStatus(tr("耐力壁を %1 か所に入れました。").arg(r.value("walls", json::array()).size()) +
             (rows.isEmpty() ? QString() : tr("壁量：%1。").arg(rows.join(QStringLiteral("、")))) +
-            (verified ? QString() : tr("（仕様を確かめるまで壁量に数えません）")) + tr("Ctrl+Z で 1 回で戻せます"));
+            (verified ? QString() : tr("（仕様を確かめるまで壁量に数えません）")) + completedText(r) + tr("Ctrl+Z で 1 回で戻せます"));
   refreshPanels();
   return true;
 }

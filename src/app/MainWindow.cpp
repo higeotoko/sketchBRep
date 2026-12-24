@@ -82,6 +82,7 @@
 #include <QSettings>
 #include <QDate>
 #include <cmath>
+#include <filesystem>
 #include <QImage>
 
 #include <Standard_Version.hxx>
