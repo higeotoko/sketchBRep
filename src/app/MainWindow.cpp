@@ -41,6 +41,7 @@
 #include "VicinityMapPreview.h"
 #include "PermitWorkflowPanel.h"
 #include "PermitForms.h"
+#include "sbr/doc/PermitApplication.h"  // lane mcpaudit1
 #include "PermitSubmission.h"
 #include "CrashLog.h"
 #include "HelpWindow.h"
@@ -4357,6 +4358,78 @@ void MainWindow::buildAiBridge() {
     if (!goToScene(index)) throw std::runtime_error("no such scene");
     return json{{"scene", scenes[index].name}}.dump();
   };
+  handlers["export_permit_form"] = [this](const std::string& args) {  // lane mcpaudit1: the File menu's Word forms
+    const json a = json::parse(args);
+    const std::string form = a.at("form").get<std::string>();
+    if (form != "application" && form != "summary" && form != "agreement")
+      throw std::runtime_error("'form' is application, summary or agreement");
+    const QString path = QString::fromStdString(a.at("path").get<std::string>());
+    const QFileInfo target(path);
+    if (!target.isAbsolute() || target.suffix().toLower() != QStringLiteral("docx"))
+      throw std::runtime_error("'path' is a full path ending in .docx");
+    if (!target.dir().exists()) throw std::runtime_error("The folder does not exist");
+    if (target.exists() && !a.value("overwrite", false))
+      throw std::runtime_error("A file is there already (another name, or 'overwrite': true)");
+    json out = {{"path", a.at("path")}, {"form", form}};
+    QByteArray bytes;
+    if (form == "agreement") {
+      QStringList unfilled;
+      bytes = buildAgreementForm(modeler_.document(), &unfilled);
+      json names = json::array();
+      for (const QString& name : unfilled) names.push_back(name.toStdString());
+      out["unfilled"] = names;
+    } else {
+      PermitFormOptions options;
+      options.summary = form == "summary";
+      options.transferAreas = a.value("transfer_areas", false);
+      if (options.transferAreas && !doc::permitFormTransfer(modeler_.document(), false).newBuilding)
+        throw std::runtime_error("'transfer_areas' is for one new building (the project outline's 工事種別)");
+      options.includeSitePlan = options.summary && a.value("site_plan", true);
+      options.includeVicinityMap = options.summary && a.value("vicinity_map", false);
+      const PermitFormDraft draft = buildPermitForm(modeler_.document(), options);
+      bytes = draft.docx;
+      if (options.summary) {
+        out["site_plan"] = draft.hasSitePlan;
+        out["vicinity_map"] = draft.hasVicinityMap;
+      }
+    }
+    if (bytes.isEmpty()) throw std::runtime_error("The form could not be made");
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
+      throw std::runtime_error("The form could not be saved (the folder, or the file is open in Word)");
+    return out.dump();
+  };
+  handlers["change_scene"] = [this](const std::string& args) {  // lane mcpaudit1: as the scene tab's menu (sceneMenu)
+    const json a = json::parse(args);
+    auto& scenes = modeler_.document().settings().scenes;
+    int index = a.value("index", -1);
+    if (!a.contains("index") && a.contains("name")) {
+      for (std::size_t i = 0; i < scenes.size(); ++i) {
+        if (scenes[i].name == a["name"].get<std::string>()) index = static_cast<int>(i);
+      }
+    }
+    if (index < 0 || index >= static_cast<int>(scenes.size())) throw std::runtime_error("no such scene");
+    const bool update = a.value("update", false), remove = a.value("delete", false);
+    if (!update && !remove && !a.contains("new_name")) throw std::runtime_error("nothing to change: give new_name, update or delete");
+    if (remove && (update || a.contains("new_name"))) throw std::runtime_error("'delete' goes alone");
+    const QString name = QString::fromStdString(a.value("new_name", std::string())).trimmed();
+    if (a.contains("new_name") && name.isEmpty()) throw std::runtime_error("Name must not be empty");
+    if (remove) {
+      scenes.erase(scenes.begin() + index);
+    } else {
+      if (update) {
+        viewport_->storeCamera(scenes[index].camera);
+        scenes[index].realistic = viewport_->realistic();
+      }
+      if (!name.isEmpty()) scenes[index].name = name.toStdString();
+    }
+    modeler_.history().markDirty();
+    refreshScenes();
+    updateTitle();
+    json list = json::array();
+    for (const doc::Scene& s : scenes) list.push_back(s.name);
+    return json{{"scenes", list}}.dump();
+  };
 
   handlers["propose"] = [this](const std::string& args) {
     const json a = json::parse(args);
@@ -4558,7 +4631,8 @@ void MainWindow::buildAiBridge() {
                       [this] { if (active_) active_->activate(); });
   connect(aiBridge_.get(), &AiBridge::commandExecuted, this,
           [this](const QString& command, bool ok, const QString& error, api::CommandApi::Effect effect) {
-            if (ok && command == QStringLiteral("open")) {
+            if (ok && (command == QStringLiteral("open") || command == QStringLiteral("new_document"))) {
+              refreshScenes();  // lane mcpaudit1: the tabs of the file now open, not of the one before
               // Lane persona1b (K-20): opened by the AI, the window says which file it is (it stayed 「無題」).
               currentPath_ = QString::fromStdString(modeler_.loadedPath());
               updateTitle();

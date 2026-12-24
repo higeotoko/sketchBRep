@@ -17,7 +17,7 @@ namespace {
 // Not in a random run: what replaces the model or reads another program's file (sbr_fuzz file does), what waits for a person
 // or the network.
 const std::set<std::string>& leftOut() {
-  static const std::set<std::string> names = {"open", "describe", "sync_skp", "import_skp", "import_step", "import_iges", "import_brep",
+  static const std::set<std::string> names = {"open", "new_document", "describe", "sync_skp", "import_skp", "import_step", "import_iges", "import_brep",
                                               "import_3dm", "import_dxf", "import_jww", "import_dae", "batch", "preview", "edit_each"};
   return names;
 }
