@@ -226,5 +226,9 @@
   },
   "links": [
     {"title": "川崎市建築基準条例及び同解説（令和8年10月版）", "url": "https://www.city.kawasaki.jp/500/cmsfiles/contents/0000035/35933/kijyunjyoureioyobidoukaisetuR8.10.pdf"}
-  ]
+  ],
+  "corner_coverage": {
+    "unknown": true,
+    "note": "市は特定行政庁なので県の細則の角地の指定は使わない。市の細則の角地の指定はまだ読んでいない"
+  }
 }

@@ -1,0 +1,71 @@
+{
+  "id": "jp-43",
+  "name": "熊本県",
+  "kind": "prefecture",
+  "note": "docs/lanes/ordinance2.md: 都道府県の層。値は条例の本文（2026-12-24 に読んだ）から。県の値が市に掛かるか確かめていない市は、市のファイルで未確認にする。積雪は別のレーンの担当",
+  "building_ordinance": {
+    "source": {
+      "title": "熊本県建築基準条例（条例の解説）",
+      "url": "https://www.pref.kumamoto.jp/uploaded/attachment/242908.pdf",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "熊本県建築基準条例（県の解説（令和6年4月一部改正の版）に載る条文）"
+    },
+    "flag_lot": {
+      "none": true,
+      "note": "一戸建ての敷地の路地状部分の幅員の決まりは、解説に載る条文に無い"
+    },
+    "cliff": {
+      "article": "第2条",
+      "height_over_m": 2,
+      "slope_over_deg": 30,
+      "distance_factor": 1.5,
+      "from": "above_toe_below_top"
+    },
+    "cliff_text": {
+      "rule": "高さ 2 m を超える がけの、上に建てる時はがけの下端から、下に建てる時はがけの上端から、がけの高さの 1.5 倍以上の水平距離を保つ（30 度を超える土地で、風化の著しくない硬岩盤を除く：解説）",
+      "exempt": "適用しない：建築物の用途・規模・構造、擁壁の設置、がけの状況により支障が無い時"
+    },
+    "corner_cut": {
+      "none": true,
+      "note": "隅切りの決まりは、解説に載る条文に無い"
+    },
+    "note": "熊本市・八代市・天草市などは取扱いが違う所がある（解説）"
+  },
+  "shadow_regulation": {
+    "source": {
+      "title": "熊本県建築基準条例（条例の解説） 第24条の2（日影による中高層の建築物の高さの制限）",
+      "url": "https://www.pref.kumamoto.jp/uploaded/attachment/313812.pdf",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "熊本県建築基準条例 第24条の2（県のページの抜粋）"
+    },
+    "default_plane_m": 4.0,
+    "rows": [
+      {
+        "zones": [
+          "low_1",
+          "low_2"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "item": 2
+      }
+    ],
+    "excluded_areas_note": "熊本市・八代市の区域（それぞれの市に確かめる）",
+    "note": "県のページの抜粋の表に田園住居地域の行は無い。表に無い地域は対象区域ではない"
+  }
+}

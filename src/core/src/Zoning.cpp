@@ -15,6 +15,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Porch.h"
+#include "sbr/doc/Region.h"
 #include "sbr/doc/ShadowRegulation.h"
 #include "sbr/doc/SiteFence.h"
 
@@ -641,7 +642,8 @@ std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document
                              : setback.applies                                      ? fixed(setback.limitMm / 1000.0, 1) + " m"
                              : setback.state == "対象外" && !setback.limitText.empty() ? "定めなし"
                                                                                     : missing;
-    const std::string shadowText = shadow.result.empty() ? missing : shadow.result;
+    std::string shadowText = shadow.result.empty() ? missing : shadow.result;
+    if (shadow.result == "対象" && prefectureOrdinanceOf(document).region) shadowText += "（市町村の条例は未確認）";  // docs/lanes/ordinance2.md §7
     std::string note = conditions.zone.empty() ? "用途地域を入れると、掛かるか分かります"
                        : !low ? "高さの限度・後退は掛からない用途地域"
                               : "入力した項目。外壁の後退：" + setback.state;

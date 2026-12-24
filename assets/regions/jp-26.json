@@ -1,0 +1,206 @@
+{
+  "id": "jp-26",
+  "name": "京都府",
+  "kind": "prefecture",
+  "note": "docs/lanes/ordinance2.md: 都道府県の層。値は条例の本文（2026-12-24 に読んだ）から。県の値が市に掛かるか確かめていない市は、市のファイルで未確認にする。積雪は別のレーンの担当",
+  "building_ordinance": {
+    "source": {
+      "title": "建築基準法施行条例（昭和35年京都府条例第13号）",
+      "url": "https://www.pref.kyoto.jp/reiki/reiki_honbun/a300RG00000732.html",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "京都府 建築基準法施行条例（令和7年4月1日施行の版）"
+    },
+    "flag_lot": {
+      "article": "第4条",
+      "rows": [
+        {
+          "length_up_to_m": 20,
+          "width_m": 2
+        },
+        {
+          "length_up_to_m": 35,
+          "width_m": 3
+        },
+        {
+          "width_m": 4
+        }
+      ],
+      "exempt": "都市計画区域内だけ。増築・改築・大規模の修繕・模様替は除く。路地状部分には門・塀のほかは建てない（第3項）"
+    },
+    "cliff": {
+      "article": "第6条",
+      "height_over_m": 2,
+      "distance_factor": 2,
+      "from": "above_toe_below_top"
+    },
+    "cliff_text": {
+      "rule": "高さ 2 m を超える がけの、上に建てる時はがけの下端から、下に建てる時はがけの上端から、がけの高さの 2 倍以上の水平距離を保つ",
+      "exempt": "除く場合：宅地造成及び特定盛土等規制法施行令に合う切土・擁壁の時など（第6条の各号）"
+    },
+    "corner_cut": {
+      "article": "第2条",
+      "road_width_under_m": 6,
+      "angle_under_deg": 120,
+      "leg_m": 2
+    },
+    "corner_text": {
+      "rule": "都市計画区域内で、幅員がそれぞれ 6 m 未満の道路が交わるかど敷地は、すみ角をはさむ辺の長さ 2 m の二等辺三角形の部分に建てない",
+      "exempt": "すみ角が 120 度以上の時は除く"
+    },
+    "note": "一端が 1.8 m 未満の道に接続する道の中の建築の制限（第3条）は、ここでは照らしていない"
+  },
+  "shadow_regulation": {
+    "source": {
+      "title": "建築基準法施行条例（昭和35年京都府条例第13号） 第19条の2・別表（日影による中高層の建築物の高さの制限）",
+      "url": "https://www.pref.kyoto.jp/reiki/reiki_honbun/a300RG00000732.html",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "京都府 建築基準法施行条例 第19条の2・別表（令和7年4月1日施行の版）"
+    },
+    "default_plane_m": 4.0,
+    "rows": [
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "far": [
+          50,
+          60
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "far": [
+          80,
+          100
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "far": [
+          150,
+          200
+        ],
+        "item": 3
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "far": [
+          100,
+          150
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "far": [
+          200
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "far": [
+          300
+        ],
+        "item": 3
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "far": [
+          200
+        ],
+        "height_district": [
+          "first",
+          "second"
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "far": [
+          200
+        ],
+        "height_district": [
+          "third",
+          "none"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "far": [
+          300,
+          400
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "neighborhood_commercial"
+        ],
+        "far": [
+          200
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "quasi_industrial"
+        ],
+        "far": [
+          200
+        ],
+        "item": 2
+      }
+    ],
+    "excluded_areas_note": "臨港地区・流通業務地区。住居系で容積率 200 % の第1種高度地区のうち綴喜郡井手町は（2）",
+    "note": "表に無い地域は対象区域ではない"
+  },
+  "corner_coverage": {
+    "source": {
+      "title": "建築基準法施行細則（京都府）",
+      "url": "https://www.pref.kyoto.jp/reiki/reiki_honbun/a300RG00000733.html",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "京都府 建築基準法施行細則 第20条"
+    },
+    "article": "第20条",
+    "text": "内角 135 度以下の角敷地で、境界線の全長の 1/4 以上が接し、隅角をはさむ 2 辺の道路がそれぞれ 5.5 m 以上・和 14 m 以上か、敷地が 200 ㎡以下のもの。全部が道路に接し、どれかが 8 m 以上のもの。間隔 25 m 以下の道路の間で 1/4 以上が接し、同じ幅員か面積の条件のもの。公園などに接し知事が認めるもの",
+    "note": "県が特定行政庁になる所の定め。市が特定行政庁の所は市の細則による"
+  }
+}

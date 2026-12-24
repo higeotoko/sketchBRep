@@ -8,6 +8,7 @@
 #include <nlohmann/json.hpp>
 
 #include "sbr/doc/Document.h"
+#include "sbr/doc/RegionValues.h"
 #include "sbr/doc/Schedules.h"
 
 namespace sbr::embedded {
@@ -465,6 +466,69 @@ RegionChoice regionChoiceOf(const Document& document) {
 
 const Region* regionOf(const Document& document) { return regionChoiceOf(document).region; }
 
+PrefectureOrdinance prefectureOrdinanceOf(const Document& document) {
+  PrefectureOrdinance out;
+  if (const RegionChoice choice = regionChoiceOf(document); choice.region || choice.how != "該当なし") return out;
+  const json outline = json::parse(document.settings().projectOutline, nullptr, false);
+  if (!outline.is_object()) return out;
+  const std::string address = outline.contains("address") && outline.at("address").is_string() ? outline.at("address").get<std::string>()
+                                                                                                : std::string();
+  // The town the person picked (region_values), else the address's (「高岡市…」 without its prefecture is found too).
+  const Municipality* town = nullptr;
+  if (const json values = outline.value("region_values", json()); values.is_object() && values.contains("municipality") &&
+                                                                  values.at("municipality").is_string())
+    town = municipalityByCode(values.at("municipality").get<std::string>());
+  if (!town) town = municipalityOfAddress(address);
+  std::string id;
+  if (town) {
+    if (regionById("jp-" + town->code)) return out;  // the town has its own file: chosen there, never the prefecture's
+    id = "jp-" + town->code.substr(0, 2);
+    out.municipality = town->name;
+  }
+  // The prefecture's layer with only its ordinance's keys.
+  static const std::vector<Region> layers = [] {
+    std::vector<Region> list;
+    for (const Region& r : regions()) {
+      if (r.kind != "prefecture") continue;
+      json kept{{"id", r.id}, {"name", r.name}};
+      Region only;
+      std::map<std::string, std::string> raw, from;
+      std::vector<std::string> none;
+      for (const char* key : {"building_ordinance", "shadow_regulation", "corner_coverage"}) {
+        const auto it = r.raw.find(key);
+        if (it == r.raw.end()) continue;
+        kept[key] = json::parse(it->second);
+        raw[key] = it->second;
+        from[key] = r.id;
+        if (kept[key].is_object() && kept[key].value("none", false)) none.push_back(key);
+      }
+      if (raw.empty()) continue;
+      only = parse(kept);
+      only.fullName = r.name;
+      only.kind = r.kind;
+      only.stack = r.stack;
+      only.raw = std::move(raw);
+      only.itemFrom = std::move(from);
+      only.itemNone = std::move(none);
+      list.push_back(std::move(only));
+    }
+    return list;
+  }();
+  for (const Region& r : layers)
+    if (town ? r.id == id : !address.empty() && address.rfind(r.name, 0) == 0) out.region = &r;
+  if (!out.region) return {};
+  out.caution = "この値は" + out.region->name + "の条例のものです。" +
+                (out.municipality.empty() ? std::string("敷地の市町村") : out.municipality) +
+                "の条例・細則は未確認です：市町村が自分の条例を定めた所では、都道府県の条例が掛からないことや、もっと厳しい決まりがあることがあります。"
+                "市町村の建築の窓口で確かめます。";
+  return out;
+}
+
+const Region* ordinanceRegionOf(const Document& document) {
+  if (const Region* region = regionOf(document)) return region;
+  return prefectureOrdinanceOf(document).region;
+}
+
 std::vector<std::pair<std::string, std::string>> regionOutlineChoices() {
   std::vector<std::pair<std::string, std::string>> out;
   for (const Region* r : siteRegions()) out.emplace_back(r->id, r->fullName);
@@ -543,6 +607,12 @@ std::vector<RegionItem> regionItems(const Region& r) {
   // docs/lanes/kanto1.md: the 細則's values where the region has them (川崎市: 垂直積雪量 30cm; shown, not yet used).
   item("local_regulations", "区市の細則（垂直積雪量・道路の高低差の緩和）", r.raw.count("local_regulations") > 0,
        rawSource("local_regulations"), "特定行政庁の施行細則の値");
+  // docs/lanes/ordinance2.md: the 角地 whose 建蔽率 may rise by 1/10 (法53条3項2号: 特定行政庁の細則). Shown, not judged.
+  item("corner_coverage", "角地の建蔽率の緩和（法53条3項2号の指定）", r.raw.count("corner_coverage") > 0, rawSource("corner_coverage"),
+       "特定行政庁の施行細則の、角地などの条件");
+  if (out.back().state == "データあり")
+    if (const json values = json::parse(r.raw.at("corner_coverage"), nullptr, false); values.is_object())
+      out.back().text += "　" + values.value("article", std::string()) + "：" + values.value("text", std::string()) + "（当たるかの判定はしていません）";
   // docs/lanes/rebarloft.md: the 特定行政庁's handling of a 小屋裏物置 (床面積・窓・固定階段).
   item("attic_storage", "小屋裏物置等の取扱い（床面積・窓・固定階段）", r.raw.count("attic_storage") > 0, rawSource("attic_storage"),
        "特定行政庁の取扱い（小屋裏物置を床面積に入れない条件、窓の上限、固定階段の可否）");
@@ -585,6 +655,16 @@ PermitCheck regionCheck(const Document& document) {
                                                              : "地名地番・高度地区から、データのある地域が見つかりません。";
     std::string known;
     for (const Region* r : siteRegions()) known += (known.empty() ? "" : "・") + r->fullName;
+    // docs/lanes/ordinance2.md §7: the prefecture's ordinance alone, with the caution.
+    if (const PrefectureOrdinance p = prefectureOrdinanceOf(document); p.region) {
+      std::string details = p.region->name + "（地名地番から。" + (p.municipality.empty() ? std::string("市町村") : p.municipality) +
+                            "のデータはまだ無い）\n" + p.caution;
+      for (const RegionItem& i : regionItems(*p.region))
+        if (i.key == "building_ordinance" || i.key == "shadow_regulation" || i.key == "corner_coverage")
+          details += "\n" + i.label + "　" + (i.from.empty() ? i.state : i.from) + "：" + i.text;
+      return {"地域のデータ", kPrefectureOnlyState,
+              details + "\n市町村の決まり（確認申請の手数料・高度地区・延焼の取扱い・受付書式など）は照合していません。データのある地域：" + known, {}, true};
+    }
     return {"地域のデータ", "地域データ無し（未確認）",
             why + "市町村の決まり（確認申請の手数料・高度地区・延焼の取扱い・受付書式など）は照合していません。国の決まりの照合は"
                   "このまま出ます。データのある地域：" + known + "（地名地番を入れるか、計画概要の「地域のデータ」で選びます）",
