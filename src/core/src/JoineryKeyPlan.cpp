@@ -6,6 +6,7 @@
 
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/draw/SheetCheck.h"
 
 namespace sbr::doc {
 namespace {
@@ -40,6 +41,40 @@ void arcsInPieces(draw::View& view) {
 bool fireMarkBox(const Item& i, double unit) {
   if (i.kind != Item::Kind::Polyline || i.pen != Pen::Visible || !i.closed || i.points.size() != 4) return false;
   return std::abs(i.points[2].X() - i.points[0].X() - 3.2 * unit) < 0.01 * unit && std::abs(i.points[2].Y() - i.points[0].Y() - 3.2 * unit) < 0.01 * unit;
+}
+// The rooms' names left for the sheet to place (no clear place among the fixtures): written in their rooms now, the thin
+// lines stopping at them, so the marks keep off them. A room too small for its name keeps it for the sheet.
+void placeRoomNames(draw::View& view, double unit) {
+  std::vector<Item> kept;  // what a name does not go over
+  for (const Item& i : view.items)
+    if (i.kind == Item::Kind::Text || i.pen == Pen::Cut) kept.push_back(i);
+  auto& marks = view.bracingMarks;
+  marks.erase(std::remove_if(marks.begin(), marks.end(), [&](const draw::View::BracingMark& mark) {
+    if (!mark.room) return false;
+    Item name;
+    name.kind = Item::Kind::Text;
+    name.pen = Pen::Text;
+    name.text = mark.text;
+    name.height = mark.height;
+    name.hAlign = name.vAlign = 1;
+    for (const auto& area : view.roomAreas) {
+      Rect box;
+      for (const gp_Pnt2d& p : area) box = {std::min(box.x0, p.X()), std::min(box.y0, p.Y()), std::max(box.x1, p.X()), std::max(box.y1, p.Y())};
+      if (area.size() < 3 || !box.holds(mark.at)) continue;
+      std::vector<gp_Pnt2d> places{mark.at};
+      for (double x = box.x0 + unit / 2; x < box.x1; x += unit)
+        for (double y = box.y0 + unit / 2; y < box.y1; y += unit) places.emplace_back(x, y);
+      std::stable_sort(places.begin(), places.end(), [&](const gp_Pnt2d& a, const gp_Pnt2d& b) { return a.SquareDistance(mark.at) < b.SquareDistance(mark.at); });
+      for (const gp_Pnt2d& p : places) {
+        name.points = {p};
+        if (!draw::textFitsInside(name, area, unit, 0.3) || !draw::textIsClear(name, kept, unit, 0.8)) continue;
+        kept.push_back(name);
+        view.items.push_back(name);
+        return true;
+      }
+    }
+    return false;
+  }), marks.end());
 }
 double floorOf(const draw::ViewSpec& plan) { return plan.frame.Location().Z() - 1100.0; }
 
@@ -211,6 +246,7 @@ std::vector<JoineryKeyPlan> joineryKeyPlans(const Document& document, const std:
       plan.view.floorPlan = false;  // no tiers of dimensions: the 平面図 has them
       plan.view.calculationNotes = {"符号は「建具表」のものです。大きさ・種類・品番は建具表を見ます。"};
       arcsInPieces(plan.view);
+      placeRoomNames(plan.view, scale);
       addMarks(document, openings[k], plan.view, scale);
       if (paper != "auto") {
         draw::SheetSpec sheet;

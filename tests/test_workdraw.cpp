@@ -271,6 +271,42 @@ TEST_F(WorkDraw, TheJoineryKeyPlansHaveTheSchedulesMarks) {
     for (const std::string& n : set(purpose).names) EXPECT_FALSE(has(n, "建具キープラン") || has(n, "断面詳細図")) << purpose << " " << n;
 }
 
+// Lane workfix1 (例題H の「納戸」): a small room full of doors: its name is written before the marks, which keep off it.
+TEST_F(WorkDraw, TheKeyPlansMarksKeepOffTheRoomsNames) {
+  levels(false);
+  walls(8 * M, 4 * M, 0, 2700);
+  for (const double y : {1.4 * M, 2.8 * M}) ok("create_wall", {{"points", {{0, y}, {8 * M, y}}}, {"type", "interior_board"}, {"base", 0}, {"height", 2700}});
+  for (const double x : {2 * M, 4 * M, 6 * M})
+    ok("create_wall", {{"points", {{x, 1.4 * M}, {x, 2.8 * M}}}, {"type", "interior_board"}, {"base", 0}, {"height", 2700}});
+  room(4 * M, 0.7 * M, 0, "廊下", "ビニルクロス");
+  const char* names[] = {"納戸", "物入", "便所", "洗面脱衣室"};
+  for (int k = 0; k < 4; ++k) {
+    room((2 * k + 1) * M, 2.1 * M, 0, names[k], "ビニルクロス");
+    opening({(2 * k + 0.6) * M, 1.4 * M, 1000}, -1, 700, 2000, 0, "swing_single");
+    opening({(2 * k + 1.4) * M, 2.8 * M, 1000}, 1, 700, 2000, 0, "swing_single");
+  }
+  const auto work = set("construction");
+  const draw::Sheet* s = sheet(work, "建具キープラン");
+  if (!s) s = sheet(work, "1FL 建具キープラン");
+  ASSERT_TRUE(s);
+  int rings = 0;
+  for (const auto& ring : s->items) {
+    if (ring.kind != draw::Item::Kind::Polyline || !ring.closed || ring.points.size() != 34) continue;
+    ++rings;
+    double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+    for (const auto& p : ring.points) x0 = std::min(x0, p.X()), y0 = std::min(y0, p.Y()), x1 = std::max(x1, p.X()), y1 = std::max(y1, p.Y());
+    for (const auto& word : s->items)
+      for (const char* name : names)
+        if (word.kind == draw::Item::Kind::Text && word.text == name) {
+          const double w = std::string(name).size() / 3 * word.height * s->scale / 2, h = word.height * s->scale / 2, g = 0.9 * s->scale;
+          const gp_Pnt2d c = word.points[0];
+          EXPECT_FALSE(x0 < c.X() + w + g && x1 > c.X() - w - g && y0 < c.Y() + h + g && y1 > c.Y() - h - g) << name;
+        }
+  }
+  EXPECT_EQ(rings, 8);
+  for (const char* name : names) EXPECT_EQ(count(*s, name), 1) << name;
+}
+
 // The site stays on the 配置図: a road beside the house takes no room on the details, and stays on the other sets' 断面図.
 TEST_F(WorkDraw, TheSiteIsNotOnTheDetails) {
   twoStoreys(8 * M, 6 * M, 5 * M);
