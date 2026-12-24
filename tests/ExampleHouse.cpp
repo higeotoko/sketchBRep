@@ -19,6 +19,26 @@
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
 
+std::vector<std::string> sbr::test::otherErrorsOfHouseH(const nlohmann::json& check) {
+  std::vector<std::string> out;
+  int told = 0, listed = 0;
+  const auto look = [&](const nlohmann::json& findings) {
+    for (const auto& f : findings) {
+      if (f.value("severity", std::string()) != "error") continue;
+      ++listed;
+      const std::string text = f.value("text", std::string());
+      if (f.value("kind", std::string()) == "outside_rule" && text.find("根入れの深さが規定外") != std::string::npos) ++told;
+      else out.push_back(f.value("kind", std::string()) + ": " + text);
+    }
+  };
+  for (const auto& sheet : check.value("sheets", nlohmann::json::array())) look(sheet.value("findings", nlohmann::json::array()));
+  look(check.value("model", nlohmann::json::array()));
+  if (told != 1) out.push_back("the foundation's depth in the low ground told " + std::to_string(told) + " times");
+  if (check.value("errors", -1) != listed)
+    out.push_back("errors " + std::to_string(check.value("errors", -1)) + ", listed " + std::to_string(listed));
+  return out;
+}
+
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX

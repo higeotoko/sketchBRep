@@ -19,6 +19,8 @@
 #include "../tools/fuzz/Sequence.h"
 #include "../tools/fuzz/Symbols.h"
 #include "sbr/KernelError.h"
+#include "sbr/api/CommandApi.h"
+#include "sbr/doc/Modeler.h"
 #include "sbr/doc/NativeFormat.h"
 #include "sbr/geom/ShapeIO.h"
 
@@ -122,6 +124,24 @@ TEST(Fuzz1, WhatIsDeletedComesBackToItsPlaceInTheList) {
   EXPECT_EQ(sbr::doc::serializeDocument(m.document()), before);
 }
 
+// Two corners at one place: refused with which ones, no word of the kernel's; the first point again at the end closes the outline.
+TEST(Fuzz1, ASiteWithOnePointTwiceIsRefusedByItsCorners) {
+  sbr::doc::Modeler m;
+  sbr::api::CommandApi api(m);
+  const auto site = [&](const json& points) {
+    return json::parse(api.execute(json{{"command", "set_site_boundary"}, {"args", {{"points", points}, {"source", "測量図"}}}}.dump()));
+  };
+  const json twice = site({{0, 0}, {9000, 0}, {9000, 0}, {9000, 8000}, {0, 8000}});
+  EXPECT_FALSE(twice.value("ok", true));
+  EXPECT_NE(twice.value("error", "").find("敷地の輪郭の 2 番目と 3 番目の点が同じ位置です"), std::string::npos) << twice.dump();
+  const json ends = site({{0, 0}, {9000, 0}, {9000, 8000}, {0, 0}, {0, 0}});
+  EXPECT_FALSE(ends.value("ok", true));
+  EXPECT_NE(ends.value("error", "").find("4 番目と 1 番目"), std::string::npos) << ends.dump();
+  EXPECT_TRUE(m.document().objects().empty());
+  EXPECT_FALSE(m.history().canUndo());
+  EXPECT_TRUE(site({{0, 0}, {9000, 0}, {9000, 8000}, {0, 8000}, {0, 0}}).value("ok", false));
+}
+
 // The answer to two edges that cannot be spanned gave a name of the kernel's inside.
 TEST(Fuzz1, TheKernelsNamesAreNotInTheAnswer) {
   EXPECT_EQ(sbr::kernelMessage(Standard_Failure("gp_Dir() - input vector has zero norm")), "two points at the same place, or a direction without a length");
@@ -167,9 +187,15 @@ TEST(Fuzz1, ShortRunOnTheEmptyModel) {
   for (unsigned n = 101; n <= 106; ++n) {
     Sequence run(folder("short_empty"));
     sbr::fuzz::Chooser chooser(n, corpus);
-    for (int i = 0; i < 50; ++i) run.take(chooser.next());
+    std::string steps;  // those that found something, to try again by hand
+    for (int i = 0; i < 50; ++i) {
+      const Step step = chooser.next();
+      const std::size_t before = run.finds().size();
+      run.take(step);
+      if (run.finds().size() != before) steps += step.command + " " + step.args.dump() + "\n";
+    }
     run.finish(false);
-    EXPECT_EQ(all(run.finds()), "") << "run " << n;
+    EXPECT_EQ(all(run.finds()), "") << "run " << n << "\n" << steps;
   }
 }
 

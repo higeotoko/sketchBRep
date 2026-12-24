@@ -134,7 +134,7 @@ TEST_F(Forms1H, TheFormsAreFilledAndWhatIsEmptyIsListed) {
   const json r = json::parse(api.execute(json{{"command", "check_drawing_set"}, {"args", {{"purpose", "submit"}}}}.dump()));
   ASSERT_TRUE(r.value("ok", false)) << r.dump().substr(0, 400);
   const json result = r.at("result");
-  EXPECT_EQ(result.value("errors", -1), 0);
+  EXPECT_EQ(test::otherErrorsOfHouseH(result), std::vector<std::string>{});  // lane reviewfix1: review10 tells the example's own 根入れ
   ASSERT_TRUE(result.contains("form_fields_missing"));
   EXPECT_EQ(result.at("form_fields_missing").size(), listed);
   bool firstFace = false;

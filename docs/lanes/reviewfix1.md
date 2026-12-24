@@ -1,7 +1,7 @@
 # レーン reviewfix1：review10 §2 と excheck1 §4 の不具合の直し
 
-日付：2026-12-25。基点：origin/lane/review10（994520b8）。origin/lane/codereview3（a2ce84a7、土台の赤の直し）を merge 済み。
-**手元では組んでいない**（決まり）。テストは CI だけが頼り。CI の結果は §5。
+日付：2026-12-25。基点：origin/lane/review10（994520b8）。origin/lane/codereview3（a2ce84a7、土台の赤の直し）と origin/lane/base481（23f95fac）を merge 済み。
+**手元では組んでいない**（決まり）。テストは CI だけが頼り。CI の結果は §6。
 
 ## 1. 直した物
 
@@ -59,8 +59,25 @@ excheck1 の「測る点も同じ」は、ここについては違った。0.01 
 - golden が動く見込み：庇の有る家の平面図、外部仕上表、仕様表の「詳しくは」、採光表、設計内容説明書、壁量計算表、部材符号表、矩計図の表、表題欄が 2 行の紙。golden と例題は commit していない。
 - 採光の係数が下がる窓では、例題の入力の係数と違うと `daylight_factor_differs` が出る。例題の合否が変わるかは確かめていない。
 
-## 5. 確認
+## 5. 土台の review10 から来た赤（CI 51619609282、3e05941a）
 
-- `tools/lint/portable_cpp.py`（winlint1 の版）：変えたファイルで 0 件。
+| 赤 | 原因 | した事 |
+|---|---|---|
+| `Forms1H.TheFormsAreFilled…`、`Forms2H.CheckTellsMissing…`、`OtherLaw1H.*` 2 件、`OtherLaw2H.ThreeStoreys…`、`ReadfixExampleH…` 2 件 | review10 の `outside_rule` が、例題 H の根入れ 50 mm（GL−400 の側。告示1347号 第1 第3項四号の 120 mm 未満）を error と言うようになった。テストは「error 0」を待っていた | **アプリが正しい**。H の入力の不足（review10 §3）なので H は直さない。テストは、その 1 件が**ちょうど 1 回**言われ、他の error が無い事を見る（`ExampleHouse` の `otherErrorsOfHouseH`）。error を数えない事にはしていない |
+| `Schedules.TheTypesOfFloorsAndRoofsAreListed` | review10 が、同じ種類名で厚さが違う物を行に分けた（前は 1 行で、1 つ目の値だけ） | **アプリが正しい**。テストを 3 行（150 と 200 が 1 行ずつ）に。厚さをそろえた後は 1 行・数 2 も見る |
+| `Struct2.SidePartsShowTheirFloorAreaGround` | review10 が「下側」を「南側」にした | **アプリが正しい**。テストの言葉を直した |
+| `Fuzz1.ShortRunOnTheEmptyModel` | `set_site_boundary` の `points` で、核の断りがそのまま出た | アプリを直した。同じ位置の点は、何番目と何番目かを言って先に断る。それ以外で核が断った時も、日本語で断る。テスト `ASiteWithOnePointTwiceIsRefusedByItsCorners` |
+| `GoldenSheets` | 下 | 下 |
+| `gui_phase1_2`・`gui_phase1_6`（一覧の外） | 行の数 10 → 11、手数料の面積の単位 | codereview3 の merge で入った直しで済むはず。CI で見る |
+
+- **Fuzz1 の元の点の並びは、突き止めていない。** 前の版の CLI で点を約 1 万通り試したが、続いて同じ点は前から英語の
+  「Polygon has coincident consecutive points」で断られ、核の断りは出なかった。同じ事がまた起きた時に分かるよう、テストは
+  見つけた手の引数も書くようにした。
+- **golden の差**（3e05941a の時）は 3 つとも意図した物：表紙の「構造は…（構造の確かめ方は未入力）」、計画概要の「外壁・軒裏・開口部の照合は延焼確認の表」、
+  室の表の「天井高 (mm)」の列（2400・未入力）。
+
+## 6. 確認
+
+- `tools/lint/portable_cpp.py`：変えたファイルで 0 件。
 - CI：（下に追記）
 - GUI 自動確認は CI の中だけ。Windows 実機確認・直した紙を絵で見る事は、していない。

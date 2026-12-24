@@ -2291,7 +2291,21 @@ ObjectId outlineFromPoints(doc::Modeler& m, const json& points, const std::strin
       throw ApiError("each point of the outline is [x, y] in mm");
     corners.emplace_back(p[0].get<double>(), p[1].get<double>(), 0.0);
   }
-  return must(m.createPolygon(corners, name));
+  // Lane reviewfix1 (Fuzz1): told which corners, in the words of the one who gave them, before the geometry is asked. (The first
+  // point given again at the end closes the outline: taken.)
+  const bool closed = corners.size() > 3 && corners.front().Distance(corners.back()) < tolerance::kLinear;
+  const std::size_t count = corners.size() - (closed ? 1 : 0);
+  for (std::size_t i = 0; i < count; ++i) {
+    const std::size_t next = (i + 1) % count;
+    if (corners[i].Distance(corners[next]) < tolerance::kMinDimension)
+      throw ApiError(name + "の輪郭の " + std::to_string(i + 1) + " 番目と " + std::to_string(next + 1) +
+                     " 番目の点が同じ位置です。どちらかを消すか、位置を直します");
+  }
+  try {
+    return must(m.createPolygon(corners, name));
+  } catch (const Standard_Failure&) {
+    throw ApiError(name + "の輪郭を、この点では作れません。同じ位置の点、行って戻る辺、離れすぎた点が無いかを確かめます");
+  }
 }
 
 // set_wall_calculation {merge}: the inputs kept with the model, changed by those given; floors and walls by their id.
