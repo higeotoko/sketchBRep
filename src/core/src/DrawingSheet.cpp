@@ -3541,12 +3541,13 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     std::vector<const Item*> written;
     for (const Item& i : items)
       if (i.kind == Item::Kind::Text) written.push_back(&i);
+    double wordsGap = kLabelGap;
     const auto leaderClear = [&] {  // lane layout: both parts of the bent line
       const double middle = at.Y() + height * s / 2;
       const gp_Pnt2d knee(mark.at.X() + (right ? 1.0 : -1.0) * std::abs(middle - mark.at.Y()) * cotAngle, middle);
       const gp_Pnt2d start(right ? at.X() - 1.0 * s : at.X() + width + 1.0 * s, middle);
       for (const auto& [p, q] : {std::pair{mark.at, knee}, std::pair{knee, start}}) {
-        const auto parts = clearOfText(p, q, written, s, kLabelGap);
+        const auto parts = clearOfText(p, q, written, s, wordsGap);
         if (parts.size() != 1 || parts.front().first.Distance(p) > 1e-6 || parts.front().second.Distance(q) > 1e-6) return false;
       }
       return true;
@@ -3583,6 +3584,34 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       const gp_Pnt2d start(right ? at.X() - 1.0 * s : at.X() + width + 1.0 * s, middle);
       return !memberLines.crosses(mark.at, knee, mark.body, 0.8 * s) && !memberLines.crosses(knee, start, mark.body, 0.0);
     };
+    // Lane sitefix1 (review8 B-3): on the construction set's sections first a place whose leader leaves the part it names
+    // and then crosses no other part (「C1 天井」 went through the roof and the beam over it).
+    const auto offParts = [&] {
+      const double middle = at.Y() + height * s / 2;
+      const gp_Pnt2d knee(mark.at.X() + (right ? 1.0 : -1.0) * std::abs(middle - mark.at.Y()) * cotAngle, middle);
+      const gp_Pnt2d start(right ? at.X() - 1.0 * s : at.X() + width + 1.0 * s, middle);
+      const double root = 3.5 * s, slant = mark.at.Distance(knee);
+      return !memberLines.crosses(mark.at, knee, {}, root) && !memberLines.crosses(knee, start, {}, std::max(0.0, root - slant));
+    };
+    if (view.spec.forWork && view.spec.kind == ViewKind::Section && !memberRule) {
+      const auto look = [&](const std::vector<Item>& on, int attempts) {
+        for (const bool avoid : {true, false})
+          for (int attempt = 0; attempt < attempts && !found; ++attempt)
+            found = place(attempt) && offParts() && textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), on, s, kLabelGap) &&
+                    leaderClear() && (!avoid || uncrossed());
+      };
+      look(items, 32);
+      clear = found;
+      // Else over a grid line (it stops at the words' box) and as near as 0.3 mm to other words, rather than through
+      // another part; near only.
+      if (!found) {
+        std::vector<Item> offGrid;
+        std::copy_if(items.begin(), items.end(), std::back_inserter(offGrid), [](const Item& i) { return i.pen != Pen::Grid; });
+        wordsGap = 0.3;
+        look(offGrid, 16);
+        wordsGap = kLabelGap;
+      }
+    }
     for (const bool avoid : {true, false})  // lane look1: a leader crossing no other first
       for (int attempt = 0; attempt < 32 && !found; ++attempt)
         found = clear = place(attempt) && crossesNone() && offMembers() &&

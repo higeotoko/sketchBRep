@@ -1176,6 +1176,13 @@ struct SheetLayoutDialog::Impl {
     if (!done) say(QStringLiteral("PDF を書き出せませんでした：%1").arg(QString::fromStdString(done.error())), true);
     else say(QStringLiteral("図面一式（%1 枚）を PDF に書き出しました：%2").arg(*done).arg(QDir::toNativeSeparators(path)));
   }
+  // Lane dxffix1: a character a DXF / JWW cannot hold (a rare kanji of a name) is told, not only written 「〓」.
+  QString notWritten(const QString& format) const {
+    if (!set || (format != QLatin1String("dxf") && format != QLatin1String("jww"))) return {};
+    std::string missing;
+    for (const std::string& c : draw::charactersNotWritten(set->sheets)) missing += c;
+    return missing.empty() ? QString() : QStringLiteral("。字の符号が無く「〓」と書いた字：%1").arg(QString::fromStdString(missing));
+  }
   void askFiles(const QString& format) {
     if (!goAhead(QStringLiteral("%1 で書き出す").arg(format.toUpper()))) return;
     const QString folder = QFileDialog::getExistingDirectory(q, QStringLiteral("図面一式を %1 で書き出すフォルダ").arg(format.toUpper()));
@@ -1183,7 +1190,7 @@ struct SheetLayoutDialog::Impl {
     const auto done = writeFiles(folder, format);
     if (!done) say(QStringLiteral("%1 を書き出せませんでした：%2").arg(format.toUpper(), QString::fromStdString(done.error())), true);
     else say(QStringLiteral("図面一式（%1 枚）を %2 で書き出しました（紙ごとに 1 ファイル）：%3")
-                 .arg(*done).arg(format.toUpper(), QDir::toNativeSeparators(folder)));
+                 .arg(*done).arg(format.toUpper(), QDir::toNativeSeparators(folder)) + notWritten(format));
   }
   // A window of the main one (a setting of the set): afterwards the set made again.
   void openAndRemake(const std::function<void()>& open) {

@@ -75,7 +75,7 @@ class DistrictGui : public QObject {
       auto* siteM2 = dialog->findChild<QDoubleSpinBox*>(QStringLiteral("districtSiteM2"));
       auto* apply = dialog->findChild<QPushButton*>(QStringLiteral("districtApply"));
       if (!status || !title || !name || !siteMode || !siteM2 || !apply) return dialog->reject();
-      focused = status->hasFocus();
+      focused = QTest::qWaitFor([&] { return status->hasFocus(); }, 5000);  // waited for, not timed (guisplit1)
       status->setCurrentIndex(status->findData(QStringLiteral("inside")));
       name->setText(QStringLiteral("日向山地区地区計画"));
       title->setText(QStringLiteral("テストのために借りた値（実在の区域ではない）"));

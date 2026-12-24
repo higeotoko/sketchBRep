@@ -118,15 +118,23 @@ Snow snowOf(const Document& document, const json& setting) {
   const json given = setting.value("snow", json::object());
   std::vector<std::string> words;
   out.region = stringIn(given, "region");
-  if (!out.region.empty()) words.push_back(out.region == "heavy" ? "多雪区域（入力）" : "多雪区域でない（入力）");
-  else
-    for (const auto& item : siteRegionValues(document).items)
-      if (item.key == "snow" && item.heavySnow) {
-        out.region = *item.heavySnow ? "heavy" : "general";
-        words.push_back(*item.heavySnow ? "多雪区域（地域のデータ）" : "多雪区域でない（地域のデータ）");
-      }
-  if (out.region.empty()) words.push_back("多雪区域かどうかが未入力");
+  if (out.region != "heavy" && out.region != "general") out.region.clear();
   double depthCm = numberIn(given, "depth_cm").value_or(0);
+  if (!out.region.empty()) words.push_back(out.region == "heavy" ? "多雪区域（入力）" : "多雪区域でない（入力）");
+  else {
+    // Lane codereview1: as the 地震力 reads it: a depth that is only a candidate decides no region.
+    const SiteRegionValues values = siteRegionValues(document);
+    if (const auto heavy = confirmedHeavySnow(values)) {
+      const std::string rule = values.municipality->values.at("snow").heavySnow;
+      if (rule == "1m" && depthCm > 0 && *heavy != (depthCm >= 100 - 1e-9))
+        words.push_back("多雪区域かどうかが、入れた垂直積雪量と地域のデータの値で違う（1 m 以上の区域が多雪区域。どちらかを選びます）");
+      else {
+        out.region = *heavy ? "heavy" : "general";
+        words.push_back(*heavy ? "多雪区域（地域のデータ）" : "多雪区域でない（地域のデータ）");
+      }
+    }
+  }
+  if (out.region.empty()) words.push_back("多雪区域かどうかが未入力");
   if (depthCm > 0) words.push_back("垂直積雪量 " + num(depthCm, 0) + " cm（出典：" + stringIn(given, "source") + "）");
   else if (const SiteSnow site = siteSnow(document); site.depthM > 0) {
     depthCm = site.depthM * 100;
@@ -138,7 +146,7 @@ Snow snowOf(const Document& document, const json& setting) {
     out.missing = out.region.empty() ? "多雪区域かどうかが未入力です（令第86条第2項）"
                                      : "多雪区域の積雪の単位荷重が未入力です（令第86条第2項ただし書：特定行政庁の規則の値。部材の検定の「積雪」に入れます）";
   if (out.missing.empty()) {
-    const bool noGuards = given.value("no_guards", false);
+    const bool noGuards = given.contains("no_guards") && given.at("no_guards") == true;  // a file's: any kind of value
     out.load = BeamSnow{depthCm * unit, noGuards};
     words.push_back("単位荷重 " + num(unit, 0) + " N/㎡/cm");
     words.push_back(noGuards ? "雪止め無し（屋根形状係数 μb＝√cos(1.5β) を乗じる）" : "屋根形状係数 1（雪止めが無いと入力した時だけ、勾配で減らす）");
@@ -151,6 +159,11 @@ Snow snowOf(const Document& document, const json& setting) {
 struct ColumnTimber {
   double fc = 0, fb = 0, fs = 0;  // 0: not known
   int sizeTable = 0;
+  double fbAcross = 0;  // lane codereview1: 集成材's Fb 幅方向 (no 寸法調整係数: the notice gives it for the 積層方向). 0: none
+  double fbAt(double sideMm) const {
+    const double along = fb * glulamSizeFactor(sizeTable, sideMm);
+    return fbAcross > 0 ? std::min(along, fbAcross) : along;
+  }
   std::string text, why, from;
 };
 ColumnTimber columnTimberOf(const Document& document, const json& setting) {
@@ -159,6 +172,9 @@ ColumnTimber columnTimberOf(const Document& document, const json& setting) {
   const auto take = [&](const TimberStrengthRow& row) {
     out.fc = row.fc, out.fb = row.fb, out.fs = row.fs, out.sizeTable = row.sizeTable;
     out.text = std::string(row.source.empty() ? "告示第1452号 " : "告示第1024号 ") + row.kind + " " + row.species + (row.grade.empty() ? "" : " " + row.grade);
+    // The way a column bends is not known: the lowest of the ways the notice gives (LVL's fb is the lower already).
+    if (row.fbNegative > 0) out.fb = std::min(out.fb, row.fbNegative);
+    if (row.kind == "集成材" && row.fbOther > 0) out.fbAcross = row.fbOther, out.text += "（曲げる向きが分からないので、Fb は積層方向と幅方向 " + num(row.fbOther, 1) + " の低い方）";
   };
   if (const auto* row = timberStrengthRow(stringIn(given, "row")); row && row->fc > 0) {
     out.from = "given";
@@ -398,7 +414,7 @@ std::string memberChecks(const Document& document, const MemberForceMap& compute
       const double side = std::min(c.widthMm, c.depthMm), A = c.widthMm * c.depthMm, Z = A * side / 6, lambda = c.slenderness;
       const double k = bucklingFactor(lambda);
       const bool wetHere = isWet(keys);
-      const double fbWhole = timber.fb * glulamSizeFactor(timber.sizeTable, std::max(c.widthMm, c.depthMm));
+      const double fbWhole = timber.fbAt(std::max(c.widthMm, c.depthMm));
       json row = {{"id", id}, {"ids", {id}}, {"key", "member:" + names.front()}, {"group", "column"}, {"kind", kind}, {"name", c.role}, {"storey", storey},
                   {"at", nullptr}, {"section", {{"width_mm", c.widthMm}, {"depth_mm", c.depthMm}}}, {"length_mm", cut(c.distanceMm, 0)}, {"slenderness", cut(lambda, 1)},
                   {"buckling_factor", cut(k, 4)}, {"wet", wetHere}, {"timber", timber.fc > 0 ? json(timber.text) : json(nullptr)}, {"deflection", nullptr}, {"cases", json::array()}};
@@ -590,7 +606,7 @@ std::string memberChecks(const Document& document, const MemberForceMap& compute
   return json{{"members", rows},
               {"counts", countRows},
               {"snow", {{"region", snow.region.empty() ? json(nullptr) : json(snow.region)}, {"n_per_m2", snow.load ? json(cut(snow.load->perM2, 1)) : json(nullptr)}, {"text", snow.text}}},
-              {"column_timber", {{"from", timber.from.empty() ? json("none") : json(timber.from)}, {"fc", timber.fc > 0 ? json(timber.fc) : json(nullptr)}, {"fb", timber.fb > 0 ? json(timber.fb) : json(nullptr)},
+              {"column_timber", {{"from", timber.from.empty() ? json("none") : json(timber.from)}, {"fc", timber.fc > 0 ? json(timber.fc) : json(nullptr)}, {"fb", timber.fb > 0 ? json(timber.fb) : json(nullptr)}, {"fb_width", timber.fbAcross > 0 ? json(timber.fbAcross) : json(nullptr)},
                                  {"fs", timber.fs > 0 ? json(timber.fs) : json(nullptr)}, {"text", timber.fc > 0 ? timber.text : timber.why}}},
               {"input", setting},
               {"assumptions", assumptions},

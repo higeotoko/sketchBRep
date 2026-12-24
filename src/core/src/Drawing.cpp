@@ -54,6 +54,7 @@
 #include "sbr/doc/AtticStorage.h"     // docs/lanes/rebarloft.md
 #include "sbr/doc/FoundationRebar.h"  // docs/lanes/rebarloft.md
 #include "sbr/doc/FoundationOutdoor.h"  // docs/lanes/porch2.md
+#include "sbr/doc/SiteFit.h"  // lane sitefix1
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Stair.h"
@@ -514,6 +515,15 @@ bool selected(const doc::Document& d, const doc::Object& o, const ViewSpec& spec
         break;
       }
     if (!part) return false;
+  }
+  // Lane sitefix1 (review8 B-7): on a 平面詳細図 the posts and studs whose top is under the cut (a lower storey's, the
+  // short ones under a window) are not cut there: seen from above through an opening they read as posts standing in it.
+  if (spec.kind == ViewKind::Plan && doc::planDetail(spec) && !o.shape.IsNull()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind != o.attributes.end() && (kind->second == "column" || kind->second == "through_column" || kind->second == "stud")) {
+      const Bnd_Box b = d.worldBounds(o);
+      if (!b.IsVoid() && b.CornerMax().Z() < spec.frame.Location().Z()) return false;
+    }
   }
   if (!std::isnan(spec.wallsBelow) && !o.shape.IsNull()) {  // docs/298
     const auto kind = o.attributes.find("kind");
@@ -1554,6 +1564,33 @@ std::vector<gp_Pnt2d> clipPolygon(const std::vector<gp_Pnt2d>& in, const std::ar
     out = std::move(next);
   }
   return out.size() >= 3 ? out : std::vector<gp_Pnt2d>{};
+}
+// Lane sitefix1: across an upright cut, from the outer face of the first wall under a roof to the last one's (the walls the
+// cut runs through that stand up to it); none: no wall there.
+std::optional<std::pair<double, double>> spanOverWalls(const doc::Document& document, const doc::Object& roof, const gp_Pln& plane, const Projection& proj) {
+  const Bnd_Box r = document.worldBounds(roof);
+  if (r.IsVoid()) return std::nullopt;
+  double from = 1e300, to = -1e300;
+  for (const doc::Object& w : document.objects()) {
+    const auto kind = w.attributes.find("kind");
+    if (kind == w.attributes.end() || kind->second != "wall" || w.shape.IsNull() || !document.isVisible(w.id)) continue;
+    const Bnd_Box b = document.worldBounds(w);
+    if (b.IsVoid()) continue;
+    const gp_Pnt lo = b.CornerMin(), hi = b.CornerMax();
+    if (hi.X() < r.CornerMin().X() || lo.X() > r.CornerMax().X() || hi.Y() < r.CornerMin().Y() || lo.Y() > r.CornerMax().Y()) continue;
+    if (hi.Z() < r.CornerMin().Z() - 300.0 || lo.Z() > r.CornerMax().Z()) continue;  // (a lower storey's; one on the roof's top)
+    double nearest = 1e300, farthest = -1e300, u0 = 1e300, u1 = -1e300;
+    for (const double x : {lo.X(), hi.X()})
+      for (const double y : {lo.Y(), hi.Y()}) {
+        const gp_Pnt p(x, y, lo.Z());
+        const double d = gp_Vec(plane.Location(), p).Dot(gp_Vec(plane.Axis().Direction())), u = proj.uv(p).X();
+        nearest = std::min(nearest, d), farthest = std::max(farthest, d), u0 = std::min(u0, u), u1 = std::max(u1, u);
+      }
+    if (nearest > 0 || farthest < 0) continue;
+    from = std::min(from, u0), to = std::max(to, u1);
+  }
+  if (from >= to) return std::nullopt;
+  return std::make_pair(from, to);
 }
 void clipToWindow(View& view, const std::array<double, 4>& w) {
   std::vector<Item> kept;
@@ -3153,6 +3190,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                 const double a0 = g(gp_Pnt(0, 0, 0).Transformed(toWorld));
                 fs.push_back({a0, g(gp_Pnt(1, 0, 0).Transformed(toWorld)) - a0, g(gp_Pnt(0, 1, 0).Transformed(toWorld)) - a0});
               }
+              // Lane sitefix1 (review8 A-3): the insulation filled in a roof is over the rooms, not in the eaves.
+              const bool insulated = std::any_of(bands.begin(), bands.end(), [](const HatchBand& b) { return b.pattern == 3 || b.pattern == 6; });
+              const auto overWalls = spec.forWork && insulated ? spanOverWalls(document, o, plane, proj) : std::nullopt;
               for (std::size_t i = 0; i < fs.size(); ++i) {
                 Item part = faceFill.front();
                 part.holes.clear();
@@ -3175,7 +3215,20 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                   }
                   part.points = std::move(kept);
                 }
-                if (part.points.size() >= 3) hatchFace(part, fs[i].a0, fs[i].au, fs[i].av, bands, 1.5 * spec.hatchScale, hatches);
+                if (part.points.size() < 3) continue;
+                if (!overWalls) {
+                  hatchFace(part, fs[i].a0, fs[i].au, fs[i].av, bands, 1.5 * spec.hatchScale, hatches);
+                  continue;
+                }
+                std::vector<HatchBand> eaveBands = bands;  // past the walls: the layers without the insulation
+                for (HatchBand& b : eaveBands)
+                  if (b.pattern == 3 || b.pattern == 6) b.pattern = 0;
+                const auto& [from, to] = *overWalls;
+                for (const auto& [u0, u1, its] : {std::tuple{-1e9, from, &eaveBands}, std::tuple{from, to, &bands}, std::tuple{to, 1e9, &eaveBands}}) {
+                  Item piece = part;
+                  piece.points = clipPolygon(part.points, {u0, -1e9, u1, 1e9});
+                  if (piece.points.size() >= 3) hatchFace(piece, fs[i].a0, fs[i].au, fs[i].av, *its, 1.5 * spec.hatchScale, hatches);
+                }
               }
               for (const HatchBand& band : bands)
                 if (band.pattern != 0) view.hatchPatterns.insert(band.pattern);
@@ -3249,6 +3302,25 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       if (local.IsVoid()) continue;
       double ux0, uy0, uz0, ux1, uy1, uz1;
       local.Get(ux0, uy0, uz0, ux1, uy1, uz1);
+      // Lane sitefix1 (review8 B-3): on the construction set's sections a fitting the cut runs through is drawn cut (its
+      // frame, sash and glass as they stand in the opening): it was left out, and a 掃き出し窓 cut off its middle was a hole.
+      if (cutting && spec.forWork && uz0 < -kOnPlane && uz1 > kOnPlane) {
+        BRepAlgoAPI_Section across(f.shape, plane, Standard_False);
+        across.SetNonDestructive(Standard_True);
+        across.Build();
+        if (across.IsDone())
+          for (TopExp_Explorer e(across.Shape(), TopAbs_EDGE); e.More(); e.Next()) {
+            const BRepAdaptor_Curve curve(TopoDS::Edge(e.Current()));
+            const int pieces = curve.GetType() == GeomAbs_Line ? 1 : 12;
+            Item outline;
+            outline.kind = pieces == 1 ? Item::Kind::Line : Item::Kind::Polyline;
+            outline.pen = Pen::Cut;
+            for (int i = 0; i <= pieces; ++i)
+              outline.points.push_back(proj.uv(curve.Value(curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * i / pieces)));
+            view.items.push_back(std::move(outline));
+          }
+        continue;
+      }
       if (cutting && uz1 > kOnPlane) continue;
       seenParts.push_back({store ? std::optional<keys::Key>(fittings->keys[k]) : std::nullopt, TopoDS_Shape(), f.shape});
     }
@@ -6471,6 +6543,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   if (spec.framingPreset == doc::kCeilingPlanPreset) doc::addCeilingPlanMarks(document, spec, view);  // lane ceiling1
   if (exterior) doc::addExteriorPlanMarks(document, spec, view);  // lane exterior1
   if (electrical) doc::finishElectricalPlan(document, *electrical, view);  // lane light1
+  if (spec.forWork || doc::planDetail(spec))  // lane sitefix1: what does not fit as drawn, on the construction set's sheets
+    for (std::string& note : doc::siteFitNotes(doc::siteFits(document), spec.title)) view.calculationNotes.push_back(std::move(note));
   if (spec.window) clipToWindow(view, *spec.window);  // docs/383
   if (view.items.empty() && view.grids.empty()) {
     return R::failure(cutting ? "Nothing on this side of the cut: check the cut height or the side looked at"

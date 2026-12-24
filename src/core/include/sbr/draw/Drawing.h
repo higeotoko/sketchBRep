@@ -238,6 +238,10 @@ struct ViewSpec {
   // Lane ceiling2 (docs/lanes/ceiling2.md): with `electrical`, as the construction set (実施図) draws it: the legend with the
   // numbers and the products, the lights' distances, the lines from the switches to their lights. False: as before (全部).
   bool electricalInFull = false;
+  // Lane sitefix1 (docs/lanes/sitefix1.md): a drawing of the construction set (実施図): a roof's filled insulation is drawn
+  // only over the walls' inside (not out to the eaves), and what does not fit as built (SiteFit.h) is marked on the
+  // foundation plan. False: as before (the application's sheets).
+  bool forWork = false;
 };
 
 // Lane roofframe (D-21): how many 垂木 of each run a 小屋伏図 draws (the rest are told in a note).
@@ -589,6 +593,9 @@ std::vector<Item> wholeWords(const Sheet& sheet);
 // layer group, pens as Jw line colours / types, layers per pen.
 Status writeDxf(const Sheet& sheet, const std::string& path);
 Status writeJww(const Sheet& sheet, const std::string& path);
+// Lane dxffix1: the characters of the sheets' words that neither file can hold (written 「〓」), once each: a rare kanji of
+// a name, to tell the person. Empty: every word is written so it can be read.
+std::vector<std::string> charactersNotWritten(const std::vector<Sheet>& sheets);
 // LayOut (docs/185): the sheets as the pages of one document (named `names`, else the sheets'
 // titles), lines, arcs, fills and text on paper with the pens' widths and line types, through
 // the LayOut part of the SketchUp SDK (loaded when needed; without it: refused, nothing written).

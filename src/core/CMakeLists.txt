@@ -42,6 +42,7 @@ add_library(sbr_core STATIC
   src/Schedules.cpp
   src/FoundationInsulation.cpp  # lane energyfix
   src/SheetAgreement.cpp  # lane energyfix
+  src/SiteFit.cpp  # lane sitefix1
   src/SmokeWindowless.cpp  # docs/lanes/smoke2.md
   src/FireSpread.cpp
   src/FireEnvelope.cpp

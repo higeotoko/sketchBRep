@@ -255,7 +255,7 @@ int fuzzFiles(const std::string& kind, const std::string& seedPath, int first, i
       if (!ok) continue;
       look(m);
     } else {
-      if (kind == "stp") {  // no command of its own: the app's File menu
+      if (kind == "stp") {  // as the app's File menu (and import_step)
         if (!m.importStep(path).ok()) continue;
         ++opened;
         mustSave(m, n, kind);

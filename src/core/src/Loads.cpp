@@ -698,7 +698,14 @@ std::vector<SeismicWallShare> seismicWallShares(const Document& document, const 
     // A wall drawn through storeys (more than 300 mm past the floor above) is taken storey by storey, not as one tall
     // wall of its lowest one.
     double from = b->z0;
-    for (int at = seismicStoreyAt(storeys, from); at >= 0 && from < b->z1 - 1; ++at) {
+    int first = seismicStoreyAt(storeys, from);
+    // Lane codereview1: a wall whose foot is under the lowest storey (a 土間, a garage) still stands in it: it was in no storey.
+    // From much lower (a basement's wall drawn up through it) from the floor only; one that ends at the floor is not the storey's.
+    if (first < 0 && n > 0 && b->z1 > storeys[0].elevation + 300) {
+      first = 0;
+      if (from < storeys[0].elevation - 1000) from = storeys[0].elevation;
+    }
+    for (int at = first; at >= 0 && from < b->z1 - 1; ++at) {
       const auto s = static_cast<std::size_t>(at);
       const bool through = s + 1 < n && b->z1 > storeys[s + 1].elevation + 300;
       const double to = through ? storeys[s + 1].elevation : b->z1;
@@ -733,10 +740,12 @@ std::string seismicStoreyLoads(const Document& document, const std::vector<Seism
   const auto storeyAt = [&](double z) { return seismicStoreyAt(storeys, z); };
   // 屋根・もや: each roof the roof tool made, to the storey it bears on.
   std::set<std::string> read;
+  bool topRoofed = false;
   for (auto& roof : construction::roofsToFit(document, gp_Trsf())) {
     read.insert(roof.id);
     const int s = storeyAt(roof.bearing - 300);
     if (s < 0) continue;
+    topRoofed = topRoofed || s + 1 == static_cast<int>(n);
     const Object* o = document.find(roof.id);
     const std::string key = "roof:" + (o ? attr(*o, "roof_type") : std::string());
     double slope = 0;
@@ -761,8 +770,12 @@ std::string seismicStoreyLoads(const Document& document, const std::vector<Seism
     }
   }
   for (const auto& o : document.objects())
-    if (attr(o, "kind") == "roof" && !read.count(o.id) && n > 0)
+    if (attr(o, "kind") == "roof" && !read.count(o.id) && n > 0) {
+      topRoofed = true;  // named here
       miss(n - 1, "屋根「" + o.name + "」：形が手で変えられていて、屋根面の面積と載る階が読めません");
+    }
+  // Lane codereview1: a top storey under no roof is not a storey without a roof's weight.
+  if (n > 0 && !topRoofed) miss(n - 1, storeys[n - 1].name + "に載る屋根がモデルにありません（屋根の重さを数えていません）");
   // 天井: each storey's floor area as its ceiling.
   const Value ceiling = valueOf(given, "ceiling", false);
   for (std::size_t s = 0; s < n; ++s) {

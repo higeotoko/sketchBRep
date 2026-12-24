@@ -9,6 +9,7 @@
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include "sbr/doc/AtticStorage.h"  // docs/lanes/rebarloft.md
 #include "sbr/doc/SheetAgreement.h"  // lane energyfix
+#include "sbr/doc/SiteFit.h"  // lane sitefix1
 #include "sbr/doc/SheetScales.h"  // lane hfinish
 #include "sbr/doc/LabelEdits.h"   // lane f6
 #include "sbr/doc/Schedules.h"
@@ -9656,6 +9657,11 @@ const std::vector<CommandDef>& commands() {
                           {"complete", !report.incomplete()}, {"summary", report.summary()}};
          return out;
        }},
+      {"import_step",  // lane exchange1: the screen had it, the AI did not
+       "Import a STEP file (.step / .stp): each product an object with its name and colour, placed as in its assembly, "
+       "in mm. History, tags and building information are not in STEP. One undo step.",
+       SCHEMA({"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}),
+       [](doc::Modeler& m,const json& a){return idsResult(must(m.importStep(text(a,"path"))));}},
       {"import_brep", "Import OCCT text BRep geometry, assuming mm. Project history and materials are not imported.",
        SCHEMA({"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}),
        [](doc::Modeler& m,const json& a){return idsResult(must(m.importBrep(text(a,"path"))));}},
@@ -9871,6 +9877,10 @@ const std::vector<CommandDef>& commands() {
        "schedule against the model), counted in total. Lane energyfix (warnings): equipment_differs (the 機器表 against the "
        "devices on the plans: count, rooms), insulation_over_layer (充填断熱 thicker than its layer), smoke_handling_missing "
        "(a 排煙上の無窓居室 with no handling given: ask the designer, then set_room_smoke). "
+       "Lane sitefix1 (warnings; ids, at): what does not fit when built as drawn: column_in_passage (a post over a 人通口), "
+       "bolt_beside_passage (an anchor bolt under 50 mm from its edge: a drawing's guide, not a law's value), floor_over_level (a "
+       "room's floor and base thicker than the FL to the 大引・土台 under it), door_off_earth_floor (an outer door's foot not at its "
+       "土間's height), sill_across_entrance (the 土台 going on under that door), kitchen_on_earth_floor. "
        "'sheet': only that one (number such as A-15, "
        "1-based index, or name); 'limit' per sheet (default 50). 'purpose' (all / submit / keep / construction) as export_drawing_set. The vicinity map's picture is not fetched here. Lane drawcheck "
        "(docs/lanes/drawcheck.md): each finding has 'severity' (error / warning) and, for the kinds below, 'basis' (where the rule "
@@ -10192,6 +10202,14 @@ const std::vector<CommandDef>& commands() {
          if (wanted.empty())  // lane energyfix: inputs that contradict one another on the sheets, or are missing there
            for (const doc::SheetAgreementFinding& f : doc::sheetAgreementFindings(m.document())) {
              model.push_back({{"kind", f.kind}, {"severity", doc::drawingFindingSeverity(f.kind)}, {"text", f.text}, {"ids", f.ids}});
+             ++total;
+             tally("warning");
+           }
+         if (wanted.empty())  // lane sitefix1: what does not fit when the house is built as drawn
+           for (const doc::SiteFit& f : doc::siteFits(m.document())) {
+             if (f.elsewhere) continue;
+             model.push_back({{"kind", f.kind}, {"severity", "warning"}, {"text", f.text + "。" + f.todo + "。"}, {"ids", f.ids},
+                              {"at", {std::round(f.at.X()), std::round(f.at.Y())}}});
              ++total;
              tally("warning");
            }
@@ -10672,7 +10690,12 @@ const std::vector<CommandDef>& commands() {
            must(format == "jww" ? draw::writeJww(set.sheets[i], path) : draw::writeDxf(set.sheets[i], path));
            files.push_back({{"number", set.numbers[i]}, {"name", set.names[i]}, {"path", path}, {"paper", set.sheets[i].paper}});
          }
-         return json{{"sheets", files}, {"notes", set.notes}, {"unfinished", set.unfinished}, {"unfinished_sheets", set.unfinishedSheets}};
+         // Lane dxffix1: what a DXF / JWW cannot hold is said (written 「〓」).
+         json notes = set.notes;
+         std::string missing;
+         for (const std::string& c : draw::charactersNotWritten(set.sheets)) missing += c;
+         if (!missing.empty()) notes.push_back("DXF・JWW に字の符号が無いため「〓」と書いた字：" + missing + "（PDF には出ます）");
+         return json{{"sheets", files}, {"notes", notes}, {"unfinished", set.unfinished}, {"unfinished_sheets", set.unfinishedSheets}};
        }},
       {"import_dae",
        "Import a COLLADA (.dae) file (e.g. exported from SketchUp Pro): each mesh an object, triangles joined "
@@ -10721,7 +10744,9 @@ const std::vector<CommandDef>& commands() {
       {"export_ifc",
        "Export the building as IFC4 (.ifc) for other BIM software: storeys from the levels; walls (create_wall) "
        "with their openings as voids, and a window / door for each opening with a fitting (a fitting with its "
-       "sill on the floor is a door); slabs; roofs; stairs; ceiling boards (make_ceilings) as ceilings of their rooms; canopies (make_canopy) as slabs of type CANOPY connected to their walls; columns, beams and members; rooms as spaces with their areas; "
+       "sill on the floor is a door); slabs; roofs; stairs; ceiling boards (make_ceilings) as ceilings of their rooms; canopies (make_canopy) as slabs of type CANOPY connected to their walls; columns, beams and members with their section, axis line and timber (set_structural_materials); wall, floor and window types with their layers; "
+       "insulation, U values, glass and fire specs as given; bearing walls; foundations, sheathing and hardware as what they are; rooms as spaces with their areas and what is around them; "
+       "the site's outline, address, north and place; fixtures, devices, pipes and cables by their places and lines; colours; "
        "grids; other solids as proxies. Lengths in mm. Element ids stay the same when exported again. Returns "
        "counts and 'notes' (what was assumed or left out). Lines, faces and notes are not exported.",
        SCHEMA({"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}),
@@ -10730,7 +10755,9 @@ const std::vector<CommandDef>& commands() {
          return json{{"storeys", s.storeys}, {"walls", s.walls}, {"slabs", s.slabs}, {"roofs", s.roofs}, {"stairs", s.stairs}, {"columns", s.columns},
                      {"beams", s.beams}, {"members", s.members}, {"openings", s.openings}, {"windows", s.windows},
                      {"doors", s.doors}, {"spaces", s.spaces}, {"grids", s.grids}, {"proxies", s.proxies}, {"piles", s.piles},
-                     {"ceilings", s.coverings}, {"canopies", s.canopies}, {"balconies", s.balconies}, {"railings", s.railings}, {"layer_sets", s.layerSets}, {"skipped", s.skipped}, {"notes", s.notes}};
+                     {"ceilings", s.coverings}, {"canopies", s.canopies}, {"balconies", s.balconies}, {"railings", s.railings}, {"layer_sets", s.layerSets},
+                     {"plates", s.plates}, {"footings", s.footings}, {"hardware", s.hardware}, {"others", s.others}, {"sections", s.sections}, {"types", s.types},
+                     {"bearing_walls", s.bearingWalls}, {"boundaries", s.boundaries}, {"fixtures", s.fixtures}, {"devices", s.devices}, {"pipes", s.pipes}, {"skipped", s.skipped}, {"notes", s.notes}};
        }},
       {"export_step", "Export visible objects (or 'ids') to STEP with names and colours.",
        SCHEMA({"type": "object", "properties": {"path": {"type": "string"},
@@ -10747,7 +10774,7 @@ const std::vector<CommandDef>& commands() {
 
 bool isFileCommand(const std::string& name) {
   return name == "save" || name == "save_copy" || name == "open" || name == "export_ifc" || name == "export_step" || name == "export_stl" || name == "export_3dm" ||
-         name == "import_brep" || name == "export_brep" || name == "import_iges" || name == "export_iges" ||
+         name == "import_step" || name == "import_brep" || name == "export_brep" || name == "import_iges" || name == "export_iges" ||
          name == "import_3dm" || name == "import_dxf" || name == "import_jww" || name == "set_material_texture" || name == "export_dae" ||
          name == "import_dae" || name == "export_skp" || name == "import_skp" || name == "sync_skp" || name == "export_drawing" || name == "export_schedule" || name == "export_drawing_set" || name == "export_gltf" ||
          name == "export_envelope_xml" ||  // docs/lanes/energy4.md
