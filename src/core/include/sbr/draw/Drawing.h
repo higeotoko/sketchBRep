@@ -238,6 +238,10 @@ struct ViewSpec {
   // Lane ceiling2 (docs/lanes/ceiling2.md): with `electrical`, as the construction set (実施図) draws it: the legend with the
   // numbers and the products, the lights' distances, the lines from the switches to their lights. False: as before (全部).
   bool electricalInFull = false;
+  // Lane sitefix2 (docs/lanes/sitefix2.md): a framing plan, a 軸組図, a services plan or a 天井伏図 of the construction set
+  // (実施図), with the marks the site builds by: the bolts' and the openings in the foundation from the grid lines, the beams'
+  // tops, which beam runs on at a crossing, the pipes' sizes along them. False: as before (every other set).
+  bool workInFull = false;
 };
 
 // Lane roofframe (D-21): how many 垂木 of each run a 小屋伏図 draws (the rest are told in a note).
