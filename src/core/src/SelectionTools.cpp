@@ -27,6 +27,12 @@ std::string kindLabel(const std::string& kind) {
       {"purlin", "母屋"},      {"ridge", "棟木"},       {"roof_post", "小屋束"}, {"lintel", "まぐさ"},
       {"window_sill", "窓台"}, {"device", "機器"},      {"fixture", "衛生器具"}, {"balcony", "バルコニー"},
       {"porch", "ポーチ"},     {"canopy", "庇"},        {"baywindow", "出窓"},   {"anchor_bolt", "アンカーボルト"},
+      // docs/lanes/uxreview1.md: the rest of a timber frame, as its preview counts them
+      {"girder", "大梁"},      {"roof_beam", "小屋梁"}, {"sloped_beam", "登り梁"}, {"hip_rafter", "隅木"},
+      {"valley_rafter", "谷木"}, {"blocking", "転び止め"}, {"horizontal_brace", "火打梁"}, {"roof_nuki", "小屋貫"},
+      {"roof_sway_brace", "桁行筋かい"}, {"floor_post", "床束"}, {"floor_girder", "大引"}, {"floor_sheathing", "床合板"},
+      {"joint", "継手"},       {"column_connection", "柱頭・柱脚の金物"}, {"beam_end_plate", "梁端の金物"},
+      {"entrance_step", "上がり框"}, {"foundation_plan", "基礎"},
       {"Solid", "ソリッド"},   {"Face", "面"},          {"Curve", "線"},         {"Shell", "シェル"},
       {"Group", "グループ"},   {"Instance", "コンポーネント"}, {"Annotation", "注記"}, {"Guide", "ガイド"},
       {"Image", "画像"}};

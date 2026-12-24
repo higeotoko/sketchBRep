@@ -4651,6 +4651,8 @@ void MainWindow::activateTool(ToolId id) {
 // --- ToolHost ---------------------------------------------------------------------
 
 void MainWindow::setStatus(const QString& text) {
+  // docs/lanes/uxreview1.md: an error stays long enough to read, then gives way to the next words (they were said behind it).
+  if (errorShown_.isValid() && errorShown_.elapsed() > 2500 && text != status_->text()) statusBar()->clearMessage();
   status_->setText(text);
   status_->setToolTip(QString());  // the label shows the whole text itself when it is cut (ElidedLabel)
   refreshConstraints();  // tools report on (nearly) every input
@@ -4749,7 +4751,8 @@ void MainWindow::reportError(const QString& raw) {
   lastError_ = text;
   statusBar()->showMessage(text, 8000);
   // docs/lanes/uxreview1.md: a refusal looked like any guidance; now it stands out until it goes away.
-  statusBar()->setStyleSheet(QStringLiteral("QStatusBar { background: #b3261e; color: #ffffff; }"));
+  statusBar()->setStyleSheet(QStringLiteral("QStatusBar { background: #b3261e; color: #ffffff; }"
+                                             "QStatusBar QWidget#viewBar QToolButton { color: #ffffff; }"));
   errorShown_.start();
   QApplication::beep();
 }
