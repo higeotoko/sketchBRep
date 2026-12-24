@@ -24,6 +24,7 @@
 
 #include "AiBridge.h"
 #include "MainWindow.h"
+#include "Messages.h"
 #include "sbr/doc/Schedules.h"
 
 namespace sbr::app {
@@ -298,7 +299,7 @@ void MainWindow::showLayoutStoreyDialog() {
     (*a)["preview"] = true;
     const json r = json::parse(aiBridge_->executeForPerson(json{{"command", "layout_storey"}, {"args", *a}}.dump()));
     if (!r.value("ok", false)) {
-      message->setText(QString::fromStdString(r.value("error", std::string("間取りを読めません"))));
+      message->setText(userMessage(QString::fromStdString(r.value("error", std::string("間取りを読めません")))));
       picture->plan = json();
       picture->update();
       return;

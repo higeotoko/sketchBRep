@@ -358,7 +358,9 @@ class GuiUxWalk1 : public QObject {
       d->findChild<QPushButton*>(s8("structuralMaterialsAdd"))->click();
       QApplication::processEvents();
       QApplication::processEvents();
-      for (int c = 1; c < t->columnCount(); ++c) QVERIFY2(t->columnWidth(c) >= 100, qPrintable(QStringLiteral("%1: %2").arg(c).arg(t->columnWidth(c))));
+      // Ten letters in the table's own font: 100 px was one font's number (70 px on the CI machine, which has no Japanese font).
+      const int letters = 10 * t->fontMetrics().horizontalAdvance(QStringLiteral("字"));
+      for (int c = 1; c < t->columnCount(); ++c) QVERIFY2(t->columnWidth(c) >= letters, qPrintable(QStringLiteral("%1: %2").arg(c).arg(t->columnWidth(c))));
     }));
   }
 
