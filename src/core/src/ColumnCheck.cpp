@@ -121,7 +121,7 @@ CornerColumns cornerColumns(const Document& document) {
   for (const auto& corner : hull) out.through += at[corner] ? 1 : 0;
   // Lane houses2: a corner with no column over the first storey's (a one-storey part, 下屋): told apart, for the reader to judge.
   if (storeys.size() >= 2) {
-    const double second = static_cast<double>(*std::next(storeys.begin()));
+    const double second = storeys[1].elevation;  // lane lawaudit1: the storeys, low to high
     for (const auto& corner : hull) {
       if (at[corner]) continue;
       out.oneStorey += std::none_of(parts.begin(), parts.end(), [&](const ColumnPart& p) {
