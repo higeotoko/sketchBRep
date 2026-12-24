@@ -1130,6 +1130,19 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
               missingPosts += (missingPosts.empty() ? "" : "、") + b.name + "（" + std::to_string(std::llround(e->at.X())) + ", " +
                               std::to_string(std::llround(e->at.Y())) + "）";
         }
+        // Lane auditfix1 (審査 A-4; 令第46条第1項・第4項): a brace drawn through a door or a window cannot be there: its wall is
+        // not counted (未評価), with the opening named, until the brace or the opening is moved.
+        if (!found.empty()) {
+          std::set<std::string> places;
+          for (const auto& m : doc::membersThroughOpenings(d).members)
+            if (m.kind == "brace" && std::find(found.begin(), found.end(), json(m.id)) != found.end()) places.insert(m.hostName + " の " + m.opening);
+          if (!places.empty()) {
+            std::string where;
+            for (const auto& p : places) where += (where.empty() ? "" : "、") + p;
+            wall.result["through_opening"] = where;
+            wall.result["reasons"].push_back("筋かいが開口（" + where + "）の中を通っています。耐力壁として数えません（開口か筋かいの位置を動かす）");
+          }
+        }
         std::sort(spans.begin(), spans.end());
         double reach = wall.a;
         for (const auto& [s0, s1] : spans)
@@ -1299,7 +1312,10 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
           if (w.floor == f.at("id") && w.direction == direction) {
             if (w.result.at("effective_m").is_null()) {
               knownWalls = false;
-              reason("未評価の耐力壁があります（内訳参照）");
+              if (w.result.contains("through_opening"))  // lane auditfix1
+                row["reasons"].push_back("筋かいが開口（" + w.result.at("through_opening").get<std::string>() + "）の中を通る耐力壁があり、数えていません");
+              else
+                reason("未評価の耐力壁があります（内訳参照）");
             } else {
               existing += w.result.at("effective_m").get<double>();
               (w.semi ? semi : bearing) += w.result.at("effective_m").get<double>();

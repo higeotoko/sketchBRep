@@ -52,6 +52,7 @@ struct DrawingSetFinding {
 //                                     (模擬審査 S-3: the 矩計図's 地盤面 −37 for the sections' +63); told on the fewer
 //   wind_area_differs       (warning) a 見付面積算定図 whose parts drawn sum to other than the wall calculation's input it
 //                                     gives (lane draw6, 区切りの点検 C-1: 見付面積の入力と図の区画が違う)
+//   wind_area_short         (error)   the same, where the parts' sum turns an enough wall quantity short (lane auditfix1)
 //   pipe_material_differs   (warning) the 仕様表's 給水・給湯管 / 排水管 (構造の仕様) naming other materials than the
 //                                     配管設備の使用材料表 (lane tablefix 8: two inputs for one thing)
 //   sheet_reference_missing (warning) a sheet that points at another by its name (「…」に書きました, a table's 詳しくは, a

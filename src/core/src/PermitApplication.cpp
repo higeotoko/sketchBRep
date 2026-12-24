@@ -563,11 +563,12 @@ class Face {
     face_.table.rows.push_back({label, ""});
   }
   // An item and its words; empty words and Required: 「未入力」 and named in the missing list.
-  void item(const std::string& label, const std::string& value, Need need = Need::Required) {
+  // `aside`: written after 「未入力」 (a figure known that is not the item's: lane auditfix1).
+  void item(const std::string& label, const std::string& value, Need need = Need::Required, const std::string& aside = {}) {
     topLevel(label);
     std::string written = value;
     if (written.empty() && need == Need::Required) {
-      written = "未入力";
+      written = "未入力" + (aside.empty() ? std::string() : "（" + aside + "）");
       missing(label);
     }
     face_.table.rows.push_back({label, written});
@@ -755,16 +756,18 @@ void siteAndBuilding(const Document& document, Face& f) {
   f.item(in(1, "【イ．敷地面積】（1）"), f.v("site_area"));
   f.item(in(1, "【ロ．用途地域等】"), f.v("zone"));
   // ハ: 法第52条第1項及び第2項の規定による容積率 (the smaller of the 指定 and the 前面道路's: lane persona4).
-  std::string far = given("designated_far");
+  // Lane auditfix1 (審査 A-14; 法第52条第1項・第2項): without the 指定 the item is not known: 未入力, the road's limit beside it.
+  std::string far = given("designated_far"), roadLimit;
   if (const RoadFloorAreaRatio road = roadFloorAreaRatio(document); road.applies) {
     double designated = 0;
     try {
       designated = far.empty() ? 0 : std::stod(far);
     } catch (...) {
     }
-    if (designated <= 0 || road.percent < designated) far = number0(road.percent);
+    if (designated > 0 && road.percent < designated) far = number0(road.percent);
+    if (designated <= 0) far.clear(), roadLimit = "指定容積率が未入力。前面道路の幅員による限度は " + number0(road.percent) + " %、法第52条第2項";
   }
-  f.item(in(1, "【ハ．建築基準法第52条第1項及び第2項の規定による建築物の容積率】"), percentOf(far));
+  f.item(in(1, "【ハ．建築基準法第52条第1項及び第2項の規定による建築物の容積率】"), percentOf(far), Need::Required, roadLimit);
   f.item(in(1, "【ニ．建築基準法第53条第1項の規定による建築物の建蔽率】"), percentOf(given("designated_coverage")));
   f.item(in(1, "【ホ．敷地面積の合計】（1）"), f.v("site_area"));
   f.item(in(1, "【ヘ．敷地に建築可能な延べ面積を敷地面積で除した数値】"), {}, Need::IfAny);

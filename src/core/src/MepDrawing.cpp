@@ -307,7 +307,10 @@ draw::View plumbingSystemView(const Document& document, double scale) {
   const PlumbingSystem s = plumbingSystem(document);
   double bottom = 0;
   bottom = std::min(bottom, drawTree(view, s.supply, 0, 0, scale, "給水・給湯（水道 → メーター → 止水弁 → 器具）"));
-  bottom = std::min(bottom, drawTree(view, s.drain, 140, 0, scale, "排水（器具 → ます → 末端の連結先。下から上へ流れる）"));
+  const double drainBottom = drawTree(view, s.drain, 140, 0, scale, "排水（器具 → ます → 末端の連結先。下から上へ流れる）");
+  bottom = std::min(bottom, drainBottom);
+  if (!s.rain.empty())  // lane auditfix1
+    bottom = std::min(bottom, drawTree(view, s.rain, 140, drainBottom - 10, scale, "雨水（竪樋 → 雨水ます → 放流先。下から上へ流れる）"));
   // The gas, when there is any.
   std::vector<SystemNode> gas;
   for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document))

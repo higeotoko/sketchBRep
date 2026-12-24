@@ -104,9 +104,11 @@ struct SiteRoad {
   std::string source;
   double widthMm = 0;     // zero = unknown
   double frontageMm = 0;  // zero = unknown; user-confirmed, independent of the outline
+  // Lane auditfix1 (規則1条の3 表二(二十八)「前面道路の路面の中心の高さ」): the road surface's height at its centre, model Z.
+  std::optional<double> surfaceZ;
   bool operator==(const SiteRoad& other) const {
     return localEdge == other.localEdge && kind == other.kind && source == other.source &&
-           widthMm == other.widthMm && frontageMm == other.frontageMm;
+           widthMm == other.widthMm && frontageMm == other.frontageMm && surfaceZ == other.surfaceZ;
   }
 };
 

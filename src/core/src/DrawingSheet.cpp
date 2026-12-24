@@ -4280,7 +4280,9 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       // Lane draftfix2 (A-8): a site plan's column narrower (30 characters), so the site is drawn a scale larger.
       // Lane submitset (drawcheck §9-1, 例題H の 1FL 平面図): a drawing too wide for the column of 44 characters tries the
       // column of 30 before its scale is made smaller (the plans of one set keep one scale).
-      for (const int chars : sideColumn ? std::vector<int>{30} : std::vector<int>{44, 30}) {
+      // Lane auditfix1: a site plan with more notes than the column of 30 holds takes a wider column (example H: 58 lines in a
+      // room of 59; one note more put them all above the drawing, and the site at 1:300 instead of 1:200).
+      for (const int chars : sideColumn ? std::vector<int>{30, 37, 44} : std::vector<int>{44, 30}) {
         std::vector<std::string> lines = wrapped(chars);
         double w = 0.0;
         for (const std::string& l : lines) w = std::max(w, textWidth(l, view.noteTextHeight));  // lane draftfix2

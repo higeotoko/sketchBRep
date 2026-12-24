@@ -5428,7 +5428,7 @@ Status Modeler::setSiteBoundary(const std::optional<SiteBoundary>& boundary) {
 
 Status Modeler::setSiteRoad(const std::array<gp_Pnt, 2>& edge, SiteRoad road, bool another) {
   if (road.source.empty() || !std::isfinite(road.widthMm) || !std::isfinite(road.frontageMm) ||
-      road.widthMm < 0 || road.frontageMm < 0)
+      road.widthMm < 0 || road.frontageMm < 0 || (road.surfaceZ && !std::isfinite(*road.surfaceZ)))
     return Status::failure("道路の根拠と、確認できた寸法を入力します");
   const auto& boundary = document_.settings().siteBoundary;
   if (!boundary) return Status::failure("先に敷地境界を指定します");

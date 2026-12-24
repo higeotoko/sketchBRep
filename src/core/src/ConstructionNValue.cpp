@@ -216,10 +216,23 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
     }
     out["semi_walls_as_zero"] = semiAsZero;  // lane bugfix1
     std::vector<WallPart> walls;
+    // Lane auditfix1 (審査 A-4): the walls not counted for a brace through an opening. Their columns are 未評価: left out, the
+    // N values there came out smaller than with the brace, as if settled.
+    std::vector<WallPart> through;
     int unevaluated = 0;
     for (const auto& w : report.value("walls", json::array())) {
       if (w.value("status", std::string()) != "evaluated" || !w.contains("start") || !w.contains("end")) {
         ++unevaluated;
+        if (w.contains("through_opening") && w.contains("start") && w.contains("end")) {
+          WallPart p;
+          p.floor = floorIndex.count(w.at("floor").get<std::string>()) ? floorIndex.at(w.at("floor").get<std::string>()) : 0;
+          p.direction = w.at("direction");
+          const int along = p.direction == "X" ? 0 : 1;
+          const double s = w.at("start").at(along).get<double>(), e = w.at("end").at(along).get<double>();
+          p.line = w.at("start").at(1 - along).get<double>();
+          p.a = std::min(s, e), p.b = std::max(s, e);
+          through.push_back(p);
+        }
         continue;
       }
       WallPart p;
@@ -576,6 +589,12 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
         if (!isCorner || !upperCorner) row["reasons"].push_back("出隅かどうかを決める階の平面の範囲（plan）がありません");
         bool any = false;
         double best = -1e300;
+        for (const WallPart& w : through) {  // lane auditfix1
+          const double t = w.direction == "X" ? p.X() : p.Y(), line = w.direction == "X" ? p.Y() : p.X();
+          if ((w.floor != f && !(upper && w.floor == 2)) || std::abs(w.line - line) > 1.0 || t < w.a - 1.0 || t > w.b + 1.0) continue;
+          any = true;
+          row["reasons"].push_back(w.direction + "方向：付く耐力壁の筋かいが開口の中を通っています（壁が未評価）");
+        }
         // Lane gridframe (docs/lanes/gridframe.md): a first-storey column under the middle of a second-storey braced bay
         // longer than one grid bay (1,820: no second-storey column stands over it, and the bay's wall passes over it
         // without ending there) has no 「当該柱に連続する2階柱」 (manual p.101, 図3-19: A2 is that column's difference):

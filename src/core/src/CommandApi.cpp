@@ -1814,6 +1814,7 @@ json siteInfoJson(const doc::Document& document) {
                        {"source", r.road->source},
                        {"width_m", r.road->widthMm > 0 ? json(r.road->widthMm / 1000.0) : json(nullptr)},
                        {"frontage_m", r.road->frontageMm > 0 ? json(r.road->frontageMm / 1000.0) : json(nullptr)},
+                       {"surface_z", r.road->surfaceZ ? json(*r.road->surfaceZ) : json(nullptr)},
                        {"first", r.first}});
     }
   } else {
@@ -8730,12 +8731,15 @@ const std::vector<CommandDef>& commands() {
       {"set_site_road",
        "Attach road facts to one outer edge of the assigned site boundary. Edge endpoints are model points "
        "in mm; width_m and frontage_m are confirmed measurements in metres and may be omitted. "
+       "surface_z: the road surface's height at its centre (前面道路の路面の中心の高さ), model Z in mm: written on the site "
+       "plan (高低差) and the sections; omitted, the height study's figure is used where it can be, else 未入力 is written. "
        "docs/369: a corner site (角地) has more than one road: 'another': true adds the road on its own edge (a road "
        "already on that edge is replaced) and keeps the first; without it the first road is set. "
        "Pass clear:true to remove the roads (with start/end: only the road on that edge). One undo step.",
        SCHEMA({"type": "object", "properties": {"start": {"type": "array"}, "end": {"type": "array"},
                "kind": {"type": "string"}, "source": {"type": "string"}, "width_m": {"type": "number"},
-               "frontage_m": {"type": "number"}, "clear": {"type": "boolean"}, "another": {"type": "boolean"}}}),
+               "frontage_m": {"type": "number"}, "surface_z": {"type": ["number", "null"]}, "clear": {"type": "boolean"},
+               "another": {"type": "boolean"}}}),
        [](doc::Modeler& m, const json& a) {
          if (a.value("clear", false)) {
            if (a.contains("start") || a.contains("end")) must(m.clearSiteRoadAt({point(a, "start"), point(a, "end")}));
@@ -8746,6 +8750,7 @@ const std::vector<CommandDef>& commands() {
            road.source = text(a, "source");
            road.widthMm = numberOr(a, "width_m", 0.0) * 1000.0;
            road.frontageMm = numberOr(a, "frontage_m", 0.0) * 1000.0;
+           if (a.contains("surface_z") && !a.at("surface_z").is_null()) road.surfaceZ = number(a, "surface_z");
            must(m.setSiteRoad({point(a, "start"), point(a, "end")}, std::move(road), a.value("another", false)));
          }
          return json::object();
@@ -9604,6 +9609,9 @@ const std::vector<CommandDef>& commands() {
        "height_mismatch (one level - 地盤面, GL, each FL - at different heights on different sheets), daylight_factor_differs / road_setback_differs / clear_height_differs (warning: a value given that the model's dimensions do not bear out), "
        "wind_area_differs (warning, lane "
        "draw6: a 見付面積算定図 whose parts drawn sum to other than the wall calculation's 見付面積 input it gives), "
+       "wind_area_short (error, lane auditfix1: the same where the parts' sum turns an enough wall quantity short), "
+       "member_in_opening (error, 'model', lane auditfix1: columns or braces running through a door or a window; the wall of "
+       "such a brace is not counted by check_wall_quantity), "
        "pipe_material_differs (warning, lane tablefix: the pipes' materials of the structural specs, on the 仕様表, against the rows "
        "of set_pipe_materials), sheet_reference_missing (warning, lane readfix: a sheet "
         "that points at another by a name no sheet of the set has). 'model' also has "
@@ -9731,6 +9739,32 @@ const std::vector<CommandDef>& commands() {
                tally("warning");
                ++total;
              }
+         }
+         // Lane auditfix1 (審査 A-4): columns and braces running through a door or a window: the sheets show both, and a brace
+         // there cannot be a 耐力壁's. (The studs are the stage 3 row's.)
+         if (wanted.empty()) {
+           std::map<std::string, std::vector<const doc::OpeningMember*>> byOpening;
+           const doc::OpeningMembers through = doc::membersThroughOpenings(m.document());
+           for (const auto& one : through.members)
+             if (!one.edge && one.kind != "stud") byOpening[one.hostName + " の " + one.opening].push_back(&one);
+           for (const auto& [where, members] : byOpening) {
+             json ids = json::array();
+             std::string columns, braces;
+             for (const auto* one : members) {
+               ids.push_back(one->id);
+               std::string& list = one->kind == "brace" ? braces : columns;
+               list += (list.empty() ? "" : "・") + one->name;
+             }
+             std::string text = "開口（" + where + "）の中を";
+             if (!columns.empty()) text += "柱（" + columns + "）";
+             if (!braces.empty()) text += std::string(columns.empty() ? "" : "と") + "筋かい（" + braces + "）";
+             text += "が通っています。" + std::string(braces.empty() ? "" : "この筋かいの壁は耐力壁に数えていません（壁量計算表・耐力壁の一覧は未評価）。") +
+                     "開口か、柱・筋かいの位置を動かします";
+             model.push_back({{"kind", "member_in_opening"}, {"severity", doc::drawingFindingSeverity("member_in_opening")}, {"ids", ids},
+                              {"text", text}, {"basis", "建築基準法施行令 第46条第1項・第4項（釣合い良く配置した軸組）、第47条第1項"}});
+             tally(doc::drawingFindingSeverity("member_in_opening"));
+             ++total;
+           }
          }
          // Lane drawcheck §12 (ペルソナ 2 G-02): a roof, a canopy, a balcony past the site's boundary (法第44条 on a road's side).
          if (wanted.empty())

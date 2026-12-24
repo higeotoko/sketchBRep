@@ -86,6 +86,15 @@ struct WindAreaDrawing {
 };
 // `scale`: the sheet's (the parts' dimensions and words are sized to it, as a 求積図's).
 std::vector<WindAreaDrawing> windAreaDrawings(const Document& document, double scale = 100.0);
+// Lane auditfix1 (審査 A-1; 令第46条第4項): the storeys and directions where the input 見付面積 is smaller than the 算定図's parts
+// and the wall quantity, enough for the input, falls short for the parts' sum (the larger of the earthquake's and the wind's).
+struct WindAreaShortfall {
+  std::string floor, storey, direction;  // the calculation's floor id and name, "X" or "Y"
+  double usedM2 = 0.0, partsM2 = 0.0;
+  double requiredM = 0.0, existingM = 0.0;  // by the parts' sum (m)
+  std::string text;                         // one sentence for the sheets, the stage and the check
+};
+std::vector<WindAreaShortfall> windAreaShortfalls(const Document& document);
 
 // 25: 省エネ基準適否チェックリスト (仕様基準), as 熊本 添付3 lays it out: 断熱材の熱抵抗 by part, 開口部の熱貫流率・日射遮蔽,
 // 設備機器 (暖冷房・換気・給湯・照明), each 適 / 不適 / 該当なし / 要確認, from the insulation and opening tables' own

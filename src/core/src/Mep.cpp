@@ -329,7 +329,7 @@ std::vector<DrainBasin> drainBasins(const Document& document) {
   std::map<std::string, int> counts;
   for (std::size_t i = 0; i < site.points.size(); ++i) {
     const DrainagePoint& p = site.points[i];
-    if (p.kind == "rain_basin") continue;
+    if (p.kind == "rain_basin" || p.kind == "downspout") continue;  // the rain's (lane auditfix1, 審査 A-7: a 竪樋 is no basin)
     DrainBasin b;
     b.number = static_cast<int>(i) + 1;
     b.kind = p.kind;
@@ -563,6 +563,15 @@ PlumbingSystem plumbingSystem(const Document& document) {
     if (mepPoints(document, "vent_pipe").empty() && !fixtures.empty())
       s.notes.push_back("通気管の位置が未入力です（表一（十）系統図「排水トラップ、通気管等の位置」。器具トラップは器具に含む）");
   }
+  // Lane auditfix1 (審査 A-7; 規則第1条の3 第4項 表一（十）系統図「配管設備の末端の連結先」): the rain's own way, as the site plan has it.
+  if (!s.drain.empty() && !site.empty())
+    if (const RainRoute rain = rainRoute(document); rain.roofs) {
+      // Together, not one by one: which 竪樋 runs to which ます is not in the model.
+      const auto many = [](const char* what, int n) { return std::string(what) + (n > 0 ? "（" + std::to_string(n) + " か所）" : " 未入力"); };
+      s.rain.push_back({"rain_end", "", "main", "雨水の放流先：" + (rain.outlet.empty() ? std::string("未入力") : rain.outlet), "", false});
+      s.rain.push_back({"rain_basin", "rain_end", "basin", many("雨水ます", rain.basins), "", false});
+      s.rain.push_back({"downspout", "rain_basin", "drain", many("竪樋", rain.downspouts), "", false});
+    }
   // The electricity.
   const auto service = mepPoints(document, "service_point");
   const auto power = mepPoints(document, "power_meter");
@@ -780,7 +789,7 @@ std::string plumbingInfoJson(const Document& document) {
       a.push_back({{"id", n.id}, {"parent", n.parent}, {"kind", n.kind}, {"label", n.label}, {"note", n.note}, {"hot", n.hot}});
     return a;
   };
-  out["system"] = {{"supply", nodes(s.supply)}, {"drain", nodes(s.drain)}, {"electrical", nodes(s.electrical)},
+  out["system"] = {{"supply", nodes(s.supply)}, {"drain", nodes(s.drain)}, {"rain", nodes(s.rain)}, {"electrical", nodes(s.electrical)},
                    {"end", s.end}, {"notes", s.notes}};
   json kinds = json::array();
   for (const MepDeviceKind& k : mepDeviceKinds())

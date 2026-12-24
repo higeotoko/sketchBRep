@@ -218,6 +218,10 @@ void PermitWorkflowPanel::Reading::readSiteChecks() {
         lines << (roads.size() > 1 ? translated("道路 %1：").arg(lines.size() + 1) : QString()) +
                      translated("種別 %1\n幅員 %2　接道長 %3\n確認資料 %4")
                          .arg(kind, width, frontage, QString::fromStdString(one.source));
+        if (const auto issue = doc::roadSurfaceIssue(document_, one); !issue.empty()) {  // lane auditfix1
+          lines.back() += QStringLiteral("\n") + QString::fromStdString(issue);
+          partial = true;
+        }
       }
       rows_.push_back({roadLabel, partial ? translated("入力不足") : entered, lines.join(QStringLiteral("\n")),
                        roadEdit, Action::SavedRoad, partial});

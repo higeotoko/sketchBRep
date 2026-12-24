@@ -157,6 +157,7 @@ struct SystemNode {
 };
 struct PlumbingSystem {
   std::vector<SystemNode> supply, drain;
+  std::vector<SystemNode> rain;        // lane auditfix1: 雨水の放流先 ← 雨水ます ← 竪樋, apart from the sewage (its missing ones 未入力)
   std::vector<SystemNode> electrical;  // 受電点 → 電力量計 → 分電盤
   std::vector<std::string> notes;      // what is missing, in words
   std::string end;                     // 配管設備の末端の連結先 (公共下水道 …); empty: not given
