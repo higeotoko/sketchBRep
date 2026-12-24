@@ -910,6 +910,59 @@ struct Plan {
     return entries.contains(role) && entries.at(role).contains("stock_length") ? entries.at(role).at("stock_length").get<double>()
                                                                                  : stock;
   }
+  // Lane housefix1 (houses2 §6 の 12): a joint is put as far as one stock length reaches, and what is left at the end was
+  // whatever is left (例題J の土台 298 mm). A timber cut by a joint is not left shorter than one bay (the module, taken
+  // between 600 and 1000 mm: a usual working length, not a law's value) when the same number of pieces can be had otherwise.
+  double shortestPiece() const { return std::clamp(module, 600.0, 1000.0); }
+  bool shortPiece(double from, double to, const std::vector<double>& joints) const {
+    double start = from;
+    for (const double j : joints) {
+      if (j - start < shortestPiece() - 1e-6) return true;
+      start = j;
+    }
+    return !joints.empty() && to - start < shortestPiece() - 1e-6;
+  }
+  // The joints among `places` that cut [from, to] into `count` pieces, none over `stock`, the shortest of them as long as it
+  // can be (of equal ones, the first joint the farthest); empty when there are none. `notFirst`: a place the first joint may
+  // not be at (the rafter beside it has its there: 乱に配置).
+  static std::vector<double> evenJoints(double from, double to, std::vector<double> places, double stock, std::size_t count,
+                                        std::optional<double> notFirst = std::nullopt) {
+    std::vector<double> none;
+    if (count < 2) return none;
+    places.erase(std::remove_if(places.begin(), places.end(), [&](double p) { return p <= from + 1e-6 || p >= to - 1e-6; }), places.end());
+    std::sort(places.begin(), places.end());
+    const std::size_t n = places.size();
+    // best[k][i]: the shortest piece when [places[i], to] is cut into k + 1 pieces; next[k][i]: the joint after places[i]
+    std::vector<std::vector<double>> best(count, std::vector<double>(n, -1));
+    std::vector<std::vector<std::size_t>> next(count, std::vector<std::size_t>(n, 0));
+    for (std::size_t i = 0; i < n; ++i)
+      if (to - places[i] <= stock + 1e-6) best[0][i] = to - places[i];
+    for (std::size_t k = 1; k + 1 < count; ++k)
+      for (std::size_t i = 0; i < n; ++i)
+        for (std::size_t j = n; j-- > i + 1;) {
+          const double piece = places[j] - places[i];
+          if (piece > stock + 1e-6 || best[k - 1][j] < 0) continue;
+          if (const double least = std::min(piece, best[k - 1][j]); least > best[k][i] + 1e-6) best[k][i] = least, next[k][i] = j;
+        }
+    double found = -1;
+    std::size_t first = 0;
+    for (std::size_t i = n; i-- > 0;) {
+      const double piece = places[i] - from;
+      if (piece > stock + 1e-6 || best[count - 2][i] < 0 || (notFirst && std::abs(places[i] - *notFirst) <= 1)) continue;
+      if (const double least = std::min(piece, best[count - 2][i]); least > found + 1e-6) found = least, first = i;
+    }
+    if (found < 0) return none;
+    std::vector<double> out{places[first]};
+    for (std::size_t k = count - 2, i = first; k > 0; --k) i = next[k][i], out.push_back(places[i]);
+    return out;
+  }
+  // Joints at each stock length (a role with no supports to go by): the last one back, so that what is left is not short.
+  std::vector<double> stockJoints(double length) const {
+    std::vector<double> out;
+    for (double at = stock; at < length - 1e-6; at += stock) out.push_back(at);
+    if (!out.empty() && length - out.back() < shortestPiece() - 1e-6 && stock > 2 * shortestPiece()) out.back() = length - shortestPiece();
+    return out;
+  }
   double height(const std::string& key) const { return heights.at(key); }
   // Lane frameinputs (抜-1, 例題I 抜-1): the 基礎パッキン under the sills, inputs.sill_packing (mm; the preset's 20 when
   // not given). The foundation plan made from this frame takes the same gap by default (framePacking()).
@@ -984,7 +1037,7 @@ struct Plan {
     }
     if (spliced(role) && !jointOnSupport(role) && a.Distance(b) > stock + 1e-6) {
       const gp_Vec axis(a, b);
-      for (double length = stock; length < a.Distance(b) - 1e-6; length += stock) {
+      for (const double length : stockJoints(a.Distance(b))) {
         hardware("joint", key + "/joint/" + keyNumber(length), a.Translated(axis * (length / a.Distance(b))),
                  base, stage);
       }
@@ -1940,6 +1993,7 @@ struct Plan {
                             gp_Dir(p["along"][0].get<double>(), p["along"][1].get<double>(), 0).Transformed(toGrid), p.value("width", 600.0) / 2 + 50});
       }
     }
+    std::vector<std::string> shortSills;  // lane housefix1
     for (const SillRun& r : runs) {
       const auto pos = [&](int k) { return r.alongX ? x(k) : y(k); };
       const auto point = [&](double t) { return r.alongX ? gp_Pnt(t, y(r.line), z) : gp_Pnt(x(r.line), t, z); };
@@ -1948,6 +2002,7 @@ struct Plan {
       const double first = columns.front(), last = columns.back();
       const double from = first - endBeyond(r, r.a), to = last + endBeyond(r, r.b);
       std::vector<double> joints;
+      const auto gaps = entranceGaps(r);  // lane floorfound (D-12), below
       for (double start = from; to - start > stock + 1e-6;) {
         double joint = -1;
         for (std::size_t k = 1; k + 1 < columns.size(); ++k) {
@@ -1958,11 +2013,46 @@ struct Plan {
         joints.push_back(joint);
         start = joint;
       }
+      // Lane housefix1 (houses2 §6 の 12): with a short piece left (例題J 298 mm at the run's end), the joints chosen again, each
+      // part of the run between its ends and its entrance doors by itself, in the same number of pieces.
+      {
+        std::vector<std::pair<double, double>> parts{{from, to}};
+        for (const auto& [g0, g1] : gaps)
+          for (std::size_t k = 0; k < parts.size(); ++k) {
+            const auto [a, b] = parts[k];
+            if (g1 <= a || g0 >= b) continue;
+            parts[k] = {a, std::max(a, g0)};
+            parts.insert(parts.begin() + static_cast<std::ptrdiff_t>(k) + 1, {std::min(b, g1), b});
+            break;
+          }
+        std::vector<double> places, chosen;
+        bool again = false;
+        for (std::size_t k = 0; k + 1 < columns.size(); ++k)
+          if (columns[k] + offset < columns[k + 1] - 1e-6) places.push_back(columns[k] + offset);
+        for (const auto& [a, b] : parts) {
+          std::vector<double> now;
+          for (const double j : joints)
+            if (j > a + 1e-6 && j < b - 1e-6) now.push_back(j);
+          if (shortPiece(a, b, now)) {
+            again = true;
+            if (b - a <= stock + 1e-6) {
+              now.clear();  // (between a door and the run's end: one timber)
+            } else {
+              std::vector<double> even;
+              for (std::size_t count = static_cast<std::size_t>(std::ceil((b - a) / stock - 1e-9)); even.empty() && count <= now.size() + 1; ++count)
+                even = evenJoints(a, b, places, stock, count);
+              if (!even.empty()) now = std::move(even);
+            }
+            if (shortPiece(a, b, now)) shortSills.push_back(r.prefix);
+          }
+          chosen.insert(chosen.end(), now.begin(), now.end());
+        }
+        if (again) joints = std::move(chosen);  // (else as they were, a joint in a door's width too: the pieces keep their keys)
+      }
       std::vector<double> cuts{from};
       cuts.insert(cuts.end(), joints.begin(), joints.end());
       cuts.push_back(to);
       // Lane floorfound (D-12): the sill is cut at an entrance door (玄関): the door's width, where it opens onto an earth floor.
-      const auto gaps = entranceGaps(r);
       const auto inGap = [&](double t, double margin) {
         for (const auto& [g0, g1] : gaps)
           if (t > g0 - margin && t < g1 + margin) return true;
@@ -2055,6 +2145,9 @@ struct Plan {
       for (std::size_t n = 0; n < kept.size(); ++n)
         hardware("anchor_bolt", r.prefix + "/bolt/" + std::to_string(n), point(kept[n]), "sill_top", "基礎・土台");
     }
+    if (!shortSills.empty())
+      warnings.push_back("要確認：土台 " + std::to_string(shortSills.size()) + " 通りに、" + keyNumber(shortestPiece()) +
+                         " mm より短い材が残ります（柱の位置と定尺 " + keyNumber(stock) + " mm の中で、ほかに継ぐ所がありません）。継ぐ位置か材の長さを決めます。");
   }
   // Interior sills: explicit grid runs, and (when asked) the runs under first-storey braces
   // on interior grid lines, so a bearing wall inside the house sits on a sill (and a
@@ -3185,7 +3278,7 @@ struct Plan {
             hardware("beam_end_plate", segment.key + "/fitting/end", segment.to, ref, p.stage);
           }
           const double length = segment.from.Distance(segment.to);
-          for (double at = stock; spliced(p.role) && !jointOnSupport(p.role) && at < length - 1e-6; at += stock)
+          for (const double at : spliced(p.role) && !jointOnSupport(p.role) ? stockJoints(length) : std::vector<double>{})
             hardware("joint", segment.key + "/joint/" + keyNumber(at),
                      segment.from.Translated(gp_Vec(segment.from, segment.to) * (at / length)), ref, p.stage);
         }
@@ -5836,7 +5929,7 @@ struct Plan {
         members.push_back(n);
     }
     const auto cross = cross2;
-    std::map<std::string, int> between, inLoadedBay;
+    std::map<std::string, int> between, inLoadedBay, shortLeft;  // shortLeft: lane housefix1
     std::vector<long> longCantilevers;  // lane houses2: the lengths of the 跳ね出し梁's timbers longer than the stock
     std::map<std::string, double> previous;  // stagger series -> the last rafter's first joint
     for (const auto n : members) {
@@ -5945,6 +6038,10 @@ struct Plan {
       }
       const gp_Vec axis(m.from, m.to);
       bool first = true;
+      std::vector<double> joints;  // lane housefix1: chosen first, then marked
+      int betweenHere = 0, loadedHere = 0;
+      const auto previousFirst = previous.find(m.stagger);
+      const std::optional<double> beside = !m.stagger.empty() && previousFirst != previous.end() ? std::optional<double>(previousFirst->second) : std::nullopt;
       for (double start = 0; length - start > pieceStock + 1e-6;) {
         std::vector<double> reach;
         for (const double a : places)
@@ -5953,7 +6050,7 @@ struct Plan {
           for (const double a : loadedPlaces)
             if (a > start + 1e-6 && a <= start + pieceStock + 1e-6) reach.push_back(a);
         if (!reach.empty() && std::find(loadedPlaces.begin(), loadedPlaces.end(), reach.back()) != loadedPlaces.end())
-          ++inLoadedBay[m.role];
+          ++loadedHere;
         double joint;
         if (reach.empty() && cantilever) {
           std::optional<double> next;
@@ -5965,24 +6062,70 @@ struct Plan {
           joint = *next;
         } else if (reach.empty()) {
           joint = start + pieceStock;
-          ++between[m.role];
+          // Lane housefix1: nothing to go by here: back, so that what is left is not short.
+          if (length - joint < shortestPiece() - 1e-6 && pieceStock > 2 * shortestPiece()) joint = length - shortestPiece();
+          ++betweenHere;
         } else {
           joint = reach.back();
-          const auto before = previous.find(m.stagger);
-          if (first && !m.stagger.empty() && before != previous.end())
+          if (first && beside)
             for (auto it = reach.rbegin(); it != reach.rend(); ++it)
-              if (std::abs(*it - before->second) > 1) {
+              if (std::abs(*it - *beside) > 1) {
                 joint = *it;
                 break;
               }
         }
-        if (first && !m.stagger.empty()) previous[m.stagger] = joint;
         first = false;
-        hardwareOn("joint", m.key + "/joint/" + keyNumber(joint), m.from.Translated(axis * (joint / length)),
-                   m.startLevel, m.stage);
+        joints.push_back(joint);
         start = joint;
       }
+      // Lane housefix1 (houses2 §6 の 12): with a short piece left, the joints chosen again among the same places (the unloaded
+      // bays' first), in the same number of pieces or fewer. A 跳ね出し梁 with a timber over the stock stays as it is.
+      if (shortPiece(0, length, joints)) {
+        std::vector<double> all = places;
+        all.insert(all.end(), loadedPlaces.begin(), loadedPlaces.end());
+        std::vector<double> even;
+        bool unloaded = true;
+        for (const bool clearOnly : {true, false})
+          for (std::size_t count = static_cast<std::size_t>(std::ceil(length / pieceStock - 1e-9)); even.empty() && count <= joints.size() + 1; ++count) {
+            even = evenJoints(0, length, clearOnly ? places : all, pieceStock, count, beside);
+            unloaded = clearOnly;
+          }
+        const auto least = [&](const std::vector<double>& js) {
+          double start = 0, v = length;
+          for (const double j : js) v = std::min(v, j - start), start = j;
+          return std::min(v, length - start);
+        };
+        // (into a loaded bay only when the first choice had one there too: the spec's rule comes before the length)
+        if (!even.empty() && least(even) > least(joints) + 1 && (unloaded || loadedHere > 0)) {
+          joints = std::move(even);
+          betweenHere = 0;
+          loadedHere = 0;
+          for (const double j : joints) loadedHere += std::find(loadedPlaces.begin(), loadedPlaces.end(), j) != loadedPlaces.end();
+        }
+        if (shortPiece(0, length, joints)) ++shortLeft[m.role];
+      }
+      if (betweenHere > 0) between[m.role] += betweenHere;
+      if (loadedHere > 0) inLoadedBay[m.role] += loadedHere;
+      if (!m.stagger.empty() && !joints.empty()) previous[m.stagger] = joints.front();
+      for (const double joint : joints)
+        hardwareOn("joint", m.key + "/joint/" + keyNumber(joint), m.from.Translated(axis * (joint / length)),
+                   m.startLevel, m.stage);
     }
+    // Lane housefix1: a 小屋束 shorter than it is wide (例題K の下屋 32 mm) is no post: told, so it is looked at (飼木, or the 母屋 or
+    // the beam at another height).
+    {
+      int low = 0;
+      double least = 1e300;
+      for (const auto& p : pieces)
+        if (p.hardware.empty() && p.role == "roof_post" && p.from.Distance(p.to) < p.section.width - 1e-6)
+          ++low, least = std::min(least, p.from.Distance(p.to));
+      if (low > 0)
+        warnings.push_back("要確認：小屋束 " + std::to_string(low) + " 本は、束の幅より短く（最小 " + std::to_string(std::lround(least)) +
+                           " mm）、束として作れません。飼木（かいぎ）で受けるか、母屋・梁の高さを変えるかを決めます。");
+    }
+    for (const auto& [role, count] : shortLeft)
+      warnings.push_back("要確認：" + data.at("roles").at("entries").at(role).at("name").get<std::string>() + " " + std::to_string(count) + " 本に、" +
+                         keyNumber(shortestPiece()) + " mm より短い材が残ります（支えの位置と定尺の中で、ほかに継ぐ所がありません）。継ぐ位置か材の長さを決めます。");
     if (!longCantilevers.empty()) {
       std::string lengths;
       for (const long l : longCantilevers) lengths += (lengths.empty() ? "" : "・") + std::to_string(l);

@@ -7,6 +7,7 @@
 #include <nlohmann/json.hpp>
 #include <set>
 #include "sbr/draw/Drawing.h"
+#include "sbr/doc/DrawnOnce.h"  // lane housefix1
 #include "sbr/doc/CeilingPlan.h"
 #include "sbr/doc/RoofParts.h"
 #include "sbr/doc/ExteriorWorks.h"  // lane exterior1
@@ -1059,6 +1060,7 @@ std::vector<std::string> insulationPlaceNotes(const std::set<std::string>& place
   if (places.count("core")) out.push_back("充填の断熱は、仕様（層）の柱・間柱の層の中に描いています");
   if (places.count("middle")) out.push_back("仕様（層）で位置の分からない断熱は、厚さの中ほどに描いた印です（層の位置ではありません）");
   // docs/lanes/rooflayers.md (A3-4): a ceiling's insulation as a layer of its own.
+  if (places.count("members")) out.push_back("床の充填断熱は、床の板の下、大引・根太などの間に描いています");  // lane housefix1
   if (places.count("ceiling")) out.push_back("天井断熱は、天井板の上に別の層（断熱材の厚さ）として描いています");
   if (places.count("beam_top"))
     out.push_back("桁上断熱は、桁の上端（屋根の軒の高さ、無ければ上のレベル）から上に別の層として描いています（桁の上の面材は描いていません）");
@@ -2729,6 +2731,34 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     if (const TopoDS_Shape* before = store->opened.find(key, store->run)) return *before;
     return store->opened.put(key, openedNow(id, shape), store->run);
   };
+  // Lane housefix1 (DrawnOnce.h): a board that is also a layer of a wall or a floor shown here is drawn once, and the floor
+  // stops round a unit bath. A null shape: nothing of this body is drawn.
+  doc::DrawnOnce once;
+  bool frameBoardsShown = false;
+  if (cutting && (spec.kind == ViewKind::Section || spec.kind == ViewKind::Plan)) {
+    once = doc::drawnOnce(document);
+    if (spec.kind == ViewKind::Section && !once.floors.empty())
+      for (const doc::Object& o : document.objects())
+        if (const auto k = o.attributes.find("kind"); k != o.attributes.end() && k->second == "floor_sheathing" && selected(document, o, spec)) {
+          frameBoardsShown = true;
+          break;
+        }
+  }
+  const auto shapeNow = [&](const doc::Object& o) -> TopoDS_Shape {
+    if (const auto board = once.boards.find(o.id); board != once.boards.end()) {
+      const bool panel = o.attributes.count("kind") && o.attributes.at("kind") == "wall_panel";
+      const bool shown = std::all_of(board->second.hosts.begin(), board->second.hosts.end(), [&](const doc::ObjectId& id) {
+        const doc::Object* host = document.find(id);
+        return host && selected(document, *host, spec);
+      });
+      if (shown && (panel || spec.kind == ViewKind::Section)) return board->second.rest;
+    } else if (spec.kind == ViewKind::Section) {
+      if (const auto floor = once.floors.find(o.id); floor != once.floors.end())
+        return frameBoardsShown ? floor->second.drawn : floor->second.open;
+    }
+    return openThrough(o.id, document.worldShape(o));  // lane draw3 (N-1)
+  };
+  std::map<std::string, bool> bathsCut;  // the bathrooms without a floor this section goes through; the frame has members there
   // Lane tablefix 2: with the ground drawn as measured, not the flat outlines of the site and of the contact perimeter too.
   std::set<doc::ObjectId> flatGround;
   if ((spec.kind == ViewKind::Section || spec.kind == ViewKind::Elevation) && spec.heightDims && detail::groundOffLevel(document)) {
@@ -2776,7 +2806,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       const doc::ObjectKind kind = o.kind();
       if (kind != doc::ObjectKind::Solid && kind != doc::ObjectKind::Shell && kind != doc::ObjectKind::Face && kind != doc::ObjectKind::Instance) continue;
       try {
-        const TopoDS_Shape source = openThrough(o.id, document.worldShape(o));
+        const TopoDS_Shape source = shapeNow(o);
+        if (source.IsNull()) continue;
         const keys::Key key = memo::shapeToken(*store, source);
         if (!asked.insert(key).second) continue;
         const keys::Key boundsKey = boundsKeyOf(key);
@@ -2865,7 +2896,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     keys::Key boundsKey;
     const std::array<double, 7>* boundsKept = nullptr;
     try {
-      source = openThrough(o.id, document.worldShape(o));  // lane draw3 (N-1)
+      source = shapeNow(o);
+      if (source.IsNull()) {  // lane housefix1: drawn as a layer of its wall or floor
+        drawn.insert(o.id);
+        continue;
+      }
       if (store && !stairOnPlan(o)) {
         bodyKey = memo::shapeToken(*store, source);
         boundsKey = boundsKeyOf(*bodyKey);
@@ -2931,6 +2966,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       if (kindOf != o.attributes.end() && kUprights.count(kindOf->second)) continue;
     }
     const bool across = cutting && uz1 > kOnPlane && lower != detail::LowerStoreyPart::SeenFromAbove;
+    if (spec.kind == ViewKind::Section)
+      if (const auto floor = once.floors.find(o.id); floor != once.floors.end())
+        for (std::size_t k = 0; k < floor->second.baths.size(); ++k) {
+          double least = 1e300, most = -1e300;
+          for (const gp_Pnt& p : floor->second.bathAreas[k]) least = std::min(least, proj.local(p).Z()), most = std::max(most, proj.local(p).Z());
+          if (least < -1.0 && most > 1.0) bathsCut[floor->second.baths[k]] = floor->second.bathFramed[k];
+        }
     if (body && !o.hiddenEdges.empty()) {  // lane intersect
       for (const auto& l : doc::hiddenEdgeLines(o, document.worldTransform(o), n)) {
         std::vector<gp_Pnt2d> flat;
@@ -3087,7 +3129,14 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             const std::string kindName = o.attributes.at("kind");
             const std::string part = band->middle ? "壁" : kindName == "slab" ? "床" : band->place == "beam_top" ? "桁上"
                                    : kindName == "ceiling" ? "天井" : "屋根";
-            std::size_t before = layerLines.size();
+            const std::size_t before = layerLines.size();
+            std::string place = band->place;
+            const auto floor = once.floors.find(o.id);
+            const nlohmann::json given = nlohmann::json::parse(o.attributes.at("insulation"), nullptr, false);
+            const std::string placement = given.is_object() ? given.value("placement", std::string()) : std::string();
+            // Lane housefix1 (docs/lanes/houses2.md §6 1): a floor's 充填 insulation is between its members, under its boards.
+            const bool betweenMembers = kindName == "slab" && band->place != "layer" && floor != once.floors.end() &&
+                                        floor->second.onMembers && (placement.empty() || placement == "fill");
             auto mark = [&](const gp_Pnt& a, const gp_Pnt& b) {
               if (auto z = insulationZigzag(proj.uv(a), proj.uv(b), band->thickness, spec.paperScale)) {
                 layerLines.push_back(std::move(*z));
@@ -3113,6 +3162,40 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                     }
                 }
               }
+            } else if (betweenMembers) {
+              place = "members";
+              const double asked = given.value("thickness_mm", 0.0), thickness = asked > 0.0 ? asked : 45.0;
+              const double z1 = floor->second.insulationTop(thickness), z0 = z1 - thickness;
+              std::vector<std::array<double, 2>> spans;  // where the cut goes through the floor
+              for (std::size_t i = cutFrom; i < cut.size(); ++i)
+                if (const auto& p = cut[i].points; p.size() == 2 && std::abs(p[0].Y() - p[1].Y()) < 0.5 && std::abs(p[0].X() - p[1].X()) > 1.0)
+                  spans.push_back({std::min(p[0].X(), p[1].X()), std::max(p[0].X(), p[1].X())});
+              std::sort(spans.begin(), spans.end());
+              std::vector<std::array<double, 2>> joined;
+              for (const auto& s : spans) {
+                if (!joined.empty() && s[0] <= joined.back()[1] + 1.0) joined.back()[1] = std::max(joined.back()[1], s[1]);
+                else joined.push_back(s);
+              }
+              // (the view's own heights: up on the paper from the plane's own point)
+              const double base = proj.uv(plane.Location()).Y() - plane.Location().Z();
+              const double v0 = base + z0, v1 = base + z1;
+              const auto members = doc::membersInBand(document, proj.toLocal, z0, z1);
+              const auto bay = [&](double a, double b) {
+                if (b - a < 30.0) return;
+                if (auto z = insulationZigzag(gp_Pnt2d(a, (v0 + v1) / 2), gp_Pnt2d(b, (v0 + v1) / 2), thickness, spec.paperScale))
+                  layerLines.push_back(std::move(*z));
+                if (asked > 0.0) layerLines.push_back(line(Pen::Visible, gp_Pnt2d(a, v0), gp_Pnt2d(b, v0)));
+              };
+              for (const auto& s : joined) {
+                double from = s[0];
+                for (const auto& m : members) {
+                  if (m[1] <= from || m[0] >= s[1]) continue;
+                  bay(from, m[0]);
+                  from = m[1];
+                }
+                bay(from, s[1]);
+                insulationPieces.push_back({gp_Pnt2d(s[0], (v0 + v1) / 2), gp_Pnt2d(s[1], (v0 + v1) / 2), o.id});  // A6-2: unbroken
+              }
             } else {
               layerLinesUnderTops(worldCopy(), plane, {band->depth}, mark, openingSide);
               if (!band->edges.empty() && layerLines.size() > before)  // A3-4: the ceiling insulation's own layer
@@ -3120,7 +3203,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                   layerLines.push_back(line(Pen::Visible, proj.uv(a), proj.uv(b)));
                 }, openingSide);
             }
-            insulationPlaces.insert(band->place);
+            insulationPlaces.insert(place);
             if (layerLines.size() > before) insulationMarked[part][band->text].insert(o.id);
             else insulationNotMarked.insert(part + "：" + band->text);
           }
@@ -4387,6 +4470,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     }
     for (std::string& note : insulationPlaceNotes(places)) view.calculationNotes.push_back(std::move(note));
   }
+  for (const auto& [name, framed] : bathsCut)  // lane housefix1 (docs/lanes/houses2.md §6 2)
+    view.calculationNotes.push_back("「" + name + "」の下は、" + (framed ? "ユニットバスが基礎に載るので" : "床組が無いので") +
+                                    "、床の板と床の断熱を描いていません（浴室の下の断熱の取り方は確かめていません）" +
+                                    (framed ? "。要確認：架構に大引・根太などが残っています（架構を作り直すと抜けます）" : ""));
   // docs/217: the legend of a section's insulation marks.
   // docs/467 §5 (例題H A-10・A-11・A-16): and on a plain section and the 矩計図 as a band at its true thickness, as the
   // foundation's own section draws it (they had none, and the 矩計図's leader named the concrete).
@@ -6496,6 +6583,48 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     std::vector<View::MemberMark> marks = std::move(view.members);
     view.members.clear();
     std::vector<bool> done(marks.size(), false);
+    // Lane housefix1 (docs/lanes/houses2.md §6 3): the distance the 間柱 and the 大引 are set out at is to what stands next to
+    // them in their row, a column or a 土台 too: marks go by length, and between two of the same mark there may be others
+    // (「@910」 for studs at 455 between columns, 「@3640」 for 大引 at 910).
+    std::vector<std::array<std::vector<double>, 2>> beside(marks.size());  // by the axis they stand along
+    {
+      static const std::map<std::string, std::set<std::string>> kNext = {{"stud", {"stud", "column", "through_column"}},
+                                                                        {"floor_girder", {"floor_girder", "sill"}}};
+      const auto sideOf = [](const View::MemberMark& m, int axis) {
+        std::array<double, 2> r{1e300, -1e300};
+        for (const gp_Pnt2d& p : m.body) {
+          const double v = axis == 0 ? p.X() : p.Y();
+          r = {std::min(r[0], v), std::max(r[1], v)};
+        }
+        return r;
+      };
+      for (std::size_t k = 0; k < marks.size(); ++k) {
+        const auto next = kNext.find(marks[k].role);
+        if (next == kNext.end() || marks[k].body.size() < 3) continue;
+        for (const int axis : {0, 1}) {
+          const auto a = sideOf(marks[k], axis), c = sideOf(marks[k], 1 - axis);
+          if (a[1] - a[0] >= c[1] - c[0]) continue;  // it runs along this axis: not side by side
+          double before = 1e300, after = 1e300;
+          for (std::size_t j = 0; j < marks.size(); ++j) {
+            if (j == k || !next->second.count(marks[j].role) || marks[j].body.size() < 3) continue;
+            const auto b = sideOf(marks[j], axis), d = sideOf(marks[j], 1 - axis);
+            const bool post = marks[j].role == "column" || marks[j].role == "through_column";
+            if ((!post && b[1] - b[0] >= d[1] - d[0]) || std::min(c[1], d[1]) - std::max(c[0], d[0]) < 0.5 * std::min(c[1] - c[0], d[1] - d[0])) continue;
+            const double by = (b[0] + b[1] - a[0] - a[1]) / 2;
+            if (by > 1.0) after = std::min(after, by);
+            else if (by < -1.0) before = std::min(before, -by);
+          }
+          for (const double by : {before, after})
+            if (by < 1e200) beside[k][static_cast<std::size_t>(axis)].push_back(by);
+        }
+      }
+      const std::map<std::string, double> setOut = doc::usualSpacing(document);  // of the model: not a view's odd ends
+      for (std::size_t k = 0; k < marks.size(); ++k)
+        for (const auto& by : beside[k])
+          for (const double v : by)
+            if (const auto usual = setOut.find(marks[k].role); usual != setOut.end() && std::abs(v - usual->second) < 1.0)
+              marks[k].spacing = usual->second;
+    }
     // A vertical member's mark (a column, a stud) is put in the middle of the longest part of it clear of the level
     // members across it: a through column's middle is at the 2FL, where the 胴差's mark is (D-19「2FL の帯に 2 符号」).
     {
@@ -6612,8 +6741,17 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           }
           if (step > 1.0 && end - start >= 2 && sideBySide && kInRows.count(marks[row[start]].role)) {
             View::MemberMark one = marks[row[(start + end) / 2]];
+            // Lane housefix1: the most frequent distance to what stands next to them, where the row has such (above).
+            double every = step;
+            std::map<long long, int> next;
+            for (std::size_t k = start; k <= end; ++k)
+              for (const double by : beside[row[k]][static_cast<std::size_t>(axis)]) ++next[std::llround(by)];
+            int most = 0;
+            for (const auto& [by, n] : next)
+              if (n > most && static_cast<double>(by) < step + 1.0) every = static_cast<double>(by), most = n;
+            if (!next.empty()) one.spacing = every;
             char pitch[32];
-            std::snprintf(pitch, sizeof pitch, " @%.0f", step);
+            std::snprintf(pitch, sizeof pitch, " @%.0f", every);
             one.text += pitch;
             view.members.push_back(one);
             for (std::size_t k = start; k <= end; ++k) done[row[k]] = true;

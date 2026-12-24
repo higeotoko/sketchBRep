@@ -1,4 +1,5 @@
 // Lane exterior1: the construction set's 部分詳細図. See PartialDetails.h.
+#include "sbr/doc/DrawnOnce.h"  // lane housefix1
 #include "sbr/doc/PartialDetails.h"
 
 #include <algorithm>
@@ -99,7 +100,12 @@ Outline outlineOf(const Document& document, const Object& o, const gp_Ax3& frame
   Outline out;
   try {
     BRepAlgoAPI_Section cut;  // the arguments stay as they are (CLAUDE.md: the model's shapes are shared)
-    cut.Init1(document.worldShape(o));
+    TopoDS_Shape shape = document.worldShape(o);
+    if (attr(o, "kind") == "slab") {  // lane housefix1: as the sections draw it, not under a unit bath
+      const DrawnOnce once = drawnOnce(document);
+      if (const auto floor = once.floors.find(o.id); floor != once.floors.end()) shape = floor->second.open;
+    }
+    cut.Init1(shape);
     cut.Init2(gp_Pln(frame));
     cut.SetNonDestructive(true);
     cut.Approximation(false);

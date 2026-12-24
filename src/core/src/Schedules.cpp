@@ -9170,8 +9170,14 @@ draw::Table scheduleTableMade(const Document& document, int which) {
     t.headers = {"種類名", "部位", "数", "厚さ", "勾配", "軒の出", "けらばの出", "注"};
     struct Values {
       int count = 0;
-      bool mixed = false;
-      std::vector<double> v;  // thickness[, pitch, eave, gable eave]
+      // Lane housefix1 (docs/lanes/houses2.md §6 5): the floors / roofs of the type by their own sizes and insulation: a row each.
+      struct Same {
+        std::vector<double> v;  // thickness[, pitch, eave, gable eave]
+        std::string insulation;
+        std::vector<std::string> names;
+        bool differs = false;  // from the registered values
+      };
+      std::vector<Same> each;
       bool registered = false, differs = false;
       std::vector<std::optional<double>> want;  // the registered values (docs/149)
     };
@@ -9215,33 +9221,57 @@ draw::Table scheduleTableMade(const Document& document, int which) {
         v = {j.value("thickness", 0.0), j.value("pitch", 0.0), j.value("eave", 0.0), j.value("gable_eave", 0.0)};
       }
       Values& at = types[{kind->second == "slab" ? 0 : 1, name->second}];
-      if (at.count == 0) at.v = v;
-      else
-        for (std::size_t i = 0; i < v.size() && i < at.v.size(); ++i) at.mixed |= std::abs(v[i] - at.v[i]) > 0.5;
+      const std::string insulation = Modeler::insulationText(o);
+      auto same = std::find_if(at.each.begin(), at.each.end(), [&](const Values::Same& s) {
+        if (s.insulation != insulation || s.v.size() != v.size()) return false;
+        for (std::size_t i = 0; i < v.size(); ++i)
+          if (std::abs(v[i] - s.v[i]) > (i == 1 ? 0.005 : 0.5)) return false;  // the pitch is in 寸
+        return true;
+      });
+      if (same == at.each.end()) at.each.push_back({v, insulation, {}, false}), same = at.each.end() - 1;
+      same->names.push_back(o.name);
       for (std::size_t i = 0; i < v.size() && i < at.want.size(); ++i)
-        at.differs |= at.want[i] && std::abs(v[i] - *at.want[i]) > 0.5;
+        same->differs |= at.want[i] && std::abs(v[i] - *at.want[i]) > (i == 1 ? 0.005 : 0.5);
+      at.differs |= same->differs;
       ++at.count;
     }
-    bool anyRegistered = false;
+    bool anyRegistered = false, split = false;
     for (const auto& [key, at] : types) {
       const bool roof = key.first == 1;
       anyRegistered |= at.registered;
-      // A registered type shows its registered values; otherwise those of its first object.
+      if (at.each.size() > 1) {  // lane housefix1: as they are, one row for each
+        for (const Values::Same& s : at.each) {
+          std::string note = at.registered ? (s.differs ? "登録した値と違う" : "登録済み") : std::string();
+          std::string names;
+          for (const std::string& n : s.names) names += (names.empty() ? "" : "・") + n;
+          note += (note.empty() ? "" : "。") + names;
+          if (!s.insulation.empty()) note += "。断熱 " + s.insulation;
+          const auto of = [&](std::size_t i, int digits) { return i < s.v.size() ? number(s.v[i], digits) : std::string(); };
+          const double pitch = roof && s.v.size() > 1 ? s.v[1] : 0.0;
+          t.rows.push_back({key.second, roof ? "屋根" : "床", std::to_string(s.names.size()), s.v.empty() ? std::string() : thicknessText(s.v[0]),
+                            roof ? number(pitch, std::abs(pitch * 10.0 - std::round(pitch * 10.0)) > 0.05 ? 2 : 1) + " 寸" : "",
+                            roof ? of(2, 0) : "", roof ? of(3, 0) : "", note});
+        }
+        split = true;
+        continue;
+      }
+      const std::vector<double> only = at.each.empty() ? std::vector<double>() : at.each.front().v;
+      // A registered type shows its registered values; otherwise those of its objects.
       auto value = [&](std::size_t i, int digits) -> std::string {
         if (i < at.want.size() && at.want[i]) return number(*at.want[i], digits);
-        return i < at.v.size() ? number(at.v[i], digits) : std::string();
+        return i < only.size() ? number(only[i], digits) : std::string();
       };
       std::string note;
       if (at.registered) note = at.count == 0 ? "登録だけ（まだ使っていない）" : at.differs ? "登録済み・登録した値と違う物があります" : "登録済み";
-      else if (at.mixed) note = "値の違う物が混ざっています（1 つ目の値）";
       const std::string pitch = roof ? value(1, 1) : "";
       const std::string thickness = !at.want.empty() && at.want[0] ? thicknessText(*at.want[0])  // lane tablefix 5
-                                    : at.v.empty()                 ? std::string()
-                                                                   : thicknessText(at.v[0]);
+                                    : only.empty()                 ? std::string()
+                                                                   : thicknessText(only[0]);
       t.rows.push_back({key.second, roof ? "屋根" : "床", std::to_string(at.count), thickness,
                         pitch.empty() ? "" : pitch + " 寸", roof ? value(2, 0) : "", roof ? value(3, 0) : "", note});
     }
     t.notes = {"床（スラブ）・屋根に付けた種類名ごとです。寸法は mm。数は同じ種類名の物の数です。"};
+    if (split) t.notes.push_back("同じ種類名でも、厚さ・勾配・軒の出・けらばの出・断熱が違う物は行を分けています（注に物の名前）。断熱の厚さは「厚さ」に入れていません（層に断熱がある物を除く）。");
     if (anyRegistered) t.notes.push_back("登録した種類は、その種類名を付けた床・屋根がその値になります。");
     if (fittings > 0) t.notes.push_back("建具の種類（登録 " + std::to_string(fittings) + "）はこの表に入れていません。使っている建具は建具表にあります。");
     // The build-ups of floor types with layers (docs/151), top to bottom.
@@ -10680,7 +10710,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         p.scaleGiven = given;
         p.paper = part.paper;
         // Lane hfinish (docs/438): the member marks that crowd the grid's marks and dimensions, as symbols with a table.
-        memberMarksAsTable(p.made, p.beside, chosen, part.paper.empty() ? spec.paper : part.paper);
+        memberMarksAsTable(document, p.made, p.beside, chosen, part.paper.empty() ? spec.paper : part.paper);
         if (k + 1 == parts.size())
           if (auto table = draw::detail::slopedBeamTable(document, at); !table.rows.empty()) p.beside.push_back(std::move(table));  // lane nobori3
         planned.push_back(std::move(p));
@@ -10861,7 +10891,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
           p.scaleKind = "frame_elevation";
           p.chosenScale = chosen;
           p.scaleGiven = given;
-          memberMarksAsTable(p.made, p.beside, chosen, spec.paper);  // lane hfinish (docs/438)
+          memberMarksAsTable(document, p.made, p.beside, chosen, spec.paper);  // lane hfinish (docs/438)
           planned.push_back(std::move(p));
         }
     }
@@ -11368,7 +11398,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         while (j < s.size() && std::isdigit(static_cast<unsigned char>(s[j]))) ++j;
         return std::make_tuple(s.substr(0, i), j > i ? std::stoi(s.substr(i, j - i)) : 0, s.substr(j));
       };
-      if (construction) completeMemberMarks(document, all);  // lane precut1
+      completeMemberMarks(document, all);  // lane precut1; lane housefix1: every set (houses2.md §6 3), not the 実施図 only
       std::stable_sort(all.rows.begin(), all.rows.end(), [&](const auto& a, const auto& b) { return split(a[0]) < split(b[0]); });
     }
     if (fixedPaper && planned[pi].table && !planned[pi].view && !planned[pi].made) {

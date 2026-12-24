@@ -1,4 +1,5 @@
 #include "WorkMarks.h"
+#include "PrecutTables.h"  // lane housefix1
 #include "sbr/doc/SheetParts.h"
 
 #include <Bnd_Box.hxx>
@@ -177,7 +178,7 @@ draw::Table memberMarkTable(draw::View& view) {
   };
   std::map<std::string, Row> rows;  // symbol -> its row; ordered as the symbols (letters, then number)
   std::vector<std::string> order;
-  bool noMaterial = false, beamDepths = false;
+  bool noMaterial = false, beamDepths = false, spaced = false;
   for (draw::View::MemberMark& m : view.members) {
     const std::size_t space = m.text.find(' ');
     if (space == std::string::npos) continue;  // a symbol only already
@@ -201,6 +202,8 @@ draw::Table memberMarkTable(draw::View& view) {
     if (const auto it = rows.find(key); it != rows.end() && it->second.section != rest) key = symbol + "（" + rest + "）";
     auto [it, fresh] = rows.try_emplace(key, Row{m.name, rest, m.material, m.lengths, m.grade, m.count, {}});
     if (fresh) order.push_back(key);
+    if (pitch.empty() && m.spacing > 0.0) pitch = "@" + std::to_string(std::llround(m.spacing));  // lane housefix1
+    spaced = spaced || m.spacing > 0.0;
     if (!pitch.empty() && std::find(it->second.pitches.begin(), it->second.pitches.end(), pitch) == it->second.pitches.end())
       it->second.pitches.push_back(pitch);
     noMaterial = noMaterial || m.material.empty();
@@ -240,6 +243,7 @@ draw::Table memberMarkTable(draw::View& view) {
   }
   t.notes = {"図の部材符号が通り芯の符号・寸法と重なるので、図には符号だけを書き、名称・断面（幅×せい）・樹種等・間隔（@）をこの表にまとめました。"};
   if (noMaterial) t.notes.push_back("樹種等の「未入力」：構造・材料の入力（使用構造材料）にその部位の材料がありません。");
+  if (spaced) t.notes.push_back("間柱・大引の間隔は、となりに立つ柱・間柱、となりの大引・土台までの芯々です（割り付けの間隔。端の半端は書いていません）。");
   if (beamDepths) t.notes.push_back("伏図の梁・桁の符号の後の数は梁せい（mm）です。");
   return t;
 }
@@ -303,12 +307,13 @@ std::vector<FloorHole> floorHoles(const Document& document, const std::string& p
   }
   for (const auto& r : all)
     if (std::find(stairs.begin(), stairs.end(), r) == stairs.end()) holes.push_back(r);
+  const bool given = !holes.empty();
   if (holes.empty()) holes = stairs;  // no holes given to the frame: the stairs' extent
   std::vector<FloorHole> out;
   for (const auto& h : holes) {
     bool stair = false;
     for (const auto& s : stairs) stair = stair || (s[0] < h[2] - 1 && s[2] > h[0] + 1 && s[1] < h[3] - 1 && s[3] > h[1] + 1);
-    out.push_back({h, stair});
+    out.push_back({h, stair, given});
   }
   return out;
 }
@@ -316,7 +321,8 @@ std::vector<FloorHole> floorHoles(const Document& document, const std::string& p
 void addFloorHoleMarks(const Document& document, const draw::ViewSpec& spec, const gp_Trsf& toLocal, draw::View& view) {
   if (spec.kind != draw::ViewKind::Plan || (spec.framingPreset != "first_floor" && spec.framingPreset != "second_floor")) return;
   const double sp = spec.paperScale > 0 ? spec.paperScale : 50.0;
-  for (const auto& [h, stair] : floorHoles(document, spec.framingPreset)) {
+  for (const auto& [h, stair, given] : floorHoles(document, spec.framingPreset)) {
+    (void)given;
     const auto uv = [&](double x, double y) {
       const gp_Pnt l = gp_Pnt(x, y, 0).Transformed(toLocal);
       return gp_Pnt2d(l.X(), l.Y());
@@ -400,7 +406,7 @@ std::vector<FramingPart> framingParts(const Document& document, const draw::View
   const auto fits = [&](const draw::View& given, const std::string& on) {
     std::optional<draw::View> shortened = given;
     std::vector<draw::Table> unused;
-    memberMarksAsTable(shortened, unused, scale, on);
+    memberMarksAsTable(document, shortened, unused, scale, on);
     const draw::View& view = *shortened;
     draw::SheetSpec probe;
     probe.scale = scale;
@@ -536,7 +542,7 @@ std::vector<FramingPart> framingParts(const Document& document, const draw::View
   return whole;
 }
 
-bool memberMarksAsTable(std::optional<draw::View>& made, std::vector<draw::Table>& beside, double scale, const std::string& paper) {
+bool memberMarksAsTable(const Document& document, std::optional<draw::View>& made, std::vector<draw::Table>& beside, double scale, const std::string& paper) {
   if (!made || made->members.empty()) return false;
   draw::SheetSpec probe;
   probe.scale = scale;
@@ -560,6 +566,7 @@ bool memberMarksAsTable(std::optional<draw::View>& made, std::vector<draw::Table
   if (!crowded) return false;
   draw::Table table = memberMarkTable(*made);
   if (table.rows.empty()) return false;
+  completeMemberMarks(document, table, false);  // lane housefix1
   // Lane drawlabels (D-19): the table's 名称 says what each symbol's letters are; the drawing's line of them goes (one
   // line more cut 例題F's 小屋伏図 in two).
   made->calculationNotes.erase(std::remove_if(made->calculationNotes.begin(), made->calculationNotes.end(),

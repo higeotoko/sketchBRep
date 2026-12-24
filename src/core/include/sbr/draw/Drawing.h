@@ -337,6 +337,9 @@ struct View {
     std::string lengths = {};
     int count = 0;
     std::string grade = {};
+    // Lane housefix1 (docs/lanes/houses2.md §6 3): a 間柱's or a 大引's distance as they are set out (to the column, 間柱,
+    // 大引 or 土台 next to it), where this one stands at it; 0: not told.
+    double spacing = 0.0;
   };
   std::vector<MemberMark> members;
   // Words placed on the sheet where they are clear (a leader back to `at` when moved). `opening`: an opening's mark

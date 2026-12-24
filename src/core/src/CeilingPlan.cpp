@@ -652,7 +652,34 @@ void addCeilingPlanMarks(const Document& document, const ViewSpec& spec, View& v
   // The hole of the floor over the first storey (the stair's, a 吹抜): no ceiling there, crossed as the 床伏図 cross it.
   for (const FloorLevel& l : document.settings().levels)
     if (floorLevelStorey(l.name) == 1 && std::abs(l.elevation - storey.floor) < 1.0) {
-      for (FloorHole hole : floorHoles(document, "second_floor")) {
+      // Lane housefix1: the parts of them with no ceiling (not the corner a stair that turns does not go through); the word in
+      // the largest part.
+      struct Bare {
+        FloorHole hole;
+        bool named;
+        std::size_t of;  // which hole of the floor it is a part of
+      };
+      std::vector<Bare> parts;
+      std::size_t count = 0;
+      for (const FloorHole& hole : floorHoles(document, "second_floor")) {
+        double underside = storey.floor + 2400.0;
+        for (const Room& r : rooms)
+          if (r.outline.size() >= 3 && inside(r.outline, (hole.at[0] + hole.at[2]) / 2, (hole.at[1] + hole.at[3]) / 2))
+            if (const auto z = r.ceilingAt((hole.at[0] + hole.at[2]) / 2, (hole.at[1] + hole.at[3]) / 2)) underside = *z;
+        const auto open = holeWithoutCeiling(document, hole, underside);
+        std::size_t largest = 0;
+        const auto sizeOf = [](const std::array<double, 4>& r) { return (r[2] - r[0]) * (r[3] - r[1]); };
+        for (std::size_t i = 1; i < open.size(); ++i)
+          if (sizeOf(open[i]) > sizeOf(open[largest])) largest = i;
+        for (std::size_t i = 0; i < open.size(); ++i) parts.push_back({{open[i], hole.stair, hole.given}, i == largest, count});
+        ++count;
+      }
+      // One hole's parts side by side are one outline.
+      const auto touches = [](const std::array<double, 4>& a, const std::array<double, 4>& b) {
+        const double w = std::min(a[2], b[2]) - std::max(a[0], b[0]), h = std::min(a[3], b[3]) - std::max(a[1], b[1]);
+        return w > -1.0 && h > -1.0 && std::max(w, h) > 1.0;
+      };
+      for (auto& [hole, named, of] : parts) {
         auto& [x0, y0, x1, y1] = hole.at;
         constexpr double kReach = 250.0;  // over a wall
         const auto boxOf = [](const Room& r) {
@@ -693,6 +720,9 @@ void addCeilingPlanMarks(const Document& document, const ViewSpec& spec, View& v
           }
           break;
         }
+      }
+      for (const auto& [hole, named, of] : parts) {
+        const auto [x0, y0, x1, y1] = hole.at;
         if (x1 - x0 < 100 || y1 - y0 < 100) continue;
         const std::vector<gp_Pnt2d> c = uvs({gp_Pnt(x0, y0, 0), gp_Pnt(x1, y0, 0), gp_Pnt(x1, y1, 0), gp_Pnt(x0, y1, 0)});
         Item word;
@@ -703,10 +733,37 @@ void addCeilingPlanMarks(const Document& document, const ViewSpec& spec, View& v
         word.hAlign = word.vAlign = 1;
         word.points = {gp_Pnt2d((c[0].XY() + c[2].XY()) / 2)};
         bare.push_back(c);
-        std::vector<Item> drawn{loopOf(Pen::Visible, c)};
+        std::vector<Item> drawn;
+        const std::array<double, 4> own = hole.at;
+        std::vector<std::array<double, 4>> beside;
+        for (const Bare& other : parts)
+          if (&other.hole != &hole && other.of == of && touches(other.hole.at, own)) beside.push_back(other.hole.at);
+        if (beside.empty()) drawn.push_back(loopOf(Pen::Visible, c));
+        else
+          for (int side = 0; side < 4; ++side) {  // its edges, without where the part beside it goes on
+            const bool level = side % 2 == 1;     // along x (at y0 or y1)
+            const double at = own[static_cast<std::size_t>(side)];
+            std::vector<std::pair<double, double>> left{{own[level ? 0 : 1], own[level ? 2 : 3]}};
+            for (const auto& b : beside) {
+              if (b[level ? 1 : 0] > at + 1.0 || b[level ? 3 : 2] < at - 1.0) continue;
+              const double lo = b[level ? 0 : 1], hi = b[level ? 2 : 3];
+              std::vector<std::pair<double, double>> rest;
+              for (const auto& [p, q] : left) {
+                if (std::min(q, lo) - p > 1.0) rest.push_back({p, std::min(q, lo)});
+                if (q - std::max(p, hi) > 1.0) rest.push_back({std::max(p, hi), q});
+              }
+              left = std::move(rest);
+            }
+            for (const auto& [p, q] : left) {
+              const auto ends = level ? uvs({gp_Pnt(p, at, 0), gp_Pnt(q, at, 0)}) : uvs({gp_Pnt(at, p, 0), gp_Pnt(at, q, 0)});
+              drawn.push_back(segment(Pen::Visible, ends[0], ends[1]));
+            }
+          }
         for (const auto& [p, q] : {std::make_pair(c[0], c[2]), std::make_pair(c[1], c[3])})
-          for (const auto& [from, to] : draw::clearOfText(p, q, {&word}, unit, 0.8)) drawn.push_back(segment(Pen::Visible, from, to));
-        drawn.push_back(word);
+          if (beside.empty() || named)  // one cross for one hole
+            for (const auto& [from, to] : draw::clearOfText(p, q, named ? std::vector<const Item*>{&word} : std::vector<const Item*>{}, unit, 0.8))
+              drawn.push_back(segment(Pen::Visible, from, to));
+        if (named) drawn.push_back(word);
         for (Item& i : drawn) marks.push_back(i), view.items.push_back(std::move(i));
         view.symbols.insert(hole.stair ? "floor_hole_stair" : "floor_hole");
       }

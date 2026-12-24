@@ -43,8 +43,8 @@ std::vector<FramingPart> framingParts(const Document& document, const draw::View
                                       const std::string& paper);
 
 // When the drawing's member marks crowd at `scale` on `paper` (the layout's note), the marks as symbols and the table
-// of the symbols put in `beside`. Returns whether it did.
-bool memberMarksAsTable(std::optional<draw::View>& made, std::vector<draw::Table>& beside, double scale, const std::string& paper);
+// of the symbols put in `beside` (its lengths by the pieces between the joints: completeMemberMarks). Returns whether it did.
+bool memberMarksAsTable(const Document& document, std::optional<draw::View>& made, std::vector<draw::Table>& beside, double scale, const std::string& paper);
 // The same on a view: the symbols' table (empty when there are no marks); the marks are left as their symbols.
 draw::Table memberMarkTable(draw::View& view);
 
@@ -52,8 +52,14 @@ draw::Table memberMarkTable(draw::View& view);
 struct FloorHole {
   std::array<double, 4> at{};
   bool stair = false;
+  bool given = false;  // lane housefix1: a hole of the frame's floor; else the stair's own extent (no hole is given)
 };
 std::vector<FloorHole> floorHoles(const Document& document, const std::string& preset);
+// Lane housefix1 (docs/lanes/houses2.md §6 11): of such a hole, the part with no ceiling under it, as rectangles in plan. A
+// 吹抜: the whole hole. A stair's: over the treads with less than the headroom under a ceiling at `underside` (world), to the
+// hole's edges and between the flights; the rest of the hole (the corner a stair that turns does not go through) has its
+// ceiling where the storey above has a floor over it, or where no hole was given (its extent is only a box round the stair).
+std::vector<std::array<double, 4>> holeWithoutCeiling(const Document& document, const FloorHole& hole, double underside);
 // Lane drawlabels (docs/453 D-22): on a floor framing plan (first_floor / second_floor), each hole in the floor - the
 // frame's floor_openings of that storey, else (the 2階床伏図) the stairs' extent - crossed (×) and named at its middle
 // (「階段」 where a stair is in it, else 「吹抜」), as framing plans mark a hole; the crossing lines stop at the word.
