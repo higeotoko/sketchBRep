@@ -69,6 +69,7 @@ const Rule kRules[] = {
     {"浄化槽", 'M', 20, ""},
     {"機器表", 'M', 30, ""},
     // 意匠: the reflected ceiling plan after the floor plans, before the framing plans' 「伏図」
+    {"外構", 'A', 3, ""},  // lane exterior1: 外構図, 外構表
     {"天井伏図", 'A', 40, ""},
     {"屋根伏図", 'A', 45, ""},
     {"平面詳細図", 'A', 35, ""},  // lane plandetail
@@ -76,6 +77,7 @@ const Rule kRules[] = {
     {"断熱", 'A', 90, ""},  // 断熱範囲図, 断熱仕様表
     {"開口部仕様表", 'A', 81, ""},
     {"矩計図", 'A', 70, ""},
+    {"部分詳細図", 'A', 72, ""},  // lane exterior1
     // 構造
     {"仕様表", 'S', 10, ""},
     {"使用構造材料", 'S', 11, ""},

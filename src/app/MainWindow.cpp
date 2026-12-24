@@ -1855,6 +1855,8 @@ void MainWindow::buildMenus() {
   // Lane smallfix6 (docs/lanes/fence.md §7 の 1): click the fence's points on the site; its window opens when done.
   site->addAction(tr("塀を描く（敷地でクリック）"), this, [this] { activateTool(ToolId::Fence); })
       ->setObjectName(QStringLiteral("siteFenceToolAction"));
+  site->addAction(tr("外構を入れる（選んだ線・輪郭から）..."), this, &MainWindow::showExteriorWorksDialog)  // lane exterior1
+      ->setObjectName(QStringLiteral("exteriorWorksAction"));
   site->addAction(tr("道路情報の指定を解除"), this, [this] {
     modeler_.clearSiteRoad();
     setStatus(tr("道路情報の指定を解除しました"));
@@ -3789,6 +3791,7 @@ void MainWindow::buildAiBridge() {
         {"site_road", [this] { showSiteRoadDialog(); }},
         {"site_drainage", [this] { showSiteDrainageDialog(); }},
         {"site_fence", [this] { showSiteFenceDialog(); }},  // docs/lanes/fence.md
+        {"exterior_works", [this] { showExteriorWorksDialog(); }},  // lane exterior1
         {"plumbing", [this] { showPlumbingDialog(); }},  // lane mep1
         // docs/lanes/porch.md: {"id": a porch} or {"host": a wall, "index": its door's number, "type": canopy / ground}.
         // docs/lanes/baywindow.md: {"id": a bay window} or {"host": a wall, "index": its window's number}.

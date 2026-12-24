@@ -24,6 +24,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
 #include "sbr/doc/CeilingPlan.h"  // lane ceiling1
+#include "sbr/doc/ExteriorWorks.h"  // lane exterior1
 #include "sbr/doc/RoofPlan.h"
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include "sbr/doc/Schedules.h"
@@ -83,6 +84,7 @@ std::string paperWords(std::string s) {
       {"lean_to_source", "下屋の必要壁量の出典"},
       {"set_wall_calculation", "壁量の計算の入力"},
       {"set_site_fences", "塀の入力"},
+      {"set_exterior_works", "外構の入力"},
       {"place_device", "平面図に置いた機器"},
       {"generate_foundation", "基礎計画"},
       {"table2_item", "別表第二の項"},
@@ -4382,7 +4384,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   const std::size_t legendFirst = items.size();  // lane draftfix2
   const bool detail = doc::planDetail(view.spec);  // lane plandetail: read as a plan too
   // Lane ceiling1: the 天井伏図 is read as a plan (every mark and line of it in the legend), not as a framing plan.
-  const bool framing = !view.spec.framingPreset.empty() && view.spec.framingPreset != doc::kCeilingPlanPreset && view.spec.framingPreset != doc::kRoofPlanPreset && !detail;
+  const bool framing = !view.spec.framingPreset.empty() && view.spec.framingPreset != doc::kCeilingPlanPreset && view.spec.framingPreset != doc::kRoofPlanPreset && !doc::exteriorPlan(view.spec) && !detail;
   if (frame && !spec.compactDiagram && !framing)
     appendLegend(items, paper, s, view.hatchPatterns, view.symbols, true, view.symbolSizes);
   // docs/364: a framing plan names only its marks (the bolts and joints of the 基礎・土台伏図), above its notes.
@@ -5096,7 +5098,7 @@ static Result<Sheet> layoutSheetWithTablesNow(const View& view, const std::vecto
   sheet.symbols = view.symbols;              // docs/327
   sheet.symbolSizes = view.symbolSizes;      // lane symscale
   const bool detail = doc::planDetail(view.spec);  // lane plandetail
-  const bool framing = !view.spec.framingPreset.empty() && view.spec.framingPreset != doc::kCeilingPlanPreset && view.spec.framingPreset != doc::kRoofPlanPreset && !detail;  // lane ceiling1
+  const bool framing = !view.spec.framingPreset.empty() && view.spec.framingPreset != doc::kCeilingPlanPreset && view.spec.framingPreset != doc::kRoofPlanPreset && !doc::exteriorPlan(view.spec) && !detail;  // lane ceiling1
   if (spec.frame && !framing) appendLegend(items, paper, s, view.hatchPatterns, view.symbols, true, view.symbolSizes);
   if (spec.frame && framing &&
       (view.symbols.count("anchor_bolt") || view.symbols.count("sill_joint") || view.symbols.count("foundation_pile") || view.symbols.count("floor_post") ||

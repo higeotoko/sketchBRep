@@ -1792,6 +1792,7 @@ json siteInfoJson(const doc::Document& document) {
     out["ground"] = nullptr;
     out["drainage"] = json::parse(settings.siteDrainage, nullptr, false);
     out["fences"] = json::parse(settings.siteFences, nullptr, false);  // docs/lanes/fence.md
+    out["exterior"] = json::parse(settings.exteriorWorks, nullptr, false);  // lane exterior1
     out["fire_spread_conditions"] = fireSpreadConditionsJson(document);
     return out;
   }
@@ -1856,6 +1857,8 @@ json siteInfoJson(const doc::Document& document) {
   out["drainage"] = json::parse(settings.siteDrainage, nullptr, false);
   // set_site_fences (as kept): docs/lanes/fence.md
   out["fences"] = json::parse(settings.siteFences, nullptr, false);
+  // set_exterior_works (as kept): lane exterior1
+  out["exterior"] = json::parse(settings.exteriorWorks, nullptr, false);
   // set_fire_spread_conditions
   out["fire_spread_conditions"] = fireSpreadConditionsJson(document);
   // lane region1: the region values (candidates with their sources; set_site_region confirms)
@@ -4904,7 +4907,7 @@ const std::vector<CommandDef>& commands() {
        "'zone' (set_site_zone: zone, source), 'height_conditions' (set_site_height_conditions), 'energy_route' "
        "(set_energy_route: route, region, source), 'ground' (set_site_ground: outline, datum, source, samples, building, "
        "datum_z, zones as set_ground_zones), 'drainage' (set_site_drainage, as given), 'fences' (set_site_fences, as "
-       "given; the comparison in permit_checks stage 1), 'fire_spread_conditions' "
+       "given; the comparison in permit_checks stage 1), 'exterior' (set_exterior_works, as given), 'fire_spread_conditions' "
        "(set_fire_spread_conditions, as fire_spread_conditions) and 'vicinity_map' (set_vicinity_map). null: not given.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return siteInfoJson(m.document()); }},
@@ -6487,6 +6490,25 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json& a) {
          if (const auto done = m.setSiteFences(a.dump()); !done) throw ApiError(done.message());
          return json::parse(m.document().settings().siteFences);
+       }},
+      {"set_exterior_works",  // lane exterior1
+       "The works outside the building for the construction set's 外構図 and its 外構表 (docs/lanes/exterior1.md; all replaced; "
+       "{} takes them away): 'works' [{kind gate 門扉 (its two ends) / gate_post 門柱 (a line, or a closed outline) / parking "
+       "駐車スペース / approach アプローチ / paving 舗装 / planting 植栽帯 (outlines of 3 points or more) / tree 樹木 (points, one "
+       "tree each), points [[x, y], ...] mm, status new 新設 / existing 既存 / remove 撤去, finish 仕上げ・材料・樹種, height_mm "
+       "(門扉・門柱・樹木), thickness_mm (門柱・舗装), spread_mm 葉張り (樹木), cars 台数 (駐車), slope (words, e.g. 2%), fall "
+       "[[x, y] high, [x, y] low] the way the surface falls, name, note}], 'heights' [{at [x, y], height_mm from the "
+       "drawings' ±0, existing (true: 現況, else 計画高), name}], 'none' [kinds the person checked there is none of] and "
+       "'source' (optional). Not here: 塀 (set_site_fences), ます・排水管・擁壁 (set_site_drainage), porches, steps and slopes "
+       "(make_porch, make_slope), which the 外構図 draws from where they are kept; a carport is a building and is not a parking space. Sizes "
+       "0 or left out: 未入力 on the table. The application's drawings do not change. One undo step. Read back: site_info "
+       "'exterior'.",
+       SCHEMA({"type": "object", "properties": {"works": {"type": "array", "items": {"type": "object"}},
+               "heights": {"type": "array", "items": {"type": "object"}},
+               "none": {"type": "array", "items": {"type": "string"}}, "source": {"type": "string"}}}),
+       [](doc::Modeler& m, const json& a) {
+         if (const auto done = m.setExteriorWorks(a.dump()); !done) throw ApiError(done.message());
+         return json::parse(m.document().settings().exteriorWorks);
        }},
       {"foundation_ground_table",
        "docs/308: 基礎・地盤説明書: the ground survey's results given with set_foundation_ground and the model's "
@@ -10611,7 +10633,7 @@ const std::map<std::string, std::string>& readBacks() {
       // site
       {"set_site_boundary", "site_info"}, {"set_site_road", "site_info"}, {"set_site_north", "site_info"},
       {"set_site_zone", "site_info"}, {"set_site_ground", "site_info"}, {"set_ground_zones", "site_info"},
-      {"set_site_drainage", "site_info"}, {"set_site_fences", "site_info"}, {"set_energy_route", "site_info"}, {"set_vicinity_map", "site_info"},
+      {"set_site_drainage", "site_info"}, {"set_site_fences", "site_info"}, {"set_exterior_works", "site_info"}, {"set_energy_route", "site_info"}, {"set_vicinity_map", "site_info"},
       {"set_fire_spread_conditions", "fire_spread_conditions"}, {"set_site_height_conditions", "site_height_conditions"},
       {"set_height_study", "height_study"}, {"set_sun", "get_sun"}, {"set_levels", "get_levels"},
       {"set_shadow_conditions", "shadow_regulation"},  // docs/lanes/height2.md
