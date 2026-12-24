@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <vector>
 
 #include "DrawingInternal.h"
 #include "sbr/TextEncoding.h"
@@ -89,7 +90,49 @@ class Out {
   std::ostringstream s_;
 };
 
+// A text's value. Lane dxffix1: 「%%」 begins a control code in AutoCAD (%%d: the degree sign).
+// Still UTF-8.
+std::string dxfText(const std::string& utf8) {
+  std::string text = cadText(utf8);
+  for (std::size_t at = text.find("%%"); at != std::string::npos; at = text.find("%%", at)) text.replace(at, 2, "％％");
+  return text;
+}
+// Lane dxffix1: a string of a DXF before AutoCAD 2000 holds 255 bytes (「the 255-character limit has been increased to 2049」
+// with 2000): a longer text in parts that each fit, broken after a mark where there is one near the end.
+std::vector<std::string> dxfParts(const std::string& text) {
+  constexpr std::size_t kMost = 255;
+  if (toShiftJis(text).size() <= kMost) return {text};
+  std::vector<std::string> parts;
+  std::size_t from = 0, mark = 0, bytes = 0, bytesAtMark = 0;
+  for (std::size_t i = 0; i < text.size();) {
+    std::size_t next = i + 1;
+    while (next < text.size() && (static_cast<unsigned char>(text[next]) & 0xC0) == 0x80) ++next;
+    const std::string one = text.substr(i, next - i);
+    const std::size_t size = toShiftJis(one).size();
+    if (bytes + size > kMost) {
+      const bool near = mark > from && bytesAtMark * 2 > kMost;
+      const std::size_t to = near ? mark : i;
+      parts.push_back(text.substr(from, to - from));
+      from = to;
+      bytes = near ? bytes - bytesAtMark : 0;
+    }
+    bytes += size;
+    i = next;
+    if (one == "。" || one == "、" || one == "）" || one == "・" || one == "　" || one == " ") mark = i, bytesAtMark = bytes;
+  }
+  parts.push_back(text.substr(from));
+  return parts;
+}
+
 }  // namespace
+
+std::vector<std::string> charactersNotWritten(const std::vector<Sheet>& sheets) {
+  std::vector<std::string> out;
+  for (const Sheet& sheet : sheets)
+    for (const Item& i : sheet.items)
+      if (i.kind == Item::Kind::Text) cadText(i.text, &out);
+  return out;
+}
 
 Status writeDxf(const Sheet& sheet, const std::string& path) {
   const double s = sheet.scale;
@@ -170,7 +213,10 @@ Status writeDxf(const Sheet& sheet, const std::string& path) {
   o.code(71, 0);
   o.real(42, 2.5);
   o.code(3, "txt");
-  o.code(4, "");
+  // Lane dxffix1: the big font (STYLE group 4: 「Bigfont file name; blank if none」): without one AutoCAD has no Japanese
+  // characters to draw. extfont2.shx (the product's 「Japanese extended font, level 2」) has every character the sheets use;
+  // bigfont.shx, which Jw_cad names, has no ㎡, ①, √, 框, 鏝.
+  o.code(4, "extfont2.shx");
   o.code(0, "ENDTAB");
   o.code(0, "ENDSEC");
 
@@ -219,11 +265,34 @@ Status writeDxf(const Sheet& sheet, const std::string& path) {
         o.code(8, layer);
         break;
       case Item::Kind::Text: {
+        if (i.text.empty()) break;  // lane dxffix1: a text with nothing in it is only something unseen to trip over in the CAD
+        const std::string written = dxfText(i.text);
+        if (const auto parts = dxfParts(written); parts.size() > 1) {
+          // One after the other on the same base line, each where the words before it end.
+          Item part = i;
+          part.text = written;
+          gp_Pnt2d start, end;
+          detail::textBaseline(part, s, start, end);
+          part.points = {start};
+          part.hAlign = part.vAlign = 0;
+          for (const std::string& text : parts) {
+            part.text = text;
+            detail::textBaseline(part, s, start, end);
+            o.code(0, "TEXT");
+            o.code(8, layer);
+            o.point(10, start);
+            o.real(40, i.height * s);
+            o.code(1, toShiftJis(text));
+            o.real(50, i.angle * 180 / M_PI);
+            part.points = {end};
+          }
+          break;
+        }
         o.code(0, "TEXT");
         o.code(8, layer);
         o.point(10, i.points[0]);
         o.real(40, i.height * s);
-        o.code(1, toShiftJis(i.text));
+        o.code(1, toShiftJis(written));
         o.real(50, i.angle * 180 / M_PI);
         const int v = i.vAlign == 1 ? 2 : i.vAlign == 2 ? 3 : 0;
         if (i.hAlign != 0 || v != 0) {

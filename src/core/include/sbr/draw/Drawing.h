@@ -589,6 +589,9 @@ std::vector<Item> wholeWords(const Sheet& sheet);
 // layer group, pens as Jw line colours / types, layers per pen.
 Status writeDxf(const Sheet& sheet, const std::string& path);
 Status writeJww(const Sheet& sheet, const std::string& path);
+// Lane dxffix1: the characters of the sheets' words that neither file can hold (written 「〓」), once each: a rare kanji of
+// a name, to tell the person. Empty: every word is written so it can be read.
+std::vector<std::string> charactersNotWritten(const std::vector<Sheet>& sheets);
 // LayOut (docs/185): the sheets as the pages of one document (named `names`, else the sheets'
 // titles), lines, arcs, fills and text on paper with the pens' widths and line types, through
 // the LayOut part of the SketchUp SDK (loaded when needed; without it: refused, nothing written).
