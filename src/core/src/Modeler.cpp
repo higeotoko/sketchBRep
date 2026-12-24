@@ -25,6 +25,7 @@
 #include "sbr/WallTypes.h"
 #include "sbr/RoofTypes.h"  // docs/lanes/rooflayers.md
 #include "sbr/doc/RoofLayers.h"  // docs/lanes/rooflayers.md
+#include "sbr/doc/Loads.h"  // docs/lanes/guidefix1.md
 #include "sbr/OpeningSymbols.h"
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionFrame.h"
@@ -7506,7 +7507,7 @@ Status Modeler::setOpeningFittings(const ObjectId& hostId, const std::vector<std
   if (!host) return Status::failure("Object not found");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   // docs/171: a fitting type by its name: its kind and sizes, the hands given kept.
   std::string given = fitting;
   {
@@ -7770,7 +7771,10 @@ Result<int> Modeler::setRoofType(const std::vector<ObjectId>& ids, const std::st
     if (!defined) return fail(defined.error());
     changed = *defined;
   }
+  const BuildUpLoads loads = loadsForBuildUp(document_, ids, type);  // lane guidefix1: before the roofs change
   if (const Status s = setAttribute(ids, "roof_type", type); !s) return fail(s.message());
+  if (loads.carried)
+    if (const Status s = setLoadInputs(loads.text); !s) return fail(s.message());
   history_.endGroup();
   return changed;
 }
@@ -8298,7 +8302,7 @@ Status Modeler::setOpeningPerformance(const ObjectId& hostId, const std::vector<
   if (host->locked) return Status::failure("The object is locked");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   if (!std::isfinite(uValue) || uValue > 10) return Status::failure("熱貫流率は 0〜10 W/(m²·K) です");
   if (!std::isfinite(solarGain) || solarGain > 1) return Status::failure("日射熱取得率 η は 0〜1 です");  // docs/227
   if (!oneLine(glass, 180) || !oneLine(source, 300)) return Status::failure("ガラス・資料は1行です");
@@ -8340,7 +8344,7 @@ Status Modeler::setOpeningFireEquipment(const ObjectId& hostId, const std::vecto
   if (host->locked) return Status::failure("The object is locked");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   if (!oneLine(spec, 180) || !oneLine(certification, 120) || !oneLine(source, 300))
     return Status::failure("仕様・認定番号・資料は1行です");
   if (!spec.empty() && source.empty()) return Status::failure("防火設備の資料（カタログ・認定書など）を入力します");
@@ -8375,7 +8379,7 @@ Status Modeler::setOpeningVeranda(const ObjectId& hostId, const std::vector<std:
   if (host->locked) return Status::failure("The object is locked");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   Object object = *host;
   ensureOpeningIds(object);
   nlohmann::json all = nlohmann::json::object();
@@ -8411,7 +8415,7 @@ Status Modeler::setOpeningSmoke(const ObjectId& hostId, const std::vector<std::s
   if (host->locked) return Status::failure("The object is locked");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   if (!std::isfinite(ratio) || ratio > 1.0) return Status::failure("The part that opens is 0 to 1 (below 0 takes it away)");
   if (ratio >= 0.0 && basis.empty())
     return Status::failure("Give the basis (the maker's angle and how the part was read) with the part that opens");
@@ -8485,7 +8489,7 @@ Status Modeler::setOpeningNoFitting(const ObjectId& hostId, const std::vector<st
   if (host->locked) return Status::failure("The object is locked");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   Object object = *host;
   ensureOpeningIds(object);
   nlohmann::json all = nlohmann::json::object();
@@ -8521,7 +8525,7 @@ Status Modeler::setOpeningDaylight(const ObjectId& hostId, const std::vector<std
   if (host->locked) return Status::failure("The object is locked");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   // NaN: not given (what is stored stays); below 0: taken away.
   if (std::isinf(factor) || factor > 3.0) return Status::failure("A daylight factor is 0 to 3 (令 20 条 2 項: at most 3.0)");
   if (std::isinf(ventilationM2) || ventilationM2 > 100.0) return Status::failure("An area open for ventilation is 0 to 100 m2");
@@ -8717,7 +8721,7 @@ Status Modeler::setOpeningMarks(const ObjectId& hostId, const std::vector<std::s
   if (!host) return Status::failure("Object not found");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   if (mark.size() > 40 || product.size() > 120) return Status::failure("A mark is at most 40 and a product number 120 characters");
   if (mark.find_first_of("\r\n") != std::string::npos || product.find_first_of("\r\n") != std::string::npos)
     return Status::failure("A mark or a product number is one line");
@@ -14829,11 +14833,17 @@ Result<std::vector<ObjectId>> Modeler::setWallType(const std::vector<ObjectId>& 
     out.push_back(object.id);
   }
   // Mitred corners (docs/159) are made again for the new thicknesses, in the same undo step.
+  const BuildUpLoads loads = loadsForBuildUp(document_, ids, type->id);  // lane guidefix1: before the walls change
   history_.beginGroup(command.name);
   history_.execute(std::move(command));
   ChangeSet corners(document_);
   refitWallCorners(document_, corners, document_.regenContext());
   history_.execute(corners.build("Wall Type"));
+  if (loads.carried)
+    if (const Status s = setLoadInputs(loads.text); !s) {
+      history_.abortGroup();
+      return R::failure(s.message());
+    }
   history_.endGroup();
   return out;
 }

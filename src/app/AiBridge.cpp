@@ -4,6 +4,7 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QPointer>
+#include <QScopedValueRollback>
 #include <QTimer>
 
 #include <nlohmann/json.hpp>
@@ -146,6 +147,11 @@ void AiBridge::onReadyRead(QLocalSocket* socket) {
   if (socket->canReadLine()) again(0);
 }
 
+std::string AiBridge::executeForPerson(const std::string& requestJson) {
+  const QScopedValueRollback<bool> person(forPerson_, true);
+  return execute(requestJson);
+}
+
 std::string AiBridge::execute(const std::string& requestJson) {
   // Only requests that change the model (or files) interrupt what the user
   // is drawing; reads, preview and view changes leave the tool's state alone
@@ -158,7 +164,7 @@ std::string AiBridge::execute(const std::string& requestJson) {
     const std::string busy = nlohmann::json{
         {"ok", false},
         {"error", "The model is busy with a long operation; send the request again when it is over"}}.dump();
-    emit commandExecuted(QString(), false, QStringLiteral("busy"), effect);
+    if (!forPerson_) emit commandExecuted(QString(), false, QStringLiteral("busy"), effect);
     return busy;
   }
   if (interrupts && before_) before_();
@@ -171,7 +177,7 @@ std::string AiBridge::execute(const std::string& requestJson) {
   const bool ok = result.is_object() && result.value("ok", false);
   const QString error = ok || !result.is_object() ? QString()
                                                   : QString::fromStdString(result.value("error", std::string()));
-  emit commandExecuted(command, ok, error, effect);
+  if (!forPerson_) emit commandExecuted(command, ok, error, effect);
   return response;
 }
 

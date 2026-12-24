@@ -83,16 +83,18 @@ json cellValue(const QTableWidgetItem* item) {
   if (number) return v;
   return t.toStdString();
 }
-// 「南 窓 1650、寝室へ 戸、東 掃出し」: a side (南・北・東・西) or a room (…へ), what (窓・戸・引戸・掃出し), a width.
+// 「南 窓 1650、寝室へ 戸、東 掃出し」: a side (南・北・東・西) or a room (…へ), what (窓・戸・引戸・掃出し・開口＝戸なし), a width
+// (×height), and where its middle is: @X3 (a grid line) or @2730 (mm); lane guidefix1 (docs/lanes/guide2.md 不具合 10).
 std::optional<json> layoutOpeningsFromWords(const QString& words, QString* error) {
   json out = json::array();
   static const QRegularExpression split(QStringLiteral("[、,;；，]"));
-  static const QRegularExpression one(QStringLiteral("^\\s*(?:(南|北|東|西)|(.+?)へ)\\s*(窓|戸|引戸|掃出し|掃き出し)?\\s*(\\d+)?\\s*$"));
+  static const QRegularExpression one(QStringLiteral("^\\s*(?:(南|北|東|西)|(.+?)へ)\\s*(窓|戸なし|戸|引戸|掃出し|掃き出し|開口)?\\s*"
+                                                    "(?:(\\d+)(?:\\s*[x×X]\\s*(\\d+))?)?\\s*(?:[@＠]\\s*([^\\s@＠]+))?\\s*$"));
   for (const QString& part : words.split(split, Qt::SkipEmptyParts)) {
     if (part.trimmed().isEmpty()) continue;
     const auto m = one.match(part);
     if (!m.hasMatch()) {
-      if (error) *error = QObject::tr("開口「%1」が読めません（例：南 窓 1650、寝室へ 戸、東 掃出し）").arg(part.trimmed());
+      if (error) *error = QObject::tr("開口「%1」が読めません（例：南 窓 1650、南 窓 780×900 @X3、寝室へ 戸、廊下へ 開口 780）").arg(part.trimmed());
       return std::nullopt;
     }
     json o = json::object();
@@ -104,8 +106,15 @@ std::optional<json> layoutOpeningsFromWords(const QString& words, QString* error
     if (what == QStringLiteral("窓")) o["kind"] = "window";
     else if (what == QStringLiteral("戸")) o["kind"] = "door";
     else if (what == QStringLiteral("引戸")) o["kind"] = "door", o["fitting"] = {{"type", "sliding_single"}};
+    else if (what == QStringLiteral("開口") || what == QStringLiteral("戸なし")) o["kind"] = "door", o["no_fitting"] = true;
     else if (what.startsWith(QStringLiteral("掃"))) o["kind"] = "window", o["sill"] = 0, o["height"] = 1800, o["width"] = 1690;
     if (!m.captured(4).isEmpty()) o["width"] = m.captured(4).toDouble();
+    if (!m.captured(5).isEmpty()) o["height"] = m.captured(5).toDouble();
+    if (const QString at = m.captured(6); !at.isEmpty()) {
+      bool number = false;
+      const double mm = at.toDouble(&number);
+      o["at"] = number ? json(mm) : json(at.toUpper().toStdString());
+    }
     out.push_back(std::move(o));
   }
   return out;
@@ -113,13 +122,20 @@ std::optional<json> layoutOpeningsFromWords(const QString& words, QString* error
 }  // namespace
 
 void MainWindow::showLayoutStoreyDialog() {
+  if (auto* open = findChild<QDialog*>(QStringLiteral("layoutStoreyDialog")); open && open->isVisible()) {  // lane guidefix1: one window
+    open->raise();
+    open->activateWindow();
+    return;
+  }
   auto* dialog = new QDialog(this);
   dialog->setObjectName(QStringLiteral("layoutStoreyDialog"));
   dialog->setAttribute(Qt::WA_DeleteOnClose);
   dialog->setWindowTitle(tr("間取りから壁・開口・室を作る"));
   auto* layout = new QVBoxLayout(dialog);
   auto* intro = new QLabel(tr("室を 1 行ずつ。外周に外壁、2 つの室が接する線に内壁を 1 枚、開口と室（用途）まで 1 回で作ります。"
-                              "辺は通り芯の名前（X1 など）か mm。開口は「南 窓 1650、寝室へ 戸、東 掃出し」のように書きます。"),
+                              "辺は通り芯の名前（X1 など）か mm。開口は「南 窓 1650、寝室へ 戸、東 掃出し」のように書きます。\n"
+                              "同じ辺に 2 つ以上なら、真ん中の位置を @ で：「南 窓 1650 @X3、南 窓 780×900 @5005」。戸の無い開口は「廊下へ 開口 780」。\n"
+                              "L 形の室は、足りない四角を次の行に「〃」で続けます（「室の続き（L 形）」）。"),
                            dialog);
   intro->setWordWrap(true);
   layout->addWidget(intro);
@@ -158,6 +174,9 @@ void MainWindow::showLayoutStoreyDialog() {
   auto* rows = new QHBoxLayout;
   auto* add = new QPushButton(tr("室を足す"), dialog);
   add->setObjectName(QStringLiteral("layoutStoreyAddRow"));
+  auto* more = new QPushButton(tr("室の続き（L 形）"), dialog);  // lane guidefix1 (不具合 10)
+  more->setObjectName(QStringLiteral("layoutStoreyAddPart"));
+  more->setToolTip(tr("すぐ上の行の室に、もう 1 つ四角を足します（L 形・凸形の室。2 つの四角は辺で接するように書きます）"));
   auto* remove = new QPushButton(tr("選んだ室を外す"), dialog);
   remove->setObjectName(QStringLiteral("layoutStoreyRemoveRow"));
   auto* check = new QPushButton(tr("間取りを確かめる"), dialog);
@@ -169,6 +188,7 @@ void MainWindow::showLayoutStoreyDialog() {
   others->addItem(tr("間取りに無い壁は消す"), QStringLiteral("remove"));
   others->setEnabled(false);
   rows->addWidget(add);
+  rows->addWidget(more);
   rows->addWidget(remove);
   rows->addStretch(1);
   rows->addWidget(others);
@@ -183,6 +203,13 @@ void MainWindow::showLayoutStoreyDialog() {
   make->setObjectName(QStringLiteral("layoutStoreyMake"));
   layout->addWidget(buttons);
   connect(add, &QPushButton::clicked, dialog, addRow);
+  connect(more, &QPushButton::clicked, dialog, [table] {  // under the chosen row (its room, and what already goes on with it)
+    int at = table->currentRow() < 0 ? table->rowCount() : table->currentRow() + 1;
+    while (at < table->rowCount() && table->item(at, 0) && table->item(at, 0)->text().trimmed() == QStringLiteral("〃")) ++at;
+    table->insertRow(at);
+    for (int c = 0; c < table->columnCount(); ++c) table->setItem(at, c, new QTableWidgetItem(c == 0 ? QStringLiteral("〃") : QString()));
+    table->setCurrentCell(at, 2);
+  });
   connect(remove, &QPushButton::clicked, dialog, [table] {
     if (table->currentRow() >= 0) table->removeRow(table->currentRow());
   });
@@ -196,9 +223,34 @@ void MainWindow::showLayoutStoreyDialog() {
     json rooms = json::array();
     for (int r = 0; r < table->rowCount(); ++r) {
       const QString name = table->item(r, 0) ? table->item(r, 0)->text().trimmed() : QString();
-      if (name.isEmpty()) continue;
-      json room = {{"name", name.toStdString()},
-                   {"rect", {cellValue(table->item(r, 2)), cellValue(table->item(r, 3)), cellValue(table->item(r, 4)), cellValue(table->item(r, 5))}}};
+      if (name.isEmpty()) {
+        for (int c = 1; c < table->columnCount(); ++c)  // lane guidefix1: a row written but for its name was left out in silence
+          if (table->item(r, c) && !table->item(r, c)->text().trimmed().isEmpty()) {
+            message->setText(tr("%1 行目に室名がありません（上の室の続きなら「〃」）").arg(r + 1));
+            return std::nullopt;
+          }
+        continue;
+      }
+      const json rect = {cellValue(table->item(r, 2)), cellValue(table->item(r, 3)), cellValue(table->item(r, 4)), cellValue(table->item(r, 5))};
+      if (name == QStringLiteral("〃")) {  // the room above goes on
+        if (rooms.empty()) {
+          message->setText(tr("%1 行目の「〃」の上に、続ける室がありません").arg(r + 1));
+          return std::nullopt;
+        }
+        json& room = rooms.back();
+        if (room.contains("rect")) room["rects"] = json::array({room.at("rect")}), room.erase("rect");
+        room["rects"].push_back(rect);
+        QString why;
+        const auto openings = layoutOpeningsFromWords(table->item(r, 6) ? table->item(r, 6)->text() : QString(), &why);
+        if (!openings) {
+          message->setText(tr("%1：%2").arg(QString::fromStdString(room.value("name", std::string())), why));
+          return std::nullopt;
+        }
+        if (!room.contains("openings") && !openings->empty()) room["openings"] = json::array();
+        for (const json& o : *openings) room["openings"].push_back(o);
+        continue;
+      }
+      json room = {{"name", name.toStdString()}, {"rect", rect}};
       if (const QString use = table->item(r, 1) ? table->item(r, 1)->text().trimmed() : QString(); !use.isEmpty()) room["use"] = use.toStdString();
       QString why;
       const auto openings = layoutOpeningsFromWords(table->item(r, 6) ? table->item(r, 6)->text() : QString(), &why);
@@ -221,7 +273,7 @@ void MainWindow::showLayoutStoreyDialog() {
     auto a = args();
     if (!a) return;
     (*a)["preview"] = true;
-    const json r = json::parse(aiBridge_->execute(json{{"command", "layout_storey"}, {"args", *a}}.dump()));
+    const json r = json::parse(aiBridge_->executeForPerson(json{{"command", "layout_storey"}, {"args", *a}}.dump()));
     if (!r.value("ok", false)) {
       message->setText(QString::fromStdString(r.value("error", std::string("間取りを読めません"))));
       picture->plan = json();
@@ -264,13 +316,13 @@ void MainWindow::showLayoutStoreyDialog() {
     }
     json probe = *a;
     probe["preview"] = true;
-    const json tried = json::parse(aiBridge_->execute(json{{"command", "layout_storey"}, {"args", probe}}.dump()));
+    const json tried = json::parse(aiBridge_->executeForPerson(json{{"command", "layout_storey"}, {"args", probe}}.dump()));
     if (!tried.value("ok", false)) return;  // told by the check
     const json request = {{"command", "propose"},
                           {"args", {{"commands", json::array({json{{"command", "layout_storey"}, {"args", *a}}})},
                                     {"description", "間取りから壁・開口・室を作るプレビュー"}}}};
     const QScopedValueRollback<bool> person(personAsks_, true);  // docs/lanes/uxreview1.md: not 「AI の提案」
-    const json response = json::parse(aiBridge_->execute(request.dump()));
+    const json response = json::parse(aiBridge_->executeForPerson(request.dump()));
     if (!response.value("ok", false)) {
       message->setText(QString::fromStdString(response.value("error", std::string("プレビューできません"))));
       return;

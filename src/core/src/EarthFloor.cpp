@@ -277,8 +277,12 @@ std::vector<StepRun> stepRuns(const Document& d, const RoomInfo& room, const Ear
         const double t = ((op.center.X() - a.X()) * (b.X() - a.X()) + (op.center.Y() - a.Y()) * (b.Y() - a.Y())) / (len * len);
         if (t < 0 || t > 1 || toSegment(op.center.X(), op.center.Y(), a, b) > 300.0) continue;
         const double half = op.along / 2, ux = (b.X() - a.X()) / len, uy = (b.Y() - a.Y()) / len;
-        const double cx = a.X() + t * (b.X() - a.X()), cy = a.Y() + t * (b.Y() - a.Y());
-        out.push_back({gp_Pnt(cx - ux * half, cy - uy * half, 0), gp_Pnt(cx + ux * half, cy + uy * half, 0), op.depth,
+        // Lane guidefix1 (docs/lanes/guide2.md 不具合 16): only the part of the door along the earth floor. A door over the
+        // end of a part-room earth floor has the raised floor on both sides past it; the step taken there too was
+        // pushed off that floor a width at a time, into the middle of the earth floor.
+        const double from = std::max(0.0, t * len - half), to = std::min(len, t * len + half);
+        if (to - from < 100.0) continue;
+        out.push_back({gp_Pnt(a.X() + ux * from, a.Y() + uy * from, 0), gp_Pnt(a.X() + ux * to, a.Y() + uy * to, 0), op.depth,
                        "内壁の戸「" + (op.name.empty() ? wall->name : op.name) + "」"});
       }
     }
@@ -383,6 +387,18 @@ StepFit fitStep(Modeler& m, const StepRun& run, Modeler::MemberSpec spec, double
       changed |= !cuts.empty();
     }
     if (!overlaps) break;
+    // Lane guidefix1 (不具合 16): a step belongs at the floor's edge. Pushed further than this from the line, it is not one
+    // any more: left on the line and told.
+    constexpr double kFarthest = 300.0;
+    if (nextBack > kFarthest) {
+      dropTrial(m, made);
+      back = -width / 2;
+      pieces = {{0.0, len}};
+      make();
+      out.moved = false;
+      out.left = true;
+      break;
+    }
     if (nextBack > back + 1e-6) {
       // Pushed back first: what stands across it is looked at again where it then is (a cut made before the push could
       // split it at a post it no longer reaches).

@@ -12,6 +12,7 @@
 #include <map>
 #include <set>
 
+#include <QAbstractItemView>
 #include <QColorDialog>
 #include <QComboBox>
 #include <QTimer>
@@ -332,6 +333,8 @@ PropertiesPanel::PropertiesPanel(QWidget* parent) : QWidget(parent) {
   formHost_ = new QWidget;
   form_ = new QFormLayout(formHost_);
   form_->setContentsMargins(0, 0, 0, 0);
+  form_->setRowWrapPolicy(QFormLayout::WrapLongRows);  // lane guidefix1 (不具合 20)
+  form_->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
   auto* scroll = new QScrollArea;
   scroll->setObjectName(QStringLiteral("attributesScroll"));
   scroll->setWidgetResizable(true);
@@ -445,6 +448,24 @@ void PropertiesPanel::refresh(const doc::Modeler& modeler,
   updating_ = false;
   focusOpening_ = focusOpening;
   rebuildForm(modeler, selection, elementSummary);
+  fitFormToWidth();
+}
+
+// Lane guidefix1 (docs/lanes/guide2.md 不具合 20): the rows inside the panel's width, not beside it. A choice list asked for the
+// width of its longest line and a long note for one line: the whole form then had to be moved sideways to be read. A
+// list's own popup still shows its lines whole.
+void PropertiesPanel::fitFormToWidth() {
+  for (QComboBox* box : formHost_->findChildren<QComboBox*>()) {
+    if (box->sizeAdjustPolicy() == QComboBox::AdjustToMinimumContentsLengthWithIcon) continue;
+    int longest = 0;
+    for (int i = 0; i < box->count(); ++i) longest = std::max(longest, box->fontMetrics().horizontalAdvance(box->itemText(i)));
+    box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    box->setMinimumContentsLength(8);
+    box->view()->setMinimumWidth(std::min(longest + 48, 900));
+    if (box->toolTip().isEmpty()) box->setToolTip(box->currentText());
+  }
+  for (QLabel* label : formHost_->findChildren<QLabel*>())
+    if (!label->wordWrap() && label->pixmap(Qt::ReturnByValue).isNull() && label->sizeHint().width() > 160) label->setWordWrap(true);
 }
 
 void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
@@ -595,6 +616,26 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
   // the columns on it, the kind (a row of the wall calculation's table) and whether the specification was checked.
   const auto bearingWallRow = [&] {
     const doc::Document& d = modeler.document();
+    // Lane guidefix1 (不具合 11): walls selected together (and a frame there): one window for all of them.
+    if (selection.size() > 1 && std::all_of(selection.begin(), selection.end(), [&](const doc::ObjectId& sid) {
+          const doc::Object* so = d.find(sid);
+          return so && so->attributes.count("kind") && so->attributes.at("kind") == "wall";
+        })) {
+      const bool framed = std::any_of(d.objects().begin(), d.objects().end(), [](const doc::Object& so) {
+        const auto* g = std::get_if<doc::GroupNode>(&so.recipe.base);
+        return g && !g->constructionFrame.empty();
+      });
+      if (!framed) return;
+      auto* title = new QLabel(tr("<b>耐力壁を入れる</b>"));
+      title->setObjectName(QStringLiteral("partTitle"));
+      form_->addRow(title);
+      auto* open = new QPushButton(tr("選んだ壁へまとめて入れる..."));
+      open->setObjectName(QStringLiteral("bearingWallsOpen"));
+      open->setToolTip(tr("選んだ壁の区間を並べます。印を付けた所へ、同じ種類の耐力壁を一度に入れます（Ctrl+Z で 1 回で戻せます）"));
+      form_->addRow(open);
+      connect(open, &QPushButton::clicked, this, [this] { emit bearingWallsRequested(); });
+      return;
+    }
     if (selection.empty() || selection.size() > 2) return;
     for (const auto& sid : selection) {
       const doc::Object* so = d.find(sid);
@@ -733,6 +774,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         row(true, tr("上端のレベル"));
       }
     }
+    addRoomsFinishRows(modeler, selection);  // lane guidefix1 (不具合 12)
     floorPostRow();
     addFrameMemberRows(modeler, selection);  // lane gui2 (docs/453 §2.3): first - what asks to be looked at, 耐力壁を外す
     addColumnJointRows(modeler, selection);  // lane fix3: the columns' 柱頭・柱脚 金物
@@ -3700,6 +3742,69 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
 
 // docs/lanes/smallfix4.md (A2-4): 「警報器の免除」: the equipment whose effective range stands in for the 住宅用防災警報器
 // here (the region's fire prevention ordinance), with the drawing it is read from. Stage 3 tells it and stays 要確認.
+// Lane guidefix1 (docs/lanes/guide2.md 不具合 12): rooms selected together: the finishes most rooms share, given to all of
+// them at once (set_room_finish with ids: one undo step). A field shows what they have when it is the same in all; where
+// they differ it is empty and says so, and stays as it is unless something is typed.
+void PropertiesPanel::addRoomsFinishRows(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection) {
+  if (selection.size() < 2) return;
+  std::vector<doc::RoomFinish> all;
+  bool locked = false;
+  for (const doc::ObjectId& id : selection) {
+    const doc::Object* o = modeler.document().find(id);
+    if (!o || !o->attributes.count("kind") || o->attributes.at("kind") != "room") return;
+    all.push_back(doc::roomFinishOf(*o));
+    locked = locked || o->locked;
+  }
+  auto* title = new QLabel(tr("<b>室 %1 つの仕上げ</b>").arg(selection.size()));
+  title->setObjectName(QStringLiteral("roomsTitle"));
+  form_->addRow(title);
+  auto* hint = new QLabel(tr("入れた欄だけ、選んだ室すべてに入ります。"));
+  hint->setWordWrap(true);
+  form_->addRow(hint);
+  const std::vector<doc::ObjectId> ids = selection;
+  const auto word = [&](const QString& label, const char* key, std::string doc::RoomFinish::*field, const QString& example) {
+    const bool same = std::all_of(all.begin(), all.end(), [&](const doc::RoomFinish& f) { return f.*field == all.front().*field; });
+    const QString before = same ? QString::fromStdString(all.front().*field) : QString();
+    auto* edit = new QLineEdit(before);
+    edit->setObjectName(QStringLiteral("roomsFinish_") + QLatin1String(key));
+    edit->setPlaceholderText(same ? example : tr("（室ごとに違う。入れると全部同じに）"));
+    edit->setMaxLength(60);
+    edit->setEnabled(!locked);
+    const QString k = QLatin1String(key);
+    connect(edit, &QLineEdit::editingFinished, this, [this, ids, edit, k, before] {
+      if (edit->text().trimmed() != before) emit roomsFinishEdited(ids, k, edit->text());
+    });
+    form_->addRow(label, edit);
+  };
+  word(tr("床"), "floor", &doc::RoomFinish::floor, tr("例：フローリング t12"));
+  word(tr("床の下地"), "floor_base", &doc::RoomFinish::floorBase, tr("例：構造用合板 t24"));
+  word(tr("巾木"), "skirting", &doc::RoomFinish::skirting, tr("例：木製 H60"));
+  word(tr("壁"), "wall", &doc::RoomFinish::wall, tr("例：PB t12.5 クロス貼り"));
+  word(tr("壁の下地"), "wall_base", &doc::RoomFinish::wallBase, tr("例：PB t12.5"));
+  word(tr("天井"), "ceiling", &doc::RoomFinish::ceiling, tr("例：PB t9.5 クロス貼り"));
+  word(tr("天井の下地"), "ceiling_base", &doc::RoomFinish::ceilingBase, tr("例：PB t9.5"));
+  word(tr("廻り縁"), "cornice", &doc::RoomFinish::cornice, tr("例：塩ビ製"));
+  word(tr("建具"), "fittings", &doc::RoomFinish::fittings, tr("例：木製フラッシュ戸 F☆☆☆☆"));
+  const bool same = std::all_of(all.begin(), all.end(), [&](const doc::RoomFinish& f) { return f.ceilingHeight == all.front().ceilingHeight; });
+  auto* height = new QLineEdit(same && all.front().ceilingHeight > 0 ? QString::number(all.front().ceilingHeight, 'g', 10) : QString());
+  height->setObjectName(QStringLiteral("roomsFinish_ceiling_height"));
+  height->setPlaceholderText(same ? tr("例：2400（mm）") : tr("（室ごとに違う。入れると全部同じに）"));
+  height->setToolTip(tr("床から天井まで（mm）"));
+  height->setEnabled(!locked);
+  const QString h0 = height->text();
+  connect(height, &QLineEdit::editingFinished, this, [this, ids, height, h0] {
+    const QString now = height->text().trimmed();
+    if (now == h0) return;
+    const auto mm = now.isEmpty() ? std::optional<double>(0.0) : units::parseLength(now.toStdString());
+    if (!mm) {
+      height->setText(h0);
+      return;
+    }
+    emit roomsFinishEdited(ids, QStringLiteral("ceiling_height"), QString::number(*mm, 'g', 10));
+  });
+  form_->addRow(tr("天井高"), height);
+}
+
 void PropertiesPanel::addAlarmExemptionRows(const doc::Modeler& modeler, const doc::Object& o) {
   const auto given = o.attributes.find(doc::kHomeAlarmExemptionKey);
   const auto from = o.attributes.find(doc::kHomeAlarmExemptionSourceKey);

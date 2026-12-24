@@ -332,6 +332,61 @@ Result<std::string> loadInputsText(const std::vector<std::pair<std::string, Load
   return parts.empty() ? std::string("{}") : json{{"parts", parts}}.dump();
 }
 
+// Lane guidefix1 (docs/lanes/guidefix1.md, 不具合 4).
+BuildUpLoads loadsForBuildUp(const Document& document, const std::vector<ObjectId>& ids, const std::string& type) {
+  BuildUpLoads out;
+  const auto given = loadInputsOf(document);
+  std::vector<std::pair<std::string, LoadChoice>> next = given;
+  const auto find = [](const std::vector<std::pair<std::string, LoadChoice>>& in, const std::string& key) -> const LoadChoice* {
+    for (const auto& [k, c] : in)
+      if (k == key) return &c;
+    return nullptr;
+  };
+  std::set<std::pair<std::string, std::string>> moves;  // key before, key after
+  for (const ObjectId& id : ids) {
+    const Object* o = document.find(id);
+    if (!o) continue;
+    const std::string kind = attr(*o, "kind");
+    if (kind == "roof" && attr(*o, "roof_type") != type) moves.insert({"roof:" + attr(*o, "roof_type"), "roof:" + type});
+    if (kind == "wall" && attr(*o, "wall_type") != type)
+      for (const char* side : {"wall_out:", "wall_in:"}) moves.insert({side + attr(*o, "wall_type"), side + type});
+  }
+  const auto say = [&](const std::string& text) { out.note += (out.note.empty() ? "" : "\n") + text; };
+  const std::string how = "申請 › 構造・材料の入力 › 荷重 で確かめます（AI では set_load_inputs）";
+  for (const auto& [from, to] : moves) {
+    const LoadChoice* had = find(given, from);
+    if (!had) continue;  // nothing of the person's to lose
+    const std::string was = valueOf(given, from).text;
+    if (find(given, to)) {
+      say(labelOf(to) + "の荷重は、前に入れた " + valueOf(given, to).text + " を使います。" + how);
+      continue;
+    }
+    const bool unnamed = from.back() == ':';  // entered before a build-up was chosen: of this very roof (wall)
+    if (unnamed && defaultRow(to).empty()) {
+      if (find(next, to)) continue;  // taken over already (from another key)
+      LoadChoice kept = *had;
+      const std::string mark = "（構成を選ぶ前に入れた値）";
+      if (kept.row.empty() && kept.source.size() + mark.size() <= 300) kept.source += mark;
+      next.emplace_back(to, kept);
+      out.carried = true;
+      say("入れてあった荷重 " + was + " を、" + labelOf(to) + "に引き継ぎました。選んだ構成と重さが違う時は直します。" + how);
+      continue;
+    }
+    const Value now = valueOf(given, to);
+    if (now.known)
+      say(labelOf(to) + "の荷重は " + now.text + " になりました（前の " + was + " は使いません）。" + how);
+    else
+      say(labelOf(to) + "の荷重が未入力です。前の " + was + " は" + labelOf(from) +
+          "の値なので使いません。入れるまで、荷重を使う計算（壁量・四分割・柱の小径・梁など）は「未評価」になります。" + how);
+  }
+  if (out.carried) {
+    const auto text = loadInputsText(next);
+    if (text) out.text = *text;
+    else out.carried = false, out.note = text.error();
+  }
+  return out;
+}
+
 std::string loadInputsReport(const Document& document) {
   const auto given = loadInputsOf(document);
   std::vector<std::string> keys;
