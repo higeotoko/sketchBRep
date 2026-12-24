@@ -1,4 +1,5 @@
 #include "DrawMemo.h"  // lane perfdrawings2
+#include "sbr/doc/PlanDetails.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/PermitApplication.h"  // lane forms1
 #include "sbr/doc/OtherLaws.h"  // lane otherlaw1
@@ -10442,6 +10443,18 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         std::string storey = p.view->title;
         if (const auto at = storey.rfind(suffix); at != std::string::npos) storey.erase(at);
         while (!storey.empty() && storey.back() == ' ') storey.pop_back();
+        // Lane plandetail: the storey's 平面詳細図, on a paper of its own when the set's does not hold it (PlanDetails.h).
+        const std::string detailName = planDetailTitle(storey);
+        bool detailGiven = false;
+        const double detailScale = sheetScaleFor(chosenScales, "plan_detail", detailName, spec.scale, &detailGiven);
+        for (PlanDetailSheet& d : planDetailSheets(document, *p.view, detailName, detailScale, spec.paper)) {
+          Planned q{d.name, std::nullopt, std::nullopt, {}, std::move(d.view), detailScale};
+          q.scaleKind = "plan_detail";
+          q.chosenScale = detailScale;
+          q.scaleGiven = detailGiven;
+          q.paper = d.paper;
+          kept.push_back(std::move(q));
+        }
         const std::string name = ceilingPlanTitle(storey);
         Planned c{name, ceilingPlanSpec(document, *p.view, name), std::nullopt, {}};
         c.beside = ceilingPlanTables(document, *c.view);

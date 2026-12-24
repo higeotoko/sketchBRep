@@ -249,6 +249,7 @@ add_executable(sbr_core_tests
   test_attachment_exemption.cpp  # 新3号の添付を要しない図書 (docs/lanes/smallfix7.md)
   test_ceiling.cpp  # 実施図の一式・天井伏図 (docs/lanes/ceiling1.md)
   test_workdraw.cpp  # lane workdraw1 (docs/lanes/workdraw1.md)
+  test_plandetail.cpp  # 平面詳細図 (docs/lanes/plandetail.md)
   test_submitset.cpp  # 提出用・保存用の図面一式 (docs/lanes/submitset.md)
   test_closing_faces.cpp
   test_follow_me.cpp

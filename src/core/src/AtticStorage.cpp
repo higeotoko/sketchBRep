@@ -1,5 +1,6 @@
 // Lane rebarloft (docs/lanes/rebarloft.md): 小屋裏物置. See AtticStorage.h.
 #include "sbr/doc/AtticStorage.h"
+#include "sbr/doc/PlanDetails.h"
 
 #include <algorithm>
 #include <cmath>
@@ -536,7 +537,7 @@ draw::Table atticStorageTable(const Document& document) {
 std::vector<draw::Item> atticStorageItems(const Document& document, const draw::ViewSpec& spec, const gp_Trsf& toLocal,
                                           std::vector<draw::View::BracingMark>& marks) {
   std::vector<draw::Item> out;
-  if (spec.insulation || !spec.framingPreset.empty() || !spec.bracingFloor.empty()) return out;
+  if (spec.insulation || !storeyPlan(spec) || !spec.bracingFloor.empty()) return out;
   const AtticStorages all = atticStoragesOf(document);
   if (all.items.empty()) return out;
   const auto uv = [&](const gp_Pnt& p) {

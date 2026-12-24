@@ -1,6 +1,7 @@
 // Lane porch (docs/428 §4 の 6 と 8 の外の段, docs/lanes/porch.md): a porch (ポーチ) and the steps on the ground outside
 // a door (外の段). See sbr/doc/Porch.h.
 #include "sbr/doc/Porch.h"
+#include "sbr/doc/PlanDetails.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1405,7 +1406,7 @@ std::vector<draw::Item> porchItems(const Document& document, const draw::ViewSpe
                                    std::vector<draw::View::BracingMark>& marks) {
   std::vector<draw::Item> out;
   const bool site = spec.kind == draw::ViewKind::SitePlan;
-  const bool plan = spec.kind == draw::ViewKind::Plan && spec.framingPreset.empty() && spec.bracingFloor.empty() && !spec.insulation;
+  const bool plan = spec.kind == draw::ViewKind::Plan && storeyPlan(spec) && spec.bracingFloor.empty() && !spec.insulation;
   if (!site && !plan) return out;
   const auto uv = [&](const gp_Pnt& p) {
     const gp_Pnt l = p.Transformed(toLocal);

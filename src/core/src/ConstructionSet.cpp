@@ -71,6 +71,7 @@ const Rule kRules[] = {
     // 意匠: the reflected ceiling plan after the floor plans, before the framing plans' 「伏図」
     {"天井伏図", 'A', 40, ""},
     {"屋根伏図", 'A', 45, ""},
+    {"平面詳細図", 'A', 35, ""},  // lane plandetail
     // 意匠: before the words of others in their names (仕様表, 仕上)
     {"断熱", 'A', 90, ""},  // 断熱範囲図, 断熱仕様表
     {"開口部仕様表", 'A', 81, ""},
