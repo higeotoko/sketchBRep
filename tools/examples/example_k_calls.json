@@ -75,15 +75,14 @@
     "first_floor_system": "joistless",
     "second_floor_system": "joistless",
     "sections": {
-     "sill": "TIMBER-120x120",
+     "sill": "TIMBER-105x105",
      "floor_sheathing": "PLYWOOD-24",
-     "column": "TIMBER-120x120",
-     "through_column": "TIMBER-120x120",
-     "stud": "TIMBER-30x120",
-     "floor_beam": "TIMBER-120x300",
-     "rim_beam": "TIMBER-120x300",
-     "eave_beam": "TIMBER-120x240",
-     "roof_beam": "TIMBER-120x240"
+     "column": "TIMBER-105x105",
+     "through_column": "TIMBER-105x105",
+     "floor_beam": "TIMBER-105x300",
+     "rim_beam": "TIMBER-105x300",
+     "eave_beam": "TIMBER-105x240",
+     "roof_beam": "TIMBER-105x240"
     },
     "through_columns": "corners",
     "interior_sills": [
@@ -720,6 +719,9 @@
     "roof_sway": {
      "members": "nuki",
      "when": "over600"
+    },
+    "member_sections": {
+     "floor/2/beam/3": "TIMBER-105x390"
     },
     "no_first_storey_columns": [
      [
@@ -852,15 +854,14 @@
     "first_floor_system": "joistless",
     "second_floor_system": "joistless",
     "sections": {
-     "sill": "TIMBER-120x120",
+     "sill": "TIMBER-105x105",
      "floor_sheathing": "PLYWOOD-24",
-     "column": "TIMBER-120x120",
-     "through_column": "TIMBER-120x120",
-     "stud": "TIMBER-30x120",
-     "floor_beam": "TIMBER-120x300",
-     "rim_beam": "TIMBER-120x300",
-     "eave_beam": "TIMBER-120x240",
-     "roof_beam": "TIMBER-120x240"
+     "column": "TIMBER-105x105",
+     "through_column": "TIMBER-105x105",
+     "floor_beam": "TIMBER-105x300",
+     "rim_beam": "TIMBER-105x300",
+     "eave_beam": "TIMBER-105x240",
+     "roof_beam": "TIMBER-105x240"
     },
     "through_columns": "corners",
     "interior_sills": [
@@ -1498,6 +1499,9 @@
      "members": "nuki",
      "when": "over600"
     },
+    "member_sections": {
+     "floor/2/beam/3": "TIMBER-105x390"
+    },
     "no_first_storey_columns": [
      [
       8,
@@ -1557,9 +1561,8 @@
  {
   "tool": "layout_storey",
   "args": {
-   "base": 576,
+   "base": 561,
    "height": 2900,
-   "core": 120,
    "exterior_type": "exterior_siding",
    "interior_type": "interior_board",
    "split_at": [
@@ -2170,9 +2173,8 @@
  {
   "tool": "layout_storey",
   "args": {
-   "base": 3476,
+   "base": 3461,
    "height": 2700,
-   "core": 120,
    "exterior_type": "exterior_siding",
    "interior_type": "interior_board",
    "rooms": [
@@ -2638,8 +2640,8 @@
      5460
     ]
    ],
-   "base": 576,
-   "top": 3476,
+   "base": 561,
+   "top": 3461,
    "width": 780,
    "risers": 16,
    "turns": "landing",
@@ -2684,7 +2686,7 @@
      10010
     ]
    ],
-   "top": 3476,
+   "top": 3461,
    "thickness": 24
   },
   "save": "slab2"
@@ -2728,7 +2730,7 @@
     ]
    ],
    "kind": "gable",
-   "height": 6176,
+   "height": 6161,
    "pitch": 4,
    "eave": 600,
    "gable_eave": 450,
@@ -2761,7 +2763,7 @@
     ]
    ],
    "kind": "shed",
-   "height": 3476,
+   "height": 3461,
    "pitch": 1.5,
    "eave": 600,
    "gable_eave": 450,
@@ -2813,12 +2815,12 @@
   "args": {
    "host": "$l2.walls.0.ids.5",
    "at": [
-    2275,
+    1820,
     -455
    ],
-   "width": 2730,
+   "width": 1820,
    "depth": 910,
-   "top": 3376,
+   "top": 3361,
    "rail": "bars",
    "rail_height": 1100,
    "waterproof": "FRP防水",
@@ -2901,15 +2903,14 @@
     "first_floor_system": "joistless",
     "second_floor_system": "joistless",
     "sections": {
-     "sill": "TIMBER-120x120",
+     "sill": "TIMBER-105x105",
      "floor_sheathing": "PLYWOOD-24",
-     "column": "TIMBER-120x120",
-     "through_column": "TIMBER-120x120",
-     "stud": "TIMBER-30x120",
-     "floor_beam": "TIMBER-120x300",
-     "rim_beam": "TIMBER-120x300",
-     "eave_beam": "TIMBER-120x240",
-     "roof_beam": "TIMBER-120x240"
+     "column": "TIMBER-105x105",
+     "through_column": "TIMBER-105x105",
+     "floor_beam": "TIMBER-105x300",
+     "rim_beam": "TIMBER-105x300",
+     "eave_beam": "TIMBER-105x240",
+     "roof_beam": "TIMBER-105x240"
     },
     "through_columns": "corners",
     "interior_sills": [
@@ -3547,6 +3548,9 @@
      "members": "nuki",
      "when": "over600"
     },
+    "member_sections": {
+     "floor/2/beam/3": "TIMBER-105x390"
+    },
     "no_first_storey_columns": [
      [
       8,
@@ -3611,7 +3615,30 @@
      "$l2.walls.0.ids.2",
      "$l2.walls.0.ids.3",
      "$l2.walls.0.ids.4",
-     "$l2.walls.0.ids.5"
+     "$l2.walls.0.ids.5",
+     "$l1.walls.1.ids.0",
+     "$l1.walls.2.ids.0",
+     "$l1.walls.3.ids.0",
+     "$l1.walls.3.ids.1",
+     "$l1.walls.4.ids.0",
+     "$l1.walls.5.ids.0",
+     "$l1.walls.6.ids.0",
+     "$l1.walls.6.ids.1",
+     "$l1.walls.7.ids.0",
+     "$l1.walls.8.ids.0",
+     "$l1.walls.9.ids.0",
+     "$l1.walls.10.ids.0",
+     "$l1.walls.11.ids.0",
+     "$l1.walls.12.ids.0",
+     "$l2.walls.1.ids.0",
+     "$l2.walls.2.ids.0",
+     "$l2.walls.3.ids.0",
+     "$l2.walls.4.ids.0",
+     "$l2.walls.5.ids.0",
+     "$l2.walls.6.ids.0",
+     "$l2.walls.7.ids.0",
+     "$l2.walls.8.ids.0",
+     "$l2.walls.9.ids.0"
     ],
     "omit_columns_in_openings": true
    },
@@ -3694,15 +3721,14 @@
     "first_floor_system": "joistless",
     "second_floor_system": "joistless",
     "sections": {
-     "sill": "TIMBER-120x120",
+     "sill": "TIMBER-105x105",
      "floor_sheathing": "PLYWOOD-24",
-     "column": "TIMBER-120x120",
-     "through_column": "TIMBER-120x120",
-     "stud": "TIMBER-30x120",
-     "floor_beam": "TIMBER-120x300",
-     "rim_beam": "TIMBER-120x300",
-     "eave_beam": "TIMBER-120x240",
-     "roof_beam": "TIMBER-120x240"
+     "column": "TIMBER-105x105",
+     "through_column": "TIMBER-105x105",
+     "floor_beam": "TIMBER-105x300",
+     "rim_beam": "TIMBER-105x300",
+     "eave_beam": "TIMBER-105x240",
+     "roof_beam": "TIMBER-105x240"
     },
     "through_columns": "corners",
     "interior_sills": [
@@ -4340,6 +4366,9 @@
      "members": "nuki",
      "when": "over600"
     },
+    "member_sections": {
+     "floor/2/beam/3": "TIMBER-105x390"
+    },
     "no_first_storey_columns": [
      [
       8,
@@ -4404,7 +4433,30 @@
      "$l2.walls.0.ids.2",
      "$l2.walls.0.ids.3",
      "$l2.walls.0.ids.4",
-     "$l2.walls.0.ids.5"
+     "$l2.walls.0.ids.5",
+     "$l1.walls.1.ids.0",
+     "$l1.walls.2.ids.0",
+     "$l1.walls.3.ids.0",
+     "$l1.walls.3.ids.1",
+     "$l1.walls.4.ids.0",
+     "$l1.walls.5.ids.0",
+     "$l1.walls.6.ids.0",
+     "$l1.walls.6.ids.1",
+     "$l1.walls.7.ids.0",
+     "$l1.walls.8.ids.0",
+     "$l1.walls.9.ids.0",
+     "$l1.walls.10.ids.0",
+     "$l1.walls.11.ids.0",
+     "$l1.walls.12.ids.0",
+     "$l2.walls.1.ids.0",
+     "$l2.walls.2.ids.0",
+     "$l2.walls.3.ids.0",
+     "$l2.walls.4.ids.0",
+     "$l2.walls.5.ids.0",
+     "$l2.walls.6.ids.0",
+     "$l2.walls.7.ids.0",
+     "$l2.walls.8.ids.0",
+     "$l2.walls.9.ids.0"
     ],
     "omit_columns_in_openings": true
    },
@@ -5229,18 +5281,6 @@
      "source": "架空（例題K）"
     },
     {
-     "role": "rim_beam",
-     "material": "すぎ",
-     "grade": "JAS 機械等級区分 E70",
-     "source": "架空（例題K）"
-    },
-    {
-     "role": "floor_beam",
-     "material": "すぎ",
-     "grade": "JAS 機械等級区分 E70",
-     "source": "架空（例題K）"
-    },
-    {
      "role": "eave_beam",
      "material": "すぎ",
      "grade": "JAS 機械等級区分 E70",
@@ -5250,6 +5290,18 @@
      "role": "roof_beam",
      "material": "すぎ",
      "grade": "JAS 機械等級区分 E70",
+     "source": "架空（例題K）"
+    },
+    {
+     "role": "rim_beam",
+     "material": "オウシュウアカマツ（対称異等級構成集成材）",
+     "grade": "JAS E135-F375",
+     "source": "架空（例題K）"
+    },
+    {
+     "role": "floor_beam",
+     "material": "オウシュウアカマツ（対称異等級構成集成材）",
+     "grade": "JAS E135-F375",
      "source": "架空（例題K）"
     },
     {
@@ -5377,7 +5429,7 @@
      "position": [
       8190,
       8190,
-      2926
+      2911
      ],
      "mount": "ceiling"
     },
@@ -5386,7 +5438,7 @@
      "position": [
       2275,
       2366,
-      2926
+      2911
      ],
      "mount": "ceiling"
     },
@@ -5395,7 +5447,7 @@
      "position": [
       2275,
       2366,
-      5826
+      5811
      ],
      "mount": "ceiling"
     },
@@ -5404,7 +5456,7 @@
      "position": [
       5460,
       8554,
-      5826
+      5811
      ],
      "mount": "ceiling"
     },
@@ -5413,7 +5465,7 @@
      "position": [
       910,
       4550,
-      5826
+      5811
      ],
      "mount": "ceiling"
     },
@@ -5422,7 +5474,7 @@
      "position": [
       8700,
       9373,
-      1426
+      1411
      ],
      "fuel": "electric",
      "note": "IHクッキングヒーター 3口（架空）"
@@ -5432,7 +5484,7 @@
      "position": [
       8850,
       9373,
-      2676
+      2661
      ],
      "flow_m3h": 400,
      "flow_source": "架空の製品資料（例題K）",
@@ -5447,7 +5499,7 @@
      "position": [
       3185,
       150,
-      2676
+      2661
      ],
      "airflow": [
       0,
@@ -5460,7 +5512,7 @@
      "position": [
       4095,
       3790,
-      2676
+      2661
      ],
      "airflow": [
       0,
@@ -5473,7 +5525,7 @@
      "position": [
       3185,
       150,
-      5576
+      5561
      ],
      "airflow": [
       0,
@@ -5486,7 +5538,7 @@
      "position": [
       4095,
       9860,
-      5576
+      5561
      ],
      "airflow": [
       0,
@@ -5499,7 +5551,7 @@
      "position": [
       5005,
       9860,
-      2676
+      2661
      ],
      "airflow": [
       0,
@@ -5512,7 +5564,7 @@
      "position": [
       5915,
       9860,
-      2676
+      2661
      ],
      "airflow": [
       0,
@@ -5525,7 +5577,7 @@
      "position": [
       150,
       5005,
-      2676
+      2661
      ],
      "airflow": [
       -1,
@@ -5538,7 +5590,7 @@
      "position": [
       1365,
       9860,
-      5576
+      5561
      ],
      "airflow": [
       0,
@@ -5551,7 +5603,7 @@
      "position": [
       2275,
       3640,
-      676
+      661
      ],
      "airflow": [
       0,
@@ -5563,7 +5615,7 @@
      "position": [
       3640,
       5915,
-      676
+      661
      ],
      "airflow": [
       -1,
@@ -5575,7 +5627,7 @@
      "position": [
       4095,
       8190,
-      676
+      661
      ],
      "airflow": [
       0,
@@ -5587,7 +5639,7 @@
      "position": [
       2275,
       3640,
-      3576
+      3561
      ],
      "airflow": [
       0,
@@ -5599,7 +5651,7 @@
      "position": [
       4095,
       7280,
-      3576
+      3561
      ],
      "airflow": [
       0,
@@ -5611,7 +5663,7 @@
      "position": [
       1820,
       9555,
-      3576
+      3561
      ],
      "airflow": [
       -1,
@@ -5623,7 +5675,7 @@
      "position": [
       4550,
       8645,
-      576
+      561
      ]
     },
     {
@@ -5631,7 +5683,7 @@
      "position": [
       4823,
       9100,
-      2976
+      2961
      ],
      "note": "450×450"
     },
@@ -5640,7 +5692,7 @@
      "position": [
       455,
       1820,
-      5876
+      5861
      ],
      "note": "450×450"
     },
@@ -5676,7 +5728,7 @@
      "position": [
       300,
       10410,
-      5676
+      5661
      ],
      "note": "架空引込み（架空）"
     },
@@ -5685,7 +5737,7 @@
      "position": [
       700,
       10210,
-      2076
+      2061
      ]
     },
     {
@@ -5693,7 +5745,7 @@
      "position": [
       910,
       9828,
-      2376
+      2361
      ],
      "note": "主幹 60A（架空）"
     },
@@ -5702,7 +5754,7 @@
      "position": [
       182,
       9282,
-      576
+      561
      ],
      "note": "PS（土間収納の隅、架空）"
     },
@@ -5711,7 +5763,7 @@
      "position": [
       182,
       9828,
-      3476
+      3461
      ],
      "note": "伸頂通気 VP50（架空）"
     }
@@ -5727,7 +5779,7 @@
      "position": [
       6370,
       9100,
-      576
+      561
      ]
     },
     {
@@ -5735,7 +5787,7 @@
      "position": [
       5278,
       9464,
-      576
+      561
      ]
     },
     {
@@ -5743,7 +5795,7 @@
      "position": [
       3822,
       9373,
-      576
+      561
      ]
     },
     {
@@ -5751,7 +5803,7 @@
      "position": [
       455,
       3913,
-      576
+      561
      ]
     },
     {
@@ -5759,7 +5811,7 @@
      "position": [
       273,
       9555,
-      3476
+      3461
      ]
     },
     {
@@ -5767,7 +5819,7 @@
      "position": [
       8800,
       8372,
-      576
+      561
      ]
     }
    ]
@@ -7090,6 +7142,14 @@
    "roles": {
     "default": {
      "row": "machine/sugi/E70"
+    },
+    "rim_beam": {
+     "row": "glulam/sym/E135-F375",
+     "lamina": "spruce"
+    },
+    "floor_beam": {
+     "row": "glulam/sym/E135-F375",
+     "lamina": "spruce"
     }
    }
   }
@@ -7141,7 +7201,7 @@
      10010
     ]
    ],
-   "top": 576,
+   "top": 561,
    "thickness": 36
   },
   "save": "slab"
@@ -7627,9 +7687,6 @@
      "room": "$l1.rooms.8.id"
     },
     {
-     "room": "$l1.rooms.9.id"
-    },
-    {
      "room": "$l2.rooms.0.id"
     },
     {
@@ -7637,9 +7694,6 @@
     },
     {
      "room": "$l2.rooms.2.id"
-    },
-    {
-     "room": "$l2.rooms.4.id"
     },
     {
      "room": "$l2.rooms.5.id"
@@ -7655,14 +7709,50 @@
   "args": {
    "kind": "downlight",
    "from": [
+    6370,
+    7735,
+    561
+   ],
+   "to": [
+    6370,
+    7735,
+    561
+   ],
+   "count": 1,
+   "note": "人感センサー付き"
+  }
+ },
+ {
+  "tool": "place_device_row",
+  "args": {
+   "kind": "downlight",
+   "from": [
+    910,
+    8645,
+    3461
+   ],
+   "to": [
+    910,
+    8645,
+    3461
+   ],
+   "count": 1,
+   "note": "人感センサー付き"
+  }
+ },
+ {
+  "tool": "place_device_row",
+  "args": {
+   "kind": "downlight",
+   "from": [
     8190,
     4368,
-    576
+    561
    ],
    "to": [
     8190,
     6552,
-    576
+    561
    ],
    "count": 3
   },
@@ -7675,12 +7765,12 @@
    "from": [
     3740,
     4732,
-    576
+    561
    ],
    "to": [
     3740,
     6734,
-    576
+    561
    ],
    "count": 2,
    "height": 2000
@@ -7690,16 +7780,16 @@
  {
   "tool": "place_device_row",
   "args": {
-   "kind": "light_switch",
+   "kind": "switch",
    "from": [
     3740,
     5369,
-    576
+    561
    ],
    "to": [
     3740,
     5369,
-    576
+    561
    ],
    "count": 1
   },

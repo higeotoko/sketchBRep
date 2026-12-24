@@ -5920,7 +5920,7 @@ struct Plan {
       // column was 150 out over nothing): its joints only between columns, else the next such place further than the stock
       // length (a longer timber, told); with none, one timber end to end (told).
       const auto reaches = m.attributes.find("overhang");
-      const bool cantilever = past && reaches != m.attributes.end() && reaches->second == "cantilever";
+      const bool cantilever = past && ((reaches != m.attributes.end() && reaches->second == "cantilever") || m.attributes.count("cantilever_run"));
       if (cantilever) {
         std::vector<double> held;  // the columns under or passing it, its ends' too
         for (const auto k : uprights) {
@@ -5932,8 +5932,13 @@ struct Plan {
           if (std::max(s.from.Z(), s.to.Z()) < bottom - 150 || std::min(s.from.Z(), s.to.Z()) > bottom + 1) continue;
           held.push_back((wx * rx + wy * ry) / (run * run) * length);
         }
+        // nor on its run back into the house (twice the reach, the generator's own 引き込み): just inside the wall's column is
+        // where it bends the most.
         const auto out = [&](double place) {
-          return held.empty() || place <= *std::min_element(held.begin(), held.end()) || place >= *std::max_element(held.begin(), held.end());
+          if (held.empty()) return true;
+          const double firstHeld = std::max(0.0, *std::min_element(held.begin(), held.end())),
+                       lastHeld = std::min(length, *std::max_element(held.begin(), held.end()));
+          return place < firstHeld * 3 + 1 || place > length - (length - lastHeld) * 3 - 1;
         };
         places.erase(std::remove_if(places.begin(), places.end(), out), places.end());
         loadedPlaces.erase(std::remove_if(loadedPlaces.begin(), loadedPlaces.end(), out), loadedPlaces.end());
@@ -5981,7 +5986,7 @@ struct Plan {
     if (!longCantilevers.empty()) {
       std::string lengths;
       for (const long l : longCantilevers) lengths += (lengths.empty() ? "" : "・") + std::to_string(l);
-      warnings.push_back("要確認：跳ね出し梁は、柱より外の跳ね出しの部分では継ぎません。定尺（" + std::to_string(std::lround(stock)) +
+      warnings.push_back("要確認：跳ね出し梁は、跳ね出しの部分と、家の中への引き込み（跳ね出しの 2 倍）の中では継ぎません。定尺（" + std::to_string(std::lround(stock)) +
                          " mm）より長い材（" + lengths + " mm）を使います。手に入る長さを確かめます。");
     }
     for (const auto& [role, count] : between)
@@ -7724,6 +7729,7 @@ struct Plan {
             else end.SetX(tipAxis);
             for (auto& h : pieces)  // its fitting at that end goes with it
               if (h.hardware == "beam_end_plate" && h.key == p.key + (r.atFrom ? "/fitting/start" : "/fitting/end")) h.from = h.to = end;
+            if (!posts) p.attributes["cantilever_run"] = "balcony";  // lane houses2: for its joints (supportJoints)
             spans.push_back({was, was});  // the 胴差 at the wall only
             over = was.Distance(end);
             key = p.key;

@@ -119,7 +119,7 @@ TEST_F(Kanabakari, CeilingInsulationIsDrawn) {
   for (const auto& o : modeler.document().objects())
     if (o.attributes.count("kind") && o.attributes.at("kind") == "ceiling" && o.attributes.at("room") == bedroom) ids.push_back(o.id);
   ASSERT_EQ(ids.size(), 1u);
-  ok("set_insulation", {{"ids", ids}, {"material", "高性能グラスウール 16K"}, {"thickness_mm", 155}, {"conductivity", 0.038}, {"position", "ceiling"}, {"placement", "fill"}});
+  ok("set_insulation", {{"ids", ids}, {"material", "高性能グラスウール 16K"}, {"thickness_mm", 155}, {"conductivity", 0.038}, {"position", "ceiling"}, {"placement", "fill"}, {"source", "試し"}});
   const auto set = sbr::doc::drawingSet(modeler.document(), sbr::doc::DrawingSetSpec{});
   ASSERT_TRUE(set) << set.error();
   bool ceiling = false, roofSaid = false, wanted = false, band = false;
@@ -136,6 +136,26 @@ TEST_F(Kanabakari, CeilingInsulationIsDrawn) {
   EXPECT_TRUE(roofSaid);
   EXPECT_FALSE(wanted);
   EXPECT_TRUE(band);
+}
+
+// Lane houses2: under a void the 1st storey has no ceiling and the 2nd no floor on the 矩計図: the room goes up to the void's ceiling.
+TEST_F(Kanabakari, UnderAVoidTheRoomGoesUpToItsCeiling) {
+  ok("rename", {{"id", bedroom}, {"name", "吹抜け"}});
+  const auto set = sbr::doc::drawingSet(modeler.document(), sbr::doc::DrawingSetSpec{});
+  ASSERT_TRUE(set) << set.error();
+  bool named = false, floorSaid = false;
+  int sheets = 0;
+  for (std::size_t i = 0; i < set->names.size(); ++i)
+    if (set->names[i].rfind("矩計図", 0) == 0) {
+      ++sheets;
+      for (const Item& item : set->sheets[i].items) {
+        named = named || item.text.find("居間（上は吹抜け）") != std::string::npos;
+        floorSaid = floorSaid || item.text.find("床（2FL）") != std::string::npos;
+      }
+    }
+  EXPECT_GE(sheets, 1);
+  EXPECT_TRUE(named);
+  EXPECT_FALSE(floorSaid);
 }
 
 TEST_F(Kanabakari, AnUpperFloorIsNotAskedForInsulation) {

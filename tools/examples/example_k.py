@@ -106,6 +106,8 @@ FRAME = {
     "through_columns": "corners", "interior_sills": SILLS, "columns": COLUMNS, "interior_studs": inner_studs(ROOMS1) + inner_studs(ROOMS2, 2),
     "roof_sway": {"members": "nuki", "when": "over600"},   # 小屋組の振れ止め（令46条3項）
     # LDK の上の 2 階の東の壁（X9 通り、Y5〜Y9）は、柱を LDK に立てず胴差で受ける
+    # 玄関・ホールの上を通る X4 の梁（支えの間 6,370、2 階の柱 3 本を受ける）は、たわみのためにせいを上げる
+    "member_sections": {"floor/2/beam/3": "TIMBER-105x390"},
     "no_first_storey_columns": [[8, 5], [8, 6], [8, 7], [2, 6], [3, 9], [3, 10]],   # 階段の下り口と上がり框の所も柱を立てず梁で受ける
     "floor_openings": [{"storey": 2, "x": [0, 2], "y": [6, 9]}, {"storey": 2, "x": [5, 8], "y": [4, 8]}],
 }
@@ -284,7 +286,9 @@ def build(path):
         call("set_structural_materials", {"items": [
             {"role": "default", "material": "すぎ", "grade": "無等級", "source": F},
             {"role": "sill", "material": "ひのき", "grade": "無等級", "source": F},
-            *[{"role": q, "material": "すぎ", "grade": "JAS 機械等級区分 E70", "source": F} for q in ("rim_beam", "floor_beam", "eave_beam", "roof_beam")],
+            *[{"role": q, "material": "すぎ", "grade": "JAS 機械等級区分 E70", "source": F} for q in ("eave_beam", "roof_beam")],
+            # 玄関・ホールの上に支えの間 6.4 m の梁が有るので、床の梁と胴差は集成材（たわみ）
+            *[{"role": q, "material": "オウシュウアカマツ（対称異等級構成集成材）", "grade": "JAS E135-F375", "source": F} for q in ("rim_beam", "floor_beam")],
             {"role": "floor_sheathing", "material": "構造用合板", "grade": "特類 2級", "source": F}]}),
         interior_materials(F),
         call("set_foundation_ground", {"survey_method": "スクリューウエイト貫入試験", "survey_date": "2026-11-20", "soil": "関東ローム（架空）",
@@ -319,7 +323,8 @@ def build(path):
                         "plan": {"x": [0, p(8)], "y": [0, D]}, "side_areas_m2": SIDE2,
                         "wd_n_m2": 1350, "wd_source": "壁量計算表の重さ 66.6 kN ÷ 床面積 49.68 m²（" + F + "）"}], "walls": []}}),
         *bearing_calls(),
-        call("set_beam_timber", {"roles": {"default": {"row": "machine/sugi/E70"}}}),
+        call("set_beam_timber", {"roles": {"default": {"row": "machine/sugi/E70"},
+                                          **{q: {"row": "glulam/sym/E135-F375", "lamina": "spruce"} for q in ("rim_beam", "floor_beam")}}}),
         # 8. 1 階の床・土間・基礎・ポーチ（床が先。土間は床を抜いて作る）
         *first_floor_slab(OUT1, FL1),
         *foundation_calls(),

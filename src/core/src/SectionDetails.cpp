@@ -1040,7 +1040,12 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
       slabs.push_back({b->z1, &o});
     }
     std::sort(slabs.begin(), slabs.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-    for (const auto& [top, slab] : slabs) {
+    for (const auto& [slabTop, slab] : slabs) {
+      const double top = slabTop;
+      // lane houses2: open there (a void): the slab's box runs over the place, the slab does not
+      bool open = false;
+      for (std::size_t i = 0; i + 1 < storeys.size(); ++i) open = open || (storeys[i].openAbove && std::abs(storeys[i + 1].floor - top) < 300.0);
+      if (open) continue;
       std::string level;
       for (const FloorLevel& l : floors)
         if (std::abs(l.elevation - top) < 300.0) level = l.name;

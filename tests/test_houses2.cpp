@@ -228,7 +228,7 @@ TEST_F(Houses2, ACeilingIsOpenUnderTheHoleOfTheFloorAbove) {
   };
   EXPECT_NEAR(width()[3], 5 * M, 1);  // up to the hole, not to the east wall
   // the room's height changed: the board goes with it, still open
-  ok("set_room_finish", {{"room", laid.at("rooms")[0].at("id")}, {"ceiling_height", 2500}});
+  ok("set_room_finish", {{"id", laid.at("rooms")[0].at("id")}, {"ceiling_height", 2500}});
   EXPECT_NEAR(width()[2], floor1 + 2500, 1);
   EXPECT_NEAR(width()[3], 5 * M, 1);
 }
@@ -274,4 +274,70 @@ TEST_F(Houses2, ANarrowRoomsNameIsNotInTheHallRoundIt) {
   // the closet's middle is 2.5 modules west of the bedroom's; the hall's part by the stair, 4.5 or more
   EXPECT_LT(bedroom->X() - closet->X(), 3.6 * M);
   EXPECT_GT(bedroom->X() - closet->X(), 1.4 * M);
+}
+
+// A balcony's cantilevers (跳ね出し梁) longer than the stock: no joint out past the wall's columns nor on the run back into the
+// house (twice the reach): there the piece is asked about instead. Before: a joint stood in the open.
+TEST_F(Houses2, ACantileverIsNotJointedWhereItBends) {
+  const json outline = json::array({{0, 0}, {0, 8 * M}, {6 * M, 8 * M}, {6 * M, 0}, {0, 0}});
+  std::string south;
+  for (const double base : {600.0, 3500.0}) {
+    const json made = ok("create_wall", {{"points", outline}, {"type", "exterior_siding"}, {"base", base}, {"height", base > 1000 ? 2700 : 2900}});
+    if (base < 1000) continue;
+    for (const auto& id : made.at("ids")) {
+      std::array<double, 6> b{};
+      m.document().worldBounds(*m.document().find(id.get<std::string>())).Get(b[0], b[1], b[2], b[3], b[4], b[5]);
+      if (b[4] < 300) south = id;
+    }
+  }
+  ASSERT_FALSE(south.empty());
+  ok("create_roof", {{"outline", json::array({{0, 0}, {6 * M, 0}, {6 * M, 8 * M}, {0, 8 * M}})}, {"kind", "gable"}, {"height", 6200}, {"pitch", 4}, {"eave", 600}});
+  ok("create_balcony", {{"host", south}, {"at", {3 * M, -500}}, {"top", 3470}, {"width", 1820}, {"depth", 910}});
+  const json preview = ok("generate_frame", {{"from_walls", true}});
+  const json made = ok("generate_frame", {{"from_walls", true}, {"preview", false}, {"expected_revision", preview.value("revision", -1)}});
+  std::set<std::string> beams;
+  double reach = 0;
+  for (const auto& n : made.at("overhang_members"))
+    if (n.at("kind") == "balcony") {
+      reach = n.at("reach_mm");
+      for (const auto& b : n.at("beams")) beams.insert(b.at("key").get<std::string>());
+    }
+  ASSERT_FALSE(beams.empty()) << made.at("overhang_members").dump();
+  ASSERT_GT(reach, 900);
+  int joints = 0;
+  for (const auto& o : m.document().objects()) {
+    const auto key = o.attributes.find("frame_key");
+    if (key == o.attributes.end()) continue;
+    const auto at = key->second.find("/joint/");
+    if (at == std::string::npos || !beams.count(key->second.substr(0, at))) continue;
+    std::array<double, 6> b{};
+    m.document().worldBounds(o).Get(b[0], b[1], b[2], b[3], b[4], b[5]);
+    ++joints;
+    EXPECT_GT((b[1] + b[4]) / 2, 2 * reach - 60) << key->second;
+  }
+  bool told = false;
+  for (const auto& w : made.at("warnings")) told = told || w.get<std::string>().find("跳ね出し梁は、跳ね出しの部分と") != std::string::npos;
+  EXPECT_TRUE(joints > 0 || told) << made.at("warnings").dump().substr(0, 2000);
+}
+
+// 「それ以外」 of the timber's materials is not a sheet's: the 床下地合板 had 「すぎ」 as its wood.
+TEST_F(Houses2, ASheetIsNotOfTheTimbersOtherMaterial) {
+  const json inputs = {{"x_bays", 6}, {"y_bays", 4}, {"storeys", 2}};
+  const json preview = ok("generate_frame", {{"inputs", inputs}});
+  ok("generate_frame", {{"inputs", inputs}, {"preview", false}, {"expected_revision", preview.value("revision", -1)}});
+  ok("set_structural_materials", {{"items", {{{"role", "default"}, {"material", "すぎ"}, {"grade", "無等級"}, {"source", "仕様書"}}}}});
+  const auto table = structuralMaterialTable(m.document());
+  int sheets = 0, timber = 0;
+  for (const auto& r : table.rows) {
+    if (r.size() < 4) continue;
+    const bool sheet = r[0].find("合板") != std::string::npos || r[0].find("面材") != std::string::npos;
+    if (sheet) {
+      ++sheets;
+      EXPECT_EQ(r[3].find("すぎ"), std::string::npos) << r[0];
+    } else {
+      timber += r[3].find("すぎ") != std::string::npos;
+    }
+  }
+  EXPECT_GE(sheets, 1);
+  EXPECT_GE(timber, 3);
 }

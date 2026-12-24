@@ -17,13 +17,12 @@
     "eave_height": 2800,
     "first_floor_system": "joistless",
     "sections": {
-     "sill": "TIMBER-120x120",
+     "sill": "TIMBER-105x105",
      "floor_sheathing": "PLYWOOD-24",
-     "eave_beam": "TIMBER-120x240",
-     "roof_beam": "TIMBER-120x240",
-     "column": "TIMBER-120x120",
-     "through_column": "TIMBER-120x120",
-     "stud": "TIMBER-30x120"
+     "eave_beam": "TIMBER-105x240",
+     "roof_beam": "TIMBER-105x240",
+     "column": "TIMBER-105x105",
+     "through_column": "TIMBER-105x105"
     },
     "interior_sills": [
      {
@@ -429,13 +428,12 @@
     "eave_height": 2800,
     "first_floor_system": "joistless",
     "sections": {
-     "sill": "TIMBER-120x120",
+     "sill": "TIMBER-105x105",
      "floor_sheathing": "PLYWOOD-24",
-     "eave_beam": "TIMBER-120x240",
-     "roof_beam": "TIMBER-120x240",
-     "column": "TIMBER-120x120",
-     "through_column": "TIMBER-120x120",
-     "stud": "TIMBER-30x120"
+     "eave_beam": "TIMBER-105x240",
+     "roof_beam": "TIMBER-105x240",
+     "column": "TIMBER-105x105",
+     "through_column": "TIMBER-105x105"
     },
     "interior_sills": [
      {
@@ -827,9 +825,8 @@
  {
   "tool": "layout_storey",
   "args": {
-   "base": 576,
+   "base": 561,
    "height": 2800,
-   "core": 120,
    "exterior_type": "exterior_siding",
    "interior_type": "interior_board",
    "rooms": [
@@ -1454,7 +1451,7 @@
     ]
    ],
    "kind": "hip",
-   "height": 3376,
+   "height": 3361,
    "pitch": 4,
    "eave": 600
   },
@@ -1502,13 +1499,12 @@
     "eave_height": 2800,
     "first_floor_system": "joistless",
     "sections": {
-     "sill": "TIMBER-120x120",
+     "sill": "TIMBER-105x105",
      "floor_sheathing": "PLYWOOD-24",
-     "eave_beam": "TIMBER-120x240",
-     "roof_beam": "TIMBER-120x240",
-     "column": "TIMBER-120x120",
-     "through_column": "TIMBER-120x120",
-     "stud": "TIMBER-30x120"
+     "eave_beam": "TIMBER-105x240",
+     "roof_beam": "TIMBER-105x240",
+     "column": "TIMBER-105x105",
+     "through_column": "TIMBER-105x105"
     },
     "interior_sills": [
      {
@@ -1895,7 +1891,19 @@
      "$l1.walls.0.ids.0",
      "$l1.walls.0.ids.1",
      "$l1.walls.0.ids.2",
-     "$l1.walls.0.ids.3"
+     "$l1.walls.0.ids.3",
+     "$l1.walls.1.ids.0",
+     "$l1.walls.2.ids.0",
+     "$l1.walls.3.ids.0",
+     "$l1.walls.4.ids.0",
+     "$l1.walls.5.ids.0",
+     "$l1.walls.6.ids.0",
+     "$l1.walls.6.ids.1",
+     "$l1.walls.7.ids.0",
+     "$l1.walls.8.ids.0",
+     "$l1.walls.9.ids.0",
+     "$l1.walls.10.ids.0",
+     "$l1.walls.11.ids.0"
     ],
     "omit_columns_in_openings": true
    },
@@ -1920,13 +1928,12 @@
     "eave_height": 2800,
     "first_floor_system": "joistless",
     "sections": {
-     "sill": "TIMBER-120x120",
+     "sill": "TIMBER-105x105",
      "floor_sheathing": "PLYWOOD-24",
-     "eave_beam": "TIMBER-120x240",
-     "roof_beam": "TIMBER-120x240",
-     "column": "TIMBER-120x120",
-     "through_column": "TIMBER-120x120",
-     "stud": "TIMBER-30x120"
+     "eave_beam": "TIMBER-105x240",
+     "roof_beam": "TIMBER-105x240",
+     "column": "TIMBER-105x105",
+     "through_column": "TIMBER-105x105"
     },
     "interior_sills": [
      {
@@ -2313,7 +2320,19 @@
      "$l1.walls.0.ids.0",
      "$l1.walls.0.ids.1",
      "$l1.walls.0.ids.2",
-     "$l1.walls.0.ids.3"
+     "$l1.walls.0.ids.3",
+     "$l1.walls.1.ids.0",
+     "$l1.walls.2.ids.0",
+     "$l1.walls.3.ids.0",
+     "$l1.walls.4.ids.0",
+     "$l1.walls.5.ids.0",
+     "$l1.walls.6.ids.0",
+     "$l1.walls.6.ids.1",
+     "$l1.walls.7.ids.0",
+     "$l1.walls.8.ids.0",
+     "$l1.walls.9.ids.0",
+     "$l1.walls.10.ids.0",
+     "$l1.walls.11.ids.0"
     ],
     "omit_columns_in_openings": true
    },
@@ -3243,7 +3262,7 @@
      "position": [
       1500,
       2700,
-      2926
+      2911
      ],
      "mount": "ceiling"
     },
@@ -3252,7 +3271,7 @@
      "position": [
       10010,
       2366,
-      2926
+      2911
      ],
      "mount": "ceiling"
     },
@@ -3261,7 +3280,7 @@
      "position": [
       10010,
       5733,
-      2926
+      2911
      ],
      "mount": "ceiling"
     },
@@ -3270,7 +3289,7 @@
      "position": [
       6825,
       5733,
-      2926
+      2911
      ],
      "mount": "ceiling"
     },
@@ -3279,7 +3298,7 @@
      "position": [
       400,
       850,
-      1426
+      1411
      ],
      "fuel": "electric",
      "note": "IHクッキングヒーター 3口（架空）"
@@ -3289,7 +3308,7 @@
      "position": [
       250,
       850,
-      2676
+      2661
      ],
      "flow_m3h": 400,
      "flow_source": "架空の製品資料（例題J）",
@@ -3304,7 +3323,7 @@
      "position": [
       4095,
       150,
-      2676
+      2661
      ],
      "airflow": [
       0,
@@ -3317,7 +3336,7 @@
      "position": [
       8645,
       150,
-      2676
+      2661
      ],
      "airflow": [
       0,
@@ -3330,7 +3349,7 @@
      "position": [
       5915,
       7130,
-      2676
+      2661
      ],
      "airflow": [
       0,
@@ -3343,7 +3362,7 @@
      "position": [
       11680,
       5005,
-      2676
+      2661
      ],
      "airflow": [
       -1,
@@ -3356,7 +3375,7 @@
      "position": [
       150,
       4095,
-      2676
+      2661
      ],
      "airflow": [
       -1,
@@ -3369,7 +3388,7 @@
      "position": [
       455,
       7130,
-      2676
+      2661
      ],
      "airflow": [
       0,
@@ -3382,7 +3401,7 @@
      "position": [
       2002.0000000000002,
       7130,
-      2676
+      2661
      ],
      "airflow": [
       0,
@@ -3395,7 +3414,7 @@
      "position": [
       5005,
       3640,
-      676
+      661
      ],
      "airflow": [
       0,
@@ -3407,7 +3426,7 @@
      "position": [
       8645,
       3640,
-      676
+      661
      ],
      "airflow": [
       0,
@@ -3419,7 +3438,7 @@
      "position": [
       6825,
       4550,
-      676
+      661
      ],
      "airflow": [
       0,
@@ -3431,7 +3450,7 @@
      "position": [
       8645,
       4550,
-      676
+      661
      ],
      "airflow": [
       0,
@@ -3443,7 +3462,7 @@
      "position": [
       1820,
       4095,
-      676
+      661
      ],
      "airflow": [
       -1,
@@ -3455,7 +3474,7 @@
      "position": [
       1183,
       4186,
-      576
+      561
      ]
     },
     {
@@ -3463,7 +3482,7 @@
      "position": [
       910,
       4550,
-      2976
+      2961
      ],
      "note": "450×450"
     },
@@ -3499,7 +3518,7 @@
      "position": [
       11530,
       7680,
-      3176
+      3161
      ],
      "note": "架空引込み（架空）"
     },
@@ -3508,7 +3527,7 @@
      "position": [
       11130,
       7480,
-      2076
+      2061
      ]
     },
     {
@@ -3516,7 +3535,7 @@
      "position": [
       3185,
       5642,
-      2376
+      2361
      ],
      "note": "主幹 60A（架空）"
     },
@@ -3525,7 +3544,7 @@
      "position": [
       2548,
       7098,
-      576
+      561
      ],
      "note": "VP50（架空）"
     }
@@ -3541,7 +3560,7 @@
      "position": [
       910,
       6370,
-      576
+      561
      ]
     },
     {
@@ -3549,7 +3568,7 @@
      "position": [
       1365,
       5369,
-      576
+      561
      ]
     },
     {
@@ -3557,7 +3576,7 @@
      "position": [
       420,
       4060,
-      576
+      561
      ]
     },
     {
@@ -3565,7 +3584,7 @@
      "position": [
       2275,
       7007,
-      576
+      561
      ]
     },
     {
@@ -3573,7 +3592,7 @@
      "position": [
       300,
       1700,
-      576
+      561
      ]
     }
    ]
@@ -4619,7 +4638,7 @@
      7280
     ]
    ],
-   "top": 576,
+   "top": 561,
    "thickness": 36
   },
   "save": "slab"
@@ -5007,9 +5026,6 @@
      "room": "$l1.rooms.5.id"
     },
     {
-     "room": "$l1.rooms.6.id"
-    },
-    {
      "room": "$l1.rooms.7.id"
     },
     {
@@ -5019,6 +5035,24 @@
      "room": "$l1.rooms.10.id"
     }
    ]
+  }
+ },
+ {
+  "tool": "place_device_row",
+  "args": {
+   "kind": "downlight",
+   "from": [
+    3185,
+    6370,
+    561
+   ],
+   "to": [
+    3185,
+    6370,
+    561
+   ],
+   "count": 1,
+   "note": "人感センサー付き"
   }
  },
  {
