@@ -159,6 +159,21 @@ TEST_F(FormCheck1, TheBracketsOfTheStructuralReviewAndTheEnergyPlan) {
   EXPECT_EQ(value("energy_not_required_detail"), "") << "a 案 is not put in the Word form";
 }
 
+// 第二面 8 (様式の注意 3⑩): of a building of 法第6条の4第1項第3号 the reason need not be written; another one's is asked for. 11 ハ・ニ of the
+// 第四面 are 案 「有」「第3号」 for it (令第10条第3号: a 一戸建ての住宅 outside the 防火地域・準防火地域).
+TEST_F(FormCheck1, AOneStoreyHouseOfClassThree) {
+  ASSERT_TRUE(m.setLevels({{"", "1FL", 0}}));
+  ok("create_wall", {{"points", {{2000, 2000}, {8000, 2000}, {8000, 9000}, {2000, 9000}, {2000, 2000}}}, {"base", 0}, {"height", 2800}, {"thickness", 160}});
+  outline({{"main_use", "一戸建ての住宅"}, {"use_code", "08010"}, {"work_kind", "new"}, {"city_planning", "urbanization"}, {"fire_zone", "none"},
+           {"structure", "木造"}, {"form_building_above", "1"}, {"form_building_below", "0"}, {"energy_plan", "not_required"},
+           {"building_class", "2"}, {"architect_designed", "yes"}});
+  EXPECT_TRUE(missing(kSecond, "提出不要の理由"));
+  outline({{"building_class", "3"}});
+  EXPECT_FALSE(missing(kSecond, "提出不要の理由"));
+  EXPECT_TRUE(has(item(kFourth, "【ハ．建築基準法第6条の4"), "■有（案）")) << item(kFourth, "【ハ．建築基準法第6条の4");
+  EXPECT_EQ(item(kFourth, "第10条各号"), "3（案）");
+}
+
 // 第三面 6 (様式の注意 4⑤): the widest of the roads the site touches by 2 m or more, on the forms and the 計画概要 alike.
 TEST_F(FormCheck1, TheWidestRoadIsTheOneWritten) {
   house();
@@ -309,8 +324,12 @@ TEST_F(FormCheck1, TheMainStructureAndArticles21And27) {
 // 第四面 8 ハ・ニ, 11 ハ〜ト, 18・19: the person's; 11 ハ a 案 by the class (法第6条の4: 第3号 and a 建築士's design).
 TEST_F(FormCheck1, TheExceptionOfArticle6_4) {
   house();
+  // Two storeys are not 第3号 (法第6条第1項): the class read from the model is enough for the 案.
+  EXPECT_TRUE(has(item(kFourth, "【ハ．建築基準法第6条の4"), "■無（案）"));
+  outline({{"building_class", "3"}, {"architect_designed", "yes"}});
+  EXPECT_FALSE(has(item(kFourth, "【ハ．建築基準法第6条の4"), "（案）")) << "the class given and the storeys disagree: nothing proposed";
   EXPECT_TRUE(missing(kFourth, "第6条の4第1項"));
-  outline({{"building_class", "2"}, {"architect_designed", "yes"}});
+  outline({{"building_class", "2"}});
   EXPECT_TRUE(has(item(kFourth, "【ハ．建築基準法第6条の4"), "■無（案）")) << item(kFourth, "【ハ．建築基準法第6条の4");
   EXPECT_FALSE(missing(kFourth, "第10条各号"));
   outline({{"form_building_article6_4", "yes"}});
@@ -421,7 +440,7 @@ TEST_P(FormCheck1Figures, TheFormsAndTheDrawingsSayTheSameFigures) {
     const std::string site = of("【イ．敷地面積】", 0), building = of("【イ．建築物全体】", 0), floor = of("【イ．建築物全体】", 1);
     const std::string coverage = of("【ハ．建蔽率】", 0), ratio = of("【タ．容積率】", 0);
     EXPECT_TRUE(has(building, "（合計）" + last("建築面積") + " ㎡")) << building << " / " << last("建築面積");
-    EXPECT_EQ(of("【ヨ．延べ面積】", 0), last("容積率の算定の延べ面積") == "(no row)" ? of("【ヨ．延べ面積】", 0) : last("容積率の算定の延べ面積") + " ㎡");
+    EXPECT_EQ(of("【ヨ．延べ面積】", 0), last("容積率の算定の延べ面積") + " ㎡");
     EXPECT_TRUE(has(last("建蔽率"), coverage.substr(0, coverage.find(' ')))) << coverage << " / " << last("建蔽率");
     EXPECT_TRUE(has(last("容積率"), ratio.substr(0, ratio.find(' ')))) << ratio << " / " << last("容積率");
     const auto number = [](const std::string& s) { return s.substr(0, s.find(' ')); };
@@ -431,9 +450,9 @@ TEST_P(FormCheck1Figures, TheFormsAndTheDrawingsSayTheSameFigures) {
       EXPECT_TRUE(has(outline, figure)) << "計画概要: " << figure;
       EXPECT_TRUE(has(drawn, figure)) << "the drawing set: " << figure;
     }
-    // Each storey's: 第四面 12's rows are the 面積の表's.
   }
   EXPECT_EQ(papers, 2);
+  // 第四面 12: each storey's floor area is the 面積の表's.
   for (const auto& f : doc::permitApplicationFaces(d)) {
     if (f.title != kFourth) continue;
     const auto t = doc::areaTable(d);

@@ -735,6 +735,10 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea, 
         // 建築物のエネルギー消費性能の向上等に関する法律施行規則 第2条第1項第1号イ: 住宅 meeting the 仕様基準 (e-Gov, read 2026-12-24).
         const std::string reason = "建築物省エネ法施行規則第2条第1項第1号イ（仕様基準）";
         proposal(key, reason, label, "form_energy_plan_detail", reason, "省エネの進め方（仕様基準）", reason, true);
+      } else if (energy == "not_required" && attachmentExemption(document).state == "適用") {
+        // 様式の注意 3⑩: of a building of 法第6条の4第1項第3号 the reason need not be written.
+        result.values["energy_reason_needless"] = "1";
+        row(label, {}, outlineSource, "記入不要（法第6条の4第1項第3号の建築物）", true);
       } else {
         row(label, {}, outlineSource, "要記入", true);
       }
@@ -1061,7 +1065,7 @@ void architect(Face& f, const std::string& role, int depth, Need need, const cha
           !grade.empty() && !authority.empty() && !number.empty(), !grade.empty() || !authority.empty() || !number.empty(), need);
   f.item(in(depth, "【ロ．氏名】"), v("name"), need);
   const std::string og = v("office_grade"), op = v("office_prefecture"), on = v("office_number"), office = v("office");
-  // Lane formcheck1: a 建築士 in no 事務所 (様式の注意 3⑤: then the 住所 is the person's own).
+  // Lane formcheck1: a 建築士 in no 事務所 (様式の注意 3③: then the 住所 is the person's own).
   if (saidNone(office)) f.item(in(depth, "【ハ．建築士事務所名】"), "なし（建築士事務所に属していない）");
   else f.slots(in(depth, "【ハ．建築士事務所名】"),
           "（" + og + "）建築士事務所（" + op + "）知事登録第" + on + "号" + (office.empty() ? "" : "　" + office),
@@ -1327,7 +1331,8 @@ std::vector<PermitFormFace> permitApplicationFaces(const Document& document, con
             {{"energy_submitted", "提出済"}, {"energy_not_yet", "未提出"}, {"energy_not_required", "提出不要"}});
     for (const char* state : {"submitted", "not_yet", "not_required"})
       if (f.has(std::string("check_energy_") + state))
-        f.field(in(1, std::string(state) == "not_required" ? "（提出不要の理由）" : "（提出先の名称・所在地）"), std::string("energy_") + state + "_detail");
+        f.field(in(1, std::string(state) == "not_required" ? "（提出不要の理由）" : "（提出先の名称・所在地）"), std::string("energy_") + state + "_detail",
+                f.has("energy_reason_needless") ? Need::IfAny : Need::Required);
     f.item("【9．備考】", f.has("project_name") ? "建築物の名称又は工事名：" + f.v("project_name") : std::string(), Need::IfAny);
     out.push_back(f.done());
   }
