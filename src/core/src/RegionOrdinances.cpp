@@ -546,7 +546,7 @@ bool CliffRule::sidesDiffer() const {
   return std::abs(above.heightM - below.heightM) > 1e-9 || above.inclusive != below.inclusive || std::abs(above.factor - below.factor) > 1e-9;
 }
 CliffRule siteCliffRule(const Document& document) {
-  const json bo = rawOf(regionOf(document), "building_ordinance");
+  const json bo = rawOf(ordinanceRegionOf(document), "building_ordinance");
   if (!bo.is_object() || bo.value("unknown", false)) return {};
   return cliffRuleOf(bo.value("cliff", json()));
 }
@@ -681,7 +681,7 @@ Status setSiteOrdinance(Modeler& modeler, const std::string& patchJson) {
 }
 
 std::vector<SiteCorner> siteCorners(const Document& document) {
-  const Region* region = regionOf(document);
+  const Region* region = ordinanceRegionOf(document);
   return region ? siteCorners(document, *region) : siteCorners(document, Region{});
 }
 
@@ -932,10 +932,43 @@ std::vector<PermitCheck> buildingOrdinanceChecks(const Document& document, const
   return out;
 }
 
+namespace {
+// The prefecture's rows for a town whose own ordinance is not checked: never 「参考値内」, and 「対象外」 only where the
+// person's own answer or the site itself says so (no cliff, not a flag lot, no corner), whatever the ordinance.
+std::vector<PermitCheck> prefectureOrdinanceChecks(const Document& document, const PrefectureOrdinance& p) {
+  std::vector<PermitCheck> out = buildingOrdinanceChecks(document, *p.region);
+  const SiteOrdinanceInputs in = siteOrdinanceInputs(document);
+  const json bo = rawOf(p.region, "building_ordinance");
+  for (PermitCheck& c : out) {
+    if (c.state == "未確認") continue;  // the prefecture's own value is not in the data either: said there
+    const bool flag = c.item == kFlagLotItem, cliff = c.item == kCliffItem;
+    const json rule = bo.is_object() ? bo.value(flag ? "flag_lot" : cliff ? "cliff" : "corner_cut", json()) : json();
+    const bool none = rule.is_object() && rule.value("none", false);
+    const bool byFact = flag    ? in.flagLot == "no"
+                        : cliff ? in.cliff == "no"
+                                : document.settings().siteBoundary && siteCorners(document, *p.region).empty();
+    if (c.state == "対象外" && !byFact) {
+      c.state = none ? "未確認" : "要確認";
+      c.attention = !none;
+      c.details += none ? "\n→ 都道府県の条例には無くても、市町村の条例にあることがあるので、対象外とは言いません。"
+                        : "\n→ 都道府県の条例では掛かりませんが、市町村の条例を確かめるまで対象外とは言いません。";
+    } else if (c.state == "参考値内") {
+      c.state = "要確認";
+      c.attention = true;
+      c.details += "\n→ 都道府県の条例の値には合っていますが、市町村の条例を確かめるまで参考値内とは言いません。";
+    }
+    c.details += "\n" + p.caution;
+  }
+  return out;
+}
+}  // namespace
+
 std::vector<PermitCheck> siteOrdinanceChecks(const Document& document) {
   std::vector<PermitCheck> out;
   const Region* region = regionOf(document);
   if (region) out = buildingOrdinanceChecks(document, *region);
+  // docs/lanes/ordinance2.md §7: the prefecture's ordinance, where the town has no file.
+  else if (const PrefectureOrdinance p = prefectureOrdinanceOf(document); p.region) out = prefectureOrdinanceChecks(document, p);
   if (region && !regionSubAreas(region).areas.empty()) out.push_back(subAreaCheck(document, *region));  // docs/lanes/kanto2.md
   // docs/lanes/regionhiro.md: only where the region's data has them (a region without says so in 地域のデータ's items).
   if (region) {
@@ -1396,7 +1429,11 @@ std::string siteOrdinanceJson(const Document& document) {
   const Region* region = regionOf(document);
   out["region"] = region ? json(region->fullName) : json(nullptr);
   out["inputs"] = inputsAsJson(siteOrdinanceInputs(document));
-  const json bo = rawOf(region, "building_ordinance");
+  const PrefectureOrdinance prefecture = prefectureOrdinanceOf(document);  // docs/lanes/ordinance2.md §7
+  out["prefecture"] = prefecture.region ? json{{"id", prefecture.region->id}, {"name", prefecture.region->name},
+                                                {"municipality", prefecture.municipality}, {"caution", prefecture.caution}}
+                                         : json(nullptr);
+  const json bo = rawOf(region ? region : prefecture.region, "building_ordinance");
   out["building_ordinance"] = bo.is_object() ? bo : json(nullptr);
   json corners = json::array();
   for (const SiteCorner& c : siteCorners(document)) {

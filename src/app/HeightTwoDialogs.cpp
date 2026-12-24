@@ -490,7 +490,7 @@ void MainWindow::showShadowConditionsDialog() {
     ratio->setValue(c.farPercent);
     excluded->setCurrentIndex(std::max(0, excluded->findData(q(c.excluded))));
     source->setText(q(c.source));
-    const doc::Region* region = doc::regionOf(document);
+    const doc::Region* region = doc::ordinanceRegionOf(document);
     excluded->setToolTip(region ? q(region->shadow.excludedNote) : QString());
     inputsBox->setEnabled(document.settings().siteBoundary.has_value());
     areasTable->setRowCount(0);

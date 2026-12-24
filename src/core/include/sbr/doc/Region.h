@@ -212,6 +212,20 @@ struct RegionChoice {
 };
 RegionChoice regionChoiceOf(const Document& document);
 const Region* regionOf(const Document& document);
+// docs/lanes/ordinance2.md §7 (オーナー 2026-12-24): no municipality's file for the site: the prefecture's own ordinance
+// (its layer's building_ordinance, shadow_regulation and corner_coverage; nothing else of it: a prefecture's fees or
+// 細則 are not a town's), always with `caution` (the municipality's own ordinance is not checked). `region` is null when
+// a municipality's file is used, when the person chose "none", or when the prefecture has no file.
+inline constexpr const char* kPrefectureOnlyState = "都道府県の値だけ（市町村は未確認）";
+struct PrefectureOrdinance {
+  const Region* region = nullptr;
+  std::string municipality;  // the town the address names ("" not read)
+  std::string caution;
+};
+PrefectureOrdinance prefectureOrdinanceOf(const Document& document);
+// The region whose ordinance the site is read with: regionOf, else the prefecture's. Only for the rows that carry the
+// caution (がけ・路地状・角敷地・日影・角地の建蔽率); everything else reads regionOf.
+const Region* ordinanceRegionOf(const Document& document);
 // The region a 地名地番 names (「東京都世田谷区…」「世田谷区…」, docs/research/regional_layers_nationwide.md §5 の 11): its
 // full name first, then its name where the address names no other prefecture before it; nullptr: none.
 const Region* regionOfAddress(const std::string& address);
