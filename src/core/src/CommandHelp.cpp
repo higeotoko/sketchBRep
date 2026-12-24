@@ -1,0 +1,622 @@
+#include "CommandHelp.h"
+
+#include <algorithm>
+#include <cctype>
+#include <map>
+#include <set>
+#include <sstream>
+
+namespace sbr::api::help {
+namespace {
+
+// ---- small helpers ---------------------------------------------------------------------------------------------------
+
+json only(const json& from, std::initializer_list<const char*> keys) {
+  json out = json::object();
+  if (!from.is_object()) return out;
+  for (const char* key : keys)
+    if (const auto it = from.find(key); it != from.end() && !it->is_null()) out[key] = *it;
+  return out;
+}
+
+json onlyEach(const json& list, std::initializer_list<const char*> keys) {
+  json out = json::array();
+  if (list.is_array())
+    for (const json& one : list) out.push_back(only(one, keys));
+  return out;
+}
+
+// Takes `key` out of `from` and says so.
+void leave(json& from, const char* key, json& left) {
+  if (!from.is_object() || !from.contains(key)) return;
+  from.erase(key);
+  left.push_back(key);
+}
+
+// The coefficient table a wall quantity answer carries (42 KB, and twice): its name only.
+void shortTable(json& from, json& left) {
+  if (!from.is_object() || !from.contains("table_snapshot") || !from["table_snapshot"].is_object()) return;
+  from["table_snapshot"] = only(from["table_snapshot"], {"version", "effective_from", "checked_on"});
+  if (std::find(left.begin(), left.end(), "table_snapshot.entries") == left.end()) left.push_back("table_snapshot.entries");
+}
+
+void shortWallQuantity(json& r, json& left) {
+  shortTable(r, left);
+  if (r.contains("inputs")) shortTable(r["inputs"], left);
+  if (r.contains("rows"))
+    r["rows"] = onlyEach(r["rows"], {"floor", "name", "direction", "status", "existing_m", "semi_m", "required_m", "earthquake_m",
+                                     "wind_m", "earthquake_cm_m2", "lw_route", "reasons", "missing"});
+  for (const char* key : {"quarter_balance", "quarter"})
+    if (r.contains(key)) r[key] = onlyEach(r[key], {"floor", "name", "direction", "status", "wall_ratio", "basis", "reasons"});
+  left.push_back("rows[].lw_basis / seismic_weight");
+  left.push_back("quarter_balance[].strips");
+}
+
+using Short = json (*)(json, json&);
+
+json shortObjects(json r, json& left) {
+  // The objects not inside a group, and how many of each kind there are: 1,360 objects of a house are 923 KB whole.
+  json top = json::array(), kinds = json::object();
+  std::map<std::string, std::string> parents;
+  std::map<std::string, int> inside;  // of a top group: all in it, in the groups inside it too
+  for (const json& o : r.value("objects", json::array())) {
+    const json attributes = o.value("attributes", json::object());
+    const std::string kind = attributes.is_object() && attributes.contains("kind") && attributes["kind"].is_string()
+                                 ? attributes["kind"].get<std::string>()
+                                 : o.value("kind", std::string());
+    kinds[kind] = kinds.value(kind, 0) + 1;
+    if (o.contains("parent") && o["parent"].is_string() && !o["parent"].get<std::string>().empty()) {
+      parents[o.value("id", std::string())] = o["parent"].get<std::string>();
+      continue;
+    }
+    json one = only(o, {"id", "name", "tag"});
+    one["kind"] = kind;
+    top.push_back(std::move(one));
+  }
+  for (const auto& [id, parent] : parents) {
+    std::string root = parent;
+    for (auto up = parents.find(root); up != parents.end(); up = parents.find(root)) root = up->second;
+    ++inside[root];
+  }
+  for (json& o : top)
+    if (const auto it = inside.find(o.value("id", std::string())); it != inside.end()) o["inside"] = it->second;
+  left = {"the objects inside groups (query_objects {attributes: {kind: ...}, fields: [...]} finds them)", "bounds / attributes / parameters (get_object)"};
+  return {{"count", r.value("objects", json::array()).size()}, {"kinds", kinds}, {"objects", top}};
+}
+
+json shortOpenings(json r, json& left) {
+  for (json& host : r["hosts"])
+    for (json& o : host["openings"]) {
+      json one = only(o, {"id", "index", "width", "height", "center", "offset", "sill_height", "mark", "product", "no_fitting"});
+      if (o.contains("fitting") && o["fitting"].is_object()) one["fitting"] = o["fitting"].value("type", std::string());
+      o = std::move(one);
+    }
+  left = {"daylight / performance / fire_equipment / normal / depth"};
+  return r;
+}
+
+json shortFrame(json r, json& left) {
+  json out = only(r, {"frame", "name", "status", "counts", "levels", "moved_levels", "preserved", "foundations", "preview", "revision",
+                      "apply", "opening_alignment", "defaults_changed", "generation_ms", "ignored_inputs"});
+  if (r.contains("warnings") && r["warnings"].is_array()) {
+    // The standing notes of every frame are the guide's; the ones with something to look at are kept.
+    out["warnings"] = r["warnings"];
+  }
+  if (r.contains("from_walls") && r["from_walls"].is_object()) {
+    const json& w = r["from_walls"];
+    out["from_walls"] = only(w, {"skipped", "grid", "upper_columns_on_beams", "upper_walls_over_rooms"});
+    out["from_walls"]["walls_read"] = w.value("walls", json::array()).size();
+  }
+  for (const auto& [key, value] : r.items())
+    if (!out.contains(key) && !value.empty()) left.push_back(key);
+  return out;
+}
+
+json shortFoundation(json r, json& left) {
+  leave(r, "inputs", left);
+  leave(r, "auto_passages", left);
+  if (r.contains("underfloor_passages") && r["underfloor_passages"].is_object())
+    r["underfloor_passages"] = only(r["underfloor_passages"], {"text", "compartments"});
+  if (r.contains("passage_checks") && r["passage_checks"].is_array()) {
+    json rows = json::array();
+    std::size_t good = 0;
+    for (const json& c : r["passage_checks"])
+      if (c.value("status", std::string()) == "ok") ++good;
+      else rows.push_back(c);
+    r["passage_checks"] = rows;
+    r["passage_checks_ok"] = good;
+    left.push_back("passage_checks[] with status ok");
+  }
+  return r;
+}
+
+json shortStructure(json r, json& left) {
+  leave(r, "markers", left);
+  leave(r, "walls", left);
+  json rows = json::array(), passed = json::array();
+  for (const json& c : r.value("checks", json::array())) {
+    if (c.value("status", std::string()) == "pass") {
+      passed.push_back(c.value("rule", std::string()) + " " + c.value("item", std::string()));
+      continue;
+    }
+    json one = c;
+    if (one.contains("targets") && one["targets"].is_array() && one["targets"].size() > 3) {
+      one["targets_more"] = one["targets"].size() - 3;
+      one["targets"].erase(one["targets"].begin() + 3, one["targets"].end());
+    }
+    rows.push_back(std::move(one));
+  }
+  r["checks"] = rows;
+  r["checks_passed"] = passed;
+  if (r.contains("wall_quantity") && r["wall_quantity"].is_object()) shortWallQuantity(r["wall_quantity"], left);
+  return r;
+}
+
+json shortAssist(json r, json& left) {
+  if (r.contains("beams") && r["beams"].is_array()) {
+    json longest = json(), over = json::array();
+    for (const json& b : r["beams"]) {
+      const json one = only(b, {"id", "name", "role", "depth", "max_span", "span_to_depth", "status"});
+      if (b.contains("span_to_depth") && b["span_to_depth"].is_number() &&
+          (longest.is_null() || b["span_to_depth"].get<double>() > longest.value("span_to_depth", 0.0)))
+        longest = one;
+      if (const std::string s = b.value("status", std::string()); s != "measured" && s != "ok" && s != "pass" && s != "within") over.push_back(one);
+    }
+    r["beams"] = {{"count", r["beams"].size()}, {"most_span_to_depth", longest}, {"to_look_at", over}};
+    left.push_back("beams[] (each beam's supports)");
+  }
+  if (r.contains("column_alignment")) {
+    r["column_alignment"] = onlyEach(r["column_alignment"], {"floor", "posts", "with_post_below", "ratio"});
+    left.push_back("column_alignment[].floating");
+  }
+  return r;
+}
+
+json shortBearing(json r, json& left) {
+  if (!r.contains("effect") || !r["effect"].is_object()) return r;
+  json& effect = r["effect"];
+  if (effect.contains("hardware") && effect["hardware"].is_array()) {
+    for (json& w : effect["hardware"]) {
+      json one = only(w, {"id", "from", "to"});
+      one["joints"] = onlyEach(w.value("joints", json::array()), {"column", "N", "joint", "status"});
+      w = std::move(one);
+    }
+    left.push_back("effect.hardware[].joints[].method / table_way (column_n_values)");
+  }
+  if (effect.contains("fails_fixed")) effect["fails_fixed"] = onlyEach(effect["fails_fixed"], {"rule", "item", "count", "status"});
+  return r;
+}
+
+json shortQuantity(json r, json& left) {
+  shortWallQuantity(r, left);
+  leave(r, "inputs", left);
+  return r;
+}
+
+json shortRoofs(json r, json& left) {
+  r["types"] = onlyEach(r["types"], {"id", "name", "roofing", "thickness"});
+  left = {"types[].layers / fixing / fixing_notes"};
+  return r;
+}
+
+// A row's words up to about 300 bytes (the first lines say what is wrong), its objects' ids up to 5.
+json shortRow(json row) {
+  if (row.contains("details") && row["details"].is_string()) {
+    const std::string whole = row["details"].get<std::string>();
+    if (whole.size() > 360) {
+      std::size_t most = 300;
+      while (most > 0 && (static_cast<unsigned char>(whole[most]) & 0xC0) == 0x80) --most;
+      row["details"] = whole.substr(0, most) + "…";
+    }
+  }
+  if (row.contains("targets") && row["targets"].is_array() && row["targets"].size() > 5) {
+    row["targets_count"] = row["targets"].size();
+    row["targets"] = json(std::vector<json>(row["targets"].begin(), row["targets"].begin() + 5));
+  }
+  return row;
+}
+
+json shortStage(const json& stage) {
+  json out = only(stage, {"stage", "title", "confirmation"});
+  json rows = json::array();
+  std::size_t settled = 0;
+  for (const json& row : stage.value("rows", json::array()))
+    if (row.value("attention", false)) rows.push_back(shortRow(row));
+    else ++settled;
+  out["rows"] = rows;
+  out["rows_settled"] = settled;
+  return out;
+}
+
+json shortPermit(json r, json& left) {
+  left = {"the rows with nothing left to do (rows_settled counts them)",
+          "the end of long details (…) and targets past 5 (targets_count): permit_checks {stage: n} gives them whole"};
+  if (!r.contains("stages")) return shortStage(r);
+  for (json& s : r["stages"]) s = shortStage(s);
+  return r;
+}
+
+json shortSheets(json r, json& left) {
+  // check_drawing_set: the sheets with something found; render / export: the paths are the folder's files in order.
+  json kept = json::array();
+  const std::size_t count = r.value("sheets", json::array()).size();
+  for (const json& s : r.value("sheets", json::array()))
+    if (!s.value("findings", json::array()).empty()) kept.push_back(s);
+  r["sheet_count"] = count;
+  if (kept.empty()) r.erase("sheets");
+  else r["sheets"] = kept;
+  left.push_back("the sheets with nothing found");
+  leave(r, "tiles", left);
+  if (r.contains("form_fields_missing") && r["form_fields_missing"].is_array()) {
+    r["form_fields_missing"] = r["form_fields_missing"].size();
+    left.push_back("form_fields_missing (the count is kept)");
+  }
+  return r;
+}
+
+const std::map<std::string, std::pair<Short, const char*>>& shorts() {
+  static const std::map<std::string, std::pair<Short, const char*>> table = {
+      {"list_objects", {shortObjects, "the objects not inside a group with id, name, kind and how many are inside, and a count per kind"}},
+      {"list_openings", {shortOpenings, "id, index, sizes, places, mark, product and the fitting's type"}},
+      {"generate_frame", {shortFrame, "frame, status, counts, warnings, opening_alignment, apply"}},
+      {"generate_foundation", {shortFoundation, "foundation, status, warnings, quantities, the passages to look at, apply"}},
+      {"check_structure", {shortStructure, "the verdict, the rows that did not pass and the wall quantity's totals"}},
+      {"structure_assist", {shortAssist, "without each beam's supports"}},
+      {"add_bearing_walls", {shortBearing, "each wall's joints by mark only"}},
+      {"check_wall_quantity", {shortQuantity, "the rows' totals without the coefficient table and the inputs"}},
+      {"set_wall_calculation", {shortQuantity, "the rows' totals without the coefficient table and the inputs"}},
+      {"roof_types", {shortRoofs, "id, name, roofing and thickness"}},
+      {"permit_checks", {shortPermit, "only the rows left to do (attention)"}},
+      {"check_drawing_set", {shortSheets, "only the sheets with something found"}},
+      {"render_drawing_set", {shortSheets, "the notes and the PDF without each sheet's path"}},
+      {"export_drawing_set", {shortSheets, "the notes without each sheet's path"}},
+  };
+  return table;
+}
+
+std::string lower(std::string s) {
+  for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  return s;
+}
+
+bool wordIn(const std::string& text, const std::string& word) {
+  const auto part = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
+  for (std::size_t at = text.find(word); at != std::string::npos; at = text.find(word, at + 1))
+    if ((at == 0 || !part(text[at - 1])) && (at + word.size() >= text.size() || !part(text[at + word.size()]))) return true;
+  return false;
+}
+
+std::string typeName(const json& property) {
+  if (property.contains("enum")) {
+    std::string all;
+    for (const json& v : property["enum"])
+      if (!v.is_null()) all += (all.empty() ? "" : "|") + (v.is_string() ? v.get<std::string>() : v.dump());
+    return all;
+  }
+  const json type = property.value("type", json());
+  if (type.is_string()) return type.get<std::string>();
+  if (type.is_array()) {
+    std::string all;
+    for (const json& v : type) all += (all.empty() ? "" : "|") + v.get<std::string>();
+    return all;
+  }
+  return {};
+}
+
+// The first sentence of a description, no longer than `most` bytes (cut at a character's start).
+std::string firstSentence(const std::string& text, std::size_t most) {
+  std::size_t end = std::min(text.find(". "), text.find("。"));
+  if (end == std::string::npos) end = text.size();
+  if (end < 40) {  // "Lane x." alone says nothing: the next one too
+    const std::size_t next = std::min(text.find(". ", end + 1), text.find("。", end + 3));
+    end = next == std::string::npos ? text.size() : next;
+  }
+  if (end <= most) return text.substr(0, end);
+  while (most > 0 && (static_cast<unsigned char>(text[most]) & 0xC0) == 0x80) --most;
+  return text.substr(0, most) + "…";
+}
+
+}  // namespace
+
+// ---- short answers ---------------------------------------------------------------------------------------------------
+
+bool hasBrief(const std::string& command) { return shorts().count(command) > 0; }
+
+void addBrief(json& entry) {
+  const auto it = shorts().find(entry.value("name", std::string()));
+  if (it == shorts().end()) return;
+  entry["input_schema"]["properties"]["brief"] = {{"type", "boolean"}};
+  entry["description"] = entry["description"].get<std::string>() + " 'brief': true answers short: " + it->second.second +
+                         " ('left_out' names the rest; leave 'brief' out for all of it).";
+}
+
+json brief(const std::string& command, json result) {
+  const auto it = shorts().find(command);
+  if (it == shorts().end() || !result.is_object()) return result;
+  json left = json::array();
+  json out = it->second.first(std::move(result), left);
+  out["left_out"] = left;
+  return out;
+}
+
+// ---- refusals and arguments ------------------------------------------------------------------------------------------
+
+std::string argumentLine(const std::string& command, const json& schema) {
+  const json properties = schema.value("properties", json::object());
+  if (properties.empty()) return command + " takes no arguments";
+  std::set<std::string> required;
+  for (const json& r : schema.value("required", json::array())) required.insert(r.get<std::string>());
+  std::string line;
+  const auto add = [&](const std::string& key, const json& property) {
+    const std::string type = typeName(property);
+    line += (line.empty() ? "" : ", ") + key;
+    if (!type.empty() || required.count(key))
+      line += " (" + type + (required.count(key) ? (type.empty() ? "required" : ", required") : "") + ")";
+  };
+  for (const auto& [key, property] : properties.items())
+    if (required.count(key)) add(key, property);
+  for (const auto& [key, property] : properties.items())
+    if (!required.count(key)) add(key, property);
+  return command + " takes: " + line;
+}
+
+std::vector<std::string> unknownArguments(const json& args, const json& schema, const std::string& description) {
+  std::vector<std::string> out;
+  if (!args.is_object()) return out;
+  const json properties = schema.value("properties", json::object());
+  for (const auto& [key, value] : args.items())
+    if (!properties.contains(key)) out.push_back(key);
+  // 'inputs' is a free object: its keys are only in the description.
+  if (properties.contains("inputs") && args.contains("inputs") && args.at("inputs").is_object())
+    for (const auto& [key, value] : args.at("inputs").items())
+      if (key != "schema_version" && !wordIn(description, key)) out.push_back("inputs." + key);  // kept in what was read back
+  return out;
+}
+
+std::string refusal(const std::string& command, const std::string& why, const json& schema) {
+  if (why.find("missing argument") == std::string::npos) return why;
+  return why + " — " + argumentLine(command, schema) + ". find_commands {names: [\"" + command + "\"]} gives the whole description.";
+}
+
+std::string plainJsonError(const std::string& what) {
+  const std::string head = "[json.exception.";
+  if (what.rfind(head, 0) != 0) return "invalid argument: " + what;
+  const std::size_t end = what.find("] ");
+  const std::string rest = end == std::string::npos ? what : what.substr(end + 2);
+  if (rest.rfind("key '", 0) == 0) {
+    const std::size_t quote = rest.find('\'', 5);
+    if (quote != std::string::npos) return "missing argument '" + rest.substr(5, quote - 5) + "' (or the same key in one of the rows given)";
+  }
+  return "invalid argument: " + rest;
+}
+
+// ---- finding a command -----------------------------------------------------------------------------------------------
+
+// The names are English, many descriptions too: a Japanese word looks for the piece of a name as well.
+std::string namePiece(const std::string& word) {
+  static const std::map<std::string, std::string> pieces = {
+      {"敷地", "site"},       {"道路", "road"},          {"壁", "wall"},        {"耐力壁", "bearing_wall"}, {"壁量", "wall_quantity"},
+      {"床", "slab"},         {"屋根", "roof"},          {"階段", "stair"},     {"天井", "ceiling"},        {"室", "room"},
+      {"部屋", "room"},       {"開口", "opening"},       {"窓", "opening"},     {"建具", "fitting"},        {"サッシ", "sash"},
+      {"柱", "column"},       {"梁", "beam"},            {"架構", "frame"},     {"基礎", "foundation"},     {"通り芯", "grid"},
+      {"階高", "level"},      {"レベル", "level"},       {"断熱", "insulation"}, {"採光", "daylight"},      {"設備", "equipment"},
+      {"配管", "pipe"},       {"図面", "drawing"},       {"申請", "permit"},    {"特記", "spec"},           {"保存", "save"}};
+  const auto it = pieces.find(word);
+  return it == pieces.end() ? std::string() : it->second;
+}
+
+// A Japanese sentence has no spaces: 「階段の上の床を開ける」 looks for 階段 and 床 when it is found nowhere as it is.
+std::vector<std::string> wordsInside(const std::string& sentence) {
+  static const std::vector<std::string> known = {"敷地", "道路", "耐力壁", "壁量", "壁", "床", "屋根", "階段", "天井", "部屋", "室", "開口", "窓", "建具",
+                                                 "サッシ", "柱", "梁", "架構", "基礎", "通り芯", "階高", "レベル", "断熱", "採光", "設備", "配管", "図面", "申請", "特記", "保存"};
+  std::vector<std::string> out;
+  std::string rest = sentence;
+  for (const std::string& w : known)
+    if (const std::size_t at = rest.find(w); at != std::string::npos) {
+      out.push_back(w);
+      rest.replace(at, w.size(), " ");
+    }
+  return out;
+}
+
+json findCommands(const json& list, const json& args) {
+  if (args.contains("names")) {
+    json out = json::array(), missing = json::array();
+    for (const json& name : args.at("names")) {
+      const auto it = std::find_if(list.begin(), list.end(), [&](const json& c) { return c["name"] == name; });
+      if (it == list.end()) missing.push_back(name);
+      else out.push_back(*it);
+    }
+    json answer = {{"commands", out}};
+    if (!missing.empty()) answer["unknown"] = missing;
+    return answer;
+  }
+  std::vector<std::string> words;
+  // Spaces, commas and the full-width space part the words.
+  std::string query = args.value("query", std::string());
+  for (std::size_t at = 0; (at = query.find("　", at)) != std::string::npos;) query.replace(at, 3, " ");
+  for (char& c : query)
+    if (c == ',' || c == '/') c = ' ';
+  std::istringstream in(lower(query));
+  for (std::string w; in >> w;) {
+    const bool found = !namePiece(w).empty() || std::any_of(list.begin(), list.end(), [&](const json& c) {
+      return c["name"].get<std::string>().find(w) != std::string::npos ||
+             lower(c["description"].get<std::string>()).find(w) != std::string::npos;
+    });
+    const std::vector<std::string> inside = found ? std::vector<std::string>() : wordsInside(w);
+    if (inside.empty()) words.push_back(w);
+    else words.insert(words.end(), inside.begin(), inside.end());
+  }
+  if (words.empty()) throw std::runtime_error("give 'query' (words, Japanese or English) or 'names' (whole descriptions)");
+  std::set<std::string> everyHouse;  // the commands of the order of work come first among equals
+  for (const json& step : workOrder())
+    for (const json& name : step.at("commands")) everyHouse.insert(name.get<std::string>());
+  std::vector<std::pair<int, const json*>> found;
+  for (const json& c : list) {
+    const std::string name = c["name"].get<std::string>(), text = lower(c["description"].get<std::string>());
+    int score = 0;
+    std::size_t hit = 0;
+    for (const std::string& w : words) {
+      const std::size_t at = text.find(w);
+      const std::string piece = namePiece(w);
+      const bool named = name.find(w) != std::string::npos || (!piece.empty() && name.find(piece) != std::string::npos);
+      if (!named && at == std::string::npos) continue;
+      ++hit;
+      // the name, then early in the description (what it is for), then anywhere
+      score += named ? 12 : at < 160 ? 8 : at < 600 ? 4 : 1;
+      // a word said again and again is what the command is about
+      int times = 0;
+      for (std::size_t next = at; next != std::string::npos && times < 4; next = text.find(w, next + w.size())) ++times;
+      score += times;
+    }
+    if (hit == 0) continue;
+    if (everyHouse.count(name)) score += 8;
+    found.push_back({score + static_cast<int>(hit) * 20, &c});
+  }
+  std::stable_sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+  const std::size_t limit = std::clamp<std::size_t>(args.value("limit", 10), 1, 50);
+  json out = json::array();
+  for (std::size_t i = 0; i < found.size() && i < limit; ++i) {
+    const json& c = *found[i].second;
+    out.push_back({{"name", c["name"]},
+                   {"what", firstSentence(c["description"].get<std::string>(), 260)},
+                   {"takes", argumentLine(c["name"], c["input_schema"])},
+                   {"effect", c.value("effect", std::string())}});
+  }
+  return {{"commands", out}, {"matched", found.size()},
+          {"next", "find_commands {names: [...]} gives the whole description of the ones to use"}};
+}
+
+// ---- the order of work -----------------------------------------------------------------------------------------------
+
+const json& workOrder() {
+  static const json steps = json::parse(R"JSON([
+{"title": "はじめに", "commands": ["find_commands", "permit_checks", "project_outline"],
+ "how": ["長さは mm、角度は度、上が +Z。命令は find_commands {query} でさがし、{names} で説明を全部読む。",
+         "permit_checks {} が「残っている事」の表。工程 1〜12 の、人が見る事・足りない物だけが、入れる命令の名前つきで返る。節目ごとに呼ぶ。",
+         "答えの長い命令は brief: true で短くなる。list_objects は brief: true か query_objects を使う（架構を作った後の全部は約 1 MB）。",
+         "preview が既定の命令（generate_frame・generate_foundation・add_bearing_walls など）は、1 回目は見るだけ。答えの apply を足してもう 1 回呼ぶと入る。",
+         "分からない値は作らない。未入力・未評価のまま残す。人の判断が要る値は人に聞く。"]},
+{"title": "計画概要と敷地", "commands": ["set_project_outline", "set_site_boundary", "set_site_road", "set_site_north", "set_site_zone", "set_site_height_conditions", "set_site_ordinance", "set_district_plan", "set_building_agreement", "set_vicinity_map"],
+ "how": ["set_site_boundary は points（外周の点）をそのまま受ける。道路は敷地境界の辺の上の start・end。",
+         "用途地域・防火の地域・建ぺい率・容積率は set_project_outline の items。値の候補は project_outline で読める。"]},
+{"title": "階の高さ", "commands": ["set_levels"],
+ "how": ["GL・1FL・2FL・桁天端 の 4 つを一度に入れる。名前はこのとおりにする（架構・壁量・図面が名前で読む）。"]},
+{"title": "間取り（壁・建具・室）", "commands": ["sash_catalog", "layout_storey", "create_room", "mitre_wall_corners"],
+ "how": ["1 つの階を layout_storey 1 回で作る：室の四角・仕上げ・採光の区分・換気、開口（建具の品番も）、外壁・内壁の種類。",
+         "建具を付けない開口は fitting: {\"type\": \"none\"}。",
+         "階段の所も室にする（階段室・2 階の階段）。忘れると床面積に入らない。",
+         "開口は柱の間に納まる位置にする（通り芯 910 の間）。後の generate_frame の opening_alignment が、ずらす寸法を教える。"]},
+{"title": "階段・屋根・床", "commands": ["create_stair", "create_roof", "roof_types", "set_roof_type", "define_type", "create_slab", "set_type_name", "open_floor_for_stair", "fit_walls_to_roof", "make_ceilings"],
+ "how": ["屋根の height は桁天端のレベルと同じ。軒の出は eave、けらばの出は gable_eave。",
+         "床は階ごとに create_slab（top がその階の FL）。吹抜けは外す。玄関（土間）の所は、後の make_earth_floor が床を開ける。",
+         "2 階の床は open_floor_for_stair で階段の上を開ける。最後に fit_walls_to_roof で外壁と妻の壁を屋根の下まで立ち上げる。"]},
+{"title": "木造の架構と基礎", "commands": ["generate_frame", "frame_from_walls", "pin_to_grid", "generate_foundation", "make_earth_floor", "fit_walls_to_sill", "set_floor_post_products"],
+ "how": ["generate_frame {from_walls: true, inputs: {roof, roof_pitch, ridge_axis, …}, preview: true} で、描いた壁から通り芯ごと作る。from_walls は inputs の外（中に書いても同じに読む）。",
+         "from_walls が通り芯を作るので、先に create_grid を呼ばない（2 つになる）。",
+         "開口を動かしたら、架構を replace で作り直してから耐力壁を入れる。",
+         "基礎は generate_foundation {inputs: {frame, type: \"mat\", rebar…}}。",
+         "玄関の土間 make_earth_floor は、架構と基礎の後（架構・基礎・床をまとめて直す）。架構を replace で作り直した時はもう 1 回。",
+         "外壁の下の土台は fit_walls_to_sill {} で隠れる（架構の後）。"]},
+{"title": "荷重・風・壁量・耐力壁", "commands": ["set_load_inputs", "load_inputs", "structure_assist", "set_wall_calculation", "add_bearing_walls", "check_wall_quantity", "column_table", "check_structure"],
+ "how": ["structure_assist {brief: true} の suggested_wall_floors が、見付面積 wind_x_m2・wind_y_m2 と平面の範囲 plan。それを set_wall_calculation の floors へ移す。",
+         "area_m2 は書かない（法の床面積をモデルから使う）。structure_assist の area_m2 は床の板の面積で、土間・浴室・階段が入らず少ない。",
+         "先に set_load_inputs で重さの出典を入れると、階の床面積に乗ずる数値 Lw がモデルから出る。",
+         "壁は add_bearing_walls 1 回でまとめて。通りの名前は X1/Y3 の形。基礎も作り直される。effect.fails_after が 0 になるまで配置を変える。",
+         "一部だけ直す時は set_wall_calculation {inputs, merge: true}。"]},
+{"title": "設備・機器・器具", "commands": ["fixture_catalog", "place_fixture", "place_device", "set_room_ventilation", "set_equipment", "set_electrical_service", "set_pipe_materials", "set_site_drainage", "apply_pipe_routes"],
+ "how": ["place_device の devices と place_fixture の fixtures は、まとめて 1 回で置ける。",
+         "換気の道：給気口 → 居室 → アンダーカット（place_device の undercut、戸ごと）→ 換気扇。居室の戸にアンダーカットが無いと経路がつながらない。",
+         "ガスこんろ・フードは fuel・heat・hood・flow_m3h・flow_source まで入れる。"]},
+{"title": "材料・仕様・省エネ", "commands": ["spec_inputs", "set_spec_inputs", "set_interior_materials", "set_structural_materials", "set_beam_timber", "set_structural_specs", "set_foundation_ground", "set_insulation", "set_energy_route", "energy_document_review"],
+ "how": ["spec_inputs {} の missing[] に、足りない項目と入れる命令（command）がある。上から入れる。",
+         "断熱は壁・天井（または屋根）・床の 3 か所。"]},
+{"title": "高さ・防火・採光", "commands": ["set_site_ground", "set_height_study", "height_study", "fire_envelope", "set_fire_envelope", "set_fire_spread_conditions", "apply_daylight_factors"],
+ "how": ["set_site_ground は samples（接地外周の [X, Y, 高さ]）だけで外周も作る。building に架構の id を渡し、測点を見た上で confirm_building_placement: true。",
+         "set_height_study の road.edge_z は路面の高さではなく、敷地側の道路境界での斜線の高さ：路面の基準の高さ＋幅員×勾配（幅員 6 m・勾配 1.25 なら 7,500 mm 上）。",
+         "採光の補正係数は、敷地・道路・屋根の後に apply_daylight_factors {} 1 回。"]},
+{"title": "点検", "commands": ["permit_checks", "check_structure", "check_frame", "check_drawing_set"],
+ "how": ["permit_checks {} の残りを、command の命令で埋める。",
+         "check_drawing_set {purpose: \"submit\"} と {purpose: \"construction\"}。errors 0 を確かめ、warnings の text を読む。1 回 1 分ほどかかる。"]},
+{"title": "申請図と実施図を出す", "commands": ["render_drawing_set", "export_drawing_set", "drawing_choices", "set_drawing_choices", "save"],
+ "how": ["render_drawing_set {purpose} が全部の紙の PNG と 1 冊の PDF。次に呼ぶと同じ場所に上書きされる。申請図 submit と実施図 construction は 1 つずつ出して取っておく。",
+         "export_drawing_set {folder, purpose} が 1 枚ずつの DXF。folder は先に作っておく（無いフォルダは断られる）。",
+         "申請書の未記入（form_fields_missing）が残る間、申請図には「未完」の印が付く。人が書く欄なので、値を作らない。"]}
+])JSON");
+  return steps;
+}
+
+std::string workOrderMarkdown() {
+  std::ostringstream out;
+  out << "## 家を 1 棟作る順（木造 2 階建て、敷地から図面まで）\n\n";
+  int n = 0;
+  for (const json& step : workOrder()) {
+    out << "### " << n++ << ". " << step["title"].get<std::string>() << "\n\n";
+    std::string commands;
+    for (const json& c : step["commands"]) commands += (commands.empty() ? "" : "・") + ("`" + c.get<std::string>() + "`");
+    out << "命令：" << commands << "\n\n";
+    for (const json& line : step["how"]) out << "- " << line.get<std::string>() << "\n";
+    out << "\n";
+  }
+  return out.str();
+}
+
+// ---- the permit rows -------------------------------------------------------------------------------------------------
+
+std::string permitStageTitle(int stage) {
+  static const char* const titles[] = {"敷地",        "通り芯・階",   "平面",         "居室・採光・換気", "階段",         "屋根・庇・バルコニー",
+                                       "耐力壁",      "基礎・横架材", "省エネ・設備", "立面・断面",       "一式の突合せ", "申請用出力"};
+  return stage >= 1 && stage <= 12 ? titles[stage - 1] : "";
+}
+
+std::string permitRowCommand(int stage, const std::string& item) {
+  struct Row {
+    int stage;
+    const char* begins;  // the row's item begins with (or, with a leading '*', holds) this
+    const char* command;
+  };
+  static const Row rows[] = {
+      {1, "敷地境界", "set_site_boundary"}, {1, "道路・接道", "set_site_road"}, {1, "真北", "set_site_north"},
+      {1, "用途地域の区分", "set_site_zone"}, {1, "接地外周・高さ", "set_site_ground"}, {1, "計画概要の項目", "set_project_outline"},
+      {1, "がけと擁壁", "set_site_ordinance"}, {1, "路地状敷地の幅員", "set_site_ordinance"}, {1, "角敷地の隅切り", "set_site_ordinance"},
+      {1, "地区計画の区域", "set_district_plan"}, {1, "建築協定", "set_building_agreement"}, {1, "配置図の排水・擁壁", "set_site_drainage"},
+      {1, "塀", "set_site_fences"}, {1, "ポーチ・外の段", "make_porch"},
+      {2, "階（レベル）", "set_levels"}, {2, "通り芯", "create_grid"}, {2, "壁と通り芯", "pin_to_grid"},
+      {2, "柱・梁と通り芯", "pin_to_grid"}, {2, "壁と階", "assign_levels"},
+      {3, "*の平面", "create_room"}, {3, "住宅用防災機器", "place_device"}, {3, "換気経路", "place_device"},
+      {3, "給気口・排気機の位置", "place_device"}, {3, "給気・排気能力の確かめ方", "set_room_ventilation"},
+      {3, "機械換気の方式", "set_room_ventilation"}, {3, "居室の空気圧", "set_room_ventilation"},
+      {3, "火を使用する設備器具", "change_device"}, {3, "衛生器具", "place_fixture"}, {3, "開口を通る", "move_opening"},
+      {3, "開口", "set_opening_fittings"},
+      {4, "内装制限", "set_interior_materials"}, {4, "室に入らない開口", "create_room"}, {4, "居室の天井の高さ", "set_room_finish"},
+      {4, "排煙上の無窓居室", "set_room_smoke"}, {4, "便所の採光・換気", "set_room_ventilation"}, {4, "*（", "set_room_daylight"},
+      {5, "階段の上の床の開口", "open_floor_for_stair"}, {5, "階段", "create_stair"}, {5, "*階段", "change_stair"},
+      {6, "屋根", "change_roof"}, {6, "*庇", "change_canopy"}, {6, "*バルコニー", "change_balcony"},
+      {7, "壁量の入力", "set_wall_calculation"}, {7, "*の壁量", "add_bearing_walls"}, {7, "*の四分割", "add_bearing_walls"},
+      {7, "柱の小径", "set_wall_calculation"}, {7, "柱の欠き取り", "set_wall_calculation"}, {7, "柱頭・柱脚の接合", "set_joint_products"},
+      {8, "*配筋", "generate_foundation"}, {8, "*人通口", "generate_foundation"}, {8, "基礎", "generate_foundation"},
+      {8, "*基礎計画", "generate_foundation"}, {8, "鋼製束", "set_floor_post_products"}, {8, "横架材の検討", "set_beam_timber"},
+      {8, "上の階の柱を受ける梁", "set_beam_timber"}, {8, "土台・柱の支え", "generate_foundation"},
+      {9, "適用ルート・地域", "set_energy_route"}, {9, "床・屋根の断熱", "set_insulation"}, {9, "充填断熱", "set_insulation"},
+      {9, "壁の仕様", "set_insulation"}, {9, "設備", "set_equipment"}, {9, "換気設備の品番", "set_equipment"},
+      {9, "建具の性能", "set_opening_sash"}, {9, "建具の材料", "set_interior_materials"}, {9, "外皮の", "set_envelope_inputs"},
+      {9, "省エネ適判", "set_project_outline"},
+      {10, "高さ制限の条件", "set_site_height_conditions"}, {10, "高さ制限との照合", "set_height_study"},
+      {10, "道路斜線の高さの入力", "set_height_study"}, {10, "延焼ライン", "set_fire_spread_conditions"},
+      {10, "外壁の防火", "set_fire_envelope"}, {10, "屋根の構造", "set_fire_envelope"}, {10, "軒裏の防火", "set_fire_envelope"},
+      {10, "外壁の後退距離", "set_project_outline"}, {10, "地盤（GL）", "set_levels"}, {10, "断面の切る位置", "set_section"},
+      {10, "日影規制", "set_shadow_conditions"},
+      {11, "塀", "set_site_fences"}, {11, "建具の符号", "fix_opening_marks"},
+      {12, "設計・工事監理ができる建築士", "set_project_outline"}, {12, "人の確認", "confirm_permit_stage"},
+  };
+  for (const Row& row : rows) {
+    if (row.stage != stage) continue;
+    const std::string begins = row.begins;
+    if (begins[0] == '*' ? item.find(begins.substr(1)) != std::string::npos : item.rfind(begins, 0) == 0) return row.command;
+  }
+  // 11 "3 平面": the stage it counts.
+  if (stage == 11 && !item.empty() && std::isdigit(static_cast<unsigned char>(item[0]))) return "permit_checks";
+  return {};
+}
+
+}  // namespace sbr::api::help

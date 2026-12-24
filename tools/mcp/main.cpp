@@ -104,7 +104,11 @@ bool appRunning() {
   CloseHandle(snapshot);
   return found;
 #else
-  return QProcess::execute(QStringLiteral("pgrep"), {QStringLiteral("-x"), QStringLiteral("SketchBRep")}) == 0;
+  // Lane mcpwalk1: not QProcess::execute, which shares our stdout: the number pgrep prints went out as a line of the MCP answers.
+  QProcess look;
+  look.setStandardOutputFile(QProcess::nullDevice());
+  look.start(QStringLiteral("pgrep"), {QStringLiteral("-x"), QStringLiteral("SketchBRep")});
+  return look.waitForFinished(5000) && look.exitStatus() == QProcess::NormalExit && look.exitCode() == 0;
 #endif
 }
 

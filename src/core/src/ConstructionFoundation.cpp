@@ -283,7 +283,7 @@ struct Sources {
     if (inputs.contains("frame")) {
       const std::string frame = inputs["frame"].get<std::string>();
       const auto* root = d.find(frame);
-      need(root && root->isContainer(), "土台の対象グループがありません");
+      need(root && root->isContainer(), "土台の対象グループがありません（inputs.frame は generate_frame が返す frame の id）");
       for (const auto& id : d.subtree(frame)) {
         const auto* o = d.find(id);
         if (o && attr(*o, d, "kind") == "sill" && attr(*o, d, "display_only") != "true") ids.insert(id);
