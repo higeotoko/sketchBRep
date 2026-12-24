@@ -321,13 +321,14 @@ TEST_F(AuditFix1, TheSlopedBeamsEndsAreOnTheHardwareList) {
 TEST_F(AuditFix1, ManyNotesTakeAWiderColumn) {
   twoStoreys();
   site();
-  auto v = draw::makeView(m.document(), draw::sitePlanView());
+  const auto v = draw::makeView(m.document(), draw::sitePlanView());
   ASSERT_TRUE(v) << v.error();
-  v->calculationNotes.assign(40, "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみ");  // 32 characters: two lines in 30
+  draw::View view = *v;
+  view.calculationNotes.assign(40, "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみ");  // 32 characters: two lines in 30
   draw::SheetSpec spec;
   spec.scale = 200;
   spec.paper = "A3";
-  const auto sheet = draw::layoutSheet(*v, spec);
+  const auto sheet = draw::layoutSheet(view, spec);
   ASSERT_TRUE(sheet) << sheet.error();
   EXPECT_FALSE(sheet->overflows);
   int notes = 0;
