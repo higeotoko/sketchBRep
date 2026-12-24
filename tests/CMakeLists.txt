@@ -263,6 +263,7 @@ add_executable(sbr_core_tests
   test_exterior.cpp  # lane exterior1
   test_partialdetails.cpp  # lane exterior1
   test_plandetail.cpp  # 平面詳細図 (docs/lanes/plandetail.md)
+  test_sitefix2.cpp  # lane sitefix2 (docs/lanes/sitefix2.md)
   test_submitset.cpp  # 提出用・保存用の図面一式 (docs/lanes/submitset.md)
   test_closing_faces.cpp
   test_follow_me.cpp
