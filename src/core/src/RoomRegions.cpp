@@ -318,6 +318,7 @@ RoomRegions roomRegions(const std::vector<PlanWall>& walls) {
     bool innerKnown = true;
     const auto innerOuter = toFaces(outer, half, walls);
     innerKnown = innerOuter.has_value() && signedArea(*innerOuter) > 0;
+    if (innerKnown) region.faces = *innerOuter;
     double innerArea = innerKnown ? signedArea(*innerOuter) : 0.0;
     for (std::size_t k : holes[r]) {
       const Loop& hole = loops[k];

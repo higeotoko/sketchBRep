@@ -10880,6 +10880,7 @@ RoomInfo regionInfo(const Document& document, const gp_Pnt& at, const StoreyRegi
   info.innerPerimeter = region.innerPerimeter;
   for (const geom::PlanPoint& p : region.centre) info.centre.emplace_back(p.x, p.y, at.Z());
   for (const geom::PlanPoint& p : region.inner) info.inner.emplace_back(p.x, p.y, at.Z());
+  for (const geom::PlanPoint& p : region.faces) info.faces.emplace_back(p.x, p.y, at.Z());
   for (std::size_t i : region.walls) info.walls.push_back(walls.ids[i]);
   return info;
 }

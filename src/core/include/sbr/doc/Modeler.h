@@ -87,6 +87,7 @@ struct RoomInfo {
   double innerArea = 0.0;   // mm2 within the wall faces (内法)
   double innerPerimeter = 0.0;
   std::vector<gp_Pnt> centre, inner;  // outlines at the marker's height (outer ones)
+  std::vector<gp_Pnt> faces;          // lane refcompare3: on the wall faces, also with a wall ending in the room (RoomRegions.h)
   std::vector<ObjectId> walls;        // the walls around it
   std::vector<gp_Pnt> looseEnds;      // not closed: the wall ends nearest the marker that meet nothing
   int unreadableWalls = 0;            // walls of this storey no longer the shape their tool made (not counted as walls)
