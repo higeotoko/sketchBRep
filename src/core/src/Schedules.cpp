@@ -8247,17 +8247,20 @@ std::vector<VentilationPathRow> ventilationPaths(const Document& document) {
     }
     const bool anything = row.supply + row.exhaust + static_cast<int>(row.cooking) > 0 || !leadsTo[i].empty();
     if (!row.habitable && !anything) continue;  // a room the ventilation does not touch
+    // Lane reviewfix1: whether the way gets to an exhaust that runs all day, before what is said of the room (a 居室 with a cooking
+    // appliance and no exhaust of its own was told of that only, and its cut way went unseen by ventilationUnits).
+    const bool hoodOnly = found >= 0 && exhaust[static_cast<std::size_t>(found)] == hoods[static_cast<std::size_t>(found)];
+    row.reaches = !row.habitable || (!row.path.empty() && !hoodOnly);
     if (row.cooking && row.exhaust == 0) {
       row.attention = true;
       row.note = "こんろ等があるのに、この室に換気扇・レンジフードがありません（令第20条の3）";
+      if (!row.reaches) row.note += "。24 時間換気の排気まで、この室からの経路もつながっていません";
     } else if (row.habitable && row.path.empty()) {
       row.attention = true;
-      row.reaches = false;
       row.note = "排気（換気扇・レンジフード）まで、この室からアンダーカット等でつながっていません";
-    } else if (row.habitable && found >= 0 && exhaust[static_cast<std::size_t>(found)] == hoods[static_cast<std::size_t>(found)]) {
+    } else if (row.habitable && hoodOnly) {
       // Lane auditfix2 (審査の目 B-13): the way ends at a range hood only: the kitchen's own exhaust, not run for 24 hours.
       row.attention = true;
-      row.reaches = false;
       row.note = "経路の先の排気がレンジフードだけです（24 時間換気の排気機が平面図にありません。換気扇を置くか、レンジフードを常時運転する仕様を機器表に書きます）";
     } else if (row.habitable && row.supply == 0 && row.exhaust == 0) {
       row.attention = true;
@@ -9213,7 +9216,8 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                           none ? "0" : o.daylightFactor >= 0 ? permitArea(document, area * o.daylightFactor * 1e6, false) : "",
                           o.ventilationM2 >= 0 ? permitArea(document, o.ventilationM2 * 1e6, false) : "未入力", smokeCell(o), "",
                           none ? o.noDaylight + "。採光のための開口部に当たらない（法 28 条 1 項）"
-                               : (o.glassM2 >= 0 ? "面積はガラスの部分（開口 " + permitArea(document, o.width * o.height, false) + "）。" : o.wholeDoorCounted() ? "面積は戸の全面（ガラスの部分の面積 未入力）。" : std::string()) +
+                               : (o.glassOverOpening() ? "要確認：入力のガラスの面積 " + permitArea(document, o.glassM2 * 1e6, false) + " が開口より大きいので、開口の面積で数えた。"
+                                  : o.glassM2 >= 0 ? "面積はガラスの部分（開口 " + permitArea(document, o.width * o.height, false) + "）。" : o.wholeDoorCounted() ? "面積は戸の全面（ガラスの部分の面積 未入力）。" : std::string()) +
                                      o.daylightBasis});
         first = false;
       }

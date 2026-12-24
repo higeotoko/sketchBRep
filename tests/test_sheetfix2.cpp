@@ -368,6 +368,13 @@ TEST_F(SheetFix2, ADoorsGlassIsCountedForDaylight) {
   const json r = json::parse(api.execute(json{{"command", "set_opening_daylight"}, {"args", {{"host", wall}, {"glass_m2", 1.7}}}}.dump()));
   EXPECT_FALSE(r.value("ok", true));
   EXPECT_NEAR(row().glassM2, 0.5, 1e-9);
+  // the door made smaller than the glass given: no more than the door is counted
+  ok("set_opening_daylight", {{"host", wall}, {"glass_m2", 1.5}});
+  EXPECT_FALSE(row().glassOverOpening());
+  ok("set_opening_size", {{"host", wall}, {"height", 1200}});
+  EXPECT_NEAR(row().glassM2, 1.5, 1e-9);
+  EXPECT_TRUE(row().glassOverOpening());
+  EXPECT_NEAR(row().daylightMm2(), 0.96e6, 1);
   ok("set_opening_daylight", {{"host", wall}, {"glass_m2", -1}});
   EXPECT_TRUE(row().wholeDoorCounted());
 }

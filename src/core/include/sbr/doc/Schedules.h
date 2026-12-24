@@ -50,7 +50,9 @@ struct OpeningRow {
   // Lane reviewfix1 (review10 §2 の 2): the area of its glass as given (m2; below 0: not given), and what is counted for
   // daylight (mm2): the glass when given, else the whole opening.
   double glassM2 = -1.0;
-  double daylightMm2() const { return glassM2 >= 0.0 ? glassM2 * 1e6 : width * height; }
+  // The opening made smaller after its glass was given: never more than the opening (said on the table).
+  bool glassOverOpening() const { return glassM2 * 1e6 > width * height + 1.0; }
+  double daylightMm2() const { return glassM2 >= 0.0 && !glassOverOpening() ? glassM2 * 1e6 : width * height; }
   // A hinged door with no glass area given: its panels and frame would be counted as glass (said so, never cut by a guess).
   bool wholeDoorCounted() const {
     return kind == "door" && glassM2 < 0.0 && noDaylight.empty() && fitting.find("開き") != std::string::npos;

@@ -130,6 +130,17 @@ TEST_F(Review10, AWayThatDoesNotReachTheExhaustIsToBeLookedAt) {
   };
   EXPECT_EQ(state(bed), "要確認");
   EXPECT_EQ(state(study), "参考値内");
+  // Lane reviewfix1: with a cooking appliance and no exhaust of its own it is cut off all the same (only the appliance was told).
+  ok("place_device", {{"kind", "cooking_appliance"}, {"position", {1000, 5000, 850}}, {"note", "IH 5.8kW"}});
+  units = doc::ventilationUnits(m.document());
+  ASSERT_EQ(units.size(), 1u);
+  EXPECT_EQ(units[0].cutOffNames, std::vector<std::string>{"寝室"});
+  EXPECT_EQ(state(bed), "要確認");
+  for (const auto& p : doc::ventilationPaths(m.document()))
+    if (p.room == bed) {
+      EXPECT_FALSE(p.reaches);
+      EXPECT_TRUE(has(p.note, "令第20条の3") && has(p.note, "経路もつながっていません")) << p.note;
+    }
   // Joined by an undercut: all right.
   ok("place_device", {{"kind", "undercut"}, {"position", {9000, 3000, 0}}, {"airflow", {1, 0}}});
   units = doc::ventilationUnits(m.document());
