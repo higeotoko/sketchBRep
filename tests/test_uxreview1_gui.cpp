@@ -5,6 +5,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDockWidget>
@@ -24,6 +25,7 @@
 #include "MainWindow.h"
 #include "Messages.h"
 #include "ProposalWords.h"
+#include "SheetLayoutDialog.h"
 #include "SiteInputDialogs.h"
 #include "sbr/ConstructionFrame.h"
 #include "sbr/api/CommandApi.h"
@@ -301,6 +303,37 @@ class GuiUxReview1 : public QObject {
     app::askSource(&window, QStringLiteral("題"), QString(), QStringLiteral("資料"), QString(), true);
     QVERIFY(told);
     QVERIFY(gone);
+  }
+
+  // The proposals' window closed while they are worked out (an AI request served between the steps): nothing is written to
+  // the window that is gone. It crashed.
+  void theFixesWindowMayCloseWhileItCounts() {
+    MainWindow window;
+    QVERIFY(shown(window));
+    QVERIFY(window.openFile(QStringLiteral(SBR_EXAMPLE_E)));
+    bool closed = false;
+    QTimer::singleShot(0, &window, [&] {
+      if (auto* dialog = window.findChild<QDialog*>(QStringLiteral("structureFixesDialog"))) {
+        delete dialog;
+        closed = true;
+      }
+    });
+    window.findChild<QAction*>(QStringLiteral("structureFixesAction"))->trigger();
+    QVERIFY(closed);  // while it counted: the timer ran between the steps
+    QVERIFY(!window.findChild<QDialog*>(QStringLiteral("structureFixesDialog")));
+  }
+
+  // The drawing set's window fits its row of choices (it grew past the screen's edge when the overlaps were counted).
+  void theDrawingSetsChoicesAreNarrow() {
+    MainWindow window;
+    app::SheetLayoutDialog dialog(window.modeler(), doc::DrawingSetSpec{}, &window);
+    for (const char* name : {"sheetLayoutArrangement", "sheetLayoutPurpose"}) {
+      auto* box = dialog.findChild<QComboBox*>(QString::fromLatin1(name));
+      QVERIFY(box);
+      int longest = 0;
+      for (int i = 0; i < box->count(); ++i) longest = std::max(longest, box->fontMetrics().horizontalAdvance(box->itemText(i)));
+      QVERIFY2(box->minimumSizeHint().width() < longest, name);
+    }
   }
 
   void theOpeningButtonNamesWindowsAndDoors() {

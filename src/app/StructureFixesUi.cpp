@@ -10,6 +10,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QPointer>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QTreeWidget>
@@ -102,12 +103,16 @@ void MainWindow::showStructureFixesDialog() {
   connect(close, &QPushButton::clicked, dialog, &QDialog::reject);
 
   auto proposals = std::make_shared<json>(json::array());
-  const construction::Progress progress = [bar, stepName](int percent, const std::string& what) {
+  // docs/lanes/uxreview1.md: the window may be closed (by the AI connection, whose requests are served while a step is
+  // told) and deleted while the proposals are worked out: nothing is written to it then (it crashed).
+  const QPointer<QDialog> open(dialog);
+  const construction::Progress progress = [open, bar, stepName](int percent, const std::string& what) {
+    if (!open) return;
     bar->setValue(percent);
     stepName->setText(QString::fromStdString(what));
     QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
   };
-  const auto propose = [this, tree, message, proposals, progress] {
+  const auto propose = [this, open, tree, message, proposals, progress] {
     QApplication::setOverrideCursor(Qt::WaitCursor);
     message->setText(tr("案を数えています…"));
     json res;
@@ -118,6 +123,7 @@ void MainWindow::showStructureFixesDialog() {
       failed = QString::fromStdString(e.what());
     }
     QApplication::restoreOverrideCursor();
+    if (!open) return;
     tree->clear();
     *proposals = json::array();
     if (!failed.isEmpty()) {
@@ -181,7 +187,7 @@ void MainWindow::showStructureFixesDialog() {
     viewport_->fitObjects(ids);
     setStatus(tr("N値の柱を選びました（プロパティの「柱頭・柱脚の金物」で付けた金物を直せます）"));
   });
-  connect(check, &QPushButton::clicked, dialog, [this, ticked, message, progress] {
+  connect(check, &QPushButton::clicked, dialog, [this, open, ticked, message, progress] {
     const json ids = ticked();
     if (ids.empty()) {
       message->setText(tr("入れる案にチェックを付けます"));
@@ -196,6 +202,7 @@ void MainWindow::showStructureFixesDialog() {
       failed = QString::fromStdString(e.what());
     }
     QApplication::restoreOverrideCursor();
+    if (!open) return;
     if (!failed.isEmpty()) {
       message->setText(failed);
       return;

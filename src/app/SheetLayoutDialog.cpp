@@ -1387,6 +1387,12 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
   bar->addWidget(new QLabel(QStringLiteral("出す範囲")));
   d->purposeBox = new QComboBox;
   d->purposeBox->setObjectName(QStringLiteral("sheetLayoutPurpose"));
+  // docs/lanes/uxreview1.md: as wide as their longest choice, these two pushed the window past the screen's right edge once
+  // the count of overlaps came up. Their list opens at its whole width.
+  for (auto* box : {d->arrangementBox, d->purposeBox}) {
+    box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    box->setMinimumContentsLength(14);
+  }
   d->purposeBox->addItem(QStringLiteral("全部"), QStringLiteral("all"));
   d->purposeBox->addItem(QStringLiteral("提出用（確認申請に添付する図面）"), QStringLiteral("submit"));
   d->purposeBox->addItem(QStringLiteral("保存用（全部。提出か保存のみかを図面リストに）"), QStringLiteral("keep"));
@@ -1692,11 +1698,11 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
       if (const Status kept = d->modeler.setDrawingChoices({{"drawing_set_purpose", chosen}}); !kept)
         d->say(QString::fromStdString(kept.message()), true);
     d->setPurpose(chosen);
-    d->say(d->spec.purpose == "submit" ? QStringLiteral("提出用の図面一式を作っています（添付しない図面を外して、図番を振り直します）")
-           : d->spec.purpose == "keep" ? QStringLiteral("保存用の図面一式を作っています（全部の図面。図面リストに提出か保存のみか）")
+    d->say(d->spec.purpose == "submit" ? QStringLiteral("提出用の図面一式にします（添付しない図面を外して、図番を振り直します）")
+           : d->spec.purpose == "keep" ? QStringLiteral("保存用の図面一式にします（全部の図面。図面リストに提出か保存のみか）")
            : d->spec.purpose == "construction"
-               ? QStringLiteral("実施図の一式を作っています（天井伏図を加え、申請だけに要る紙を外して、図番を振り直します）")
-                                       : QStringLiteral("全部の図面を作っています"));
+               ? QStringLiteral("実施図の一式にします（天井伏図を加え、申請だけに要る紙を外して、図番を振り直します）")
+                                       : QStringLiteral("全部の図面を出します"));
   });
   connect(d->arrangementBox, &QComboBox::currentIndexChanged, this, [this](int) {
     d->setArrangement(d->arrangementBox->currentData().toInt());
