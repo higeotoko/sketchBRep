@@ -78,7 +78,7 @@ class Region2Gui : public QObject {
       auto* length = dialog->findChild<QDoubleSpinBox*>(QStringLiteral("siteOrdinanceFlagLength"));
       auto* width = dialog->findChild<QDoubleSpinBox*>(QStringLiteral("siteOrdinanceFlagWidth"));
       if (!is || !length || !width) return dialog->reject();
-      focused = is->hasFocus();
+      focused = QTest::qWaitFor([&] { return is->hasFocus(); }, 5000);  // waited for, not timed (guisplit1)
       is->setCurrentIndex(is->findData(QStringLiteral("yes")));
       length->setValue(22);
       width->setValue(2.5);
@@ -106,7 +106,7 @@ class Region2Gui : public QObject {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
       if (auto* box = dialog->findChild<QComboBox*>(QStringLiteral("siteOrdinanceCliff"))) {
-        cliffFocused = box->hasFocus();
+        cliffFocused = QTest::qWaitFor([&] { return box->hasFocus(); }, 5000);  // waited for, not timed (guisplit1)
         box->setCurrentIndex(box->findData(QStringLiteral("no")));
       }
       dialog->reject();
