@@ -615,13 +615,14 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       static const std::regex number(R"(（[A-Z]-\d+(〜)?）)");
       return std::regex_replace(s, number, "");
     };
-    // Lane ceiling1: the construction set's list names the sheets left out of it and where they are: found there.
+    // Lane ceiling1: the construction set's list names the sheets left out of it and where they are: found there
+    // (lane sitefix3: from the list itself only — on any other sheet a man on the site has no such paper to turn to).
     std::string leftOut;
     for (std::size_t i = 0; i < n; ++i)
       if (contains(set.sheets[i].title, "図面リスト（実施図）"))
         for (const Item* t : wordsOf(set.sheets[i])) leftOut += t->text;
     const auto there = [&](const std::string& name) {
-      return known.count(name) || (!leftOut.empty() && contains(leftOut, name)) || std::any_of(known.begin(), known.end(), [&](const std::string& k) {
+      return known.count(name) || std::any_of(known.begin(), known.end(), [&](const std::string& k) {
                return endsWith(k, " " + name) || startsWith(k, name + "（");  // 平面図: the 1FL 平面図; 配置図: the 配置図（検討用）
              });
     };
@@ -629,8 +630,9 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       const std::vector<Item> words = draw::wholeWords(set.sheets[i]);
       const double s = set.sheets[i].scale > 0 ? set.sheets[i].scale : 1.0;
       std::set<std::string> told;
+      const bool list = contains(set.sheets[i].title, "図面リスト（実施図）");
       const auto missing = [&](const std::string& name, const Item& at) {
-        if (name.empty() || there(name) || !told.insert(name).second) return;
+        if (name.empty() || there(name) || (list && contains(leftOut, name)) || !told.insert(name).second) return;
         add(i, "sheet_reference_missing", "「" + name + "」を見るように書いていますが、その名前の紙がこの図面一式にありません。", name,
             kPracticeReference, onPaper(at.points.front(), s), at.height);
       };

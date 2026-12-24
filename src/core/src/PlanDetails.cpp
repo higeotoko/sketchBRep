@@ -467,7 +467,7 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
       const gp_Vec2d along(from, to), side(-along.Y(), along.X());
       if (!here(from.Translated(along * (f.length / 2)))) continue;
       any = true;
-      const std::string words = flightWords(f);
+      const std::string words = "階段の" + flightWords(f);  // (said whose: a wall can stand between it and the flight)
       const std::vector<Side> sides{{stair->width / 2, 1.0}, {-stair->width / 2, -1.0}};
       const Chain alone{from, along, side, {0.0, f.length}, {words}};
       const int family = std::abs(along.Y()) < 1e-4 ? 0 : std::abs(along.X()) < 1e-4 ? 1 : -1;
@@ -476,6 +476,12 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
         std::vector<double> starts;
         for (const double c : axes[static_cast<std::size_t>(family)]) starts.push_back((c - (family == 0 ? from.X() : from.Y())) * (family == 0 ? along.X() : along.Y()));
         Chain fromGrid{from, along, side, nearestChains(starts, {{0.0, f.length}}).front(), {}};
+        for (std::size_t k = 0; k < fromGrid.points.size();) {  // a grid line on the flight's own end: no size of 0
+          const double at = fromGrid.points[k];
+          const bool onEnd = (std::abs(at) > 1e-9 && std::abs(at) < 2.0) || (std::abs(at - f.length) > 1e-9 && std::abs(at - f.length) < 2.0);
+          if (onEnd) fromGrid.points.erase(fromGrid.points.begin() + static_cast<std::ptrdiff_t>(k));
+          else ++k;
+        }
         for (std::size_t k = 0; k + 1 < fromGrid.points.size(); ++k) fromGrid.words.push_back(std::abs(fromGrid.points[k]) < kSame ? words : std::string());
         done = placeBy(fromGrid, sides, 1.5, 14.0);
       }

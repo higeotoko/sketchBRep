@@ -6418,8 +6418,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             for (const gp_Pnt2d& q : seen) u0 = std::min(u0, q.X()), u1 = std::max(u1, q.X()), w0 = std::min(w0, q.Y()), w1 = std::max(w1, q.Y());
             if (pointed.X() < u0 - 1 || pointed.X() > u1 + 1 || pointed.Y() < w0 - 1 || pointed.Y() > w1 + 1) {
               pointed = gp_Pnt2d((u0 + u1) / 2, (w0 + w1) / 2);
-              body = seen;
             }
+            body = seen;  // (the mark is moved along it below: along what is drawn only)
           }
         }
       view.members.push_back({pointed, mark + " " + part.at("section").get<std::string>(), std::move(body), role,

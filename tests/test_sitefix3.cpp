@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
+#include <memory>
 #include <nlohmann/json.hpp>
 #include <set>
 #include <string>
@@ -230,4 +232,125 @@ TEST_F(SiteWords, AStairsSizesAreOnTheDetailDrawings) {
   EXPECT_TRUE(has(plan, flightWords(flights[0]))) << flightWords(flights[0]) << "\n" << plan;
   EXPECT_TRUE(has(plan, riserWords(*spec))) << plan;
   EXPECT_FALSE(has(words("submit", ""), flightWords(flights[0])));
+}
+
+// The rows of 「着工前に確かめる事」: a table's columns open in the same rows are one line; what a word means and a room's line
+// on a drawing are none.
+TEST(SiteWordsText, TheRowsOfWhatIsLeftAreShort) {
+  const Document empty;
+  const draw::Table finishes{"仕上げ表（1/2）", {"室名", "床", "床の下地", "巾木"}, {{"居間", "畳", "未入力", "未入力"}, {"台所", "板", "未入力", "未入力"}}, {}};
+  const draw::Table spec{"仕様表", {"区分", "項目", "内容", "状態"}, {{"基礎", "凍結深度との比較", "未入力", "未入力"}}, {}};
+  draw::Sheet sheet;
+  sheet.scale = 1;
+  double y = 200;
+  for (const char* text : {"注1　計画高：未入力", "注2　要確認（このままでは納まりません）：戸の下。", "居間 CH=2,400 床 未入力", "未入力：値をまだ入れていない。",
+                           "注3　未入力（有るか無いかが決まっていません）：門扉・塀。", "注4　人通口の端は通り芯から。"}) {
+    draw::Item i;
+    i.kind = draw::Item::Kind::Text;
+    i.text = text, i.height = 2.5, i.points = {gp_Pnt2d(10, y -= 10)};
+    sheet.items.push_back(i);
+  }
+  WorkPaper a, b;
+  a.number = "A-11", a.name = "仕上げ表", a.tables = {&finishes, &spec};
+  b.number = "A-09", b.name = "外構図", b.sheet = &sheet;
+  const draw::Table t = beforeWorkTable({a, b}, {});
+  using Row = std::vector<std::string>;
+  EXPECT_EQ(t.rows, (std::vector<Row>{{"未入力", "仕上げ表の「床の下地・巾木」", "居間・台所", "A-11"},
+                                      {"未入力", "仕様表の「内容」", "凍結深度との比較", "A-11"},
+                                      {"未入力", "計画高：未入力", "―", "A-09"},
+                                      {"未入力", "有るか無いかが決まっていない物", "門扉・塀", "A-09"}}));
+}
+
+// C-2, C-3, C-5 on a framed house with a hipped roof whose grid goes on two lines past it.
+struct SiteDrawing : testing::Test {
+  static constexpr double FL1 = 600, FL2 = 3500, PLATE = 6200;
+  static inline std::unique_ptr<Modeler> m;
+  static inline std::map<std::string, DrawingSet> made;
+  static void SetUpTestSuite() {
+    m = std::make_unique<Modeler>();
+    api::CommandApi api{*m};
+    const auto ok = [&](const std::string& command, const json& args) {
+      const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+      EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump().substr(0, 900);
+      return r.value("result", json::object());
+    };
+    const json outline = json::array({{0, 0}, {0, 4 * M}, {6 * M, 4 * M}, {6 * M, 0}, {0, 0}});
+    ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", FL1}}, {{"name", "2FL"}, {"elevation", FL2}}}}});
+    ok("create_grid", {{"origin", {0, 0, 0}}, {"x_spacings", {M, M, M, M, M, M, M, M}}, {"y_spacings", {M, M, M, M}}});
+    ok("create_wall", {{"points", outline}, {"type", "exterior_siding"}, {"base", FL1}, {"height", FL2 - FL1}});
+    ok("create_wall", {{"points", outline}, {"type", "exterior_siding"}, {"base", FL2}, {"height", PLATE - FL2}});
+    // a passage as wide as the opening at its end
+    ok("create_wall", {{"points", json::array({{2 * M, 0}, {2 * M, 4 * M}})}, {"type", "interior_board"}, {"base", FL1}, {"height", FL2 - FL1}});
+    ok("create_wall", {{"points", json::array({{3 * M, 0}, {3 * M, 4 * M}})}, {"type", "interior_board"}, {"base", FL1}, {"height", FL2 - FL1}});
+    ok("create_roof", {{"outline", json::array({{0, 0}, {6 * M, 0}, {6 * M, 4 * M}, {0, 4 * M}})}, {"kind", "hip"}, {"height", PLATE}, {"pitch", 4}, {"eave", 600}});
+    ok("create_room", {{"at", {4.5 * M, 2 * M}}, {"base", FL1}, {"name", "居間"}});
+    json args = {{"from_walls", true}};
+    args["expected_revision"] = ok("generate_frame", args).value("revision", -1);
+    args["preview"] = false;
+    const json frame = ok("generate_frame", args);
+    ok("generate_foundation", {{"inputs", {{"frame", frame.value("frame", std::string())}}}, {"preview", false}, {"expected_revision", m->history().revision()}});
+  }
+  static void TearDownTestSuite() { made.clear(), m.reset(); }
+  static const draw::Sheet* sheet(const std::string& purpose, const std::string& name) {
+    if (!made.count(purpose)) {
+      DrawingSetSpec spec;
+      spec.paper = "A3";
+      spec.purpose = purpose;
+      const auto drawn = drawingSet(m->document(), spec);
+      EXPECT_TRUE(drawn) << (drawn ? "" : drawn.error());
+      made[purpose] = drawn ? *drawn : DrawingSet{};
+    }
+    const DrawingSet& set = made[purpose];
+    for (std::size_t i = 0; i < set.names.size(); ++i)
+      if (has(set.names[i], name)) return &set.sheets[i];
+    ADD_FAILURE() << purpose << ": no " << name;
+    return nullptr;
+  }
+  static bool word(const draw::Sheet& s, const std::string& text) {
+    return std::any_of(s.items.begin(), s.items.end(), [&](const draw::Item& i) { return i.kind == draw::Item::Kind::Text && i.text == text; });
+  }
+};
+
+// C-2: the 伏図 of the construction set has its own length, not that of the grid past the house; the usual one as it was.
+TEST_F(SiteDrawing, AFramingPlanHasNoGridLinePastTheBuilding) {
+  const draw::Sheet* work = sheet("construction", "基礎・土台伏図");
+  const draw::Sheet* usual = sheet("all", "基礎伏図");
+  ASSERT_TRUE(work && usual);
+  EXPECT_TRUE(word(*work, "5,460"));
+  EXPECT_FALSE(word(*work, "7,280"));
+  EXPECT_FALSE(word(*work, "X9"));
+  EXPECT_TRUE(word(*work, "X7"));
+  EXPECT_TRUE(word(*usual, "X9"));
+}
+
+// C-3: every mark of a 軸組図 is on something the drawing has (a rafter running away from the line: on the part seen).
+TEST_F(SiteDrawing, EveryMarkOfAnElevationIsOnItsMember) {
+  gp_Dir west(-1, 0, 0);
+  draw::ViewSpec s = draw::sectionView(gp_Pnt(-150, 0, 0), west);
+  s.sectionDepth = 300;
+  s.tags = {"基礎・土台", "1階床組", "1階軸組", "2階床組", "2階軸組", "小屋組"};
+  s.memberLabels = true;
+  s.fill = false;
+  const auto off = [&](bool work) {
+    s.workInFull = work;
+    const auto v = draw::makeView(m->document(), s);
+    EXPECT_TRUE(v) << (v ? "" : v.error());
+    int away = 0, rafters = 0;
+    if (!v) return std::pair{away, rafters};
+    for (const auto& mark : v->members) {
+      if (mark.role != "rafter") continue;
+      ++rafters;
+      double y1 = -1e300;  // the highest line drawn within the rafter's width
+      for (const draw::Item& i : v->items)
+        if (i.pen == draw::Pen::Cut || i.pen == draw::Pen::Visible)
+          for (const gp_Pnt2d& p : i.points)
+            if (std::abs(p.X() - mark.at.X()) < 40.0) y1 = std::max(y1, p.Y());
+      if (mark.at.Y() > y1 + 5.0) ++away;
+    }
+    return std::pair{away, rafters};
+  };
+  const auto [away, rafters] = off(true);
+  EXPECT_GT(rafters, 0);
+  EXPECT_EQ(away, 0);
+  EXPECT_GT(off(false).first, 0);  // as the application's drawing has it: not changed
 }
