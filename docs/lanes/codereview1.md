@@ -62,7 +62,7 @@
 - **計算テスト済み（Linux）**：`sbr_core_tests` の全件を 4 つに分けて実行。落ちたのは `Robust1.AProgramKilledWhileSavingLeavesAWholeFile` の 1 件だけ（図の正本 golden の照合は変更なしで通った）。
   - この 1 件は運で落ちる：単独で 3 回のうち 1 回。落ちるのは「保存の途中で止められた回が 1 回以上ある」という試し方の条件で、ファイルが壊れない事の確認は毎回通る。保存の処理は今回触っていない。
   - SketchUp SDK や外の見本ファイルが要るテストは、この環境では飛ばされた。
-- **GUI 自動確認済み**：（実行中）
+- **GUI 自動確認済み**：関係する 7 本（seismic1・wind1・member1・beamcheck・ground2・loads・lw1）を Linux の Xvfb で実行し、全部成功。GUI の全件は回していない。
 - **Windows 実機確認**：していない（Windows のビルドも、CI の結果も見ていない）。
 
 細かく読んでいない物：`RoofParts.cpp`・`PartialDetails.cpp`・`InteriorDetailSheets.cpp` の図の中身、外構の図、JWW・DXF・Collada の読み書き、画面の入力欄、`RoofPlan`。ここに傷が無いとは言えない。
