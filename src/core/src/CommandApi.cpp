@@ -10291,7 +10291,7 @@ const std::vector<CommandDef>& commands() {
            if (!open.empty()) {
              model.push_back({{"kind", "wall_above_sill"},
                               {"text", "外壁 " + std::to_string(open.size()) + " 枚が、下の土台まで下りていません。立面図・断面図で、基礎の上の土台がむき出しに見えます。"
-                                       "建築 › 木造 › 「外壁を土台まで下ろす（水切り）」で下ろします"},
+                                       "ツール › 基礎 › 「外壁を土台まで下ろす（水切り）」で下ろします"},
                               {"walls", open}, {"severity", doc::drawingFindingSeverity("wall_above_sill")}});
              tally(doc::drawingFindingSeverity("wall_above_sill"));
              ++total;
