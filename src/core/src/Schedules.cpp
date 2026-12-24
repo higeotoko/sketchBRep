@@ -1168,12 +1168,24 @@ std::vector<std::optional<gp_Dir>> outwardDirections(const Document& document, c
   }
   std::vector<std::optional<gp_Dir>> out;
   for (const OutwardQuery& q : queries) {
-    const auto clear = [&](const gp_Dir& dir) {
+    const auto clear = [&](const gp_Pnt& at, const gp_Dir& dir) {
       for (const double z : q.heights.empty() ? std::vector<double>{q.at.Z()} : q.heights)
-        if (meetsAnotherWall(parts, q.wall, gp_Pnt(q.at.X(), q.at.Y(), z), dir, 1e6)) return false;
+        if (meetsAnotherWall(parts, q.wall, gp_Pnt(at.X(), at.Y(), z), dir, 1e6)) return false;
       return true;
     };
-    const bool plus = clear(q.normal), minus = clear(q.normal.Reversed());
+    bool plus = clear(q.at, q.normal), minus = clear(q.at, q.normal.Reversed());
+    // Lane houses2: open on both sides at the wall's middle: the line may run along an inner wall that meets it there
+    // (end on, through the joint). Beside it, 200 mm along the wall either way, it meets the walls across.
+    if (plus && minus) {
+      const gp_Vec along(gp::DZ().Crossed(q.normal));
+      for (const double step : {200.0, -200.0}) {
+        const gp_Pnt beside = q.at.Translated(along * step);
+        const bool p = clear(beside, q.normal), m = clear(beside, q.normal.Reversed());
+        if (p == m) continue;
+        plus = p, minus = m;
+        break;
+      }
+    }
     if (plus == minus) out.push_back(std::nullopt);
     else out.push_back(plus ? q.normal : q.normal.Reversed());
   }

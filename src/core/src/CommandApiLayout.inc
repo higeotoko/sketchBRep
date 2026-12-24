@@ -311,11 +311,12 @@ json layoutStorey(doc::Modeler& m, const json& a) {
   CommandApi sub(m);
   const bool nested = m.history().inGroup();
   m.history().beginGroup("間取りから壁・開口・室");
-  const auto step = [&](const json& command) {
+  // `of` (lane houses2): the opening the step is for, named in the refusal (with many openings, which one is it?).
+  const auto step = [&](const json& command, const std::string& of = std::string()) {
     const json r = json::parse(sub.execute(command.dump()));
     if (!r.value("ok", false)) {
       if (!nested) m.history().abortGroup();
-      throw ApiError(command.value("command", std::string()) + ": " + r.value("error", std::string()) + "（全部取り消しました）");
+      throw ApiError(command.value("command", std::string()) + (of.empty() ? "" : "「" + of + "」") + ": " + r.value("error", std::string()) + "（全部取り消しました）");
     }
     return r.value("result", json::object());
   };
@@ -345,7 +346,7 @@ json layoutStorey(doc::Modeler& m, const json& a) {
         o["host"] = keptHost, o["kept"] = keptId;
         continue;
       }
-      const json made = step({{"command", "place_openings"}, {"args", o.at("place")}});
+      const json made = step({{"command", "place_openings"}, {"args", o.at("place")}}, o.value("name", std::string()).empty() ? o.value("room", std::string()) : o.at("name").get<std::string>());
       const std::string host = made.value("host", made.value("id", std::string()));
       o["host"] = host;
       if (const auto list = m.openings(host); list && !list->empty()) o["number"] = list->size();

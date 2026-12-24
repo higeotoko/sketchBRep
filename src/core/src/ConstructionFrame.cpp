@@ -1617,9 +1617,13 @@ struct Plan {
       const int mask = asked.count({i, j}) ? asked.at({i, j}) : 3;  // which storeys it was asked for in
       const std::string key = "column/" + std::to_string(i) + "/" + std::to_string(j);
       const std::string end = storeys == 1 || through ? "eave_top" : "second_fl";
+      // Lane houses2: outside the second storey the first storey's column stands under the lean-to's 桁 (eave_beam) or its
+      // 小屋梁 (roof_beam), not under a second floor's beam: with the two depths apart it stopped short of the 桁.
       const double ceiling =
           (upperColumn && !through ? supportTop(end) : height(end)) -
-          (storeys == 1 || through ? section("eave_beam").depth : section("floor_beam").depth);
+          (storeys == 1 || through ? section("eave_beam").depth
+           : upperColumn           ? section("floor_beam").depth
+                                   : section(full.boundary(i, j) ? "eave_beam" : "roof_beam").depth);
       if (!(mask & 1)) {
         // asked for in the second storey only
       } else if (no1) {
@@ -1676,16 +1680,18 @@ struct Plan {
                         top = floor == 1 && storeys == 2 ? "second_fl" : "eave_top";
       const double z = height(base),
                    h = supportTop(top) - section(top == "second_fl" ? "floor_beam" : "eave_beam").depth;
+      // Lane houses2: a bay outside the second storey is under the lean-to's 桁, as its columns are.
+      const double lean = floor == 1 && storeys == 2 ? height("second_fl") - section("eave_beam").depth : h;
       // One stud in the middle of each outline bay (lane lshape: the L's outline as the rectangle's).
       for (int i = area.x0; i < area.x1; ++i)
         for (int j = area.y0; j <= area.y1; ++j)
           if (area.bayX(i, j) == 1)
-            stud(gp_Pnt((x(i) + x(i + 1)) / 2, y(j), z), floor, base, top, z, h,
+            stud(gp_Pnt((x(i) + x(i + 1)) / 2, y(j), z), floor, base, top, z, upper.bayX(i, j) || floor == 2 ? h : lean,
                  "stud/" + std::to_string(floor) + "/x/" + std::to_string(i) + "/" + std::to_string(j));
       for (int j = area.y0; j < area.y1; ++j)
         for (int i = area.x0; i <= area.x1; ++i)
           if (area.bayY(i, j) == 1)
-            stud(gp_Pnt(x(i), (y(j) + y(j + 1)) / 2, z), floor, base, top, z, h,
+            stud(gp_Pnt(x(i), (y(j) + y(j + 1)) / 2, z), floor, base, top, z, upper.bayY(i, j) || floor == 2 ? h : lean,
                  "stud/" + std::to_string(floor) + "/y/" + std::to_string(i) + "/" + std::to_string(j), M_PI / 2);
     }
     // The lintels and the window sills: openingFraming(), once the columns in openings are left out and the side

@@ -97,6 +97,30 @@ def fan(unit, m3h, basis):
             "capacity_basis": basis}
 
 
+def wc_marks(save, rooms, first=1):
+    """便所の戸は、同じ大きさの標準ドアと品番が違うので、別の符号（WT1…）を付ける（建具表に品番ごとの行が要る）。"""
+    out, n, mark = [], 0, first
+    for r in rooms:
+        for o in r["openings"]:
+            if o.get("sash") == WC_DOOR:
+                out.append(call("set_opening_mark", {"host": f"${save}.openings.{n}.host", "openings": [f"${save}.openings.{n}.number"],
+                                                     "mark": f"WT{mark}"}))
+            n += 1
+    return out
+
+
+PASSAGE = {"width": 600, "height": 330, "reinforcement": {"bar": "D13", "extend": 550, "diagonal": "D10", "anchorage": 400}}
+CEILING = {"material": "高性能グラスウール 16K", "thickness_mm": 155, "conductivity": 0.038, "position": "ceiling"}
+APPS = {"water": "給水装置工事の申込み", "sewer": "排水設備の計画の確認"}
+
+
+def other_laws(src):
+    """建築基準関係規定（令第9条）の申請と、照合の範囲。どれも架空の計画の前提。"""
+    apps = {k: {"status": "needed", "note": f"{v}（{src}）"} for k, v in APPS.items()}
+    apps.update({k: {"status": "none", "note": src} for k in ("septic", "fill", "development", "river_basin", "farmland", "felling")})
+    return call("other_laws", {"set": {"apps": apps, "scope": {"method": "timber_frame", "farmland": "no", "hazard": "none"}}})
+
+
 def device(kind, x, y, z, air=None, note=None, mount=None, **more):
     """設備の点 1 つ。x・y は mm。"""
     d = {"kind": kind, "position": [x, y, z], **more}

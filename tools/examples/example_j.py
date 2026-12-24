@@ -9,8 +9,8 @@
 - 断熱は天井（屋根の垂木の間には入れない）・外壁の充填・床。
 値・敷地・人の名前はすべて架空。単位は間（910）で書き、p() で mm にする。
 """
-from house_kit import (BACK_DOOR, CLOSET, DOOR, ENTRANCE, FOLD, M, SLIDE1, WC_DOOR, area_m2, call, device, fan, frame_calls,
-                       interior_materials, mado, op, p, pipe_materials, room, write)
+from house_kit import (BACK_DOOR, CEILING, CLOSET, DOOR, ENTRANCE, FOLD, M, PASSAGE, SLIDE1, WC_DOOR, area_m2, call, device, fan, frame_calls,
+                       interior_materials, mado, op, other_laws, p, pipe_materials, room, wc_marks, write)
 
 F = "架空（例題J）"
 NX, NY = 13, 8
@@ -70,7 +70,7 @@ SILLS = [line(a, b) for a, b in (
     ((0, 4), (13, 4)), ((6, 5), (13, 5)), ((0, 6), (4, 6)), ((8, 0), (8, 4)), ((9, 0), (9, 4)), ((2, 4), (2, 8)),
     ((3, 6), (3, 8)), ((4, 6), (4, 8)), ((6, 5), (6, 8)), ((9, 5), (9, 8)), ((10, 4), (10, 5)))]
 # 内部の柱：小屋梁を受ける Y=4 間の壁は 1 間ごと、ほかは壁の交わる所と端。
-COLUMNS = ([[i, 4] for i in range(1, 13)] + [[6, 5], [7, 5], [8, 5], [9, 5], [10, 5], [11, 5], [12, 5]] +
+COLUMNS = ([[i, 4] for i in range(1, 13)] + [[6, 5], [7, 5], [8, 5], [9, 5], [10, 5]] +
            [[1, 6], [2, 6], [3, 6], [4, 6], [2, 5], [2, 7], [3, 7], [4, 7], [6, 6], [6, 7], [9, 6], [9, 7]] +
            [[8, 1], [8, 2], [8, 3], [9, 1], [9, 2], [9, 3]])
 
@@ -169,13 +169,15 @@ def build(path):
         call("set_roof_tiles", {"ids": ["$roof.id"], "shape": "F", "nails": "2"}),
         call("fit_walls_to_roof", {"roof": "$roof.id"}),
         *frame_calls(more, {"replace": "$frame.frame"}),
+        *wc_marks("l1", ROOMS),
+        call("pin_to_grid", {}),
         # 3. 敷地
         call("create_polygon", {"points": SITE, "name": "敷地"}, save="site"),
         call("set_site_boundary", {"outline": "$site.id", "source": "架空の地積測量図（例題J）"}),
         call("set_site_north", {"angle": 0, "source": "架空の地積測量図（例題J）", "checked_on": "2026-12-24"}),
         call("set_site_road", {"start": SITE[2], "end": SITE[3], "kind": "法42条1項1号道路（市道、架空）", "width_m": 6.0,
                                "frontage_m": (X1 - X0) / 1000, "source": "架空の道路台帳（例題J）"}),
-        call("set_site_height_conditions", {"zone": "low_1", "district": "", "source": "架空の都市計画図（例題J）"}),
+        call("set_site_height_conditions", {"zone": "low_1", "district": "none", "source": "架空の都市計画図（例題J）"}),
         call("set_site_zone", {"zone": "residential", "source": "架空の都市計画図（例題J）"}),
         call("set_district_plan", {"status": "outside", "source": {"title": "架空の地番のため照合していない（例題の前提）"}}),
         call("set_building_agreement", {"status": "outside", "source": {"title": "架空の地番のため照合していない（例題の前提）"}}),
@@ -217,9 +219,11 @@ def build(path):
             "designated_coverage": "50", "designated_far": "100", "height_limit": "10", "wall_setback": "1.0", "scenic_district": "指定なし",
             "supply_water": "給水本管より", "supply_hot_water": "電気ヒートポンプ給湯機（エコキュート）より",
             "supply_drainage": "汚水雑排水〜下水道本管", "supply_gas": "なし（オール電化）"}}),
+        call("set_site_region", {"accept": ["seismic_z", "wind_v0", "energy_zone"]}),
         call("set_equipment", {"items": [
             {"kind": "ventilation", "name": "壁付け第3種換気（架空）", "model": "架空の品番（例題）", "value": "比消費電力 0.3 W/(m3/h)", "count": 1,
              "location": "洗面脱衣室 壁付け", "control": "24時間連続運転", "source": F},
+            {"kind": "ventilation", "name": "局所換気扇（架空）", "count": 2, "location": "浴室・トイレ 壁付け", "control": "壁スイッチ", "source": F},
             {"kind": "hot_water", "name": "電気ヒートポンプ給湯機（エコキュート）", "value": "JIS 効率 3.8", "count": 1, "location": "屋外 西側",
              "control": "リモコン（湯温・時間）", "source": F},
             {"kind": "heating_cooling", "name": "ルームエアコン", "value": "エネルギー消費効率の区分（い）", "count": 4,
@@ -229,6 +233,7 @@ def build(path):
         call("set_structural_materials", {"items": [
             {"role": "default", "material": "すぎ", "grade": "無等級", "source": F},
             {"role": "sill", "material": "ひのき", "grade": "無等級", "source": F},
+            *[{"role": q, "material": "すぎ", "grade": "JAS 機械等級区分 E70", "source": F} for q in ("eave_beam", "roof_beam")],
             {"role": "floor_sheathing", "material": "構造用合板", "grade": "特類 2級", "source": F}]}),
         interior_materials(F),
         call("set_foundation_ground", {"survey_method": "スクリューウエイト貫入試験", "survey_date": "2026-11-20", "soil": "ローム（架空）",
@@ -256,13 +261,14 @@ def build(path):
         call("set_wall_calculation", {"inputs": {
             "height_m": 5.2, "co_designated": False, "wind_coefficient_cm_m2": 50, "input_basis": "見付面積は見付面積算定図の区画の和（" + F + "）",
             "floors": [{"id": "1", "name": "1階", "area_m2": area_m2(OUT), "wind_x_m2": WIND[0], "wind_y_m2": WIND[1], "walls_complete": True,
-                        "plan": {"x": [0, W], "y": [0, D]}}], "walls": []}}),
+                        "plan": {"x": [0, W], "y": [0, D]},
+                        "wd_n_m2": 1620, "wd_source": "壁量計算表の重さ 139.0 kN ÷ 床面積 86.12 m²（平屋なので積載は無い。" + F + "）"}], "walls": []}}),
         *bearing_calls(),
-        call("set_beam_timber", {"roles": {"default": {"row": "ungraded/sugi"}}}),
+        call("set_beam_timber", {"roles": {"default": {"row": "machine/sugi/E70"}}}),
         # 6. 土間・基礎・ポーチ
+        *foundation_calls(),
         call("make_earth_floor", {"room": RID["玄関・ホール"], "outline": [[p(4), p(6)], [p(6), p(6)], [p(6), p(8)], [p(4), p(8)]],
                                   "floor_offset": -180, "thickness": 150}, save="doma"),
-        *foundation_calls(),
         call("set_floor_post_products", {"products": [{"name": "鋼製束（架空）", "adjust_min_mm": 200, "adjust_max_mm": 700,
                                                        "load_kn": 9.0, "source": F}], "use": "鋼製束（架空）"}),
         call("make_porch", {"at": [p(5), D], "width": 1820, "depth": 1200, "canopy": {"depth": 900, "extra": 450},
@@ -276,7 +282,8 @@ def build(path):
         call("set_envelope_inputs", {"items": [{"id": "$slab.id", "method": "rigid"}]}),
         call("set_insulation", {"ids": EXT, "material": "高性能グラスウール 16K", "thickness_mm": 105, "conductivity": 0.038,
                                 "placement": "fill", "source": F}),
-        call("query_objects", {"kind": "ceiling"}, save="qc"),
+        call("set_insulation", {"ids": "$ceil.ids", **CEILING, "source": F}),
+        other_laws(F),
         # 8. 断面 2 面・照明
         call("set_section", {"origin": [0, p(2.5), 0], "normal": [0, -1, 0], "name": "A-A", "drawing": True}),
         call("set_section", {"origin": [p(5) + 200, 0, 0], "normal": [1, 0, 0], "name": "B-B", "drawing": True}),
@@ -285,8 +292,9 @@ def build(path):
     return c
 
 
-WIND = (30.0, 40.0)
-MAT = {"type": "mat", "frame": "$frame.frame", "stem_width": 150, "stem_height": 550, "slab_thickness": 150}
+WIND = (19.00, 32.53)
+MAT = {"type": "mat", "frame": "$frame.frame", "stem_width": 150, "stem_height": 550, "slab_thickness": 150,
+       "passages": [{"at": q, **PASSAGE} for q in ([p(3), 6010], [p(3.5), p(6)])]}
 REBAR = {"rebar": {"top": {"bar": "D13", "count": 1}, "bottom": {"bar": "D13", "count": 1},
                    "vertical": {"bar": "D10", "pitch": 200, "hook": True}, "web": {"bar": "D10", "count": 1},
                    "slab": {"bar": "D13", "pitch": 200, "both_ways": True, "layers": 1}, "grade": "SD295", "concrete_fc": 24, "slump": 18,

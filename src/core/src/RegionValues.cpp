@@ -409,7 +409,13 @@ RegionValuesResult editRegionValues(const Document& document, const RegionValues
       if (const auto at = m->values.find(key); at != m->values.end())
         ok = std::any_of(at->second.parts.begin(), at->second.parts.end(), [&](const auto& p) { return p.first == former; });
     if (!ok) {
-      out.error = std::string("「") + former + "」は、この市区町村の" + key + "の区域（parts）にありません";
+      // Lane houses2: the names to choose from, so the caller need not look them up (「旧浦和市」 for 「浦和市」 said no more).
+      std::string names;
+      if (m)
+        if (const auto at = m->values.find(key); at != m->values.end())
+          for (const auto& p : at->second.parts) names += (names.empty() ? "" : "・") + p.first;
+      out.error = std::string("「") + former + "」は、この市区町村の" + key + "の区域（parts）にありません" +
+                  (names.empty() ? "" : "（選べる区域：" + names + "）");
       return out;
     }
     formers[key] = former;

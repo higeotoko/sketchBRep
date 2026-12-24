@@ -10,8 +10,8 @@
 - 屋根：2 階は谷のある切妻、下屋は 2 階の東の壁に付く片流れ。どちらも金属板の立平葺き。
 値・敷地・人の名前はすべて架空。単位は間（910）で書き、p() で mm にする。
 """
-from house_kit import (BACK_DOOR, CLOSET, DOOR, ENTRANCE, FOLD, M, OPEN, SLIDE, SLIDE1, WC_DOOR, area_m2, call, device, fan,
-                       frame_calls, interior_materials, mado, op, p, pipe_materials, room, write)
+from house_kit import (BACK_DOOR, CEILING, CLOSET, DOOR, ENTRANCE, FOLD, M, OPEN, PASSAGE, SLIDE, SLIDE1, WC_DOOR, area_m2, call, device, fan,
+                       frame_calls, interior_materials, mado, op, other_laws, p, pipe_materials, room, wc_marks, write)
 
 F = "架空（例題K）"
 NX, NY = 10, 11
@@ -59,9 +59,10 @@ ROOMS2 = [
         op("主寝室 入口", to="ホール", at=2.5, fit=DOOR)]),
     room("ホール", HALL2, "廊下・階段", at=(3, 6), openings=[
         op("ホール 南", "south", at=4.5, sill=1100, fit=mado("mado-06009")), op("ホール 西", "west", at=4.5, sill=1100, fit=mado("mado-07409"))]),
-    dict(room("吹抜け", (5, 4, 8, 8), "吹抜け", openings=[
+    room("吹抜け", (5, 4, 8, 8), "吹抜け", openings=[
         op("吹抜け 南", "south", at=6, sill=900, fit=mado("mado-16511")),
-        op("吹抜け 腰壁の上", to="ホール", at=6, sill=1100, size=(3400, 1200), fit=OPEN)]), room=False),
+        op("吹抜け 腰壁の上1", to="ホール", at=5, sill=1100, size=(1650, 1200), fit=OPEN),
+        op("吹抜け 腰壁の上2", to="ホール", at=7, sill=1100, size=(1650, 1200), fit=OPEN)]),
     room("納戸", (0, 9, 2, 10), "収納", "closet", openings=[op("納戸 入口", to="ホール", at=9.5, fit=DOOR)]),
     room("トイレ", (0, 10, 2, 11), "便所", "wet", vent="equipment", openings=[
         op("トイレ 西", "west", at=10.5, sill=1300, fit=mado("mado-06007")), op("トイレ 入口", to="ホール", at=10.5, fit=WC_DOOR)]),
@@ -70,10 +71,6 @@ ROOMS2 = [
         op("子供室 北", "north", at=6, sill=900, fit=mado("mado-16511")), op("子供室 東", "east", at=9.5, sill=1100, fit=mado("mado-07409")),
         op("子供室 入口", to="ホール", at=4.5, fit=DOOR)]),
 ]
-for r in ROOMS2:
-    if r.get("room") is False:
-        for k in ("use", "finish", "daylight"):
-            r.pop(k, None)
 R1 = {r["name"]: f"$l1.rooms.{i}.id" for i, r in enumerate(ROOMS1)}
 # 外周 1 周の壁（layout_storey の答えの順：左下から時計回り）。1 階は X=8 間で北と南の壁を 2 枚に分ける（下屋の屋根に合わせる所）。
 # 1 階：西・北（2 階の下）・北（下屋）・東・南（下屋）・南（LDK、2 階の下）・和室の東・和室の南
@@ -90,11 +87,11 @@ SILLS = [line(a, b) for a, b in (
     ((0, 4), (4, 4)), ((1, 0), (1, 6)), ((0, 2), (1, 2)), ((0, 6), (2, 6)), ((4, 4), (4, 11)), ((2, 6), (2, 11)), ((0, 9), (8, 9)),
     ((4, 8), (8, 8)), ((8, 8), (8, 11)), ((6, 8), (6, 11)))]
 COLUMNS = ([{"at": [i, j], "storey": 1} for i, j in (
-    (1, 1), (1, 2), (1, 4), (1, 5), (1, 6), (2, 4), (3, 4), (2, 6), (2, 7), (2, 8), (2, 9), (2, 10), (4, 5), (4, 6), (4, 7), (4, 8), (4, 9),
+    (1, 2), (1, 4), (1, 5), (1, 6), (2, 4), (3, 4), (2, 6), (2, 7), (2, 8), (2, 9), (2, 10), (4, 5), (4, 6), (4, 7), (4, 8), (4, 9),
     (4, 10), (5, 8), (6, 8), (7, 8), (8, 8), (8, 9), (8, 10), (5, 9), (6, 9), (7, 9), (6, 10), (1, 9), (3, 9))] +
     [{"at": [i, j], "storey": 2} for i, j in (
-        (1, 1), (1, 2), (1, 3), (1, 4), (2, 4), (3, 4), (5, 8), (6, 8), (7, 8), (4, 8), (3, 8), (2, 9), (2, 10), (3, 9), (3, 10), (4, 9), (4, 10),
-        (1, 9), (5, 5), (5, 6), (5, 7))])
+        (1, 1), (1, 2), (1, 3), (1, 4), (2, 4), (3, 4), (5, 8), (6, 8), (7, 8), (4, 8), (3, 8), (2, 9), (2, 10), (3, 9), (3, 10),
+        (1, 9), (5, 6))])
 FRAME = {
     "x_bays": NX, "y_bays": NY, "module": M, "storeys": 2, "roof": "gable", "ridge_axis": "x", "roof_pitch": 4,
     "first_floor": {"outline": [list(q) for q in G1]}, "second_floor": {"outline": [list(q) for q in G2]},
@@ -103,6 +100,10 @@ FRAME = {
     "sections": {"sill": "TIMBER-120x120", "floor_sheathing": "PLYWOOD-24", "column": "TIMBER-120x120", "through_column": "TIMBER-120x120",
                  "floor_beam": "TIMBER-120x300", "rim_beam": "TIMBER-120x300", "eave_beam": "TIMBER-120x240", "roof_beam": "TIMBER-120x240"},
     "through_columns": "corners", "interior_sills": SILLS, "columns": COLUMNS,
+    # LDK の上の 2 階の東の壁（X9 通り、Y5〜Y9）は、柱を LDK に立てず胴差で受ける
+    # バルコニーの跳ね出し梁のうち、和室の窓の上に来る 1 本は、せいを上げる（たわみ）
+    "member_sections": {"floor/2/beam/2": "TIMBER-120x360"},
+    "no_first_storey_columns": [[8, 5], [8, 6], [8, 7]],
     "floor_openings": [{"storey": 2, "x": [0, 2], "y": [6, 9]}, {"storey": 2, "x": [5, 8], "y": [4, 8]}],
 }
 
@@ -121,9 +122,9 @@ BEARING2 = [
     (X, (0, 0), (1, 0)), (X, (4, 0), (3, 0)), (X, (7, 4), (8, 4)),
     (S, (0, 11), (1, 11)), (S, (4, 11), (5, 11)), (S, (8, 11), (7, 11)), (S, (5, 8), (6, 8)), (S, (8, 8), (7, 8)),
     (S, (0, 0), (0, 1)), (S, (0, 3), (0, 4)), (S, (0, 7), (0, 6)), (S, (0, 9), (0, 10)),
-    (S, (4, 0), (4, 1)), (S, (4, 4), (4, 3)), (S, (8, 4), (8, 5)), (S, (8, 8), (8, 7)), (S, (8, 11), (8, 10)),
+    (S, (4, 0), (4, 1)), (S, (4, 4), (4, 3)), (X, (8, 8), (8, 9)), (X, (8, 11), (8, 10)),
 ]
-WIND1, WIND2 = (45.0, 50.0), (20.0, 25.0)
+WIND1, WIND2 = (56.49, 45.27), (23.43, 19.65)
 
 
 def bearing_calls():
@@ -199,7 +200,8 @@ def build(path):
         call("create_stair", {"path": [[1300, p(6)], [1300, 7735], [520, 7735], [520, p(6)]], "base": FL1, "top": FL2, "width": 780,
                               "risers": 16, "turns": "landing", "handrail": "both"}, save="stair"),
         # 3. 屋根
-        call("create_roof", {"outline": OUT2, "kind": "gable", "height": PLATE, "pitch": 4, "eave": 600, "gable_eave": 450}, save="roof2"),
+        call("create_roof", {"outline": OUT2, "kind": "gable", "height": PLATE, "pitch": 4, "eave": 600, "gable_eave": 450,
+                             "gable_sides": [0, 3]}, save="roof2"),
         call("create_roof", {"outline": LEAN, "kind": "shed", "height": FL2, "pitch": 1.5, "eave": 600, "gable_eave": 450, "fall": [1, 0],
                              "wall_sides": [3]}, save="roof1"),
         call("set_roof_type", {"ids": ["$roof2.id", "$roof1.id"], "type": "metal_standing_seam"}),
@@ -210,13 +212,15 @@ def build(path):
         call("create_balcony", {"host": S2W, "at": [p(2.5), -455], "width": 2730, "depth": 910, "top": FL2 - 100, "rail": "bars",
                                 "rail_height": 1100, "waterproof": "FRP防水", "drain": "排水口 1 か所・オーバーフロー管（架空）"}, save="balcony"),
         *frame_calls(more, {"replace": "$frame.frame"}),
+        *wc_marks("l1", ROOMS1), *wc_marks("l2", ROOMS2, 2),
+        call("pin_to_grid", {}),
         # 5. 敷地
         call("create_polygon", {"points": SITE, "name": "敷地"}, save="site"),
         call("set_site_boundary", {"outline": "$site.id", "source": "架空の地積測量図（例題K）"}),
         call("set_site_north", {"angle": 0, "source": "架空の地積測量図（例題K）", "checked_on": "2026-12-24"}),
         call("set_site_road", {"start": SITE[2], "end": SITE[3], "kind": "法42条1項1号道路（市道、架空）", "width_m": 6.0,
                                "frontage_m": (X1 - X0) / 1000, "source": "架空の道路台帳（例題K）"}),
-        call("set_site_height_conditions", {"zone": "low_1", "district": "", "source": "架空の都市計画図（例題K）"}),
+        call("set_site_height_conditions", {"zone": "low_1", "district": "none", "source": "架空の都市計画図（例題K）"}),
         call("set_site_zone", {"zone": "residential", "source": "架空の都市計画図（例題K）"}),
         call("set_district_plan", {"status": "outside", "source": {"title": "架空の地番のため照合していない（例題の前提）"}}),
         call("set_building_agreement", {"status": "outside", "source": {"title": "架空の地番のため照合していない（例題の前提）"}}),
@@ -230,7 +234,7 @@ def build(path):
                                                            {"start": SITE[3], "end": SITE[0]}],
                                             "parallel_road_confirmed": True, "source": F}),
         call("set_height_study", {"ground_z": 0, "road": {"edge_z": ROAD_Z + 6000 * 1.25, "slope": 1.25, "width_m": 6, "distance_m": 20,
-                                                          "setback_m": 2.0},
+                                                          "setback_m": 1.99},
                                   "north_rise_m": 5, "district": False, "single_north_road": True,
                                   "boundaries": [[SITE[0], SITE[1]], [SITE[1], SITE[2]], [SITE[3], SITE[0]]]}),
         call("set_exterior_works", {"works": [
@@ -258,9 +262,12 @@ def build(path):
             "wall_setback": "1.0", "scenic_district": "指定なし", "supply_water": "給水本管より",
             "supply_hot_water": "電気ヒートポンプ給湯機（エコキュート）より", "supply_drainage": "汚水雑排水〜下水道本管",
             "supply_gas": "なし（オール電化）"}}),
+        call("set_site_region", {"former": {"wind_v0": "浦和市"}, "accept": ["seismic_z", "energy_zone"]}),
+        call("set_site_ordinance", {"area": {"id": "urawa_iwatsuki"}}),
         call("set_equipment", {"items": [
             {"kind": "ventilation", "name": "壁付け第3種換気（架空）", "model": "架空の品番（例題）", "value": "比消費電力 0.3 W/(m3/h)", "count": 2,
              "location": "洗面脱衣室・2階トイレ 壁付け", "control": "24時間連続運転", "source": F},
+            {"kind": "ventilation", "name": "局所換気扇（架空）", "count": 2, "location": "浴室・1階トイレ 壁付け", "control": "壁スイッチ", "source": F},
             {"kind": "hot_water", "name": "電気ヒートポンプ給湯機（エコキュート）", "value": "JIS 効率 3.8", "count": 1, "location": "屋外 東側",
              "control": "リモコン（湯温・時間）", "source": F},
             {"kind": "heating_cooling", "name": "ルームエアコン", "value": "エネルギー消費効率の区分（い）", "count": 4,
@@ -270,6 +277,7 @@ def build(path):
         call("set_structural_materials", {"items": [
             {"role": "default", "material": "すぎ", "grade": "無等級", "source": F},
             {"role": "sill", "material": "ひのき", "grade": "無等級", "source": F},
+            *[{"role": q, "material": "すぎ", "grade": "JAS 機械等級区分 E70", "source": F} for q in ("rim_beam", "floor_beam", "eave_beam", "roof_beam")],
             {"role": "floor_sheathing", "material": "構造用合板", "grade": "特類 2級", "source": F}]}),
         interior_materials(F),
         call("set_foundation_ground", {"survey_method": "スクリューウエイト貫入試験", "survey_date": "2026-11-20", "soil": "関東ローム（架空）",
@@ -293,19 +301,22 @@ def build(path):
         call("set_load_inputs", {"parts": {
             "wall_out:exterior_siding": {"n_m2": 200, "source": F}, "wall_in:exterior_siding": {"n_m2": 150, "source": F},
             "wall_out:interior_board": {"n_m2": 100, "source": F}, "wall_in:interior_board": {"n_m2": 100, "source": F},
-            "ceiling": {"n_m2": 100, "source": F}, "floor": {"row": "floor_board"}}}),
+            "ceiling": {"n_m2": 100, "source": F}, "floor": {"row": "floor_board"},
+            "floor_upper": {"row": "floor_board"}}}),
         call("set_wall_calculation", {"inputs": {
             "height_m": 7.6, "co_designated": False, "wind_coefficient_cm_m2": 50, "input_basis": "見付面積は見付面積算定図の区画の和（" + F + "）",
             "floors": [{"id": "1", "name": "1階", "area_m2": area_m2(OUT1), "wind_x_m2": WIND1[0], "wind_y_m2": WIND1[1], "walls_complete": True,
-                        "plan": {"x": [0, W], "y": [0, D]}, "side_areas_m2": "$frame2.first_floor.side_areas_m2"},
+                        "plan": {"x": [0, W], "y": [0, D]}, "side_areas_m2": "$frame2.first_floor.side_areas_m2",
+                        "wd_n_m2": 3850, "wd_source": "壁量計算表の重さ 231.2 kN に積載の差（令85条（ろ）1,300 − （は）600 N/m²）× 2階 59.62 m² を足し、71.21 m² で割った（" + F + "）"},
                        {"id": "2", "name": "2階", "area_m2": area_m2(OUT2), "wind_x_m2": WIND2[0], "wind_y_m2": WIND2[1], "walls_complete": True,
-                        "plan": {"x": [0, p(8)], "y": [0, D]}, "side_areas_m2": SIDE2}], "walls": []}}),
+                        "plan": {"x": [0, p(8)], "y": [0, D]}, "side_areas_m2": SIDE2,
+                        "wd_n_m2": 1280, "wd_source": "壁量計算表の重さ 75.6 kN ÷ 床面積 59.62 m²（" + F + "）"}], "walls": []}}),
         *bearing_calls(),
-        call("set_beam_timber", {"roles": {"default": {"row": "ungraded/sugi"}}}),
+        call("set_beam_timber", {"roles": {"default": {"row": "machine/sugi/E70"}}}),
         # 8. 土間・基礎・ポーチ
+        *foundation_calls(),
         call("make_earth_floor", {"room": R1["玄関・ホール"], "outline": [[p(2), p(9)], [p(4), p(9)], [p(4), D], [p(2), D]],
                                   "floor_offset": -180, "thickness": 150}, save="doma"),
-        *foundation_calls(),
         call("set_floor_post_products", {"products": [{"name": "鋼製束（架空）", "adjust_min_mm": 200, "adjust_max_mm": 700,
                                                        "load_kn": 9.0, "source": F}], "use": "鋼製束（架空）"}),
         call("make_porch", {"at": [p(3), D], "width": 1820, "depth": 1200, "canopy": {"depth": 900, "extra": 450},
@@ -314,13 +325,17 @@ def build(path):
         # 9. 断熱・省エネ：外壁・床は充填、下屋と 2 階は天井。
         call("set_energy_route", {"route": "spec", "region": 6, "source": F}),
         call("create_slab", {"outline": OUT1, "top": FL1, "thickness": 24}, save="slab"),
-        call("make_ceilings", {}, save="ceil"),
+        call("make_ceilings", {"rooms": list(R1.values())}, save="ceil1"),
+        call("make_ceilings", {"rooms": [f"$l2.rooms.{i}.id" for i in range(len(ROOMS2))]}, save="ceil"),
         call("set_insulation", {"ids": ["$slab.id"], "material": "押出法ポリスチレンフォーム 3種bA", "thickness_mm": 65, "conductivity": 0.028,
                                 "placement": "fill", "source": F}),
         call("set_envelope_inputs", {"items": [{"id": "$slab.id", "method": "rigid"}]}),
         call("set_insulation", {"ids": EXT1 + EXT2, "material": "高性能グラスウール 16K", "thickness_mm": 105, "conductivity": 0.038,
                                 "placement": "fill", "source": F}),
-        call("query_objects", {"kind": "ceiling"}, save="qc"),
+        call("set_insulation", {"ids": "$ceil.ids", **CEILING, "source": F}),
+        call("set_insulation", {"ids": ["$roof1.id"], "material": "フェノールフォーム保温板 1種2号", "thickness_mm": 90, "conductivity": 0.020,
+                                "placement": "outside", "source": F}),
+        other_laws(F),
         # 10. 断面 2 面
         call("set_section", {"origin": [0, p(5.5), 0], "normal": [0, -1, 0], "name": "A-A", "drawing": True}),
         call("set_section", {"origin": [p(3) + 200, 0, 0], "normal": [1, 0, 0], "name": "B-B", "drawing": True}),
@@ -330,7 +345,9 @@ def build(path):
 
 # 2 階の側端部分（各方向の両端 1/4）の床面積：L 字なので箱の面積では出ない。X の端は西・東の 2 間、Y の端は南・北の 2.75 間。
 SIDE2 = {"X": [p(4) * p(2.75) / 1e6, p(8) * p(2.75) / 1e6], "Y": [p(2) * p(11) / 1e6, p(2) * p(7) / 1e6]}
-MAT = {"type": "mat", "frame": "$frame.frame", "stem_width": 150, "stem_height": 550, "slab_thickness": 150}
+MAT = {"type": "mat", "frame": "$frame.frame", "stem_width": 150, "stem_height": 550, "slab_thickness": 150,
+       # 人通口：自動だと耐力壁の柱のそばのボルトに当たる 2 区画は、置く所を決める
+       "passages": [{"at": q, **PASSAGE} for q in ([p(6), 9460], [p(1), 4910])]}
 REBAR = {"rebar": {"top": {"bar": "D13", "count": 1}, "bottom": {"bar": "D13", "count": 1},
                    "vertical": {"bar": "D10", "pitch": 200, "hook": True}, "web": {"bar": "D10", "count": 1},
                    "slab": {"bar": "D13", "pitch": 200, "both_ways": True, "layers": 1}, "grade": "SD295", "concrete_fc": 24, "slump": 18,
