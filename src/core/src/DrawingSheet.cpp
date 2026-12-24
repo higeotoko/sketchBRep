@@ -1765,6 +1765,15 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
       sampleLine.dash = rowDash[k];  // lane hlast
       for (const Named& n : named)
         if (n.words == rows[k].second) sampleLine.rgb = n.rgb, sampleLine.width = n.width;
+      // Lane workfix1: a line drawn with a head at its low end (the roofs' fall, a sloped ceiling's): so in its sample.
+      if (rows[k].second.find("矢印の先が低い") != std::string::npos) {
+        sampleLine.points = {P(x + 1, y), P(x + sample - 1, y)};
+        for (const double side : {1.0, -1.0}) {
+          Item head = sampleLine;
+          head.points = {P(x + sample - 1, y), P(x + sample - 1 - 2.2 * std::cos(0.4), y + side * 2.2 * std::sin(0.4))};
+          items.push_back(std::move(head));
+        }
+      }
       items.push_back(std::move(sampleLine));
       items.push_back(text(Pen::Text, P(x + sample + 2, y), rows[k].second, 2.5, 0, 1));
     }
