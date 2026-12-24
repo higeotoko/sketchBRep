@@ -66,6 +66,7 @@ void ExteriorGui::theDialogPutsTheWorksIn() {
     buttons->button(QDialogButtonBox::Ok)->click();  // the height is empty: told, nothing kept
     refused = message->text();
     heights->item(0, 2)->setText(QStringLiteral("150"));
+    if (const QString shot = qEnvironmentVariable("SBR_EXTERIOR_SHOT"); !shot.isEmpty()) dialog->grab().save(shot);  // to look at
     buttons->button(QDialogButtonBox::Ok)->click();
     if (dialog->isVisible()) dialog->reject();
   });

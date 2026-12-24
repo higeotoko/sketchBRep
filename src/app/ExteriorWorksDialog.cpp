@@ -113,6 +113,7 @@ void MainWindow::showExteriorWorksDialog() {
   auto* list = new QTableWidget(0, 5);
   list->setObjectName(QStringLiteral("exteriorList"));
   list->setHorizontalHeaderLabels({tr("符号"), tr("種類"), tr("状態"), tr("大きさ"), tr("仕上げ")});
+  list->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
   list->horizontalHeader()->setStretchLastSection(true);
   list->verticalHeader()->setVisible(false);
   list->setSelectionBehavior(QAbstractItemView::SelectRows);
