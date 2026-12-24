@@ -5097,19 +5097,42 @@ static Result<Sheet> layoutSheetWithTablesNow(const View& view, const std::vecto
   constexpr double gap = 10.0;  // paper mm between the drawing and the tables, and between tables
   std::vector<TableSize> sizes;
   double colW = 0, colH = 0;
-  for (const Table& t : tables) {
-    sizes.push_back(tableSize(t));
-    colW = std::max(colW, sizes.back().w);
-    colH += sizes.back().h + (sizes.size() > 1 ? gap : 0.0);
-  }
-  const double rightW = dW + gap + colW, rightH = std::max(dH, colH);
-  const double belowW = std::max(dW, colW), belowH = dH + gap + colH;
+  const auto measure = [&] {
+    sizes.clear();
+    colW = colH = 0;
+    for (const Table& t : tables) {
+      sizes.push_back(tableSize(t));
+      colW = std::max(colW, sizes.back().w);
+      colH += sizes.back().h + (sizes.size() > 1 ? gap : 0.0);
+    }
+  };
+  measure();
   auto area = [&](const Paper& p, double& x0, double& y0, double& x1, double& y1) {
     x0 = spec.frame ? kLeftMargin : kMargin;
     x1 = p.w - kMargin;
     y0 = spec.frame ? kMargin + kTitleH + 4 : kMargin;
     y1 = p.h - kMargin;
   };
+  // Lane refcompare2: a 求積図's formulas are read beside its drawing: where its notes, wrapped at 250 mm, are what does not fit
+  // on the paper chosen, they are wrapped to the room left beside the drawing.
+  if (spec.paper != "auto" && !additionalTables.empty() && additionalTables.front().title == "求積表")
+    for (const Paper& p : kPapers) {
+      if (spec.paper != p.name) continue;
+      double x0, y0, x1, y1;
+      area(p, x0, y0, x1, y1);
+      const double room = x1 - x0 - 2 * kPad - dW - gap;
+      if (colW <= room || room < 100.0) continue;
+      std::vector<Table> narrow;
+      for (const Table& t : additionalTables) narrow.push_back(withWrappedNotes(t, std::min(250.0, room), room));
+      std::swap(tables, narrow);
+      measure();
+      if (colW > room || colH > y1 - y0 - 2 * kPad) {  // not the notes alone: as before
+        std::swap(tables, narrow);
+        measure();
+      }
+    }
+  const double rightW = dW + gap + colW, rightH = std::max(dH, colH);
+  const double belowW = std::max(dW, colW), belowH = dH + gap + colH;
   Sheet sheet;
   sheet.scale = s;
   sheet.notToScale = view.notToScale;  // lane sheets3 (N-8)

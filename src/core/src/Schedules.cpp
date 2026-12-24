@@ -11478,10 +11478,17 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
           named->siteGroundTable.reset();
           planned[pi].groundTableApart = true;
         }
-        for (const draw::Table& t : p.beside) apart(t);
-        planned[pi].beside.clear();
+        // Lane refcompare2: the 敷地面積求積図's formulas stay beside its drawing when they fit without the boundary's table.
+        std::vector<draw::Table> stay;
+        if (p.beside.size() > 1 && p.beside.back().title == detail::kBoundaryTable) {
+          stay.assign(p.beside.begin(), p.beside.end() - 1);
+          const auto fits = draw::layoutSheetWithTables(*named, stay, sheetSpec);
+          if (!fits || fits->overflows) stay.clear();
+        }
+        for (std::size_t t = stay.size(); t < p.beside.size(); ++t) apart(p.beside[t]);
+        planned[pi].beside = stay;
         planned.insert(planned.begin() + static_cast<std::ptrdiff_t>(pi) + 1, moved.begin(), moved.end());
-        laid = draw::layoutSheetWithTables(*named, {}, sheetSpec);
+        laid = draw::layoutSheetWithTables(*named, stay, sheetSpec);
       }
       // Lane draftfix (製図レビュー A-1): an elevation that runs off its paper with its road slant keeps its scale (the four
       // elevations read side by side at one scale): the slant goes to a sheet of its own right after it, the same

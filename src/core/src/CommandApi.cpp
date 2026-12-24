@@ -114,6 +114,7 @@
 #include "sbr/doc/ConstructionSet.h"  // lane ceiling1
 #include "sbr/doc/SubmissionSet.h"  // lane submitset
 #include "sbr/doc/SitePassage.h"  // lane refcompare1
+#include "sbr/doc/SiteMarkers.h"  // lane refcompare2
 #include "sbr/doc/SmokeWindowless.h"  // lane smoke2
 #include "sbr/doc/WindLoad.h"  // lane wind1
 #include "CommandHelp.h"  // lane mcpwalk1
@@ -1922,6 +1923,7 @@ json siteInfoJson(const doc::Document& document) {
   out["fences"] = json::parse(settings.siteFences, nullptr, false);
   // set_exterior_works (as kept): lane exterior1
   out["exterior"] = json::parse(settings.exteriorWorks, nullptr, false);
+  out["markers"] = json::parse(doc::siteMarkersJson(document));  // lane refcompare2
   out["passage"] = json::parse(settings.sitePassage, nullptr, false);  // set_site_passage (as kept): lane refcompare1
   // set_fire_spread_conditions
   out["fire_spread_conditions"] = fireSpreadConditionsJson(document);
@@ -5158,7 +5160,7 @@ const std::vector<CommandDef>& commands() {
        "'zone' (set_site_zone: zone, source), 'height_conditions' (set_site_height_conditions), 'energy_route' "
        "(set_energy_route: route, region, source), 'ground' (set_site_ground: outline, datum, source, samples, building, "
        "datum_z, zones as set_ground_zones), 'drainage' (set_site_drainage, as given), 'fences' (set_site_fences, as "
-       "given; the comparison in permit_checks stage 1), 'exterior' (set_exterior_works, as given), 'passage' (set_site_passage, as given), 'fire_spread_conditions' "
+       "given; the comparison in permit_checks stage 1), 'exterior' (set_exterior_works, as given), 'passage' (set_site_passage, as given), 'markers' (the boundary's points and sides with their 境界標, as set_site_markers answers), 'fire_spread_conditions' "
        "(set_fire_spread_conditions, as fire_spread_conditions) and 'vicinity_map' (set_vicinity_map). null: not given.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return siteInfoJson(m.document()); }},
@@ -6760,6 +6762,18 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json& a) {
          if (const auto done = m.setExteriorWorks(a.dump()); !done) throw ApiError(done.message());
          return json::parse(m.document().settings().exteriorWorks);
+       }},
+      {"set_site_markers",  // lane refcompare2
+       "The markers (境界標・杭) at the points of the registered site boundary, for the 敷地面積求積図's table of the boundary (all "
+       "replaced; {} takes them away): 'points' [{point 1 = K1, 2 = K2 ... in the outline's order (or at [x, y] mm), marker concrete "
+       "コンクリート杭 / stone 石杭 / plastic プラスチック杭 / metal 金属標 / nail 金属鋲 / carved 刻印 / none 境界標なし / other (say what "
+       "in note), note}] and 'source' (the survey it was read from). Give only what the survey or the person says: a point left out "
+       "stays 未入力. One undo step. Answers (and site_info 'markers' reads back) the points with their markers, and each side's name "
+       "(隣地境界線 / 道路境界線), length and what is beyond it.",
+       SCHEMA({"type": "object", "properties": {"points": {"type": "array", "items": {"type": "object"}}, "source": {"type": "string"}}}),
+       [](doc::Modeler& m, const json& a) {
+         if (const auto done = m.setSiteMarkers(a.dump()); !done) throw ApiError(done.message());
+         return json::parse(doc::siteMarkersJson(m.document()));
        }},
       {"site_passage",  // lane refcompare1
        "Read only (docs/lanes/refcompare1.md): 敷地内の通路 (施行令 第128条): 'given' as set_site_passage keeps it, 'review' {applies "
@@ -9798,9 +9812,10 @@ const std::vector<CommandDef>& commands() {
        "'allowed' (each row with its reason and how many pairs it took). Each clash: a, b (ids, names, kinds), "
        "volume_mm3, center, bounds {min, max} of the overlap (sorted by volume). Overlaps below min_volume (mm3, "
        "default 1000) are touches. Hidden objects only with include_hidden. A pair whose Boolean fails is in "
-       "not_evaluated. Shape only: not a structural approval.",
+       "not_evaluated. Working the overlaps out takes time_limit_s at most (default 60); pairs not reached are counted in "
+       "time_limit.pairs_not_checked: not evaluated, not clear. Shape only: not a structural approval.",
        SCHEMA({"type": "object", "properties": {"ids": {}, "against": {"enum": ["selection", "model"]},
-               "include_hidden": {"type": "boolean"}, "min_volume": {"type": "number"}, "limit": {"type": "integer"}}}),
+               "include_hidden": {"type": "boolean"}, "min_volume": {"type": "number"}, "limit": {"type": "integer"}, "time_limit_s": {"type": "number"}}}),
        [](doc::Modeler& m, const json& a) {
          try {
            return interference::checkInterference(m.document(), interference::optionsFromJson(a));
@@ -11238,7 +11253,7 @@ const std::map<std::string, std::string>& readBacks() {
       // site
       {"set_site_boundary", "site_info"}, {"set_site_road", "site_info"}, {"set_site_north", "site_info"},
       {"set_site_zone", "site_info"}, {"set_site_ground", "site_info"}, {"set_ground_zones", "site_info"},
-      {"set_site_drainage", "site_info"}, {"set_site_fences", "site_info"}, {"set_exterior_works", "site_info"}, {"set_site_passage", "site_passage"}, {"set_energy_route", "site_info"}, {"set_vicinity_map", "site_info"},
+      {"set_site_drainage", "site_info"}, {"set_site_fences", "site_info"}, {"set_exterior_works", "site_info"}, {"set_site_passage", "site_passage"}, {"set_site_markers", "site_info"}, {"set_energy_route", "site_info"}, {"set_vicinity_map", "site_info"},
       {"set_fire_spread_conditions", "fire_spread_conditions"}, {"set_site_height_conditions", "site_height_conditions"},
       {"set_height_study", "height_study"}, {"set_sun", "get_sun"}, {"set_levels", "get_levels"},
       {"set_shadow_conditions", "shadow_regulation"},  // docs/lanes/height2.md

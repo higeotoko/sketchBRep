@@ -22,6 +22,7 @@
 #include "sbr/doc/PermitApplication.h"  // lane auditfix2
 #include "sbr/doc/SiteDrainage.h"  // lane rule13b
 #include "sbr/doc/VentilationUnits.h"  // lane auditfix2
+#include "sbr/doc/VentilationBasis.h"  // lane refcompare2
 #include "sbr/doc/Zoning.h"  // lane bugfix2
 #include "sbr/doc/Mep.h"  // lane tablefix 8
 #include "sbr/draw/Drawing.h"
@@ -1264,6 +1265,22 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
                 "）。機器の有効換気量を必要量以上の物にして、室のプロパティの「機械換気の量」に入れます。",
             u.name.empty() ? u.roomNames.front() : u.name, kVentilation);
       }
+    // Lane refcompare2: how the 天井裏等 are kept from the rooms, not given or doubtful: one finding for the set.
+    {
+      std::string missing, doubtful;
+      for (const AtticMeasure& m : atticMeasures(document)) {
+        if (m.state == "入力済み") continue;
+        std::string& to = m.state == "未入力" ? missing : doubtful;
+        if (("、" + to + "、").find("、" + m.label() + "、") == std::string::npos) to += (to.empty() ? "" : "、") + m.label();
+      }
+      if (!missing.empty() || !doubtful.empty())
+        add(air.empty() ? DrawingSetFinding::kWholeSet : air.front(), "attic_hcho_missing",
+            "天井裏等のホルムアルデヒドの措置が決まっていません：" + (missing.empty() ? std::string() : missing + " は未入力") +
+                (missing.empty() || doubtful.empty() ? "" : "、") +
+                (doubtful.empty() ? std::string() : doubtful + " は第三種換気で「居室の空気圧を天井裏等以上」の入力（負圧になりやすい）") +
+                "。室のプロパティの「天井裏等との空気圧」（AI は set_room_ventilation の air_pressure）で、本文・イ・ロのどれかを入れます。",
+            "天井裏等", "平成15年国土交通省告示第274号 第一第三号");
+    }
   }
 
   // ---- 7. the heights of one level, the same on every sheet (模擬審査 S-3) ----

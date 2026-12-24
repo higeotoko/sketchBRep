@@ -81,5 +81,5 @@
 - 計算テスト済み：`sbr_core_tests` 全件。2,396 件成功、失敗 0（ほかは計測用などのスキップ）。
 - GUI 自動確認済み：`gui_uxreview2`（14 件）と、関係する 17 の組（uxreview1・seismic1・wind1・member1・ground2・exterior・roofparts・interior1・guidefix1・persona1b・region2・region2b・district・septic・handfix・loads・beamcheck）。Linux の Xvfb、Qt 6.4.2。`gui_phase1` は 1 件を除いて成功。その 1 件（`permitWorkflowTracksSiteInputsAndStaleGround`）は直す前の画面のコードでも落ちた。auditfix1 から「路面の高さが無い道路は入力不足」になったのに、テストの道路に高さが無かったため。テストに高さを入れて、通った。
 - 小さい画面は 1280×720 で確かめた。表示倍率 175% では見ていない。
-- CI（Linux）の結果はまだ見ていない。
+- CI：Linux は成功（コミット `96e9305c`）。Windows の CI は節目のタグで回す決まりで、今回は走っていない。
 - Windows 実機（人の操作）：まだ。

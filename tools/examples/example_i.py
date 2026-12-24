@@ -228,6 +228,22 @@ Y_S = -850
 Y_N = Y_S + LOT_D
 SW_, SE_, NE_, NW_ = [X_W, Y_S, 0], [X_E, Y_S, 0], [X_E, Y_N, 0], [X_W, Y_N, 0]
 SITE_PTS = [SW_, SE_, NE_, NW_]
+# 雨水の排出経路（規則第1条の3 表一（い）配置図、レーン exinput1）。竪樋は西の 2 か所（北西・南西の角、庄原 A-14）。桝・管・放流先は
+# 給排水の図（M-1〜M-3）を読んでいないので例題の作り。汚水ますと公共ますも同じ理由で入れない（工程 1 が「入力不足」と言う）。
+DRAINAGE = {
+    "points": [
+        {"kind": "downspout", "at": [-100, -100], "name": "1"},
+        {"kind": "downspout", "at": [-100, YN + 100], "name": "2"},
+        {"kind": "rain_basin", "at": [-1700, -400], "name": "雨水浸透桝1"},
+    ],
+    "routes": [
+        {"kind": "rain", "points": [[-100, -100], [-1700, -400]], "pipe": "VUφ100", "slope": "1/100"},
+        {"kind": "rain", "points": [[-100, YN + 100], [-1700, YN + 100], [-1700, -400]], "pipe": "VUφ100", "slope": "1/100"},
+    ],
+    "no_retaining_wall": True,
+    "rain_outlet": "敷地内浸透（雨水浸透桝 1 か所）（例題の作り）",
+    "source": S + " A-14（竪樋の位置）。桝・管・放流先は例題の作り",
+}
 
 # 杭（庄原 S-4 杭位置図 1/100、共有ノート pile-source.json）：黒丸 25 個の位置（目視 ±50）。表は「定尺 4m×27本」。
 PILES_AT = [[0, 0], [2730, 0], [5700, 0], [0, 1650], [2700, 1890], [5710, 1890], [0, 3185], [1820, 3185],
@@ -262,7 +278,7 @@ def wall(points, kind="interior_board", save=None):
     return call("create_wall", {"points": points, "type": kind, "base": FL1, "height": PLATE - FL1}, save=save)
 
 
-def build(path: str) -> list[dict]:
+def build(path: str, vicinity: tuple[float, float] | None = None) -> list[dict]:
     c: list[dict] = [
         call("ui_windows", stop=False),
         call("ui_click", {"window": "作業の復旧", "widget": "#4"}, stop=False),   # 作業の復旧は「あとで」（破棄しない）
@@ -351,8 +367,11 @@ def build(path: str) -> list[dict]:
         call("set_site_boundary", {"outline": "$site.id",
                                    "source": "庄原 A タイプ A-13 敷地丈量図（⑦ 104.97 m²、形は例題の作り）"}),
         # 方位：A-12・A-13 の方位記号は図の上が北。区画の列は東へ少し上がる（A-13 の目視で約 5°）。真北の数値は原図に無い（目視の値）。
+        # 付近見取図の位置は原図に数値が無い。人が渡した時だけ入れる（--vicinity、住所からは調べない。レーン exinput1）。
+        *([call("set_vicinity_map", {"lat": vicinity[0], "lon": vicinity[1], "zoom": 16, "layer": "pale"})] if vicinity else []),
         call("set_site_north", {"angle": 5, "source": S + " A-12・A-13 の方位記号と区画の傾き（目視。数値は原図に無い）",
                                 "checked_on": "2026-12-09"}),
+        call("set_site_drainage", DRAINAGE),
         call("set_site_road", {"start": SW_, "end": SE_, "kind": "道路（法42条の種別は原図に無い）", "width_m": 5.0,
                                "frontage_m": LOT_W / 1000, "source": S + " A-12 配置図・敷地断面図（前面道路 5,000）"}),
         call("set_site_road", {"start": NW_, "end": NE_, "kind": "道路（法42条の種別は原図に無い）", "width_m": 5.0,
@@ -400,6 +419,7 @@ def build(path: str) -> list[dict]:
             # 1 棟に DK・玄関が 1 つずつ（A-14）なので一戸建ての住宅。原図の用途の字は「公営住宅」。
             "main_use": "一戸建ての住宅", "use_code": "08010",
             "work_kind": "rebuild",    # 工事名「改築工事」（表紙）
+            "work_extent": "whole",    # 建物の全部の建て替え（レーン exinput1、審査 A-9）
             "structure": "木造", "form_building_above": "1", "form_building_below": "0", "form_building_other": "0",
             # 新3号（木造平屋 200 m² 以下）、建築士の設計（表題欄 一級建築士事務所）：smallfix7・pile1 の項目
             "building_class": "3", "architect_designed": "yes",
@@ -416,7 +436,7 @@ def build(path: str) -> list[dict]:
             "ext_porch": "150角磁器質タイル張り"}}),
         call("set_equipment", {"items": [
             {"kind": "ventilation", "name": "排気壁換気扇（トイレ）＋24H 自然給気ユニット（各洋室）", "model": "V-12PD8／FY-GKF3A",
-             "value": "40 m³/h", "source": S + " A-19 平面詳細図"},
+             "value": "42 m³/h", "source": S + " A-19 平面詳細図（原図は 40 m³/h。必要換気量 41.72 に足りないので 42 は例題の作り）"},
             {"kind": "hot_water", "name": "ガス給湯器（LPG）", "source": S + " A-19（効率の値は原図に無い）"}]}),
         # 構造の材料（庄原 S-5・S-7・A-17）。土台は S-5「桧」と A-17「杉」が食い違う：構造図（S-5）を採った。等級は特記の印で読めない。
         call("set_structural_materials", {"items": [
@@ -459,7 +479,7 @@ def build(path: str) -> list[dict]:
         dev("supply_vent", [W - 150, 760, FL1 + 1700], [-1, 0], "24H 自然給気ユニット FY-GKF3A"),   # 洋室6.5 東の壁（天井高の 2/3 以上）
         dev("supply_vent", [150, 760, FL1 + 1700], [1, 0], "24H 自然給気ユニット FY-GKF3A"),       # 洋室5.5 西の壁
         dev("supply_vent", [150, 4500, FL1 + 1000], [1, 0], "給気孔 ガラリ＋レジスター 150φ（実開口 120 cm²）"),   # DK（火気の給気）
-        dev("exhaust_fan", [W - 150, 5005, FL1 + 2100], [1, 0], "24h 100φ 40 m³/h V-12PD8"),   # トイレ 東
+        dev("exhaust_fan", [W - 150, 5005, FL1 + 2100], [1, 0], "24h 100φ 42 m³/h V-12PD8"),   # トイレ 東（原図 A-19 は 40。必要 41.72 なので 42＝作。レーン exinput1）
         dev("undercut", [2275, 3185, FL1 + 100], [0, 1]),     # 洋室5.5 → DK
         dev("undercut", [3210, 3640, FL1 + 100], [0, 1]),     # 洋室6.5 → 廊下
         dev("undercut", [XB, 5005, FL1 + 100], [1, 0]),       # 廊下 → トイレ
@@ -467,11 +487,12 @@ def build(path: str) -> list[dict]:
         dev("water_heater", [W + 500, 6400, 0]),              # ガス給湯器（東の外、A-19）
     ]
     c += [call("place_fixture", {"product": p, "position": list(pos)}, stop=False) for p, pos in FIXTURES]
-    # 10. 開口の採光・換気（庄原 A-25）。補正係数は原図の式と値。洋室5.5 の西の窓（AW2）は式が 2 つあり ⑦ がどちらか読めないので入れない。
+    # 10. 開口の採光・換気（庄原 A-25）。補正係数は原図の式と値。洋室5.5 の西の窓（AW2）は式が 2 つあり
+    # ⑦ がどちらか読めないので、モデルから求めた係数を入れる（レーン exinput1。ほかの窓だけでも 1/7 は足りている）。
     c.append(call("set_room_ventilation", {"id": "$rBATH.id", "fan_unit": "ユニットバス付属（AD2 上枠換気ダンパー 120 cm²）"},
                   stop=False))
     for key in ("rY55", "rY65", "rDK"):
-        c.append(call("set_room_ventilation", {"id": f"${key}.id", "fan_unit": "第3種換気（トイレの排気機 40 m³/h）", "fan_m3h": 40,
+        c.append(call("set_room_ventilation", {"id": f"${key}.id", "fan_unit": "第3種換気（トイレの排気機 42 m³/h）", "fan_m3h": 42,
                                                "method": "type3", "air_pressure": "f3star", "capacity": "obvious",
                                                "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（" + S + " A-19）"}, stop=False))
     # 換気に有効な面積（A-25：引違いの窓の 1/2）。AW1 1.65×2.0÷2＝1.65、AW2 1.65×1.1÷2＝0.90（原図の値）。
@@ -479,10 +500,12 @@ def build(path: str) -> list[dict]:
         c.append(call("set_opening_daylight", {"host": host, "openings": idx, "ventilation_m2": v}, stop=False))
     for host, idx, f, basis in ((SA, [1, 2], 3.0, "A-25：① 5.421/2.794×6−1.4＝10.24→3、③ 5.421/2.382×6−1.4＝12.25→3（上限 3）"),
                                 (EA, [1], 3.0, "A-25：④ 3.243/1.463×6−1.4＝11.90→3"),
+                                (WA, [1], 3.0, "A-25 の式は読めない。モデルの形から 2.990/1.355×6−1.4＝11.84→3（例題の作り）"),
                                 (WA, [2], 3.0, "A-25：⑤ 3.233/1.463×6−1.4＝11.85→3")):
         c.append(call("set_opening_daylight", {"host": host, "openings": idx, "factor": f, "basis": S + " " + basis}, stop=False))
     # 11. 壁量・基礎・省エネ
     floors = [{"id": "1", "name": "1階", "area_m2": 43.98, "walls_complete": True, "plan": {"x": [0, W], "y": [0, YN]},
+               "wd_n_m2": 1458, "wd_source": "壁量計算の Lw の行の Σwi 64.1 kN ÷ 床面積 43.98 ㎡（令第84条の表と例題の作りの仕上げの重さから、アプリが出した重さ）", "wind_x_m2": 27.03, "wind_y_m2": 14.50,   # 見付面積算定図の区画の和（モデルの形から。レーン exinput1）
                "side_areas_m2": "$frame.first_floor.side_areas_m2"}]
     # べた基礎（庄原 S-4・A-17）：外周 立上り 150、GL+400、GL−200。内部 立上り 120、スラブ上 350（A-17。S-4 は 340）。耐圧版 150。
     # 外周 幅 150・スラブ上 350（耐圧版の上 GL+50、下 GL−100）。外周の下端 GL−200 は edge_depth 100（幅 150）で合わせた（作）。
@@ -505,7 +528,12 @@ def build(path: str) -> list[dict]:
                        # Fc＝21＋3＝24 の単位は図では N/cm²（書き違い）。立上りのかぶり厚さは今回読んでいない（未入力）。
                        "source": "庄原 A タイプ S-4 基礎一般詳細図・凡例、S-1 かぶり厚さ"}}
     c += [
-        call("set_wall_calculation", {"inputs": {"height_m": 4.804, "co_designated": False,
+        # 荷重（令84条の表に行が無い仕上げの重さ）：原図に無いので例題の作り（例題F と同じ値）。無いと Lw・壁量・四分割が未評価のまま。
+        call("set_load_inputs", {"parts": {
+            "wall_out:exterior_siding": {"n_m2": 200, "source": F}, "wall_in:exterior_siding": {"n_m2": 100, "source": F},
+            "wall_out:interior_board": {"n_m2": 100, "source": F}, "wall_in:interior_board": {"n_m2": 100, "source": F},
+            "ceiling": {"n_m2": 100, "source": F}, "floor": {"row": "floor_board"}}}),
+        call("set_wall_calculation", {"inputs": {"height_m": 4.804, "co_designated": False, "wind_coefficient_cm_m2": 50,
                                                  "input_basis": "原図に壁量計算は無い（比べる相手が無い）。床面積は形から 43.98（原図の 43.68 は 5.70×7.28 の掛け算の誤り）",
                                                  "floors": floors, "walls": wall_rows()}}, stop=False),
         # 玄関の土間（庄原 A-10：玄関 GL+325 → FL 565 から −240）。
@@ -582,8 +610,9 @@ def main():
     ap.add_argument("--save-to", default="{example_i}")
     ap.add_argument("--out", default=str(Path(__file__).with_name("example_i_calls.json")))
     ap.add_argument("--keep-going", action="store_true", help="失敗しても次へ進む（作り直しの調べ用）")
+    ap.add_argument("--vicinity", help="付近見取図の位置「緯度,経度」（WGS84。人が確かめた値）")
     a = ap.parse_args()
-    calls = build(a.save_to) + checks() + [call("ui_trigger", {"action": "ファイル/終了"}, stop=False)]
+    calls = build(a.save_to, tuple(map(float, a.vicinity.split(","))) if a.vicinity else None) + checks() + [call("ui_trigger", {"action": "ファイル/終了"}, stop=False)]
     if a.keep_going:
         for c in calls:
             c["stop_on_error"] = False
