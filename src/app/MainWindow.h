@@ -181,6 +181,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   class LightTool* lightTool() const;
   void showAtticStorageDialog();
   void removeEarthFloorOf(const doc::ObjectId& room);
+  void showSpecInputsDialog();  // docs/lanes/interior1.md: 特記仕様書の入力 (SpecInputsDialog.cpp)
   void showDetailDrawingsDialog();  // A6-6 (docs/lanes/kanabakari.md): which walls the 矩計図 are cut across, which rooms get a 展開図
   void showSiteHeightConditionsDialog();
   void showFireSpreadReview();

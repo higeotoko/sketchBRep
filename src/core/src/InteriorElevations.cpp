@@ -15,9 +15,12 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
+#include "InteriorRooms.h"            // lane interior1
 
 namespace sbr::doc {
+using ElevationRoom = interior::Room;
 namespace {
+using Room = ElevationRoom;
 
 constexpr double kBeside = 250.0;  // how much of the walls, floor and ceiling round the room is drawn
 const char* const kLetters[4] = {"a", "b", "c", "d"};
@@ -60,20 +63,6 @@ draw::Item textItem(const gp_Pnt2d& at, const std::string& words, double height)
   return i;
 }
 
-// A room as the 展開図 need it.
-struct Room {
-  RoomInfo info;
-  std::vector<gp_Pnt> outline;  // its inner outline (the wall faces), else the walls' lines
-  bool inner = false;
-  std::string level;            // the storey's floor level's name
-  double floor = 0.0;           // its floor (the storey's level and the room's own step)
-  std::optional<double> ceiling;
-  double top = 0.0;             // how high the drawing goes: the ceiling, else the walls' top
-  RoomFinish finish;
-  // Lane nobori4: a sloped ceiling (勾配天井): ceiling is then its average height (令21条2項), top its highest.
-  std::optional<SlopedCeiling> sloped;
-};
-
 // Lane nobori4: the room's sloped ceiling as the views need it: drawn up to its highest (the model's board is seen cut along
 // the walls), its height given as the average.
 void takeSlopedCeiling(const Document& document, Room& r) {
@@ -92,7 +81,7 @@ std::vector<FloorLevel> floorLevels(const Document& document) {
   return out;
 }
 
-std::optional<Room> roomOf(const Document& document, const RoomInfo& info) {
+std::optional<Room> readRoom(const Document& document, const RoomInfo& info) {
   Room r;
   r.info = info;
   r.inner = info.inner.size() >= 3;
@@ -117,6 +106,7 @@ std::optional<Room> roomOf(const Document& document, const RoomInfo& info) {
     double x0, y0, z0, x1, y1, z1;
     document.worldBounds(o).Get(x0, y0, z0, x1, y1, z1);
     r.ceiling = z0;
+    r.board = true;
   }
   if (!r.ceiling && r.finish.ceilingHeight > 0) r.ceiling = r.floor + r.finish.ceilingHeight;
   if (r.ceiling) {
@@ -147,7 +137,7 @@ std::vector<Room> roomsAsked(const Document& document) {
   for (const ObjectId& id : asked.elevationRooms)
     for (const RoomInfo& info : all)
       if (info.id == id)
-        if (auto r = roomOf(document, info)) out.push_back(std::move(*r));
+        if (auto r = readRoom(document, info)) out.push_back(std::move(*r));
   return out;
 }
 
@@ -347,11 +337,13 @@ InteriorElevationDrawing drawingOf(const Document& document, const Room& r, cons
 
 }  // namespace
 
+std::optional<interior::Room> interior::roomOf(const Document& document, const RoomInfo& info) { return readRoom(document, info); }
+
 std::vector<InteriorElevationRoom> interiorElevationCandidates(const Document& document) {
   std::vector<InteriorElevationRoom> out;
   for (const RoomInfo& info : Modeler::roomsIn(document)) {
     if (info.id.empty()) continue;
-    const auto r = roomOf(document, info);
+    const auto r = readRoom(document, info);
     if (!r) continue;
     out.push_back({info.id, info.name, r->level});
   }

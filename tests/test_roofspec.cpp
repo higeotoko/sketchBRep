@@ -272,7 +272,7 @@ TEST_F(SpecWords, AnEmptyModelHasNoneAndAnUntouchedHouseSaysNotGiven) {
   }
   EXPECT_EQ(works, (std::vector<std::string>{"一般", "仮設工事", "基礎工事", "木工事", "屋根工事", "外装工事", "断熱工事", "設備工事"}));
   for (const auto& [work, item] : std::vector<std::pair<std::string, std::string>>{
-           {"仮設工事", "足場・養生・仮設の電気と水"}, {"基礎工事", "基礎"}, {"木工事", "構造の部材"}, {"木工事", "継手・仕口"}, {"屋根工事", "屋根の構成"},
+           {"仮設工事", "足場"}, {"仮設工事", "養生"}, {"仮設工事", "仮設の電気"}, {"仮設工事", "仮設の水"}, {"基礎工事", "基礎"}, {"木工事", "構造の部材"}, {"木工事", "継手・仕口"}, {"屋根工事", "屋根の構成"},
            {"屋根工事", "雨樋"}, {"外装工事", "外壁の構成"}, {"断熱工事", "断熱材"}, {"設備工事", "換気設備"}, {"設備工事", "給水管"}})
     EXPECT_EQ(cell(t, work, item), "未入力") << work << item;
   // Points only to sheets the set has.

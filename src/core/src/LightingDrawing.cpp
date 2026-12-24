@@ -784,6 +784,12 @@ void finishElectricalPlan(const Document& document, const ElectricalPlan& plan, 
   view.calculationNotes = plan.notes;
 }
 
+std::pair<std::string, std::string> lightLegend(const LightDevice& device) {
+  char order[8];
+  std::snprintf(order, sizeof order, "%02d", orderOf(device.kind));
+  return {"light:" + std::string(order) + "." + variantOf(device), variantWords(device)};
+}
+
 draw::Table lightDeviceTable(const Document& document) {
   draw::Table t;
   t.title = kLightTableTitle;

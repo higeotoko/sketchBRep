@@ -43,6 +43,7 @@ add_library(sbr_ui STATIC
   PermitChangesDialog.cpp  # lane change1: 確認済の図書と変更（軽微な変更）
   DistrictPlanDialog.cpp  # lane district
   SashDialog.cpp  # docs/lanes/sash.md
+  SpecInputsDialog.cpp  # docs/lanes/interior1.md
   DetailDrawingsDialog.cpp  # A6-6 (docs/lanes/kanabakari.md)
   EarthFloorDialog.cpp  # docs/lanes/doma.md
   PorchDialog.cpp  # docs/lanes/porch.md

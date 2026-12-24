@@ -53,6 +53,7 @@ void MainWindow::addDrawingSetMenu(QMenu* file) {
   kept(QStringLiteral("drawingPenAction"), tr("図面のペン..."), [this] { showDrawingPenDialog(); });
   kept(QStringLiteral("sectionDrawingsAction"), tr("図面一式に出す断面..."), [this] { showSectionDrawingsDialog(); });
   kept(QStringLiteral("detailDrawingsAction"), tr("矩計図・展開図の設定..."), [this] { showDetailDrawingsDialog(); });
+  kept(QStringLiteral("specInputsAction"), tr("特記仕様書の入力..."), [this] { showSpecInputsDialog(); });
   kept(QStringLiteral("exportDrawingAction"), tr("1 枚ずつの図面..."), [this] { showDrawingDialog(); });
   kept(QStringLiteral("showSitePlanAction"), tr("配置図だけ..."), [this] { showSitePlanPreview(); });
   kept(QStringLiteral("areaEvidenceAction"), tr("求積図..."), [this] { showAreaEvidence(); });

@@ -3776,6 +3776,7 @@ void MainWindow::buildAiBridge() {
     }
     const std::map<std::string, std::function<void()>> windows = {
         {"project_outline", [this] { showProjectOutlineDialog(); }},
+        {"spec_inputs", [this] { showSpecInputsDialog(); }},  // docs/lanes/interior1.md
         {"energy_route", [this] { showEnergyRouteDialog(); }},
         {"vicinity_map", [this] { showVicinityMapDialog(); }},
         {"equipment", [this] { showEquipmentDialog(); }},
@@ -12140,6 +12141,7 @@ void MainWindow::showSheetLayoutDialog(int arrangement) {  // lane f6 (docs/428 
   hub.sections = [this] { showSectionDrawingsDialog(); };
   hub.pen = [this] { showDrawingPenDialog(); };
   hub.detail = [this] { showDetailDrawingsDialog(); };
+  hub.specInputs = [this] { showSpecInputsDialog(); };
   hub.singleDrawing = [this] { showDrawingDialog(); };
   hub.sitePlan = [this] { showSitePlanPreview(); };
   hub.areaEvidence = [this] { showAreaEvidence(); };
