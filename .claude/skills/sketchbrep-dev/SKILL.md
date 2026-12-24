@@ -39,11 +39,28 @@ Bash の `run_in_background` で回し、終わりの通知を待つ（ポーリ
 
 ## 変更ごとの流れ
 
-1. 実装 → `build` → 関係するテスト（`test core --filter` / `test gui --match`）→ `test core`（全件）。
+1. 実装 → 出す前の点検（下）→ `build` → 関係するテスト（`test core --filter` / `test gui --match`）→ `test core`（全件）。
 2. コミット（コードだけ。記録の docs は別コミット）→ push。**通常 push で Linux CI が自動起動**する（docs だけの push を除く）。節目の Windows CI は `ci-*` タグを push する（docs/09）。
 3. `package` → `verify`。ZIP は HEAD のコミット名。
 4. `ci --wait` で緑を確認してから、docs に記録（CI の run 番号と件数、ZIP のサイズ・SHA256、`record` の JSON）→ 別コミット → push。
 5. オーナーに ZIP の場所を渡す。確認は「計算テスト済み／GUI 自動確認済み／Windows 実機確認（人の操作）」に分けて書く。
+
+## 出す前の点検（ビルドしない。docs/lanes/winlint1.md）
+
+Windows（MSVC・OCCT 8）と Linux（GCC・OCCT 7.6）の、片方だけで落ちる書き方を見つける。**push の前に毎回**流す（Python だけで動く）。
+
+```bash
+python3 tools/lint/portable_cpp.py                              # 全部（約 12 秒）。CI のいちばん先の job と同じ
+python3 tools/lint/portable_cpp.py --changed origin/<元の枝>     # 変えたファイルだけ。注（note）も出る
+python3 tools/lint/syntax_changed.py origin/<元の枝>             # Linux だけ：変えたファイルを GCC に読ませる（1 本 2〜15 秒）
+```
+
+- `[規則] 言葉` の行が 1 つでもあれば CI は落ち、ビルドは始まらない。直し方は言葉の中にある。`note` は落とさない（なるべく直す）。
+- 道具の間違いだと分かった行は、行の終わりに `// portable-ok: 理由`。同じ間違いが続く時は規則を直し、
+  `tools/lint/test_portable_cpp.py` に小さい例を足す。
+- 新しい落ち方が出たら、直しの commit を `tools/lint/check_history.py` の表に足し、直す前で見つかる規則にする。
+- OCCT の版を上げたら `tools/lint/make_occt_graph.py` でヘッダーのつながりの表（`occt_headers.json.gz`）を作り直す。
+- 見つからなくても、ビルドが通る保証ではない（型の間違いは `syntax_changed.py` かビルドで見る）。
 
 ## 並行のレーン（docs/374）
 
