@@ -131,6 +131,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showSiteDrainageDialog();  // docs/369 (A8-4)
   // docs/lanes/fence.md: 塀（線・構造・高さ）. Lane smallfix6: `drawn` (the 塀 tool's line) in place of the selected lines.
   void showExteriorWorksDialog();  // lane exterior1
+  void showSitePassageDialog();  // lane refcompare1
   void showSiteFenceDialog(const std::vector<std::vector<std::pair<double, double>>>& drawn = {});
   void showPlumbingDialog();  // lane mep1 (MepDialog.cpp)
   void proposePipeRoutes();   // lane mep1 段 2: 設備 ▸ 経路の案を出す

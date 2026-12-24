@@ -47,6 +47,7 @@
 #include "sbr/doc/FoundationInsulation.h"  // lane energyfix
 #include "sbr/doc/SheetAgreement.h"  // lane energyfix
 #include "sbr/doc/SiteFit.h"  // lane sitefix1
+#include "sbr/doc/SitePassage.h"  // lane refcompare1
 #include "sbr/doc/SmokeWindowless.h"  // lane smoke2
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/EnvelopePerformance.h"  // docs/lanes/energy2b.md
@@ -6030,6 +6031,45 @@ bool isHouse(const Document& document) {
 }
 }  // namespace
 
+// 令116条の2第1項第1号: a 居室 whose windows' daylight area (令20条) is under 1/20 of its floor. The factors given on
+// the openings, else the ones worked out from the model (daylightFactorEstimates); a room whose windows reach
+// 1/20 even so is not one; one that cannot be told is named.
+WindowlessRooms daylightWindowlessRooms(const Document& document) {
+  WindowlessRooms out;
+  std::string &windowless = out.windowless, &unknown = out.unknown;
+  const auto habitable = [](const RoomRow& r) { return r.daylightKind == "dwelling" || r.daylightKind == "other"; };
+  const RoomOpeningInputs inputs = roomOpeningInputs(document);
+  std::map<std::string, double> estimated;
+  for (const DaylightFactorEstimate& e : daylightFactorEstimates(document))
+    if (e.factor >= 0) estimated[e.openingId] = e.factor;
+  for (const RoomOpeningInput& entry : inputs.rooms) {
+    if (!habitable(entry.room)) continue;
+    const double floor = entry.room.innerArea > 0 ? entry.room.innerArea : entry.room.centreArea;
+    double area = 0;
+    bool missing = false;
+    for (const std::size_t i : entry.openingIndices) {
+      if (i >= inputs.openings.size()) continue;
+      const OpeningRow& o = inputs.openings[i];
+      if (!o.noDaylight.empty()) continue;  // smallfix5: a door without glass
+      double f = o.daylightFactor;
+      if (f < 0) {
+        const auto it = estimated.find(o.openingId);
+        if (it == estimated.end()) {
+          missing = true;
+          continue;
+        }
+        f = it->second;
+      }
+      area += o.width * o.height * std::min(f, 3.0);
+    }
+    area += skylightDaylight(document, entry.room.id, entry.room.name);  // docs/lanes/roofparts1.md
+    if (floor > 0 && area >= floor / 20 - 1e-6) continue;
+    (missing || floor <= 0 ? unknown : windowless) += std::string((missing || floor <= 0 ? unknown : windowless).empty() ? "" : "、") +
+                                                      entry.room.name;
+  }
+  return out;
+}
+
 std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
   std::vector<PermitCheck> out;
   const auto rooms = roomSchedule(document).rows;
@@ -6069,6 +6109,7 @@ std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
   out.push_back(interiorFireCheck(document));
   // Lane smoke2 (docs/lanes/smoke2.md): 排煙上の無窓居室 (令116条の2第1項第二号), 排煙設備 (令126条の2), 内装 (令128条の3の2).
   for (auto& c : smokeWindowlessChecks(document)) out.push_back(std::move(c));
+  out.push_back(sitePassageCheck(document));  // lane refcompare1: 敷地内の通路 (令127・128条)
   // 令117条: the evacuation section (令126条 the handrails of balconies on the 2nd floor or above ...) applies only to
   // 法別表第1 (い)(1)-(4) buildings, 3 storeys or more, a floor with a 居室 without windows of 1/20 for daylight
   // (令116条の2第1項第1号), or over 1,000 m².
@@ -6076,41 +6117,7 @@ std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
     const auto floors = floorLevels(document);
     const double total = areaTable(document).legalTotal / 1e6;
     const bool house = isHouse(document);
-    // 令116条の2第1項第1号: a 居室 whose windows' daylight area (令20条) is under 1/20 of its floor. The factors given on
-    // the openings, else the ones worked out from the model (daylightFactorEstimates); a room whose windows reach
-    // 1/20 even so is not one; one that cannot be told is named.
-    std::string windowless, unknown;
-    {
-      const RoomOpeningInputs inputs = roomOpeningInputs(document);
-      std::map<std::string, double> estimated;
-      for (const DaylightFactorEstimate& e : daylightFactorEstimates(document))
-        if (e.factor >= 0) estimated[e.openingId] = e.factor;
-      for (const RoomOpeningInput& entry : inputs.rooms) {
-        if (!habitable(entry.room)) continue;
-        const double floor = entry.room.innerArea > 0 ? entry.room.innerArea : entry.room.centreArea;
-        double area = 0;
-        bool missing = false;
-        for (const std::size_t i : entry.openingIndices) {
-          if (i >= inputs.openings.size()) continue;
-          const OpeningRow& o = inputs.openings[i];
-          if (!o.noDaylight.empty()) continue;  // smallfix5: a door without glass
-          double f = o.daylightFactor;
-          if (f < 0) {
-            const auto it = estimated.find(o.openingId);
-            if (it == estimated.end()) {
-              missing = true;
-              continue;
-            }
-            f = it->second;
-          }
-          area += o.width * o.height * std::min(f, 3.0);
-        }
-        area += skylightDaylight(document, entry.room.id, entry.room.name);  // docs/lanes/roofparts1.md
-        if (floor > 0 && area >= floor / 20 - 1e-6) continue;
-        (missing || floor <= 0 ? unknown : windowless) += std::string((missing || floor <= 0 ? unknown : windowless).empty() ? "" : "、") +
-                                                          entry.room.name;
-      }
-    }
+    const auto [windowless, unknown] = daylightWindowlessRooms(document);  // 令116条の2第1項第1号
     std::vector<std::string> reasons;
     if (!house) reasons.push_back("主要用途が住宅でない（特殊建築物かを確かめる）");
     if (floors.size() >= 3) reasons.push_back("階数 " + std::to_string(floors.size()));

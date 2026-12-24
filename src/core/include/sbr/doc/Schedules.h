@@ -305,6 +305,12 @@ struct PermitCheck {
   std::vector<ObjectId> targets;
   bool attention = false;
 };
+// Lane refcompare1: the 居室 without windows for daylight (令第116条の2第1項第一号: under 1/20 of the floor), and the ones that
+// cannot be told (a factor missing), by name joined with 「、」.
+struct WindowlessRooms {
+  std::string windowless, unknown;
+};
+WindowlessRooms daylightWindowlessRooms(const Document& document);
 // Stage 2 (通り芯): levels, grids, walls on levels and on the grid, columns and beams on the grid.
 std::vector<PermitCheck> permitGridChecks(const Document& document);
 // Stage 3 (平面): per storey the enclosed regions and rooms, rooms that do not close or share,

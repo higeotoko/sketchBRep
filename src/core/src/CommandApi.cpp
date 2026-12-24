@@ -112,6 +112,7 @@
 #include "sbr/doc/ChangeSummary.h"
 #include "sbr/doc/ConstructionSet.h"  // lane ceiling1
 #include "sbr/doc/SubmissionSet.h"  // lane submitset
+#include "sbr/doc/SitePassage.h"  // lane refcompare1
 #include "sbr/doc/SmokeWindowless.h"  // lane smoke2
 #include "sbr/doc/WindLoad.h"  // lane wind1
 #include <BRepExtrema_DistShapeShape.hxx>
@@ -1894,6 +1895,7 @@ json siteInfoJson(const doc::Document& document) {
   out["fences"] = json::parse(settings.siteFences, nullptr, false);
   // set_exterior_works (as kept): lane exterior1
   out["exterior"] = json::parse(settings.exteriorWorks, nullptr, false);
+  out["passage"] = json::parse(settings.sitePassage, nullptr, false);  // set_site_passage (as kept): lane refcompare1
   // set_fire_spread_conditions
   out["fire_spread_conditions"] = fireSpreadConditionsJson(document);
   // lane region1: the region values (candidates with their sources; set_site_region confirms)
@@ -4995,7 +4997,7 @@ const std::vector<CommandDef>& commands() {
        "'zone' (set_site_zone: zone, source), 'height_conditions' (set_site_height_conditions), 'energy_route' "
        "(set_energy_route: route, region, source), 'ground' (set_site_ground: outline, datum, source, samples, building, "
        "datum_z, zones as set_ground_zones), 'drainage' (set_site_drainage, as given), 'fences' (set_site_fences, as "
-       "given; the comparison in permit_checks stage 1), 'exterior' (set_exterior_works, as given), 'fire_spread_conditions' "
+       "given; the comparison in permit_checks stage 1), 'exterior' (set_exterior_works, as given), 'passage' (set_site_passage, as given), 'fire_spread_conditions' "
        "(set_fire_spread_conditions, as fire_spread_conditions) and 'vicinity_map' (set_vicinity_map). null: not given.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return siteInfoJson(m.document()); }},
@@ -6624,6 +6626,24 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json& a) {
          if (const auto done = m.setExteriorWorks(a.dump()); !done) throw ApiError(done.message());
          return json::parse(m.document().settings().exteriorWorks);
+       }},
+      {"site_passage",  // lane refcompare1
+       "Read only (docs/lanes/refcompare1.md): 敷地内の通路 (施行令 第128条): 'given' as set_site_passage keeps it, 'review' {applies "
+       "適用 / 対象外 / 未判定 by 令第127条 (use, storeys, over 1,000 m², 居室 without windows of 令第116条の2), reason, required_mm "
+       "(1,500, or 900 for 3 storeys or fewer under 200 m²), state, passages}, 'main_entrance' (the 玄関's outer door unless given) and "
+       "'candidate_points', a line from it to the road to start from (its width is not guessed). A comparison, never a pass.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::sitePassageJson(m.document())); }},
+      {"set_site_passage",  // lane refcompare1
+       "The way on the site from the exits to the road (敷地内の通路, 施行令 第128条) and the main entrance's mark on the 配置図 (all "
+       "replaced; {} takes them away): 'passages' [{points [[x, y], ...] mm, the middle line from the exit to the road, width_mm the "
+       "clear width as the person gives it (left out: 未入力), to road / open_space (公園、広場その他の空地), note}], 'entrance' [x, y] "
+       "(optional: else the 玄関's outer door) and 'source'. Start from site_passage 'candidate_points'. One undo step. Answers as site_passage.",
+       SCHEMA({"type": "object", "properties": {"passages": {"type": "array", "items": {"type": "object"}},
+               "entrance": {"type": "array", "items": {"type": "number"}}, "source": {"type": "string"}}}),
+       [](doc::Modeler& m, const json& a) {
+         if (const auto done = m.setSitePassages(a.dump()); !done) throw ApiError(done.message());
+         return json::parse(doc::sitePassageJson(m.document()));
        }},
       {"foundation_ground_table",
        "docs/308: 基礎・地盤説明書: the ground survey's results given with set_foundation_ground and the model's "
@@ -10961,7 +10981,7 @@ const std::map<std::string, std::string>& readBacks() {
       // site
       {"set_site_boundary", "site_info"}, {"set_site_road", "site_info"}, {"set_site_north", "site_info"},
       {"set_site_zone", "site_info"}, {"set_site_ground", "site_info"}, {"set_ground_zones", "site_info"},
-      {"set_site_drainage", "site_info"}, {"set_site_fences", "site_info"}, {"set_exterior_works", "site_info"}, {"set_energy_route", "site_info"}, {"set_vicinity_map", "site_info"},
+      {"set_site_drainage", "site_info"}, {"set_site_fences", "site_info"}, {"set_exterior_works", "site_info"}, {"set_site_passage", "site_passage"}, {"set_energy_route", "site_info"}, {"set_vicinity_map", "site_info"},
       {"set_fire_spread_conditions", "fire_spread_conditions"}, {"set_site_height_conditions", "site_height_conditions"},
       {"set_height_study", "height_study"}, {"set_sun", "get_sun"}, {"set_levels", "get_levels"},
       {"set_shadow_conditions", "shadow_regulation"},  // docs/lanes/height2.md

@@ -2503,7 +2503,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       if (wall) legend += "二重線＝ブロック等の塀（壁の厚さ）";
       if (fence) legend += std::string(wall ? "、" : "") + "線を横切るひげ＝フェンス";
       legend += "。太線 新設・細線 既存" + std::string(removed ? "・破線と× 撤去" : "") +
-                "。高さは塀の足元の低い側の地盤から（擁壁の上は擁壁の天端から）";
+                "。高さは塀の足元の低い側の地盤（擁壁の上は天端）から";
       view.calculationNotes.push_back(legend);
       if (!fences.source.empty()) view.calculationNotes.push_back("塀の根拠：" + fences.source);
     }
@@ -3539,7 +3539,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       marksNotes.assign(view.calculationNotes.begin() + static_cast<std::ptrdiff_t>(before), view.calculationNotes.end());
       view.calculationNotes.resize(before);
     }
-    if (clearance) {
+    if (clearance && wallDistances) {
+      // Lane refcompare1: the drawing has the distances to the walls (and the eaves): not a second one, to the projection.
+    } else if (clearance) {
       view.calculationNotes.push_back("道路側境界から建物上面投影線までの最短距離（参考） " + clearance->text);
       if (!exterior && !wallDistances && clearance->a.Distance(clearance->b) > tolerance::kLinear) view.dimensions.push_back(*clearance);
     } else if (roadEdge) {
@@ -3852,6 +3854,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       view.calculationNotes.push_back("延焼ラインの基準線資料　" + fire.conditions.source);
       view.calculationNotes.push_back("延焼ラインは登録した基準線からの範囲。例外と防火設備は別途照合。");
     }
+    if (sitePlan) detail::gatherSiteSources(view.calculationNotes);  // lane refcompare1
     int threshold = 0;
     if (!sitePlan) {
       for (const auto& floor : fire.floors) {
