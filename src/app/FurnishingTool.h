@@ -81,7 +81,7 @@ class FurnishingGrips {
     QString said, why;  // why it cannot be
     std::vector<double> stops;  // widths that meet the wall's ends or another furnishing
   };
-  static std::vector<Grip> gripsOf(const doc::FurnishingInfo& f, bool plan);
+  static std::vector<Grip> gripsOf(const doc::FurnishingInfo& f);
   static QString wordOf(What what);
   std::optional<double> alongAt(const Grip& grip, const QPoint& pos) const;
   std::optional<gp_Pnt> levelAt(double z, const QPoint& pos) const;
@@ -94,7 +94,10 @@ class FurnishingGrips {
   RecentEdit& recent_;
   std::optional<Grab> grab_, last_;
   std::optional<std::pair<doc::ObjectId, long long>> shownFor_;
-  bool shownPlan_ = false;
+  bool shownCut_ = false;
+  gp_Dir shownWay_;  // the way it was looked at when its grips were chosen
+  gp_Pnt shownAt_;
+  gp_Dir lookAt(const gp_Pnt& at) const;
   std::vector<Grip> grips_;
   std::vector<gp_Pnt> points_;
   int hot_ = -1;

@@ -3,11 +3,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 #include <QLineF>
 #include <QObject>
 
-#include <BRepBuilderAPI_Transform.hxx>
 #include <TopLoc_Location.hxx>
 #include <gp_Ax3.hxx>
 
@@ -129,7 +129,7 @@ void FurnishingTool::applyMeasurement(const QString& text) {
       return doc::changeFurnishing(m, placed_, input);
     });
     if (!s) host_.reportError(QObject::tr("造作の幅を変えられません：%1").arg(why(s)));
-    else host_.setStatus(QObject::tr("幅を %1 にしました（置いた時と合わせて Ctrl+Z 1 回で戻る）").arg(mm0(*value)));
+    else host_.setMeasurement(QObject::tr("幅"), mm0(*value)), host_.setStatus(QObject::tr("幅を %1 にしました（置いた時と合わせて Ctrl+Z 1 回で戻る）").arg(mm0(*value)));
     host_.setSelection({placed_});
     return;
   }
@@ -148,7 +148,7 @@ std::optional<doc::FurnishingInfo> selectedFurnishingOf(ToolHost& host) {
   return doc::furnishingOf(document, ids.front());
 }
 
-std::vector<FurnishingGrips::Grip> FurnishingGrips::gripsOf(const doc::FurnishingInfo& f, bool plan) {
+std::vector<FurnishingGrips::Grip> FurnishingGrips::gripsOf(const doc::FurnishingInfo& f) {
   const doc::FurnishingSpec& s = f.spec;
   const double w = s.width / 2, reach = doc::furnishingReach(s), low = doc::furnishingBottom(s), high = doc::furnishingTop(s), z = (low + high) / 2;
   const gp_Dir right = gp_Dir(1, 0, 0).Transformed(f.place), front = f.front();
@@ -157,7 +157,6 @@ std::vector<FurnishingGrips::Grip> FurnishingGrips::gripsOf(const doc::Furnishin
   const bool upperOnly = s.kind == "closet" && s.middle <= 0;
   if (upperOnly) out.push_back({What::UpperDepth, f.at(0, -reach, high), front, s.upperDepth});
   else out.push_back({What::Depth, f.at(0, -reach, s.kind == "closet" ? s.middle : z), front, s.depth});
-  if (plan) return out;  // the heights are not seen from above
   if (s.kind == "counter" || bar) {
     out.push_back({What::Mount, f.at(0, -reach / 2, high), gp::DZ(), s.mount});
   } else if (s.kind == "closet") {
@@ -185,15 +184,24 @@ QString FurnishingGrips::wordOf(What what) {
 }
 
 void FurnishingGrips::show(const doc::FurnishingInfo& f) {
-  const bool plan = host_.viewport().planCut().has_value();
-  grips_ = gripsOf(f, plan);
+  const std::optional<double> cut = host_.viewport().planCut();
+  // Not those along the way it is looked at: they could not be dragged, and lie on the ones that can (from above, the
+  // heights on the depth).
+  shownAt_ = gp_Pnt(f.place.TranslationPart());
+  shownWay_ = lookAt(shownAt_);
+  grips_ = gripsOf(f);
+  grips_.erase(std::remove_if(grips_.begin(), grips_.end(), [&](const Grip& g) { return std::abs(g.axis.Dot(shownWay_)) > 0.97; }), grips_.end());
   points_.clear();
   for (Grip& g : grips_) {
-    if (plan && g.at.Z() > *host_.viewport().planCut()) g.at.SetZ(*host_.viewport().planCut());
+    if (cut && g.at.Z() > *cut) g.at.SetZ(*cut);
     points_.push_back(g.at);
   }
   shownFor_ = std::make_pair(f.id, host_.modeler().history().revision());
-  shownPlan_ = plan;
+  shownCut_ = cut.has_value();
+}
+gp_Dir FurnishingGrips::lookAt(const gp_Pnt& at) const {
+  const Viewport& vp = host_.viewport();
+  return vp.rayAt(vp.toWidget(at)).direction;
 }
 
 void FurnishingGrips::refresh(const std::optional<QPoint>& cursor) {
@@ -201,8 +209,8 @@ void FurnishingGrips::refresh(const std::optional<QPoint>& cursor) {
   Viewport& vp = host_.viewport();
   const std::vector<doc::ObjectId> ids = host_.wholeSelection();
   const bool same = shownFor_ && ids.size() == 1 && ids.front() == shownFor_->first && host_.modeler().history().revision() == shownFor_->second &&
-                    shownPlan_ == vp.planCut().has_value() && host_.elementSelection().empty();
-  if (!same) {
+                    shownCut_ == vp.planCut().has_value() && host_.elementSelection().empty();
+  if (!same || lookAt(shownAt_).Angle(shownWay_) > 0.02) {
     const auto selected = selectedFurnishingOf(host_);
     if (!selected) {
       clear();

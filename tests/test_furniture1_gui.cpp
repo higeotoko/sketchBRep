@@ -111,6 +111,7 @@ class FurnitureGui : public QObject {
     const double top = doc::furnishingTop(now().spec), middle = (doc::furnishingBottom(now().spec) + top) / 2;
     clickAt(vp, vp->toWidget(now().at(200, -125, top)));
     QCOMPARE(w.selection(), std::vector<doc::ObjectId>{id});
+    if (const QByteArray png = qgetenv("SBR_FURNITURE_PNG"); !png.isEmpty()) vp->dumpImage(QString::fromLocal8Bit(png) + (above ? "_plan_view.png" : "_3d_view.png"));
     const gp_Pnt left = now().at(-500, 0, 0);
     const gp_Pnt end = now().at(500, -125, middle);
     drag(vp, vp->toWidget(end), vp->toWidget(end.Translated(gp_Vec(gp_Dir(1, 0, 0).Transformed(now().place)) * 300)));
@@ -127,7 +128,7 @@ class FurnitureGui : public QObject {
     // Its front: the depth.
     const gp_Pnt front = now().at(0, -250, middle);
     drag(vp, vp->toWidget(front), vp->toWidget(front.Translated(gp_Vec(now().front()) * 100)));
-    QVERIFY2(std::abs(now().spec.depth - 350) <= 20, qPrintable(QString::number(now().spec.depth)));
+    QVERIFY2(std::abs(now().spec.depth - 350) <= 20, qPrintable(QString::number(now().spec.depth) + w.statusText()));
     if (!above) {  // seen in 3D: its height over the floor
       const gp_Pnt low = now().at(0, -now().spec.depth, 900);
       drag(vp, vp->toWidget(low), vp->toWidget(low.Translated(gp_Vec(0, 0, 200))));
