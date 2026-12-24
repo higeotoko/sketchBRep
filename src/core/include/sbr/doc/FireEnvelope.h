@@ -93,6 +93,9 @@ struct FireEnvelope {
   }
 };
 FireEnvelope fireEnvelopeOf(const Document& document);
+// Lane auditfix2: the 軒天 as given for the 外部仕上表 (計画概要の項目 ext_soffit), for the sheets that state the 軒裏's construction
+// when no fire construction is chosen; empty when not given.
+std::string soffitWords(const Document& document);
 // Lane persona4 (ペルソナ再点検 N2-02): the notice's clause an outer wall's or eave's choice is written by. Of a 準耐火建築物
 // (令第136条の2第二号イ, 主要構造部が令第107条の2: the building option b_107_2) the 準耐火構造 wall and eave are of 準耐火構造's own
 // methods, 平成12年建設省告示第1358号: 第1第3号（耐力壁である外壁）・第4号（非耐力壁である外壁の延焼のおそれのある部分）and 第5第2号
