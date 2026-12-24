@@ -12,6 +12,7 @@
 #include "sbr/doc/SheetScales.h"  // lane hfinish
 #include "sbr/doc/LabelEdits.h"   // lane f6
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SeismicLoad.h"  // docs/lanes/seismic1.md
 #include "sbr/doc/PermitApplication.h"  // lane forms1
 #include "sbr/doc/OtherLaws.h"  // lane otherlaw1
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
@@ -6819,6 +6820,35 @@ const std::vector<CommandDef>& commands() {
        "post only, never a pass. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::floorPostLoads(m.document())); }},
+      {"set_seismic_inputs",
+       "docs/lanes/seismic1.md: what the 地震力 (seismic_load) needs beyond set_load_inputs and the region's Z (set_site_region "
+       "accept seismic_z). Only the keys given change; null takes one away. soil {type 1 | 2 | 3 (第一種〜第三種地盤, 告示第1793号 "
+       "第二), source}: needed only when T >= 0.4 s; soft_ground: true when the site is in the 令第88条第2項 区域 the 特定行政庁 designates "
+       "(C0 0.3, else 0.2); height_m: 建築物の高さ (else the wall quantity's, else the model's); heavy_snow {is, source}: 多雪区域 "
+       "or not, when the region's data does not say; others {key: {value, source}}: the weight of a part the model has and no "
+       "row of 令第84条 covers (read seismic_load's others: key, unit, amount): roof_frame N/m3 (桁・小屋梁・小屋束 ... by their volume), "
+       "insulation_wall / _roof / _ceiling / _floor, attic_floor, attic_live, balcony, balcony_live, canopy N/m2, bay_window N each, "
+       "solar kN in all; 0 with a source when it is already in another value; storeys {level name: {extra_kn, extra_source, "
+       "snow_kn, snow_source}}: other loads, and in a 多雪区域 the snow load of the roof the storey holds up. What the wall quantity "
+       "has already (height_m, co_designated, floors extra_kn / snow_kn) is used from there: do not type it twice. Never make up "
+       "a weight, a soil type or a source. One undo step. Returns seismic_load.",
+       SCHEMA({"type": "object", "properties": {"soil": {"type": ["object", "null"]}, "soft_ground": {"type": ["boolean", "null"]},
+               "height_m": {"type": ["number", "null"]}, "heavy_snow": {"type": ["object", "null"]}, "others": {"type": ["object", "null"]},
+               "storeys": {"type": ["object", "null"]}}}),
+       [](doc::Modeler& m, const json& a) {
+         const auto checked = doc::seismicInputsText(m.document().settings().seismicInputs, a.dump());
+         if (!checked) throw ApiError(checked.error());
+         if (const auto done = m.setSeismicInputs(*checked); !done) throw ApiError(done.message());
+         return json::parse(doc::seismicForceReport(m.document()));
+       }},
+      {"seismic_load",
+       "docs/lanes/seismic1.md: the building's weight by storey and the 地震力 of 令第88条 with 昭和55年告示第1793号: Qi = Ci·ΣW, Ci = "
+       "Z·Rt·Ai·C0. storeys (bottom to top): w_kn, sum_kn, alpha, ai, ci, qi_kn (the storey shear), pi_kn, parts (part, name, "
+       "amount, unit weight, kn, basis: the take-off by part), missing, lines (the working); factors (z, height, t, soil, tc, rt, c0, "
+       "heavy_snow: value, text, missing); others (the parts no row of 令第84条 covers: set_seismic_inputs others). A part with no "
+       "weight is named and no total is given (status not_evaluated). A reference value, never a pass. Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::seismicForceReport(m.document())); }},
       {"set_beam_timber",
        "docs/lanes/beamcheck.md: what the beams are made of, for the reference check of the beams that carry an upper "
        "storey's column (check_upper_column_beams, permit_checks stage 8): 'roles' {role: {row} | {fb, fs, source}, each "
@@ -10513,6 +10543,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "load_inputs", "floor_post_loads",  // docs/lanes/loads.md
       "home_fire_alarms",  // docs/lanes/smallfix4.md
       "beam_timber", "check_upper_column_beams", "check_beams",  // docs/lanes/beamcheck.md, beams2.md
+      "seismic_load",  // docs/lanes/seismic1.md
       "sws_study",  // docs/lanes/ground1.md
       "frame_joints",  // lane frame238 (B)
       "wall_sill_fits",  // docs/lanes/sillwall.md
@@ -10630,6 +10661,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_load_inputs", "load_inputs"},  // docs/lanes/loads.md
       {"set_home_fire_alarm_exemption", "home_fire_alarms"},  // docs/lanes/smallfix4.md
       {"set_beam_timber", "beam_timber"},  // docs/lanes/beamcheck.md
+      {"set_seismic_inputs", "seismic_load"},  // docs/lanes/seismic1.md
       {"set_attic_storages", "attic_storages"},  // docs/lanes/rebarloft.md
       {"set_sheet_scales", "sheet_scales"},  // lane hfinish
       {"set_fire_envelope", "fire_envelope"}, {"set_fire_compartment_boundary", "fire_compartment_review"},

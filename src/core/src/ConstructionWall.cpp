@@ -1237,6 +1237,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
         seismic.push_back({id, name, storey->elevation, area});
       }
       if (matched && !floors.empty()) {
+        doc::ceilingsByVoid(seismic, voidOf);  // lane seismic1: a 吹抜け's ceiling is the upper storey's
         modelLoads = json::parse(doc::seismicStoreyLoads(d, seismic));
         const auto& list = modelLoads.at("storeys");
         for (std::size_t i = 0; i < floors.size(); ++i) {
