@@ -400,6 +400,9 @@ def build(path: str) -> list[dict]:
         # 8. 敷地：20 m × 15 m。東に幅員 4 m の道路 1 本。
         call("create_polygon", {"points": SITE_PTS, "name": "敷地"}, save="site"),
         call("set_site_boundary", {"outline": "$site.id", "source": "架空の地積測量図（例題G）"}),
+        # 境界標（レーン sheeteyes1）：道路との境の点は金属標、隣地どうしの点はコンクリート杭（架空の測量図の決め）。
+        call("set_site_markers", {"points": [{"point": k, "marker": "metal" if k in (2, 3) else "concrete"} for k in (1, 2, 3, 4)],
+                                  "source": "架空の地積測量図（例題G）"}),
         call("set_site_north", {"angle": 8, "source": "架空の地積測量図（例題G）", "checked_on": "2026-12-02"}),
         call("set_site_road", {"start": SITE_PTS[1], "end": SITE_PTS[2], "kind": "法42条1項1号道路（架空）", "width_m": 4.0,
                                "frontage_m": SD / 1000, "source": "架空の道路台帳（例題G）"}),
@@ -497,22 +500,22 @@ def build(path: str) -> list[dict]:
         dev("smoke_detector", [10465, 1365, C2], mount="ceiling"),       # 子供室
         # 2階の階段の上端（東の端 x≒8660）のまわり 0.9 m の中で、東（X11）・北の壁から 0.91 m。
         dev("smoke_detector", [x(9), x(5), C2], mount="ceiling"),
-        call("place_device", {"kind": "cooking_appliance", "position": [400, x(5), FL1 + 850],
+        call("place_device", {"kind": "cooking_appliance", "position": [400, 4680, FL1 + 850],
                               "note": "ガスこんろ 都市ガス 10.78kW（架空）"}, save="stove"),
         # docs/395（火を使用する室）：こんろの燃料と発熱量。
         call("change_device", {"id": "$stove.id", "fuel": "city_gas", "heat": 10.78}),
-        call("place_device", {"kind": "range_hood", "position": [250, x(5), FL1 + 2100], "airflow": [-1, 0],
+        call("place_device", {"kind": "range_hood", "position": [250, 4680, FL1 + 2100], "airflow": [-1, 0],
                               "note": "FL+2100（亜鉛鉄板）"}, save="hood"),
         # レンジフード：排気フード イ形、有効換気量（架空の製品資料の値）。告示1826号 第三 の必要換気量と比べる。
         call("change_device", {"id": "$hood.id", "hood": "i", "flow_m3h": 450,
                                "flow_source": "架空のレンジフードの製品資料（静圧－風量。例題G）"}),
         dev("supply_vent", [5005, 150, FL1 + 2100], [0, 1], "100φ FL+2100"),
         dev("supply_vent", [8645, 150, FL1 + 2100], [0, 1], "100φ FL+2100"),
-        dev("supply_vent", [150, x(7), FL1 + 2100], [1, 0], "100φ FL+2100"),
+        dev("supply_vent", [150, 5915, FL1 + 2100], [1, 0], "100φ FL+2100"),
         dev("supply_vent", [5915, 150, FL2 + 2100], [0, 1], "100φ FL+2100"),
         dev("supply_vent", [W - 150, 2500, FL2 + 2100], [-1, 0], "100φ FL+2100"),
-        dev("exhaust_fan", [x(4), D - 150, FL1 + 2100], [0, 1], "100φ FL+2100"),
-        dev("exhaust_fan", [10010, YB - 150, FL2 + 2100], [0, 1], "24h 100φ 60 m³/h FL+2100"),
+        dev("exhaust_fan", [3185, D - 150, FL1 + 2100], [0, 1], "100φ FL+2100"),
+        dev("exhaust_fan", [11375, YB - 150, FL2 + 2100], [0, 1], "24h 100φ 60 m³/h FL+2100"),
         # レーン exinput1（審査 B-13）：1 階の 24 時間換気の排気機（LDK の西の壁）。前はレンジフードと浴室の換気扇だけだった。
         call("place_device", {"kind": "exhaust_fan", "position": [150, 1400, FL1 + 2100], "airflow": [-1, 0],
                               "note": "24h 100φ 120 m³/h FL+2100"}, save="fan24"),
@@ -599,7 +602,7 @@ def build(path: str) -> list[dict]:
                                                       "glass": "Low-E 複層ガラス A12（架空）", "source": F, "solar_gain": 0.6}))
     # 12. 壁量・基礎・省エネ
     floors = [
-        {"id": "1", "name": "1階", "area_m2": area_m2(L_MM), "weight_kn": 240, "wind_x_m2": 39.50, "wind_y_m2": 50.48,  # 見付面積算定図の区画の和（審査 A-1）
+        {"id": "1", "name": "1階", "area_m2": area_m2(L_MM), "weight_kn": 240, "wind_x_m2": 39.50, "wind_y_m2": 50.61,  # 見付面積算定図の区画の和（審査 A-1）
          "walls_complete": True, "plan": {"x": [0, W], "y": [0, D]}, "side_areas_m2": "$frame.first_floor.side_areas_m2"},
         {"id": "2", "name": "2階", "area_m2": round((W - X2) * YB / 1e6, 2), "weight_kn": 85, "wind_x_m2": 12.39,
          "wind_y_m2": 18.38, "walls_complete": True, "plan": {"x": [X2, W], "y": [0, YB]}},

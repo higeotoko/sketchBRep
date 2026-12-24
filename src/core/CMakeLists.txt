@@ -15,6 +15,7 @@ add_library(sbr_core STATIC
   src/MemberCheck.cpp  # docs/lanes/member1.md
   src/ConstructionCheck.cpp
   src/CheckMemo.cpp  # lane bwspeed (docs/lanes/bwspeed.md)
+  src/WallShapes.cpp  # lane perf6 (docs/lanes/perf6.md)
   src/ConstructionDiagnostics.cpp
   src/FrameBraces.cpp
   src/ConvexOverlap.cpp  # docs/lanes/frame238b.md
@@ -109,6 +110,7 @@ add_library(sbr_core STATIC
   src/CeilingPlan.cpp  # lane ceiling1: the 天井伏図
   src/PlanDetails.cpp  # lane plandetail: the 平面詳細図
   src/WorkMarks.cpp  # lane sitefix2: the 実施図 marks
+  src/GroundWork.cpp  # lane refcompare3: the foundation under the ground, on the same sheets
   src/PrecutTables.cpp  # lane precut1: the members and the hardware of the 実施図 counted whole
   src/ConstructionSet.cpp  # lane ceiling1: the 実施図 set
   src/SheetParts.cpp  # lane hfinish: the cover, the member marks' table

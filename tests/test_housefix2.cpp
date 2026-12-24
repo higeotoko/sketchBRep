@@ -302,8 +302,8 @@ TEST_F(Housefix2, TheRangeHoodIsOnItsWall) {
   ASSERT_EQ(hoods, 1);
   int marks = 0, notes = 0;
   for (const InteriorDetailSheet& s : interiorDetailSheets(m.document(), "A3")) {
-    for (const draw::Item& i : s.view.items) marks += i.kind == draw::Item::Kind::Text && has(i.text, "レンジフード H=");
-    for (const std::string& n : s.view.calculationNotes) notes += has(n, "レンジフードの＋");
+    for (const draw::Item& i : s.view.items) marks += i.kind == draw::Item::Kind::Text && has(i.text, "レンジフード H");
+    for (const std::string& n : s.view.calculationNotes) notes += has(n, "レンジフードの＋") || (has(n, "○に×は") && has(n, "レンジフード"));
   }
   EXPECT_EQ(marks, 1);
   EXPECT_EQ(notes, 1);

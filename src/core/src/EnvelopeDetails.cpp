@@ -82,8 +82,11 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
     if (!b || b->x1 - b->x0 < b->y1 - b->y0) continue;  // a wall running along X (its face to -Y)
     if (b->x1 < roofBox.x0 || b->x0 > roofBox.x1 || b->y0 < roofBox.y0) continue;  // under the roof
     if (b->z1 < roofBox.z0 - 1500 || b->z1 > roofBox.z1) continue;                // its top near the eave
-    // The southmost such wall; of two, the taller (the one the eave stands on).
-    if (!wall || b->y0 < wallBox.y0 - 1.0 || (std::abs(b->y0 - wallBox.y0) <= 1.0 && b->z1 > wallBox.z1)) {
+    // The southmost such wall; of two, the taller (the one the eave stands on). Lane sheeteyes1: of walls on one line, compared
+    // by their middles: a window's frame proud of the lower storey's face made that wall the southmost, and the detail was cut
+    // through the 下屋 beside the eave (例題F: 「軒の出 600」 over nothing).
+    const double line = (b->y0 + b->y1) / 2, lineNow = (wallBox.y0 + wallBox.y1) / 2;
+    if (!wall || line < lineNow - 300.0 || (std::abs(line - lineNow) <= 300.0 && b->z1 > wallBox.z1 + 1.0)) {
       wall = &o;
       wallBox = *b;
     }
@@ -115,7 +118,8 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
   // (a wall in the cut's plane was drawn as one cut face: the room behind the eave all the timber's cross), of its
   // openings, and of the posts standing in it (a post cut along its length is a column, not the wall); then clear of the
   // walls and openings only; else its middle.
-  double x = (wallBox.x0 + wallBox.x1) / 2;
+  const double from = std::max(wallBox.x0, roofBox.x0), to = std::min(wallBox.x1, roofBox.x1);  // lane sheeteyes1: under the roof
+  double x = (from + to) / 2;
   {
     const double y0 = roofBox.y0 - 300, y1 = wallBox.y1 + 1500;
     std::vector<std::pair<double, double>> across, openings, posts;  // (centre, half width) along X
@@ -143,7 +147,7 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
     for (const bool withPosts : {true, false})
       for (const double f : {0.5, 0.375, 0.625, 0.25, 0.75, 0.125, 0.875}) {
         if (found) break;
-        const double at = wallBox.x0 + (wallBox.x1 - wallBox.x0) * f;
+        const double at = from + (to - from) * f;
         if (clearOf(at, across) && clearOf(at, openings) && (!withPosts || clearOf(at, posts))) {
           x = at;
           found = true;
@@ -328,9 +332,11 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
       text = "この壁は参考値内。ほかの外壁 " + std::to_string(review.issues.size()) + " 枚が要確認（外壁の層と防火の仕様）";
     t.rows.push_back({"外壁の層と仕様", text, "", ""});
   }
-  t.notes = {"断面はモデルの外壁と屋根を、外壁の中ほどで切った物（1:20）。層の線と切り口はモデルの種類の層から描いている。",
+  t.notes = {"層はモデルの外壁と屋根の種類から。断面は構造詳細図（外壁・軒先の断面）（1:20）。",
              "防火の仕様は構造・材料の入力の「防火の仕様」で選んだ物（層から自動では当てていない）。地域・規模による要否と延焼のおそれの"
              "ある部分の照合は、外壁・軒裏・開口部の延焼確認の表。"};
+  if (const std::string over = insulationDepthWarning(document, {roof->id, wall->id}); !over.empty())  // lane sheeteyes1
+    t.notes.push_back("要確認：" + over);
   if (roofType) {
     t.notes.insert(t.notes.end(), roofType->notes.begin(), roofType->notes.end());
     t.notes.push_back(construction::roofFixingBasis());

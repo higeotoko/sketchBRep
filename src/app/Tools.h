@@ -16,6 +16,7 @@
 #include <gp_Ax1.hxx>
 #include <gp_Pln.hxx>
 
+#include "FollowGhost.h"  // lane perf6
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/OpeningFrame.h"  // docs/lanes/smallfix6.md
 #include "sbr/geom/Profile.h"
@@ -1431,6 +1432,9 @@ class TransformTool : public DrawingTool {
   // objects selected whole with them), placed by `t`: what the preview
   // shows is what the copy makes (UX-10).
   void previewPartsCopy(const gp_Trsf& t);
+  // The targets' shadow placed by `delta`, with that of the walls that go along (lane modeler-c) - which on a big model
+  // comes a moment later, when the mouse stays (lane perf6, FollowGhost.h). `status`: the status line, told whether walls go along.
+  void showGhost(const gp_Trsf& delta, std::function<QString(bool)> status);
 
   std::vector<doc::ObjectId> targets_;
   // Edges selected on their own (one edge of a line, a face or a solid):
@@ -1450,6 +1454,9 @@ class TransformTool : public DrawingTool {
     int count = 1;
   };
   std::optional<Last> last_;
+  gp_Trsf ghostDelta_;
+  std::function<QString(bool)> ghostStatus_;
+  FollowGhost follow_{[this] { if (ghostStatus_) showGhost(ghostDelta_, ghostStatus_); }};
 };
 
 class MoveTool : public TransformTool {

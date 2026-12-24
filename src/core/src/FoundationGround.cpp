@@ -43,6 +43,14 @@ std::optional<double> lowestGroundZ(const Document& document) {
   return *boundary->ground->datumZ + study.lowMm;
 }
 
+// Lane sheeteyes1: the highest one, for the 立上り's height over the ground (告示1347号 第一 第3項三号「立上り部分の高さは地上部分で」).
+std::optional<double> highestGroundZ(const Document& document) {
+  const GroundLevelStudy study = groundLevelStudy(document);
+  const auto& boundary = document.settings().siteBoundary;
+  if (!study.report || !boundary || !boundary->ground || !boundary->ground->datumZ) return std::nullopt;
+  return *boundary->ground->datumZ + study.highMm;
+}
+
 // Lane pile2: the plan's piles (nullptr: none).
 const PilePlan* pilesOf(const std::vector<PilePlan>& plans, const std::string& foundation) {
   for (const PilePlan& p : plans)
@@ -626,10 +634,14 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
                                      : atLeast(*g.allowableKNm2 >= 30.0)});
     const double stemWidth = in.value("stem_width", 150.0);
     rows.push_back({part, "立上りの厚さ", mm(stemWidth), "第3項三号：120 mm 以上", atLeast(stemWidth >= 120.0 - 1e-6)});
-    if (gl)
-      rows.push_back({part, "立上りの地上部分の高さ", mm(top - *gl) + "（GL から立上りの天端まで）", "第3項三号：300 mm 以上",
-                      atLeast(top - *gl >= 300.0 - 1e-6)});
-    else
+    if (gl) {
+      const double highest = std::max(*gl, highestGroundZ(document).value_or(*gl));
+      std::string words = mm(top - *gl) + "（GL から立上りの天端まで）";
+      if (highest > *gl + 1) words += "。地盤の高い所（GL+" + number(std::round(highest - *gl)) + "）では " + mm(std::round(top - highest));
+      const bool fromGl = top - *gl >= 300.0 - 1e-6, everywhere = top - highest >= 300.0 - 1e-6;
+      // under it only where the ground stands higher than GL: how the ground is finished there is for the person to say
+      rows.push_back({part, "立上りの地上部分の高さ", words, "第3項三号：300 mm 以上", fromGl && !everywhere ? "要確認" : atLeast(fromGl)});
+    } else
       rows.push_back({part, "立上りの地上部分の高さ", "GL が未入力", "第3項三号：300 mm 以上", "未入力"});
     const double slab = mat ? in.value("slab_thickness", 150.0) : in.value("footing_thickness", 150.0);
     const double minSlab = mat ? 120.0 : 150.0;

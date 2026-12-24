@@ -47,6 +47,16 @@ std::vector<InsulationDepthIssue> insulationDepthIssues(const Document& document
 // The lines of those thicker than their layer (not the unknown ones), joined with "\n"; empty: none.
 std::string insulationDepthWarning(const Document& document, const std::vector<ObjectId>& only = {});
 
+// Lane sheeteyes1: the hole a 換気扇 (排気)・給気口・レンジフード takes through its wall, against what stands in the wall there: the
+// frame's columns, beams, lintels and window sills (`post`: not a window), and the windows. The hole's diameter is the one its
+// note gives (「100φ」), else 100 mm. Marks not at a wall (on a ceiling) are not looked at, nor 筋かい and 間柱.
+struct DeviceHoleIssue {
+  ObjectId device, other;  // `other`: the member, or the window's wall
+  bool window = false;
+  std::string text;        // one line
+};
+std::vector<DeviceHoleIssue> deviceHoleIssues(const Document& document);
+
 // What check_drawing_set tells of the model (warnings): equipment_differs, insulation_over_layer and
 // smoke_handling_missing (a 無窓 room whose 排煙設備 or exemption is not given: SmokeWindowless.h).
 struct SheetAgreementFinding {

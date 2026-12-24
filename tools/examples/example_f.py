@@ -369,6 +369,9 @@ def build(path: str) -> list[dict]:
         # 8. 敷地：18 m × 14 m の角地。南に幅員 6 m、東に幅員 4.5 m の道路。
         call("create_polygon", {"points": SITE_PTS, "name": "敷地"}, save="site"),
         call("set_site_boundary", {"outline": "$site.id", "source": "架空の地積測量図（例題F）"}),
+        # 境界標（レーン sheeteyes1）：道路との境の点は金属標、隣地どうしの点はコンクリート杭（架空の測量図の決め）。
+        call("set_site_markers", {"points": [{"point": k, "marker": "metal" if k in (1, 2, 3) else "concrete"} for k in (1, 2, 3, 4)],
+                                  "source": "架空の地積測量図（例題F）"}),
         call("set_site_north", {"angle": -12, "source": "架空の地積測量図（例題F）", "checked_on": "2026-11-30"}),
         call("set_site_road", {"start": SITE_PTS[0], "end": SITE_PTS[1], "kind": "法42条1項1号道路（架空）", "width_m": 6.0,
                                "frontage_m": SW / 1000, "source": "架空の道路台帳（例題F）"}),
@@ -466,17 +469,17 @@ def build(path: str) -> list[dict]:
                               "note": "ガスこんろ 都市ガス 10.78kW（架空）"}, save="stove"),
         # docs/415: こんろの燃料・発熱量とレンジフード（令第20条の3、例題G と同じ入れ方）。
         call("change_device", {"id": "$stove.id", "fuel": "city_gas", "heat": 10.78}),
-        call("place_device", {"kind": "range_hood", "position": [x(1), x(4) - 250, FL1 + 2100], "airflow": [0, 1],
+        call("place_device", {"kind": "range_hood", "position": [x(1), x(4) - 250, FL1 + 2100], "airflow": [-1, 0],
                               "note": "FL+2100（亜鉛鉄板）"}, save="hood"),
         call("change_device", {"id": "$hood.id", "hood": "i", "flow_m3h": 450,
                                "flow_source": "架空のレンジフードの製品資料（静圧－風量。例題F）"}),
-        dev("supply_vent", [x(4), 150, FL1 + 2100], [0, 1], "100φ・防火覆い付 FL+2100"),
-        dev("supply_vent", [W1 - 150, x(1), FL1 + 2100], [-1, 0], "100φ・防火覆い付 FL+2100"),
-        dev("supply_vent", [150, x(3), FL2 + 2100], [1, 0], "100φ・防火覆い付 FL+2100"),
-        dev("supply_vent", [x(6), 150, FL2 + 2100], [0, 1], "100φ・防火覆い付 FL+2100"),
+        dev("supply_vent", [4095, 150, FL1 + 2100], [0, 1], "100φ・防火覆い付 FL+2100"),
+        dev("supply_vent", [W1 - 150, 455, FL1 + 2100], [-1, 0], "100φ・防火覆い付 FL+2100"),
+        dev("supply_vent", [150, 3185, FL2 + 2100], [1, 0], "100φ・防火覆い付 FL+2100"),
+        dev("supply_vent", [3910, 150, FL2 + 2100], [0, 1], "100φ・防火覆い付 FL+2100"),
         # docs/lanes/fixtures.md（2）：洗面・浴室の換気扇。前の x(7) は便所の北の壁の線の上になったので、300 北へ（洗面・浴室の中）。
-        dev("exhaust_fan", [150, x(7) + 300, FL1 + 2100], [-1, 0], "100φ・防火覆い付 FL+2100"),
-        dev("exhaust_fan", [x(6), D - 150, FL2 + 2100], [0, 1], "24h 100φ 80 m³/h・防火覆い付 FL+2100"),
+        dev("exhaust_fan", [3185, D - 150, FL1 + 2100], [0, 1], "100φ・防火覆い付 FL+2100"),
+        dev("exhaust_fan", [4785, D - 150, FL2 + 2100], [0, 1], "24h 100φ 80 m³/h・防火覆い付 FL+2100"),
         # レーン exinput1（審査 B-13）：1 階の 24 時間換気の排気機（LDK の南の壁）。前はレンジフードと浴室の換気扇だけだった。
         call("place_device", {"kind": "exhaust_fan", "position": [1180, 150, FL1 + 2100], "airflow": [0, -1],
                               "note": "24h 100φ 120 m³/h・防火覆い付 FL+2100"}, save="fan24"),
@@ -488,7 +491,7 @@ def build(path: str) -> list[dict]:
         dev("undercut", [W2, 1820, FL1 + 100], [-1, 0]),
         dev("undercut", [x(4), 5005, FL2 + 100], [1, 0]),
         dev("floor_hatch", [x(6), x(5), FL1]),
-        dev("water_heater", [x(2), D + 300, FL1 + 400]),
+        dev("water_heater", [2275, D + 300, FL1 + 400]),
     ]
     # 10b. 水回りの器具（docs/lanes/fixtures.md：LIXIL、サイズ違いだけ）。人がツールバーの「水回り」でサイズを選び、室の中を
     # クリックするのと同じ置き方（front を渡さない）：ユニットバスは室のクリックした側に寄せ、ほかは近くの壁に背を付ける。
@@ -521,7 +524,7 @@ def build(path: str) -> list[dict]:
                                                      "certification": "EB-0000（架空）", "source": F}))
     # 12. 壁量・基礎・省エネ
     floors = [
-        {"id": "1", "name": "1階", "area_m2": round(W1 * D / 1e6, 2), "weight_kn": 230, "wind_x_m2": 41.27, "wind_y_m2": 54.77,  # 見付面積算定図の区画の和（審査 A-1）
+        {"id": "1", "name": "1階", "area_m2": round(W1 * D / 1e6, 2), "weight_kn": 230, "wind_x_m2": 41.27, "wind_y_m2": 54.88,  # 見付面積算定図の区画の和（審査 A-1）
          "walls_complete": True, "plan": {"x": [0, W1], "y": [0, D]}},
         {"id": "2", "name": "2階", "area_m2": round(W2 * D / 1e6, 2), "weight_kn": 90, "wind_x_m2": 17.28, "wind_y_m2": 23.51,
          "walls_complete": True, "plan": {"x": [0, W2], "y": [0, D]}},

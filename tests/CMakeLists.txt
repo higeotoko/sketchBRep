@@ -3,6 +3,7 @@ include(GuiSlots.cmake)  # at the end: the GUI tests side by side, each on a dis
 
 add_executable(sbr_core_tests
   test_lawaudit1.cpp  # lane lawaudit1 (docs/lanes/lawaudit1.md)
+  test_sheeteyes1.cpp  # lane sheeteyes1 (docs/lanes/sheeteyes1.md)
   test_robust1.cpp  # lane robust1 (docs/lanes/robust1.md)
   test_geometry_exchange.cpp
   test_stl.cpp
@@ -88,6 +89,7 @@ add_executable(sbr_core_tests
   test_sheetfix1.cpp  # docs/lanes/sheetfix1.md (例題H の紙の食い違い)
   test_sitefix1.cpp  # docs/lanes/sitefix1.md (納まらない物を図と点検に)
   test_drawpolish1.cpp  # docs/lanes/drawpolish1.md
+  test_drawpolish2.cpp  # docs/lanes/drawpolish2.md
   test_sitefix3.cpp  # docs/lanes/sitefix3.md (実施図の言葉：無い紙・未照査・品番・床下・階段)
   test_wood2.cpp  # docs/lanes/wood2.md (告示1024 集成材・LVL, 告示1113 qa・自沈層, 告示1347 の号)
   test_timber2.cpp  # docs/lanes/timber2.md (告示1452 の Ft・枠組壁工法, 告示1024 のめりこみ・化粧ばり柱, 読めなかった行)
@@ -170,6 +172,7 @@ add_executable(sbr_core_tests
   test_perfdrawings3.cpp  # lane perfdrawings3 (docs/lanes/perfdrawings3.md)
   test_perf4.cpp  # lane perf4 (docs/lanes/perf4.md)
   test_perf5.cpp  # lane perf5 (docs/lanes/perf5.md)
+  test_perf6.cpp  # lane perf6 (docs/lanes/perf6.md)
   ExampleHouse.cpp  # lane perf4: the example houses made once for the suite
   test_wallmove.cpp  # lane wallmove (docs/lanes/wallmove.md)
   test_pointref.cpp  # lane pointref (docs/lanes/pointref.md)
@@ -283,6 +286,7 @@ add_executable(sbr_core_tests
   test_exterior.cpp  # lane exterior1
   test_refcompare1.cpp  # docs/lanes/refcompare1.md
   test_refcompare2.cpp  # docs/lanes/refcompare2.md
+  test_refcompare3.cpp  # docs/lanes/refcompare3.md
   test_partialdetails.cpp  # lane exterior1
   test_plandetail.cpp  # 平面詳細図 (docs/lanes/plandetail.md)
   test_sitefix2.cpp  # lane sitefix2 (docs/lanes/sitefix2.md)
@@ -860,6 +864,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_wall_corners_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_wall_corners COMMAND sbr_wall_corners_gui_tests)
   set_tests_properties(gui_wall_corners PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_perf6_gui_tests test_perf6_gui.cpp)  # lane perf6 (docs/lanes/perf6.md)
+  set_target_properties(sbr_perf6_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_perf6_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_perf6 COMMAND sbr_perf6_gui_tests)
+  set_tests_properties(gui_perf6 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_exterior_gui_tests test_exterior_gui.cpp)  # lane exterior1 (docs/lanes/exterior1.md)
   set_target_properties(sbr_exterior_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_exterior_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

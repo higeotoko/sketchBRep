@@ -2,6 +2,8 @@
 #include "sbr/doc/AtticVent.h"  // lane housefix2
 #include "sbr/doc/SectionDetailSheets.h"
 
+#include "GroundWork.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -448,6 +450,7 @@ SectionDetailDrawing sectionDetailDrawing(const Document& document, const draw::
     out.scale = scale;
     out.view = std::move(*view);
     out.view.keyPlan = keyPlan;
+    addFoundationDepth(document, out.view);  // lane refcompare3
     out.view.members = sectionDetailMarks(document, out.view);
     // The leaders' black dots.
     for (const auto& m : out.view.members) {
