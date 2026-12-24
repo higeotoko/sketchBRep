@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <map>
 #include <set>
 
@@ -32,6 +33,7 @@
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RoofLayers.h"
+#include "sbr/doc/RoofParts.h"
 #include "sbr/geom/Measure.h"
 
 #include "ThicknessText.h"  // lane tablefix
@@ -87,7 +89,8 @@ bool interiorWallType(const std::string& type) {
 }
 
 // Faces of a world shape whose normal's z is above `minZ` (up) or below `maxZ`: their area and their plan area.
-std::pair<double, double> facesArea(const TopoDS_Shape& shape, bool up, double limit) {
+std::pair<double, double> facesArea(const TopoDS_Shape& shape, bool up, double limit,
+                                    const std::function<bool(const TopoDS_Face&)>& without = {}) {
   double area = 0.0, plan = 0.0;
   for (TopExp_Explorer e(shape, TopAbs_FACE); e.More(); e.Next()) {
     const TopoDS_Face face = TopoDS::Face(e.Current());
@@ -100,6 +103,7 @@ std::pair<double, double> facesArea(const TopoDS_Shape& shape, bool up, double l
     if (normal.Magnitude() < 1e-12) continue;
     const double nz = normal.Z() / normal.Magnitude();
     if (up ? nz <= limit : nz >= -limit) continue;
+    if (without && without(face)) continue;
     const double a = geom::area(face);
     area += a;
     plan += a * std::abs(nz);
@@ -1025,7 +1029,9 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
     if (const construction::RoofType* type = roofTypeOf(o))  // docs/lanes/energy2b.md: a 通気層 (表3.1)
       for (const auto& l : type->layers)
         if (l.name.find("通気") != std::string::npos) p.ventilated = true;
-    const auto [slope, plan] = facesArea(document.worldShape(o), true, 1e-6);
+    const auto [slope, plan] = facesArea(document.worldShape(o), true, 1e-6, [&](const TopoDS_Face& face) {
+      return roofOpeningSide(o, face, document.worldTransform(o));  // docs/lanes/roofparts1.md
+    });
     const auto spec = Modeler::roofSpecIn(document, o.id);
     if (spec && spec->outline.size() >= 3 && plan > 0) {
       p.areaM2 = round2(polygonArea(spec->outline) * slope / plan / 1e6);
@@ -1067,6 +1073,9 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
     for (const std::string& m : p.missing)
       out.missing.push_back({p.id, envelopePartLabel(p.part) + " " + p.name, m});
   for (EnvelopeMissing& m : notMade) out.missing.push_back(std::move(m));
+  for (const PlacedRoofPart& p : roofParts(document))  // docs/lanes/roofparts1.md: not worked out as an opening: said, not passed over
+    if (p.spec.kind == "skylight" && p.lost.empty())
+      out.missing.push_back({p.id, p.name, "トップライトの熱と日射（外皮の計算は、まだトップライトの所も屋根として数えている）"});
   for (const FloorAreaRoom& f : out.floors.rooms)
     if (f.group.empty()) out.missing.push_back({f.id, "室 " + f.name, "室の種類（主たる居室・その他の居室・非居室の区分）"});
   if (!out.northGiven) out.missing.push_back({{}, "敷地", "北（方位を出すため。AI の set_site_north）"});

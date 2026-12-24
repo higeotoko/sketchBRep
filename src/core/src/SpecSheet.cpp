@@ -18,6 +18,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/PileSheets.h"
 #include "sbr/doc/Porch.h"
+#include "sbr/doc/RoofParts.h"
 #include "sbr/doc/Roofing.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SpecInputs.h"
@@ -242,6 +243,28 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
     Words notes;
     for (const DrainagePoint& p : siteDrainageOf(document).points)
       if (p.kind == "downspout") ++pipes, notes.add(p.note);
+    // The parts on the roofs (docs/lanes/roofparts1.md): each kind's words once, with how many or how long.
+    for (const char* kind : {"roof_gutter", "snow_guard", "skylight", "ridge_vent"}) {
+      std::vector<std::pair<std::string, std::pair<int, double>>> said;
+      for (const PlacedRoofPart& p : roofParts(document)) {
+        if (p.spec.kind != kind || !p.lost.empty()) continue;
+        PlacedRoofPart same = p;
+        same.lost = "-";  // (its words without its own length: the lengths are added up)
+        const std::string text = same.words();
+        auto at = std::find_if(said.begin(), said.end(), [&](const auto& s) { return s.first == text; });
+        if (at == said.end()) at = said.insert(said.end(), {text, {0, 0.0}});
+        ++at->second.first;
+        at->second.second += p.length;
+      }
+      std::string text;
+      for (const auto& [words, sum] : said) {
+        char amount[48];
+        if (std::string(kind) == "skylight") std::snprintf(amount, sizeof amount, "%d か所", sum.first);
+        else std::snprintf(amount, sizeof amount, "延べ %.1f m", sum.second / 1000.0);
+        text += (text.empty() ? "" : "／") + words + (words.empty() ? "" : "　") + amount;
+      }
+      if (!text.empty()) w.row(roofPartWord(kind), text, {"屋根伏図"});
+    }
     if (pipes) w.row("竪樋", std::to_string(pipes) + " か所" + (notes.list.empty() ? "" : "　" + notes.joined()), {"屋根伏図", "配置図"});
     ownRows("屋根工事");
   }

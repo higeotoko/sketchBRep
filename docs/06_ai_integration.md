@@ -128,6 +128,7 @@ ChatGPTの経路は `ChatGPT → 利用者のHTTPSトンネル → McpHttpServer
 
 - **書く命令には、必ず読み返しの命令がある。** `describe` の `model_write` の各要素に `read_back`（読み返しの命令の名前）が付く。MCP の道具の説明の最後にも「Read back with ○○.」と出る。足し忘れると `tests/test_mcp_thick.cpp` が落ちる。
 - 書いた後は、`.sbr` を開いて確かめずに、`read_back` の命令で確かめる。
+- 屋根の部品（docs/lanes/roofparts1.md）：`add_roof_part`（軒樋 roof_gutter・竪樋 downspout・雪止め snow_guard・トップライト skylight・換気棟 ridge_vent を屋根に置く。`all` ですべての軒先、`from_drainage` で配置図の竪樋から）・`change_roof_part`（渡したキーだけ直す）・`remove_roof_part`・`roof_parts`（読む：置いた物と、部品が付く線）。`site_info` の `roof_downspouts` は、屋根に置いた竪樋（`set_site_drainage` には持たない）。
 - 新しく足した読み返し（どれも読むだけ）：
   - `site_info`：敷地の命令が入れた物を、命令の名前の下に、その命令と同じキーで返す。`boundary`（set_site_boundary）・`roads`（set_site_road、`first` が前面道路）・`north`（set_site_north）・`zone`（set_site_zone）・`height_conditions`（set_site_height_conditions）・`energy_route`（set_energy_route）・`ground`（set_site_ground と set_ground_zones）・`drainage`（set_site_drainage）・`fire_spread_conditions`・`vicinity_map`（set_vicinity_map）。無い物は null。
   - `fire_spread_conditions`：延焼の基準線を set_fire_spread_conditions と同じキー（`boundaries` [{start, end}]・`parallel_road_confirmed`・`source`）で。読んだ物をそのまま書き戻しても何も変わらない。

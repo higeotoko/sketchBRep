@@ -24,6 +24,7 @@
 #include <gp_Pln.hxx>
 
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/RoofParts.h"
 
 namespace sbr::construction {
 namespace {
@@ -169,6 +170,7 @@ std::vector<RoofFit> roofsToFit(const doc::Document& document, const gp_Trsf& to
       if (!surface.Plane().Direct()) normal.Reverse();
       if (face.Orientation() == TopAbs_REVERSED) normal.Reverse();
       if (normal.Z() > -1e-6) continue;  // looks up, or upright
+      if (doc::roofOpeningSide(o, face, document.worldTransform(o))) continue;  // docs/lanes/roofparts1.md
       // Its loops, in plan; a face with a side that is not straight is not a roof plane this reads.
       ReadFace read;
       bool straight = true;

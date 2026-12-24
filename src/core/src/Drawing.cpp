@@ -7,6 +7,7 @@
 #include <set>
 #include "sbr/draw/Drawing.h"
 #include "sbr/doc/CeilingPlan.h"
+#include "sbr/doc/RoofParts.h"
 #include "sbr/doc/RoofPlan.h"
 #include "sbr/doc/PlanDetails.h"
 
@@ -259,7 +260,8 @@ bool coveredBy(const std::vector<FloorCover>& cover, double x, double y) {
 // docs/152): each upper face's cut moved `depth` into the solid at right angles to the face;
 // those of two faces meeting at a point (a ridge, a hip) end where they cross.
 void layerLinesUnderTops(const TopoDS_Shape& world, const gp_Pln& plane, const std::vector<double>& depths,
-                         const std::function<void(const gp_Pnt&, const gp_Pnt&)>& add) {
+                         const std::function<void(const gp_Pnt&, const gp_Pnt&)>& add,
+                         const std::function<bool(const TopoDS_Face&)>& without = {}) {
   struct Top {
     gp_Pnt a, b;
     gp_Vec m;  // in the plane, at right angles to a-b, moving 1 into the solid at right angles to the face
@@ -273,6 +275,7 @@ void layerLinesUnderTops(const TopoDS_Shape& world, const gp_Pln& plane, const s
     gp_Dir out = s.Plane().Axis().Direction();
     if (face.Orientation() == TopAbs_REVERSED) out.Reverse();
     if (out.Z() < 0.05) continue;  // not an upper face
+    if (without && without(face)) continue;
     BRepAlgoAPI_Section cut(face, plane, Standard_False);
     cut.SetNonDestructive(Standard_True);
     cut.Build();
@@ -496,6 +499,11 @@ bool selected(const doc::Document& d, const doc::Object& o, const ViewSpec& spec
   if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "foundation_pile") return false;
   // Lane mep1 段 2: a pipe's or a cable's run is drawn by the services plans only (addMepPlanMarks, its system's line).
   if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "pipe_run") return false;
+  // docs/lanes/roofparts1.md: the parts on a roof (軒樋…) are of the 屋根伏図, the elevations, the sections and the storeys'
+  // plans; the site plan marks the 竪樋 as its drainage, and a framing or a calculation plan has none of them.
+  if ((spec.kind == ViewKind::SitePlan || !spec.framingPreset.empty() || !spec.bracingFloor.empty() || spec.insulation) &&
+      o.attributes.count(doc::kRoofPartOf))
+    return false;
   if (spec.pilePlan) {  // the 杭位置図: the foundation plans' concrete only
     bool part = false;
     for (const doc::Object& root : d.objects())
@@ -2808,9 +2816,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       // its layers meet, under its upper faces (across a roof's slope), mitred where two meet.
       if (sectionDone && std::abs(n.Z()) < 1e-9) {
         const std::vector<double> depths = doc::Modeler::typeLayerDepths(document, o);
+        // (a side of a skylight's opening is no upper face: docs/lanes/roofparts1.md)
+        const auto openingSide = [&](const TopoDS_Face& face) { return doc::roofOpeningSide(o, face, document.worldTransform(o)); };
         if (!depths.empty()) layerLinesUnderTops(world, plane, depths, [&](const gp_Pnt& a, const gp_Pnt& b) {
           layerLines.push_back(line(Pen::Visible, proj.uv(a), proj.uv(b)));
-        });
+        }, openingSide);
         // A wall of a build-up (docs/156): upright lines where its layers cross the cut, broken
         // where the cut passes through its openings.
         const auto planes = doc::Modeler::wallLayerPlanes(document, o);
@@ -2869,11 +2879,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                 }
               }
             } else {
-              layerLinesUnderTops(world, plane, {band->depth}, mark);
+              layerLinesUnderTops(world, plane, {band->depth}, mark, openingSide);
               if (!band->edges.empty() && layerLines.size() > before)  // A3-4: the ceiling insulation's own layer
                 layerLinesUnderTops(world, plane, band->edges, [&](const gp_Pnt& a, const gp_Pnt& b) {
                   layerLines.push_back(line(Pen::Visible, proj.uv(a), proj.uv(b)));
-                });
+                }, openingSide);
             }
             insulationPlaces.insert(band->place);
             if (layerLines.size() > before) insulationMarked[part][band->text].insert(o.id);
@@ -2947,7 +2957,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               if (s.GetType() != GeomAbs_Plane) continue;
               gp_Dir out = s.Plane().Axis().Direction();
               if (f.Current().Orientation() == TopAbs_REVERSED) out.Reverse();
-              if (out.Z() < 0.05) continue;
+              if (out.Z() < 0.05 || doc::roofOpeningSide(o, TopoDS::Face(f.Current()), document.worldTransform(o))) continue;
               const gp_Pnt p = s.Plane().Location();
               const gp_Vec m(out);
               // One function per plane (faces of one slope share it).
@@ -4239,6 +4249,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         if (detail::seenFromViewer(document, p, n, label.wall, 1e7)) view.bracingMarks.back().seenAt.push_back(proj.uv(p));
     }
   // docs/lanes/firedraw.md (A8-7): the 延焼のおそれのある部分 on the walls facing the viewer (from the fire lines).
+  if (spec.kind == ViewKind::Elevation && spec.annotations && !spec.window) detail::addRoofPartElevationMarks(document, spec, view);
   if (spec.kind == ViewKind::Elevation && spec.annotations && !spec.window) {
     // docs/lanes/smallfix.md (A8-7): the boxes of one distance that touch on the view (walls side by side, a wall's
     // stretches) are one range with one set of words, beside it (example F's east elevation had the same words twice,
@@ -4857,6 +4868,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         gp_Dir n = surface.Plane().Axis().Direction();
         if (face.Orientation() == TopAbs_REVERSED) n.Reverse();
         if (n.Z() < 0.1 || n.Z() > 0.99) continue;  // the upper slopes only
+        if (doc::roofOpeningSide(o, face, document.worldTransform(o))) continue;  // docs/lanes/roofparts1.md
         const gp_Vec h(n.X(), n.Y(), 0.0);
         if (std::abs(h.Normalized().Dot(gp_Vec(viewer))) > 0.2) continue;  // not seen sideways here
         GProp_GProps props;

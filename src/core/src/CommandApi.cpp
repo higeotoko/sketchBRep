@@ -14,6 +14,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SeismicLoad.h"  // docs/lanes/seismic1.md
 #include "sbr/doc/SpecInputs.h"
+#include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/PermitApplication.h"  // lane forms1
 #include "sbr/doc/OtherLaws.h"  // lane otherlaw1
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
@@ -39,6 +40,7 @@
 #include "sbr/doc/PermitIntake.h"
 #include "sbr/doc/IntakeSheets.h"
 #include "HeightTwoApi.h"  // docs/lanes/height2.md
+#include "RoofPartsApi.h"  // docs/lanes/roofparts1.md
 #include "sbr/Interference.h"  // lane smalltools
 #include "sbr/doc/SelectionTools.h"  // lane smalltools
 #include "PointRef.h"  // docs/lanes/pointref.md
@@ -1780,6 +1782,13 @@ std::string attributeOr(const doc::Object* o, const char* key) {
 
 // Everything the set_site_* commands (and set_energy_route, set_vicinity_map, set_fire_spread_conditions) keep,
 // each under the name of its command without set_ / site_, with the keys the command takes.
+void putRoofDownspouts(const doc::Document& document, json& out) {  // docs/lanes/roofparts1.md
+  json spouts = json::array();
+  for (const doc::DrainagePoint& p : doc::siteDrainageOf(document).points)
+    if (!p.part.empty()) spouts.push_back({{"id", p.part}, {"at", {p.at[0], p.at[1]}}, {"name", p.name}, {"note", p.note}});
+  if (!spouts.empty()) out["roof_downspouts"] = std::move(spouts);
+}
+
 json siteInfoJson(const doc::Document& document) {
   const auto& settings = document.settings();
   const auto& site = settings.siteBoundary;
@@ -1811,6 +1820,7 @@ json siteInfoJson(const doc::Document& document) {
     out["energy_route"] = nullptr;
     out["ground"] = nullptr;
     out["drainage"] = json::parse(settings.siteDrainage, nullptr, false);
+    putRoofDownspouts(document, out);
     out["fences"] = json::parse(settings.siteFences, nullptr, false);  // docs/lanes/fence.md
     out["fire_spread_conditions"] = fireSpreadConditionsJson(document);
     return out;
@@ -1874,6 +1884,8 @@ json siteInfoJson(const doc::Document& document) {
   }
   // set_site_drainage (as kept, the keys it takes)
   out["drainage"] = json::parse(settings.siteDrainage, nullptr, false);
+  // docs/lanes/roofparts1.md: the 竪樋 the model has on its roofs, not kept in set_site_drainage (roof_parts)
+  putRoofDownspouts(document, out);
   // set_site_fences (as kept): docs/lanes/fence.md
   out["fences"] = json::parse(settings.siteFences, nullptr, false);
   // set_fire_spread_conditions
@@ -4106,6 +4118,55 @@ const std::vector<CommandDef>& commands() {
          must(m.flashRoof(roof, a.value("rise", had ? had->rise : 120.0), a.value("width", had ? had->width : 150.0)));
          return flashingJson(*m.roofFlashing(roof));
        }},
+      {"add_roof_part",  // docs/lanes/roofparts1.md
+       "docs/lanes/roofparts1.md: a part on roof 'roof', an object of its own that goes with the roof (made again when it is "
+       "changed, moved, joined; gone with it). 'kind': roof_gutter 軒樋 / downspout 竪樋 / snow_guard 雪止め / skylight トップライト / "
+       "ridge_vent 換気棟. 'at' [x, y] (mm, world): the part goes to the nearest line that suits it (gutter, downspout, guard: an "
+       "eave; vent: a ridge, or a shed's high edge: 'line' eave / high / ridge to say which), a skylight's centre. 'all': true "
+       "(gutter, guard): every eave of the roof that has none. Sizes in mm, defaults for drawing only (no law's or product's "
+       "value): roof_gutter 'shape' half 半丸 (default) / box 角, 'width' 105, 'height' 90 (box), 'start' / 'end' kept off the "
+       "eave's ends (corners between two gutters are mitred); downspout 'shape' round / square, 'width' 60, 'offset' in from the "
+       "eave's edge (default: to the wall it finds), down to the ground or onto a lower roof under it; snow_guard 'shape' angle / "
+       "clip, 'width' 50, 'height' 50, 'up' 400 from the eave along the slope, 'rows' 1, 'row_pitch' 1000, 'spacing' 455 (clips), "
+       "'start', 'end'; skylight 'width' 780 (across the fall), 'length' 980 (along the slope), 'height' 80, cut out of the roof, "
+       "wholly on one slope; ridge_vent 'length' 1820 (0: all the ridge), 'width' 150 each side, 'height' 60, 'vent_area_cm2' "
+       "(有効開口, as its papers give it). 'mark', 'product', 'note': words. A skylight's daylight is counted only with both "
+       "'room' (id, or a name only one room has) and 'daylight_factor' (0-3.0, 令第20条第2項, worked out by the person): width x "
+       "length x factor. A downspout to the ground is one of set_site_drainage's 竪樋: placed within 300 mm of one given there it "
+       "takes it over; 'from_drainage': true makes all of those parts (no 'roof', 'at'). Drawn on the 屋根伏図, elevations, sections, "
+       "the 特記仕様書. Refused with the reason, nothing placed, when it has no place. One undo step. Returns 'parts'.",
+       SCHEMA({"type": "object", "properties": {"kind": {"type": "string", "enum": ["roof_gutter", "downspout", "snow_guard", "skylight", "ridge_vent"]},
+               "roof": {"type": "string"}, "at": {"type": "array", "items": {"type": "number"}}, "all": {"type": "boolean"},
+               "from_drainage": {"type": "boolean"}, "line": {"type": "string", "enum": ["eave", "high", "ridge"]},
+               "shape": {"type": "string"}, "width": {"type": "number"}, "height": {"type": "number"}, "length": {"type": "number"},
+               "start": {"type": "number"}, "end": {"type": "number"}, "up": {"type": "number"}, "rows": {"type": "integer"},
+               "row_pitch": {"type": "number"}, "spacing": {"type": "number"}, "offset": {"type": "number"},
+               "mark": {"type": "string"}, "product": {"type": "string"}, "note": {"type": "string"}, "room": {"type": "string"},
+               "daylight_factor": {"type": "number"}, "vent_area_cm2": {"type": "number"}}, "required": ["kind"]}),
+       [](doc::Modeler& m, const json& a) { return roofparts::add(m, a); }},
+      {"change_roof_part",
+       "docs/lanes/roofparts1.md: the part on a roof 'id' with the keys given changed (those of add_roof_part for its kind; the rest "
+       "stay; null takes offset, daylight_factor, vent_area_cm2, mark, product, note, room away). 'at': moved there, to the nearest "
+       "line that suits it. One undo step. Returns the part as roof_parts gives it.",
+       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "at": {"type": "array", "items": {"type": "number"}},
+               "line": {"type": "string", "enum": ["eave", "high", "ridge"]}, "shape": {"type": "string"}, "width": {"type": "number"},
+               "height": {"type": "number"}, "length": {"type": "number"}, "start": {"type": "number"}, "end": {"type": "number"},
+               "up": {"type": "number"}, "rows": {"type": "integer"}, "row_pitch": {"type": "number"}, "spacing": {"type": "number"},
+               "offset": {"type": ["number", "null"]}, "mark": {"type": ["string", "null"]}, "product": {"type": ["string", "null"]},
+               "note": {"type": ["string", "null"]}, "room": {"type": ["string", "null"]},
+               "daylight_factor": {"type": ["number", "null"]}, "vent_area_cm2": {"type": ["number", "null"]}}, "required": ["id"]}),
+       [](doc::Modeler& m, const json& a) { return roofparts::change(m, a); }},
+      {"remove_roof_part",
+       "docs/lanes/roofparts1.md: the part on a roof 'id' (or 'ids') taken away; a skylight's opening in the roof closes. One undo step.",
+       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "ids": {"type": "array", "items": {"type": "string"}}}}),
+       [](doc::Modeler& m, const json& a) { return roofparts::remove(m, a); }},
+      {"roof_parts",
+       "docs/lanes/roofparts1.md: the parts on the roofs as they stand (of 'roof' when given): 'parts' [the keys add_roof_part takes "
+       "(world), id, name, roof, label, text, length_mm, foot and to_ground (竪樋), daylight (トップライト: whether it is counted), "
+       "placed; 'problem' why it has no place on its roof any more (then it is not drawn on the 屋根伏図)] and 'roofs' [{id, name, "
+       "lines [{line eave / high / ridge, from, to, length_mm}]}]: where parts can go. Read only.",
+       SCHEMA({"type": "object", "properties": {"roof": {"type": "string"}}}),
+       [](doc::Modeler& m, const json& a) { return roofparts::list(m.document(), a); }},
       {"create_stair",
        "A stair along 'path': its walking line in plan ([x, y] or \"X1/Y1\" points), the middle of its width, from "
        "the foot of the first riser to the edge of the upper floor. Two points: a straight stair; more: it turns "
@@ -10713,6 +10774,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "wall_sill_fits",  // docs/lanes/sillwall.md
       "earth_floors",  // docs/lanes/doma.md
       "porches",  // docs/lanes/porch.md
+      "roof_parts",  // docs/lanes/roofparts1.md
       "bay_windows",  // docs/lanes/baywindow.md
       "attic_storages",  // docs/lanes/rebarloft.md
       "sheet_scales",  // lane hfinish
@@ -10733,6 +10795,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
 // tests/test_mcp_thick.cpp. "set_drawing_pen" reads itself (given none of its keys, it says what the pen is).
 const std::map<std::string, std::string>& readBacks() {
   static const std::map<std::string, std::string> table = {
+      {"add_roof_part", "roof_parts"}, {"change_roof_part", "roof_parts"}, {"remove_roof_part", "roof_parts"},  // docs/lanes/roofparts1.md
       // shapes, edits of shapes and their placement: the object as it is now
       {"create_rectangle", "get_object"}, {"create_circle", "get_object"}, {"create_regular_polygon", "get_object"},
       {"create_arc", "get_object"}, {"create_dimension", "get_object"}, {"create_guide", "get_object"},

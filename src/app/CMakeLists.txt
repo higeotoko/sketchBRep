@@ -51,6 +51,7 @@ add_library(sbr_ui STATIC
   EarthFloorDialog.cpp  # docs/lanes/doma.md
   PorchDialog.cpp  # docs/lanes/porch.md
   BayWindowDialog.cpp  # docs/lanes/baywindow.md
+  RoofPartsDialog.cpp  # docs/lanes/roofparts1.md
   RebarLoftDialogs.cpp  # docs/lanes/rebarloft.md
   FoundationSupportsDialog.cpp FoundationSupportsDialog.h
   SeismicLoadDialog.cpp SeismicLoadDialog.h  # docs/lanes/seismic1.md

@@ -27,6 +27,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"  // lane layout
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/RoofParts.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/ShadowRegulation.h"
 #include "sbr/doc/SiteFence.h"
@@ -592,6 +593,37 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
   }
   for (auto& note : notes) view.calculationNotes.push_back(std::move(note));
   return wallDistances;
+}
+
+// The parts on the roofs (docs/lanes/roofparts1.md): their shapes are drawn with the building's; each kind named once, on
+// the part nearest to the viewer that is on this side of its roof.
+void addRoofPartElevationMarks(const doc::Document& document, const ViewSpec& spec, View& view) {
+  const Uv uv(spec.frame);
+  const gp_Dir towards = spec.frame.Direction();  // to the viewer
+  std::map<std::string, std::pair<double, gp_Pnt>> nearest;
+  for (const doc::PlacedRoofPart& p : doc::roofParts(document)) {
+    if (!p.lost.empty() || p.plan.empty()) continue;
+    const doc::Object* o = document.find(p.id);
+    const Bnd_Box b = document.worldBounds(*o);
+    if (b.IsVoid()) continue;
+    if (p.spec.line == "eave" && p.spec.way[0] * towards.X() + p.spec.way[1] * towards.Y() < 0.7) continue;
+    gp_Pnt at((b.CornerMin().XYZ() + b.CornerMax().XYZ()) / 2);
+    if (p.spec.kind == "skylight") {
+      // Seen only from the side its slope faces: its lower edge towards the viewer.
+      const gp_Vec up(p.plan.front().points[0], p.plan.front().points[3]);
+      if (up.X() * towards.X() + up.Y() * towards.Y() > -0.3 * std::hypot(up.X(), up.Y())) continue;
+    }
+    if (p.spec.kind == "roof_gutter" || p.spec.kind == "snow_guard") {
+      const gp_Pnt &a = p.plan.front().points[0], &c = p.plan.front().points[1];
+      at = gp_Pnt(a.XYZ() * 0.7 + c.XYZ() * 0.3);
+    }
+    const double depth = uv.depth(at);
+    const auto known = nearest.find(p.spec.kind);
+    if ((known == nearest.end() || depth > known->second.first + 1.0) &&
+        detail::seenFromViewer(document, at.Translated(gp_Vec(towards) * 100.0), towards, p.id, 1e7)) nearest[p.spec.kind] = {depth, at};
+  }
+  for (const auto& [kind, where] : nearest)
+    view.bracingMarks.push_back({uv(where.second), doc::roofPartWord(kind), 2.5});
 }
 
 std::vector<bool> addElevationSiteMarks(const doc::Document& document, const ViewSpec& spec, double groundZ, double left, double right,

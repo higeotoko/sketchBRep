@@ -86,7 +86,8 @@ void MainWindow::showSiteDrainageDialog() {
   const json given = json::parse(doc.settings().siteDrainage, nullptr, false);
   const std::vector<std::pair<QString, QString>> pointKinds = {
       {QStringLiteral("sewage_basin"), tr("汚水ます")}, {QStringLiteral("rain_basin"), tr("雨水ます")},
-      {QStringLiteral("public_basin"), tr("公共ます")}, {QStringLiteral("manhole"), tr("マンホール")}};
+      {QStringLiteral("public_basin"), tr("公共ます")}, {QStringLiteral("manhole"), tr("マンホール")},
+      {QStringLiteral("downspout"), tr("竪樋")}};  // docs/lanes/roofparts1.md: (without it a 竪樋 given came back as a 汚水ます)
   const std::vector<std::pair<QString, QString>> routeKinds = {
       {QStringLiteral("sewage"), tr("汚水管")}, {QStringLiteral("rain"), tr("雨水管")}, {QStringLiteral("combined"), tr("合流")},
       {QStringLiteral("effluent"), tr("放流管（浄化槽から）")}};
@@ -248,12 +249,19 @@ void MainWindow::showSiteDrainageDialog() {
     if (extra) v->addWidget(extra);
     tabs->addTab(w, title);
   };
-  page(points, tr("ます"), [&] { addPoint(QStringLiteral("sewage_basin"), 0, 0, {}, {}); },
+  // docs/lanes/roofparts1.md: the 竪樋 the model has on its roofs are the site's too: not to be entered again.
+  int spouts = 0;
+  for (const auto& p : doc::siteDrainageOf(doc).points) spouts += !p.part.empty();
+  auto* spoutNote = new QLabel(spouts > 0 ? tr("このほかに、屋根に置いた竪樋が %1 か所あります（配置図に描きます。直すのは「屋根の部品」）。").arg(spouts)
+                                          : tr("竪樋は「屋根の部品」でモデルに置くこともできます（置いた物は配置図にも出るので、ここには入れません）。"));
+  spoutNote->setObjectName(QStringLiteral("siteDrainageSpouts"));
+  spoutNote->setWordWrap(true);
+  page(points, tr("ます・竪樋"), [&] { addPoint(QStringLiteral("sewage_basin"), 0, 0, {}, {}); },
        [&] {  // the corners of the selected lines become sewage basins (the kind can be changed in the table)
          for (const auto& line : selectedLines())
            for (const auto& p : line) addPoint(QStringLiteral("sewage_basin"), p[0].get<double>(), p[1].get<double>(), {}, {});
        },
-       tr("選んだ線の角にますを置く"));
+       tr("選んだ線の角にますを置く"), spoutNote);
   page(routes, tr("排水管"), [&] { addRoute(QStringLiteral("sewage"), {}, {}, {}); },
        [&] {
          for (const auto& line : selectedLines()) addRoute(QStringLiteral("sewage"), pointsText(line), {}, {});
@@ -290,6 +298,11 @@ void MainWindow::showSiteDrainageDialog() {
   disposal->setObjectName(QStringLiteral("siteDrainageDisposal"));
   disposal->setToolTip(tr("便所の汚水を終末処理場のある公共下水道へ流すか、浄化槽で処理して放流するか（浄化槽を入れると「浄化槽」になります）"));
   form->addRow(tr("汚水の処理"), disposal);
+  // docs/lanes/roofparts1.md: where the rain goes (set_site_drainage's rain_outlet: it was lost when this window was OKed).
+  auto* outlet = new QLineEdit(QString::fromStdString(given.value("rain_outlet", std::string())));
+  outlet->setObjectName(QStringLiteral("siteDrainageRainOutlet"));
+  outlet->setPlaceholderText(tr("道路側溝・公共下水道（雨水管）・敷地内浸透など"));
+  form->addRow(tr("雨水の放流先"), outlet);
   auto* source = new QLineEdit(QString::fromStdString(given.value("source", std::string())));
   source->setObjectName(QStringLiteral("siteDrainageSource"));
   source->setPlaceholderText(tr("下水道台帳・現況測量図など"));
@@ -384,6 +397,7 @@ void MainWindow::showSiteDrainageDialog() {
     }
     if (const QString d = disposal->currentData().toString(); !d.isEmpty()) out["disposal"] = d.toStdString();
     if (noWall->isChecked()) out["no_retaining_wall"] = true;
+    if (!outlet->text().trimmed().isEmpty()) out["rain_outlet"] = outlet->text().trimmed().toStdString();
     if (!source->text().trimmed().isEmpty()) out["source"] = source->text().trimmed().toStdString();
     if (!errors.isEmpty()) {
       message->setText(tr("x,y; x,y の形で入れます：%1").arg(errors.join(QStringLiteral("、"))));

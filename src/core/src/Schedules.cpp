@@ -57,6 +57,7 @@
 #include "sbr/doc/FireCompartments.h"
 #include "sbr/doc/RoofLayers.h"  // docs/lanes/rooflayers.md
 #include "sbr/doc/SashCatalog.h"  // smallfix5: a door without glass gives no daylight
+#include "sbr/doc/RoofParts.h"
 #include "sbr/doc/Roofing.h"     // docs/lanes/smallrules.md
 #include "DrawingInternal.h"     // lane nobori3: roofFramingSheets
 #include "sbr/doc/AtticStorage.h"  // lane ifix: 誤-1
@@ -657,6 +658,12 @@ static RoomOpeningInputs roomOpeningInputsMade(const Document& document) {
         if (o.ventilationM2 >= 0.0) row.estimatedVentilation += o.ventilationM2 * 1e6;
         else if (o.fitting.rfind("引違い", 0) == 0) row.estimatedVentilation += o.width * o.height / 2.0;
         else ++row.ventilationEstimatesMissing;
+      }
+      // docs/lanes/roofparts1.md: the トップライト said to light this room, with the factor the person gave (令20条2項: 3.0 at
+      // most). One without a factor is not counted (the table names it).
+      if (const double sky = skylightDaylight(document, row.room.id, row.room.name); sky > 0.0) {
+        row.daylightArea += sky;
+        row.estimatedDaylight += sky;
       }
     }
     out.rooms.push_back(std::move(row));
@@ -5979,6 +5986,7 @@ std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
           }
           area += o.width * o.height * std::min(f, 3.0);
         }
+        area += skylightDaylight(document, entry.room.id, entry.room.name);  // docs/lanes/roofparts1.md
         if (floor > 0 && area >= floor / 20 - 1e-6) continue;
         (missing || floor <= 0 ? unknown : windowless) += std::string((missing || floor <= 0 ? unknown : windowless).empty() ? "" : "、") +
                                                           entry.room.name;
@@ -8468,6 +8476,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
   } else if (which == 6) {
     // docs/207: daylight and ventilation of the rooms (法 28 条, 令 19・20 条; docs/203, 205).
     const RoomOpeningInputs inputs = roomOpeningInputs(document);
+    bool skylights = false;  // docs/lanes/roofparts1.md
     t.title = "採光・換気計算表";
     t.headers = {"室名", "階", "区分", "床面積 (m2)", "開口", "開口の面積 (m2)", "採光補正係数", "採光に有効な面積 (m2)",
                  "換気に有効な面積 (m2)", "排煙に有効な面積 (m2)", "照合", "係数の根拠"};
@@ -8515,6 +8524,17 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                           none ? o.noDaylight + "。採光のための開口部に当たらない（法 28 条 1 項）" : o.daylightBasis});
         first = false;
       }
+      // docs/lanes/roofparts1.md: the トップライト said to light this room.
+      for (const PlacedRoofPart& p : skylightsOf(document, r.id, r.name)) {
+        const double area = p.spec.width * p.spec.length;
+        t.rows.push_back({first ? r.name : "", first ? r.level : "", first ? daylightKindName(r.daylightKind) : "", first ? floor : "",
+                          p.name, permitArea(document, area, false), p.spec.daylightFactor ? number(*p.spec.daylightFactor, 2) : "未入力",
+                          p.spec.daylightFactor ? permitArea(document, area * *p.spec.daylightFactor, false) : "", "数えない", "", "",
+                          p.spec.daylightFactor ? "天窓：入れた採光補正係数（施行令 第 20 条 2 項：天窓は算定した数値に 3.0 を乗じ、3.0 を限度）"
+                                                : "天窓：採光補正係数が未入力なので数えていない"});
+        skylights = true;
+        first = false;
+      }
       if (first)
         t.rows.push_back({r.name, r.level, daylightKindName(r.daylightKind), floor, "（開口候補なし）", "", "", "", "", "", "", ""});
       const bool dwelling = r.daylightKind == "dwelling";
@@ -8543,7 +8563,9 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                "排煙：天井又は壁の帯（天井高 2.6 m 以下は天井から下方 80 cm 以内、2.6 m 超は床から 1.8 m 以上。令和7年国交告第992号）にある開放できる部分を、"
                "床面積の 1/50 と比べる（施行令 第 116 条の 2 第 1 項第二号、e-Gov 2026-12-21 確認）。1/50 未満は排煙上の無窓居室。"
                "引違い・片引きは半分、開き戸は全部、FIX は 0。開き方の分からない開口は未判定（すべり出しはメーカーの角度で人が割合を入れる）。",
-               "照合は参考で、合否の判定ではない。天窓・大臣の定める緩和・1台で複数の室をまかなう換気設備の合計は見ていない。"};
+               skylights ? "照合は参考で、合否の判定ではない。天窓は、照らす室と採光補正係数を入れた物だけを数え、面積はトップライトの幅×長さ（換気には数えない）。大臣の定める緩和・"
+                           "1台で複数の室をまかなう換気設備の合計は見ていない。"
+                         : "照合は参考で、合否の判定ではない。天窓・大臣の定める緩和・1台で複数の室をまかなう換気設備の合計は見ていない。"};
     for (const InputDiffer& d : inputDiffers(document))
       if (d.kind == "daylight_factor_differs") t.notes.push_back("要確認：" + d.text);
     // docs/467 §6: a kitchen left out of the 居室 but open (no door) to one: read as one room, what the daylight comes to.

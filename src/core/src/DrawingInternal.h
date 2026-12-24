@@ -72,6 +72,8 @@ struct SiteDimensionTiers {
   static constexpr double distanceBeyond = 3.0;
   static constexpr double faceBeside = 4.0;
 };
+// docs/lanes/roofparts1.md: an elevation's words for the parts on the roofs (軒樋・竪樋…), each kind once.
+void addRoofPartElevationMarks(const doc::Document& document, const ViewSpec& spec, View& view);
 std::vector<bool> addElevationSiteMarks(const doc::Document& document, const ViewSpec& spec, double groundZ, double left, double right,
                                         View& view, double& u0, double& u1);
 // Lane sectab (DrawingSeen.cpp, 例題H の 2 回目の比べ 申3): whether `point` is seen from the viewer: no other body of the
