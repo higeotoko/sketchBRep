@@ -100,6 +100,7 @@ add_library(sbr_core STATIC
   src/SpecSheet.cpp  # 特記仕様書 (the same)
   src/CeilingPlan.cpp  # lane ceiling1: the 天井伏図
   src/PlanDetails.cpp  # lane plandetail: the 平面詳細図
+  src/WorkMarks.cpp  # lane sitefix2: the 実施図 marks
   src/ConstructionSet.cpp  # lane ceiling1: the 実施図 set
   src/SheetParts.cpp  # lane hfinish: the cover, the member marks' table
   src/BalconyArea.cpp  # docs/lanes/smallfix6.md

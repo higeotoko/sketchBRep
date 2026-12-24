@@ -1601,14 +1601,15 @@ bool framingMarks(const std::set<std::string>& symbols) {
 // drawing (items [0, drawingEnd): its lines, words and caption) is moved up clear of it (2 mm), as far as the paper's top
 // margin and the words over the drawing (items [drawingEnd, legendFirst) above its middle: the notes) let it; a drawing
 // with no room over it stays (the sheet check says so).
-void liftOverLegend(std::vector<Item>& items, std::size_t drawingEnd, std::size_t legendFirst, const Paper* paper, double s) {
+// `gap`: paper mm kept between them (lane sitefix2: less on the construction set's larger services plan).
+void liftOverLegend(std::vector<Item>& items, std::size_t drawingEnd, std::size_t legendFirst, const Paper* paper, double s, double gap = 2.0) {
   if (legendFirst >= items.size() || drawingEnd == 0 || drawingEnd > legendFirst) return;
   Box drawing, legend;
   for (std::size_t k = 0; k < drawingEnd; ++k) extentOf(items[k], s, drawing);
   for (std::size_t k = legendFirst; k < items.size(); ++k) extentOf(items[k], s, legend);
   if (drawing.empty() || legend.empty()) return;
   if (legend.x1 < drawing.x0 || legend.x0 > drawing.x1) return;  // not under it
-  const double need = legend.y1 + 2.0 * s - drawing.y0;
+  const double need = legend.y1 + gap * s - drawing.y0;
   if (need <= 0) return;
   const double top = (paper->h - kMargin - 1.0) * s;
   double ceiling = top;
@@ -1631,6 +1632,19 @@ void liftOverLegend(std::vector<Item>& items, std::size_t drawingEnd, std::size_
   const double by = std::min(need, ceiling - drawing.y1);
   if (by <= 0) return;
   for (std::size_t k = 0; k < drawingEnd; ++k) translate(items[k], 0, by);
+}
+
+// Lane sitefix2 (A-9): the construction set's services plan (larger, with a legend row for each kind of pipe) that could not
+// be lifted clear: its caption (item `caption`) beside the legend, over the title block, not on the legend's rows.
+void captionBesideLegend(std::vector<Item>& items, std::size_t caption, std::size_t legendFirst, const Paper* paper, double s) {
+  if (caption >= legendFirst || legendFirst >= items.size()) return;
+  Box words, legend;
+  extentOf(items[caption], s, words);
+  for (std::size_t k = legendFirst; k < items.size(); ++k) extentOf(items[k], s, legend);
+  if (legend.y1 <= words.y0 || legend.x1 <= words.x0 || legend.x0 >= words.x1) return;
+  const double by = legend.x1 + 3.0 * s - words.x0;
+  if (words.x1 + by > (paper->w - kMargin - 1.0) * s || words.y0 < (kMargin + kTitleH + 1.0) * s) return;
+  translate(items[caption], by, 0);
 }
 
 void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const std::set<int>& hatchPatterns = {},
@@ -2859,7 +2873,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   };
   // Lane plandetail: a span of the openings' tier from one grid line to the next is the grid lines' own: not written twice.
   const auto writtenByAxes = [&](int side, std::size_t tier, double a, double b) {
-    if (!detailTiers || tier != 0 || !openingTier[side]) return false;
+    if (!detailTiers || side >= 2 || tier != 0 || !openingTier[side]) return false;  // lane sitefix2 (B-15): over and on the right there is no tier of the grid lines' own
     const std::vector<double>& axes = own[side % 2 == 0 ? 0 : 1];
     for (std::size_t i = 0; i + 1 < axes.size(); ++i)
       if (std::abs(axes[i] - a) < 1.0 && std::abs(axes[i + 1] - b) < 1.0) return true;
@@ -4433,7 +4447,8 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     appendLegend(items, paper, s, {}, view.symbols, false, view.symbolSizes);
     framingLegend = true;
   }
-  if (frame && !spec.compactDiagram) liftOverLegend(items, drawingEnd, legendFirst, paper, s);  // lane draftfix2
+  if (frame && !spec.compactDiagram) liftOverLegend(items, drawingEnd, legendFirst, paper, s, view.spec.mep && view.spec.workInFull ? 0.5 : 2.0);  // lane draftfix2
+  if (frame && !spec.compactDiagram && view.spec.mep && view.spec.workInFull) captionBesideLegend(items, drawingEnd - 1, legendFirst, paper, s);  // lane sitefix2
   if (frame) frameAndTitle(items, paper, spec, title, s, !view.notToScale);
   if (framing && !view.symbols.count("foundation_pile") && !spec.forSubmission) {  // lane pile2: with the piles, in the notes; lane submitset
     // Lane floorfound: with a legend, over its title (凡例) instead of under its rows (the 1階床伏図's five rows ran into them).

@@ -1,3 +1,4 @@
+#include "WorkMarks.h"
 #include "sbr/doc/SheetParts.h"
 
 #include <Bnd_Box.hxx>
@@ -188,6 +189,8 @@ draw::Table memberMarkTable(draw::View& view) {
       rest = rest.substr(others.size());
       while (!rest.empty() && rest.front() == ' ') rest.erase(rest.begin());
     }
+    std::string inARow;  // lane sitefix2
+    if (const std::size_t at = rest.find(kInARow); at != std::string::npos) inARow = rest.substr(at), rest = rest.substr(0, at);
     std::string pitch;
     if (const std::size_t at = rest.find(" @"); at != std::string::npos) {
       pitch = rest.substr(at + 1);
@@ -216,6 +219,7 @@ draw::Table memberMarkTable(draw::View& view) {
         }
       }
     }
+    m.text += inARow;
   }
   std::sort(order.begin(), order.end(), [](const std::string& a, const std::string& b) {
     const auto split = [](const std::string& s) {

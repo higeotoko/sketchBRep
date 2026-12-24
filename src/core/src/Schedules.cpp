@@ -10129,6 +10129,13 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         continue;
       Planned q{mepPlanTitle(storey), p.view, std::nullopt, {}};
       q.view->mep = true;
+      if (construction) {  // lane sitefix2 (A-9): as large as the 電灯・コンセント図 (1:100 held no pipe's size by its pipe)
+        q.view->workInFull = true;
+        q.scaleKind = "ceiling";
+        q.chosenScale = sheetScaleFor(chosenScales, q.scaleKind, q.name, spec.scale, &q.scaleGiven);
+        q.scale = q.chosenScale;
+        q.scaleGroup = "給排水衛生・電気設備図";
+      }
       q.view->title = q.name;
       services.push_back(std::move(q));
     }
@@ -10199,6 +10206,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     const double chosen = sheetScaleFor(chosenScales, "framing", framing->title, spec.scale, &given);
     draw::ViewSpec at = markedAtScale(*framing, chosen);  // lane symscale: chosen or not
     at.forWork = spec.purpose == kConstructionPurpose;  // lane sitefix1: what does not fit, marked and told on it
+    at.workInFull = construction;  // lane sitefix2
     if (const auto first = draw::makeView(document, at)) {
       // Lane drawmarks (§11, the owner's answer「1:50 にそろえて」): at its scale always; cut into parts at grid lines (or
       // on a larger paper) when it does not fit the set's paper, never made smaller.
@@ -10304,6 +10312,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         bool given = false;
         const double chosen = sheetScaleFor(chosenScales, "frame_elevation", s.title, spec.scale, &given);
         s = markedAtScale(s, chosen);  // lane symscale: chosen or not
+        s.workInFull = construction;  // lane sitefix2
         frameLines.push_back({std::move(s), chosen, given});
       };
       if (grid.x.size() >= 2) {
@@ -10666,6 +10675,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         }
         const std::string name = ceilingPlanTitle(storey);
         Planned c{name, ceilingPlanSpec(document, *p.view, name), std::nullopt, {}};
+        c.view->workInFull = true;  // lane sitefix2
         c.beside = ceilingPlanTables(document, *c.view);
         c.scaleKind = scaleKindOf(*c.view);
         c.chosenScale = sheetScaleFor(chosenScales, c.scaleKind, name, spec.scale, &c.scaleGiven);
@@ -11334,7 +11344,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         if (!viewSpec.insulation) viewSpec.hatchScale = p->scale;
       }
       // Plans: where the sections are cut, with their sheet numbers.
-      if (viewSpec.kind == draw::ViewKind::Plan && viewSpec.framingPreset != kCeilingPlanPreset && viewSpec.framingPreset != kRoofPlanPreset) {  // lane ceiling1: the floor plans' marks
+      if (viewSpec.kind == draw::ViewKind::Plan && viewSpec.framingPreset != kCeilingPlanPreset && viewSpec.framingPreset != kRoofPlanPreset &&
+          !(viewSpec.mep && viewSpec.workInFull)) {  // lane ceiling1: the floor plans' marks; lane sitefix2 (A-9): nor the services plan's
         for (const Cut& c : cuts)
           for (std::size_t k = 0; k < names.size(); ++k)
             if (names[k] == c.name) viewSpec.cutMarks.push_back({c.point, c.toward, c.label, number(sheetOf[k] + 2)});
