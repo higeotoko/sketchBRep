@@ -3,6 +3,7 @@
 // and the saved file, so a check beside a face made its file longer each time and undo did not give the same file.
 #pragma once
 
+#include <BRepBuilderAPI_Copy.hxx>
 #include <Message_ProgressRange.hxx>
 #include <Standard_TypeDef.hxx>
 #include <TopTools_ListOfShape.hxx>
@@ -23,4 +24,9 @@ class KeptArguments : public Operation {
     this->Build(range);
   }
 };
+
+// The same for what has no such switch (revolve, loft, sweep, shell, fillet, sewing): the work is done on a copy.
+inline TopoDS_Shape workingCopy(const TopoDS_Shape& shape) {
+  return shape.IsNull() ? shape : BRepBuilderAPI_Copy(shape, Standard_True, Standard_False).Shape();
+}
 }  // namespace sbr

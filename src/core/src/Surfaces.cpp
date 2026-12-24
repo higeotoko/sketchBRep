@@ -74,11 +74,12 @@ Result<TopoDS_Wire> wireOf(const TopoDS_Shape& s) {
 }
 
 // Every edge of the curves, in the order they join into one closed loop.
+// (Copies of the curves: the surface made over them writes its own curves into the edges.)
 Result<std::vector<TopoDS_Edge>> loopOf(const std::vector<TopoDS_Shape>& curves) {
   using R = Result<std::vector<TopoDS_Edge>>;
   Handle(TopTools_HSequenceOfShape) edges = new TopTools_HSequenceOfShape;
   for (const TopoDS_Shape& c : curves) {
-    for (TopExp_Explorer e(c, TopAbs_EDGE); e.More(); e.Next()) edges->Append(e.Current());
+    for (TopExp_Explorer e(workingCopy(c), TopAbs_EDGE); e.More(); e.Next()) edges->Append(e.Current());
   }
   if (edges->IsEmpty()) return R::failure("No curves");
   Handle(TopTools_HSequenceOfShape) wires;
@@ -235,7 +236,7 @@ Result<TopoDS_Shape> surfaceFromEdges(const std::vector<TopoDS_Shape>& curves) {
       BRepOffsetAPI_ThruSections ruled(Standard_False, Standard_True);
       std::vector<TopoDS_Wire> wires;
       for (const TopoDS_Shape& c : curves) {
-        auto wire = wireOf(c);
+        auto wire = wireOf(workingCopy(c));
         if (!wire) return R::failure(wire.error());
         wires.push_back(*wire);
       }
@@ -284,13 +285,17 @@ Result<TopoDS_Shape> patchSurface(const std::vector<TopoDS_Shape>& curves) {
 }
 
 namespace {
-Result<TopoDS_Shape> tryRoundEdges(const TopoDS_Shape& solid, const std::vector<TopoDS_Edge>& edges, double size,
+Result<TopoDS_Shape> tryRoundEdges(const TopoDS_Shape& given, const std::vector<TopoDS_Edge>& picked, double size,
                                    bool chamfer) {
   using R = Result<TopoDS_Shape>;
   const char* what = chamfer ? "Chamfer" : "Fillet";
   if (!(size > 1e-6) || !std::isfinite(size)) return R::failure(std::string(what) + " size must be positive");
-  if (edges.empty()) return R::failure("No edges to " + std::string(chamfer ? "chamfer" : "round"));
+  if (picked.empty()) return R::failure("No edges to " + std::string(chamfer ? "chamfer" : "round"));
   try {
+    BRepBuilderAPI_Copy copy(given, Standard_True, Standard_False);
+    const TopoDS_Shape solid = copy.Shape();
+    std::vector<TopoDS_Edge> edges;
+    for (const TopoDS_Edge& e : picked) edges.push_back(TopoDS::Edge(copy.ModifiedShape(e)));
     TopoDS_Shape out;
     if (chamfer) {
       BRepFilletAPI_MakeChamfer mk(solid);
@@ -348,10 +353,15 @@ Result<TopoDS_Shape> roundEdges(const TopoDS_Shape& solid, const std::vector<Top
   return Result<TopoDS_Shape>::failure(made.error() + hint);
 }
 
-Result<TopoDS_Shape> shellSolid(const TopoDS_Shape& solid, const std::vector<TopoDS_Face>& open, double thickness) {
+Result<TopoDS_Shape> shellSolid(const TopoDS_Shape& given, const std::vector<TopoDS_Face>& picked, double thickness) {
   using R = Result<TopoDS_Shape>;
   if (!(thickness > 1e-6) || !std::isfinite(thickness)) return R::failure("Shell thickness must be positive");
   try {
+    // On a copy: the offset loosens the tolerances of the shape it is given, also when it fails.
+    BRepBuilderAPI_Copy copy(given, Standard_True, Standard_False);
+    const TopoDS_Shape solid = copy.Shape();
+    std::vector<TopoDS_Face> open;
+    for (const TopoDS_Face& f : picked) open.push_back(TopoDS::Face(copy.ModifiedShape(f)));
     if (open.empty()) {
       // Nothing open: a closed hollow inside (the walls all round).
       BRepOffsetAPI_MakeOffsetShape inner;
@@ -391,8 +401,9 @@ Result<TopoDS_Shape> shellSolid(const TopoDS_Shape& solid, const std::vector<Top
 
 namespace {
 
-Result<TopoDS_Shape> tryRoundCorners(const TopoDS_Face& face, const std::vector<gp_Pnt>& corners, double size,
+Result<TopoDS_Shape> tryRoundCorners(const TopoDS_Face& given, const std::vector<gp_Pnt>& corners, double size,
                                      bool chamfer) {
+  const TopoDS_Face face = TopoDS::Face(workingCopy(given));
   using R = Result<TopoDS_Shape>;
   const char* what = chamfer ? "Chamfer" : "Fillet";
   TopTools_IndexedDataMapOfShapeListOfShape edgesAt;

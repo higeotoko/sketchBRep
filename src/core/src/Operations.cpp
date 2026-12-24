@@ -528,7 +528,7 @@ Result<TopoDS_Face> offsetFace(const TopoDS_Face& face, double distance) {
 
   try {
     // Work on a forward copy so that "outwards" is independent of orientation.
-    TopoDS_Face forward = face;
+    TopoDS_Face forward = TopoDS::Face(workingCopy(face));
     forward.Orientation(TopAbs_FORWARD);
     BRepOffsetAPI_MakeOffset offset(forward, GeomAbs_Intersection);
     offset.Perform(distance);
@@ -1122,7 +1122,8 @@ Result<TopoDS_Face> cutHole(const TopoDS_Face& face, const TopoDS_Face& hole) {
   }
 }
 
-Result<TopoDS_Shape> capHoles(const TopoDS_Shape& shell) {
+Result<TopoDS_Shape> capHoles(const TopoDS_Shape& given) {
+  const TopoDS_Shape shell = workingCopy(given);
   using R = Result<TopoDS_Shape>;
   ShapeAnalysis_FreeBounds bounds(shell, Precision::Confusion() * 10, Standard_False, Standard_False);
   const TopoDS_Compound wires = bounds.GetClosedWires();
@@ -1266,8 +1267,15 @@ Result<TopoDS_Shape> sewFaces(const std::vector<TopoDS_Shape>& pieces, double to
   }
 }
 
-Result<TopoDS_Shape> pushPullOpenFace(const TopoDS_Shape& shape, const TopoDS_Face& face, double distance) {
+Result<TopoDS_Shape> pushPullOpenFace(const TopoDS_Shape& given, const TopoDS_Face& picked, double distance) {
   using R = Result<TopoDS_Shape>;
+  // On a copy: the side faces write their curves into the edges they are drawn from.
+  TopTools_IndexedMapOfShape inGiven;
+  TopExp::MapShapes(given, TopAbs_FACE, inGiven);
+  if (!inGiven.Contains(picked)) return R::failure("The face is not one of this shape");
+  BRepBuilderAPI_Copy copy(given, Standard_True, Standard_False);
+  const TopoDS_Shape shape = copy.Shape();
+  const TopoDS_Face face = TopoDS::Face(copy.ModifiedShape(picked));
   const auto normal = planarFaceNormal(face);
   if (!normal) return R::failure("Curved faces of open shapes cannot be pushed/pulled (only flat ones)");
   if (std::abs(distance) < Precision::Confusion()) return R::failure("Distance must be non-zero");

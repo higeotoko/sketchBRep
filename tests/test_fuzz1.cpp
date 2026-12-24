@@ -65,6 +65,35 @@ TEST(Fuzz1, AFaceBesideANewOneStaysAsItWas) {
                          {"create_polygon", {{"points", {{6000, -3000, 0}, {6000, 6000, 0}, {-2000, 6000, 0}}}}}});
 }
 
+// What is made from a shape (turned, lofted, hollowed) wrote its curves and tolerances into it.
+TEST(Fuzz1, TheShapeSomethingIsMadeFromStaysAsItWas) {
+  const json square = {{0, 0, 0}, {300, 0, 0}, {300, 300, 0}, {0, 300, 0}}, over = {{0, 0, 900}, {200, 0, 900}, {200, 200, 900}, {0, 200, 900}};
+  clean("made_from", false, {{"create_polygon", {{"points", square}}},
+                             {"create_polygon", {{"points", over}}},
+                             {"loft", {{"ids", {"@Face:0", "@Face:1"}}, {"solid", true}}},
+                             {"revolve", {{"id", "@Face:0"}, {"axis_origin", {-500, 0, 0}}, {"axis_direction", {0, 1, 0}}, {"angle", 90}}},
+                             {"create_box", {{"origin", {5000, 0, 0}}, {"width", 600}, {"depth", 600}, {"height", 900}}},
+                             {"shell", {{"id", "@Solid:2"}, {"thickness", 400}, {"open", {{{"normal", {0, 0, 1}}}}}}}});
+}
+
+// A material or a component taken out of the list came back at its end.
+TEST(Fuzz1, WhatIsDeletedComesBackToItsPlaceInTheList) {
+  clean("place", false, {{"create_material", {{"name", "一"}, {"color", {0.1, 0.2, 0.3}}}},
+                         {"create_material", {{"name", "二"}, {"color", {0.4, 0.5, 0.6}}}},
+                         {"delete_material", {{"material", "@material:0"}}}});
+  sbr::doc::Modeler m;
+  sbr::doc::ComponentDefinition a, b;
+  a.id = a.name = "a";
+  b.id = b.name = "b";
+  m.document().putDefinition(a);
+  m.document().putDefinition(b);
+  const std::string before = sbr::doc::serializeDocument(m.document());
+  sbr::doc::Command remove{"Remove", {}, {{"a", a, std::nullopt}}, {}, std::nullopt};
+  m.history().execute(remove);
+  ASSERT_TRUE(m.undo());
+  EXPECT_EQ(sbr::doc::serializeDocument(m.document()), before);
+}
+
 // The short run: the same steps each time. The long ones: tools/fuzz/run_seq.py.
 TEST(Fuzz1, ShortRunOnTheSmallHouse) {
   const auto corpus = sbr::fuzz::readSteps(kFuzz + "corpus.jsonl");

@@ -79,17 +79,26 @@ void applyStates(Document& document, const std::vector<ObjectState>& states) {
   }
   flush();
 }
+
+template <class List>
+std::optional<std::size_t> placeOf(const List& list, const std::string& id) {
+  for (std::size_t i = 0; i < list.size(); ++i)
+    if (list[i].id == id) return i;
+  return std::nullopt;
+}
 }  // namespace
 
-void CommandStack::applyAfter(const Command& command) {
-  for (const MaterialDelta& d : command.materialDeltas) {
+void CommandStack::applyAfter(Command& command) {
+  for (MaterialDelta& d : command.materialDeltas) {
+    d.indexBefore = placeOf(document_.materials(), d.id);
     if (d.after) {
       document_.putMaterial(*d.after);
     } else {
       document_.removeMaterial(d.id);
     }
   }
-  for (const DefinitionDelta& d : command.definitionDeltas) {
+  for (DefinitionDelta& d : command.definitionDeltas) {
+    d.indexBefore = placeOf(document_.definitions(), d.id);
     if (d.after) {
       document_.putDefinition(*d.after);
     } else {
@@ -115,14 +124,14 @@ void CommandStack::applyBefore(const Command& command) {
   applyStates(document_, states);
   for (auto it = command.definitionDeltas.rbegin(); it != command.definitionDeltas.rend(); ++it) {
     if (it->before) {
-      document_.putDefinition(*it->before);
+      document_.putDefinition(*it->before, it->indexBefore);
     } else {
       document_.removeDefinition(it->id);
     }
   }
   for (auto it = command.materialDeltas.rbegin(); it != command.materialDeltas.rend(); ++it) {
     if (it->before) {
-      document_.putMaterial(*it->before);
+      document_.putMaterial(*it->before, it->indexBefore);
     } else {
       document_.removeMaterial(it->id);
     }

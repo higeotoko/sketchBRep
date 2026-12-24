@@ -3,9 +3,10 @@
 
   python3 tools/fuzz/gather_corpus.py <folder of *.jsonl: {command, args with symbols} per line> > tools/fuzz/corpus.jsonl
 
-For each command a few calls that differ in what they give, the short ones first.
+For each command a few calls that differ in what they give, the short ones first; then extra.jsonl, written by hand for the
+commands the tests call without the command API.
 """
-import collections, glob, json, re, sys
+import collections, glob, json, os, re, sys
 
 MOST, LONGEST = 7, 1100
 
@@ -31,6 +32,7 @@ for path in sorted(glob.glob(sys.argv[1] + "/*.jsonl")):
         if "/" in str(call["args"].get("path", "")):
             call["args"]["path"] = call["args"]["path"].rsplit("/", 1)[1]
             text = json.dumps(call, ensure_ascii=False, sort_keys=True)
+        text = re.sub(r"\"expected_revision\": \d+", "\"expected_revision\": \"@revision\"", text)
         known = by_command[call["command"]]
         key = shape(call["args"])
         if key not in known or len(text) < len(known[key]):
@@ -40,3 +42,5 @@ for command in sorted(by_command):
     step = max(1, len(calls) / MOST)
     for text in dict.fromkeys(calls[int(i * step)] for i in range(min(MOST, len(calls)))):
         print(text)
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "extra.jsonl"), encoding="utf-8") as extra:
+    sys.stdout.write(extra.read())

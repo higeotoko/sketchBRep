@@ -25,12 +25,14 @@ struct DefinitionDelta {
   std::string id;
   std::optional<ComponentDefinition> before;
   std::optional<ComponentDefinition> after;
+  std::optional<std::size_t> indexBefore = std::nullopt;  // set by the stack: where undo puts it back
 };
 
 struct MaterialDelta {
   std::string id;
   std::optional<Material> before;
   std::optional<Material> after;
+  std::optional<std::size_t> indexBefore = std::nullopt;
 };
 
 struct SettingsDelta {
@@ -112,7 +114,7 @@ class CommandStack {
   long long revision() const { return revision_; }
 
  private:
-  void applyAfter(const Command& command);
+  void applyAfter(Command& command);
   void applyBefore(const Command& command);
   // Records an applied command: new undo step, or merged while amending; then tells onRecorded_.
   void record(Command command);

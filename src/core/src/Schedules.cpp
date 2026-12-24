@@ -4198,7 +4198,7 @@ Result<TopoDS_Shape> clipPartToHeightPatch(const TopoDS_Shape& part, const Bnd_B
   const auto lo = bounds.CornerMin(), hi = bounds.CornerMax();
   gp_Trsf down;
   down.SetTranslation(gp_Vec(0, 0, lo.Z() - 1 - footprintZ));
-  BRepPrimAPI_MakePrism prism(footprint.Moved(TopLoc_Location(down)), gp_Vec(0, 0, hi.Z() - lo.Z() + 2));
+  BRepPrimAPI_MakePrism prism(footprint.Moved(TopLoc_Location(down)), gp_Vec(0, 0, hi.Z() - lo.Z() + 2), Standard_True);
   const auto solid = prism.Shape();
   if (!prism.IsDone() || solid.IsNull()) return R::failure("敷地内の照合範囲を作れません");
 

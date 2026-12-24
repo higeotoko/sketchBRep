@@ -56,6 +56,7 @@ inline bool symbolParts(const std::string& s, std::string& category, std::size_t
 // The arguments with the model's own ids in place of the symbols.
 inline json resolved(const json& v, const doc::Modeler& m) {
   if (v.is_string()) {
+    if (v == "@revision") return const_cast<doc::Modeler&>(m).history().revision();  // what a preview of this moment returns
     std::string category;
     std::size_t index = 0;
     if (!symbolParts(v.get_ref<const std::string&>(), category, index)) return v;
