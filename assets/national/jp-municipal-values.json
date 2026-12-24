@@ -31,7 +31,6 @@
 "snow_sumida":{"title":"墨田区建築基準法施行細則 第51条","url":"https://www.city.sumida.lg.jp/wkg/reiki_int/reiki_honbun/g108RG00000450.html","checked_on":"2026-12-22","citation":"墨田区建築基準法施行細則 第51条","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/region2.md（2 本目）"},
 "snow_shinagawa":{"title":"品川区建築基準法施行細則 第50条","url":"https://www.city.shinagawa.tokyo.jp/reiki/H358902100039/H358902100039_j.html","checked_on":"2026-12-22","citation":"品川区建築基準法施行細則 第50条","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/region2.md（2 本目）"},
 "snow_meguro":{"title":"目黒区建築基準法施行細則 第44条の2","url":"https://www1.g-reiki.net/meguro/reiki_honbun/g111RG00000598.html","checked_on":"2026-12-22","citation":"目黒区建築基準法施行細則 第44条の2","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/region2.md（2 本目）"},
-"snow_ota":{"title":"大田区建築基準法施行規則 第14条の5","url":"https://www1.g-reiki.net/cityota.reiki/reiki_honbun/g112RG00000673.html","checked_on":"2026-12-22","citation":"大田区建築基準法施行規則 第14条の5","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/region2.md（2 本目）"},
 "snow_nerima":{"title":"練馬区建築基準法施行規則 第46条","url":"https://www1.g-reiki.net/nerima/reiki_honbun/a100RG00000386.html","checked_on":"2026-12-22","citation":"練馬区建築基準法施行規則 第46条","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/region2.md（2 本目）"},
 "snow_kodaira":{"title":"小平市建築基準法施行細則 第51条","url":"https://www.city.kodaira.tokyo.jp/kurashi/111/111549.html","checked_on":"2026-12-22","citation":"小平市建築基準法施行細則 第51条","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/region2.md（2 本目）"},
 "snow_mitaka":{"title":"三鷹市 建築物の構造計算に採用する風荷重及び積雪量","url":"https://www.city.mitaka.lg.jp/c_faq/062/062322.html","checked_on":"2026-12-22","citation":"三鷹市のページ","verification":"primary","verification_text":"特定行政庁の公式ページで、表の全部を読んだ","record":"docs/lanes/region2.md（2 本目）"},
@@ -132,7 +131,10 @@
 "snow_miyazaki_shi":{"title":"宮崎市 都市計画区域内の建築基準法関連規制","url":"https://www.city.miyazaki.miyazaki.jp/business/architecture/Confirmation/2077.html","checked_on":"2026-12-22","citation":"宮崎市のページ「垂直積雪量」","verification":"primary","verification_text":"特定行政庁の公式ページで、表の全部を読んだ","record":"docs/lanes/region2.md（2 本目）"},
 "snow_kagoshima":{"title":"鹿児島県 建築基準法施行細則 第19条の2","url":"http://www.pref.kagoshima.jp/ah12/documents/83382_20200908084043-1.pdf","checked_on":"2026-12-22","citation":"鹿児島県建築基準法施行細則 第19条の2","verification":"primary","verification_text":"細則の本文で読んだ。多雪区域が無い事は県の取扱い（令和7年4月）で読んだ。0.00 m と定める島の市町村は、値の欄に入れられないので入れていない","record":"docs/lanes/region2.md（2 本目）"},
 "snow_kagoshima_shi":{"title":"鹿児島市建築基準法施行細則 第9条の2","url":"http://g-reiki.city.kagoshima.lg.jp/kagoshima2/reiki_honbun/q702RG00000599.html","checked_on":"2026-12-22","citation":"鹿児島市建築基準法施行細則 第9条の2","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/region2.md（2 本目）"},
-"hokkaido_gun":{"title":"北海道 道内市町村の所在地・電話番号・メールアドレスなど（令和8年4月1日現在）","url":"https://www.pref.hokkaido.lg.jp/ss/scs/2020dounaisityousonsyozaiti.html","checked_on":"2026-12-22","note":"北海道の町村の郡を、役場の所在地（「虻田郡ニセコ町…」）で読んだ。e-Stat の廃置分合に 1970 年から一度も出ない町村は、告示の日も同じ郡"}
+"hokkaido_gun":{"title":"北海道 道内市町村の所在地・電話番号・メールアドレスなど（令和8年4月1日現在）","url":"https://www.pref.hokkaido.lg.jp/ss/scs/2020dounaisityousonsyozaiti.html","checked_on":"2026-12-22","note":"北海道の町村の郡を、役場の所在地（「虻田郡ニセコ町…」）で読んだ。e-Stat の廃置分合に 1970 年から一度も出ない町村は、告示の日も同じ郡"},
+"snow_aomori_shi":{"title":"青森市建築基準法施行細則 第33条","url":"https://www.city.aomori.aomori.jp/area/reiki/reiki_honbun/r180RG00000440.html","checked_on":"2026-12-24","citation":"青森市建築基準法施行細則 第33条","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/snow2.md"},
+"snow_hirosaki":{"title":"弘前市建築基準法施行細則 第17条","url":"https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A7A02175C&houcd=H418902100148","checked_on":"2026-12-24","citation":"弘前市建築基準法施行細則 第17条","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/snow2.md"},
+"snow_ota":{"title":"太田市建築基準法施行細則 第18条","url":"https://krr125.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf","checked_on":"2026-12-24","citation":"太田市建築基準法施行細則 第18条","verification":"primary","verification_text":"市の例規集で、細則を検索して本文を読んだ（URL は例規集の入口）","record":"docs/lanes/snow2.md"}
 },
 "municipalities":{
 "01100":{"p":"北海道","n":"札幌市","seismic_z":0.9,"wind_v0":32,"energy_zone":2,"snow":{"needs":["区域（町・大字）"],"note":"南区の一部 1.90 m、ほかは 1.40 m（区域は札幌市の細則で確かめる）","source":"snow_hokkaido","heavy":"1m"}},
@@ -320,8 +322,8 @@
 "01698":{"p":"北海道","n":"留別村","wind_v0":{"unverified":"北方領土の村。告示は郡の名で掲げ、北海道庁の町村の一覧（所在地）に無いので郡を確かめていない"}},
 "01699":{"p":"北海道","n":"紗那村","wind_v0":{"unverified":"北方領土の村。告示は郡の名で掲げ、北海道庁の町村の一覧（所在地）に無いので郡を確かめていない"}},
 "01700":{"p":"北海道","n":"蘂取村","wind_v0":{"unverified":"北方領土の村。告示は郡の名で掲げ、北海道庁の町村の一覧（所在地）に無いので郡を確かめていない"}},
-"02201":{"p":"青森県","n":"青森市","seismic_z":0.9,"wind_v0":34,"energy_zone":3},
-"02202":{"p":"青森県","n":"弘前市","seismic_z":0.9,"wind_v0":34,"energy_zone":3},
+"02201":{"p":"青森県","n":"青森市","seismic_z":0.9,"wind_v0":34,"energy_zone":3,"snow":{"needs":["区域（町・大字）","敷地の標高","海率"],"note":"青森地区の、敷地の標高 50 m 以内の市街化区域・市街化調整区域と、標高 50 m 以内の大字清水・内真部・左堰・小橋・六枚橋・後潟・四戸橋の都市計画区域外は 1.80 m 以上。浪岡地区の標高 50 m 以内の都市計画区域内は 1.50 m 以上。ほかは告示1455号 第2 の式（敷地の標高・海率）の値以上","source":"snow_aomori_shi","heavy":"all"}},
+"02202":{"p":"青森県","n":"弘前市","seismic_z":0.9,"wind_v0":34,"energy_zone":3,"snow":{"value_m":1.3,"note":"「以上」と定めている","source":"snow_hirosaki","heavy":"all"}},
 "02203":{"p":"青森県","n":"八戸市","seismic_z":1.0,"wind_v0":34,"energy_zone":3},
 "02204":{"p":"青森県","n":"黒石市","seismic_z":0.9,"wind_v0":34,"energy_zone":3,"snow":{"value_m":1.4,"source":"snow_aomori","heavy":"all"}},
 "02205":{"p":"青森県","n":"五所川原市","seismic_z":0.9,"wind_v0":34,"energy_zone":3,"snow":{"split":[["旧五所川原市",1.6],["旧金木町",1.6],["旧市浦村",1.1]],"source":"snow_aomori","heavy":"all"}},
