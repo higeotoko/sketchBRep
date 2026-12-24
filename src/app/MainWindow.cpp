@@ -1903,6 +1903,8 @@ void MainWindow::buildMenus() {
       ->setObjectName(QStringLiteral("siteFenceToolAction"));
   site->addAction(tr("外構を入れる（選んだ線・輪郭から）..."), this, &MainWindow::showExteriorWorksDialog)  // lane exterior1
       ->setObjectName(QStringLiteral("exteriorWorksAction"));
+  site->addAction(tr("境界標（杭）の種類を入れる..."), this, &MainWindow::showSiteMarkersDialog)  // lane refcompare2 (敷地面積求積図)
+      ->setObjectName(QStringLiteral("siteMarkersAction"));
   site->addAction(tr("敷地内の通路・主な出入口を入れる..."), this, &MainWindow::showSitePassageDialog)  // lane refcompare1 (令128条)
       ->setObjectName(QStringLiteral("sitePassageAction"));
   site->addAction(tr("道路情報の指定を解除"), this, [this] {
@@ -3920,6 +3922,7 @@ void MainWindow::buildAiBridge() {
         {"roof_parts", [this, a] { showRoofPartsDialog(a.value("id", std::string())); }},  // docs/lanes/roofparts1.md
         {"site_fence", [this] { showSiteFenceDialog(); }},  // docs/lanes/fence.md
         {"exterior_works", [this] { showExteriorWorksDialog(); }},  // lane exterior1
+        {"site_markers", [this] { showSiteMarkersDialog(); }},  // lane refcompare2
         {"site_passage", [this] { showSitePassageDialog(); }},  // lane refcompare1
         {"plumbing", [this] { showPlumbingDialog(); }},  // lane mep1
         // docs/lanes/porch.md: {"id": a porch} or {"host": a wall, "index": its door's number, "type": canopy / ground}.

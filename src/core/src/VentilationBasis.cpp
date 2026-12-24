@@ -319,6 +319,40 @@ void addLines(std::string& to, const std::vector<std::string>& lines, std::size_
 
 }  // namespace
 
+std::string AtticMeasure::label() const {
+  return unit.empty() ? (rooms.empty() ? std::string("この室") : rooms.front()) + " の換気設備" : "換気設備「" + unit + "」";
+}
+
+std::vector<AtticMeasure> atticMeasures(const Document& document) {
+  std::vector<AtticMeasure> out;
+  for (const RoomRow& r : roomSchedule(document).rows) {
+    if (!habitable(r)) continue;
+    if (!r.hchoRoute.empty())
+      if (const HchoRouteResult route = hchoRouteResult(r); !route.mechanical && route.state == "対象外") continue;  // no fan asked for
+    const auto same = std::find_if(out.begin(), out.end(), [&](const AtticMeasure& m) {
+      return !r.fanUnit.empty() && m.unit == r.fanUnit && m.method == r.ventMethod && m.pressure == r.ventPressure;
+    });
+    if (same != out.end()) {
+      same->rooms.push_back(r.name);
+      continue;
+    }
+    AtticMeasure m{r.fanUnit, r.ventMethod, r.ventPressure, {r.name}, {}};
+    m.state = m.pressure.empty() ? "未入力" : m.pressure == "positive" && m.method == "type3" ? "要確認" : "入力済み";
+    out.push_back(std::move(m));
+  }
+  return out;
+}
+
+std::string atticMeasureText(const AtticMeasure& m) {
+  if (m.pressure == "airtight") return "イ：気密性を有する材料の連続した気密層又は通気止めで、天井裏等を居室と区画する";
+  if (m.pressure == "f3star")
+    return "ロ：天井裏等の下地材・断熱材などの面材に、第一種・第二種ホルムアルデヒド発散建築材料と大臣認定の材料を使わない（F☆☆☆ 以上）";
+  if (m.pressure == "positive")
+    return m.state == "要確認" ? "要確認：居室の空気圧を天井裏等以上とする入力だが、第三種換気は居室が負圧になりやすい"
+                              : "本文：居室の空気圧を、天井裏等の空気圧以上にする";
+  return "未入力";
+}
+
 std::vector<PermitCheck> ventilationBasisChecks(const Document& document) {
   std::vector<const RoomRow*> rooms;
   const RoomSchedule schedule = roomSchedule(document);

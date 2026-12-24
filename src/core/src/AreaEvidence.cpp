@@ -24,6 +24,7 @@
 
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Operations.h"
+#include "sbr/doc/SiteMarkers.h"  // lane refcompare2
 
 namespace sbr::doc::detail {
 namespace {
@@ -436,6 +437,101 @@ void roadSetbacks(draw::View& view, draw::Table& table, const Document& document
   }
 }
 
+std::string grouped(double value) {
+  std::string digits = std::to_string(std::llround(value));
+  for (int i = static_cast<int>(digits.size()) - 3; i > 0; i -= 3) digits.insert(static_cast<std::size_t>(i), ",");
+  return digits;
+}
+
+// Lane refcompare2: the boundary on the 敷地面積求積図: each point (○ and its name K1 ...), each side's name and length just
+// outside it (as the 配置図 writes them) and what is beyond (隣地, the road's kind and width), and the table of the points with
+// their markers (境界標・杭: the person's, else 未入力) and the sides.
+void siteBoundaryWords(AreaEvidencePage& page, const Document& document, double scale) {
+  const SiteBoundaryRows boundary = siteBoundaryRows(document);
+  if (boundary.rows.empty()) return;
+  draw::View& view = page.view;
+  double area2 = 0;  // its sign: the way the outline goes round
+  for (const auto& r : boundary.rows) area2 += r.at.X() * r.next.Y() - r.next.X() * r.at.Y();
+  const auto outOf = [&](const SiteBoundaryRow& r) {
+    gp_Vec2d along(r.next.X() - r.at.X(), r.next.Y() - r.at.Y());
+    if (along.Magnitude() < 1e-6) return gp_Vec2d(0, 0);
+    along.Normalize();
+    return area2 > 0 ? gp_Vec2d(along.Y(), -along.X()) : gp_Vec2d(-along.Y(), along.X());
+  };
+  const auto width = [](const std::string& s) {  // paper mm at 2.5: half-width characters 0.6 of the height, the others 1.0
+    double w = 0;
+    for (const unsigned char c : s) w += c < 0x80 ? 1.5 : (c & 0xC0) == 0x80 ? 0.0 : 2.5;
+    return w;
+  };
+  const auto word = [&](const std::string& text, const gp_Pnt2d& at, double angle, int hAlign, int vAlign) {
+    draw::Item item;
+    item.kind = draw::Item::Kind::Text;
+    item.pen = draw::Pen::Text;
+    item.text = text;
+    item.height = 2.5;
+    item.angle = angle;
+    item.hAlign = hAlign;
+    item.vAlign = vAlign;
+    item.points = {at};
+    view.items.push_back(std::move(item));
+  };
+  draw::Table table;
+  table.title = kBoundaryTable;
+  table.headers = {"点", "境界標（杭）", "次の点", "境界線", "長さ (mm)", "接する所"};
+  bool shortSide = false;
+  for (std::size_t i = 0; i < boundary.rows.size(); ++i) {
+    const SiteBoundaryRow& r = boundary.rows[i];
+    const SiteBoundaryRow& before = boundary.rows[(i + boundary.rows.size() - 1) % boundary.rows.size()];
+    const gp_Pnt2d a(r.at.X(), r.at.Y()), b(r.next.X(), r.next.Y()), mid((a.XY() + b.XY()) / 2);
+    const gp_Vec2d out = outOf(r);
+    draw::Item ring;
+    ring.kind = draw::Item::Kind::Arc;
+    ring.pen = draw::Pen::Visible;
+    ring.centre = a;
+    ring.radius = 0.8 * scale;
+    ring.sweep = 2 * M_PI;
+    view.items.push_back(std::move(ring));
+    gp_Vec2d corner = out + outOf(before);
+    if (corner.Magnitude() < 0.2) corner = out;
+    if (corner.Magnitude() > 1e-9) corner.Normalize();
+    word(r.name, a.Translated(corner * (3.6 * scale)), 0, 1, 1);
+    // Read from below or from the right, the words' middle that far out of the side.
+    double angle = std::atan2(b.Y() - a.Y(), b.X() - a.X());
+    if (angle > M_PI / 2 + 1e-9) angle -= M_PI;
+    if (angle < -M_PI / 2 + 1e-9) angle += M_PI;
+    const std::string name = r.sideName() + " " + grouped(r.lengthMm);
+    const double room = r.lengthMm / scale - 4.0;  // paper mm, off the points' names
+    if (width(name) <= room) word(name, mid.Translated(out * (2.4 * scale)), angle, 1, 1);
+    else shortSide = true;
+    // What is beyond, off a 2項 road's dimension from its centre line (roadSetbacks: across the road, a quarter of the side from
+    // its middle), whose value is written beside it.
+    gp_Pnt2d far = mid.Translated(out * (9.5 * scale));
+    if (r.road)
+      for (const draw::DimensionMark& d : view.dimensions) {
+        const gp_Vec2d across(d.a, d.b);
+        if (across.Magnitude() < 1.0 || std::abs(across.Dot(out)) < 0.999 * across.Magnitude()) continue;
+        const gp_Vec2d along(-out.Y(), out.X());
+        const double at = gp_Vec2d(mid, d.a).Dot(along), beyond = std::max(gp_Vec2d(mid, d.a).Dot(out), gp_Vec2d(mid, d.b).Dot(out));
+        if (beyond < 1.0 || std::abs(at) > r.lengthMm / 2) continue;  // not over this side's road
+        far.Translate(along * ((at > 0 ? -1.0 : 1.0) * r.lengthMm / 8));
+        break;
+      }
+    if (width(r.beyond()) <= room) word(r.beyond(), far, angle, 1, 1);
+    else if (width("隣地") <= room) word(r.road ? "道路" : "隣地", far, angle, 1, 1);
+    table.rows.push_back({r.name, r.markerWords(), boundary.rows[(i + 1) % boundary.rows.size()].name, r.sideName(), grouped(r.lengthMm), r.beyond()});
+  }
+  if (!boundary.source.empty()) table.notes.push_back("境界標の確認資料：" + boundary.source);
+  if (shortSide) table.notes.push_back("図に名前と長さを書けない短い辺は、この表のとおり。");
+  if (boundary.unmatched > 0)
+    table.notes.push_back("要確認：境界標を入れた " + std::to_string(boundary.unmatched) + " 点が、今の敷地境界の点に無い（表に入れていない）。");
+  if (table.rows.size() > 12) {  // too long beside the drawing
+    table.title = page.view.spec.title + " " + kBoundaryTable;
+    page.continuation.push_back(std::move(table));
+  } else {
+    page.tables.push_back(std::move(table));
+  }
+}
+
 TopoDS_Shape difference(const TopoDS_Shape& from, const TopoDS_Shape& subtract) {
   if (from.IsNull()) return {};
   if (subtract.IsNull()) return from;
@@ -538,6 +634,7 @@ std::vector<AreaEvidencePage> areaEvidencePages(const Document& document, const 
         table.notes.push_back("登録した敷地境界の輪郭（確認資料：" + site->source + "）から求めた値。測量図の求積と照合する。");
         table.notes.push_back("曲線の境界は頂点を結んだ折れ線として扱う。算式の寸法は mm、面積表示は丸めています。合計の（　）は申請書・計画概要に書く値（小数第3位以下を切り捨て）。");
         paginate(page, {"", "敷地面積 合計", "S の合計", sqm(boundary->areaMm2) + "（" + permitArea(document, boundary->areaMm2, false) + "）"});
+        siteBoundaryWords(page, document, scale);  // lane refcompare2: last (it adds a table: `table` is no more)
         if (!page.view.items.empty()) result.push_back(std::move(page));
       }
     }
