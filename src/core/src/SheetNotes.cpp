@@ -80,8 +80,15 @@ std::string firstLine(const std::string& s) { return s.substr(0, s.find('\n')); 
 // The first sentence (up to its "。", without it).
 std::string firstSentence(const std::string& s) {
   const std::string line = firstLine(s);
-  const std::size_t end = line.find("。");
-  return end == std::string::npos ? line : line.substr(0, end);
+  // Lane houses2: not a 「。」 inside brackets: 「…（市の条例があるか、知事の認定」 stopped in the middle of its words.
+  const std::string open = "（", close = "）", stop = "。";
+  int depth = 0;
+  for (std::size_t i = 0; i < line.size(); ++i) {
+    if (line.compare(i, open.size(), open) == 0) ++depth;
+    else if (line.compare(i, close.size(), close) == 0) depth = std::max(0, depth - 1);
+    else if (depth == 0 && line.compare(i, stop.size(), stop) == 0) return line.substr(0, i);
+  }
+  return line;
 }
 
 // Words joined with "、", each once, in the order first seen.
@@ -213,7 +220,7 @@ std::vector<std::vector<std::string>> specificationLawRows(const Document& docum
     if (const std::size_t open = text.find("（直下の地面から床の上面まで"); open != std::string::npos)
       text = text.substr(0, open) + (text.find("45 cm 未満", open) != std::string::npos ? "（45 cm 未満）" : "（45 cm 以上）");
     // The ground under the floor: an insulated foundation's stems (基礎断熱) and the packing, as given.
-    if (!foundationInsulationText(document).empty()) text += "。基礎断熱工法";
+    if (!foundationInsulationText(document).empty()) text += foundationInsulationForEarthOnly(document) ? "。床断熱（土間床等のまわりの基礎の立上りだけ断熱）" : "。基礎断熱工法";
     if (const std::string vent = underfloorVentText(specs); !vent.empty()) text += "。" + vent;
     out.push_back({part, "床の高さ・防湿方法", text, c.state, foundationDetailTitle(document)});
   }

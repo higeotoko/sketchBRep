@@ -256,6 +256,7 @@ json layoutStorey(doc::Modeler& m, const json& a) {
       if (o.contains("at")) {
         // lane guidefix1 (不具合 10): a number, or the grid line it stands on ("X3" on a south / north side, "Y2" on the others)
         std::string why;
+        std::vector<std::string> fits;  // lane houses2: the sides of the room the same place falls on (an L-shaped hall round it)
         for (const layout::Run& u : runs) {
           double want = 0.0;
           try {
@@ -264,9 +265,19 @@ json layoutStorey(doc::Modeler& m, const json& a) {
             why = e.what();
             continue;
           }
-          if (want >= u.a[axisOf(u)] - 1e-6 && want <= u.b[axisOf(u)] + 1e-6) run = &u, along = want;
+          if (want >= u.a[axisOf(u)] - 1e-6 && want <= u.b[axisOf(u)] + 1e-6) {
+            run = &u, along = want;
+            if (std::find(fits.begin(), fits.end(), u.side) == fits.end()) fits.push_back(u.side);
+          }
         }
         const std::string word = o.at("at").is_string() ? o.at("at").get<std::string>() : o.at("at").dump();
+        if (fits.size() > 1) {
+          std::string names;
+          for (const std::string& k : fits) names += (names.empty() ? "" : "・") + k;
+          throw ApiError("室「" + regions[r].name + "」の開口" +
+                         (o.contains("name") && o.at("name").is_string() ? "「" + o.at("name").get<std::string>() + "」" : std::string()) +
+                         "の位置 " + word + " は、2 つ以上の辺の壁に当てはまります（" + names + "）。'side' でどの辺かを書きます");
+        }
         if (!run)
           throw ApiError("室「" + regions[r].name + "」の開口の位置 " + word + " は、その辺の壁の上にありません" + (why.empty() ? std::string() : "（" + why + "）"));
       } else {
@@ -277,7 +288,9 @@ json layoutStorey(doc::Modeler& m, const json& a) {
       }
       const int ax = axisOf(*run);
       if (width > 0 && (along - width / 2 < run->a[ax] - 1e-6 || along + width / 2 > run->b[ax] + 1e-6))
-        throw ApiError("room '" + regions[r].name + "': an opening " + std::to_string(static_cast<long long>(width)) +
+        throw ApiError("room '" + regions[r].name + "': an opening " +
+                       (o.contains("name") && o.at("name").is_string() ? "「" + o.at("name").get<std::string>() + "」 " : std::string()) +
+                       std::to_string(static_cast<long long>(width)) +
                        " wide at " + std::to_string(static_cast<long long>(along)) + " runs past the end of its wall (" +
                        std::to_string(static_cast<long long>(run->a[ax])) + "〜" + std::to_string(static_cast<long long>(run->b[ax])) + ")");
       const double x = ax == 0 ? along : run->a[0], y = ax == 0 ? run->a[1] : along;
@@ -379,11 +392,12 @@ json layoutStorey(doc::Modeler& m, const json& a) {
   CommandApi sub(m);
   const bool nested = m.history().inGroup();
   m.history().beginGroup("間取りから壁・開口・室");
-  const auto step = [&](const json& command) {
+  // `of` (lane houses2): the opening the step is for, named in the refusal (with many openings, which one is it?).
+  const auto step = [&](const json& command, const std::string& of = std::string()) {
     const json r = json::parse(sub.execute(command.dump()));
     if (!r.value("ok", false)) {
       if (!nested) m.history().abortGroup();
-      throw ApiError(command.value("command", std::string()) + ": " + r.value("error", std::string()) + "（全部取り消しました）");
+      throw ApiError(command.value("command", std::string()) + (of.empty() ? "" : "「" + of + "」") + ": " + r.value("error", std::string()) + "（全部取り消しました）");
     }
     return r.value("result", json::object());
   };
@@ -413,7 +427,7 @@ json layoutStorey(doc::Modeler& m, const json& a) {
         o["host"] = keptHost, o["kept"] = keptId;
         continue;
       }
-      const json made = step({{"command", "place_openings"}, {"args", o.at("place")}});
+      const json made = step({{"command", "place_openings"}, {"args", o.at("place")}}, o.value("name", std::string()).empty() ? o.value("room", std::string()) : o.at("name").get<std::string>());
       const std::string host = made.value("host", made.value("id", std::string()));
       o["host"] = host;
       if (const auto list = m.openings(host); list && !list->empty()) o["number"] = list->size();

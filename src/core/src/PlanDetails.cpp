@@ -15,6 +15,7 @@
 #include <optional>
 #include <set>
 
+#include <nlohmann/json.hpp>
 #include <BRepAdaptor_Surface.hxx>
 #include <Bnd_Box.hxx>
 #include <BRep_Tool.hxx>

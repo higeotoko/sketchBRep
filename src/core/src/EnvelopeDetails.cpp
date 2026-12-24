@@ -10,6 +10,10 @@
 #include <Bnd_Box.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Trsf.hxx>
+#include <BRep_Tool.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Vertex.hxx>
 
 #include <map>
 #include <set>
@@ -251,8 +255,34 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
   } else {
     t.rows.push_back({"屋根ふき材の取付け", "未入力（屋根のプロパティの「屋根の構成」で選ぶと、告示109号 第1 の取付けを書きます）", "", ""});
   }
-  t.rows.push_back({"軒の出", mm(std::max(0.0, bearing - roofBox.y0)) + "（外壁の通り芯から。外壁の外面から " +
-                                 mm(std::max(0.0, wallBox.y0 - roofBox.y0)) + "）", "", ""});
+  // Lane houses2: the wall's outer face from its layers (its box's edge is a window's frame proud of it: 484 for the 504), and
+  // a verge said to be one (例題K's southmost side is the gable: 「軒の出 450」 for a house whose eaves are 600).
+  double face = wallBox.y0;
+  if (const auto layers = wall->attributes.find("wall_layers"); layers != wall->attributes.end()) {
+    const auto j = nlohmann::json::parse(layers->second, nullptr, false);
+    double out = 0;
+    bool core = false;
+    if (j.is_array())
+      for (const auto& l : j) {
+        const double thickness = l.value("thickness", 0.0);
+        if (l.value("role", std::string()) == "core") {
+          out += thickness / 2, core = true;
+          break;
+        }
+        out += thickness;
+      }
+    if (core && bearing - out >= wallBox.y0 - 1.0) face = bearing - out;
+  }
+  double lowEdge = 1e300, highEdge = -1e300;
+  for (TopExp_Explorer e(roof->shape, TopAbs_VERTEX); e.More(); e.Next()) {
+    const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(e.Current())).Transformed(document.worldTransform(*roof));
+    if (p.Y() > roofBox.y0 + 30.0) continue;
+    lowEdge = std::min(lowEdge, p.Z());
+    highEdge = std::max(highEdge, p.Z());
+  }
+  const bool verge = highEdge - lowEdge > 600.0;  // the edge climbs: a gable
+  t.rows.push_back({verge ? "けらばの出" : "軒の出", mm(std::max(0.0, bearing - roofBox.y0)) + "（外壁の通り芯から。外壁の外面から " +
+                                 mm(std::max(0.0, face - roofBox.y0)) + "）" + (verge ? "。この断面は妻側です（軒の出は矩計図・立面図）" : ""), "", ""});
   // docs/lanes/firedraw.md (A8-6): the fire construction as chosen (構造・材料の入力 › 防火の仕様, set_fire_envelope).
   const FireEnvelope fire = fireEnvelopeOf(document);
   // Lane sectab (例題H の 2 回目の比べ E・申7): nothing chosen where no rule applies (stage 10's row 対象外: a 法22条区域's eaves)

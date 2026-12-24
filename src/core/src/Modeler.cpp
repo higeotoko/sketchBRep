@@ -12,6 +12,7 @@
 #include "sbr/doc/DistrictPlan.h"  // lane district
 #include "sbr/doc/SelectionTools.h"  // lane smalltools
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetParts.h"
 #include "sbr/doc/OtherLaws.h"  // lane otherlaw1
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/VentilationBasis.h"
@@ -62,6 +63,7 @@
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepAlgoAPI_Section.hxx>
 #include <gp_Pln.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
@@ -14283,6 +14285,28 @@ std::string guessRoomKind(const std::string& name, const std::string& use) {
   return {};
 }
 
+namespace {
+// Lane houses2: the holes of the floor over a room (a 吹抜け, the stair's): no ceiling there (例題K's 吹抜け was closed by the
+// LDK's board: in the sections, the 矩計図 and the 3D view). [x0, y0, x1, y1] in plan. A stair's hole is left to the room that has
+// most of it under it: a store under the stair keeps its ceiling.
+std::vector<std::array<double, 4>> ceilingHoles(const Document& document, const RoomInfo& room) {
+  std::vector<std::array<double, 4>> out;
+  bool first = false;
+  for (const FloorLevel& l : document.settings().levels) first |= floorLevelStorey(l.name) == 1 && std::abs(l.elevation - room.at.Z()) < 1.0;
+  if (!first || room.inner.size() < 3) return out;
+  double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+  for (const gp_Pnt& p : room.inner) x0 = std::min(x0, p.X()), x1 = std::max(x1, p.X()), y0 = std::min(y0, p.Y()), y1 = std::max(y1, p.Y());
+  for (const FloorHole& hole : floorHoles(document, "second_floor")) {
+    const auto& h = hole.at;
+    const double w = std::min(x1, h[2]) - std::max(x0, h[0]), d = std::min(y1, h[3]) - std::max(y0, h[1]);
+    if (w < 100 || d < 100) continue;
+    if (hole.stair && w * d < 0.5 * (h[2] - h[0]) * (h[3] - h[1])) continue;
+    out.push_back({h[0], h[1], h[2], h[3]});
+  }
+  return out;
+}
+}  // namespace
+
 Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& rooms) {
   using R = Result<Ceilings>;
   constexpr double kBoard = 10.0;
@@ -14348,7 +14372,35 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
       history_.abortGroup();
       return R::failure("The ceiling of '" + r.name + "' could not be made: " + made.error());
     }
-    Object board = *document_.find(*made);
+    ObjectId madeId = *made;
+    const auto holes = ceilingHoles(document_, r);
+    double openVolume = 0.0;
+    if (!holes.empty()) {
+      const TopoDS_Shape whole = document_.worldShape(*document_.find(madeId));
+      std::vector<TopoDS_Shape> parts{whole};
+      for (const auto& h : holes)
+        parts.push_back(BRepPrimAPI_MakeBox(gp_Pnt(h[0], h[1], underside - 100), gp_Pnt(h[2], h[3], underside + kBoard + 100)).Shape());
+      const auto cut = geom::booleanCombine(geom::BooleanOp::Subtract, parts);
+      const double left = cut ? geom::volume(*cut) : 0.0;
+      openVolume = geom::volume(whole) - left;  // nothing left of it: no shape
+      if (openVolume > 1e3) {  // some of the room is under the hole
+        if (const Status gone = remove({madeId}); !gone) {
+          history_.abortGroup();
+          return R::failure(gone.message());
+        }
+        if (left < 1e5) {  // all of it
+          out.left.push_back(r.name);
+          continue;
+        }
+        const auto open = importShape(*cut, uniqueName("天井"), "ceiling");
+        if (!open) {
+          history_.abortGroup();
+          return R::failure("The ceiling of '" + r.name + "' could not be made: " + open.error());
+        }
+        madeId = *open;
+      }
+    }
+    Object board = *document_.find(madeId);
     board.name = uniqueName("天井");
     board.attributes["kind"] = "ceiling";
     board.attributes["room"] = r.id;
@@ -14356,11 +14408,12 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
     // What it was made as (docs/142): followed while it is still that.
     nlohmann::json made_ = {{"underside", underside}, {"outline", nlohmann::json::array()}};
     for (const gp_Pnt& p : outline) made_["outline"].push_back({p.X(), p.Y()});
+    if (openVolume > 1e3) made_["open_volume"] = openVolume, made_["holes"] = holes;
     board.attributes["ceiling_made"] = made_.dump();
     ChangeSet changes(document_);
     changes.modify(board);
     history_.execute(changes.build("Ceiling"));
-    out.made.push_back(*made);
+    out.made.push_back(madeId);
   }
   if (out.made.empty()) {
     history_.abortGroup();
@@ -14540,9 +14593,10 @@ void Modeler::followCeilings(const Command& step) {
     const Bnd_Box box = geom::exactBounds(shape);
     if (box.IsVoid()) continue;
     const bool asMade = std::abs(box.CornerMin().Z() - underside) < 0.5 && std::abs(box.CornerMax().Z() - underside - 10.0) < 0.5 &&
-                        std::abs(box.CornerMin().X() - x0) < 0.5 && std::abs(box.CornerMax().X() - x1) < 0.5 &&
-                        std::abs(box.CornerMin().Y() - y0) < 0.5 && std::abs(box.CornerMax().Y() - y1) < 0.5 &&
-                        std::abs(geom::volume(shape) - std::abs(twice) / 2 * 10.0) < 1.0 + 1e-6 * std::abs(twice);
+                        // lane houses2: with a part open under a hole of the floor above, its bounds may be less than the outline's
+                        (made.contains("holes") || (std::abs(box.CornerMin().X() - x0) < 0.5 && std::abs(box.CornerMax().X() - x1) < 0.5 &&
+                                                    std::abs(box.CornerMin().Y() - y0) < 0.5 && std::abs(box.CornerMax().Y() - y1) < 0.5)) &&
+                        std::abs(geom::volume(shape) + made.value("open_volume", 0.0) - std::abs(twice) / 2 * 10.0) < 1.0 + 1e-6 * std::abs(twice);
     if (!asMade) continue;  // changed by hand: it stays
     if (!rooms) rooms = roomsIn(document_);
     const std::string roomId = attributeOf(o, "room");

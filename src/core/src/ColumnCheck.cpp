@@ -119,6 +119,16 @@ CornerColumns cornerColumns(const Document& document) {
   }
   out.corners = static_cast<int>(hull.size());
   for (const auto& corner : hull) out.through += at[corner] ? 1 : 0;
+  // Lane houses2: a corner with no column over the first storey's (a one-storey part, 下屋): told apart, for the reader to judge.
+  if (storeys.size() >= 2) {
+    const double second = static_cast<double>(*std::next(storeys.begin()));
+    for (const auto& corner : hull) {
+      if (at[corner]) continue;
+      out.oneStorey += std::none_of(parts.begin(), parts.end(), [&](const ColumnPart& p) {
+        return std::llround(p.x) == corner.first && std::llround(p.y) == corner.second && std::max(p.from, p.to) > second + 1000.0;
+      });
+    }
+  }
   return out;
 }
 
@@ -436,7 +446,7 @@ draw::Table structuralSpecTable(const Document& document) {
   // docs/329: the corner columns of a building of two storeys or more.
   if (const auto corners = cornerColumns(document); corners.applies) {
     const std::string text = "外側の隅 " + std::to_string(corners.corners) + " か所のうち通し柱 " + std::to_string(corners.through) +
-                             " か所（入隅などの「これに準ずる柱」は別途）";
+                             " か所" + (corners.oneStorey > 0 ? "・上に 2 階の無い隅（下屋）" + std::to_string(corners.oneStorey) + " か所" : std::string()) + "（入隅などの「これに準ずる柱」は別途）";
     t.rows.push_back({"隅柱の通し柱", text, "令第43条第5項（接合部を通し柱と同等以上に補強した場合を除く）",
                       corners.through == corners.corners ? "規定内" : "要確認"});
   }

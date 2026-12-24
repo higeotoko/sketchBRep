@@ -67,6 +67,7 @@ struct CornerColumns {
   bool applies = false;     // two storeys or more and columns in the model
   int corners = 0;          // corner positions found
   int through = 0;          // of them with a through column
+  int oneStorey = 0;        // lane houses2: of the others, those with no second storey's column over them (下屋)
 };
 CornerColumns cornerColumns(const Document& document);
 // Lane wallrates (docs/lanes/wallrates.md): 令第43条第2項 (地階を除く階数が 2 を超える建築物の 1 階の柱の小径は 13.5 cm

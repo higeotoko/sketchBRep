@@ -9,6 +9,8 @@
 #include <Bnd_Box.hxx>
 #include <nlohmann/json.hpp>
 
+#include "sbr/doc/FoundationInsulation.h"  // lane houses2
+
 #include "sbr/doc/ColumnCheck.h"  // docs/lanes/sheetnotes.md: the packing's kind
 #include "sbr/doc/Document.h"
 #include "sbr/doc/FoundationRebar.h"
@@ -909,7 +911,7 @@ std::optional<draw::View> foundationDetailView(const Document& document) {
     band.points = {P(u0, base), P(u1, base), P(u1, top), P(u0, top)};
     view.items.push_back(band);
     const double at = base + (top - base) * 0.35;
-    std::string words = "基礎断熱材 " + j.value("material", std::string()) + " " + mm(t);
+    std::string words = std::string(foundationInsulationForEarthOnly(document) ? "土間床等のまわりだけ：" : "") + "基礎断熱材 " + j.value("material", std::string()) + " " + mm(t);
     double r = 0;
     if (j.contains("resistance") && j.at("resistance").is_number()) r = j.at("resistance").get<double>();
     else if (j.contains("conductivity") && j.at("conductivity").is_number() && j.at("conductivity").get<double>() > 0)
