@@ -2,6 +2,7 @@
 // (docs/lanes/guide2.md 「見つけた不具合」), each with what it does now.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <nlohmann/json.hpp>

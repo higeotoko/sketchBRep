@@ -1,5 +1,6 @@
 #include "sbr/geom/Surfaces.h"
 #include "KeptArguments.h"  // lane fuzz1
+#include "sbr/geom/Measure.h"
 #include "sbr/geom/Progress.h"
 
 #include <algorithm>
@@ -360,6 +361,11 @@ Result<TopoDS_Shape> shellSolid(const TopoDS_Shape& given, const std::vector<Top
     // On a copy: the offset loosens the tolerances of the shape it is given, also when it fails.
     BRepBuilderAPI_Copy copy(given, Standard_True, Standard_False);
     const TopoDS_Shape solid = copy.Shape();
+    // Walls too thick: the kernel may say it is done and give the solid back as it was (lane sheeteyes1).
+    const auto hollowed = [&](const TopoDS_Shape& out) {
+      const double whole = std::abs(geom::volume(solid));
+      return std::abs(geom::volume(out)) < whole * (1.0 - 1e-9);
+    };
     std::vector<TopoDS_Face> open;
     for (const TopoDS_Face& f : picked) open.push_back(TopoDS::Face(copy.ModifiedShape(f).Oriented(f.Orientation())));
     if (open.empty()) {
@@ -370,6 +376,7 @@ Result<TopoDS_Shape> shellSolid(const TopoDS_Shape& given, const std::vector<Top
       if (geom::cancelled()) return R::failure(geom::kCancelledMessage);
       if (!inner.IsDone()) return R::failure("Shell failed: the walls may be thicker than the solid allows");
       TopoDS_Shape core = inner.Shape();
+      if (core.IsNull()) return R::failure("Shell failed: no room left inside for a hollow");
       if (core.ShapeType() != TopAbs_SOLID) {
         TopExp_Explorer sh(core, TopAbs_SHELL);
         if (!sh.More()) return R::failure("Shell failed: no room left inside for a hollow");
@@ -382,6 +389,7 @@ Result<TopoDS_Shape> shellSolid(const TopoDS_Shape& given, const std::vector<Top
       if (!cut.IsDone()) return R::failure("Shell failed: the hollow could not be cut");
       const TopoDS_Shape out = cut.Shape();
       if (!BRepCheck_Analyzer(out).IsValid()) return R::failure("Shell gave an invalid shape: try a thinner wall");
+      if (!hollowed(out)) return R::failure("Shell failed: no room left inside for a hollow");
       return out;
     }
     TopTools_ListOfShape faces;
@@ -392,7 +400,9 @@ Result<TopoDS_Shape> shellSolid(const TopoDS_Shape& given, const std::vector<Top
     if (geom::cancelled()) return R::failure(geom::kCancelledMessage);
     if (!mk.IsDone()) return R::failure("Shell failed: the walls may be thicker than the solid allows");
     const TopoDS_Shape out = mk.Shape();
+    if (out.IsNull()) return R::failure("Shell failed: the walls may be thicker than the solid allows");
     if (!BRepCheck_Analyzer(out).IsValid()) return R::failure("Shell gave an invalid shape: try a thinner wall");
+    if (!hollowed(out)) return R::failure("Shell failed: no room left inside for a hollow");
     return out;
   } catch (const Standard_Failure& e) {
     return R::failure("Shell failed (the walls may be too thick): " + occtMessage(e));

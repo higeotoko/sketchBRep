@@ -14,7 +14,9 @@
 #include "ThicknessText.h"  // lane tablefix
 #include "sbr/doc/Lighting.h"  // docs/lanes/light1.md
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
+#include <iterator>
 #include <ctime>
+#include <iterator>
 #include <optional>
 #include <regex>  // lane hlast
 #include "sbr/doc/DrawingStyle.h"  // lane hlast: the areas' rounding
@@ -6141,6 +6143,12 @@ std::string confirmedBuildingDiffers(const Document& document) {
 
 std::vector<PermitCheck> permitSiteChecks(const Document& document) {
   std::vector<PermitCheck> out;
+  const auto confirmed = [&] {
+    // Lane codereview3: the heights and storeys confirmed for the application, against the model as it is now: the house raised after
+    // that kept the old figures on the form without a word.
+    if (const std::string differs = confirmedBuildingDiffers(document); !differs.empty())
+      out.push_back({"申請書の高さ・階数（確認した値）", "要確認", differs, {}, true});
+  };
   const auto& settings = document.settings();
   const auto& site = settings.siteBoundary;
   const auto metres = [](double mm) { return number(mm / 1000.0, 3) + " m"; };
@@ -6175,6 +6183,7 @@ std::vector<PermitCheck> permitSiteChecks(const Document& document) {
     for (PermitCheck& c : siteOrdinanceChecks(document)) out.push_back(std::move(c));  // docs/lanes/region2.md
     for (PermitCheck& c : districtSiteChecks(document)) out.push_back(std::move(c));  // lane district
     out.push_back(regionCheck(document));          // docs/390: just before the outline row
+    confirmed();
     out.push_back(projectOutlineCheck(document));  // the last row, as below (the panel reads it)
     return out;
   }
@@ -6254,11 +6263,8 @@ std::vector<PermitCheck> permitSiteChecks(const Document& document) {
                    "位置が入っていないので、図面一式に付近見取図が入りません。申請 › 敷地・配置図 › 付近見取図の位置 で入れます（AI は set_vicinity_map）。"
                    "申請に要る図書です（施行規則 第1条の3 第1項 表一（い）。新3号の一戸建ての住宅でも省けません：同 第5項第2号 表二）。",
                    {}, true});
+  confirmed();
   out.push_back(projectOutlineCheck(document));
-  // Lane codereview3: the heights and storeys confirmed for the application, against the model as it is now: the house raised after
-  // that kept the old figures on the form without a word.
-  if (const std::string differs = confirmedBuildingDiffers(document); !differs.empty())
-    out.push_back({"申請書の高さ・階数（確認した値）", "要確認", differs, {}, true});
   return out;
 }
 

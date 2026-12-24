@@ -3757,6 +3757,30 @@
   }
  },
  {
+  "tool": "set_site_markers",
+  "args": {
+   "points": [
+    {
+     "point": 1,
+     "marker": "concrete"
+    },
+    {
+     "point": 2,
+     "marker": "metal"
+    },
+    {
+     "point": 3,
+     "marker": "metal"
+    },
+    {
+     "point": 4,
+     "marker": "concrete"
+    }
+   ],
+   "source": "架空の地積測量図（例題G）"
+  }
+ },
+ {
   "tool": "set_site_north",
   "args": {
    "angle": 8,

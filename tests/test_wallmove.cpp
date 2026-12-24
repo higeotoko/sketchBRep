@@ -12,6 +12,7 @@
 #include <TopTools_IndexedMapOfShape.hxx>
 #include <TopoDS.hxx>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>

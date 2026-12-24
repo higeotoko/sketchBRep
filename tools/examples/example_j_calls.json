@@ -2414,6 +2414,30 @@
   }
  },
  {
+  "tool": "set_site_markers",
+  "args": {
+   "points": [
+    {
+     "point": 1,
+     "marker": "concrete"
+    },
+    {
+     "point": 2,
+     "marker": "concrete"
+    },
+    {
+     "point": 3,
+     "marker": "metal"
+    },
+    {
+     "point": 4,
+     "marker": "metal"
+    }
+   ],
+   "source": "架空の地積測量図（例題J）"
+  }
+ },
+ {
   "tool": "set_site_north",
   "args": {
    "angle": 0,

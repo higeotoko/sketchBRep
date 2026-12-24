@@ -6,6 +6,7 @@
 #include "NumberFields.h"
 #include "TableColumns.h"
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <optional>
