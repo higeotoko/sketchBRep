@@ -179,6 +179,11 @@ struct ElectricalPlan {
   std::vector<std::pair<std::string, std::vector<gp_Pnt2d>>> rooms;  // the rooms' names and outlines on the plan
   std::set<std::string> symbols;  // for the legend: "light:<order>.<variant>|words"
   std::vector<std::string> notes;
+  // Lane ceiling2, with ViewSpec::electricalInFull only: the lights' distances from the walls and from one another, the
+  // lines from the switches to the lights they work (which switch works which: no wiring route), and what those keep to.
+  std::vector<draw::DimensionMark> dimensions;
+  std::vector<draw::Item> dimensionItems;  // where the distances' lines and values will be: the words keep off them
+  std::vector<draw::Item> links;
 };
 ElectricalPlan electricalPlan(const Document& document, const draw::ViewSpec& spec);
 // The plan under them made light (its lines grey, only the rooms' names of its words), and the words and notes added.

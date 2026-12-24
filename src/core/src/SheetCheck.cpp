@@ -109,7 +109,7 @@ bool overlap(const TextBox& a, const TextBox& b) {
 // left out as before: their outlines are drawn as lines anyway, and counting their many points made placing the
 // labels of a drawing set take minutes.
 bool markFill(const Item& item, double scale) {
-  if (item.kind != Item::Kind::Fill || item.points.size() < 3) return false;
+  if (item.kind != Item::Kind::Fill || item.points.size() < 3 || isUnderlay(item)) return false;  // lane ceiling2: a pale one hides nothing
   double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
   for (const auto& p : item.points) {
     x0 = std::min(x0, p.X()); y0 = std::min(y0, p.Y()); x1 = std::max(x1, p.X()); y1 = std::max(y1, p.Y());
