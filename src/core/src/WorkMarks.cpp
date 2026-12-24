@@ -145,6 +145,15 @@ class Sheet {
     return it->second + (std::abs(d) < kPlaced ? "" : (d > 0 ? "+" : "−") + thousands(std::abs(d)));
   }
 
+  // Whether these lines touch no word drawn before them, nor lie along a line of it.
+  bool clearLines(const std::vector<Item>& lines) const {
+    Box2 area;
+    for (const Item& i : lines)
+      for (const gp_Pnt2d& q : i.points) area.add(q);
+    const auto crossed = tryPlace(lines, ground_.near(area.grown(10.0 * sp)), sp, 0.3);
+    return crossed && *crossed < 6;
+  }
+
  private:
   View& view_;
   const ViewSpec& spec_;
@@ -344,6 +353,7 @@ void addFoundationMarks(const Document& document, const ViewSpec& spec, View& vi
       std::vector<Item> cut{segment(Pen::Cut, P(at, -edge - 2.5 * s.sp), P(at, -edge - 0.5 * s.sp)),
                             segment(Pen::Cut, P(at, edge + 0.5 * s.sp), P(at, edge + 2.5 * s.sp))};
       if (!s.within(cut)) continue;
+      if (!s.clearLines(cut)) continue;  // on a dimension's words or line
       const gp_Pnt2d foot = P(at, edge + 2.5 * s.sp);
       if (!s.words(foot, mark, 6.0)) continue;
       s.keep(std::move(cut));
