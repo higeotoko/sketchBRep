@@ -838,7 +838,17 @@ json recipeToJson(const Recipe& recipe) {
   return json{{"base", baseToJson(recipe.base)}, {"modifiers", mods}};
 }
 
+// Lane robust1: a joined part made of a joined part ... in the text or from shared recipe to shared recipe. A chain
+// without end (a broken file) would run out of the stack, which nothing can catch.
+constexpr int kMostRecipeDepth = 300;
+
 Recipe recipeFrom(const json& j) {
+  thread_local int depth = 0;
+  struct Deeper {
+    Deeper() { ++depth; }
+    ~Deeper() { --depth; }
+  } deeper;
+  if (depth > kMostRecipeDepth) throw std::runtime_error("a part is made of parts nested too deep");
   Recipe recipe;
   recipe.base = baseFrom(j.at("base"));
   for (const json& m : j.at("modifiers")) recipe.modifiers.push_back(modifierFrom(m));
@@ -865,7 +875,7 @@ bool sameCorners(const TopoDS_Shape& a, const TopoDS_Shape& b) {
   return true;
 }
 
-bool sameGeometry(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+bool sameGeometry(const TopoDS_Shape& a, const TopoDS_Shape& b) try {
   if (a.IsNull() || b.IsNull()) return a.IsNull() == b.IsNull();
   if (sameCorners(a, b)) return true;
   const double va = geom::volume(a);
@@ -877,6 +887,8 @@ bool sameGeometry(const TopoDS_Shape& a, const TopoDS_Shape& b) {
   if (ba.IsVoid()) return true;
   return ba.CornerMin().Distance(bb.CornerMin()) < 1e-3 &&
          ba.CornerMax().Distance(bb.CornerMax()) < 1e-3;
+} catch (const Standard_Failure&) {
+  return false;  // lane robust1: cannot be compared: the saved shape is kept, and said (checkRecipe)
 }
 
 json cameraToJson(const CameraState& c) {
@@ -906,9 +918,13 @@ struct ShapeTable {
   // quarter of the time on curved ones, and only for reading.
   static double volumeOf(const TopoDS_Shape& shape) {
     if (!TopExp_Explorer(shape, TopAbs_SOLID).More()) return 0.0;
-    GProp_GProps props;
-    BRepGProp::VolumeProperties(shape, props);
-    return props.Mass();
+    try {
+      GProp_GProps props;
+      BRepGProp::VolumeProperties(shape, props);
+      return std::isfinite(props.Mass()) ? props.Mass() : 0.0;
+    } catch (const Standard_Failure&) {
+      return 0.0;  // lane robust1: a note for a reader; one odd shape must not stop the save of all the others
+    }
   }
 
   json reference(const TopoDS_Shape& shape) {

@@ -4519,7 +4519,8 @@ const std::vector<CommandDef>& commands() {
          const doc::BayWindowSpec spec = must(doc::bayWindowSpecFromJson(args.dump()));
          const std::string id = must(doc::makeBayWindow(m, spec));
          json made{{"id", id}};
-         for (const json& b : json::parse(doc::bayWindowsJson(m.document())).at("bay_windows"))
+         const json all = json::parse(doc::bayWindowsJson(m.document()));  // kept: a loop over a part of what is gone reads freed memory
+         for (const json& b : all.at("bay_windows"))
            if (b.value("id", std::string()) == id) made["bay_window"] = b;
          return made;
        }},
@@ -4539,7 +4540,8 @@ const std::vector<CommandDef>& commands() {
          const doc::BayWindowSpec spec = must(doc::bayWindowSpecFromJson(args.dump(), info->spec));
          const std::string id = must(doc::changeBayWindow(m, text(a, "id"), spec));
          json made{{"id", id}};
-         for (const json& b : json::parse(doc::bayWindowsJson(m.document())).at("bay_windows"))
+         const json all = json::parse(doc::bayWindowsJson(m.document()));  // kept: a loop over a part of what is gone reads freed memory
+         for (const json& b : all.at("bay_windows"))
            if (b.value("id", std::string()) == id) made["bay_window"] = b;
          return made;
        }},

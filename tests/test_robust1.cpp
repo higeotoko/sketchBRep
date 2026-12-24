@@ -175,6 +175,16 @@ TEST(Robust1, DeepNestingIsRefusedBeforeItIsRead) {
   Document d;
   EXPECT_FALSE(deserializeDocument(std::string(3000000, '['), d).ok());
   EXPECT_FALSE(deserializeDocument(R"({"format":"SketchBRep","version":4,"objects":)" + std::string(1000000, '[') + std::string(1000000, ']') + "}", d).ok());
+  // Flat as text, deep to read: each shared recipe made from the next one, 20000 of them.
+  json file = smallFile();
+  const auto made = [](int from) {
+    return json{{"base", {{"type", "boolean"}, {"kind", "Union"}, {"operands", {{{"name", ""}, {"ref", from}, {"placement", {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0}}}}}}},
+                {"modifiers", json::array()}};
+  };
+  file["recipes"] = json::array();
+  for (int i = 0; i < 20000; ++i) file["recipes"].push_back(made(i + 1));
+  file["objects"][0]["recipe"] = made(0);
+  EXPECT_NE(whyNot(file).find("nested too deep"), std::string::npos) << whyNot(file);
 }
 
 TEST(Robust1, BrokenValuesNeverEndTheProgram) {
@@ -204,6 +214,31 @@ TEST(Robust1, BrokenValuesNeverEndTheProgram) {
 }
 
 // --- saving ---------------------------------------------------------------------------------
+
+TEST(Robust1, OneOddShapeDoesNotStopTheSaveOfAllTheOthers) {
+  // An edge's range on a face made -1e12: the file opens, but the kernel cannot tell the volume of that shape.
+  json file = smallFile();
+  int odd = 0;
+  for (json& shape : file["shapes"]) {
+    std::string text = shape["brep"];
+    const auto at = text.find(" 0 0 1000\n", text.find("\nTShapes "));
+    if (at == std::string::npos) continue;
+    text.replace(at, 9, " 0 0 -1000000000000");
+    shape["brep"] = text;
+    ++odd;
+  }
+  ASSERT_GT(odd, 0);
+  for (const bool regenerate : {false, true}) {
+    Modeler m;
+    if (!m.load(writeTemp("odd.sbr", file.dump()), nullptr, regenerate).ok()) continue;  // refused: said, nothing lost
+    const std::string path = test::tempPath("robust1_odd_again.sbr");
+    const Status saved = m.save(path);
+    ASSERT_TRUE(saved.ok()) << saved.message();
+    Document back;
+    ASSERT_TRUE(loadDocument(back, path, nullptr, false).ok());
+    EXPECT_EQ(back.objects().size(), m.document().objects().size());
+  }
+}
 
 TEST(Robust1, NamesWithBrokenLettersAreSavedAndRead) {
   Modeler m;
