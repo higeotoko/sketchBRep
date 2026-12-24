@@ -121,7 +121,8 @@ std::pair<std::string, std::string> article61Proposal(const Document& document, 
 
 // Lane auditfix2 (審査の目 B-1): 第三面 5 欄 「その他の区域、地域、地区又は街区」: the 地区計画 (as the 計画概要 writes it: districtOtherZones)
 // and the 高度地区 of the heights' conditions, after what the person gave (not twice). They were on the 計画概要 only.
-std::string withDistricts(const Document& document, std::string zones) {
+}  // namespace
+std::string otherZonesOf(const Document& document, std::string zones) {
   zones = districtOtherZones(document, zones);
   const std::string code = siteHeightConditions(document).district;
   if (code.empty() || code == "none" || zones.find("高度地区") != std::string::npos) return zones;
@@ -132,6 +133,7 @@ std::string withDistricts(const Document& document, std::string zones) {
   if (name.find("高度地区") == std::string::npos) name = "高度地区（" + name + "）";
   return zones.empty() ? name : zones + "、" + name;
 }
+namespace {
 
 // Lane auditfix2 (審査の目 B-2): 第四面 10 欄: the 建築設備 (法第2条第3号: 電気、ガス、給水、排水、換気、暖房、冷房 … 汚物処理) the
 // sheets of the set draw or list: from the outline's words (給水・給湯・排水・ガス), the fixtures and devices placed, the drains
@@ -156,11 +158,16 @@ std::string buildingServices(const Document& document) {
     return std::any_of(kinds.begin(), kinds.end(), [&](const char* k) { return devices.count(k) > 0; });
   };
   const bool heat = equipment.count("heating_cooling") > 0;
+  // Lane review10: a gas cooker placed is a gas installation too (例題N's こんろ, 都市ガス: the 10 欄 had no ガス設備).
+  const auto placed = Modeler::devicesIn(document);
+  const bool gasCooker = std::any_of(placed.begin(), placed.end(), [](const auto& d) {
+    return d.kind == "cooking_appliance" && (d.fuel == "city_gas" || d.fuel == "lpg");
+  });
   const std::pair<bool, const char*> all[] = {
       {any({"service_point", "power_meter", "distribution_board", "smoke_detector", "heat_detector"}) || !mep.electrical.empty() ||
            equipment.count("lighting"),
        "電気設備"},
-      {given("supply_gas") || any({"gas_meter", "gas_cock"}) || materials.count("gas"), "ガス設備"},
+      {given("supply_gas") || any({"gas_meter", "gas_cock"}) || gasCooker || materials.count("gas"), "ガス設備"},
       {given("supply_water") || fixtures || any({"water_meter", "stop_valve"}), "給水設備"},
       {given("supply_hot_water") || any({"water_heater"}) || equipment.count("hot_water"), "給湯設備"},
       {given("supply_drainage") || fixtures || !drainBasins(document).empty(), "排水設備"},
@@ -313,7 +320,7 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea, 
     static const std::regex article("(第)?( |　)*(2|２)(2|２)( |　)*条");
     if (!std::regex_search(zones, article)) zones = zones.empty() ? std::string("法第22条区域") : zones + "、法第22条区域";
   }
-  field("other_zones", "その他の区域", withDistricts(document, zones), outlineSource, true);
+  field("other_zones", "その他の区域", otherZonesOf(document, zones), outlineSource, true);
   const auto& boundary = document.settings().siteBoundary;
   std::string width, frontage, siteArea, zone;
   double measuredSiteMm2 = 0.0;
@@ -569,6 +576,12 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea, 
           if (const auto clear = clearDistanceIn(document, *z - 1000.0, floorRow->top - 1.0)) {
             storey["fifth_clear"] = metres(*clear);
             said.push_back("横架材間の垂直距離 " + metres(*clear));
+            // Lane review10: the smallest 小径 and the longest distance can be of two columns: the pair looked worse than any
+            // column there is (105 mm at 3.903 m). Which column is which is said beside.
+            if (const std::string pair = columnPairWords(document, *z - 1000.0, floorRow->top - 1.0); !pair.empty()) {
+              storey["fifth_clear_note"] = pair;
+              said.push_back(pair);
+            }
           }
         }
         double ceiling = 0.0;
@@ -1440,6 +1453,7 @@ std::vector<PermitFormFace> permitApplicationFaces(const Document& document, con
     f.item("【2．階】", f.v("fifth_floor"));
     f.item("【3．柱の小径】", f.v("fifth_column"));
     f.item("【4．横架材間の垂直距離】", f.v("fifth_clear"));
+    if (f.has("fifth_clear_note")) f.note("3・4 欄：" + f.v("fifth_clear_note") + "。");
     f.item("【5．階の高さ】", f.v("fifth_storey_height"));
     f.head("【6．天井】");
     f.item(in(1, "【イ．居室の天井の高さ】"), f.v("fifth_ceiling"));

@@ -234,8 +234,10 @@ std::vector<std::vector<std::string>> specificationLawRows(const Document& docum
       if (attr(o, "kind") != "roof") continue;
       roofs = true;
       if (const construction::RoofType* t = roofTypeOf(o)) {
+        const json spec = json::parse(attr(o, "roof_spec"), nullptr, false);
+        const bool hip = spec.is_object() && spec.value("kind", std::string()) == "hip";  // lane review10: no けらば on a 寄棟
         for (const std::string& f : t->fixing)
-          if (f.find("告示109号 第1 第1号") == std::string::npos && f.find("（同 第2号）") == std::string::npos) fixing.add(t->roofing + "：" + f);
+          if (!(hip && f.rfind("けらば：", 0) == 0) && f.find("告示109号 第1 第1号") == std::string::npos && f.find("（同 第2号）") == std::string::npos) fixing.add(t->roofing + "：" + f);
         const TileFastening tile = tileFastening(document, o);
         if (tile.tile) {
           fixing.add(tile.line);
@@ -541,10 +543,11 @@ draw::Table ventilationVolumeTable(const Document& document) {
     else if (u.airflow + 1e-9 < u.required) words = fixed(u.airflow, 1) + "：必要量に足りない";
     else if (!u.enough()) words = fixed(u.airflow, 1) + "：共に受け持つ室を入れると足りない";
     else if (u.sharedOpen()) words = fixed(u.airflow, 1) + "：未評価（共に受け持つ設備の値が未入力）";  // lane codereview2
+    else if (!u.cutOff.empty()) words = fixed(u.airflow, 1) + "：風量は必要量以上・経路は要確認";  // lane review10
     else words = fixed(u.airflow, 1) + "：必要量以上（参考）";
     t.rows.push_back({"判定", name, "", "", u.volume > 0 ? fixed(u.volume, 2) : "",
                       u.volume > 0 && u.airflow > 0 ? fixed(u.airflow / u.volume, 2) : "", need, words});
-    carried.push_back(name + "：" + u.served());
+    carried.push_back(name + "：" + u.served() + (u.cutOff.empty() ? std::string() : "。要確認：" + u.cutOffWords()));
     if (u.groupAirflow > 0) {
       std::string shared, with;
       for (const auto& s : u.sharedNames) shared += (shared.empty() ? "" : "・") + s;
@@ -716,8 +719,15 @@ std::vector<std::string> coverNotes(const Document& document) {
   if (!floors.empty()) what += (what.empty() ? "" : "・") + std::string("地上 ") + std::to_string(floors.size()) + " 階";
   const AreaTable areas = areaTable(document);
   if (areas.legalTotal > 0) what += "・延べ面積 " + fixed(permitTotalFloorArea(document, areas), 2) + " m²";  // lane sectab: as the outline
+  // Lane review10: the way the structure is shown safe is the person's word (計画概要の「構造の確かめ方」): not said to be 仕様規定 when
+  // it is not given, nor when it is by calculation.
+  const auto method = outline.find("structural_method");
+  const std::string structural = method == outline.end() || method->second.empty()
+                                     ? "壁量・柱の小径・N値・四分割の値（構造の確かめ方は未入力）"
+                                 : method->second == "calculation" ? "構造計算による（別に添える構造計算書）"
+                                                                   : "仕様規定（壁量・柱の小径・N値・四分割）";
   out.push_back("目的：" + (what.empty() ? std::string() : what + "の") +
-                "建築確認申請（建築基準法第6条第1項）に添える図書です。構造は仕様規定（壁量・柱の小径・N値・四分割）、省エネは選んだ適用ルートで"
+                "建築確認申請（建築基準法第6条第1項）に添える図書です。構造は" + structural + "、省エネは選んだ適用ルートで"
                 "確かめた値を、同じモデルから書きました。");
   out.push_back("凡例（表の状態の語）：参考値内＝決まりの値と比べて内側／規定外・不足＝外側／要確認＝人が確かめる事が残る／未入力＝値が無い／"
                 "未評価＝比べていない／対象外＝決まりが掛からない。どれも審査の合否ではありません。");

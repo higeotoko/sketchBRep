@@ -43,6 +43,14 @@ std::optional<double> lowestGroundZ(const Document& document) {
   return *boundary->ground->datumZ + study.lowMm;
 }
 
+// Lane review10: and the highest: the stem stands least above the ground there.
+std::optional<double> highestGroundZ(const Document& document) {
+  const GroundLevelStudy study = groundLevelStudy(document);
+  const auto& boundary = document.settings().siteBoundary;
+  if (!study.report || !boundary || !boundary->ground || !boundary->ground->datumZ) return std::nullopt;
+  return *boundary->ground->datumZ + study.highMm;
+}
+
 // Lane pile2: the plan's piles (nullptr: none).
 const PilePlan* pilesOf(const std::vector<PilePlan>& plans, const std::string& foundation) {
   for (const PilePlan& p : plans)
@@ -626,9 +634,17 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
                                      : atLeast(*g.allowableKNm2 >= 30.0)});
     const double stemWidth = in.value("stem_width", 150.0);
     rows.push_back({part, "立上りの厚さ", mm(stemWidth), "第3項三号：120 mm 以上", atLeast(stemWidth >= 120.0 - 1e-6)});
-    if (gl)
-      rows.push_back({part, "立上りの地上部分の高さ", mm(top - *gl) + "（GL から立上りの天端まで）", "第3項三号：300 mm 以上",
-                      atLeast(top - *gl >= 300.0 - 1e-6)});
+    if (gl) {
+      // Lane review10: beside a higher ground less of it is above the ground. The notice does not say from which ground (its 「地上部分の
+      // 高さ」): under 300 mm there with 300 or more from GL is for a person to look at, neither within nor outside.
+      const double above = top - *gl, highest = highestGroundZ(document).value_or(*gl);
+      std::string words = mm(above) + "（GL から立上りの天端まで）", result = atLeast(above >= 300.0 - 1e-6);
+      if (highest > *gl + 1) {
+        words += "。地盤の高い所（GL+" + number(std::round(highest - *gl)) + "）では " + mm(top - highest);
+        if (above >= 300.0 - 1e-6 && top - highest < 300.0 - 1e-6) result = "要確認";
+      }
+      rows.push_back({part, "立上りの地上部分の高さ", words, "第3項三号：300 mm 以上", result});
+    }
     else
       rows.push_back({part, "立上りの地上部分の高さ", "GL が未入力", "第3項三号：300 mm 以上", "未入力"});
     const double slab = mat ? in.value("slab_thickness", 150.0) : in.value("footing_thickness", 150.0);

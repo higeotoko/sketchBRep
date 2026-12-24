@@ -66,4 +66,8 @@ extern const char* const kPermitSummaryThirdFace;  // 「建築計画概要書�
 // Where the 様式's words were read, for the sheets' notes and the record.
 extern const char* const kPermitFormSource;
 
+// Lane review10: 第三面 5 欄 「その他の区域、地域、地区又は街区」 from the words given: the 地区計画 and the heights' 高度地区 added when
+// not in them. The 計画概要 writes the same.
+std::string otherZonesOf(const Document& document, std::string zones);
+
 }  // namespace sbr::doc

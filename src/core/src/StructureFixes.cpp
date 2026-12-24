@@ -194,7 +194,7 @@ nlohmann::json proposeStructureFixes(doc::Modeler& m, const nlohmann::json& a, c
       out["ngs"].push_back({{"id", n.id}, {"rule", n.rule}, {"floor", n.floor}, {"direction", n.direction}, {"side", strip.value("side", std::string())},
                             {"need_m", n.need}, {"have_m", n.have},
                             {"text", row.value("name", n.floor + "階") + " " + n.direction + " 方向の四分割法：" +
-                                         (strip.value("side", std::string()) == "low" ? "下側" : "上側") + "の側端の壁量充足率 " +
+                                         construction::quarterSideWords(n.direction, strip.value("side", std::string())) + "の側端の壁量充足率 " +
                                          metres(ratio) + " ＜ 1（告示1100号 第四）"}});
       ngs.push_back(n);
     }

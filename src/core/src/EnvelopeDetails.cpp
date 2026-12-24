@@ -256,7 +256,12 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
   if (roofType) {
     // docs/lanes/smallrules.md (A8-6): a tile roof's 平部 against the region's V0.
     const TileFastening tiles = tileFastening(document, *roof);
+    const auto roofSpec = roof->attributes.find("roof_spec");
+    const nlohmann::json shape =
+        roofSpec == roof->attributes.end() ? nlohmann::json() : nlohmann::json::parse(roofSpec->second, nullptr, false);
+    const bool hip = shape.is_object() && shape.value("kind", std::string()) == "hip";
     for (std::size_t i = 0; i < roofType->fixing.size(); ++i) {
+      if (hip && roofType->fixing[i].rfind("けらば：", 0) == 0) continue;  // lane review10: a 寄棟 has none
       const bool flat = tiles.tile && roofType->fixing[i].rfind("平部：", 0) == 0;
       t.rows.push_back({i == 0 ? "屋根ふき材の取付け" : "", flat ? tiles.line : roofType->fixing[i], "",
                         flat && tiles.state == "要確認" ? "要確認" : ""});

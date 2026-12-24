@@ -7703,7 +7703,7 @@ void MainWindow::showSchedulesDialog() {
   {
     auto* page = new QWidget;
     auto* box = new QVBoxLayout(page);
-    auto* table = makeTable("roomScheduleTable", {tr("室名"), tr("階"), tr("壁芯 ㎡"), tr("内法 ㎡"), tr("内法の周長 m"), tr("状態")},
+    auto* table = makeTable("roomScheduleTable", {tr("室名"), tr("階"), tr("壁芯 ㎡"), tr("内法 ㎡"), tr("内法の周長 m"), tr("天井高 mm"), tr("状態")},
                             static_cast<int>(rooms.rows.size()));
     for (int row = 0; row < static_cast<int>(rooms.rows.size()); ++row) {
       const doc::RoomRow& r = rooms.rows[static_cast<std::size_t>(row)];
@@ -7711,6 +7711,7 @@ void MainWindow::showSchedulesDialog() {
                               r.closed ? area(r.centreArea) : tr("—"),
                               r.closed ? (r.innerKnown ? area(r.innerArea) : tr("未評価")) : tr("—"),
                               r.closed && r.innerKnown ? QString::number(r.innerPerimeter / 1e3, 'f', 2) : tr("—"),
+                              QString::fromStdString(doc::roomCeilingWords(r)),  // lane review10: as the sheet's
                               r.counted ? tr("閉じている") : !r.closed ? tr("閉じていない") : tr("ほかの室と同じ場所")};
       for (int c = 0; c < cells.size(); ++c) table->setItem(row, c, new QTableWidgetItem(cells[c]));
     }

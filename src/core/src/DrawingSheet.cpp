@@ -1726,7 +1726,10 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
       if (symbol.rfind("device:" + key + "|", 0) != 0) continue;
       const std::string note = symbol.substr(std::string("device:" + key + "|").size());
       deviceKinds.push_back(key);
-      std::string words = note.empty() ? label : label + "　" + note;
+      // Lane review10: an electric cooker (fuel: electric) is not 火を使用する設備器具 (令第20条の3・第128条の4第4項).
+      const bool electric = key == "cooking_appliance" && note.rfind("electric:", 0) == 0;
+      const std::string said = electric ? note.substr(9) : note, name = electric ? "電気こんろ（火を使用しない）" : label;
+      std::string words = said.empty() ? name : name + "　" + said;
       if (!alarmLaw.empty() && (key == "smoke_detector" || key == "heat_detector")) words += "（" + alarmLaw + "）";
       hatches.push_back({1000 + static_cast<int>(deviceKinds.size()) - 1, words});
     }

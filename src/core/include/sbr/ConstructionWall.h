@@ -26,6 +26,9 @@ std::map<std::string, std::string> wallSymbols(const std::string& report);
 // Lane hdraw: the key wallSymbols gives a letter to, for one of the report's walls: a 耐力壁's specification (its 'spec'),
 // a 準耐力壁等's boards / laths and worked-out ratio ("semi:..."; its letter small: a, b ...).
 std::string wallSymbolKey(const nlohmann::json& report, const nlohmann::json& wall);
+// Lane review10: the side part of the 四分割法 (its "side": "low" / "high" coordinate) in words a reader of the plan has: X 方向's
+// parts are 南側 / 北側 and Y 方向's 西側 / 東側 (−Y is south on every sheet, as the elevations' names). Other words as they are.
+std::string quarterSideWords(const std::string& direction, const std::string& side);
 // docs/358: 柱頭・柱脚の接合方法の N 値計算法 (令47条1項, 平12建告1460号) for the frame's columns at the bearing walls of
 // the wall calculation, the braces' correction (表3-14) from the frame's braces. JSON: status, columns [{floor, at,
 // column, corner, second_floor_above, directions {X, Y: wall_left, wall_right, brace_left, brace_right, correction,

@@ -8,7 +8,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
+#include <vector>
 
 #include <gp_Ax3.hxx>
 #include <gp_Vec2d.hxx>
@@ -143,6 +145,43 @@ void appendDistrictHeightEnvelope(const Document& document, draw::ViewSpec& view
     run = std::make_pair(a, b);
   }
   flush();
+}
+
+void appendLowRiseHeightEnvelope(const Document& document, draw::ViewSpec& view) {
+  if (!lowRiseResidentialZone(siteHeightConditions(document).zone)) return;
+  const auto outline = projectOutline(document);
+  const auto given = outline.find("height_limit");
+  if (given == outline.end()) return;
+  const double limitM = std::strtod(given->second.c_str(), nullptr);
+  const auto& site = document.settings().siteBoundary;
+  if (!(limitM > 0) || !site) return;
+  const auto geometry = document.siteBoundaryGeometry(site->outline);
+  if (!geometry || geometry->vertices.size() < 3) return;
+  const auto study = savedHeightStudy(document);
+  std::optional<double> ground;
+  if (study) ground = study->groundZMm;
+  else if (const ShadowMeasure m = shadowMeasure(document); m.known) ground = m.groundZ;
+  if (!ground) return;
+  gp_Trsf toSection;
+  toSection.SetTransformation(view.frame);
+  // Where the cut crosses the site (its plan line against the site's edges), pair by pair.
+  const gp_Pnt o = view.frame.Location();
+  const gp_Dir x = view.frame.XDirection();
+  std::vector<double> crossings;
+  const auto& ring = geometry->vertices;
+  const auto side = [&](const gp_Pnt& p) { return x.X() * (p.Y() - o.Y()) - x.Y() * (p.X() - o.X()); };
+  for (std::size_t i = 0, j = ring.size() - 1; i < ring.size(); j = i++) {
+    const double a = side(ring[j]), b = side(ring[i]);
+    if ((a > 0) == (b > 0)) continue;
+    const double t = a / (a - b);
+    const gp_Pnt at(ring[j].X() + (ring[i].X() - ring[j].X()) * t, ring[j].Y() + (ring[i].Y() - ring[j].Y()) * t, *ground + limitM * 1000.0);
+    crossings.push_back(at.Transformed(toSection).X());
+  }
+  std::sort(crossings.begin(), crossings.end());
+  for (std::size_t i = 0; i + 1 < crossings.size(); i += 2)
+    if (crossings[i + 1] - crossings[i] > 1.0)
+      view.heightEnvelope.push_back({gp_Pnt2d(crossings[i], *ground + limitM * 1000.0), gp_Pnt2d(crossings[i + 1], *ground + limitM * 1000.0),
+                                     kLowRiseHeightSource});
 }
 
 }  // namespace doc

@@ -465,6 +465,22 @@ RegionChoice regionChoiceOf(const Document& document) {
 
 const Region* regionOf(const Document& document) { return regionChoiceOf(document).region; }
 
+std::string kanagawaRuleAside(const Document& document) {
+  const json outline = json::parse(document.settings().projectOutline, nullptr, false);
+  std::string place;
+  if (outline.is_object() && outline.contains("address") && outline.at("address").is_string()) place = outline.at("address").get<std::string>();
+  const bool names = place.find("県") != std::string::npos || place.find("東京都") != std::string::npos ||
+                     place.find("北海道") != std::string::npos || place.find("大阪府") != std::string::npos ||
+                     place.find("京都府") != std::string::npos;
+  if (!names) {  // 「横浜市…」, 「世田谷区…」: by the region's data
+    const Region* r = regionOf(document);
+    if (!r) return {};
+    place = r->fullName;
+  }
+  if (place.empty() || place.find("神奈川県") != std::string::npos) return {};
+  return "〔参考：敷地は神奈川県の外。扱いは申請先に確かめる〕";
+}
+
 std::vector<std::pair<std::string, std::string>> regionOutlineChoices() {
   std::vector<std::pair<std::string, std::string>> out;
   for (const Region* r : siteRegions()) out.emplace_back(r->id, r->fullName);

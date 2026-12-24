@@ -182,10 +182,11 @@ std::vector<draw::View> jointDetailViews(const Document& document, bool forWork)
   const Section sill = section({"sill"}, {120, 120}, &knownSill);
   const Section column = section({"column", "through_column"}, {120, 120}, &knownColumn);
   const Section beam = section({"rim_beam", "eave_beam", "floor_beam"}, {120, 240}, &knownBeam);
-  Section girder = section({"floor_beam", "rim_beam"}, {120, 240}, &knownGirder);
+  // Lane review10: a single-storey house has neither a 床梁 nor a 胴差: its 桁 and 小屋梁 (120×240 was drawn for a frame of 105×240).
+  Section girder = section({"floor_beam", "rim_beam", "eave_beam", "roof_beam"}, {120, 240}, &knownGirder);
   // Lane structdraw (C-7): the beam's end on a member at least as deep (the 小梁 120×150 drawn under a 120×240 beam read
   // upside down): the deeper of the two carries the other.
-  Section endBeam = section({"floor_beam", "rim_beam"}, {120, 240});
+  Section endBeam = section({"floor_beam", "rim_beam", "roof_beam", "eave_beam"}, {120, 240});
   {
     const Section rim = section({"rim_beam", "eave_beam", "floor_beam"}, {120, 240});
     girder = rim.d >= endBeam.d ? rim : endBeam;
@@ -388,8 +389,8 @@ std::vector<draw::View> jointDetailViews(const Document& document, bool forWork)
       f.circle(Pen::Visible, endBeam.w / 2 + 4, girder.w / 2 + 250, 8);
     }
     f.label(endBeam.w / 2 + 8, girder.w / 2 + 200, 500, girder.w / 2 + 500, "梁端金物（羽子板ボルト等）");
-    f.label(half - 100, 0, half + 150, 0, "受け材 " + mm(girder.w) + "×" + mm(girder.d));
-    f.label(0, girder.w / 2 + 700, 500, girder.w / 2 + 800, "梁 " + mm(endBeam.w) + "×" + mm(endBeam.d));
+    f.label(half - 100, 0, half + 150, 0, "受け材 " + (knownGirder ? mm(girder.w) + "×" + mm(girder.d) : std::string("（断面 未入力）")));
+    f.label(0, girder.w / 2 + 700, 500, girder.w / 2 + 800, "梁 " + (knownGirder ? mm(endBeam.w) + "×" + mm(endBeam.d) : std::string("（断面 未入力）")));
     f.caption(-half, -girder.w / 2 - 300, "5 梁端（平面）",
               {"梁端金物 " + std::to_string(count("beam_end_plate")) + " か所（製品未選定）",
                "継手・仕口の構造方法：" + (specs.joints.empty() ? std::string("未入力（構造の仕様）") : specs.joints)});

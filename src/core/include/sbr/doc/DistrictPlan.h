@@ -115,6 +115,11 @@ std::map<std::string, std::string> agreementFormSide2(const Document& document);
 // Sections: the district's height limit along the cut, added to view.heightEnvelope (source 「地区計画 高さの最高限度」, the
 // same pen and drawing as the height district's). Nothing when the district has no height limit.
 void appendDistrictHeightEnvelope(const Document& document, draw::ViewSpec& view);
+// Lane review10: 法第55条's absolute height (the 計画概要's height_limit, in a low-rise residential zone) above the 地盤面, across the
+// site: a section showed the slants and the 高度地区 only, and gave the room left under them as if nothing were lower. Nothing
+// without the limit, the zone or the 地盤面.
+inline constexpr char kLowRiseHeightSource[] = "絶対高さ（法55条）";
+void appendLowRiseHeightEnvelope(const Document& document, draw::ViewSpec& view);
 inline constexpr const char* kDistrictHeightSource = "地区計画 高さの最高限度";
 
 }  // namespace sbr::doc

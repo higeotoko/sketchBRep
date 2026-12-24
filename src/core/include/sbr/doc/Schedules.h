@@ -203,6 +203,7 @@ struct RoomOpeningInput {
   // Lane auditfix2 (VentilationUnits.h): `fanUnitRequired` has the rooms on the 居室's way too (令 20 条の 7 第 1 項第 1 号の
   // 括弧書き): their names; and the units that serve such a room together with this one, compared as one.
   std::vector<std::string> fanUnitRoutes, fanUnitShared, fanUnitSharedWith;
+  bool fanUnitCutOff = false;  // lane review10: on the plan this room's air does not get to a 24-hour exhaust (VentilationUnits.h)
   double fanUnitGroupAirflow = 0.0, fanUnitGroupRequired = 0.0;
 };
 
@@ -232,6 +233,8 @@ RoomDaylightCheck roomDaylightCheck(const RoomOpeningInput& input);
 // docs/213: Vr = n A h (m3/h, 令 20 条の 8) of a 居室, or nothing when its kind, extent or ceiling
 // height is missing (or it is not a 居室).
 std::optional<double> requiredAirflow(const RoomRow& room);
+// Lane review10: the room's 天井高 as the 室の表 says it (mm): 「2400」, 「平均 2850」 (sloped), 「天井なし」 or 「未入力」.
+std::string roomCeilingWords(const RoomRow& room);
 
 // docs/205: the daylight factor (採光補正係数, 令 20 条 2 項 1-3 号) of each wall opening worked out
 // from the model: outwards is the side where a level ray from its centre meets no other wall; the
@@ -802,6 +805,7 @@ struct VentilationPathRow {
   double exhaustM3h = 0.0;          // the 換気扇 placed in this room together (m3/h; range hoods left out)
   bool attention = false;
   std::string note;
+  bool reaches = true;  // lane review10: of a 居室: false when its way ends at no exhaust, or at a range hood alone
   // A2-2 (docs/lanes/drawsmall.md): the same way across each room of `path`, for the plan's arrows: from where the air
   // comes in (this room's supply vent, else the middle of its floor; then the undercut it came through) to where it
   // goes out (the undercut to the next room, the exhaust nearest in the last). World points; `floor` the room's floor.

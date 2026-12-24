@@ -346,7 +346,8 @@ draw::View plumbingSystemView(const Document& document, double scale) {
   view.calculationNotes.push_back(std::string("配管設備の系統図（") + kBasis +
                                   "（十））：配管設備の種類・末端の連結先・給水管の止水弁・排水トラップ・通気管の位置を、"
                                   "器具と点の接続の関係から描いた。経路・管径・勾配は、この図には描いていない。");
-  view.calculationNotes.push_back("給湯の線は破線。器具の排水の行き先は、人が選ばなければ最寄りの汚水ます（2 階以上は最寄りの排水立て管）。");
+  view.calculationNotes.push_back(std::string("給湯の線は破線。器具の排水の行き先は、人が選ばなければ最寄りの汚水ます") +
+                                  (buildingStoreys(document).size() == 1 ? "。" : "（2 階以上は最寄りの排水立て管）。"));
   for (const std::string& n : s.notes) view.calculationNotes.push_back("未入力：" + n);
   return view;
 }

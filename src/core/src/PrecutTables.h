@@ -28,6 +28,7 @@ void completeMemberMarks(const Document& document, draw::Table& table);
 // The 接合金物の一覧 for the construction set: the marks as its drawings draw them (○), the M16 of the hold-downs with the
 // columns they are at, and the joints that no 伏図 marks (根太・垂木) told where they are.
 void hardwareForWork(const Document& document, draw::Table& table);
+void holdDownBoltRow(const Document& document, draw::Table& table);  // lane review10: the M16 of the 引き寄せ金物, after the M12
 
 // The grid lines (family 0: X, 1: Y; the axis's index) that need a 軸組図 besides those `has` says have one, so that every
 // column, lintel, window sill and brace of the frame is on one. `toWorld`: the grid's place.
