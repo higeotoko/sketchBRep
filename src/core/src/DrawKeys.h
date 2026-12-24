@@ -208,8 +208,8 @@ inline void add(Hasher& h, const ViewSpec& x) {
          rolesInKeys, roofZone, beamsAboveTo, mep, electrical, withoutSite, electricalInFull, forWork, workInFull);
 }
 inline void add(Hasher& h, const View::CutLine& x) {
-  const auto& [point, along, look, label, sheet] = x;
-  addAll(h, point, along, look, label, sheet);
+  const auto& [point, along, look, label, sheet, ends] = x;
+  addAll(h, point, along, look, label, sheet, ends);
 }
 inline void add(Hasher& h, const View::MemberMark& x) {
   const auto& [at, text, body, role, name, material, lengths, count, grade] = x;  // lane drawlabels; structdraw (C-2)

@@ -31,6 +31,9 @@ void withinWorkSet(draw::View& view, const std::vector<std::string>& sheets);
 void withinWorkSet(draw::Sheet& sheet, const std::vector<std::string>& sheets);  // the legend's words too, as they are laid out
 
 void joineryForWork(const Document& document, draw::Table& table);
+// Lane refcompare4: the 外部仕上表 with the parts' symbols (R1, W1: what is under the finish is in the 部位の構成表) where the
+// program's own table says from where in the program each comes.
+void exteriorFinishForWork(const Document& document, draw::Table& table);
 
 struct WorkPaper {
   std::string number, name;

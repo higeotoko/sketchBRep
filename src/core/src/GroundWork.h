@@ -30,6 +30,9 @@ std::string groundWorkWords(const Document& document);
 // The level of the foundation's bottom and the depth from the GL, beside the dimensions of the heights the view has (else at
 // `side`, `away` from it).
 void addFoundationDepth(const Document& document, draw::View& view, std::optional<double> side = std::nullopt, double away = 0.0);
+// Lane refcompare4. A 軸組図: the grid lines past the frame's ends (the building goes on there on another line) left off, so
+// that the whole length under it is the frame's.
+void keepFrameGrids(draw::View& view);
 // A 軸組図: the heights between its levels (the 天端, the GL and the foundation's bottom) in one chain on its right.
 void addFrameHeights(const Document& document, draw::View& view);
 // The foundation's detail (foundationDetailView): the layers whose thickness is given drawn under the concrete, and the note.

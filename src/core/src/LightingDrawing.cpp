@@ -257,6 +257,7 @@ void nameInRooms(const ElectricalPlan& plan, double unit, draw::View& view) {
       const auto named = [&](const auto& r) { return r.first == m.text; };
       if (std::count_if(plan.rooms.begin(), plan.rooms.end(), named) == 1) room = std::find_if(plan.rooms.begin(), plan.rooms.end(), named);
     }
+    if (room != plan.rooms.end() && plan.proposedRooms.count(static_cast<std::size_t>(room - plan.rooms.begin()))) m.text += "（案）";  // lane refcompare4
     draw::Item text;
     text.kind = draw::Item::Kind::Text;
     text.pen = draw::Pen::Text;
@@ -626,6 +627,7 @@ ElectricalPlan electricalPlan(const Document& document, const draw::ViewSpec& sp
     if (r.floorZ > o.Z() + 1.0 || r.floorZ < o.Z() - 2500.0) continue;  // the rooms the plan cuts
     std::vector<gp_Pnt2d> outline;
     for (const gp_Pnt& p : r.outline) outline.push_back(uv(p));
+    if (std::any_of(here.begin(), here.end(), [&](const LightDevice& d) { return d.proposed && model.roomOf(d) == &r; })) out.proposedRooms.insert(out.rooms.size());
     out.rooms.push_back({r.name, std::move(outline)});
   }
   // The words right beside their symbol, once every symbol has its place: inside the room, off the symbols and the other
@@ -679,6 +681,8 @@ ElectricalPlan electricalPlan(const Document& document, const draw::ViewSpec& sp
       const Box2 b = boxOf({i}, unit);
       out.blanks.push_back({gp_Pnt2d(b.x0, b.y0 + 0.3 * unit), gp_Pnt2d(b.x1, b.y1 - 0.3 * unit)});  // not the wall beside
     }
+  if (const std::string note = proposedDevicesNote(static_cast<int>(std::count_if(here.begin(), here.end(), [](const LightDevice& d) { return d.proposed; }))); !note.empty())
+    out.notes.push_back(note + "室名の（案）がその室。");  // lane refcompare4
   if (here.empty()) out.notes.push_back("この階に照明・スイッチ・コンセント・エアコンは置かれていません。");
   out.notes.push_back("記号は凡例のとおり（公共建築設備工事標準図（電気設備工事編）令和7年版の図示記号による。丸の中の CL・DL とエアコンの四角はこの図の記号）。H は床から器具の中心までの高さ（mm）で、凡例と違う物だけ記号の脇に書いた。");
   if (!out.dimensions.empty()) out.notes.push_back("寸法は室の壁の面から照明の芯まで、照明どうしは芯々（mm）。壁付けの照明は壁に沿った位置。");
@@ -800,6 +804,7 @@ draw::Table lightDeviceTable(const Document& document) {
     int count = 0;
     std::vector<std::string> rooms;
     bool guide = false;
+    int proposed = 0;
   };
   struct Key {
     int order;
@@ -814,18 +819,22 @@ draw::Table lightDeviceTable(const Document& document) {
     const std::string height = kind.place == "wall" ? mm(model.heightOf(d)) + (d.guide ? "（目安）" : "") : kind.place == "ceiling" ? "天井付け" : "地面・床";
     Row& r = rows[{orderOf(d.kind), variantWords(d), height, d.product, d.note}];
     ++r.count;
+    r.proposed += d.proposed;
     const LightRoom* room = model.roomOf(d);
     const int s = model.storeyOf(d);
     const std::string storey = s < 0 ? std::string() : model.storeys[static_cast<std::size_t>(s)].first;
     const std::string where = storey + (storey.empty() ? "" : " ") + (room ? room->name : std::string("屋外"));
     if (std::find(r.rooms.begin(), r.rooms.end(), where) == r.rooms.end()) r.rooms.push_back(where);
   }
+  if (const std::string note = proposedDevicesNote(static_cast<int>(std::count_if(devices.begin(), devices.end(), [](const LightDevice& d) { return d.proposed; }))); !note.empty())
+    t.notes.push_back(note);  // lane refcompare4
   bool guide = false;
   for (const auto& [key, r] : rows) {
     std::string where;
     for (const std::string& w : r.rooms) where += (where.empty() ? "" : "、") + w;
     const bool wants = key.order < 3 || key.order >= 8;  // a light, an air conditioner: a product to choose
-    t.rows.push_back({key.words, key.height, std::to_string(r.count), !key.product.empty() ? key.product : wants ? "未入力" : "―", where,
+    t.rows.push_back({key.words, key.height,
+                      std::to_string(r.count) + (r.proposed == 0 ? "" : r.proposed == r.count ? "（案）" : "（うち案 " + std::to_string(r.proposed) + "）"), !key.product.empty() ? key.product : wants ? "未入力" : "―", where,
                       key.note.empty() ? "―" : key.note});
     guide = guide || key.height.find("目安") != std::string::npos;
   }

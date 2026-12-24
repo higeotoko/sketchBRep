@@ -2629,6 +2629,13 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       const doc::LightRoom* room = rooms.roomOf(d);
       form_->addRow(new QLabel(tr("<b>%1</b>%2").arg(QString::fromStdString(kind->label).toHtmlEscaped(),
                                                     room ? tr("（%1）").arg(QString::fromStdString(room->name).toHtmlEscaped()) : QString())));
+      if (d.proposed) {  // lane refcompare4
+        auto* confirm = new QPushButton(tr("確かめた（案の印を外す）"));
+        confirm->setObjectName(QStringLiteral("lightConfirm"));
+        confirm->setToolTip(tr("室の種類から出した案のままの器具です。位置・数を見て、これでよければ押します"));
+        connect(confirm, &QPushButton::clicked, this, [this, id] { emit lightDeviceConfirmed(id); });
+        form_->addRow(tr("案のまま"), confirm);
+      }
       const double was = rooms.heightOf(d);
       auto* height = lengthSpin(was);
       height->setObjectName(QStringLiteral("lightHeight"));

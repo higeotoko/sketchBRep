@@ -1138,6 +1138,7 @@ void addWorkMarks(const Document& document, const ViewSpec& spec, View& view) {
   if (spec.kind == ViewKind::Section) {
     if (spec.memberLabels) {
       addFrameElevationWork(document, spec, view);
+      keepFrameGrids(view);  // lane refcompare4
       addFrameHeights(document, view);  // lane refcompare3
     }
     return;

@@ -3232,7 +3232,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     // "A" / "B" on the bubble of Y1 / X1: the hands-on run's sheet check).
     // Lane gridframe: and beyond the bubbles' further rows, where there are any.
     // Lane draftfix: 3 mm past the bubbles and tiers (they are in reachBox), as before past the outermost row.
-    const double cutMargin = view.grids.empty() ? margin : 3.0 * s;
+    const double cutMargin = (view.grids.empty() ? margin : 3.0 * s) + (c.ends == 3 ? 16.0 * s : 0.0);
     const gp_Pnt2d e0(c.point.XY() + d.XY() * (t0 - cutMargin)), e1(c.point.XY() + d.XY() * (t1 + cutMargin));
     // docs/250: the label below an end is written up from its baseline 4 mm beyond the end, so it
     // reaches 1 mm back over the end: there the line stops 1.5 mm short (the sheet check found the
@@ -3240,7 +3240,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     const double shortBy = 1.5 * s * std::abs(d.Y());
     const gp_Pnt2d l0(d.Y() > 0 ? gp_Pnt2d(e0.XY() + d.XY() * shortBy) : e0);
     const gp_Pnt2d l1(d.Y() < 0 ? gp_Pnt2d(e1.XY() - d.XY() * shortBy) : e1);
-    {
+    if (c.ends == 0) {
       // docs/250: the line stops short of the words it would run through (room tags on the cut).
       std::vector<const Item*> words;
       for (const Item& i : items)
@@ -3249,6 +3249,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       for (const auto& [p, q] : pieces) items.push_back(line(Pen::Grid, p, q));
     }
     for (const gp_Pnt2d& e : {e0, e1}) {
+      if (c.ends >= 2 && e.IsEqual(e0, 1e-9)) continue;  // lane refcompare4
       // A thick stub at the end, then the arrow.
       const gp_Pnt2d stub = e.IsEqual(e0, 1e-9) ? l0 : l1;
       const gp_Pnt2d tip(stub.XY() + look.XY() * (6.0 * s));
@@ -3261,8 +3262,8 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
                       gp_Pnt2d(tip.XY() - side.XY() * (1.5 * s))};
       items.push_back(arrow);
       const bool first = e.IsEqual(e0, 1e-9);
-      const gp_Pnt2d at(e.XY() + d.XY() * ((first ? -4.0 : 4.0) * s));
-      items.push_back(text(Pen::Text, at, c.label, 5.0, 1, 0));
+      const gp_Pnt2d at(e.XY() + d.XY() * ((first ? -4.0 : c.ends >= 2 && std::abs(d.X()) > 0.5 ? 6.5 : 4.0) * s));
+      items.push_back(text(Pen::Text, at, c.label, c.ends >= 2 ? 2.5 : 5.0, 1, 0));
       if (!c.sheet.empty()) items.push_back(text(Pen::Text, gp_Pnt2d(at.X(), at.Y() - 1.0 * s), c.sheet, 2.5, 1, 2));
     }
   }

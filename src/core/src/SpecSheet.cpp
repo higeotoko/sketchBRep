@@ -360,7 +360,7 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
           auto it = std::find_if(by.begin(), by.end(), [&](const auto& b) { return b.first == key; });
           if (it == by.end()) it = by.insert(by.end(), {key, {}});
           it->second.add(r.name);
-        } else if (!(item == "天井" && r.noCeiling)) {
+        } else if (!(item == "天井" && r.noCeiling) && !(item == "巾木" && (finishIsUnit(r.floor) || namedAsVoid(r.name)))) {
           without.add(r.name);
         }
       }
@@ -370,7 +370,7 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
       if (!without.list.empty()) w.row(item, kOpen + "：" + without.joined(), where);
     };
     finish("床", "床の仕上げ", &ups.floorOf, {});
-    finish("壁", "", nullptr, [](const RoomRow& r) { return r.wall.empty() ? std::string() : r.wall + "＋下地 " + (r.wallBase.empty() ? kOpen : r.wallBase); });
+    finish("壁", "", nullptr, [](const RoomRow& r) { return r.wall.empty() ? std::string() : r.wallBase.empty() && finishIsUnit(r.wall) ? r.wall : r.wall + "＋下地 " + (r.wallBase.empty() ? kOpen : r.wallBase); });
     finish("天井", "天井", &ups.ceilingOf, {});
     finish("巾木", "", nullptr, [](const RoomRow& r) { return r.skirting; });
     ownRows("内装工事");
