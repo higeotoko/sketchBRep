@@ -1,5 +1,6 @@
 // Tables and tags read from the model (docs/90 G-11, docs/97 N-10 / N-11, docs/104): the door
 // and window schedule, the room schedule, areas by storey, and the marks on plans.
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <set>
@@ -5064,10 +5065,12 @@ TEST_F(Schedules, CeilingInsulation) {
   ASSERT_TRUE(set);
   std::vector<std::string> texts;
   for (std::size_t i = 0; i < set->names.size(); ++i)
-    if (set->names[i] == "断熱範囲図（1FL）")
+    if (set->names[i] == "断熱範囲図（1FL）" || set->names[i] == "断熱仕様表")  // (its own sheet when the plan has no room)
       for (const auto& item : set->sheets[i].items)
         if (item.kind == sbr::draw::Item::Kind::Text) texts.push_back(item.text);
   EXPECT_NE(std::find(texts.begin(), texts.end(), "天井"), texts.end());
+  // Lane codereview3: the walls without insulation are in the table too.
+  EXPECT_NE(std::find(texts.begin(), texts.end(), "（断熱材の入力なし）"), texts.end());
   EXPECT_NE(std::find(texts.begin(), texts.end(), "R≧4.0"), texts.end());
   EXPECT_NE(std::find(texts.begin(), texts.end(), "満たす"), texts.end());
 }
@@ -5678,6 +5681,11 @@ TEST(PermitIntake, InteriorAreasAreComparedWithTheFloorArea) {
   EXPECT_EQ(t["rows"][0][8], "規定外");  // 0.5 × 46.8 > 22.8
   // A fan of 0.7 air changes or more: 0.20 × walls.
   ok("set_room_ventilation", {{"id", living}, {"fan_m3h", 0.75 * area * 2.4}});
+  t = ok("interior_area_table", json::object());
+  // Lane codereview3: within on what is written, with the ceiling's finish not written yet: not 規定内.
+  EXPECT_EQ(t["rows"][0][8].get<std::string>().rfind("未評価", 0), 0u) << t["rows"][0][8];
+  ok("set_room_finish", {{"id", living}, {"ceiling", "石膏ボード"}});
+  ok("set_interior_materials", {{"items", {{{"name", "フローリング"}, {"class", "exempt"}}, {{"name", "クロス"}, {"class", "third"}}, {{"name", "石膏ボード"}, {"class", "exempt"}}}}});
   t = ok("interior_area_table", json::object());
   EXPECT_EQ(t["rows"][0][8], "規定内");
   char expected[64];

@@ -198,7 +198,7 @@ void hardwareForWork(const Document& document, draw::Table& table) {
     auto& row = table.rows[k];
     if (row[1] == "アンカーボルト") {
       row[1] = "アンカーボルト M12（土台緊結用）";
-      swap(row[4], "基礎・土台伏図の●", "基礎・土台伏図の○");
+      swap(row[4], "伏図の印（凡例のアンカーボルト）", "伏図の○（凡例のアンカーボルト M12）");  // (M16 has a mark of its own)
       after = k + 1;
     }
     if (row[1] == "継手") {
