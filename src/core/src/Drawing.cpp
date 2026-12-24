@@ -329,6 +329,36 @@ constexpr double kOnPlane = 1e-4;  // mm: an edge / face on the cut plane
 // Where the view puts world points: (u, v) on the sheet, w towards the viewer.
 // docs/369: the road an elevation or section sees across (its edge running towards the viewer), out of every road of the
 // site (a corner site has more than one); without one such, the first road with a width (the callers check the angle).
+// Lane auditfix1 (審査 A-3): a height from the building's GL, 「GL±0」「GL-400」, with the site's datum's when the levels are
+// written from another (例題H: 「±0（GL-400）」, its levels from the road's side).
+std::string groupedMm(double mm) {
+  char b[32];
+  std::snprintf(b, sizeof b, "%.0f", std::abs(mm));
+  std::string t = b;
+  for (int i = static_cast<int>(t.size()) - 3; i > 0; i -= 3) t.insert(static_cast<std::size_t>(i), ",");
+  return t;
+}
+std::string fromGlWords(const doc::Document& document, double z, double glZ) {
+  const auto words = [](double mm) {
+    const std::string t = groupedMm(mm);
+    if (t == "0") return std::string("±0");
+    return (mm < 0 ? "-" : "+") + t;  // (a DXF's cp932 has no U+2212)
+  };
+  const double datum = siteDatumZ(document);
+  const std::string gl = "GL" + words(z - glZ);
+  return std::abs(datum - glZ) < 0.5 ? gl : words(z - datum) + "（" + gl + "）";
+}
+// The words for a road's surface: its height, or that it is not entered (never guessed).
+std::string roadSurfaceWords(const doc::Document& document, const doc::SiteRoad& road, double glZ) {
+  const doc::RoadSurface surface = doc::roadSurfaceOf(document, road);
+  return "路面の中心の高さ " + (surface.zMm ? fromGlWords(document, *surface.zMm, glZ) : std::string("未入力"));
+}
+std::optional<double> designGroundZ(const doc::Document& document) {
+  std::optional<double> gl;
+  for (const doc::FloorLevel& l : document.settings().levels)
+    if (doc::isGroundLevelName(l.name) && l.name.find("平均") == std::string::npos) gl = l.elevation;
+  return gl;
+}
 struct SeenRoad {
   std::optional<doc::SiteBoundaryGeometry> boundary;
   std::optional<std::array<gp_Pnt, 2>> edge;
@@ -1993,9 +2023,23 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       const auto& road = *roadOnEdge.road;
       const auto entered = [](double mm) { return mm > 0 ? metres(mm) : std::string("未入力"); };
       const std::string which = roads.size() > 1 ? "道路 " + std::to_string(&roadOnEdge - roads.data() + 1) + "　" : "";
+      // Lane auditfix1 (審査 A-3; 規則1条の3 表一(い) 配置図 「敷地と敷地の接する道の境界部分との高低差」): the road's surface against
+      // the site's ground, in the road's own note and marked on the road.
+      std::string surfaceWords, stepWords;
+      if (spec.title != "地盤面算出表") {
+        const double glZ = designGroundZ(document).value_or(siteDatumZ(document));
+        const doc::RoadSurface surface = doc::roadSurfaceOf(document, road);
+        stepWords = "　敷地と道路の高低差 未入力";
+        if (surface.zMm) {
+          const double step = *surface.zMm - glZ;
+          surfaceWords = "路面の中心 " + fromGlWords(document, *surface.zMm, glZ);
+          stepWords = "　敷地と道路の高低差 " + groupedMm(std::abs(step)) + " mm" +
+                      (std::abs(step) < 0.5 ? "" : step < 0 ? "（道路が低い）" : "（道路が高い）");
+        }
+      }
       view.calculationNotes.push_back("太実線：道路側境界　" + which + "道路種別 " +
           (road.kind.empty() ? std::string("未入力") : road.kind) + "　幅員 " + entered(road.widthMm) +
-          "　接道長（入力） " + entered(road.frontageMm));
+          "　接道長（入力） " + entered(road.frontageMm) + stepWords);
       view.calculationNotes.push_back("道路情報の根拠：" + road.source);
       // docs/302: the road itself when its width is given: its far side (thin), its centre line (dash-dot,
       // the line road setbacks and slant planes are measured from) and its width, as site plans show
@@ -2104,6 +2148,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             if (angle < -M_PI / 2 + 1e-9) angle += M_PI;
             name.angle = angle;
           }
+          if (!surfaceWords.empty()) view.bracingMarks.push_back({proj.uv(at(mid, road.widthMm / 2, 0)), surfaceWords, 2.5});
           view.items.push_back(std::move(name));
           // docs/304: a road under 4 m entered as a 法42条2項 road: the setback line (道路後退線), 2 m from
           // the centre line on the site's side, in the boundary's pen (it becomes the road's boundary), with
@@ -4696,7 +4741,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       const auto vOf = [&](double z) { return proj.uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), z)).Y(); };
       std::string previous;
       // Up to 2 m above the building (as the elevations' road slant): above it the limit says nothing more here.
-      const double cap = (top > -1e299 ? top : 0.0) + 2000.0;
+      double cap = (top > -1e299 ? top : 0.0) + 2000.0;
+      // Lane auditfix1 (審査 A-10; 規則第1条の3 表二 「各部分の高さの限度」): a limit wholly above that is drawn all the same, from
+      // its lowest point (高度地区 from 10 m over a 7.4 m house: the note was there, the line nowhere).
+      double lowestLimit = 1e300;
+      for (const auto& span : spec.heightEnvelope) lowestLimit = std::min({lowestLimit, span.a.Y(), span.b.Y()});
+      if (lowestLimit < cap + 6000.0) cap = std::max(cap, lowestLimit + 2000.0);
+      std::map<std::string, double> lowestOf;  // per limit, the lowest height drawn
       for (auto span : spec.heightEnvelope) {
         if (span.a.Y() > cap && span.b.Y() > cap) continue;
         const auto clip = [&](gp_Pnt2d& high, const gp_Pnt2d& low) {
@@ -4708,6 +4759,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         clip(span.b, span.a);
         const gp_Pnt2d a(span.a.X(), vOf(span.a.Y())), b(span.b.X(), vOf(span.b.Y()));
         view.items.push_back(line(Pen::HeightLimit, a, b));
+        const double low = std::min(span.a.Y(), span.b.Y());
+        if (const auto it = lowestOf.find(span.source); it == lowestOf.end() || low < it->second) lowestOf[span.source] = low;
         if (span.source == previous) continue;
         previous = span.source;
         Item label;
@@ -4724,6 +4777,17 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       view.calculationNotes.push_back(
           std::string("高さ制限：高さ制限の確認で入力した値による、この断面での最も低い制限（道路・隣地・北側・高度地区）。"
                       "隣地斜線は近似。未確認の範囲は描いていない。") + doc::lawNotJudgedAside());  // lane persona5
+      if (!lowestOf.empty()) {  // lane auditfix1: the limits' heights in figures, from the sheet's ±0
+        std::string words;
+        for (const auto& [source, z] : lowestOf) {
+          const double h = z - siteDatumZ(document);
+          words += (words.empty() ? "" : "、") + source + " " + (h < 0 ? "-" : "+") + groupedMm(h);
+        }
+        view.calculationNotes.push_back("各部分の高さの限度：線で示す。描いた線の一番低い所の高さ " + words);
+      } else if (lowestLimit < 1e299) {
+        view.calculationNotes.push_back("各部分の高さの限度：この断面では一番低い所でも建物の最も高い所より " +
+                                        groupedMm(lowestLimit - (top > -1e299 ? top : 0.0)) + " mm 上（線は描いていない）");
+      }
       detail::addDistrictSectionNotes(spec, view);  // lane district2
     }
     // docs/303: the ground line (GL): the level named GL (or the study's GL), across the building and a
@@ -4731,9 +4795,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     // submitted elevations and sections draw the ground. Not drawn without a GL: no ground is guessed.
     {
       std::optional<double> gl = study.glZ;
-      if (!gl)
-        for (const doc::FloorLevel& l : document.settings().levels)
-          if (doc::isGroundLevelName(l.name) && l.name.find("平均") == std::string::npos) gl = l.elevation;
+      if (!gl) gl = designGroundZ(document);
       double left = 1e300, rightmost = -1e300;
       for (const doc::Object& o : document.objects()) {
         if (o.shape.IsNull() || !document.isVisible(o.id)) continue;
@@ -4763,6 +4825,15 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         std::vector<SeenRoad> seenRoads = roadsSeenAcross(document, spec);  // lane ifix (誤-3): each road seen across
         std::optional<doc::RoadZoning> zoning;  // lane smallfix9: read once, for a road other than the first
         bool zoningRead = false;
+        // Lane auditfix1 (審査 A-3): each road is drawn at its own height, not on the GL's line: the ground's line over the road
+        // (and past its far side, where the height is not known) at the road's.
+        struct RoadGround {
+          double u, direction, v;  // the site-side boundary, the way the road is from it, the road's height in the view
+        };
+        std::vector<RoadGround> roadGrounds;
+        const auto viewV = [&](double z) {
+          return proj.uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), z)).Y();
+        };
         if (seenRoads.empty())
           if (auto one = roadSeenAcross(document, spec)) seenRoads.push_back(std::move(*one));
         for (const SeenRoad& seenRoad : seenRoads) {
@@ -4782,6 +4853,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             const auto uAt = [&](double across) {
               return proj.uv(gp_Pnt(mid.X() + out.X() * across, mid.Y() + out.Y() * across, mid.Z())).X();
             };
+            const doc::RoadSurface surface = doc::roadSurfaceOf(document, road);
+            const double v = viewV(surface.zMm ? *surface.zMm : surface.startZMm ? *surface.startZMm : *gl);  // the road's
             const double height = std::max(top - *gl, 3000.0) * 0.6;
             const double vTop = proj.uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), *gl + height)).Y();
             std::vector<std::pair<std::size_t, std::size_t>> uprightItems;  // each upright's line and name (lane drawcheck §11)
@@ -4818,6 +4891,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               return d;
             };
             const double ua = uAt(0), ub = uAt(road.widthMm);
+            roadGrounds.push_back({ua, ub > ua ? 1.0 : -1.0, v});
+            view.bracingMarks.push_back({gp_Pnt2d((ua + ub) / 2, v), "前面道路の" + roadSurfaceWords(document, road, *gl), 2.5});
+            if (spec.kind == ViewKind::Section && surface.zMm) {
+              char text[96];
+              std::snprintf(text, sizeof text, "前面道路の路面の中心から建築物の最高の部分まで %.3f m", (top - *surface.zMm) / 1000.0);
+              view.calculationNotes.push_back(text);
+            }
             view.dimensions.push_back({gp_Pnt2d(std::min(ua, ub), v), gp_Pnt2d(std::max(ua, ub), v), gp_Vec2d(0, -8.0 * sp),
                                        grouped(road.widthMm)});
             if (setback) {
@@ -5032,8 +5112,26 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         const detail::GroundProfile ground = detail::groundProfile(document, spec, *gl, siteDatumZ(document), u0, u1);
         for (std::size_t i = 0; i + 1 < ground.line.size(); ++i) {
           const gp_Pnt2d &a = ground.line[i], &b = ground.line[i + 1];
-          view.items.push_back(line(Pen::Ground, gp_Pnt2d(a.X(), v + a.Y() - *gl), gp_Pnt2d(b.X(), v + b.Y() - *gl)));
+          double from = a.X(), to = b.X();
+          for (const RoadGround& r : roadGrounds) (r.direction > 0 ? to = std::min(to, r.u) : from = std::max(from, r.u));
+          if (!(to > from)) continue;
+          const auto at = [&](double u) { return v + a.Y() + (b.X() > a.X() ? (b.Y() - a.Y()) * (u - a.X()) / (b.X() - a.X()) : 0.0) - *gl; };
+          view.items.push_back(line(Pen::Ground, gp_Pnt2d(from, at(from)), gp_Pnt2d(to, at(to))));
         }
+        const auto roadAt = [&](double u) -> const RoadGround* {
+          for (const RoadGround& r : roadGrounds)
+            if ((u - r.u) * r.direction > 0) return &r;
+          return nullptr;
+        };
+        for (const RoadGround& r : roadGrounds) {
+          const double end = r.direction > 0 ? u1 : u0, site = v + ground.at(r.u) - *gl;
+          if (std::abs(site - r.v) > 0.5) view.items.push_back(line(Pen::Ground, gp_Pnt2d(r.u, site), gp_Pnt2d(r.u, r.v)));
+          view.items.push_back(line(Pen::Ground, gp_Pnt2d(std::min(r.u, end), r.v), gp_Pnt2d(std::max(r.u, end), r.v)));
+        }
+        // A section along the road (not across it): the height among the notes.
+        if (spec.kind == ViewKind::Section && !spec.insulation && !spec.withoutSite && roadGrounds.empty())
+          if (const auto& site = document.settings().siteBoundary; site && site->road)
+            view.calculationNotes.push_back("前面道路の" + roadSurfaceWords(document, *site->road, *gl) + "（この断面は道路を横切らない）");
         // Past the building's ends, under the line, put where nothing is drawn when the sheet is laid out. Between them the
         // spans and the foundation's lines leave no place by the line: the note gives those heights with their points.
         for (const auto& [at, words] : ground.labels)
@@ -5045,7 +5143,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         // The symbol only past the building's ends: under the building the span dimensions are read.
         for (const auto& [from, to] : {std::make_pair(u0, left), std::make_pair(rightmost, u1)})
           for (double u = from + step / 2; u + len <= to; u += step) {
-            const double g = v + ground.at(u + len / 2) - *gl;
+            const RoadGround* road = roadAt(u + len / 2);
+            const double g = road ? road->v : v + ground.at(u + len / 2) - *gl;
             view.items.push_back(line(Pen::Visible, gp_Pnt2d(u + len, g), gp_Pnt2d(u, g - len)));
           }
       }

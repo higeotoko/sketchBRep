@@ -505,6 +505,25 @@ struct HeightLimitStudy {
   bool park134 = false;                // 令134条2項 used (an option of the designer's)
 };
 
+// docs/342, lane auditfix1 (審査 A-4): the columns, studs and braces of the model that run through a wall's opening.
+struct OpeningMember {
+  ObjectId id;
+  std::string kind, name;         // column / through_column / stud / brace, and its name
+  std::string hostName, opening;  // the wall and the opening's mark (「開口2」 when it has none)
+  bool edge = false;              // the opening's edge lies in the post's section: a post beside it, not one through it
+};
+struct OpeningMembers {
+  int looked = 0;  // the members looked at
+  std::vector<OpeningMember> members;
+};
+OpeningMembers membersThroughOpenings(const Document& document);
+// Lane auditfix1 (審査 A-12): the 登り梁's ends: what they rest on (桁・棟木 …), the 仕口's form, the fastening given ("" none).
+struct SlopedBeamJoint {
+  std::string place, form, hardware;
+  int count = 0;
+};
+std::vector<SlopedBeamJoint> slopedBeamJoints(const Document& document);
+
 enum class HeightLimitSource { Road, Neighbor, North, District, Count };
 struct HeightLimitPreview {
   std::array<TopoDS_Shape, static_cast<std::size_t>(HeightLimitSource::Count)> surfaces;

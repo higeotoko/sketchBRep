@@ -9197,13 +9197,23 @@ void MainWindow::showSiteRoadDialog() {
   form->addRow(kindNote);
   auto* width = addLength(tr("幅員"), "siteRoadWidth", road.widthMm);
   auto* frontage = addLength(tr("接道長（確認した値）"), "siteRoadFrontage", road.frontageMm);
+  // Lane auditfix1 (審査 A-3): the road surface's height at its centre (model Z), written on the site plan and the sections.
+  auto* surface = new QLineEdit(road.surfaceZ ? QString::number(*road.surfaceZ, 'f', 0) : QString());
+  surface->setObjectName(QStringLiteral("siteRoadSurfaceZ"));
+  surface->setPlaceholderText(tr("未入力（高さの検討の道路の高さがあれば使う）"));
+  form->addRow(tr("路面の中心の高さ：モデル高さ Z（mm）"), surface);
   form->addRow(tr("確認資料"), source);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
   auto* submit = buttons->button(QDialogButtonBox::Ok);
-  submit->setEnabled(!source->text().trimmed().isEmpty());
-  connect(source, &QLineEdit::textChanged, &dialog, [submit](const QString& text) {
-    submit->setEnabled(!text.trimmed().isEmpty());
-  });
+  const auto refresh = [submit, source, surface] {
+    bool number = true;
+    const auto z = surface->text().trimmed();
+    if (!z.isEmpty()) number = std::isfinite(z.toDouble(&number)) && number;
+    submit->setEnabled(!source->text().trimmed().isEmpty() && number);
+  };
+  refresh();
+  connect(source, &QLineEdit::textChanged, &dialog, refresh);
+  connect(surface, &QLineEdit::textChanged, &dialog, refresh);
   // docs/369: take the road on this edge away (the next road, if any, becomes the first).
   bool remove = false;
   QPushButton* roadRemoveButton = nullptr;
@@ -9239,6 +9249,8 @@ void MainWindow::showSiteRoadDialog() {
   road.source = source->text().trimmed().toStdString();
   road.widthMm = width->value() * 1000.0;
   road.frontageMm = frontage->value() * 1000.0;
+  road.surfaceZ.reset();
+  if (const auto z = surface->text().trimmed(); !z.isEmpty()) road.surfaceZ = z.toDouble();
   if (report(modeler_.setSiteRoad(*edge, std::move(road), another->isChecked())))
     setStatus(tr("道路・接道情報を設定しました"));
 }
