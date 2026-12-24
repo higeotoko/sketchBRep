@@ -15,6 +15,7 @@ add_library(sbr_core STATIC
   src/MemberCheck.cpp  # docs/lanes/member1.md
   src/ConstructionCheck.cpp
   src/CheckMemo.cpp  # lane bwspeed (docs/lanes/bwspeed.md)
+  src/WallShapes.cpp  # lane perf6 (docs/lanes/perf6.md)
   src/ConstructionDiagnostics.cpp
   src/FrameBraces.cpp
   src/ConvexOverlap.cpp  # docs/lanes/frame238b.md
