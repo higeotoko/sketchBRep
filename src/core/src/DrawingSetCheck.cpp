@@ -183,7 +183,7 @@ std::string formWords(const std::string& key) {
 std::optional<Shape> shapeOf(const Item& i, double scale, bool furniture = false) {
   if (i.pen != Pen::Visible && i.pen != Pen::Cut && i.pen != Pen::Hidden && i.pen != Pen::Fill && !(furniture && i.pen == Pen::Text))
     return std::nullopt;
-  if (draw::isFloorPattern(i)) return std::nullopt;
+  if (draw::isFloorPattern(i) || draw::isUnderlay(i)) return std::nullopt;
   Shape s;
   if (i.kind == Item::Kind::Arc) {
     if (i.radius <= 0 || std::abs(i.sweep) < 2 * M_PI - 1e-6) return std::nullopt;

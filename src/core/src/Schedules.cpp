@@ -10395,6 +10395,13 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       q.name = electricalPlanTitle(named ? p.name.substr(0, p.name.size() - planWords.size()) : std::string());
       q.beside.clear();
       q.view->electrical = true;
+      if (construction) {  // lane ceiling2: the construction set's own (the distances need the 天井伏図's scale)
+        q.view->electricalInFull = true;
+        q.scaleKind = "ceiling";
+        q.chosenScale = sheetScaleFor(chosenScales, q.scaleKind, q.name, spec.scale, &q.scaleGiven);
+        q.scale = q.chosenScale;
+        q.scaleGroup = "電灯・コンセント図";
+      }
       q.view->title = q.name;
       sheets.push_back(std::move(q));
     }

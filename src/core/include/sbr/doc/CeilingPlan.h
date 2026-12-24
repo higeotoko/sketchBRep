@@ -13,6 +13,7 @@
 
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
+#include <gp_Pnt2d.hxx>
 
 #include "sbr/Types.h"
 #include "sbr/draw/Drawing.h"
@@ -45,6 +46,14 @@ struct CeilingFitting {
 std::vector<CeilingFitting> ceilingFittings(const Document& document, const draw::ViewSpec& spec);
 // 「450×450」 (x, X, ×, *; mm) in a note: the two sides; none written: nullopt (the drawing says 寸法 未入力).
 std::optional<std::pair<double, double>> sizeInNote(const std::string& note);
+// Lane ceiling2: a finish's pattern (`index` 0 for C1, 1 for C2 …: every index its own, told apart in black and white),
+// thin grey lines over `areas` (outer loops, view units) less `holes`; `unit`: the length of 1 mm on paper. The plan's and
+// the legend's sample are both made here.
+std::vector<draw::Item> ceilingPattern(int index, const std::vector<std::vector<gp_Pnt2d>>& areas,
+                                       const std::vector<std::vector<gp_Pnt2d>>& holes, double unit);
+// The legend's rows of the finishes in View::symbols: "ceiling_finish:<4 digits>|words" (the digits the index; 9999: no
+// finish given, no pattern).
+inline constexpr const char* kCeilingFinishSymbol = "ceiling_finish:";
 // The ceiling's height (world z) over a plan point of the storey whose floor is at `floorZ`; none known: nullopt.
 std::optional<double> ceilingHeightAt(const Document& document, double x, double y, double floorZ);
 }  // namespace sbr::doc

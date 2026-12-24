@@ -16,6 +16,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/draw/Drawing.h"
+#include "sbr/draw/SheetCheck.h"
 
 using namespace sbr;
 using json = nlohmann::json;
@@ -371,5 +372,118 @@ TEST_F(Lighting, AMirroredDeviceStillFacesItsRoom) {
   EXPECT_NEAR(after.position.X(), -before.position.X(), 1e-6);
   ASSERT_TRUE(after.front);
   EXPECT_NEAR(after.front->X(), -before.front->X(), 1e-6);
+}
+// Lane ceiling2 (docs/lanes/ceiling2.md): the construction set's: the legend's numbers and products, the lights' distances,
+// the lines from the switches; the same sheet of the whole set (全部) as it was.
+TEST_F(Lighting, TheConstructionSetsSheetCountsMeasuresAndJoins) {
+  const std::string a = ok("place_device", {{"kind", "ceiling_light"}, {"position", {1500, 2200, 0}}, {"product", "AB-100"}})["id"];
+  const std::string b = ok("place_device", {{"kind", "ceiling_light"}, {"position", {3100, 2200, 0}}})["id"];
+  const std::string s = ok("place_device", {{"kind", "switch"}, {"position", {4400, 2600, 0}}})["id"];
+  ok("place_device", {{"kind", "outlet"}, {"position", {200, 1000, 0}}, {"count", 2}});
+  ok("place_device", {{"kind", "downlight"}, {"position", {6000, 1300, 0}}});  // no switch given
+  ok("set_light_switches", {{"lights", {a, b}}, {"switches", {s}}});
+  ok("set_drawing_choices", {{"electrical_plans", "on"}});
+  const auto made = [&](const char* purpose) {
+    doc::DrawingSetSpec spec;
+    spec.purpose = purpose;
+    auto set = doc::drawingSet(m.document(), spec);
+    EXPECT_TRUE(set);
+    return std::move(set.value());
+  };
+  const auto links = [](const draw::Sheet& of) {
+    return std::count_if(of.items.begin(), of.items.end(), [](const draw::Item& i) { return i.kind == draw::Item::Kind::Polyline && i.legend.rfind("スイッチと照明", 0) == 0; });
+  };
+  const auto work = made("construction");
+  const draw::Sheet* e = sheet(work, "1FL 電灯・コンセント図");
+  ASSERT_TRUE(e);
+  EXPECT_TRUE(says(*e, "シーリングライト　天井付け　2 台"));
+  EXPECT_TRUE(says(*e, "品番 AB-100")) << [&] { std::string t; for (const auto& w : words(*e)) t += w + "|"; return t; }();
+  EXPECT_TRUE(says(*e, "未入力（1 台）"));
+  EXPECT_TRUE(says(*e, "天井付け　1 台　品番 未入力"));
+  EXPECT_TRUE(says(*e, "コンセント　2 口　H=250　1 個"));
+  EXPECT_FALSE(says(*e, "コンセント　2 口　H=250　1 個　品番"));  // none asked of an outlet
+  const auto w = words(*e);
+  EXPECT_EQ(w.count("1,390"), 1u);  // from the nearer wall's face (4,550 - 60 - 3,100)
+  EXPECT_EQ(w.count("1,600"), 1u);  // from light to light
+  EXPECT_GE(links(*e), 2);          // light to light, and the switch to the nearer
+  EXPECT_TRUE(says(*e, "スイッチと照明のつながり（配線の経路ではない）"));
+  EXPECT_TRUE(says(*e, "未入力：スイッチを決めていない照明 1 台"));
+  for (const auto& f : draw::checkSheet(*e)) EXPECT_FALSE(f.kind == "text_on_text" || f.kind == "line_through_text") << f.text << " / " << f.other;
+
+  const auto all = made("all");
+  const draw::Sheet* before = sheet(all, "1FL 電灯・コンセント図");
+  ASSERT_TRUE(before);
+  EXPECT_FALSE(says(*before, "品番 AB-100"));
+  EXPECT_EQ(words(*before).count("1,600"), 0u);
+  EXPECT_EQ(links(*before), 0);
+}
+
+// Small rooms side by side: each distance's value by its own line, on no other word, symbol or distance.
+TEST_F(Lighting, SmallRoomsValuesStayByTheirLines) {
+  ok("create_wall", {{"points", {{910, 0}, {910, 4550}}}, {"thickness", 120}, {"height", 2600}});
+  ok("create_wall", {{"points", {{0, 1365}, {910, 1365}}}, {"thickness", 120}, {"height", 2600}});
+  for (const auto& [x, y] : std::vector<std::pair<double, double>>{{455, 682}, {455, 2900}, {2100, 1500}, {3300, 2100}})
+    ok("place_device", {{"kind", "downlight"}, {"position", {x, y, 0}}});
+  doc::DrawingSetSpec spec;
+  spec.purpose = "construction";
+  const auto set = doc::drawingSet(m.document(), spec);
+  ASSERT_TRUE(set);
+  const draw::Sheet* e = sheet(set.value(), "1FL 電灯・コンセント図");
+  ASSERT_TRUE(e);
+  for (const auto& f : draw::checkSheet(*e)) EXPECT_FALSE(f.kind == "text_on_text" || f.kind == "line_through_text") << f.text << " / " << f.other;
+}
+
+// Two storeys: each sheet counts its own; a light worked from the other storey too says so, with no line across storeys.
+TEST_F(Lighting, OnTwoStoreysEachSheetIsItsOwn) {
+  ok("create_wall", {{"points", {{0, 0}, {7280, 0}, {7280, 4550}, {0, 4550}, {0, 0}}}, {"thickness", 120}, {"height", 2600}, {"base", 2900}});
+  ok("create_room", {{"at", {2000, 2000}}, {"base", 2900}, {"name", "洋室"}});
+  const std::string light = ok("place_device", {{"kind", "downlight"}, {"position", {6000, 1300, 0}}})["id"];
+  const std::string low = ok("place_device", {{"kind", "switch_3way"}, {"position", {7200, 1300, 0}}})["id"];
+  const std::string high = ok("place_device", {{"kind", "switch_3way"}, {"position", {7200, 1300, 2900}}})["id"];
+  ok("place_device", {{"kind", "ceiling_light"}, {"position", {2000, 2000, 2900}}});
+  ok("place_device", {{"kind", "ceiling_light"}, {"position", {5000, 2000, 2900}}});
+  ok("set_light_switches", {{"lights", {light}}, {"switches", {low, high}}});
+  doc::DrawingSetSpec spec;
+  spec.purpose = "construction";
+  const auto set = doc::drawingSet(m.document(), spec);
+  ASSERT_TRUE(set);
+  const draw::Sheet *first = sheet(set.value(), "1FL 電灯・コンセント図"), *second = sheet(set.value(), "2FL 電灯・コンセント図");
+  ASSERT_TRUE(first && second);
+  EXPECT_TRUE(says(*first, "天井付け　1 台　品番 未入力"));
+  EXPECT_TRUE(says(*first, "ほかの階にもスイッチがある照明：イ"));
+  EXPECT_TRUE(says(*first, "スイッチと照明のつながり"));
+  EXPECT_TRUE(says(*second, "天井付け　2 台　品番 未入力"));
+  EXPECT_EQ(words(*second).count("3,000"), 1u);  // between the two
+  EXPECT_FALSE(says(*second, "スイッチと照明のつながり"));
+}
+
+// The plan's faint lines under a distance do not send its value over the next span: they stop at it.
+TEST(LightingSheet, AValueStaysInItsSpanOverTheFaintPlan) {
+  const auto laid = [](const char* legend) {
+    draw::View view;
+    draw::Item joint;
+    joint.kind = draw::Item::Kind::Line;
+    joint.pen = draw::Pen::Visible;
+    joint.points = {gp_Pnt2d(1500, -500), gp_Pnt2d(1500, 1000)};
+    joint.legend = legend;
+    view.items = {joint};
+    view.dimensions = {{gp_Pnt2d(0, 0), gp_Pnt2d(1000, 0), gp_Vec2d(0, 200), "1,000"}, {gp_Pnt2d(1000, 0), gp_Pnt2d(2000, 0), gp_Vec2d(0, 200), "1,001"}};
+    draw::SheetSpec spec;
+    spec.scale = 50.0;
+    auto made = draw::layoutSheet(view, spec);
+    EXPECT_TRUE(made);
+    return std::move(made.value());
+  };
+  const auto apart = [](const draw::Sheet& of) {  // from one value to the other: a span when each is over its own
+    std::map<std::string, gp_Pnt2d> at;
+    for (const draw::Item& i : of.items)
+      if (i.kind == draw::Item::Kind::Text && !i.points.empty()) at[i.text] = i.points.front();
+    return at["1,001"].XY() - at["1,000"].XY();
+  };
+  const draw::Sheet faint = laid(draw::kUnderlayLegend), other = laid("");
+  EXPECT_NEAR(apart(faint).X(), 1000.0, 1e-6);
+  EXPECT_NEAR(apart(faint).Y(), 0.0, 1e-6);
+  EXPECT_GT(std::abs(apart(other).X() - 1000.0) + std::abs(apart(other).Y()), 1.0);  // any other line: it steps off, as before
+  for (const auto& f : draw::checkSheet(faint)) EXPECT_NE(f.kind, "line_through_text") << f.text;
 }
 }  // namespace

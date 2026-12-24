@@ -116,7 +116,16 @@ std::vector<double> itemDashes(const Item& item);
 // hatch) is a surface's pattern, not a line words keep off: its lines carry a legend starting so, and the words are
 // placed over it (the sheet check does not count it either).
 inline constexpr const char* kFloorPatternLegend = "土間の表現：";
-inline bool isFloorPattern(const Item& item) { return item.legend.rfind(kFloorPatternLegend, 0) == 0; }
+// Lane ceiling2: the pattern of a ceiling's finish on the 天井伏図 (CeilingPlan.h: ceilingPattern) is one too.
+inline constexpr const char* kCeilingPatternLegend = "天井の仕上の模様：";
+// And the plan drawn faintly under the construction set's 電灯・コンセント図: a distance's value stays in its own span and
+// the plan's lines stop at it (stepped off the entrance's tile joints or a small room's walls it stood over the next span).
+// Not a pattern: the other words keep off these lines, and the sheet check counts them.
+inline constexpr const char* kUnderlayLegend = "下図の線：";
+inline bool isUnderlay(const Item& item) { return item.legend.rfind(kUnderlayLegend, 0) == 0; }
+inline bool isFloorPattern(const Item& item) {
+  return item.legend.rfind(kFloorPatternLegend, 0) == 0 || item.legend.rfind(kCeilingPatternLegend, 0) == 0;
+}
 
 // docs/365: the key of a movable word: the drawing's title, the kind of word (member, mark, room), the words and the
 // point it names (model mm in the view, rounded), so it is the same word when the drawing is made again.
@@ -226,6 +235,9 @@ struct ViewSpec {
   // Lane workdraw1 (docs/lanes/workdraw1.md): a section of the building alone (the 断面詳細図): the site's boundaries, roads,
   // fences and cliff stay on the 配置図, so the building is drawn as large as the paper lets it.
   bool withoutSite = false;
+  // Lane ceiling2 (docs/lanes/ceiling2.md): with `electrical`, as the construction set (実施図) draws it: the legend with the
+  // numbers and the products, the lights' distances, the lines from the switches to their lights. False: as before (全部).
+  bool electricalInFull = false;
 };
 
 // Lane roofframe (D-21): how many 垂木 of each run a 小屋伏図 draws (the rest are told in a note).

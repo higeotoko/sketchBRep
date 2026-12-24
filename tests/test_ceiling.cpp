@@ -7,6 +7,7 @@
 #include <set>
 
 #include "sbr/api/CommandApi.h"
+#include "sbr/doc/CeilingPlan.h"
 #include "sbr/doc/BuildUps.h"
 #include "sbr/doc/DrawingSetCheck.h"
 #include "sbr/doc/DrawingStyle.h"
@@ -15,6 +16,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SubmissionSet.h"
+#include "sbr/draw/SheetCheck.h"
 
 using json = nlohmann::json;
 using sbr::api::CommandApi;
@@ -371,4 +373,123 @@ TEST_F(Ceiling, TheBuildUpsHaveOneSymbolThroughTheBuilding) {
   // The other sets are as they were.
   const auto all = set("all");
   EXPECT_EQ(sheet(all, "部位の構成表"), nullptr);
+}
+
+// Lane ceiling2 (docs/lanes/ceiling2.md): each finish its own pattern, its row in the legend with its name.
+namespace {
+int patternLines(const draw::Sheet& sheet, const std::string& code) {
+  return static_cast<int>(std::count_if(sheet.items.begin(), sheet.items.end(),
+                                        [&](const draw::Item& i) { return i.legend == draw::kCeilingPatternLegend + code; }));
+}
+}  // namespace
+
+TEST_F(Ceiling, EachFinishHasItsPatternAndItsNameInTheLegend) {
+  house();
+  {
+    const auto work = set("construction");
+    const draw::Sheet* plan = sheet(work, kPlan);
+    ASSERT_TRUE(plan);
+    EXPECT_GT(patternLines(*plan, "C1"), 10);
+    EXPECT_EQ(count(*plan, "C1　ビニルクロス"), 1);
+    EXPECT_EQ(count(*plan, "天井の仕上 未入力（模様なし）"), 1);  // the store's
+    // Only in the living room (its faces x 60..4500, y 60..3580) and the legend: none over the store, which has no finish.
+    double x0 = 1e300, x1 = -1e300;
+    std::vector<double> centre;
+    for (const auto& i : plan->items)
+      if (i.kind == draw::Item::Kind::Text && i.text == "納戸") centre.push_back(i.points.front().X());
+    ASSERT_FALSE(centre.empty());
+    double livingAt = 1e300;
+    for (const auto& i : plan->items)
+      if (i.kind == draw::Item::Kind::Text && i.text == "居間") livingAt = std::min(livingAt, i.points.front().X());
+    for (const auto& i : plan->items)
+      if (i.legend == draw::kCeilingPatternLegend + std::string("C1") && std::abs(i.points[0].Y() - i.points[1].Y()) < 4000 &&
+          i.points[0].Distance(i.points[1]) > 300)  // the plan's, not the legend's sample
+        for (const auto& p : i.points) x0 = std::min(x0, p.X()), x1 = std::max(x1, p.X());
+    EXPECT_NEAR(x1 - x0, 4440, 30);  // the room's inside, no more
+    EXPECT_GT(*std::min_element(centre.begin(), centre.end()), livingAt);
+    // Read in black and white: the lines are grey, none coloured; and the words stand on white.
+    for (const auto& i : plan->items)
+      if (draw::isFloorPattern(i)) EXPECT_TRUE(((i.rgb >> 16) & 255) == ((i.rgb >> 8) & 255) && ((i.rgb >> 8) & 255) == (i.rgb & 255));
+  }
+  doc::RoomFinish f;
+  f.ceiling = "ビニルクロス";  // the same name on another board: another symbol, told apart in the legend
+  f.ceilingBase = "耐水石こうボード 9.5";
+  f.ceilingHeight = 2200;
+  ASSERT_TRUE(m.setRoomFinish(store, f));
+  const auto work = set("construction");
+  const draw::Sheet* plan = sheet(work, kPlan);
+  ASSERT_TRUE(plan);
+  EXPECT_GT(patternLines(*plan, "C1"), 10);
+  EXPECT_GT(patternLines(*plan, "C2"), 5);
+  EXPECT_GE(count(*plan, "（下地 耐水石こうボード 9.5"), 1);  // the row may go on on a second line
+  EXPECT_EQ(count(*plan, "（模様なし）"), 0);
+  // The application's sets have none of it.
+  for (const char* purpose : {"all", "submit", "keep"})
+    for (const auto& s : set(purpose).sheets)
+      for (const auto& i : s.items) ASSERT_FALSE(i.legend.rfind(draw::kCeilingPatternLegend, 0) == 0) << purpose;
+}
+
+// Every symbol's pattern is another, past the last kind too.
+TEST(CeilingPattern, NoTwoAreAlike) {
+  const std::vector<std::vector<gp_Pnt2d>> room{{{0, 0}, {5000, 0}, {5000, 4000}, {0, 4000}}};
+  std::set<std::string> seen;
+  for (int k = 0; k < 30; ++k) {
+    const auto lines = doc::ceilingPattern(k, room, {}, 50);
+    EXPECT_GT(lines.size(), 8u) << k;
+    std::string all;
+    for (const auto& i : lines)
+      for (const auto& p : i.points) all += std::to_string(std::llround(p.X())) + "," + std::to_string(std::llround(p.Y())) + ";";
+    EXPECT_TRUE(seen.insert(all).second) << k;
+  }
+  // None inside a hole, none outside the room (an L).
+  const std::vector<std::vector<gp_Pnt2d>> l{{{0, 0}, {5000, 0}, {5000, 2000}, {2000, 2000}, {2000, 4000}, {0, 4000}}};
+  const std::vector<std::vector<gp_Pnt2d>> hole{{{500, 500}, {1500, 500}, {1500, 1500}, {500, 1500}}, {{1000, 1000}, {1800, 1000}, {1800, 1800}, {1000, 1800}}};
+  for (int k = 0; k < 12; ++k)
+    for (const auto& i : doc::ceilingPattern(k, l, hole, 50)) {
+      const gp_Pnt2d c((i.points[0].XY() + i.points[1].XY()) / 2);
+      EXPECT_TRUE(c.X() > -1 && c.Y() > -1 && c.X() < 5001 && c.Y() < 4001 && !(c.X() > 2001 && c.Y() > 2001)) << k;
+      EXPECT_FALSE(c.X() > 501 && c.X() < 1499 && c.Y() > 501 && c.Y() < 1499) << k;
+      EXPECT_FALSE(c.X() > 1001 && c.X() < 1799 && c.Y() > 1001 && c.Y() < 1799) << k;
+    }
+}
+
+// A house of two storeys with a toilet too small for its words: on both plans the same finish has the same pattern, and the
+// toilet's words are outside its room, on a leader.
+TEST_F(Ceiling, ASmallRoomsWordsGoOutOnALeaderOnBothStoreys) {
+  house();
+  ok("create_wall", {{"points", {{0, 0}, {7280, 0}, {7280, 3640}, {0, 3640}, {0, 0}}}, {"thickness", 120}, {"height", 2700}, {"base", 2900}});
+  const std::string up = ok("create_room", {{"at", {2000, 1000}}, {"base", 2900}, {"name", "洋室"}}).at("id");
+  doc::RoomFinish f;
+  f.ceiling = "ビニルクロス";
+  f.ceilingBase = "石こうボード 9.5";
+  f.ceilingHeight = 2400;
+  ASSERT_TRUE(m.setRoomFinish(up, f));
+  for (const double base : {0.0, 2900.0}) {  // 910 x 1,365 in the store's corner, its ceiling another
+    ok("create_wall", {{"points", {{6370, 0}, {6370, 1365}, {7280, 1365}}}, {"thickness", 100}, {"height", 2700}, {"base", base}});
+    const std::string wc = ok("create_room", {{"at", {6820, 700}}, {"base", base}, {"name", "トイレ"}}).at("id");
+    f.ceiling = "化粧石こうボード";
+    ASSERT_TRUE(m.setRoomFinish(wc, f));
+    ok("place_device", {{"kind", "exhaust_fan"}, {"position", {6820, 700, base + 2400}}, {"airflow", {1, 0}}});
+  }
+  const auto work = set("construction");
+  for (const std::string name : {"1FL 天井伏図", "2FL 天井伏図"}) {
+    const draw::Sheet* plan = sheet(work, name);
+    ASSERT_TRUE(plan) << name;
+    EXPECT_GT(patternLines(*plan, "C1"), 10) << name;
+    EXPECT_GT(patternLines(*plan, "C2"), 0) << name;
+    const draw::Item* words = nullptr;
+    for (const auto& i : plan->items)
+      if (i.kind == draw::Item::Kind::Text && i.text == "トイレ C2 CH=2,400") words = &i;
+    ASSERT_TRUE(words) << name;
+    // A leader of the words' pen ends by them, beside or over them.
+    const bool led = std::any_of(plan->items.begin(), plan->items.end(), [&](const draw::Item& i) {
+      return i.pen == draw::Pen::Text && i.kind == draw::Item::Kind::Line &&
+             std::any_of(i.points.begin(), i.points.end(), [&](const gp_Pnt2d& p) {
+               return std::abs(p.X() - words->points[0].X()) < 25.0 * plan->scale && std::abs(p.Y() - words->points[0].Y()) < 4.0 * plan->scale;
+             });
+    });
+    EXPECT_TRUE(led) << name;
+    for (const auto& finding : draw::checkSheet(*plan))
+      EXPECT_FALSE(finding.kind == "text_on_text" || finding.kind == "line_through_text") << name << " " << finding.text << " / " << finding.other;
+  }
 }

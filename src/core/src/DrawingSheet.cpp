@@ -1571,7 +1571,7 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   for (const Item& i : items)
     if (i.kind == Item::Kind::Line || i.kind == Item::Kind::Polyline || i.kind == Item::Kind::Arc) {
       // (lane draftfix: an earth floor's pattern needs no row: the floor is named 土間 on it)
-      if (!i.legend.empty() && !isFloorPattern(i)) {
+      if (!i.legend.empty() && !isFloorPattern(i) && !isUnderlay(i)) {
         if (std::none_of(named.begin(), named.end(), [&](const Named& n) { return n.words == i.legend; }))
           named.push_back({i.pen, i.dash, i.rgb, i.width, i.legend});
         continue;
@@ -1627,6 +1627,12 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
     if (const auto bar = symbol.find('|'); symbol.rfind("light:", 0) == 0 && bar != std::string::npos) {
       deviceKinds.push_back(symbol.substr(0, bar));
       hatches.push_back({1000 + static_cast<int>(deviceKinds.size()) - 1, symbol.substr(bar + 1)});
+    }
+  std::vector<int> ceilingFinishes;  // lane ceiling2: the 天井伏図's finishes, each its pattern and its symbol
+  for (const std::string& symbol : symbols)
+    if (const auto bar = symbol.find('|'); symbol.rfind(doc::kCeilingFinishSymbol, 0) == 0 && bar != std::string::npos) {
+      ceilingFinishes.push_back(std::atoi(symbol.c_str() + std::string(doc::kCeilingFinishSymbol).size()));
+      hatches.push_back({500 + static_cast<int>(ceilingFinishes.size()) - 1, symbol.substr(bar + 1)});
     }
   if (symbols.count("airflow")) hatches.push_back({19, "空気の流れ（給気口から排気まで、換気経路の表の経路）"});  // A2-2
   // docs/335: the 防火設備 drawn, a row per specification.
@@ -1883,7 +1889,23 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
       }
       if (hatches[h].first >= 1000) {  // docs/334: a device, its symbol as on the plan
         const std::string& kind = deviceKinds[static_cast<std::size_t>(hatches[h].first - 1000)];
-        for (Item& item : deviceSymbol(kind, P(x + sample / 2, y), doc::isLightDeviceKind(kind) ? gp_Vec2d(0, 1) : gp_Vec2d(1, 0), s)) items.push_back(std::move(item));
+        // lane ceiling2: a light's on the 天井伏図 with its middle in the row (a wall light's lay on the row over it)
+        for (Item& item : doc::isLightDeviceKind(kind) ? lightSample("light." + kind, P(x + sample / 2, y), s)
+                                                       : deviceSymbol(kind, P(x + sample / 2, y), gp_Vec2d(1, 0), s))
+          items.push_back(std::move(item));
+        items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
+        continue;
+      }
+      if (hatches[h].first >= 500) {  // lane ceiling2: a ceiling finish's pattern, as on the plan
+        const int index = ceilingFinishes[static_cast<std::size_t>(hatches[h].first - 500)];
+        Item box;
+        box.kind = Item::Kind::Polyline;
+        box.pen = Pen::Visible;
+        box.closed = true;
+        box.points = {P(x, y - 1.9), P(x + sample, y - 1.9), P(x + sample, y + 1.9), P(x, y + 1.9)};
+        if (index < 9999)
+          for (Item& i : doc::ceilingPattern(index, {box.points}, {}, s)) items.push_back(std::move(i));
+        items.push_back(std::move(box));
         items.push_back(text(Pen::Text, P(x + sample + 2, y), hatches[h].second, 2.5, 0, 1));
         continue;
       }
@@ -2145,6 +2167,90 @@ static bool insideOutline(const gp_Pnt2d& p, const std::vector<gp_Pnt2d>& outlin
         p.X() < (outline[j].X() - outline[i].X()) * (p.Y() - outline[i].Y()) / (outline[j].Y() - outline[i].Y()) + outline[i].X())
       in = !in;
   return in;
+}
+
+// Lane ceiling2 (docs/lanes/ceiling2.md): the construction set's 電灯・コンセント図, the distances to its lights in small
+// rooms side by side. Placed once every distance's lines are drawn, the shortest first (it has the fewest places): over
+// its line, slid along its own span, under it, just beyond an end, or on a leader; the place with the least in the way.
+// `values`: each value's index and its first line's.
+void placeValuesInSpans(std::vector<Item>& items, const View& view, const std::vector<std::pair<std::size_t, std::size_t>>& values,
+                        const SheetSpec& spec, double s) {
+  std::set<std::size_t> open;  // not placed yet: not in the way
+  for (const auto& [value, first] : values) open.insert(value);
+  const auto ends = [&](std::size_t value) {
+    // The dimension line, the ticks and the value are the last four things drawn.
+    return std::make_pair(items[value - 3].points.front(), items[value - 3].points.back());
+  };
+  std::vector<std::pair<std::size_t, std::size_t>> order;
+  for (const auto& v : values)
+    if (v.first >= v.second + 3 && items[v.first - 3].points.size() == 2) order.push_back(v);
+  const auto length = [&](std::size_t value) { return ends(value).first.Distance(ends(value).second); };
+  std::stable_sort(order.begin(), order.end(), [&](const auto& a, const auto& b) { return length(a.first) < length(b.first) - 1e-6; });
+  std::vector<Item> leaders;
+  for (const auto& [index, first] : order) {
+    const auto [a, b] = ends(index);
+    const double span = a.Distance(b);
+    open.erase(index);
+    const gp_Pnt2d mid((a.XY() + b.XY()) / 2);
+    if (span < 1e-9 || spec.labelPlacements.count(labelKey(view.spec.title, "dimension", items[index].text, mid))) continue;
+    const double reach = span / 2 + 40.0 * s;
+    std::vector<Item> hard, lines;  // the words and symbols; every distance's lines
+    std::vector<const Item*> words;
+    for (std::size_t i = 0; i < items.size(); ++i) {
+      const Item& o = items[i];
+      if (i == index || open.count(i) || o.points.empty() || isUnderlay(o)) continue;
+      double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+      for (const gp_Pnt2d& p : o.points) x0 = std::min(x0, p.X()), y0 = std::min(y0, p.Y()), x1 = std::max(x1, p.X()), y1 = std::max(y1, p.Y());
+      if (x0 > mid.X() + reach || x1 < mid.X() - reach || y0 > mid.Y() + reach || y1 < mid.Y() - reach) continue;
+      if (o.kind == Item::Kind::Text) hard.push_back(o);
+      else if (o.pen == Pen::Dimension) lines.push_back(o);
+      else if (o.pen != Pen::Grid && o.pen != Pen::Hidden && o.pen != Pen::Level) hard.push_back(o);
+    }
+    for (const Item& o : items)
+      if (o.kind == Item::Kind::Arc && !isUnderlay(o) && o.points.empty() && o.centre.Distance(mid) < reach + o.radius) hard.push_back(o);
+    lines.insert(lines.end(), leaders.begin(), leaders.end());
+    for (const Item& o : hard)
+      if (o.kind == Item::Kind::Text) words.push_back(&o);
+    Item& value = items[index];
+    const gp_Pnt2d original = value.points.front();
+    const gp_Vec2d along = gp_Vec2d(a, b) / span, up(-std::sin(value.angle), std::cos(value.angle));
+    const double half = textWidth(value.text, value.height) * s / 2, under = -(2.0 + value.height + 0.6) * s;
+    double least = 1e300;
+    gp_Pnt2d best = original;
+    std::optional<gp_Pnt2d> leader;
+    const auto cost = [&](const gp_Pnt2d& at, double own) {
+      value.points.front() = at;
+      if (own >= least) return own;
+      if (!textIsClear(value, hard, s, 0.3)) own += 100.0;
+      if (own < least && !textIsClear(value, lines, s, 0.3)) own += 30.0;
+      return own;
+    };
+    const auto attempt = [&](const gp_Vec2d& by, double own) {
+      const gp_Pnt2d at = original.Translated(by);
+      if (const double c = cost(at, own); c < least) least = c, best = at;
+    };
+    for (const double lift : {0.0, under}) {
+      const double side = lift == 0.0 ? 0.0 : 1.0;
+      attempt(up * lift, side);
+      for (double d = 0.5 * s; d <= span / 2 - half + 1e-9; d += 0.5 * s)
+        for (const double way : {1.0, -1.0}) attempt(along * (way * d) + up * lift, side + 0.1 * d / s);
+      for (const double way : {1.0, -1.0}) attempt(along * (way * (span / 2 + half + 1.5 * s)) + up * lift, side + 3.0);
+    }
+    for (int ring = 2; ring <= 8 && least >= 30.0; ++ring)
+      for (int k = 0; k < 16; ++k) {
+        const double t = k * M_PI / 8;
+        const gp_Pnt2d at = original.Translated(gp_Vec2d(std::cos(t), std::sin(t)) * (ring * 2.5 * s));
+        const double c = cost(at, 5.0 + ring);
+        if (c >= 30.0 || c >= least) continue;
+        const gp_Pnt2d near = nearestOnWord(value, mid, s);
+        const auto parts = clearOfText(mid, near, words, s, 0.3);
+        if (parts.size() != 1 || parts.front().first.Distance(mid) > 1e-6 || parts.front().second.Distance(near) > 1e-6) continue;
+        least = c, best = at, leader = near;
+      }
+    value.points.front() = best;
+    if (leader) leaders.push_back(line(Pen::Text, mid, *leader));
+  }
+  items.insert(items.end(), leaders.begin(), leaders.end());
 }
 
 // Lane sitedims (docs/406 その 24・その 12 の 5, the site plan's dimension tiers): each value, with every dimension's lines
@@ -3131,11 +3237,16 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   const bool tiered = view.dimensionZone.size() >= 3;
   std::vector<std::pair<std::size_t, const DimensionMark*>> tieredValues;  // the value's index (its lines before it)
   std::vector<std::size_t> dimensionFirsts;
+  std::vector<std::pair<std::size_t, std::size_t>> spanValues;  // lane ceiling2: placeValuesInSpans
   for (const DimensionMark& d : view.dimensions) {
     const std::size_t first = items.size();
     dimension(items, d.a, d.b, d.offset, d.text, s, view.dimensionTextHeight);  // lane hdraw: the project's size
     if (items.size() == first || items.back().kind != Item::Kind::Text || items.back().points.empty()) continue;
     dimensionValues.push_back({items.size() - 1, gp_Pnt2d((d.a.XY() + d.b.XY()) / 2 + d.offset.XY())});
+    if (view.spec.electricalInFull) {
+      spanValues.push_back({items.size() - 1, first});
+      continue;
+    }
     if (tiered) {
       dimensionFirsts.push_back(first);
       tieredValues.push_back({items.size() - 1, &d});
@@ -3145,7 +3256,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     for (std::size_t i = 0; i < first; ++i) {
       if (items[i].kind == Item::Kind::Text) others.push_back(items[i]);
       else if (items[i].pen == Pen::Dimension) dimensions.push_back(items[i]);
-      else if (!stopsAtWords(items[i].pen)) others.push_back(items[i]);
+      else if (!stopsAtWords(items[i].pen) && !isUnderlay(items[i])) others.push_back(items[i]);
     }
     for (std::size_t i = first; i + 1 < items.size(); ++i) dimensions.push_back(items[i]);  // its own, for the candidates
     // docs/lanes/gfix.md (例題G 4): its own extension lines are in the way too (a value wider than a short dimension,
@@ -3216,6 +3327,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     }
   }
   if (tiered) placeTieredValues(items, view, tieredValues, dimensionFirsts, spec, s);
+  if (!spanValues.empty()) placeValuesInSpans(items, view, spanValues, spec, s);
   // docs/392 (U5): a value moved by hand: there, with a leader from the middle of its line when it left the line.
   for (const auto& [index, middle] : dimensionValues) {
     const std::string key = labelKey(view.spec.title, "dimension", items[index].text, middle);
@@ -3645,7 +3757,9 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
         if (spec.paper == p.name) room = p.w - kMargin - kLeftMargin - 2 * kPad;
     placeBracingMarks(items, marks, s, view.spec.title, spec.labelPlacements, floors, view.leaderAngle,
                       view.spec.kind == ViewKind::SitePlan, spec.labelEdits, tierBands,
-                      view.floorPlan || view.spec.kind == ViewKind::Section ? &onWhite : nullptr, room);  // lane hlast, lane f6, lane draw3
+                      // Lane ceiling2: a name of the construction set's 電灯・コンセント図 has been tried all over its room
+                      // (nameInRooms): out on its leader, not over the lines of a hall whose outline holds a small room's too.
+                      (view.floorPlan && !view.spec.electricalInFull) || view.spec.kind == ViewKind::Section ? &onWhite : nullptr, room);  // lane hlast, lane f6, lane draw3
   }
   // Lane draw3 (A-11・S-16): the thin lines under a room's name written in its room over them stop short of it (白抜き):
   // the lines and polylines other than the walls' cut, the frame and the words' own leaders.
@@ -3792,7 +3906,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       // docs/369: and the fire spread lines (延焼ライン): one ran through a smoke detector's 煙 on a plan.
       // Lane draftfix: and an earth floor's pattern (tile joints, hatch), cleared round the words written on it.
       const bool stopping = item.pen == Pen::Grid || item.pen == Pen::Level || item.pen == Pen::Text ||
-                            item.pen == Pen::FireLimit3 || item.pen == Pen::FireLimit5 || isFloorPattern(item);
+                            item.pen == Pen::FireLimit3 || item.pen == Pen::FireLimit5 || isFloorPattern(item) || isUnderlay(item);
       // docs/lanes/gfix.md (例題G 2): an open polyline in those pens (the 本管 of the site's drainage, drawn as the centre
       // lines are) stops short of the words too, piece by piece: one ran through a road's width "4,000".
       // Lane draftfix (A-5): and a closed one of the fire spread lines (the 延焼ライン round the building), and those stop at
