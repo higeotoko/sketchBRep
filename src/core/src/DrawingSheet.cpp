@@ -2168,6 +2168,90 @@ static bool insideOutline(const gp_Pnt2d& p, const std::vector<gp_Pnt2d>& outlin
   return in;
 }
 
+// Lane ceiling2 (docs/lanes/ceiling2.md): the construction set's 電灯・コンセント図, the distances to its lights in small
+// rooms side by side. Placed once every distance's lines are drawn, the shortest first (it has the fewest places): over
+// its line, slid along its own span, under it, just beyond an end, or on a leader; the place with the least in the way.
+// `values`: each value's index and its first line's.
+void placeValuesInSpans(std::vector<Item>& items, const View& view, const std::vector<std::pair<std::size_t, std::size_t>>& values,
+                        const SheetSpec& spec, double s) {
+  std::set<std::size_t> open;  // not placed yet: not in the way
+  for (const auto& [value, first] : values) open.insert(value);
+  const auto ends = [&](std::size_t value) {
+    // The dimension line, the ticks and the value are the last four things drawn.
+    return std::make_pair(items[value - 3].points.front(), items[value - 3].points.back());
+  };
+  std::vector<std::pair<std::size_t, std::size_t>> order;
+  for (const auto& v : values)
+    if (v.first >= v.second + 3 && items[v.first - 3].points.size() == 2) order.push_back(v);
+  const auto length = [&](std::size_t value) { return ends(value).first.Distance(ends(value).second); };
+  std::stable_sort(order.begin(), order.end(), [&](const auto& a, const auto& b) { return length(a.first) < length(b.first) - 1e-6; });
+  std::vector<Item> leaders;
+  for (const auto& [index, first] : order) {
+    const auto [a, b] = ends(index);
+    const double span = a.Distance(b);
+    open.erase(index);
+    const gp_Pnt2d mid((a.XY() + b.XY()) / 2);
+    if (span < 1e-9 || spec.labelPlacements.count(labelKey(view.spec.title, "dimension", items[index].text, mid))) continue;
+    const double reach = span / 2 + 40.0 * s;
+    std::vector<Item> hard, lines;  // the words and symbols; every distance's lines
+    std::vector<const Item*> words;
+    for (std::size_t i = 0; i < items.size(); ++i) {
+      const Item& o = items[i];
+      if (i == index || open.count(i) || o.points.empty() || isUnderlay(o)) continue;
+      double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+      for (const gp_Pnt2d& p : o.points) x0 = std::min(x0, p.X()), y0 = std::min(y0, p.Y()), x1 = std::max(x1, p.X()), y1 = std::max(y1, p.Y());
+      if (x0 > mid.X() + reach || x1 < mid.X() - reach || y0 > mid.Y() + reach || y1 < mid.Y() - reach) continue;
+      if (o.kind == Item::Kind::Text) hard.push_back(o);
+      else if (o.pen == Pen::Dimension) lines.push_back(o);
+      else if (o.pen != Pen::Grid && o.pen != Pen::Hidden && o.pen != Pen::Level) hard.push_back(o);
+    }
+    for (const Item& o : items)
+      if (o.kind == Item::Kind::Arc && !isUnderlay(o) && o.points.empty() && o.centre.Distance(mid) < reach + o.radius) hard.push_back(o);
+    lines.insert(lines.end(), leaders.begin(), leaders.end());
+    for (const Item& o : hard)
+      if (o.kind == Item::Kind::Text) words.push_back(&o);
+    Item& value = items[index];
+    const gp_Pnt2d original = value.points.front();
+    const gp_Vec2d along = gp_Vec2d(a, b) / span, up(-std::sin(value.angle), std::cos(value.angle));
+    const double half = textWidth(value.text, value.height) * s / 2, under = -(2.0 + value.height + 0.6) * s;
+    double least = 1e300;
+    gp_Pnt2d best = original;
+    std::optional<gp_Pnt2d> leader;
+    const auto cost = [&](const gp_Pnt2d& at, double own) {
+      value.points.front() = at;
+      if (own >= least) return own;
+      if (!textIsClear(value, hard, s, 0.3)) own += 100.0;
+      if (own < least && !textIsClear(value, lines, s, 0.3)) own += 30.0;
+      return own;
+    };
+    const auto attempt = [&](const gp_Vec2d& by, double own) {
+      const gp_Pnt2d at = original.Translated(by);
+      if (const double c = cost(at, own); c < least) least = c, best = at;
+    };
+    for (const double lift : {0.0, under}) {
+      const double side = lift == 0.0 ? 0.0 : 1.0;
+      attempt(up * lift, side);
+      for (double d = 0.5 * s; d <= span / 2 - half + 1e-9; d += 0.5 * s)
+        for (const double way : {1.0, -1.0}) attempt(along * (way * d) + up * lift, side + 0.1 * d / s);
+      for (const double way : {1.0, -1.0}) attempt(along * (way * (span / 2 + half + 1.5 * s)) + up * lift, side + 3.0);
+    }
+    for (int ring = 2; ring <= 8 && least >= 30.0; ++ring)
+      for (int k = 0; k < 16; ++k) {
+        const double t = k * M_PI / 8;
+        const gp_Pnt2d at = original.Translated(gp_Vec2d(std::cos(t), std::sin(t)) * (ring * 2.5 * s));
+        const double c = cost(at, 5.0 + ring);
+        if (c >= 30.0 || c >= least) continue;
+        const gp_Pnt2d near = nearestOnWord(value, mid, s);
+        const auto parts = clearOfText(mid, near, words, s, 0.3);
+        if (parts.size() != 1 || parts.front().first.Distance(mid) > 1e-6 || parts.front().second.Distance(near) > 1e-6) continue;
+        least = c, best = at, leader = near;
+      }
+    value.points.front() = best;
+    if (leader) leaders.push_back(line(Pen::Text, mid, *leader));
+  }
+  items.insert(items.end(), leaders.begin(), leaders.end());
+}
+
 // Lane sitedims (docs/406 その 24・その 12 の 5, the site plan's dimension tiers): each value, with every dimension's lines
 // already drawn (`values`: the value's index in `items`, its own lines just before it from `firsts`):
 //  1. over its line where nothing crosses it (another tier's extension line included);
@@ -3152,11 +3236,16 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   const bool tiered = view.dimensionZone.size() >= 3;
   std::vector<std::pair<std::size_t, const DimensionMark*>> tieredValues;  // the value's index (its lines before it)
   std::vector<std::size_t> dimensionFirsts;
+  std::vector<std::pair<std::size_t, std::size_t>> spanValues;  // lane ceiling2: placeValuesInSpans
   for (const DimensionMark& d : view.dimensions) {
     const std::size_t first = items.size();
     dimension(items, d.a, d.b, d.offset, d.text, s, view.dimensionTextHeight);  // lane hdraw: the project's size
     if (items.size() == first || items.back().kind != Item::Kind::Text || items.back().points.empty()) continue;
     dimensionValues.push_back({items.size() - 1, gp_Pnt2d((d.a.XY() + d.b.XY()) / 2 + d.offset.XY())});
+    if (view.spec.electricalInFull) {
+      spanValues.push_back({items.size() - 1, first});
+      continue;
+    }
     if (tiered) {
       dimensionFirsts.push_back(first);
       tieredValues.push_back({items.size() - 1, &d});
@@ -3237,6 +3326,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     }
   }
   if (tiered) placeTieredValues(items, view, tieredValues, dimensionFirsts, spec, s);
+  if (!spanValues.empty()) placeValuesInSpans(items, view, spanValues, spec, s);
   // docs/392 (U5): a value moved by hand: there, with a leader from the middle of its line when it left the line.
   for (const auto& [index, middle] : dimensionValues) {
     const std::string key = labelKey(view.spec.title, "dimension", items[index].text, middle);

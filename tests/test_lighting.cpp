@@ -418,6 +418,21 @@ TEST_F(Lighting, TheConstructionSetsSheetCountsMeasuresAndJoins) {
   EXPECT_EQ(links(*before), 0);
 }
 
+// Small rooms side by side: each distance's value by its own line, on no other word, symbol or distance.
+TEST_F(Lighting, SmallRoomsValuesStayByTheirLines) {
+  ok("create_wall", {{"points", {{910, 0}, {910, 4550}}}, {"thickness", 120}, {"height", 2600}});
+  ok("create_wall", {{"points", {{0, 1365}, {910, 1365}}}, {"thickness", 120}, {"height", 2600}});
+  for (const auto& [x, y] : std::vector<std::pair<double, double>>{{455, 682}, {455, 2900}, {2100, 1500}, {3300, 2100}})
+    ok("place_device", {{"kind", "downlight"}, {"position", {x, y, 0}}});
+  doc::DrawingSetSpec spec;
+  spec.purpose = "construction";
+  const auto set = doc::drawingSet(m.document(), spec);
+  ASSERT_TRUE(set);
+  const draw::Sheet* e = sheet(set.value(), "1FL 電灯・コンセント図");
+  ASSERT_TRUE(e);
+  for (const auto& f : draw::checkSheet(*e)) EXPECT_FALSE(f.kind == "text_on_text" || f.kind == "line_through_text") << f.text << " / " << f.other;
+}
+
 // Two storeys: each sheet counts its own; a light worked from the other storey too says so, with no line across storeys.
 TEST_F(Lighting, OnTwoStoreysEachSheetIsItsOwn) {
   ok("create_wall", {{"points", {{0, 0}, {7280, 0}, {7280, 4550}, {0, 4550}, {0, 0}}}, {"thickness", 120}, {"height", 2600}, {"base", 2900}});

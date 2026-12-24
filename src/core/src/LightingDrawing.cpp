@@ -703,6 +703,15 @@ void finishElectricalPlan(const Document& document, const ElectricalPlan& plan, 
       i.width = 0.1;
       i.legend.clear();
       if (i.pen == draw::Pen::Cut) i.width = 0.18;
+      if (view.spec.electricalInFull && i.kind == draw::Item::Kind::Arc && i.radius > 0) {  // a door's swing, as short lines
+        const int parts = std::max(8, static_cast<int>(std::abs(i.sweep) / 0.1));
+        i.points.clear();
+        for (int k = 0; k <= parts; ++k) {
+          const double t = i.start + i.sweep * k / parts;
+          i.points.push_back(gp_Pnt2d(i.centre.X() + i.radius * std::cos(t), i.centre.Y() + i.radius * std::sin(t)));
+        }
+        i.kind = draw::Item::Kind::Polyline;
+      }
       if (view.spec.electricalInFull && (i.kind == draw::Item::Kind::Line || i.kind == draw::Item::Kind::Polyline)) {
         // Lane ceiling2: it stops at the words (a closed one drawn as open, so it can).
         i.legend = draw::kUnderlayLegend;
