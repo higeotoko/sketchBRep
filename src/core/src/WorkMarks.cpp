@@ -685,7 +685,7 @@ void addLooseEnds(const Document& document, const std::vector<Beam>& beams, View
   for (const auto& [name, places] : loose) {
     std::vector<std::string> said;
     for (const auto& p : places) said.push_back(words[{name, p}]);
-    view.calculationNotes.push_back("要確認（このままでは納まりません）：" + name + "の端どうしが、下に柱も受ける梁も無い所で突き付けになっている（" + joinedWords(said, 16) +
+    view.calculationNotes.push_back("要確認（このままでは納まりません）：" + name + "の端どうしが、下に柱も受ける梁も無い所で突き付けになっている（" + joinedWords(said, 16, "、") +
                                     "）。1 本に通すか、柱の近くで継ぐか、決めてください（部材符号表の長さ・本数は切れたままの数）。");
   }
 }

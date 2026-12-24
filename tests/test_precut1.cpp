@@ -379,7 +379,7 @@ TEST(Precut1LooseEnds, EndsMeetingOverNothingAreSaid) {
   ok("create_member", {{"section", {{"kind", "rectangle"}, {"width", 105}, {"depth", 105}}}, {"role", "column"}, {"material_class", "timber"},
                        {"start", {M, 0, FL1}}, {"end", {M, 0, FL2 - 268}}});
   const std::string n = view(true);
-  EXPECT_TRUE(has(n, "胴差の端どうしが、下に柱も受ける梁も無い所で突き付けになっている（Y1 通りの X3・Y1 通りの X4）")) << n;
+  EXPECT_TRUE(has(n, "胴差の端どうしが、下に柱も受ける梁も無い所で突き付けになっている（Y1 通りの X3、Y1 通りの X4）")) << n;
   EXPECT_FALSE(has(n, "床梁の端どうしが")) << n;
   EXPECT_FALSE(has(view(false), "端どうしが"));
 }
