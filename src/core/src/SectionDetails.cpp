@@ -31,6 +31,7 @@
 #include "sbr/doc/FoundationInsulation.h"  // lane energyfix
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/RoofParts.h"
 #include "sbr/doc/Schedules.h"
 
 namespace sbr::doc {
@@ -532,7 +533,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     if (outLo > wall.outer + kOutsideMost || outHi < wall.outer) continue;  // not at the wall's outside
     if (b->z1 < m.building.z0 - 2000.0) continue;
     const std::string kind = kindOf(o);
-    if (kind != "roof" && kind != "balcony" && kind != "canopy" && kind != "slab" && kind != "roof_flashing" && o.layer != "基礎・土台")
+    if (kind != "roof" && kind != "balcony" && kind != "canopy" && kind != "slab" && kind != "roof_flashing" && !isRoofPartKind(kind) && o.layer != "基礎・土台")
       continue;
     reach = std::max(reach, std::min(outHi, wall.outer + kOutsideMost) + 300.0);
   }

@@ -8,6 +8,7 @@
 #include <nlohmann/json.hpp>
 
 #include "sbr/doc/Document.h"
+#include "sbr/doc/RoofParts.h"
 
 namespace sbr::doc {
 namespace {
@@ -110,7 +111,7 @@ SiteDrainageCheck siteDrainageCheck(const Document& document) {
                         std::to_string(d.sewers.size()) +
                         (septic ? "、浄化槽 " + std::to_string(d.septicTanks.size()) : std::string()) + "、擁壁 " +
                         (d.walls.empty() ? std::string(d.noRetainingWall ? "なし" : "未入力") : std::to_string(d.walls.size())) +
-                        (rain.roofs ? "\n" + rain.words() : std::string()) + "\n確認資料 " + d.source;
+                        (rain.roofs ? "\n" + rain.words() : std::string()) + "\n確認資料 " + (d.source.empty() ? std::string("未入力") : d.source);
   if (!missing.empty()) {
     details += "\n足りない物：";
     for (std::size_t i = 0; i < missing.size(); ++i) details += (i ? "・" : "") + missing[i];
@@ -157,7 +158,8 @@ RainRoute rainRoute(const Document& document) {
   return r;
 }
 
-SiteDrainage siteDrainageOf(const Document& document) {
+namespace {
+SiteDrainage drainageGiven(const Document& document) {
   SiteDrainage d;
   const json j = json::parse(document.settings().siteDrainage, nullptr, false);
   if (!j.is_object()) return d;
@@ -205,6 +207,16 @@ SiteDrainage siteDrainageOf(const Document& document) {
   }
   d.rainOutlet = j.value("rain_outlet", std::string());  // lane rule13b
   d.source = j.value("source", std::string());
+  return d;
+}
+}  // namespace
+
+SiteDrainage siteDrainageOf(const Document& document) {
+  SiteDrainage d = drainageGiven(document);
+  // docs/lanes/roofparts1.md: held once: a 竪樋 of the model is one of the site's, where it comes down.
+  for (const PlacedRoofPart& p : roofParts(document))
+    if (p.spec.kind == "downspout" && p.lost.empty() && p.foot && p.ground)
+      d.points.push_back({"downspout", {std::round(p.foot->X()), std::round(p.foot->Y())}, p.spec.mark, p.words(), p.id});
   return d;
 }
 

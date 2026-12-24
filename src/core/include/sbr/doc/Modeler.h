@@ -26,6 +26,7 @@
 #include "sbr/geom/Stair.h"
 #include "sbr/geom/Rhino3dm.h"
 #include "sbr/geom/Collada.h"
+#include "sbr/doc/RoofParts.h"
 #include "sbr/geom/Skp.h"
 #include "sbr/geom/Dxf.h"
 #include "sbr/geom/Gltf.h"
@@ -951,6 +952,16 @@ class Modeler {
   Result<ObjectId> flashRoof(const ObjectId& roof, double rise = 120.0, double width = 150.0);
   Status removeRoofFlashing(const ObjectId& roof);
   std::optional<RoofFlashingInfo> roofFlashing(const ObjectId& roof) const;
+  // The parts on a roof (docs/lanes/roofparts1.md, RoofParts.h): 軒樋・竪樋・雪止め・トップライト・換気棟, each an object that
+  // goes with its roof. `at` in the world; a spec with no `line` goes to the nearest line that suits it (and `line` alone:
+  // the nearest of that kind). Refused, nothing placed, when one of them has no place on the roof. One undo step. A 竪樋
+  // placed where the site's drainage has one takes it over (its name and note), so it is held once.
+  Result<std::vector<ObjectId>> addRoofParts(const ObjectId& roof, const std::vector<RoofPartSpec>& parts);
+  Status changeRoofPart(const ObjectId& id, const RoofPartSpec& spec);
+  // `spec` once for each eave of the roof that has no such part.
+  std::vector<RoofPartSpec> roofPartsAlongAll(const ObjectId& roof, const RoofPartSpec& spec) const;
+  // Every 竪樋 of the site's drainage made a part of the roof whose eave is nearest (within 3 m), in one undo step.
+  Result<std::vector<ObjectId>> roofDownspoutsFromDrainage(const RoofPartSpec& spec);
   // The walls fitted to this roof now.
   std::vector<ObjectId> wallsFittedToRoof(const ObjectId& roof) const;
 

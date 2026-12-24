@@ -11,6 +11,7 @@
 
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/RoofParts.h"
 #include "sbr/doc/Schedules.h"
 
 namespace sbr::doc {
@@ -54,6 +55,7 @@ json values(const Document& document) {
   for (const Object& o : document.objects()) {
     const ObjectKind k = o.kind();
     if (k != ObjectKind::Solid && k != ObjectKind::Shell) continue;
+    if (o.attributes.count(kRoofPartOf)) continue;  // docs/lanes/roofparts1.md: the building's height is its roof's
     const Bnd_Box b = document.worldBounds(o);
     if (b.IsVoid()) continue;
     double x0, y0, z0, x1, y1, z1;
@@ -158,7 +160,7 @@ bool boxDiffers(const json& a, const json& b) {
 
 std::string category(const std::string& kind) {
   if (kind == "device" || kind == "fixture" || kind == "pipe_run") return "equipment";
-  if (kind == "roof" || kind == "roof_flashing") return "roof";
+  if (kind == "roof" || kind == "roof_flashing" || isRoofPartKind(kind)) return "roof";
   if (kind == "stair") return "stair";
   if (kind == "ceiling") return "ceiling";
   if (kind == "room") return "room";

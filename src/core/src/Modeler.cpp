@@ -180,6 +180,25 @@ class ChangeSet {
         if (d.id == id && d.after) return &*d.after;
     return nullptr;
   }
+  // Whether something of that kind is added, erased or changed here (docs/lanes/roofparts1.md).
+  bool touches(const std::string& kind) const {
+    const auto is = [&](const std::optional<Object>& o) {
+      if (!o) return false;
+      const auto k = o->attributes.find("kind");
+      return k != o->attributes.end() && k->second == kind;
+    };
+    for (const auto* list : {&modified_, &added_, &removed_})
+      for (const ObjectDelta& d : *list)
+        if (is(d.before) || is(d.after)) return true;
+    return false;
+  }
+  // The objects as this change set leaves them, those it erases as they were.
+  std::vector<const Object*> touched() const {
+    std::vector<const Object*> out;
+    for (const auto* list : {&modified_, &added_, &removed_})
+      for (const ObjectDelta& d : *list) out.push_back(d.after ? &*d.after : &*d.before);
+    return out;
+  }
   // Lane wallmove: back to what `other` (of the same document) held.
   void restore(const ChangeSet& other) {
     modified_ = other.modified_;
@@ -4763,11 +4782,41 @@ Status Modeler::setEquipment(const std::vector<EquipmentItem>& items) {
   return Status::success();
 }
 
+namespace {
+// The 竪樋 of the site's drainage within `near` of `foot` (its row; none: -1).
+int drainageDownspoutAt(const nlohmann::json& drainage, const gp_Pnt& foot, double near) {
+  int best = -1;
+  if (!drainage.is_object() || !drainage.contains("points")) return best;
+  for (std::size_t i = 0; i < drainage.at("points").size(); ++i) {
+    const auto& p = drainage.at("points")[i];
+    if (p.value("kind", std::string()) != "downspout") continue;
+    const double d = std::hypot(p.at("at")[0].get<double>() - foot.X(), p.at("at")[1].get<double>() - foot.Y());
+    if (d < near) near = d, best = static_cast<int>(i);
+  }
+  return best;
+}
+}  // namespace
+
 Status Modeler::setSiteDrainage(const std::string& json) {
-  const auto normalized = normalizeSiteDrainage(json);
-  if (!normalized) return Status::failure(normalized.error());
-  if (*normalized == document_.settings().siteDrainage) return Status::success();
-  editSettings(document_, history_, "Site Drainage", [&](PersistentSettings& s) { s.siteDrainage = *normalized; });
+  const auto given = normalizeSiteDrainage(json);
+  if (!given) return Status::failure(given.error());
+  // docs/lanes/roofparts1.md: a 竪樋 the model has on its roof is not kept a second time here.
+  std::string normalized = *given;
+  nlohmann::json rows = nlohmann::json::parse(normalized, nullptr, false);
+  bool twice = false;
+  for (const PlacedRoofPart& p : roofParts(document_)) {
+    if (p.spec.kind != "downspout" || !p.foot || !p.ground || !p.lost.empty()) continue;
+    for (int row = drainageDownspoutAt(rows, *p.foot, 100.0); row >= 0; row = drainageDownspoutAt(rows, *p.foot, 100.0)) {
+      rows["points"].erase(rows["points"].begin() + row);
+      twice = true;
+    }
+  }
+  if (twice) {
+    if (rows["points"].empty()) rows.erase("points");
+    normalized = rows.dump();
+  }
+  if (normalized == document_.settings().siteDrainage) return Status::success();
+  editSettings(document_, history_, "Site Drainage", [&](PersistentSettings& s) { s.siteDrainage = normalized; });
   return Status::success();
 }
 
@@ -12061,9 +12110,111 @@ void refitWallsToRoofsNow(const Document& document, ChangeSet& changes, const Re
   refitWallSkirts(document, changes, context);  // lane sillwall: and the skirts past the sills
 }
 
+// --- the parts on a roof (docs/lanes/roofparts1.md, RoofParts.h): 軒樋・竪樋・雪止め・トップライト・換気棟 ------------
+// After `changes`: the parts of every roof that changed, or one of whose parts did, are made again on the roof as it
+// stands now (and the 竪樋 when walls changed), and the roof is cut again for its skylights when they or it changed. The
+// parts of a roof that is gone go too.
+void refitRoofParts(const Document& document, ChangeSet& changes, const RegenContext& context) {
+  const auto partOrCut = [](const Object& o) { return o.attributes.count(kRoofPartOf) > 0 || o.attributes.count(kRoofOpenings) > 0; };
+  const auto touchedNow = changes.touched();
+  if (touchedNow.empty()) return;
+  if (std::none_of(document.objects().begin(), document.objects().end(), partOrCut) &&
+      std::none_of(touchedNow.begin(), touchedNow.end(), [&](const Object* o) { return partOrCut(*o); }))
+    return;
+  SBR_PROBE("refitRoofParts");
+  const auto put = [&](const Object& o) {
+    if (Object* mine = changes.writable(o.id)) *mine = o;
+    else changes.modify(o);
+  };
+  for (const bool again : {true, false}) {
+    // The model as the changes leave it.
+    Document after = document;
+    {
+      ChangeSet copy = changes;
+      CommandStack(after).execute(copy.build("Roof Parts"));
+    }
+    std::set<ObjectId> roofs, moved;
+    for (const Object* o : changes.touched()) {
+      if (attributeText(*o, "kind") == "roof") roofs.insert(o->id);
+      if (!o->attributes.count(kRoofPartOf)) continue;
+      roofs.insert(attributeText(*o, kRoofPartOf));
+      if (!changes.erased(o->id)) moved.insert(o->id);
+    }
+    if (changes.touches("wall"))
+      for (const Object& o : after.objects())
+        if (attributeText(o, "kind") == "downspout" && o.attributes.count(kRoofPartOf)) roofs.insert(attributeText(o, kRoofPartOf));
+    for (const Object& o : after.objects()) {
+      if (!o.attributes.count(kRoofPartOf) || after.find(attributeText(o, kRoofPartOf))) continue;
+      if (!roofs.count(attributeText(o, kRoofPartOf))) continue;
+      if (!moved.count(o.id)) {
+        if (!o.locked) changes.erase(o.id);  // gone with its roof
+        continue;
+      }
+      Object alone = o;  // (brought here without its roof)
+      alone.attributes[kRoofPartLost] = "付いていた屋根が無い";
+      put(alone);
+    }
+    std::map<ObjectId, RoofPartsFit> fits;
+    std::set<ObjectId> cuts, joined;
+    const auto baseOf = [](const Object* o) {
+      const auto* base = o ? std::get_if<ImportedShape>(&o->recipe.base) : nullptr;
+      return base ? base->shape : TopoDS_Shape();
+    };
+    for (const ObjectId& id : roofs) {
+      const Object* roof = after.find(id);
+      if (!roof) continue;
+      const RoofPartsFit& fit = fits.emplace(id, fitRoofParts(after, id, moved)).first->second;
+      const std::string has = attributeText(*roof, kRoofOpenings);
+      if (roof->locked || (fit.openings.empty() && has.empty()) || !storedRoofOf(after, roof)) continue;
+      const bool asItWas = baseOf(roof).IsSame(baseOf(document.find(id)));
+      if (asItWas && has == fit.openings) continue;
+      cuts.insert(id);
+      if (asItWas && roof->attributes.count(kRoofJoins)) joined.insert(id);
+    }
+    if (again && !joined.empty()) {
+      rejoinRoofs(document, changes, context, joined);  // the joined roofs as they are without any opening
+      continue;
+    }
+    for (const auto& [id, fit] : fits) {
+      const Object* roof = after.find(id);
+      bool cut = true;
+      if (cuts.count(id)) {
+        Object object = *roof;
+        TopoDS_Shape whole = baseOf(roof);
+        if (!object.attributes.count(kRoofJoins)) {
+          const auto made = geom::makeRoof(storedRoofOf(after, roof)->first);
+          if (made) whole = made->solid;
+        }
+        const TopoDS_Shape shape = fit.cut(whole);
+        object.recipe.base = ImportedShape{shape.IsNull() ? whole : shape, "roof"};
+        if (fit.openings.empty() || shape.IsNull()) object.attributes.erase(kRoofOpenings);
+        else object.attributes[kRoofOpenings] = fit.openings;
+        cut = !shape.IsNull();
+        if (rebuild(object, context)) put(object);
+      }
+      const Object* before = document.find(id);
+      const bool sameRoof = before && !cuts.count(id) && baseOf(roof).IsSame(baseOf(before));
+      for (Object part : fit.parts) {
+        if (!cut && attributeText(part, "kind") == "skylight") part.attributes[kRoofPartLost] = "屋根に開口を抜けなかった";
+        const Object* now = after.find(part.id);
+        if (sameRoof && !now->shape.IsNull() && now->attributes == part.attributes && now->parent == part.parent &&
+            sameTrsf(now->transform, part.transform) && attributeText(part, "kind") != "downspout")
+          continue;
+        if (part.attributes.count(kRoofPartLost) && now->shape.IsNull()) {
+          put(part);  // (a new one with no place: refused by who asked)
+          continue;
+        }
+        if (rebuild(part, context)) put(part);
+      }
+    }
+    return;
+  }
+}
+
 // The walls up to roofs, their corners and skirts after `changes` (above), each wall made once (lane wallmove).
 void refitWallsToRoofs(const Document& document, ChangeSet& changes, const RegenContext& context) {
   batchedWalls(changes, context, [&] { refitWallsToRoofsNow(document, changes, context); });
+  refitRoofParts(document, changes, context);  // and the parts on the roofs
 }
 
 geom::RoofSpec roofInFrame(geom::RoofSpec s, const gp_Trsf& t) {
@@ -12134,13 +12285,16 @@ Result<RoofInfo> Modeler::roofInfo(const ObjectId& id) const {
       gp_Vec normal;
       props.Normal((u0 + u1) / 2, (v0 + v1) / 2, at, normal);
       if (normal.Magnitude() < 1e-12 || normal.Z() / normal.Magnitude() <= 1e-6) continue;
+      if (roofOpeningSide(*document_.find(id), face)) continue;
       const double area = geom::area(face);
       slope += area;
       plan += area * normal.Z() / normal.Magnitude();
     }
     if (slope > 0.0) {
-      info.planArea = plan;
-      info.slopeArea = slope;
+      // (its skylights' openings are counted, as in a roof that stands alone: docs/lanes/roofparts1.md)
+      const auto openings = roofOpeningAreas(*document_.find(id));
+      info.planArea = plan + openings.second;
+      info.slopeArea = slope + openings.first;
     }
   }
   info.flashing = roofFlashing(id);
@@ -13225,6 +13379,7 @@ Result<std::vector<ObjectId>> Modeler::joinRoofs(const std::vector<ObjectId>& ro
   if (const Status joined = rejoinRoofs(document_, changes, document_.regenContext(), ids, true, &lost); !joined) return R::failure(joined.message());
   if (lost == 0) return R::failure("These roofs do not run into each other: there is nothing to join");
   reflashRoofs(document_, changes, document_.regenContext());  // a flashing on one of them: its valleys
+  refitRoofParts(document_, changes, document_.regenContext());
   history_.execute(changes.build("Join Roofs"));
   return std::vector<ObjectId>(ids.begin(), ids.end());
 }
@@ -13255,6 +13410,7 @@ Status Modeler::releaseRoofJoins(const std::vector<ObjectId>& roofs) {
   }
   rejoinRoofs(document_, changes, document_.regenContext(), touched);
   reflashRoofs(document_, changes, document_.regenContext());
+  refitRoofParts(document_, changes, document_.regenContext());
   history_.execute(changes.build("Release Roof Joins"));
   return Status::success();
 }
@@ -13309,6 +13465,191 @@ Status Modeler::removeRoofFlashing(const ObjectId& roof) {
   changes.erase(existing->id);
   history_.execute(changes.build("Remove Roof Flashing"));
   return Status::success();
+}
+
+// --- the parts on a roof (docs/lanes/roofparts1.md) ------------------------------------------
+namespace {
+// `spec` (in the world) onto the line it is for, in the roof's own coordinates. No line of its kind: the reason.
+Result<RoofPartSpec> roofPartOnRoof(const Document& document, const Object& roof, RoofPartSpec spec) {
+  using R = Result<RoofPartSpec>;
+  if (spec.kind != "skylight" && std::hypot(spec.way[0], spec.way[1]) < 0.5) {
+    const RoofPartLine* best = nullptr;
+    double near = 1e300;
+    const auto lines = roofPartLines(document, roof.id, spec.kind);
+    for (const RoofPartLine& l : lines) {
+      if (!spec.line.empty() && l.line != spec.line) continue;
+      const gp_XY a(l.a.X(), l.a.Y()), u(l.b.X() - l.a.X(), l.b.Y() - l.a.Y()), p(spec.at[0], spec.at[1]);
+      const double t = std::clamp(u.Dot(p - a) / u.SquareModulus(), 0.0, 1.0);
+      const double d = (a + u * t - p).Modulus();
+      if (d < near) near = d, best = &l;
+    }
+    if (!best)
+      return R::failure("'" + roof.name + "' に、" + roofPartWord(spec.kind) + "が付く" + (spec.kind == "ridge_vent" ? "棟（または水上の端）" : "軒先") + "がありません");
+    spec.line = best->line;
+    spec.way = best->way;
+  }
+  const gp_Trsf local = document.worldTransform(roof).Inverted();
+  const gp_Pnt at = gp_Pnt(spec.at[0], spec.at[1], 0).Transformed(local);
+  const gp_Vec way = gp_Vec(spec.way[0], spec.way[1], 0).Transformed(local);
+  spec.at = {at.X(), at.Y()};
+  spec.way = {way.X(), way.Y()};
+  return spec;
+}
+}  // namespace
+
+std::vector<RoofPartSpec> Modeler::roofPartsAlongAll(const ObjectId& roof, const RoofPartSpec& spec) const {
+  std::vector<RoofPartSpec> out;
+  const auto had = roofParts(document_, true);
+  for (const RoofPartLine& l : roofPartLines(document_, roof, spec.kind)) {
+    const gp_XY a(l.a.X(), l.a.Y()), u(l.b.X() - l.a.X(), l.b.Y() - l.a.Y());
+    const bool taken = std::any_of(had.begin(), had.end(), [&](const PlacedRoofPart& p) {
+      if (p.roof != roof || p.spec.kind != spec.kind || !p.lost.empty()) return false;
+      const gp_XY d(p.spec.at[0] - a.X(), p.spec.at[1] - a.Y());
+      const double t = d.Dot(u) / u.SquareModulus();
+      return std::abs(u.Crossed(d)) / u.Modulus() < 5.0 && t > -0.01 && t < 1.01;
+    });
+    if (taken) continue;
+    RoofPartSpec one = spec;
+    one.at = {(l.a.X() + l.b.X()) / 2, (l.a.Y() + l.b.Y()) / 2};
+    one.line = l.line;
+    one.way = l.way;
+    out.push_back(std::move(one));
+  }
+  return out;
+}
+
+Result<std::vector<ObjectId>> Modeler::addRoofParts(const ObjectId& roofId, const std::vector<RoofPartSpec>& parts) {
+  using R = Result<std::vector<ObjectId>>;
+  const Object* roof = document_.find(roofId);
+  if (!roof || attributeText(*roof, "kind") != "roof") return R::failure("屋根の部品は、屋根に付けます（屋根が見つかりません）");
+  if (roof->locked) return R::failure("'" + roof->name + "' is locked");
+  if (parts.empty()) return R::failure("屋根の部品がありません");
+  ChangeSet changes(document_);
+  std::vector<ObjectId> ids;
+  std::map<std::string, int> numbered;
+  std::set<std::string> names;
+  for (const Object& o : document_.objects()) names.insert(o.name);
+  for (const RoofPartSpec& given : parts) {
+    if (!isRoofPartKind(given.kind)) return R::failure("屋根の部品の種類が違います");
+    const auto spec = roofPartOnRoof(document_, *roof, given);
+    if (!spec) return R::failure(spec.error());
+    Object o;
+    o.id = generateObjectId();
+    int& n = numbered[given.kind];
+    do o.name = std::string(roofPartWord(given.kind)) + " " + std::to_string(++n);
+    while (names.count(o.name));
+    names.insert(o.name);
+    o.layer = roof->layer;
+    o.parent = roof->parent;
+    o.transform = roof->transform;
+    o.recipe.base = ImportedShape{TopoDS_Shape(), "roof_part"};
+    o.attributes["kind"] = given.kind;
+    o.attributes[kRoofPartOf] = roofId;
+    o.attributes[kRoofPart] = roofPartJson(*spec).dump();
+    ids.push_back(o.id);
+    changes.add(o);
+  }
+  refitRoofParts(document_, changes, document_.regenContext());
+  nlohmann::json drainage = nlohmann::json::parse(document_.settings().siteDrainage, nullptr, false);
+  bool taken = false;
+  for (const ObjectId& id : ids) {
+    Object* o = changes.writable(id);
+    const std::string lost = attributeText(*o, kRoofPartLost);
+    if (!lost.empty() || o->shape.IsNull())
+      return R::failure(std::string(roofPartWord(attributeText(*o, "kind"))) + "を置けません：" + (lost.empty() ? "形が作れない" : lost));
+    if (attributeText(*o, "kind") != "downspout") continue;
+    const auto made = roofPartOf(document_, *o);
+    if (!made || !made->foot || !made->ground) continue;
+    const int row = drainageDownspoutAt(drainage, *made->foot, 300.0);
+    if (row < 0) continue;
+    // The one the site's drainage has here is this one: its name and note come over, and the row goes.
+    const auto point = drainage["points"][static_cast<std::size_t>(row)];
+    nlohmann::json spec = nlohmann::json::parse(attributeText(*o, kRoofPart));
+    if (!spec.contains("mark") && point.contains("name")) spec["mark"] = point.at("name");
+    if (!spec.contains("note") && point.contains("note")) spec["note"] = point.at("note");
+    o->attributes[kRoofPart] = spec.dump();
+    drainage["points"].erase(drainage["points"].begin() + row);
+    if (drainage["points"].empty()) drainage.erase("points");
+    taken = true;
+  }
+  const std::string step = ids.size() > 1 ? "Roof Parts" : "Roof Part";
+  history_.beginGroup(step);
+  history_.execute(changes.build(step));
+  if (taken) editSettings(document_, history_, step, [&](PersistentSettings& s) { s.siteDrainage = drainage.dump(); });
+  history_.endGroup();
+  return ids;
+}
+
+Status Modeler::changeRoofPart(const ObjectId& id, const RoofPartSpec& given) {
+  const Object* current = document_.find(id);
+  const auto now = current ? roofPartOf(document_, *current) : std::nullopt;
+  if (!now) return Status::failure("屋根の部品が見つかりません");
+  if (current->locked) return Status::failure("'" + current->name + "' is locked");
+  if (given.kind != now->spec.kind) return Status::failure("部品の種類は変えられません（消して置き直します）");
+  const Object* roof = document_.find(now->roof);
+  if (!roof) return Status::failure("付いていた屋根がありません");
+  const auto spec = roofPartOnRoof(document_, *roof, given);
+  if (!spec) return spec.status();
+  Object o = *current;
+  o.attributes[kRoofPart] = roofPartJson(*spec).dump();
+  ChangeSet changes(document_);
+  changes.modify(o);
+  refitRoofParts(document_, changes, document_.regenContext());
+  const Object* made = changes.pending(id);
+  if (const std::string lost = attributeText(*made, kRoofPartLost); !lost.empty() && now->lost.empty())
+    return Status::failure(std::string(roofPartWord(given.kind)) + "を直せません：" + lost);
+  history_.execute(changes.build("Change Roof Part"));
+  return Status::success();
+}
+
+Result<std::vector<ObjectId>> Modeler::roofDownspoutsFromDrainage(const RoofPartSpec& spec) {
+  using R = Result<std::vector<ObjectId>>;
+  const nlohmann::json drainage = nlohmann::json::parse(document_.settings().siteDrainage, nullptr, false);
+  std::map<ObjectId, std::vector<RoofPartSpec>> byRoof;
+  int found = 0;
+  if (drainage.is_object() && drainage.contains("points"))
+    for (const auto& p : drainage.at("points")) {
+      if (p.value("kind", std::string()) != "downspout") continue;
+      ++found;
+      const gp_XY at(p.at("at")[0].get<double>(), p.at("at")[1].get<double>());
+      ObjectId best;
+      RoofPartSpec one = spec;
+      double near = 3000.0;
+      for (const Object& o : document_.objects()) {
+        if (attributeText(o, "kind") != "roof" || !document_.isVisible(o.id)) continue;
+        for (const RoofPartLine& l : roofPartLines(document_, o.id, "downspout")) {
+          const gp_XY a(l.a.X(), l.a.Y()), u(l.b.X() - l.a.X(), l.b.Y() - l.a.Y());
+          const double t = std::clamp(u.Dot(at - a) / u.SquareModulus(), 0.0, 1.0);
+          const gp_XY on = a + u * t;
+          const double d = (on - at).Modulus();
+          if (d >= near) continue;
+          near = d;
+          best = o.id;
+          one.at = {on.X(), on.Y()};
+          one.line = l.line;
+          one.way = l.way;
+          // Where the person has it, in from the eave.
+          one.offset = -(gp_XY(l.way[0], l.way[1]).Dot(at - on));
+        }
+      }
+      if (best.empty()) return R::failure("配置図の竪樋（" + std::to_string(std::llround(at.X())) + ", " + std::to_string(std::llround(at.Y())) + "）の近く（3 m 以内）に軒先がありません");
+      one.mark = p.value("name", std::string());
+      one.note = p.value("note", std::string());
+      byRoof[best].push_back(std::move(one));
+    }
+  if (found == 0) return R::failure("配置図の排水に竪樋がありません");
+  std::vector<ObjectId> ids;
+  history_.beginGroup("Roof Parts");
+  for (const auto& [roof, specs] : byRoof) {
+    const auto made = addRoofParts(roof, specs);
+    if (!made) {
+      history_.abortGroup();
+      return R::failure(made.error());
+    }
+    ids.insert(ids.end(), made->begin(), made->end());
+  }
+  history_.endGroup();
+  return ids;
 }
 
 // --- balconies (docs/97 N-03, docs/163) ------------------------------------------------------
@@ -16027,11 +16368,16 @@ void Modeler::refollowCopies(const std::map<ObjectId, ObjectId>& copyOf, const s
   for (const ObjectId& root : created) {
     for (const ObjectId& id : document_.subtree(root)) {
       const Object* c = document_.find(id);
-      if (!c || (!c->follow && !c->gridPin)) continue;
+      if (!c) continue;
+      const bool roofPart = c->attributes.count(kRoofPartOf) > 0;  // docs/lanes/roofparts1.md
+      if (!c->follow && !c->gridPin && !roofPart && !c->attributes.count(kRoofOpenings)) continue;
       Object o = *c;
       // Pinned to a grid copied with it: to the copy. Copied alone: the
       // same grid (docs/43).
-      bool touched = false;
+      bool touched = roofPart || o.attributes.count(kRoofOpenings) > 0;
+      // A part on a roof copied with it: on the copy. Copied alone: on the same roof, where it was put.
+      if (roofPart)
+        if (const auto it = copyOf.find(o.attributes.at(kRoofPartOf)); it != copyOf.end()) o.attributes[kRoofPartOf] = it->second;
       if (o.gridPin) {
         if (const auto it = copyOf.find(o.gridPin->grid); it != copyOf.end()) {
           o.gridPin->grid = it->second;
@@ -16054,7 +16400,10 @@ void Modeler::refollowCopies(const std::map<ObjectId, ObjectId>& copyOf, const s
       any = true;
     }
   }
-  if (any) history_.execute(changes.build("Follow"));
+  if (any) {
+    refitRoofParts(document_, changes, document_.regenContext());
+    history_.execute(changes.build("Follow"));
+  }
 }
 
 // --- structure ------------------------------------------------------------------

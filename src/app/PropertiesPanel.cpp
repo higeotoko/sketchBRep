@@ -59,6 +59,7 @@
 #include "sbr/doc/BayWindow.h"       // docs/lanes/baywindow.md
 #include "sbr/doc/RegionalRules.h"   // docs/lanes/smallfix4.md
 #include "sbr/doc/OpeningFrame.h"    // lane persona1b (G-12)
+#include "sbr/doc/RoofParts.h"
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Validation.h"
 
@@ -1017,6 +1018,30 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         }
         form_->addRow(tr("雨押さえ"), line);
       }
+      {
+        // docs/lanes/roofparts1.md: the parts on this roof, and the window that puts, changes and removes them.
+        std::map<std::string, int> count;
+        int lost = 0;
+        for (const doc::PlacedRoofPart& p : doc::roofParts(modeler.document(), true))
+          if (p.roof == id) ++count[p.spec.kind], lost += !p.lost.empty();
+        QString text;
+        for (const std::string& k : doc::roofPartKinds())
+          if (count.count(k)) text += (text.isEmpty() ? QString() : tr("・")) + QString::fromUtf8(doc::roofPartWord(k)) + QStringLiteral(" %1").arg(count[k]);
+        auto* line = new QWidget;
+        auto* box = new QHBoxLayout(line);
+        box->setContentsMargins(0, 0, 0, 0);
+        auto* said = new QLabel((text.isEmpty() ? tr("なし") : text) + (lost ? tr("（付く所が無い %1）").arg(lost) : QString()));
+        said->setObjectName(QStringLiteral("roofPartsCount"));
+        said->setWordWrap(true);
+        auto* open = new QPushButton(tr("屋根の部品..."));
+        open->setObjectName(QStringLiteral("roofPartsOpen"));
+        open->setToolTip(tr("この屋根に、軒樋・竪樋・雪止め・トップライト・換気棟を置く・直す・消す"));
+        open->setEnabled(!o->locked);
+        connect(open, &QPushButton::clicked, this, [this, id] { emit roofPartsRequested(id); });
+        box->addWidget(said, 1);
+        box->addWidget(open);
+        form_->addRow(tr("部品"), line);
+      }
       addTypeRow(this, form_, modeler, *o, tr("勾配・厚さ・軒の出・けらばの出"));
       auto row = [&](const QString& label, const QString& text, const char* name) {
         auto* value = new QLabel(text);
@@ -1140,6 +1165,30 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       connect(sash, &QToolButton::clicked, this, [this, host, index] { emit openingSashRequested(host, index); });
       form_->addRow(sash);
     }
+  }
+
+  // ===== A part on a roof (docs/lanes/roofparts1.md): what it is and 「屋根の部品を直す...」.
+  if (const auto part = doc::roofPartOf(modeler.document(), *o)) {
+    auto* title = new QLabel(tr("<b>%1（屋根の部品）</b>").arg(QString::fromUtf8(doc::roofPartWord(part->spec.kind))));
+    title->setObjectName(QStringLiteral("partTitle"));
+    form_->addRow(title);
+    if (const doc::Object* roof = modeler.document().find(part->roof)) form_->addRow(tr("屋根"), new QLabel(QString::fromStdString(roof->name)));
+    auto* what = new QLabel(QString::fromStdString(part->words()));
+    what->setObjectName(QStringLiteral("roofPartWords"));
+    what->setWordWrap(true);
+    form_->addRow(tr("内容"), what);
+    if (!part->lost.empty()) {
+      auto* why = new QLabel(tr("%1。屋根伏図には描いていません。置き直すか消します").arg(QString::fromStdString(part->lost)));
+      why->setObjectName(QStringLiteral("roofPartLost"));
+      why->setWordWrap(true);
+      form_->addRow(tr("要確認"), why);
+    }
+    auto* change = new QToolButton;
+    change->setObjectName(QStringLiteral("roofPartChange"));
+    change->setText(tr("屋根の部品を直す..."));
+    change->setEnabled(!o->locked);
+    connect(change, &QToolButton::clicked, this, [this, id] { emit roofPartsRequested(id); });
+    form_->addRow(change);
   }
 
   // ===== A porch / outside steps (docs/lanes/porch.md): what it is, how it counts, and 「ポーチを直す...」.

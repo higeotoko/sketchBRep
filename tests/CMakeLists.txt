@@ -173,6 +173,7 @@ add_executable(sbr_core_tests
   test_roof_join.cpp
   test_roof_skeleton.cpp
   test_roofspec.cpp  # docs/lanes/roofspec.md
+  test_roofparts1.cpp  # docs/lanes/roofparts1.md
   test_stair.cpp
   test_schedules.cpp
   test_command_api_files.cpp
@@ -760,6 +761,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_baywindow_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_baywindow COMMAND sbr_baywindow_gui_tests)
   set_tests_properties(gui_baywindow PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_roofparts_gui_tests test_roofparts_gui.cpp)  # docs/lanes/roofparts1.md
+  set_target_properties(sbr_roofparts_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_roofparts_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_roofparts COMMAND sbr_roofparts_gui_tests)
+  set_tests_properties(gui_roofparts PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_porch_gui_tests test_porch_gui.cpp)  # docs/lanes/porch.md
   set_target_properties(sbr_porch_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_porch_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

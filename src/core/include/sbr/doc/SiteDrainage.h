@@ -27,6 +27,7 @@ struct DrainagePoint {
   std::array<double, 2> at{};  // world X, Y (mm)
   std::string name;  // optional label (e.g. "No.1")
   std::string note;  // optional (e.g. "φ150 深さ 600")
+  std::string part = {};  // docs/lanes/roofparts1.md: a 竪樋 the model has on its roof (its object's id), not one entered here
 };
 
 struct DrainageRoute {
@@ -90,7 +91,7 @@ struct SiteDrainage {
   }
 };
 
-// As given, or nothing given.
+// As given, or nothing given; with the 竪樋 the model has on its roofs that come down to the ground (RoofParts.h).
 SiteDrainage siteDrainageOf(const Document& document);
 // The JSON as kept (and as set_site_drainage takes it), checked: kinds, points, at least two points a line, a source
 // with anything given. "{}" for nothing.

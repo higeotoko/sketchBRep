@@ -1358,6 +1358,9 @@ void MainWindow::buildUi() {
   connect(panel_, &PropertiesPanel::bayWindowRequested, this, [this](const doc::ObjectId& id, int index) {
     QTimer::singleShot(0, this, [this, id, index] { showBayWindowDialog(id, index); });  // docs/lanes/baywindow.md
   });
+  connect(panel_, &PropertiesPanel::roofPartsRequested, this, [this](const doc::ObjectId& id) {
+    QTimer::singleShot(0, this, [this, id] { showRoofPartsDialog(id); });  // docs/lanes/roofparts1.md
+  });
   connect(panel_, &PropertiesPanel::porchRequested, this, [this](const doc::ObjectId& id, int index, const QString& type) {
     QTimer::singleShot(0, this, [this, id, index, type] { showPorchDialog(id, index, type); });  // docs/lanes/porch.md
   });
@@ -1849,6 +1852,10 @@ void MainWindow::buildMenus() {
   // docs/369 (A8-4): the site plan's drainage and retaining walls.
   site->addAction(tr("配置図の排水・擁壁..."), this, &MainWindow::showSiteDrainageDialog)
       ->setObjectName(QStringLiteral("siteDrainageAction"));
+  // docs/lanes/roofparts1.md: 軒樋・竪樋・雪止め・トップライト・換気棟.
+  site->addAction(tr("屋根の部品（軒樋・竪樋・雪止め・トップライト・換気棟）..."), this,
+                  [this] { showRoofPartsDialog(selection_.empty() ? doc::ObjectId() : selection_.front()); })
+      ->setObjectName(QStringLiteral("roofPartsAction"));
   // docs/lanes/fence.md: the fences (the selected lines become fences; structure and heights on the screen).
   site->addAction(tr("塀を描く（選んだ線から）..."), this, [this] { showSiteFenceDialog(); })
       ->setObjectName(QStringLiteral("siteFenceAction"));
@@ -3788,6 +3795,7 @@ void MainWindow::buildAiBridge() {
         {"levels", [this] { showLevelsDialog(); }},
         {"site_road", [this] { showSiteRoadDialog(); }},
         {"site_drainage", [this] { showSiteDrainageDialog(); }},
+        {"roof_parts", [this, a] { showRoofPartsDialog(a.value("id", std::string())); }},  // docs/lanes/roofparts1.md
         {"site_fence", [this] { showSiteFenceDialog(); }},  // docs/lanes/fence.md
         {"plumbing", [this] { showPlumbingDialog(); }},  // lane mep1
         // docs/lanes/porch.md: {"id": a porch} or {"host": a wall, "index": its door's number, "type": canopy / ground}.

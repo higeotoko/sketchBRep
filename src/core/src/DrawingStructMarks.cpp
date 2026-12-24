@@ -34,6 +34,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/RoofParts.h"
 #include "sbr/doc/Schedules.h"
 
 namespace sbr::draw::detail {
@@ -197,6 +198,7 @@ void addRoofPlanMarks(const doc::Document& document, const ViewSpec& spec, View&
       gp_Dir n = s.Plane().Axis().Direction();
       if (face.Orientation() == TopAbs_REVERSED) n.Reverse();
       if (n.Z() < 0.05 || n.Z() > 0.999) continue;  // not an upper sloping face
+      if (doc::roofOpeningSide(o, face, document.worldTransform(o))) continue;  // docs/lanes/roofparts1.md
       Bnd_Box fb;
       BRepBndLib::Add(face, fb);
       if (fb.IsVoid()) continue;

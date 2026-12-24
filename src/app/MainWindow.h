@@ -153,6 +153,8 @@ class MainWindow : public QMainWindow, public ToolHost {
   // docs/lanes/baywindow.md: 出窓にする (a wall and its window's number) or 出窓を直す (a bay window's id).
   void showBayWindowDialog(const doc::ObjectId& id = {}, int openingIndex = 0);
   void showPorchDialog(const doc::ObjectId& id = {}, int openingIndex = 0, const QString& type = {});
+  // docs/lanes/roofparts1.md: the parts on a roof (`id`: a roof, or a part to change).
+  void showRoofPartsDialog(const doc::ObjectId& id = {});
   // docs/lanes/porch2.md: スロープを付ける (a porch's id: its landing) or スロープを直す (a slope's id).
   void showSlopeDialog(const doc::ObjectId& id);  // docs/lanes/doma.md: 土間にする (the room, or the selection's)
   // docs/lanes/rebarloft.md: a foundation plan's rebar and 人通口 (告示1347号 第一), and the 小屋裏物置.

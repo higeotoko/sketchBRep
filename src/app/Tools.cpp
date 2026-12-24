@@ -412,7 +412,8 @@ void SelectTool::mousePress(const ToolEvent& e) {
   // picked whole by one click, as the person means it; Alt picks its face or edge as before (push / pull a wall's face).
   if (!(e.modifiers & Qt::AltModifier) && owner) {
     static const std::set<std::string> parts{"wall", "slab", "roof", "room", "stair", "ceiling", "canopy", "balcony",
-                                             "roof_flashing", "bay_window", "porch", "earth_floor"};
+                                             "roof_flashing", "bay_window", "porch", "earth_floor",
+                                             "roof_gutter", "downspout", "snow_guard", "skylight", "ridge_vent"};  // docs/lanes/roofparts1.md
     if (const auto k = owner->attributes.find("kind"); k != owner->attributes.end() && parts.count(k->second)) {
       sinceDoubleClick_.invalidate();
       apply(host_.viewport().allElements(picked->objectId), {}, mode);

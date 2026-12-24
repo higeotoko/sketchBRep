@@ -26,6 +26,7 @@ std::string kindLabel(const std::string& kind) {
       {"rim_beam", "胴差"},    {"eave_beam", "軒桁"},   {"joist", "根太"},       {"rafter", "垂木"},
       {"purlin", "母屋"},      {"ridge", "棟木"},       {"roof_post", "小屋束"}, {"lintel", "まぐさ"},
       {"window_sill", "窓台"}, {"device", "機器"},      {"fixture", "衛生器具"}, {"balcony", "バルコニー"},
+      {"roof_gutter", "軒樋"}, {"downspout", "竪樋"},   {"snow_guard", "雪止め"}, {"skylight", "トップライト"}, {"ridge_vent", "換気棟"},  // docs/lanes/roofparts1.md
       {"porch", "ポーチ"},     {"canopy", "庇"},        {"baywindow", "出窓"},   {"anchor_bolt", "アンカーボルト"},
       {"Solid", "ソリッド"},   {"Face", "面"},          {"Curve", "線"},         {"Shell", "シェル"},
       {"Group", "グループ"},   {"Instance", "コンポーネント"}, {"Annotation", "注記"}, {"Guide", "ガイド"},

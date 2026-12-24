@@ -20,6 +20,7 @@
 #include "sbr/doc/BuildUps.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/RoofParts.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SlopedCeiling.h"
 
@@ -129,6 +130,7 @@ std::string namedPart(const Object& o) {
   if (kind == "roof_flashing") return "雨押え";
   if (kind == "canopy") return "庇";
   if (kind == "balcony") return "バルコニー";
+  if (isRoofPartKind(kind)) return roofPartWord(kind);  // docs/lanes/roofparts1.md
   static const char* const words[] = {"棟換気", "換気棟", "軒裏換気", "軒換気", "軒先換気", "鼻隠し", "破風", "軒樋", "雨樋", "笠木", "広小舞", "水切り", "軒天"};
   for (const char* w : words)
     if (o.name.find(w) != std::string::npos) return w;

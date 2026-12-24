@@ -86,6 +86,7 @@ add_library(sbr_core STATIC
   src/LabelEdits.cpp  # lane f6 (docs/428 F6)
   src/BuildUps.cpp  # the parts' build-ups and their symbols
   src/RoofPlan.cpp  # 屋根伏図 (docs/lanes/roofspec.md)
+  src/RoofParts.cpp src/RoofPartsApi.cpp  # docs/lanes/roofparts1.md
   src/SpecSheet.cpp  # 特記仕様書 (the same)
   src/CeilingPlan.cpp  # lane ceiling1: the 天井伏図
   src/PlanDetails.cpp  # lane plandetail: the 平面詳細図
