@@ -12,6 +12,7 @@
 
 #include <gp.hxx>
 
+#include "sbr/doc/IfcExport.h"
 #include "sbr/BearingWall.h"
 #include "sbr/ConstructionCheck.h"
 #include "sbr/api/CommandApi.h"
@@ -157,6 +158,15 @@ TEST_F(BearingWall, PutsTheBraceColumnsSillAndWallInAsOneStep) {
   EXPECT_EQ(done.at("preview"), false);
   EXPECT_EQ(m.history().undoCount(), steps + 1);  // one undo step
   EXPECT_EQ(done.at("id"), "bw1");
+  // Lane exchange1: the wall says so in IFC (its kind and where), the other walls say nothing.
+  {
+    sbr::doc::IfcSummary summary;
+    const auto ifc = sbr::doc::ifcText(m, "bearing.ifc", &summary);
+    ASSERT_TRUE(ifc) << ifc.error();
+    EXPECT_EQ(summary.bearingWalls, 1);
+    EXPECT_NE(ifc->find("'SketchBRep_BearingWall'"), std::string::npos);
+    EXPECT_NE(ifc->find("IFCPROPERTYSINGLEVALUE('Between',$,IFCLABEL('X4/Y2 - X4/Y3')"), std::string::npos);
+  }
   // the brace (45 x 90) and the columns at its ends, in the first storey
   const auto made = braces("bw1");
   ASSERT_EQ(made.size(), 1u);

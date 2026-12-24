@@ -686,6 +686,7 @@ struct Reader {
 
   template <class Faces>
   void build(const Faces& faces, const std::vector<std::pair<gp_Pnt, gp_Pnt>>& segments, const std::string& name) {
+    const std::size_t before = parts.size();
     report.triangles += static_cast<int>(faces.size());
     report.lines += static_cast<int>(segments.size());
     if (!faces.empty()) {
@@ -743,7 +744,8 @@ struct Reader {
       for (const auto& [a, b] : segments) builder.Add(edges, BRepBuilderAPI_MakeEdge(a, b).Edge());
       ColladaPart part;
       part.shape = edges;
-      part.name = name.empty() ? std::string("Lines") : name + " lines";
+      // Lines alone keep their name (docs/lanes/exchange1.md); beside faces of the same node they are told apart.
+      part.name = name.empty() ? std::string("Lines") : parts.size() == before ? name : name + " lines";
       parts.push_back(std::move(part));
     }
   }

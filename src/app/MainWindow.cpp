@@ -8854,7 +8854,10 @@ void MainWindow::exportIfcFile(const QString& path) {
   const QString counts = tr("階 %1・壁 %2・開口 %3（窓 %4・扉 %5）・床 %6・屋根 %7・柱 %8・梁 %9")
                              .arg(s.storeys).arg(s.walls).arg(s.openings).arg(s.windows).arg(s.doors)
                              .arg(s.slabs).arg(s.roofs).arg(s.columns).arg(s.beams) +
-                         tr("・階段 %5・天井 %6・その他の部材 %1・室 %2・通り芯 %3・その他の立体 %4").arg(s.members).arg(s.spaces).arg(s.grids).arg(s.proxies).arg(s.stairs).arg(s.coverings);
+                         tr("・階段 %5・天井 %6・その他の部材 %1・室 %2・通り芯 %3・その他の立体 %4").arg(s.members).arg(s.spaces).arg(s.grids).arg(s.proxies).arg(s.stairs).arg(s.coverings) +
+                         // docs/lanes/exchange1.md: only what the model has
+                         (s.footings + s.plates + s.hardware > 0 ? tr("・基礎 %1・面材 %2・金物と継手 %3").arg(s.footings).arg(s.plates).arg(s.hardware) : QString()) +
+                         (s.fixtures + s.devices + s.pipes > 0 ? tr("・衛生器具 %1・機器 %2・配管と配線 %3").arg(s.fixtures).arg(s.devices).arg(s.pipes) : QString());
   lastIfcSummary_ = counts;
   lastIfcNotes_.clear();
   statusBar()->showMessage(tr("IFC を書き出しました: %1（%2）").arg(path, counts), 8000);
