@@ -183,6 +183,7 @@ add_executable(sbr_core_tests
   test_codereview1.cpp  # docs/lanes/codereview1.md
   test_codereview2.cpp  # docs/lanes/codereview2.md
   test_codereview3.cpp  # docs/lanes/codereview3.md
+  test_wallsafe1.cpp  # docs/lanes/wallsafe1.md (the wall quantity and the N value on the unsafe side)
   test_foundation.cpp
   test_foundation_supports.cpp
   test_foundation_pads.cpp
@@ -307,6 +308,7 @@ set_source_files_properties(test_smallfix10.cpp PROPERTIES COMPILE_DEFINITIONS S
 set_source_files_properties(test_bugfix1_examples.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_bugfix3.cpp test_persona4.cpp test_persona5.cpp test_readfix.cpp test_forms1.cpp test_forms2.cpp test_otherlaw1.cpp test_otherlaw2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(ExampleHouse.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")  # lane perf4
+set_source_files_properties(test_wallsafe1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_mep.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")  # lane mep1
 target_link_libraries(sbr_core_tests PRIVATE sbr::core nlohmann_json::nlohmann_json GTest::gtest_main)
 # Lane perfdrawings3: the hidden lines worked out in processes of their own (sbr_cli --hlr-job), when sbr_cli is built.
