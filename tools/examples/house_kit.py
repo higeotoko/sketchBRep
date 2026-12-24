@@ -70,8 +70,10 @@ FINISH = {
     "tatami": {"floor": "薄畳 12", "floor_base": "構造用合板 24mm", "skirting": "畳寄せ", "wall": "珪藻土塗り",
                "wall_base": "せっこうボード 12.5mm", "ceiling": "杉板張り", "ceiling_base": "せっこうボード 9.5mm",
                "cornice": "木製廻り縁"},
-    "closet": {"floor": "合板", "floor_base": "構造用合板 24mm", "skirting": "雑巾摺り", "wall": "合板", "wall_base": "なし",
-               "ceiling": "合板", "ceiling_base": "なし", "cornice": "なし"},
+    "closet": {"floor": "合板", "floor_base": "構造用合板 24mm", "skirting": "雑巾摺り", "wall": "ビニルクロス", "wall_base": "せっこうボード 12.5mm",
+               "ceiling": "ビニルクロス", "ceiling_base": "せっこうボード 9.5mm", "cornice": "なし"},
+    "void": {"wall": "ビニルクロス", "wall_base": "せっこうボード 12.5mm", "ceiling": "ビニルクロス", "ceiling_base": "せっこうボード 9.5mm",
+             "cornice": "樹脂製廻り縁"},
     "bath": {"floor": "システムバス", "wall": "システムバス", "ceiling": "システムバス"},
 }
 
@@ -107,6 +109,40 @@ def wc_marks(save, rooms, first=1):
                                                      "mark": f"WT{mark}"}))
             n += 1
     return out
+
+
+def inner_studs(rooms, storey=1):
+    """内部の壁の間柱（generate_frame の interior_studs）：ちがう室がとなり合う通り芯の区間を、続く所はまとめて。"""
+    def cells(r):
+        if "rect" in r:
+            x0, y0, x1, y1 = (round(v / M) for v in r["rect"])
+            return {(i, k) for i in range(x0, x1) for k in range(y0, y1)}
+        q = [(round(a / M), round(b / M)) for a, b in r["points"]]
+        out = set()
+        for i in range(min(a for a, _ in q), max(a for a, _ in q)):
+            for k in range(min(b for _, b in q), max(b for _, b in q)):
+                cross = sum(1 for (ax, ay), (bx, by) in zip(q, q[1:] + q[:1]) if ax == bx and ax > i and min(ay, by) <= k < max(ay, by))
+                if cross % 2:
+                    out.add((i, k))
+        return out
+    at = {c: n for n, r in enumerate(rooms) for c in cells(r)}
+    edges = {("y", i, k) for (i, k), n in at.items() if at.get((i + 1, k), n) != n} | {("x", k, i) for (i, k), n in at.items() if at.get((i, k + 1), n) != n}
+    runs = []
+    for kind in "xy":
+        for line in sorted({e[1] for e in edges if e[0] == kind}):
+            ks, start = sorted(e[2] for e in edges if e[0] == kind and e[1] == line), None
+            for n, v in enumerate(ks):
+                start = v if start is None else start
+                if n + 1 == len(ks) or ks[n + 1] != v + 1:
+                    a, b = ([start, line + 1], [v + 1, line + 1]) if kind == "x" else ([line + 1, start], [line + 1, v + 1])
+                    runs.append({"storey": storey, "from": a, "to": b})
+                    start = None
+    return runs
+
+
+def inner_walls(save, counts):
+    """layout_storey の答えの室内の壁（walls.1 から。counts はそれぞれの枚数）：間柱を室内の戸でも切る（generate_frame の opening_hosts）。"""
+    return [f"${save}.walls.{n + 1}.ids.{i}" for n, c in enumerate(counts) for i in range(c)]
 
 
 def swing_to(save, rooms, name, x, y):
@@ -163,6 +199,14 @@ def earth_floor_insulation(src):
             call("set_envelope_inputs", {"items": [{"id": "$env.foundation.stem", "foundation": "earth"}]})]
 
 
+def first_floor_slab(outline, top):
+    """1 階の床：仕上げ 12 ＋ 構造用合板 24（仕上げと下地の表と同じ）。土間は、この後の make_earth_floor がここを抜く。"""
+    return [call("define_type", {"name": "1階床", "part": "floor", "thickness": 36, "layers": [
+                {"name": "フローリング", "thickness": 12}, {"name": "構造用合板", "thickness": 24}]}),
+            call("create_slab", {"outline": outline, "top": top, "thickness": 36}, save="slab"),
+            call("set_type_name", {"ids": ["$slab.id"], "name": "1階床"})]
+
+
 def pipe_materials(src):
     pvc, pex = "硬質ポリ塩化ビニル管", "架橋ポリエチレン管"
     return [
@@ -177,7 +221,8 @@ def pipe_materials(src):
             "corrosion": "地中埋設の金属管なし（樹脂管）", "safety_device": "給湯機の逃し弁・減圧弁（製品の標準）",
             "backflow": "水栓は有効な吐水口空間を確保する", "freeze": "屋外露出部の給水管に保温材を巻く",
             "tank_rust": "該当なし（給水タンクを設けない直結給水のため）", "water_hammer": "給水管に水撃防止器を設ける",
-            "trap": "器具トラップの封水深 50〜100 mm（製品）"}}),
+            "trap": "器具トラップの封水深 50〜100 mm（製品）",
+            "gas_joint": "該当なし（ガスを使わない。オール電化）", "gas_overflow": "該当なし（ガスを使わない。オール電化）"}}),
         call("set_electrical_service", {"supply": "単相3線式 100V/200V", "service": "架空引込み", "source": src}),
         call("apply_pipe_routes", {"drain_slope": "1/50"}),
         call("set_drain_basis", {"name": "例題の仮の基準（架空。実際は申請先の排水設備の指針による）", "source": src,

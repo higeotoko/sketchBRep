@@ -733,6 +733,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     std::optional<double> slopedHere;  // lane nobori4: a sloped ceiling's underside over the cut (world z)
     std::optional<double> average;     // lane auditfix1: the sloped ceiling's average height (令第21条第2項), mm from the floor
     const Object* ceilingObject = nullptr;  // lane houses2: that body (its insulation)
+    bool openAbove = false;             // lane houses2: a void over it: its ceiling is the void's
     bool ceilingBody = false;          // lane structdraw (C-5): a ceiling body drawn (else its line is drawn here)
   };
   std::vector<Storey> storeys;
@@ -767,11 +768,26 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     }
     storeys.push_back(st);
   }
+  // Lane houses2 (例題K): under a void the lower room goes on up to the void's ceiling: no ceiling of its own there and no floor
+  // of the void's (the sheet drew the 1st storey's ceiling, 「CH=2,400」 and a 2nd floor in the open).
+  for (std::size_t i = 0; i + 1 < storeys.size(); ++i) {
+    Storey &low = storeys[i], &up = storeys[i + 1];
+    if (!low.room || !up.room || !namedAsVoid(up.room->name)) continue;
+    low.ceiling = up.ceiling;
+    low.ceilingObject = up.ceilingObject;
+    low.ceilingBody = up.ceilingBody;
+    low.slopedHere = up.slopedHere;
+    low.average = std::nullopt;
+    low.openAbove = true;
+    up.room = nullptr;
+    up.ceiling = std::nullopt;
+    up.slopedHere = std::nullopt;
+  }
   const double face = across(wall.inner);  // the wall's inner face on the drawing
   for (const Storey& st : storeys) {
     if (!st.room) continue;
     const double top = st.ceiling ? *st.ceiling : st.floor + 2400.0;
-    view.items.push_back(textItem(gp_Pnt2d(face + 950.0, at((st.floor + top) / 2)), st.room->name, 3.0));
+    view.items.push_back(textItem(gp_Pnt2d(face + 950.0, at((st.floor + top) / 2)), st.room->name + (st.openAbove ? "（上は吹抜け）" : ""), 3.0));
     // Lane auditfix1 (審査 A-11): a sloped ceiling: the height dimensioned where its line stands (its end on the ceiling's
     // line) and said to be that place's; the room's 天井高 is the average, as on the other sheets.
     if (st.slopedHere && st.average) {
@@ -783,7 +799,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     }
     if (st.ceiling && *st.ceiling > st.floor + 1.0)
       view.dimensions.push_back({gp_Pnt2d(face + 1450.0, at(st.floor)), gp_Pnt2d(face + 1450.0, at(*st.ceiling)), gp_Vec2d(2.0 * sp, 0),
-                                 "CH=" + mm(*st.ceiling - st.floor)});
+                                 (st.openAbove ? "吹抜けの天井まで " : "CH=") + mm(*st.ceiling - st.floor)});
   }
   const auto sashRows = openingSchedule(document).rows;  // lane drawlabels (D-20)
   for (const WallLine* w : stack) {
@@ -1086,7 +1102,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     // Lane readfix: the sheets by the names they have in the set (an independent foundation has no section of its own).
     const std::string detail = foundationDetailTitle(document);
     t.rows.push_back({"", "寸法・配筋は基礎・土台伏図" + (detail.empty() ? std::string() : "と" + detail) + "による", "", ""});
-    const std::string insulated = foundationInsulationText(document);  // lane energyfix: 基礎断熱
+    const std::string insulated = foundationInsulationWithScope(document);  // lane energyfix: 基礎断熱
     if (!insulated.empty()) t.rows.push_back({"", "基礎断熱（立上り）", "", insulated});
     if (baseTop) callout(core, *baseTop - 150.0, foundationWords(document));  // lane structdraw (C-5): with its sizes
     if (baseTop && !insulated.empty()) {  // docs/467 §5: to the insulation drawn, not to the concrete
@@ -1094,7 +1110,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
       for (const gp_Pnt2d& p : view.stemInsulationAt)
         if (!band || std::abs(p.X() - core) < std::abs(band->X() - core)) band = &p;
       if (band) view.members.push_back({*band, "基礎断熱：" + insulated});
-      else callout(core, *baseTop - 300.0, "基礎断熱：" + insulated);
+      else if (!foundationInsulationForEarthOnly(document)) callout(core, *baseTop - 300.0, "基礎断熱：" + insulated);
     }
   }
   // Lane sectab (例題H の 2 回目の比べ 見2): the wall named as a reader finds it (its side, by the true north when given), not

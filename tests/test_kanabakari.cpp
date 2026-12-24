@@ -112,6 +112,43 @@ struct Kanabakari : testing::Test {
   }
 };
 
+// Lane houses2: over an insulated ceiling: its words and its band are on the 矩計図, and the roof is not said to want insulation.
+// The upper storey's floor is none of the envelope's: 「床・屋根の断熱」 does not ask for it.
+TEST_F(Kanabakari, CeilingInsulationIsDrawn) {
+  json ids = json::array();
+  for (const auto& o : modeler.document().objects())
+    if (o.attributes.count("kind") && o.attributes.at("kind") == "ceiling" && o.attributes.at("room") == bedroom) ids.push_back(o.id);
+  ASSERT_EQ(ids.size(), 1u);
+  ok("set_insulation", {{"ids", ids}, {"material", "高性能グラスウール 16K"}, {"thickness_mm", 155}, {"conductivity", 0.038}, {"position", "ceiling"}, {"placement", "fill"}});
+  const auto set = sbr::doc::drawingSet(modeler.document(), sbr::doc::DrawingSetSpec{});
+  ASSERT_TRUE(set) << set.error();
+  bool ceiling = false, roofSaid = false, wanted = false, band = false;
+  for (std::size_t i = 0; i < set->names.size(); ++i)
+    if (set->names[i].rfind("矩計図", 0) == 0)
+      for (const Item& item : set->sheets[i].items) {
+        ceiling = ceiling || item.text.find("天井：高性能グラスウール 16K 155") != std::string::npos;
+        roofSaid = roofSaid || item.text.find("断熱は天井") != std::string::npos;
+        wanted = wanted || (item.text.rfind("屋根：", 0) == 0 && item.text.find("未入力") != std::string::npos);
+        if (item.kind == Item::Kind::Polyline && item.closed && item.points.size() == 4)
+          band = band || std::abs(std::abs(item.points[0].Y() - item.points[2].Y()) - 155.0) < 0.5;
+      }
+  EXPECT_TRUE(ceiling);
+  EXPECT_TRUE(roofSaid);
+  EXPECT_FALSE(wanted);
+  EXPECT_TRUE(band);
+}
+
+TEST_F(Kanabakari, AnUpperFloorIsNotAskedForInsulation) {
+  for (const auto& row : sbr::doc::permitEnergyChecks(modeler.document()))
+    if (row.item == "床・屋根の断熱") {
+      EXPECT_NE(row.details.find("床・屋根 2 のうち"), std::string::npos) << row.details;  // the ground floor and the roof
+      EXPECT_NE(row.details.find("外皮でない床・屋根 1"), std::string::npos) << row.details;
+      return;
+    }
+  ADD_FAILURE() << "no row";
+}
+
+
 // With nothing asked, one 矩計図 through the south wall of the first floor (two storeys, under the eaves, a window, the
 // south), cut through its window; the heights, the ceiling heights, the window's sill and head, the eaves and the pitch
 // are the model's.

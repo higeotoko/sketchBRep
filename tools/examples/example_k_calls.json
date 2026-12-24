@@ -79,6 +79,7 @@
      "floor_sheathing": "PLYWOOD-24",
      "column": "TIMBER-120x120",
      "through_column": "TIMBER-120x120",
+     "stud": "TIMBER-30x120",
      "floor_beam": "TIMBER-120x300",
      "rim_beam": "TIMBER-120x300",
      "eave_beam": "TIMBER-120x240",
@@ -483,12 +484,242 @@
       "storey": 2
      }
     ],
+    "interior_studs": [
+     {
+      "storey": 1,
+      "from": [
+       0,
+       2
+      ],
+      "to": [
+       1,
+       2
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       4
+      ],
+      "to": [
+       4,
+       4
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       6
+      ],
+      "to": [
+       1,
+       6
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       4,
+       8
+      ],
+      "to": [
+       8,
+       8
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       9
+      ],
+      "to": [
+       2,
+       9
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       4,
+       9
+      ],
+      "to": [
+       8,
+       9
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       1,
+       0
+      ],
+      "to": [
+       1,
+       6
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       2,
+       9
+      ],
+      "to": [
+       2,
+       11
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       4,
+       4
+      ],
+      "to": [
+       4,
+       8
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       4,
+       9
+      ],
+      "to": [
+       4,
+       11
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       6,
+       8
+      ],
+      "to": [
+       6,
+       11
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       8,
+       8
+      ],
+      "to": [
+       8,
+       11
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       0,
+       4
+      ],
+      "to": [
+       4,
+       4
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       3,
+       8
+      ],
+      "to": [
+       8,
+       8
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       0,
+       9
+      ],
+      "to": [
+       2,
+       9
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       0,
+       10
+      ],
+      "to": [
+       2,
+       10
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       1,
+       0
+      ],
+      "to": [
+       1,
+       4
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       2,
+       9
+      ],
+      "to": [
+       2,
+       11
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       3,
+       8
+      ],
+      "to": [
+       3,
+       11
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       4,
+       8
+      ],
+      "to": [
+       4,
+       11
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       5,
+       4
+      ],
+      "to": [
+       5,
+       8
+      ]
+     }
+    ],
     "roof_sway": {
      "members": "nuki",
      "when": "over600"
-    },
-    "member_sections": {
-     "floor/2/beam/2": "TIMBER-120x360"
     },
     "no_first_storey_columns": [
      [
@@ -625,6 +856,7 @@
      "floor_sheathing": "PLYWOOD-24",
      "column": "TIMBER-120x120",
      "through_column": "TIMBER-120x120",
+     "stud": "TIMBER-30x120",
      "floor_beam": "TIMBER-120x300",
      "rim_beam": "TIMBER-120x300",
      "eave_beam": "TIMBER-120x240",
@@ -1029,12 +1261,242 @@
       "storey": 2
      }
     ],
+    "interior_studs": [
+     {
+      "storey": 1,
+      "from": [
+       0,
+       2
+      ],
+      "to": [
+       1,
+       2
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       4
+      ],
+      "to": [
+       4,
+       4
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       6
+      ],
+      "to": [
+       1,
+       6
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       4,
+       8
+      ],
+      "to": [
+       8,
+       8
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       9
+      ],
+      "to": [
+       2,
+       9
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       4,
+       9
+      ],
+      "to": [
+       8,
+       9
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       1,
+       0
+      ],
+      "to": [
+       1,
+       6
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       2,
+       9
+      ],
+      "to": [
+       2,
+       11
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       4,
+       4
+      ],
+      "to": [
+       4,
+       8
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       4,
+       9
+      ],
+      "to": [
+       4,
+       11
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       6,
+       8
+      ],
+      "to": [
+       6,
+       11
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       8,
+       8
+      ],
+      "to": [
+       8,
+       11
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       0,
+       4
+      ],
+      "to": [
+       4,
+       4
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       3,
+       8
+      ],
+      "to": [
+       8,
+       8
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       0,
+       9
+      ],
+      "to": [
+       2,
+       9
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       0,
+       10
+      ],
+      "to": [
+       2,
+       10
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       1,
+       0
+      ],
+      "to": [
+       1,
+       4
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       2,
+       9
+      ],
+      "to": [
+       2,
+       11
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       3,
+       8
+      ],
+      "to": [
+       3,
+       11
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       4,
+       8
+      ],
+      "to": [
+       4,
+       11
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       5,
+       4
+      ],
+      "to": [
+       5,
+       8
+      ]
+     }
+    ],
     "roof_sway": {
      "members": "nuki",
      "when": "over600"
-    },
-    "member_sections": {
-     "floor/2/beam/2": "TIMBER-120x360"
     },
     "no_first_storey_columns": [
      [
@@ -1097,6 +1559,7 @@
   "args": {
    "base": 576,
    "height": 2900,
+   "core": 120,
    "exterior_type": "exterior_siding",
    "interior_type": "interior_board",
    "split_at": [
@@ -1131,12 +1594,23 @@
      },
      "openings": [
       {
-       "name": "和室 南",
-       "sill": 0,
+       "name": "和室 南1",
+       "sill": 900,
        "side": "south",
-       "at": 1820,
+       "at": 1365,
        "sash": {
-        "product": "lixil-thermos2h-sliding-zairai-terrace-16520",
+        "product": "lixil-thermos2h-sliding-zairai-mado-07411",
+        "frame": "ブリッジ枠",
+        "glass": 0
+       }
+      },
+      {
+       "name": "和室 南2",
+       "sill": 900,
+       "side": "south",
+       "at": 2275,
+       "sash": {
+        "product": "lixil-thermos2h-sliding-zairai-mado-07411",
         "frame": "ブリッジ枠",
         "glass": 0
        }
@@ -1226,10 +1700,10 @@
       "floor": "合板",
       "floor_base": "構造用合板 24mm",
       "skirting": "雑巾摺り",
-      "wall": "合板",
-      "wall_base": "なし",
-      "ceiling": "合板",
-      "ceiling_base": "なし",
+      "wall": "ビニルクロス",
+      "wall_base": "せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
       "cornice": "なし",
       "ceiling_height": 2400,
       "fittings": "木製建具"
@@ -1519,16 +1993,16 @@
      ]
     },
     {
-     "name": "土間収納",
+     "name": "玄関収納",
      "use": "収納",
      "finish": {
       "floor": "合板",
       "floor_base": "構造用合板 24mm",
       "skirting": "雑巾摺り",
-      "wall": "合板",
-      "wall_base": "なし",
-      "ceiling": "合板",
-      "ceiling_base": "なし",
+      "wall": "ビニルクロス",
+      "wall_base": "せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
       "cornice": "なし",
       "ceiling_height": 2400,
       "fittings": "木製建具"
@@ -1539,7 +2013,7 @@
      },
      "openings": [
       {
-       "name": "土間収納 入口",
+       "name": "玄関収納 入口",
        "sill": 0,
        "to": "玄関・ホール",
        "at": 8645,
@@ -1659,10 +2133,10 @@
       "floor": "合板",
       "floor_base": "構造用合板 24mm",
       "skirting": "雑巾摺り",
-      "wall": "合板",
-      "wall_base": "なし",
-      "ceiling": "合板",
-      "ceiling_base": "なし",
+      "wall": "ビニルクロス",
+      "wall_base": "せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
       "cornice": "なし",
       "ceiling_height": 2400,
       "fittings": "木製建具"
@@ -1698,6 +2172,7 @@
   "args": {
    "base": 3476,
    "height": 2700,
+   "core": 120,
    "exterior_type": "exterior_siding",
    "interior_type": "interior_board",
    "rooms": [
@@ -1708,10 +2183,10 @@
       "floor": "合板",
       "floor_base": "構造用合板 24mm",
       "skirting": "雑巾摺り",
-      "wall": "合板",
-      "wall_base": "なし",
-      "ceiling": "合板",
-      "ceiling_base": "なし",
+      "wall": "ビニルクロス",
+      "wall_base": "せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
       "cornice": "なし",
       "ceiling_height": 2400,
       "fittings": "木製建具"
@@ -1891,9 +2366,6 @@
      "name": "吹抜け",
      "use": "吹抜け",
      "finish": {
-      "floor": "フローリング",
-      "floor_base": "構造用合板 24mm",
-      "skirting": "木製巾木",
       "wall": "ビニルクロス",
       "wall_base": "せっこうボード 12.5mm",
       "ceiling": "ビニルクロス",
@@ -1957,10 +2429,10 @@
       "floor": "合板",
       "floor_base": "構造用合板 24mm",
       "skirting": "雑巾摺り",
-      "wall": "合板",
-      "wall_base": "なし",
-      "ceiling": "合板",
-      "ceiling_base": "なし",
+      "wall": "ビニルクロス",
+      "wall_base": "せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
       "cornice": "なし",
       "ceiling_height": 2400,
       "fittings": "木製建具"
@@ -2023,8 +2495,10 @@
        "sill": 0,
        "to": "ホール",
        "at": 9555,
-       "sash": {
-        "product": "lixil-interior-rashissa-door-toilet-hata-07720"
+       "width": 780,
+       "height": 2000,
+       "fitting": {
+        "type": "sliding_single"
        }
       }
      ],
@@ -2042,10 +2516,10 @@
       "floor": "合板",
       "floor_base": "構造用合板 24mm",
       "skirting": "雑巾摺り",
-      "wall": "合板",
-      "wall_base": "なし",
-      "ceiling": "合板",
-      "ceiling_base": "なし",
+      "wall": "ビニルクロス",
+      "wall_base": "せっこうボード 12.5mm",
+      "ceiling": "ビニルクロス",
+      "ceiling_base": "せっこうボード 9.5mm",
       "cornice": "なし",
       "ceiling_height": 2400,
       "fittings": "木製建具"
@@ -2431,6 +2905,7 @@
      "floor_sheathing": "PLYWOOD-24",
      "column": "TIMBER-120x120",
      "through_column": "TIMBER-120x120",
+     "stud": "TIMBER-30x120",
      "floor_beam": "TIMBER-120x300",
      "rim_beam": "TIMBER-120x300",
      "eave_beam": "TIMBER-120x240",
@@ -2835,12 +3310,242 @@
       "storey": 2
      }
     ],
+    "interior_studs": [
+     {
+      "storey": 1,
+      "from": [
+       0,
+       2
+      ],
+      "to": [
+       1,
+       2
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       4
+      ],
+      "to": [
+       4,
+       4
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       6
+      ],
+      "to": [
+       1,
+       6
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       4,
+       8
+      ],
+      "to": [
+       8,
+       8
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       9
+      ],
+      "to": [
+       2,
+       9
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       4,
+       9
+      ],
+      "to": [
+       8,
+       9
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       1,
+       0
+      ],
+      "to": [
+       1,
+       6
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       2,
+       9
+      ],
+      "to": [
+       2,
+       11
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       4,
+       4
+      ],
+      "to": [
+       4,
+       8
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       4,
+       9
+      ],
+      "to": [
+       4,
+       11
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       6,
+       8
+      ],
+      "to": [
+       6,
+       11
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       8,
+       8
+      ],
+      "to": [
+       8,
+       11
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       0,
+       4
+      ],
+      "to": [
+       4,
+       4
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       3,
+       8
+      ],
+      "to": [
+       8,
+       8
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       0,
+       9
+      ],
+      "to": [
+       2,
+       9
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       0,
+       10
+      ],
+      "to": [
+       2,
+       10
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       1,
+       0
+      ],
+      "to": [
+       1,
+       4
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       2,
+       9
+      ],
+      "to": [
+       2,
+       11
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       3,
+       8
+      ],
+      "to": [
+       3,
+       11
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       4,
+       8
+      ],
+      "to": [
+       4,
+       11
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       5,
+       4
+      ],
+      "to": [
+       5,
+       8
+      ]
+     }
+    ],
     "roof_sway": {
      "members": "nuki",
      "when": "over600"
-    },
-    "member_sections": {
-     "floor/2/beam/2": "TIMBER-120x360"
     },
     "no_first_storey_columns": [
      [
@@ -2993,6 +3698,7 @@
      "floor_sheathing": "PLYWOOD-24",
      "column": "TIMBER-120x120",
      "through_column": "TIMBER-120x120",
+     "stud": "TIMBER-30x120",
      "floor_beam": "TIMBER-120x300",
      "rim_beam": "TIMBER-120x300",
      "eave_beam": "TIMBER-120x240",
@@ -3397,12 +4103,242 @@
       "storey": 2
      }
     ],
+    "interior_studs": [
+     {
+      "storey": 1,
+      "from": [
+       0,
+       2
+      ],
+      "to": [
+       1,
+       2
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       4
+      ],
+      "to": [
+       4,
+       4
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       6
+      ],
+      "to": [
+       1,
+       6
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       4,
+       8
+      ],
+      "to": [
+       8,
+       8
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       0,
+       9
+      ],
+      "to": [
+       2,
+       9
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       4,
+       9
+      ],
+      "to": [
+       8,
+       9
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       1,
+       0
+      ],
+      "to": [
+       1,
+       6
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       2,
+       9
+      ],
+      "to": [
+       2,
+       11
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       4,
+       4
+      ],
+      "to": [
+       4,
+       8
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       4,
+       9
+      ],
+      "to": [
+       4,
+       11
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       6,
+       8
+      ],
+      "to": [
+       6,
+       11
+      ]
+     },
+     {
+      "storey": 1,
+      "from": [
+       8,
+       8
+      ],
+      "to": [
+       8,
+       11
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       0,
+       4
+      ],
+      "to": [
+       4,
+       4
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       3,
+       8
+      ],
+      "to": [
+       8,
+       8
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       0,
+       9
+      ],
+      "to": [
+       2,
+       9
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       0,
+       10
+      ],
+      "to": [
+       2,
+       10
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       1,
+       0
+      ],
+      "to": [
+       1,
+       4
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       2,
+       9
+      ],
+      "to": [
+       2,
+       11
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       3,
+       8
+      ],
+      "to": [
+       3,
+       11
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       4,
+       8
+      ],
+      "to": [
+       4,
+       11
+      ]
+     },
+     {
+      "storey": 2,
+      "from": [
+       5,
+       4
+      ],
+      "to": [
+       5,
+       8
+      ]
+     }
+    ],
     "roof_sway": {
      "members": "nuki",
      "when": "over600"
-    },
-    "member_sections": {
-     "floor/2/beam/2": "TIMBER-120x360"
     },
     "no_first_storey_columns": [
      [
@@ -3478,13 +4414,14 @@
   "save": "frame2"
  },
  {
-  "tool": "set_opening_mark",
+  "tool": "point_opening_fitting",
   "args": {
-   "host": "$l2.openings.11.host",
-   "openings": [
-    "$l2.openings.11.number"
-   ],
-   "mark": "WT1"
+   "host": "$l2.openings.9.host",
+   "opening": "$l2.openings.9.number",
+   "point": [
+    1638,
+    8645
+   ]
   }
  },
  {
@@ -4897,7 +5834,9 @@
     "freeze": "屋外露出部の給水管に保温材を巻く",
     "tank_rust": "該当なし（給水タンクを設けない直結給水のため）",
     "water_hammer": "給水管に水撃防止器を設ける",
-    "trap": "器具トラップの封水深 50〜100 mm（製品）"
+    "trap": "器具トラップの封水深 50〜100 mm（製品）",
+    "gas_joint": "該当なし（ガスを使わない。オール電化）",
+    "gas_overflow": "該当なし（ガスを使わない。オール電化）"
    }
   }
  },
@@ -6156,6 +7095,67 @@
   }
  },
  {
+  "tool": "define_type",
+  "args": {
+   "name": "1階床",
+   "part": "floor",
+   "thickness": 36,
+   "layers": [
+    {
+     "name": "フローリング",
+     "thickness": 12
+    },
+    {
+     "name": "構造用合板",
+     "thickness": 24
+    }
+   ]
+  }
+ },
+ {
+  "tool": "create_slab",
+  "args": {
+   "outline": [
+    [
+     0,
+     0
+    ],
+    [
+     3640,
+     0
+    ],
+    [
+     3640,
+     3640
+    ],
+    [
+     9100,
+     3640
+    ],
+    [
+     9100,
+     10010
+    ],
+    [
+     0,
+     10010
+    ]
+   ],
+   "top": 576,
+   "thickness": 36
+  },
+  "save": "slab"
+ },
+ {
+  "tool": "set_type_name",
+  "args": {
+   "ids": [
+    "$slab.id"
+   ],
+   "name": "1階床"
+  }
+ },
+ {
   "tool": "generate_foundation",
   "args": {
    "inputs": {
@@ -6413,40 +7413,6 @@
   }
  },
  {
-  "tool": "create_slab",
-  "args": {
-   "outline": [
-    [
-     0,
-     0
-    ],
-    [
-     3640,
-     0
-    ],
-    [
-     3640,
-     3640
-    ],
-    [
-     9100,
-     3640
-    ],
-    [
-     9100,
-     10010
-    ],
-    [
-     0,
-     10010
-    ]
-   ],
-   "top": 576,
-   "thickness": 24
-  },
-  "save": "slab"
- },
- {
   "tool": "make_ceilings",
   "args": {
    "rooms": [
@@ -6661,6 +7627,9 @@
      "room": "$l1.rooms.8.id"
     },
     {
+     "room": "$l1.rooms.9.id"
+    },
+    {
      "room": "$l2.rooms.0.id"
     },
     {
@@ -6670,10 +7639,87 @@
      "room": "$l2.rooms.2.id"
     },
     {
+     "room": "$l2.rooms.4.id"
+    },
+    {
      "room": "$l2.rooms.5.id"
     },
     {
      "room": "$l2.rooms.7.id"
+    }
+   ]
+  }
+ },
+ {
+  "tool": "place_device_row",
+  "args": {
+   "kind": "downlight",
+   "from": [
+    8190,
+    4368,
+    576
+   ],
+   "to": [
+    8190,
+    6552,
+    576
+   ],
+   "count": 3
+  },
+  "save": "ldk1"
+ },
+ {
+  "tool": "place_device_row",
+  "args": {
+   "kind": "wall_light",
+   "from": [
+    3740,
+    4732,
+    576
+   ],
+   "to": [
+    3740,
+    6734,
+    576
+   ],
+   "count": 2,
+   "height": 2000
+  },
+  "save": "ldk2"
+ },
+ {
+  "tool": "place_device_row",
+  "args": {
+   "kind": "light_switch",
+   "from": [
+    3740,
+    5369,
+    576
+   ],
+   "to": [
+    3740,
+    5369,
+    576
+   ],
+   "count": 1
+  },
+  "save": "ldksw"
+ },
+ {
+  "tool": "set_light_switches",
+  "args": {
+   "items": [
+    {
+     "lights": [
+      "$ldk1.ids.0",
+      "$ldk1.ids.1",
+      "$ldk1.ids.2",
+      "$ldk2.ids.0",
+      "$ldk2.ids.1"
+     ],
+     "switches": [
+      "$ldksw.ids.0"
+     ]
     }
    ]
   }

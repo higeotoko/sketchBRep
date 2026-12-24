@@ -622,7 +622,8 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
         for (const Item* t : wordsOf(set.sheets[i])) leftOut += t->text;
     const auto there = [&](const std::string& name) {
       return known.count(name) || (!leftOut.empty() && contains(leftOut, name)) || std::any_of(known.begin(), known.end(), [&](const std::string& k) {
-               return endsWith(k, " " + name) || startsWith(k, name + "（");  // 平面図: the 1FL 平面図; 配置図: the 配置図（検討用）
+               // Lane houses2 (例題J・K): 「軸組図」 is the set's 「X1通り軸組図」… (the grid line's name before the kind).
+               return endsWith(k, " " + name) || endsWith(k, "通り" + name) || startsWith(k, name + "（");  // 平面図: the 1FL 平面図; 配置図: the 配置図（検討用）
              });
     };
     for (std::size_t i = 0; i < n; ++i) {

@@ -5837,6 +5837,7 @@ struct Plan {
     }
     const auto cross = cross2;
     std::map<std::string, int> between, inLoadedBay;
+    std::vector<long> longCantilevers;  // lane houses2: the lengths of the 跳ね出し梁's timbers longer than the stock
     std::map<std::string, double> previous;  // stagger series -> the last rafter's first joint
     for (const auto n : members) {
       const Piece m = pieces[n];  // a copy: hardware() grows the pieces
@@ -5915,6 +5916,28 @@ struct Plan {
         for (const double p : places) (loaded(p) ? loadedPlaces : clear).push_back(p);
         places = std::move(clear);
       }
+      // Lane houses2 (例題K, two readers): a 跳ね出し梁 is not joined on its part out past its last column (150 past the wall's
+      // column was 150 out over nothing): its joints only between columns, else the next such place further than the stock
+      // length (a longer timber, told); with none, one timber end to end (told).
+      const auto reaches = m.attributes.find("overhang");
+      const bool cantilever = past && reaches != m.attributes.end() && reaches->second == "cantilever";
+      if (cantilever) {
+        std::vector<double> held;  // the columns under or passing it, its ends' too
+        for (const auto k : uprights) {
+          const auto& s = pieces[k];
+          if (!s.hardware.empty() || (s.role != "column" && s.role != "through_column")) continue;
+          const double wx = s.from.X() - m.from.X(), wy = s.from.Y() - m.from.Y();
+          if (std::abs(cross(rx, ry, wx, wy)) / run > 1) continue;
+          const double bottom = underside(0);
+          if (std::max(s.from.Z(), s.to.Z()) < bottom - 150 || std::min(s.from.Z(), s.to.Z()) > bottom + 1) continue;
+          held.push_back((wx * rx + wy * ry) / (run * run) * length);
+        }
+        const auto out = [&](double place) {
+          return held.empty() || place <= *std::min_element(held.begin(), held.end()) || place >= *std::max_element(held.begin(), held.end());
+        };
+        places.erase(std::remove_if(places.begin(), places.end(), out), places.end());
+        loadedPlaces.erase(std::remove_if(loadedPlaces.begin(), loadedPlaces.end(), out), loadedPlaces.end());
+      }
       const gp_Vec axis(m.from, m.to);
       bool first = true;
       for (double start = 0; length - start > pieceStock + 1e-6;) {
@@ -5927,7 +5950,15 @@ struct Plan {
         if (!reach.empty() && std::find(loadedPlaces.begin(), loadedPlaces.end(), reach.back()) != loadedPlaces.end())
           ++inLoadedBay[m.role];
         double joint;
-        if (reach.empty()) {
+        if (reach.empty() && cantilever) {
+          std::optional<double> next;
+          for (const auto* list : {&places, &loadedPlaces})
+            for (const double a : *list)
+              if (a > start + pieceStock && (!next || a < *next)) next = a;
+          longCantilevers.push_back(std::lround((next ? *next : length) - start));
+          if (!next) break;
+          joint = *next;
+        } else if (reach.empty()) {
           joint = start + pieceStock;
           ++between[m.role];
         } else {
@@ -5946,6 +5977,12 @@ struct Plan {
                    m.startLevel, m.stage);
         start = joint;
       }
+    }
+    if (!longCantilevers.empty()) {
+      std::string lengths;
+      for (const long l : longCantilevers) lengths += (lengths.empty() ? "" : "・") + std::to_string(l);
+      warnings.push_back("要確認：跳ね出し梁は、柱より外の跳ね出しの部分では継ぎません。定尺（" + std::to_string(std::lround(stock)) +
+                         " mm）より長い材（" + lengths + " mm）を使います。手に入る長さを確かめます。");
     }
     for (const auto& [role, count] : between)
       warnings.push_back(data.at("roles").at("entries").at(role).at("name").get<std::string>() + "の継手 " +
@@ -7663,6 +7700,7 @@ struct Plan {
         }
         const bool posts = spec->posts > 0;
         json made = json::array();
+        json rootless = json::array();  // lane houses2
         bool shortBack = false;
         std::vector<std::pair<gp_Pnt, gp_Pnt>> spans;  // each cantilever's part from its inner end to the wall (cuts there)
         std::vector<Piece> newBeams;
@@ -7701,6 +7739,19 @@ struct Plan {
             q.to = r.tip;
             newBeams.push_back(q);
             tips.push_back(r.tip);
+          }
+          // Lane houses2 (例題K): the wall's place it turns on: with no column under it there (a window's middle), told.
+          if (!posts) {
+            const double wx = side->alongX ? r.along : wallAt, wy = side->alongX ? wallAt : r.along;
+            const bool column = std::any_of(pieces.begin(), pieces.end(), [&](const Piece& p) {
+              return p.hardware.empty() && (p.role == "column" || p.role == "through_column") && std::hypot(p.from.X() - wx, p.from.Y() - wy) < 1 &&
+                     std::min(p.from.Z(), p.to.Z()) < beamZ - 1;
+            });
+            if (!column) {
+              rootless.push_back(std::round(r.along));
+              warnings.push_back("要確認：" + o.name + "：跳ね出し梁（" + (side->alongX ? "X " : "Y ") + std::to_string(std::lround(r.along)) +
+                                 " mm の通り）が外壁を越える所に、下の階の柱がありません（開口の上など）。柱を足すか、受ける梁を設計で決めます。");
+            }
           }
           const bool enough = posts || r.back >= 2 * reach - 1;
           shortBack |= !enough;
@@ -7801,6 +7852,7 @@ struct Plan {
         front.attributes["overhang_of"] = o.id;
         front.attributes["overhang_member"] = posts ? "バルコニーの受け梁（受け柱の上）" : "鼻先の梁（バルコニー）";
         note["beams"] = made;
+        if (!rootless.empty()) note["no_column_at_wall_mm"] = rootless;
         note["front_beam"] = "balcony/" + o.id + "/front";
         // Lane persona1a (K-12, ペルソナ点検 工務店): the balcony's ends past the first / last cantilever (the line at an end on
         // the house's outline gets none: the side wall's 胴差 and the corner's column are there) are carried by nothing:

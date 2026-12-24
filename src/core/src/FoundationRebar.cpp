@@ -626,8 +626,18 @@ std::optional<draw::View> foundationPassageDetailView(const Document& document) 
         const double a = anchorage / std::sqrt(2.0);
         const double vc = fromTop ? o0 : o1;
         const double s = fromTop ? -1 : 1;  // into the concrete
-        line(Pen::Visible, P(-w / 2 - a, vc + s * (cover - a) ), P(-w / 2 + a, vc + s * (cover + a)));
-        line(Pen::Visible, P(w / 2 + a, vc + s * (cover - a)), P(w / 2 - a, vc + s * (cover + a)));
+        // Lane houses2 (例題J・K, all four readers): with less concrete left than the anchorage at 45° asks, the bars ran out of
+        // the stem (120 mm over its top): bent level at the cover there, the rest of the anchorage along it, and told.
+        const double left = fromTop ? o0 : sh - o1;  // the concrete over (under) the opening
+        const double rise = std::min(a, std::max(0.0, left - 2 * cover)), rest = (a - rise) * std::sqrt(2.0);
+        for (const double side : {-1.0, 1.0}) {
+          const auto Q = [&](double in, double v) { return P(side * (w / 2 - in), vc + s * v); };
+          line(Pen::Visible, Q(-a, cover - a), Q(rise, cover + rise));
+          if (rest > 1.0) line(Pen::Visible, Q(rise, cover + rise), Q(rise + rest, cover + rise));
+        }
+        if (rest > 1.0)
+          view.calculationNotes.push_back("要確認：開口の" + std::string(fromTop ? "下" : "上") + "に残るコンクリートは " + fmt(std::round(left)) +
+                                          " mm で、斜め筋の定着 " + fmt(anchorage) + " mm は 45° のまま入りません。かぶりの所で水平に折って描いています（納まりは設計で決めます）。");
         view.bracingMarks.push_back({P(-w / 2, vc + s * cover), "斜め筋 " + rf.value("diagonal", std::string()) + "（定着 " + fmt(anchorage) + "）", 2.5});  // lane drawcheck: 2.5 mm (was 2.0)
       }
       dim(P(-w / 2, fromTop ? sh : 0), P(w / 2, fromTop ? sh : 0), gp_Vec2d(0, fromTop ? 250 : -250));
@@ -896,7 +906,7 @@ draw::Table foundationPassageTable(const Document& document) {
     t.rows.push_back({plan, fmt(std::round(x)) + ", " + fmt(std::round(y)), p.value("auto", false) ? "足した物" : "入力", fmt(p.value("width", 600.0)),
                       c.is_object() && c.contains("span_mm") ? fmt(c.at("span_mm").get<double>()) : "―", c.is_object() && c.contains("near_mm") ? fmt(c.at("near_mm").get<double>()) : "―",
                       part("補強").value("status", std::string()) == "ok" ? "合う" : part("補強").value("status", std::string()) == "ng" ? "合わない" : "未判定",
-                      std::to_string(inside) + " 本", st == "ok" ? "合う" : st == "ng" ? "合わない" : "未判定", why});
+                      std::to_string(inside) + " 本", st == "ok" ? (inside > 0 ? "要確認" : "合う") : st == "ng" ? "合わない" : "未判定", why});
   });
   if (t.rows.empty()) return t;
   for (std::size_t i = 0; i < reasons.size(); ++i) t.notes.push_back("※" + std::to_string(i + 1) + " " + reasons[i]);

@@ -9,13 +9,13 @@
 - 断熱は天井（屋根の垂木の間には入れない）・外壁の充填・床。
 値・敷地・人の名前はすべて架空。単位は間（910）で書き、p() で mm にする。
 """
-from house_kit import (earth_floor_insulation, BACK_DOOR, CEILING, CLOSET, DOOR, ENTRANCE, FOLD, M, PASSAGE, SLIDE1, WC_DOOR, area_m2, call, device, fan, frame_calls,
+from house_kit import (earth_floor_insulation, first_floor_slab, inner_studs, inner_walls, BACK_DOOR, CEILING, CLOSET, DOOR, ENTRANCE, FOLD, M, PASSAGE, SLIDE1, WC_DOOR, area_m2, call, device, fan, frame_calls,
                        interior_materials, mado, op, other_laws, p, pipe_materials, room, swing_to, wc_marks, write)
 
 F = "架空（例題J）"
 NX, NY = 13, 8
 W, D = p(NX), p(NY)
-FL1 = 576                       # 基礎天端 400＋パッキン 20＋土台 120＋合板 24＋仕上げ 12
+FL1 = 561                       # 基礎天端 400＋パッキン 20＋土台 105＋合板 24＋仕上げ 12
 EAVE = 2800                     # 1FL から桁の天端
 PLATE = FL1 + EAVE
 CH = 2400
@@ -76,10 +76,10 @@ COLUMNS = ([[i, 4] for i in range(1, 13)] + [[6, 5], [7, 5], [8, 5], [9, 5], [10
 
 FRAME = {
     "x_bays": NX, "y_bays": NY, "module": M, "storeys": 1, "roof": "gable", "ridge_axis": "x", "roof_pitch": 4,
-    "foundation_top": FL1 - 176, "finish_thickness": 12, "eave_height": EAVE, "first_floor_system": "joistless",
-    "sections": {"sill": "TIMBER-120x120", "floor_sheathing": "PLYWOOD-24", "eave_beam": "TIMBER-120x240",
-                 "roof_beam": "TIMBER-120x240", "column": "TIMBER-120x120", "through_column": "TIMBER-120x120"},
-    "interior_sills": SILLS, "columns": COLUMNS,
+    "foundation_top": FL1 - 161, "finish_thickness": 12, "eave_height": EAVE, "first_floor_system": "joistless",
+    "sections": {"sill": "TIMBER-105x105", "floor_sheathing": "PLYWOOD-24", "eave_beam": "TIMBER-105x240",
+                 "roof_beam": "TIMBER-105x240", "column": "TIMBER-105x105", "through_column": "TIMBER-105x105"},
+    "interior_sills": SILLS, "columns": COLUMNS, "interior_studs": inner_studs(ROOMS),
     "roof_sway": {"members": "nuki", "when": "over600"},   # 小屋組の振れ止め（令46条3項）
 }
 
@@ -114,7 +114,7 @@ DRAINAGE = {
         {"kind": "sewage_basin", "at": [2300, 10200], "name": "最終汚水桝"},
         {"kind": "public_basin", "at": [2300, 11300], "note": "公共汚水桝（架空）"},
         {"kind": "rain_basin", "at": [-1500, -1500], "name": "雨水浸透桝1"}, {"kind": "rain_basin", "at": [13300, -1500], "name": "雨水浸透桝2"},
-        {"kind": "rain_basin", "at": [13300, 8700], "name": "雨水浸透桝3"}, {"kind": "rain_basin", "at": [-1500, 9000], "name": "雨水浸透桝4"},
+        {"kind": "rain_basin", "at": [13300, 8700], "name": "雨水浸透桝3"}, {"kind": "rain_basin", "at": [-1500, 7400], "name": "雨水浸透桝4"},
         {"kind": "downspout", "at": [-100, -100], "name": "1"}, {"kind": "downspout", "at": [W + 100, -100], "name": "2"},
         {"kind": "downspout", "at": [W + 100, D + 100], "name": "3"}, {"kind": "downspout", "at": [-100, D + 100], "name": "4"}],
     "routes": [
@@ -122,7 +122,7 @@ DRAINAGE = {
          "pipe": "VUφ100", "slope": "1/50"},
         *[{"kind": "rain", "points": [a, b], "pipe": "VUφ100", "slope": "1/100"} for a, b in (
             ([-100, -100], [-1500, -1500]), ([W + 100, -100], [13300, -1500]), ([W + 100, D + 100], [13300, 8700]),
-            ([-100, D + 100], [-1500, 9000]))]],
+            ([-100, D + 100], [-1500, 7400]))]],
     "sewers": [{"points": [[X0 - 1000, 13800], [X1 + 1000, 13800]], "label": "公共下水道（分流式・汚水）φ200（架空）"}],
     "no_retaining_wall": True, "rain_outlet": "敷地内浸透（雨水浸透桝 4 か所）", "source": "架空の下水道台帳・現況測量図（例題J）"}
 
@@ -149,7 +149,7 @@ def devices():
         device("undercut", p(7.5), p(5), FL1 + 100, [0, -1]), device("undercut", p(9.5), p(5), FL1 + 100, [0, -1]),
         device("undercut", p(2), p(4.5), FL1 + 100, [-1, 0]),
         device("floor_hatch", p(1.3), p(4.6), FL1), device("ceiling_hatch", p(1), p(5), FL1 + CH, note="450×450"),
-        device("water_heater", -700, 6800, 0, note="エコキュート（架空）"),
+        device("water_heater", -1400, 6200, 0, note="エコキュート（架空）"),
         device("water_meter", 6500, 10200, 0, note="20φ（架空）"), device("stop_valve", 6100, 9900, 0, note="20φ（架空）"),
         device("service_point", W - 300, D + 400, FL1 + 2600, note="架空引込み（架空）"),
         device("power_meter", W - 700, D + 200, FL1 + 1500),
@@ -160,7 +160,7 @@ def devices():
 NO_LIGHTS = ("クローゼット", "玄関収納")
 
 def build(path):
-    more = dict(FRAME, opening_hosts=EXT, omit_columns_in_openings=True)
+    more = dict(FRAME, opening_hosts=EXT + inner_walls("l1", (1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1)), omit_columns_in_openings=True)
     c = [
         # 1. 架構と間取り
         *frame_calls(FRAME, {"system": "timber", "recipe": "post_beam_2storey"}),
@@ -239,7 +239,7 @@ def build(path):
             {"role": "default", "material": "すぎ", "grade": "無等級", "source": F},
             {"role": "sill", "material": "ひのき", "grade": "無等級", "source": F},
             *[{"role": q, "material": "すぎ", "grade": "JAS 機械等級区分 E70", "source": F} for q in ("eave_beam", "roof_beam")],
-            {"role": "floor_sheathing", "material": "構造用合板", "grade": "特類 2級", "source": F}]}),
+            *[{"role": q, "material": "構造用合板", "grade": "特類 2級", "source": F} for q in ("floor_sheathing", "wall_panel")]]}),
         interior_materials(F),
         call("set_foundation_ground", {"survey_method": "スクリューウエイト貫入試験", "survey_date": "2026-11-20", "soil": "ローム（架空）",
                                        "allowable_kn_m2": 30, "basis": "SWS試験の結果から（架空）", "improvement": "なし",
@@ -270,7 +270,8 @@ def build(path):
                         "wd_n_m2": 1620, "wd_source": "壁量計算表の重さ 139.0 kN ÷ 床面積 86.12 m²（平屋なので積載は無い。" + F + "）"}], "walls": []}}),
         *bearing_calls(),
         call("set_beam_timber", {"roles": {"default": {"row": "machine/sugi/E70"}}}),
-        # 6. 土間・基礎・ポーチ
+        # 6. 1 階の床・土間・基礎・ポーチ（床が先。土間は床を抜いて作る）
+        *first_floor_slab(OUT, FL1),
         *foundation_calls(),
         call("make_earth_floor", {"room": RID["玄関・ホール"], "outline": [[p(4), p(6)], [p(6), p(6)], [p(6), p(8)], [p(4), p(8)]],
                                   "floor_offset": -180, "thickness": 150}, save="doma"),
@@ -280,7 +281,6 @@ def build(path):
                             "finish": "300角タイル"}, save="porch"),
         # 7. 断熱・省エネ
         call("set_energy_route", {"route": "spec", "region": 5, "source": F}),
-        call("create_slab", {"outline": OUT, "top": FL1, "thickness": 24}, save="slab"),
         call("make_ceilings", {}, save="ceil"),
         call("set_insulation", {"ids": ["$slab.id"], "material": "押出法ポリスチレンフォーム 3種bA", "thickness_mm": 65, "conductivity": 0.028,
                                 "placement": "fill", "source": F}),
@@ -291,6 +291,8 @@ def build(path):
         *earth_floor_insulation(F),
         other_laws(F),
         call("apply_room_devices", {"rooms": [{"room": f"$l1.rooms.{i}.id"} for i, r in enumerate(ROOMS) if r["name"] not in NO_LIGHTS]}),
+        # 2 m² に満たない収納には自動の案が無いので、人感センサー付きの照明を 1 灯。
+        call("place_device_row", {"kind": "downlight", "from": [p(3.5), p(7), FL1], "to": [p(3.5), p(7), FL1], "count": 1, "note": "人感センサー付き"}),
         call("set_drawing_choices", {"electrical_plans": "on"}),
         # 8. 断面 2 面・照明
         call("set_section", {"origin": [0, p(2.5), 0], "normal": [0, -1, 0], "name": "A-A", "drawing": True}),

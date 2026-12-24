@@ -10,13 +10,13 @@
 - 屋根：2 階は谷のある切妻、下屋は 2 階の東の壁に付く片流れ。どちらも金属板の立平葺き。
 値・敷地・人の名前はすべて架空。単位は間（910）で書き、p() で mm にする。
 """
-from house_kit import (earth_floor_insulation, BACK_DOOR, CEILING, CLOSET, DOOR, ENTRANCE, FOLD, M, OPEN, PASSAGE, SLIDE, SLIDE1, WC_DOOR, area_m2, call, device, fan,
-                       frame_calls, interior_materials, mado, op, other_laws, p, pipe_materials, room, wc_marks, write)
+from house_kit import (earth_floor_insulation, first_floor_slab, inner_studs, inner_walls, BACK_DOOR, CEILING, CLOSET, DOOR, ENTRANCE, FOLD, M, OPEN, PASSAGE, SLIDE, SLIDE1, area_m2, call, device, fan,
+                       frame_calls, interior_materials, mado, op, other_laws, p, pipe_materials, room, swing_to, write)
 
 F = "架空（例題K）"
 NX, NY = 10, 11
 W, D = p(NX), p(NY)
-FL1 = 576                       # 基礎天端 400＋パッキン 20＋土台 120＋合板 24＋仕上げ 12
+FL1 = 561                       # 基礎天端 400＋パッキン 20＋土台 105＋合板 24＋仕上げ 12
 FL2 = FL1 + 2900
 PLATE = FL2 + 2700
 CH = 2400
@@ -35,7 +35,9 @@ LDK = [(4, 4), (10, 4), (10, 11), (8, 11), (8, 8), (4, 8)]
 
 ROOMS1 = [
     room("和室", (1, 0, 4, 4), "和室", "tatami", daylight="dwelling", vent="window", ventilation=FAN1, openings=[
-        op("和室 南", "south", at=2, fit=mado("terrace-16520")), op("和室 東", "east", at=2, sill=900, fit=mado("mado-16511")),
+        op("和室 南1", "south", at=1.5, sill=900, fit=mado("mado-07411")),
+        op("和室 南2", "south", at=2.5, sill=900, fit=mado("mado-07411")),   # X3 通りに、バルコニーの跳ね出し梁の根元を受ける柱を立てる
+         op("和室 東", "east", at=2, sill=900, fit=mado("mado-16511")),
         op("和室 入口", to="玄関・ホール", at=2.5, size=(780, 2000), fit=SLIDE1)]),
     room("床の間", (0, 0, 1, 2), "床の間", "tatami", openings=[op("床の間", to="和室", at=1, size=(1650, 2000), fit=OPEN)]),
     room("押入", (0, 2, 1, 4), "収納", "closet", openings=[op("押入", to="和室", at=3, size=(1650, 1800), fit=SLIDE)]),
@@ -46,7 +48,7 @@ ROOMS1 = [
     room("トイレ", (0, 4, 1, 6), "便所", "wet", vent="equipment", openings=[
         op("トイレ 西", "west", at=4.5, sill=1300, fit=mado("mado-06007")), op("トイレ 入口", to="玄関・ホール", at=5.5, size=(780, 2000), fit=SLIDE1)]),
     room("玄関・ホール", HALL1, "玄関・廊下・階段", at=(3, 6), openings=[op("玄関", "north", at=3, fit=ENTRANCE)]),
-    room("土間収納", (0, 9, 2, 11), "収納", "closet", openings=[op("土間収納 入口", to="玄関・ホール", at=9.5, fit=DOOR)]),
+    room("玄関収納", (0, 9, 2, 11), "収納", "closet", openings=[op("玄関収納 入口", to="玄関・ホール", at=9.5, fit=DOOR)]),
     room("洗面脱衣室", (4, 9, 6, 11), "洗面所", "wet", vent="equipment", openings=[
         op("洗面 北", "north", at=4.5, sill=1300, fit=mado("mado-07407")), op("洗面 入口", to="玄関・ホール", at=4.5, fit=DOOR)]),
     room("浴室", (6, 9, 8, 11), "浴室", "bath", ch=2200, vent="equipment", ventilation={"fan_m3h": 100, "fan_unit": "浴室換気扇（架空）"},
@@ -61,13 +63,13 @@ ROOMS2 = [
         op("主寝室 入口", to="ホール", at=2.5, fit=DOOR)]),
     room("ホール", HALL2, "廊下・階段", at=(3, 6), openings=[
         op("ホール 南", "south", at=4.5, sill=1100, fit=mado("mado-06009")), op("ホール 西", "west", at=4.5, sill=1100, fit=mado("mado-07409"))]),
-    room("吹抜け", (5, 4, 8, 8), "吹抜け", openings=[
+    room("吹抜け", (5, 4, 8, 8), "吹抜け", "void", openings=[
         op("吹抜け 南", "south", at=6, sill=900, fit=mado("mado-16511")),
         op("吹抜け 腰壁の上1", to="ホール", at=5, sill=1100, size=(1650, 1200), fit=OPEN),
         op("吹抜け 腰壁の上2", to="ホール", at=7, sill=1100, size=(1650, 1200), fit=OPEN)]),
     room("納戸", (0, 9, 2, 10), "収納", "closet", openings=[op("納戸 入口", to="ホール", at=9.5, fit=DOOR)]),
     room("トイレ", (0, 10, 2, 11), "便所", "wet", vent="equipment", openings=[
-        op("トイレ 西", "west", at=10.5, sill=1300, fit=mado("mado-06007")), op("トイレ 入口", to="ホール", at=10.5, fit=WC_DOOR)]),
+        op("トイレ 西", "west", at=10.5, sill=1300, fit=mado("mado-06007")), op("トイレ 入口", to="ホール", at=10.5, size=(780, 2000), fit=SLIDE1)]),
     room("クローゼット", (3, 8, 4, 11), "収納", "closet", openings=[op("クローゼット 入口", to="子供室", at=9.5, fit=CLOSET)]),
     room("子供室", (4, 8, 8, 11), "寝室", daylight="dwelling", vent="window", ventilation=FAN2, openings=[
         op("子供室 北", "north", at=6, sill=900, fit=mado("mado-16511")), op("子供室 東", "east", at=9.5, sill=1100, fit=mado("mado-07409")),
@@ -97,15 +99,13 @@ COLUMNS = ([{"at": [i, j], "storey": 1} for i, j in (
 FRAME = {
     "x_bays": NX, "y_bays": NY, "module": M, "storeys": 2, "roof": "gable", "ridge_axis": "x", "roof_pitch": 4,
     "first_floor": {"outline": [list(q) for q in G1]}, "second_floor": {"outline": [list(q) for q in G2]},
-    "foundation_top": FL1 - 176, "finish_thickness": 12, "storey_height": FL2 - FL1, "eave_height": PLATE - FL2,
+    "foundation_top": FL1 - 161, "finish_thickness": 12, "storey_height": FL2 - FL1, "eave_height": PLATE - FL2,
     "first_floor_system": "joistless", "second_floor_system": "joistless",
-    "sections": {"sill": "TIMBER-120x120", "floor_sheathing": "PLYWOOD-24", "column": "TIMBER-120x120", "through_column": "TIMBER-120x120",
-                 "floor_beam": "TIMBER-120x300", "rim_beam": "TIMBER-120x300", "eave_beam": "TIMBER-120x240", "roof_beam": "TIMBER-120x240"},
-    "through_columns": "corners", "interior_sills": SILLS, "columns": COLUMNS,
+    "sections": {"sill": "TIMBER-105x105", "floor_sheathing": "PLYWOOD-24", "column": "TIMBER-105x105", "through_column": "TIMBER-105x105",
+                 "floor_beam": "TIMBER-105x300", "rim_beam": "TIMBER-105x300", "eave_beam": "TIMBER-105x240", "roof_beam": "TIMBER-105x240"},
+    "through_columns": "corners", "interior_sills": SILLS, "columns": COLUMNS, "interior_studs": inner_studs(ROOMS1) + inner_studs(ROOMS2, 2),
     "roof_sway": {"members": "nuki", "when": "over600"},   # 小屋組の振れ止め（令46条3項）
     # LDK の上の 2 階の東の壁（X9 通り、Y5〜Y9）は、柱を LDK に立てず胴差で受ける
-    # バルコニーの跳ね出し梁のうち、和室の窓の上に来る 1 本は、せいを上げる（たわみ）
-    "member_sections": {"floor/2/beam/2": "TIMBER-120x360"},
     "no_first_storey_columns": [[8, 5], [8, 6], [8, 7], [2, 6], [3, 9], [3, 10]],   # 階段の下り口と上がり框の所も柱を立てず梁で受ける
     "floor_openings": [{"storey": 2, "x": [0, 2], "y": [6, 9]}, {"storey": 2, "x": [5, 8], "y": [4, 8]}],
 }
@@ -193,7 +193,7 @@ def devices():
 NO_LIGHTS = ("床の間", "押入", "食品庫", "納戸", "クローゼット", "吹抜け")
 
 def build(path):
-    more = dict(FRAME, opening_hosts=EXT1 + EXT2, omit_columns_in_openings=True)
+    more = dict(FRAME, opening_hosts=EXT1 + EXT2 + inner_walls("l1", (1, 1, 2, 1, 1, 2, 1, 1, 1, 1, 1, 1)) + inner_walls("l2", (1,) * 9), omit_columns_in_openings=True)
     return [
         # 1. 架構と間取り
         *frame_calls(FRAME, {"system": "timber", "recipe": "post_beam_2storey"}),
@@ -216,10 +216,10 @@ def build(path):
         call("fit_walls_to_roof", {"roof": "$roof1.id", "walls": [N1L, E1, S1L]}),
         call("flash_roof", {"id": "$roof1.id"}),
         # 4. バルコニー（主寝室の南、出 910）
-        call("create_balcony", {"host": S2W, "at": [p(2.5), -455], "width": 2730, "depth": 910, "top": FL2 - 100, "rail": "bars",
+        call("create_balcony", {"host": S2W, "at": [p(2), -455], "width": 1820, "depth": 910, "top": FL2 - 100, "rail": "bars",
                                 "rail_height": 1100, "waterproof": "FRP防水", "drain": "排水口 1 か所・オーバーフロー管（架空）"}, save="balcony"),
         *frame_calls(more, {"replace": "$frame.frame"}),
-        *wc_marks("l1", ROOMS1), *wc_marks("l2", ROOMS2, 1),
+        swing_to("l2", ROOMS2, "納戸 入口", 1.8, 9.5),     # 幅 1 間弱の廊下をふさがないよう、室の側へ開く
         call("pin_to_grid", {}),
         # 5. 敷地
         call("create_polygon", {"points": SITE, "name": "敷地"}, save="site"),
@@ -320,7 +320,8 @@ def build(path):
                         "wd_n_m2": 1350, "wd_source": "壁量計算表の重さ 66.6 kN ÷ 床面積 49.68 m²（" + F + "）"}], "walls": []}}),
         *bearing_calls(),
         call("set_beam_timber", {"roles": {"default": {"row": "machine/sugi/E70"}}}),
-        # 8. 土間・基礎・ポーチ
+        # 8. 1 階の床・土間・基礎・ポーチ（床が先。土間は床を抜いて作る）
+        *first_floor_slab(OUT1, FL1),
         *foundation_calls(),
         call("make_earth_floor", {"room": R1["玄関・ホール"], "outline": [[p(2), p(9)], [p(4), p(9)], [p(4), D], [p(2), D]],
                                   "floor_offset": -180, "thickness": 150}, save="doma"),
@@ -331,7 +332,6 @@ def build(path):
         call("make_porch", {"at": [p(8.5), D], "type": "ground"}, stop=False),
         # 9. 断熱・省エネ：外壁・床は充填、下屋と 2 階は天井。
         call("set_energy_route", {"route": "spec", "region": 6, "source": F}),
-        call("create_slab", {"outline": OUT1, "top": FL1, "thickness": 24}, save="slab"),
         call("make_ceilings", {"rooms": list(R1.values())}, save="ceil1"),
         call("make_ceilings", {"rooms": [f"$l2.rooms.{i}.id" for i in range(len(ROOMS2))]}, save="ceil"),
         call("set_insulation", {"ids": ["$slab.id"], "material": "押出法ポリスチレンフォーム 3種bA", "thickness_mm": 65, "conductivity": 0.028,
@@ -346,6 +346,14 @@ def build(path):
         other_laws(F),
         call("apply_room_devices", {"rooms": [{"room": f"$l{n}.rooms.{i}.id"} for n, rows in ((1, ROOMS1), (2, ROOMS2)) for i, r in enumerate(rows)
                                                if r["name"] not in NO_LIGHTS]}),
+        # 自動は吹抜け・階段の下（天井が無い所）に照明を置かない（答えの notes に出る）ので、LDK の東側の天井と X5 通りの壁に足す。
+        # 2 m² に満たない収納には自動の案が無いので、人感センサー付きの照明を 1 灯ずつ。
+        *[call("place_device_row", {"kind": "downlight", "from": [x, y, z], "to": [x, y, z], "count": 1, "note": "人感センサー付き"})
+          for x, y, z in ((p(7), p(8.5), FL1), (p(1), p(9.5), FL2))],
+        call("place_device_row", {"kind": "downlight", "from": [p(9), p(4.8), FL1], "to": [p(9), p(7.2), FL1], "count": 3}, save="ldk1"),
+        call("place_device_row", {"kind": "wall_light", "from": [p(4) + 100, p(5.2), FL1], "to": [p(4) + 100, p(7.4), FL1], "count": 2, "height": 2000}, save="ldk2"),
+        call("place_device_row", {"kind": "switch", "from": [p(4) + 100, p(5.9), FL1], "to": [p(4) + 100, p(5.9), FL1], "count": 1}, save="ldksw"),
+        call("set_light_switches", {"items": [{"lights": ["$ldk1.ids.0", "$ldk1.ids.1", "$ldk1.ids.2", "$ldk2.ids.0", "$ldk2.ids.1"], "switches": ["$ldksw.ids.0"]}]}),
         call("set_drawing_choices", {"electrical_plans": "on"}),
         # 10. 断面 2 面
         call("set_section", {"origin": [0, p(5.5), 0], "normal": [0, -1, 0], "name": "A-A", "drawing": True}),

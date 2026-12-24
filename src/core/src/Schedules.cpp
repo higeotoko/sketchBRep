@@ -1551,9 +1551,10 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
       details += "\n形を直接変えた壁 " + std::to_string(row.unreadableWalls) + " 枚は壁として読んでいません。";
       attention = true;
     }
+    // Lane houses2: cut as those papers write it (例題K: 71.22 here, 71.21 on them).
     // Lane persona3a (K-02): the floor area the tables and the 求積図 write beside the wall lines' area, and why they differ.
     if (row.legalKnown) {
-      details += "\n法の床面積 " + m2(row.legalFloor) + "（求積図・計画概要の値）";
+      details += "\n法の床面積 " + permitArea(document, row.legalFloor) + "（求積図・計画概要の値）";
       if (row.voidArea > 0.0) details += "、壁芯の範囲のうち床の無い所 " + m2(row.voidArea) + " は入れていない（吹抜けなど）";
       details += "。";
     }
@@ -2526,6 +2527,8 @@ draw::Table materialTableOf(const Document& document) {
   const auto lookup = [&](const std::string& role) -> const Modeler::StructuralMaterial* {
     for (const auto& m : given)
       if (m.role == role) return &m;
+    // Lane houses2: 「それ以外」 is the timber's: a sheet (耐力壁の面材) read 「すぎ・無等級」 from it.
+    if (role == "wall_panel" || role == "floor_sheathing" || role == "roof_sheathing") return nullptr;
     for (const auto& m : given)
       if (m.role == "default") return &m;
     return nullptr;
@@ -8957,7 +8960,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
       return f == 0 ? std::string("±0") : std::string(f > 0 ? "+" : "-") + std::to_string(std::llabs(f));
     };
     for (const RoomRow& r : s.rows)
-      t.rows.push_back({r.name, r.level, r.use, r.floor, r.wall, r.ceiling, r.ceilingHeight > 0 ? number(r.ceilingHeight, 0) : "",
+      t.rows.push_back({r.name, r.level, r.use, namedAsVoid(r.name) ? std::string("―（床なし）") : r.floor, r.wall, r.ceiling, r.ceilingHeight > 0 ? number(r.ceilingHeight, 0) : "",
                         floorText(r.floorOffset)});
     t.notes = {"室ごとに入れた用途・仕上げ・天井高・床高です。天井高は床から mm、床高は階の FL から mm。"};  // lane draftfix2: no blank cell now
     finishScheduleColumns(document, s, t);  // lane sheetnotes: 下地・巾木・廻り縁・内装制限 (SheetNotes.cpp)
