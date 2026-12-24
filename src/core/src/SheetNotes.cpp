@@ -645,6 +645,24 @@ std::vector<std::string> coverNotes(const Document& document) {
 // ---------------------------------------------------------------------------------------------------------------
 // 22: 見付面積算定図.
 
+// Lane perf5: the same conditions and specs as windAreaDrawings below (tests/test_perf5.cpp: no view is made in vain).
+std::vector<draw::ViewSpec> windAreaViews(const Document& document) {
+  const json calc = json::parse(document.settings().wallCalculation, nullptr, false);
+  if (!calc.is_object() || !calc.contains("floors") || !calc.at("floors").is_array() || calc.at("floors").empty()) return {};
+  const std::string made = document.kept<std::string>("wall_quantity_wind", [&] {
+    const auto r = construction::structureAssist(document);
+    return r ? *r : std::string();
+  });
+  const json assist = json::parse(made, nullptr, false);
+  if (!assist.is_object() || !assist.contains("storeys") || assist.at("storeys").empty()) return {};
+  std::vector<draw::ViewSpec> out;
+  for (const auto& [side, title] : {std::pair{1, "見付面積算定図（X 方向：東立面）"}, std::pair{0, "見付面積算定図（Y 方向：南立面）"}}) {
+    out.push_back(draw::elevationView(document, side));
+    out.back().title = title;
+  }
+  return out;
+}
+
 std::vector<WindAreaDrawing> windAreaDrawings(const Document& document, double scale) {
   std::vector<WindAreaDrawing> out;
   const json calc = json::parse(document.settings().wallCalculation, nullptr, false);

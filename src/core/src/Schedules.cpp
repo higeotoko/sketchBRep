@@ -1,4 +1,5 @@
 #include "DrawMemo.h"  // lane perfdrawings2
+#include "DrawHiddenJobs.h"  // lane perf5: the workers
 #include "sbr/doc/PlanDetails.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/PermitApplication.h"  // lane forms1
@@ -64,6 +65,7 @@
 #include "sbr/WallTypes.h"
 
 #include <algorithm>
+#include <limits>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -4219,95 +4221,130 @@ struct HeightMeasurement {
   bool inSiteWithoutLimit;
 };
 
+// Lane perf5 (docs/lanes/perf5.md): one part against the patches as a job of its own (DrawHiddenJobs.h), so that the parts
+// are measured by the drawing set's workers and this thread together. One way for all: whichever process works it out, and
+// with no workers too, the job is the same bytes and so is what comes out.
+struct HeightRegion {
+  gp_Pnt lo, hi;
+  std::optional<gp_Pln> plane;
+  std::string footprint;  // its bytes
+};
+// A patch the part may be under or over: `upper` no less than the part's greatest excess over it.
+struct HeightCandidate {
+  std::size_t patch;
+  double upper;
+};
+constexpr std::uint32_t kHeightAnswer = 0x41544748;  // "HGTA"
+
+// The patches the part may go over the most first: the rest, which cannot reach the greatest excess found, are not cut.
+// What comes out is what every order gives: the greatest excess, and the first patch (in the patches' order) that has it.
+std::vector<HeightCandidate> heightCandidates(const gp_Pnt& lo, const gp_Pnt& hi, const std::vector<HeightRegion>& regions) {
+  std::vector<HeightCandidate> candidates;
+  for (std::size_t i = 0; i < regions.size(); ++i) {
+    const auto& region = regions[i];
+    if (hi.X() < region.lo.X() - tolerance::kLinear || lo.X() > region.hi.X() + tolerance::kLinear ||
+        hi.Y() < region.lo.Y() - tolerance::kLinear || lo.Y() > region.hi.Y() + tolerance::kLinear) continue;
+    double upper = std::numeric_limits<double>::infinity();
+    if (region.plane) {
+      // The highest point of the part over this XY box is a conservative upper bound.
+      const auto normal = region.plane->Axis().Direction();
+      const auto& origin = region.plane->Location();
+      const double dx = normal.X() / normal.Z(), dy = normal.Y() / normal.Z();
+      const double x = dx >= 0 ? std::min(hi.X(), region.hi.X()) : std::max(lo.X(), region.lo.X());
+      const double y = dy >= 0 ? std::min(hi.Y(), region.hi.Y()) : std::max(lo.Y(), region.lo.Y());
+      upper = hi.Z() - origin.Z() + dx * (x - origin.X()) + dy * (y - origin.Y());
+      if (!std::isfinite(upper)) upper = std::numeric_limits<double>::infinity();  // no bound: measured
+    }
+    candidates.push_back({i, upper});
+  }
+  std::stable_sort(candidates.begin(), candidates.end(),
+                   [](const HeightCandidate& a, const HeightCandidate& b) { return a.upper > b.upper; });
+  return candidates;
+}
+
+std::string heightJob(const std::string& part, const std::vector<HeightCandidate>& candidates,
+                      const std::vector<HeightPatch>& patches, const std::vector<HeightRegion>& regions,
+                      const std::string& siteFootprint) {
+  draw::detail::Packer o;
+  o.raw(draw::detail::kHeightJob);
+  o.text(part);
+  o.text(siteFootprint);
+  o.raw(static_cast<std::uint64_t>(candidates.size()));
+  for (const auto& c : candidates) {
+    const auto& region = regions[c.patch];
+    o.raw(static_cast<std::uint64_t>(c.patch)), o.raw(c.upper), o.raw(region.lo.Z());
+    o.raw(static_cast<std::uint8_t>(patches[c.patch].convexFootprint));
+    o.raw(static_cast<std::uint8_t>(region.plane.has_value()));
+    o.raw(region.plane.value_or(gp_Pln()));
+    o.text(region.footprint);
+  }
+  return o.take();
+}
+
+// The answer's fields into the row; the failure's words when the part could not be measured (without the part's name);
+// none: the kernel failed.
+std::optional<std::string> heightAnswerIn(const std::string& answer, HeightMeasurement& row) {
+  draw::detail::Unpacker i(answer);
+  std::uint32_t magic = 0;
+  std::string failure;
+  std::uint8_t has = 0, unknown = 0, inSite = 0;
+  double excess = 0;
+  std::uint64_t patch = 0;
+  if (!i.raw(magic) || magic != kHeightAnswer || !i.text(failure) || !i.raw(has) || !i.raw(excess) || !i.raw(patch) ||
+      !i.raw(unknown) || !i.raw(inSite))
+    return std::nullopt;
+  if (has) row.excess = excess, row.patch = static_cast<std::size_t>(patch);
+  row.unknown = unknown != 0;
+  row.inSiteWithoutLimit = inSite != 0;
+  return failure;
+}
+
 Result<std::vector<HeightMeasurement>> measureHeightParts(
     const Document& document, const std::vector<ObjectId>& ids, const std::vector<HeightPatch>& patches,
     const TopoDS_Face& siteFootprint = {}) {
   using R = Result<std::vector<HeightMeasurement>>;
   if (ids.empty()) return R::failure("モデルで照合する部材を選択します");
 
-  struct Region {
-    gp_Pnt lo, hi;
-    std::optional<gp_Pln> plane;
-  };
-  std::vector<Region> regions;
+  std::vector<HeightRegion> regions;
   for (const auto& patch : patches) {
     const auto box = geom::exactBounds(patch.footprint);
     std::optional<gp_Pln> plane;
     if (!patch.surface.IsNull()) plane = BRepAdaptor_Surface(patch.surface).Plane();
-    regions.push_back({box.CornerMin(), box.CornerMax(), plane});
+    regions.push_back({box.CornerMin(), box.CornerMax(), plane, draw::detail::shapeBytes(patch.footprint)});
   }
   std::vector<HeightMeasurement> rows;
   try {
+    const std::string site = siteFootprint.IsNull() ? std::string() : draw::detail::shapeBytes(siteFootprint);
+    std::vector<std::string> jobs;
+    std::string failure;  // the first part's that cannot be asked about: told after those before it are measured
     for (const auto& id : std::set<ObjectId>(ids.begin(), ids.end())) {
       const auto* object = document.find(id);
-      if (!object || id == document.settings().siteBoundary->outline)
-        return R::failure("敷地境界以外の部材を選択します");
+      if (!object || id == document.settings().siteBoundary->outline) {
+        failure = "敷地境界以外の部材を選択します";
+        break;
+      }
       const auto part = document.worldShape(*object);
-      if (part.IsNull() || !TopExp_Explorer(part, TopAbs_FACE).More())
-        return R::failure("面を持つ部材を選択します（" + object->name + "）");
+      if (part.IsNull() || !TopExp_Explorer(part, TopAbs_FACE).More()) {
+        failure = "面を持つ部材を選択します（" + object->name + "）";
+        break;
+      }
       const auto bounds = geom::exactBounds(part);
-      if (bounds.IsVoid() || bounds.IsOpen()) return R::failure("部材の範囲を測れません（" + object->name + "）");
-      const auto lo = bounds.CornerMin(), hi = bounds.CornerMax();
-      std::optional<double> maximum;
-      bool unknown = false;
-      std::optional<std::size_t> controlling;
-      for (std::size_t i = 0; i < regions.size(); ++i) {
-        const auto& region = regions[i];
-        if (hi.X() < region.lo.X() - tolerance::kLinear || lo.X() > region.hi.X() + tolerance::kLinear ||
-            hi.Y() < region.lo.Y() - tolerance::kLinear || lo.Y() > region.hi.Y() + tolerance::kLinear) continue;
-        if (!region.plane && unknown) continue;
-        if (maximum && region.plane) {
-          // The highest point of the part over this XY box is a conservative upper bound.
-          const auto normal = region.plane->Axis().Direction();
-          const auto& origin = region.plane->Location();
-          const double dx = normal.X() / normal.Z(), dy = normal.Y() / normal.Z();
-          const double x = dx >= 0 ? std::min(hi.X(), region.hi.X()) : std::max(lo.X(), region.lo.X());
-          const double y = dy >= 0 ? std::min(hi.Y(), region.hi.Y()) : std::max(lo.Y(), region.lo.Y());
-          const double upper = hi.Z() - origin.Z() + dx * (x - origin.X()) + dy * (y - origin.Y());
-          if (upper < *maximum - tolerance::kLinear) continue;
-        }
-        const auto& patch = patches[i];
-        const auto& footprint = patch.footprint;
-        const double z = region.lo.Z();
-        const std::array<gp_Pnt, 4> corners{gp_Pnt(lo.X(), lo.Y(), z), gp_Pnt(hi.X(), lo.Y(), z),
-                                            gp_Pnt(hi.X(), hi.Y(), z), gp_Pnt(lo.X(), hi.Y(), z)};
-        const bool whollyInside = patch.convexFootprint && std::all_of(corners.begin(), corners.end(), [&](const auto& p) {
-          const auto state = BRepClass_FaceClassifier(footprint, p, tolerance::kLinear).State();
-          return state == TopAbs_IN || state == TopAbs_ON;
-        });
-        TopoDS_Shape relevant = part;
-        if (!whollyInside) {
-          const auto clipped = clipPartToHeightPatch(part, bounds, footprint, z);
-          if (!clipped) return R::failure(clipped.error() + "（" + object->name + "）");
-          relevant = *clipped;
-          if (geom::exactBounds(relevant).IsVoid()) continue;
-        }
-        if (!region.plane) {
-          unknown = true;
-          continue;
-        }
-        auto normal = region.plane->Axis().Direction();
-        if (normal.Z() < 0) normal.Reverse();
-        gp_Trsf frame;
-        frame.SetTransformation(gp_Ax3(region.plane->Location(), normal));
-        const auto measured = geom::exactBounds(relevant.Moved(TopLoc_Location(frame)));
-        if (measured.IsVoid() || measured.IsOpenZmax() || normal.Z() <= 0)
-          return R::failure("部材の鉛直差を測れません（" + object->name + "）");
-        const double excess = measured.CornerMax().Z() / normal.Z();
-        if (!maximum || excess > *maximum) {
-          maximum = excess;
-          controlling = i;
-        }
+      if (bounds.IsVoid() || bounds.IsOpen()) {
+        failure = "部材の範囲を測れません（" + object->name + "）";
+        break;
       }
-      bool inSiteWithoutLimit = false;
-      if (!maximum && !unknown && !siteFootprint.IsNull()) {
-        const auto clipped = clipPartToHeightPatch(part, bounds, siteFootprint,
-                                                   geom::exactBounds(siteFootprint).CornerMin().Z());
-        if (!clipped) return R::failure(clipped.error() + "（" + object->name + "）");
-        inSiteWithoutLimit = !geom::exactBounds(*clipped).IsVoid();
-      }
-      rows.push_back({id, object->name, maximum, controlling, unknown, inSiteWithoutLimit});
+      jobs.push_back(heightJob(draw::detail::shapeBytes(part), heightCandidates(bounds.CornerMin(), bounds.CornerMax(), regions),
+                               patches, regions, site));
+      rows.push_back({id, object->name, std::nullopt, std::nullopt, false, false});
     }
+    draw::memo::Store* const store = draw::memo::current();
+    const auto answers = draw::detail::workedOutAll(store ? draw::detail::workersOf(*store) : nullptr, std::move(jobs));
+    for (std::size_t k = 0; k < rows.size(); ++k) {
+      const auto failed = heightAnswerIn(answers[k], rows[k]);
+      if (!failed) return R::failure("高さの制限面と部材を照合できません");
+      if (!failed->empty()) return R::failure(*failed + "（" + rows[k].name + "）");
+    }
+    if (!failure.empty()) return R::failure(failure);
   } catch (const Standard_Failure&) {
     return R::failure("高さの制限面と部材を照合できません");
   }
@@ -9335,6 +9372,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   // one the title block was given (a setting of the computer).
   if (const auto designer = designerOnDrawings(document); !designer.empty()) spec.title.author = designer;
   using R = Result<DrawingSet>;
+  probe::Laps laps("drawing set");  // lane perf5 (SBR_PROBE): where the set's time goes
   // Lane perfdrawings2 (one sheet asked for): given only as part of the whole set when sheets are put together (the
   // tables beside the plan, the shared sheets) or a sheet at the set's end is named on the plans (the height evidence).
   const auto giveUp = [&]() -> R {
@@ -9720,6 +9758,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       const std::string kind = scaleKindOf(v);
       return viewAtScale(v, kind.empty() ? spec.scale : sheetScaleFor(chosenScales, kind, name, spec.scale, nullptr));
     };
+    laps("planned as far as the elevations");
     std::vector<draw::ViewSpec> early;
     for (const Planned& p : planned)
       if (p.view) early.push_back(atItsScale(*p.view, p.name)), preparedEarly.insert(p.view->title);
@@ -9728,7 +9767,11 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       site.title = sitePlanTitle(document).title;
       early.push_back(atItsScale(site, site.title));
     }
+    // Lane perf5: and of the 見付面積算定図's two elevations (windAreaDrawings, made with the 壁量計算表 below): their own,
+    // not the elevation sheets' (those have height dimensions, and with them the flat ground's bodies left out).
+    for (draw::ViewSpec& view : windAreaViews(document)) early.push_back(std::move(view));
     draw::prepareHiddenLines(document, early);
+    laps("the plans, sections and elevations");
   }
   if (spec.purpose == kConstructionPurpose && !enough())
     if (draw::Table parts = buildUpTable(document); !parts.rows.empty()) planned.push_back({parts.title, std::nullopt, std::move(parts), {}});
@@ -10093,6 +10136,13 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       const auto& grid = *std::get<GroupNode>(gridObject->recipe.base).grid;
       const gp_Trsf w = document.worldTransform(*gridObject);
       constexpr double kHalf = 150.0;
+      // Lane perf5: the lines' views first, in the sheets' order; made below, their hidden lines worked out at once.
+      struct FrameLine {
+        draw::ViewSpec view;
+        double chosen;
+        bool given;
+      };
+      std::vector<FrameLine> frameLines;
       const auto add = [&](const GridAxis& axis, int family, int outward) {
         // family 0: an X line (along Y), seen from -X (first) or +X (last); family 1: a Y line.
         const gp_Pnt on = (family == 0 ? gp_Pnt(axis.offset, 0, 0) : gp_Pnt(0, axis.offset, 0)).Transformed(w);
@@ -10108,14 +10158,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         bool given = false;
         const double chosen = sheetScaleFor(chosenScales, "frame_elevation", s.title, spec.scale, &given);
         s = markedAtScale(s, chosen);  // lane symscale: chosen or not
-        if (const auto made = draw::makeView(document, s)) {
-          Planned p{s.title, std::nullopt, std::nullopt, {}, *made, chosen};
-          p.scaleKind = "frame_elevation";
-          p.chosenScale = chosen;
-          p.scaleGiven = given;
-          memberMarksAsTable(p.made, p.beside, chosen, spec.paper);  // lane hfinish (docs/438)
-          planned.push_back(std::move(p));
-        }
+        frameLines.push_back({std::move(s), chosen, given});
       };
       if (grid.x.size() >= 2) {
         add(grid.x.front(), 0, -1);
@@ -10182,6 +10225,18 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         if (along(grid.x[i], 0)) add(grid.x[i], 0, -1);
       for (std::size_t i = 1; i + 1 < grid.y.size(); ++i)
         if (along(grid.y[i], 1)) add(grid.y[i], 1, -1);
+      std::vector<draw::ViewSpec> frameViews;
+      for (const FrameLine& line : frameLines) frameViews.push_back(line.view);
+      draw::prepareHiddenLines(document, frameViews);
+      for (const auto& [s, chosen, given] : frameLines)
+        if (const auto made = draw::makeView(document, s)) {
+          Planned p{s.title, std::nullopt, std::nullopt, {}, *made, chosen};
+          p.scaleKind = "frame_elevation";
+          p.chosenScale = chosen;
+          p.scaleGiven = given;
+          memberMarksAsTable(p.made, p.beside, chosen, spec.paper);  // lane hfinish (docs/438)
+          planned.push_back(std::move(p));
+        }
     }
   }
   // docs/292: the interior materials (使用建築材料表) when rooms have finishes.
@@ -10510,12 +10565,14 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     planned = std::move(kept);
   }
   if (only && std::none_of(planned.begin(), planned.end(), [&](const Planned& p) { return p.name == only->name; })) return giveUp();
+  laps("the rest planned (tables, 伏図, 軸組図, details)");
   {  // Lane perfdrawings3: the hidden lines of the drawings laid out below (as viewAt asks for them), on several cores.
     std::vector<draw::ViewSpec> toLay;
     for (const Planned& p : planned)
       if (p.view && !preparedEarly.count(p.view->title)) toLay.push_back(viewAtScale(*p.view, p.scale > 0 ? p.scale : spec.scale));
     draw::prepareHiddenLines(document, toLay);
   }
+  laps("the rest of the views");
   DrawingSet out;
   out.purpose = spec.purpose;  // lane ceiling1
   out.windAreas = windAreas;  // lane draw6
@@ -10843,6 +10900,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   if (only && (only->gaveUp || onlyApartNames.count(only->name) || std::find(names.begin(), names.end(), only->name) == names.end()))
     return giveUp();
   if (sheets.empty()) return R::failure("Nothing to draw: the model is empty");
+  laps("first layout");
   // Lane nobori6 (例題N C7): the sheets of one plan at the smallest scale any of them was put at to fit (1:75 for both,
   // not 1:50 and 1:75), laid out so below.
   {
@@ -11024,6 +11082,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     if (q.made)
       for (std::string& n : q.made->calculationNotes) n = sheetNumbersIn(std::move(n));
   }
+  laps("pairs and numbers");
   std::vector<std::optional<draw::Sheet>> bare(names.size());
   std::vector<std::optional<gp_Dir2d>> northOf(names.size());
   // Lane perfdrawings2: the last steps of every sheet in one place (they were two loops at the end), so a sheet can be
@@ -11339,6 +11398,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   }
   // The last steps of every sheet (the frame's name left off, the words by hand: finishSheet above).
   for (std::size_t i = 0; i < out.sheets.size(); ++i) finishSheet(out.sheets[i], out.names[i]);
+  laps("second layout");
   return out;
 }
 
@@ -12015,3 +12075,80 @@ std::vector<DaylightFactorEstimate> daylightFactorEstimates(const Document& docu
                                                             [&] { return daylightFactorEstimatesMade(document); });
 }
 }  // namespace sbr::doc
+
+// Lane perf5: a part's job worked out (heightJob above), in this process or a worker. Reads nothing but the job.
+namespace sbr::draw::detail {
+std::string heightJobWorkedOut(const std::string& job) {
+  using namespace sbr::doc;
+  Unpacker in(job);
+  std::uint32_t magic = 0;
+  std::string partBytes, siteBytes;
+  std::uint64_t count = 0;
+  if (!in.raw(magic) || magic != kHeightJob || !in.text(partBytes) || !in.text(siteBytes) || !in.raw(count)) return {};
+  std::optional<double> maximum;
+  std::uint64_t controlling = 0;
+  bool unknown = false, inSite = false;
+  const auto answer = [&](const std::string& failure) {
+    Packer o;
+    o.raw(kHeightAnswer);
+    o.text(failure);
+    o.raw(static_cast<std::uint8_t>(maximum.has_value())), o.raw(maximum.value_or(0.0)), o.raw(controlling);
+    o.raw(static_cast<std::uint8_t>(unknown)), o.raw(static_cast<std::uint8_t>(inSite));
+    return o.take();
+  };
+  const TopoDS_Shape part = shapeOf(partBytes);
+  if (part.IsNull()) return {};
+  const auto bounds = geom::exactBounds(part);
+  if (bounds.IsVoid() || bounds.IsOpen()) return answer("部材の範囲を測れません");
+  const auto lo = bounds.CornerMin(), hi = bounds.CornerMax();
+  for (std::uint64_t k = 0; k < count; ++k) {
+    std::uint64_t patch = 0;
+    double upper = 0, z = 0;
+    std::uint8_t convex = 0, limited = 0;
+    gp_Pln plane;
+    std::string footprintBytes;
+    if (!in.raw(patch) || !in.raw(upper) || !in.raw(z) || !in.raw(convex) || !in.raw(limited) || !in.raw(plane) || !in.text(footprintBytes)) return {};
+    if (!limited && unknown) continue;
+    if (maximum && upper < *maximum - tolerance::kLinear) break;  // nor can the ones after it
+    const TopoDS_Shape read = shapeOf(footprintBytes);
+    if (read.IsNull() || read.ShapeType() != TopAbs_FACE) return {};
+    const TopoDS_Face footprint = TopoDS::Face(read);
+    const std::array<gp_Pnt, 4> corners{gp_Pnt(lo.X(), lo.Y(), z), gp_Pnt(hi.X(), lo.Y(), z),
+                                        gp_Pnt(hi.X(), hi.Y(), z), gp_Pnt(lo.X(), hi.Y(), z)};
+    const bool whollyInside = convex && std::all_of(corners.begin(), corners.end(), [&](const auto& p) {
+      const auto state = BRepClass_FaceClassifier(footprint, p, tolerance::kLinear).State();
+      return state == TopAbs_IN || state == TopAbs_ON;
+    });
+    TopoDS_Shape relevant = part;
+    if (!whollyInside) {
+      const auto clipped = clipPartToHeightPatch(part, bounds, footprint, z);
+      if (!clipped) return answer(clipped.error());
+      relevant = *clipped;
+      if (geom::exactBounds(relevant).IsVoid()) continue;
+    }
+    if (!limited) {
+      unknown = true;
+      continue;
+    }
+    auto normal = plane.Axis().Direction();
+    if (normal.Z() < 0) normal.Reverse();
+    gp_Trsf frame;
+    frame.SetTransformation(gp_Ax3(plane.Location(), normal));
+    const auto measured = geom::exactBounds(relevant.Moved(TopLoc_Location(frame)));
+    if (measured.IsVoid() || measured.IsOpenZmax() || normal.Z() <= 0) return answer("部材の鉛直差を測れません");
+    const double excess = measured.CornerMax().Z() / normal.Z();
+    if (!maximum || excess > *maximum || (excess == *maximum && patch < controlling)) {
+      maximum = excess;
+      controlling = patch;
+    }
+  }
+  if (!maximum && !unknown && !siteBytes.empty()) {
+    const TopoDS_Shape site = shapeOf(siteBytes);
+    if (site.IsNull() || site.ShapeType() != TopAbs_FACE) return {};
+    const auto clipped = clipPartToHeightPatch(part, bounds, TopoDS::Face(site), geom::exactBounds(site).CornerMin().Z());
+    if (!clipped) return answer(clipped.error());
+    inSite = !geom::exactBounds(*clipped).IsVoid();
+  }
+  return answer({});
+}
+}  // namespace sbr::draw::detail

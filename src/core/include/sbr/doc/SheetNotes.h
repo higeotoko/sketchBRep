@@ -86,6 +86,9 @@ struct WindAreaDrawing {
 };
 // `scale`: the sheet's (the parts' dimensions and words are sized to it, as a 求積図's).
 std::vector<WindAreaDrawing> windAreaDrawings(const Document& document, double scale = 100.0);
+// Lane perf5: the elevations windAreaDrawings asks makeView for, in its order (empty when it draws none), so the drawing
+// set can have their hidden lines worked out with the others' ahead of it.
+std::vector<draw::ViewSpec> windAreaViews(const Document& document);
 
 // 25: 省エネ基準適否チェックリスト (仕様基準), as 熊本 添付3 lays it out: 断熱材の熱抵抗 by part, 開口部の熱貫流率・日射遮蔽,
 // 設備機器 (暖冷房・換気・給湯・照明), each 適 / 不適 / 該当なし / 要確認, from the insulation and opening tables' own
