@@ -739,10 +739,10 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
     out.air = true;
   }
   for (const Air& a : airs) {
-    const double w = wordsWidth(a.text, kSmall) * sp, h = kSmall * sp;
+    const double w = wordsWidth(a.text, kMark) * sp, h = kMark * sp;
     if (const auto at = board.place(w, h, {std::max(look.u0, a.at.X() - w - 3 * sp), a.at.Y() - 4 * h, std::min(look.u1, a.at.X() + w + 3 * sp), std::min(top, a.at.Y() + 4 * h)},
                                     gp_Pnt2d(a.at.X(), a.at.Y() - 1.8 * sp - h / 2)))
-      board.write(*at, a.text, kSmall);
+      board.write(*at, a.text, kMark);
     else
       out.unplaced.push_back(a.text);
   }
@@ -802,7 +802,7 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
     double lastRow[2] = {-1e300, -1e300};
     bool second = false;
     for (const Named& a : axes) {
-      const double wide = std::max(2 * kBubble, wordsWidth(a.name, kSmall)) + 0.4;
+      const double wide = std::max(2 * kBubble, wordsWidth(a.name, kMark)) + 0.4;
       const int row = a.u - lastRow[0] >= wide * sp ? 0 : a.u - lastRow[1] >= wide * sp ? 1 : 0;
       lastRow[row] = a.u;
       second = second || row == 1;
@@ -816,7 +816,7 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
       circle.start = 0.0;
       circle.sweep = 2 * std::acos(-1.0);
       v.items.push_back(std::move(circle));
-      Item name = words(c, a.name, wordsWidth(a.name, kSmall) < 1.7 * kBubble ? kSmall : 1.5);
+      Item name = words(c, a.name, wordsWidth(a.name, kMark) < 1.7 * kBubble ? kMark : 1.5);
       name.pen = Pen::GridLabel;
       v.items.push_back(std::move(name));
     }
@@ -844,9 +844,9 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
   // Lane refcompare3: how far the earth floor is under the room's, just over it.
   for (const auto& [a, b] : sunk) {
     const std::string text = "土間 FL-" + mm(floor - earth->top());
-    const double w = wordsWidth(text, kSmall) * sp, h = kSmall * sp;
+    const double w = wordsWidth(text, kMark) * sp, h = kMark * sp;
     if (const auto at = board.place(w, h, {std::max(look.u0, a - w), floor, std::min(look.u1, b + w), std::min(top, floor + 8 * h)}, gp_Pnt2d((a + b) / 2, floor + h)))
-      board.write(*at, text, kSmall);
+      board.write(*at, text, kMark);
     else
       out.unplaced.push_back(text);
   }
