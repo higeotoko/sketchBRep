@@ -9302,8 +9302,8 @@ const std::vector<CommandDef>& commands() {
          return json{{"outline", boundary.outline}, {"area_m2", geometry.areaMm2 / 1e6}};
        }},
       {"set_site_road",
-       "Attach road facts to one outer edge of the assigned site boundary. Edge endpoints are model points "
-       "in mm; width_m and frontage_m are confirmed measurements in metres and may be omitted. "
+       "Attach road facts to one outer edge of the assigned site boundary. Edge endpoints 'start' / 'end' are model points "
+       "[x, y] or [x, y, z] in mm (z 0 when left out); width_m and frontage_m are confirmed measurements in metres and may be omitted. "
        "surface_z: the road surface's height at its centre (前面道路の路面の中心の高さ), model Z in mm: written on the site "
        "plan (高低差) and the sections; omitted, the height study's figure is used where it can be, else 未入力 is written. "
        "docs/369: a corner site (角地) has more than one road: 'another': true adds the road on its own edge (a road "
@@ -9313,7 +9313,10 @@ const std::vector<CommandDef>& commands() {
                "kind": {"type": "string"}, "source": {"type": "string"}, "width_m": {"type": "number"},
                "frontage_m": {"type": "number"}, "surface_z": {"type": ["number", "null"]}, "clear": {"type": "boolean"},
                "another": {"type": "boolean"}}}),
-       [](doc::Modeler& m, const json& a) {
+       [](doc::Modeler& m, const json& given) {
+         json a = given;
+         for (const char* key : {"start", "end"})  // lane mcpwalk1: as set_site_boundary's points
+           if (a.contains(key) && a[key].is_array() && a[key].size() == 2) a[key].push_back(0.0);
          if (a.value("clear", false)) {
            if (a.contains("start") || a.contains("end")) must(m.clearSiteRoadAt({point(a, "start"), point(a, "end")}));
            else m.clearSiteRoad();
@@ -11636,6 +11639,9 @@ json argumentsOf(const CommandDef& def) {
   return schema;
 }
 
+// The answer was the short form already (permit_checks {} without 'brief' too): no note that there is one.
+thread_local bool saidShort = false;
+
 // One command with what CommandHelp does around it: 'brief' is the command's own only where it says so.
 json runKnown(const std::string& name, const char* description, const json& schema, json args,
               const std::function<json(const json&)>& body) {
@@ -11652,7 +11658,10 @@ json runKnown(const std::string& name, const char* description, const json& sche
               (key.rfind("inputs.", 0) == 0 ? "find_commands {names: [\"" + name + "\"]} lists the keys of inputs."
                                              : help::argumentLine(name, schema)));
   json result = body(args);
-  if (wantsShort) return help::brief(name, std::move(result));
+  if (wantsShort) {
+    saidShort = true;
+    return help::brief(name, std::move(result));
+  }
   return result;
 }
 
@@ -11750,6 +11759,7 @@ std::string CommandApi::execute(const std::string& requestJson) {
     if (const std::string key = numberOutOfRange(request["args"], "args"); !key.empty())
       return answerText({{"ok", false}, {"error", "'" + key + "': a number out of range (at most 2147483647)"}});
   const bool inGroup = modeler_.history().inGroup();
+  saidShort = false;
   NotesScope beside;  // lane mcpwalk1
   const std::size_t editedWalls = modeler_.editedWallsSerial(), recutRoofs = modeler_.recutRoofsSerial();
   // Lane fuzz1: refused, everything is as it was, also when the command had recorded steps before it failed.
@@ -11781,7 +11791,7 @@ std::string CommandApi::execute(const std::string& requestJson) {
   std::string text = answerText(result);
   // Lane mcpwalk1: beside the answer, not in it.
   constexpr std::size_t kLongAnswer = 24 * 1024;
-  if (text.size() > kLongAnswer && help::hasBrief(command) && !(request.contains("args") && request["args"].is_object() && request["args"].contains("brief")))
+  if (text.size() > kLongAnswer && !saidShort && help::hasBrief(command) && !(request.contains("args") && request["args"].is_object() && request["args"].contains("brief")))
     beside.notes.push_back("this answer is " + std::to_string(text.size() / 1024) + " KB; 'brief': true answers short");
   if (beside.notes.empty()) return text;
   result["notes"] = beside.notes;

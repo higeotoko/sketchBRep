@@ -11497,7 +11497,7 @@ SillUnder sillUnder(const Document& document, const Object& o, const WallBand& b
   }
   if (covered.empty() || have < band.length * 0.9) {
     out.status = "no_sill";
-    out.text = covered.empty() ? "壁の線の下に土台がありません（架構を作ってから、もう一度）"
+    out.text = covered.empty() ? "壁の線の下に土台がありません（2 階の壁には要りません。1 階の壁なら、架構を作ってから、もう一度）"
                                : "壁の下の土台が、壁の長さの一部にしかありません";
     return out;
   }
