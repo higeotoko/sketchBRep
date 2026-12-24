@@ -637,6 +637,9 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       const double s = set.sheets[i].scale > 0 ? set.sheets[i].scale : 1.0;
       std::set<std::string> told;
       const bool list = contains(set.sheets[i].title, "図面リスト（実施図）");
+      // Lane reviewfix1: the application's list names the 構造詳細図 left out of it as not here (a note of several lines, each
+      // its own words on the sheet: told by the sheet, not by how the note begins).
+      const bool submitList = contains(set.sheets[i].title, "図面リスト（提出用）");
       const auto missing = [&](const std::string& name, const Item& at) {
         if (name.empty() || there(name) || (list && contains(leftOut, name)) || !told.insert(name).second) return;
         add(i, "sheet_reference_missing", "「" + name + "」を見るように書いていますが、その名前の紙がこの図面一式にありません。", name,
@@ -649,8 +652,6 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
           column = t;
           continue;
         }
-        // Lane reviewfix1: the 図面リスト's note of the sheets left out of the application names them as not here.
-        if (contains(t.text, "添付しない図面を外しました（")) continue;
         const std::string text = withoutNumber(t.text);
         if (column && std::abs(t.points.front().X() - column->points.front().X()) < 0.01 * s && t.height == column->height &&
             t.points.front().Y() < column->points.front().Y()) {
@@ -676,6 +677,7 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
           const bool points = std::any_of(kPointing.begin(), kPointing.end(), [&](const char* w) { return startsWith(after, w); });
           if (points && aKindOfSheet(name)) missing(name, t);
         }
+        if (submitList) continue;
         const std::string detail = "構造詳細図（", shut = "）";
         for (std::size_t at = text.find(detail); at != std::string::npos; at = text.find(detail, at + detail.size())) {
           const std::size_t end = text.find(shut, at);
