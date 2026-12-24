@@ -67,6 +67,8 @@ add_library(sbr_core STATIC
   src/SectionDetails.cpp
   src/InteriorElevations.cpp
   src/SpecInputs.cpp  # docs/lanes/interior1.md
+  src/Furnishing.cpp  # lane furniture1: the 造作 (docs/lanes/furniture1.md)
+  src/FurnishingSheets.cpp  # lane furniture1: the 造作の図, the 造作表
   src/InteriorDetailSheets.cpp  # lane interior1: the construction set's 展開図 (docs/lanes/interior1.md)
   src/Region.cpp
   src/RegionValues.cpp  # lane region1: the national region values per municipality (候補)

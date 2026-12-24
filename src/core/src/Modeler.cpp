@@ -18381,7 +18381,7 @@ Status mirrorObjectForLane(Object& o, const gp_Trsf& parentWorld, const gp_Trsf&
     return Status::failure(mirrorWhy(o, "is a grid line: grids are set out by their spacings (mirror the grid by its own settings)"));
   if (std::holds_alternative<ImageUnderlay>(o.recipe.base))
     return Status::failure(mirrorWhy(o, "is an image: images are not mirrored"));
-  const bool needsUpright = kind == "wall" || kind == "slab" || kind == "stair" || kind == "fixture" || kind == "device";
+  const bool needsUpright = kind == "wall" || kind == "slab" || kind == "stair" || kind == "fixture" || kind == "device" || kind == "furnishing";
   if (needsUpright && !upright)
     return Status::failure(mirrorWhy(o, "is a " + kind + ": it is mirrored across an upright plane only (a line in plan)"));
 
@@ -18501,6 +18501,14 @@ Status mirrorObjectForLane(Object& o, const gp_Trsf& parentWorld, const gp_Trsf&
     o.faceMaterials.clear();
     o.hiddenEdges.clear();
     placeWith(own);
+    return rebuild(o, context);
+  }
+
+  if (kind == "furnishing") {  // lane furniture1: every kind is the same turned over about its own middle
+    if (!o.recipe.modifiers.empty()) return Status::failure(mirrorWhy(o, "was reshaped by hand: its sizes could no longer be read"));
+    placeWith(mirrorAcross(gp::Origin(), gp::DX()));
+    o.faceMaterials.clear();
+    o.hiddenEdges.clear();
     return rebuild(o, context);
   }
 

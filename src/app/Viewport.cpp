@@ -2388,7 +2388,7 @@ std::optional<doc::ObjectId> Viewport::pickObject(const QPoint& pos) {
       if (!o) continue;
       if (!first) first = id;
       const auto kind = o->attributes.find("kind");
-      if (kind != o->attributes.end() && (kind->second == "fixture" || kind->second == "device")) thing = id;
+      if (kind != o->attributes.end() && (kind->second == "fixture" || kind->second == "device" || kind->second == "furnishing")) thing = id;
       else if (!standing && !underPlanFloor(*o)) standing = id;
     }
     std::optional<doc::ObjectId> chosen = thing;

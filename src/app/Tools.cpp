@@ -1,5 +1,6 @@
 #include "sbr/ConstructionGuide.h"
 #include "Tools.h"
+#include "FurnishingTool.h"  // lane furniture1
 #include "OpeningGrips.h"  // lane gui3
 #include "sbr/WallTypes.h"
 #include <chrono>
@@ -201,15 +202,25 @@ OpeningGrips& SelectTool::openingGrips() {
   return *openingGrips_;
 }
 
+FurnishingGrips& SelectTool::furnishingGrips() {
+  if (!furnishingGrips_) furnishingGrips_ = std::make_shared<FurnishingGrips>(host_, recent_);
+  return *furnishingGrips_;
+}
+
 void SelectTool::deactivate() {
   cancel();
   openingGrips().clear();
+  furnishingGrips().clear();
 }
 
-void SelectTool::applyMeasurement(const QString& text) { openingGrips().applyMeasurement(text); }
+void SelectTool::applyMeasurement(const QString& text) {
+  if (!host_.wholeSelection().empty() && selectedFurnishingOf(host_) && furnishingGrips().applyMeasurement(text)) return;
+  openingGrips().applyMeasurement(text);
+}
 
 void SelectTool::mouseMove(const ToolEvent& e) {
   if (openingGrips().mouseMove(e)) return;  // lane gui3: dragging a door / window (or its end); else its grips
+  if (!boxStart_ && furnishingGrips().mouseMove(e)) return;  // lane furniture1
   if (boxStart_) {
     if (!boxOverElement_ || (e.pos - *boxStart_).manhattanLength() >= 5) {
       host_.viewport().setRubberBand(QRect(*boxStart_, e.pos).normalized());
@@ -330,8 +341,9 @@ void SelectTool::mousePress(const ToolEvent& e) {
   // Lane gui3: the same in 3D (a face of the hole or its outline picks the whole opening), and a press on an opening
   // without Ctrl / Shift also takes it to drag along its wall; on a grip of the selected one, to drag that end.
   openingGrips().cancel();
+  furnishingGrips().cancel();
   if (!(e.modifiers & Qt::AltModifier)) {
-    if (mode == Mode::Replace && openingGrips().pressGrip(e)) return;
+    if (mode == Mode::Replace && (openingGrips().pressGrip(e) || furnishingGrips().pressGrip(e))) return;
     if (const auto under = openingUnderCursor(host_, e)) {
       const std::vector<ElementRef> hole = openingHoleFaces(host_, under->first, under->second);
       if (!hole.empty() && mode == Mode::Replace) {
@@ -408,6 +420,18 @@ void SelectTool::mousePress(const ToolEvent& e) {
     apply({}, {addressed}, mode);
     return;
   }
+  // Lane furniture1: a 造作 is picked whole; pressed without Ctrl / Shift it is taken to drag along the walls.
+  if (!(e.modifiers & Qt::AltModifier) && owner && doc::isFurnishing(*owner)) {
+    sinceDoubleClick_.invalidate();
+    if (mode != Mode::Replace) {
+      apply({}, {picked->objectId}, mode);
+      return;
+    }
+    boxStart_.reset();
+    if (host_.wholeSelection() != std::vector<doc::ObjectId>{picked->objectId} || !host_.elementSelection().empty()) host_.setSelection({picked->objectId});
+    furnishingGrips().armMove(e, picked->objectId);
+    return;
+  }
   // Lane wording2 (U-12, docs/406 その 9「全部おすすめで」): a part of the building (wall, floor, roof, room, stair...) is
   // picked whole by one click, as the person means it; Alt picks its face or edge as before (push / pull a wall's face).
   if (!(e.modifiers & Qt::AltModifier) && owner) {
@@ -433,12 +457,14 @@ void SelectTool::mousePress(const ToolEvent& e) {
 
 void SelectTool::cancel() {
   openingGrips().cancel();
+  furnishingGrips().cancel();
   boxStart_.reset();
   host_.viewport().setRubberBand(std::nullopt);
 }
 
 void SelectTool::mouseRelease(const ToolEvent& e) {
   if (openingGrips().mouseRelease(e)) return;
+  if (furnishingGrips().mouseRelease(e)) return;  // lane furniture1
   if (!boxStart_) return;
   const QPoint start = *boxStart_;
   boxStart_.reset();

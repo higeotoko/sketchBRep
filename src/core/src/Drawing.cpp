@@ -53,6 +53,7 @@
 #include "sbr/doc/RegionalRules.h"  // docs/lanes/gfix.md
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
+#include "sbr/doc/Furnishing.h"  // docs/lanes/furniture1.md
 #include "sbr/doc/AtticStorage.h"     // docs/lanes/rebarloft.md
 #include "sbr/doc/FoundationRebar.h"  // docs/lanes/rebarloft.md
 #include "sbr/doc/FoundationOutdoor.h"  // docs/lanes/porch2.md
@@ -532,6 +533,9 @@ bool selected(const doc::Document& d, const doc::Object& o, const ViewSpec& spec
   // elevation their pipes under GL. The 基礎・土台伏図 and the 杭位置図 mark them (addPileMarks); the foundation's
   // section detail draws a pile's head.
   if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "foundation_pile") return false;
+  // Lane furniture1: the 造作 are of the construction set's 平面詳細図, 展開図 and 造作の図, which draw them themselves
+  // (FurnishingSheets.h): the application's drawings are the same with and without them.
+  if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == doc::kFurnishing) return false;
   // Lane mep1 段 2: a pipe's or a cable's run is drawn by the services plans only (addMepPlanMarks, its system's line).
   if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "pipe_run") return false;
   // docs/lanes/roofparts1.md: the parts on a roof (軒樋…) are of the 屋根伏図, the elevations, the sections and the storeys'
