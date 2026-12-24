@@ -418,6 +418,8 @@ class Modeler {
   Status setSiteDrainage(const std::string& json);
   // docs/lanes/fence.md: the site's fences (SiteFence.h), as JSON; "{}" takes them away. One undo step.
   Status setSiteFences(const std::string& json);
+  // Lane exterior1: the works outside the building (ExteriorWorks.h), as JSON; "{}" takes them away. One undo step.
+  Status setExteriorWorks(const std::string& json);
   // Lane mep1 (docs/lanes/mep1.md): the services' tables and supply as given (Mep.h, normalizePlumbing); one undo step.
   Status setPlumbing(const std::string& json, const std::string& name = "Plumbing");
   // Lane mep1 段 2 (MepRun.cpp): a polyline (world points) carrying attributes (a pipe or a cable's run), made or changed

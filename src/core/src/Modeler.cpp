@@ -1,6 +1,7 @@
 #include "sbr/doc/Modeler.h"
 #include "TrimWall.h"  // lane trimedit
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
+#include "sbr/doc/ExteriorWorks.h"  // lane exterior1
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
 #include "sbr/doc/Lighting.h"  // docs/lanes/light1.md
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
@@ -4866,6 +4867,14 @@ Status Modeler::setSiteFences(const std::string& json) {  // docs/lanes/fence.md
   if (!normalized) return Status::failure(normalized.error());
   if (*normalized == document_.settings().siteFences) return Status::success();
   editSettings(document_, history_, "Site Fences", [&](PersistentSettings& s) { s.siteFences = *normalized; });
+  return Status::success();
+}
+
+Status Modeler::setExteriorWorks(const std::string& json) {  // lane exterior1
+  const auto normalized = normalizeExteriorWorks(json);
+  if (!normalized) return Status::failure(normalized.error());
+  if (*normalized == document_.settings().exteriorWorks) return Status::success();
+  editSettings(document_, history_, "Exterior Works", [&](PersistentSettings& s) { s.exteriorWorks = *normalized; });
   return Status::success();
 }
 

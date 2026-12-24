@@ -258,6 +258,8 @@ add_executable(sbr_core_tests
   test_attachment_exemption.cpp  # 新3号の添付を要しない図書 (docs/lanes/smallfix7.md)
   test_ceiling.cpp  # 実施図の一式・天井伏図 (docs/lanes/ceiling1.md)
   test_workdraw.cpp  # lane workdraw1 (docs/lanes/workdraw1.md)
+  test_exterior.cpp  # lane exterior1
+  test_partialdetails.cpp  # lane exterior1
   test_plandetail.cpp  # 平面詳細図 (docs/lanes/plandetail.md)
   test_submitset.cpp  # 提出用・保存用の図面一式 (docs/lanes/submitset.md)
   test_closing_faces.cpp
@@ -824,6 +826,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_wall_corners_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_wall_corners COMMAND sbr_wall_corners_gui_tests)
   set_tests_properties(gui_wall_corners PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_exterior_gui_tests test_exterior_gui.cpp)  # lane exterior1 (docs/lanes/exterior1.md)
+  set_target_properties(sbr_exterior_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_exterior_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_exterior COMMAND sbr_exterior_gui_tests)
+  set_tests_properties(gui_exterior PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_trimedit_gui_tests test_trimedit_gui.cpp)  # lane trimedit (docs/lanes/trimedit.md)
   set_target_properties(sbr_trimedit_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_trimedit_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

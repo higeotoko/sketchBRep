@@ -121,6 +121,8 @@
 #include <mutex>                      // lane f6 (DrawingSetCache)
 #include "sbr/doc/SheetParts.h"       // lane hfinish
 #include "sbr/doc/CeilingPlan.h"  // lane ceiling1
+#include "sbr/doc/ExteriorWorks.h"  // lane exterior1
+#include "sbr/doc/PartialDetails.h"  // lane exterior1
 #include "sbr/doc/BuildUps.h"
 #include "sbr/doc/RoofPlan.h"
 #include "sbr/doc/SpecSheet.h"
@@ -10439,8 +10441,16 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   if (construction) {
     std::vector<Planned> kept, tablesApart;
     std::vector<draw::ViewSpec> storeyPlans;  // lane workdraw1
+    std::vector<PartialDetail> details = partialDetails(document);  // lane exterior1
+    const std::string eaveDetailName = std::string(kPartialDetailTitle) + "（軒先）";
+    const bool eaveLarge = std::any_of(details.begin(), details.end(), [&](const PartialDetail& d) { return d.name == eaveDetailName; });
     for (Planned& p : planned) {
       p.keepOnly = false;
+      if (eaveLarge && p.name == "構造詳細図（外壁・軒先の断面）") {  // the same eave at 1:10: its table alone stays
+        for (draw::Table& t : p.beside) tablesApart.push_back(Planned{t.title, std::nullopt, std::move(t), {}});
+        notConstruction.push_back({p.name, eaveDetailName + "に 1:10 で描くため"});
+        continue;
+      }
       // Lane workdraw1: the 断面図 as the 断面詳細図 (1:50 or 1:60, the parts by their symbols), the same cut; the plans' marks
       // give its sheet.
       if (p.view && p.view->kind == draw::ViewKind::Section)
@@ -10515,6 +10525,11 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       walls.paper = e.paper;
       kept.push_back(std::move(walls));
     }
+    if (!details.empty()) {  // lane exterior1
+      draw::Table table = partialDetailTable(details);
+      for (PartialDetail& d : details) kept.push_back(Planned{d.name, std::nullopt, std::nullopt, {}, std::move(d.view), d.scale});
+      kept.push_back(Planned{table.title, std::nullopt, std::move(table), {}});
+    }
     for (Planned& t : tablesApart)
       if (std::none_of(kept.begin(), kept.end(), [&](const Planned& q) { return q.name == t.name; })) kept.push_back(std::move(t));
     if (hasRoofs(document)) {  // docs/lanes/roofspec.md
@@ -10523,6 +10538,14 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       roof.chosenScale = sheetScaleFor(chosenScales, roof.scaleKind, roof.name, spec.scale, &roof.scaleGiven);
       roof.scale = roof.chosenScale;
       kept.push_back(std::move(roof));
+    }
+    if (hasExteriorPlan(document)) {  // lane exterior1
+      Planned plan{kExteriorPlanTitle, exteriorPlanSpec(), std::nullopt, {}};
+      if (draw::Table table = exteriorTable(document); !table.rows.empty()) plan.beside.push_back(std::move(table));
+      plan.scaleKind = scaleKindOf(*plan.view);
+      plan.chosenScale = sheetScaleFor(chosenScales, plan.scaleKind, plan.name, spec.scale, &plan.scaleGiven);
+      plan.scale = plan.chosenScale;
+      kept.push_back(std::move(plan));
     }
     {
       std::vector<std::string> names;  // what the 特記仕様書 may point to: the set's sheets and the tables on them

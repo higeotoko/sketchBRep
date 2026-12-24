@@ -8,6 +8,7 @@
 #include "sbr/draw/Drawing.h"
 #include "sbr/doc/CeilingPlan.h"
 #include "sbr/doc/RoofParts.h"
+#include "sbr/doc/ExteriorWorks.h"  // lane exterior1
 #include "sbr/doc/RoofPlan.h"
 #include "sbr/doc/PlanDetails.h"
 
@@ -1857,6 +1858,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   view.markTextHeight = heights.mark;  // lane draftfix2 (A-7)
   view.leaderAngle = doc::leaderAngle(document);
   const bool sitePlan = spec.kind == ViewKind::SitePlan;
+  const bool exterior = sitePlan && doc::exteriorPlan(spec);  // lane exterior1: without the application's lines
   std::vector<std::pair<Item, std::vector<gp_Pnt2d>>> zoneLabels;  // docs/lanes/height2.md: placed at the end, where clear
   if ((spec.kind == ViewKind::Plan || sitePlan) && document.settings().siteNorth) {
     const double angle = std::remainder(document.settings().siteNorth->angle, 360.0) * std::acos(-1.0) / 180.0;
@@ -2056,7 +2058,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     // docs/lanes/height2.md: the zones of 令132条 on a site with two or more roads (the stored height study's): the
     // lines they are cut by and each zone's name; its roads and widths in the notes. Not on the 地盤面算出表 (the same
     // view under its own title, its own lines added after).
-    if (const auto zoning = spec.title != "地盤面算出表" ? doc::savedRoadZoning(document) : std::nullopt) {
+    if (const auto zoning = spec.title != "地盤面算出表" && !exterior ? doc::savedRoadZoning(document) : std::nullopt) {
       for (const auto& l : zoning->lines) view.items.push_back(line(Pen::HeightLimit, proj.uv(l[0]), proj.uv(l[1])));
       for (const auto& a : zoning->areas) {
         Item t;
@@ -2089,7 +2091,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         zoneLabels.push_back({std::move(t), std::move(spots)});
         view.calculationNotes.push_back("道路斜線の" + a.name + "：" + a.uses);
       }
-    } else if (spec.title != "地盤面算出表") {
+    } else if (spec.title != "地盤面算出表" && !exterior) {
       // docs/lanes/heightstale.md: a study kept for other roads (or another site) is not drawn with its old figures.
       const auto status = doc::heightStudyStatus(document);
       if (status.state == doc::HeightStudyState::RoadChanged)
@@ -3252,7 +3254,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     // distance to the projection stays a note then (drawn as before without walls).
     std::vector<std::string> marksNotes;
     bool wallDistances = false;
-    if (spec.title != "地盤面算出表") {
+    if (spec.title != "地盤面算出表" && !exterior) {
       const auto before = view.calculationNotes.size();
       wallDistances = detail::addSitePlanMarks(document, spec, view, all);
       detail::addDistrictSitePlanMarks(document, spec, view);  // lane district2
@@ -3267,7 +3269,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     }
     if (clearance) {
       view.calculationNotes.push_back("道路側境界から建物上面投影線までの最短距離（参考） " + clearance->text);
-      if (!wallDistances && clearance->a.Distance(clearance->b) > tolerance::kLinear) view.dimensions.push_back(*clearance);
+      if (!exterior && !wallDistances && clearance->a.Distance(clearance->b) > tolerance::kLinear) view.dimensions.push_back(*clearance);
     } else if (roadEdge) {
       view.calculationNotes.push_back("道路側境界からの距離は未評価（建物投影を確認します）");
     }
@@ -3570,7 +3572,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       std::snprintf(words, sizeof words, "勾配 %g/10", pitch);
       view.bracingMarks.push_back({tail.Translated(gp_Vec2d(-down.Y(), down.X()) * (2.0 * paper)), words, 2.5, true});
     }
-  if (sitePlan || (spec.kind == ViewKind::Plan && spec.framingPreset.empty() &&
+  if ((sitePlan && !exterior) || (spec.kind == ViewKind::Plan && spec.framingPreset.empty() &&
                    !spec.memberLabels && spec.bracingFloor.empty() && !spec.insulation && spec.within.empty())) {
     const auto fire = doc::fireSpreadStudy(document, true, false);
     if (fire.configured && !fire.issue.empty()) view.calculationNotes.push_back(fire.issue);
@@ -6312,6 +6314,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   if (spec.mep && spec.kind == ViewKind::Plan) doc::addMepPlanMarks(document, spec, view);  // lane mep1
   if (doc::planDetail(spec)) doc::addPlanDetailMarks(document, spec, view);  // lane plandetail
   if (spec.framingPreset == doc::kCeilingPlanPreset) doc::addCeilingPlanMarks(document, spec, view);  // lane ceiling1
+  if (exterior) doc::addExteriorPlanMarks(document, spec, view);  // lane exterior1
   if (electrical) doc::finishElectricalPlan(document, *electrical, view);  // lane light1
   if (spec.window) clipToWindow(view, *spec.window);  // docs/383
   if (view.items.empty() && view.grids.empty()) {

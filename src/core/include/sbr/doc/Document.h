@@ -292,6 +292,9 @@ struct DocumentSettings {
   // Lane ground2 (docs/lanes/ground2.md): the inputs of the ground's, the rebar's and the concrete's allowable stresses (令90・91・93条)
   // and of the contact pressure (GroundStress.h): {"ground": {...}, "rebar": {...}, "concrete": {...}, "loads": {...}}.
   std::string groundStress = "{}";
+  // Lane exterior1 (docs/lanes/exterior1.md): the works outside the building (外構), as given (ExteriorWorks.h):
+  // {"works": [...], "heights": [...], "none": [...], "source": ...}.
+  std::string exteriorWorks = "{}";
 };
 
 // The part of the settings that belongs to the model's state (saved, undone
@@ -336,6 +339,7 @@ struct PersistentSettings {
   std::string seismicInputs = "{}";      // lane seismic1 (last)
   std::string memberCheck = "{}";        // lane member1 (the list in of() is by position)
   std::string groundStress = "{}";       // lane ground2 (last)
+  std::string exteriorWorks = "{}";      // lane exterior1 (last)
 
   static PersistentSettings of(const DocumentSettings& s) {
     return {s.scenes,         s.sections, s.sectionDisplay, s.hiddenTags, s.levels, s.constructionOverrides,
@@ -346,7 +350,8 @@ struct PersistentSettings {
             s.sheetScales, s.districtPlan, s.frameJoints, s.savedSelections, s.plumbing, s.columnJoints,
             s.seismicInputs,
             s.memberCheck,
-            s.sheetScales, s.districtPlan, s.frameJoints, s.savedSelections, s.plumbing, s.columnJoints, s.groundStress};
+            s.sheetScales, s.districtPlan, s.frameJoints, s.savedSelections, s.plumbing, s.columnJoints, s.groundStress,
+            s.exteriorWorks};
   }
   void applyTo(DocumentSettings& s) const {
     s.scenes = scenes;
@@ -386,6 +391,7 @@ struct PersistentSettings {
     s.seismicInputs = seismicInputs;
     s.memberCheck = memberCheck;  // lane member1
     s.groundStress = groundStress;
+    s.exteriorWorks = exteriorWorks;
     s.drawingStyle = drawingStyle;
     s.workGrid = workGrid;
   }
@@ -407,7 +413,8 @@ struct PersistentSettings {
            savedSelections == o.savedSelections && plumbing == o.plumbing && columnJoints == o.columnJoints &&
            seismicInputs == o.seismicInputs &&
            memberCheck == o.memberCheck &&
-           groundStress == o.groundStress;
+           groundStress == o.groundStress &&
+           exteriorWorks == o.exteriorWorks;
   }
   bool operator!=(const PersistentSettings& o) const { return !(*this == o); }
 };

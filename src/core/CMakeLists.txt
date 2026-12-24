@@ -78,6 +78,8 @@ add_library(sbr_core STATIC
   src/RegionalRules.cpp
   src/SiteDrainage.cpp
   src/SiteFence.cpp
+  src/ExteriorWorks.cpp  # lane exterior1: the 外構図
+  src/PartialDetails.cpp  # lane exterior1: the 部分詳細図
   src/VentilationBasis.cpp
   src/VentilationCalc.cpp
   src/EnvelopeInputs.cpp  # docs/lanes/energy1.md
