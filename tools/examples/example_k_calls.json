@@ -4920,7 +4920,7 @@
   "tool": "set_vicinity_map",
   "args": {
    "lat": 35.87,
-   "lon": 139.65,
+   "lon": 139.644,
    "zoom": 16,
    "layer": "pale"
   }

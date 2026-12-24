@@ -238,7 +238,8 @@ def build(path):
                                  "samples": [q + [0] for q in OUT1], "datum_z": 0, "building": "$frame.frame",
                                  "confirm_building_placement": True}),
         call("set_site_drainage", DRAINAGE),
-        call("set_vicinity_map", {"lat": 35.8700, "lon": 139.6500, "zoom": 16, "layer": "pale"}),
+        # 架空の敷地なので、家の建っていない所（公園の中）を指す
+        call("set_vicinity_map", {"lat": 35.8700, "lon": 139.6440, "zoom": 16, "layer": "pale"}),
         call("set_fire_spread_conditions", {"boundaries": [{"start": SITE[0], "end": SITE[1]}, {"start": SITE[1], "end": SITE[2]},
                                                            {"start": SITE[3], "end": SITE[0]}],
                                             "parallel_road_confirmed": True, "source": F}),

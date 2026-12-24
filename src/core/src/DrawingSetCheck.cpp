@@ -1397,8 +1397,9 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       std::snprintf(b, sizeof b, "%.2f", v);
       return std::string(b);
     };
-    // Lane houses2: as written on the sheets (「19.00 と 19.00 が違う」 was told where a sum lay on the half of the last digit).
-    if (!w.usedM2 || m2(*w.usedM2) == m2(w.partsM2)) continue;
+    // Lane houses2: the same where they read the same on the sheets (「19.00 と 19.00 が違う」 was told where a sum lay on the half
+    // of the last digit), or are the same rounded (a sum on that half, given rounded up).
+    if (!w.usedM2 || m2(*w.usedM2) == m2(w.partsM2) || std::llround(*w.usedM2 * 100) == std::llround(w.partsM2 * 100)) continue;
     std::size_t sheet = DrawingSetFinding::kWholeSet;
     for (std::size_t i = 0; i < n && sheet == DrawingSetFinding::kWholeSet; ++i)
       if (base[i] == w.sheet || startsWith(set.names[i], w.sheet)) sheet = i;
