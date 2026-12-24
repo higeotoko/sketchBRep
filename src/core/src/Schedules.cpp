@@ -1,6 +1,7 @@
 #include "DrawMemo.h"  // lane perfdrawings2
 #include "DrawHiddenJobs.h"  // lane perf5: the workers
 #include "sbr/doc/PlanDetails.h"
+#include "KeptArguments.h"  // lane fuzz1
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/PermitApplication.h"  // lane forms1
 #include "sbr/doc/OtherLaws.h"  // lane otherlaw1
@@ -6579,7 +6580,7 @@ std::optional<TopoDS_Shape> sliceOf(const TopoDS_Shape& solid, double z) {
   const Bnd_Box box = geom::exactBounds(solid);
   if (box.IsVoid()) return std::nullopt;
   const gp_Pnt lo(box.CornerMin().X() - 10, box.CornerMin().Y() - 10, z - 0.5), hi(box.CornerMax().X() + 10, box.CornerMax().Y() + 10, z + 0.5);
-  BRepAlgoAPI_Common cut(solid, BRepPrimAPI_MakeBox(lo, hi).Shape());
+  KeptArguments<BRepAlgoAPI_Common> cut(solid, BRepPrimAPI_MakeBox(lo, hi).Shape());
   if (!cut.IsDone() || cut.HasErrors()) return std::nullopt;
   gp_Trsf down;
   down.SetTranslation(gp_Vec(0, 0, -(z - 0.5)));
@@ -6605,7 +6606,7 @@ double overlapWith(const std::vector<std::vector<gp_Pnt>>& parts, const std::opt
   for (const auto& part : parts) {
     const auto s = slice(part);
     if (!s) continue;
-    BRepAlgoAPI_Common common(*s, *storeys);
+    KeptArguments<BRepAlgoAPI_Common> common(*s, *storeys);
     if (!common.IsDone() || common.HasErrors()) continue;
     overlap += geom::volume(common.Shape());
   }
@@ -6855,7 +6856,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
           if (names.empty()) continue;
           const auto region = slice(outline);
           if (!region) continue;
-          BRepAlgoAPI_Common common(*region, *floor);
+          KeptArguments<BRepAlgoAPI_Common> common(*region, *floor);
           if (!common.IsDone() || common.HasErrors() || geom::volume(common.Shape()) > 1e4) continue;  // some floor in it
           assumed.push_back(*region);
           row.roomsWithoutFloorArea += geom::volume(*region);

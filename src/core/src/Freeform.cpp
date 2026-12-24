@@ -1,4 +1,5 @@
 #include "sbr/geom/Freeform.h"
+#include "KeptArguments.h"  // lane fuzz1
 #include "sbr/KernelError.h"
 
 #include <cmath>
@@ -204,7 +205,7 @@ Result<TopoDS_Shape> mitredSweep(const TopoDS_Shape& profile, const TopoDS_Wire&
     if (wire.IsSame(outer)) continue;
     auto hole = mitredOutline(wire, spine);
     if (!hole) return Result<TopoDS_Shape>::failure("The hole of the profile could not be swept: " + hole.error());
-    BRepAlgoAPI_Cut cut(result, hole.value());
+    KeptArguments<BRepAlgoAPI_Cut> cut(result, hole.value());
     if (!cut.IsDone() || cut.HasErrors()) return Result<TopoDS_Shape>::failure("The hole of the profile could not be cut through");
     result = cut.Shape();
   }

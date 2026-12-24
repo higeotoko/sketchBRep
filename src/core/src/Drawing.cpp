@@ -1,5 +1,6 @@
 #include <BRepBuilderAPI_Copy.hxx>
 #include "sbr/ConstructionQuantity.h"
+#include "KeptArguments.h"  // lane fuzz1
 #include "sbr/ConstructionRoofFit.h"
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionWall.h"
@@ -2882,6 +2883,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               BRepAlgoAPI_Cut cut;
               cut.SetArguments(arguments);
               cut.SetTools(tools);
+              cut.SetNonDestructive(Standard_True);  // lane fuzz1
               cut.Build();
               if (cut.IsDone()) world = cut.Shape();
             }
@@ -3053,7 +3055,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             const double x = (c1 * b2 - c2 * b1) / det, y = (a1 * c2 - a2 * c1) / det;
             BRepBuilderAPI_MakeEdge upright(gp_Pnt(x, y, box.CornerMin().Z() - 1), gp_Pnt(x, y, box.CornerMax().Z() + 1));
             if (!upright.IsDone()) continue;
-            BRepAlgoAPI_Common inside(upright.Edge(), worldCopy());
+            KeptArguments<BRepAlgoAPI_Common> inside(upright.Edge(), worldCopy());
             if (!inside.IsDone()) continue;
             for (TopExp_Explorer e(inside.Shape(), TopAbs_EDGE); e.More(); e.Next()) {
               BRepAdaptor_Curve curve(TopoDS::Edge(e.Current()));
@@ -3087,7 +3089,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                 const Bnd_Box box = geom::exactBounds(worldCopy());
                 BRepBuilderAPI_MakeEdge upright(gp_Pnt(x, y, box.CornerMin().Z() - 1), gp_Pnt(x, y, box.CornerMax().Z() + 1));
                 if (upright.IsDone()) {
-                  BRepAlgoAPI_Common inside(upright.Edge(), worldCopy());
+                  KeptArguments<BRepAlgoAPI_Common> inside(upright.Edge(), worldCopy());
                   if (inside.IsDone())
                     for (TopExp_Explorer e(inside.Shape(), TopAbs_EDGE); e.More(); e.Next()) {
                       BRepAdaptor_Curve curve(TopoDS::Edge(e.Current()));
@@ -4290,7 +4292,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             if (d[0].Distance(d[1]) < 1.0) continue;
             BRepBuilderAPI_MakeEdge diagonal(d[0], d[1]);
             if (!diagonal.IsDone()) continue;
-            BRepAlgoAPI_Common inside(diagonal.Edge(), area.region);
+            KeptArguments<BRepAlgoAPI_Common> inside(diagonal.Edge(), area.region);
             if (inside.IsDone()) addLocalEdges(inside.Shape().Moved(TopLoc_Location(proj.toLocal)), Pen::Visible, deflection, crossLines);
           }
         }

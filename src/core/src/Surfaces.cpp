@@ -1,4 +1,5 @@
 #include "sbr/geom/Surfaces.h"
+#include "KeptArguments.h"  // lane fuzz1
 #include "sbr/geom/Progress.h"
 
 #include <algorithm>
@@ -366,7 +367,7 @@ Result<TopoDS_Shape> shellSolid(const TopoDS_Shape& solid, const std::vector<Top
         const TopoDS_Shape made = ms.Shape();
         core = made;
       }
-      BRepAlgoAPI_Cut cut(solid, core, geom::progressRange());
+      KeptArguments<BRepAlgoAPI_Cut> cut(solid, core, geom::progressRange());
       if (geom::cancelled()) return R::failure(geom::kCancelledMessage);
       if (!cut.IsDone()) return R::failure("Shell failed: the hollow could not be cut");
       const TopoDS_Shape out = cut.Shape();

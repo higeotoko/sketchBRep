@@ -746,6 +746,7 @@ FoundationContact foundationContactOf(const Document& document) {
       BRepAlgoAPI_Fuse fuse;
       fuse.SetArguments(arguments);
       fuse.SetTools(faces);
+      fuse.SetNonDestructive(Standard_True);  // lane fuzz1
       fuse.Build();
       if (fuse.IsDone() && !fuse.HasErrors()) c.areaM2 = areaOf(fuse.Shape()) / 1e6;
     }

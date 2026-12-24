@@ -25,6 +25,7 @@
 #include <nlohmann/json.hpp>
 
 #include "DrawingInternal.h"
+#include "KeptArguments.h"  // lane fuzz1
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Schedules.h"
 
@@ -249,9 +250,7 @@ std::vector<std::pair<gp_Pnt, gp_Pnt>> partOverCutLines(const TopoDS_Shape& shap
     if (z1 <= cutZ + 1.0) return out;
     const TopoDS_Shape above =
         BRepPrimAPI_MakeBox(gp_Pnt(x0 - 10, y0 - 10, cutZ), gp_Pnt(x1 + 10, y1 + 10, z1 + 10)).Shape();
-    BRepAlgoAPI_Common common(shape, above);
-    common.SetNonDestructive(Standard_True);
-    common.Build();
+    KeptArguments<BRepAlgoAPI_Common> common(shape, above);
     if (!common.IsDone()) return out;
     for (TopExp_Explorer e(common.Shape(), TopAbs_EDGE); e.More(); e.Next()) {
       BRepAdaptor_Curve c(TopoDS::Edge(e.Current()));

@@ -1,5 +1,6 @@
 // Lane nobori4: see sbr/doc/SlopedCeiling.h.
 #include "sbr/doc/SlopedCeiling.h"
+#include "KeptArguments.h"  // lane fuzz1
 
 #include <algorithm>
 #include <cmath>
@@ -49,13 +50,13 @@ TopoDS_Shape planFace(const std::vector<std::pair<double, double>>& loop) {
 }
 TopoDS_Shape common(const TopoDS_Shape& a, const TopoDS_Shape& b) {
   if (a.IsNull() || b.IsNull()) return {};
-  BRepAlgoAPI_Common op(a, b);
+  KeptArguments<BRepAlgoAPI_Common> op(a, b);
   return op.IsDone() ? op.Shape() : TopoDS_Shape();
 }
 TopoDS_Shape cut(const TopoDS_Shape& a, const TopoDS_Shape& b) {
   if (a.IsNull()) return {};
   if (b.IsNull()) return a;
-  BRepAlgoAPI_Cut op(a, b);
+  KeptArguments<BRepAlgoAPI_Cut> op(a, b);
   return op.IsDone() ? op.Shape() : TopoDS_Shape();
 }
 double area(const TopoDS_Shape& s) {

@@ -47,7 +47,19 @@ std::string shapeToBRepString(const TopoDS_Shape& shape) {
   stream.imbue(std::locale::classic());
   // Geometry only: triangulations belong to the display layer.
   BRepTools::Write(shape, stream, Standard_False, Standard_False, TopTools_FormatVersion_CURRENT);
-  return stream.str();
+  // Lane fuzz1: the first flag of the shape itself ("free") only tells whether the kernel ever put the shape in another one
+  // (a check beside it does): the same shape is the same text whatever was done near it. Its record is the last one.
+  std::string text = stream.str();
+  for (std::size_t end = text.size(); end > 9;) {
+    const std::size_t start = text.rfind('\n', end - 1);
+    if (start == std::string::npos) break;
+    if (end - start == 8 && text.find_first_not_of("01", start + 1) >= end) {
+      text[start + 1] = '1';
+      break;
+    }
+    end = start;
+  }
+  return text;
 }
 
 // A face of a broken text can name a surface that is not in it; the checks of the kernel then end the program.

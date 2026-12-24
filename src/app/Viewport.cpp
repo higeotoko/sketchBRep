@@ -3433,6 +3433,7 @@ void Viewport::syncWallOutlines() {
         ++wallSections_;
         BRepAlgoAPI_Section section(world, cut, Standard_False);
         section.Approximation(Standard_False);
+        section.SetNonDestructive(Standard_True);  // lane fuzz1: the model's own shape stays as it is
         section.Build();
         if (section.IsDone()) {
           Handle(TopTools_HSequenceOfShape) loose = new TopTools_HSequenceOfShape();
