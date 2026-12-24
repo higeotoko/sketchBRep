@@ -245,6 +245,14 @@ draw::Table memberMarkTable(draw::View& view) {
 }
 
 namespace {
+// Lane houses3 (家 D-3): whether a stair goes up through the second floor: it reaches that floor from below it. The steps up to
+// an entrance outside (-1,100 to +360) were drawn as a hole of the second floor, out in the garden.
+bool throughSecondFloor(const Document& document, const Bnd_Box& box) {
+  std::optional<double> floor;
+  for (const FloorLevel& l : document.settings().levels)
+    if (floorLevelStorey(l.name) == 2 && (!floor || l.elevation < *floor)) floor = l.elevation;
+  return !floor || (box.CornerMin().Z() < *floor - 600.0 && box.CornerMax().Z() > *floor - 600.0);
+}
 // Lane drawmarks (§12): the openings a framing plan's parts are not cut through (see framingParts).
 std::vector<std::array<double, 4>> planOpenings(const Document& document, const std::string& preset) {
   std::vector<std::array<double, 4>> out;
@@ -254,7 +262,7 @@ std::vector<std::array<double, 4>> planOpenings(const Document& document, const 
     const auto kind = o.attributes.find("kind");
     if (storey == 2 && kind != o.attributes.end() && kind->second == "stair" && !o.shape.IsNull()) {
       const Bnd_Box b = document.worldBounds(o);
-      if (b.IsVoid()) continue;
+      if (b.IsVoid() || !throughSecondFloor(document, b)) continue;
       double x0, y0, z0, x1, y1, z1;
       b.Get(x0, y0, z0, x1, y1, z1);
       out.push_back({x0, y0, x1, y1});
@@ -296,7 +304,7 @@ std::vector<FloorHole> floorHoles(const Document& document, const std::string& p
     const auto kind = o.attributes.find("kind");
     if (storey != 2 || kind == o.attributes.end() || kind->second != "stair" || o.shape.IsNull()) continue;
     const Bnd_Box b = document.worldBounds(o);
-    if (b.IsVoid()) continue;
+    if (b.IsVoid() || !throughSecondFloor(document, b)) continue;
     double x0, y0, z0, x1, y1, z1;
     b.Get(x0, y0, z0, x1, y1, z1);
     stairs.push_back({x0, y0, x1, y1});

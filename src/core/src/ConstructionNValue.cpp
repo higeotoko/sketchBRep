@@ -556,7 +556,7 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
       for (std::size_t index = 0; index < unique.size(); ++index) {
         const gp_Pnt2d& p = unique[index].first;
         const std::string& key = unique[index].second;
-        json row{{"floor", floorName[f]}, {"floor_id", floorId[f]}, {"number", index + 1}, {"at", {p.X(), p.Y()}},
+        json row{{"floor", floorName[f]}, {"floor_id", floorId[f]}, {"storey", f}, {"number", index + 1}, {"at", {p.X(), p.Y()}},
                  {"column", key}, {"directions", json::object()}, {"reasons", json::array()}};
         {
           // docs/360: the joints' hardware of this column, by the frame keys; a through column has its foot on the

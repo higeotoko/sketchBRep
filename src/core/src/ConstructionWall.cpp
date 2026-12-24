@@ -1335,6 +1335,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
               (w.semi ? semi : bearing) += w.result.at("effective_m").get<double>();
             }
           }
+        if (!number(f, "area_m2") && modelAreaOf[i] > 0) row["area_used_m2"] = modelAreaOf[i];  // lane houses3: the model's, for the table
         row["bearing_m"] = bearing;  // docs/339
         row["semi_m"] = semi;
         row["known_existing_m"] = existing;

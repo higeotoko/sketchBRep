@@ -7,6 +7,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/ShadowRegulation.h"
+#include "sbr/doc/Zoning.h"  // lane houses3
 
 namespace sbr::doc {
 
@@ -73,6 +74,25 @@ void addSiteRatioRows(const Document& document, bool buildingKnown, double build
     const ShadowConditions shadow = shadowConditions(document);
     if (shadow.farPercent > 0) far = std::to_string(shadow.farPercent);
   }
+  // Lane houses3 (家 B-3・C-4): against the limits the 計画概要 is: the smaller of the designated 容積率 and 法第52条第2項's (the
+  // road's width), the 建蔽率 after its relief when the 申請書 has it.
+  std::string limitNote;
+  if (const RoadFloorAreaRatio road = roadFloorAreaRatio(document); road.applies && !far.empty()) {
+    double l = 0;
+    try {
+      l = std::stod(far);
+    } catch (...) {
+    }
+    if (l > 0 && road.percent < l - 1e-9) {
+      far = ratioLimitText(road.percent);
+      limitNote += "容積率の限度は、前面道路の幅員による値（法第52条第2項。指定 " + ratioLimitText(l) + " % より小さい）。";
+    }
+  }
+  std::string coverage = value("designated_coverage");
+  if (const CoverageLimit covered = coverageLimit(document); covered.relieved) {
+    coverage = ratioLimitText(covered.percent);
+    limitNote += "建蔽率の限度は、申請書に入れた緩和などの後の値。";
+  }
   const auto ratioCell = [&](bool known, double mm2, const std::string& limit) {
     if (!known) return std::string("未評価");
     // As the 申請書 writes them: the areas as written (permitArea's rule), divided.
@@ -96,15 +116,15 @@ void addSiteRatioRows(const Document& document, bool buildingKnown, double build
   };
   row("敷地面積", permitArea(document, siteMm2, false));
   // Short labels (the table sits beside a plan when the set asks for it: docs/131), the formulas in the note.
-  row("建蔽率", ratioCell(buildingKnown, buildingMm2, value("designated_coverage")));
+  row("建蔽率", ratioCell(buildingKnown, buildingMm2, coverage));
   row("容積率", ratioCell(ratioKnown, ratioMm2, far));
   if (geometry->setbackMm2 > 0)  // lane draw5
     table.notes.push_back("敷地面積は、登録した敷地境界の輪郭 " + permitArea(document, geometry->outlineAreaMm2, false) +
                           " から法42条2項道路の後退部分 " + permitArea(document, geometry->setbackMm2, false) +
                           " を除いた値（令第2条第1項第1号ただし書、敷地面積求積図）。");
-  table.notes.push_back("敷地面積は登録した敷地境界の輪郭（敷地面積求積図）。建蔽率＝建築面積÷敷地面積、容積率＝容積率の算定の延べ面積÷"
+  table.notes.push_back(std::string("敷地面積は登録した敷地境界の輪郭（敷地面積求積図）。建蔽率＝建築面積÷敷地面積、容積率＝容積率の算定の延べ面積÷"
                         "敷地面積（申請の紙の面積どうしで割り、小数第3位を切り上げた値。緩和は見ていない）。"
-                        "指定の値は計画概要に入れた物（指定建蔽率・指定容積率。未入力の時は「指定 未入力」）。");
+                        "指定の値は計画概要に入れた物（指定建蔽率・指定容積率。未入力の時は「指定 未入力」）。") + limitNote);
 }
 
 }  // namespace sbr::doc

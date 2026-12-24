@@ -10,12 +10,19 @@
 #include <string>
 #include <vector>
 
+#include "../src/core/src/DrawingInternal.h"
+#include "../src/core/src/SiteOutward.h"
 #include "sbr/api/CommandApi.h"
+#include "sbr/doc/DrawingSetCheck.h"
 #include "sbr/doc/FireEnvelope.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/Porch.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/ShadowRegulation.h"
 #include "sbr/doc/SheetNotes.h"
+#include "sbr/doc/SheetParts.h"
+#include "sbr/doc/WorkSetWords.h"
+#include "sbr/doc/Zoning.h"
 #include "sbr/draw/Drawing.h"
 
 using namespace sbr;
@@ -24,6 +31,7 @@ using nlohmann::json;
 
 namespace {
 constexpr double M = 910;
+bool has(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
 
 struct Houses3 : testing::Test {
   Modeler m;
@@ -61,6 +69,21 @@ struct Houses3 : testing::Test {
     roofId = ok("create_roof", {{"outline", {{0, 0}, {6000, 0}, {6000, 6000}, {0, 6000}}}, {"kind", "shed"}, {"height", height}, {"pitch", 2},
                                 {"eave", 600}, {"gable_eave", 450}, {"fall", {0, 1}}})["id"];
     ok("fit_walls_to_roof", {{"roof", roofId}});
+  }
+  // GL 0, 1FL 600; the outer walls of 6 x 4 bays, a door 800 x 2000 in the middle of the south wall; the ground at the
+  // walls measured 0 on the north and `south` on the south.
+  std::string southWall;
+  void slopedHouse(double south) {
+    ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", 600}}, {{"name", "2FL"}, {"elevation", 3500}}}}});
+    const json w = ok("create_wall", {{"points", json::array({{0, 0}, {0, 4 * M}, {6 * M, 4 * M}, {6 * M, 0}, {0, 0}})},
+                                      {"type", "exterior_siding"}, {"height", 2700}, {"base", 600}});
+    southWall = w.at("ids")[3];
+    ok("place_openings", {{"host", southWall}, {"face_normal", {0, -1, 0}}, {"at", {3 * M, 0, 1600}}, {"width", 800}, {"height", 2000}, {"sill", 0}});
+    const std::string lot = ok("create_polygon", {{"points", {{-3000, -4000, 0}, {9000, -4000, 0}, {9000, 7000, 0}, {-3000, 7000, 0}}}})["id"];
+    ok("set_site_boundary", {{"outline", lot}, {"source", "架空の測量図"}});
+    const std::string foot = ok("create_polygon", {{"points", {{0, 0, 0}, {6 * M, 0, 0}, {6 * M, 4 * M, 0}, {0, 4 * M, 0}}}})["id"];
+    ok("set_site_ground", {{"outline", foot}, {"datum", "架空の KBM"}, {"source", "架空の測量図"}, {"datum_z", 0},
+                           {"samples", {{0, 0, south}, {6 * M, 0, south}, {6 * M, 4 * M, 0}, {0, 4 * M, 0}}}});
   }
   void skewSite() {
     const std::string site = ok("create_polygon", {{"points", {{-3000, -3500, 0}, {11000, -2500, 0}, {11000, 12000, 0}, {-3000, 12000, 0}}}})["id"];
@@ -193,4 +216,197 @@ TEST_F(Houses3, TheHighSideOfAShedIsToldBesideTheEave) {
   ASSERT_TRUE(roof.value("ok", false)) << roof.dump();
   ASSERT_TRUE(call("fit_walls_to_roof", {{"roof", roof["result"]["id"]}}).value("ok", false));
   EXPECT_FALSE(highWallTopZ(flat.document(), 3000));
+}
+
+// 家 B-2: out of a 旗竿地 at a side whose other side holds the middle of the corners: by the way round, not by that middle.
+TEST(Houses3Site, OutOfAFlagLotIsByItsOutline) {
+  // a 2 m pole up to a lot 12 x 10: the middle of the corners is east of the pole's east side
+  const std::vector<gp_Pnt> lot = {{0, 0, 0}, {2000, 0, 0}, {2000, 15000, 0}, {12000, 15000, 0}, {12000, 25000, 0}, {0, 25000, 0}};
+  for (const bool turned : {false, true}) {
+    std::vector<gp_Pnt> v = lot;
+    if (turned) std::reverse(v.begin(), v.end());
+    EXPECT_NEAR(detail::siteOutward(v, lot[1], lot[2]).X(), 1, 1e-9);
+    EXPECT_NEAR(detail::siteOutward(v, lot[2], lot[1]).X(), 1, 1e-9);
+    EXPECT_NEAR(detail::siteOutward(v, lot[2], lot[3]).Y(), -1, 1e-9);
+    EXPECT_NEAR(detail::siteOutward(v, lot[5], lot[0]).X(), -1, 1e-9);
+    EXPECT_NEAR(detail::siteOutward(v, lot[4], lot[5]).Y(), 1, 1e-9);
+  }
+}
+
+// 家 B-3・C-4: the 建蔽率 over its limit is told, on the area table too; after the relief given it is compared with that.
+TEST_F(Houses3, TheCoverageIsComparedWithItsLimitAfterRelief) {
+  shedHouse();
+  skewSite();
+  EXPECT_EQ(coverageExceeded(m.document()), "");  // no limit given
+  ok("set_project_outline", {{"items", {{"designated_coverage", "10"}, {"designated_far", "80"}}}});
+  EXPECT_TRUE(has(coverageExceeded(m.document()), "指定建蔽率 10 % を超えています"));
+  const auto stage = [&] {
+    for (const PermitCheck& c : permitElevationChecks(m.document()))
+      if (c.item == "建蔽率（法第53条）") return c.state;
+    return std::string();
+  };
+  EXPECT_EQ(stage(), "限度を超える");
+  ok("set_project_outline", {{"items", {{"form_coverage_special", "60"}}}});
+  EXPECT_EQ(coverageExceeded(m.document()), "");
+  EXPECT_EQ(stage(), "");
+  EXPECT_TRUE(coverageLimit(m.document()).relieved);
+  EXPECT_NEAR(coverageLimit(m.document()).percent, 60, 1e-9);
+}
+
+// 家 B-5・B-14: on 「着工前に確かめる事」: what does not fit as drawn is a row (it was dropped with SiteFit's short words), the
+// short words and a bare 「未入力」 are none.
+TEST(Houses3Words, WhatDoesNotFitIsARowBeforeWork) {
+  draw::Sheet sheet;
+  sheet.scale = 1;
+  double y = 200;
+  for (const char* text : {"注1　要確認（このままでは納まりません）：床の厚さ。", "注2　要確認（このままでは納まりません）：梁の端が受けに載っていません。", "注3　未入力。"}) {
+    draw::Item i;
+    i.kind = draw::Item::Kind::Text;
+    i.text = text, i.height = 2.5, i.points = {gp_Pnt2d(10, y -= 10)};
+    sheet.items.push_back(i);
+  }
+  WorkPaper paper;
+  paper.number = "S-05", paper.name = "2階床伏図", paper.sheet = &sheet;
+  const draw::Table t = beforeWorkTable({paper}, {});
+  ASSERT_EQ(t.rows.size(), 1u) << testing::PrintToString(t.rows);
+  EXPECT_EQ(t.rows[0][0], "要確認");
+  EXPECT_TRUE(has(t.rows[0][1], "梁の端が受けに載っていません")) << t.rows[0][1];
+}
+
+// 家 B-6: a type of one layer is a build-up (it was 「構成 未入力」), with no line between layers.
+TEST_F(Houses3, OneLayerIsABuildUp) {
+  ok("define_type", {{"name", "合板だけ"}, {"part", "floor"}, {"layers", {{{"name", "構造用合板"}, {"thickness", 24}}}}});
+  const std::string slab = ok("create_slab", {{"outline", {{0, 0}, {3000, 0}, {3000, 3000}, {0, 3000}}}, {"top", 0}, {"thickness", 24}})["id"];
+  ok("set_type_name", {{"ids", {slab}}, {"name", "合板だけ"}});
+  const Object& o = *m.document().find(slab);
+  const auto usage = Modeler::layerUsage(m.document(), o);
+  ASSERT_TRUE(usage);
+  ASSERT_EQ(usage->layers.size(), 1u);
+  EXPECT_EQ(usage->layers[0].name, "構造用合板");
+  EXPECT_TRUE(Modeler::typeLayerDepths(m.document(), o).empty());
+}
+
+// 家 D-7・D-4・B-7: a porch at a door over lower ground is made from that ground; its 「GL+」 is the drawings' GL; past the
+// boundary it is told.
+TEST_F(Houses3, APorchStandsOnTheGroundAtItsDoor) {
+  slopedHouse(-900);
+  ok("make_porch", {{"host", southWall}, {"opening", 1}, {"depth", 1200}});
+  const auto porches = porchesIn(m.document());
+  ASSERT_EQ(porches.size(), 1u);
+  EXPECT_NEAR(porches[0].groundZ, -900, 1);
+  EXPECT_NEAR(porches[0].topZ, 420, 1);  // the door's foot 600 - 180
+  std::string words;
+  for (const PermitCheck& c : porchSiteChecks(m.document())) words += c.details;
+  EXPECT_TRUE(has(words, "GL+420")) << words;
+  EXPECT_FALSE(has(words, "GL+1320")) << words;
+  EXPECT_TRUE(has(words, "足元の地盤 GL")) << words;
+  EXPECT_TRUE(siteOverhangs(m.document()).empty());
+  Modeler other;  // the same porch on a lot whose south side is 800 from the wall's line
+  api::CommandApi second{other};
+  const auto call = [&](const char* c, json a) { return json::parse(second.execute(json{{"command", c}, {"args", a}}.dump())); };
+  const json w = call("create_wall", {{"points", json::array({{0, 0}, {0, 4 * M}, {6 * M, 4 * M}, {6 * M, 0}, {0, 0}})}, {"type", "exterior_siding"}, {"height", 2700}, {"base", 600}});
+  const std::string south = w.at("result").at("ids")[3];
+  call("place_openings", {{"host", south}, {"face_normal", {0, -1, 0}}, {"at", {3 * M, 0, 1600}}, {"width", 800}, {"height", 2000}, {"sill", 0}});
+  const json made = call("make_porch", {{"host", south}, {"opening", 1}, {"depth", 1200}});
+  ASSERT_TRUE(made.value("ok", false)) << made.dump();
+  const json side = call("create_polygon", {{"points", {{-3000, -800, 0}, {9000, -800, 0}, {9000, 7000, 0}, {-3000, 7000, 0}}}});
+  ASSERT_TRUE(call("set_site_boundary", {{"outline", side["result"]["id"]}, {"source", "架空の測量図"}}).value("ok", false));
+  const auto over = siteOverhangs(other.document());
+  ASSERT_EQ(over.size(), 1u);
+  EXPECT_EQ(over[0].kind, "porch");
+  EXPECT_TRUE(has(siteOverhangText(over[0]), "ポーチ・外の段"));
+}
+
+// 家 D-3・D-5: the steps up to the entrance outside are told on the first storey's plan, and are no hole of the second floor.
+TEST_F(Houses3, AnOutsideStairIsNoHoleOfTheSecondFloor) {
+  slopedHouse(-900);
+  ok("create_stair", {{"path", {{2000, -3500}, {2000, -1500}}}, {"base", -900}, {"rise", 1300}, {"width", 1000}});
+  EXPECT_TRUE(floorHoles(m.document(), "second_floor").empty());
+  const auto toldOn = [&](double floorZ) {
+    for (const std::string& n : planSheetNotes(m.document(), floorZ))
+      if (has(n, "外の階段")) return true;
+    return false;
+  };
+  EXPECT_TRUE(toldOn(600));
+  EXPECT_FALSE(toldOn(3500));
+  ok("create_stair", {{"path", {{1000, 500}, {1000, 3200}}}, {"base", 600}, {"rise", 2900}, {"width", 800}});
+  EXPECT_EQ(floorHoles(m.document(), "second_floor").size(), 1u);
+}
+
+// 家 D-2: a section without the heights (a 矩計図, a detail) has the measured ground, not the site's flat outline.
+TEST_F(Houses3, ADetailSectionHasTheMeasuredGround) {
+  slopedHouse(-900);
+  draw::ViewSpec spec = draw::sectionView(gp_Pnt(2000, 2000, 0), gp_Dir(1, 0, 0));
+  spec.paperScale = 30;
+  const auto view = draw::makeView(m.document(), spec);
+  ASSERT_TRUE(view) << view.error();
+  double low = 1e300, high = -1e300;
+  for (const auto& i : view->items)
+    if (i.pen == draw::Pen::Ground)
+      for (const auto& p : i.points) low = std::min(low, p.Y()), high = std::max(high, p.Y());
+  ASSERT_LT(low, high);
+  EXPECT_NEAR(high - low, 900, 1);
+  EXPECT_TRUE(std::any_of(view->bracingMarks.begin(), view->bracingMarks.end(), [](const auto& b) { return b.text == "地盤 -900"; }));
+}
+
+// 家 C-2: the roof's 火打 at the corners of a plan one bay deep do not cross each other.
+TEST_F(Houses3, TheCornerBracesOfANarrowRoofDoNotCross) {
+  frame({{"x_bays", 6}, {"y_bays", 1}, {"storeys", 1}, {"roof", "gable"}, {"ridge_axis", "x"}});
+  std::vector<Part> braces;
+  for (const auto& p : parts("horizontal_brace"))
+    if (p.key.find("floor/") == std::string::npos) braces.push_back(p);
+  ASSERT_EQ(braces.size(), 4u);
+  for (std::size_t i = 0; i < braces.size(); ++i)
+    for (std::size_t j = i + 1; j < braces.size(); ++j) {
+      const auto &a = braces[i].b, &b = braces[j].b;
+      EXPECT_FALSE(a[0] < b[3] - 1 && b[0] < a[3] - 1 && a[1] < b[4] - 1 && b[1] < a[4] - 1) << braces[i].key << " " << braces[j].key;
+    }
+}
+
+// 家 C-5: a 下屋 round a corner has an arrow and a pitch for each of its slopes on the upper storey's plan.
+TEST_F(Houses3, AHippedLeanToHasAnArrowPerSlope) {
+  ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", -450}}, {{"name", "1FL"}, {"elevation", 0}}, {{"name", "2FL"}, {"elevation", 2900}}}}});
+  ok("create_wall", {{"points", {{0, 0}, {10920, 0}, {10920, 5460}, {0, 5460}, {0, 0}}}, {"thickness", 120}, {"base", 0}, {"height", 2900}});
+  ok("create_wall", {{"points", {{0, 0}, {5460, 0}, {5460, 5460}, {0, 5460}, {0, 0}}}, {"thickness", 120}, {"base", 2900}, {"height", 2700}});
+  ok("create_slab", {{"outline", {{0, 0}, {5460, 0}, {5460, 5460}, {0, 5460}}}, {"top", 2900}, {"thickness", 24}});
+  ok("create_roof", {{"outline", {{5460, 0}, {10920, 0}, {10920, 5460}, {5460, 5460}}}, {"kind", "hip"}, {"height", 2900}, {"pitch", 3}, {"eave", 450}});
+  draw::ViewSpec spec = draw::planView(4400);
+  spec.depth = 1500;
+  spec.paperScale = 100;
+  const auto view = draw::makeView(m.document(), spec);
+  ASSERT_TRUE(view) << view.error();
+  EXPECT_EQ(std::count_if(view->bracingMarks.begin(), view->bracingMarks.end(), [](const auto& b) { return b.text == "勾配 3/10"; }), 4);
+}
+
+// 家 D-1・B-9: the N value's first storey is the frame's first storey whatever the 壁量計算's floors are called; the wall
+// quantity table has the model's floor area where none was given.
+TEST_F(Houses3, TheFirstStoreyIsNotReadFromTheFloorsName) {
+  frame({{"x_bays", 6}, {"y_bays", 4}, {"storeys", 2},
+         {"braces", json::array({{{"storey", 1}, {"from", {0, 0}}, {"to", {1, 0}}}, {{"storey", 2}, {"from", {0, 0}}, {"to", {1, 0}}}})}});
+  std::array<double, 2> fl{};
+  for (const auto& l : m.document().settings().levels) {
+    if (has(l.name, "1FL")) fl[0] = l.elevation;
+    if (has(l.name, "2FL")) fl[1] = l.elevation;
+  }
+  for (const double z : fl)
+    ok("create_wall", {{"points", json::array({{0, 0}, {0, 4 * M}, {6 * M, 4 * M}, {6 * M, 0}, {0, 0}})}, {"type", "exterior_siding"}, {"height", 2700}, {"base", z}});
+  const auto floor = [](const char* id, const char* name) {
+    return json{{"id", id}, {"name", name}, {"wind_x_m2", 10}, {"wind_y_m2", 10}, {"walls_complete", true}, {"plan", {{"x", {0, 6 * M}}, {"y", {0, 4 * M}}}}};
+  };
+  const auto wall = [](const char* id, const char* on) {
+    return json{{"id", id}, {"floor", on}, {"direction", "X"}, {"spec", "brace_45x90"}, {"start", {0, 0}}, {"end", {M, 0}}, {"height_mm", 2700}, {"verified", true}};
+  };
+  ok("set_wall_calculation", {{"inputs", {{"height_m", 7}, {"co_designated", false}, {"wind_coefficient_cm_m2", 50}, {"input_basis", "計算テストの仮想入力"},
+                                          {"floors", {floor("1F", "1階"), floor("2F", "2階")}}, {"walls", {wall("a", "1F"), wall("b", "2F")}}}}});
+  int first = 0, second = 0;
+  const json n = ok("column_n_values");
+  for (const auto& c : n.at("columns")) {
+    EXPECT_EQ(c.at("storey").get<int>(), c.at("floor_id") == "1F" ? 1 : 2) << c.dump();
+    (c.at("floor_id") == "1F" ? first : second)++;
+  }
+  EXPECT_GT(first, 0);
+  EXPECT_GT(second, 0);
+  for (const auto& h : draw::detail::holdDownColumns(m.document())) EXPECT_EQ(h.firstStorey, h.floorId == "1F");
+  const json q = ok("check_wall_quantity");
+  for (const auto& r : q.at("rows")) EXPECT_NEAR(r.value("area_used_m2", 0.0), 6 * 4 * M * M / 1e6, 0.02) << r.dump();
 }

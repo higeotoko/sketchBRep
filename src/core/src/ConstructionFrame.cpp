@@ -5271,18 +5271,30 @@ struct Plan {
       if (framingOf(zone.name) == "noboribari") continue;  // noboriBraces()
       const Region& area = *zone.area;
       const double z = height(zone.ref);
-      const double d = std::min({module, x(area.x1) - x(area.x0), y(area.y1) - y(area.y0)}) * .7;
-      int made = 0;
+      const double most = std::min({module, x(area.x1) - x(area.x0), y(area.y1) - y(area.y0)}) * .7;
+      int made = 0, shortened = 0;
       for (int i = area.x0; i <= area.x1; ++i)
         for (int j = area.y0; j <= area.y1; ++j) {
           if (!area.convexCorner(i, j)) continue;
           const double sx = area.cell(i, j) || area.cell(i, j - 1) ? 1 : -1,
                        sy = area.cell(i, j) || area.cell(i - 1, j) ? 1 : -1;
+          // Lane houses3 (家 C-2): in a narrow arm of the plan (a 下屋 one bay wide) the two corners' 火打 crossed each other:
+          // each within its half of the width there, the width told where that is short.
+          const int ci = sx > 0 ? i : i - 1, cj = sy > 0 ? j : j - 1;
+          int ei = ci, ej = cj;
+          while (area.cell(ei + (sx > 0 ? 1 : -1), cj)) ei += sx > 0 ? 1 : -1;
+          while (area.cell(ci, ej + (sy > 0 ? 1 : -1))) ej += sy > 0 ? 1 : -1;
+          const double wide = std::min(std::abs(x(sx > 0 ? ei + 1 : ei) - x(i)), std::abs(y(sy > 0 ? ej + 1 : ej) - y(j)));
+          const double d = std::min(most, wide * .4);
+          if (d < most - 1) ++shortened;
           member("horizontal_brace", zone.prefix + "/horizontal_brace/" + std::to_string(i) + "/" + std::to_string(j),
                  gp_Pnt(x(i) + sx * d, y(j), z), gp_Pnt(x(i), y(j) + sy * d, z), zone.ref, zone.ref, "小屋組");
           ++made;
         }
       roofBraceNotes.push_back({{"zone", zone.name}, {"corners", made}, {"level", zone.ref}});
+      if (shortened)
+        warnings.push_back("小屋ばり組の隅の火打梁 " + std::to_string(shortened) +
+                           " 本は、平面の幅が狭いので短くしました（向かいの隅の火打と交差しない長さ）。効くかどうかは設計で確かめます（要確認）。");
     }
   }
   // Lane roofframe (D-7, docs/453 §4.2): a 下屋's 垂木 stopped at the face of the second storey's wall with nothing under

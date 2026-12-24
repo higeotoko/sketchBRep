@@ -498,7 +498,7 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
   for (const Object& o : document.objects()) {
     if (attr(o, "kind") != "stair" || !shown(o)) continue;
     const auto stair = stairInWorld(document, o);
-    if (!stair || stair->base < storeyBottom - 700.0 || stair->base >= storeyTop - 700.0) continue;
+    if (!stair || ((stair->base < storeyBottom - 700.0 || stair->base >= storeyTop - 700.0) && !outsideStairOf(document, *stair, storeyBottom))) continue;
     const std::string name = shownName(o.name);
     bool any = false;
     for (const StairFlight& f : stairFlights(*stair)) {

@@ -37,6 +37,7 @@
 #include "sbr/doc/RoofLayers.h"
 #include "sbr/doc/Roofing.h"
 #include "sbr/doc/SiteDrainage.h"
+#include "sbr/doc/StairWork.h"  // lane houses3
 #include "sbr/doc/EarthFloor.h"  // lane auditfix2
 #include "sbr/doc/VentilationUnits.h"  // lane auditfix2
 #include "sbr/doc/VentilationBasis.h"  // lane refcompare2
@@ -119,7 +120,8 @@ std::vector<std::string> planSheetNotes(const Document& document, double floorZ)
     const auto spec = stairInWorld(document, o);
     if (!spec) continue;
     const auto base = levelZ(document, attr(o, "base_level"));
-    if (!sameFloor(base ? *base : spec->base, floorZ) && !sameFloor(spec->base, floorZ)) continue;
+    const bool outside = outsideStairOf(document, *spec, floorZ);  // lane houses3
+    if (!outside && !sameFloor(base ? *base : spec->base, floorZ) && !sameFloor(spec->base, floorZ)) continue;
     const auto shape = geom::makeStair(*spec);
     if (!shape) continue;
     std::string going, winder, rail;
@@ -128,7 +130,7 @@ std::vector<std::string> planSheetNotes(const Document& document, double floorZ)
       if (c.item == "winder_going" && c.value > 0) winder = fixed(c.value, 1);
       if (c.item == "handrail") rail = c.state == "ok" ? "設ける" : c.state == "ng" ? "無い（要確認）" : "未評価";
     }
-    std::string line = "階段" + (o.name.empty() || o.name == "階段" || isAppDefaultName(o.name) ? std::string() : "（" + o.name + "）") + "：";
+    std::string line = (outside ? std::string("外の階段") : std::string("階段")) + (o.name.empty() || o.name == "階段" || isAppDefaultName(o.name) ? std::string() : "（" + o.name + "）") + "：";
     line += "有効幅 " + mm(spec->width) + " mm";
     line += "・蹴上 " + fixed(shape->riser, 1) + " mm";
     if (!going.empty()) line += "・踏面 " + going + " mm";
@@ -704,7 +706,11 @@ draw::Table exteriorFinishTable(const Document& document) {
   if (!f.doors.empty()) t.rows.push_back({"開口部（ドア）", f.doors.joined(), "建具表・開口部仕様表"});
   word("雨戸・シャッター", "ext_shutter", false);
   word("庇", "ext_canopy", f.hasCanopy);  // lane reviewfix1
-  word("ポーチ", "ext_porch", f.hasPorch);
+  // Lane houses3 (家 D-11): none given: the porches' own finish, as the plans write it.
+  Words porches;
+  for (const PorchInfo& p : porchesIn(document)) porches.add(p.spec.finish);
+  if (f.hasPorch && given("ext_porch").empty() && !porches.empty()) t.rows.push_back({"ポーチ", porches.joined(), "ポーチの仕上げ"});
+  else word("ポーチ", "ext_porch", f.hasPorch);
   word("ベランダ・バルコニー", "ext_balcony", f.hasBalcony);
   t.notes = {"モデルの屋根・外壁の構成と建具、計画概要の項目（外部仕上げ）から作った表です。防火の仕様は外壁・軒裏・開口部の延焼確認の表にあります。"};
   return t;

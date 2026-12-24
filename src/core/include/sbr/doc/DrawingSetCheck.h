@@ -57,6 +57,9 @@ struct DrawingSetFinding {
 //                                     配管設備の使用材料表 (lane tablefix 8: two inputs for one thing)
 //   sheet_reference_missing (warning) a sheet that points at another by its name (「…」に書きました, a table's 詳しくは, a
 //                                     構造詳細図（…）) when no sheet of the set has that name (lane readfix, 例題H の紙の見直し 2)
+//   coverage_over           (error)   lane houses3: the plan's 建蔽率 over its limit (after its relief when given; 法第53条)
+//   daylight_short          (error/warning) lane houses3: a 居室's daylight area under 1/10 (error), or 1/10 to 1/7 (warning), of its
+//                                     floor by the factors given (法第28条第1項)
 //   ventilation_short       (error)   a 24-hour ventilation unit whose effective airflow is under the sum its rooms need
 //                                     (令第20条の8 第1項第一号イ; lane auditfix2, VentilationUnits.h)
 //   attic_hcho_missing      (warning) a ventilation unit whose 居室 do not say how the 天井裏等 meet 告示274号 第一第三号, or say

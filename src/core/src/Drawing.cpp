@@ -18,6 +18,7 @@
 #include "sbr/Probe.h"
 #include "WorkMarks.h"
 #include "DrawingInternal.h"  // lane sitedraw
+#include "SiteOutward.h"  // lane houses3
 #include "sbr/draw/SheetCheck.h"
 #include <map>
 #include <regex>
@@ -362,6 +363,11 @@ std::optional<double> designGroundZ(const doc::Document& document) {
   for (const doc::FloorLevel& l : document.settings().levels)
     if (doc::isGroundLevelName(l.name) && l.name.find("平均") == std::string::npos) gl = l.elevation;
   return gl;
+}
+// Lane houses3: a height from the set's ±0: 「±0」, 「+360」, 「-950」.
+std::string heightWords(double value) {
+  const long long v = std::llround(value);
+  return v == 0 ? std::string("±0") : (v > 0 ? "+" : "") + std::to_string(v);
 }
 struct SeenRoad {
   std::optional<doc::SiteBoundaryGeometry> boundary;
@@ -2062,12 +2068,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         along.SetZ(0);
         if (along.Magnitude() > 1.0) {
           along.Normalize();
-          gp_Vec out(-along.Y(), along.X(), 0);
-          gp_XYZ centre(0, 0, 0);
-          for (const gp_Pnt& v : boundary->vertices) centre += v.XYZ();
-          centre /= static_cast<double>(boundary->vertices.size());
+          const gp_Vec out = doc::detail::siteOutward(boundary->vertices, a, b);  // lane houses3
           const gp_Pnt mid((a.XYZ() + b.XYZ()) / 2);
-          if (gp_Vec(gp_Pnt(centre), mid).Dot(out) < 0) out.Reverse();
           const double run = 1500.0;
           const auto at = [&](const gp_Pnt& p, double across, double past) {
             return gp_Pnt(p.X() + out.X() * across + along.X() * past, p.Y() + out.Y() * across + along.Y() * past, p.Z());
@@ -2735,7 +2737,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   };
   // Lane tablefix 2: with the ground drawn as measured, not the flat outlines of the site and of the contact perimeter too.
   std::set<doc::ObjectId> flatGround;
-  if ((spec.kind == ViewKind::Section || spec.kind == ViewKind::Elevation) && spec.heightDims && detail::groundOffLevel(document)) {
+  // Lane houses3 (家 D-2): on every upright section, not only those with the heights: the 矩計図, the 断熱範囲図 and the
+  // details had the site's flat outline for the ground, about 1 m over the real one on a site out of level.
+  const bool detailGround = spec.kind == ViewKind::Section && !spec.heightDims && std::abs(spec.frame.Direction().Z()) < 1e-6 &&
+                            detail::groundOffLevel(document);
+  if (detailGround || ((spec.kind == ViewKind::Section || spec.kind == ViewKind::Elevation) && spec.heightDims && detail::groundOffLevel(document))) {
     flatGround.insert(document.settings().siteBoundary->outline);
     flatGround.insert(document.settings().siteBoundary->ground->outline);
   }
@@ -3874,7 +3880,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   }
   // Lane drawfix2 (docs/453 D-9): a roof of a storey below seen from above (a 下屋): an arrow down its fall in the middle
   // of its outline and its pitch (寸勾配), as plans mark the roofs they look down on.
-  if (spec.annotations)
+  if (spec.annotations && !lowerRoofs.empty()) {
+    struct LowerSlope {
+      double x, y;
+      std::array<double, 2> fall;
+      double pitch;
+    };
+    const std::vector<doc::RoofSlope> lowerSlopes = doc::roofReading(document).slopes;
     for (const doc::Object* roof : lowerRoofs) {
       const auto stored = roof->attributes.find("roof_spec");
       if (stored == roof->attributes.end()) continue;
@@ -3883,12 +3895,34 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       const auto fall = j.value("fall", std::vector<double>{});
       const double pitch = j.value("pitch", 0.0);
       if (fall.size() < 2 || std::hypot(fall[0], fall[1]) < 1e-9 || !(pitch > 0)) continue;
-      double cx = 0, cy = 0;
-      std::size_t count = 0;
-      for (const auto& p : j.at("outline"))
-        if (p.is_array() && p.size() >= 2 && p[0].is_number() && p[1].is_number()) cx += p[0].get<double>(), cy += p[1].get<double>(), ++count;
-      if (!count) continue;
-      cx /= static_cast<double>(count), cy /= static_cast<double>(count);
+      // Lane houses3 (家 C-5): one arrow a slope, down its own fall, as the 屋根伏図 has them: a 下屋 round two sides had one,
+      // by the fall kept for a roof of one slope, up the slope.
+      std::vector<LowerSlope> slopes;
+      for (const doc::RoofSlope& s : lowerSlopes) {
+        const double steep = std::hypot(s.a, s.b);
+        if (s.roof != roof->id || s.loops.empty() || s.loops.front().size() < 3 || steep < 0.005) continue;
+        const auto& loop = s.loops.front();
+        double twice = 0, mx = 0, my = 0;
+        const gp_XY o = loop.front();
+        for (std::size_t i = 0; i < loop.size(); ++i) {
+          const gp_XY p = loop[i] - o, q = loop[(i + 1) % loop.size()] - o;
+          const double k = p.X() * q.Y() - q.X() * p.Y();
+          twice += k, mx += (p.X() + q.X()) * k, my += (p.Y() + q.Y()) * k;
+        }
+        if (std::abs(twice) < 2.0e5) continue;  // under 0.1 m2: no room for one
+        slopes.push_back({o.X() + mx / (3 * twice), o.Y() + my / (3 * twice), {-s.a / steep, -s.b / steep}, std::round(steep * 1000.0) / 100.0});
+      }
+      if (slopes.empty()) {
+        double cx = 0, cy = 0;
+        std::size_t count = 0;
+        for (const auto& p : j.at("outline"))
+          if (p.is_array() && p.size() >= 2 && p[0].is_number() && p[1].is_number()) cx += p[0].get<double>(), cy += p[1].get<double>(), ++count;
+        if (!count) continue;
+        slopes.push_back({cx / static_cast<double>(count), cy / static_cast<double>(count), {fall[0], fall[1]}, pitch});
+      }
+      for (const LowerSlope& one : slopes) {
+      const double cx = one.x, cy = one.y, pitch = one.pitch;
+      const std::array<double, 2> fall = one.fall;
       const double z = spec.frame.Location().Z(), paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
       const gp_Vec2d down = [&] {
         const gp_Pnt2d a = proj.uv(gp_Pnt(cx, cy, z)), b = proj.uv(gp_Pnt(cx + fall[0], cy + fall[1], z));
@@ -3904,7 +3938,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       View::BracingMark pitchMark{tail.Translated(gp_Vec2d(-down.Y(), down.X()) * (2.0 * paper)), words, 2.5, true};
       pitchMark.target = mid;  // lane drawpolish1: on the arrow
       view.bracingMarks.push_back(std::move(pitchMark));
+      }
     }
+  }
   // Lane reviewfix1 (review10 §2 の 7): a 庇 on the storeys' plans: over the cut in dashes (the overhead lines of a plan) on the
   // storey under it, and as seen from above on the storey over it (it lies under that floor's depth of view). Its three
   // outer sides from the wall's face, as it was made.
@@ -4700,6 +4736,36 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     }
   }
   std::string dimensionBasis;  // lane drawfix2 (D-11)
+  if (detailGround)  // lane houses3 (家 D-2): the ground as measured where this section cuts the 接地外周, with its height
+    if (const auto gl = designGroundZ(document)) {
+      const double sp = spec.paperScale > 0 ? spec.paperScale : 50.0;
+      double u0 = 1e300, u1 = -1e300, v0 = -1e300, v1 = 1e300;
+      if (spec.window) {
+        u0 = (*spec.window)[0], v0 = (*spec.window)[1], u1 = (*spec.window)[2], v1 = (*spec.window)[3];
+      } else {
+        for (const Item& i : view.items)
+          for (const gp_Pnt2d& p : i.points) u0 = std::min(u0, p.X()), u1 = std::max(u1, p.X());
+        u0 -= 10.0 * sp, u1 += 10.0 * sp;
+      }
+      if (u1 > u0) {
+        const detail::GroundProfile ground = detail::groundProfile(document, spec, *gl, siteDatumZ(document), u0, u1);
+        const auto vOf = [&](double z) { return proj.uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), z)).Y(); };
+        const auto shown = [&](double v) { return v >= v0 && v <= v1; };
+        bool drawn = false;
+        for (std::size_t i = 0; i + 1 < ground.line.size(); ++i) {
+          const gp_Pnt2d a(ground.line[i].X(), vOf(ground.line[i].Y())), b(ground.line[i + 1].X(), vOf(ground.line[i + 1].Y()));
+          if (a.Distance(b) < 1e-6 || (!shown(a.Y()) && !shown(b.Y())) || std::max(a.X(), b.X()) < u0 || std::min(a.X(), b.X()) > u1) continue;
+          view.items.push_back(line(Pen::Ground, a, b));
+          drawn = true;
+          // its height, where it is not the GL and there is room for the words
+          const double from = std::max(std::min(a.X(), b.X()), u0), to = std::min(std::max(a.X(), b.X()), u1), z = ground.line[i].Y();
+          if (std::abs(ground.line[i + 1].Y() - z) >= 1.0 || std::abs(z - *gl) < 1.0 || to - from < 6.0 * sp) continue;
+          const gp_Pnt2d on((from + to) / 2, a.Y());
+          view.bracingMarks.push_back(View::BracingMark::led(on.Translated(gp_Vec2d(0, -4.5 * sp)), on, "地盤 " + heightWords(z - siteDatumZ(document)), 2.5));
+        }
+        if (drawn && !ground.note.empty()) view.calculationNotes.push_back(ground.note);
+      }
+    }
   if (spec.heightDims && (spec.kind == ViewKind::Elevation || spec.kind == ViewKind::Section)) {
     // docs/296: heights from the ground as the submitted elevations and sections give them.
     std::optional<double> ground;
@@ -4992,13 +5058,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           const gp_Vec along = edge ? gp_Vec((*edge)[0], (*edge)[1]) : gp_Vec();
           if (edge && along.Magnitude() > 1.0 && std::abs(along.Normalized().Dot(gp_Vec(spec.frame.Direction()))) > 0.9) {
             const doc::SiteRoad& road = seen->road;
-            gp_Vec out(-along.Y(), along.X(), 0);
-            out.Normalize();
-            gp_XYZ centre(0, 0, 0);
-            for (const gp_Pnt& p : boundary->vertices) centre += p.XYZ();
-            centre /= static_cast<double>(boundary->vertices.size());
+            const gp_Vec out = doc::detail::siteOutward(boundary->vertices, (*edge)[0], (*edge)[1]);  // lane houses3
             const gp_Pnt mid(((*edge)[0].XYZ() + (*edge)[1].XYZ()) / 2);
-            if (gp_Vec(gp_Pnt(centre), mid).Dot(out) < 0) out.Reverse();
             const auto uAt = [&](double across) {
               return proj.uv(gp_Pnt(mid.X() + out.X() * across, mid.Y() + out.Y() * across, mid.Z())).X();
             };

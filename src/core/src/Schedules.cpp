@@ -5491,6 +5491,8 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
       out.push_back({districtRegion->name + "の" + districtRegion->heightDistrictLabel, "基準値", std::move(details), {}});
     }
     addMinimumHeightCheck(document, out);  // docs/lanes/region2.md
+    // Lane houses3 (家 C-4): the 建蔽率 over its limit (a row only then).
+    if (const std::string over = coverageExceeded(document); !over.empty()) out.push_back({"建蔽率（法第53条）", "限度を超える", over, {}, true});
     // Lane persona4 (ペルソナ再点検 G-08 の残り): 法第52条第2項, the 容積率 by the 前面道路's width, against the plan's.
     {
       const std::string item = "容積率（前面道路の幅員：法第52条第2項）";
@@ -9086,7 +9088,11 @@ draw::Table scheduleTableMade(const Document& document, int which) {
             roundedProduct = roundedProduct || std::abs(written - row.at("earthquake_m").get<double>() * 100) > 0.005;
           }
         }
-        t.rows.push_back({row.value("name", id), direction, num(floor, "area_m2", 2), coefficient, cm(row, "earthquake_m"),
+        // Lane houses3 (家 B-9・C-10): no area given: the model's, that the 必要壁量 is reckoned with (the cell was empty).
+        const bool modelArea = !floor.contains("area_m2") && row.contains("area_used_m2");
+        if (modelArea && direction == "X")
+          t.notes.push_back(row.value("name", id) + "：床面積 " + num(row, "area_used_m2", 2) + " m² はモデルの階の床面積（壁量計算の床面積は未入力）");
+        t.rows.push_back({row.value("name", id), direction, modelArea ? num(row, "area_used_m2", 2) : num(floor, "area_m2", 2), coefficient, cm(row, "earthquake_m"),
                           num(floor, direction == "X" ? "wind_x_m2" : "wind_y_m2", 2), windCoefficient, cm(row, "wind_m"),
                           cm(row, "required_m"), cm(row, "existing_m"),
                           // lane persona3a (K-04): inputs that differ from the model are looked at, not 参考値内

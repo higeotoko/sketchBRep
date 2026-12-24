@@ -335,7 +335,12 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
     for (const SiteFit& f : fits)
       if (has(close, unspaced(f.text))) addOnce(rowOf(check, "要確認", f.text).sheets, p.number), fit = true;
     if (fit) return;
-    if (has(sentence, "このままでは納まりません")) return;  // the fits in short, with where they are written
+    // The fits in short on the 断面詳細図 (SiteFit.cpp siteFitNotes): their whole words are rows already. Lane houses3 (家 B-5):
+    // what else does not fit as drawn (WorkMarks.cpp: a beam's end on nothing, a 窓台 in the 土台 ...) was dropped with them.
+    if (const std::string head = "要確認（このままでは納まりません）："; trimmed(sentence).rfind(head, 0) == 0) {
+      const std::string rest = trimmed(sentence).substr(head.size());
+      if (rest == "床の厚さ" || rest == "充填断熱の厚さ" || rest == "床の厚さ・充填断熱の厚さ") return;
+    }
     // What the words mean, not something left.
     for (const char* meaning : {"未入力のある行", "未入力：値を", "空欄は", "（未入力は", "未入力の物", "要確認、", "時は要確認", "要確認）", "未入力＝"})
       if (has(sentence, meaning)) return;
@@ -344,8 +349,9 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
     std::string words = trimmed(sentence);
     if (words.rfind("未入力（図に", 0) == 0) return;  // what goes with the words above it
     if (has(words, "CH=")) return;                 // a room's line on a drawing: its finishes are in the 仕上げ表's rows
-    for (const char* head : {"要確認：", "注：", "※", "未入力："})
+    for (const char* head : {"要確認（このままでは納まりません）：", "要確認：", "注：", "※", "未入力："})
       if (words.rfind(head, 0) == 0) words.erase(0, std::string(head).size());
+    if (words.empty() || words == "未入力" || words == "要確認") return;  // lane houses3 (家 B-14): it does not say of what
     // 「何が：どれ」 in its two columns.
     std::string where;
     const std::string undecided = "（有るか無いかが決まっていません）", colon = "：";

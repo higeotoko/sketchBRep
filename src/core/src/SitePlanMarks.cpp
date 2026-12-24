@@ -24,6 +24,7 @@
 #include <TopoDS.hxx>
 
 #include "DrawingInternal.h"
+#include "SiteOutward.h"  // lane houses3
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"  // lane layout
 #include "sbr/doc/Modeler.h"
@@ -167,9 +168,6 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
   const auto& v = geometry->vertices;
   const std::size_t n = v.size();
   const double z = v.front().Z();
-  gp_XYZ centre(0, 0, 0);
-  for (const gp_Pnt& p : v) centre += p.XYZ();
-  centre /= static_cast<double>(n);
   const auto roads = document.siteRoadEdges(*geometry);
   const auto same = [](const gp_Pnt& p, const gp_Pnt& q) { return std::hypot(p.X() - q.X(), p.Y() - q.Y()) < 1.0; };
   // The view's vector of a plan offset (the frame is the plan's: the same lengths).
@@ -205,9 +203,8 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
     const double length = along.Magnitude();
     if (length < 300.0) continue;
     along.Normalize();
-    gp_Vec out(along.Y(), -along.X(), 0);
+    const gp_Vec out = doc::detail::siteOutward(v, a, b);  // lane houses3
     const gp_Pnt mid((a.XYZ() + b.XYZ()) / 2);
-    if (gp_Vec(gp_Pnt(centre), mid).Dot(out) < 0) out.Reverse();
     // A road's side: outside, its dimension ran through the road's own words (its name and width, a corner site's other
     // road's name and its 令132条 zones: examples F and H). Lane hfinish (docs/438): drawn as 熊本県's example 0-4 does,
     // just inside the site, clear of the road's words.
@@ -259,9 +256,7 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
       const double length = along.Magnitude();
       if (length < 300.0 || corners.empty()) continue;
       along.Normalize();
-      gp_Vec in(-along.Y(), along.X(), 0);
-      const gp_Pnt mid((line[0].XYZ() + line[1].XYZ()) / 2);
-      if (gp_Vec(mid, gp_Pnt(centre)).Dot(in) < 0) in.Reverse();
+      const gp_Vec in = doc::detail::siteOutward(v, line[0], line[1]).Reversed();  // lane houses3
       const auto tOf = [&](const gp_Pnt& p) { return gp_Vec(line[0], gp_Pnt(p.X(), p.Y(), line[0].Z())).Dot(along); };
       std::optional<std::pair<double, gp_Pnt>> best;
       double tLow = 1e300, tHigh = -1e300;  // the building's walls along the line
@@ -359,9 +354,7 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
           d.SetZ(0);
           if (d.Magnitude() < 300.0) continue;
           d.Normalize();
-          gp_Vec outward(d.Y(), -d.X(), 0);
-          const gp_Pnt mid2((r.edge[0].XYZ() + r.edge[1].XYZ()) / 2);
-          if (gp_Vec(gp_Pnt(centre), mid2).Dot(outward) < 0) outward.Reverse();
+          const gp_Vec outward = doc::detail::siteOutward(v, r.edge[0], r.edge[1]);
           if (outward.Dot(facing) >= std::sqrt(0.5)) return true;
         }
         return false;
@@ -429,9 +422,7 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
               d.SetZ(0);
               if (d.Magnitude() < 300.0) continue;
               d.Normalize();
-              gp_Vec outward(d.Y(), -d.X(), 0);
-              const gp_Pnt mid((p.XYZ() + q.XYZ()) / 2);
-              if (gp_Vec(gp_Pnt(centre), mid).Dot(outward) < 0) outward.Reverse();
+              const gp_Vec outward = doc::detail::siteOutward(v, p, q);
               if (outward.Dot(facing) < 0.7) continue;
               for (const gp_Pnt& e : {p, q}) lo = std::min(lo, alongX ? e.X() : e.Y()), hi = std::max(hi, alongX ? e.X() : e.Y());
             }
