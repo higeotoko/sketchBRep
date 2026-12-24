@@ -31,6 +31,9 @@
 #include "sbr/Types.h"
 #include "sbr/draw/Drawing.h"
 
+namespace sbr::draw::detail {
+class WorkerPool;  // DrawHiddenJobs.h
+}
 namespace sbr::draw::memo {
 
 // How much was made and how much was given again, since the store was made (tests, the lane's record).
@@ -93,6 +96,14 @@ struct Store {
   Kept<std::shared_ptr<const Result<Sheet>>> papers;
   Kept<std::array<double, 7>> bounds;  // a body's box before a viewer (void, x0..z1)
   Kept<std::any> others;               // what one place keeps for itself (the type is the place's own)
+  // Lane perf5: the walls with the openings over and under a plan's cut opened through it (makeViewNow, openThrough), by the
+  // wall and its openings: made anew for each plan they were another shape each time, and no hidden line of a second plan
+  // of the storey was the one kept.
+  Kept<TopoDS_Shape> opened;
+  // Lane perf5: a body's own copy, by its key: read for its box, its cuts and its hidden lines, and never changed (nothing
+  // of the model is shared with it). For the time of one use: gone with it.
+  Kept<TopoDS_Shape> copies;
+  std::shared_ptr<detail::WorkerPool> workers;  // lane perf5: of this use (detail::workersOf)
   // The model's shapes named in a key, held so that the name (the shape's address) is not given to another shape.
   Kept<TopoDS_Shape> shapes;
 };
