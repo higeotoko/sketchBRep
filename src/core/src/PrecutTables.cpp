@@ -200,12 +200,13 @@ void completeMemberMarks(const Document& document, draw::Table& table, bool whol
   if (pieces)
     tell("長さの（＋）は、継手の印で分けた 1 本ずつの長さです（印の位置まで。継手・仕口の重ねとほぞの長さは 未入力で、入っていません）。本数は継ぐ前の通しの数。");
   // Lane housefix1 (houses2.md §6 12): a post shorter than it is wide is a packing piece, not a post with its joints.
-  std::string low;
+  std::string low, lowSills;
   for (const auto& row : table.rows)
-    if (const auto it = marks.find(row[kMark]); row.size() == kColumns && row[kName] == "小屋束" && it != marks.end() && !it->second.lengths.empty() &&
+    if (const auto it = marks.find(row[kMark]); row.size() == kColumns && (row[kName] == "小屋束" || row[kName] == "土台") && it != marks.end() && !it->second.lengths.empty() &&
                                                 it->second.lengths.begin()->first < std::atoll(row[kSection].c_str()))
-      low += (low.empty() ? "" : "・") + row[kMark] + "（" + std::to_string(it->second.lengths.begin()->first) + " mm）";
+      if (std::string& words = row[kName] == "土台" ? lowSills : low; true) words += (words.empty() ? "" : "・") + row[kMark] + "（" + std::to_string(it->second.lengths.begin()->first) + " mm）";
   if (!low.empty()) tell("要確認：小屋束 " + low + " は材の幅より短く、束として仕口が作れません（飼木にするか、梁・母屋の高さを見直す）。");
+  if (!lowSills.empty()) tell("要確認：土台 " + lowSills + " は材の幅より短く、1 本の材として作れません（開口の位置か幅を見直すか、柱の下の納まりを決める）。");
   if (others) tell("「R01ほか」：長さの違う垂木が並ぶ所を、図では 1 つの符号で書いています。1 本ずつの長さと本数は、それぞれの符号の行です。");
 }
 

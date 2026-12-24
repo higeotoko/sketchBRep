@@ -11465,8 +11465,19 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
                 auto same = std::find_if(all->rows.begin(), all->rows.end(), [&](const auto& r) { return r[0] == row[0]; });
                 if (same == all->rows.end()) {
                   all->rows.push_back(row);
-                } else if (row.size() == same->size() && !row.back().empty() && same->back().find(row.back()) == std::string::npos) {
-                  same->back() += (same->back().empty() ? "" : "・") + row.back();
+                } else if (row.size() == same->size() && !row.back().empty()) {  // lane housefix1: each pitch once, the closest first
+                  std::map<std::pair<long, std::string>, bool> pitches;
+                  for (const std::string& cell : {same->back(), row.back()})
+                    for (std::size_t at = cell.find('@'); at != std::string::npos;) {
+                      const std::size_t next = cell.find('@', at + 1);
+                      std::string one = cell.substr(at, next == std::string::npos ? next : next - at);
+                      if (const std::size_t dot = one.find("・"); dot != std::string::npos) one = one.substr(0, dot);
+                      pitches[{std::strtol(one.c_str() + 1, nullptr, 10), one}] = true;
+                      at = next;
+                    }
+                  std::string words;
+                  for (const auto& pitch : pitches) words += (words.empty() ? "" : "・") + pitch.first.second;
+                  if (!words.empty()) same->back() = words;
                 }
               }
               for (const std::string& n : t.notes)

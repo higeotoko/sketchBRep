@@ -2969,8 +2969,12 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     if (spec.kind == ViewKind::Section)
       if (const auto floor = once.floors.find(o.id); floor != once.floors.end())
         for (std::size_t k = 0; k < floor->second.baths.size(); ++k) {
-          double least = 1e300, most = -1e300;
-          for (const gp_Pnt& p : floor->second.bathAreas[k]) least = std::min(least, proj.local(p).Z()), most = std::max(most, proj.local(p).Z());
+          double least = 1e300, most = -1e300, u0 = 1e300, u1 = -1e300;
+          for (const gp_Pnt& p : floor->second.bathAreas[k]) {
+            const gp_Pnt at = proj.local(p);
+            least = std::min(least, at.Z()), most = std::max(most, at.Z()), u0 = std::min(u0, at.X()), u1 = std::max(u1, at.X());
+          }
+          if (spec.window && (u1 < (*spec.window)[0] + 200.0 || u0 > (*spec.window)[2] - 200.0)) continue;  // not on this piece
           if (least < -1.0 && most > 1.0) bathsCut[floor->second.baths[k]] = floor->second.bathFramed[k];
         }
     if (body && !o.hiddenEdges.empty()) {  // lane intersect
@@ -6603,13 +6607,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         if (next == kNext.end() || marks[k].body.size() < 3) continue;
         for (const int axis : {0, 1}) {
           const auto a = sideOf(marks[k], axis), c = sideOf(marks[k], 1 - axis);
-          if (a[1] - a[0] >= c[1] - c[0]) continue;  // it runs along this axis: not side by side
+          if (a[1] - a[0] > c[1] - c[0] + 1.0) continue;  // it runs along this axis: not side by side (a cut end is square)
           double before = 1e300, after = 1e300;
           for (std::size_t j = 0; j < marks.size(); ++j) {
             if (j == k || !next->second.count(marks[j].role) || marks[j].body.size() < 3) continue;
             const auto b = sideOf(marks[j], axis), d = sideOf(marks[j], 1 - axis);
             const bool post = marks[j].role == "column" || marks[j].role == "through_column";
-            if ((!post && b[1] - b[0] >= d[1] - d[0]) || std::min(c[1], d[1]) - std::max(c[0], d[0]) < 0.5 * std::min(c[1] - c[0], d[1] - d[0])) continue;
+            if ((!post && b[1] - b[0] > d[1] - d[0] + 1.0) || std::min(c[1], d[1]) - std::max(c[0], d[0]) < 0.5 * std::min(c[1] - c[0], d[1] - d[0])) continue;
             const double by = (b[0] + b[1] - a[0] - a[1]) / 2;
             if (by > 1.0) after = std::min(after, by);
             else if (by < -1.0) before = std::min(before, -by);
@@ -6739,6 +6743,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             for (const gp_Pnt2d& p : marks[row[k]].body) lo = std::min(lo, axis == 0 ? p.X() : p.Y()), hi = std::max(hi, axis == 0 ? p.X() : p.Y());
             sideBySide = marks[row[k]].body.empty() || hi - lo < step - 1.0;
           }
+          // Lane housefix1: 間柱 and 大引 with nothing next to them on this view are not a row (「@3640」 of 大引 at 910): each its mark.
+          if ((marks[row[start]].role == "stud" || marks[row[start]].role == "floor_girder") && marks[row[start]].body.size() >= 3)
+            sideBySide = sideBySide && std::any_of(row.begin() + static_cast<std::ptrdiff_t>(start), row.begin() + static_cast<std::ptrdiff_t>(end) + 1,
+                                                   [&](std::size_t k) { return !beside[k][static_cast<std::size_t>(axis)].empty(); });
           if (step > 1.0 && end - start >= 2 && sideBySide && kInRows.count(marks[row[start]].role)) {
             View::MemberMark one = marks[row[(start + end) / 2]];
             // Lane housefix1: the most frequent distance to what stands next to them, where the row has such (above).

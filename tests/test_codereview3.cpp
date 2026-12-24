@@ -234,7 +234,10 @@ TEST_F(CodeReview3, AfterTheFreezeAHoleAndAnUntypedWallAreTold) {
   ok("move", {{"ids", {plain}}, {"vector", {455, 0, 0}}});
   bool told = false;
   for (const auto& c : ok("permit_changes").at("changes"))
-    if (has(c.at("item"), "壁の変更")) told = true, EXPECT_EQ(c.at("verdict"), "未判定") << c.dump();
+    if (has(c.at("item"), "壁の変更")) {
+      told = true;
+      EXPECT_EQ(c.at("verdict"), "未判定") << c.dump();
+    }
   EXPECT_TRUE(told);
   EXPECT_FALSE(has(ok("permit_changes").dump(), slab));
   ok("open_floor_for_stair", {{"stair", stair}});

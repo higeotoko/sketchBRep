@@ -6122,6 +6122,14 @@ struct Plan {
       if (low > 0)
         warnings.push_back("要確認：小屋束 " + std::to_string(low) + " 本は、束の幅より短く（最小 " + std::to_string(std::lround(least)) +
                            " mm）、束として作れません。飼木（かいぎ）で受けるか、母屋・梁の高さを変えるかを決めます。");
+      // and a 土台 left beside an entrance door (例題I 36 mm)
+      low = 0, least = 1e300;
+      for (const auto& p : pieces)
+        if (p.hardware.empty() && p.role == "sill" && p.from.Distance(p.to) < p.section.width - 1e-6)
+          ++low, least = std::min(least, p.from.Distance(p.to));
+      if (low > 0)
+        warnings.push_back("要確認：土台 " + std::to_string(low) + " 本は、土台の幅より短く（最小 " + std::to_string(std::lround(least)) +
+                           " mm）、1 本の材として作れません。玄関などの開口の位置か幅を見直すか、柱の下の納まりを決めます。");
     }
     for (const auto& [role, count] : shortLeft)
       warnings.push_back("要確認：" + data.at("roles").at("entries").at(role).at("name").get<std::string>() + " " + std::to_string(count) + " 本に、" +

@@ -597,20 +597,27 @@ TEST_F(Schedules, TheTypesOfFloorsAndRoofsAreListed) {
   ok("set_type_name", {{"ids", {slab, upper}}, {"name", "F1"}});
   ok("set_type_name", {{"ids", {roof}}, {"name", "R1"}});
   t = sbr::doc::scheduleTable(modeler.document(), 4);
-  ASSERT_EQ(t.rows.size(), 2u);
-  // Floors first: F1, 2 of them, thicknesses differ (200 and 150): said.
-  EXPECT_EQ(t.rows[0][0], "F1");
-  EXPECT_EQ(t.rows[0][1], "床");
-  EXPECT_EQ(t.rows[0][2], "2");
-  EXPECT_FALSE(t.rows[0][7].empty());
-  EXPECT_EQ(t.rows[1][0], "R1");
-  EXPECT_EQ(t.rows[1][1], "屋根");
-  EXPECT_EQ(t.rows[1][4], "4.5 寸");
-  EXPECT_TRUE(t.rows[1][7].empty());
-  ASSERT_EQ(t.notes.size(), 1u);  // every one named
+  // Floors first: F1 of two thicknesses (200 and 150), a line for each and which it is (lane housefix1, houses2.md §6 5).
+  ASSERT_EQ(t.rows.size(), 3u);
+  std::set<std::string> thick;
+  for (const std::size_t k : {0u, 1u}) {
+    EXPECT_EQ(t.rows[k][0], "F1");
+    EXPECT_EQ(t.rows[k][1], "床");
+    EXPECT_EQ(t.rows[k][2], "1");
+    EXPECT_FALSE(t.rows[k][7].empty());
+    thick.insert(t.rows[k][3]);
+  }
+  EXPECT_EQ(thick, (std::set<std::string>{"150", "200"}));
+  EXPECT_EQ(t.rows[2][0], "R1");
+  EXPECT_EQ(t.rows[2][1], "屋根");
+  EXPECT_EQ(t.rows[2][4], "4.5 寸");
+  EXPECT_TRUE(t.rows[2][7].empty());
+  ASSERT_EQ(t.notes.size(), 2u);  // every one named; why there are two lines of F1
   // Made alike: no longer mixed.
   ok("change_type", {{"name", "F1"}, {"thickness", 200}});
   t = sbr::doc::scheduleTable(modeler.document(), 4);
+  ASSERT_EQ(t.rows.size(), 2u);
+  EXPECT_EQ(t.rows[0][2], "2");
   EXPECT_EQ(t.rows[0][3], "200");
   EXPECT_TRUE(t.rows[0][7].empty());
   // In the drawing set and as a file.

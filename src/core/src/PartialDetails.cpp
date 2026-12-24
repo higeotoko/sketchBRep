@@ -843,6 +843,7 @@ std::optional<PartialDetail> bath(const Details& d) {
         if (p && p->installW > 0) t.rows.push_back({"据付必要寸法", mm(p->installW) + "×" + mm(p->installD) + " 以上（製造者の値）"});
         if (family) t.notes.push_back("ユニットバスの寸法の出どころ：" + fixtureSourceText(*family));
         t.notes.push_back("ユニットバスは外形の寸法だけを描いています。床下の脚・排水・点検口の位置は製造者の施工図によります。");
+        t.notes.push_back("ユニットバスの下は、床の板と床の断熱を描いていません。浴室の下の断熱の取り方は確かめていません。");  // lane housefix1
       } else {
         const RoomFinish r = d.finishOf(*b.room);
         t.rows.push_back({"床", orNot(r.floor)});
