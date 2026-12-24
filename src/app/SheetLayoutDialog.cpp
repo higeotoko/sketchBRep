@@ -1467,6 +1467,8 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
       ->setObjectName(QStringLiteral("sheetLayoutSections"));
   drawnMenu->addAction(QStringLiteral("矩計図・展開図の設定..."), this, [this] { d->openAndRemake(d->hub.detail); })
       ->setObjectName(QStringLiteral("sheetLayoutDetail"));
+  drawnMenu->addAction(QStringLiteral("特記仕様書の入力（実施図の仮設工事など）..."), this, [this] { d->openAndRemake(d->hub.specInputs); })
+      ->setObjectName(QStringLiteral("sheetLayoutSpecInputs"));
   d->drawnButton->setMenu(drawnMenu);
   bar->addWidget(d->drawnButton);
   // The drawings one by one (not the set).
@@ -1861,6 +1863,7 @@ void SheetLayoutDialog::setHub(DrawingSetHub hub) {
   offer("sheetLayoutPen", bool(d->hub.pen));
   offer("sheetLayoutSections", bool(d->hub.sections));
   offer("sheetLayoutDetail", bool(d->hub.detail));
+  offer("sheetLayoutSpecInputs", bool(d->hub.specInputs));
   offer("sheetLayoutSingle", bool(d->hub.singleDrawing));
   offer("sheetLayoutSitePlan", bool(d->hub.sitePlan));
   offer("sheetLayoutAreaEvidence", bool(d->hub.areaEvidence));

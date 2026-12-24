@@ -13,6 +13,7 @@
 #include "sbr/doc/LabelEdits.h"   // lane f6
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SeismicLoad.h"  // docs/lanes/seismic1.md
+#include "sbr/doc/SpecInputs.h"
 #include "sbr/doc/PermitApplication.h"  // lane forms1
 #include "sbr/doc/OtherLaws.h"  // lane otherlaw1
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
@@ -577,6 +578,21 @@ json drawingChoicesJson(const doc::Document& document) {
                    {"given", style.is_object() && style.contains(k.key)}, {"values", values}});
   }
   return json{{"choices", out}};
+}
+
+// docs/lanes/interior1.md: what spec_inputs and set_spec_inputs return.
+json specInputsJson(const doc::Document& document) {
+  const doc::SpecInputs now = doc::specInputsOf(document);
+  json items = json::array(), rows = json::array(), missing = json::array();
+  for (const doc::SpecInputField& f : doc::specInputFields()) {
+    const auto it = now.items.find(f.key);
+    items.push_back({{"key", f.key}, {"work", f.work}, {"item", f.item}, {"words", it == now.items.end() ? std::string() : it->second},
+                     {"hint", f.hint}, {"always", f.always}});
+  }
+  for (const doc::SpecInputRow& r : now.rows) rows.push_back({{"work", r.work}, {"item", r.item}, {"words", r.words}});
+  for (const doc::SpecOpenRow& r : doc::specOpenRows(document))
+    missing.push_back({{"work", r.work}, {"item", r.item}, {"words", r.words}, {"window", r.place.window}, {"command", r.place.command}});
+  return {{"items", std::move(items)}, {"rows", std::move(rows)}, {"missing", std::move(missing)}};
 }
 
 // A6-6 (docs/lanes/kanabakari.md): what detail_drawings and set_detail_drawings return.
@@ -7453,6 +7469,48 @@ const std::vector<CommandDef>& commands() {
          for (const auto& [key, value] : doc::projectOutline(m.document())) out[key] = value;
          return json{{"items", std::move(out)}};
        }},
+      {"spec_inputs",  // docs/lanes/interior1.md
+       "The 特記仕様書's own inputs (the construction set's sheet of specifications): what no other command keeps. 'items' "
+       "[{key, work, item, words (\"\" when not given), hint, always}] (仮設工事: temp_scaffold, temp_protection, temp_power, "
+       "temp_water ...; always: 未入力 on the sheet until given, the rest is on it only when given), 'rows' [{work, item, words}] "
+       "the person added, 'missing' [{work, item, words, window, command}]: every row of the sheet that still says 未入力 and "
+       "where it is given (most in other commands). Read only; set_spec_inputs changes items and rows.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return specInputsJson(m.document()); }},
+      {"set_spec_inputs",  // docs/lanes/interior1.md
+       "Give the 特記仕様書's own inputs: 'items' {key: words} (the keys of spec_inputs; \"\" takes one away; keys not given "
+       "stay), 'rows' [{work (工事), item (項目), words (仕様)}] the rows of this house alone, the whole list (not given: they "
+       "stay; []: none). One line, 100 characters each. A row that has a place elsewhere is refused with the command that "
+       "keeps it. Only what the person said: never write a specification of your own. One undo step. Returns what spec_inputs "
+       "returns.",
+       SCHEMA({"type": "object", "properties": {"items": {"type": "object", "additionalProperties": {"type": "string"}},
+               "rows": {"type": "array", "items": {"type": "object", "properties": {"work": {"type": "string"},
+               "item": {"type": "string"}, "words": {"type": "string"}}, "required": ["work", "item", "words"]}}}}),
+       [](doc::Modeler& m, const json& a) {
+         const doc::SpecInputs now = doc::specInputsOf(m.document());
+         doc::SpecInputs asked = now;
+         if (a.contains("items")) {
+           if (!a.at("items").is_object()) throw ApiError("'items': {key: words}");
+           for (const auto& [key, value] : a.at("items").items()) {
+             if (!value.is_string()) throw ApiError("items." + key + " must be a string");
+             if (value.get<std::string>().empty() && now.items.count(key)) asked.items.erase(key);
+             else asked.items[key] = value.get<std::string>();
+           }
+         }
+         if (a.contains("rows")) {
+           if (!a.at("rows").is_array()) throw ApiError("'rows': a list of {work, item, words}");
+           asked.rows.clear();
+           for (const auto& r : a.at("rows")) {
+             const auto text = [&](const char* key) {
+               if (!r.is_object() || !r.contains(key) || !r.at(key).is_string()) throw ApiError(std::string("'rows': each needs '") + key + "', a string");
+               return r.at(key).get<std::string>();
+             };
+             asked.rows.push_back({text("work"), text("item"), text("words")});
+           }
+         }
+         if (!(asked == now)) must(doc::setSpecInputs(m, asked));
+         return specInputsJson(m.document());
+       }},
       {"project_outline",
        "docs/214: the project outline items given (set_project_outline) with their labels, and the fields with their "
        "choices. Read only.",
@@ -10230,7 +10288,10 @@ const std::vector<CommandDef>& commands() {
        "the ids of the walls to cut across, one 矩計図 each (straight walls made by create_wall; candidates from "
        "detail_drawings); [] : one, through the outer wall the program picks. 'elevation_rooms': the ids of the rooms "
        "(markers) to draw a 展開図 of, one sheet each after the 矩計図 with the room's four walls a, b, c, d seen from "
-       "inside and its mark on the storey's plan; [] (default): none. What is not given stays. Returns what "
+       "inside and its mark on the storey's plan; [] (default): none. In the construction set (purpose construction, lane "
+       "interior1) these rooms, or with [] every closed room but the unit bath's, are drawn several to a sheet at 1:50 with the "
+       "parts' symbols (W / FF / C), the openings' marks, the skirting and the cornice (when their words give a height, such "
+       "as H60), the outlets and switches at their heights, the fixtures and the furniture. What is not given stays. Returns what "
        "detail_drawings returns.",
        SCHEMA({"type": "object", "properties": {"kanabakari": {"type": "boolean"},
                "kanabakari_walls": {"type": "array", "items": {"type": "string"}},
@@ -10598,6 +10659,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "energy_document_review",  // docs/lanes/energy3.md
       "energy_web_info",  // docs/lanes/energy4.md
       "energy_house_info",  // docs/lanes/energy5.md
+      "spec_inputs",  // docs/lanes/interior1.md
       "check_interference", "saved_selections"};  // lane smalltools
   if (reads.count(name)) return E::Read;
   if (isFileCommand(name)) return E::ExternalIo;
@@ -10713,7 +10775,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_district_plan", "district_plan"}, {"set_building_agreement", "district_plan"},  // lane district
       {"set_opening_sash", "opening_sashes"},  // docs/lanes/sash.md
       // drawings
-      {"set_drawing_pen", "set_drawing_pen"}, {"set_text_heights", "text_heights"}, {"set_drawing_choices", "drawing_choices"}, {"set_detail_drawings", "detail_drawings"},
+      {"set_drawing_pen", "set_drawing_pen"}, {"set_text_heights", "text_heights"}, {"set_drawing_choices", "drawing_choices"}, {"set_detail_drawings", "detail_drawings"}, {"set_spec_inputs", "spec_inputs"},
       {"set_label_position", "drawing_labels"},
       {"save_selection", "saved_selections"}, {"remove_saved_selection", "saved_selections"},  // lane smalltools
   };
@@ -11269,7 +11331,7 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
        nullptr, Effect::Read},
       {"capture_window",
        "docs/241: a picture of the app as the user sees it. 'window': main (default: the whole main window with "
-       "its panels) or one of project_outline, energy_route, vicinity_map, equipment, insulation (needs walls / "
+       "its panels) or one of project_outline, spec_inputs, energy_route, vicinity_map, equipment, insulation (needs walls / "
        "floors / roofs / ceilings selected), schedules, rooms, levels, site_road, site_ground, energy_web, energy_house, opening_performance "
        "('host' wall id, 'index' 1-based). The window is opened, pictured and closed with Cancel: nothing "
        "changes. If it does not open (e.g. nothing selected), the error gives the status bar's message.",

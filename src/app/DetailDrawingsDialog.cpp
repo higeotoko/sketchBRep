@@ -2,7 +2,7 @@
 // cut across: the outer walls listed (the one the program picks by itself first), ticked ones get one 矩計図 each; none
 // ticked: the program's pick. A row clicked shows that wall selected in the 3D view; walls selected in the view before
 // the window is opened come ticked. Under it the rooms: ticked ones get a 展開図 each (their four walls a, b, c, d); none
-// ticked: none. OK keeps it with the project (Modeler::setDetailDrawings, one undo step).
+// ticked: none (the construction set: all the rooms, docs/lanes/interior1.md). OK keeps it with the project (Modeler::setDetailDrawings, one undo step).
 #include "MainWindow.h"
 
 #include <QCheckBox>
@@ -112,7 +112,8 @@ void MainWindow::showDetailDrawingsDialog() {
   }
   // 展開図: the rooms. Ticked: the rooms kept with the project; with none kept, the rooms (markers) selected in the view.
   auto* roomsHead = new QLabel(tr("展開図（室の中から四方の壁 a・b・c・d を見た図。矩計図の次。1/30 か 1/50）を描く室にチェックを付けます。"
-                                  "チェックした室ごとに 1 枚で、その階の平面図に展開記号（○に a・b・c・d）が付きます。チェックが無ければ描きません。"));
+                                  "チェックした室ごとに 1 枚で、その階の平面図に展開記号（○に a・b・c・d）が付きます。チェックが無ければ描きません。"
+                                  "\n実施図では、チェックした室だけを 1 枚に何室もまとめて描きます。チェックが無ければ全部の室です。"));
   roomsHead->setWordWrap(true);
   layout->addWidget(roomsHead);
   auto* roomList = new QListWidget(&dialog);

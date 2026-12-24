@@ -63,6 +63,8 @@ add_library(sbr_core STATIC
   src/EnvelopeDetails.cpp
   src/SectionDetails.cpp
   src/InteriorElevations.cpp
+  src/SpecInputs.cpp  # docs/lanes/interior1.md
+  src/InteriorDetailSheets.cpp  # lane interior1: the construction set's 展開図 (docs/lanes/interior1.md)
   src/Region.cpp
   src/RegionValues.cpp  # lane region1: the national region values per municipality (候補)
   src/PermitChanges.cpp  # lane change1: changes after the 確認済証 (規則第3条の2)

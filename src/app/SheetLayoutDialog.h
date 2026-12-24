@@ -37,6 +37,7 @@ namespace sbr::app {
 // is not given is not offered.
 struct DrawingSetHub {
   std::function<void()> sheetScales, sections, pen, detail;  // 紙ごとの縮尺 / 図面一式に出す断面 / 図面のペン / 矩計・展開
+  std::function<void()> specInputs;  // 特記仕様書の入力 (docs/lanes/interior1.md)
   std::function<void()> singleDrawing, sitePlan, areaEvidence;  // 1 枚ずつの図面 / 配置図だけ / 求積図
 };
 

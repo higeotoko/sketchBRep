@@ -20,6 +20,7 @@
 #include "sbr/doc/Porch.h"
 #include "sbr/doc/Roofing.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SpecInputs.h"
 #include "sbr/doc/SheetNotes.h"
 #include "sbr/doc/SiteDrainage.h"
 
@@ -129,6 +130,23 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
     return w.joined();
   };
   Writer w{t, sheets, {}};
+  // Lane interior1: what the sheet's own window keeps (SpecInputs.h), at the end of its work; the works that have no
+  // rows otherwise come last.
+  const SpecInputs own = specInputsOf(document);
+  std::vector<std::string> ended;
+  const auto ownRows = [&](const std::string& work) {
+    if (std::find(ended.begin(), ended.end(), work) != ended.end()) return;
+    ended.push_back(work);
+    w.work = work;
+    for (const SpecInputField& f : specInputFields()) {
+      if (f.work != work) continue;
+      const auto it = own.items.find(f.key);
+      const std::string words = it == own.items.end() ? std::string() : it->second;
+      if (f.always || !words.empty()) w.row(f.item, words);
+    }
+    for (const SpecInputRow& r : own.rows)
+      if (r.work == work) w.row(r.item, r.words);
+  };
   const auto parts = [&](const std::string& item, const std::string& part, const std::string& bare) {
     const std::string codes = symbols(part);
     Words without;
@@ -150,8 +168,8 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
   const std::string begin = outlineOf("start_date"), end = outlineOf("finish_date");
   w.row("工期（予定）", begin.empty() && end.empty() ? "" : (begin.empty() ? kOpen : begin) + " 〜 " + (end.empty() ? kOpen : end), {"計画概要"});
 
-  w.work = "仮設工事";
-  w.row("足場・養生・仮設の電気と水", "");
+  ownRows("一般");
+  ownRows("仮設工事");
 
   // ---- foundation
   w.work = "基礎工事";
@@ -176,6 +194,8 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
           w.row((foundationParts.list.size() > 1 ? part + "　" : std::string()) + words, r.item == "配筋" ? kOpen : r.value,
                 {"基礎・地盤説明書", "基礎断面詳細図", "基礎の配筋表"});
   w.row("床下の換気", underfloorVentText(specs), {"仕様表"});
+
+  ownRows("基礎工事");
 
   // ---- timber
   w.work = "木工事";
@@ -205,6 +225,8 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
   w.row("防腐・防蟻", specs.decay, {"仕様表"});
   if (!symbols("床の構造").empty()) parts("床の構造", "床の構造", "");
 
+  ownRows("木工事");
+
   // ---- roof
   const std::vector<std::string> finishes = {"外部仕上表"};
   if (roof) {
@@ -221,6 +243,7 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
     for (const DrainagePoint& p : siteDrainageOf(document).points)
       if (p.kind == "downspout") ++pipes, notes.add(p.note);
     if (pipes) w.row("竪樋", std::to_string(pipes) + " か所" + (notes.list.empty() ? "" : "　" + notes.joined()), {"屋根伏図", "配置図"});
+    ownRows("屋根工事");
   }
 
   // ---- outside
@@ -235,6 +258,7 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
       w.given("ポーチ", outlineOf("ext_porch"), finishes);
     if (balcony) w.row("ベランダ・バルコニー", outlineOf("ext_balcony"), finishes);
     else w.given("ベランダ・バルコニー", outlineOf("ext_balcony"), finishes);
+    ownRows("外装工事");
   }
 
   // ---- insulation: by the symbol where the part has one, with its R; in words where it has none
@@ -269,6 +293,7 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
         w.row(r[0], r[1] + " " + r[2] + " mm　" + (r[3] == kOpen ? "性能値 " + kOpen : r[3]), {"断熱仕様表"});
       }
     if (!any) w.row("断熱材", "");
+    ownRows("断熱工事");
   }
 
   // ---- doors and windows: the marks that share a fitting, a glass and a U
@@ -293,6 +318,7 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
       std::sort(m.list.begin(), m.list.end(), [](const std::string& a, const std::string& b) { return a.size() != b.size() ? a.size() < b.size() : a < b; });
       w.row(kinds[key.first], m.joined() + "：" + key.second, key.first == 2 ? std::vector<std::string>{"建具表"} : std::vector<std::string>{"建具表", "開口部仕様表"});
     }
+    ownRows("建具工事");
   }
 
   // ---- inside
@@ -324,6 +350,7 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
     finish("壁", "", nullptr, [](const RoomRow& r) { return r.wall.empty() ? std::string() : r.wall + "＋下地 " + (r.wallBase.empty() ? kOpen : r.wallBase); });
     finish("天井", "天井", &ups.ceilingOf, {});
     finish("巾木", "", nullptr, [](const RoomRow& r) { return r.skirting; });
+    ownRows("内装工事");
   }
 
   // ---- services
@@ -365,13 +392,16 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
   for (const PlumbingSpecItem& i : plumbingSpecItems()) measures += plumbing.spec.count(i.key) > 0;
   w.row("配管の腐食・逆流・凍結などの措置",
         measures ? std::to_string(plumbingSpecItems().size()) + " 項目のうち " + std::to_string(measures) + " 項目が入力済み" : "", {"配管設備の仕様書"});
+  ownRows("設備工事");
+  for (const SpecInputField& f : specInputFields()) ownRows(f.work);
+  for (const SpecInputRow& r : own.rows) ownRows(r.work);
 
   std::size_t open = 0;
   for (const auto& r : t.rows) open += r[2].find(kOpen) != std::string::npos;
   t.notes = {"モデルと設定に入っている値を、工事の種別ごとに集めた表です。値は元の所で直すと、ここも変わります。",
              "記号（R 屋根・W 壁・FS 床の構造・FF 床の仕上げ・C 天井）の中身は部位の構成表にあります。"};
   if (open)
-    t.notes.push_back("未入力のある行：" + std::to_string(open) + "。工事の前に決めて入れます。仮設工事は入れる欄がまだ無いので、いつも未入力です。");
+    t.notes.push_back("未入力のある行：" + std::to_string(open) + "。工事の前に決めて入れます。入れる所は「特記仕様書の入力」の窓に、行ごとに出ます。");
   t.notes.push_back("この表に無い施工の方法・品質の基準は、書いていません。");
   return t;
 }
