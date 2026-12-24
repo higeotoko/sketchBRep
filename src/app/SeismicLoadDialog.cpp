@@ -1,6 +1,8 @@
 // Lane seismic1: see SeismicLoadDialog.h.
 #include "SeismicLoadDialog.h"
 
+#include <algorithm>
+
 #include <QAbstractButton>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -57,7 +59,7 @@ json numberFrom(const QString& text, const QString& what) {
 SeismicLoadDialog::SeismicLoadDialog(MainWindow* window) : QDialog(window), window_(window) {
   setObjectName(QStringLiteral("seismicLoadDialog"));
   setWindowTitle(tr("建物の重さと地震力（令88条・参考値）"));
-  resize(1120, 760);
+  resize(1120, 780);
   auto* layout = new QVBoxLayout(this);
   auto* notice = new QLabel(tr("モデルから部位ごとの重さを拾い、階ごとの地震力 Qi ＝ Ci × ΣW（Ci ＝ Z・Rt・Ai・C0）を出します。参考値で、構造計算書ではありません。\n"
                                "重さの分からない部位がある間は、合計を出さず、足りない物を下に名指しします。"),
@@ -85,7 +87,7 @@ SeismicLoadDialog::SeismicLoadDialog(MainWindow* window) : QDialog(window), wind
   tabs_->setObjectName(QStringLiteral("seismicTabs"));
   layout->addWidget(tabs_, 1);
 
-  parts_ = table("seismicParts", {tr("どの階へ"), tr("部位"), tr("名前"), tr("量"), tr("単位の重さ"), tr("重さ kN"), tr("根拠")});
+  parts_ = table("seismicParts", {tr("どの階へ"), tr("部位"), tr("量"), tr("単位の重さ"), tr("重さ kN"), tr("名前"), tr("根拠")});
   tabs_->addTab(parts_, tr("重さの拾い出し"));
 
   auto* page = new QWidget(this);
@@ -136,6 +138,8 @@ SeismicLoadDialog::SeismicLoadDialog(MainWindow* window) : QDialog(window), wind
   storeyNote->setWordWrap(true);
   box->addWidget(storeyNote);
   storeys_ = table("seismicStoreys", {tr("階"), tr("その他の荷重 kN"), tr("出典"), tr("積雪荷重 kN"), tr("出典")});
+  storeys_->setMinimumHeight(100);
+  for (QTableWidget* t : {parts_, others_, storeys_}) t->horizontalHeader()->setStretchLastSection(true);
   box->addWidget(storeys_, 1);
   tabs_->addTab(page, tr("足りない値の入力"));
 
@@ -151,7 +155,7 @@ SeismicLoadDialog::SeismicLoadDialog(MainWindow* window) : QDialog(window), wind
   auto* scroll = new QScrollArea(this);  // the list of what is missing can be long: never pushes the tables out
   scroll->setWidget(status_);
   scroll->setWidgetResizable(true);
-  scroll->setFixedHeight(130);
+  scroll->setFixedHeight(100);
   layout->addWidget(scroll);
 
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
@@ -200,11 +204,11 @@ void SeismicLoadDialog::reload() {
       const QString unit = words(p, "amount_unit");
       const bool known = p.at("kn").is_number();
       const int digits = unit == QStringLiteral("㎥") ? 3 : unit == QStringLiteral("㎡") ? 2 : 0;
-      const QStringList cells = {words(s, "name"), words(p, "part"), words(p, "name"), p.at("amount").is_number() ? figure(p, "amount", digits) + QStringLiteral(" ") + unit : QString(),
+      const QStringList cells = {words(s, "name"), words(p, "part"), p.at("amount").is_number() ? figure(p, "amount", digits) + QStringLiteral(" ") + unit : QString(),
                                  p.at("unit_weight").is_number() ? plain(p, "unit_weight") + QStringLiteral(" ") + words(p, "unit_weight_unit") : QString(),
-                                 known ? figure(p, "kn", 2) : tr("未入力"), words(p, "basis")};
+                                 known ? figure(p, "kn", 2) : tr("未入力"), words(p, "name"), words(p, "basis")};
       for (int c = 0; c < cells.size(); ++c) {
-        auto* item = cell(cells[c], c >= 3 && c <= 5);
+        auto* item = cell(cells[c], c >= 2 && c <= 4);
         if (!known) item->setForeground(QColor(0xb0, 0x20, 0x20));
         parts_->setItem(at, c, item);
       }
@@ -280,6 +284,9 @@ void SeismicLoadDialog::reload() {
     }
   }
   for (QTableWidget* t : {result_, parts_, others_, storeys_}) fitColumnsToContents(t);
+  storeys_->setColumnWidth(2, std::max(storeys_->columnWidth(2), 300));
+  parts_->setColumnWidth(1, std::min(parts_->columnWidth(1), 300));  // the weights stay in sight; the whole text is in the tooltip
+  result_->setMinimumHeight(std::min(170, result_->horizontalHeader()->sizeHint().height() + 4 + result_->rowCount() * result_->verticalHeader()->defaultSectionSize()));
 
   QStringList told;
   if (!r.at("missing").empty()) {

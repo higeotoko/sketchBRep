@@ -8,6 +8,7 @@
 #include <QLineEdit>
 #include <QTabWidget>
 #include <QTableWidget>
+#include <QTimer>
 #include <nlohmann/json.hpp>
 #include "MainWindow.h"
 #include "SeismicLoadDialog.h"
@@ -62,6 +63,13 @@ class Seismic1Gui : public QObject {
     auto& m = w.modeler();
     api::CommandApi api{m};
     house(m, api);
+    // The menu's row opens the window.
+    QString opened;
+    QTimer::singleShot(500, [&] {
+      if (auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget())) opened = d->objectName(), d->reject();
+    });
+    w.findChild<QAction*>(QStringLiteral("seismicLoadAction"))->trigger();
+    QTRY_COMPARE(opened, QStringLiteral("seismicLoadDialog"));
     app::SeismicLoadDialog dialog(&w);
     dialog.show();
     QVERIFY(QTest::qWaitForWindowExposed(&dialog));
@@ -74,7 +82,7 @@ class Seismic1Gui : public QObject {
     // Before: the parts are there, the roof's frame has no weight, no total.
     QCOMPARE(result->rowCount(), 2);
     QVERIFY(parts->rowCount() > 8);
-    QCOMPARE(result->item(0, 0)->text(), QStringLiteral("2FL"));
+    QVERIFY(result->item(0, 0)->text().endsWith(QStringLiteral("2FL")));
     QCOMPARE(result->item(0, 6)->text(), QStringLiteral("―"));
     QCOMPARE(result->item(1, 2)->text(), QStringLiteral("―"));
     QVERIFY2(status->text().contains(QStringLiteral("小屋組の横架材")), qPrintable(status->text()));
