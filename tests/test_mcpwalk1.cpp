@@ -84,6 +84,16 @@ TEST_F(Mcpwalk1, AnArgumentTheCommandDoesNotKnowIsSaidBesideTheAnswer) {
   EXPECT_EQ(b["notes"].size(), 1u);
 }
 
+TEST_F(Mcpwalk1, ACommandThatMakesAgainListsTheMakersArguments) {
+  for (const auto& [again, maker] : {std::pair{"change_porch", "make_porch"}, std::pair{"change_bay_window", "make_bay_window"}}) {
+    const json made = ok("find_commands", {{"names", {maker}}})["commands"][0]["input_schema"]["properties"];
+    const json listed = ok("find_commands", {{"names", {again}}})["commands"][0]["input_schema"];
+    for (const auto& [key, property] : made.items()) EXPECT_TRUE(listed["properties"].contains(key)) << again << " " << key;
+    EXPECT_EQ(listed["required"], json::array({"id"}));
+  }
+  EXPECT_FALSE(run("change_porch", {{"id", "x"}, {"gradient", 6}, {"posts", json::array()}}).contains("notes"));
+}
+
 TEST_F(Mcpwalk1, TheMcpAnswerCarriesTheNoteAsATextOfItsOwn) {
   api::McpServer server([&](const std::string& r) { return api.execute(r); }, "test");
   const auto reply = json::parse(*server.handle(

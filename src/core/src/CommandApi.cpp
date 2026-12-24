@@ -11342,6 +11342,27 @@ void sayBeside(const std::string& note) {
   if (gathering && std::find(gathering->begin(), gathering->end(), note) == gathering->end()) gathering->push_back(note);
 }
 
+// The arguments of a built-in command. A command that makes a thing again takes every value of the one that makes it: listed
+// with its own, each also null (null puts some of them back to the default).
+json argumentsOf(const CommandDef& def) {
+  json schema = json::parse(def.schema);
+  static const std::map<std::string, std::string> again = {{"change_porch", "make_porch"}, {"change_bay_window", "make_bay_window"}};
+  const auto it = again.find(def.name);
+  if (it == again.end()) return schema;
+  for (const CommandDef& maker : commands()) {
+    if (it->second != maker.name) continue;
+    const json made = json::parse(maker.schema);
+    for (const auto& [key, property] : made.at("properties").items()) {
+      if (schema["properties"].contains(key)) continue;
+      json one = property;
+      if (one.contains("type") && one["type"].is_string()) one["type"] = json::array({one["type"], "null"});
+      if (one.contains("enum")) one["enum"].push_back(nullptr);
+      schema["properties"][key] = std::move(one);
+    }
+  }
+  return schema;
+}
+
 // One command with what CommandHelp does around it: 'brief' is the command's own only where it says so.
 json runKnown(const std::string& name, const char* description, const json& schema, json args,
               const std::function<json(const json&)>& body) {
@@ -11387,7 +11408,7 @@ json run(const Context& c, const json& request, int depth) {
     }
     for (const CommandDef& def : commands()) {
       if (name != def.name) continue;
-      schema = json::parse(def.schema);
+      schema = argumentsOf(def);
       return json{{"ok", true}, {"result", runKnown(name, def.description, schema, args, [&](const json& a) { return def.run(c.modeler, a); })}};
     }
     for (const CommandApi::Extension& e : c.extensions) {
@@ -11541,7 +11562,7 @@ std::string CommandApi::schemaJson() const {
     if (isFileCommand(c.name) && !options_.allowFileCommands && !(c.name == "save_copy" && options_.allowSaveCopy)) continue;
     json entry = {{"name", c.name},
                   {"description", c.description},
-                  {"input_schema", json::parse(c.schema)},
+                  {"input_schema", argumentsOf(c)},
                   {"effect", toString(builtinEffect(c.name))}};
     pointref::widenSchema(entry["input_schema"]);  // lane pointref: points / vectors also take references
     help::addBrief(entry);  // lane mcpwalk1

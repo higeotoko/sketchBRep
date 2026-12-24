@@ -271,7 +271,8 @@ bool wordIn(const std::string& text, const std::string& word) {
 std::string typeName(const json& property) {
   if (property.contains("enum")) {
     std::string all;
-    for (const json& v : property["enum"]) all += (all.empty() ? "" : "|") + (v.is_string() ? v.get<std::string>() : v.dump());
+    for (const json& v : property["enum"])
+      if (!v.is_null()) all += (all.empty() ? "" : "|") + (v.is_string() ? v.get<std::string>() : v.dump());
     return all;
   }
   const json type = property.value("type", json());
