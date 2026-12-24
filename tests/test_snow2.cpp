@@ -68,6 +68,16 @@ TEST(Snow2Table, EveryRowHasItsArticleAndDay) {
   EXPECT_EQ(rows, 147);
 }
 
+// Every row keeps the source it was read from: 大田区's name for its source is not 太田市's.
+TEST(Snow2Table, TheSourceIsOfTheSameTown) {
+  const std::pair<const char*, const char*> want[] = {{"13111", "大田区"}, {"10205", "太田市"}, {"34202", "呉市"}, {"41201", "佐賀市"}};
+  for (const auto& [code, town] : want) {
+    const doc::MunicipalValue* s = snow(code);
+    ASSERT_TRUE(s) << town;
+    EXPECT_NE(doc::municipalSource(s->sourceKey).source.title.find(town), std::string::npos) << town;
+  }
+}
+
 // Read, but not a value the table can hold, or not read in the rule's own text: no row (docs/lanes/snow2.md).
 TEST(Snow2Table, WhatWasNotReadHasNoRow) {
   for (const char* code : {"11227", "13212", "23201", "27203", "28206", "46222", "47201", "39201", "10203"})

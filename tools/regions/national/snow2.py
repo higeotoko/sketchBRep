@@ -307,8 +307,8 @@ d1("snow_nasushiobara", "那須塩原市建築基準法施行細則 第16条", "
 split("栃木県", "那須塩原市", "snow_nasushiobara", [
     ("関谷・金沢・宇津野・下大貫・上大貫・高阿津・下田野・遅野沢・蟇沼・折戸・上横林・横林・接骨木", 0.50),
     ("板室・塩原・中塩原・上塩原", 0.60), ("湯本塩原", 1.00), ("ほかの区域", 0.40)])
-square("snow_ota", "太田市建築基準法施行細則 第18条", "krr125")
-whole("群馬県", "太田市", "snow_ota", 0.30)
+square("snow_ota_gunma", "太田市建築基準法施行細則 第18条", "krr125")
+whole("群馬県", "太田市", "snow_ota_gunma", 0.30)
 static("snow_tatebayashi", "館林市建築基準法施行細則 第19条", "https://www.city.tatebayashi.gunma.jp/reiki", "H363902100005")
 whole("群馬県", "館林市", "snow_tatebayashi", 0.30)
 
@@ -488,6 +488,9 @@ def merge(path, prefectures=None):
         text = f.read()
     doc = json.loads(text)
     new, sources = rows(doc["municipalities"])
+    taken = [k for k in sources if k in doc["sources"] and doc["sources"][k].get("record") != "docs/lanes/snow2.md"]
+    if taken:
+        raise ValueError("another lane's sources have these names: " + ", ".join(taken))
     new = {c: r for c, r in new.items() if not prefectures or doc["municipalities"][c]["p"] in prefectures}
     dump = lambda k, v: json.dumps(k) + ":" + json.dumps(v, ensure_ascii=False, separators=(",", ":"))
     used = {r["source"] for r in new.values()}

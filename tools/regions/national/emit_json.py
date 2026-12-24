@@ -125,6 +125,8 @@ for code, row in rest.items():
     if "snow" in municipalities[code]:
         raise ValueError("%s snow is given twice" % code)
     municipalities[code]["snow"] = row
+if set(rest_sources) & set(sources):
+    raise ValueError("source names given twice: %s" % sorted(set(rest_sources) & set(sources)))
 sources.update(rest_sources)
 
 doc = {
