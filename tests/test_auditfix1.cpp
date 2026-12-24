@@ -315,3 +315,26 @@ TEST_F(AuditFix1, TheSlopedBeamsEndsAreOnTheHardwareList) {
   again();
   EXPECT_TRUE(listed("架空金物 T-1"));
 }
+
+// The site plan's notes stay in the column at its right when they are more than its narrowest width holds (they went above the
+// drawing, and the site was drawn a scale or two smaller).
+TEST_F(AuditFix1, ManyNotesTakeAWiderColumn) {
+  twoStoreys();
+  site();
+  auto v = draw::makeView(m.document(), draw::sitePlanView());
+  ASSERT_TRUE(v) << v.error();
+  v->calculationNotes.assign(40, "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみ");  // 32 characters: two lines in 30
+  draw::SheetSpec spec;
+  spec.scale = 200;
+  spec.paper = "A3";
+  const auto sheet = draw::layoutSheet(*v, spec);
+  ASSERT_TRUE(sheet) << sheet.error();
+  EXPECT_FALSE(sheet->overflows);
+  int notes = 0;
+  for (const auto& i : sheet->items)
+    if (has(i.text, "あいうえお")) {
+      ++notes;
+      EXPECT_GT(i.points.front().X() / spec.scale, sheet->paperWidth / 2) << i.text;
+    }
+  EXPECT_EQ(notes, 40);
+}
