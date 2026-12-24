@@ -187,7 +187,7 @@ TEST_F(LawAudit, EveryMachineOfAKindMustMeetTheSpecification) {
     return std::string("(none)");
   };
   const json led{{"kind", "lighting"}, {"name", "LED ダウンライト"}}, bulb{{"kind", "lighting"}, {"name", "白熱灯"}};
-  EXPECT_EQ(verdict({led}, "照明設備"), "適");
+  EXPECT_EQ(verdict(json::array({led}), "照明設備"), "適");
   EXPECT_NE(verdict({led, bulb}, "照明設備"), "適");
   const json pump{{"kind", "hot_water"}, {"name", "エコキュート"}}, gas{{"kind", "hot_water"}, {"name", "ガス給湯機"}, {"value", "モード熱効率 70%"}};
   EXPECT_EQ(verdict({pump}, "給湯設備"), "適");
