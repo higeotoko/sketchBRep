@@ -312,7 +312,7 @@ Result<TopoDS_Shape> sweep(const TopoDS_Shape& given, const TopoDS_Wire& path) {
   }
 }
 
-Result<TopoDS_Wire> pathFromEdges(const std::vector<TopoDS_Edge>& input, const gp_Pnt& near) {
+Result<TopoDS_Wire> pathFromEdges(const std::vector<TopoDS_Edge>& input, const gp_Pnt& startsBy) {
   using R = Result<TopoDS_Wire>;
   constexpr double kJoin = 1e-4;
   if (input.empty()) return R::failure("No edges for the path");
@@ -372,11 +372,11 @@ Result<TopoDS_Wire> pathFromEdges(const std::vector<TopoDS_Edge>& input, const g
   if (!openEnds.empty()) {
     start = openEnds.front();
     for (std::size_t i : openEnds) {
-      if (nodes[i].Distance(near) < nodes[start].Distance(near)) start = i;
+      if (nodes[i].Distance(startsBy) < nodes[start].Distance(startsBy)) start = i;
     }
   } else {
     for (std::size_t i = 0; i < nodes.size(); ++i) {
-      if (nodes[i].Distance(near) < nodes[start].Distance(near)) start = i;
+      if (nodes[i].Distance(startsBy) < nodes[start].Distance(startsBy)) start = i;
     }
   }
   // Walk the chain.

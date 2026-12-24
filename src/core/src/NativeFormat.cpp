@@ -3,6 +3,7 @@
 #include "sbr/doc/SelectionTools.h"  // lane smalltools
 #include "sbr/ConstructionWall.h"
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>

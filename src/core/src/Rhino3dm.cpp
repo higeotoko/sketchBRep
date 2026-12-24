@@ -1,6 +1,7 @@
 #include "sbr/geom/Rhino3dm.h"
 #include "sbr/KernelError.h"
 
+#include <memory>
 #include <sstream>
 
 namespace sbr::geom {
