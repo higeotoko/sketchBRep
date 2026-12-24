@@ -328,7 +328,7 @@ TEST_F(Precut1, HardwareListAndDetailAgreeWithThePlans) {
       if (r[1].rfind(what, 0) == 0 && (part.empty() || r[0] == part)) return r;
     return std::vector<std::string>(5);
   };
-  EXPECT_TRUE(has(row(before, "アンカーボルト")[4], "伏図の●"));
+  EXPECT_TRUE(has(row(before, "アンカーボルト")[4], "伏図の印（凡例のアンカーボルト）"));
   EXPECT_TRUE(has(row(t, "アンカーボルト M12")[4], "伏図の○"));
   if (const auto joist = row(t, "継手", "根太"); !joist[0].empty()) EXPECT_TRUE(has(joist[4], "伏図に印は描いていない"));
   EXPECT_TRUE(has(row(t, "継手", "胴差")[4], "位置は伏図の継手の印"));

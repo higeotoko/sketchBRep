@@ -148,6 +148,13 @@ codereview2（docs/lanes/codereview2.md）の続き。まとめ役の決め 2 �
 - 決めに合わせて期待値を変えた：避難施設（居室が無い時は未評価。`trimedit` の `test_lawaudit1.cpp` をそのまま取った）、内装の面積（天井の仕上げが未入力なら未評価）、断熱仕様表（断熱の無い壁の行が増え、平面の紙に入らず「断熱仕様表」の自分の紙に出ることがある）。
 - `test_gui` の室の行は 10 → 11（refcompare1 の「敷地内の通路」の分）。
 
+### 6-2 base480 の CI の赤（2026-12-25、`origin/lane/check` = ff366840 を merge した上で）
+
+- `CodeReview3.*`：テストの共通の作り（`levels` の JSON の並び）の誤りと、主要用途を入れていなかった事（`NoHabitableRoom…`。「未評価」が正しい）。
+- `Precut1.HardwareListAndDetailAgreeWithThePlans`：**コードの壊れ**。一覧の注が「伏図の印（凡例のアンカーボルト）」に変わり（drawpolish1）、実施図の置き換え（`hardwareForWork`）が古い字のままだった。実施図は「伏図の○（凡例のアンカーボルト M12）」に。
+- `RoofLayers.CeilingInsulationIsALayerOfItsOwn`・`Schedules.CeilingInsulation`：断熱仕様表が行の増加で自分の紙に移った。テストはその紙も読む。
+- 計算テスト：頼まれた組と提出用・図の仕上げの組 196 本が緑。`tools/lint/portable_cpp.py` は 0 件。golden は回していない。
+
 ## 7. 一括ビルドで見てほしい所
 
 - **値が変わる**：地階のある家の延べ面積（1）。下屋に小屋組 0 を入れていた家の地震力は未評価に（§1-2）。

@@ -14,6 +14,7 @@
 #include "ThicknessText.h"  // lane tablefix
 #include "sbr/doc/Lighting.h"  // docs/lanes/light1.md
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
+#include <iterator>
 #include <ctime>
 #include <optional>
 #include <regex>  // lane hlast

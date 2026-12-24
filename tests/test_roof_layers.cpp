@@ -239,7 +239,7 @@ TEST_F(RoofLayers, CeilingInsulationIsALayerOfItsOwn) {
   std::vector<std::string> texts;
   std::string all;
   for (std::size_t i = 0; i < set->names.size(); ++i)
-    if (set->names[i] == "断熱範囲図（1FL）")
+    if (set->names[i] == "断熱範囲図（1FL）" || set->names[i] == "断熱仕様表")  // (its own sheet when the plan has no room for it)
       for (const auto& item : set->sheets[i].items)
         if (item.kind == sbr::draw::Item::Kind::Text) {
           texts.push_back(item.text);

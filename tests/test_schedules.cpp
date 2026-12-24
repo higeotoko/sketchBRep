@@ -1,5 +1,6 @@
 // Tables and tags read from the model (docs/90 G-11, docs/97 N-10 / N-11, docs/104): the door
 // and window schedule, the room schedule, areas by storey, and the marks on plans.
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <set>

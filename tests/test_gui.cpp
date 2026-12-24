@@ -10,6 +10,7 @@
 // Phase 1 acceptance test driving the real main window with synthetic input:
 // draw a rectangle, push/pull it 3000 mm, save, reopen and re-edit.
 
+#include <algorithm>
 #include <cmath>
 
 #include <BRepAdaptor_Curve.hxx>
