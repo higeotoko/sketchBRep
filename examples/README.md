@@ -15,6 +15,7 @@
 | `example_k.sbr` | L 字の 2 階建て（1 階 71.21 m²。下屋・吹抜け・バルコニー・和室）。同上 | `tools/examples/example_k.py` → `example_k_calls.json`、2026-12-24 |
 | `example_n.sbr` | 登り梁の家 | `tools/examples/example_n_calls.json` |
 
+- E・F・G・H・I・N は 2026-12-24 に入力を直して保存し直した（換気・見付面積・耐力壁など。`tools/examples/example_*_exinput1_calls.json`、[記録](../docs/lanes/exinput1.md)）。同じ命令の列を、保存し直した後の物にもう一度流さない。I は付近見取図の位置が無く、「止まる」が 1 件残る。
 - 開く時は写しを使い、上書きで保存しない。`sbr_cli --open examples/example_h.sbr --mcp` など。
 - 更新するのは、保存の形が変わった時か、例題の入力を変えた時だけ（1 つ 2〜5 MB あり、変えるたびに履歴が増える）。
 - 公開されていない建築主・敷地・図面から作ったファイルは入れない（このリポジトリは公開）。例題 I を入れたのはオーナーの判断（2026-12-22、公開されているデータ）。
