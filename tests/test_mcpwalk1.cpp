@@ -228,7 +228,8 @@ TEST_F(Mcpwalk1, ACommandIsFoundByWords) {
   EXPECT_TRUE(one["commands"][0].contains("input_schema"));
   EXPECT_EQ(one["unknown"], json::array({"no_such"}));
   refused("find_commands");
-  EXPECT_EQ(api.effectOf(R"({"command":"find_commands","args":{"query":"x"}})"), api::CommandApi::Effect::Read);
+  const std::string asked = R"({"command":"find_commands","args":{"query":"x"}})";  // outside the macro (MSVC)
+  EXPECT_EQ(api.effectOf(asked), api::CommandApi::Effect::Read);
 }
 
 TEST_F(Mcpwalk1, LongAnswersHaveAShortForm) {

@@ -170,7 +170,8 @@ TEST(Robust1, WholeNumbersOutOfRangeAreNotCutToOthers) {
 }
 
 TEST(Robust1, DeepNestingIsRefusedBeforeItIsRead) {
-  EXPECT_TRUE(jsonNestingWithin(R"({"a": "[[[[", "b": "\"[[["})", 1));
+  const std::string quoted = R"({"a": "[[[[", "b": "\"[[["})";  // outside the macro: MSVC misreads it there
+  EXPECT_TRUE(jsonNestingWithin(quoted, 1));
   EXPECT_FALSE(jsonNestingWithin("[[1]]", 1));
   Document d;
   EXPECT_FALSE(deserializeDocument(std::string(3000000, '['), d).ok());
