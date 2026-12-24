@@ -240,6 +240,7 @@
 "snow_kure":{"title":"呉市建築基準法施行細則 第11条の2","url":"https://www.city.kure.lg.jp/~reiki/H406902100009/H406902100009_j.html","checked_on":"2026-12-24","citation":"呉市建築基準法施行細則 第11条の2","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/snow2.md"},
 "snow_onomichi":{"title":"尾道市建築基準法施行細則 第16条","url":"https://krm306.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf","checked_on":"2026-12-24","citation":"尾道市建築基準法施行細則 第16条","verification":"primary","verification_text":"市の例規集で、細則を検索して本文を読んだ（URL は例規集の入口）","record":"docs/lanes/snow2.md"},
 "snow_matsuyama":{"title":"松山市建築基準法施行規則 第14条の2","url":"https://kro202.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf","checked_on":"2026-12-24","citation":"松山市建築基準法施行規則 第14条の2","verification":"primary","verification_text":"市の例規集で、細則を検索して本文を読んだ（URL は例規集の入口）","record":"docs/lanes/snow2.md"},
+"snow_omuta":{"title":"大牟田市建築基準法施行細則 第8条の2","url":"https://en3-jg.d1-law.com/omuta/d1w_reiki/H412902100038/H412902100038_j.html","checked_on":"2026-12-24","citation":"大牟田市建築基準法施行細則 第8条の2","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/snow2.md"},
 "snow_nobeoka":{"title":"延岡市建築基準法施行細則 第14条の2","url":"https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A91AC49CD&houcd=H411902100015","checked_on":"2026-12-24","citation":"延岡市建築基準法施行細則 第14条の2","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/snow2.md"}
 },
 "municipalities":{
@@ -1718,7 +1719,7 @@
 "39428":{"p":"高知県","n":"黒潮町","seismic_z":0.9,"wind_v0":38,"energy_zone":6,"snow":{"needs":["敷地の標高"],"note":"d（m）＝ 基準垂直積雪量＋(標高−役場の標高)×0.0004 か 0.0014（別表の市町村ごとの値）","source":"snow_kochi"}},
 "40100":{"p":"福岡県","n":"北九州市","seismic_z":0.8,"wind_v0":34,"energy_zone":6,"snow":{"needs":["敷地の標高"],"note":"標高 250 m 未満 0.20 m、500 m 未満 0.35 m、500 m 以上 0.50 m","source":"snow_kitakyushu"}},
 "40130":{"p":"福岡県","n":"福岡市","seismic_z":0.8,"wind_v0":34,"energy_zone":7,"snow":{"value_m":0.2,"source":"snow_fukuoka_shi"}},
-"40202":{"p":"福岡県","n":"大牟田市","seismic_z":0.8,"wind_v0":34,"energy_zone":6},
+"40202":{"p":"福岡県","n":"大牟田市","seismic_z":0.8,"wind_v0":34,"energy_zone":6,"snow":{"value_m":0.19,"source":"snow_omuta"}},
 "40203":{"p":"福岡県","n":"久留米市","seismic_z":0.8,"wind_v0":{"split":[["久留米市",34],["田主丸町",32],["北野町",32],["城島町",34],["三潴町",34]]},"energy_zone":6,"snow":{"value_m":0.21,"source":"snow_kurume"}},
 "40204":{"p":"福岡県","n":"直方市","seismic_z":0.8,"wind_v0":34,"energy_zone":6,"snow":{"value_m":0.21,"source":"snow_fukuoka","heavy":"none"}},
 "40205":{"p":"福岡県","n":"飯塚市","seismic_z":0.8,"wind_v0":34,"energy_zone":6,"snow":{"value_m":0.23,"source":"snow_fukuoka","heavy":"none"}},
