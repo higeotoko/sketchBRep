@@ -392,6 +392,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showOverlayPanel();  // lane visual1: 表示 › 重ねて見せる
   void showTakeOffDialog();
   void showWallQuantityDialog();
+  void showWindLoadDialog();  // lane wind1 (WindLoadDialog.cpp): 令87条の風圧力
   void showWallBaysDialog();
   // Lane bearingwall (M-5): add_bearing_wall from the screen (BearingWallUi.cpp): previewed, then applied; a refusal is
   // told with its reasons and fixes. The dialog takes the selected wall or two columns.

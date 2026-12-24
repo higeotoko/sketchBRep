@@ -112,9 +112,7 @@ struct Raster {
   }
 };
 
-struct Mesh {
-  std::vector<std::array<gp_Pnt, 3>> triangles;
-};
+using Mesh = WindBody;  // lane wind1: the same triangles for the wind's faces (windBodies)
 Mesh meshOf(const TopoDS_Shape& shape, double deflection) {
   Mesh out;
   TopTools_IndexedMapOfShape faces;
@@ -156,20 +154,11 @@ std::shared_ptr<const Outlines> outlinesOf(const doc::Document& d, double cell) 
   std::snprintf(name, sizeof name, "wind_outlines:%.17g", cell);
   return d.kept<std::shared_ptr<const Outlines>>(name, [&] {
     auto out = std::make_shared<Outlines>();
-    std::vector<Mesh> meshes;
-    Bnd_Box all;
-    for (const auto& o : d.objects()) {
-      if (o.isContainer() || !d.isVisible(o.id) || o.layer == "Grid") continue;
-      const auto shape = d.worldShape(o);
-      if (shape.IsNull()) continue;
-      const Bnd_Box bb = d.worldBounds(o);
-      if (bb.IsVoid()) continue;
-      meshes.push_back(meshOf(shape, std::max(1.0, cell / 5)));
-      if (meshes.back().triangles.empty()) { meshes.pop_back(); ++out->skipped; continue; }
-      all.Add(bb);
-    }
-    if (all.IsVoid()) return std::shared_ptr<const Outlines>(out);
-    const Box w = boxOf(all);
+    const WindBodies bodies = windBodies(d, cell);  // lane wind1: taken out, for WindLoad's faces too
+    const std::vector<Mesh>& meshes = bodies.bodies;
+    out->skipped = bodies.skipped;
+    if (meshes.empty()) return std::shared_ptr<const Outlines>(out);
+    const Box w{bodies.lo[0], bodies.lo[1], bodies.lo[2], bodies.hi[0], bodies.hi[1], bodies.hi[2]};
     out->box = w;
     try {
       out->yz.emplace(w.y0 - cell, w.y1 + cell, w.z0 - cell, w.z1 + cell, cell);
@@ -579,6 +568,27 @@ std::vector<std::vector<std::array<double, 2>>> windOutlines(const doc::Document
     if (polygon.size() >= 3) out.push_back(std::move(polygon));
     i = k;
   }
+  return out;
+}
+
+// Lane wind1 (docs/lanes/wind1.md): the bodies the wind's projections are made of.
+WindBodies windBodies(const doc::Document& d, double cell) {
+  WindBodies out;
+  Bnd_Box all;
+  for (const auto& o : d.objects()) {
+    if (o.isContainer() || !d.isVisible(o.id) || o.layer == "Grid") continue;
+    const auto shape = d.worldShape(o);
+    if (shape.IsNull()) continue;
+    const Bnd_Box bb = d.worldBounds(o);
+    if (bb.IsVoid()) continue;
+    out.bodies.push_back(meshOf(shape, std::max(1.0, cell / 5)));
+    if (out.bodies.back().triangles.empty()) { out.bodies.pop_back(); ++out.skipped; continue; }
+    all.Add(bb);
+  }
+  if (all.IsVoid()) return out;
+  const Box w = boxOf(all);
+  out.lo = {w.x0, w.y0, w.z0};
+  out.hi = {w.x1, w.y1, w.z1};
   return out;
 }
 
