@@ -489,6 +489,19 @@ TEST_F(Ceiling, ASmallRoomsWordsGoOutOnALeaderOnBothStoreys) {
              });
     });
     EXPECT_TRUE(led) << name;
+    // Lane workfix1: out through its own outer walls (its right and its foot), not over the room beside or above it.
+    double x0 = 1e300, x1 = -1e300, y0 = 1e300, y1 = -1e300;
+    for (const auto& i : plan->items)
+      if (i.legend == draw::kCeilingPatternLegend + std::string("C2"))
+        for (const auto& p : i.points) x0 = std::min(x0, p.X()), x1 = std::max(x1, p.X()), y0 = std::min(y0, p.Y()), y1 = std::max(y1, p.Y());
+    const double g = 3.0 * plan->scale;
+    for (const auto& i : plan->items)
+      if (i.pen == draw::Pen::Text && i.kind == draw::Item::Kind::Line && i.points.size() == 2)
+        for (int k = 0; k <= 50; ++k) {
+          const gp_Pnt2d p(i.points[0].XY() + (i.points[1].XY() - i.points[0].XY()) * (k / 50.0));
+          if (p.X() > x0 - 6370 && p.X() < x1 && p.Y() < y0 + 3640 && p.Y() > y0)
+            EXPECT_TRUE(p.X() > x0 - g && p.Y() < y1 + g) << name << " " << p.X() - x0 << " " << p.Y() - y0;
+        }
     for (const auto& finding : draw::checkSheet(*plan))
       EXPECT_FALSE(finding.kind == "text_on_text" || finding.kind == "line_through_text") << name << " " << finding.text << " / " << finding.other;
   }

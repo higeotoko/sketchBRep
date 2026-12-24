@@ -359,6 +359,9 @@ struct View {
     std::vector<gp_Pnt2d> seenAt;
     // Lane ceiling1: what its leader points at when the words are moved away from `at` (a fitting's centre); `at` when not set.
     std::optional<gp_Pnt2d> target;
+    // Lane workfix1: with `room`, a 天井伏図's room too small for its words: led out from one of these points in the room by
+    // the way that goes over the least of the other rooms (straight out of its outer wall), the shortest of those.
+    std::vector<gp_Pnt2d> outFrom;
   };
   std::vector<BracingMark> bracingMarks;
   // Lane hdraw: the words' heights the project chose (doc::textHeights), for the sheet's layout (mm on paper).
