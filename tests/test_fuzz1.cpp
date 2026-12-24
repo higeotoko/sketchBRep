@@ -130,6 +130,22 @@ TEST(Fuzz1, TheKernelsNamesAreNotInTheAnswer) {
   EXPECT_EQ(sbr::kernelMessage(Standard_Failure("")), "this shape could not be worked out");
 }
 
+// Walls fitted again to the same roof: nothing changes, so no step is left and what was undone can still be redone.
+TEST(Fuzz1, ACommandThatChangesNothingLeavesNoStep) {
+  Sequence run(folder("nothing"));
+  ASSERT_TRUE(run.open(smallHouse()).ok());
+  // (The first one after a file was opened moves the last digit of the walls' volumes, read back from the text.)
+  ASSERT_TRUE(run.take({"fit_walls_to_roof", {{"roof", "@roof:0"}}})) << run.lastAnswer();
+  ASSERT_TRUE(run.take({"create_box", {{"origin", {9000, 0, 0}}, {"width", 600}, {"depth", 600}, {"height", 900}}})) << run.lastAnswer();
+  ASSERT_TRUE(run.take({"undo", json::object()}));
+  auto& history = run.modeler().history();
+  const auto steps = history.undoCount();
+  EXPECT_TRUE(run.take({"fit_walls_to_roof", {{"roof", "@roof:0"}}})) << run.lastAnswer();
+  EXPECT_EQ(history.undoCount(), steps);
+  EXPECT_TRUE(history.canRedo());
+  EXPECT_EQ(all(run.finds()), "");
+}
+
 // The short run: the same steps each time. The long ones: tools/fuzz/run_seq.py.
 TEST(Fuzz1, ShortRunOnTheSmallHouse) {
   const auto corpus = sbr::fuzz::readSteps(kFuzz + "corpus.jsonl");
