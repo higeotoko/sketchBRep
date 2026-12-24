@@ -2881,6 +2881,76 @@
   }
  },
  {
+  "tool": "set_site_drainage",
+  "args": {
+   "points": [
+    {
+     "kind": "downspout",
+     "at": [
+      -100,
+      -100
+     ],
+     "name": "1"
+    },
+    {
+     "kind": "downspout",
+     "at": [
+      -100,
+      8745
+     ],
+     "name": "2"
+    },
+    {
+     "kind": "rain_basin",
+     "at": [
+      -1700,
+      -400
+     ],
+     "name": "雨水浸透桝1"
+    }
+   ],
+   "routes": [
+    {
+     "kind": "rain",
+     "points": [
+      [
+       -100,
+       -100
+      ],
+      [
+       -1700,
+       -400
+      ]
+     ],
+     "pipe": "VUφ100",
+     "slope": "1/100"
+    },
+    {
+     "kind": "rain",
+     "points": [
+      [
+       -100,
+       8745
+      ],
+      [
+       -1700,
+       8745
+      ],
+      [
+       -1700,
+       -400
+      ]
+     ],
+     "pipe": "VUφ100",
+     "slope": "1/100"
+    }
+   ],
+   "no_retaining_wall": true,
+   "rain_outlet": "敷地内浸透（雨水浸透桝 1 か所）（例題の作り）",
+   "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-14（竪樋の位置）。桝・管・放流先は例題の作り"
+  }
+ },
+ {
   "tool": "set_site_road",
   "args": {
    "start": [
@@ -3183,6 +3253,7 @@
     "main_use": "一戸建ての住宅",
     "use_code": "08010",
     "work_kind": "rebuild",
+    "work_extent": "whole",
     "structure": "木造",
     "form_building_above": "1",
     "form_building_below": "0",
@@ -3212,8 +3283,8 @@
      "kind": "ventilation",
      "name": "排気壁換気扇（トイレ）＋24H 自然給気ユニット（各洋室）",
      "model": "V-12PD8／FY-GKF3A",
-     "value": "40 m³/h",
-     "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-19 平面詳細図"
+     "value": "42 m³/h",
+     "source": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-19 平面詳細図（原図は 40 m³/h。必要換気量 41.72 に足りないので 42 は例題の作り）"
     },
     {
      "kind": "hot_water",
@@ -3476,7 +3547,7 @@
     1,
     0
    ],
-   "note": "24h 100φ 40 m³/h V-12PD8"
+   "note": "24h 100φ 42 m³/h V-12PD8"
   }
  },
  {
@@ -3618,8 +3689,8 @@
   "tool": "set_room_ventilation",
   "args": {
    "id": "$rY55.id",
-   "fan_unit": "第3種換気（トイレの排気機 40 m³/h）",
-   "fan_m3h": 40,
+   "fan_unit": "第3種換気（トイレの排気機 42 m³/h）",
+   "fan_m3h": 42,
    "method": "type3",
    "air_pressure": "f3star",
    "capacity": "obvious",
@@ -3631,8 +3702,8 @@
   "tool": "set_room_ventilation",
   "args": {
    "id": "$rY65.id",
-   "fan_unit": "第3種換気（トイレの排気機 40 m³/h）",
-   "fan_m3h": 40,
+   "fan_unit": "第3種換気（トイレの排気機 42 m³/h）",
+   "fan_m3h": 42,
    "method": "type3",
    "air_pressure": "f3star",
    "capacity": "obvious",
@@ -3644,8 +3715,8 @@
   "tool": "set_room_ventilation",
   "args": {
    "id": "$rDK.id",
-   "fan_unit": "第3種換気（トイレの排気機 40 m³/h）",
-   "fan_m3h": 40,
+   "fan_unit": "第3種換気（トイレの排気機 42 m³/h）",
+   "fan_m3h": 42,
    "method": "type3",
    "air_pressure": "f3star",
    "capacity": "obvious",
@@ -3718,6 +3789,18 @@
   "args": {
    "host": "$wA.ids.2",
    "openings": [
+    1
+   ],
+   "factor": 3.0,
+   "basis": "庄原市 刈屋口公営住宅改築工事（2工区）A タイプ ⑦～⑧ 発注図 A-25 の式は読めない。モデルの形から 2.990/1.355×6−1.4＝11.84→3（例題の作り）"
+  },
+  "stop_on_error": false
+ },
+ {
+  "tool": "set_opening_daylight",
+  "args": {
+   "host": "$wA.ids.2",
+   "openings": [
     2
    ],
    "factor": 3.0,
@@ -3726,11 +3809,42 @@
   "stop_on_error": false
  },
  {
+  "tool": "set_load_inputs",
+  "args": {
+   "parts": {
+    "wall_out:exterior_siding": {
+     "n_m2": 200,
+     "source": "例題I の作り（原図に値が無い所）"
+    },
+    "wall_in:exterior_siding": {
+     "n_m2": 100,
+     "source": "例題I の作り（原図に値が無い所）"
+    },
+    "wall_out:interior_board": {
+     "n_m2": 100,
+     "source": "例題I の作り（原図に値が無い所）"
+    },
+    "wall_in:interior_board": {
+     "n_m2": 100,
+     "source": "例題I の作り（原図に値が無い所）"
+    },
+    "ceiling": {
+     "n_m2": 100,
+     "source": "例題I の作り（原図に値が無い所）"
+    },
+    "floor": {
+     "row": "floor_board"
+    }
+   }
+  }
+ },
+ {
   "tool": "set_wall_calculation",
   "args": {
    "inputs": {
     "height_m": 4.804,
     "co_designated": false,
+    "wind_coefficient_cm_m2": 50,
     "input_basis": "原図に壁量計算は無い（比べる相手が無い）。床面積は形から 43.98（原図の 43.68 は 5.70×7.28 の掛け算の誤り）",
     "floors": [
      {
@@ -3748,6 +3862,10 @@
         8645
        ]
       },
+      "wd_n_m2": 1458,
+      "wd_source": "壁量計算の Lw の行の Σwi 64.1 kN ÷ 床面積 43.98 ㎡（令第84条の表と例題の作りの仕上げの重さから、アプリが出した重さ）",
+      "wind_x_m2": 27.03,
+      "wind_y_m2": 14.5,
       "side_areas_m2": "$frame.first_floor.side_areas_m2"
      }
     ],
