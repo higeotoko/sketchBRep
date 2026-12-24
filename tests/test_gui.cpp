@@ -11559,7 +11559,8 @@ const bool kOwnBridgeName = [] {
 }();
 }  // namespace
 
-SBR_GROUPED_TEST_MAIN(GuiPhase1)  // --group K/N (GuiGroups.h)
+// --group K/N or alone (GuiGroups.h); alone: its limit is a time (200 ms).
+SBR_GROUPED_TEST_MAIN(GuiPhase1, "openingKeepsTheWindowResponsive")
 #include "test_gui.moc"
 
 
