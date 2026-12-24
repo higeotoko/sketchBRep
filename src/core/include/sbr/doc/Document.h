@@ -297,6 +297,9 @@ struct DocumentSettings {
   // Lane exterior1 (docs/lanes/exterior1.md): the works outside the building (外構), as given (ExteriorWorks.h):
   // {"works": [...], "heights": [...], "none": [...], "source": ...}.
   std::string exteriorWorks = "{}";
+  // Lane refcompare1 (docs/lanes/refcompare1.md): 敷地内の通路 (令128条) and the main entrance, as given (SitePassage.h):
+  // {"entrance": [x, y], "passages": [...], "source": ...}.
+  std::string sitePassage = "{}";
 };
 
 // The part of the settings that belongs to the model's state (saved, undone
@@ -341,7 +344,8 @@ struct PersistentSettings {
   std::string seismicInputs = "{}";      // lane seismic1 (last)
   std::string memberCheck = "{}";        // lane member1 (the list in of() is by position)
   std::string groundStress = "{}";       // lane ground2 (last)
-  std::string exteriorWorks = "{}";      // lane exterior1 (last)
+  std::string exteriorWorks = "{}";      // lane exterior1
+  std::string sitePassage = "{}";        // lane refcompare1 (last: the list in of() is by position)
 
   static PersistentSettings of(const DocumentSettings& s) {
     return {s.scenes,         s.sections, s.sectionDisplay, s.hiddenTags, s.levels, s.constructionOverrides,
@@ -350,7 +354,7 @@ struct PersistentSettings {
             s.foundationGround, s.structuralSpecs, s.heightStudy, s.labelPlacements, s.siteDrainage, s.jointProducts,
             s.drawingStyle, s.workGrid, s.floorPostProducts, s.loadInputs, s.beamTimber, s.siteFences, s.atticStorages,
             s.sheetScales, s.districtPlan, s.frameJoints, s.savedSelections, s.plumbing, s.columnJoints,
-            s.seismicInputs, s.memberCheck, s.groundStress, s.exteriorWorks};
+            s.seismicInputs, s.memberCheck, s.groundStress, s.exteriorWorks, s.sitePassage};
   }
   void applyTo(DocumentSettings& s) const {
     s.scenes = scenes;
@@ -391,6 +395,7 @@ struct PersistentSettings {
     s.memberCheck = memberCheck;  // lane member1
     s.groundStress = groundStress;
     s.exteriorWorks = exteriorWorks;
+    s.sitePassage = sitePassage;
     s.drawingStyle = drawingStyle;
     s.workGrid = workGrid;
   }
@@ -413,7 +418,7 @@ struct PersistentSettings {
            seismicInputs == o.seismicInputs &&
            memberCheck == o.memberCheck &&
            groundStress == o.groundStress &&
-           exteriorWorks == o.exteriorWorks;
+           exteriorWorks == o.exteriorWorks && sitePassage == o.sitePassage;
   }
   bool operator!=(const PersistentSettings& o) const { return !(*this == o); }
 };
