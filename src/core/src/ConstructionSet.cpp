@@ -140,7 +140,8 @@ std::vector<std::string> constructionNumbers(const std::vector<std::string>& nam
   return out;
 }
 
-std::vector<std::string> constructionListNotes(const std::vector<LeftOutSheet>& leftOut, bool furnishings) {
+std::vector<std::string> constructionListNotes(const std::vector<LeftOutSheet>& leftOut, bool furnishings,
+                                               const std::vector<std::string>& notMade) {
   std::vector<std::string> notes{"実施図：工事に使う図面の一式です。図番の S- は構造、M- は設備、そのほかは意匠です。確認申請に出す図面は、図面一式の"
                                  "「出す範囲」の提出用で作ります。"};
   std::vector<std::pair<std::string, std::string>> groups;  // the reason -> the sheets
@@ -154,7 +155,12 @@ std::vector<std::string> constructionListNotes(const std::vector<LeftOutSheet>& 
     for (std::size_t i = 0; i < groups.size(); ++i) words += (i ? "／" : "") + groups[i].first + "＝" + groups[i].second;
     notes.push_back(words + "。");
   }
-  notes.push_back("まだ作っていない図：電気設備の配線・置き家具の詳細。");
+  if (!notMade.empty()) {  // lane sitefix3 (B-11): a sheet someone looks for, and why it is not there
+    std::string words = "入力が無いので、この一式に無い図：";
+    for (std::size_t i = 0; i < notMade.size(); ++i) words += (i ? "／" : "") + notMade[i];
+    notes.push_back(words + "。");
+  }
+  notes.push_back("このソフトでまだ作れない図：電気設備の配線・置き家具の詳細。");
   // Lane furniture1: the 造作の図 is of what the model has.
   if (!furnishings) notes.push_back("造作（玄関収納・棚・押入の中段・手すりなど）は未入力なので、造作の図はありません。");
   return notes;
@@ -164,6 +170,6 @@ void asConstructionCover(draw::Table& cover) {
   for (std::string& n : cover.notes)
     if (n.rfind("目的：", 0) == 0)
       n = "目的：工事に使う図面（実施図）です。同じモデルから書きました。確認申請に添える図面は「提出用」の図面一式です。「未入力」は、まだ決まって"
-          "いない所です。";
+          "いない所です。「未照査」「要確認」「未入力」は「着工前に確かめる事」の紙に集めました。";
 }
 }  // namespace sbr::doc

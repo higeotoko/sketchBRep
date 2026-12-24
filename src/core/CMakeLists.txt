@@ -43,6 +43,9 @@ add_library(sbr_core STATIC
   src/FoundationInsulation.cpp  # lane energyfix
   src/SheetAgreement.cpp  # lane energyfix
   src/SiteFit.cpp  # lane sitefix1
+  src/UnderfloorReach.cpp  # lane sitefix3: 床下の行き来
+  src/StairWork.cpp  # lane sitefix3: 階段の寸法
+  src/WorkSetWords.cpp  # lane sitefix3: 実施図の参照と未照査・未入力の一覧
   src/SmokeWindowless.cpp  # docs/lanes/smoke2.md
   src/FireSpread.cpp
   src/FireEnvelope.cpp

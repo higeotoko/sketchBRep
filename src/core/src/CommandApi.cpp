@@ -10149,6 +10149,8 @@ const std::vector<CommandDef>& commands() {
        "bolt_beside_passage (an anchor bolt under 50 mm from its edge: a drawing's guide, not a law's value), floor_over_level (a "
        "room's floor and base thicker than the FL to the 大引・土台 under it), door_off_earth_floor (an outer door's foot not at its "
        "土間's height), sill_across_entrance (the 土台 going on under that door), kitchen_on_earth_floor. "
+       "Lane sitefix3: underfloor_unreached (a part of the underfloor with no 床下点検口 in it and no 人通口 to one that has: "
+       "generate_foundation's passages_auto, or a floor_hatch), underfloor_no_hatch. "
        "'sheet': only that one (number such as A-15, "
        "1-based index, or name); 'limit' per sheet (default 50). 'purpose' (all / submit / keep / construction) as export_drawing_set. The vicinity map's picture is not fetched here. Lane drawcheck "
        "(docs/lanes/drawcheck.md): each finding has 'severity' (error / warning) and, for the kinds below, 'basis' (where the rule "
