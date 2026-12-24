@@ -540,6 +540,7 @@ draw::Table ventilationVolumeTable(const Document& document) {
     else if (!u.problem.empty()) words = fixed(u.airflow, 1) + "：未評価";
     else if (u.airflow + 1e-9 < u.required) words = fixed(u.airflow, 1) + "：必要量に足りない";
     else if (!u.enough()) words = fixed(u.airflow, 1) + "：共に受け持つ室を入れると足りない";
+    else if (u.sharedOpen()) words = fixed(u.airflow, 1) + "：未評価（共に受け持つ設備の値が未入力）";  // lane codereview2
     else words = fixed(u.airflow, 1) + "：必要量以上（参考）";
     t.rows.push_back({"判定", name, "", "", u.volume > 0 ? fixed(u.volume, 2) : "",
                       u.volume > 0 && u.airflow > 0 ? fixed(u.airflow / u.volume, 2) : "", need, words});
@@ -550,6 +551,10 @@ draw::Table ventilationVolumeTable(const Document& document) {
       for (const auto& w : u.sharedWith) with += (with.empty() ? "" : "・") + w;
       carried.back() += "。" + shared + " は " + with + " とも経路でつながる（合わせて " + fixed(u.groupAirflow, 1) + "／必要 " +
                         fixed(u.groupRequired, 2) + " m³/h）";
+    } else if (u.sharedOpen()) {
+      std::string shared;
+      for (const auto& s : u.sharedNames) shared += (shared.empty() ? "" : "・") + s;
+      carried.back() += "。" + shared + " は、ほかの設備とも経路でつながる（合わせた比べは、まだ出せない）";
     }
   }
   t.notes = {"必要有効換気量 Vr ＝ n·A·h（令第20条の8 第1項第一号イ(1)。住宅等の居室 n＝0.5 回/h、その他の居室 0.3 回/h。"

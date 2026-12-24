@@ -25,6 +25,8 @@ struct VentilationUnitNeed {
   std::vector<std::string> sharedNames, sharedWith;
   double groupAirflow = 0.0, groupRequired = 0.0;  // the units' together, the shared rooms in the need (0: not to compare)
 
+  // Lane codereview2: rooms shared with a unit whose airflow or need is not known: not compared yet, so not 「必要量以上」.
+  bool sharedOpen() const { return !sharedNames.empty() && groupAirflow <= 0; }
   bool comparable() const { return airflow > 0 && problem.empty() && required > 0; }
   bool enough() const { return airflow + 1e-9 >= required && (groupAirflow <= 0 || groupAirflow + 1e-9 >= groupRequired); }
   // 「換気設備「1階 第3種換気」」, or 「LDK の換気設備」 with no name.
@@ -37,6 +39,9 @@ struct VentilationUnitNeed {
 // airflow given are served by the 換気扇 placed in the room their way ends in (range hoods left out), for the sheet that
 // falls back on the devices placed.
 std::vector<VentilationUnitNeed> ventilationUnits(const Document& document, bool placed = false);
+// Lane codereview2: whether that sheet falls back on them: no room it counts has an airflow of its own given. The set's check asks
+// the same, so that it finds the shortage the sheet writes.
+bool ventilationFromPlacedFans(const Document& document);
 // The unit of a 居室 (or of a room counted with one), else null.
 const VentilationUnitNeed* ventilationUnitOf(const std::vector<VentilationUnitNeed>& units, const ObjectId& room);
 

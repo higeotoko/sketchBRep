@@ -610,7 +610,11 @@ Status changeFurnishing(Modeler& modeler, const ObjectId& id, const FurnishingIn
   if (!input.mark && sameKey(spec) != sameKey(now->spec))
     for (const FurnishingInfo& f : furnishingsIn(document, true))
       if (f.id != id && f.spec.mark == spec.mark) {
-        spec.mark = freeMark(document);
+        // Lane codereview2: the mark of the one it is now the same as, as when it is placed (「同じ物は同じ符号」).
+        std::string same;
+        for (const FurnishingInfo& other : furnishingsIn(document, true))
+          if (other.id != id && sameKey(other.spec) == sameKey(spec)) same = other.spec.mark;
+        spec.mark = same.empty() ? freeMark(document) : same;
         break;
       }
   Object after = *object;

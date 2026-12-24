@@ -515,12 +515,12 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
         std::vector<double> starts;
         for (const double c : axes[static_cast<std::size_t>(family)]) starts.push_back((c - (family == 0 ? from.X() : from.Y())) * (family == 0 ? along.X() : along.Y()));
         Chain fromGrid{from, along, side, nearestChains(starts, {{0.0, f.length}}).front(), {}};
-        for (std::size_t k = 0; k < fromGrid.points.size();) {  // a grid line on the flight's own end: no size of 0
-          const double at = fromGrid.points[k];
-          const bool onEnd = (std::abs(at) > 1e-9 && std::abs(at) < 2.0) || (std::abs(at - f.length) > 1e-9 && std::abs(at - f.length) < 2.0);
-          if (onEnd) fromGrid.points.erase(fromGrid.points.begin() + static_cast<std::ptrdiff_t>(k));
-          else ++k;
+        // A grid line on the flight's own end: no size of 0. (Lane codereview2: exactly on it, too: the end was there twice.)
+        for (double& at : fromGrid.points) {
+          if (std::abs(at) < kSame) at = 0.0;
+          else if (std::abs(at - f.length) < kSame) at = f.length;
         }
+        fromGrid.points.erase(std::unique(fromGrid.points.begin(), fromGrid.points.end()), fromGrid.points.end());
         for (std::size_t k = 0; k + 1 < fromGrid.points.size(); ++k) fromGrid.words.push_back(std::abs(fromGrid.points[k]) < kSame ? words : std::string());
         done = placeBy(fromGrid, sides, 1.5, 14.0);
       }
@@ -931,7 +931,7 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
   if (!holes.empty()) points += "開口の符号は建具表と同じです。";
   if (!points.empty()) view.calculationNotes.push_back(points);
   view.calculationNotes.push_back(std::string("室の中の寸法は壁の仕上げ面どうしの内法。") + (columns.empty() ? "" : "柱は中心。") +
-                                  (holes.empty() ? "" : "開口は建具表の幅の位置。") + "通り芯どうしと全体の寸法は下と左に 1 回だけ書いています。");
+                                  (holes.empty() ? "" : "開口は建具表の幅の位置。") + "通り芯どうしと全体の寸法は下と左の段。上と右の段は、開口と通り芯を続けて書いています。");
   if (!made.empty()) view.calculationNotes.push_back("造…は造作の符号（造作の図・造作表・展開図と同じ）。");
   for (std::string& note : stairNotes) view.calculationNotes.push_back(std::move(note));
   if (flush) view.calculationNotes.push_back("開口のすぐ脇の柱（面が開口の端とそろう柱）は、開口の端の寸法で位置が決まるため、柱の寸法を省いています。");

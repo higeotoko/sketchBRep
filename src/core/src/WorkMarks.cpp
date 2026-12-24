@@ -760,7 +760,7 @@ void marksOffJoints(View& view, const std::vector<gp_Pnt2d>& joints, double sp, 
   }
 }
 
-// Lane precut1: the ▽ of this 伏図's members, and the joints it has no ▽ for (根太・垂木).
+// Lane precut1: the ▽ of this 伏図's members, and the joints it has no ▽ for (根太・垂木・隅木・谷木・登り梁).
 void addPlanJoints(const Document& document, const ViewSpec& spec, View& view, const Sheet& s) {
   static const std::set<std::string> kSigned{"floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "ridge", "purlin"};
   addJointPlaces(document, spec, view, s, kSigned, false);
@@ -774,14 +774,18 @@ void addPlanJoints(const Document& document, const ViewSpec& spec, View& view, c
     const Object* o = document.find(id);
     if (!o || !inScope(document, spec, *o)) continue;
     const std::string kind = attr(*o, "kind");
-    if (kind != "joist" && kind != "rafter") continue;
+    // Lane codereview2: the 隅木・谷木・登り梁 too: the 接合金物の一覧 sends the reader to this note.
+    static const std::map<std::string, std::string> kUnsigned{{"joist", "根太"}, {"rafter", "垂木"}, {"hip_rafter", "隅木"}, {"valley_rafter", "谷木"}, {"sloped_beam", "登り梁"}};
+    const auto role = kUnsigned.find(kind);
+    if (role == kUnsigned.end()) continue;
+    const bool slanted = kind == "hip_rafter" || kind == "valley_rafter";  // along no grid line: its place both ways
     const auto b = boxOfObject(document, *o);
     if (!b) continue;
     const gp_Pnt2d p = s.uv(b->x0, b->y0, b->z1), q = s.uv(b->x1, b->y1, b->z1);
     const int family = std::abs(q.X() - p.X()) >= std::abs(q.Y() - p.Y()) ? 0 : 1;
     for (const gp_Pnt& j : points) {
       const gp_Pnt2d c = s.uv(j.X(), j.Y(), j.Z());
-      if (s.here(c)) slight[kind == "joist" ? "根太" : "垂木"].insert(s.nameAt(family, family == 0 ? c.X() : c.Y()));
+      if (s.here(c)) slight[role->second].insert(slanted ? s.nameAt(0, c.X()) + "・" + s.nameAt(1, c.Y()) : s.nameAt(family, family == 0 ? c.X() : c.Y()));
     }
   }
   for (const auto& [name, places] : slight)

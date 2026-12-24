@@ -173,6 +173,15 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
   EnvelopeDetail out;
   out.view = std::move(*made);
   out.view.spec.title = "構造詳細図（外壁・軒先の断面）";
+  // Lane houses2: a verge is said to be one (lane codereview2: on the drawing as in its table).
+  double lowEdge = 1e300, highEdge = -1e300;
+  for (TopExp_Explorer e(roof->shape, TopAbs_VERTEX); e.More(); e.Next()) {
+    const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(e.Current())).Transformed(document.worldTransform(*roof));
+    if (p.Y() > roofBox.y0 + 30.0) continue;
+    lowEdge = std::min(lowEdge, p.Z());
+    highEdge = std::max(highEdge, p.Z());
+  }
+  const bool verge = highEdge - lowEdge > 600.0;  // the edge climbs: a gable
   // Lane structdraw (A-10): a detail says what it draws (詳細図の慣行): the wall's centre line (通り芯), the eaves' reach from
   // it, the frame's members it cuts by their names and sections (as the 矩計図 names them), and that the wall goes on below.
   {
@@ -187,7 +196,7 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
     view.bracingMarks.push_back({uv(core, high).Translated(gp_Vec2d(0, 3.0 * 20)), "外壁の通り芯", 2.5});
     if (core - roofBox.y0 > 1.0)
       view.dimensions.push_back({uv(roofBox.y0, eaveZ), uv(core, eaveZ), gp_Vec2d(0, -std::max(0.0, eaveZ - low) * 0.5),
-                                 "軒の出 " + mm(core - roofBox.y0)});
+                                 (verge ? "けらばの出 " : "軒の出 ") + mm(core - roofBox.y0)});
     std::map<std::string, std::pair<double, std::pair<gp_Pnt2d, std::string>>> nearest;
     static const std::set<std::string> kNamed = {"eave_beam", "rafter", "purlin", "roof_beam", "sloped_beam", "rim_beam",
                                                  "floor_beam", "column", "through_column", "stud"};
@@ -210,7 +219,7 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
       }
     }
     for (const auto& [role, found] : nearest) view.members.push_back({found.second.first, found.second.second});
-    view.calculationNotes.push_back("外壁の下は省略（全体は矩計図）。軒の出は外壁の通り芯から屋根の端まで。");
+    view.calculationNotes.push_back(std::string("外壁の下は省略（全体は矩計図）。") + (verge ? "この断面は妻側です。けらばの出" : "軒の出") + "は外壁の通り芯から屋根の端まで。");
   }
 
   // The table of the build-ups.
@@ -273,14 +282,6 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
       }
     if (core && bearing - out >= wallBox.y0 - 1.0) face = bearing - out;
   }
-  double lowEdge = 1e300, highEdge = -1e300;
-  for (TopExp_Explorer e(roof->shape, TopAbs_VERTEX); e.More(); e.Next()) {
-    const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(e.Current())).Transformed(document.worldTransform(*roof));
-    if (p.Y() > roofBox.y0 + 30.0) continue;
-    lowEdge = std::min(lowEdge, p.Z());
-    highEdge = std::max(highEdge, p.Z());
-  }
-  const bool verge = highEdge - lowEdge > 600.0;  // the edge climbs: a gable
   t.rows.push_back({verge ? "けらばの出" : "軒の出", mm(std::max(0.0, bearing - roofBox.y0)) + "（外壁の通り芯から。外壁の外面から " +
                                  mm(std::max(0.0, face - roofBox.y0)) + "）" + (verge ? "。この断面は妻側です（軒の出は矩計図・立面図）" : ""), "", ""});
   // docs/lanes/firedraw.md (A8-6): the fire construction as chosen (構造・材料の入力 › 防火の仕様, set_fire_envelope).

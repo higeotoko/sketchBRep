@@ -202,7 +202,7 @@ void hardwareForWork(const Document& document, draw::Table& table) {
       after = k + 1;
     }
     if (row[1] == "継手") {
-      if (row[0] == "根太" || row[0] == "垂木" || row[0] == "隅木" || row[0] == "谷木")
+      if (row[0] == "根太" || row[0] == "垂木" || row[0] == "隅木" || row[0] == "谷木" || row[0] == "登り梁")
         swap(row[4], "位置は伏図の継手の印", "伏図に印は描いていない（位置は伏図の注）");
     }
   }

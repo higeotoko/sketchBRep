@@ -176,6 +176,7 @@ add_executable(sbr_core_tests
   test_beamcheck.cpp
   test_member1.cpp  # docs/lanes/member1.md
   test_codereview1.cpp  # docs/lanes/codereview1.md
+  test_codereview2.cpp  # docs/lanes/codereview2.md
   test_foundation.cpp
   test_foundation_supports.cpp
   test_foundation_pads.cpp

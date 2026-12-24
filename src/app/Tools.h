@@ -108,6 +108,8 @@ class RecentEdit {
   // again with other values), as the same single undo step; when `edit`
   // fails the original comes back.
   Status replace(doc::Modeler& m, const std::function<Status()>& edit);
+  // Lane codereview2: which of the grips sharing this made the edit (the doors' or the furnishings'): a number typed is for its own.
+  const void* by = nullptr;
 
  private:
   struct Token {

@@ -340,6 +340,7 @@ const ElementKind* elementKind(const std::string& kind) {
       {"ridge_vent", {"IFCCOVERING", "USERDEFINED", "RIDGE_VENT"}},
       {"roof_gutter", {"IFCPIPESEGMENT", "GUTTER"}},
       {"downspout", {"IFCPIPESEGMENT", "RIGIDSEGMENT"}},
+      {"furnishing", {"IFCFURNITURE", "USERDEFINED", "BUILT_IN_FURNITURE"}},  // lane furniture1 (codereview2: it is a body, not a device)
       {"skylight", {"IFCWINDOW", "SKYLIGHT"}}};
   const auto found = kinds.find(kind);
   return found == kinds.end() ? nullptr : &found->second;
@@ -356,7 +357,6 @@ ElementKind deviceKind(const std::string& kind, const std::string& fuel) {
       {"undercut", {"IFCAIRTERMINAL", "USERDEFINED", "DOOR_UNDERCUT"}},
       {"water_heater", {"IFCBOILER", "WATER"}},
       {"floor_hatch", {"IFCBUILDINGELEMENTPROXY", "USERDEFINED", "FLOOR_HATCH"}},
-      {"furnishing", {"IFCFURNITURE", "USERDEFINED", "BUILT_IN_FURNITURE"}},  // lane furniture1
       {"ceiling_hatch", {"IFCBUILDINGELEMENTPROXY", "USERDEFINED", "CEILING_HATCH"}},
       {"power_meter", {"IFCFLOWMETER", "ENERGYMETER"}},
       {"water_meter", {"IFCFLOWMETER", "WATERMETER"}},
@@ -900,10 +900,11 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
       const std::string sense = usage->wall ? (usage->towardsLeft ? ".POSITIVE." : ".NEGATIVE.") : ".NEGATIVE.";
       const int use = f.add("IFCMATERIALLAYERSETUSAGE(" + ref(setId) + "," + direction + "," + sense + "," + real(usage->wall ? usage->offset : 0.0) + ",$)");
       f.add("IFCRELASSOCIATESMATERIAL(" + guid("material:" + o.id) + ",$,$,$," + refs({element}) + "," + ref(use) + ")");
-      typed(key, element, [&] {
-        const int type = f.add(std::string(typeEntity) + "(" + guid("type:" + key) + ",$," + text(usage->setName.empty() ? "Layers" : usage->setName) +
+      const std::string typeKey = key + "|" + predefined;  // lane codereview2: a gable and a shed roof of one build-up are two types
+      typed(typeKey, element, [&] {
+        const int type = f.add(std::string(typeEntity) + "(" + guid("type:" + typeKey) + ",$," + text(usage->setName.empty() ? "Layers" : usage->setName) +
                                ",$,$,$,$,$,$,." + predefined + ".)");
-        associate("type:" + key, setId, type);
+        associate("type:" + typeKey, setId, type);
         return type;
       });
       ++summary.layerSets;
@@ -1182,7 +1183,7 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
       std::string materialName;
       if (kind == "floor_sheathing") material = materialOf(materialName = "床合板（規格は未入力）", "wood");
       else if (materialClass == "timber" || (materialClass.empty() && timberGiven(kind) && design && sawn(design->section)))
-        material = timberOf(kind), materialName = std::to_string(material);
+        material = timberOf(kind), materialName = "timber:" + kind;  // lane codereview2: not the line's number: the GlobalIds stay
       else if (materialClass == "steel") material = materialOf(materialName = "鋼材（鋼種は未入力）", "steel");
       else if (materialClass == "rc") material = materialOf(materialName = "鉄筋コンクリート（強度は未入力）", "concrete");
       else if (look) material = materialOf(materialName = look->name);

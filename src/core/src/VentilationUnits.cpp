@@ -80,6 +80,19 @@ std::vector<VentilationUnitNeed> ventilationUnits(const Document& document, bool
       u.problem = r.name + " の必要有効換気量を出せません（居室の区分・天井高・室の範囲）";
     }
   }
+  // Lane codereview2: a room on the way with no ceiling height has no volume and was left out unsaid: the sum is not whole.
+  for (const auto& p : ventilationPaths(document)) {
+    const auto unit = unitOf.find(p.room);
+    if (unit == unitOf.end()) continue;
+    for (std::size_t k = 1; k < p.pathRooms.size(); ++k) {
+      const auto row = rowOf.find(p.pathRooms[k]);
+      if (row == rowOf.end() || unitOf.count(p.pathRooms[k])) continue;
+      const RoomRow& r = *row->second;
+      if (r.wholeHouse == "exclude" || !r.counted || r.centreArea <= 0 || r.ceilingHeight > 0) continue;
+      if (std::string& problem = units[unit->second].problem; problem.empty())
+        problem = r.name + "（経路）の天井高が未入力で、必要有効換気量の合計を出せません";
+    }
+  }
   // The rooms counted with the 居室, each on the unit (or the units together) of the 居室 whose way it is.
   std::vector<std::size_t> group(units.size());
   for (std::size_t k = 0; k < group.size(); ++k) group[k] = k;
@@ -141,6 +154,13 @@ std::vector<VentilationUnitNeed> ventilationUnits(const Document& document, bool
     if (known) units[k].groupAirflow = flow, units[k].groupRequired = need;
   }
   return units;
+}
+
+bool ventilationFromPlacedFans(const Document& document) {
+  const auto routes = ventilationRoutes(document);
+  for (const RoomRow& r : roomSchedule(document).rows)
+    if (r.fanM3h > 0 && ((requiredAirflow(r) && r.ceilingHeight > 0 && r.centreArea > 0) || routes.count(r.id))) return false;
+  return true;
 }
 
 const VentilationUnitNeed* ventilationUnitOf(const std::vector<VentilationUnitNeed>& units, const ObjectId& room) {

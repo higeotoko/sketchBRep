@@ -173,7 +173,9 @@ TEST_F(Mcpwalk1, PermitChecksWithoutArgumentsIsWhatIsLeft) {
     EXPECT_FALSE(left["stages"][i]["title"].get<std::string>().empty());
     EXPECT_EQ(left["stages"][i]["rows"].size() + left["stages"][i]["rows_settled"].get<std::size_t>(), whole["stages"][i]["rows"].size());
     for (const json& r : left["stages"][i]["rows"]) {
-      EXPECT_TRUE(r["attention"].get<bool>());
+      // (lane codereview2: and those not filled in yet, which have nothing to press on the screen)
+      const std::string state = r["state"];
+      EXPECT_TRUE(r["attention"].get<bool>() || state == "未入力" || state == "未評価" || state == "階待ち" || state == "通り芯待ち") << r.dump();
       ++rows;
     }
   }

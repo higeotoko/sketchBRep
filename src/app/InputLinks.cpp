@@ -64,7 +64,8 @@ std::vector<InputPlace> inputPlacesOf(const QString& missing) {
     if (!out.empty()) return out;
     if (missing.startsWith(QStringLiteral("鉄筋・種類"))) return field("gs_rebar_grade", "鉄筋の種類を選ぶ");
     if (missing.startsWith(QStringLiteral("コンクリート・設計基準強度"))) return field("gs_concrete_fc_n_mm2", "強度を入れる");
-    if (has("地震時の液状化のおそれ")) return field("gs_ground_liquefaction", "液状化のおそれを選ぶ");
+    if (has("地震時の液状化のおそれ") || has("液状化のおそれが未入力")) return field("gs_ground_liquefaction", "液状化のおそれを選ぶ");
+    if (has("地盤の種類が未入力")) return field("gs_ground_table_row", "地盤の種類を選ぶ");  // lane codereview2
     if (has("どれで比べるかを選")) return field("gs_ground_use", "比べる値を選ぶ");
     if (has("地盤の値がありません")) {
       also("structure:2", "地盤の調査の値を入れる");

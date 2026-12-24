@@ -160,7 +160,7 @@ json shortAssist(json r, json& left) {
       if (b.contains("span_to_depth") && b["span_to_depth"].is_number() &&
           (longest.is_null() || b["span_to_depth"].get<double>() > longest.value("span_to_depth", 0.0)))
         longest = one;
-      if (const std::string s = b.value("status", std::string()); s != "measured" && s != "ok" && s != "pass" && s != "within") over.push_back(one);
+      if (const std::string s = b.value("status", std::string()); s != "measured" && s != "ok" && s != "pass" && s != "within_limit") over.push_back(one);
     }
     r["beams"] = {{"count", r["beams"].size()}, {"most_span_to_depth", longest}, {"to_look_at", over}};
     left.push_back("beams[] (each beam's supports)");
@@ -203,9 +203,17 @@ json shortStage(const json& stage) {
   json out = only(stage, {"stage", "title", "confirmation"});
   json rows = json::array();
   std::size_t settled = 0;
-  for (const json& row : stage.value("rows", json::array()))
+  // Lane codereview2: a row with nothing to press on the screen (attention false) but not filled in yet (「開口 未入力」) is not settled:
+  // after the others, so that it is not told as done.
+  json waiting = json::array();
+  const json all = stage.value("rows", json::array());
+  for (const json& row : all) {
+    const std::string state = row.value("state", std::string());
     if (row.value("attention", false)) rows.push_back(row);
+    else if (state == "未入力" || state == "未評価" || state == "階待ち" || state == "通り芯待ち") waiting.push_back(row);
     else ++settled;
+  }
+  for (const json& row : waiting) rows.push_back(row);
   out["rows"] = rows;
   out["rows_settled"] = settled;
   return out;
