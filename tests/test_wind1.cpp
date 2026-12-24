@@ -216,7 +216,9 @@ TEST_F(Wind1, AGableRoofsFacesTakeTheirOwnCoefficients) {
   EXPECT_GT(windward, 5);
   EXPECT_NEAR(windward, leeward, 0.3);
   for (const auto& p : passes.at("storeys")[0].at("parts")) {
-    if (p.at("theta").is_number()) EXPECT_LT(p.at("area_m2").get<double>(), 0.2) << p.dump();
+    if (p.at("theta").is_number()) {
+      EXPECT_LT(p.at("area_m2").get<double>(), 0.2) << p.dump();
+    }
   }
   // The uplift: both signs on the windward face, -0.5 leeward, -1.0 at the windward end along the ridge; Cpi 0 and -0.2.
   for (const auto& plane : r.at("roof")) {
