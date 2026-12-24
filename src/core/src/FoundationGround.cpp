@@ -878,8 +878,10 @@ std::optional<draw::View> foundationDetailView(const Document& document) {
   const double namesAt = stemDim + 250;
   if (!mat) {
     const double fw = in.value("footing_width", 450.0), ft = in.value("footing_thickness", 150.0);
-    line(Pen::Text, P(fw / 2 - 60, base - ft / 2), P(namesAt - 20, base - ft / 2));
-    note(P(namesAt, base - ft / 2), "底盤（鉄筋コンクリート造）");
+    // (lane drawpolish3: over the bars, not on the end bar's dot)
+    const double footAt = base - std::min(30.0, ft / 5);
+    line(Pen::Text, P(fw / 2 - 40, footAt), P(namesAt - 20, footAt));
+    note(P(namesAt, footAt), "底盤（鉄筋コンクリート造）");
   }
   // A quarter down the stem, clear of its height's value (written at the dimension's middle).
   const double stemAt = top - (top - base) / 4;

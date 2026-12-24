@@ -506,7 +506,9 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
       const gp_Vec2d along(from, to), side(-along.Y(), along.X());
       if (!here(from.Translated(along * (f.length / 2)))) continue;
       any = true;
-      const std::string words = "階段の" + flightWords(f);  // (said whose: a wall can stand between it and the flight)
+      // (said whose: a wall can stand between it and the flight) Lane drawpolish3 (例題K 1FL 平面詳細図): not where the flight is
+      // too short for it (about 40 mm of words on paper): the sheet put the words past the flight, in the 玄関収納 beside it.
+      const std::string words = (f.length / sp > 42.0 ? "階段の" : "") + flightWords(f);
       const std::vector<Side> sides{{stair->width / 2, 1.0}, {-stair->width / 2, -1.0}};
       const Chain alone{from, along, side, {0.0, f.length}, {words}};
       const int family = std::abs(along.Y()) < 1e-4 ? 0 : std::abs(along.X()) < 1e-4 ? 1 : -1;

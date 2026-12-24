@@ -189,7 +189,9 @@ void addPostMarks(const doc::Document& document, const ViewSpec& spec, View& vie
       if (beam.x1 >= mid.X() - 1 && beam.x0 <= mid.X() + 1 && beam.y1 >= mid.Y() - 1 && beam.y0 <= mid.Y() + 1 &&
           std::abs(beam.z1 - b->z0) < 2)
         under = std::min(under, uv(gp_Pnt(mid.X(), mid.Y(), beam.z0)).Y());
-    view.bracingMarks.push_back(View::BracingMark::led(gp_Pnt2d(foot.X() + 1.2 * paper, under - 1.5 * paper), gp_Pnt2d(foot.X(), under), "受け梁", 2.5));
+    if (!spec.workInFull) view.bracingMarks.push_back(View::BracingMark::led(gp_Pnt2d(foot.X() + 1.2 * paper, under - 1.5 * paper), gp_Pnt2d(foot.X(), under), "受け梁", 2.5));
+    else view.bracingMarks.push_back(View::BracingMark::led(gp_Pnt2d(foot.X() + 6.0 * paper, under - 3.0 * paper),
+                                                            gp_Pnt2d(foot.X() + 1.5 * paper, under), "受け梁", 2.5));  // lane drawpolish3: on the beam's lower line, off the grid line
     view.symbols.insert("upper_column");
   }
 }
