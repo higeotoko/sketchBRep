@@ -1032,7 +1032,9 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
         view.items.push_back(std::move(ceilingLine));
       }
       const auto code = symbols ? symbols->ceilingOf.find(it->room->id) : std::map<ObjectId, std::string>::const_iterator{};
-      callout(face + 600.0, *it->ceiling, symbols && code != symbols->ceilingOf.end() ? code->second + " 天井" : std::string("天井"));
+      // Lane sitefix1 (B-3): further in on the construction set's: at 600 the 軒桁's words stand under the ceiling, and the
+      // leader had no way down (例題G: up through the beam and the roof). A sloped one where its height was taken.
+      callout(face + (symbols && !it->slopedHere ? 950.0 : 600.0), *it->ceiling, symbols && code != symbols->ceilingOf.end() ? code->second + " 天井" : std::string("天井"));
     }
     if (symbols)
       if (const auto code = symbols->floorOf.find(it->room->id); code != symbols->floorOf.end())
