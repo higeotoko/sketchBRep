@@ -13,6 +13,8 @@
 // said, and the check is then not made.
 #pragma once
 
+#include <array>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -91,6 +93,28 @@ std::string upperColumnBeamChecks(const Document& document);
 // not) with max_span_known, and long_span {span_mm, supports_found, spans, text} when a span over 4 m could not be worked out
 // (told by its length, not a verdict); the result has unsupported_roof_edges.
 std::string allBeamChecks(const Document& document);
+
+// Lane member1 (docs/lanes/member1.md): the same beams and spans as allBeamChecks (one working, the same numbers), as forces for
+// 令第82条's combinations: G+P as the long-term check has it, and with the snow of the roofs (令第86条) added a times.
+struct BeamSnow {
+  double perM2 = 0;            // N per m2 of horizontal projection: the depth x the unit weight
+  bool slopeFactor = false;    // 令第86条第4項's μb = √cos(1.5β) (a roof without 雪止め), 0 over 60 degrees
+};
+struct BeamSpanForces {
+  std::string id, kind, name, storey;
+  std::vector<std::string> pieces;
+  bool alongX = true;
+  double lineMm = 0, fromMm = 0, toMm = 0, spanMm = 0, widthMm = 0, depthMm = 0;
+  bool known = false;
+  std::vector<std::string> missing;
+  double momentNmm = 0, shearN = 0;                              // G + P
+  std::array<double, 3> snowMomentNmm{}, snowShearN{};           // G + P + a S, a = 0.35, 0.7, 1 (with a BeamSnow)
+  double fb = 0, fs = 0;                                         // the 基準強度 (Fb with the 寸法調整係数)
+  std::string timber, sagText;
+  double sagRatio = 0;                                           // たわみ x 2 / l over 1/250 (0: not worked out)
+  bool sagOpen = false;                                          // needed, without a Young's modulus
+};
+std::vector<BeamSpanForces> beamSpanForces(const Document& document, const std::optional<BeamSnow>& snow);
 
 // Lane sheetfix1 (A-4): a stretch of a roof's eave (on its bearing line) with no 桁, beam or post under it, though the roof has
 // a frame under it. insideMm: from the bearing line in to the nearest one (-1: none); overhangMm: the eave past the line.

@@ -1870,6 +1870,8 @@ void MainWindow::buildMenus() {
       ->setObjectName(QStringLiteral("permitWorkflowAction"));
   file->addAction(tr("構造・材料の入力（材料・内装・地盤・構造と防火の仕様・金物・鋼製束・荷重・梁の材）..."), this, [this] { showStructureInputsDialog(); })
       ->setObjectName(QStringLiteral("structureInputsAction"));  // docs/367
+  file->addAction(tr("柱と梁の検定（長期・短期、参考）..."), this, &MainWindow::showMemberCheckDialog)
+      ->setObjectName(QStringLiteral("memberCheckAction"));  // docs/lanes/member1.md
   // Lane drawhub: the drawing set's PDF, paper, scales, sections, pens and 矩計・展開 are in the preview (ファイル › 図面一式...).
   file->addAction(tr("DWG 変換ソフトの設定..."), this, &MainWindow::configureDwgConverter);
   file->addSeparator();
@@ -2712,6 +2714,7 @@ void MainWindow::buildMenus() {
     move(site, actionOf(site, "防火区画・開口部の確認"), permit);
     move(site, actionOf(site, "延焼ライン・防火設備の確認"), permit);
     move(file, actionOf(file, "構造・材料の入力"), permit);
+    move(file, actionOf(file, "柱と梁の検定"), permit);  // docs/lanes/member1.md
     permit->addSeparator();
     for (const char* t : {"計画概要の項目", "その他の申請・届出と照合の範囲", "確認申請のWord様式", "提出図書を照合"})
       move(site, actionOf(site, t), permit);

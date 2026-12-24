@@ -5055,6 +5055,14 @@ Status Modeler::setBeamTimber(const std::string& text) {
   return Status::success();
 }
 
+// Lane member1 (docs/lanes/member1.md).
+Status Modeler::setMemberCheck(const std::string& text) {
+  if (!nlohmann::json::parse(text, nullptr, false).is_object()) return Status::failure("部材の検定の入力が読めません");
+  if (text == document_.settings().memberCheck) return Status::success();
+  editSettings(document_, history_, "Member check", [&](PersistentSettings& s) { s.memberCheck = text; });
+  return Status::success();
+}
+
 // Lane rebarloft (docs/lanes/rebarloft.md): the attic storage's text, checked by AtticStorage.cpp (atticStoragesText).
 Status Modeler::setAtticStoragesText(const std::string& text) {
   if (!nlohmann::json::parse(text, nullptr, false).is_object()) return Status::failure("小屋裏物置の入力が読めません");
