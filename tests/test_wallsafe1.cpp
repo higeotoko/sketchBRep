@@ -263,7 +263,7 @@ TEST(WallSafe1Text, ANumberBeyondItsLimitIsNotWrittenAsTheLimit) {
 }
 
 // The examples as they are saved: the wall quantity, the 四分割, the N values and the 見付面積, against tests/data/wallsafe1_examples.json
-// (made before this lane's changes, then each change of it named in docs/lanes/wallsafe1.md).
+// (made before this lane's changes; each value changed since is named in docs/lanes/wallsafe1.md).
 namespace {
 json numberAt(const json& j, const char* key) {
   if (!j.contains(key) || !j.at(key).is_number()) return nullptr;
