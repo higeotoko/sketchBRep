@@ -39,6 +39,7 @@
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/EarthFloor.h"  // lane auditfix2
 #include "sbr/doc/VentilationUnits.h"  // lane auditfix2
+#include "sbr/doc/VentilationBasis.h"  // lane refcompare2
 #include "sbr/geom/Stair.h"
 
 #include "ThicknessText.h"  // lane tablefix
@@ -570,6 +571,21 @@ draw::Table ventilationVolumeTable(const Document& document) {
       if (const std::string words = averageCeilingWords(document, r.room->id); !words.empty())
         t.notes.push_back("平均天井高　" + r.room->name + "：" + words);
   for (const auto& c : carried) t.notes.push_back("受け持ち　" + c);
+  // Lane refcompare2 (平成15年国土交通省告示第274号 第一第三号): how the 天井裏等 are kept from the rooms; one note for the units that
+  // do it the same way.
+  {
+    std::vector<std::pair<std::string, std::string>> ways;  // the way, the units
+    for (const AtticMeasure& m : atticMeasures(document)) {
+      const std::string way = atticMeasureText(m), kind = ventMethodLabel(m.method);
+      std::string who = m.unit.empty() ? m.label() : m.unit;
+      if (!kind.empty()) who += "（" + kind.substr(0, kind.find("（")) + "）";
+      const auto it = std::find_if(ways.begin(), ways.end(), [&](const auto& w) { return w.first == way; });
+      if (it == ways.end()) ways.push_back({way, who});
+      else if (("、" + it->second + "、").find("、" + who + "、") == std::string::npos) it->second += "、" + who;
+    }
+    for (const auto& [way, who] : ways)
+      t.notes.push_back("天井裏等のホルムアルデヒド（平成15年国土交通省告示第274号 第一第三号）　" + who + "　" + way);
+  }
   if (onRoute > 0)  // lane hfinish
     t.notes.push_back("（経路）：居室ではないが、居室から排気までの換気経路（換気経路の表）に入る室。令第20条の7 第1項第一号の括弧書き"
                       "（常時開放された開口部を通じて居室と相互に通気が確保される廊下その他の部分は居室に含む）により換気対象に入れ、"

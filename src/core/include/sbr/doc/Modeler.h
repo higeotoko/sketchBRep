@@ -422,6 +422,8 @@ class Modeler {
   Status setExteriorWorks(const std::string& json);
   // Lane refcompare1: 敷地内の通路 (令128条) and the main entrance (SitePassage.h), replaced as a whole; one undo step.
   Status setSitePassages(const std::string& json);
+  // Lane refcompare2: the markers (境界標・杭) at the site boundary's points (SiteMarkers.h), replaced as a whole; one undo step.
+  Status setSiteMarkers(const std::string& json);
   // Lane mep1 (docs/lanes/mep1.md): the services' tables and supply as given (Mep.h, normalizePlumbing); one undo step.
   Status setPlumbing(const std::string& json, const std::string& name = "Plumbing");
   // Lane mep1 段 2 (MepRun.cpp): a polyline (world points) carrying attributes (a pipe or a cable's run), made or changed

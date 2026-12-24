@@ -17,6 +17,7 @@
 #include "MainWindow.h"
 #include "sbr/doc/ExteriorWorks.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/SiteMarkers.h"
 #include "sbr/doc/SitePassage.h"
 
 using namespace sbr;
@@ -28,6 +29,7 @@ class ExteriorGui : public QObject {
   void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
   void theDialogPutsTheWorksIn();
   void thePassageGoesInFromTheSelectedLine();  // lane refcompare1
+  void theMarkersGoInByPoint();  // lane refcompare2
 };
 
 void ExteriorGui::theDialogPutsTheWorksIn() {
@@ -131,6 +133,49 @@ void ExteriorGui::thePassageGoesInFromTheSelectedLine() {
   QCOMPARE(given.passages.size(), std::size_t(1));
   QCOMPARE(given.passages.front().widthMm, 1200.0);
   QCOMPARE(given.passages.front().points.size(), std::size_t(2));
+}
+
+void ExteriorGui::theMarkersGoInByPoint() {
+  MainWindow window;
+  window.resize(1280, 860);
+  window.show();
+  QVERIFY(QTest::qWaitForWindowExposed(&window));
+  auto& modeler = window.modeler();
+  const auto outline = modeler.createPolygon({gp_Pnt(0, 0, 0), gp_Pnt(12000, 0, 0), gp_Pnt(12000, 9000, 0), gp_Pnt(0, 9000, 0)}, "敷地");
+  QVERIFY(outline);
+  QVERIFY(modeler.setSiteBoundary(doc::SiteBoundary{*outline, "架空の測量図"}));
+  auto* action = window.findChild<QAction*>(QStringLiteral("siteMarkersAction"));
+  QVERIFY(action);
+  QString refused, side;
+  QTimer::singleShot(0, [&] {
+    auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    if (!dialog) return;
+    auto* table = dialog->findChild<QTableWidget*>(QStringLiteral("siteMarkersTable"));
+    auto* all = dialog->findChild<QComboBox*>(QStringLiteral("siteMarkersAllKind"));
+    auto* fill = dialog->findChild<QPushButton*>(QStringLiteral("siteMarkersFill"));
+    auto* message = dialog->findChild<QLabel*>(QStringLiteral("siteMarkersMessage"));
+    auto* buttons = dialog->findChild<QDialogButtonBox*>();
+    if (!table || !all || !fill || !message || !buttons || table->rowCount() != 4) return dialog->reject();
+    side = table->item(0, 3)->text();
+    table->item(0, 2)->setText(QStringLiteral("note"));  // a note alone: told
+    buttons->button(QDialogButtonBox::Ok)->click();
+    refused = message->text();
+    auto* first = qobject_cast<QComboBox*>(table->cellWidget(0, 1));
+    first->setCurrentIndex(first->findData(QStringLiteral("metal")));
+    all->setCurrentIndex(all->findData(QStringLiteral("concrete")));
+    fill->click();  // the others, not the first
+    if (const QString shot = qEnvironmentVariable("SBR_MARKERS_SHOT"); !shot.isEmpty()) dialog->grab().save(shot);  // to look at
+    buttons->button(QDialogButtonBox::Ok)->click();
+    if (dialog->isVisible()) dialog->reject();
+  });
+  action->trigger();
+  QVERIFY2(side.contains(QStringLiteral("隣地境界線 12000")), qPrintable(side));
+  QVERIFY2(refused.contains(QStringLiteral("K1")), qPrintable(refused));
+  const auto rows = doc::siteBoundaryRows(modeler.document()).rows;
+  QCOMPARE(rows.size(), std::size_t(4));
+  QCOMPARE(rows[0].marker, std::string("metal"));
+  QCOMPARE(rows[0].note, std::string("note"));
+  for (int i = 1; i < 4; ++i) QCOMPARE(rows[i].marker, std::string("concrete"));
 }
 
 QTEST_MAIN(ExteriorGui)

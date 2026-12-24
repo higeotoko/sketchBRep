@@ -85,6 +85,7 @@ add_library(sbr_core STATIC
   src/SiteDrainage.cpp
   src/SiteFence.cpp
   src/ExteriorWorks.cpp  # lane exterior1: the 外構図
+  src/SiteMarkers.cpp  # lane refcompare2: 境界標 (杭) and the boundary's sides on the 敷地面積求積図
   src/SitePassage.cpp  # lane refcompare1: 敷地内の通路 (令128条)
   src/PartialDetails.cpp  # lane exterior1: the 部分詳細図
   src/VentilationBasis.cpp

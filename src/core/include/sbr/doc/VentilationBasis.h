@@ -36,6 +36,18 @@ std::string ventCapacityLabel(const std::string& v);
 // nothing doubtful), 要確認 otherwise; never a pass. Empty when there is no 居室.
 std::vector<PermitCheck> ventilationBasisChecks(const Document& document);
 
+// Lane refcompare2 (docs/lanes/refcompare2.md): how the 天井裏等 of each ventilation unit's 居室 meet 告示274号 第一第三号, for the
+// paper with the airflow and the check of the set: one per unit and way given.
+struct AtticMeasure {
+  std::string unit;    // the unit's name; empty: the room's own fan
+  std::string method, pressure;
+  std::vector<std::string> rooms;
+  std::string state;   // 入力済み / 未入力 / 要確認 (本文 with a 第三種: the rooms tend to be below the 天井裏等)
+  std::string label() const;  // 「1階 第3種換気」, or 「LDK の換気設備」
+};
+std::vector<AtticMeasure> atticMeasures(const Document& document);
+std::string atticMeasureText(const AtticMeasure& measure);  // the way in the notice's words, or 未入力 / 要確認
+
 // ---- docs/lanes/vent2.md (A2-3 の残り): 平成15年国土交通省告示第273号 (read 2026-12-01 on the MLIT notice database,
 // 平成18年告示第1169号 までの改正). Kept per room (not shared by a ventilation unit) in "room_daylight":
 // "hcho_route": how the room meets 令第20条の8 (and 令第20条の7 の表の区分) by 告示273号 instead of the plain 0.5 / 0.3:

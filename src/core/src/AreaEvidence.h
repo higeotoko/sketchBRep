@@ -25,6 +25,9 @@ struct AreaGeometry {
 // (mm, the wall lines): the wall calculation's 平面の範囲 when its window is opened.
 std::map<std::string, std::array<double, 4>> legalFloorExtents(const Document& document);
 
+// Lane refcompare2: the 敷地面積求積図's second table; the one put on a sheet of its own when both do not fit beside the drawing.
+inline constexpr const char* kBoundaryTable = "境界の点と辺";
+
 struct AreaEvidencePage {
   draw::View view;
   std::vector<draw::Table> tables;
