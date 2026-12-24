@@ -10,6 +10,7 @@
 #include "sbr/doc/DistrictPlan.h"  // lane district
 #include "sbr/doc/SelectionTools.h"  // lane smalltools
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetAgreement.h"  // lane drawpolish1
 #include "sbr/doc/OtherLaws.h"  // lane otherlaw1
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/VentilationBasis.h"
@@ -10242,6 +10243,15 @@ std::optional<Modeler::InsulationBand> Modeler::insulationBand(const Document& d
         }
         d += l.thickness;
       }
+      // Lane drawpolish1: 充填 with no layer named as insulation: in the layer it is filled in (垂木, 根太), not half way down.
+      if (band.place != "layer")
+        if (const auto in = insulatedLayers(document, object); !in.empty()) {
+          d = 0.0;
+          for (std::size_t k = 0; k < in.front(); ++k) d += usage->layers[k].thickness;
+          band.depth = d + usage->layers[in.front()].thickness / 2;
+          band.thickness = usage->layers[in.front()].thickness;
+          band.place = "core";
+        }
     }
   }
   return band;

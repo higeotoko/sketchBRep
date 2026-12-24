@@ -204,6 +204,7 @@ std::optional<draw::View> outdoorFoundationDetailView(const Document& document) 
     std::string words = "独立柱の基礎 " + fmt(w) + "角（鉄筋コンクリート造）";
     if (post.contains("rebar")) words += " " + post.value("rebar", std::string());
     view.bracingMarks.push_back({P(0, (bottom + top) / 2), words, 2.5});
+    view.bracingMarks.back().area = true;  // lane drawpolish1: the footing's body
     std::string col = "柱 " + fmt(postSize) + "角";
     if (post.contains("hardware")) col += "　柱脚金物 " + post.value("hardware", std::string());
     view.bracingMarks.push_back({P(0, postTop + 250), col, 2.5});
@@ -240,6 +241,7 @@ std::optional<draw::View> outdoorFoundationDetailView(const Document& document) 
     }
     line(Pen::Ground, P(u - 600, gl), P(u + span + 300, gl));
     view.bracingMarks.push_back({P(u + span / 2, top - t / 2), "テラス基礎（鉄筋コンクリート造）", 2.5});
+    view.bracingMarks.back().area = true;
   }
   view.calculationNotes.push_back("基礎計画（generate_foundation の porch_footings）の寸法から描いた断面です。寸法の初期値は描くための値で、設計値ではありません。");
   view.calculationNotes.push_back("配筋・柱脚金物は入力の字のまま（照合していません）。地盤・支持力は基礎・地盤説明書によります。");

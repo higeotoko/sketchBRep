@@ -19,6 +19,7 @@
 #include "sbr/doc/PermitApplication.h"  // lane forms1
 #include "sbr/doc/OtherLaws.h"  // lane otherlaw1
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
+#include "sbr/doc/VentOutlets.h"  // lane drawpolish1
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
@@ -1951,12 +1952,14 @@ json changeDeviceOne(doc::Modeler& m, const json& a) {
     if (a.contains("flow_source")) v.flowSource = text(a, "flow_source");
     if (const auto done = m.setDeviceVentilation(id, v); !done) throw ApiError(done.message());
   }
+  if (a.contains("outside_guard"))  // lane drawpolish1
+    if (const auto done = doc::setDeviceOutsideGuard(m, id, text(a, "outside_guard")); !done) throw ApiError(done.message());
   if (a.contains("mount"))  // docs/lanes/smallfix.md (A2-4)
     if (const auto done = m.setDeviceMount(id, text(a, "mount")); !done) throw ApiError(done.message());
   return json{{"id", id}};
 }
 
-const char* const kDeviceSettingKeys[] = {"fuel", "heat", "sealed", "hood", "flow_m3h", "flow_source"};
+const char* const kDeviceSettingKeys[] = {"fuel", "heat", "sealed", "hood", "flow_m3h", "flow_source", "outside_guard"};
 
 // place_device for one device; the keys change_device takes are set on it after it is placed.
 json placeDeviceOne(doc::Modeler& m, const json& a, std::optional<doc::LightModel>& rooms) {
@@ -2128,6 +2131,8 @@ json devicesJson(const doc::Document& document) {
     }
     return in;
   };
+  std::map<doc::ObjectId, std::string> guards;  // lane drawpolish1
+  for (const doc::VentOutlet& v : doc::ventOutlets(document)) guards[v.id] = v.guard;
   std::map<doc::ObjectId, doc::LightDevice> lights;  // lane light1
   for (const doc::LightDevice& d : doc::lightDevicesIn(document)) lights[d.id] = d;
   const auto letters = lights.empty() ? std::map<doc::ObjectId, std::string>() : doc::lightCircuitLetters(document);
@@ -2139,7 +2144,7 @@ json devicesJson(const doc::Document& document) {
       if (key == d.kind) label = text;
     json j = {{"id", d.id}, {"kind", d.kind}, {"label", label}, {"position", toJson(d.position)},
               {"airflow", d.airflow ? json::array({d.airflow->X(), d.airflow->Y()}) : json(nullptr)},
-              {"note", d.note}, {"mount", d.mount}, {"fuel", d.fuel},
+              {"note", d.note}, {"mount", d.mount}, {"fuel", d.fuel}, {"outside_guard", guards.count(d.id) ? guards.at(d.id) : std::string()},
               {"heat", d.heat ? json(*d.heat) : json(nullptr)}, {"sealed", d.sealed}, {"hood", d.hood},
               {"flow_m3h", d.flowM3h ? json(*d.flowM3h) : json(nullptr)}, {"flow_source", d.flowSource},
               {"system", doc::mepSystemOf(d.kind)}};  // lane mep1: electrical / plumbing / gas, "" for the others
@@ -2383,7 +2388,7 @@ const std::vector<CommandDef>& commands() {
        "(屋外水栓), drain_stack (排水立て管; an upper storey's fixtures drain to the nearest), vent_pipe (通気管), trap "
        "(排水トラップ outside a fixture), cleanout (掃除口), gas_meter, gas_cock; drawn on the services plans only "
        "(plumbing_info reads the connections). Lane calls1: 'devices': [{kind, position, airflow, note, mount, and the keys "
-       "change_device takes (fuel, heat, sealed, hood, flow_m3h, flow_source)}] places many in ONE call and ONE undo step "
+       "change_device takes (fuel, heat, sealed, hood, flow_m3h, flow_source, outside_guard)}] places many in ONE call and ONE undo step "
        "(all or none; 'ids' in the order given, a refused one named by its number). The same change_device keys on one "
        "device are set on it after it is placed. "
        "Lane light1 (docs/lanes/light1.md): for the 電灯・コンセント図 (drawing choice electrical_plans; on no permit sheet): "
@@ -2403,7 +2408,7 @@ const std::vector<CommandDef>& commands() {
          "note": {"type": "string"},
          "mount": {"type": "string", "enum": ["ceiling", "wall"]},
          "fuel": {"type": "string"}, "heat": {"type": "number"}, "sealed": {"type": "boolean"}, "hood": {"type": "string"},
-         "flow_m3h": {"type": "number"}, "flow_source": {"type": "string"},
+         "flow_m3h": {"type": "number"}, "flow_source": {"type": "string"}, "outside_guard": {"type": "string"},
          "devices": {"type": "array", "items": {"type": "object"}}}}),
        [](doc::Modeler& m, const json& a) { return placeDevices(m, a); }},
 #include "CommandApiLightingTable.inc"  // lane light1
@@ -6845,6 +6850,9 @@ const std::vector<CommandDef>& commands() {
        "a cooking appliance's 'fuel' (city_gas / lpg / kerosene / electric), 'heat' (kW; kerosene kg/h) and 'sealed' "
        "(密閉式); a range hood's 'hood' (i: イ形 / ro: ロ形 / none) and a hood's or a fan's 'flow_m3h' (effective airflow) "
        "with 'flow_source' (the maker's sheet ...). Stage 3 works out the airflow each room needs (告示第1826号 第三). "
+       "A supply vent's, a fan's and a range hood's 'outside_guard': what keeps rain, rats, insects and dust out of its opening "
+       "to the outside (令第129条の2の5第2項第三号), as the person gives it (深形フード・防虫網 ...; \"\" not given: the 機器表 says "
+       "未入力). "
        "A detector's 'mount': ceiling (天井付け) / wall (壁付け) / \"\" (not given) (docs/lanes/smallfix.md). Lane light1: a "
        "light's, a switch's, an outlet's or an air conditioner's 'height' (above the floor), 'count', 'earth', 'weatherproof', "
        "'product', 'note', 'position' (snapped again to its wall at the same height, unless 'front' or 'snap' false).",
@@ -6852,6 +6860,7 @@ const std::vector<CommandDef>& commands() {
                "airflow": {"type": "array", "items": {"type": "number"}}, "note": {"type": "string"},
                "fuel": {"type": "string"}, "heat": {"type": "number"}, "sealed": {"type": "boolean"},
                "hood": {"type": "string"}, "flow_m3h": {"type": "number"}, "flow_source": {"type": "string"},
+               "outside_guard": {"type": "string"},
                "mount": {"type": "string", "enum": ["ceiling", "wall", ""]},
                "height": {"type": "number"}, "count": {"type": "integer"}, "earth": {"type": "boolean"}, "weatherproof": {"type": "boolean"},
                "product": {"type": "string"}, "front": {"type": "array", "items": {"type": "number"}}, "snap": {"type": "boolean"}},
@@ -9867,7 +9876,7 @@ const std::vector<CommandDef>& commands() {
        }},
       {"check_drawing_set",
        "docs/247: the drawing set looked over for what makes it hard to read, per sheet (number, name): words on "
-       "words (text_on_text), a line through words (line_through_text; 'other' is the kind of line), words beyond "
+       "words (text_on_text), a line through words (line_through_text; 'other' is the kind of line), a leader whose tip is on nothing drawn (leader_off_target; 'text' the words led), words beyond "
        "the paper (off_paper), words under 1.8 mm (tiny_text); each with the words and where on the paper (mm from "
        "the lower left). Estimates to look at, not a judgement. 'model' (the whole set only): what in the model shows "
        "wrongly on the sheets: frame_through_roof (rafters / hips / purlins standing through the top of the roof over "

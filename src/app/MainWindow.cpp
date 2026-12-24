@@ -158,6 +158,7 @@
 #include "sbr/Units.h"
 #include "sbr/doc/NativeFormat.h"
 #include "sbr/doc/SubmissionSet.h"  // lane submitset
+#include "sbr/doc/VentOutlets.h"  // lane drawpolish1
 #include "sbr/doc/DrawingStyle.h"  // lane submitset (F-20)
 #include "sbr/geom/FaceRef.h"
 #include "sbr/geom/Measure.h"
@@ -826,6 +827,15 @@ void MainWindow::buildUi() {
       const Status s = doc::changePipeRun(modeler_, id, c);
       if (!s) reportError(tr("経路を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
       else setStatus(tr("経路を変えました（Ctrl+Z で戻せます）"));
+      refreshPanels();
+    });
+  });
+  // Lane drawpolish1: a ventilation device's opening to the outside from the properties.
+  connect(panel_, &PropertiesPanel::deviceOutsideGuardEdited, this, [this](const doc::ObjectId& id, const QString& words) {
+    QTimer::singleShot(0, this, [this, id, words] {
+      const Status s = doc::setDeviceOutsideGuard(modeler_, id, utf8(words));
+      if (!s) reportError(tr("機器を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
+      else setStatus(tr("換気の外の口の入力を変えました（機器表に出ます。Ctrl+Z で戻せます）"));
       refreshPanels();
     });
   });

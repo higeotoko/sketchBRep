@@ -329,7 +329,9 @@ std::vector<DrainBasin> drainBasins(const Document& document) {
   std::map<std::string, int> counts;
   for (std::size_t i = 0; i < site.points.size(); ++i) {
     const DrainagePoint& p = site.points[i];
-    if (p.kind == "rain_basin") continue;
+    // Lane drawpolish1: nor a 竪樋: the roofs' water (the 系統図 hung the 竪樋 on the sewer's 公共ます, beside a 配置図 that
+    // soaks them away).
+    if (p.kind == "rain_basin" || p.kind == "downspout") continue;
     DrainBasin b;
     b.number = static_cast<int>(i) + 1;
     b.kind = p.kind;
@@ -560,6 +562,9 @@ PlumbingSystem plumbingSystem(const Document& document) {
             best = d, to = f.id + "#drain";
         s.drain.push_back({p.id, to, kind, p.label, p.level, false});
       }
+    // Lane drawpolish1: where the roofs' water goes, as the 配置図 says it.
+    if (const RainRoute rain = rainRoute(document); rain.roofs)
+      s.notes.push_back("この図の排水は汚水・雑排水。" + rain.words() + "（配置図）");
     if (mepPoints(document, "vent_pipe").empty() && !fixtures.empty())
       s.notes.push_back("通気管の位置が未入力です（表一（十）系統図「排水トラップ、通気管等の位置」。器具トラップは器具に含む）");
   }

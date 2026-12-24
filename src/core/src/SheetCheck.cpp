@@ -230,6 +230,24 @@ std::vector<SheetFinding> checkSheet(const Sheet& sheet, std::size_t limit) {
     if (crossings > 0) add({"line_through_text", t.item->text, pen + (crossings > 1 ? " ほか " + std::to_string(crossings - 1) : ""),
                             onPaper(t.origin, scale), t.paperHeight});
   }
+  // Lane drawpolish1: a leader's tip is on what its words name.
+  for (const Item& tip : sheet.items) {
+    if (!tip.leaderTip) continue;
+    const gp_Pnt2d& c = tip.centre;
+    const double reach = kLeaderReachMm * scale;
+    const bool on = std::any_of(sheet.items.begin(), sheet.items.end(), [&](const Item& i) {
+      if (i.pen == Pen::Text || i.pen == Pen::Frame || i.kind == Item::Kind::Text) return false;
+      if (i.kind == Item::Kind::Arc && i.radius < 6.0 * scale && c.Distance(i.centre) < i.radius) return true;  // in a small symbol
+      for (const auto& [p, q] : segmentsOf(i, scale)) {
+        const gp_Vec2d d(p, q);
+        const double length = d.SquareMagnitude();
+        const double t = length > 0 ? std::clamp(gp_Vec2d(p, c).Dot(d) / length, 0.0, 1.0) : 0.0;
+        if (c.Distance(p.Translated(d * t)) < reach) return true;
+      }
+      return false;
+    });
+    if (!on) add({"leader_off_target", tip.text, {}, onPaper(c, scale), 0.0});
+  }
   return out;
 }
 

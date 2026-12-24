@@ -129,6 +129,7 @@ QString issueWhat(const draw::SheetFinding& f) {
   if (f.kind == "text_on_text") return QStringLiteral("「%1」と重なっています").arg(QString::fromStdString(f.other));
   if (f.kind == "line_through_text") return QStringLiteral("線（%1）が字を通っています").arg(QString::fromStdString(f.other));
   if (f.kind == "off_paper") return QStringLiteral("紙の外に出ています");
+  if (f.kind == "leader_off_target") return QStringLiteral("引出線の先が、図の線や記号の上にありません");
   if (f.kind == "off_frame") return QStringLiteral("図面枠の外に出ています");
   return QString::fromStdString(f.kind);
 }

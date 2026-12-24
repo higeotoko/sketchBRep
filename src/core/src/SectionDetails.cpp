@@ -26,6 +26,8 @@
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/Roofing.h"  // docs/lanes/owner-small.md
 #include "sbr/doc/BuildUps.h"
+#include "sbr/doc/SectionDetailSheets.h"  // lane drawpolish1 (cutBraceMarks)
+#include "sbr/doc/SheetAgreement.h"
 #include "sbr/doc/SiteFit.h"  // lane sitefix1
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"  // lane drawcheck (模擬審査 S-3)
@@ -484,14 +486,17 @@ void layerRows(const Document& document, const Object& o, const std::string& par
     t.rows.push_back({part, "構成 未入力" + size, "", insulation});
     return;
   }
+  // Lane drawpolish1: the insulation beside the layer it is in (where the drawing has its pattern).
+  const std::vector<std::size_t> in = insulatedLayers(document, o);
   // The type's name on a row of its own (a long name beside the first layer ran into the next column).
   bool first = true;
   if (!usage->setName.empty()) {
-    t.rows.push_back({part, "種類：" + usage->setName, "", insulation});
+    t.rows.push_back({part, "種類：" + usage->setName, "", in.empty() ? insulation : ""});
     first = false;
   }
-  for (const auto& layer : usage->layers) {
-    t.rows.push_back({first ? part : "", layer.name, oneDecimal(layer.thickness), first ? insulation : ""});
+  for (std::size_t i = 0; i < usage->layers.size(); ++i) {
+    const auto& layer = usage->layers[i];
+    t.rows.push_back({first ? part : "", layer.name, oneDecimal(layer.thickness), (in.empty() ? first : i == in.front()) ? insulation : ""});
     first = false;
   }
 }
@@ -922,6 +927,9 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
       }
     }
     for (const auto& [role, found] : nearest) view.members.push_back({found.second.first, found.second.second});
+    if (symbols)  // lane drawpolish1: the braces cut in the outer wall
+      for (auto& brace : cutBraceMarks(document, spec.frame))
+        if (std::abs(brace.at.X() - across((wall.outer + wall.inner) / 2)) < 200.0) view.members.push_back(std::move(brace));
   }
   // Lane drawlabels (D-20): the dimensions' bases, one way on the sheet, said on it.
   view.calculationNotes.push_back(std::string("寸法の基準：各部の高さ（腰高・窓高・内法高・天井高）は各階の FL から、") +

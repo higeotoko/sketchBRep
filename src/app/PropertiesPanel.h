@@ -54,6 +54,8 @@ class PropertiesPanel : public QWidget {
   void fixtureEdited(const doc::ObjectId& id, const QString& change);
   // Lane mep1 段 2: a pipe's or a cable's run: {"system"|"size"|"place"|"slope": "..."}.
   void pipeRunEdited(const doc::ObjectId& id, const QString& change);
+  // Lane drawpolish1: what keeps rain and insects out of a ventilation device's opening to the outside.
+  void deviceOutsideGuardEdited(const doc::ObjectId& id, const QString& words);
   // docs/lanes/smallfix.md (A2-4): a detector's mount ("ceiling", "wall", empty: not given).
   void deviceMountEdited(const doc::ObjectId& id, const QString& mount);
   // Lane light1: a light, a switch, an outlet or an air conditioner (its height above the floor).

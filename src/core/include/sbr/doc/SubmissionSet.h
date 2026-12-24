@@ -65,7 +65,7 @@ class SubmissionRules {
 };
 
 // Lane submitset (模擬審査 S-4): the words of a sheet kept in a 特定木造建築物's application set that point at a framing
-// plan left out of it (「基礎・土台伏図の●」「伏図の継手の印」「基礎伏図と…による」), written so the sheet reads on its own
+// plan left out of it (「基礎・土台伏図の印」「伏図の継手の印」「基礎伏図と…による」), written so the sheet reads on its own
 // (what the plan would show, said here). Words with no such pointer come back as they were.
 std::string withoutFramingSheets(const std::string& text);
 // Lane submitset (模擬審査 S-6): words of a calculation sheet as the designer's calculation in the application set: the

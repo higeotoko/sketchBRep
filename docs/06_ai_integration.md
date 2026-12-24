@@ -361,6 +361,8 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 
 納まらない物（[docs/lanes/sitefix1.md](lanes/sitefix1.md)）：`check_drawing_set` の `model` に warning で `column_in_passage`（人通口の上の柱）、`bolt_beside_passage`（人通口の縁から 50 mm 未満のアンカーボルト。描くための目安で、法令の値ではない）、`floor_over_level`（床の仕上げ＋下地が、FL と大引・土台天端の間より厚い）、`door_off_earth_floor`（外の戸の下端が土間の高さと違う）、`sill_across_entrance`（その戸の下を土台が通る）、`kitchen_on_earth_floor`（土間の上の台所の器具）。どれも `text`（直し方まで）と `ids`、`at`。実施図（`purpose` construction）には同じ事が「要確認（このままでは納まりません）」の注で出る。申請の図面には出ない。
 
+引出線・換気の外の口（[docs/lanes/drawpolish1.md](lanes/drawpolish1.md)）：`check_drawing_set` に warning で `leader_off_target`（引出線の先から紙の上で 1.0 mm 以内に、描いた線・記号が無い。描き方の目安で、法令の値ではない）。`place_device`・`change_device` に `outside_guard`（換気の給気口・排気口の外の口の、雨水・ねずみ・虫・ほこりを防ぐ設備。文字。空の文字で消す）、読み返しは `list_devices`。入力が無ければ機器表に「未入力」。
+
 建具の符号とバルコニー（[docs/lanes/persona3a.md](lanes/persona3a.md)）：`fix_opening_marks` は今の建具の符号を固定する（`release: true` で外す）。後で足した同じ物は同じ符号、新しい物は後ろの番号。読み返しは `opening_schedule`（行に `fixed`・`products`＝品番の違い）。`create_balcony`／`change_balcony` に `waterproof`・`drain`（文字）、読み返しは `balcony_info`。
 
 ## 給排水衛生・電気設備

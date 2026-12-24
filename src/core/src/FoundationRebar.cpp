@@ -636,6 +636,7 @@ std::optional<draw::View> foundationPassageDetailView(const Document& document) 
       line(Pen::Text, P(-half - 40, sh / 2 - 60), P(-half + 40, sh / 2 + 60));  // break marks
       line(Pen::Text, P(half - 40, sh / 2 - 60), P(half + 40, sh / 2 + 60));
       view.bracingMarks.push_back({P(0, fromTop ? (o0 + 0.0) / 2 : (o1 + sh) / 2), "人通口 幅 " + fmt(w), 2.5});
+      view.bracingMarks.back().area = true;  // lane drawpolish1: the opening
       view.calculationNotes.push_back("人通口の補強は設計の選びとして入れた値です。" + std::string(kPassageGuideWords) + "。");
       view.calculationNotes.push_back("立上りを横から見た図です（" + plan.name + "）。かぶりは描くための目安です。");
       return view;

@@ -31,6 +31,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SectionDetailSheets.h"
 #include "sbr/doc/SectionDetails.h"
+#include "sbr/doc/SheetAgreement.h"
 
 #include "ThicknessText.h"
 
@@ -287,7 +288,8 @@ struct LayerColumn {
   bool drawn = false;
 };
 LayerColumn layerColumn(const std::string& heading, const std::vector<Modeler::TypeLayer>& layers, bool upright, double at, double lo, double hi,
-                        bool firstAtHigh, const gp_Pnt2d& column, bool left, double sp, double height) {
+                        bool firstAtHigh, const gp_Pnt2d& column, bool left, double sp, double height,
+                        const std::map<std::size_t, std::string>& beside = {}) {
   LayerColumn out;
   double sum = 0;
   for (const auto& l : layers) sum += l.thickness;
@@ -318,7 +320,8 @@ LayerColumn layerColumn(const std::string& heading, const std::vector<Modeler::T
   for (std::size_t i = 0; i < layers.size(); ++i) {
     const double v = top - pitch * (static_cast<double>(i) + 0.8);
     out.items.push_back(lineOf(Pen::Text, gp_Pnt2d(column.X(), v), gp_Pnt2d(column.X() + side * 1.5 * sp, v)));
-    out.items.push_back(wordsOf(gp_Pnt2d(column.X() + side * 2.2 * sp, v), layers[i].name + (layers[i].thickness > 0 ? " " + thicknessText(layers[i].thickness) : ""),
+    out.items.push_back(wordsOf(gp_Pnt2d(column.X() + side * 2.2 * sp, v), layers[i].name + (layers[i].thickness > 0 ? " " + thicknessText(layers[i].thickness) : "") +
+                                    (beside.count(i) ? beside.at(i) : std::string()),
                                 height, left ? 2 : 0));
   }
   out.items.push_back(wordsOf(gp_Pnt2d(column.X() + side * 0.5 * sp, top + pitch * 0.5), heading, height, left ? 2 : 0));
@@ -357,7 +360,7 @@ struct Maker {
   // The insulation's zigzag runs through the whole layer: at these scales it is seen crossing the timbers in the layer (the
   // lintel, the beam, the posts at a jamb), where there is no insulation. Taken off there; a timber's own cross stays.
   void insulationOffMembers() {
-    static const std::set<std::string> kTimbers{"lintel", "window_sill", "eave_beam", "rim_beam", "floor_beam", "roof_beam", "sill", "column", "through_column", "stud"};
+    static const std::set<std::string> kTimbers{"lintel", "window_sill", "eave_beam", "rim_beam", "floor_beam", "roof_beam", "sill", "column", "through_column", "stud", "purlin", "ridge"};
     const gp_Pnt o = spec.frame.Location();
     const gp_Vec n(spec.frame.Direction()), x(spec.frame.XDirection()), y(spec.frame.YDirection());
     const bool plan = spec.kind == draw::ViewKind::Plan;
@@ -430,7 +433,20 @@ struct Maker {
       return;
     }
     std::string heading = d.codeOf(o) + part + "（" + order + "）";
-    auto made = layerColumn(heading, usage->layers, upright, at, run.first, run.second, firstAtHigh, column, left, sp, textHeight);
+    // Lane drawpolish1: the insulation drawn in a layer is told with that layer (its name alone said only the timber), and
+    // that it does not go in it; one with no layer of its own, with the heading.
+    std::map<std::size_t, std::string> beside;
+    if (const std::string insulation = Modeler::insulationText(o); !insulation.empty()) {
+      const std::vector<std::size_t> in = insulatedLayers(d.document, o);
+      if (in.empty()) heading += "　断熱：" + insulation;
+      else {
+        bool over = false;
+        for (const auto& i : insulationDepthIssues(d.document, {o.id})) over = over || !i.layer.empty();
+        beside[in.front()] = (usage->layers[in.front()].name.find("断熱") == std::string::npos ? "（間に " : "（") + insulation +
+                             (over ? "。この厚さに入らない：要確認" : "") + "）";
+      }
+    }
+    auto made = layerColumn(heading, usage->layers, upright, at, run.first, run.second, firstAtHigh, column, left, sp, textHeight, beside);
     if (made.drawn) add(std::move(made));
     else view.members.push_back({mid, d.codeOf(o) + part});
   }

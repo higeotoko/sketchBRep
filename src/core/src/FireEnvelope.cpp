@@ -5,10 +5,13 @@
 #include <cmath>
 #include <cstdio>
 #include <limits>
+#include <optional>
 #include <set>
 
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
+#include <IntCurvesFace_ShapeIntersector.hxx>
+#include <gp_Lin.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <TopoDS_Compound.hxx>
@@ -803,6 +806,35 @@ static std::vector<PermitCheck> fireEnvelopeChecksMade(const Document& document)
   return out;
 }
 
+namespace {
+
+// Lane drawpolish1: the height of the eaves' underside before a wall (`at` its middle, `top` its box's top), at the eaves' edge
+// as far as they come out towards the viewer; none when no roof stands out over it. The box's top of a wall cut under a sloped
+// roof is the wall's highest point, not its top at the middle: the words' leader ended in the air over the roof (例題I).
+std::optional<double> eaveUnderside(const Document& document, const gp_Pnt& at, double top, const gp_Dir& toViewer) {
+  std::optional<double> z;
+  for (const Object& o : document.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || kind->second != "roof" || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+    const Bnd_Box box = document.worldBounds(o);
+    if (box.IsVoid() || box.CornerMax().Z() < at.Z() || box.CornerMin().Z() > top + 1500.0) continue;
+    IntCurvesFace_ShapeIntersector cut;
+    cut.Load(document.worldShape(o), 1e-6);
+    for (double out = 200.0; out <= 6000.0; out += 100.0) {
+      const gp_Pnt from(at.X() + toViewer.X() * out, at.Y() + toViewer.Y() * out, at.Z());
+      cut.Perform(gp_Lin(from, gp_Dir(0, 0, 1)), 0.0, top + 1500.0 - at.Z());
+      if (!cut.IsDone() || cut.NbPnt() == 0) break;
+      double low = cut.Pnt(1).Z();
+      for (int i = 2; i <= cut.NbPnt(); ++i) low = std::min(low, cut.Pnt(i).Z());
+      z = low;
+    }
+    if (z) break;
+  }
+  return z;
+}
+
+}  // namespace
+
 std::vector<FireElevationLabel> fireElevationLabels(const Document& document, const gp_Dir& toViewer) {
   std::vector<FireElevationLabel> out;
   const FireEnvelope e = fireEnvelopeOf(document);
@@ -852,7 +884,7 @@ std::vector<FireElevationLabel> fireElevationLabels(const Document& document, co
     else
       once({mid, "延焼のおそれのある部分の外壁の構造：未入力", f.o->id, along});  // lane drawcheck (S-5): as the 軒裏
     if (hi.Z() >= highest - 1.0)
-      once({gp_Pnt(mid.X(), mid.Y(), hi.Z() - 300.0),
+      once({gp_Pnt(mid.X(), mid.Y(), eaveUnderside(document, mid, hi.Z(), toViewer).value_or(hi.Z() - 300.0)),
             !eave                       ? std::string("延焼のおそれのある部分の軒裏の構造：未入力")
             : eave->level == "shielded" ? "軒裏：外壁で小屋裏と遮る（" + shieldedEaveClause(e) + "）"
                                         : "延焼のおそれのある部分の軒裏：" + fireSpecStructureName(*eave) + " " + name(*eave, e.eaveCert)});

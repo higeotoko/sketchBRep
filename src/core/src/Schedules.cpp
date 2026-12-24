@@ -40,6 +40,7 @@
 #include "sbr/doc/BalconyArea.h"  // docs/lanes/smallfix6.md
 #include "sbr/doc/BayWindow.h"  // docs/lanes/baywindow.md
 #include <BRepClass3d_SolidClassifier.hxx>
+#include "sbr/doc/VentOutlets.h"  // lane drawpolish1
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
 #include "sbr/doc/RegionalRules.h"  // docs/lanes/rules-fire.md
@@ -2529,6 +2530,9 @@ draw::Table equipmentTable(const Document& document) {
           t.rows.push_back({label, e.name + (e.model.empty() ? "" : "　型番：" + e.model), e.value.empty() ? "未入力" : e.value,
                             std::to_string(e.count), e.source});
       }
+  // Lane drawpolish1: what keeps rain, rats and insects out of the ventilation's openings to the outside (令129条の2の5).
+  if (!t.rows.empty())
+    for (auto& row : ventOutletRows(document)) t.rows.push_back(std::move(row));
   t.notes = {"入れた機器と資料の一覧です。基準値との照合・一次エネルギー消費量の計算はしていません。"};
   for (const EquipmentMismatch& d : equipmentMismatches(document)) t.notes.push_back("要確認：" + d.text);  // lane energyfix
   // docs/238: what the 仕様基準 asks of each kind of equipment in the table, as 告示第266号 2 gives it
@@ -11524,7 +11528,7 @@ draw::Table jointHardwareTable(const Document& document) {
   if (const int n = count("anchor_bolt"))
     t.rows.push_back({"土台と基礎", "アンカーボルト", std::to_string(n), unselected,
                       "配置は国交省の確認申請・審査マニュアル 図3-41 による（継手の上木側・耐力壁の両端の柱から 200 mm、間隔 2,700 mm 以下）。"
-                      "位置は基礎・土台伏図の●"});
+                      "位置は基礎・土台伏図の印（凡例のアンカーボルト）"});
   const StructuralSpecs specs = structuralSpecsOf(document);
   for (const auto& [role, n] : joints)
     t.rows.push_back({role == "?" ? "横架材" : nameOf(role), "継手", std::to_string(n),

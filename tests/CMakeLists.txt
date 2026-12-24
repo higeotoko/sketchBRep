@@ -83,6 +83,7 @@ add_executable(sbr_core_tests
   test_wood1.cpp  # docs/lanes/wood1.md (JAS E of grades, glulam rows)
   test_sheetfix1.cpp  # docs/lanes/sheetfix1.md (例題H の紙の食い違い)
   test_sitefix1.cpp  # docs/lanes/sitefix1.md (納まらない物を図と点検に)
+  test_drawpolish1.cpp  # docs/lanes/drawpolish1.md
   test_wood2.cpp  # docs/lanes/wood2.md (告示1024 集成材・LVL, 告示1113 qa・自沈層, 告示1347 の号)
   test_timber2.cpp  # docs/lanes/timber2.md (告示1452 の Ft・枠組壁工法, 告示1024 のめりこみ・化粧ばり柱, 読めなかった行)
   test_found2.cpp  # docs/lanes/found2.md (人通口の手引きとの照合・独立基礎の接地圧)
