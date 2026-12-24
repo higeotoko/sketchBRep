@@ -242,6 +242,11 @@ PermitCheck flagLotCheck(const Document& document, const SiteOrdinanceInputs& in
   const std::string law = ordinanceName(region, bo, text(flag, "article"));
   std::string details = "決まり（" + law + "）：路地状部分（道路に通じる細い通路の部分）の" + flagRowsText(flag.value("rows", json::array())) + "。";
   const json large = flag.value("large_non_fire", json());
+  // docs/lanes/ordinance2.md (北海道・埼玉県・福島県): wider for a larger floor area, whatever the structure.
+  const json largeAny = flag.value("large", json());
+  if (largeAny.is_object())
+    details += "延べ面積 " + plain(num(largeAny, "floor_area_over_m2")) + " ㎡ を超える時は、" +
+               flagRowsText(largeAny.value("rows", json::array())) + "。";
   if (large.is_object())
     details += "耐火・準耐火建築物でなく延べ面積 " + plain(num(large, "floor_area_over_m2")) + " ㎡ を超える時は、" +
                flagRowsText(large.value("rows", json::array())) + "。";
@@ -254,13 +259,17 @@ PermitCheck flagLotCheck(const Document& document, const SiteOrdinanceInputs& in
   if (in.flagLot == "no") return {kFlagLotItem, "対象外", "路地状敷地ではない（入力）。\n" + details, {}, false};
   if (!(in.flagLengthMm > 0) || !(in.flagWidthMm > 0))
     return {kFlagLotItem, "入力不足", details + "\n路地状部分の長さと幅員を入れます。\n" + kInputWhere, {}, true};
-  const double need = flagWidthFor(flag.value("rows", json::array()), in.flagLengthMm);
+  const double totalM2 = areaTable(document).legalTotal / 1e6;
+  const bool isLarge = largeAny.is_object() && totalM2 > num(largeAny, "floor_area_over_m2") + 1e-9;
+  const double need = flagWidthFor((isLarge ? largeAny : flag).value("rows", json::array()), in.flagLengthMm);
   std::string state = in.flagWidthMm + 1e-6 >= need ? "参考値内" : "要確認";
   std::string line = "\nこの敷地：路地状部分の長さ " + metres(in.flagLengthMm) + "・幅員 " + metres(in.flagWidthMm) + " → 要る幅員 " +
                      (need > 0 ? metres(need) : std::string("上乗せなし")) +
                      (state == "参考値内" ? "（足りています）" : "（" + metres(need - in.flagWidthMm) + " 足りません）");
+  if (isLarge) line += "。延べ面積 " + plain(totalM2) + " ㎡ は " + plain(num(largeAny, "floor_area_over_m2")) + " ㎡ を超えるので、広い方の幅員です";
+  else if (largeAny.is_object() && !(totalM2 > 0)) line += "。延べ面積がまだ無いので、広い方の幅員が要るかは見ていません";
   if (large.is_object()) {
-    const double total = areaTable(document).legalTotal / 1e6;
+    const double total = totalM2;
     if (total > num(large, "floor_area_over_m2")) {
       const double needLarge = flagWidthFor(large.value("rows", json::array()), in.flagLengthMm);
       line += "\n延べ面積 " + plain(total) + " ㎡ は " + plain(num(large, "floor_area_over_m2")) + " ㎡ を超えます。耐火・準耐火建築物でなければ要る幅員は " +
@@ -284,7 +293,7 @@ PermitCheck flagLotCheck(const Document& document, const SiteOrdinanceInputs& in
 // docs/lanes/regionhiro.md: the rule's height and factor for each side (see CliffThreshold in the header).
 CliffRule cliffRuleOf(const json& cliff) {
   CliffRule r;
-  if (!cliff.is_object()) return r;
+  if (!cliff.is_object() || cliff.value("none", false) || cliff.value("by_text", false)) return r;
   r.known = true;
   r.article = text(cliff, "article");
   const auto side = [&](const char* key) {
@@ -307,9 +316,25 @@ PermitCheck cliffCheck(const SiteOrdinanceInputs& in, const Region& region, cons
   const json cliff = bo.value("cliff", json());
   if (!cliff.is_object())
     return {kCliffItem, "未確認", region.fullName + "のがけの決まり（擁壁の要る範囲）は、地域のデータにまだありません。", {}, false};
+  // docs/lanes/ordinance2.md (大阪府・長野県): the ordinance was read through and has no rule of a distance.
+  if (cliff.value("none", false))
+    return {kCliffItem, "対象外", region.fullName + "：" + text(cliff, "note") + "（" + ordinanceName(region, bo) + "）。", {}, false};
   const json words = bo.value("cliff_text", json::object());
   const CliffRule rule = cliffRuleOf(cliff);
   const std::string law = ordinanceName(region, bo, text(cliff, "article"));
+  // docs/lanes/ordinance2.md (青森県・岐阜県・兵庫県): the ordinance measures in a way the inputs (height, distance from
+  // the foot or the top) do not carry: its words are shown and the person compares; no number is judged.
+  if (cliff.value("by_text", false)) {
+    const std::string details = "決まり（" + law + "）：" + text(words, "rule") + "。";
+    if (in.cliff == "no") return {kCliffItem, "対象外", "がけは無い（入力）。\n" + details, {}, false};
+    if (in.cliff.empty())
+      return {kCliffItem, "未入力", details + "\n敷地やそのまわりにがけ（急な斜面・段差）があるかを入れます。\n" + kInputWhere, {}, true};
+    return {kCliffItem, "要確認",
+            details + "\nこの決まりは測り方がほかの地域と違うので、数字では判定していません（" + text(words, "why") +
+                "）。条文と断面で照らします。" + (text(words, "exempt").empty() ? std::string() : "\n" + text(words, "exempt")) +
+                (in.source.empty() ? std::string() : "\n確認資料　" + in.source),
+            {}, true};
+  }
   // The side's rule: the side given, else (the sides the same) either; the sides differing and no side: the lower one
   // says whether any rule can reach the cliff.
   const bool sideGiven = in.cliffSide == "above" || in.cliffSide == "below";
@@ -382,10 +407,22 @@ PermitCheck cornerCheck(const Document& document, const SiteOrdinanceInputs& in,
     return {kCornerItem, "対象外", region.fullName + "：" + text(corner, "note") + "（" + ordinanceName(region, bo) + "）。", {}, false};
   const json words = bo.value("corner_text", json::object());
   const std::string law = ordinanceName(region, bo, text(corner, "article"));
-  std::string details = "決まり（" + law + "）：" + text(words, "rule") + "。";
+  std::string details = "決まり（" + law + "）：" + text(words, "rule") + "。" +
+                        (text(words, "exempt").empty() ? std::string() : text(words, "exempt") + "。");
+  // docs/lanes/ordinance2.md: 「隅角をはさむ辺の長さ 2 m」 (leg_m) or 「底辺 2 m」 (base_m); no height given: all heights.
+  const bool byLeg = num(corner, "leg_m") > 0;
+  const std::string cutWords = byLeg ? "隅角をはさむ辺 " + plain(num(corner, "leg_m")) + " m の二等辺三角形"
+                                     : "底辺 " + plain(num(corner, "base_m")) + " m の二等辺三角形";
+  const std::string partWords = num(corner, "clear_above_m") > 0 ? "建物（地盤から " + plain(num(corner, "clear_above_m")) + " m までの部分）"
+                                                                 : std::string("建物");
+  const std::string wideWords =
+      corner.value("either_road", false)              ? "どの道路も幅員が " + plain(num(corner, "road_width_under_m")) + " m 以上"
+      : num(corner, "other_road_width_under_m") > 0 ? "幅員が " + plain(num(corner, "road_width_under_m")) + " m 未満と " +
+                                                          plain(num(corner, "other_road_width_under_m")) + " m 未満の組でない"
+                                                    : "幅員が " + plain(num(corner, "road_width_under_m")) + " m 以上の道路がある";
   if (!document.settings().siteBoundary)
     return {kCornerItem, "敷地境界待ち", "敷地境界と道路を登録すると、道路の交わる角を探します。\n" + details, {}, false};
-  const auto corners = siteCorners(document);
+  const auto corners = siteCorners(document, region);
   if (corners.empty())
     return {kCornerItem, "対象外", "道路が交わる敷地の角がありません（道路の辺が隣り合っていない）。角敷地なら、2 本目の道路も「道路・接道」で入れます。\n" + details, {}, false};
   std::string state = "参考値内";
@@ -402,13 +439,13 @@ PermitCheck cornerCheck(const Document& document, const SiteOrdinanceInputs& in,
     }
     if (!c.needsCut) {
       lines += " → 掛からない（" + std::string(c.angleDeg >= num(corner, "angle_under_deg") ? "内角が " + plain(num(corner, "angle_under_deg")) + "° 以上"
-                                                                                           : "幅員が " + plain(num(corner, "road_width_under_m")) + " m 以上の道路がある") + "）";
+                                                                                           : wideWords) + "）";
       continue;
     }
     anyNeeded = true;
-    lines += " → 隅切り（底辺 " + plain(num(corner, "base_m")) + " m の二等辺三角形）が要ります";
+    lines += " → 隅切り（" + cutWords + "）が要ります";
     if (c.buildingInside) {
-      lines += "。建物（地盤から " + plain(num(corner, "clear_above_m")) + " m までの部分）が隅切りに入っています";
+      lines += "。" + partWords + "が隅切りに入っています";
       state = "要確認";
     } else if (!c.buildingKnown) {
       lines += "。建物がまだ無いので、隅切りに入るかは見ていません";
@@ -644,19 +681,25 @@ Status setSiteOrdinance(Modeler& modeler, const std::string& patchJson) {
 }
 
 std::vector<SiteCorner> siteCorners(const Document& document) {
+  const Region* region = regionOf(document);
+  return region ? siteCorners(document, *region) : siteCorners(document, Region{});
+}
+
+std::vector<SiteCorner> siteCorners(const Document& document, const Region& region) {
   std::vector<SiteCorner> out;
   const auto& site = document.settings().siteBoundary;
   if (!site) return out;
   const auto geometry = document.siteBoundaryGeometry(site->outline);
   if (!geometry) return out;
-  const Region* region = regionOf(document);
-  const json bo = rawOf(region, "building_ordinance");
+  const json bo = rawOf(&region, "building_ordinance");
   const json rule = bo.is_object() ? bo.value("corner_cut", json()) : json();
   const bool hasRule = rule.is_object() && !rule.value("none", false);
   const auto roads = document.siteRoadEdges(*geometry);
   const auto& poly = geometry->vertices;
   // The building's parts low enough to stand in the cut (their plan boxes).
-  const double clear = groundZ(document) + (hasRule ? num(rule, "clear_above_m") * 1000 : 0);
+  // No height in the rule (docs/lanes/ordinance2.md): the whole building.
+  const double clearM = hasRule ? num(rule, "clear_above_m") : 0;
+  const double clear = hasRule && !(clearM > 0) ? 1e12 : groundZ(document) + clearM * 1000;
   std::vector<std::vector<gp_Pnt>> parts;
   for (const Object& o : document.objects()) {
     const auto k = o.attributes.find("kind");
@@ -695,11 +738,16 @@ std::vector<SiteCorner> siteCorners(const Document& document) {
           c.widthB = roads[j].road ? roads[j].road->widthMm : 0;
           if (hasRule) {
             const double under = num(rule, "road_width_under_m") * 1000;
-            c.needsCut = c.widthA > 0 && c.widthB > 0 && c.widthA < under - 1e-6 && c.widthB < under - 1e-6 &&
+            // Both under the width; or (docs/lanes/ordinance2.md) either one (福島県), or one under it and the other
+            // under a second width (大阪府: 6 m と 10 m).
+            const double other = num(rule, "other_road_width_under_m") * 1000;
+            const double narrow = std::min(c.widthA, c.widthB), wide = std::max(c.widthA, c.widthB);
+            c.needsCut = c.widthA > 0 && c.widthB > 0 && narrow < under - 1e-6 &&
+                         (rule.value("either_road", false) || wide < std::max(under, other) - 1e-6) &&
                          angle < num(rule, "angle_under_deg") - 1e-6;
             if (c.needsCut) {
               const double half = angle * kPi / 360.0;
-              const double leg = num(rule, "base_m") * 1000 / (2 * std::sin(half));
+              const double leg = num(rule, "leg_m") > 0 ? num(rule, "leg_m") * 1000 : num(rule, "base_m") * 1000 / (2 * std::sin(half));
               c.triangle = {gp_Pnt(p.X(), p.Y(), 0), gp_Pnt(p.X() + ua.X() * leg, p.Y() + ua.Y() * leg, 0),
                             gp_Pnt(p.X() + ub.X() * leg, p.Y() + ub.Y() * leg, 0)};
               c.buildingKnown = !parts.empty();
@@ -860,10 +908,10 @@ PermitCheck fireAreaCheck(const Document& document) {
   return {kFireAreaItem, missing ? "未入力" : review ? "要確認" : "参考値内", details, {}, missing || review};
 }
 
-std::vector<PermitCheck> siteOrdinanceChecks(const Document& document) {
+std::vector<PermitCheck> buildingOrdinanceChecks(const Document& document, const Region& of) {
   std::vector<PermitCheck> out;
-  const Region* region = regionOf(document);
-  if (region) {
+  const Region* region = &of;
+  {
     const json bo = rawOf(region, "building_ordinance");
     if (bo.is_object() && bo.value("unknown", false)) {
       // docs/lanes/kanto3.md: the city takes the prefecture's key away until it is known whether it reaches the city.
@@ -881,6 +929,13 @@ std::vector<PermitCheck> siteOrdinanceChecks(const Document& document) {
       out.push_back(cornerCheck(document, in, *region, bo));
     }
   }
+  return out;
+}
+
+std::vector<PermitCheck> siteOrdinanceChecks(const Document& document) {
+  std::vector<PermitCheck> out;
+  const Region* region = regionOf(document);
+  if (region) out = buildingOrdinanceChecks(document, *region);
   if (region && !regionSubAreas(region).areas.empty()) out.push_back(subAreaCheck(document, *region));  // docs/lanes/kanto2.md
   // docs/lanes/regionhiro.md: only where the region's data has them (a region without says so in 地域のデータ's items).
   if (region) {
