@@ -39,13 +39,13 @@ struct SheetEyes1 : testing::Test {
     ok("set_attribute", {{"ids", {id}}, {"key", "kind"}, {"value", kind}});
     return id;
   }
-  // The four walls of 6,000 x 4,000: south, east, north, west.
-  std::vector<std::string> walls(double base = 0, double height = 2700) {
-    return ok("create_wall", {{"points", {{0, 0}, {6000, 0}, {6000, 4000}, {0, 4000}, {0, 0}}}, {"type", "exterior_siding"},
-                              {"base", base}, {"height", height}})["ids"].get<std::vector<std::string>>();
+  // The four walls of 6,000 x 4,000.
+  void walls(double base = 0, double height = 2700) {
+    ok("create_wall", {{"points", {{0, 0}, {6000, 0}, {6000, 4000}, {0, 4000}, {0, 0}}}, {"type", "exterior_siding"},
+                              {"base", base}, {"height", height}});
   }
-  void window(const std::string& host, int face, double x, double y, double sill = 900) {
-    ok("place_openings", {{"host", host}, {"face_normal", {0, face, 0}}, {"at", {x, y, sill + 550}}, {"width", 1650}, {"height", 1100},
+  void window(int face, double x, double y, double sill = 900) {
+    ok("place_openings", {{"face_normal", {0, face, 0}}, {"at", {x, y, sill + 550}}, {"width", 1650}, {"height", 1100},
                           {"sill", sill}, {"fitting", {{"type", "sliding_double"}}}});
   }
 };
@@ -63,12 +63,12 @@ TEST(SheetEyes1Cells, OnlyWhatIsShutInIsAHole) {
   EXPECT_TRUE(construction::enclosedCells({1, 0, 1, 1}, 2, 2).empty());
 }
 TEST_F(SheetEyes1, WindowsInLineAreTheWallInTheWindArea) {
-  const auto w = walls();
+  walls();
   // the storey's band ends inside the window's height as well (例題E: the upper line runs through the windows)
   const std::vector<double> cuts = {500, 1500};
   const auto before = construction::windStoreyAreas(m.document(), false, cuts);
-  window(w[0], -1, 3000, 0);
-  window(w[2], 1, 3000, 4000);
+  window(-1, 3000, 0);
+  window(1, 3000, 4000);
   const auto after = construction::windStoreyAreas(m.document(), false, cuts);
   ASSERT_EQ(before.size(), 2u);
   ASSERT_EQ(after.size(), 2u);
@@ -109,8 +109,8 @@ TEST_F(SheetEyes1, TheEaveIsCutWhereTheRoofIsAndTheInsulationStaysOpen) {
 // 例題E・F・G: vents and fans on a column's centre, and in a window's head.
 TEST_F(SheetEyes1, AVentsHoleInAColumnOrAWindowIsTold) {
   ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", -500}}, {{"name", "1FL"}, {"elevation", 0}}}}});
-  const auto w = walls();
-  window(w[0], -1, 4000, 0);
+  walls();
+  window(-1, 4000, 0);
   box(1767.5, -52.5, 0, 105, 105, 2600, "column");
   const std::string vent = ok("place_device", {{"kind", "supply_vent"}, {"position", {1820, 100, 2100}}, {"airflow", {0, 1}}, {"note", "100φ FL+2100"}})["id"];
   auto issues = deviceHoleIssues(m.document());
