@@ -4,12 +4,15 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <set>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/ConstructionSet.h"
@@ -101,17 +104,23 @@ struct SiteWords : testing::Test {
   void house() {
     ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", 500}}, {{"name", "2FL"}, {"elevation", 3400}}}}});
     const json ring = {{0, 0}, {7280, 0}, {7280, 5460}, {0, 5460}, {0, 0}}, plan = {{0, 0}, {7280, 0}, {7280, 5460}, {0, 5460}};
-    std::string south;
-    for (const double z : {500.0, 3400.0})
-      for (const auto& id : ok("create_wall", {{"points", ring}, {"type", "exterior_siding"}, {"height", 2600}, {"base", z}}).at("ids"))
-        if (z < 1000 && m.document().worldBounds(*m.document().find(id.get<std::string>())).CornerMax().Y() < 300) south = id;
+    std::string south;  // the wall of 1FL along y = 0
+    const auto southOf = [&](const json& id) {
+      const Bnd_Box box = m.document().worldBounds(*m.document().find(id.get<std::string>()));
+      return box.CornerMax().Y() < 400 && box.CornerMax().X() - box.CornerMin().X() > 3000;
+    };
+    for (const double z : {500.0, 3400.0}) {
+      const json walls = ok("create_wall", {{"points", ring}, {"type", "exterior_siding"}, {"height", 2600}, {"base", z}});
+      for (const auto& id : walls.at("ids"))
+        if (z < 1000 && southOf(id)) south = id;
+    }
     ok("place_openings", {{"host", south}, {"face_normal", {0, -1, 0}}, {"at", {1820, 0, 1500}}, {"sill", 900}, {"width", 1650}, {"height", 1100}});
     ok("set_opening_fittings", {{"host", south}, {"fitting", {{"type", "sliding_double"}}}});
     ok("create_roof", {{"outline", plan}, {"kind", "gable"}, {"height", 6000}, {"pitch", 4}, {"eave", 600}});
     ok("create_slab", {{"outline", plan}, {"top", 500}, {"thickness", 24}});
     for (const double z : {500.0, 3400.0})
       ok("create_room", {{"at", {5600, 1200}}, {"base", z}, {"name", z < 1000 ? "居間" : "寝室"}});
-    ok("create_stair", {{"path", {{800, 4500}, {4400, 4500}}}, {"base", 500}, {"rise", 2900}, {"width", 900}});
+    ok("create_stair", {{"path", {{800, 2700}, {4400, 2700}}}, {"base", 500}, {"rise", 2900}, {"width", 900}});
   }
 };
 }  // namespace
@@ -231,6 +240,7 @@ TEST_F(SiteWords, AStairsSizesAreOnTheDetailDrawings) {
   const std::string plan = words("construction", "1FL 平面詳細図");
   EXPECT_TRUE(has(plan, flightWords(flights[0]))) << flightWords(flights[0]) << "\n" << plan;
   EXPECT_TRUE(has(plan, riserWords(*spec))) << plan;
+  EXPECT_TRUE(has(words("construction", "A-A 断面詳細図"), riserWords(*spec)));
   EXPECT_FALSE(has(words("submit", ""), flightWords(flights[0])));
 }
 
@@ -257,7 +267,7 @@ TEST(SiteWordsText, TheRowsOfWhatIsLeftAreShort) {
   using Row = std::vector<std::string>;
   EXPECT_EQ(t.rows, (std::vector<Row>{{"未入力", "仕上げ表の「床の下地・巾木」", "居間・台所", "A-11"},
                                       {"未入力", "仕様表の「内容」", "凍結深度との比較", "A-11"},
-                                      {"未入力", "計画高：未入力", "―", "A-09"},
+                                      {"未入力", "計画高", "―", "A-09"},
                                       {"未入力", "有るか無いかが決まっていない物", "門扉・塀", "A-09"}}));
 }
 
@@ -282,6 +292,9 @@ struct SiteDrawing : testing::Test {
     // a passage as wide as the opening at its end
     ok("create_wall", {{"points", json::array({{2 * M, 0}, {2 * M, 4 * M}})}, {"type", "interior_board"}, {"base", FL1}, {"height", FL2 - FL1}});
     ok("create_wall", {{"points", json::array({{3 * M, 0}, {3 * M, 4 * M}})}, {"type", "interior_board"}, {"base", FL1}, {"height", FL2 - FL1}});
+    ok("create_wall", {{"points", json::array({{2 * M, 2 * M}, {3 * M, 2 * M}})}, {"type", "interior_board"}, {"base", FL1}, {"height", FL2 - FL1}});
+    ok("place_openings", {{"at", {2.5 * M, 2 * M, FL1 + 1000}}, {"width", 780}, {"height", 2000}, {"sill", 0}});
+    ok("create_room", {{"at", {2.5 * M, M}}, {"base", FL1}, {"name", "廊下"}});
     ok("create_roof", {{"outline", json::array({{0, 0}, {6 * M, 0}, {6 * M, 4 * M}, {0, 4 * M}})}, {"kind", "hip"}, {"height", PLATE}, {"pitch", 4}, {"eave", 600}});
     ok("create_room", {{"at", {4.5 * M, 2 * M}}, {"base", FL1}, {"name", "居間"}});
     json args = {{"from_walls", true}};
@@ -314,7 +327,7 @@ struct SiteDrawing : testing::Test {
 // C-2: the 伏図 of the construction set has its own length, not that of the grid past the house; the usual one as it was.
 TEST_F(SiteDrawing, AFramingPlanHasNoGridLinePastTheBuilding) {
   const draw::Sheet* work = sheet("construction", "基礎・土台伏図");
-  const draw::Sheet* usual = sheet("all", "基礎伏図");
+  const draw::Sheet* usual = sheet("all", "基礎・土台伏図");
   ASSERT_TRUE(work && usual);
   EXPECT_TRUE(word(*work, "5,460"));
   EXPECT_FALSE(word(*work, "7,280"));
@@ -338,7 +351,9 @@ TEST_F(SiteDrawing, EveryMarkOfAnElevationIsOnItsMember) {
     int away = 0, rafters = 0;
     if (!v) return std::pair{away, rafters};
     for (const auto& mark : v->members) {
-      if (mark.role != "rafter") continue;
+      if (mark.role != "rafter" || mark.body.empty()) continue;
+      const auto [left, right] = std::minmax_element(mark.body.begin(), mark.body.end(), [](const auto& a, const auto& b) { return a.X() < b.X(); });
+      if (right->X() - left->X() > 100.0) continue;  // running along the drawing: seen whole
       ++rafters;
       double y1 = -1e300;  // the highest line drawn within the rafter's width
       for (const draw::Item& i : v->items)
@@ -353,4 +368,57 @@ TEST_F(SiteDrawing, EveryMarkOfAnElevationIsOnItsMember) {
   EXPECT_GT(rafters, 0);
   EXPECT_EQ(away, 0);
   EXPECT_GT(off(false).first, 0);  // as the application's drawing has it: not changed
+}
+
+// C-4: the construction set's 柱頭柱脚金物算定平面図 has the 金物 and the columns' numbers, not the walls', the rooms' or the
+// 四分割's words; the application's has them.
+TEST_F(SiteWords, TheJointsPlanHasTheJointsOnly) {
+  json braces = json::array(), walls = json::array();
+  for (const int storey : {1, 2})
+    for (const auto& [a, b] : std::vector<std::pair<std::array<int, 2>, std::array<int, 2>>>{{{0, 0}, {1, 0}}, {{5, 4}, {6, 4}}, {{0, 0}, {0, 1}}, {{6, 3}, {6, 4}}}) {
+      braces.push_back({{"storey", storey}, {"from", a}, {"to", b}});
+      walls.push_back({{"id", "w" + std::to_string(walls.size())}, {"floor", std::to_string(storey)}, {"direction", a[1] == b[1] ? "X" : "Y"},
+                       {"spec", "brace_45x90"}, {"start", {a[0] * M, a[1] * M}}, {"end", {b[0] * M, b[1] * M}}, {"height_mm", 2700}, {"verified", true}});
+    }
+  const std::string id = replaceable("generate_frame", {{"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"braces", braces}}}}).at("levels").at("first_fl");
+  for (const auto& l : m.levels())
+    if (l.id == id) fl = l.elevation;
+  ok("create_wall", {{"points", json::array({{0, 0}, {0, 4 * M}, {6 * M, 4 * M}, {6 * M, 0}, {0, 0}})}, {"type", "exterior_siding"}, {"height", 2700}, {"base", fl}});
+  ok("create_room", {{"at", {3 * M, 2 * M}}, {"base", fl}, {"name", "居間"}});
+  json floors = json::array();
+  for (const char* f : {"1", "2"})
+    floors.push_back({{"id", f}, {"name", std::string(f) + "階"}, {"area_m2", 19.87}, {"weight_kn", 30}, {"wind_x_m2", 12}, {"wind_y_m2", 12},
+                      {"walls_complete", true}, {"plan", {{"x", {0, 6 * M}}, {"y", {0, 4 * M}}}}});
+  ok("set_wall_calculation", {{"inputs", {{"height_m", 6.5}, {"co_designated", false}, {"wind_coefficient_cm_m2", 50},
+                                          {"input_basis", "計算テストの仮想入力（実建物ではない）"}, {"floors", floors}, {"walls", walls}}}});
+  draw::ViewSpec s = draw::planView(fl + 1100);
+  s.bracingFloor = "1";
+  s.columnJoints = true;
+  s.paperScale = 100;
+  const auto said = [&](bool work) {
+    s.workInFull = work;
+    const auto v = draw::makeView(m.document(), s);
+    EXPECT_TRUE(v) << (v ? "" : v.error());
+    std::string all;
+    if (!v) return all;
+    for (const auto& mark : v->bracingMarks) all += mark.text + "|";
+    for (const auto& note : v->calculationNotes) all += note + "|";
+    for (const auto& i : v->items) all += i.text + "|";
+    return all;
+  };
+  const std::string work = said(true), usual = said(false);
+  for (const char* word : {"居間", "側端 必要"}) {
+    EXPECT_TRUE(has(usual, word)) << word << "\n" << usual;
+    EXPECT_FALSE(has(work, word)) << word;
+  }
+  for (const char* word : {"(い)", "金物の記号だけを書いています", "四分割の側端部分は耐力壁配置図"}) EXPECT_TRUE(has(work, word)) << word << "\n" << work;
+}
+
+// C-5: the room's width is not written again beside an opening as wide as the room.
+TEST_F(SiteDrawing, TheSameSizeIsNotWrittenTwice) {
+  const draw::Sheet* plan = sheet("construction", "1FL 平面詳細図");
+  ASSERT_TRUE(plan);
+  int times = 0;
+  for (const draw::Item& i : plan->items) times += i.kind == draw::Item::Kind::Text && i.text == "780" ? 1 : 0;
+  EXPECT_EQ(times, 1);
 }
