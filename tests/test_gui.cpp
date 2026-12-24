@@ -624,11 +624,13 @@ void GuiPhase1::sitePlanFromASelectedBoundary() {
     dialog->findChild<QComboBox*>(QStringLiteral("siteRoadKind"))->setEditText(QStringLiteral("検討用道路"));  // lane persona1b: a combo with 法42条
     dialog->findChild<QDoubleSpinBox*>(QStringLiteral("siteRoadWidth"))->setValue(5.2);
     dialog->findChild<QDoubleSpinBox*>(QStringLiteral("siteRoadFrontage"))->setValue(9.4);
+    dialog->findChild<QLineEdit*>(QStringLiteral("siteRoadSurfaceZ"))->setText(QStringLiteral("-400"));  // lane auditfix1
     dialog->accept();
   });
   road->trigger();
   QVERIFY2(modeler.document().settings().siteBoundary->road, qPrintable(f.window.lastError()));
   QCOMPARE(modeler.document().settings().siteBoundary->road->widthMm, 5200.0);
+  QCOMPARE(modeler.document().settings().siteBoundary->road->surfaceZ.value_or(0.0), -400.0);
 
   const auto contact = modeler.createPolyline({gp_Pnt(2010, 2590, 0), gp_Pnt(3800, 2590, 0),
       gp_Pnt(5320, 2590, 0), gp_Pnt(5320, 6900, 0), gp_Pnt(2010, 6900, 0), gp_Pnt(2010, 2590, 0)});

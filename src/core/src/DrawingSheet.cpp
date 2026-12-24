@@ -4163,6 +4163,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   }
   // Lane hlast (例題H の 3 回目の比べ 見13): the notes of this sheet (the view's, and the margin's words written as keys).
   std::vector<std::string> sheetNotes = view.calculationNotes;
+  static const std::vector<int> kSiteNoteColumns{30, 32, 34, 37, 40, 44};  // lane auditfix1: characters a line, a site plan's notes
   // Lane hlast (見13): on a fixed paper, when the drawing does not fit only because of the long words laid in the margin's
   // column (an elevation's 「北 フェンス 塀（既存CB＋新設フェンス…）」 put the east and west elevations at 1:150 while the
   // south and north stayed at 1:100), those words are written there as a key 「注1」 and in full among the notes above the
@@ -4178,12 +4179,16 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       // under no notes. Measured against the whole width, its long words were kept written out and put it a scale or two
       // smaller (例題F at 1:300, 例題H at 1:200, each half empty).
       if (view.spec.kind == ViewKind::SitePlan && !sheetNotes.empty()) {
-        double column = 0.0;
-        const auto lines = numberedNotes(sheetNotes, 30);
-        for (const std::string& l : lines) column = std::max(column, textWidth(l, view.noteTextHeight));
-        return w <= fixed->w - kMargin - kLeftMargin - 2 * kPad - (column * 1.1 + 4 + 6) &&
-               h <= fixed->h - kMargin - (kMargin + kTitleH + 4) - 2 * kPad &&
-               lines.size() * 4.0 + 3 <= fixed->h - 2 * kMargin - kTitleH - 4;
+        // Lane auditfix1: the narrowest column that holds the notes, as below.
+        for (const int chars : kSiteNoteColumns) {
+          double column = 0.0;
+          const auto lines = numberedNotes(sheetNotes, chars);
+          if (lines.size() * 4.0 + 3 > fixed->h - 2 * kMargin - kTitleH - 4) continue;
+          for (const std::string& l : lines) column = std::max(column, textWidth(l, view.noteTextHeight));
+          return w <= fixed->w - kMargin - kLeftMargin - 2 * kPad - (column * 1.1 + 4 + 6) &&
+                 h <= fixed->h - kMargin - (kMargin + kTitleH + 4) - 2 * kPad;
+        }
+        return false;
       }
       return w <= fixed->w - kMargin - kLeftMargin - 2 * kPad &&
              h <= fixed->h - kMargin - (kMargin + kTitleH + 4) - noteLines * 4.0 - 2 * kPad;
@@ -4311,7 +4316,9 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       // Lane draftfix2 (A-8): a site plan's column narrower (30 characters), so the site is drawn a scale larger.
       // Lane submitset (drawcheck §9-1, 例題H の 1FL 平面図): a drawing too wide for the column of 44 characters tries the
       // column of 30 before its scale is made smaller (the plans of one set keep one scale).
-      for (const int chars : sideColumn ? std::vector<int>{30} : std::vector<int>{44, 30}) {
+      // Lane auditfix1: a site plan with more notes than the column of 30 holds takes a wider column (example H: 58 lines in a
+      // room of 59; one note more put them all above the drawing, and the site at 1:300 instead of 1:200).
+      for (const int chars : sideColumn ? kSiteNoteColumns : std::vector<int>{44, 30}) {
         std::vector<std::string> lines = wrapped(chars);
         double w = 0.0;
         for (const std::string& l : lines) w = std::max(w, textWidth(l, view.noteTextHeight));  // lane draftfix2

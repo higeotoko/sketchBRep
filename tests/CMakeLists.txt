@@ -136,6 +136,7 @@ add_executable(sbr_core_tests
   test_draw4.cpp  # 製図の見直し 3（断面・矩計・求積） (docs/lanes/draw4.md)
   test_draw5.cpp  # 2 項道路の後退部分を敷地面積から引く (docs/lanes/draw5.md)
   test_draw6.cpp  # 見付面積算定図の値を 1 つに・凡例 (docs/lanes/draw6.md)
+  test_auditfix1.cpp  # 申請図の模擬審査の A の直し (docs/lanes/auditfix1.md)
   test_tablefix.cpp  # 図面と表の食い違い 9 件 (docs/lanes/tablefix.md)
   test_sheetfix2.cpp  # docs/467
   test_region1.cpp  # 市区町村から地域の値の候補（出典つき） (docs/lanes/region1.md)

@@ -28,6 +28,7 @@
 #include "sbr/doc/DrawingStyle.h"  // lane layout
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RoofParts.h"
+#include "sbr/doc/Region.h"  // lane auditfix1
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/ShadowRegulation.h"
 #include "sbr/doc/SiteFence.h"
@@ -499,6 +500,22 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
       }
     }
 
+  // Lane auditfix1 (審査 A-10; 規則第1条の3 表二 「高度地区の境界線」): the site's 高度地区, its limit's formula, and that its boundary
+  // line is not drawn (the model has no place for it): said, not passed over.
+  std::string* districtNote = nullptr;
+  if (const std::string code = doc::siteHeightConditions(document).district; !code.empty() && code != "none") {
+    std::string name = "その他の高度地区", formula = "限度の式は未入力";
+    if (const doc::RegionHeightDistrict* rule = doc::heightDistrictByCode(code)) {
+      name = rule->name;
+      formula.clear();
+      if (!rule->slant.empty()) formula = "北側の斜線 " + doc::slantText(rule->slant);
+      if (rule->heightCapMm > 0) formula += (formula.empty() ? "" : "、") + std::string("絶対高さ ") + metres3(rule->heightCapMm) + " m";
+      if (formula.empty()) formula = "限度の式は未入力";
+    }
+    notes.push_back("高度地区：" + name + "（" + formula + "）、地区の境界線は未入力");
+    districtNote = &notes.back();
+  }
+
   // 5. The north slant's (or the height district's) checked point: the top point nearest its limit.
   if (const auto study = doc::savedHeightStudy(document); study && (study->district || study->northRiseMm) && !study->boundaries.empty()) {
     const auto points = topPoints(document, study->groundZMm);
@@ -526,7 +543,11 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
         cross(view, uv(p), 1.0 * sp);
         const std::string what = study->district ? "高度地区（北側の斜線）の検討位置" : "北側斜線の検討位置";
         view.bracingMarks.push_back({uv(p), what + " " + grouped(*g.distanceMm), 2.5});
-        notes.push_back(what + "：屋根・壁の頂点のうち制限まで一番近い所（" + grouped(margin) + " mm）。高さの検討の入力による（参考）");
+        const double height = points[*pick].Z() - study->groundZMm;
+        const std::string figures = "その点の高さ " + metres3(height) + " m、限度 " + metres3(height + margin) + " m";
+        // with the district's own note, one short note (lines more among the notes made a full site plan's scale smaller)
+        if (districtNote) (*districtNote) += "。検討位置：屋根・壁の頂点で制限に一番近い所、" + figures + "（参考）";
+        else notes.push_back(what + "：屋根・壁の頂点のうち制限まで一番近い所（" + figures + "）。高さの検討の入力による（参考）");
       }
     }
   }

@@ -329,6 +329,39 @@ TEST_F(Ceiling, TheAirConditionerIsProposedClearOfTheVents) {
   EXPECT_GT(gp_Pnt2d(before->X(), before->Y()).Distance(gp_Pnt2d(after->X(), after->Y())), 450.0);
 }
 
+// Lane workfix2 (例題N): the light proposed for a room was put on the room's detector, both in the very middle.
+TEST_F(Ceiling, TheLightsAreProposedClearOfTheDetectors) {
+  house();
+  const auto lights = [&] {
+    std::vector<gp_Pnt> at;
+    if (const auto p = doc::proposeRoomDevices(m.document(), living))
+      for (const auto& r : p->rows)
+        if (r.kind == "ceiling_light" || r.kind == "downlight") at.push_back(r.position);
+    return at;
+  };
+  const auto before = lights();
+  ASSERT_FALSE(before.empty());
+  const gp_Pnt middle = before.front();
+  // A hatch in the floor under it is not in the way.
+  ok("place_device", {{"kind", "floor_hatch"}, {"position", {middle.X(), middle.Y(), 0}}});
+  ASSERT_EQ(lights().size(), before.size());
+  EXPECT_LT(lights().front().Distance(middle), 1.0);
+  ok("place_device", {{"kind", "smoke_detector"}, {"position", {middle.X(), middle.Y(), middle.Z() - 50}}});
+  const auto after = lights();
+  ASSERT_EQ(after.size(), before.size());
+  for (std::size_t i = 0; i < after.size(); ++i) {
+    EXPECT_GE(gp_Pnt2d(after[i].X(), after[i].Y()).Distance(gp_Pnt2d(middle.X(), middle.Y())), 699.0);
+    // The row is moved as one.
+    EXPECT_LT(gp_Vec(before[i], after[i]).Subtracted(gp_Vec(before[0], after[0])).Magnitude(), 1.0);
+  }
+  // On the sheet neither's words are on the other's.
+  ok("apply_room_devices", {{"room", living}});
+  const auto work = set("construction");
+  const draw::Sheet* plan = sheet(work, kPlan);
+  ASSERT_TRUE(plan);
+  for (const auto& f : draw::checkSheet(*plan)) EXPECT_FALSE(f.kind == "text_on_text" && f.text.find("煙") != std::string::npos) << f.text;
+}
+
 TEST_F(Ceiling, TheLegendsAirConditionerLiesDown) {
   house();
   ok("place_device", {{"kind", "ac_indoor"}, {"position", {2000, 100, 0}}});

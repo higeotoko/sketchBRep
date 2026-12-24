@@ -18,6 +18,7 @@
 #include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/ConstructionSet.h"  // lane ceiling1
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetNotes.h"  // lane auditfix1
 #include "sbr/doc/SiteDrainage.h"  // lane rule13b
 #include "sbr/doc/Zoning.h"  // lane bugfix2
 #include "sbr/doc/Mep.h"  // lane tablefix 8
@@ -480,7 +481,7 @@ std::string drawingFindingSeverity(const std::string& kind) {
   static const std::set<std::string> errors = {
       "off_paper",          "does_not_fit",      "tiny_text",         "text_on_text",     "frame_through_roof",
       "mark_not_in_legend", "structure_missing", "statement_missing", "drawing_off_paper", "height_mismatch",
-      "over_site_boundary"};  // lane drawcheck §12: a road's side (a neighbour's: warning, given with the finding)
+      "over_site_boundary", "wind_area_short", "member_in_opening"};  // (the last two: lane auditfix1) lane drawcheck §12: a road's side (a neighbour's: warning, given with the finding)
   return errors.count(kind) ? "error" : "warning";
 }
 
@@ -1293,6 +1294,8 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
   // The sheet gives the input (the value the 壁量計算表 uses); its parts drawn summing to another value is a 食い違い between
   // the sheet's drawing and its value (and the 壁量計算表): told on that sheet, to put right in the input or the shape. A
   // warning: which is right (the person's own 算定 or the model's shape) is the person's to say.
+  // Lane auditfix1 (審査 A-1): where the parts' sum turns an enough wall quantity short, an error of its own.
+  const auto shortfalls = set.windAreas.empty() ? std::vector<WindAreaShortfall>{} : windAreaShortfalls(document);
   for (const auto& w : set.windAreas) {
     if (!w.usedM2 || std::llround(*w.usedM2 * 100) == std::llround(w.partsM2 * 100)) continue;
     std::size_t sheet = DrawingSetFinding::kWholeSet;
@@ -1303,6 +1306,14 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       std::snprintf(b, sizeof b, "%.2f", v);
       return std::string(b);
     };
+    const auto shortfall = std::find_if(shortfalls.begin(), shortfalls.end(),
+                                        [&](const WindAreaShortfall& s) { return s.storey == w.storey && s.direction == w.direction; });
+    if (shortfall != shortfalls.end()) {
+      add(sheet, "wind_area_short",
+          "見付面積を図の区画の和にすると壁量が足りない：" + shortfall->text + "。木造の壁量の窓で見付面積を直し、耐力壁を足します。",
+          w.storey + " " + w.direction + " 方向", "建築基準法施行令 第46条第4項。昭和56年建設省告示第1100号 第三第1項第二号（見付面積）");
+      continue;
+    }
     add(sheet, "wind_area_differs",
         "見付面積の入力と図の区画が違う：" + w.storey + "の " + w.direction + " 方向の見付面積は、壁量計算の入力 " + m2(*w.usedM2) +
             " m²、図の区画の和 " + m2(w.partsM2) + " m²。算定図と壁量計算表が同じ値になるよう、木造の壁量の窓で入力を直すか、"

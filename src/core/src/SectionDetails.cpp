@@ -729,6 +729,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     RoomFinish finish;
     std::optional<double> ceiling;  // world z of the ceiling's underside
     std::optional<double> slopedHere;  // lane nobori4: a sloped ceiling's underside over the cut (world z)
+    std::optional<double> average;     // lane auditfix1: the sloped ceiling's average height (令第21条第2項), mm from the floor
     bool ceilingBody = false;          // lane structdraw (C-5): a ceiling body drawn (else its line is drawn here)
   };
   std::vector<Storey> storeys;
@@ -756,7 +757,10 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
       }
       if (!st.ceiling && st.finish.ceilingHeight > 0) st.ceiling = st.floor + st.finish.ceilingHeight;
       st.slopedHere = slopedCeilingHere(document, *st.room, st.finish, inside);  // lane nobori4
-      if (st.slopedHere) st.ceiling = *st.slopedHere;
+      if (st.slopedHere) {
+        st.ceiling = *st.slopedHere;
+        if (const auto whole = slopedCeiling(document, *st.room, st.finish)) st.average = whole->average;
+      }
     }
     storeys.push_back(st);
   }
@@ -765,9 +769,18 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     if (!st.room) continue;
     const double top = st.ceiling ? *st.ceiling : st.floor + 2400.0;
     view.items.push_back(textItem(gp_Pnt2d(face + 950.0, at((st.floor + top) / 2)), st.room->name, 3.0));
+    // Lane auditfix1 (審査 A-11): a sloped ceiling: the height dimensioned where its line stands (its end on the ceiling's
+    // line) and said to be that place's; the room's 天井高 is the average, as on the other sheets.
+    if (st.slopedHere && st.average) {
+      const double u = face + 1450.0 + 2.0 * sp;
+      const double here = slopedCeilingHere(document, *st.room, st.finish, cut.point.Translated(outward * (wall.inner - (u - face)))).value_or(*st.ceiling);
+      view.dimensions.push_back({gp_Pnt2d(u, at(st.floor)), gp_Pnt2d(u, at(here)), gp_Vec2d(0, 0), "この位置の高さ " + mm(here - st.floor)});
+      view.items.push_back(textItem(gp_Pnt2d(face + 950.0, at((st.floor + top) / 2) - 5.0 * sp), "平均CH=" + mm(*st.average), 2.5));
+      continue;
+    }
     if (st.ceiling && *st.ceiling > st.floor + 1.0)
       view.dimensions.push_back({gp_Pnt2d(face + 1450.0, at(st.floor)), gp_Pnt2d(face + 1450.0, at(*st.ceiling)), gp_Vec2d(2.0 * sp, 0),
-                                 (st.slopedHere ? "CH=" + mm(*st.ceiling - st.floor) + "（勾配天井）" : "CH=" + mm(*st.ceiling - st.floor))});
+                                 "CH=" + mm(*st.ceiling - st.floor)});
   }
   const auto sashRows = openingSchedule(document).rows;  // lane drawlabels (D-20)
   for (const WallLine* w : stack) {
