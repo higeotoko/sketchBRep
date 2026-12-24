@@ -7,6 +7,8 @@
 #include <set>
 #include <nlohmann/json.hpp>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/EnvelopeDetails.h"
@@ -34,9 +36,9 @@ struct CodeReview3 : testing::Test {
     return r.value("result", json::object());
   }
   static bool has(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
-  void levels(json list) {
+  void levels(const std::vector<std::pair<std::string, double>>& list) {
     json out = json::array();
-    for (const auto& l : list) out.push_back({{"name", l[0]}, {"elevation", l[1]}});
+    for (const auto& [name, z] : list) out.push_back({{"name", name}, {"elevation", z}});
     ok("set_levels", {{"levels", out}});
   }
   json box(double base, double height, const char* type = "exterior_siding", double x = 7280, double y = 3640) {
@@ -234,7 +236,10 @@ TEST_F(CodeReview3, AfterTheFreezeAHoleAndAnUntypedWallAreTold) {
   ok("move", {{"ids", {plain}}, {"vector", {455, 0, 0}}});
   bool told = false;
   for (const auto& c : ok("permit_changes").at("changes"))
-    if (has(c.at("item"), "壁の変更")) told = true, EXPECT_EQ(c.at("verdict"), "未判定") << c.dump();
+    if (has(c.at("item"), "壁の変更")) {
+      told = true;
+      EXPECT_EQ(c.at("verdict"), "未判定") << c.dump();
+    }
   EXPECT_TRUE(told);
   EXPECT_FALSE(has(ok("permit_changes").dump(), slab));
   ok("open_floor_for_stair", {{"stair", stair}});
