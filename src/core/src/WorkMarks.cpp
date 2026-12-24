@@ -244,7 +244,7 @@ void addJointPlaces(const Document& document, const ViewSpec& spec, View& view, 
     if (d != most) others.insert(others.end(), places.begin(), places.end());
   if (!others.empty()) note += "。ほか：" + joinedWords(others, 24);
   // the sills' bolts are put past the joint on the later piece (ConstructionFrame.cpp): it is the 上木; the beams' is not decided
-  view.calculationNotes.push_back(note + (anyTag ? "。上木は＋の側の材（M12 のある側）。継手の形は 未入力。" : "。継手の形・上木と下木の別は 未入力。"));
+  view.calculationNotes.push_back(note + (anyTag ? "。継手から 200 の所に M12 がある側の材が上木。継手の形は 未入力。" : "。継手の形・上木と下木の別は 未入力。"));
 }
 
 // Lane precut1: what a foundation is built by and the plan's marks do not say: the 玄関's lowered stem (its words stood outside a
@@ -644,6 +644,52 @@ void addFloorTops(const Document& document, const std::vector<Beam>& beams, View
   if (!others.empty()) view.calculationNotes.push_back("天端の高さが違う材：" + joinedWords(others));
 }
 
+// Lane precut1: two members of one line that meet end to end where neither a column, nor a beam running on through, nor a beam
+// under them holds the ends: cut as the marks' table says, they fall. (A joint of the model, ▽, is another matter: 継手.)
+void addLooseEnds(const Document& document, const std::vector<Beam>& beams, View& view, const Sheet& s) {
+  struct Post { double x, y, half, z0, z1; };
+  std::vector<Post> posts;
+  for (const Object& o : document.objects()) {
+    const std::string kind = attr(o, "kind");
+    if ((kind != "column" && kind != "through_column") || attr(o, "display_only") == "true") continue;
+    const auto b = boxOfObject(document, o);
+    if (!b) continue;
+    const gp_Pnt2d c = s.uv((b->x0 + b->x1) / 2, (b->y0 + b->y1) / 2, b->z0);
+    posts.push_back({c.X(), c.Y(), std::max(b->x1 - b->x0, b->y1 - b->y0) / 2, b->z0, b->z1});
+  }
+  std::map<std::string, std::set<std::pair<long long, long long>>> loose;  // the members' name -> (the line, the place along it)
+  std::map<std::pair<std::string, std::pair<long long, long long>>, std::string> words;
+  for (const Beam& a : beams)
+    for (const Beam& b : beams) {
+      if (&a == &b || a.family != b.family || a.kind != b.kind || std::abs(a.c() - b.c()) > kPlaced || std::abs(a.z1 - b.z1) > kPlaced) continue;
+      if (std::abs(a.hi() - b.lo()) > kPlaced || a.lo() > b.lo()) continue;
+      const double at = a.hi(), under = std::min(a.z0, b.z0);
+      const gp_Pnt2d p = a.family == 0 ? gp_Pnt2d(at, a.c()) : gp_Pnt2d(a.c(), at);
+      if (!s.here(p)) continue;
+      // a column up to them (its tenon or a gap of some millimetres aside), or one that runs through
+      if (std::any_of(posts.begin(), posts.end(), [&](const Post& c) {
+            return std::abs(c.x - p.X()) < c.half + a.half() && std::abs(c.y - p.Y()) < c.half + a.half() && c.z0 < under - 1 && c.z1 > under - 30;
+          }))
+        continue;
+      if (std::any_of(beams.begin(), beams.end(), [&](const Beam& w) {
+            const double on = w.family == a.family ? at : a.c();
+            if (w.lo() > on - a.half() - 1 || w.hi() < on + a.half() + 1) return false;
+            if (w.family == a.family) return std::abs(w.c() - a.c()) < a.half() + w.half() && std::abs(w.z1 - under) < 30;  // the one they lie on
+            return std::abs(w.c() - at) < w.half() + a.half() && w.z1 > under - 30 && w.z0 < a.z1 - 1;                         // the one they go into
+          }))
+        continue;
+      const std::pair<long long, long long> place{(a.family == 0 ? 1 : -1) * std::llround(a.c() / 10), std::llround(at / 10)};
+      loose[a.name].insert(place);
+      words[{a.name, place}] = s.nameAt(1 - a.family, a.c()) + " 通りの " + s.nameAt(a.family, at);
+    }
+  for (const auto& [name, places] : loose) {
+    std::vector<std::string> said;
+    for (const auto& p : places) said.push_back(words[{name, p}]);
+    view.calculationNotes.push_back("要確認（このままでは納まりません）：" + name + "の端どうしが、下に柱も受ける梁も無い所で突き付けになっている（" + joinedWords(said, 16) +
+                                    "）。1 本に通すか、柱の近くで継ぐか、決めてください（部材符号表の長さ・本数は切れたままの数）。");
+  }
+}
+
 // The level members a 伏図 is read by, with their names.
 const std::map<std::string, std::string>& levelMembers(const std::string& preset) {
   static const std::map<std::string, std::string> kUpper = {{"rim_beam", "胴差"}, {"floor_beam", "床梁"}};
@@ -690,6 +736,8 @@ void addColumnPlaces(const Document& document, const ViewSpec& spec, View& view,
 // Lane precut1: a member's mark written over the sign of its own joint blanks it: put beside it along the member instead, where
 // the member still goes on (its words are on its middle; a joint 150 past a grid line is often right there).
 void marksOffJoints(View& view, const std::vector<gp_Pnt2d>& joints, double sp, double height) {
+  // the sheet's own search for a place on a member keeps off these too, as off the columns' marks (docs/467 §5)
+  for (const gp_Pnt2d& j : joints) view.markBoxes.push_back({j.Translated(gp_Vec2d(-0.6 * sp, -0.6 * sp)), j.Translated(gp_Vec2d(0.6 * sp, 0.6 * sp))});
   for (View::MemberMark& m : view.members) {
     if (m.body.empty()) continue;
     Box2 body;
@@ -872,6 +920,7 @@ void addFloorFramingWork(const Document& document, const ViewSpec& spec, View& v
       note += "両方の梁が通っている所は、どちらを通すか 未入力：" + joinedWords({places.begin(), places.end()}, 10) + "。";
     view.calculationNotes.push_back(note);
   }
+  if (spec.framingPreset != "first_floor") addLooseEnds(document, beams, view, s);
   if (spec.framingPreset == "roof") {  // lane precut1
     addRoofPlaces(document, spec, view, s);
     addPlanJoints(document, spec, view, s);

@@ -231,7 +231,7 @@ TEST_F(Precut1, JointsHaveTheirPlaceOnThePlansAndTheElevations) {
     EXPECT_TRUE(has(notes(framing(preset, true)), "継手（▽）の位置：近い通り芯から ")) << preset << "\n" << notes(framing(preset, true));
     EXPECT_FALSE(has(notes(framing(preset, false)), "継手（▽）の位置")) << preset;
   }
-  EXPECT_TRUE(has(notes(framing("foundation", true)), "上木は＋の側"));
+  EXPECT_TRUE(has(notes(framing("foundation", true)), "継手から 200 の所に M12 がある側の材が上木"));
   EXPECT_TRUE(has(notes(framing("roof", true)), "垂木の継手（印は描いていない）") ||
               std::none_of(document().objects().begin(), document().objects().end(), [&](const doc::Object& o) {
                 return attr(o, "kind") == "joint" && has(attr(o, "frame_key"), "/rafter/");
@@ -340,4 +340,45 @@ TEST_F(Precut1, HardwareListAndDetailAgreeWithThePlans) {
   };
   EXPECT_TRUE(has(dims(doc::jointDetailViews(document(), true)), "アンカーボルトは柱の芯から 200"));
   EXPECT_FALSE(has(dims(doc::jointDetailViews(document())), "柱の芯から"));
+}
+
+// Two pieces of a beam's line that meet over nothing are said, with their place; not the ends over a column or in a beam that
+// runs through; only in the construction set.
+TEST(Precut1LooseEnds, EndsMeetingOverNothingAreSaid) {
+  doc::Modeler m;
+  api::CommandApi api{m};
+  const auto ok = [&](const std::string& command, const json& args) {
+    const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+    EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump().substr(0, 800);
+  };
+  ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", FL1}}, {{"name", "2FL"}, {"elevation", FL2}}}}});
+  ok("create_grid", {{"origin", {0, 0, 0}}, {"x_spacings", {M, M, M, M}}, {"y_spacings", {M, M}}});
+  const auto beam = [&](const char* role, double x0, double y0, double x1, double y1) {
+    ok("create_member", {{"section", {{"kind", "rectangle"}, {"width", 120}, {"depth", 240}}}, {"role", role}, {"material_class", "timber"},
+                         {"start", {x0, y0, FL2 - 28}}, {"end", {x1, y1, FL2 - 28}}, {"anchor", {{"across", "center"}, {"up", "top"}}}});
+  };
+  const auto view = [&](bool inFull) {
+    std::vector<std::string> tags;  // these members have no frame's layer: all of theirs
+    for (const doc::Object& o : m.document().objects()) tags.push_back(o.layer);
+    auto spec = *draw::framingView(m.document(), "second_floor", "", false, tags);
+    spec.paperScale = 50;
+    spec.workInFull = inFull;
+    const auto v = draw::makeView(m.document(), spec);
+    EXPECT_TRUE(v) << v.error();
+    std::string out;
+    if (v) for (const std::string& n : v->calculationNotes) out += n + "\n";
+    return out;
+  };
+  // on Y1: ends at X2 (a column under them), X3 (nothing), X4 (a beam that only ends there)
+  for (int k = 0; k < 4; ++k) beam("rim_beam", k * M, 0, (k + 1) * M, 0);
+  beam("floor_beam", 3 * M, 0, 3 * M, 2 * M);
+  // on Y2: the ends go into the beam of X4, which runs on through
+  beam("floor_beam", 2 * M, M, 3 * M, M);
+  beam("floor_beam", 3 * M, M, 4 * M, M);
+  ok("create_member", {{"section", {{"kind", "rectangle"}, {"width", 105}, {"depth", 105}}}, {"role", "column"}, {"material_class", "timber"},
+                       {"start", {M, 0, FL1}}, {"end", {M, 0, FL2 - 268}}});
+  const std::string n = view(true);
+  EXPECT_TRUE(has(n, "胴差の端どうしが、下に柱も受ける梁も無い所で突き付けになっている（Y1 通りの X3・Y1 通りの X4）")) << n;
+  EXPECT_FALSE(has(n, "床梁の端どうしが")) << n;
+  EXPECT_FALSE(has(view(false), "端どうしが"));
 }
