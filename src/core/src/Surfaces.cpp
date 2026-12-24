@@ -45,14 +45,14 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Vertex.hxx>
 
+#include "sbr/KernelError.h"
 #include "sbr/geom/Validation.h"
 
 namespace sbr::geom {
 namespace {
 
 std::string occtMessage(const Standard_Failure& e) {
-  const char* m = e.GetMessageString();
-  return m && *m ? m : "geometry kernel error";
+  return sbr::kernelMessage(e);
 }
 
 // The curve of a face (its outline) or a curve, as one wire.
@@ -295,7 +295,7 @@ Result<TopoDS_Shape> tryRoundEdges(const TopoDS_Shape& given, const std::vector<
     BRepBuilderAPI_Copy copy(given, Standard_True, Standard_False);
     const TopoDS_Shape solid = copy.Shape();
     std::vector<TopoDS_Edge> edges;
-    for (const TopoDS_Edge& e : picked) edges.push_back(TopoDS::Edge(copy.ModifiedShape(e)));
+    for (const TopoDS_Edge& e : picked) edges.push_back(TopoDS::Edge(copy.ModifiedShape(e).Oriented(e.Orientation())));
     TopoDS_Shape out;
     if (chamfer) {
       BRepFilletAPI_MakeChamfer mk(solid);
@@ -361,7 +361,7 @@ Result<TopoDS_Shape> shellSolid(const TopoDS_Shape& given, const std::vector<Top
     BRepBuilderAPI_Copy copy(given, Standard_True, Standard_False);
     const TopoDS_Shape solid = copy.Shape();
     std::vector<TopoDS_Face> open;
-    for (const TopoDS_Face& f : picked) open.push_back(TopoDS::Face(copy.ModifiedShape(f)));
+    for (const TopoDS_Face& f : picked) open.push_back(TopoDS::Face(copy.ModifiedShape(f).Oriented(f.Orientation())));
     if (open.empty()) {
       // Nothing open: a closed hollow inside (the walls all round).
       BRepOffsetAPI_MakeOffsetShape inner;

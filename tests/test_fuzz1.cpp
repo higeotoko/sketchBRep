@@ -8,16 +8,23 @@
 #include <string>
 #include <vector>
 
+#include <BRepPrimAPI_MakeBox.hxx>
+#include <Standard_Failure.hxx>
+#include <TopAbs_ShapeEnum.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS_Shape.hxx>
 #include <gp_Pnt.hxx>
 #include <nlohmann/json.hpp>
 
 #include "../tools/fuzz/Sequence.h"
 #include "../tools/fuzz/Symbols.h"
+#include "sbr/KernelError.h"
 #include "sbr/doc/NativeFormat.h"
+#include "sbr/geom/ShapeIO.h"
 
 namespace {
 using nlohmann::json;
-using sbr::fuzz::Run;
+using Sequence = sbr::fuzz::Run;  // (testing::Test has a Run of its own)
 using sbr::fuzz::Step;
 
 const std::string kFuzz = std::string(SBR_SOURCE_DIR) + "/tools/fuzz/";
@@ -38,7 +45,7 @@ std::string all(const std::vector<sbr::fuzz::Find>& finds) {
 std::string smallHouse() {  // the small house of tools/fuzz/small_house.jsonl, saved
   static const std::string path = [] {
     const std::string place = folder("house_" + std::to_string(std::random_device{}()));
-    Run run(place);
+    Sequence run(place);
     for (const Step& s : sbr::fuzz::readSteps(kFuzz + "small_house.jsonl")) EXPECT_TRUE(run.take(s) || s.command == "make_ceilings") << s.command << ": " << run.lastAnswer();
     EXPECT_EQ(all(run.finds()), "");
     const std::string file = place + "/house.sbr";
@@ -48,11 +55,14 @@ std::string smallHouse() {  // the small house of tools/fuzz/small_house.jsonl, 
   return path;
 }
 
-// The steps on the small house (or the empty model), with nothing found.
-void clean(const std::string& name, bool house, const std::vector<Step>& steps, bool finish = false) {
-  Run run(folder(name));
+// The steps on the small house (or the empty model), so many of them accepted, with nothing found.
+void clean(const std::string& name, bool house, const std::vector<Step>& steps, int accepted, bool finish = false) {
+  Sequence run(folder(name));
   if (house) ASSERT_TRUE(run.open(smallHouse()).ok());
-  for (const Step& s : steps) run.take(s);
+  std::string refused;
+  for (const Step& s : steps)
+    if (!run.take(s)) refused += s.command + ": " + run.lastAnswer() + "\n";
+  EXPECT_EQ(run.accepted(), accepted) << refused;
   if (finish) run.finish(false);
   EXPECT_EQ(all(run.finds()), "");
 }
@@ -61,8 +71,9 @@ void clean(const std::string& name, bool house, const std::vector<Step>& steps, 
 // The face beside a new one took the kernel's curves (its file longer each time, not taken back by undo).
 TEST(Fuzz1, AFaceBesideANewOneStaysAsItWas) {
   clean("beside", true, {{"create_box", {{"origin", {5000, 4000, 0}}, {"width", 1000000}, {"depth", 600}, {"height", 900}}},
-                         {"create_box", {{"origin", {4999, 4000, 0}}, {"width", 600}, {"depth", 600}}},
-                         {"create_polygon", {{"points", {{6000, -3000, 0}, {6000, 6000, 0}, {-2000, 6000, 0}}}}}});
+                         {"create_box", {{"origin", {4999, 4000, 0}}, {"width", 600}, {"depth", 600}, {"height", 900}}},
+                         {"create_polygon", {{"points", {{6000, -3000, 0}, {6000, 6000, 0}, {-2000, 6000, 0}}}}}},
+        3);
 }
 
 // What is made from a shape (turned, lofted, hollowed) wrote its curves and tolerances into it.
@@ -73,14 +84,31 @@ TEST(Fuzz1, TheShapeSomethingIsMadeFromStaysAsItWas) {
                              {"loft", {{"ids", {"@Face:0", "@Face:1"}}, {"solid", true}}},
                              {"revolve", {{"id", "@Face:0"}, {"axis_origin", {-500, 0, 0}}, {"axis_direction", {0, 1, 0}}, {"angle", 90}}},
                              {"create_box", {{"origin", {5000, 0, 0}}, {"width", 600}, {"depth", 600}, {"height", 900}}},
-                             {"shell", {{"id", "@Solid:2"}, {"thickness", 400}, {"open", {{{"normal", {0, 0, 1}}}}}}}});
+                             {"shell", {{"id", "@Solid:2"}, {"thickness", 400}, {"open", {{{"normal", {0, 0, 1}}}}}}}},  // (refused: too thick)
+        5);
+}
+
+// A part the kernel left marked "free" (after a hollowing), or marked as looked over: another file once opened and saved again.
+TEST(Fuzz1, TheKernelsMarksAreNotInTheFile) {
+  const TopoDS_Shape box = BRepPrimAPI_MakeBox(600, 600, 900).Shape();
+  const std::string text = sbr::geom::shapeToBRepString(box);
+  for (TopExp_Explorer f(box, TopAbs_FACE); f.More(); f.Next()) {
+    TopoDS_Shape face = f.Current();
+    face.Free(true);
+    face.Checked(true);
+  }
+  EXPECT_EQ(sbr::geom::shapeToBRepString(box), text);
+  const auto back = sbr::geom::shapeFromBRepString(text);
+  ASSERT_TRUE(back);
+  EXPECT_EQ(sbr::geom::shapeToBRepString(back.value()), text);
 }
 
 // A material or a component taken out of the list came back at its end.
 TEST(Fuzz1, WhatIsDeletedComesBackToItsPlaceInTheList) {
   clean("place", false, {{"create_material", {{"name", "一"}, {"color", {0.1, 0.2, 0.3}}}},
                          {"create_material", {{"name", "二"}, {"color", {0.4, 0.5, 0.6}}}},
-                         {"delete_material", {{"material", "@material:0"}}}});
+                         {"delete_material", {{"material", "@material:0"}}}},
+        3);
   sbr::doc::Modeler m;
   sbr::doc::ComponentDefinition a, b;
   a.id = a.name = "a";
@@ -94,12 +122,20 @@ TEST(Fuzz1, WhatIsDeletedComesBackToItsPlaceInTheList) {
   EXPECT_EQ(sbr::doc::serializeDocument(m.document()), before);
 }
 
+// The answer to two edges that cannot be spanned gave a name of the kernel's inside.
+TEST(Fuzz1, TheKernelsNamesAreNotInTheAnswer) {
+  EXPECT_EQ(sbr::kernelMessage(Standard_Failure("gp_Dir() - input vector has zero norm")), "two points at the same place, or a direction without a length");
+  EXPECT_EQ(sbr::kernelMessage(Standard_Failure("BRep_Tool::Curve(): no such curve")), "no such curve");
+  EXPECT_EQ(sbr::kernelMessage(Standard_Failure("There are no suitable edges for chamfer or fillet")), "There are no suitable edges for chamfer or fillet");
+  EXPECT_EQ(sbr::kernelMessage(Standard_Failure("")), "this shape could not be worked out");
+}
+
 // The short run: the same steps each time. The long ones: tools/fuzz/run_seq.py.
 TEST(Fuzz1, ShortRunOnTheSmallHouse) {
   const auto corpus = sbr::fuzz::readSteps(kFuzz + "corpus.jsonl");
   ASSERT_GT(corpus.size(), 100u);
   for (unsigned n = 1; n <= 4; ++n) {
-    Run run(folder("short_house"));
+    Sequence run(folder("short_house"));
     ASSERT_TRUE(run.open(smallHouse()).ok());
     run.setSaveEvery(5);
     sbr::fuzz::Chooser chooser(n, corpus);
@@ -113,7 +149,7 @@ TEST(Fuzz1, ShortRunOnTheSmallHouse) {
 TEST(Fuzz1, ShortRunOnTheEmptyModel) {
   const auto corpus = sbr::fuzz::readSteps(kFuzz + "corpus.jsonl");
   for (unsigned n = 101; n <= 106; ++n) {
-    Run run(folder("short_empty"));
+    Sequence run(folder("short_empty"));
     sbr::fuzz::Chooser chooser(n, corpus);
     for (int i = 0; i < 50; ++i) run.take(chooser.next());
     run.finish(false);

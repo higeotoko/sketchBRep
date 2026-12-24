@@ -1275,7 +1275,7 @@ Result<TopoDS_Shape> pushPullOpenFace(const TopoDS_Shape& given, const TopoDS_Fa
   if (!inGiven.Contains(picked)) return R::failure("The face is not one of this shape");
   BRepBuilderAPI_Copy copy(given, Standard_True, Standard_False);
   const TopoDS_Shape shape = copy.Shape();
-  const TopoDS_Face face = TopoDS::Face(copy.ModifiedShape(picked));
+  const TopoDS_Face face = TopoDS::Face(copy.ModifiedShape(picked).Oriented(picked.Orientation()));
   const auto normal = planarFaceNormal(face);
   if (!normal) return R::failure("Curved faces of open shapes cannot be pushed/pulled (only flat ones)");
   if (std::abs(distance) < Precision::Confusion()) return R::failure("Distance must be non-zero");
