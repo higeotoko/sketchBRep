@@ -156,6 +156,7 @@ add_executable(sbr_core_tests
   test_ifix.cpp  # lane ifix (例題I の 1 回目の比べの誤り)
   test_roofdraw.cpp
   test_beamcheck.cpp
+  test_member1.cpp  # docs/lanes/member1.md
   test_foundation.cpp
   test_foundation_supports.cpp
   test_foundation_pads.cpp
@@ -640,6 +641,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_supports2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_supports2 COMMAND sbr_supports2_gui_tests)
   set_tests_properties(gui_supports2 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_member1_gui_tests test_member1_gui.cpp)  # docs/lanes/member1.md
+  set_target_properties(sbr_member1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_member1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_member1 COMMAND sbr_member1_gui_tests)
+  set_tests_properties(gui_member1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_beamcheck_gui_tests test_beamcheck_gui.cpp)  # docs/lanes/beamcheck.md
   set_target_properties(sbr_beamcheck_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_beamcheck_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

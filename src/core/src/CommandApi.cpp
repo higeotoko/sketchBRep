@@ -45,7 +45,8 @@
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/FoundationRebar.h"
 #include "sbr/doc/Loads.h"  // docs/lanes/loads.md
-#include "sbr/doc/BeamCheck.h"  // docs/lanes/beamcheck.md
+#include "sbr/doc/BeamCheck.h"
+#include "sbr/doc/MemberCheck.h"  // docs/lanes/member1.md  // docs/lanes/beamcheck.md
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/FireCompartments.h"
 #include "sbr/doc/RegionalRules.h"  // docs/lanes/smallfix4.md
@@ -7158,6 +7159,45 @@ const std::vector<CommandDef>& commands() {
        "counts; by_kind and by_storey counts; assumptions. Nothing feeds the 壁量 judgement. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::allBeamChecks(m.document())); }},
+      {"member_checks",
+       "docs/lanes/member1.md: a reference check (参考値: not a 構造計算書, never a pass) of EVERY column and beam for 令第82条第二号's "
+       "combinations, long-term (G+P; 多雪区域 also G+P+0.7S) and short-term (G+P+S, G+P+W, G+P+K; 多雪区域 with 0.35S), against 令第89条's "
+       "allowable stresses (long 1.1F/3, short 2F/3; 積雪時 x1.3 / x0.8; 常時湿潤 x0.7). Beams: G+P and S from the model (as check_beams; S = "
+       "the site's or the given 垂直積雪量 x unit weight on the horizontal projection), W and K given; bending, shear, deflection (告示第1459号). "
+       "Columns: every force is given (set_member_check): compression with buckling (有効細長比 λ: 1 / 1.3-0.01λ / 3000/λ²), bending, shear, λ ≤ 150. "
+       "No formula joining 圧縮 and 曲げ was found in the law's text: with both, each ratio is told and the case stays not_evaluated (over when either is over "
+       "alone). members[]: group column | beam, key (for set_member_check), storey, place, section, slenderness, status within | over | not_evaluated, "
+       "long_status, short_status, cases[] {label, formula, term, status, compression, bending, shear {stress, allowable, ratio}, missing}, deflection, "
+       "worst (the largest ratio worked out), reason; counts; snow; column_timber; input; assumptions; basis; notice. 'group' keeps one of the two, "
+       "'status' one status. Read only.",
+       SCHEMA({"type": "object", "properties": {"group": {"type": "string", "enum": ["column", "beam"]},
+               "status": {"type": "string", "enum": ["within", "over", "not_evaluated"]}}}),
+       [](doc::Modeler& m, const json& a) {
+         json all = json::parse(doc::memberChecks(m.document()));
+         const std::string group = a.value("group", std::string()), status = a.value("status", std::string());
+         json kept = json::array();
+         for (auto& row : all.at("members"))
+           if ((group.empty() || row.at("group") == group) && (status.empty() || row.at("status") == status)) kept.push_back(std::move(row));
+         all["members"] = std::move(kept);
+         return all;
+       }},
+      {"set_member_check",
+       "docs/lanes/member1.md: the inputs of member_checks. Only what the person or another calculation says, with its source: never guess a force. Each part "
+       "given replaces that part, null takes it away. 'snow' {region: general | heavy (多雪区域), depth_cm, unit_n_m2_cm (≥ 20; 多雪区域: the "
+       "特定行政庁's), no_guards: true (no 雪止め: the slope's μb is used), source}: without it the site's region values are used. 'column_timber' {row (a "
+       "beam_timber row with fc), lamina?} or {fc, fb?, fs?, source} (N/mm2): without it the 柱の小径's / 構造材料's row. 'forces' {key: {gp, s, w, k, "
+       "source}}, each load {n_kn (圧縮 +), m_knm, q_kn}; gp = G+P, s = S not reduced, w = W, k = K; give 0 where there is none (a missing one is "
+       "未入力). key: member:<key of member_checks> or role:<column | through_column | rim_beam | floor_beam | eave_beam | roof_beam | beam | girder | purlin | "
+       "ridge>, each also with @<storey> (columns 1, 2 …; beams the level's name); the nearest key with the load wins. Beams take w and k "
+       "only (m_knm, q_kn). In 'forces' each key replaces that key's, null takes it away. 'wet' [keys]: 常時湿潤状態 (x0.7). One undo step.",
+       SCHEMA({"type": "object", "properties": {"snow": {"type": ["object", "null"]}, "column_timber": {"type": ["object", "null"]},
+               "forces": {"type": ["object", "null"]}, "wet": {"type": ["array", "null"], "items": {"type": "string"}}}}),
+       [](doc::Modeler& m, const json& a) {
+         const auto text = doc::memberCheckText(m.document(), a.dump());
+         if (!text) throw ApiError(text.error());
+         if (const auto done = m.setMemberCheck(*text); !done) throw ApiError(done.message());
+         return json{{"input", json::parse(*text)}};
+       }},
       {"floor_post_products",
        "docs/lanes/permit-gaps.md: the 鋼製束 products listed (values and source), the one used for every steel floor post, "
        "and each steel floor post (id, frame_key, its product or none, its own or the one for all). Read only.",
@@ -10544,6 +10584,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "home_fire_alarms",  // docs/lanes/smallfix4.md
       "beam_timber", "check_upper_column_beams", "check_beams",  // docs/lanes/beamcheck.md, beams2.md
       "seismic_load",  // docs/lanes/seismic1.md
+      "member_checks",  // docs/lanes/member1.md
       "sws_study",  // docs/lanes/ground1.md
       "frame_joints",  // lane frame238 (B)
       "wall_sill_fits",  // docs/lanes/sillwall.md
@@ -10662,6 +10703,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_home_fire_alarm_exemption", "home_fire_alarms"},  // docs/lanes/smallfix4.md
       {"set_beam_timber", "beam_timber"},  // docs/lanes/beamcheck.md
       {"set_seismic_inputs", "seismic_load"},  // docs/lanes/seismic1.md
+      {"set_member_check", "member_checks"},  // docs/lanes/member1.md
       {"set_attic_storages", "attic_storages"},  // docs/lanes/rebarloft.md
       {"set_sheet_scales", "sheet_scales"},  // lane hfinish
       {"set_fire_envelope", "fire_envelope"}, {"set_fire_compartment_boundary", "fire_compartment_review"},

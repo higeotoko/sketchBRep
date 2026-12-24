@@ -286,6 +286,9 @@ struct DocumentSettings {
   // Lane seismic1 (docs/lanes/seismic1.md): what 令第88条's 地震力 needs beyond the loads and the region's Z (SeismicLoad.h):
   // {"soil": {"type": 2, "source"}, "soft_ground": false, "height_m": 7.2, "heavy_snow": false, "others": {...}, "storeys": {...}}.
   std::string seismicInputs = "{}";
+  // Lane member1 (docs/lanes/member1.md): the member checks' inputs (MemberCheck.h): {"snow": {...}, "column_timber": {...},
+  // "forces": {"role:column@1": {"gp": {"n_kn", "m_knm", "q_kn"}, "s", "w", "k", "source"}, "member:<key>": {...}}}.
+  std::string memberCheck = "{}";
 };
 
 // The part of the settings that belongs to the model's state (saved, undone
@@ -328,6 +331,7 @@ struct PersistentSettings {
   std::string plumbing = "{}";           // lane mep1
   std::string columnJoints = "{}";       // lane fix2
   std::string seismicInputs = "{}";      // lane seismic1 (last)
+  std::string memberCheck = "{}";        // lane member1 (the list in of() is by position)
 
   static PersistentSettings of(const DocumentSettings& s) {
     return {s.scenes,         s.sections, s.sectionDisplay, s.hiddenTags, s.levels, s.constructionOverrides,
@@ -336,7 +340,8 @@ struct PersistentSettings {
             s.foundationGround, s.structuralSpecs, s.heightStudy, s.labelPlacements, s.siteDrainage, s.jointProducts,
             s.drawingStyle, s.workGrid, s.floorPostProducts, s.loadInputs, s.beamTimber, s.siteFences, s.atticStorages,
             s.sheetScales, s.districtPlan, s.frameJoints, s.savedSelections, s.plumbing, s.columnJoints,
-            s.seismicInputs};
+            s.seismicInputs,
+            s.memberCheck};
   }
   void applyTo(DocumentSettings& s) const {
     s.scenes = scenes;
@@ -374,6 +379,7 @@ struct PersistentSettings {
     s.plumbing = plumbing;
     s.columnJoints = columnJoints;
     s.seismicInputs = seismicInputs;
+    s.memberCheck = memberCheck;  // lane member1
     s.drawingStyle = drawingStyle;
     s.workGrid = workGrid;
   }
@@ -393,7 +399,8 @@ struct PersistentSettings {
            atticStorages == o.atticStorages && sheetScales == o.sheetScales &&
            districtPlan == o.districtPlan && frameJoints == o.frameJoints &&
            savedSelections == o.savedSelections && plumbing == o.plumbing && columnJoints == o.columnJoints &&
-           seismicInputs == o.seismicInputs;
+           seismicInputs == o.seismicInputs &&
+           memberCheck == o.memberCheck;
   }
   bool operator!=(const PersistentSettings& o) const { return !(*this == o); }
 };

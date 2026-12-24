@@ -22,6 +22,7 @@ add_library(sbr_ui STATIC
   TimberFrameDialog.cpp
   RoofFramingEditor.cpp  # lane nobori1
   StructureInputsDialog.cpp
+  MemberCheckDialog.cpp  # docs/lanes/member1.md
   TableColumns.cpp TableColumns.h  # docs/lanes/uifix.md
   BasementDialog.cpp
   HeightTwoDialogs.cpp  # docs/lanes/height2.md

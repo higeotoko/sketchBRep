@@ -448,6 +448,8 @@ class Modeler {
   // column-joint keys; `items` key -> mark ("" takes one away), merged into what is there; one undo step.
   static std::map<std::string, std::string> columnJointsOf(const Document& document);
   Status setColumnJoints(const std::map<std::string, std::string>& items);
+  // Lane member1 (docs/lanes/member1.md): the member checks' inputs (MemberCheck.h memberCheckText's text). One undo step.
+  Status setMemberCheck(const std::string& text);
   // docs/lanes/permit-gaps.md: the 鋼製束 (steel floor posts) the frame leaves as 「鋼製束・未選定」 marks. The person lists
   // the products with the values the foundation-support check uses (the height it adjusts over, mm) and their source
   // (catalogue, certificate: required; values are never made up), chooses the one for every steel post ('use') and,
