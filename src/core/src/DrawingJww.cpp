@@ -338,10 +338,13 @@ Status writeJww(const Sheet& sheet, const std::string& path) {
         break;
       }
       case Item::Kind::Text: {
+        if (i.text.empty()) break;  // lane dxffix1 (as the DXF)
         gp_Pnt2d start, end;
-        detail::textBaseline(i, s, start, end);
+        Item written = i;  // lane dxffix1: the length of the words as they are written (「·」 is the full-width 「・」)
+        written.text = cadText(i.text);
+        detail::textBaseline(written, s, start, end);
         Element e{Element::Text, i.pen, P(start), P(end), {}, {}};
-        e.text = i.text;
+        e.text = written.text;
         e.size = i.height;
         e.angle = i.angle * 180 / M_PI;
         elements.push_back(e);
