@@ -5279,13 +5279,15 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
         details += designated > 0 ? "\n指定容積率 " + number(designated, 0) + " %。小さい方の " + number(limit, 0) + " % と比べます。"
                                   : "\n指定容積率は未入力（計画概要）：前面道路の幅員による " + number(limit, 0) + " % と比べます。";
         std::string state = "要確認";
-        if (areas.ratioKnown && geometry && geometry->areaMm2 > 0) {
-          const double plan = permitRatioPercent(document, permitRatioFloorArea(document, areas) * 1e6, geometry->areaMm2);  // lane persona5
+        const OtherSiteBuildings others = otherSiteBuildings(document);  // lane formcheck1
+        if (areas.ratioKnown && others.known && geometry && geometry->areaMm2 > 0) {
+          const double plan = permitRatioPercent(document, permitRatioFloorArea(document, areas) * 1e6 + others.floorMm2, geometry->areaMm2);  // lane persona5
           state = plan <= limit + 1e-9 ? "参考値内" : "規定外";
           details += "\n計画の容積率 " + permitRatioText(plan) + "（容積率の算定の延べ面積 ÷ 敷地面積。緩和は見ていない）" +
                      (state == "参考値内" ? " ≦ " : " ＞ ") + number(limit, 0) + " %";
         } else {
-          details += "\n計画の容積率は出せません（敷地の境界・面積の表）。";
+          details += others.known ? "\n計画の容積率は出せません（敷地の境界・面積の表）。"
+                                  : "\n計画の容積率は出せません（同一敷地の他の建築物の面積が未入力：計画概要の項目の「建築物」）。";
         }
         out.push_back({item, state, details, {}, state != "参考値内"});
       }
@@ -5646,8 +5648,46 @@ SitePlanTitle sitePlanTitle(const std::vector<PermitCheck>& stage1, const std::v
   return t;
 }
 
+namespace {
+// Lane formcheck1 (docs/lanes/formcheck1.md): 第二面 3・5 欄の「その他の設計者・その他の工事監理者」 (three each, as the form prints
+// them) and 4 欄 the 意見を聴いた者 (the 代表 and three others): the same items as the 代表's, by keys form_designer2_name ...
+void addOtherPeople(std::vector<ProjectOutlineField>& fields) {
+  const std::vector<std::pair<std::string, std::string>> grades = {{"first", "一級"}, {"second", "二級"}, {"wood", "木造"}};
+  for (const auto& [role, who, item, documents] :
+       {std::tuple{"designer", "その他の設計者", "第二面 3", "作成又は確認した設計図書"},
+        std::tuple{"supervisor", "その他の工事監理者", "第二面 5", "工事と照合する設計図書"}})
+    for (int n = 2; n <= 4; ++n) {
+      const std::string key = "form_" + std::string(role) + std::to_string(n) + "_";
+      const std::string name = std::string(who) + (n == 2 ? "" : " " + std::to_string(n - 1)) + "の氏名（" + item + "。いない時は空のまま）";
+      fields.push_back({key + "name", "氏名", name, {}, true});
+      fields.push_back({key + "grade", "建築士の資格", "資格証の区分", grades, true});
+      fields.push_back({key + "authority", "建築士の登録先", "様式の括弧に入る登録先", {}, true});
+      fields.push_back({key + "number", "建築士の登録番号", "「第」「号」を除く番号", {}, true});
+      fields.push_back({key + "office", "建築士事務所名", "登録された事務所名。属していない時は「なし」", {}, true});
+      fields.push_back({key + "office_grade", "事務所の区分", "事務所登録の区分", grades, true});
+      fields.push_back({key + "office_prefecture", "事務所登録の都道府県", "例：神奈川県", {}, true});
+      fields.push_back({key + "office_number", "事務所登録番号", "「第」「号」を除く番号", {}, true});
+      fields.push_back({key + "postcode", "郵便番号", "例：231-0005", {}, true});
+      fields.push_back({key + "address", "所在地", "事務所に属していないときは本人の住所", {}, true});
+      fields.push_back({key + "phone", "電話番号", "様式に記載する連絡先", {}, true});
+      fields.push_back({key + "documents", documents, "この人が作成・確認又は照合する図書の名前", {}, true});
+    }
+  for (int n = 1; n <= 4; ++n) {
+    const std::string key = "form_consulted" + (n == 1 ? std::string() : std::to_string(n)) + "_";
+    fields.push_back({key + "name", "氏名", "建築士法第20条第5項により、建築設備の設計に関し意見を聴いた者（第二面 4。いない時は空のまま）", {}, true});
+    fields.push_back({key + "office", "勤務先", "勤務先の名称", {}, true});
+    fields.push_back({key + "postcode", "郵便番号", "例：231-0005", {}, true});
+    fields.push_back({key + "address", "所在地", "勤務先の所在地。勤務していない時は本人の住所", {}, true});
+    fields.push_back({key + "phone", "電話番号", "様式に記載する連絡先", {}, true});
+    fields.push_back({key + "number", "登録番号", "建築士法施行規則第17条の35第1項の登録を受けている時の番号", {}, true});
+    fields.push_back({key + "documents", "意見を聴いた設計図書", "例：給排水設備図", {}, true});
+  }
+}
+}  // namespace
+
 const std::vector<ProjectOutlineField>& projectOutlineFields() {
-  static const std::vector<ProjectOutlineField> fields = {
+  static const std::vector<ProjectOutlineField> fields = [] {
+  std::vector<ProjectOutlineField> list = {
       // docs/231: in the order and with the choices of the application form (建築基準法施行規則 第二号様式
       // 第二面・第三面, as published 2026-04-01 by 長野県, read 2026-11-21).
       {"project_name", "工事名", "図面の表題欄の工事名にも使います（図面一式の設定で別に入れた時はそちら）", {}},
@@ -5659,8 +5699,13 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
       // docs/232: 第二面 7・8 (which applies is the person's call: not worked out from the model).
       {"structural_review", "構造計算適合性判定の申請", "（第二面 7）",
        {{"submitted", "申請済"}, {"not_yet", "未申請"}, {"not_required", "申請不要"}}},
+      // Lane formcheck1: the 括弧 of 第二面 7・8 (様式の注意 3⑨・⑩).
+      {"form_structural_review_to", "構造計算適合性判定の申請先",
+       "申請済・未申請の時：都道府県名か指定構造計算適合性判定機関の名称と、事務所の所在地（市町村まで。第二面 7）", {}, true},
       {"energy_plan", "建築物エネルギー消費性能確保計画の提出", "（第二面 8）",
        {{"submitted", "提出済"}, {"not_yet", "未提出"}, {"not_required", "提出不要"}}},
+      {"form_energy_plan_detail", "確保計画の提出先・提出不要の理由",
+       "提出済・未提出：所管行政庁名か判定機関の名称と所在地。提出不要：理由（例：規則第2条第1項第1号イ（仕様基準））（第二面 8）", {}, true},
       // docs/lanes/energy4.md (A3-2 段3): the national web program's result (filled when it is sent from the app; may be
       // corrected by hand) and where the official calculation sheet is (a person's word: the program's PDF, 適判用 PDF).
       {"energy_web_result", "省エネ計算の結果（外皮・Web プログラム）", "Web プログラムに送った時に入ります（UA・ηAC・ηAH・版・日時）", {}, true},
@@ -5698,6 +5743,11 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
       // Lane sitedraw (例題H の抜け 1・2, 熊本県 作成例 0-1 の行): the city plan's values, as the person reads them (never guessed).
       {"designated_coverage", "指定建蔽率（%）", "都市計画で定めた建蔽率（例：50）。角地などの緩和は入れない", {}, true},
       {"designated_far", "指定容積率（%）", "都市計画で定めた容積率（例：100）", {}, true},
+      // Lane formcheck1: 第三面 7 ヘ・ト・チ (様式の注意 4⑨〜⑪): only where the article applies; the person's figure after it.
+      {"form_far_special", "緩和などの後の容積率の限度（%）", "法第52条第7項・第8項・第9項・第12項が掛かる時だけ（第三面 7 ヘ）", {}, true},
+      {"form_coverage_special", "緩和などの後の建蔽率の限度（%）",
+       "法第53条第2項・第3項（角地の指定、防火・準防火地域の耐火・準耐火建築物など）・第5項・第6項の時だけ（第三面 7 ト）", {}, true},
+      {"form_site_remarks", "敷地面積の備考", "特例容積率の限度の公告がある時など（第三面 7 チ）", {}, true},
       {"height_limit", "建築物の高さの限度（法第55条）", "第一種・第二種低層住居専用地域、田園住居地域で都市計画に定めた値",
        {{"10", "10 m"}, {"12", "12 m"}}, true},
       {"wall_setback", "外壁の後退距離の限度（法第54条）",
@@ -5716,7 +5766,13 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
       // Lane auditfix2 (審査の目 A-9): whether a 改築・移転 is of the whole building: then the 申請部分 of the areas is the building.
       {"work_extent", "改築・移転の範囲", "改築・移転の時だけ（第三面 10・11 の申請部分）。建物の全部なら、新築と同じように面積を書きます",
        {{"whole", "建築物の全部"}, {"part", "建築物の一部"}}, true},
-      {"structure", "構造", "例：木造、一部鉄骨造（第三面 13 ハ）", {}},
+      {"structure", "構造", "例：木造、木造一部鉄筋コンクリート造（第三面 13 ハ）", {}},
+      // Lane formcheck1: 第三面 13 ニ・ホ (様式の注意 4: 第56条第7項第1号 道路・第2号 隣地・第3号 北側).
+      {"form_slant_exception", "高さの制限の特例の適用（法第56条第7項）", "天空率で斜線の制限を適用しない時は「有」（第三面 13 ニ）",
+       {{"yes", "有"}, {"no", "無"}}, true},
+      {"form_slant_exception_kind", "特例の区分（法第56条第7項）", "「有」の時に、適用しない制限（第三面 13 ホ）",
+       {{"road", "道路"}, {"neighbor", "隣地"}, {"north", "北側"}, {"road_neighbor", "道路・隣地"}, {"road_north", "道路・北側"},
+        {"neighbor_north", "隣地・北側"}, {"road_neighbor_north", "道路・隣地・北側"}}, true},
       // Lane submitset: whether the building was checked by a structural calculation (the person's word, never read from
       // the model): a timber building without one is a 特定木造建築物 (施行規則 第1条の3 第1項第1号イ(2)).
       {"structural_method", "構造の確かめ方",
@@ -5725,8 +5781,19 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
       {"permissions", "許可・認定等", "（第三面 14。無い時は空のまま）", {}, true},
       {"start_date", "工事着手予定年月日", "例：2027-04-01（第三面 15）", {}},
       {"finish_date", "工事完了予定年月日", "例：2027-10-31（第三面 16）", {}},
-      {"specific_process", "特定工程", "特定工程工事終了予定年月日と工程（第三面 17。無い時は空のまま）", {}, true},
+      {"specific_process", "特定工程", "特定工程（中間検査）の工程の名前。例：屋根工事（第三面 17。無い時は空のまま）", {}, true},
+      // Lane formcheck1: 17 欄 is 「（第 回）年月日（特定工程）」, three of them.
+      {"form_specific_process_date", "特定工程の終了予定年月日", "例：2027-07-15（第三面 17 の 1 つ目）", {}, true},
+      {"form_specific_process_2", "特定工程 2", "2 つ目の工程の名前（無い時は空のまま）", {}, true},
+      {"form_specific_process_2_date", "特定工程 2 の終了予定年月日", "例：2027-07-15", {}, true},
+      {"form_specific_process_3", "特定工程 3", "3 つ目の工程の名前（無い時は空のまま）", {}, true},
+      {"form_specific_process_3_date", "特定工程 3 の終了予定年月日", "例：2027-07-15", {}, true},
       {"other_matters", "その他必要な事項", "（第三面 18。無い時は空のまま）", {}, true},
+      // Lane formcheck1: the 建築計画概要書 第二面 18・19.
+      {"form_periodic_survey", "定期の調査の要否（法第12条第1項）", "特定行政庁に報告する調査（建築計画概要書 第二面 18）",
+       {{"required", "要"}, {"not_required", "否"}}, true},
+      {"form_periodic_fire_equipment", "定期の検査を要する防火設備（法第12条第3項）", "（建築計画概要書 第二面 19）",
+       {{"yes", "有"}, {"no", "無"}}, true},
       {"source", "確認資料", "項目を確かめた資料（登記事項証明書・都市計画図など）", {}},
       // Lane forms1: the 確認申請書 第一面's 宛先 and 日付 (the sheet of the application writes them; 未入力 there when empty).
       {"form_application_to", "申請先", "建築主事等又は指定確認検査機関の名称（確認申請書 第一面）", {}, true},
@@ -5773,21 +5840,61 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
       {"form_supervisor_documents", "工事と照合する設計図書", "例：図面リスト（提出用）に掲げる図書（第二面 5ト）", {}, true},
       {"form_contractor_name", "氏名・名称", "代表工事施工者の氏名・名称", {}, true},
       {"form_contractor_office", "営業所名", "代表工事施工者の営業所", {}, true},
+      {"form_contractor_license_authority", "建設業の許可の別", "様式の括弧に入る言葉（例：神奈川県知事 般-5）。許可が無い時は「なし」（第二面 6 ロ）", {}, true},
+      {"form_contractor_license_number", "建設業の許可の番号", "「第」「号」を除く番号", {}, true},
       {"form_contractor_postcode", "郵便番号", "例：231-0005", {}, true},
       {"form_contractor_address", "所在地", "営業所の所在地", {}, true},
       {"form_contractor_phone", "電話番号", "営業所の連絡先", {}, true},
       {"form_building_above", "地上階数", "確認済みの階数（整数）", {}, true},
       {"form_building_below", "地下階数", "地下なしは 0", {}, true},
       {"form_building_other", "同一敷地の他の建築物の数", "他の建築物なしは 0", {}, true},
+      // Lane formcheck1: 第三面 10・11 の「申請以外の部分」 and 13 の「他の建築物」 (the largest of them: 様式の注意 4⑲).
+      {"form_building_other_area", "他の建築物の建築面積（㎡）", "同一敷地の他の建築物の合計（第三面 10 の申請以外の部分）", {}, true},
+      {"form_building_other_floor", "他の建築物の延べ面積（㎡）", "同一敷地の他の建築物の合計（第三面 11 の申請以外の部分）", {}, true},
+      {"form_building_other_height", "他の建築物の最高の高さ（m）", "2 以上ある時は最大の物（第三面 13 イ）", {}, true},
+      {"form_building_other_above", "他の建築物の地上階数", "2 以上ある時は最大の物（第三面 13 ロ）", {}, true},
+      {"form_building_other_below", "他の建築物の地下階数", "地下なしは 0（第三面 13 ロ）", {}, true},
       {"form_building_height", "建築物の最高の高さ（m）", "地盤面と算定対象を確認した値", {}, true},
       {"form_building_eaves", "最高の軒の高さ（m）", "地盤面と算定対象を確認した値", {}, true},
       {"form_building_floor_height", "居室の床の高さ（mm）", "最下階の居室の床の、直下の地面からの高さ（第四面 16）", {}, true},
       {"form_building_toilet", "便所の種類", "（第四面 17）", {{"flush", "水洗"}, {"vault", "くみ取り"}, {"vault_improved", "くみ取り（改良）"}}, true},
+      // Lane formcheck1: 第四面 5・6 (様式の注意 5⑥・⑦): the person's reading; until given, the 案 of the inputs where there is one.
+      {"form_building_main_structure", "主要構造部", "（第四面 5）",
+       {{"fireproof", "耐火構造（防火上及び避難上支障がない主要構造部なし）"}, {"fireproof_part", "耐火構造（防火上及び避難上支障がない主要構造部あり）"},
+        {"r108_4", "令第108条の4第1項第1号イ・ロの基準"}, {"quasi", "準耐火構造"}, {"ro1", "準耐火と同等（ロ―1）"},
+        {"ro2", "準耐火と同等（ロ―2）"}, {"other", "その他"}}, true},
+      {"form_building_article21_27", "建築基準法第21条・第27条の規定の適用", "（第四面 6）",
+       {{"r109_5", "令第109条の5第1号の基準"}, {"proviso21", "法第21条第1項ただし書"}, {"r109_7", "令第109条の7第1項第1号の基準"},
+        {"r110", "令第110条第1号の基準"}, {"other", "その他"}, {"not_applicable", "適用を受けない"}}, true},
       // Lane forms2: 第四面 7 (様式の注意 4⑧: 延焼防止建築物 = 令第136条の2第1号ロ, 準延焼防止建築物 = 同条第2号ロ). The person's
       // reading of 法第61条; until given, the 図面一式 writes the 案 of the fire inputs.
       {"form_building_article61", "建築基準法第61条の規定の適用", "（第四面 7）",
        {{"fireproof", "耐火建築物"}, {"fire_prevention", "延焼防止建築物"}, {"quasi_fireproof", "準耐火建築物"},
         {"quasi_fire_prevention", "準延焼防止建築物"}, {"other", "その他"}, {"not_applicable", "適用を受けない"}}, true},
+      // Lane formcheck1: 第四面 8 ハ・ニ, 11 ハ〜ト, 18・19, 第五面 6 ロ・8, 第六面 4〜6.
+      {"form_building_rooftop_storeys", "昇降機塔等の階の数", "階数に算入しない屋上部分がある時だけ（第四面 8 ハ）", {}, true},
+      {"form_building_cellar_storeys", "地階の倉庫等の階の数", "階数に算入しない地階の倉庫などがある時だけ（第四面 8 ニ）", {}, true},
+      {"form_building_article6_4", "確認の特例の適用（法第6条の4第1項）", "認定型式、又は第3号の建築物で建築士の設計の時は「有」（第四面 11 ハ）",
+       {{"yes", "有"}, {"no", "無"}}, true},
+      {"form_building_article6_4_item", "特例の建築物の区分（令第10条）", "「有」の時に、当たる号（第四面 11 ニ）",
+       {{"1", "第1号"}, {"2", "第2号"}, {"3", "第3号"}, {"4", "第4号"}}, true},
+      {"form_building_type_approval", "認定型式の認定番号", "令第10条第1号・第2号の時だけ。「第」「号」を除く（第四面 11 ホ）", {}, true},
+      {"form_building_type_rules", "適合する一連の規定の区分", "令第10条第1号の時だけ（第四面 11 ヘ、令第136条の2の11第1号）",
+       {{"i", "イ"}, {"ro", "ロ"}, {"ha", "ハ"}}, true},
+      {"form_building_certified_parts", "認証型式部材等の認証番号", "認証型式部材等の時だけ（第四面 11 ト）", {}, true},
+      {"form_building_special_ceiling", "特定天井（令第39条第3項）", "（第五面 6 ロ。どの階も同じ）", {{"yes", "有"}, {"no", "無"}}, true},
+      {"form_building_matters", "建築物のその他必要な事項", "特に確認を受けようとする事項（第四面 18）", {}, true},
+      {"form_building_remarks", "建築物の備考", "燃えしろ設計・高床式住宅の床下・火熱遮断壁等など（第四面 19）", {}, true},
+      {"form_building_storey_matters", "階のその他必要な事項", "特に確認を受けようとする事項（第五面 8。どの階も同じ）", {}, true},
+      {"form_building_calc_kind", "構造計算の区分", "構造計算で確かめた時だけ（第六面 5、令第81条）",
+       {{"r81_1", "第1項各号の基準"}, {"r81_2_1_i", "第2項第1号イ"}, {"r81_2_1_ro", "第2項第1号ロ"}, {"r81_2_2_i", "第2項第2号イ"},
+        {"r81_3", "第3項"}}, true},
+      {"form_building_calc_standard", "構造計算基準の別", "特定構造計算基準・特定増改築構造計算基準の時だけ（第六面 4）",
+       {{"special", "特定構造計算基準"}, {"special_extension", "特定増改築構造計算基準"}}, true},
+      {"form_building_calc_program", "構造計算のプログラムの名称", "版まで。使っていない時は「なし」（第六面 6 イ）", {}, true},
+      {"form_building_calc_program_kind", "構造計算のプログラムの区分", "（第六面 6 ロ）",
+       {{"certified", "大臣の認定を受けたプログラム"}, {"other", "その他のプログラム"}}, true},
+      {"form_building_calc_program_number", "プログラムの大臣認定番号", "認定を受けたプログラムの時だけ（第六面 6 ロ）", {}, true},
       {"form_building_ratio_site", "算定に使う敷地面積（㎡）", "法令上算入する敷地面積。両方の率で同じ面積を使う場合", {}, true},
       {"form_building_ratio_coverage", "建蔽率の基礎となる建築面積（㎡）", "特例軒等の取扱いを確認した値", {}, true},
       {"form_building_ratio_floor", "容積率の基礎となる延べ面積（㎡）", "不算入部分を控除した確認済みの値", {}, true},
@@ -5804,6 +5911,9 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
       {"ext_porch", "外部仕上げ：ポーチ", "例：磁器質タイル貼り（外部仕上表）", {}, true},
       {"ext_balcony", "外部仕上げ：ベランダ・バルコニー", "例：FRP 防水 トップコート仕上げ（外部仕上表）", {}, true},
   };
+  addOtherPeople(list);
+  return list;
+  }();
   return fields;
 }
 
@@ -8327,11 +8437,12 @@ draw::Table scheduleTableMade(const Document& document, int which) {
       }
     // Lane sitedraw: the 採光 zone (用途地域の区分) is said in the 用途地域 row's note (Zoning.h), the sheet kept to one page.
     const std::string daylightZone = zone.empty() ? std::string() : zone == "residential" ? "住居系" : zone == "industrial" ? "工業系" : "商業系・指定なし";
-    if (site && site->road) {
-      const auto& road = *site->road;
+    // Lane formcheck1 (様式の注意 4⑤): the widest of the site's roads, as 第三面 6 writes it.
+    if (const SiteRoad* widest = widestSiteRoad(document)) {
+      const auto& road = *widest;
       t.rows.push_back({"道路", (road.kind.empty() ? missing : road.kind) + "　幅員 " + (road.widthMm > 0 ? number(road.widthMm / 1000, 2) + " m" : missing) +
                                     "　接道長 " + (road.frontageMm > 0 ? number(road.frontageMm / 1000, 2) + " m" : missing),
-                        "確認資料 " + road.source + "。法上の道路・接道は未評価"});
+                        (site->otherRoads.empty() ? std::string() : "最も幅員の大きい道路。") + "確認資料 " + road.source + "。法上の道路・接道は未評価"});
     } else {
       t.rows.push_back({"道路", missing, "配置図の道路・接道情報"});
     }
@@ -8370,8 +8481,10 @@ draw::Table scheduleTableMade(const Document& document, int which) {
       const auto ratio = [&](bool known, double area) {
         return known && siteArea ? std::optional<double>(permitRatioPercent(document, area, geometry->areaMm2)) : std::nullopt;
       };
-      auto rows = zoningOutlineRows(document, ratio(areas.buildingKnown, areas.buildingArea),
-                                    ratio(areas.ratioKnown, permitRatioFloorArea(document, areas) * 1e6));  // lane persona5 (C-4)
+      // Lane formcheck1 (法第52条第1項・第53条第1項「同一敷地内に二以上の建築物がある場合においては、その…合計」).
+      const OtherSiteBuildings others = otherSiteBuildings(document);
+      auto rows = zoningOutlineRows(document, ratio(areas.buildingKnown && others.known, areas.buildingArea + others.buildingMm2),
+                                    ratio(areas.ratioKnown && others.known, permitRatioFloorArea(document, areas) * 1e6 + others.floorMm2));  // lane persona5 (C-4)
       if (!rows.empty() && !daylightZone.empty()) rows.front()[2] += "。採光の区分 " + daylightZone;
       for (auto& row : rows) t.rows.push_back(std::move(row));
     }
@@ -8944,7 +9057,9 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                       !a.ratioKnown ? "未評価" : allKnown && std::abs(a.ratioTotal - a.legalTotal) < 1.0 ? number(written, 2) : permitArea(document, a.ratioTotal, false)});
     t.rows.push_back({"建築面積", "", "", "", "", "", "", a.buildingKnown ? permitArea(document, a.buildingArea, false) : "未評価"});
     // Lane draftfix2 (製図レビュー A-6・A-10): the site's area and the plan's ratios against the designated ones, as the 計画概要.
-    addSiteRatioRows(document, a.buildingKnown, a.buildingArea, a.ratioKnown, permitRatioFloorArea(document, a) * 1e6, t);  // lane persona5
+    const OtherSiteBuildings others = otherSiteBuildings(document);  // lane formcheck1
+    addSiteRatioRows(document, a.buildingKnown && others.known, a.buildingArea + others.buildingMm2, a.ratioKnown && others.known,
+                     permitRatioFloorArea(document, a) * 1e6 + others.floorMm2, t);  // lane persona5
     t.notes = {"モデルから測った面積です。法の床面積・延べ面積・建築面積は、下の決まりで出しました（確認申請に使う時は、特定行政庁・確認検査機関の取扱いを確かめます）。法の床面積の列は申請の紙の値（" + permitAreaRule(document) + "、延べ面積は各階の和）。"};
     // On a sheet a note is one line: long ones are broken after a 。 or a 、 (about 100 characters a line).
     for (const std::string& n : a.legalNotes) {
@@ -11960,6 +12075,35 @@ double permitRatioPercent(const Document& document, double areaMm2, double siteM
   const double site = permitAreaValue(document, siteMm2);
   if (!(site > 0)) return 0.0;
   return std::ceil(permitAreaValue(document, areaMm2) / site * 100.0 * 100.0 - 1e-6) / 100.0;
+}
+
+OtherSiteBuildings otherSiteBuildings(const Document& document) {
+  OtherSiteBuildings out;
+  const auto given = projectOutline(document);
+  const auto figure = [&](const char* key) -> std::optional<double> {
+    const auto it = given.find(key);
+    if (it == given.end()) return std::nullopt;
+    char* end = nullptr;
+    const double v = std::strtod(it->second.c_str(), &end);
+    return end != it->second.c_str() && *end == '\0' && v >= 0 ? std::optional<double>(v) : std::nullopt;
+  };
+  const auto count = figure("form_building_other"), building = figure("form_building_other_area"), floor = figure("form_building_other_floor");
+  if (count) out.count = static_cast<int>(*count);
+  out.buildingMm2 = building.value_or(0.0) * 1e6;
+  out.floorMm2 = floor.value_or(0.0) * 1e6;
+  out.known = out.count <= 0 || (building && floor);
+  return out;
+}
+
+const SiteRoad* widestSiteRoad(const Document& document) {
+  const auto& site = document.settings().siteBoundary;
+  if (!site || !site->road) return nullptr;
+  const SiteRoad* widest = &*site->road;
+  // 「2メートル以上接している道路のうち」: a road known to touch less is left out while another remains.
+  const auto touches = [](const SiteRoad& r) { return !(r.frontageMm > 0 && r.frontageMm < 2000.0); };
+  for (const SiteRoad& r : site->otherRoads)
+    if (touches(r) != touches(*widest) ? touches(r) : r.widthMm > widest->widthMm) widest = &r;
+  return widest;
 }
 
 std::string permitRatioText(double percent) {

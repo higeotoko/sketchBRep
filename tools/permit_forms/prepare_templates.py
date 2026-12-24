@@ -362,8 +362,165 @@ def patch_agreement_side2(xml):
     return xml
 
 
+PEOPLE = ["grade", "authority", "number"], ["office_grade", "office_prefecture", "office_number"]
+CONSULTED = ["name", "office", "postcode", "address", "phone", "number", "documents"]
+
+
+def patch_formcheck1(xml, third):
+    """Lane formcheck1 (docs/lanes/formcheck1.md): the items that had no mark. On a document patch_document has done (or a
+    template made before this lane): paragraphs by their number in document order, each checked by its words."""
+    if mark("designer2_name") in xml:
+        return xml
+    edits = {}
+    spans = nested_spans(xml)
+
+    def edit(index, words, transform):
+        def checked(text):
+            assert words in text, (index, words, text)
+            return transform(text)
+        edits.setdefault(index, []).append(checked)
+
+    def after(index, words, key):
+        edit(index, words, lambda t: t[:t.rindex(words) + len(words)] + mark(key) + t[t.rindex(words) + len(words):])
+
+    def boxes(index, words, keys):
+        def select(text):
+            assert text.count("□") == len(keys), (index, text)
+            rest = iter(keys)
+            return re.sub("□", lambda _: mark("check_" + next(rest)), text)
+        edit(index, words, select)
+
+    def blanks(index, words, keys, pattern=r"(?<=[（(])[ 　]+(?=[）)])"):
+        """The blanks of a line in order, each a slot of its width (None: left blank)."""
+        def insert(text):
+            found = list(re.finditer(pattern, text))
+            assert len(found) == len(keys), (index, len(found), text)
+            for m, key in reversed(list(zip(found, keys, strict=True))):
+                if key:
+                    width = sum(2 if c == "　" else 1 for c in m[0])
+                    text = text[:m.start()] + mark(f"slot_{key}__{width}") + text[m.end():]
+            return text
+        edit(index, words, insert)
+
+    registered = r"(?<=[（(])[ 　]+(?=[）)])|(?<=第)[ 　]+(?=号)"
+
+    def person(start, role, gap):
+        """A block of 「その他の設計者・工事監理者」: イ, ロ, ハ, (blank), ニ, ホ, ヘ, ト."""
+        blanks(start, "資格】", [f"{role}_{k}" for k in PEOPLE[0]], registered)
+        after(start + 1, "氏名】", role + "_name")
+        blanks(start + 2, "建築士事務所名】", [f"{role}_{k}" for k in PEOPLE[1]], registered)
+        after(start + 2, "号", role + "_office")
+        for n, (words, key) in enumerate([("郵便番号】", "postcode"), ("所在地】", "address"), ("電話番号】", "phone"), ("設計図書】", "documents")]):
+            after(start + 3 + gap + n, words, f"{role}_{key}")
+
+    def consulted(start, role):
+        for n, (words, key) in enumerate(zip(["氏名】", "勤務先】", "郵便番号】", "所在地】", "電話番号】", "登録番号】", "設計図書】"], CONSULTED)):
+            after(start + n, words, f"{role}_{key}")
+
+    # 第二面 (the 概要書's 第一面)
+    at = ({"designer": 26, "designers": [29, 38, 46], "consulted": [79, 87, 94, 101], "supervisor": 117, "supervisors": [119, 127, 136],
+           "license": 147} if third else
+          {"designer": 79, "designers": [81, 89, 97], "consulted": [131, 139, 147, 154], "supervisor": 170, "supervisors": [173, 181, 190],
+           "license": 200})
+    after(at["designer"], "設計図書】", "designer_documents")
+    after(at["supervisor"], "設計図書】", "supervisor_documents")
+    for n, start in enumerate(at["designers"]):
+        person(start, f"designer{n + 2}", 1)
+    for n, start in enumerate(at["supervisors"]):
+        person(start, f"supervisor{n + 2}", 1)
+    for n, start in enumerate(at["consulted"]):
+        consulted(start, "consulted" + (str(n + 1) if n else ""))
+    blanks(at["license"], "建設業の許可", ["contractor_license_authority", "contractor_license_number"], registered)
+    # 第三面 (the 概要書's 第二面): the same lines, 60・61 paragraphs before
+    d = 0 if not third else -60
+    blanks(232 + d, "(", ["far_limit", None, None, None])
+    blanks(234 + d, "(", ["coverage_limit", None, None, None])
+    after(237 + d, "数値】", "far_special")
+    after(238 + d, "数値】", "coverage_special")
+    after(239 + d, "備考】", "site_remarks")
+
+    def three(index, key, other):
+        """申請部分 (marked), 申請以外の部分, 合計 (marked with the same figure: now the total of the site)."""
+        def change(text):
+            text = re.sub(r"\( {15}\)", "(" + mark(f"slot_{other}__15") + ")", text, count=1)
+            head, last, tail = text.rpartition(f"@@SBR_slot_{key}__15@@")
+            assert last, (index, text)
+            return head + mark(f"slot_{key}_all__15") + tail
+        edit(index, f"slot_{key}__", change)
+    three(244 + d, "building_area", "other_building_area")
+    three(249 + d, "floor_area", "other_floor_area")
+    parts = {251: "basement_dwelling", 253: "elevator", 255: "common_hall", 257: "garage", 258: "stockpile", 259: "battery",
+             261: "generator", 262: "water_tank", 265: "delivery_box", 267: "dwelling", 269: "care"}
+    for index, key in parts.items():
+        blanks((208 if index == 269 else index - 60) if third else index, "(", ["part_" + key, None, f"part_{key}_all"])
+    e = 0 if not third else -61
+    blanks(276 + e, "最高の高さ】", ["other_height"])
+    blanks(277 + e, "地上", ["other_above"])
+    blanks(278 + e, "地下", ["other_below"])
+    part = r"(?<=一部)[ 　]+(?=造)"
+    blanks(279 + e, "構造】", ["structure_part"], part)
+    boxes(280 + e, "特例の適用の有無】", ["slant_special_yes", "slant_special_no"])
+    boxes(282 + e, "道路高さ制限不適用", ["slant_kind_road", "slant_kind_neighbor", "slant_kind_north"])
+    for n in range(3):
+        key = f"process_{n + 1}"
+        index = 289 + e + n
+        blanks(index, "回）", [key + "_no"], r"(?<=第)[ 　]+(?=回)")
+        edit(index, "日", lambda t, key=key: re.sub(r"(?<=回）)[ 　]+年[ 　]+月[ 　]+日", mark("date_" + key), t, count=1))
+        blanks(index, "（", [key + "_name"])
+    if third:
+        boxes(232, "要", ["survey_required", "survey_not_required"])
+        boxes(234, "有", ["fire_equipment_yes", "fire_equipment_no"])
+        return apply_edits(xml, spans, edits, {})
+    # 第一面, 第二面 7・8
+    after(13, "指定確認検査機関", "application_to")
+    edit(16, "年", lambda t: re.sub(r"[ 　]+年[ 　]+月[ 　]+日", mark("date_application"), t, count=1))
+    blanks(206, "申請済", ["struct_submitted_to"])
+    blanks(207, "未申請", ["struct_not_yet_to"])
+    blanks(210, "提出済", ["energy_submitted_detail"])
+    blanks(211, "未提出", ["energy_not_yet_detail"])
+    blanks(212, "提出不要", ["energy_not_required_detail"])
+    # 第四面
+    blanks(307, "構造】", ["detail_structure_part"], part)
+    for index, words, key in [
+            (309, "有しない場合", "main_structure_fireproof"), (310, "有する場合", "main_structure_fireproof_part"), (311, "第108条の４", "main_structure_r108_4"),
+            (312, "準耐火構造", "main_structure_quasi"), (313, "（ロ－１）", "main_structure_ro1"), (314, "（ロ－２）", "main_structure_ro2"),
+            (315, "その他", "main_structure_other"), (317, "第109条の5", "article21_27_r109_5"), (318, "ただし書", "article21_27_proviso21"),
+            (319, "第109条の７", "article21_27_r109_7"), (320, "第110条", "article21_27_r110"), (321, "その他", "article21_27_other"),
+            (322, "適用を受けない", "article21_27_not_applicable"), (324, "耐火建築物", "article61_fireproof"),
+            (325, "延焼防止建築物", "article61_fire_prevention"), (326, "準耐火建築物", "article61_quasi_fireproof"),
+            (327, "準延焼防止建築物", "article61_quasi_fire_prevention"), (328, "その他", "article61_other"),
+            (329, "適用を受けない", "article61_not_applicable"), (352, "イ", "type_rules_i"), (353, "ロ", "type_rules_ro"), (354, "ハ", "type_rules_ha"),
+            (420, "特定構造計算基準", "calc_standard_special"), (421, "特定増改築", "calc_standard_special_extension"), (424, "第1項各号", "calc_r81_1"),
+            (425, "第1号イ", "calc_r81_2_1_i"), (426, "第1号ロ", "calc_r81_2_1_ro"), (427, "第2号イ", "calc_r81_2_2_i"), (428, "第3項", "calc_r81_3"),
+            (433, "認定を受けたプログラム", "calc_program_certified"), (435, "その他のプログラム", "calc_program_other")]:
+        boxes(index, words, [key])
+    for index, words, key in [
+            (333, "階の数】", "rooftop_storeys"), (334, "階の数】", "cellar_storeys"), (338, "種類】", "services"), (355, "認証番号】", "certified_parts"),
+            (365, "屋根】", "roof_spec"), (366, "外壁】", "wall_spec"), (367, "軒裏】", "eave_spec"), (368, "高さ】", "floor_height"),
+            (369, "種類】", "toilet_kind"), (370, "事項】", "building_matters"), (371, "備考】", "building_remarks"),
+            (401, "事項】", "storey_matters"), (409, "番号】", "building_count"), (431, "名称】", "calc_program")]:
+        after(index, words, key)
+    boxes(340, "審査の特例", ["exception_yes", "exception_no"])
+    boxes(347, "確認の特例", ["article6_4_yes", "article6_4_no"])
+    blanks(349, "号", ["article6_4_item"], r"(?<=第)[ 　]+(?=号)")
+    blanks(350, "号", ["type_approval"], r"(?<=第)[ 　]+(?=号)")
+    boxes(390, "特定天井】", ["special_ceiling_yes", "special_ceiling_no"])
+    blanks(434, "大臣認定番号", ["calc_program_number"], r"(?<=番号)[ 　]+(?=）)")
+    return apply_edits(xml, spans, edits, {})
+
+
 def add_side2(path):
     """Lane district2: the second face's marks added to an agreement template made before them (in place)."""
+    repack(path, patch_agreement_side2)
+
+
+def add_formcheck1(folder):
+    """Lane formcheck1: the marks added to the second/third templates made before the lane (in place)."""
+    repack(folder / "second.sbrform", lambda xml: patch_formcheck1(xml, False))
+    repack(folder / "third.sbrform", lambda xml: patch_formcheck1(xml, True))
+
+
+def repack(path, patch):
     data = path.read_bytes()
     count = struct.unpack_from("<I", data, 0)[0]
     offset, entries = 4, []
@@ -375,7 +532,7 @@ def add_side2(path):
         body = data[offset:offset + data_size]
         offset += data_size
         if name == b"word/document.xml":
-            body = patch_agreement_side2(body.decode("utf-8")).encode("utf-8")
+            body = patch(body.decode("utf-8")).encode("utf-8")
         entries.append((name, body))
     assert offset == len(data)
     with path.open("wb") as out:
@@ -407,6 +564,8 @@ def prepare(source, target, third, agreement=False):
             if name == "word/document.xml":
                 xml = data.decode("utf-8")
                 xml = patch_agreement_side2(patch_agreement(xml)) if agreement else patch_document(xml, third)
+                if not agreement:
+                    xml = patch_formcheck1(xml, third)
                 if not agreement and not third:
                     xml = wrap_fifth(xml)
                 data = xml.encode("utf-8")
@@ -431,7 +590,11 @@ def main():
     parser.add_argument("output", type=Path, nargs="?")
     parser.add_argument("--agreement", type=Path, help="0025_20250327.docx (建築協定等手続状況届出書、令和7年4月1日からの様式)")
     parser.add_argument("--add-side2", type=Path, help="an agreement.sbrform made before the second face's marks (lane district2)")
+    parser.add_argument("--add-formcheck1", type=Path, help="the folder of second/third.sbrform made before lane formcheck1")
     args = parser.parse_args()
+    if args.add_formcheck1:
+        add_formcheck1(args.add_formcheck1)
+        return
     if args.add_side2:
         add_side2(args.add_side2)
         return

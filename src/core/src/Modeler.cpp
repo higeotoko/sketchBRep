@@ -4403,6 +4403,7 @@ std::optional<std::string> outlineNumber(const std::string& value) {
     if (c != ' ' && c != ',') s += value[i];
     ++i;
   }
+  if (s.size() > 3 && s.compare(s.size() - 3, 3, "㎡") == 0) s.resize(s.size() - 3);  // lane formcheck1: 「24.5㎡」
   while (!s.empty() && (s.back() == '%' || s.back() == 'm')) s.pop_back();
   if (s.empty()) return std::nullopt;
   char* end = nullptr;
@@ -4411,7 +4412,7 @@ std::optional<std::string> outlineNumber(const std::string& value) {
   return s;
 }
 bool numberField(const std::string& label) {
-  for (const std::string unit : {"（%）", "（m）"})
+  for (const std::string unit : {"（%）", "（m）", "（㎡）"})
     if (label.size() >= unit.size() && label.compare(label.size() - unit.size(), unit.size(), unit) == 0) return true;
   return false;
 }
