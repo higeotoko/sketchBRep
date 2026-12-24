@@ -54,6 +54,12 @@ QString effectLine(const json& p) {
 }  // namespace
 
 void MainWindow::showStructureFixesDialog() {
+  // Lane guidefix1 (不具合 17): one window, not a second beside it (the first keeps what was chosen in it).
+  if (auto* open = findChild<QDialog*>(QStringLiteral("structureFixesDialog")); open && open->isVisible()) {
+    open->raise();
+    open->activateWindow();
+    return;
+  }
   auto* dialog = new QDialog(this);
   dialog->setObjectName(QStringLiteral("structureFixesDialog"));
   dialog->setAttribute(Qt::WA_DeleteOnClose);
@@ -251,7 +257,7 @@ void MainWindow::showStructureFixesDialog() {
     if (!joints.empty()) commands.push_back({{"command", "set_column_joints"}, {"args", {{"items", joints}}}});
     const json request = {{"command", "propose"}, {"args", {{"commands", commands}, {"description", "構造の直し案のプレビュー"}}}};
     const QScopedValueRollback<bool> person(personAsks_, true);  // docs/lanes/uxreview1.md: not 「AI の提案」
-    const json response = json::parse(aiBridge_->execute(request.dump()));
+    const json response = json::parse(aiBridge_->executeForPerson(request.dump()));
     if (!response.value("ok", false)) {
       message->setText(QString::fromStdString(response.value("error", std::string("プレビューできません"))));
       return;

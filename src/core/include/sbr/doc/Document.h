@@ -491,6 +491,9 @@ class KeptResults {
   std::map<std::string, std::any> entries_;
 };
 
+// Lane guidefix1: the point (plan) within the box round a ground perimeter.
+bool overSitePerimeter(const std::vector<gp_Pnt>& vertices, double x, double y);
+
 class Document {
  public:
   using Listener = std::function<void()>;
@@ -538,6 +541,9 @@ class Document {
   bool siteRoadsOnOutline(const SiteBoundaryGeometry& geometry) const;
   Result<SiteGroundReport> siteGroundReport(const SiteGround& ground) const;
   Result<SiteGroundPlacement> siteGroundBuildingPlacement(const ObjectId& outline, const ObjectId& building) const;
+  // Lane guidefix1 (docs/lanes/guide2.md 不具合 18): the timber frame standing on this ground perimeter, where the model has
+  // exactly one frame and its middle lies over the perimeter: what the ground is related to when nobody chose. Empty: none.
+  ObjectId frameOnSiteGround(const ObjectId& outline) const;
   Status checkSiteGroundPlacement(const SiteGround& ground) const;
 
   // --- embedded images (by content hash; never edited, only added) ------

@@ -1653,6 +1653,15 @@ struct GridLookup {
     const double s = (w.X() * v.Y() - w.Y() * v.X()) / det;
     return xl.Location().Translated(gp_Vec(u) * s);
   }
+  // One coordinate (axis 0: x, 1: y): a number (mm) or the name of a grid line across it (X lines give x, Y lines y).
+  double coordinate(const json& v, int axis) const {
+    if (v.is_number()) return v.get<double>();
+    if (!v.is_string()) throw ApiError("座標は数値（mm）か通り芯の名前（\"X1\"）で書きます");
+    const gp_Lin l = line(v.get<std::string>());
+    if (std::abs(axis == 0 ? l.Direction().X() : l.Direction().Y()) > 1e-6)
+      throw ApiError("通り芯「" + v.get<std::string>() + "」では" + (axis == 0 ? " x " : " y ") + "が決まりません（[\"X1\", \"Y1\"] の順に書きます）");
+    return axis == 0 ? l.Location().X() : l.Location().Y();
+  }
   // A plan point: [x, y(, z)] or a crossing name "X1/Y2"; z = base.
   gp_Pnt point(const json& v, double base) const {
     if (v.is_object()) {  // lane pointref: a reference; its plan place, at the base
@@ -1667,7 +1676,12 @@ struct GridLookup {
       return gp_Pnt(p.X(), p.Y(), base);
     }
     if (!v.is_array() || v.size() < 2) throw ApiError("a point is [x, y] or a grid crossing \"X1/Y2\"");
-    return gp_Pnt(v.at(0).get<double>(), v.at(1).get<double>(), base);
+    // Lane guidefix1 (docs/lanes/guide2.md 不具合 24): ["X1", "Y2"] is the same crossing, and [1820, "Y2"] a number and a line.
+    if (v.at(0).is_string() && v.at(1).is_string()) {
+      const gp_Pnt p = crossing(v.at(0).get<std::string>(), v.at(1).get<std::string>());
+      return gp_Pnt(p.X(), p.Y(), base);
+    }
+    return gp_Pnt(coordinate(v.at(0), 0), coordinate(v.at(1), 1), base);
   }
 };
 
@@ -2015,6 +2029,45 @@ json eachItem(doc::Modeler& m, const json& a, const char* key, const char* group
     m.history().abortGroup();
     throw;
   }
+}
+
+json setRoomFinishOne(doc::Modeler& m, const json& a) {
+  const doc::Object* marker = m.document().find(text(a, "id"));
+  if (!marker) throw ApiError("Object not found");
+  doc::RoomFinish finish = doc::roomFinishOf(*marker);
+  if (a.contains("use")) finish.use = text(a, "use");
+  if (a.contains("floor")) finish.floor = text(a, "floor");
+  if (a.contains("wall")) finish.wall = text(a, "wall");
+  if (a.contains("ceiling")) finish.ceiling = text(a, "ceiling");
+  if (a.contains("ceiling_height")) finish.ceilingHeight = number(a, "ceiling_height");
+  if (a.contains("ratio_part")) finish.ratioPart = text(a, "ratio_part");
+  if (a.contains("use_code")) finish.useCode = text(a, "use_code");  // docs/324
+  if (a.contains("use_name")) finish.useName = text(a, "use_name");
+  if (a.contains("kind")) finish.kind = text(a, "kind");  // docs/lanes/energy2.md
+  if (a.contains("no_ceiling")) finish.noCeiling = a.at("no_ceiling").get<bool>();  // docs/lanes/smallrules.md
+  if (a.contains("ceiling_shape")) {  // lane nobori4
+    const std::string shape = text(a, "ceiling_shape");
+    if (shape != "flat" && shape != "sloped") throw ApiError("ceiling_shape is \"flat\" or \"sloped\"");
+    finish.slopedCeiling = shape == "sloped";
+  }
+  if (a.contains("floor_base")) finish.floorBase = text(a, "floor_base");  // lane sheetnotes
+  if (a.contains("wall_base")) finish.wallBase = text(a, "wall_base");
+  if (a.contains("ceiling_base")) finish.ceilingBase = text(a, "ceiling_base");
+  if (a.contains("skirting")) finish.skirting = text(a, "skirting");
+  if (a.contains("cornice")) finish.cornice = text(a, "cornice");
+  if (a.contains("fittings")) finish.fittings = text(a, "fittings");  // lane hlast
+  if (a.contains("floor_offset")) {  // docs/321
+    if (a.at("floor_offset").is_null()) finish.floorOffset.reset();
+    else finish.floorOffset = number(a, "floor_offset");
+  }
+  must(m.setRoomFinish(text(a, "id"), finish));
+  return json{{"id", text(a, "id")}, {"use", finish.use}, {"floor", finish.floor}, {"wall", finish.wall},
+              {"ceiling", finish.ceiling}, {"ceiling_height", finish.ceilingHeight}, {"ratio_part", finish.ratioPart},
+              {"floor_offset", finish.floorOffset ? json(*finish.floorOffset) : json()},
+              {"use_code", finish.useCode}, {"use_name", finish.useName}, {"kind", finish.kind},
+              {"no_ceiling", finish.noCeiling}, {"floor_base", finish.floorBase}, {"wall_base", finish.wallBase},
+              {"ceiling_base", finish.ceilingBase}, {"skirting", finish.skirting}, {"cornice", finish.cornice},
+              {"fittings", finish.fittings}, {"ceiling_shape", finish.slopedCeiling ? "sloped" : "flat"}};
 }
 
 json placeDevices(doc::Modeler& m, const json& a) {
@@ -4000,20 +4053,29 @@ const std::vector<CommandDef>& commands() {
        "'outside': auto (default: a typed wall keeps its outside, otherwise the side away from the middle "
        "of the walls given), left or right of the line, or flip (the other side from auto). Corners and T "
        "joints with neighbouring walls are "
-       "fitted again; openings move to the new faces. Returns every wall changed. One undo step.",
+       "fitted again; openings move to the new faces. Returns every wall changed. 'loads_note' (when given): what became of "
+       "the loads entered for the walls' build-up before (set_load_inputs): tell the person. One undo step.",
        SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}},
                "type": {"type": "string"}, "core": {"type": "number"}, "outside": {"enum": ["auto", "left", "right", "flip"]}},
                "required": ["ids", "type"]}),
        [](doc::Modeler& m, const json& a) {
-         return idsResult(must(m.setWallType(ids(a, "ids"), text(a, "type"), numberOr(a, "core", 105.0),
-                                             textOr(a, "outside", "auto"))));
+         const std::string loads = doc::loadsForBuildUp(m.document(), ids(a, "ids"), text(a, "type")).note;  // lane guidefix1
+         json out = idsResult(must(m.setWallType(ids(a, "ids"), text(a, "type"), numberOr(a, "core", 105.0),
+                                                 textOr(a, "outside", "auto"))));
+         if (!loads.empty()) out["loads_note"] = loads;
+         return out;
        }},
       {"set_roof_tiles", "docs/lanes/smallrules.md (A8-6): a tile roof's 桟瓦 for 昭和46年建設省告示第109号 第1 第3号ニ (the 平部 against the region's 基準風速 V0): 'ids' roofs, 'shape' J / S / F (the 桟瓦's form) and 'nails' \"1\" (one くぎ等 per 平部 tile) or \"2\" (2 or more); keys not given stay, \"\" takes one away. Read back with roof_info (tile_shape, tile_nails, tile_fastening {state, text, v0_mps}); permit stage 6 (屋根・庇・バルコニー) gives the roof's row 瓦の留め付け（平部）. As the roof's properties 瓦の形 / 平部のくぎ等. One undo step. Returns how many roofs changed.", SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}, "shape": {"type": "string", "enum": ["J", "S", "F", ""]}, "nails": {"type": "string", "enum": ["1", "2", ""]}}, "required": ["ids"]}), [](doc::Modeler& m, const json& a) {
          const auto opt = [&](const char* key) { return a.contains(key) ? std::optional<std::string>(text(a, key)) : std::nullopt; };
          return json{{"changed", must(m.setRoofTiles(ids(a, "ids"), opt("shape"), opt("nails")))}};
        }},
       {"roof_types", "docs/lanes/rooflayers.md (A8-6): the roof build-ups to choose (set_roof_type): id, name, roofing (屋根ふき材の種別), layers top down {name, thickness, role} (thicknesses are values to draw with), fixing (屋根ふき材の取付け, 令39条2項・告示109号 第1). Read only.", SCHEMA({"type": "object", "properties": {}}), [](doc::Modeler&, const json&) { return json::parse(construction::roofTypesJson()); }},
-      {"set_roof_type", "docs/lanes/rooflayers.md (A8-6): roofs 'ids' take a build-up 'type' (an id of roof_types; \"\" takes it off): registered as a roof type of its name with its layers (define_type), the roofs get that type name and its thickness; the eave detail's table shows the layers, the roofing and how it is fixed. As the roof's properties 屋根の構成. Lane nobori4: every build-up on 垂木 also comes as \"<id>_nobori\" (登り梁＋野地直張り: no 垂木 layer; the roof's underside, where the 登り梁's top goes, is the 野地板's). One undo step. Returns how many roofs changed.", SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}, "type": {"type": "string"}}, "required": ["ids", "type"]}), [](doc::Modeler& m, const json& a) { return json{{"changed", must(m.setRoofType(ids(a, "ids"), text(a, "type")))}}; }},
+      {"set_roof_type", "docs/lanes/rooflayers.md (A8-6): roofs 'ids' take a build-up 'type' (an id of roof_types; \"\" takes it off): registered as a roof type of its name with its layers (define_type), the roofs get that type name and its thickness; the eave detail's table shows the layers, the roofing and how it is fixed. As the roof's properties 屋根の構成. Lane nobori4: every build-up on 垂木 also comes as \"<id>_nobori\" (登り梁＋野地直張り: no 垂木 layer; the roof's underside, where the 登り梁's top goes, is the 野地板's). One undo step. Returns how many roofs changed, and 'loads_note' (when given): what became of the load entered for the roof before (set_load_inputs) - carried over, or 未入力 now: tell the person.", SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}, "type": {"type": "string"}}, "required": ["ids", "type"]}), [](doc::Modeler& m, const json& a) {
+         const std::string loads = doc::loadsForBuildUp(m.document(), ids(a, "ids"), text(a, "type")).note;  // lane guidefix1
+         json out = {{"changed", must(m.setRoofType(ids(a, "ids"), text(a, "type")))}};
+         if (!loads.empty()) out["loads_note"] = loads;
+         return out;
+       }},
       {"set_roof_rafter_layer", "Lane nobori4 (docs/lanes/nobori4.md, frameinputs 聞く事 6): the 垂木 layer (role core) of the roofs' build-up (set_roof_type) made 'depth' mm thick, or, with no depth, as deep as the generated frame's 垂木 under the roof (else the timber guide's default 垂木 section with the drawing's overrides). The registered build-up changes, so every roof of it does (roof_info layers). One undo step. Returns the depth taken.", SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}, "depth": {"type": "number"}}, "required": ["ids"]}), [](doc::Modeler& m, const json& a) { return json{{"depth", must(m.fitRoofRafterLayer(ids(a, "ids"), a.contains("depth") ? std::optional<double>(number(a, "depth")) : std::nullopt))}}; }},
       {"create_roof",
        "A roof as one solid over a plan 'outline' ([x, y] or \"X1/Y1\" points: right-angled ones (rectangles, L, T, "
@@ -4734,13 +4796,14 @@ const std::vector<CommandDef>& commands() {
        "edits: every piece goes through create_wall / place_openings / create_room / set_room_finish / set_room_daylight / "
        "set_room_ventilation and is refused and taken back whole when any is). The storey: 'level' (name or id, get_levels) "
        "or 'base' (mm); the walls go up to the next level, or 'height'. 'rooms': [{name, rect: [x0, y0, x1, y1] (mm or grid "
-       "line names) | rect: {x: [X1, X5], y: [Y1, Y4]} | points: right-angled outline, use (用途), finish {floor, wall, "
+       "line names) | rect: {x: [X1, X5], y: [Y1, Y4]} | rects: [rect, ...] touching, one room of them all (an L) | points: right-angled outline, use (用途), finish {floor, wall, "
        "ceiling, ceiling_height, ... as set_room_finish}, daylight {kind, ventilation, ... as set_room_daylight}, ventilation "
        "{... as set_room_ventilation}, at (the room's point, default its middle), room: false (a space walled round but no "
        "room: a stairwell), openings: [{side: south|north|east|west (an outer wall), to: <room name> (the wall to that room), "
-       "kind window|door (default window outside, door inside), at (x on a south / north side, y on east / west; default "
+       "kind window|door (default window outside, door inside), at (x on a south / north side, y on east / west, mm or a grid line's name; default "
        "the middle of the longest stretch) or offset (from the stretch's west / south end), width, height, sill (from the "
-       "floor), fitting (as set_opening_fittings) or sash (as place_openings: a catalog product), no_fitting, name}]}]. "
+       "floor), fitting (as set_opening_fittings) or sash (as place_openings: a catalog product), no_fitting (an open doorway: no "
+       "door or window put in it, by this alone), name}]}]. A point: [x, y], [\"X1\", \"Y1\"] or \"X1/Y1\". "
        "Rooms side by side, never overlapping. Walls: an outer wall round each outline (outside on the outer side), ONE "
        "inner wall on each line two rooms share (never two on one line), none inside a room; 'walls': [{points, type}] adds "
        "walls of your own (a stub, a counter's end); 'split_at': points where a straight wall is two walls end to end (where "
@@ -4755,12 +4818,12 @@ const std::vector<CommandDef>& commands() {
        SCHEMA({"type": "object", "properties": {
          "level": {"type": "string"}, "base": {"type": "number"}, "height": {"type": "number"},
          "rooms": {"type": "array", "items": {"type": "object", "properties": {
-           "name": {"type": "string"}, "rect": {}, "points": {"type": "array"}, "use": {"type": "string"},
+           "name": {"type": "string"}, "rect": {}, "rects": {"type": "array"}, "points": {"type": "array"}, "use": {"type": "string"},
            "finish": {"type": "object"}, "daylight": {"type": "object"}, "ventilation": {"type": "object"}, "at": {},
            "room": {"type": "boolean"},
            "openings": {"type": "array", "items": {"type": "object", "properties": {
              "side": {"enum": ["south", "north", "east", "west"]}, "to": {"type": "string"}, "kind": {"enum": ["window", "door"]},
-             "at": {"type": "number"}, "offset": {"type": "number"}, "width": {"type": "number"}, "height": {"type": "number"},
+             "at": {"type": ["number", "string"]}, "offset": {"type": "number"}, "width": {"type": "number"}, "height": {"type": "number"},
              "sill": {"type": "number"}, "fitting": {"type": "object"}, "sash": {"type": "object"}, "no_fitting": {"type": "boolean"},
              "name": {"type": "string"}}}}}}},
          "walls": {"type": "array", "items": {"type": "object"}}, "split_at": {"type": "array"},
@@ -5989,52 +6052,23 @@ const std::vector<CommandDef>& commands() {
        "(their top on the roof's underside less their plumb depth), or under the roof's underside where there are none; "
        "a ceiling_height given as well is then the highest it goes, flat above that). The room's ceiling height for the rules "
        "(令21条 2.1 m, 令20条の8 の気積) is then the average (volume under it / floor area; room_schedule sloped_ceiling, "
-       "sloped_ceiling). Not with no_ceiling. One undo step.",
-       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "use": {"type": "string"}, "floor": {"type": "string"},
+       "sloped_ceiling). Not with no_ceiling. One undo step. 'ids' in place of 'id': the same given to several rooms (returns items).",
+       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "ids": {"type": "array", "items": {"type": "string"}}, "use": {"type": "string"}, "floor": {"type": "string"},
                "floor_base": {"type": "string"}, "wall_base": {"type": "string"}, "ceiling_base": {"type": "string"},
                "skirting": {"type": "string"}, "cornice": {"type": "string"}, "fittings": {"type": "string"},
                "wall": {"type": "string"}, "ceiling": {"type": "string"}, "ceiling_height": {"type": "number"},
                "ratio_part": {"type": "string"}, "floor_offset": {"type": ["number", "null"]},
                "use_code": {"type": "string"}, "use_name": {"type": "string"}, "kind": {"type": "string"},
-               "no_ceiling": {"type": "boolean"}, "ceiling_shape": {"type": "string", "enum": ["flat", "sloped"]}},
-               "required": ["id"]}),
+               "no_ceiling": {"type": "boolean"}, "ceiling_shape": {"type": "string", "enum": ["flat", "sloped"]}}}),
        [](doc::Modeler& m, const json& a) {
-         const doc::Object* marker = m.document().find(text(a, "id"));
-         if (!marker) throw ApiError("Object not found");
-         doc::RoomFinish finish = doc::roomFinishOf(*marker);
-         if (a.contains("use")) finish.use = text(a, "use");
-         if (a.contains("floor")) finish.floor = text(a, "floor");
-         if (a.contains("wall")) finish.wall = text(a, "wall");
-         if (a.contains("ceiling")) finish.ceiling = text(a, "ceiling");
-         if (a.contains("ceiling_height")) finish.ceilingHeight = number(a, "ceiling_height");
-         if (a.contains("ratio_part")) finish.ratioPart = text(a, "ratio_part");
-         if (a.contains("use_code")) finish.useCode = text(a, "use_code");  // docs/324
-         if (a.contains("use_name")) finish.useName = text(a, "use_name");
-         if (a.contains("kind")) finish.kind = text(a, "kind");  // docs/lanes/energy2.md
-         if (a.contains("no_ceiling")) finish.noCeiling = a.at("no_ceiling").get<bool>();  // docs/lanes/smallrules.md
-         if (a.contains("ceiling_shape")) {  // lane nobori4
-           const std::string shape = text(a, "ceiling_shape");
-           if (shape != "flat" && shape != "sloped") throw ApiError("ceiling_shape is \"flat\" or \"sloped\"");
-           finish.slopedCeiling = shape == "sloped";
+         if (!a.contains("ids")) return setRoomFinishOne(m, a);
+         json items = json::array();  // lane guidefix1 (不具合 12): the same finishes to several rooms, one undo step
+         for (const json& id : a.at("ids")) {
+           items.push_back(a);
+           items.back().erase("ids");
+           items.back()["id"] = id;
          }
-         if (a.contains("floor_base")) finish.floorBase = text(a, "floor_base");  // lane sheetnotes
-         if (a.contains("wall_base")) finish.wallBase = text(a, "wall_base");
-         if (a.contains("ceiling_base")) finish.ceilingBase = text(a, "ceiling_base");
-         if (a.contains("skirting")) finish.skirting = text(a, "skirting");
-         if (a.contains("cornice")) finish.cornice = text(a, "cornice");
-         if (a.contains("fittings")) finish.fittings = text(a, "fittings");  // lane hlast
-         if (a.contains("floor_offset")) {  // docs/321
-           if (a.at("floor_offset").is_null()) finish.floorOffset.reset();
-           else finish.floorOffset = number(a, "floor_offset");
-         }
-         must(m.setRoomFinish(text(a, "id"), finish));
-         return json{{"id", text(a, "id")}, {"use", finish.use}, {"floor", finish.floor}, {"wall", finish.wall},
-                     {"ceiling", finish.ceiling}, {"ceiling_height", finish.ceilingHeight}, {"ratio_part", finish.ratioPart},
-                     {"floor_offset", finish.floorOffset ? json(*finish.floorOffset) : json()},
-                     {"use_code", finish.useCode}, {"use_name", finish.useName}, {"kind", finish.kind},
-                     {"no_ceiling", finish.noCeiling}, {"floor_base", finish.floorBase}, {"wall_base", finish.wallBase},
-                     {"ceiling_base", finish.ceilingBase}, {"skirting", finish.skirting}, {"cornice", finish.cornice},
-                     {"fittings", finish.fittings}, {"ceiling_shape", finish.slopedCeiling ? "sloped" : "flat"}};
+         return json{{"items", eachItem(m, json{{"items", items}}, "items", "Room finishes", setRoomFinishOne)}};
        }},
       {"sloped_ceiling",
        "Lane nobori4 (docs/lanes/nobori4.md): how a room's sloped ceiling (set_room_finish ceiling_shape \"sloped\") follows "
@@ -7666,7 +7700,8 @@ const std::vector<CommandDef>& commands() {
        "指定なし（法 22 条区域）), other_zones (その他の区域、地域、地区又は街区), main_use (主要用途), use_code (主要用途の区分), "
        "work_kind (new / extension / rebuild / relocation / use_change / major_repair / major_remodel), structure (構造), "
        "permissions (許可・認定等), start_date, finish_date, specific_process (特定工程), other_matters (その他必要な事項), "
-       "source (確認資料); lane smallfix7: building_class (法第6条第1項の号 1 / 2 / 3), architect_designed (建築士の設計 yes / "
+       "source (確認資料), designated_coverage (指定建蔽率 %, text such as \"60\"; no corner-lot allowance in it), designated_far "
+       "(指定容積率 %, such as \"200\"); lane smallfix7: building_class (法第6条第1項の号 1 / 2 / 3), architect_designed (建築士の設計 yes / "
        "no; permit_intake_review's attachment_exemption); docs/lanes/sheetnotes.md: power_frequency (電源周波数 50 / 60), ext_foundation, ext_soffit (軒天), "
        "ext_fascia (破風・鼻隠し), ext_gutter (雨樋), ext_shutter (雨戸), ext_porch, ext_balcony (外部仕上表の言葉). Which of "
        "submitted / not_required applies is the person's call: never work it out. \"\" takes one away; "
@@ -9147,7 +9182,8 @@ const std::vector<CommandDef>& commands() {
        "Samples are [world X, world Y, height from datum] in mm, in closed perimeter order without repeating "
        "the first point. Pass building (object id) to record its placement. Review the perimeter and measurements before "
        "passing confirm_building_placement:true when the saved association or placement changes. An omitted building keeps the "
-       "existing association. Pass clear:true to remove the assignment. 'datum_z' (docs/293): the datum's height in "
+       "existing association; on the first ground, with one timber frame standing over the perimeter, that frame is related "
+       "(building in the result; pass \"\" for none). Pass clear:true to remove the assignment. 'datum_z' (docs/293): the datum's height in "
        "the model (Z, mm), so that ground_level_table gives the ground level's model height and its difference from "
        "the level named GL; 'legal_status' is ground_level_table's state. 'zones' (A4-1): the parts as set_ground_zones; "
        "omitted, the saved parts are kept while they still fit the perimeter ('zones_dropped' true when they do not).",
@@ -9179,7 +9215,11 @@ const std::vector<CommandDef>& commands() {
            if (doc::groundZones(report, site->ground->zones)) ground.zones = site->ground->zones;
            else dropped = true;
          }
-         must(m.setSiteGround(std::move(ground), textOr(a, "building", {}),
+         // Lane guidefix1 (不具合 18): the model's one frame over the perimeter, when no building is named and none was related.
+         std::string of = textOr(a, "building", {});
+         if (!a.contains("building"))
+           if (const auto& site = m.document().settings().siteBoundary; site && !site->ground) of = m.document().frameOnSiteGround(ground.outline);
+         must(m.setSiteGround(std::move(ground), of,
                               a.value("confirm_building_placement", false)));
          const auto study = doc::groundLevelStudy(m.document());
          group.keep();
@@ -9187,6 +9227,7 @@ const std::vector<CommandDef>& commands() {
                   {"legal_status", study.state}};
          if (!a.contains("outline") && m.document().settings().siteBoundary && m.document().settings().siteBoundary->ground)
            out["outline"] = m.document().settings().siteBoundary->ground->outline;
+         if (!of.empty()) out["building"] = of;
          if (dropped) out["zones_dropped"] = true;
          return out;
        }},
@@ -11811,7 +11852,7 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
        nullptr, Effect::ViewWrite},
       {"ui_trigger",
        "docs/242: choose a menu item ('action': object name, its text, or its menus' path "
-       "such as ファイル/図面一式を書き出す; ui_list with menus: true lists them). It runs just after the answer; "
+       "such as ファイル/図面一式...; ui_list with menus: true lists them). It runs just after the answer; "
        "a window it opens is then 'top' for the ui_* commands.",
        R"({"type": "object", "properties": {"action": {"type": "string"}}, "required": ["action"]})",
        nullptr, Effect::ViewWrite},

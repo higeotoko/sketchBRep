@@ -34,7 +34,7 @@ QWidget* find(QWidget* window, const std::string& ref);
 void set(QWidget* widget, const nlohmann::json& value, int row, int column);
 
 // The menu item named by object name or by its text (with or without "&" and "..."), or by its
-// menus' path "ファイル/図面一式を書き出す...". Null when none.
+// menus' path "ファイル/図面一式...". Null when none.
 QAction* action(QMainWindow* main, const std::string& name);
 
 }  // namespace sbr::app::ui

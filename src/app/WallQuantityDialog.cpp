@@ -844,6 +844,7 @@ void WallQuantityDialog::reload() {
   // floor areas, the plan's extent and the wind's 見付面積 as structure_assist's suggested_wall_floors reads them), not
   // empty: the person checks and overwrites them, and nothing is saved until 「入力をモデルに保存」.
   bool fromModel = false;
+  QStringList read, missing;  // lane guidefix1 (不具合 6): what was filled and what stayed empty, each said
   if (in.at("floors").empty()) {
     try {
       const auto assist = construction::structureAssist(*snapshot_);
@@ -855,6 +856,9 @@ void WallQuantityDialog::reload() {
         if (!f.contains("name")) f["name"] = std::to_string(n) + "階";
         addFloor(f.dump());
         fromModel = true;
+        for (const auto& [key, word] : {std::pair{"area_m2", tr("床面積")}, std::pair{"plan", tr("平面の範囲")},
+                                        std::pair{"wind_x_m2", tr("見付面積")}})  // lane guidefix1 (不具合 6)
+          (f.contains(key) ? read : missing) << (f.contains(key) ? word : tr("%1の%2").arg(QString::fromStdString(f.value("name", std::string())), word));
       }
     } catch (const std::exception&) {
     }
@@ -898,10 +902,12 @@ void WallQuantityDialog::reload() {
   filling_ = false;
   refreshNow();
   savedInputs_ = inputs();
+  read.removeDuplicates();
   if (fromModel)
-    status_->setText(tr("階の行は、モデルから読んだ床面積・平面の範囲・見付面積で埋めました（まだ保存していません）。"
-                        "確かめて、荷重・下屋などを足し、「保存」を押します。") +
-                     QStringLiteral("\n") + status_->text());
+    status_->setText((read.isEmpty() ? tr("階の行を作りました（まだ保存していません）。")
+                                     : tr("階の行は、モデルから読んだ%1で埋めました（まだ保存していません）。").arg(read.join(QStringLiteral("・")))) +
+                     (missing.isEmpty() ? QString() : tr("モデルから読めず空のままの欄：%1。").arg(missing.join(QStringLiteral("、")))) +
+                     tr("確かめて、荷重・下屋などを足し、「保存」を押します。") + QStringLiteral("\n") + status_->text());
 }
 std::string WallQuantityDialog::inputs() const {
   json in = {{"height_m", numeric(height_->text(), tr("建物の高さ m"), "m")},

@@ -108,6 +108,7 @@ add_executable(sbr_core_tests
   test_frame_roof_fit.cpp
   test_supports2.cpp
   test_loads.cpp
+  test_guidefix1.cpp  # docs/lanes/guidefix1.md (手引きの家で見つけた不具合)
   test_sillwall.cpp
   test_earth_floor.cpp  # docs/lanes/doma.md
   test_foundation_piles.cpp  # docs/lanes/pile1.md
@@ -879,6 +880,11 @@ if(SBR_BUILD_APP)
   target_compile_definitions(sbr_uxreview1_gui_tests PRIVATE SBR_EXAMPLE_E="${PROJECT_SOURCE_DIR}/examples/example_e.sbr")
   add_test(NAME gui_uxreview1 COMMAND sbr_uxreview1_gui_tests)
   set_tests_properties(gui_uxreview1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_guidefix1_gui_tests test_guidefix1_gui.cpp)  # docs/lanes/guidefix1.md
+  set_target_properties(sbr_guidefix1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_guidefix1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_guidefix1 COMMAND sbr_guidefix1_gui_tests)
+  set_tests_properties(gui_guidefix1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_ux4_gui_tests test_ux4_gui.cpp)  # C9-1 (docs/lanes/ux4.md)
   set_target_properties(sbr_ux4_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_ux4_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

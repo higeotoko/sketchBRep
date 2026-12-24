@@ -225,7 +225,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   QListWidget* tagList() const { return tagList_; }
   // Structural grid from typed spacings ("3600*3, 2700"); false + error
   // message when the text cannot be read or the grid fails.
-  bool createGrid(const QString& xSpacings, const QString& ySpacings);
+  bool createGrid(const QString& xSpacings, const QString& ySpacings, const gp_Pnt& origin = gp_Pnt(0, 0, 0));
   // docs/lanes/smallfix4.md: `foundations` the foundation plans to make again with their same inputs in the same
   // proposal (one 適用, one undo), as the person chose in the frame dialog.
   // roofChanges (lane nobori1): change_roof args (a JSON array) put before the frame in the same proposal.
@@ -356,6 +356,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   // docs/171: an opening's fitting registered as the fitting type `name` (and the opening given it).
   bool registerFittingType(const doc::ObjectId& host, int index, const QString& fitting, const QString& name);
   // A build-up for the selected walls (or `id` alone when it is not selected); one undo step.
+  void tellLoads(const QString& note);  // lane guidefix1: what became of the loads entered when the build-up changed
   bool setWallTypeOfWalls(const doc::ObjectId& id, const std::string& type);
 
   // Imports a .3dm file; when it does not come through whole, asks before
@@ -402,6 +403,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   // Lane bearingwall (M-5): add_bearing_wall from the screen (BearingWallUi.cpp): previewed, then applied; a refusal is
   // told with its reasons and fixes. The dialog takes the selected wall or two columns.
   bool putBearingWall(const std::string& argsJson);
+  bool putBearingWalls(const std::string& listJson);  // lane guidefix1: several places, one undo step
   // Lane gui2 (docs/453 §2.3): remove_bearing_wall through the AI bridge (previewed, then one undo step).
   bool removeBearingWall(const std::string& id);
   void showBearingWallDialog();
@@ -661,6 +663,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   QWidget* proposalBar_ = nullptr;
   Handle(geom::CancellableProgress) progress_;
   QLabel* proposalLabel_ = nullptr;
+  QString transient_, beforeTransient_;  // lane guidefix1: a passing word, and what it stands in front of
   bool personAsks_ = false;  // docs/lanes/uxreview1.md: a window of the program proposes (not the AI): the words say so
   QListWidget* tagList_ = nullptr;
   QAction* sectionVisibleAction_ = nullptr;

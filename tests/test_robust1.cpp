@@ -170,8 +170,7 @@ TEST(Robust1, WholeNumbersOutOfRangeAreNotCutToOthers) {
 }
 
 TEST(Robust1, DeepNestingIsRefusedBeforeItIsRead) {
-  const std::string quoted = R"({"a": "[[[[", "b": "\"[[["})";  // outside the macro: MSVC misreads it there
-  EXPECT_TRUE(jsonNestingWithin(quoted, 1));
+  EXPECT_TRUE(jsonNestingWithin(R"({"a": "[[[[", "b": "\"[[["})", 1));
   EXPECT_FALSE(jsonNestingWithin("[[1]]", 1));
   Document d;
   EXPECT_FALSE(deserializeDocument(std::string(3000000, '['), d).ok());
@@ -323,8 +322,8 @@ TEST(Robust1, AProgramKilledWhileSavingLeavesAWholeFile) {
   ASSERT_TRUE(large.save(path).ok());
   const std::string b = readAll(path);
   int cut = 0;
-  // 25 times, and on until a save was met in the middle: on a busy machine (CI, 2026-12-24) none of 25 was.
-  for (int n = 0; n < 25 || (cut == 0 && n < 300); ++n) {
+  for (int n = 0; n < 25; ++n) {
+    fs::remove(path + ".tmp");
     const pid_t child = fork();
     ASSERT_GE(child, 0);
     if (child == 0) {
@@ -333,7 +332,10 @@ TEST(Robust1, AProgramKilledWhileSavingLeavesAWholeFile) {
         (void)large.save(path);
       }
     }
-    usleep(static_cast<useconds_t>(500 + (n * 2190 + n / 25 * 311) % 54750));
+    // Stopped once a save is seen under way, a little later each time (a time alone, on a busy machine, may fall before
+    // the first save writes anything).
+    for (int w = 0; w < 200000 && !fs::exists(path + ".tmp"); ++w) usleep(100);
+    usleep(static_cast<useconds_t>(n * 300));
     kill(child, SIGKILL);
     int status = 0;
     waitpid(child, &status, 0);
