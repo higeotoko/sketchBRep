@@ -59,6 +59,7 @@ jobs:
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_C_COMPILER_LAUNCHER=ccache -DSBR_GUI_SLOTS=8
 
       - name: Build
+        id: build
         run: |
           ccache --max-size=500M
           cmake --build build
@@ -91,6 +92,13 @@ jobs:
           PY_DIAGNOSTICS
           fi
           exit "$test_status"
+
+      # The eight example houses opened, checked, saved and made again from their scripts (docs/lanes/excheck1.md).
+      # Also when a test above failed: the two tell different things.
+      - name: Check the examples
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 10
+        run: python3 tools/examples/check_examples.py build/tools/cli/sbr_cli
 
   # Windows build + portable zip (exe and all runtime DLLs) for trying the app.
   windows:
