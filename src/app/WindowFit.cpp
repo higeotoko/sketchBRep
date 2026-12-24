@@ -2,7 +2,10 @@
 
 #include <algorithm>
 
+#include <QApplication>
+#include <QDialog>
 #include <QDockWidget>
+#include <QEvent>
 #include <QGuiApplication>
 #include <QMainWindow>
 #include <QPointer>
@@ -29,6 +32,28 @@ void fitWindowToScreen(QWidget* window) {
   at.setX(std::max(at.x(), area.left()));
   at.setY(std::max(at.y(), area.top()));
   if (at != now.topLeft()) window->move(at);
+}
+
+namespace {
+class DialogFitter : public QObject {
+ public:
+  using QObject::QObject;
+
+ protected:
+  bool eventFilter(QObject* watched, QEvent* event) override {
+    if (event->type() == QEvent::Show)
+      if (auto* dialog = qobject_cast<QDialog*>(watched); dialog && dialog->isWindow())
+        QTimer::singleShot(0, dialog, [dialog] { fitWindowToScreen(dialog); });  // once its size and frame are given
+    return QObject::eventFilter(watched, event);
+  }
+};
+}  // namespace
+
+void keepDialogsOnScreen() {
+  if (!qApp || qApp->findChild<QObject*>(QStringLiteral("dialogFitter"), Qt::FindDirectChildrenOnly)) return;
+  auto* fitter = new DialogFitter(qApp);
+  fitter->setObjectName(QStringLiteral("dialogFitter"));
+  qApp->installEventFilter(fitter);
 }
 
 void placeReviewDock(QMainWindow* window, QDockWidget* dock, QDockWidget* properties, int width) {

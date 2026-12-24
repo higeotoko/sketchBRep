@@ -19,6 +19,16 @@
 namespace sbr::app {
 namespace {
 QString q(const std::string& s) { return QString::fromStdString(s); }
+// The item of 計画概要の項目 a row of the sheet comes from ("" when it is not one item).
+QString outlineKeyOf(const QString& row) {
+  static const std::vector<std::pair<const char*, const char*>> keys = {
+      {"工事の種別・構造", "work_kind"}, {"工期（予定）", "start_date"}, {"軒天", "ext_soffit"}, {"破風・鼻隠し", "ext_fascia"}, {"雨樋", "ext_gutter"},
+      {"基礎の仕上げ", "ext_foundation"}, {"雨戸・シャッター", "ext_shutter"}, {"ポーチ", "ext_porch"}, {"ベランダ・バルコニー", "ext_balcony"},
+      {"給水の方法", "supply_water"}, {"給湯の方法", "supply_hot_water"}, {"排水の方法", "supply_drainage"}, {"ガス", "supply_gas"}};
+  for (const auto& [words, key] : keys)
+    if (row == QString::fromUtf8(words)) return QString::fromLatin1(key);
+  return {};
+}
 QTableWidget* tableOf(const QStringList& headers, const QString& name) {
   auto* t = new QTableWidget(0, static_cast<int>(headers.size()));
   t->setObjectName(name);
@@ -140,12 +150,22 @@ void MainWindow::showSpecInputsDialog() {
     tabs->setTabText(2, tr("未入力の行（%1）").arg(open->rowCount()));
   };
   refill();
-  const auto goTo = [this, open, tabs, refill] {
+  const auto goTo = [this, open, tabs, refill, items, editors] {
     const int row = open->currentRow();
     if (row < 0) return;
     const QString screen = open->item(row, 0)->data(Qt::UserRole).toString();
-    if (screen == QStringLiteral("spec_inputs")) return tabs->setCurrentIndex(0);
-    if (screen == QStringLiteral("outline")) showProjectOutlineDialog();
+    const QString work = open->item(row, 0)->text(), name = open->item(row, 1)->text();
+    if (screen == QStringLiteral("spec_inputs")) {  // lane uxreview2: to the item itself, not only its tab
+      tabs->setCurrentIndex(0);
+      for (int i = 0; i < items->rowCount(); ++i)
+        if (items->item(i, 0)->text() == work && items->item(i, 1)->text() == name) {
+          items->setCurrentCell(i, 2);
+          items->scrollToItem(items->item(i, 0));
+          editors[static_cast<std::size_t>(i)]->setFocus(Qt::OtherFocusReason);
+        }
+      return;
+    }
+    if (screen == QStringLiteral("outline")) showProjectOutlineDialog(outlineKeyOf(name));
     else if (screen.startsWith(QStringLiteral("structure:"))) showStructureInputsDialog(screen.mid(10).toInt());
     else if (screen == QStringLiteral("equipment")) showEquipmentDialog();
     else if (screen == QStringLiteral("plumbing")) showPlumbingDialog();

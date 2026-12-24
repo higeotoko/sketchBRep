@@ -885,6 +885,12 @@ if(SBR_BUILD_APP)
   target_compile_definitions(sbr_uxreview1_gui_tests PRIVATE SBR_EXAMPLE_E="${PROJECT_SOURCE_DIR}/examples/example_e.sbr")
   add_test(NAME gui_uxreview1 COMMAND sbr_uxreview1_gui_tests)
   set_tests_properties(gui_uxreview1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_uxreview2_gui_tests test_uxreview2_gui.cpp)  # docs/lanes/uxreview2.md
+  set_target_properties(sbr_uxreview2_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_uxreview2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  target_compile_definitions(sbr_uxreview2_gui_tests PRIVATE SBR_EXAMPLE_E="${PROJECT_SOURCE_DIR}/examples/example_e.sbr")
+  add_test(NAME gui_uxreview2 COMMAND sbr_uxreview2_gui_tests)
+  set_tests_properties(gui_uxreview2 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_guidefix1_gui_tests test_guidefix1_gui.cpp)  # docs/lanes/guidefix1.md
   set_target_properties(sbr_guidefix1_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_guidefix1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
