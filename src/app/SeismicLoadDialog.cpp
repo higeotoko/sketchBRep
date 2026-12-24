@@ -91,7 +91,7 @@ SeismicLoadDialog::SeismicLoadDialog(MainWindow* window) : InputDialog(window), 
   auto* scroll = new QScrollArea(this);  // the list of what is missing can be long: never pushes the tables out
   scroll->setWidget(status_);
   scroll->setWidgetResizable(true);
-  scroll->setFixedHeight(130);
+  scroll->setFixedHeight(150);
   layout->addWidget(scroll);
 
   factors_ = new QLabel(this);
@@ -291,7 +291,7 @@ void SeismicLoadDialog::reload() {
   for (QTableWidget* t : {result_, parts_, others_, storeys_}) fitColumnsToContents(t);
   storeys_->setColumnWidth(2, std::max(storeys_->columnWidth(2), 300));
   parts_->setColumnWidth(1, std::min(parts_->columnWidth(1), 300));  // the weights stay in sight; the whole text is in the tooltip
-  result_->setMinimumHeight(std::min(170, result_->horizontalHeader()->sizeHint().height() + 4 + result_->rowCount() * result_->verticalHeader()->defaultSectionSize()));
+  result_->setFixedHeight(std::min(170, result_->horizontalHeader()->sizeHint().height() + 4 + result_->rowCount() * result_->verticalHeader()->defaultSectionSize()));
 
   QStringList missing, after;
   for (const json& m : r.at("missing")) missing << q(m.get<std::string>());

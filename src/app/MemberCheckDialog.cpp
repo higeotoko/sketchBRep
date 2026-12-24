@@ -252,10 +252,13 @@ void MainWindow::showMemberCheckDialog() {
       return tr("参考値内 %1・外れる %2・未評価 %3").arg(c.at("within").get<int>()).arg(c.at("over").get<int>()).arg(c.at("not_evaluated").get<int>());
     };
     const bool none = result.at("members").empty();
-    summary->setText(none ? tr("検定する柱・梁がモデルにありません。ツール › 木造 › 木造架構を作成 で架構を作るか、柱と梁を置いてから開きます。")
-                          : wordsForPerson(tr("柱：%1　梁：%2\n積雪：%3\n柱の材：%4\n%5")
-                                               .arg(told("column"), told("beam"), q(result.at("snow").value("text", std::string())),
-                                                    q(result.at("column_timber").value("text", std::string())), q(result.value("notice", std::string())))));
+    QStringList lines{tr("柱：%1　梁：%2").arg(told("column"), told("beam"))};
+    for (const auto& [name, part] : {std::pair(tr("積雪："), "snow"), std::pair(tr("柱の材："), "column_timber")})  // what is missing is below, once
+      if (const QString words = q(result.at(part).value("text", std::string())); !words.contains(QStringLiteral("未入力")) && !words.contains(QStringLiteral("入っていません")))
+        lines << name + words;
+    lines << q(result.value("notice", std::string()));
+    summary->setText(none ? tr("検定する柱・梁がモデルにありません。ツール › 木造 › 木造架構を作成・作り直し で架構を作るか、柱と梁を置いてから開きます。")
+                          : wordsForPerson(lines.join(QLatin1Char('\n'))));
     std::vector<std::pair<QString, int>> lacks;  // the words, and how many members they hold back
     int over = 0, open = 0;
     for (const auto& m : result.at("members")) {

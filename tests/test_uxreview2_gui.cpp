@@ -355,6 +355,12 @@ class GuiUxReview2 : public QObject {
           QTest::qWait(60);
           d->grab().save(folder + QStringLiteral("/") + QLatin1String(action) + QStringLiteral("_%1.png").arg(t));
         }
+        if (auto* show = d->findChild<QComboBox*>(QStringLiteral("memberCheckShow"))) {
+          tabs->setCurrentIndex(0);
+          show->setCurrentIndex(1);
+          QTest::qWait(60);
+          d->grab().save(folder + QStringLiteral("/memberCheckAction_over.png"));
+        }
       });
       if (!opened) qWarning("%s: no window; the bar says: %s", action, qPrintable(window.statusBar()->currentMessage()));
     }
