@@ -23,3 +23,7 @@ uxwalk1 の CI のほかの赤（CodeReview3 など 21 件）は base480 から�
 ## 耐力壁の「2 回開く」
 
 trialguide1 で直した物をそのまま入れた。中身は [trialguide1 の記録](trialguide1.md)。
+
+## 道具の指摘
+
+`src/app/FoundationDialog.cpp`（uxwalk1）に `#include <algorithm>` が無く、Windows で止まる恐れがあった。足した。
