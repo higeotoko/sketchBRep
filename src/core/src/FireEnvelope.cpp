@@ -463,13 +463,16 @@ PermitCheck interiorFireCheck(const Document& document) {
     raise(state);
   }
   const std::string electric = electricKitchensNote(document);
-  if (ids.empty())
-    return {item, "対象外", "最上階以外の階に、こんろ等（火を使用する設備器具）を置いた室がありません（令第128条の4第4項）。" +
+  if (ids.empty())  // lane housemerge1: with electric ones only, whether it is under the clause is the authority's to say: not 対象外
+    return {item, electric.empty() ? "対象外" : "要確認",
+            "最上階以外の階に、こんろ等（火を使用する設備器具）を置いた室がありません（令第128条の4第4項）。" +
                 (electric.empty() ? std::string() : "\n" + electric),
-            {}};
+            {}, !electric.empty()};
+  if (!electric.empty()) raise("要確認");
   std::string details = "階数が2以上の住宅の最上階以外の階にある、火を使用する室：" + list +
                         "\n壁・天井の室内に面する部分を準不燃材料（不燃材料を含む）でします（令第128条の5第6項・第1項第2号イ）。"
                         "材料の防火の性能は「内装材」の表に入れた物で照らしています（認定番号・告示の区分は製品の資料で確かめる）。";
+  if (!electric.empty()) details += "\n" + electric;
   if (used225)
     details += "\n告示225号（平成21年国交省告示第225号、令和2年告示第1593号・令和4年告示第599号の改正後）：内装の制限を受ける調理室等"
                "（令第128条の5第1〜5項で準不燃が要る室と、ホテル・旅館・飲食店等の厨房を除く。用途は一戸建ての住宅に限らない）で、"

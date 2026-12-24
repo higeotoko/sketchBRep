@@ -5,6 +5,7 @@
 // read 2026-12-22): lights on a ceiling and a wall, switches, wall outlets with 傍記, data and TV outlets. The CL and DL in
 // the rings and the air conditioners' boxes are this application's own. JIS C 0303 itself is not free and was not read, so
 // none is called JIS's.
+#include <iterator>
 #include <algorithm>
 #include <cmath>
 #include <limits>

@@ -64,6 +64,7 @@
 #include "StretchTools.h"     // lane stretch
 #include <QTemporaryDir>
 
+#include <filesystem>
 #include <algorithm>
 #include <unordered_set>
 #include <cstdint>

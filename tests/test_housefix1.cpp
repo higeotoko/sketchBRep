@@ -394,6 +394,36 @@ TEST_F(Housefix1, TheCeilingStaysAtTheCornerAStairDoesNotGoThrough) {
   EXPECT_EQ(doc::holeWithoutCeiling(m.document(), given, 2400), (std::vector<std::array<double, 4>>{given.at}));
 }
 
+// Lane housemerge1: the ceiling being made is not the floor over the hole: its board, a slab until it is named a ceiling, came
+// within 400 mm of where the stair arrives (2,900 from floor to floor, a ceiling at 2,500) and closed the free corner. The hole
+// is away from the walls: at a wall the board stops short of the hole's edge, and the strip left open there hid it.
+TEST_F(Housefix1, ACeilingBeingMadeIsNotTheFloorOverTheHole) {
+  applied("generate_frame", {{"inputs", {{"x_bays", 8}, {"y_bays", 6}, {"storeys", 2}, {"storey_height", 2900},
+                                         {"floor_openings", json::array({json{{"storey", 2}, {"x", {2, 5}}, {"y", {1, 4}}}})}}}});
+  double floor1 = -1;
+  for (const auto& l : m.document().settings().levels)
+    if (doc::floorLevelStorey(l.name) == 1) floor1 = l.elevation;
+  ASSERT_GE(floor1, 0);
+  ok("create_stair", {{"path", {{2 * M + 455, M}, {2 * M + 455, M + 2275}, {5 * M, M + 2275}}}, {"base", floor1}, {"rise", 2900}, {"width", 800}});
+  const json room{{"name", "LDK"}, {"points", {{0, 0}, {8 * M, 0}, {8 * M, 6 * M}, {0, 6 * M}}}, {"finish", {{"ceiling_height", 2500}}}};
+  ok("layout_storey", {{"base", floor1}, {"height", 2700}, {"rooms", json::array({room})}});
+  const json made = ok("make_ceilings");
+  ASSERT_EQ(made.at("ids").size(), 1u) << made.dump();
+  const auto boarded = [&](double x, double y) {
+    for (const auto* o : ofKind("ceiling"))
+      if (BRepClass3d_SolidClassifier(m.document().worldShape(*o), gp_Pnt(x, y, floor1 + 2505), 1e-3).State() == TopAbs_IN) return true;
+    return false;
+  };
+  EXPECT_TRUE(boarded(6 * M, 2 * M));
+  EXPECT_FALSE(boarded(2 * M + 2000, M + 2275));  // the upper flight
+  EXPECT_FALSE(boarded(2 * M + 2000, M + 700));   // the free corner: the frame has no floor over it
+  // and it is as it would be made again: a wall elsewhere changed makes no new ceiling
+  const std::string before = ofKind("ceiling").at(0)->id;
+  ok("create_wall", {{"points", {{20000, 0}, {23000, 0}}}, {"thickness", 120}, {"base", floor1}, {"height", 2700}});
+  ASSERT_EQ(ofKind("ceiling").size(), 1u);
+  EXPECT_EQ(ofKind("ceiling").at(0)->id, before);
+}
+
 // §6 12: the joints leave no short piece where the length lets them, and none longer than the stock.
 TEST_F(Housefix1, JoinedMembersHaveNoShortPieces) {
   for (const auto& [x, y] : {std::make_pair(5, 4), std::make_pair(9, 5), std::make_pair(10, 9), std::make_pair(13, 7)}) {

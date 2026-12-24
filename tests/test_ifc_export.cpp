@@ -2,6 +2,7 @@
 // own: every reference must lead somewhere, the attribute counts of each entity must be those
 // of the IFC4 schema, ids must be valid and stay the same, and the solids written must have
 // the volume of the model's solids (which also proves the faces look outwards and close).
+#include <iterator>
 #include <algorithm>
 #include <cmath>
 #include <filesystem>

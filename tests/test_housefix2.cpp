@@ -277,7 +277,9 @@ TEST_F(Housefix2, TheSmallWordsAgree) {
   EXPECT_EQ(stripSideWord(bare.document(), "Y", "high"), "図の右側");
   open("k");
   const PermitCheck fire = interiorFireCheck(m.document());
-  EXPECT_EQ(fire.state, "対象外") << fire.details;
+  EXPECT_EQ(fire.state, "要確認") << fire.details;  // lane housemerge1: the authorities differ on an IH alone
+  EXPECT_TRUE(fire.attention);
+  EXPECT_TRUE(fire.targets.empty());  // (no 準不燃 asked of its finishes)
   EXPECT_TRUE(has(fire.details, "申請先に確かめる"));
 }
 

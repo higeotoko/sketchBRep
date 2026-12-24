@@ -2,6 +2,7 @@
 #include "WorkMarks.h"
 #include "sbr/doc/CeilingPlan.h"
 
+#include <iterator>
 #include <algorithm>
 #include <array>
 #include <cmath>

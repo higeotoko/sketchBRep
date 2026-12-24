@@ -14396,13 +14396,14 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
     const double underside = r.at.Z() + finish.ceilingHeight;
     std::vector<gp_Pnt> outline;
     for (const gp_Pnt& p : r.inner) outline.emplace_back(p.X(), p.Y(), 0.0);
+    // Lane housemerge1: looked at before the board is made: it is a slab until it is named a ceiling, and was read as the floor above.
+    const auto holes = ceilingHoles(document_, r, floorOpen, underside);
     const auto made = createSlab(outline, underside + kBoard, kBoard);
     if (!made) {
       history_.abortGroup();
       return R::failure("The ceiling of '" + r.name + "' could not be made: " + made.error());
     }
     ObjectId madeId = *made;
-    const auto holes = ceilingHoles(document_, r, floorOpen, underside);
     double openVolume = 0.0;
     if (!holes.empty()) {
       const TopoDS_Shape whole = document_.worldShape(*document_.find(madeId));
