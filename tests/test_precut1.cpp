@@ -16,6 +16,7 @@
 #include <gp_Trsf.hxx>
 
 #include "../src/core/src/PrecutTables.h"
+#include "ExampleHouse.h"
 #include "sbr/ConstructionQuantity.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/ConstructionSet.h"
@@ -381,4 +382,77 @@ TEST(Precut1LooseEnds, EndsMeetingOverNothingAreSaid) {
   EXPECT_TRUE(has(n, "胴差の端どうしが、下に柱も受ける梁も無い所で突き付けになっている（Y1 通りの X3・Y1 通りの X4）")) << n;
   EXPECT_FALSE(has(n, "床梁の端どうしが")) << n;
   EXPECT_FALSE(has(view(false), "端どうしが"));
+}
+
+// A column with nothing on its head, and a window sill in the place of the 土台, are said on their line's 軸組図.
+TEST(Precut1Clashes, BareColumnHeadAndSillInTheFoundationSillAreSaid) {
+  doc::Modeler m;
+  api::CommandApi api{m};
+  const auto ok = [&](const std::string& command, const json& args) {
+    const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+    EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump().substr(0, 800);
+  };
+  ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", FL1}}}}});
+  ok("create_grid", {{"origin", {0, 0, 0}}, {"x_spacings", {M, M, M, M}}, {"y_spacings", {M, M}}});
+  const auto beam = [&](const char* role, double x0, double x1, double top, double depth) {
+    ok("create_member", {{"section", {{"kind", "rectangle"}, {"width", 105}, {"depth", depth}}}, {"role", role}, {"material_class", "timber"},
+                         {"start", {x0, 0, top}}, {"end", {x1, 0, top}}, {"anchor", {{"across", "center"}, {"up", "top"}}}});
+  };
+  const auto column = [&](double x) {
+    ok("create_member", {{"section", {{"kind", "rectangle"}, {"width", 105}, {"depth", 105}}}, {"role", "column"}, {"material_class", "timber"},
+                         {"start", {x, 0, FL1}}, {"end", {x, 0, 3200}}});
+  };
+  beam("sill", 0, 4 * M, FL1 - 35, 105);
+  beam("eave_beam", 0, 3 * M, 3440, 240);
+  for (int k = 0; k <= 4; ++k) column(k * M);          // X5: past the 桁's end
+  beam("window_sill", M + 60, 2 * M - 60, FL1, 105);        // of an opening down to the floor
+  beam("window_sill", 2 * M + 60, 3 * M - 60, FL1 + 900, 105);
+  const auto view = [&](bool inFull) {
+    auto spec = draw::sectionView(gp_Pnt(0, -150, 0), gp_Dir(0, -1, 0));
+    spec.sectionDepth = 300;
+    spec.memberLabels = true;
+    spec.paperScale = 50;
+    spec.workInFull = inFull;
+    const auto v = draw::makeView(m.document(), spec);
+    EXPECT_TRUE(v) << v.error();
+    std::string out;
+    if (v) for (const std::string& n : v->calculationNotes) out += n + "\n";
+    return out;
+  };
+  const std::string n = view(true);
+  EXPECT_TRUE(has(n, "柱の頭に載る梁・桁がモデルに無い：X5・Y1。")) << n;
+  EXPECT_TRUE(has(n, "窓台が土台と同じ所にある（床までの開口。まん中の位置：X3−455・Y1）") || has(n, "窓台が土台と同じ所にある（床までの開口。まん中の位置：X2+455・Y1）")) << n;
+  EXPECT_FALSE(has(view(false), "要確認"));
+}
+
+// Example F has a 玄関, hold-downs and a beam under the others: the lowered stem, the columns with an M16 and their metal (the
+// same number in the hardware list), and whose top the height written apart is.
+TEST(Precut1ExampleF, TheStemTheHoldDownsAndTheLowBeamAreTold) {
+  doc::Modeler m;
+  sbr::test::exampleHouse(m, "f");
+  const auto view = [&](const char* preset, bool inFull) {
+    auto spec = *draw::framingView(m.document(), preset, "", false, {});
+    spec.paperScale = 50;
+    spec.workInFull = inFull;
+    const auto v = draw::makeView(m.document(), spec);
+    EXPECT_TRUE(v) << v.error();
+    std::string out;
+    if (v) {
+      for (const std::string& n : v->calculationNotes) out += n + "\n";
+      for (const Item& i : v->items) out += i.text + "\n";
+    }
+    return out;
+  };
+  const std::string base = view("foundation", true), usual = view("foundation", false);
+  EXPECT_TRUE(has(base, "玄関：土台なし・立上りを下げる：X13 通りの ")) << base;
+  EXPECT_TRUE(has(base, "（基礎天端より ")) << base;
+  EXPECT_TRUE(has(base, "△（M16）の柱と柱脚の金物：")) << base;
+  EXPECT_FALSE(has(usual, "△（M16）の柱と柱脚の金物：") || has(usual, "基礎天端より "));
+  draw::Table t = doc::jointHardwareTable(m.document());
+  doc::hardwareForWork(m.document(), t);
+  const auto row = std::find_if(t.rows.begin(), t.rows.end(), [](const auto& r) { return has(r[1], "アンカーボルト M16"); });
+  ASSERT_NE(row, t.rows.end());
+  EXPECT_GT(std::stoi((*row)[2]), 0);
+  const std::string floor = view("second_floor", true);
+  EXPECT_TRUE(has(floor, "Y5 通りの床梁 天端 2FL−280")) << floor.substr(0, 3000);
 }

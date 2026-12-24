@@ -964,6 +964,53 @@ void addFloorFramingWork(const Document& document, const ViewSpec& spec, View& v
   addCornerBraces(document, spec, view, s);
 }
 
+// Lane precut1: what cannot be made as this line's members stand: a column with nothing level on its head, and a 窓台 of an opening
+// down to the floor that is in the same place as the 土台 or 大引 under it. The 要確認 of the 軸組図.
+void addFrameClashes(const Document& document, const ViewSpec& spec, View& view) {
+  gp_Trsf toLocal;
+  toLocal.SetTransformation(spec.frame);
+  static const std::map<std::string, std::string> kOnHead = {{"rim_beam", ""}, {"floor_beam", ""}, {"eave_beam", ""}, {"roof_beam", ""}, {"ridge", ""}, {"purlin", ""}, {"sloped_beam", ""}, {"hip_rafter", ""}};
+  static const std::map<std::string, std::string> kUnder = {{"sill", "土台"}, {"floor_girder", "大引"}};
+  std::vector<Box3> over;
+  std::vector<std::pair<Box3, std::string>> under;
+  for (const Object& o : document.objects()) {
+    const std::string kind = attr(o, "kind");
+    const auto low = kUnder.find(kind);
+    if ((low == kUnder.end() && !kOnHead.count(kind)) || attr(o, "display_only") == "true") continue;
+    if (const auto b = boxOfObject(document, o)) low == kUnder.end() ? over.push_back(*b) : under.push_back({*b, low->second});
+  }
+  if (over.empty()) return;  // columns alone: a frame not made yet
+  std::vector<std::string> bare, buried;
+  std::set<std::string> what;
+  for (const Object& o : document.objects()) {
+    const std::string kind = attr(o, "kind");
+    const bool column = kind == "column" || kind == "through_column";
+    if ((!column && kind != "window_sill") || attr(o, "display_only") == "true" || !inScope(document, spec, o)) continue;
+    const auto b = boxOfObject(document, o);
+    if (!b) continue;
+    const double x = (b->x0 + b->x1) / 2, y = (b->y0 + b->y1) / 2;
+    const gp_Pnt c = gp_Pnt(x, y, (b->z0 + b->z1) / 2).Transformed(toLocal);
+    if (c.Z() > 1.0 || (spec.sectionDepth > 0 && c.Z() < -spec.sectionDepth - 1.0)) continue;  // of another line
+    if (column) {
+      if (std::none_of(over.begin(), over.end(), [&](const Box3& m) {
+            return m.x0 < b->x1 - 1 && m.x1 > b->x0 + 1 && m.y0 < b->y1 - 1 && m.y1 > b->y0 + 1 && m.z0 < b->z1 + 30 && m.z1 > b->z1 - 30;
+          }))
+        bare.push_back(gridPlace(document, x, y));
+      continue;
+    }
+    if (std::abs(gp_Pnt(b->x1, b->y1, 0).Transformed(toLocal).X() - gp_Pnt(b->x0, b->y0, 0).Transformed(toLocal).X()) < 200.0) continue;  // on its end: another line's
+    bool in = false;
+    for (const auto& [m, name] : under)
+      if (std::min(m.x1, b->x1) - std::max(m.x0, b->x0) > 20 && std::min(m.y1, b->y1) - std::max(m.y0, b->y0) > 20 && std::min(m.z1, b->z1) - std::max(m.z0, b->z0) > 5)
+        in = true, what.insert(name);
+    if (in) buried.push_back(gridPlace(document, x, y));
+  }
+  if (!bare.empty()) view.calculationNotes.push_back("要確認（このままでは納まりません）：柱の頭に載る梁・桁がモデルに無い：" + joinedWords(bare, 12, "、") + "。");
+  if (!buried.empty())
+    view.calculationNotes.push_back("要確認（このままでは納まりません）：窓台が" + joinedWords({what.begin(), what.end()}) + "と同じ所にある（床までの開口。まん中の位置：" + joinedWords(buried, 12, "、") +
+                                    "）。窓台を入れるかどうか、決めてください（部材符号表の窓台の本数に入っている）。");
+}
+
 void addFrameElevationWork(const Document& document, const ViewSpec& spec, View& view) {
   Sheet s(document, spec, view);
   gp_Trsf toLocal;
@@ -1052,6 +1099,7 @@ void addFrameElevationWork(const Document& document, const ViewSpec& spec, View&
     if (wordWidth(what, s.height) < room && wordWidth(height, s.height) < room && s.stacked(places(2), {what, height})) continue;
     noPlace[what + " " + height].push_back(s.nameAt(0, h.u0) + "〜" + s.nameAt(0, h.u1));
   }
+  addFrameClashes(document, spec, view);  // lane precut1
   if (!heads.empty()) view.calculationNotes.push_back("まぐさの下端・窓台の上端は、その階の FL からの高さ（mm）です。");
   for (const auto& [words, where] : noPlace) {
     // the 軸組図's grid lines are of either family: the places are told by the opening's order only when they have no name
