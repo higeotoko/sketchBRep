@@ -20,12 +20,13 @@
 
 #include "MainWindow.h"
 #include "Viewport.h"
+#include "InputLinks.h"
 #include "sbr/ConstructionDiagnostics.h"
 
 namespace sbr::app {
 namespace {
 using json = nlohmann::json;
-QString text(const std::string& s) { return QString::fromStdString(s); }
+QString text(const std::string& s) { return withoutAiWords(QString::fromStdString(s)); }
 QString verdict(const std::string& s) {
   if (s == "pass") return QStringLiteral("足りている（壁量の比較のみ）");
   if (s == "fail") return QStringLiteral("不足");

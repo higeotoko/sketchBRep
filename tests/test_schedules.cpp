@@ -5384,6 +5384,9 @@ TEST(PermitIntake, KindsOfDocumentsAndTheFee) {
 
   // docs/363: the designer (規則1条の3 第1項第1号：設計者の氏名) from the outline, on the list and on every title block.
   EXPECT_EQ(sbr::doc::designerOnDrawings(modeler.document()), "");
+  // Lane uxwalk1: 計画概要の「設計者」 alone stands in the title blocks as on the cover.
+  ok("set_project_outline", {{"items", {{"designer", "見本設計"}}}});
+  EXPECT_EQ(sbr::doc::designerOnDrawings(modeler.document()), "見本設計");
   ok("set_project_outline", {{"items", {{"form_designer_name", "試験 設計子"}, {"form_designer_grade", "first"},
                                         {"form_designer_authority", "国土交通大臣"}, {"form_designer_number", "123456"}}}});
   const std::string designer = "一級建築士（国土交通大臣登録）第123456号　試験 設計子";
@@ -5963,6 +5966,13 @@ TEST_F(Schedules, VentilationPathsFollowTheUndercuts) {
   EXPECT_TRUE(rowOf("居間").path.empty());
   EXPECT_EQ(rowOf("洗面").exhaust, 1);
   EXPECT_EQ(planRow().state, "要確認");
+  // Lane uxwalk1: vents pressed on the outer face of the wall (x = 0 and 8000 are the walls' centres) are the rooms' too.
+  ok("place_device", {{"kind", "supply_vent"}, {"position", {-50, 2000, 2100}}, {"airflow", {1, 0}}});
+  ok("place_device", {{"kind", "exhaust_fan"}, {"position", {8050, 2000, 2100}}, {"airflow", {1, 0}}});
+  EXPECT_EQ(rowOf("居間").supply, 2);
+  EXPECT_EQ(rowOf("洗面").exhaust, 2);
+  ok("undo");
+  ok("undo");
   // An undercut at the partition (x = 4000), the air going east: 居間 → 洗面.
   const std::string cut = ok("place_device", {{"kind", "undercut"}, {"position", {4000, 3000, 300}}, {"airflow", {1, 0}}})["id"];
   auto living = rowOf("居間");

@@ -143,6 +143,15 @@ json describe(QWidget* w, const std::string& kind) {
     json items = json::array();
     for (int i = 0; i < tr->topLevelItemCount() && i < 200; ++i) items.push_back(str(tr->topLevelItem(i)->text(0)));
     d["items"] = items;
+    // Lane uxwalk1: the other columns too (a row's state: 未入力, 要確認...), and which row is chosen.
+    json rows = json::array();
+    for (int i = 0; tr->columnCount() > 1 && i < tr->topLevelItemCount() && i < 200; ++i) {
+      json row = json::array();
+      for (int c = 0; c < tr->columnCount(); ++c) row.push_back(str(tr->topLevelItem(i)->text(c)));
+      rows.push_back(row);
+    }
+    if (!rows.empty()) d["rows"] = rows;
+    if (tr->currentItem()) d["current"] = str(tr->currentItem()->text(0));
     saidCut(d, static_cast<int>(items.size()), tr->topLevelItemCount());
   } else if (auto* tabs = qobject_cast<QTabWidget*>(w)) {
     json names = json::array();
@@ -328,6 +337,10 @@ void setOne(QWidget* w, const json& value) {
     const auto found = l->findItems(text(), Qt::MatchExactly);
     if (found.isEmpty()) throw std::runtime_error("no such item in the list: " + text().toStdString());
     l->setCurrentItem(found.front());
+  } else if (auto* tree = qobject_cast<QTreeWidget*>(w)) {  // lane uxwalk1: the workflow's rows
+    const auto found = tree->findItems(text(), Qt::MatchExactly | Qt::MatchRecursive);
+    if (found.isEmpty()) throw std::runtime_error("no such row in the list: " + text().toStdString());
+    tree->setCurrentItem(found.front());
   } else if (auto* tabs = qobject_cast<QTabWidget*>(w)) {
     for (int i = 0; i < tabs->count(); ++i)
       if (tabs->tabText(i) == text()) return tabs->setCurrentIndex(i);

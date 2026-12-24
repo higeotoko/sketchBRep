@@ -45,6 +45,7 @@ bool MainWindow::previewFoundation(const std::string& inputs,const std::string& 
   if(!response.value("ok",false)) { lastError_=QString::fromStdString(response.value("error",std::string("プレビューできません")));return false; }
   lastError_.clear();
   proposalLabel_->setText(tr("%1 — コンクリート %2 m³（計画形状）。「適用」／「却下」").arg(title).arg(volume,0,'f',3));
+  if (viewport_->planCut()) viewport_->unlockView();  // lane uxwalk1: in a plan it lay under the floor, with nothing to look at
   setStatus(tr("%1をプレビューしています。地盤・構造・配筋等は未照査です。確認して「適用」を押します").arg(title));
   return true;
 }
@@ -88,7 +89,12 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
     if(!pads && group && (!group->constructionFrame.empty() || (selection_.size()==1 && selection_[0]==o.id)))
       frames->addItem(QString::fromStdString(o.name),QString::fromStdString(o.id));
   }
-  if(!pads && frames->count()>1 && selection_.empty()) frames->setCurrentIndex(1);
+  // Lane uxwalk1: with a wall (or anything but a sill) selected, 「現在選択した土台」 had none: refused with an id, the window gone.
+  const auto noSillSelected=[this]{ return std::none_of(selection_.begin(),selection_.end(),[this](const doc::ObjectId& id){
+    const auto* o=modeler_.document().find(id);
+    const auto kindOf=o?o->attributes.find("kind"):std::map<std::string,std::string>::const_iterator();
+    return o && kindOf!=o->attributes.end() && kindOf->second=="sill";}); };
+  if(!pads && frames->count()>1 && noSillSelected()) frames->setCurrentIndex(1);
   for(int i=1;i<frames->count();++i) if(selection_.size()==1 && frames->itemData(i).toString().toStdString()==selection_[0]) frames->setCurrentIndex(i);
   form->addRow(tr("基礎計画"),plans);if(!pads) form->addRow(tr("種別"),kind);form->addRow(pads?tr("対象の床束・柱"):tr("対象の土台"),frames);
   // Lane pile3 (docs/lanes/pile3.md): the plan's piles (基礎ぐい) in one line, and the way to their panel and tool.
@@ -304,7 +310,13 @@ void MainWindow::showFoundationDialogFor(bool pads,bool mat) {
   auto* inspect=buttons->addButton(tr("検査・数量を更新"),QDialogButtonBox::ActionRole);inspect->setObjectName(QStringLiteral("foundationInspect"));
   connect(inspect,&QPushButton::clicked,&dialog,refreshReport);
   connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
-  connect(buttons,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);layout->addWidget(buttons);
+  connect(buttons,&QDialogButtonBox::accepted,&dialog,[&]{
+    if(!pads && plans->currentData().toString().isEmpty() && frames->currentData().toString().isEmpty() && noSillSelected()) {  // lane uxwalk1
+      report->setPlainText(tr("土台が選ばれていません。「対象の土台」で木造架構を選ぶか、キャンセルして土台を選んでから開きます（架構がまだ無い時は、先に壁から架構を作ります）。"));
+      return;
+    }
+    dialog.accept();
+  });layout->addWidget(buttons);
   if(dialog.exec()!=QDialog::Accepted) {
     if(!pilesFor.empty()) { showFoundationPilesPanel(pilesFor);startPilePlacing(pilesFor); }  // lane pile3
     return;

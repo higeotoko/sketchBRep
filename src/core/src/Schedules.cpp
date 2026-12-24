@@ -1408,7 +1408,7 @@ std::vector<PermitCheck> permitGridChecks(const Document& document) {
   std::vector<PermitCheck> out;
   const auto& levels = document.settings().levels;
   if (levels.empty()) {
-    out.push_back({"階（レベル）", "未入力", "階の名前と床の高さ（1FL 0、2FL 2900 など）を設定します。", {}, true});
+    out.push_back({"階（レベル）", "未入力", "階の名前と床の高さ（GL 0、1FL 550、2FL 3450 など）を設定します。", {}, true});
   } else {
     // Lane persona1a (F-25): the levels are not the storeys. A level counts as a storey when its name ends in FL (isFloorLevelName,
     // as the area table and the storeys count them); the others (GL, 基礎天端, 軒高 ...) are heights. Two levels of one storey's
@@ -1597,8 +1597,24 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
     }
     out.push_back({row.level + " の平面", attention ? "要確認" : "入力済み", details, {}, attention});
   }
+  // Lane uxwalk1: the ground floor made, the stage went on to the smoke alarms with no word of the storey above (its level
+  // stands since stage 2): each numbered storey (2FL, 3FL) with nothing closed on it yet is a row of its own.
+  if (!out.empty())
+    for (const FloorLevel& level : document.settings().levels) {
+      if (floorLevelStorey(level.name) == 0) continue;
+      const bool made = std::any_of(areas.rows.begin(), areas.rows.end(), [&](const AreaRow& row) { return row.level == level.name && (row.enclosedKnown || row.rooms > 0); });
+      if (made) continue;
+      out.push_back({level.name + " の平面", "未入力",
+                     level.name + " の壁・室がまだありません。間取りの表で " + level.name +
+                         " を選んで作ります。この階が無い家（平屋など）なら、工程 2 の「階（レベル）」で " + level.name + " の行を削除します。",
+                     {}, true});
+    }
   if (out.empty())
-    out.push_back({"平面", "未入力", "階を設定し、壁で部屋を閉じてから室を置きます。", {}, true});
+    out.push_back({"平面", "未入力",
+                   document.settings().levels.empty()
+                       ? "階を設定し、壁で部屋を閉じてから室を置きます。"
+                       : "間取りの表に室を 1 行ずつ書くと、1 階分の壁・窓・戸・室が一度にできます（階ごとに 1 回）。1 枚ずつ描く時は、壁で部屋を閉じてから室を置きます。",
+                   {}, true});
 
   std::vector<ObjectId> open, sharing;
   for (const RoomRow& r : roomSchedule(document).rows) {
@@ -2214,6 +2230,7 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
     std::map<std::string, int> counts;
     std::vector<ObjectId> looseIds;
     std::string loose, onBeam;
+    std::vector<std::pair<std::string, int>> looseLines;
     for (const auto& row : rows) {
       const std::string status = row.value("status", std::string("not_evaluated"));
       ++counts[status];
@@ -2221,14 +2238,23 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
       // Lane supports2: an upper storey's column held by a beam between supports that reach the foundation: a way down
       // by the shapes (the beam's size is not looked at: said below).
       if (status == "on_beam") {
-        if (onBeam.size() < 400) onBeam += "\n　" + row.value("name", std::string()) + "：" + row.value("path", std::string());
+        std::string name = row.value("name", std::string());
+        // Lane uxwalk1: a frame's own mark 「column/0/2/2」 is no name to find it by: where it stands.
+        if (const Object* o = row.contains("id") && row.at("id").is_string() ? document.find(row.at("id").get<std::string>()) : nullptr;
+            o && name.find("column") != std::string::npos) {
+          const Bnd_Box box = document.worldBounds(*o);
+          if (!box.IsVoid())
+            name = "上の階の柱（" + number((box.CornerMin().X() + box.CornerMax().X()) / 2, 0) + ", " +
+                   number((box.CornerMin().Y() + box.CornerMax().Y()) / 2, 0) + "）";
+        }
+        if (onBeam.size() < 400) onBeam += "\n　" + name + "：" + row.value("path", std::string());
         continue;
       }
       if (row.contains("id") && row.at("id").is_string() && document.find(row.at("id").get<std::string>()))
         looseIds.push_back(row.at("id").get<std::string>());
-      if (looseIds.size() <= 5) {
+      {
         // docs/lanes/permit-gaps.md: a steel floor post given a product goes by it (its mark is named 「鋼製束・未選定」).
-        loose += "\n" + (row.contains("product") ? "鋼製束（" + row.value("product", std::string()) + "）" : row.value("name", std::string())) + "　" +
+        std::string line = "\n" + (row.contains("product") ? "鋼製束（" + row.value("product", std::string()) + "）" : row.value("name", std::string())) + "　" +
                  (status == "missing" ? "支えが見つからない" : status == "partial" ? "一部だけ支えに乗る"
                   : status == "on_joint" ? "2本の土台の継ぎ目に乗る（継手の位置は仕様書で確かめる）"  // docs/348
                   : status == "out_of_range"  // docs/lanes/permit-gaps.md
@@ -2237,8 +2263,12 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
                                  ? number(row.at("post_height_mm").get<double>(), 0) + " mm）"
                                  : std::string("—）"))
                   : status == "not_evaluated" ? "未評価" : status);
-        if (row.value("upper", false) && status == "missing") loose += "（上の階の柱）";
-        if (const std::string why = row.value("reason", std::string()); !why.empty()) loose += "（" + why + "）";
+        if (row.value("upper", false) && status == "missing") line += "（上の階の柱）";
+        if (const std::string why = row.value("reason", std::string()); !why.empty()) line += "（" + why + "）";
+        // Lane uxwalk1: twenty posts with one and the same line were five of them and 「ほか 16」: one line and how many.
+        const auto same = std::find_if(looseLines.begin(), looseLines.end(), [&](const auto& l) { return l.first == line; });
+        if (same == looseLines.end()) looseLines.emplace_back(line, 1);
+        else ++same->second;
       }
     }
     const int held = counts["detected"] + counts["on_beam"];
@@ -2246,8 +2276,13 @@ std::vector<PermitCheck> permitFoundationChecks(const Document& document) {
                           std::to_string(counts["detected"]) +
                           (counts["on_beam"] > 0 ? "、梁で受ける（上の階の柱） " + std::to_string(counts["on_beam"]) : std::string()) +
                           "、それ以外 " + std::to_string(static_cast<int>(rows.size()) - held);
+    int told = 0, untold = 0;
+    for (const auto& [line, count] : looseLines) {
+      if (++told > 5) untold += count;
+      else loose += line + (count > 1 ? "　× " + std::to_string(count) : std::string());
+    }
     details += loose;
-    if (looseIds.size() > 5) details += "\nほか " + std::to_string(looseIds.size() - 5);
+    if (untold > 0) details += "\nほか " + std::to_string(untold);
     if (counts["on_beam"] > 0)
       details += "\n梁で受ける柱 " + std::to_string(counts["on_beam"]) +
                  " 本：柱の真下に柱が無く、梁が両側の支え（基礎まで届く柱・梁）の間で受けています。梁の大きさ（曲げ・せん断・たわみ）は、"
@@ -2956,7 +2991,7 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
       out.push_back({"壁の仕様：" + b.name, "対象外", details, b.walls, false});
       continue;
     }
-    if (!all) details += "\n断熱の入っていない壁 " + std::to_string(b.walls.size() - b.insulated) + " 枚（壁を選んで ツール › 設定（壁・部材・スラブ・開口） › 選んだ壁・床・屋根の断熱... で入れます。AI は set_insulation）";
+    if (!all) details += "\n断熱の入っていない壁 " + std::to_string(b.walls.size() - b.insulated) + " 枚（壁を選んで ツール › 設定（壁・部材・床・開口） › 選んだ壁・床・屋根の断熱... で入れます。AI は set_insulation）";
     out.push_back({"壁の仕様：" + b.name, all ? "入力済み" : "未入力", details, b.walls, !all});
   }
   if (!plain.empty())
@@ -7846,6 +7881,15 @@ LayerQuantities layerQuantities(const Document& document) {
   return out;
 }
 
+// Lane uxwalk1: the room a device is in. A vent goes through the outer wall, and one pressed on the wall's outer half was in
+// no room (「給気口が室にありません」): then the room its air comes to (a supply) or leaves (an exhaust), as the undercut's.
+template <typename RoomOf>
+int ventRoom(const Modeler::DeviceInfo& d, const RoomOf& roomOf) {
+  const int at = roomOf(d.position);
+  if (at >= 0 || !d.airflow || (d.kind != "supply_vent" && d.kind != "exhaust_fan" && d.kind != "range_hood")) return at;
+  return roomOf(d.position.Translated(gp_Vec(*d.airflow) * (d.kind == "supply_vent" ? 400.0 : -400.0)));
+}
+
 std::vector<FireRoomRow> fireRoomVentilation(const Document& document) {
   std::vector<FireRoomRow> out;
   const auto devices = Modeler::devicesIn(document);
@@ -7890,7 +7934,7 @@ std::vector<FireRoomRow> fireRoomVentilation(const Document& document) {
   std::map<int, std::vector<const Modeler::DeviceInfo*>> byRoom;
   for (const auto& d : devices)
     if (d.kind == "cooking_appliance" || d.kind == "range_hood" || d.kind == "exhaust_fan" || d.kind == "supply_vent")
-      byRoom[roomOf(d.position)].push_back(&d);
+      byRoom[ventRoom(d, roomOf)].push_back(&d);
   const auto fuelName = [](const std::string& f) {
     return f == "city_gas" ? "都市ガス" : f == "lpg" ? "LPガス" : f == "kerosene" ? "灯油" : f == "electric" ? "電気" : "燃料未入力";
   };
@@ -8070,7 +8114,7 @@ std::vector<VentilationPathRow> ventilationPaths(const Document& document) {
       if (from >= 0 && to >= 0 && from != to) leadsTo[static_cast<std::size_t>(from)].emplace(to, d.position);
       continue;
     }
-    const int r = roomOf(d.position);
+    const int r = ventRoom(d, roomOf);
     if (r < 0) continue;
     supply[static_cast<std::size_t>(r)] += d.kind == "supply_vent";
     exhaust[static_cast<std::size_t>(r)] += d.kind == "exhaust_fan" || d.kind == "range_hood";
@@ -9535,7 +9579,7 @@ std::string designerOnDrawings(const Document& document) {
     return it == outline.end() ? std::string() : it->second;
   };
   const std::string name = value("form_designer_name");
-  if (name.empty()) return {};
+  if (name.empty()) return value("designer");  // lane uxwalk1: as the cover reads it (a title block left empty with 設計者 given)
   const std::string grade = value("form_designer_grade");
   std::string out = grade == "first" ? "一級建築士" : grade == "second" ? "二級建築士" : grade == "wood" ? "木造建築士" : "";
   if (!out.empty()) {

@@ -105,7 +105,9 @@ int main(int argc, char** argv) {
     else QSettings().remove(QStringLiteral("ai/bridgeEnabled"));
   }
   if (args.size() > 1) {
-    window.openFile(args.at(1));
+    // Lane uxwalk1: a file double-clicked the next day: the same screen as a new project's (申請図の工程, the timber wall,
+    // the selection tool), where it opened with the workflow gone and a wall by thickness.
+    if (window.openFile(args.at(1))) window.startNewProject();
   } else {
     window.startNewProject();  // lane wording (U-11): the selection tool, a timber wall, 申請図の工程 at 「1 敷地」
     // Work left by a session that did not end normally. Asked once the event loop runs (docs/316): asked

@@ -1,5 +1,8 @@
 #include "NumberFields.h"  // lane persona1b (G-13)
 #include "WallQuantityDialog.h"
+
+#include "InputLinks.h"
+#include "sbr/doc/ShadowRegulation.h"
 #include "MainWindow.h"
 #include "sbr/ConstructionWall.h"
 #include "sbr/ConstructionAssist.h"  // lane gui3: the floors from the model
@@ -17,6 +20,7 @@
 #include <QMessageBox>
 #include <QScrollBar>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QRegularExpression>
 #include <QSpinBox>
 #include <QSaveFile>
@@ -48,7 +52,7 @@ QString cell(QTableWidget* t, int r, int c) {
 }
 QString reasons(const json& values) {
   QStringList result;
-  for (const auto& value : values) result << display(value);
+  for (const auto& value : values) result << withoutAiWords(display(value));  // lane uxwalk1: 「（height_m。…）」
   return result.join(QStringLiteral("／"));
 }
 // Lane persona1b (G-13): which field it was, and the one rule of the number fields (NumberFields.h): full-width digits,
@@ -256,7 +260,18 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   setObjectName(QStringLiteral("wallQuantityDialog"));
   setWindowTitle(tr("木造の壁量（入力と比較）"));
   resize(1160, 820);
-  auto* layout = new QVBoxLayout(this);
+  // Lane uxwalk1: with the storeys' rows and both results in, the window asked for more than 1,000 px: 「保存して閉じる」 lay
+  // under the edge of the screen. The content scrolls; the message and the buttons stay in sight.
+  auto* outer = new QVBoxLayout(this);
+  auto* scroll = new QScrollArea(this);
+  scroll->setObjectName(QStringLiteral("wallQuantityScroll"));
+  scroll->setWidgetResizable(true);
+  scroll->setFrameShape(QFrame::NoFrame);
+  auto* content = new QWidget;
+  auto* layout = new QVBoxLayout(content);
+  layout->setContentsMargins(0, 0, 0, 0);
+  scroll->setWidget(content);
+  outer->addWidget(scroll, 1);
   auto* explanation = new QLabel(
       tr("累積荷重 kN（その階から上の Σwi）と算定用床面積を空欄にすると、モデルの部位と 構造・材料の入力 › 荷重 の行から"
          "Σwi と床面積を出して Lw を計算します（告示1100号 第三）。入れた値があればそちらが先です。行の決まらない部位があると未評価です。"
@@ -541,7 +556,7 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   status_ = new QLabel(this);
   status_->setWordWrap(true);
   status_->setObjectName(QStringLiteral("wallQuantityStatus"));
-  layout->addWidget(status_);
+  outer->addWidget(status_);
   // Lane persona1b (U-03・U-14): as the other windows - the main ones at the right (保存して閉じる｜保存｜キャンセル),
   // reading again and the CSV apart at the left; no button of the window as the default (Enter in a field adds no storey); the box makes 保存して閉じる so, as the other windows' OK.
   auto* bottom = new QHBoxLayout;
@@ -560,7 +575,7 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   buttons->button(QDialogButtonBox::Cancel)->setText(tr("キャンセル"));
   buttons->button(QDialogButtonBox::Cancel)->setToolTip(tr("保存しないで閉じます（変えた入力がある時は聞きます）"));
   bottom->addWidget(buttons);
-  layout->addLayout(bottom);
+  outer->addLayout(bottom);
   debounce_ = new QTimer(this);
   debounce_->setInterval(150);
   debounce_->setSingleShot(true);
@@ -863,6 +878,12 @@ void WallQuantityDialog::reload() {
     } catch (const std::exception&) {
     }
   }
+  // Lane uxwalk1: the height too (T's h), which was asked for with no word of what the model has: its 最高の高さ.
+  if (fromModel && height_->text().isEmpty())
+    if (const doc::ShadowMeasure measured = doc::shadowMeasure(*snapshot_); measured.known && measured.heightMm && *measured.heightMm > 0) {
+      height_->setText(QString::number(*measured.heightMm / 1000, 'f', 3));
+      read << tr("建物の高さ（最高の高さ）");
+    }
   for (const auto& w : in.at("walls")) addWall(w.dump());
   semiBrittle_->setChecked(in.value("semi_brittle_checked", false));  // docs/393
   ratioRounding_->setCurrentIndex(in.value("ratio_rounding", std::string("floor")) == "round" ? 1 : 0);  // lane sectab
@@ -1123,7 +1144,7 @@ void WallQuantityDialog::refreshNow() {
         if (w.contains("reading") && route == "model") text += QStringLiteral("　") + display(w.at("reading")) + QStringLiteral("\n");
         if (w.contains("not_included") && route == "model") text += QStringLiteral("　") + display(w.at("not_included")) + QStringLiteral("\n");
       }
-      lwBasis_->setPlainText(text);
+      lwBasis_->setPlainText(withoutAiWords(text));
     }
     showColumns();  // lane colsize
     fitResults();
