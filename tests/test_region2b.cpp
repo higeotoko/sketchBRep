@@ -67,9 +67,9 @@ TEST(Region2bTable, TheCountsAndEverySource) {
   EXPECT_EQ(n["wind_v0:value"], 1669);
   EXPECT_EQ(n["wind_v0:split"], 72);
   EXPECT_EQ(n["wind_v0:unverified"], 6);
-  EXPECT_EQ(n["snow:value"], 764);
-  EXPECT_EQ(n["snow:split"], 114);
-  EXPECT_EQ(n["snow:needs"], 539);
+  EXPECT_EQ(n["snow:value"], 838);
+  EXPECT_EQ(n["snow:split"], 130);
+  EXPECT_EQ(n["snow:needs"], 596);
   EXPECT_EQ(n["frost:none"], 153);
   EXPECT_EQ(n["frost:needs"], 74);
 }

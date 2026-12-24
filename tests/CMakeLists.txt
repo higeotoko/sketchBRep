@@ -134,6 +134,7 @@ add_executable(sbr_core_tests
   test_sheetfix2.cpp  # docs/467
   test_region1.cpp  # 市区町村から地域の値の候補（出典つき） (docs/lanes/region1.md)
   test_region2b.cpp  # 北海道の郡・特定行政庁の積雪と凍結深度 (docs/lanes/region2.md 2 本目)
+  test_snow2.cpp  # 残りの市町村の垂直積雪量 (docs/lanes/snow2.md)
   test_change1.cpp  # 確認済証の後の変更：凍結・規則3条の2 の照合・軽微な変更説明書 (docs/lanes/change1.md)
   test_persona1b.cpp  # docs/lanes/persona1b.md
   test_sitedraw.cpp  # docs/lanes/sitedraw.md
