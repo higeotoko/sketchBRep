@@ -9794,10 +9794,14 @@ void MainWindow::showProjectOutlineDialog(const QString& focusKey) {
     QLabel* name;
   };
   auto needed = std::make_shared<std::vector<Needed>>();
-  QFormLayout* sections[7];
-  const QString names[] = {tr("計画"), tr("建築主"), tr("代理者"), tr("設計者"), tr("工事監理者"), tr("工事施工者"), tr("建築物")};
-  const std::string prefixes[] = {"form_client_", "form_agent_", "form_designer_", "form_supervisor_", "form_contractor_", "form_building_"};
-  for (int i = 0; i < 7; ++i) {
+  // Lane formcheck1: the other 設計者・工事監理者 and the people asked about the 建築設備 (第二面 3〜5), each in a tab of their own.
+  constexpr int kSections = 10;
+  QFormLayout* sections[kSections];
+  const QString names[kSections] = {tr("計画"), tr("建築主"), tr("代理者"), tr("設計者"), tr("工事監理者"), tr("工事施工者"), tr("建築物"),
+                                    tr("その他の設計者"), tr("その他の工事監理者"), tr("意見を聴いた者")};
+  const std::string prefixes[kSections - 1] = {"form_client_", "form_agent_", "form_designer_", "form_supervisor_", "form_contractor_",
+                                               "form_building_", "form_designer", "form_supervisor", "form_consulted"};
+  for (int i = 0; i < kSections; ++i) {
     auto* scroll = new QScrollArea;
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
@@ -9830,7 +9834,7 @@ void MainWindow::showProjectOutlineDialog(const QString& focusKey) {
     if (!f.hint.empty()) editor->setToolTip(QString::fromStdString(f.hint));
     int section = f.key == "client" ? 1 : f.key == "agent" ? 2 : f.key == "designer" ? 3 :
         f.key == "supervisor" ? 4 : f.key == "contractor" ? 5 : 0;
-    for (int i = 0; i < 6; ++i)
+    for (int i = kSections - 2; i >= 0; --i)  // the last found: 「form_designer_」 before 「form_designer」(2_)
       if (f.key.compare(0, prefixes[i].size(), prefixes[i]) == 0) section = i + 1;
     // Lane persona1b (U-18): the 計画 tab's 43 rows under headings, as the form's parts.
     if (section == 0) {
@@ -9842,12 +9846,36 @@ void MainWindow::showProjectOutlineDialog(const QString& focusKey) {
           {"supply_water", QT_TR_NOOP("設備概要")},
           {"main_use", QT_TR_NOOP("申請書 第三面：建物と工事（8〜18）")},
           {"source", QT_TR_NOOP("確認資料")},
+          {"form_periodic_survey", QT_TR_NOOP("建築計画概要書 第二面：定期の調査・検査（18・19）")},
+          {"form_application_to", QT_TR_NOOP("申請書 第一面：宛先・日付")},
           {"power_frequency", QT_TR_NOOP("図面の表に書く物（換気設備の表・外部仕上表）")}};
       if (const auto h = headings.find(f.key); h != headings.end()) {
         auto* heading = new QLabel(QStringLiteral("<b>%1</b>").arg(tr(h->second)));
         heading->setObjectName(QStringLiteral("projectOutlineHeading_") + QString::fromStdString(f.key));
         heading->setContentsMargins(0, sections[0]->rowCount() ? 8 : 0, 0, 0);
         sections[0]->addRow(heading);
+      }
+    }
+    // Lane formcheck1: a heading per person in the three tabs of 「その他」, per face of the form in the 建築物's.
+    if (section >= 6) {
+      QString title;
+      const bool person = section >= 7 && f.key.size() > 5 && f.key.compare(f.key.size() - 5, 5, "_name") == 0;
+      if (person) {
+        const char digit = f.key[f.key.size() - 6];
+        const int n = digit >= '2' && digit <= '4' ? digit - '0' : 1;
+        title = section == 9 ? (n == 1 ? tr("代表となる者") : tr("その他の者 %1").arg(n - 1)) : tr("%1 %2").arg(names[section]).arg(n - 1);
+      }
+      static const std::map<std::string, const char*> faces = {
+          {"form_building_above", QT_TR_NOOP("申請書 第三面 10〜13・第四面 8・9：数・高さ・同じ敷地の他の建築物")},
+          {"form_building_floor_height", QT_TR_NOOP("申請書 第四面・第五面：建築物の概要")},
+          {"form_building_calc_kind", QT_TR_NOOP("申請書 第六面：構造計算（構造計算で確かめた時だけ）")},
+          {"form_building_ratio_site", QT_TR_NOOP("建蔽率・容積率の確認済みの面積")}};
+      if (const auto h = faces.find(f.key); h != faces.end()) title = tr(h->second);
+      if (!title.isEmpty()) {
+        auto* heading = new QLabel(QStringLiteral("<b>%1</b>").arg(title));
+        heading->setObjectName(QStringLiteral("projectOutlineHeading_") + QString::fromStdString(f.key));
+        heading->setContentsMargins(0, sections[section]->rowCount() ? 8 : 0, 0, 0);
+        sections[section]->addRow(heading);
       }
     }
     auto* name = new QLabel(QString::fromStdString(f.label));

@@ -1061,6 +1061,17 @@ std::string permitAreaRule(const Document& document);
 // unrounded areas and printed them rounded (43.60 %), the 面積の表 divided the written ones and cut them (43.59 %).
 double permitRatioPercent(const Document& document, double areaMm2, double siteMm2);
 std::string permitRatioText(double percent);  // 「43.60 %」
+// Lane formcheck1 (docs/lanes/formcheck1.md): the other buildings standing on the site as the person gave them
+// (form_building_other, _area, _floor): the 建蔽率・容積率 are of all of them together (法第52条第1項・第53条第1項). `known` false:
+// there are some and their areas are not given (no ratio can be written). `count` -1: not given.
+struct OtherSiteBuildings {
+  int count = -1;
+  bool known = true;
+  double buildingMm2 = 0.0, floorMm2 = 0.0;
+};
+OtherSiteBuildings otherSiteBuildings(const Document& document);
+// The road 第三面 6 欄 asks for (様式の注意 4⑤「2メートル以上接している道路のうち最も幅員の大きなもの」); nullptr without a road.
+const SiteRoad* widestSiteRoad(const Document& document);
 // Lane persona5 (区切りの点検 C-4): the 容積率の算定の延べ面積 as the papers write it (m²): the 延べ面積 as written (the storeys'
 // sum, permitTotalFloorArea) when nothing is left out of it, else that area as written. Every 容積率 divides this (in mm², through
 // permitRatioPercent): 74.78 % had been the unrounded total (122.144 m²) cut once, not the 122.13 m² on the paper (74.77 %).

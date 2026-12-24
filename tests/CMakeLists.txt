@@ -130,6 +130,7 @@ add_executable(sbr_core_tests
   test_sheets3.cpp  # docs/lanes/sheets3.md
   test_rule13b.cpp  # docs/lanes/rule13b.md
   test_auditfix2.cpp  # docs/lanes/auditfix2.md
+  test_formcheck1.cpp  # docs/lanes/formcheck1.md (確認申請書・建築計画概要書の欄)
   test_framecheck.cpp  # docs/lanes/framecheck.md
   test_baywindow.cpp  # docs/lanes/baywindow.md
   test_sheetnotes.cpp  # docs/lanes/sheetnotes.md
