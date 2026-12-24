@@ -52,6 +52,7 @@ add_executable(sbr_core_tests
   test_layout1.cpp  # docs/lanes/layout1.md
   test_houses2.cpp  # docs/lanes/houses2.md
   test_housefix1.cpp  # docs/lanes/housefix1.md
+  test_housefix2.cpp  # docs/lanes/housefix2.md
   test_fix1.cpp  # docs/lanes/fix1.md
   test_fix2.cpp  # docs/lanes/fix2.md
   test_fix3.cpp  # docs/lanes/fix3.md
@@ -299,6 +300,7 @@ set_source_files_properties(test_dxf.cpp test_golden_sheets.cpp PROPERTIES
 set_source_files_properties(test_frame_opening_side_columns.cpp test_dxffix1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_fuzz1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_smallfix10.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_housefix2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_bugfix1_examples.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_bugfix3.cpp test_persona4.cpp test_persona5.cpp test_readfix.cpp test_forms1.cpp test_forms2.cpp test_otherlaw1.cpp test_otherlaw2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(ExampleHouse.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")  # lane perf4

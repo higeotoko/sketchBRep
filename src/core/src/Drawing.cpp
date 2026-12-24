@@ -1,4 +1,5 @@
 #include <BRepBuilderAPI_Copy.hxx>
+#include "sbr/doc/HouseWords.h"  // lane housefix2
 #include "sbr/ConstructionQuantity.h"
 #include "KeptArguments.h"  // lane fuzz1
 #include "sbr/ConstructionRoofFit.h"
@@ -34,6 +35,7 @@
 #include "sbr/doc/SubmissionSet.h"  // lane persona5: lawNotJudgedAside
 #include "sbr/doc/SheetParts.h"  // lane drawlabels (D-22)
 #include "sbr/doc/ColumnCheck.h"
+#include "sbr/doc/OtherColumns.h"  // lane housefix2
 #include "sbr/doc/SepticTank.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
@@ -4228,6 +4230,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         view.calculationNotes.push_back(
             written > 0 ? "柱の横の（い）〜（ぬ）：N値計算による柱頭・柱脚の接合方法（告示1460号 表三）。番号と値は柱頭柱脚金物算定表による。"
                         : "N値計算の結果がありません（柱頭柱脚金物算定表を参照）");
+        // Lane housefix2: the numbered columns with no letter beside them: how they are joined.
+        if (const std::string others = doc::otherColumnNote(document, spec.bracingFloor); !others.empty()) view.calculationNotes.push_back(others);
         if (installedWritten > 0)  // lane fix3
           view.calculationNotes.push_back("［付…］：その柱の端に付けた金物の接合方法（入れた記号）。" +
                                           (installedShort > 0 ? "太い△と NG：要る接合方法より低い端（" + std::to_string(installedShort) + " 本）。"
@@ -4373,7 +4377,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           // docs/lanes/struct2 (A1-9): the ground of the side part's floor area (its 区画 and the formula) and of its need.
           if (strip.contains("area_basis"))
             view.calculationNotes.push_back("四分割 " + row.value("direction", std::string()) + " " +
-                                            (strip.value("side", std::string()) == "low" ? "下側" : "上側") + "の側端部分：床面積 " +
+                                            doc::stripSideWord(document, row.value("direction", std::string()), strip.value("side", std::string())) + "の側端部分：床面積 " +
                                             strip.at("area_basis").get<std::string>() + "　必要 " +
                                             strip.value("required_basis", std::string("未評価")) +
                                             (strip.value("upper_floor", std::string()) == "none" && strip.contains("lw_basis")
@@ -4441,7 +4445,15 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             BRepBuilderAPI_MakeEdge diagonal(d[0], d[1]);
             if (!diagonal.IsDone()) continue;
             KeptArguments<BRepAlgoAPI_Common> inside(diagonal.Edge(), area.region);
-            if (inside.IsDone()) addLocalEdges(inside.Shape().Moved(TopLoc_Location(proj.toLocal)), Pen::Visible, deflection, crossLines);
+            if (!inside.IsDone()) continue;
+            // Lane housefix2: the floor's cross and the ceiling's lay on one another in one line: the ones overhead are dashed,
+            // each with its row in the legend.
+            const std::size_t first = crossLines.size();
+            addLocalEdges(inside.Shape().Moved(TopLoc_Location(proj.toLocal)), Pen::Visible, deflection, crossLines);
+            for (std::size_t k = first; k < crossLines.size(); ++k) {
+              if (area.part != "床") crossLines[k].dash = 3;
+              crossLines[k].legend = area.part + "断熱の範囲（×印）";
+            }
           }
         }
       }
@@ -6413,8 +6425,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       }
       // docs/lanes/sash.md (3): a hinged leaf opening to the outside (a 玄関ドア) sweeps its arc out to its own width there:
       // the box goes past the opening's end instead, clear of the arc and the open leaf.
-      const bool leafOutside = row.fitting.find("開き") != std::string::npos &&
-                               (row.fitting.find("外開き") != std::string::npos) == cutFromOutside;
+      const bool leafOutside = row.swingToFace && *row.swingToFace == cutFromOutside;  // lane housefix2: by the leaf, not its words
       const gp_Dir local = proj.localDir(outward);
       if (std::hypot(local.X(), local.Y()) < 1e-9) continue;
       const gp_Vec2d out(local.X(), local.Y());
@@ -6976,6 +6987,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   if (doc::planDetail(spec)) doc::addPlanDetailMarks(document, spec, view);  // lane plandetail
   if (spec.framingPreset == doc::kCeilingPlanPreset) doc::addCeilingPlanMarks(document, spec, view);  // lane ceiling1
   if (exterior) doc::addExteriorPlanMarks(document, spec, view);  // lane exterior1
+  else if (sitePlan && spec.title != "地盤面算出表") doc::addSitePlanExterior(document, spec, view);  // lane housefix2
   if (electrical) doc::finishElectricalPlan(document, *electrical, view);  // lane light1
   if (spec.forWork || doc::planDetail(spec))  // lane sitefix1: what does not fit as drawn, on the construction set's sheets
     for (std::string& note : doc::siteFitNotes(doc::siteFits(document), spec.title)) view.calculationNotes.push_back(std::move(note));

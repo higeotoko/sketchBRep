@@ -356,7 +356,10 @@ struct Maker {
     textHeight = view.markTextHeight;
     // The 断熱ライン joins the marks over the whole building (cut to this piece it follows the piece's edges): the zigzag in
     // the layer tells the insulation here. Its words led to it, not over it.
-    view.items.erase(std::remove_if(view.items.begin(), view.items.end(), [](const Item& i) { return i.pen == Pen::Insulation; }), view.items.end());
+    view.items.erase(std::remove_if(view.items.begin(), view.items.end(), [](const Item& i) {
+      // Lane housefix2: nor the crosses of the floors' and the ceilings' ranges (a room's diagonals, over a window's jamb).
+      return i.pen == Pen::Insulation || i.legend.find("断熱の範囲（×印）") != std::string::npos;
+    }), view.items.end());
     for (const auto& k : view.bracingMarks)
       if (shown(k.at)) view.members.push_back({k.at, k.text});
     view.bracingMarks.clear();

@@ -1,5 +1,6 @@
 #include "DrawMemo.h"  // lane perfdrawings2
 #include "DrawHiddenJobs.h"  // lane perf5: the workers
+#include "sbr/doc/HouseWords.h"  // lane housefix2
 #include "sbr/doc/PlanDetails.h"
 #include "KeptArguments.h"  // lane fuzz1
 #include "sbr/doc/Schedules.h"
@@ -127,6 +128,9 @@
 #include "sbr/doc/AtticStorage.h"     // docs/lanes/rebarloft.md
 #include "sbr/doc/FoundationRebar.h"  // docs/lanes/rebarloft.md
 #include "sbr/doc/SheetNotes.h"       // docs/lanes/sheetnotes.md
+#include "sbr/doc/OtherColumns.h"  // lane housefix2
+#include "sbr/doc/OpeningSwing.h"  // lane housefix2
+#include "sbr/doc/AtticVent.h"  // lane housefix2
 #include "sbr/doc/VentilationUnits.h"  // lane auditfix2
 #include "sbr/doc/SheetScales.h"      // lane hfinish
 #include "sbr/doc/LabelEdits.h"       // lane f6
@@ -166,7 +170,8 @@ std::string levelName(const Document& document, const std::string& id) {
 }
 
 // The name people know a fitting by (OpeningSymbols.h), or its type when it is not on the list.
-std::string fittingName(const nlohmann::json& fitting) {
+// `roomAtFace` (lane housefix2, OpeningSwing.h): 内開き・外開き seen from the room the door is for.
+std::string fittingName(const nlohmann::json& fitting, bool roomAtFace) {
   // The choices read once (docs/118: read again for every opening, they were most of the time).
   static const std::vector<std::pair<nlohmann::json, std::string>> choices = [] {
     std::vector<std::pair<nlohmann::json, std::string>> out;
@@ -178,6 +183,8 @@ std::string fittingName(const nlohmann::json& fitting) {
   }();
   // Lane frameinputs (例題I 抜-5): a door with a 欄間 says so (欄間付き), as 建具表 name it.
   const std::string transom = fitting.value("transom", 0.0) > 0 ? "・欄間付き" : "";
+  if (fitting.contains("swing"))
+    if (const std::string name = swingFittingName(fitting.dump(), roomAtFace); !name.empty()) return name + transom;
   for (const auto& [choice, label] : choices) {
     bool same = true;
     for (const auto& [key, value] : choice.items()) same &= fitting.contains(key) && fitting.at(key) == value;
@@ -233,6 +240,7 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
   // docs/260 (owner 2026-11-22 "wd にして"): a wall without a build-up with a closed room on both
   // sides of an opening is an inner wall (WD / WW). The rooms read once, when such a wall is met.
   std::optional<std::vector<RoomInfo>> rooms;
+  const OpeningSwing swing(document);  // lane housefix2
   const auto inRoom = [&](const gp_Pnt& p) {
     if (!rooms) rooms = Modeler::roomsIn(document);
     for (const RoomInfo& r : *rooms) {
@@ -302,7 +310,9 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
         row.noFitting = decidedBare.value(op.id, false);
       } else {
         row.kind = type != "window" && op.sill < 1.0 ? "door" : "window";
-        row.fitting = fittingName(*fitting);
+        const bool swings = fitting->contains("swing"), atFace = swings && swing.roomAtFace(o, op);  // lane housefix2
+        row.fitting = fittingName(*fitting, atFace);
+        if (swings) row.swingToFace = fitting->value("swing", std::string("in")) == "out", row.roomAtFace = atFace;
         row.fittingType = type;  // lane smoke2
       }
       if (const auto given = own.find(op.id); given != own.end() && given->is_object()) {
@@ -620,7 +630,8 @@ bool namedAsVoid(const std::string& roomName) {
 
 RoomSchedule roomSchedule(const Document& document) {
   RoomSchedule out;
-  for (const RoomInfo& r : Modeler::roomsIn(document)) {
+  const std::vector<RoomInfo> rooms = Modeler::roomsIn(document);
+  for (const RoomInfo& r : rooms) {
     RoomRow row = makeRoomRow(document, r);
     if (row.counted) {
       out.centreTotal += r.centreArea;
@@ -631,6 +642,9 @@ RoomSchedule roomSchedule(const Document& document) {
     }
     out.rows.push_back(std::move(row));
   }
+  std::vector<RoomRow*> rows;  // lane housefix2: the 吹抜け over the rooms
+  for (RoomRow& r : out.rows) rows.push_back(&r);
+  addRoomVoids(rooms, rows);
   return out;
 }
 
@@ -704,6 +718,11 @@ static RoomOpeningInputs roomOpeningInputsMade(const Document& document) {
     }
     out.rooms.push_back(std::move(row));
   }
+  {
+    std::vector<RoomRow*> rows;  // lane housefix2: the 吹抜け over the rooms, as in roomSchedule
+    for (RoomOpeningInput& r : out.rooms) rows.push_back(&r.room);
+    addRoomVoids(rooms, rows);
+  }
   for (std::size_t i = 0; i < matched.size(); ++i)
     if (!matched[i]) out.unmatched.push_back(i);
   // docs/211: rooms joined by fusuma / shoji and the like are one (法 28 条 4 項).
@@ -749,7 +768,8 @@ std::optional<double> requiredAirflow(const RoomRow& room) {
   const HchoRouteResult route = hchoRouteResult(room);
   if (!route.mechanical) return std::nullopt;
   const double n = route.n ? *route.n : room.daylightKind == "dwelling" ? 0.5 : 0.3;
-  return n * room.centreArea / 1e6 * room.ceilingHeight / 1000;
+  if (!openVoidOf(room).empty()) return std::nullopt;  // lane housefix2
+  return n * roomAirVolume(room);
 }
 
 std::string noDaylightText(const RoomOpeningInput& input, const std::vector<OpeningRow>& openings) {
@@ -790,11 +810,15 @@ RoomDaylightCheck roomDaylightCheck(const RoomOpeningInput& input) {
       out.mechanicalState = route.state.empty() ? "未評価" : route.state;
       out.mechanicalText = (route.state.empty() ? std::string() : route.text) +
                            "天井高が無いので、必要有効換気量（床面積×天井高×回数）を出せません。室の天井高を入れます。";
+    } else if (const std::string open = openVoidOf(room); !open.empty()) {  // lane housefix2
+      out.mechanicalState = "未評価";
+      out.mechanicalText = "この室の上の" + open + "の天井高が無いので、吹抜けを含めた気積と必要有効換気量を出せません。吹抜けの室の天井高を入れます。";
     } else {
       const double n = route.n ? *route.n : room.daylightKind == "dwelling" ? 0.5 : 0.3;
-      const double required = n * room.centreArea / 1e6 * room.ceilingHeight / 1000;
-      std::string need = "必要有効換気量 " + number(n, 1) + "×" + number(writtenRoomArea(room), 2) + "×" +
-                         number(room.ceilingHeight / 1000, 2) + " = " + number(required, 1) + " m³/h（" +
+      const double required = n * roomAirVolume(room);  // lane housefix2: with the 吹抜け over it
+      const std::string voids = roomVoidWords(room);
+      std::string need = "必要有効換気量 " + number(n, 1) + "×" + (voids.empty() ? "" : "（") + number(writtenRoomArea(room), 2) + "×" +
+                         number(room.ceilingHeight / 1000, 2) + (voids.empty() ? "" : "＋" + voids + "）") + " = " + number(required, 1) + " m³/h（" +
                          (route.n ? route.text
                                   : std::string("令 20 条の 8 第 1 項第 1 号イ（1）、") +
                                         (room.daylightKind == "dwelling" ? "住宅等の居室 0.5" : "その他の居室 0.3")) +
@@ -2096,8 +2120,12 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
         if (c.contains("upper_bay_note")) ++underBay, underNote = c.value("upper_bay_note", std::string());
       if (underBay > 0) details += "\n1階の柱 " + std::to_string(underBay) + " 本：" + underNote;
     }
+    // Lane housefix2: the columns the calculation does not ask of are joined too (令第47条).
+    const OtherColumnJoints others = otherColumnJoints(document);
+    if (!others.columns.empty()) details += "\n" + otherColumnNote(document);
+    const bool open = status != "evaluated" || (!others.columns.empty() && !others.known());
     details += "\n" + n.value("basis", std::string()) + "\n金物の製品は選んでいません。架構の金物の実物との照合は未評価。";
-    out.push_back({"柱頭・柱脚の接合（N値計算）", status == "evaluated" ? "参考" : "要確認", details, {}, status != "evaluated"});
+    out.push_back({"柱頭・柱脚の接合（N値計算）", open ? "要確認" : "参考", details, {}, open});
   }
   // Lane sectab (例題H の 2 回目の比べ E): the 柱の小径 (令第43条第1項) the paper writes 「未入力」 where a storey's Wd is not
   // known: said here too, with what to give.
@@ -2643,17 +2671,34 @@ draw::Table equipmentTable(const Document& document) {
   // same 種別、位置、仕様、数及び制御方法: the columns are there whatever the route.
   const bool placed = true;
   if (placed) t.headers = {"部位", "仕様又は使用材料等", "性能値", "位置", "制御方法", "数", "資料"};
-  for (const auto& [key, label] : kinds)
+  // Lane housefix2: the lighting counted on the plans when its row stands for all of it (one row, 数 1), and a range hood placed
+  // with no row of its own.
+  const PlacedEquipment onPlans = placedEquipment(document);
+  const auto lightingRows = std::count_if(items.begin(), items.end(), [](const Modeler::EquipmentItem& e) { return e.kind == "lighting"; });
+  const auto countText = [&](const Modeler::EquipmentItem& e) {
+    if (e.kind == "lighting" && lightingRows == 1 && e.count == 1 && onPlans.lights > 1)
+      return "一式（平面図に " + std::to_string(onPlans.lights) + " 台）";
+    return std::to_string(e.count);
+  };
+  const bool hoodListed = std::any_of(items.begin(), items.end(), [](const Modeler::EquipmentItem& e) { return e.name.find("レンジフード") != std::string::npos; });
+  for (const auto& [key, label] : kinds) {
     for (const auto& e : items)
       if (e.kind == key) {
         if (placed)
           t.rows.push_back({label, e.name + (e.model.empty() ? "" : "　型番：" + e.model), e.value.empty() ? "未入力" : e.value,
                             e.location.empty() ? equipmentLocationGuess(document, e.kind) : e.location,
-                            e.control.empty() ? "未入力" : e.control, std::to_string(e.count), e.source});
+                            e.control.empty() ? "未入力" : e.control, countText(e), e.source});
         else
           t.rows.push_back({label, e.name + (e.model.empty() ? "" : "　型番：" + e.model), e.value.empty() ? "未入力" : e.value,
-                            std::to_string(e.count), e.source});
+                            countText(e), e.source});
       }
+    if (key == "ventilation" && !items.empty() && onPlans.hoods > 0 && !hoodListed) {
+      std::string flow;
+      for (const double v : onPlans.hoodM3h) flow += (flow.empty() ? "" : "・") + number(v, 0) + " m³/h";
+      t.rows.push_back({label, "レンジフード（平面図に置いた物。型番 未入力）", flow.empty() ? "未入力" : flow, onPlans.hoodPlaces.empty() ? "未入力" : onPlans.hoodPlaces,
+                        "未入力", std::to_string(onPlans.hoods), "平面図の機器"});
+    }
+  }
   // Lane drawpolish1: what keeps rain, rats and insects out of the ventilation's openings to the outside (令129条の2の5).
   if (!t.rows.empty())
     for (auto& row : ventOutletRows(document)) t.rows.push_back(std::move(row));
@@ -2695,15 +2740,22 @@ draw::Table equipmentTable(const Document& document) {
   if (has("lighting")) {
     spec.push_back("照明：非居室に白熱灯又はこれと同等以下の性能の照明を使わない");
     // A3-5 (docs/lanes/energy2.md): the rooms that are 非居室 by their kind (given, or guessed from the name).
-    std::string others;
+    std::string others, unknownNames;
     int unknown = 0;
-    for (const RoomRow& r : roomSchedule(document).rows) {
+    const RoomSchedule all = roomSchedule(document);
+    // Lane housefix2: two rooms of one name (each storey's トイレ) by their storeys, and the ones without a kind named.
+    const auto nameOf = [&](const RoomRow& r) {
+      const bool twice = std::count_if(all.rows.begin(), all.rows.end(), [&](const RoomRow& o) { return o.name == r.name; }) > 1;
+      return (r.name.empty() ? std::string("（室名なし）") : r.name) + (twice && !r.level.empty() ? "（" + r.level + "）" : "");
+    };
+    for (const RoomRow& r : all.rows) {
       const RoomKind* k = findRoomKind(r.kind);
-      if (!k) ++unknown;
-      else if (!k->habitable) others += (others.empty() ? "" : "・") + r.name;
+      if (!k && namedAsVoid(r.name)) continue;  // no floor of its own to light
+      if (!k) ++unknown, unknownNames += (unknownNames.empty() ? "" : "・") + nameOf(r);
+      else if (!k->habitable) others += (others.empty() ? "" : "・") + nameOf(r);
     }
     if (!others.empty()) spec.push_back("　非居室（室の種類から）：" + others);
-    if (unknown > 0) spec.push_back("　室の種類が決まらない室 " + std::to_string(unknown));
+    if (unknown > 0) spec.push_back("　室の種類が決まらない室 " + std::to_string(unknown) + "：" + unknownNames);
   }
   if (has("hot_water")) {
     if (region == 0) {
@@ -7498,7 +7550,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
   }
   // What was taken as given, and what was not looked at.
   out.legalNotes.push_back("根拠：建築基準法施行令 第 2 条 第 1 項 第 2 号（建築面積）・第 3 号（床面積）・第 4 号（延べ面積）、e-Gov 法令検索で 2026-11-16 に読んだ版（令和 8 年 11 月 1 日施行）。");
-  out.legalNotes.push_back("床面積：壁（壁ツールの壁）の中心線で囲まれた所のうち、床（その階のスラブ）のある所。吹抜けは入れない。階段は、着く上の階でも入れた（一般的な扱い。特定行政庁の取扱いを確かめます）。");
+  out.legalNotes.push_back("床面積：壁の中心線で囲まれた所のうち、床（その階のスラブ）のある所。吹抜けは入れない。階段は、着く上の階でも入れた（一般的な扱い。特定行政庁の取扱いを確かめます）。");
   if (!noSlab.empty()) {
     std::string names;
     for (const auto& n : noSlab) names += (names.empty() ? "" : "・") + n;
@@ -8054,7 +8106,7 @@ std::vector<VentilationPathRow> ventilationPaths(const Document& document) {
       if (p.Z() >= rooms[i].z0 && p.Z() < rooms[i].z1 && inside(rooms[i].info.centre, p.X(), p.Y())) return static_cast<int>(i);
     return -1;
   };
-  std::vector<int> supply(rooms.size(), 0), exhaust(rooms.size(), 0), cooking(rooms.size(), 0);
+  std::vector<int> supply(rooms.size(), 0), exhaust(rooms.size(), 0), cooking(rooms.size(), 0), electricCooking(rooms.size(), 0);
   std::vector<double> fanFlow(rooms.size(), 0.0);  // lane auditfix2
   std::vector<int> hoods(rooms.size(), 0);
   // A2-2 (docs/lanes/drawsmall.md): the next rooms with the undercut that leads there (the first one placed), and the
@@ -8074,6 +8126,7 @@ std::vector<VentilationPathRow> ventilationPaths(const Document& document) {
     supply[static_cast<std::size_t>(r)] += d.kind == "supply_vent";
     exhaust[static_cast<std::size_t>(r)] += d.kind == "exhaust_fan" || d.kind == "range_hood";
     cooking[static_cast<std::size_t>(r)] += d.kind == "cooking_appliance";
+    electricCooking[static_cast<std::size_t>(r)] += d.kind == "cooking_appliance" && d.fuel == "electric";
     hoods[static_cast<std::size_t>(r)] += d.kind == "range_hood";
     if (d.kind == "exhaust_fan" && d.flowM3h) fanFlow[static_cast<std::size_t>(r)] += *d.flowM3h;
     if (d.kind == "supply_vent") supplyAt[static_cast<std::size_t>(r)].push_back(d.position);
@@ -8110,6 +8163,7 @@ std::vector<VentilationPathRow> ventilationPaths(const Document& document) {
     if (given) row.level = given->level;
     row.habitable = given && (given->daylightKind == "dwelling" || given->daylightKind == "other");
     row.cooking = cooking[i] > 0;
+    row.cookingElectric = row.cooking && electricCooking[i] == cooking[i];
     row.supply = supply[i];
     row.exhaust = exhaust[i];
     row.exhaustM3h = fanFlow[i];
@@ -8483,6 +8537,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
       std::string marks;
       for (const auto& m : construction::jointMethods()) marks += (marks.empty() ? "" : " ") + m.mark + m.abbreviation;
       t.notes.push_back(marks + "。いずれも又はこれらと同等以上の接合方法（使用金物一覧）。");
+      if (const std::string others = otherColumnNote(document); !others.empty()) t.notes.push_back(others);  // lane housefix2
     }
     return t;
   }
@@ -8505,7 +8560,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
         const RoomOpeningInput& in = *it->second;
         if (const auto vr = requiredAirflow(in.room)) required = number(*vr, 1);
         else if (const auto way = routes.find(r.room); way != routes.end()) {
-          required = number(way->second.rate * in.room.centreArea / 1e6 * in.room.ceilingHeight / 1000, 1) + way->second.mark();
+          required = number(way->second.rate * roomAirVolume(in.room), 1) + way->second.mark();
           anyRoute = true;
         }
         const bool summed = r.habitable && (!in.fanUnitOthers.empty() || !in.fanUnitRoutes.empty());
@@ -8535,7 +8590,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
     }
     t.notes = {"平面図に置いた給気口・換気扇・レンジフード・アンダーカット等から読んだ経路です。室は壁芯の輪郭で、その階の床から上の階の床まで。",
                "アンダーカット等は、その向きの手前の室から先の室への空気の道として数えています。",
-               "必要換気量は居室の 換気回数（住宅等の居室 0.5、その他 0.3）×床面積×天井高（施行令 第 20 条の 8、e-Gov 2026-11-21 確認）。"
+               "必要換気量は居室の 換気回数（住宅等の居室 0.5、その他 0.3）×床面積×天井高（上が吹抜けの室は吹抜けの気積を足す。施行令 第 20 条の 8、e-Gov 2026-11-21 確認）。"
                "換気設備と有効換気量は室に入れた値。同じ名前の室は 1 台として合計で比べます。"
                "給排気の経路の圧力損失、機器の資料は見ていません。"};
     if (anyRoute)
@@ -8561,6 +8616,11 @@ draw::Table scheduleTableMade(const Document& document, int which) {
     t.rows.push_back({"合計", "", "", "", "", std::to_string(total), "", "", "", ""});
     t.notes = {"寸法は mm。符号は、手で決めたものはそのまま、ほかは種類・建具・幅・高さ・防火設備が同じ開口に同じものを付けています。",
                "平面図の開口の横の符号と同じです。モデルから読んだ今の値です。"};
+    if (std::any_of(s.types.begin(), s.types.end(), [](const OpeningTypeRow& r) {  // lane housefix2
+          return r.fitting.find("内開き") != std::string::npos || r.fitting.find("外開き") != std::string::npos;
+        }))
+      t.notes.push_back("内開き・外開きは、その戸を使う室から見た向き（室の中へ開く＝内開き）。外壁の戸は屋内から、室と廊下・玄関の間は室から、"
+                        "浴室・便所・収納の戸はその中から見る。吊元の左右は、戸が開いて来る側から見る。");
     // Lane draftfix2 (製図レビュー A-10): no blank cell; 品番・注 only when some opening has one, the 防火設備 always.
     tidyTableCells(t, {"防火設備"}, {"品番"});  // 防火設備・注: 「―」 (none); 品番 not chosen: 「未入力」
   } else if (which == 1) {
@@ -9016,7 +9076,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
         for (const auto& s : row.value("strips", nlohmann::json::array())) {
           const std::string side = s.value("side", std::string());
           t.rows.push_back({first ? row.value("name", std::string()) : "", first ? row.value("direction", std::string()) : "",
-                            side == "low" ? "下側（小さい座標）" : side == "high" ? "上側（大きい座標）" : side, num(s, "area_m2", 2), num(s, "required_m", 2),
+                            stripSideWord(document, row.value("direction", std::string()), side), num(s, "area_m2", 2), num(s, "required_m", 2),
                             num(s, "existing_m", 2), num(s, "ratio", 2), first ? num(row, "wall_ratio", 2) : "",
                             !first ? std::string()
                             : row.contains("input_differs") && row.value("status", std::string()) == "pass" ? std::string("要確認")  // lane codereview3
@@ -9210,6 +9270,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
         }
       }
     int unnamed = 0;
+    std::map<std::string, std::pair<int, int>> verges;  // lane housefix2: roofs of a type with けらば, and without (寄棟)
     for (const Object& o : document.objects()) {
       const auto kind = o.attributes.find("kind");
       if (kind == o.attributes.end() || (kind->second != "slab" && kind->second != "roof")) continue;
@@ -9229,6 +9290,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
         if (!j.is_object()) continue;
         v = {j.value("thickness", 0.0), j.value("pitch", 0.0), j.value("eave", 0.0), j.value("gable_eave", 0.0)};
       }
+      if (kind->second == "roof") ++(roofHasVerge(o) ? verges[name->second].first : verges[name->second].second);
       Values& at = types[{kind->second == "slab" ? 0 : 1, name->second}];
       const std::string insulation = Modeler::insulationText(o);
       auto same = std::find_if(at.each.begin(), at.each.end(), [&](const Values::Same& s) {
@@ -9277,7 +9339,10 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                                     : only.empty()                 ? std::string()
                                                                    : thicknessText(only[0]);
       t.rows.push_back({key.second, roof ? "屋根" : "床", std::to_string(at.count), thickness,
-                        pitch.empty() ? "" : pitch + " 寸", roof ? value(2, 0) : "", roof ? value(3, 0) : "", note});
+                        pitch.empty() ? "" : pitch + " 寸", roof ? value(2, 0) : "", !roof ? std::string()
+                        : verges.count(key.second) && verges.at(key.second).first == 0 ? std::string("―（けらば無し）")
+                                                                                       : value(3, 0),
+                        note});
     }
     t.notes = {"床（スラブ）・屋根に付けた種類名ごとです。寸法は mm。数は同じ種類名の物の数です。"};
     if (split) t.notes.push_back("同じ種類名でも、厚さ・勾配・軒の出・けらばの出・断熱が違う物は行を分けています（注に物の名前）。断熱の厚さは「厚さ」に入れていません（層に断熱がある物を除く）。");
@@ -9322,6 +9387,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
       if (t.headers[c] == "床の下地" || t.headers[c] == "巾木")
         for (auto& r : t.rows)
           if (!r.empty() && namedAsVoid(r[0]) && c < r.size() && r[c].empty()) r[c] = "―";
+    earthFloorFinishRows(document, s, t);  // lane housefix2
     // Lane draftfix2 (製図レビュー A-10): the 下地・巾木・廻り縁 always (a 仕上げ表 shows the finish with what it is on), no
     // blank cell, the 床高 only when some room has one.
     // The finishes' own columns (床・壁・天井 with their 下地, 巾木・廻り縁, 天井高) always, 「未入力」 where not given.
@@ -12261,6 +12327,7 @@ draw::Table jointHardwareTable(const Document& document) {
     t.rows.push_back({"土台と基礎", "アンカーボルト", std::to_string(n), unselected,
                       "配置は国交省の確認申請・審査マニュアル 図3-41 による（継手の上木側・耐力壁の両端の柱から 200 mm、間隔 2,700 mm 以下）。"
                       "位置は基礎・土台伏図の印（凡例のアンカーボルト）"});
+  for (auto& row : holdDownBoltRows(document)) t.rows.push_back(std::move(row));  // lane housefix2
   const StructuralSpecs specs = structuralSpecsOf(document);
   for (const auto& [role, n] : joints)
     t.rows.push_back({role == "?" ? "横架材" : nameOf(role), "継手", std::to_string(n),
@@ -12297,6 +12364,7 @@ draw::Table jointHardwareTable(const Document& document) {
   else if (heads.empty() && feet.empty() && count("column_connection") > 0)
     t.rows.push_back({"柱頭・柱脚", "金物の目印（N値未評価）", std::to_string(count("column_connection")), unselected,
                       "壁量の計算が無いので、N値を求めていません"});
+  for (auto& row : otherColumnRows(document)) t.rows.push_back(std::move(row));  // lane housefix2
   if (const int n = count("beam_end_plate"))
     t.rows.push_back({"横架材の端", "梁端金物", std::to_string(n), unselected, "胴差・床梁・桁・小屋梁・火打梁の両端"});
   for (const SlopedBeamJoint& j : slopedBeamJoints(document))  // lane auditfix1 (審査 A-12)
@@ -12370,6 +12438,7 @@ draw::Table usedHardwareTable(const Document& document) {
   std::string sources;
   for (const auto& [mark, p] : products) sources += (sources.empty() ? "" : "、") + mark + " " + p.source;
   if (!sources.empty()) t.notes.push_back("製品の資料：" + sources);
+  if (const std::string others = otherColumnNote(document); !others.empty()) t.notes.push_back(others);  // lane housefix2
   return t;
 }
 
@@ -12443,10 +12512,14 @@ draw::Table specificationTable(const Document& document) {
                         "柱頭柱脚金物算定表"});
       t.rows.push_back({joints, "柱脚の接合方法（N値計算）", list(feet), state, "柱頭柱脚金物算定表"});
     }
+    if (const OtherColumnJoints others = otherColumnJoints(document); !others.columns.empty())  // lane housefix2
+      t.rows.push_back({joints, "耐力壁の付かない柱の柱頭・柱脚（令第47条）", otherColumnNote(document), others.known() ? "入力済み" : "未入力", "接合金物の一覧"});
   }
   // Lane submitset: the framing plans' and the 軸組図's matters (審査マニュアル 1-8, 令第44条〜第47条), so the 仕様表 can stand
   // for them when they are not attached (特定木造建築物).
   for (auto& row : framingSpecificationRows(document)) t.rows.push_back(std::move(row));
+  if (const auto attic = atticVentOf(document))  // lane housefix2
+    t.rows.push_back({"小屋裏（天井断熱）", "小屋裏換気", attic->words, attic->given ? "入力済み" : "未入力", ""});
   // 4. The openings: one row per mark of the 建具表.
   const std::string openings = "開口部の形状・寸法";
   const OpeningSchedule schedule = openingSchedule(document);
@@ -12801,7 +12874,10 @@ draw::Table interiorAreaTable(const Document& document) {
   std::map<std::string, double> unitVolume;
   std::map<ObjectId, double> innerVolume, routeVolume;
   for (const RoomRow& r : rooms)
-    if (r.innerKnown && r.ceilingHeight > 0) innerVolume[r.id] = r.innerArea / 1e6 * r.ceilingHeight / 1000.0;
+    if (r.innerKnown && r.ceilingHeight > 0) {
+      double& v = innerVolume[r.id] = r.innerArea / 1e6 * r.ceilingHeight / 1000.0;
+      for (const RoomVoid& above : r.voids) v += above.volume();  // lane housefix2
+    }
   for (const RoomRow& r : rooms)
     if (!r.fanUnit.empty() && innerVolume.count(r.id)) unitVolume[r.fanUnit] += innerVolume.at(r.id);
   const std::vector<VentilationUnitNeed> units = ventilationUnits(document);
@@ -12825,14 +12901,15 @@ draw::Table interiorAreaTable(const Document& document) {
     if (!limited(f) && !limited(w) && !limited(c) && !limited(b)) continue;
     const bool dwelling = r.daylightKind == "dwelling" || (route != routes.end() && route->second.dwelling);
     char a[32], nText[32], s2Text[32], s3Text[32], sum[32];
-    if (!r.innerKnown || !(r.ceilingHeight > 0)) {
+    if (!r.innerKnown || !(r.ceilingHeight > 0) || !openVoidOf(r).empty()) {
       ++open;
       t.rows.push_back({r.name, r.level, dwelling ? "住宅等の居室" : "住宅等の居室以外", "", "", "", "", "",
                         "未評価（内法の面積・天井高が要る）"});
       continue;
     }
     const double area = r.innerArea / 1e6, h = r.ceilingHeight / 1000.0;
-    const double wallArea = r.innerPerimeter / 1000.0 * h;
+    double wallArea = r.innerPerimeter / 1000.0 * h, voidVolume = 0;  // lane housefix2: with the 吹抜け's
+    for (const RoomVoid& above : r.voids) wallArea += above.wallM2, voidVolume += above.volume();
     double s2 = 0, s3 = 0;
     for (const auto& [k, s] : {std::pair<std::string, double>{f, area}, {w, wallArea}, {c, area}}) {
       if (k == "second") s2 += s;
@@ -12845,7 +12922,7 @@ draw::Table interiorAreaTable(const Document& document) {
     const bool rateOpen = r.fanM3h > 0 && unit && (!unit->problem.empty() || !unit->sharedNames.empty() || unit->airflow < 0);
     if (r.fanM3h > 0 && !rateOpen) {
       const double volume = !r.fanUnit.empty() && unitVolume.count(r.fanUnit) ? unitVolume.at(r.fanUnit)
-                                                                                           : area * h + (routeVolume.count(r.id) ? routeVolume.at(r.id) : 0.0);
+                                                                                           : area * h + voidVolume + (routeVolume.count(r.id) ? routeVolume.at(r.id) : 0.0);
       if (volume > 0) n = r.fanM3h / volume;
     }
     // docs/lanes/vent2.md: 告示273号 第1 (天井高 2.7m 以上, Vr = nAh met) counts as 0.7 回以上; 第2 as 0.5〜0.7 (住宅等以外).

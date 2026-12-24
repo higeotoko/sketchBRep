@@ -15,6 +15,7 @@
 #include "StepNames.h"  // lane gui3
 #include "sbr/ConstructionFrame.h"  // lane frameinputs
 #include "sbr/FrameJoints.h"  // lane frame238 (B)
+#include "sbr/doc/EarthFloor.h"  // lane housefix2
 #include "sbr/doc/SheetAgreement.h"  // lane energyfix
 #include "sbr/doc/Loads.h"  // lane guidefix1
 #include "sbr/doc/Region.h"
@@ -1674,6 +1675,12 @@ void MainWindow::buildUi() {
               }
               doc::RoomFinish finish = doc::roomFinishOf(*marker);
               const std::string word = text.trimmed().toStdString();
+              if (key.startsWith(QStringLiteral("earth_floor_"))) {  // lane housefix2: a part's earth floor's own finish
+                const auto done = doc::setEarthFloorFinish(modeler_, nlohmann::json{{"room", id}, {key.mid(12).toStdString(), word}}.dump());
+                if (!done) reportError(tr("室の仕上げを変えられません: %1").arg(userMessage(QString::fromStdString(done.error()))));
+                refreshPanels();
+                return;
+              }
               if (key == QStringLiteral("use")) finish.use = word;
               else if (key == QStringLiteral("floor")) finish.floor = word;
               else if (key == QStringLiteral("wall")) finish.wall = word;

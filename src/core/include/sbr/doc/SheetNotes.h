@@ -37,6 +37,8 @@ std::vector<std::vector<std::string>> rafterTieRows(const Document& document);
 // 15: the finish schedule's (仕上げ表) columns 床の下地・巾木・壁の下地・天井の下地・廻り縁 (each only when some room has one)
 // and 内装制限 (準不燃, the rooms the stage 4 row 内装制限（火を使用する室）names), added to the table made from `rooms`.
 void finishScheduleColumns(const Document& document, const RoomSchedule& rooms, draw::Table& table);
+// Lane housefix2: the 仕上げ表's row of each earth floor that is a part of its room, after the room's (called after the columns).
+void earthFloorFinishRows(const Document& document, const RoomSchedule& rooms, draw::Table& table);
 
 // 21: 必要換気量の計算（全体）: per room (the 居室 whose 必要有効換気量 is worked out, requiredAirflow) its floor area,
 // ceiling height, 気積, 換気回数, 必要有効換気量 and the airflow of its fan unit; per storey and in all: 換気対象気積,

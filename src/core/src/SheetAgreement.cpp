@@ -10,6 +10,7 @@
 
 #include "sbr/RoofTypes.h"
 #include "sbr/doc/Document.h"
+#include "sbr/doc/Lighting.h"  // lane housefix2
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RoofLayers.h"
 #include "sbr/doc/Schedules.h"
@@ -196,6 +197,27 @@ std::vector<std::size_t> insulatedLayers(const Document& document, const Object&
   if (!out.empty() || given.value("placement", std::string()) != "fill") return out;
   const auto cavity = cavityOf(document, object, attr(object, "kind"), material);
   return cavity ? cavity->layers : out;
+}
+
+// Lane housefix2: what the plans have placed that the 機器表 takes from them.
+PlacedEquipment placedEquipment(const Document& document) {
+  PlacedEquipment out;
+  const auto rooms = placedRooms(document);
+  std::vector<std::string> places;
+  for (const auto& d : Modeler::devicesIn(document)) {
+    if (const LightDeviceKind* light = lightDeviceKind(d.kind); light && light->group == "light") ++out.lights;
+    if (d.kind != "range_hood") continue;
+    ++out.hoods;
+    if (d.flowM3h) out.hoodM3h.push_back(*d.flowM3h);
+    for (const PlacedRoom& r : rooms)
+      if (!r.outline.empty() && d.position.Z() >= r.z0 && d.position.Z() < r.z1 && insidePlan(r.outline, d.position.X(), d.position.Y())) {
+        const std::string place = r.name + (r.level.empty() ? "" : "（" + r.level + "）");
+        if (std::find(places.begin(), places.end(), place) == places.end()) places.push_back(place);
+        break;
+      }
+  }
+  out.hoodPlaces = joined(places);
+  return out;
 }
 
 std::vector<InsulationDepthIssue> insulationDepthIssues(const Document& document, const std::vector<ObjectId>& only) {

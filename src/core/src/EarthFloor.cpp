@@ -424,8 +424,11 @@ StepFit fitStep(Modeler& m, const StepRun& run, Modeler::MemberSpec spec, double
 }
 
 json shapeJson(const EarthFloorShape& s) {
-  return {{"outline", points(s.outline)}, {"whole", s.whole}, {"floor_offset", s.floorOffset}, {"thickness", s.thickness},
-          {"fill", s.fill}, {"step", s.step}};
+  json j = {{"outline", points(s.outline)}, {"whole", s.whole}, {"floor_offset", s.floorOffset}, {"thickness", s.thickness},
+            {"fill", s.fill}, {"step", s.step}};
+  if (!s.finish.empty()) j["finish"] = s.finish;  // lane housefix2
+  if (!s.skirting.empty()) j["skirting"] = s.skirting;
+  return j;
 }
 const RoomInfo* findRoom(const std::vector<RoomInfo>& rooms, const ObjectId& id) {
   for (const RoomInfo& r : rooms)
@@ -638,7 +641,33 @@ std::optional<EarthFloorShape> earthFloorOf(const Document& document, const Obje
   s.thickness = j.value("thickness", 150.0);
   s.fill = j.value("fill", true);
   s.step = j.value("step", true);
+  s.finish = j.value("finish", std::string());  // lane housefix2
+  s.skirting = j.value("skirting", std::string());
   return s;
+}
+
+std::string earthFloorRowName(const EarthFloorShape& floor) { return floor.name + "（土間）"; }
+
+Result<std::string> setEarthFloorFinish(Modeler& m, const std::string& argsJson) {
+  using R = Result<std::string>;
+  const json a = json::parse(argsJson, nullptr, false);
+  if (!a.is_object() || !a.contains("room") || !a.at("room").is_string()) return R::failure("土間のある室（room: 室の id）を指定します");
+  const ObjectId roomId = a.at("room").get<std::string>();
+  const Object* marker = m.document().find(roomId);
+  auto s = marker ? earthFloorOf(m.document(), *marker) : std::nullopt;
+  if (!s) return R::failure("この室に土間はありません: " + roomId);
+  if (marker->locked) return R::failure("室「" + marker->name + "」はロックされています");
+  if (s->whole) return R::failure("室「" + s->name + "」は室ぜんぶが土間です。仕上げは室の仕上げ（床・巾木）で入れます");
+  for (const auto& [key, value] : a.items()) {
+    if (key == "room") continue;
+    if (key != "finish" && key != "skirting") return R::failure("不明な項目: " + key);
+    if (!value.is_string()) return R::failure(key + " は言葉です");
+    const std::string words = value.get<std::string>();
+    if (words.find_first_of("\r\n") != std::string::npos || words.size() > 300) return R::failure("土間の仕上げは 1 行、100 字までです");
+    (key == "finish" ? s->finish : s->skirting) = words;
+  }
+  if (const Status done = m.setAttribute({roomId}, kShape, shapeJson(*s).dump()); !done) return R::failure(done.message());
+  return json{{"room", roomId}, {"name", s->name}, {"finish", s->finish}, {"skirting", s->skirting}}.dump();
 }
 
 std::vector<EarthFloorShape> earthFloorsIn(const Document& document) {
@@ -715,6 +744,7 @@ Result<std::string> makeEarthFloor(Modeler& m, const std::string& argsJson) {
     if (a.contains(key) && !a.at(key).is_boolean()) return R::failure(std::string(key) + " は true / false です");
   s.fill = a.value("fill", kept ? kept->fill : true);
   s.step = a.value("step", kept ? kept->step : true);
+  if (kept && !s.whole) s.finish = kept->finish, s.skirting = kept->skirting;  // lane housefix2
   // No two earth floors over each other.
   for (const EarthFloorShape& other : earthFloorsIn(m.document())) {
     if (other.room == roomId || std::abs(other.floorZ - s.floorZ) > 1.0) continue;
@@ -873,6 +903,7 @@ std::string earthFloorsJson(const Document& document) {
     }
     out["earth_floors"].push_back({{"room", s.room}, {"name", s.name}, {"whole", s.whole}, {"outline", points(s.outline)},
                                    {"floor_offset", s.floorOffset}, {"top_z", s.top()}, {"thickness", s.thickness},
+                                   {"finish", s.finish}, {"skirting", s.skirting},
                                    {"area_m2", std::round(std::abs(area2(s.outline)) / 2 / 1e4) / 100}, {"floors_opened", floors},
                                    {"floor_framing_inside", framing}, {"concrete", concrete.empty() ? json() : json(concrete)},
                                    {"steps", stepsOf(document, s.room).size()}, {"problems", problems}});

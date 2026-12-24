@@ -152,6 +152,7 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
               "２階建ての木造一戸建て住宅（軸組構法）等の確認申請・審査マニュアル」2024年11月 第3版 pp.100-102（図3-19、表3-14）"
               "と同正誤表（2024年11月27日）、接合方法は同マニュアル（経過措置対応版）の使用金物一覧（告示1460号 表三）による。"},
              {"columns", json::array()},
+             {"others", json::array()},  // lane housefix2: the columns with no bearing wall
              {"reasons", json::array()}};
     const auto fail = [&](const std::string& why) {
       out["status"] = "not_evaluated";
@@ -656,7 +657,27 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
           row["directions"][dir] = dj;
           best = std::max(best, n);
         }
-        if (!any) continue;  // no bearing wall at this column: not one the N value is asked of
+        if (!any) {  // no bearing wall at this column: not one the N value is asked of
+          // Lane housefix2: told apart, with what is put at its ends (OtherColumns.h): its joint is under 令第47条.
+          json other{{"floor", row["floor"]}, {"floor_id", row["floor_id"]}, {"number", row["number"]}, {"at", row["at"]}, {"column", key}};
+          json put = json::object();
+          const bool passes = key.find("通し柱") != std::string::npos;
+          for (const char* end : {"head", "foot"}) {
+            const std::string keyName = std::string(end) + "_key";
+            if (passes && (std::string(end) == "head" ? f < storeys : f > 1)) continue;  // it goes on: no joint there
+            if (!row.contains(keyName)) {
+              put[end] = nullptr;
+              continue;
+            }
+            const std::string at = row.at(keyName).get<std::string>();
+            const auto it = installed.find(at);
+            put[end] = it == installed.end() ? json(nullptr) : json(it->second);
+            other[keyName] = at;
+          }
+          other["installed"] = put;
+          out["others"].push_back(std::move(other));
+          continue;
+        }
         {
           json t = tableWay(f, p, isCorner, upperCorner, upper);
           const std::string ts = t.value("status", std::string());

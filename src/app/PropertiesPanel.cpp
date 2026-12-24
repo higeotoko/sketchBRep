@@ -59,6 +59,7 @@
 #include "sbr/doc/VentOutlets.h"  // lane drawpolish1
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/EarthFloor.h"      // docs/lanes/doma.md
+#include "sbr/doc/OpeningSwing.h"    // lane housefix2
 #include "sbr/doc/Porch.h"           // docs/lanes/porch.md
 #include "sbr/doc/BayWindow.h"       // docs/lanes/baywindow.md
 #include "sbr/doc/RegionalRules.h"   // docs/lanes/smallfix4.md
@@ -2039,6 +2040,10 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         // Lane sheetnotes: the boards under each finish and the 巾木・廻り縁 (the finish schedule's columns).
         word(tr("床の下地"), "floor_base", finish.floorBase, tr("例：構造用合板 t24"));
         word(tr("巾木"), "skirting", finish.skirting, tr("例：木製 H60"));
+        if (const auto doma = doc::earthFloorOf(modeler.document(), *o); doma && !doma->whole) {  // lane housefix2
+          word(tr("土間の仕上げ"), "earth_floor_finish", doma->finish, tr("例：磁器質タイル 300角"));
+          word(tr("土間の巾木"), "earth_floor_skirting", doma->skirting, tr("例：磁器質タイル H100"));
+        }
         word(tr("壁"), "wall", finish.wall, tr("例：PB t12.5 クロス貼り"));
         word(tr("壁の下地"), "wall_base", finish.wallBase, tr("例：PB t12.5"));
         word(tr("天井"), "ceiling", finish.ceiling, tr("例：PB t9.5 クロス貼り"));
@@ -3197,8 +3202,8 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         if (!fittings.is_object()) fittings = nlohmann::json::object();
       }
     }
-    // Door / window kinds, shown in the plan (cut) and on plan drawings. 外 = the side the
-    // opening was made from, 内 = the other side; left / right as seen from the side it opens to.
+    // Door / window kinds, shown in the plan (cut) and on plan drawings. 内 = into the room the door is for
+    // (lane housefix2); left / right as seen from the side it opens to.
     std::vector<std::pair<QString, std::string>> kinds;
     for (const auto& c : draw::fittingChoices()) kinds.emplace_back(QString::fromStdString(c.label), c.fitting);
     for (const doc::Modeler::OpeningInfo& op : *openings) {
@@ -3257,10 +3262,11 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       if (!ways.empty()) {
         auto* way = new QComboBox;
         way->setObjectName(QStringLiteral("openingWay%1").arg(index));
-        way->setToolTip(tr("開き方。外＝開口をあけた面の側、内＝反対側。左右は開く側から見て（引戸は開口をあけた面の側から見て）。"
+        const bool atFace = doc::OpeningSwing(modeler.document()).roomAtFace(id, op.id);  // lane housefix2: as the 建具表
+        way->setToolTip(tr("開き方。内開き・外開きは、その戸を使う室から見て（外壁の戸は屋内から）。左右は開く側から見て（引戸は開口をあけた面の側から見て）。"
                            "迷ったら「平面で」：扉の横にマウスを乗せると、その開き方を描きます"));
         for (const auto& c : ways) {
-          way->addItem(QString::fromStdString(c.label), QString::fromStdString(c.fitting));
+          way->addItem(QString::fromStdString(doc::swingWords(c.label, atFace)), QString::fromStdString(c.fitting));
           bool same = true;
           const nlohmann::json keys = nlohmann::json::parse(c.fitting);  // kept: a loop over a temporary's items would dangle
           for (const auto& [key, value] : keys.items())

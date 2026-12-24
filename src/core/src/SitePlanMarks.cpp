@@ -24,6 +24,7 @@
 #include <TopoDS.hxx>
 
 #include "DrawingInternal.h"
+#include "sbr/doc/RoofPlan.h"  // lane housefix2
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"  // lane layout
 #include "sbr/doc/Modeler.h"
@@ -896,6 +897,37 @@ void siteBuildingLines(const doc::Document& document, const ViewSpec& spec, std:
       i.legend = "屋根（軒・棟・隅棟）";  // lane hlast: its own legend row, apart from the other dashed lines
     }
   hidden.erase(std::remove_if(hidden.begin(), hidden.end(), allOnRoof), hidden.end());
+  // Lane housefix2: the building's outline is its outer walls': the rooms' own outlines had every partition of both storeys on
+  // the site plan in the same line, a plan no storey has. (The rooms' where the outer walls cannot be told.)
+  if (const auto outer = doc::outerWallLines(document); !outer.empty()) {
+    std::vector<std::array<gp_Pnt2d, 2>> left;
+    for (const auto& [a, b] : outer) left.push_back({uv(a), uv(b)});
+    while (!left.empty()) {  // walked end to end: one closed outline for each ring, an open run as it is
+      std::vector<gp_Pnt2d> run{left.back()[0], left.back()[1]};
+      left.pop_back();
+      for (bool more = true; more && run.front().Distance(run.back()) > 1.0;) {
+        more = false;
+        for (std::size_t k = 0; k < left.size() && !more; ++k)
+          for (const int end : {0, 1}) {
+            const gp_Pnt2d &on = left[k][static_cast<std::size_t>(end)], &off = left[k][static_cast<std::size_t>(1 - end)];
+            if (more || (on.Distance(run.back()) > 1.0 && on.Distance(run.front()) > 1.0)) continue;
+            if (on.Distance(run.back()) <= 1.0) run.push_back(gp_Pnt2d(off));
+            else run.insert(run.begin(), gp_Pnt2d(off));
+            more = true;
+            left.erase(left.begin() + static_cast<std::ptrdiff_t>(k));
+            break;
+          }
+      }
+      Item i;
+      i.kind = Item::Kind::Polyline;
+      i.pen = Pen::Visible;
+      i.closed = run.size() > 3 && run.front().Distance(run.back()) <= 1.0;
+      if (i.closed) run.pop_back();
+      i.points = std::move(run);
+      outline.push_back(std::move(i));
+    }
+    return;
+  }
   // The same outline twice (a storey's outline found at two levels) is drawn once.
   std::set<std::vector<std::pair<long long, long long>>> drawn;
   for (auto& points : walls) {

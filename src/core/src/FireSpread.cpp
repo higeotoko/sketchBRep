@@ -340,7 +340,9 @@ FireSpreadStudy fireSpreadStudy(const Document& document, bool contours, bool op
   try {
     if (contours && geometry && !out.bases.empty()) {
       out.limits3 = contour(out, *geometry, 3000, out.band3);
-      out.limits5 = contour(out, *geometry, 5000, out.band5);
+      // Lane housefix2: the 5 m is for the storeys from the 2nd up: none of a house of one storey (its levels read).
+      if (out.floors.empty() || std::any_of(out.floors.begin(), out.floors.end(), [](const auto& f) { return f.metres == 5; }))
+        out.limits5 = contour(out, *geometry, 5000, out.band5);
     }
   } catch (const Standard_Failure&) {
     out.limits3.Nullify();

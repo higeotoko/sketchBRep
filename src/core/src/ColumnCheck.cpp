@@ -397,6 +397,8 @@ StructuralSpecs structuralSpecsOf(const Document& document) {
   s.braceNotch = j.value("brace_notch", std::string());
   s.floorBracing = j.value("floor_bracing", std::string());
   s.columnNotch = j.value("column_notch", std::string());
+  s.otherColumnJoint = j.value("other_column_joint", std::string());  // lane housefix2
+  s.atticVent = j.value("attic_vent", std::string());
   return s;
 }
 

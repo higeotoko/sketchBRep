@@ -14,6 +14,7 @@
 #include <nlohmann/json.hpp>
 
 #include "sbr/doc/Document.h"
+#include "sbr/doc/OpeningSwing.h"  // lane housefix2
 #include "sbr/doc/Modeler.h"
 
 #ifdef _WIN32
@@ -495,11 +496,11 @@ std::string sashHandOf(const std::string& fitting) {
 }
 
 namespace {
-std::string wayText(const nlohmann::json& f) {
+std::string wayText(const nlohmann::json& f, bool roomAtFace) {  // lane housefix2: seen from its room, as the 建具表
   const std::string type = f.value("type", std::string());
   if (type == "swing_single" || type == "swing_unequal")
     return std::string(f.value("hinge", std::string("left")) == "right" ? "右吊元" : "左吊元") + "・" +
-           (f.value("swing", std::string("in")) == "out" ? "外開き" : "内開き");
+           ((f.value("swing", std::string("in")) == "out") != roomAtFace ? "外開き" : "内開き");
   if (type == "sliding_single") return f.value("slide", std::string("left")) == "right" ? "右へ引く" : "左へ引く";
   return {};
 }
@@ -531,22 +532,23 @@ Status applySash(Modeler& modeler, const ObjectId& host, std::size_t index, cons
   // the opening's own way stays (said when the maker's 左右 is not checked for this product).
   std::string note;
   const std::string type = fitting.value("type", std::string());
+  const bool atFace = fitting.contains("swing") && OpeningSwing(modeler.document()).roomAtFace(*object, *it);
   if (!choice.hand.empty()) {
-    const std::string was = wayText(before.value("type", std::string()) == type ? before : fitting);
+    const std::string was = wayText(before.value("type", std::string()) == type ? before : fitting, atFace);
     fitting.update(nlohmann::json::parse(sashHandFitting(type, choice.hand)));
-    const std::string now = wayText(fitting);
+    const std::string now = wayText(fitting, atFace);
     note = "勝手 " + std::string(choice.hand == "L" ? "左（L）" : "右（R）") + "：" + now +
            (was != now && before.value("type", std::string()) == type ? "（開口は " + was + " だったので変えました）" : "");
   } else if (!r.product->hands.empty() || type.rfind("swing", 0) == 0) {
-    const std::string now = wayText(fitting);
+    const std::string now = wayText(fitting, atFace);
     if (!now.empty())
       note = sashHandConfirmed(*r.family, *r.product)
                  ? "勝手は開口のまま：" + now + "（" + (sashHandOf(fitting.dump()) == "L" ? "左（L）" : "右（R）") + "）"
                  : "勝手は開口のまま：" + now + "（この製品の勝手の左右がどちらから見た左右か資料で確かめていないので、注文の時に確かめる）";
     if (!now.empty() && !productSwing.empty() && before.value("type", std::string()) == type &&
         before.value("swing", std::string("in")) != productSwing)
-      note += std::string("。この製品は") + (productSwing == "out" ? "外開き" : "内開き") + "なので、開口の" +
-              (productSwing == "out" ? "内開き" : "外開き") + "を変えました";
+      note += std::string("。この製品は") + ((productSwing == "out") != atFace ? "外開き" : "内開き") + "なので、開口の" +
+              ((productSwing == "out") != atFace ? "内開き" : "外開き") + "を変えました";
   }
   if (said) *said = note;
   std::string mark;

@@ -703,6 +703,35 @@ ElectricalPlan electricalPlan(const Document& document, const draw::ViewSpec& sp
   return out;
 }
 
+// Lane housefix2: the machines on this storey that take their own supply (IH, a hood, fans, a water heater): the plan has no
+// symbol for it and said nothing, so an all-electric house read as if it needed none.
+static std::string powerNotGivenNote(const Document& document, double cutZ) {
+  double floor = -1e300, next = 1e300, lowest = 1e300;
+  for (const FloorLevel& l : document.settings().levels) {
+    if (!isFloorLevelName(l.name)) continue;
+    lowest = std::min(lowest, l.elevation);
+    if (l.elevation <= cutZ) floor = std::max(floor, l.elevation);
+    else next = std::min(next, l.elevation);
+  }
+  if (floor <= lowest) floor = -1e300;  // what stands on the ground beside the house: the lowest storey's
+  std::map<std::string, std::string> labels(Modeler::deviceKinds().begin(), Modeler::deviceKinds().end());
+  std::vector<std::pair<std::string, int>> machines;
+  for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
+    if (d.position.Z() < floor || d.position.Z() >= next || !document.isVisible(d.id)) continue;
+    std::string name;
+    if (d.kind == "cooking_appliance" && d.fuel == "electric") name = "電気のこんろ（IH など）";
+    else if (d.kind == "range_hood" || d.kind == "exhaust_fan" || d.kind == "water_heater") name = labels.count(d.kind) ? labels.at(d.kind) : d.kind;
+    if (name.empty()) continue;
+    const auto it = std::find_if(machines.begin(), machines.end(), [&](const auto& k) { return k.first == name; });
+    if (it == machines.end()) machines.push_back({name, 1});
+    else ++it->second;
+  }
+  if (machines.empty()) return {};
+  std::string list;
+  for (const auto& [name, count] : machines) list += (list.empty() ? "" : "・") + name + (count > 1 ? " " + std::to_string(count) + " 台" : "");
+  return "この図に描いていない電源：" + list + "。専用回路・電圧（200 V など）・結線の位置は未入力（機器の製品で決める）。";
+}
+
 void finishElectricalPlan(const Document& document, const ElectricalPlan& plan, draw::View& view) {
   std::set<std::string> rooms;
   for (const RoomInfo& r : Modeler::roomsIn(document)) rooms.insert(r.name);
@@ -782,6 +811,7 @@ void finishElectricalPlan(const Document& document, const ElectricalPlan& plan, 
   view.dimensions = plan.dimensions;
   view.notes.clear();
   view.calculationNotes = plan.notes;
+  if (std::string power = powerNotGivenNote(document, view.spec.frame.Location().Z()); !power.empty()) view.calculationNotes.push_back(std::move(power));
 }
 
 std::pair<std::string, std::string> lightLegend(const LightDevice& device) {

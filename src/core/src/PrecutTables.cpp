@@ -215,38 +215,17 @@ void hardwareForWork(const Document& document, draw::Table& table) {
   const auto swap = [](std::string& s, const std::string& from, const std::string& to) {
     if (const auto at = s.find(from); at != std::string::npos) s.replace(at, from.size(), to);
   };
-  std::size_t after = 0;
-  for (std::size_t k = 0; k < table.rows.size(); ++k) {
-    auto& row = table.rows[k];
+  for (auto& row : table.rows) {
     if (row[1] == "アンカーボルト") {
       row[1] = "アンカーボルト M12（土台緊結用）";
       swap(row[4], "伏図の印（凡例のアンカーボルト）", "伏図の○（凡例のアンカーボルト M12）");  // (M16 has a mark of its own)
-      after = k + 1;
     }
+    if (row[1] == kHoldDownBoltRow) swap(row[4], kHoldDownBoltPlace, "基礎・土台伏図の△の柱");
     if (row[1] == "継手") {
       if (row[0] == "根太" || row[0] == "垂木" || row[0] == "隅木" || row[0] == "谷木" || row[0] == "登り梁")
         swap(row[4], "位置は伏図の継手の印", "伏図に印は描いていない（位置は伏図の注）");
     }
   }
-  // The bolts of the hold-downs: one for each metal at the foot (「HD-B15×2」 is two).
-  std::map<std::string, std::string> names;
-  for (const auto& m : construction::jointMethods()) names[m.mark] = m.abbreviation;
-  std::map<std::string, std::vector<std::string>> places;
-  int bolts = 0;
-  for (const auto& h : draw::detail::holdDownColumns(document)) {
-    if (!h.firstStorey || !h.foot) continue;
-    const std::string& name = names[h.mark];
-    int each = 1;
-    if (const auto at = name.rfind("×"); at != std::string::npos) each = std::max(1, std::atoi(name.c_str() + at + std::string("×").size()));
-    bolts += each;
-    places[h.mark + (name.empty() ? "" : " " + name)].push_back(gridPlace(document, h.x, h.y));
-  }
-  if (bolts == 0) return;
-  std::vector<std::string> where;
-  for (const auto& [mark, at] : places) where.push_back(mark + "：" + joined(at, "、"));
-  table.rows.insert(table.rows.begin() + static_cast<std::ptrdiff_t>(after),
-                    {"1階の柱脚と基礎", "アンカーボルト M16（引き寄せ金物用）", std::to_string(bolts), "製品・埋込み長さ・柱芯からの離れ 未入力",
-                     "基礎・土台伏図の△の柱（金物の略称の「×2」は 1 本の柱に 2 本）。" + joined(where, "／")});
 }
 
 std::set<std::pair<int, std::size_t>> linesNotShown(const Document& document, const std::vector<double>& x, const std::vector<double>& y,

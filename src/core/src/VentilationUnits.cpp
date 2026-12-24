@@ -75,9 +75,9 @@ std::vector<VentilationUnitNeed> ventilationUnits(const Document& document, bool
     u.roomNames.push_back(r.name);
     if (const auto vr = requiredAirflow(r)) {
       u.required += *vr;
-      u.volume += r.centreArea / 1e6 * r.ceilingHeight / 1000.0;
+      u.volume += roomAirVolume(r);  // lane housefix2
     } else if (u.problem.empty()) {
-      u.problem = r.name + " の必要有効換気量を出せません（居室の区分・天井高・室の範囲）";
+      u.problem = r.name + " の必要有効換気量を出せません（居室の区分・天井高・室の範囲" + (openVoidOf(r).empty() ? "" : "・上の吹抜けの天井高") + "）";
     }
   }
   // Lane codereview2: a room on the way with no ceiling height has no volume and was left out unsaid: the sum is not whole.
@@ -88,9 +88,11 @@ std::vector<VentilationUnitNeed> ventilationUnits(const Document& document, bool
       const auto row = rowOf.find(p.pathRooms[k]);
       if (row == rowOf.end() || unitOf.count(p.pathRooms[k])) continue;
       const RoomRow& r = *row->second;
-      if (r.wholeHouse == "exclude" || !r.counted || r.centreArea <= 0 || r.ceilingHeight > 0) continue;
+      if (r.wholeHouse == "exclude" || !r.counted || r.centreArea <= 0 || !r.voidOver.empty()) continue;
+      const std::string above = openVoidOf(r);  // lane housefix2
+      if (r.ceilingHeight > 0 && above.empty()) continue;
       if (std::string& problem = units[unit->second].problem; problem.empty())
-        problem = r.name + "（経路）の天井高が未入力で、必要有効換気量の合計を出せません";
+        problem = r.name + "（経路）" + (r.ceilingHeight > 0 ? "の上の" + above : std::string()) + "の天井高が未入力で、必要有効換気量の合計を出せません";
     }
   }
   // The rooms counted with the 居室, each on the unit (or the units together) of the 居室 whose way it is.
@@ -122,7 +124,7 @@ std::vector<VentilationUnitNeed> ventilationUnits(const Document& document, bool
     if (owners.empty())
       for (std::size_t k = 0; k < units.size(); ++k) owners.insert(k);
     if (owners.empty()) continue;
-    const double volume = r.centreArea / 1e6 * r.ceilingHeight / 1000.0, need = route->second.rate * volume;
+    const double volume = roomAirVolume(r), need = route->second.rate * volume;
     const std::string name = r.name + route->second.mark();
     if (owners.size() == 1) {
       VentilationUnitNeed& u = units[*owners.begin()];
