@@ -1383,8 +1383,18 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
     // outside on a short leader, then in the margin's column.
     if (toMargin && onWhite) {
       const std::vector<gp_Pnt2d>* room = nullptr;
-      for (const auto& area : roomAreas)
-        if (area.size() >= 3 && insidePolygon(mark.at, area)) room = &area;
+      // Lane houses2 (例題K 2FL: 「クローゼット」 was written over the stair of the hall beside it): the outlines of two rooms
+      // can hold the point (a hall's outline round a small room): the smallest is the room's own.
+      double least = 1e300;
+      for (const auto& area : roomAreas) {
+        if (area.size() < 3 || !insidePolygon(mark.at, area)) continue;
+        double twice = 0.0;
+        for (std::size_t k = 0; k < area.size(); ++k) {
+          const gp_Pnt2d &p = area[k], &q = area[(k + 1) % area.size()];
+          twice += p.X() * q.Y() - q.X() * p.Y();
+        }
+        if (std::abs(twice) < least) least = std::abs(twice), room = &area;
+      }
       if (room) {
         Box area;
         for (const gp_Pnt2d& p : *room) area.add(p);

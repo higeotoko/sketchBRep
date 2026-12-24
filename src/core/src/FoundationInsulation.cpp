@@ -2,10 +2,13 @@
 #include "sbr/doc/FoundationInsulation.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <nlohmann/json.hpp>
 
 #include "sbr/doc/Document.h"
+#include "sbr/doc/EarthFloor.h"
+#include "sbr/doc/EnvelopeInputs.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/SheetNotes.h"  // energyRegion
 #include "ThicknessText.h"  // lane tablefix
@@ -86,6 +89,40 @@ std::string foundationInsulationText(const Document& document) {
     seen.push_back(text);
     out += (out.empty() ? "" : "、") + text;
   }
+  return out;
+}
+
+bool foundationInsulationForEarthOnly(const Document& document) {
+  if (earthFloorsIn(document).empty()) return false;
+  bool any = false;
+  for (const Object& o : document.objects()) {
+    if (attr(o, "kind") != "foundation_stem" || Modeler::insulationText(o).empty()) continue;
+    any = true;
+  }
+  if (!any) return false;
+  const EnvelopeInputs in = envelopeInputs(document);
+  return in.foundation.any && in.foundation.scope == "earth";
+}
+
+std::string foundationInsulationWithScope(const Document& document) {
+  const std::string text = foundationInsulationText(document);
+  return text.empty() || !foundationInsulationForEarthOnly(document) ? text : text + "（土間床等のまわりだけ）";
+}
+
+std::optional<gp_Dir> intoEarthFloorAt(const Document& document, const gp_Pnt& at, double within) {
+  std::optional<gp_Dir> out;
+  double best = within;
+  for (const EarthFloorShape& f : earthFloorsIn(document))
+    for (std::size_t k = 0; k < f.outline.size(); ++k) {
+      const gp_Pnt &a = f.outline[k], &b = f.outline[(k + 1) % f.outline.size()];
+      const double dx = b.X() - a.X(), dy = b.Y() - a.Y(), length = std::hypot(dx, dy);
+      if (length < 1.0) continue;
+      const double along = ((at.X() - a.X()) * dx + (at.Y() - a.Y()) * dy) / length;
+      const double across = (-(at.X() - a.X()) * dy + (at.Y() - a.Y()) * dx) / length;
+      if (along < 1.0 || along > length - 1.0 || std::abs(across) > best) continue;
+      best = std::abs(across);
+      out = gp_Dir(-dy / length, dx / length, 0);  // the outline runs counter-clockwise: its left is inside
+    }
   return out;
 }
 

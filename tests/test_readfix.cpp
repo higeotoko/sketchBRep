@@ -272,12 +272,13 @@ TEST(Readfix, CheckerTellsAReferenceToASheetThatIsNotThere) {
   draw::Table t;
   t.title = "仕様表";
   t.headers = {"事項", "詳しくは"};
-  t.rows = {{"基礎", "基礎・地盤説明書・基礎断面詳細図"}, {"部材", "使用構造材料一覧表（A-03）"}};
+  t.rows = {{"基礎", "基礎・地盤説明書・基礎断面詳細図"}, {"部材", "使用構造材料一覧表（A-03）"}, {"筋かい", "軸組図"}};
   t.notes = {"符号の断面は「部材符号表（小屋伏図）」に書きました。", "条文の「仕様表」に当たる表です。"};
   draw::SheetSpec spec;
   spec.paper = "A3";
   for (const auto& [name, table] : {std::pair<std::string, draw::Table>{"仕様表", t}, {"基礎・地盤説明書", {"基礎・地盤説明書", {"項目"}, {{"地盤"}}, {}}},
-                                    {"使用構造材料一覧表", {"使用構造材料一覧表", {"項目"}, {{"柱"}}, {}}}}) {
+                                    {"使用構造材料一覧表", {"使用構造材料一覧表", {"項目"}, {{"柱"}}, {}}},
+                                    {"X1通り軸組図", {"X1通り軸組図", {"項目"}, {{"柱"}}, {}}}}) {  // 「軸組図」 is this one (lane houses2)
     const auto sheet = draw::tableSheet(table, spec);
     ASSERT_TRUE(sheet);
     set.sheets.push_back(*sheet);

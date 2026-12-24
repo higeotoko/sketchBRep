@@ -622,7 +622,8 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
         for (const Item* t : wordsOf(set.sheets[i])) leftOut += t->text;
     const auto there = [&](const std::string& name) {
       return known.count(name) || (!leftOut.empty() && contains(leftOut, name)) || std::any_of(known.begin(), known.end(), [&](const std::string& k) {
-               return endsWith(k, " " + name) || startsWith(k, name + "（");  // 平面図: the 1FL 平面図; 配置図: the 配置図（検討用）
+               // Lane houses2 (例題J・K): 「軸組図」 is the set's 「X1通り軸組図」… (the grid line's name before the kind).
+               return endsWith(k, " " + name) || endsWith(k, "通り" + name) || startsWith(k, name + "（");  // 平面図: the 1FL 平面図; 配置図: the 配置図（検討用）
              });
     };
     for (std::size_t i = 0; i < n; ++i) {
@@ -1391,15 +1392,17 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
   // Lane auditfix1 (審査 A-1): where the parts' sum turns an enough wall quantity short, an error of its own.
   const auto shortfalls = set.windAreas.empty() ? std::vector<WindAreaShortfall>{} : windAreaShortfalls(document);
   for (const auto& w : set.windAreas) {
-    if (!w.usedM2 || std::llround(*w.usedM2 * 100) == std::llround(w.partsM2 * 100)) continue;
-    std::size_t sheet = DrawingSetFinding::kWholeSet;
-    for (std::size_t i = 0; i < n && sheet == DrawingSetFinding::kWholeSet; ++i)
-      if (base[i] == w.sheet || startsWith(set.names[i], w.sheet)) sheet = i;
     const auto m2 = [](double v) {
       char b[32];
       std::snprintf(b, sizeof b, "%.2f", v);
       return std::string(b);
     };
+    // Lane houses2: the same where they read the same on the sheets (「19.00 と 19.00 が違う」 was told where a sum lay on the half
+    // of the last digit), or are the same rounded (a sum on that half, given rounded up).
+    if (!w.usedM2 || m2(*w.usedM2) == m2(w.partsM2) || std::llround(*w.usedM2 * 100) == std::llround(w.partsM2 * 100)) continue;
+    std::size_t sheet = DrawingSetFinding::kWholeSet;
+    for (std::size_t i = 0; i < n && sheet == DrawingSetFinding::kWholeSet; ++i)
+      if (base[i] == w.sheet || startsWith(set.names[i], w.sheet)) sheet = i;
     const auto shortfall = std::find_if(shortfalls.begin(), shortfalls.end(),
                                         [&](const WindAreaShortfall& s) { return s.storey == w.storey && s.direction == w.direction; });
     if (shortfall != shortfalls.end()) {

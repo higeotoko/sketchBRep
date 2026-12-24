@@ -5,6 +5,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -939,6 +940,15 @@ Result<RoofShape> build(const RoofSpec& spec, double riseGiven) {
   if (points.size() < 4) return R::failure("A roof outline needs at least four corners");
   // Sides with a pitch or an overhang of their own (docs/160): worked out side by side.
   if (!spec.sidePitch.empty() || !spec.sideEave.empty() || !spec.wallSides.empty()) return slantedRoof(spec, points, riseGiven);
+  // Lane houses2: gable sides chosen by hand on a right-angled outline were kept on the roof but not used (the strips'
+  // way below puts its gables where it likes). A rectangle whose choice is what that way makes stays as it was.
+  if (spec.kind == "gable" && !spec.gableSides.empty()) {
+    RoofSpec plain = spec;
+    plain.gableSides.clear();
+    const std::vector<int> made = roofGableSides(plain);
+    if (points.size() > 4 || std::set<int>(made.begin(), made.end()) != std::set<int>(spec.gableSides.begin(), spec.gableSides.end()))
+      return slantedRoof(spec, points, riseGiven);
+  }
   // Its frame: along the first side. Every side must run along the frame.
   Frame frame;
   frame.u = gp_Vec(points[0], points[1]).Normalized();

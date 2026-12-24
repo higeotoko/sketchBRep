@@ -590,6 +590,13 @@ bool facesRoomSegment(const RoomInfo& room, const OpeningRow& opening, double sc
 }
 }  // namespace
 
+bool namedAsVoid(const std::string& roomName) {
+  // Lane bugfix3 (review 18): a 吹抜け written 「吹き抜け」「ふきぬけ」 is one too (only 「吹抜」 was read).
+  for (const char* word : {"吹抜", "吹き抜", "吹きぬ", "ふきぬけ", "フキヌケ"})
+    if (roomName.find(word) != std::string::npos) return true;
+  return false;
+}
+
 RoomSchedule roomSchedule(const Document& document) {
   RoomSchedule out;
   for (const RoomInfo& r : Modeler::roomsIn(document)) {
@@ -1192,12 +1199,24 @@ std::vector<std::optional<gp_Dir>> outwardDirections(const Document& document, c
   }
   std::vector<std::optional<gp_Dir>> out;
   for (const OutwardQuery& q : queries) {
-    const auto clear = [&](const gp_Dir& dir) {
+    const auto clear = [&](const gp_Pnt& at, const gp_Dir& dir) {
       for (const double z : q.heights.empty() ? std::vector<double>{q.at.Z()} : q.heights)
-        if (meetsAnotherWall(parts, q.wall, gp_Pnt(q.at.X(), q.at.Y(), z), dir, 1e6)) return false;
+        if (meetsAnotherWall(parts, q.wall, gp_Pnt(at.X(), at.Y(), z), dir, 1e6)) return false;
       return true;
     };
-    const bool plus = clear(q.normal), minus = clear(q.normal.Reversed());
+    bool plus = clear(q.at, q.normal), minus = clear(q.at, q.normal.Reversed());
+    // Lane houses2: open on both sides at the wall's middle: the line may run along an inner wall that meets it there
+    // (end on, through the joint). Beside it, 200 mm along the wall either way, it meets the walls across.
+    if (plus && minus) {
+      const gp_Vec along(gp::DZ().Crossed(q.normal));
+      for (const double step : {200.0, -200.0}) {
+        const gp_Pnt beside = q.at.Translated(along * step);
+        const bool p = clear(beside, q.normal), m = clear(beside, q.normal.Reversed());
+        if (p == m) continue;
+        plus = p, minus = m;
+        break;
+      }
+    }
     if (plus == minus) out.push_back(std::nullopt);
     else out.push_back(plus ? q.normal : q.normal.Reversed());
   }
@@ -1532,9 +1551,10 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
       details += "\n形を直接変えた壁 " + std::to_string(row.unreadableWalls) + " 枚は壁として読んでいません。";
       attention = true;
     }
+    // Lane houses2: cut as those papers write it (例題K: 71.22 here, 71.21 on them).
     // Lane persona3a (K-02): the floor area the tables and the 求積図 write beside the wall lines' area, and why they differ.
     if (row.legalKnown) {
-      details += "\n法の床面積 " + m2(row.legalFloor) + "（求積図・計画概要の値）";
+      details += "\n法の床面積 " + permitArea(document, row.legalFloor) + "（求積図・計画概要の値）";
       if (row.voidArea > 0.0) details += "、壁芯の範囲のうち床の無い所 " + m2(row.voidArea) + " は入れていない（吹抜けなど）";
       details += "。";
     }
@@ -2507,6 +2527,8 @@ draw::Table materialTableOf(const Document& document) {
   const auto lookup = [&](const std::string& role) -> const Modeler::StructuralMaterial* {
     for (const auto& m : given)
       if (m.role == role) return &m;
+    // Lane houses2: 「それ以外」 is the timber's: a sheet (耐力壁の面材) read 「すぎ・無等級」 from it.
+    if (role == "wall_panel" || role == "floor_sheathing" || role == "roof_sheathing") return nullptr;
     for (const auto& m : given)
       if (m.role == "default") return &m;
     return nullptr;
@@ -2842,10 +2864,27 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
   if (!plain.empty())
     out.push_back({"仕様の無い壁", "未入力", "厚さだけで断熱も無い壁 " + std::to_string(plain.size()) + " 枚。仕様（層）か断熱を入れます。", plain, true});
   std::vector<ObjectId> bare;
-  int parts = 0, underCeiling = 0;
+  int parts = 0, underCeiling = 0, innerFloors = 0;
+  // Lane houses2: a floor within the envelope (an upper storey's, or one given as 外皮でない) wants none, as envelopeInputs reads it
+  // (each storey's floor drawn, a two-storey house was told 「断熱 未入力」).
+  std::optional<double> lowestWall;
+  for (const Object& o : document.objects())
+    if (attribute(o, "kind") == "wall" && !o.shape.IsNull())
+      if (const Bnd_Box box = document.worldBounds(o); !box.IsVoid()) lowestWall = std::min(lowestWall.value_or(1e300), box.CornerMin().Z());
   for (const Object& o : document.objects()) {
     const std::string kind = attribute(o, "kind");
     if (kind != "slab" && kind != "roof") continue;
+    if (attribute(o, "insulation").empty()) {
+      const nlohmann::json given = nlohmann::json::parse(attribute(o, "envelope"), nullptr, false);
+      const std::string adjacent = given.is_object() ? given.value("adjacent", std::string()) : std::string();
+      const Bnd_Box box = o.shape.IsNull() ? Bnd_Box() : document.worldBounds(o);
+      const bool upper = kind == "slab" && adjacent.empty() && attribute(o, "insulation_exposure").empty() && lowestWall && !box.IsVoid() &&
+                         box.CornerMax().Z() > *lowestWall + 600.0;
+      if (adjacent == "none" || upper) {
+        ++innerFloors;
+        continue;
+      }
+    }
     ++parts;
     if (!attribute(o, "insulation").empty()) continue;
     // docs/lanes/rooflayers.md (A3-4): a roof over a ceiling with insulation (天井断熱・桁上断熱): the envelope is there.
@@ -2858,7 +2897,10 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
                        std::to_string(parts - static_cast<int>(bare.size()) - underCeiling) + "。" +
                        (underCeiling > 0 ? "\n屋根 " + std::to_string(underCeiling) +
                                                " は、下の天井の断熱（天井断熱・桁上断熱）を外皮として数えました（屋根そのものには要りません）。"
-                                         : std::string()),
+                                         : std::string()) +
+                       (innerFloors > 0 ? "\n外皮でない床・屋根 " + std::to_string(innerFloors) +
+                                              " は数えていません（上の階の床など。外気の上に出る床は、床を選んで断熱と「外気に接する部分」を入れます）。"
+                                        : std::string()),
                    bare, !bare.empty()});
   // docs/350: the openings of the envelope only; the doors in partitions (walls of an interior kind) are left out.
   std::vector<OpeningRow> openings;
@@ -6705,6 +6747,15 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
   std::vector<std::string> basementsLeftOut, basementsKept;
   std::vector<TopoDS_Shape> storeyPlans;  // within the wall lines, per storey (for the building area)
   std::vector<std::string> noSlab, voids, noWalls, withoutFloor;
+  const auto insideOutline = [](const std::vector<gp_Pnt>& outline, const gp_Pnt& at) {
+    bool inside = false;
+    for (std::size_t i = 0, j = outline.size() - 1; i < outline.size(); j = i++) {
+      const gp_Pnt& a = outline[i];
+      const gp_Pnt& b = outline[j];
+      if ((a.Y() > at.Y()) != (b.Y() > at.Y()) && at.X() < (b.X() - a.X()) * (at.Y() - a.Y()) / (b.Y() - a.Y()) + a.X()) inside = !inside;
+    }
+    return inside;
+  };
   bool stairsArriving = false;
   for (const FloorLevel& level : levels) {
     if (&storeyOf(level) != &level) continue;
@@ -6822,10 +6873,25 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     if (enclosedSlice) {
       row.legalKnown = true;
       if (row.slabs == 0) {
-        row.legalFloor = areaOf(enclosedSlice);
+        // Lane houses2: with no slab on the storey its 吹抜け was counted as floor too, unsaid (例題K: 9.94 m² more in the
+        // 延べ面積). A closed region whose rooms are all named so is left out, as where the storey has a slab.
+        TopoDS_Shape counted = *enclosedSlice;
+        for (const auto& outline : Modeler::enclosedOutlines(document, level.elevation)) {
+          bool any = false, all = true;
+          for (const RoomRow& r : rooms.rows)
+            if (r.counted && r.level == level.name && insideOutline(outline, r.at)) any = true, all = all && namedAsVoid(r.name);
+          if (!any || !all) continue;
+          if (const auto region = slice(outline))
+            if (const auto left = geom::booleanCombine(geom::BooleanOp::Subtract, {counted, *region})) counted = left.value();
+        }
+        row.legalFloor = geom::volume(counted);
+        if (areaOf(enclosedSlice) - row.legalFloor > 1e4) {
+          voids.push_back(level.name);
+          row.voidArea = areaOf(enclosedSlice) - row.legalFloor;
+        } else row.legalFloor = areaOf(enclosedSlice);
         if (evidence) {
           auto& item = evidence->floors[level.name];
-          item.counted = *enclosedSlice;
+          item.counted = counted;
           item.assumedFloor = true;
         }
         noSlab.push_back(level.name);
@@ -6837,20 +6903,8 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
         for (const auto& outline : Modeler::enclosedOutlines(document, level.elevation)) {
           std::vector<std::string> names;
           for (const RoomRow& r : rooms.rows) {
-            // Lane bugfix3 (review 18): a 吹抜け written 「吹き抜け」「ふきぬけ」 is one too (only 「吹抜」 was read).
-            const auto voidWord = [&](const char* w) { return r.name.find(w) != std::string::npos; };
-            if (!r.counted || r.level != level.name || voidWord("吹抜") || voidWord("吹き抜") || voidWord("吹きぬ") ||
-                voidWord("ふきぬけ") || voidWord("フキヌケ"))
-              continue;
-            bool inside = false;
-            for (std::size_t i = 0, j = outline.size() - 1; i < outline.size(); j = i++) {
-              const gp_Pnt& a = outline[i];
-              const gp_Pnt& b = outline[j];
-              if ((a.Y() > r.at.Y()) != (b.Y() > r.at.Y()) &&
-                  r.at.X() < (b.X() - a.X()) * (r.at.Y() - a.Y()) / (b.Y() - a.Y()) + a.X())
-                inside = !inside;
-            }
-            if (inside) names.push_back(r.name);
+            if (!r.counted || r.level != level.name || namedAsVoid(r.name)) continue;
+            if (insideOutline(outline, r.at)) names.push_back(r.name);
           }
           if (names.empty()) continue;
           const auto region = slice(outline);
@@ -7756,17 +7810,19 @@ std::vector<VentilationPathRow> ventilationPaths(const Document& document) {
     row.supply = supply[i];
     row.exhaust = exhaust[i];
     row.exhaustM3h = fanFlow[i];
-    // The shortest chain of undercuts to a room with an exhaust (breadth first).
+    // The shortest chain of undercuts to a room with an exhaust (breadth first). Lane houses2: one with a fan before one with
+    // a range hood only: an LDK's own hood ended the way there, and the way on to the 24 時間 fan was not seen.
     std::vector<int> before(rooms.size(), -2);
     std::vector<int> queue{static_cast<int>(i)};
     before[i] = -1;
     int found = -1;
-    for (std::size_t q = 0; q < queue.size() && found < 0; ++q) {
+    for (std::size_t q = 0; q < queue.size(); ++q) {
       const int at = queue[q];
-      if (exhaust[static_cast<std::size_t>(at)] > 0) {
+      if (exhaust[static_cast<std::size_t>(at)] > hoods[static_cast<std::size_t>(at)]) {
         found = at;
         break;
       }
+      if (found < 0 && hoods[static_cast<std::size_t>(at)] > 0) found = at;
       for (const auto& lead : leadsTo[static_cast<std::size_t>(at)])
         if (const int next = lead.first; before[static_cast<std::size_t>(next)] == -2) {
           before[static_cast<std::size_t>(next)] = at;
@@ -8904,10 +8960,15 @@ draw::Table scheduleTableMade(const Document& document, int which) {
       return f == 0 ? std::string("±0") : std::string(f > 0 ? "+" : "-") + std::to_string(std::llabs(f));
     };
     for (const RoomRow& r : s.rows)
-      t.rows.push_back({r.name, r.level, r.use, r.floor, r.wall, r.ceiling, r.ceilingHeight > 0 ? number(r.ceilingHeight, 0) : "",
+      t.rows.push_back({r.name, r.level, r.use, namedAsVoid(r.name) ? std::string("―（床なし）") : r.floor, r.wall, r.ceiling, r.ceilingHeight > 0 ? number(r.ceilingHeight, 0) : "",
                         floorText(r.floorOffset)});
     t.notes = {"室ごとに入れた用途・仕上げ・天井高・床高です。天井高は床から mm、床高は階の FL から mm。"};  // lane draftfix2: no blank cell now
     finishScheduleColumns(document, s, t);  // lane sheetnotes: 下地・巾木・廻り縁・内装制限 (SheetNotes.cpp)
+    // Lane houses2: a void has no floor: nothing to give for its 下地 and 巾木 (they read 「未入力」).
+    for (std::size_t c = 0; c < t.headers.size(); ++c)
+      if (t.headers[c] == "床の下地" || t.headers[c] == "巾木")
+        for (auto& r : t.rows)
+          if (!r.empty() && namedAsVoid(r[0]) && c < r.size() && r[c].empty()) r[c] = "―";
     // Lane draftfix2 (製図レビュー A-10): the 下地・巾木・廻り縁 always (a 仕上げ表 shows the finish with what it is on), no
     // blank cell, the 床高 only when some room has one.
     // The finishes' own columns (床・壁・天井 with their 下地, 巾木・廻り縁, 天井高) always, 「未入力」 where not given.

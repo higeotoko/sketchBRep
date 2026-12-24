@@ -55,6 +55,17 @@ TEST_F(Foundation, RingUsesNetVolumesAndOneUndo) {
   ASSERT_TRUE(m.redo()); EXPECT_EQ(check(root)["status"],"current");
 }
 
+// Lane houses2: the insulation given to a stem with the outside it faces is not a hand edit of the foundation (before: "modified").
+TEST_F(Foundation, InsulationWithItsExposureIsNotAHandEdit) {
+  ring(); const std::string root=generate().at("foundation");
+  std::string stem;
+  for(const auto& o:m.document().objects()) if(o.attributes.count("kind")&&o.attributes.at("kind")=="foundation_stem") stem=o.id;
+  ASSERT_FALSE(stem.empty());
+  const auto r=call("set_insulation",{{"ids",{stem}},{"material","押出法ポリスチレンフォーム 3種bA"},{"thickness_mm",50},{"conductivity",0.028},
+      {"placement","inside"},{"exposure","outside_air"},{"source","試し"}});
+  ASSERT_TRUE(r["ok"]) << r.dump(); EXPECT_EQ(check(root)["status"],"current");
+}
+
 TEST_F(Foundation, TeeAndReversedDuplicateHaveNoDoubleVolume) {
   ring(); sill({0,1000,540},{3000,1000,540}); sill({3000,1000,540},{0,1000,540});
   const auto r=generate();

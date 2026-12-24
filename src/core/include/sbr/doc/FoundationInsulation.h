@@ -3,8 +3,12 @@
 // foundation_stem) read once, for every sheet that writes it: 断熱仕様表, the 仕様基準 checklist, 設計内容説明書, 仕様表,
 // 断熱範囲図 and 矩計図. (Before, each read the stems its own way or not at all, and the sheets disagreed.)
 
+#include <optional>
 #include <string>
 #include <vector>
+
+#include <gp_Dir.hxx>
+#include <gp_Pnt.hxx>
 
 #include "sbr/doc/Object.h"
 
@@ -31,6 +35,13 @@ struct FoundationStemInsulation {
 std::vector<FoundationStemInsulation> foundationStemInsulation(const Document& document);
 // The different insulations of the stems, joined with 「、」 ("押出法ポリスチレンフォーム 50 mm（内張り）"); empty: none given.
 std::string foundationInsulationText(const Document& document);
+// Lane houses2: the insulated stems are given for the 土間床等 only (envelope_inputs' foundation: earth), so the insulation is
+// round the earth floors, not at every outer stem; false with no insulation, no earth floor or another scope.
+bool foundationInsulationForEarthOnly(const Document& document);
+// foundationInsulationText, saying 「土間床等のまわりだけ」 where that is so.
+std::string foundationInsulationWithScope(const Document& document);
+// At a plan place on a stem: the unit direction from it into the earth floor whose outline runs there (within `within` mm).
+std::optional<gp_Dir> intoEarthFloorAt(const Document& document, const gp_Pnt& at, double within);
 // The rows of the 断熱仕様表 (its seven columns), one per part and insulation.
 std::vector<std::vector<std::string>> foundationInsulationRows(const Document& document);
 

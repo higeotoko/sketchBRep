@@ -725,7 +725,7 @@ std::optional<Foot> foot(const Details& d, const Wall& w, double from, double in
   return f;
 }
 void footRows(const Details& d, const Wall& w, draw::Table& t) {
-  std::string kind, insulated = foundationInsulationText(d.document);
+  std::string kind, insulated = foundationInsulationWithScope(d.document);
   for (const Object& root : d.document.objects()) {
     const json plan = json::parse(attr(root, "foundation_plan"), nullptr, false);
     if (!plan.is_object() || !plan.contains("inputs") || !plan.at("inputs").is_object()) continue;

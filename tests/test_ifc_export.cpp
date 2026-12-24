@@ -453,7 +453,11 @@ TEST_F(IfcExport, AHouseIsWrittenWithItsStoreysPartsAndRelations) {
   ASSERT_EQ(ifc.of("IFCCOVERING").size(), 1u);
   const int covering = ifc.of("IFCCOVERING")[0];
   EXPECT_EQ(ifc.at(covering).args[8], ".CEILING.");
-  EXPECT_NEAR(ifc.volume(covering), room["area_inner"].get<double>() * 1e6 * 10, 1e-3 * room["area_inner"].get<double>() * 1e7);
+  // Lane houses2: open where the stair goes up through it (its rectangle in plan).
+  const Bnd_Box up = sbr::geom::exactBounds(modeler.document().worldShape(*modeler.document().find(stair)));
+  const double open = (up.CornerMax().X() - up.CornerMin().X()) * (up.CornerMax().Y() - up.CornerMin().Y());
+  EXPECT_GT(open, 4e6);
+  EXPECT_NEAR(ifc.volume(covering), (room["area_inner"].get<double>() * 1e6 - open) * 10, 1e-3 * room["area_inner"].get<double>() * 1e7);
   ASSERT_EQ(ifc.of("IFCRELCOVERSSPACES").size(), 1u);
   const Entity& covers = ifc.at(ifc.of("IFCRELCOVERSSPACES")[0]);
   EXPECT_EQ(refsIn(covers.args[4])[0], ifc.of("IFCSPACE")[0]);

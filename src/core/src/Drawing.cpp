@@ -1459,6 +1459,8 @@ std::string formatMm(double v) {
 
 }  // namespace
 
+std::optional<Item> insulationMark(const gp_Pnt2d& a, const gp_Pnt2d& b, double thickness, double scale) { return insulationZigzag(a, b, thickness, scale); }
+
 namespace detail {
 double levelDatumZ(const doc::Document& document) { return siteDatumZ(document); }  // lane nobori6
 }  // namespace detail
@@ -2339,6 +2341,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           std::string text = "竪" + (point.name.empty() ? std::string() : " " + point.name);
           if (!point.note.empty()) text += " " + point.note;
           view.bracingMarks.push_back({c.Translated(gp_Vec2d(h * 3.0, h * 2.0)), text, view.markTextHeight});
+          view.bracingMarks.back().target = c;  // lane houses2: a leader to the thing, not to the empty place beside it
           continue;
         }
         Item circle;
@@ -2361,6 +2364,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           text = doc::drainagePointName(point.kind) + (point.name.empty() ? std::string() : " " + point.name);
         if (!point.note.empty()) text += " " + point.note;
         view.bracingMarks.push_back({c.Translated(gp_Vec2d(r * 2.5, r * 1.5)), text, view.markTextHeight});  // lane draftfix2 (A-7)
+        view.bracingMarks.back().target = c;  // lane houses2
       }
       // Lane septic (docs/lanes/septic.md): the septic tank where it is (its size when given, else a mark), crossed, with
       // its name, people and where its water goes (表一（四） 配置図「浄化槽の位置及び…放流水の放流先又は放流方法」).
@@ -2912,6 +2916,14 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     const bool gone = cutting && uz0 > kOnPlane && lower != detail::LowerStoreyPart::SeenFromAbove;
     const bool beyondDepth = !sitePlan && uz1 < -keepDepth;
     if (gone || beyondDepth) continue;
+    // Lane houses2: a floor plan looks 400 under its floor (docs/251), and the frame's floor is not on it: where the floor's
+    // beams are shallow (300) the heads of the storey below's columns came into that and stood as empty squares in this
+    // storey's rooms. A column, stud or brace that ends under this floor is the storey below's: not on this plan.
+    if (storeyFloor && uz0 < -keepDepth && spec.frame.Location().Z() + uz1 < storeyFloor->floorZ - 1.0 && doc::storeyPlan(spec)) {
+      static const std::set<std::string> kUprights = {"column", "through_column", "stud", "brace"};
+      const auto kindOf = o.attributes.find("kind");
+      if (kindOf != o.attributes.end() && kUprights.count(kindOf->second)) continue;
+    }
     const bool across = cutting && uz1 > kOnPlane && lower != detail::LowerStoreyPart::SeenFromAbove;
     if (body && !o.hiddenEdges.empty()) {  // lane intersect
       for (const auto& l : doc::hiddenEdgeLines(o, document.worldTransform(o), n)) {
@@ -4371,6 +4383,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       double left = 1e300, right = -1e300;
       for (const auto& [id, sides] : cutStems)
         if (!sides.empty()) left = std::min(left, sides.front()[0]), right = std::max(right, sides.back()[0]);
+      // Lane houses2 (例題J・K, all four readers): insulated for the 土間床等 only, the bands were at every outer stem and none at
+      // the stems between the earth floor and the underfloor: on the stems round the earth floors, on their side of it.
+      const bool earthOnly = doc::foundationInsulationForEarthOnly(document);
+      const gp_Trsf toWorld = proj.toLocal.Inverted();
       for (const doc::FoundationStemInsulation& s : doc::foundationStemInsulation(document)) {
         const auto cutStem = std::find_if(cutStems.begin(), cutStems.end(), [&](const auto& c) { return c.first == s.id; });
         if (s.text.empty() || cutStem == cutStems.end()) continue;
@@ -4407,6 +4423,20 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           insulationPieces.push_back({gp_Pnt2d(u, face[1]), gp_Pnt2d(u, face[2]), s.id});
           marked = true;
         };
+        if (earthOnly) {
+          for (std::size_t i = 0; i + 1 < sides.size(); ++i) {
+            const double middle = (sides[i][0] + sides[i + 1][0]) / 2, width = sides[i + 1][0] - sides[i][0];
+            if (width < 50.0 || width > 350.0) continue;  // a stem's two faces
+            const auto into = doc::intoEarthFloorAt(document, gp_Pnt(middle, sides[i][1], 0).Transformed(toWorld), width / 2 + 60.0);
+            if (!into) continue;
+            const double toward = gp_Vec(*into).Transformed(proj.toLocal).X();
+            if (std::abs(toward) < 0.5) continue;  // cut along it
+            if (toward > 0) mark(sides[i], sides[i + 1], 1.0);
+            else mark(sides[i + 1], sides[i], -1.0);
+          }
+          if (marked) insulationMarked["基礎"][s.text + "（土間床等のまわりだけ）"].insert(s.id);
+          continue;
+        }
         if (sides.size() >= 2 && std::abs(sides.front()[0] - left) < 1.0) mark(sides[0], sides[1], 1.0);
         if (sides.size() >= 2 && std::abs(sides.back()[0] - right) < 1.0) mark(sides.back(), sides[sides.size() - 2], -1.0);
         if (marked) insulationMarked["基礎"][s.text].insert(s.id);
@@ -5604,6 +5634,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                                          : "(FL" + std::string(f > 0 ? "+" : "-") + std::to_string(std::llabs(f)) + ")");
                 }
                 if (electrical) lines.resize(1);  // lane light1: the name only
+                if (doc::namedAsVoid(r.name)) lines.resize(1);  // lane houses2: no floor there, so no area and no CH of its own
                 roomLines[r.id] = std::move(lines);
               }
             }
@@ -6321,6 +6352,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     const auto materialOf = [&](const std::string& role) {
       for (const auto& m : materials)
         if (m.role == role) return m.material;
+      if (role == "wall_panel" || role == "floor_sheathing" || role == "roof_sheathing") return std::string();  // lane houses2: 「それ以外」 is the timber's
       for (const auto& m : materials)
         if (m.role == "default") return m.material;
       return std::string();
@@ -6335,6 +6367,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     const auto gradeOf = [&](const std::string& role) {
       for (const auto& m : materials)
         if (m.role == role) return m.grade;
+      if (role == "wall_panel" || role == "floor_sheathing" || role == "roof_sheathing") return std::string();
       for (const auto& m : materials)
         if (m.role == "default") return m.grade;
       return std::string();
