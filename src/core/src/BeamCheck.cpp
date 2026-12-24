@@ -1097,7 +1097,15 @@ std::string upperColumnBeamChecks(const Document& document) {
 // Lane sheetfix1 (A-3): spans told by their length alone. Not a law's value: the end of the shortest 床ばり row (and the last
 // もや row) of 令第84条's table, over which a beam is a long one for a house.
 constexpr double kLongSpanMm = 4000;
-std::string allBeamChecks(const Document& document) {
+// Lane member1: `snow` and `out` only add to what is worked out (the snow beside G + P, the spans' forces told); the report is as before.
+static std::string beamChecksMade(const Document& document, const std::optional<BeamSnow>& snow, std::vector<BeamSpanForces>* out);
+std::string allBeamChecks(const Document& document) { return beamChecksMade(document, std::nullopt, nullptr); }
+std::vector<BeamSpanForces> beamSpanForces(const Document& document, const std::optional<BeamSnow>& snow) {
+  std::vector<BeamSpanForces> out;
+  beamChecksMade(document, snow, &out);
+  return out;
+}
+static std::string beamChecksMade(const Document& document, const std::optional<BeamSnow>& snow, std::vector<BeamSpanForces>* out) {
   const std::string notice = "参考値です（構造計算書ではありません）。横架材を、柱・束・下の梁で支えられた間ごとに単純に支えた形で、長期（固定荷重＋積載荷重）だけを見ています";
   json assumptions = json::array({
       "見る横架材：床梁・胴差・大梁・梁・桁・小屋梁・母屋・棟木。根太・垂木・間柱・土台は見ていません",
@@ -1151,6 +1159,7 @@ std::string allBeamChecks(const Document& document) {
     int before = -1, after = -1;      // lane sheetfix1: the run whose end touches this one's start / end (cut at a change of section)
     Loads roofLoad;                   // N at positions along the run (the roof / ceiling cells it gets)
     double roofN = 0, ceilN = 0;
+    Loads snowLoad;                   // lane member1: S (令第86条), N at positions along the run
   };
   std::vector<Run> runs;
   {
@@ -1399,6 +1408,11 @@ std::string allBeamChecks(const Document& document) {
         };
         if (const int c = nearest(carriers); c >= 0) {
           Run& r = runs[static_cast<std::size_t>(c)];
+          if (snow) {  // lane member1: on the horizontal projection
+            const double degrees = std::atan(slope) * 180 / M_PI;
+            const double mu = !snow->slopeFactor ? 1.0 : degrees > 60 ? 0.0 : std::sqrt(std::max(0.0, std::cos(1.5 * degrees * M_PI / 180)));
+            r.snowLoad.emplace_back(std::clamp(r.alongX ? x : y, r.a, r.b) - r.a, cell * cell / 1e6 * snow->perM2 * mu);
+          }
           if (!roofing.known) lacks(c, "屋根「" + roof.name + "」の重さ：" + loadPartLabel(key) + " に当たる令第84条の行が決まっていません");
           else if (purlinUnknown) lacks(c, "屋根「" + roof.name + "」のもや：支点間の距離が " + num(widest, 0) + " mm で、令第84条の表（4 m 以下まで）に行がありません");
           else {
@@ -1455,6 +1469,9 @@ std::string allBeamChecks(const Document& document) {
     int sizeTable = 0;     // lane wood2: 集成材's 寸法調整係数, and its words
     std::string sizeText;
     double columnsN = 0, wallsN = 0, floorN = 0, liveN = 0, width = 0, roofN = 0;
+    double snowLeft = 0, snowRight = 0;                 // lane member1: S's reactions; G + P + a S below
+    std::array<double, 3> snowMoment{}, snowShear{};
+    std::string timber;
   };
   std::vector<std::vector<Span>> spans(runs.size());
   for (std::size_t i = 0; i < runs.size(); ++i) spans[i].resize(runs[i].sup.size() >= 2 ? runs[i].sup.size() - 1 : 0);
@@ -1478,6 +1495,11 @@ std::string allBeamChecks(const Document& document) {
       const bool first = j == 0, last = j + 2 == r.sup.size();
       if ((pos >= 0 || first) && (pos < L || last)) dead.emplace_back(std::clamp(pos, 0.0, L), n), w.roofN += n;
     }
+    Loads snowOn;  // lane member1
+    for (const auto& [x, n] : r.snowLoad) {
+      const double pos = x + r.a - from;
+      if ((pos >= 0 || j == 0) && (pos < L || j + 2 == r.sup.size())) snowOn.emplace_back(std::clamp(pos, 0.0, L), n);
+    }
     // walls on the line
     for (const auto& wall : walls) {
       if (wall.alongX != r.alongX || std::abs((r.alongX ? wall.box.cy() : wall.box.cx()) - r.line) > 100 || wall.box.z0 < r.top - 300 || wall.box.z0 > r.top + 300) continue;
@@ -1499,7 +1521,7 @@ std::string allBeamChecks(const Document& document) {
         if (runs[k].bearer[s] != static_cast<int>(i)) continue;
         const double at = runs[k].bearerAt[s];
         if (at < from - 1e-9 || (at >= to && !(j + 2 == r.sup.size() && at <= to + 1e-9))) continue;
-        double reaction = 0;
+        double reaction = 0, snowReaction = 0;
         bool ok = true;
         for (const int side : {-1, 0}) {  // the span left of the support, the span right of it
           const long idx = static_cast<long>(s) + side;
@@ -1510,12 +1532,14 @@ std::string allBeamChecks(const Document& document) {
             continue;
           }
           reaction += side == -1 ? u.right : u.left;
+          snowReaction += side == -1 ? u.snowRight : u.snowLeft;
         }
         if (!ok) {
           note("この梁に載る柱・梁の荷重が出せません");
           continue;
         }
         if (reaction > 0) carried.emplace_back(std::clamp(at - from, 0.0, L), reaction);
+        if (snowReaction > 0) snowOn.emplace_back(std::clamp(at - from, 0.0, L), snowReaction);
       }
     }
     // the floor
@@ -1567,6 +1591,18 @@ std::string allBeamChecks(const Document& document) {
     }
     const Forces f = forces(stress, L);
     w.left = f.left, w.right = f.right, w.moment = f.moment;
+    if (snow) {  // lane member1
+      const Forces s = forces(snowOn, L);
+      w.snowLeft = s.left, w.snowRight = s.right;
+      constexpr std::array<double, 3> times{0.35, 0.7, 1.0};
+      for (std::size_t k = 0; k < times.size(); ++k) {
+        Loads both = stress;
+        for (const auto& [x, n] : snowOn) both.emplace_back(x, n * times[k]);
+        const Forces b = forces(both, L);
+        w.snowMoment[k] = b.moment, w.snowShear[k] = std::max(b.left, b.right);
+      }
+    }
+    w.timber = t.text;
     const double Z = r.width * r.depth * r.depth / 6, A = r.width * r.depth, I = r.width * r.depth * r.depth * r.depth / 12;
     w.sigma = f.moment / Z;
     w.tau = 1.5 * std::max(f.left, f.right) / A;
@@ -1618,14 +1654,34 @@ std::string allBeamChecks(const Document& document) {
     if (!r.noSupport.empty()) {
       missing.push_back(r.noSupport);
       status = "not_evaluated";
+      if (out) {  // lane member1: told, not left out
+        BeamSpanForces f;
+        f.id = r.pieces.front(), f.pieces = r.pieces, f.kind = r.kind, f.name = kindName, f.storey = storey, f.alongX = r.alongX;
+        f.lineMm = r.line, f.fromMm = r.a, f.toMm = r.b, f.widthMm = r.width, f.depthMm = r.depth, f.missing = {r.noSupport};
+        out->push_back(std::move(f));
+      }
     } else {
       // a beam end that runs past its last support (a cantilever) is not worked out
       if (r.sup.front() - r.a > 1000 || r.b - r.sup.back() > 1000) missing.push_back("梁の端が支えの外に " + num(std::max(r.sup.front() - r.a, r.b - r.sup.back()), 0) + " mm 出ています（1,000 mm までの持ち出しは、載る荷重を支えに点の荷重で載せますが、それを超える持ち出しの計算は未対応です）");
+      const std::vector<std::string> ofRun = missing;  // lane member1: the run's own, before its spans'
       std::size_t worst = 0, widest = 0;
       double worstRatio = -1;
       bool anyOver = false, anyOpen = false;
       for (std::size_t j = 0; j < spans[i].size(); ++j) {
         const Span& w = work(i, j);
+        if (out) {  // lane member1
+          BeamSpanForces f;
+          f.id = r.pieces.front(), f.pieces = r.pieces, f.kind = r.kind, f.name = kindName, f.storey = storey, f.alongX = r.alongX;
+          f.lineMm = r.line, f.fromMm = r.sup[j], f.toMm = r.sup[j + 1], f.spanMm = w.L, f.widthMm = r.width, f.depthMm = r.depth;
+          f.known = w.known && ofRun.empty();
+          f.missing = ofRun;
+          for (const auto& m : w.missing)
+            if (std::find(f.missing.begin(), f.missing.end(), m) == f.missing.end()) f.missing.push_back(m);
+          f.momentNmm = w.moment, f.shearN = std::max(w.left, w.right), f.snowMomentNmm = w.snowMoment, f.snowShearN = w.snowShear;
+          f.fb = w.fb * 3 / 1.1, f.fs = w.fs * 3 / 1.1, f.timber = w.timber + w.sizeText;
+          f.sagText = w.sagText, f.sagRatio = w.sagRatio, f.sagOpen = w.sagOpen;
+          out->push_back(std::move(f));
+        }
         if (w.L > spans[i][widest].L + 0.5) widest = j;
         json sj = {{"from_mm", std::round(r.sup[j])}, {"to_mm", std::round(r.sup[j + 1])}, {"span_mm", std::round(w.L)}};
         if (!w.known) {

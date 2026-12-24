@@ -437,6 +437,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   // docs/367 (U1): the structural and material inputs the permit drawings use (tabs: 0 使用構造材料, 1 内装材の区分,
   // 2 基礎・地盤, 3 構造の仕様, 4 金物の製品, 5 防火の仕様 (docs/lanes/fire.md)), each tab changed one undo step.
   void showStructureInputsDialog(int tab = 0);
+  void showMemberCheckDialog();  // docs/lanes/member1.md
   void showBasementDialog();  // A4-4 (BasementDialog.cpp)
   void showSiteOrdinanceDialog(const QString& part = {});  // docs/lanes/region2.md (SiteOrdinanceDialog.cpp)
   void showPermitChangesDialog();  // lane change1 (PermitChangesDialog.cpp)
