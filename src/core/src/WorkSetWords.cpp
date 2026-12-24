@@ -248,6 +248,12 @@ std::string trimmed(std::string s) {
   while (!s.empty() && s.back() == ' ') s.pop_back();
   return s;
 }
+// Without its spaces: a note broken into lines on the sheet has lost or got one at a break.
+std::string unspaced(std::string s) {
+  replaceAll(s, " ", "");
+  replaceAll(s, "　", "");
+  return s;
+}
 // A sheet's words, a note's lines (「注5　…」 and those set in under it) as one, without its number.
 std::vector<std::string> notesWhole(const draw::Sheet& sheet) {
   std::vector<std::string> out;
@@ -323,16 +329,12 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
     return in.back();
   };
   for (const SiteFit& f : fits) rowOf(check, "要確認", f.text);
-  const auto fitOf = [&](const std::string& sentence) -> Left* {
-    for (std::size_t k = 0; k < fits.size(); ++k)
-      if (has(sentence, fits[k].text)) return &rowOf(check, "要確認", fits[k].text);
-    return nullptr;
-  };
   const auto say = [&](const std::string& sentence, const WorkPaper& p) {
     bool fit = false;
+    const std::string close = unspaced(sentence);
     for (const SiteFit& f : fits)
-      if (has(sentence, f.text)) addOnce(rowOf(check, "要確認", f.text).sheets, p.number), fit = true;
-    if (fit || fitOf(sentence)) return;
+      if (has(close, unspaced(f.text))) addOnce(rowOf(check, "要確認", f.text).sheets, p.number), fit = true;
+    if (fit) return;
     if (has(sentence, "このままでは納まりません")) return;  // the fits in short, with where they are written
     // What the words mean, not something left.
     for (const char* meaning : {"未入力のある行", "未入力：値を", "空欄は", "（未入力は", "未入力の物", "要確認、", "時は要確認", "要確認）", "未入力＝"})

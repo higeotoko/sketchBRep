@@ -260,7 +260,8 @@ TEST(SiteWordsText, TheRowsOfWhatIsLeftAreShort) {
   sheet.scale = 1;
   double y = 200;
   for (const char* text : {"注1　計画高：未入力", "注2　要確認（このままでは納まりません）：戸の下。", "居間 CH=2,400 床 未入力", "未入力：値をまだ入れていない。",
-                           "注3　未入力（有るか無いかが決まっていません）：門扉・塀。", "注4　人通口の端は通り芯から。"}) {
+                           "注3　未入力（有るか無いかが決まっていません）：門扉・塀。", "注4　人通口の端は通り芯から。",
+                           "注5　要確認（このままでは納まりません）：人通口（F 通り）の中に", "　　　1 本あり。"}) {
     draw::Item i;
     i.kind = draw::Item::Kind::Text;
     i.text = text, i.height = 2.5, i.points = {gp_Pnt2d(10, y -= 10)};
@@ -269,9 +270,10 @@ TEST(SiteWordsText, TheRowsOfWhatIsLeftAreShort) {
   WorkPaper a, b;
   a.number = "A-11", a.name = "仕上げ表", a.tables = {&finishes, &spec};
   b.number = "A-09", b.name = "外構図", b.sheet = &sheet;
-  const draw::Table t = beforeWorkTable({a, b}, {});
+  const draw::Table t = beforeWorkTable({a, b}, {{"bolt_in_passage", "人通口（F 通り）の中に 1 本あり"}});
   using Row = std::vector<std::string>;
-  EXPECT_EQ(t.rows, (std::vector<Row>{{"未入力", "仕上げ表の「床の下地・巾木」", "居間・台所", "A-11"},
+  EXPECT_EQ(t.rows, (std::vector<Row>{{"要確認", "人通口（F 通り）の中に 1 本あり", "―", "A-09"},
+                                      {"未入力", "仕上げ表の「床の下地・巾木」", "居間・台所", "A-11"},
                                       {"未入力", "仕様表の「内容」", "凍結深度との比較", "A-11"},
                                       {"未入力", "計画高", "―", "A-09"},
                                       {"未入力", "有るか無いかが決まっていない物", "門扉・塀", "A-09"}}));
