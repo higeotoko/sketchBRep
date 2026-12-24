@@ -5,6 +5,7 @@ import json, os, sys, collections
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lineage
+import snow2  # lane snow2: 147 more, read on 2026-12-24
 import snow_frost  # lane region2: the 特定行政庁's snow and frost rules read on 2026-12-22
 
 OUT = sys.argv[1]
@@ -118,6 +119,13 @@ sources["hokkaido_gun"] = {
     "url": "https://www.pref.hokkaido.lg.jp/ss/scs/2020dounaisityousonsyozaiti.html", "checked_on": "2026-12-22",
     "note": "北海道の町村の郡を、役場の所在地（「虻田郡ニセコ町…」）で読んだ。e-Stat の廃置分合に 1970 年から一度も出ない町村は、告示の日も同じ郡",
 }
+
+rest, rest_sources = snow2.rows(municipalities)
+for code, row in rest.items():
+    if "snow" in municipalities[code]:
+        raise ValueError("%s snow is given twice" % code)
+    municipalities[code]["snow"] = row
+sources.update(rest_sources)
 
 doc = {
     "id": "jp-municipal-values",
