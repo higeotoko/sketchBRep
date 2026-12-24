@@ -530,7 +530,7 @@ void PermitWorkflowPanel::Reading::readRoomOpeningChecks() {
   {
     // docs/367 (U2): the interior materials' formaldehyde class (令20条の7), given on the structure inputs' tab.
     auto given = doc::Modeler::interiorMaterialsOf(document_);
-    std::erase_if(given, [](const auto& m) { return m.cls.empty(); });  // lane codereview3: one with its fire class alone has no 区分
+    given.erase(std::remove_if(given.begin(), given.end(), [](const auto& m) { return m.cls.empty(); }), given.end());  // lane codereview3: one with its fire class alone has no 区分
     rows_.push_back({translated("内装材のホルムアルデヒドの区分"), given.empty() ? translated("未入力") : translated("入力済み"),
                      given.empty() ? translated("室の仕上げに書いた材料ごとに、第一種〜第三種・規制対象外を入れます（使用建築材料表）。")
                                    : translated("区分を入れた材料 %1。使用建築材料表に出ます。").arg(given.size()),
