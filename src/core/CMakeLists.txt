@@ -53,6 +53,7 @@ add_library(sbr_core STATIC
   src/GroundZones.cpp
   src/Basement.cpp
   src/FoundationGround.cpp
+  src/GroundStress.cpp
   src/FoundationRebar.cpp  # docs/lanes/rebarloft.md
   src/FoundationPiles.cpp  # docs/lanes/pile1.md
   src/PileSheets.cpp  # docs/lanes/pile2.md

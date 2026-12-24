@@ -2534,6 +2534,8 @@ void MainWindow::buildMenus() {
   foundations->addSeparator();
   foundations->addAction(tr("基礎までの支持先（柱・土台・床束）..."), this, &MainWindow::showFoundationSupportsDialog)
       ->setObjectName(QStringLiteral("foundationSupportsAction"));
+  foundations->addAction(tr("地盤・鉄筋・コンクリートの許容応力度と接地圧（参考値）..."), this, [this] { showGroundStressDialog(); })
+      ->setObjectName(QStringLiteral("groundStressAction"));  // lane ground2 (docs/lanes/ground2.md)
   // Lane doma (docs/lanes/doma.md): a room (or the part a selected rectangle covers) made an earth floor.
   foundations->addSeparator();
   foundations->addAction(tr("土間にする（玄関の土間・上がり框）..."), this, [this] { showEarthFloorDialog(); })

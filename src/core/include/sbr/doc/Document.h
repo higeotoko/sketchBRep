@@ -283,6 +283,9 @@ struct DocumentSettings {
   // Lane fix2 (docs/lanes/fix2.md): the 接合方法 of the 金物 the person put at each column end (告示1460号 表三's mark), by
   // the frame's column-joint keys (column/i/j/foot, column/i/j/head, column/i/j/2/foot ...): {"column/0/0/foot": "(ほ)"}.
   std::string columnJoints = "{}";
+  // Lane ground2 (docs/lanes/ground2.md): the inputs of the ground's, the rebar's and the concrete's allowable stresses (令90・91・93条)
+  // and of the contact pressure (GroundStress.h): {"ground": {...}, "rebar": {...}, "concrete": {...}, "loads": {...}}.
+  std::string groundStress = "{}";
 };
 
 // The part of the settings that belongs to the model's state (saved, undone
@@ -323,7 +326,8 @@ struct PersistentSettings {
   std::string frameJoints = "{}";        // lane frame238
   std::string savedSelections = "{}";    // lane smalltools
   std::string plumbing = "{}";           // lane mep1
-  std::string columnJoints = "{}";       // lane fix2 (last)
+  std::string columnJoints = "{}";       // lane fix2
+  std::string groundStress = "{}";       // lane ground2 (last)
 
   static PersistentSettings of(const DocumentSettings& s) {
     return {s.scenes,         s.sections, s.sectionDisplay, s.hiddenTags, s.levels, s.constructionOverrides,
@@ -331,7 +335,7 @@ struct PersistentSettings {
             s.projectOutline, s.equipment, s.vicinityMap, s.structuralMaterials, s.interiorMaterials,
             s.foundationGround, s.structuralSpecs, s.heightStudy, s.labelPlacements, s.siteDrainage, s.jointProducts,
             s.drawingStyle, s.workGrid, s.floorPostProducts, s.loadInputs, s.beamTimber, s.siteFences, s.atticStorages,
-            s.sheetScales, s.districtPlan, s.frameJoints, s.savedSelections, s.plumbing, s.columnJoints};
+            s.sheetScales, s.districtPlan, s.frameJoints, s.savedSelections, s.plumbing, s.columnJoints, s.groundStress};
   }
   void applyTo(DocumentSettings& s) const {
     s.scenes = scenes;
@@ -368,6 +372,7 @@ struct PersistentSettings {
     s.savedSelections = savedSelections;
     s.plumbing = plumbing;
     s.columnJoints = columnJoints;
+    s.groundStress = groundStress;
     s.drawingStyle = drawingStyle;
     s.workGrid = workGrid;
   }
@@ -386,7 +391,8 @@ struct PersistentSettings {
            siteFences == o.siteFences &&
            atticStorages == o.atticStorages && sheetScales == o.sheetScales &&
            districtPlan == o.districtPlan && frameJoints == o.frameJoints &&
-           savedSelections == o.savedSelections && plumbing == o.plumbing && columnJoints == o.columnJoints;
+           savedSelections == o.savedSelections && plumbing == o.plumbing && columnJoints == o.columnJoints &&
+           groundStress == o.groundStress;
   }
   bool operator!=(const PersistentSettings& o) const { return !(*this == o); }
 };
