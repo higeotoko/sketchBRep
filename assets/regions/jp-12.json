@@ -2,5 +2,242 @@
   "id": "jp-12",
   "name": "千葉県",
   "kind": "prefecture",
-  "note": "docs/lanes/kanto2.md: 都道府県の層。千葉県建築基準法施行条例（がけ・日影）と22条区域は docs/research/kanto/chiba.md §2 に読んだが、千葉市に掛かるか（市に自分の条例があるか）が未確認なので、ここには入れていない（入れると市に出てしまう）"
+  "note": "docs/lanes/ordinance2.md: 都道府県の層。値は条例の本文（2026-12-24 に読んだ）から。県の値が市に掛かるか確かめていない市は、市のファイルで未確認にする。積雪は別のレーンの担当",
+  "building_ordinance": {
+    "source": {
+      "title": "千葉県建築基準法施行条例（昭和36年条例第39号）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A8006EF9A&houcd=H336901010039",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "千葉県建築基準法施行条例（最終改正 令和6年12月24日条例第46号、令和7年4月1日施行）"
+    },
+    "flag_lot": {
+      "none": true,
+      "note": "第7条の路地状敷地の幅員は特殊建築物だけ。一戸建てには掛からない"
+    },
+    "cliff": {
+      "article": "第4条",
+      "height_over_m": 2,
+      "slope_over_deg": 30,
+      "distance_factor": 2,
+      "from": "above_toe_below_top",
+      "above": {
+        "height_over_m": 2,
+        "distance_factor": 1.5
+      },
+      "below": {
+        "height_over_m": 2,
+        "distance_factor": 2
+      }
+    },
+    "cliff_text": {
+      "rule": "居室のある建築物は、高さ 2 m を超えるがけ（30 度を超える傾斜地。風化の著しくない硬岩盤を除く）の、上に建てる時はがけの下端から高さの 1.5 倍以内、下に建てる時はがけの上端から高さの 2 倍以内に建てない",
+      "exempt": "除く場合：がけ下で外壁などを鉄筋コンクリート造にした時や土留めを設けた時、がけ上で基礎ががけに影響しない時、擁壁などで安全な時（第4条の各号）"
+    },
+    "corner_cut": {
+      "none": true,
+      "note": "条例に、角敷地の隅切りの決まりは無い"
+    },
+    "note": "がけの決まりは都市計画区域の外でも掛かる（第3条）"
+  },
+  "shadow_regulation": {
+    "source": {
+      "title": "千葉県建築基準法施行条例（昭和36年条例第39号） 第46条の2・別表（日影による中高層の建築物の高さの制限）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A8006EF9A&houcd=H336901010039",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "千葉県建築基準法施行条例 第46条の2・別表（最終改正 令和6年12月24日条例第46号、令和7年4月1日施行）"
+    },
+    "default_plane_m": 4.0,
+    "rows": [
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "far": [
+          50,
+          60,
+          80
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "far": [
+          100,
+          150
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "far": [
+          200
+        ],
+        "item": 3
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "far": [
+          100,
+          150
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "far": [
+          200
+        ],
+        "height_district": [
+          "first"
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "far": [
+          200
+        ],
+        "height_district": [
+          "second",
+          "third",
+          "none"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "far": [
+          300
+        ],
+        "item": 3
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "far": [
+          200
+        ],
+        "height_district": [
+          "first",
+          "second"
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "far": [
+          200
+        ],
+        "height_district": [
+          "third",
+          "none"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "far": [
+          300,
+          400
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "neighborhood_commercial"
+        ],
+        "far": [
+          200
+        ],
+        "height_district": [
+          "first"
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "neighborhood_commercial"
+        ],
+        "far": [
+          200
+        ],
+        "height_district": [
+          "second"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "quasi_industrial"
+        ],
+        "far": [
+          200
+        ],
+        "height_district": [
+          "first"
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "quasi_industrial"
+        ],
+        "far": [
+          200
+        ],
+        "height_district": [
+          "second"
+        ],
+        "item": 2
+      }
+    ],
+    "note": "第一種・第二種の高度地区は別表の備考の斜線（1.25 の勾配に 5 m／10 m など）のもの。都市計画区域内だけ。表に無い地域は対象区域ではない"
+  },
+  "corner_coverage": {
+    "source": {
+      "title": "千葉県建築基準法施行細則（昭和39年規則第12号）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A8006EF9A&houcd=H339902100012",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "千葉県建築基準法施行細則 第16条"
+    },
+    "article": "第16条",
+    "text": "周辺の 1/3 以上が道路か公園などに接し、かつ、それぞれ 4 m 以上・合計 10 m 以上の 2 つの道路が内角 120 度以内で交わる角地か、公園などがあって準ずるもの",
+    "note": "県が特定行政庁になる所の定め。市が特定行政庁の所は市の細則による"
+  }
 }
