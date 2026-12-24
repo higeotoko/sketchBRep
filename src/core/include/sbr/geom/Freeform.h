@@ -40,8 +40,8 @@ Result<TopoDS_Shape> sweep(const TopoDS_Shape& profile, const TopoDS_Wire& spine
 // must join end to end (within 1e-4 mm, nothing further apart is bridged)
 // into a single chain, open or closed, without branches or an edge twice.
 // The order and direction they come in do not matter; an open path starts
-// at the end nearer to `near` (the profile), a closed one at its vertex
+// at the end nearer to `startsBy` (the profile), a closed one at its vertex
 // nearest to it. Refusals say what is wrong (branch, gap, duplicate).
-Result<TopoDS_Wire> pathFromEdges(const std::vector<TopoDS_Edge>& edges, const gp_Pnt& near);
+Result<TopoDS_Wire> pathFromEdges(const std::vector<TopoDS_Edge>& edges, const gp_Pnt& startsBy);
 
 }  // namespace sbr::geom

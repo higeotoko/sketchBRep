@@ -3,6 +3,8 @@
 // (worked out / a basement / not one) and the part of the ground it is judged against (A4-1's parts), the main use
 // the 1/3 limit comes from, and the dwelling's rooms in such a basement not yet marked 地階の住宅等.
 // Every change is made at once, one undo step each, and the table shows the result.
+#include <algorithm>
+
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>

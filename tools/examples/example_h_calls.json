@@ -4075,6 +4075,30 @@
   }
  },
  {
+  "tool": "set_site_markers",
+  "args": {
+   "points": [
+    {
+     "point": 1,
+     "marker": "concrete"
+    },
+    {
+     "point": 2,
+     "marker": "concrete"
+    },
+    {
+     "point": 3,
+     "marker": "metal"
+    },
+    {
+     "point": 4,
+     "marker": "metal"
+    }
+   ],
+   "source": "架空の測量（例題H の敷地の決め）"
+  }
+ },
+ {
   "tool": "set_site_north",
   "args": {
    "angle": 25,

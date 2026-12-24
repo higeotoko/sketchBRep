@@ -627,6 +627,9 @@ def build(path: str) -> list[dict]:
         # 8. 敷地（熊本 0-4 の形、横浜の地域：記録の「敷地の決め方」）
         call("create_polygon", {"points": SITE_PTS, "name": "敷地"}, save="site"),
         call("set_site_boundary", {"outline": "$site.id", "source": K + " 0-4 配置図の敷地の形（横浜に置いた架空の敷地）"}),
+        # 境界標（レーン sheeteyes1）：道路との境の点は金属標、隣地どうしの点はコンクリート杭（架空の測量図の決め）。
+        call("set_site_markers", {"points": [{"point": k, "marker": "metal" if k in (3, 4) else "concrete"} for k in (1, 2, 3, 4)],
+                                  "source": "架空の測量（例題H の敷地の決め）"}),
         # 熊本 0-4 の方位は数値が無い（目視で図の上から東へ約 25°）。目視の値（記録）。
         call("set_site_north", {"angle": 25, "source": K + " 0-4 配置図の方位記号（目視）", "checked_on": "2026-12-06"}),
         call("set_site_road", {"start": NW_P, "end": NE_P, "kind": "法42条2項道路（市道、架空）", "width_m": 4.0,
