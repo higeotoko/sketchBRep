@@ -200,13 +200,13 @@ void MainWindow::showRoofPartsDialog(const doc::ObjectId& id) {
     if (isNew && (k == G || k == S) && lines.size() > 1) line->insertItem(0, tr("すべての軒先（まだ無い所）"), -1), line->setCurrentIndex(0);
     double along = 0;
     if (!isNew) {
-      double near = 1e300;
+      double nearest = 1e300;
       for (std::size_t i = 0; i < lines.size(); ++i) {
         const auto& l = lines[i];
         const double ux = l.b.X() - l.a.X(), uy = l.b.Y() - l.a.Y(), n = std::hypot(ux, uy);
         const double dx = spec.at[0] - l.a.X(), dy = spec.at[1] - l.a.Y();
         const double t = (dx * ux + dy * uy) / n, off = std::abs(dx * uy - dy * ux) / n + std::max({0.0, -t, t - n});
-        if (off < near) near = off, along = t, line->setCurrentIndex(line->findData(static_cast<int>(i)));
+        if (off < nearest) nearest = off, along = t, line->setCurrentIndex(line->findData(static_cast<int>(i)));
       }
     } else if (!lines.empty()) {
       const double n = lines.front().a.Distance(lines.front().b);
