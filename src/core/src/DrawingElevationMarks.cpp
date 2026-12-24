@@ -321,4 +321,28 @@ void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spe
                                     "ほかの開口は建具表の腰高・高さ。開口の下の符号は建具表と同じ。");
 }
 
+void openingHeightsClearOfNames(View& view, std::size_t from, std::size_t to, double outward, double paper) {
+  if (from >= to || to > view.dimensions.size() || !(paper > 0)) return;
+  std::vector<std::pair<double, double>> taken;  // across the sheet: a boundary's line with its name beside it
+  for (const Item& i : view.items) {
+    if (i.kind == Item::Kind::Text && std::abs(std::sin(i.angle)) > 0.9 && !i.points.empty()) {
+      const double u = i.points.front().X(), size = i.height * paper;  // vAlign 2: hung from its top, the words right of it
+      const double left = i.vAlign == 2 ? u : i.vAlign == 1 ? u - size / 2 : u - size;
+      taken.push_back({left, left + size});
+    } else if (i.kind == Item::Kind::Line && i.pen == Pen::Boundary && i.points.size() == 2 && std::abs(i.points[0].X() - i.points[1].X()) < 1.0) {
+      taken.push_back({i.points[0].X(), i.points[0].X()});
+    }
+  }
+  const double base = view.dimensions[from].a.X();
+  const auto clear = [&](double off) {
+    const double u = base + outward * off * paper;
+    return std::none_of(taken.begin(), taken.end(), [&](const auto& t) { return t.first < u + 2.0 * paper && t.second > u - 4.2 * paper; });
+  };
+  for (const double off : {10.0, 9.0, 8.0, 11.0, 7.0, 12.0, 6.0, 13.0, 5.0, 14.0, 15.0, 16.0, 17.0, 18.0, 20.0, 22.0}) {
+    if (!clear(off)) continue;
+    for (std::size_t i = from; i < to; ++i) view.dimensions[i].offset = gp_Vec2d(outward * off * paper, 0);
+    return;
+  }
+}
+
 }  // namespace sbr::draw::detail

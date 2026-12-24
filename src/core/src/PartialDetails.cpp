@@ -33,6 +33,7 @@
 #include "sbr/doc/SectionDetails.h"
 #include "sbr/doc/SheetAgreement.h"
 
+#include "GroundWork.h"
 #include "ThicknessText.h"
 
 namespace sbr::doc {
@@ -720,6 +721,11 @@ std::optional<Foot> foot(const Details& d, const Wall& w, double from, double in
     const double u = -330.0;
     if (*d.foundationTop > *d.gl + 1) f.m.dimension(gp_Pnt2d(u, *d.gl - floor), gp_Pnt2d(u, *d.foundationTop - floor), gp_Vec2d(-6.0 * scale, 0), mm(*d.foundationTop - *d.gl));
     if (floor > *d.foundationTop + 1) f.m.dimension(gp_Pnt2d(u, *d.foundationTop - floor), gp_Pnt2d(u, 0), gp_Vec2d(-6.0 * scale, 0), mm(floor - *d.foundationTop));
+    // Lane refcompare3: and under the ground, when the window goes as deep.
+    if (*d.gl > base + 1 && base - floor > f.bottom) {
+      f.m.height(base, "基礎の下端");
+      f.m.dimension(gp_Pnt2d(u, base - floor), gp_Pnt2d(u, *d.gl - floor), gp_Vec2d(-6.0 * scale, 0), "根入れ深さ " + mm(*d.gl - base));
+    }
   }
   // the floors' layers, up into the room
   const Object* slab = nullptr;
@@ -749,9 +755,16 @@ void footRows(const Details& d, const Wall& w, draw::Table& t) {
     const std::string type = in.value("type", std::string("strip"));
     kind = type == "mat" ? "べた基礎" : type == "pads" ? "独立基礎" : "布基礎";
     if (type != "pads") kind += "　立上り 幅 " + mm(in.value("stem_width", 150.0));
+    // Lane refcompare3: and what is under the ground, which the drawing's window ends over.
+    if (type == "mat") kind += "・耐圧盤 厚 " + mm(in.value("slab_thickness", 150.0));
+    else if (type != "pads") kind += "・底盤 幅 " + mm(in.value("footing_width", 450.0)) + " 厚 " + mm(in.value("footing_thickness", 150.0));
   }
   const std::string sheet = foundationDetailTitle(d.document);
   if (!kind.empty()) t.rows.push_back({"基礎", kind + (sheet.empty() ? "" : "（寸法・配筋は" + sheet + "）")});
+  if (const auto depth = foundationDepth(d.document)) {
+    if (depth->ground && depth->bottom < *depth->ground) t.rows.push_back({"根入れ深さ", mm(*depth->ground - depth->bottom) + "（GL から基礎の下端まで）"});
+    t.rows.push_back({"基礎の下（地業）", groundWorkWords(d.document)});
+  }
   if (!insulated.empty()) t.rows.push_back({"基礎断熱", insulated});
   t.rows.push_back({"外壁の断熱", orNot(Modeler::insulationText(*w.object))});
 }

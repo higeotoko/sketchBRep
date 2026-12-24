@@ -1,6 +1,7 @@
 // Openings as things of their own (docs/90 B-01, G-01): each keeps an id when others are
 // removed, its fitting stays with it, it can be moved within its wall and removed, and the
 // wall stays the same object throughout.
+#include <algorithm>
 #include <array>
 #include <cctype>
 #include <cmath>

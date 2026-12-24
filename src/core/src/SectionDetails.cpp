@@ -1,4 +1,5 @@
 // docs/lanes/kanabakari.md (A6-6): the 矩計図 of the drawing set, from the model.
+#include "GroundWork.h"
 #include "WorkMarks.h"
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/SectionDetails.h"
@@ -727,6 +728,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     if (ground && highest > *ground + 1.0)
       view.dimensions.push_back({gp_Pnt2d(left, at(*ground)), gp_Pnt2d(left, at(highest)), gp_Vec2d(-24.0 * sp, 0),
                                  "最高の高さ " + mm(highest - *ground)});
+    if (symbols) addFoundationDepth(document, view, left, -8.0 * sp);  // lane refcompare3: the construction set's
   }
 
   // Inside: per storey, the room the cut runs through (its name, its ceiling height) and the cut window's sill and head.

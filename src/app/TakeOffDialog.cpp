@@ -14,6 +14,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 #include <nlohmann/json.hpp>
+#include <chrono>
 #include <set>
 
 #include "sbr/ConstructionQuantity.h"

@@ -20,6 +20,7 @@
 #include <nlohmann/json.hpp>
 
 #include "DrawingInternal.h"
+#include "GroundWork.h"
 #include "PrecutTables.h"
 #include "sbr/ConstructionWall.h"
 #include "sbr/doc/CeilingPlan.h"
@@ -1135,13 +1136,17 @@ void addWorkMarks(const Document& document, const ViewSpec& spec, View& view) {
     return;
   }
   if (spec.kind == ViewKind::Section) {
-    if (spec.memberLabels) addFrameElevationWork(document, spec, view);
+    if (spec.memberLabels) {
+      addFrameElevationWork(document, spec, view);
+      addFrameHeights(document, view);  // lane refcompare3
+    }
     return;
   }
   if (spec.kind != ViewKind::Plan || spec.pilePlan) return;
   if (spec.framingPreset == "foundation") {
     Sheet s(document, spec, view);
     addFoundationMarks(document, spec, view, s);
+    if (const std::string under = groundWorkNote(document); !under.empty()) view.calculationNotes.push_back(under);  // lane refcompare3
   } else if (spec.framingPreset == "first_floor" || spec.framingPreset == "second_floor" || spec.framingPreset == "roof") {
     addFloorFramingWork(document, spec, view);
   }

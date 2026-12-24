@@ -64,6 +64,7 @@
 #include <QTemporaryDir>
 
 #include <algorithm>
+#include <filesystem>
 #include <unordered_set>
 #include <cstdint>
 #include <map>
@@ -2779,7 +2780,7 @@ void MainWindow::buildMenus() {
            "・その印が無い時、AI はファイルを開く・上書き保存・書き出しはできません。"
            "「AI に別名保存を許可」に印がある時だけ、新しい名前の .sbr ファイルに写しを保存できます（すでにあるファイルには書きません）<br>"
            "・通常のMCP接続は同じユーザーのローカルプロセスのみです。リモートMCP接続を開始した場合は専用URLからも操作できます<br><br>"
-           "AIクライアントは利用者が選べます。特定の AI や有料の AI の契約は要りません。<br>つなぎ方: この PC の AI には「MCP 設定をコピー」で写した設定を AI の設定に貼ります。ほかの所の AI は「リモートMCP接続...」を使います。操作の可否はサービス・プラン・環境に依存します。"));
+           "AIクライアントは利用者が選べます。特定の AI や有料の AI の契約は要りません。<br>つなぎ方: この PC の AI には「MCP 接続設定をコピー」で写した設定を AI の設定に貼ります。ほかの所の AI は「リモートMCP接続...」を使います。操作の可否はサービス・プラン・環境に依存します。"));
   });
 
   // Lane wording2 (U-09, docs/406 その 9「全部おすすめで」): the permit's menus on the bar in the order of 申請図の工程 (they

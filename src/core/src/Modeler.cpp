@@ -1,5 +1,6 @@
 #include "sbr/doc/Modeler.h"
 #include "KeptArguments.h"  // lane fuzz1
+#include "WallShapes.h"  // lane perf6
 #include "sbr/doc/RoofPartsJson.h"
 #include "TrimWall.h"  // lane trimedit
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
@@ -47,6 +48,7 @@
 #include <ctime>
 #include <limits>
 #include <map>
+#include <mutex>  // lane perf6
 #include <atomic>
 #include <set>
 
@@ -297,16 +299,10 @@ void batchedWalls(ChangeSet& changes, const RegenContext& context, const std::fu
     work();
   }
   SBR_PROBE("walls made once");
-  bool made = true;
-  for (const ObjectId& id : batch.stale) {
-    Object* wall = changes.writable(id);
-    if (!wall) continue;  // set, then not kept by its stage
-    if (!rebuild(*wall, context) || wall->shape.IsNull() || !TopExp_Explorer(wall->shape, TopAbs_SOLID).More()) {
-      made = false;
-      break;
-    }
-  }
-  if (made && heightsHold(changes, batch)) return;
+  std::vector<Object*> walls;
+  for (const ObjectId& id : batch.stale)
+    if (Object* wall = changes.writable(id)) walls.push_back(wall);  // (none: set, then not kept by its stage)
+  if (wallshapes::rebuildAll(walls, context) && heightsHold(changes, batch)) return;
   ++gBatchesRedone;
   changes.restore(before);
   struct Again {
@@ -497,18 +493,20 @@ std::string Modeler::uniqueName(const std::string& base) const {
   }
 }
 
-std::vector<ObjectId> Modeler::topmost(const std::vector<ObjectId>& ids) const {
+std::vector<ObjectId> Modeler::topmost(const std::vector<ObjectId>& ids) const { return topmostOf(document_, ids); }
+
+std::vector<ObjectId> Modeler::topmostOf(const Document& document, const std::vector<ObjectId>& ids) {
   // Kept: those not inside another one given (a parent walk per object,
   // not a check against every other one).
   const std::unordered_set<ObjectId> given(ids.begin(), ids.end());
   std::unordered_set<ObjectId> seen;
   std::vector<ObjectId> out;
   for (const ObjectId& id : ids) {
-    const Object* o = document_.find(id);
+    const Object* o = document.find(id);
     if (!o || !seen.insert(id).second) continue;
     bool covered = false;
-    for (const Object* a = o->parent.empty() ? nullptr : document_.find(o->parent); a && !covered;
-         a = a->parent.empty() ? nullptr : document_.find(a->parent)) {
+    for (const Object* a = o->parent.empty() ? nullptr : document.find(o->parent); a && !covered;
+         a = a->parent.empty() ? nullptr : document.find(a->parent)) {
       covered = given.count(a->id) > 0;
     }
     if (!covered) out.push_back(id);
@@ -6794,40 +6792,63 @@ Status Modeler::transform(const std::vector<ObjectId>& ids, const gp_Trsf& world
   return Status::success();
 }
 
+bool Modeler::movesWall(const std::vector<ObjectId>& ids) const {
+  if (!keepWallJoins_) return false;
+  for (const ObjectId& id : ids)
+    for (const ObjectId& each : document_.subtree(id))
+      if (const Object* o = document_.find(each); o && attributeOf(*o, "kind") == "wall") return true;
+  return false;
+}
+
 TopoDS_Shape Modeler::followPreview(const std::vector<ObjectId>& ids, const gp_Trsf& worldDelta) const {
   if (!keepWallJoins_) return {};
+  return followPreviewOf(document_, ids, worldDelta);
+}
+
+TopoDS_Shape Modeler::followPreviewOf(const Document& document, const std::vector<ObjectId>& ids, const gp_Trsf& worldDelta) {
   const bool moves = worldDelta.Form() == gp_Translation, turns = !moves && planTurn(worldDelta);
   if (!moves && !turns) return {};
-  const std::vector<ObjectId> roots = topmost(ids);
+  const std::vector<ObjectId> roots = topmostOf(document, ids);
   std::set<ObjectId> moved;
   bool anyWall = false;
   for (const ObjectId& rootId : roots) {
-    const Object* root = document_.find(rootId);
+    const Object* root = document.find(rootId);
     if (!root || root->locked) return {};
-    for (const ObjectId& id : document_.subtree(rootId)) {
+    for (const ObjectId& id : document.subtree(rootId)) {
       moved.insert(id);
-      if (const Object* o = document_.find(id)) anyWall = anyWall || attributeOf(*o, "kind") == "wall";
+      if (const Object* o = document.find(id)) anyWall = anyWall || attributeOf(*o, "kind") == "wall";
     }
   }
   if (!anyWall) return {};
-  ChangeSet changes(document_);
+  ChangeSet changes(document);
   for (const ObjectId& id : roots) {
-    Object o = *document_.find(id);
-    o.transform = localDelta(document_.parentTransform(o), worldDelta) * o.transform;
+    Object o = *document.find(id);
+    o.transform = localDelta(document.parentTransform(o), worldDelta) * o.transform;
     changes.modify(o);
   }
   JoinFollow report;
-  const RegenContext context = document_.regenContext();
-  if (moves) followWallJoins(document_, changes, context, roots, gp_Vec(worldDelta.TranslationPart()), report);
-  else followWallTurn(document_, changes, context, roots, worldDelta, report);
-  refitWallsToRoofs(document_, changes, context);
+  const RegenContext context = document.regenContext();
+  {
+    // Lane perf6: the walls made once, as transform() makes them; kept for it (WallShapes.h), so that letting go does not
+    // make them again.
+    const wallshapes::Trial trial;
+    batchedWalls(changes, context, [&] {
+      report = JoinFollow{};
+      if (moves) followWallJoins(document, changes, context, roots, gp_Vec(worldDelta.TranslationPart()), report);
+      else followWallTurn(document, changes, context, roots, worldDelta, report);
+      refitWallsToRoofs(document, changes, context);
+    });
+  }
   TopoDS_Compound all;
   BRep_Builder builder;
   builder.MakeCompound(all);
   bool any = false;
   for (const ObjectDelta& d : changes.build("Preview").deltas) {
     if (!d.after || moved.count(d.id) || d.after->shape.IsNull()) continue;
-    builder.Add(all, d.after->shape.Moved(TopLoc_Location(document_.parentTransform(*d.after) * d.after->transform)));
+    // A copy to show: the view adds its mesh to what it shows, and being put in a compound marks a shape as not free, while the
+    // shapes kept for the move are to stay as made.
+    const TopoDS_Shape shown = BRepBuilderAPI_Copy(d.after->shape, Standard_False, Standard_False).Shape();
+    builder.Add(all, shown.Moved(TopLoc_Location(document.parentTransform(*d.after) * d.after->transform)));
     any = true;
   }
   return any ? TopoDS_Shape(all) : TopoDS_Shape();
@@ -9190,7 +9211,7 @@ bool reshapeWallBand(const Document& document, const WallBand& w, double s0, dou
     if (e.u0 < std::min(a, b) - tolerance::kLinear || e.u1 > std::max(a, b) + tolerance::kLinear) return false;
   }
   if (deferWall(object)) return true;  // lane wallmove: made once, at the end of the batch
-  return static_cast<bool>(rebuild(object, context));
+  return static_cast<bool>(wallshapes::rebuildOne(object, context));
 }
 
 // `displaced`: how each moved wall goes (plan). `primary`: walls moved by the user as they
@@ -9325,7 +9346,7 @@ void settleWallJoins(const Document& document, ChangeSet& changes, const RegenCo
       const double a = gp_Vec(p0.XYZ()).Dot(u), b = gp_Vec(p1.XYZ()).Dot(u);
       inside &= e.u0 >= std::min(a, b) - tolerance::kLinear && e.u1 <= std::max(a, b) + tolerance::kLinear;
     }
-    if (!inside || (!deferWall(object) && !rebuild(object, context))) {  // (lane wallmove: in a batch, made at its end)
+    if (!inside || (!deferWall(object) && !wallshapes::rebuildOne(object, context))) {  // (lane wallmove: in a batch, made at its end)
       stays();
       continue;
     }
@@ -10859,6 +10880,7 @@ RoomInfo regionInfo(const Document& document, const gp_Pnt& at, const StoreyRegi
   info.innerPerimeter = region.innerPerimeter;
   for (const geom::PlanPoint& p : region.centre) info.centre.emplace_back(p.x, p.y, at.Z());
   for (const geom::PlanPoint& p : region.inner) info.inner.emplace_back(p.x, p.y, at.Z());
+  for (const geom::PlanPoint& p : region.faces) info.faces.emplace_back(p.x, p.y, at.Z());
   for (std::size_t i : region.walls) info.walls.push_back(walls.ids[i]);
   return info;
 }
@@ -11497,7 +11519,7 @@ SillUnder sillUnder(const Document& document, const Object& o, const WallBand& b
   }
   if (covered.empty() || have < band.length * 0.9) {
     out.status = "no_sill";
-    out.text = covered.empty() ? "壁の線の下に土台がありません（架構を作ってから、もう一度）"
+    out.text = covered.empty() ? "壁の線の下に土台がありません（2 階の壁には要りません。1 階の壁なら、架構を作ってから、もう一度）"
                                : "壁の下の土台が、壁の長さの一部にしかありません";
     return out;
   }
@@ -11584,7 +11606,7 @@ bool applyWallSkirt(const Document& document, Object& wall, const RegenContext& 
   wall.faceMaterials.clear();
   wall.hiddenEdges.clear();
   if (deferWall(wall)) return true;  // lane wallmove
-  return rebuild(wall, context) && !wall.shape.IsNull();
+  return wallshapes::rebuildOne(wall, context) && !wall.shape.IsNull();
 }
 
 void openSkirtAtDoors(const Document& document, Object& wall, const RegenContext& context) {
@@ -11821,7 +11843,7 @@ int refitWallCorners(const Document& document, ChangeSet& changes, const RegenCo
     if (plan.made.empty()) wall.attributes.erase(kMitreMade);
     else wall.attributes[kMitreMade] = plan.made;
     wall.hiddenEdges.clear();
-    if (!deferWall(wall) && (!rebuild(wall, context) || wall.shape.IsNull() || !TopExp_Explorer(wall.shape, TopAbs_SOLID).More()))
+    if (!deferWall(wall) && (!wallshapes::rebuildOne(wall, context) || wall.shape.IsNull() || !TopExp_Explorer(wall.shape, TopAbs_SOLID).More()))
       continue;  // (lane wallmove: in a batch, made at its end)
     changes.modify(wall);
   }
@@ -11861,16 +11883,65 @@ struct RoofCut {
   double top = 0.0;
 };
 
+// Every size of a roof, bit by bit.
+std::string roofSpecBits(const geom::RoofSpec& s) {
+  std::string out;
+  const auto number = [&](double v) { out.append(reinterpret_cast<const char*>(&v), sizeof v); };
+  const auto count = [&](std::size_t n) { number(static_cast<double>(n)); };
+  const auto text = [&](const std::string& t) {
+    count(t.size());
+    out += t;
+  };
+  const auto points = [&](const std::vector<gp_Pnt>& ps) {
+    count(ps.size());
+    for (const gp_Pnt& p : ps) number(p.X()), number(p.Y()), number(p.Z());
+  };
+  const auto sides = [&](const std::vector<int>& list) {
+    count(list.size());
+    for (const int side : list) number(side);
+  };
+  const auto bySide = [&](const std::map<int, double>& map) {
+    count(map.size());
+    for (const auto& [side, v] : map) number(side), number(v);
+  };
+  text(s.kind);
+  points(s.outline);
+  for (const double v : {s.height, s.pitch, s.eave, s.gableEave, s.thickness, s.fallX, s.fallY}) number(v);
+  text(s.ridge);
+  sides(s.gableSides);
+  bySide(s.sidePitch);
+  bySide(s.sideEave);
+  sides(s.wallSides);
+  count(s.holes.size());
+  for (const auto& hole : s.holes) points(hole);
+  return out;
+}
+
 Result<RoofCut> roofCut(const Document& document, const Object* roof) {
   using R = Result<RoofCut>;
   const auto stored = storedRoofOf(document, roof);
   if (!stored) return R::failure(stored.error());
   const geom::RoofSpec world = roofInFrame(stored->first, stored->second);
+  // Lane perf6: made of the roof's sizes alone (0.1 s for a hipped one with a lean-to's corner), and asked for again at every
+  // step of a wall being moved: the last few kept, by every bit of the sizes. Only read (each wall cuts with a copy of it).
+  static std::mutex mutex;
+  static std::deque<std::pair<std::string, RoofCut>> kept;
+  const std::string key = roofSpecBits(world);
+  {
+    const std::lock_guard<std::mutex> lock(mutex);
+    for (const auto& [sizes, cut] : kept)
+      if (sizes == key) return cut;
+  }
   const auto shape = geom::makeRoof(world);
   if (!shape) return R::failure(shape.error());
   const auto above = geom::roofSpaceAbove(world, 100000.0);
   if (!above) return R::failure(above.error());
-  return RoofCut{above.value(), shape->ridgeHeight};
+  const RoofCut cut{above.value(), shape->ridgeHeight};
+  const std::lock_guard<std::mutex> lock(mutex);
+  constexpr std::size_t kMostKept = 16;
+  if (kept.size() >= kMostKept) kept.pop_front();
+  kept.emplace_back(key, cut);
+  return cut;
 }
 
 // `o` (a wall, possibly a changed copy) made tall enough and cut to the roof. False when it
@@ -11914,7 +11985,7 @@ bool fitWallToRoof(const Document& document, Object& o, const RoofCut& cut, cons
   o.faceMaterials.clear();
   o.hiddenEdges.clear();
   if (deferWall(o)) return true;  // lane wallmove: made once, at the end of the batch
-  if (!rebuild(o, context) || o.shape.IsNull()) return false;
+  if (!wallshapes::rebuildOne(o, context) || o.shape.IsNull()) return false;
   return TopExp_Explorer(o.shape, TopAbs_SOLID).More();
 }
 
