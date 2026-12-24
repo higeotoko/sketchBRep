@@ -50,7 +50,11 @@
 
 ## 6. 確認の段階
 
-計算テストの全件を実行中（この版で書き足す）。
+- 計算テスト：`sbr_core_tests` 全件 2,590 本（c290979a）を Windows で実行。緑 2,567・飛ばし 21・赤 2。赤は golden（§5 の 3 枚）と `Fuzz1.TheShapeSomethingIsMadeFromStaysAsItWas`。Fuzz1 は §4 の直しを入れた後に `Fuzz1.*`・`Surfaces.*`・`LawAudit.*` の 34 本を回して緑。その直しの後の全件は回していない。
+- GUI 自動確認：関係する 14 個の GUI テストの実行ファイルが緑。`sbr_gui_tests` は開口・図面・構造・室・階段・申請などの名前の物だけ回して緑（全件は CI）。
+- Windows 実機確認（人の操作）：していない。
+- `portable_cpp.py`：a2ce84a7 から変えたファイルで 0 件。
+- `origin/lane/base482`（c4950476）とは、試しの merge でぶつからなかった。
 
 ## 7. 残り（直していない）
 
