@@ -16915,6 +16915,7 @@ Result<ObjectId> Modeler::boolean(BooleanKind kind, const std::vector<ObjectId>&
 // --- files ----------------------------------------------------------------------
 
 void Modeler::newDocument() {
+  loadedPath_.clear();  // lane mcpaudit1: no file is open any more
   activeGroup_.clear();
   history_.clear();
   document_.clear();
@@ -17270,6 +17271,7 @@ void Modeler::copyFrom(const Modeler& other) {
   for (const ComponentDefinition& d : other.document_.definitions()) document_.putDefinition(d);
   for (const Object& o : other.document_.objects()) document_.insert(o);
   activeGroup_ = other.activeGroup_;
+  heldClipboard_ = other.heldClipboard_;  // lane mcpaudit1: a preview of a paste
 }
 
 std::vector<std::string> Modeler::verifyRecipes(std::size_t& cursor, std::size_t budget) const {

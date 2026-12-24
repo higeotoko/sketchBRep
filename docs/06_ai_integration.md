@@ -84,6 +84,7 @@ ChatGPTの経路は `ChatGPT → 利用者のHTTPSトンネル → McpHttpServer
 - 範囲で伸縮（レーン stretch、docs/lanes/stretch.md）: `stretch {region: {min, max} | {outline: [[x, y]…], z?: [lo, hi]}, vector | from+to, ids?, preview?}`（範囲の中の点だけ動かす。丸ごと入った物は移動、壁は片端が入れば長さ（壁に沿う向きだけ）・上だけなら高さ、部材は端、線・立体は点、床は外形の角、開口は中心が入れば一緒に動く。壁のつながりが切れる・屋根などを横切る時は理由を返して何も変えない）。読み返しは get_object・member_info・list_openings
 - 消しゴム（線）: `erase_line {id, edge}`（区間だけ消す / 面の外周なら面を消して線を残す / ソリッドの角なら 2 面を消して開いた形に）
 - 表示状態: `hide` / `unhide_all`（非表示は描画・吸着・出力の対象外）, `set_section`（断面。平面図・断面図の切断）, `list_tags`, `set_tag_visible`
+- 画面だけだった操作（レーン mcpaudit1、docs/lanes/mcpaudit1.md）: `change_section` / `remove_section` / `set_section_display`（保存済み断面と断面の表示）, `add_image_underlay {path, origin?, width?}`（画像の下敷き。ファイル系）, `explode {id}`（分解）, `rename_definition {definition | id, name}`, `copy_to_clipboard` → `paste {at | delta | from+to}`（別の .sbr を `open` した後でも貼れる）, `set_curve_points`, `set_visible {ids, visible}`, `split_face {curve}`, `new_document {discard?}`（ファイル系）, `change_scene`・`export_permit_form`（アプリ起動中のみ）
 - 3DM: `export_3dm` / `import_3dm`（ファイル系なのでアプリ経由では無効、`sbr_cli` 等で使用）
 - 履歴・ファイル: `undo`, `redo`, `save`, `open`, `export_step`（**アプリ経由では無効**）
 - STL: `export_stl {path, ids?, linear_deflection_mm?}`（バイナリSTL・mm、近似精度の既定0.1 mm／最小0.001 mm）。ファイル系のためアプリ経由・preview・原子的batchでは実行しない。表示中の面／立体のみが対象で、線・マテリアルは含めない
