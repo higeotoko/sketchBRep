@@ -1513,7 +1513,7 @@ void DoorSwingTool::mousePress(const ToolEvent& e) {
                     : QObject::tr("開き勝手を変えられません: %1").arg(QString::fromStdString(s.message())));
 }
 
-QString WallTool::startText() const { return QObject::tr("壁の始点をクリック（ツール > 壁の設定で寸法を変更）"); }
+QString WallTool::startText() const { return QObject::tr("壁の始点をクリック（ツール › 設定（壁・部材・床・開口）› 壁の設定 で寸法を変更）"); }
 
 QString WallTool::finishedText(std::size_t created) const {
   return QObject::tr("壁を %1 枚作成しました（Ctrl+Z で戻せます）").arg(created);
