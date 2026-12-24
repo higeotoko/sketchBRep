@@ -1211,7 +1211,7 @@ struct Plan {
         } else {
           warnings.push_back("モデルの 1FL（+" + keyNumber(fl->elevation) + "）の下に、土台と床（" + keyNumber(structure + wantBoard + wantFinish) +
                              " mm と土台・パッキン）が GL の上で組めないので、架構は自分の 1FL を作りました。階として数える 1FL が 2 つになります。"
-                             "レベル編集で 1FL を上げてから作り直すか、架構の levels.first_fl を渡します");
+                             "ツール › 通り芯・レベル › レベルを編集 で 1FL を上げてから作り直します（AI では levels.first_fl でも渡せます）");
         }
       }
     }
@@ -1414,7 +1414,7 @@ struct Plan {
       warnings.push_back("通し柱は 2 階の隅（出隅・入隅）と、1 階の隅が 2 階の外周に来る所に絞りました（通し柱 " +
                          std::to_string(throughPoints.size()) +
                          " 本。慣行の目安・要確認）。ほかの 2 階の外周の柱は 1 階・2 階の管柱で、胴差がその上を通ります。"
-                         "令第43条第5項の「隅柱に準ずる柱」に当たる柱がほかにあるかは未評価です。全部を通し柱にするには through_columns: perimeter。");
+                         "令第43条第5項の「隅柱に準ずる柱」に当たる柱がほかにあるかは未評価です。全部を通し柱にするには、通し柱を「外周」にします（AI では through_columns: perimeter）。");
     else if (!(spec.is_string() && spec.get<std::string>() == "perimeter"))
       warnings.push_back("令第43条第5項の「隅柱に準ずる柱」に当たる柱があるかは未評価です（通し柱の指定: " +
                          (spec.is_string() ? spec.get<std::string>() : std::string("一覧")) + "）。");
@@ -8480,6 +8480,22 @@ nlohmann::json frameStartFromModel(const doc::Modeler& modeler, const std::strin
     if (kind == o.attributes.end() || kind->second != "wall") continue;
     const auto list = modeler.openings(o.id);
     if (list.ok() && !list->empty()) out["opening_hosts"].push_back(o.id);
+  }
+  // docs/lanes/uxreview1.md: 2FL is in the levels window from the start, so a one-storey house was framed as two, through
+  // its own roof. Said when walls stand and none of them reaches the second floor's storey.
+  if (floors.size() == 2) {
+    int walls = 0;
+    bool upper = false;
+    for (const doc::Object& o : d.objects()) {
+      const auto kind = o.attributes.find("kind");
+      if (kind == o.attributes.end() || kind->second != "wall" || o.shape.IsNull()) continue;
+      ++walls;
+      Bnd_Box box;
+      BRepBndLib::Add(d.worldShape(o), box);
+      upper = upper || (!box.IsVoid() && box.CornerMax().Z() > floors.back()->elevation + 1000);
+    }
+    if (walls > 0 && !upper)
+      out["notes"].push_back("レベルに 2FL がありますが、2 階の壁がまだありません。平屋なら、下の「階数」を平屋にします（レベルの 2FL も削除します）");
   }
   // as frame_from_walls: a column standing in a door or window is left out (G-6; one at a brace's end stays, G-5)
   if (!out.at("opening_hosts").empty()) out["omit_columns_in_openings"] = true;

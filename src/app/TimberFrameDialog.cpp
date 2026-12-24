@@ -1,3 +1,4 @@
+#include <QScopedValueRollback>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDate>
@@ -89,6 +90,7 @@ bool MainWindow::previewTimberFrame(const std::string& inputs, const std::string
       {"command", "propose"},
       {"args", {{"commands", commands},
                 {"description", foundations.empty() ? "木造架構のプレビュー" : "木造架構と基礎のプレビュー"}}}};
+  const QScopedValueRollback<bool> person(personAsks_, true);  // docs/lanes/uxreview1.md: not 「AI の提案」
   const json response = json::parse(aiBridge_->execute(request.dump()));
   if (!response.value("ok", false)) {
     lastError_ = QString::fromStdString(response.value("error", std::string("生成できませんでした")));

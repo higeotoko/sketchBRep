@@ -3,6 +3,7 @@
 // with its effect (壁量 before → after, NG before → after, the end columns' 接合方法). The person ticks the ones to put in,
 // 「効果を確かめる」 tries them together on a copy, 「青いプレビューで見る」 shows them in blue with 「適用」/「却下」 (one undo
 // step), the same commands as the AI's (propose_structure_fixes / apply_structure_fixes). Nothing changes before 適用.
+#include <QScopedValueRollback>
 #include <QApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -242,6 +243,7 @@ void MainWindow::showStructureFixesDialog() {
     for (const json& c : rest) commands.push_back(c);
     if (!joints.empty()) commands.push_back({{"command", "set_column_joints"}, {"args", {{"items", joints}}}});
     const json request = {{"command", "propose"}, {"args", {{"commands", commands}, {"description", "構造の直し案のプレビュー"}}}};
+    const QScopedValueRollback<bool> person(personAsks_, true);  // docs/lanes/uxreview1.md: not 「AI の提案」
     const json response = json::parse(aiBridge_->execute(request.dump()));
     if (!response.value("ok", false)) {
       message->setText(QString::fromStdString(response.value("error", std::string("プレビューできません"))));

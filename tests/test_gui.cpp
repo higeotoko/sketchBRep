@@ -8596,17 +8596,17 @@ void GuiPhase1::levelsInElevationsAndPlans() {
     const doc::Object* o = m.document().find(id);
     return std::get<doc::LinearMember>(o->recipe.base).end.Transformed(m.document().worldTransform(*o)).Z();
   };
-  QVERIFY(std::abs(top(columns.front()) - 3150) < 1e-6);
+  QVERIFY(std::abs(top(columns.front()) - 3450) < 1e-6);
   // 2FL raised in the table: the columns go up with it.
   QTimer::singleShot(100, [&] {
     auto* dialog = f.window.findChild<QDialog*>(QStringLiteral("levelsEditDialog"));
     if (!dialog) return;
-    dialog->findChild<QTableWidget*>(QStringLiteral("levelsTable"))->item(0, 1)->setText(QStringLiteral("3.3m"));
+    dialog->findChild<QTableWidget*>(QStringLiteral("levelsTable"))->item(0, 1)->setText(QStringLiteral("3.6m"));
     dialog->accept();
   });
   f.window.showLevelsEditDialog();
   QVERIFY2(f.window.lastError().isEmpty(), qPrintable(f.window.lastError()));
-  QVERIFY2(std::abs(top(columns.front()) - 3300) < 1e-6, qPrintable(QString::number(top(columns.front()))));
+  QVERIFY2(std::abs(top(columns.front()) - 3600) < 1e-6, qPrintable(QString::number(top(columns.front()))));
   // The front: levels across, X1 and X2 upright; the grid's ground parts hidden.
   doc::ObjectId label;
   for (const doc::Object& o : m.document().objects()) {

@@ -158,7 +158,7 @@ void PermitWorkflowPanel::Reading::readSiteChecks() {
   const auto missing = translated("未入力");
   const auto review = translated("要再照合");
   const auto entered = translated("入力済み");
-  const auto boundaryHelp = translated("敷地の閉じた折れ線か水平面を1つ選んで登録します。");
+  const auto boundaryHelp = translated("敷地の閉じた折れ線か水平面を1つ選んで登録します。まだ無い時は、線（L）か矩形（R）で敷地の形を描いて閉じ、選択ツールでクリックします。");
   const auto boundaryEdit = translated("選んだ輪郭を敷地境界にする");
   const auto geometry = site ? document_.siteBoundaryGeometry(site->outline) :
       Result<doc::SiteBoundaryGeometry>::failure({});
@@ -794,6 +794,14 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
                        translated("設備の機器を入力"), Action::Equipment, c.attention});
       continue;
     }
+    // docs/lanes/uxreview1.md: the empty rows of stages 2 and 3 said what to make, with nothing to press.
+    if (!select && c.state == "未入力" && ((stage == 2 && (c.item == "階（レベル）" || c.item == "通り芯")) || (stage == 3 && c.item == "平面"))) {
+      const bool grid = c.item == "通り芯";
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       grid ? translated("通り芯を作る...") : translated("階（レベル）を決める..."), grid ? Action::Grid : Action::Levels,
+                       c.attention});
+      continue;
+    }
     rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
                      select ? translated("モデルで %1 個を選択").arg(ids.size()) : QString(),
                      select ? Action::SelectObjects : Action::None, c.attention, ids.join(QLatin1Char('\n'))});
@@ -862,6 +870,8 @@ void PermitWorkflowPanel::refresh() {
   checks_->clear();
   for (const auto& row : rows_) {
     auto* item = new QTreeWidgetItem(checks_, {row.item, row.state});
+    item->setToolTip(0, row.item);  // docs/lanes/uxreview1.md: 「道路…」「敷地…」 were told apart only by opening them
+    item->setToolTip(1, row.state);
     if (row.attention) {
       QFont weight = checks_->font();
       weight.setBold(true);
