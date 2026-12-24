@@ -94,7 +94,7 @@ class RegionHiroGui : public QObject {
       if (!dialog) return;
       auto* elevation = dialog->findChild<QDoubleSpinBox*>(QStringLiteral("siteOrdinanceElevation"));
       if (elevation) {
-        focused = elevation->hasFocus();
+        focused = QTest::qWaitFor([&] { return elevation->hasFocus(); }, 5000);  // waited for, not timed (guisplit1)
         elevation->setValue(330);
       }
       if (auto* rule = dialog->findChild<QLabel*>(QStringLiteral("siteOrdinanceCliffRule"))) cliffRule = rule->text();

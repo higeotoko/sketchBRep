@@ -1,4 +1,5 @@
 find_package(GTest REQUIRED)
+include(GuiSlots.cmake)  # at the end: the GUI tests side by side, each on a display of its own
 
 add_executable(sbr_core_tests
   test_robust1.cpp  # lane robust1 (docs/lanes/robust1.md)
@@ -706,7 +707,7 @@ if(SBR_BUILD_APP)
   set_target_properties(sbr_fix3_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_fix3_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_fix3 COMMAND sbr_fix3_gui_tests)
-  set_tests_properties(gui_fix3 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  set_tests_properties(gui_fix3 PROPERTIES LABELS gui RUN_SERIAL ON ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_lw1_gui_tests test_lw1_gui.cpp)  # docs/lanes/lw1.md
   set_target_properties(sbr_lw1_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_lw1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
@@ -880,8 +881,16 @@ if(SBR_BUILD_APP)
   set_target_properties(sbr_gui_tests PROPERTIES AUTOMOC ON AUTORCC ON)
   target_link_libraries(sbr_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   target_compile_definitions(sbr_gui_tests PRIVATE SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-  add_test(NAME gui_phase1 COMMAND sbr_gui_tests)
-  set_tests_properties(gui_phase1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  # The one big program in groups that run side by side: a test function goes to its group by its name (GuiGroups.h).
+  # COST: ctest -j starts these first, the short ones fill in after.
+  set(SBR_GUI_PHASE1_GROUPS 8)
+  foreach(group RANGE 1 ${SBR_GUI_PHASE1_GROUPS})
+    add_test(NAME gui_phase1_${group} COMMAND sbr_gui_tests --group ${group}/${SBR_GUI_PHASE1_GROUPS})
+    set_tests_properties(gui_phase1_${group} PROPERTIES LABELS gui COST 100 ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  endforeach()
+  # Tests with a time limit run with nothing beside them (as gui_fix3 above).
+  add_test(NAME gui_phase1_alone COMMAND sbr_gui_tests --group alone)
+  set_tests_properties(gui_phase1_alone PROPERTIES LABELS gui RUN_SERIAL ON ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
 endif()
 
 if(SBR_BUILD_APP)
