@@ -1,4 +1,5 @@
 #include "sbr/doc/JointDetails.h"
+#include "sbr/doc/OtherColumns.h"  // lane housefix2
 
 #include <algorithm>
 #include <cmath>
@@ -247,6 +248,7 @@ std::vector<draw::View> jointDetailViews(const Document& document, bool forWork)
     f.view.calculationNotes.push_back(
         "継手・仕口・金物の形は記号です。製品（Zマーク金物等）は選んでいません。接合方法の記号と数は、"
         "柱頭柱脚金物算定表（N値計算、告示1460号 表三）と架構の部品から。" + sizeNote + "。");
+    if (const std::string others = otherColumnNote(document); !others.empty()) f.view.calculationNotes.push_back(others);  // lane housefix2
     f.view.calculationNotes.push_back("数と位置は、接合金物の一覧・基礎・土台伏図・柱頭柱脚金物算定平面図と同じモデルによります。");
     pages.push_back(std::move(f.view));
   };

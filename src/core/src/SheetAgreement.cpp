@@ -10,6 +10,7 @@
 
 #include "sbr/RoofTypes.h"
 #include "sbr/doc/Document.h"
+#include "sbr/doc/Lighting.h"  // lane housefix2
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RoofLayers.h"
 #include "sbr/doc/Schedules.h"
@@ -179,6 +180,27 @@ std::vector<EquipmentMismatch> equipmentMismatches(const Document& document) {
     if (!onlyPlan.empty())
       out.push_back({p.equipment, std::string(p.table) + "の位置が違います：平面図で" + p.plan + "のある「" + joined(onlyPlan) + "」が、機器表の位置にありません", ids});
   }
+  return out;
+}
+
+// Lane housefix2: what the plans have placed that the 機器表 takes from them.
+PlacedEquipment placedEquipment(const Document& document) {
+  PlacedEquipment out;
+  const auto rooms = placedRooms(document);
+  std::vector<std::string> places;
+  for (const auto& d : Modeler::devicesIn(document)) {
+    if (const LightDeviceKind* light = lightDeviceKind(d.kind); light && light->group == "light") ++out.lights;
+    if (d.kind != "range_hood") continue;
+    ++out.hoods;
+    if (d.flowM3h) out.hoodM3h.push_back(*d.flowM3h);
+    for (const PlacedRoom& r : rooms)
+      if (!r.outline.empty() && d.position.Z() >= r.z0 && d.position.Z() < r.z1 && insidePlan(r.outline, d.position.X(), d.position.Y())) {
+        const std::string place = r.name + (r.level.empty() ? "" : "（" + r.level + "）");
+        if (std::find(places.begin(), places.end(), place) == places.end()) places.push_back(place);
+        break;
+      }
+  }
+  out.hoodPlaces = joined(places);
   return out;
 }
 

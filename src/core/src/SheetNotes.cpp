@@ -1,4 +1,5 @@
 // Lane sheetnotes (docs/lanes/sheetnotes.md): the drawings' and tables' missing words. See sbr/doc/SheetNotes.h.
+#include "sbr/doc/HouseWords.h"  // lane housefix2
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/SheetNotes.h"
 #include "sbr/doc/SlopedCeiling.h"  // lane refcompare1
@@ -235,7 +236,8 @@ std::vector<std::vector<std::string>> specificationLawRows(const Document& docum
       roofs = true;
       if (const construction::RoofType* t = roofTypeOf(o)) {
         for (const std::string& f : t->fixing)
-          if (f.find("告示109号 第1 第1号") == std::string::npos && f.find("（同 第2号）") == std::string::npos) fixing.add(t->roofing + "：" + f);
+          if (f.rfind("けらば：", 0) == 0 && !roofHasVerge(o)) continue;  // lane housefix2: a 寄棟 has none
+          else if (f.find("告示109号 第1 第1号") == std::string::npos && f.find("（同 第2号）") == std::string::npos) fixing.add(t->roofing + "：" + f);
         const TileFastening tile = tileFastening(document, o);
         if (tile.tile) {
           fixing.add(tile.line);
@@ -338,13 +340,42 @@ std::vector<std::string> specificationLawNotes() {
 // ---------------------------------------------------------------------------------------------------------------
 // 15: the finish schedule's extra columns.
 
+void earthFloorFinishRows(const Document& document, const RoomSchedule& rooms, draw::Table& table) {
+  if (table.rows.size() != rooms.rows.size()) return;
+  std::map<ObjectId, EarthFloorShape> parts;
+  for (EarthFloorShape& e : earthFloorsIn(document))
+    if (!e.whole) parts.emplace(e.room, std::move(e));
+  if (parts.empty()) return;
+  for (std::size_t i = rooms.rows.size(); i-- > 0;) {
+    const auto it = parts.find(rooms.rows[i].id);
+    if (it == parts.end()) continue;
+    const EarthFloorShape& e = it->second;
+    std::vector<std::string> row = table.rows[i];
+    for (std::size_t c = 0; c < table.headers.size() && c < row.size(); ++c) {
+      const std::string& h = table.headers[c];
+      char text[64];
+      if (h == "室名") row[c] = earthFloorRowName(e);
+      else if (h == "床") row[c] = e.finish;
+      else if (h == "床の下地") std::snprintf(text, sizeof text, "土間コンクリート %g", e.thickness), row[c] = text;
+      else if (h == "巾木") row[c] = e.skirting;
+      else if (h == "床高") std::snprintf(text, sizeof text, "%+lld", std::llround(e.floorOffset)), row[c] = text;
+      else if (h == "天井高" && rooms.rows[i].ceilingHeight > 0)
+        row[c] = std::to_string(std::llround(rooms.rows[i].ceilingHeight - e.floorOffset + rooms.rows[i].floorOffset.value_or(0.0)));
+    }
+    table.rows.insert(table.rows.begin() + static_cast<std::ptrdiff_t>(i) + 1, std::move(row));
+  }
+  table.notes.push_back("「（土間）」の行：室の一部の土間。壁・天井は室と同じ。床と巾木は土間の仕上げの入力、天井高は土間の床から（室の天井高と段差の和）。");
+}
+
 void finishScheduleColumns(const Document& document, const RoomSchedule& rooms, draw::Table& table) {
   if (table.rows.size() != rooms.rows.size()) return;
   // The 内装制限 rooms (準不燃): the stage 4 row's targets.
   std::set<ObjectId> restricted;
+  std::string electricOnly;  // lane housefix2: why a kitchen has no such cell, where only electric appliances are in it
   if (std::any_of(rooms.rows.begin(), rooms.rows.end(), [](const RoomRow& r) { return !r.name.empty(); })) {
     const PermitCheck c = interiorFireCheck(document);
     if (c.state != "対象外" && c.state != "未評価") restricted.insert(c.targets.begin(), c.targets.end());
+    electricOnly = electricKitchensNote(document);
   }
   // Insert after the finish each one belongs to (floor 3, wall 4, ceiling 5), right to left so the places hold.
   struct Column {
@@ -396,6 +427,7 @@ void finishScheduleColumns(const Document& document, const RoomSchedule& rooms, 
     table.notes.push_back("内装制限「準不燃」：階数が2以上の住宅の最上階以外の階で火を使用する室。壁・天井の室内に面する部分を準不燃材料"
                           "（不燃材料を含む）でする（令第128条の4第4項・第128条の5第6項）。");
   }
+  if (!electricOnly.empty()) table.notes.push_back("内装制限（令第128条の4第4項）：" + electricOnly);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -407,7 +439,7 @@ std::map<ObjectId, VentilationRoute> ventilationRoutes(const Document& document)
   std::map<ObjectId, VentilationRoute> served;  // 居室 -> its n (Vr / its volume), of a dwelling or not
   for (const RoomRow& r : rooms.rows)
     if (const auto required = requiredAirflow(r); required && r.ceilingHeight > 0 && r.centreArea > 0)
-      served[r.id] = {*required / (r.centreArea / 1e6 * r.ceilingHeight / 1000), r.daylightKind == "dwelling"};
+      served[r.id] = {*required / roomAirVolume(r), r.daylightKind == "dwelling"};
   if (served.empty()) return out;
   for (const VentilationPathRow& p : ventilationPaths(document)) {
     const auto from = served.find(p.room);
@@ -417,6 +449,7 @@ std::map<ObjectId, VentilationRoute> ventilationRoutes(const Document& document)
         if (r.id != p.pathRooms[k] || requiredAirflow(r)) continue;  // lane auditfix2: by the room, not its name
         if (r.wholeHouse == "exclude") continue;  // lane hdraw (docs/439): left out by the person
         if (r.ceilingHeight <= 0 || r.centreArea <= 0 || !r.counted) continue;
+        if (!r.voidOver.empty() || !openVoidOf(r).empty()) continue;  // lane housefix2: a 吹抜け's air is the room's below it
         const auto [it, added] = out.insert({r.id, {from->second.rate, from->second.dwelling, false, {}}});
         if (!added) it->second.dwelling |= from->second.dwelling, it->second.rate = std::max(it->second.rate, from->second.rate);
         it->second.from.push_back(p.room);  // lane auditfix2
@@ -430,7 +463,9 @@ std::map<ObjectId, VentilationRoute> ventilationRoutes(const Document& document)
     highest.dwelling |= s.dwelling;
   }
   for (const RoomRow& r : rooms.rows)
-    if (r.wholeHouse == "include" && !requiredAirflow(r) && r.ceilingHeight > 0 && r.centreArea > 0 && r.counted) out.insert({r.id, highest});
+    if (r.wholeHouse == "include" && !requiredAirflow(r) && r.ceilingHeight > 0 && r.centreArea > 0 && r.counted &&
+        r.voidOver.empty() && openVoidOf(r).empty())
+      out.insert({r.id, highest});
   return out;
 }
 
@@ -466,7 +501,7 @@ draw::Table ventilationVolumeTable(const Document& document) {
     const auto required = requiredAirflow(r);
     if (!required || r.ceilingHeight <= 0 || r.centreArea <= 0) continue;
     const double area = r.centreArea / 1e6, height = r.ceilingHeight / 1000;
-    rows.push_back({&r, area, height, area * height, *required});
+    rows.push_back({&r, area, height, roomAirVolume(r), *required});
   }
   if (rows.empty()) return t;
   // Lane hfinish (docs/438, 熊本県 作成例 0-8): the rooms that are not 居室 but on a 居室's way to its exhaust (換気経路の表:
@@ -482,7 +517,7 @@ draw::Table ventilationVolumeTable(const Document& document) {
       const auto route = routes.find(r.id);
       if (route == routes.end() || taken.count(r.id)) continue;
       const double area = r.centreArea / 1e6, height = r.ceilingHeight / 1000;
-      rows.push_back({&r, area, height, area * height, route->second.rate * area * height, route->second.mark()});
+      rows.push_back({&r, area, height, roomAirVolume(r), route->second.rate * roomAirVolume(r), route->second.mark()});
       taken.insert(r.id);
       ++(route->second.chosen ? chosen : onRoute);
     }
@@ -516,12 +551,19 @@ draw::Table ventilationVolumeTable(const Document& document) {
     byLevel[r.room->level].push_back(&r);
   }
   double area = 0, volume = 0, required = 0;
+  bool voids = false;  // lane housefix2
   for (const std::string& level : levels) {
     double a = 0, v = 0, q = 0;
     for (const Row* r : byLevel[level]) {
-      t.rows.push_back({level, r->room->name + r->mark, fixed(writtenRoomArea(*r->room), 2), fixed(r->height, 2), fixed(r->volume, 2),
-                        fixed(r->required / r->volume, 2), fixed(r->required, 2),
+      const double rate = r->required / r->volume, own = r->area * r->height;  // lane housefix2: the 吹抜け on rows of their own
+      t.rows.push_back({level, r->room->name + r->mark, fixed(writtenRoomArea(*r->room), 2), fixed(r->height, 2), fixed(own, 2),
+                        fixed(rate, 2), fixed(rate * own, 2),
                         r->room->fanM3h > 0 ? fixed(r->room->fanM3h, 1) + (r->room->fanUnit.empty() ? "" : "（" + r->room->fanUnit + "）") : ""});
+      for (const RoomVoid& above : r->room->voids) {
+        t.rows.push_back({level, r->room->name + "の上の" + above.name, "（" + fixed(above.areaM2, 2) + "）", fixed(above.heightM, 2),
+                          fixed(above.volume(), 2), fixed(rate, 2), fixed(rate * above.volume(), 2), ""});
+        voids = true;
+      }
       a += writtenRoomArea(*r->room), v += r->volume, q += r->required;
     }
     t.rows.push_back({level, "小計", fixed(a, 2), "", fixed(v, 2), "", fixed(q, 2), ""});
@@ -569,6 +611,9 @@ draw::Table ventilationVolumeTable(const Document& document) {
     if (r.room->ceilingSloped)
       if (const std::string words = averageCeilingWords(document, r.room->id); !words.empty())
         t.notes.push_back("平均天井高　" + r.room->name + "：" + words);
+  if (voids)
+    t.notes.push_back("「の上の吹抜け」の行：下の室とつながった空気なので、下の室の気積に足す（一室で天井の高さが違う時は平均の高さ：令第21条第2項）。"
+                      "面積は下の室と重なる所（かっこの値は床面積の計に入れない）、高さは下の室の天井から吹抜けの天井まで。");
   for (const auto& c : carried) t.notes.push_back("受け持ち　" + c);
   if (onRoute > 0)  // lane hfinish
     t.notes.push_back("（経路）：居室ではないが、居室から排気までの換気経路（換気経路の表）に入る室。令第20条の7 第1項第一号の括弧書き"

@@ -24,6 +24,7 @@
 #include <TopoDS.hxx>
 
 #include "DrawingInternal.h"
+#include "sbr/doc/RoofPlan.h"  // lane housefix2
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"  // lane layout
 #include "sbr/doc/Modeler.h"
@@ -896,6 +897,18 @@ void siteBuildingLines(const doc::Document& document, const ViewSpec& spec, std:
       i.legend = "屋根（軒・棟・隅棟）";  // lane hlast: its own legend row, apart from the other dashed lines
     }
   hidden.erase(std::remove_if(hidden.begin(), hidden.end(), allOnRoof), hidden.end());
+  // Lane housefix2: the building's outline is its outer walls': the rooms' own outlines had every partition of both storeys on
+  // the site plan in the same line, a plan no storey has. (The rooms' where the outer walls cannot be told.)
+  if (const auto outer = doc::outerWallLines(document); !outer.empty()) {
+    for (const auto& [a, b] : outer) {
+      Item i;
+      i.kind = Item::Kind::Line;
+      i.pen = Pen::Visible;
+      i.points = {uv(a), uv(b)};
+      outline.push_back(std::move(i));
+    }
+    return;
+  }
   // The same outline twice (a storey's outline found at two levels) is drawn once.
   std::set<std::vector<std::pair<long long, long long>>> drawn;
   for (auto& points : walls) {

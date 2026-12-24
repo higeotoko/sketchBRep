@@ -1,4 +1,5 @@
 // The construction set's sections (SectionDetailSheets.h).
+#include "sbr/doc/AtticVent.h"  // lane housefix2
 #include "sbr/doc/SectionDetailSheets.h"
 
 #include <algorithm>
@@ -440,6 +441,7 @@ SectionDetailDrawing sectionDetailDrawing(const Document& document, const draw::
       out.view.items.push_back(std::move(dot));
     }
     addSectionStairs(document, scale, out.view);  // lane sitefix3 (B-13)
+    if (const auto attic = atticVentOf(document)) out.view.calculationNotes.push_back("小屋裏換気：" + attic->words);  // lane housefix2
     if (!out.view.members.empty())
       out.view.calculationNotes.push_back("R 屋根・W 壁・FS 床の構造・FF 床の仕上げ・C 天井の記号の中身は「部位の構成表」を見ます。");
     return true;

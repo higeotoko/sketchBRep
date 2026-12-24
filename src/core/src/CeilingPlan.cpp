@@ -488,6 +488,24 @@ std::vector<CeilingFitting> ceilingFittings(const Document& document, const View
         room = &r;
         break;
       }
+    // Lane housefix2: one fixed to a wall has its point on the wall's face or in it, which is no room's floor: the room it is
+    // for is on the side it faces, else the one room within 250 mm (「（室の外）」 was said of a room's air conditioner).
+    const bool offFloor = !room;
+    if (!room) {
+      std::vector<gp_Vec> ways;
+      if (const auto front = fronts.find(d.id); front != fronts.end() && front->second) ways.push_back(gp_Vec(*front->second));
+      if (d.airflow) ways.push_back(gp_Vec(*d.airflow));
+      for (const gp_Vec& way : ways)
+        for (const Room& r : rooms)
+          if (!room && r.outline.size() >= 3 && inside(r.outline, d.position.X() + way.X() * 250.0, d.position.Y() + way.Y() * 250.0)) room = &r;
+      if (!room) {
+        std::set<const Room*> beside;
+        for (const auto& [dx, dy] : {std::pair{250.0, 0.0}, std::pair{-250.0, 0.0}, std::pair{0.0, 250.0}, std::pair{0.0, -250.0}})
+          for (const Room& r : rooms)
+            if (r.outline.size() >= 3 && inside(r.outline, d.position.X() + dx, d.position.Y() + dy)) beside.insert(&r);
+        if (beside.size() == 1) room = *beside.begin();
+      }
+    }
     CeilingFitting f;
     f.id = d.id;
     f.kind = d.kind;
@@ -510,7 +528,7 @@ std::vector<CeilingFitting> ceilingFittings(const Document& document, const View
       f.place.clear();  // ceiling or wall: to be given
     } else if (ceiling && d.position.Z() > *ceiling + 1.0) {
       continue;  // in the space over the ceiling
-    } else if (ceiling && *ceiling - d.position.Z() <= kOnCeiling) {
+    } else if (ceiling && *ceiling - d.position.Z() <= kOnCeiling && !(offFloor && room)) {
       f.place = "ceiling";
     } else if (f.fromFloor >= kHighOnWall) {
       f.place = "wall";

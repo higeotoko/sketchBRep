@@ -22,6 +22,14 @@ struct EquipmentMismatch {
 };
 std::vector<EquipmentMismatch> equipmentMismatches(const Document& document);
 
+// Lane housefix2: the lights and the range hoods the plans have placed, for the 機器表 to agree with.
+struct PlacedEquipment {
+  int lights = 0, hoods = 0;
+  std::string hoodPlaces;        // the rooms of the hoods
+  std::vector<double> hoodM3h;   // as given
+};
+PlacedEquipment placedEquipment(const Document& document);
+
 struct InsulationDepthIssue {
   std::vector<ObjectId> ids;     // the parts of one build-up and insulation
   std::string part;              // 屋根 / 壁 / 床

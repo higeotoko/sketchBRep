@@ -132,11 +132,16 @@ struct StructuralSpecs {
   // (令第46条第3項), each one line as given.
   std::string beamNotch, braceNotch, floorBracing;
   std::string columnNotch;  // 柱の欠き取り（令第43条第4項）, lane submitset
+  // Lane housefix2 (docs/lanes/housefix2.md): how the heads and feet of the columns with no bearing wall are joined (令第47条;
+  // outside the N value calculation).
+  std::string otherColumnJoint;
+  // Lane housefix2: the 小屋裏換気 of a roof space over an insulated ceiling, one line as given (its way and area).
+  std::string atticVent;
   bool empty() const {
     return roofing.empty() && frameMethod.empty() && joints.empty() && wallBase.empty() && decay.empty() && source.empty() &&
            underfloorVent.empty() && rafterTie.empty() && waterHeater.empty() && supplyPipe.empty() && drainPipe.empty() &&
            floorNailing.empty() && beamNotch.empty() && braceNotch.empty() && floorBracing.empty() &&
-           columnNotch.empty();
+           columnNotch.empty() && otherColumnJoint.empty() && atticVent.empty();
   }
 };
 // docs/397: the underfloor ventilation as one line for the tables ("" when not given).

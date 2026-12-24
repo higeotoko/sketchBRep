@@ -1,5 +1,6 @@
 // docs/lanes/kanabakari.md (A6-6): the 矩計図 of the drawing set, from the model.
 #include "WorkMarks.h"
+#include "sbr/doc/AtticVent.h"  // lane housefix2
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/SectionDetails.h"
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
@@ -963,6 +964,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     for (const auto& [role, found] : nearest) view.members.push_back({found.second.first, found.second.second});
   }
   // Lane drawlabels (D-20): the dimensions' bases, one way on the sheet, said on it.
+  if (const auto attic = atticVentOf(document)) view.calculationNotes.push_back("小屋裏換気：" + attic->words);  // lane housefix2
   view.calculationNotes.push_back(std::string("寸法の基準：各部の高さ（腰高・窓高・内法高・天井高）は各階の FL から、") +
                                   (ground ? "軒高・最高の高さは地盤面から、" : "") + "水平の寸法と軒の出は通り芯から。");
   const double core = across((wall.outer + wall.inner) / 2);

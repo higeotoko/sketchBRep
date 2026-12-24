@@ -488,7 +488,7 @@ const json& workOrder() {
  "how": ["屋根の height は桁天端のレベルと同じ。軒の出は eave、けらばの出は gable_eave。",
          "床は階ごとに create_slab（top がその階の FL）。吹抜けは外す。玄関（土間）の所は、後の make_earth_floor が床を開ける。",
          "2 階の床は open_floor_for_stair で階段の上を開ける。最後に fit_walls_to_roof で外壁と妻の壁を屋根の下まで立ち上げる。"]},
-{"title": "木造の架構と基礎", "commands": ["generate_frame", "frame_from_walls", "pin_to_grid", "generate_foundation", "make_earth_floor", "fit_walls_to_sill", "set_floor_post_products"],
+{"title": "木造の架構と基礎", "commands": ["generate_frame", "frame_from_walls", "pin_to_grid", "generate_foundation", "make_earth_floor", "set_earth_floor_finish", "fit_walls_to_sill", "set_floor_post_products"],
  "how": ["generate_frame {from_walls: true, inputs: {roof, roof_pitch, ridge_axis, …}, preview: true} で、描いた壁から通り芯ごと作る。from_walls は inputs の外（中に書いても同じに読む）。",
          "from_walls が通り芯を作るので、先に create_grid を呼ばない（2 つになる）。",
          "開口を動かしたら、架構を replace で作り直してから耐力壁を入れる。",

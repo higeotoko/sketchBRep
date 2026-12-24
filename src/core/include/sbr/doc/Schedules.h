@@ -20,6 +20,7 @@
 #include "sbr/draw/Drawing.h"
 
 namespace sbr::doc {
+struct RoomInfo;  // Modeler.h
 
 // One opening of a wall.
 struct OpeningRow {
@@ -68,6 +69,10 @@ struct OpeningRow {
   std::string fittingType, sashWay;
   double smokeRatio = -1.0;
   std::string smokeBasis;
+  // Lane housefix2 (OpeningSwing.h): a hinged or folding leaf: whether it opens towards `normal` (the face it was cut from), and
+  // whether the room it is for is on that side (both: 内開き in `fitting`). Empty: no such leaf.
+  std::optional<bool> swingToFace;
+  bool roomAtFace = false;
 };
 // Of the energy rules' two words, whether an outer opening is a ドア (else a 窓). 告示第266号 1(3) (read again 2026-12-22,
 // mlit.go.jp/common/001880628.pdf p.12) has no ドア: its solar rule is for openings 「面積の大部分が透明材料であるもの」. A sliding
@@ -100,6 +105,15 @@ struct OpeningSchedule {
 // Openings through the vertical faces of walls (attribute kind = wall). A fitting with its
 // sill on the floor is a door, any other fitting a window (as in the IFC export).
 OpeningSchedule openingSchedule(const Document& document);
+
+// Lane housefix2 (RoomVolumes.cpp): what a 吹抜け of the storey above adds over a room's own ceiling.
+struct RoomVoid {
+  std::string name;  // the void room's, with its storey
+  bool known = true;  // its ceiling height is given
+  double areaM2 = 0.0, heightM = 0.0;  // in common with the room below (壁芯); from the room's ceiling to the void's
+  double wallM2 = 0.0;                 // the void's walls over the room's ceiling (内法)
+  double volume() const { return known ? areaM2 * heightM : 0.0; }
+};
 
 struct RoomRow {
   ObjectId id;
@@ -147,7 +161,15 @@ struct RoomRow {
   // 第三号イ, checked by them), equipment (排煙設備を設ける), other (another exemption, named in the source), empty: none;
   // and the source they read.
   std::string smokeExemption, smokeSource;
+  std::vector<RoomVoid> voids;      // lane housefix2: the 吹抜け over it
+  std::vector<ObjectId> voidOver;   // lane housefix2: of a 吹抜け: the rooms whose air it is part of (not counted by itself)
 };
+// Lane housefix2: the room's air (m3) for the ventilation: 床面積（壁芯）×天井高, with the 吹抜け over it. 0: not known.
+double roomAirVolume(const RoomRow& room);
+// The first 吹抜け over it with no ceiling height given (its air is not known then), or "".
+std::string openVoidOf(const RoomRow& room);
+// 「吹抜け（2FL） 4.97 m²×高さ 2.90 m＝14.41 m³」, or "".
+std::string roomVoidWords(const RoomRow& room);
 
 struct RoomSchedule {
   std::vector<RoomRow> rows;
@@ -155,6 +177,8 @@ struct RoomSchedule {
   int innerMissing = 0;  // counted rooms whose inner area is not evaluated: innerTotal is not the whole
   int notCounted = 0;
 };
+// Fills `voids` and `voidOver` of the rows (each of the room at the same place in `rooms`).
+void addRoomVoids(const std::vector<RoomInfo>& rooms, const std::vector<RoomRow*>& rows);
 RoomSchedule roomSchedule(const Document& document);
 // Lane houses2: a room named as a 吹抜け (「吹き抜け」「ふきぬけ」 too, lane bugfix3): no floor there.
 bool namedAsVoid(const std::string& roomName);
@@ -796,6 +820,7 @@ struct VentilationPathRow {
   std::string level, name;
   bool habitable = false;
   bool cooking = false;   // a cooking appliance in it (令第20条の3)
+  bool cookingElectric = false;  // lane housefix2: every one of them electric (no fire)
   int supply = 0, exhaust = 0;
   std::vector<std::string> path;  // the rooms the air goes through to an exhaust (this one first); empty: none
   std::vector<ObjectId> pathRooms;  // lane auditfix2: the same rooms by id (two トイレ of a storey have one name)

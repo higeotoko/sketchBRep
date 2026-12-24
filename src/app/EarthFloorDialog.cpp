@@ -136,6 +136,18 @@ void MainWindow::showEarthFloorDialog(const doc::ObjectId& asked) {
   thickness->setObjectName(QStringLiteral("earthFloorThickness"));
   thickness->setToolTip(tr("土間コンクリートの厚さ（mm）。初めの 150 は描くための目安で、設計値・法令の値ではありません"));
   form->addRow(tr("土間コンクリートの厚さ（mm）"), thickness);
+  // Lane housefix2: the 仕上げ表's row of a part's earth floor (a whole room's takes the room's own finish).
+  auto* finishWords = new QLineEdit(kept ? QString::fromStdString(kept->finish) : QString(), &dialog);
+  finishWords->setObjectName(QStringLiteral("earthFloorFinish"));
+  finishWords->setPlaceholderText(tr("例：磁器質タイル 300角（未入力なら仕上げ表に「未入力」）"));
+  auto* skirtingWords = new QLineEdit(kept ? QString::fromStdString(kept->skirting) : QString(), &dialog);
+  skirtingWords->setObjectName(QStringLiteral("earthFloorSkirting"));
+  form->addRow(tr("土間の仕上げ（室の一部の時）"), finishWords);
+  form->addRow(tr("土間の巾木（室の一部の時）"), skirtingWords);
+  for (QLineEdit* line : {finishWords, skirtingWords}) {
+    line->setEnabled(part->isChecked());
+    connect(part, &QRadioButton::toggled, line, &QLineEdit::setEnabled);
+  }
   layout->addLayout(form);
   auto* step = new QCheckBox(tr("上がり框を入れる（室の中の辺と、内壁の戸の所）"), &dialog);
   step->setObjectName(QStringLiteral("earthFloorStep"));
@@ -167,6 +179,16 @@ void MainWindow::showEarthFloorDialog(const doc::ObjectId& asked) {
     reportError(tr("土間にできません: %1").arg(userMessage(QString::fromStdString(made.error()))));
     refreshPanels();
     return;
+  }
+  if (usePart) {
+    const auto words = doc::setEarthFloorFinish(modeler_, json{{"room", roomId}, {"finish", finishWords->text().trimmed().toStdString()},
+                                                               {"skirting", skirtingWords->text().trimmed().toStdString()}}.dump());
+    if (!words) {
+      modeler_.history().abortGroup();
+      reportError(tr("土間にできません: %1").arg(userMessage(QString::fromStdString(words.error()))));
+      refreshPanels();
+      return;
+    }
   }
   // The outline drawn for it has done its work: it goes in the same step (it would lie on the floor as a loose face).
   if (usePart && !outlineId.empty() && modeler_.document().find(outlineId)) (void)modeler_.remove({outlineId});

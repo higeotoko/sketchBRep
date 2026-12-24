@@ -20,6 +20,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "sbr/doc/HouseWords.h"  // lane housefix2
 #include "sbr/ConstructionQuantity.h"  // lane structdraw (A-10)
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/Document.h"
@@ -257,6 +258,7 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
     // docs/lanes/smallrules.md (A8-6): a tile roof's 平部 against the region's V0.
     const TileFastening tiles = tileFastening(document, *roof);
     for (std::size_t i = 0; i < roofType->fixing.size(); ++i) {
+      if (roofType->fixing[i].rfind("けらば：", 0) == 0 && !roofHasVerge(*roof)) continue;  // lane housefix2: a 寄棟 has none
       const bool flat = tiles.tile && roofType->fixing[i].rfind("平部：", 0) == 0;
       t.rows.push_back({i == 0 ? "屋根ふき材の取付け" : "", flat ? tiles.line : roofType->fixing[i], "",
                         flat && tiles.state == "要確認" ? "要確認" : ""});

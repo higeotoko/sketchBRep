@@ -4547,6 +4547,13 @@ const std::vector<CommandDef>& commands() {
        "the foundations made again without it, the 上がり框 gone. The room's 床の高さ stays. One undo step.",
        SCHEMA({"type": "object", "properties": {"room": {"type": "string"}}, "required": ["room"]}),
        [](doc::Modeler& m, const json& a) { return json::parse(must(doc::removeEarthFloor(m, a.dump()))); }},
+      {"set_earth_floor_finish",
+       "docs/lanes/housefix2.md: the finish of the earth floor that is a part of 'room' (make_earth_floor with an outline): 'finish' (e.g. "
+       "磁器質タイル 300角) and 'skirting' (巾木), one line each, \"\" takes one away; the 仕上げ表's row 「室名（土間）」 (未入力 until given). "
+       "A whole room's earth floor takes the room's own finish (set_room_finish). One undo step.",
+       SCHEMA({"type": "object", "properties": {"room": {"type": "string"}, "finish": {"type": "string"},
+               "skirting": {"type": "string"}}, "required": ["room"]}),
+       [](doc::Modeler& m, const json& a) { return json::parse(must(doc::setEarthFloorFinish(m, a.dump()))); }},
       {"earth_floors",
        "docs/lanes/doma.md: the earth floors (土間) of the model as they are now: 'earth_floors' [{room, name, whole, "
        "outline, floor_offset, top_z, thickness, area_m2, floors_opened, floor_framing_inside (a frame's floor members "
@@ -6804,7 +6811,10 @@ const std::vector<CommandDef>& commands() {
        "(給湯設備の転倒防止, 令129条の2の3), supply_pipe (給水・給湯管の材料), drain_pipe (排水管・桝の材料, 勾配): 仕様表 (令129条の2の4). "
        "Lane structdraw: floor_nailing (床下地合板のくぎと間隔, e.g. N75 @150: the 床伏図's note with the sheathing's kind and thickness). "
        "Lane submitset (the 仕様表 in place of the framing plans, 審査マニュアル 1-8): beam_notch (横架材の欠き込み, 令44条), "
-       "brace_notch (筋かいの欠き込み, 令45条4項), floor_bracing (床組・小屋ばり組・小屋組の振れ止め, 令46条3項), column_notch (柱の欠き取り, 令43条4項).",
+       "brace_notch (筋かいの欠き込み, 令45条4項), floor_bracing (床組・小屋ばり組・小屋組の振れ止め, 令46条3項), column_notch (柱の欠き取り, 令43条4項). "
+       "Lane housefix2: other_column_joint (how the heads and feet of the columns with no bearing wall are joined, 令47条; they are outside "
+       "the N value calculation; one column's end: set_column_joints), attic_vent (小屋裏換気 of the roof space over an insulated ceiling: "
+       "its way and effective area, as the design has it).",
        SCHEMA({"type": "object", "properties": {"roofing": {"type": "string"}, "frame_method": {"type": "string"},
                "joints": {"type": "string"}, "wall_base": {"type": "string"}, "decay": {"type": "string"},
                "source": {"type": "string"}, "underfloor_vent": {"type": "string"}, "vent_spacing_mm": {"type": "number"},
@@ -6812,7 +6822,7 @@ const std::vector<CommandDef>& commands() {
                "rodent_guard": {"type": "boolean"}, "rafter_tie": {"type": "string"}, "water_heater": {"type": "string"},
                "supply_pipe": {"type": "string"}, "drain_pipe": {"type": "string"}, "floor_nailing": {"type": "string"},
                "beam_notch": {"type": "string"}, "brace_notch": {"type": "string"}, "floor_bracing": {"type": "string"},
-               "column_notch": {"type": "string"}}}),
+               "column_notch": {"type": "string"}, "other_column_joint": {"type": "string"}, "attic_vent": {"type": "string"}}}),
        [](doc::Modeler& m, const json& a) {
          doc::StructuralSpecs s;
          s.roofing = a.value("roofing", std::string());
@@ -6835,6 +6845,8 @@ const std::vector<CommandDef>& commands() {
          s.braceNotch = a.value("brace_notch", std::string());
          s.floorBracing = a.value("floor_bracing", std::string());
          s.columnNotch = a.value("column_notch", std::string());
+         s.otherColumnJoint = a.value("other_column_joint", std::string());  // lane housefix2
+         s.atticVent = a.value("attic_vent", std::string());
          if (const auto done = m.setStructuralSpecs(s); !done) throw ApiError(done.message());
          return json{{"ok", true}};
        }},

@@ -362,6 +362,17 @@ std::string fireEnvelopeJson(const FireEnvelope& e) {
 // A7-1: 令128条の4第4項・第128条の5第6項 (read on e-Gov 2026-12-02), 告示225号 (令和2年告示第1593号・令和4年告示第599号の
 // 改正後: docs/research/notices_round2.md §2. Since 令和2年 it is not only for a 一戸建ての住宅).
 
+std::string electricKitchensNote(const Document& document) {
+  const auto floors = storeys(document);
+  const auto outline = projectOutline(document);
+  if (floors.size() < 2 || !outline.count("main_use") || outline.at("main_use").find("住宅") == std::string::npos) return {};
+  std::string list;
+  for (const VentilationPathRow& v : ventilationPaths(document))
+    if (v.cooking && v.cookingElectric && v.level != floors.back().name) list += (list.empty() ? "" : "、") + v.level + " " + v.name;
+  if (list.empty()) return {};
+  return "電気のこんろ等だけの室：" + list + "（火を使用する設備器具として数えない。令・告示の本文ではなく実務の扱いなので、申請先に確かめる）。";
+}
+
 PermitCheck interiorFireCheck(const Document& document) {
   const std::string item = "内装制限（火を使用する室）";
   const auto floors = storeys(document);
@@ -389,6 +400,9 @@ PermitCheck interiorFireCheck(const Document& document) {
   };
   for (const VentilationPathRow& v : ventilationPaths(document)) {
     if (!v.cooking || v.level == top) continue;
+    // Lane housefix2: a kitchen with electric appliances only (IH) has no fire used in it, as the 火気使用室 row and the
+    // sheets' ventilation notes have it: the same house said 「準不燃」 on one paper and 「火を使用しない」 on another.
+    if (v.cookingElectric) continue;
     ids.push_back(v.room);
     const RoomRow* room = nullptr;
     for (const RoomRow& r : rooms)
@@ -445,8 +459,11 @@ PermitCheck interiorFireCheck(const Document& document) {
     list += line;
     raise(state);
   }
+  const std::string electric = electricKitchensNote(document);
   if (ids.empty())
-    return {item, "対象外", "最上階以外の階に、こんろ等（火を使用する設備器具）を置いた室がありません（令第128条の4第4項）。", {}};
+    return {item, "対象外", "最上階以外の階に、こんろ等（火を使用する設備器具）を置いた室がありません（令第128条の4第4項）。" +
+                (electric.empty() ? std::string() : "\n" + electric),
+            {}};
   std::string details = "階数が2以上の住宅の最上階以外の階にある、火を使用する室：" + list +
                         "\n壁・天井の室内に面する部分を準不燃材料（不燃材料を含む）でします（令第128条の5第6項・第1項第2号イ）。"
                         "材料の防火の性能は「内装材」の表に入れた物で照らしています（認定番号・告示の区分は製品の資料で確かめる）。";

@@ -114,6 +114,11 @@ add_library(sbr_core STATIC
   src/OpeningFrame.cpp  # docs/lanes/smallfix6.md
   src/BayWindow.cpp  # docs/lanes/baywindow.md
   src/SheetNotes.cpp  # docs/lanes/sheetnotes.md
+  src/OtherColumns.cpp  # docs/lanes/housefix2.md
+  src/RoomVolumes.cpp  # docs/lanes/housefix2.md
+  src/OpeningSwing.cpp  # docs/lanes/housefix2.md
+  src/HouseWords.cpp  # docs/lanes/housefix2.md
+  src/AtticVent.cpp  # docs/lanes/housefix2.md
   src/DraftTables.cpp  # lane draftfix2
   src/DrawingElevationMarks.cpp  # lane draftfix2
   src/SectionRooms.cpp  # lane hdraw
