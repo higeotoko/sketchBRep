@@ -1,0 +1,82 @@
+{
+  "id": "jp-35",
+  "name": "山口県",
+  "kind": "prefecture",
+  "note": "docs/lanes/ordinance2.md: 都道府県の層。値は条例の本文（2026-12-24 に読んだ）から。県の値が市に掛かるか確かめていない市は、市のファイルで未確認にする。積雪は別のレーンの担当",
+  "building_ordinance": {
+    "source": {
+      "title": "山口県建築基準条例（条例と細則の解説）",
+      "url": "https://www.pref.yamaguchi.lg.jp/uploaded/attachment/71147.pdf",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "山口県建築基準条例（県の解説（令和2年3月12日）に載る条文。その後の改正は本文で追えていない）"
+    },
+    "flag_lot": {
+      "none": true,
+      "note": "一戸建ての敷地の路地状部分の幅員の決まりは、解説に載る条文に無い"
+    },
+    "cliff": {
+      "article": "第7条",
+      "height_over_m": 2,
+      "slope_over_deg": 30,
+      "distance_factor": 1.5,
+      "from": "above_toe_below_top"
+    },
+    "cliff_text": {
+      "rule": "高さ 2 m を超える がけの、上に建てる時はがけの下端から、下に建てる時はがけの上端から、がけの高さの 1.5 倍以内に建てる時は、擁壁を設ける（30 度を超える土地：解説）",
+      "exempt": "除く場合：建築物の規模・構造、がけの土質により安全上支障が無いと認められる時"
+    },
+    "corner_cut": {
+      "none": true,
+      "note": "隅切りの決まりは、解説に載る条文に無い"
+    }
+  },
+  "shadow_regulation": {
+    "source": {
+      "title": "山口県建築基準条例（条例と細則の解説） 第21条の2（日影による中高層の建築物の高さの制限）",
+      "url": "https://www.pref.yamaguchi.lg.jp/uploaded/attachment/71147.pdf",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "山口県建築基準条例 第21条の2（県の解説（令和2年3月12日）に載る条文。その後の改正は本文で追えていない）"
+    },
+    "default_plane_m": 4.0,
+    "rows": [
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "item": 2
+      }
+    ],
+    "note": "測定面 4 m は、平成14年法律第85号の附則の経過措置による（県の解説）。表に無い地域は対象区域ではない"
+  },
+  "corner_coverage": {
+    "source": {
+      "title": "山口県建築基準法施行細則（条例と細則の解説）",
+      "url": "https://www.pref.yamaguchi.lg.jp/uploaded/attachment/71147.pdf",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "山口県建築基準法施行細則 第23条"
+    },
+    "article": "第23条",
+    "text": "2 以上の道路に敷地境界線の全長の 1/3 以上が接する敷地。公園・広場・河川などの空地に接する準ずる敷地",
+    "note": "県が特定行政庁になる所の定め。市が特定行政庁の所は市の細則による"
+  }
+}
