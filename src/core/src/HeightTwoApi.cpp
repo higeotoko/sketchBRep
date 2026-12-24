@@ -130,7 +130,7 @@ json shadowRegulation(const doc::Document& document) {
   const auto& m = r.measure;
   json conditions{{"far", c.farPercent}, {"excluded", c.excluded}, {"areas", c.areas}, {"inputs", c.inputs}, {"source", c.source}};
   json inputs = json::array();
-  if (const doc::Region* region = doc::regionOf(document)) inputs = region->shadow.inputs;
+  if (const doc::Region* region = doc::ordinanceRegionOf(document)) inputs = region->shadow.inputs;
   return json{{"result", r.result}, {"state", r.state}, {"summary", r.summary}, {"region", r.regionName},
               {"ordinance", r.ordinance}, {"zone", r.zone}, {"zone_name", r.zoneName},
               {"in_area", r.inAreaKnown ? json(r.inArea) : json(nullptr)}, {"row", r.rowText}, {"building", r.building},

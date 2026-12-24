@@ -1787,6 +1787,16 @@ json siteRegionJson(const doc::Document& document) {
     for (const auto& i : doc::regionItems(*r))
       out["items"].push_back({{"key", i.key}, {"label", i.label}, {"state", i.state}, {"from", i.from}, {"text", i.text}});
   }
+  // docs/lanes/ordinance2.md §7: no municipality's file: the prefecture's ordinance alone, with the caution.
+  out["prefecture"] = nullptr;
+  if (const auto p = doc::prefectureOrdinanceOf(document); p.region) {
+    json items = json::array();
+    for (const auto& i : doc::regionItems(*p.region))
+      if (i.key == "building_ordinance" || i.key == "shadow_regulation" || i.key == "corner_coverage")
+        items.push_back({{"key", i.key}, {"label", i.label}, {"state", i.state}, {"from", i.from}, {"text", i.text}});
+    out["prefecture"] = {{"id", p.region->id}, {"name", p.region->name}, {"municipality", p.municipality},
+                         {"caution", p.caution}, {"items", items}};
+  }
   json choices = json::array();
   for (const auto& [id, label] : doc::regionOutlineChoices()) choices.push_back({{"id", id}, {"name", label}});
   out["choices"] = std::move(choices);
@@ -7872,7 +7882,9 @@ const std::vector<CommandDef>& commands() {
        "null: none), 'how' (選択 = chosen / 地名地番から = from the address / 高度地区から / 使わない（選択） / 該当なし), "
        "'layers' (国 then 都道府県, 消防, 市区町村: id, name, kind) and 'items' (each rule item: key, label, state "
        "データあり / 出典だけ / 無し（確かめ済み） / 未確認, 'from' the layer it came from, 'text' its source or what is missing), "
-       "'choices' (the regions there is data for). set_site_region chooses. Lane region1: 'municipality' (code, prefecture, "
+       "'choices' (the regions there is data for), 'prefecture' (null unless the site's town has no data: the prefecture's "
+       "ordinance used in its place, id, name, municipality, items, and 'caution', which is always told to the person: the "
+       "town's own ordinance is not checked). set_site_region chooses. Lane region1: 'municipality' (code, prefecture, "
        "name, how: 選択 / 地名地番から / 地域のデータ…) and 'candidates': the site's region values from the national table, "
        "each {key (seismic_z, wind_v0, energy_zone, snow m, frost mm), label, state (候補 / 確定 / 入力 / 入力と候補が違う / "
        "旧市町村が要る / 区域が要る / 入力が要る / 未確認 / 定め無し / データ無し), value (the candidate; null while undecided), confirmed, "
@@ -8317,7 +8329,8 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json&) { return json::parse(doc::mepReviewJson(m.document())); }},
       // docs/lanes/region2.md: the region's rules on the site's shape and place, as stage 1 (and 3, 10) show them.
       {"site_ordinance",
-       "docs/lanes/region2.md: the region's rules that need the site's shape or address, checked as the permit rows show "
+       "docs/lanes/region2.md: the region's rules that need the site's shape or address ('prefecture': null, or the prefecture whose "
+       "ordinance stands in for a town without data: always tell its 'caution'), checked as the permit rows show "
        "them: 'rows' (item, state, details, targets: 路地状敷地の幅員, がけと擁壁, 角敷地の隅切り, 防火の区域（法22条区域・新たな"
        "防火規制）, and when they apply 地階の住戸の居室 and 高さの最低限度), 'inputs' (what set_site_ordinance keeps), "
        "'building_ordinance' (the region's values used: flag_lot rows, cliff, corner_cut), 'corners' (where two roads meet: "
