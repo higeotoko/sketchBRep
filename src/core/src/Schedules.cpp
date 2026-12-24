@@ -9722,10 +9722,6 @@ std::string broughtUpTo(DrawingSetCache::Entry& c, const Document& document, con
   if (!c.model || !c.settings || !(*c.settings == now) || !sameModelForDrawings(*c.model, document)) {
     const auto forViews = [](PersistentSettings s) {
       s.sheetScales = "{}";  // read by the set alone (sheetScalesOf), which asks for each view at its scale
-      // Lane perf6: the permitted set frozen (PermitChanges.h) is read by the table of the changes alone, no view: freezing
-      // it, or unfreezing, does not draw the house again. (The plan of the set has that table: planKeyOf.)
-      if (auto outline = nlohmann::json::parse(s.projectOutline, nullptr, false); outline.is_object() && outline.erase("permit_freeze") > 0)
-        s.projectOutline = outline.dump();
       return s;
     };
     if (!c.model || !c.settings || !(forViews(*c.settings) == forViews(now)) || !sameModelForDrawings(*c.model, document))
@@ -9743,11 +9739,6 @@ std::string planKeyOf(const DrawingSetCache::Entry& c, const Document& document,
   std::string planKey = specKeyOf(document, given) + "|" + std::to_string(c.viewsGeneration) + "|" + document.settings().sheetScales + "|" +
                         given.title.project + "|" + given.title.author + "|" + given.title.date + "|" + given.title.drawing + "|" +
                         given.title.number + "|" + vicinityKey(given);
-  if (const PermitFreeze f = permitFreezeOf(document); f.frozen) {  // lane perf6: not in viewsGeneration
-    KeyHash frozen;
-    frozen.add(f.date), frozen.add(f.number), frozen.add(f.snapshot);
-    planKey += "|frozen " + std::to_string(frozen.h);
-  }
   const std::time_t now = std::time(nullptr);
   char day[16] = "";
   std::tm utc{};
