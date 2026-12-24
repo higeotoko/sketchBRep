@@ -469,8 +469,18 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
       return std::none_of(bolts.begin(), bolts.end(), [&](const gp_Pnt2d& b) { return b.Distance(gp_Pnt2d(x, y)) < 2.3 * paper; });
     };
     int drawn = 0;
+    // Lane sheeteyes1: a bolt for each metal at the foot (「HD-B15×2」 is two): the four corners of 例題E had one each.
+    std::vector<HoldDown> each;
     for (const HoldDown& h : holds) {
       if (!h.firstStorey || !h.foot) continue;
+      int count = 1;
+      for (const auto& method : construction::jointMethods())
+        if (method.mark == h.mark)
+          if (const auto times = method.abbreviation.rfind("×"); times != std::string::npos)
+            count = std::max(1, std::atoi(method.abbreviation.c_str() + times + std::string("×").size()));
+      each.insert(each.end(), static_cast<std::size_t>(count), h);
+    }
+    for (const HoldDown& h : each) {
       const Standing* at = nullptr;
       for (const Standing& s : standing)
         if (h.x >= s.box.x0 - 1 && h.x <= s.box.x1 + 1 && h.y >= s.box.y0 - 1 && h.y <= s.box.y1 + 1) at = &s;
@@ -517,6 +527,7 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
       const double r = 1.1 * paper;
       tri.points = {c.Translated(gp_Vec2d(0, r)), c.Translated(gp_Vec2d(-r * 0.87, -r * 0.5)), c.Translated(gp_Vec2d(r * 0.87, -r * 0.5))};
       view.items.push_back(std::move(tri));
+      bolts.emplace_back(spot->X(), spot->Y());  // the next one clear of it
       ++drawn;
     }
     if (drawn > 0) view.symbols.insert("hold_down_anchor");
