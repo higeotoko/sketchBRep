@@ -305,16 +305,23 @@ Result<std::string> structureAssist(const doc::Document& d, const std::string& o
           u.x0 = std::min(u.x0, b.x0); u.y0 = std::min(u.y0, b.y0); u.x1 = std::max(u.x1, b.x1); u.y1 = std::max(u.y1, b.y1);
         }
         Raster plan(u.x0 - cell, u.x1 + cell, u.y0 - cell, u.y1 + cell, cell);
+        // Lane mcpwalk1: the extent is the slabs' own, not the cells': a plan of 7,280 told as 7,275 left the bearing walls on
+        // its last line outside the quarter strip of the 四分割法 (none there: fail).
+        double x0 = u.x1, x1 = u.x0, y0 = u.y1, y1 = u.y0;
         for (const auto& [o, b] : here) {
           Raster one(b.x0 - cell, b.x1 + cell, b.y0 - cell, b.y1 + cell, cell);
           for (const auto& t : meshOf(d.worldShape(*o), std::max(1.0, cell / 5)).triangles) {
             plan.triangle(t[0].X(), t[0].Y(), t[1].X(), t[1].Y(), t[2].X(), t[2].Y());
+            for (const auto& p : t) {
+              x0 = std::min(x0, p.X()), x1 = std::max(x1, p.X());
+              y0 = std::min(y0, p.Y()), y1 = std::max(y1, p.Y());
+            }
             one.triangle(t[0].X(), t[0].Y(), t[1].X(), t[1].Y(), t[2].X(), t[2].Y());
           }
           row["slabs"].push_back({{"id", o->id}, {"name", o->name}, {"top", round1(b.z1)}, {"area_m2", round2(one.area())}});
         }
         row["area_m2"] = round2(plan.area());
-        if (const auto e = plan.extent()) row["plan"] = {{"x", {round1((*e)[0]), round1((*e)[1])}}, {"y", {round1((*e)[2]), round1((*e)[3])}}};
+        if (plan.extent()) row["plan"] = {{"x", {round1(x0), round1(x1)}}, {"y", {round1(y0), round1(y1)}}};
       }
       floors.push_back(row);
     }

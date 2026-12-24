@@ -7110,21 +7110,28 @@ void eraseOperand(Recipe& recipe, const std::vector<std::size_t>& path, std::siz
 // A Subtract left with nothing to subtract is its first operand: an inner one is replaced by
 // that operand in its parent, the outermost by the operand's recipe with `placement` taking
 // the operand's placement.
+bool hasLoneSubtract(const Recipe& recipe) {
+  const auto* boolean = std::get_if<BooleanFeature>(&recipe.base);
+  if (!boolean) return false;
+  if (boolean->kind == BooleanKind::Subtract && boolean->operands.size() == 1) return true;
+  return std::any_of(boolean->operands.begin(), boolean->operands.end(),
+                     [](const BooleanOperand& op) { return op.recipe && hasLoneSubtract(*op.recipe); });
+}
 void collapseSubtracts(Recipe& recipe, gp_Trsf& placement) {
   auto* boolean = std::get_if<BooleanFeature>(&recipe.base);
-  if (!boolean || boolean->kind != BooleanKind::Subtract || boolean->operands.empty() || !recipe.modifiers.empty())
-    return;
-  BooleanOperand& base = boolean->operands.front();
-  if (!base.recipe) return;
-  if (const auto* below = std::get_if<BooleanFeature>(&base.recipe->base);
-      below && below->kind == BooleanKind::Subtract && below->operands.size() == 1) {
-    Recipe inner = *base.recipe;
-    gp_Trsf p = base.placement;
+  if (!boolean) return;
+  // Lane mcpwalk1: at any depth (a wall with mitred corners or fitted to a roof holds its openings inside another Boolean).
+  for (BooleanOperand& op : boolean->operands) {
+    if (!op.recipe || !hasLoneSubtract(*op.recipe)) continue;
+    Recipe inner = *op.recipe;
+    gp_Trsf p = op.placement;
     collapseSubtracts(inner, p);
-    base.recipe = std::make_shared<const Recipe>(std::move(inner));
-    base.placement = p;
+    op.recipe = std::make_shared<const Recipe>(std::move(inner));
+    op.placement = p;
   }
-  if (boolean->operands.size() != 1) return;
+  if (boolean->kind != BooleanKind::Subtract || boolean->operands.size() != 1 || !recipe.modifiers.empty()) return;
+  const BooleanOperand& base = boolean->operands.front();
+  if (!base.recipe) return;
   placement = placement * base.placement;
   Recipe only = *base.recipe;  // `base` lives in `recipe`: copy before replacing it
   recipe = std::move(only);
@@ -9585,7 +9592,13 @@ Result<Modeler::GridPinning> Modeler::pinToGrid(const std::vector<ObjectId>& ids
   } else {
     for (const Object& o : document_.objects()) {
       if (!gridSpec(o.id)) continue;
-      if (gridObject) return R::failure("There are several grids: name the one to pin to");
+      if (gridObject) {
+        // Lane mcpwalk1: which ones there are, so that the next call can name one.
+        std::string named;
+        for (const Object& g : document_.objects())
+          if (gridSpec(g.id)) named += (named.empty() ? "" : ", ") + g.name + " = " + g.id;
+        return R::failure("There are several grids: name the one to pin to: " + named);
+      }
       gridObject = &o;
     }
     if (!gridObject) return R::failure("There is no grid to pin to");
@@ -12885,6 +12898,7 @@ std::vector<Modeler::StairFloorIssue> Modeler::stairFloorIssues(const Document& 
     BRepBndLib::Add(tool.value(), toolBox);
     if (toolBox.IsVoid()) continue;
     int closing = 0;
+    std::vector<ObjectId> closers;
     for (const Object& p : document.objects()) {
       const std::string kind = attributeText(p, "kind");
       if (kind != "floor_sheathing" && kind != "slab") continue;
@@ -12893,14 +12907,24 @@ std::vector<Modeler::StairFloorIssue> Modeler::stairFloorIssues(const Document& 
       double px0, py0, pz0, px1, py1, pz1;
       pb.Get(px0, py0, pz0, px1, py1, pz1);
       if (pz1 < arrives - 150.0 || pz1 > arrives + 50.0) continue;  // the floor the stair arrives at
+      // Lane mcpwalk1: a slab is looked at with the opening open_floor_for_stair cuts in it (from its own underside), not
+      // with the 250 mm of a floor made of members: a slab just opened was said to close the stair.
+      TopoDS_Shape hole = tool.value();
+      double bottom = 0, top = 0;
+      if (kind == "slab" && slabLevels(document, p, bottom, top) && bottom < arrives) {
+        if (const auto own = geom::stairOpening(world, bottom, arrives, headroom)) hole = own.value();
+      }
       try {
-        BRepAlgoAPI_Common common(document.worldShape(p), tool.value());
+        BRepAlgoAPI_Common common(document.worldShape(p), hole);
         if (!common.IsDone()) continue;
-        if (geom::volume(common.Shape()) > 20000.0) ++closing;  // 20 cm3
+        if (geom::volume(common.Shape()) > 20000.0) {  // 20 cm3
+          ++closing;
+          closers.push_back(p.id);
+        }
       } catch (const Standard_Failure&) {
       }
     }
-    if (closing > 0) out.push_back({o.id, o.name, closing});
+    if (closing > 0) out.push_back({o.id, o.name, closing, std::move(closers)});
   }
   return out;
 }
