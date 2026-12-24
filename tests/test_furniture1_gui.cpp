@@ -101,7 +101,6 @@ class FurnitureGui : public QObject {
     w.activeTool()->applyMeasurement(QStringLiteral("1000"));
     QCOMPARE(now().spec.width, 1000.0);
     QCOMPARE(m.history().undoCount(), steps + 1);
-    if (const QByteArray png = qgetenv("SBR_FURNITURE_PNG"); !png.isEmpty()) w.grab().save(QString::fromLocal8Bit(png) + (above ? "_plan.png" : "_3d.png"));
 
     // The select tool: a click takes it whole; its right end dragged 300: the left one stays.
     w.activateTool(app::MainWindow::ToolId::Select);
@@ -169,6 +168,7 @@ class FurnitureGui : public QObject {
     QTest::qWait(50);
     QCOMPARE(QString::fromStdString(now().spec.material), QStringLiteral("ナラ集成材"));
     QVERIFY(w.findChild<QCheckBox*>(QStringLiteral("furnishing_needs_backing"))->isChecked());
+    if (const QByteArray png = qgetenv("SBR_FURNITURE_PNG"); !png.isEmpty()) QTest::qWait(400), w.grab().save(QString::fromLocal8Bit(png) + (above ? "_plan.png" : "_3d.png"));
   }
 };
 QTEST_MAIN(FurnitureGui)

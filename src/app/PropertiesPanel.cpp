@@ -2972,7 +2972,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     if (cabinet) count("doors", tr("扉の枚数"), s.doors);
     for (const auto& [key, label, value, hint] : std::vector<std::tuple<const char*, QString, std::string, QString>>{
              {"mark", tr("符号"), s.mark, tr("造1 …")},
-             {"name", tr("名前"), s.name, QString::fromStdString(kind->label)},
+             {"name", tr("図に書く名前"), s.name, QString::fromStdString(kind->label)},
              {"material", tr("材料"), s.material, tr("未入力")},
              {"finish", tr("仕上"), s.finish, tr("未入力")},
              {"hardware", tr("金物"), s.hardware, tr("未入力")},
