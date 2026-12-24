@@ -1,5 +1,6 @@
 // The parts on a roof (RoofParts.h, docs/lanes/roofparts1.md).
 #include "sbr/doc/RoofParts.h"
+#include "sbr/doc/RoofPartsJson.h"
 
 #include <algorithm>
 #include <cmath>

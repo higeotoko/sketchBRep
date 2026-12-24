@@ -7,6 +7,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RoofParts.h"
+#include "sbr/doc/RoofPartsJson.h"
 
 namespace sbr::api::roofparts {
 namespace {

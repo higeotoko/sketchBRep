@@ -23,7 +23,6 @@
 #include <TopoDS_Face.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Trsf.hxx>
-#include <nlohmann/json.hpp>
 
 #include "sbr/Types.h"
 #include "sbr/doc/Object.h"
@@ -61,9 +60,6 @@ const std::vector<std::string>& roofPartKinds();
 const char* roofPartWord(const std::string& kind);  // 軒樋 …
 bool isRoofPartKind(const std::string& kind);
 RoofPartSpec roofPartDefaults(const std::string& kind);
-nlohmann::json roofPartJson(const RoofPartSpec& spec);
-// The keys given change `base`; a key that is not of its kind, or a size that cannot be used, is refused with the reason.
-Result<RoofPartSpec> roofPartFrom(const nlohmann::json& given, const RoofPartSpec& base);
 
 struct PlacedRoofPart {
   ObjectId id, roof;
