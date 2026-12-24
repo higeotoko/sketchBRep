@@ -203,7 +203,8 @@ void hardwareForWork(const Document& document, draw::Table& table) {
     }
     if (row[1] == "継手") {
       if (row[0] == "根太" || row[0] == "垂木" || row[0] == "隅木" || row[0] == "谷木" || row[0] == "登り梁")
-        swap(row[4], "位置は伏図の継手の印", "伏図に印は描いていない（位置は伏図の注）");
+        swap(row[4], "伏図に印は描いていない", "伏図に印は描いていない（位置は伏図の注）");
+      if (row[0] == "隅木" || row[0] == "谷木") swap(row[4], "位置は伏図の継手の印", "伏図に印は描いていない（位置は伏図の注）");
     }
   }
   // The bolts of the hold-downs: one for each metal at the foot (「HD-B15×2」 is two).

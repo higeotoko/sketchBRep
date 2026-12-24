@@ -394,6 +394,8 @@ std::vector<FixturePlumbing> fixturePlumbing(const Document& document) {
     p.kind = f.kind;
     p.label = fixtureKindLabel(f.kind);
     p.position = f.position;
+    p.at = f.plumbingPoint();
+    p.outline = f.outline();
     int storey = 0;
     p.level = storeyAt(floors, f.position.Z(), &storey);
     if (const auto c = checks.find(f.id); c != checks.end()) {

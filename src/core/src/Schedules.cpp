@@ -1153,7 +1153,10 @@ static std::vector<DaylightFactorEstimate> daylightFactorEstimatesMade(const Doc
     // Lane sitedraw: where it was measured (the site plan's D, the elevations' H).
     e.centre = centre;
     e.outward = gp_Dir(outward.X(), outward.Y(), 0);
-    e.boundaryPoint = gp_Pnt(face.X() + outward.X() * reach, face.Y() + outward.Y() * reach, geometry->vertices.front().Z());
+    // Lane sheeteyes2 (例題E・I・K): square across from the part measured, not from the opening's middle: where the window's end
+    // counted, the ★D line was drawn askew and longer than its figure.
+    e.boundaryPoint = gp_Pnt(face.X() + outward.X() * reach + along.X() * bestS, face.Y() + outward.Y() * reach + along.Y() * bestS,
+                             geometry->vertices.front().Z());
     if (!found) {
       e.problem = "開口の上に建物の部分が見つかりません（採光関係比率を出せません）";
       out.push_back(e);
@@ -2872,6 +2875,8 @@ draw::Table insulationSpecTable(const Document& document) {
                       "「その他の部分」かが未入力の物は両方の値と比べ、高い方の値以上なら満たす、間なら要確認、低い方の値未満なら不足とする。");
   if (const std::string over = insulationDepthWarning(document); !over.empty())  // lane energyfix
     t.notes.push_back("要確認：" + over);
+  if (!rows.empty())  // lane sheeteyes2
+    if (std::string bays = bayWindowInsulationNote(document, std::nan(""), false); !bays.empty()) t.notes.push_back(std::move(bays));
   // docs/lanes/rooflayers.md (A3-4): 天井断熱 is 充填 (告示266号: 天井にあっては天井面); 桁上断熱 is 外張断熱 (同 備考1: 屋根
   // 及び天井にあっては屋根たる木、小屋梁及び軒桁の室外側), the row 屋根又は天井.
   if (beamTops)
@@ -8497,7 +8502,9 @@ draw::Table scheduleTableMade(const Document& document, int which) {
     for (const auto& in : inputs.rooms) byRoom[in.room.id] = &in;
     const auto routes = ventilationRoutes(document);  // lane auditfix2: the rooms on a way have their own Vr
     bool anyRoute = false;
+    std::set<ObjectId> listed;  // lane sheeteyes2
     for (const VentilationPathRow& r : ventilationPaths(document)) {
+      listed.insert(r.room);
       std::string path;
       for (const std::string& p : r.path) path += (path.empty() ? "" : " → ") + p;
       std::string required, unit, note = r.note;
@@ -8538,6 +8545,15 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                "必要換気量は居室の 換気回数（住宅等の居室 0.5、その他 0.3）×床面積×天井高（施行令 第 20 条の 8、e-Gov 2026-11-21 確認）。"
                "換気設備と有効換気量は室に入れた値。同じ名前の室は 1 台として合計で比べます。"
                "給排気の経路の圧力損失、機器の資料は見ていません。"};
+    // Lane sheeteyes2 (例題E: 便所 was in the plan and the 室の表, and nowhere here): the rooms not in the table, and why.
+    std::string without;
+    std::map<std::string, int> sameName;  // 「収納・収納」 read as one room written twice
+    std::vector<std::string> names;
+    for (const RoomRow& r : roomSchedule(document).rows)
+      if (r.closed && r.counted && !listed.count(r.id) && ++sameName[r.name] == 1) names.push_back(r.name);
+    for (const std::string& name : names) without += (without.empty() ? "" : "・") + name + (sameName[name] > 1 ? "（" + std::to_string(sameName[name]) + " 室）" : "");
+    if (!without.empty())
+      t.notes.push_back("この表に無い室：" + without + "（居室でなく、居室から排気までの経路にも入らず、給気口・換気扇も置いていない室）。");
     if (anyRoute)
       t.notes.push_back("（経路）：居室から排気までの経路に入る廊下などの室。令第20条の7 第1項第一号の括弧書きで居室に含むので、その経路の"
                         "居室をまかなう設備の必要の合計に入れました（必要換気量の計算の表と同じ）。");
@@ -10324,7 +10340,12 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       static const char* const names[] = {"道路斜線", "隣地斜線", "北側斜線", "高度地区"};
       for (const auto& span : heightEnvelope(*limits, toSection, study->groundZMm))
         if (span.source) view.heightEnvelope.push_back({span.a, span.b, names[static_cast<int>(*span.source)]});
-      if (!view.heightEnvelope.empty()) view.roadSlant.reset();  // the envelope has the road slant in it
+      if (!view.heightEnvelope.empty()) {
+        // Lane sheeteyes2 (例題F・N の B-B 断面図: the road drawn, its slant neither drawn nor spoken of)
+        if (view.roadSlant && std::none_of(view.heightEnvelope.begin(), view.heightEnvelope.end(), [](const auto& s) { return s.source == "道路斜線"; }))
+          view.heightEnvelopeAbove = "道路斜線";
+        view.roadSlant.reset();  // the envelope has the road slant in it
+      }
     }
     appendDistrictHeightEnvelope(document, view);  // lane district2: 地区計画の高さの最高限度 (DistrictPlanSheets.cpp)
     planned.push_back({view.title, view, std::nullopt, {}});
@@ -12223,7 +12244,10 @@ draw::Table jointHardwareTable(const Document& document) {
   for (const auto& [role, n] : joints)
     t.rows.push_back({role == "?" ? "横架材" : nameOf(role), "継手", std::to_string(n),
                       specs.joints.empty() ? "仕様未選定（構造の仕様の継手・仕口が未入力）" : specs.joints,
-                      "定尺を超える所。位置は伏図の継手の印"});
+                      // Lane sheeteyes2: the plans mark the joints of the members in DrawingFloorFraming.cpp's jointRoles only.
+                      role == "joist" || role == "rafter" || role == "hip_rafter" || role == "valley_rafter" || role == "sloped_beam"
+                          ? "定尺を超える所。伏図に印は描いていない"
+                          : "定尺を超える所。位置は伏図の継手の印"});
   // The column heads and feet per joint mark of the N-value calculation.
   // docs/382: the marks' methods as the 使用金物一覧, and the products given (optional).
   std::map<std::string, std::string> marks, products;

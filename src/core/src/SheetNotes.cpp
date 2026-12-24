@@ -698,7 +698,13 @@ draw::Table exteriorFinishTable(const Document& document) {
   if (!f.windows.empty()) t.rows.push_back({"開口部（窓）", f.windows.joined(), "建具表・開口部仕様表"});
   if (!f.doors.empty()) t.rows.push_back({"開口部（ドア）", f.doors.joined(), "建具表・開口部仕様表"});
   word("雨戸・シャッター", "ext_shutter", false);
-  word("ポーチ", "ext_porch", f.hasPorch);
+  // Lane sheeteyes2 (例題F・N: 未入力 here, 「300角タイル」 on the floor plan): no porch given in the outline but the porch's own finish.
+  std::string porchFinish;
+  if (given("ext_porch").empty())
+    for (const PorchInfo& p : porchesIn(document))
+      if (!p.spec.finish.empty() && porchFinish.find(p.spec.finish) == std::string::npos) porchFinish += (porchFinish.empty() ? "" : "・") + p.spec.finish;
+  if (!porchFinish.empty()) t.rows.push_back({"ポーチ", porchFinish, "ポーチの仕上げ（平面図と同じ）"});
+  else word("ポーチ", "ext_porch", f.hasPorch);
   word("ベランダ・バルコニー", "ext_balcony", f.hasBalcony);
   t.notes = {"モデルの屋根・外壁の構成と建具、計画概要の項目（外部仕上げ）から作った表です。防火の仕様は外壁・軒裏・開口部の延焼確認の表にあります。"};
   return t;

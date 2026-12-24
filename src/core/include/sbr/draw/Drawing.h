@@ -178,6 +178,8 @@ struct ViewSpec {
     std::string source;  // 道路斜線 / 隣地斜線 / 北側斜線 / 高度地区
   };
   std::vector<EnvelopeSpan> heightEnvelope;
+  // Lane sheeteyes2: the limits the study has that are nowhere the lowest along this cut (their names): told, not drawn.
+  std::string heightEnvelopeAbove;
   std::string within;            // optional ancestor group
   bool includeHidden = false;
   bool memberLabels = false;
@@ -368,6 +370,9 @@ struct View {
     // `seenAt`) gives a leader that crosses no other leader and no word, the shortest over the fewest lines.
     bool material = false;
     std::vector<gp_Pnt2d> seenAt;
+    // Lane sheeteyes2: the other places beside what the words name, tried in order when `at` is taken, before they are looked
+    // for round about (a bearing wall's letter: along its own wall; beside a window it named the window).
+    std::vector<gp_Pnt2d> others;
     // Lane ceiling1: what its leader points at when the words are moved away from `at` (a fitting's centre); `at` when not set.
     std::optional<gp_Pnt2d> target;
     // Lane workfix1: with `room`, a 天井伏図's room too small for its words: led out from one of these points in the room by

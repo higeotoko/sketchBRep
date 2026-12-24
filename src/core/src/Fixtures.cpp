@@ -297,12 +297,25 @@ std::string fixtureSourceText(const FixtureFamily& f) {
 
 bool isFixture(const Object& o) { return attr(o, "kind") == "fixture" && std::holds_alternative<TextNote>(o.recipe.base); }
 
+// Lane sheeteyes2: a kitchen's sink across its width, from its middle (the plan symbol's and the services drawing's, one rule).
+std::pair<double, double> kitchenSinkAcross(const FixtureProduct& p) {
+  const double margin = 150, width = std::min(800.0, p.width * 0.3);
+  return {p.width / 2 - margin - width, p.width / 2 - margin};
+}
+
 std::vector<gp_Pnt> FixtureInfo::outline() const {
   if (!product) return {};
   const gp_Vec f(front), s(across(front));
   const double w = product->width / 2, d = product->depth / 2;
   return {position.Translated(s * w - f * d), position.Translated(-s * w - f * d), position.Translated(-s * w + f * d),
           position.Translated(s * w + f * d)};
+}
+
+gp_Pnt FixtureInfo::plumbingPoint() const {
+  if (!product || product->kind != "kitchen") return position;
+  const auto [x0, x1] = kitchenSinkAcross(*product);
+  const double d = product->depth / 2, y0 = -d + 80, y1 = std::min(d - 80, -d + 80 + 450);
+  return position.Translated(gp_Vec(across(front)) * ((mirrored ? -1.0 : 1.0) * (x0 + x1) / 2) + gp_Vec(front) * ((y0 + y1) / 2));
 }
 
 std::vector<FixtureInfo> fixturesIn(const Document& document) {
@@ -899,9 +912,9 @@ std::vector<Item> fixtureSymbol(const doc::FixtureProduct& p, const gp_Pnt2d& at
     rect(-W, -D, W, D);
     // The sink at one end (the catalog's base plan has the cooktop at the other; its place is a symbol's). The cooktop
     // itself is the device こんろ等 (docs/337: its kind and heat output go on the plan, 令第20条の3), not drawn twice here.
-    const double margin = 150, sinkW = std::min(800.0, p.width * 0.3);
+    const auto [sink0, sink1] = doc::kitchenSinkAcross(p);
     const double y0 = -D + 80, y1 = std::min(D - 80, -D + 80 + 450);
-    rounded(W - margin - sinkW, y0, W - margin, y1, 40);
+    rounded(sink0, y0, sink1, y1, 40);
     if (p.layout == "peninsula_i") poly({P(-W, y1 + 140), P(W, y1 + 140)}, false);
   } else if (p.kind == "laundry_pan") {
     rounded(-W, -D, W, D, 40);

@@ -8,6 +8,7 @@
 
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SiteFit.h"
 
 namespace sbr::doc {
 namespace {
@@ -33,7 +34,9 @@ std::vector<InputDiffer> inputDiffers(const Document& document) {
       for (const DaylightFactorEstimate& e : daylightFactorEstimates(document)) {
         const auto it = rows.find(e.openingId);
         if (it == rows.end() || !e.problem.empty() || e.factor < 0 || it->second->daylightFactor <= e.factor + 0.01) continue;
-        const std::string text = it->second->mark + " の採光補正係数 " + fixed(it->second->daylightFactor, 2) + "（入力）は、モデルの寸法から出した " +
+        // Lane sheeteyes2 (例題I: three windows of one mark, the note not saying which): with the place.
+        const std::string place = gridPlace(document, e.centre);
+        const std::string text = it->second->mark + (place.empty() ? std::string() : "（" + place + "）") + " の採光補正係数 " + fixed(it->second->daylightFactor, 2) + "（入力）は、モデルの寸法から出した " +
                                  fixed(e.factor, 2) + "（水平距離 " + fixed(e.horizontal, 0) + " ÷ 垂直距離 " + fixed(e.vertical, 0) +
                                  "）より大きい。係数を入れ直すか、測り方の根拠を確かめる。";
         if (said.insert(text).second) out.push_back({"daylight_factor_differs", text});

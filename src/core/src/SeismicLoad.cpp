@@ -144,7 +144,7 @@ Others measureOthers(const Document& document, const std::vector<SeismicStorey>&
       } else {
         add("canopy", seismicStoreyAt(storeys, b->z0), area, o.name);
       }
-    } else if (kind == "bay_window") {
+    } else if (kind == "baywindow") {  // lane sheeteyes2: was "bay_window", which no object has (BayWindow.cpp kKind)
       if (const auto b = boxOf(document, o)) add("bay_window", seismicStoreyAt(storeys, b->z0), 1, o.name);
     } else if (kind == "slab" || kind == "ceiling") {
       const std::string text = Modeler::insulationText(o);

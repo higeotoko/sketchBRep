@@ -2701,6 +2701,28 @@
   }
  },
  {
+  "tool": "create_wall",
+  "args": {
+   "points": [
+    [
+     1820,
+     8190
+    ],
+    [
+     1820,
+     6472
+    ],
+    [
+     910,
+     6472
+    ]
+   ],
+   "type": "interior_board",
+   "base": 3461,
+   "height": 1100
+  }
+ },
+ {
   "tool": "create_roof",
   "args": {
    "outline": [
@@ -5497,7 +5519,7 @@
      "kind": "cooking_appliance",
      "position": [
       8700,
-      9373,
+      9443,
       1411
      ],
      "fuel": "electric",
@@ -5507,7 +5529,7 @@
      "kind": "range_hood",
      "position": [
       8850,
-      9373,
+      9443,
       2661
      ],
      "flow_m3h": 400,
@@ -5521,7 +5543,7 @@
     {
      "kind": "supply_vent",
      "position": [
-      3185,
+      3045,
       150,
       2661
      ],
@@ -5534,7 +5556,7 @@
     {
      "kind": "supply_vent",
      "position": [
-      4095,
+      3970,
       3790,
       2661
      ],
@@ -5547,7 +5569,7 @@
     {
      "kind": "supply_vent",
      "position": [
-      3185,
+      3345,
       150,
       5561
      ],
@@ -5560,7 +5582,7 @@
     {
      "kind": "supply_vent",
      "position": [
-      4095,
+      3935,
       9860,
       5561
      ],
@@ -5573,7 +5595,7 @@
     {
      "kind": "exhaust_fan",
      "position": [
-      5005,
+      4880,
       9860,
       2661
      ],
@@ -5586,7 +5608,7 @@
     {
      "kind": "exhaust_fan",
      "position": [
-      5915,
+      5790,
       9860,
       2661
      ],
@@ -5600,7 +5622,7 @@
      "kind": "exhaust_fan",
      "position": [
       150,
-      5005,
+      4845,
       2661
      ],
      "airflow": [
@@ -5612,7 +5634,7 @@
     {
      "kind": "exhaust_fan",
      "position": [
-      1365,
+      1205,
       9860,
       5561
      ],
@@ -5988,7 +6010,7 @@
   "tool": "set_wall_calculation",
   "args": {
    "inputs": {
-    "height_m": 7.6,
+    "height_m": 7.514,
     "co_designated": false,
     "wind_coefficient_cm_m2": 50,
     "input_basis": "見付面積は見付面積算定図の区画の和（架空（例題K））",
@@ -5997,8 +6019,8 @@
       "id": "1",
       "name": "1階",
       "area_m2": 71.21,
-      "wind_x_m2": 56.49,
-      "wind_y_m2": 45.27,
+      "wind_x_m2": 56.41,
+      "wind_y_m2": 45.29,
       "walls_complete": true,
       "plan": {
        "x": [
@@ -6011,15 +6033,15 @@
        ]
       },
       "side_areas_m2": "$frame2.first_floor.side_areas_m2",
-      "wd_n_m2": 3410,
-      "wd_source": "壁量計算表の重さ 207.4 kN に積載の差（令85条（ろ）1,300 − （は）600 N/m²）× 2階 49.68 m² を足し、71.21 m² で割った（架空（例題K））"
+      "wd_n_m2": 3457,
+      "wd_source": "壁量計算表の重さ 211.4 kN に積載の差（令85条（ろ）1,300 − （は）600 N/m²）× 2階 49.68 m² を足し、71.21 m² で割った（架空（例題K））"
      },
      {
       "id": "2",
       "name": "2階",
       "area_m2": 49.68,
-      "wind_x_m2": 23.43,
-      "wind_y_m2": 19.65,
+      "wind_x_m2": 23.46,
+      "wind_y_m2": 19.7,
       "walls_complete": true,
       "plan": {
        "x": [

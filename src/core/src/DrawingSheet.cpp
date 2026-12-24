@@ -1445,6 +1445,19 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
         label.angle = 0.0;
       }
     }
+    if (!mark.others.empty() && !isClear(label)) {  // lane sheeteyes2: beside what it names all the same: no leader
+      const auto beside = std::find_if(mark.others.begin(), mark.others.end(), [&](const gp_Pnt2d& p) {
+        Item tried = label;
+        tried.points.front() = p;
+        return isClear(tried);
+      });
+      if (beside != mark.others.end()) {
+        label.points.front() = *beside;
+        extentOf(label, scale, occupied);
+        items.push_back(std::move(label));
+        continue;
+      }
+    }
     const bool clear = toMargin ? findNearbyPosition(label, scale, 6, isClear)
                                 : (isClear(label) || findNearbyPosition(label, scale, mark.opening ? 4 : 12, isClear) ||
                                    (mark.opening && findNearbyPosition(label, scale, 12, isClear)));

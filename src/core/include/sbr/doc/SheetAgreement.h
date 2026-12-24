@@ -41,11 +41,13 @@ std::string insulationDepthWarning(const Document& document, const std::vector<O
 
 // Lane sheeteyes1: the hole a 換気扇 (排気)・給気口・レンジフード takes through its wall, against what stands in the wall there: the
 // frame's columns, beams, lintels and window sills (`post`: not a window), and the windows. The hole's diameter is the one its
-// note gives (「100φ」), else 100 mm. Marks not at a wall (on a ceiling) are not looked at, nor 筋かい and 間柱.
+// note gives (「100φ」), else 100 mm. Marks not at a wall (on a ceiling) are not looked at. Lane sheeteyes2: and 筋かい, and
+// 間柱 (`stud`: the site can shift one, so it is told but is no fault of the drawings).
 struct DeviceHoleIssue {
   ObjectId device, other;  // `other`: the member, or the window's wall
   bool window = false;
   std::string text;        // one line
+  bool stud = false;
 };
 std::vector<DeviceHoleIssue> deviceHoleIssues(const Document& document);
 

@@ -129,6 +129,8 @@ struct FixturePlumbing {
   std::string kind, label;  // the fixture's kind and its words (便器 …)
   std::string room, level;  // its room's name and storey (empty: not known)
   gp_Pnt position;
+  gp_Pnt at;                    // lane sheeteyes2: where its taps and drain are (a kitchen: the sink), on the floor
+  std::vector<gp_Pnt> outline;  // its plan outline
   bool hot = false, hotGiven = false;
   bool reheat = false;  // a unit bath with a water heater: 追焚き
   DrainTarget drain;

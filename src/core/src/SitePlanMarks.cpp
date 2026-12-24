@@ -24,6 +24,7 @@
 #include <TopoDS.hxx>
 
 #include "DrawingInternal.h"
+#include "sbr/doc/BayWindow.h"  // lane sheeteyes2
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"  // lane layout
 #include "sbr/doc/Modeler.h"
@@ -764,7 +765,12 @@ std::vector<bool> addElevationSiteMarks(const doc::Document& document, const Vie
       if (!shown.insert(std::llround(e.vertical / 10.0)).second || drawn >= 8) continue;
       const double u = uv(e.centre).X();
       view.items.push_back(segment(Pen::Dimension, gp_Pnt2d(u, vAt(e.centre.Z())), gp_Pnt2d(u, vAt(e.top.Z()))));
-      view.bracingMarks.push_back({gp_Pnt2d(u, (vAt(e.centre.Z()) + vAt(e.top.Z())) / 2), "★H " + grouped(e.vertical), 2.5});
+      // Lane sheeteyes2 (例題N: a 1階 window's 5,427 pointed at the window over it): at its own opening's end of the line.
+      const double up = std::min((vAt(e.top.Z()) - vAt(e.centre.Z())) / 2, 300.0);
+      view.bracingMarks.push_back({gp_Pnt2d(u, vAt(e.centre.Z()) + up), "★H " + grouped(e.vertical), 2.5});
+      // Else beside its own line, just over the opening: a leader round about went through the next window (例題E・F).
+      for (double dv = 700.0; dv < std::min(vAt(e.top.Z()) - vAt(e.centre.Z()) - 200.0, 2000.0); dv += 100.0)
+        for (const double side : {7.5, -7.5}) view.bracingMarks.back().others.push_back(gp_Pnt2d(u + side * sp, vAt(e.centre.Z()) + dv));
       ++drawn;
     }
     if (drawn > 0)
@@ -890,6 +896,16 @@ void siteBuildingLines(const doc::Document& document, const ViewSpec& spec, std:
       if (!onRoof(p)) return false;
     return true;
   };
+  // Lane sheeteyes2 (例題G の A-24): a bay window under the eaves went with the lines the roof hides, though it is the part of the
+  // house nearest the neighbour (its distance is the one in the opening's 延焼 table): its outside, from the wall round.
+  for (const doc::BayWindowInfo& b : doc::bayWindowsIn(document)) {
+    if (!document.isVisible(b.id) || b.outline.size() < 3) continue;
+    Item bay;
+    bay.kind = Item::Kind::Polyline;
+    bay.pen = Pen::Visible;
+    for (std::size_t k = 1; k <= b.outline.size(); ++k) bay.points.push_back(uv(b.outline[k % b.outline.size()]));
+    outline.push_back(std::move(bay));
+  }
   for (Item& i : visible)
     if (allOnRoof(i)) {
       i.pen = Pen::Hidden;

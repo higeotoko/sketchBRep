@@ -868,6 +868,16 @@ std::vector<FireElevationLabel> fireElevationLabels(const Document& document, co
   }
   double highest = -std::numeric_limits<double>::infinity();
   for (const auto& f : facing) highest = std::max(highest, f.box.CornerMax().Z());
+  // Lane sheeteyes2 (例題F の A-31〜33): the words point into the part the fire line takes of the wall, as it is drawn: from the
+  // wall's middle they named a wall 6 m off the boundary, outside the drawn range. `along` on the wall's own face (a gable's
+  // box reaches over its slope).
+  const std::vector<FireSpreadArea> ranges = fireSpreadAreas(document, toViewer);
+  const auto onWall = [&](const Object& o, const gp_Pnt& p) {
+    IntCurvesFace_ShapeIntersector cut;
+    cut.Load(document.worldShape(o), 1e-6);
+    cut.Perform(gp_Lin(p.Translated(gp_Vec(toViewer) * 1000.0), toViewer.Reversed()), 0.0, 2000.0);
+    return cut.IsDone() && cut.NbPnt() > 0;
+  };
   const auto name = [&](const FireSpecOption& o, const std::string& cert) {
     // Short on the drawing: the notice's clause (the materials are on the 構造詳細図 and in the specification).
     return o.certified ? o.label + " " + cert : "（" + fireSpecBasisWritten(e, o) + "）";
@@ -883,17 +893,43 @@ std::vector<FireElevationLabel> fireElevationLabels(const Document& document, co
   };
   for (const auto& f : facing) {
     const gp_Pnt lo = f.box.CornerMin(), hi = f.box.CornerMax();
-    const gp_Pnt mid((lo.X() + hi.X()) / 2, (lo.Y() + hi.Y()) / 2, (lo.Z() + hi.Z()) / 2);
+    gp_Pnt mid((lo.X() + hi.X()) / 2, (lo.Y() + hi.Y()) / 2, (lo.Z() + hi.Z()) / 2);
     std::vector<gp_Pnt> along;  // lane look3
     for (const double tz : {0.5, 0.25, 0.75})
       for (const double t : {0.06, 0.2, 0.35, 0.65, 0.8, 0.94})
         along.emplace_back(lo.X() + (hi.X() - lo.X()) * t, lo.Y() + (hi.Y() - lo.Y()) * t, lo.Z() + (hi.Z() - lo.Z()) * tz);
+    gp_Pnt eaveAt = mid;
+    double widest = 0.0, widestTop = 0.0;
+    std::vector<gp_Pnt> within;
+    for (const FireSpreadArea& r : ranges) {
+      if (r.wall != f.o->id) continue;
+      const auto& c = r.corners;
+      const auto at = [&](double t, double up) {
+        return gp_Pnt(c[0].XYZ() + (c[1].XYZ() - c[0].XYZ()) * t + (c[3].XYZ() - c[0].XYZ()) * up);
+      };
+      const double width = c[0].Distance(c[1]);
+      std::vector<gp_Pnt> here;
+      for (const double up : {0.5, 0.25, 0.75, 0.9})
+        for (const double t : {0.5, 0.2, 0.35, 0.65, 0.8, 0.06, 0.94})
+          if (const gp_Pnt p = at(t, up); onWall(*f.o, p)) here.push_back(p);
+      if (width > widest) widest = width, within.insert(within.begin(), here.begin(), here.end());
+      else within.insert(within.end(), here.begin(), here.end());
+      if (c[3].Z() >= hi.Z() - 1.0 && width > widestTop) {
+        widestTop = width;
+        const gp_Pnt top = at(0.5, 0.5);
+        eaveAt = gp_Pnt(top.X(), top.Y(), mid.Z());
+      }
+    }
+    if (!within.empty()) {
+      mid = within.front();
+      along.assign(within.begin() + 1, within.end());
+    }
     if (wall)
       once({mid, "延焼のおそれのある部分の外壁：" + fireSpecStructureName(*wall) + " " + name(*wall, e.wallCert), f.o->id, along});
     else
       once({mid, "延焼のおそれのある部分の外壁の構造：未入力", f.o->id, along});  // lane drawcheck (S-5): as the 軒裏
     if (hi.Z() >= highest - 1.0)
-      once({gp_Pnt(mid.X(), mid.Y(), eaveUnderside(document, mid, hi.Z(), toViewer).value_or(hi.Z() - 300.0)),
+      once({gp_Pnt(eaveAt.X(), eaveAt.Y(), eaveUnderside(document, eaveAt, hi.Z(), toViewer).value_or(hi.Z() - 300.0)),
             !eave && !soffitWords(document).empty() ? std::string("延焼のおそれのある部分の軒裏：外部仕上げの軒天のとおり")
             : !eave                     ? std::string("延焼のおそれのある部分の軒裏の構造：未入力")
             : eave->level == "shielded" ? "軒裏：外壁で小屋裏と遮る（" + shieldedEaveClause(e) + "）"
@@ -952,7 +988,12 @@ std::vector<FireSpreadArea> fireSpreadAreas(const Document& document, const gp_D
     for (std::size_t f = 0; f < floors.size(); ++f) {
       // The storey's band of heights: from its floor (the lowest from below everything) to the next floor.
       const double lo = std::max(z0, f == 0 ? -std::numeric_limits<double>::infinity() : floors[f].z);
-      const double hi = std::min(z1, f + 1 < floors.size() ? floors[f + 1].z : std::numeric_limits<double>::infinity());
+      double hi = std::min(z1, f + 1 < floors.size() ? floors[f + 1].z : std::numeric_limits<double>::infinity());
+      // Lane sheeteyes2 (例題F・K・N): a wall of the storey below that goes on past this floor to a lower roof (under 2 m of it) is
+      // that storey's to its top: the 5 m range stood on the roof of a part with no 2階.
+      const auto below = [&](std::size_t k) { return k > 0 && z0 < floors[k].z - 300.0 && z1 < floors[k].z + 2000.0; };
+      if (below(f)) continue;
+      if (f + 1 < floors.size() && below(f + 1)) hi = z1;
       if (hi - lo < 1.0) continue;
       const double r = floors[f].metres * 1000.0 + tolerance::kLinear;
       std::vector<std::pair<double, double>> stretches;

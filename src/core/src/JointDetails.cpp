@@ -279,7 +279,11 @@ std::vector<draw::View> jointDetailViews(const Document& document, bool forWork)
     f.label(0, stemTop - 100, -half - 1100, stemTop - 100, "基礎（立上り）");
     std::vector<std::string> lines{"N値の接合方法（柱脚）：" + (feet.empty() ? std::string("求めた柱なし") : joinMarks(feet))};
     lines.push_back(std::string(forWork ? "アンカーボルトは柱の芯から 200" : "アンカーボルトは柱から 200") + "（国交省マニュアル 図3-41）");
-    if (hold) lines.push_back("(へ)〜(ぬ)：引き寄せ金物、ほかはほぞ・かど金物等（同等以上）");
+    // Lane sheeteyes2 (例題F: 20 feet of (に) said to be かど金物 here, 羽子板ボルト on the table): each mark's own method.
+    if (hold) lines.push_back("(へ)〜(ぬ)：引き寄せ金物（同等以上）");
+    for (const auto& method : construction::jointMethods())
+      if (const auto it = feet.find(method.mark); it != feet.end() && it->second > 0 && other(feet).count(method.mark))
+        lines.push_back(std::string(method.mark) + "：" + method.name + "（同等以上）");
     f.caption(-half - 1100, stemTop - stemShown - 250, "1 柱脚（土台・基礎）", lines);
   }
 
@@ -347,7 +351,7 @@ std::vector<draw::View> jointDetailViews(const Document& document, bool forWork)
     f.label(1100, -sill.d / 2, 1450, -sill.d / 2, "土台");
     f.caption(-400, -sill.d - 250, "3 筋かいの端",
               {"筋かい端金物 " + std::to_string(count("brace_plate")) + " か所（製品未選定）",
-               "筋かいの勾配は記号（1 間・1 層の例）"});
+               "筋かいの勾配は記号（1 層の例。実際の幅と高さはその階の筋かいによる）"});
   }
 
   // 4. 土台の継手（plan）: a column jointOffset before the joint, the anchor bolt 200 past it on the upper piece.
