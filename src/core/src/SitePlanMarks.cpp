@@ -28,6 +28,7 @@
 #include "sbr/doc/DrawingStyle.h"  // lane layout
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RoofParts.h"
+#include "sbr/doc/RoofPlan.h"  // lane houses3
 #include "sbr/doc/Region.h"  // lane auditfix1
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/ShadowRegulation.h"
@@ -890,10 +891,15 @@ void siteBuildingLines(const doc::Document& document, const ViewSpec& spec, std:
       if (!onRoof(p)) return false;
     return true;
   };
+  // Lane houses3 (家 A-12): a 片流れ has neither a 棟 nor a 隅棟 for the legend to name.
+  const auto lines = doc::roofLines(document);
+  const bool ridged = std::any_of(lines.begin(), lines.end(), [](const doc::RoofLine& l) {
+    return l.kind == doc::RoofLineKind::Ridge || l.kind == doc::RoofLineKind::Hip;
+  });
   for (Item& i : visible)
     if (allOnRoof(i)) {
       i.pen = Pen::Hidden;
-      i.legend = "屋根（軒・棟・隅棟）";  // lane hlast: its own legend row, apart from the other dashed lines
+      i.legend = ridged ? "屋根（軒・棟・隅棟）" : "屋根（軒・けらば）";  // lane hlast: its own legend row, apart from the other dashed lines
     }
   hidden.erase(std::remove_if(hidden.begin(), hidden.end(), allOnRoof), hidden.end());
   // The same outline twice (a storey's outline found at two levels) is drawn once.

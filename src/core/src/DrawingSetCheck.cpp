@@ -1237,7 +1237,8 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
           const Main* found = nullptr;
           if (contains(face.title, "第二面") || contains(face.title, "第三面"))
             for (const Main& m : kMain)
-              if (!found && contains(item, m.words) && contains(item, m.also)) found = &m;
+              // (lane houses3: 「氏名のフリガナ」 is not the 氏名: a name given was told to be missing)
+              if (!found && contains(item, m.words) && contains(item, m.also) && !contains(item, "フリガナ")) found = &m;
           if (!found) {
             if (++rest <= 6) others += (others.empty() ? "" : "・") + item;
           } else if (seen.insert(found->what).second) {

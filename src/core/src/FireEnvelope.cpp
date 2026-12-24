@@ -12,6 +12,7 @@
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <IntCurvesFace_ShapeIntersector.hxx>
 #include <gp_Lin.hxx>
+#include <gp_Vec.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <TopoDS_Compound.hxx>
@@ -939,8 +940,10 @@ std::vector<FireSpreadArea> fireSpreadAreas(const Document& document, const gp_D
     if (shape.IsNull()) continue;
     double outer = -std::numeric_limits<double>::infinity(), s0 = std::numeric_limits<double>::infinity(), s1 = -s0;
     double z0 = s0, z1 = -s0;
+    std::vector<std::pair<double, double>> tops;  // lane houses3: (along, height) of the wall's corners
     for (TopExp_Explorer v(shape, TopAbs_VERTEX); v.More(); v.Next()) {
       const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(v.Current()));
+      tops.emplace_back(p.X() * ax + p.Y() * ay, p.Z());
       outer = std::max(outer, p.X() * nx + p.Y() * ny);
       s0 = std::min(s0, p.X() * ax + p.Y() * ay);
       s1 = std::max(s1, p.X() * ax + p.Y() * ay);
@@ -948,6 +951,28 @@ std::vector<FireSpreadArea> fireSpreadAreas(const Document& document, const gp_D
       z1 = std::max(z1, p.Z());
     }
     if (!std::isfinite(outer) || s1 - s0 < 1.0 || z1 - z0 < 1.0) continue;
+    // Lane houses3 (家 A-8): the wall's top along it: the upper side of its corners' hull (a 妻 wall's slope; level: one line).
+    // The range was the wall's box, standing in the air over a 片流れ's side.
+    std::sort(tops.begin(), tops.end());
+    std::vector<std::pair<double, double>> upper;
+    for (const auto& t : tops) {
+      while (!upper.empty() && t.first - upper.back().first < 1.0 && t.second >= upper.back().second) upper.pop_back();
+      if (!upper.empty() && t.first - upper.back().first < 1.0) continue;  // under the corner before it
+      while (upper.size() >= 2) {
+        const auto &a = upper[upper.size() - 2], &b = upper.back();
+        if ((b.first - a.first) * (t.second - a.second) - (b.second - a.second) * (t.first - a.first) < 0) break;
+        upper.pop_back();
+      }
+      upper.push_back(t);
+    }
+    const auto topAt = [&](double s) {
+      if (upper.empty()) return z1;
+      if (s <= upper.front().first) return upper.front().second;
+      for (std::size_t i = 1; i < upper.size(); ++i)
+        if (s <= upper[i].first)
+          return upper[i - 1].second + (upper[i].second - upper[i - 1].second) * (s - upper[i - 1].first) / (upper[i].first - upper[i - 1].first);
+      return upper.back().second;
+    };
     const auto at = [&](double s, double z) { return gp_Pnt(nx * outer + ax * s, ny * outer + ay * s, z); };
     for (std::size_t f = 0; f < floors.size(); ++f) {
       // The storey's band of heights: from its floor (the lowest from below everything) to the next floor.
@@ -986,7 +1011,33 @@ std::vector<FireSpreadArea> fireSpreadAreas(const Document& document, const gp_D
       }
       for (const auto& [a, c] : joined) {
         if (c - a < 1.0) continue;
-        out.push_back({o.id, floors[f].name, floors[f].metres, {at(a, lo), at(c, lo), at(c, hi), at(a, hi)}});
+        // the top from the right to the left: the wall's own, cut at the band's top
+        std::vector<double> turns{a, c};
+        for (std::size_t i = 0; i < upper.size(); ++i) {
+          turns.push_back(upper[i].first);
+          if (i && (upper[i - 1].second - hi) * (upper[i].second - hi) < 0)
+            turns.push_back(upper[i - 1].first + (upper[i].first - upper[i - 1].first) * (hi - upper[i - 1].second) / (upper[i].second - upper[i - 1].second));
+        }
+        std::sort(turns.rbegin(), turns.rend());
+        std::vector<gp_Pnt> top;
+        double tall = 0, before = std::numeric_limits<double>::infinity();
+        for (const double s : turns) {
+          if (s < a || s > c || before - s < 0.5) continue;
+          before = s;
+          const double z = std::clamp(topAt(s), lo, hi);
+          tall = std::max(tall, z - lo);
+          // (a corner on the straight between its neighbours is left out below: a level top is two points)
+          top.push_back(at(s, z));
+        }
+        if (tall < 1.0 || top.size() < 2) continue;
+        for (std::size_t i = 1; i + 1 < top.size();) {
+          const gp_Vec u(top[i - 1], top[i]), v(top[i], top[i + 1]);
+          if (u.Crossed(v).Magnitude() < 1.0 * (u.Magnitude() + v.Magnitude())) top.erase(top.begin() + static_cast<std::ptrdiff_t>(i));
+          else ++i;
+        }
+        std::vector<gp_Pnt> corners{at(a, lo), at(c, lo)};
+        corners.insert(corners.end(), top.begin(), top.end());
+        out.push_back({o.id, floors[f].name, floors[f].metres, std::move(corners)});
       }
     }
   }

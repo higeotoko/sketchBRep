@@ -5577,8 +5577,16 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
                        "）。法の建築物の高さ・軒の高さの測り方（令 2 条 1 項 6・7 号）による値ではありません。",
                    {highest}});
   }
-  const int sections = static_cast<int>(std::count_if(settings.sections.begin(), settings.sections.end(),
-                                                      [](const SectionPlane& s) { return s.active && std::abs(s.normal[2]) < 0.5; }));
+  // Lane houses3 (家 A-10): the ones the set draws (planned below: the planes marked for the drawings, else the active ones).
+  const auto upright = [](const SectionPlane& s) {
+    const double flat = std::hypot(s.normal[0], s.normal[1]);
+    return flat >= 0.5 * std::hypot(flat, s.normal[2]);
+  };
+  const bool markedSections = std::any_of(settings.sections.begin(), settings.sections.end(),
+                                          [&](const SectionPlane& s) { return s.drawing && upright(s); });
+  const int sections = static_cast<int>(std::count_if(settings.sections.begin(), settings.sections.end(), [&](const SectionPlane& s) {
+    return (markedSections ? s.drawing : s.active) && upright(s);
+  }));
   out.push_back({"断面の切る位置", "入力済み",
                  sections > 0 ? "断面ツールで決めた縦の断面 " + std::to_string(sections) + " か所。図面一式で断面図になり、平面図に切る位置の線が出ます。"
                               : std::string("断面ツールで決めた所はありません。図面一式では建物の真ん中を通る 2 つの断面（A-A 東西・B-B 南北）を出します。必要な位置は断面ツールで決めます。"),
@@ -10211,8 +10219,11 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     if (view.kind == draw::ViewKind::Plan && view.bracingFloor.empty() && view.framingPreset.empty() && !view.insulation &&
         !view.columnJoints && name.find("平面図") != std::string::npos)
       for (std::string& note : planSheetNotes(document, view.frame.Location().Z() - 1100.0)) v.calculationNotes.push_back(std::move(note));
-    if (view.kind == draw::ViewKind::Elevation && name.size() >= 9 && name.compare(name.size() - 9, 9, "立面図") == 0)
+    if (view.kind == draw::ViewKind::Elevation && name.size() >= 9 && name.compare(name.size() - 9, 9, "立面図") == 0) {
       if (std::string note = elevationFinishNote(document); !note.empty()) v.calculationNotes.push_back(std::move(note));
+      if (std::string note = elevationBearingNote(document, view.frame.Direction()); !note.empty())  // lane houses3
+        v.calculationNotes.push_back(std::move(note));
+    }
   };
   // Lane hdraw: what is put on a made view before it is laid out, in one place: the set lays each drawing out twice (to choose
   // its scale and paper, then again with the sheet numbers and the cut marks), and a step put in one of the two only (the

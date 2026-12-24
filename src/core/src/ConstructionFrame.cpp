@@ -719,6 +719,7 @@ struct Plan {
   }
   // Interior sill bays (i,j)-(k,l), one grid bay each, normalised with (i,j) < (k,l).
   std::set<std::array<int, 4>> innerSills;
+  std::set<std::array<int, 4>> earthEdges;  // lane houses3: of them, the 土間's edges that no wall's sill lies on
   // Keys of the hand-edited pieces kept on regeneration (generateFrame sets them before build()).
   std::set<std::string> keptKeys;
   // The kinds (roles) of those kept pieces, by key: a kept first-storey column column/i/j/1 keeps its point a
@@ -2277,13 +2278,22 @@ struct Plan {
           if (full.bayY(i, k) == 2) innerSills.insert({i, k, i, k + 1});
     }
     for (const Rect& r : earthFloors()) {
+      // Lane houses3 (家 A-1): a side of the 土間 with nothing else asking for its sill is the floor's edge (a 上がり框), not
+      // a wall's line: earthEdges, taken out again by run() below where a wall's or a brace's sill lies on it.
+      const auto edge = [&](std::array<int, 4> bay) {
+        if (innerSills.insert(bay).second) earthEdges.insert(bay);
+      };
       for (int k = r.x0; k < r.x1; ++k)
         for (int j : {r.y0, r.y1})
-          if (full.bayX(k, j) == 2) innerSills.insert({k, j, k + 1, j});
+          if (full.bayX(k, j) == 2) edge({k, j, k + 1, j});
       for (int k = r.y0; k < r.y1; ++k)
         for (int i : {r.x0, r.x1})
-          if (full.bayY(i, k) == 2) innerSills.insert({i, k, i, k + 1});
+          if (full.bayY(i, k) == 2) edge({i, k, i, k + 1});
     }
+    const auto wallSill = [&](std::array<int, 4> bay) {
+      innerSills.insert(bay);
+      earthEdges.erase(bay);
+    };
     auto run = [&](const json& from, const json& to, bool explicitRun) {
       need(from.is_array() && to.is_array() && from.size() == 2 && to.size() == 2 && from[0].is_number_integer() &&
                from[1].is_number_integer() && to[0].is_number_integer() && to[1].is_number_integer(),
@@ -2315,8 +2325,8 @@ struct Plan {
                            "（The perimeter already has sills; give interior grid runs only）");
         return;
       }
-      if (alongX) { for (int k = i; k < u; ++k) if (full.bayX(k, j) == 2) innerSills.insert({k, j, k + 1, j}); }
-      else { for (int k = j; k < v; ++k) if (full.bayY(i, k) == 2) innerSills.insert({i, k, i, k + 1}); }
+      if (alongX) { for (int k = i; k < u; ++k) if (full.bayX(k, j) == 2) wallSill({k, j, k + 1, j}); }
+      else { for (int k = j; k < v; ++k) if (full.bayY(i, k) == 2) wallSill({i, k, i, k + 1}); }
     };
     for (const auto& s : inputs.value("interior_sills", json::array())) {
       need(s.is_object() && s.contains("from") && s.contains("to"), "interior_sills entries need from and to");
@@ -5452,8 +5462,8 @@ struct Plan {
           std::optional<double> under, line;
         };
         std::vector<Over> over(spots.size());
-        for (std::size_t n = 0; n < spots.size(); ++n) {
-          const gp_Pnt p = at2(spots[n].first);
+        const auto overAt = [&](const gp_Pnt& p) {
+          Over found;
           for (const auto& q : pieces) {
             if (!q.hardware.empty() || !overRoles.count(q.role)) continue;
             const double dx = q.to.X() - q.from.X(), dy = q.to.Y() - q.from.Y(), run2 = dx * dx + dy * dy;
@@ -5465,11 +5475,13 @@ struct Plan {
             const double top = q.from.Z() + t * (q.to.Z() - q.from.Z());
             const double under = top - (q.anchorUp == 1 ? q.section.depth * std::sqrt(1 + slope * slope) : q.section.depth / 2);
             if (top < z + 1) continue;  // under the 桁's top: not over the triangle
-            over[n].under = std::min(over[n].under.value_or(1e300), under);
+            found.under = std::min(found.under.value_or(1e300), under);
             const double line = q.role == "purlin" || q.role == "ridge" ? top : under;
-            over[n].line = std::min(over[n].line.value_or(1e300), line);
+            found.line = std::min(found.line.value_or(1e300), line);
           }
-        }
+          return found;
+        };
+        for (std::size_t n = 0; n < spots.size(); ++n) over[n] = overAt(at2(spots[n].first));
         int number = 0;
         for (std::size_t n = 0; n < spots.size(); ++n) {
           const int index = number++;
@@ -5484,7 +5496,11 @@ struct Plan {
             const auto anchor = [&](int g) -> std::optional<std::pair<double, double>> {
               const int i = s.alongX ? g : s.line, j = s.alongX ? s.line : g;
               if (zone.lower && upper.contains(i, j)) return std::nullopt;
-              return std::make_pair(s.alongX ? x(g) : y(g), z);
+              // Lane houses3 (家 A-3): the high end of a 片流れ is not on the 桁: the roof's underside is where the 母屋 of the
+              // high wall is (the 間柱 of the last bay stopped half way up to it, 700 mm short).
+              const double along = s.alongX ? x(g) : y(g);
+              const auto line = overAt(at2(along)).line;
+              return std::make_pair(along, line && *line > z + 100 ? *line : z);
             };
             if (!before) before = anchor(s.from);
             if (!after) after = anchor(s.to);
@@ -6068,6 +6084,32 @@ struct Plan {
     }
     return std::nullopt;
   }
+  // Lane houses3 (家 A-1): on the first storey, p on a sill that is only the 土間's edge (the line of a 上がり框, open over
+  // it): a column added there for a beam stood in the middle of the entrance. The end of a wall on that line, and a line with
+  // the wall's own 間柱 beside p, are a wall's.
+  bool onOpenFloorEdge(const gp_Pnt& p) const {
+    bool edge = false;
+    for (const auto& bay : innerSills) {
+      const gp_Pnt a = at(bay[0], bay[1], 0), b = at(bay[2], bay[3], 0);
+      const double qx = b.X() - a.X(), qy = b.Y() - a.Y(), span = std::hypot(qx, qy);
+      if (span < 1e-6) continue;
+      const double wx = p.X() - a.X(), wy = p.Y() - a.Y(), t = (wx * qx + wy * qy) / span;
+      if (std::abs(cross2(qx, qy, wx, wy)) / span > 1 || t < -1 || t > span + 1) continue;
+      if (!earthEdges.count(bay)) return false;
+      for (const auto& s : pieces) {
+        if (!s.hardware.empty() || s.role != "stud" || std::min(s.from.Z(), s.to.Z()) > height("sill_top") + 1) continue;
+        const double sx = s.from.X() - a.X(), sy = s.from.Y() - a.Y(), u = (sx * qx + sy * qy) / span;
+        if (std::hypot(s.from.X() - s.to.X(), s.from.Y() - s.to.Y()) < 1 && std::abs(cross2(qx, qy, sx, sy)) / span <= 1 &&
+            u > 1 && u < span - 1)
+          return false;
+      }
+      edge = true;
+    }
+    if (!edge) return false;
+    for (const auto& s : pieces)  // the outer walls' sills
+      if (s.hardware.empty() && s.role == "sill" && s.key.rfind("sill/inner/", 0) != 0 && onSegment(s, p)) return false;
+    return true;
+  }
   // Something under the level beam f at the plan point p holds it up there: a column standing under it (its top at
   // the underside) or passing by it (a through column it frames into), or a level beam under it (its top at the
   // underside). A beam framing into another's side at its end (the 2nd-floor cross beams) is not held there.
@@ -6123,7 +6165,10 @@ struct Plan {
     const double top = m.from.Z() - m.section.depth;  // the beam's underside (it is level)
     const int storey = storeys == 2 && top > height("second_fl") ? 2 : 1;
     const gp_Pnt p = at(i, j, top);
-    if (const auto base = supportBase(storey, p)) return supportColumn(storey, i, j, *base, top, m.key);
+    if (const auto base = supportBase(storey, p)) {
+      if (storey == 1 && onOpenFloorEdge(p)) return false;  // lane houses3: never a new column on the 土間's open edge
+      return supportColumn(storey, i, j, *base, top, m.key);
+    }
     // In a door or window: a 受け梁 over it along its wall.
     const Opening* o = openingAt(storey, p);
     if (!o) return false;
@@ -6164,7 +6209,7 @@ struct Plan {
           }
           break;
         }
-        if (const auto base = supportBase(storey, q)) {
+        if (const auto base = supportBase(storey, q); base && !(storey == 1 && onOpenFloorEdge(q))) {
           ends[side] = {u, v};
           bases[side] = base;
           break;

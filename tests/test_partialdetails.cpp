@@ -85,6 +85,29 @@ struct Partial : testing::Test {
 };
 }  // namespace
 
+// Lane houses3 (家 A-5): the 軒樋 the eave's detail names is drawn there too (it was taken off with the 断熱範囲図's).
+TEST_F(Partial, TheEavesGutterIsDrawnWhereItIsNamed) {
+  house(false, true);
+  std::string roof;
+  for (const auto& o : m.document().objects())
+    if (o.attributes.count("kind") && o.attributes.at("kind") == "roof") roof = o.id;
+  ok("add_roof_part", {{"kind", "roof_gutter"}, {"roof", roof}, {"all", true}});
+  const auto details = doc::partialDetails(m.document());
+  ASSERT_FALSE(details.empty());
+  ASSERT_EQ(details[0].name, kEave);
+  const auto& view = details[0].view;
+  const draw::View::MemberMark* named = nullptr;
+  for (const auto& k : view.members)
+    if (has(k.text, "軒樋")) named = &k;
+  ASSERT_TRUE(named) << words(details[0]);
+  int near = 0;  // the gutter's own lines round the place its name points to
+  for (const auto& i : view.items)
+    if (i.kind != draw::Item::Kind::Text)
+      for (const auto& p : i.points)
+        if (p.X() < -605.0 && p.Distance(named->at) < 130.0) ++near;
+  EXPECT_GE(near, 4);
+}
+
 // Each part once, its layers by name and thickness and the members by their sections, whichever way the house stands.
 TEST_F(Partial, EachPartIsCutFromTheModelWhicheverWayTheHouseStands) {
   for (const bool turned : {false, true}) {

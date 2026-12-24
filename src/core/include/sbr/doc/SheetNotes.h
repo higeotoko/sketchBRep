@@ -62,6 +62,10 @@ std::map<ObjectId, VentilationRoute> ventilationRoutes(const Document& document)
 draw::Table exteriorFinishTable(const Document& document);
 // 14: one line for the elevations (仕上げ：屋根 …／外壁 …／軒天 …), empty when nothing is known.
 std::string elevationFinishNote(const Document& document);
+// Lane houses3 (家 A-7): 「南立面図」 is the drawing's lower side. Where 真北 is turned so far that the face looks to another of the
+// 8 directions, which one ("" when the name is right, or 真北 is not given): the sheet said 南 of a face to the 南東, beside
+// the 省エネ's and the 矩計図's 8 directions.
+std::string elevationBearingNote(const Document& document, const gp_Dir& toViewer);
 // Lane draftfix2 (製図レビュー A-13): an outside wall's finish (「窯業系サイディング t16」: its outermost layer) or a roof's
 // roofing (「金属板（立平葺き）」), as the 外部仕上表 names them; empty for anything else or when not given.
 std::string outsideFinish(const Object& object);

@@ -6,7 +6,13 @@
 #include <cstdio>
 #include <set>
 
+#include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <TopAbs_ShapeEnum.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Vertex.hxx>
+#include <gp_Pnt.hxx>
 #include <nlohmann/json.hpp>
 
 #include "sbr/doc/Document.h"
@@ -197,6 +203,14 @@ ShadowMeasure shadowMeasure(const Document& document) {
   if (beamEave > -1e299) {
     m.eaveMm = beamEave - m.groundZ;
     m.eavePart = beamId;
+    ObjectId highId;
+    if (const auto high = highWallTopZ(document, beamEave, &highId)) {
+      m.highWallMm = *high - m.groundZ;
+      const Object* wall = document.find(highId);
+      m.notes.push_back("要確認：片流れの高い側の壁" + (wall && !wall->name.empty() ? "（" + wall->name + "）" : std::string()) + "の上端は " +
+                        metres(*m.highWallMm) + " m で、軒桁の上端 " + metres(*m.eaveMm) +
+                        " m より高い所にあります。軒の高さ（令2条1項7号）をどちらで測るかは、審査側に確かめます。");
+    }
   } else if (eave > -1e299) {
     m.eaveMm = eave - m.groundZ;
     m.eavePart = eaveId;
@@ -227,6 +241,32 @@ std::optional<double> eaveBeamTopZ(const Document& document, ObjectId* part) {
       best = z1;
       if (part) *part = o.id;
     }
+  }
+  return best;
+}
+
+std::optional<double> highWallTopZ(const Document& document, double eaveZ, ObjectId* part) {
+  std::optional<double> best;
+  for (const Object& o : document.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (o.shape.IsNull() || kind == o.attributes.end() || kind->second != "wall" || !document.isVisible(o.id)) continue;
+    if (!o.attributes.count("top_roof")) continue;
+    const Bnd_Box b = document.worldBounds(o);
+    if (b.IsVoid() || b.CornerMax().Z() <= eaveZ + 300.0 || (best && b.CornerMax().Z() <= *best)) continue;
+    const TopoDS_Shape shape = document.worldShape(o);
+    double top = -1e300;
+    std::vector<gp_Pnt> points;
+    for (TopExp_Explorer v(shape, TopAbs_VERTEX); v.More(); v.Next()) {
+      points.push_back(BRep_Tool::Pnt(TopoDS::Vertex(v.Current())));
+      top = std::max(top, points.back().Z());
+    }
+    points.erase(std::remove_if(points.begin(), points.end(), [&](const gp_Pnt& p) { return p.Z() < top - 5.0; }), points.end());
+    double run = 0;
+    for (const gp_Pnt& p : points)
+      for (const gp_Pnt& q : points) run = std::max(run, p.Distance(q));
+    if (run < 900.0 || top <= eaveZ + 300.0 || (best && top <= *best)) continue;
+    best = top;
+    if (part) *part = o.id;
   }
   return best;
 }
@@ -400,6 +440,12 @@ ShadowRegulationResult shadowRegulationCheck(const Document& document) {
     else if (!region->shadow.known()) r.missing.push_back("この地域の日影規制の条例の表（地域のデータにまだ無い）");
     for (const auto& c : r.candidates)
       if (c.answer.empty() && (c.kind == "add" || c.kind == "exclude")) r.missing.push_back(c.article + "の区域に当たるか（" + c.area + "）");
+  }
+  // Lane houses3 (家 A-4): under 7 m by the 軒桁, over it by the 片流れ's high side: not told 対象外 where 軒の高さ decides.
+  if (r.result == "対象外" && !eaveOver && m.highWallMm && *m.highWallMm > 7000.0 + 1e-6 && r.building != "ro" && lawRow != 0 &&
+      !(inArea && !*inArea)) {
+    r.result = "要確認";
+    because += "。ただし片流れの高い側の壁の上端は " + metres(*m.highWallMm) + " m ＞ 7 m で、軒の高さをその側で測るなら当たります";
   }
   r.state = r.result == "対象" ? "対象（日影図は未評価）" : r.result;
   r.summary = because;

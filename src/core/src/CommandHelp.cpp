@@ -499,6 +499,8 @@ const json& workOrder() {
  "how": ["structure_assist {brief: true} の suggested_wall_floors が、見付面積 wind_x_m2・wind_y_m2 と平面の範囲 plan。それを set_wall_calculation の floors へ移す。",
          "area_m2 は書かない（法の床面積をモデルから使う）。suggested_wall_floors の area_m2 は、壁が閉じた階なら同じ法の床面積、閉じない階は床の板の面積で少ない。",
          "先に set_load_inputs で重さの出典を入れると、階の床面積に乗ずる数値 Lw がモデルから出る。",
+         "weight_kn と area_m2 を省いた時、柱の小径の Wd は未入力のまま：floors の wd_n_m2 と wd_source で入れる。",
+         "見付面積は呼んだ時の形の値。後で庇・ポーチ・バルコニー・屋根を変えたら、structure_assist をもう 1 回呼んで入れ直す。",
          "壁は add_bearing_walls 1 回でまとめて。通りの名前は X1/Y3 の形。基礎も作り直される。effect.fails_after が 0 になるまで配置を変える。",
          "一部だけ直す時は set_wall_calculation {inputs, merge: true}。"]},
 {"title": "設備・機器・器具", "commands": ["fixture_catalog", "place_fixture", "place_furnishing", "place_device", "set_room_ventilation", "set_equipment", "set_electrical_service", "set_pipe_materials", "set_site_drainage", "apply_pipe_routes"],

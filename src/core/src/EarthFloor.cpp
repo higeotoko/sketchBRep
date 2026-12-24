@@ -524,6 +524,20 @@ int doorsTo(Modeler& m, const EarthFloorShape& s, std::optional<double> z, json&
   return moved;
 }
 
+// Lane houses3 (家 A-1): where the frames' own columns under long beams stand (generate_frame's beam_supports).
+std::vector<gp_Pnt> supportColumns(const Document& document) {
+  std::vector<gp_Pnt> out;
+  for (const Object& o : document.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || kind->second != "column" || !o.attributes.count("beam_support") || o.shape.IsNull()) continue;
+    const Bnd_Box b = document.worldBounds(o);
+    if (b.IsVoid()) continue;
+    const gp_Pnt lo = b.CornerMin(), hi = b.CornerMax();
+    out.emplace_back((lo.X() + hi.X()) / 2, (lo.Y() + hi.Y()) / 2, lo.Z());
+  }
+  return out;
+}
+
 void remake(Modeler& m, const ObjectId& room, const EarthFloorShape* shape, bool frames, bool foundations, json& result,
             bool doorsMoved = false) {
   result["frames"] = json::array();
@@ -559,6 +573,7 @@ void remake(Modeler& m, const ObjectId& room, const EarthFloorShape* shape, bool
       result["frames"].push_back(row);
       continue;
     }
+    const std::vector<gp_Pnt> supported = supportColumns(m.document());
     const auto made = m.generateFrame(json{{"replace", f.frame}, {"inputs", {{"earth_floors", next}}}}.dump());
     if (!made) throw std::runtime_error("架構「" + f.name + "」を作り直せません: " + made.error());
     remade.insert(f.frame);
@@ -569,6 +584,16 @@ void remake(Modeler& m, const ObjectId& room, const EarthFloorShape* shape, bool
       json list = json::array();
       for (const auto& r : rects) list.push_back({{"x", {r[0], r[1]}}, {"y", {r[2], r[3]}}});
       if (shape) row["earth_floors"] = list;
+      // Lane houses3: the sills round the 土間 are places a beam's column may stand: one put in is told, never silent.
+      json added = json::array();
+      for (const gp_Pnt& p : supportColumns(m.document()))
+        if (std::none_of(supported.begin(), supported.end(), [&](const gp_Pnt& q) { return p.Distance(q) < 10.0; }))
+          added.push_back({std::round(p.X()), std::round(p.Y())});
+      if (!added.empty()) {
+        row["added_columns"] = added;
+        row["text"] = row["text"].get<std::string>() + "長い梁を受ける柱を " + std::to_string(added.size()) +
+                      " 本足しました（位置は added_columns）。間取りの邪魔にならないか確かめます（要確認）。";
+      }
     }
     result["frames"].push_back(row);
   }

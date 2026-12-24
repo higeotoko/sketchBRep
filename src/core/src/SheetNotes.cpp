@@ -720,6 +720,23 @@ std::string elevationFinishNote(const Document& document) {
   return out.empty() ? out : "仕上げ：" + out;
 }
 
+std::string elevationBearingNote(const Document& document, const gp_Dir& toViewer) {
+  const auto& north = document.settings().siteNorth;
+  if (!north || std::hypot(toViewer.X(), toViewer.Y()) < 0.5) return {};
+  static const char* const names[8] = {"北", "北東", "東", "南東", "南", "南西", "西", "北西"};
+  const auto name = [&](double turned) {
+    double bearing = std::fmod(std::atan2(toViewer.X(), toViewer.Y()) * 180.0 / 3.14159265358979323846 - turned, 360.0);
+    if (bearing < 0) bearing += 360.0;
+    return std::string(names[static_cast<int>(std::floor((bearing + 22.5) / 45.0)) % 8]);
+  };
+  const std::string drawn = name(0.0), real = name(north->angle);
+  if (drawn == real) return {};
+  char turn[32];
+  std::snprintf(turn, sizeof turn, "%.1f", std::abs(std::remainder(north->angle, 360.0)));
+  return "方位：この図の名前の「" + drawn + "」は図面の向きの呼び方です。真北が図面の上から " + turn + "° 振れているので、この面は" + real +
+         "を向いています。";
+}
+
 std::string outsideFinish(const Object& object) { return outsideFinishOf(object); }  // lane draftfix2
 
 std::vector<std::string> coverNotes(const Document& document) {

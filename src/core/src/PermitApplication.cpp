@@ -645,7 +645,8 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea, 
       (heightCap.empty() || *measure.eaveMm <= std::stod(heightCap) * 1000.0 + 0.5)) {
     const std::string e = figure(*measure.eaveMm);
     proposal("building_eaves", e + " m", "最高の軒の高さ", "form_building_eaves", e,
-             std::string("モデル（") + measure.groundName + "から" + (eaveBeamTopZ(document) ? "軒桁の上端" : "屋根を支える壁の上端") + "まで）",
+             std::string("モデル（") + measure.groundName + "から" + (eaveBeamTopZ(document) ? "軒桁の上端" : "屋根を支える壁の上端") + "まで）" +
+                 (measure.highWallMm ? "。要確認：片流れの高い側の壁の上端は " + figure(*measure.highWallMm) + " m" : std::string()),
              e + " m", true);
   } else {
     row("最高の軒の高さ", eaves.empty() ? eavesInput : eaves + " m", checked,

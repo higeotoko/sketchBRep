@@ -51,6 +51,7 @@ add_executable(sbr_core_tests
   test_draw3.cpp  # docs/lanes/draw3.md
   test_layout1.cpp  # docs/lanes/layout1.md
   test_houses2.cpp  # docs/lanes/houses2.md
+  test_houses3.cpp  # docs/lanes/houses3.md
   test_fix1.cpp  # docs/lanes/fix1.md
   test_fix2.cpp  # docs/lanes/fix2.md
   test_fix3.cpp  # docs/lanes/fix3.md

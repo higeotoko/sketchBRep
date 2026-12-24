@@ -9128,7 +9128,9 @@ const std::vector<CommandDef>& commands() {
            const std::string section = text(a, "section");
            if (section == "work_order") return json{{"section", section}, {"markdown", help::workOrderMarkdown()}};
            const json data = json::parse(construction::guideData(system, patch));
-           if (!data.contains(section)) throw ApiError("no section '" + section + "' in the guide");
+           if (!data.contains(section))  // lane houses3: the ones there are, so that the next call is right
+             throw ApiError("no section '" + section + "' in the guide: work_order, roles, sections, presets, recipes, hardware, "
+                            "checks, outputs or wall_tables (a command's own use is in its description)");
            return json{{"section", section}, {"data", data.at(section)}};
          }
          return json{{"data", json::parse(construction::guideData(system, patch))},

@@ -701,7 +701,9 @@ std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document
                   m.known ? (m.heightMm ? fixed(*m.heightMm / 1000.0, 3) + " m" : missing) + "／" +
                                 (m.eaveMm ? fixed(*m.eaveMm / 1000.0, 3) + " m" : missing)
                           : std::string("未評価"),
-                  (m.groundName.empty() ? std::string("地盤面") : m.groundName) + "から（参考）"});
+                  (m.groundName.empty() ? std::string("地盤面") : m.groundName) + "から（参考）" +
+                      (m.highWallMm ? "。片流れの高い側の壁の上端は " + fixed(*m.highWallMm / 1000.0, 3) + " m（軒の高さをその側で測るかは要確認）"
+                                    : std::string())});
   return rows;
 }
 

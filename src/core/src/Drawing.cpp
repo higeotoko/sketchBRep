@@ -541,7 +541,10 @@ bool selected(const doc::Document& d, const doc::Object& o, const ViewSpec& spec
   if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "pipe_run") return false;
   // docs/lanes/roofparts1.md: the parts on a roof (軒樋…) are of the 屋根伏図, the elevations, the sections and the storeys'
   // plans; the site plan marks the 竪樋 as its drainage, and a framing or a calculation plan has none of them.
-  if ((spec.kind == ViewKind::SitePlan || !spec.framingPreset.empty() || !spec.bracingFloor.empty() || spec.insulation) &&
+  // Lane houses3 (家 A-5): the 断熱範囲図 have none of them, but the details at 1:10 and 1:20 (their layers' own line width
+  // given) show the insulation in its layer and the 軒樋 at the eave: it was named there with nothing drawn.
+  const bool insulationRange = spec.insulation && (spec.kind == ViewKind::Plan || spec.layerLineWidth <= 0);
+  if ((spec.kind == ViewKind::SitePlan || !spec.framingPreset.empty() || !spec.bracingFloor.empty() || insulationRange) &&
       o.attributes.count(doc::kRoofPartOf))
     return false;
   if (spec.pilePlan) {  // the 杭位置図: the foundation plans' concrete only
@@ -4664,9 +4667,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     for (const auto& area : doc::fireSpreadAreas(document, n)) {
       const Pen pen = area.metres == 3 ? Pen::FireLimit3 : Pen::FireLimit5;
       Range r{area.metres, 1e300, 1e300, -1e300, -1e300};
-      for (int i = 0; i < 4; ++i) {
-        const gp_Pnt2d p = proj.uv(area.corners[i]);
-        view.items.push_back(line(pen, p, proj.uv(area.corners[(i + 1) % 4])));
+      for (std::size_t i = 0; i < area.corners.size(); ++i) {
+        const gp_Pnt2d p = proj.uv(area.corners[i]), q = proj.uv(area.corners[(i + 1) % area.corners.size()]);
+        if (p.Distance(q) > 0.5) view.items.push_back(line(pen, p, q));
         r.u0 = std::min(r.u0, p.X()), r.v0 = std::min(r.v0, p.Y()), r.u1 = std::max(r.u1, p.X()), r.v1 = std::max(r.v1, p.Y());
       }
       ranges.push_back(r);
@@ -4853,7 +4856,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       if (spec.annotations) detail::addElevationOpeningMarks(document, spec, view, roadRight ? right : leftEdge, -outward);
       // Lane drawfix2 (docs/453 D-11): how the 軒の高さ and the overhangs are taken, the same on every sheet (the 矩計図 too):
       // written after the ±0's words (one line more put an elevation at 1:150).
-      dimensionBasis = std::string(doc::eaveBeamTopZ(document) ? "軒の高さは軒桁の上端（令2条1項7号）" : "軒の高さは屋根を支える壁の上端") +
+      const auto beamTop = doc::eaveBeamTopZ(document);
+      const auto highWall = beamTop ? doc::highWallTopZ(document, *beamTop) : std::nullopt;  // lane houses3
+      dimensionBasis = std::string(beamTop ? "軒の高さは軒桁の上端（令2条1項7号）" : "軒の高さは屋根を支える壁の上端") +
+                       (highWall ? "。片流れの高い側の壁の上端はそれより " + grouped(*highWall - *beamTop) + " 高い（要確認）" : std::string()) +
                        "、軒の出は壁芯から";
       if (groundName == "平均地盤面") {
         LevelMark m;
@@ -4961,6 +4967,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         const double v = proj.uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), *gl)).Y();
         double u0 = left - 10.0 * sp, u1 = rightmost + 10.0 * sp;
         std::vector<double> drawnBoundaries;  // docs/320: the uprights drawn (the road's), not drawn again
+        std::vector<std::pair<double, double>> roadEdges;  // lane houses3: how far each road's side reaches across the view
         // docs/305: the road in front, when this view sees it across (the road runs towards the viewer):
         // its boundary, the far side and, for a narrow 2項 road, the setback lines, upright from the ground,
         // with the road's width under the ground, as the submitted elevations show 前面道路.
@@ -5019,6 +5026,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               drawnBoundaries.push_back(u);
             };
             upright(0, Pen::Boundary, "道路境界線");
+            const double e0 = proj.uv((*edge)[0]).X(), e1 = proj.uv((*edge)[1]).X();
+            roadEdges.emplace_back(std::min(e0, e1), std::max(e0, e1));
             upright(road.widthMm, Pen::Boundary, "道路境界線（向かい側）");  // lane hdraw (#19): which of the two
             const bool setback = road.widthMm < 4000.0 && road.kind.find("2項") != std::string::npos;
             if (setback) {
@@ -5225,6 +5234,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             const double vTop = proj.uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), *gl + h)).Y();
             for (const double u : us) {
               if (std::any_of(drawnBoundaries.begin(), drawnBoundaries.end(), [&](double d) { return std::abs(d - u) < 1.0; }))
+                continue;
+              // Lane houses3 (家 A-6): an elevation's site end that is a corner of the road's own side is that boundary, drawn as
+              // the 道路境界線 at the side's middle: a second upright 0.5 m off it stood in the road on a site out of square.
+              if (spec.kind == ViewKind::Elevation &&
+                  std::any_of(roadEdges.begin(), roadEdges.end(), [&](const auto& e) { return u > e.first - 1.0 && u < e.second + 1.0; }))
                 continue;
               // Lane sitedraw (例題H の抜け 13): a boundary within a few mm (paper) of one drawn with its name (a 2項 road's
               // boundary at the site's end, a slanting side): its line, without a second name over the first.
