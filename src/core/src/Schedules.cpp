@@ -11283,6 +11283,9 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   // docs/378: the tables already put on sheets of their own (the same table beside several drawings goes once).
   std::set<std::string> apartTables;
   std::set<std::string> onlyApartNames;  // lane perfdrawings2
+  std::set<std::string> movedNames;      // lane drawpolish2: the tables' own sheets made below
+  const std::string kCeilingWord = "天井伏図";
+  const auto contains = [](const std::string& name, const std::string& words) { return name.find(words) != std::string::npos; };
   const auto signature = [](const draw::Table& t) {
     std::string s = t.title + '';
     for (const auto& h : t.headers) s += h + '';
@@ -11460,6 +11463,41 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
               return;
             }
           if (!apartTables.insert(signature(t)).second) return;
+          // Lane drawpolish2: the construction set's ceiling tables of two storeys or more, one table each with the storey
+          // in front (「天井仕上表（1FL）」「天井仕上表（2FL）」 were a sheet each of a few rows).
+          if (construction && contains(planned[pi].name, kCeilingWord) &&
+              std::count_if(planned.begin(), planned.end(), [&](const Planned& q) { return q.view && contains(q.name, kCeilingWord); }) > 1) {
+            const std::string open = "（", close = "）";
+            const auto from = t.title.rfind(open);
+            if (from != std::string::npos && from > 0 && t.title.size() > from + open.size() + close.size()) {
+              const std::string base = t.title.substr(0, from);
+              const std::string storey = t.title.substr(from + open.size(), t.title.size() - from - open.size() - close.size());
+              draw::Table* all = nullptr;
+              for (Planned& q : planned)
+                if (q.table && !q.view && !q.made && q.name == base) all = &*q.table;
+              if (all && all->headers.size() != t.headers.size() + 1) all = nullptr;
+              const bool made = !all;
+              draw::Table whole = t;
+              if (made) {
+                whole.title = base;
+                whole.rows.clear();
+                whole.headers.insert(whole.headers.begin(), "階");
+                if (whole.keyColumns > 0) ++whole.keyColumns;
+                all = &whole;
+              }
+              for (std::vector<std::string> row : t.rows) {
+                row.insert(row.begin(), storey);
+                all->rows.push_back(std::move(row));
+              }
+              if (made) {
+                moved.push_back(Planned{base, std::nullopt, std::move(whole), {}});
+              } else {
+                for (const std::string& n : t.notes)
+                  if (std::find(all->notes.begin(), all->notes.end(), n) == all->notes.end()) all->notes.push_back(n);
+              }
+              return;
+            }
+          }
           // A drawing named after its table (地盤面算出表) is named as the drawing; the table keeps the name.
           if (t.title == planned[pi].name) {
             planned[pi].name += "（図）";
@@ -11496,7 +11534,16 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         }
         for (std::size_t t = stay.size(); t < p.beside.size(); ++t) apart(p.beside[t]);
         planned[pi].beside = stay;
-        planned.insert(planned.begin() + static_cast<std::ptrdiff_t>(pi) + 1, moved.begin(), moved.end());
+        // Lane drawpolish2: after the last of the drawings read together (the storeys' 天井伏図, the 断熱範囲図 of the storeys and
+        // the sections), not between two of them.
+        std::size_t after = pi + 1;
+        if (construction)
+          for (const std::string& words : {kCeilingWord, std::string("断熱範囲図")})
+            while (contains(planned[pi].name, words) && after < planned.size() &&
+                   (((planned[after].view || planned[after].made) && contains(planned[after].name, words)) || movedNames.count(planned[after].name)))
+              ++after;
+        for (const Planned& q : moved) movedNames.insert(q.name);
+        planned.insert(planned.begin() + static_cast<std::ptrdiff_t>(after), moved.begin(), moved.end());
         laid = draw::layoutSheetWithTables(*named, stay, sheetSpec);
       }
       // Lane draftfix (製図レビュー A-1): an elevation that runs off its paper with its road slant keeps its scale (the four

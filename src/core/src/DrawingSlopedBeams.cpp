@@ -385,6 +385,12 @@ void addSlopedBeamMarks(const doc::Document& document, const ViewSpec& spec, con
   if (spec.kind == ViewKind::Plan && spec.framingPreset == "roof") {
     const std::set<std::string> roofs = slopedBeamRoofs(document);
     if (roofs.empty()) return;  // a 和小屋 frame: as before
+    // Lane drawpolish2 (例題N の下屋伏図): nor for a zone (a 下屋) with no 登り梁 in it: its sheet had the heights of the
+    // house's 登り梁, its 棟持ち柱 and every column of the first storey, over an empty grid.
+    if (!spec.roofZone.empty() && std::none_of(document.objects().begin(), document.objects().end(), [&](const doc::Object& o) {
+          return attribute(o, "kind") == "sloped_beam" && (attribute(o, "roof_zone") == "lower") == (spec.roofZone == "lower");
+        }))
+      return;
     view.symbols.insert("sloped_beam");  // the framing plan's legend
     roofHeightsLine(document, roofs, view);
     if (spec.roles.empty() || spec.withoutRoles) columnsUnder(document, spec, view);  // the one sheet, or the 桁の高さ's

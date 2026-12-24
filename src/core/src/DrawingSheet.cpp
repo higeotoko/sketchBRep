@@ -346,6 +346,45 @@ std::string carryWord(std::string& line, unsigned char next) {
   return carry;
 }
 
+// Lane drawpolish2 (行頭・行末の禁則, JIS X 4051 行頭禁則文字・行末禁則文字): a mark that closes what is before it does not start a
+// line, one that opens what is after it does not end one (the notes beside a drawing began lines with 「。」「）。」「」に」).
+std::string characterAt(const std::string& text, std::size_t at) {
+  std::size_t end = at + 1;
+  while (end < text.size() && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80) ++end;
+  return at < text.size() ? text.substr(at, end - at) : std::string();
+}
+bool closingMark(const std::string& c) {
+  static const char* const marks[] = {"。", "、", "）", "」", "』", "】", "〕", "・", "，", "．", "：", "；", ")", ","};
+  return std::any_of(std::begin(marks), std::end(marks), [&](const char* m) { return c == m; });
+}
+bool openingMark(const std::string& c) {
+  static const char* const marks[] = {"（", "「", "『", "【", "〔", "("};
+  return std::any_of(std::begin(marks), std::end(marks), [&](const char* m) { return c == m; });
+}
+// What goes on to the next line so that `next` may follow it: the closing marks at the end of the line and the character
+// (or the figures and letters) they close, and the opening marks at its end. Nothing within `keep` bytes; nothing when the
+// line is all of it.
+std::string carryMarks(std::string& line, const std::string& next, std::size_t keep) {
+  std::size_t at = line.size();
+  const auto before = [&](std::size_t end) {
+    std::size_t start = end - 1;
+    while (start > keep && (static_cast<unsigned char>(line[start]) & 0xC0) == 0x80) --start;
+    return start;
+  };
+  if (closingMark(next)) {
+    while (at > keep && closingMark(characterAt(line, before(at)))) at = before(at);
+    if (at <= keep) return {};
+    at = before(at);
+    if (halfWidthWord(static_cast<unsigned char>(line[at])))
+      while (at > keep && halfWidthWord(static_cast<unsigned char>(line[at - 1]))) --at;
+  }
+  while (at > keep && openingMark(characterAt(line, before(at)))) at = before(at);
+  if (at <= keep || at == line.size() || line.size() - at > 24) return {};
+  std::string carry = line.substr(at);
+  line.erase(at);
+  return carry;
+}
+
 // Lane look1 (製図の慣行: 注記の行は語の切れ目で折る): a note's line full, the part after its last break within the last 12
 // characters (after 、。・／：）, a space) goes on to the next line, so a word is not cut in two (「踏」「面」: a reader, and the
 // set's checks of the words a sheet states, read it whole). Nothing within `keep` bytes (a line's own indent) is a break.
@@ -360,6 +399,7 @@ std::string carryPhrase(std::string& line, std::size_t keep) {
       if (c == b) {
         if (c == "," && at < line.size() && std::isdigit(static_cast<unsigned char>(line[at]))) break;  // lane readfix: 「7,280」
         if (at == line.size() || start <= keep) return {};  // the line ends at a break already, or nothing would be left
+        if (closingMark(characterAt(line, at))) break;  // lane drawpolish2: 「（A）」に」 is not broken before its 」
         std::string carry = line.substr(at);
         line.erase(at);
         return carry;
@@ -404,10 +444,13 @@ std::vector<std::string> numberedNotes(const std::vector<std::string>& sheetNote
     const std::string pad = indent == 0 ? std::string() : "　" + std::string(numberDigits, ' ') + "　";
     std::string line;
     int count = -indent;  // lane look1: its number is outside the length
-    for (unsigned char c : note) {
+    for (std::size_t i = 0; i < note.size(); ++i) {
+      const unsigned char c = static_cast<unsigned char>(note[i]);
       if ((c & 0xC0) != 0x80 && count++ == perLine) {
-        std::string carry = carryWord(line, c);  // lane hdraw: not inside a number
+        std::string carry = carryMarks(line, characterAt(note, i), pad.size());  // lane drawpolish2
+        if (carry.empty()) carry = carryWord(line, c);  // lane hdraw: not inside a number
         if (carry.empty()) carry = carryPhrase(line, pad.size());  // lane look1: not inside a word
+        carry = carryMarks(line, carry.empty() ? characterAt(note, i) : characterAt(carry, 0), pad.size()) + carry;
         lines.push_back(line);
         std::size_t carried = 0;  // its characters
         for (unsigned char b : carry) carried += (b & 0xC0) != 0x80;
@@ -1436,7 +1479,14 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
       if (room) {
         Box area;
         for (const gp_Pnt2d& p : *room) area.add(p);
-        const auto inRoom = [&](const Item& c) { return textFitsInside(c, *room, scale, 0.3); };
+        // Lane drawpolish2: not in a room within this one's wall lines (a store in a hall known by its 壁芯 only).
+        std::vector<const std::vector<gp_Pnt2d>*> within;
+        for (const auto& other : roomAreas)
+          if (&other != room && other.size() >= 3 && !insidePolygon(mark.at, other) && insidePolygon(other.front(), *room)) within.push_back(&other);
+        const auto inRoom = [&](const Item& c) {
+          return textFitsInside(c, *room, scale, 0.3) &&
+                 std::none_of(within.begin(), within.end(), [&](const auto* other) { return insidePolygon(c.points.front(), *other); });
+        };
         if (placeOnWhite(label, mark.at, area, inRoom, items, scale) || placeOnWhite(label, mark.at, area, inRoom, items, scale, true)) {
           onWhite->push_back(label.labelKey);
           extentOf(label, scale, occupied);
@@ -3463,6 +3513,11 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     // docs/lanes/gfix.md (例題G 4): and further beyond the ends, and over them a line higher, where the first places
     // beyond an end have another dimension (the overall one, the next overhang).
     std::vector<gp_Pnt2d> candidates{gp_Pnt2d(mid.XY() - up.XY() * ((1.0 + value.height + 0.6) * s))};  // under the line
+    // Lane drawpolish2: on a long line, along it first (over it, under it): a value stays with its line. A door at the end of
+    // a wall in the 展開図 (the wall cut on one side of its height, its handle on the other) had it under the floor.
+    for (double slide = 2.5; slide * s + halfText + 1.5 * s < length / 2; slide += 2.5)
+      for (const double side : {1.0, -1.0})
+        for (const gp_Pnt2d& from : {original, candidates.front()}) candidates.emplace_back(from.XY() + along.XY() * (side * slide * s));
     for (const double lift : {0.0, value.height + 0.8})
       for (const double further : {1.5, 4.0, 6.5})
         for (const double side : {1.0, -1.0})
@@ -4583,7 +4638,8 @@ std::vector<std::string> wrapText(const std::string& text, double width, double 
     else if (c >= 0xC0) n = 2;
     const std::string ch = text.substr(i, n);
     if (!line.empty() && textWidth(line + ch, height) > width) {
-      std::string carry = carryWord(line, static_cast<unsigned char>(ch[0]));  // lane hdraw
+      std::string carry = carryMarks(line, ch, 0);  // lane drawpolish2
+      if (carry.empty()) carry = carryWord(line, static_cast<unsigned char>(ch[0]));  // lane hdraw
       lines.push_back(line);
       line = std::move(carry);
     }
@@ -4656,7 +4712,9 @@ Table withWrappedNotes(const Table& table, double minimum = 250.0, double maximu
   if (table.notes.empty()) return table;
   Table bare = table;
   bare.notes.clear();
-  const double width = std::min(std::max(tableSize(bare).tableW, minimum), maximum);
+  // Lane drawpolish2: 300 mm at most (120 characters): a line longer than 255 bytes is written in two texts in a DXF, and
+  // where the second begins is only as good as the font's widths (例題 E・F・G・H・N の開口部仕様表: the two lay over one another).
+  const double width = std::min({std::max(tableSize(bare).tableW, minimum), maximum, 300.0});
   Table out = bare;
   for (const std::string& n : table.notes)
     for (auto& l : wrapText(paperWords(n), width, 2.5)) out.notes.push_back(std::move(l));  // lane hdraw

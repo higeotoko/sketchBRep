@@ -800,15 +800,21 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
     // size (two marks of one kind at one point), or a ring with a △ / □ (an M12 and an M16 at one point), are told as before.
     const auto overlaidSamples = [&](const Mark& m) {
       if (m.forms.size() < 2 || m.sizes.size() != m.forms.size()) return false;
-      if (std::any_of(m.forms.begin(), m.forms.end(), [](const std::string& f) { return f != formWords("ring"); })) return false;
-      std::vector<double> sizes = m.sizes;
-      std::sort(sizes.begin(), sizes.end());
+      // Lane drawpolish2 (例題I の基礎・土台伏図): and a column's □ in a pile's ring under it, each with its own row. (A ring
+      // about as large as the □, an M12 at the column's place, is still told by the sizes below.)
+      if (std::any_of(m.forms.begin(), m.forms.end(), [](const std::string& f) { return f != formWords("ring") && f != formWords("square"); })) return false;
+      std::vector<std::pair<double, std::string>> own;
+      for (std::size_t k = 0; k < m.sizes.size(); ++k) own.push_back({m.sizes[k], m.forms[k]});
+      std::sort(own.begin(), own.end());
+      std::vector<double> sizes;
+      for (const auto& [size, form] : own) sizes.push_back(size);
       for (std::size_t k = 1; k < sizes.size(); ++k)
         if (sizes[k] < 1.5 * sizes[k - 1]) return false;
-      std::vector<double> rows;  // the legend's samples of one ring, their sizes
+      std::vector<std::pair<double, std::string>> rows;  // the legend's samples of one ring or one □, their sizes
       for (const Mark& sample : samples)
-        if (sample.forms.size() == 1 && sample.forms.front() == formWords("ring") && !sample.sizes.empty() && sample.sizes.front() > 0)
-          rows.push_back(sample.sizes.front());
+        if (sample.forms.size() == 1 && (sample.forms.front() == formWords("ring") || sample.forms.front() == formWords("square")) &&
+            !sample.sizes.empty() && sample.sizes.front() > 0)
+          rows.push_back({sample.sizes.front(), sample.forms.front()});
       std::sort(rows.begin(), rows.end());
       // each choice of as many rows, in order of size, paired with the rings in order of size
       const std::size_t n = sizes.size();
@@ -817,7 +823,8 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
         if (pick.size() == n) {
           double lo = 1e300, hi = 0;
           for (std::size_t k = 0; k < n; ++k) {
-            const double f = sizes[k] / rows[pick[k]];
+            if (rows[pick[k]].second != own[k].second) return false;
+            const double f = sizes[k] / rows[pick[k]].first;
             lo = std::min(lo, f), hi = std::max(hi, f);
           }
           return lo >= 0.4 && hi <= 2.5 && hi <= 1.35 * lo;

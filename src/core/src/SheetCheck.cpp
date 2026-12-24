@@ -294,6 +294,32 @@ std::vector<SheetFinding> checkSheet(const Sheet& sheet, std::size_t limit) {
     if (!tip.leaderTip) continue;
     const gp_Pnt2d& c = tip.centre;
     const double reach = kLeaderReachMm * scale;
+    // Lane drawpolish2: in a member drawn by its two edges (a beam 120 wide is 2.4 mm at 1:50), or in an area with a name of
+    // its own in the legend (the 通路 of a site plan): something of it on both sides of the tip.
+    const auto inside = [&] {
+      std::vector<std::pair<gp_Vec2d, const std::string*>> sides;  // to the nearest of each line round the tip
+      for (const Item& i : sheet.items) {
+        if (i.pen == Pen::Text || i.pen == Pen::Frame || i.pen == Pen::Dimension || i.pen == Pen::GridLabel || i.pen == Pen::Grid ||
+              i.kind == Item::Kind::Text)
+            continue;
+        for (const auto& [p, q] : segmentsOf(i, scale)) {
+          const gp_Vec2d d(p, q);
+          const double length = d.SquareMagnitude();
+          if (length <= 0) continue;
+          const double t = gp_Vec2d(p, c).Dot(d) / length;
+          if (t < 0 || t > 1) continue;
+          const gp_Vec2d to(c, p.Translated(d * t));
+          const double far = to.Magnitude();
+          if (far > 1e-9 && far < (i.legend.empty() ? 2.0 : 15.0) * scale) sides.push_back({to, &i.legend});
+        }
+      }
+      for (std::size_t a = 0; a < sides.size(); ++a)
+        for (std::size_t b = a + 1; b < sides.size(); ++b)
+          if (sides[a].first.Dot(sides[b].first) < -0.99 * sides[a].first.Magnitude() * sides[b].first.Magnitude() &&
+              (*sides[a].second == *sides[b].second || std::max(sides[a].first.Magnitude(), sides[b].first.Magnitude()) < 2.0 * scale))
+            return true;
+      return false;
+    };
     const bool on = std::any_of(sheet.items.begin(), sheet.items.end(), [&](const Item& i) {
       if (i.pen == Pen::Text || i.pen == Pen::Frame || i.kind == Item::Kind::Text) return false;
       if (i.kind == Item::Kind::Arc && i.radius < 6.0 * scale && c.Distance(i.centre) < i.radius) return true;  // in a small symbol
@@ -305,7 +331,7 @@ std::vector<SheetFinding> checkSheet(const Sheet& sheet, std::size_t limit) {
       }
       return false;
     });
-    if (!on) add({"leader_off_target", tip.text, {}, onPaper(c, scale), 0.0});
+    if (!on && !inside()) add({"leader_off_target", tip.text, {}, onPaper(c, scale), 0.0});
   }
   return out;
 }

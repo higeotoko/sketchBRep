@@ -39,7 +39,7 @@ constexpr double kClose = 200.0;      // devices nearer than this along the wall
 constexpr double kLook[4][2] = {{0, 1}, {1, 0}, {0, -1}, {-1, 0}};
 const char* const kLetters[4] = {"a", "b", "c", "d"};
 // mm on paper
-constexpr double kMark = 2.5, kSmall = 2.0, kCaption = 3.5, kTier = 5.0;
+constexpr double kMark = 2.5, kCaption = 3.5, kTier = 5.0;
 
 std::string attr(const Object& o, const char* key) {
   const auto it = o.attributes.find(key);
@@ -628,9 +628,9 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
   }
   for (const Device& d : devices) {
     const std::string text = "H" + mm(d.height);
-    const double w = wordsWidth(text, kSmall) * sp, h = kSmall * sp;
+    const double w = wordsWidth(text, kMark) * sp, h = kMark * sp;
     const Rect near{d.box.x0 - w - 3 * sp, d.box.y0 - 3 * h, d.box.x1 + w + 3 * sp, d.box.y1 + 3 * h};
-    if (const auto at = board.place(w, h, near, gp_Pnt2d((d.box.x0 + d.box.x1) / 2, d.box.y1 + 0.8 * sp + h / 2))) board.write(*at, text, kSmall);
+    if (const auto at = board.place(w, h, near, gp_Pnt2d((d.box.x0 + d.box.x1) / 2, d.box.y1 + 0.8 * sp + h / 2))) board.write(*at, text, kMark);
     else out.unplaced.push_back(text);
   }
 
@@ -699,7 +699,7 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
   std::set<std::string> named;
   for (const Body& b : bodies) {
     if (b.words.empty()) continue;
-    const double w = wordsWidth(b.words, kSmall) * sp, h = kSmall * sp;
+    const double w = wordsWidth(b.words, kMark) * sp, h = kMark * sp;
     const Rect self{b.u0, b.z0, b.u1, b.z1}, wide{std::max(look.u0, b.u0 - w), std::max(floor, b.z0 - 2 * h), std::min(look.u1, b.u1 + w), std::min(top, b.z1 + 3 * h)};
     const gp_Pnt2d want((b.u0 + b.u1) / 2, (b.z0 + b.z1) / 2 + (b.size.empty() ? 0.0 : h * 0.7));
     auto at = board.place(w, h, self, want);
@@ -713,10 +713,10 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
       out.unplaced.push_back(b.words);
       continue;
     }
-    board.write(*at, b.words, kSmall);
+    board.write(*at, b.words, kMark);
     if (b.size.empty()) continue;
-    const double sw = wordsWidth(b.size, kSmall) * sp;
-    if (const auto below = board.place(sw, h, self, gp_Pnt2d(at->X(), at->Y() - 1.5 * h))) board.write(*below, b.size, kSmall);
+    const double sw = wordsWidth(b.size, kMark) * sp;
+    if (const auto below = board.place(sw, h, self, gp_Pnt2d(at->X(), at->Y() - 1.5 * h))) board.write(*below, b.size, kMark);
   }
 
   // Lane furniture1: where the wall needs 下地の補強: a dashed outline and 「下地」 (its material when it is given).
@@ -737,17 +737,17 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
     v.items.push_back(std::move(line));
     out.backing = true;
     out.backingOpen = out.backingOpen || b.material.empty();
-    const double h = kSmall * sp;
+    const double h = kMark * sp;
     const std::string full = "下地" + (b.material.empty() ? std::string() : " " + b.material);
     std::optional<gp_Pnt2d> at;
     std::string said;
     for (const std::string& text : {full, std::string("下地")}) {
-      const double w = wordsWidth(text, kSmall) * sp;
+      const double w = wordsWidth(text, kMark) * sp;
       at = board.place(w, h, {std::max(look.u0, box.x0 - w - sp), std::max(floor, box.y0 - 2.5 * h), std::min(look.u1, box.x1 + w + sp), std::min(top, box.y1 + 2.5 * h)},
                        gp_Pnt2d(box.x1 - w / 2 - 0.5 * sp, (box.y0 + box.y1) / 2));
       if ((said = text, at)) break;
     }
-    if (at) board.write(*at, said, kSmall);
+    if (at) board.write(*at, said, kMark);
     else out.unplaced.push_back("下地");
   }
 
