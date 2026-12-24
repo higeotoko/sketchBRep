@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <cstdint>
 #include <cstddef>
 #include <vector>
 
@@ -45,4 +46,8 @@ struct WindBodies {
   std::size_t skipped = 0;  // objects without faces
 };
 WindBodies windBodies(const doc::Document& document, double cellMm = 25.0);
+// Lane sheeteyes1: the empty cells (0) of a raster `nu` wide and `nv` high that the filled ones enclose (no way out to the
+// raster's edge, side by side): windows in line through the house, seen through from one side to the other. The openings are
+// closed when the wind blows: they count as the wall. Sky under an eave or over a lower roof is not enclosed.
+std::vector<std::size_t> enclosedCells(const std::vector<std::uint8_t>& filled, int nu, int nv);
 }  // namespace sbr::construction

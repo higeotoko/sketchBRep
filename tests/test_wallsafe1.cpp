@@ -15,6 +15,7 @@
 
 #include "sbr/ConstructionAssist.h"
 #include "sbr/ConstructionWall.h"
+#include "sbr/LimitText.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Loads.h"
 #include "sbr/doc/Modeler.h"
@@ -126,8 +127,8 @@ TEST_F(WallSafe1, AStoreyThatIsNotReadIsNamedInTheWeight) {
     EXPECT_TRUE(r.at("seismic_weight").at("sum_kn").is_null()) << floors.size() << " " << r.at("seismic_weight").at("sum_kn").dump();
     EXPECT_NE(r.at("status"), "pass");
     EXPECT_TRUE(r.at("earthquake_m").is_null());
+    EXPECT_NE(r.at("seismic_weight").at("missing").dump().find(n2 + "：壁が立っているのに"), std::string::npos) << r.at("seismic_weight").at("missing").dump();
   }
-  EXPECT_NE(quantity(one).at("seismic_weight").at("missing").dump().find(n2), std::string::npos) << quantity(one).at("seismic_weight").at("missing").dump();
 }
 // The same with a 2nd storey that is read, and not in the inputs.
 TEST_F(WallSafe1, AStoreyNotInTheInputsIsNamedInTheWeight) {
@@ -158,6 +159,30 @@ TEST_F(WallSafe1, TheHighSideOfAShedRoofIsInTheWindArea) {
   const json r = ok("structure_assist", {{"storeys", {{{"id", "1"}, {"fl", 0}}}}, {"wind_cut_mm", 0}});
   EXPECT_GE(r.at("wind")[0].at("wind_x_m2").get<double>(), (end - 6000 * 25) / 1e6) << r.at("wind").dump();
   EXPECT_GE(r.at("wind")[0].at("wind_y_m2").get<double>(), (side - 8000 * 25) / 1e6) << r.at("wind").dump();
+}
+
+// The wind pressure's faces (令第87条) are made of the same bodies: the triangle and the high side meet the wind there too.
+TEST_F(WallSafe1, TheOpenEndsUnderARoofMeetTheWindPressure) {
+  for (const char* kind : {"gable", "shed"}) {
+    Modeler model;
+    api::CommandApi here{model};
+    const auto done = [&](const std::string& command, const json& args) {
+      const json r = json::parse(here.execute(json{{"command", command}, {"args", args}}.dump()));
+      EXPECT_TRUE(r.value("ok", false)) << kind << " " << command << ": " << r.dump().substr(0, 600);
+      return r.value("result", json::object());
+    };
+    done("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", -600}}, {{"name", "1FL"}, {"elevation", 0}}}}});
+    done("create_wall", {{"points", ring(8000, 6000)}, {"type", "exterior_lath_mortar"}, {"height", 3000}, {"base", 0}});
+    json roof = {{"outline", {{0, 0}, {8000, 0}, {8000, 6000}, {0, 6000}}}, {"height", 3000}, {"pitch", 4}, {"eave", 0}, {"gable_eave", 0}, {"kind", kind}};
+    if (std::string(kind) == "shed") roof["fall"] = {0, 1};
+    done("create_roof", roof);
+    const json r = done("set_wind_load", {{"roughness", "III"}, {"split", "fl1350"}});
+    const double wall = 6000.0 * (3000 - 1350), triangle = 6000.0 * (std::string(kind) == "shed" ? 2400 : 1200) / 2;
+    for (const auto& x : r.at("rows")) {
+      if (x.at("direction") == "X") EXPECT_GE(x.at("area_m2").get<double>(), (wall + triangle - 6000 * 25) / 1e6) << kind << " " << x.dump();
+      if (x.at("direction") == "Y" && std::string(kind) == "shed") EXPECT_GE(x.at("area_m2").get<double>(), 8000.0 * (5400 - 1350 - 25) / 1e6) << x.dump();
+    }
+  }
 }
 
 // 3) A 筋かい 45×90 (2.0) with its top on the column at the left, 面材 at the right. Toward the right the 筋かい is pulled (1.5) and presses the
@@ -221,6 +246,20 @@ TEST_F(WallSafe1, AWallFromUnderTheFirstFloorIsWeighed) {
   const double before = total();
   wall(json::array({{0, 9000}, {4000, 9000}}), fl1 - 250, fl2);
   EXPECT_GE(total() - before, 4 * (fl2 - fl1) / 2 / 1000);
+}
+
+// 6) A number a little beyond its limit is not written as the limit.
+TEST(WallSafe1Text, ANumberBeyondItsLimitIsNotWrittenAsTheLimit) {
+  EXPECT_EQ(besideLimit(1.004, 1, 2, true), "1.004");
+  EXPECT_EQ(besideLimit(1.004, 1, 2, false), "1.00");
+  EXPECT_EQ(besideLimit(100.3, 100, 0, true), "100.3");
+  EXPECT_EQ(besideLimit(0.4996, 0.5, 2, true), "0.4996");
+  EXPECT_EQ(besideLimit(12.344, 12.3449, 2, true), "12.344");  // the two written with the same digits
+  EXPECT_EQ(besideLimit(12.3449, 12.344, 2, true), "12.345");
+  EXPECT_EQ(besideLimit(1.2, 1, 2, true), "1.20");
+  EXPECT_DOUBLE_EQ(ratioRounded(1.0004, 3), 1.001);
+  EXPECT_DOUBLE_EQ(ratioRounded(1.0, 3), 1.0);
+  EXPECT_DOUBLE_EQ(ratioRounded(0.9996, 3), 1.0);
 }
 
 // The examples as they are saved: the wall quantity, the 四分割, the N values and the 見付面積, against tests/data/wallsafe1_examples.json

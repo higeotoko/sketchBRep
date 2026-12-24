@@ -121,6 +121,7 @@
 #include "sbr/ConstructionFrame.h"  // lane frame5
 #include "sbr/doc/RegionOrdinances.h"  // docs/lanes/region2.md
 #include "sbr/ConstructionWall.h"
+#include "sbr/LimitText.h"  // lane wallsafe1
 #include "sbr/ConstructionQuantity.h"
 #include "sbr/ConstructionGuide.h"
 #include "sbr/OpeningSymbols.h"
@@ -1969,8 +1970,11 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
                      {}, true});
       continue;
     }
-    const std::string details = "存在壁量 " + metres(row.value("existing_m", nlohmann::json())) + "　必要壁量 " +
-                                metres(row.value("required_m", nlohmann::json())) + reasons(row) +
+    const nlohmann::json existing = row.value("existing_m", nlohmann::json()), required = row.value("required_m", nlohmann::json());
+    // Lane wallsafe1: short by less than the digits written: the two numbers were the same beside 「要確認」.
+    const bool shortWalls = existing.is_number() && required.is_number() && existing.get<double>() + 1e-10 < required.get<double>();
+    const std::string details = "存在壁量 " + (shortWalls ? besideLimit(existing.get<double>(), required.get<double>(), 2, true) + " m" : metres(existing)) + "　必要壁量 " +
+                                (shortWalls ? besideLimit(required.get<double>(), existing.get<double>(), 2, true) + " m" : metres(required)) + reasons(row) +
                                 // lane gridframe: Lw given as it is (the person's value, its source)
                                 (row.value("lw_given", false) ? "\n" + row.value("lw_basis", std::string()) : std::string()) +
                                 // lane lw1: Lw from the formula (the model's Σwi or the person's): its lines
@@ -2008,12 +2012,12 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
     const std::string status = row.value("status", std::string("not_evaluated"));
     std::string details;
     if (row.contains("wall_ratio") && row.at("wall_ratio").is_number())
-      details = "壁率比 " + number(row.at("wall_ratio").get<double>(), 2);
+      details = "壁率比 " + besideLimit(row.at("wall_ratio").get<double>(), 0.5, 2, row.at("wall_ratio").get<double>() < 0.5 - 1e-10);
     if (row.contains("basis") && row.at("basis").is_string()) details += (details.empty() ? "" : "　") + row.at("basis").get<std::string>();
     for (const auto& s : row.value("strips", nlohmann::json::array()))
       if (s.contains("ratio") && s.at("ratio").is_number())
         details += "\n側端部分　存在 " + metres(s.value("existing_m", nlohmann::json())) + "／必要 " +
-                   metres(s.value("required_m", nlohmann::json())) + "　充足率 " + number(s.at("ratio").get<double>(), 2) +
+                   metres(s.value("required_m", nlohmann::json())) + "　充足率 " + besideLimit(s.at("ratio").get<double>(), 1, 2, s.at("ratio").get<double>() < 1 - 1e-10) +
                    // docs/lanes/permit-gaps.md: how a 下屋's single-storey value was found.
                    (s.value("upper_floor", std::string()) == "none" && s.contains("lw_basis") ? "\n　" + s.value("lw_basis", std::string()) : "");
     details += reasons(row);
@@ -8298,7 +8302,7 @@ draw::Table beamReviewTable(const Document& document, draw::Table* missingFirst 
       bend = n1(w.at("bending").value("stress", 0.0)) + "/" + n1(w.at("bending").value("allowable", 0.0));
       shear = n1(w.at("shear").value("stress", 0.0)) + "/" + n1(w.at("shear").value("allowable", 0.0));
       if (w.value("deflection_open", false)) sag = "ヤング係数が未入力";
-      else if (w.contains("deflection_ratio") && w.at("deflection_ratio").is_number()) sag = "1/250 の " + number(w.at("deflection_ratio").get<double>() * 100, 0) + "%";
+      else if (w.contains("deflection_ratio") && w.at("deflection_ratio").is_number()) sag = "1/250 の " + besideLimit(w.at("deflection_ratio").get<double>() * 100, 100, 0, w.at("deflection_ratio").get<double>() > 1) + "%";
       else sag = w.value("deflection", std::string()).find("対象外") != std::string::npos ? "対象外" : "検証不要";
     }
     if (status == "over") why = b.value("fix", std::string()).size() > 90 ? "直し方 ※" + std::to_string(noteNumber(b.value("fix", std::string()), true)) : b.value("fix", std::string());
@@ -8453,6 +8457,14 @@ draw::Table scheduleTableMade(const Document& document, int which) {
     for (const auto& c : columns) {
       const nlohmann::json dirs = c.value("directions", nlohmann::json::object());
       const bool ok = c.value("status", std::string()) == "evaluated";
+      // Lane wallsafe1: an N a little over a joint's limit (0.652 and 0.65) is not written as the limit beside the next joint.
+      const auto nText = [&](const nlohmann::json& j) {
+        if (!j.contains("N") || !j.at("N").is_number()) return std::string();
+        const double n = j.at("N").get<double>();
+        for (const auto& m : construction::jointMethods())
+          if (n > m.upTo + 1e-9 && number(n, 2) == number(m.upTo, 2)) return besideLimit(n, m.upTo, 2, true);
+        return number(n, 2);
+      };
       std::string why;
       for (const auto& r : c.value("reasons", nlohmann::json::array())) why += (why.empty() ? "" : "／") + r.get<std::string>();
       const std::string at = number(c.at("at").at(0).get<double>(), 0) + ", " + number(c.at("at").at(1).get<double>(), 0);
@@ -8465,7 +8477,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                           num(d, "wall_left", 1) + "／" + num(d, "wall_right", 1),
                           d.value("brace_left", std::string()) + "／" + d.value("brace_right", std::string()),
                           num(d, "correction", 1), num(d, "A1", 2), num(d, "B1", 1), num(d, "H1/2.7", 2), num(d, "A2", 2),
-                          num(d, "B2", 1), num(d, "H2/2.7", 2), num(d, "L", 1), num(d, "N", 2), ok ? num(c, "N", 2) : "",
+                          num(d, "B2", 1), num(d, "H2/2.7", 2), num(d, "L", 1), nText(d), ok ? nText(c) : "",
                           ok ? c.value("head", std::string()) : "未評価：" + why, ok ? c.value("foot", std::string()) : "",
                           construction::jointTableCell(c.dump())});
       if (anyPut) {
@@ -9011,6 +9023,12 @@ draw::Table scheduleTableMade(const Document& document, int which) {
       t.title = "四分割（側端部分）";
       // The 下屋's value: its formula or its source; the weight's own sum (the next line) is in the application's stage 7.
       const auto firstLine = [](const std::string& w) { return w.substr(0, w.find('\n')); };
+      // Lane wallsafe1: a 充足率 a little under 1 and a 壁率比 a little under 0.5 are not written as 1.00 and 0.50.
+      const auto beside = [](const nlohmann::json& j, const char* key, double limit) {
+        if (!j.contains(key) || !j.at(key).is_number()) return std::string();
+        const double v = j.at(key).get<double>();
+        return besideLimit(v, limit, 2, v < limit - 1e-10);
+      };
       t.headers = {"階", "方向", "側端", "面積 (m2)", "必要 (m)", "存在 (m)", "充足率", "壁率比", "照合", "見た決まり・理由"};
       for (const auto& row : report.value("quarter_balance", nlohmann::json::array())) {
         bool first = true;
@@ -9018,7 +9036,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
           const std::string side = s.value("side", std::string());
           t.rows.push_back({first ? row.value("name", std::string()) : "", first ? row.value("direction", std::string()) : "",
                             side == "low" ? "下側（小さい座標）" : side == "high" ? "上側（大きい座標）" : side, num(s, "area_m2", 2), num(s, "required_m", 2),
-                            num(s, "existing_m", 2), num(s, "ratio", 2), first ? num(row, "wall_ratio", 2) : "",
+                            num(s, "existing_m", 2), beside(s, "ratio", 1), first ? beside(row, "wall_ratio", 0.5) : "",
                             !first ? std::string()
                             : row.contains("input_differs") && row.value("status", std::string()) == "pass" ? std::string("要確認")  // lane codereview3
                                                                                                             : state(row.value("status", std::string())),
