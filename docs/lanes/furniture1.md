@@ -67,4 +67,4 @@ BIM の約束（docs/90）は B-01・B-03・B-05・B-06・B-07・B-09 を満た�
 | GUI 自動確認済み（手元の Xvfb、`tools/ci/run_gui_tests.sh`） | 115 本のうち 114 本が合格。新しい `gui_furniture1` は、真上と 3D の両方で、置く・数値・つまみ・ドラッグ・Undo・プロパティを通す。落ちた 1 本は下 |
 | Windows | 組み立ても実機も未確認 |
 
-落ちた 1 本は `gui_phase1_4` の `permitWorkflowTracksSiteInputsAndStaleGround`。このレーンの変更とは関係なく、テストの道路に「路面の高さ」が無いため。手元で高さを足すと通る事を見た。`lane/formcheck1` が同じ直しを持っているので、ここでは直していない。
+落ちた 1 本は `gui_phase1_4` の `permitWorkflowTracksSiteInputsAndStaleGround`。このレーンの変更とは関係なく、テストの道路に「路面の高さ」が無いため。手元で高さを足すと通る事を見た。`lane/formcheck1` の直しと同じ 1 行をここにも入れ、その 1 件だけ流し直して合格（全件は流し直していない）。
