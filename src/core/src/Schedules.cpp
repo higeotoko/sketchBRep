@@ -8964,6 +8964,11 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                         floorText(r.floorOffset)});
     t.notes = {"室ごとに入れた用途・仕上げ・天井高・床高です。天井高は床から mm、床高は階の FL から mm。"};  // lane draftfix2: no blank cell now
     finishScheduleColumns(document, s, t);  // lane sheetnotes: 下地・巾木・廻り縁・内装制限 (SheetNotes.cpp)
+    // Lane houses2: a void has no floor: nothing to give for its 下地 and 巾木 (they read 「未入力」).
+    for (std::size_t c = 0; c < t.headers.size(); ++c)
+      if (t.headers[c] == "床の下地" || t.headers[c] == "巾木")
+        for (auto& r : t.rows)
+          if (!r.empty() && namedAsVoid(r[0]) && c < r.size() && r[c].empty()) r[c] = "―";
     // Lane draftfix2 (製図レビュー A-10): the 下地・巾木・廻り縁 always (a 仕上げ表 shows the finish with what it is on), no
     // blank cell, the 床高 only when some room has one.
     // The finishes' own columns (床・壁・天井 with their 下地, 巾木・廻り縁, 天井高) always, 「未入力」 where not given.

@@ -156,6 +156,17 @@ TEST_F(Kanabakari, UnderAVoidTheRoomGoesUpToItsCeiling) {
   EXPECT_GE(sheets, 1);
   EXPECT_TRUE(named);
   EXPECT_FALSE(floorSaid);
+  // 仕上げ表: no floor there, so nothing asked for under it
+  const auto finishes = sbr::doc::scheduleTable(modeler.document(), 3);
+  bool row = false;
+  for (const auto& r : finishes.rows)
+    if (!r.empty() && r[0] == "吹抜け")
+      for (std::size_t c = 0; c < finishes.headers.size() && c < r.size(); ++c)
+        if (finishes.headers[c] == "床" || finishes.headers[c] == "床の下地" || finishes.headers[c] == "巾木") {
+          row = true;
+          EXPECT_EQ(r[c].rfind("―", 0), 0u) << finishes.headers[c] << " " << r[c];
+        }
+  EXPECT_TRUE(row);
 }
 
 TEST_F(Kanabakari, AnUpperFloorIsNotAskedForInsulation) {
