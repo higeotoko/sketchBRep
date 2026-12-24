@@ -550,7 +550,7 @@ std::vector<AreaEvidencePage> areaEvidencePages(const Document& document, const 
     auto& table = page.tables.front();
     areaParts(page.view, table, floor.counted, "F", "算入", true, scale);
     if (row.legalKnown) {
-      if (!floor.assumedFloor && geom::volume(floor.enclosed) - geom::volume(floor.counted) > 1.0) {
+      if (geom::volume(floor.enclosed) - geom::volume(floor.counted) > 1.0) {
         const auto excluded = difference(floor.enclosed, floor.counted);
         areaParts(page.view, table, excluded, "X", "床なし・除外", false, scale);
         if (excluded.IsNull()) table.notes.push_back("床のない範囲の輪郭を作成できませんでした。");
@@ -559,7 +559,7 @@ std::vector<AreaEvidencePage> areaEvidencePages(const Document& document, const 
       areaParts(page.view, table, floor.enclosed, "R", "壁芯参考", false, scale);
       table.notes.push_back("既存の面積計算が未評価の階です。図は計算可能な範囲を示します。");
     }
-    if (floor.assumedFloor) table.notes.push_back("スラブがない階は、壁芯で囲まれた全面を床と仮定しています。");
+    if (floor.assumedFloor) table.notes.push_back(row.voidArea > 0 ? "スラブがない階は、壁芯で囲まれた所を、吹抜けの室を除いて床と仮定しています。" : "スラブがない階は、壁芯で囲まれた全面を床と仮定しています。");
     if (!floor.roomsWithoutFloor.empty()) {  // lane persona3a (K-02)
       std::string names;
       for (const auto& n : floor.roomsWithoutFloor) names += (names.empty() ? "" : "・") + n;

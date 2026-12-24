@@ -9,7 +9,7 @@
 - 断熱は天井（屋根の垂木の間には入れない）・外壁の充填・床。
 値・敷地・人の名前はすべて架空。単位は間（910）で書き、p() で mm にする。
 """
-from house_kit import (BACK_DOOR, CEILING, CLOSET, DOOR, ENTRANCE, FOLD, M, PASSAGE, SLIDE1, WC_DOOR, area_m2, call, device, fan, frame_calls,
+from house_kit import (earth_floor_insulation, BACK_DOOR, CEILING, CLOSET, DOOR, ENTRANCE, FOLD, M, PASSAGE, SLIDE1, WC_DOOR, area_m2, call, device, fan, frame_calls,
                        interior_materials, mado, op, other_laws, p, pipe_materials, room, wc_marks, write)
 
 F = "架空（例題J）"
@@ -226,7 +226,7 @@ def build(path):
         call("set_equipment", {"items": [
             {"kind": "ventilation", "name": "壁付け第3種換気（架空）", "model": "架空の品番（例題）", "value": "比消費電力 0.3 W/(m3/h)", "count": 1,
              "location": "洗面脱衣室 壁付け", "control": "24時間連続運転", "source": F},
-            {"kind": "ventilation", "name": "局所換気扇（架空）", "count": 2, "location": "浴室・トイレ 壁付け", "control": "壁スイッチ", "source": F},
+            {"kind": "ventilation", "name": "局所換気扇（架空）", "model": "架空の品番（例題）", "value": "比消費電力 0.3 W/(m3/h)", "count": 2, "location": "浴室・トイレ 壁付け", "control": "壁スイッチ", "source": F},
             {"kind": "hot_water", "name": "電気ヒートポンプ給湯機（エコキュート）", "value": "JIS 効率 3.8", "count": 1, "location": "屋外 西側",
              "control": "リモコン（湯温・時間）", "source": F},
             {"kind": "heating_cooling", "name": "ルームエアコン", "value": "エネルギー消費効率の区分（い）", "count": 4,
@@ -286,6 +286,7 @@ def build(path):
         call("set_insulation", {"ids": EXT, "material": "高性能グラスウール 16K", "thickness_mm": 105, "conductivity": 0.038,
                                 "placement": "fill", "source": F}),
         call("set_insulation", {"ids": "$ceil.ids", **CEILING, "source": F}),
+        *earth_floor_insulation(F),
         other_laws(F),
         call("apply_room_devices", {"rooms": [{"room": f"$l1.rooms.{i}.id"} for i, r in enumerate(ROOMS) if r["name"] not in NO_LIGHTS]}),
         call("set_drawing_choices", {"electrical_plans": "on"}),

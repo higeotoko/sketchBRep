@@ -3,10 +3,14 @@
 #include <gtest/gtest.h>
 
 #include <nlohmann/json.hpp>
+#include <array>
+#include <set>
 #include <string>
+#include <vector>
 
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/Schedules.h"
 #include "sbr/draw/Drawing.h"
 
 using namespace sbr;
@@ -164,4 +168,66 @@ TEST_F(Houses2, ThePlanOfAnUpperFloorHasNoColumnsOfTheStoreyBelow) {
     return n;
   };
   EXPECT_EQ(squares(), 0);
+}
+
+// A storey without a slab: its closed region is counted as floor, but not the part closed as a 吹抜け. (Before: the void was in the
+// 床面積求積図 and the 延べ面積, 9.94 m² in 例題K, unsaid.)
+TEST_F(Houses2, AVoidIsNotFloorOnAStoreyWithoutASlab) {
+  ok("set_levels", {{"levels", {{{"name", "1FL"}, {"elevation", 0}}, {{"name", "2FL"}, {"elevation", 2900}}}}});
+  for (const double base : {0.0, 2900.0})
+    ok("layout_storey", {{"base", base}, {"height", 2700},
+                         {"rooms", {rect(base > 0 ? "ホール" : "玄関", 0, 0, 4, 4), rect(base > 0 ? "吹抜け" : "居間", 4, 0, 8, 4)}}});
+  const json areas = ok("area_table");
+  EXPECT_NEAR(areas.at("total_legal_floor").get<double>(), (32 + 16) * M * M / 1e6, 0.01) << areas.dump().substr(0, 1500);
+  bool told = false;
+  for (const auto& n : areas.at("legal_notes")) told = told || n.get<std::string>().find("吹抜け") != std::string::npos && n.get<std::string>().rfind("2FL", 0) == 0;
+  EXPECT_TRUE(told) << areas.at("legal_notes").dump();
+}
+
+// The way of the air from a room with a range hood goes on to the 24 時間 fan the doors lead to (before: it ended at the hood, and
+// the sheet said no fan was on the plan).
+TEST_F(Houses2, TheAirGoesOnPastARangeHoodToTheFan) {
+  ok("set_levels", {{"levels", {{{"name", "1FL"}, {"elevation", 0}}}}});
+  json rooms = {rect("LDK", 0, 0, 6, 4), rect("洗面", 6, 0, 8, 4)};
+  rooms[0]["daylight"] = {{"kind", "dwelling"}, {"ventilation", "window"}};
+  ok("layout_storey", {{"base", 0}, {"height", 2700}, {"rooms", rooms}});
+  ok("place_device", {{"kind", "range_hood"}, {"position", {200, 3000, 2000}}, {"airflow", {-1, 0}}});
+  ok("place_device", {{"kind", "supply_vent"}, {"position", {2000, 200, 2000}}, {"airflow", {0, 1}}});
+  ok("place_device", {{"kind", "undercut"}, {"position", {6 * M, 2000, 100}}, {"airflow", {1, 0}}});
+  const auto way = [&] {
+    for (const auto& p : ventilationPaths(m.document()))
+      if (p.name == "LDK") return p;
+    return VentilationPathRow{};
+  };
+  EXPECT_TRUE(way().attention);  // the hood alone
+  ok("place_device", {{"kind", "exhaust_fan"}, {"position", {8 * M - 200, 2000, 2000}}, {"airflow", {1, 0}}});
+  EXPECT_EQ(way().path, (std::vector<std::string>{"LDK", "洗面"}));
+  EXPECT_FALSE(way().attention) << way().note;
+}
+
+// The board under a 吹抜け is open there (before: the LDK's ceiling closed the void), and follows the room as before.
+TEST_F(Houses2, ACeilingIsOpenUnderTheHoleOfTheFloorAbove) {
+  const json inputs = {{"x_bays", 8}, {"y_bays", 4}, {"storeys", 2}, {"finish_thickness", 12}, {"floor_openings", {{{"storey", 2}, {"x", {5, 8}}, {"y", {0, 4}}}}}};
+  const json preview = ok("generate_frame", {{"inputs", inputs}});
+  ok("generate_frame", {{"inputs", inputs}, {"preview", false}, {"expected_revision", preview.value("revision", -1)}});
+  double floor1 = -1;
+  for (const auto& l : m.document().settings().levels)
+    if (floorLevelStorey(l.name) == 1) floor1 = l.elevation;
+  ASSERT_GE(floor1, 0);
+  json room = rect("LDK", 0, 0, 8, 4);
+  room["finish"] = {{"ceiling_height", 2400}};
+  const json laid = ok("layout_storey", {{"base", floor1}, {"height", 2700}, {"rooms", {room}}});
+  const json made = ok("make_ceilings");
+  ASSERT_EQ(made.at("ids").size(), 1u) << made.dump();
+  const auto width = [&] {
+    std::array<double, 6> b{};
+    for (const auto& o : m.document().objects())
+      if (o.attributes.count("kind") && o.attributes.at("kind") == "ceiling") m.document().worldBounds(o).Get(b[0], b[1], b[2], b[3], b[4], b[5]);
+    return b;
+  };
+  EXPECT_NEAR(width()[3], 5 * M, 1);  // up to the hole, not to the east wall
+  // the room's height changed: the board goes with it, still open
+  ok("set_room_finish", {{"room", laid.at("rooms")[0].at("id")}, {"ceiling_height", 2500}});
+  EXPECT_NEAR(width()[2], floor1 + 2500, 1);
+  EXPECT_NEAR(width()[3], 5 * M, 1);
 }

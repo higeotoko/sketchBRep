@@ -78,7 +78,9 @@ class Mcp:
         text = "".join(c.get("text", "") for c in res.get("content", []) if c.get("type") == "text")
         images = [base64.b64decode(c["data"]) for c in res.get("content", []) if c.get("type") == "image"]
         try:
-            parsed = json.loads(text)
+            # Lane houses2: the answer is the first text; notes may stand after it as texts of their own ("this answer is
+            # 61 KB; ..."), and joined with them it was no JSON, so "$name.path" found nothing in a long answer.
+            parsed = json.loads(next((c.get("text", "") for c in res.get("content", []) if c.get("type") == "text"), ""))
         except ValueError:
             parsed = text
         return {"ok": not res.get("isError", True) and "error" not in msg, "result": parsed, "text": text, "images": images}

@@ -10,7 +10,7 @@
 - 屋根：2 階は谷のある切妻、下屋は 2 階の東の壁に付く片流れ。どちらも金属板の立平葺き。
 値・敷地・人の名前はすべて架空。単位は間（910）で書き、p() で mm にする。
 """
-from house_kit import (BACK_DOOR, CEILING, CLOSET, DOOR, ENTRANCE, FOLD, M, OPEN, PASSAGE, SLIDE, SLIDE1, WC_DOOR, area_m2, call, device, fan,
+from house_kit import (earth_floor_insulation, BACK_DOOR, CEILING, CLOSET, DOOR, ENTRANCE, FOLD, M, OPEN, PASSAGE, SLIDE, SLIDE1, WC_DOOR, area_m2, call, device, fan,
                        frame_calls, interior_materials, mado, op, other_laws, p, pipe_materials, room, wc_marks, write)
 
 F = "架空（例題K）"
@@ -23,6 +23,8 @@ CH = 2400
 G1 = [(0, 0), (4, 0), (4, 4), (10, 4), (10, 11), (0, 11)]
 G2 = [(0, 0), (4, 0), (4, 4), (8, 4), (8, 11), (0, 11)]
 OUT1, OUT2 = ([[p(a), p(b)] for a, b in g] for g in (G1, G2))
+# 2 階の床：L 字から吹抜けを除く（吹抜けは床面積に入れない）
+FLOOR2 = [[p(a), p(b)] for a, b in ((0, 0), (4, 0), (4, 4), (5, 4), (5, 8), (8, 8), (8, 11), (0, 11))]
 LEAN = [[p(8), p(4)], [W, p(4)], [W, D], [p(8), D]]
 
 FAN1 = fan("1階 第3種換気（洗面脱衣室の排気機 150 m³/h）", 150, "壁付けの換気扇でダクトがほぼ無い（製品の静圧－風量から。" + F + "）")
@@ -87,8 +89,8 @@ SILLS = [line(a, b) for a, b in (
     ((0, 4), (4, 4)), ((1, 0), (1, 6)), ((0, 2), (1, 2)), ((0, 6), (2, 6)), ((4, 4), (4, 11)), ((2, 6), (2, 11)), ((0, 9), (8, 9)),
     ((4, 8), (8, 8)), ((8, 8), (8, 11)), ((6, 8), (6, 11)))]
 COLUMNS = ([{"at": [i, j], "storey": 1} for i, j in (
-    (1, 2), (1, 4), (1, 5), (1, 6), (2, 4), (3, 4), (2, 6), (2, 7), (2, 8), (2, 9), (2, 10), (4, 5), (4, 6), (4, 7), (4, 8), (4, 9),
-    (4, 10), (5, 8), (6, 8), (7, 8), (8, 8), (8, 9), (8, 10), (5, 9), (6, 9), (7, 9), (6, 10), (1, 9), (3, 9))] +
+    (1, 2), (1, 4), (1, 5), (1, 6), (2, 4), (3, 4), (2, 9), (2, 10), (4, 5), (4, 6), (4, 7), (4, 8), (4, 9),
+    (4, 10), (5, 8), (6, 8), (7, 8), (8, 8), (8, 9), (8, 10), (5, 9), (6, 9), (7, 9), (6, 10), (1, 9))] +
     [{"at": [i, j], "storey": 2} for i, j in (
         (1, 1), (1, 2), (1, 3), (1, 4), (2, 4), (3, 4), (5, 8), (6, 8), (7, 8), (4, 8), (3, 8), (2, 9), (2, 10), (3, 9), (3, 10),
         (1, 9), (5, 6))])
@@ -104,7 +106,7 @@ FRAME = {
     # LDK の上の 2 階の東の壁（X9 通り、Y5〜Y9）は、柱を LDK に立てず胴差で受ける
     # バルコニーの跳ね出し梁のうち、和室の窓の上に来る 1 本は、せいを上げる（たわみ）
     "member_sections": {"floor/2/beam/2": "TIMBER-120x360"},
-    "no_first_storey_columns": [[8, 5], [8, 6], [8, 7]],
+    "no_first_storey_columns": [[8, 5], [8, 6], [8, 7], [2, 6], [3, 9], [3, 10]],   # 階段の下り口と上がり框の所も柱を立てず梁で受ける
     "floor_openings": [{"storey": 2, "x": [0, 2], "y": [6, 9]}, {"storey": 2, "x": [5, 8], "y": [4, 8]}],
 }
 
@@ -202,6 +204,8 @@ def build(path):
         # 2. 階段：ホールから北へ上がり、踊り場で折り返して南へ。16 段、踏面 269。
         call("create_stair", {"path": [[1300, p(6)], [1300, 7735], [520, 7735], [520, p(6)]], "base": FL1, "top": FL2, "width": 780,
                               "risers": 16, "turns": "landing", "handrail": "both"}, save="stair"),
+        call("create_slab", {"outline": FLOOR2, "top": FL2, "thickness": 24}, save="slab2"),
+        call("open_floor_for_stair", {"stair": "$stair.id", "slabs": ["$slab2.id"]}),
         # 3. 屋根
         call("create_roof", {"outline": OUT2, "kind": "gable", "height": PLATE, "pitch": 4, "eave": 600, "gable_eave": 450,
                              "gable_sides": [0, 3]}, save="roof2"),
@@ -270,7 +274,7 @@ def build(path):
         call("set_equipment", {"items": [
             {"kind": "ventilation", "name": "壁付け第3種換気（架空）", "model": "架空の品番（例題）", "value": "比消費電力 0.3 W/(m3/h)", "count": 2,
              "location": "洗面脱衣室・2階トイレ 壁付け", "control": "24時間連続運転", "source": F},
-            {"kind": "ventilation", "name": "局所換気扇（架空）", "count": 2, "location": "浴室・1階トイレ 壁付け", "control": "壁スイッチ", "source": F},
+            {"kind": "ventilation", "name": "局所換気扇（架空）", "model": "架空の品番（例題）", "value": "比消費電力 0.3 W/(m3/h)", "count": 2, "location": "浴室・1階トイレ 壁付け", "control": "壁スイッチ", "source": F},
             {"kind": "hot_water", "name": "電気ヒートポンプ給湯機（エコキュート）", "value": "JIS 効率 3.8", "count": 1, "location": "屋外 東側",
              "control": "リモコン（湯温・時間）", "source": F},
             {"kind": "heating_cooling", "name": "ルームエアコン", "value": "エネルギー消費効率の区分（い）", "count": 4,
@@ -311,7 +315,7 @@ def build(path):
             "floors": [{"id": "1", "name": "1階", "area_m2": area_m2(OUT1), "wind_x_m2": WIND1[0], "wind_y_m2": WIND1[1], "walls_complete": True,
                         "plan": {"x": [0, W], "y": [0, D]}, "side_areas_m2": "$frame2.first_floor.side_areas_m2",
                         "wd_n_m2": 3850, "wd_source": "壁量計算表の重さ 231.2 kN に積載の差（令85条（ろ）1,300 − （は）600 N/m²）× 2階 59.62 m² を足し、71.21 m² で割った（" + F + "）"},
-                       {"id": "2", "name": "2階", "area_m2": area_m2(OUT2), "wind_x_m2": WIND2[0], "wind_y_m2": WIND2[1], "walls_complete": True,
+                       {"id": "2", "name": "2階", "area_m2": area_m2(FLOOR2), "wind_x_m2": WIND2[0], "wind_y_m2": WIND2[1], "walls_complete": True,
                         "plan": {"x": [0, p(8)], "y": [0, D]}, "side_areas_m2": SIDE2,
                         "wd_n_m2": 1280, "wd_source": "壁量計算表の重さ 75.6 kN ÷ 床面積 59.62 m²（" + F + "）"}], "walls": []}}),
         *bearing_calls(),
@@ -332,12 +336,13 @@ def build(path):
         call("make_ceilings", {"rooms": [f"$l2.rooms.{i}.id" for i in range(len(ROOMS2))]}, save="ceil"),
         call("set_insulation", {"ids": ["$slab.id"], "material": "押出法ポリスチレンフォーム 3種bA", "thickness_mm": 65, "conductivity": 0.028,
                                 "placement": "fill", "source": F}),
-        call("set_envelope_inputs", {"items": [{"id": "$slab.id", "method": "rigid"}]}),
+        call("set_envelope_inputs", {"items": [{"id": "$slab.id", "method": "rigid"}, {"id": "$slab2.id", "adjacent": "none"}]}),
         call("set_insulation", {"ids": EXT1 + EXT2, "material": "高性能グラスウール 16K", "thickness_mm": 105, "conductivity": 0.038,
                                 "placement": "fill", "source": F}),
         call("set_insulation", {"ids": "$ceil.ids", **CEILING, "source": F}),
         call("set_insulation", {"ids": ["$roof1.id"], "material": "フェノールフォーム保温板 1種2号", "thickness_mm": 90, "conductivity": 0.020,
                                 "placement": "outside", "source": F}),
+        *earth_floor_insulation(F),
         other_laws(F),
         call("apply_room_devices", {"rooms": [{"room": f"$l{n}.rooms.{i}.id"} for n, rows in ((1, ROOMS1), (2, ROOMS2)) for i, r in enumerate(rows)
                                                if r["name"] not in NO_LIGHTS]}),
@@ -349,7 +354,7 @@ def build(path):
     ]
 
 
-# 2 階の側端部分（各方向の両端 1/4）の床面積：L 字なので箱の面積では出ない。X の端は西・東の 2 間、Y の端は南・北の 2.75 間。
+# 2 階の側端部分（各方向の両端 1/4）の床面積（吹抜けも入れる：大きい方＝安全側）：L 字なので箱の面積では出ない。X の端は西・東の 2 間、Y の端は南・北の 2.75 間。
 SIDE2 = {"X": [p(4) * p(2.75) / 1e6, p(8) * p(2.75) / 1e6], "Y": [p(2) * p(11) / 1e6, p(2) * p(7) / 1e6]}
 MAT = {"type": "mat", "frame": "$frame.frame", "stem_width": 150, "stem_height": 550, "slab_thickness": 150,
        # 人通口：自動だと耐力壁の柱のそばのボルトに当たる 2 区画は、置く所を決める

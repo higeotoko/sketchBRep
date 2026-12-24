@@ -590,6 +590,13 @@ bool facesRoomSegment(const RoomInfo& room, const OpeningRow& opening, double sc
 }
 }  // namespace
 
+bool namedAsVoid(const std::string& roomName) {
+  // Lane bugfix3 (review 18): a 吹抜け written 「吹き抜け」「ふきぬけ」 is one too (only 「吹抜」 was read).
+  for (const char* word : {"吹抜", "吹き抜", "吹きぬ", "ふきぬけ", "フキヌケ"})
+    if (roomName.find(word) != std::string::npos) return true;
+  return false;
+}
+
 RoomSchedule roomSchedule(const Document& document) {
   RoomSchedule out;
   for (const RoomInfo& r : Modeler::roomsIn(document)) {
@@ -6717,6 +6724,15 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
   std::vector<std::string> basementsLeftOut, basementsKept;
   std::vector<TopoDS_Shape> storeyPlans;  // within the wall lines, per storey (for the building area)
   std::vector<std::string> noSlab, voids, noWalls, withoutFloor;
+  const auto insideOutline = [](const std::vector<gp_Pnt>& outline, const gp_Pnt& at) {
+    bool inside = false;
+    for (std::size_t i = 0, j = outline.size() - 1; i < outline.size(); j = i++) {
+      const gp_Pnt& a = outline[i];
+      const gp_Pnt& b = outline[j];
+      if ((a.Y() > at.Y()) != (b.Y() > at.Y()) && at.X() < (b.X() - a.X()) * (at.Y() - a.Y()) / (b.Y() - a.Y()) + a.X()) inside = !inside;
+    }
+    return inside;
+  };
   bool stairsArriving = false;
   for (const FloorLevel& level : levels) {
     if (&storeyOf(level) != &level) continue;
@@ -6834,10 +6850,25 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     if (enclosedSlice) {
       row.legalKnown = true;
       if (row.slabs == 0) {
-        row.legalFloor = areaOf(enclosedSlice);
+        // Lane houses2: with no slab on the storey its 吹抜け was counted as floor too, unsaid (例題K: 9.94 m² more in the
+        // 延べ面積). A closed region whose rooms are all named so is left out, as where the storey has a slab.
+        TopoDS_Shape counted = *enclosedSlice;
+        for (const auto& outline : Modeler::enclosedOutlines(document, level.elevation)) {
+          bool any = false, all = true;
+          for (const RoomRow& r : rooms.rows)
+            if (r.counted && r.level == level.name && insideOutline(outline, r.at)) any = true, all = all && namedAsVoid(r.name);
+          if (!any || !all) continue;
+          if (const auto region = slice(outline))
+            if (const auto left = geom::booleanCombine(geom::BooleanOp::Subtract, {counted, *region})) counted = left.value();
+        }
+        row.legalFloor = geom::volume(counted);
+        if (areaOf(enclosedSlice) - row.legalFloor > 1e4) {
+          voids.push_back(level.name);
+          row.voidArea = areaOf(enclosedSlice) - row.legalFloor;
+        } else row.legalFloor = areaOf(enclosedSlice);
         if (evidence) {
           auto& item = evidence->floors[level.name];
-          item.counted = *enclosedSlice;
+          item.counted = counted;
           item.assumedFloor = true;
         }
         noSlab.push_back(level.name);
@@ -6849,20 +6880,8 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
         for (const auto& outline : Modeler::enclosedOutlines(document, level.elevation)) {
           std::vector<std::string> names;
           for (const RoomRow& r : rooms.rows) {
-            // Lane bugfix3 (review 18): a 吹抜け written 「吹き抜け」「ふきぬけ」 is one too (only 「吹抜」 was read).
-            const auto voidWord = [&](const char* w) { return r.name.find(w) != std::string::npos; };
-            if (!r.counted || r.level != level.name || voidWord("吹抜") || voidWord("吹き抜") || voidWord("吹きぬ") ||
-                voidWord("ふきぬけ") || voidWord("フキヌケ"))
-              continue;
-            bool inside = false;
-            for (std::size_t i = 0, j = outline.size() - 1; i < outline.size(); j = i++) {
-              const gp_Pnt& a = outline[i];
-              const gp_Pnt& b = outline[j];
-              if ((a.Y() > r.at.Y()) != (b.Y() > r.at.Y()) &&
-                  r.at.X() < (b.X() - a.X()) * (r.at.Y() - a.Y()) / (b.Y() - a.Y()) + a.X())
-                inside = !inside;
-            }
-            if (inside) names.push_back(r.name);
+            if (!r.counted || r.level != level.name || namedAsVoid(r.name)) continue;
+            if (insideOutline(outline, r.at)) names.push_back(r.name);
           }
           if (names.empty()) continue;
           const auto region = slice(outline);
@@ -7768,17 +7787,19 @@ std::vector<VentilationPathRow> ventilationPaths(const Document& document) {
     row.supply = supply[i];
     row.exhaust = exhaust[i];
     row.exhaustM3h = fanFlow[i];
-    // The shortest chain of undercuts to a room with an exhaust (breadth first).
+    // The shortest chain of undercuts to a room with an exhaust (breadth first). Lane houses2: one with a fan before one with
+    // a range hood only: an LDK's own hood ended the way there, and the way on to the 24 時間 fan was not seen.
     std::vector<int> before(rooms.size(), -2);
     std::vector<int> queue{static_cast<int>(i)};
     before[i] = -1;
     int found = -1;
-    for (std::size_t q = 0; q < queue.size() && found < 0; ++q) {
+    for (std::size_t q = 0; q < queue.size(); ++q) {
       const int at = queue[q];
-      if (exhaust[static_cast<std::size_t>(at)] > 0) {
+      if (exhaust[static_cast<std::size_t>(at)] > hoods[static_cast<std::size_t>(at)]) {
         found = at;
         break;
       }
+      if (found < 0 && hoods[static_cast<std::size_t>(at)] > 0) found = at;
       for (const auto& lead : leadsTo[static_cast<std::size_t>(at)])
         if (const int next = lead.first; before[static_cast<std::size_t>(next)] == -2) {
           before[static_cast<std::size_t>(next)] = at;

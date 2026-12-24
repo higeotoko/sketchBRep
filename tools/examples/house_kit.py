@@ -67,7 +67,7 @@ FINISH = {
     "wet": {"floor": "クッションフロア", "floor_base": "構造用合板 24mm", "skirting": "ソフト巾木 H60", "wall": "ビニルクロス",
             "wall_base": "耐水せっこうボード 12.5mm", "ceiling": "ビニルクロス", "ceiling_base": "せっこうボード 9.5mm",
             "cornice": "樹脂製廻り縁"},
-    "tatami": {"floor": "薄畳 15", "floor_base": "構造用合板 24mm", "skirting": "畳寄せ", "wall": "珪藻土塗り",
+    "tatami": {"floor": "薄畳 12", "floor_base": "構造用合板 24mm", "skirting": "畳寄せ", "wall": "珪藻土塗り",
                "wall_base": "せっこうボード 12.5mm", "ceiling": "杉板張り", "ceiling_base": "せっこうボード 9.5mm",
                "cornice": "木製廻り縁"},
     "closet": {"floor": "合板", "floor_base": "構造用合板 24mm", "skirting": "雑巾摺り", "wall": "合板", "wall_base": "なし",
@@ -148,6 +148,14 @@ def frame_calls(inputs, more):
                  save="frame" if "replace" not in more else "frame2")]
 
 
+def earth_floor_insulation(src):
+    """玄関の土間のまわりの基礎の立上りの断熱（土間床等の外周部分の基礎壁、内張り。R 1.79）。"""
+    return [call("envelope_inputs", save="env"),
+            call("set_insulation", {"ids": ["$env.foundation.stem"], "material": "押出法ポリスチレンフォーム 3種bA", "thickness_mm": 50,
+                                    "conductivity": 0.028, "placement": "inside", "exposure": "outside_air", "source": src}),
+            call("set_envelope_inputs", {"items": [{"id": "$env.foundation.stem", "foundation": "earth"}]})]
+
+
 def pipe_materials(src):
     pvc, pex = "硬質ポリ塩化ビニル管", "架橋ポリエチレン管"
     return [
@@ -171,7 +179,7 @@ def pipe_materials(src):
 
 
 def interior_materials(src):
-    rows = [("フローリング", "F☆☆☆☆"), ("ビニルクロス", "F☆☆☆☆"), ("クッションフロア", "F☆☆☆☆"), ("薄畳 15", "F☆☆☆☆"),
+    rows = [("フローリング", "F☆☆☆☆"), ("ビニルクロス", "F☆☆☆☆"), ("クッションフロア", "F☆☆☆☆"), ("薄畳 12", "F☆☆☆☆"),
             ("珪藻土塗り", "対象外"), ("杉板張り", "対象外"), ("合板", "F☆☆☆☆"), ("システムバス", "対象外"), ("木製建具", "F☆☆☆☆")]
     return call("set_interior_materials", {"items": [
         {"name": n, "class": "exempt", "mark": m, "source": src,
