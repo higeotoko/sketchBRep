@@ -70,6 +70,7 @@ const Rule kRules[] = {
     {"機器表", 'M', 30, ""},
     // 意匠: the reflected ceiling plan after the floor plans, before the framing plans' 「伏図」
     {"天井伏図", 'A', 40, ""},
+    {"屋根伏図", 'A', 45, ""},
     // 意匠: before the words of others in their names (仕様表, 仕上)
     {"断熱", 'A', 90, ""},  // 断熱範囲図, 断熱仕様表
     {"開口部仕様表", 'A', 81, ""},
@@ -93,6 +94,7 @@ const Rule kRules[] = {
     {"接合", 'S', 50, ""},
     // 意匠
     {"計画概要", 'A', 0, ""},
+    {"特記仕様書", 'A', 0, ""},
     {"付近見取図", 'A', 1, ""},
     {"配置図", 'A', 2, ""},
     {"接地外周の高さ", 'A', 2, ""},
@@ -145,7 +147,7 @@ std::vector<std::string> constructionListNotes(const std::vector<LeftOutSheet>& 
     for (std::size_t i = 0; i < groups.size(); ++i) words += (i ? "／" : "") + groups[i].first + "＝" + groups[i].second;
     notes.push_back(words + "。");
   }
-  notes.push_back("まだ作っていない図：屋根伏図・電気設備の配線・造作と家具の詳細。");
+  notes.push_back("まだ作っていない図：電気設備の配線・造作と家具の詳細。");
   return notes;
 }
 

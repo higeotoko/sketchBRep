@@ -85,6 +85,8 @@ add_library(sbr_core STATIC
   src/SheetScales.cpp  # lane hfinish (docs/406 その 11 の 1)
   src/LabelEdits.cpp  # lane f6 (docs/428 F6)
   src/BuildUps.cpp  # the parts' build-ups and their symbols
+  src/RoofPlan.cpp  # 屋根伏図 (docs/lanes/roofspec.md)
+  src/SpecSheet.cpp  # 特記仕様書 (the same)
   src/CeilingPlan.cpp  # lane ceiling1: the 天井伏図
   src/ConstructionSet.cpp  # lane ceiling1: the 実施図 set
   src/SheetParts.cpp  # lane hfinish: the cover, the member marks' table
