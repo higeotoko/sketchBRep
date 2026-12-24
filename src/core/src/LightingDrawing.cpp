@@ -697,11 +697,17 @@ void finishElectricalPlan(const Document& document, const ElectricalPlan& plan, 
       i.rgb = kRoomWord;
     } else if (i.kind == draw::Item::Kind::Fill) {
       i.rgb = kLightFill;
+      if (view.spec.electricalInFull) i.legend = draw::kUnderlayLegend;  // so pale that a value is read over it
     } else {
       i.rgb = kLightLine;
       i.width = 0.1;
       i.legend.clear();
       if (i.pen == draw::Pen::Cut) i.width = 0.18;
+      if (view.spec.electricalInFull && (i.kind == draw::Item::Kind::Line || i.kind == draw::Item::Kind::Polyline)) {
+        // Lane ceiling2: it stops at the words (a closed one drawn as open, so it can).
+        i.legend = draw::kUnderlayLegend;
+        if (i.closed && !i.points.empty()) i.points.push_back(gp_Pnt2d(i.points.front())), i.closed = false;
+      }
     }
     kept.push_back(std::move(i));
   }

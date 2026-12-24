@@ -118,6 +118,11 @@ std::vector<double> itemDashes(const Item& item);
 inline constexpr const char* kFloorPatternLegend = "土間の表現：";
 // Lane ceiling2: the pattern of a ceiling's finish on the 天井伏図 (CeilingPlan.h: ceilingPattern) is one too.
 inline constexpr const char* kCeilingPatternLegend = "天井の仕上の模様：";
+// And the plan drawn faintly under the construction set's 電灯・コンセント図: a distance's value stays in its own span and
+// the plan's lines stop at it (stepped off the entrance's tile joints or a small room's walls it stood over the next span).
+// Not a pattern: the other words keep off these lines, and the sheet check counts them.
+inline constexpr const char* kUnderlayLegend = "下図の線：";
+inline bool isUnderlay(const Item& item) { return item.legend.rfind(kUnderlayLegend, 0) == 0; }
 inline bool isFloorPattern(const Item& item) {
   return item.legend.rfind(kFloorPatternLegend, 0) == 0 || item.legend.rfind(kCeilingPatternLegend, 0) == 0;
 }

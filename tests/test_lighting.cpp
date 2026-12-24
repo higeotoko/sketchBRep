@@ -441,4 +441,34 @@ TEST_F(Lighting, OnTwoStoreysEachSheetIsItsOwn) {
   EXPECT_EQ(words(*second).count("3,000"), 1u);  // between the two
   EXPECT_FALSE(says(*second, "スイッチと照明のつながり"));
 }
+
+// The plan's faint lines under a distance do not send its value over the next span: they stop at it.
+TEST(LightingSheet, AValueStaysInItsSpanOverTheFaintPlan) {
+  const auto laid = [](const char* legend) {
+    draw::View view;
+    draw::Item joint;
+    joint.kind = draw::Item::Kind::Line;
+    joint.pen = draw::Pen::Visible;
+    joint.points = {gp_Pnt2d(1500, -500), gp_Pnt2d(1500, 1000)};
+    joint.legend = legend;
+    view.items = {joint};
+    view.dimensions = {{gp_Pnt2d(0, 0), gp_Pnt2d(1000, 0), gp_Vec2d(0, 200), "1,000"}, {gp_Pnt2d(1000, 0), gp_Pnt2d(2000, 0), gp_Vec2d(0, 200), "1,001"}};
+    draw::SheetSpec spec;
+    spec.scale = 50.0;
+    auto made = draw::layoutSheet(view, spec);
+    EXPECT_TRUE(made);
+    return std::move(made.value());
+  };
+  const auto apart = [](const draw::Sheet& of) {  // from one value to the other: a span when each is over its own
+    std::map<std::string, gp_Pnt2d> at;
+    for (const draw::Item& i : of.items)
+      if (i.kind == draw::Item::Kind::Text && !i.points.empty()) at[i.text] = i.points.front();
+    return at["1,001"].XY() - at["1,000"].XY();
+  };
+  const draw::Sheet faint = laid(draw::kUnderlayLegend), other = laid("");
+  EXPECT_NEAR(apart(faint).X(), 1000.0, 1e-6);
+  EXPECT_NEAR(apart(faint).Y(), 0.0, 1e-6);
+  EXPECT_GT(std::abs(apart(other).X() - 1000.0) + std::abs(apart(other).Y()), 1.0);  // any other line: it steps off, as before
+  for (const auto& f : draw::checkSheet(faint)) EXPECT_NE(f.kind, "line_through_text") << f.text;
+}
 }  // namespace

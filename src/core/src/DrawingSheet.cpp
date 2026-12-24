@@ -1570,7 +1570,7 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   for (const Item& i : items)
     if (i.kind == Item::Kind::Line || i.kind == Item::Kind::Polyline || i.kind == Item::Kind::Arc) {
       // (lane draftfix: an earth floor's pattern needs no row: the floor is named 土間 on it)
-      if (!i.legend.empty() && !isFloorPattern(i)) {
+      if (!i.legend.empty() && !isFloorPattern(i) && !isUnderlay(i)) {
         if (std::none_of(named.begin(), named.end(), [&](const Named& n) { return n.words == i.legend; }))
           named.push_back({i.pen, i.dash, i.rgb, i.width, i.legend});
         continue;
@@ -3166,7 +3166,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     for (std::size_t i = 0; i < first; ++i) {
       if (items[i].kind == Item::Kind::Text) others.push_back(items[i]);
       else if (items[i].pen == Pen::Dimension) dimensions.push_back(items[i]);
-      else if (!stopsAtWords(items[i].pen)) others.push_back(items[i]);
+      else if (!stopsAtWords(items[i].pen) && !isUnderlay(items[i])) others.push_back(items[i]);
     }
     for (std::size_t i = first; i + 1 < items.size(); ++i) dimensions.push_back(items[i]);  // its own, for the candidates
     // docs/lanes/gfix.md (例題G 4): its own extension lines are in the way too (a value wider than a short dimension,
@@ -3813,7 +3813,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       // docs/369: and the fire spread lines (延焼ライン): one ran through a smoke detector's 煙 on a plan.
       // Lane draftfix: and an earth floor's pattern (tile joints, hatch), cleared round the words written on it.
       const bool stopping = item.pen == Pen::Grid || item.pen == Pen::Level || item.pen == Pen::Text ||
-                            item.pen == Pen::FireLimit3 || item.pen == Pen::FireLimit5 || isFloorPattern(item);
+                            item.pen == Pen::FireLimit3 || item.pen == Pen::FireLimit5 || isFloorPattern(item) || isUnderlay(item);
       // docs/lanes/gfix.md (例題G 2): an open polyline in those pens (the 本管 of the site's drainage, drawn as the centre
       // lines are) stops short of the words too, piece by piece: one ran through a road's width "4,000".
       // Lane draftfix (A-5): and a closed one of the fire spread lines (the 延焼ライン round the building), and those stop at

@@ -267,7 +267,7 @@ std::vector<Item> ceilingPattern(int index, const std::vector<std::vector<gp_Pnt
       {{45, 4}},                                                    // slanted lines
       {{0, 4}, {90, 4}},                                            // squares
       {{90, 2.5}},                                                  // upright lines
-      {{0, 3, 0.8, 5.2, 3}},                                        // short strokes, wide apart
+      {{0, 2.5, 1.2, 2.8, 2}},                                      // short level strokes
       {{135, 3, 4, 1.6}},                                           // broken lines slanted the other way
       {{45, 4.5}, {135, 4.5}},                                      // lozenges
       {{0, 2.5, 0, 0, 0, 1.25}},                                    // level lines
@@ -378,6 +378,14 @@ void ceiling::addDistances(const std::vector<gp_Pnt2d>& area, const std::vector<
         double cost = std::abs(off) * 0.05;
         for (const Rect& b : symbols) cost += band.meets(b) ? 1.0 : 0.0;
         for (const Rect& b : written) cost += band.meets(b) ? 1.0 : 0.0;
+        // A value on a symbol or on another's value weighs more than a line across one.
+        for (std::size_t k = 0; k + 1 < stops.size(); ++k) {
+          const double half = wordsWidth(thousands(std::abs(stops[k + 1] - stops[k])), textHeight) * unit / 2 + 0.3 * unit, c = (stops[k] + stops[k + 1]) / 2;
+          const Rect value = across ? Rect{c - half, at + 0.7 * unit, c + half, at + 1.3 * unit + textHeight * unit}
+                                    : Rect{at - 1.3 * unit - textHeight * unit, c - half, at - 0.7 * unit, c + half};
+          for (const Rect& b : symbols) cost += value.meets(b) ? 2.0 : 0.0;
+          for (const Rect& b : written) cost += value.meets(b) ? 2.0 : 0.0;
+        }
         const gp_Pnt2d m = P((stops.front() + stops.back()) / 2, at);
         bool in = false;
         for (std::size_t i = 0, j = area.size() - 1; i < area.size(); j = i++)
@@ -886,6 +894,15 @@ void addCeilingPlanMarks(const Document& document, const ViewSpec& spec, View& v
     for (double x = x0 + step / 2; x < x1; x += step)
       for (double y = y0 + step / 2; y < y1; y += step) places.emplace_back(x, y);
     std::stable_sort(places.begin(), places.end(), [&](const gp_Pnt2d& a, const gp_Pnt2d& b) { return a.SquareDistance(want) < b.SquareDistance(want); });
+    // Lane ceiling2: what is cut within the room too (a wall's end standing into a kitchen), not the walls round it.
+    std::vector<Item> walls;
+    for (const Item& i : view.items) {
+      if ((i.pen != Pen::Cut && i.pen != Pen::Visible) || draw::isFloorPattern(i) || i.points.empty()) continue;
+      double a0 = 1e300, b0 = 1e300, a1 = -1e300, b1 = -1e300;
+      for (const gp_Pnt2d& p : i.points) a0 = std::min(a0, p.X()), b0 = std::min(b0, p.Y()), a1 = std::max(a1, p.X()), b1 = std::max(b1, p.Y());
+      const double in = 0.5 * unit;
+      if (a0 < x1 - in && a1 > x0 + in && b0 < y1 - in && b1 > y0 + in) walls.push_back(i);
+    }
     for (const gp_Pnt2d& c : places) {
       std::vector<Item> block;
       bool clear = true;
@@ -897,7 +914,7 @@ void addCeilingPlanMarks(const Document& document, const ViewSpec& spec, View& v
         i.height = lines[k].second;
         i.hAlign = i.vAlign = 1;
         i.points = {gp_Pnt2d(c.X(), c.Y() + pitch * ((static_cast<double>(lines.size()) - 1) / 2 - static_cast<double>(k)))};
-        clear = draw::textFitsInside(i, area, unit, 0.5) && draw::textIsClear(i, marks, unit, 0.8);
+        clear = draw::textFitsInside(i, area, unit, 0.5) && draw::textIsClear(i, marks, unit, 0.8) && draw::textIsClear(i, walls, unit, 0.3);
         block.push_back(std::move(i));
       }
       if (!clear) continue;
