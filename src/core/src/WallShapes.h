@@ -22,7 +22,7 @@ bool rebuildAll(const std::vector<Object*>& walls, const RegenContext& context);
 
 // What a move would make, shown while it is being moved (Modeler::followPreview), is what the move makes when it is let go:
 // inside a Trial the walls made are kept, by every bit of the recipe they were made of (contentOf), and a rebuildAll after
-// it takes those whose recipe is the same, bit by bit. Kept for the last trial alone; a shape taken is no longer kept (no
+// it takes those whose recipe is the same, bit by bit. Kept for the last trial alone; a shape is given to one wall only (no
 // two objects get one shape). A recipe a bit apart is another one: nothing old can be given.
 class Trial {
  public:
@@ -31,9 +31,12 @@ class Trial {
   Trial(const Trial&) = delete;
   Trial& operator=(const Trial&) = delete;
 };
+// One wall remade (rebuild()), stage after stage of an edit whose walls cannot be made once at its end (batchedWalls): kept
+// and taken the same way.
+Status rebuildOne(Object& wall, const RegenContext& context);
 // The recipe as bytes, every number as it is; empty: one with parts this does not write (never kept).
 std::string contentOf(const Recipe& recipe);
-// Of the walls made by rebuildAll so far: how many were taken from the last trial (for the tests), and forgetting it.
+// Of the walls made by rebuildAll and rebuildOne so far: how many were taken from the last trial (for the tests), and forgetting it.
 long long taken();
 void forgetTrial();
 

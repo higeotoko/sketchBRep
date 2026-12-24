@@ -13,7 +13,7 @@ The house is opened from its file (never written to), and every step but the rea
   check     check_drawing_set
   set       export_drawing_set, purpose all
   permit    permit_checks, the stages 1 to 12
-  freeze    freeze_permit_set
+  freeze    freeze_permit_set (after check or set when they are asked for too: with what they kept)
   save      save_copy
 --houses N: N copies of the walls, roofs, floors and frame beside each other (a big model). --stages N: the N longest
 scopes of SBR_PROBE under each step. Seconds are the median of the runs; each run is a process of its own.
@@ -150,6 +150,7 @@ def once(args, file, steps):
         if frame:
             step("frame", "generate_frame", replace=frame, on_modified="preserve", preview=True)
         step("check", "check_drawing_set")
+        os.mkdir(os.path.join(place, "set"))
         step("set", "export_drawing_set", purpose="all", folder=os.path.join(place, "set"), date="2026-12-24")
         step("permit", "permit_checks", stages=list(range(1, 13)))
         if "freeze" in steps:

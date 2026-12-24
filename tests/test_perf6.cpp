@@ -136,6 +136,23 @@ TEST(Perf6, TheMoveTakesTheWallsItsShadowMadeAndNoOthers) {
   EXPECT_TRUE(moved({by(455.0000001, 0)}, by(455, 0)).first == alone.first) << "a hair beside it";
 }
 
+// A plain room, no openings, no roof: walls that are one solid each. Being shown in the shadow leaves no mark on them (they
+// were marked as parts of the shadow's compound: a byte apart in the file).
+TEST(Perf6, TheShadowLeavesNoMarkOnTheWalls) {
+  Modeler m;
+  const auto walls = m.createWalls({gp_Pnt(0, 0, 0), gp_Pnt(6000, 0, 0), gp_Pnt(6000, 4000, 0), gp_Pnt(0, 4000, 0), gp_Pnt(0, 0, 0)}, 200, 3000, 0);
+  ASSERT_TRUE(walls);
+  wallshapes::forgetTrial();
+  ASSERT_TRUE(m.transform({walls->front()}, by(0, -455), "move"));
+  const std::string plain = shapesOf(m.document());
+  ASSERT_TRUE(m.undo());
+  const long long before = wallshapes::taken();
+  EXPECT_FALSE(m.followPreview({walls->front()}, by(0, -455)).IsNull());
+  ASSERT_TRUE(m.transform({walls->front()}, by(0, -455), "move"));
+  EXPECT_GT(wallshapes::taken(), before);
+  EXPECT_TRUE(shapesOf(m.document()) == plain);
+}
+
 // The shadow made, then the model changed (an opening, a height, the roof), undone, or opened again: the move is of the model as it is.
 TEST(Perf6, NothingOldAfterAChangeAnUndoOrOpeningAgain) {
   House h;

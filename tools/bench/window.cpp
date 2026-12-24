@@ -1,9 +1,10 @@
 // How long the window waits while a person works on a house (docs/lanes/perf6.md): a wall held and moved with the mouse,
 // let go, taken back, and the screen drawn again from another side.
 //
-//   sbr_window_bench <house.sbr> [--steps 12] [--waiting]
+//   sbr_window_bench <house.sbr> [--steps 12] [--rounds 3] [--waiting]
 //
-// --waiting: the walls that go along are worked out while the mouse waits, as before the lane. Milliseconds: the middle and
+// --waiting: the walls that go along are worked out while the mouse waits, as before the lane. --rounds 0: only the opening
+// and the drawing. Milliseconds: the middle and
 // the longest of the steps. Needs a screen (Linux: xvfb-run -s "-screen 0 1600x1000x24").
 #include <QApplication>
 #include <QElapsedTimer>
@@ -56,9 +57,10 @@ int main(int argc, char** argv) {
   QStandardPaths::setTestModeEnabled(true);
   QApplication app(argc, argv);
   QString file;
-  int steps = 12;
+  int steps = 12, rounds = 3;
   for (int i = 1; i < argc; ++i) {
     if (!std::strcmp(argv[i], "--steps") && i + 1 < argc) steps = std::max(1, std::atoi(argv[++i]));
+    else if (!std::strcmp(argv[i], "--rounds") && i + 1 < argc) rounds = std::atoi(argv[++i]);
     else if (!std::strcmp(argv[i], "--waiting")) FollowGhost::setQuickMs(std::numeric_limits<double>::infinity());
     else file = QString::fromLocal8Bit(argv[i]);
   }
@@ -110,13 +112,17 @@ int main(int argc, char** argv) {
     QApplication::processEvents();
   }
   tell("the screen drawn again from another side", turned);
+  if (rounds < 1) return 0;
 
   const Bnd_Box box = m.document().worldBounds(*m.document().find(held));
   const gp_Pnt a = box.CornerMin(), b = box.CornerMax(), base((a.X() + b.X()) / 2, (a.Y() + b.Y()) / 2, a.Z());
   const bool alongX = b.X() - a.X() >= b.Y() - a.Y();
   const auto place = [&](double d) { return vp.toWidget(alongX ? gp_Pnt(base.X(), base.Y() + d, base.Z()) : gp_Pnt(base.X() + d, base.Y(), base.Z())); };
+  constexpr double kStep = 270.0;  // mm: more than what the mouse is drawn to the points nearby
   std::vector<double> moved, letGo, back;
-  for (int round = 0; round < 3; ++round) {
+  for (int round = 0; round < rounds; ++round) {
+    window.activateTool(MainWindow::ToolId::Select);
+    rest(600);  // (not a double click)
     window.activateTool(MainWindow::ToolId::Move);
     window.setSelection({held});
     send(&vp, QEvent::MouseMove, place(0), Qt::NoButton, Qt::NoButton);
@@ -125,7 +131,7 @@ int main(int argc, char** argv) {
     rest(50);
     for (int k = 1; k <= steps; ++k) {
       moved.push_back(timed([&] {
-        send(&vp, QEvent::MouseMove, place(-40.0 * k), Qt::NoButton, Qt::NoButton);
+        send(&vp, QEvent::MouseMove, place(-kStep * k), Qt::NoButton, Qt::NoButton);
         vp.repaint();
       }));
       moved.back() = std::max(moved.back(), timed([&] { rest(10); }) - 10.0);  // what is left for the events after it
@@ -133,8 +139,8 @@ int main(int argc, char** argv) {
     rest(round == 0 ? 0 : 1200 * round);  // let go at once, and after looking at it
     const auto done = m.history().undoCount();
     letGo.push_back(timed([&] {
-      send(&vp, QEvent::MouseButtonPress, place(-40.0 * steps), Qt::LeftButton, Qt::LeftButton);
-      send(&vp, QEvent::MouseButtonRelease, place(-40.0 * steps), Qt::LeftButton, Qt::NoButton);
+      send(&vp, QEvent::MouseButtonPress, place(-kStep * steps), Qt::LeftButton, Qt::LeftButton);
+      send(&vp, QEvent::MouseButtonRelease, place(-kStep * steps), Qt::LeftButton, Qt::NoButton);
       vp.syncNow();
       vp.repaint();
     }));
@@ -148,7 +154,7 @@ int main(int argc, char** argv) {
     rest(300);
   }
   tell("a step of the mouse with a wall held", moved);
-  std::printf("%-46s at once %7.1f ms   after 1.2 s %7.1f ms   after 2.4 s %7.1f ms\n", "let go", letGo[0], letGo[1], letGo[2]);
+  for (std::size_t k = 0; k < letGo.size(); ++k) std::printf("let go after %.1f s                               %8.1f ms\n", 1.2 * static_cast<double>(k), letGo[k]);
   tell("taken back (undo)", back);
   return 0;
 }

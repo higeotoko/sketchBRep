@@ -6844,11 +6844,13 @@ TopoDS_Shape Modeler::followPreviewOf(const Document& document, const std::vecto
   bool any = false;
   for (const ObjectDelta& d : changes.build("Preview").deltas) {
     if (!d.after || moved.count(d.id) || d.after->shape.IsNull()) continue;
-    builder.Add(all, d.after->shape.Moved(TopLoc_Location(document.parentTransform(*d.after) * d.after->transform)));
+    // A copy to show: the view adds its mesh to what it shows, and being put in a compound marks a shape as not free, while the
+    // shapes kept for the move are to stay as made.
+    const TopoDS_Shape shown = BRepBuilderAPI_Copy(d.after->shape, Standard_False, Standard_False).Shape();
+    builder.Add(all, shown.Moved(TopLoc_Location(document.parentTransform(*d.after) * d.after->transform)));
     any = true;
   }
-  // A copy to show (the view adds its mesh to what it shows; the shapes kept for the move stay as made).
-  return any ? BRepBuilderAPI_Copy(all, Standard_False, Standard_False).Shape() : TopoDS_Shape();
+  return any ? TopoDS_Shape(all) : TopoDS_Shape();
 }
 
 Status Modeler::scale(const std::vector<ObjectId>& ids, const gp_Pnt& center, double factor) {
@@ -9208,7 +9210,7 @@ bool reshapeWallBand(const Document& document, const WallBand& w, double s0, dou
     if (e.u0 < std::min(a, b) - tolerance::kLinear || e.u1 > std::max(a, b) + tolerance::kLinear) return false;
   }
   if (deferWall(object)) return true;  // lane wallmove: made once, at the end of the batch
-  return static_cast<bool>(rebuild(object, context));
+  return static_cast<bool>(wallshapes::rebuildOne(object, context));
 }
 
 // `displaced`: how each moved wall goes (plan). `primary`: walls moved by the user as they
@@ -9343,7 +9345,7 @@ void settleWallJoins(const Document& document, ChangeSet& changes, const RegenCo
       const double a = gp_Vec(p0.XYZ()).Dot(u), b = gp_Vec(p1.XYZ()).Dot(u);
       inside &= e.u0 >= std::min(a, b) - tolerance::kLinear && e.u1 <= std::max(a, b) + tolerance::kLinear;
     }
-    if (!inside || (!deferWall(object) && !rebuild(object, context))) {  // (lane wallmove: in a batch, made at its end)
+    if (!inside || (!deferWall(object) && !wallshapes::rebuildOne(object, context))) {  // (lane wallmove: in a batch, made at its end)
       stays();
       continue;
     }
@@ -11593,7 +11595,7 @@ bool applyWallSkirt(const Document& document, Object& wall, const RegenContext& 
   wall.faceMaterials.clear();
   wall.hiddenEdges.clear();
   if (deferWall(wall)) return true;  // lane wallmove
-  return rebuild(wall, context) && !wall.shape.IsNull();
+  return wallshapes::rebuildOne(wall, context) && !wall.shape.IsNull();
 }
 
 void openSkirtAtDoors(const Document& document, Object& wall, const RegenContext& context) {
@@ -11830,7 +11832,7 @@ int refitWallCorners(const Document& document, ChangeSet& changes, const RegenCo
     if (plan.made.empty()) wall.attributes.erase(kMitreMade);
     else wall.attributes[kMitreMade] = plan.made;
     wall.hiddenEdges.clear();
-    if (!deferWall(wall) && (!rebuild(wall, context) || wall.shape.IsNull() || !TopExp_Explorer(wall.shape, TopAbs_SOLID).More()))
+    if (!deferWall(wall) && (!wallshapes::rebuildOne(wall, context) || wall.shape.IsNull() || !TopExp_Explorer(wall.shape, TopAbs_SOLID).More()))
       continue;  // (lane wallmove: in a batch, made at its end)
     changes.modify(wall);
   }
@@ -11972,7 +11974,7 @@ bool fitWallToRoof(const Document& document, Object& o, const RoofCut& cut, cons
   o.faceMaterials.clear();
   o.hiddenEdges.clear();
   if (deferWall(o)) return true;  // lane wallmove: made once, at the end of the batch
-  if (!rebuild(o, context) || o.shape.IsNull()) return false;
+  if (!wallshapes::rebuildOne(o, context) || o.shape.IsNull()) return false;
   return TopExp_Explorer(o.shape, TopAbs_SOLID).More();
 }
 

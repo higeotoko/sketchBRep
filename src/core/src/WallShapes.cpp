@@ -185,7 +185,17 @@ class Bytes {
 struct Tried {
   std::mutex mutex;
   std::map<std::string, TopoDS_Shape> before, now;  // of the trial before and of this one
+  std::map<std::string, ObjectId> takenBy;          // of `now`: the wall it was given to
   std::atomic<long long> taken{0};
+
+  // (`mutex` held.) A wall of the last trial, given to `wall`: to one wall alone, however often its stages ask for it.
+  bool give(const std::string& key, Object& wall) {
+    const auto it = now.find(key);
+    if (it == now.end() || takenBy.emplace(key, wall.id).first->second != wall.id) return false;
+    wall.shape = it->second;
+    ++taken;
+    return true;
+  }
 };
 Tried& tried() {
   static Tried t;
@@ -204,6 +214,7 @@ Trial::Trial() {
   if (trialDepth++ > 0) return;
   Tried& t = tried();
   const std::lock_guard<std::mutex> lock(t.mutex);
+  t.takenBy.clear();
   t.before = std::move(t.now);  // a wall the same in this trial as in the last one is not made again
   t.now.clear();
 }
@@ -219,6 +230,7 @@ void forgetTrial() {
   const std::lock_guard<std::mutex> lock(t.mutex);
   t.before.clear();
   t.now.clear();
+  t.takenBy.clear();
 }
 
 void setThreads(int threads) { threadCount().store(std::max(1, threads)); }
@@ -309,15 +321,12 @@ bool rebuildAll(const std::vector<Object*>& walls, const RegenContext& context) 
     std::string key = contentOf(wall->recipe);
     if (!key.empty()) {
       const std::lock_guard<std::mutex> lock(t.mutex);
-      if (const auto it = t.now.find(key); it != t.now.end()) {
-        wall->shape = it->second;
-        if (!trial) {
-          t.now.erase(it);
-          ++t.taken;
-        }
-        continue;
-      }
+      if (!trial && t.give(key, *wall)) continue;
       if (trial) {
+        if (const auto it = t.now.find(key); it != t.now.end()) {
+          wall->shape = it->second;
+          continue;
+        }
         if (const auto it = t.before.find(key); it != t.before.end()) {
           wall->shape = it->second;
           t.now.emplace(std::move(key), it->second);
@@ -335,6 +344,39 @@ bool rebuildAll(const std::vector<Object*>& walls, const RegenContext& context) 
       if (!keys[i].empty()) t.now.emplace(std::move(keys[i]), left[i]->shape);
   }
   return true;
+}
+
+Status rebuildOne(Object& wall, const RegenContext& context) {
+  Tried& t = tried();
+  const bool trial = trialDepth > 0;
+  std::string key;
+  {
+    std::unique_lock<std::mutex> lock(t.mutex);
+    if (trial || !t.now.empty()) {
+      lock.unlock();
+      key = contentOf(wall.recipe);
+      lock.lock();
+    }
+    if (!key.empty()) {
+      if (!trial && t.give(key, wall)) return Status::success();
+      if (const auto it = t.now.find(key); trial && it != t.now.end()) {
+        wall.shape = it->second;
+        return Status::success();
+      }
+      if (trial)
+        if (const auto it = t.before.find(key); it != t.before.end()) {
+          wall.shape = it->second;
+          t.now.emplace(std::move(key), wall.shape);
+          return Status::success();
+        }
+    }
+  }
+  const Status built = rebuild(wall, context);
+  if (built && trial && !key.empty() && !wall.shape.IsNull()) {
+    const std::lock_guard<std::mutex> lock(t.mutex);
+    t.now.emplace(std::move(key), wall.shape);
+  }
+  return built;
 }
 
 }  // namespace sbr::doc::wallshapes
