@@ -4338,6 +4338,7 @@ bool Viewport::fitWhenOutOfView(const doc::ObjectId& id) {
   }
   // Each corner is met once for each of its two edges.
   if (corners == 0 || seen > 2) return false;
+  syncNow();  // fitAll() counts what is displayed, and the one just made is not yet
   fitAll();
   return true;
 }
