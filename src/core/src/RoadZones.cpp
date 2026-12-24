@@ -83,6 +83,43 @@ double RoadZoneRoad::station(const gp_Pnt& p) const {
   return (p.X() - origin.X()) * inward.X() + (p.Y() - origin.Y()) * inward.Y();
 }
 
+RoadSurface roadSurfaceOf(const Document& document, const SiteRoad& road) {
+  RoadSurface out;
+  out.zMm = road.surfaceZ;
+  const auto& site = document.settings().siteBoundary;
+  if (!site) return out;
+  const auto study = savedHeightStudy(document);
+  if (!study) return out;
+  if (site->road && *site->road == road) {
+    if (study->road && study->road->range.roadWidthMm > 0 && study->road->slope > 0)
+      out.startZMm = study->road->edgeHeightMm - study->road->range.roadWidthMm * study->road->slope;
+  } else {
+    for (std::size_t i = 0; i < site->otherRoads.size(); ++i)
+      if (site->otherRoads[i] == road)
+        if (const HeightStudyRoad* given = studyRoad(*study, i + 1)) out.startZMm = given->roadZMm;
+  }
+  if (!out.zMm && out.startZMm && study->groundZMm - *out.startZMm <= 1000.0 + 1e-6) {
+    out.zMm = out.startZMm;
+    out.fromStudy = true;
+  }
+  return out;
+}
+
+std::string roadSurfaceIssue(const Document& document, const SiteRoad& road) {
+  const RoadSurface surface = roadSurfaceOf(document, road);
+  if (!surface.zMm) return "路面の中心の高さ 未入力（道路・接道情報で入れます。配置図の高低差と断面図に書く値）";
+  if (surface.fromStudy || !surface.startZMm) return {};
+  const auto study = savedHeightStudy(document);
+  if (!study) return {};
+  // 令135条の2第1項: a site 1 m or more over the road: the start lifted by half of (the difference − 1 m).
+  const double start = *surface.zMm + std::max(0.0, (study->groundZMm - *surface.zMm - 1000.0) / 2.0);
+  if (std::abs(start - *surface.startZMm) <= 1.0) return {};
+  char text[256];
+  std::snprintf(text, sizeof text, "路面の中心の高さ Z %.0f mm から出る道路斜線の起点は Z %.0f mm、高さの検討は Z %.0f mm（食い違い）",
+                *surface.zMm, start, *surface.startZMm);
+  return text;
+}
+
 std::array<int, 3> roadZoneColor(std::size_t index) {
   static const std::array<int, 3> colors[] = {{86, 140, 214}, {232, 150, 60}, {92, 172, 102}, {170, 110, 190}, {200, 90, 90}};
   return colors[index % 5];

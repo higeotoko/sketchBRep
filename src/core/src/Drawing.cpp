@@ -1,5 +1,6 @@
 #include <BRepBuilderAPI_Copy.hxx>
 #include "sbr/ConstructionQuantity.h"
+#include "KeptArguments.h"  // lane fuzz1
 #include "sbr/ConstructionRoofFit.h"
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionWall.h"
@@ -15,6 +16,7 @@
 #include "DrawMemo.h"  // lane perfdrawings2
 #include "DrawHiddenJobs.h"  // lane perfdrawings3
 #include "sbr/Probe.h"
+#include "WorkMarks.h"
 #include "DrawingInternal.h"  // lane sitedraw
 #include "sbr/draw/SheetCheck.h"
 #include <map>
@@ -52,6 +54,7 @@
 #include "sbr/doc/RegionalRules.h"  // docs/lanes/gfix.md
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
+#include "sbr/doc/Furnishing.h"  // docs/lanes/furniture1.md
 #include "sbr/doc/AtticStorage.h"     // docs/lanes/rebarloft.md
 #include "sbr/doc/FoundationRebar.h"  // docs/lanes/rebarloft.md
 #include "sbr/doc/FoundationOutdoor.h"  // docs/lanes/porch2.md
@@ -330,6 +333,36 @@ constexpr double kOnPlane = 1e-4;  // mm: an edge / face on the cut plane
 // Where the view puts world points: (u, v) on the sheet, w towards the viewer.
 // docs/369: the road an elevation or section sees across (its edge running towards the viewer), out of every road of the
 // site (a corner site has more than one); without one such, the first road with a width (the callers check the angle).
+// Lane auditfix1 (審査 A-3): a height from the building's GL, 「GL±0」「GL-400」, with the site's datum's when the levels are
+// written from another (例題H: 「±0（GL-400）」, its levels from the road's side).
+std::string groupedMm(double mm) {
+  char b[32];
+  std::snprintf(b, sizeof b, "%.0f", std::abs(mm));
+  std::string t = b;
+  for (int i = static_cast<int>(t.size()) - 3; i > 0; i -= 3) t.insert(static_cast<std::size_t>(i), ",");
+  return t;
+}
+std::string fromGlWords(const doc::Document& document, double z, double glZ) {
+  const auto words = [](double mm) {
+    const std::string t = groupedMm(mm);
+    if (t == "0") return std::string("±0");
+    return (mm < 0 ? "-" : "+") + t;  // (a DXF's cp932 has no U+2212)
+  };
+  const double datum = siteDatumZ(document);
+  const std::string gl = "GL" + words(z - glZ);
+  return std::abs(datum - glZ) < 0.5 ? gl : words(z - datum) + "（" + gl + "）";
+}
+// The words for a road's surface: its height, or that it is not entered (never guessed).
+std::string roadSurfaceWords(const doc::Document& document, const doc::SiteRoad& road, double glZ) {
+  const doc::RoadSurface surface = doc::roadSurfaceOf(document, road);
+  return "路面の中心の高さ " + (surface.zMm ? fromGlWords(document, *surface.zMm, glZ) : std::string("未入力"));
+}
+std::optional<double> designGroundZ(const doc::Document& document) {
+  std::optional<double> gl;
+  for (const doc::FloorLevel& l : document.settings().levels)
+    if (doc::isGroundLevelName(l.name) && l.name.find("平均") == std::string::npos) gl = l.elevation;
+  return gl;
+}
 struct SeenRoad {
   std::optional<doc::SiteBoundaryGeometry> boundary;
   std::optional<std::array<gp_Pnt, 2>> edge;
@@ -501,6 +534,9 @@ bool selected(const doc::Document& d, const doc::Object& o, const ViewSpec& spec
   // elevation their pipes under GL. The 基礎・土台伏図 and the 杭位置図 mark them (addPileMarks); the foundation's
   // section detail draws a pile's head.
   if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "foundation_pile") return false;
+  // Lane furniture1: the 造作 are of the construction set's 平面詳細図, 展開図 and 造作の図, which draw them themselves
+  // (FurnishingSheets.h): the application's drawings are the same with and without them.
+  if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == doc::kFurnishing) return false;
   // Lane mep1 段 2: a pipe's or a cable's run is drawn by the services plans only (addMepPlanMarks, its system's line).
   if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "pipe_run") return false;
   // docs/lanes/roofparts1.md: the parts on a roof (軒樋…) are of the 屋根伏図, the elevations, the sections and the storeys'
@@ -1429,6 +1465,8 @@ std::string formatMm(double v) {
 
 }  // namespace
 
+std::optional<Item> insulationMark(const gp_Pnt2d& a, const gp_Pnt2d& b, double thickness, double scale) { return insulationZigzag(a, b, thickness, scale); }
+
 namespace detail {
 double levelDatumZ(const doc::Document& document) { return siteDatumZ(document); }  // lane nobori6
 }  // namespace detail
@@ -1994,9 +2032,23 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       const auto& road = *roadOnEdge.road;
       const auto entered = [](double mm) { return mm > 0 ? metres(mm) : std::string("未入力"); };
       const std::string which = roads.size() > 1 ? "道路 " + std::to_string(&roadOnEdge - roads.data() + 1) + "　" : "";
+      // Lane auditfix1 (審査 A-3; 規則1条の3 表一(い) 配置図 「敷地と敷地の接する道の境界部分との高低差」): the road's surface against
+      // the site's ground, in the road's own note and marked on the road.
+      std::string surfaceWords, stepWords;
+      if (spec.title != "地盤面算出表") {
+        const double glZ = designGroundZ(document).value_or(siteDatumZ(document));
+        const doc::RoadSurface surface = doc::roadSurfaceOf(document, road);
+        stepWords = "　敷地と道路の高低差 未入力";
+        if (surface.zMm) {
+          const double step = *surface.zMm - glZ;
+          surfaceWords = "路面の中心 " + fromGlWords(document, *surface.zMm, glZ);
+          stepWords = "　敷地と道路の高低差 " + groupedMm(std::abs(step)) + " mm" +
+                      (std::abs(step) < 0.5 ? "" : step < 0 ? "（道路が低い）" : "（道路が高い）");
+        }
+      }
       view.calculationNotes.push_back("太実線：道路側境界　" + which + "道路種別 " +
           (road.kind.empty() ? std::string("未入力") : road.kind) + "　幅員 " + entered(road.widthMm) +
-          "　接道長（入力） " + entered(road.frontageMm));
+          "　接道長（入力） " + entered(road.frontageMm) + stepWords);
       view.calculationNotes.push_back("道路情報の根拠：" + road.source);
       // docs/302: the road itself when its width is given: its far side (thin), its centre line (dash-dot,
       // the line road setbacks and slant planes are measured from) and its width, as site plans show
@@ -2105,6 +2157,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             if (angle < -M_PI / 2 + 1e-9) angle += M_PI;
             name.angle = angle;
           }
+          if (!surfaceWords.empty()) view.bracingMarks.push_back({proj.uv(at(mid, road.widthMm / 2, 0)), surfaceWords, 2.5});
           view.items.push_back(std::move(name));
           // docs/304: a road under 4 m entered as a 法42条2項 road: the setback line (道路後退線), 2 m from
           // the centre line on the site's side, in the boundary's pen (it becomes the road's boundary), with
@@ -2461,7 +2514,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       if (wall) legend += "二重線＝ブロック等の塀（壁の厚さ）";
       if (fence) legend += std::string(wall ? "、" : "") + "線を横切るひげ＝フェンス";
       legend += "。太線 新設・細線 既存" + std::string(removed ? "・破線と× 撤去" : "") +
-                "。高さは塀の足元の低い側の地盤から（擁壁の上は擁壁の天端から）";
+                "。高さは塀の足元の低い側の地盤（擁壁の上は天端）から";
       view.calculationNotes.push_back(legend);
       if (!fences.source.empty()) view.calculationNotes.push_back("塀の根拠：" + fences.source);
     }
@@ -2839,6 +2892,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               BRepAlgoAPI_Cut cut;
               cut.SetArguments(arguments);
               cut.SetTools(tools);
+              cut.SetNonDestructive(Standard_True);  // lane fuzz1
               cut.Build();
               if (cut.IsDone()) world = cut.Shape();
             }
@@ -2869,6 +2923,14 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     const bool gone = cutting && uz0 > kOnPlane && lower != detail::LowerStoreyPart::SeenFromAbove;
     const bool beyondDepth = !sitePlan && uz1 < -keepDepth;
     if (gone || beyondDepth) continue;
+    // Lane houses2: a floor plan looks 400 under its floor (docs/251), and the frame's floor is not on it: where the floor's
+    // beams are shallow (300) the heads of the storey below's columns came into that and stood as empty squares in this
+    // storey's rooms. A column, stud or brace that ends under this floor is the storey below's: not on this plan.
+    if (storeyFloor && uz0 < -keepDepth && spec.frame.Location().Z() + uz1 < storeyFloor->floorZ - 1.0 && doc::storeyPlan(spec)) {
+      static const std::set<std::string> kUprights = {"column", "through_column", "stud", "brace"};
+      const auto kindOf = o.attributes.find("kind");
+      if (kindOf != o.attributes.end() && kUprights.count(kindOf->second)) continue;
+    }
     const bool across = cutting && uz1 > kOnPlane && lower != detail::LowerStoreyPart::SeenFromAbove;
     if (body && !o.hiddenEdges.empty()) {  // lane intersect
       for (const auto& l : doc::hiddenEdgeLines(o, document.worldTransform(o), n)) {
@@ -3010,7 +3072,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             const double x = (c1 * b2 - c2 * b1) / det, y = (a1 * c2 - a2 * c1) / det;
             BRepBuilderAPI_MakeEdge upright(gp_Pnt(x, y, box.CornerMin().Z() - 1), gp_Pnt(x, y, box.CornerMax().Z() + 1));
             if (!upright.IsDone()) continue;
-            BRepAlgoAPI_Common inside(upright.Edge(), worldCopy());
+            KeptArguments<BRepAlgoAPI_Common> inside(upright.Edge(), worldCopy());
             if (!inside.IsDone()) continue;
             for (TopExp_Explorer e(inside.Shape(), TopAbs_EDGE); e.More(); e.Next()) {
               BRepAdaptor_Curve curve(TopoDS::Edge(e.Current()));
@@ -3057,7 +3119,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                 const Bnd_Box box = geom::exactBounds(worldCopy());
                 BRepBuilderAPI_MakeEdge upright(gp_Pnt(x, y, box.CornerMin().Z() - 1), gp_Pnt(x, y, box.CornerMax().Z() + 1));
                 if (upright.IsDone()) {
-                  BRepAlgoAPI_Common inside(upright.Edge(), worldCopy());
+                  KeptArguments<BRepAlgoAPI_Common> inside(upright.Edge(), worldCopy());
                   if (inside.IsDone())
                     for (TopExp_Explorer e(inside.Shape(), TopAbs_EDGE); e.More(); e.Next()) {
                       BRepAdaptor_Curve curve(TopoDS::Edge(e.Current()));
@@ -3100,7 +3162,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         // slope, each over the part of the cut where that slope is the nearest.
         std::vector<std::function<double(const gp_Pnt&)>> acrossSlopes;
         if (spec.hatchScale > 0.0) {
-          const bool detailHatch = spec.hatchScale <= 50.0;  // lane draw4: a detail's scale (1:50 or finer)
+          const bool detailHatch = spec.hatchScale <= 50.0 ||  // lane draw4: a detail's scale (1:50 or finer)
+                                   (spec.workInFull && (spec.mep || spec.framingPreset == doc::kCeilingPlanPreset));  // lane sitefix2 (B-6)
           const auto usage = doc::Modeler::layerUsage(document, o);
           // Lane drawpolish1: at a detail's scale the insulation only in the layers it is given for (a layer named as it: not
           // between the studs too).
@@ -3523,7 +3586,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       marksNotes.assign(view.calculationNotes.begin() + static_cast<std::ptrdiff_t>(before), view.calculationNotes.end());
       view.calculationNotes.resize(before);
     }
-    if (clearance) {
+    if (clearance && wallDistances) {
+      // Lane refcompare1: the drawing has the distances to the walls (and the eaves): not a second one, to the projection.
+    } else if (clearance) {
       view.calculationNotes.push_back("道路側境界から建物上面投影線までの最短距離（参考） " + clearance->text);
       if (!exterior && !wallDistances && clearance->a.Distance(clearance->b) > tolerance::kLinear) view.dimensions.push_back(*clearance);
     } else if (roadEdge) {
@@ -3838,13 +3903,15 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       view.bracingMarks.push_back(std::move(pitchMark));
     }
   if ((sitePlan && !exterior) || (spec.kind == ViewKind::Plan && spec.framingPreset.empty() &&
-                   !spec.memberLabels && spec.bracingFloor.empty() && !spec.insulation && spec.within.empty())) {
+                   !spec.memberLabels && spec.bracingFloor.empty() && !spec.insulation && spec.within.empty() &&
+                   !(spec.mep && spec.workInFull))) {  // lane sitefix2 (A-9)
     const auto fire = doc::fireSpreadStudy(document, true, false);
     if (fire.configured && !fire.issue.empty()) view.calculationNotes.push_back(fire.issue);
     if (!fire.conditions.source.empty()) {
       view.calculationNotes.push_back("延焼ラインの基準線資料　" + fire.conditions.source);
       view.calculationNotes.push_back("延焼ラインは登録した基準線からの範囲。例外と防火設備は別途照合。");
     }
+    if (sitePlan) detail::gatherSiteSources(view.calculationNotes);  // lane refcompare1
     int threshold = 0;
     if (!sitePlan) {
       for (const auto& floor : fire.floors) {
@@ -4101,6 +4168,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       for (std::size_t i = 0; i < columns.size(); ++i)
         columnTags.push_back({columns[i].at, std::to_string(i + 1), columns[i].through, columns[i].rank});
     }
+    // Lane sitefix3 (C-4): the construction set's 柱頭柱脚金物算定平面図 has the joints' marks alone (the letters, the areas and
+    // the 四分割's values are the 耐力壁配置図's): mixed in one row, which mark was which post's could not be followed.
+    const bool jointsOnly = spec.workInFull && spec.columnJoints;
     if (report.is_object()) {
       // Lane hdraw (例題H の最後の比べ #2): a 耐力壁 and a 準耐力壁等 on the same interval (熊本の作成例 0-10's A and a on one
       // frame) take one mark, "A・a": two marks there stepped each other off the frame, out of the building.
@@ -4145,7 +4215,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           if (wallDir.X() < -1e-9 || (std::abs(wallDir.X()) <= 1e-9 && wallDir.Y() < 0)) wallDir.Reverse();
           at.Translate(gp_Vec2d(wallDir.Y(), -wallDir.X()) * (100.0 + 2.5 * paperScale));
         }
-        if (!folded) view.bracingMarks.push_back(View::BracingMark::led(at, onWall, label, 2.5));
+        if (!folded && !jointsOnly) view.bracingMarks.push_back(View::BracingMark::led(at, onWall, label, 2.5));
         // docs/397 (A1-8): a 準耐力壁等 (告示1100号 別表第十) drawn apart from the 耐力壁: its thick line with short ticks
         // across every 3 mm on paper.
         const bool semi = w.value("kind", std::string()) == "semi";
@@ -4168,7 +4238,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         ++walls;
       }
       for (const auto& row : report.value("quarter_balance", nlohmann::json::array())) {
-        if (row.value("floor", std::string()) != spec.bracingFloor) continue;
+        if (jointsOnly || row.value("floor", std::string()) != spec.bracingFloor) continue;
         // docs/349: the side parts of a row together span the plan; each note points at the middle of its part's
         // outer edge (the building's side), not its centre, so its leader stays short and off the plan.
         double bx0 = 1e300, by0 = 1e300, bx1 = -1e300, by1 = -1e300;
@@ -4225,7 +4295,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         }
       }
     }
-    view.calculationNotes.push_back(walls > 0 ? "脇の英字は耐力壁の壁記号（仕様・倍率・長さは耐力壁仕様一覧と存在壁量の算定の表）　破線：壁量に入れていない壁、四分割の側端部分"
+    view.calculationNotes.push_back(jointsOnly && walls > 0
+                                        ? "金物の記号だけを書いています。壁記号・室・四分割の側端部分は耐力壁配置図にあります。　破線：壁量に入れていない壁"
+                                    : walls > 0 ? "脇の英字は耐力壁の壁記号（仕様・倍率・長さは耐力壁仕様一覧と存在壁量の算定の表）　破線：壁量に入れていない壁、四分割の側端部分"
                                               : "この階の耐力壁は、壁量の計算の入力にありません");
   }
 
@@ -4281,7 +4353,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             if (d[0].Distance(d[1]) < 1.0) continue;
             BRepBuilderAPI_MakeEdge diagonal(d[0], d[1]);
             if (!diagonal.IsDone()) continue;
-            BRepAlgoAPI_Common inside(diagonal.Edge(), area.region);
+            KeptArguments<BRepAlgoAPI_Common> inside(diagonal.Edge(), area.region);
             if (inside.IsDone()) addLocalEdges(inside.Shape().Moved(TopLoc_Location(proj.toLocal)), Pen::Visible, deflection, crossLines);
           }
         }
@@ -4362,6 +4434,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       double left = 1e300, right = -1e300;
       for (const auto& [id, sides] : cutStems)
         if (!sides.empty()) left = std::min(left, sides.front()[0]), right = std::max(right, sides.back()[0]);
+      // Lane houses2 (例題J・K, all four readers): insulated for the 土間床等 only, the bands were at every outer stem and none at
+      // the stems between the earth floor and the underfloor: on the stems round the earth floors, on their side of it.
+      const bool earthOnly = doc::foundationInsulationForEarthOnly(document);
+      const gp_Trsf toWorld = proj.toLocal.Inverted();
       for (const doc::FoundationStemInsulation& s : doc::foundationStemInsulation(document)) {
         const auto cutStem = std::find_if(cutStems.begin(), cutStems.end(), [&](const auto& c) { return c.first == s.id; });
         if (s.text.empty() || cutStem == cutStems.end()) continue;
@@ -4398,6 +4474,20 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           insulationPieces.push_back({gp_Pnt2d(u, face[1]), gp_Pnt2d(u, face[2]), s.id});
           marked = true;
         };
+        if (earthOnly) {
+          for (std::size_t i = 0; i + 1 < sides.size(); ++i) {
+            const double middle = (sides[i][0] + sides[i + 1][0]) / 2, width = sides[i + 1][0] - sides[i][0];
+            if (width < 50.0 || width > 350.0) continue;  // a stem's two faces
+            const auto into = doc::intoEarthFloorAt(document, gp_Pnt(middle, sides[i][1], 0).Transformed(toWorld), width / 2 + 60.0);
+            if (!into) continue;
+            const double toward = gp_Vec(*into).Transformed(proj.toLocal).X();
+            if (std::abs(toward) < 0.5) continue;  // cut along it
+            if (toward > 0) mark(sides[i], sides[i + 1], 1.0);
+            else mark(sides[i + 1], sides[i], -1.0);
+          }
+          if (marked) insulationMarked["基礎"][s.text + "（土間床等のまわりだけ）"].insert(s.id);
+          continue;
+        }
         if (sides.size() >= 2 && std::abs(sides.front()[0] - left) < 1.0) mark(sides[0], sides[1], 1.0);
         if (sides.size() >= 2 && std::abs(sides.back()[0] - right) < 1.0) mark(sides.back(), sides[sides.size() - 2], -1.0);
         if (marked) insulationMarked["基礎"][s.text].insert(s.id);
@@ -4735,7 +4825,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       const auto vOf = [&](double z) { return proj.uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), z)).Y(); };
       std::string previous;
       // Up to 2 m above the building (as the elevations' road slant): above it the limit says nothing more here.
-      const double cap = (top > -1e299 ? top : 0.0) + 2000.0;
+      double cap = (top > -1e299 ? top : 0.0) + 2000.0;
+      // Lane auditfix1 (審査 A-10; 規則第1条の3 表二 「各部分の高さの限度」): a limit wholly above that is drawn all the same, from
+      // its lowest point (高度地区 from 10 m over a 7.4 m house: the note was there, the line nowhere).
+      double lowestLimit = 1e300;
+      for (const auto& span : spec.heightEnvelope) lowestLimit = std::min({lowestLimit, span.a.Y(), span.b.Y()});
+      if (lowestLimit < cap + 6000.0) cap = std::max(cap, lowestLimit + 2000.0);
+      std::map<std::string, double> lowestOf;  // per limit, the lowest height drawn
       for (auto span : spec.heightEnvelope) {
         if (span.a.Y() > cap && span.b.Y() > cap) continue;
         const auto clip = [&](gp_Pnt2d& high, const gp_Pnt2d& low) {
@@ -4747,6 +4843,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         clip(span.b, span.a);
         const gp_Pnt2d a(span.a.X(), vOf(span.a.Y())), b(span.b.X(), vOf(span.b.Y()));
         view.items.push_back(line(Pen::HeightLimit, a, b));
+        const double low = std::min(span.a.Y(), span.b.Y());
+        if (const auto it = lowestOf.find(span.source); it == lowestOf.end() || low < it->second) lowestOf[span.source] = low;
         if (span.source == previous) continue;
         previous = span.source;
         Item label;
@@ -4763,6 +4861,17 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       view.calculationNotes.push_back(
           std::string("高さ制限：高さ制限の確認で入力した値による、この断面での最も低い制限（道路・隣地・北側・高度地区）。"
                       "隣地斜線は近似。未確認の範囲は描いていない。") + doc::lawNotJudgedAside());  // lane persona5
+      if (!lowestOf.empty()) {  // lane auditfix1: the limits' heights in figures, from the sheet's ±0
+        std::string words;
+        for (const auto& [source, z] : lowestOf) {
+          const double h = z - siteDatumZ(document);
+          words += (words.empty() ? "" : "、") + source + " " + (h < 0 ? "-" : "+") + groupedMm(h);
+        }
+        view.calculationNotes.push_back("各部分の高さの限度：線で示す。描いた線の一番低い所の高さ " + words);
+      } else if (lowestLimit < 1e299) {
+        view.calculationNotes.push_back("各部分の高さの限度：この断面では一番低い所でも建物の最も高い所より " +
+                                        groupedMm(lowestLimit - (top > -1e299 ? top : 0.0)) + " mm 上（線は描いていない）");
+      }
       detail::addDistrictSectionNotes(spec, view);  // lane district2
     }
     // docs/303: the ground line (GL): the level named GL (or the study's GL), across the building and a
@@ -4770,9 +4879,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     // submitted elevations and sections draw the ground. Not drawn without a GL: no ground is guessed.
     {
       std::optional<double> gl = study.glZ;
-      if (!gl)
-        for (const doc::FloorLevel& l : document.settings().levels)
-          if (doc::isGroundLevelName(l.name) && l.name.find("平均") == std::string::npos) gl = l.elevation;
+      if (!gl) gl = designGroundZ(document);
       double left = 1e300, rightmost = -1e300;
       for (const doc::Object& o : document.objects()) {
         if (o.shape.IsNull() || !document.isVisible(o.id)) continue;
@@ -4802,6 +4909,15 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         std::vector<SeenRoad> seenRoads = roadsSeenAcross(document, spec);  // lane ifix (誤-3): each road seen across
         std::optional<doc::RoadZoning> zoning;  // lane smallfix9: read once, for a road other than the first
         bool zoningRead = false;
+        // Lane auditfix1 (審査 A-3): each road is drawn at its own height, not on the GL's line: the ground's line over the road
+        // (and past its far side, where the height is not known) at the road's.
+        struct RoadGround {
+          double u, direction, v;  // the site-side boundary, the way the road is from it, the road's height in the view
+        };
+        std::vector<RoadGround> roadGrounds;
+        const auto viewV = [&](double z) {
+          return proj.uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), z)).Y();
+        };
         if (seenRoads.empty())
           if (auto one = roadSeenAcross(document, spec)) seenRoads.push_back(std::move(*one));
         for (const SeenRoad& seenRoad : seenRoads) {
@@ -4821,6 +4937,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             const auto uAt = [&](double across) {
               return proj.uv(gp_Pnt(mid.X() + out.X() * across, mid.Y() + out.Y() * across, mid.Z())).X();
             };
+            const doc::RoadSurface surface = doc::roadSurfaceOf(document, road);
+            const double v = viewV(surface.zMm ? *surface.zMm : surface.startZMm ? *surface.startZMm : *gl);  // the road's
             const double height = std::max(top - *gl, 3000.0) * 0.6;
             const double vTop = proj.uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), *gl + height)).Y();
             std::vector<std::pair<std::size_t, std::size_t>> uprightItems;  // each upright's line and name (lane drawcheck §11)
@@ -4857,6 +4975,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               return d;
             };
             const double ua = uAt(0), ub = uAt(road.widthMm);
+            roadGrounds.push_back({ua, ub > ua ? 1.0 : -1.0, v});
+            view.bracingMarks.push_back({gp_Pnt2d((ua + ub) / 2, v), "前面道路の" + roadSurfaceWords(document, road, *gl), 2.5});
+            if (spec.kind == ViewKind::Section && surface.zMm) {
+              char text[96];
+              std::snprintf(text, sizeof text, "前面道路の路面の中心から建築物の最高の部分まで %.3f m", (top - *surface.zMm) / 1000.0);
+              view.calculationNotes.push_back(text);
+            }
             view.dimensions.push_back({gp_Pnt2d(std::min(ua, ub), v), gp_Pnt2d(std::max(ua, ub), v), gp_Vec2d(0, -8.0 * sp),
                                        grouped(road.widthMm)});
             if (setback) {
@@ -5071,8 +5196,26 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         const detail::GroundProfile ground = detail::groundProfile(document, spec, *gl, siteDatumZ(document), u0, u1);
         for (std::size_t i = 0; i + 1 < ground.line.size(); ++i) {
           const gp_Pnt2d &a = ground.line[i], &b = ground.line[i + 1];
-          view.items.push_back(line(Pen::Ground, gp_Pnt2d(a.X(), v + a.Y() - *gl), gp_Pnt2d(b.X(), v + b.Y() - *gl)));
+          double from = a.X(), to = b.X();
+          for (const RoadGround& r : roadGrounds) (r.direction > 0 ? to = std::min(to, r.u) : from = std::max(from, r.u));
+          if (!(to > from)) continue;
+          const auto at = [&](double u) { return v + a.Y() + (b.X() > a.X() ? (b.Y() - a.Y()) * (u - a.X()) / (b.X() - a.X()) : 0.0) - *gl; };
+          view.items.push_back(line(Pen::Ground, gp_Pnt2d(from, at(from)), gp_Pnt2d(to, at(to))));
         }
+        const auto roadAt = [&](double u) -> const RoadGround* {
+          for (const RoadGround& r : roadGrounds)
+            if ((u - r.u) * r.direction > 0) return &r;
+          return nullptr;
+        };
+        for (const RoadGround& r : roadGrounds) {
+          const double end = r.direction > 0 ? u1 : u0, site = v + ground.at(r.u) - *gl;
+          if (std::abs(site - r.v) > 0.5) view.items.push_back(line(Pen::Ground, gp_Pnt2d(r.u, site), gp_Pnt2d(r.u, r.v)));
+          view.items.push_back(line(Pen::Ground, gp_Pnt2d(std::min(r.u, end), r.v), gp_Pnt2d(std::max(r.u, end), r.v)));
+        }
+        // A section along the road (not across it): the height among the notes.
+        if (spec.kind == ViewKind::Section && !spec.insulation && !spec.withoutSite && roadGrounds.empty())
+          if (const auto& site = document.settings().siteBoundary; site && site->road)
+            view.calculationNotes.push_back("前面道路の" + roadSurfaceWords(document, *site->road, *gl) + "（この断面は道路を横切らない）");
         // Past the building's ends, under the line, put where nothing is drawn when the sheet is laid out. Between them the
         // spans and the foundation's lines leave no place by the line: the note gives those heights with their points.
         for (const auto& [at, words] : ground.labels)
@@ -5084,7 +5227,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         // The symbol only past the building's ends: under the building the span dimensions are read.
         for (const auto& [from, to] : {std::make_pair(u0, left), std::make_pair(rightmost, u1)})
           for (double u = from + step / 2; u + len <= to; u += step) {
-            const double g = v + ground.at(u + len / 2) - *gl;
+            const RoadGround* road = roadAt(u + len / 2);
+            const double g = road ? road->v : v + ground.at(u + len / 2) - *gl;
             view.items.push_back(line(Pen::Visible, gp_Pnt2d(u + len, g), gp_Pnt2d(u, g - len)));
           }
       }
@@ -5541,6 +5685,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                                          : "(FL" + std::string(f > 0 ? "+" : "-") + std::to_string(std::llabs(f)) + ")");
                 }
                 if (electrical) lines.resize(1);  // lane light1: the name only
+                if (doc::namedAsVoid(r.name)) lines.resize(1);  // lane houses2: no floor there, so no area and no CH of its own
                 roomLines[r.id] = std::move(lines);
               }
             }
@@ -5552,6 +5697,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               }
             }
           }
+          if (spec.workInFull && spec.columnJoints) continue;  // lane sitefix3 (C-4): the 耐力壁配置図 has the rooms
           if (const auto tag = roomTags->find(o.id); tag != roomTags->end()) text.text = tag->second;
           if (const auto lines = roomLines.find(o.id); lines != roomLines.end() && !t->target) {
             const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
@@ -5741,7 +5887,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   // (改正建築基準法 2階建ての木造一戸建て住宅等の確認申請・審査マニュアル, 耐力壁図 legend) draws them: beside the
   // wall line, an open right triangle for a single brace, its upright side at the brace's head (柱頭), and an open
   // isosceles triangle for crossed braces (ダブル). Plans and bracing plans; framing plans draw the members.
-  if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && !electrical) {
+  if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && !electrical && !(spec.mep && spec.workInFull)) {
     const double cutZ = spec.frame.Location().Z();
     const double paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
     struct BraceEnds {
@@ -5989,6 +6135,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   // docs/364: the 基礎・土台伏図 marks the anchor bolts (●, 0.8 mm radius on paper) and the sills' joints (▽ beside the sill) the
   // frame generator placed (docs/362: MLIT manual 本編 p.122 図3-41). The bolts are drawn as the sheet shows them,
   // not as their small model (a 12 mm cylinder under the sill would be lost at 1:50).
+  doc::cutBeamsAtCrossings(document, spec, view);  // lane sitefix2 (B-14)
   if (spec.kind == ViewKind::Plan && spec.framingPreset == "foundation") addPileMarks(document, spec, proj, view);  // lane pile2
   doc::addFloorHoleMarks(document, spec, proj.toLocal, view);  // lane drawlabels (D-22): the stairwell crossed and named
   detail::addSlopedBeamMarks(document, spec, drawn, view);  // lane nobori3: the 登り梁's fall, ridge line, tops and pitch
@@ -6139,7 +6286,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   // docs/335: openings given as 防火設備: 防 in a small box just outside the wall by the opening, as the MLIT manual's
   // plan marks them, on the plan of the storey whose walls the cut passes; the legend names their specification.
   // Lane workfix1: not on the construction set's 電灯・コンセント図 (the plan's words are left out there, the box stayed empty).
-  if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && spec.bracingFloor.empty() && !spec.insulation && !spec.electricalInFull) {
+  if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && spec.bracingFloor.empty() && !spec.insulation && !spec.electricalInFull &&
+      !(spec.mep && spec.workInFull)) {
     const double cutZ = spec.frame.Location().Z();
     const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
     for (const doc::OpeningRow& row : doc::openingSchedule(document).rows) {
@@ -6256,6 +6404,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     const auto materialOf = [&](const std::string& role) {
       for (const auto& m : materials)
         if (m.role == role) return m.material;
+      if (role == "wall_panel" || role == "floor_sheathing" || role == "roof_sheathing") return std::string();  // lane houses2: 「それ以外」 is the timber's
       for (const auto& m : materials)
         if (m.role == "default") return m.material;
       return std::string();
@@ -6270,6 +6419,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     const auto gradeOf = [&](const std::string& role) {
       for (const auto& m : materials)
         if (m.role == role) return m.grade;
+      if (role == "wall_panel" || role == "floor_sheathing" || role == "roof_sheathing") return std::string();
       for (const auto& m : materials)
         if (m.role == "default") return m.grade;
       return std::string();
@@ -6318,7 +6468,40 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         const std::string name = part.value("role_name", role);
         if (std::find(names.begin(), names.end(), name) == names.end()) names.push_back(name);
       }
-      view.members.push_back({proj.uv(p), mark + " " + part.at("section").get<std::string>(), std::move(body), role,
+      gp_Pnt2d pointed = proj.uv(p);
+      // Lane sitefix3 (C-3): on the construction set's 軸組図 the leader's end is on what is drawn: a rafter running away from
+      // the line is drawn for the depth of the view only, and its middle may be behind that (the mark pointed at nothing).
+      if (cutting && spec.workInFull && spec.kind == ViewKind::Section && spec.sectionDepth > 0)
+        if (const doc::Object* o = document.find(part.at("id").get<std::string>()); o && !o->shape.IsNull()) {
+          std::vector<gp_Pnt2d> seen;
+          const TopoDS_Shape shape = document.worldShape(*o);
+          for (TopExp_Explorer e(shape, TopAbs_EDGE); e.More(); e.Next()) {
+            TopoDS_Vertex v0, v1;
+            TopExp::Vertices(TopoDS::Edge(e.Current()), v0, v1);
+            if (v0.IsNull() || v1.IsNull()) continue;
+            const gp_Pnt a = proj.local(BRep_Tool::Pnt(v0)), b = proj.local(BRep_Tool::Pnt(v1));
+            double from = 0.0, to = 1.0;  // the part of the edge between the plane and the view's depth
+            const double run = b.Z() - a.Z();
+            if (std::abs(run) < 1e-9) {
+              if (a.Z() > 1e-6 || a.Z() < -spec.sectionDepth - 1e-6) continue;
+            } else {
+              const double t0 = (0.0 - a.Z()) / run, t1 = (-spec.sectionDepth - a.Z()) / run;
+              from = std::max(from, std::min(t0, t1)), to = std::min(to, std::max(t0, t1));
+              if (from > to) continue;
+            }
+            for (const double t : {from, to}) seen.emplace_back(a.X() + (b.X() - a.X()) * t, a.Y() + (b.Y() - a.Y()) * t);
+          }
+          seen = convexHull(std::move(seen));
+          if (seen.size() >= 3) {
+            double u0 = 1e300, u1 = -1e300, w0 = 1e300, w1 = -1e300;
+            for (const gp_Pnt2d& q : seen) u0 = std::min(u0, q.X()), u1 = std::max(u1, q.X()), w0 = std::min(w0, q.Y()), w1 = std::max(w1, q.Y());
+            if (pointed.X() < u0 - 1 || pointed.X() > u1 + 1 || pointed.Y() < w0 - 1 || pointed.Y() > w1 + 1) {
+              pointed = gp_Pnt2d((u0 + u1) / 2, (w0 + w1) / 2);
+            }
+            body = seen;  // (the mark is moved along it below: along what is drawn only)
+          }
+        }
+      view.members.push_back({pointed, mark + " " + part.at("section").get<std::string>(), std::move(body), role,
                               part.value("role_name", role), materialOf(role)});
       {  // lane structdraw (C-2)
         const auto& r = markRows[mark];
@@ -6385,6 +6568,62 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         if (best > 0) m.at.SetY(at);
       }
     }
+    // Lane sitefix3 (C-3): a 筋かい's mark on the construction set's 軸組図 is pointed where no post or stud crosses it (its
+    // middle is where the 間柱 is: two leaders to one point, and which was which could not be told).
+    if (spec.workInFull && spec.kind == ViewKind::Section) {
+      const auto extent = [](const View::MemberMark& m, int axis) {
+        double lo = 1e300, hi = -1e300;
+        for (const gp_Pnt2d& p : m.body) lo = std::min(lo, axis == 0 ? p.X() : p.Y()), hi = std::max(hi, axis == 0 ? p.X() : p.Y());
+        return std::make_pair(lo, hi);
+      };
+      for (auto& m : marks) {
+        if (m.role != "brace" || m.body.size() < 4) continue;
+        gp_Pnt2d a = m.body[0], b = m.body[1];
+        for (const gp_Pnt2d& p : m.body)
+          for (const gp_Pnt2d& q : m.body)
+            if (p.Distance(q) > a.Distance(b)) a = p, b = q;
+        const gp_Vec2d along(a, b);
+        if (std::abs(along.X()) < 1.0 || std::abs(along.Y()) < 1.0) continue;
+        const gp_Pnt2d middle = m.at;
+        for (const double t : {0.0, 0.1, -0.1, 0.15, -0.15, 0.2, -0.2, 0.25, -0.25}) {
+          const gp_Pnt2d p = middle.Translated(along * t);
+          const bool crossed = std::any_of(marks.begin(), marks.end(), [&](const View::MemberMark& o) {
+            if (&o == &m || o.body.size() < 3 || o.role == "brace") return false;
+            const auto [u0, u1] = extent(o, 0);
+            const auto [w0, w1] = extent(o, 1);
+            return p.X() > u0 - 60 && p.X() < u1 + 60 && p.Y() > w0 - 60 && p.Y() < w1 + 60;
+          });
+          if (crossed) continue;
+          m.at = p;
+          break;
+        }
+      }
+    }
+    // Lane sitefix3 (C-5): a 土台's mark points beside a 人通口, not into it (the 人通口's own leader ends there).
+    if (spec.workInFull && spec.kind == ViewKind::Plan && spec.framingPreset == "foundation")
+      for (const doc::Object& root : document.objects()) {
+        const auto stored = root.attributes.find("foundation_plan");
+        if (stored == root.attributes.end() || !document.isVisible(root.id)) continue;
+        const nlohmann::json plan = nlohmann::json::parse(stored->second, nullptr, false);
+        if (!plan.is_object() || !plan.contains("inputs")) continue;
+        for (const auto& p : doc::foundationPassageRows(plan)) {
+          if (!p.is_object() || !p.contains("at") || !p.at("at").is_array() || p.at("at").size() != 2 || !p.contains("along")) continue;
+          const double ax = p.at("along")[0].get<double>(), ay = p.at("along")[1].get<double>(), reach = p.value("width", 600.0) / 2 + 100.0;
+          const gp_Pnt middle(p.at("at")[0].get<double>(), p.at("at")[1].get<double>(), 0);
+          const gp_Pnt2d c = proj.uv(middle), to = proj.uv(middle.Translated(gp_Vec(ax, ay, 0)));
+          const gp_Vec2d along(c, to);
+          if (along.Magnitude() < 0.5) continue;
+          for (auto& m : marks) {
+            if (m.role != "sill" || m.body.size() < 3) continue;
+            const double at = gp_Vec2d(c, m.at).Dot(along), off = std::abs(gp_Vec2d(c, m.at).Crossed(along));
+            if (off > 100.0 || std::abs(at) >= reach) continue;
+            double lo = 1e300, hi = -1e300;  // the 土台 itself, along it
+            for (const gp_Pnt2d& b : m.body) lo = std::min(lo, gp_Vec2d(c, b).Dot(along)), hi = std::max(hi, gp_Vec2d(c, b).Dot(along));
+            if (const bool after = hi - reach >= -reach - lo; after ? hi > reach + 100.0 : lo < -reach - 100.0)
+              m.at.Translate(along * ((after ? reach : -reach) - at));
+          }
+        }
+      }
     static const std::set<std::string> kInRows = {"joist", "rafter", "stud", "floor_girder", "floor_post", "purlin",
                                                   "roof_post", "sloped_beam", "blocking", "floor_sheathing",
                                                   "roof_nuki", "roof_sway_brace"};  // lane sway1
@@ -6423,6 +6662,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       }
     }
     // (after the rows at a pitch: two rafters meeting at the ridge are each in their rows)
+    bool countedRows = false;  // lane sitefix2
     // The pieces of one member laid end to end along their length (each reaching the next, the same mark): one mark in
     // the middle of the run.
     for (const int axis : {0, 1}) {
@@ -6446,6 +6686,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           std::size_t end = start;
           double reach = lohi(row[start], axis).second;
           while (end + 1 < row.size() && lohi(row[end + 1], axis).first <= reach + 1.0) reach = std::max(reach, lohi(row[++end], axis).second);
+          // Lane sitefix2 (B-14): on the construction set's 床伏図 each 床梁 has its own mark (its range reads by its ends);
+          // four or more of one mark in a row, one mark with how many.
+          const bool counted = spec.workInFull && spec.kind == ViewKind::Plan && marks[row[start]].role == "floor_beam";
+          if (counted && end - start < 3) {
+            start = end + 1;
+            continue;
+          }
           if (end > start) {
             // on the piece nearest the run's middle (at that piece's own point: the mark names what is there)
             const double mid = (lohi(row[start], axis).first + reach) / 2;
@@ -6456,12 +6703,14 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               if (std::abs((lo + hi) / 2 - mid) < std::abs((blo + bhi) / 2 - mid)) best = k;
             }
             view.members.push_back(marks[row[best]]);
+            if (counted) view.members.back().text += doc::kInARow + std::to_string(end - start + 1) + "本", countedRows = true;
             for (std::size_t k = start; k <= end; ++k) done[row[k]] = true;
           }
           start = end + 1;
         }
       }
     }
+    if (countedRows) view.calculationNotes.push_back("「続き n本」：同じ符号の床梁が同じ線に n 本続いています（1 本の範囲は梁の端から端まで）。");
     // Lane frame-roof: the rafters that run into a 隅木 or a 谷木 (配付け垂木) stand side by side at an even pitch,
     // each a little shorter than the one before, so each has a mark of its own and their middles lie on a slanted
     // line. Such a row (3 or more, the same section, an even step along and across) is marked once
@@ -6584,6 +6833,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   if (electrical) doc::finishElectricalPlan(document, *electrical, view);  // lane light1
   if (spec.forWork || doc::planDetail(spec))  // lane sitefix1: what does not fit as drawn, on the construction set's sheets
     for (std::string& note : doc::siteFitNotes(doc::siteFits(document), spec.title)) view.calculationNotes.push_back(std::move(note));
+  if (spec.workInFull) doc::addWorkMarks(document, spec, view);  // lane sitefix2
   if (spec.window) clipToWindow(view, *spec.window);  // docs/383
   if (view.items.empty() && view.grids.empty()) {
     return R::failure(cutting ? "Nothing on this side of the cut: check the cut height or the side looked at"

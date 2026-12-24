@@ -1,4 +1,5 @@
 // docs/lanes/kanabakari.md (A6-6): the 矩計図 of the drawing set, from the model.
+#include "WorkMarks.h"
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/SectionDetails.h"
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
@@ -34,6 +35,7 @@
 #include "sbr/doc/FoundationInsulation.h"  // lane energyfix
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/RoofLayers.h"  // lane houses2
 #include "sbr/doc/RoofParts.h"
 #include "sbr/doc/Schedules.h"
 
@@ -734,6 +736,11 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     RoomFinish finish;
     std::optional<double> ceiling;  // world z of the ceiling's underside
     std::optional<double> slopedHere;  // lane nobori4: a sloped ceiling's underside over the cut (world z)
+    std::optional<double> average;     // lane auditfix1: the sloped ceiling's average height (令第21条第2項), mm from the floor
+    const Object* ceilingObject = nullptr;  // lane houses2: that body (its insulation)
+    bool openAbove = false;             // lane houses2: a void over it: its ceiling is the void's
+    ObjectId ceilingRoom;               // lane codereview2: then the void's room, and its ceiling's finish
+    std::string ceilingFinish;
     bool ceilingBody = false;          // lane structdraw (C-5): a ceiling body drawn (else its line is drawn here)
   };
   std::vector<Storey> storeys;
@@ -757,22 +764,51 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
         if (kindOf(o) != "ceiling" || !document.isVisible(o.id)) continue;
         const auto room = o.attributes.find("room");
         if (room == o.attributes.end() || room->second != st.room->id) continue;
-        if (const auto b = boxOf(document, o)) st.ceiling = b->z0, st.ceilingBody = true;
+        if (const auto b = boxOf(document, o)) st.ceiling = b->z0, st.ceilingBody = true, st.ceilingObject = &o;
       }
       if (!st.ceiling && st.finish.ceilingHeight > 0) st.ceiling = st.floor + st.finish.ceilingHeight;
       st.slopedHere = slopedCeilingHere(document, *st.room, st.finish, inside);  // lane nobori4
-      if (st.slopedHere) st.ceiling = *st.slopedHere;
+      if (st.slopedHere) {
+        st.ceiling = *st.slopedHere;
+        if (const auto whole = slopedCeiling(document, *st.room, st.finish)) st.average = whole->average;
+      }
     }
     storeys.push_back(st);
+  }
+  // Lane houses2 (例題K): under a void the lower room goes on up to the void's ceiling: no ceiling of its own there and no floor
+  // of the void's (the sheet drew the 1st storey's ceiling, 「CH=2,400」 and a 2nd floor in the open).
+  for (std::size_t i = 0; i + 1 < storeys.size(); ++i) {
+    Storey &low = storeys[i], &up = storeys[i + 1];
+    if (!low.room || !up.room || !namedAsVoid(up.room->name)) continue;
+    low.ceiling = up.ceiling;
+    low.ceilingObject = up.ceilingObject;
+    low.ceilingBody = up.ceilingBody;
+    low.slopedHere = up.slopedHere;
+    low.average = std::nullopt;
+    low.openAbove = true;
+    low.ceilingRoom = up.room->id;
+    low.ceilingFinish = up.finish.ceiling;
+    up.room = nullptr;
+    up.ceiling = std::nullopt;
+    up.slopedHere = std::nullopt;
   }
   const double face = across(wall.inner);  // the wall's inner face on the drawing
   for (const Storey& st : storeys) {
     if (!st.room) continue;
     const double top = st.ceiling ? *st.ceiling : st.floor + 2400.0;
-    view.items.push_back(textItem(gp_Pnt2d(face + 950.0, at((st.floor + top) / 2)), st.room->name, 3.0));
+    view.items.push_back(textItem(gp_Pnt2d(face + 950.0, at((st.floor + top) / 2)), st.room->name + (st.openAbove ? "（上は吹抜け）" : ""), 3.0));
+    // Lane auditfix1 (審査 A-11): a sloped ceiling: the height dimensioned where its line stands (its end on the ceiling's
+    // line) and said to be that place's; the room's 天井高 is the average, as on the other sheets.
+    if (st.slopedHere && st.average) {
+      const double u = face + 1450.0 + 2.0 * sp;
+      const double here = slopedCeilingHere(document, *st.room, st.finish, cut.point.Translated(outward * (wall.inner - (u - face)))).value_or(*st.ceiling);
+      view.dimensions.push_back({gp_Pnt2d(u, at(st.floor)), gp_Pnt2d(u, at(here)), gp_Vec2d(0, 0), "この位置の高さ " + mm(here - st.floor)});
+      view.items.push_back(textItem(gp_Pnt2d(face + 950.0, at((st.floor + top) / 2) - 5.0 * sp), "平均CH=" + mm(*st.average), 2.5));
+      continue;
+    }
     if (st.ceiling && *st.ceiling > st.floor + 1.0)
       view.dimensions.push_back({gp_Pnt2d(face + 1450.0, at(st.floor)), gp_Pnt2d(face + 1450.0, at(*st.ceiling)), gp_Vec2d(2.0 * sp, 0),
-                                 (st.slopedHere ? "CH=" + mm(*st.ceiling - st.floor) + "（勾配天井）" : "CH=" + mm(*st.ceiling - st.floor))});
+                                 (st.openAbove ? "吹抜けの天井まで " : "CH=") + mm(*st.ceiling - st.floor)});
   }
   const auto sashRows = openingSchedule(document).rows;  // lane drawlabels (D-20)
   for (const WallLine* w : stack) {
@@ -920,7 +956,10 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
           mid = wall.outer + 150.0;
           if (b->z1 - b->z0 > 400.0) z = b->z1 - (mid - outLo) / std::max(1.0, outHi - outLo) * (b->z1 - b->z0) - 60.0;
         }
-        const std::string words = part.value("role_name", role) + " " + part.value("section", std::string());
+        std::string words = part.value("role_name", role) + " " + part.value("section", std::string());
+        // Lane sitefix2 (A-6): on the construction set's, the floor beams' tops from the FL.
+        if (symbols && (role == "rim_beam" || role == "floor_beam"))
+          if (const std::string top = heightFromFloor(document, b->z1); !top.empty()) words += " 天端 " + top;
         auto it = nearest.find(role);
         if (it == nearest.end() || distance < it->second.first)
           nearest[role] = {distance, {gp_Pnt2d(across(mid), at(z)), words}};
@@ -942,7 +981,9 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
   t.headers = {"部位", "層・仕上げ（外から・上から）", "厚さ (mm)", "断熱・備考"};
   if (roof) {
     layerRows(document, *roof->roof, "屋根", t);
-    callout(face + 300.0, roof->z, withLayers(*roof->roof, "屋根", true));
+    // Lane houses2 (例題J): over an insulated ceiling the envelope is the ceiling: 「屋根：断熱 … 未入力」 read as if none was given.
+    const bool ceilingInsulated = Modeler::insulationText(*roof->roof).empty() && !insulatedCeilingsUnder(document, *roof->roof).empty();
+    callout(face + 300.0, roof->z, withLayers(*roof->roof, "屋根", !ceilingInsulated) + (ceilingInsulated && !symbols ? "（断熱は天井）" : ""));
     // docs/lanes/owner-small.md: the structure's specifications or the roof's build-up (屋根の構成), which one, and 要確認
     // when they disagree.
     const RoofingText roofing = roofingText(document, {roof->roof});
@@ -1011,7 +1052,12 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
       slabs.push_back({b->z1, &o});
     }
     std::sort(slabs.begin(), slabs.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-    for (const auto& [top, slab] : slabs) {
+    for (const auto& [slabTop, slab] : slabs) {
+      const double top = slabTop;
+      // lane houses2: open there (a void): the slab's box runs over the place, the slab does not
+      bool open = false;
+      for (std::size_t i = 0; i + 1 < storeys.size(); ++i) open = open || (storeys[i].openAbove && std::abs(storeys[i + 1].floor - top) < 300.0);
+      if (open) continue;
       std::string level;
       for (const FloorLevel& l : floors)
         if (std::abs(l.elevation - top) < 300.0) level = l.name;
@@ -1028,7 +1074,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     t.rows.push_back({"仕上げ（" + it->room->name + "・" + it->level + "）", "床：" + word(f.floor), "",
                       it->ceiling ? "天井高 " + mm(*it->ceiling - it->floor) : "天井高 未入力"});
     t.rows.push_back({"", "壁：" + word(f.wall), "", ""});
-    t.rows.push_back({"", "天井：" + word(f.ceiling), "", ""});
+    t.rows.push_back({"", "天井：" + word(it->openAbove ? it->ceilingFinish : f.ceiling), "", ""});
     if (it->ceiling) {
       // Lane structdraw (C-5): with no ceiling body (its height only from the finish), its line drawn (the 「天井」 leader
       // pointed at nothing).
@@ -1039,8 +1085,28 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
         ceilingLine.points = {gp_Pnt2d(face, at(*it->ceiling)), gp_Pnt2d(across(wall.inner - kInside), at(*it->ceiling))};
         view.items.push_back(std::move(ceilingLine));
       }
-      const auto code = symbols ? symbols->ceilingOf.find(it->room->id) : std::map<ObjectId, std::string>::const_iterator{};
-      callout(face + 600.0, *it->ceiling, symbols && code != symbols->ceilingOf.end() ? code->second + " 天井" : std::string("天井"));
+      // Lane houses2 (例題J: the 155 mm on its ceiling was nowhere on the 矩計図): the ceiling's insulation as a band with the walls'
+      // zigzag, where the model has it (on the board, or on the 桁), and its words with the ceiling's.
+      std::string withInsulation = "天井";
+      if (const auto layer = it->ceilingObject ? ceilingInsulationLayer(document, *it->ceilingObject) : std::nullopt; layer && layer->thickness > 0) {
+        withInsulation += "：" + Modeler::insulationText(*it->ceilingObject) + (layer->position == "beam_top" ? "（桁上）" : "");
+        const double u0 = face, u1 = across(wall.inner - kInside), v0 = at(layer->bottom), v1 = at(layer->bottom + layer->thickness);
+        draw::Item band;
+        band.kind = draw::Item::Kind::Polyline;
+        band.pen = draw::Pen::Visible;
+        band.width = 0.13;
+        band.closed = true;
+        band.points = {gp_Pnt2d(u0, v0), gp_Pnt2d(u1, v0), gp_Pnt2d(u1, v1), gp_Pnt2d(u0, v1)};
+        view.items.push_back(std::move(band));
+        if (auto zigzag = draw::insulationMark(gp_Pnt2d(u0, (v0 + v1) / 2), gp_Pnt2d(u1, (v0 + v1) / 2), layer->thickness, spec.paperScale)) {
+          zigzag->width = 0.13;
+          view.items.push_back(std::move(*zigzag));
+        }
+      }
+      const auto code = symbols ? symbols->ceilingOf.find(it->openAbove ? it->ceilingRoom : it->room->id) : std::map<ObjectId, std::string>::const_iterator{};
+      // Lane sitefix1 (B-3): further in on the construction set's: at 600 the 軒桁's words stand under the ceiling, and the
+      // leader had no way down (例題G: up through the beam and the roof). A sloped one where its height was taken.
+      callout(face + (symbols && !it->slopedHere ? 950.0 : 600.0), *it->ceiling, symbols && code != symbols->ceilingOf.end() ? code->second + " 天井" : withInsulation);
     }
     if (symbols)
       if (const auto code = symbols->floorOf.find(it->room->id); code != symbols->floorOf.end())
@@ -1053,7 +1119,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     // Lane readfix: the sheets by the names they have in the set (an independent foundation has no section of its own).
     const std::string detail = foundationDetailTitle(document);
     t.rows.push_back({"", "寸法・配筋は基礎・土台伏図" + (detail.empty() ? std::string() : "と" + detail) + "による", "", ""});
-    const std::string insulated = foundationInsulationText(document);  // lane energyfix: 基礎断熱
+    const std::string insulated = foundationInsulationWithScope(document);  // lane energyfix: 基礎断熱
     if (!insulated.empty()) t.rows.push_back({"", "基礎断熱（立上り）", "", insulated});
     if (baseTop) callout(core, *baseTop - 150.0, foundationWords(document));  // lane structdraw (C-5): with its sizes
     if (baseTop && !insulated.empty()) {  // docs/467 §5: to the insulation drawn, not to the concrete
@@ -1061,7 +1127,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
       for (const gp_Pnt2d& p : view.stemInsulationAt)
         if (!band || std::abs(p.X() - core) < std::abs(band->X() - core)) band = &p;
       if (band) view.members.push_back({*band, "基礎断熱：" + insulated});
-      else callout(core, *baseTop - 300.0, "基礎断熱：" + insulated);
+      else if (!foundationInsulationForEarthOnly(document)) callout(core, *baseTop - 300.0, "基礎断熱：" + insulated);
     }
   }
   // Lane sectab (例題H の 2 回目の比べ 見2): the wall named as a reader finds it (its side, by the true north when given), not

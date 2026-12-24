@@ -3,6 +3,7 @@
 
 #include <algorithm>
 
+#include <QAction>
 #include <QAbstractButton>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -16,6 +17,7 @@
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTextBrowser>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <nlohmann/json.hpp>
 
@@ -56,13 +58,14 @@ json numberFrom(const QString& text, const QString& what) {
 }
 }  // namespace
 
-SeismicLoadDialog::SeismicLoadDialog(MainWindow* window) : QDialog(window), window_(window) {
+SeismicLoadDialog::SeismicLoadDialog(MainWindow* window) : InputDialog(window), window_(window) {
+  apply = [this] { return applyInputs(); };
   setObjectName(QStringLiteral("seismicLoadDialog"));
   setWindowTitle(tr("建物の重さと地震力（令88条・参考値）"));
   resize(1120, 780);
   auto* layout = new QVBoxLayout(this);
   auto* notice = new QLabel(tr("モデルから部位ごとの重さを拾い、階ごとの地震力 Qi ＝ Ci × ΣW（Ci ＝ Z・Rt・Ai・C0）を出します。参考値で、構造計算書ではありません。\n"
-                               "重さの分からない部位がある間は、合計を出さず、足りない物を下に名指しします。"),
+                               "重さの分からない部位がある間は、合計を出さず、足りない物を名指しします。青い文字を押すと、入れる所へ行きます。"),
                             this);
   notice->setWordWrap(true);
   layout->addWidget(notice);
@@ -78,6 +81,19 @@ SeismicLoadDialog::SeismicLoadDialog(MainWindow* window) : QDialog(window), wind
                                     tr("その階に加わる力 kN"), tr("状態")});
   result_->setMaximumHeight(170);
   layout->addWidget(result_);
+  // Lane uxreview2: what is missing right under the results, before the factors and the tables, each with its place to press.
+  status_ = new QLabel;
+  status_->setObjectName(QStringLiteral("seismicStatus"));
+  status_->setWordWrap(true);
+  status_->setTextInteractionFlags(Qt::TextBrowserInteraction);
+  connect(status_, &QLabel::linkActivated, this, [this](const QString& target) { goTo(target); });
+  status_->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+  auto* scroll = new QScrollArea(this);  // the list of what is missing can be long: never pushes the tables out
+  scroll->setWidget(status_);
+  scroll->setWidgetResizable(true);
+  scroll->setFixedHeight(150);
+  layout->addWidget(scroll);
+
   factors_ = new QLabel(this);
   factors_->setObjectName(QStringLiteral("seismicFactors"));
   factors_->setWordWrap(true);
@@ -141,22 +157,16 @@ SeismicLoadDialog::SeismicLoadDialog(MainWindow* window) : QDialog(window), wind
   storeys_->setMinimumHeight(100);
   for (QTableWidget* t : {parts_, others_, storeys_}) t->horizontalHeader()->setStretchLastSection(true);
   box->addWidget(storeys_, 1);
-  tabs_->addTab(page, tr("足りない値の入力"));
+  others_->setMinimumHeight(120);
+  auto* pageScroll = new QScrollArea(this);  // lane uxreview2: on a small screen the inputs scroll, the buttons stay
+  pageScroll->setWidgetResizable(true);
+  pageScroll->setFrameShape(QFrame::NoFrame);
+  pageScroll->setWidget(page);
+  tabs_->addTab(pageScroll, tr("足りない値の入力"));
 
   working_ = new QTextBrowser(this);
   working_->setObjectName(QStringLiteral("seismicWorking"));
   tabs_->addTab(working_, tr("計算の過程と根拠"));
-
-  status_ = new QLabel;
-  status_->setObjectName(QStringLiteral("seismicStatus"));
-  status_->setWordWrap(true);
-  status_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-  status_->setAlignment(Qt::AlignTop | Qt::AlignLeft);
-  auto* scroll = new QScrollArea(this);  // the list of what is missing can be long: never pushes the tables out
-  scroll->setWidget(status_);
-  scroll->setWidgetResizable(true);
-  scroll->setFixedHeight(100);
-  layout->addWidget(scroll);
 
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
   buttons->button(QDialogButtonBox::Close)->setText(tr("閉じる"));
@@ -171,14 +181,10 @@ SeismicLoadDialog::SeismicLoadDialog(MainWindow* window) : QDialog(window), wind
   connect(apply, &QPushButton::clicked, this, [this] { applyInputs(); });
   // What is typed here is kept first: the other window's change makes the fields again.
   connect(loads, &QPushButton::clicked, this, [this] {
-    if (!applyInputs()) return;
-    window_->showStructureInputsDialog(7);
-    reload();
+    goTo(QStringLiteral("structure:7"));
   });
   connect(region, &QPushButton::clicked, this, [this] {
-    if (!applyInputs()) return;
-    window_->showSiteOrdinanceDialog(QStringLiteral("values"));
-    reload();
+    goTo(QStringLiteral("site_values"));
   });
   reload();
 }
@@ -215,25 +221,24 @@ void SeismicLoadDialog::reload() {
     }
     working += QStringLiteral("【") + words(s, "name") + QStringLiteral("】\n");
     for (const json& l : s.at("lines")) working += QStringLiteral("　") + q(l.get<std::string>()) + QStringLiteral("\n");
-    for (const json& l : s.at("missing")) working += tr("　足りない物：") + q(l.get<std::string>()) + QStringLiteral("\n");
+    for (const json& l : s.at("missing")) working += tr("　足りない物：") + wordsForPerson(q(l.get<std::string>())) + QStringLiteral("\n");
   }
   const json& f = r.at("factors");
   QStringList lines;
   const auto line = [&](const char* key, const QString& name) {
     const json& j = f.at(key);
-    lines << name + (j.contains("missing") ? tr("未評価（") + words(j, "missing") + QStringLiteral("）") : words(j, "text"));
+    if (!j.contains("missing")) lines << name + wordsForPerson(words(j, "text"));  // what is missing is named above, once
   };
   lines << (f.at("z").at("value").is_number() ? QStringLiteral("Z = ") + figure(f.at("z"), "value", 1) + QStringLiteral("（") + words(f.at("z"), "text") + QStringLiteral("）")
-                                              : words(f.at("z"), "missing"));
-  line("t", tr("周期　"));
-  if (!f.at("height").contains("missing")) lines.back() += tr("、h は ") + words(f.at("height"), "text");
+                                              : QString());
+  if (!words(f.at("t"), "text").isEmpty()) lines << tr("周期　") + words(f.at("t"), "text") + tr("、h は ") + wordsForPerson(words(f.at("height"), "text"));
   line("rt", QString());
   line("c0", QString());
   line("heavy_snow", tr("積雪　"));
   lines.removeAll(QString());
   factors_->setText(lines.join(QStringLiteral("\n")));
   working += QStringLiteral("\n") + lines.join(QStringLiteral("\n")) + QStringLiteral("\n\n");
-  for (const char* key : {"reading", "not_included", "basis", "notice"}) working += words(r, key) + QStringLiteral("\n");
+  for (const char* key : {"reading", "not_included", "basis", "notice"}) working += wordsForPerson(words(r, key)) + QStringLiteral("\n");
   working_->setPlainText(working);
 
   // The fields.
@@ -241,9 +246,9 @@ void SeismicLoadDialog::reload() {
   soil_->setCurrentIndex(std::max(0, soil_->findData(soil.value("type", 0))));
   soilSource_->setText(words(soil, "source"));
   soft_->setCurrentIndex(!in.contains("soft_ground") ? 0 : in.at("soft_ground").get<bool>() ? 2 : 1);
-  soft_->setToolTip(words(f.at("c0"), f.at("c0").contains("missing") ? "missing" : "text"));
+  soft_->setToolTip(wordsForPerson(words(f.at("c0"), f.at("c0").contains("missing") ? "missing" : "text")));
   height_->setText(plain(in, "height_m"));
-  height_->setPlaceholderText(f.at("height").at("value").is_number() ? tr("空ける：%1 m（%2）").arg(figure(f.at("height"), "value", 3), words(f.at("height"), "text")) : tr("地盤面からの高さ"));
+  height_->setPlaceholderText(f.at("height").at("value").is_number() ? tr("空ける：%1 m（%2）").arg(figure(f.at("height"), "value", 3), wordsForPerson(words(f.at("height"), "text"))) : tr("地盤面からの高さ"));
   const json snow = in.value("heavy_snow", json::object());
   snow_->setCurrentIndex(!snow.contains("is") ? 0 : snow.at("is").get<bool>() ? 2 : 1);
   snowSource_->setText(words(snow, "source"));
@@ -286,18 +291,32 @@ void SeismicLoadDialog::reload() {
   for (QTableWidget* t : {result_, parts_, others_, storeys_}) fitColumnsToContents(t);
   storeys_->setColumnWidth(2, std::max(storeys_->columnWidth(2), 300));
   parts_->setColumnWidth(1, std::min(parts_->columnWidth(1), 300));  // the weights stay in sight; the whole text is in the tooltip
-  result_->setMinimumHeight(std::min(170, result_->horizontalHeader()->sizeHint().height() + 4 + result_->rowCount() * result_->verticalHeader()->defaultSectionSize()));
+  result_->setFixedHeight(std::min(170, result_->horizontalHeader()->sizeHint().height() + 4 + result_->rowCount() * result_->verticalHeader()->defaultSectionSize()));
 
-  QStringList told;
-  if (!r.at("missing").empty()) {
-    told << tr("地震力は未評価です。足りない物：");
-    for (const json& m : r.at("missing")) told << QStringLiteral("・") + q(m.get<std::string>());
-  } else {
-    told << tr("全部の階の地震力が出ました（参考値）。");
+  QStringList missing, after;
+  for (const json& m : r.at("missing")) missing << q(m.get<std::string>());
+  for (const json& m : r.at("notes")) after << tr("確かめる事：") + q(m.get<std::string>());
+  after << words(r, "not_included");
+  status_->setText(missingAsLinks(missing.isEmpty() ? tr("全部の階の地震力が出ました（参考値）。") : tr("地震力は未評価です。足りない物 %1 件：").arg(missing.size()), missing, after));
+  keepAsSaved();
+}
+
+void SeismicLoadDialog::goTo(const QString& target) {
+  if (target.startsWith(QStringLiteral("field:"))) {
+    goToField(this, target.mid(6));
+    return;
   }
-  for (const json& m : r.at("notes")) told << tr("確かめる事：") + q(m.get<std::string>());
-  told << words(r, "not_included");
-  status_->setText(told.join(QStringLiteral("\n")));
+  if (!applyInputs()) return;  // the other window's change makes the fields again: what is typed is kept first
+  if (target == QStringLiteral("frame")) {  // it is previewed in the 3D view: this window makes way for it
+    accept();
+    QTimer::singleShot(0, window_, [window = window_] {
+      if (auto* action = window->findChild<QAction*>(QStringLiteral("timberFrameAction"))) action->trigger();
+    });
+    return;
+  }
+  const QString why = window_->openInputPlace(target);
+  reload();
+  if (!why.isEmpty()) status_->setText(QStringLiteral("<div style='color:#b3261e'>") + why.toHtmlEscaped() + QStringLiteral("</div>") + status_->text());
 }
 
 json SeismicLoadDialog::changes() const {
@@ -345,7 +364,7 @@ json SeismicLoadDialog::changes() const {
 
 bool SeismicLoadDialog::applyInputs() {
   const auto refuse = [&](const QString& why) {
-    status_->setText(tr("入れた値を受け取れません：%1").arg(why));
+    status_->setText(QStringLiteral("<div style='color:#b3261e'>") + tr("入れた値を受け取れません：%1").arg(wordsForPerson(why)).toHtmlEscaped() + QStringLiteral("</div>"));
     return false;
   };
   try {

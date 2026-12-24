@@ -10,6 +10,10 @@
 #include <Bnd_Box.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Trsf.hxx>
+#include <BRep_Tool.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Vertex.hxx>
 
 #include <map>
 #include <set>
@@ -170,6 +174,15 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
   EnvelopeDetail out;
   out.view = std::move(*made);
   out.view.spec.title = "構造詳細図（外壁・軒先の断面）";
+  // Lane houses2: a verge is said to be one (lane codereview2: on the drawing as in its table).
+  double lowEdge = 1e300, highEdge = -1e300;
+  for (TopExp_Explorer e(roof->shape, TopAbs_VERTEX); e.More(); e.Next()) {
+    const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(e.Current())).Transformed(document.worldTransform(*roof));
+    if (p.Y() > roofBox.y0 + 30.0) continue;
+    lowEdge = std::min(lowEdge, p.Z());
+    highEdge = std::max(highEdge, p.Z());
+  }
+  const bool verge = highEdge - lowEdge > 600.0;  // the edge climbs: a gable
   // Lane structdraw (A-10): a detail says what it draws (詳細図の慣行): the wall's centre line (通り芯), the eaves' reach from
   // it, the frame's members it cuts by their names and sections (as the 矩計図 names them), and that the wall goes on below.
   {
@@ -184,7 +197,7 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
     view.bracingMarks.push_back(draw::View::BracingMark::led(uv(core, high).Translated(gp_Vec2d(0, 3.0 * 20)), uv(core, high), "外壁の通り芯", 2.5));
     if (core - roofBox.y0 > 1.0)
       view.dimensions.push_back({uv(roofBox.y0, eaveZ), uv(core, eaveZ), gp_Vec2d(0, -std::max(0.0, eaveZ - low) * 0.5),
-                                 "軒の出 " + mm(core - roofBox.y0)});
+                                 (verge ? "けらばの出 " : "軒の出 ") + mm(core - roofBox.y0)});
     std::map<std::string, std::pair<double, std::pair<gp_Pnt2d, std::string>>> nearest;
     static const std::set<std::string> kNamed = {"eave_beam", "rafter", "purlin", "roof_beam", "sloped_beam", "rim_beam",
                                                  "floor_beam", "column", "through_column", "stud"};
@@ -207,7 +220,7 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
       }
     }
     for (const auto& [role, found] : nearest) view.members.push_back({found.second.first, found.second.second});
-    view.calculationNotes.push_back("外壁の下は省略（全体は矩計図）。軒の出は外壁の通り芯から屋根の端まで。");
+    view.calculationNotes.push_back(std::string("外壁の下は省略（全体は矩計図）。") + (verge ? "この断面は妻側です。けらばの出" : "軒の出") + "は外壁の通り芯から屋根の端まで。");
   }
 
   // The table of the build-ups.
@@ -253,8 +266,26 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
   } else {
     t.rows.push_back({"屋根ふき材の取付け", "未入力（屋根のプロパティの「屋根の構成」で選ぶと、告示109号 第1 の取付けを書きます）", "", ""});
   }
-  t.rows.push_back({"軒の出", mm(std::max(0.0, bearing - roofBox.y0)) + "（外壁の通り芯から。外壁の外面から " +
-                                 mm(std::max(0.0, wallBox.y0 - roofBox.y0)) + "）", "", ""});
+  // Lane houses2: the wall's outer face from its layers (its box's edge is a window's frame proud of it: 484 for the 504), and
+  // a verge said to be one (例題K's southmost side is the gable: 「軒の出 450」 for a house whose eaves are 600).
+  double face = wallBox.y0;
+  if (const auto layers = wall->attributes.find("wall_layers"); layers != wall->attributes.end()) {
+    const auto j = nlohmann::json::parse(layers->second, nullptr, false);
+    double out = 0;
+    bool core = false;
+    if (j.is_array())
+      for (const auto& l : j) {
+        const double thickness = l.value("thickness", 0.0);
+        if (l.value("role", std::string()) == "core") {
+          out += thickness / 2, core = true;
+          break;
+        }
+        out += thickness;
+      }
+    if (core && bearing - out >= wallBox.y0 - 1.0) face = bearing - out;
+  }
+  t.rows.push_back({verge ? "けらばの出" : "軒の出", mm(std::max(0.0, bearing - roofBox.y0)) + "（外壁の通り芯から。外壁の外面から " +
+                                 mm(std::max(0.0, face - roofBox.y0)) + "）" + (verge ? "。この断面は妻側です（軒の出は矩計図・立面図）" : ""), "", ""});
   // docs/lanes/firedraw.md (A8-6): the fire construction as chosen (構造・材料の入力 › 防火の仕様, set_fire_envelope).
   const FireEnvelope fire = fireEnvelopeOf(document);
   // Lane sectab (例題H の 2 回目の比べ E・申7): nothing chosen where no rule applies (stage 10's row 対象外: a 法22条区域's eaves)
@@ -276,7 +307,15 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
     return o->label + "（" + o->basis + (o->certified ? "　認定 " + cert : std::string()) + "）";
   };
   t.rows.push_back({"外壁の防火の仕様", chosen(fire.wall, fire.wallCert, "外壁の防火"), "", ""});
-  t.rows.push_back({"軒裏の防火の仕様", chosen(fire.eave, fire.eaveCert, "軒裏の防火"), "", ""});
+  // Lane auditfix2 (審査の目 B-5): with the 軒天's words when no fire construction is chosen, and 「対象外」 said together with the
+  // construction still to be written (the elevations of a 法22条区域 state the 軒裏 all the same).
+  std::string eaveWords = chosen(fire.eave, fire.eaveCert, "軒裏の防火");
+  if (!fireSpecOption(fire.eave)) {
+    if (const std::string soffit = soffitWords(document); !soffit.empty()) eaveWords = soffit + "（外部仕上げの軒天）";
+    else if (eaveWords.rfind("対象外", 0) == 0 && !fireSpreadWalls(document).walls.empty())
+      eaveWords += "。立面図に書く構造は未入力（防火の仕様）";
+  }
+  t.rows.push_back({"軒裏の防火の仕様", eaveWords, "", ""});
   t.rows.push_back({"屋根の防火の仕様", chosen(fire.roof, fire.roofCert, "屋根の構造"), "", ""});
   const FireLayerReview review = fireLayerReview(document);
   if (review.state == "参考値内" || review.state == "要確認") {

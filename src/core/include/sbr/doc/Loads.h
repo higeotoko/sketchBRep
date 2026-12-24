@@ -48,6 +48,17 @@ std::vector<std::pair<std::string, LoadChoice>> loadInputsOf(const Document& doc
 // The setting's text for these choices, checked (a row of the right group, or a value with its source).
 Result<std::string> loadInputsText(const std::vector<std::pair<std::string, LoadChoice>>& choices);
 
+// Lane guidefix1 (docs/lanes/guidefix1.md, 不具合 4): the loads are kept by the build-up's id, so roofs / walls `ids` given
+// another build-up (`type`) took their load away without a word. What becomes of the person's loads then: a load entered
+// before any build-up was chosen is of this very roof (wall) and goes on with it (`carried`: `text`, the setting's new
+// text; its source marked so), unless 令第84条の表 names the new build-up; a load of another build-up is not taken for this
+// one, and `note` says so in words for the person ("" when nothing of theirs is touched). To be asked before the change.
+struct BuildUpLoads {
+  bool carried = false;
+  std::string text, note;
+};
+BuildUpLoads loadsForBuildUp(const Document& document, const std::vector<ObjectId>& ids, const std::string& type);
+
 // {"parts": [{key, label, group, rows: [ids to choose from], choice: {row | n_m2, source} | null, from: given |
 // default | none, n_m2, text}], "table": [rows], "basis"}: every part the model has (its roofs' and walls' types, the
 // ceiling, the floor), what it takes now and why. For the screen and the AI.

@@ -280,6 +280,7 @@ class GuiPhase1 : public QObject {
   void permitWorkflowAppliesDaylightFactors();
   void permitWorkflowMarksStagesAndAsksAgain();
   void projectOutlineDialogGivesTheItems();
+  void projectOutlineDialogHasThePlacesOfTheForms();  // lane formcheck1
   void regionRowOpensTheOutlineAtTheRegion();
   void energyInputsInTheirDialogs();
   void equipmentInItsDialog();
@@ -624,11 +625,13 @@ void GuiPhase1::sitePlanFromASelectedBoundary() {
     dialog->findChild<QComboBox*>(QStringLiteral("siteRoadKind"))->setEditText(QStringLiteral("検討用道路"));  // lane persona1b: a combo with 法42条
     dialog->findChild<QDoubleSpinBox*>(QStringLiteral("siteRoadWidth"))->setValue(5.2);
     dialog->findChild<QDoubleSpinBox*>(QStringLiteral("siteRoadFrontage"))->setValue(9.4);
+    dialog->findChild<QLineEdit*>(QStringLiteral("siteRoadSurfaceZ"))->setText(QStringLiteral("-400"));  // lane auditfix1
     dialog->accept();
   });
   road->trigger();
   QVERIFY2(modeler.document().settings().siteBoundary->road, qPrintable(f.window.lastError()));
   QCOMPARE(modeler.document().settings().siteBoundary->road->widthMm, 5200.0);
+  QCOMPARE(modeler.document().settings().siteBoundary->road->surfaceZ.value_or(0.0), -400.0);
 
   const auto contact = modeler.createPolyline({gp_Pnt(2010, 2590, 0), gp_Pnt(3800, 2590, 0),
       gp_Pnt(5320, 2590, 0), gp_Pnt(5320, 6900, 0), gp_Pnt(2010, 6900, 0), gp_Pnt(2010, 2590, 0)});
@@ -963,6 +966,7 @@ void GuiPhase1::permitWorkflowTracksSiteInputsAndStaleGround() {
   road.kind = "検討用道路";
   road.widthMm = 5200;
   road.frontageMm = 9400;
+  road.surfaceZ = -100;  // lane auditfix1: without the height of its surface the road is 入力不足 and the first to look at
   QVERIFY(modeler.setSiteRoad({gp_Pnt(0, 0, 0), gp_Pnt(10000, 0, 0)}, road));
   const auto house = f.box(1800, 2350, 5200, 6800, 3500);
   const auto outline = modeler.createPolyline({gp_Pnt(2000, 2500, 0), gp_Pnt(6800, 2500, 0), gp_Pnt(6800, 9000, 0),
@@ -1998,6 +2002,60 @@ void GuiPhase1::energyInputsInTheirDialogs() {
 }
 
 // docs/214: the project outline items given in their dialog; stage 1 shows them and opens it.
+// Lane formcheck1: the forms' items that had no place: the tabs of the other 設計者・工事監理者・意見を聴いた者 with a heading per person, the
+// 概要書's 18・19 under its own heading in 計画; what is typed there goes into the outline in one undo step.
+void GuiPhase1::projectOutlineDialogHasThePlacesOfTheForms() {
+  Fixture f;
+  QVERIFY(f.setUp(4000, 3000));
+  auto* action = f.window.findChild<QAction*>(QStringLiteral("projectOutlineAction"));
+  QVERIFY(action);
+  QString failed = QStringLiteral("no dialog");
+  QTimer::singleShot(0, [&] {
+    auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    if (!dialog) return;
+    const auto line = [&](const char* key) { return dialog->findChild<QLineEdit*>(QStringLiteral("projectOutline_") + QString::fromLatin1(key)); };
+    const auto box = [&](const char* key) { return dialog->findChild<QComboBox*>(QStringLiteral("projectOutline_") + QString::fromLatin1(key)); };
+    auto* tabs = dialog->findChild<QTabWidget*>(QStringLiteral("projectOutlineTabs"));
+    const auto tabOf = [&](const QWidget* w) {
+      for (int i = 0; tabs && i < tabs->count(); ++i)
+        if (tabs->widget(i)->isAncestorOf(w)) return tabs->tabText(i);
+      return QString();
+    };
+    auto* other = line("form_designer2_name");
+    auto* asked = line("form_consulted_name");
+    auto* survey = box("form_periodic_survey");
+    auto* mainStructure = box("form_building_main_structure");
+    if (!tabs || !other || !asked || !survey || !mainStructure || !line("form_supervisor2_name") || !line("form_energy_plan_detail"))
+      failed = QStringLiteral("a field is not there");
+    else if (tabOf(other) != QStringLiteral("その他の設計者") || tabOf(line("form_supervisor2_name")) != QStringLiteral("その他の工事監理者") ||
+             tabOf(asked) != QStringLiteral("意見を聴いた者") || tabOf(line("form_designer_name")) != QStringLiteral("設計者") ||
+             tabOf(survey) != QStringLiteral("計画") || tabOf(mainStructure) != QStringLiteral("建築物"))
+      failed = QStringLiteral("a field in another tab");
+    else if (!dialog->findChild<QLabel*>(QStringLiteral("projectOutlineHeading_form_periodic_survey")) ||
+             !dialog->findChild<QLabel*>(QStringLiteral("projectOutlineHeading_form_designer3_name")))
+      failed = QStringLiteral("no heading");
+    else {
+      failed.clear();
+      other->setText(QStringLiteral("試験 設計次郎"));
+      survey->setCurrentIndex(survey->findData(QStringLiteral("not_required")));
+      if (const auto dir = qEnvironmentVariable("SBR_FORMCHECK_REVIEW_DIR"); !dir.isEmpty())
+        for (int i = 0; i < tabs->count(); ++i) {
+          tabs->setCurrentIndex(i);
+          dialog->grab().save(QDir(dir).filePath(QStringLiteral("outline-tab-%1.png").arg(i)));
+        }
+    }
+    failed.isEmpty() ? dialog->accept() : dialog->reject();
+  });
+  action->trigger();
+  QVERIFY2(failed.isEmpty(), qPrintable(failed));
+  const auto outline = doc::projectOutline(f.window.modeler().document());
+  QCOMPARE(outline.size(), std::size_t{2});
+  QCOMPARE(outline.at("form_designer2_name"), std::string("試験 設計次郎"));
+  QCOMPARE(outline.at("form_periodic_survey"), std::string("not_required"));
+  QVERIFY(f.window.modeler().undo());
+  QVERIFY(doc::projectOutline(f.window.modeler().document()).empty());
+}
+
 void GuiPhase1::projectOutlineDialogGivesTheItems() {
   Fixture f;
   QVERIFY(f.setUp(4000, 3000));
@@ -2400,6 +2458,40 @@ void GuiPhase1::permitWordFormsTransferAndEmbedDrawings() {
   QVERIFY(!mismatch.contains(QStringLiteral("( 2  階)")));
   QVERIFY(modeler.undo());
 
+  // Lane formcheck1: the items that had no mark in the Word forms: the person's words are in them, a 案 is not (□).
+  {
+    const auto plain = text(unpack(app::buildPermitForm(modeler.document(), {false, true}).docx).value(documentXml));
+    QVERIFY(plain.contains(QStringLiteral("□有  □無")));  // 第56条第7項: 案 only
+    QVERIFY(plain.contains(QStringLiteral("□建築基準法第21条又は第27条の規定の適用を受けない")));
+    QVERIFY(plain.contains(QStringLiteral("【ﾜ.住宅の部分】        ( 84.00 ㎡")));
+    QVERIFY(modeler.setProjectOutline({{"form_designer2_name", "試験 設計次郎"}, {"form_consulted_name", "試験 設備士"},
+        {"form_contractor_license_authority", "神奈川県知事"}, {"form_contractor_license_number", "654321"},
+        {"form_energy_plan_detail", "架空の行政庁"}, {"structure", "木造一部鉄骨造"}, {"form_slant_exception", "no"},
+        {"specific_process", "屋根工事"}, {"form_specific_process_date", "2027-07-15"}, {"form_building_main_structure", "other"},
+        {"form_building_article21_27", "not_applicable"}, {"form_building_article61", "not_applicable"}, {"form_building_article6_4", "no"},
+        {"form_building_special_ceiling", "no"}, {"form_periodic_survey", "not_required"}, {"form_periodic_fire_equipment", "no"},
+        {"designated_coverage", "60"}, {"form_application_to", "架空の審査機関"}, {"form_application_date", "2027-02-01"}}));
+    const auto fullForm = app::buildPermitForm(modeler.document(), {false, true}).docx, recordForm = app::buildPermitForm(modeler.document(), {true, true}).docx;
+    if (const auto dir = qEnvironmentVariable("SBR_FORMCHECK_REVIEW_DIR"); !dir.isEmpty())
+      for (const auto& [name, bytes] : {std::pair{QStringLiteral("application-full.docx"), fullForm}, {QStringLiteral("summary-full.docx"), recordForm}}) {
+        QFile output(QDir(dir).filePath(name));
+        QVERIFY(output.open(QIODevice::WriteOnly));
+        QCOMPARE(output.write(bytes), bytes.size());
+      }
+    const auto full = text(unpack(fullForm).value(documentXml)), record = text(unpack(recordForm).value(documentXml));
+    for (const auto& content : {full, record})
+      for (const auto* words : {"試験 設計次郎", "試験 設備士", "神奈川県知事", "第 654321", "一部 鉄骨", "60 %", "第 1", "2027年7月15日", "屋根工事"})
+        QVERIFY2(content.contains(QString::fromUtf8(words)), words);
+    for (const auto* words : {"架空の審査機関", "2027年2月1日", "☑提出済（ 架空の行政庁", "☑その他", "☑建築基準法第21条又は第27条の規定の適用を受けない",
+                              "☑建築基準法第61条の規定の適用を受けない"})
+      QVERIFY2(full.contains(QString::fromUtf8(words)), words);
+    QVERIFY(full.count(QStringLiteral("□有　☑無")) == 2);  // 特定天井, on the fifth face of each storey
+    QVERIFY(record.contains(QStringLiteral("□要　　☑否")));
+    QVERIFY(record.contains(QStringLiteral("□有　　☑無")));
+    QVERIFY(!full.contains(QStringLiteral("@@SBR_")) && !record.contains(QStringLiteral("@@SBR_")));
+    QVERIFY(modeler.undo());
+  }
+
   // docs/294: the fifth face once per storey, lowest first, in the application form with areas transferred.
   {
     const auto fifth = text(unpack(detailed.docx).value(documentXml));
@@ -2492,7 +2584,7 @@ void GuiPhase1::permitWordFormsTransferAndEmbedDrawings() {
         if (!outline) return;
         auto* tabs = outline->findChild<QTabWidget*>(QStringLiteral("projectOutlineTabs"));
         auto* designer = outline->findChild<QLineEdit*>(QStringLiteral("projectOutline_form_designer_name"));
-        if (!tabs || tabs->count() != 7 || !designer) return outline->reject();
+        if (!tabs || tabs->count() != 10 || !designer) return outline->reject();
         tabs->setCurrentIndex(3);
         designer->setText(QStringLiteral("検証後の設計者"));
         outline->accept();

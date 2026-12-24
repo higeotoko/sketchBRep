@@ -24,6 +24,7 @@
 #include "sbr/doc/SheetAgreement.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/BuildUps.h"
+#include "sbr/doc/UnderfloorReach.h"
 
 namespace sbr::doc {
 namespace {
@@ -128,6 +129,38 @@ void passageFits(const Document& document, std::vector<SiteFit>& out) {
         out.push_back(std::move(f));
       }
     }
+  }
+}
+
+// --- under the floor (lane sitefix3, B-12): the parts of it nobody gets to from a 床下点検口 ---
+void underfloorFits(const Document& document, std::vector<SiteFit>& out) {
+  const UnderfloorReach under = underfloorReach(document);
+  if (under.parts.empty()) return;
+  const auto place = [&](const UnderfloorPart& p) {
+    std::string rooms;
+    for (std::size_t k = 0; k < p.rooms.size() && k < 3; ++k) rooms += (rooms.empty() ? "「" : "・「") + p.rooms[k] + "」";
+    return rooms.empty() ? gridPlace(document, p.at) + " の床下" : rooms + (p.rooms.size() > 3 ? "ほか" : "") + "の床下（" + gridPlace(document, p.at) + "）";
+  };
+  if (under.hatches == 0) {  // which part is entered is not known: said once, with whether they join
+    SiteFit f;
+    f.kind = "underfloor_no_hatch";
+    f.at = under.parts.front().at;
+    f.ids = under.parts.front().roomIds;
+    f.text = "床下点検口が 1 か所も入力されていない（床下は " + std::to_string(under.parts.size()) + " つに分かれている）";
+    f.todo = under.parts.size() == 1 ? "床下点検口を 1 か所以上置きます"
+                                     : "床下点検口を置き、ほかの床下へは人通口でつなぎます（基礎を作り直すと、人通口の自動で全部の床下をつなぎます）";
+    out.push_back(std::move(f));
+    return;
+  }
+  for (const UnderfloorPart& p : under.parts) {
+    if (p.hatches > 0) continue;
+    SiteFit f;
+    f.kind = "underfloor_unreached";
+    f.at = p.at;
+    f.ids = p.roomIds;
+    f.text = place(p) + "へ、床下点検口からも人通口からも入れない";
+    f.todo = "基礎を作り直すと、人通口の自動で床下を全部つなぎます。ここに床下点検口を置くか、土間で埋める作りなら土間を入力します";
+    out.push_back(std::move(f));
   }
 }
 
@@ -369,6 +402,7 @@ double givenThickness(const std::string& words, bool* all) {
 std::vector<SiteFit> siteFits(const Document& document) {
   std::vector<SiteFit> out;
   passageFits(document, out);
+  underfloorFits(document, out);
   floorFits(document, out);
   entranceFits(document, out);
   {
@@ -376,7 +410,9 @@ std::vector<SiteFit> siteFits(const Document& document) {
     std::vector<FloorLevel> levels = document.settings().levels;
     std::sort(levels.begin(), levels.end(), [](const FloorLevel& a, const FloorLevel& b) { return a.elevation < b.elevation; });
     for (SiteFit& f : out) {
-      if (f.kind == "column_in_passage" || f.kind == "bolt_in_passage" || f.kind == "bolt_beside_passage") continue;
+      if (f.kind == "column_in_passage" || f.kind == "bolt_in_passage" || f.kind == "bolt_beside_passage" ||
+          f.kind.rfind("underfloor_", 0) == 0)
+        continue;
       for (const FloorLevel& l : levels)
         if (isFloorLevelName(l.name) && l.elevation <= f.at.Z() + 600.0) f.storey = floorLevelStorey(l.name);
     }
@@ -402,6 +438,8 @@ std::vector<std::string> siteFitNotes(const std::vector<SiteFit>& fits, const st
       {"column_in_passage", {"基礎・土台伏図", "基礎伏図"}},
       {"bolt_in_passage", {"基礎・土台伏図", "基礎伏図"}},
       {"bolt_beside_passage", {"基礎・土台伏図", "基礎伏図"}},
+      {"underfloor_unreached", {"基礎・土台伏図", "基礎伏図"}},
+      {"underfloor_no_hatch", {"基礎・土台伏図", "基礎伏図"}},
       {"sill_across_entrance", {"基礎・土台伏図", "基礎伏図", "平面詳細図"}},
       {"floor_over_level", {"部位の構成表", "矩計図", "断面詳細図", "床伏図"}},
       {"insulation_over_layer", {"部位の構成表", "矩計図", "断面詳細図"}},

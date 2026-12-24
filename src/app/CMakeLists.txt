@@ -6,6 +6,7 @@ set(CMAKE_AUTOMOC ON)
 add_library(sbr_ui STATIC
   MainWindow.cpp MainWindow.h
   WindowFit.cpp WindowFit.h  # lane persona1b (U-01・U-02)
+  InputLinks.cpp InputLinks.h  # docs/lanes/uxreview2.md
   ElidedLabel.h ProposalWords.h  # docs/lanes/uxreview1.md
   NumberFields.cpp NumberFields.h  # lane persona1b (G-06・G-08・G-13)
   SiteInputDialogs.cpp SiteInputDialogs.h  # lane persona1b (F-06・F-08)
@@ -32,6 +33,7 @@ add_library(sbr_ui STATIC
   SiteDrainageDialog.cpp
   SiteFenceDialog.cpp
   ExteriorWorksDialog.cpp
+  SitePassageDialog.cpp
   MepDialog.cpp  # docs/lanes/mep1.md
   PipeRunTool.cpp  # docs/lanes/mep1.md 段 2
   LightTool.cpp LightTool.h LightPanel.cpp  # docs/lanes/light1.md
@@ -52,6 +54,7 @@ add_library(sbr_ui STATIC
   EarthFloorDialog.cpp  # docs/lanes/doma.md
   PorchDialog.cpp  # docs/lanes/porch.md
   BayWindowDialog.cpp  # docs/lanes/baywindow.md
+  FurnishingTool.cpp  # docs/lanes/furniture1.md
   RoofPartsDialog.cpp  # docs/lanes/roofparts1.md
   RebarLoftDialogs.cpp  # docs/lanes/rebarloft.md
   FoundationSupportsDialog.cpp FoundationSupportsDialog.h

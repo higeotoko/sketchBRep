@@ -156,6 +156,8 @@ struct RoomSchedule {
   int notCounted = 0;
 };
 RoomSchedule roomSchedule(const Document& document);
+// Lane houses2: a room named as a 吹抜け (「吹き抜け」「ふきぬけ」 too, lane bugfix3): no floor there.
+bool namedAsVoid(const std::string& roomName);
 // A3-5 (docs/lanes/intake.md): the daylight kind (法28条) guessed from a room's kind (roomKinds()) and the building's
 // main use: a room that is not a 居室 (浴室・洗面所・便所・玄関・廊下・収納・その他の室) "none"; a 居室 (居間・寝室・台所・その他の
 // 居室) of a dwelling (主要用途が住宅・長屋: dwellingUseKind) "dwelling"; else "" (the person chooses).
@@ -198,6 +200,10 @@ struct RoomOpeningInput {
   double fanUnitRequired = 0.0;
   std::string fanUnitProblem;
   double fanUnitAirflow = 0.0;
+  // Lane auditfix2 (VentilationUnits.h): `fanUnitRequired` has the rooms on the 居室's way too (令 20 条の 7 第 1 項第 1 号の
+  // 括弧書き): their names; and the units that serve such a room together with this one, compared as one.
+  std::vector<std::string> fanUnitRoutes, fanUnitShared, fanUnitSharedWith;
+  double fanUnitGroupAirflow = 0.0, fanUnitGroupRequired = 0.0;
 };
 
 struct RoomOpeningInputs {
@@ -301,6 +307,12 @@ struct PermitCheck {
   std::vector<ObjectId> targets;
   bool attention = false;
 };
+// Lane refcompare1: the 居室 without windows for daylight (令第116条の2第1項第一号: under 1/20 of the floor), and the ones that
+// cannot be told (a factor missing), by name joined with 「、」.
+struct WindowlessRooms {
+  std::string windowless, unknown;
+};
+WindowlessRooms daylightWindowlessRooms(const Document& document);
 // Stage 2 (通り芯): levels, grids, walls on levels and on the grid, columns and beams on the grid.
 std::vector<PermitCheck> permitGridChecks(const Document& document);
 // Stage 3 (平面): per storey the enclosed regions and rooms, rooms that do not close or share,
@@ -330,6 +342,8 @@ struct SiteHeightConditions {
 };
 const std::vector<std::pair<std::string, std::string>>& heightZoneChoices();
 const std::vector<std::pair<std::string, std::string>>& heightDistrictChoices();
+// Lane auditfix2: the lowest storey's floor over the GL (mm), as the 令第22条 row reads it; none with no 「GL」 or 「1FL」 level.
+std::optional<double> lowestFloorHeight(const Document& document);
 SiteHeightConditions siteHeightConditions(const Document& document);
 // docs/388・docs/lanes/region-layers.md: a height district of the region data (Region.h): its absolute height (0: none),
 // its north slant as pieces (empty: none; northRiseMm is the first piece's height at the boundary), where the slant
@@ -504,6 +518,25 @@ struct HeightLimitStudy {
   std::vector<HeightStudyRoad> roads;  // docs/lanes/height2.md
   bool park134 = false;                // 令134条2項 used (an option of the designer's)
 };
+
+// docs/342, lane auditfix1 (審査 A-4): the columns, studs and braces of the model that run through a wall's opening.
+struct OpeningMember {
+  ObjectId id;
+  std::string kind, name;         // column / through_column / stud / brace, and its name
+  std::string hostName, opening;  // the wall and the opening's mark (「開口2」 when it has none)
+  bool edge = false;              // the opening's edge lies in the post's section: a post beside it, not one through it
+};
+struct OpeningMembers {
+  int looked = 0;  // the members looked at
+  std::vector<OpeningMember> members;
+};
+OpeningMembers membersThroughOpenings(const Document& document);
+// Lane auditfix1 (審査 A-12): the 登り梁's ends: what they rest on (桁・棟木 …), the 仕口's form, the fastening given ("" none).
+struct SlopedBeamJoint {
+  std::string place, form, hardware;
+  int count = 0;
+};
+std::vector<SlopedBeamJoint> slopedBeamJoints(const Document& document);
 
 enum class HeightLimitSource { Road, Neighbor, North, District, Count };
 struct HeightLimitPreview {
@@ -765,6 +798,8 @@ struct VentilationPathRow {
   bool cooking = false;   // a cooking appliance in it (令第20条の3)
   int supply = 0, exhaust = 0;
   std::vector<std::string> path;  // the rooms the air goes through to an exhaust (this one first); empty: none
+  std::vector<ObjectId> pathRooms;  // lane auditfix2: the same rooms by id (two トイレ of a storey have one name)
+  double exhaustM3h = 0.0;          // the 換気扇 placed in this room together (m3/h; range hoods left out)
   bool attention = false;
   std::string note;
   // A2-2 (docs/lanes/drawsmall.md): the same way across each room of `path`, for the plan's arrows: from where the air
@@ -1034,6 +1069,17 @@ std::string permitAreaRule(const Document& document);
 // unrounded areas and printed them rounded (43.60 %), the 面積の表 divided the written ones and cut them (43.59 %).
 double permitRatioPercent(const Document& document, double areaMm2, double siteMm2);
 std::string permitRatioText(double percent);  // 「43.60 %」
+// Lane formcheck1 (docs/lanes/formcheck1.md): the other buildings standing on the site as the person gave them
+// (form_building_other, _area, _floor): the 建蔽率・容積率 are of all of them together (法第52条第1項・第53条第1項). `known` false:
+// there are some and their areas are not given (no ratio can be written). `count` -1: not given.
+struct OtherSiteBuildings {
+  int count = -1;
+  bool known = true;
+  double buildingMm2 = 0.0, floorMm2 = 0.0;
+};
+OtherSiteBuildings otherSiteBuildings(const Document& document);
+// The road 第三面 6 欄 asks for (様式の注意 4⑤「2メートル以上接している道路のうち最も幅員の大きなもの」); nullptr without a road.
+const SiteRoad* widestSiteRoad(const Document& document);
 // Lane persona5 (区切りの点検 C-4): the 容積率の算定の延べ面積 as the papers write it (m²): the 延べ面積 as written (the storeys'
 // sum, permitTotalFloorArea) when nothing is left out of it, else that area as written. Every 容積率 divides this (in mm², through
 // permitRatioPercent): 74.78 % had been the unrounded total (122.144 m²) cut once, not the 122.13 m² on the paper (74.77 %).
@@ -1048,6 +1094,11 @@ std::string readerWords(const Document& document, std::string text);
 std::string withoutToolHints(std::string text);  // 「小数第3位以下を切り捨て」 or 「小数第3位を四捨五入」
 bool isGroundLevelName(const std::string& name);
 bool levelIsStorey(const std::vector<FloorLevel>& levels, const FloorLevel& level);
+// Lane lawaudit1: the building's storeys (階数, 令第2条第1項第八号), low to high, 地階 among them: the floor levels, one per storey
+// (1FL and a frame's own 「木造架構 1 1FL」 are the same one, the lowest kept), without the roof's level (RFL) and a loft's floor
+// (ロフトFL; atticFloorLevel). Empty when no level is named as a floor. Every article that asks 「階数」 counts these.
+std::vector<FloorLevel> buildingStoreys(const Document& document);
+bool levelIsBasement(const FloorLevel& level);  // B1FL・地下1階, or said to be one (FloorLevel::basement)
 
 // Any of the tables as CSV, in the same form (docs/115: the finish schedule).
 std::string tableCsv(const draw::Table& table);

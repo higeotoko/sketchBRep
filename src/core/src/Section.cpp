@@ -1,4 +1,5 @@
 #include "sbr/geom/Section.h"
+#include "KeptArguments.h"  // lane fuzz1
 #include "sbr/ConstructionGuide.h"
 #include "sbr/KernelError.h"
 
@@ -385,7 +386,7 @@ Result<TopoDS_Shape> makeMember(const gp_Pnt& start, const gp_Pnt& end, const gp
       if (!face.IsDone()) return R::failure("A member cut could not be made");
       BRepPrimAPI_MakePrism tool(face.Face(), across * (2 * reach));
       if (!tool.IsDone()) return R::failure("A member cut could not be made");
-      BRepAlgoAPI_Cut cutter(shape, tool.Shape());
+      KeptArguments<BRepAlgoAPI_Cut> cutter(shape, tool.Shape());
       if (!cutter.IsDone()) return R::failure("A member cut could not be made");
       shape = cutter.Shape();
     }

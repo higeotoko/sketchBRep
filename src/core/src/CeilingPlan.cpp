@@ -1,4 +1,5 @@
 // Lane ceiling1: the reflected ceiling plan (天井伏図). See CeilingPlan.h and docs/lanes/ceiling1.md.
+#include "WorkMarks.h"
 #include "sbr/doc/CeilingPlan.h"
 
 #include <algorithm>
@@ -847,6 +848,26 @@ void addCeilingPlanMarks(const Document& document, const ViewSpec& spec, View& v
     std::vector<ceiling::Stop> stops;
     for (const std::size_t k : mine) stops.push_back({centres[k]});
     ceiling::addDistances(area, stops, symbolBoxes, unit, heights.dimension, view.dimensions, marks, dimensionBoxes);
+  }
+
+  // Lane sitefix2 (B-8): the fittings on the walls, along them from the nearest grid line.
+  {
+    std::vector<Item> drawn = view.items;
+    drawn.insert(drawn.end(), marks.begin(), marks.end());  // and the distances' values, laid out later
+    draw::placing::Ground ground(drawn, unit);
+    const std::set<std::string> missing =
+        addWallFittingPlaces(document, spec, view, [&](const draw::placing::Chain& c, const std::vector<draw::placing::Side>& sides) {
+          auto placed = draw::placing::placeChain(c, sides, 2.5, 14.0, ground, unit, heights.dimension, [](const std::vector<Item>&) { return true; });
+          if (!placed) return false;
+          for (Item& i : *placed) {
+            ground.add(i), marks.push_back(i);
+            view.items.push_back(std::move(i));
+          }
+          return true;
+        });
+    std::string names;
+    for (const std::string& n : missing) names += (names.empty() ? "" : "・") + n;
+    if (!names.empty()) view.calculationNotes.push_back("通り芯からの位置を書く場所が無い壁付きの器具：" + names + "（平面詳細図・モデルの位置による）。");
   }
 
   // Lane ceiling2: each finish's own pattern under it all (the lines stop at the words when the sheet is laid out), and

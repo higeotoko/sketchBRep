@@ -1,0 +1,146 @@
+// Lane sitefix3 (docs/lanes/sitefix3.md): see StairWork.h.
+#include "sbr/doc/StairWork.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <optional>
+
+#include <Bnd_Box.hxx>
+
+#include "MarkPlacing.h"
+#include "sbr/doc/Document.h"
+#include "sbr/doc/DrawingStyle.h"
+#include "sbr/doc/Modeler.h"
+#include "sbr/doc/Schedules.h"
+
+namespace sbr::doc {
+namespace {
+using draw::placing::thousands;
+
+// To the tenth, without a 「.0」.
+std::string tenth(double v) {
+  char text[32];
+  std::snprintf(text, sizeof text, "%.1f", v);
+  std::string s = text;
+  if (s.size() > 2 && s.compare(s.size() - 2, 2, ".0") == 0) return thousands(v);
+  return s;
+}
+}  // namespace
+
+std::vector<StairFlight> stairFlights(const geom::StairSpec& spec) {
+  std::vector<StairFlight> out;
+  if (spec.shape != "line" || spec.path.size() < 2) return out;
+  const auto shape = geom::makeStair(spec);
+  if (!shape) return out;
+  std::vector<gp_Pnt2d> path;
+  for (const gp_Pnt& p : spec.path)
+    if (path.empty() || path.back().Distance(gp_Pnt2d(p.X(), p.Y())) > 1.0) path.push_back({p.X(), p.Y()});
+  std::vector<const geom::StairTread*> run;
+  const auto close = [&] {
+    if (run.empty()) return;
+    gp_XY middle(0, 0);
+    for (const gp_Pnt& p : run.front()->outline) middle += gp_XY(p.X(), p.Y());
+    middle /= static_cast<double>(run.front()->outline.size());
+    // The part of the walking line it is on: the nearest along which the tread lies.
+    std::size_t part = 0;
+    double least = 1e300;
+    for (std::size_t k = 0; k + 1 < path.size(); ++k) {
+      const gp_Vec2d side(path[k], path[k + 1]);
+      const double at = std::clamp(gp_Vec2d(path[k], gp_Pnt2d(middle)).Dot(side) / side.SquareMagnitude(), 0.0, 1.0);
+      if (const double d = path[k].Translated(side * at).Distance(gp_Pnt2d(middle)); d < least - 1.0) least = d, part = k;
+    }
+    StairFlight f;
+    f.along = gp_Vec2d(path[part], path[part + 1]).Normalized();
+    double lo = 1e300, hi = -1e300, narrow = 1e300, broad = 0;
+    for (const geom::StairTread* t : run) {
+      for (const gp_Pnt& p : t->outline) {
+        const double s = gp_Vec2d(path[part], gp_Pnt2d(p.X(), p.Y())).Dot(f.along);
+        lo = std::min(lo, s), hi = std::max(hi, s);
+      }
+      narrow = std::min(narrow, t->going), broad = std::max(broad, t->going);
+    }
+    f.from = path[part].Translated(f.along * lo);
+    f.length = hi - lo;
+    f.treads = static_cast<int>(run.size());
+    if (broad - narrow < 0.5) f.going = f.length / f.treads;
+    out.push_back(f);
+    run.clear();
+  };
+  for (const geom::StairTread& t : shape->treads) {
+    if (t.kind == "tread" && t.outline.size() >= 3) run.push_back(&t);
+    else close();
+  }
+  close();
+  return out;
+}
+
+std::string flightWords(const StairFlight& f) {
+  const std::string count = std::to_string(f.treads) + "段＝" + thousands(f.length);
+  return f.going > 0 ? "踏面 " + tenth(f.going) + "×" + count : "踏面が違う " + count;
+}
+
+std::string riserWords(const geom::StairSpec& spec) {
+  const auto shape = geom::makeStair(spec);
+  if (!shape) return {};
+  return "蹴上 " + tenth(shape->riser) + "×" + std::to_string(shape->risers) + "段＝" + thousands(spec.rise);
+}
+
+std::string stairWorkNote(const std::string& name, const geom::StairSpec& spec) {
+  const auto shape = geom::makeStair(spec);
+  if (!shape) return {};
+  std::string s = (name.empty() ? std::string("階段") : name) + "：" + riserWords(spec);
+  if (shape->goingMin > 0)
+    s += "、踏面 " + tenth(shape->goingMin) + (shape->goingMax - shape->goingMin > 0.5 ? "〜" + tenth(shape->goingMax) : std::string());
+  if (shape->winders > 0)
+    s += "、" + std::string(spec.shape == "spiral" ? "らせんの段 " : "回り段 ") + std::to_string(shape->winders) + " 段" +
+         (shape->winderGoing > 0 ? "（狭い方の端から 300 の所で踏面 " + tenth(shape->winderGoing) + "）" : "");
+  if (shape->landings > 0) s += "、踊り場 " + std::to_string(shape->landings) + " か所";
+  s += "、段の幅 " + thousands(spec.width);
+  if (spec.nosing > 0) s += "、段鼻の出 " + tenth(spec.nosing) + "（踏面に含めない）";
+  return s + "。段数は床に上がる最後の 1 段を含む数です。";
+}
+
+void addSectionStairs(const Document& document, double scale, draw::View& view) {
+  using namespace draw::placing;
+  const gp_Ax3& frame = view.spec.frame;
+  const auto uv = [&](const gp_Pnt& p) {
+    const gp_Vec d(frame.Location(), p);
+    return gp_Pnt2d(d.Dot(gp_Vec(frame.XDirection())), d.Dot(gp_Vec(frame.YDirection())));
+  };
+  std::optional<Ground> ground;
+  Box2 all;
+  for (const draw::Item& i : view.items)
+    if (i.pen == draw::Pen::Cut)
+      for (const gp_Pnt2d& p : i.points) all.add(p);
+  for (const Object& o : document.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || kind->second != "stair" || !document.isVisible(o.id)) continue;
+    const auto spec = stairInWorld(document, o);
+    if (!spec) continue;
+    const Bnd_Box box = document.worldBounds(o);
+    if (box.IsVoid()) continue;
+    double x0, y0, z0, x1, y1, z1, front = -1e300, back = 1e300, u0 = 1e300, u1 = -1e300;
+    box.Get(x0, y0, z0, x1, y1, z1);
+    for (const double x : {x0, x1})
+      for (const double y : {y0, y1}) {
+        const gp_Pnt p(x, y, z0);
+        const double d = gp_Vec(frame.Location(), p).Dot(gp_Vec(frame.Direction()));
+        front = std::max(front, d), back = std::min(back, d);
+        u0 = std::min(u0, uv(p).X()), u1 = std::max(u1, uv(p).X());
+      }
+    if (front < 0 || back > 0) continue;  // not cut: behind the plane it may be hidden
+    const std::string words = riserWords(*spec);
+    if (words.empty()) continue;
+    if (!ground) ground.emplace(view.items, scale);
+    const double v0 = uv(gp_Pnt(x0, y0, spec->base)).Y(), v1 = uv(gp_Pnt(x0, y0, spec->base + spec->rise)).Y();
+    const Chain chain{gp_Pnt2d(0, 0), gp_Vec2d(0, 1), gp_Vec2d(-1, 0), {v0, v1}, {words}};
+    const auto within = [&](const std::vector<draw::Item>& items) { return all.empty() || insideBox(items, all, scale); };
+    auto placed = placeChain(chain, {{-u0, 1.0}, {-u1, -1.0}}, 1.5, 24.0, *ground, scale, textHeights(document).dimension, within, true);
+    if (!placed) placed = placeChain(chain, {{-u0, -1.0}, {-u1, 1.0}}, 1.5, (u1 - u0) / scale - 1.5, *ground, scale, textHeights(document).dimension, within, true);
+    if (placed)
+      for (draw::Item& i : *placed) ground->add(i), view.items.push_back(std::move(i));
+    view.calculationNotes.push_back(stairWorkNote(shownName(o.name), *spec));
+  }
+}
+}  // namespace sbr::doc

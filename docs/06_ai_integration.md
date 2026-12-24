@@ -133,10 +133,12 @@ ChatGPTの経路は `ChatGPT → 利用者のHTTPSトンネル → McpHttpServer
 - 書いた後は、`.sbr` を開いて確かめずに、`read_back` の命令で確かめる。
 - 屋根の部品（docs/lanes/roofparts1.md）：`add_roof_part`（軒樋 roof_gutter・竪樋 downspout・雪止め snow_guard・トップライト skylight・換気棟 ridge_vent を屋根に置く。`all` ですべての軒先、`from_drainage` で配置図の竪樋から）・`change_roof_part`（渡したキーだけ直す）・`remove_roof_part`・`roof_parts`（読む：置いた物と、部品が付く線）。`site_info` の `roof_downspouts` は、屋根に置いた竪樋（`set_site_drainage` には持たない）。
 - 新しく足した読み返し（どれも読むだけ）：
-  - `site_info`：敷地の命令が入れた物を、命令の名前の下に、その命令と同じキーで返す。`boundary`（set_site_boundary）・`roads`（set_site_road、`first` が前面道路）・`north`（set_site_north）・`zone`（set_site_zone）・`height_conditions`（set_site_height_conditions）・`energy_route`（set_energy_route）・`ground`（set_site_ground と set_ground_zones）・`drainage`（set_site_drainage）・`fire_spread_conditions`・`vicinity_map`（set_vicinity_map）・`exterior`（set_exterior_works）。無い物は null。
+  - `site_info`：敷地の命令が入れた物を、命令の名前の下に、その命令と同じキーで返す。`boundary`（set_site_boundary）・`roads`（set_site_road、`first` が前面道路）・`north`（set_site_north）・`zone`（set_site_zone）・`height_conditions`（set_site_height_conditions）・`energy_route`（set_energy_route）・`ground`（set_site_ground と set_ground_zones）・`drainage`（set_site_drainage）・`fire_spread_conditions`・`vicinity_map`（set_vicinity_map）・`exterior`（set_exterior_works）・`passage`（set_site_passage）。無い物は null。
   - `set_exterior_works`（docs/lanes/exterior1.md）：外構（`works`：門扉・門柱・駐車・アプローチ・舗装・植栽帯・樹木、`heights`：計画高・現況高、`none`：「無い」と決めた種類、`source`）。渡したキーだけを入れ替える（`works` はその全部）。読み返しは `site_info` の `exterior`。実施図（`purpose: construction`）の「外構図」「外構表」に出る。塀・ます・排水・擁壁・浄化槽・ポーチは、それぞれの命令の入力から描く。
+  - `site_passage`・`set_site_passage`（docs/lanes/refcompare1.md）：敷地内の通路（令第128条。`passages`：出口から道までの線・有効幅・備考）と主な出入口（`entrance`、無ければ玄関の外の扉）。読む方は、令第127条で当たるか・要る幅・候補の線も返す。幅はアプリが推さない。配置図に出る。
   - `fire_spread_conditions`：延焼の基準線を set_fire_spread_conditions と同じキー（`boundaries` [{start, end}]・`parallel_road_confirmed`・`source`）で。読んだ物をそのまま書き戻しても何も変わらない。
   - `list_fixtures`（docs/lanes/fixtures.md）：place_fixture で置いた水回りの器具。製品・位置（外形の中心、床）・正面の向き・左右反転・大きさ・外形・**室**・照合（ユニットバスは据付必要寸法と室の内法、便器は取付最小スペース＝目安）。`fixture_catalog` がカタログ（種類・系列・出典・サイズ）、`place_fixture`（`front` を省くと画面のクリックと同じ置き方）・`change_fixture`（サイズを選び直すと背の位置はそのまま、`refit` で置き直す）が書く命令。
+  - `list_furnishings`（docs/lanes/furniture1.md）：place_furnishing で置いた造作（玄関収納・カウンター・棚・押入の中段と枕棚・ハンガーパイプ・洗面台・キッチン・手すり）。符号（造N、同じ物は同じ符号）・寸法・位置（背の中央、床）・室・`missing`（未入力の言葉）・`guide`（寸法が目安のまま）・`problems`（壁から離れている、戸の前など）。`furnishing_catalog` が種類と既定の寸法、`place_furnishing`（`position` に近い壁へ背を付ける。`furnishings` で何個でも 1 回）・`change_furnishing`（渡したキーだけ直す。`keep` で幅を変えた時に残す端、`refit` で壁に付け直す）が書く命令。材料・仕上・金物・下地は、人が言った事だけを入れる。
   - `attic_storages`（docs/lanes/rebarloft.md）：set_attic_storages で置いた小屋裏物置。面積（固定階段を含む `counted_m2`）・利用する階の床面積・`not_a_storey`（住指発第682号：1.4 m・1/2）・`floor_area_handling`（地域の取扱い：値の内／要確認／未評価。横浜市は神奈川県取扱基準 第6章）・`lines`（照らした事）・`to_check`（見る事）・`wall`（告示1100号 第三 第2項の小屋裏面積 a と式）。基礎の配筋・人通口は `generate_foundation` の `inputs.rebar`・`passages[].reinforcement` で書き、`foundation_ground_table` と段階8で告示1347号 第一と照らす。
   - `district_plan`（docs/lanes/district.md）：set_district_plan（地区計画：`status` unchecked／outside／inside_no_rules／inside、名前・地区・条例・`source`（必須）・`items`（条例の値。"none"＝定めなし、無い＝未入力）・`notification_only`（届出だけの項目）・`procedures`）と set_building_agreement（建築協定：状況・協定名・協議。確認の対象外）で入れた物と、段階1（地区計画の区域・敷地面積の最低限度・用途・建蔽率容積率・届出認定の知らせ・建築協定）と段階10（壁面の位置・高さの最高限度・垣又はさく）の行。`wall_position`（道路側・隣地側の限度、`limit_line`、`closest`、`under`）と `height`（高さ・軒の高さ・軒で選んだ真北方向の行）。値は条例の別表から人が写す（アプリは持たない・推測しない）。画面：敷地 › 地区計画・建築協定…
   - `permit_intake_review` の `attachment_exemption`（docs/lanes/smallfix7.md）：新3号（法第6条第1項第3号）を建築士が設計した時に添付を要しない図書（法第6条の4第1項第3号・令第10条第3号／第4号・規則第1条の3第5項第2号 表二）。`state`（適用／候補／要確認／適用しない）、入力の `building_class`・`architect_designed`（set_project_outline。推測しない）と、モデルの階数・延べ面積から読んだ `building_class_from_model`・`model_basis`、`documents`（図書の種類ごとに 添付不要／一部添付不要／添付が要る・根拠・図面一式の紙）、`plans_need_not_show`。照合の行の注にも出る。画面：提出図書の照合 ›「添付を要しない図書（新3号）」
@@ -359,7 +361,7 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 
 図面どうしの食い違い（[docs/lanes/energyfix.md](lanes/energyfix.md)）：`check_drawing_set` の `model` に warning で `equipment_differs`（機器表と平面図の機器の台数・位置）、`insulation_over_layer`（入る層より厚い充填断熱）、`smoke_handling_missing`（排煙上の無窓居室の扱いが未入力）。どれも `text` と `ids`。`set_equipment` の結果に `differs`、`set_insulation` の結果に `warning`（有る時だけ）。`smoke_windowless_rooms` の室に `handling`（扱いと出どころ、又は「未入力」）と `handling_given`。**除外を AI が選ばない**：設計者に聞いてから `set_room_smoke`。
 
-納まらない物（[docs/lanes/sitefix1.md](lanes/sitefix1.md)）：`check_drawing_set` の `model` に warning で `column_in_passage`（人通口の上の柱）、`bolt_beside_passage`（人通口の縁から 50 mm 未満のアンカーボルト。描くための目安で、法令の値ではない）、`floor_over_level`（床の仕上げ＋下地が、FL と大引・土台天端の間より厚い）、`door_off_earth_floor`（外の戸の下端が土間の高さと違う）、`sill_across_entrance`（その戸の下を土台が通る）、`kitchen_on_earth_floor`（土間の上の台所の器具）。どれも `text`（直し方まで）と `ids`、`at`。実施図（`purpose` construction）には同じ事が「要確認（このままでは納まりません）」の注で出る。申請の図面には出ない。
+納まらない物（[docs/lanes/sitefix1.md](lanes/sitefix1.md)）：`check_drawing_set` の `model` に warning で `column_in_passage`（人通口の上の柱）、`bolt_beside_passage`（人通口の縁から 50 mm 未満のアンカーボルト。描くための目安で、法令の値ではない）、`floor_over_level`（床の仕上げ＋下地が、FL と大引・土台天端の間より厚い）、`door_off_earth_floor`（外の戸の下端が土間の高さと違う）、`sill_across_entrance`（その戸の下を土台が通る）、`kitchen_on_earth_floor`（土間の上の台所の器具）、`underfloor_unreached`（床下点検口が無く、点検口のある床下へ行ける人通口も無い区画。[sitefix3](lanes/sitefix3.md)）、`underfloor_no_hatch`（床下点検口が 1 つも無い）。どれも `text`（直し方まで）と `ids`、`at`。実施図（`purpose` construction）には同じ事が「要確認（このままでは納まりません）」の注で出る。申請の図面には出ない。
 
 引出線・換気の外の口（[docs/lanes/drawpolish1.md](lanes/drawpolish1.md)）：`check_drawing_set` に warning で `leader_off_target`（引出線の先から紙の上で 1.0 mm 以内に、描いた線・記号が無い。描き方の目安で、法令の値ではない）。`place_device`・`change_device` に `outside_guard`（換気の給気口・排気口の外の口の、雨水・ねずみ・虫・ほこりを防ぐ設備。文字。空の文字で消す）、読み返しは `list_devices`。入力が無ければ機器表に「未入力」。
 
@@ -405,3 +407,14 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 - 起動の時・新規の時の既定：選択ツール・外壁 窯業系サイディング・申請図の工程が 1 で開く（`MainWindow::startNewProject`。[wording](lanes/wording.md)）。
 - 物の初めの名前は和文（壁 1 など）。`query_objects` の `name` で絞る時は和文で。架構チェック・構造の診断の画面の言葉は「満たす／満たさない」（wording）。
 - ヘルプの木造の手引きは人向けの版。AI の `get_construction_guide` は今まで通り（persona1b）。
+
+### 初めての AI のための追加（[docs/lanes/mcpwalk1.md](lanes/mcpwalk1.md)、2026-12-24）
+
+- `find_commands {query, limit?}`：言葉（日本語・英語）で命令をさがす。`{names: [...]}` でその命令の説明と引数を全部読む。読むだけ。
+- `get_construction_guide {system: timber, section}`：手引きを 1 章ずつ読む。`section: work_order` が「家を 1 棟作る順」（敷地から申請図・実施図まで、段ごとの命令と、つまずきやすい所）。`section` を書かなければ今までどおり全部。
+- `brief: true`：答えの短い形。`list_objects`・`list_openings`・`generate_frame`・`generate_foundation`・`check_structure`・`structure_assist`・`add_bearing_walls`・`check_wall_quantity`・`set_wall_calculation`・`roof_types`・`permit_checks`・`check_drawing_set`・`render_drawing_set`・`export_drawing_set`。省いた物は `left_out` に名前が出る。書かなければ今までの答えのまま。
+- `permit_checks {}`（引数なし）：全部の工程の、残っている行だけ。工程の `title` と、行ごとに入れる命令の名前 `command` が付く。
+- 答えの横の知らせ（`notes`。MCP では 2 つ目の文 `note: …`）：説明に無い引数を渡した時、短い形のある長い答えの時。答えの中身の形は変わらない。
+- 断る時の文：足りない引数の名前と、その命令が受け取る引数の一覧を言う。
+- `set_site_boundary` の `points`、`set_site_ground` の `outline` の省略：外周の線を先に描かなくてよい。`set_wall_calculation` の `merge: true`：渡した所だけ直す。
+- 環境変数 `SBR_MCP_SHORT_TOOLS=1`：`tools/list` の説明を始めの 1 文ほどに短くする（一覧の全部は約 500 KB）。続きは `find_commands {names}`。

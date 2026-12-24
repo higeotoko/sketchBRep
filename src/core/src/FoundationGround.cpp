@@ -9,6 +9,8 @@
 #include <Bnd_Box.hxx>
 #include <nlohmann/json.hpp>
 
+#include "sbr/doc/FoundationInsulation.h"  // lane houses2
+
 #include "sbr/doc/ColumnCheck.h"  // docs/lanes/sheetnotes.md: the packing's kind
 #include "sbr/doc/Document.h"
 #include "sbr/doc/FoundationRebar.h"
@@ -529,8 +531,11 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
       if (isGroundLevelName(l.name) && l.name.find("平均") == std::string::npos) gl = l.elevation;
   // Storeys (for the strip footing's width) and whether the building is timber.
   std::set<long long> storeyHeights;
-  for (const FloorLevel& l : document.settings().levels)
-    if (levelIsStorey(document.settings().levels, l)) storeyHeights.insert(std::llround(l.elevation));
+  {
+    std::vector<FloorLevel> levels = buildingStoreys(document);  // lane lawaudit1: one per storey, not RFL nor a loft's floor
+    if (levels.empty()) levels = document.settings().levels;
+    for (const FloorLevel& l : levels) storeyHeights.insert(std::llround(l.elevation));
+  }
   bool timber = false;
   for (const Object& o : document.objects()) {
     const auto c = o.attributes.find("material_class");
@@ -653,7 +658,10 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
       std::string rule = "第4項二号の表（木造等）";
       std::string result = "未入力";
       const std::size_t storeys = storeyHeights.size();
-      if (g.allowableKNm2 && timber && (storeys == 1 || storeys == 2)) {
+      if (piles) {  // lane lawaudit1: 第4項二号 ただし書「基礎ぐいを用いた構造とする場合にあっては、この限りでない」
+        rule = "第4項二号 ただし書：基礎ぐいを用いた構造は、底盤の幅の表によらない";
+        result = "対象外";
+      } else if (g.allowableKNm2 && timber && (storeys == 1 || storeys == 2)) {
         const double q = *g.allowableKNm2;
         double need = 0;
         if (q >= 70) need = storeys == 1 ? 180 : 240;
@@ -904,7 +912,7 @@ std::optional<draw::View> foundationDetailView(const Document& document) {
     band.points = {P(u0, base), P(u1, base), P(u1, top), P(u0, top)};
     view.items.push_back(band);
     const double at = base + (top - base) * 0.35;
-    std::string words = "基礎断熱材 " + j.value("material", std::string()) + " " + mm(t);
+    std::string words = std::string(foundationInsulationForEarthOnly(document) ? "土間床等のまわりだけ：" : "") + "基礎断熱材 " + j.value("material", std::string()) + " " + mm(t);
     double r = 0;
     if (j.contains("resistance") && j.at("resistance").is_number()) r = j.at("resistance").get<double>();
     else if (j.contains("conductivity") && j.at("conductivity").is_number() && j.at("conductivity").get<double>() > 0)

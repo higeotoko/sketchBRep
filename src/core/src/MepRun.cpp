@@ -17,6 +17,7 @@
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SiteDrainage.h"  // lane auditfix2
 
 namespace sbr::doc {
 
@@ -466,7 +467,11 @@ draw::Table drainCalculationTable(const Document& document) {
                       r.slope.empty() ? "未入力" : r.slope, r.slopeDrawn ? slopeText(*r.slopeDrawn) : "―",
                       r.fixtures > 0 ? std::to_string(r.fixtures) + "（" + r.fixtureNames + "）" : "―",
                       r.required.empty() ? "―" : r.required, r.state});
-  if (t.rows.empty()) t.rows.push_back({"排水の経路が未入力", "―", "―", "―", "―", "―", "―", "未入力"});
+  if (t.rows.empty()) t.rows.push_back({"屋内の排水の経路が未入力", "―", "―", "―", "―", "―", "―", "未入力"});
+  // Lane auditfix2 (審査の目 B-15): the outdoor 汚水管 of the 配置図 (their size and slope are given there, not here again).
+  for (const DrainageRoute& r : siteDrainageOf(document).routes)
+    if ((r.kind == "sewage" || r.kind == "combined") && (!r.pipe.empty() || !r.slope.empty()))
+      t.notes.push_back("屋外（配置図）：" + drainageRouteName(r.kind) + (r.pipe.empty() ? "" : " " + r.pipe) + "　勾配 " + (r.slope.empty() ? std::string("未入力") : r.slope));
   const DrainBasis basis = drainBasisOf(document);
   t.notes.push_back("令第129条の2の4 第3項 第一号：排出すべき雨水又は汚水の量及び水質に応じ有効な容量、傾斜及び材質を有すること"
                     "（e-Gov、2026-12-17 確認）。数値は政令に無い。");

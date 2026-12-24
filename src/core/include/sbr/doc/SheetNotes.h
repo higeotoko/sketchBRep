@@ -43,12 +43,15 @@ void finishScheduleColumns(const Document& document, const RoomSchedule& rooms, 
 // 必要有効換気量, 設計換気量 and the 設計換気回数 against 0.5 回/h; the ventilation equipment's 品番 and the power's frequency
 // (計画概要の項目 power_frequency). No rows when no room has a 必要有効換気量 or there is no airflow given.
 draw::Table ventilationVolumeTable(const Document& document);
+// Lane refcompare1: how the average height of a room's sloped ceiling was worked out (令第21条第2項: 容積÷床面積); empty: not sloped.
+std::string averageCeilingWords(const Document& document, const ObjectId& room);
 // The rooms that are not 居室 but on a 居室's way to its exhaust, read as 居室 by 令第20条の7 第1項第一号's 括弧書き (常時開放
 // された開口部を通じて …, for that whole 節): the n of the 居室 whose way it is, and whether one of those is of a dwelling.
 struct VentilationRoute {
   double rate = 0.0;
   bool dwelling = false;
   bool chosen = false;  // not on a way: put in by the person (RoomRow::wholeHouse "include"), at the highest n of the 居室
+  std::vector<ObjectId> from;  // lane auditfix2: the 居室 whose way it is on (none when chosen)
   const char* mark() const { return chosen ? "（換気対象）" : "（経路）"; }
 };
 std::map<ObjectId, VentilationRoute> ventilationRoutes(const Document& document);
@@ -89,6 +92,15 @@ std::vector<WindAreaDrawing> windAreaDrawings(const Document& document, double s
 // Lane perf5: the elevations windAreaDrawings asks makeView for, in its order (empty when it draws none), so the drawing
 // set can have their hidden lines worked out with the others' ahead of it.
 std::vector<draw::ViewSpec> windAreaViews(const Document& document);
+// Lane auditfix1 (審査 A-1; 令第46条第4項): the storeys and directions where the input 見付面積 is smaller than the 算定図's parts
+// and the wall quantity, enough for the input, falls short for the parts' sum (the larger of the earthquake's and the wind's).
+struct WindAreaShortfall {
+  std::string floor, storey, direction;  // the calculation's floor id and name, "X" or "Y"
+  double usedM2 = 0.0, partsM2 = 0.0;
+  double requiredM = 0.0, existingM = 0.0;  // by the parts' sum (m)
+  std::string text;                         // one sentence for the sheets, the stage and the check
+};
+std::vector<WindAreaShortfall> windAreaShortfalls(const Document& document);
 
 // 25: 省エネ基準適否チェックリスト (仕様基準), as 熊本 添付3 lays it out: 断熱材の熱抵抗 by part, 開口部の熱貫流率・日射遮蔽,
 // 設備機器 (暖冷房・換気・給湯・照明), each 適 / 不適 / 該当なし / 要確認, from the insulation and opening tables' own

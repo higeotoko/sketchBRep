@@ -1,5 +1,6 @@
 #include "sbr/ConstructionGuide.h"
 #include "Tools.h"
+#include "FurnishingTool.h"  // lane furniture1
 #include "OpeningGrips.h"  // lane gui3
 #include "sbr/WallTypes.h"
 #include <chrono>
@@ -201,15 +202,32 @@ OpeningGrips& SelectTool::openingGrips() {
   return *openingGrips_;
 }
 
+FurnishingGrips& SelectTool::furnishingGrips() {
+  if (!furnishingGrips_) furnishingGrips_ = std::make_shared<FurnishingGrips>(host_, recent_);
+  return *furnishingGrips_;
+}
+
 void SelectTool::deactivate() {
   cancel();
   openingGrips().clear();
+  furnishingGrips().clear();
 }
 
-void SelectTool::applyMeasurement(const QString& text) { openingGrips().applyMeasurement(text); }
+void SelectTool::applyMeasurement(const QString& text) {
+  if (!host_.wholeSelection().empty() && selectedFurnishingOf(host_) && furnishingGrips().applyMeasurement(text)) return;
+  openingGrips().applyMeasurement(text);
+}
 
 void SelectTool::mouseMove(const ToolEvent& e) {
+  // Lane codereview2: the view has one set of grips: those of what was selected before go first, and what is selected shows its own.
+  if (furnishingGrips().stale()) {
+    furnishingGrips().clear();
+    openingGrips().clear();
+  }
+  const bool ofOpening = openingGrips().showing();
   if (openingGrips().mouseMove(e)) return;  // lane gui3: dragging a door / window (or its end); else its grips
+  if (ofOpening && !openingGrips().showing()) furnishingGrips().clear();
+  if (!boxStart_ && furnishingGrips().mouseMove(e)) return;  // lane furniture1
   if (boxStart_) {
     if (!boxOverElement_ || (e.pos - *boxStart_).manhattanLength() >= 5) {
       host_.viewport().setRubberBand(QRect(*boxStart_, e.pos).normalized());
@@ -330,8 +348,9 @@ void SelectTool::mousePress(const ToolEvent& e) {
   // Lane gui3: the same in 3D (a face of the hole or its outline picks the whole opening), and a press on an opening
   // without Ctrl / Shift also takes it to drag along its wall; on a grip of the selected one, to drag that end.
   openingGrips().cancel();
+  furnishingGrips().cancel();
   if (!(e.modifiers & Qt::AltModifier)) {
-    if (mode == Mode::Replace && openingGrips().pressGrip(e)) return;
+    if (mode == Mode::Replace && (openingGrips().pressGrip(e) || furnishingGrips().pressGrip(e))) return;
     if (const auto under = openingUnderCursor(host_, e)) {
       const std::vector<ElementRef> hole = openingHoleFaces(host_, under->first, under->second);
       if (!hole.empty() && mode == Mode::Replace) {
@@ -352,7 +371,7 @@ void SelectTool::mousePress(const ToolEvent& e) {
       }
     }
   }
-  const auto picked = host_.viewport().pickElement(e.pos);
+  const auto picked = host_.viewport().pickElement(e.pos, e.modifiers & Qt::AltModifier);
   // Lane gui3 (hands-on report 4-1): in a plan, a click in a room (on nothing, its floor, a grid line or its marker)
   // picks the room, so its name and finishes are one click away (the grid's lines run over the rooms' labels).
   if (!(e.modifiers & Qt::AltModifier) && host_.viewport().planCut()) {
@@ -408,6 +427,18 @@ void SelectTool::mousePress(const ToolEvent& e) {
     apply({}, {addressed}, mode);
     return;
   }
+  // Lane furniture1: a 造作 is picked whole; pressed without Ctrl / Shift it is taken to drag along the walls.
+  if (!(e.modifiers & Qt::AltModifier) && owner && doc::isFurnishing(*owner)) {
+    sinceDoubleClick_.invalidate();
+    if (mode != Mode::Replace) {
+      apply({}, {picked->objectId}, mode);
+      return;
+    }
+    boxStart_.reset();
+    if (host_.wholeSelection() != std::vector<doc::ObjectId>{picked->objectId} || !host_.elementSelection().empty()) host_.setSelection({picked->objectId});
+    furnishingGrips().armMove(e, picked->objectId);
+    return;
+  }
   // Lane wording2 (U-12, docs/406 その 9「全部おすすめで」): a part of the building (wall, floor, roof, room, stair...) is
   // picked whole by one click, as the person means it; Alt picks its face or edge as before (push / pull a wall's face).
   if (!(e.modifiers & Qt::AltModifier) && owner) {
@@ -433,12 +464,14 @@ void SelectTool::mousePress(const ToolEvent& e) {
 
 void SelectTool::cancel() {
   openingGrips().cancel();
+  furnishingGrips().cancel();
   boxStart_.reset();
   host_.viewport().setRubberBand(std::nullopt);
 }
 
 void SelectTool::mouseRelease(const ToolEvent& e) {
   if (openingGrips().mouseRelease(e)) return;
+  if (furnishingGrips().mouseRelease(e)) return;  // lane furniture1
   if (!boxStart_) return;
   const QPoint start = *boxStart_;
   boxStart_.reset();
@@ -3811,7 +3844,7 @@ void RectangleTool::activate() {
   resetTracking();
   host_.viewport().setPickMode(PickMode::None);
   host_.setMeasurement(QObject::tr("寸法 (幅,奥行)"), QString());
-  host_.setStatus(QObject::tr("最初の角をクリック"));
+  host_.setStatus(QObject::tr("最初の角をクリック、または位置を X,Y で入力して Enter"));
 }
 
 void RectangleTool::cancel() {
@@ -3856,7 +3889,7 @@ geom::SketchPlane RectangleTool::planeFor(const ToolEvent& e) {
 void RectangleTool::mouseMove(const ToolEvent& e) {
   if (!hasCorner_) {
     const snap::SnapResult r = snapAt(e, std::nullopt, std::nullopt);
-    host_.setStatus(QObject::tr("最初の角をクリック（矢印キーで面の向きを固定）  [%1]").arg(snapLabel(r.kind)));
+    host_.setStatus(QObject::tr("最初の角をクリック（位置を X,Y で入力もできます。矢印キーで面の向きを固定）  [%1]").arg(snapLabel(r.kind)));
     return;
   }
   plane_ = planeFor(e);
@@ -3922,10 +3955,41 @@ void RectangleTool::commit(double u, double v) {
     recent_.mark(host_.modeler());
   }
   reset();
-  host_.setStatus(QObject::tr("最初の角をクリック（寸法を入力すると直前の矩形を変更）"));
+  host_.setStatus(QObject::tr("最初の角をクリック（寸法を入力すると直前の矩形を変更。次の角の位置は [X,Y] と入力）"));
+}
+
+// Lane guidefix1 (docs/lanes/guide2.md 不具合 13): the first corner by numbers, [X,Y] of the model (as SketchUp's), or X,Y
+// alone while there is no rectangle just drawn whose size they would be.
+bool RectangleTool::cornerAt(const QString& text) {
+  static const QRegularExpression brackets(QStringLiteral("^\\s*\\[(.*)\\]?\\s*$"));
+  const auto m = brackets.match(text);
+  if (hasCorner_ || (!m.hasMatch() && lastCreated_ && recent_.fresh(host_.modeler()))) return false;
+  QString inside = m.hasMatch() ? m.captured(1) : text;
+  inside.remove(QLatin1Char(']'));
+  const auto at = units::parseLengthSlots(inside.toStdString());
+  const gp_Pln plane = host_.viewport().constructionPlane();
+  if (!at || at->size() != 2 || !(*at)[0] || !(*at)[1]) {
+    host_.reportError(QObject::tr("最初の角の位置は X,Y の形で入力します（例 1820,0）: %1").arg(text));
+    return true;
+  }
+  if (!plane.Axis().Direction().IsParallel(gp::DZ(), 1e-9)) {
+    host_.reportError(QObject::tr("角の位置を数字で決められるのは、平面を見ている時です。立面では角をクリックします"));
+    return true;
+  }
+  start_ = geom::SketchPlane::fromNormal(gp_Pnt(*(*at)[0], *(*at)[1], plane.Location().Z()), gp::DZ());
+  start_.xDir = redAxis(host_);
+  plane_ = planeLock_ ? geom::SketchPlane::fromNormal(start_.origin, *planeLock_) : start_;
+  hasCorner_ = true;
+  lastCreated_.reset();
+  u_ = v_ = 0.0;
+  host_.setMeasurement(QObject::tr("寸法 (幅,奥行)"), QString());
+  host_.setStatus(QObject::tr("最初の角を X %1, Y %2 に決めました。幅,奥行 を入力して Enter、または対角の点をクリック")
+                      .arg(mm(*(*at)[0]), mm(*(*at)[1])));
+  return true;
 }
 
 void RectangleTool::applyMeasurement(const QString& text) {
+  if (cornerAt(text)) return;
   // "3000,1000", or one side only ("3000," / ",1500": the other stays as
   // it is). A negative value turns that side the other way round.
   const auto sides = units::parseLengthSlots(text.toStdString());

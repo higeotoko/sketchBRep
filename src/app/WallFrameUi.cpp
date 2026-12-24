@@ -37,7 +37,7 @@ bool MainWindow::makeFrameFromWalls(const QString& options) {
     return false;
   }
   if (frames == 1) args["replace"] = frame, args["on_modified"] = "preserve";
-  const json preview = json::parse(aiBridge_->execute(json{{"command", "generate_frame"}, {"args", args}}.dump()));
+  const json preview = json::parse(aiBridge_->executeForPerson(json{{"command", "generate_frame"}, {"args", args}}.dump()));
   if (!preview.value("ok", false)) {
     reportError(QString::fromStdString(preview.value("error", std::string("架構を作れません"))));
     return false;
@@ -59,7 +59,7 @@ bool MainWindow::makeFrameFromWalls(const QString& options) {
                         {"args", {{"commands", json::array({command})},
                                   {"description", frames == 1 ? "壁から架構を作り直すプレビュー" : "壁から架構を作るプレビュー"}}}};
   const QScopedValueRollback<bool> person(personAsks_, true);  // docs/lanes/uxreview1.md: not 「AI の提案」
-  const json response = json::parse(aiBridge_->execute(request.dump()));
+  const json response = json::parse(aiBridge_->executeForPerson(request.dump()));
   if (!response.value("ok", false)) {
     reportError(QString::fromStdString(response.value("error", std::string("架構をプレビューできません"))));
     return false;

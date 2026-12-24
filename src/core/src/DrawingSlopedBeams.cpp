@@ -440,6 +440,10 @@ Table slopedBeamTable(const doc::Document& document, const ViewSpec& spec) {
   if (t.rows.empty()) return t;
   t.notes = {"材長は部材の芯の長さ（端部の切りの前）。天端は両端の鉛直切りでの上端の高さ（屋根の下面）。符号は伏図の符号・拾い出しと同じ。",
              "支え・仕口・定尺の照合は架構チェックの受け持ちです。"};
+  // Lane auditfix1 (審査 A-12; 令第47条第1項): how the ends are joined.
+  for (const doc::SlopedBeamJoint& j : doc::slopedBeamJoints(document))
+    t.notes.push_back("端部の接合（" + j.place + "、" + std::to_string(j.count) + " か所）：" + j.form + "。緊結の方法 " +
+                      (j.hardware.empty() ? std::string("未入力") : j.hardware));
   return t;
 }
 

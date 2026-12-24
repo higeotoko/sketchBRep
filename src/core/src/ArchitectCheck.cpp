@@ -67,11 +67,12 @@ ArchitectCheck architectCheck(const Document& document) {
     for (const FloorLevel& l : document.settings().levels)
       if (isGroundLevelName(l.name)) ground = l.elevation, groundName = l.name;
   std::set<long long> storeys, above;
-  for (const FloorLevel& l : document.settings().levels)
-    if (levelIsStorey(document.settings().levels, l)) {
-      storeys.insert(std::llround(l.elevation));
-      if (!ground || l.elevation >= *ground - 1.0) above.insert(std::llround(l.elevation));
-    }
+  std::vector<FloorLevel> levels = buildingStoreys(document);  // lane lawaudit1: one per storey, not RFL nor a loft's floor
+  if (levels.empty()) levels = document.settings().levels;     // no level named as a floor: each one
+  for (const FloorLevel& l : levels) {
+    storeys.insert(std::llround(l.elevation));
+    if (!levelIsBasement(l) && (!ground || l.elevation >= *ground - 1.0)) above.insert(std::llround(l.elevation));
+  }
   double top = -1e300;
   for (const Object& o : document.objects()) {
     if (o.shape.IsNull() || !document.isVisible(o.id)) continue;

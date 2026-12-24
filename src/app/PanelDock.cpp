@@ -13,6 +13,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScopedValueRollback>
+#include <QScreen>
 #include <QVariantAnimation>
 #include <QStatusBar>
 #include <QToolBar>
@@ -398,7 +399,19 @@ void PanelDock::toggleFloating() {
   } else {
     const auto tabs = host_->tabifiedDockWidgets(this);
     tabPeer_ = tabs.isEmpty() ? nullptr : tabs.front();
+    // Lane guidefix1 (不具合 9): beside its old place, not exactly over it (what lay under it looked gone).
+    const QRect was(mapToGlobal(QPoint(0, 0)), size());
+    const auto area = host_->dockWidgetArea(this);
     setFloating(true); show();
+    QRect now(was.topLeft() + QPoint(40, 40), size());
+    if (area == Qt::RightDockWidgetArea) now.moveTopLeft(QPoint(was.left() - now.width() - 16, was.top() + 24));
+    if (area == Qt::LeftDockWidgetArea) now.moveTopLeft(QPoint(was.right() + 17, was.top() + 24));
+    if (const auto* on = host_->screen()) {
+      const QRect free = on->availableGeometry();
+      now.moveLeft(std::clamp(now.left(), free.left(), std::max(free.left(), free.right() - now.width() + 1)));
+      now.moveTop(std::clamp(now.top(), free.top(), std::max(free.top(), free.bottom() - now.height() + 1)));
+    }
+    move(now.topLeft());
   }
 }
 

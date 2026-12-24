@@ -6,6 +6,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "sbr/doc/AttachmentExemption.h"
 #include "sbr/doc/EnvelopeInputs.h"
 #include "sbr/doc/EnvelopePerformance.h"
 #include "sbr/doc/Modeler.h"
@@ -14,6 +15,7 @@
 
 namespace sbr::doc {
 namespace {
+bool energyReviewExempt(const Document& document) { return attachmentExemption(document).state == "適用"; }
 
 using nlohmann::json;
 
@@ -93,7 +95,9 @@ std::string energyDocumentStateLabel(const std::string& s) {
 EnergyDocumentReview energyDocumentReview(const Document& document, const DrawingSet* set) {
   EnergyDocumentReview out;
   out.route = envelopeRoute(document);
-  out.required = out.route != "spec";
+  // Lane lawaudit1: 法第11条第1項 takes 「建築基準法第六条の四第一項第三号に掲げる建築物」 (新3号・建築士の設計) out of the 適判.
+  out.smallExempt = energyReviewExempt(document);
+  out.required = out.route != "spec" && !out.smallExempt;
   out.setKnown = set != nullptr;
   out.source = kSource;
   const auto& settings = document.settings();
@@ -338,6 +342,10 @@ EnergyDocumentReview energyDocumentReview(const Document& document, const Drawin
     }
   }
   {
+    EnergyDocumentRow& r = add("（い）", "各部詳細図", "縮尺");  // lane lawaudit1: the table's first 事項 of it
+    bySheets(r, {"断熱範囲図", "矩計図"}, {}, true, {}, "断熱範囲図か矩計図の紙を図面一式に入れる");
+  }
+  {
     EnergyDocumentRow& r = add("（い）", "各部詳細図", "外壁、開口部、床、屋根その他断熱性を有する部分の材料の種別及び寸法");
     int lacking = 0;
     for (const EnvelopeMissing& m : envelope.missing)
@@ -399,7 +407,9 @@ EnergyDocumentReview energyDocumentReview(const Document& document, const Drawin
   }
   out.notes = {
       std::string(out.required ? "省エネ適判の確保計画に添える図書（性能基準）。"
-                               : "適用ルートが仕様基準なので省エネ適判は要らない（規則第2条第1号イ）。参考の照合。") +
+                  : out.route != "spec"
+                      ? "新3号・建築士の設計なので省エネ適判の対象外（建築物省エネ法 第11条第1項。基準に適合させる義務は残る）。参考の照合。"
+                      : "適用ルートが仕様基準なので省エネ適判は要らない（規則第2条第1項第1号イ）。参考の照合。") +
           "明示あり " + std::to_string(out.shown) + "・抜け " + std::to_string(out.missing) +
           (out.setKnown ? std::string() : "・図面一式で確認の行は図面一式を作ってから"),
       "図面一式の紙の名前と、モデルの入力で照らした（照らしただけで、判定は判定機関）。住戸は（ろ）項に代えて（は）項の機器表。",
@@ -431,7 +441,14 @@ std::string energyDocumentReviewJson(const EnergyDocumentReview& review) {
 
 std::vector<PermitCheck> energyDocumentChecks(const Document& document) {
   std::vector<PermitCheck> out;
-  if (envelopeRoute(document) == "spec") return out;  // 仕様基準: no 適判 (規則第2条第1号イ)
+  if (envelopeRoute(document) == "spec") return out;  // 仕様基準: no 適判 (規則第2条第1項第1号イ)
+  if (energyReviewExempt(document)) {
+    out.push_back({"省エネ適判の図書（規則第3条）", "対象外",
+                   "新3号（法第6条第1項第3号）・建築士の設計の建築物は、省エネ適判の対象から除かれています（建築物省エネ法 第11条第1項）。"
+                   "省エネ基準に適合させる義務は残ります（同法 第10条第1項）。",
+                   {}});
+    return out;
+  }
   const EnergyDocumentReview review = energyDocumentReview(document, nullptr);
   std::string details = "抜け " + std::to_string(review.missing) + "（モデルの入力から）。図面一式の紙は「照合を開く」で照らします。";
   std::vector<ObjectId> targets;

@@ -1305,6 +1305,7 @@ std::string serializeDocument(const Document& document) {
   if (s.workGrid != "{}") root["workGrid"] = s.workGrid;  // C9-1 (docs/lanes/ux4.md)
   if (s.siteFences != "{}") root["siteFences"] = s.siteFences;  // docs/lanes/fence.md (other files stay as they were)
   if (s.exteriorWorks != "{}") root["exteriorWorks"] = s.exteriorWorks;  // lane exterior1 (other files stay as they were)
+  if (s.sitePassage != "{}") root["sitePassage"] = s.sitePassage;  // lane refcompare1 (other files stay as they were)
   if (s.sheetScales != "{}") root["sheetScales"] = s.sheetScales;  // lane hfinish (other files stay as they were)
   if (s.districtPlan != "{}") root["districtPlan"] = s.districtPlan;  // lane district (other files stay as they were)
   if (s.frameJoints != "{}") root["frameJoints"] = s.frameJoints;  // lane frame238 (other files stay as they were)
@@ -1323,10 +1324,14 @@ std::string serializeDocument(const Document& document) {
       root["siteBoundary"]["road"] = {{"edge", road->localEdge}, {"kind", road->kind},
                                       {"source", road->source}, {"widthMm", road->widthMm},
                                       {"frontageMm", road->frontageMm}};
+    if (const auto& road = s.siteBoundary->road; road && road->surfaceZ)  // lane auditfix1: written only when entered
+      root["siteBoundary"]["road"]["surfaceZ"] = *road->surfaceZ;
     // docs/369: the other roads of a corner site (written only when there are some: other files stay as they were).
-    for (const auto& road : s.siteBoundary->otherRoads)
+    for (const auto& road : s.siteBoundary->otherRoads) {
       root["siteBoundary"]["otherRoads"].push_back({{"edge", road.localEdge}, {"kind", road.kind}, {"source", road.source},
                                                     {"widthMm", road.widthMm}, {"frontageMm", road.frontageMm}});
+      if (road.surfaceZ) root["siteBoundary"]["otherRoads"].back()["surfaceZ"] = *road.surfaceZ;
+    }
     if (const auto& ground = s.siteBoundary->ground) {
       root["siteBoundary"]["ground"] = {{"outline", ground->outline}, {"datum", ground->datum},
                                         {"source", ground->source}, {"samples", ground->samples}};
@@ -1427,10 +1432,11 @@ Status deserializeDocument(const std::string& text, Document& document,
           road.source = r.at("source").get<std::string>();
           road.widthMm = r.value("widthMm", 0.0);
           road.frontageMm = r.value("frontageMm", 0.0);
+          if (r.contains("surfaceZ")) road.surfaceZ = r.at("surfaceZ").get<double>();
           for (const auto& p : road.localEdge)
             for (double x : p)
               if (!std::isfinite(x)) throw std::runtime_error("Invalid site road edge");
-          if (road.source.empty() || !std::isfinite(road.widthMm) || !std::isfinite(road.frontageMm) ||
+          if (road.source.empty() || (road.surfaceZ && !std::isfinite(*road.surfaceZ)) || !std::isfinite(road.widthMm) || !std::isfinite(road.frontageMm) ||
               road.widthMm < 0 || road.frontageMm < 0) throw std::runtime_error("Invalid site road data");
           boundary.otherRoads.push_back(std::move(road));
         }
@@ -1443,10 +1449,11 @@ Status deserializeDocument(const std::string& text, Document& document,
         road.source = r.at("source").get<std::string>();
         road.widthMm = r.value("widthMm", 0.0);
         road.frontageMm = r.value("frontageMm", 0.0);
+        if (r.contains("surfaceZ")) road.surfaceZ = r.at("surfaceZ").get<double>();
         for (const auto& p : road.localEdge)
           for (double x : p)
             if (!std::isfinite(x)) throw std::runtime_error("Invalid site road edge");
-        if (road.source.empty() || !std::isfinite(road.widthMm) || !std::isfinite(road.frontageMm) ||
+        if (road.source.empty() || (road.surfaceZ && !std::isfinite(*road.surfaceZ)) || !std::isfinite(road.widthMm) || !std::isfinite(road.frontageMm) ||
             road.widthMm < 0 || road.frontageMm < 0) throw std::runtime_error("Invalid site road data");
         boundary.road = std::move(road);
       }
@@ -1630,6 +1637,11 @@ Status deserializeDocument(const std::string& text, Document& document,
       const auto value = root.at("exteriorWorks").get<std::string>();
       if (!json::parse(value, nullptr, false).is_object()) throw std::runtime_error("exteriorWorks: not an object");
       s.exteriorWorks = value;
+    }
+    if (root.contains("sitePassage")) {  // lane refcompare1
+      const auto value = root.at("sitePassage").get<std::string>();
+      if (!json::parse(value, nullptr, false).is_object()) throw std::runtime_error("sitePassage: not an object");
+      s.sitePassage = value;
     }
     if (root.contains("siteDrainage")) {  // docs/369
       const auto value = root.at("siteDrainage").get<std::string>();

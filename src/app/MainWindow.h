@@ -85,7 +85,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   // Used by tests and the command line.
   bool openFile(const QString& path);
   bool saveFile(const QString& path);
-  enum class ToolId { Select, Line, Rectangle, PushPull, Move, Rotate, Offset, Curve, Revolve, Measure, Circle, Paint, Eraser, Arc, Dimension, Text, Section, FollowMe, Protractor, Polygon, Scale, Wall, Slab, Opening, Paste, ComponentAxes, RotatedRectangle, Member, Sweep2, EdgeSurface, Patch, Fillet, Chamfer, Shell, Room, Roof, Stair, DoorSwing, SiteNorth, Device, WorkAxis, Fixture, Fence, Pile, EdgePoint, Trim, Mirror, Array, Stretch, PipeRun, Light, Count };
+  enum class ToolId { Select, Line, Rectangle, PushPull, Move, Rotate, Offset, Curve, Revolve, Measure, Circle, Paint, Eraser, Arc, Dimension, Text, Section, FollowMe, Protractor, Polygon, Scale, Wall, Slab, Opening, Paste, ComponentAxes, RotatedRectangle, Member, Sweep2, EdgeSurface, Patch, Fillet, Chamfer, Shell, Room, Roof, Stair, DoorSwing, SiteNorth, Device, WorkAxis, Fixture, Fence, Pile, EdgePoint, Trim, Mirror, Array, Stretch, PipeRun, Light, Furnishing, Count };
   void activateTool(ToolId id);
   // Component placement commands on the instances among `ids`: "unique",
   // "reset", "mirror0".."mirror2" (red / green / blue) or "axes" (tool).
@@ -131,6 +131,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showSiteDrainageDialog();  // docs/369 (A8-4)
   // docs/lanes/fence.md: 塀（線・構造・高さ）. Lane smallfix6: `drawn` (the 塀 tool's line) in place of the selected lines.
   void showExteriorWorksDialog();  // lane exterior1
+  void showSitePassageDialog();  // lane refcompare1
   void showSiteFenceDialog(const std::vector<std::vector<std::pair<double, double>>>& drawn = {});
   void showPlumbingDialog();  // lane mep1 (MepDialog.cpp)
   void proposePipeRoutes();   // lane mep1 段 2: 設備 ▸ 経路の案を出す
@@ -225,7 +226,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   QListWidget* tagList() const { return tagList_; }
   // Structural grid from typed spacings ("3600*3, 2700"); false + error
   // message when the text cannot be read or the grid fails.
-  bool createGrid(const QString& xSpacings, const QString& ySpacings);
+  bool createGrid(const QString& xSpacings, const QString& ySpacings, const gp_Pnt& origin = gp_Pnt(0, 0, 0));
   // docs/lanes/smallfix4.md: `foundations` the foundation plans to make again with their same inputs in the same
   // proposal (one 適用, one undo), as the person chose in the frame dialog.
   // roofChanges (lane nobori1): change_roof args (a JSON array) put before the frame in the same proposal.
@@ -356,6 +357,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   // docs/171: an opening's fitting registered as the fitting type `name` (and the opening given it).
   bool registerFittingType(const doc::ObjectId& host, int index, const QString& fitting, const QString& name);
   // A build-up for the selected walls (or `id` alone when it is not selected); one undo step.
+  void tellLoads(const QString& note);  // lane guidefix1: what became of the loads entered when the build-up changed
   bool setWallTypeOfWalls(const doc::ObjectId& id, const std::string& type);
 
   // Imports a .3dm file; when it does not come through whole, asks before
@@ -402,6 +404,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   // Lane bearingwall (M-5): add_bearing_wall from the screen (BearingWallUi.cpp): previewed, then applied; a refusal is
   // told with its reasons and fixes. The dialog takes the selected wall or two columns.
   bool putBearingWall(const std::string& argsJson);
+  bool putBearingWalls(const std::string& listJson);  // lane guidefix1: several places, one undo step
   // Lane gui2 (docs/453 §2.3): remove_bearing_wall through the AI bridge (previewed, then one undo step).
   bool removeBearingWall(const std::string& id);
   void showBearingWallDialog();
@@ -443,6 +446,9 @@ class MainWindow : public QMainWindow, public ToolHost {
   // docs/367 (U1): the structural and material inputs the permit drawings use (tabs: 0 使用構造材料, 1 内装材の区分,
   // 2 基礎・地盤, 3 構造の仕様, 4 金物の製品, 5 防火の仕様 (docs/lanes/fire.md)), each tab changed one undo step.
   void showStructureInputsDialog(int tab = 0);
+  // docs/lanes/uxreview2.md: the window a missing input is typed in (InputLinks.h's targets), opened over the one that names it.
+  // The words why it could not be opened, else empty. "frame" is not opened here: the asking window closes first.
+  QString openInputPlace(const QString& target);
   void showMemberCheckDialog();  // docs/lanes/member1.md
   void showBasementDialog();  // A4-4 (BasementDialog.cpp)
   void showGroundStressDialog();  // lane ground2 (GroundStressDialog.cpp)
@@ -606,6 +612,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   std::unique_ptr<RoomTool> roomTool_;
   std::unique_ptr<DeviceTool> deviceTool_;  // docs/367
   std::unique_ptr<FixtureTool> fixtureTool_;  // docs/lanes/fixtures.md
+  std::unique_ptr<class FurnishingTool> furnishingTool_;  // docs/lanes/furniture1.md
   std::unique_ptr<class FenceTool> fenceTool_;  // lane smallfix6 (FenceTool.h)
   std::unique_ptr<class PipeRunTool> pipeRunTool_;  // lane mep1 段 2 (PipeRunTool.h)
   std::unique_ptr<class PileTool> pileTool_;  // lane pile3 (PileTool.h)
@@ -661,6 +668,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   QWidget* proposalBar_ = nullptr;
   Handle(geom::CancellableProgress) progress_;
   QLabel* proposalLabel_ = nullptr;
+  QString transient_, beforeTransient_;  // lane guidefix1: a passing word, and what it stands in front of
   bool personAsks_ = false;  // docs/lanes/uxreview1.md: a window of the program proposes (not the AI): the words say so
   QListWidget* tagList_ = nullptr;
   QAction* sectionVisibleAction_ = nullptr;

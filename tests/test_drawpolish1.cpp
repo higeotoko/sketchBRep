@@ -202,8 +202,8 @@ TEST_F(Polish, TheRoofsWaterIsNotHungOnThePublicSewagesBasin) {
   site();
   for (const auto& b : doc::drainBasins(m.document())) EXPECT_NE(b.kind, "downspout");
   const auto system = doc::plumbingSystem(m.document());
-  std::string notes;
-  for (const auto& n : system.notes) notes += n + "\n";
-  EXPECT_TRUE(has(notes, "敷地内浸透")) << notes;
+  std::string rain;  // its own way (lane auditfix1)
+  for (const auto& n : system.rain) rain += n.label + "\n";
+  EXPECT_TRUE(has(rain, "敷地内浸透")) << rain;
   for (const auto& n : system.drain) EXPECT_FALSE(has(n.label, "竪樋")) << n.label;
 }

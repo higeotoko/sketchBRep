@@ -65,7 +65,7 @@ struct SepticTank {
   std::string method;              // 処理方式 (e.g. 嫌気ろ床接触ばっ気方式), as given
   std::optional<double> bodRemoval;  // 生物化学的酸素要求量の除去率 (%)
   std::optional<double> bodOut;      // 放流水の生物化学的酸素要求量 (mg/L)
-  std::optional<double> coliform;    // 放流水の大腸菌数 (個/mL, コロニー形成単位)
+  std::optional<double> coliform;    // 放流水の大腸菌数 (CFU/mL: コロニー形成単位)
   std::string zone;                // 令第32条第1項の表の区域: special 特に支障がある区域 / lenient 特に支障がない区域 / other その他の区域 / "" not given
   std::string volumes;             // 各槽の有効容量, as given
   std::string discharge;           // 放流先又は放流方法, as given

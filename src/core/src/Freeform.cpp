@@ -1,4 +1,5 @@
 #include "sbr/geom/Freeform.h"
+#include "KeptArguments.h"  // lane fuzz1
 #include "sbr/KernelError.h"
 
 #include <cmath>
@@ -139,7 +140,7 @@ Result<TopoDS_Shape> loft(const std::vector<TopoDS_Wire>& sections, bool solid) 
   if (sections.size() < 2) return Result<TopoDS_Shape>::failure("Loft needs at least 2 sections");
   try {
     BRepOffsetAPI_ThruSections maker(solid ? Standard_True : Standard_False, Standard_False);
-    for (const TopoDS_Wire& w : sections) maker.AddWire(w);
+    for (const TopoDS_Wire& w : sections) maker.AddWire(TopoDS::Wire(workingCopy(w)));
     maker.Build();
     if (!maker.IsDone()) return Result<TopoDS_Shape>::failure("Loft failed");
     return checked(maker.Shape(), "Loft");
@@ -153,7 +154,7 @@ Result<TopoDS_Shape> revolve(const TopoDS_Shape& profile, const gp_Ax1& axis, do
     return Result<TopoDS_Shape>::failure("Revolve angle must be non-zero");
   }
   try {
-    BRepPrimAPI_MakeRevol maker(profile, axis, std::min(std::abs(angle), 2 * M_PI) * (angle < 0 ? -1 : 1));
+    BRepPrimAPI_MakeRevol maker(workingCopy(profile), axis, std::min(std::abs(angle), 2 * M_PI) * (angle < 0 ? -1 : 1));
     if (!maker.IsDone()) return Result<TopoDS_Shape>::failure("Revolve failed");
     return checked(maker.Shape(), "Revolve");
   } catch (const Standard_Failure& e) {
@@ -204,7 +205,7 @@ Result<TopoDS_Shape> mitredSweep(const TopoDS_Shape& profile, const TopoDS_Wire&
     if (wire.IsSame(outer)) continue;
     auto hole = mitredOutline(wire, spine);
     if (!hole) return Result<TopoDS_Shape>::failure("The hole of the profile could not be swept: " + hole.error());
-    BRepAlgoAPI_Cut cut(result, hole.value());
+    KeptArguments<BRepAlgoAPI_Cut> cut(result, hole.value());
     if (!cut.IsDone() || cut.HasErrors()) return Result<TopoDS_Shape>::failure("The hole of the profile could not be cut through");
     result = cut.Shape();
   }
@@ -281,7 +282,9 @@ bool hasCorners(const TopoDS_Wire& spine) {
 
 }  // namespace
 
-Result<TopoDS_Shape> sweep(const TopoDS_Shape& profile, const TopoDS_Wire& spine) {
+Result<TopoDS_Shape> sweep(const TopoDS_Shape& given, const TopoDS_Wire& path) {
+  const TopoDS_Shape profile = workingCopy(given);
+  const TopoDS_Wire spine = TopoDS::Wire(workingCopy(path));
   try {
     if (hasCorners(spine)) {
       auto mitred = mitredSweep(profile, spine);

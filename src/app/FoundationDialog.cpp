@@ -34,14 +34,14 @@ bool MainWindow::previewFoundation(const std::string& inputs,const std::string& 
   const auto title=type=="pads"?tr("束石・独立基礎計画"):type=="mat"?tr("べた基礎計画"):tr("布基礎計画");
   if(!replace.empty()) args["replace"]=replace;
   if(replaceEdited) args["on_modified"]="replace";
-  const auto trial=json::parse(aiBridge_->execute(json{{"command","generate_foundation"},{"args",args}}.dump()));
+  const auto trial=json::parse(aiBridge_->executeForPerson(json{{"command","generate_foundation"},{"args",args}}.dump()));
   if(!trial.value("ok",false)) { lastError_=QString::fromStdString(trial.value("error",std::string("基礎を生成できません")));return false; }
   const double volume=trial["result"]["generated_parts_volume_m3"].get<double>();
   args["preview"]=false;args.erase("expected_revision");
   const json request={{"command","propose"},{"args",{{"description",title.toStdString()},
       {"commands",json::array({{{"command","generate_foundation"},{"args",args}}})}}}};
   const QScopedValueRollback<bool> person(personAsks_, true);  // docs/lanes/uxreview1.md: not 「AI の提案」
-  const auto response=json::parse(aiBridge_->execute(request.dump()));
+  const auto response=json::parse(aiBridge_->executeForPerson(request.dump()));
   if(!response.value("ok",false)) { lastError_=QString::fromStdString(response.value("error",std::string("プレビューできません")));return false; }
   lastError_.clear();
   proposalLabel_->setText(tr("%1 — コンクリート %2 m³（計画形状）。「適用」／「却下」").arg(title).arg(volume,0,'f',3));

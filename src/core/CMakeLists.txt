@@ -44,6 +44,9 @@ add_library(sbr_core STATIC
   src/SheetAgreement.cpp  # lane energyfix
   src/SiteFit.cpp  # lane sitefix1
   src/VentOutlets.cpp  # lane drawpolish1
+  src/UnderfloorReach.cpp  # lane sitefix3: 床下の行き来
+  src/StairWork.cpp  # lane sitefix3: 階段の寸法
+  src/WorkSetWords.cpp  # lane sitefix3: 実施図の参照と未照査・未入力の一覧
   src/SmokeWindowless.cpp  # docs/lanes/smoke2.md
   src/FireSpread.cpp
   src/FireEnvelope.cpp
@@ -68,6 +71,8 @@ add_library(sbr_core STATIC
   src/SectionDetails.cpp
   src/InteriorElevations.cpp
   src/SpecInputs.cpp  # docs/lanes/interior1.md
+  src/Furnishing.cpp  # lane furniture1: the 造作 (docs/lanes/furniture1.md)
+  src/FurnishingSheets.cpp  # lane furniture1: the 造作の図, the 造作表
   src/InteriorDetailSheets.cpp  # lane interior1: the construction set's 展開図 (docs/lanes/interior1.md)
   src/Region.cpp
   src/RegionValues.cpp  # lane region1: the national region values per municipality (候補)
@@ -81,9 +86,11 @@ add_library(sbr_core STATIC
   src/SiteDrainage.cpp
   src/SiteFence.cpp
   src/ExteriorWorks.cpp  # lane exterior1: the 外構図
+  src/SitePassage.cpp  # lane refcompare1: 敷地内の通路 (令128条)
   src/PartialDetails.cpp  # lane exterior1: the 部分詳細図
   src/VentilationBasis.cpp
   src/VentilationCalc.cpp
+  src/VentilationUnits.cpp  # docs/lanes/auditfix2.md
   src/EnvelopeInputs.cpp  # docs/lanes/energy1.md
   src/EarthFloor.cpp  # docs/lanes/doma.md
   src/Porch.cpp  # docs/lanes/porch.md
@@ -100,6 +107,8 @@ add_library(sbr_core STATIC
   src/SpecSheet.cpp  # 特記仕様書 (the same)
   src/CeilingPlan.cpp  # lane ceiling1: the 天井伏図
   src/PlanDetails.cpp  # lane plandetail: the 平面詳細図
+  src/WorkMarks.cpp  # lane sitefix2: the 実施図 marks
+  src/PrecutTables.cpp  # lane precut1: the members and the hardware of the 実施図 counted whole
   src/ConstructionSet.cpp  # lane ceiling1: the 実施図 set
   src/SheetParts.cpp  # lane hfinish: the cover, the member marks' table
   src/BalconyArea.cpp  # docs/lanes/smallfix6.md
@@ -171,6 +180,7 @@ add_library(sbr_core STATIC
   src/Inference.cpp
   src/Freeform.cpp
   src/CommandApi.cpp
+  src/CommandHelp.cpp  # docs/lanes/mcpwalk1.md
   src/PointRef.cpp  # docs/lanes/pointref.md
   src/McpServer.cpp
   src/Annotation.cpp

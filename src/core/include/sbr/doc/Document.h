@@ -104,9 +104,11 @@ struct SiteRoad {
   std::string source;
   double widthMm = 0;     // zero = unknown
   double frontageMm = 0;  // zero = unknown; user-confirmed, independent of the outline
+  // Lane auditfix1 (規則1条の3 表二(二十八)「前面道路の路面の中心の高さ」): the road surface's height at its centre, model Z.
+  std::optional<double> surfaceZ;
   bool operator==(const SiteRoad& other) const {
     return localEdge == other.localEdge && kind == other.kind && source == other.source &&
-           widthMm == other.widthMm && frontageMm == other.frontageMm;
+           widthMm == other.widthMm && frontageMm == other.frontageMm && surfaceZ == other.surfaceZ;
   }
 };
 
@@ -295,6 +297,9 @@ struct DocumentSettings {
   // Lane exterior1 (docs/lanes/exterior1.md): the works outside the building (外構), as given (ExteriorWorks.h):
   // {"works": [...], "heights": [...], "none": [...], "source": ...}.
   std::string exteriorWorks = "{}";
+  // Lane refcompare1 (docs/lanes/refcompare1.md): 敷地内の通路 (令128条) and the main entrance, as given (SitePassage.h):
+  // {"entrance": [x, y], "passages": [...], "source": ...}.
+  std::string sitePassage = "{}";
 };
 
 // The part of the settings that belongs to the model's state (saved, undone
@@ -339,7 +344,8 @@ struct PersistentSettings {
   std::string seismicInputs = "{}";      // lane seismic1 (last)
   std::string memberCheck = "{}";        // lane member1 (the list in of() is by position)
   std::string groundStress = "{}";       // lane ground2 (last)
-  std::string exteriorWorks = "{}";      // lane exterior1 (last)
+  std::string exteriorWorks = "{}";      // lane exterior1
+  std::string sitePassage = "{}";        // lane refcompare1 (last: the list in of() is by position)
 
   static PersistentSettings of(const DocumentSettings& s) {
     return {s.scenes,         s.sections, s.sectionDisplay, s.hiddenTags, s.levels, s.constructionOverrides,
@@ -348,7 +354,7 @@ struct PersistentSettings {
             s.foundationGround, s.structuralSpecs, s.heightStudy, s.labelPlacements, s.siteDrainage, s.jointProducts,
             s.drawingStyle, s.workGrid, s.floorPostProducts, s.loadInputs, s.beamTimber, s.siteFences, s.atticStorages,
             s.sheetScales, s.districtPlan, s.frameJoints, s.savedSelections, s.plumbing, s.columnJoints,
-            s.seismicInputs, s.memberCheck, s.groundStress, s.exteriorWorks};
+            s.seismicInputs, s.memberCheck, s.groundStress, s.exteriorWorks, s.sitePassage};
   }
   void applyTo(DocumentSettings& s) const {
     s.scenes = scenes;
@@ -389,6 +395,7 @@ struct PersistentSettings {
     s.memberCheck = memberCheck;  // lane member1
     s.groundStress = groundStress;
     s.exteriorWorks = exteriorWorks;
+    s.sitePassage = sitePassage;
     s.drawingStyle = drawingStyle;
     s.workGrid = workGrid;
   }
@@ -411,7 +418,7 @@ struct PersistentSettings {
            seismicInputs == o.seismicInputs &&
            memberCheck == o.memberCheck &&
            groundStress == o.groundStress &&
-           exteriorWorks == o.exteriorWorks;
+           exteriorWorks == o.exteriorWorks && sitePassage == o.sitePassage;
   }
   bool operator!=(const PersistentSettings& o) const { return !(*this == o); }
 };
@@ -489,6 +496,9 @@ class KeptResults {
   std::map<std::string, std::any> entries_;
 };
 
+// Lane guidefix1: the point (plan) within the box round a ground perimeter.
+bool overSitePerimeter(const std::vector<gp_Pnt>& vertices, double x, double y);
+
 class Document {
  public:
   using Listener = std::function<void()>;
@@ -536,6 +546,9 @@ class Document {
   bool siteRoadsOnOutline(const SiteBoundaryGeometry& geometry) const;
   Result<SiteGroundReport> siteGroundReport(const SiteGround& ground) const;
   Result<SiteGroundPlacement> siteGroundBuildingPlacement(const ObjectId& outline, const ObjectId& building) const;
+  // Lane guidefix1 (docs/lanes/guide2.md 不具合 18): the timber frame standing on this ground perimeter, where the model has
+  // exactly one frame and its middle lies over the perimeter: what the ground is related to when nobody chose. Empty: none.
+  ObjectId frameOnSiteGround(const ObjectId& outline) const;
   Status checkSiteGroundPlacement(const SiteGround& ground) const;
 
   // --- embedded images (by content hash; never edited, only added) ------
@@ -577,11 +590,12 @@ class Document {
   void removeMany(const std::vector<ObjectId>& ids);
   void insertMany(std::vector<std::pair<Object, std::optional<std::size_t>>> objects);
   void replaceMany(const std::vector<const Object*>& objects);
-  void putDefinition(const ComponentDefinition& definition);
+  // (index: where a new one goes in the list, as when undo brings it back; none: at the end)
+  void putDefinition(const ComponentDefinition& definition, std::optional<std::size_t> index = std::nullopt);
   void removeDefinition(const std::string& id);
   // Material edits change how many objects look: like settings, they ask
   // consumers for a full (appearance) resync.
-  void putMaterial(const Material& material);
+  void putMaterial(const Material& material, std::optional<std::size_t> index = std::nullopt);
   void removeMaterial(const std::string& id);
   void clear();
 

@@ -485,7 +485,8 @@ bool modified(const Object& root, const Document& d, const json& manifest) {
     // docs/lanes/exampleh.md: the stems' insulation (基礎断熱, set_insulation) and envelope inputs (its scope,
     // set_envelope_inputs; docs/lanes/energy3.md) are inputs on the part, not a change of the foundation's shape: they do
     // not make the plan "modified".
-    Object part = *o; part.attributes.erase("insulation"); part.attributes.erase("envelope");
+    // Lane houses2: and the insulation's exposure (外気に接する部分, set_insulation; lane energyext).
+    Object part = *o; part.attributes.erase("insulation"); part.attributes.erase("envelope"); part.attributes.erase("insulation_exposure");
     if (construction::frameFingerprint(part) != stamp) return true;
   }
   return false;
@@ -1504,7 +1505,7 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
       manifest["entrances"]=rows;
     }
     if(plan.pads) {manifest["source_tops"]=sourceTops;for(const auto& value:sourceTops) if(std::abs(value.get<double>()-plan.top)>.000001) manifest["top_z"]=nullptr;}
-    for(const auto& part:parts) {manifest["roles"][part.id]=part.attributes.at("kind");Object bare=part;bare.attributes.erase("insulation");bare.attributes.erase("envelope");  // as modified() compares them
+    for(const auto& part:parts) {manifest["roles"][part.id]=part.attributes.at("kind");Object bare=part;bare.attributes.erase("insulation");bare.attributes.erase("envelope");bare.attributes.erase("insulation_exposure");  // as modified() compares them
       manifest["parts"][part.id]=construction::frameFingerprint(bare);}
     manifest["root_stamp"]=construction::frameFingerprint(root);
     root.attributes[kManifest]=manifest.dump();

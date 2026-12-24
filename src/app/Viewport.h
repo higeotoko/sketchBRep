@@ -156,7 +156,7 @@ class Viewport : public QWidget {
   gp_Dir viewDirection() const;
   std::optional<doc::ObjectId> pickObject(const QPoint& pos);
   // Face or edge under the cursor (PickMode::Elements).
-  std::optional<ElementRef> pickElement(const QPoint& pos);
+  std::optional<ElementRef> pickElement(const QPoint& pos, bool throughFaces = false);  // throughFaces: a frame's edge behind a face too
   // Face or edge under the cursor whatever the tool's pick mode (the
   // right-click menu); the mode is left as it was.
   std::optional<ElementRef> elementAt(const QPoint& pos);

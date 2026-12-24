@@ -245,6 +245,10 @@ struct ViewSpec {
   // only over the walls' inside (not out to the eaves), and what does not fit as built (SiteFit.h) is marked on the
   // foundation plan. False: as before (the application's sheets).
   bool forWork = false;
+  // Lane sitefix2 (docs/lanes/sitefix2.md): a framing plan, a 軸組図, a services plan or a 天井伏図 of the construction set
+  // (実施図), with the marks the site builds by: the bolts' and the openings in the foundation from the grid lines, the beams'
+  // tops, which beam runs on at a crossing, the pipes' sizes along them. False: as before (every other set).
+  bool workInFull = false;
 };
 
 // Lane roofframe (D-21): how many 垂木 of each run a 小屋伏図 draws (the rest are told in a note).

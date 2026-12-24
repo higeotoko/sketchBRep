@@ -151,8 +151,8 @@ TEST_F(SiteDraw, TheSitePlanShowsSidesDistancesAndTheSetbackLine) {
     return std::any_of(view->dimensions.begin(), view->dimensions.end(), [&](const auto& d) { return d.text == text; });
   };
   SCOPED_TRACE(all);
-  EXPECT_TRUE(has("11,000"));  // the sides
-  EXPECT_TRUE(has("14,900"));
+  EXPECT_TRUE(has("道路境界線 11,000"));  // the sides, each with its name (lane refcompare1)
+  EXPECT_TRUE(has("隣地境界線 14,900"));
   EXPECT_TRUE(has("1,860"));   // boundary to the walls' centre lines
   EXPECT_TRUE(has("2,500"));
   EXPECT_TRUE(has("750"));     // the eaves

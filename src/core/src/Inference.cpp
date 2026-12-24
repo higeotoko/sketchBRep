@@ -851,9 +851,16 @@ SnapResult InferenceEngine::snap(const SnapQuery& q) const {
       candidates.emplace_back(d, r);
     }
     for (const gp_Lin& g : f.on(SnapToggle::Guide) ? guides_ : kNoLines) {
-      const gp_Pnt p = closestPointOnLineToRay(g.Location(), g.Direction(), q.ray);
+      gp_Pnt p = closestPointOnLineToRay(g.Location(), g.Direction(), q.ray);
       const double d = screenDistance(q.project, p, q.cursor);
       if (d >= tol) continue;
+      // Lane guidefix1 (docs/lanes/guide2.md 不具合 2): with the drawing grid on, a point along a grid line or a guide keeps
+      // to the grid's steps too, as one along an axis does (a stair's 5,915 came out 5,913.78 there).
+      if (q.grid && q.grid->pitch > 0.0 && f.on(SnapToggle::Grid) &&
+          std::abs(gp_Vec(g.Direction()).Dot(gp_Vec(q.grid->frame.Direction()))) < 1e-9) {
+        const gp_Vec along(g.Direction());
+        p = p.Translated(along * gp_Vec(p, nearestNode(*q.grid, p)).Dot(along));
+      }
       SnapResult r;
       r.kind = SnapKind::OnEdge;
       r.point = p;

@@ -1,4 +1,5 @@
 #include "sbr/OpeningSymbols.h"
+#include "KeptArguments.h"  // lane fuzz1
 
 #include <cmath>
 #include <map>
@@ -382,7 +383,7 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
           const TopoDS_Shape ringOuter = box(in0 - side, in1 + side, iz0 - sill, iz1 + head, front, back);
           const TopoDS_Shape ringInner = box(in0, in1, iz0 - (sill > 0 ? 0.0 : 1.0), iz1, front - 1.0, back + 1.0);
           if (!ringOuter.IsNull() && !ringInner.IsNull()) {
-            BRepAlgoAPI_Cut frame(ringOuter, ringInner);
+            KeptArguments<BRepAlgoAPI_Cut> frame(ringOuter, ringInner);
             if (frame.IsDone()) add(frame.Shape(), "frame");
           }
           const int panes = type == "sliding_double" ? (p.panels == 4 ? 4 : 2) : type == "sliding_single" ? 2 : 1;
@@ -403,7 +404,7 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
       const TopoDS_Shape outer = box(-w / 2, w / 2, z0, z0 + h, 0, t);
       const TopoDS_Shape inner = box(-iw / 2, iw / 2, z0 + bottom - (door ? 1.0 : 0.0), z0 + bottom + ih, -1, t + 1);
       if (!outer.IsNull() && !inner.IsNull()) {
-        BRepAlgoAPI_Cut frame(outer, inner);
+        KeptArguments<BRepAlgoAPI_Cut> frame(outer, inner);
         if (frame.IsDone()) add(frame.Shape(), "frame");
       }
       const double zi0 = z0 + bottom, zi1 = z0 + bottom + ih, mid = t / 2;
@@ -416,7 +417,7 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
               const TopoDS_Shape sashOuter = box(s0, s1, zi0, zi1, track - 15, track + 15);
               const TopoDS_Shape sashInner = box(s0 + kSash, s1 - kSash, zi0 + kSash, zi1 - kSash, track - 16, track + 16);
               if (!sashOuter.IsNull() && !sashInner.IsNull()) {
-                BRepAlgoAPI_Cut sash(sashOuter, sashInner);
+                KeptArguments<BRepAlgoAPI_Cut> sash(sashOuter, sashInner);
                 if (sash.IsDone()) add(sash.Shape(), "sash");
               }
               add(box(s0 + kSash, s1 - kSash, zi0 + kSash, zi1 - kSash, track - kPane / 2, track + kPane / 2), "glass");

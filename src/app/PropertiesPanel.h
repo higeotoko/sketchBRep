@@ -52,6 +52,8 @@ class PropertiesPanel : public QWidget {
                                double flowM3h, const QString& flowSource);
   // docs/lanes/fixtures.md: a sanitary fixture changed: JSON with change_fixture's keys (product, front, mirrored, refit).
   void fixtureEdited(const doc::ObjectId& id, const QString& change);
+  // Lane furniture1: a 造作 changed: JSON with change_furnishing's keys.
+  void furnishingEdited(const doc::ObjectId& id, const QString& change);
   // Lane mep1 段 2: a pipe's or a cable's run: {"system"|"size"|"place"|"slope": "..."}.
   void pipeRunEdited(const doc::ObjectId& id, const QString& change);
   // Lane drawpolish1: what keeps rain and insects out of a ventilation device's opening to the outside.
@@ -110,6 +112,9 @@ class PropertiesPanel : public QWidget {
   void typeRegistered(const doc::ObjectId& id);
   // A room's use / finish (key use, floor, wall, ceiling: `text`) or ceiling height (`value`, 0:
   // not given) typed in (docs/115).
+  void bearingWallsRequested();  // lane guidefix1: several walls: the window that puts bearing walls in all of them
+  // lane guidefix1 (不具合 12): one finish of several rooms (`key` as set_room_finish's; ceiling_height as a number's text)
+  void roomsFinishEdited(const std::vector<doc::ObjectId>& ids, const QString& key, const QString& text);
   void roomFinishEdited(const doc::ObjectId& id, const QString& key, const QString& text, double value);
   // docs/204: a room's kind for daylight and how it is ventilated (empty: not given).
   void roomDaylightEdited(const doc::ObjectId& id, const QString& kind, const QString& ventilation);
@@ -197,6 +202,8 @@ class PropertiesPanel : public QWidget {
   // Lane gui2 (docs/453 §2.3, PanelFrameRows.cpp): a timber frame's members selected: what they were made with that
   // asks to be looked at (no_head, the beams under the second storey's columns), the bearing wall they were made for
   // with 「耐力壁を外す」, and a frame made from walls that the walls no longer match with 「作り直す」.
+  void fitFormToWidth();  // lane guidefix1
+  void addRoomsFinishRows(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection);  // lane guidefix1
   void addFrameMemberRows(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection);
   // Lane fix3 (PanelFrameRows.cpp): frame columns selected: the 金物 put at the 柱頭 and the 柱脚 (a pick of 表三's
   // (い)〜(ぬ) or 未入力), the method the N value needs beside it, and the check (NG / 未入力 / OK).

@@ -14,10 +14,12 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/Fixtures.h"
+#include "WorkMarks.h"
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SepticTank.h"
+#include "sbr/doc/SiteDrainage.h"  // lane auditfix2
 
 namespace sbr::draw {
 
@@ -197,6 +199,18 @@ draw::Table pipeMaterialTable(const Document& document) {
                           r.measure.empty() ? "―" : r.measure, r.source.empty() ? "―" : r.source});
   if (t.rows.empty())
     for (const char* key : {"water", "hot_water", "drain", "vent"}) t.rows.push_back({pipeSystemLabel(key), "―", "未入力", "―", "―", "―"});
+  // Lane auditfix2 (審査の目 B-15): the outdoor drains' pipe as the 配置図 writes it (the site's drainage), when no 排水管 row says it.
+  {
+    std::vector<std::string> outdoors;
+    const SiteDrainage site = siteDrainageOf(document);
+    for (const DrainageRoute& r : site.routes) {
+      const std::string w = drainageRouteName(r.kind) + "\n" + r.pipe;
+      if (!r.pipe.empty() && std::find(outdoors.begin(), outdoors.end(), w) == outdoors.end()) outdoors.push_back(w);
+    }
+    if (std::none_of(d.materials.begin(), d.materials.end(), [](const PipeMaterial& m) { return m.system == "drain"; }))
+      for (const std::string& w : outdoors)
+        t.rows.push_back({w.substr(0, w.find('\n')), "屋外（配置図）", w.substr(w.find('\n') + 1), "―", "―", site.source.empty() ? "―" : site.source});
+  }
   t.notes.push_back(std::string("配管設備に用いる材料の種別（") + kBasis + "（十）「配管設備の使用材料表」）。人が入れた値のまま。");
   t.notes.push_back("材料・管径の適否は照らしていません（令第129条の2の4・告示の構造方法は設計者が確かめる）。");
   return t;
@@ -307,7 +321,10 @@ draw::View plumbingSystemView(const Document& document, double scale) {
   const PlumbingSystem s = plumbingSystem(document);
   double bottom = 0;
   bottom = std::min(bottom, drawTree(view, s.supply, 0, 0, scale, "給水・給湯（水道 → メーター → 止水弁 → 器具）"));
-  bottom = std::min(bottom, drawTree(view, s.drain, 140, 0, scale, "排水（器具 → ます → 末端の連結先。下から上へ流れる）"));
+  const double drainBottom = drawTree(view, s.drain, 140, 0, scale, "排水（器具 → ます → 末端の連結先。下から上へ流れる）");
+  bottom = std::min(bottom, drainBottom);
+  if (!s.rain.empty())  // lane auditfix1
+    bottom = std::min(bottom, drawTree(view, s.rain, 140, drainBottom - 10, scale, "雨水（竪樋 → 雨水ます → 放流先。下から上へ流れる）"));
   // The gas, when there is any.
   std::vector<SystemNode> gas;
   for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document))
@@ -365,6 +382,9 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
     return gp_Pnt2d(v.Dot(gp_Vec(xd)), v.Dot(gp_Vec(yd)));
   };
   const double unit = spec.paperScale > 0 ? spec.paperScale : 100.0;
+  // Lane sitefix2 (A-9): the construction set's words, placed once every line and symbol is drawn.
+  std::vector<draw::View::BracingMark> fixtureWords;
+  std::vector<PipeWords> pipeWords;
   int drawn = 0;
   const double markHeight = textHeights(document).mark;
     // The boxes of the words on the plan (paper mm × unit; a character about its height wide) and of the services'
@@ -426,7 +446,8 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
     mark.target = gp_Pnt2d(at.X() + 1.3 * unit, at.Y());  // lane drawpolish1: the drain's own symbol
     mark.text = "排水→" + (f.drain.key.empty() ? std::string("未入力") : f.drain.name);
     mark.height = markHeight;  // lane drawcheck §11: a mark's words at the project's height (2.5 mm: the readable height), not 2.0
-    view.bracingMarks.push_back(mark);
+    if (spec.workInFull) fixtureWords.push_back(mark);
+    else view.bracingMarks.push_back(mark);
     ++drawn;
   }
   view.calculationNotes.push_back(std::string("給排水衛生・電気設備図（") + kBasis +
@@ -511,6 +532,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
       style.legend = legendOf(r.system);
       double longest = 0;
       gp_Pnt2d mid;
+      PipeWords along{runSystemLabel(r.system), {}, style.rgb, {}};
       bool any = false, riser = false;
       // The line is broken where words are (a room's name, a symbol's letters), as if they were written on white.
       const auto writeBroken = [&](const gp_Pnt2d& pa, const gp_Pnt2d& pb) {
@@ -572,6 +594,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
         }
         if (!aIn || !bIn) continue;
         writeBroken(pa, pb);
+        along.segments.push_back({pa, pb});
         any = true;
         if (length > longest) longest = length, mid = gp_Pnt2d((pa.X() + pb.X()) / 2, (pa.Y() + pb.Y()) / 2);
       }
@@ -579,7 +602,10 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
       ++runs;
       std::string words = r.size;
       if (!r.slope.empty()) words += (words.empty() ? "" : " ") + std::string("i=") + r.slope;
-      if (!words.empty() && longest > 0) {
+      if (spec.workInFull) {
+        along.words = words;
+        if (!words.empty() && longest > 0) pipeWords.push_back(std::move(along));
+      } else if (!words.empty() && longest > 0) {
         draw::View::BracingMark mark;
         mark.at = mid;
         mark.text = words;
@@ -593,6 +619,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
                                       "数字は管径と勾配。材料は配管設備の使用材料表）。");
     }
   }
+  if (spec.workInFull) placeServiceWords(pipeWords, fixtureWords, markHeight, unit, view);  // lane sitefix2 (A-9)
   // The points with words in their symbols: the plan's lines kept out of them.
   for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
     if (!isMepDeviceKind(d.kind) || d.position.Z() < lowest || d.position.Z() >= nextFloor) continue;

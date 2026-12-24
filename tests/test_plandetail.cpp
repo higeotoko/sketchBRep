@@ -118,8 +118,10 @@ TEST_F(PlanDetail, OneStoreyHouseHasOneAtOneToFiftyInTheConstructionSetOnly) {
   EXPECT_EQ(s.paper, "A3");
   EXPECT_FALSE(s.overflows);
   EXPECT_EQ(findings(s), "");
-  // The grid lines' spans once each (4 + 2), the wholes once each: not again over the drawing nor on its right.
-  EXPECT_EQ(count(s, "1,820", draw::Pen::Dimension), 6);
+  // The grid lines' spans by their symbols once each (4 + 2), the wholes once each. Lane sitefix2 (B-15): the tier over the
+  // drawing (the north wall's column at 460 from X4) is whole, its three spans with nothing in them too, so it adds up to
+  // the 7,280; the right (nothing of its own there) has none.
+  EXPECT_EQ(count(s, "1,820", draw::Pen::Dimension), 6 + 3);
   EXPECT_EQ(count(s, "7,280", draw::Pen::Dimension), 1);
   EXPECT_EQ(count(s, "3,640", draw::Pen::Dimension), 1);
   // The openings and columns off the grid lines: the window (500 from X2, 1,000 wide: X3 is 320 on), the door (780 wide, 330

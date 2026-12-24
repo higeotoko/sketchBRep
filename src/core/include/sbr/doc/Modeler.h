@@ -420,6 +420,8 @@ class Modeler {
   Status setSiteFences(const std::string& json);
   // Lane exterior1: the works outside the building (ExteriorWorks.h), as JSON; "{}" takes them away. One undo step.
   Status setExteriorWorks(const std::string& json);
+  // Lane refcompare1: 敷地内の通路 (令128条) and the main entrance (SitePassage.h), replaced as a whole; one undo step.
+  Status setSitePassages(const std::string& json);
   // Lane mep1 (docs/lanes/mep1.md): the services' tables and supply as given (Mep.h, normalizePlumbing); one undo step.
   Status setPlumbing(const std::string& json, const std::string& name = "Plumbing");
   // Lane mep1 段 2 (MepRun.cpp): a polyline (world points) carrying attributes (a pipe or a cable's run), made or changed
@@ -1003,6 +1005,7 @@ class Modeler {
     ObjectId stair;
     std::string name;
     int closing = 0;
+    std::vector<ObjectId> closers;  // lane mcpwalk1: the floor members in the way
   };
   static std::vector<StairFloorIssue> stairFloorIssues(const Document& document);
   // Lane doma (docs/428 P0'): floors made by the slab tool with their top at `floorZ` opened over `outline` (world, plan)

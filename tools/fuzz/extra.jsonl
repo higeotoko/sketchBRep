@@ -1,0 +1,194 @@
+{"command": "create_circle", "args": {"center": [8000, 0, 0], "radius": 600}}
+{"command": "create_circle", "args": {"center": [8300, 300, 0], "radius": 600}}
+{"command": "create_circle", "args": {"center": [8000, 0, 1500], "radius": 300}}
+{"command": "create_arc", "args": {"start": [8000, 3000, 0], "end": [9500, 3000, 0], "bulge": 400}}
+{"command": "create_arc", "args": {"start": [8000, 3000, 0], "end": [9500, 3000, 0], "bulge": 400, "closed": true}}
+{"command": "create_curve", "args": {"points": [[8000, 5000, 0], [9000, 5400, 0], [10000, 5000, 600]]}}
+{"command": "create_curve", "args": {"points": [[8000, 5000, 900], [9000, 5400, 900], [10000, 5000, 900]]}}
+{"command": "create_curve", "args": {"points": [[8000, 7000, 0], [9000, 7400, 0], [9500, 8000, 0], [8200, 8200, 0]], "closed": true}}
+{"command": "create_rectangle", "args": {"origin": [8000, 0, 0], "width": 900, "height": 600}}
+{"command": "create_line", "args": {"points": [[8000, -1000, 0], [9500, -1000, 0], [9500, 600, 0]]}}
+{"command": "create_line", "args": {"points": [[8000, 300, 0], [8900, 300, 0]]}}
+{"command": "create_box", "args": {"origin": [8000, 0, 0], "width": 800, "depth": 600, "height": 500}}
+{"command": "create_box", "args": {"origin": [8400, 200, 100], "width": 800, "depth": 600, "height": 500}}
+{"command": "extrude", "args": {"id": "@Face:3", "distance": 450}}
+{"command": "push_pull", "args": {"id": "@Solid:3", "face": {"normal": [0, 0, 1]}, "distance": 200}}
+{"command": "push_pull", "args": {"id": "@Solid:3", "face": 1, "distance": -100}}
+{"command": "face_from_loop", "args": {"id": "@Curve:1"}}
+{"command": "fill_holes", "args": {"ids": ["@Solid:1"]}}
+{"command": "reverse_faces", "args": {"ids": ["@Face:1"]}}
+{"command": "set_locked", "args": {"ids": ["@object:5"], "locked": true}}
+{"command": "set_locked", "args": {"ids": ["@object:5"], "locked": false}}
+{"command": "set_edges_hidden", "args": {"id": "@Solid:1", "edges": [1, 2], "hidden": true}}
+{"command": "show_hidden_edges", "args": {"ids": ["@Solid:1"]}}
+{"command": "intersect_faces", "args": {"ids": ["@Solid:1"], "with": "model"}}
+{"command": "intersect_faces", "args": {"ids": ["@Solid:1", "@Solid:2"]}}
+{"command": "soften_edges", "args": {"ids": ["@Solid:1"], "angle": 95}}
+{"command": "unsoften_edges", "args": {"ids": ["@Solid:1"]}}
+{"command": "erase_line", "args": {"id": "@Curve:1", "edge": 1}}
+{"command": "erase_edge", "args": {"id": "@Solid:1", "edge": 1}}
+{"command": "delete_faces", "args": {"id": "@Solid:1", "faces": [1]}}
+{"command": "offset", "args": {"id": "@Face:1", "distance": -100}}
+{"command": "offset", "args": {"id": "@Face:1", "distance": 150}}
+{"command": "offset", "args": {"id": "@Solid:1", "face": 2, "distance": -80}}
+{"command": "rotate", "args": {"ids": ["@object:2"], "axis_origin": [0, 0, 0], "angle": 30}}
+{"command": "rotate", "args": {"ids": ["@wall:1"], "axis_origin": [0, 0, 0], "angle": 90, "keep_joins": true}}
+{"command": "move", "args": {"ids": ["@object:3"], "vector": [910, 0, 0]}}
+{"command": "move", "args": {"ids": ["@wall:1"], "vector": [0, 455, 0]}}
+{"command": "scale", "args": {"ids": ["@Solid:1"], "factor": 1.5, "center": [8000, 0, 0]}}
+{"command": "copy_array", "args": {"ids": ["@object:3"], "vector": [1820, 0, 0], "count": 3}}
+{"command": "boolean", "args": {"ids": ["@Solid:1", "@Solid:2"], "operation": "union"}}
+{"command": "boolean", "args": {"ids": ["@Solid:1", "@Solid:2"], "operation": "subtract"}}
+{"command": "boolean", "args": {"ids": ["@Solid:1", "@Solid:2"], "operation": "intersect"}}
+{"command": "revolve", "args": {"id": "@Face:2", "axis_origin": [12000, 0, 0], "axis_direction": [0, 1, 0], "angle": 120}}
+{"command": "loft", "args": {"ids": ["@Face:1", "@Face:2"], "solid": true}}
+{"command": "sweep", "args": {"profile": "@Face:2", "path": "@Curve:1"}}
+{"command": "follow_me", "args": {"path": "@Curve:1", "profile": "@Face:2"}}
+{"command": "sweep2", "args": {"profiles": ["@Curve:2"], "rail1": "@Curve:0", "rail2": "@Curve:1"}}
+{"command": "edge_surface", "args": {"curves": ["@Curve:0", "@Curve:1"]}}
+{"command": "patch", "args": {"curves": ["@Curve:0", "@Curve:1"]}}
+{"command": "fillet_edges", "args": {"id": "@Solid:1", "edges": [1], "radius": 40}}
+{"command": "chamfer_edges", "args": {"id": "@Solid:1", "edges": [2], "size": 30}}
+{"command": "fillet_corners", "args": {"id": "@Face:1", "size": 50}}
+{"command": "fillet_lines", "args": {"a": {"id": "@Curve:0"}, "b": {"id": "@Curve:1"}, "size": 0}}
+{"command": "add_edge_points", "args": {"id": "@Face:1", "edge": 1, "divisions": 3}}
+{"command": "trim", "args": {"id": "@Curve:0", "at": [8450, 300, 0]}}
+{"command": "extend", "args": {"id": "@Curve:0", "at": [8900, 300, 0]}}
+{"command": "mirror", "args": {"ids": ["@object:4"], "point": [4000, 0, 0], "normal": [1, 0, 0], "copy": true}}
+{"command": "mirror", "args": {"ids": ["@wall:1"], "point": [4000, 0, 0], "normal": [1, 0, 0]}}
+{"command": "distribute", "args": {"ids": ["@object:4"], "from": [0, 0, 0], "to": [5000, 0, 0], "count": 3}}
+{"command": "array_grid", "args": {"ids": ["@object:4"], "nx": 2, "ny": 2, "x_step": [1000, 0, 0], "y_step": [0, 1000, 0]}}
+{"command": "stretch", "args": {"region": {"min": [1500, -1000, -100], "max": [6000, 6000, 6000]}, "vector": [455, 0, 0]}}
+{"command": "stretch", "args": {"ids": ["@Solid:1"], "region": {"min": [8300, -1000, -100], "max": [12000, 6000, 6000]}, "vector": [200, 0, 0]}}
+{"command": "shell", "args": {"id": "@Solid:1", "open": [{"normal": [0, 0, 1]}], "thickness": 20}}
+{"command": "group", "args": {"ids": ["@object:3", "@object:4"], "name": "組"}}
+{"command": "ungroup", "args": {"id": "@Group:0"}}
+{"command": "make_component", "args": {"ids": ["@Solid:1"], "name": "部品"}}
+{"command": "make_unique", "args": {"id": "@Instance:0"}}
+{"command": "mirror_placement", "args": {"ids": ["@Instance:0"]}}
+{"command": "set_definition_parameter", "args": {"definition": "@definition:0", "object": "@Solid:0", "key": "width", "value": 700}}
+{"command": "paint", "args": {"ids": ["@object:3"], "color": [0.7, 0.2, 0.2]}}
+{"command": "paint_faces", "args": {"id": "@Solid:1", "faces": [1, 2], "material": "@material:0"}}
+{"command": "clear_face_materials", "args": {"ids": ["@Solid:1"]}}
+{"command": "update_material", "args": {"material": "@material:0", "opacity": 0.5, "name": "ガラス"}}
+{"command": "duplicate_material", "args": {"material": "@material:0"}}
+{"command": "delete_material", "args": {"material": "@material:0"}}
+{"command": "assign_material", "args": {"ids": ["@object:3"], "material": "@material:0"}}
+{"command": "delete", "args": {"ids": ["@object:9"]}}
+{"command": "delete", "args": {"ids": ["@wall:1"]}}
+{"command": "delete", "args": {"ids": ["@room:0"]}}
+{"command": "delete", "args": {"ids": ["@Face:0"]}}
+{"command": "delete", "args": {"ids": ["@roof:0"]}}
+{"command": "delete", "args": {"ids": ["@grid:0"]}}
+{"command": "unpin_from_grid", "args": {}}
+{"command": "pin_to_grid", "args": {}}
+{"command": "copy_storey", "args": {"from": "1FL", "to": "軒高"}}
+{"command": "copy_opening", "args": {"host": "@wall:0", "opening": 1, "by": [910, 0, 0]}}
+{"command": "move_opening", "args": {"host": "@wall:0", "opening": 1, "offset": 200}}
+{"command": "move_opening", "args": {"host": "@wall:0", "opening": 1, "sill_height": 700}}
+{"command": "set_opening_size", "args": {"host": "@wall:0", "openings": [1], "width": 1200, "height": 900}}
+{"command": "delete_openings", "args": {"host": "@wall:0", "openings": [1]}}
+{"command": "point_opening_fitting", "args": {"host": "@wall:0", "opening": 1, "point": [1365, -500, 1500]}}
+{"command": "set_opening_fittings", "args": {"host": "@wall:0", "fitting": {"type": "sliding_double"}}}
+{"command": "define_fitting_type", "args": {"name": "引違い窓", "fitting": {"type": "sliding_double"}, "opening_size": {"width": 1690, "height": 1100, "sill": 900}}}
+{"command": "remove_fitting_type", "args": {"name": "引違い窓"}}
+{"command": "set_opening_veranda", "args": {"host": "@wall:0", "veranda": true}}
+{"command": "set_opening_fire_equipment", "args": {"host": "@wall:0", "spec": "certified", "certification": "架空", "source": "架空"}}
+{"command": "fix_opening_marks", "args": {}}
+{"command": "fix_opening_marks", "args": {"release": true}}
+{"command": "set_follow", "args": {"ids": ["@Solid:1"], "host": "@wall:0"}}
+{"command": "set_follow", "args": {"ids": ["@Solid:1"], "host": null}}
+{"command": "set_wall_type", "args": {"ids": ["@wall:1"], "type": "exterior_siding"}}
+{"command": "set_wall_type", "args": {"ids": ["@wall:1"], "type": "interior_board", "outside": "flip"}}
+{"command": "set_parameter", "args": {"id": "@Solid:1", "key": "width", "value": 750}}
+{"command": "set_roof_tiles", "args": {"ids": ["@roof:0"], "nails": "2", "shape": "J"}}
+{"command": "set_roof_rafter_layer", "args": {"ids": ["@roof:0"], "depth": 90}}
+{"command": "set_roof_type", "args": {"ids": ["@roof:0"], "type": "slate"}}
+{"command": "change_roof", "args": {"id": "@roof:0", "pitch": 5}}
+{"command": "change_roof", "args": {"id": "@roof:0", "kind": "hip"}}
+{"command": "join_roofs", "args": {"ids": ["@roof:0", "@roof:1"]}}
+{"command": "add_roof_part", "args": {"kind": "roof_gutter", "roof": "@roof:0", "all": true}}
+{"command": "add_roof_part", "args": {"kind": "snow_guard", "roof": "@roof:0", "at": [1365, 300, 3300]}}
+{"command": "add_roof_part", "args": {"kind": "skylight", "roof": "@roof:0", "at": [1000, 700, 3400], "width": 600, "height": 150, "length": 600}}
+{"command": "add_roof_part", "args": {"kind": "ridge_vent", "roof": "@roof:0", "length": 900, "at": [1820, 1365]}}
+{"command": "remove_roof_part", "args": {"id": "@roof_part:0"}}
+{"command": "create_stair", "args": {"path": [[4500, 0], [4500, 2730]], "base": 600, "top": 3300, "width": 910}}
+{"command": "create_stair", "args": {"path": [[5915, 4550], [5915, 6825], [6825, 6825], [6825, 4550]], "base": 600, "top": 3500, "width": 910, "turns": "landing", "handrail": "both"}}
+{"command": "change_stair", "args": {"id": "@stair:0", "width": 850, "handrail": "left"}}
+{"command": "open_floor_for_stair", "args": {"stair": "@stair:0"}}
+{"command": "close_floor_for_stair", "args": {"stair": "@stair:0"}}
+{"command": "create_slab", "args": {"outline": [[0, 0], [3640, 0], [3640, 2730], [0, 2730]], "top": 600, "thickness": 150}}
+{"command": "create_wall", "args": {"height": 2700, "thickness": 120, "points": [[0, 4000, 0], [3640, 4000, 0]]}}
+{"command": "create_wall", "args": {"height": 2700, "thickness": 120, "base": 600, "points": [[4550, 0, 0], [4550, 2730, 0], [0, 2730, 0]]}}
+{"command": "mitre_wall_corners", "args": {"walls": ["@wall:0", "@wall:1"]}}
+{"command": "fit_walls_to_sill", "args": {}}
+{"command": "release_walls_from_sill", "args": {}}
+{"command": "release_walls_from_roof", "args": {}}
+{"command": "make_porch", "args": {"at": [1365, 0], "width": 1600, "depth": 1000}}
+{"command": "change_porch", "args": {"id": "@porch:0", "width": 1300}}
+{"command": "make_bay_window", "args": {"host": "@wall:0", "opening": 1, "depth": 450}}
+{"command": "change_bay_window", "args": {"id": "@bay_window:0", "depth": 300}}
+{"command": "make_canopy", "args": {"host": "@wall:0", "opening": 1, "depth": 600}}
+{"command": "change_canopy", "args": {"id": "@canopy:0", "depth": 450}}
+{"command": "create_balcony", "args": {"host": "@wall:1", "width": 1820, "depth": 910, "top": 3300}}
+{"command": "change_balcony", "args": {"id": "@balcony:0", "depth": 700}}
+{"command": "make_earth_floor", "args": {"room": "@room:0", "floor_offset": -180}}
+{"command": "remove_earth_floor", "args": {"room": "@room:0"}}
+{"command": "set_room_finish", "args": {"id": "@room:0", "floor": "フローリング", "wall": "クロス", "ceiling": "クロス", "ceiling_height": 2400}}
+{"command": "set_room_finish", "args": {"ids": ["@room:0", "@room:1"], "floor": "フローリング", "ceiling_height": 2400}}
+{"command": "apply_room_devices", "args": {"rooms": [{"room": "@room:0"}, {"room": "@room:1"}]}}
+{"command": "place_device_row", "args": {"kind": "downlight", "from": [500, 1300, 3000], "to": [3000, 1300, 3000], "count": 3}}
+{"command": "set_home_fire_alarm_exemption", "args": {"ids": ["@room:0"], "equipment": "sprinkler", "source": "架空"}}
+{"command": "set_fire_compartment_boundary", "args": {"ids": ["@wall:0"], "kind": "area", "requirement": "fire", "source": "架空", "mark": "区画1"}}
+{"command": "set_fire_compartment_equipment", "args": {"host": "@wall:0", "opening_id": "@opening:0", "kind": "fire", "reference": "架空"}}
+{"command": "set_energy_house", "args": {"items": {"region": "6"}}}
+{"command": "set_ventilation_calc", "args": {"id": "@room:0", "fans": [{"name": "換気扇", "m3h": 100, "role": "exhaust"}]}}
+{"command": "set_type_name", "args": {"ids": ["@wall:0"], "name": "外壁A"}}
+{"command": "define_type", "args": {"name": "床A", "part": "floor", "thickness": 160}}
+{"command": "define_type", "args": {"name": "屋根A", "part": "roof", "thickness": 120, "pitch": 4.5}}
+{"command": "change_type", "args": {"name": "床A", "thickness": 180}}
+{"command": "remove_type", "args": {"name": "床A"}}
+{"command": "set_exterior_works", "args": {"none": ["gate"], "source": "架空"}}
+{"command": "set_shadow_conditions", "args": {"excluded": "yes", "source": "架空"}}
+{"command": "set_joint_products", "args": {"items": [{"mark": "(い)", "product": "架空の金物", "source": "架空"}]}}
+{"command": "set_floor_post_product", "args": {"ids": ["@floor_post:0"], "product": "架空の束"}}
+{"command": "set_member_check", "args": {"wet": ["role:column"]}}
+{"command": "set_member_check", "args": {"wet": null}}
+{"command": "set_spec_inputs", "args": {"rows": [{"work": "雑工事", "item": "表札", "words": "架空の表札"}]}}
+{"command": "freeze_permit_set", "args": {"number": "R8-0001", "date": "2026-12-01"}}
+{"command": "unfreeze_permit_set", "args": {}}
+{"command": "confirm_permit_stage", "args": {"stage": 2, "by": "架空", "on": "2026-12-24"}}
+{"command": "confirm_permit_stage", "args": {"stage": 2, "confirmed": false}}
+{"command": "change_fixture", "args": {"id": "@fixture:0", "mirrored": true}}
+{"command": "set_fixture_plumbing", "args": {"id": "@fixture:0", "hot": "yes"}}
+{"command": "set_pipe_run", "args": {"system": "water", "points": [[0, 0, 300], [1820, 0, 300], [1820, 1820, 300]], "size": "13"}}
+{"command": "set_foundation_piles", "args": {"foundation": "@foundation:0", "add": [[910, 910]], "preview": false}}
+{"command": "set_wall_calculation", "args": {"inputs": {"height_m": 6.5, "input_basis": "架空"}, "merge": true}}
+{"command": "set_ground_zones", "args": {"clear": true}}
+{"command": "attach_to_levels", "args": {"ids": ["@wall:0"], "base": "1FL", "top": "軒高"}}
+{"command": "attach_to_levels", "args": {"ids": ["@wall:0"], "base": null, "top": null}}
+{"command": "set_levels", "args": {"levels": [{"name": "GL", "elevation": 0}, {"name": "1FL", "elevation": 500}, {"name": "2FL", "elevation": 3400}, {"name": "軒高", "elevation": 6100}]}}
+{"command": "set_level_basement", "args": {"level": "1FL", "basement": "no"}}
+{"command": "place_members_on_grid", "args": {"grid": "@Group:0", "columns": {"section": {"kind": "rectangle", "width": 105, "depth": 105}}, "height": 2700}}
+{"command": "set_grid", "args": {"grid": "@Group:0", "x": [{"name": "X1", "position": 0}, {"name": "X2", "position": 1000}, {"name": "X3", "position": 2000}]}}
+{"command": "save_selection", "args": {"name": "外壁", "ids": ["@wall:0", "@wall:1"]}}
+{"command": "remove_saved_selection", "args": {"name": "外壁"}}
+{"command": "set_drawing_pen", "args": {"line": "insulation", "width": 0.13, "color": "#808080"}}
+{"command": "set_drawing_pen", "args": {"line": "insulation", "default": true}}
+{"command": "set_text_heights", "args": {"heights": {"note": 3}}}
+{"command": "set_text_heights", "args": {"default": true}}
+{"command": "set_detail_drawings", "args": {"kanabakari": true}}
+{"command": "set_work_grid", "args": {"pitch": 455, "snap": true}}
+{"command": "set_section", "args": {"origin": [0, 1365, 0], "normal": [0, -1, 0], "name": "A-A", "drawing": true}}
+{"command": "set_section_drawing", "args": {"index": 0, "drawing": false}}
+{"command": "set_label_position", "args": {"all": true, "auto": true}}
+{"command": "generate_frame", "args": {"system": "timber", "recipe": "post_beam_1storey", "from_walls": true, "preview": false, "expected_revision": "@revision"}}
+{"command": "generate_frame", "args": {"system": "timber", "recipe": "post_beam_2storey", "from_walls": true, "preview": false, "expected_revision": "@revision"}}
+{"command": "generate_foundation", "args": {"inputs": {"type": "mat", "frame": "@Group:1"}, "preview": false, "expected_revision": "@revision"}}
+{"command": "set_tag", "args": {"tag": "家具", "id": "@object:3"}}
+{"command": "set_tag_visible", "args": {"tag": "家具", "visible": false}}
+{"command": "hide", "args": {"ids": ["@object:3"]}}
+{"command": "rename", "args": {"id": "@object:3", "name": "新しい名前"}}
+{"command": "set_attribute", "args": {"ids": ["@object:3"], "key": "kind", "value": "wall"}}
+{"command": "set_attribute", "args": {"ids": ["@object:3"], "key": "note", "value": "{}"}}
+{"command": "clear_guides", "args": {}}

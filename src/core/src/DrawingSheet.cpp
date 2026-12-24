@@ -43,7 +43,6 @@ constexpr double kLeftMargin = 20.0;  // binding side
 constexpr double kMargin = 10.0;
 constexpr double kTitleW = 130.0, kTitleH = 32.0;
 constexpr double kPad = 8.0;  // around the drawing inside the frame
-constexpr int kSiteNoteColumns[] = {30, 38, 46};  // lane drawpolish1: a site plan's column of notes, characters a line
 
 struct Box {
   double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
@@ -1421,8 +1420,18 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
     // outside on a short leader, then in the margin's column.
     if (toMargin && onWhite) {
       const std::vector<gp_Pnt2d>* room = nullptr;
-      for (const auto& area : roomAreas)
-        if (area.size() >= 3 && insidePolygon(mark.at, area)) room = &area;
+      // Lane houses2 (例題K 2FL: 「クローゼット」 was written over the stair of the hall beside it): the outlines of two rooms
+      // can hold the point (a hall's outline round a small room): the smallest is the room's own.
+      double least = 1e300;
+      for (const auto& area : roomAreas) {
+        if (area.size() < 3 || !insidePolygon(mark.at, area)) continue;
+        double twice = 0.0;
+        for (std::size_t k = 0; k < area.size(); ++k) {
+          const gp_Pnt2d &p = area[k], &q = area[(k + 1) % area.size()];
+          twice += p.X() * q.Y() - q.X() * p.Y();
+        }
+        if (std::abs(twice) < least) least = std::abs(twice), room = &area;
+      }
       if (room) {
         Box area;
         for (const gp_Pnt2d& p : *room) area.add(p);
@@ -1640,14 +1649,15 @@ bool framingMarks(const std::set<std::string>& symbols) {
 // drawing (items [0, drawingEnd): its lines, words and caption) is moved up clear of it (2 mm), as far as the paper's top
 // margin and the words over the drawing (items [drawingEnd, legendFirst) above its middle: the notes) let it; a drawing
 // with no room over it stays (the sheet check says so).
-void liftOverLegend(std::vector<Item>& items, std::size_t drawingEnd, std::size_t legendFirst, const Paper* paper, double s) {
+// `gap`: paper mm kept between them (lane sitefix2: less on the construction set's larger services plan).
+void liftOverLegend(std::vector<Item>& items, std::size_t drawingEnd, std::size_t legendFirst, const Paper* paper, double s, double gap = 2.0) {
   if (legendFirst >= items.size() || drawingEnd == 0 || drawingEnd > legendFirst) return;
   Box drawing, legend;
   for (std::size_t k = 0; k < drawingEnd; ++k) extentOf(items[k], s, drawing);
   for (std::size_t k = legendFirst; k < items.size(); ++k) extentOf(items[k], s, legend);
   if (drawing.empty() || legend.empty()) return;
   if (legend.x1 < drawing.x0 || legend.x0 > drawing.x1) return;  // not under it
-  const double need = legend.y1 + 2.0 * s - drawing.y0;
+  const double need = legend.y1 + gap * s - drawing.y0;
   if (need <= 0) return;
   const double top = (paper->h - kMargin - 1.0) * s;
   double ceiling = top;
@@ -1670,6 +1680,19 @@ void liftOverLegend(std::vector<Item>& items, std::size_t drawingEnd, std::size_
   const double by = std::min(need, ceiling - drawing.y1);
   if (by <= 0) return;
   for (std::size_t k = 0; k < drawingEnd; ++k) translate(items[k], 0, by);
+}
+
+// Lane sitefix2 (A-9): the construction set's services plan (larger, with a legend row for each kind of pipe) that could not
+// be lifted clear: its caption (item `caption`) beside the legend, over the title block, not on the legend's rows.
+void captionBesideLegend(std::vector<Item>& items, std::size_t caption, std::size_t legendFirst, const Paper* paper, double s) {
+  if (caption >= legendFirst || legendFirst >= items.size()) return;
+  Box words, legend;
+  extentOf(items[caption], s, words);
+  for (std::size_t k = legendFirst; k < items.size(); ++k) extentOf(items[k], s, legend);
+  if (legend.y1 <= words.y0 || legend.x1 <= words.x0 || legend.x0 >= words.x1) return;
+  const double by = legend.x1 + 3.0 * s - words.x0;
+  if (words.x1 + by > (paper->w - kMargin - 1.0) * s || words.y0 < (kMargin + kTitleH + 1.0) * s) return;
+  translate(items[caption], by, 0);
 }
 
 void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const std::set<int>& hatchPatterns = {},
@@ -2392,7 +2415,8 @@ void placeValuesInSpans(std::vector<Item>& items, const View& view, const std::v
 // Lane sitedims (docs/406 その 24・その 12 の 5, the site plan's dimension tiers): each value, with every dimension's lines
 // already drawn (`values`: the value's index in `items`, its own lines just before it from `firsts`):
 //  1. over its line where nothing crosses it (another tier's extension line included);
-//  2. else under its line or beyond one of its ends, as docs/369, where clear of every line and word;
+//  2. else along its line, between its ends (lane refcompare1: a long one, 「隣地境界線 14,800」, went past the line's end), under
+//     its line or beyond one of its ends, as docs/369, where clear of every line and word;
 //  3. else taken out (引き出し) on a leader from the middle of its line to the nearest clear place;
 // in 2 and 3 only on its own tier's side of the site's edge (DimensionMark::keep): a distance's value stays in the site,
 // an outer size's outside it. Where nothing is clear it stays over its line (the sheet check then names it, for F6).
@@ -2487,7 +2511,10 @@ static void placeTieredValues(std::vector<Item>& items, const View& view, const 
       const gp_Vec2d up(-std::sin(value.angle), std::cos(value.angle));
       const double halfText = textWidth(value.text, value.height) * s / 2;
       const gp_Pnt2d mid((da.XY() + db.XY()) / 2);
-      std::vector<gp_Pnt2d> candidates{gp_Pnt2d(mid.XY() - up.XY() * ((1.0 + value.height + 0.6) * s))};  // under the line
+      std::vector<gp_Pnt2d> candidates;
+      for (double by = 2.5 * s; by <= length / 2 - halfText - 1.5 * s; by += 2.5 * s)
+        for (const double side : {1.0, -1.0}) candidates.emplace_back(original.XY() + along.XY() * (side * by));
+      candidates.emplace_back(mid.XY() - up.XY() * ((1.0 + value.height + 0.6) * s));  // under the line
       for (const double lift : {0.0, value.height + 0.8})
         for (const double further : {1.5, 4.0, 6.5})
           for (const double side : {1.0, -1.0})
@@ -2898,7 +2925,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   };
   // Lane plandetail: a span of the openings' tier from one grid line to the next is the grid lines' own: not written twice.
   const auto writtenByAxes = [&](int side, std::size_t tier, double a, double b) {
-    if (!detailTiers || tier != 0 || !openingTier[side]) return false;
+    if (!detailTiers || side >= 2 || tier != 0 || !openingTier[side]) return false;  // lane sitefix2 (B-15): over and on the right there is no tier of the grid lines' own
     const std::vector<double>& axes = own[side % 2 == 0 ? 0 : 1];
     for (std::size_t i = 0; i + 1 < axes.size(); ++i)
       if (std::abs(axes[i] - a) < 1.0 && std::abs(axes[i + 1] - b) < 1.0) return true;
@@ -4202,6 +4229,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   }
   // Lane hlast (例題H の 3 回目の比べ 見13): the notes of this sheet (the view's, and the margin's words written as keys).
   std::vector<std::string> sheetNotes = view.calculationNotes;
+  static const std::vector<int> kSiteNoteColumns{30, 32, 34, 37, 40, 44};  // lane auditfix1: characters a line, a site plan's notes
   // Lane hlast (見13): on a fixed paper, when the drawing does not fit only because of the long words laid in the margin's
   // column (an elevation's 「北 フェンス 塀（既存CB＋新設フェンス…）」 put the east and west elevations at 1:150 while the
   // south and north stayed at 1:100), those words are written there as a key 「注1」 and in full among the notes above the
@@ -4217,7 +4245,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       // under no notes. Measured against the whole width, its long words were kept written out and put it a scale or two
       // smaller (例題F at 1:300, 例題H at 1:200, each half empty).
       if (view.spec.kind == ViewKind::SitePlan && !sheetNotes.empty()) {
-        return std::any_of(std::begin(kSiteNoteColumns), std::end(kSiteNoteColumns), [&](int chars) {
+        return std::any_of(kSiteNoteColumns.begin(), kSiteNoteColumns.end(), [&](int chars) {
           double column = 0.0;
           const auto lines = numberedNotes(sheetNotes, chars);
           for (const std::string& l : lines) column = std::max(column, textWidth(l, view.noteTextHeight));
@@ -4352,9 +4380,9 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       // Lane draftfix2 (A-8): a site plan's column narrower (30 characters), so the site is drawn a scale larger.
       // Lane submitset (drawcheck §9-1, 例題H の 1FL 平面図): a drawing too wide for the column of 44 characters tries the
       // column of 30 before its scale is made smaller (the plans of one set keep one scale).
-      // Lane drawpolish1: a site plan's notes too long for the narrow column (例題H: 56 lines) take a wider one where the paper has
+      // Lanes auditfix1, drawpolish1: a site plan's notes too long for the narrow column (例題H: 56 lines) take a wider one where the paper has
       // the room, not a smaller site.
-      const std::vector<int> widths = sideColumn ? std::vector<int>(std::begin(kSiteNoteColumns), std::end(kSiteNoteColumns)) : std::vector<int>{44, 30};
+      const std::vector<int> widths = sideColumn ? kSiteNoteColumns : std::vector<int>{44, 30};
       bool placed = false;
       const auto place = [&](int chars, bool anyway) {
         std::vector<std::string> lines = wrapped(chars);
@@ -4479,13 +4507,15 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     appendLegend(items, paper, s, {}, view.symbols, false, view.symbolSizes);
     framingLegend = true;
   }
-  if (frame && !spec.compactDiagram) liftOverLegend(items, drawingEnd, legendFirst, paper, s);  // lane draftfix2
+  if (frame && !spec.compactDiagram) liftOverLegend(items, drawingEnd, legendFirst, paper, s, view.spec.mep && view.spec.workInFull ? 0.5 : 2.0);  // lane draftfix2
+  if (frame && !spec.compactDiagram && view.spec.mep && view.spec.workInFull) captionBesideLegend(items, drawingEnd - 1, legendFirst, paper, s);  // lane sitefix2
   if (frame) frameAndTitle(items, paper, spec, title, s, !view.notToScale);
   if (framing && !view.symbols.count("foundation_pile") && !spec.forSubmission) {  // lane pile2: with the piles, in the notes; lane submitset
     // Lane floorfound: with a legend, over its title (凡例) instead of under its rows (the 1階床伏図's five rows ran into them).
     const double noteY = framingLegend ? kMargin + kTitleH + 3 : kMargin + 4;
-    items.push_back(
-        text(Pen::Text, P(kLeftMargin + 2, noteY), "概略検討用／断面・接合未照査", 2.5, 0, 0));
+    // Lane sitefix3 (B-2): in the construction set, with where what is left is told together.
+    items.push_back(text(Pen::Text, P(kLeftMargin + 2, noteY),
+                         std::string("概略検討用／断面・接合未照査") + (view.spec.workInFull || view.spec.forWork ? "（一覧は「着工前に確かめる事」）" : ""), 2.5, 0, 0));
     // lane structdraw (C-1): the foundation's 「別途確認」 only when the plan says it (no foundation plan in the model)
     const bool unknownFoundation = std::any_of(view.notes.begin(), view.notes.end(), [](const std::string& n) {
       return n.find("基礎形状の有無") != std::string::npos;

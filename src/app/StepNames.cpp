@@ -104,6 +104,8 @@ const std::map<std::string, QString>& things() {
       {"light device", QStringLiteral("照明・電気")}, {"room devices", QStringLiteral("室の照明・電気")},  // lane light1
       {"device row", QStringLiteral("照明・電気")},
       {"device ventilation", QStringLiteral("設備の換気")}, {"fixture", QStringLiteral("水回り")},
+      {"Furnishing", QStringLiteral("造作を置く")}, {"Furnishings", QStringLiteral("造作を置く")},  // lane furniture1
+      {"furnishings", QStringLiteral("造作")}, {"Change Furnishing", QStringLiteral("造作を直す")},
       {"each", QStringLiteral("それぞれ")},    {"Roof Flashing", QStringLiteral("屋根の水切り")},
       {"Roof Part", QStringLiteral("屋根の部品を置く")}, {"Roof Parts", QStringLiteral("屋根の部品を置く")},  // docs/lanes/roofparts1.md
       {"Change Roof Part", QStringLiteral("屋根の部品を直す")},

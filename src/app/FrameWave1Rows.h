@@ -20,6 +20,10 @@ struct FrameWave1Rows {
   QComboBox* bathFloors = nullptr;
   QComboBox* floorBeams = nullptr;
   QComboBox* secondaryBeam = nullptr;
+  // Lane guidefix1 (docs/lanes/guide2.md 不具合 19): 2 階の大梁 (sections.floor_beam) and 胴差 (sections.rim_beam), given by the
+  // AI only before.
+  QComboBox* mainBeam = nullptr;
+  QComboBox* rimBeam = nullptr;
   nlohmann::json initial;
 
   // `initial`: the frame's inputs (or the recipe's defaults); `guide`: the timber guide (roles, sections); `storeys`: the
@@ -78,11 +82,39 @@ struct FrameWave1Rows {
     }
     r.secondaryBeam->setToolTip(QObject::tr("小梁の断面（AI の generate_frame の sections.floor_secondary_beam）。既定は床梁の幅×150 で、"
                                             "法の値ではないので結果で要確認と知らせます"));
+    const auto section = [&](const char* role, const char* name, const QString& tip) {
+      auto* box = new QComboBox(parent);
+      box->setObjectName(QString::fromLatin1(name));
+      const auto& entry = guide.at("roles").at("entries").at(role);
+      const std::string usual = entry.value("default_section", std::string());
+      box->addItem(QObject::tr("既定（%1）").arg(QString::fromStdString(construction::sectionLabel(sections, usual))), QString());
+      for (const auto& id : entry.value("sections", json::array()))
+        if (id.get<std::string>() != usual)
+          box->addItem(QString::fromStdString(construction::sectionLabel(sections, id.get<std::string>())), QString::fromStdString(id.get<std::string>()));
+      const std::string now = initial.value("sections", json::object()).value(role, std::string());
+      if (!now.empty() && now != usual) {
+        int at = box->findData(QString::fromStdString(now));
+        if (at < 0) box->addItem(QString::fromStdString(now), QString::fromStdString(now)), at = box->count() - 1;
+        box->setCurrentIndex(at);
+      }
+      box->setToolTip(tip);
+      return box;
+    };
+    r.mainBeam = section("floor_beam", "timberMainBeamSection",
+                         QObject::tr("2 階の大梁（床梁）の断面（AI の generate_frame の sections.floor_beam）。壁の上下に来る列もこの断面です。"
+                                     "足りるかは ツール › 木造 の梁の確かめ（参考値）で見ます"));
+    r.rimBeam = section("rim_beam", "timberRimBeamSection",
+                        QObject::tr("2 階の床の外周の胴差の断面（AI の generate_frame の sections.rim_beam）。大梁だけ成を大きくした時は、"
+                                    "胴差も同じ成にするかを確かめます"));
+    form->addRow(QObject::tr("大梁の断面"), r.mainBeam);
+    form->addRow(QObject::tr("胴差の断面"), r.rimBeam);
     form->addRow(QObject::tr("小梁の断面"), r.secondaryBeam);
-    QComboBox *beams = r.floorBeams, *secondary = r.secondaryBeam;
-    const auto sync = [beams, secondary, storeys] {
+    QComboBox *beams = r.floorBeams, *secondary = r.secondaryBeam, *mainBeam = r.mainBeam, *rimBeam = r.rimBeam;
+    const auto sync = [beams, secondary, mainBeam, rimBeam, storeys] {
       const bool two = !storeys || storeys->currentData().toInt() == 2;
       beams->setEnabled(two);
+      mainBeam->setEnabled(two);
+      rimBeam->setEnabled(two);
       secondary->setEnabled(two && beams->currentData().toString() == QStringLiteral("main_and_secondary"));
     };
     QObject::connect(beams, qOverload<int>(&QComboBox::currentIndexChanged), beams, sync);
@@ -104,6 +136,11 @@ struct FrameWave1Rows {
     else if (bath == QStringLiteral("auto")) back("bath_floors");
     if (floorBeams->currentData().toString() == QStringLiteral("grid")) inputs["floor_beams"] = "grid";
     else back("floor_beams");
+    for (const auto& [box, role] : {std::pair{mainBeam, "floor_beam"}, std::pair{rimBeam, "rim_beam"}}) {
+      const std::string chosen = box->currentData().toString().toStdString();
+      if (!chosen.empty()) inputs["sections"][role] = chosen;
+      else if (replacing && initial.value("sections", json::object()).contains(role)) inputs["sections"][role] = nullptr;
+    }
     const std::string section = secondaryBeam->currentData().toString().toStdString();
     if (!section.empty()) inputs["sections"]["floor_secondary_beam"] = section;
     else if (replacing && initial.value("sections", json::object()).contains("floor_secondary_beam"))
