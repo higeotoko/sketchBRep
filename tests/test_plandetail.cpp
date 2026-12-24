@@ -106,6 +106,25 @@ struct PlanDetail : testing::Test {
 };
 }  // namespace
 
+// codereview2 #23 (tested by codereview3): a flight that starts exactly on a grid line: its treads once, and no size of 0.
+TEST_F(PlanDetail, AFlightFromAGridLineIsWrittenOnce) {
+  levels(2);
+  grid();
+  storey(0);
+  ok("create_stair", {{"path", {{0, 2900}, {3000, 2900}}}, {"base", 0}, {"top", 2900}, {"width", 780}});
+  ok("create_stair", {{"path", {{5460, 900}, {3900, 900}}}, {"base", 0}, {"top", 2900}, {"width", 780}});
+  const auto sheets = made();
+  ASSERT_FALSE(sheets.empty());
+  int treads = 0, zero = 0;
+  for (const auto& d : sheets) {
+    const draw::Sheet s = laid(d);
+    zero += count(s, "0", draw::Pen::Dimension);
+    for (const draw::Item& i : s.items) treads += i.kind == draw::Item::Kind::Text && i.pen == draw::Pen::Dimension && has(i.text, "踏面");
+  }
+  EXPECT_EQ(zero, 0);
+  EXPECT_EQ(treads, 2);
+}
+
 TEST_F(PlanDetail, OneStoreyHouseHasOneAtOneToFiftyInTheConstructionSetOnly) {
   levels(1);
   grid();
