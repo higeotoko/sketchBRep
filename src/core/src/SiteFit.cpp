@@ -418,6 +418,14 @@ std::vector<std::string> siteFitNotes(const std::vector<SiteFit>& fits, const st
     }
   const auto here = [&](const SiteFit& f) { return storey == 0 || f.storey == 0 || f.storey == storey; };
   std::vector<std::string> out;
+  if (has(sheet, "断面詳細図")) {  // one line there: the whole words made the drawing smaller; the 構成表 has them
+    std::string all;
+    for (const SiteFit& f : fits)
+      for (const auto& [kind, name] : {std::pair{"floor_over_level", "床の厚さ"}, std::pair{"insulation_over_layer", "充填断熱の厚さ"}})
+        if (f.kind == kind && !has(all, name)) all += (all.empty() ? "" : "・") + std::string(name);
+    if (!all.empty()) out.push_back("要確認（このままでは納まりません）：" + all + "。中身は「部位の構成表」の注にあります。");
+    return out;
+  }
   for (const Place& p : places) {
     if (std::none_of(p.sheets.begin(), p.sheets.end(), [&](const char* w) { return has(sheet, w); })) continue;
     std::string all;

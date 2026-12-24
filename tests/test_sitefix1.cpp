@@ -199,6 +199,12 @@ TEST_F(SiteFix, AFloorThickerThanItsHeightIsTold) {
   EXPECT_TRUE(std::any_of(rows.begin(), rows.end(), [](const auto& r) { return has(r.item, "納まらない所") && r.state == "要確認" && has(r.details, "「和室」"); }));
   EXPECT_TRUE(has(words("construction", "部位の構成表"), "「和室」の床"));
   EXPECT_FALSE(has(words("submit", ""), "「和室」の床（"));
+  // A 断面詳細図 in one line (the whole words made one smaller), the 1F's note not on the 2F's plan.
+  const auto notes = siteFitNotes(siteFits(m.document()), "A-A 断面詳細図");
+  ASSERT_EQ(notes.size(), 1u);
+  EXPECT_TRUE(has(notes[0], "床の厚さ。中身は「部位の構成表」")) << notes[0];
+  EXPECT_EQ(siteFitNotes(siteFits(m.document()), "1階床伏図（1/2：X1～X7）").size(), 1u);
+  EXPECT_TRUE(siteFitNotes(siteFits(m.document()), "2階床伏図").empty());
   ok("set_room_finish", {{"id", room}, {"floor", "フローリング 12"}, {"floor_base", ""}});
   EXPECT_TRUE(of("floor_over_level").empty());
 }
@@ -267,6 +273,39 @@ TEST_F(SiteFixSection, TheSectionsLeadersEndInWhatTheyName) {
   std::string notes;
   for (const auto& n : v.calculationNotes) notes += n;
   for (const char* w : {"軒天（材料は未入力）", "鼻隠しと破風", "軒樋", "水切り"}) EXPECT_TRUE(has(notes, w)) << w;
+}
+
+// B-3: 「C1 天井」 under its ceiling, over a grid line if it must, and not through the beam over it.
+TEST(SiteFixWords, ACeilingsLeaderDoesNotGoThroughTheBeamOverIt) {
+  const auto below = [](bool forWork) {
+    draw::View v;
+    v.spec.kind = draw::ViewKind::Section;
+    v.spec.forWork = forWork;
+    const auto line = [&](draw::Pen pen, double x0, double y0, double x1, double y1) {
+      draw::Item i;
+      i.pen = pen;
+      i.kind = draw::Item::Kind::Line;
+      i.points = {gp_Pnt2d(x0, y0), gp_Pnt2d(x1, y1)};
+      v.items.push_back(i);
+    };
+    line(draw::Pen::Cut, -3000, 0, 3000, 0);  // the ceiling
+    for (const double y : {60.0, 140.0, 220.0, 300.0}) line(draw::Pen::Visible, -3000, y, 3000, y);  // the beam over it
+    for (int k = -14; k <= 14; ++k) line(draw::Pen::Grid, k * 200.0 + 100, -1500, k * 200.0 + 100, 1500);
+    v.members.push_back({gp_Pnt2d(0, 0), "C1 天井"});
+    draw::SheetSpec sheet;
+    sheet.scale = 30;
+    sheet.paper = "A2";
+    const auto laid = draw::layoutSheetWithTables(v, {}, sheet);
+    EXPECT_TRUE(laid);
+    double ceiling = 0, words = 0;
+    for (const draw::Item& i : laid->items) {
+      if (i.pen == draw::Pen::Cut && i.points.size() == 2) ceiling = i.points[0].Y();
+      if (i.text == "C1 天井") words = i.points[0].Y();
+    }
+    return words < ceiling;
+  };
+  EXPECT_TRUE(below(true));
+  EXPECT_FALSE(below(false)) << "the application's drawing as before";
 }
 
 // A-3: the roof's insulation is drawn as far as the outer wall, not to the eaves' edge, and said not to go in.

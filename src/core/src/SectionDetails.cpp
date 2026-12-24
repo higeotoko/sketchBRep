@@ -953,6 +953,9 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
       std::string level;
       for (const FloorLevel& l : floors)
         if (l.elevation <= w->z0 + 600.0) level = l.name;
+      // Lane sitefix1: as the sheet shows it (「2FL」 of 「木造架構 1 2FL」): shortened after the layout, the words were left
+      // apart from their leader.
+      if (symbols) level = levelLabel(document, level);
       const std::string part = "外壁" + (stack.size() > 1 && !level.empty() ? "（" + level + "）" : std::string());
       double height = (w->z0 + std::min(w->z1, eave > -1e299 ? eave : w->z1)) / 2 + 500.0, depth = core;
       if (symbols) {
