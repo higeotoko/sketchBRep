@@ -23,6 +23,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "InputLinks.h"
 #include "MainWindow.h"
 #include "Messages.h"
 #include "TableColumns.h"
@@ -126,7 +127,7 @@ void MainWindow::showGroundStressDialog() {
 
   {
     auto* form = page(tr("地盤"));
-    form->addRow(note(tr("SWS の表・報告書の長期許容応力度・地盤改良は「ファイル › 構造・材料の入力 › 基礎・地盤」の値を使います。ここでは、ほかの求め方と短期の値を足します。")));
+    form->addRow(note(tr("SWS の表・報告書の長期許容応力度・地盤改良は「申請 › 構造・材料の入力 › 基礎・地盤」の値を使います。ここでは、ほかの求め方と短期の値を足します。")));
     combo(form, tr("接地圧と比べる値"), "ground", "", "use",
           {{tr("自動（報告書の値が先。無くて、出せる値が 1 つだけならその値）"), QString()},
            {tr("報告書の値"), QStringLiteral("given")},
@@ -264,6 +265,11 @@ void MainWindow::showGroundStressDialog() {
   results->setEditTriggers(QAbstractItemView::NoEditTriggers);
   results->setSelectionBehavior(QAbstractItemView::SelectRows);
   lowerLayout->addWidget(results, 1);
+  // Lane uxreview2: from a row that is 未入力 to where it is typed (a tab above, or 構造・材料の入力).
+  auto* go = new QPushButton(tr("選んだ行の値を入れる所へ（行のダブルクリックでも）"));
+  go->setObjectName(QStringLiteral("groundStressGo"));
+  go->setAutoDefault(false);
+  lowerLayout->addWidget(go, 0, Qt::AlignLeft);
   lowerLayout->addWidget(note(tr("どの値も参考値で、適合を確かめたものではありません。接地圧は平均の値です。底盤・立上りの曲げとせん断、沈下の計算は入っていません。")));
   splitter->addWidget(lower);
   splitter->setStretchFactor(0, 1);
@@ -301,8 +307,9 @@ void MainWindow::showGroundStressDialog() {
     for (const auto& r : rows) {
       int column = 0;
       for (const char* key : {"part", "item", "state", "value", "basis"}) {
-        auto* item = new QTableWidgetItem(q(r.at(key).get<std::string>()));
+        auto* item = new QTableWidgetItem(wordsForPerson(q(r.at(key).get<std::string>())));
         item->setToolTip(item->text());
+        if (column == 2 && item->text() == tr("未入力")) item->setForeground(QColor(0xb0, 0x60, 0x00));
         if (column == 2 && (item->text() == tr("参考値を超える") || item->text() == tr("要確認"))) item->setForeground(Qt::red);
         results->setItem(row, column++, item);
       }
@@ -316,6 +323,23 @@ void MainWindow::showGroundStressDialog() {
   connect(&later, &QTimer::timeout, &dialog, refresh);
   refresh();
   changed = [&later] { later.start(); };
+  const auto goTo = [&](int row) {
+    if (row < 0) return message->setText(tr("下の表で「未入力」の行を選んでから押します"));
+    QStringList cells;
+    for (int c : {0, 1, 3}) cells << results->item(row, c)->text();
+    const auto places = inputPlacesOf(cells.at(0) + QStringLiteral("・") + cells.at(1) + QStringLiteral("：") + cells.at(2));
+    if (places.empty()) return message->setText(tr("「%1」は、入れる値を待っている行ではありません").arg(cells.at(1)));
+    const QString target = places.front().target;
+    if (target.startsWith(QStringLiteral("field:"))) {
+      goToField(&dialog, target.mid(6));
+      return;
+    }
+    const QString why = openInputPlace(target);
+    refresh();
+    if (!why.isEmpty()) message->setText(why);
+  };
+  connect(go, &QPushButton::clicked, &dialog, [&] { goTo(results->currentRow()); });
+  connect(results, &QTableWidget::cellDoubleClicked, &dialog, [&](int row, int) { goTo(row); });
 
   connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
     const auto text = collect();
@@ -340,7 +364,7 @@ void MainWindow::showGroundStressDialog() {
   results->resizeRowsToContents();
   const QRect room = screen() ? screen()->availableGeometry() : QRect(0, 0, 1280, 800);
   dialog.resize(std::min(1180, room.width() * 9 / 10), std::min(820, room.height() * 9 / 10));
-  if (dialog.exec() == QDialog::Accepted) setStatus(tr("許容応力度と接地圧の入力を反映しました"));
+  if (dialog.exec() == QDialog::Accepted) setStatus(tr("許容応力度と接地圧の入力を反映しました（Ctrl+Z で戻せます）"));
 }
 
 }  // namespace sbr::app

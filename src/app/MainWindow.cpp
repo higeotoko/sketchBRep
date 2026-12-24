@@ -243,6 +243,7 @@ struct MainWindow::CombinedHeightDraft {
 };
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
+  keepDialogsOnScreen();  // lane uxreview2
   // docs/lanes/smallrules.md: the standard buttons in Japanese, once for the app (before any dialog is made).
   if (qApp && !qApp->property("sbrStandardButtonsJa").toBool()) {
     qApp->installTranslator(new StandardButtonsJa(qApp));
@@ -1802,7 +1803,7 @@ void MainWindow::buildMenus() {
   site->addAction(tr("用途地域の区分..."), this, [this] {
     const auto& boundary = modeler_.document().settings().siteBoundary;
     if (!boundary) {
-      reportError(tr("先に敷地境界を指定します"));
+      reportError(tr("先に敷地境界を指定します（線 L か矩形 R で敷地を描いて閉じ、選んでから 申請 › 敷地・配置図 › 選んだ輪郭を敷地境界にする）"));
       return;
     }
     const doc::Object* outline = modeler_.document().find(boundary->outline);
@@ -1817,7 +1818,7 @@ void MainWindow::buildMenus() {
     const int now = std::max(0, static_cast<int>(codes.indexOf(attribute("use_zone"))));
     // Lane persona1b (F-06): the group and its source in one window.
     const auto given = askChoiceWithSource(this, tr("用途地域の区分"), tr("採光補正係数の式（施行令 第 20 条 2 項 1〜3 号）を選ぶ区分です。"),
-                                           tr("区分"), labels, attribute("use_zone").isEmpty() ? 0 : now,
+                                           tr("区分"), labels, attribute("use_zone").isEmpty() ? 3 : now,  // lane uxreview2: OK registered 住居系 nobody had chosen
                                            tr("確認に使った資料（都市計画図など）"), attribute("use_zone_source"), false);
     if (!given) return;
     const QString zone = codes.at(given->choice);
@@ -2776,7 +2777,7 @@ void MainWindow::buildMenus() {
     siteMenu->setObjectName(QStringLiteral("siteMenu"));
     for (const char* t : {"選んだ輪郭を敷地境界にする", "敷地境界の指定を解除", "道路・接道情報", "道路情報の指定を解除", "用途地域の区分",
                           "高さ制限の条件", "敷地の条例の条件", "地区計画・建築協定", "建物の接地外周・高さ", "接地外周の指定を解除",
-                          "付近見取図の位置", "配置図の排水・擁壁", "塀を描く（選んだ線から）", "塀を描く（敷地でクリック）"})
+                          "付近見取図の位置", "配置図の排水・擁壁", "塀を描く（選んだ線から）", "塀を描く（敷地でクリック）", "外構を入れる", "屋根の部品"})
       move(site, actionOf(site, t), siteMenu);
     move(view, siteNorthMenu->menuAction(), siteMenu);  // 敷地の真北 was under 表示
     permit->addSeparator();
@@ -2796,6 +2797,15 @@ void MainWindow::buildMenus() {
     for (const char* t : {"省エネの適用ルート・地域", "外皮の入力表", "省エネの Web プログラムで計算", "設備の機器", "一次エネの設備と計算",
                           "省エネ適判の図書の照合"})
       move(site, actionOf(site, t), energy);
+    // Lane uxreview2: the four calculations of the structure one after another, whichever menu each also stays in (the
+    // members' one was only under 申請, the ground's only under 基礎).
+    if (auto* timberMenu = findChild<QMenu*>(QStringLiteral("timberToolsMenu")))
+      if (auto* after = findChild<QAction*>(QStringLiteral("frameCheckAction"))) {
+        timberMenu->insertSeparator(after);
+        for (const char* name : {"seismicLoadAction", "windLoadAction", "memberCheckAction", "groundStressAction"})
+          if (auto* action = findChild<QAction*>(QLatin1String(name))) timberMenu->insertAction(after, action);
+        timberMenu->insertSeparator(after);
+      }
     if (site->actions().isEmpty()) file->removeAction(site->menuAction());  // every item has its place now
     auto* modeling = new QMenu(tr("モデリング(&M)"), this);
     modeling->setObjectName(QStringLiteral("modelingMenu"));
@@ -9196,11 +9206,23 @@ void MainWindow::closeEvent(QCloseEvent* event) {
 }  // namespace sbr::app
 
 namespace sbr::app {
+QString MainWindow::openInputPlace(const QString& target) {
+  lastError_.clear();
+  if (target.startsWith(QStringLiteral("structure:"))) showStructureInputsDialog(target.mid(10).toInt());
+  else if (target.startsWith(QStringLiteral("outline:"))) showProjectOutlineDialog(target.mid(8));
+  else if (target == QStringLiteral("site_values")) showSiteOrdinanceDialog(QStringLiteral("values"));
+  else if (target == QStringLiteral("levels")) showLevelsEditDialog();
+  // The status bar is behind the window that asked: what it says is said there.
+  const QString why = lastError_;
+  if (!why.isEmpty()) statusBar()->clearMessage();
+  return why;
+}
+
 void MainWindow::showSiteRoadDialog() {
   const auto& doc = modeler_.document();
   const auto& boundary = doc.settings().siteBoundary;
   if (!boundary) {
-    reportError(tr("先に敷地境界を指定します"));
+    reportError(tr("先に敷地境界を指定します（線 L か矩形 R で敷地を描いて閉じ、選んでから 申請 › 敷地・配置図 › 選んだ輪郭を敷地境界にする）"));
     return;
   }
   const auto geometry = doc.siteBoundaryGeometry(boundary->outline);
@@ -9224,7 +9246,7 @@ void MainWindow::showSiteRoadDialog() {
     }
   }
   if (!edge) {
-    reportError(tr("敷地の外周にある道路側の辺を1本クリックして選びます"));
+    reportError(tr("道路に面した敷地の辺を 1 本選んでから、もう一度開きます（選択の道具で、敷地の線の道路側をクリック）"));
     return;
   }
   // docs/369: the road already on the chosen edge (the first road or another road of a corner site).
@@ -9275,13 +9297,19 @@ void MainWindow::showSiteRoadDialog() {
   surface->setPlaceholderText(tr("未入力（高さの検討の道路の高さがあれば使う）"));
   form->addRow(tr("路面の中心の高さ：モデル高さ Z（mm）"), surface);
   form->addRow(tr("確認資料"), source);
+  source->setPlaceholderText(tr("例：道路台帳の写し、市の道路課で確認（日付）"));
+  auto* reason = new QLabel;  // lane uxreview2: OK was grey without a word
+  reason->setObjectName(QStringLiteral("siteRoadReason"));
+  form->addRow(reason);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
   auto* submit = buttons->button(QDialogButtonBox::Ok);
-  const auto refresh = [submit, source, surface] {
+  const auto refresh = [submit, source, surface, reason] {
     bool number = true;
     const auto z = surface->text().trimmed();
     if (!z.isEmpty()) number = std::isfinite(z.toDouble(&number)) && number;
-    submit->setEnabled(!source->text().trimmed().isEmpty() && number);
+    const bool sourced = !source->text().trimmed().isEmpty();
+    submit->setEnabled(sourced && number);
+    reason->setText(!number ? tr("路面の高さは数で入れると OK を押せます") : !sourced ? tr("確認に使った資料を書くと OK を押せます") : QString());
   };
   refresh();
   connect(source, &QLineEdit::textChanged, &dialog, refresh);
@@ -9314,7 +9342,7 @@ void MainWindow::showSiteRoadDialog() {
   }
   if (dialog.exec() != QDialog::Accepted) return;
   if (remove) {
-    if (report(modeler_.clearSiteRoadAt(*edge))) setStatus(tr("道路を外しました"));
+    if (report(modeler_.clearSiteRoadAt(*edge))) setStatus(tr("道路を外しました（Ctrl+Z で戻せます）"));
     return;
   }
   road.kind = kind->currentText().trimmed().toStdString();
@@ -9324,14 +9352,14 @@ void MainWindow::showSiteRoadDialog() {
   road.surfaceZ.reset();
   if (const auto z = surface->text().trimmed(); !z.isEmpty()) road.surfaceZ = z.toDouble();
   if (report(modeler_.setSiteRoad(*edge, std::move(road), another->isChecked())))
-    setStatus(tr("道路・接道情報を設定しました"));
+    setStatus(tr("道路・接道情報を設定しました（Ctrl+Z で戻せます）"));
 }
 
 void MainWindow::showSiteGroundDialog() {
   const auto& doc = modeler_.document();
   const auto& site = doc.settings().siteBoundary;
   if (!site) {
-    reportError(tr("先に敷地境界を指定します"));
+    reportError(tr("先に敷地境界を指定します（線 L か矩形 R で敷地を描いて閉じ、選んでから 申請 › 敷地・配置図 › 選んだ輪郭を敷地境界にする）"));
     return;
   }
   const auto& previous = site->ground;
@@ -10075,7 +10103,7 @@ void MainWindow::showOtherLawsDialog() {
 
 void MainWindow::showSiteHeightConditionsDialog() {
   if (!modeler_.document().settings().siteBoundary) {
-    reportError(tr("先に敷地境界を指定します"));
+    reportError(tr("先に敷地境界を指定します（線 L か矩形 R で敷地を描いて閉じ、選んでから 申請 › 敷地・配置図 › 選んだ輪郭を敷地境界にする）"));
     return;
   }
   const auto current = doc::siteHeightConditions(modeler_.document());

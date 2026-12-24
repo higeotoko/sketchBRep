@@ -65,7 +65,7 @@ void select(QComboBox* box, const std::string& value) {
 
 void MainWindow::showSiteOrdinanceDialog(const QString& part) {
   if (!modeler_.document().settings().siteBoundary) {
-    reportError(tr("先に敷地境界を指定します"));
+    reportError(tr("先に敷地境界を指定します（線 L か矩形 R で敷地を描いて閉じ、選んでから 申請 › 敷地・配置図 › 選んだ輪郭を敷地境界にする）"));
     return;
   }
   QDialog dialog(this);

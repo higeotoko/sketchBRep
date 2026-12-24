@@ -18,6 +18,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "InputLinks.h"
 #include "MainWindow.h"
 #include "Messages.h"
 #include "NumberFields.h"
@@ -54,7 +55,7 @@ QString list(const json& items) {
 
 void MainWindow::showWindLoadDialog() {
   const doc::WindLoadInputs before = doc::windLoadInputsOf(modeler_.document());
-  QDialog dialog(this);
+  InputDialog dialog(this);
   dialog.setObjectName(QStringLiteral("windLoadDialog"));
   dialog.setWindowTitle(tr("風圧力（令第87条・平12建告第1454号）　参考値"));
   auto* layout = new QVBoxLayout(&dialog);
@@ -113,6 +114,7 @@ void MainWindow::showWindLoadDialog() {
   auto* summary = new QLabel;
   summary->setObjectName(QStringLiteral("windSummary"));
   summary->setWordWrap(true);
+  summary->setTextInteractionFlags(Qt::TextBrowserInteraction);
   layout->addWidget(summary);
   auto* tabs = new QTabWidget;
   tabs->setObjectName(QStringLiteral("windTabs"));
@@ -153,12 +155,12 @@ void MainWindow::showWindLoadDialog() {
     const auto* chosen = doc::windRoughness(roughness->currentData().toString().toStdString());
     meaning->setText(chosen ? QString::fromUtf8(chosen->text) : tr("Ⅰ・Ⅱ・Ⅳは特定行政庁が規則で定める区域などです。どれでもない区域はⅢです。決まるまで風圧力は出しません。"));
     const json& h = r.at("height");
-    QString text = q(r.value("text", std::string()));
-    text += tr("\nH＝（建築物の高さ %1 m ＋ 軒の高さ %2 m）÷ 2 ＝ %3 m　基準：%4　V0＝%5 m/s %6")
+    const QString text = tr("H＝（建築物の高さ %1 m ＋ 軒の高さ %2 m）÷ 2 ＝ %3 m　基準：%4　V0＝%5 m/s %6")
                 .arg(n(h, "height_m", 2), n(h, "eave_m", 2), n(h, "h_m", 2), q(h.value("ground", std::string())), n(r, "v0", 0),
                      q(r.value("v0_basis", std::string())));
-    for (const auto& m : r.at("missing")) text += tr("\n・足りない入力　") + q(m.get<std::string>());
-    summary->setText(text);
+    QStringList missing;
+    for (const auto& m : r.at("missing")) missing << q(m.get<std::string>());
+    summary->setText(missingAsLinks(q(r.value("text", std::string())), missing, {text}));
     for (QTableWidget* t : {storeys, parts, roof}) t->setRowCount(0);
     for (const auto& row : r.at("rows"))
       addRow(storeys, {q(row.at("direction").get<std::string>()), q(row.at("name").get<std::string>()), q(row.at("wind").get<std::string>()), n(row, "area_m2", 2),
@@ -198,19 +200,32 @@ void MainWindow::showWindLoadDialog() {
   QObject::connect(source, &QLineEdit::editingFinished, &dialog, refresh);
   QObject::connect(height, &QDoubleSpinBox::valueChanged, &dialog, refresh);
   QObject::connect(eave, &QDoubleSpinBox::valueChanged, &dialog, refresh);
-  QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-  QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
-    if (const Status done = doc::setWindLoadInputs(modeler_, inputs()); !done) {
-      message->setText(userMessage(q(done.message())));
-      message->show();
+  QObject::connect(summary, &QLabel::linkActivated, &dialog, [&](const QString& target) {
+    if (target.startsWith(QStringLiteral("field:"))) {
+      goToField(&dialog, target.mid(6));
       return;
     }
-    dialog.accept();
+    const QString why = openInputPlace(target);  // the inputs of this window stay in its fields
+    refresh();
+    message->setText(why);
+    message->setVisible(!why.isEmpty());
   });
+  dialog.apply = [&] {
+    if (const Status done = doc::setWindLoadInputs(modeler_, inputs()); !done) {
+      message->setText(wordsForPerson(userMessage(q(done.message()))));
+      message->show();
+      return false;
+    }
+    dialog.accept();
+    return true;
+  };
+  QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, [&] { dialog.discard(); });
+  QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] { dialog.apply(); });
   dialog.ensurePolished();
   refresh();
   dialog.resize(1000, 700);
-  if (dialog.exec() == QDialog::Accepted) setStatus(tr("風圧力の入力を保存しました"));
+  dialog.keepAsSaved();
+  if (dialog.exec() == QDialog::Accepted) setStatus(tr("風圧力の入力を保存しました（Ctrl+Z で戻せます）"));
 }
 
 }  // namespace sbr::app
