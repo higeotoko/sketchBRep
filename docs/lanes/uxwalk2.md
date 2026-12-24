@@ -27,3 +27,10 @@ trialguide1 で直した物をそのまま入れた。中身は [trialguide1 の
 ## 道具の指摘
 
 `src/app/FoundationDialog.cpp`（uxwalk1）に `#include <algorithm>` が無く、Windows で止まる恐れがあった。足した。
+
+## 取り込み前の点検で出た 2 件
+
+- **ガスこんろを電気と読む**：「ガスこんろ（電気点火）10kW」の「電気」だけに当たり、火を使う室の確かめから台所が黙って落ちていた。「ガス」とあって都市ガスか LP か書いていない時は、燃料を空のまま（人が選ぶ）にした。テスト：`GuiUxWalk1::aGasCookerIsNotReadAsElectric`。
+- **同じ階のレベルが 2 つある家の、誤った「平面　未入力」**：名前で比べていたので、「1FL」に室があっても「木造架構 1 1FL の平面」が未入力と出ていた。階の番号で比べ、1 つの階に 1 行だけ出す。テスト：`Schedules.AStoreyWithTwoLevelsIsNotAskedForTwice`。
+
+点検の「後でよい物」（接地外周の候補、「1,820」の読み方、換気口の室の決め方、サッシ枠の上書き）は、ここでは直していない。

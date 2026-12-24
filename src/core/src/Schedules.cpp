@@ -1599,16 +1599,20 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
   }
   // Lane uxwalk1: the ground floor made, the stage went on to the smoke alarms with no word of the storey above (its level
   // stands since stage 2): each numbered storey (2FL, 3FL) with nothing closed on it yet is a row of its own.
-  if (!out.empty())
+  // Lane uxwalk2: by the storey's number, once each: 「木造架構 1 1FL」 beside a 「1FL」 with its rooms is not a storey to be made.
+  if (!out.empty()) {
+    std::set<int> told;
+    for (const AreaRow& row : areas.rows)
+      if (row.enclosedKnown || row.rooms > 0) told.insert(floorLevelStorey(row.level));
     for (const FloorLevel& level : document.settings().levels) {
-      if (floorLevelStorey(level.name) == 0) continue;
-      const bool made = std::any_of(areas.rows.begin(), areas.rows.end(), [&](const AreaRow& row) { return row.level == level.name && (row.enclosedKnown || row.rooms > 0); });
-      if (made) continue;
+      const int storey = floorLevelStorey(level.name);
+      if (storey == 0 || !told.insert(storey).second) continue;
       out.push_back({level.name + " の平面", "未入力",
                      level.name + " の壁・室がまだありません。間取りの表で " + level.name +
                          " を選んで作ります。この階が無い家（平屋など）なら、工程 2 の「階（レベル）」で " + level.name + " の行を削除します。",
                      {}, true});
     }
+  }
   if (out.empty())
     out.push_back({"平面", "未入力",
                    document.settings().levels.empty()

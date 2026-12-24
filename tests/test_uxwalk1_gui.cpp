@@ -642,6 +642,32 @@ class GuiUxWalk1 : public QObject {
     QCOMPARE(w.modeler().history().undoCount(), before + 1);
   }
 
+  // Lane uxwalk2: a gas cooker with something electric on it is no electric one. Which gas is not said: left to be chosen; said, it
+  // goes in with its heat.
+  void aGasCookerIsNotReadAsElectric() {
+    MainWindow w;
+    QVERIFY(shown(w));
+    levels(w);
+    w.showPlanAt(550, s8("1FL"));
+    w.viewport().syncNow();
+    const auto placed = [&](const char* words) {
+      w.chooseDevice("cooking_appliance", words);
+      QTest::mouseClick(&w.viewport(), Qt::LeftButton, Qt::NoModifier, w.viewport().toWidget(gp_Pnt(1000, 1000, 550)));
+      const auto devices = doc::Modeler::devicesIn(w.modeler().document());
+      const std::string fuel = devices.size() == 1 ? devices.front().fuel : std::string("not placed");
+      const double heat = devices.size() == 1 ? devices.front().heat.value_or(0.0) : -1.0;
+      if (!devices.empty()) (void)w.modeler().undo();
+      return std::pair{fuel, heat};
+    };
+    for (const char* words : {"ガスこんろ（電気点火）10kW", "ビルトインガスこんろ・電気オーブン"}) {
+      const auto [fuel, heat] = placed(words);
+      QVERIFY2(fuel.empty() && heat == 0.0, qPrintable(QStringLiteral("%1: %2").arg(s8(words), QString::fromStdString(fuel))));
+    }
+    const auto [fuel, heat] = placed("ガスこんろ 都市ガス 10.78kW");
+    QCOMPARE(QString::fromStdString(fuel), s8("city_gas"));
+    QCOMPARE(heat, 10.78);
+  }
+
   // A basin put in a room: its shape is on the screen's plan (it was a cross and its product's long name), on its storey only.
   void aFixtureHasItsShapeInThePlan() {
     MainWindow w;

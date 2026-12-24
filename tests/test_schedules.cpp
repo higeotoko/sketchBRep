@@ -2705,6 +2705,22 @@ TEST_F(Schedules, PermitChecksReadGridAndPlanStages) {
   ASSERT_EQ(closing["targets"].size(), 1u);
 }
 
+// Lane uxwalk2: a storey not made yet is told once, by its number. A frame's own level of a storey that has its rooms
+// (「木造架構 1 1FL」, at the same height or not) is not one to be made.
+TEST_F(Schedules, AStoreyWithTwoLevelsIsNotAskedForTwice) {
+  for (const double second : {0.0, 30.0}) {  // the fixture's walls and room stand on 1FL
+    const auto set = modeler.setLevels({{"", "1FL", 0}, {"", "木造架構 1 1FL", second}, {"", "2FL", 3000}, {"", "木造架構 1 2FL", 3030}, {"", "軒高", 5800}});
+    ASSERT_TRUE(set) << set.message();
+    std::vector<std::string> open;
+    const json rows = ok("permit_checks", {{"stage", 3}}).at("rows");
+    for (const json& row : rows) {
+      const std::string item = row["item"];
+      if (item.find("の平面") != std::string::npos && row["state"] == "未入力") open.push_back(item);
+    }
+    EXPECT_EQ(open, std::vector<std::string>{"2FL の平面"}) << second;
+  }
+}
+
 // docs/197: the permit workflow's stage 5 (階段): each stair against the sizes for a house's own
 // stair, the basis (read on e-Gov) and what is not compared; never a pass.
 TEST_F(Schedules, PermitChecksReadTheStairStage) {

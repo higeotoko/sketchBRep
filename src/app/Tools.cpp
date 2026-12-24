@@ -3153,6 +3153,9 @@ void DeviceTool::place(const gp_Pnt& at, const std::optional<gp_Dir>& airflow) {
     if (words.contains(QRegularExpression(QStringLiteral("LP|ＬＰ|プロパン")))) fuels.push_back("lpg");
     if (words.contains(QStringLiteral("灯油"))) fuels.push_back("kerosene");
     if (words.contains(QRegularExpression(QStringLiteral("IH|ＩＨ|電気")))) fuels.push_back("electric");
+    // Lane uxwalk2: 「ガスこんろ（電気点火）」 was read as electric, and its kitchen fell out of 令第20条の3 in silence: a gas not
+    // named 都市ガス or LP is a fuel still to be chosen, whatever else is electric on it.
+    if (words.contains(QRegularExpression(QStringLiteral("ガス|ｶﾞｽ"))) && fuels == std::vector<std::string>{"electric"}) fuels.clear();
     if (fuels.size() == 1) {
       said.emplace();
       said->fuel = fuels.front();
