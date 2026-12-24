@@ -844,7 +844,7 @@
        "name": "浴室 入口",
        "sill": 0,
        "to": "洗面脱衣室",
-       "at": 1365,
+       "at": 455,
        "width": 700,
        "height": 2000,
        "fitting": {
@@ -1052,6 +1052,7 @@
       {
        "name": "洋室2 入口",
        "sill": 0,
+       "side": "south",
        "to": "玄関・ホール",
        "at": 6825,
        "sash": {
@@ -1835,6 +1836,28 @@
   }
  },
  {
+  "tool": "point_opening_fitting",
+  "args": {
+   "host": "$l1.openings.17.host",
+   "opening": "$l1.openings.17.number",
+   "point": [
+    6552,
+    5005
+   ]
+  }
+ },
+ {
+  "tool": "point_opening_fitting",
+  "args": {
+   "host": "$l1.openings.21.host",
+   "opening": "$l1.openings.21.number",
+   "point": [
+    8372,
+    5005
+   ]
+  }
+ },
+ {
   "tool": "pin_to_grid",
   "args": {}
  },
@@ -1897,6 +1920,7 @@
    ],
    "kind": "法42条1項1号道路（市道、架空）",
    "width_m": 6.0,
+   "surface_z": -100,
    "frontage_m": 17.0,
    "source": "架空の道路台帳（例題J）"
   }
@@ -2527,6 +2551,8 @@
     {
      "kind": "ventilation",
      "name": "局所換気扇（架空）",
+     "model": "架空の品番（例題）",
+     "value": "比消費電力 0.3 W/(m3/h)",
      "count": 2,
      "location": "浴室・トイレ 壁付け",
      "control": "壁スイッチ",
@@ -2622,7 +2648,7 @@
      "source": "架空（例題J）"
     },
     {
-     "name": "薄畳 15",
+     "name": "薄畳 12",
      "class": "exempt",
      "mark": "F☆☆☆☆",
      "source": "架空（例題J）"
@@ -2749,7 +2775,7 @@
      "kind": "cooking_appliance",
      "position": [
       400,
-      2700,
+      850,
       1426
      ],
      "fuel": "electric",
@@ -2759,7 +2785,7 @@
      "kind": "range_hood",
      "position": [
       250,
-      2700,
+      850,
       2676
      ],
      "flow_m3h": 400,
@@ -2924,8 +2950,8 @@
     {
      "kind": "floor_hatch",
      "position": [
-      910,
-      4277,
+      1183,
+      4186,
       576
      ]
     },
@@ -3018,7 +3044,7 @@
     {
      "product": "piara-750",
      "position": [
-      910,
+      1365,
       5369,
       576
      ]
@@ -3026,8 +3052,8 @@
     {
      "product": "pf-6464",
      "position": [
-      1456,
-      5005,
+      420,
+      4060,
       576
      ]
     },
@@ -4348,6 +4374,36 @@
    "position": "ceiling",
    "placement": "fill",
    "source": "架空（例題J）"
+  }
+ },
+ {
+  "tool": "envelope_inputs",
+  "args": {},
+  "save": "env"
+ },
+ {
+  "tool": "set_insulation",
+  "args": {
+   "ids": [
+    "$env.foundation.stem"
+   ],
+   "material": "押出法ポリスチレンフォーム 3種bA",
+   "thickness_mm": 50,
+   "conductivity": 0.028,
+   "placement": "inside",
+   "exposure": "outside_air",
+   "source": "架空（例題J）"
+  }
+ },
+ {
+  "tool": "set_envelope_inputs",
+  "args": {
+   "items": [
+    {
+     "id": "$env.foundation.stem",
+     "foundation": "earth"
+    }
+   ]
   }
  },
  {

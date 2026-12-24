@@ -233,27 +233,6 @@
      {
       "at": [
        2,
-       6
-      ],
-      "storey": 1
-     },
-     {
-      "at": [
-       2,
-       7
-      ],
-      "storey": 1
-     },
-     {
-      "at": [
-       2,
-       8
-      ],
-      "storey": 1
-     },
-     {
-      "at": [
-       2,
        9
       ],
       "storey": 1
@@ -380,13 +359,6 @@
      {
       "at": [
        1,
-       9
-      ],
-      "storey": 1
-     },
-     {
-      "at": [
-       3,
        9
       ],
       "storey": 1
@@ -530,6 +502,18 @@
      [
       8,
       7
+     ],
+     [
+      2,
+      6
+     ],
+     [
+      3,
+      9
+     ],
+     [
+      3,
+      10
      ]
     ],
     "floor_openings": [
@@ -795,27 +779,6 @@
      {
       "at": [
        2,
-       6
-      ],
-      "storey": 1
-     },
-     {
-      "at": [
-       2,
-       7
-      ],
-      "storey": 1
-     },
-     {
-      "at": [
-       2,
-       8
-      ],
-      "storey": 1
-     },
-     {
-      "at": [
-       2,
        9
       ],
       "storey": 1
@@ -942,13 +905,6 @@
      {
       "at": [
        1,
-       9
-      ],
-      "storey": 1
-     },
-     {
-      "at": [
-       3,
        9
       ],
       "storey": 1
@@ -1092,6 +1048,18 @@
      [
       8,
       7
+     ],
+     [
+      2,
+      6
+     ],
+     [
+      3,
+      9
+     ],
+     [
+      3,
+      10
      ]
     ],
     "floor_openings": [
@@ -1146,7 +1114,7 @@
      "name": "和室",
      "use": "和室",
      "finish": {
-      "floor": "薄畳 15",
+      "floor": "薄畳 12",
       "floor_base": "構造用合板 24mm",
       "skirting": "畳寄せ",
       "wall": "珪藻土塗り",
@@ -1215,7 +1183,7 @@
      "name": "床の間",
      "use": "床の間",
      "finish": {
-      "floor": "薄畳 15",
+      "floor": "薄畳 12",
       "floor_base": "構造用合板 24mm",
       "skirting": "畳寄せ",
       "wall": "珪藻土塗り",
@@ -1450,8 +1418,10 @@
        "sill": 0,
        "to": "玄関・ホール",
        "at": 5005,
-       "sash": {
-        "product": "lixil-interior-rashissa-door-toilet-hata-07720"
+       "width": 780,
+       "height": 2000,
+       "fitting": {
+        "type": "sliding_single"
        }
       }
      ],
@@ -2204,6 +2174,57 @@
   "save": "stair"
  },
  {
+  "tool": "create_slab",
+  "args": {
+   "outline": [
+    [
+     0,
+     0
+    ],
+    [
+     3640,
+     0
+    ],
+    [
+     3640,
+     3640
+    ],
+    [
+     4550,
+     3640
+    ],
+    [
+     4550,
+     7280
+    ],
+    [
+     7280,
+     7280
+    ],
+    [
+     7280,
+     10010
+    ],
+    [
+     0,
+     10010
+    ]
+   ],
+   "top": 3476,
+   "thickness": 24
+  },
+  "save": "slab2"
+ },
+ {
+  "tool": "open_floor_for_stair",
+  "args": {
+   "stair": "$stair.id",
+   "slabs": [
+    "$slab2.id"
+   ]
+  }
+ },
+ {
   "tool": "create_roof",
   "args": {
    "outline": [
@@ -2564,27 +2585,6 @@
      {
       "at": [
        2,
-       6
-      ],
-      "storey": 1
-     },
-     {
-      "at": [
-       2,
-       7
-      ],
-      "storey": 1
-     },
-     {
-      "at": [
-       2,
-       8
-      ],
-      "storey": 1
-     },
-     {
-      "at": [
-       2,
        9
       ],
       "storey": 1
@@ -2711,13 +2711,6 @@
      {
       "at": [
        1,
-       9
-      ],
-      "storey": 1
-     },
-     {
-      "at": [
-       3,
        9
       ],
       "storey": 1
@@ -2861,6 +2854,18 @@
      [
       8,
       7
+     ],
+     [
+      2,
+      6
+     ],
+     [
+      3,
+      9
+     ],
+     [
+      3,
+      10
      ]
     ],
     "floor_openings": [
@@ -3142,27 +3147,6 @@
      {
       "at": [
        2,
-       6
-      ],
-      "storey": 1
-     },
-     {
-      "at": [
-       2,
-       7
-      ],
-      "storey": 1
-     },
-     {
-      "at": [
-       2,
-       8
-      ],
-      "storey": 1
-     },
-     {
-      "at": [
-       2,
        9
       ],
       "storey": 1
@@ -3289,13 +3273,6 @@
      {
       "at": [
        1,
-       9
-      ],
-      "storey": 1
-     },
-     {
-      "at": [
-       3,
        9
       ],
       "storey": 1
@@ -3439,6 +3416,18 @@
      [
       8,
       7
+     ],
+     [
+      2,
+      6
+     ],
+     [
+      3,
+      9
+     ],
+     [
+      3,
+      10
      ]
     ],
     "floor_openings": [
@@ -3491,21 +3480,11 @@
  {
   "tool": "set_opening_mark",
   "args": {
-   "host": "$l1.openings.12.host",
-   "openings": [
-    "$l1.openings.12.number"
-   ],
-   "mark": "WT1"
-  }
- },
- {
-  "tool": "set_opening_mark",
-  "args": {
    "host": "$l2.openings.11.host",
    "openings": [
     "$l2.openings.11.number"
    ],
-   "mark": "WT2"
+   "mark": "WT1"
   }
  },
  {
@@ -3571,6 +3550,7 @@
    ],
    "kind": "法42条1項1号道路（市道、架空）",
    "width_m": 6.0,
+   "surface_z": -100,
    "frontage_m": 15.0,
    "source": "架空の道路台帳（例題K）"
   }
@@ -3775,6 +3755,14 @@
      "name": "雨水浸透桝3"
     },
     {
+     "kind": "rain_basin",
+     "at": [
+      700,
+      11400
+     ],
+     "name": "雨水浸透桝4"
+    },
+    {
      "kind": "downspout",
      "at": [
       -100,
@@ -3797,6 +3785,14 @@
       3540
      ],
      "name": "3"
+    },
+    {
+     "kind": "downspout",
+     "at": [
+      -100,
+      10110
+     ],
+     "name": "4"
     }
    ],
    "routes": [
@@ -3894,6 +3890,21 @@
      ],
      "pipe": "VUφ100",
      "slope": "1/100"
+    },
+    {
+     "kind": "rain",
+     "points": [
+      [
+       -100,
+       10110
+      ],
+      [
+       700,
+       11400
+      ]
+     ],
+     "pipe": "VUφ100",
+     "slope": "1/100"
     }
    ],
    "sewers": [
@@ -3912,7 +3923,7 @@
     }
    ],
    "no_retaining_wall": true,
-   "rain_outlet": "敷地内浸透（雨水浸透桝 3 か所）",
+   "rain_outlet": "敷地内浸透（雨水浸透桝 4 か所）",
    "source": "架空の下水道台帳・現況測量図（例題K）"
   }
  },
@@ -4228,6 +4239,8 @@
     {
      "kind": "ventilation",
      "name": "局所換気扇（架空）",
+     "model": "架空の品番（例題）",
+     "value": "比消費電力 0.3 W/(m3/h)",
      "count": 2,
      "location": "浴室・1階トイレ 壁付け",
      "control": "壁スイッチ",
@@ -4335,7 +4348,7 @@
      "source": "架空（例題K）"
     },
     {
-     "name": "薄畳 15",
+     "name": "薄畳 12",
      "class": "exempt",
      "mark": "F☆☆☆☆",
      "source": "架空（例題K）"
@@ -4983,13 +4996,13 @@
        ]
       },
       "side_areas_m2": "$frame2.first_floor.side_areas_m2",
-      "wd_n_m2": 3850,
-      "wd_source": "壁量計算表の重さ 231.2 kN に積載の差（令85条（ろ）1,300 − （は）600 N/m²）× 2階 59.62 m² を足し、71.21 m² で割った（架空（例題K））"
+      "wd_n_m2": 3410,
+      "wd_source": "壁量計算表の重さ 207.4 kN に積載の差（令85条（ろ）1,300 − （は）600 N/m²）× 2階 49.68 m² を足し、71.21 m² で割った（架空（例題K））"
      },
      {
       "id": "2",
       "name": "2階",
-      "area_m2": 59.62,
+      "area_m2": 49.68,
       "wind_x_m2": 23.43,
       "wind_y_m2": 19.65,
       "walls_complete": true,
@@ -5013,8 +5026,8 @@
         11.5934
        ]
       },
-      "wd_n_m2": 1280,
-      "wd_source": "壁量計算表の重さ 75.6 kN ÷ 床面積 59.62 m²（架空（例題K））"
+      "wd_n_m2": 1350,
+      "wd_source": "壁量計算表の重さ 66.6 kN ÷ 床面積 49.68 m²（架空（例題K））"
      }
     ],
     "walls": []
@@ -5364,7 +5377,7 @@
      "verified": true
     },
     {
-     "kind": "brace_cross_45x90",
+     "kind": "brace_45x90",
      "storey": 2,
      "from": [
       0,
@@ -5377,7 +5390,7 @@
      "verified": true
     },
     {
-     "kind": "brace_cross_45x90",
+     "kind": "brace_45x90",
      "storey": 2,
      "from": [
       3640,
@@ -5919,7 +5932,7 @@
      "verified": true
     },
     {
-     "kind": "brace_cross_45x90",
+     "kind": "brace_45x90",
      "storey": 2,
      "from": [
       0,
@@ -5932,7 +5945,7 @@
      "verified": true
     },
     {
-     "kind": "brace_cross_45x90",
+     "kind": "brace_45x90",
      "storey": 2,
      "from": [
       3640,
@@ -6179,6 +6192,20 @@
        "diagonal": "D10",
        "anchorage": 400
       }
+     },
+     {
+      "at": [
+       1820,
+       7735
+      ],
+      "width": 600,
+      "height": 330,
+      "reinforcement": {
+       "bar": "D13",
+       "extend": 550,
+       "diagonal": "D10",
+       "anchorage": 400
+      }
      }
     ],
     "rebar": {
@@ -6245,6 +6272,20 @@
       "at": [
        910,
        4910
+      ],
+      "width": 600,
+      "height": 330,
+      "reinforcement": {
+       "bar": "D13",
+       "extend": 550,
+       "diagonal": "D10",
+       "anchorage": 400
+      }
+     },
+     {
+      "at": [
+       1820,
+       7735
       ],
       "width": 600,
       "height": 330,
@@ -6459,6 +6500,10 @@
     {
      "id": "$slab.id",
      "method": "rigid"
+    },
+    {
+     "id": "$slab2.id",
+     "adjacent": "none"
     }
    ]
   }
@@ -6512,6 +6557,36 @@
    "conductivity": 0.02,
    "placement": "outside",
    "source": "架空（例題K）"
+  }
+ },
+ {
+  "tool": "envelope_inputs",
+  "args": {},
+  "save": "env"
+ },
+ {
+  "tool": "set_insulation",
+  "args": {
+   "ids": [
+    "$env.foundation.stem"
+   ],
+   "material": "押出法ポリスチレンフォーム 3種bA",
+   "thickness_mm": 50,
+   "conductivity": 0.028,
+   "placement": "inside",
+   "exposure": "outside_air",
+   "source": "架空（例題K）"
+  }
+ },
+ {
+  "tool": "set_envelope_inputs",
+  "args": {
+   "items": [
+    {
+     "id": "$env.foundation.stem",
+     "foundation": "earth"
+    }
+   ]
   }
  },
  {
