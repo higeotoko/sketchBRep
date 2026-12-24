@@ -80,6 +80,8 @@
 #include <tuple>
 
 #include <BRepAlgoAPI_Common.hxx>
+#include <BRepBndLib.hxx>
+#include <Bnd_Box.hxx>
 #include <BRepAlgoAPI_Section.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRep_Builder.hxx>
@@ -5471,7 +5473,7 @@ std::vector<PermitCheck> permitSetChecks(const Document& document) {
   out.push_back(siteFenceSetCheck(document));  // docs/lanes/fence.md
   out.push_back({"まだ確かめていない事", "未評価",
                  "図面と表と外部の添付資料の版、図番と図面リストの突合せ、法令の根拠と確認日、担当者の確認。"
-                 "図面一式（ファイル → 図面一式を書き出す）で同じモデルから図と表をそろえて出し、申請先の図書一覧と照らします。",
+                 "図面一式（ファイル › 図面一式...）で同じモデルから図と表をそろえて出し、申請先の図書一覧と照らします。",
                  {}});
   return out;
 }
@@ -5492,7 +5494,7 @@ std::vector<PermitCheck> permitOutputChecks(const Document& document) {
                                   : "\n残りのある工程：" + left),
                  {}, true});
   out.push_back({"検討用の出力", "出せます",
-                 "図面一式（ファイル → 図面一式を書き出す）、配置図のプレビュー、各図面の書き出しは、検討用としていつでも出せます。"
+                 "図面一式（ファイル › 図面一式...）、配置図のプレビュー、各図面の書き出しは、検討用としていつでも出せます。"
                  "出力に未評価・要再照合の注が付く所があります。",
                  {}});
   out.push_back({"申請先で確かめる事", "未評価", "申請先（確認検査機関・特定行政庁）、申請の区分と適用法令、必要な図書と様式、提出の方法。", {}});
@@ -5859,7 +5861,8 @@ std::vector<PermitCheck> permitSiteChecks(const Document& document) {
     } else {
       const bool linked = ground.placement.has_value();
       out.push_back({"接地外周・高さ", linked ? "参考値あり" : "建物未関連",
-                     "参考平均 " + metres(report->averageMm()) + "（基準点 " + ground.datum + "）\n確認資料 " + ground.source,
+                     "参考平均 " + metres(report->averageMm()) + "（基準点 " + ground.datum + "）\n確認資料 " + ground.source +
+                         (linked ? "" : "\n参考平均はこのまま使えます。「関連する建物」を選ぶと、建物を動かした時に測点の照合をやり直すよう知らせます（木造架構を作ると、その架構に自動で関連付けます）。"),
                      {ground.outline}, !linked});
     }
   }
@@ -7243,6 +7246,29 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
 AreaTable areaTable(const Document& document) {
   return document.kept<AreaTable>("area_table", [&] { return measureAreas(document); });
 }
+
+namespace detail {
+std::map<std::string, std::array<double, 4>> legalFloorExtents(const Document& document) {  // lane guidefix1
+  using Extents = std::map<std::string, std::array<double, 4>>;
+  return document.kept<Extents>("legal_floor_extents", [&] {
+    AreaGeometry geometry;
+    measureAreas(document, &geometry);
+    Extents out;
+    for (const auto& [level, floor] : geometry.floors) {
+      const TopoDS_Shape& shape = floor.counted.IsNull() ? floor.enclosed : floor.counted;
+      if (shape.IsNull()) continue;
+      Bnd_Box box;
+      BRepBndLib::AddOptimal(shape, box, false, false);  // straight wall lines: exact, no triangulation, no tolerance
+      if (box.IsVoid()) continue;
+      double x0, y0, z0, x1, y1, z1;
+      box.Get(x0, y0, z0, x1, y1, z1);
+      const auto tenth = [](double v) { return std::round(v * 10.0) / 10.0 + 0.0; };
+      out[level] = {tenth(x0), tenth(x1), tenth(y0), tenth(y1)};
+    }
+    return out;
+  });
+}
+}  // namespace detail
 
 Result<std::vector<draw::Sheet>> areaEvidenceSheets(const Document& document, double scale) {
   using R = Result<std::vector<draw::Sheet>>;

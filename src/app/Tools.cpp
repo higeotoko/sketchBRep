@@ -3811,7 +3811,7 @@ void RectangleTool::activate() {
   resetTracking();
   host_.viewport().setPickMode(PickMode::None);
   host_.setMeasurement(QObject::tr("寸法 (幅,奥行)"), QString());
-  host_.setStatus(QObject::tr("最初の角をクリック"));
+  host_.setStatus(QObject::tr("最初の角をクリック、または位置を X,Y で入力して Enter"));
 }
 
 void RectangleTool::cancel() {
@@ -3856,7 +3856,7 @@ geom::SketchPlane RectangleTool::planeFor(const ToolEvent& e) {
 void RectangleTool::mouseMove(const ToolEvent& e) {
   if (!hasCorner_) {
     const snap::SnapResult r = snapAt(e, std::nullopt, std::nullopt);
-    host_.setStatus(QObject::tr("最初の角をクリック（矢印キーで面の向きを固定）  [%1]").arg(snapLabel(r.kind)));
+    host_.setStatus(QObject::tr("最初の角をクリック（位置を X,Y で入力もできます。矢印キーで面の向きを固定）  [%1]").arg(snapLabel(r.kind)));
     return;
   }
   plane_ = planeFor(e);
@@ -3922,10 +3922,41 @@ void RectangleTool::commit(double u, double v) {
     recent_.mark(host_.modeler());
   }
   reset();
-  host_.setStatus(QObject::tr("最初の角をクリック（寸法を入力すると直前の矩形を変更）"));
+  host_.setStatus(QObject::tr("最初の角をクリック（寸法を入力すると直前の矩形を変更。次の角の位置は [X,Y] と入力）"));
+}
+
+// Lane guidefix1 (docs/lanes/guide2.md 不具合 13): the first corner by numbers, [X,Y] of the model (as SketchUp's), or X,Y
+// alone while there is no rectangle just drawn whose size they would be.
+bool RectangleTool::cornerAt(const QString& text) {
+  static const QRegularExpression brackets(QStringLiteral("^\\s*\\[(.*)\\]?\\s*$"));
+  const auto m = brackets.match(text);
+  if (hasCorner_ || (!m.hasMatch() && lastCreated_ && recent_.fresh(host_.modeler()))) return false;
+  QString inside = m.hasMatch() ? m.captured(1) : text;
+  inside.remove(QLatin1Char(']'));
+  const auto at = units::parseLengthSlots(inside.toStdString());
+  const gp_Pln plane = host_.viewport().constructionPlane();
+  if (!at || at->size() != 2 || !(*at)[0] || !(*at)[1]) {
+    host_.reportError(QObject::tr("最初の角の位置は X,Y の形で入力します（例 1820,0）: %1").arg(text));
+    return true;
+  }
+  if (!plane.Axis().Direction().IsParallel(gp::DZ(), 1e-9)) {
+    host_.reportError(QObject::tr("角の位置を数字で決められるのは、平面を見ている時です。立面では角をクリックします"));
+    return true;
+  }
+  start_ = geom::SketchPlane::fromNormal(gp_Pnt(*(*at)[0], *(*at)[1], plane.Location().Z()), gp::DZ());
+  start_.xDir = redAxis(host_);
+  plane_ = planeLock_ ? geom::SketchPlane::fromNormal(start_.origin, *planeLock_) : start_;
+  hasCorner_ = true;
+  lastCreated_.reset();
+  u_ = v_ = 0.0;
+  host_.setMeasurement(QObject::tr("寸法 (幅,奥行)"), QString());
+  host_.setStatus(QObject::tr("最初の角を X %1, Y %2 に決めました。幅,奥行 を入力して Enter、または対角の点をクリック")
+                      .arg(mm(*(*at)[0]), mm(*(*at)[1])));
+  return true;
 }
 
 void RectangleTool::applyMeasurement(const QString& text) {
+  if (cornerAt(text)) return;
   // "3000,1000", or one side only ("3000," / ",1500": the other stays as
   // it is). A negative value turns that side the other way round.
   const auto sides = units::parseLengthSlots(text.toStdString());

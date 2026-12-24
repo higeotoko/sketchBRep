@@ -55,12 +55,16 @@ class AiBridge : public QObject {
 
   // Same entry point as a socket request (used by tests).
   std::string execute(const std::string& requestJson);
+  // Lane guidefix1 (docs/lanes/guide2.md 不具合 22): the same for a window's own button (耐力壁を入れる, 間取り ...): a person
+  // did it, so it is not announced as the AI's (「AI が操作しました」); the window says itself what came of it.
+  std::string executeForPerson(const std::string& requestJson);
 
  signals:
   void commandExecuted(const QString& command, bool ok, const QString& error, api::CommandApi::Effect effect);
   void clientCountChanged(int count);
 
  private:
+  bool forPerson_ = false;  // lane guidefix1
   void onConnection();
   void onReadyRead(QLocalSocket* socket);
 

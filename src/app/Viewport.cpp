@@ -734,7 +734,7 @@ void Viewport::keyPressEvent(QKeyEvent* event) {
   }
   if (text.size() == 1) {
     const QChar c = text.at(0);
-    if (c.isDigit() || QStringLiteral(".,;-+ mcMCxX*/sS").contains(c)) {
+    if (c.isDigit() || QStringLiteral(".,;-+ mcMCxX*/sS[]").contains(c)) {
       typing_ = true;
       emit measurementChar(c);
       return;
@@ -757,7 +757,7 @@ bool Viewport::event(QEvent* event) {
       const QChar c = text.at(0);
       // Digits and signs always go to the value; letters only after a digit
       // (a lone "M" still picks the move tool).
-      if (c.isDigit() || QStringLiteral(".,;-+*/").contains(c) ||
+      if (c.isDigit() || QStringLiteral(".,;-+*/[]").contains(c) ||
           (typing_ && QStringLiteral(" mcMCxXsS").contains(c))) {
         event->accept();
         return true;

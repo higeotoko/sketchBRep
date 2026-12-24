@@ -927,6 +927,7 @@ class RectangleTool : public DrawingTool {
 
  private:
   void commit(double u, double v);
+  bool cornerAt(const QString& text);  // lane guidefix1: the first corner typed (true: the text was for it)
   void reset();
   // The plane the rectangle is drawn on for this cursor point: the locked
   // one, else the upright one through the corner and a point of the model
