@@ -1,0 +1,172 @@
+{
+  "id": "jp-25",
+  "name": "滋賀県",
+  "kind": "prefecture",
+  "note": "docs/lanes/ordinance2.md: 都道府県の層。値は条例の本文（2026-12-24 に読んだ）から。県の値が市に掛かるか確かめていない市は、市のファイルで未確認にする。積雪は別のレーンの担当",
+  "building_ordinance": {
+    "source": {
+      "title": "滋賀県建築基準条例",
+      "url": "http://www.pref.shiga.lg.jp/site/jourei/reiki_int/reiki_honbun/k001RG00000917.html",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "滋賀県建築基準条例（令和7年12月26日施行の版（最終改正 同日条例第51号））"
+    },
+    "flag_lot": {
+      "article": "第3条",
+      "rows": [
+        {
+          "length_up_to_m": 10,
+          "width_m": 2
+        },
+        {
+          "length_up_to_m": 20,
+          "width_m": 3
+        },
+        {
+          "width_m": 4
+        }
+      ],
+      "exempt": "都市計画区域内だけ"
+    },
+    "cliff": {
+      "article": "第2条",
+      "height_over_m": 2,
+      "slope_over_deg": 30,
+      "distance_factor": 2,
+      "from": "above_toe_below_top"
+    },
+    "cliff_text": {
+      "rule": "居室のある建築物は、高さ 2 m を超える がけの、上に建てる時はがけの下端から、下に建てる時はがけの上端から、がけの高さの 2 倍以上の水平距離を保つ（30 度を超える傾斜地。風化の著しくない硬岩盤を除く）",
+      "exempt": "除く場合：がけの形・土質で支障が無い時、擁壁などの安全上必要な措置がある時、がけ下で第2項の構造などの時"
+    },
+    "corner_cut": {
+      "none": true,
+      "note": "条例に、角敷地の隅切りの決まりは無い"
+    }
+  },
+  "shadow_regulation": {
+    "source": {
+      "title": "滋賀県建築基準条例 第36条（日影による中高層の建築物の高さの制限）",
+      "url": "http://www.pref.shiga.lg.jp/site/jourei/reiki_int/reiki_honbun/k001RG00000917.html",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "滋賀県建築基準条例 第36条（令和7年12月26日施行の版（最終改正 同日条例第51号））"
+    },
+    "default_plane_m": 4.0,
+    "rows": [
+      {
+        "zones": [
+          "low_1"
+        ],
+        "far": [
+          50,
+          60,
+          80
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "low_1"
+        ],
+        "far": [
+          100
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "low_2",
+          "rural_residential"
+        ],
+        "far": [
+          60,
+          80
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "low_2",
+          "rural_residential"
+        ],
+        "far": [
+          100,
+          150
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "mid_high_1"
+        ],
+        "far": [
+          100,
+          150
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "mid_high_1"
+        ],
+        "far": [
+          200
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "mid_high_2"
+        ],
+        "far": [
+          200
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "far": [
+          200
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "neighborhood_commercial"
+        ],
+        "far": [
+          200
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "none"
+        ],
+        "far": [
+          100
+        ],
+        "item": 3,
+        "building": "ro"
+      }
+    ],
+    "note": "表に無い地域は対象区域ではない"
+  },
+  "corner_coverage": {
+    "source": {
+      "title": "滋賀県建築基準法施行細則",
+      "url": "http://www.pref.shiga.lg.jp/site/jourei/reiki_int/reiki_honbun/k001RG00000913.html",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "滋賀県建築基準法施行細則 第15条"
+    },
+    "article": "第15条",
+    "text": "6 m 以上の道路の隅角 120 度未満の角敷地か、6 m 以上の 2 つの道路の間の敷地で、周長の 1/3 以上が接するもの。公園・湖・川などに接し、安全上・防火上・衛生上支障が無いと認められるもの",
+    "note": "県が特定行政庁になる所の定め。市が特定行政庁の所は市の細則による"
+  }
+}
