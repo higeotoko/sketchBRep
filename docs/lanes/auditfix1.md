@@ -57,5 +57,5 @@
 
 - 計算テスト済み：`tests/test_auditfix1.cpp`（指摘ごと＋注の欄）と、配置図・N 値・登り梁・高度地区に触れる既存のテスト 60 本を 1 本ずつ。`test_bugfix1_examples`・`test_forms2`・`test_fix3_gui` は、1 本ずつ組む手元の道具では組めず、未実行。
 - 例題 6 軒の提出用一式を書き出し、点検の増減と変わった紙を比べた。紙の絵は H・G・E・N の主な物だけ目で見た。
-- 画面側（`SketchBRep`）はビルドまで。`test_gui.cpp` に路面の高さの入力を足したが、まだ実行していない。
+- GUI 自動確認済み：`sitePlanFromASelectedBoundary`（敷地と道路の画面で路面の中心の高さを入れる）。画面側（`SketchBRep`）もビルドした。
 - `sbr_core_tests` の全件、CI、Windows 実機確認はしていない。
