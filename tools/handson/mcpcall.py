@@ -10,11 +10,13 @@ When the run stops early (a failed call, or a "$name.path" that an earlier resul
 still made if it is the closing one (ui_trigger ファイル/終了), so the app is never left open on half-made work.
 """
 import json
+import os
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from run_handson import Mcp, substitute, utf8_console  # noqa: E402
+from run_handson import DISCARD, Mcp, substitute, utf8_console  # noqa: E402
 
 utf8_console()  # docs/lanes/smallfix3.md: no PYTHONIOENCODING needed for 「²」 and the like
 
@@ -50,6 +52,20 @@ def closing(c: dict) -> bool:
     return c.get("tool") == "ui_trigger" and "終了" in str(c.get("args", {}).get("action", ""))
 
 
+def discard() -> None:
+    """After a run that stopped: answer the closing app's 「変更を保存しますか」 with 破棄. Left open, the app took the next run's
+    calls (the same bridge name), on its half-made model. Only an app of this script's own bridge name, never the owner's."""
+    if not os.environ.get("SBR_AI_BRIDGE_NAME"):
+        return
+    time.sleep(1.0)
+    listed = mcp.call("ui_list", {"window": "modal"})["result"]
+    for b in listed.get("widgets", []) if isinstance(listed, dict) else []:
+        if b.get("kind") == "button" and b.get("text", "").replace("&", "") in DISCARD:
+            r = mcp.call("ui_click", {"window": "modal", "widget": b["ref"]})
+            print(f"closing: the half-made model was not saved ok={r['ok']}", flush=True)
+            return
+
+
 def run(n: int, c: dict) -> bool:
     """Make call n; False when the run should stop."""
     global failed
@@ -79,6 +95,7 @@ try:
         if not run(n, c):
             if calls and closing(calls[-1]) and n != len(calls) - 1:
                 run(len(calls) - 1, calls[-1])
+                discard()
             break
 finally:
     mcp.close()
