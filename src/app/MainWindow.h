@@ -57,6 +57,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   doc::Modeler& modeler() override { return modeler_; }
   Viewport& viewport() override { return *viewport_; }
   void setStatus(const QString& text) override;
+  bool nothingChosen(const QString& words);  // docs/lanes/uxreview1.md: says so and true with nothing selected
   // Lane persona1b (U-13): said for `ms`, then cleared if nothing else was said; `detail` on the tooltip.
   void setTransientStatus(const QString& text, int ms, const QString& detail = QString());
   void setMeasurement(const QString& label, const QString& value) override;
@@ -624,6 +625,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   std::vector<ElementRef> elements_;
   QString currentPath_;
   QString lastError_;
+  QElapsedTimer errorShown_;  // docs/lanes/uxreview1.md: the error in the status bar, since when
   // Lane nobori2: the construction overrides (the 登り梁's mark letters) the timber frame dialog changed, set in the
   // same proposal as the frame (one undo step); empty: none.
   std::string frameOverrides_;
@@ -646,11 +648,13 @@ class MainWindow : public QMainWindow, public ToolHost {
     std::string state;  // pending / applied / rejected / failed
     std::string error;
     std::string changesJson;  // the change set shown to the user
+    bool byPerson = false;    // docs/lanes/uxreview1.md: from a window of the program, not the AI
   };
   std::optional<Proposal> proposal_;
   QWidget* proposalBar_ = nullptr;
   Handle(geom::CancellableProgress) progress_;
   QLabel* proposalLabel_ = nullptr;
+  bool personAsks_ = false;  // docs/lanes/uxreview1.md: a window of the program proposes (not the AI): the words say so
   QListWidget* tagList_ = nullptr;
   QAction* sectionVisibleAction_ = nullptr;
   QAction* sectionPlanesAction_ = nullptr;

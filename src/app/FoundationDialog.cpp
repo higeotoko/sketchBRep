@@ -3,6 +3,7 @@
 #include "AiBridge.h"
 #include "sbr/ConstructionFoundation.h"
 #include "sbr/ConstructionFrame.h"  // lane frameinputs
+#include <QScopedValueRollback>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
@@ -39,6 +40,7 @@ bool MainWindow::previewFoundation(const std::string& inputs,const std::string& 
   args["preview"]=false;args.erase("expected_revision");
   const json request={{"command","propose"},{"args",{{"description",title.toStdString()},
       {"commands",json::array({{{"command","generate_foundation"},{"args",args}}})}}}};
+  const QScopedValueRollback<bool> person(personAsks_, true);  // docs/lanes/uxreview1.md: not 「AI の提案」
   const auto response=json::parse(aiBridge_->execute(request.dump()));
   if(!response.value("ok",false)) { lastError_=QString::fromStdString(response.value("error",std::string("プレビューできません")));return false; }
   lastError_.clear();

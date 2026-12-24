@@ -45,6 +45,8 @@
 #include "DwgConverter.h"
 #include "ToolPalette.h"
 #include "Branding.h"
+#include "ElidedLabel.h"  // docs/lanes/uxreview1.md
+#include "ProposalWords.h"
 #include "StatusBarStyle.h"  // C9-1 段1 (docs/lanes/ux4.md)
 #include "WorkGridUi.h"      // C9-1 段2 (docs/lanes/ux4.md)
 #include "SnapUi.h"  // lane snaps (docs/lanes/snaps.md)
@@ -72,6 +74,7 @@
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
+#include <QPair>
 #include <QUrl>
 #include <QSettings>
 #include <QDate>
@@ -442,7 +445,7 @@ void MainWindow::buildUi() {
   connect(materialsPanel_, &MaterialsPanel::applyRequested, this,
           [this](const std::string& id) { applyMaterialToSelection(id); });
 
-  status_ = new QLabel;
+  status_ = new ElidedLabel;  // docs/lanes/uxreview1.md: cut with 「…」, whole in the tooltip
   status_->setMinimumWidth(200);
   measurementLabel_ = new QLabel;
   measurement_ = new QLineEdit;
@@ -458,6 +461,11 @@ void MainWindow::buildUi() {
   contextLabel_->setStyleSheet(statusChipStyle(StatusChip::GroupEdit));
   contextLabel_->hide();
   statusBar()->addWidget(contextLabel_);
+  connect(statusBar(), &QStatusBar::messageChanged, this, [this](const QString& text) {
+    if (text == lastError_ || !errorShown_.isValid()) return;  // the error itself
+    errorShown_.invalidate();
+    statusBar()->setStyleSheet(QString());
+  });
   statusBar()->addWidget(status_, 1);
   // AI proposal banner: what the AI suggests, with Apply / Reject.
   proposalBar_ = new QWidget;
@@ -1747,7 +1755,7 @@ void MainWindow::buildMenus() {
   auto* site = file->addMenu(tr("敷地・配置図"));
   site->addAction(tr("選んだ輪郭を敷地境界にする..."), this, [this] {
     if (selection_.size() != 1) {
-      reportError(tr("敷地の閉じた折れ線か水平面を1つ選びます"));
+      reportError(tr("敷地の形を1つ選んでから押します（まだ無い時は、線 L か矩形 R で敷地を描いて閉じ、選択ツールでクリック）"));
       return;
     }
     const auto outline = selection_.front();
@@ -1889,20 +1897,30 @@ void MainWindow::buildMenus() {
   edit->addAction(tr("同じ位置に貼り付け"), QKeySequence(tr("Ctrl+Shift+V")), this, &MainWindow::pasteInPlace);
   edit->addAction(tr("削除"), QKeySequence::Delete, this, &MainWindow::deleteSelection);
   edit->addAction(tr("ロック"), QKeySequence(tr("Ctrl+L")), this, [this] {
-    report(modeler_.setLocked(selection_, true));  // stays selected, shown red
+    if (nothingChosen(tr("ロックする物を選択します"))) return;
+    if (report(modeler_.setLocked(selection_, true)))  // stays selected, shown red
+      setStatus(tr("ロックしました（動かない・消えない。外すのは 編集 › ロック解除）"));
   });
-  edit->addAction(tr("ロック解除"), this, [this] { report(modeler_.setLocked(selection_, false)); });
+  edit->addAction(tr("ロック解除"), this, [this] {
+    if (nothingChosen(tr("ロックを解除する物を選択します（全部なら「ロックをすべて解除」）"))) return;
+    if (report(modeler_.setLocked(selection_, false))) setStatus(tr("ロックを解除しました"));
+  });
   edit->addAction(tr("ロックをすべて解除"), this, [this] {
     std::vector<doc::ObjectId> locked;
     for (const doc::Object& o : modeler_.document().objects()) {
       if (o.locked) locked.push_back(o.id);
     }
-    report(modeler_.setLocked(locked, false));
+    if (report(modeler_.setLocked(locked, false)))
+      setStatus(locked.empty() ? tr("ロックした物はありません") : tr("%1 個のロックを解除しました").arg(locked.size()));
   });
   edit->addAction(tr("穴をふさぐ（開いた形状をソリッドに）"), this, [this] {
+    if (nothingChosen(tr("穴をふさぐ形（面を消して開いた形状）を選択します"))) return;
     if (report(modeler_.fillHoles(selection_))) setStatus(tr("穴をふさぎました"));
   });
-  edit->addAction(tr("面の向きを反転（表裏）"), this, [this] { report(modeler_.reverseFaces(selection_)); });
+  edit->addAction(tr("面の向きを反転（表裏）"), this, [this] {
+    if (nothingChosen(tr("表裏を反転する面を選択します"))) return;
+    if (report(modeler_.reverseFaces(selection_))) setStatus(tr("面の向きを反転しました"));
+  });
   edit->addAction(tr("選んだ辺の線を隠す"), this, [this] {
     // Selected edges keep their faces split; only the line goes (消しゴム Shift+クリックと同じ).
     std::map<doc::ObjectId, std::vector<TopoDS_Edge>> byObject;
@@ -1927,7 +1945,9 @@ void MainWindow::buildMenus() {
         if (o.parent.empty()) ids.push_back(o.id);
       }
     }
-    report(modeler_.showHiddenEdges(ids));
+    const auto sequence = modeler_.document().sequence();
+    if (report(modeler_.showHiddenEdges(ids)))
+      setStatus(modeler_.document().sequence() == sequence ? tr("隠した線はありません") : tr("隠した線を表示しました"));
   });
   edit->addSeparator();
   addIntersectSoftenActions(edit);  // lane intersect
@@ -1949,8 +1969,9 @@ void MainWindow::buildMenus() {
     if (!s) reportError(QString::fromStdString(s.message()));
   });
   edit->addAction(tr("ガイドをすべて削除"), this, [this] {
-    const Status s = modeler_.clearGuides();
-    if (!s) reportError(QString::fromStdString(s.message()));
+    const auto sequence = modeler_.document().sequence();
+    if (const Status s = modeler_.clearGuides(); !s) reportError(QString::fromStdString(s.message()));
+    else setStatus(modeler_.document().sequence() == sequence ? tr("消すガイドはありません") : tr("ガイドをすべて削除しました"));
   });
   edit->addAction(tr("選択解除"), QKeySequence(tr("Ctrl+T")), this, [this] { setSelection({}); });
   edit->addSeparator();
@@ -2140,8 +2161,10 @@ void MainWindow::buildMenus() {
     }
   });
   sections->addAction(tr("断面をすべて削除"), this, [this] {
+    const bool any = !modeler_.document().settings().sections.empty();
     modeler_.clearSections();
     updateTitle();
+    setStatus(any ? tr("断面をすべて削除しました") : tr("消す断面はありません"));
   });
   view->addSeparator();
   struct ViewEntry {
@@ -2973,7 +2996,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
   drawing(ToolId::Slab, QStringLiteral("architectureSlab"), &MainWindow::showSlabSettingsDialog);
   drawing(ToolId::Opening, QStringLiteral("architectureOpening"), &MainWindow::showOpeningSettingsDialog);
   findChild<QToolButton*>(QStringLiteral("architectureOpening"))->setToolTip(
-      tr("開口: 平面の壁、または3D・立面の壁面をクリック。右の矢印から幅・高さ・腰高を設定"));
+      tr("開口（窓・ドア）: 平面の壁、または3D・立面の壁面をクリック。引違い窓・片開きドアなどは右の「建具を選ぶ」から。右の矢印から幅・高さ・腰高を設定"));
   {
     // docs/189: the fitting to put in, right by the opening button: choosing one sets the size and
     // the kind and takes the opening tool (a click on a wall puts the opening and the fitting in,
@@ -4252,19 +4275,19 @@ void MainWindow::buildAiBridge() {
     TopoDS_Compound ghost, removedGhost;
     builder.MakeCompound(ghost);
     builder.MakeCompound(removedGhost);
-    QStringList added, changed, removed;
+    QList<NameAndKind> added, changed, removed;
     auto addGhost = [&](TopoDS_Compound& into, const doc::Modeler& from, const doc::ObjectId& id) {
       const doc::Object* o = from.document().find(id);
       if (o && !o->shape.IsNull() && from.document().isVisible(id))
         builder.Add(into, BRepBuilderAPI_Copy(from.document().worldShape(*o), true, false).Shape());
     };
     for (const json& id : changes["added"]) {
-      added << QString::fromStdString(scratch.document().find(id.get<std::string>())->name);
+      added << nameAndKind(scratch.document(), id.get<std::string>());
       addGhost(ghost, scratch, id.get<std::string>());
     }
     for (const json& m : changes["modified"]) {
       const doc::ObjectId id = m["id"];
-      changed << QString::fromStdString(scratch.document().find(id)->name);
+      changed << nameAndKind(scratch.document(), id);
       if (scratch.document().isVisible(id)) {
         addGhost(ghost, scratch, id);
       } else {
@@ -4272,21 +4295,24 @@ void MainWindow::buildAiBridge() {
       }
     }
     for (const json& id : changes["removed"]) {
-      removed << QString::fromStdString(modeler_.document().find(id.get<std::string>())->name);
+      removed << nameAndKind(modeler_.document(), id.get<std::string>());
       addGhost(removedGhost, modeler_, id.get<std::string>());
     }
     viewport_->setProposalGhost(ghost, removedGhost);
-    proposal_ = Proposal{a["commands"].dump(), modeler_.history().revision(), "pending", {}, changes.dump()};
+    proposal_ = Proposal{a["commands"].dump(), modeler_.history().revision(), "pending", {}, changes.dump(), personAsks_};
     const QString text = QString::fromStdString(a.value("description", std::string()));
     const QString counts = tr("追加 %1 / 変更 %2 / 削除 %3").arg(added.size()).arg(changed.size()).arg(removed.size());
     proposalLabel_->setText(text.isEmpty() ? tr("AI の提案: %1").arg(counts)
+                            : personAsks_  ? tr("%1（%2）").arg(text, counts)
                                            : tr("AI の提案: %1（%2）").arg(text, counts));
+    // docs/lanes/uxreview1.md: the warnings first; the objects by kind and number (a frame listed hundreds of inner names,
+    // over the whole height of the screen).
     QStringList details;
+    for (const auto& warning : warnings) details << tr("・%1").arg(QString::fromStdString(warning.get<std::string>()));
     if (!changes["settings"].empty()) details << tr("モデル設定（レベル・タグ・断面・シーンなど）も変わります");
-    if (!added.isEmpty()) details << tr("追加: %1").arg(added.join(QStringLiteral(", ")));
-    if (!changed.isEmpty()) details << tr("変更: %1").arg(changed.join(QStringLiteral(", ")));
-    if (!removed.isEmpty()) details << tr("削除: %1").arg(removed.join(QStringLiteral(", ")));
-    for (const auto& warning : warnings) details << QString::fromStdString(warning.get<std::string>());
+    if (!added.isEmpty()) details << tr("追加: %1").arg(kindsInShort(added));
+    if (!changed.isEmpty()) details << tr("変更: %1").arg(kindsInShort(changed));
+    if (!removed.isEmpty()) details << tr("削除: %1").arg(kindsInShort(removed));
     for (const auto& s : supports)
       details << tr("梁を継ぐための支え: %1 %2（%3 のため）")
                      .arg(QString::fromStdString(s.value("at", std::string())), QString::fromStdString(s.value("key", std::string())),
@@ -4300,7 +4326,8 @@ void MainWindow::buildAiBridge() {
     for (const auto& s : roofFit) details << tr("屋根: %1").arg(QString::fromStdString(s.value("text", std::string())));
     proposalLabel_->setToolTip(details.join(QStringLiteral("\n")));
     proposalBar_->show();
-    setStatus(tr("AI の提案を表示しています（青: 追加・変更、赤: 削除）。「適用」か「却下」を選びます"));
+    setStatus(personAsks_ ? tr("プレビューを表示しています（青: 追加・変更、赤: 削除）。「適用」か「却下」を選びます")
+                          : tr("AI の提案を表示しています（青: 追加・変更、赤: 削除）。「適用」か「却下」を選びます"));
     return json{{"state", "pending"},
                 {"revision", proposal_->revision},
                 {"added", added.size()},
@@ -4492,6 +4519,7 @@ void MainWindow::sceneMenu(int index, const QPoint& globalPos) {
 
 void MainWindow::applyProposal() {
   if (!hasPendingProposal()) return;
+  const QString whose = proposal_->byPerson ? tr("プレビューの内容") : tr("AI の提案");
   proposalBar_->hide();
   viewport_->setProposalGhost(TopoDS_Shape());
   // Same command path as everything else; refused if the model changed.
@@ -4511,14 +4539,14 @@ void MainWindow::applyProposal() {
     };
     const nlohmann::json committed = result["result"]["changes"];
     if (comparable(committed) != comparable(nlohmann::json::parse(proposal_->changesJson))) {
-      setStatus(tr("AI の提案を適用しましたが、表示した内容と結果が異なります。確認します（Ctrl+Z で元に戻せます）"));
+      setStatus(tr("%1を適用しましたが、表示した内容と結果が異なります。確認します（Ctrl+Z で元に戻せます）").arg(whose));
       return;
     }
-    setStatus(tr("AI の提案を適用しました（Ctrl+Z で元に戻せます）"));
+    setStatus(tr("%1を適用しました（Ctrl+Z で元に戻せます）").arg(whose));
   } else {
     proposal_->state = "failed";
     proposal_->error = result.value("error", std::string());
-    reportError(tr("AI の提案を適用できませんでした: %1").arg(QString::fromStdString(proposal_->error)));
+    reportError(tr("%1を適用できませんでした: %2").arg(whose, QString::fromStdString(proposal_->error)));
   }
 }
 
@@ -4527,10 +4555,13 @@ void MainWindow::rejectProposal() {
   proposal_->state = "rejected";
   proposalBar_->hide();
   viewport_->setProposalGhost(TopoDS_Shape());
-  setStatus(tr("AI の提案を却下しました（モデルは変更されていません）"));
+  setStatus(proposal_->byPerson ? tr("プレビューを取り消しました（モデルは変更されていません）")
+                                : tr("AI の提案を却下しました（モデルは変更されていません）"));
 }
 
 void MainWindow::activateTool(ToolId id) {
+  // docs/lanes/uxreview1.md: an error of the step before hid the new tool's guidance for 8 seconds (one of this very step stays).
+  if (errorShown_.isValid() && errorShown_.elapsed() > 300) statusBar()->clearMessage();
   if (active_) {
     active_->deactivate();
     active_->recentEdit().clear();  // typing after switching tools changes nothing earlier
@@ -4620,8 +4651,10 @@ void MainWindow::activateTool(ToolId id) {
 // --- ToolHost ---------------------------------------------------------------------
 
 void MainWindow::setStatus(const QString& text) {
+  // docs/lanes/uxreview1.md: an error stays long enough to read, then gives way to the next words (they were said behind it).
+  if (errorShown_.isValid() && errorShown_.elapsed() > 2500 && text != status_->text()) statusBar()->clearMessage();
   status_->setText(text);
-  status_->setToolTip(QString());
+  status_->setToolTip(QString());  // the label shows the whole text itself when it is cut (ElidedLabel)
   refreshConstraints();  // tools report on (nearly) every input
 }
 
@@ -4717,6 +4750,10 @@ void MainWindow::reportError(const QString& raw) {
   const QString text = userMessage(raw);
   lastError_ = text;
   statusBar()->showMessage(text, 8000);
+  // docs/lanes/uxreview1.md: a refusal looked like any guidance; now it stands out until it goes away.
+  statusBar()->setStyleSheet(QStringLiteral("QStatusBar { background: #b3261e; color: #ffffff; }"
+                                             "QStatusBar QWidget#viewBar QToolButton { color: #ffffff; }"));
+  errorShown_.start();
   QApplication::beep();
 }
 
@@ -4929,7 +4966,8 @@ void MainWindow::onDocumentChanged() {
       proposal_->error = "the model changed before the proposal was applied";
       proposalBar_->hide();
       viewport_->setProposalGhost(TopoDS_Shape());
-      setStatus(tr("モデルが変更されたため AI の提案を取り下げました"));
+      setStatus(proposal_->byPerson ? tr("モデルが変更されたためプレビューを取り下げました。もう一度プレビューします")
+                                    : tr("モデルが変更されたため AI の提案を取り下げました"));
     }
     // Drop selected ids that no longer exist.
     selection_.erase(std::remove_if(selection_.begin(), selection_.end(),
@@ -5211,10 +5249,16 @@ void MainWindow::showLevelsEditDialog() {
     addRow(QString::fromStdString(it->name), it->elevation, QString::fromStdString(it->id));
   }
   if (levels.empty()) {
-    addRow(QStringLiteral("2FL"), 3150, QString());
-    addRow(QStringLiteral("1FL"), 150, QString());
+    // docs/lanes/uxreview1.md: 1FL 150 left no room for the sill and the floor of a timber frame, which then made a 1FL of
+    // its own (two sets of storeys and plans). 550 has room; both are only what the window starts from.
+    addRow(QStringLiteral("2FL"), 3450, QString());
+    addRow(QStringLiteral("1FL"), 550, QString());
     addRow(QStringLiteral("GL"), 0, QString());
   }
+  // docs/lanes/uxreview1.md: every row in sight (GL, the third, was below the edge), up to ten.
+  int tall = t->horizontalHeader()->sizeHint().height() + 2 * t->frameWidth() + 2;
+  for (int r = 0; r < std::min(t->rowCount(), 10); ++r) tall += t->rowHeight(r);
+  t->setMinimumHeight(tall);
   layout->addWidget(t);
   auto* row = new QHBoxLayout;
   auto* add = new QPushButton(tr("レベルを追加"), &dialog);
@@ -5244,7 +5288,7 @@ void MainWindow::showLevelsEditDialog() {
   layout->addWidget(new QLabel(tr("高さは地面（Z=0）から。単位 m も可。立面では横の一点鎖線で出て、吸着できます。\n"
                                   "ツールバーの「平面で描く」でレベルを選ぶと、そのレベルの高さで描けます。\n"
                                   "階として数えるのは、名前が「FL」で終わるレベル（1FL・2FL）だけです。"
-                                  "平屋の屋根の載る高さは「軒高」「桁上」などの名前にします"),
+                                  "平屋の時は 2FL の行を削除し、屋根の載る高さは「軒高」「桁上」などの名前にします"),
                                &dialog));
   dialog.resize(std::max(dialog.sizeHint().width(), 640), dialog.sizeHint().height());
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
@@ -8016,7 +8060,10 @@ bool MainWindow::partOfObjectsSelected() const {
 
 void MainWindow::deleteSelection() {
   if (deleteChosenPile()) return;  // lane pile3: Delete with the pile tool takes the chosen pile away
-  if (selection_.empty()) return;
+  if (selection_.empty()) {
+    setStatus(tr("何も選ばれていません。消す物を選択ツールでクリックしてから削除します"));
+    return;
+  }
   // What is selected, resolved now (selectionTargets). One shared Modeler
   // call (also the API's "delete"): one undo step, all or nothing, the
   // reason when refused.
@@ -8040,6 +8087,13 @@ void MainWindow::deleteSelection() {
   setStatus(status);
 }
 
+// docs/lanes/uxreview1.md: a command on what is selected, with nothing selected, did nothing and said nothing.
+bool MainWindow::nothingChosen(const QString& words) {
+  if (!selection_.empty()) return false;
+  reportError(words);
+  return true;
+}
+
 bool MainWindow::report(const Status& status) {
   if (!status) reportError(QString::fromStdString(status.message()));
   return status.ok();
@@ -8051,6 +8105,7 @@ void MainWindow::selectAll() {
     if (o.parent.empty()) roots.push_back(o.id);
   }
   setSelection(roots);
+  setStatus(roots.empty() ? tr("選べる物がまだありません") : tr("%1 個を選択しました").arg(roots.size()));
 }
 
 void MainWindow::groupSelection() {
@@ -8067,12 +8122,19 @@ void MainWindow::groupSelection() {
 }
 
 void MainWindow::ungroupSelection() {
+  if (nothingChosen(tr("グループ解除する物を選択します"))) return;
   std::vector<doc::ObjectId> children;
+  bool any = false;
   for (const doc::ObjectId& id : selection_) {
     const doc::Object* o = modeler_.document().find(id);
     if (!o || o->kind() != doc::ObjectKind::Group) continue;
+    any = true;
     for (const doc::ObjectId& c : modeler_.document().children(id)) children.push_back(c);
     report(modeler_.ungroup(id));
+  }
+  if (!any) {
+    setStatus(tr("選んだ物はグループではありません（コンポーネントは 編集 › 分解）"));
+    return;
   }
   setSelection(children);
 }
@@ -8091,6 +8153,14 @@ void MainWindow::makeComponent() {
 }
 
 void MainWindow::explodeSelection() {
+  if (nothingChosen(tr("分解するコンポーネントかグループを選択します"))) return;
+  if (std::none_of(selection_.begin(), selection_.end(), [this](const doc::ObjectId& id) {
+        const doc::Object* o = modeler_.document().find(id);
+        return o && (o->kind() == doc::ObjectKind::Instance || o->kind() == doc::ObjectKind::Group);
+      })) {
+    setStatus(tr("選んだ物はコンポーネントでもグループでもありません（分解する中身がありません）"));
+    return;
+  }
   std::vector<doc::ObjectId> parts;
   for (const doc::ObjectId& id : selection_) {
     const doc::Object* o = modeler_.document().find(id);
@@ -9433,6 +9503,8 @@ void MainWindow::showPermitWorkflow() {
     switch (action) {
       case Action::Boundary: trigger("setSiteBoundaryAction"); break;
       case Action::North: trigger("siteNorthByAngleAction"); break;
+      case Action::Levels: trigger("editLevelsAction"); break;  // docs/lanes/uxreview1.md
+      case Action::Grid: trigger("createGridAction"); break;
       case Action::Zone: trigger("siteZoneAction"); break;  // docs/206
       case Action::Outline:  // docs/214; docs/390: `target` an item to open at
         if (target.isEmpty()) trigger("projectOutlineAction");

@@ -5749,7 +5749,7 @@ std::vector<PermitCheck> permitSiteChecks(const Document& document) {
   const auto metres = [](double mm) { return number(mm / 1000.0, 3) + " m"; };
   std::optional<SiteBoundaryGeometry> geometry;
   if (!site) {
-    out.push_back({"敷地境界", "未入力", "敷地の閉じた折れ線か水平面を登録します。", {}, true});
+    out.push_back({"敷地境界", "未入力", "敷地の閉じた折れ線か水平面を登録します。まだ無い時は、線か矩形で敷地の形を描いて閉じ、それを選びます。", {}, true});
   } else if (auto g = document.siteBoundaryGeometry(site->outline); !g) {
     out.push_back({"敷地境界", "要再照合", g.error(), {site->outline}, true});
   } else {

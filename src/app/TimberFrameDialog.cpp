@@ -1,3 +1,5 @@
+#include <QScopedValueRollback>
+#include <QScreen>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDate>
@@ -89,6 +91,7 @@ bool MainWindow::previewTimberFrame(const std::string& inputs, const std::string
       {"command", "propose"},
       {"args", {{"commands", commands},
                 {"description", foundations.empty() ? "木造架構のプレビュー" : "木造架構と基礎のプレビュー"}}}};
+  const QScopedValueRollback<bool> person(personAsks_, true);  // docs/lanes/uxreview1.md: not 「AI の提案」
   const json response = json::parse(aiBridge_->execute(request.dump()));
   if (!response.value("ok", false)) {
     lastError_ = QString::fromStdString(response.value("error", std::string("生成できませんでした")));
@@ -150,7 +153,7 @@ bool MainWindow::previewTimberFrame(const std::string& inputs, const std::string
                                            : tr("木造架構と基礎（同じ入力で作り直し %1 件）のプレビュー").arg(static_cast<qulonglong>(foundations.size()));
   proposalLabel_->setText((warnings.empty()
       ? tr("%1 — 「適用」で確定、「却下」で取り消し").arg(what)
-      : tr("%1 — 警告 %2 件（カーソルを合わせると詳細）。「適用」／「却下」").arg(what)
+      : tr("%1 — 警告 %2 件（重ねると詳細）。「適用」／「却下」").arg(what)
           .arg(static_cast<qulonglong>(warnings.size()))) + supports);
   // Lane nobori1: the 登り梁 zones said in the bar.
   for (const auto& zone : response.at("result").value("noboribari", json::array()))
@@ -956,6 +959,8 @@ void MainWindow::showTimberFrameDialog() {
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   layout->addWidget(buttons);
   laps("rest of the widgets");
+  // docs/lanes/uxreview1.md: as wide as its settings (the right edge was cut and scrolled sideways), within the screen.
+  dialog.resize(std::min(std::max(680, settings->sizeHint().width() + 60), screen()->availableGeometry().width() - 40), 820);
   if (dialog.exec() != QDialog::Accepted) return;
   json inputs = {{"storeys", storeys->currentData().toInt()},
                  {"roof", roof->currentData().toString().toStdString()},

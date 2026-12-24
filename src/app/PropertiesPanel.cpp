@@ -2471,7 +2471,8 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
   }
   // Lock: shown first for images (calibrate, then lock to trace over).
   {
-    auto* lock = new QCheckBox(tr("ロック（選択・移動・削除できません。吸着はします）"));
+    auto* lock = new QCheckBox(tr("動かない・消えない"));  // short: the long one made the panel scroll sideways (uxreview1)
+    lock->setToolTip(tr("ロック：選択・移動・削除できなくなります。吸着はします"));
     lock->setObjectName(QStringLiteral("lockCheck"));
     lock->setChecked(o->locked);
     connect(lock, &QCheckBox::toggled, this, [this, id](bool on) { emit lockToggled(id, on); });

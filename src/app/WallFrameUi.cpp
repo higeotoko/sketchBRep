@@ -3,6 +3,7 @@
 // {from_walls: true}, through the AI bridge: previewed, then applied as one undo step). A frame already there is made
 // again from the walls (replace, hand edits kept). What cannot be made is told with the reason and how to put it right;
 // nothing is changed then.
+#include <QScopedValueRollback>
 #include <QPushButton>
 #include <QStatusBar>
 #include <QString>
@@ -57,6 +58,7 @@ bool MainWindow::makeFrameFromWalls(const QString& options) {
   const json request = {{"command", "propose"},
                         {"args", {{"commands", json::array({command})},
                                   {"description", frames == 1 ? "壁から架構を作り直すプレビュー" : "壁から架構を作るプレビュー"}}}};
+  const QScopedValueRollback<bool> person(personAsks_, true);  // docs/lanes/uxreview1.md: not 「AI の提案」
   const json response = json::parse(aiBridge_->execute(request.dump()));
   if (!response.value("ok", false)) {
     reportError(QString::fromStdString(response.value("error", std::string("架構をプレビューできません"))));

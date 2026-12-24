@@ -36,7 +36,16 @@ std::optional<SourcedValue> run(QWidget* parent, const QString& title, const QSt
   form->addRow(sourceLabel, source);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
   auto* ok = buttons->button(QDialogButtonBox::Ok);
-  const auto enable = [ok, needSource](const QString& text) { ok->setEnabled(!needSource || !text.trimmed().isEmpty()); };
+  // docs/lanes/uxreview1.md: OK was grey without a word of why.
+  auto* why = new QLabel(QObject::tr("確認に使った資料を書くと OK を押せます"));
+  why->setObjectName(QStringLiteral("sourcedValueWhy"));
+  why->setWordWrap(true);
+  form->addRow(why);
+  const auto enable = [ok, why, needSource](const QString& text) {
+    const bool ready = !needSource || !text.trimmed().isEmpty();
+    ok->setEnabled(ready);
+    why->setVisible(!ready);
+  };
   enable(source->text());
   QObject::connect(source, &QLineEdit::textChanged, &dialog, enable);
   QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);

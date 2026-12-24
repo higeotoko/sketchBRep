@@ -70,7 +70,8 @@ class Kanto2Gui : public QObject {
       if (!dialog) return;
       auto* box = dialog->findChild<QComboBox*>(QStringLiteral("siteOrdinanceArea"));
       if (!box) return dialog->reject();
-      focused = box->hasFocus();
+      // The window manager makes the window active a little later: wait for it (150 ms alone was a race).
+      focused = QTest::qWaitFor([box] { return box->hasFocus(); }, 3000);
       choices = box->count();
       box->setCurrentIndex(box->findData(QStringLiteral("tsukui_sagamiko_fujino")));
       QApplication::processEvents();

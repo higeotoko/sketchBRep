@@ -8596,17 +8596,17 @@ void GuiPhase1::levelsInElevationsAndPlans() {
     const doc::Object* o = m.document().find(id);
     return std::get<doc::LinearMember>(o->recipe.base).end.Transformed(m.document().worldTransform(*o)).Z();
   };
-  QVERIFY(std::abs(top(columns.front()) - 3150) < 1e-6);
+  QVERIFY(std::abs(top(columns.front()) - 3450) < 1e-6);
   // 2FL raised in the table: the columns go up with it.
   QTimer::singleShot(100, [&] {
     auto* dialog = f.window.findChild<QDialog*>(QStringLiteral("levelsEditDialog"));
     if (!dialog) return;
-    dialog->findChild<QTableWidget*>(QStringLiteral("levelsTable"))->item(0, 1)->setText(QStringLiteral("3.3m"));
+    dialog->findChild<QTableWidget*>(QStringLiteral("levelsTable"))->item(0, 1)->setText(QStringLiteral("3.6m"));
     dialog->accept();
   });
   f.window.showLevelsEditDialog();
   QVERIFY2(f.window.lastError().isEmpty(), qPrintable(f.window.lastError()));
-  QVERIFY2(std::abs(top(columns.front()) - 3300) < 1e-6, qPrintable(QString::number(top(columns.front()))));
+  QVERIFY2(std::abs(top(columns.front()) - 3600) < 1e-6, qPrintable(QString::number(top(columns.front()))));
   // The front: levels across, X1 and X2 upright; the grid's ground parts hidden.
   doc::ObjectId label;
   for (const doc::Object& o : m.document().objects()) {
@@ -8631,20 +8631,20 @@ void GuiPhase1::levelsInElevationsAndPlans() {
     QVERIFY(f.window.screen()->grabWindow(0).copy(f.window.frameGeometry()).save(shot));
   }
   f.window.activateTool(MainWindow::ToolId::Line);
-  click(f.vp, f.vp->toWidget(gp_Pnt(-500, 0, 3300)));
-  click(f.vp, f.vp->toWidget(gp_Pnt(2000, 0, 3300)));
+  click(f.vp, f.vp->toWidget(gp_Pnt(-500, 0, 3600)));
+  click(f.vp, f.vp->toWidget(gp_Pnt(2000, 0, 3600)));
   QTest::keyClick(f.vp, Qt::Key_Escape);
   const doc::Object& drawn = m.document().objects().back();
   QCOMPARE(drawn.kind(), doc::ObjectKind::Curve);
   const Bnd_Box line = geom::exactBounds(m.document().worldShape(drawn));
-  QVERIFY2(std::abs(line.CornerMin().Z() - 3300) < 1e-6 && std::abs(line.CornerMax().Z() - 3300) < 1e-6,
+  QVERIFY2(std::abs(line.CornerMin().Z() - 3600) < 1e-6 && std::abs(line.CornerMax().Z() - 3600) < 1e-6,
            qPrintable(QString::number(line.CornerMin().Z())));
   // The plan offers the levels as work planes.
   f.vp->lockView(Viewport::StandardView::Top);
   const auto choices = f.window.workPlaneChoices();
   QCOMPARE(choices.size(), std::size_t(3));
   QCOMPARE(choices[2].name, QStringLiteral("2FL"));
-  QVERIFY(std::abs(choices[2].offset - 3300) < 1e-9);
+  QVERIFY(std::abs(choices[2].offset - 3600) < 1e-9);
   // Back to 3D: the grid's names again, no datums.
   f.vp->unlockView();
   QCOMPARE(f.vp->elevationDatumCount(), 0);
