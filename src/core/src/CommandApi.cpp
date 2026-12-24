@@ -114,6 +114,7 @@
 #include "sbr/doc/SubmissionSet.h"  // lane submitset
 #include "sbr/doc/SmokeWindowless.h"  // lane smoke2
 #include "sbr/doc/WindLoad.h"  // lane wind1
+#include "CommandHelp.h"  // lane mcpwalk1
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include "sbr/geom/FaceRef.h"
@@ -1494,6 +1495,15 @@ json generateFrameCommand(doc::Modeler& m, const json& given) {
   // is kept in the frame's inputs (from_walls) and answered with the members found on each wall.
   json a = given;
   json fromWalls = nullptr;
+  // Lane mcpwalk1: written among the inputs, from_walls was passed over without a word and a house of 10 x 8 bays was made
+  // instead; it is read there too. (The record a frame keeps in inputs.from_walls has its axes and walls.)
+  if (!a.contains("from_walls") && a.contains("inputs") && a.at("inputs").is_object() && a.at("inputs").contains("from_walls")) {
+    const json& asked = a.at("inputs").at("from_walls");
+    if (asked.is_boolean() || (asked.is_object() && !asked.contains("axes") && !asked.contains("walls"))) {
+      a["from_walls"] = asked;
+      a["inputs"].erase("from_walls");
+    }
+  }
   if (a.contains("from_walls") && !a.at("from_walls").is_null() && a.at("from_walls") != false) {
     json derived;
     try {
@@ -2079,16 +2089,18 @@ json permitChecksOne(doc::Modeler& m, const json& a) {
   for (const auto& c : doc::permitChecks(m.document(), stage))
     rows.push_back({{"item", c.item}, {"state", c.state}, {"details", c.details}, {"targets", c.targets},
                     {"attention", c.attention}});
+  for (json& row : rows)  // lane mcpwalk1: the screen's place is in the details; the command beside it
+    if (const std::string command = help::permitRowCommand(stage, row["item"]); !command.empty()) row["command"] = command;
   const auto mark = doc::permitConfirmation(m.document(), stage);
   json confirmation = {{"state", mark.state}, {"changed", mark.changed}};
   if (!mark.on.empty()) confirmation["on"] = mark.on;
   if (!mark.by.empty()) confirmation["by"] = mark.by;
   if (!mark.note.empty()) confirmation["note"] = mark.note;
-  return json{{"stage", stage}, {"rows", std::move(rows)}, {"confirmation", std::move(confirmation)}};
+  return json{{"stage", stage}, {"title", help::permitStageTitle(stage)}, {"rows", std::move(rows)}, {"confirmation", std::move(confirmation)}};
 }
 
 json permitChecksRows(doc::Modeler& m, const json& a) {
-  if (!a.contains("stages")) return permitChecksOne(m, a);
+  if (!a.contains("stages") && a.contains("stage")) return permitChecksOne(m, a);
   const json& list = a.at("stages");
   if (!list.is_array() || list.empty()) throw ApiError("'stages' is a list of at least one stage");
   json out = json::array();
@@ -2155,6 +2167,58 @@ json devicesJson(const doc::Document& document) {
     list.push_back(std::move(j));
   }
   return list;
+}
+
+// Lane mcpwalk1: a group of edits that is one undo step when kept, taken back whole when left by an exception.
+class HistoryGroup {
+ public:
+  HistoryGroup(doc::Modeler& m, const std::string& name) : m_(m) { m_.history().beginGroup(name); }
+  ~HistoryGroup() {
+    if (!kept_) m_.history().abortGroup();
+  }
+  HistoryGroup(const HistoryGroup&) = delete;
+  HistoryGroup& operator=(const HistoryGroup&) = delete;
+  void keep() const {
+    m_.history().endGroup();
+    kept_ = true;
+  }
+
+ private:
+  doc::Modeler& m_;
+  mutable bool kept_ = false;
+};
+
+// A level outline drawn from plan points ([x, y] or [x, y, ...]: the third value is not its height), named.
+ObjectId outlineFromPoints(doc::Modeler& m, const json& points, const std::string& name) {
+  if (!points.is_array() || points.size() < 3) throw ApiError("an outline needs 3 points or more, each [x, y] in mm");
+  std::vector<gp_Pnt> corners;
+  for (const json& p : points) {
+    if (!p.is_array() || p.size() < 2 || !p[0].is_number() || !p[1].is_number())
+      throw ApiError("each point of the outline is [x, y] in mm");
+    corners.emplace_back(p[0].get<double>(), p[1].get<double>(), 0.0);
+  }
+  return must(m.createPolygon(corners, name));
+}
+
+// set_wall_calculation {merge}: the inputs kept with the model, changed by those given; floors and walls by their id.
+json mergedWallInputs(const doc::Modeler& m, const json& given) {
+  json kept = json::parse(m.document().settings().wallCalculation, nullptr, false);
+  if (!kept.is_object()) kept = json::object();
+  json patch = given;
+  for (const char* list : {"floors", "walls"}) {
+    if (!patch.contains(list) || !patch.at(list).is_array()) continue;
+    json rows = kept.value(list, json::array());
+    for (const json& row : patch.at(list)) {
+      const auto same = std::find_if(rows.begin(), rows.end(), [&](const json& r) {
+        return r.is_object() && row.is_object() && row.contains("id") && r.value("id", json()) == row.at("id");
+      });
+      if (same == rows.end()) rows.push_back(row);
+      else same->merge_patch(row);
+    }
+    patch[list] = rows;
+  }
+  kept.merge_patch(patch);
+  return kept;
 }
 
 // --- command table ---------------------------------------------------------------------
@@ -6113,7 +6177,9 @@ const std::vector<CommandDef>& commands() {
        "item, state (未入力 / 入力済み / 要確認 / 要修正 / 階待ち / 通り芯待ち), details, targets (object ids), "
        "attention. 'confirmation' (docs/212): a person's mark on the stage, state 未確認 / 確認済み / 要再確認 (the "
        "rows changed since; 'changed' names them), on, by, note. What is found or missing only; never a legal judgement. "
-       "Lane calls1: 'stages': [1, 2, ...] (instead of 'stage') answers {stages: [one answer per stage, as above]} in ONE call.",
+       "Lane calls1: 'stages': [1, 2, ...] (instead of 'stage') answers {stages: [one answer per stage, as above]} in ONE call. "
+       "Lane mcpwalk1: no arguments = every stage, the rows left to do only (as brief). 'title' names the stage; a row's 'command' "
+       "is the command that answers it (find_commands {names} describes it).",
        SCHEMA({"type": "object", "properties": {"stage": {"type": "integer", "minimum": 1, "maximum": 12},
                "stages": {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 12}}}}),
        [](doc::Modeler& m, const json& a) { return permitChecksRows(m, a); }},
@@ -7811,7 +7877,8 @@ const std::vector<CommandDef>& commands() {
            if (found.empty()) throw ApiError("no opening " + text(a, "opening_id"));
            index = found.front();
          }
-         if (index == 0) throw ApiError("give 'index' (1-based) or 'opening_id'");
+         if (index == 0) throw ApiError("give the opening: 'index' (its number in list_openings, from 1) or 'opening_id'; the product and its frame / glass are "
+                                          "arguments beside it (product, frame, glass), one opening a call");
          std::string said;
          if (a.value("clear", false)) {
            must(doc::clearSash(m, host, index));
@@ -8393,6 +8460,10 @@ const std::vector<CommandDef>& commands() {
        "earth_floors [{outline:[[x,y],...], top_z, thickness (default 150), fill (default true), room}] (docs/lanes/doma.md, strip and mat: an earth floor's 土間コンクリート between the stems, its top at top_z, and the fill under it; kinds foundation_earth_floor / foundation_earth_fill; make_earth_floor fills it from a room), "
        "lane floorfound: passages_auto (default true: 人通口 added on interior stems so every underfloor compartment is reached, marked auto; result underfloor_passages); "
        "a sill cut at a 玄関 door lowers the stem there under the earth floor's concrete (result entrances), "
+       "inner_stem_width (60 to 600), inner_stem_height (not over stem_height): the interior stems' own sizes, "
+       "porch_footings: true or {post:{width:600,depth:400}, terrace:{thickness:150,edge_width:150,edge_depth:250}, posts_only} "
+       "(the porches' post footings and terrace slabs, from the porches as they are now), "
+       "post_footings:[{at:[x,y],top_z,width:600,depth:400}] (footings of posts outside the house; planning sizes, not design values), "
        "damp_proof_thickness (mm, 0 or absent = none; docs/lanes/smallfix3.md): a 防湿コンクリート (土間) filling the outer outline of "
        "the stems from the footing top, the stems taken out (the sills must form one closed loop); steel floor posts stand on it. "
        "top_z optional world elevation; omitted = sill bottom minus packing. Sources must be horizontal, coplanar rectangular sills. "
@@ -8435,7 +8506,9 @@ const std::vector<CommandDef>& commands() {
          if(a.value("preview",true)) {
            doc::Modeler scratch;scratch.copyFrom(m);json trial=a;trial.erase("expected_revision");
            auto result=json::parse(must(scratch.generateFoundation(trial.dump())));
-           result["preview"]=true;result["revision"]=m.history().revision();return result;
+           result["preview"]=true;result["revision"]=m.history().revision();
+           result["apply"]={{"preview",false},{"expected_revision",m.history().revision()}};  // lane mcpwalk1: as generate_frame
+           return result;
          }
          if(!a.contains("expected_revision") && !m.history().inGroup())
            throw ApiError("Preview first and supply expected_revision, or apply in a revision-checked batch/proposal");
@@ -8577,6 +8650,12 @@ const std::vector<CommandDef>& commands() {
       {"generate_frame",
        "Generate a timber post_beam_2storey frame (1 or 2 storeys, gable/shed Japanese roof). "
        "Read get_construction_guide first. inputs: {x_bays:10,y_bays:8,module:910,storeys:2,roof:gable|shed, "
+       "axes:{x:[0,910,...],y:[...]} (the grid lines' offsets in mm, 2 to 41 each way, increasing: instead of x_bays / y_bays / module), "
+       "storey_height (1FL to 2FL), eave_height (the top storey's FL to 桁天端), foundation_top (over GL) (mm, where the project's "
+       "levels do not say them), eave_projection, gable_projection (mm from the column axes), roof_braces:true|false (the 火打梁 at "
+       "the corners of the 小屋ばり組; true the default), overhang_members:auto|off (balconies' 跳ね出し梁, bay windows' 持ち出し材), "
+       "stair_openings:auto|off (the second floor opened over a stair by itself), panels (the bearing walls' 面材: "
+       "add_bearing_wall writes them), "
        "ridge_axis:x|y,roof_pitch:4 (sun),roof_angle (degrees instead),origin:[x,y,z],grid (existing id), "
        "second_floor:{x:[0,10],y:[0,8]} (zero-based grid indices),columns:[[i,j],...] (or {at:[i,j],storey:1|2} for a column in that storey only), "
        "first_floor:{outline:[[0,0],[10,0],[10,4],[6,4],[6,8],[0,8]]} or {rectangles:[{x,y},...]} (an L or other plan of whole bays, one piece, no hole; second_floor a rectangle inside it, default the largest; the result's first_floor gives area_m2 and side_areas_m2 for check_wall_quantity), "
@@ -8628,7 +8707,7 @@ const std::vector<CommandDef>& commands() {
        "warning tells each one to make again (stage 8 says 土台が変わりました); the foundation is never remade here: "
        "ask the person, then generate_foundation {replace} with the same inputs. "
        "No section safety or wall-quantity evaluation. "
-       "from_walls (lane wallframe, M-6): true or {walls:[ids] (default every wall), opening_side_columns, module (default 910, or 1000 when "
+       "'from_walls' (lane wallframe, M-6; an argument beside 'inputs', read among them too): true or {walls:[ids] (default every wall), opening_side_columns, module (default 910, or 1000 when "
        "more of the walls' lines fall on it), column_pitch (interior walls' columns no farther apart, default 2 modules: "
        "慣行・要確認), interior_sills:true, interior_studs:true (lane wallframe2: the interior walls' studs, one in the middle of each bay as on the outline), size_beams:true, grid:id}: the frame is made from the walls drawn - no grid "
        "needed. The inputs are read from them: the grid (an existing grid when the walls stand on its lines, else the "
@@ -8801,11 +8880,17 @@ const std::vector<CommandDef>& commands() {
        "brace part (reduced for height) plus the 面材等 part, 7 at most; the report names it 'spec+spec2' and lists both "
        "in 'specs'; column_n_values takes the parts as they are (brace_ratio, other_ratio, not capped). The earlier form, "
        "a custom table entry with brace:true and combined:{brace,other}, is still read. "
-       "Read check_wall_quantity to see resulting report. Null inputs remain unknown, never zero.",
-       SCHEMA({"type":"object","properties":{"inputs":{"type":"object"}},"required":["inputs"]}),
+       "Read check_wall_quantity to see resulting report. Null inputs remain unknown, never zero. "
+       "Lane mcpwalk1: wind_x_m2 / wind_y_m2 and plan of each floor come from structure_assist's suggested_wall_floors; its "
+       "area_m2 is the slabs' (no 土間, bath or stair): leave area_m2 out for the model's 法の床面積. 'merge': true changes only "
+       "the keys given (a floor or a wall by its id, null takes a key away) and keeps the rest; without it the whole is replaced.",
+       SCHEMA({"type":"object","properties":{"inputs":{"type":"object"},"merge":{"type":"boolean"}},"required":["inputs"]}),
        [](doc::Modeler& m, const json& a) {
-         must(m.setWallCalculation(arg(a, "inputs").dump()));
-         return json::parse(must(construction::checkWallQuantity(m.document())));
+         const json& given = arg(a, "inputs");
+         must(m.setWallCalculation((a.value("merge", false) ? mergedWallInputs(m, given) : given).dump()));
+         json report = json::parse(must(construction::checkWallQuantity(m.document())));
+         report["revision"] = m.history().revision();
+         return report;
        }},
       {"check_frame",
        "Read-only timber diagnosis: COM-01..03, MOD-01..02, TMB-01..04, LAT-* placeholders and SEC-* outside scope. "
@@ -8840,10 +8925,23 @@ const std::vector<CommandDef>& commands() {
        }},
       {"get_construction_guide",
        "Read the construction guide before choosing sections. Returns data and Markdown generated from the "
-       "same embedded tables plus this project's overrides. Timber only; steel/rc guides are not implemented.",
-       SCHEMA({"type": "object", "properties": {"system": {"type": "string", "enum": ["timber", "steel", "rc"]}}, "required": ["system"]}),
+       "same embedded tables plus this project's overrides. Timber only; steel/rc guides are not implemented. "
+       "The whole guide is long (about 180 KB): 'section' gives one part of it. Start with section work_order (家を 1 棟作る順: "
+       "which commands, in which order, from the site to the 申請図 and 実施図, and what goes wrong); the others: roles and "
+       "sections (member roles and their sizes), presets, recipes (generate_frame), hardware, checks (check_frame's rules), "
+       "outputs (take-off, framing plans), wall_tables (the 壁倍率 a wall may be given, for add_bearing_walls).",
+       SCHEMA({"type": "object", "properties": {"system": {"type": "string", "enum": ["timber", "steel", "rc"]},
+               "section": {"type": "string", "enum": ["work_order", "roles", "sections", "presets", "recipes", "hardware",
+                                                       "checks", "outputs", "wall_tables"]}}, "required": ["system"]}),
        [](doc::Modeler& m, const json& a) {
          const std::string system = text(a, "system"), patch = constructionPatch(m, system);
+         if (a.contains("section")) {  // lane mcpwalk1
+           const std::string section = text(a, "section");
+           if (section == "work_order") return json{{"section", section}, {"markdown", help::workOrderMarkdown()}};
+           const json data = json::parse(construction::guideData(system, patch));
+           if (!data.contains(section)) throw ApiError("no section '" + section + "' in the guide");
+           return json{{"section", section}, {"data", data.at(section)}};
+         }
          return json{{"data", json::parse(construction::guideData(system, patch))},
                      {"markdown", construction::guideMarkdown(system, patch)}};
        }},
@@ -8992,11 +9090,21 @@ const std::vector<CommandDef>& commands() {
        }},
       {"set_site_boundary",
        "Assign a closed horizontal outline object to the draft site plan. Provide its source. "
-       "A null outline clears the assignment. Saves one undo step; returns the outline and its area in m².",
-       SCHEMA({"type": "object", "properties": {"outline": {"type": ["string", "null"]},
-               "source": {"type": "string"}}, "required": ["outline"]}),
+       "A null outline clears the assignment. Saves one undo step; returns the outline and its area in m². "
+       "'outline' is the id of a create_polygon; or give 'points' [[x, y], ...] (mm, the corners in order, z 0 when "
+       "left out) instead and the outline (named 敷地) is made in the same step.",
+       SCHEMA({"type": "object", "properties": {"outline": {"type": ["string", "null"]}, "points": {"type": "array"},
+               "source": {"type": "string"}}}),
        [](doc::Modeler& m, const json& a) {
-         if (a.at("outline").is_null()) {
+         if (a.contains("points") && !a.contains("outline")) {  // lane mcpwalk1
+           const HistoryGroup group(m, "敷地境界");
+           const doc::SiteBoundary made{outlineFromPoints(m, a.at("points"), "敷地"), textOr(a, "source", {})};
+           must(m.setSiteBoundary(made));
+           const auto geometry = must(m.document().siteBoundaryGeometry(made.outline));
+           group.keep();
+           return json{{"outline", made.outline}, {"area_m2", geometry.areaMm2 / 1e6}};
+         }
+         if (arg(a, "outline").is_null()) {
            must(m.setSiteBoundary(std::nullopt));
            return json{{"outline", nullptr}};
          }
@@ -9033,7 +9141,9 @@ const std::vector<CommandDef>& commands() {
          return json::object();
        }},
       {"set_site_ground",
-       "Save measured heights for a selected building-to-ground perimeter, in one undo step. "
+       "Save measured heights for a selected building-to-ground perimeter, in one undo step. 'outline' is the id of a "
+       "create_polygon along the building's contact with the ground (接地外周); left out, it is made from the samples' own "
+       "points (named 接地外周) in the same step. "
        "Samples are [world X, world Y, height from datum] in mm, in closed perimeter order without repeating "
        "the first point. Pass building (object id) to record its placement. Review the perimeter and measurements before "
        "passing confirm_building_placement:true when the saved association or placement changes. An omitted building keeps the "
@@ -9051,9 +9161,11 @@ const std::vector<CommandDef>& commands() {
            m.clearSiteGround();
            return json::object();
          }
-         doc::SiteGround ground{text(a, "outline"), text(a, "datum"), text(a, "source"), {}};
+         const std::string datum = text(a, "datum"), source = text(a, "source");
+         const auto& samples = arg(a, "samples");
+         const HistoryGroup group(m, "接地外周");  // lane mcpwalk1: the outline made here and the heights are one step
+         doc::SiteGround ground{a.contains("outline") ? text(a, "outline") : outlineFromPoints(m, samples, "接地外周"), datum, source, {}};
          if (a.contains("datum_z") && !a.at("datum_z").is_null()) ground.datumZ = number(a, "datum_z");  // docs/293
-         const auto& samples = a.at("samples");
          if (!samples.is_array()) throw std::runtime_error("samples must be an array");
          for (const auto& row : samples) {
            if (!row.is_array() || row.size() != 3) throw std::runtime_error("Each sample must be [X, Y, height]");
@@ -9070,8 +9182,11 @@ const std::vector<CommandDef>& commands() {
          must(m.setSiteGround(std::move(ground), textOr(a, "building", {}),
                               a.value("confirm_building_placement", false)));
          const auto study = doc::groundLevelStudy(m.document());
+         group.keep();
          json out{{"perimeter_mm", report.lengthMm}, {"reference_average_mm", report.averageMm()},
                   {"legal_status", study.state}};
+         if (!a.contains("outline") && m.document().settings().siteBoundary && m.document().settings().siteBoundary->ground)
+           out["outline"] = m.document().settings().siteBoundary->ground->outline;
          if (dropped) out["zones_dropped"] = true;
          return out;
        }},
@@ -10150,7 +10265,7 @@ const std::vector<CommandDef>& commands() {
                               {"text", "階段「" + issue.name + "」が着く階の床を床の部材 " + std::to_string(issue.closing) +
                                            " 枚が塞いでいます（開口が無く、2 階平面図に階段が描かれません）。架構を作り直すと階段の範囲を床の開口にします"
                                            "（スラブは open_floor_for_stair）。"},
-                              {"stair", issue.stair}, {"closing", issue.closing}});
+                              {"stair", issue.stair}, {"closing", issue.closing}, {"closers", issue.closers}});
              tally("warning");
              ++total;
            }
@@ -10674,7 +10789,7 @@ const std::vector<CommandDef>& commands() {
          // this prefix there already (a file named <prefix><number>_... of this format) is refused at once.
          const std::filesystem::path folder = std::filesystem::u8path(text(a, "folder"));
          std::error_code error;
-         if (!std::filesystem::is_directory(folder, error)) throw ApiError("The folder does not exist");
+         if (!std::filesystem::is_directory(folder, error)) throw ApiError("The folder does not exist: " + folder.u8string() + ". Make it first (on the computer the app runs on), or give one that is there");
          const std::filesystem::path layoutFile = folder / std::filesystem::u8path(spec.prefix + "drawings.layout");
          if (format == "layout" && std::filesystem::exists(layoutFile, error))
            throw ApiError("'" + layoutFile.filename().u8string() + "' is there already (nothing was written)");
@@ -11275,11 +11390,67 @@ json runPreview(const Context& c, const json& args) {
   return result;
 }
 
+// Lane mcpwalk1: what is said beside an answer (an argument the command does not know, a long answer that has a short form),
+// gathered by the commands of one request; the answer's own shape stays as it is.
+thread_local std::vector<std::string>* gathering = nullptr;
+struct NotesScope {
+  std::vector<std::string> notes;
+  std::vector<std::string>* before;
+  NotesScope() : before(gathering) { gathering = &notes; }
+  ~NotesScope() { gathering = before; }
+};
+void sayBeside(const std::string& note) {
+  if (gathering && std::find(gathering->begin(), gathering->end(), note) == gathering->end()) gathering->push_back(note);
+}
+
+// The arguments of a built-in command. A command that makes a thing again takes every value of the one that makes it: listed
+// with its own, each also null (null puts some of them back to the default).
+json argumentsOf(const CommandDef& def) {
+  json schema = json::parse(def.schema);
+  static const std::map<std::string, std::string> again = {{"change_porch", "make_porch"}, {"change_bay_window", "make_bay_window"}};
+  const auto it = again.find(def.name);
+  if (it == again.end()) return schema;
+  for (const CommandDef& maker : commands()) {
+    if (it->second != maker.name) continue;
+    const json made = json::parse(maker.schema);
+    for (const auto& [key, property] : made.at("properties").items()) {
+      if (schema["properties"].contains(key)) continue;
+      json one = property;
+      if (one.contains("type") && one["type"].is_string()) one["type"] = json::array({one["type"], "null"});
+      if (one.contains("enum")) one["enum"].push_back(nullptr);
+      schema["properties"][key] = std::move(one);
+    }
+  }
+  return schema;
+}
+
+// One command with what CommandHelp does around it: 'brief' is the command's own only where it says so.
+json runKnown(const std::string& name, const char* description, const json& schema, json args,
+              const std::function<json(const json&)>& body) {
+  // no arguments: every stage, short (the old answer was a refusal)
+  if (name == "permit_checks" && !args.contains("stage") && !args.contains("stages")) {
+    args["stages"] = json::array({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12});
+    if (!args.contains("brief")) args["brief"] = true;
+  }
+  const bool isShort = help::hasBrief(name) && args.contains("brief");
+  const bool wantsShort = isShort && args.at("brief") == true;
+  if (isShort) args.erase("brief");
+  for (const std::string& key : help::unknownArguments(args, schema, description))
+    sayBeside("'" + key + "' is not an argument " + name + " describes: it may have been passed over. " +
+              (key.rfind("inputs.", 0) == 0 ? "find_commands {names: [\"" + name + "\"]} lists the keys of inputs."
+                                             : help::argumentLine(name, schema)));
+  json result = body(args);
+  if (wantsShort) return help::brief(name, std::move(result));
+  return result;
+}
+
 json run(const Context& c, const json& request, int depth) {
+  json schema = json::object();  // of the command found, for a refusal to say what it takes
+  std::string name;
   try {
     const RefModelerScope refScope(c.modeler);  // lane pointref
     if (!request.is_object()) throw ApiError("request must be an object");
-    const std::string name = request.value("command", std::string());
+    name = request.value("command", std::string());
     const json args = request.value("args", json::object());
     if (!args.is_object()) throw ApiError("'args' must be an object");
     if (name == "batch") {
@@ -11287,6 +11458,7 @@ json run(const Context& c, const json& request, int depth) {
       return json{{"ok", true}, {"result", runBatch(c, args, depth)}};
     }
     if (name == "describe") return json{{"ok", true}, {"result", json::parse(c.api.schemaJson())}};
+    if (name == "find_commands") return json{{"ok", true}, {"result", help::findCommands(json::parse(c.api.schemaJson()), args)}};
     if (name == "edit_each") return json{{"ok", true}, {"result", runEditEach(c, args, depth)}};
     if (name == "preview") {
       if (depth > 0) throw ApiError("preview cannot be nested");
@@ -11296,16 +11468,21 @@ json run(const Context& c, const json& request, int depth) {
       throw ApiError("'" + name + "' is disabled here (the user opens and saves files)");
     }
     for (const CommandDef& def : commands()) {
-      if (name == def.name) return json{{"ok", true}, {"result", def.run(c.modeler, args)}};
+      if (name != def.name) continue;
+      schema = argumentsOf(def);
+      return json{{"ok", true}, {"result", runKnown(name, def.description, schema, args, [&](const json& a) { return def.run(c.modeler, a); })}};
     }
     for (const CommandApi::Extension& e : c.extensions) {
-      if (name == e.name) return json{{"ok", true}, {"result", json::parse(e.run(args.dump()))}};
+      if (name != e.name) continue;
+      schema = json::parse(e.inputSchema);
+      return json{{"ok", true}, {"result", runKnown(name, e.description.c_str(), schema, args, [&](const json& a) { return json::parse(e.run(a.dump())); })}};
     }
-    throw ApiError("unknown command '" + name + "' (use 'describe' for the list)");
+    throw ApiError("unknown command '" + name + "' (use 'describe' for the list, or find_commands {query} to look for one)");
   } catch (const ApiError& e) {
-    return json{{"ok", false}, {"error", e.what()}};
+    return json{{"ok", false}, {"error", schema.empty() ? std::string(e.what()) : help::refusal(name, e.what(), schema)}};
   } catch (const json::exception& e) {
-    return json{{"ok", false}, {"error", std::string("invalid argument: ") + e.what()}};
+    const std::string why = help::plainJsonError(e.what());
+    return json{{"ok", false}, {"error", schema.empty() ? why : help::refusal(name, why, schema)}};
   } catch (const std::exception& e) {
     return json{{"ok", false}, {"error", e.what()}};
   } catch (const Standard_Failure& e) {
@@ -11361,6 +11538,7 @@ std::string CommandApi::execute(const std::string& requestJson) {
     if (const std::string key = numberOutOfRange(request["args"], "args"); !key.empty())
       return answerText({{"ok", false}, {"error", "'" + key + "': a number out of range (at most 2147483647)"}});
   const bool inGroup = modeler_.history().inGroup();
+  NotesScope beside;  // lane mcpwalk1
   const std::size_t editedWalls = modeler_.editedWallsSerial(), recutRoofs = modeler_.recutRoofsSerial();
   json result = run(Context{modeler_, options_, extensions_, *this}, request, 0);
   // Lane modeler-c (C1-1): roofs cut by the upper storey, cut again because its walls changed in this edit.
@@ -11379,7 +11557,16 @@ std::string CommandApi::execute(const std::string& requestJson) {
     modeler_.history().abortGroup();
     if (result.value("ok", false)) result = json{{"ok", false}, {"error", "internal error: an edit was left open (reverted)"}};
   }
-  if (commandName(request) != "describe") sayOwnNames(result);
+  const std::string command = commandName(request);
+  if (command == "describe" || command == "find_commands") return answerText(result);
+  sayOwnNames(result);
+  std::string text = answerText(result);
+  // Lane mcpwalk1: beside the answer, not in it.
+  constexpr std::size_t kLongAnswer = 24 * 1024;
+  if (text.size() > kLongAnswer && help::hasBrief(command) && !(request.contains("args") && request["args"].is_object() && request["args"].contains("brief")))
+    beside.notes.push_back("this answer is " + std::to_string(text.size() / 1024) + " KB; 'brief': true answers short");
+  if (beside.notes.empty()) return text;
+  result["notes"] = beside.notes;
   return answerText(result);
 }
 
@@ -11426,7 +11613,7 @@ CommandApi::Effect CommandApi::effectOf(const std::string& requestJson) const {
   for (const CommandDef& def : commands()) {
     if (name == def.name) return builtinEffect(name);
   }
-  if (name == "describe" || name == "preview") return Effect::Read;
+  if (name == "describe" || name == "preview" || name == "find_commands") return Effect::Read;
   return Effect::ModelWrite;
 }
 
@@ -11436,9 +11623,10 @@ std::string CommandApi::schemaJson() const {
     if (isFileCommand(c.name) && !options_.allowFileCommands && !(c.name == "save_copy" && options_.allowSaveCopy)) continue;
     json entry = {{"name", c.name},
                   {"description", c.description},
-                  {"input_schema", json::parse(c.schema)},
+                  {"input_schema", argumentsOf(c)},
                   {"effect", toString(builtinEffect(c.name))}};
     pointref::widenSchema(entry["input_schema"]);  // lane pointref: points / vectors also take references
+    help::addBrief(entry);  // lane mcpwalk1
     if (const std::string back = readBackOf(c.name); !back.empty()) entry["read_back"] = back;  // docs/lanes/mcp-thick.md
     list.push_back(std::move(entry));
   }
@@ -11447,9 +11635,22 @@ std::string CommandApi::schemaJson() const {
                   {"description", e.description},
                   {"input_schema", json::parse(e.inputSchema)},
                   {"effect", toString(e.effect)}};
+    help::addBrief(entry);  // lane mcpwalk1
     if (const std::string back = readBackOf(e.name); !back.empty()) entry["read_back"] = back;
     list.push_back(std::move(entry));
   }
+  list.push_back({{"name", "find_commands"},
+                  {"effect", "read"},
+                  {"description",
+                   "Find the command for a job (lane mcpwalk1): 'query' words, Japanese or English (e.g. \"壁量\", \"window sash\"): the best "
+                   "matches with what each is for and the arguments it takes ('limit', default 10); or 'names': [...] the "
+                   "whole description and schema of those. For the order a house is made in, from the site to the drawings: "
+                   "get_construction_guide {system: timber, section: work_order}. Read only."},
+                  {"input_schema",
+                   {{"type", "object"},
+                    {"properties", {{"query", {{"type", "string"}}},
+                                    {"names", {{"type", "array"}, {"items", {{"type", "string"}}}}},
+                                    {"limit", {{"type", "integer"}, {"minimum", 1}, {"maximum", 50}}}}}}}});
   list.push_back({{"name", "preview"},
                   {"effect", "read"},
                   {"description",

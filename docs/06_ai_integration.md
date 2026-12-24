@@ -403,3 +403,14 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 - 起動の時・新規の時の既定：選択ツール・外壁 窯業系サイディング・申請図の工程が 1 で開く（`MainWindow::startNewProject`。[wording](lanes/wording.md)）。
 - 物の初めの名前は和文（壁 1 など）。`query_objects` の `name` で絞る時は和文で。架構チェック・構造の診断の画面の言葉は「満たす／満たさない」（wording）。
 - ヘルプの木造の手引きは人向けの版。AI の `get_construction_guide` は今まで通り（persona1b）。
+
+### 初めての AI のための追加（[docs/lanes/mcpwalk1.md](lanes/mcpwalk1.md)、2026-12-24）
+
+- `find_commands {query, limit?}`：言葉（日本語・英語）で命令をさがす。`{names: [...]}` でその命令の説明と引数を全部読む。読むだけ。
+- `get_construction_guide {system: timber, section}`：手引きを 1 章ずつ読む。`section: work_order` が「家を 1 棟作る順」（敷地から申請図・実施図まで、段ごとの命令と、つまずきやすい所）。`section` を書かなければ今までどおり全部。
+- `brief: true`：答えの短い形。`list_objects`・`list_openings`・`generate_frame`・`generate_foundation`・`check_structure`・`structure_assist`・`add_bearing_walls`・`check_wall_quantity`・`set_wall_calculation`・`roof_types`・`permit_checks`・`check_drawing_set`・`render_drawing_set`・`export_drawing_set`。省いた物は `left_out` に名前が出る。書かなければ今までの答えのまま。
+- `permit_checks {}`（引数なし）：全部の工程の、残っている行だけ。工程の `title` と、行ごとに入れる命令の名前 `command` が付く。
+- 答えの横の知らせ（`notes`。MCP では 2 つ目の文 `note: …`）：説明に無い引数を渡した時、短い形のある長い答えの時。答えの中身の形は変わらない。
+- 断る時の文：足りない引数の名前と、その命令が受け取る引数の一覧を言う。
+- `set_site_boundary` の `points`、`set_site_ground` の `outline` の省略：外周の線を先に描かなくてよい。`set_wall_calculation` の `merge: true`：渡した所だけ直す。
+- 環境変数 `SBR_MCP_SHORT_TOOLS=1`：`tools/list` の説明を始めの 1 文ほどに短くする（一覧の全部は約 500 KB）。続きは `find_commands {names}`。

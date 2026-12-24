@@ -6523,12 +6523,15 @@ std::vector<PermitCheck> permitStairChecks(const Document& document) {
     out.push_back({name, off ? "要確認" : open ? "未評価あり" : "参考値内", details, {o.id}, off || open});
   }
   // Lane frame5 (G-09): a stair whose floor above it has no opening (the frame's floor boards or a slab still cover it).
-  for (const auto& issue : Modeler::stairFloorIssues(document))
+  for (const auto& issue : Modeler::stairFloorIssues(document)) {
+    std::vector<ObjectId> targets{issue.stair};  // lane mcpwalk1: the stair, then the floor members in the way
+    targets.insert(targets.end(), issue.closers.begin(), issue.closers.end());
     out.push_back({"階段の上の床の開口（" + issue.name + "）", "要確認",
                    "階段「" + issue.name + "」が着く階の床を、床の部材 " + std::to_string(issue.closing) +
                        " 枚が塞いでいます（階段の頭上に床がある状態）。2 階平面図にも階段が描かれません。架構を作り直すと階段の範囲を床の開口にします"
                        "（木造 › 木造架構を作成・作り直し、または壁から架構を作る）。スラブは open_floor_for_stair（階段の上の床を開ける）で開けます。",
-                   {issue.stair}, true});
+                   targets, true});
+  }
   if (stairs == 0) {
     // Lane ifix (例題I 誤-1): a one-storey building with no stair is 対象外 (nothing to climb), not 未入力.
     if (const auto one = singleStoreyWithoutStair(document)) {

@@ -88,6 +88,7 @@ add_executable(sbr_core_tests
   test_found2.cpp  # docs/lanes/found2.md (人通口の手引きとの照合・独立基礎の接地圧)
   test_beams3.cpp  # docs/lanes/beams3.md (横架材の検討表・母屋の支え)
   test_calls1.cpp  # docs/lanes/calls1.md (lists in one call)
+  test_mcpwalk1.cpp  # docs/lanes/mcpwalk1.md (the first house by the commands alone)
   test_persona4.cpp  # docs/lanes/persona4.md (the persona re-check: N2-01・U-05, N2-02, F-07, N4-01, 法第52条第2項)
   test_persona5.cpp  # docs/lanes/persona5.md (the cut line's check: C-3, C-6, C-4)
   test_readfix.cpp  # docs/lanes/readfix.md (the permit set's sheets a person could not read or follow)

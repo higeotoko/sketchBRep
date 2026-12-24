@@ -172,6 +172,7 @@ add_library(sbr_core STATIC
   src/Inference.cpp
   src/Freeform.cpp
   src/CommandApi.cpp
+  src/CommandHelp.cpp  # docs/lanes/mcpwalk1.md
   src/PointRef.cpp  # docs/lanes/pointref.md
   src/McpServer.cpp
   src/Annotation.cpp
