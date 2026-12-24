@@ -31,6 +31,7 @@ struct Gone {
   const char* instead = nullptr;  // a sheet that has the same thing for the work, named when it is there
 };
 const Gone kGone[] = {
+    {"構造詳細図（柱の小径・有効細長比）", "柱の小径と有効細長比の計算"},
     {"外壁・軒裏・開口部の延焼確認の表", "延焼の確かめ"},
     {"外壁・軒裏・開口部の延焼確認", "延焼の確かめ"},
     {"外壁開口部の延焼確認", "延焼の確かめ"},
@@ -134,6 +135,26 @@ std::string withinWorkSet(const std::string& text, const std::vector<std::string
 }
 
 void withinWorkSet(draw::Table& table, const std::vector<std::string>& sheets) {
+  // 「詳しくは」 has the names of sheets and nothing else: one that is not there goes.
+  const std::size_t seen = static_cast<std::size_t>(std::find(table.headers.begin(), table.headers.end(), "詳しくは") - table.headers.begin());
+  for (auto& row : table.rows) {
+    if (seen >= row.size()) continue;
+    std::string& cell = row[seen];
+    const bool said = !cell.empty();
+    for (const Gone& gone : kGone) {
+      const std::string name = gone.sheet, dot = "・";
+      const auto there = [&](const std::string& n) { return std::any_of(sheets.begin(), sheets.end(), [&](const std::string& s) { return has(s, n); }); };
+      if (there(name) || (gone.instead && there(gone.instead))) continue;
+      for (std::size_t at = cell.find(name); at != std::string::npos; at = cell.find(name, at)) {
+        std::size_t from = at, to = at + name.size();
+        if (startsAt(cell, to, dot)) to += dot.size();
+        else if (endsBefore(cell, from, dot)) from -= dot.size();
+        cell.erase(from, to - from);
+        at = from;
+      }
+    }
+    if (said && cell.empty()) cell = "―";
+  }
   for (auto& row : table.rows)
     for (std::string& cell : row) {
       const bool said = !cell.empty();

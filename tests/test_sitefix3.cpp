@@ -135,6 +135,11 @@ TEST(SiteWordsText, APointerToASheetLeftOutIsNotLeft) {
   EXPECT_EQ(withinWorkSet("居室の表示", none), "居室の表示");
   EXPECT_EQ(withinWorkSet("（柱頭柱脚金物算定表）", {"柱頭柱脚金物算定表"}), "（柱頭柱脚金物算定表）");
   EXPECT_EQ(withinWorkSet("柱頭柱脚金物算定平面図", none), "柱頭柱脚金物算定平面図");
+  EXPECT_EQ(withinWorkSet("最大 88.8（構造詳細図（柱の小径・有効細長比）による）", none), "最大 88.8");
+  draw::Table t{"仕様表", {"事項", "内容", "詳しくは"}, {{"柱", "105 角", "構造詳細図（柱の小径・有効細長比）"}, {"壁", "筋かい", "壁量計算表・耐力壁配置図"}}, {}};
+  withinWorkSet(t, {"耐力壁配置図（1階）"});
+  EXPECT_EQ(t.rows[0][2], "―");
+  EXPECT_EQ(t.rows[1][2], "耐力壁配置図");
 }
 
 // B-1, over a whole set: no word of a sheet names one of the sheets left out, but the list's own note of them.
@@ -153,6 +158,7 @@ TEST_F(SiteWords, NoSheetOfTheSetNamesOneLeftOut) {
     for (const draw::Item& t : draw::wholeWords(work.sheets[i]))
       for (const std::string& name : gone) EXPECT_FALSE(has(t.text, name)) << work.names[i] << ": " << t.text;
   }
+  for (const auto& f : checkDrawingSetContents(m.document(), work)) EXPECT_FALSE(f.kind == "sheet_reference_missing" && !constructionSheet(f.other).in) << f.text;
 }
 
 // B-2, B-9: one sheet gathers what is left, each with the sheet it is on; it is in the list; the other sheets keep their
