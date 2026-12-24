@@ -19,6 +19,7 @@
 #include "BearingWallKindRows.h"  // lane gui2
 #include "MainWindow.h"
 #include "Messages.h"
+#include "InputLinks.h"
 #include "sbr/BearingWall.h"
 
 namespace sbr::app {
@@ -32,8 +33,8 @@ bool MainWindow::putBearingWall(const std::string& argsJson) {
     QStringList lines;
     for (const auto& r : list)
       lines << tr("・%1\n　直し方：%2")
-                   .arg(QString::fromStdString(r.value("reason", std::string())))
-                   .arg(QString::fromStdString(r.value("fix", std::string())));
+                   .arg(withoutAiWords(QString::fromStdString(r.value("reason", std::string()))))
+                   .arg(withoutAiWords(QString::fromStdString(r.value("fix", std::string()))));
     const QString text = tr("耐力壁を入れられません（何も変えていません）\n%1").arg(lines.isEmpty() ? fallback : lines.join(QStringLiteral("\n")));
     reportError(text);
     // Lane gui3 (hands-on report 2026-12-17): the status bar's notice goes in seconds and named only the AI's command.
@@ -129,7 +130,7 @@ bool MainWindow::putBearingWalls(const std::string& listJson) {
     bool wallInputs = false;
     for (const auto& r : p.value("refused", json::array())) wallInputs |= r.value("rule", std::string()) == "WALLS";
     for (const auto& r : p.value("refused", json::array()))
-      lines << tr("・%1\n　直し方：%2").arg(QString::fromStdString(r.value("reason", std::string())), QString::fromStdString(r.value("fix", std::string())));
+      lines << tr("・%1\n　直し方：%2").arg(withoutAiWords(QString::fromStdString(r.value("reason", std::string()))), withoutAiWords(QString::fromStdString(r.value("fix", std::string()))));
     return refused(lines.isEmpty() ? tr("理由が分かりません") : lines.join(QStringLiteral("\n")), wallInputs);
   }
   args["preview"] = false;

@@ -1405,7 +1405,7 @@ std::vector<PermitCheck> permitGridChecks(const Document& document) {
   std::vector<PermitCheck> out;
   const auto& levels = document.settings().levels;
   if (levels.empty()) {
-    out.push_back({"階（レベル）", "未入力", "階の名前と床の高さ（1FL 0、2FL 2900 など）を設定します。", {}, true});
+    out.push_back({"階（レベル）", "未入力", "階の名前と床の高さ（GL 0、1FL 550、2FL 3450 など）を設定します。", {}, true});
   } else {
     // Lane persona1a (F-25): the levels are not the storeys. A level counts as a storey when its name ends in FL (isFloorLevelName,
     // as the area table and the storeys count them); the others (GL, 基礎天端, 軒高 ...) are heights. Two levels of one storey's
@@ -1595,7 +1595,11 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
     out.push_back({row.level + " の平面", attention ? "要確認" : "入力済み", details, {}, attention});
   }
   if (out.empty())
-    out.push_back({"平面", "未入力", "階を設定し、壁で部屋を閉じてから室を置きます。", {}, true});
+    out.push_back({"平面", "未入力",
+                   document.settings().levels.empty()
+                       ? "階を設定し、壁で部屋を閉じてから室を置きます。"
+                       : "間取りの表に室を 1 行ずつ書くと、1 階分の壁・窓・戸・室が一度にできます（階ごとに 1 回）。1 枚ずつ描く時は、壁で部屋を閉じてから室を置きます。",
+                   {}, true});
 
   std::vector<ObjectId> open, sharing;
   for (const RoomRow& r : roomSchedule(document).rows) {

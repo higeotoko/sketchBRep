@@ -13,6 +13,7 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QFont>
+#include <QFontMetrics>
 #include <QGridLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -26,6 +27,7 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+#include "InputLinks.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DistrictPlan.h"  // lane district
 #include "sbr/doc/Schedules.h"
@@ -84,10 +86,12 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
   checks_->setHeaderLabels({translated("項目"), translated("状態")});
   checks_->setRootIsDecorated(false);
   checks_->setUniformRowHeights(true);
-  checks_->setMaximumHeight(180);
+  // Lane uxwalk1: 7 of 16 rows showed over an empty half of the panel; the list takes the free height, no more than its rows.
+  checks_->setMinimumHeight(120);
   checks_->header()->setStretchLastSection(false);
   checks_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
-  checks_->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+  checks_->header()->setSectionResizeMode(1, QHeaderView::Fixed);  // fitColumns
+  checks_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
   edit_->setObjectName(QStringLiteral("permitWorkflowEdit"));
   preview_->setObjectName(QStringLiteral("permitWorkflowPreview"));
   confirmation_->setObjectName(QStringLiteral("permitWorkflowConfirmation"));
@@ -97,7 +101,7 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
 
   auto* right = new QVBoxLayout;
   right->addWidget(next_);
-  right->addWidget(checks_);
+  right->addWidget(checks_, 100);
   right->addWidget(details_);
   right->addWidget(edit_, 0, Qt::AlignLeft);
   right->addWidget(confirmation_);
@@ -801,8 +805,14 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
       continue;
     }
     // docs/lanes/uxreview1.md: the empty rows of stages 2 and 3 said what to make, with nothing to press.
-    if (!select && c.state == "未入力" && ((stage == 2 && (c.item == "階（レベル）" || c.item == "通り芯")) || (stage == 3 && c.item == "平面"))) {
+    if (!select && c.state == "未入力" && ((stage == 2 && (c.item == "階（レベル）" || c.item == "通り芯" || c.item == "壁と階")) || (stage == 3 && c.item == "平面"))) {
       const bool grid = c.item == "通り芯";
+      // Lane uxwalk1: with the storeys decided, stage 3 went on offering to decide them; the way on is the table of rooms.
+      if (!document_.settings().levels.empty() && (c.item == "平面" || c.item == "壁と階")) {
+        rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                         translated("間取りの表から作る..."), Action::LayoutStorey, c.attention});
+        continue;
+      }
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
                        grid ? translated("通り芯を作る...") : translated("階（レベル）を決める..."), grid ? Action::Grid : Action::Levels,
                        c.attention});
@@ -842,6 +852,25 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
     rows_.push_back({translated("面積の根拠"), translated("確認材料あり"),
                      translated("床面積・建築面積の算入範囲と寸法・算式を求積図で確認します。"),
                      translated("求積図を開く"), Action::AreaEvidence});
+}
+
+// Lane uxwalk1: one long state (「地域データ無し（未確認）」) took the width from every item's name (「敷地…」「道路…」). A state
+// has at most 45 % of the list; cut, its tooltip has the whole, as the name's.
+void PermitWorkflowPanel::fitColumns() {
+  int height = checks_->header()->sizeHint().height() + 2 * checks_->frameWidth();
+  for (int i = 0; i < checks_->topLevelItemCount(); ++i) height += checks_->visualItemRect(checks_->topLevelItem(i)).height();
+  checks_->setMaximumHeight(std::max(120, height + 2));
+  int state = 60;
+  for (int i = 0; i < checks_->topLevelItemCount(); ++i) {
+    const auto* item = checks_->topLevelItem(i);
+    state = std::max(state, QFontMetrics(item->font(1)).horizontalAdvance(item->text(1)) + 12);
+  }
+  checks_->header()->resizeSection(1, std::min(state, checks_->viewport()->width() * 45 / 100));
+}
+
+void PermitWorkflowPanel::resizeEvent(QResizeEvent* event) {
+  QWidget::resizeEvent(event);
+  fitColumns();
 }
 
 void PermitWorkflowPanel::refresh() {
@@ -884,6 +913,7 @@ void PermitWorkflowPanel::refresh() {
       item->setFont(1, weight);
     }
   }
+  fitColumns();
   const auto next = std::find_if(rows_.begin(), rows_.end(), [](const Check& row) { return row.attention; });
   int defaultRow = 0;
   if (next != rows_.end()) {
@@ -1044,7 +1074,7 @@ void PermitWorkflowPanel::showSelectedCheck() {
     return;
   }
   const auto& check = rows_[index];
-  details_->setText(check.details);
+  details_->setText(withoutAiWords(check.details));  // lane uxwalk1: 「（AI は set_district_plan）」 is not for a person
   edit_->setText(check.button);
   edit_->setVisible(check.action != Action::None);
 }

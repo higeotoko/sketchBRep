@@ -4229,7 +4229,11 @@ void Viewport::fitBox(const Bnd_Box& box) {  // lane smalltools
 void Viewport::storeCamera(doc::CameraState& state) const {
   if (view_.IsNull()) return;
   const Handle(Graphic3d_Camera)& c = view_->Camera();
-  state.eye = {c->Eye().X(), c->Eye().Y(), c->Eye().Z()};
+  // Lane uxwalk1: fitted to a flat model from above (the site alone), OCCT puts the eye on the point looked at. The two say the
+  // direction of the view in the file, so the eye is kept off it.
+  gp_Pnt eye = c->Eye();
+  if (eye.Distance(c->Center()) < 1.0) eye = c->Center().Translated(gp_Vec(c->Direction()).Multiplied(-10000.0));
+  state.eye = {eye.X(), eye.Y(), eye.Z()};
   state.target = {c->Center().X(), c->Center().Y(), c->Center().Z()};
   state.up = {c->Up().X(), c->Up().Y(), c->Up().Z()};
   state.perspective = !c->IsOrthographic();
@@ -4247,9 +4251,14 @@ void Viewport::restoreCamera(const doc::CameraState& state) {
   const Handle(Graphic3d_Camera)& c = view_->Camera();
   c->SetProjectionType(state.perspective ? Graphic3d_Camera::Projection_Perspective
                                          : Graphic3d_Camera::Projection_Orthographic);
-  c->SetEyeAndCenter(gp_Pnt(state.eye[0], state.eye[1], state.eye[2]),
-                     gp_Pnt(state.target[0], state.target[1], state.target[2]));
-  c->SetUp(gp_Dir(state.up[0], state.up[1], state.up[2]));
+  gp_Pnt eye(state.eye[0], state.eye[1], state.eye[2]);
+  const gp_Pnt target(state.target[0], state.target[1], state.target[2]);
+  const gp_Dir up(state.up[0], state.up[1], state.up[2]);
+  // Lane uxwalk1: a file saved with the eye on the target (see storeCamera): the plan it was (up along the ground), else level.
+  if (eye.Distance(target) < 1.0)
+    eye = target.Translated(std::abs(up.Z()) < 0.5 ? gp_Vec(0, 0, 10000) : gp_Vec(0, -10000, 0));
+  c->SetEyeAndCenter(eye, target);
+  c->SetUp(up);
   if (state.scale > 0) {
     c->SetScale(state.scale);
     view_->ZFitAll();

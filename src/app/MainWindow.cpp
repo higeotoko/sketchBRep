@@ -149,6 +149,7 @@
 
 #include "AiBridge.h"
 #include "McpHttpServer.h"
+#include "InputLinks.h"
 #include "Messages.h"
 #include "ProgressDialog.h"
 #include "WheelZoom.h"
@@ -1801,7 +1802,7 @@ void MainWindow::buildMenus() {
     const auto& previous = modeler_.document().settings().siteBoundary;
     // Lane persona1b (F-06): the outline's area and the source in one window.
     const auto given = askSource(this, tr("敷地境界"), tr("選んだ輪郭を敷地境界にします（敷地面積 %1 m²）。").arg(geometry->areaMm2 / 1e6, 0, 'f', 3),
-                                 tr("確認に使った資料（測量図など）"), previous ? QString::fromStdString(previous->source) : QString(), false);
+                                 tr("確認に使った資料（測量図など）"), previous ? QString::fromStdString(previous->source) : QString(), true);
     const bool ok = given.has_value();
     const QString source = given ? given->source : QString();
     if (ok && report(modeler_.setSiteBoundary(doc::SiteBoundary{outline, source.toStdString()})))
@@ -2327,14 +2328,11 @@ void MainWindow::buildMenus() {
   })->setObjectName(QStringLiteral("sunAction"));
   auto* siteNorthMenu = view->addMenu(tr("敷地の真北"));
   auto askNorthSource = [this]() -> QString {
-    bool ok = false;
+    // Lane uxwalk1: OK waits for the source and says so (pressed empty, the window went and the reason was in the bar below).
     const auto& north = modeler_.document().settings().siteNorth;
-    const QString previous = north ? QString::fromStdString(north->source) : QString();
-    const QString source = QInputDialog::getText(
-        this, tr("敷地の真北"), tr("確認に使った資料（測量図など）"), QLineEdit::Normal,
-        previous, &ok).trimmed();
-    if (ok && source.isEmpty()) setStatus(tr("真北の確認資料を入力します"));
-    return ok ? source : QString();
+    const auto given = askSource(this, tr("敷地の真北"), tr("OK の後、平面で真北を示す矢印の根元と先端をクリックします。"),
+                                 tr("確認に使った資料（測量図など）"), north ? QString::fromStdString(north->source) : QString(), true);
+    return given ? given->source : QString();
   };
   siteNorthMenu->addAction(tr("図面の2点から設定..."), this, [this, askNorthSource] {
     const QString source = askNorthSource();
@@ -2794,7 +2792,7 @@ void MainWindow::buildMenus() {
     siteMenu->setObjectName(QStringLiteral("siteMenu"));
     for (const char* t : {"選んだ輪郭を敷地境界にする", "敷地境界の指定を解除", "道路・接道情報", "道路情報の指定を解除", "用途地域の区分",
                           "高さ制限の条件", "敷地の条例の条件", "地区計画・建築協定", "建物の接地外周・高さ", "接地外周の指定を解除",
-                          "付近見取図の位置", "配置図の排水・擁壁", "塀を描く（選んだ線から）", "塀を描く（敷地でクリック）", "外構を入れる", "敷地内の通路", "屋根の部品"})
+                          "付近見取図の位置", "配置図の排水・擁壁", "塀を描く（選んだ線から）", "塀を描く（敷地でクリック）", "外構を入れる", "敷地内の通路", "境界標（杭）の種類", "屋根の部品"})
       move(site, actionOf(site, t), siteMenu);
     move(view, siteNorthMenu->menuAction(), siteMenu);  // 敷地の真北 was under 表示
     permit->addSeparator();
@@ -2823,7 +2821,11 @@ void MainWindow::buildMenus() {
           if (auto* action = findChild<QAction*>(QLatin1String(name))) timberMenu->insertAction(after, action);
         timberMenu->insertSeparator(after);
       }
-    if (site->actions().isEmpty()) file->removeAction(site->menuAction());  // every item has its place now
+    // Lane uxwalk1: an item added since and not named above belongs with the site too, not in a second menu left under ファイル
+    // (the third time one was: 外構, 屋根の部品, then 境界標).
+    for (QAction* a : site->actions())
+      if (!a->isSeparator()) move(site, a, siteMenu);
+    file->removeAction(site->menuAction());
     auto* modeling = new QMenu(tr("モデリング(&M)"), this);
     modeling->setObjectName(QStringLiteral("modelingMenu"));
     for (QAction* a : solid->actions()) move(solid, a, modeling);
@@ -4865,7 +4867,7 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
 
 void MainWindow::reportError(const QString& raw) {
   static_cast<GuiProgress*>(progress_.get())->finish();
-  const QString text = userMessage(raw);
+  const QString text = userMessage(withoutAiWords(raw));  // lane uxwalk1
   lastError_ = text;
   statusBar()->showMessage(text, 8000);
   // docs/lanes/uxreview1.md: a refusal looked like any guidance; now it stands out until it goes away.
@@ -5394,6 +5396,7 @@ void MainWindow::showLevelsEditDialog() {
     t->insertRow(0);
     t->setItem(0, 0, new QTableWidgetItem(name));
     t->setItem(0, 1, new QTableWidgetItem(QString::fromStdString(units::formatLength(top, 0))));
+    t->setCurrentCell(0, 0);  // lane uxwalk1: the name typed next is the new row's (軒高), not the row's chosen before
     (void)addRow;
   });
   connect(remove, &QPushButton::clicked, t, [t] {
@@ -5747,7 +5750,7 @@ void MainWindow::showGridDialog() {
   originY->setObjectName(QStringLiteral("gridOriginY"));
   form->addRow(tr("X1 の位置 X (mm)"), originX);
   form->addRow(tr("Y1 の位置 Y (mm)"), originY);
-  form->addRow(new QLabel(tr("X1・Y1 の交点から並べます（0, 0 はモデルの原点）。「3600*3」で 3 スパン。単位 m も可"), &dialog));
+  form->addRow(new QLabel(tr("X1・Y1 の交点から並べます（0, 0 はモデルの原点）。「910*8」で 910 が 8 つ（木造の半間）。単位 m も可"), &dialog));
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
   form->addRow(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -8667,7 +8670,8 @@ bool MainWindow::openFile(const QString& path) {
     QMessageBox::warning(this, tr("読み込み時の警告"), lines.join(QStringLiteral("\n")));
   }
   updateTitle();
-  if (active_) active_->activate();
+  // Lane uxwalk1: a model opened is looked at first: a click to see something must not draw a rectangle on it.
+  activateTool(ToolId::Select);
   return true;
 }
 
@@ -9700,6 +9704,7 @@ void MainWindow::showPermitWorkflow() {
       case Action::North: trigger("siteNorthByAngleAction"); break;
       case Action::Levels: trigger("editLevelsAction"); break;  // docs/lanes/uxreview1.md
       case Action::Grid: trigger("createGridAction"); break;
+      case Action::LayoutStorey: trigger("layoutStoreyAction"); break;  // lane uxwalk1
       case Action::Zone: trigger("siteZoneAction"); break;  // docs/206
       case Action::Outline:  // docs/214; docs/390: `target` an item to open at
         if (target.isEmpty()) trigger("projectOutlineAction");

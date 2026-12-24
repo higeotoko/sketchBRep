@@ -83,24 +83,29 @@ std::vector<InputPlace> inputPlacesOf(const QString& missing) {
   return {};
 }
 
-QString wordsForPerson(const QString& text) {
+QString withoutAiWords(const QString& text) {
   QString out = text;
   static const QRegularExpression bracket(QStringLiteral("（AI (?:は|では) [^（）]*）"));
-  static const QRegularExpression sentence(QStringLiteral("。?AI (?:は|では) [A-Za-z_][^。）]*"));
+  static const QRegularExpression sentence(QStringLiteral("[。、]?AI (?:は|では) [A-Za-z_][^。）]*"));
   static const QRegularExpression code(QStringLiteral("（(?:[a-z]+_[a-z_]+|source)(?:。([^）]*))?）"));
   out.remove(bracket);
   out.remove(sentence);
-  // The path to the window the words are in: nothing to follow there.
-  static const QRegularExpression typed(QStringLiteral("ツール › 木造 › 風圧力（令87条）\\.\\.\\.で(入れます|直します)"));
-  static const QRegularExpression here(QStringLiteral("ツール › 木造 › (?:風圧力（令87条）\\.\\.\\.|建物の重さと地震力)"));
-  out.replace(typed, words("この画面で") + QStringLiteral("\\1"));
-  out.remove(here);
   int at = 0;
   for (auto m = code.match(out, at); m.hasMatch(); m = code.match(out, at)) {  // 「（source。報告書など）」: 「（報告書など）」
     const QString kept = m.captured(1).isEmpty() ? QString() : QStringLiteral("（") + m.captured(1) + QStringLiteral("）");
     out.replace(m.capturedStart(), m.capturedLength(), kept);
     at = static_cast<int>(m.capturedStart() + kept.size());
   }
+  return out;
+}
+
+QString wordsForPerson(const QString& text) {
+  QString out = withoutAiWords(text);
+  // The path to the window the words are in: nothing to follow there.
+  static const QRegularExpression typed(QStringLiteral("ツール › 木造 › 風圧力（令87条）\\.\\.\\.で(入れます|直します)"));
+  static const QRegularExpression here(QStringLiteral("ツール › 木造 › (?:風圧力（令87条）\\.\\.\\.|建物の重さと地震力)"));
+  out.replace(typed, words("この画面で") + QStringLiteral("\\1"));
+  out.remove(here);
   return out;
 }
 

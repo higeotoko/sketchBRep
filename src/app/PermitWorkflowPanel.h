@@ -54,6 +54,7 @@ class PermitWorkflowPanel : public QWidget {
                       // docs/lanes/smallfix4.md: stage 8's foundation plan (`target` its id): made again with its own
                       // inputs (a preview), or its dialog to pick the sills again.
                       RegenerateFoundation, FoundationPlan,
+                      LayoutStorey,  // lane uxwalk1: a storey from the table of its rooms
                       SiteFence,  // docs/lanes/fence.md: the site's fences (塀を描く)
                       Porch,  // docs/lanes/porch.md: a porch's row (its id in `part`)
                       DistrictPlan };  // lane district: 地区計画・建築協定 (`target`: area / items / agreement)
@@ -64,7 +65,10 @@ class PermitWorkflowPanel : public QWidget {
  protected:
   void showEvent(QShowEvent* event) override;
 
+  void resizeEvent(QResizeEvent* event) override;
+
  private:
+  void fitColumns();
   struct Check {
     QString item, state, details;
     QString button;
