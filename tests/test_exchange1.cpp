@@ -5,7 +5,6 @@
 #include <fstream>
 #include <gtest/gtest.h>
 #include <iterator>
-#include <map>
 #include <nlohmann/json.hpp>
 #include <set>
 #include <string>
@@ -77,10 +76,15 @@ TEST_F(Exchange1, WindowsAndDoorsGoWithTheirWall) {
   expected = names("import_dae", path("a.dae"));
   ASSERT_EQ(expected.size(), 6u);
   EXPECT_EQ(expected.count("壁 1"), 1u);  // as the screen names it
-  for (const auto& [ending, count] : std::map<std::string, int>{{" 枠", 2}, {" ガラス", 1}, {" 扉", 1}, {" 取っ手", 1}})
-    EXPECT_EQ(std::count_if(expected.begin(), expected.end(), [&](const std::string& n) {
+  const auto endingWith = [&](const std::string& ending) {
+    return std::count_if(expected.begin(), expected.end(), [&](const std::string& n) {
       return n.size() > ending.size() && n.compare(n.size() - ending.size(), ending.size(), ending) == 0;
-    }), count) << ending;
+    });
+  };
+  EXPECT_EQ(endingWith(" 枠"), 2);
+  EXPECT_EQ(endingWith(" ガラス"), 1);
+  EXPECT_EQ(endingWith(" 扉"), 1);
+  EXPECT_EQ(endingWith(" 取っ手"), 1);
 #ifdef SBR_TEST_HAS_3DM
   ok("export_3dm", {{"path", path("a.3dm")}});
   EXPECT_EQ(names("import_3dm", path("a.3dm")), expected);
