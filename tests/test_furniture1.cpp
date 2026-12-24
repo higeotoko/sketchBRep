@@ -172,6 +172,21 @@ TEST_F(Furniture, AClosetGoesFromWallToWallAndADoorIsNotCovered) {
   EXPECT_EQ(ok("list_furnishings")["rooms_without"], json::array());
 }
 
+TEST_F(Furniture, InAClosetItIsAtTheWallBehindTheDoorWhereverClicked) {
+  // 910 deep along the partition of the east room, its door in its own front.
+  const std::string front = ok("create_wall", {{"points", {{6370, 0}, {6370, 3640}}}, {"type", "interior_board"}, {"height", 2800}, {"base", 500}})["ids"][0];
+  ok("place_openings", {{"host", front}, {"face_normal", {-1, 0, 0}}, {"at", {6370, 1820, 1500}}, {"sill", 0}, {"width", 1600}, {"height", 2000}});
+  ok("create_room", {{"at", {6800, 1800}}, {"base", 500}, {"name", "物入"}});
+  for (const double y : {300.0, 1820.0, 3400.0}) {
+    const json f = place("closet", 6800, y);
+    EXPECT_NEAR(f["front"][0], -1, 1e-6) << y;  // its back to the outside wall, across from the door
+    EXPECT_GT(f["width"], 3300) << y;
+    EXPECT_LT(f["depth"], 910);
+    EXPECT_TRUE(f["problems"].empty()) << f.dump();
+    m.undo();
+  }
+}
+
 TEST_F(Furniture, WhatDoesNotFitIsTold) {
   const json door = place("entrance_storage", 3500, 1820);  // before the door
   EXPECT_TRUE(has(door["problems"].dump(), "前にかかります")) << door.dump();
@@ -206,6 +221,21 @@ TEST_F(Furniture, AChangeKeepsTheEndAndItsPlaceAndIsOneStep) {
   ok("move", {{"ids", {id}}, {"vector", {0, -400, 0}}});
   EXPECT_TRUE(has(listed(id)["problems"].dump(), "離れています"));
   EXPECT_TRUE(ok("change_furnishing", {{"id", id}, {"refit", true}})["problems"].empty());
+}
+
+TEST_F(Furniture, OneInAGroupIsChangedInItsPlaceAndATiltedOneIsTold) {
+  const std::string shelf = place("shelf", 1200, 3300)["id"], counter = place("counter", 1200, 3300)["id"];
+  const auto was = box(shelf);
+  const std::string group = ok("group", {{"ids", {shelf, counter}}})["id"];
+  ok("move", {{"ids", {group}}, {"vector", {0, -100, 0}}});
+  EXPECT_TRUE(has(listed(shelf)["problems"].dump(), "100 mm 離れています"));
+  ok("change_furnishing", {{"id", shelf}, {"width", 1000}, {"refit", true}});
+  EXPECT_NEAR(box(shelf)[4], was[4], 1e-3);
+  EXPECT_NEAR(box(shelf)[3] - box(shelf)[0], 1000, 1e-3);
+  ok("rotate", {{"ids", {shelf}}, {"axis_origin", {1200, 3500, 500}}, {"axis_direction", {1, 0, 0}}, {"angle", 4}});
+  EXPECT_TRUE(has(listed(shelf)["problems"].dump(), "傾いています"));
+  ok("change_furnishing", {{"id", shelf}, {"refit", true}});
+  EXPECT_TRUE(listed(shelf)["problems"].empty()) << listed(shelf).dump();
 }
 
 TEST_F(Furniture, ManyAtOnceAreOneStepAndCopiesShareAMark) {

@@ -357,6 +357,7 @@ std::vector<FurnishingInfo> readAll(const Document& document) {
     f.place = document.worldTransform(o);
     f.label = !spec->name.empty() ? spec->name : furnishingKind(spec->kind)->label;
     if (!o.recipe.modifiers.empty()) f.problems.push_back("形を手で変えています（図は、入れた寸法で描きます）");
+    if (gp::DZ().Transformed(f.place).Z() < 0.9999) f.problems.push_back("傾いています（図は、まっすぐ立てて描きます）");
     // The same thing twice (a copy) has one mark; a copy changed since gets a mark of its own.
     if (f.spec.mark.empty() || !marks.emplace(f.spec.mark, sameKey(f.spec)).second) {
       if (f.spec.mark.empty() || marks[f.spec.mark] != sameKey(f.spec)) unmarked.push_back(out.size());
@@ -483,6 +484,12 @@ FurnishingFit fitFurnishing(const Document& document, const FurnishingSpec& spec
     const gp_Pnt foot = s.a.Translated(u * t);
     double away = std::hypot(foot.X() - pick.X(), foot.Y() - pick.Y());
     if (kind->fill && !keepWidth && doorOn(s, openings, r->floor)) away += 1e5;
+    // A 押入 (no deeper than 1,200 from its door): the wall behind, wherever it was clicked, not an end nearer the click.
+    if (kind->fill && !keepWidth && std::any_of(sides.begin(), sides.end(), [&](const Side& d) {
+          const double deep = gp_Vec(s.a, gp_Pnt(d.a.X(), d.a.Y(), s.a.Z())).Dot(gp_Vec(s.in));
+          return gp_Vec(d.in).Dot(gp_Vec(s.in)) < -0.99 && deep > 0 && deep <= 1200.0 && doorOn(d, openings, r->floor);
+        }))
+      away -= 1e4;
     if (away < least) least = away, best = &s, along = t;
   }
   if (!best) return out;
