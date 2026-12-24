@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <map>
 #include <optional>
 #include <set>
@@ -213,6 +214,24 @@ std::string sectionDetailTitle(const std::string& section) {
   return at == std::string::npos ? section + " " + now : section.substr(0, at) + now + section.substr(at + was.size());
 }
 
+std::vector<draw::View::MemberMark> cutBraceMarks(const Document& document, const gp_Ax3& frame) {
+  std::vector<draw::View::MemberMark> out;
+  for (const Object& o : document.objects()) {
+    const std::string kind = attr(o, "kind");
+    if ((kind != "brace" && kind != "panel_blocking") || o.isContainer() || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+    const Outline cut = outlineOf(document, o, frame);
+    if (cut.empty() || cut.u1 - cut.u0 > 300.0) continue;  // wider: it runs along the cut
+    std::string words = kind == "brace" ? "筋かい" : "受け材";
+    if (const auto* member = std::get_if<LinearMember>(&o.recipe.base)) {
+      char size[48];
+      std::snprintf(size, sizeof size, " %g×%g", std::round(member->section.width * 10) / 10, std::round(member->section.depth * 10) / 10);
+      words += size;
+    }
+    out.push_back({gp_Pnt2d((cut.u0 + cut.u1) / 2, (cut.v0 + cut.v1) / 2), words});
+  }
+  return out;
+}
+
 std::vector<draw::View::MemberMark> sectionDetailMarks(const Document& document, const draw::View& view) {
   std::vector<draw::View::MemberMark> out;
   const gp_Ax3& frame = view.spec.frame;
@@ -332,6 +351,7 @@ std::vector<draw::View::MemberMark> sectionDetailMarks(const Document& document,
     if (farthest != skirts.end()) skirts = {gp_Pnt2d(*farthest)};
   }
   for (const gp_Pnt2d& p : skirts) point(p.X(), p.Y(), "水切り");
+  for (auto& brace : cutBraceMarks(document, frame)) out.push_back(std::move(brace));
   return out;
 }
 

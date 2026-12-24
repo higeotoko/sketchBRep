@@ -14,6 +14,7 @@
 #include "ThicknessText.h"  // lane tablefix
 #include "sbr/doc/Lighting.h"  // docs/lanes/light1.md
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
+#include <iterator>
 #include <ctime>
 #include <optional>
 #include <regex>  // lane hlast
@@ -41,6 +42,7 @@
 #include "sbr/doc/BalconyArea.h"  // docs/lanes/smallfix6.md
 #include "sbr/doc/BayWindow.h"  // docs/lanes/baywindow.md
 #include <BRepClass3d_SolidClassifier.hxx>
+#include "sbr/doc/VentOutlets.h"  // lane drawpolish1
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
 #include "sbr/doc/RegionalRules.h"  // docs/lanes/rules-fire.md
@@ -2716,6 +2718,9 @@ draw::Table equipmentTable(const Document& document) {
           t.rows.push_back({label, e.name + (e.model.empty() ? "" : "　型番：" + e.model), e.value.empty() ? "未入力" : e.value,
                             std::to_string(e.count), e.source});
       }
+  // Lane drawpolish1: what keeps rain, rats and insects out of the ventilation's openings to the outside (令129条の2の5).
+  if (!t.rows.empty())
+    for (auto& row : ventOutletRows(document)) t.rows.push_back(std::move(row));
   t.notes = {"入れた機器と資料の一覧です。基準値との照合・一次エネルギー消費量の計算はしていません。"};
   for (const EquipmentMismatch& d : equipmentMismatches(document)) t.notes.push_back("要確認：" + d.text);  // lane energyfix
   // docs/238: what the 仕様基準 asks of each kind of equipment in the table, as 告示第266号 2 gives it
@@ -6206,6 +6211,12 @@ std::string confirmedBuildingDiffers(const Document& document) {
 
 std::vector<PermitCheck> permitSiteChecks(const Document& document) {
   std::vector<PermitCheck> out;
+  const auto confirmed = [&] {
+    // Lane codereview3: the heights and storeys confirmed for the application, against the model as it is now: the house raised after
+    // that kept the old figures on the form without a word.
+    if (const std::string differs = confirmedBuildingDiffers(document); !differs.empty())
+      out.push_back({"申請書の高さ・階数（確認した値）", "要確認", differs, {}, true});
+  };
   const auto& settings = document.settings();
   const auto& site = settings.siteBoundary;
   const auto metres = [](double mm) { return number(mm / 1000.0, 3) + " m"; };
@@ -6240,6 +6251,7 @@ std::vector<PermitCheck> permitSiteChecks(const Document& document) {
     for (PermitCheck& c : siteOrdinanceChecks(document)) out.push_back(std::move(c));  // docs/lanes/region2.md
     for (PermitCheck& c : districtSiteChecks(document)) out.push_back(std::move(c));  // lane district
     out.push_back(regionCheck(document));          // docs/390: just before the outline row
+    confirmed();
     out.push_back(projectOutlineCheck(document));  // the last row, as below (the panel reads it)
     return out;
   }
@@ -6319,11 +6331,8 @@ std::vector<PermitCheck> permitSiteChecks(const Document& document) {
                    "位置が入っていないので、図面一式に付近見取図が入りません。申請 › 敷地・配置図 › 付近見取図の位置 で入れます（AI は set_vicinity_map）。"
                    "申請に要る図書です（施行規則 第1条の3 第1項 表一（い）。新3号の一戸建ての住宅でも省けません：同 第5項第2号 表二）。",
                    {}, true});
+  confirmed();
   out.push_back(projectOutlineCheck(document));
-  // Lane codereview3: the heights and storeys confirmed for the application, against the model as it is now: the house raised after
-  // that kept the old figures on the form without a word.
-  if (const std::string differs = confirmedBuildingDiffers(document); !differs.empty())
-    out.push_back({"申請書の高さ・階数（確認した値）", "要確認", differs, {}, true});
   return out;
 }
 
@@ -11581,10 +11590,17 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
           named->siteGroundTable.reset();
           planned[pi].groundTableApart = true;
         }
-        for (const draw::Table& t : p.beside) apart(t);
-        planned[pi].beside.clear();
+        // Lane refcompare2: the 敷地面積求積図's formulas stay beside its drawing when they fit without the boundary's table.
+        std::vector<draw::Table> stay;
+        if (p.beside.size() > 1 && p.beside.back().title == detail::kBoundaryTable) {
+          stay.assign(p.beside.begin(), p.beside.end() - 1);
+          const auto fits = draw::layoutSheetWithTables(*named, stay, sheetSpec);
+          if (!fits || fits->overflows) stay.clear();
+        }
+        for (std::size_t t = stay.size(); t < p.beside.size(); ++t) apart(p.beside[t]);
+        planned[pi].beside = stay;
         planned.insert(planned.begin() + static_cast<std::ptrdiff_t>(pi) + 1, moved.begin(), moved.end());
-        laid = draw::layoutSheetWithTables(*named, {}, sheetSpec);
+        laid = draw::layoutSheetWithTables(*named, stay, sheetSpec);
       }
       // Lane draftfix (製図レビュー A-1): an elevation that runs off its paper with its road slant keeps its scale (the four
       // elevations read side by side at one scale): the slant goes to a sheet of its own right after it, the same
@@ -12312,7 +12328,7 @@ draw::Table jointHardwareTable(const Document& document) {
   if (const int n = count("anchor_bolt"))
     t.rows.push_back({"土台と基礎", "アンカーボルト", std::to_string(n), unselected,
                       "配置は国交省の確認申請・審査マニュアル 図3-41 による（継手の上木側・耐力壁の両端の柱から 200 mm、間隔 2,700 mm 以下）。"
-                      "位置は基礎・土台伏図の●"});
+                      "位置は基礎・土台伏図の印（凡例のアンカーボルト）"});
   const StructuralSpecs specs = structuralSpecsOf(document);
   for (const auto& [role, n] : joints)
     t.rows.push_back({role == "?" ? "横架材" : nameOf(role), "継手", std::to_string(n),

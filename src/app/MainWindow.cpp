@@ -160,6 +160,7 @@
 #include "sbr/Units.h"
 #include "sbr/doc/NativeFormat.h"
 #include "sbr/doc/SubmissionSet.h"  // lane submitset
+#include "sbr/doc/VentOutlets.h"  // lane drawpolish1
 #include "sbr/doc/DrawingStyle.h"  // lane submitset (F-20)
 #include "sbr/geom/FaceRef.h"
 #include "sbr/geom/Measure.h"
@@ -841,6 +842,15 @@ void MainWindow::buildUi() {
       const Status s = doc::changePipeRun(modeler_, id, c);
       if (!s) reportError(tr("経路を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
       else setStatus(tr("経路を変えました（Ctrl+Z で戻せます）"));
+      refreshPanels();
+    });
+  });
+  // Lane drawpolish1: a ventilation device's opening to the outside from the properties.
+  connect(panel_, &PropertiesPanel::deviceOutsideGuardEdited, this, [this](const doc::ObjectId& id, const QString& words) {
+    QTimer::singleShot(0, this, [this, id, words] {
+      const Status s = doc::setDeviceOutsideGuard(modeler_, id, utf8(words));
+      if (!s) reportError(tr("機器を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
+      else setStatus(tr("換気の外の口の入力を変えました（機器表に出ます。Ctrl+Z で戻せます）"));
       refreshPanels();
     });
   });
@@ -1903,6 +1913,8 @@ void MainWindow::buildMenus() {
       ->setObjectName(QStringLiteral("siteFenceToolAction"));
   site->addAction(tr("外構を入れる（選んだ線・輪郭から）..."), this, &MainWindow::showExteriorWorksDialog)  // lane exterior1
       ->setObjectName(QStringLiteral("exteriorWorksAction"));
+  site->addAction(tr("境界標（杭）の種類を入れる..."), this, &MainWindow::showSiteMarkersDialog)  // lane refcompare2 (敷地面積求積図)
+      ->setObjectName(QStringLiteral("siteMarkersAction"));
   site->addAction(tr("敷地内の通路・主な出入口を入れる..."), this, &MainWindow::showSitePassageDialog)  // lane refcompare1 (令128条)
       ->setObjectName(QStringLiteral("sitePassageAction"));
   site->addAction(tr("道路情報の指定を解除"), this, [this] {
@@ -3920,6 +3932,7 @@ void MainWindow::buildAiBridge() {
         {"roof_parts", [this, a] { showRoofPartsDialog(a.value("id", std::string())); }},  // docs/lanes/roofparts1.md
         {"site_fence", [this] { showSiteFenceDialog(); }},  // docs/lanes/fence.md
         {"exterior_works", [this] { showExteriorWorksDialog(); }},  // lane exterior1
+        {"site_markers", [this] { showSiteMarkersDialog(); }},  // lane refcompare2
         {"site_passage", [this] { showSitePassageDialog(); }},  // lane refcompare1
         {"plumbing", [this] { showPlumbingDialog(); }},  // lane mep1
         // docs/lanes/porch.md: {"id": a porch} or {"host": a wall, "index": its door's number, "type": canopy / ground}.

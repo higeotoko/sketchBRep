@@ -43,6 +43,7 @@ add_library(sbr_core STATIC
   src/FoundationInsulation.cpp  # lane energyfix
   src/SheetAgreement.cpp  # lane energyfix
   src/SiteFit.cpp  # lane sitefix1
+  src/VentOutlets.cpp  # lane drawpolish1
   src/UnderfloorReach.cpp  # lane sitefix3: 床下の行き来
   src/StairWork.cpp  # lane sitefix3: 階段の寸法
   src/WorkSetWords.cpp  # lane sitefix3: 実施図の参照と未照査・未入力の一覧
@@ -85,6 +86,7 @@ add_library(sbr_core STATIC
   src/SiteDrainage.cpp
   src/SiteFence.cpp
   src/ExteriorWorks.cpp  # lane exterior1: the 外構図
+  src/SiteMarkers.cpp  # lane refcompare2: 境界標 (杭) and the boundary's sides on the 敷地面積求積図
   src/SitePassage.cpp  # lane refcompare1: 敷地内の通路 (令128条)
   src/PartialDetails.cpp  # lane exterior1: the 部分詳細図
   src/VentilationBasis.cpp

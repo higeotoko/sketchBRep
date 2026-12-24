@@ -1,5 +1,6 @@
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/VentilationCalc.h"
+#include "sbr/doc/VentOutlets.h"  // lane drawpolish1
 
 #include <algorithm>
 #include <cmath>
@@ -273,13 +274,19 @@ std::vector<PermitCheck> mechanicalVentilationStructureChecks(const Document& do
   for (const RoomRow& r : roomSchedule(document).rows)
     if ((r.daylightKind == "dwelling" || r.daylightKind == "other") && hchoRouteResult(r).mechanical) any = true;
   if (!any) return {};
+  // Lane drawpolish1: 第三号 as given, a line per kind and equipment.
+  std::string guards;
+  for (const auto& row : ventOutletRows(document)) guards += "　" + row[1] + "（" + row[3] + "、" + row[5] + " か所）\n";
+  if (!guards.empty())
+    guards = "　入力（機器の「外の口」。AI は change_device の outside_guard。機器表に出ます。書いた物が足りるかは見ていません）：\n" + guards;
   return {{"機械換気設備の構造（令第129条の2の5第2項）", "参考",
            "図・仕様書で確かめる事（令第129条の2の5第2項、e-Gov 2026-12-01 確認）：\n"
            "・第二号：給気口・排気口の位置と構造は、居室内の人が通常活動する空間の空気の分布を均等にし、著しく局部的な空気の流れを生じないようにする。\n"
-           "・第三号：給気機の外気取入口、直接外気に開放された給気口・排気口に、雨水・ねずみ・虫・ほこりなどの侵入を防ぐ設備を設ける。\n"
+           "・第三号：給気機の外気取入口、直接外気に開放された給気口・排気口に、雨水の浸入又はねずみ・虫・ほこりなどの侵入を防ぐ設備を設ける。\n" +
+               guards +
            "・第四号：直接外気に開放された給気口・排気口に換気扇を設ける時は、外気の流れで著しく換気能力が低下しない構造にする。\n"
            "・第五号：風道は空気を汚染するおそれのない材料で造る。\n"
-           "どれも入力が無く、照合していません。第一号（給気機・排気機の組合せ）は「機械換気の方式」の行です。",
+           "どれも照合はしていません。第一号（給気機・排気機の組合せ）は「機械換気の方式」の行です。",
            {}, false}};
 }
 
@@ -318,6 +325,40 @@ void addLines(std::string& to, const std::vector<std::string>& lines, std::size_
 }
 
 }  // namespace
+
+std::string AtticMeasure::label() const {
+  return unit.empty() ? (rooms.empty() ? std::string("この室") : rooms.front()) + " の換気設備" : "換気設備「" + unit + "」";
+}
+
+std::vector<AtticMeasure> atticMeasures(const Document& document) {
+  std::vector<AtticMeasure> out;
+  for (const RoomRow& r : roomSchedule(document).rows) {
+    if (!habitable(r)) continue;
+    if (!r.hchoRoute.empty())
+      if (const HchoRouteResult route = hchoRouteResult(r); !route.mechanical && route.state == "対象外") continue;  // no fan asked for
+    const auto same = std::find_if(out.begin(), out.end(), [&](const AtticMeasure& m) {
+      return !r.fanUnit.empty() && m.unit == r.fanUnit && m.method == r.ventMethod && m.pressure == r.ventPressure;
+    });
+    if (same != out.end()) {
+      same->rooms.push_back(r.name);
+      continue;
+    }
+    AtticMeasure m{r.fanUnit, r.ventMethod, r.ventPressure, {r.name}, {}};
+    m.state = m.pressure.empty() ? "未入力" : m.pressure == "positive" && m.method == "type3" ? "要確認" : "入力済み";
+    out.push_back(std::move(m));
+  }
+  return out;
+}
+
+std::string atticMeasureText(const AtticMeasure& m) {
+  if (m.pressure == "airtight") return "イ：気密性を有する材料の連続した気密層又は通気止めで、天井裏等を居室と区画する";
+  if (m.pressure == "f3star")
+    return "ロ：天井裏等の下地材・断熱材などの面材に、第一種・第二種ホルムアルデヒド発散建築材料と大臣認定の材料を使わない（F☆☆☆ 以上）";
+  if (m.pressure == "positive")
+    return m.state == "要確認" ? "要確認：居室の空気圧を天井裏等以上とする入力だが、第三種換気は居室が負圧になりやすい"
+                              : "本文：居室の空気圧を、天井裏等の空気圧以上にする";
+  return "未入力";
+}
 
 std::vector<PermitCheck> ventilationBasisChecks(const Document& document) {
   std::vector<const RoomRow*> rooms;

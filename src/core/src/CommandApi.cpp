@@ -20,6 +20,7 @@
 #include "sbr/doc/PermitApplication.h"  // lane forms1
 #include "sbr/doc/OtherLaws.h"  // lane otherlaw1
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
+#include "sbr/doc/VentOutlets.h"  // lane drawpolish1
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
@@ -114,6 +115,7 @@
 #include "sbr/doc/ConstructionSet.h"  // lane ceiling1
 #include "sbr/doc/SubmissionSet.h"  // lane submitset
 #include "sbr/doc/SitePassage.h"  // lane refcompare1
+#include "sbr/doc/SiteMarkers.h"  // lane refcompare2
 #include "sbr/doc/SmokeWindowless.h"  // lane smoke2
 #include "sbr/doc/WindLoad.h"  // lane wind1
 #include "CommandHelp.h"  // lane mcpwalk1
@@ -1922,6 +1924,7 @@ json siteInfoJson(const doc::Document& document) {
   out["fences"] = json::parse(settings.siteFences, nullptr, false);
   // set_exterior_works (as kept): lane exterior1
   out["exterior"] = json::parse(settings.exteriorWorks, nullptr, false);
+  out["markers"] = json::parse(doc::siteMarkersJson(document));  // lane refcompare2
   out["passage"] = json::parse(settings.sitePassage, nullptr, false);  // set_site_passage (as kept): lane refcompare1
   // set_fire_spread_conditions
   out["fire_spread_conditions"] = fireSpreadConditionsJson(document);
@@ -1981,12 +1984,14 @@ json changeDeviceOne(doc::Modeler& m, const json& a) {
     if (a.contains("flow_source")) v.flowSource = text(a, "flow_source");
     if (const auto done = m.setDeviceVentilation(id, v); !done) throw ApiError(done.message());
   }
+  if (a.contains("outside_guard"))  // lane drawpolish1
+    if (const auto done = doc::setDeviceOutsideGuard(m, id, text(a, "outside_guard")); !done) throw ApiError(done.message());
   if (a.contains("mount"))  // docs/lanes/smallfix.md (A2-4)
     if (const auto done = m.setDeviceMount(id, text(a, "mount")); !done) throw ApiError(done.message());
   return json{{"id", id}};
 }
 
-const char* const kDeviceSettingKeys[] = {"fuel", "heat", "sealed", "hood", "flow_m3h", "flow_source"};
+const char* const kDeviceSettingKeys[] = {"fuel", "heat", "sealed", "hood", "flow_m3h", "flow_source", "outside_guard"};
 
 // place_device for one device; the keys change_device takes are set on it after it is placed.
 json placeDeviceOne(doc::Modeler& m, const json& a, std::optional<doc::LightModel>& rooms) {
@@ -2227,6 +2232,8 @@ json devicesJson(const doc::Document& document) {
     }
     return in;
   };
+  std::map<doc::ObjectId, std::string> guards;  // lane drawpolish1
+  for (const doc::VentOutlet& v : doc::ventOutlets(document)) guards[v.id] = v.guard;
   std::map<doc::ObjectId, doc::LightDevice> lights;  // lane light1
   for (const doc::LightDevice& d : doc::lightDevicesIn(document)) lights[d.id] = d;
   const auto letters = lights.empty() ? std::map<doc::ObjectId, std::string>() : doc::lightCircuitLetters(document);
@@ -2238,7 +2245,7 @@ json devicesJson(const doc::Document& document) {
       if (key == d.kind) label = text;
     json j = {{"id", d.id}, {"kind", d.kind}, {"label", label}, {"position", toJson(d.position)},
               {"airflow", d.airflow ? json::array({d.airflow->X(), d.airflow->Y()}) : json(nullptr)},
-              {"note", d.note}, {"mount", d.mount}, {"fuel", d.fuel},
+              {"note", d.note}, {"mount", d.mount}, {"fuel", d.fuel}, {"outside_guard", guards.count(d.id) ? guards.at(d.id) : std::string()},
               {"heat", d.heat ? json(*d.heat) : json(nullptr)}, {"sealed", d.sealed}, {"hood", d.hood},
               {"flow_m3h", d.flowM3h ? json(*d.flowM3h) : json(nullptr)}, {"flow_source", d.flowSource},
               {"system", doc::mepSystemOf(d.kind)}};  // lane mep1: electrical / plumbing / gas, "" for the others
@@ -2535,7 +2542,7 @@ const std::vector<CommandDef>& commands() {
        "(屋外水栓), drain_stack (排水立て管; an upper storey's fixtures drain to the nearest), vent_pipe (通気管), trap "
        "(排水トラップ outside a fixture), cleanout (掃除口), gas_meter, gas_cock; drawn on the services plans only "
        "(plumbing_info reads the connections). Lane calls1: 'devices': [{kind, position, airflow, note, mount, and the keys "
-       "change_device takes (fuel, heat, sealed, hood, flow_m3h, flow_source)}] places many in ONE call and ONE undo step "
+       "change_device takes (fuel, heat, sealed, hood, flow_m3h, flow_source, outside_guard)}] places many in ONE call and ONE undo step "
        "(all or none; 'ids' in the order given, a refused one named by its number). The same change_device keys on one "
        "device are set on it after it is placed. "
        "Lane light1 (docs/lanes/light1.md): for the 電灯・コンセント図 (drawing choice electrical_plans; on no permit sheet): "
@@ -2555,7 +2562,7 @@ const std::vector<CommandDef>& commands() {
          "note": {"type": "string"},
          "mount": {"type": "string", "enum": ["ceiling", "wall"]},
          "fuel": {"type": "string"}, "heat": {"type": "number"}, "sealed": {"type": "boolean"}, "hood": {"type": "string"},
-         "flow_m3h": {"type": "number"}, "flow_source": {"type": "string"},
+         "flow_m3h": {"type": "number"}, "flow_source": {"type": "string"}, "outside_guard": {"type": "string"},
          "devices": {"type": "array", "items": {"type": "object"}}}}),
        [](doc::Modeler& m, const json& a) { return placeDevices(m, a); }},
 #include "CommandApiLightingTable.inc"  // lane light1
@@ -5158,7 +5165,7 @@ const std::vector<CommandDef>& commands() {
        "'zone' (set_site_zone: zone, source), 'height_conditions' (set_site_height_conditions), 'energy_route' "
        "(set_energy_route: route, region, source), 'ground' (set_site_ground: outline, datum, source, samples, building, "
        "datum_z, zones as set_ground_zones), 'drainage' (set_site_drainage, as given), 'fences' (set_site_fences, as "
-       "given; the comparison in permit_checks stage 1), 'exterior' (set_exterior_works, as given), 'passage' (set_site_passage, as given), 'fire_spread_conditions' "
+       "given; the comparison in permit_checks stage 1), 'exterior' (set_exterior_works, as given), 'passage' (set_site_passage, as given), 'markers' (the boundary's points and sides with their 境界標, as set_site_markers answers), 'fire_spread_conditions' "
        "(set_fire_spread_conditions, as fire_spread_conditions) and 'vicinity_map' (set_vicinity_map). null: not given.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return siteInfoJson(m.document()); }},
@@ -6761,6 +6768,18 @@ const std::vector<CommandDef>& commands() {
          if (const auto done = m.setExteriorWorks(a.dump()); !done) throw ApiError(done.message());
          return json::parse(m.document().settings().exteriorWorks);
        }},
+      {"set_site_markers",  // lane refcompare2
+       "The markers (境界標・杭) at the points of the registered site boundary, for the 敷地面積求積図's table of the boundary (all "
+       "replaced; {} takes them away): 'points' [{point 1 = K1, 2 = K2 ... in the outline's order (or at [x, y] mm), marker concrete "
+       "コンクリート杭 / stone 石杭 / plastic プラスチック杭 / metal 金属標 / nail 金属鋲 / carved 刻印 / none 境界標なし / other (say what "
+       "in note), note}] and 'source' (the survey it was read from). Give only what the survey or the person says: a point left out "
+       "stays 未入力. One undo step. Answers (and site_info 'markers' reads back) the points with their markers, and each side's name "
+       "(隣地境界線 / 道路境界線), length and what is beyond it.",
+       SCHEMA({"type": "object", "properties": {"points": {"type": "array", "items": {"type": "object"}}, "source": {"type": "string"}}}),
+       [](doc::Modeler& m, const json& a) {
+         if (const auto done = m.setSiteMarkers(a.dump()); !done) throw ApiError(done.message());
+         return json::parse(doc::siteMarkersJson(m.document()));
+       }},
       {"site_passage",  // lane refcompare1
        "Read only (docs/lanes/refcompare1.md): 敷地内の通路 (施行令 第128条): 'given' as set_site_passage keeps it, 'review' {applies "
        "適用 / 対象外 / 未判定 by 令第127条 (use, storeys, over 1,000 m², 居室 without windows of 令第116条の2), reason, required_mm "
@@ -7000,6 +7019,9 @@ const std::vector<CommandDef>& commands() {
        "a cooking appliance's 'fuel' (city_gas / lpg / kerosene / electric), 'heat' (kW; kerosene kg/h) and 'sealed' "
        "(密閉式); a range hood's 'hood' (i: イ形 / ro: ロ形 / none) and a hood's or a fan's 'flow_m3h' (effective airflow) "
        "with 'flow_source' (the maker's sheet ...). Stage 3 works out the airflow each room needs (告示第1826号 第三). "
+       "A supply vent's, a fan's and a range hood's 'outside_guard': what keeps rain, rats, insects and dust out of its opening "
+       "to the outside (令第129条の2の5第2項第三号), as the person gives it (深形フード・防虫網 ...; \"\" not given: the 機器表 says "
+       "未入力). "
        "A detector's 'mount': ceiling (天井付け) / wall (壁付け) / \"\" (not given) (docs/lanes/smallfix.md). Lane light1: a "
        "light's, a switch's, an outlet's or an air conditioner's 'height' (above the floor), 'count', 'earth', 'weatherproof', "
        "'product', 'note', 'position' (snapped again to its wall at the same height, unless 'front' or 'snap' false).",
@@ -7007,6 +7029,7 @@ const std::vector<CommandDef>& commands() {
                "airflow": {"type": "array", "items": {"type": "number"}}, "note": {"type": "string"},
                "fuel": {"type": "string"}, "heat": {"type": "number"}, "sealed": {"type": "boolean"},
                "hood": {"type": "string"}, "flow_m3h": {"type": "number"}, "flow_source": {"type": "string"},
+               "outside_guard": {"type": "string"},
                "mount": {"type": "string", "enum": ["ceiling", "wall", ""]},
                "height": {"type": "number"}, "count": {"type": "integer"}, "earth": {"type": "boolean"}, "weatherproof": {"type": "boolean"},
                "product": {"type": "string"}, "front": {"type": "array", "items": {"type": "number"}}, "snap": {"type": "boolean"}},
@@ -10146,7 +10169,7 @@ const std::vector<CommandDef>& commands() {
        }},
       {"check_drawing_set",
        "docs/247: the drawing set looked over for what makes it hard to read, per sheet (number, name): words on "
-       "words (text_on_text), a line through words (line_through_text; 'other' is the kind of line), words beyond "
+       "words (text_on_text), a line through words (line_through_text; 'other' is the kind of line), a leader whose tip is on nothing drawn (leader_off_target; 'text' the words led), words beyond "
        "the paper (off_paper), words under 1.8 mm (tiny_text); each with the words and where on the paper (mm from "
        "the lower left). Estimates to look at, not a judgement. 'model' (the whole set only): what in the model shows "
        "wrongly on the sheets: frame_through_roof (rafters / hips / purlins standing through the top of the roof over "
@@ -11239,7 +11262,7 @@ const std::map<std::string, std::string>& readBacks() {
       // site
       {"set_site_boundary", "site_info"}, {"set_site_road", "site_info"}, {"set_site_north", "site_info"},
       {"set_site_zone", "site_info"}, {"set_site_ground", "site_info"}, {"set_ground_zones", "site_info"},
-      {"set_site_drainage", "site_info"}, {"set_site_fences", "site_info"}, {"set_exterior_works", "site_info"}, {"set_site_passage", "site_passage"}, {"set_energy_route", "site_info"}, {"set_vicinity_map", "site_info"},
+      {"set_site_drainage", "site_info"}, {"set_site_fences", "site_info"}, {"set_exterior_works", "site_info"}, {"set_site_passage", "site_passage"}, {"set_site_markers", "site_info"}, {"set_energy_route", "site_info"}, {"set_vicinity_map", "site_info"},
       {"set_fire_spread_conditions", "fire_spread_conditions"}, {"set_site_height_conditions", "site_height_conditions"},
       {"set_height_study", "height_study"}, {"set_sun", "get_sun"}, {"set_levels", "get_levels"},
       {"set_shadow_conditions", "shadow_regulation"},  // docs/lanes/height2.md

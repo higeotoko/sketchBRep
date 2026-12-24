@@ -9,6 +9,8 @@
 //   outside it pointing at it, on the member (the big ▽ beside the member floated in the bays).
 #include <algorithm>
 #include <cmath>
+#include <cctype>
+#include <cstdlib>
 #include <map>
 #include <set>
 #include <string>
@@ -239,7 +241,7 @@ void addRoofPlanMarks(const doc::Document& document, const ViewSpec& spec, View&
       const double pitch = std::hypot(n.X(), n.Y()) / n.Z() * 10.0;
       char words[32];
       std::snprintf(words, sizeof words, "%g/10", std::round(pitch * 10.0) / 10.0);
-      view.bracingMarks.push_back({c.Translated(side * (2.0 * paper)), words, 2.5});
+      view.bracingMarks.push_back(View::BracingMark::led(c.Translated(side * (2.0 * paper)), c, words, 2.5));
       ++planes;
     }
   }
@@ -377,6 +379,18 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
       view.calculationNotes.push_back("床下地合板：" + (kind.empty() ? std::string("種類 未入力（構造・材料の入力）") : kind) + "　厚 " + t +
                                       " mm　くぎ・間隔 " + (nails.empty() ? std::string("未入力（構造の仕様）") : nails) +
                                       "　床の全面に張る（割付は描いていない。符号は部材符号表）。");
+      // Lane drawpolish1: the product's own thickness in its name (構造用合板 t28) beside a storey drawn with another: which
+      // one to buy cannot be read.
+      for (std::size_t p = kind.find('t'); p != std::string::npos; p = kind.find('t', p + 1)) {
+        if (p + 1 >= kind.size() || !std::isdigit(static_cast<unsigned char>(kind[p + 1])) ||
+            (p > 0 && std::isalnum(static_cast<unsigned char>(kind[p - 1]))))
+          continue;
+        const double named = std::strtod(kind.c_str() + p + 1, nullptr);
+        if (std::none_of(thick.begin(), thick.end(), [&](long v) { return std::abs(v - named) < 0.6; }))
+          view.calculationNotes.push_back("要確認：床下地合板の名前の厚さ（" + kind.substr(p, kind.find_first_not_of("0123456789.", p + 1) - p) +
+                                          "）と、この階の部材の厚さ " + t + " mm が違います。");
+        break;
+      }
     }
     if (preset == "first_floor") return;
   }

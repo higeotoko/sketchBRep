@@ -135,6 +135,7 @@ ChatGPTの経路は `ChatGPT → 利用者のHTTPSトンネル → McpHttpServer
 - 新しく足した読み返し（どれも読むだけ）：
   - `site_info`：敷地の命令が入れた物を、命令の名前の下に、その命令と同じキーで返す。`boundary`（set_site_boundary）・`roads`（set_site_road、`first` が前面道路）・`north`（set_site_north）・`zone`（set_site_zone）・`height_conditions`（set_site_height_conditions）・`energy_route`（set_energy_route）・`ground`（set_site_ground と set_ground_zones）・`drainage`（set_site_drainage）・`fire_spread_conditions`・`vicinity_map`（set_vicinity_map）・`exterior`（set_exterior_works）・`passage`（set_site_passage）。無い物は null。
   - `set_exterior_works`（docs/lanes/exterior1.md）：外構（`works`：門扉・門柱・駐車・アプローチ・舗装・植栽帯・樹木、`heights`：計画高・現況高、`none`：「無い」と決めた種類、`source`）。渡したキーだけを入れ替える（`works` はその全部）。読み返しは `site_info` の `exterior`。実施図（`purpose: construction`）の「外構図」「外構表」に出る。塀・ます・排水・擁壁・浄化槽・ポーチは、それぞれの命令の入力から描く。
+  - `set_site_markers`（docs/lanes/refcompare2.md）：敷地境界の点ごとの境界標（杭）の種類（`points`：`point` 1 = K1 か `at`、`marker`、`note`）と確認資料。測量図などで確かめた物だけ入れる（無い点は「未入力」）。敷地面積求積図の「境界の点と辺」の表に出る。読み返しは `site_info` の `markers`（辺の名前・長さ・接する所も返す）。
   - `site_passage`・`set_site_passage`（docs/lanes/refcompare1.md）：敷地内の通路（令第128条。`passages`：出口から道までの線・有効幅・備考）と主な出入口（`entrance`、無ければ玄関の外の扉）。読む方は、令第127条で当たるか・要る幅・候補の線も返す。幅はアプリが推さない。配置図に出る。
   - `fire_spread_conditions`：延焼の基準線を set_fire_spread_conditions と同じキー（`boundaries` [{start, end}]・`parallel_road_confirmed`・`source`）で。読んだ物をそのまま書き戻しても何も変わらない。
   - `list_fixtures`（docs/lanes/fixtures.md）：place_fixture で置いた水回りの器具。製品・位置（外形の中心、床）・正面の向き・左右反転・大きさ・外形・**室**・照合（ユニットバスは据付必要寸法と室の内法、便器は取付最小スペース＝目安）。`fixture_catalog` がカタログ（種類・系列・出典・サイズ）、`place_fixture`（`front` を省くと画面のクリックと同じ置き方）・`change_fixture`（サイズを選び直すと背の位置はそのまま、`refit` で置き直す）が書く命令。
@@ -362,6 +363,8 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 図面どうしの食い違い（[docs/lanes/energyfix.md](lanes/energyfix.md)）：`check_drawing_set` の `model` に warning で `equipment_differs`（機器表と平面図の機器の台数・位置）、`insulation_over_layer`（入る層より厚い充填断熱）、`smoke_handling_missing`（排煙上の無窓居室の扱いが未入力）。どれも `text` と `ids`。`set_equipment` の結果に `differs`、`set_insulation` の結果に `warning`（有る時だけ）。`smoke_windowless_rooms` の室に `handling`（扱いと出どころ、又は「未入力」）と `handling_given`。**除外を AI が選ばない**：設計者に聞いてから `set_room_smoke`。
 
 納まらない物（[docs/lanes/sitefix1.md](lanes/sitefix1.md)）：`check_drawing_set` の `model` に warning で `column_in_passage`（人通口の上の柱）、`bolt_beside_passage`（人通口の縁から 50 mm 未満のアンカーボルト。描くための目安で、法令の値ではない）、`floor_over_level`（床の仕上げ＋下地が、FL と大引・土台天端の間より厚い）、`door_off_earth_floor`（外の戸の下端が土間の高さと違う）、`sill_across_entrance`（その戸の下を土台が通る）、`kitchen_on_earth_floor`（土間の上の台所の器具）、`underfloor_unreached`（床下点検口が無く、点検口のある床下へ行ける人通口も無い区画。[sitefix3](lanes/sitefix3.md)）、`underfloor_no_hatch`（床下点検口が 1 つも無い）。どれも `text`（直し方まで）と `ids`、`at`。実施図（`purpose` construction）には同じ事が「要確認（このままでは納まりません）」の注で出る。申請の図面には出ない。
+
+引出線・換気の外の口（[docs/lanes/drawpolish1.md](lanes/drawpolish1.md)）：`check_drawing_set` に warning で `leader_off_target`（引出線の先から紙の上で 1.0 mm 以内に、描いた線・記号が無い。描き方の目安で、法令の値ではない）。`place_device`・`change_device` に `outside_guard`（換気の給気口・排気口の外の口の、雨水・ねずみ・虫・ほこりを防ぐ設備。文字。空の文字で消す）、読み返しは `list_devices`。入力が無ければ機器表に「未入力」。
 
 建具の符号とバルコニー（[docs/lanes/persona3a.md](lanes/persona3a.md)）：`fix_opening_marks` は今の建具の符号を固定する（`release: true` で外す）。後で足した同じ物は同じ符号、新しい物は後ろの番号。読み返しは `opening_schedule`（行に `fixed`・`products`＝品番の違い）。`create_balcony`／`change_balcony` に `waterproof`・`drain`（文字）、読み返しは `balcony_info`。
 

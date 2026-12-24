@@ -877,6 +877,7 @@ std::optional<draw::View> foundationDetailView(const Document& document) {
     }
     // Lane hdraw (例題H の最後の比べ #14): placed clear of the slab's bars (a leader to the slab), not across them.
     view.bracingMarks.push_back({P(inside / 2 + sw / 4, base - slab / 2), "耐圧盤（鉄筋コンクリート造）", 2.5});
+    view.bracingMarks.back().area = true;  // lane drawpolish1: the slab's body
   } else {
     const double fw = in.value("footing_width", 450.0), ft = in.value("footing_thickness", 150.0);
     concrete({P(-sw / 2, top), P(sw / 2, top), P(sw / 2, base), P(fw / 2, base), P(fw / 2, base - ft), P(-fw / 2, base - ft),
@@ -1015,6 +1016,7 @@ std::optional<draw::View> foundationDetailView(const Document& document) {
           m.offset = gp_Vec2d(0, low - head - 200);
       std::string words = "鋼管杭 Φ" + number(d) + (t > 0 ? "×" + number(t) : std::string()) + "（杭の仕様表）";
       view.bracingMarks.push_back({P(u, head - 350), words, 2.5});
+      view.bracingMarks.back().area = true;  // lane drawpolish1: the pile's body
     } else {
       view.calculationNotes.push_back("杭がありますが、鋼管の径が未入力のため杭頭を描いていません（杭の仕様表）。");
     }

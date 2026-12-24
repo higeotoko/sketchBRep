@@ -33,6 +33,7 @@ add_library(sbr_ui STATIC
   SiteDrainageDialog.cpp
   SiteFenceDialog.cpp
   ExteriorWorksDialog.cpp
+  SiteMarkersDialog.cpp
   SitePassageDialog.cpp
   MepDialog.cpp  # docs/lanes/mep1.md
   PipeRunTool.cpp  # docs/lanes/mep1.md 段 2

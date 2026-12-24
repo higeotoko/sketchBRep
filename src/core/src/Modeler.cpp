@@ -4,6 +4,7 @@
 #include "TrimWall.h"  // lane trimedit
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include "sbr/doc/SitePassage.h"  // lane refcompare1
+#include "sbr/doc/SiteMarkers.h"  // lane refcompare2
 #include "sbr/doc/ExteriorWorks.h"  // lane exterior1
 #include "sbr/InputGuard.h"  // lane robust1
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
@@ -12,6 +13,7 @@
 #include "sbr/doc/DistrictPlan.h"  // lane district
 #include "sbr/doc/SelectionTools.h"  // lane smalltools
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetAgreement.h"  // lane drawpolish1
 #include "sbr/doc/SheetParts.h"
 #include "sbr/doc/OtherLaws.h"  // lane otherlaw1
 #include "sbr/doc/GroundLevel.h"
@@ -4884,6 +4886,14 @@ Status Modeler::setExteriorWorks(const std::string& json) {  // lane exterior1
   if (!normalized) return Status::failure(normalized.error());
   if (*normalized == document_.settings().exteriorWorks) return Status::success();
   editSettings(document_, history_, "Exterior Works", [&](PersistentSettings& s) { s.exteriorWorks = *normalized; });
+  return Status::success();
+}
+
+Status Modeler::setSiteMarkers(const std::string& json) {  // lane refcompare2
+  const auto normalized = normalizeSiteMarkers(document_, json);
+  if (!normalized) return Status::failure(normalized.error());
+  if (*normalized == document_.settings().siteMarkers) return Status::success();
+  editSettings(document_, history_, "Site Markers", [&](PersistentSettings& s) { s.siteMarkers = *normalized; });
   return Status::success();
 }
 
@@ -10273,6 +10283,15 @@ std::optional<Modeler::InsulationBand> Modeler::insulationBand(const Document& d
         }
         d += l.thickness;
       }
+      // Lane drawpolish1: 充填 with no layer named as insulation: in the layer it is filled in (垂木, 根太), not half way down.
+      if (band.place != "layer")
+        if (const auto in = insulatedLayers(document, object); !in.empty()) {
+          d = 0.0;
+          for (std::size_t k = 0; k < in.front(); ++k) d += usage->layers[k].thickness;
+          band.depth = d + usage->layers[in.front()].thickness / 2;
+          band.thickness = usage->layers[in.front()].thickness;
+          band.place = "core";
+        }
     }
   }
   return band;

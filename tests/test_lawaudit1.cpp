@@ -121,11 +121,13 @@ TEST_F(LawAudit, TheEvacuationSectionCountsEachStoreyOnce) {
   ASSERT_TRUE(m.setProjectOutline({{"main_use", "一戸建ての住宅"}}));
   ASSERT_TRUE(m.setLevels({{"", "1FL", 0}, {"", "2FL", 3000}, {"", "木造架構 1 1FL", 0}, {"", "木造架構 1 2FL", 3000}, {"", "RFL", 6000}}));
   auto r = row(doc::permitRoomLawChecks(m.document()), kEvacuation);
-  EXPECT_EQ(r.state, "対象外") << r.details;
-  EXPECT_NE(r.details.find("階数 2"), std::string::npos) << r.details;
+  // Two storeys give no reason of 令第117条; with no 居室 yet the row waits (lane codereview3), it is not 対象外.
+  EXPECT_EQ(r.state, "未評価") << r.details;
+  EXPECT_EQ(r.details.find("階数"), std::string::npos) << r.details;
   ASSERT_TRUE(m.setLevels({{"", "1FL", 0}, {"", "2FL", 3000}, {"", "3FL", 6000}}));
   r = row(doc::permitRoomLawChecks(m.document()), kEvacuation);
   EXPECT_EQ(r.state, "要確認") << r.details;
+  EXPECT_NE(r.details.find("階数 3"), std::string::npos) << r.details;
 }
 
 // 法第52条第2項: 幅員 × 4/10 has no rounding: 5.47 m → 218.8 %, not 219 %.
@@ -187,13 +189,13 @@ TEST_F(LawAudit, EveryMachineOfAKindMustMeetTheSpecification) {
     return std::string("(none)");
   };
   const json led{{"kind", "lighting"}, {"name", "LED ダウンライト"}}, bulb{{"kind", "lighting"}, {"name", "白熱灯"}};
-  EXPECT_EQ(verdict({led}, "照明設備"), "適");
+  EXPECT_EQ(verdict(json::array({led}), "照明設備"), "適");
   EXPECT_NE(verdict({led, bulb}, "照明設備"), "適");
   const json pump{{"kind", "hot_water"}, {"name", "エコキュート"}}, gas{{"kind", "hot_water"}, {"name", "ガス給湯機"}, {"value", "モード熱効率 70%"}};
-  EXPECT_EQ(verdict({pump}, "給湯設備"), "適");
+  EXPECT_EQ(verdict(json::array({pump}), "給湯設備"), "適");
   EXPECT_NE(verdict({pump, gas}, "給湯設備"), "適");
   const json good{{"kind", "ventilation"}, {"name", "換気扇"}, {"value", "比消費電力 0.3"}}, poor{{"kind", "ventilation"}, {"name", "換気扇"}, {"value", "比消費電力 0.4"}};
-  EXPECT_EQ(verdict({good}, "換気設備"), "適");
+  EXPECT_EQ(verdict(json::array({good}), "換気設備"), "適");
   EXPECT_NE(verdict({good, poor}, "換気設備"), "適");
 }
 
