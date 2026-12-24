@@ -109,6 +109,13 @@ def wc_marks(save, rooms, first=1):
     return out
 
 
+def swing_to(save, rooms, name, x, y):
+    """戸の開く側を、平面の点で決める（point_opening_fitting）。x・y は間。"""
+    n = [o["name"] for r in rooms for o in r["openings"]].index(name)
+    return call("point_opening_fitting", {"host": f"${save}.openings.{n}.host", "opening": f"${save}.openings.{n}.number",
+                                          "point": [p(x), p(y)]})
+
+
 PASSAGE = {"width": 600, "height": 330, "reinforcement": {"bar": "D13", "extend": 550, "diagonal": "D10", "anchorage": 400}}
 CEILING = {"material": "高性能グラスウール 16K", "thickness_mm": 155, "conductivity": 0.038, "position": "ceiling", "placement": "fill"}
 APPS = {"water": "給水装置工事の申込み", "sewer": "排水設備の計画の確認"}

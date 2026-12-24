@@ -4,6 +4,7 @@
 
 #include <nlohmann/json.hpp>
 #include <array>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -230,4 +231,47 @@ TEST_F(Houses2, ACeilingIsOpenUnderTheHoleOfTheFloorAbove) {
   ok("set_room_finish", {{"room", laid.at("rooms")[0].at("id")}, {"ceiling_height", 2500}});
   EXPECT_NEAR(width()[2], floor1 + 2500, 1);
   EXPECT_NEAR(width()[3], 5 * M, 1);
+}
+
+// A place along two walls to the same room (an L-shaped hall round it) is asked about, not put on one of them without a word.
+// (Before: 例題J's bedroom door was cut in the wall to the 土間, not in the one to the corridor.)
+TEST_F(Houses2, APlaceOnTwoWallsToTheSameRoomIsAskedAbout) {
+  const auto rooms = [](json door) {
+    json hall = {{"name", "ホール"}, {"points", {{0, 0}, {8 * M, 0}, {8 * M, 2 * M}, {2 * M, 2 * M}, {2 * M, 6 * M}, {0, 6 * M}}}};
+    return json{{"base", 0}, {"height", 2700}, {"rooms", {hall, rect("洋室", 2, 2, 8, 6, json::array({door}))}}};
+  };
+  json door = {{"name", "洋室 入口"}, {"to", "ホール"}, {"at", 3 * M}, {"width", 780}, {"height", 2000}};
+  const json r = run("layout_storey", rooms(door));
+  EXPECT_FALSE(r.value("ok", true));
+  const std::string why = r.value("error", std::string());
+  EXPECT_NE(why.find("洋室 入口"), std::string::npos) << why;
+  EXPECT_NE(why.find("south"), std::string::npos) << why;
+  EXPECT_NE(why.find("west"), std::string::npos) << why;
+  door["side"] = "south";
+  const json laid = ok("layout_storey", rooms(door));
+  EXPECT_EQ(laid.at("openings")[0].at("at"), json({3 * M, 2 * M}));
+}
+
+// A narrow room beside a hall whose outline goes round it: its name is in it. (Before: 例題K's 「クローゼット」 was on the stair.)
+TEST_F(Houses2, ANarrowRoomsNameIsNotInTheHallRoundIt) {
+  ok("set_levels", {{"levels", {{{"name", "1FL"}, {"elevation", 0}}}}});
+  json hall = {{"name", "ホール"}, {"points", {{0, 4 * M}, {5 * M, 4 * M}, {5 * M, 8 * M}, {3 * M, 8 * M}, {3 * M, 11 * M}, {2 * M, 11 * M}, {2 * M, 9 * M}, {0, 9 * M}}}};
+  const json door = {{"to", "子供室"}, {"at", 9.5 * M}, {"width", 1650}, {"height", 2000}, {"fitting", {{"type", "sliding_double"}}}};
+  ok("layout_storey", {{"base", 0}, {"height", 2700},
+                       {"rooms", {hall, rect("納戸", 0, 9, 2, 11), rect("クローゼット", 3, 8, 4, 11, json::array({door})), rect("子供室", 4, 8, 8, 11),
+                                  rect("居間", 5, 4, 8, 8)}}});
+  const auto set = drawingSet(m.document(), DrawingSetSpec{});
+  ASSERT_TRUE(set) << set.error();
+  std::optional<gp_Pnt2d> closet, bedroom;
+  for (std::size_t i = 0; i < set->names.size(); ++i)
+    if (set->names[i].find("1FL 平面図") != std::string::npos)
+      for (const draw::Item& item : set->sheets[i].items) {
+        if (item.kind != draw::Item::Kind::Text || item.points.empty()) continue;
+        if (item.text.rfind("クローゼット", 0) == 0 && !closet) closet = item.points.front();
+        if (item.text.rfind("子供室", 0) == 0 && !bedroom) bedroom = item.points.front();
+      }
+  ASSERT_TRUE(closet && bedroom);
+  // the closet's middle is 2.5 modules west of the bedroom's; the hall's part by the stair, 4.5 or more
+  EXPECT_LT(bedroom->X() - closet->X(), 3.6 * M);
+  EXPECT_GT(bedroom->X() - closet->X(), 1.4 * M);
 }

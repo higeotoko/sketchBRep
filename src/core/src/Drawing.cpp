@@ -1459,6 +1459,8 @@ std::string formatMm(double v) {
 
 }  // namespace
 
+std::optional<Item> insulationMark(const gp_Pnt2d& a, const gp_Pnt2d& b, double thickness, double scale) { return insulationZigzag(a, b, thickness, scale); }
+
 namespace detail {
 double levelDatumZ(const doc::Document& document) { return siteDatumZ(document); }  // lane nobori6
 }  // namespace detail

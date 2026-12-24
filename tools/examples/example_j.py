@@ -10,7 +10,7 @@
 値・敷地・人の名前はすべて架空。単位は間（910）で書き、p() で mm にする。
 """
 from house_kit import (earth_floor_insulation, BACK_DOOR, CEILING, CLOSET, DOOR, ENTRANCE, FOLD, M, PASSAGE, SLIDE1, WC_DOOR, area_m2, call, device, fan, frame_calls,
-                       interior_materials, mado, op, other_laws, p, pipe_materials, room, wc_marks, write)
+                       interior_materials, mado, op, other_laws, p, pipe_materials, room, swing_to, wc_marks, write)
 
 F = "架空（例題J）"
 NX, NY = 13, 8
@@ -41,7 +41,7 @@ ROOMS = [
     room("浴室", (0, 6, 2, 8), "浴室", "bath", ch=2200, vent="equipment",
          ventilation={"fan_m3h": 100, "fan_unit": "浴室換気扇（架空）"}, openings=[
         op("浴室 北", "north", at=1.5, sill=1300, fit=mado("mado-07407")),
-        op("浴室 入口", to="洗面脱衣室", at=1.5, size=(700, 2000), fit=FOLD)]),
+        op("浴室 入口", to="洗面脱衣室", at=0.5, size=(700, 2000), fit=FOLD)]),
     room("トイレ", (2, 6, 3, 8), "便所", "wet", vent="equipment", openings=[
         op("トイレ 北", "north", at=2.5, sill=1300, fit=mado("mado-06007")),
         op("トイレ 入口", to="玄関・ホール", at=2.5, fit=WC_DOOR)]),
@@ -50,7 +50,7 @@ ROOMS = [
     room("玄関・ホール", HALL, "玄関・廊下", openings=[op("玄関", "north", at=5, fit=ENTRANCE)], at=(5, 5)),
     room("洋室2", (6, 5, 9, 8), "書斎", daylight="dwelling", vent="window", ventilation=FAN, openings=[
         op("洋室2 北", "north", at=8, sill=900, fit=mado("mado-16511")),
-        op("洋室2 入口", to="玄関・ホール", at=7.5, fit=DOOR)]),
+        op("洋室2 入口", "south", to="玄関・ホール", at=7.5, fit=DOOR)]),
     room("クローゼット", (10, 4, 13, 5), "収納", "closet", openings=[
         op("クローゼット 入口", to="洋室1", at=11.5, fit=CLOSET)]),
     room("洋室1", (9, 5, 13, 8), "寝室", daylight="dwelling", vent="window", ventilation=FAN, openings=[
@@ -127,7 +127,7 @@ DRAINAGE = {
     "no_retaining_wall": True, "rain_outlet": "敷地内浸透（雨水浸透桝 4 か所）", "source": "架空の下水道台帳・現況測量図（例題J）"}
 
 FIXTURES = [
-    ("lidea-1616", (p(1), p(7), FL1), False), ("piara-750", (p(1), p(5.9), FL1), False), ("pf-6464", (p(1.6), p(5.5), FL1), False),
+    ("lidea-1616", (p(1), p(7), FL1), False), ("piara-750", (p(1.5), p(5.9), FL1), False), ("pf-6464", (420, p(4) + 420, FL1), False),
     ("satis-s", (p(2.5), p(7.7), FL1), False), ("sierra-wall-2550", (300, 1700, FL1), False)]
 
 
@@ -138,8 +138,8 @@ def devices():
         device("heat_detector", 1500, 2700, c, mount="ceiling"),
         device("smoke_detector", p(11), p(2.6), c, mount="ceiling"), device("smoke_detector", p(11), p(6.3), c, mount="ceiling"),
         device("smoke_detector", p(7.5), p(6.3), c, mount="ceiling"),
-        device("cooking_appliance", 400, 2700, FL1 + 850, note="IHクッキングヒーター 3口（架空）", fuel="electric"),
-        device("range_hood", 250, 2700, h, [-1, 0], "150φ FL+2100", flow_m3h=400, flow_source="架空の製品資料（例題J）"),
+        device("cooking_appliance", 400, 850, FL1 + 850, note="IHクッキングヒーター 3口（架空）", fuel="electric"),
+        device("range_hood", 250, 850, h, [-1, 0], "150φ FL+2100", flow_m3h=400, flow_source="架空の製品資料（例題J）"),
         device("supply_vent", p(4.5), 150, h, [0, 1], supply), device("supply_vent", p(9.5), 150, h, [0, 1], supply),
         device("supply_vent", p(6.5), D - 150, h, [0, -1], supply), device("supply_vent", W - 150, p(5.5), h, [-1, 0], supply),
         device("exhaust_fan", 150, p(4.5), h, [-1, 0], "24h 100φ 150 m³/h FL+2100"),
@@ -148,7 +148,7 @@ def devices():
         device("undercut", p(5.5), p(4), FL1 + 100, [0, 1]), device("undercut", p(9.5), p(4), FL1 + 100, [0, 1]),
         device("undercut", p(7.5), p(5), FL1 + 100, [0, -1]), device("undercut", p(9.5), p(5), FL1 + 100, [0, -1]),
         device("undercut", p(2), p(4.5), FL1 + 100, [-1, 0]),
-        device("floor_hatch", p(1), p(4.7), FL1), device("ceiling_hatch", p(1), p(5), FL1 + CH, note="450×450"),
+        device("floor_hatch", p(1.3), p(4.6), FL1), device("ceiling_hatch", p(1), p(5), FL1 + CH, note="450×450"),
         device("water_heater", -700, 6800, 0, note="エコキュート（架空）"),
         device("water_meter", 6500, 10200, 0, note="20φ（架空）"), device("stop_valve", 6100, 9900, 0, note="20φ（架空）"),
         device("service_point", W - 300, D + 400, FL1 + 2600, note="架空引込み（架空）"),
@@ -173,6 +173,8 @@ def build(path):
         call("fit_walls_to_roof", {"roof": "$roof.id"}),
         *frame_calls(more, {"replace": "$frame.frame"}),
         *wc_marks("l1", ROOMS),
+        swing_to("l1", ROOMS, "洋室2 入口", 7.2, 5.5),
+        swing_to("l1", ROOMS, "洋室1 入口", 9.2, 5.5),        # 室の側へ開く（廊下の突き当たりで主寝室の戸をふさがない）
         call("pin_to_grid", {}),
         # 3. 敷地
         call("create_polygon", {"points": SITE, "name": "敷地"}, save="site"),

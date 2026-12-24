@@ -44,7 +44,7 @@ ROOMS1 = [
         op("LDK 東", "east", at=6, sill=900, fit=mado("mado-16511")), op("キッチン 東", "east", at=9.5, sill=1300, fit=mado("mado-07407")),
         op("勝手口", "north", at=8.5, fit=BACK_DOOR), op("LDK 入口", to="玄関・ホール", at=6.5, fit=DOOR)]),
     room("トイレ", (0, 4, 1, 6), "便所", "wet", vent="equipment", openings=[
-        op("トイレ 西", "west", at=4.5, sill=1300, fit=mado("mado-06007")), op("トイレ 入口", to="玄関・ホール", at=5.5, fit=WC_DOOR)]),
+        op("トイレ 西", "west", at=4.5, sill=1300, fit=mado("mado-06007")), op("トイレ 入口", to="玄関・ホール", at=5.5, size=(780, 2000), fit=SLIDE1)]),
     room("玄関・ホール", HALL1, "玄関・廊下・階段", at=(3, 6), openings=[op("玄関", "north", at=3, fit=ENTRANCE)]),
     room("土間収納", (0, 9, 2, 11), "収納", "closet", openings=[op("土間収納 入口", to="玄関・ホール", at=9.5, fit=DOOR)]),
     room("洗面脱衣室", (4, 9, 6, 11), "洗面所", "wet", vent="equipment", openings=[
@@ -122,7 +122,7 @@ BEARING1 = [
     (X, (8, 9), (8, 10)), (X, (8, 10), (8, 11)),                                                    # X9 通り（2 階の東の壁の下）
 ]
 BEARING2 = [
-    (X, (0, 0), (1, 0)), (X, (4, 0), (3, 0)), (X, (7, 4), (8, 4)),
+    (S, (0, 0), (1, 0)), (S, (4, 0), (3, 0)), (X, (7, 4), (8, 4)),
     (S, (0, 11), (1, 11)), (S, (4, 11), (5, 11)), (S, (8, 11), (7, 11)), (S, (5, 8), (6, 8)), (S, (8, 8), (7, 8)),
     (S, (0, 0), (0, 1)), (S, (0, 3), (0, 4)), (S, (0, 7), (0, 6)), (S, (0, 9), (0, 10)),
     (S, (4, 0), (4, 1)), (S, (4, 4), (4, 3)), (X, (8, 8), (8, 9)), (X, (8, 11), (8, 10)),
@@ -148,16 +148,16 @@ DRAINAGE = {
         {"kind": "sewage_basin", "at": [5900, 10900], "name": "No.5"}, {"kind": "sewage_basin", "at": [4300, 12400], "name": "最終汚水桝"},
         {"kind": "public_basin", "at": [4300, 13500], "note": "公共汚水桝（架空）"},
         {"kind": "rain_basin", "at": [-1100, -900], "name": "雨水浸透桝1"}, {"kind": "rain_basin", "at": [4500, -900], "name": "雨水浸透桝2"},
-        {"kind": "rain_basin", "at": [10200, 2700], "name": "雨水浸透桝3"},
+        {"kind": "rain_basin", "at": [10200, 2700], "name": "雨水浸透桝3"}, {"kind": "rain_basin", "at": [700, 11400], "name": "雨水浸透桝4"},
         {"kind": "downspout", "at": [-100, -100], "name": "1"}, {"kind": "downspout", "at": [p(4) + 100, -100], "name": "2"},
-        {"kind": "downspout", "at": [W + 100, p(4) - 100], "name": "3"}],
+        {"kind": "downspout", "at": [W + 100, p(4) - 100], "name": "3"}, {"kind": "downspout", "at": [-100, D + 100], "name": "4"}],
     "routes": [
         {"kind": "sewage", "points": [[-800, 4500], [-800, 10700], [-800, 12400], [4300, 12400], [4300, 13500]], "pipe": "VUφ100", "slope": "1/50"},
         {"kind": "sewage", "points": [[9900, 8800], [9900, 10900], [5900, 10900], [4300, 12400]], "pipe": "VUφ100", "slope": "1/50"},
         *[{"kind": "rain", "points": [a, b], "pipe": "VUφ100", "slope": "1/100"} for a, b in (
-            ([-100, -100], [-1100, -900]), ([p(4) + 100, -100], [4500, -900]), ([W + 100, p(4) - 100], [10200, 2700]))]],
+            ([-100, -100], [-1100, -900]), ([p(4) + 100, -100], [4500, -900]), ([W + 100, p(4) - 100], [10200, 2700]), ([-100, D + 100], [700, 11400]))]],
     "sewers": [{"points": [[X0 - 1000, 16000], [X1 + 1000, 16000]], "label": "公共下水道（分流式・汚水）φ200（架空）"}],
-    "no_retaining_wall": True, "rain_outlet": "敷地内浸透（雨水浸透桝 3 か所）", "source": "架空の下水道台帳・現況測量図（例題K）"}
+    "no_retaining_wall": True, "rain_outlet": "敷地内浸透（雨水浸透桝 4 か所）", "source": "架空の下水道台帳・現況測量図（例題K）"}
 
 FIXTURES = [
     ("lidea-1616", (p(7), p(10), FL1), False), ("piara-750", (p(5.8), p(10.4), FL1), False), ("pf-6464", (p(4.2), p(10.3), FL1), False),
@@ -219,7 +219,7 @@ def build(path):
         call("create_balcony", {"host": S2W, "at": [p(2.5), -455], "width": 2730, "depth": 910, "top": FL2 - 100, "rail": "bars",
                                 "rail_height": 1100, "waterproof": "FRP防水", "drain": "排水口 1 か所・オーバーフロー管（架空）"}, save="balcony"),
         *frame_calls(more, {"replace": "$frame.frame"}),
-        *wc_marks("l1", ROOMS1), *wc_marks("l2", ROOMS2, 2),
+        *wc_marks("l1", ROOMS1), *wc_marks("l2", ROOMS2, 1),
         call("pin_to_grid", {}),
         # 5. 敷地
         call("create_polygon", {"points": SITE, "name": "敷地"}, save="site"),
@@ -314,10 +314,10 @@ def build(path):
             "height_m": 7.6, "co_designated": False, "wind_coefficient_cm_m2": 50, "input_basis": "見付面積は見付面積算定図の区画の和（" + F + "）",
             "floors": [{"id": "1", "name": "1階", "area_m2": area_m2(OUT1), "wind_x_m2": WIND1[0], "wind_y_m2": WIND1[1], "walls_complete": True,
                         "plan": {"x": [0, W], "y": [0, D]}, "side_areas_m2": "$frame2.first_floor.side_areas_m2",
-                        "wd_n_m2": 3850, "wd_source": "壁量計算表の重さ 231.2 kN に積載の差（令85条（ろ）1,300 − （は）600 N/m²）× 2階 59.62 m² を足し、71.21 m² で割った（" + F + "）"},
+                        "wd_n_m2": 3410, "wd_source": "壁量計算表の重さ 207.4 kN に積載の差（令85条（ろ）1,300 − （は）600 N/m²）× 2階 49.68 m² を足し、71.21 m² で割った（" + F + "）"},
                        {"id": "2", "name": "2階", "area_m2": area_m2(FLOOR2), "wind_x_m2": WIND2[0], "wind_y_m2": WIND2[1], "walls_complete": True,
                         "plan": {"x": [0, p(8)], "y": [0, D]}, "side_areas_m2": SIDE2,
-                        "wd_n_m2": 1280, "wd_source": "壁量計算表の重さ 75.6 kN ÷ 床面積 59.62 m²（" + F + "）"}], "walls": []}}),
+                        "wd_n_m2": 1350, "wd_source": "壁量計算表の重さ 66.6 kN ÷ 床面積 49.68 m²（" + F + "）"}], "walls": []}}),
         *bearing_calls(),
         call("set_beam_timber", {"roles": {"default": {"row": "machine/sugi/E70"}}}),
         # 8. 土間・基礎・ポーチ
@@ -357,8 +357,8 @@ def build(path):
 # 2 階の側端部分（各方向の両端 1/4）の床面積（吹抜けも入れる：大きい方＝安全側）：L 字なので箱の面積では出ない。X の端は西・東の 2 間、Y の端は南・北の 2.75 間。
 SIDE2 = {"X": [p(4) * p(2.75) / 1e6, p(8) * p(2.75) / 1e6], "Y": [p(2) * p(11) / 1e6, p(2) * p(7) / 1e6]}
 MAT = {"type": "mat", "frame": "$frame.frame", "stem_width": 150, "stem_height": 550, "slab_thickness": 150,
-       # 人通口：自動だと耐力壁の柱のそばのボルトに当たる 2 区画は、置く所を決める
-       "passages": [{"at": q, **PASSAGE} for q in ([p(6), 9460], [p(1), 4910])]}
+       # 人通口：自動だと耐力壁の柱のそばのボルトに当たる 2 区画と、柱が片側にしか無い所を選ぶ階段の下は、置く所を決める
+       "passages": [{"at": q, **PASSAGE} for q in ([p(6), 9460], [p(1), 4910], [p(2), p(8.5)])]}
 REBAR = {"rebar": {"top": {"bar": "D13", "count": 1}, "bottom": {"bar": "D13", "count": 1},
                    "vertical": {"bar": "D10", "pitch": 200, "hook": True}, "web": {"bar": "D10", "count": 1},
                    "slab": {"bar": "D13", "pitch": 200, "both_ways": True, "layers": 1}, "grade": "SD295", "concrete_fc": 24, "slump": 18,

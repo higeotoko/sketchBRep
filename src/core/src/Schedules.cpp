@@ -2861,10 +2861,27 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
   if (!plain.empty())
     out.push_back({"仕様の無い壁", "未入力", "厚さだけで断熱も無い壁 " + std::to_string(plain.size()) + " 枚。仕様（層）か断熱を入れます。", plain, true});
   std::vector<ObjectId> bare;
-  int parts = 0, underCeiling = 0;
+  int parts = 0, underCeiling = 0, innerFloors = 0;
+  // Lane houses2: a floor within the envelope (an upper storey's, or one given as 外皮でない) wants none, as envelopeInputs reads it
+  // (each storey's floor drawn, a two-storey house was told 「断熱 未入力」).
+  std::optional<double> lowestWall;
+  for (const Object& o : document.objects())
+    if (attribute(o, "kind") == "wall" && !o.shape.IsNull())
+      if (const Bnd_Box box = document.worldBounds(o); !box.IsVoid()) lowestWall = std::min(lowestWall.value_or(1e300), box.CornerMin().Z());
   for (const Object& o : document.objects()) {
     const std::string kind = attribute(o, "kind");
     if (kind != "slab" && kind != "roof") continue;
+    if (attribute(o, "insulation").empty()) {
+      const nlohmann::json given = nlohmann::json::parse(attribute(o, "envelope"), nullptr, false);
+      const std::string adjacent = given.is_object() ? given.value("adjacent", std::string()) : std::string();
+      const Bnd_Box box = o.shape.IsNull() ? Bnd_Box() : document.worldBounds(o);
+      const bool upper = kind == "slab" && adjacent.empty() && attribute(o, "insulation_exposure").empty() && lowestWall && !box.IsVoid() &&
+                         box.CornerMax().Z() > *lowestWall + 600.0;
+      if (adjacent == "none" || upper) {
+        ++innerFloors;
+        continue;
+      }
+    }
     ++parts;
     if (!attribute(o, "insulation").empty()) continue;
     // docs/lanes/rooflayers.md (A3-4): a roof over a ceiling with insulation (天井断熱・桁上断熱): the envelope is there.
@@ -2877,7 +2894,10 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
                        std::to_string(parts - static_cast<int>(bare.size()) - underCeiling) + "。" +
                        (underCeiling > 0 ? "\n屋根 " + std::to_string(underCeiling) +
                                                " は、下の天井の断熱（天井断熱・桁上断熱）を外皮として数えました（屋根そのものには要りません）。"
-                                         : std::string()),
+                                         : std::string()) +
+                       (innerFloors > 0 ? "\n外皮でない床・屋根 " + std::to_string(innerFloors) +
+                                              " は数えていません（上の階の床など。外気の上に出る床は、床を選んで断熱と「外気に接する部分」を入れます）。"
+                                        : std::string()),
                    bare, !bare.empty()});
   // docs/350: the openings of the envelope only; the doors in partitions (walls of an interior kind) are left out.
   std::vector<OpeningRow> openings;

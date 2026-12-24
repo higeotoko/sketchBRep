@@ -256,6 +256,7 @@ json layoutStorey(doc::Modeler& m, const json& a) {
       if (o.contains("at")) {
         // lane guidefix1 (不具合 10): a number, or the grid line it stands on ("X3" on a south / north side, "Y2" on the others)
         std::string why;
+        std::vector<std::string> fits;  // lane houses2: the sides of the room the same place falls on (an L-shaped hall round it)
         for (const layout::Run& u : runs) {
           double want = 0.0;
           try {
@@ -264,9 +265,19 @@ json layoutStorey(doc::Modeler& m, const json& a) {
             why = e.what();
             continue;
           }
-          if (want >= u.a[axisOf(u)] - 1e-6 && want <= u.b[axisOf(u)] + 1e-6) run = &u, along = want;
+          if (want >= u.a[axisOf(u)] - 1e-6 && want <= u.b[axisOf(u)] + 1e-6) {
+            run = &u, along = want;
+            if (std::find(fits.begin(), fits.end(), u.side) == fits.end()) fits.push_back(u.side);
+          }
         }
         const std::string word = o.at("at").is_string() ? o.at("at").get<std::string>() : o.at("at").dump();
+        if (fits.size() > 1) {
+          std::string names;
+          for (const std::string& k : fits) names += (names.empty() ? "" : "・") + k;
+          throw ApiError("室「" + regions[r].name + "」の開口" +
+                         (o.contains("name") && o.at("name").is_string() ? "「" + o.at("name").get<std::string>() + "」" : std::string()) +
+                         "の位置 " + word + " は、2 つ以上の辺の壁に当てはまります（" + names + "）。'side' でどの辺かを書きます");
+        }
         if (!run)
           throw ApiError("室「" + regions[r].name + "」の開口の位置 " + word + " は、その辺の壁の上にありません" + (why.empty() ? std::string() : "（" + why + "）"));
       } else {
