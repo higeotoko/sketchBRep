@@ -108,6 +108,7 @@
 #include "sbr/doc/ConstructionSet.h"  // lane ceiling1
 #include "sbr/doc/SubmissionSet.h"  // lane submitset
 #include "sbr/doc/SmokeWindowless.h"  // lane smoke2
+#include "sbr/doc/WindLoad.h"  // lane wind1
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include "sbr/geom/FaceRef.h"
@@ -6828,6 +6829,37 @@ const std::vector<CommandDef>& commands() {
        "only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::loadInputsReport(m.document())); }},
+      {"set_wind_load",
+       "docs/lanes/wind1.md: the inputs of the wind pressure (令第87条・告示1454号): 'roughness' (地表面粗度区分 I, II, III or IV: "
+       "only on the person's word, I / II / IV being zones of the 特定行政庁's rules; never chosen from the look of the "
+       "place), 'source' (what the 区分 was read from, one line), 'split' (half: a storey takes the wind above half its "
+       "height, the default; fl1350: above its floor + 1.35 m, as the wall quantity's 見付面積), 'height_m' and "
+       "'eave_height_m' (above the ground, instead of the model's; null: the model's again). Keys not named stay; \"\" or "
+       "null takes one away. V0 is the site's (set_site_region). One undo step. Answers as wind_load.",
+       SCHEMA({"type": "object", "properties": {"roughness": {"enum": ["", "I", "II", "III", "IV", null]},
+               "source": {"type": ["string", "null"]}, "split": {"enum": ["half", "fl1350", null]},
+               "height_m": {"type": ["number", "null"]}, "eave_height_m": {"type": ["number", "null"]}}}),
+       [](doc::Modeler& m, const json& a) {
+         doc::WindLoadInputs in = doc::windLoadInputsOf(m.document());
+         const auto given = [&](const char* key) { return a.contains(key) && !a.at(key).is_null(); };
+         if (a.contains("roughness")) in.roughness = given("roughness") ? text(a, "roughness") : std::string();
+         if (a.contains("source")) in.source = given("source") ? text(a, "source") : std::string();
+         if (a.contains("split")) in.split = given("split") ? text(a, "split") : std::string("half");
+         if (a.contains("height_m")) in.heightM = given("height_m") ? number(a, "height_m") : 0.0;
+         if (a.contains("eave_height_m")) in.eaveM = given("eave_height_m") ? number(a, "eave_height_m") : 0.0;
+         must(doc::setWindLoadInputs(m, in));
+         return json::parse(doc::windLoadReport(m.document()));
+       }},
+      {"wind_load",
+       "docs/lanes/wind1.md: the wind pressure of 令第87条 and 告示1454号 on the model, a reference, never a pass: H, Er, Gf, E, "
+       "V0 (the site's), q (N/m2); 'rows' per direction (X, Y: the force along it) and storey, top storey first: area_m2, "
+       "q_n_m2, cf, force_kn, shear_kn (層せん断力), the larger of the two ways the wind blows; 'sides' each way with its "
+       "parts (風上・風下の壁・屋根 with their Cpe) and what goes straight to the foundation; 'roof' each roof plane's "
+       "coefficients (Cpe, Cf = Cpe - Cpi) and W per m2 for the uplift (no fastening is checked). status not_evaluated with "
+       "'missing' in words when the 粗度区分, V0, a height or the storeys are not known: areas are given, no force is. "
+       "'reading' and 'notes' say what the law does not and what is left out: pass them on with the numbers. Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::windLoadReport(m.document())); }},
       {"floor_post_loads",
        "docs/lanes/loads.md: each steel floor post's load against its product: the area it holds up (half way to the next "
        "supports along its 大引, half way to the next 大引 / 土台 across) x (the floor's fixed load + 床ばり + the live load, "
@@ -10642,6 +10674,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "envelope_inputs",  // docs/lanes/energy1.md
       "floor_post_products",  // docs/lanes/permit-gaps.md
       "load_inputs", "floor_post_loads",  // docs/lanes/loads.md
+      "wind_load",  // docs/lanes/wind1.md
       "home_fire_alarms",  // docs/lanes/smallfix4.md
       "beam_timber", "check_upper_column_beams", "check_beams",  // docs/lanes/beamcheck.md, beams2.md
       "seismic_load",  // docs/lanes/seismic1.md
@@ -10762,6 +10795,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_frame_joints", "frame_joints"},  // lane frame238 (B)
       {"add_bearing_wall", "bearing_walls"}, {"remove_bearing_wall", "bearing_walls"}, {"add_frame_column", "check_frame"}, {"set_column_joints", "column_n_values"}, {"add_bearing_walls", "bearing_walls"}, {"apply_structure_fixes", "check_structure"},  // lane bearingwall (M-5)
       {"set_load_inputs", "load_inputs"},  // docs/lanes/loads.md
+      {"set_wind_load", "wind_load"},  // docs/lanes/wind1.md
       {"set_home_fire_alarm_exemption", "home_fire_alarms"},  // docs/lanes/smallfix4.md
       {"set_beam_timber", "beam_timber"},  // docs/lanes/beamcheck.md
       {"set_seismic_inputs", "seismic_load"},  // docs/lanes/seismic1.md

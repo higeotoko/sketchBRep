@@ -53,6 +53,7 @@ add_executable(sbr_core_tests
   test_sway1.cpp  # docs/lanes/sway1.md
   test_lw1.cpp  # docs/lanes/lw1.md
   test_seismic1.cpp  # docs/lanes/seismic1.md
+  test_wind1.cpp  # docs/lanes/wind1.md
   test_drawlabels.cpp  # docs/lanes/drawlabels.md
   test_drawsmall2.cpp  # docs/lanes/drawsmall2.md
   test_frame238.cpp  # docs/lanes/frame238.md
@@ -704,6 +705,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_seismic1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_seismic1 COMMAND sbr_seismic1_gui_tests)
   set_tests_properties(gui_seismic1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_wind1_gui_tests test_wind1_gui.cpp)  # docs/lanes/wind1.md
+  set_target_properties(sbr_wind1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_wind1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_wind1 COMMAND sbr_wind1_gui_tests)
+  set_tests_properties(gui_wind1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_sway1_gui_tests test_sway1_gui.cpp)  # docs/lanes/sway1.md
   set_target_properties(sbr_sway1_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_sway1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

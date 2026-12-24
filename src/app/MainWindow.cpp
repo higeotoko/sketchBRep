@@ -2523,6 +2523,8 @@ void MainWindow::buildMenus() {
   timber->addSeparator();
   timber->addAction(tr("木造の壁量..."), this, &MainWindow::showWallQuantityDialog)
       ->setObjectName(QStringLiteral("wallQuantityAction"));
+  timber->addAction(tr("風圧力（令87条）..."), this, &MainWindow::showWindLoadDialog)
+      ->setObjectName(QStringLiteral("windLoadAction"));  // lane wind1
   timber->addAction(tr("壁の区間候補（開口を除く）..."), this, &MainWindow::showWallBaysDialog)
       ->setObjectName(QStringLiteral("wallBaysAction"));
   // Lane bearingwall (M-5): one bearing wall on the selected wall (or between two columns), as add_bearing_wall.
@@ -3373,7 +3375,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
   auto* timberMenu = new QMenu(timber);
   timberMenu->setObjectName(QStringLiteral("architectureTimberMenu"));
   // Lane wording2 (U-09): in groups, as the menu 木造・基礎 are (架構 / 基礎 / 確かめ / 壁量・耐力壁 / 拾い出し).
-  for (const char* name : {"timberFrameAction", "", "foundationAction", "foundationMatAction", "foundationPadsAction", "foundationPilesAction", "foundationSupportsAction", "wallsToSillAction", "", "frameCheckAction", "structureDiagnosticsAction", "", "wallBaysAction", "wallFrameAction", "bearingWallAction", "wallQuantityAction", "", "takeOffAction"})
+  for (const char* name : {"timberFrameAction", "", "foundationAction", "foundationMatAction", "foundationPadsAction", "foundationPilesAction", "foundationSupportsAction", "wallsToSillAction", "", "frameCheckAction", "structureDiagnosticsAction", "", "wallBaysAction", "wallFrameAction", "bearingWallAction", "wallQuantityAction", "windLoadAction", "", "takeOffAction"})
     if (*name) timberMenu->addAction(findChild<QAction*>(QLatin1String(name)));
     else timberMenu->addSeparator();
   timber->setMenu(timberMenu);

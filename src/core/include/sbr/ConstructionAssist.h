@@ -1,6 +1,9 @@
 #pragma once
 #include <array>
+#include <cstddef>
 #include <vector>
+
+#include <gp_Pnt.hxx>
 
 #include "sbr/doc/Document.h"
 
@@ -24,4 +27,17 @@ Result<std::string> structureAssist(const doc::Document& document, const std::st
 // are the outline's straight runs. Empty when nothing is filled there.
 std::vector<std::vector<std::array<double, 2>>> windOutlines(const doc::Document& document, bool windAlongX, double lo,
                                                              double hi, double cellMm = 25.0);
+
+// Lane wind1 (docs/lanes/wind1.md): the bodies the projections above are made of (all that is seen but the grid), as
+// triangles in the world, for the wind pressure's faces (doc/WindLoad.h): one choice of what the wind meets for the wall
+// quantity's 見付面積 and for 令87条. `lo`, `hi`: their box (x, y, z); no bodies: nothing seen.
+struct WindBody {
+  std::vector<std::array<gp_Pnt, 3>> triangles;
+};
+struct WindBodies {
+  std::vector<WindBody> bodies;
+  std::array<double, 3> lo{}, hi{};
+  std::size_t skipped = 0;  // objects without faces
+};
+WindBodies windBodies(const doc::Document& document, double cellMm = 25.0);
 }  // namespace sbr::construction

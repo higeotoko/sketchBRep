@@ -58,6 +58,7 @@ add_library(sbr_ui STATIC
   OverlayPanel.cpp OverlayPanel.h  # lane visual1
   TakeOffDialog.cpp TakeOffDialog.h
   WallQuantityDialog.cpp WallQuantityDialog.h
+  WindLoadDialog.cpp  # docs/lanes/wind1.md
   WallBaysDialog.cpp WallBaysDialog.h
   BearingWallUi.cpp  # docs/lanes/bearingwall.md (M-5)
   WallFrameUi.cpp  # docs/lanes/wallframe.md (M-6)
