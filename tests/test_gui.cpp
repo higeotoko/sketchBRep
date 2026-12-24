@@ -2470,8 +2470,14 @@ void GuiPhase1::permitWordFormsTransferAndEmbedDrawings() {
         {"form_building_article21_27", "not_applicable"}, {"form_building_article61", "not_applicable"}, {"form_building_article6_4", "no"},
         {"form_building_special_ceiling", "no"}, {"form_periodic_survey", "not_required"}, {"form_periodic_fire_equipment", "no"},
         {"designated_coverage", "60"}, {"form_application_to", "架空の審査機関"}, {"form_application_date", "2027-02-01"}}));
-    const auto full = text(unpack(app::buildPermitForm(modeler.document(), {false, true}).docx).value(documentXml));
-    const auto record = text(unpack(app::buildPermitForm(modeler.document(), {true, true}).docx).value(documentXml));
+    const auto fullForm = app::buildPermitForm(modeler.document(), {false, true}).docx, recordForm = app::buildPermitForm(modeler.document(), {true, true}).docx;
+    if (const auto dir = qEnvironmentVariable("SBR_FORMCHECK_REVIEW_DIR"); !dir.isEmpty())
+      for (const auto& [name, bytes] : {std::pair{QStringLiteral("application-full.docx"), fullForm}, {QStringLiteral("summary-full.docx"), recordForm}}) {
+        QFile output(QDir(dir).filePath(name));
+        QVERIFY(output.open(QIODevice::WriteOnly));
+        QCOMPARE(output.write(bytes), bytes.size());
+      }
+    const auto full = text(unpack(fullForm).value(documentXml)), record = text(unpack(recordForm).value(documentXml));
     for (const auto& content : {full, record})
       for (const auto* words : {"試験 設計次郎", "試験 設備士", "神奈川県知事", "第 654321", "一部 鉄骨", "60 %", "第 1", "2027年7月15日", "屋根工事"})
         QVERIFY2(content.contains(QString::fromUtf8(words)), words);
@@ -2577,7 +2583,7 @@ void GuiPhase1::permitWordFormsTransferAndEmbedDrawings() {
         if (!outline) return;
         auto* tabs = outline->findChild<QTabWidget*>(QStringLiteral("projectOutlineTabs"));
         auto* designer = outline->findChild<QLineEdit*>(QStringLiteral("projectOutline_form_designer_name"));
-        if (!tabs || tabs->count() != 7 || !designer) return outline->reject();
+        if (!tabs || tabs->count() != 10 || !designer) return outline->reject();
         tabs->setCurrentIndex(3);
         designer->setText(QStringLiteral("検証後の設計者"));
         outline->accept();
