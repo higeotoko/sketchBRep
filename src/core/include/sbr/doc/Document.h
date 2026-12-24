@@ -348,10 +348,7 @@ struct PersistentSettings {
             s.foundationGround, s.structuralSpecs, s.heightStudy, s.labelPlacements, s.siteDrainage, s.jointProducts,
             s.drawingStyle, s.workGrid, s.floorPostProducts, s.loadInputs, s.beamTimber, s.siteFences, s.atticStorages,
             s.sheetScales, s.districtPlan, s.frameJoints, s.savedSelections, s.plumbing, s.columnJoints,
-            s.seismicInputs,
-            s.memberCheck,
-            s.sheetScales, s.districtPlan, s.frameJoints, s.savedSelections, s.plumbing, s.columnJoints, s.groundStress,
-            s.exteriorWorks};
+            s.seismicInputs, s.memberCheck, s.groundStress, s.exteriorWorks};
   }
   void applyTo(DocumentSettings& s) const {
     s.scenes = scenes;

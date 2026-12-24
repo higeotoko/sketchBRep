@@ -14,6 +14,7 @@
 
 #include "DrawMemo.h"  // lane perfdrawings2
 #include "DrawHiddenJobs.h"  // lane perfdrawings3
+#include "sbr/Probe.h"
 #include "DrawingInternal.h"  // lane sitedraw
 #include "sbr/draw/SheetCheck.h"
 #include <map>
@@ -1676,6 +1677,34 @@ memo::HiddenLines detail::hiddenLinesOf(const HiddenJob& job) {
   }
   return out;
 }
+// Lane perf5: a body cut by a view's plane: the cut's lines, exactly, and the part of it behind the cut, in the view's box.
+// Reads nothing but its bytes and the plane; the part is read back from its bytes here too, as when a worker gives it.
+detail::BodyCut detail::cutOf(const std::string& body, const CutPlane& at) {
+  BodyCut out;
+  const TopoDS_Shape world = shapeOf(body);
+  if (world.IsNull()) throw Standard_Failure("the body could not be read back");
+  const gp_Dir n = at.frame.Direction();
+  {
+    BRepAlgoAPI_Section section(world, gp_Pln(at.frame.Location(), n), Standard_False);
+    section.SetNonDestructive(Standard_True);
+    section.Build();
+    out.sectionDone = section.IsDone();
+    if (out.sectionDone)
+      addLocalEdges(section.Shape().Moved(TopLoc_Location(Projection(at.frame).toLocal)), Pen::Cut, at.deflection, out.lines);
+  }
+  BRepAlgoAPI_Common kept;
+  TopTools_ListOfShape arguments, tools;
+  arguments.Append(world);
+  tools.Append(BRepPrimAPI_MakeBox(gp_Ax2(at.boxOrigin, n, at.frame.XDirection()), 2 * at.big, 2 * at.big, at.keepDepth).Shape());
+  kept.SetArguments(arguments);
+  kept.SetTools(tools);
+  kept.SetNonDestructive(Standard_True);
+  kept.Build();
+  out.part.done = kept.IsDone() && !kept.Shape().IsNull();
+  if (out.part.done) out.part.shape = shapeOf(shapeBytes(kept.Shape()));
+  out.made = true;
+  return out;
+}
 namespace {
 using detail::hiddenLinesOf;
 
@@ -1700,6 +1729,7 @@ class Baton {
     wake_.notify_all();
   }
   std::size_t views() const { return views_; }
+  std::set<keys::Key> given;  // lane perf5: the hidden lines given to the workers so far (by the view whose turn it is)
 
  private:
   std::mutex lock_;
@@ -1714,16 +1744,29 @@ struct InBatch {
   bool handedOver = false;  // its first turn ended at its hidden lines (its second turn is its own)
   // At the hidden lines: the job to the workers, the baton on, and back with its lines (none: not given; worked out here,
   // in the view's second turn, as without a batch).
-  std::optional<memo::HiddenLines> handOver(const detail::HiddenJob& job) {
+  // Lane perf5: whether a view before this one in the batch has given the same hidden lines (`key`) to the workers: then
+  // this view's first turn ends here too, and in its second (after that view's) they are in the store.
+  bool sameGivenBefore(const keys::Key& key) {
+    if (handedOver || !baton->given.count(key)) return false;
+    handedOver = true;
+    baton->pass(index + 1);
+    baton->waitFor(baton->views() + index);
+    return true;
+  }
+  std::optional<memo::HiddenLines> handOver(detail::HiddenJob& job, const std::optional<keys::Key>& key) {
     if (handedOver) {  // a second view made inside the first (a plan's cut marks): as without a batch
       return std::nullopt;
     }
-    auto lines = pool->submit(job);
+    if (key) baton->given.insert(*key);
+    const auto ticket = pool->submit(detail::bytesOf(job));
+    std::string().swap(job.bodies);  // in the ticket: not held twice while the view waits
     handedOver = true;
     baton->pass(index + 1);
-    lines.wait();
     baton->waitFor(baton->views() + index);
-    return lines.get();
+    auto lines = detail::hiddenLinesIn(pool->answer(ticket));  // lane perf5: worked out here when no worker has begun it
+    if (!lines)
+      if (auto back = detail::hiddenJobOf(pool->jobOf(ticket))) job = std::move(*back);
+    return lines;
   }
 };
 thread_local InBatch* tBatch = nullptr;
@@ -1748,8 +1791,6 @@ int prepareHiddenLines(const doc::Document& document, const std::vector<ViewSpec
   memo::Store* const store = memo::current();
   const int threads = drawingThreads();
   if (threads <= 1 || specs.empty() || !store || store->document != &document || tBatch) return 0;
-  const std::string worker = detail::hiddenLineWorker();
-  if (worker.empty()) return 0;  // none: each view as ever, one after another
   // The views not kept, each once, in the order given.
   std::vector<const ViewSpec*> batch;
   std::set<keys::Key> asked;
@@ -1759,15 +1800,16 @@ int prepareHiddenLines(const doc::Document& document, const std::vector<ViewSpec
     batch.push_back(&spec);
   }
   if (batch.size() < 2) return 0;
+  SBR_PROBE("hidden lines at once");
   const int madeBefore = store->counts.hiddenLinesMade;
-  detail::WorkerPool pool(worker, std::min<int>(threads - 1, static_cast<int>(batch.size())));
-  if (!pool.usable()) return 0;
+  detail::WorkerPool* const pool = detail::workersOf(*store);
+  if (!pool) return 0;  // no worker program: each view as ever, one after another
   Baton baton(batch.size());
   std::vector<std::thread> views;
   for (std::size_t k = 0; k < batch.size(); ++k)
     views.emplace_back([&, k] {
       memo::Borrow borrowed(store);
-      InBatch mine{&baton, &pool, k};
+      InBatch mine{&baton, pool, k};
       tBatch = &mine;
       baton.waitFor(k);
       try {
@@ -1842,6 +1884,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
 
 static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& spec) {
   using R = Result<View>;
+  const probe::Scope timed(spec.title.empty() ? "a view" : spec.title.c_str());  // lane perf5 (SBR_PROBE)
   if (!spec.within.empty() && (!document.find(spec.within) || !document.find(spec.within)->isContainer()))
     return R::failure("within must name a group");
   View view;
@@ -2459,9 +2502,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                                                                                    : big;
   const gp_Pnt boxOrigin = spec.frame.Location().Translated(gp_Vec(spec.frame.XDirection()) * -big +
                                                            gp_Vec(spec.frame.YDirection()) * -big + gp_Vec(n) * -keepDepth);
-  TopoDS_Shape keepBox;
   try {
-    keepBox = BRepPrimAPI_MakeBox(gp_Ax2(boxOrigin, n, spec.frame.XDirection()), 2 * big, 2 * big, keepDepth).Shape();
+    (void)BRepPrimAPI_MakeBox(gp_Ax2(boxOrigin, n, spec.frame.XDirection()), 2 * big, 2 * big, keepDepth).Shape();
   } catch (const Standard_Failure& e) {
     return R::failure("Could not set up the view: " + kernelMessage(e));
   }
@@ -2549,7 +2591,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       }
     }
   }
-  const auto openThrough = [&](const doc::ObjectId& id, const TopoDS_Shape& shape) -> TopoDS_Shape {
+  const auto openedNow = [&](const doc::ObjectId& id, const TopoDS_Shape& shape) -> TopoDS_Shape {
     const auto it = openedThrough.find(id);
     if (it == openedThrough.end()) return shape;
     const double cutZ = spec.frame.Location().Z();
@@ -2583,11 +2625,107 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     }
     return shape;
   };
+  // Lane perf5: one shape for every plan of the storey (DrawMemo.h, `opened`), by all openedNow reads: the wall's shape,
+  // its openings' places and sizes and the cut's height.
+  const auto openThrough = [&](const doc::ObjectId& id, const TopoDS_Shape& shape) -> TopoDS_Shape {
+    const auto it = openedThrough.find(id);
+    if (it == openedThrough.end() || !store) return openedNow(id, shape);
+    keys::Hasher h;
+    keys::addAll(h, "opened", memo::shapeToken(*store, shape), spec.frame.Location().Z(), it->second.size());
+    for (const auto& o : it->second) keys::addAll(h, o.center, o.normal, o.bottom, o.height, o.width, o.depth);
+    const keys::Key key = h.key();
+    if (const TopoDS_Shape* before = store->opened.find(key, store->run)) return *before;
+    return store->opened.put(key, openedNow(id, shape), store->run);
+  };
   // Lane tablefix 2: with the ground drawn as measured, not the flat outlines of the site and of the contact perimeter too.
   std::set<doc::ObjectId> flatGround;
   if ((spec.kind == ViewKind::Section || spec.kind == ViewKind::Elevation) && spec.heightDims && detail::groundOffLevel(document)) {
     flatGround.insert(document.settings().siteBoundary->outline);
     flatGround.insert(document.settings().siteBoundary->ground->outline);
+  }
+  const auto stairOnPlan = [&](const doc::Object& o) {
+    if (!(spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9)) return false;
+    const auto kindOf = o.attributes.find("kind");
+    return kindOf != o.attributes.end() && kindOf->second == "stair";
+  };
+  // Lane perf5: a body's own copy (DrawMemo.h, `copies`), made once for all the drawings of the set. Only read: where a
+  // step may change what it works on, it has a copy of its own (needWorld below).
+  const auto copyOf = [&](const keys::Key& bodyKey, const TopoDS_Shape& source) -> TopoDS_Shape {
+    if (const TopoDS_Shape* before = store->copies.find(bodyKey, store->run)) return *before;
+    return store->copies.put(bodyKey, BRepBuilderAPI_Copy(source, true, false).Shape(), store->run);
+  };
+  const auto boundsKeyOf = [&](const keys::Key& bodyKey) { return keys::keyOf("bounds", bodyKey, proj.toLocal); };
+  const auto sectionKeyOf = [&](const keys::Key& bodyKey) { return keys::keyOf("section", bodyKey, spec.frame, deflection); };
+  const auto partKeyOf = [&](const keys::Key& bodyKey) {
+    return keys::keyOf("part", bodyKey, boxOrigin, n, spec.frame.XDirection(), big, keepDepth);
+  };
+  using BoxBefore = std::array<double, 7>;  // a body's box before this viewer: void (1), x0, y0, z0, x1, y1, z1
+  const auto boxBefore = [&](const TopoDS_Shape& body) {
+    Bnd_Box local;
+    BRepBndLib::Add(body.Moved(TopLoc_Location(proj.toLocal)), local);
+    BoxBefore box{1.0, 0, 0, 0, 0, 0, 0};
+    if (!local.IsVoid()) {
+      box[0] = 0.0;
+      local.Get(box[1], box[2], box[3], box[4], box[5], box[6]);
+    }
+    return box;
+  };
+  const detail::CutPlane cutPlane{spec.frame, deflection, boxOrigin, big, keepDepth};
+  // Lane perf5: the bodies across the cut, cut by the workers and this thread together (DrawHiddenJobs.h) before the bodies
+  // are gone through below, in their order, each finding its own in the store. What is not found below (a body that could
+  // not be cut here) is cut there, the same way, with its note.
+  std::set<keys::Key> cutNow;
+  if (store && cutting && !(spec.kind == ViewKind::Plan && !spec.bracingFloor.empty())) {
+    std::vector<keys::Key> toCut;
+    std::vector<std::string> bodies;
+    std::set<keys::Key> asked;
+    for (const doc::Object& o : document.objects()) {
+      if (o.shape.IsNull() || !selected(document, o, spec) || flatGround.count(o.id) || o.attributes.count("grid_part") || stairOnPlan(o)) continue;
+      const doc::ObjectKind kind = o.kind();
+      if (kind != doc::ObjectKind::Solid && kind != doc::ObjectKind::Shell && kind != doc::ObjectKind::Face && kind != doc::ObjectKind::Instance) continue;
+      try {
+        const TopoDS_Shape source = openThrough(o.id, document.worldShape(o));
+        const keys::Key key = memo::shapeToken(*store, source);
+        if (!asked.insert(key).second) continue;
+        const keys::Key boundsKey = boundsKeyOf(key);
+        const BoxBefore* kept = store->bounds.find(boundsKey, store->run);
+        const BoxBefore box = kept ? *kept : store->bounds.put(boundsKey, boxBefore(copyOf(key, source)), store->run);
+        if (box[0] != 0.0 || box[3] > kOnPlane || box[6] <= kOnPlane) continue;  // not across the cut
+        if (store->sections.find(sectionKeyOf(key), store->run) && store->parts.find(partKeyOf(key), store->run)) continue;
+        bodies.push_back(detail::shapeBytes(source));
+        toCut.push_back(key);
+      } catch (const Standard_Failure&) {
+      }
+    }
+    // Some to a job, of about one size together, a few jobs for each worker.
+    std::size_t all = 0;
+    for (const std::string& b : bodies) all += b.size();
+    const std::size_t share = all / (static_cast<std::size_t>(std::max(drawingThreads(), 1)) * 4) + 1;
+    std::vector<std::string> jobs;
+    std::vector<std::vector<keys::Key>> of;
+    for (std::size_t k = 0; k < bodies.size();) {
+      std::vector<std::string> some;
+      of.emplace_back();
+      for (std::size_t size = 0; k < bodies.size() && size < share; ++k) {
+        size += bodies[k].size();
+        some.push_back(std::move(bodies[k]));
+        of.back().push_back(toCut[k]);
+      }
+      jobs.push_back(detail::cutJob(cutPlane, some));
+    }
+    const std::vector<std::string> answers = detail::workedOutAll(detail::workersOf(*store), std::move(jobs));
+    for (std::size_t k = 0; k < answers.size(); ++k) {
+      std::vector<detail::BodyCut> cuts = detail::cutsIn(answers[k]);
+      if (cuts.size() != of[k].size()) continue;
+      for (std::size_t b = 0; b < cuts.size(); ++b) {
+        if (!cuts[b].made) continue;
+        const keys::Key key = sectionKeyOf(of[k][b]);
+        store->sections.put(key, {cuts[b].sectionDone, std::move(cuts[b].lines)}, store->run);
+        store->parts.put(partKeyOf(of[k][b]), std::move(cuts[b].part), store->run);
+        ++store->counts.cutsMade;
+        cutNow.insert(key);
+      }
+    }
   }
   for (const doc::Object& o : document.objects()) {
     if (o.shape.IsNull() || !selected(document, o, spec) || flatGround.count(o.id)) continue;
@@ -2634,16 +2772,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     std::optional<keys::Key> bodyKey;
     keys::Key boundsKey;
     const std::array<double, 7>* boundsKept = nullptr;
-    const auto stairOnPlan = [&] {
-      if (!(spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9)) return false;
-      const auto kindOf = o.attributes.find("kind");
-      return kindOf != o.attributes.end() && kindOf->second == "stair";
-    };
     try {
       source = openThrough(o.id, document.worldShape(o));  // lane draw3 (N-1)
-      if (store && !stairOnPlan()) {
+      if (store && !stairOnPlan(o)) {
         bodyKey = memo::shapeToken(*store, source);
-        boundsKey = keys::keyOf("bounds", *bodyKey, proj.toLocal);
+        boundsKey = boundsKeyOf(*bodyKey);
         boundsKept = store->bounds.find(boundsKey, store->run);
       }
       if (!boundsKept) world = BRepBuilderAPI_Copy(source, true, false).Shape();
@@ -2682,15 +2815,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       if ((*boundsKept)[0] == 0.0)
         local.Update((*boundsKept)[1], (*boundsKept)[2], (*boundsKept)[3], (*boundsKept)[4], (*boundsKept)[5], (*boundsKept)[6]);
     } else {
-      BRepBndLib::Add(world.Moved(TopLoc_Location(proj.toLocal)), local);
-      if (store && bodyKey && !stairOnPlan()) {
-        std::array<double, 7> box{1.0, 0, 0, 0, 0, 0, 0};
-        if (!local.IsVoid()) {
-          box[0] = 0.0;
-          local.Get(box[1], box[2], box[3], box[4], box[5], box[6]);
-        }
-        store->bounds.put(boundsKey, box, store->run);
-      }
+      const BoxBefore box = boxBefore(world);
+      if (box[0] == 0.0) local.Update(box[1], box[2], box[3], box[4], box[5], box[6]);
+      if (store && bodyKey && !stairOnPlan(o)) store->bounds.put(boundsKey, box, store->run);
     }
     if (local.IsVoid()) continue;
     // The copy, where the body itself is worked on (a loose line, a body across the cut).
@@ -2744,26 +2871,31 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         drawn.insert(o.id);
         continue;
       }
-      needWorld();
       // Cut: the lines on the plane, exactly; the part kept seen beyond.
       // Non-destructive: the model's shapes are shared with the window
       // (drawings are made on another thread), never changed here.
+      const auto worldCopy = [&]() -> const TopoDS_Shape& {  // lane perf5: made where a step below asks for it
+        needWorld();
+        return world;
+      };
+      std::optional<detail::BodyCut> cutHere;  // lane perf5: not cut above (no store, a stair, a failure)
+      const auto cutIt = [&]() -> detail::BodyCut& {
+        if (!cutHere) cutHere = detail::cutOf(detail::shapeBytes(world.IsNull() ? source : world), cutPlane);
+        return *cutHere;
+      };
       const std::size_t cutFrom = cut.size();
       bool sectionDone = false;
       {
         // Lane perfdrawings2: the cut's lines of this body by this plane, as made before.
-        const keys::Key sectionKey = bodyKey ? keys::keyOf("section", *bodyKey, spec.frame, deflection) : keys::Key();
+        const keys::Key sectionKey = bodyKey ? sectionKeyOf(*bodyKey) : keys::Key();
         const std::pair<bool, std::vector<Item>>* before = store && bodyKey ? store->sections.find(sectionKey, store->run) : nullptr;
         if (before) {
-          ++store->counts.cutsKept;
+          if (!cutNow.count(sectionKey)) ++store->counts.cutsKept;  // lane perf5: else made above, for this view
           sectionDone = before->first;
           cut.insert(cut.end(), before->second.begin(), before->second.end());
         } else {
-          BRepAlgoAPI_Section section(world, plane, Standard_False);
-          section.SetNonDestructive(Standard_True);
-          section.Build();
-          sectionDone = section.IsDone();
-          if (sectionDone) addLocalEdges(section.Shape().Moved(TopLoc_Location(proj.toLocal)), Pen::Cut, deflection, cut);
+          sectionDone = cutIt().sectionDone;
+          cut.insert(cut.end(), cutIt().lines.begin(), cutIt().lines.end());
           if (store && bodyKey) {
             ++store->counts.cutsMade;
             store->sections.put(sectionKey, {sectionDone, std::vector<Item>(cut.begin() + static_cast<std::ptrdiff_t>(cutFrom), cut.end())},
@@ -2820,14 +2952,14 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         const std::vector<double> depths = doc::Modeler::typeLayerDepths(document, o);
         // (a side of a skylight's opening is no upper face: docs/lanes/roofparts1.md)
         const auto openingSide = [&](const TopoDS_Face& face) { return doc::roofOpeningSide(o, face, document.worldTransform(o)); };
-        if (!depths.empty()) layerLinesUnderTops(world, plane, depths, [&](const gp_Pnt& a, const gp_Pnt& b) {
+        if (!depths.empty()) layerLinesUnderTops(worldCopy(), plane, depths, [&](const gp_Pnt& a, const gp_Pnt& b) {
           layerLines.push_back(line(Pen::Visible, proj.uv(a), proj.uv(b)));
         }, openingSide);
         // A wall of a build-up (docs/156): upright lines where its layers cross the cut, broken
         // where the cut passes through its openings.
         const auto planes = doc::Modeler::wallLayerPlanes(document, o);
         if (!planes.empty()) {
-          const Bnd_Box box = geom::exactBounds(world);
+          const Bnd_Box box = geom::exactBounds(worldCopy());
           const gp_Pnt c = plane.Location();
           for (const auto& [p, m] : planes) {
             // Both planes upright: they meet in an upright line through (x, y).
@@ -2838,7 +2970,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             const double x = (c1 * b2 - c2 * b1) / det, y = (a1 * c2 - a2 * c1) / det;
             BRepBuilderAPI_MakeEdge upright(gp_Pnt(x, y, box.CornerMin().Z() - 1), gp_Pnt(x, y, box.CornerMax().Z() + 1));
             if (!upright.IsDone()) continue;
-            BRepAlgoAPI_Common inside(upright.Edge(), world);
+            BRepAlgoAPI_Common inside(upright.Edge(), worldCopy());
             if (!inside.IsDone()) continue;
             for (TopExp_Explorer e(inside.Shape(), TopAbs_EDGE); e.More(); e.Next()) {
               BRepAdaptor_Curve curve(TopoDS::Edge(e.Current()));
@@ -2869,10 +3001,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               const double det = a1 * b2 - a2 * b1;
               if (std::abs(det) > 1e-9) {  // not when the cut runs along the wall
                 const double x = (c1 * b2 - c2 * b1) / det, y = (a1 * c2 - a2 * c1) / det;
-                const Bnd_Box box = geom::exactBounds(world);
+                const Bnd_Box box = geom::exactBounds(worldCopy());
                 BRepBuilderAPI_MakeEdge upright(gp_Pnt(x, y, box.CornerMin().Z() - 1), gp_Pnt(x, y, box.CornerMax().Z() + 1));
                 if (upright.IsDone()) {
-                  BRepAlgoAPI_Common inside(upright.Edge(), world);
+                  BRepAlgoAPI_Common inside(upright.Edge(), worldCopy());
                   if (inside.IsDone())
                     for (TopExp_Explorer e(inside.Shape(), TopAbs_EDGE); e.More(); e.Next()) {
                       BRepAdaptor_Curve curve(TopoDS::Edge(e.Current()));
@@ -2881,9 +3013,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                 }
               }
             } else {
-              layerLinesUnderTops(world, plane, {band->depth}, mark, openingSide);
+              layerLinesUnderTops(worldCopy(), plane, {band->depth}, mark, openingSide);
               if (!band->edges.empty() && layerLines.size() > before)  // A3-4: the ceiling insulation's own layer
-                layerLinesUnderTops(world, plane, band->edges, [&](const gp_Pnt& a, const gp_Pnt& b) {
+                layerLinesUnderTops(worldCopy(), plane, band->edges, [&](const gp_Pnt& a, const gp_Pnt& b) {
                   layerLines.push_back(line(Pen::Visible, proj.uv(a), proj.uv(b)));
                 }, openingSide);
             }
@@ -2895,26 +3027,17 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       }
       // Lane perfdrawings2: the part of this body kept behind the cut (in the view's box), as made before.
       memo::KeptPart keptPart;
-      const keys::Key partKey = bodyKey ? keys::keyOf("part", *bodyKey, boxOrigin, n, spec.frame.XDirection(), big, keepDepth) : keys::Key();
+      const keys::Key partKey = bodyKey ? partKeyOf(*bodyKey) : keys::Key();
       if (const memo::KeptPart* before = store && bodyKey ? store->parts.find(partKey, store->run) : nullptr) {
         keptPart = *before;
       } else {
-        BRepAlgoAPI_Common kept;
-        TopTools_ListOfShape arguments, tools;
-        arguments.Append(world);
-        tools.Append(keepBox);
-        kept.SetArguments(arguments);
-        kept.SetTools(tools);
-        kept.SetNonDestructive(Standard_True);
-        kept.Build();
-        keptPart.done = kept.IsDone() && !kept.Shape().IsNull();
-        if (keptPart.done) keptPart.shape = kept.Shape();
+        keptPart = cutIt().part;
         if (store && bodyKey) store->parts.put(partKey, keptPart, store->run);
       }
       const TopoDS_Shape& keptShape = keptPart.shape;
       if (!keptPart.done) {
         view.notes.push_back("'" + o.name + "' could not be cut: drawn uncut");
-        seenParts.push_back({bodyKey, source, world});
+        seenParts.push_back({bodyKey, source, worldCopy()});
       } else {
         seenParts.push_back({bodyKey ? std::optional<keys::Key>(partKey) : std::nullopt, TopoDS_Shape(), keptShape});
         // docs/173: the bands of its layers on the cut, as an affine function of the world point.
@@ -2944,7 +3067,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             }
           } else if (usage && o.attributes.count("kind") && o.attributes.at("kind") == "slab" && std::abs(n.Z()) < 0.5) {
             // A floor cut upright: its layers from its top down.
-            const double top = geom::exactBounds(world).CornerMax().Z();
+            const double top = geom::exactBounds(worldCopy()).CornerMax().Z();
             acrossOf = [top](const gp_Pnt& w) { return top - w.Z(); };
             double d = 0.0;
             for (const auto& l : usage->layers) {
@@ -2954,7 +3077,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           } else if (usage && o.attributes.count("kind") && o.attributes.at("kind") == "roof") {
             // docs/lanes/rooflayers.md: a roof cut upright: its layers from its slopes down, across the slope. A point's
             // depth is the least of its distances below the upper faces' planes (near a ridge, the nearer slope's).
-            for (TopExp_Explorer f(world, TopAbs_FACE); f.More(); f.Next()) {
+            for (TopExp_Explorer f(worldCopy(), TopAbs_FACE); f.More(); f.Next()) {
               BRepAdaptor_Surface s(TopoDS::Face(f.Current()));
               if (s.GetType() != GeomAbs_Plane) continue;
               gp_Dir out = s.Plane().Axis().Direction();
@@ -3088,9 +3211,34 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       fittings = std::any_cast<std::shared_ptr<const Fittings>>(*before);
     if (!fittings) {
       auto made = std::make_shared<Fittings>();
-      made->solids = fittingSolids(document, &hosts, catalogue);
-      if (store)
-        for (const FittingSolid& f : made->solids) made->keys.push_back(memo::shapeContentKey(f.shape));
+      if (!ofModel) {
+        made->solids = fittingSolids(document, &hosts, catalogue);
+        if (store)
+          for (const FittingSolid& f : made->solids) made->keys.push_back(memo::shapeContentKey(f.shape));
+      } else {
+        // Lane perf5: the same, wall by wall, each wall's once for the model (the sections and the 軸組図 each show other
+        // walls, and made them all again): fittingSolids gives the bay windows' of the hosts asked for, then each wall's in
+        // the document's order.
+        const auto put = [&](const FittingSolid& f, const keys::Key& key) { made->solids.push_back(f), made->keys.push_back(key); };
+        for (const FittingSolid& f : doc::bayWindowFittings(document, &hosts)) put(f, memo::shapeContentKey(f.shape));
+        for (const doc::Object& wall : document.objects()) {
+          if (!hosts.count(wall.id) || !wall.attributes.count("opening_fittings")) continue;
+          const keys::Key wallKey = keys::keyOf("wall fittings", store->model, wall.id, catalogue);
+          std::shared_ptr<const Fittings> its;
+          if (const std::any* before = store->others.find(wallKey, store->run)) its = std::any_cast<std::shared_ptr<const Fittings>>(*before);
+          if (!its) {
+            const std::set<std::string> alone{wall.id};
+            auto now = std::make_shared<Fittings>();
+            now->solids = fittingSolids(document, &alone, catalogue);
+            const auto bays = static_cast<std::ptrdiff_t>(doc::bayWindowFittings(document, &alone).size());  // given above
+            now->solids.erase(now->solids.begin(), now->solids.begin() + bays);
+            for (const FittingSolid& f : now->solids) now->keys.push_back(memo::shapeContentKey(f.shape));
+            its = now;
+            store->others.put(wallKey, std::any(its), store->run);
+          }
+          for (std::size_t k = 0; k < its->solids.size(); ++k) put(its->solids[k], its->keys[k]);
+        }
+      }
       fittings = made;
       if (ofModel) store->others.put(fittingsKey, std::any(fittings), store->run);
     }
@@ -3174,6 +3322,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       if (all) hiddenKey = h.key();
     }
     const memo::HiddenLines* before = hiddenKey ? store->hiddenLines.find(*hiddenKey, store->run) : nullptr;
+    if (!before && hiddenKey && tBatch && tBatch->sameGivenBefore(*hiddenKey)) before = store->hiddenLines.find(*hiddenKey, store->run);
     if (before) {
       ++store->counts.hiddenLinesKept;
       visible = before->visible;
@@ -3191,11 +3340,17 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         BRep_Builder builder;
         TopoDS_Compound seen;
         builder.MakeCompound(seen);
-        for (const SeenPart& part : seenParts)
-          builder.Add(seen, part.shape.IsNull() ? BRepBuilderAPI_Copy(part.source, true, false).Shape() : part.shape);
+        // Lane perf5: the copy kept for this set, once in a compound (a body there twice is two bodies, each its own copy).
+        std::set<keys::Key> added;
+        for (const SeenPart& part : seenParts) {
+          if (!part.shape.IsNull()) builder.Add(seen, part.shape);
+          else if (store && part.key && added.insert(*part.key).second) builder.Add(seen, copyOf(*part.key, part.source));
+          else builder.Add(seen, BRepBuilderAPI_Copy(part.source, true, false).Shape());
+        }
         job.bodies = detail::bodiesOf(seen);
+        seen.Nullify();  // not held while the lines are worked out
         // Lane perfdrawings3: a view of a batch (prepareHiddenLines) hands the job to a worker process and waits for its turn.
-        std::optional<memo::HiddenLines> given = tBatch ? tBatch->handOver(job) : std::nullopt;
+        std::optional<memo::HiddenLines> given = tBatch ? tBatch->handOver(job, hiddenKey) : std::nullopt;
         memo::HiddenLines made = given ? std::move(*given) : hiddenLinesOf(job);
         visible = made.visible;
         hidden = made.hidden;
