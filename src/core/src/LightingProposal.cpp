@@ -334,7 +334,9 @@ Result<RoomDeviceProposal> proposeRoomDevices(const Document& document, const Ob
     const int n = std::clamp(static_cast<int>(std::ceil(room.areaM2 / every - 0.15)), 1, down ? 6 : 4);
     // No ceiling under the hole of the floor above (the stair's, a 吹抜): none proposed there.
     std::vector<FloorHole> holes;
-    if (room.storey >= 0 && floorLevelStorey(model.storeys[static_cast<std::size_t>(room.storey)].first) == 1 && kind != "storage") holes = floorHoles(document, "second_floor");
+    if (room.storey >= 0 && floorLevelStorey(model.storeys[static_cast<std::size_t>(room.storey)].first) == 1 && kind != "storage")
+      for (const FloorHole& hole : floorHoles(document, "second_floor"))
+        for (const auto& part : holeWithoutCeiling(document, hole, room.ceilingZ)) holes.push_back({part, hole.stair, hole.given});  // lane housefix1
     bool underHole = false;
     std::vector<gp_Pnt> middles;
     for (const gp_Pnt& p : middlePlaces(room, n)) {

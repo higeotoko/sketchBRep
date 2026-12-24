@@ -1,3 +1,4 @@
+#include "sbr/doc/DrawnOnce.h"  // lane housefix1
 #include "sbr/doc/Modeler.h"
 #include "KeptArguments.h"  // lane fuzz1
 #include "sbr/doc/RoofPartsJson.h"
@@ -11084,7 +11085,10 @@ std::vector<Modeler::InsulationArea> insulationAreasOf(const Document& document,
       continue;
     }
     if (kind == "slab") {
-      const TopoDS_Shape world = document.worldShape(o);
+      // Lane housefix1: without the places of the bathrooms that have no floor framing (no floor insulation there).
+      const DrawnOnce once = drawnOnce(document);
+      const auto floor = once.floors.find(o.id);
+      const TopoDS_Shape world = floor != once.floors.end() ? floor->second.open : document.worldShape(o);
       const Bnd_Box b = geom::exactBounds(world);
       if (b.IsVoid()) continue;
       const double top = b.CornerMax().Z(), bottom = b.CornerMin().Z();
@@ -14308,7 +14312,8 @@ namespace {
 // Lane houses2: the holes of the floor over a room (a 吹抜け, the stair's): no ceiling there (例題K's 吹抜け was closed by the
 // LDK's board: in the sections, the 矩計図 and the 3D view). [x0, y0, x1, y1] in plan. A stair's hole is left to the room that has
 // most of it under it: a store under the stair keeps its ceiling.
-std::vector<std::array<double, 4>> ceilingHoles(const Document& document, const RoomInfo& room, const std::vector<FloorHole>& holes) {
+std::vector<std::array<double, 4>> ceilingHoles(const Document& document, const RoomInfo& room, const std::vector<FloorHole>& holes,
+                                                double underside) {
   std::vector<std::array<double, 4>> out;
   bool first = false;
   for (const FloorLevel& l : document.settings().levels) first |= floorLevelStorey(l.name) == 1 && std::abs(l.elevation - room.at.Z()) < 1.0;
@@ -14320,7 +14325,8 @@ std::vector<std::array<double, 4>> ceilingHoles(const Document& document, const 
     const double w = std::min(x1, h[2]) - std::max(x0, h[0]), d = std::min(y1, h[3]) - std::max(y0, h[1]);
     if (w < 100 || d < 100) continue;
     if (hole.stair && w * d < 0.5 * (h[2] - h[0]) * (h[3] - h[1])) continue;
-    out.push_back({h[0], h[1], h[2], h[3]});
+    for (const auto& part : holeWithoutCeiling(document, hole, underside))  // lane housefix1: not the corner a stair does not go through
+      if (std::min(x1, part[2]) - std::max(x0, part[0]) > 1 && std::min(y1, part[3]) - std::max(y0, part[1]) > 1) out.push_back(part);
   }
   return out;
 }
@@ -14394,7 +14400,7 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
       return R::failure("The ceiling of '" + r.name + "' could not be made: " + made.error());
     }
     ObjectId madeId = *made;
-    const auto holes = ceilingHoles(document_, r, floorOpen);
+    const auto holes = ceilingHoles(document_, r, floorOpen, underside);
     double openVolume = 0.0;
     if (!holes.empty()) {
       const TopoDS_Shape whole = document_.worldShape(*document_.find(madeId));
@@ -14642,7 +14648,7 @@ void Modeler::followCeilings(const Command& step) {
       same = std::hypot(r->inner[i].X() - was[i].X(), r->inner[i].Y() - was[i].Y()) < 0.5;
     if (same) {  // lane codereview3: a hole of the floor above opened, moved or closed since
       if (!floorOpen) floorOpen = floorHoles(document_, "second_floor");
-      const auto open = ceilingHoles(document_, *r, *floorOpen);
+      const auto open = ceilingHoles(document_, *r, *floorOpen, now);
       const nlohmann::json before = made.value("holes", nlohmann::json::array());
       same = before.is_array() && before.size() == open.size();
       for (std::size_t i = 0; same && i < open.size(); ++i)

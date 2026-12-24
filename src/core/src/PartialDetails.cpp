@@ -1,4 +1,5 @@
 // Lane exterior1: the construction set's 部分詳細図. See PartialDetails.h.
+#include "sbr/doc/DrawnOnce.h"  // lane housefix1
 #include "sbr/doc/PartialDetails.h"
 
 #include <algorithm>
@@ -100,7 +101,12 @@ Outline outlineOf(const Document& document, const Object& o, const gp_Ax3& frame
   Outline out;
   try {
     BRepAlgoAPI_Section cut;  // the arguments stay as they are (CLAUDE.md: the model's shapes are shared)
-    cut.Init1(document.worldShape(o));
+    TopoDS_Shape shape = document.worldShape(o);
+    if (attr(o, "kind") == "slab") {  // lane housefix1: as the sections draw it, not under a unit bath
+      const DrawnOnce once = drawnOnce(document);
+      if (const auto floor = once.floors.find(o.id); floor != once.floors.end()) shape = floor->second.open;
+    }
+    cut.Init1(shape);
     cut.Init2(gp_Pln(frame));
     cut.SetNonDestructive(true);
     cut.Approximation(false);
@@ -853,6 +859,7 @@ std::optional<PartialDetail> bath(const Details& d) {
         if (p && p->installW > 0) t.rows.push_back({"据付必要寸法", mm(p->installW) + "×" + mm(p->installD) + " 以上（製造者の値）"});
         if (family) t.notes.push_back("ユニットバスの寸法の出どころ：" + fixtureSourceText(*family));
         t.notes.push_back("ユニットバスは外形の寸法だけを描いています。床下の脚・排水・点検口の位置は製造者の施工図によります。");
+        t.notes.push_back("ユニットバスの下は、床の板と床の断熱を描いていません。浴室の下の断熱の取り方は確かめていません。");  // lane housefix1
       } else {
         const RoomFinish r = d.finishOf(*b.room);
         t.rows.push_back({"床", orNot(r.floor)});

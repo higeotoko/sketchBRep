@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <optional>
 
 #include <Bnd_Box.hxx>
@@ -95,19 +96,18 @@ std::map<std::string, std::vector<gp_Pnt>> jointsInMembers(const Document& docum
   return out;
 }
 
-void completeMemberMarks(const Document& document, draw::Table& table) {
-  enum { kMark, kName, kSection, kLength, kCount, kMaterial, kGrade, kPitch, kColumns };
-  if (table.rows.empty() || table.headers.size() != kColumns) return;
-  struct Mark {
-    std::string name, section;
-    int count = 0;
-    std::map<long long, std::map<std::string, int>> lengths;  // length -> its pieces' words -> members
-    bool measured = true;
-  };
+namespace {
+// The take-off's marks: how many, and the lengths between the joints of each.
+struct Mark {
+  std::string name, section;
+  int count = 0;
+  std::map<long long, std::map<std::string, int>> lengths;  // length -> its pieces' words -> members
+  bool measured = true;
+};
+std::map<std::string, Mark> marksOf(const Document& document) {
   std::map<std::string, Mark> marks;
   const auto joints = jointsInMembers(document);
   const json report = wholeTakeOff(document);
-  bool pieces = false;
   for (const json& part : report.value("parts", json::array())) {
     Mark& m = marks[part.value("mark", std::string())];
     m.name = part.value("role_name", std::string());
@@ -138,9 +138,17 @@ void completeMemberMarks(const Document& document, draw::Table& table) {
       if (each.size() > 1)
         for (const long long e : each) words += (words.empty() ? "" : "＋") + std::to_string(e);
     }
-    pieces = pieces || !words.empty();
     ++m.lengths[std::llround(length)][words];
   }
+  return marks;
+}
+}  // namespace
+
+void completeMemberMarks(const Document& document, draw::Table& table, bool whole) {
+  enum { kMark, kName, kSection, kLength, kCount, kMaterial, kGrade, kPitch, kColumns };
+  if (table.rows.empty() || table.headers.size() != kColumns) return;
+  // Lane housefix1: each framing drawing of a set asks for them.
+  const auto marks = document.kept<std::map<std::string, Mark>>("member_mark_rows", [&document] { return marksOf(document); });
   const auto lengthWords = [](const Mark& m) {
     std::vector<std::string> all;
     for (const auto& [length, ways] : m.lengths) {
@@ -160,6 +168,7 @@ void completeMemberMarks(const Document& document, draw::Table& table) {
   std::set<std::string> have;
   std::map<std::string, std::pair<std::string, std::string>> named;  // name -> its material and grade
   bool others = false;
+  std::set<std::string> gathered;  // the names with a 「ほか」 row
   for (auto& row : table.rows) {
     if (row.size() != kColumns) continue;
     named.try_emplace(row[kName], row[kMaterial], row[kGrade]);
@@ -167,6 +176,7 @@ void completeMemberMarks(const Document& document, draw::Table& table) {
       row[kLength] = "符号ごとの行";
       row[kCount].clear();
       others = true;
+      gathered.insert(row[kName]);
       continue;
     }
     const auto it = marks.find(row[kMark]);
@@ -177,15 +187,27 @@ void completeMemberMarks(const Document& document, draw::Table& table) {
   }
   for (const auto& [mark, m] : marks) {
     const auto like = named.find(m.name);
-    if (mark.empty() || have.count(mark) || like == named.end()) continue;
+    if (mark.empty() || have.count(mark) || like == named.end() || (!whole && !gathered.count(m.name))) continue;
     table.rows.push_back({mark, m.name, m.section, m.measured ? lengthWords(m) : std::string(), std::to_string(m.count), like->second.first, like->second.second, ""});
   }
   for (std::string& n : table.notes)
     if (n.rfind("伏図・軸組図に符号を書いた材だけの数", 0) == 0)
       n = "本数は建物の全部の数です（図に符号を書いていない同じ名称の材も入る）。図に描かない面材は入らない（木拾い表・使用構造材料一覧表）。";
+  const auto tell = [&](std::string words) {  // once: a drawing's table is joined into the set's
+    if (std::find(table.notes.begin(), table.notes.end(), words) == table.notes.end()) table.notes.push_back(std::move(words));
+  };
+  const bool pieces = std::any_of(table.rows.begin(), table.rows.end(), [](const auto& r) { return r.size() == kColumns && r[kLength].find("＋") != std::string::npos; });
   if (pieces)
-    table.notes.push_back("長さの（＋）は、継手の印で分けた 1 本ずつの長さです（印の位置まで。継手・仕口の重ねとほぞの長さは 未入力で、入っていません）。本数は継ぐ前の通しの数。");
-  if (others) table.notes.push_back("「R01ほか」：長さの違う垂木が並ぶ所を、図では 1 つの符号で書いています。1 本ずつの長さと本数は、それぞれの符号の行です。");
+    tell("長さの（＋）は、継手の印で分けた 1 本ずつの長さです（印の位置まで。継手・仕口の重ねとほぞの長さは 未入力で、入っていません）。本数は継ぐ前の通しの数。");
+  // Lane housefix1 (houses2.md §6 12): a post shorter than it is wide is a packing piece, not a post with its joints.
+  std::string low, lowSills;
+  for (const auto& row : table.rows)
+    if (const auto it = marks.find(row[kMark]); row.size() == kColumns && (row[kName] == "小屋束" || row[kName] == "土台") && it != marks.end() && !it->second.lengths.empty() &&
+                                                it->second.lengths.begin()->first < std::atoll(row[kSection].c_str()))
+      if (std::string& words = row[kName] == "土台" ? lowSills : low; true) words += (words.empty() ? "" : "・") + row[kMark] + "（" + std::to_string(it->second.lengths.begin()->first) + " mm）";
+  if (!low.empty()) tell("要確認：小屋束 " + low + " は材の幅より短く、束として仕口が作れません（飼木にするか、梁・母屋の高さを見直す）。");
+  if (!lowSills.empty()) tell("要確認：土台 " + lowSills + " は材の幅より短く、1 本の材として作れません（開口の位置か幅を見直すか、柱の下の納まりを決める）。");
+  if (others) tell("「R01ほか」：長さの違う垂木が並ぶ所を、図では 1 つの符号で書いています。1 本ずつの長さと本数は、それぞれの符号の行です。");
 }
 
 void hardwareForWork(const Document& document, draw::Table& table) {

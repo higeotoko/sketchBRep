@@ -212,8 +212,8 @@ inline void add(Hasher& h, const View::CutLine& x) {
   addAll(h, point, along, look, label, sheet);
 }
 inline void add(Hasher& h, const View::MemberMark& x) {
-  const auto& [at, text, body, role, name, material, lengths, count, grade] = x;  // lane drawlabels; structdraw (C-2)
-  addAll(h, at, text, body, role, name, material, lengths, count, grade);
+  const auto& [at, text, body, role, name, material, lengths, count, grade, spacing] = x;  // lane drawlabels; structdraw (C-2); housefix1
+  addAll(h, at, text, body, role, name, material, lengths, count, grade, spacing);
 }
 inline void add(Hasher& h, const View::BracingMark& x) {
   const auto& [at, text, height, opening, room, beside, lo, hi, within, nearOnly, material, seenAt, target, outFrom, area] = x;  // lane look3, workfix1, drawpolish1

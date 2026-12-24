@@ -119,6 +119,8 @@ add_library(sbr_core STATIC
   src/DraftTables.cpp  # lane draftfix2
   src/DrawingElevationMarks.cpp  # lane draftfix2
   src/SectionRooms.cpp  # lane hdraw
+  src/DrawnOnce.cpp  # lane housefix1
+  src/CeilingHoles.cpp  # lane housefix1
   src/SectionDetailSheets.cpp  # lane workdraw1: the construction set's 断面詳細図
   src/JoineryKeyPlan.cpp  # lane workdraw1: its 建具キープラン
   src/DrawingSeen.cpp  # lane sectab

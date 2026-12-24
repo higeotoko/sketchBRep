@@ -139,7 +139,13 @@ TEST_F(SubmitSet, ASpecificTimberHousesApplicationLeavesTheFramingOut) {
   // Lane forms1: the application and kept sets begin with the 確認申請書・建築計画概要書 (not in the whole set). Lane beams3: the
   // 横架材の検討表 (a reference check) is the one sheet kept only whatever the input: left out of the application's set.
   const auto beamTablePages = std::count_if(whole.names.begin(), whole.names.end(), [](const std::string& n) { return n.rfind("横架材の検討表", 0) == 0; });
-  EXPECT_EQ(unknown.names.size() - forms(unknown) + static_cast<std::size_t>(beamTablePages), whole.names.size());
+  // (the pages of one list count once: a note the application leaves out can make its 部材符号表 a page shorter, lane housefix1)
+  const auto morePages = [](const doc::DrawingSet& s) {
+    return static_cast<std::size_t>(std::count_if(s.names.begin(), s.names.end(), [](const std::string& n) {
+      return n.rfind("部材符号表（", 0) == 0 && n.rfind("部材符号表（1/", 0) != 0;
+    }));
+  };
+  EXPECT_EQ(unknown.names.size() - morePages(unknown) - forms(unknown) + static_cast<std::size_t>(beamTablePages), whole.names.size() - morePages(whole));
   EXPECT_TRUE(listSays(unknown, "未入力")) << "the list should say the input is missing";
   EXPECT_EQ(listSays(whole, "保存のみ"), beamTablePages > 0) << "the 区分 column only when something is kept only";
 

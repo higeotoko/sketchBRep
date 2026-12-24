@@ -23,7 +23,7 @@ std::map<std::string, std::vector<gp_Pnt>> jointsInMembers(const Document& docum
 // The set's 部材符号表 made whole: every row's count and lengths from the whole model (a drawing's rows count what is of its own
 // tags), a joined member's length with its pieces (「7280（3790＋3490）」), and a row for each mark of the names in the table
 // that no drawing's leader has (a mark under 「R01ほか」, a stud left out where the marks crowd).
-void completeMemberMarks(const Document& document, draw::Table& table);
+void completeMemberMarks(const Document& document, draw::Table& table, bool whole = true);
 
 // The 接合金物の一覧 for the construction set: the marks as its drawings draw them (○), the M16 of the hold-downs with the
 // columns they are at, and the joints that no 伏図 marks (根太・垂木) told where they are.
