@@ -7,6 +7,7 @@
 #include <set>
 #include "sbr/draw/Drawing.h"
 #include "sbr/doc/CeilingPlan.h"
+#include "sbr/doc/PlanDetails.h"
 
 #include "DrawMemo.h"  // lane perfdrawings2
 #include "DrawHiddenJobs.h"  // lane perfdrawings3
@@ -418,7 +419,7 @@ bool rafterShown(const std::string& key) {
 
 // Lane draftfix: the 上がり框 drawn as one line (the step's edge), as plans at 1:50 and 1:100 draw it.
 bool stepAsOneLine(const ViewSpec& spec) {
-  return spec.kind == ViewKind::Plan && spec.framingPreset.empty() && (spec.paperScale <= 0 || spec.paperScale > 30.0);
+  return spec.kind == ViewKind::Plan && doc::storeyPlan(spec) && (spec.paperScale <= 0 || spec.paperScale > 30.0);
 }
 // The road's name on a drawing: 「前面道路（法42条1項1号道路）」. Lane drawcheck: a kind with its own brackets (「…道路（架空）」)
 // is put after a colon, not in brackets: nested, its wrapped last line read 「（架空））」 (例題G's 道路斜線の検討図).
@@ -2512,7 +2513,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   // roof is seen from above whole (細線), those walls are under it.
   std::optional<detail::StoreyFloor> storeyFloor;
   std::vector<const doc::Object*> lowerRoofs;  // seen from above whole: their fall marked (below)
-  if (spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9 && !std::isnan(spec.wallsBelow) && spec.framingPreset.empty() &&
+  if (spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9 && !std::isnan(spec.wallsBelow) && doc::storeyPlan(spec) &&
       spec.bracingFloor.empty())
     storeyFloor = detail::storeyFloorOf(document, spec.wallsBelow, spec.frame.Location().Z());
   // Lane draw3 (製図レビュー その3 N-1, 施行規則第1条の3 表一 平面図「開口部の位置」): a storey's plan shows every opening of the
@@ -2521,7 +2522,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   // heights are the 建具表's and the elevations'. (They were drawn in the hidden pen over a wall left whole: unread.)
   // The storey: from its FL to the next (detail::storeyOfCut), by the opening's lowest edge.
   std::map<doc::ObjectId, std::vector<doc::Modeler::OpeningInfo>> openedThrough;
-  if (spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9 && spec.framingPreset.empty() && spec.bracingFloor.empty()) {
+  if (spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9 && doc::storeyPlan(spec) && spec.bracingFloor.empty()) {
     const double cutZ = spec.frame.Location().Z();
     const auto [storeyBottom, storeyTop] = detail::storeyOfCut(document, cutZ, spec.depth);
     for (const doc::Object& host : document.objects()) {
@@ -2970,7 +2971,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             // Lane draw3 (製図レビュー その3 N-2: one sign for one thing): on a floor plan the columns and studs the cut passes
             // are marked by their plan symbols (管柱 ⊠, 通し柱 in its ring, 間柱 the diagonal, below): their cut is not crossed
             // again as the members' cut, nor listed twice in the legend.
-            const bool markedBySymbol = spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9 && spec.framingPreset.empty() &&
+            const bool markedBySymbol = spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9 && doc::storeyPlan(spec) &&
                                         spec.bracingFloor.empty() &&
                                         (k->second == "column" || k->second == "through_column" || k->second == "stud");
             if (kTimber.count(k->second) && !markedBySymbol) {
@@ -3312,7 +3313,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   const bool ceilingPlan = spec.framingPreset == doc::kCeilingPlanPreset;
   if (spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9 && !ceilingPlan) {
     // Lane draftfix (A-3〜A-5): a floor plan (平面図) is laid out with its three tiers of dimensions (DrawingSheet.cpp).
-    view.floorPlan = spec.annotations && spec.grid && !spec.window && spec.framingPreset.empty() && !spec.memberLabels &&
+    view.floorPlan = spec.annotations && spec.grid && (!spec.window || doc::planDetail(spec)) && doc::storeyPlan(spec) && !spec.memberLabels &&
                      spec.bracingFloor.empty() && !spec.columnJoints && !spec.insulation && !spec.pilePlan && spec.roles.empty() &&
                      spec.within.empty() && spec.roofZone.empty();
     SymbolOptions symbols;
@@ -3358,7 +3359,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       std::sort(gaps.begin(), gaps.end());
       double from = 0.0;
       const auto put = [&](double t0, double t1) {
-        if (t1 - t0 > 1e-6) view.items.push_back(line(Pen::Visible, proj.uv(a.Translated(ab * t0)), proj.uv(a.Translated(ab * t1))));
+        if (t1 - t0 <= 1e-6) return;
+        view.items.push_back(line(Pen::Visible, proj.uv(a.Translated(ab * t0)), proj.uv(a.Translated(ab * t1))));
+        if (doc::planDetail(spec)) view.items.back().width = spec.layerLineWidth;  // lane plandetail
       };
       for (const auto& [g0, g1] : gaps) {
         if (g1 <= from || g0 >= 1.0) continue;
@@ -3504,7 +3507,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         mark.vAlign = 1;
         // docs/353: placed on the sheet, where it is clear of the lines and words there (a door's swing, an
         // undercut's arrow, a detector's symbol): an interior door's "WD1" sat on them.
-        view.bracingMarks.push_back({mark.points.front(), mark.text, mark.height, true});
+        // Lane plandetail: the detail places them itself (PlanDetails.cpp), with its own dimensions.
+        if (!doc::planDetail(spec)) view.bracingMarks.push_back({mark.points.front(), mark.text, mark.height, true});
         // Lane draftfix (A-3): an outer wall's opening, for the floor plan's openings' tier (its edges along the wall).
         if (!r.inner && r.width > 0) {
           const gp_Vec along = gp_Vec(r.normal).Crossed(gp_Vec(0, 0, 1));
@@ -5154,7 +5158,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         const gp_Pnt p = t->position.Transformed(w);
         // docs/lanes/fixtures.md: a sanitary fixture, on the plan of its storey (as a device), drawn at its true size.
         if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "fixture") {
-          if (spec.kind != ViewKind::Plan || !spec.framingPreset.empty() || !spec.bracingFloor.empty() || spec.insulation) continue;
+          if (spec.kind != ViewKind::Plan || !doc::storeyPlan(spec) || !spec.bracingFloor.empty() || spec.insulation) continue;
           const double cutZ = spec.frame.Location().Z();
           double nextFloor = cutZ + 3000.0;
           for (const doc::FloorLevel& l : document.settings().levels)
@@ -5180,7 +5184,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         // docs/334: a device, on the plan of its storey (from the floor the plan looks down to, up to the next floor
         // level above the cut), drawn as its symbol; on no other view.
         if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "device") {
-          if (spec.kind != ViewKind::Plan || !spec.framingPreset.empty() || !spec.bracingFloor.empty() || spec.insulation) continue;
+          if (spec.kind != ViewKind::Plan || !doc::storeyPlan(spec) || !spec.bracingFloor.empty() || spec.insulation) continue;
           // Lane light1: the lights, switches, outlets and air conditioners only on the 電灯・コンセント図, which has no others.
           if (const auto light = o.attributes.find("device"); electrical || (light != o.attributes.end() && doc::isLightDeviceKind(light->second))) continue;
           const double cutZ = spec.frame.Location().Z();
@@ -5231,7 +5235,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "room") {
           // docs/247: a plan's only (the sheet check found the tags on the floor line of elevations and
           // sections), and centred on the marker (written to its right, it ran over walls and doors).
-          if (spec.kind != ViewKind::Plan) continue;
+          if (spec.kind != ViewKind::Plan || doc::planDetail(spec)) continue;  // lane plandetail: placed by PlanDetails.cpp
           text.hAlign = 1;
           text.vAlign = 1;
           if (!roomTags) {
@@ -5657,7 +5661,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   }
   // docs/327: a plan circles the through columns (通し柱) its cut passes, as submitted plans mark them: a circle
   // round the column's square (docs/328: not larger; it was drawn at least 1.8 mm on paper, twice the column).
-  if (spec.kind == ViewKind::Plan && (spec.framingPreset.empty() || ceilingPlan) && spec.bracingFloor.empty()) {
+  if (spec.kind == ViewKind::Plan && (doc::storeyPlan(spec) || ceilingPlan) && spec.bracingFloor.empty()) {
     const double cutZ = spec.frame.Location().Z();
     const double paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
     for (const doc::Object& o : document.objects()) {
@@ -5941,7 +5945,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   }
   // Lane doma (docs/lanes/doma.md): the earth floors' words on a plan, after everything drawn in the rooms (so they
   // keep off it), then the room tags once more: off the bracing marks and the earth floors' words too.
-  if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && spec.bracingFloor.empty() && !spec.insulation)
+  if (spec.kind == ViewKind::Plan && doc::storeyPlan(spec) && spec.bracingFloor.empty() && !spec.insulation)
     addEarthFloors(document, spec, proj, view);
   // Lane rebarloft (docs/lanes/rebarloft.md): the 小屋裏物置 on the plan of the storey it is used from and on the sections.
   for (Item& i : doc::atticStorageItems(document, spec, proj.toLocal, view.bracingMarks)) view.items.push_back(std::move(i));
@@ -6259,7 +6263,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     } else
       view.calculationNotes.push_back("壁量は未評価: " + wall.error());
   }
-  if (!spec.framingPreset.empty() && !spec.pilePlan) {  // lane ifix (誤-4): the 杭位置図 has the piles' notes only
+  if (!doc::storeyPlan(spec) && !spec.pilePlan) {  // lane ifix (誤-4): the 杭位置図 has the piles' notes only
     view.notes.push_back(
         "意匠・概略の検討用。断面・接合の照査は行っていません。符号は同じ対象条件の拾い出し表に対応します");
     // Lane structdraw (C-1): only when there is no foundation plan (its shape and sizes are drawn and detailed otherwise).
@@ -6291,6 +6295,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                         view.levels.end());
   }
   if (spec.mep && spec.kind == ViewKind::Plan) doc::addMepPlanMarks(document, spec, view);  // lane mep1
+  if (doc::planDetail(spec)) doc::addPlanDetailMarks(document, spec, view);  // lane plandetail
   if (spec.framingPreset == doc::kCeilingPlanPreset) doc::addCeilingPlanMarks(document, spec, view);  // lane ceiling1
   if (electrical) doc::finishElectricalPlan(document, *electrical, view);  // lane light1
   if (spec.window) clipToWindow(view, *spec.window);  // docs/383

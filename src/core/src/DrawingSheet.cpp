@@ -18,6 +18,7 @@
 
 #include "DrawMemo.h"  // lane perfdrawings2
 #include "sbr/draw/SheetCheck.h"
+#include "sbr/doc/PlanDetails.h"
 #include "sbr/doc/DrawingStyle.h"  // lane hdraw
 #include "sbr/doc/Lighting.h"
 #include "sbr/doc/Modeler.h"
@@ -2365,7 +2366,10 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   const bool anyInPlan = std::any_of(view.grids.begin(), view.grids.end(), [](const GridMark& g) { return g.inPlan; });
   const bool tiers = view.floorPlan && anyInPlan;  // a floor plan's tiers
   const bool upright = !view.grids.empty() && !anyInPlan;  // an elevation's or a section's grid lines
-  constexpr double kFirstTier = 4.0, kTierStep = 6.0, kPastTier = 2.0;  // paper mm
+  // Lane plandetail: on a 平面詳細図 the first tier stands further off: the openings' marks are between the wall and it.
+  const bool detailTiers = tiers && doc::planDetail(view.spec);
+  const double kFirstTier = detailTiers ? doc::kPlanDetailBand : 4.0;  // paper mm
+  constexpr double kTierStep = 6.0, kPastTier = 2.0;
   // A floor plan: the grid lines this storey stands on (within a wall's half of its cut), per family.
   std::array<std::vector<double>, 2> own;
   if (tiers) {
@@ -2423,6 +2427,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   };
   // The chains of each side (0 under, 1 left, 2 over, 3 right), innermost first.
   std::array<std::vector<std::vector<double>>, 4> chains;
+  std::array<bool, 4> openingTier{};  // lane plandetail: whether the innermost is the openings'
   if (tiers) {
     for (int side = 0; side < 4; ++side) {
       const int family = side % 2 == 0 ? 0 : 1;
@@ -2432,6 +2437,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       for (const double c : own[family])
         if (side < 2 || reachesFar(family, c)) axes.push_back(c);
       std::vector<double> edges;
+      std::vector<std::pair<double, double>> widths;  // lane plandetail: the openings' own spans on this side
       for (const View::WallOpening& o : view.outerOpenings) {
         // The way out of the wall: the opening's face may be the wall's inner one (its normal into the room). A point
         // 300 mm along it in a room's floor turns it round; with no rooms, it is turned away from the storey's middle.
@@ -2446,24 +2452,29 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
                  gp_Vec2d(mid, gp_Pnt2d((storey.x0 + storey.x1) / 2, (storey.y0 + storey.y1) / 2)).Dot(out) > 0)
           out.Reverse();
         const double facing = side == 0 ? -out.Y() : side == 1 ? -out.X() : side == 2 ? out.Y() : out.X();
-        if (facing < 0.7) continue;
+        if (facing < (detailTiers ? 0.999 : 0.7)) continue;  // lane plandetail: a slanted wall is dimensioned along itself
         // Over and on the right, only within the grid lines that reach that side (a set-back wall's openings are not
         // dimensioned from a side it is not on).
         const double at = family == 0 ? mid.X() : mid.Y();
         if (side >= 2 && (axes.empty() || at < axes.front() - 1.0 || at > axes.back() + 1.0)) continue;
         edges.push_back(family == 0 ? o.a.X() : o.a.Y());
         edges.push_back(family == 0 ? o.b.X() : o.b.Y());
+        widths.push_back(std::minmax(edges[edges.size() - 2], edges.back()));
       }
       if (!edges.empty()) {
         std::vector<double> chain = edges;
         for (const double c : axes) {
+          // Lane plandetail: an opening's width is one size, not cut by a grid line over it.
+          if (detailTiers && std::any_of(widths.begin(), widths.end(), [&](const auto& w) { return c > w.first + 1.0 && c < w.second - 1.0; })) continue;
           const bool near = std::any_of(edges.begin(), edges.end(), [&](double e) { return std::abs(e - c) < 4.0 * s; });
           if (!near || c == axes.front() || c == axes.back()) chain.push_back(c);
         }
         std::sort(chain.begin(), chain.end());
         chain.erase(std::unique(chain.begin(), chain.end(), [](double a, double b) { return std::abs(a - b) < 1.0; }), chain.end());
-        if (chain.size() >= 2) chains[side].push_back(chain);
+        if (chain.size() >= 2) chains[side].push_back(chain), openingTier[side] = true;
       }
+      // Lane plandetail: the grid lines' spans and the whole once, by their bubbles (under and on the left).
+      if (detailTiers && side >= 2) continue;
       if (axes.size() >= 2) chains[side].push_back(axes);
       if (axes.size() >= 3) chains[side].push_back({axes.front(), axes.back()});
     }
@@ -2581,6 +2592,10 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     const std::size_t lineFirst = items.size();
     items.push_back(line(Pen::Grid, e0, e1));
     extentOf(items.back(), s, gridLinesBox);  // lane submitset
+    if (g.name.empty() && detailTiers) {  // lane plandetail: a wall's centre line (no grid in the model): no bubble
+      extentOf(items.back(), s, gridBox);
+      continue;
+    }
     const gp_Vec2d away(e1, e0);
     const gp_Pnt2d c(e0.XY() + away.Normalized().XY() * (bubble + row * rowStep));
     if (row > 0) items.push_back(line(Pen::Grid, e0, gp_Pnt2d(e0.XY() + away.Normalized().XY() * (row * rowStep))));
@@ -2639,6 +2654,14 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       wideValues[items.size() - 1] = {family, a, b};
     for (std::size_t i = first; i < items.size(); ++i) extentOf(items[i], s, gridBox), extentOf(items[i], s, gridLinesBox);
   };
+  // Lane plandetail: a span of the openings' tier from one grid line to the next is the grid lines' own: not written twice.
+  const auto writtenByAxes = [&](int side, std::size_t tier, double a, double b) {
+    if (!detailTiers || tier != 0 || !openingTier[side]) return false;
+    const std::vector<double>& axes = own[side % 2 == 0 ? 0 : 1];
+    for (std::size_t i = 0; i + 1 < axes.size(); ++i)
+      if (std::abs(axes[i] - a) < 1.0 && std::abs(axes[i + 1] - b) < 1.0) return true;
+    return axes.size() >= 3 && std::abs(axes.front() - a) < 1.0 && std::abs(axes.back() - b) < 1.0;
+  };
   if (tiers) {
     for (int side = 0; side < 4; ++side) {
       const int family = side % 2 == 0 ? 0 : 1;
@@ -2647,7 +2670,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
         const double at = side == 0 ? building.y0 - out : side == 1 ? building.x0 - out : side == 2 ? building.y1 + out : building.x1 + out;
         const std::vector<double>& chain = chains[side][k];
         for (std::size_t i = 0; i + 1 < chain.size(); ++i)
-          if (chain[i + 1] - chain[i] > 1e-6)
+          if (chain[i + 1] - chain[i] > 1e-6 && !writtenByAxes(side, k, chain[i], chain[i + 1]))
             put(family, chain[i], chain[i + 1], at, i > 0 ? chain[i] - chain[i - 1] : 0.0, i + 2 < chain.size() ? chain[i + 2] - chain[i + 1] : 0.0);
       }
     }
@@ -4102,8 +4125,9 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   sheet.symbols = view.symbols;              // docs/327
   sheet.symbolSizes = view.symbolSizes;      // lane symscale
   const std::size_t legendFirst = items.size();  // lane draftfix2
+  const bool detail = doc::planDetail(view.spec);  // lane plandetail: read as a plan too
   // Lane ceiling1: the 天井伏図 is read as a plan (every mark and line of it in the legend), not as a framing plan.
-  const bool framing = !view.spec.framingPreset.empty() && view.spec.framingPreset != doc::kCeilingPlanPreset;
+  const bool framing = !view.spec.framingPreset.empty() && view.spec.framingPreset != doc::kCeilingPlanPreset && !detail;
   if (frame && !spec.compactDiagram && !framing)
     appendLegend(items, paper, s, view.hatchPatterns, view.symbols, true, view.symbolSizes);
   // docs/364: a framing plan names only its marks (the bolts and joints of the 基礎・土台伏図), above its notes.
@@ -4816,7 +4840,8 @@ static Result<Sheet> layoutSheetWithTablesNow(const View& view, const std::vecto
   sheet.hatchPatterns = view.hatchPatterns;  // docs/326
   sheet.symbols = view.symbols;              // docs/327
   sheet.symbolSizes = view.symbolSizes;      // lane symscale
-  const bool framing = !view.spec.framingPreset.empty() && view.spec.framingPreset != doc::kCeilingPlanPreset;  // lane ceiling1
+  const bool detail = doc::planDetail(view.spec);  // lane plandetail
+  const bool framing = !view.spec.framingPreset.empty() && view.spec.framingPreset != doc::kCeilingPlanPreset && !detail;  // lane ceiling1
   if (spec.frame && !framing) appendLegend(items, paper, s, view.hatchPatterns, view.symbols, true, view.symbolSizes);
   if (spec.frame && framing &&
       (view.symbols.count("anchor_bolt") || view.symbols.count("sill_joint") || view.symbols.count("foundation_pile") || view.symbols.count("floor_post") ||
