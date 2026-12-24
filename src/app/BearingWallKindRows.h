@@ -7,6 +7,7 @@
 #include <QObject>
 #include <QString>
 #include <memory>
+#include <string>
 #include <nlohmann/json.hpp>
 
 namespace sbr::app {

@@ -1,5 +1,7 @@
 #include "FrameCheckPanel.h"
 
+#include <chrono>
+
 #include <BRepPrimAPI_MakeSphere.hxx>
 #include <QCheckBox>
 #include <QFileDialog>

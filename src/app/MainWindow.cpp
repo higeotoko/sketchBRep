@@ -64,6 +64,7 @@
 #include <QTemporaryDir>
 
 #include <algorithm>
+#include <filesystem>
 #include <unordered_set>
 #include <cstdint>
 #include <map>

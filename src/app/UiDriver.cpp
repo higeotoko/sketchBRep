@@ -1,6 +1,7 @@
 #include "UiDriver.h"
 
 #include <stdexcept>
+#include <vector>
 
 #include <QAbstractButton>
 #include <QAction>
