@@ -13,6 +13,7 @@ struct Entry {
 
 // Ordered: more specific phrases first.
 const Entry kEntries[] = {
+    {"There are no walls", "壁がまだありません。壁を描いてから押します"},
     {"Cannot open BRep file", "BREPファイルを開けません。保存先やファイルを確認します"},
     {"Empty or unreadable BRep file", "BREPファイルが空か、OCCTテキストBREPとして読み込めません"},
     {"Invalid BRep geometry", "BREPの形状が不正です。元のソフトで形状を確認します"},
@@ -338,6 +339,12 @@ QString userMessage(const QString& text) {
     if (known) break;
     const QString core = QString::fromUtf8(e.core);
     if (out.contains(core)) {
+      // docs/lanes/uxreview1.md: the core ends before the sentence does, the Japanese says the whole of it: the English left
+      // over behind it ("… (with deleted faces) to fill") is dropped. A name or a number after a colon or in quotes stays.
+      static const QRegularExpression rest(QStringLiteral("^(?:[;,]| \\(| [a-z])[\\x20-\\x7e]*$"));
+      if (const int at = out.indexOf(core); rest.match(out.mid(at + core.size())).hasMatch()) out.truncate(at + core.size());
+      if (const int at = out.indexOf(core); at > 0 && (out.left(at) == QStringLiteral("The object ") || out.left(at) == QStringLiteral("The result ")))
+        out.remove(0, at);
       out.replace(core, QObject::tr(e.user));
       known = true;
       break;

@@ -3,12 +3,14 @@
 // with its effect (壁量 before → after, NG before → after, the end columns' 接合方法). The person ticks the ones to put in,
 // 「効果を確かめる」 tries them together on a copy, 「青いプレビューで見る」 shows them in blue with 「適用」/「却下」 (one undo
 // step), the same commands as the AI's (propose_structure_fixes / apply_structure_fixes). Nothing changes before 適用.
+#include <QScopedValueRollback>
 #include <QApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QPointer>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QTreeWidget>
@@ -101,12 +103,16 @@ void MainWindow::showStructureFixesDialog() {
   connect(close, &QPushButton::clicked, dialog, &QDialog::reject);
 
   auto proposals = std::make_shared<json>(json::array());
-  const construction::Progress progress = [bar, stepName](int percent, const std::string& what) {
+  // docs/lanes/uxreview1.md: the window may be closed (by the AI connection, whose requests are served while a step is
+  // told) and deleted while the proposals are worked out: nothing is written to it then (it crashed).
+  const QPointer<QDialog> open(dialog);
+  const construction::Progress progress = [open, bar, stepName](int percent, const std::string& what) {
+    if (!open) return;
     bar->setValue(percent);
     stepName->setText(QString::fromStdString(what));
     QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
   };
-  const auto propose = [this, tree, message, proposals, progress] {
+  const auto propose = [this, open, tree, message, proposals, progress] {
     QApplication::setOverrideCursor(Qt::WaitCursor);
     message->setText(tr("案を数えています…"));
     json res;
@@ -117,6 +123,7 @@ void MainWindow::showStructureFixesDialog() {
       failed = QString::fromStdString(e.what());
     }
     QApplication::restoreOverrideCursor();
+    if (!open) return;
     tree->clear();
     *proposals = json::array();
     if (!failed.isEmpty()) {
@@ -180,7 +187,7 @@ void MainWindow::showStructureFixesDialog() {
     viewport_->fitObjects(ids);
     setStatus(tr("N値の柱を選びました（プロパティの「柱頭・柱脚の金物」で付けた金物を直せます）"));
   });
-  connect(check, &QPushButton::clicked, dialog, [this, ticked, message, progress] {
+  connect(check, &QPushButton::clicked, dialog, [this, open, ticked, message, progress] {
     const json ids = ticked();
     if (ids.empty()) {
       message->setText(tr("入れる案にチェックを付けます"));
@@ -195,6 +202,7 @@ void MainWindow::showStructureFixesDialog() {
       failed = QString::fromStdString(e.what());
     }
     QApplication::restoreOverrideCursor();
+    if (!open) return;
     if (!failed.isEmpty()) {
       message->setText(failed);
       return;
@@ -242,6 +250,7 @@ void MainWindow::showStructureFixesDialog() {
     for (const json& c : rest) commands.push_back(c);
     if (!joints.empty()) commands.push_back({{"command", "set_column_joints"}, {"args", {{"items", joints}}}});
     const json request = {{"command", "propose"}, {"args", {{"commands", commands}, {"description", "構造の直し案のプレビュー"}}}};
+    const QScopedValueRollback<bool> person(personAsks_, true);  // docs/lanes/uxreview1.md: not 「AI の提案」
     const json response = json::parse(aiBridge_->execute(request.dump()));
     if (!response.value("ok", false)) {
       message->setText(QString::fromStdString(response.value("error", std::string("プレビューできません"))));

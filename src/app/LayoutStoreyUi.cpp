@@ -3,6 +3,7 @@
 // picture of the walls worked out, then the same command as the AI's (layout_storey) as a proposal drawn in blue with
 // 「適用」/「却下」 (one undo step), as 壁から架構を作る does. Walls of the storey that are not in the table are asked about
 // here (残す / 消す), never taken away unasked.
+#include <QScopedValueRollback>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -268,6 +269,7 @@ void MainWindow::showLayoutStoreyDialog() {
     const json request = {{"command", "propose"},
                           {"args", {{"commands", json::array({json{{"command", "layout_storey"}, {"args", *a}}})},
                                     {"description", "間取りから壁・開口・室を作るプレビュー"}}}};
+    const QScopedValueRollback<bool> person(personAsks_, true);  // docs/lanes/uxreview1.md: not 「AI の提案」
     const json response = json::parse(aiBridge_->execute(request.dump()));
     if (!response.value("ok", false)) {
       message->setText(QString::fromStdString(response.value("error", std::string("プレビューできません"))));
