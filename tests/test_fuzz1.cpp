@@ -1,0 +1,140 @@
+// Lane fuzz1 (docs/lanes/fuzz1.md): commands one after another. After each: a refused command left the model byte for byte as
+// it was, an accepted one is undone and redone to the same bytes, and the saved file opens as the same file
+// (tools/fuzz/Sequence.h). First what the long runs found, each in its fewest steps, then a short run of its own.
+#include <gtest/gtest.h>
+
+#include <filesystem>
+#include <random>
+#include <string>
+#include <vector>
+
+#include <gp_Pnt.hxx>
+#include <nlohmann/json.hpp>
+
+#include "../tools/fuzz/Sequence.h"
+#include "../tools/fuzz/Symbols.h"
+#include "sbr/doc/NativeFormat.h"
+
+namespace {
+using nlohmann::json;
+using sbr::fuzz::Run;
+using sbr::fuzz::Step;
+
+const std::string kFuzz = std::string(SBR_SOURCE_DIR) + "/tools/fuzz/";
+
+std::string folder(const std::string& name) {
+  const auto place = std::filesystem::temp_directory_path() / ("sbr_fuzz1_" + name);
+  std::filesystem::remove_all(place);
+  std::filesystem::create_directories(place);
+  return place.u8string();
+}
+
+std::string all(const std::vector<sbr::fuzz::Find>& finds) {
+  std::string out;
+  for (const auto& f : finds) out += sbr::fuzz::findLine(f) + "\n";
+  return out;
+}
+
+std::string smallHouse() {  // the small house of tools/fuzz/small_house.jsonl, saved
+  static const std::string path = [] {
+    const std::string place = folder("house_" + std::to_string(std::random_device{}()));
+    Run run(place);
+    for (const Step& s : sbr::fuzz::readSteps(kFuzz + "small_house.jsonl")) EXPECT_TRUE(run.take(s) || s.command == "make_ceilings") << s.command << ": " << run.lastAnswer();
+    EXPECT_EQ(all(run.finds()), "");
+    const std::string file = place + "/house.sbr";
+    EXPECT_TRUE(run.modeler().save(file).ok());
+    return file;
+  }();
+  return path;
+}
+
+// The steps on the small house (or the empty model), with nothing found.
+void clean(const std::string& name, bool house, const std::vector<Step>& steps, bool finish = false) {
+  Run run(folder(name));
+  if (house) ASSERT_TRUE(run.open(smallHouse()).ok());
+  for (const Step& s : steps) run.take(s);
+  if (finish) run.finish(false);
+  EXPECT_EQ(all(run.finds()), "");
+}
+}  // namespace
+
+// The face beside a new one took the kernel's curves (its file longer each time, not taken back by undo).
+TEST(Fuzz1, AFaceBesideANewOneStaysAsItWas) {
+  clean("beside", true, {{"create_box", {{"origin", {5000, 4000, 0}}, {"width", 1000000}, {"depth", 600}, {"height", 900}}},
+                         {"create_box", {{"origin", {4999, 4000, 0}}, {"width", 600}, {"depth", 600}}},
+                         {"create_polygon", {{"points", {{6000, -3000, 0}, {6000, 6000, 0}, {-2000, 6000, 0}}}}}});
+}
+
+// The short run: the same steps each time. The long ones: tools/fuzz/run_seq.py.
+TEST(Fuzz1, ShortRunOnTheSmallHouse) {
+  const auto corpus = sbr::fuzz::readSteps(kFuzz + "corpus.jsonl");
+  ASSERT_GT(corpus.size(), 100u);
+  for (unsigned n = 1; n <= 4; ++n) {
+    Run run(folder("short_house"));
+    ASSERT_TRUE(run.open(smallHouse()).ok());
+    run.setSaveEvery(5);
+    sbr::fuzz::Chooser chooser(n, corpus);
+    for (int i = 0; i < 40; ++i) run.take(chooser.next());
+    run.finish(false);
+    EXPECT_EQ(all(run.finds()), "") << "run " << n;
+    EXPECT_GT(run.accepted(), 5) << "run " << n;
+  }
+}
+
+TEST(Fuzz1, ShortRunOnTheEmptyModel) {
+  const auto corpus = sbr::fuzz::readSteps(kFuzz + "corpus.jsonl");
+  for (unsigned n = 101; n <= 106; ++n) {
+    Run run(folder("short_empty"));
+    sbr::fuzz::Chooser chooser(n, corpus);
+    for (int i = 0; i < 50; ++i) run.take(chooser.next());
+    run.finish(false);
+    EXPECT_EQ(all(run.finds()), "") << "run " << n;
+  }
+}
+
+// A command that recorded steps before it failed leaves the model, the undo steps and the steps to redo as they were.
+TEST(Fuzz1, WhatARefusedCommandDidIsTakenBack) {
+  const auto at = [](double z) {
+    auto plane = sbr::geom::SketchPlane::ground();
+    plane.origin = gp_Pnt(0, 0, z);
+    return plane;
+  };
+  sbr::doc::Modeler m;
+  auto& history = m.history();
+  const auto text = [&] { return sbr::doc::serializeDocument(m.document()); };
+  ASSERT_TRUE(m.createRectangle(at(0), 1000, 500));
+  ASSERT_TRUE(m.createRectangle(at(5000), 300, 200));
+  const std::string two = text();
+  ASSERT_TRUE(m.undo());
+  const std::string one = text();
+  const auto revision = history.revision();
+
+  history.beginTrial();
+  ASSERT_TRUE(m.createRectangle(at(7000), 100, 100));
+  ASSERT_TRUE(m.createRectangle(at(8000), 100, 100));
+  m.document().settings().hiddenTags.insert("a tag");
+  history.endTrial(false);
+  EXPECT_EQ(text(), one);
+  EXPECT_EQ(history.undoCount(), 1u);
+  EXPECT_EQ(history.revision(), revision);
+  ASSERT_TRUE(m.redo());
+  EXPECT_EQ(text(), two);
+
+  // Merged into the step before: that step is as it was.
+  history.beginTrial();
+  history.beginAmend();
+  ASSERT_TRUE(m.createRectangle(at(9000), 100, 100));
+  history.endAmend();
+  history.endTrial(false);
+  EXPECT_EQ(text(), two);
+  EXPECT_EQ(history.undoCount(), 2u);
+  ASSERT_TRUE(m.undo());
+  EXPECT_EQ(text(), one);
+
+  // Accepted: as without a trial.
+  history.beginTrial();
+  ASSERT_TRUE(m.createRectangle(at(9000), 100, 100));
+  history.endTrial(true);
+  EXPECT_FALSE(history.canRedo());
+  EXPECT_EQ(history.undoCount(), 2u);
+}

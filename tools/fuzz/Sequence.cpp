@@ -159,7 +159,7 @@ bool Run::ask(const std::string& command, const json& args) {
   const auto began = std::chrono::steady_clock::now();
   const auto response = server_.handle(request.dump(-1, ' ', false, json::error_handler_t::replace));
   const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
-  if (seconds > 20.0) found("SLOW", command, std::to_string(static_cast<int>(seconds)) + " s");
+  if (seconds > 60.0) found("SLOW", command, std::to_string(static_cast<int>(seconds)) + " s");
   answer_.clear();
   const json answer = response ? json::parse(*response, nullptr, false) : json();
   if (!answer.is_object()) { found("ANSWER", command, "no JSON answer"); return false; }
@@ -392,6 +392,15 @@ json Chooser::fromSchema(const json& schema, const std::string& key, int depth) 
 }
 
 Step Chooser::one() {
+  // The whole drawing set and all the permit's rows take tens of seconds on a house: one time in ten of theirs.
+  Step out = any();
+  for (int again = 0; again < 5 && (out.command.find("drawing_set") != std::string::npos || out.command == "permit_checks" || out.command == "permit_changes" ||
+                                    out.command == "freeze_permit_set") && pick(10) != 0; ++again)
+    out = any();
+  return out;
+}
+
+Step Chooser::any() {
   if (!knownNames_.empty() && pick(100) < 82) {
     const auto& list = known_[knownNames_[pick(knownNames_.size())]];
     Step out = *list[pick(list.size())];

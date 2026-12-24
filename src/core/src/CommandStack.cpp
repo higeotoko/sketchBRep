@@ -1,6 +1,10 @@
 #include "sbr/doc/CommandStack.h"
 
+#include "sbr/doc/NativeFormat.h"
+#include "sbr/geom/ShapeIO.h"
+
 #include <algorithm>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <type_traits>
@@ -215,10 +219,19 @@ void CommandStack::record(Command command) {
 }
 
 void CommandStack::recordStep(Command command) {
+  if (trial_ && !trial_->redoTaken) {
+    trial_->redo = std::move(redo_);
+    trial_->redoRevisions = redoRevisions_;
+    trial_->redoTaken = true;
+  }
   redo_.clear();
   redoRevisions_.clear();
   revision_ = nextRevision_++;
   if (amending_ && !undo_.empty()) {
+    if (trial_ && trial_->steps == 0 && !trial_->amended) {
+      trial_->amended = undo_.back();
+      trial_->amendedRevision = undoRevisions_.back();
+    }
     Command& last = undo_.back();
     // By id (looking each up in the list was quadratic for large steps).
     std::unordered_map<ObjectId, std::size_t> where;
@@ -264,6 +277,7 @@ void CommandStack::recordStep(Command command) {
     if (last.deltas.empty() && last.definitionDeltas.empty() && last.materialDeltas.empty() && !last.settings) {
       undo_.pop_back();  // amended back to nothing: no step left to undo
       undoRevisions_.pop_back();
+      if (trial_ && trial_->steps > 0) --trial_->steps;
     } else {
       undoRevisions_.back() = revision_;
     }
@@ -271,7 +285,12 @@ void CommandStack::recordStep(Command command) {
   }
   undo_.push_back(std::move(command));
   undoRevisions_.push_back(revision_);
+  if (trial_) ++trial_->steps;
   if (undo_.size() > limit_) {
+    if (trial_) {
+      trial_->dropped.push_back(std::move(undo_.front()));
+      trial_->droppedRevisions.push_back(undoRevisions_.front());
+    }
     undo_.erase(undo_.begin());
     undoRevisions_.erase(undoRevisions_.begin());
   }
@@ -344,6 +363,63 @@ void CommandStack::abortGroup() {
   applySettings(document_, groupSettings_);
 }
 
+namespace {
+bool sameObject(const Object& a, const Object& b) {
+  if (objectStateJson(a) != objectStateJson(b)) return false;
+  const auto *g = std::get_if<GroupNode>(&a.recipe.base), *h = std::get_if<GroupNode>(&b.recipe.base);
+  if (g && h && g->constructionFrame != h->constructionFrame) return false;  // (left out of the state above)
+  return a.shape.IsEqual(b.shape) || (!a.shape.IsNull() && !b.shape.IsNull() && geom::shapeToBRepString(a.shape) == geom::shapeToBRepString(b.shape));
+}
+
+bool changesNothing(const Command& step) {
+  if (!step.definitionDeltas.empty() || !step.materialDeltas.empty() || step.deltas.size() > 100) return false;
+  if (step.settings && step.settings->before != step.settings->after) return false;
+  return std::all_of(step.deltas.begin(), step.deltas.end(), [](const ObjectDelta& d) { return d.before && d.after && sameObject(*d.before, *d.after); });
+}
+}  // namespace
+
+void CommandStack::beginTrial() {
+  if (groupDepth_ > 0 || trial_) return;
+  trial_.emplace();
+  trial_->revision = revision_;
+  trial_->settings = PersistentSettings::of(document_.settings());
+}
+
+void CommandStack::endTrial(bool keep) {
+  if (!trial_) return;
+  Trial trial = std::move(*trial_);
+  trial_.reset();
+  // A command that did its work again to the same end (walls fitted to the same roof) is no step: one Ctrl+Z would do nothing,
+  // and what could be redone would be gone.
+  if (keep && (trial.steps == 0 || trial.amended || !trial.dropped.empty() || trial.steps > undo_.size() ||
+               !std::all_of(undo_.end() - static_cast<std::ptrdiff_t>(trial.steps), undo_.end(), changesNothing)))
+    return;
+  for (; trial.steps > 0 && !undo_.empty(); --trial.steps) {
+    applyBefore(undo_.back());
+    undo_.pop_back();
+    undoRevisions_.pop_back();
+  }
+  if (trial.amended) {
+    // The step before is still there with what was merged into it, or gone when that left nothing of it.
+    if (!undo_.empty() && undoRevisions_.back() > trial.revision) {
+      applyBefore(undo_.back());
+      undo_.pop_back();
+      undoRevisions_.pop_back();
+    }
+    applyAfter(*trial.amended);
+    undo_.push_back(std::move(*trial.amended));
+    undoRevisions_.push_back(trial.amendedRevision);
+  }
+  undo_.insert(undo_.begin(), std::make_move_iterator(trial.dropped.begin()), std::make_move_iterator(trial.dropped.end()));
+  undoRevisions_.insert(undoRevisions_.begin(), trial.droppedRevisions.begin(), trial.droppedRevisions.end());
+  if (trial.redoTaken) {
+    redo_ = std::move(trial.redo);
+    redoRevisions_ = std::move(trial.redoRevisions);
+  }
+  revision_ = trial.revision;
+  applySettings(document_, trial.settings);
+}
+
 bool CommandStack::undo() {
   if (undo_.empty() || groupDepth_ > 0) return false;
   Command command = std::move(undo_.back());
@@ -373,6 +449,7 @@ bool CommandStack::redo() {
 void CommandStack::clear() {
   groupDepth_ = 0;
   amending_ = false;
+  trial_.reset();
   group_.reset();
   undo_.clear();
   redo_.clear();

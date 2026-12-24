@@ -47,18 +47,21 @@ std::string shapeToBRepString(const TopoDS_Shape& shape) {
   stream.imbue(std::locale::classic());
   // Geometry only: triangulations belong to the display layer.
   BRepTools::Write(shape, stream, Standard_False, Standard_False, TopTools_FormatVersion_CURRENT);
-  // Lane fuzz1: the first flag of the shape itself ("free") only tells whether the kernel ever put the shape in another one
-  // (a check beside it does): the same shape is the same text whatever was done near it. Its record is the last one.
+  // Lane fuzz1: the same shape is the same text whatever was done near it. Of a record's seven flags, "free" of the shape
+  // itself (the last record) only tells whether the kernel ever put it in another shape, as a check beside it does, and
+  // "checked" (the third) whether it was looked over: the reader takes that one as no, whatever is written.
   std::string text = stream.str();
-  for (std::size_t end = text.size(); end > 9;) {
-    const std::size_t start = text.rfind('\n', end - 1);
-    if (start == std::string::npos) break;
-    if (end - start == 8 && text.find_first_not_of("01", start + 1) >= end) {
-      text[start + 1] = '1';
-      break;
+  std::size_t last = std::string::npos;
+  for (std::size_t at = text.find("\nTShapes "); at != std::string::npos;) {
+    const std::size_t end = text.find('\n', at + 1);
+    if (end == std::string::npos) break;
+    if (end - at == 8 && text.find_first_not_of("01", at + 1) == end) {
+      text[at + 3] = '0';
+      last = at + 1;
     }
-    end = start;
+    at = end;
   }
+  if (last != std::string::npos) text[last] = '1';
   return text;
 }
 

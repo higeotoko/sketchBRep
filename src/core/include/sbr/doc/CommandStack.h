@@ -85,6 +85,12 @@ class CommandStack {
   // Called with each step just recorded (not on undo / redo), e.g. to bring along what follows it
   // into the same step by amending (docs/142).
   void setOnRecorded(std::function<void(const Command&)> f) { onRecorded_ = std::move(f); }
+  // Lane fuzz1 (docs/lanes/fuzz1.md): one command of an agent, which may record several steps before it fails. Refused
+  // (`keep` false), everything since beginTrial() is as it was: the document, the undo steps and the steps to redo.
+  // Not inside a group, and not nested.
+  void beginTrial();
+  void endTrial(bool keep);
+  bool inTrial() const { return trial_.has_value(); }
   bool undo();
   bool redo();
   void clear();
@@ -121,6 +127,19 @@ class CommandStack {
   long long nextRevision_ = 1;
   std::vector<long long> undoRevisions_;
   std::vector<long long> redoRevisions_;
+  struct Trial {
+    std::size_t steps = 0;                  // recorded since
+    std::vector<Command> redo;              // as they were, once a step dropped them
+    std::vector<long long> redoRevisions;
+    bool redoTaken = false;
+    std::optional<Command> amended;         // the step before, as it was when one since was merged into it
+    long long amendedRevision = 0;
+    std::vector<Command> dropped;           // the oldest steps, past the limit
+    std::vector<long long> droppedRevisions;
+    long long revision = 0;
+    PersistentSettings settings;            // also what was set without a step
+  };
+  std::optional<Trial> trial_;
   int groupDepth_ = 0;
   bool amending_ = false;
   std::function<void(const Command&)> onRecorded_;

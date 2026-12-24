@@ -77,6 +77,7 @@ class Chooser {
  private:
   std::size_t pick(std::size_t n) { return n == 0 ? 0 : random_() % n; }  // (the same on every compiler)
   Step one();
+  Step any();
   json fromSchema(const json& schema, const std::string& key, int depth);
   void retarget(json& v);
   void spoil(json& v);

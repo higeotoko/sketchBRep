@@ -11581,6 +11581,9 @@ std::string CommandApi::execute(const std::string& requestJson) {
   const bool inGroup = modeler_.history().inGroup();
   NotesScope beside;  // lane mcpwalk1
   const std::size_t editedWalls = modeler_.editedWallsSerial(), recutRoofs = modeler_.recutRoofsSerial();
+  // Lane fuzz1: refused, everything is as it was, also when the command had recorded steps before it failed.
+  const bool trial = !inGroup && !modeler_.history().inTrial();
+  if (trial) modeler_.history().beginTrial();
   json result = run(Context{modeler_, options_, extensions_, *this}, request, 0);
   // Lane modeler-c (C1-1): roofs cut by the upper storey, cut again because its walls changed in this edit.
   if (modeler_.recutRoofsSerial() != recutRoofs && result.value("ok", false) && result.contains("result") && result["result"].is_object())
@@ -11598,6 +11601,9 @@ std::string CommandApi::execute(const std::string& requestJson) {
     modeler_.history().abortGroup();
     if (result.value("ok", false)) result = json{{"ok", false}, {"error", "internal error: an edit was left open (reverted)"}};
   }
+  if (trial) modeler_.history().endTrial(result.value("ok", false));
+  if (!result.value("ok", false) && result.contains("error") && result["error"].is_string())
+    result["error"] = help::withoutInsideNames(result["error"].get<std::string>());  // lane fuzz1
   const std::string command = commandName(request);
   if (command == "describe" || command == "find_commands") return answerText(result);
   sayOwnNames(result);
