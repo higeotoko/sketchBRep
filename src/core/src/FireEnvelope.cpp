@@ -803,6 +803,12 @@ static std::vector<PermitCheck> fireEnvelopeChecksMade(const Document& document)
   return out;
 }
 
+std::string soffitWords(const Document& document) {
+  const auto outline = projectOutline(document);
+  const auto it = outline.find("ext_soffit");
+  return it == outline.end() ? std::string() : it->second;
+}
+
 std::vector<FireElevationLabel> fireElevationLabels(const Document& document, const gp_Dir& toViewer) {
   std::vector<FireElevationLabel> out;
   const FireEnvelope e = fireEnvelopeOf(document);
@@ -853,7 +859,8 @@ std::vector<FireElevationLabel> fireElevationLabels(const Document& document, co
       once({mid, "延焼のおそれのある部分の外壁の構造：未入力", f.o->id, along});  // lane drawcheck (S-5): as the 軒裏
     if (hi.Z() >= highest - 1.0)
       once({gp_Pnt(mid.X(), mid.Y(), hi.Z() - 300.0),
-            !eave                       ? std::string("延焼のおそれのある部分の軒裏の構造：未入力")
+            !eave && !soffitWords(document).empty() ? std::string("延焼のおそれのある部分の軒裏：外部仕上げの軒天のとおり")
+            : !eave                     ? std::string("延焼のおそれのある部分の軒裏の構造：未入力")
             : eave->level == "shielded" ? "軒裏：外壁で小屋裏と遮る（" + shieldedEaveClause(e) + "）"
                                         : "延焼のおそれのある部分の軒裏：" + fireSpecStructureName(*eave) + " " + name(*eave, e.eaveCert)});
   }
@@ -1212,9 +1219,12 @@ draw::Table fireSpreadSheetTable(const Document& document, const FireSpreadStudy
     // Lane drawcheck (模擬審査 S-5): no rule of the zone for the 軒裏 here (法22条区域: 法第23条 is of the 外壁), but the walls
     // in the 延焼のおそれのある部分 have eaves whose 構造 the 立面図 states (施行規則 第1条の3 表一（ろ）): the row stays, 未入力
     // when none is chosen. The table's title says 軒裏 (it had no row for it).
-    rows.push_back({"軒裏", "", "延焼のおそれのある部分の軒裏", spec(e.eave, e.eaveCert), "", "",
-                    fireSpecOption(e.eave) ? eaveRow->state : std::string("未入力"),
+    // Lane auditfix2 (審査の目 B-5): the 軒天's words when no fire construction is chosen (例題I: its 認定 is written there).
+    rows.push_back({"軒裏", "", "延焼のおそれのある部分の軒裏",
+                    fireSpecOption(e.eave) || soffitWords(document).empty() ? spec(e.eave, e.eaveCert) : std::string("外部仕上げの軒天"), "", "",
+                    fireSpecOption(e.eave) ? eaveRow->state : soffitWords(document).empty() ? std::string("未入力") : std::string("入力済み"),
                     fireSpecOption(e.eave) ? what(*eaveRow, e.eave)
+                    : !soffitWords(document).empty() ? soffitWords(document)
                                            : std::string("構造の仕様（防火）で選ぶ（立面図に明示：施行規則 第1条の3 表一（ろ））")});
   table.rows.insert(table.rows.begin(), rows.begin(), rows.end());
   table.title = "外壁・軒裏・開口部の延焼確認";

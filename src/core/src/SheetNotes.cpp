@@ -35,6 +35,8 @@
 #include "sbr/doc/RoofLayers.h"
 #include "sbr/doc/Roofing.h"
 #include "sbr/doc/SiteDrainage.h"
+#include "sbr/doc/EarthFloor.h"  // lane auditfix2
+#include "sbr/doc/VentilationUnits.h"  // lane auditfix2
 #include "sbr/geom/Stair.h"
 
 #include "ThicknessText.h"  // lane tablefix
@@ -282,14 +284,24 @@ std::vector<std::vector<std::string>> specificationLawRows(const Document& docum
         return {};
       };
       const std::string supplyDiffers = differs("給水・給湯管"), drainDiffers = differs("排水管");
-      out.push_back({part, "給水・給湯管", specs.supplyPipe.empty() ? std::string("未入力（構造の仕様）") : specs.supplyPipe + supplyDiffers,
-                     specs.supplyPipe.empty() ? "未入力" : supplyDiffers.empty() ? "入力済み" : "要確認",
+      // Lane auditfix2 (審査の目 B-15): not given here but in the 使用材料表: its words (one thing, one input is enough).
+      const auto listed = [&](std::initializer_list<const char*> systems) {
+        std::string w;
+        for (const PipeMaterial& m : plumbingOf(document).materials)
+          if (std::any_of(systems.begin(), systems.end(), [&](const char* s) { return m.system == s; }) && w.find(m.material) == std::string::npos)
+            w += (w.empty() ? "" : "・") + m.material + (m.diameter.empty() ? "" : " " + m.diameter);
+        return w.empty() ? w : w + "（配管設備の使用材料表）";
+      };
+      const std::string supplyListed = specs.supplyPipe.empty() ? listed({"water", "hot_water"}) : std::string();
+      const std::string drainListed = specs.drainPipe.empty() ? listed({"drain"}) : std::string();
+      out.push_back({part, "給水・給湯管", !supplyListed.empty() ? supplyListed : specs.supplyPipe.empty() ? std::string("未入力（構造の仕様）") : specs.supplyPipe + supplyDiffers,
+                     !supplyListed.empty() ? "入力済み" : specs.supplyPipe.empty() ? "未入力" : supplyDiffers.empty() ? "入力済み" : "要確認",
                      // docs/467 §5: the services' sheet by its name in the set, when the set has it
                      hasMepInput(document) ? std::string(kPlumbingSystemTitle) : "設備の図（別途）"});
-      std::string drain = specs.drainPipe;
+      std::string drain = drainListed.empty() ? specs.drainPipe : drainListed;
       if (!routes.empty()) drain += (drain.empty() ? "" : "。") + std::string("配置図の排水：") + routes.joined();
       out.push_back({part, "排水管・排水桝", drain.empty() ? std::string("未入力（構造の仕様）") : drain + drainDiffers,
-                     specs.drainPipe.empty() ? (routes.empty() ? "未入力" : "要確認") : drainDiffers.empty() ? "入力済み" : "要確認", "配置図"});
+                     !drainListed.empty() ? "入力済み" : specs.drainPipe.empty() ? (routes.empty() ? "未入力" : "要確認") : drainDiffers.empty() ? "入力済み" : "要確認", "配置図"});
     }
   }
   // 法第40条: the region's own ordinance rules for the site (がけ・路地状敷地・角敷地...), as stage 1 compares them.
@@ -391,18 +403,19 @@ std::map<ObjectId, VentilationRoute> ventilationRoutes(const Document& document)
   for (const VentilationPathRow& p : ventilationPaths(document)) {
     const auto from = served.find(p.room);
     if (!p.habitable || from == served.end()) continue;
-    for (std::size_t k = 1; k < p.path.size(); ++k)
+    for (std::size_t k = 1; k < p.pathRooms.size(); ++k)
       for (const RoomRow& r : rooms.rows) {
-        if (r.name != p.path[k] || r.level != p.level || requiredAirflow(r)) continue;
+        if (r.id != p.pathRooms[k] || requiredAirflow(r)) continue;  // lane auditfix2: by the room, not its name
         if (r.wholeHouse == "exclude") continue;  // lane hdraw (docs/439): left out by the person
         if (r.ceilingHeight <= 0 || r.centreArea <= 0 || !r.counted) continue;
-        const auto [it, added] = out.insert({r.id, {from->second.rate, from->second.dwelling, false}});
-        if (!added) it->second.dwelling |= from->second.dwelling;
+        const auto [it, added] = out.insert({r.id, {from->second.rate, from->second.dwelling, false, {}}});
+        if (!added) it->second.dwelling |= from->second.dwelling, it->second.rate = std::max(it->second.rate, from->second.rate);
+        it->second.from.push_back(p.room);  // lane auditfix2
       }
   }
   // Lane hdraw (docs/439): the rooms the person put in (not 居室, not on a way), at the highest n of the 居室 (the house's
   // 0.5 回/h as the 居室's); docs/467 §6: here, so that the 使用建築材料表 has the same rooms.
-  VentilationRoute highest{0.0, false, true};
+  VentilationRoute highest{0.0, false, true, {}};
   for (const auto& [id, s] : served) {
     highest.rate = std::max(highest.rate, s.rate);
     highest.dwelling |= s.dwelling;
@@ -463,6 +476,7 @@ draw::Table ventilationVolumeTable(const Document& document) {
   double design = loose;
   for (const auto& [unit, flow] : units) design += flow;
   std::string designFrom = "室の換気の機器の風量（換気の入力。同じ機器の名前の室は 1 回）";
+  const bool fromPlan = design <= 0;
   if (design <= 0) {
     for (const auto& d : Modeler::devicesIn(document))
       if (d.kind == "exhaust_fan" && d.flowM3h) design += *d.flowM3h;
@@ -487,13 +501,38 @@ draw::Table ventilationVolumeTable(const Document& document) {
     t.rows.push_back({level, "小計", fixed(a, 2), "", fixed(v, 2), "", fixed(q, 2), ""});
     area += a, volume += v, required += q;
   }
-  const double rate = design / volume;
   t.rows.push_back({"合計", "換気対象", fixed(area, 2), "", fixed(volume, 2), "", fixed(required, 2), fixed(design, 1)});
-  t.rows.push_back({"判定", "設計換気回数", "", "", "", fixed(rate, 2), "", design + 1e-9 >= required ? "必要量以上（参考）" : "必要量に足りない"});
+  // Lane auditfix2 (審査の目 A-2): unit by unit (令第20条の8 第1項第一号イ(1)(2)), not the house's total against its total: a
+  // 1階 with airflow to spare does not air the 2階 (例題E: 60 for 79.50 on the 2階, 「必要量以上」 on 180 for 143.10).
+  std::vector<std::string> carried;
+  for (const VentilationUnitNeed& u : ventilationUnits(document, fromPlan)) {
+    const std::string name = u.name.empty() ? u.label() : u.name;
+    const std::string need = u.problem.empty() ? fixed(u.required, 2) : std::string("未評価");
+    std::string words;
+    if (u.airflow < 0) words = "室ごとに違う風量";
+    else if (u.airflow == 0) words = "風量が未入力";
+    else if (!u.problem.empty()) words = fixed(u.airflow, 1) + "：未評価";
+    else if (u.airflow + 1e-9 < u.required) words = fixed(u.airflow, 1) + "：必要量に足りない";
+    else if (!u.enough()) words = fixed(u.airflow, 1) + "：共に受け持つ室を入れると足りない";
+    else words = fixed(u.airflow, 1) + "：必要量以上（参考）";
+    t.rows.push_back({"判定", name, "", "", u.volume > 0 ? fixed(u.volume, 2) : "",
+                      u.volume > 0 && u.airflow > 0 ? fixed(u.airflow / u.volume, 2) : "", need, words});
+    carried.push_back(name + "：" + u.served());
+    if (u.groupAirflow > 0) {
+      std::string shared, with;
+      for (const auto& s : u.sharedNames) shared += (shared.empty() ? "" : "・") + s;
+      for (const auto& w : u.sharedWith) with += (with.empty() ? "" : "・") + w;
+      carried.back() += "。" + shared + " は " + with + " とも経路でつながる（合わせて " + fixed(u.groupAirflow, 1) + "／必要 " +
+                        fixed(u.groupRequired, 2) + " m³/h）";
+    }
+  }
   t.notes = {"必要有効換気量 Vr ＝ n·A·h（令第20条の8 第1項第一号イ(1)。住宅等の居室 n＝0.5 回/h、その他の居室 0.3 回/h。"
              "A は室の壁芯の面積、h は天井高）。床面積は室の表・採光・換気計算表と同じ書き方の値（小計・合計は書いた値の和）。"
              "気積と必要有効換気量は端数を切る前の面積から出しています（書いた面積から出すより小さくなりません）。",
-             "設計換気量：" + designFrom + "。設計換気回数＝設計換気量÷換気対象気積。合否の判定ではありません。"};
+             "設計換気量：" + designFrom + "。合否の判定ではありません。",
+             "判定は機器ごと：1 台が 2 以上の居室に係る時は、それぞれの必要有効換気量の合計以上（令第20条の8 第1項第一号イ(2)）。判定の行の"
+             "気積・必要量はその機器の受け持ちの合計、換気回数は有効換気量÷気積です。"};
+  for (const auto& c : carried) t.notes.push_back("受け持ち　" + c);
   if (onRoute > 0)  // lane hfinish
     t.notes.push_back("（経路）：居室ではないが、居室から排気までの換気経路（換気経路の表）に入る室。令第20条の7 第1項第一号の括弧書き"
                       "（常時開放された開口部を通じて居室と相互に通気が確保される廊下その他の部分は居室に含む）により換気対象に入れ、"
@@ -595,7 +634,12 @@ draw::Table exteriorFinishTable(const Document& document) {
   t.rows.push_back({"屋根", f.roofs.empty() ? open : f.roofs.joined(), f.roofs.empty() ? "屋根の種類（屋根の構成）で選ぶ" : "屋根の構成"});
   t.rows.push_back({"外壁", f.walls.empty() ? open : f.walls.joined(), f.walls.empty() ? "外壁の種類で選ぶ" : "外壁の種類の層"});
   word("基礎", "ext_foundation", true);
-  word("軒天", "ext_soffit", f.hasRoof);
+  // Lane auditfix2 (審査の目 B-5): no 軒天 given but the 軒裏's fire construction chosen: that, as the elevations write it.
+  const FireEnvelope fire = fireEnvelopeOf(document);
+  if (const FireSpecOption* eave = fireSpecOption(fire.eave); f.hasRoof && given("ext_soffit").empty() && eave && eave->level != "shielded")
+    t.rows.push_back({"軒天", eave->label + (fire.eaveCert.empty() ? std::string() : "（認定 " + fire.eaveCert + "）") + "（軒裏の防火の仕様）",
+                      "軒裏の防火の仕様"});
+  else word("軒天", "ext_soffit", f.hasRoof);
   word("破風・鼻隠し", "ext_fascia", f.hasRoof);
   word("雨樋", "ext_gutter", f.hasRoof);
   if (!f.windows.empty()) t.rows.push_back({"開口部（窓）", f.windows.joined(), "建具表・開口部仕様表"});
@@ -941,6 +985,15 @@ std::vector<ChecklistRow> checklistRows(const Document& document) {
       notGiven += stem.exposure.empty();
     }
     if (other && values.empty()) continue;  // その他の部分: a row only when some stem is given so
+    // Lane auditfix2 (審査の目 B-16): 土間床等 in the model and no stem's insulation: there is such a part, not given yet (the
+    // 断熱範囲図 says so; 「該当部位なし」 here).
+    if (values.empty() && need >= 0)
+      if (const auto earths = earthFloorsIn(document); !earths.empty()) {
+        std::string names;
+        for (const auto& e : earths) names += (names.empty() ? "" : "・") + e.name;
+        values.add("未入力（土間「" + names + "」の周りの基礎の立上りの断熱）");
+        verdicts.push_back("未入力");
+      }
     out.push_back({"1 断熱材の熱抵抗", std::string("土間床等の外周部分の基礎壁（") + (other ? "その他の部分" : "外気に接する部分") + "）",
                    need < 0 ? "基準なし" : "R≧" + fixed(need, 1),
                    values.empty() ? "該当部位なし"
