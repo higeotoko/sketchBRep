@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -34,7 +35,7 @@ bool has(const std::string& s, const std::string& part) { return s.find(part) !=
 struct House {
   doc::Modeler m;
   api::CommandApi api{m};
-  doc::DrawingSet construction, all;
+  std::map<std::string, doc::DrawingSet> made;
   json ok(const std::string& command, json args = json::object()) {
     const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
     EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump().substr(0, 1500);
@@ -71,16 +72,16 @@ struct House {
     ok("place_fixture", {{"fixtures", {{{"product", "satis-s"}, {"position", {M, 3.3 * M, FL1}}}}}});
     ok("set_pipe_run", {{"system", "drain"}, {"points", {{M, 3 * M, FL1 - 200}, {2.5 * M, 3 * M, FL1 - 200}}}, {"size", "75φ"}, {"slope", "1/50"}});
     ok("set_pipe_run", {{"system", "water"}, {"points", {{M, 2.5 * M, FL1 - 200}, {2.5 * M, 2.5 * M, FL1 - 200}}}, {"size", "13A"}});
-    construction = set(doc::kConstructionPurpose);
-    all = set("all");
   }
-  doc::DrawingSet set(const std::string& purpose) {
+  // Each set made when a test first reads it (ctest runs each test in a process of its own).
+  const doc::DrawingSet& set(const std::string& purpose) {
+    if (const auto it = made.find(purpose); it != made.end()) return it->second;
     doc::DrawingSetSpec spec;
     spec.purpose = purpose;
     spec.paper = "A3";
-    const auto made = doc::drawingSet(m.document(), spec);
-    EXPECT_TRUE(made) << made.error();
-    return made ? *made : doc::DrawingSet{};
+    const auto drawn = doc::drawingSet(m.document(), spec);
+    EXPECT_TRUE(drawn) << drawn.error();
+    return made[purpose] = drawn ? *drawn : doc::DrawingSet{};
   }
 };
 
@@ -97,8 +98,8 @@ struct Sitefix2 : testing::Test {
     ADD_FAILURE() << "no " << name << " in: " << names;
     return none;
   }
-  static const draw::Sheet& work(const std::string& name) { return sheet(house->construction, name); }
-  static const draw::Sheet& usual(const std::string& name) { return sheet(house->all, name); }
+  static const draw::Sheet& work(const std::string& name) { return sheet(house->set(doc::kConstructionPurpose), name); }
+  static const draw::Sheet& usual(const std::string& name) { return sheet(house->set("all"), name); }
   static std::string words(const draw::Sheet& s) {
     std::string out;
     for (const Item& i : s.items)
