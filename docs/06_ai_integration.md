@@ -1,5 +1,7 @@
 # 06. AI 連携（バイパス）の設計と活用方針
 
+> **初めての人へ**：AI とつなぐ手順は [手引き](guide/README.md) の 3、家を 1 棟作る命令の順番は [通しの手順](guide/house.md)（画面と MCP を並べた表）と [命令の一覧の例](guide/house_calls.json) を見てください。この文書は設計と命令の一覧です。
+
 `generate_foundation {inputs:{type:"pads",sources:[床束・柱ID],width?,depth?,height?,top_z?}}` は束石・独立基礎の計画。
 初期値は仮の300×300×150mmで、地盤・必要断面等の照査は含まない。対象は実部材の明示選択。
 同位置の参照をまとめ、既存立体との体積の重なりは生成前に止める。プレビュー・適用・置換は既存の布基礎と同じ経路。
@@ -97,7 +99,7 @@ ChatGPTの経路は `ChatGPT → 利用者のHTTPSトンネル → McpHttpServer
 - 構造種別の手引き（[docs/54](54_construction_guides_stage1.md)）: `get_construction_guide {system}`（表から生成したデータとMarkdown。段階1はtimber）、`list_sections {system:timber, role}`（木造の役割別候補と既定断面）、`set_construction_overrides`（出典つきの上書きをプロジェクトに保存。Undo・preview対応）。MCPリソース `sketchbrep://construction/timber` とヘルプも同じデータを使う。
 - 部材（[docs/40](40_members_stage_a.md)）: `list_sections`（鋼材カタログ1,204断面の検索。完全一致 `exact` と部分一致 `matches` を分け、種類 `family`・ページ `limit/offset`。無い規格を別サイズへ置き換えない）, `create_member`（カタログIDか長方形・H形の寸法で、2点間か始点＋長さ・方向に部材を作る。配置基準 anchor、断面の向き up・回転 roll、任意の用途 `role`→`kind`、材料種別 `material_class`）, `member_info`（今の編集項目・値・根拠。加工後の長さは形状から測った値を返し、生成時の値を現在値として返さない）, `change_member`（カタログ交換・独自寸法・直径・絶対長さ・回転・基準を1操作でまとめて変更。壁は厚さ（描いた線を保つ）・高さ・長さ、スラブは厚さ（既定で上面を保つ）。加工が再適用できなければ何も変えずに理由を返す。同じIDのまま）
 - 追従（[docs/42](42_follow.md)）: `set_follow`（`ids` を `host` に追従させる。`host: null` で解除。頼まれた物だけ、位置と向きだけ。手で動かしても解除しない。自分自身・包含関係・循環は断る）。`get_object` は `follow: {host, state}` を返す
-  - 同じ操作は GUI からも使える: 壁ツール（`W`）、スラブツール（`Shift+W`）、開口ツール（`O`）、ツール > 開口を等間隔に配置 / 階を割り当て / 整列、プロパティパネルの開口サイズ。AI が作った壁を人が手で直す・その逆が同じ Modeler 経由で混ざっても Undo の順序は 1 本
+  - 同じ操作は GUI からも使える: 壁ツール（`W`）、スラブツール（`Shift+W`）、開口ツール（`O`）、ツール › 開口を等間隔に配置、ツール › 通り芯・レベル › 階を割り当て、整列、プロパティパネルの開口サイズ。AI が作った壁を人が手で直す・その逆が同じ Modeler 経由で混ざっても Undo の順序は 1 本
 - 建築の意図: `list_openings`（壁などの開口一覧：番号・幅・高さ・中心・窓台の高さ）, `set_opening_size`（開口の幅・高さを変更。既定は横の中心と窓台を保ち、`keep: "center"` で中心を保つ。パラメトリックのまま。全部の壁なら `edit_each` で `host: "$id"`）, `assign_levels`（`levels: [{name, elevation}]` から各オブジェクトの一番下の高さで `level` 属性を付ける。どの階より下の物は返すだけで変えない）, `align`（外接箱の min/max/center を x/y/z 方向で値か最初の物にそろえる）
 - まとめて編集: `edit_each`（`where` に query_objects と同じ条件、`commands` の中の `"$id"` が各対象・`"$index"` が順番。`expect_count` で「何個のつもりか」を渡すと、ずれていたら何も変えずに拒否。全体で Undo 1 回、1 件でも失敗したら全部戻す。preview / propose の中でも使える）, `place_on_grid`（柱などを通り芯 X*/Y* の交点にコピー。`x`・`y`・`skip` で範囲指定、同じ名前の通り芯が 2 本あれば曖昧として拒否）
 - `preview`: コマンド列を一時コピーで試して差分（追加・変更・削除）を返す。本体は無変更。返された `revision` を `batch` の `expected_revision` に渡すと、その間にモデルが変わっていた場合は適用を拒否
@@ -307,7 +309,7 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 
 `propose_structure_fixes {max_per_ng?, max_trials?, kinds?}` は、構造の NG（壁量 LAT-01・四分割法 LAT-02・check_frame の点の NG）ごとに、直し案（描いた壁の空いた区間に耐力壁、1 枚で足りない時は組、交点に架構の柱）を写しで試して、効果（壁量の前後・NG の前後・端の柱の接合方法）と一緒に返す（何も変えない。lane fix1）。`apply_structure_fixes {ids, preview?}` は選んだ案を 1 つの元に戻すで入れる（全部か無し。案の後にモデルが変わったら断る）。`add_frame_column {at, storey, preview?, expected_revision?}` は交点に架構の柱を 1 本（新しい NG が出る・下に受けが無い時は断る）。太くする案は出さない。画面は 木造 › 直し案（構造の NG）...（チェック → 効果を確かめる → 青いプレビュー →「適用」）。[詳細](lanes/fix1.md)
 
-`layout_storey {level | base, height?, rooms: [{name, rect | points, use?, finish?, daylight?, ventilation?, at?, room?, openings?: [{side | to, kind?, at | offset?, width?, height?, sill?, fitting | sash?, no_fitting?}]}], walls?, split_at?, exterior_type?, interior_type?, core?, others?, remove?, preview?}` は、1 つの階の室を並べて渡すと、外周の外壁（外形ごとに 1 周）・2 つの室の境の内壁（1 本の線に 1 枚）・開口・室（用途・仕上げ・採光の区分）を 1 つの元に戻すで作る（lane layout1）。どの部品も create_wall・place_openings・create_room・set_room_finish… を通り、1 つでも断られたら全部戻す。同じ階に壁がある時は、立っている壁・開口・室を残して足りない物だけ作り、間取りに無い壁は `others: keep | remove`（または `remove`）が無いと断る（黙って消さない）。`preview: true` は何も変えない。読み返しは `list_rooms`。画面は ツール › 間取りから壁・開口・室を作る...（表と言葉の開口、青いプレビュー →「適用」）。[詳細](lanes/layout1.md)
+`layout_storey {level | base, height?, rooms: [{name, rect | points, use?, finish?, daylight?, ventilation?, at?, room?, openings?: [{side | to, kind?, at | offset?, width?, height?, sill?, fitting | sash?, no_fitting?}]}], walls?, split_at?, exterior_type?, interior_type?, core?, others?, remove?, preview?}` は、1 つの階の室を並べて渡すと、外周の外壁（外形ごとに 1 周）・2 つの室の境の内壁（1 本の線に 1 枚）・開口・室（用途・仕上げ・採光の区分）を 1 つの元に戻すで作る（lane layout1）。どの部品も create_wall・place_openings・create_room・set_room_finish… を通り、1 つでも断られたら全部戻す。同じ階に壁がある時は、立っている壁・開口・室を残して足りない物だけ作り、間取りに無い壁は `others: keep | remove`（または `remove`）が無いと断る（黙って消さない）。`preview: true` は何も変えない。読み返しは `list_rooms`。画面は ツール › 壁（間取り・角の留め）› 間取りから壁・開口・室を作る...（表と言葉の開口、青いプレビュー →「適用」）。[詳細](lanes/layout1.md)
 
 
 [docs/lanes/calls1.md](lanes/calls1.md)：同じ道具を値だけ変えて何回も呼ぶ所は、一覧で 1 呼びにできる（1 つずつの形もそのまま使える）。`place_device {devices: [{kind, position, airflow?, note?, mount?, fuel?, heat?, sealed?, hood?, flow_m3h?, flow_source?}]}`（置く時に `change_device` の鍵も渡せる）・`place_fixture {fixtures: [...]}`・`set_opening_daylight {items: [{host, openings?, factor?, basis?, ventilation_m2?}]}`・`permit_checks {stages: [1, 2, …]}`。一覧は 1 つの元に戻す（1 つでも断られたら全部取り消し、「devices 2: …」のように番号を言う）。渡した物だけで、既定の値は作らない。例題H（`tools/examples/example_h.py`）は 270 呼びが 90 呼びになった。
