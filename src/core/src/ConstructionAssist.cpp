@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <map>
+#include <limits>
 #include <memory>
 #include <set>
 #include <stdexcept>
@@ -25,6 +26,7 @@
 
 #include "sbr/display/DisplayMesh.h"
 #include "sbr/doc/Schedules.h"  // lane bugfix5: levelNameOfFloor
+#include "AreaEvidence.h"  // lane guidefix1
 
 namespace sbr::construction {
 namespace {
@@ -305,16 +307,23 @@ Result<std::string> structureAssist(const doc::Document& d, const std::string& o
           u.x0 = std::min(u.x0, b.x0); u.y0 = std::min(u.y0, b.y0); u.x1 = std::max(u.x1, b.x1); u.y1 = std::max(u.y1, b.y1);
         }
         Raster plan(u.x0 - cell, u.x1 + cell, u.y0 - cell, u.y1 + cell, cell);
+        // Lane mcpwalk1: the extent is the slabs' own, not the cells': a plan of 7,280 told as 7,275 left the bearing walls on
+        // its last line outside the quarter strip of the 四分割法 (none there: fail).
+        double x0 = u.x1, x1 = u.x0, y0 = u.y1, y1 = u.y0;
         for (const auto& [o, b] : here) {
           Raster one(b.x0 - cell, b.x1 + cell, b.y0 - cell, b.y1 + cell, cell);
           for (const auto& t : meshOf(d.worldShape(*o), std::max(1.0, cell / 5)).triangles) {
             plan.triangle(t[0].X(), t[0].Y(), t[1].X(), t[1].Y(), t[2].X(), t[2].Y());
+            for (const auto& p : t) {
+              x0 = std::min(x0, p.X()), x1 = std::max(x1, p.X());
+              y0 = std::min(y0, p.Y()), y1 = std::max(y1, p.Y());
+            }
             one.triangle(t[0].X(), t[0].Y(), t[1].X(), t[1].Y(), t[2].X(), t[2].Y());
           }
           row["slabs"].push_back({{"id", o->id}, {"name", o->name}, {"top", round1(b.z1)}, {"area_m2", round2(one.area())}});
         }
         row["area_m2"] = round2(plan.area());
-        if (const auto e = plan.extent()) row["plan"] = {{"x", {round1((*e)[0]), round1((*e)[1])}}, {"y", {round1((*e)[2]), round1((*e)[3])}}};
+        if (plan.extent()) row["plan"] = {{"x", {round1(x0), round1(x1)}}, {"y", {round1(y0), round1(y1)}}};
       }
       floors.push_back(row);
     }
@@ -439,21 +448,58 @@ Result<std::string> structureAssist(const doc::Document& d, const std::string& o
                                  "接合の仕様・耐力は評価しません。";
 
     // --- inputs the designer can review and pass to set_wall_calculation
+    // Lane guidefix1 (docs/lanes/guide2.md 不具合 5・6): what the other papers and checks take - the 床面積 and its extent
+    // of the area table (within the wall lines), the floor slabs' only where the storey has no enclosed walls; and the
+    // 見付面積 the 見付面積算定図 sums from its parts, not the rough projection above (they differed by about 1.4 m²).
     json suggested = json::array();
+    const doc::AreaTable areas = storeys.empty() ? doc::AreaTable{} : doc::areaTable(d);
+    const auto extents = storeys.empty() ? std::map<std::string, std::array<double, 4>>{} : doc::detail::legalFloorExtents(d);
+    std::vector<double> cuts;
+    for (const auto& s : storeys) cuts.push_back(s.fl + cut);
+    const auto windX = outlines->box ? windStoreyAreas(d, true, cuts, cell) : std::vector<double>{};
+    const auto windY = outlines->box ? windStoreyAreas(d, false, cuts, cell) : std::vector<double>{};
     for (std::size_t i = 0; i < storeys.size(); ++i) {
       json f = {{"id", storeys[i].id}, {"name", storeys[i].name}};
-      if (i < floors.size() && !floors[i].at("area_m2").is_null()) f["area_m2"] = floors[i].at("area_m2");
-      if (i < floors.size() && !floors[i].at("plan").is_null()) f["plan"] = floors[i].at("plan");
-      if (i < wind.size()) { f["wind_x_m2"] = wind[i].at("wind_x_m2"); f["wind_y_m2"] = wind[i].at("wind_y_m2"); }
+      const doc::AreaRow* legal = nullptr;
+      for (const auto& r : areas.rows)
+        if (r.enclosedKnown && r.legalKnown && !r.level.empty() && r.legalFloor > 0 && std::abs(r.elevation - storeys[i].fl) < 1.0) legal = &r;
+      const auto extent = legal ? extents.find(legal->level) : extents.end();
+      if (legal) f["area_m2"] = round2(legal->legalFloor / 1e6);
+      else if (i < floors.size() && !floors[i].at("area_m2").is_null()) f["area_m2"] = floors[i].at("area_m2");
+      if (extent != extents.end())
+        f["plan"] = {{"x", {extent->second[0], extent->second[1]}}, {"y", {extent->second[2], extent->second[3]}}};
+      else if (i < floors.size() && !floors[i].at("plan").is_null()) f["plan"] = floors[i].at("plan");
+      if (i < windX.size()) f["wind_x_m2"] = round2(windX[i] / 1e6);
+      if (i < windY.size()) f["wind_y_m2"] = round2(windY[i] / 1e6);
       suggested.push_back(f);
     }
     out["suggested_wall_floors"] = suggested;
+    out["suggested_basis"] = "床面積・平面の範囲は面積の表と同じ（壁芯。囲まれた壁が無い階は床の板から）。見付面積は見付面積算定図の区画の和と同じ値。";
     out["skipped_without_faces"] = outlines->skipped;
     return out.dump();
   } catch (const std::exception& e) {
     return Result<std::string>::failure(e.what());
   }
 }
+// Lane guidefix1 (不具合 5).
+std::vector<double> windStoreyAreas(const doc::Document& d, bool windAlongX, const std::vector<double>& cuts, double cell) {
+  std::vector<double> out(cuts.size(), 0.0);
+  draw::View view;
+  draw::Table table;
+  for (std::size_t k = 0; k < cuts.size(); ++k) {
+    const double hi = k + 1 < cuts.size() ? cuts[k + 1] : std::numeric_limits<double>::infinity();
+    std::vector<std::vector<gp_Pnt2d>> loops;
+    for (const auto& polygon : windOutlines(d, windAlongX, cuts[k], hi, cell)) {
+      std::vector<gp_Pnt2d> loop;
+      for (const auto& [h, z] : polygon) loop.emplace_back(std::round(h), std::round(z));  // as the drawing: whole millimetres
+      loops.push_back(std::move(loop));
+    }
+    out[k] = doc::detail::areaPiecesOf(view, table, loops, "", "", 100.0);
+  }
+  for (std::size_t k = out.size(); k-- > 1;) out[k - 1] += out[k];  // a storey's area: all of the outline above its line
+  return out;
+}
+
 namespace {
 using Profile = std::vector<std::array<double, 2>>;
 // Douglas–Peucker: the points kept within `tol` of the polyline through the kept ones.

@@ -191,7 +191,7 @@ void MainWindow::showSiteDrainageDialog() {
   // Lane septic (docs/lanes/septic.md): the septic tanks (規則第1条の3 第4項 表一（四）).
   auto* tanks = table({tr("x (mm)"), tr("y (mm)"), tr("幅 (mm)"), tr("長さ (mm)"), tr("名前"), tr("処理対象人員"),
                        tr("算出方法"), tr("型式・認定番号"), tr("処理方式"), tr("BOD 除去率 (%)"), tr("放流水 BOD (mg/L)"),
-                       tr("大腸菌数 (個/mL)"), tr("区域（令32条）"), tr("各槽の有効容量"), tr("放流先又は放流方法"),
+                       tr("大腸菌数 (CFU/mL)"), tr("区域（令32条）"), tr("各槽の有効容量"), tr("放流先又は放流方法"),
                        tr("構造詳細図（資料）"), tr("注記")},
                       "siteDrainageSeptic");
   const auto numberText = [](const json& t, const char* key) {
@@ -410,6 +410,7 @@ void MainWindow::showSiteDrainageDialog() {
     }
     dialog.accept();
   });
+  dialog.resize(960, 620);  // lane uxreview2: its tables were cut at the width of the words above them
   if (dialog.exec() == QDialog::Accepted) setStatus(tr("配置図の排水・擁壁を入れました（Ctrl+Z で戻せます）"));
 }
 

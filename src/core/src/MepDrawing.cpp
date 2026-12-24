@@ -14,6 +14,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/Fixtures.h"
+#include "WorkMarks.h"
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
@@ -381,6 +382,9 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
     return gp_Pnt2d(v.Dot(gp_Vec(xd)), v.Dot(gp_Vec(yd)));
   };
   const double unit = spec.paperScale > 0 ? spec.paperScale : 100.0;
+  // Lane sitefix2 (A-9): the construction set's words, placed once every line and symbol is drawn.
+  std::vector<draw::View::BracingMark> fixtureWords;
+  std::vector<PipeWords> pipeWords;
   int drawn = 0;
   const double markHeight = textHeights(document).mark;
     // The boxes of the words on the plan (paper mm × unit; a character about its height wide) and of the services'
@@ -441,7 +445,8 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
     mark.at = gp_Pnt2d(at.X(), at.Y() + 2.2 * unit);
     mark.text = "排水→" + (f.drain.key.empty() ? std::string("未入力") : f.drain.name);
     mark.height = markHeight;  // lane drawcheck §11: a mark's words at the project's height (2.5 mm: the readable height), not 2.0
-    view.bracingMarks.push_back(mark);
+    if (spec.workInFull) fixtureWords.push_back(mark);
+    else view.bracingMarks.push_back(mark);
     ++drawn;
   }
   view.calculationNotes.push_back(std::string("給排水衛生・電気設備図（") + kBasis +
@@ -525,6 +530,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
       style.legend = legendOf(r.system);
       double longest = 0;
       gp_Pnt2d mid;
+      PipeWords along{runSystemLabel(r.system), {}, style.rgb, {}};
       bool any = false, riser = false;
       // The line is broken where words are (a room's name, a symbol's letters), as if they were written on white.
       const auto writeBroken = [&](const gp_Pnt2d& pa, const gp_Pnt2d& pb) {
@@ -586,6 +592,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
         }
         if (!aIn || !bIn) continue;
         writeBroken(pa, pb);
+        along.segments.push_back({pa, pb});
         any = true;
         if (length > longest) longest = length, mid = gp_Pnt2d((pa.X() + pb.X()) / 2, (pa.Y() + pb.Y()) / 2);
       }
@@ -593,7 +600,10 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
       ++runs;
       std::string words = r.size;
       if (!r.slope.empty()) words += (words.empty() ? "" : " ") + std::string("i=") + r.slope;
-      if (!words.empty() && longest > 0) {
+      if (spec.workInFull) {
+        along.words = words;
+        if (!words.empty() && longest > 0) pipeWords.push_back(std::move(along));
+      } else if (!words.empty() && longest > 0) {
         draw::View::BracingMark mark;
         mark.at = mid;
         mark.text = words;
@@ -607,6 +617,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
                                       "数字は管径と勾配。材料は配管設備の使用材料表）。");
     }
   }
+  if (spec.workInFull) placeServiceWords(pipeWords, fixtureWords, markHeight, unit, view);  // lane sitefix2 (A-9)
   // The points with words in their symbols: the plan's lines kept out of them.
   for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
     if (!isMepDeviceKind(d.kind) || d.position.Z() < lowest || d.position.Z() >= nextFloor) continue;

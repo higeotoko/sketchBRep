@@ -1061,6 +1061,17 @@ std::string permitAreaRule(const Document& document);
 // unrounded areas and printed them rounded (43.60 %), the 面積の表 divided the written ones and cut them (43.59 %).
 double permitRatioPercent(const Document& document, double areaMm2, double siteMm2);
 std::string permitRatioText(double percent);  // 「43.60 %」
+// Lane formcheck1 (docs/lanes/formcheck1.md): the other buildings standing on the site as the person gave them
+// (form_building_other, _area, _floor): the 建蔽率・容積率 are of all of them together (法第52条第1項・第53条第1項). `known` false:
+// there are some and their areas are not given (no ratio can be written). `count` -1: not given.
+struct OtherSiteBuildings {
+  int count = -1;
+  bool known = true;
+  double buildingMm2 = 0.0, floorMm2 = 0.0;
+};
+OtherSiteBuildings otherSiteBuildings(const Document& document);
+// The road 第三面 6 欄 asks for (様式の注意 4⑤「2メートル以上接している道路のうち最も幅員の大きなもの」); nullptr without a road.
+const SiteRoad* widestSiteRoad(const Document& document);
 // Lane persona5 (区切りの点検 C-4): the 容積率の算定の延べ面積 as the papers write it (m²): the 延べ面積 as written (the storeys'
 // sum, permitTotalFloorArea) when nothing is left out of it, else that area as written. Every 容積率 divides this (in mm², through
 // permitRatioPercent): 74.78 % had been the unrounded total (122.144 m²) cut once, not the 122.13 m² on the paper (74.77 %).
@@ -1075,6 +1086,11 @@ std::string readerWords(const Document& document, std::string text);
 std::string withoutToolHints(std::string text);  // 「小数第3位以下を切り捨て」 or 「小数第3位を四捨五入」
 bool isGroundLevelName(const std::string& name);
 bool levelIsStorey(const std::vector<FloorLevel>& levels, const FloorLevel& level);
+// Lane lawaudit1: the building's storeys (階数, 令第2条第1項第八号), low to high, 地階 among them: the floor levels, one per storey
+// (1FL and a frame's own 「木造架構 1 1FL」 are the same one, the lowest kept), without the roof's level (RFL) and a loft's floor
+// (ロフトFL; atticFloorLevel). Empty when no level is named as a floor. Every article that asks 「階数」 counts these.
+std::vector<FloorLevel> buildingStoreys(const Document& document);
+bool levelIsBasement(const FloorLevel& level);  // B1FL・地下1階, or said to be one (FloorLevel::basement)
 
 // Any of the tables as CSV, in the same form (docs/115: the finish schedule).
 std::string tableCsv(const draw::Table& table);

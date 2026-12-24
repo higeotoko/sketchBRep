@@ -91,6 +91,6 @@ ShadowRegulationResult shadowRegulationCheck(const Document& document);
 // The stage 10 row (kShadowCheckItem).
 PermitCheck shadowRegulationPermitCheck(const Document& document);
 // The hours of 別表第四(に) for a zone (its 項) and a 号, in words ("" when none).
-std::string shadowHoursText(const std::string& zone, int item);
+std::string shadowHoursText(const std::string& zone, int item, bool hokkaido = false);
 
 }  // namespace sbr::doc

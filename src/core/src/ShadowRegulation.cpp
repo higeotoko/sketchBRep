@@ -64,18 +64,23 @@ bool containsText(const std::vector<std::string>& list, const std::string& v) {
 bool containsInt(const std::vector<int>& list, int v) {
   return list.empty() || std::find(list.begin(), list.end(), v) != list.end();
 }
+// 「道の区域」 (法第56条の2第1項・別表第四（に）): 北海道's own data and its municipalities' (their ids: jp-01, jp-01xxx).
+bool inHokkaido(const Region& region) { return region.id == "jp-01" || region.id.rfind("jp-01", 0) == 0; }
 
 }  // namespace
 
-std::string shadowHoursText(const std::string& zone, int item) {
+std::string shadowHoursText(const std::string& zone, int item, bool hokkaido) {
   const int row = itemRowOf(zone);
   if (row == 0 || item < 1 || item > 3) return {};
   // 別表第四 (に): (一)(二)(三) for 一・二・四の項, (一)(二) for 三の項; hours 5 m 超 10 m 以内 / 10 m 超.
   static const double common[3][2] = {{3, 2}, {4, 2.5}, {5, 3}};
   static const double third[2][2] = {{4, 2.5}, {5, 3}};
+  // Lane lawaudit1: 「道の区域内にあつては」 the hours of the row above, measured from 9 to 15 o'clock (法第56条の2第1項).
+  static const double northCommon[3][2] = {{2, 1.5}, {3, 2}, {4, 2.5}};
+  static const double northThird[2][2] = {{3, 2}, {4, 2.5}};
   if (row == 3 && item == 3) return {};
-  const double* h = row == 3 ? third[item - 1] : common[item - 1];
-  return "敷地境界線から 5 m 超 10 m 以内 " + plain(h[0]) + " 時間、10 m 超 " + plain(h[1]) + " 時間（冬至日の真太陽時 8〜16 時）";
+  const double* h = hokkaido ? (row == 3 ? northThird[item - 1] : northCommon[item - 1]) : (row == 3 ? third[item - 1] : common[item - 1]);
+  return "敷地境界線から 5 m 超 10 m 以内 " + plain(h[0]) + " 時間、10 m 超 " + plain(h[1]) + " 時間（冬至日の真太陽時 " + (hokkaido ? "9〜15" : "8〜16") + " 時" + (hokkaido ? "、道の区域" : "") + "）";
 }
 
 ShadowConditions shadowConditions(const Document& document) {
@@ -199,8 +204,8 @@ ShadowMeasure shadowMeasure(const Document& document) {
   }
   // 地階を除く階数: the floor levels (…FL, not the roof's R…), the ones marked 地階 left out, one per height.
   std::set<long long> heights;
-  for (const FloorLevel& l : document.settings().levels) {
-    if (!isFloorLevelName(l.name) || l.basement == "yes" || (!l.name.empty() && (l.name[0] == 'R' || l.name[0] == 'r'))) continue;
+  for (const FloorLevel& l : buildingStoreys(document)) {  // lane lawaudit1: one per storey, not RFL nor a loft's floor
+    if (levelIsBasement(l)) continue;
     if (l.elevation < m.groundZ - 1000.0 && l.basement != "no") continue;  // well under the ground: a basement
     heights.insert(std::llround(l.elevation));
   }
@@ -356,7 +361,8 @@ ShadowRegulationResult shadowRegulationCheck(const Document& document) {
   // Which buildings 別表第四(ろ) names for the zone: 一の項 イ, 二・三の項 ロ, 四の項 by the ordinance (イ / ロ).
   if (lawRow == 1) r.building = "i";
   else if (lawRow == 2 || lawRow == 3) r.building = "ro";
-  if (r.item > 0) r.hours = shadowHoursText(site.zone, r.item);
+  const bool hokkaido = region && inHokkaido(*region);
+  if (r.item > 0) r.hours = shadowHoursText(site.zone, r.item, hokkaido);
 
   // The result. A building with 軒の高さ ≦ 7 m, 2 storeys or less and 高さ ≦ 10 m is under none of 別表第四(ろ) nor
   // 法56条の2第4項, wherever it is: 対象外 without the ordinance.
@@ -410,7 +416,7 @@ ShadowRegulationResult shadowRegulationCheck(const Document& document) {
   r.lines.push_back((r.result == "対象" ? "対象です：" : r.result == "対象外" ? "対象外です：" : "要確認：") + because + "。");
   r.lines.push_back("測った値　" + measured());
   if (r.result == "対象")
-    r.lines.push_back("等時間日影図（冬至日 8〜16 時、測定面 " + (r.planeM > 0 ? plain(r.planeM) + " m" : std::string("未定")) +
+    r.lines.push_back("等時間日影図（冬至日 " + std::string(hokkaido ? "9〜15" : "8〜16") + " 時、測定面 " + (r.planeM > 0 ? plain(r.planeM) + " m" : std::string("未定")) +
                       "）はまだ作れません（未評価）。日影図で確かめます。");
   if (!r.ordinance.empty()) {
     std::string t = "条例　" + r.regionName + "：" + r.ordinance;

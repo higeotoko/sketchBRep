@@ -492,7 +492,8 @@ std::string drawingFindingSeverity(const std::string& kind) {
       "off_paper",          "does_not_fit",      "tiny_text",         "text_on_text",     "frame_through_roof",
       "mark_not_in_legend", "structure_missing", "statement_missing", "drawing_off_paper", "height_mismatch",
       "ventilation_short",  // lane auditfix2 (令第20条の8)
-      "over_site_boundary", "wind_area_short", "member_in_opening"};  // (the last two: lane auditfix1) lane drawcheck §12: a road's side (a neighbour's: warning, given with the finding)
+      "wind_area_short", "member_in_opening",  // lane auditfix1
+      "over_site_boundary"};  // lane drawcheck §12: a road's side (a neighbour's: warning, given with the finding)
   return errors.count(kind) ? "error" : "warning";
 }
 

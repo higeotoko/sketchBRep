@@ -111,6 +111,8 @@ const Rule kRules[] = {
     {"展開図", 'A', 75, ""},
     {"断面図", 'A', 60, ""},
     {"断面詳細図", 'A', 60, ""},  // lane workdraw1
+    {"造作表", 'A', 77, ""},  // lane furniture1: after the 展開図
+    {"造作", 'A', 76, ""},
     {"建具キープラン", 'A', 79, ""},  // lane workdraw1
     {"建具表", 'A', 80, ""},
 };
@@ -138,7 +140,7 @@ std::vector<std::string> constructionNumbers(const std::vector<std::string>& nam
   return out;
 }
 
-std::vector<std::string> constructionListNotes(const std::vector<LeftOutSheet>& leftOut) {
+std::vector<std::string> constructionListNotes(const std::vector<LeftOutSheet>& leftOut, bool furnishings) {
   std::vector<std::string> notes{"実施図：工事に使う図面の一式です。図番の S- は構造、M- は設備、そのほかは意匠です。確認申請に出す図面は、図面一式の"
                                  "「出す範囲」の提出用で作ります。"};
   std::vector<std::pair<std::string, std::string>> groups;  // the reason -> the sheets
@@ -152,7 +154,9 @@ std::vector<std::string> constructionListNotes(const std::vector<LeftOutSheet>& 
     for (std::size_t i = 0; i < groups.size(); ++i) words += (i ? "／" : "") + groups[i].first + "＝" + groups[i].second;
     notes.push_back(words + "。");
   }
-  notes.push_back("まだ作っていない図：電気設備の配線・造作と家具の詳細。");
+  notes.push_back("まだ作っていない図：電気設備の配線・置き家具の詳細。");
+  // Lane furniture1: the 造作の図 is of what the model has.
+  if (!furnishings) notes.push_back("造作（玄関収納・棚・押入の中段・手すりなど）は未入力なので、造作の図はありません。");
   return notes;
 }
 

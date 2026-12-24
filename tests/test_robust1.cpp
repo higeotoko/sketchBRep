@@ -324,6 +324,7 @@ TEST(Robust1, AProgramKilledWhileSavingLeavesAWholeFile) {
   const std::string b = readAll(path);
   int cut = 0;
   for (int n = 0; n < 25; ++n) {
+    fs::remove(path + ".tmp");
     const pid_t child = fork();
     ASSERT_GE(child, 0);
     if (child == 0) {
@@ -332,7 +333,10 @@ TEST(Robust1, AProgramKilledWhileSavingLeavesAWholeFile) {
         (void)large.save(path);
       }
     }
-    usleep(static_cast<useconds_t>(500 + n * 2190));
+    // Stopped once a save is seen under way, a little later each time (a time alone, on a busy machine, may fall before
+    // the first save writes anything).
+    for (int w = 0; w < 200000 && !fs::exists(path + ".tmp"); ++w) usleep(100);
+    usleep(static_cast<useconds_t>(n * 300));
     kill(child, SIGKILL);
     int status = 0;
     waitpid(child, &status, 0);

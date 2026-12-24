@@ -15,6 +15,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QScrollArea>
 #include <QTabWidget>
 #include <QScreen>
 #include <QTableWidget>
@@ -683,6 +684,18 @@ void MainWindow::showStructureInputsDialog(int tab) {
   // docs/lanes/uifix.md: each column as wide as its header and its widest cell or choice (at 175 % the roles' and
   // the headers' words were cut), the rest of the width to the last column.
   for (QTableWidget* t : {materials, interior, products, kitchens, postProducts, loadTable, timberTable}) fitColumnsToContents(t);
+  // Lane uxreview2: a page taller than a small screen scrolls (the buttons were under the edge at 1280 x 720).
+  for (int i = 0; i < tabs->count(); ++i) {
+    QWidget* page = tabs->widget(i);
+    if (page->minimumSizeHint().height() <= 420) continue;
+    const QString title = tabs->tabText(i);
+    tabs->removeTab(i);
+    auto* scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidget(page);
+    tabs->insertTab(i, scroll, title);
+  }
   if (tab >= 0 && tab < tabs->count()) tabs->setCurrentIndex(tab);
   auto* message = new QLabel;
   message->setObjectName(QStringLiteral("structureInputsMessage"));
@@ -977,7 +990,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
     tablesWidth = std::max(tablesWidth, tableWidthNeeded(t));
   const int screenWidth = screen() ? screen()->availableGeometry().width() * 9 / 10 : 820;
   dialog.resize(std::clamp(tablesWidth + 80, 820, std::max(820, screenWidth)), 560);
-  if (dialog.exec() == QDialog::Accepted) setStatus(tr("構造・材料の入力を反映しました"));
+  if (dialog.exec() == QDialog::Accepted) setStatus(tr("構造・材料の入力を反映しました（Ctrl+Z で戻せます）"));
 }
 
 }  // namespace sbr::app

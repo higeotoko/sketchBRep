@@ -11,6 +11,7 @@
 
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/Furnishing.h"
 #include "sbr/doc/RoofParts.h"
 #include "sbr/doc/Schedules.h"
 
@@ -55,6 +56,7 @@ json values(const Document& document) {
   for (const Object& o : document.objects()) {
     const ObjectKind k = o.kind();
     if (k != ObjectKind::Solid && k != ObjectKind::Shell) continue;
+    if (attr(o, "kind") == kFurnishing) continue;  // lane furniture1: no part of the building
     if (o.attributes.count(kRoofPartOf)) continue;  // docs/lanes/roofparts1.md: the building's height is its roof's
     const Bnd_Box b = document.worldBounds(o);
     if (b.IsVoid()) continue;
@@ -95,6 +97,7 @@ std::string permitSnapshot(const Document& document, bool withSheets) {
   for (const Object& o : document.objects()) {
     const ObjectKind k = o.kind();
     if (k == ObjectKind::Guide || k == ObjectKind::Annotation || k == ObjectKind::Image || k == ObjectKind::Empty) continue;
+    if (attr(o, "kind") == kFurnishing) continue;  // lane furniture1: not on the application's drawings
     json e{{"k", attr(o, "kind")}, {"n", shownName(o.name)}};
     const Bnd_Box b = document.worldBounds(o);
     if (!b.IsVoid()) {

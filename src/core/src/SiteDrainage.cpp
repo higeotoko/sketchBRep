@@ -76,7 +76,7 @@ std::string drainageRouteName(const std::string& kind) {
 
 SiteDrainageCheck siteDrainageCheck(const Document& document) {
   const SiteDrainage d = siteDrainageOf(document);
-  const std::string law = "（規則第1条の3 表一 配置図・表五（三）法第31条）";
+  const std::string law = "（規則第1条の3 第1項 表一 配置図・第4項 表一（三）法第31条）";
   const RainRoute rain = rainRoute(document);  // lane rule13b
   if (d.empty())
     return {"未入力",
@@ -320,7 +320,7 @@ Result<std::string> normalizeSiteDrainage(const std::string& text) {
            std::vector<std::tuple<const char*, double, double, const char*>>{
                {"width_mm", 0, 30000, "浄化槽の幅（mm）"}, {"length_mm", 0, 30000, "浄化槽の長さ（mm）"},
                {"people", 0.1, 100000, "処理対象人員（人）"}, {"bod_removal", 0, 100, "BOD の除去率（%）"},
-               {"bod_out", 0, 10000, "放流水の BOD（mg/L）"}, {"coliform", 0, 1e9, "放流水の大腸菌数（個/mL）"}})
+               {"bod_out", 0, 10000, "放流水の BOD（mg/L）"}, {"coliform", 0, 1e9, "放流水の大腸菌数（CFU/mL）"}})
         if (const auto error = number(key, lo, hi, words)) return R::failure(*error);
       if (row.contains("width_mm") && row.at("width_mm").get<double>() <= 0) row.erase("width_mm");
       if (row.contains("length_mm") && row.at("length_mm").get<double>() <= 0) row.erase("length_mm");

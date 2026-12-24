@@ -1,4 +1,5 @@
 // docs/lanes/kanabakari.md (A6-6): the 矩計図 of the drawing set, from the model.
+#include "WorkMarks.h"
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/SectionDetails.h"
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
@@ -928,7 +929,10 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
           mid = wall.outer + 150.0;
           if (b->z1 - b->z0 > 400.0) z = b->z1 - (mid - outLo) / std::max(1.0, outHi - outLo) * (b->z1 - b->z0) - 60.0;
         }
-        const std::string words = part.value("role_name", role) + " " + part.value("section", std::string());
+        std::string words = part.value("role_name", role) + " " + part.value("section", std::string());
+        // Lane sitefix2 (A-6): on the construction set's, the floor beams' tops from the FL.
+        if (symbols && (role == "rim_beam" || role == "floor_beam"))
+          if (const std::string top = heightFromFloor(document, b->z1); !top.empty()) words += " 天端 " + top;
         auto it = nearest.find(role);
         if (it == nearest.end() || distance < it->second.first)
           nearest[role] = {distance, {gp_Pnt2d(across(mid), at(z)), words}};
@@ -1045,7 +1049,9 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
         view.items.push_back(std::move(ceilingLine));
       }
       const auto code = symbols ? symbols->ceilingOf.find(it->room->id) : std::map<ObjectId, std::string>::const_iterator{};
-      callout(face + 600.0, *it->ceiling, symbols && code != symbols->ceilingOf.end() ? code->second + " 天井" : std::string("天井"));
+      // Lane sitefix1 (B-3): further in on the construction set's: at 600 the 軒桁's words stand under the ceiling, and the
+      // leader had no way down (例題G: up through the beam and the roof). A sloped one where its height was taken.
+      callout(face + (symbols && !it->slopedHere ? 950.0 : 600.0), *it->ceiling, symbols && code != symbols->ceilingOf.end() ? code->second + " 天井" : std::string("天井"));
     }
     if (symbols)
       if (const auto code = symbols->floorOf.find(it->room->id); code != symbols->floorOf.end())

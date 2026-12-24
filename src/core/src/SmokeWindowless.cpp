@@ -89,13 +89,6 @@ void readOpenable(const OpeningRow& o, SmokeOpening& s) {
   }
 }
 
-std::vector<FloorLevel> floorLevelsOf(const Document& document) {
-  std::vector<FloorLevel> out;
-  for (const FloorLevel& l : document.settings().levels)
-    if (isFloorLevelName(l.name)) out.push_back(l);
-  return out;
-}
-
 SmokeReview reviewMade(const Document& document) {
   SmokeReview out;
   const RoomOpeningInputs inputs = roomOpeningInputs(document);
@@ -107,7 +100,7 @@ SmokeReview reviewMade(const Document& document) {
   const std::string use = useIt == outline.end() ? std::string() : useIt->second;
   const bool house = use.find("住宅") != std::string::npos && use.find("長屋") == std::string::npos &&
                      use.find("共同") == std::string::npos;
-  const std::size_t storeys = floorLevelsOf(document).size();
+  const std::size_t storeys = buildingStoreys(document).size();  // lane lawaudit1
   const double total = areaTable(document).legalTotal;
   std::map<ObjectId, const RoomOpeningInput*> byId;
   for (const RoomOpeningInput& e : inputs.rooms) byId[e.room.id] = &e;

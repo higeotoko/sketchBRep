@@ -1,4 +1,5 @@
 #include "sbr/doc/Modeler.h"
+#include "KeptArguments.h"  // lane fuzz1
 #include "sbr/doc/RoofPartsJson.h"
 #include "TrimWall.h"  // lane trimedit
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
@@ -26,6 +27,7 @@
 #include "sbr/WallTypes.h"
 #include "sbr/RoofTypes.h"  // docs/lanes/rooflayers.md
 #include "sbr/doc/RoofLayers.h"  // docs/lanes/rooflayers.md
+#include "sbr/doc/Loads.h"  // docs/lanes/guidefix1.md
 #include "sbr/OpeningSymbols.h"
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionFrame.h"
@@ -3263,6 +3265,7 @@ TopoDS_Shape faceBoolean(bool common, const TopoDS_Shape& a, const TopoDS_Shape&
   op->SetArguments(args);
   op->SetTools(tools);
   op->SetFuzzyValue(tolerance::kMinDimension);
+  op->SetNonDestructive(Standard_True);  // lane fuzz1: the faces beside a new one stay as they were
   op->Build();
   if (!op->IsDone() || op->HasErrors()) return {};
   return op->Shape();
@@ -3318,7 +3321,7 @@ Result<Modeler::Divided> Modeler::splitAcross(const std::vector<gp_Pnt>& worldPo
           const TopoDS_Face face = TopoDS::Face(e.Current());
           gp_Pln plane;
           if (!geom::isPlanarFace(face, &plane) || plane.Distance(a) > tol || plane.Distance(b) > tol) continue;
-          BRepAlgoAPI_Common common(segment, face);
+          KeptArguments<BRepAlgoAPI_Common> common(segment, face);
           common.SetFuzzyValue(tol);
           common.Build();
           if (!common.IsDone() || common.HasErrors()) continue;
@@ -4402,6 +4405,7 @@ std::optional<std::string> outlineNumber(const std::string& value) {
     if (c != ' ' && c != ',') s += value[i];
     ++i;
   }
+  if (s.size() > 3 && s.compare(s.size() - 3, 3, "㎡") == 0) s.resize(s.size() - 3);  // lane formcheck1: 「24.5㎡」
   while (!s.empty() && (s.back() == '%' || s.back() == 'm')) s.pop_back();
   if (s.empty()) return std::nullopt;
   char* end = nullptr;
@@ -4410,7 +4414,7 @@ std::optional<std::string> outlineNumber(const std::string& value) {
   return s;
 }
 bool numberField(const std::string& label) {
-  for (const std::string unit : {"（%）", "（m）"})
+  for (const std::string unit : {"（%）", "（m）", "（㎡）"})
     if (label.size() >= unit.size() && label.compare(label.size() - unit.size(), unit.size(), unit) == 0) return true;
   return false;
 }
@@ -7111,21 +7115,28 @@ void eraseOperand(Recipe& recipe, const std::vector<std::size_t>& path, std::siz
 // A Subtract left with nothing to subtract is its first operand: an inner one is replaced by
 // that operand in its parent, the outermost by the operand's recipe with `placement` taking
 // the operand's placement.
+bool hasLoneSubtract(const Recipe& recipe) {
+  const auto* boolean = std::get_if<BooleanFeature>(&recipe.base);
+  if (!boolean) return false;
+  if (boolean->kind == BooleanKind::Subtract && boolean->operands.size() == 1) return true;
+  return std::any_of(boolean->operands.begin(), boolean->operands.end(),
+                     [](const BooleanOperand& op) { return op.recipe && hasLoneSubtract(*op.recipe); });
+}
 void collapseSubtracts(Recipe& recipe, gp_Trsf& placement) {
   auto* boolean = std::get_if<BooleanFeature>(&recipe.base);
-  if (!boolean || boolean->kind != BooleanKind::Subtract || boolean->operands.empty() || !recipe.modifiers.empty())
-    return;
-  BooleanOperand& base = boolean->operands.front();
-  if (!base.recipe) return;
-  if (const auto* below = std::get_if<BooleanFeature>(&base.recipe->base);
-      below && below->kind == BooleanKind::Subtract && below->operands.size() == 1) {
-    Recipe inner = *base.recipe;
-    gp_Trsf p = base.placement;
+  if (!boolean) return;
+  // Lane mcpwalk1: at any depth (a wall with mitred corners or fitted to a roof holds its openings inside another Boolean).
+  for (BooleanOperand& op : boolean->operands) {
+    if (!op.recipe || !hasLoneSubtract(*op.recipe)) continue;
+    Recipe inner = *op.recipe;
+    gp_Trsf p = op.placement;
     collapseSubtracts(inner, p);
-    base.recipe = std::make_shared<const Recipe>(std::move(inner));
-    base.placement = p;
+    op.recipe = std::make_shared<const Recipe>(std::move(inner));
+    op.placement = p;
   }
-  if (boolean->operands.size() != 1) return;
+  if (boolean->kind != BooleanKind::Subtract || boolean->operands.size() != 1 || !recipe.modifiers.empty()) return;
+  const BooleanOperand& base = boolean->operands.front();
+  if (!base.recipe) return;
   placement = placement * base.placement;
   Recipe only = *base.recipe;  // `base` lives in `recipe`: copy before replacing it
   recipe = std::move(only);
@@ -7507,7 +7518,7 @@ Status Modeler::setOpeningFittings(const ObjectId& hostId, const std::vector<std
   if (!host) return Status::failure("Object not found");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   // docs/171: a fitting type by its name: its kind and sizes, the hands given kept.
   std::string given = fitting;
   {
@@ -7771,7 +7782,10 @@ Result<int> Modeler::setRoofType(const std::vector<ObjectId>& ids, const std::st
     if (!defined) return fail(defined.error());
     changed = *defined;
   }
+  const BuildUpLoads loads = loadsForBuildUp(document_, ids, type);  // lane guidefix1: before the roofs change
   if (const Status s = setAttribute(ids, "roof_type", type); !s) return fail(s.message());
+  if (loads.carried)
+    if (const Status s = setLoadInputs(loads.text); !s) return fail(s.message());
   history_.endGroup();
   return changed;
 }
@@ -8299,7 +8313,7 @@ Status Modeler::setOpeningPerformance(const ObjectId& hostId, const std::vector<
   if (host->locked) return Status::failure("The object is locked");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   if (!std::isfinite(uValue) || uValue > 10) return Status::failure("熱貫流率は 0〜10 W/(m²·K) です");
   if (!std::isfinite(solarGain) || solarGain > 1) return Status::failure("日射熱取得率 η は 0〜1 です");  // docs/227
   if (!oneLine(glass, 180) || !oneLine(source, 300)) return Status::failure("ガラス・資料は1行です");
@@ -8341,7 +8355,7 @@ Status Modeler::setOpeningFireEquipment(const ObjectId& hostId, const std::vecto
   if (host->locked) return Status::failure("The object is locked");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   if (!oneLine(spec, 180) || !oneLine(certification, 120) || !oneLine(source, 300))
     return Status::failure("仕様・認定番号・資料は1行です");
   if (!spec.empty() && source.empty()) return Status::failure("防火設備の資料（カタログ・認定書など）を入力します");
@@ -8376,7 +8390,7 @@ Status Modeler::setOpeningVeranda(const ObjectId& hostId, const std::vector<std:
   if (host->locked) return Status::failure("The object is locked");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   Object object = *host;
   ensureOpeningIds(object);
   nlohmann::json all = nlohmann::json::object();
@@ -8412,7 +8426,7 @@ Status Modeler::setOpeningSmoke(const ObjectId& hostId, const std::vector<std::s
   if (host->locked) return Status::failure("The object is locked");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   if (!std::isfinite(ratio) || ratio > 1.0) return Status::failure("The part that opens is 0 to 1 (below 0 takes it away)");
   if (ratio >= 0.0 && basis.empty())
     return Status::failure("Give the basis (the maker's angle and how the part was read) with the part that opens");
@@ -8486,7 +8500,7 @@ Status Modeler::setOpeningNoFitting(const ObjectId& hostId, const std::vector<st
   if (host->locked) return Status::failure("The object is locked");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   Object object = *host;
   ensureOpeningIds(object);
   nlohmann::json all = nlohmann::json::object();
@@ -8522,7 +8536,7 @@ Status Modeler::setOpeningDaylight(const ObjectId& hostId, const std::vector<std
   if (host->locked) return Status::failure("The object is locked");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   // NaN: not given (what is stored stays); below 0: taken away.
   if (std::isinf(factor) || factor > 3.0) return Status::failure("A daylight factor is 0 to 3 (令 20 条 2 項: at most 3.0)");
   if (std::isinf(ventilationM2) || ventilationM2 > 100.0) return Status::failure("An area open for ventilation is 0 to 100 m2");
@@ -8718,7 +8732,7 @@ Status Modeler::setOpeningMarks(const ObjectId& hostId, const std::vector<std::s
   if (!host) return Status::failure("Object not found");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   if (mark.size() > 40 || product.size() > 120) return Status::failure("A mark is at most 40 and a product number 120 characters");
   if (mark.find_first_of("\r\n") != std::string::npos || product.find_first_of("\r\n") != std::string::npos)
     return Status::failure("A mark or a product number is one line");
@@ -9586,7 +9600,13 @@ Result<Modeler::GridPinning> Modeler::pinToGrid(const std::vector<ObjectId>& ids
   } else {
     for (const Object& o : document_.objects()) {
       if (!gridSpec(o.id)) continue;
-      if (gridObject) return R::failure("There are several grids: name the one to pin to");
+      if (gridObject) {
+        // Lane mcpwalk1: which ones there are, so that the next call can name one.
+        std::string named;
+        for (const Object& g : document_.objects())
+          if (gridSpec(g.id)) named += (named.empty() ? "" : ", ") + g.name + " = " + g.id;
+        return R::failure("There are several grids: name the one to pin to: " + named);
+      }
       gridObject = &o;
     }
     if (!gridObject) return R::failure("There is no grid to pin to");
@@ -11027,7 +11047,7 @@ std::vector<Modeler::InsulationArea> insulationAreasOf(const Document& document,
       BRepBuilderAPI_MakeFace sheet(gp_Pln(gp_Pnt(0, 0, (top + bottom) / 2), gp::DZ()), b.CornerMin().X() - 1.0,
                                     b.CornerMax().X() + 1.0, b.CornerMin().Y() - 1.0, b.CornerMax().Y() + 1.0);
       if (sheet.IsDone()) {
-        BRepAlgoAPI_Common inside(world, sheet.Face());
+        KeptArguments<BRepAlgoAPI_Common> inside(world, sheet.Face());
         if (inside.IsDone()) area.region = inside.Shape();
       }
       out.push_back(std::move(area));
@@ -11052,7 +11072,7 @@ std::vector<Modeler::InsulationArea> insulationAreasOf(const Document& document,
       BRepBuilderAPI_MakeFace sheet(gp_Pln(gp_Pnt(0, 0, (top + bottom) / 2), gp::DZ()), b.CornerMin().X() - 1.0,
                                     b.CornerMax().X() + 1.0, b.CornerMin().Y() - 1.0, b.CornerMax().Y() + 1.0);
       if (sheet.IsDone()) {
-        BRepAlgoAPI_Common inside(world, sheet.Face());
+        KeptArguments<BRepAlgoAPI_Common> inside(world, sheet.Face());
         if (inside.IsDone()) area.region = inside.Shape();
       }
     } else {
@@ -12886,6 +12906,7 @@ std::vector<Modeler::StairFloorIssue> Modeler::stairFloorIssues(const Document& 
     BRepBndLib::Add(tool.value(), toolBox);
     if (toolBox.IsVoid()) continue;
     int closing = 0;
+    std::vector<ObjectId> closers;
     for (const Object& p : document.objects()) {
       const std::string kind = attributeText(p, "kind");
       if (kind != "floor_sheathing" && kind != "slab") continue;
@@ -12894,14 +12915,24 @@ std::vector<Modeler::StairFloorIssue> Modeler::stairFloorIssues(const Document& 
       double px0, py0, pz0, px1, py1, pz1;
       pb.Get(px0, py0, pz0, px1, py1, pz1);
       if (pz1 < arrives - 150.0 || pz1 > arrives + 50.0) continue;  // the floor the stair arrives at
+      // Lane mcpwalk1: a slab is looked at with the opening open_floor_for_stair cuts in it (from its own underside), not
+      // with the 250 mm of a floor made of members: a slab just opened was said to close the stair.
+      TopoDS_Shape hole = tool.value();
+      double bottom = 0, top = 0;
+      if (kind == "slab" && slabLevels(document, p, bottom, top) && bottom < arrives) {
+        if (const auto own = geom::stairOpening(world, bottom, arrives, headroom)) hole = own.value();
+      }
       try {
-        BRepAlgoAPI_Common common(document.worldShape(p), tool.value());
+        KeptArguments<BRepAlgoAPI_Common> common(document.worldShape(p), hole);
         if (!common.IsDone()) continue;
-        if (geom::volume(common.Shape()) > 20000.0) ++closing;  // 20 cm3
+        if (geom::volume(common.Shape()) > 20000.0) {  // 20 cm3
+          ++closing;
+          closers.push_back(p.id);
+        }
       } catch (const Standard_Failure&) {
       }
     }
-    if (closing > 0) out.push_back({o.id, o.name, closing});
+    if (closing > 0) out.push_back({o.id, o.name, closing, std::move(closers)});
   }
   return out;
 }
@@ -14830,11 +14861,17 @@ Result<std::vector<ObjectId>> Modeler::setWallType(const std::vector<ObjectId>& 
     out.push_back(object.id);
   }
   // Mitred corners (docs/159) are made again for the new thicknesses, in the same undo step.
+  const BuildUpLoads loads = loadsForBuildUp(document_, ids, type->id);  // lane guidefix1: before the walls change
   history_.beginGroup(command.name);
   history_.execute(std::move(command));
   ChangeSet corners(document_);
   refitWallCorners(document_, corners, document_.regenContext());
   history_.execute(corners.build("Wall Type"));
+  if (loads.carried)
+    if (const Status s = setLoadInputs(loads.text); !s) {
+      history_.abortGroup();
+      return R::failure(s.message());
+    }
   history_.endGroup();
   return out;
 }
@@ -18344,7 +18381,7 @@ Status mirrorObjectForLane(Object& o, const gp_Trsf& parentWorld, const gp_Trsf&
     return Status::failure(mirrorWhy(o, "is a grid line: grids are set out by their spacings (mirror the grid by its own settings)"));
   if (std::holds_alternative<ImageUnderlay>(o.recipe.base))
     return Status::failure(mirrorWhy(o, "is an image: images are not mirrored"));
-  const bool needsUpright = kind == "wall" || kind == "slab" || kind == "stair" || kind == "fixture" || kind == "device";
+  const bool needsUpright = kind == "wall" || kind == "slab" || kind == "stair" || kind == "fixture" || kind == "device" || kind == "furnishing";
   if (needsUpright && !upright)
     return Status::failure(mirrorWhy(o, "is a " + kind + ": it is mirrored across an upright plane only (a line in plan)"));
 
@@ -18464,6 +18501,14 @@ Status mirrorObjectForLane(Object& o, const gp_Trsf& parentWorld, const gp_Trsf&
     o.faceMaterials.clear();
     o.hiddenEdges.clear();
     placeWith(own);
+    return rebuild(o, context);
+  }
+
+  if (kind == "furnishing") {  // lane furniture1: every kind is the same turned over about its own middle
+    if (!o.recipe.modifiers.empty()) return Status::failure(mirrorWhy(o, "was reshaped by hand: its sizes could no longer be read"));
+    placeWith(mirrorAcross(gp::Origin(), gp::DX()));
+    o.faceMaterials.clear();
+    o.hiddenEdges.clear();
     return rebuild(o, context);
   }
 

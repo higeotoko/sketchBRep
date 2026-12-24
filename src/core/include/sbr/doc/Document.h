@@ -491,6 +491,9 @@ class KeptResults {
   std::map<std::string, std::any> entries_;
 };
 
+// Lane guidefix1: the point (plan) within the box round a ground perimeter.
+bool overSitePerimeter(const std::vector<gp_Pnt>& vertices, double x, double y);
+
 class Document {
  public:
   using Listener = std::function<void()>;
@@ -538,6 +541,9 @@ class Document {
   bool siteRoadsOnOutline(const SiteBoundaryGeometry& geometry) const;
   Result<SiteGroundReport> siteGroundReport(const SiteGround& ground) const;
   Result<SiteGroundPlacement> siteGroundBuildingPlacement(const ObjectId& outline, const ObjectId& building) const;
+  // Lane guidefix1 (docs/lanes/guide2.md 不具合 18): the timber frame standing on this ground perimeter, where the model has
+  // exactly one frame and its middle lies over the perimeter: what the ground is related to when nobody chose. Empty: none.
+  ObjectId frameOnSiteGround(const ObjectId& outline) const;
   Status checkSiteGroundPlacement(const SiteGround& ground) const;
 
   // --- embedded images (by content hash; never edited, only added) ------
@@ -579,11 +585,12 @@ class Document {
   void removeMany(const std::vector<ObjectId>& ids);
   void insertMany(std::vector<std::pair<Object, std::optional<std::size_t>>> objects);
   void replaceMany(const std::vector<const Object*>& objects);
-  void putDefinition(const ComponentDefinition& definition);
+  // (index: where a new one goes in the list, as when undo brings it back; none: at the end)
+  void putDefinition(const ComponentDefinition& definition, std::optional<std::size_t> index = std::nullopt);
   void removeDefinition(const std::string& id);
   // Material edits change how many objects look: like settings, they ask
   // consumers for a full (appearance) resync.
-  void putMaterial(const Material& material);
+  void putMaterial(const Material& material, std::optional<std::size_t> index = std::nullopt);
   void removeMaterial(const std::string& id);
   void clear();
 

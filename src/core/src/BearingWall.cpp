@@ -462,7 +462,11 @@ KindPlan kindOf(const json& table, const json& a) {
     k.spec2 = a.at("kind2");
     if (!rowOf(k.spec2, k.entry2)) refuse("KIND", "kind2「" + k.spec2 + "」は壁量の表の行にありません", "表の行から選びます");
     if (k.entry.value("brace", false) == k.entry2.value("brace", false))
-      refuse("KIND", "併用は、筋かいの行 1 つと面材等の行 1 つです（告示1100号 第三）", "kind か kind2 の片方を面材等の行にします");
+      refuse("KIND", "併用は、筋かいの行 1 つと面材等の行 1 つです（告示1100号 第一第十三号・別表第十一）", "kind か kind2 の片方を面材等の行にします");
+    for (const json* e : {&k.entry, &k.entry2})  // lane lawaudit1: 別表第十一 pairs 第七号の土塗壁 with no 筋かい
+      if (e->value("notice_item", std::string()) == "7")
+        refuse("KIND", "土塗壁（告示1100号 第一第七号）と筋かいの併用は、告示の併用の組にありません（第一第十三号・別表第十一）",
+               "土塗壁は別表第一(一)の行 mud_wall（0.5）にするか、筋かいだけの行にします");
   }
   const std::string braceSpec = k.entry.value("brace", false) ? k.spec : (!k.spec2.empty() && k.entry2.value("brace", false) ? k.spec2 : "");
   // the 面材 row and its item of 告示1100号 別表第二 (the frame makes its sheets only for (一)〜(十四), lane wallrates)
@@ -1203,6 +1207,24 @@ nlohmann::json bearingWallChoices(const doc::Modeler& m, const std::vector<doc::
         if (sameRun(b, storey, s, e, true)) row["blocked"] = "もう筋かいがあります";
       out["intervals"].push_back(row);
     };
+    // Lane guidefix1 (docs/lanes/guide2.md 不具合 11): several walls: the bays of each, for add_bearing_walls at once.
+    const bool walls = selection.size() > 1 && std::all_of(selection.begin(), selection.end(), [&](const doc::ObjectId& id) {
+      const doc::Object* o = d.find(id);
+      return o && attr(*o, "kind") == "wall";
+    });
+    if (walls) {
+      for (const doc::ObjectId& id : selection) {
+        const json one = bearingWallChoices(m, {id});
+        for (const auto& row : one.at("intervals")) {
+          const auto same = std::find_if(out["intervals"].begin(), out["intervals"].end(), [&](const json& r) {
+            return r.at("storey") == row.at("storey") && r.at("from") == row.at("from") && r.at("to") == row.at("to");
+          });
+          if (same == out["intervals"].end()) out["intervals"].push_back(row);
+        }
+        if (one.contains("problem") && !out.contains("problem")) out["problem"] = one.at("problem");
+      }
+      return out;
+    }
     if (selection.size() == 2) {
       json a = {{"columns", selection}};
       const Resolved r = resolve(m, a);

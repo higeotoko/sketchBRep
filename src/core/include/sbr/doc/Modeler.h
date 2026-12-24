@@ -1003,6 +1003,7 @@ class Modeler {
     ObjectId stair;
     std::string name;
     int closing = 0;
+    std::vector<ObjectId> closers;  // lane mcpwalk1: the floor members in the way
   };
   static std::vector<StairFloorIssue> stairFloorIssues(const Document& document);
   // Lane doma (docs/428 P0'): floors made by the slab tool with their top at `floorZ` opened over `outline` (world, plan)

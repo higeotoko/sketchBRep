@@ -106,7 +106,7 @@ void validateTable(const json& t) {
     require(number(entry, "ratio") && entry.at("ratio").get<double>() <= 7, "壁倍率は0超7以下です");
     require(entry.contains("brace") && entry.at("brace").is_boolean(), "筋かいの種別が必要です");
     // docs/lanes/smallrules.md (A1-5): a wall of 面材 and 筋かい together: its two parts' ratios. The entry's ratio is
-    // their sum, 7 at most (告示1100号 第三); the N value takes the parts as they are (国住指第147号: 実態上の倍率).
+    // their sum, 7 at most (告示1100号 第二第十三号); the N value takes the parts as they are (国住指第147号: 実態上の倍率).
     if (entry.contains("combined")) {
       const json& c = entry.at("combined");
       require(c.is_object() && number(c, "brace") && number(c, "other") && c.at("brace").get<double>() > 0 &&
@@ -758,7 +758,7 @@ std::string normalizeWallInputs(const std::string& input) {
     }
     for (const auto* k : {"id", "floor", "direction", "spec"}) text(w, k);
     // docs/lanes/smallfix3.md (docs/406 その 3 の 5): a wall of 筋かい and 面材等 together carries its two
-    // specifications of the table, as the notice writes it (告示1100号 第三): 'spec' and 'spec2'.
+    // specifications of the table, as the notice writes it (告示1100号 第一第十三号・第二第十三号): 'spec' and 'spec2'.
     if (w.contains("spec2")) {
       text(w, "spec2");
       require(w.at("spec2") != w.at("spec"), "併用の 2 つ目の仕様（spec2）は 1 つ目と違う仕様です");
@@ -896,6 +896,8 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
               reason("面材の準耐力壁等は、別表第二のどの項の材料か（(四)(五)(十二)）を入れます（告示1100号 別表第十(一)）");
             else if (l.at("table2_item") == "12" && std::abs(l.at("base_ratio").get<double>() - 0.9) > 1e-9)
               reason("別表第二(十二)項（せっこうボード）の(は)欄の数値は 0.9 です");
+            else if (l.at("table2_item") != "12" && std::abs(l.at("base_ratio").get<double>() - 2.5) > 1e-9)  // lane lawaudit1
+              reason("別表第二(四)項・(五)項の(は)欄の数値は 2.5 です");
           }
           const double one = l.at("material") == "board" ? 0.6 * l.at("base_ratio").get<double>() * heights / clear
                                                          : 0.5 * heights / clear;
@@ -930,6 +932,10 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
           const bool oneOfEach = spec.at("brace").get<bool>() != second->at("brace").get<bool>();
           if (!oneOfEach || spec.contains("combined") || second->contains("combined"))
             reason("併用の壁は、筋かいの仕様 1 つと面材等の仕様 1 つです（表の併用の項目は 2 つ目に選べません）");
+          // Lane lawaudit1: 別表第十一〜第十三 pair the 土塗壁 of 第一第七号 with no 筋かい (only 別表第一(一)'s, by 第十一(四)).
+          for (const json* e : {&spec, second})
+            if (oneOfEach && e->value("notice_item", std::string()) == "7")
+              reason("土塗壁（告示1100号 第一第七号）と筋かいの併用は、告示の併用の組にありません（第一第十三号・別表第十一。別表第一(一)の土塗壁 0.5 なら併用できます）");
           wall.result["spec"] = combinedSpecKey(w);
           wall.result["specs"] = {w.at("spec"), w.at("spec2")};
           wall.result["conditions"] = spec.at("conditions").get<std::string>() + "／" + second->at("conditions").get<std::string>();
@@ -980,7 +986,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
         // of 面材 and 筋かい together it reduces the 筋かい's part only, and the sum is 7 at most. The parts as they are,
         // for the N value (brace_ratio after the reduction, other_ratio).
         if (second) {
-          // The 筋かい's part reduced for height, the 面材等's part as it is, the sum 7 at most (告示1100号 第三); the parts
+          // The 筋かい's part reduced for height, the 面材等's part as it is, the sum 7 at most (告示1100号 第二第十三号); the parts
           // as they are for the N value (国住指第147号).
           const json& b = spec.at("brace").get<bool>() ? spec : *second;
           const json& o = spec.at("brace").get<bool>() ? *second : spec;

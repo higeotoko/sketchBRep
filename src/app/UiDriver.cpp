@@ -86,6 +86,14 @@ std::string cellText(const QTableWidget* t, int r, int c) {
   return text;
 }
 
+// Lane guidefix1 (docs/lanes/guide2.md 不具合 26): a list cut short says so, with how many there are and how to reach the rest.
+void saidCut(json& d, int shown, int all) {
+  if (shown >= all) return;
+  d["item_count"] = all;
+  d["items_cut"] = "初めの " + std::to_string(shown) + " 件だけです（全部で " + std::to_string(all) +
+                   " 件）。残りも ui_set の value に、項目の字か値をそのまま書けば選べます";
+}
+
 json describe(QWidget* w, const std::string& kind) {
   json d = {{"kind", kind}, {"enabled", w->isEnabled()}};
   if (!w->toolTip().isEmpty()) d["tooltip"] = str(w->toolTip());
@@ -100,8 +108,9 @@ json describe(QWidget* w, const std::string& kind) {
     d["text"] = str(cb->currentText());
     d["data"] = str(cb->currentData().toString());
     json items = json::array();
-    for (int i = 0; i < cb->count() && i < 60; ++i) items.push_back(str(cb->itemText(i)));
+    for (int i = 0; i < cb->count() && i < 200; ++i) items.push_back(str(cb->itemText(i)));
     d["items"] = items;
+    saidCut(d, static_cast<int>(items.size()), cb->count());
   } else if (auto* sb = qobject_cast<QAbstractSpinBox*>(w)) {
     d["text"] = str(sb->text());
   } else if (auto* pe = qobject_cast<QPlainTextEdit*>(w)) {
@@ -121,16 +130,19 @@ json describe(QWidget* w, const std::string& kind) {
     d["headers"] = headers;
     d["rows"] = rows;
     d["row_count"] = t->rowCount();
+    if (t->rowCount() > 200) d["rows_cut"] = "初めの 200 行だけです（全部で " + std::to_string(t->rowCount()) + " 行）";
     d["current_row"] = t->currentRow();
   } else if (auto* l = qobject_cast<QListWidget*>(w)) {
     json items = json::array();
     for (int i = 0; i < l->count() && i < 200; ++i) items.push_back(str(l->item(i)->text()));
     d["items"] = items;
+    saidCut(d, static_cast<int>(items.size()), l->count());
     d["current_row"] = l->currentRow();
   } else if (auto* tr = qobject_cast<QTreeWidget*>(w)) {
     json items = json::array();
     for (int i = 0; i < tr->topLevelItemCount() && i < 200; ++i) items.push_back(str(tr->topLevelItem(i)->text(0)));
     d["items"] = items;
+    saidCut(d, static_cast<int>(items.size()), tr->topLevelItemCount());
   } else if (auto* tabs = qobject_cast<QTabWidget*>(w)) {
     json names = json::array();
     for (int i = 0; i < tabs->count(); ++i) names.push_back(str(tabs->tabText(i)));

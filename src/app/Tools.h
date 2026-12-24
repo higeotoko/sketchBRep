@@ -26,6 +26,7 @@ class QKeyEvent;
 namespace sbr::app {
 struct FacePick;
 class OpeningGrips;  // lane gui3 (OpeningGrips.h)
+class FurnishingGrips;  // lane furniture1 (FurnishingTool.h)
 
 class Viewport;
 struct ElementRef;
@@ -216,6 +217,9 @@ class SelectTool : public Tool {
   // Lane gui3: a door / window dragged along its wall, its ends' grips (made when first needed).
   std::shared_ptr<OpeningGrips> openingGrips_;
   OpeningGrips& openingGrips();
+  // Lane furniture1: a 造作 dragged, its grips.
+  std::shared_ptr<FurnishingGrips> furnishingGrips_;
+  FurnishingGrips& furnishingGrips();
 };
 
 // Shared inference handling (Shift lock, arrow-key axis locks).
@@ -927,6 +931,7 @@ class RectangleTool : public DrawingTool {
 
  private:
   void commit(double u, double v);
+  bool cornerAt(const QString& text);  // lane guidefix1: the first corner typed (true: the text was for it)
   void reset();
   // The plane the rectangle is drawn on for this cursor point: the locked
   // one, else the upright one through the corner and a point of the model
