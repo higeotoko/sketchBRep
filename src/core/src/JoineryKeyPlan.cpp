@@ -24,20 +24,39 @@ double wordsWidth(const std::string& text, double height) {  // mm on paper
   for (const unsigned char c : text) w += c >= 0xE0 ? 1.0 : c < 0x80 ? 0.6 : 0.0;
   return w * height;
 }
+// The arcs (the doors' swings) in short straight pieces: the sheet stops lines at the words, never arcs.
+void arcsInPieces(draw::View& view) {
+  for (Item& i : view.items) {
+    if (i.kind != Item::Kind::Arc || i.radius <= 0) continue;
+    const int n = std::max(8, static_cast<int>(std::abs(i.sweep) / 0.13));
+    i.points.clear();
+    for (int k = 0; k <= n; ++k)
+      i.points.push_back(gp_Pnt2d(i.centre.X() + i.radius * std::cos(i.start + i.sweep * k / n), i.centre.Y() + i.radius * std::sin(i.start + i.sweep * k / n)));
+    i.kind = Item::Kind::Polyline;
+    i.closed = false;
+  }
+}
+// The box of a 防火設備's 「防」 on the plan (Drawing.cpp), 3.2 mm square: the light plan leaves its word out.
+bool fireMarkBox(const Item& i, double unit) {
+  if (i.kind != Item::Kind::Polyline || i.pen != Pen::Visible || !i.closed || i.points.size() != 4) return false;
+  return std::abs(i.points[2].X() - i.points[0].X() - 3.2 * unit) < 0.01 * unit && std::abs(i.points[2].Y() - i.points[0].Y() - 3.2 * unit) < 0.01 * unit;
+}
 double floorOf(const draw::ViewSpec& plan) { return plan.frame.Location().Z() - 1100.0; }
 
 void addMarks(const Document& document, const std::vector<OpeningRow>& rows, draw::View& view, double unit) {
   std::vector<Rect> taken;           // the rooms' names, then the marks
   std::vector<gp_Pnt2d> wallPoints;  // along the cut walls, 0.5 mm apart
+  std::vector<gp_Pnt2d> seenPoints;  // along the other lines (the doors, the fixtures)
   for (const Item& i : view.items) {
     if (i.kind == Item::Kind::Text) {
       const double w = wordsWidth(i.text, i.height) * unit / 2, h = i.height * unit / 2;
       taken.push_back({i.points[0].X() - w, i.points[0].Y() - h, i.points[0].X() + w, i.points[0].Y() + h});
-    } else if (i.pen == Pen::Cut && (i.kind == Item::Kind::Line || i.kind == Item::Kind::Polyline)) {
+      view.blanks.push_back({gp_Pnt2d(taken.back().x0, taken.back().y0), gp_Pnt2d(taken.back().x1, taken.back().y1)});
+    } else if ((i.pen == Pen::Cut || i.pen == Pen::Visible) && (i.kind == Item::Kind::Line || i.kind == Item::Kind::Polyline)) {
       for (std::size_t k = 0; k + (i.closed ? 0 : 1) < i.points.size(); ++k) {
         const gp_Pnt2d a = i.points[k], b = i.points[(k + 1) % i.points.size()];
         const int n = 1 + static_cast<int>(a.Distance(b) / (0.5 * unit));
-        for (int q = 0; q <= n; ++q) wallPoints.push_back(a.Translated(gp_Vec2d(a, b) * (static_cast<double>(q) / n)));
+        for (int q = 0; q <= n; ++q) (i.pen == Pen::Cut ? wallPoints : seenPoints).push_back(a.Translated(gp_Vec2d(a, b) * (static_cast<double>(q) / n)));
       }
     }
   }
@@ -80,7 +99,7 @@ void addMarks(const Document& document, const std::vector<OpeningRow>& rows, dra
           if (cost >= best) continue;
           const gp_Pnt2d p = c.Translated(n * (side * (r->depth / 2 + gap * unit + reach)) + t * (shift * unit));
           const Rect box{p.X() - w / 2, p.Y() - h / 2, p.X() + w / 2, p.Y() + h / 2};
-          if (std::any_of(taken.begin(), taken.end(), [&](const Rect& o) { return box.hits(o, 0.6 * unit); })) continue;
+          if (std::any_of(taken.begin(), taken.end(), [&](const Rect& o) { return box.hits(o, 1.5 * unit); })) continue;
           bool through = false;  // its leader over another's words, another's leader under its own
           for (int q = 1; q < 24 && !through; ++q) {
             const gp_Pnt2d on = c.Translated(gp_Vec2d(c, p) * (q / 24.0));
@@ -90,6 +109,7 @@ void addMarks(const Document& document, const std::vector<OpeningRow>& rows, dra
             for (int q = 0; q <= 24 && !through; ++q) through = box.holds(a.Translated(gp_Vec2d(a, b) * (q / 24.0)));
           if (through) continue;
           for (const gp_Pnt2d& q : wallPoints) cost += box.holds(q) ? 0.6 : 0.0;
+          for (const gp_Pnt2d& q : seenPoints) cost += box.holds(q) ? 0.15 : 0.0;
           if (cost < best) best = cost, at = p;
         }
     const Rect box{at.X() - w / 2, at.Y() - h / 2, at.X() + w / 2, at.Y() + h / 2};
@@ -184,12 +204,13 @@ std::vector<JoineryKeyPlan> joineryKeyPlans(const Document& document, const std:
       auto view = draw::makeView(document, spec);
       if (!view) continue;
       plan.view = std::move(*view);
-      plan.view.items.erase(std::remove_if(plan.view.items.begin(), plan.view.items.end(), [](const Item& i) { return i.rgb == 0; }), plan.view.items.end());
+      plan.view.items.erase(std::remove_if(plan.view.items.begin(), plan.view.items.end(), [&](const Item& i) { return i.rgb == 0 || fireMarkBox(i, scale); }), plan.view.items.end());
       plan.view.blanks.clear();
       plan.view.symbols.clear();
       plan.view.symbolSizes.clear();
       plan.view.floorPlan = false;  // no tiers of dimensions: the 平面図 has them
       plan.view.calculationNotes = {"符号は「建具表」のものです。大きさ・種類・品番は建具表を見ます。"};
+      arcsInPieces(plan.view);
       addMarks(document, openings[k], plan.view, scale);
       if (paper != "auto") {
         draw::SheetSpec sheet;

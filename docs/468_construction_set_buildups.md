@@ -16,5 +16,5 @@
 `BuildUps.h/.cpp`（記号と表）、`SectionDetails.cpp`（矩計図）、`CeilingPlan.cpp`（天井の記号）、テストは `Ceiling.TheBuildUpsHaveOneSymbolThroughTheBuilding`。
 
 ## 残り
-- 2 階建ての矩計図は 1:30 のままで A2。建物の全幅を 1 枚で見せる断面詳細図（1/50〜1/60）は次。
-- 天井伏図の仕上げごとの塗り分け、展開図と断面図からの記号の参照。
+- 2 階建ての矩計図は 1:30 のままで A2。建物の全幅は断面詳細図（docs/lanes/workdraw1.md）で見せる。
+- 天井伏図の仕上げごとの塗り分け、展開図からの記号の参照。

@@ -247,6 +247,17 @@ TEST_F(WorkDraw, TheJoineryKeyPlansHaveTheSchedulesMarks) {
   EXPECT_FALSE(first->overflows);
   EXPECT_EQ(first->scale, second->scale);
   EXPECT_EQ(count(*first, "台所"), 1);
+  // A 防火設備 says so in the 建具表: its 「防」 box is not left empty here.
+  ok("set_opening_fire_equipment", {{"host", rows[0].host}, {"openings", {rows[0].openingId}}, {"spec", "防火設備"}, {"source", "架空の資料"}});
+  const auto fire = set("construction");
+  for (const char* name : {"1FL 建具キープラン", "2FL 建具キープラン"}) {
+    const draw::Sheet* s = sheet(fire, name);
+    ASSERT_TRUE(s);
+    for (const auto& i : s->items)
+      if (i.kind == draw::Item::Kind::Polyline && i.closed && i.points.size() == 4)
+        EXPECT_FALSE(std::abs(std::abs(i.points[2].X() - i.points[0].X()) - 3.2 * s->scale) < 1 &&
+                     std::abs(std::abs(i.points[2].Y() - i.points[0].Y()) - 3.2 * s->scale) < 1) << name;
+  }
   // Before the 建具表; a mark given by hand comes through as it is.
   const auto at = [&](const doc::DrawingSet& s, const std::string& part) {
     return std::find_if(s.names.begin(), s.names.end(), [&](const std::string& n) { return has(n, part); }) - s.names.begin();
