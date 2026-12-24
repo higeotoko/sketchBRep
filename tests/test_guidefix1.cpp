@@ -14,6 +14,7 @@
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Loads.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/OpeningFrame.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/snap/Inference.h"
 
@@ -242,6 +243,14 @@ TEST_F(GuideFix, FinishOfSeveralRoomsIsOneStep) {
 }
 
 // ---- 16: the step stays at the earth floor's edge ----
+// Found while checking 15: selecting a foundation stem with a cut from above raised gp_Dir's exception here.
+TEST_F(GuideFix, AHoleFromAboveHasNoPlaceAlongAWall) {
+  std::string wall;
+  for (const auto& o : m.document().objects())
+    if (!o.shape.IsNull()) wall = o.id;
+  EXPECT_TRUE(doc::openingGridDistances(m.document(), wall, gp_Pnt(0, 0, 0), gp::DZ(), 0, 100, 0).empty());
+}
+
 TEST_F(GuideFix, NoStepInTheMiddleOfAnEarthFloor) {
   grid();
   ok("layout_storey", layout(json::array({{{"name", "LDK"}, {"rect", {"X1", "Y1", "X7", "Y5"}}, {"openings", {{{"to", "玄関"}, {"kind", "door"}, {"width", 780}}}}},

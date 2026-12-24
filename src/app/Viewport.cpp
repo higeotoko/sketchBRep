@@ -2448,7 +2448,7 @@ std::optional<ElementRef> Viewport::elementAt(const QPoint& pos) {
   return picked;
 }
 
-std::optional<ElementRef> Viewport::pickElement(const QPoint& pos) {
+std::optional<ElementRef> Viewport::pickElement(const QPoint& pos, bool throughFaces) {
   if (view_.IsNull() || pickMode_ != PickMode::Elements) return std::nullopt;
   takeInChanges();
   const QPoint p = devicePos(pos);
@@ -2463,9 +2463,55 @@ std::optional<ElementRef> Viewport::pickElement(const QPoint& pos) {
   if (selector->NbPicked() < 1) return std::nullopt;
   Handle(StdSelect_BRepOwner) owner = Handle(StdSelect_BRepOwner)::DownCast(selector->Picked(1));
   if (owner.IsNull()) return std::nullopt;
-  const auto id = idOf(Handle(AIS_InteractiveObject)::DownCast(owner->Selectable()));
+  auto id = idOf(Handle(AIS_InteractiveObject)::DownCast(owner->Selectable()));
   if (!id) return std::nullopt;
-  if (freshen(*id)) return pickElement(pos);
+  // Lane guidefix1 (docs/lanes/guide2.md 不具合 15): edges come before faces, also those behind them, so a press on a wall or
+  // the roof took a stud or a rafter nobody sees. What is picked of a frame, hidden behind another object's face, gives way
+  // to the face under the cursor. X-ray shows what is behind, and Alt (SelectTool) picks what lies there: both as before.
+  if (!throughFaces && !xRay()) {
+    const doc::Document& d = modeler_.document();
+    const auto rootOf = [&](const doc::ObjectId& of) { return d.find(d.rootOf(of)); };
+    const doc::Object* frame = rootOf(*id);
+    const auto* group = frame ? std::get_if<doc::GroupNode>(&frame->recipe.base) : nullptr;
+    if (group && !group->constructionFrame.empty()) {
+      // A face seen edge-on is told at depth 0, as if before everything: its distance then.
+      const auto depthOf = [&](int k) {
+        const SelectMgr_SortCriterion& data = selector->PickedData(k);
+        return data.Depth > 0.0 ? data.Depth : data.MinDist;
+      };
+      // The nearest face of anything else in what was just picked: its place in the list and its depth.
+      const auto frontFace = [&]() -> std::pair<int, double> {
+        std::pair<int, double> found{0, 1e300};
+        for (int k = 1; k <= selector->NbPicked(); ++k) {
+          const Handle(StdSelect_BRepOwner) other = Handle(StdSelect_BRepOwner)::DownCast(selector->Picked(k));
+          if (other.IsNull() || other->Shape().ShapeType() != TopAbs_FACE || depthOf(k) >= found.second) continue;
+          const auto of = idOf(Handle(AIS_InteractiveObject)::DownCast(other->Selectable()));
+          if (of && rootOf(*of) != frame) found = {k, depthOf(k)};
+        }
+        return found;
+      };
+      const double depth = depthOf(1);
+      const gp_Pnt touched = selector->PickedData(1).Point;
+      const auto [at, faceDepth] = frontFace();
+      if (at > 0) {
+        const Handle(StdSelect_BRepOwner) face = Handle(StdSelect_BRepOwner)::DownCast(selector->Picked(at));
+        bool hidden = faceDepth <= depth + 1.0;
+        if (!hidden && owner->Shape().ShapeType() == TopAbs_EDGE) {
+          // An edge is taken from some pixels beside it: whether it is hidden is seen at its own place.
+          Standard_Integer x = 0, y = 0;
+          view_->Convert(touched.X(), touched.Y(), touched.Z(), x, y);
+          selector->Pick(x, y, view_);
+          hidden = frontFace().second <= depth + 1.0;
+        }
+        if (hidden) {
+          owner = face;
+          id = idOf(Handle(AIS_InteractiveObject)::DownCast(owner->Selectable()));
+          if (!id) return std::nullopt;
+        }
+      }
+    }
+  }
+  if (freshen(*id)) return pickElement(pos, throughFaces);
   const Entry& entry = entries_.at(*id);
   const TopAbs_ShapeEnum type = owner->Shape().ShapeType();
   int index = 0;

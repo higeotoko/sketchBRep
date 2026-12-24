@@ -23,7 +23,7 @@
 | AI（MCP）のつなぎ方 | 下の 3 と [AI 連携](../06_ai_integration.md)の「使い方」 |
 | MCP の命令の全部 | [AI 連携](../06_ai_integration.md) |
 | Windows 実機での確かめ | [実機確認の手順](../105_hands_on_checklist.md) |
-| 今わかっている不具合 | [guide2 の記録](../lanes/guide2.md) |
+| 今わかっている不具合 | [guidefix1 の記録の「残り」](../lanes/guidefix1.md#4-残り)（見つけた時の一覧は [guide2](../lanes/guide2.md)） |
 
 ## 3. AI（MCP）から使う準備
 

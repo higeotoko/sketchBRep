@@ -255,6 +255,9 @@ OpeningFrameCheck OpeningFrameProbe::check(double centre, double width, const st
 std::vector<OpeningGridDistance> openingGridDistances(const Document& document, const ObjectId& host, const gp_Pnt& centre,
                                                       const gp_Dir& normal, double bottom, double height, double offset) {
   std::vector<OpeningGridDistance> out;
+  // Lane guidefix1: a hole through something flat, or a foundation stem's cut from above, has no place along a wall
+  // (selecting such a stem raised an exception and left the properties unfilled).
+  if (std::hypot(normal.X(), normal.Y()) < 1e-6) return out;
   const OpeningFrameProbe probe(document, host, normal, bottom, bottom + std::max(height, 2.0), false);
   const double c = probe.along(centre);
   for (const auto& [u, name] : probe.gridLines()) out.push_back({name, c - u, u, c, offset});

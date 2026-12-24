@@ -352,7 +352,7 @@ void SelectTool::mousePress(const ToolEvent& e) {
       }
     }
   }
-  const auto picked = host_.viewport().pickElement(e.pos);
+  const auto picked = host_.viewport().pickElement(e.pos, e.modifiers & Qt::AltModifier);
   // Lane gui3 (hands-on report 4-1): in a plan, a click in a room (on nothing, its floor, a grid line or its marker)
   // picks the room, so its name and finishes are one click away (the grid's lines run over the rooms' labels).
   if (!(e.modifiers & Qt::AltModifier) && host_.viewport().planCut()) {

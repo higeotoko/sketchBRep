@@ -1,4 +1,5 @@
 // Lane guidefix1 (docs/lanes/guidefix1.md): the faults of docs/lanes/guide2.md that are the screen's, each as a person meets it.
+#include <map>
 #include <QtTest/QtTest>
 #include <QAbstractButton>
 #include <QAction>
@@ -311,6 +312,44 @@ class GuiGuideFix1 : public QObject {
     QVERIFY(!QRect(w.menuBar()->mapToGlobal(QPoint(0, 0)), w.menuBar()->size()).intersects(box));
   }
 
+  // 15: the wall is picked where it is pressed, also once a frame stands inside it (its hidden edges came first).
+  void aWallIsPickedOverItsFrame() {
+    MainWindow w;
+    QVERIFY(shown(w));
+    run(w, "set_levels", {{"levels", {{{"name", "1FL"}, {"elevation", 600}}, {{"name", "2FL"}, {"elevation", 3500}}}}});
+    run(w, "create_wall", {{"points", json::array({{0, 0}, {6 * M, 0}, {6 * M, 4 * M}, {0, 4 * M}})}, {"closed", true}, {"thickness", 160}, {"height", 2700}, {"base", 600}});
+    const auto made = w.modeler().generateFrame(R"({"inputs":{"x_bays":6,"y_bays":4,"storeys":1}})");
+    QVERIFY2(made, made.error().c_str());
+    w.viewport().lockView(app::Viewport::StandardView::Front);
+    w.viewport().fitAll();
+    QTest::qWait(300);
+    w.activateTool(MainWindow::ToolId::Select);
+    // Along the south wall, every 100 mm: the kinds picked (the whole frame counts as "frame").
+    const auto kinds = [&](Qt::KeyboardModifiers modifiers) {
+      std::map<std::string, int> got;
+      for (double x = 300; x < 6 * M - 200; x += 100) {
+        const auto at = w.viewport().project(gp_Pnt(x, -80, 1700));
+        w.setSelection({});
+        QTest::mouseClick(&w.viewport(), Qt::LeftButton, modifiers, QPoint(qRound(at.x), qRound(at.y)));
+        const auto selected = w.selection();
+        const auto* o = selected.size() == 1 ? w.modeler().document().find(selected.front()) : nullptr;
+        const auto* group = o ? std::get_if<doc::GroupNode>(&o->recipe.base) : nullptr;
+        ++got[group && !group->constructionFrame.empty() ? "frame" : o && o->attributes.count("kind") ? o->attributes.at("kind") : "other"];
+      }
+      return got;
+    };
+    const auto plain = kinds(Qt::NoModifier);
+    QString told;
+    for (const auto& [kind, count] : plain) told += QStringLiteral("%1 %2, ").arg(QString::fromStdString(kind)).arg(count);
+    QVERIFY2(plain.size() == 1 && plain.count("wall"), qPrintable(told));
+    // Alt, and the walls hidden: the frame is there to pick.
+    QVERIFY(kinds(Qt::AltModifier).count("frame"));
+    for (const auto& o : w.modeler().document().objects())
+      if (o.attributes.count("kind") && o.attributes.at("kind") == "wall") QVERIFY(w.modeler().setVisible(o.id, false).ok());
+    QTest::qWait(100);
+    QVERIFY(kinds(Qt::NoModifier).count("frame"));
+  }
+
   // 17: opened twice, one window.
   void structureFixesOpenOnce() {
     MainWindow w;
@@ -355,6 +394,8 @@ class GuiGuideFix1 : public QObject {
     QVERIFY(shown(w));
     rooms(w);
     const std::string r = roof(w);
+    // A long name in a choice list (a level's): it asked for that line's whole width before.
+    run(w, "set_levels", {{"levels", {{{"name", "1FL"}, {"elevation", 600}}, {{"name", "2FL（二階の床の仕上がり。無垢フローリング張り、下地合板 24、根太レス工法の上端から測った高さ）"}, {"elevation", 3500}}}}});
     auto* scroll = w.findChild<QScrollArea*>(QStringLiteral("attributesScroll"));
     QVERIFY(scroll);
     for (const auto& id : {ofKind(w, "wall").front(), ofKind(w, "room").front(), r}) {
