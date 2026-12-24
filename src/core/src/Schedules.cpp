@@ -62,6 +62,7 @@
 #include "sbr/doc/RoofParts.h"
 #include "sbr/doc/Roofing.h"     // docs/lanes/smallrules.md
 #include "DrawingInternal.h"     // lane nobori3: roofFramingSheets
+#include "PrecutTables.h"        // lane precut1
 #include "sbr/doc/AtticStorage.h"  // lane ifix: 誤-1
 #include "AreaEvidence.h"
 #include "sbr/WallTypes.h"
@@ -10405,10 +10406,25 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
           return std::abs(a.Dot(n)) <= kHalf && std::abs(b.Dot(n)) <= kHalf && std::abs((b - a).Dot(r)) >= 300.0;
         });
       };
-      for (std::size_t i = 1; i + 1 < grid.x.size(); ++i)
-        if (along(grid.x[i], 0)) add(grid.x[i], 0, -1);
-      for (std::size_t i = 1; i + 1 < grid.y.size(); ++i)
-        if (along(grid.y[i], 1)) add(grid.y[i], 1, -1);
+      std::set<std::pair<int, std::size_t>> shown;
+      for (const int family : {0, 1}) {
+        const auto& axes = family == 0 ? grid.x : grid.y;
+        for (std::size_t i = 0; i < axes.size(); ++i)
+          if (axes.size() >= 2 && (i == 0 || i + 1 == axes.size() || along(axes[i], family))) shown.insert({family, i});
+      }
+      // Lane precut1: on the construction set every column, lintel, window sill and brace is on a 軸組図 (a wall without
+      // bearing walls has its lintels, a lone column its height): the lines that takes.
+      if (construction) {
+        std::vector<double> x, y;
+        for (const GridAxis& axis : grid.x) x.push_back(axis.offset);
+        for (const GridAxis& axis : grid.y) y.push_back(axis.offset);
+        const auto more = linesNotShown(document, x, y, w, kHalf, shown);
+        shown.insert(more.begin(), more.end());
+      }
+      for (const auto& [family, i] : shown) {
+        const auto& axes = family == 0 ? grid.x : grid.y;
+        if (i > 0 && i + 1 < axes.size()) add(axes[i], family, -1);
+      }
       std::vector<draw::ViewSpec> frameViews;
       for (const FrameLine& line : frameLines) frameViews.push_back(line.view);
       draw::prepareHiddenLines(document, frameViews);
@@ -10470,7 +10486,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   }
   // docs/375 (A1-6 第2段): the connections' figures at 1:20 when the frame has hardware.
   if (!enough())
-  for (auto& joints : jointDetailViews(document)) {
+  for (auto& joints : jointDetailViews(document, construction)) {
     const std::string name = joints.spec.title;
     planned.push_back({name, std::nullopt, std::nullopt, {}, std::move(joints), 20.0});
   }
@@ -10489,8 +10505,10 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   }
   // docs/373 (A1-6): the frame's joints and hardware.
   if (!enough())
-  if (const auto table = jointHardwareTable(document); !table.rows.empty())
+  if (auto table = jointHardwareTable(document); !table.rows.empty()) {
+    if (construction) hardwareForWork(document, table);  // lane precut1
     planned.push_back({table.title, std::nullopt, table, {}});
+  }
   // docs/372 (A8-5): the 仕様表 of a 特定木造建築物, when there is a timber frame or a foundation plan.
   if (!enough())
   if (const auto table = specificationTable(document); !table.rows.empty()) {
@@ -10900,6 +10918,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         while (j < s.size() && std::isdigit(static_cast<unsigned char>(s[j]))) ++j;
         return std::make_tuple(s.substr(0, i), j > i ? std::stoi(s.substr(i, j - i)) : 0, s.substr(j));
       };
+      if (construction) completeMemberMarks(document, all);  // lane precut1
       std::stable_sort(all.rows.begin(), all.rows.end(), [&](const auto& a, const auto& b) { return split(a[0]) < split(b[0]); });
     }
     if (fixedPaper && planned[pi].table && !planned[pi].view && !planned[pi].made) {
