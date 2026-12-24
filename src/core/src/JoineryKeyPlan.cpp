@@ -73,9 +73,14 @@ void addMarks(const Document& document, const std::vector<OpeningRow>& rows, dra
   for (const OpeningRow& r : rows) order.push_back(&r);
   std::stable_sort(order.begin(), order.end(), [](const OpeningRow* a, const OpeningRow* b) { return a->inner && !b->inner; });  // the crowded first
   std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> leaders;
+  // Lane workfix1 (例題H の「納戸」): where each opening's leader starts: a mark over another opening leaves that one no way out.
+  const auto inWall = [&](const OpeningRow& r) { return uv(r.center.Translated(gp_Vec(r.normal) * (-r.depth / 2))); };
+  std::vector<std::pair<const OpeningRow*, gp_Pnt2d>> starts;
+  for (const OpeningRow& r : rows)
+    if (!r.mark.empty()) starts.push_back({&r, inWall(r)});
   for (const OpeningRow* r : order) {
     if (r->mark.empty()) continue;
-    const gp_Pnt2d c = uv(r->center.Translated(gp_Vec(r->normal) * (-r->depth / 2)));  // in the middle of the wall
+    const gp_Pnt2d c = inWall(*r);  // in the middle of the wall
     gp_Vec2d n(gp_Vec(r->normal).Dot(gp_Vec(frame.XDirection())), gp_Vec(r->normal).Dot(gp_Vec(frame.YDirection())));
     if (n.Magnitude() < 1e-9) continue;
     n.Normalize();
@@ -92,26 +97,36 @@ void addMarks(const Document& document, const std::vector<OpeningRow>& rows, dra
     const double reach = std::abs(n.X()) * w / 2 + std::abs(n.Y()) * h / 2;
     double best = 1e300;
     gp_Pnt2d at = c.Translated(n * (r->depth / 2 + 1.5 * unit + reach));
-    for (const double side : {1.0, -1.0})
-      for (const double gap : {1.5, 3.0, 5.0, 7.5, 10.0, 13.0, 17.0})
-        for (const double shift : {0.0, 2.5, -2.5, 5.0, -5.0, 8.0, -8.0, 12.0, -12.0, 17.0, -17.0}) {
-          double cost = gap + std::abs(shift) * 0.7 + (side < 0 ? (r->inner ? 0.3 : 8.0) : 0.0);
-          if (cost >= best) continue;
-          const gp_Pnt2d p = c.Translated(n * (side * (r->depth / 2 + gap * unit + reach)) + t * (shift * unit));
-          const Rect box{p.X() - w / 2, p.Y() - h / 2, p.X() + w / 2, p.Y() + h / 2};
-          if (std::any_of(taken.begin(), taken.end(), [&](const Rect& o) { return box.hits(o, 1.5 * unit); })) continue;
-          bool through = false;  // its leader over another's words, another's leader under its own
-          for (int q = 1; q < 24 && !through; ++q) {
-            const gp_Pnt2d on = c.Translated(gp_Vec2d(c, p) * (q / 24.0));
-            through = std::any_of(taken.begin(), taken.end(), [&](const Rect& o) { return o.holds(on); });
+    const auto search = [&](const std::vector<double>& gaps, const std::vector<double>& shifts, double apart) {
+      for (const double side : {1.0, -1.0})
+        for (const double gap : gaps)
+          for (const double shift : shifts) {
+            double cost = gap + std::abs(shift) * 0.7 + (side < 0 ? (r->inner ? 0.3 : 8.0) : 0.0);
+            if (cost >= best) continue;
+            const gp_Pnt2d p = c.Translated(n * (side * (r->depth / 2 + gap * unit + reach)) + t * (shift * unit));
+            const Rect box{p.X() - w / 2, p.Y() - h / 2, p.X() + w / 2, p.Y() + h / 2};
+            if (std::any_of(taken.begin(), taken.end(), [&](const Rect& o) { return box.hits(o, apart * unit); })) continue;
+            bool through = false;  // its leader over another's words, another's leader under its own
+            for (int q = 1; q < 24 && !through; ++q) {
+              const gp_Pnt2d on = c.Translated(gp_Vec2d(c, p) * (q / 24.0));
+              through = std::any_of(taken.begin(), taken.end(), [&](const Rect& o) { return o.holds(on); });
+            }
+            for (const auto& [a, b] : leaders)
+              for (int q = 0; q <= 24 && !through; ++q) through = box.holds(a.Translated(gp_Vec2d(a, b) * (q / 24.0)));
+            if (through) continue;
+            for (const auto& [other, q] : starts) cost += other != r && box.holds(q) ? 30.0 : 0.0;
+            for (const gp_Pnt2d& q : wallPoints) cost += box.holds(q) ? 0.6 : 0.0;
+            for (const gp_Pnt2d& q : seenPoints) cost += box.holds(q) ? 0.15 : 0.0;
+            if (cost < best) best = cost, at = p;
           }
-          for (const auto& [a, b] : leaders)
-            for (int q = 0; q <= 24 && !through; ++q) through = box.holds(a.Translated(gp_Vec2d(a, b) * (q / 24.0)));
-          if (through) continue;
-          for (const gp_Pnt2d& q : wallPoints) cost += box.holds(q) ? 0.6 : 0.0;
-          for (const gp_Pnt2d& q : seenPoints) cost += box.holds(q) ? 0.15 : 0.0;
-          if (cost < best) best = cost, at = p;
-        }
+    };
+    search({1.5, 3.0, 5.0, 7.5, 10.0, 13.0, 17.0}, {0.0, 2.5, -2.5, 5.0, -5.0, 8.0, -8.0, 12.0, -12.0, 17.0, -17.0}, 1.5);
+    if (best > 1e299) {  // lane workfix1: crowded all round: closer to the others (never touching), looked for finely and further
+      std::vector<double> gaps, shifts{0.0};
+      for (double g = 1.0; g <= 25.0; g += 0.5) gaps.push_back(g);
+      for (double d = 0.5; d <= 25.0; d += 0.5) shifts.push_back(d), shifts.push_back(-d);
+      search(gaps, shifts, 0.8);
+    }
     const Rect box{at.X() - w / 2, at.Y() - h / 2, at.X() + w / 2, at.Y() + h / 2};
     taken.push_back(box);
     const auto put = [&](Item i, double width) {

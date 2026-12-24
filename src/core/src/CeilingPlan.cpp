@@ -955,10 +955,10 @@ void addCeilingPlanMarks(const Document& document, const ViewSpec& spec, View& v
     double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
     for (const gp_Pnt2d& p : area) x0 = std::min(x0, p.X()), y0 = std::min(y0, p.Y()), x1 = std::max(x1, p.X()), y1 = std::max(y1, p.Y());
     double nearest = 1e300;
+    std::vector<gp_Pnt2d> points;
     for (double x = x0 + unit; x < x1; x += unit)
       for (double y = y0 + unit; y < y1; y += unit) {
         const gp_Pnt2d c(x, y);
-        if (c.Distance(want) >= nearest) continue;
         Item dot;
         dot.kind = Item::Kind::Text;
         dot.text = "・";
@@ -966,8 +966,16 @@ void addCeilingPlanMarks(const Document& document, const ViewSpec& spec, View& v
         dot.hAlign = dot.vAlign = 1;
         dot.points = {c};
         if (!draw::textFitsInside(dot, area, unit, 0.3) || !draw::textIsClear(dot, marks, unit, 0.3)) continue;
-        nearest = c.Distance(want), mark.at = c;
+        points.push_back(c);
+        if (c.Distance(want) < nearest) nearest = c.Distance(want), mark.at = c;
       }
+    // Some 40 of them, all over the room, not in its very corners.
+    const std::vector<gp_Pnt2d> all = points;
+    points.erase(std::remove_if(points.begin(), points.end(), [&](const gp_Pnt2d& p) {
+      return std::min({p.X() - x0, x1 - p.X(), p.Y() - y0, y1 - p.Y()}) < 2.0 * unit;
+    }), points.end());
+    if (points.empty()) points = all;
+    for (std::size_t k = 0, step = points.size() / 40 + 1; k < points.size(); k += step) mark.outFrom.push_back(points[k]);
     view.bracingMarks.push_back(std::move(mark));
   }
 

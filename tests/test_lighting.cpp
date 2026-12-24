@@ -419,6 +419,30 @@ TEST_F(Lighting, TheConstructionSetsSheetCountsMeasuresAndJoins) {
 }
 
 // Small rooms side by side: each distance's value by its own line, on no other word, symbol or distance.
+// Lane workfix1 (例題N): a 防火設備's 「防」 is the plans': on the construction set's sheet no empty box of it either.
+TEST_F(Lighting, AFireDoorsBoxIsNotLeftEmpty) {
+  ok("place_device", {{"kind", "ceiling_light"}, {"position", {1500, 2200, 0}}});
+  for (const auto& r : doc::openingSchedule(m.document()).rows)
+    ok("set_opening_fire_equipment", {{"host", r.host}, {"openings", {r.openingId}}, {"spec", "防火設備"}, {"source", "架空の資料"}});
+  doc::DrawingSetSpec spec;
+  spec.purpose = "construction";
+  const auto set = doc::drawingSet(m.document(), spec);
+  ASSERT_TRUE(set) << set.error();
+  const auto boxes = [](const draw::Sheet& s) {
+    int n = 0;
+    for (const auto& i : s.items) {
+      if (i.kind != draw::Item::Kind::Polyline || i.points.size() < 4 || i.points.size() > 5) continue;
+      const double side = 3.2 * s.scale;
+      n += std::abs(std::abs(i.points[2].X() - i.points[0].X()) - side) < 1 && std::abs(std::abs(i.points[2].Y() - i.points[0].Y()) - side) < 1;
+    }
+    return n;
+  };
+  const draw::Sheet *light = sheet(*set, "1FL 電灯・コンセント図"), *plan = sheet(*set, "1FL 平面図");
+  ASSERT_TRUE(light && plan);
+  EXPECT_EQ(boxes(*light), 0);
+  EXPECT_EQ(words(*plan).count("防"), doc::openingSchedule(m.document()).rows.size() + 1);  // each opening's and the legend's
+}
+
 TEST_F(Lighting, SmallRoomsValuesStayByTheirLines) {
   ok("create_wall", {{"points", {{910, 0}, {910, 4550}}}, {"thickness", 120}, {"height", 2600}});
   ok("create_wall", {{"points", {{0, 1365}, {910, 1365}}}, {"thickness", 120}, {"height", 2600}});

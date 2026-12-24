@@ -1109,6 +1109,85 @@ bool placeMaterial(Item& label, const View::BracingMark& mark, const std::vector
   return true;
 }
 
+// Lane workfix1 (例題H の 1FL 天井伏図: the トイレ's leader ran through the 浴室): the words of a room too small for them,
+// led out from one of `mark.outFrom` (BracingMark). Each way out is weighed: its length, what of it lies in the other
+// rooms (much dearer), the words and the leaders it meets, a grid line it would lie along. `isClear`: the words' place.
+template <typename IsClear>
+bool placeOutOfRoom(Item& label, gp_Pnt2d& point, const View::BracingMark& mark, const std::vector<std::vector<gp_Pnt2d>>& rooms,
+                    const std::vector<Item>& items, const std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>>& leaders, double scale, int angle,
+                    IsClear isClear) {
+  std::vector<const std::vector<gp_Pnt2d>*> others;
+  for (const auto& room : rooms)
+    if (room.size() >= 3 && !insidePolygon(mark.at, room)) others.push_back(&room);
+  std::vector<const Item*> words;
+  std::vector<double> levels;  // the level grid lines
+  std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> measured, walls;  // walls: the level lines of what is cut
+  for (const Item& i : items) {
+    if (i.kind == Item::Kind::Text) words.push_back(&i);
+    if (i.pen == Pen::Cut && (i.kind == Item::Kind::Line || i.kind == Item::Kind::Polyline))
+      for (std::size_t k = 0; k + (i.closed ? 0 : 1) < i.points.size(); ++k)
+        if (const gp_Pnt2d &a = i.points[k], &b = i.points[(k + 1) % i.points.size()]; std::abs(a.Y() - b.Y()) < 0.1 * scale)
+          walls.push_back({a.X() < b.X() ? a : b, a.X() < b.X() ? b : a});
+    if (i.kind != Item::Kind::Line || i.points.size() != 2) continue;
+    if (i.pen == Pen::Grid && std::abs(i.points[0].Y() - i.points[1].Y()) < 0.1 * scale) levels.push_back(i.points[0].Y());
+    if (i.pen == Pen::Dimension) measured.push_back({i.points[0], i.points[1]});
+  }
+  const auto led = leaderLines(items, leaders, scale, angle);
+  const double w = textWidth(label.text, label.height) * scale, cot = 1.0 / std::tan(angle * M_PI / 180.0);
+  const auto dear = [&](const gp_Pnt2d& a, const gp_Pnt2d& b) {  // what a part of the leader costs over its length
+    const double length = a.Distance(b);
+    if (length < 1e-9) return 0.0;
+    double cost = 0;
+    const int n = 1 + static_cast<int>(length / (0.5 * scale));
+    for (int k = 0; k <= n; ++k) {
+      const gp_Pnt2d p(a.XY() + (b.XY() - a.XY()) * (static_cast<double>(k) / n));
+      if (std::any_of(others.begin(), others.end(), [&](const auto* room) { return insidePolygon(p, *room); }) ||
+          (std::abs(a.Y() - b.Y()) < 1e-9 && std::any_of(walls.begin(), walls.end(), [&](const auto& l) {  // along a wall, in it
+             return std::abs(l.first.Y() - p.Y()) < 1.0 * scale && l.first.X() < p.X() && l.second.X() > p.X();
+           })))
+        cost += 5.0;
+    }
+    const auto parts = clearOfText(a, b, words, scale, 1.5);
+    if (parts.size() != 1 || parts.front().first.Distance(a) > 1e-6 || parts.front().second.Distance(b) > 1e-6) cost += 40.0;
+    if (crossesAny(a, b, led, 0.0)) cost += 40.0;
+    if (crossesAny(a, b, measured, 0.0)) cost += 4.0;
+    if (std::abs(a.Y() - b.Y()) < 1e-9 && std::any_of(levels.begin(), levels.end(), [&](double y) { return std::abs(y - a.Y()) < 1.2 * scale; }))
+      cost += 15.0;
+    return cost;
+  };
+  double best = 1e300;
+  gp_Pnt2d bestAt;
+  for (const gp_Pnt2d& p : mark.outFrom)
+    for (int rise = 0; rise <= 24; ++rise)
+      for (const double up : {1.0, -1.0}) {
+        if (rise == 0 && up < 0) continue;
+        const double dy = rise == 0 ? 0.0 : (1.0 + rise * 1.5) * scale;
+        for (const double side : {1.0, -1.0}) {
+          const gp_Pnt2d knee(p.X() + side * dy * cot, p.Y() + up * dy);
+          const double slant = p.Distance(knee) / scale;
+          if (slant >= best) continue;
+          const double base = slant + dear(p, knee);
+          for (double out = 2.0; out <= 80.0 && base + out < best; out += 2.0) {
+            const gp_Pnt2d end(knee.X() + side * out * scale, knee.Y());
+            const double cost = base + out + dear(knee, end);
+            if (cost >= best) continue;
+            Item tried = label;
+            tried.points.front() = gp_Pnt2d(end.X() + side * (1.0 * scale + w / 2), knee.Y());
+            const std::vector<const Item*> own{&tried};
+            const bool underLeader = std::any_of(led.begin(), led.end(), [&](const auto& l) {
+              const auto parts = clearOfText(l.first, l.second, own, scale, 0.8);
+              return parts.size() != 1 || parts.front().first.Distance(l.first) > 1e-6 || parts.front().second.Distance(l.second) > 1e-6;
+            });
+            if (underLeader || !isClear(tried)) continue;
+            best = cost, bestAt = tried.points.front(), point = p;
+          }
+        }
+      }
+  if (best > 1e299) return false;
+  label.points.front() = bestAt;
+  return true;
+}
+
 void placeBracingMarks(std::vector<Item>& items, const std::vector<View::BracingMark>& marks, double scale,
                        const std::string& drawing, const std::map<std::string, gp_Vec2d>& placed,
                        const std::vector<std::vector<gp_Pnt2d>>& roomAreas = {}, int angle = 45, bool sitePlan = false,
@@ -1251,6 +1330,12 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
     // margin's column (searched for outside the building before, it was put wherever the search ended, its leader any
     // length and way); the other words (a section's room name too) are looked for near their point first, as before.
     const bool toMargin = mark.room && !roomAreas.empty();
+    if (gp_Pnt2d point; toMargin && !mark.outFrom.empty() && placeOutOfRoom(label, point, mark, roomAreas, items, leaders, scale, angle, isClear)) {
+      leaders.emplace_back(point, label.points.front());
+      extentOf(label, scale, occupied);
+      items.push_back(std::move(label));
+      continue;
+    }
     if (sitePlan && !mark.room && !mark.opening && !siteBox.empty()) {
       const std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> lines = sitePlanLines(items);
       std::vector<const Item*> written;
@@ -1765,6 +1850,15 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
       sampleLine.dash = rowDash[k];  // lane hlast
       for (const Named& n : named)
         if (n.words == rows[k].second) sampleLine.rgb = n.rgb, sampleLine.width = n.width;
+      // Lane workfix1: a line drawn with a head at its low end (the roofs' fall, a sloped ceiling's): so in its sample.
+      if (rows[k].second.find("矢印の先が低い") != std::string::npos) {
+        sampleLine.points = {P(x + 1, y), P(x + sample - 1, y)};
+        for (const double side : {1.0, -1.0}) {
+          Item head = sampleLine;
+          head.points = {P(x + sample - 1, y), P(x + sample - 1 - 2.2 * std::cos(0.4), y + side * 2.2 * std::sin(0.4))};
+          items.push_back(std::move(head));
+        }
+      }
       items.push_back(std::move(sampleLine));
       items.push_back(text(Pen::Text, P(x + sample + 2, y), rows[k].second, 2.5, 0, 1));
     }

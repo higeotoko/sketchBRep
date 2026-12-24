@@ -271,6 +271,48 @@ TEST_F(WorkDraw, TheJoineryKeyPlansHaveTheSchedulesMarks) {
     for (const std::string& n : set(purpose).names) EXPECT_FALSE(has(n, "建具キープラン") || has(n, "断面詳細図")) << purpose << " " << n;
 }
 
+// Lane workfix1 (例題H の「納戸」): four doors round a passage at 1:100, where no place is 1.5 mm from everything: the marks
+// still keep off the rooms' names and each other.
+TEST_F(WorkDraw, TheKeyPlansMarksKeepOffTheRoomsNames) {
+  levels(false);
+  walls(8 * M, 18 * M, 0, 2700);
+  const auto wall = [&](json points) { ok("create_wall", {{"points", points}, {"type", "interior_board"}, {"base", 0}, {"height", 2700}}); };
+  wall({{4 * M, 0}, {4 * M, 9 * M}});
+  wall({{0, 4 * M}, {4 * M, 4 * M}});
+  wall({{0, 6 * M}, {3 * M, 6 * M}});
+  wall({{0, 7 * M}, {3 * M, 7 * M}});
+  wall({{3 * M, 4 * M}, {3 * M, 7 * M}});
+  wall({{4 * M, 4 * M}, {7 * M, 4 * M}, {7 * M, 6 * M}, {4 * M, 6 * M}});
+  const char* names[] = {"納戸", "物入", "洗面脱衣室"};
+  room(1.5 * M, 5 * M, 0, names[0], "ビニルクロス");
+  room(1.5 * M, 6.5 * M, 0, names[1], "ビニルクロス");
+  room(5.5 * M, 4.5 * M, 0, names[2], "ビニルクロス");
+  for (const auto& [x, y] : {std::pair{4 * M, 4.5 * M}, std::pair{3 * M, 6.5 * M}, std::pair{3 * M, 4.5 * M}, std::pair{3.5 * M, 4 * M}})
+    ok("place_openings", {{"at", {x, y, 1000}}, {"width", 700}, {"height", 2000}, {"sill", 0}});
+  for (const auto& r : doc::openingSchedule(m.document()).rows) ok("set_opening_fittings", {{"host", r.host}, {"fitting", {{"type", "swing_single"}}}});
+  const auto work = set("construction");
+  const draw::Sheet* s = sheet(work, "建具キープラン");
+  if (!s) s = sheet(work, "1FL 建具キープラン");
+  ASSERT_TRUE(s);
+  int rings = 0;
+  for (const auto& ring : s->items) {
+    if (ring.kind != draw::Item::Kind::Polyline || !ring.closed || ring.points.size() != 34) continue;
+    ++rings;
+    double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+    for (const auto& p : ring.points) x0 = std::min(x0, p.X()), y0 = std::min(y0, p.Y()), x1 = std::max(x1, p.X()), y1 = std::max(y1, p.Y());
+    for (const auto& word : s->items)
+      for (const char* name : names)
+        if (word.kind == draw::Item::Kind::Text && word.text == name) {
+          const double w = std::string(name).size() / 3 * word.height * s->scale / 2, h = word.height * s->scale / 2, g = 0.9 * s->scale;
+          const gp_Pnt2d c = word.points[0];
+          EXPECT_FALSE(x0 < c.X() + w + g && x1 > c.X() - w - g && y0 < c.Y() + h + g && y1 > c.Y() - h - g) << name;
+        }
+  }
+  EXPECT_EQ(rings, 4);
+  EXPECT_EQ(s->scale, 100);
+  for (const char* name : names) EXPECT_EQ(count(*s, name), 1) << name;
+}
+
 // The site stays on the 配置図: a road beside the house takes no room on the details, and stays on the other sets' 断面図.
 TEST_F(WorkDraw, TheSiteIsNotOnTheDetails) {
   twoStoreys(8 * M, 6 * M, 5 * M);

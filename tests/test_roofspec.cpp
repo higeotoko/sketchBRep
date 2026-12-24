@@ -230,6 +230,18 @@ TEST_F(RoofSheets, TheRoofPlanIsOfTheConstructionSetAlone) {
   EXPECT_LT(at("天井伏図"), at("屋根伏図"));
   EXPECT_LT(at("屋根伏図"), at("立面図"));
   EXPECT_FALSE(sheet(set("all"), "屋根伏図"));
+  // Lane workfix1: the fall's sample in the legend has the drawing's head: two short lines from one tip.
+  const draw::Item* row = nullptr;
+  for (const auto& i : s->items)
+    if (i.kind == draw::Item::Kind::Text && has(i.text, "矢印の先が低い")) row = &i;
+  ASSERT_TRUE(row);
+  int heads = 0;
+  for (const auto& i : s->items)
+    if (i.kind == draw::Item::Kind::Line && i.points.size() == 2 && std::abs(i.points[0].Distance(i.points[1]) - 2.2 * s->scale) < 0.1 * s->scale &&
+        std::abs(i.points[0].Y() - row->points[0].Y()) < 0.1 * s->scale && row->points[0].X() - i.points[0].X() > 0 &&
+        row->points[0].X() - i.points[0].X() < 6 * s->scale)
+      ++heads;
+  EXPECT_EQ(heads, 2);
 }
 
 // ---- the 特記仕様書
