@@ -5858,7 +5858,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   }
   // docs/335: openings given as 防火設備: 防 in a small box just outside the wall by the opening, as the MLIT manual's
   // plan marks them, on the plan of the storey whose walls the cut passes; the legend names their specification.
-  if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && spec.bracingFloor.empty() && !spec.insulation) {
+  // Lane workfix1: not on the construction set's 電灯・コンセント図 (the plan's words are left out there, the box stayed empty).
+  if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && spec.bracingFloor.empty() && !spec.insulation && !spec.electricalInFull) {
     const double cutZ = spec.frame.Location().Z();
     const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
     for (const doc::OpeningRow& row : doc::openingSchedule(document).rows) {
