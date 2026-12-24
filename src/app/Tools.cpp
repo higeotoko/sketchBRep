@@ -1180,8 +1180,10 @@ void LineTool::applyMeasurement(const QString& text) {
 void PlanPolylineTool::activate() {
   resetTracking();
   host_.viewport().setPickMode(PickMode::None);
-  host_.setMeasurement(QObject::tr("長さ"), QString());
-  host_.setStatus(startText() + QStringLiteral("（") + settingsText() + QStringLiteral("）"));
+  host_.setMeasurement(QObject::tr("最初の点 X,Y"), QString());
+  // Lane uxwalk1: the stair's and the roof's own words carry the settings already (they stood twice in the line).
+  const QString start = startText(), settings = settingsText();
+  host_.setStatus(start.contains(settings) ? start : start + QStringLiteral("（") + settings + QStringLiteral("）"));
 }
 
 void PlanPolylineTool::cancel() {
@@ -1228,10 +1230,12 @@ std::optional<gp_Pnt> PlanPolylineTool::pointAt(const ToolEvent& e) {
   if (!r.valid()) return std::nullopt;
   gp_Pnt p = r.point;
   if (!points_.empty()) p.SetZ(points_.front().Z());
-  host_.setStatus((points_.empty() ? startText()
+  const QString start = startText(), settings = settingsText();
+  const bool told = points_.empty() && start.contains(settings);  // lane uxwalk1: the settings once in the line
+  host_.setStatus((points_.empty() ? start
                                    : QObject::tr("次の点 / 始点で閉じる / ダブルクリック・Enter で確定 / "
                                                  "Esc で 1 点戻す")) +
-                  QStringLiteral("  [") + snapLabel(r.kind) + QStringLiteral("]  ") + settingsText() + lockSuffix());
+                  QStringLiteral("  [") + snapLabel(r.kind) + QStringLiteral("]  ") + (told ? QString() : settings) + lockSuffix());
   return p;
 }
 
@@ -1280,7 +1284,7 @@ void PlanPolylineTool::finish(bool closed) {
   current_.reset();
   resetLock();
   host_.viewport().clearPreview();
-  host_.setMeasurement(QObject::tr("長さ"), QString());
+  host_.setMeasurement(QObject::tr("最初の点 X,Y"), QString());
 }
 
 void PlanPolylineTool::updatePreview() {
@@ -1299,13 +1303,43 @@ void PlanPolylineTool::applyMeasurement(const QString& text) {
     finish(closesOnFinish());
     return;
   }
+  // Lane uxwalk1: 「X,Y」 is a point's place in the plan (the first point too, which had to be clicked where a grid or a
+  // corner caught it): 5915,3185 of a stair between two grid lines, or a roof's corners one after the other.
+  if (text.contains(QLatin1Char(',')) || text.contains(QStringLiteral("，"))) {
+    QString typed = text;
+    typed.remove(QLatin1Char('[')).remove(QLatin1Char(']')).replace(QStringLiteral("，"), QStringLiteral(","));
+    const auto at = units::parseLengthSlots(typed.toStdString());
+    if (!at || at->size() != 2 || !(*at)[0] || !(*at)[1]) {
+      host_.reportError(QObject::tr("点の位置は X,Y の形で入力します（例 1820,0）: %1").arg(text));
+      return;
+    }
+    const gp_Pln plane = host_.viewport().constructionPlane();
+    if (!plane.Axis().Direction().IsParallel(gp::DZ(), 1e-9)) {
+      host_.reportError(QObject::tr("点の位置を数字で決められるのは、平面を見ている時です。立面では点をクリックします"));
+      return;
+    }
+    const gp_Pnt point(*(*at)[0], *(*at)[1], points_.empty() ? plane.Location().Z() : points_.front().Z());
+    if (!points_.empty() && point.Distance(points_.back()) < tolerance::kMinDimension) {
+      host_.reportError(QObject::tr("前の点と同じ位置です: %1").arg(text));
+      return;
+    }
+    addPoint(point);
+    current_ = points_.empty() ? std::nullopt : std::optional<gp_Pnt>(point);
+    updatePreview();
+    if (points_.empty()) return;  // back on the first point: closed and made
+    host_.setMeasurement(QObject::tr("長さ"), QString());
+    host_.setStatus(QObject::tr("%1 点目を X %2, Y %3 に決めました。次の点をクリックするか、位置 X,Y（または方向を示して長さ）を入力します。Enter で確定")
+                        .arg(points_.size())
+                        .arg(mm(*(*at)[0]), mm(*(*at)[1])));
+    return;
+  }
   const auto length = parseOne(text);
   if (!length || *length <= 0) {
     host_.reportError(QObject::tr("長さを解釈できません: %1").arg(text));
     return;
   }
   if (points_.empty() || !current_ || current_->Distance(points_.back()) < 1e-9) {
-    host_.reportError(QObject::tr("始点をクリックし、方向を示してから長さを入力します"));
+    host_.reportError(QObject::tr("始点をクリックし（または位置を X,Y で入力し）、方向を示してから長さを入力します"));
     return;
   }
   const gp_Dir dir(gp_Vec(points_.back(), *current_));

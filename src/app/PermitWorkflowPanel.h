@@ -55,6 +55,9 @@ class PermitWorkflowPanel : public QWidget {
                       // inputs (a preview), or its dialog to pick the sills again.
                       RegenerateFoundation, FoundationPlan,
                       LayoutStorey,  // lane uxwalk1: a storey from the table of its rooms
+                      // lane uxwalk1: a menu's command (`target` its action's name), and a tool begun in the plan it is
+                      // drawn in (`target` stair: the lowest floor's; roof: the highest level's).
+                      MenuCommand, DrawInPlan,
                       SiteFence,  // docs/lanes/fence.md: the site's fences (塀を描く)
                       Porch,  // docs/lanes/porch.md: a porch's row (its id in `part`)
                       DistrictPlan };  // lane district: 地区計画・建築協定 (`target`: area / items / agreement)

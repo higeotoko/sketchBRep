@@ -88,8 +88,15 @@ QString withoutAiWords(const QString& text) {
   static const QRegularExpression bracket(QStringLiteral("（AI (?:は|では) [^（）]*）"));
   static const QRegularExpression sentence(QStringLiteral("[。、]?AI (?:は|では) [A-Za-z_][^。）]*"));
   static const QRegularExpression code(QStringLiteral("（(?:[a-z]+_[a-z_]+|source)(?:。([^）]*))?）"));
+  // Lane uxwalk1: 「（AI の envelope_inputs）」「、AI の set_envelope_inputs で変えます」「。AI の a・b・c）」 too.
+  static const QRegularExpression ofBracket(QStringLiteral("（AI の [A-Za-z_・ {},]+(?:で[^（）]*|と同じ[^（）]*)?）"));
+  static const QRegularExpression ofWords(QStringLiteral("[。、]AI の [A-Za-z_・{},]+(?: と同じ)?"));
+  out.remove(ofBracket);
+  out.remove(ofWords);
   out.remove(bracket);
   out.remove(sentence);
+  static const QRegularExpression keysAtEnd(QStringLiteral("。[a-z]+_[a-z_]+(?: [a-z0-9_]+)*）"));  // lane uxwalk1: keys at the end
+  out.replace(keysAtEnd, QStringLiteral("）"));                                                    // of their brackets
   int at = 0;
   for (auto m = code.match(out, at); m.hasMatch(); m = code.match(out, at)) {  // 「（source。報告書など）」: 「（報告書など）」
     const QString kept = m.captured(1).isEmpty() ? QString() : QStringLiteral("（") + m.captured(1) + QStringLiteral("）");

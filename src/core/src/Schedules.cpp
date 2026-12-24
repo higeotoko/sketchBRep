@@ -1594,6 +1594,18 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
     }
     out.push_back({row.level + " の平面", attention ? "要確認" : "入力済み", details, {}, attention});
   }
+  // Lane uxwalk1: the ground floor made, the stage went on to the smoke alarms with no word of the storey above (its level
+  // stands since stage 2): each numbered storey (2FL, 3FL) with nothing closed on it yet is a row of its own.
+  if (!out.empty())
+    for (const FloorLevel& level : document.settings().levels) {
+      if (floorLevelStorey(level.name) == 0) continue;
+      const bool made = std::any_of(areas.rows.begin(), areas.rows.end(), [&](const AreaRow& row) { return row.level == level.name && (row.enclosedKnown || row.rooms > 0); });
+      if (made) continue;
+      out.push_back({level.name + " の平面", "未入力",
+                     level.name + " の壁・室がまだありません。間取りの表で " + level.name +
+                         " を選んで作ります。この階が無い家（平屋など）なら、工程 2 の「階（レベル）」で " + level.name + " の行を削除します。",
+                     {}, true});
+    }
   if (out.empty())
     out.push_back({"平面", "未入力",
                    document.settings().levels.empty()
@@ -2954,7 +2966,7 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
       out.push_back({"壁の仕様：" + b.name, "対象外", details, b.walls, false});
       continue;
     }
-    if (!all) details += "\n断熱の入っていない壁 " + std::to_string(b.walls.size() - b.insulated) + " 枚（壁を選んで ツール › 設定（壁・部材・スラブ・開口） › 選んだ壁・床・屋根の断熱... で入れます。AI は set_insulation）";
+    if (!all) details += "\n断熱の入っていない壁 " + std::to_string(b.walls.size() - b.insulated) + " 枚（壁を選んで ツール › 設定（壁・部材・床・開口） › 選んだ壁・床・屋根の断熱... で入れます。AI は set_insulation）";
     out.push_back({"壁の仕様：" + b.name, all ? "入力済み" : "未入力", details, b.walls, !all});
   }
   if (!plain.empty())

@@ -3,20 +3,25 @@
 #include <QtTest/QtTest>
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QTextBrowser>
 #include <QTreeWidget>
 #include <nlohmann/json.hpp>
 #include "AiBridge.h"
@@ -25,6 +30,7 @@
 #include "UiDriver.h"
 #include "Viewport.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/Schedules.h"
 using namespace sbr;
 using app::MainWindow;
 using json = nlohmann::json;
@@ -66,7 +72,9 @@ struct Row {
 };
 Row workflowRow(MainWindow& w, int stage, const char* name) {
   w.showPermitWorkflow();
-  w.findChild<QListWidget*>(s8("permitWorkflowPhases"))->setCurrentRow(stage - 1);
+  auto* phases = w.findChild<QListWidget*>(s8("permitWorkflowPhases"));
+  if (phases->currentRow() == stage - 1) phases->setCurrentRow(stage % 12);  // the document changed: the rows are read again
+  phases->setCurrentRow(stage - 1);
   auto* checks = w.findChild<QTreeWidget*>(s8("permitWorkflowChecks"));
   Row row;
   for (int i = 0; i < checks->topLevelItemCount(); ++i)
@@ -138,6 +146,9 @@ class GuiUxWalk1 : public QObject {
     QCOMPARE(app::withoutAiWords(s8("値を入れます（AI は set_x）。次")), s8("値を入れます。次"));
     QCOMPARE(app::withoutAiWords(s8("未入力です（屋根のプロパティ、AI は set_roof_tiles）。")), s8("未入力です（屋根のプロパティ）。"));
     QCOMPARE(app::withoutAiWords(s8("ツール › 木造 › 風圧力（令87条）...で入れます")), s8("ツール › 木造 › 風圧力（令87条）...で入れます"));
+    QCOMPARE(app::withoutAiWords(s8("「外皮の入力」（AI の envelope_inputs）。入力は「外皮」（AI の set_envelope_inputs）。")), s8("「外皮の入力」。入力は「外皮」。"));
+    QCOMPARE(app::withoutAiWords(s8("書き出しもできます。AI の energy_house_info・send_house_xml）。")), s8("書き出しもできます）。"));
+    QCOMPARE(app::withoutAiWords(s8("（換気上有効な開口 0.00 m²。set_opening_daylight ventilation_m2）")), s8("（換気上有効な開口 0.00 m²）"));
     MainWindow w;
     QVERIFY(shown(w));
     w.setSelection({});
@@ -148,7 +159,7 @@ class GuiUxWalk1 : public QObject {
       for (int i = 0; i < checks->topLevelItemCount(); ++i) {
         checks->setCurrentItem(checks->topLevelItem(i));
         const QString said = w.findChild<QLabel*>(s8("permitWorkflowDetails"))->text();
-        QVERIFY2(!said.contains(QRegularExpression(s8("AI は [a-z]"))), qPrintable(said));
+        QVERIFY2(!said.contains(QRegularExpression(s8("AI [はの] [a-z]"))), qPrintable(said));
       }
     }
   }
@@ -184,6 +195,12 @@ class GuiUxWalk1 : public QObject {
     QVERIFY2(told.contains(s8("外壁 窯業系サイディング")) && !told.contains(s8("exterior_")), qPrintable(told));
     first->close();
     run(w, "layout_storey", {{"level", "1FL"}, {"preview", false}, {"rooms", {{{"name", "居間"}, {"rect", {0, 0, 3640, 3640}}}}}});
+    // the storey above is named, with the same way on
+    const Row above = workflowRow(w, 3, "2FL の平面");
+    QVERIFY(above.item);
+    QCOMPARE(above.item->text(1), s8("未入力"));
+    QCOMPARE(above.button->text(), s8("間取りの表から作る..."));
+    QVERIFY(!workflowRow(w, 3, "軒高 の平面").item);
     QAction* again = w.findChild<QAction*>(s8("layoutStoreyAction"));
     again->trigger();
     QDialog* second = nullptr;
@@ -191,6 +208,259 @@ class GuiUxWalk1 : public QObject {
       if (x->isVisible()) second = x;
     QVERIFY(second);
     QVERIFY(second->findChild<QComboBox*>(s8("layoutStoreyLevel"))->currentText().startsWith(s8("2FL")));
+  }
+
+  // Stages 5 to 8 say what is missing with the way to it, and the frame has its row.
+  void laterStagesHaveTheirWayOn() {
+    MainWindow w;
+    QVERIFY(shown(w));
+    levels(w);
+    for (const char* level : {"1FL", "2FL"})
+      run(w, "layout_storey", {{"level", level}, {"preview", false}, {"rooms", {{{"name", "居間"}, {"rect", {0, 0, 3640, 3640}}}}}});
+    const Row stair = workflowRow(w, 5, "階段");
+    QVERIFY(stair.item);
+    QCOMPARE(stair.button->text(), s8("階段を描く"));
+    stair.button->click();
+    QVERIFY2(std::abs(w.viewport().workOffset() - 550) < 1e-6, qPrintable(QString::number(w.viewport().workOffset())));
+    QCOMPARE(w.statusText().count(s8("段々の塊")), 1);  // the settings stood twice in the line
+    // its points typed as places (between two grid lines nothing catches a click)
+    auto* stairTool = w.activeTool();
+    QVERIFY(stairTool);
+    for (const char* at : {"455,455", "455,2730", "1365,2730", "1365,455"}) stairTool->applyMeasurement(s8(at));
+    stairTool->applyMeasurement(QString());
+    int stairs = 0;
+    for (const auto& o : w.modeler().document().objects())
+      if (const auto made = doc::stairInWorld(w.modeler().document(), o)) {
+        ++stairs;
+        QCOMPARE(made->path.size(), std::size_t(4));
+        QVERIFY2(std::hypot(made->path[1].X() - 455, made->path[1].Y() - 2730) < 1e-6 && std::abs(made->base - 550) < 1e-6,
+                 qPrintable(QStringLiteral("%1 %2 %3").arg(made->path[1].X()).arg(made->path[1].Y()).arg(made->base)));
+      }
+    QCOMPARE(stairs, 1);
+    const Row roof = workflowRow(w, 6, "屋根");
+    QCOMPARE(roof.button->text(), s8("屋根を描く"));
+    roof.button->click();
+    // the walls the roof is drawn on are in sight
+    QVERIFY(w.viewport().planFloor() && std::abs(*w.viewport().planFloor() - 3450) < 1e-6);
+    QVERIFY2(std::abs(w.viewport().workOffset() - 6250) < 1e-6, qPrintable(QString::number(w.viewport().workOffset())));
+    QCOMPARE(workflowRow(w, 8, "基礎").button->text(), s8("先に壁から架構を作る"));
+    QCOMPARE(workflowRow(w, 7, "壁量の入力").button->text(), s8("木造の壁量を開く..."));
+    const Row frame = workflowRow(w, 7, "架構（骨組み）");
+    QVERIFY(frame.item);
+    QCOMPARE(frame.button->text(), s8("壁から架構を作る"));
+    frame.button->click();  // a blue preview, taken by its 「適用」
+    QVERIFY(!w.viewport().planCut());  // seen in 3D, not under the roof of its plan
+    auto* apply = w.findChild<QPushButton*>(s8("proposalApply"));
+    QVERIFY(apply);
+    apply->click();
+    QVERIFY(!workflowRow(w, 7, "架構（骨組み）").item);
+    QCOMPARE(workflowRow(w, 8, "基礎").button->text(), s8("べた基礎を作る..."));
+  }
+
+  // The settings given, the tool they are of is on.
+  void settingsBeginTheirTool() {
+    MainWindow w;
+    QVERIFY(shown(w));
+    for (const char* action : {"stairSettingsAction", "roofSettingsAction"}) {
+      w.activateTool(MainWindow::ToolId::Select);
+      QVERIFY(inDialog(w, action, [](QDialog* d) { d->accept(); }));
+      QVERIFY2(w.statusText().contains(s8("順にクリック")), qPrintable(w.statusText()));
+    }
+  }
+
+  // A wall's attributes stay inside the panel beside the workflow (they had to be moved sideways to be read).
+  void aWallsAttributesFitThePanel() {
+    MainWindow w;
+    QVERIFY(shown(w));
+    levels(w);
+    run(w, "layout_storey", {{"level", "1FL"}, {"preview", false},
+                             {"rooms", {{{"name", "居間"}, {"rect", {0, 0, 3640, 3640}}, {"openings", {{{"side", "south"}, {"kind", "window"}, {"width", 1690}}, {{"to", "洋室"}}}}},
+                                        {{"name", "洋室"}, {"rect", {3640, 0, 7280, 3640}}}}}});
+    w.showPermitWorkflow();
+    auto* scroll = w.findChild<QScrollArea*>(s8("attributesScroll"));
+    QVERIFY(scroll);
+    std::vector<doc::ObjectId> walls;
+    for (const auto& o : w.modeler().document().objects())
+      if (o.attributes.count("wall_layers")) walls.push_back(o.id);
+    QVERIFY(walls.size() >= 5);
+    for (const auto& wall : walls) {
+      w.setSelection({wall});
+      QTest::qWait(50);
+      QStringList wide;
+      for (auto* x : scroll->widget()->findChildren<QWidget*>())
+        if (x->isVisible() && x->minimumSizeHint().width() > 200)
+          wide << QString::fromLatin1(x->metaObject()->className()) + QLatin1Char(' ') + x->objectName() + QLatin1Char(' ') + QString::number(x->minimumSizeHint().width());
+      QVERIFY2(scroll->widget()->minimumSizeHint().width() <= 320, qPrintable(QString::number(scroll->widget()->minimumSizeHint().width()) + QLatin1Char('\n') + wide.join(QLatin1Char('\n'))));
+    }
+  }
+
+  // A door clicked in the plan: its rows are in sight, not below the wall's.
+  void aPickedOpeningIsInSight() {
+    MainWindow w;
+    QVERIFY(shown(w));
+    w.resize(1200, 700);
+    QTest::qWait(100);  // the view at its new size before the point is worked out
+    levels(w);
+    run(w, "layout_storey", {{"level", "1FL"}, {"preview", false},
+                             {"rooms", {{{"name", "居間"}, {"rect", {0, 0, 3640, 3640}}, {"openings", {{{"side", "south"}, {"kind", "window"}, {"width", 1690}}}}}}}});
+    w.showPlanAt(550, s8("1FL"));
+    w.activateTool(MainWindow::ToolId::Select);
+    w.viewport().fitAll();
+    w.viewport().syncNow();
+    const QPoint at = w.viewport().toWidget(gp_Pnt(1820, 20, 550));
+    QTest::mouseMove(&w.viewport(), at);
+    QTest::mouseClick(&w.viewport(), Qt::LeftButton, Qt::NoModifier, at);
+    QTest::qWait(400);
+    auto* heading = w.findChild<QLabel*>(s8("openingFocus"));
+    if (!heading) w.grab().save(s8("uxwalk1_opening.png"));
+    QVERIFY2(heading, qPrintable(QStringLiteral("%1 selected, at %2,%3").arg(w.selection().size()).arg(at.x()).arg(at.y())));
+    QVERIFY2(!heading->visibleRegion().isEmpty(), qPrintable(QString::number(heading->y())));
+    auto* scroll = w.findChild<QScrollArea*>(s8("attributesScroll"));
+    QVERIFY2(scroll->horizontalScrollBar()->maximum() == 0, qPrintable(QString::number(scroll->horizontalScrollBar()->maximum())));
+  }
+
+  // A row added to the materials: what is typed in its cells is seen (資料 was 30 px wide, the last column 1,000).
+  void columnsHaveRoomToType() {
+    MainWindow w;
+    QVERIFY(shown(w));
+    QVERIFY(inDialog(w, "structureInputsAction", [&](QDialog* d) {
+      auto* t = d->findChild<QTableWidget*>(s8("structuralMaterialsTable"));
+      d->findChild<QPushButton*>(s8("structuralMaterialsAdd"))->click();
+      QApplication::processEvents();
+      QApplication::processEvents();
+      for (int c = 1; c < t->columnCount(); ++c) QVERIFY2(t->columnWidth(c) >= 100, qPrintable(QStringLiteral("%1: %2").arg(c).arg(t->columnWidth(c))));
+    }));
+  }
+
+  // べた基礎 with a wall selected in a plan: the frame's sills are the start, not 「現在選択した土台」 (refused with an id), and the
+  // proposal is looked at in 3D.
+  void foundationStartsFromTheFrame() {
+    MainWindow w;
+    QVERIFY(shown(w));
+    levels(w);
+    run(w, "layout_storey", {{"level", "1FL"}, {"preview", false}, {"rooms", {{{"name", "居間"}, {"rect", {0, 0, 3640, 3640}}}}}});
+    w.findChild<QAction*>(s8("wallFrameAction"))->trigger();
+    w.findChild<QPushButton*>(s8("proposalApply"))->click();
+    for (const auto& o : w.modeler().document().objects())
+      if (o.attributes.count("wall_type")) {
+        w.setSelection({o.id});
+        break;
+      }
+    QCOMPARE(w.selection().size(), std::size_t(1));
+    w.showPlanAt(550, s8("1FL"));
+    QVERIFY(w.viewport().planCut());
+    const Row row = workflowRow(w, 8, "基礎");
+    QVERIFY(row.item);
+    bool seen = false;
+    QTimer::singleShot(0, &w, [&] {
+      auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if (!d) return;
+      seen = true;
+      auto* frames = d->findChild<QComboBox*>(s8("foundationSourceFrame"));
+      QVERIFY(!frames->currentData().toString().isEmpty());
+      frames->setCurrentIndex(0);  // 現在選択した土台: none is, and the window says so and stays
+      d->findChild<QPushButton*>(s8("foundationPreview"))->click();
+      QVERIFY(d->isVisible());
+      QVERIFY(d->findChild<QTextBrowser*>(s8("foundationReport"))->toPlainText().contains(s8("土台が選ばれていません")));
+      frames->setCurrentIndex(1);
+      d->findChild<QPushButton*>(s8("foundationPreview"))->click();
+    });
+    row.button->click();
+    QVERIFY(seen);
+    QVERIFY(w.findChild<QPushButton*>(s8("proposalApply"))->isVisible());
+    QVERIFY(!w.viewport().planCut());
+  }
+
+  // A window's 性能: the others with nothing given take it too, in one step; what was given stays.
+  void performanceGoesToTheOtherWindows() {
+    MainWindow w;
+    QVERIFY(shown(w));
+    levels(w);
+    json openings = json::array();
+    for (const char* side : {"south", "west", "north", "east"}) openings.push_back({{"side", side}, {"kind", "window"}, {"width", 1690}});
+    run(w, "layout_storey", {{"level", "1FL"}, {"preview", false}, {"rooms", {{{"name", "居間"}, {"rect", {0, 0, 3640, 3640}}, {"openings", openings}}}}});
+    const auto rated = [&] {
+      std::vector<double> u;
+      for (const auto& r : doc::openingSchedule(w.modeler().document()).rows) u.push_back(r.uValue);
+      return u;
+    };
+    QCOMPARE(rated().size(), std::size_t(4));
+    const auto rows = doc::openingSchedule(w.modeler().document()).rows;
+    QVERIFY(w.modeler().setOpeningPerformance(rows[3].host, {rows[3].index}, 1.5, "", "", -1, -1, "").ok());
+    const auto before = w.modeler().history().undoCount();
+    w.setSelection({rows[0].host});
+    auto* button = w.findChild<QPushButton*>(s8("openingPerformance1"));
+    QVERIFY(button);
+    bool seen = false;
+    QTimer::singleShot(200, &w, [&] {
+      auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if (!d) return;
+      seen = true;
+      auto* others = d->findChild<QCheckBox*>(s8("openingPerformanceOthers"));
+      QVERIFY2(others->isVisible() && !others->isChecked() && others->text().contains(s8("2 か所")), qPrintable(others->text()));
+      d->findChild<QDoubleSpinBox*>(s8("openingUValue"))->setValue(2.33);
+      d->findChild<QComboBox*>(s8("openingFrame"))->setCurrentIndex(1);
+      others->setChecked(true);
+      d->accept();
+    });
+    button->click();
+    QTRY_VERIFY(seen);
+    QTRY_COMPARE(w.modeler().history().undoCount(), before + 1);
+    int given = 0, kept = 0;
+    for (const double u : rated()) given += std::abs(u - 2.33) < 1e-9, kept += std::abs(u - 1.5) < 1e-9;
+    QCOMPARE(given, 3);
+    QCOMPARE(kept, 1);
+    QVERIFY(w.modeler().history().undo());
+    given = 0;
+    for (const double u : rated()) given += u >= 0;
+    QCOMPARE(given, 1);
+  }
+
+  // 壁量: the way to the walls first (the storey's outer walls selected), then to the tick that ends them.
+  void wallQuantityRowsLeadOn() {
+    MainWindow w;
+    QVERIFY(shown(w));
+    levels(w);
+    run(w, "create_grid", {{"x_spacings", {910, 910, 910, 910}}, {"y_spacings", {910, 910, 910, 910}}});
+    for (const char* level : {"1FL", "2FL"})
+      run(w, "layout_storey", {{"level", level}, {"preview", false}, {"rooms", {{{"name", "居間"}, {"rect", {0, 0, 3640, 3640}}}}}});
+    w.findChild<QAction*>(s8("wallFrameAction"))->trigger();
+    w.findChild<QPushButton*>(s8("proposalApply"))->click();
+    QVERIFY(inDialog(w, "wallQuantityAction", [](QDialog* d) { d->findChild<QDialogButtonBox*>(s8("wallQuantityButtons"))->button(QDialogButtonBox::Ok)->click(); }));
+    const Row empty = workflowRow(w, 7, "1階 X 方向の壁量");
+    QVERIFY(empty.item);
+    QVERIFY2(empty.button->text().contains(s8("外壁を選ぶ（4 枚）")), qPrintable(empty.button->text()));
+    empty.button->click();
+    QCOMPARE(w.selection().size(), std::size_t(4));
+    QVERIFY(w.findChild<QPushButton*>(s8("bearingWallsOpen")));
+  }
+
+  // The wall quantity's window: it fits a laptop's screen, has the model's height, and no key names in its words.
+  void wallQuantityStartsFromTheModel() {
+    MainWindow w;
+    QVERIFY(shown(w));
+    levels(w);
+    for (const char* level : {"1FL", "2FL"})
+      run(w, "layout_storey", {{"level", level}, {"preview", false}, {"rooms", {{{"name", "居間"}, {"rect", {0, 0, 3640, 3640}}}}}});
+    run(w, "create_roof", {{"kind", "gable"}, {"pitch", 4}, {"eave", 600}, {"height", 6250}, {"outline", {{0, 0}, {3640, 0}, {3640, 3640}, {0, 3640}}}});
+    run(w, "generate_frame", {{"from_walls", true}, {"preview", true}});
+    auto* open = w.findChild<QAction*>(s8("wallFrameAction"));
+    open->trigger();
+    w.findChild<QPushButton*>(s8("proposalApply"))->click();
+    QVERIFY(inDialog(w, "wallQuantityAction", [&](QDialog* d) {
+      const double height = d->findChild<QLineEdit*>(s8("wallHeight"))->text().toDouble();
+      QVERIFY2(height > 6.5 && height < 8, qPrintable(QString::number(height)));
+      QString words;
+      for (auto* t : d->findChildren<QTextBrowser*>()) words += t->toPlainText();
+      auto* results = d->findChild<QTableWidget*>(s8("wallQuantityResults"));
+      for (int r = 0; r < results->rowCount(); ++r) words += results->item(r, 6)->text();
+      QVERIFY2(!words.contains(s8("height_m")) && !words.contains(s8("co_designated")), qPrintable(words));
+      d->resize(1100, 700);  // a 1440 px screen at 175 %
+      QApplication::processEvents();
+      auto* save = d->findChild<QDialogButtonBox*>(s8("wallQuantityButtons"))->button(QDialogButtonBox::Ok);
+      QVERIFY(d->height() <= 700 && save->mapTo(d, QPoint(0, save->height())).y() <= d->height());
+      QVERIFY2(d->minimumSizeHint().height() <= 700, qPrintable(QString::number(d->minimumSizeHint().height())));
+    }));
   }
 
   // The row added is the one typed into.

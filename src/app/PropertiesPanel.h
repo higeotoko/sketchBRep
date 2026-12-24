@@ -200,6 +200,8 @@ class PropertiesPanel : public QWidget {
   // Lane gui2 (docs/453 §2.3, PanelFrameRows.cpp): a timber frame's members selected: what they were made with that
   // asks to be looked at (no_head, the beams under the second storey's columns), the bearing wall they were made for
   // with 「耐力壁を外す」, and a frame made from walls that the walls no longer match with 「作り直す」.
+  void showPickedOpening();
+  bool openingToShow_ = false;  // lane uxwalk1: picked just now, its rows not in sight yet
   void fitFormToWidth();  // lane guidefix1
   void addRoomsFinishRows(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection);  // lane guidefix1
   void addFrameMemberRows(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection);
@@ -216,6 +218,7 @@ class PropertiesPanel : public QWidget {
   void rebuildForm(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection,
                    const QString& elementSummary);
   std::size_t focusOpening_ = 0;  // see refresh
+  std::vector<doc::ObjectId> focusSelection_;  // lane uxwalk1: what it was picked in
 
   QTreeWidget* tree_ = nullptr;
   // The tree is rebuilt only when the document changed (sequence); a

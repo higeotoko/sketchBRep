@@ -2848,6 +2848,16 @@ void MainWindow::buildMenus() {
   help->addAction(tr("SketchBRep について"), this, &MainWindow::showAbout);
 }
 
+// Lane uxwalk1: the lowest thing a level's plan shows. A level that is no floor (軒高) shows the storey under it: the roof is
+// drawn on its walls, and nothing of them was in sight.
+static double planFloorOf(const doc::Document& document, double elevation, const QString& name) {
+  if (doc::floorLevelStorey(name.toStdString()) != 0) return elevation;
+  std::optional<double> under;
+  for (const doc::FloorLevel& level : document.settings().levels)
+    if (doc::floorLevelStorey(level.name) != 0 && level.elevation < elevation - 1.0 && (!under || level.elevation > *under)) under = level.elevation;
+  return under.value_or(elevation);
+}
+
 void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
   auto* bar = new QToolBar(tr("建築"), this);
   bar->setObjectName(QStringLiteral("architectureToolbar"));
@@ -2907,7 +2917,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
       hideBelowPlan_ = on;
       // In a plan now: applies at once, at the floor being drawn on.
       if (viewport_->planCut())
-        viewport_->setPlanFloor(on ? std::optional<double>(viewport_->workOffset()) : std::nullopt);
+        viewport_->setPlanFloor(on ? std::optional<double>(planFloorOf(modeler_.document(), viewport_->workOffset(), viewport_->workOffsetName())) : std::nullopt);
       setStatus(on ? tr("平面では下の階を隠します") : tr("平面でも下の階を表示します"));
     });
     // docs/120: in 3D, one storey only (the others are not shown; the model is not changed).
@@ -3689,7 +3699,7 @@ void MainWindow::showPlanAt(double elevation, const QString& name) {
   // set before the work plane so the toolbar label already names the cut.
   viewport_->setPlanCut(elevation + 1100);
   // The storeys below are left out too (docs/90 G-03), unless switched off in this menu.
-  viewport_->setPlanFloor(hideBelowPlan_ ? std::optional<double>(elevation) : std::nullopt);
+  viewport_->setPlanFloor(hideBelowPlan_ ? std::optional<double>(planFloorOf(modeler_.document(), elevation, name)) : std::nullopt);
   viewport_->setWorkOffset(elevation, name);
   viewport_->setFocus();
   setStatus((hideBelowPlan_
@@ -7056,7 +7066,9 @@ void MainWindow::showRoofSettingsDialog() {
   next.cutByUpperStorey = cutUpper->isChecked();
   next.fitWalls = fitWalls->isChecked();
   roofTool_->setSettings(next);
-  setStatus(roofTool_->settingsText());
+  // Lane uxwalk1: the values given, the tool is the next thing wanted (the line spoke of them with 「選択」 still on).
+  if (active_ != roofTool_.get()) activateTool(ToolId::Roof);
+  else setStatus(roofTool_->settingsText());
 }
 
 void MainWindow::showElementTypesDialog() {
@@ -7386,7 +7398,9 @@ void MainWindow::showStairSettingsDialog() {
     return;
   }
   stairTool_->setSettings(next);
-  setStatus(stairTool_->settingsText());
+  // Lane uxwalk1: the values given, the tool is the next thing wanted (the line spoke of them with 「選択」 still on).
+  if (active_ != stairTool_.get()) activateTool(ToolId::Stair);
+  else setStatus(stairTool_->settingsText());
 }
 
 namespace {
@@ -9705,6 +9719,29 @@ void MainWindow::showPermitWorkflow() {
       case Action::Levels: trigger("editLevelsAction"); break;  // docs/lanes/uxreview1.md
       case Action::Grid: trigger("createGridAction"); break;
       case Action::LayoutStorey: trigger("layoutStoreyAction"); break;  // lane uxwalk1
+      case Action::MenuCommand: {  // the action's name, then what it works on (each on a line): selected first
+        const QStringList parts = target.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        if (parts.isEmpty()) break;
+        if (parts.size() > 1) {
+          std::vector<doc::ObjectId> on;
+          for (const QString& id : parts.mid(1)) on.push_back(id.toStdString());
+          setSelection(on);
+        }
+        trigger(parts.front().toLatin1().constData());
+        break;
+      }
+      case Action::DrawInPlan: {
+        // A stair starts on the lowest floor, a roof on the highest level (軒高): their plan, then the tool.
+        const doc::FloorLevel* at = nullptr;
+        const bool roof = target == QStringLiteral("roof");
+        for (const doc::FloorLevel& level : modeler_.document().settings().levels)
+          if (roof ? !at || level.elevation > at->elevation
+                   : doc::floorLevelStorey(level.name) > 0 && (!at || level.elevation < at->elevation))
+            at = &level;
+        if (at) showPlanAt(at->elevation, QString::fromStdString(at->name));
+        activateTool(roof ? ToolId::Roof : ToolId::Stair);
+        break;
+      }
       case Action::Zone: trigger("siteZoneAction"); break;  // docs/206
       case Action::Outline:  // docs/214; docs/390: `target` an item to open at
         if (target.isEmpty()) trigger("projectOutlineAction");
@@ -9730,6 +9767,28 @@ void MainWindow::showPermitWorkflow() {
         if (!parts.isEmpty()) {  // after the tool is in hand, so the places stay selected
           std::vector<doc::ObjectId> ids;
           for (const QString& id : parts) ids.push_back(id.toStdString());
+          // Lane uxwalk1: a click puts it on the plan's storey, and 1FL's was open with every place still short on 2FL: the
+          // plan of the lowest storey still short, unless the one open is short of it too. (A stair: at its upper end.)
+          const doc::FloorLevel* go = nullptr;
+          bool here = false;
+          for (const doc::ObjectId& id : ids) {
+            const doc::Object* o = modeler_.document().find(id);
+            const Bnd_Box box = o ? modeler_.document().worldBounds(*o) : Bnd_Box();
+            if (box.IsVoid()) continue;
+            const auto kindOf = o->attributes.find("kind");
+            const bool stair = kindOf != o->attributes.end() && kindOf->second == "stair";
+            const double z = stair ? box.CornerMax().Z() : box.CornerMin().Z();
+            const doc::FloorLevel* at = nullptr;
+            for (const doc::FloorLevel& level : modeler_.document().settings().levels)
+              if (doc::floorLevelStorey(level.name) != 0 && level.elevation < z + 300 && (!at || level.elevation > at->elevation)) at = &level;
+            if (!at) continue;
+            here = here || (viewport_->planCut() && std::abs(viewport_->workOffset() - at->elevation) < 1);
+            if (!go || at->elevation < go->elevation) go = at;
+          }
+          if (go && !here) {
+            showPlanAt(go->elevation, QString::fromStdString(go->name));
+            chooseDevice(kind);
+          }
           setSelection(ids);
         }
         break;
@@ -12412,12 +12471,51 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
   }
   form->addRow(tr("ガラス"), glass);
   form->addRow(tr("資料"), source);
+  // Lane uxwalk1: a house has fifteen windows of one series: the others with nothing given take the same at one time
+  // (off until ticked; windows with windows, doors with doors; what was given stays).
+  std::vector<const doc::OpeningRow*> others;
+  if (row && !row->inner)
+    for (const auto& r : schedule.rows)
+      if (&r != row && !r.inner && r.kind == row->kind && r.uValue < 0) others.push_back(&r);
+  auto* alsoOthers = new QCheckBox(tr("まだ値の無い、ほかの外部の%1 %2 か所にも同じ値を入れる")
+                                       .arg(row && row->kind == "door" ? tr("ドア") : tr("窓")).arg(others.size()));
+  alsoOthers->setObjectName(QStringLiteral("openingPerformanceOthers"));
+  alsoOthers->setToolTip(tr("熱貫流率を入れ終えた開口は変えません。取り消しは Ctrl+Z 1 回です"));
+  alsoOthers->setVisible(!others.empty() && row->kind != "opening");
+  layout->addWidget(alsoOthers);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
   layout->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   if (dialog.exec() != QDialog::Accepted) return;
   const double value = u->value() < 0 ? -1.0 : u->value();
+  if (alsoOthers->isVisibleTo(&dialog) && alsoOthers->isChecked() && value >= 0) {
+    std::map<doc::ObjectId, std::vector<std::size_t>> at{{host, {static_cast<std::size_t>(index)}}};
+    for (const auto* r : others) at[r->host].push_back(r->index);
+    std::vector<doc::EnvelopeEdit> frames;
+    for (const auto& [wall, indices] : at)
+      for (const std::size_t i : indices) {
+        doc::EnvelopeEdit edit;
+        edit.id = wall;
+        edit.index = i;
+        edit.frame = frame->currentData().toString().toStdString();
+        frames.push_back(std::move(edit));
+      }
+    modeler_.history().beginGroup("Opening Performance");
+    Status done = Status::success();
+    for (const auto& [wall, indices] : at) {
+      done = modeler_.setOpeningPerformance(wall, indices, value, glass->text().trimmed().toStdString(), source->text().trimmed().toStdString(),
+                                            eta->value() < 0 ? -1.0 : eta->value(), glassEta->value() < 0 ? -1.0 : glassEta->value(),
+                                            shading->currentData().toString().toStdString());
+      if (!done) break;
+    }
+    if (done && frame->currentIndex() > 0) done = doc::setEnvelopeInputs(modeler_, frames);
+    if (done) modeler_.history().endGroup();
+    else modeler_.history().abortGroup();
+    if (report(done)) setStatus(tr("開口 %1 か所の性能を決めました（Ctrl+Z で戻せます）").arg(others.size() + 1));
+    refreshPanels();
+    return;
+  }
   if (report(modeler_.setOpeningPerformance(host, {static_cast<std::size_t>(index)}, value, glass->text().trimmed().toStdString(),
                                             source->text().trimmed().toStdString(), eta->value() < 0 ? -1.0 : eta->value(),
                                             glassEta->value() < 0 ? -1.0 : glassEta->value(),
