@@ -185,6 +185,7 @@
 "snow_hofu":{"title":"防府市建築基準法施行細則 第25条・別表第2","url":"https://www.city.hofu.yamaguchi.jp/reiki1/reiki_honbun/m407RG00000692.html","checked_on":"2026-12-24","citation":"防府市建築基準法施行細則 第25条・別表第2","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/snow2.md"},
 "snow_iwakuni":{"title":"岩国市建築基準法施行細則 第28条・別表第2","url":"https://www.city.iwakuni.lg.jp/uploaded/attachment/30503.pdf","checked_on":"2026-12-24","citation":"岩国市建築基準法施行細則 第28条・別表第2","verification":"primary","verification_text":"特定行政庁の公式の文書に載っている、細則の条文・別表で読んだ","record":"docs/lanes/snow2.md"},
 "snow_shunan":{"title":"周南市建築基準法施行細則 第25条・別表第2","url":"https://www.city.shunan.lg.jp/uploaded/attachment/19616.pdf","checked_on":"2026-12-24","citation":"周南市建築基準法施行細則 第25条・別表第2","verification":"primary","verification_text":"特定行政庁の公式の文書に載っている、細則の条文・別表で読んだ","record":"docs/lanes/snow2.md"},
+"snow_niihama":{"title":"新居浜市建築基準法施行規則 第21条・別表第2・別表第3","url":"https://www.city.niihama.lg.jp/kouhou/reiki_int/reiki_honbun/o206RG00000560.html","checked_on":"2026-12-24","citation":"新居浜市建築基準法施行規則 第21条・別表第2・別表第3","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/snow2.md"},
 "snow_hirosaki":{"title":"弘前市建築基準法施行細則 第17条","url":"https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A7A02175C&houcd=H418902100148","checked_on":"2026-12-24","citation":"弘前市建築基準法施行細則 第17条","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/snow2.md"},
 "snow_ishinomaki":{"title":"石巻市建築基準法施行細則 第9条","url":"https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A7A20E9FC&houcd=H417902100211","checked_on":"2026-12-24","citation":"石巻市建築基準法施行細則 第9条","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/snow2.md"},
 "snow_sano":{"title":"佐野市建築基準法施行細則 第17条","url":"https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A7A6DF88E&houcd=H417902100191","checked_on":"2026-12-24","citation":"佐野市建築基準法施行細則 第17条","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/snow2.md"},
@@ -206,7 +207,8 @@
 "snow_itami":{"title":"伊丹市建築基準法施行細則 第10条","url":"https://en3-jg.d1-law.com/itami/d1w_reiki/H346902100014/H346902100014_j.html","checked_on":"2026-12-24","citation":"伊丹市建築基準法施行細則 第10条","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/snow2.md"},
 "snow_nara_shi":{"title":"奈良市建築基準法施行細則 第16条","url":"https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A85DFA88B&houcd=H401902100045","checked_on":"2026-12-24","citation":"奈良市建築基準法施行細則 第16条","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/snow2.md"},
 "snow_kurayoshi":{"title":"倉吉市建築基準法施行規則 第6条","url":"https://www.city.kurayoshi.lg.jp/d1w_reiki/H411902100011/H411902100011_j.html","checked_on":"2026-12-24","citation":"倉吉市建築基準法施行規則 第6条","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/snow2.md"},
-"snow_kurashiki":{"title":"倉敷市建築基準法施行細則 第19条の2","url":"https://krm203.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf","checked_on":"2026-12-24","citation":"倉敷市建築基準法施行細則 第19条の2","verification":"primary","verification_text":"市の例規集で、細則を検索して本文を読んだ（URL は例規集の入口）","record":"docs/lanes/snow2.md"}
+"snow_kurashiki":{"title":"倉敷市建築基準法施行細則 第19条の2","url":"https://krm203.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf","checked_on":"2026-12-24","citation":"倉敷市建築基準法施行細則 第19条の2","verification":"primary","verification_text":"市の例規集で、細則を検索して本文を読んだ（URL は例規集の入口）","record":"docs/lanes/snow2.md"},
+"snow_matsuyama":{"title":"松山市建築基準法施行規則 第14条の2","url":"https://kro202.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf","checked_on":"2026-12-24","citation":"松山市建築基準法施行規則 第14条の2","verification":"primary","verification_text":"市の例規集で、細則を検索して本文を読んだ（URL は例規集の入口）","record":"docs/lanes/snow2.md"}
 },
 "municipalities":{
 "01100":{"p":"北海道","n":"札幌市","seismic_z":0.9,"wind_v0":32,"energy_zone":2,"snow":{"needs":["区域（町・大字）"],"note":"南区の一部 1.90 m、ほかは 1.40 m（区域は札幌市の細則で確かめる）","source":"snow_hokkaido","heavy":"1m"}},
@@ -1628,11 +1630,11 @@
 "37403":{"p":"香川県","n":"琴平町","seismic_z":0.9,"wind_v0":34,"energy_zone":6,"snow":{"needs":["敷地の標高"],"note":"d（m）＝ 0.4＋(標高−70)×0.0011","source":"snow_kagawa"}},
 "37404":{"p":"香川県","n":"多度津町","seismic_z":0.9,"wind_v0":34,"energy_zone":6,"snow":{"needs":["敷地の標高"],"note":"d（m）＝ 0.3＋(標高−3)×0.0011","source":"snow_kagawa"}},
 "37406":{"p":"香川県","n":"まんのう町","seismic_z":0.9,"wind_v0":34,"energy_zone":6,"snow":{"needs":["敷地の標高"],"note":"d（m）＝ 0.4＋(標高−85)×0.0011","source":"snow_kagawa"}},
-"38201":{"p":"愛媛県","n":"松山市","seismic_z":0.9,"wind_v0":34,"energy_zone":7},
+"38201":{"p":"愛媛県","n":"松山市","seismic_z":0.9,"wind_v0":34,"energy_zone":7,"snow":{"needs":["区域（島か、島のほかか）","敷地の標高"],"note":"島嶼部 0.2 m。ほかの区域は 0.3 m、敷地の標高が 93 m を超える時は d（m）＝ (標高－23)×0.0014＋0.3（地形などで適当でないと市長が認める時を除く）","source":"snow_matsuyama"}},
 "38202":{"p":"愛媛県","n":"今治市","seismic_z":0.9,"wind_v0":34,"energy_zone":6,"snow":{"needs":["山間部かどうか","区域（町・大字）"],"note":"0.30 m（波方町・大西町・菊間町・吉海町・宮窪町・伯方町・上浦町・大三島町・関前は 0.20 m）。山間部は告示1455号の式の値","source":"snow_imabari"}},
 "38203":{"p":"愛媛県","n":"宇和島市","seismic_z":0.9,"wind_v0":34,"energy_zone":7,"snow":{"needs":["敷地の標高"],"note":"0.4 m。敷地と役場の標高の差が県の表の限度を超える時は、式で補正した値","source":"snow_ehime","heavy":"none"}},
 "38204":{"p":"愛媛県","n":"八幡浜市","seismic_z":0.9,"wind_v0":34,"energy_zone":6,"snow":{"needs":["敷地の標高"],"note":"0.2 m。敷地と役場の標高の差が県の表の限度を超える時は、式で補正した値","source":"snow_ehime","heavy":"none"}},
-"38205":{"p":"愛媛県","n":"新居浜市","seismic_z":0.9,"wind_v0":34,"energy_zone":{"split":[["新居浜市",7],["別子山村",4]]}},
+"38205":{"p":"愛媛県","n":"新居浜市","seismic_z":0.9,"wind_v0":34,"energy_zone":{"split":[["新居浜市",7],["別子山村",4]]},"snow":{"needs":["区域（町・大字）","敷地の標高"],"note":"別子山は 1.1 m（標準標高 694 m より 90 m を超えて高い敷地は (標高－694)×0.0011＋1.1 m）。ほかの区域は 0.3 m","source":"snow_niihama"}},
 "38206":{"p":"愛媛県","n":"西条市","seismic_z":0.9,"wind_v0":34,"energy_zone":6,"snow":{"needs":["敷地の標高"],"note":"0.3 m。市役所の標高より高く、別表第2 の限度を超える時は同表の式で補正","source":"snow_saijo"}},
 "38207":{"p":"愛媛県","n":"大洲市","seismic_z":0.9,"wind_v0":34,"energy_zone":{"split":[["大洲市",6],["長浜町",6],["肱川町",5],["河辺村",5]]},"snow":{"needs":["敷地の標高"],"note":"0.4 m。敷地と役場の標高の差が県の表の限度を超える時は、式で補正した値","source":"snow_ehime","heavy":"none"}},
 "38210":{"p":"愛媛県","n":"伊予市","seismic_z":0.9,"wind_v0":34,"energy_zone":6,"snow":{"needs":["敷地の標高"],"note":"0.2 m。敷地と役場の標高の差が県の表の限度を超える時は、式で補正した値","source":"snow_ehime","heavy":"none"}},
