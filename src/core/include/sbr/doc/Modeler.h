@@ -1061,6 +1061,11 @@ class Modeler {
   // roofs that go with them - as one shape in world coordinates; null when nothing would follow.
   // Nothing is changed. The move tools show it with their ghost.
   TopoDS_Shape followPreview(const std::vector<ObjectId>& ids, const gp_Trsf& worldDelta) const;
+  // Lane perf6 (docs/lanes/perf6.md): the same of a document alone (a copy of the model, on another thread; as if the joints
+  // are kept), and whether there may be anything to show (a wall among `ids`, the joints kept). The walls made for it are
+  // kept for the move itself: transform() by the same amount takes them instead of making them again.
+  static TopoDS_Shape followPreviewOf(const Document& document, const std::vector<ObjectId>& ids, const gp_Trsf& worldDelta);
+  bool movesWall(const std::vector<ObjectId>& ids) const;
   // docs/90 G-10 (lane modeler-c): walls that an edit turned into shapes that are no longer the
   // walls their tool made (a face pushed that is not an end, side or top; tipped over; scaled):
   // their names as of the last edit that did so, and a count that goes up with each such edit
@@ -2070,6 +2075,7 @@ class Modeler {
   // Removes ids whose ancestor is also in the list (operating on a group
   // already covers its children).
   std::vector<ObjectId> topmost(const std::vector<ObjectId>& ids) const;
+  static std::vector<ObjectId> topmostOf(const Document& document, const std::vector<ObjectId>& ids);  // lane perf6
 
  private:
   std::string loadedPath_;  // lane persona1b (K-20)

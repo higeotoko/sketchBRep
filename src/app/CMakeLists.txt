@@ -19,6 +19,7 @@ add_library(sbr_ui STATIC
   SnapUi.cpp SnapUi.h  # lane snaps (docs/lanes/snaps.md)
   WorkAxisTool.cpp WorkAxisTool.h  # C9-1 (docs/lanes/ux4.md)
   FenceTool.cpp FenceTool.h  # lane smallfix6
+  FollowGhost.cpp FollowGhost.h  # lane perf6 (docs/lanes/perf6.md)
   PileTool.cpp PileTool.h PilePanel.cpp  # lane pile3 (docs/lanes/pile3.md)
   IntersectMenu.cpp  # lane intersect (docs/lanes/intersect.md)
   TimberFrameDialog.cpp
