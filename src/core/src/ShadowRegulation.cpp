@@ -414,7 +414,7 @@ ShadowRegulationResult shadowRegulationCheck(const Document& document) {
                       "）はまだ作れません（未評価）。日影図で確かめます。");
   if (!r.ordinance.empty()) {
     std::string t = "条例　" + r.regionName + "：" + r.ordinance;
-    if (!r.rowText.empty()) t += "\n当たる行　" + r.rowText + "：" + itemName(r.item) + "号・測定面 " + plain(r.planeM) + " m";
+    if (!r.rowText.empty()) t += "\n当たる行　" + r.rowText + "：" + itemName(r.item) + "号・測定面 " + (r.planeM > 0 ? plain(r.planeM) + " m" : std::string("未定（条例に書かれていない）"));
     if (!r.hours.empty()) t += "\n規制の時間　" + r.hours;
     r.lines.push_back(t);
   } else if (region) {

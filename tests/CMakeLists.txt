@@ -223,6 +223,7 @@ add_executable(sbr_core_tests
   test_kanto1.cpp  # 川崎市の地域データ (docs/lanes/kanto1.md)
   test_kanto2.cpp  # 相模原市・さいたま市・千葉市、市の中の区域 (docs/lanes/kanto2.md)
   test_kanto3.cpp  # 茨城・栃木・群馬と水戸市・宇都宮市・前橋市 (docs/lanes/kanto3.md)
+  test_ordinance2.cpp  # 33 道府県の建築条例（がけ・路地状・隅切り・日影・角地） (docs/lanes/ordinance2.md)
   test_regionhiro.cpp  # 広島県・庄原市、省エネの地域区分・積雪の式・がけの上下 (docs/lanes/regionhiro.md)
   test_sash.cpp  # サッシのカタログ (docs/lanes/sash.md)
   test_fixtures.cpp  # 衛生器具 (docs/lanes/fixtures.md)

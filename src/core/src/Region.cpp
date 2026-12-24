@@ -543,6 +543,12 @@ std::vector<RegionItem> regionItems(const Region& r) {
   // docs/lanes/kanto1.md: the 細則's values where the region has them (川崎市: 垂直積雪量 30cm; shown, not yet used).
   item("local_regulations", "区市の細則（垂直積雪量・道路の高低差の緩和）", r.raw.count("local_regulations") > 0,
        rawSource("local_regulations"), "特定行政庁の施行細則の値");
+  // docs/lanes/ordinance2.md: the 角地 whose 建蔽率 may rise by 1/10 (法53条3項2号: 特定行政庁の細則). Shown, not judged.
+  item("corner_coverage", "角地の建蔽率の緩和（法53条3項2号の指定）", r.raw.count("corner_coverage") > 0, rawSource("corner_coverage"),
+       "特定行政庁の施行細則の、角地などの条件");
+  if (out.back().state == "データあり")
+    if (const json values = json::parse(r.raw.at("corner_coverage"), nullptr, false); values.is_object())
+      out.back().text += "　" + values.value("article", std::string()) + "：" + values.value("text", std::string()) + "（当たるかの判定はしていません）";
   // docs/lanes/rebarloft.md: the 特定行政庁's handling of a 小屋裏物置 (床面積・窓・固定階段).
   item("attic_storage", "小屋裏物置等の取扱い（床面積・窓・固定階段）", r.raw.count("attic_storage") > 0, rawSource("attic_storage"),
        "特定行政庁の取扱い（小屋裏物置を床面積に入れない条件、窓の上限、固定階段の可否）");

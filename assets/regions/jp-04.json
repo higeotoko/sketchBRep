@@ -1,0 +1,110 @@
+{
+  "id": "jp-04",
+  "name": "宮城県",
+  "kind": "prefecture",
+  "note": "docs/lanes/ordinance2.md: 都道府県の層。値は条例の本文（2026-12-24 に読んだ）から。県の値が市に掛かるか確かめていない市は、市のファイルで未確認にする。積雪は別のレーンの担当",
+  "building_ordinance": {
+    "source": {
+      "title": "建築基準条例（宮城県）",
+      "url": "https://kra700.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "宮城県 建築基準条例（最終改正 令和7年条例第76号、公布の日施行）"
+    },
+    "flag_lot": {
+      "none": true,
+      "note": "第7条の路地状敷地の幅員は、特殊建築物など・階数 3 以上・法43条3項3号（窓などの開口部が足りない居室がある建築物）だけ。ふつうの 2 階建ての一戸建てには掛からない（開口部が足りない居室がある時は確かめる）"
+    },
+    "cliff": {
+      "article": "第5条",
+      "height_over_m": 2,
+      "slope_over_deg": 30,
+      "distance_factor": 2
+    },
+    "cliff_text": {
+      "rule": "居室のある建築物を、高さ 2 m を超えるがけ（30 度を超える土地）の下端から、がけの高さの 2 倍以内（上も下も）に建てる時は、安全上支障が無い擁壁などを設ける",
+      "exempt": "除く場合：がけの形・土質で崩れるおそれが無い時、がけ上で建物が安全でがけに影響しない時、がけ下で主な部分が鉄筋コンクリート造の時など。災害危険区域のうち第3条1項1号の区域を除く"
+    },
+    "corner_cut": {
+      "none": true,
+      "note": "第6条の角地の制限は、特殊建築物など・階数 3 以上・法43条3項3号の建築物だけ。ふつうの 2 階建ての一戸建てには掛からない"
+    }
+  },
+  "shadow_regulation": {
+    "source": {
+      "title": "建築基準条例（宮城県） 第14条（日影による中高層の建築物の高さの制限）",
+      "url": "https://kra700.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "宮城県 建築基準条例 第14条（最終改正 令和7年条例第76号、公布の日施行）"
+    },
+    "default_plane_m": 4.0,
+    "rows": [
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "height_district": [
+          "first",
+          "second",
+          "third"
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "height_district": [
+          "none"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "neighborhood_commercial"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "quasi_industrial"
+        ],
+        "item": 2
+      }
+    ],
+    "excluded_areas_note": "近隣商業・準工業は仙台市の区域だけが対象",
+    "note": "低層・田園は、高度地区の中が（1）、外が（2）。表に無い地域は対象区域ではない"
+  },
+  "corner_coverage": {
+    "source": {
+      "title": "建築基準法施行細則（宮城県）",
+      "url": "https://kra700.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "宮城県 建築基準法施行細則 第11条"
+    },
+    "article": "第11条",
+    "text": "120 度以内の角をつくる道路（それぞれ 4 m 以上・和 12 m 以上）の内側で、周囲の 1/3 以上が接するもの。間隔 35 m 以内の 2 つの道路（それぞれ 4 m 以上・和 12 m 以上）の間で、周囲の 1/3 以上が接するもの。公園などに（又はその反対側の道路に）周囲の 1/3 以上が接するもの",
+    "note": "県が特定行政庁になる所の定め。市が特定行政庁の所は市の細則による"
+  }
+}

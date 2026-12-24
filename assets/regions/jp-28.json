@@ -1,0 +1,183 @@
+{
+  "id": "jp-28",
+  "name": "兵庫県",
+  "kind": "prefecture",
+  "note": "docs/lanes/ordinance2.md: 都道府県の層。値は条例の本文（2026-12-24 に読んだ）から。県の値が市に掛かるか確かめていない市は、市のファイルで未確認にする。積雪は別のレーンの担当",
+  "building_ordinance": {
+    "source": {
+      "title": "建築基準条例（昭和46年兵庫県条例第32号）",
+      "url": "https://web.pref.hyogo.lg.jp/ks29/documents/r7kaisetsu0401.pdf",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "兵庫県 建築基準条例（最終改正 令和7年3月25日条例第20号、令和7年4月1日施行）"
+    },
+    "flag_lot": {
+      "none": true,
+      "note": "一戸建ての敷地の路地状部分の幅員の決まりは条例に無い"
+    },
+    "cliff": {
+      "article": "第2条",
+      "slope_over_deg": 30,
+      "by_text": true
+    },
+    "cliff_text": {
+      "rule": "がけ地（30 度を超えるがけを有するか、がけに接する敷地）に建てる時は、がけの表面の中心線から、がけ上・がけ下の建築物まで、それぞれがけの高さの 1.5 倍（高さ 2 m 以下か、地質により支障が無い時は 1 倍）以上の水平距離を保つ",
+      "exempt": "除く場合：岩盤・擁壁などで支障が無い時、建築物の用途・構造により支障が無い時",
+      "why": "がけの下端や上端ではなく、表面の中心線から測る"
+    },
+    "corner_cut": {
+      "none": true,
+      "note": "条例に、角敷地の隅切りの決まりは無い"
+    },
+    "note": "神戸市の区域には適用しない（第27条の12）"
+  },
+  "shadow_regulation": {
+    "source": {
+      "title": "建築基準条例（昭和46年兵庫県条例第32号） 第2条の2（日影による中高層の建築物の高さの制限）",
+      "url": "https://web.pref.hyogo.lg.jp/ks29/documents/r7kaisetsu0401.pdf",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "兵庫県 建築基準条例 第2条の2（最終改正 令和7年3月25日条例第20号、令和7年4月1日施行）"
+    },
+    "default_plane_m": 4.0,
+    "rows": [
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "far": [
+          50,
+          60,
+          80
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "far": [
+          100
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "far": [
+          150,
+          200
+        ],
+        "item": 3
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "far": [
+          100,
+          150
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "far": [
+          200
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "far": [
+          300
+        ],
+        "item": 3
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "far": [
+          100,
+          150,
+          200
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "far": [
+          300
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "neighborhood_commercial"
+        ],
+        "far": [
+          100,
+          150,
+          200
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "quasi_industrial"
+        ],
+        "far": [
+          100,
+          150,
+          200
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "none"
+        ],
+        "far": [
+          50,
+          80
+        ],
+        "item": 2,
+        "building": "i"
+      },
+      {
+        "zones": [
+          "none"
+        ],
+        "far": [
+          100,
+          200
+        ],
+        "item": 2,
+        "building": "ro"
+      }
+    ],
+    "excluded_areas_note": "神戸市の区域。準工業は明石市・西宮市（一部を除く）・伊丹市だけが対象。知事が指定する地区計画等の区域",
+    "note": "表に無い地域は対象区域ではない"
+  }
+}

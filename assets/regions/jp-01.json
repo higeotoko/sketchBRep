@@ -1,0 +1,159 @@
+{
+  "id": "jp-01",
+  "name": "北海道",
+  "kind": "prefecture",
+  "note": "docs/lanes/ordinance2.md: 都道府県の層。値は条例の本文（2026-12-24 に読んだ）から。県の値が市に掛かるか確かめていない市は、市のファイルで未確認にする。積雪は別のレーンの担当",
+  "building_ordinance": {
+    "source": {
+      "title": "北海道建築基準法施行条例（昭和35年条例第33号）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A79F3E9AA&houcd=H335901010033",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "北海道建築基準法施行条例（最終改正 令和6年12月27日条例第97号、令和7年4月1日施行）"
+    },
+    "flag_lot": {
+      "article": "第4条",
+      "rows": [
+        {
+          "length_up_to_m": 15,
+          "width_m": 2
+        },
+        {
+          "length_up_to_m": 25,
+          "width_m": 3
+        },
+        {
+          "width_m": 4
+        }
+      ],
+      "exempt": "都市計画区域・準都市計画区域内だけ。知事が安全上支障が無いと認める時は除く",
+      "large": {
+        "floor_area_over_m2": 200,
+        "rows": [
+          {
+            "length_up_to_m": 15,
+            "width_m": 3
+          },
+          {
+            "length_up_to_m": 25,
+            "width_m": 4
+          },
+          {
+            "width_m": 4
+          }
+        ]
+      }
+    },
+    "cliff": {
+      "article": "第6条の2",
+      "height_over_m": 2,
+      "slope_over_deg": 30,
+      "distance_factor": 2,
+      "from": "above_toe_below_top"
+    },
+    "cliff_text": {
+      "rule": "高さ 2 m を超える がけの、上に建てる時はがけの下端から、下に建てる時はがけの上端から、がけの高さの 2 倍以上の水平距離を保つ（30 度を超える土地。10 ㎡以内の物置などを除く）",
+      "exempt": "除く場合：がけの形・土質で支障が無い時、崩れるおそれの無い擁壁などを設ける時、がけ下で主要構造部を鉄筋コンクリート造などにするか適当な流土止めを設ける時"
+    },
+    "corner_cut": {
+      "none": true,
+      "note": "条例に、角敷地の隅切りの決まりは無い"
+    },
+    "note": "建築主事を置く市町村が自分の条例を定めた所では、県の条例は適用しない（第2条）"
+  },
+  "shadow_regulation": {
+    "source": {
+      "title": "北海道建築基準法施行条例（昭和35年条例第33号） 第58条（日影による中高層の建築物の高さの制限）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A79F3E9AA&houcd=H335901010033",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "北海道建築基準法施行条例 第58条（最終改正 令和6年12月27日条例第97号、令和7年4月1日施行）"
+    },
+    "default_plane_m": 4.0,
+    "rows": [
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "far": [
+          50
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "far": [
+          60,
+          80,
+          100,
+          150,
+          200
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "neighborhood_commercial"
+        ],
+        "far": [
+          50,
+          60,
+          80,
+          100,
+          150,
+          200
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "quasi_industrial"
+        ],
+        "far": [
+          50,
+          60,
+          80,
+          100,
+          150,
+          200
+        ],
+        "item": 2
+      }
+    ],
+    "excluded_areas_note": "知事が傾斜地などで制限の必要が無いと認めて指定する区域",
+    "note": "近隣商業・準工業は容積率 200 % 以下。条例に測定面の高さの定めは無い。平成14年法律第85号 附則第2条第3項の「平均地盤面からの高さが 4 m に指定されたものとみなす」による（附則の文は長野県の解説の引用で読んだ）。表に無い地域は対象区域ではない"
+  },
+  "corner_coverage": {
+    "source": {
+      "title": "建築基準法施行細則（昭和48年北海道規則第9号）",
+      "url": "https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A79F3E9AA&houcd=H348902100009",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "建築基準法施行細則 第21条"
+    },
+    "article": "第21条",
+    "text": "内角 135 度以下の角地で、2 つの道路がそれぞれ 6 m 以上・幅員の和 18 m 以上、敷地の周囲の 1/3 以上が接するもの。2 つの道路にはさまれた敷地（それぞれ 6 m 以上・和 18 m 以上、周囲の 1/3 以上、かつそれぞれに 1/8 以上）。6 m 以上の道路と公園・川などに接する準ずる敷地",
+    "note": "県が特定行政庁になる所の定め。市が特定行政庁の所は市の細則による"
+  }
+}

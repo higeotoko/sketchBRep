@@ -1,0 +1,139 @@
+{
+  "id": "jp-17",
+  "name": "石川県",
+  "kind": "prefecture",
+  "note": "docs/lanes/ordinance2.md: 都道府県の層。値は条例の本文（2026-12-24 に読んだ）から。県の値が市に掛かるか確かめていない市は、市のファイルで未確認にする。積雪は別のレーンの担当",
+  "building_ordinance": {
+    "source": {
+      "title": "石川県建築基準条例",
+      "url": "https://kri101.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "石川県建築基準条例（最終改正 令和7年3月25日条例第17号、令和7年4月1日施行）"
+    },
+    "flag_lot": {
+      "none": true,
+      "note": "第6条の路地状敷地の幅員は、特殊建築物・階数 3 以上・延べ 1,000 ㎡超だけ。2 階建ての一戸建てには掛からない"
+    },
+    "cliff": {
+      "article": "第5条",
+      "height_over_m": 3,
+      "slope_over_deg": 30,
+      "distance_factor": 2
+    },
+    "cliff_text": {
+      "rule": "高さ 3 m を超えるがけ（30 度を超える傾斜地）の下端から、がけの高さの 2 倍以上の水平距離を保つ（上も下も）",
+      "exempt": "除く場合：地盤が堅固・堅固な擁壁などで保護・建築物の構造により安全上支障が無い時"
+    },
+    "corner_cut": {
+      "none": true,
+      "note": "条例に、角敷地の隅切りの決まりは無い"
+    },
+    "note": "建築主事を置く市町が自分の条例を定めた所では、県の条例は適用しない（第2条）"
+  },
+  "shadow_regulation": {
+    "source": {
+      "title": "石川県建築基準条例 第18条（日影による中高層の建築物の高さの制限）",
+      "url": "https://kri101.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "石川県建築基準条例 第18条（最終改正 令和7年3月25日条例第17号、令和7年4月1日施行）"
+    },
+    "default_plane_m": 4.0,
+    "rows": [
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "far": [
+          50,
+          60
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "far": [
+          80,
+          100
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "far": [
+          150,
+          200
+        ],
+        "item": 3
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "far": [
+          100
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "far": [
+          150,
+          200
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "far": [
+          100
+        ],
+        "item": 1
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "far": [
+          150,
+          200
+        ],
+        "item": 2
+      }
+    ],
+    "note": "都市計画区域の外は適用しない（第2条第2項）。表に無い地域は対象区域ではない"
+  },
+  "corner_coverage": {
+    "source": {
+      "title": "石川県建築基準法施行細則",
+      "url": "https://kri101.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "石川県建築基準法施行細則 第16条"
+    },
+    "article": "第16条",
+    "text": "120 度以内のかどをつくる 2 つの道路（和 10 m 以上）の内側で、それぞれに周囲の 1/8 以上、合わせて 1/3 以上が接するもの。間隔 25 m 以内の 2 つの道路（和 10 m 以上）の間で、それぞれに 1/10 以上、合わせて 1/4 以上が接するもの。公園などに接する（又は道を隔てて面する）準ずるもの",
+    "note": "県が特定行政庁になる所の定め。市が特定行政庁の所は市の細則による"
+  }
+}
