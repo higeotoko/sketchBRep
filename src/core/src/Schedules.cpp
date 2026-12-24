@@ -133,6 +133,8 @@
 #include "sbr/doc/RoofPlan.h"
 #include "sbr/doc/SpecSheet.h"
 #include "sbr/doc/ConstructionSet.h"  // lane ceiling1
+#include "sbr/doc/Furnishing.h"
+#include "sbr/doc/FurnishingSheets.h"
 #include "sbr/doc/InteriorDetailSheets.h"  // lane interior1
 #include "sbr/doc/JoineryKeyPlan.h"  // lane workdraw1
 #include "sbr/doc/SectionDetailSheets.h"  // lane workdraw1
@@ -10740,6 +10742,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       walls.paper = e.paper;
       kept.push_back(std::move(walls));
     }
+    for (FurnishingSheet& f : furnishingSheets(document, spec.paper)) kept.push_back(Planned{f.name, std::nullopt, std::nullopt, {}, std::move(f.view), f.scale});  // lane furniture1
+    if (draw::Table table = furnishingTable(document); !table.rows.empty()) kept.push_back(Planned{table.title, std::nullopt, std::move(table), {}});
     if (!details.empty()) {  // lane exterior1
       draw::Table table = partialDetailTable(details);
       for (PartialDetail& d : details) kept.push_back(Planned{d.name, std::nullopt, std::nullopt, {}, std::move(d.view), d.scale});
@@ -11553,7 +11557,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   list.notes = {"モデルから作った図面です。図面を変えた時は、もう一度書き出します。表紙（" + number(0) + "）に目的・凡例があります。"};
   // Lane smallfix7: 新3号・建築士の設計 (given): the documents not to attach (AttachmentExemption.cpp).
   if (construction)  // lane ceiling1: what the set is and what was left out, instead of the application's words
-    for (auto& n : constructionListNotes(notConstruction)) list.notes.push_back(std::move(n));
+    for (auto& n : constructionListNotes(notConstruction, !furnishingsIn(document).empty())) list.notes.push_back(std::move(n));
   else if (auto exempt = attachmentExemptionListNote(document, out.numbers, out.names); !exempt.empty()) list.notes.push_back(exempt);
   if (out.unfinished > 0) list.notes.push_back(unfinishedListNote(out.unfinished, unfinishedShort));  // lane submitset (S-1)
   if (!construction)

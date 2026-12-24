@@ -29,6 +29,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/OtherLaws.h"  // lane otherlaw1
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
+#include "FurnishingTool.h"  // docs/lanes/furniture1.md
 #include "sbr/doc/CeilingPlan.h"  // lane ceiling1
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include "sbr/doc/FireSpread.h"
@@ -300,6 +301,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   roomTool_ = std::make_unique<RoomTool>(*this);
   deviceTool_ = std::make_unique<DeviceTool>(*this);  // docs/367
   fixtureTool_ = std::make_unique<FixtureTool>(*this);  // docs/lanes/fixtures.md
+  furnishingTool_ = std::make_unique<FurnishingTool>(*this);  // docs/lanes/furniture1.md
   roofTool_ = std::make_unique<RoofTool>(*this);
   stairTool_ = std::make_unique<StairTool>(*this);
   sectionTool_ = std::make_unique<SectionTool>(*this);
@@ -812,6 +814,17 @@ void MainWindow::buildUi() {
       if (!s) reportError(tr("器具を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
       else setStatus(said.empty() ? tr("器具を変えました（Ctrl+Z で戻せます）")
                                   : tr("器具を置き直しました：%1（Ctrl+Z で戻せます）").arg(QString::fromStdString(said)));
+      refreshPanels();
+    });
+  });
+  // Lane furniture1: a 造作's sizes and words from the properties.
+  connect(panel_, &PropertiesPanel::furnishingEdited, this, [this](const doc::ObjectId& id, const QString& change) {
+    QTimer::singleShot(0, this, [this, id, change] {
+      const auto input = doc::furnishingInputFromJson(change.toStdString());
+      std::string said;
+      const Status s = input ? doc::changeFurnishing(modeler_, id, *input, &said) : Status::failure(input.error());
+      if (!s) reportError(tr("造作を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
+      else setStatus(said.empty() ? tr("造作を変えました（Ctrl+Z で戻せます）") : tr("造作を置き直しました：%1（Ctrl+Z で戻せます）").arg(QString::fromStdString(said)));
       refreshPanels();
     });
   });
@@ -3344,6 +3357,34 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     bar->addWidget(button);
   }
   {
+    // Lane furniture1: the 造作: the kind from the button's menu, then a click by a wall of a room.
+    auto* furnishing = new QAction(tr("造作"), this);
+    furnishing->setObjectName(QStringLiteral("architectureFurnishingAction"));
+    furnishing->setCheckable(true);
+    connect(furnishing, &QAction::triggered, this, [this] { activateTool(ToolId::Furnishing); });
+    toolGroup_->addAction(furnishing);
+    toolActions_[static_cast<int>(ToolId::Furnishing)] = furnishing;
+    auto* button = new QToolButton(bar);
+    button->setObjectName(QStringLiteral("architectureFurnishing"));
+    const QString hint = tr("造作: 玄関収納・カウンター・棚・押入の中段・ハンガーパイプ・洗面台・キッチン・手すり。右の矢印（▼）で種類を選び、"
+                            "付けたい壁の近くをクリック。既定の大きさで置き、選択ツールでつかんで直せます。実施図の平面詳細図・展開図・造作の図に出ます");
+    furnishing->setToolTip(hint);
+    button->setDefaultAction(furnishing);
+    button->setPopupMode(QToolButton::MenuButtonPopup);
+    button->setToolTip(hint);
+    auto* kinds = new QMenu(button);
+    kinds->setObjectName(QStringLiteral("furnishingMenu"));
+    for (const doc::FurnishingKind& k : doc::furnishingKinds()) {
+      const std::string key = k.key;
+      kinds->addAction(QString::fromStdString(k.label), this, [this, key] {
+        furnishingTool_->setKind(key);
+        activateTool(ToolId::Furnishing);
+      })->setObjectName(QStringLiteral("furnishingKind_") + QString::fromStdString(key));
+    }
+    button->setMenu(kinds);
+    bar->addWidget(button);
+  }
+  {
     // Lane mep1 (docs/lanes/mep1.md): the building services' points (電気・給排水・ガス), put with a click like the devices
     // (the 機器 tool), and the 配管設備's tables. The fixtures drain to the nearest basin by themselves.
     auto* button = new QToolButton(bar);
@@ -4087,7 +4128,7 @@ void MainWindow::buildAiBridge() {
         {"scale", ToolId::Scale}, {"wall", ToolId::Wall}, {"slab", ToolId::Slab}, {"opening", ToolId::Opening},
         {"member", ToolId::Member}, {"room", ToolId::Room}, {"roof", ToolId::Roof}, {"stair", ToolId::Stair},
         {"door_swing", ToolId::DoorSwing}, {"site_north", ToolId::SiteNorth}, {"device", ToolId::Device},
-        {"fixture", ToolId::Fixture}, {"fence", ToolId::Fence}, {"pile", ToolId::Pile}, {"pipe_run", ToolId::PipeRun},
+        {"fixture", ToolId::Fixture}, {"furnishing", ToolId::Furnishing}, {"fence", ToolId::Fence}, {"pile", ToolId::Pile}, {"pipe_run", ToolId::PipeRun},
         {"edge_point", ToolId::EdgePoint}, {"trim", ToolId::Trim} /* lane trimedit */,
         {"mirror", ToolId::Mirror}, {"array", ToolId::Array} /* lane mirror */,
         {"stretch", ToolId::Stretch} /* lane stretch */, {"light", ToolId::Light} /* lane light1 */};
@@ -4672,6 +4713,7 @@ void MainWindow::activateTool(ToolId id) {
     case ToolId::Room: active_ = roomTool_.get(); break;
     case ToolId::Device: active_ = deviceTool_.get(); break;  // docs/367
     case ToolId::Fixture: active_ = fixtureTool_.get(); break;  // docs/lanes/fixtures.md
+    case ToolId::Furnishing: active_ = furnishingTool_.get(); break;  // docs/lanes/furniture1.md
     case ToolId::Fence: active_ = fenceTool_.get(); break;  // lane smallfix6
     case ToolId::PipeRun: active_ = pipeRunTool_.get(); break;  // lane mep1 段 2
     case ToolId::Pile: active_ = pileTool_.get(); break;  // lane pile3

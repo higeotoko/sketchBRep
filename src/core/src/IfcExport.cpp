@@ -356,6 +356,7 @@ ElementKind deviceKind(const std::string& kind, const std::string& fuel) {
       {"undercut", {"IFCAIRTERMINAL", "USERDEFINED", "DOOR_UNDERCUT"}},
       {"water_heater", {"IFCBOILER", "WATER"}},
       {"floor_hatch", {"IFCBUILDINGELEMENTPROXY", "USERDEFINED", "FLOOR_HATCH"}},
+      {"furnishing", {"IFCFURNITURE", "USERDEFINED", "BUILT_IN_FURNITURE"}},  // lane furniture1
       {"ceiling_hatch", {"IFCBUILDINGELEMENTPROXY", "USERDEFINED", "CEILING_HATCH"}},
       {"power_meter", {"IFCFLOWMETER", "ENERGYMETER"}},
       {"water_meter", {"IFCFLOWMETER", "WATERMETER"}},

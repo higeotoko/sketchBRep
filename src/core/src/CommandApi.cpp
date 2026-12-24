@@ -4,6 +4,7 @@
 #include "sbr/doc/RegionValues.h"  // lane region1
 #include "sbr/doc/PermitChanges.h"  // lane change1
 #include "sbr/doc/SashCatalog.h"  // docs/lanes/sash.md
+#include "sbr/doc/Furnishing.h"
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
 #include "sbr/doc/Lighting.h"  // docs/lanes/light1.md
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
@@ -2120,6 +2121,32 @@ json placeFixtureOne(doc::Modeler& m, const json& a) {
 json placeFixtures(doc::Modeler& m, const json& a) {
   if (!a.contains("fixtures")) return placeFixtureOne(m, a);
   return json{{"fixtures", eachItem(m, a, "fixtures", "Place fixtures", placeFixtureOne)}};
+}
+
+// Lane furniture1: the 造作 (sbr/doc/Furnishing.h).
+json placeFurnishingOne(doc::Modeler& m, const json& a) {
+  if (!a.contains("kind")) throw ApiError("'kind' is needed (see furnishing_catalog)");
+  if (a.contains("refit") || a.contains("keep")) throw ApiError("'refit' and 'keep' are change_furnishing's");
+  const doc::FurnishingInput input = must(doc::furnishingInputFromJson(a.dump()));
+  std::string said;
+  const ObjectId id = must(doc::placeFurnishing(m, input, &said));
+  json out = json::parse(doc::furnishingJson(m.document(), id));
+  if (!said.empty()) out["placed_as"] = said;
+  return out;
+}
+json placeFurnishings(doc::Modeler& m, const json& a) {
+  if (!a.contains("furnishings")) return placeFurnishingOne(m, a);
+  return json{{"furnishings", eachItem(m, a, "furnishings", "Place furnishings", placeFurnishingOne)}};
+}
+json changeFurnishingOne(doc::Modeler& m, const json& a) {
+  const std::string id = text(a, "id");
+  if (a.contains("kind")) throw ApiError("a 造作's kind is not changed: delete it and place the other");
+  const doc::FurnishingInput input = must(doc::furnishingInputFromJson(a.dump()));
+  std::string said;
+  must(doc::changeFurnishing(m, id, input, &said));
+  json out = json::parse(doc::furnishingJson(m.document(), id));
+  if (!said.empty()) out["placed_as"] = said;
+  return out;
 }
 
 json setOpeningDaylightOne(doc::Modeler& m, const json& a) {
@@ -7999,6 +8026,60 @@ const std::vector<CommandDef>& commands() {
        "参考値内 / 要確認 / 目安より狭い / 未評価, text, room_inner. stale: the catalog no longer has its product. Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::fixturesJson(m.document())); }},
+      // Lane furniture1 (docs/lanes/furniture1.md): the 造作, solids in the rooms, drawn on the construction set only.
+      {"furnishing_catalog",
+       "docs/lanes/furniture1.md: the kinds of 造作 (built-in furniture) place_furnishing makes: entrance_storage 玄関収納 / counter "
+       "カウンター / shelf 棚 / closet 押入の中段・枕棚 / hanger_pipe ハンガーパイプ / washstand 洗面台（造作） / kitchen キッチン（造作） / "
+       "handrail 手すり: label, usual (the sizes used when none are given: a guide for drawing, not law or product values), "
+       "wall_to_wall, needs_backing (its wall usually needs 下地の補強), mount_is (what 'mount' measures). A maker's kitchen or "
+       "washbasin is place_fixture's; a stair's own handrail is the stair's. Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler&, const json&) { return json::parse(doc::furnishingCatalogJson()); }},
+      {"place_furnishing",
+       "docs/lanes/furniture1.md: place a 造作 (furnishing_catalog's 'kind'), one undo step: a solid drawn on the construction "
+       "set's 平面詳細図, 展開図, 造作の図 and 造作表 (never on the application's drawings). 'position' [x, y, z] (world mm, z the "
+       "storey's FL) is a point in a room: it goes with its back to the wall nearest it, slid along to fit (closet and "
+       "hanger_pipe go from wall to wall unless 'width' is given; outside a room: at the point, facing -Y). With 'front' "
+       "[dx, dy] (out of the wall) 'position' is the middle of its back on the floor. Sizes in mm, those left out are the "
+       "usual ones: width (along the wall), depth (out from it; a pipe's or rail's: to its centre), height, mount (from the "
+       "floor; mount_is), board (thickness; a bar's diameter), tiers (shelf boards; a cabinet's inside), doors, middle (押入 "
+       "中段's top, 0 none), upper_depth (枕棚's depth, 0 none; its top is 'height'). Words: mark (造N by itself), name, "
+       "material, finish, hardware, backing (the 下地's material), note: left out they are 未入力 on the drawings (do not "
+       "invent them). needs_backing true/false over the kind's usual. 'furnishings': [{...}] places many in ONE call and "
+       "ONE undo step (all or none). Answers as list_furnishings for it with 'placed_as' in words.",
+       SCHEMA({"type": "object", "properties": {"kind": {"type": "string", "enum": ["entrance_storage", "counter", "shelf", "closet",
+               "hanger_pipe", "washstand", "kitchen", "handrail"]},
+               "position": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+               "front": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+               "width": {"type": "number"}, "depth": {"type": "number"}, "height": {"type": "number"}, "mount": {"type": "number"},
+               "board": {"type": "number"}, "tiers": {"type": "integer"}, "doors": {"type": "integer"}, "middle": {"type": "number"},
+               "upper_depth": {"type": "number"}, "mark": {"type": "string"}, "name": {"type": "string"}, "material": {"type": "string"},
+               "finish": {"type": "string"}, "hardware": {"type": "string"}, "backing": {"type": "string"}, "note": {"type": "string"},
+               "needs_backing": {"type": "boolean"}, "furnishings": {"type": "array", "items": {"type": "object"}}}}),
+       [](doc::Modeler& m, const json& a) { return placeFurnishings(m, a); }},
+      {"change_furnishing",
+       "docs/lanes/furniture1.md: change a 造作 ('id', list_furnishings), one undo step: any of place_furnishing's sizes and "
+       "words (keys left out stay, \"\" clears a word), 'position' / 'front' its new place, 'keep' left / right / middle: which "
+       "end stays when the width changes (as one faces it), 'refit': true puts its back to the wall nearest it again. One of "
+       "several copies changed alone gets a mark of its own. Answers as list_furnishings for it.",
+       SCHEMA({"type": "object", "properties": {"id": {"type": "string"},
+               "position": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+               "front": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+               "width": {"type": "number"}, "depth": {"type": "number"}, "height": {"type": "number"}, "mount": {"type": "number"},
+               "board": {"type": "number"}, "tiers": {"type": "integer"}, "doors": {"type": "integer"}, "middle": {"type": "number"},
+               "upper_depth": {"type": "number"}, "mark": {"type": "string"}, "name": {"type": "string"}, "material": {"type": "string"},
+               "finish": {"type": "string"}, "hardware": {"type": "string"}, "backing": {"type": "string"}, "note": {"type": "string"},
+               "needs_backing": {"type": "boolean"}, "refit": {"type": "boolean"},
+               "keep": {"type": "string", "enum": ["left", "right", "middle"]}}, "required": ["id"]}),
+       [](doc::Modeler& m, const json& a) { return changeFurnishingOne(m, a); }},
+      {"list_furnishings",
+       "docs/lanes/furniture1.md: the 造作 placed (place_furnishing): id, kind, label, mark (the same for copies), sizes, "
+       "position (the middle of its back on the floor), front, outline, bottom / top / reach, the room it is in, needs_backing, "
+       "guide (its sizes are still the usual ones), missing (the words not given: 未入力 on the drawings), problems (off its "
+       "wall, before a door or window, over the ceiling, out of the room, over another). rooms_without: the 押入・クローゼット・"
+       "玄関 with none. Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::furnishingsJson(m.document())); }},
       // Lane mep1 (docs/lanes/mep1.md): the building services drawings' inputs and their review.
       {"set_pipe_materials",
        "Lane mep1: the 配管設備の使用材料表 (規則1条の3 第4項 表一（十）「配管設備に用いる材料の種別」), the whole list "
@@ -11005,6 +11086,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "district_plan",  // lane district
       "sash_catalog", "opening_sashes",  // docs/lanes/sash.md
       "fixture_catalog", "list_fixtures",  // docs/lanes/fixtures.md
+      "furnishing_catalog", "list_furnishings",  // lane furniture1
       "room_device_proposal",  // lane light1
       "plumbing_info", "mep_review", "list_pipe_runs", "propose_pipe_routes",  // lane mep1
       "envelope_inputs",  // docs/lanes/energy1.md
@@ -11095,6 +11177,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"place_device", "list_devices"}, {"change_device", "list_devices"},
       {"place_device_row", "list_devices"}, {"apply_room_devices", "list_devices"}, {"set_light_switches", "list_devices"},  // lane light1
       {"place_fixture", "list_fixtures"}, {"change_fixture", "list_fixtures"},  // docs/lanes/fixtures.md
+      {"place_furnishing", "list_furnishings"}, {"change_furnishing", "list_furnishings"},  // lane furniture1
       {"set_pipe_materials", "plumbing_info"}, {"set_plumbing_spec", "plumbing_info"},  // lane mep1
       {"set_electrical_service", "plumbing_info"}, {"set_fixture_plumbing", "plumbing_info"},
       {"set_pipe_run", "list_pipe_runs"}, {"apply_pipe_routes", "list_pipe_runs"}, {"set_drain_basis", "list_pipe_runs"},  // 段 2
