@@ -14,6 +14,8 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QTableWidget>
@@ -89,6 +91,14 @@ class GuiUxReview1 : public QObject {
     window.activateTool(MainWindow::ToolId::Line);
     QVERIFY(window.statusBar()->currentMessage().isEmpty());
     QVERIFY(!isRed(window));
+    // Long enough to read, the error gives way to the next words.
+    window.reportError(QStringLiteral("だめです"));
+    window.setStatus(QStringLiteral("すぐ後の文"));
+    QVERIFY(isRed(window));
+    QTest::qWait(2600);
+    window.setStatus(QStringLiteral("レベルを 3 つにしました"));
+    QVERIFY(!isRed(window));
+    QVERIFY(window.statusBar()->currentMessage().isEmpty());
     // another notice in its place is not red
     window.reportError(QStringLiteral("だめです"));
     window.statusBar()->showMessage(QStringLiteral("保存しました"), 1000);
@@ -334,6 +344,24 @@ class GuiUxReview1 : public QObject {
       for (int i = 0; i < box->count(); ++i) longest = std::max(longest, box->fontMetrics().horizontalAdvance(box->itemText(i)));
       QVERIFY2(box->minimumSizeHint().width() < longest, name);
     }
+  }
+
+  // The frame's window shows its settings whole: no scrolling sideways.
+  void theFrameWindowIsWideEnough() {
+    MainWindow window;
+    QVERIFY(shown(window));
+    bool seen = false;
+    int over = -1;
+    QTimer::singleShot(300, &window, [&] {
+      auto* dialog = window.findChild<QDialog*>(QStringLiteral("timberFrameDialog"));
+      if (!dialog) return;
+      if (auto* scroll = dialog->findChild<QScrollArea*>()) over = scroll->horizontalScrollBar()->maximum();
+      seen = true;
+      dialog->reject();
+    });
+    menuAction(window, QStringLiteral("木造架構を作成・作り直し..."))->trigger();
+    QVERIFY(seen);
+    QCOMPARE(over, 0);
   }
 
   void theOpeningButtonNamesWindowsAndDoors() {
