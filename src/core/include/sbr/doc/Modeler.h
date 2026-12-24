@@ -475,6 +475,7 @@ class Modeler {
   Status setFloorPostProduct(const std::vector<ObjectId>& ids, const std::string& name);
   // docs/lanes/loads.md: the loads' inputs (Loads.h loadInputsText's text: checked there). One undo step.
   Status setLoadInputs(const std::string& text);
+  Status setGroundStress(const std::string& text);  // lane ground2 (GroundStress.h groundStressText's text). One undo step.
   // docs/lanes/beamcheck.md: the beams' timber for the reference check (BeamCheck.h beamTimberText's text). One undo step.
   Status setBeamTimber(const std::string& text);
   // docs/lanes/seismic1.md: the 地震力's inputs (SeismicLoad.h seismicInputsText's text: checked there). One undo step.

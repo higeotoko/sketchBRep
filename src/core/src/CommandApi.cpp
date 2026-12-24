@@ -44,6 +44,7 @@
 #include "PointRef.h"  // docs/lanes/pointref.md
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/FoundationGround.h"
+#include "sbr/doc/GroundStress.h"
 #include "sbr/doc/FoundationRebar.h"
 #include "sbr/doc/Loads.h"  // docs/lanes/loads.md
 #include "sbr/doc/BeamCheck.h"
@@ -6454,6 +6455,33 @@ const std::vector<CommandDef>& commands() {
        "gave no allowable_kn_m2 and the ground is not improved (foundation_ground_table says so). Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::swsStudyJson(doc::foundationGroundOf(m.document()))); }},
+      {"set_ground_stress",
+       "docs/lanes/ground2.md: the inputs of the allowable stresses of the ground, the rebar and the concrete (令93・90・91条 and their notices) and "
+       "of the contact pressure (接地圧). Sections, each replaced when named, kept when absent, taken away by {} or null; one with a value needs "
+       "its source: ground {use given | table | soil_test | plate_test | sws (which value the pressure is compared with; \"\" = by itself: the "
+       "allowable_kn_m2 of set_foundation_ground, else the only one there is), liquefaction none | possible with liquefaction_source, table {row, source} "
+       "(令93条's table: ground_stress choices.ground_rows), soil_test {c_kn_m2, phi_deg, gamma1_kn_m3, gamma2_kn_m3, df_m, b_m, l_m, shape other | "
+       "circle, theta_long_deg, theta_short_deg, source}, plate_test {yield_kn_m2, ultimate_kn_m2, soil dense_sand | sand | clay, gamma2_kn_m3, "
+       "df_m, source}, given_short {kn_m2, source}} (its groups likewise kept when absent), rebar {grade SD295A ..., source} and concrete {fc_n_mm2, "
+       "lightweight, fc_cap_n_mm2, source} (absent: the 配筋 of generate_foundation), loads {building_long_kn, building_short_kn (over the foundation), "
+       "foundation_kn | concrete_unit_kn_m3, soil_kn (on a strip's footing), source, parts [{name, area_m2, long_kn, short_kn, source}]}. The SWS table is "
+       "set_foundation_ground's. Never guess a test's value, a weight or a kind of ground. One undo step; answers ground_stress.",
+       SCHEMA({"type": "object", "properties": {"ground": {"type": ["object", "null"]}, "rebar": {"type": ["object", "null"]},
+               "concrete": {"type": ["object", "null"]}, "loads": {"type": ["object", "null"]}}}),
+       [](doc::Modeler& m, const json& a) {
+         const auto text = doc::groundStressText(m.document().settings().groundStress, a.dump());
+         if (!text) throw ApiError(text.error());
+         if (const auto done = m.setGroundStress(*text); !done) throw ApiError(done.message());
+         return json::parse(doc::groundStressReport(m.document()));
+       }},
+      {"ground_stress",
+       "docs/lanes/ground2.md: the allowable stresses, long and short, from the law's text: the ground (令93条's table, 平13国交告1113号 第2 (1)(2)(3)項 "
+       "from the tests given), the rebar (令90条・平12建告2464号), the concrete (令91条・平12建告1450号), and the contact pressure (the weights / the area the "
+       "model's strip or mat foundation touches the ground with) compared with the ground's: 参考値内 / 参考値を超える / 未入力 / 未評価 / 要確認 / 対象外. Rows with "
+       "their basis, choices (the rows and grades to choose from), notes, sources. 参考値 only, never a verdict; the bending and shear of the "
+       "slab, footing and stem are not checked. Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::groundStressReport(m.document())); }},
       {"set_site_drainage",
        "docs/369 (A8-4): what the site plan (配置図) shows of the site's drainage and safety, as the person gives it (all "
        "replaced; {} takes it away): 'points' [{kind sewage_basin 汚水ます / rain_basin 雨水ます / public_basin 公共ます / "
@@ -10680,6 +10708,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "seismic_load",  // docs/lanes/seismic1.md
       "member_checks",  // docs/lanes/member1.md
       "sws_study",  // docs/lanes/ground1.md
+      "ground_stress",  // docs/lanes/ground2.md
       "frame_joints",  // lane frame238 (B)
       "wall_sill_fits",  // docs/lanes/sillwall.md
       "earth_floors",  // docs/lanes/doma.md
@@ -10796,6 +10825,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"add_bearing_wall", "bearing_walls"}, {"remove_bearing_wall", "bearing_walls"}, {"add_frame_column", "check_frame"}, {"set_column_joints", "column_n_values"}, {"add_bearing_walls", "bearing_walls"}, {"apply_structure_fixes", "check_structure"},  // lane bearingwall (M-5)
       {"set_load_inputs", "load_inputs"},  // docs/lanes/loads.md
       {"set_wind_load", "wind_load"},  // docs/lanes/wind1.md
+      {"set_ground_stress", "ground_stress"},  // docs/lanes/ground2.md
       {"set_home_fire_alarm_exemption", "home_fire_alarms"},  // docs/lanes/smallfix4.md
       {"set_beam_timber", "beam_timber"},  // docs/lanes/beamcheck.md
       {"set_seismic_inputs", "seismic_load"},  // docs/lanes/seismic1.md

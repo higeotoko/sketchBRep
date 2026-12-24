@@ -442,6 +442,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showStructureInputsDialog(int tab = 0);
   void showMemberCheckDialog();  // docs/lanes/member1.md
   void showBasementDialog();  // A4-4 (BasementDialog.cpp)
+  void showGroundStressDialog();  // lane ground2 (GroundStressDialog.cpp)
   void showSiteOrdinanceDialog(const QString& part = {});  // docs/lanes/region2.md (SiteOrdinanceDialog.cpp)
   void showPermitChangesDialog();  // lane change1 (PermitChangesDialog.cpp)
   void showDistrictPlanDialog(const QString& part = {});   // lane district (DistrictPlanDialog.cpp)

@@ -1228,6 +1228,7 @@ std::string serializeDocument(const Document& document) {
   if (s.savedSelections != "{}") root["savedSelections"] = s.savedSelections;
   if (s.columnJoints != "{}") root["columnJoints"] = s.columnJoints;  // lane fix2 (likewise)
   if (s.memberCheck != "{}") root["memberCheck"] = s.memberCheck;  // lane member1 (likewise)
+  if (s.groundStress != "{}") root["groundStress"] = s.groundStress;  // lane ground2 (likewise)
   if (s.plumbing != "{}") root["plumbing"] = s.plumbing;  // lane mep1 (likewise)  // lane smalltools (likewise)
   if (s.siteNorth) {
     root["siteNorth"] = {{"angle", s.siteNorth->angle}, {"source", s.siteNorth->source},
@@ -1464,6 +1465,11 @@ Status deserializeDocument(const std::string& text, Document& document,
       const auto value = root.at("savedSelections").get<std::string>();
       if (!savedSelectionsTextValid(value)) throw std::runtime_error("savedSelections: not a list of selections");
       s.savedSelections = value;
+    }
+    if (root.contains("groundStress")) {  // lane ground2
+      const auto value = root.at("groundStress").get<std::string>();
+      if (!json::parse(value, nullptr, false).is_object()) throw std::runtime_error("groundStress: not an object");
+      s.groundStress = value;
     }
     if (root.contains("columnJoints")) {  // lane fix2
       const auto value = root.at("columnJoints").get<std::string>();

@@ -5047,6 +5047,14 @@ Status Modeler::setLoadInputs(const std::string& text) {
   return Status::success();
 }
 
+// Lane ground2 (docs/lanes/ground2.md).
+Status Modeler::setGroundStress(const std::string& text) {
+  if (!nlohmann::json::parse(text, nullptr, false).is_object()) return Status::failure("地盤・材料の許容応力度の入力が読めません");
+  if (text == document_.settings().groundStress) return Status::success();
+  editSettings(document_, history_, "Ground stress", [&](PersistentSettings& s) { s.groundStress = text; });
+  return Status::success();
+}
+
 // docs/lanes/beamcheck.md.
 Status Modeler::setBeamTimber(const std::string& text) {
   if (!nlohmann::json::parse(text, nullptr, false).is_object()) return Status::failure("梁の材の入力が読めません");

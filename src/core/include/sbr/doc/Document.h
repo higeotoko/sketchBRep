@@ -289,6 +289,9 @@ struct DocumentSettings {
   // Lane member1 (docs/lanes/member1.md): the member checks' inputs (MemberCheck.h): {"snow": {...}, "column_timber": {...},
   // "forces": {"role:column@1": {"gp": {"n_kn", "m_knm", "q_kn"}, "s", "w", "k", "source"}, "member:<key>": {...}}}.
   std::string memberCheck = "{}";
+  // Lane ground2 (docs/lanes/ground2.md): the inputs of the ground's, the rebar's and the concrete's allowable stresses (令90・91・93条)
+  // and of the contact pressure (GroundStress.h): {"ground": {...}, "rebar": {...}, "concrete": {...}, "loads": {...}}.
+  std::string groundStress = "{}";
 };
 
 // The part of the settings that belongs to the model's state (saved, undone
@@ -332,6 +335,7 @@ struct PersistentSettings {
   std::string columnJoints = "{}";       // lane fix2
   std::string seismicInputs = "{}";      // lane seismic1 (last)
   std::string memberCheck = "{}";        // lane member1 (the list in of() is by position)
+  std::string groundStress = "{}";       // lane ground2 (last)
 
   static PersistentSettings of(const DocumentSettings& s) {
     return {s.scenes,         s.sections, s.sectionDisplay, s.hiddenTags, s.levels, s.constructionOverrides,
@@ -341,7 +345,8 @@ struct PersistentSettings {
             s.drawingStyle, s.workGrid, s.floorPostProducts, s.loadInputs, s.beamTimber, s.siteFences, s.atticStorages,
             s.sheetScales, s.districtPlan, s.frameJoints, s.savedSelections, s.plumbing, s.columnJoints,
             s.seismicInputs,
-            s.memberCheck};
+            s.memberCheck,
+            s.sheetScales, s.districtPlan, s.frameJoints, s.savedSelections, s.plumbing, s.columnJoints, s.groundStress};
   }
   void applyTo(DocumentSettings& s) const {
     s.scenes = scenes;
@@ -380,6 +385,7 @@ struct PersistentSettings {
     s.columnJoints = columnJoints;
     s.seismicInputs = seismicInputs;
     s.memberCheck = memberCheck;  // lane member1
+    s.groundStress = groundStress;
     s.drawingStyle = drawingStyle;
     s.workGrid = workGrid;
   }
@@ -400,7 +406,8 @@ struct PersistentSettings {
            districtPlan == o.districtPlan && frameJoints == o.frameJoints &&
            savedSelections == o.savedSelections && plumbing == o.plumbing && columnJoints == o.columnJoints &&
            seismicInputs == o.seismicInputs &&
-           memberCheck == o.memberCheck;
+           memberCheck == o.memberCheck &&
+           groundStress == o.groundStress;
   }
   bool operator!=(const PersistentSettings& o) const { return !(*this == o); }
 };
