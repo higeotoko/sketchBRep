@@ -8644,7 +8644,7 @@ void GuiPhase1::levelsInElevationsAndPlans() {
   const auto choices = f.window.workPlaneChoices();
   QCOMPARE(choices.size(), std::size_t(3));
   QCOMPARE(choices[2].name, QStringLiteral("2FL"));
-  QVERIFY(std::abs(choices[2].offset - 3300) < 1e-9);
+  QVERIFY(std::abs(choices[2].offset - 3600) < 1e-9);
   // Back to 3D: the grid's names again, no datums.
   f.vp->unlockView();
   QCOMPARE(f.vp->elevationDatumCount(), 0);
