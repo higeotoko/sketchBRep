@@ -230,3 +230,25 @@ TEST_F(Polish2, TheCeilingTablesOfTheStoreysAreOne) {
   EXPECT_EQ(std::count_if(ceilings.begin(), ceilings.end(), [](const std::string& n) { return has(n, "天井仕上表"); }) <= 1, true) << json(ceilings).dump();
   EXPECT_EQ(at("2FL 天井伏図"), at("1FL 天井伏図") + 1) << json(ceilings).dump();
 }
+
+// 例題G's 2FL 天井伏図: the upper storey away from X1: the names of Y1.. by the storey, not where X1 was.
+TEST_F(Polish2, TheOtherWaysNamesComeWithTheStorey) {
+  ok("set_levels", {{"levels", json::array({{{"name", "GL"}, {"elevation", -500}}, {{"name", "1FL"}, {"elevation", 0}}, {{"name", "2FL"}, {"elevation", 2900}}})}});
+  ok("create_grid", {{"origin", {0, 0, 0}}, {"x_spacings", std::vector<double>(12, M)}, {"y_spacings", std::vector<double>(6, M)}});
+  ok("create_wall", {{"points", {{0, 0}, {12 * M, 0}, {12 * M, 6 * M}, {0, 6 * M}, {0, 0}}}, {"type", "exterior_siding"}, {"base", 0}, {"height", 2700}});
+  ok("create_wall", {{"points", {{8 * M, 0}, {12 * M, 0}, {12 * M, 6 * M}, {8 * M, 6 * M}, {8 * M, 0}}}, {"type", "exterior_siding"}, {"base", 2900}, {"height", 2700}});
+  ok("create_slab", {{"outline", {{8 * M, 0}, {12 * M, 0}, {12 * M, 6 * M}, {8 * M, 6 * M}}}, {"top", 2900}, {"thickness", 24}});
+  ok("create_room", {{"at", {3000, 2700}}, {"base", 0}, {"name", "居間"}});
+  ok("create_room", {{"at", {9000, 2700}}, {"base", 2900}, {"name", "寝室"}});
+  const auto made = set();
+  const draw::Sheet* s = sheet(made, "2FL 天井伏図");
+  ASSERT_TRUE(s);
+  EXPECT_FALSE(said(*s, "X1"));
+  const auto at = [&](const std::string& words) {
+    for (const auto& i : s->items)
+      if (i.kind == draw::Item::Kind::Text && i.text == words) return i.points.front().X();
+    ADD_FAILURE() << words;
+    return 0.0;
+  };
+  EXPECT_LT(at("X9") - at("Y3"), 30.0 * s->scale);  // 30 mm on the paper; 8 grid spaces are 7,280
+}

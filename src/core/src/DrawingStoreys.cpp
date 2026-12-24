@@ -265,7 +265,18 @@ void gridsOfStorey(View& view) {
       return c < lo[axis] - 300.0 || c > hi[axis] + 300.0;
     };
     const auto left = std::count_if(view.grids.begin(), view.grids.end(), [&](const GridMark& g) { return g.inPlan && g.family == family && !past(g); });
+    const std::size_t all = view.grids.size();
     if (left >= 2) view.grids.erase(std::remove_if(view.grids.begin(), view.grids.end(), past), view.grids.end());
+    // The other way's names stand off the lines' marked points, which may be on a line that is dropped (例題G's 2FL 天井伏図:
+    // Y1..Y7 at X1, 5 m left of the storey): moved along their own lines to the storey's side.
+    if (view.grids.size() == all) continue;
+    for (GridMark& g : view.grids) {
+      if (!g.inPlan || g.family == family) continue;
+      const double run = axis == 1 ? g.direction.Y() : g.direction.X();
+      if (std::abs(run) < 0.9) continue;
+      const double c = axis == 1 ? g.point.Y() : g.point.X();
+      g.point.Translate(gp_Vec2d(g.direction) * ((std::clamp(c, lo[axis], hi[axis]) - c) / run));
+    }
   }
 }
 
