@@ -387,7 +387,7 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   // docs/lanes/smallfix3.md (docs/406 その 3 の 5): a wall of 筋かい and 面材等 together takes its second specification here.
   walls_->horizontalHeaderItem(12)->setToolTip(
       tr("筋かいと面材を併用する壁は、「仕様」に一方、ここにもう一方を選びます（筋かい 1 つと面材等 1 つ）。\n"
-         "倍率は筋かいの分（高さの低減は筋かいだけ）＋面材等の分で、7 を超える時は 7（告示1100号 第三）。\n"
+         "倍率は筋かいの分（高さの低減は筋かいだけ）＋面材等の分で、7 を超える時は 7（告示1100号 第二第十三号）。\n"
          "N値には 7 で切らない実態の値を使います（国住指第147号）。併用しない壁は「（なし）」のまま。"));
   walls_->horizontalHeaderItem(10)->setToolTip(
       tr("筋かいを入れた柱と柱の間隔。高さが3200mmを超える筋かいで必要（壁倍率の低減に使う）。\n"

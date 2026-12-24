@@ -56,9 +56,8 @@ struct Storey {
 
 std::vector<Storey> storeysOf(const Document& document) {
   std::vector<Storey> out;
-  for (const FloorLevel& l : document.settings().levels)
-    if (isFloorLevelName(l.name))  // lane bugfix5: 「1階」 too
-      out.push_back({l.id, l.name, l.elevation, l.basement == "yes"});
+  for (const FloorLevel& l : buildingStoreys(document))  // lane lawaudit1: one per storey, not RFL nor a loft's floor
+    out.push_back({l.id, l.name, l.elevation, levelIsBasement(l)});
   std::sort(out.begin(), out.end(), [](const Storey& a, const Storey& b) { return a.elevation < b.elevation; });
   return out;
 }
@@ -260,12 +259,13 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
   // ロ: a storey with a bedroom, not the 避難階, above it: its stair down, at the top.
   for (int s : bedroomStoreys)
     if (evacuation >= 0 && s > evacuation) stairTop(s, "消防法施行令 第5条の7第1項第1号ロ・省令第7条第1号（階段の上端）");
-  // 省令第4条第2号: bedrooms on the 避難階 only: the top storey with a 居室, two or more up counting the 避難階 as one.
+  // 省令第4条第2号: bedrooms on the 避難階 only: the top storey with a 居室, 「避難階から上方に
+  // 数えた階数が二以上」: the 3rd or above (as 第1号 below; 消防安第220号: 3階建ての住宅の例). Lane lawaudit1: was the 2nd.
   if (evacuation >= 0 && !bedroomStoreys.empty() && *bedroomStoreys.rbegin() == evacuation && *bedroomStoreys.begin() == evacuation) {
     int topHabitable = -1;
     for (const Room& r : rooms)
       if (r.habitable && r.storey > topHabitable) topHabitable = r.storey;
-    if (topHabitable >= evacuation + 1) stairTop(topHabitable, "省令第138号 第4条第2号（寝室が避難階だけの時、居室のある最上階からの階段の上端）");
+    if (topHabitable >= evacuation + 2) stairTop(topHabitable, "省令第138号 第4条第2号（寝室が避難階だけの時、居室のある最上階からの階段の上端）");
   }
   // docs/lanes/smallrules.md: the 下端 of the stair coming down to a storey from the one above (省令第138号 第4条第1号・
   // 第3号ハ): on that storey, the stair's plan and 0.9 m round it (as the 上端). `exemptByTop`: none needed when the
@@ -676,7 +676,7 @@ PermitCheck homeFireAlarmCheck(const Document& document) {
   std::string details;
   if (a.smoke + a.heat == 0)
     details = "住宅用防災機器（煙式・熱式の感知器）の位置がありません（place_device）。住宅では、平面図に位置及び種類を書きます"
-              "（消防法第9条の2、規則第1条の3 表1）。";
+              "（消防法第9条の2、規則第1条の3 第1項 表二（六十五））。";
   else
     details = "煙式 " + std::to_string(a.smoke) + " 個、熱式 " + std::to_string(a.heat) + " 個を平面図に描きます。";
   if (a.places.empty())

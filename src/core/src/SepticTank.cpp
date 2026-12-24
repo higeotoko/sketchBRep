@@ -1,6 +1,6 @@
 // Lane septic (docs/lanes/septic.md): the septic tank's rows and table (SepticTank.h). The law's words and figures as
 // read on e-Gov (建築基準法 第31条, 施行令 第32条・第33条・第35条, 施行規則 第1条の3 第4項 表一（四）（十八）・表二, 浄化槽法
-// 第2条・第3条・第3条の2; read 2026-12-20) and the JIS A 3302-1988 text published by MLIT; nothing else.
+// 第2条・第3条・第3条の2; read 2026-12-20) and JIS A 3302-2000 表 2-イ as a 特定行政庁 quotes it (静岡県 住安第3117号, read 2026-12-24); nothing else.
 #include "sbr/doc/SepticTank.h"
 
 #include <algorithm>
@@ -50,7 +50,7 @@ Performance performanceOf(const SepticTank& t) {
   std::vector<std::string> given;
   if (t.bodRemoval) given.push_back("BOD 除去率 " + number(*t.bodRemoval) + "%");
   if (t.bodOut) given.push_back("放流水の BOD " + number(*t.bodOut) + " mg/L");
-  if (t.coliform) given.push_back("放流水の大腸菌数 " + number(*t.coliform, 0) + " 個/mL");
+  if (t.coliform) given.push_back("放流水の大腸菌数 " + number(*t.coliform, 0) + " CFU/mL");
   for (std::size_t i = 0; i < given.size(); ++i) p.words += (i ? "・" : "") + given[i];
   if (!t.bodRemoval && !t.bodOut) {
     p.state = "未入力";
@@ -79,7 +79,7 @@ Performance performanceOf(const SepticTank& t) {
   if (t.coliform) {
     const bool ok = *t.coliform <= kSepticColiformMax + 1e-9;
     out = out || !ok;
-    checks.push_back("大腸菌数 800 個/mL 以下" + std::string(ok ? "（値内）" : "（超える）"));
+    checks.push_back("大腸菌数 800 CFU/mL 以下" + std::string(ok ? "（値内）" : "（超える）"));
   }
   p.words += "。令第32条（" + need.words.substr(0, need.words.find("：")) + "）：";
   for (std::size_t i = 0; i < checks.size(); ++i) p.words += (i ? "・" : "") + checks[i];
@@ -144,11 +144,14 @@ SepticPeopleReference septicPeopleReference(const Document& document) {
     r.words = "延べ面積が出ない（床・室が無い）ので、JIS A 3302 の住宅の式の参考値は出せない";
     return r;
   }
-  const double n = r.area <= 100 ? 5.0 : r.area > 220 ? 10.0 : 5.0 + (r.area - 100.0) / 30.0;
+  // Lane lawaudit1: 告示3184号 names JIS A 3302 without a year: the edition now used is the 2000 one (静岡県 住安第3117号 quotes its 表 2-イ
+  // 住宅: 130 m² 以下 5 人, 超える 7 人). The 1988 edition's formula (n = 5 + (A − 100) / 30) was used here before.
+  const double n = r.area <= 130 ? 5.0 : 7.0;
   r.people = n;
-  r.words = "参考：JIS A 3302-1988 の住宅の式 n = 5 + (A − 100)/30（A ≤ 100 m² は 5 人、A > 220 m² は 10 人）で 延べ面積 " +
-            number(r.area, 2) + " m² → " + number(n, 1) +
-            " 人（一戸建ての住宅として。端数の扱いは本文に無い。共同住宅・他の用途は人が算定）";
+  r.words = "参考：JIS A 3302-2000 表 2-イ 住宅（延べ面積 A ≤ 130 m² は 5 人、130 m² を超えると 7 人）で 延べ面積 " + number(r.area, 2) + " m² → " +
+            number(n, 0) +
+            " 人（一戸建ての住宅として。境の 130 m² は地域の平均の延べ面積で増減でき、特定行政庁が決めた値がある時はそれによる：例 静岡県は 145 m²。"
+            "二世帯の住宅・共同住宅・他の用途は人が算定）";
   return r;
 }
 
@@ -258,7 +261,7 @@ draw::Table septicSpecTable(const Document& document) {
     t.rows.push_back({prefix + "浄化槽の汚物処理性能", row, p.state});
     const auto figure = [&](const std::string& what, const std::optional<double>& v, const std::string& unit,
                             std::optional<double> limit, bool atLeast) {
-      std::string words = v ? number(*v, unit == "個/mL" ? 0 : 1) + " " + unit : std::string("未入力");
+      std::string words = v ? number(*v, unit == "CFU/mL" ? 0 : 1) + " " + unit : std::string("未入力");
       std::string state = v ? "未評価" : "未入力";
       if (v && limit) {
         const bool ok = atLeast ? *v >= *limit - 1e-9 : *v <= *limit + 1e-9;
@@ -269,7 +272,7 @@ draw::Table septicSpecTable(const Document& document) {
     };
     figure("BOD の除去率", k.bodRemoval, "%", need.known ? std::optional<double>(need.minRemoval) : std::nullopt, true);
     figure("放流水の BOD", k.bodOut, "mg/L", need.known ? std::optional<double>(need.maxBod) : std::nullopt, false);
-    figure("放流水の大腸菌数（同項第二号）", k.coliform, "個/mL", kSepticColiformMax, false);
+    figure("放流水の大腸菌数（同項第二号）", k.coliform, "CFU/mL", kSepticColiformMax, false);
     std::string people = k.people ? number(*k.people) + " 人" : std::string("未入力");
     people += "。算出方法：" + (k.peopleMethod.empty() ? std::string("未入力") : k.peopleMethod);
     t.rows.push_back({prefix + "浄化槽の処理対象人員及びその算出方法", people,
@@ -285,7 +288,7 @@ draw::Table septicSpecTable(const Document& document) {
   t.notes.push_back(std::string(kLaw) + "「浄化槽の仕様書」。値は人が入れたまま。");
   t.notes.push_back("性能は令第32条第1項（表と第二号）に照らした。第2項・第3項は照らしていない。審査の合否ではありません。");
   if (reference.people)
-    t.notes.push_back("処理対象人員の参考：JIS A 3302-1988 の住宅の式で " + number(*reference.people) + " 人（延べ面積 " +
+    t.notes.push_back("処理対象人員の参考：JIS A 3302-2000 の住宅の表で " + number(*reference.people) + " 人（延べ面積 " +
                       number(reference.area, 2) + " m²。昭和44年建設省告示第3184号）。");
   return t;
 }
@@ -316,7 +319,7 @@ std::string septicInfoJson(const Document& document) {
   const SepticPeopleReference r = septicPeopleReference(document);
   out["people_reference"] = {{"people", r.people ? json(*r.people) : json(nullptr)}, {"area_m2", r.area}, {"words", r.words}};
   out["basis"] = "建築基準法 第31条、施行令 第32条・第33条・第35条、施行規則 第1条の3 第4項 表一（四）（十八）・表二（一）（八）、"
-                 "浄化槽法 第3条の2（e-Gov、2026-12-20 確認）。処理対象人員の参考値は JIS A 3302-1988（国土交通省の掲載）の住宅の式";
+                 "浄化槽法 第3条の2（e-Gov、2026-12-20 確認）。処理対象人員の参考値は JIS A 3302-2000 表 2-イ 住宅（静岡県 令和3年2月1日 住安第3117号の引用、2026-12-24 確認）";
   return out.dump();
 }
 

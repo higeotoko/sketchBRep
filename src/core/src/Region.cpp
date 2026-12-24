@@ -519,7 +519,7 @@ std::vector<RegionItem> regionItems(const Region& r) {
   item("basement_ground", "地下室の地盤面の条例（法52条5項）", !r.basementGround.source.url.empty(), r.basementGround.source,
        "条例で地盤面を別に定めるか、その区域・用途・高低差の条件");
   item("shadow_regulation", "日影規制の条例（法56条の2）", r.shadow.known(), r.shadow.source,
-       "日影規制の条例の表（対象区域・号・測定面）。軒の高さ 7 m・高さ 10 m 以下の建物は条例によらず対象外と出します");
+       "日影規制の条例の表（対象区域・号・測定面）。軒の高さ 7 m 以下・地上 2 階以下・高さ 10 m 以下の建物は条例によらず対象外と出します");
   item("building_ordinance", "建築の上乗せの条例（がけ・路地状・角敷地など）", !r.buildingOrdinance.url.empty(), r.buildingOrdinance,
        "都道府県・区市の建築の条例", true);
   // docs/research/regional_layers_nationwide.md §5 の 5〜10・12: the shapes the code does not read yet (オーナー

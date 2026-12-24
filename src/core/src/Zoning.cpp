@@ -550,16 +550,23 @@ RoadFloorAreaRatio roadFloorAreaRatio(const Document& document) {
   static const std::set<std::string> second{"mid_high_1", "mid_high_2", "residential_1", "residential_2", "quasi_residential"};
   out.item = first.count(zone) ? 1 : second.count(zone) ? 2 : 3;
   out.coefficient = out.item == 3 ? 0.6 : 0.4;
-  out.percent = std::round(out.widthM * 100.0 * out.coefficient * 100.0) / 100.0;
+  out.percent = std::floor(out.widthM * 100.0 * out.coefficient * 100.0 + 1e-6) / 100.0;  // lane lawaudit1: never over the law's
   const std::string tenths = out.item == 3 ? "6/10" : "4/10";
   out.note = "法第52条第2項第" + std::string(out.item == 1 ? "一" : out.item == 2 ? "二" : "三") + "号（" + zoneNameOf(zone) + "）：前面道路 " +
-             fixed(out.widthM, 2) + " m × " + tenths + " ＝ " + fixed(out.percent, 0) + " %";
+             fixed(out.widthM, 2) + " m × " + tenths + " ＝ " + ratioLimitText(out.percent) + " %";
   if (counted4) out.note += "（法第42条第2項の道路：中心線から 2 m の線を境界線とみなすので、幅員 4 m として）";
   if (out.item == 2) out.note += "。特定行政庁が指定する区域では 6/10（区域は確かめていない）";
   if (out.item == 3) out.note += "。特定行政庁が指定する区域では 4/10 又は 8/10（区域は確かめていない）";
   if (out.item == 2) out.note += "。高層住居誘導地区の住宅（同号括弧書き）は見ていない";
   out.note += "。" + source;
   return out;
+}
+
+std::string ratioLimitText(double percent) {
+  std::string s = fixed(percent, 2);
+  while (s.back() == '0') s.pop_back();
+  if (s.back() == '.') s.pop_back();
+  return s;
 }
 
 std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document, std::optional<double> coveragePercent,
@@ -604,7 +611,7 @@ std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document
       } catch (...) {
       }
       if (l > 0 && road.percent < l - 1e-9) {
-        far = fixed(road.percent, 0);
+        far = ratioLimitText(road.percent);  // lane lawaudit1: as it is (218.8 %), not rounded up to 219 %
         byRoad = true;
       }
     }
@@ -616,7 +623,7 @@ std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document
       }
       const std::string plan = actual ? fixed(*actual, 2) + " %" : "未計算";
       if (limit.empty()) return plan + "（" + word + " " + missing + "）";
-      const std::string designated = (l > 0 ? fixed(l, 0) : limit) + " %";
+      const std::string designated = (l > 0 ? ratioLimitText(l) : limit) + " %";
       if (!actual || !(l > 0)) return plan + "（" + word + " " + designated + "）";
       return plan + (*actual <= l + 1e-9 ? " ≦ " : " ＞ ") + designated;
     };
