@@ -7,11 +7,21 @@
 #include <map>
 #include <optional>
 
+#include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <TopAbs_ShapeEnum.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Shape.hxx>
+#include <TopoDS_Vertex.hxx>
+#include <gp_Pnt.hxx>
+#include <gp_Pnt2d.hxx>
 #include <gp_Trsf.hxx>
 #include <nlohmann/json.hpp>
 
 #include "DrawingInternal.h"
+#include "PrecutTables.h"
+#include "sbr/ConstructionWall.h"
 #include "sbr/doc/CeilingPlan.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"
@@ -52,11 +62,19 @@ std::optional<Box3> boxOfObject(const Document& document, const Object& o) {
 bool inScope(const Document& document, const ViewSpec& spec, const Object& o) {
   if (!spec.includeHidden && !document.isVisible(o.id)) return false;
   if (!spec.within.empty() && o.id != spec.within && !document.isAncestor(spec.within, o.id)) return false;
+  // Lane precut1: of the roof this 小屋伏図 is of (makeView's own rule: the 下屋 and the 登り梁's sheet apart).
+  if (spec.framingPreset == "roof" && !spec.roofZone.empty() && (attr(o, "roof_zone") == "lower") != (spec.roofZone == "lower")) return false;
+  if (!spec.roles.empty()) {
+    const std::string key = attr(o, "frame_key");
+    const bool listed = std::find(spec.roles.begin(), spec.roles.end(), attr(o, "kind")) != spec.roles.end() &&
+                        (spec.rolesInKeys.empty() || std::any_of(spec.rolesInKeys.begin(), spec.rolesInKeys.end(), [&](const std::string& k) { return key.rfind(k, 0) == 0; }));
+    if (listed == spec.withoutRoles) return false;
+  }
   return spec.tags.empty() || std::find(spec.tags.begin(), spec.tags.end(), o.layer) != spec.tags.end();
 }
-std::string joinedWords(const std::vector<std::string>& words, std::size_t most = 12) {
+std::string joinedWords(const std::vector<std::string>& words, std::size_t most = 12, const char* between = "・") {
   std::string s;
-  for (std::size_t k = 0; k < words.size() && k < most; ++k) s += (s.empty() ? "" : "・") + words[k];
+  for (std::size_t k = 0; k < words.size() && k < most; ++k) s += (s.empty() ? "" : between) + words[k];
   return words.size() > most ? s + " ほか " + std::to_string(words.size() - most) + " か所" : s;
 }
 // A height in a storey: from the floor level under it.
@@ -185,6 +203,117 @@ Chain chainAlong(int family, double c, std::vector<double> points) {
   // along x: its side n is +y; along y: its side n is -x
   return family == 0 ? Chain{gp_Pnt2d(0, c), gp_Vec2d(1, 0), gp_Vec2d(0, 1), std::move(points)}
                      : Chain{gp_Pnt2d(c, 0), gp_Vec2d(0, 1), gp_Vec2d(-1, 0), std::move(points)};
+}
+
+// Lane precut1: 「X3・X5 通り」 for a member across, 「Y5+150」 along.
+std::string signedOffset(double d) { return std::string(d >= 0 ? "+" : "−") + thousands(std::abs(d)); }
+double fromAxis(const std::vector<double>& axes, double at) {
+  double best = 1e300;
+  for (const double a : axes)
+    if (std::abs(at - a) < std::abs(best)) best = at - a;
+  return best;
+}
+// Lane precut1: where the ▽ are (they are drawn with no figure): the usual distance from the grid line once, the others by
+// name. `kinds`: the members this sheet names.
+void addJointPlaces(const Document& document, const ViewSpec& spec, View& view, const Sheet& s, const std::set<std::string>& kinds, bool anyTag) {
+  std::map<long long, std::set<std::string>> by;  // the distance from the nearest grid line -> the places
+  std::map<long long, int> count;
+  for (const auto& [id, points] : jointsInMembers(document)) {
+    const Object* o = document.find(id);
+    if (!o || !kinds.count(attr(*o, "kind"))) continue;
+    if (anyTag ? !document.isVisible(o->id) : !inScope(document, spec, *o)) continue;
+    const auto b = boxOfObject(document, *o);
+    if (!b) continue;
+    const gp_Pnt2d p = s.uv(b->x0, b->y0, b->z1), q = s.uv(b->x1, b->y1, b->z1);
+    const int family = std::abs(q.X() - p.X()) >= std::abs(q.Y() - p.Y()) ? 0 : 1;
+    const double across = family == 0 ? (p.Y() + q.Y()) / 2 : (p.X() + q.X()) / 2;
+    for (const gp_Pnt& j : points) {
+      const gp_Pnt2d c = s.uv(j.X(), j.Y(), j.Z());
+      if (!s.here(c) || s.axes(family).empty()) continue;
+      const double along = family == 0 ? c.X() : c.Y();
+      const long long d = std::llround(fromAxis(s.axes(family), along));
+      by[d].insert(s.nameAt(1 - family, across) + " 通りの " + s.nameAt(family, along));
+      ++count[d];
+    }
+  }
+  if (by.empty()) return;
+  const auto most = std::max_element(count.begin(), count.end(), [](const auto& a, const auto& b) { return a.second < b.second; })->first;
+  std::string note = "継手（▽）の位置：近い通り芯から " + signedOffset(static_cast<double>(most)) + "（＋は図の右・上）";
+  std::vector<std::string> others;
+  for (const auto& [d, places] : by)
+    if (d != most) others.insert(others.end(), places.begin(), places.end());
+  if (!others.empty()) note += "。ほか：" + joinedWords(others, 24);
+  // the sills' bolts are put past the joint on the later piece (ConstructionFrame.cpp): it is the 上木; the beams' is not decided
+  view.calculationNotes.push_back(note + (anyTag ? "。上木は＋の側の材（M12 のある側）。継手の形は 未入力。" : "。継手の形・上木と下木の別は 未入力。"));
+}
+
+// Lane precut1: what a foundation is built by and the plan's marks do not say: the 玄関's lowered stem (its words stood outside a
+// plan cut into parts and were lost), a sill that stops with nothing told of the stem, the columns with an M16 and their metal.
+void addFoundationWords(const Document& document, const ViewSpec& spec, const json& manifest, const std::vector<Box3>& sills, double top,
+                        std::vector<std::string>& notes, const Sheet& s) {
+  struct Gap {
+    int family;
+    double c, lo, hi;
+  };
+  std::vector<Gap> told;
+  std::vector<std::string> lowered;
+  double usual = std::nan("");
+  for (const FloorLevel& l : document.settings().levels)
+    if (const std::string end = "基礎天端"; l.name.size() >= end.size() && l.name.compare(l.name.size() - end.size(), end.size(), end) == 0) usual = l.elevation;
+  if (manifest.is_object() && manifest.contains("entrances") && manifest.at("entrances").is_array())
+    for (const auto& e : manifest.at("entrances")) {
+      if (!e.is_object() || !e.contains("from") || !e.contains("to")) continue;
+      const gp_Pnt2d a = s.uv(e.at("from")[0].get<double>(), e.at("from")[1].get<double>(), top), b = s.uv(e.at("to")[0].get<double>(), e.at("to")[1].get<double>(), top);
+      const int family = std::abs(b.X() - a.X()) >= std::abs(b.Y() - a.Y()) ? 0 : 1;
+      const double c = family == 0 ? (a.Y() + b.Y()) / 2 : (a.X() + b.X()) / 2;
+      const auto [lo, hi] = std::minmax({family == 0 ? a.X() : a.Y(), family == 0 ? b.X() : b.Y()});
+      told.push_back({family, c, lo, hi});
+      std::string height = "未入力";
+      if (e.contains("stem_top_z") && e.at("stem_top_z").is_number()) {
+        const double z = e.at("stem_top_z").get<double>(), v = z - draw::detail::levelDatumZ(document);
+        height = (std::abs(v) < 0.5 ? std::string("±0") : signedOffset(v)) + (std::isnan(usual) ? std::string() : "（基礎天端より " + thousands(usual - z) + " 低い）");
+      }
+      lowered.push_back(s.nameAt(1 - family, c) + " 通りの " + s.nameAt(family, lo) + "〜" + s.nameAt(family, hi) + " 立上り天端 " + height);
+    }
+  if (!lowered.empty()) notes.push_back("玄関：土台なし・立上りを下げる：" + joinedWords(lowered) + "。高さは軸組図の高さの印と同じ ±0 から。");
+  // the sills of one line, one after the other: the gap between them
+  std::vector<Gap> spans;
+  for (const Box3& b : sills) {
+    const gp_Pnt2d p = s.uv(b.x0, b.y0, top), q = s.uv(b.x1, b.y1, top);
+    const double w = std::abs(q.X() - p.X()), h = std::abs(q.Y() - p.Y());
+    const int family = w >= h ? 0 : 1;
+    const auto [lo, hi] = std::minmax({family == 0 ? p.X() : p.Y(), family == 0 ? q.X() : q.Y()});
+    spans.push_back({family, family == 0 ? (p.Y() + q.Y()) / 2 : (p.X() + q.X()) / 2, lo, hi});
+  }
+  std::sort(spans.begin(), spans.end(), [](const Gap& a, const Gap& b) {
+    return a.family != b.family ? a.family < b.family : std::abs(a.c - b.c) > 20.0 ? a.c < b.c : a.lo < b.lo;
+  });
+  // only over a door's opening: an outer line's gap, not two walls apart on one line
+  Box2 all;
+  for (const Gap& g : spans) all.add(g.family == 0 ? gp_Pnt2d(g.lo, g.c) : gp_Pnt2d(g.c, g.lo)), all.add(g.family == 0 ? gp_Pnt2d(g.hi, g.c) : gp_Pnt2d(g.c, g.hi));
+  std::vector<std::string> open;
+  for (std::size_t k = 1; k < spans.size(); ++k) {
+    const Gap &a = spans[k - 1], &b = spans[k];
+    if (a.family != b.family || std::abs(a.c - b.c) > 20.0 || b.lo - a.hi < 300.0 || b.lo - a.hi > 2000.0) continue;
+    const bool outer = a.family == 0 ? a.c < all.y0 + 200 || a.c > all.y1 - 200 : a.c < all.x0 + 200 || a.c > all.x1 - 200;
+    if (!outer) continue;
+    if (std::any_of(told.begin(), told.end(), [&](const Gap& t) { return t.family == a.family && std::abs(t.c - a.c) < 200.0 && t.lo < b.lo && t.hi > a.hi; })) continue;
+    open.push_back(s.nameAt(1 - a.family, a.c) + " 通りの " + s.nameAt(a.family, a.hi) + "〜" + s.nameAt(a.family, b.lo));
+  }
+  if (!open.empty()) notes.push_back("土台が無い所：" + joinedWords(open) + "。立上りの天端をどこまで下げるかは 未入力（基礎の生成をやり直すと、土間に合わせて下げた高さが入ります）。");
+  // △
+  std::map<std::string, std::string> names;
+  for (const auto& m : construction::jointMethods()) names[m.mark] = m.abbreviation;
+  std::map<std::string, std::vector<std::string>> metals;
+  for (const auto& h : draw::detail::holdDownColumns(document)) {
+    if (!h.firstStorey || !h.foot) continue;
+    const gp_Pnt2d p = s.uv(h.x, h.y, top);
+    if (spec.window && !s.here(p)) continue;
+    metals[h.mark + " " + names[h.mark]].push_back(s.nameAt(0, p.X()) + "・" + s.nameAt(1, p.Y()));
+  }
+  std::string words;
+  for (const auto& [mark, places] : metals) words += (words.empty() ? "" : "／") + mark + "：" + joinedWords(places, 40, "、");
+  if (!words.empty()) notes.push_back("△（M16）の柱と柱脚の金物：" + words + (words.find("×2") == std::string::npos ? "" : "（×2 は 1 本の柱に M16 を 2 本）") + "。");
 }
 
 void addFoundationMarks(const Document& document, const ViewSpec& spec, View& view, Sheet& s) {
@@ -337,6 +466,9 @@ void addFoundationMarks(const Document& document, const ViewSpec& spec, View& vi
     if (size("edge_width") > 0) widths += "・外周の底の幅 " + thousands(size("edge_width"));
   }
   if (!widths.empty()) notes.push_back("基礎の幅（特記の無い所は全部同じ）：" + widths + "。立上りは土台の芯が中心。");
+
+  addFoundationWords(document, spec, manifest, sills, top, notes, s);  // lane precut1
+  addJointPlaces(document, spec, view, s, {"sill"}, true);
 
   // F1 on an inner stem too: the same section, or its own figure beside it.
   for (const SillLine* inner : inners) {
@@ -499,9 +631,10 @@ void addFloorTops(const Document& document, const std::vector<Beam>& beams, View
       for (const Beam* b : members) {
         const gp_Pnt2d mid((b->r.x0 + b->r.x1) / 2, (b->r.y0 + b->r.y1) / 2);
         if (!s.here(mid)) continue;
-        const std::string own = "天端 " + heightFromFloor(document, static_cast<double>(z));
+        // Lane precut1: whose it is (several beams meet where it is written: 例題F X4・Y5).
+        const std::string own = s.nameAt(b->family == 0 ? 1 : 0, b->c()) + " 通りの" + name + " 天端 " + heightFromFloor(document, static_cast<double>(z));
         if (!s.words(mid, own, 12.0))
-          others.push_back(name + "（" + s.nameAt(b->family == 0 ? 1 : 0, b->c()) + " 通り " + s.nameAt(b->family, b->lo()) + "〜" + s.nameAt(b->family, b->hi()) + "）" + own);
+          others.push_back(own + "（" + s.nameAt(b->family, b->lo()) + "〜" + s.nameAt(b->family, b->hi()) + "）");
       }
     }
   }
@@ -519,11 +652,217 @@ const std::map<std::string, std::string>& levelMembers(const std::string& preset
   return preset == "second_floor" ? kUpper : preset == "roof" ? kRoof : kFirst;
 }
 
+// The columns of the storey over this floor (its beams' or sills' tops at `top`) that stand off the grid lines, along the wall
+// line they are on (lane sitefix2: the second storey's; lane precut1: the first's, on the 1階床伏図).
+void addColumnPlaces(const Document& document, const ViewSpec& spec, View& view, Sheet& s, double top, bool upper) {
+  std::map<std::pair<int, long long>, std::pair<double, std::vector<std::pair<double, double>>>> rows;  // (along, across) -> its columns
+  double half = 60.0;
+  for (const Object& o : document.objects()) {
+    const std::string kind = attr(o, "kind");
+    if ((kind != "column" && (upper || kind != "through_column")) || attr(o, "display_only") == "true" || (!spec.within.empty() && o.id != spec.within && !document.isAncestor(spec.within, o.id)) || !document.isVisible(o.id)) continue;
+    const auto b = boxOfObject(document, o);
+    if (!b || std::abs(b->z0 - top) > 300.0) continue;
+    const gp_Pnt2d c = s.uv((b->x0 + b->x1) / 2, (b->y0 + b->y1) / 2, b->z0);
+    half = std::max(half, std::max(b->x1 - b->x0, b->y1 - b->y0) / 2);
+    for (const int family : {0, 1}) {
+      const double at = family == 0 ? c.X() : c.Y(), across = family == 0 ? c.Y() : c.X();
+      if (s.onAxis(family, at)) continue;
+      auto& row = rows[{family, std::llround(across)}];
+      row.first = across;
+      row.second.push_back({at, at});
+    }
+  }
+  std::vector<std::string> noPlace;
+  bool any = false;
+  for (const auto& [key, row] : rows)
+    for (const auto& p : nearestChains(s.axes(key.first), row.second)) {
+      const double mid = (p.front() + p.back()) / 2;
+      if (!s.here(key.first == 0 ? gp_Pnt2d(mid, row.first) : gp_Pnt2d(row.first, mid))) continue;
+      any = true;
+      if (s.chain(chainAlong(key.first, row.first, p), besides(s, key.first, row.first, half + 0.6 * s.sp, key.first == 0 ? 1.0 : -1.0), 2.0, 14.0)) continue;
+      for (const auto& c : row.second)
+        if (c.first >= p.front() - kSame && c.first <= p.back() + kSame) noPlace.push_back(s.nameAt(1 - key.first, row.first) + " 通りの " + s.nameAt(key.first, c.first));
+    }
+  if (any) view.calculationNotes.push_back((upper ? std::string("通り芯から外れた 2 階の柱（二重の□）") : std::string("通り芯から外れた 1 階の柱（□）")) + "は、近い通り芯からの寸法を書いています。" +
+                                           (noPlace.empty() ? std::string() : "書く場所が無い柱：" + joinedWords(noPlace, 20)));
+}
+
+// Lane precut1: a member's mark written over the sign of its own joint blanks it: put beside it along the member instead, where
+// the member still goes on (its words are on its middle; a joint 150 past a grid line is often right there).
+void marksOffJoints(View& view, const std::vector<gp_Pnt2d>& joints, double sp, double height) {
+  for (View::MemberMark& m : view.members) {
+    if (m.body.empty()) continue;
+    Box2 body;
+    for (const gp_Pnt2d& p : m.body) body.add(p);
+    const bool flat = body.x1 - body.x0 >= body.y1 - body.y0;
+    const double lo = flat ? body.x0 : body.y0, hi = flat ? body.x1 : body.y1;
+    // the words lie level: long along a level member, their height along an upright one
+    const double clear = (flat ? wordWidth(m.text.substr(0, m.text.find(' ')) + " 240", height) / 2 + 1.5 : height + 1.0) * sp;
+    std::vector<double> on;
+    for (const gp_Pnt2d& j : joints)
+      if (body.grown(1.0).has(j)) on.push_back(flat ? j.X() : j.Y());
+    const auto free = [&](double t) { return t > lo + clear && t < hi - clear && std::none_of(on.begin(), on.end(), [&](double j) { return std::abs(j - t) < clear - 1e-6; }); };
+    const double at = flat ? m.at.X() : m.at.Y();
+    if (std::none_of(on.begin(), on.end(), [&](double j) { return std::abs(j - at) < clear - 1e-6; })) continue;
+    std::optional<double> best;
+    for (const double j : on)
+      for (const double t : {j - clear, j + clear})
+        if (free(t) && (!best || std::abs(t - at) < std::abs(*best - at))) best = t;
+    if (best) flat ? m.at.SetX(*best) : m.at.SetY(*best);
+  }
+}
+
+// Lane precut1: the ▽ of this 伏図's members, and the joints it has no ▽ for (根太・垂木).
+void addPlanJoints(const Document& document, const ViewSpec& spec, View& view, const Sheet& s) {
+  static const std::set<std::string> kSigned{"floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "ridge", "purlin"};
+  addJointPlaces(document, spec, view, s, kSigned, false);
+  std::vector<gp_Pnt2d> signs;
+  for (const auto& [id, points] : jointsInMembers(document))
+    if (const Object* o = document.find(id); o && kSigned.count(attr(*o, "kind")) && inScope(document, spec, *o))
+      for (const gp_Pnt& j : points) signs.push_back(s.uv(j.X(), j.Y(), j.Z()));
+  marksOffJoints(view, signs, s.sp, s.height);
+  std::map<std::string, std::set<std::string>> slight;  // the role's name -> the lines its joints are over
+  for (const auto& [id, points] : jointsInMembers(document)) {
+    const Object* o = document.find(id);
+    if (!o || !inScope(document, spec, *o)) continue;
+    const std::string kind = attr(*o, "kind");
+    if (kind != "joist" && kind != "rafter") continue;
+    const auto b = boxOfObject(document, *o);
+    if (!b) continue;
+    const gp_Pnt2d p = s.uv(b->x0, b->y0, b->z1), q = s.uv(b->x1, b->y1, b->z1);
+    const int family = std::abs(q.X() - p.X()) >= std::abs(q.Y() - p.Y()) ? 0 : 1;
+    for (const gp_Pnt& j : points) {
+      const gp_Pnt2d c = s.uv(j.X(), j.Y(), j.Z());
+      if (s.here(c)) slight[kind == "joist" ? "根太" : "垂木"].insert(s.nameAt(family, family == 0 ? c.X() : c.Y()));
+    }
+  }
+  for (const auto& [name, places] : slight)
+    view.calculationNotes.push_back(name + "の継手（印は描いていない）：" + joinedWords({places.begin(), places.end()}, 16) + " の上。");
+}
+
+// Lane precut1: the 火打梁 are slanted: the two ends of its centre line from the grid lines' crossing of its corner.
+void addCornerBraces(const Document& document, const ViewSpec& spec, View& view, const Sheet& s) {
+  std::map<std::pair<long long, long long>, std::vector<std::string>> by;
+  for (const Object& o : document.objects()) {
+    if (attr(o, "kind") != "horizontal_brace" || attr(o, "display_only") == "true" || !inScope(document, spec, o)) continue;
+    const auto b = boxOfObject(document, o);
+    if (!b || s.axes(0).empty() || s.axes(1).empty()) continue;
+    const gp_Pnt2d p = s.uv(b->x0, b->y0, b->z1), q = s.uv(b->x1, b->y1, b->z1), c((p.X() + q.X()) / 2, (p.Y() + q.Y()) / 2);
+    if (!s.here(c)) continue;
+    // its box is its length and its width along both ways (45°): the half of its centre line along an axis
+    const double side = std::abs(q.X() - p.X()), other = std::abs(q.Y() - p.Y());
+    std::array<double, 2> low{1e300, 1e300}, high{-1e300, -1e300};  // its corners along the two diagonals
+    const TopoDS_Shape shape = document.worldShape(o);
+    for (TopExp_Explorer v(shape, TopAbs_VERTEX); v.More(); v.Next()) {
+      const gp_Pnt w = BRep_Tool::Pnt(TopoDS::Vertex(v.Current()));
+      const gp_Pnt2d f = s.uv(w.X(), w.Y(), w.Z());
+      const std::array<double, 2> along{(f.X() + f.Y()) / std::sqrt(2.0), (f.X() - f.Y()) / std::sqrt(2.0)};
+      for (std::size_t k = 0; k < 2; ++k) low[k] = std::min(low[k], along[k]), high[k] = std::max(high[k], along[k]);
+    }
+    const double width = std::min(high[0] - low[0], high[1] - low[1]);
+    const double half = (side - width / std::sqrt(2.0)) / 2;
+    if (width <= 0 || half <= 0 || std::abs(side - other) > 2.0) continue;
+    // the corner: the crossing the brace's two ends are square to
+    std::optional<std::pair<double, double>> corner;
+    double least = 1e300;
+    for (const double x : s.axes(0))
+      for (const double y : s.axes(1)) {
+        const double off = std::max(std::abs(std::abs(x - c.X()) - half), std::abs(std::abs(y - c.Y()) - half));
+        if (off < least) least = off, corner = std::make_pair(x, y);
+      }
+    if (!corner || least > 200.0) continue;
+    const auto reach = [&](double at, double middle) { return std::llround(std::abs(middle - at) + half); };
+    by[{reach(corner->first, c.X()), reach(corner->second, c.Y())}].push_back(s.nameAt(0, corner->first) + "・" + s.nameAt(1, corner->second));
+  }
+  std::vector<std::string> words;
+  for (const auto& [d, corners] : by)
+    words.push_back("隅から X 方向 " + thousands(static_cast<double>(d.first)) + "・Y 方向 " + thousands(static_cast<double>(d.second)) + "（隅：" + joinedWords(corners, 16, "、") + "）");
+  if (!words.empty()) view.calculationNotes.push_back("火打梁の芯の両端（通り芯の交点から）：" + joinedWords(words, 6, "、") + "。");
+}
+
+// Lane precut1: the 床下点検口 on the 1階床伏図 (the floor framing is cut for it), and what runs under its middle.
+void addFloorHatches(const Document& document, View& view, Sheet& s) {
+  std::vector<std::string> places, crossed;
+  for (const Object& o : document.objects()) {
+    if (attr(o, "device") != "floor_hatch" || !document.isVisible(o.id)) continue;
+    const auto b = boxOfObject(document, o);
+    if (!b) continue;
+    const double x = (b->x0 + b->x1) / 2, y = (b->y0 + b->y1) / 2;
+    if (std::none_of(document.objects().begin(), document.objects().end(), [&](const Object& f) {
+          if (attr(f, "kind") != "sill") return false;
+          const auto t = boxOfObject(document, f);
+          return t && std::abs(t->z1 - b->z0) < 600.0;
+        }))
+      continue;  // of another floor
+    const gp_Pnt2d c = s.uv(x, y, b->z0);
+    if (!s.here(c)) continue;
+    const double h = 1.5 * s.sp;  // a sign, not its size (none is given): the 平面図's dashed square
+    s.keep({segment(Pen::Hidden, c.Translated(gp_Vec2d(-h, -h)), c.Translated(gp_Vec2d(h, -h))), segment(Pen::Hidden, c.Translated(gp_Vec2d(h, -h)), c.Translated(gp_Vec2d(h, h))),
+            segment(Pen::Hidden, c.Translated(gp_Vec2d(h, h)), c.Translated(gp_Vec2d(-h, h))), segment(Pen::Hidden, c.Translated(gp_Vec2d(-h, h)), c.Translated(gp_Vec2d(-h, -h)))});
+    s.words(c.Translated(gp_Vec2d(h, h)), "床下点検口", 14.0);
+    const std::string place = s.nameAt(0, c.X()) + "・" + s.nameAt(1, c.Y());
+    places.push_back(place);
+    std::set<std::string> under;
+    for (const Object& m : document.objects()) {
+      const std::string kind = attr(m, "kind");
+      if ((kind != "floor_girder" && kind != "joist" && kind != "sill") || attr(m, "display_only") == "true" || !document.isVisible(m.id)) continue;
+      const auto t = boxOfObject(document, m);
+      if (t && x > t->x0 - 1 && x < t->x1 + 1 && y > t->y0 - 1 && y < t->y1 + 1 && std::abs(t->z1 - b->z0) < 600.0)
+        under.insert(kind == "floor_girder" ? "大引" : kind == "joist" ? "根太" : "土台");
+    }
+    if (!under.empty()) crossed.push_back(place + " の真下に" + joinedWords({under.begin(), under.end()}));
+  }
+  if (!places.empty()) view.calculationNotes.push_back("床下点検口（破線の□。大きさは記号）の中心：" + joinedWords(places) + "。開口の寸法・まわりの受け材は 未入力。");
+  if (!crossed.empty()) view.calculationNotes.push_back("要確認（このままでは納まりません）：床下点検口 " + joinedWords(crossed) + " が通る。点検口をずらすか、受け材を入れて切るか、決めてください。");
+}
+
+// Lane precut1: the 小屋伏図's heights and overhangs. The 桁's and the 小屋梁's tops (the others' by themselves), the 母屋's and
+// the 棟木's by line, from the 軸組図's ±0; how far the rafters and the 母屋 reach past the outer grid lines.
+void addRoofPlaces(const Document& document, const ViewSpec& spec, View& view, const Sheet& s) {
+  const auto height = [&](double z) {
+    const double v = z - draw::detail::levelDatumZ(document);
+    return std::abs(v) < 0.5 ? std::string("±0") : signedOffset(v);
+  };
+  static const std::map<std::string, std::string> kNames = {{"eave_beam", "桁"}, {"roof_beam", "小屋梁"}, {"purlin", "母屋"}, {"ridge", "棟木"}};
+  std::map<std::string, std::map<long long, std::set<std::string>, std::greater<>>> tops;
+  for (const Beam& b : beamsOf(document, spec, s, kNames)) {
+    const gp_Pnt2d mid((b.r.x0 + b.r.x1) / 2, (b.r.y0 + b.r.y1) / 2);
+    const Box2 seen = b.r;
+    if (!s.here(mid) && !s.here({seen.x0, seen.y0}) && !s.here({seen.x1, seen.y1})) continue;
+    tops[b.name][std::llround(b.z1)].insert(s.nameAt(b.family == 0 ? 1 : 0, b.c()));
+  }
+  std::vector<std::string> words;
+  for (const char* name : {"桁", "小屋梁", "棟木", "母屋"}) {
+    const auto it = tops.find(name);
+    if (it == tops.end()) continue;
+    std::vector<std::string> each;
+    for (const auto& [z, lines] : it->second)
+      each.push_back(height(static_cast<double>(z)) + (it->second.size() > 1 || std::string(name) == "棟木" ? "（" + joinedWords({lines.begin(), lines.end()}, 16) + " 通り）" : ""));
+    words.push_back(std::string(name) + " " + joinedWords(each, 16));
+  }
+  if (!words.empty()) {
+    std::string all;
+    for (const std::string& w : words) all += (all.empty() ? "" : "　") + w;
+    view.calculationNotes.push_back("天端の高さ（軸組図の高さの印と同じ ±0 から）：" + all + "。");
+  }
+  Box2 reach;
+  for (const Object& o : document.objects()) {
+    const std::string kind = attr(o, "kind");
+    if ((kind != "rafter" && kind != "purlin" && kind != "ridge" && kind != "sloped_beam") || attr(o, "display_only") == "true" || !inScope(document, spec, o)) continue;
+    const auto b = boxOfObject(document, o);
+    if (!b) continue;
+    reach.add(s.uv(b->x0, b->y0, b->z0)), reach.add(s.uv(b->x1, b->y1, b->z0));
+  }
+  if (!reach.empty())
+    view.calculationNotes.push_back("屋根の木の先（垂木・母屋・登り梁の端まで、水平に）：図の左 " + s.nameAt(0, reach.x0) + "・右 " + s.nameAt(0, reach.x1) + "・下 " +
+                                    s.nameAt(1, reach.y0) + "・上 " + s.nameAt(1, reach.y1) + "。鼻隠し・破風は含まない。");
+}
+
 void addFloorFramingWork(const Document& document, const ViewSpec& spec, View& view) {
   const bool upper = spec.framingPreset == "second_floor";
   Sheet s(document, spec, view);
   const std::vector<Beam> beams = beamsOf(document, spec, s, levelMembers(spec.framingPreset));
-  if (beams.empty()) return;
+  if (beams.empty() && spec.framingPreset != "roof") return;
   std::vector<std::pair<double, double>> bothRun;
   if (spec.framingPreset != "first_floor" && !crossingsOf(beams, bothRun).empty()) {
     std::string note = "梁の端は、受ける梁の面で切って描いています（通っている線の梁が勝ち。仕口の形・継手の製品は 未入力）。";
@@ -533,42 +872,17 @@ void addFloorFramingWork(const Document& document, const ViewSpec& spec, View& v
       note += "両方の梁が通っている所は、どちらを通すか 未入力：" + joinedWords({places.begin(), places.end()}, 10) + "。";
     view.calculationNotes.push_back(note);
   }
-  if (spec.framingPreset == "roof") return;  // its heights are the 小屋伏図's own marks (桁天端・登り梁)
+  if (spec.framingPreset == "roof") {  // lane precut1
+    addRoofPlaces(document, spec, view, s);
+    addPlanJoints(document, spec, view, s);
+    addCornerBraces(document, spec, view, s);
+    return;
+  }
 
   if (upper) {
-    // The columns of the storey over this floor that stand off the grid lines, along the wall line they are on.
     double top = -1e300;
     for (const Beam& b : beams) top = std::max(top, b.z1);
-    std::map<std::pair<int, long long>, std::pair<double, std::vector<std::pair<double, double>>>> rows;  // (along, across) -> its columns
-    double half = 60.0;
-    for (const Object& o : document.objects()) {
-      const std::string kind = attr(o, "kind");
-      if (kind != "column" || (!spec.within.empty() && o.id != spec.within && !document.isAncestor(spec.within, o.id)) || !document.isVisible(o.id)) continue;
-      const auto b = boxOfObject(document, o);
-      if (!b || std::abs(b->z0 - top) > 300.0) continue;
-      const gp_Pnt2d c = s.uv((b->x0 + b->x1) / 2, (b->y0 + b->y1) / 2, b->z0);
-      half = std::max(half, std::max(b->x1 - b->x0, b->y1 - b->y0) / 2);
-      for (const int family : {0, 1}) {
-        const double at = family == 0 ? c.X() : c.Y(), across = family == 0 ? c.Y() : c.X();
-        if (s.onAxis(family, at)) continue;
-        auto& row = rows[{family, std::llround(across)}];
-        row.first = across;
-        row.second.push_back({at, at});
-      }
-    }
-    std::vector<std::string> noPlace;
-    bool any = false;
-    for (const auto& [key, row] : rows)
-      for (const auto& p : nearestChains(s.axes(key.first), row.second)) {
-        const double mid = (p.front() + p.back()) / 2;
-        if (!s.here(key.first == 0 ? gp_Pnt2d(mid, row.first) : gp_Pnt2d(row.first, mid))) continue;
-        any = true;
-        if (s.chain(chainAlong(key.first, row.first, p), besides(s, key.first, row.first, half + 0.6 * s.sp, key.first == 0 ? 1.0 : -1.0), 2.0, 14.0)) continue;
-        for (const auto& c : row.second)
-          if (c.first >= p.front() - kSame && c.first <= p.back() + kSame) noPlace.push_back(s.nameAt(1 - key.first, row.first) + " 通りの " + s.nameAt(key.first, c.first));
-      }
-    if (any) view.calculationNotes.push_back("通り芯から外れた 2 階の柱（二重の□）は、近い通り芯からの寸法を書いています。" +
-                                             (noPlace.empty() ? std::string() : "書く場所が無い柱：" + joinedWords(noPlace, 20)));
+    addColumnPlaces(document, spec, view, s, top, true);
     // A balcony with nothing under it in the model.
     std::vector<std::string> bare;
     for (const Object& o : document.objects()) {
@@ -589,6 +903,16 @@ void addFloorFramingWork(const Document& document, const ViewSpec& spec, View& v
     if (!bare.empty()) view.calculationNotes.push_back("受ける部材（跳ね出し梁・柱）がモデルに無いバルコニー：" + joinedWords(bare) + "。未入力（図に描いていません）。");
   }
   addFloorTops(document, beams, view, s);
+  if (!upper) {  // lane precut1: the first storey's columns are measured here (the 基礎・土台伏図 is full of the bolts')
+    double top = -1e300;
+    for (const Object& o : document.objects())
+      if (attr(o, "kind") == "sill" && attr(o, "display_only") != "true" && document.isVisible(o.id))
+        if (const auto b = boxOfObject(document, o)) top = std::max(top, b->z1);
+    if (top > -1e299) addColumnPlaces(document, spec, view, s, top, false);
+    addFloorHatches(document, view, s);
+  }
+  addPlanJoints(document, spec, view, s);
+  addCornerBraces(document, spec, view, s);
 }
 
 void addFrameElevationWork(const Document& document, const ViewSpec& spec, View& view) {
@@ -639,6 +963,26 @@ void addFrameElevationWork(const Document& document, const ViewSpec& spec, View&
       view.levels.push_back(level);
     }
   }
+  // Lane precut1: the joints of the 胴差・床梁・桁・小屋梁・母屋 along this line (the sills' pieces are drawn apart already): the 伏図's
+  // sign across the beam, so the two read as one.
+  static const std::set<std::string> kJointed{"rim_beam", "floor_beam", "eave_beam", "roof_beam", "ridge", "purlin"};
+  std::vector<gp_Pnt2d> signs;
+  for (const auto& [id, points] : jointsInMembers(document)) {
+    const Object* o = document.find(id);
+    if (!o || !kJointed.count(attr(*o, "kind")) || !inScope(document, spec, *o)) continue;
+    const auto b = boxOfObject(document, *o);
+    if (!b) continue;
+    const gp_Pnt p = gp_Pnt(b->x0, b->y0, b->z0).Transformed(toLocal), q = gp_Pnt(b->x1, b->y1, b->z1).Transformed(toLocal);
+    const double depth = (p.Z() + q.Z()) / 2;
+    if (depth > 1.0 || (spec.sectionDepth > 0 && depth < -spec.sectionDepth - 1.0)) continue;
+    if (std::abs(q.X() - p.X()) < 2 * std::abs(q.Y() - p.Y()) || std::abs(q.Z() - p.Z()) > std::abs(q.X() - p.X())) continue;  // seen on its end
+    for (const gp_Pnt& j : points) {
+      draw::detail::jointTick(view, {j.Transformed(toLocal).X(), (p.Y() + q.Y()) / 2}, gp_Vec2d(1, 0), std::abs(q.Y() - p.Y()) / 2, s.sp);
+      view.symbols.insert("member_joint");
+      signs.emplace_back(j.Transformed(toLocal).X(), (p.Y() + q.Y()) / 2);
+    }
+  }
+  marksOffJoints(view, signs, s.sp, s.height);
   // The openings' heights: under the まぐさ, over the 窓台.
   std::map<std::string, std::vector<std::string>> noPlace;
   for (const Seen& h : heads) {

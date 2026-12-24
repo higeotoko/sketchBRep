@@ -1,0 +1,264 @@
+// Lane precut1 (docs/lanes/precut1.md): see PrecutTables.h.
+#include "PrecutTables.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <optional>
+
+#include <Bnd_Box.hxx>
+#include <gp_Vec.hxx>
+#include <nlohmann/json.hpp>
+
+#include "DrawingInternal.h"
+#include "sbr/ConstructionQuantity.h"
+#include "sbr/ConstructionWall.h"
+#include "sbr/doc/Document.h"
+
+namespace sbr::doc {
+namespace {
+using nlohmann::json;
+
+std::string attr(const Object& o, const char* key) {
+  const auto it = o.attributes.find(key);
+  return it == o.attributes.end() ? std::string() : it->second;
+}
+std::optional<gp_Pnt> middleOf(const Document& document, const Object& o) {
+  if (o.shape.IsNull()) return std::nullopt;
+  const Bnd_Box b = document.worldBounds(o);
+  if (b.IsVoid()) return std::nullopt;
+  return gp_Pnt((b.CornerMin().XYZ() + b.CornerMax().XYZ()) / 2);
+}
+std::string joined(const std::vector<std::string>& words, const char* between = "・") {
+  std::string s;
+  for (const std::string& w : words) s += (s.empty() ? "" : between) + w;
+  return s;
+}
+json wholeTakeOff(const Document& document) {
+  const auto made = construction::takeOff(document, json{{"visible_only", true}}.dump());
+  json report = made ? json::parse(*made, nullptr, false) : json();
+  return report.is_object() ? report : json::object();
+}
+gp_Pnt pointFrom(const json& p) { return gp_Pnt(p.at(0).get<double>(), p.at(1).get<double>(), p.at(2).get<double>()); }
+const GroupNode* gridNode(const Document& document, gp_Trsf& toWorld) {
+  for (const Object& o : document.objects()) {
+    const auto* node = std::get_if<GroupNode>(&o.recipe.base);
+    if (!node || !node->grid || !document.isVisible(o.id) || (node->grid->x.size() < 2 && node->grid->y.size() < 2)) continue;
+    toWorld = document.worldTransform(o);
+    return node;
+  }
+  return nullptr;
+}
+}  // namespace
+
+std::string gridPlace(const Document& document, double x, double y) {
+  gp_Trsf toWorld;
+  const GroupNode* node = gridNode(document, toWorld);
+  if (!node) return std::to_string(std::llround(x)) + "・" + std::to_string(std::llround(y));
+  const gp_Pnt p = gp_Pnt(x, y, 0).Transformed(toWorld.Inverted());
+  const auto name = [](const std::vector<GridAxis>& axes, double at) {
+    if (axes.empty()) return std::to_string(std::llround(at));
+    const auto it = std::min_element(axes.begin(), axes.end(),
+                                     [&](const GridAxis& a, const GridAxis& b) { return std::abs(a.offset - at) < std::abs(b.offset - at); });
+    const long long d = std::llround(at - it->offset);
+    return std::llabs(d) < 5 ? it->name : it->name + (d > 0 ? "+" : "−") + std::to_string(std::llabs(d));
+  };
+  return name(node->grid->x, p.X()) + "・" + name(node->grid->y, p.Y());
+}
+
+std::map<std::string, std::vector<gp_Pnt>> jointsInMembers(const Document& document) {
+  std::map<std::string, const Object*> members;  // frame key -> member
+  for (const Object& o : document.objects())
+    if (const std::string key = attr(o, "frame_key"); !key.empty() && attr(o, "kind") != "joint" && attr(o, "display_only") != "true" && !o.shape.IsNull())
+      members[key] = &o;
+  const auto holds = [&](const Object& o, const gp_Pnt& p) {
+    Bnd_Box b = document.worldBounds(o);
+    if (b.IsVoid()) return false;
+    b.Enlarge(30.0);  // the mark is a small cube on the member's top
+    return !b.IsOut(p);
+  };
+  std::map<std::string, std::vector<gp_Pnt>> out;
+  for (const Object& o : document.objects()) {
+    if (attr(o, "kind") != "joint" || !document.isVisible(o.id)) continue;
+    const std::string key = attr(o, "frame_key");
+    const auto at = key.find("/joint/");
+    const auto p = middleOf(document, o);
+    if (at == std::string::npos || !p) continue;
+    const std::string owner = key.substr(0, at);
+    // the member itself, or the piece of it (its key goes on from the member's: cut by an opening in the floor) it is in
+    const Object* member = nullptr;
+    if (const auto it = members.find(owner); it != members.end()) member = it->second;
+    for (auto it = members.lower_bound(owner + "/"); !member && it != members.end() && it->first.rfind(owner + "/", 0) == 0; ++it)
+      if (holds(*it->second, *p)) member = it->second;
+    if (member) out[member->id].push_back(*p);
+  }
+  return out;
+}
+
+void completeMemberMarks(const Document& document, draw::Table& table) {
+  enum { kMark, kName, kSection, kLength, kCount, kMaterial, kGrade, kPitch, kColumns };
+  if (table.rows.empty() || table.headers.size() != kColumns) return;
+  struct Mark {
+    std::string name, section;
+    int count = 0;
+    std::map<long long, std::map<std::string, int>> lengths;  // length -> its pieces' words -> members
+    bool measured = true;
+  };
+  std::map<std::string, Mark> marks;
+  const auto joints = jointsInMembers(document);
+  const json report = wholeTakeOff(document);
+  bool pieces = false;
+  for (const json& part : report.value("parts", json::array())) {
+    Mark& m = marks[part.value("mark", std::string())];
+    m.name = part.value("role_name", std::string());
+    m.section = part.value("section", std::string());
+    ++m.count;
+    if (!part.contains("length_mm") || !part.at("length_mm").is_number()) {
+      m.measured = false;
+      continue;
+    }
+    const double length = part.at("length_mm").get<double>();
+    std::string words;
+    if (const auto it = joints.find(part.value("id", std::string())); it != joints.end() && part.contains("axis_start") && part.contains("axis_end")) {
+      const gp_Pnt a = pointFrom(part.at("axis_start")), b = pointFrom(part.at("axis_end"));
+      const gp_Vec along(a, b);
+      std::vector<double> cuts;
+      if (along.Magnitude() > 1.0)
+        for (const gp_Pnt& p : it->second) {
+          const double t = gp_Vec(a, p).Dot(along.Normalized());
+          if (t > 5.0 && t < length - 5.0) cuts.push_back(t);
+        }
+      std::sort(cuts.begin(), cuts.end());
+      cuts.push_back(length);
+      double from = 0;
+      // The larger first: the same two pieces the other way round are the same pieces.
+      std::vector<long long> each;
+      for (const double t : cuts) each.push_back(std::llround(t - from)), from = t;
+      std::sort(each.rbegin(), each.rend());
+      if (each.size() > 1)
+        for (const long long e : each) words += (words.empty() ? "" : "＋") + std::to_string(e);
+    }
+    pieces = pieces || !words.empty();
+    ++m.lengths[std::llround(length)][words];
+  }
+  const auto lengthWords = [](const Mark& m) {
+    std::vector<std::string> all;
+    for (const auto& [length, ways] : m.lengths) {
+      std::string s = std::to_string(length);
+      if (ways.size() == 1) {
+        if (!ways.begin()->first.empty()) s += "（" + ways.begin()->first + "）";
+      } else {
+        std::vector<std::string> each;
+        for (const auto& [words, n] : ways) each.push_back((words.empty() ? std::string("継手なし") : words) + "：" + std::to_string(n) + " 本");
+        s += "（" + joined(each, "、") + "）";
+      }
+      all.push_back(s);
+    }
+    return joined(all);
+  };
+  const std::string kOthers = "ほか";
+  std::set<std::string> have;
+  std::map<std::string, std::pair<std::string, std::string>> named;  // name -> its material and grade
+  bool others = false;
+  for (auto& row : table.rows) {
+    if (row.size() != kColumns) continue;
+    named.try_emplace(row[kName], row[kMaterial], row[kGrade]);
+    if (row[kMark].size() > kOthers.size() && row[kMark].compare(row[kMark].size() - kOthers.size(), kOthers.size(), kOthers) == 0) {
+      row[kLength] = "符号ごとの行";
+      row[kCount].clear();
+      others = true;
+      continue;
+    }
+    const auto it = marks.find(row[kMark]);
+    if (it == marks.end() || it->second.section != row[kSection]) continue;
+    have.insert(row[kMark]);
+    row[kCount] = std::to_string(it->second.count);
+    if (it->second.measured) row[kLength] = lengthWords(it->second);
+  }
+  for (const auto& [mark, m] : marks) {
+    const auto like = named.find(m.name);
+    if (mark.empty() || have.count(mark) || like == named.end()) continue;
+    table.rows.push_back({mark, m.name, m.section, m.measured ? lengthWords(m) : std::string(), std::to_string(m.count), like->second.first, like->second.second, ""});
+  }
+  for (std::string& n : table.notes)
+    if (n.rfind("伏図・軸組図に符号を書いた材だけの数", 0) == 0)
+      n = "本数は建物の全部の数です（図に符号を書いていない同じ名称の材も入る）。図に描かない面材は入らない（木拾い表・使用構造材料一覧表）。";
+  if (pieces)
+    table.notes.push_back("長さの（＋）は、継手の印で分けた 1 本ずつの長さです（印の位置まで。継手・仕口の重ねとほぞの長さは 未入力で、入っていません）。本数は継ぐ前の通しの数。");
+  if (others) table.notes.push_back("「R01ほか」：長さの違う垂木が並ぶ所を、図では 1 つの符号で書いています。1 本ずつの長さと本数は、それぞれの符号の行です。");
+}
+
+void hardwareForWork(const Document& document, draw::Table& table) {
+  if (table.rows.empty() || table.headers.size() != 5) return;
+  const auto swap = [](std::string& s, const std::string& from, const std::string& to) {
+    if (const auto at = s.find(from); at != std::string::npos) s.replace(at, from.size(), to);
+  };
+  std::size_t after = 0;
+  for (std::size_t k = 0; k < table.rows.size(); ++k) {
+    auto& row = table.rows[k];
+    if (row[1] == "アンカーボルト") {
+      row[1] = "アンカーボルト M12（土台緊結用）";
+      swap(row[4], "基礎・土台伏図の●", "基礎・土台伏図の○");
+      after = k + 1;
+    }
+    if (row[1] == "継手") {
+      if (row[0] == "根太" || row[0] == "垂木" || row[0] == "隅木" || row[0] == "谷木")
+        swap(row[4], "位置は伏図の継手の印", "伏図に印は描いていない（位置は伏図の注）");
+    }
+  }
+  // The bolts of the hold-downs: one for each metal at the foot (「HD-B15×2」 is two).
+  std::map<std::string, std::string> names;
+  for (const auto& m : construction::jointMethods()) names[m.mark] = m.abbreviation;
+  std::map<std::string, std::vector<std::string>> places;
+  int bolts = 0;
+  for (const auto& h : draw::detail::holdDownColumns(document)) {
+    if (!h.firstStorey || !h.foot) continue;
+    const std::string& name = names[h.mark];
+    int each = 1;
+    if (const auto at = name.rfind("×"); at != std::string::npos) each = std::max(1, std::atoi(name.c_str() + at + std::string("×").size()));
+    bolts += each;
+    places[h.mark + (name.empty() ? "" : " " + name)].push_back(gridPlace(document, h.x, h.y));
+  }
+  if (bolts == 0) return;
+  std::vector<std::string> where;
+  for (const auto& [mark, at] : places) where.push_back(mark + "：" + joined(at, "、"));
+  table.rows.insert(table.rows.begin() + static_cast<std::ptrdiff_t>(after),
+                    {"1階の柱脚と基礎", "アンカーボルト M16（引き寄せ金物用）", std::to_string(bolts), "製品・埋込み長さ・柱芯からの離れ 未入力",
+                     "基礎・土台伏図の△の柱（金物の略称の「×2」は 1 本の柱に 2 本）。" + joined(where, "／")});
+}
+
+std::set<std::pair<int, std::size_t>> linesNotShown(const Document& document, const std::vector<double>& x, const std::vector<double>& y,
+                                                    const gp_Trsf& toWorld, double half, const std::set<std::pair<int, std::size_t>>& has) {
+  static const std::set<std::string> kinds{"column", "through_column", "lintel", "window_sill", "brace"};
+  const gp_Trsf toGrid = toWorld.Inverted();
+  std::vector<std::set<std::pair<int, std::size_t>>> left;  // each member not shown: the lines it is on
+  for (const Object& o : document.objects()) {
+    if (!kinds.count(attr(o, "kind")) || attr(o, "frame_key").empty() || attr(o, "display_only") == "true" || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+    const Bnd_Box world = document.worldBounds(o);
+    if (world.IsVoid()) continue;
+    const Bnd_Box b = world.Transformed(toGrid);
+    const gp_Pnt lo = b.CornerMin(), hi = b.CornerMax();
+    const double w = hi.X() - lo.X(), d = hi.Y() - lo.Y();
+    std::set<std::pair<int, std::size_t>> on;
+    // an X line's 軸組図 shows what runs along Y, a Y line's what runs along X; a post is on either
+    if (d > w - 1.0 || std::max(w, d) < 300.0)
+      for (std::size_t k = 0; k < x.size(); ++k)
+        if (std::abs((lo.X() + hi.X()) / 2 - x[k]) <= half) on.insert({0, k});
+    if (w > d - 1.0 || std::max(w, d) < 300.0)
+      for (std::size_t k = 0; k < y.size(); ++k)
+        if (std::abs((lo.Y() + hi.Y()) / 2 - y[k]) <= half) on.insert({1, k});
+    if (on.empty() || std::any_of(on.begin(), on.end(), [&](const auto& l) { return has.count(l) > 0; })) continue;
+    left.push_back(std::move(on));
+  }
+  std::set<std::pair<int, std::size_t>> out;
+  while (!left.empty()) {
+    std::map<std::pair<int, std::size_t>, int> votes;
+    for (const auto& on : left)
+      for (const auto& l : on) ++votes[l];
+    const auto best = std::max_element(votes.begin(), votes.end(), [](const auto& a, const auto& b) { return a.second < b.second; })->first;
+    out.insert(best);
+    left.erase(std::remove_if(left.begin(), left.end(), [&](const auto& on) { return on.count(best) > 0; }), left.end());
+  }
+  return out;
+}
+}  // namespace sbr::doc

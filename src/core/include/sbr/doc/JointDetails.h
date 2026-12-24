@@ -15,6 +15,8 @@ class Document;
 // symbols: the products are not chosen (A1-2) and the joints' kind is what the structural specifications give.
 // Drawn in real mm to be laid out at 1:20, on two sheets that each fit A3 (the columns' ends; the brace end, the
 // sill joint and the beam end). Empty when the model has no frame hardware.
-std::vector<draw::View> jointDetailViews(const Document& document);
+// `forWork` (lane precut1, the 実施図): the anchor bolt beside a column measured from the column's middle, as the frame puts it
+// and the 基礎・土台伏図 measures it (the detail has it 200 from the column's face).
+std::vector<draw::View> jointDetailViews(const Document& document, bool forWork = false);
 
 }  // namespace sbr::doc

@@ -145,7 +145,7 @@ std::string joinMarks(const std::map<std::string, int>& marks) {
 
 }  // namespace
 
-std::vector<draw::View> jointDetailViews(const Document& document) {
+std::vector<draw::View> jointDetailViews(const Document& document, bool forWork) {
   // What the frame holds: hardware parts by kind, members' sections by role, the sill joints' offset.
   static const std::set<std::string> hardwareKinds{"anchor_bolt", "beam_end_plate", "brace_plate", "column_connection",
                                                    "floor_post", "joint"};
@@ -262,10 +262,10 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
     f.box(Pen::Visible, -half, 0, half, sill.d);
     f.box(Pen::Visible, -column.w / 2, sill.d, column.w / 2, sill.d + 1000);
     f.box(Pen::Hidden, -15, sill.d - std::min(60.0, sill.d * 0.5), 15, sill.d);  // ほぞ（記号）
-    const double bolt = column.w / 2 + 200;
+    const double bolt = (forWork ? 0.0 : column.w / 2) + 200;  // lane precut1
     f.line(Pen::Hidden, bolt, stemTop - 330, bolt, sill.d + 40);
     f.line(Pen::Visible, bolt - 30, sill.d + 10, bolt + 30, sill.d + 10);  // 座金（記号）
-    f.dim(column.w / 2, sill.d + 1000, bolt, sill.d + 1000, 0, 120);
+    f.dim(forWork ? 0.0 : column.w / 2, sill.d + 1000, bolt, sill.d + 1000, 0, 120);
     const bool hold = !holdDown(feet).empty();
     if (hold) {
       f.box(Pen::Visible, -column.w / 2 - 8, sill.d + 60, -column.w / 2, sill.d + 460);
@@ -278,7 +278,7 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
     f.label(column.w / 2, sill.d + 800, half + 150, sill.d + 800, "柱 " + mm(column.w) + "×" + mm(column.w));
     f.label(0, stemTop - 100, -half - 1100, stemTop - 100, "基礎（立上り）");
     std::vector<std::string> lines{"N値の接合方法（柱脚）：" + (feet.empty() ? std::string("求めた柱なし") : joinMarks(feet))};
-    lines.push_back("アンカーボルトは柱から 200（国交省マニュアル 図3-41）");
+    lines.push_back(std::string(forWork ? "アンカーボルトは柱の芯から 200" : "アンカーボルトは柱から 200") + "（国交省マニュアル 図3-41）");
     if (hold) lines.push_back("(へ)〜(ぬ)：引き寄せ金物、ほかはほぞ・かど金物等（同等以上）");
     f.caption(-half - 1100, stemTop - stemShown - 250, "1 柱脚（土台・基礎）", lines);
   }
