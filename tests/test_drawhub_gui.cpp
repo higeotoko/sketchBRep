@@ -23,6 +23,7 @@
 #include <QTimer>
 #include <QImage>
 #include <functional>
+#include <QFontInfo>
 #include <nlohmann/json.hpp>
 #include "MainWindow.h"
 #include "SheetLayoutDialog.h"
@@ -41,6 +42,7 @@ class DrawHubGui : public QObject {
   // Lane dxffix1 (docs/lanes/dxffix1.md): the PDF writes the words as they are (no Shift_JIS): every character that a DXF
   // or JWW writes another way has a shape in the PDF's font or the one Qt takes for it.
   void thePdfHasAShapeForEveryCharacter() {
+    if (!QFontInfo(QFont(QStringLiteral("MS Gothic"))).exactMatch()) QSKIP("MS Gothic is not on this machine (the PDFs are made on Windows)");
     QFont font(QStringLiteral("MS Gothic"));
     font.setStyleHint(QFont::SansSerif);
     font.setPixelSize(100);
