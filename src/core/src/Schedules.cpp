@@ -330,6 +330,7 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
         row.daylightBasis = given->value("basis", std::string());
         row.ventilationM2 = given->value("ventilation_m2", -1.0);
         row.veranda = given->value("veranda", false);
+        row.glassM2 = given->value("glass_m2", -1.0);  // lane reviewfix1
         row.smokeRatio = given->value("smoke_ratio", -1.0);  // lane smoke2
         row.smokeBasis = given->value("smoke_basis", std::string());
       }
@@ -691,11 +692,15 @@ static RoomOpeningInputs roomOpeningInputsMade(const Document& document) {
       for (std::size_t i : row.openingIndices) {
         const OpeningRow& o = out.openings[i];
         if (!o.noDaylight.empty()) row.noDaylightIndices.push_back(i);  // smallfix5: no daylight through it
-        else if (o.daylightFactor >= 0.0) row.daylightArea += o.width * o.height * o.daylightFactor;
+        else if (o.daylightFactor >= 0.0) row.daylightArea += o.daylightMm2() * o.daylightFactor;
         else ++row.factorsMissing;
+        if (o.wholeDoorCounted() && o.daylightFactor > 0.0) {  // lane reviewfix1
+          row.wholeDoorDaylight += o.daylightMm2() * o.daylightFactor;
+          ++row.wholeDoors;
+        }
         if (o.noDaylight.empty()) {  // lane persona1b (F-17)
           const double f = o.daylightFactor >= 0.0 ? o.daylightFactor : estimateOf(o);
-          if (f >= 0.0) row.estimatedDaylight += o.width * o.height * std::min(f, 3.0);
+          if (f >= 0.0) row.estimatedDaylight += o.daylightMm2() * std::min(f, 3.0);
           else ++row.estimatesMissing;
         }
         if (o.ventilationM2 >= 0.0) row.ventilationArea += o.ventilationM2 * 1e6;
@@ -725,6 +730,8 @@ static RoomOpeningInputs roomOpeningInputsMade(const Document& document) {
       a.pairedFloor = b.room.centreArea;
       a.pairedCounted = b.room.counted;
       a.pairedDaylight = b.daylightArea;
+      a.pairedWholeDoorDaylight = b.wholeDoorDaylight;
+      a.pairedWholeDoors = b.wholeDoors;
       a.pairedVentilation = b.ventilationArea;
       a.pairedFactorsMissing = b.factorsMissing;
       a.pairedVentilationMissing = b.ventilationMissing;
@@ -767,6 +774,14 @@ std::optional<double> requiredAirflow(const RoomRow& room) {
   if (!route.mechanical) return std::nullopt;
   const double n = route.n ? *route.n : room.daylightKind == "dwelling" ? 0.5 : 0.3;
   return n * room.centreArea / 1e6 * room.ceilingHeight / 1000;
+}
+
+std::string wholeDoorText(const RoomOpeningInput& input, const std::vector<OpeningRow>& openings) {
+  std::string marks;
+  for (const std::size_t i : input.openingIndices)
+    if (i < openings.size() && openings[i].wholeDoorCounted() && openings[i].daylightFactor > 0.0)
+      marks += (marks.empty() ? "" : "・") + (openings[i].mark.empty() ? openings[i].openingId : openings[i].mark);
+  return marks.empty() ? marks : "扉 " + marks + " は戸の全面を採光に数えている（ガラスの部分の面積が未入力）";
 }
 
 std::string noDaylightText(const RoomOpeningInput& input, const std::vector<OpeningRow>& openings) {
@@ -926,8 +941,16 @@ RoomDaylightCheck roomDaylightCheck(const RoomOpeningInput& input) {
   } else {
     const double required = floor / 7.0;
     out.daylightState = daylight + 1e-6 >= required ? "参考値内" : "参考値を外れる";
+    // Lane reviewfix1 (review10 §2 の 2): enough only with a door's panels and frame counted as glass: to be looked at.
+    const double whole = input.wholeDoorDaylight + (paired ? input.pairedWholeDoorDaylight : 0.0);
+    const int doors = input.wholeDoors + (paired ? input.pairedWholeDoors : 0);
+    const bool leans = whole > 0.0 && daylight + 1e-6 >= required && daylight - whole + 1e-6 < required;
+    if (leans) out.daylightState = "要確認";
     out.daylightText = "採光に有効な面積 " + m2(daylight) + "／床面積 " + m2(floor) + " の 1/7 = " + m2(required) + together +
                        "（" + candidates + "、令 19 条 3 項 表（三）。大臣の定める措置による 1/10 までの緩和は見ていない" + noDaylight + "）";
+    if (doors > 0)
+      out.daylightText += "。扉 " + std::to_string(doors) + " か所は戸の全面を数えている（ガラスの部分の面積が未入力）" +
+                          (leans ? "。扉を除くと " + m2(daylight - whole) + " で足りない：ガラスの面積を入れて確かめる" : "。扉を除いても足りる・足りないは変わらない");
   }
   // Ventilation.
   if (room.ventilation == "equipment") {
@@ -6131,6 +6154,7 @@ const std::vector<ProjectOutlineField>& projectOutlineFields() {
       {"ext_fascia", "外部仕上げ：破風・鼻隠し", "例：窯業系 破風板（外部仕上表）", {}, true},
       {"ext_gutter", "外部仕上げ：雨樋", "例：塩化ビニル製 半丸 105（外部仕上表）", {}, true},
       {"ext_shutter", "外部仕上げ：雨戸・シャッター", "例：アルミ製 雨戸（外部仕上表）", {}, true},
+      {"ext_canopy", "外部仕上げ：庇", "例：ガルバリウム鋼板 t0.35（外部仕上表）", {}, true},  // lane reviewfix1
       {"ext_porch", "外部仕上げ：ポーチ", "例：磁器質タイル貼り（外部仕上表）", {}, true},
       {"ext_balcony", "外部仕上げ：ベランダ・バルコニー", "例：FRP 防水 トップコート仕上げ（外部仕上表）", {}, true},
   };
@@ -6363,6 +6387,8 @@ std::vector<PermitCheck> permitRoomChecks(const Document& document) {
       details += "\nすること：外気に面する開口 " + lacking +
                  " の壁を選び、プロパティの開口の「採光係数」「換気」で値と根拠を入れます（AI では set_opening_daylight）。";
     if (const std::string text = noDaylightText(entry, data.openings); !text.empty()) details += "\n" + text + "。";
+    if (const std::string text = wholeDoorText(entry, data.openings); !text.empty())  // lane reviewfix1
+      details += "\n" + text + "。すること：扉の壁を選び、プロパティの開口の「ガラス」に面積を入れます（AI では set_opening_daylight の glass_m2）。";
     if (!entry.innerIndices.empty()) {
       std::string inner;
       for (const std::size_t i : entry.innerIndices) inner += (inner.empty() ? "" : "・") + data.openings[i].mark;
@@ -6447,7 +6473,7 @@ WindowlessRooms daylightWindowlessRooms(const Document& document) {
         }
         f = it->second;
       }
-      area += o.width * o.height * std::min(f, 3.0);
+      area += o.daylightMm2() * std::min(f, 3.0);
     }
     area += skylightDaylight(document, entry.room.id, entry.room.name);  // docs/lanes/roofparts1.md
     if (floor > 0 && area >= floor / 20 - 1e-6) continue;
@@ -9164,13 +9190,15 @@ draw::Table scheduleTableMade(const Document& document, int which) {
       };
       for (std::size_t i : entry.openingIndices) {
         const OpeningRow& o = inputs.openings[i];
-        const double area = o.width * o.height / 1e6;
+        const double area = o.daylightMm2() / 1e6;  // lane reviewfix1: the glass's when given
         const bool none = !o.noDaylight.empty();  // smallfix5: a door without glass: not counted for daylight
         t.rows.push_back({first ? r.name : "", first ? r.level : "", first ? daylightKindName(r.daylightKind) : "", first ? floor : "",
                           o.mark, permitArea(document, area * 1e6, false), none ? "数えない" : o.daylightFactor >= 0 ? number(o.daylightFactor, 2) : "未入力",
                           none ? "0" : o.daylightFactor >= 0 ? permitArea(document, area * o.daylightFactor * 1e6, false) : "",
                           o.ventilationM2 >= 0 ? permitArea(document, o.ventilationM2 * 1e6, false) : "未入力", smokeCell(o), "",
-                          none ? o.noDaylight + "。採光のための開口部に当たらない（法 28 条 1 項）" : o.daylightBasis});
+                          none ? o.noDaylight + "。採光のための開口部に当たらない（法 28 条 1 項）"
+                               : (o.glassM2 >= 0 ? "面積はガラスの部分（開口 " + permitArea(document, o.width * o.height, false) + "）。" : o.wholeDoorCounted() ? "面積は戸の全面（ガラスの部分の面積 未入力）。" : std::string()) +
+                                     o.daylightBasis});
         first = false;
       }
       // docs/lanes/roofparts1.md: the トップライト said to light this room.
@@ -10174,7 +10202,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   const SubmissionRules submission(document);
   const bool submitting = given.purpose == "submit";
   const auto submitted = [&](const std::string& t) {
-    return asSubmittedCalculation(submission.timber().applies() ? withoutFramingSheets(t) : t);
+    return withoutLeftOutDetails(asSubmittedCalculation(submission.timber().applies() ? withoutFramingSheets(t) : t), submission);
   };
   const auto submittedList = [&](std::vector<std::string>& list) {
     for (auto& n : list) n = submitted(n);
@@ -10193,6 +10221,11 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       for (auto& row : thing.rows)
         for (auto& cell : row) cell = submitted(cell);
       submittedList(thing.notes);
+      // Lane reviewfix1 (review10 §2 の 9・excheck1 §4 の 5): a table's 詳しくは names no sheet left out of this set.
+      const auto where = static_cast<std::size_t>(std::find(thing.headers.begin(), thing.headers.end(), "詳しくは") - thing.headers.begin());
+      if (where < thing.headers.size())
+        for (auto& row : thing.rows)
+          if (where < row.size()) row[where] = withoutLeftOutSheets(row[where], submission);
     } else {
       submittedList(thing.calculationNotes);
       submittedList(thing.notes);

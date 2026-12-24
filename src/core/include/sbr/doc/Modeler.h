@@ -4,6 +4,7 @@
 // Every user operation (GUI tools, scripts, future AI agents) goes through this
 // class, so all of them share validation, rollback and undo/redo.
 
+#include <limits>
 #include <map>
 #include <set>
 #include <string>
@@ -1164,8 +1165,11 @@ class Modeler {
   // the daylight factor (採光補正係数, 0 to 3) with its basis, and the area open for ventilation
   // (m²). Kept by opening id as attribute "opening_daylight" on the host; NaN leaves what is
   // stored, a value below 0 takes it away (both away: none). Applies to `indices` (1-based, all when empty). One undo step.
+  // Lane reviewfix1: `glassM2`: the area of its glass (m²), counted for daylight instead of the whole opening (a 勝手口ドア with
+  // a panel); at most the opening's own area.
   Status setOpeningDaylight(const ObjectId& host, const std::vector<std::size_t>& indices, double factor,
-                            const std::string& basis, double ventilationM2);
+                            const std::string& basis, double ventilationM2,
+                            double glassM2 = std::numeric_limits<double>::quiet_NaN());
   // docs/203: a room's kind for daylight (dwelling: 住宅の居住のための居室 / other: another kind of
   // 居室 / none: not a 居室 / empty: not given) and how it is ventilated (window / equipment /
   // empty), as attribute "room_daylight" on its marker. One undo step.

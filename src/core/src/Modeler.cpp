@@ -8551,7 +8551,7 @@ Status Modeler::setOpeningNoFitting(const ObjectId& hostId, const std::vector<st
 }
 
 Status Modeler::setOpeningDaylight(const ObjectId& hostId, const std::vector<std::size_t>& indices, double factor,
-                                   const std::string& basis, double ventilationM2) {
+                                   const std::string& basis, double ventilationM2, double glassM2) {
   const Object* host = document_.find(hostId);
   if (!host) return Status::failure("Object not found");
   if (host->locked) return Status::failure("The object is locked");
@@ -8561,6 +8561,7 @@ Status Modeler::setOpeningDaylight(const ObjectId& hostId, const std::vector<std
   // NaN: not given (what is stored stays); below 0: taken away.
   if (std::isinf(factor) || factor > 3.0) return Status::failure("A daylight factor is 0 to 3 (令 20 条 2 項: at most 3.0)");
   if (std::isinf(ventilationM2) || ventilationM2 > 100.0) return Status::failure("An area open for ventilation is 0 to 100 m2");
+  if (std::isinf(glassM2)) return Status::failure("ガラスの面積は、開口の面積までの数です（㎡）");
   if (basis.size() > 300 || basis.find_first_of("\r\n") != std::string::npos)
     return Status::failure("A basis is one line of at most 100 characters");
   Object object = *host;
@@ -8588,6 +8589,14 @@ Status Modeler::setOpeningDaylight(const ObjectId& hostId, const std::vector<std
     }
     if (ventilationM2 >= 0.0) one["ventilation_m2"] = ventilationM2;
     else if (ventilationM2 < 0.0) one.erase("ventilation_m2");
+    if (glassM2 >= 0.0) {  // lane reviewfix1
+      const auto size = std::find_if(list->begin(), list->end(), [&](const auto& o) { return o.index == index; });
+      if (size != list->end() && glassM2 > size->width * size->height / 1e6 + 1e-6)
+        return Status::failure("ガラスの面積が開口の面積より大きい（開口 " + std::to_string(index) + "）");
+      one["glass_m2"] = glassM2;
+    } else if (glassM2 < 0.0) {
+      one.erase("glass_m2");
+    }
     if (one.empty()) all.erase(openingKey(*it));
     else all[openingKey(*it)] = one;
   }

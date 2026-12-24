@@ -23,7 +23,7 @@ QString q(const std::string& s) { return QString::fromStdString(s); }
 QString outlineKeyOf(const QString& row) {
   static const std::vector<std::pair<const char*, const char*>> keys = {
       {"工事の種別・構造", "work_kind"}, {"工期（予定）", "start_date"}, {"軒天", "ext_soffit"}, {"破風・鼻隠し", "ext_fascia"}, {"雨樋", "ext_gutter"},
-      {"基礎の仕上げ", "ext_foundation"}, {"雨戸・シャッター", "ext_shutter"}, {"ポーチ", "ext_porch"}, {"ベランダ・バルコニー", "ext_balcony"},
+      {"基礎の仕上げ", "ext_foundation"}, {"雨戸・シャッター", "ext_shutter"}, {"庇", "ext_canopy"}, {"ポーチ", "ext_porch"}, {"ベランダ・バルコニー", "ext_balcony"},
       {"給水の方法", "supply_water"}, {"給湯の方法", "supply_hot_water"}, {"排水の方法", "supply_drainage"}, {"ガス", "supply_gas"}};
   for (const auto& [words, key] : keys)
     if (row == QString::fromUtf8(words)) return QString::fromLatin1(key);

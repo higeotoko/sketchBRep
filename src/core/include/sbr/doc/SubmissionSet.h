@@ -77,6 +77,12 @@ std::string asSubmittedCalculation(const std::string& text);
 // that draws a limit (the sections' 高さ制限, the elevations' 道路斜線) writes it: the one place it is written, and one of the
 // asides asSubmittedCalculation leaves out of the application set (the kept set and the screen keep it). 「接道は未評価」 is not
 // one of them: it stays on every set (docs/406 その 9).
+// Lane reviewfix1 (review10 §2 の 9・excheck1 §4 の 5): a cell of names joined by 「・」 (a table's 詳しくは) without the sheets
+// the rules leave out of the application set; 「―」 when none is left. A cell with none of them comes back as it was.
+std::string withoutLeftOutSheets(const std::string& cell, const SubmissionRules& rules);
+// The same for a 「構造詳細図（…）」 named in a sentence: 「構造詳細図（添付を要しない図書）」.
+extern const char* const kDetailNotAttached;
+std::string withoutLeftOutDetails(const std::string& text, const SubmissionRules& rules);
 const char* lawNotJudgedAside();  // 「法規の適合は未評価。」
 // Whether words still point at a framing plan or a 軸組図 (for the check and the tests).
 bool pointsAtFramingSheet(const std::string& text);

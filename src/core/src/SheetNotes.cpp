@@ -614,7 +614,7 @@ draw::Table ventilationVolumeTable(const Document& document) {
 namespace {
 struct ExteriorFinishes {
   Words roofs, walls, windows, doors;
-  bool hasRoof = false, hasPorch = false, hasBalcony = false;
+  bool hasRoof = false, hasPorch = false, hasBalcony = false, hasCanopy = false;
 };
 
 // An outside wall's finish (its outermost layer's name and thickness) or a roof's roofing; empty for anything else.
@@ -651,6 +651,8 @@ ExteriorFinishes exteriorFinishesOf(const Document& document) {
       if (const std::string f = outsideFinishOf(o); !f.empty()) out.walls.add(f);
     } else if (kind == "balcony") {
       out.hasBalcony = true;
+    } else if (kind == "canopy") {
+      out.hasCanopy = true;
     }
   }
   out.hasPorch = !porchesIn(document).empty();
@@ -678,7 +680,7 @@ draw::Table exteriorFinishTable(const Document& document) {
     return it == outline.end() ? std::string() : it->second;
   };
   bool anyGiven = false;
-  for (const char* key : {"ext_foundation", "ext_soffit", "ext_fascia", "ext_gutter", "ext_shutter", "ext_porch", "ext_balcony"})
+  for (const char* key : {"ext_foundation", "ext_soffit", "ext_fascia", "ext_gutter", "ext_shutter", "ext_canopy", "ext_porch", "ext_balcony"})
     anyGiven = anyGiven || !given(key).empty();
   if (f.roofs.empty() && f.walls.empty() && !anyGiven) return t;
   const std::string open = "未入力";
@@ -701,6 +703,7 @@ draw::Table exteriorFinishTable(const Document& document) {
   if (!f.windows.empty()) t.rows.push_back({"開口部（窓）", f.windows.joined(), "建具表・開口部仕様表"});
   if (!f.doors.empty()) t.rows.push_back({"開口部（ドア）", f.doors.joined(), "建具表・開口部仕様表"});
   word("雨戸・シャッター", "ext_shutter", false);
+  word("庇", "ext_canopy", f.hasCanopy);  // lane reviewfix1
   word("ポーチ", "ext_porch", f.hasPorch);
   word("ベランダ・バルコニー", "ext_balcony", f.hasBalcony);
   t.notes = {"モデルの屋根・外壁の構成と建具、計画概要の項目（外部仕上げ）から作った表です。防火の仕様は外壁・軒裏・開口部の延焼確認の表にあります。"};

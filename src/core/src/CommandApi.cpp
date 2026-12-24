@@ -2164,7 +2164,7 @@ json setOpeningDaylightOne(doc::Modeler& m, const json& a) {
   const std::vector<std::size_t> which = openingNumbers(m, a);
   const double keep = std::numeric_limits<double>::quiet_NaN();  // not given: stays
   must(m.setOpeningDaylight(text(a, "host"), which, numberOr(a, "factor", keep), textOr(a, "basis", ""),
-                            numberOr(a, "ventilation_m2", keep)));
+                            numberOr(a, "ventilation_m2", keep), numberOr(a, "glass_m2", keep)));
   return json::object();
 }
 
@@ -3776,7 +3776,7 @@ const std::vector<CommandDef>& commands() {
              }
              if (const json d = of(daylight); !d.is_null()) {
                json day = json::object();
-               for (const char* key : {"factor", "basis", "ventilation_m2"})
+               for (const char* key : {"factor", "basis", "ventilation_m2", "glass_m2"})
                  if (d.contains(key)) day[key] = d.at(key);
                if (!day.empty()) entry["daylight"] = day;
                if (d.value("veranda", false)) entry["veranda"] = true;
@@ -4910,14 +4910,15 @@ const std::vector<CommandDef>& commands() {
       {"set_opening_daylight",
        "docs/203: what you worked out for openings of 'host' ('openings': ids or indices, all when omitted): 'factor' "
        "the daylight factor (採光補正係数, 令 20 条, 0 to 3) with 'basis' (one line: how it was worked out), and / or "
-       "'ventilation_m2' the area that opens for ventilation (法 28 条 2 項). Keys not given stay; a value below 0 "
+       "'ventilation_m2' the area that opens for ventilation (法 28 条 2 項), and / or 'glass_m2' the area of the glass, counted "
+       "for daylight instead of the whole opening (a door with panels). Keys not given stay; a value below 0 "
        "takes it away. Used by "
        "room_opening_inputs and the permit workflow's stage 4. One undo step. Lane calls1: 'items': [{host, openings, factor, "
-       "basis, ventilation_m2}] sets many walls' openings in ONE call and ONE undo step (all or none; a refused one named by "
+       "basis, ventilation_m2, glass_m2}] sets many walls' openings in ONE call and ONE undo step (all or none; a refused one named by "
        "its number).",
        SCHEMA({"type": "object", "properties": {"host": {"type": "string"},
                "openings": {"type": "array", "items": {"type": ["string", "integer"]}}, "factor": {"type": "number"},
-               "basis": {"type": "string"}, "ventilation_m2": {"type": "number"},
+               "basis": {"type": "string"}, "ventilation_m2": {"type": "number"}, "glass_m2": {"type": "number"},
                "items": {"type": "array", "items": {"type": "object"}}}}),
        [](doc::Modeler& m, const json& a) { return setOpeningDaylights(m, a); }},
       {"set_energy_route",
@@ -6204,6 +6205,7 @@ const std::vector<CommandDef>& commands() {
                        {"daylight_factor", o.daylightFactor >= 0 ? json(o.daylightFactor) : json(nullptr)},
                        {"daylight_basis", o.daylightBasis},
                        {"ventilation_m2", o.ventilationM2 >= 0 ? json(o.ventilationM2) : json(nullptr)},
+                       {"glass_m2", o.glassM2 >= 0 ? json(o.glassM2) : json(nullptr)},
                        {"veranda", o.veranda},
                        // smallfix5: why it is left out of the daylight (a door without glass); empty: counted
                        {"no_daylight", o.noDaylight}};
@@ -7781,7 +7783,7 @@ const std::vector<CommandDef>& commands() {
        "source (確認資料), designated_coverage (指定建蔽率 %, text such as \"60\"; no corner-lot allowance in it), designated_far "
        "(指定容積率 %, such as \"200\"); lane smallfix7: building_class (法第6条第1項の号 1 / 2 / 3), architect_designed (建築士の設計 yes / "
        "no; permit_intake_review's attachment_exemption); docs/lanes/sheetnotes.md: power_frequency (電源周波数 50 / 60), ext_foundation, ext_soffit (軒天), "
-       "ext_fascia (破風・鼻隠し), ext_gutter (雨樋), ext_shutter (雨戸), ext_porch, ext_balcony (外部仕上表の言葉); "
+       "ext_fascia (破風・鼻隠し), ext_gutter (雨樋), ext_shutter (雨戸), ext_canopy (庇), ext_porch, ext_balcony (外部仕上表の言葉); "
        "docs/lanes/formcheck1.md: the application form's other items by form_ keys (project_outline lists every key with its label, "
        "hint and choices), among them form_structural_review_to, form_energy_plan_detail (第二面 7・8 の括弧), "
        "form_designer2_name … form_designer4_*, form_supervisor2_* …, form_consulted_* … (第二面 3〜5 のその他の者・意見を聴いた者), "
@@ -10194,7 +10196,7 @@ const std::vector<CommandDef>& commands() {
        "statement_missing (what 施行規則 第1条の3 asks the plans / sections for: 住宅用防災機器, 階段・手すり, 床高・防湿・換気孔・"
        "ねずみよけ, 地盤面・各階の高さ・軒の出 ...; found on any sheet counts, 第6項), drawing_off_paper / drawing_off_frame (lines), "
        "scale_mismatch (one kind of drawing at different scales), small_text (under 2.5 mm, or the person's smaller choice), "
-       "height_mismatch (one level - 地盤面, GL, each FL - at different heights on different sheets), daylight_factor_differs / road_setback_differs / clear_height_differs (warning: a value given that the model's dimensions do not bear out), "
+       "height_mismatch (one level - 地盤面, GL, each FL - at different heights on different sheets), daylight_factor_differs / road_setback_differs / height_ground_differs / clear_height_differs (warning: a value given that the model's dimensions do not bear out), "
        "wind_area_differs (warning, lane "
        "draw6: a 見付面積算定図 whose parts drawn sum to other than the wall calculation's 見付面積 input it gives), "
        "wind_area_short (error, lane auditfix1: the same where the parts' sum turns an enough wall quantity short), "

@@ -23,6 +23,7 @@
 #include "sbr/doc/SheetNotes.h"  // lane auditfix1
 #include "sbr/doc/PermitApplication.h"  // lane auditfix2
 #include "sbr/doc/SiteDrainage.h"  // lane rule13b
+#include "sbr/doc/SubmissionSet.h"  // lane reviewfix1
 #include "sbr/doc/VentilationUnits.h"  // lane auditfix2
 #include "sbr/doc/VentilationBasis.h"  // lane refcompare2
 #include "sbr/doc/Zoning.h"  // lane bugfix2
@@ -648,6 +649,8 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
           column = t;
           continue;
         }
+        // Lane reviewfix1: the 図面リスト's note of the sheets left out of the application names them as not here.
+        if (contains(t.text, "添付しない図面を外しました（")) continue;
         const std::string text = withoutNumber(t.text);
         if (column && std::abs(t.points.front().X() - column->points.front().X()) < 0.01 * s && t.height == column->height &&
             t.points.front().Y() < column->points.front().Y()) {
@@ -678,6 +681,7 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
           const std::size_t end = text.find(shut, at);
           if (end == std::string::npos) break;
           const std::string name = text.substr(at, end + shut.size() - at), after = text.substr(end + shut.size());
+          if (name == kDetailNotAttached) continue;  // lane reviewfix1: said to be left out
           // (its whole name: not the 電気設備の構造詳細図（…）, a drawing of another name)
           const std::string before = text.substr(0, at);
           static const char* const starts[] = {"「", "・", "と", "、", "は", "：", "。"};

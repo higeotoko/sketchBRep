@@ -3503,6 +3503,26 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       lh->addWidget(factor, 1);
       lh->addWidget(basis, 2);
       lh->addWidget(ventArea, 1);
+      // Lane reviewfix1: a door has panels and a frame: its glass is what lets the daylight in.
+      if (scheduled && scheduled->kind == "door" && !scheduled->inner) {
+        const double g0 = scheduled->glassM2;
+        auto* glass = new NumberSpinBox(NumberSpinBox::Kind::Plain);
+        glass->setObjectName(QStringLiteral("openingGlass%1").arg(index));
+        glass->setRange(-0.01, scheduled->width * scheduled->height / 1e6);
+        glass->setDecimals(2);
+        glass->setSingleStep(0.1);
+        glass->setSpecialValueText(tr("ガラス 未入力"));
+        glass->setPrefix(tr("ガラス "));
+        glass->setSuffix(QStringLiteral(" ㎡"));
+        glass->setValue(g0 >= 0 ? g0 : -0.01);
+        glass->setEnabled(markEdit->isEnabled());
+        glass->setToolTip(tr("扉のガラスの部分の面積。入れると、採光はこの面積で数えます（未入力は戸の全面）。一番下（未入力）で消します"));
+        connect(glass, &QDoubleSpinBox::editingFinished, this, [this, id, index, glass, g0] {
+          const double g = glass->value() < 0 ? -1.0 : glass->value();
+          if ((g < 0) != (g0 < 0) || (g >= 0 && std::abs(g - g0) > 0.0051)) emit openingGlassEdited(id, index, g);
+        });
+        lh->addWidget(glass, 1);
+      }
       // docs/213: a veranda 90 cm wide or more outside it (令 20 条 2 項: the worked-out factor x 0.7).
       auto* veranda = new QCheckBox(tr("縁側"));
       veranda->setObjectName(QStringLiteral("openingVeranda%1").arg(index));

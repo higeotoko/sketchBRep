@@ -7,6 +7,7 @@
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/DrawingSetCheck.h"
 #include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/SubmissionSet.h"
 
@@ -280,6 +281,22 @@ TEST_F(SubmitSet, AClassThreeHouseByAnArchitectAttachesNoStructuralSheets) {
   for (const auto& n : submit.names) EXPECT_FALSE(structural(n)) << n;
   for (const char* kept : {"平面図", "立面図"})
     EXPECT_TRUE(std::any_of(submit.names.begin(), submit.names.end(), [&](const std::string& n) { return has(n, kept); })) << kept;
+  // Lane reviewfix1 (excheck1 §4 の 5): no sheet of it points at one left out; the list's own note naming them is not a pointer.
+  for (const auto& f : doc::checkDrawingSetContents(m.document(), submit)) EXPECT_NE(f.kind, "sheet_reference_missing") << f.text;
+  const doc::SubmissionRules rules(m.document());
+  EXPECT_EQ(doc::withoutLeftOutDetails("寸法は構造詳細図（べた基礎の断面）による", rules), std::string("寸法は") + doc::kDetailNotAttached + "による");
+}
+
+// Lane reviewfix1 (review10 §2 の 9): the 詳しくは column of a 特定木造建築物's application set names no framing sheet.
+TEST_F(SubmitSet, TheWhereColumnNamesNoSheetLeftOut) {
+  ASSERT_TRUE(m.setProjectOutline({{"structural_method", "specification"}, {"structure", "木造"}}));
+  const doc::SubmissionRules rules(m.document());
+  ASSERT_TRUE(rules.timber().applies());
+  EXPECT_EQ(doc::withoutLeftOutSheets("小屋伏図・軸組図", rules), "―");
+  EXPECT_EQ(doc::withoutLeftOutSheets("接合金物の一覧・軸組図", rules), "接合金物の一覧");
+  EXPECT_EQ(doc::withoutLeftOutSheets("使用構造材料一覧表・基礎・土台伏図・仕様表", rules), "使用構造材料一覧表・仕様表");
+  EXPECT_EQ(doc::withoutLeftOutSheets("構造詳細図（筋かい・継手・梁端）・壁量計算表", rules), "構造詳細図（筋かい・継手・梁端）・壁量計算表");
+  EXPECT_EQ(doc::withoutLeftOutSheets("", rules), "");
 }
 
 // Lane submitset (ペルソナ点検 F-20): the set the project chose (図面一式の窓 keeps it in the drawing choices) is what the AI's

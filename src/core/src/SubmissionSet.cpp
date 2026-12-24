@@ -182,6 +182,57 @@ std::string withoutFramingSheets(const std::string& text) {
   return out;
 }
 
+std::string withoutLeftOutSheets(const std::string& cell, const SubmissionRules& rules) {
+  const std::string dot = "・";
+  std::vector<std::string> names;
+  for (std::size_t at = 0; at <= cell.size();) {
+    const std::size_t end = std::min(cell.find(dot, at), cell.size());
+    names.push_back(cell.substr(at, end - at));
+    at = end + dot.size();
+  }
+  // A name with 「・」 in it (基礎・土台伏図, 構造詳細図（筋かい・継手・梁端）) is tried joined, the longest first.
+  std::string out;
+  bool any = false;
+  for (std::size_t i = 0; i < names.size();) {
+    std::string name = names[i];
+    std::size_t used = 1;
+    bool leftOut = false;
+    for (std::size_t n = std::min<std::size_t>(names.size() - i, 4); n >= 1 && !leftOut; --n) {
+      std::string joined;
+      for (std::size_t k = 0; k < n; ++k) joined += (k ? dot : std::string()) + names[i + k];
+      // several sheets are not one name: 「使用構造材料一覧表・小屋伏図」 is two
+      const auto aSheet = [](const std::string& s) {
+        for (const std::string end : {"図", "表", "一覧", "説明書", "）"})
+          if (s.size() >= end.size() && s.compare(s.size() - end.size(), end.size(), end) == 0) return true;
+        return false;
+      };
+      bool one = true;
+      for (std::size_t k = 0; k + 1 < n; ++k) one = one && !aSheet(names[i + k]);
+      if (one && rules.use(joined).keepOnly) leftOut = true, used = n;
+    }
+    if (leftOut) any = true;
+    else out += (out.empty() ? "" : dot) + name;
+    i += used;
+  }
+  return !any ? cell : out.empty() ? std::string("―") : out;
+}
+
+const char* const kDetailNotAttached = "構造詳細図（添付を要しない図書）";
+
+std::string withoutLeftOutDetails(const std::string& text, const SubmissionRules& rules) {
+  const std::string open = "構造詳細図（", close = "）", kept = kDetailNotAttached;
+  std::string out = text;
+  for (std::size_t at = out.find(open); at != std::string::npos; at = out.find(open, at + open.size())) {
+    // (not 「電気設備の構造詳細図（…）」, a drawing of another name)
+    if (at >= 3 && out.compare(at - 3, 3, "の") == 0) continue;
+    const std::size_t end = out.find(close, at);
+    if (end == std::string::npos) break;
+    const std::string name = out.substr(at, end + close.size() - at);
+    if (name != kept && rules.use(name).keepOnly) out.replace(at, name.size(), kept);
+  }
+  return out;
+}
+
 const char* lawNotJudgedAside() { return "法規の適合は未評価。"; }
 
 namespace {

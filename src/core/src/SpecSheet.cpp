@@ -275,6 +275,13 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
     parts("外壁の構成", "外壁", "壁");
     w.row("基礎の仕上げ", outlineOf("ext_foundation"), finishes);
     w.given("雨戸・シャッター", outlineOf("ext_shutter"), finishes);
+    if (std::any_of(document.objects().begin(), document.objects().end(), [](const Object& o) {
+          const auto k = o.attributes.find("kind");
+          return k != o.attributes.end() && k->second == "canopy";
+        }))
+      w.row("庇", outlineOf("ext_canopy"), finishes);  // lane reviewfix1
+    else
+      w.given("庇", outlineOf("ext_canopy"), finishes);
     if (!porchesIn(document).empty())
       w.row("ポーチ", outlineOf("ext_porch"), finishes);
     else

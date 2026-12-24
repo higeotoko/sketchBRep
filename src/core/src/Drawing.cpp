@@ -3902,6 +3902,48 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       pitchMark.target = mid;  // lane drawpolish1: on the arrow
       view.bracingMarks.push_back(std::move(pitchMark));
     }
+  // Lane reviewfix1 (review10 §2 の 7): a 庇 on the storeys' plans: over the cut in dashes (the overhead lines of a plan) on the
+  // storey under it, and as seen from above on the storey over it (it lies under that floor's depth of view). Its three
+  // outer sides from the wall's face, as it was made.
+  if (spec.annotations && spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9 && spec.framingPreset.empty() && spec.bracingFloor.empty() &&
+      !spec.insulation && !spec.mep && !spec.electrical && !spec.memberLabels && spec.within.empty()) {
+    const double cutZ = spec.frame.Location().Z();
+    double nextFloor = 1e300, floorBelow = -1e300;
+    const double floor = spec.wallsBelow;  // NaN: not a storey's plan of the set
+    for (const doc::FloorLevel& l : document.settings().levels) {
+      if (!doc::isFloorLevelName(l.name)) continue;
+      if (l.elevation > cutZ) nextFloor = std::min(nextFloor, l.elevation);
+      if (!std::isnan(floor) && l.elevation < floor - 1000.0) floorBelow = std::max(floorBelow, l.elevation);
+    }
+    int overhead = 0;
+    for (const doc::Object& o : document.objects()) {
+      const auto kind = o.attributes.find("kind");
+      const auto kept = o.attributes.find("canopy");
+      if (kind == o.attributes.end() || kind->second != "canopy" || kept == o.attributes.end() || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+      const Bnd_Box b = document.worldBounds(o);
+      if (b.IsVoid()) continue;
+      const double z0 = b.CornerMin().Z(), z1 = b.CornerMax().Z();
+      const bool over = z0 > cutZ && z0 < nextFloor;
+      const bool under = !std::isnan(floor) && floorBelow > -1e299 && z1 < floor && z0 > floorBelow;
+      if (!over && !under) continue;
+      const auto j = nlohmann::json::parse(kept->second, nullptr, false);
+      if (!j.is_object()) continue;
+      const auto face = j.value("face", std::vector<double>{}), out = j.value("out", std::vector<double>{});
+      const double half = j.value("width", 0.0) / 2, depth = j.value("depth", 0.0);
+      if (face.size() < 2 || out.size() < 2 || !(half > 0) || !(depth > 0)) continue;
+      const gp_Trsf world = document.worldTransform(o);
+      const auto at = [&](double along, double away) {
+        return proj.uv(gp_Pnt(face[0] - out[1] * along + out[0] * away, face[1] + out[0] * along + out[1] * away, 0).Transformed(world));
+      };
+      Item edge;
+      edge.kind = Item::Kind::Polyline;
+      edge.pen = over ? Pen::Hidden : Pen::Visible;
+      edge.points = {at(-half, 0), at(-half, depth), at(half, depth), at(half, 0)};
+      view.items.push_back(std::move(edge));
+      overhead += over;
+    }
+    if (overhead) view.calculationNotes.push_back("外壁の外の破線は、上の庇（" + std::to_string(overhead) + " 枚）の先です。");
+  }
   if ((sitePlan && !exterior) || (spec.kind == ViewKind::Plan && spec.framingPreset.empty() &&
                    !spec.memberLabels && spec.bracingFloor.empty() && !spec.insulation && spec.within.empty() &&
                    !(spec.mep && spec.workInFull))) {  // lane sitefix2 (A-9)
