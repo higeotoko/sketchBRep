@@ -323,7 +323,8 @@ TEST(Robust1, AProgramKilledWhileSavingLeavesAWholeFile) {
   ASSERT_TRUE(large.save(path).ok());
   const std::string b = readAll(path);
   int cut = 0;
-  for (int n = 0; n < 25; ++n) {
+  // 25 times, and on until a save was met in the middle: on a busy machine (CI, 2026-12-24) none of 25 was.
+  for (int n = 0; n < 25 || (cut == 0 && n < 300); ++n) {
     const pid_t child = fork();
     ASSERT_GE(child, 0);
     if (child == 0) {
@@ -332,7 +333,7 @@ TEST(Robust1, AProgramKilledWhileSavingLeavesAWholeFile) {
         (void)large.save(path);
       }
     }
-    usleep(static_cast<useconds_t>(500 + n * 2190));
+    usleep(static_cast<useconds_t>(500 + (n * 2190 + n / 25 * 311) % 54750));
     kill(child, SIGKILL);
     int status = 0;
     waitpid(child, &status, 0);
