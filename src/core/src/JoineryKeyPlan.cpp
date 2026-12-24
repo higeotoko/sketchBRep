@@ -6,7 +6,6 @@
 
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Modeler.h"
-#include "sbr/draw/SheetCheck.h"
 
 namespace sbr::doc {
 namespace {
@@ -42,40 +41,6 @@ bool fireMarkBox(const Item& i, double unit) {
   if (i.kind != Item::Kind::Polyline || i.pen != Pen::Visible || !i.closed || i.points.size() != 4) return false;
   return std::abs(i.points[2].X() - i.points[0].X() - 3.2 * unit) < 0.01 * unit && std::abs(i.points[2].Y() - i.points[0].Y() - 3.2 * unit) < 0.01 * unit;
 }
-// The rooms' names left for the sheet to place (no clear place among the fixtures): written in their rooms now, the thin
-// lines stopping at them, so the marks keep off them. A room too small for its name keeps it for the sheet.
-void placeRoomNames(draw::View& view, double unit) {
-  std::vector<Item> kept;  // what a name does not go over
-  for (const Item& i : view.items)
-    if (i.kind == Item::Kind::Text || i.pen == Pen::Cut) kept.push_back(i);
-  auto& marks = view.bracingMarks;
-  marks.erase(std::remove_if(marks.begin(), marks.end(), [&](const draw::View::BracingMark& mark) {
-    if (!mark.room) return false;
-    Item name;
-    name.kind = Item::Kind::Text;
-    name.pen = Pen::Text;
-    name.text = mark.text;
-    name.height = mark.height;
-    name.hAlign = name.vAlign = 1;
-    for (const auto& area : view.roomAreas) {
-      Rect box;
-      for (const gp_Pnt2d& p : area) box = {std::min(box.x0, p.X()), std::min(box.y0, p.Y()), std::max(box.x1, p.X()), std::max(box.y1, p.Y())};
-      if (area.size() < 3 || !box.holds(mark.at)) continue;
-      std::vector<gp_Pnt2d> places{mark.at};
-      for (double x = box.x0 + unit / 2; x < box.x1; x += unit)
-        for (double y = box.y0 + unit / 2; y < box.y1; y += unit) places.emplace_back(x, y);
-      std::stable_sort(places.begin(), places.end(), [&](const gp_Pnt2d& a, const gp_Pnt2d& b) { return a.SquareDistance(mark.at) < b.SquareDistance(mark.at); });
-      for (const gp_Pnt2d& p : places) {
-        name.points = {p};
-        if (!draw::textFitsInside(name, area, unit, 0.3) || !draw::textIsClear(name, kept, unit, 0.8)) continue;
-        kept.push_back(name);
-        view.items.push_back(name);
-        return true;
-      }
-    }
-    return false;
-  }), marks.end());
-}
 double floorOf(const draw::ViewSpec& plan) { return plan.frame.Location().Z() - 1100.0; }
 
 void addMarks(const Document& document, const std::vector<OpeningRow>& rows, draw::View& view, double unit) {
@@ -108,9 +73,14 @@ void addMarks(const Document& document, const std::vector<OpeningRow>& rows, dra
   for (const OpeningRow& r : rows) order.push_back(&r);
   std::stable_sort(order.begin(), order.end(), [](const OpeningRow* a, const OpeningRow* b) { return a->inner && !b->inner; });  // the crowded first
   std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> leaders;
+  // Lane workfix1 (例題H の「納戸」): where each opening's leader starts: a mark over another opening leaves that one no way out.
+  const auto inWall = [&](const OpeningRow& r) { return uv(r.center.Translated(gp_Vec(r.normal) * (-r.depth / 2))); };
+  std::vector<std::pair<const OpeningRow*, gp_Pnt2d>> starts;
+  for (const OpeningRow& r : rows)
+    if (!r.mark.empty()) starts.push_back({&r, inWall(r)});
   for (const OpeningRow* r : order) {
     if (r->mark.empty()) continue;
-    const gp_Pnt2d c = uv(r->center.Translated(gp_Vec(r->normal) * (-r->depth / 2)));  // in the middle of the wall
+    const gp_Pnt2d c = inWall(*r);  // in the middle of the wall
     gp_Vec2d n(gp_Vec(r->normal).Dot(gp_Vec(frame.XDirection())), gp_Vec(r->normal).Dot(gp_Vec(frame.YDirection())));
     if (n.Magnitude() < 1e-9) continue;
     n.Normalize();
@@ -127,26 +97,36 @@ void addMarks(const Document& document, const std::vector<OpeningRow>& rows, dra
     const double reach = std::abs(n.X()) * w / 2 + std::abs(n.Y()) * h / 2;
     double best = 1e300;
     gp_Pnt2d at = c.Translated(n * (r->depth / 2 + 1.5 * unit + reach));
-    for (const double side : {1.0, -1.0})
-      for (const double gap : {1.5, 3.0, 5.0, 7.5, 10.0, 13.0, 17.0})
-        for (const double shift : {0.0, 2.5, -2.5, 5.0, -5.0, 8.0, -8.0, 12.0, -12.0, 17.0, -17.0}) {
-          double cost = gap + std::abs(shift) * 0.7 + (side < 0 ? (r->inner ? 0.3 : 8.0) : 0.0);
-          if (cost >= best) continue;
-          const gp_Pnt2d p = c.Translated(n * (side * (r->depth / 2 + gap * unit + reach)) + t * (shift * unit));
-          const Rect box{p.X() - w / 2, p.Y() - h / 2, p.X() + w / 2, p.Y() + h / 2};
-          if (std::any_of(taken.begin(), taken.end(), [&](const Rect& o) { return box.hits(o, 1.5 * unit); })) continue;
-          bool through = false;  // its leader over another's words, another's leader under its own
-          for (int q = 1; q < 24 && !through; ++q) {
-            const gp_Pnt2d on = c.Translated(gp_Vec2d(c, p) * (q / 24.0));
-            through = std::any_of(taken.begin(), taken.end(), [&](const Rect& o) { return o.holds(on); });
+    const auto search = [&](const std::vector<double>& gaps, const std::vector<double>& shifts, double apart) {
+      for (const double side : {1.0, -1.0})
+        for (const double gap : gaps)
+          for (const double shift : shifts) {
+            double cost = gap + std::abs(shift) * 0.7 + (side < 0 ? (r->inner ? 0.3 : 8.0) : 0.0);
+            if (cost >= best) continue;
+            const gp_Pnt2d p = c.Translated(n * (side * (r->depth / 2 + gap * unit + reach)) + t * (shift * unit));
+            const Rect box{p.X() - w / 2, p.Y() - h / 2, p.X() + w / 2, p.Y() + h / 2};
+            if (std::any_of(taken.begin(), taken.end(), [&](const Rect& o) { return box.hits(o, apart * unit); })) continue;
+            bool through = false;  // its leader over another's words, another's leader under its own
+            for (int q = 1; q < 24 && !through; ++q) {
+              const gp_Pnt2d on = c.Translated(gp_Vec2d(c, p) * (q / 24.0));
+              through = std::any_of(taken.begin(), taken.end(), [&](const Rect& o) { return o.holds(on); });
+            }
+            for (const auto& [a, b] : leaders)
+              for (int q = 0; q <= 24 && !through; ++q) through = box.holds(a.Translated(gp_Vec2d(a, b) * (q / 24.0)));
+            if (through) continue;
+            for (const auto& [other, q] : starts) cost += other != r && box.holds(q) ? 30.0 : 0.0;
+            for (const gp_Pnt2d& q : wallPoints) cost += box.holds(q) ? 0.6 : 0.0;
+            for (const gp_Pnt2d& q : seenPoints) cost += box.holds(q) ? 0.15 : 0.0;
+            if (cost < best) best = cost, at = p;
           }
-          for (const auto& [a, b] : leaders)
-            for (int q = 0; q <= 24 && !through; ++q) through = box.holds(a.Translated(gp_Vec2d(a, b) * (q / 24.0)));
-          if (through) continue;
-          for (const gp_Pnt2d& q : wallPoints) cost += box.holds(q) ? 0.6 : 0.0;
-          for (const gp_Pnt2d& q : seenPoints) cost += box.holds(q) ? 0.15 : 0.0;
-          if (cost < best) best = cost, at = p;
-        }
+    };
+    search({1.5, 3.0, 5.0, 7.5, 10.0, 13.0, 17.0}, {0.0, 2.5, -2.5, 5.0, -5.0, 8.0, -8.0, 12.0, -12.0, 17.0, -17.0}, 1.5);
+    if (best > 1e299) {  // lane workfix1: crowded all round: closer to the others (never touching), looked for finely and further
+      std::vector<double> gaps, shifts{0.0};
+      for (double g = 1.0; g <= 25.0; g += 0.5) gaps.push_back(g);
+      for (double d = 0.5; d <= 25.0; d += 0.5) shifts.push_back(d), shifts.push_back(-d);
+      search(gaps, shifts, 0.8);
+    }
     const Rect box{at.X() - w / 2, at.Y() - h / 2, at.X() + w / 2, at.Y() + h / 2};
     taken.push_back(box);
     const auto put = [&](Item i, double width) {
@@ -246,7 +226,6 @@ std::vector<JoineryKeyPlan> joineryKeyPlans(const Document& document, const std:
       plan.view.floorPlan = false;  // no tiers of dimensions: the 平面図 has them
       plan.view.calculationNotes = {"符号は「建具表」のものです。大きさ・種類・品番は建具表を見ます。"};
       arcsInPieces(plan.view);
-      placeRoomNames(plan.view, scale);
       addMarks(document, openings[k], plan.view, scale);
       if (paper != "auto") {
         draw::SheetSpec sheet;
