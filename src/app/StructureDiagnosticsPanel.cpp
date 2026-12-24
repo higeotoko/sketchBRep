@@ -21,6 +21,7 @@
 #include "MainWindow.h"
 #include "Viewport.h"
 #include "sbr/ConstructionDiagnostics.h"
+#include "sbr/LimitText.h"  // lane wallsafe1
 
 namespace sbr::app {
 namespace {
@@ -196,9 +197,11 @@ void StructureDiagnosticsPanel::populate() {
       const std::string status = row.value("status", std::string("not_evaluated"));
       if (row["existing_m"].is_number() && row["required_m"].is_number() && row["required_m"].get<double>() > 0) {
         const double existing = row["existing_m"].get<double>(), required = row["required_m"].get<double>();
+        const bool lacking = existing + 1e-10 < required;  // lane wallsafe1: short, and not written as 100%
         bar->setRange(0, 1000);
         bar->setValue(int(std::min(1.0, existing / required) * 1000));
-        bar->setFormat(tr("%1 m ／ %2 m（%3%）").arg(existing, 0, 'f', 2).arg(required, 0, 'f', 2).arg(existing / required * 100, 0, 'f', 0));
+        bar->setFormat(tr("%1 m ／ %2 m（%3%）").arg(QString::fromStdString(besideLimit(existing, required, 2, lacking)), QString::fromStdString(besideLimit(required, existing, 2, lacking)),
+                               QString::fromStdString(besideLimit(existing / required * 100, 100, 0, lacking))));
       } else {
         bar->setRange(0, 1);
         bar->setValue(0);
@@ -221,10 +224,10 @@ void StructureDiagnosticsPanel::populate() {
       quarter_->setItem(i, 1, new QTableWidgetItem(text(row.value("direction", std::string()))));
       QStringList ratios;
       for (const auto& s : row.value("strips", json::array()))
-        ratios << (s["ratio"].is_number() ? QString::number(s["ratio"].get<double>(), 'f', 2) : tr("未評価"));
+        ratios << (s["ratio"].is_number() ? QString::fromStdString(besideLimit(s["ratio"].get<double>(), 1, 2, s["ratio"].get<double>() < 1 - 1e-10)) : tr("未評価"));
       quarter_->setItem(i, 2, new QTableWidgetItem(ratios.isEmpty() ? tr("未評価") : ratios.join(QStringLiteral(" ／ "))));
       quarter_->setItem(i, 3, new QTableWidgetItem(row["wall_ratio"].is_number()
-                                                       ? QString::number(row["wall_ratio"].get<double>(), 'f', 2)
+                                                       ? QString::fromStdString(besideLimit(row["wall_ratio"].get<double>(), 0.5, 2, row["wall_ratio"].get<double>() < 0.5 - 1e-10))
                                                        : tr("未評価")));
       const std::string status = row.value("status", std::string("not_evaluated"));
       auto* judged = new QTableWidgetItem(status == "pass"   ? tr("つり合いOK（四分割法のみ）")
