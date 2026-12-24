@@ -39,13 +39,15 @@ std::vector<InputPlace> inputPlacesOf(const QString& missing) {
   if (has("多雪区域なので") || has("その他の荷重が 2 つ") || has("積雪荷重が 2 つ")) return field("seismicStoreys", "階ごとの荷重を入れる");
   if (has("多雪区域（令第86条第2項ただし書）かどうか")) return field("seismicHeavySnow", "多雪区域かどうかを選ぶ");
   if (has("令第84条の表に行が無く")) return field("seismicOthers", "値と出典を入れる");
+  if (has("小屋組の横架材") && has("その他の荷重"))  // lane codereview3
+    return {{QStringLiteral("frame"), words("架構を作る")}, {QStringLiteral("field:seismicStoreys"), words("その他の荷重を入れる")}};
   if (has("小屋組の横架材") || has("架構の床梁が無く")) return place("frame", "架構を作る");
   // --- 風圧力
   if (has("地表面粗度区分")) return field("windRoughness", "区分を選ぶ");
   if (has("建築物の高さ・軒の高さ") || has("建築物の高さ ")) return field("windHeight", "高さを入れる");
   if (has("階の床の高さ")) return place("levels", "レベルを決める");
   // --- 柱と梁の検定
-  if (has("多雪区域かどうかが未入力")) return field("memberSnowRegion", "多雪区域かどうかを選ぶ");
+  if (has("多雪区域かどうかが未入力") || has("多雪区域かどうかが決まりません")) return field("memberSnowRegion", "多雪区域かどうかを選ぶ");
   if (has("垂直積雪量が未入力")) return field("memberSnowDepth", "垂直積雪量を入れる");
   if (has("積雪の単位荷重が未入力")) return field("memberSnowUnit", "単位荷重を入れる");
   if (has("柱の材")) return field("memberColumnTimber", "柱の材を選ぶ");
@@ -66,8 +68,10 @@ std::vector<InputPlace> inputPlacesOf(const QString& missing) {
     if (missing.startsWith(QStringLiteral("コンクリート・設計基準強度"))) return field("gs_concrete_fc_n_mm2", "強度を入れる");
     if (has("地震時の液状化のおそれ") || has("液状化のおそれが未入力")) return field("gs_ground_liquefaction", "液状化のおそれを選ぶ");
     if (has("地盤の種類が未入力")) return field("gs_ground_table_row", "地盤の種類を選ぶ");  // lane codereview2
-    if (has("どれで比べるかを選")) return field("gs_ground_use", "比べる値を選ぶ");
-    if (has("地盤の値がありません")) {
+    // lane codereview3
+    if (has("未入力：底の面積") || has("力（長期か短期）")) return field("groundStressParts", "部分の面積と力を入れる");
+    if (has("どれで比べるかを選") || (has("選んだ「") && has("出せません"))) return field("gs_ground_use", "比べる値を選ぶ");
+    if (has("地盤の値がありません") || has("計算できる値がありません") || has("比べる地盤の許容応力度")) {
       also("structure:2", "地盤の調査の値を入れる");
       also("field:gs_ground_table_row", "地盤の種類から選ぶ");
       return out;

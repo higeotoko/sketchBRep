@@ -88,7 +88,7 @@ int main(int argc, char** argv) {
 
   sbr::app::MainWindow window;
   app.afterFailure = [&window] {
-    if (window.modeler().history().inGroup()) window.modeler().history().abortGroup();
+    window.modeler().history().abortTo(0);
   };
   window.resize(1400, 900);
   window.show();

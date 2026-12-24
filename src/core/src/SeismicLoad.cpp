@@ -369,8 +369,9 @@ Study study(const Document& document) {
   Others measured = measureOthers(document, storeys);
   const json givenOthers = member(in, "others");
   json others = json::array();
-  // Lane codereview1: a roof with no 桁・小屋梁・登り梁 in the model: its 小屋組 has a weight all the same. 0 typed with a source says
-  // that it is in another value (the storey's その他の荷重).
+  // Lane codereview1: a roof with no 桁・小屋梁・登り梁 in the model: its 小屋組 has a weight all the same. Lane codereview3: it is
+  // given with that storey's own その他の荷重, whose source says 「小屋組」 (the one value for every storey's 小屋組, set to 0 for a 下屋,
+  // took the main roof's away too).
   std::vector<bool> bare(n, false);
   if (n > 0) {
     Measured& frame = measured["roof_frame"];
@@ -378,7 +379,7 @@ Study study(const Document& document) {
     frame.count.resize(n, 0);
     for (const auto& r : construction::roofsToFit(document, gp_Trsf()))
       if (const int s = seismicStoreyAt(storeys, r.bearing - 300); s >= 0 && !(frame.amount[static_cast<std::size_t>(s)] > 0)) bare[static_cast<std::size_t>(s)] = true;
-    if (std::none_of(bare.begin(), bare.end(), [](bool b) { return b; }) && std::none_of(frame.count.begin(), frame.count.end(), [](int c) { return c > 0; }))
+    if (std::none_of(frame.amount.begin(), frame.amount.end(), [](double a) { return a > 0; }))
       measured.erase("roof_frame");
   }
   const LoadRow* live = loadTableRow("live_dwelling_seismic");
@@ -401,13 +402,6 @@ Study study(const Document& document) {
                                  ? "令第85条第1項の表（八）屋上広場又はバルコニー：（一）の数値による（は）地震力を計算する場合 " + num(*value, 0) + " N/㎡"
                                  : num(*value, 0) + " " + part.unit + "（入力の値。出典：" + textOf(given, "source") + "）";
     for (std::size_t s = 0; s < n; ++s) {
-      if (part.key == "roof_frame" && bare[s]) {
-        where.push_back(storeys[s].name);
-        if (!(value && *value == 0))
-          lacks[s].push_back("屋根はありますが、小屋組の横架材（桁・小屋梁・登り梁など）がモデルになく、重さを数えられません：架構を作ります"
-                             "（重さを階の「その他の荷重」に入れた時は、小屋組の値に 0 と出典を入れます）");
-        continue;
-      }
       if (!(m.amount[s] > 0)) continue;
       all += m.amount[s];
       where.push_back(storeys[s].name);
@@ -452,6 +446,13 @@ Study study(const Document& document) {
       if (a && b && std::abs(*a - *b) > 1e-9) {
         lacks[s].push_back(what + "が 2 つあって違います：壁量計算の入力 " + num(*a, 2) + " kN、地震力の入力 " + num(*b, 2) + " kN");
         continue;
+      }
+      if (!snow && bare[s]) {
+        if (kn && *kn > 0 && source.find("小屋組") != std::string::npos)
+          notes.push_back(storeys[s].name + "：小屋組の横架材がモデルにない屋根の重さは、この階の「その他の荷重」" + num(*kn, 2) + " kN（出典：" + source + "）に入っている物として数えました");
+        else
+          lacks[s].push_back("屋根はありますが、小屋組の横架材（桁・小屋梁・登り梁など）がモデルになく、重さを数えられません：架構を作るか、"
+                             "この階の「その他の荷重」に小屋組の重さを入れて、出典に「小屋組」と書きます");
       }
       if (snow && !(heavy && *heavy)) continue;  // added in a 多雪区域 only (令第88条第1項)
       if (snow && !kn) lacks[s].push_back("多雪区域なので、この階が支える屋根の積雪荷重 kN と出典（令第86条）が要ります（令第88条第1項）");

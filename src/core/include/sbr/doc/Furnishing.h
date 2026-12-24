@@ -93,7 +93,7 @@ struct FurnishingFit {
   bool inRoom = false;
   double wallLeft = 0, wallRight = 0;  // the wall's ends from its middle, along its own X (in a room)
 };
-FurnishingFit fitFurnishing(const Document& document, const FurnishingSpec& spec, const gp_Pnt& pick, bool keepWidth = false);
+FurnishingFit fitFurnishing(const Document& document, const FurnishingSpec& spec, const gp_Pnt& pick, bool keepWidth = false, bool usualDepth = false);
 gp_Trsf furnishingPlace(const gp_Pnt& atWall, const gp_Dir& front);
 
 // What a person asks for: keys not given stay (or are the kind's usual ones when placing).

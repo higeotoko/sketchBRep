@@ -459,7 +459,7 @@ std::optional<FurnishingInfo> furnishingOf(const Document& document, const Objec
   return std::nullopt;
 }
 
-FurnishingFit fitFurnishing(const Document& document, const FurnishingSpec& spec, const gp_Pnt& pick, bool keepWidth) {
+FurnishingFit fitFurnishing(const Document& document, const FurnishingSpec& spec, const gp_Pnt& pick, bool keepWidth, bool usualDepth) {
   FurnishingFit out;
   out.spec = spec;
   out.place = furnishingPlace(pick, gp_Dir(0, -1, 0));
@@ -510,7 +510,8 @@ FurnishingFit fitFurnishing(const Document& document, const FurnishingSpec& spec
     const double t = gp_Vec(s.a, from.Translated(gp_Vec(best->in) * d)).Dot(v);
     if (d > 0 && t > -1.0 && t < s.length + 1.0) deep = std::min(deep, d + 1.0);
   }
-  if (out.spec.guide && !bar(spec.kind) && deep < 1e299 && deep >= 100.0 && deep < furnishingReach(out.spec)) {
+  // (Lane codereview3: `usualDepth`: nobody gave the depth, though another size was typed: 「幅 1,650」 before the click.)
+  if ((out.spec.guide || usualDepth) && !bar(spec.kind) && deep < 1e299 && deep >= 100.0 && deep < furnishingReach(out.spec)) {
     out.spec.depth = std::min(out.spec.depth, std::floor(deep));
     if (out.spec.upperDepth > 0) out.spec.upperDepth = std::min(out.spec.upperDepth, std::floor(deep));
     shallow = true;
@@ -556,7 +557,7 @@ Result<ObjectId> placeFurnishing(Modeler& modeler, const FurnishingInput& input,
     if (std::hypot(input.front->X(), input.front->Y()) < 1e-6) return R::failure("向き（front）は水平の向きです");
     place = furnishingPlace(*input.position, *input.front);
   } else {
-    const FurnishingFit fit = fitFurnishing(modeler.document(), spec, *input.position, input.width.has_value());
+    const FurnishingFit fit = fitFurnishing(modeler.document(), spec, *input.position, input.width.has_value(), !input.depth && !input.upperDepth);
     spec = fit.spec;
     place = fit.place;
     if (said) *said = fit.said;
@@ -625,6 +626,11 @@ Status changeFurnishing(Modeler& modeler, const ObjectId& id, const FurnishingIn
   if (!changed) return Status::failure(changed.error());
   Object made = *changed;
   if (const Status s = rebuild(made, document.regenContext()); !s) return s;
+  // Lane codereview3: put to the wall it is at already: nothing to undo.
+  bool moved = made.name != object->name || specJson(spec) != specJson(now->spec);
+  for (int row = 1; row <= 3; ++row)
+    for (int column = 1; column <= 4; ++column) moved = moved || std::abs(made.transform.Value(row, column) - object->transform.Value(row, column)) > 1e-6;
+  if (!moved) return Status::success();
   modeler.history().execute(Command{"Change Furnishing", {ObjectDelta{id, *object, made, document.indexOf(id)}}, {}, {}, {}});
   return Status::success();
 }

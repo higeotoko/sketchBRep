@@ -313,7 +313,7 @@ std::vector<StairRail> stairRails(const Document& document) {
 }
 }  // namespace
 
-std::vector<FurnishingSheet> furnishingSheets(const Document& document, const std::string& paper) {
+std::vector<FurnishingSheet> furnishingSheets(const Document& document, const std::string& paper, std::vector<std::string>* notDrawn) {
   std::vector<FurnishingSheet> out;
   const std::vector<Group> groups = groupsOf(document);
   if (groups.empty()) return out;
@@ -394,6 +394,7 @@ std::vector<FurnishingSheet> furnishingSheets(const Document& document, const st
     }
     for (FurnishingSheet& s : sheets) out.push_back(std::move(s));
   }
+  if (notDrawn) *notDrawn = undrawn;
   if (out.empty()) return out;
   if (!undrawn.empty()) out.back().view.calculationNotes.push_back("要確認：描けなかった造作：" + joined(undrawn) + "。");
   if (out.size() > 1)

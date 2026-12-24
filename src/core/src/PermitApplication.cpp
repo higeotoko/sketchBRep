@@ -328,7 +328,8 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea, 
       }
     }
   }
-  field("road_width", "道路幅員", width, "敷地・道路の登録値");
+  const std::string reading = roadFloorAreaRatio(document).otherReading;  // lane codereview3
+  field("road_width", "道路幅員", width, "敷地・道路の登録値" + (reading.empty() ? std::string() : "。" + reading));
   field("frontage", "接道長さ", frontage, "敷地・道路の登録値");
   // The registered zone is a candidate (the height conditions', else the outline's: lane persona4 F-07). A zoning split
   // requires area allocation by hand.
@@ -424,6 +425,8 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea, 
     std::snprintf(b, sizeof b, "%.3f", mm / 1000.0);
     return std::string(b);
   };
+  if (const std::string differs = confirmedBuildingDiffers(document); !differs.empty())  // lane codereview3
+    row("確認した高さ・階数とモデルの違い", differs, checked, "要確認", true);
   std::string proposedHeight;
   if (buildingHeight.empty() && get("form_building_height").empty() && !workKind.empty() && measure.heightMm && *measure.heightMm > 0) {
     proposedHeight = figure(*measure.heightMm);
@@ -592,6 +595,11 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea, 
         }
         const double rest = storeyArea - given;
         if (!useCode.empty() && !mainUse.empty() && rest > 0.5e6) uses.insert(uses.begin(), {useCode, mainUse, rest});
+        // Lane codereview3: the rest of the storey, with no main use to write it as, was left out without a word.
+        if (rest > 0.5e6 && !uses.empty() && (useCode.empty() || mainUse.empty())) {
+          storey["fifth_use_rest"] = squareMetres(rest);
+          said.push_back("残りの " + squareMetres(rest) + " の用途が未入力（計画概要の主要用途と、その区分）");
+        }
         if (rest < -0.5e6) said.push_back("用途を入れた室の面積が階の床面積を超えています（用途別床面積は要確認）");
         else if (uses.size() > 6) said.push_back("用途が7つ以上あります（様式の6行に入りきりません）");
         else
@@ -1173,6 +1181,7 @@ void siteAndBuilding(const Document& document, Face& f) {
   f.head("【6．道路】");
   f.item(in(1, "【イ．幅員】"), f.v("road_width"));
   f.item(in(1, "【ロ．敷地と接している部分の長さ】"), f.v("frontage"));
+  if (const std::string reading = roadFloorAreaRatio(document).otherReading; !reading.empty()) f.note("6 欄・7 欄ハ " + reading + "。");  // lane codereview3
   f.head("【7．敷地面積】");
   f.item(in(1, "【イ．敷地面積】（1）"), f.v("site_area"));
   f.item(in(1, "【ロ．用途地域等】"), f.v("zone"));
@@ -1216,6 +1225,8 @@ void siteAndBuilding(const Document& document, Face& f) {
   // The rates are of every building on the site: the model's, when nothing else stands there.
   const bool newSingle = f.has("building_count") || (f.has("building_area_total") && f.v("building_other") == "0");
   const bool rates = newSingle && others.known;  // lane formcheck1: the other buildings' areas not given: no rate
+  if (rates && !f.has("building_other"))  // lane codereview3: the number is 未入力 beside finished rates
+    f.note("要確認：同じ敷地の他の建築物の数が未入力なので、建蔽率・容積率は他の建築物が無いとして出しました。");
   const bool ratesOnly = !f.has("building_count") && newSingle;
   std::string coverageArea = f.v("coverage_area"), coverage = f.v("coverage_percent");
   if (coverage.empty() && newSingle && siteMm2 && areas.buildingKnown) {
@@ -1442,6 +1453,7 @@ std::vector<PermitFormFace> permitApplicationFaces(const Document& document, con
                                                                      "）（" + f.v("fifth_use_area" + suffix) + "）"
                                                                : std::string());
     }
+    if (f.has("fifth_use_rest")) f.note("要確認：7 欄に、用途が未入力の部分 " + f.v("fifth_use_rest") + " が入っていません（計画概要の主要用途と、その区分を入れます）。");
     f.item("【8．その他必要な事項】", f.v("storey_matters"), Need::IfAny);
     f.item("【9．備考】", {}, Need::IfAny);
     out.push_back(f.done());

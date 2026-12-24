@@ -6,14 +6,18 @@
 #include <map>
 #include <set>
 
+#include <BRepGProp.hxx>
 #include <Bnd_Box.hxx>
+#include <GProp_GProps.hxx>
 #include <nlohmann/json.hpp>
 
+#include "sbr/WallTypes.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Furnishing.h"
 #include "sbr/doc/RoofParts.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/ShadowRegulation.h"
 
 namespace sbr::doc {
 
@@ -50,7 +54,9 @@ double groundLevel(const Document& document) {
   return 0.0;
 }
 
-json values(const Document& document) {
+// `legacy`: as the sets frozen before lane codereview3 were measured (compared with the same measure: with another, the storeys
+// and the areas changed with nothing changed in the model).
+json values(const Document& document, bool legacy = false) {
   json v = json::object();
   double top = -1e18;
   for (const Object& o : document.objects()) {
@@ -65,13 +71,27 @@ json values(const Document& document) {
     top = std::max(top, z1);
   }
   if (top > -1e17) v["height_mm"] = std::round(top - groundLevel(document));
-  std::set<long long> floors;
-  for (const auto& l : document.settings().levels)
-    if (isFloorLevelName(l.name) && l.basement != "yes") floors.insert(std::llround(l.elevation));
-  v["storeys"] = static_cast<int>(floors.size());
+  if (legacy) {
+    std::set<long long> floors;
+    for (const auto& l : document.settings().levels)
+      if (isFloorLevelName(l.name) && l.basement != "yes") floors.insert(std::llround(l.elevation));
+    v["storeys"] = static_cast<int>(floors.size());
+  } else {
+    // Lane codereview3: the one storey count (buildingStoreys: not RFL nor a loft), 令2条1項8号's 階数 with the basements; the height as
+    // the elevations and the form have it (shadowMeasure), not the top of an outdoor unit or of a neighbour's house.
+    v["storeys"] = static_cast<int>(buildingStoreys(document).size());
+    if (const ShadowMeasure m = shadowMeasure(document); m.heightMm && *m.heightMm > 0) v["height_mm"] = std::round(*m.heightMm);
+  }
   const AreaTable areas = areaTable(document);
   if (areas.buildingKnown) v["building_area_m2"] = permitAreaValue(document, areas.buildingArea);
-  if (areas.legalTotal > 0) v["total_floor_area_m2"] = permitTotalFloorArea(document, areas);
+  if (legacy && areas.legalTotal > 0) {
+    double above = 0;
+    for (const AreaRow& row : areas.rows)
+      if (row.legalKnown && row.regions > 0 && !row.basement) above += permitAreaValue(document, row.legalFloor);
+    v["total_floor_area_m2"] = above;
+  } else if (areas.legalTotal > 0 && legalFloorKnown(areas)) {
+    v["total_floor_area_m2"] = permitTotalFloorArea(document, areas);
+  }
   if (const auto& site = document.settings().siteBoundary)
     if (const auto g = document.siteBoundaryGeometry(site->outline)) v["site_area_m2"] = permitAreaValue(document, g->areaMm2);
   return v;
@@ -93,7 +113,11 @@ PermitFreeze permitFreezeOf(const Document& document) {
 std::string permitSnapshot(const Document& document, bool withSheets) {
   json s;
   s["values"] = values(document);
+  s["measure"] = 2;  // how the values were taken (lane codereview3); none: values(document, true)
   json objects = json::object(), openings = json::object();
+  std::map<std::string, std::string> fittings;  // lane codereview3: what each opening is, besides its place and size
+  for (const OpeningRow& o : openingSchedule(document).rows)
+    fittings[o.host + "#" + std::to_string(o.index)] = o.fitting + "｜" + o.product + "｜" + o.fireSpec + "｜" + o.fireCertification;
   for (const Object& o : document.objects()) {
     const ObjectKind k = o.kind();
     if (k == ObjectKind::Guide || k == ObjectKind::Annotation || k == ObjectKind::Image || k == ObjectKind::Empty) continue;
@@ -103,6 +127,10 @@ std::string permitSnapshot(const Document& document, bool withSheets) {
     if (!b.IsVoid()) {
       double x0, y0, z0, x1, y1, z1;
       b.Get(x0, y0, z0, x1, y1, z1);
+      // Lane codereview3: its surface too: a hole in a floor, a roof turned within the same box.
+      GProp_GProps surface;
+      BRepGProp::SurfaceProperties(o.shape, surface);
+      e["s"] = std::round(surface.Mass() / 1e4);  // to 1/100 m2
       e["b"] = {std::round(x0), std::round(y0), std::round(z0), std::round(x1), std::round(y1), std::round(z1)};
     }
     if (attr(o, "kind") == "wall") {
@@ -115,7 +143,8 @@ std::string permitSnapshot(const Document& document, bool withSheets) {
           std::string mark;
           if (marks.is_object() && marks.contains(key) && marks.at(key).is_object()) mark = marks.at(key).value("mark", std::string());
           openings[o.id + "/" + key] = {{"host", o.id}, {"hn", shownName(o.name)}, {"w", std::round(p.width)}, {"h", std::round(p.height)},
-                                        {"off", std::round(p.offset)}, {"sill", std::round(p.sill)}, {"mark", mark}};
+                                        {"off", std::round(p.offset)}, {"sill", std::round(p.sill)}, {"mark", mark},
+                                        {"fit", fittings[o.id + "#" + std::to_string(p.index)]}};
         }
     }
     objects[o.id] = std::move(e);
@@ -182,7 +211,7 @@ std::vector<PermitChange> permitChanges(const Document& document) {
 
   // The building's values (規則第3条の2第1項 第二号〜第六号).
   {
-    const json a = then.value("values", json::object()), b = values(document);
+    const json a = then.value("values", json::object()), b = values(document, !then.contains("measure"));
     const auto num = [](const json& j, const char* k) { return j.contains(k) && j.at(k).is_number() ? j.at(k).get<double>() : NAN; };
     struct Value {
       const char* key;
@@ -205,6 +234,9 @@ std::vector<PermitChange> permitChanges(const Document& document) {
     };
     for (const Value& v : list) {
       const double x = num(a, v.key), y = num(b, v.key);
+      if (!std::isnan(x) && std::isnan(y))  // lane codereview3: known then and not now is a change too
+        out.push_back({std::string(v.name) + "の変更（今のモデルで出せない）", kPermitUndecided, "値が出せないので、どの号に当たるかを決められません",
+                       drawingsOf(sheets, {"計画概要"}), std::string(v.name) + " " + fixed(x * v.scale, v.places) + v.unit + " → 未評価", who, {}});
       if (std::isnan(x) || std::isnan(y)) continue;
       const double tolerance = v.places == 0 ? 0.5 : std::pow(10.0, -v.places) * 0.5 / v.scale;
       if (std::abs(x - y) <= tolerance) continue;
@@ -256,6 +288,10 @@ std::vector<PermitChange> permitChanges(const Document& document) {
       std::vector<std::string> parts;
       for (const auto& [k, words] : std::initializer_list<std::pair<const char*, const char*>>{{"w", "幅"}, {"h", "高さ"}, {"off", "壁の端から"}, {"sill", "下端の高さ"}})
         if (std::abs(o.value(k, 0.0) - n.value(k, 0.0)) > 1.0) parts.push_back(std::string(words) + " " + mm(o.value(k, 0.0)) + " → " + mm(n.value(k, 0.0)) + " mm");
+      if (o.contains("fit") && n.contains("fit") && o.at("fit") != n.at("fit"))  // lane codereview3
+        out.push_back({"建具・防火の性能の変更（" + label(n) + "）", kPermitUndecided,
+                       "第十五号は「開口部の位置及び大きさの変更」。建具・防火設備の変更が当たる号は審査機関の判断",
+                       drawingsOf(sheets, {"平面図", "立面図", "建具表"}), "建具の種類・品番・防火の仕様のどれかを変えた", who, {n.value("host", std::string())}});
       if (parts.empty()) continue;
       std::string summary;
       for (const auto& p : parts) summary += (summary.empty() ? "" : "、") + p;
@@ -284,7 +320,15 @@ std::vector<PermitChange> permitChanges(const Document& document) {
       const std::string kind = o.value("k", std::string());
       const std::string what = !before ? "added" : !after ? "removed" : "changed";
       if (kind == "wall") {
-        const bool ext = o.value("ext", false);
+        // Lane codereview3: outer before or after; and a wall whose type does not say inner is not taken for a partition.
+        const auto outer = [](const json* w) { return w && w->value("ext", false); };
+        const auto partition = [](const json* w) {
+          if (!w) return true;
+          const auto preset = construction::wallType(w->value("t", std::string()));
+          return preset && !preset->exterior;
+        };
+        const bool ext = outer(before) || outer(after);
+        const bool unknown = !ext && !(partition(before) && partition(after));
         const bool typeChanged = before && after && before->value("t", std::string()) != after->value("t", std::string());
         const std::string name = o.value("n", std::string());
         if (ext) {
@@ -293,6 +337,11 @@ std::vector<PermitChange> permitChanges(const Document& document) {
                          drawingsOf(sheets, {"平面図", "立面図", "断面図", "矩計図"}),
                          what == "added" ? "外壁を設けた" : what == "removed" ? "外壁を無くした" : (typeChanged ? "外壁の種類を変えた" : "外壁の位置・大きさを変えた"),
                          who, {id}});
+        } else if (unknown) {
+          out.push_back({"壁の変更（" + name + "）", kPermitUndecided,
+                         "壁の種類が無いので、外壁か間仕切壁かを決められません（間仕切壁の位置の変更なら第十一号）。壁の種類を入れるか、図で確かめる",
+                         drawingsOf(sheets, {"平面図", "立面図", "断面図"}),
+                         what == "added" ? "壁を設けた" : what == "removed" ? "壁を無くした" : "壁の種類・位置・大きさを変えた", who, {id}});
         } else if (what == "changed") {
           out.push_back({std::string(typeChanged ? "間仕切壁の材料又は構造の変更" : "間仕切壁の位置の変更") + "（" + name + "）", kPermitMinor, "第十一号",
                          drawingsOf(sheets, {"平面図"}),
@@ -316,6 +365,9 @@ std::vector<PermitChange> permitChanges(const Document& document) {
     for (const auto& [id, o] : a.items()) {
       if (!b.contains(id)) change(id, &o, nullptr);
       else if (boxDiffers(o.value("b", json()), b.at(id).value("b", json())) || o.value("t", std::string()) != b.at(id).value("t", std::string()))
+        change(id, &o, &b.at(id));
+      else if (o.contains("s") && b.at(id).contains("s") && std::abs(o.at("s").get<double>() - b.at(id).at("s").get<double>()) > 1.0 &&
+               o.value("k", std::string()) != "wall")  // (a wall's openings are told by themselves)
         change(id, &o, &b.at(id));
     }
     for (const auto& [id, o] : b.items())

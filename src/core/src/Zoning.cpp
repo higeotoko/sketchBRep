@@ -513,28 +513,34 @@ RoadFloorAreaRatio roadFloorAreaRatio(const Document& document) {
   out.zone = zone;
   static const std::string source =
       "建築基準法 第52条第2項（e-Gov 法令検索、令和8年法律第23号の改正 2026-11-24 施行の版、2026-12-20 取得）";
-  const auto& boundary = document.settings().siteBoundary;
-  std::vector<const SiteRoad*> roads;
-  if (boundary && boundary->road) roads.push_back(&*boundary->road);
-  if (boundary)
-    for (const SiteRoad& r : boundary->otherRoads) roads.push_back(&r);
+  std::vector<const SiteRoad*> left;
+  const std::vector<const SiteRoad*> roads = frontRoads(document, &left);  // lane codereview3: the 第三面's own
   if (roads.empty()) {
     out.note = "前面道路が未入力（敷地 › 道路で入れます）";
     return out;
   }
-  bool unknown = false, counted4 = false;
+  bool unknown = false, counted4 = false, anyLength = false;
+  const auto widthOf = [](const SiteRoad& r) {
+    const double w = r.widthMm / 1000.0;
+    return w > 0 && w < 4.0 && r.kind.find("2項") != std::string::npos ? 4.0 : w;
+  };
   for (const SiteRoad* r : roads) {
     if (r->widthMm <= 0) {
       unknown = true;
       continue;
     }
-    double w = r->widthMm / 1000.0;
-    if (w < 4.0 && r->kind.find("2項") != std::string::npos) w = 4.0, counted4 = true;
+    const double w = widthOf(*r);
+    counted4 = counted4 || w > r->widthMm / 1000.0;
+    if (w > out.widthM) anyLength = r->frontageMm <= 0;
     out.widthM = std::max(out.widthM, w);
   }
+  double wider = 0;  // the widest of those left out
+  for (const SiteRoad* r : left) wider = std::max(wider, widthOf(*r));
+  // The widest is taken though its length is not given: with a second road the answer may turn on it.
+  const std::string length = anyLength && roads.size() > 1 ? "。要確認：いちばん広い道路の接する長さが未入力（2 m 以上接している物として）" : "";
   if (out.widthM >= 12.0) {  // the widest is 12 m or more: the paragraph is not applied, whatever the others are
     out.known = true;
-    out.note = "前面道路の幅員 " + fixed(out.widthM, 2) + " m（12 m 以上）：第52条第2項は掛かりません。" + source;
+    out.note = "前面道路の幅員 " + fixed(out.widthM, 2) + " m（12 m 以上）：第52条第2項は掛かりません" + length + "。" + source;
     return out;
   }
   if (unknown) {
@@ -558,6 +564,15 @@ RoadFloorAreaRatio roadFloorAreaRatio(const Document& document) {
   if (out.item == 2) out.note += "。特定行政庁が指定する区域では 6/10（区域は確かめていない）";
   if (out.item == 3) out.note += "。特定行政庁が指定する区域では 4/10 又は 8/10（区域は確かめていない）";
   if (out.item == 2) out.note += "。高層住居誘導地区の住宅（同号括弧書き）は見ていない";
+  out.note += length;
+  if (wider > out.widthM + 1e-9) {
+    if (wider < 12.0) out.otherPercent = std::floor(wider * 100.0 * out.coefficient * 100.0 + 1e-6) / 100.0;
+    out.otherReading = "要確認：幅員 " + fixed(wider, 2) + " m の道路は敷地に接する長さが 2 m 未満なので、前面道路に数えていません（申請書第三面の注意 4⑤と同じ）。"
+                       "第52条第2項の本文に接する長さの決まりは無く、数える読み方なら" +
+                       (out.otherPercent ? "限度は " + ratioLimitText(*out.otherPercent) + " %" : std::string("この項は掛かりません")) +
+                       "。小さい方の限度で見ています。特定行政庁・確認検査機関に確かめます";
+    out.note += "。" + out.otherReading;
+  }
   out.note += "。" + source;
   return out;
 }
@@ -634,6 +649,7 @@ std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document
     // 幅員：法第52条第2項）」; here only that the limit is the road's when it is the smaller.
     if (byRoad && coveragePercent && floorAreaRatioPercent) basis = "面積 ÷ 敷地面積。容積率の限度は法第52条第2項（道路の幅員）";
     else if (byRoad) basis += "。容積率の限度は法第52条第2項（道路の幅員）";
+    if (byRoad && !road.otherReading.empty()) basis += "。要確認：道路の数え方";  // lane codereview3: the 「道路」 row says which
     rows.push_back({"建蔽率／容積率（計画と指定）", cell(coverage, coveragePercent) + "／" + cell(far, floorAreaRatioPercent, byRoad ? "限度" : "指定"), basis});
   }
   const ShadowRegulationResult shadow = shadowRegulationCheck(document);

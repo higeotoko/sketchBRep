@@ -306,19 +306,31 @@ void CommandStack::recordStep(Command command) {
 }
 
 void CommandStack::beginGroup(const std::string& name) {
-  if (groupDepth_++ == 0) {
+  if (groupDepth_ == 0) {
     groupName_ = name;
     group_.reset();
-    groupSettings_ = PersistentSettings::of(document_.settings());
+    levels_.clear();
   }
+  GroupLevel level;
+  if (group_) {
+    level.deltas = group_->deltas.size();
+    level.definitionDeltas = group_->definitionDeltas.size();
+    level.materialDeltas = group_->materialDeltas.size();
+  }
+  level.settings = PersistentSettings::of(document_.settings());
+  levels_.push_back(std::move(level));
+  ++groupDepth_;
 }
 
 void CommandStack::endGroup() {
-  if (groupDepth_ == 0 || --groupDepth_ > 0) return;
+  if (groupDepth_ == 0) return;
+  const PersistentSettings before = std::move(levels_.back().settings);
+  levels_.pop_back();
+  if (--groupDepth_ > 0) return;
   const PersistentSettings now = PersistentSettings::of(document_.settings());
-  if (now != groupSettings_) {
+  if (now != before) {
     if (!group_) group_ = Command{groupName_, {}, {}, {}, std::nullopt};
-    group_->settings = SettingsDelta{groupSettings_, now};
+    group_->settings = SettingsDelta{before, now};
   }
   if (!group_ || (group_->deltas.empty() && group_->definitionDeltas.empty() && group_->materialDeltas.empty() &&
                   !group_->settings)) {
@@ -362,14 +374,30 @@ void CommandStack::compress(Command& command) {
 }
 
 void CommandStack::abortGroup() {
-  if (groupDepth_ == 0) return;
-  groupDepth_ = 0;
+  abortTo(groupDepth_ - 1);
+}
+
+void CommandStack::abortTo(int depth) {
+  depth = std::max(depth, 0);
+  if (groupDepth_ <= depth) return;
+  const GroupLevel level = std::move(levels_[static_cast<std::size_t>(depth)]);
+  levels_.resize(static_cast<std::size_t>(depth));
+  groupDepth_ = depth;
   if (group_) {
-    group_->settings.reset();  // restored below from the snapshot
-    applyBefore(*group_);
+    const auto since = [](auto& list, std::size_t from) {
+      std::decay_t<decltype(list)> out(std::make_move_iterator(list.begin() + static_cast<std::ptrdiff_t>(from)),
+                                       std::make_move_iterator(list.end()));
+      list.erase(list.begin() + static_cast<std::ptrdiff_t>(from), list.end());
+      return out;
+    };
+    Command back;  // (no settings: restored below as they were)
+    back.deltas = since(group_->deltas, level.deltas);
+    back.definitionDeltas = since(group_->definitionDeltas, level.definitionDeltas);
+    back.materialDeltas = since(group_->materialDeltas, level.materialDeltas);
+    if (depth == 0) group_.reset();
+    applyBefore(back);
   }
-  group_.reset();
-  applySettings(document_, groupSettings_);
+  applySettings(document_, level.settings);
 }
 
 namespace {
@@ -457,6 +485,7 @@ bool CommandStack::redo() {
 
 void CommandStack::clear() {
   groupDepth_ = 0;
+  levels_.clear();
   amending_ = false;
   trial_.reset();
   group_.reset();

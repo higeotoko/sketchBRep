@@ -14289,14 +14289,14 @@ namespace {
 // Lane houses2: the holes of the floor over a room (a 吹抜け, the stair's): no ceiling there (例題K's 吹抜け was closed by the
 // LDK's board: in the sections, the 矩計図 and the 3D view). [x0, y0, x1, y1] in plan. A stair's hole is left to the room that has
 // most of it under it: a store under the stair keeps its ceiling.
-std::vector<std::array<double, 4>> ceilingHoles(const Document& document, const RoomInfo& room) {
+std::vector<std::array<double, 4>> ceilingHoles(const Document& document, const RoomInfo& room, const std::vector<FloorHole>& holes) {
   std::vector<std::array<double, 4>> out;
   bool first = false;
   for (const FloorLevel& l : document.settings().levels) first |= floorLevelStorey(l.name) == 1 && std::abs(l.elevation - room.at.Z()) < 1.0;
   if (!first || room.inner.size() < 3) return out;
   double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
   for (const gp_Pnt& p : room.inner) x0 = std::min(x0, p.X()), x1 = std::max(x1, p.X()), y0 = std::min(y0, p.Y()), y1 = std::max(y1, p.Y());
-  for (const FloorHole& hole : floorHoles(document, "second_floor")) {
+  for (const FloorHole& hole : holes) {
     const auto& h = hole.at;
     const double w = std::min(x1, h[2]) - std::max(x0, h[0]), d = std::min(y1, h[3]) - std::max(y0, h[1]);
     if (w < 100 || d < 100) continue;
@@ -14315,6 +14315,8 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
   for (const RoomInfo& r : roomsIn(document_))
     if (rooms.empty() || std::find(rooms.begin(), rooms.end(), r.id) != rooms.end()) chosen.push_back(r);
   if (chosen.empty()) return R::failure("No rooms to make ceilings for");
+  const std::vector<FloorHole> floorOpen = floorHoles(document_, "second_floor");
+  bool opened = false;  // a ceiling there was taken away whole: its room is under the hole
   history_.beginGroup("Ceilings");
   for (const RoomInfo& r : chosen) {
     const Object* marker = document_.find(r.id);
@@ -14373,7 +14375,7 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
       return R::failure("The ceiling of '" + r.name + "' could not be made: " + made.error());
     }
     ObjectId madeId = *made;
-    const auto holes = ceilingHoles(document_, r);
+    const auto holes = ceilingHoles(document_, r, floorOpen);
     double openVolume = 0.0;
     if (!holes.empty()) {
       const TopoDS_Shape whole = document_.worldShape(*document_.find(madeId));
@@ -14389,6 +14391,7 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
           return R::failure(gone.message());
         }
         if (left < 1e5) {  // all of it
+          opened = opened || !old.empty();
           out.left.push_back(r.name);
           continue;
         }
@@ -14408,14 +14411,15 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
     // What it was made as (docs/142): followed while it is still that.
     nlohmann::json made_ = {{"underside", underside}, {"outline", nlohmann::json::array()}};
     for (const gp_Pnt& p : outline) made_["outline"].push_back({p.X(), p.Y()});
-    if (openVolume > 1e3) made_["open_volume"] = openVolume, made_["holes"] = holes;
+    if (!holes.empty()) made_["holes"] = holes;  // as looked at, also when none of the room was under them (codereview3)
+    if (openVolume > 1e3) made_["open_volume"] = openVolume;
     board.attributes["ceiling_made"] = made_.dump();
     ChangeSet changes(document_);
     changes.modify(board);
     history_.execute(changes.build("Ceiling"));
     out.made.push_back(madeId);
   }
-  if (out.made.empty()) {
+  if (out.made.empty() && !opened) {
     history_.abortGroup();
     return R::failure("No room has a ceiling height and an outline within its walls (nothing was changed)");
   }
@@ -14432,7 +14436,10 @@ void Modeler::followCeilings(const Command& step) {
       if (!o) continue;
       const std::string kind = attributeOf(*o, "kind");
       // lane nobori4: a sloped ceiling follows the roofs and the 登り梁 too
-      relevant |= kind == "wall" || isRoomMarker(*o) || kind == "roof" || kind == "sloped_beam";
+      // lane codereview3: and the holes of the floor over it (a stair; the frame's floor_openings, by the grid's lines)
+      relevant |= kind == "wall" || isRoomMarker(*o) || kind == "roof" || kind == "sloped_beam" || kind == "stair";
+      const auto* group = std::get_if<GroupNode>(&o->recipe.base);
+      relevant |= group && (group->grid || !group->constructionFrame.empty());
     }
     if (relevant) break;
   }
@@ -14553,6 +14560,7 @@ void Modeler::followCeilings(const Command& step) {
   };
   std::vector<Follow> follow;
   std::optional<std::vector<RoomInfo>> rooms;
+  std::optional<std::vector<FloorHole>> floorOpen;
   for (const Object& o : document_.objects()) {
     if (attributeOf(o, "kind") != "ceiling" || o.locked) continue;
     const nlohmann::json made = nlohmann::json::parse(attributeOf(o, "ceiling_made"), nullptr, false);
@@ -14613,6 +14621,15 @@ void Modeler::followCeilings(const Command& step) {
     bool same = std::abs(now - underside) < 0.5 && r->inner.size() == was.size();
     for (std::size_t i = 0; same && i < was.size(); ++i)
       same = std::hypot(r->inner[i].X() - was[i].X(), r->inner[i].Y() - was[i].Y()) < 0.5;
+    if (same) {  // lane codereview3: a hole of the floor above opened, moved or closed since
+      if (!floorOpen) floorOpen = floorHoles(document_, "second_floor");
+      const auto open = ceilingHoles(document_, *r, *floorOpen);
+      const nlohmann::json before = made.value("holes", nlohmann::json::array());
+      same = before.is_array() && before.size() == open.size();
+      for (std::size_t i = 0; same && i < open.size(); ++i)
+        for (std::size_t k = 0; same && k < 4; ++k)
+          same = before[i].is_array() && before[i].size() == 4 && before[i][k].is_number() && std::abs(before[i][k].get<double>() - open[i][k]) < 0.5;
+    }
     if (!same) follow.push_back({o.id, *r, now});
   }
   if (follow.empty()) return;

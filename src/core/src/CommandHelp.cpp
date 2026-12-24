@@ -497,7 +497,7 @@ const json& workOrder() {
          "外壁の下の土台は fit_walls_to_sill {} で隠れる（架構の後）。"]},
 {"title": "荷重・風・壁量・耐力壁", "commands": ["set_load_inputs", "load_inputs", "structure_assist", "set_wall_calculation", "add_bearing_walls", "check_wall_quantity", "column_table", "check_structure"],
  "how": ["structure_assist {brief: true} の suggested_wall_floors が、見付面積 wind_x_m2・wind_y_m2 と平面の範囲 plan。それを set_wall_calculation の floors へ移す。",
-         "area_m2 は書かない（法の床面積をモデルから使う）。structure_assist の area_m2 は床の板の面積で、土間・浴室・階段が入らず少ない。",
+         "area_m2 は書かない（法の床面積をモデルから使う）。suggested_wall_floors の area_m2 は、壁が閉じた階なら同じ法の床面積、閉じない階は床の板の面積で少ない。",
          "先に set_load_inputs で重さの出典を入れると、階の床面積に乗ずる数値 Lw がモデルから出る。",
          "壁は add_bearing_walls 1 回でまとめて。通りの名前は X1/Y3 の形。基礎も作り直される。effect.fails_after が 0 になるまで配置を変える。",
          "一部だけ直す時は set_wall_calculation {inputs, merge: true}。"]},

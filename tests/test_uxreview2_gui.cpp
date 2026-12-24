@@ -78,6 +78,8 @@ class GuiUxReview2 : public QObject {
     QCOMPARE(first("垂直積雪量が未入力です（令第86条第3項）"), s8("field:memberSnowDepth"));
     QCOMPARE(first("地震地域係数 Z：市区町村が分かりません（地名地番を入れます）"), s8("outline:address"));
     QCOMPARE(first("地盤の値がありません"), s8("structure:2"));
+    QCOMPARE(first("地盤の種類が未入力です"), s8("field:gs_ground_table_row"));  // lane codereview2 (tested by codereview3)
+    QCOMPARE(first("液状化のおそれが未入力です"), s8("field:gs_ground_liquefaction"));
     QCOMPARE(first("形を直します"), QString());
     QCOMPARE(app::wordsForPerson(s8("粗度区分が未入力です（AI は set_wind_load）")), s8("粗度区分が未入力です"));
     QVERIFY(app::missingAsLinks({}, {s8("<b>")}).contains(s8("&lt;b&gt;")));

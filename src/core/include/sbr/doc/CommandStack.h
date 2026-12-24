@@ -69,10 +69,14 @@ class CommandStack {
   // scene) become part of that step, and abortGroup() restores them.
   void beginGroup(const std::string& name);
   void endGroup();
-  // Reverts everything executed since the outermost beginGroup() and
-  // closes the group (all-or-nothing batches).
+  // Reverts everything executed since the innermost open beginGroup() and closes that one. Lane codereview3: it took back the
+  // outermost group whole, so an edit that went on without an inner one that failed (a line drawn over a locked face, a loop
+  // that is not planar) lost what the person had just drawn, and the rest ran outside any step.
   void abortGroup();
+  // Reverts and closes the groups opened past `depth` (groupDepth() read before beginning one's own); 0: all of them.
+  void abortTo(int depth);
   bool inGroup() const { return groupDepth_ > 0; }
+  int groupDepth() const { return groupDepth_; }
   // Object changes gathered so far by the open group (0 outside one): the
   // part of a step's budget already spent by earlier commands of it.
   std::size_t groupObjectChanges() const { return group_ ? group_->deltas.size() : 0; }
@@ -148,7 +152,12 @@ class CommandStack {
   std::string groupName_;
   std::optional<Command> group_;
   static void compress(Command& command);
-  PersistentSettings groupSettings_;  // at the outermost beginGroup()
+  // What was there at each open beginGroup(), the outermost first (one per depth).
+  struct GroupLevel {
+    std::size_t deltas = 0, definitionDeltas = 0, materialDeltas = 0;  // of group_
+    PersistentSettings settings;
+  };
+  std::vector<GroupLevel> levels_;
 };
 
 }  // namespace sbr::doc

@@ -1111,6 +1111,7 @@ json placeOpeningsWithSash(doc::Modeler& m, const json& a, const std::function<j
   if (!b.contains("height")) b["height"] = r.height;
   if (!b.contains("fitting")) b["fitting"] = json::parse(r.product->fitting);
   auto& history = m.history();
+  const int openBefore = history.groupDepth();
   history.beginGroup("Place Sash");
   try {
     json result = place(b);
@@ -1126,7 +1127,7 @@ json placeOpeningsWithSash(doc::Modeler& m, const json& a, const std::function<j
     if (!said.empty()) result["hand_note"] = said;
     return result;
   } catch (...) {
-    history.abortGroup();
+    history.abortTo(openBefore);
     throw;
   }
 }
@@ -1595,6 +1596,7 @@ json generateFrameCommand(doc::Modeler& m, const json& given) {
     throw ApiError("Preview first and supply expected_revision, or apply inside a revision-checked batch/proposal");
   if (a.value("move_levels", false)) {
     // the levels and the frame: one undo step, nothing changed when either fails
+    const int openBefore = m.history().groupDepth();
     m.history().beginGroup("基礎パッキンとレベル");
     try {
       moveLevels(m);
@@ -1606,7 +1608,7 @@ json generateFrameCommand(doc::Modeler& m, const json& given) {
       result["preview"] = false;
       return result;
     } catch (...) {
-      m.history().abortGroup();
+      m.history().abortTo(openBefore);
       throw;
     }
   }
@@ -2016,6 +2018,7 @@ template <class One>
 json eachItem(doc::Modeler& m, const json& a, const char* key, const char* group, One one) {
   const json& list = a.at(key);
   if (!list.is_array() || list.empty()) throw ApiError(std::string("'") + key + "' is a list of at least one");
+  const int openBefore = m.history().groupDepth();
   m.history().beginGroup(group);
   try {
     json out = json::array();
@@ -2029,7 +2032,7 @@ json eachItem(doc::Modeler& m, const json& a, const char* key, const char* group
     m.history().endGroup();
     return out;
   } catch (...) {
-    m.history().abortGroup();
+    m.history().abortTo(openBefore);
     throw;
   }
 }
@@ -2084,13 +2087,14 @@ json placeDevices(doc::Modeler& m, const json& a) {
   bool any = false;
   for (const char* k : kDeviceSettingKeys) any = any || a.contains(k);
   if (!any) return placeDeviceOne(m, a, rooms);
+  const int openBefore = m.history().groupDepth();
   m.history().beginGroup("Place device");
   try {
     json r = placeDeviceOne(m, a, rooms);
     m.history().endGroup();
     return r;
   } catch (...) {
-    m.history().abortGroup();
+    m.history().abortTo(openBefore);
     throw;
   }
 }
@@ -2254,9 +2258,9 @@ json devicesJson(const doc::Document& document) {
 // Lane mcpwalk1: a group of edits that is one undo step when kept, taken back whole when left by an exception.
 class HistoryGroup {
  public:
-  HistoryGroup(doc::Modeler& m, const std::string& name) : m_(m) { m_.history().beginGroup(name); }
+  HistoryGroup(doc::Modeler& m, const std::string& name) : m_(m), openBefore_(m.history().groupDepth()) { m_.history().beginGroup(name); }
   ~HistoryGroup() {
-    if (!kept_) m_.history().abortGroup();
+    if (!kept_) m_.history().abortTo(openBefore_);
   }
   HistoryGroup(const HistoryGroup&) = delete;
   HistoryGroup& operator=(const HistoryGroup&) = delete;
@@ -2267,6 +2271,7 @@ class HistoryGroup {
 
  private:
   doc::Modeler& m_;
+  const int openBefore_;
   mutable bool kept_ = false;
 };
 
@@ -2585,6 +2590,7 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json& a) {
          geom::SketchPlane plane = geom::SketchPlane::ground();
          plane.origin = point(a, "origin");
+         const int openBefore = m.history().groupDepth();
          m.history().beginGroup("Box");
          try {
            const ObjectId id = must(m.createRectangle(plane, number(a, "width"), number(a, "depth"),
@@ -2593,7 +2599,7 @@ const std::vector<CommandDef>& commands() {
            m.history().endGroup();
            return idResult(id);
          } catch (...) {
-           m.history().abortGroup();
+           m.history().abortTo(openBefore);
            throw;
          }
        }},
@@ -4618,6 +4624,7 @@ const std::vector<CommandDef>& commands() {
            if (!args.contains("opening")) throw ApiError("No door within 1500 of 'at'");
          }
          if (!args.contains("host")) throw ApiError("Give 'host'");
+         const int openBefore = m.history().groupDepth();
          m.history().beginGroup("Porch");
          try {
            if (a.contains("canopy") && a.at("canopy").is_object()) {
@@ -4640,7 +4647,7 @@ const std::vector<CommandDef>& commands() {
              if (p.value("id", std::string()) == id) made["porch"] = p;
            return made;
          } catch (...) {
-           m.history().abortGroup();
+           m.history().abortTo(openBefore);
            throw;
          }
        }},
@@ -7142,7 +7149,8 @@ const std::vector<CommandDef>& commands() {
        "or not, when the region's data does not say; others {key: {value, source}}: the weight of a part the model has and no "
        "row of 令第84条 covers (read seismic_load's others: key, unit, amount): roof_frame N/m3 (桁・小屋梁・小屋束 ... by their volume), "
        "insulation_wall / _roof / _ceiling / _floor, attic_floor, attic_live, balcony, balcony_live, canopy N/m2, bay_window N each, "
-       "solar kN in all; 0 with a source when it is already in another value; storeys {level name: {extra_kn, extra_source, "
+       "solar kN in all; 0 with a source when it is already in another value (not for a roof whose 桁・小屋梁 are not in the model, a "
+       "下屋: its 小屋組's kN goes into that storey's extra_kn, with 小屋組 in extra_source); storeys {level name: {extra_kn, extra_source, "
        "snow_kn, snow_source}}: other loads, and in a 多雪区域 the snow load of the roof the storey holds up. What the wall quantity "
        "has already (height_m, co_designated, floors extra_kn / snow_kn) is used from there: do not type it twice. Never make up "
        "a weight, a soil type or a source. One undo step. Returns seismic_load.",
@@ -11353,6 +11361,7 @@ json runBatch(const Context& c, const json& args, int depth) {
       }
     }
   }
+  const int outer = m.history().groupDepth();
   m.history().beginGroup(args.value("name", std::string("AI batch")));
   json results = json::array();
   for (std::size_t i = 0; i < list.size(); ++i) {
@@ -11363,12 +11372,18 @@ json runBatch(const Context& c, const json& args, int depth) {
     } catch (const ApiError& e) {
       r = json{{"ok", false}, {"error", e.what()}};
     }
+    // Lane codereview3: a group the step left open (an exception past its own clean-up) is taken back alone, not left for
+    // this batch's own end to close in its place.
+    if (m.history().groupDepth() > outer + 1) {
+      m.history().abortTo(outer + 1);
+      if (r.value("ok", false)) r = json{{"ok", false}, {"error", "internal error: an edit was left open (reverted)"}};
+    }
     if (!r.value("ok", false) && atomic) {
-      m.history().abortGroup();
+      m.history().abortTo(outer);
       throw ApiError("step " + std::to_string(i + 1) + " failed: " + r.value("error", std::string()) +
                      " (all steps reverted)");
     }
-    // Lane codereview2: some edits, refused, take back the whole group they are in: the steps before were still answered as done.
+    // Lane codereview2: the batch's own group gone with a refused step (a file that did not open): the steps before are not there.
     if (!r.value("ok", false) && grouped && !m.history().inGroup())
       throw ApiError("step " + std::to_string(i + 1) + " failed: " + r.value("error", std::string()) +
                      " (this edit takes the model back to before the batch when it is refused: all steps reverted, the later ones not run; run it on its own)");
@@ -11442,12 +11457,13 @@ json runEditEach(const Context& c, const json& args, int depth) {
   }
   if (topmost.size() > 10000) throw ApiError("more than 10000 targets: narrow 'where'");
   const long long before = m.history().revision();
+  const int outer = m.history().groupDepth();
   m.history().beginGroup(args.value("name", std::string("Edit each")));
   for (std::size_t i = 0; i < topmost.size(); ++i) {
     for (std::size_t k = 0; k < steps.size(); ++k) {
       const json r = run(c, substituteTarget(steps[k], topmost[i], i), depth + 1);
       if (!r.value("ok", false)) {
-        m.history().abortGroup();
+        m.history().abortTo(outer);
         const doc::Object* o = m.document().find(topmost[i]);
         throw ApiError("step " + std::to_string(k + 1) + " failed on '" + (o ? o->name : topmost[i]) +
                        "': " + r.value("error", std::string()) + " (nothing was changed)");
@@ -11717,7 +11733,7 @@ std::string CommandApi::execute(const std::string& requestJson) {
   // A step group a failing command left open (an exception past its own
   // clean-up) is taken back whole: later edits must not pile into it.
   if (!inGroup && modeler_.history().inGroup()) {
-    modeler_.history().abortGroup();
+    modeler_.history().abortTo(0);
     if (result.value("ok", false)) result = json{{"ok", false}, {"error", "internal error: an edit was left open (reverted)"}};
   }
   if (trial) modeler_.history().endTrial(result.value("ok", false));

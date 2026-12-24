@@ -9,6 +9,7 @@ commands the tests call without the command API.
 import collections, glob, json, os, re, sys
 
 MOST, LONGEST = 7, 1100
+sys.stdout.reconfigure(encoding="utf-8", newline="\n")  # (a Windows console's cp932 has not every character)
 
 
 def shape(v, depth=0):

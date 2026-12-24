@@ -239,7 +239,7 @@ void look(sbr::doc::Modeler& m) {
   }
   sbr::api::CommandApi::Options options;
   sbr::api::CommandApi api(m, options);
-  for (const char* c : {"list_objects", "list_materials", "list_tags", "site_info", "list_levels", "drawing_choices", "check_frame", "take_off", "area_table", "list_rooms"})
+  for (const char* c : {"list_objects", "list_materials", "list_tags", "site_info", "get_levels", "drawing_choices", "check_frame", "take_off", "area_table", "list_rooms"})
     (void)api.execute(json{{"command", c}}.dump());
 }
 

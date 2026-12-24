@@ -1614,6 +1614,13 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
     bool complete = true;
     for (const auto& row : rows)
       if (row.at("status") == "not_evaluated") complete = false;
+    // Lane codereview3: the 四分割 reads the same inputs (the plan, the 下屋): out of date with them.
+    const auto withDiffers = [&](json balance) {
+      for (auto& row : balance)
+        for (const auto& one : differs)
+          if (one.at("floor") == row.value("floor", std::string())) row["input_differs"].push_back(one.at("text"));
+      return balance;
+    };
     std::vector<std::string> blockers;
     if (future) blockers.push_back("表の施行日・確認日が計算日より後です");
     if (!scoped) blockers.push_back("計算対象の架構が異なるか削除されました");
@@ -1625,7 +1632,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
                 {"inputs", in},
                 {"rows", rows},
                 {"walls", parts},
-                {"quarter_balance", quarterBalance(d, in, rows, walls, blockers, attics)},
+                {"quarter_balance", withDiffers(quarterBalance(d, in, rows, walls, blockers, attics))},
                 {"quarter_balance_basis",
                  {{"source", "昭和56年建設省告示第1100号 第四（令和6年国土交通省告示第447号で平成12年告示1352号から移行、令和7年4月施行）"},
                   {"url", "https://www.mlit.go.jp/common/001746169.pdf"},
