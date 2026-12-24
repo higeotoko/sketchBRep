@@ -26,6 +26,7 @@
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Wire.hxx>
 #include <gp_Pln.hxx>
+#include <nlohmann/json.hpp>
 
 #include "sbr/doc/BuildUps.h"
 #include "sbr/doc/Document.h"
