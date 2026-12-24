@@ -152,8 +152,10 @@ std::string permitSnapshot(const Document& document, bool withSheets) {
   s["objects"] = std::move(objects);
   s["openings"] = std::move(openings);
   json sheets = json::array();
+  DrawingSetSpec spec;
+  spec.cache = sharedDrawingSetCache();  // lane perf6: with what the set just shown or checked has made
   if (withSheets)
-    if (const auto set = drawingSet(document, DrawingSetSpec{}))
+    if (const auto set = drawingSet(document, spec))
       for (std::size_t i = 0; i < set->names.size() && i < set->numbers.size(); ++i) sheets.push_back({set->numbers[i], set->names[i]});
   s["sheets"] = std::move(sheets);
   return s.dump();
@@ -208,6 +210,8 @@ std::vector<PermitChange> permitChanges(const Document& document) {
   const json then = f.at("snapshot");
   const json sheets = then.value("sheets", json::array());
   const std::string who = kWho;
+
+  const json now = json::parse(permitSnapshot(document, false), nullptr, false);  // lane perf6: once for the openings and the objects
 
   // The building's values (規則第3条の2第1項 第二号〜第六号).
   {
@@ -268,7 +272,7 @@ std::vector<PermitChange> permitChanges(const Document& document) {
   // Openings (第十五号).
   {
     const json a = then.value("openings", json::object());
-    json b = json::parse(permitSnapshot(document, false), nullptr, false).value("openings", json::object());
+    const json b = now.value("openings", json::object());
     const auto label = [](const json& o) {
       const std::string mark = o.value("mark", std::string());
       // the person's mark, else its size (the marks the drawings give are made when they are drawn)
@@ -309,7 +313,7 @@ std::vector<PermitChange> permitChanges(const Document& document) {
   // The objects (walls 第十一号, equipment 第十六号, ceilings 第十二号; the rest 未判定).
   {
     const json a = then.value("objects", json::object());
-    json b = json::parse(permitSnapshot(document, false), nullptr, false).value("objects", json::object());
+    const json b = now.value("objects", json::object());
     struct Group {
       std::vector<ObjectId> ids;
       std::vector<std::string> names;

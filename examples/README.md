@@ -19,3 +19,4 @@
 - 開く時は写しを使い、上書きで保存しない。`sbr_cli --open examples/example_h.sbr --mcp` など。
 - 更新するのは、保存の形が変わった時か、例題の入力を変えた時だけ（1 つ 2〜5 MB あり、変えるたびに履歴が増える）。
 - 公開されていない建築主・敷地・図面から作ったファイルは入れない（このリポジトリは公開）。例題 I を入れたのはオーナーの判断（2026-12-22、公開されているデータ）。
+- CI が 8 軒を開いて点検し、error が増えたら落とす。手元では `python3 tools/examples/check_examples.py build/tools/cli/sbr_cli`。入力を変えて答えが変わったら、差を確かめてから `--update` で一覧（`tests/data/examples_expected.json`）を作り直す（[記録](../docs/lanes/excheck1.md)）。
