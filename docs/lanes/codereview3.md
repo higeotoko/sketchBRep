@@ -4,10 +4,10 @@
 
 codereview2（docs/lanes/codereview2.md）の続き。まとめ役の決め 2 つ、「決めが要る」残り 6 件、「たぶん」3 件の白黒、テストの無かった直しへのテスト、そのあと `tools/fuzz`・`Schedules.cpp`・申請書まわり（`Permit*.cpp`・`PermitWorkflowPanel.cpp`）の点検。
 
-**確認の段階（2026-12-24 23 時の時点）**
+**確認の段階（2026-12-25、`origin/lane/base479` = f4eeb94c を merge した上で）**
 
-- 計算テスト：**未ビルド・未実行**（この PC でほかの組み立てが続いていて、空くのを待っている）
-- GUI 自動確認：未実行
+- 計算テスト：関係する 548 本を実行。最初は 541 緑・2 skip・5 赤。4 本は直して緑。**残る赤は 1 本**（`Fuzz1.TheShapeSomethingIsMadeFromStaysAsItWas`。中空化の厚さの断り。`trimedit` の 023a1bdb で直っていて、そちらの exe で緑を確かめた。ここでは直していない）。全件は CI
+- GUI 自動確認：`sbr_furniture1_gui_tests`・`sbr_uxreview2_gui_tests` は緑。`sbr_gui_tests` は名前に permit・workflow・line・undo・opening などを含む物だけ回し、2 件を直して緑。`selectionOutlineOnOnePlacementOnly` は表示倍率 175% では赤、等倍では緑
 - Windows 実機確認：していない
 
 ## 1. まとめ役の決め
@@ -141,11 +141,25 @@ codereview2（docs/lanes/codereview2.md）の続き。まとめ役の決め 2 �
 
 まだテストの無い codereview2 の直し：継手の注（24）、つまみの選び直し（18）、間取りの表の `@Aa`・道路の路面の高さ・`structure_assist {brief}`・平面詳細図の注（25 の一部）。
 
+### 6-1 回して見つけた物（2026-12-25）
+
+- **私のミス**：受付書類の確認画面の手数料の行で、面積の「㎡」を落としていた（`PermitSubmission.cpp`）。直した。
+- **私のミス**：「申請書の高さ・階数（確認した値）」の行を最後に足していて、最後の行を「計画概要の項目」として読む画面と食い違い、敷地が無い時は出なかった。前に出し、敷地が無くても出すようにした。
+- 決めに合わせて期待値を変えた：避難施設（居室が無い時は未評価。`trimedit` の `test_lawaudit1.cpp` をそのまま取った）、内装の面積（天井の仕上げが未入力なら未評価）、断熱仕様表（断熱の無い壁の行が増え、平面の紙に入らず「断熱仕様表」の自分の紙に出ることがある）。
+- `test_gui` の室の行は 10 → 11（refcompare1 の「敷地内の通路」の分）。
+
+### 6-2 base480 の CI の赤（2026-12-25、`origin/lane/check` = ff366840 を merge した上で）
+
+- `CodeReview3.*`：テストの共通の作り（`levels` の JSON の並び）の誤りと、主要用途を入れていなかった事（`NoHabitableRoom…`。「未評価」が正しい）。
+- `Precut1.HardwareListAndDetailAgreeWithThePlans`：**コードの壊れ**。一覧の注が「伏図の印（凡例のアンカーボルト）」に変わり（drawpolish1）、実施図の置き換え（`hardwareForWork`）が古い字のままだった。実施図は「伏図の○（凡例のアンカーボルト M12）」に。
+- `RoofLayers.CeilingInsulationIsALayerOfItsOwn`・`Schedules.CeilingInsulation`：断熱仕様表が行の増加で自分の紙に移った。テストはその紙も読む。
+- 計算テスト：頼まれた組と提出用・図の仕上げの組 196 本が緑。`tools/lint/portable_cpp.py` は 0 件。golden は回していない。
+
 ## 7. 一括ビルドで見てほしい所
 
 - **値が変わる**：地階のある家の延べ面積（1）。下屋に小屋組 0 を入れていた家の地震力は未評価に（§1-2）。
 - **「参考値内」「対象外」が減る**：2〜6、8〜13、15、16。
-- **図の字が変わる**（golden が動き得る）：計画概要の道路・延べ面積、断熱と建具の仕様表・チェックリスト、採光・換気計算表の一室、使用金物一覧、使用建築材料の面積の表、造作表の注、第三面の注。golden は commit していない。
+- **図の字が変わる**（golden が動き得る）：計画概要の道路・延べ面積、断熱と建具の仕様表（**図の枚数が増えることがある**）・チェックリスト、採光・換気計算表の一室、使用金物一覧、使用建築材料の面積の表、造作表の注、第三面の注。golden は commit していない。
 - 確認の印：行の中身が変わった工程は「要再確認」になる。
 
 ## 8. 読んだ範囲
