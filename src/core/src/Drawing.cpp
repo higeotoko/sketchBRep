@@ -4111,6 +4111,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       for (std::size_t i = 0; i < columns.size(); ++i)
         columnTags.push_back({columns[i].at, std::to_string(i + 1), columns[i].through, columns[i].rank});
     }
+    // Lane sitefix3 (C-4): the construction set's 柱頭柱脚金物算定平面図 has the joints' marks alone (the letters, the areas and
+    // the 四分割's values are the 耐力壁配置図's): mixed in one row, which mark was which post's could not be followed.
+    const bool jointsOnly = spec.workInFull && spec.columnJoints;
     if (report.is_object()) {
       // Lane hdraw (例題H の最後の比べ #2): a 耐力壁 and a 準耐力壁等 on the same interval (熊本の作成例 0-10's A and a on one
       // frame) take one mark, "A・a": two marks there stepped each other off the frame, out of the building.
@@ -4154,7 +4157,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           if (wallDir.X() < -1e-9 || (std::abs(wallDir.X()) <= 1e-9 && wallDir.Y() < 0)) wallDir.Reverse();
           at.Translate(gp_Vec2d(wallDir.Y(), -wallDir.X()) * (100.0 + 2.5 * paperScale));
         }
-        if (!folded) view.bracingMarks.push_back({at, label, 2.5});
+        if (!folded && !jointsOnly) view.bracingMarks.push_back({at, label, 2.5});
         // docs/397 (A1-8): a 準耐力壁等 (告示1100号 別表第十) drawn apart from the 耐力壁: its thick line with short ticks
         // across every 3 mm on paper.
         const bool semi = w.value("kind", std::string()) == "semi";
@@ -4177,7 +4180,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         ++walls;
       }
       for (const auto& row : report.value("quarter_balance", nlohmann::json::array())) {
-        if (row.value("floor", std::string()) != spec.bracingFloor) continue;
+        if (jointsOnly || row.value("floor", std::string()) != spec.bracingFloor) continue;
         // docs/349: the side parts of a row together span the plan; each note points at the middle of its part's
         // outer edge (the building's side), not its centre, so its leader stays short and off the plan.
         double bx0 = 1e300, by0 = 1e300, bx1 = -1e300, by1 = -1e300;
@@ -4234,7 +4237,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         }
       }
     }
-    view.calculationNotes.push_back(walls > 0 ? "脇の英字は耐力壁の壁記号（仕様・倍率・長さは耐力壁仕様一覧と存在壁量の算定の表）　破線：壁量に入れていない壁、四分割の側端部分"
+    view.calculationNotes.push_back(jointsOnly && walls > 0
+                                        ? "金物の記号だけを書いています。壁記号・室・四分割の側端部分は耐力壁配置図にあります。　破線：壁量に入れていない壁"
+                                    : walls > 0 ? "脇の英字は耐力壁の壁記号（仕様・倍率・長さは耐力壁仕様一覧と存在壁量の算定の表）　破線：壁量に入れていない壁、四分割の側端部分"
                                               : "この階の耐力壁は、壁量の計算の入力にありません");
   }
 
@@ -5615,6 +5620,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               }
             }
           }
+          if (spec.workInFull && spec.columnJoints) continue;  // lane sitefix3 (C-4): the 耐力壁配置図 has the rooms
           if (const auto tag = roomTags->find(o.id); tag != roomTags->end()) text.text = tag->second;
           if (const auto lines = roomLines.find(o.id); lines != roomLines.end() && !t->target) {
             const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
@@ -6383,7 +6389,40 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         const std::string name = part.value("role_name", role);
         if (std::find(names.begin(), names.end(), name) == names.end()) names.push_back(name);
       }
-      view.members.push_back({proj.uv(p), mark + " " + part.at("section").get<std::string>(), std::move(body), role,
+      gp_Pnt2d pointed = proj.uv(p);
+      // Lane sitefix3 (C-3): on the construction set's 軸組図 the leader's end is on what is drawn: a rafter running away from
+      // the line is drawn for the depth of the view only, and its middle may be behind that (the mark pointed at nothing).
+      if (cutting && spec.workInFull && spec.kind == ViewKind::Section && spec.sectionDepth > 0)
+        if (const doc::Object* o = document.find(part.at("id").get<std::string>()); o && !o->shape.IsNull()) {
+          std::vector<gp_Pnt2d> seen;
+          const TopoDS_Shape shape = document.worldShape(*o);
+          for (TopExp_Explorer e(shape, TopAbs_EDGE); e.More(); e.Next()) {
+            TopoDS_Vertex v0, v1;
+            TopExp::Vertices(TopoDS::Edge(e.Current()), v0, v1);
+            if (v0.IsNull() || v1.IsNull()) continue;
+            const gp_Pnt a = proj.local(BRep_Tool::Pnt(v0)), b = proj.local(BRep_Tool::Pnt(v1));
+            double from = 0.0, to = 1.0;  // the part of the edge between the plane and the view's depth
+            const double run = b.Z() - a.Z();
+            if (std::abs(run) < 1e-9) {
+              if (a.Z() > 1e-6 || a.Z() < -spec.sectionDepth - 1e-6) continue;
+            } else {
+              const double t0 = (0.0 - a.Z()) / run, t1 = (-spec.sectionDepth - a.Z()) / run;
+              from = std::max(from, std::min(t0, t1)), to = std::min(to, std::max(t0, t1));
+              if (from > to) continue;
+            }
+            for (const double t : {from, to}) seen.emplace_back(a.X() + (b.X() - a.X()) * t, a.Y() + (b.Y() - a.Y()) * t);
+          }
+          seen = convexHull(std::move(seen));
+          if (seen.size() >= 3) {
+            double u0 = 1e300, u1 = -1e300, w0 = 1e300, w1 = -1e300;
+            for (const gp_Pnt2d& q : seen) u0 = std::min(u0, q.X()), u1 = std::max(u1, q.X()), w0 = std::min(w0, q.Y()), w1 = std::max(w1, q.Y());
+            if (pointed.X() < u0 - 1 || pointed.X() > u1 + 1 || pointed.Y() < w0 - 1 || pointed.Y() > w1 + 1) {
+              pointed = gp_Pnt2d((u0 + u1) / 2, (w0 + w1) / 2);
+            }
+            body = seen;  // (the mark is moved along it below: along what is drawn only)
+          }
+        }
+      view.members.push_back({pointed, mark + " " + part.at("section").get<std::string>(), std::move(body), role,
                               part.value("role_name", role), materialOf(role)});
       {  // lane structdraw (C-2)
         const auto& r = markRows[mark];
@@ -6450,6 +6489,62 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         if (best > 0) m.at.SetY(at);
       }
     }
+    // Lane sitefix3 (C-3): a 筋かい's mark on the construction set's 軸組図 is pointed where no post or stud crosses it (its
+    // middle is where the 間柱 is: two leaders to one point, and which was which could not be told).
+    if (spec.workInFull && spec.kind == ViewKind::Section) {
+      const auto extent = [](const View::MemberMark& m, int axis) {
+        double lo = 1e300, hi = -1e300;
+        for (const gp_Pnt2d& p : m.body) lo = std::min(lo, axis == 0 ? p.X() : p.Y()), hi = std::max(hi, axis == 0 ? p.X() : p.Y());
+        return std::make_pair(lo, hi);
+      };
+      for (auto& m : marks) {
+        if (m.role != "brace" || m.body.size() < 4) continue;
+        gp_Pnt2d a = m.body[0], b = m.body[1];
+        for (const gp_Pnt2d& p : m.body)
+          for (const gp_Pnt2d& q : m.body)
+            if (p.Distance(q) > a.Distance(b)) a = p, b = q;
+        const gp_Vec2d along(a, b);
+        if (std::abs(along.X()) < 1.0 || std::abs(along.Y()) < 1.0) continue;
+        const gp_Pnt2d middle = m.at;
+        for (const double t : {0.0, 0.1, -0.1, 0.15, -0.15, 0.2, -0.2, 0.25, -0.25}) {
+          const gp_Pnt2d p = middle.Translated(along * t);
+          const bool crossed = std::any_of(marks.begin(), marks.end(), [&](const View::MemberMark& o) {
+            if (&o == &m || o.body.size() < 3 || o.role == "brace") return false;
+            const auto [u0, u1] = extent(o, 0);
+            const auto [w0, w1] = extent(o, 1);
+            return p.X() > u0 - 60 && p.X() < u1 + 60 && p.Y() > w0 - 60 && p.Y() < w1 + 60;
+          });
+          if (crossed) continue;
+          m.at = p;
+          break;
+        }
+      }
+    }
+    // Lane sitefix3 (C-5): a 土台's mark points beside a 人通口, not into it (the 人通口's own leader ends there).
+    if (spec.workInFull && spec.kind == ViewKind::Plan && spec.framingPreset == "foundation")
+      for (const doc::Object& root : document.objects()) {
+        const auto stored = root.attributes.find("foundation_plan");
+        if (stored == root.attributes.end() || !document.isVisible(root.id)) continue;
+        const nlohmann::json plan = nlohmann::json::parse(stored->second, nullptr, false);
+        if (!plan.is_object() || !plan.contains("inputs")) continue;
+        for (const auto& p : doc::foundationPassageRows(plan)) {
+          if (!p.is_object() || !p.contains("at") || !p.at("at").is_array() || p.at("at").size() != 2 || !p.contains("along")) continue;
+          const double ax = p.at("along")[0].get<double>(), ay = p.at("along")[1].get<double>(), reach = p.value("width", 600.0) / 2 + 100.0;
+          const gp_Pnt middle(p.at("at")[0].get<double>(), p.at("at")[1].get<double>(), 0);
+          const gp_Pnt2d c = proj.uv(middle), to = proj.uv(middle.Translated(gp_Vec(ax, ay, 0)));
+          const gp_Vec2d along(c, to);
+          if (along.Magnitude() < 0.5) continue;
+          for (auto& m : marks) {
+            if (m.role != "sill" || m.body.size() < 3) continue;
+            const double at = gp_Vec2d(c, m.at).Dot(along), off = std::abs(gp_Vec2d(c, m.at).Crossed(along));
+            if (off > 100.0 || std::abs(at) >= reach) continue;
+            double lo = 1e300, hi = -1e300;  // the 土台 itself, along it
+            for (const gp_Pnt2d& b : m.body) lo = std::min(lo, gp_Vec2d(c, b).Dot(along)), hi = std::max(hi, gp_Vec2d(c, b).Dot(along));
+            if (const bool after = hi - reach >= -reach - lo; after ? hi > reach + 100.0 : lo < -reach - 100.0)
+              m.at.Translate(along * ((after ? reach : -reach) - at));
+          }
+        }
+      }
     static const std::set<std::string> kInRows = {"joist", "rafter", "stud", "floor_girder", "floor_post", "purlin",
                                                   "roof_post", "sloped_beam", "blocking", "floor_sheathing",
                                                   "roof_nuki", "roof_sway_brace"};  // lane sway1

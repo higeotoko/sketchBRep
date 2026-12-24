@@ -47,6 +47,7 @@
 #include "sbr/doc/FoundationInsulation.h"  // lane energyfix
 #include "sbr/doc/SheetAgreement.h"  // lane energyfix
 #include "sbr/doc/SiteFit.h"  // lane sitefix1
+#include "sbr/doc/WorkSetWords.h"  // lane sitefix3
 #include "sbr/doc/SmokeWindowless.h"  // lane smoke2
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/EnvelopePerformance.h"  // docs/lanes/energy2b.md
@@ -9552,6 +9553,29 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     return R::failure("the sheet is given from the whole set");
   };
   if (only && (spec.tablesWithPlan || spec.combineViews || spec.heightEvidence)) return giveUp();
+  // Lane sitefix3 (C-2): on a 伏図 or a 軸組図 of an L-shaped house, the grid lines past what the drawing frames were dimensioned
+  // too (the sum read as the building's length): the drawing within its own members, when a grid line is past them.
+  const auto ownGridWindow = [](const draw::View& v) -> std::optional<std::array<double, 4>> {
+    constexpr double kPast = 300.0;
+    double u0 = 1e300, v0 = 1e300, u1 = -1e300, v1 = -1e300;
+    const auto add = [&](const gp_Pnt2d& p) { u0 = std::min(u0, p.X()), v0 = std::min(v0, p.Y()), u1 = std::max(u1, p.X()), v1 = std::max(v1, p.Y()); };
+    for (const auto& m : v.members)
+      for (const gp_Pnt2d& p : m.body) add(p);
+    const bool plan = v.spec.kind == draw::ViewKind::Plan;
+    for (const draw::Item& i : v.items)
+      if (i.kind != draw::Item::Kind::Text && (i.pen == draw::Pen::Cut || (plan && i.pen == draw::Pen::Visible)))
+        for (const gp_Pnt2d& p : i.points) add(p);
+    if (u0 > u1) return std::nullopt;
+    std::array<double, 4> w{u0 - kPast, plan ? v0 - kPast : -1e7, u1 + kPast, plan ? v1 + kPast : 1e7};
+    if (v.spec.window)
+      w = {std::max(w[0], (*v.spec.window)[0]), std::max(w[1], (*v.spec.window)[1]), std::min(w[2], (*v.spec.window)[2]), std::min(w[3], (*v.spec.window)[3])};
+    const bool past = std::any_of(v.grids.begin(), v.grids.end(), [&](const draw::GridMark& g) {
+      const bool upright = std::abs(g.direction.Y()) > std::abs(g.direction.X());
+      return upright ? g.point.X() < w[0] || g.point.X() > w[2] : g.point.Y() < w[1] || g.point.Y() > w[3];
+    });
+    if (!past) return std::nullopt;
+    return w;
+  };
   const bool construction = spec.purpose == kConstructionPurpose;  // lane ceiling1 (ConstructionSet.h): its order is its own
   if (only && construction) return giveUp();
   struct Planned {
@@ -9712,6 +9736,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       for (auto& m : thing.bracingMarks) m.text = withoutFramingSheets(m.text);
     }
   };
+  std::vector<std::string> workNames;  // lane sitefix3: the construction set's sheets and the tables on them
   const auto finishView = [&](const std::string& name, const draw::ViewSpec& spec, bool groundTableApart, draw::View& v) {
     v.spec.title = spec.title;  // the drawing's own name in its caption; the sheet's (with its tables) in the title block
     markDetailDrawings(document, v);  // A6-6 (docs/lanes/kanabakari.md): the 展開記号 and 矩計図 cuts on the plans
@@ -9730,6 +9755,15 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       }
     }
     asSubmitted(v);  // lane submitset
+    if (construction) withinWorkSet(v, workNames);  // lane sitefix3 (B-1)
+    if (construction && spec.kind == draw::ViewKind::SitePlan && name.find("（検討用）") != std::string::npos) {  // lane sitefix3 (B-2): why
+      std::string left;
+      for (std::string item : sitePlanTitle(document).blocking) {
+        if (const std::size_t at = item.find(' ', item.find(' ') + 1); item.rfind("工程 ", 0) == 0 && at != std::string::npos) item.erase(0, at + 1);
+        left += (left.empty() ? "" : "・") + item;
+      }
+      if (!left.empty()) v.calculationNotes.push_back("（検討用）の理由＝" + left + "。一覧は「" + kBeforeWorkTitle + "」。");
+    }
     if (attachedPointOnly && !submission.use(name).keepOnly) pointsOnlyAttached(v);  // lane sheets3 (S-4)
   };
   std::set<std::string> preparedEarly;  // lane perfdrawings3: the drawings whose hidden lines were worked out while planning
@@ -10250,6 +10284,12 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         } else {
           continue;
         }
+        if (construction)  // lane sitefix3 (C-2)
+          if (const auto own = ownGridWindow(*made)) {
+            draw::ViewSpec tight = made->spec;
+            tight.window = own;
+            if (auto again = draw::makeView(document, tight)) made = std::move(*again);
+          }
         if (!part.note.empty()) made->calculationNotes.push_back(part.note);
         made->keyPlan = part.keyPlan;  // lane drawmarks §12: the key plan, in the sheet's corner
         Planned p{framing->title + part.suffix, std::nullopt, std::nullopt, {}, made, chosen};
@@ -10413,7 +10453,13 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       for (const FrameLine& line : frameLines) frameViews.push_back(line.view);
       draw::prepareHiddenLines(document, frameViews);
       for (const auto& [s, chosen, given] : frameLines)
-        if (const auto made = draw::makeView(document, s)) {
+        if (auto made = draw::makeView(document, s)) {
+          if (construction)  // lane sitefix3 (C-2)
+            if (const auto own = ownGridWindow(*made)) {
+              draw::ViewSpec tight = s;
+              tight.window = own;
+              if (auto again = draw::makeView(document, tight)) made = std::move(again);
+            }
           Planned p{s.title, std::nullopt, std::nullopt, {}, *made, chosen};
           p.scaleKind = "frame_elevation";
           p.chosenScale = chosen;
@@ -10717,6 +10763,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         continue;
       }
       if (p.view) p.view->roadSlant.reset(), p.view->heightEnvelope.clear();
+      if (p.view && p.view->columnJoints) p.view->workInFull = true;  // lane sitefix3 (C-4)
       // A table beside a drawing of another discipline (the 機器表 by the 断熱範囲図) goes to its own discipline's sheets.
       for (auto t = p.beside.begin(); t != p.beside.end();) {
         const ConstructionSheet its = constructionSheet(t->title);
@@ -10783,6 +10830,19 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     std::stable_sort(kept.begin(), kept.end(),
                      [](const Planned& a, const Planned& b) { return constructionSheet(a.name).order < constructionSheet(b.name).order; });
     planned = std::move(kept);
+  }
+  if (construction) {  // Lane sitefix3: no pointer to a sheet left out (B-1), the 品番 always (B-10), the stamp says where the rest is (B-2)
+    for (const Planned& p : planned) {
+      workNames.push_back(p.name);
+      if (p.table) workNames.push_back(p.table->title);
+      for (const draw::Table& t : p.beside) workNames.push_back(t.title);
+    }
+    for (Planned& p : planned) {
+      if (p.table && p.table->title == "建具表") joineryForWork(document, *p.table);
+      if (p.table) withinWorkSet(*p.table, workNames);
+      for (draw::Table& t : p.beside) withinWorkSet(t, workNames);
+      if (p.made) withinWorkSet(*p.made, workNames);
+    }
   }
   if (only && std::none_of(planned.begin(), planned.end(), [&](const Planned& p) { return p.name == only->name; })) return giveUp();
   laps("the rest planned (tables, 伏図, 軸組図, details)");
@@ -11337,6 +11397,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     // Lane wording2: the app's own English names of an older file said in Japanese on every sheet (「Slab 1」 → 「床 1」).
     for (draw::Item& i : sheet.items)
       if (i.kind == draw::Item::Kind::Text) i.text = shownNames(i.text);
+    if (construction && name.rfind(drawingListTitle(spec.purpose), 0) != 0) withinWorkSet(sheet, workNames);  // lane sitefix3 (B-1): the legends
   };
   // The drawings again with their numbers in the title block and with the cut marks.
   for (std::size_t i = 0; i < sheets.size(); ++i) {
@@ -11527,6 +11588,29 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
                                      (missing && check ? "・" : "") + (check ? "要確認 " + std::to_string(check) : std::string()));
       unfinishedShort.push_back(out.numbers[i] + "（" + std::to_string(missing + check) + "）");
     }
+  // Lane sitefix3 (B-2, B-9): 「着工前に確かめる事」, made of the sheets as they are laid out, right after the list.
+  draw::SheetSpec listSpec;
+  listSpec.title = spec.title;
+  listSpec.paper = spec.paper;
+  listSpec.labelPlacements = placements;  // docs/392: the list (a table) may be moved by hand too
+  listSpec.labelEdits = labelEdits;  // lane f6
+  std::vector<draw::Table> beforePages;
+  if (construction) {
+    for (draw::Sheet& sheet : out.sheets) withinWorkSet(sheet, workNames);
+    std::vector<WorkPaper> papers;
+    for (std::size_t i = 0; i < out.sheets.size(); ++i) {
+      WorkPaper paper{out.numbers[i], out.names[i], {}, &out.sheets[i]};
+      for (const Planned& q : planned)
+        if (q.name == out.names[i]) {
+          if (q.table) paper.tables.push_back(&*q.table);
+          for (const draw::Table& t : q.beside) paper.tables.push_back(&t);
+          break;
+        }
+      papers.push_back(std::move(paper));
+    }
+    if (const draw::Table before = beforeWorkTable(papers, siteFits(document)); !before.rows.empty())
+      beforePages = fixedPaper ? draw::fitTable(before, listSpec) : std::vector<draw::Table>{before};
+  }
   draw::Table list;
   list.title = drawingListTitle(spec.purpose) + (out.unfinished > 0 ? "（未完）" : "");  // lane submitset
   list.headers = {"図番", "図面名", "縮尺", "用紙"};
@@ -11543,6 +11627,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   };
   listRow({number(0), "表紙", "", ""}, false);  // lane hfinish (docs/406 その 11 の 2)
   listRow({number(1), list.title, "", ""}, false);
+  for (const draw::Table& t : beforePages) listRow({number(1) + "-0", t.title, "", ""}, false);  // its number below, with the list's pages known
   for (std::size_t i = 0; i < out.sheets.size(); ++i) {
     char scale[32];
     std::snprintf(scale, sizeof scale, out.sheets[i].notToScale ? "縮尺なし" : "1:%g", out.sheets[i].scale);  // lane sheets3 (N-8)
@@ -11553,17 +11638,12 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   list.notes = {"モデルから作った図面です。図面を変えた時は、もう一度書き出します。表紙（" + number(0) + "）に目的・凡例があります。"};
   // Lane smallfix7: 新3号・建築士の設計 (given): the documents not to attach (AttachmentExemption.cpp).
   if (construction)  // lane ceiling1: what the set is and what was left out, instead of the application's words
-    for (auto& n : constructionListNotes(notConstruction)) list.notes.push_back(std::move(n));
+    for (auto& n : constructionListNotes(notConstruction, sheetsNotMade(document, workNames))) list.notes.push_back(std::move(n));
   else if (auto exempt = attachmentExemptionListNote(document, out.numbers, out.names); !exempt.empty()) list.notes.push_back(exempt);
   if (out.unfinished > 0) list.notes.push_back(unfinishedListNote(out.unfinished, unfinishedShort));  // lane submitset (S-1)
   if (!construction)
   for (auto& n : submission.listNotes(spec.purpose, spec.purpose == "submit" ? leftOut : keptOnly, framingSheets))
     list.notes.push_back(std::move(n));  // lane submitset
-  draw::SheetSpec listSpec;
-  listSpec.title = spec.title;
-  listSpec.paper = spec.paper;
-  listSpec.labelPlacements = placements;  // docs/392: the list (a table) may be moved by hand too
-  listSpec.labelEdits = labelEdits;  // lane f6
   // docs/378: the list in pages on a fixed paper, each numbered as the list (01).
   // Lane draftfix2 (製図レビュー A-14, 製図の慣行): the entries in two columns side by side (they took the left quarter of an
   // A3, on 4 pages), when that keeps the table within the paper's width; each page its own number (A-01-1, A-01-2: the
@@ -11590,8 +11670,24 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     if (!sidePages.empty() && sidePages.front().headers.size() == side.headers.size() && sidePages.size() < listPages.size())
       listPages = std::move(sidePages);
   }
+  if (!beforePages.empty()) {  // lane sitefix3: numbered on from the list's pages (the sheets after them keep their numbers)
+    std::size_t n = listPages.size();
+    for (draw::Table& page : listPages)
+      for (auto& row : page.rows)
+        for (std::string& cell : row)
+          if (cell == number(1) + "-0") cell = number(1) + "-" + std::to_string(++n);
+    for (std::size_t k = beforePages.size(); k-- > 0;) {
+      listSpec.title.drawing = beforePages[k].title;
+      listSpec.title.number = number(1) + "-" + std::to_string(listPages.size() + k + 1);
+      auto beforeSheet = draw::tableSheet(beforePages[k], listSpec);
+      if (!beforeSheet) return R::failure(beforeSheet.error());
+      out.sheets.insert(out.sheets.begin(), std::move(*beforeSheet));
+      out.numbers.insert(out.numbers.begin(), listSpec.title.number);
+      out.names.insert(out.names.begin(), beforePages[k].title);
+    }
+  }
   for (std::size_t k = listPages.size(); k-- > 0;) {
-    const std::string pageNumber = listPages.size() > 1 ? number(1) + "-" + std::to_string(k + 1) : number(1);  // lane draftfix2
+    const std::string pageNumber = listPages.size() + beforePages.size() > 1 ? number(1) + "-" + std::to_string(k + 1) : number(1);  // lane draftfix2
     listSpec.title.drawing = listPages[k].title;
     listSpec.title.number = pageNumber;
     auto listSheet = draw::tableSheet(listPages[k], listSpec);

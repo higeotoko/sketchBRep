@@ -23,6 +23,7 @@
 #include <TopoDS_Vertex.hxx>
 #include <gp_Cylinder.hxx>
 #include <gp_Trsf.hxx>
+#include <nlohmann/json.hpp>
 
 #include "DrawingInternal.h"
 #include "MarkPlacing.h"
@@ -34,6 +35,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SheetParts.h"
+#include "sbr/doc/StairWork.h"
 #include "sbr/draw/SheetCheck.h"
 
 namespace sbr::doc {
@@ -302,6 +304,7 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
   };
 
   // --- the columns off the grid lines ---
+  std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> toldAcross;  // lane sitefix3 (C-5): what the walls' chains have sized, on the wall lines
   std::vector<std::vector<double>> columnsIn(walls.size());  // along each wall
   std::vector<std::pair<gp_Pnt2d, int>> loneColumns;           // (where, the family it is off)
   bool flush = false;  // a column whose face is an opening's end: told by the opening
@@ -431,7 +434,9 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
       Chain c{w.a, w.d, w.n, p};
       std::vector<Side> sides{{w.hi, 1.0}, {w.lo, -1.0}};
       if (w.outer && w.out.Dot(w.n) < 0) std::swap(sides[0], sides[1]);
-      if (!placeBy(c, sides, 3.5, 16.0)) {
+      if (placeBy(c, sides, 3.5, 16.0)) {
+        for (std::size_t q = 0; q + 1 < p.size(); ++q) toldAcross.push_back({w.at(p[q], 0), w.at(p[q + 1], 0)});
+      } else {
         for (const Hole& h : holes)
           if (h.wall == k && h.from >= p.front() - kSame && h.to <= p.back() + kSame) noPlace.insert(h.row->mark);
         if (std::none_of(holes.begin(), holes.end(), [&](const Hole& h) { return h.wall == k; })) noPlace.insert("壁の中の柱");
@@ -446,6 +451,44 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
     Chain chain{c, family == 0 ? gp_Vec2d(1, 0) : gp_Vec2d(0, 1), family == 0 ? gp_Vec2d(0, 1) : gp_Vec2d(-1, 0),
                 {std::min(0.0, start - at), std::max(0.0, start - at)}};
     if (!placeBy(chain, {{60.0, 1.0}, {-60.0, -1.0}}, 2.0, 12.0)) noPlace.insert("独立柱");
+  }
+
+  // Lane sitefix3 (B-13): the stairs that start on this storey: each straight flight's treads along the walking line, from the
+  // nearest grid line; the risers, winders and width in the notes.
+  std::vector<std::string> stairNotes;
+  for (const Object& o : document.objects()) {
+    if (attr(o, "kind") != "stair" || !shown(o)) continue;
+    const auto stair = stairInWorld(document, o);
+    if (!stair || stair->base < storeyBottom - 700.0 || stair->base >= storeyTop - 700.0) continue;
+    const std::string name = shownName(o.name);
+    bool any = false;
+    for (const StairFlight& f : stairFlights(*stair)) {
+      const gp_Pnt2d from = uv(gp_Pnt(f.from.X(), f.from.Y(), cutZ)), to = uv(gp_Pnt(f.from.X() + f.along.X(), f.from.Y() + f.along.Y(), cutZ));
+      const gp_Vec2d along(from, to), side(-along.Y(), along.X());
+      if (!here(from.Translated(along * (f.length / 2)))) continue;
+      any = true;
+      const std::string words = "階段の" + flightWords(f);  // (said whose: a wall can stand between it and the flight)
+      const std::vector<Side> sides{{stair->width / 2, 1.0}, {-stair->width / 2, -1.0}};
+      const Chain alone{from, along, side, {0.0, f.length}, {words}};
+      const int family = std::abs(along.Y()) < 1e-4 ? 0 : std::abs(along.X()) < 1e-4 ? 1 : -1;
+      bool done = false;
+      if (family >= 0 && !axes[static_cast<std::size_t>(family)].empty()) {
+        std::vector<double> starts;
+        for (const double c : axes[static_cast<std::size_t>(family)]) starts.push_back((c - (family == 0 ? from.X() : from.Y())) * (family == 0 ? along.X() : along.Y()));
+        Chain fromGrid{from, along, side, nearestChains(starts, {{0.0, f.length}}).front(), {}};
+        for (std::size_t k = 0; k < fromGrid.points.size();) {  // a grid line on the flight's own end: no size of 0
+          const double at = fromGrid.points[k];
+          const bool onEnd = (std::abs(at) > 1e-9 && std::abs(at) < 2.0) || (std::abs(at - f.length) > 1e-9 && std::abs(at - f.length) < 2.0);
+          if (onEnd) fromGrid.points.erase(fromGrid.points.begin() + static_cast<std::ptrdiff_t>(k));
+          else ++k;
+        }
+        for (std::size_t k = 0; k + 1 < fromGrid.points.size(); ++k) fromGrid.words.push_back(std::abs(fromGrid.points[k]) < kSame ? words : std::string());
+        done = placeBy(fromGrid, sides, 1.5, 14.0);
+      }
+      if (done || placeBy(alone, sides, 1.5, 14.0)) continue;
+      noPlace.insert((name.empty() ? std::string("階段") : name) + "（" + words + "）");
+    }
+    if (any || stairFlights(*stair).empty()) stairNotes.push_back(stairWorkNote(name, *stair));
   }
 
   // Lane sitefix2 (B-15): a column free in a room named with its size, and the grid lines it is on (its sizes off them above).
@@ -558,6 +601,16 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
         else noSize.insert(r.info.name);
       }
       for (const Clear& c : sizes) {
+        // Lane sitefix3 (C-5): an opening as wide as the room, on the wall beside it, has this very size already (the same
+        // 780 was written twice, one over the other).
+        if (std::any_of(toldAcross.begin(), toldAcross.end(), [&](const auto& told) {
+              const auto on = [](const gp_Pnt2d& p, const gp_Vec2d& v) { return p.X() * v.X() + p.Y() * v.Y(); };
+              const double s0 = std::min(on(told.first, d), on(told.second, d)), s1 = std::max(on(told.first, d), on(told.second, d));
+              if (std::abs(s0 - c.from) > 2.0 || std::abs(s1 - c.to) > 2.0) return false;
+              const double t0 = on(told.first, e);
+              return std::any_of(c.over.begin(), c.over.end(), [&](const auto& o) { return t0 > o.first - 300.0 && t0 < o.second + 300.0; });
+            }))
+          continue;
         const std::vector<Item> around = ground.near(area);
         std::optional<std::vector<Item>> best;
         double cost = 1e300;
@@ -830,6 +883,7 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
   if (!points.empty()) view.calculationNotes.push_back(points);
   view.calculationNotes.push_back(std::string("室の中の寸法は壁の仕上げ面どうしの内法。") + (columns.empty() ? "" : "柱は中心。") +
                                   (holes.empty() ? "" : "開口は建具表の幅の位置。") + "通り芯どうしと全体の寸法は下と左に 1 回だけ書いています。");
+  for (std::string& note : stairNotes) view.calculationNotes.push_back(std::move(note));
   if (flush) view.calculationNotes.push_back("開口のすぐ脇の柱（面が開口の端とそろう柱）は、開口の端の寸法で位置が決まるため、柱の寸法を省いています。");
   std::set<std::string> bare;
   bool uncodedOuter = false, uncodedInner = false;
