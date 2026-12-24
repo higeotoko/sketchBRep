@@ -1429,6 +1429,67 @@ std::vector<PermitCheck> permitGridChecks(const Document& document) {
   return out;
 }
 
+// docs/342: the columns, studs and braces that run through a wall's opening (a door or window with a post in it): the frame
+// made before the openings, or an opening moved after, leaves them there. A post whose section the opening's edge lies in
+// (part of it outside the opening: the opening wider than the clear span between the posts beside it, or set off their
+// middle) is a post beside the opening, as generate_frame takes it (docs/lanes/framegen.md G-6): `edge`.
+OpeningMembers membersThroughOpenings(const Document& document) {
+  return document.kept<OpeningMembers>("members_through_openings", [&] {
+  OpeningMembers out;
+  const auto openings = openingSchedule(document).rows;
+  for (const Object& o : document.objects()) {
+    const std::string kind = attribute(o, "kind");
+    const bool brace = kind == "brace";
+    if (kind != "column" && kind != "through_column" && kind != "stud" && !brace) continue;
+    if (o.shape.IsNull() || !document.isVisible(o.id)) continue;
+    ++out.looked;
+    const Bnd_Box box = document.worldBounds(o);
+    if (box.IsVoid()) continue;
+    double x0, y0, z0, x1, y1, z1;
+    box.Get(x0, y0, z0, x1, y1, z1);
+    // A brace by points along it (its box spans the bay); a post by its box.
+    std::vector<gp_Pnt> samples;
+    if (brace) {
+      std::optional<gp_Pnt> low, high;
+      for (TopExp_Explorer v(document.worldShape(o), TopAbs_VERTEX); v.More(); v.Next()) {
+        const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(v.Current()));
+        if (!low || p.Z() < low->Z()) low = p;
+        if (!high || p.Z() > high->Z()) high = p;
+      }
+      if (!low || !high) continue;
+      for (int k = 1; k < 20; ++k) samples.push_back(low->Translated(gp_Vec(*low, *high) * (k / 20.0)));
+    }
+    for (const OpeningRow& r : openings) {
+      if (std::abs(r.normal.Z()) > 1e-6 || r.width <= 0 || r.height <= 0) continue;
+      const gp_Dir along = gp::DZ().Crossed(r.normal);
+      const double top = r.bottom + r.height;
+      // The opening's void: its width along the wall, through the wall (from its face, depth into it), its height.
+      const auto alongOf = [&](const gp_Pnt& p) { return gp_Vec(r.center, gp_Pnt(p.X(), p.Y(), r.center.Z())).Dot(gp_Vec(along)); };
+      const auto inVoid = [&](const gp_Pnt& p, double halfAlong) {
+        const gp_Vec d(r.center, gp_Pnt(p.X(), p.Y(), r.center.Z()));
+        const double s = d.Dot(gp_Vec(along)), t = d.Dot(gp_Vec(r.normal));
+        return std::abs(s) < r.width / 2 + halfAlong - 2.0 && t > -r.depth - 50.0 && t < 50.0;
+      };
+      bool hit = false, edge = false;
+      if (brace) {
+        for (const gp_Pnt& p : samples)
+          if (p.Z() > r.bottom + 2.0 && p.Z() < top - 2.0 && inVoid(p, 0.0)) hit = true;
+      } else {
+        const double halfAlong = (std::abs(along.X()) * (x1 - x0) + std::abs(along.Y()) * (y1 - y0)) / 2;
+        const gp_Pnt mid((x0 + x1) / 2, (y0 + y1) / 2, 0);
+        hit = std::min(z1, top) - std::max(z0, r.bottom) > 2.0 && inVoid(mid, halfAlong);
+        edge = hit && std::abs(alongOf(mid)) + halfAlong > r.width / 2 + 2.0;  // the edge lies in its section (G-6)
+      }
+      if (!hit) continue;
+      out.members.push_back({o.id, kind, o.name, r.hostName, r.mark.empty() ? "開口" + std::to_string(r.index) : r.mark, edge});
+      break;
+    }
+  }
+  return out;
+  });
+}
+
+
 std::vector<PermitCheck> permitPlanChecks(const Document& document) {
   std::vector<PermitCheck> out;
   const AreaTable areas = areaTable(document);
@@ -1509,63 +1570,16 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
                        (decidedBare > 0 ? "（うち建具なしと決めた開口 " + std::to_string(decidedBare) + " 件）" : std::string()) + "。",
                    {}});
   }
-  // docs/342: columns, studs and braces that run through a wall's opening (a door or window with a post in it): the
-  // frame made before the openings, or an opening moved after, leaves them there. A post whose section the opening's
-  // edge lies in (part of it outside the opening: the opening wider than the clear span between the posts beside it,
-  // or set off their middle) is a post beside the opening, as generate_frame takes it (docs/lanes/framegen.md G-6):
-  // it is listed on its own row, with what to change, not as one running through.
+  // docs/342: columns, studs and braces that run through a wall's opening (membersThroughOpenings). A post whose section the
+  // opening's edge lies in is listed on its own row, with what to change, not as one running through (G-6).
   {
     std::vector<ObjectId> through, edged;
     std::set<std::string> places, edgePlaces;
-    int members = 0;
-    for (const Object& o : document.objects()) {
-      const std::string kind = attribute(o, "kind");
-      const bool brace = kind == "brace";
-      if (kind != "column" && kind != "through_column" && kind != "stud" && !brace) continue;
-      if (o.shape.IsNull() || !document.isVisible(o.id)) continue;
-      ++members;
-      const Bnd_Box box = document.worldBounds(o);
-      if (box.IsVoid()) continue;
-      double x0, y0, z0, x1, y1, z1;
-      box.Get(x0, y0, z0, x1, y1, z1);
-      // A brace by points along it (its box spans the bay); a post by its box.
-      std::vector<gp_Pnt> samples;
-      if (brace) {
-        std::optional<gp_Pnt> low, high;
-        for (TopExp_Explorer v(document.worldShape(o), TopAbs_VERTEX); v.More(); v.Next()) {
-          const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(v.Current()));
-          if (!low || p.Z() < low->Z()) low = p;
-          if (!high || p.Z() > high->Z()) high = p;
-        }
-        if (!low || !high) continue;
-        for (int k = 1; k < 20; ++k) samples.push_back(low->Translated(gp_Vec(*low, *high) * (k / 20.0)));
-      }
-      for (const OpeningRow& r : openings) {
-        if (std::abs(r.normal.Z()) > 1e-6 || r.width <= 0 || r.height <= 0) continue;
-        const gp_Dir along = gp::DZ().Crossed(r.normal);
-        const double top = r.bottom + r.height;
-        // The opening's void: its width along the wall, through the wall (from its face, depth into it), its height.
-        const auto alongOf = [&](const gp_Pnt& p) { return gp_Vec(r.center, gp_Pnt(p.X(), p.Y(), r.center.Z())).Dot(gp_Vec(along)); };
-        const auto inVoid = [&](const gp_Pnt& p, double halfAlong) {
-          const gp_Vec d(r.center, gp_Pnt(p.X(), p.Y(), r.center.Z()));
-          const double s = d.Dot(gp_Vec(along)), t = d.Dot(gp_Vec(r.normal));
-          return std::abs(s) < r.width / 2 + halfAlong - 2.0 && t > -r.depth - 50.0 && t < 50.0;
-        };
-        bool hit = false, edge = false;
-        if (brace) {
-          for (const gp_Pnt& p : samples)
-            if (p.Z() > r.bottom + 2.0 && p.Z() < top - 2.0 && inVoid(p, 0.0)) hit = true;
-        } else {
-          const double halfAlong = (std::abs(along.X()) * (x1 - x0) + std::abs(along.Y()) * (y1 - y0)) / 2;
-          const gp_Pnt mid((x0 + x1) / 2, (y0 + y1) / 2, 0);
-          hit = std::min(z1, top) - std::max(z0, r.bottom) > 2.0 && inVoid(mid, halfAlong);
-          edge = hit && std::abs(alongOf(mid)) + halfAlong > r.width / 2 + 2.0;  // the edge lies in its section (G-6)
-        }
-        if (!hit) continue;
-        (edge ? edged : through).push_back(o.id);
-        (edge ? edgePlaces : places).insert(r.hostName + " の " + (r.mark.empty() ? "開口" + std::to_string(r.index) : r.mark));
-        break;
-      }
+    const OpeningMembers found = membersThroughOpenings(document);
+    const int members = found.looked;
+    for (const OpeningMember& m : found.members) {
+      (m.edge ? edged : through).push_back(m.id);
+      (m.edge ? edgePlaces : places).insert(m.hostName + " の " + m.opening);
     }
     const auto listed = [](const std::set<std::string>& names) {
       std::string where;
@@ -1884,6 +1898,15 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
     std::string rough;  // the 見付面積 against the model's rough estimate: said, not judged
     for (const auto& d : row.value("input_notes", nlohmann::json::array()))
       rough += "\n参考：" + d.get<std::string>() + "（差が大きい：入力を確かめる。概算は粗いので、これだけでは要確認にしない）";
+    if (status == "pass")  // lane auditfix1 (審査 A-1)
+      if (const auto shorts = windAreaShortfalls(document);
+          std::any_of(shorts.begin(), shorts.end(), [&](const auto& s) { return s.floor == floor && s.direction == direction; })) {
+        std::string words;
+        for (const auto& s : shorts)
+          if (s.floor == floor && s.direction == direction) words += "\n" + s.text;
+        out.push_back({name + " " + directionName(direction) + "の壁量", "要確認", details + words + stale + rough, wallsOf(floor, direction), true});
+        continue;
+      }
     if (!stale.empty() && status == "pass") {
       out.push_back({name + " " + directionName(direction) + "の壁量", "要確認",
                      details + "\n入力がモデルと違います（形を変えた後、入れ直していない？）：" + stale +
@@ -5855,7 +5878,16 @@ std::vector<PermitCheck> permitSiteChecks(const Document& document) {
       details += std::string(details.empty() ? "" : "\n") + (roads.size() > 1 ? "道路 " + std::to_string(++n) + "：" : "") +
                  "種別 " + (road.kind.empty() ? std::string("未入力") : road.kind) + "\n幅員 " +
                  (road.widthMm > 0 ? metres(road.widthMm) : std::string("未入力")) + "　接道長 " +
-                 (road.frontageMm > 0 ? metres(road.frontageMm) : std::string("未入力")) + "\n確認資料 " + road.source;
+                 (road.frontageMm > 0 ? metres(road.frontageMm) : std::string("未入力"));
+      // Lane auditfix1 (A-3): the road surface's height, and the study's slant against it.
+      const RoadSurface surface = roadSurfaceOf(document, road);
+      if (surface.zMm)
+        details += "\n路面の中心の高さ Z " + number(*surface.zMm, 0) + " mm" + (surface.fromStudy ? "（高さの検討の道路の高さから）" : "");
+      if (const std::string issue = roadSurfaceIssue(document, road); !issue.empty()) {
+        details += "\n" + issue;
+        partial = true;
+      }
+      details += "\n確認資料 " + road.source;
     }
     out.push_back({"道路・接道", partial ? "入力不足" : "入力済み", details, {}, partial});
   }
@@ -8439,18 +8471,23 @@ draw::Table scheduleTableMade(const Document& document, int which) {
       t.headers = {"階", "方向", "床面積 (m2)", "地震 係数 (cm/m2)", "地震 必要 (cm)", "見付面積 (m2)", "風 係数 (cm/m2)", "風 必要 (cm)",
                    "必要壁量 (cm)", "存在壁量 (cm)", "照合", "理由"};
       const std::string windCoefficient = num(inputs, "wind_coefficient_cm_m2", 0);
+      const auto shortfalls = windAreaShortfalls(document);  // lane auditfix1 (審査 A-1)
       for (const auto& row : report.value("rows", nlohmann::json::array())) {
         const std::string id = row.value("floor", std::string()), direction = row.value("direction", std::string());
         if (id.empty()) continue;
         const nlohmann::json floor = floors.count(id) ? floors.at(id) : nlohmann::json::object();
+        const auto shortfall = std::find_if(shortfalls.begin(), shortfalls.end(),
+                                            [&](const WindAreaShortfall& s) { return s.floor == id && s.direction == direction; });
+        if (shortfall != shortfalls.end()) t.notes.push_back("要確認：" + shortfall->text);
         t.rows.push_back({row.value("name", id), direction, num(floor, "area_m2", 2), num(row, "earthquake_cm_m2", 1), cm(row, "earthquake_m"),
                           num(floor, direction == "X" ? "wind_x_m2" : "wind_y_m2", 2), windCoefficient, cm(row, "wind_m"),
                           cm(row, "required_m"), cm(row, "existing_m"),
                           // lane persona3a (K-04): inputs that differ from the model are looked at, not 参考値内
-                          row.contains("input_differs") && row.value("status", std::string()) == "pass" ? std::string("要確認")
+                          (row.contains("input_differs") || shortfall != shortfalls.end()) && row.value("status", std::string()) == "pass" ? std::string("要確認")
                                                                                                          : state(row.value("status", std::string())),
                           // Lane drawlabels (D-28「理由が空欄」): what the 照合 is, when no reason was given.
                           !reasons(row).empty()                              ? reasons(row)
+                          : shortfall != shortfalls.end()                    ? std::string("見付面積を算定図の区画の和にすると不足（表の下）")
                           : row.value("status", std::string()) == "pass"     ? std::string("存在壁量 ≧ 必要壁量（地震・風の大きい方）")
                           : row.value("status", std::string()) == "fail"     ? std::string("存在壁量が必要壁量に足りない")
                                                                               : std::string("入力が足りず照合していない")});
@@ -9859,6 +9896,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
           planned.push_back({statement.title, std::nullopt, std::move(statement), {}});
       if (which == 7)
         for (auto& w : windAreaDrawings(document, spec.scale)) {
+          for (const auto& s : windAreaShortfalls(document))  // lane auditfix1 (審査 A-1; kept: worked out once)
+            if (s.direction == w.direction) w.view.calculationNotes.push_back("要確認：" + s.text);
           for (const auto& s : w.storeys) windAreas.push_back({w.name, w.direction, s.name, s.partsM2, s.usedM2});  // lane draw6
           planned.push_back({w.name, std::nullopt, std::nullopt, std::move(w.tables), std::move(w.view), spec.scale});
         }
@@ -11474,6 +11513,31 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   return out;
 }
 
+// Lane auditfix1 (審査 A-12; 令第47条第1項): the 登り梁's ends by what they rest on, the 仕口's form and the fastening given.
+std::vector<SlopedBeamJoint> slopedBeamJoints(const Document& document) {
+  std::map<std::tuple<int, std::string, std::string, std::string>, int> ends;
+  for (const Object& o : document.objects()) {
+    if (attribute(o, "kind") != "sloped_beam") continue;
+    const auto add = [&](bool low) {
+      const std::string end = attribute(o, low ? "low_end" : "high_end");
+      const bool eave = low && end == "eave";
+      const std::string place = eave ? "桁" : end == "ridge" ? "棟木" : end == "hip" ? "隅木" : end == "valley" ? "谷木" : end == "purlin" ? "母屋"
+                                : end == "wall" ? "上の階の壁" : low ? "下端" : "上端";
+      const std::string joint = attribute(o, eave ? "eave_joint" : "ridge_joint");
+      const std::string form = eave ? (joint == "watariago" ? "渡り腮" : joint == "ookire" ? "大入れ蟻掛け" : joint == "nosekake" ? "乗せ掛け" : "仕口の形 未入力")
+                               : end == "ridge" ? (joint == "butt" ? "棟木に突き付け" : joint == "on_ridge" ? "棟木に乗せる" : "仕口の形 未入力")
+                                                : place + "に取り付く";
+      ++ends[{eave ? 0 : 1, place, form, attribute(o, eave ? "eave_hardware" : "ridge_hardware")}];
+    };
+    add(true);
+    add(false);
+  }
+  std::vector<SlopedBeamJoint> out;
+  for (const auto& [key, n] : ends) out.push_back({std::get<1>(key), std::get<2>(key), std::get<3>(key), n});
+  return out;
+}
+
+
 draw::Table structuralMaterialTable(const Document& document) { return materialTableOf(document); }
 
 draw::Table jointHardwareTable(const Document& document) {
@@ -11563,6 +11627,9 @@ draw::Table jointHardwareTable(const Document& document) {
                       "壁量の計算が無いので、N値を求めていません"});
   if (const int n = count("beam_end_plate"))
     t.rows.push_back({"横架材の端", "梁端金物", std::to_string(n), unselected, "胴差・床梁・桁・小屋梁・火打梁の両端"});
+  for (const SlopedBeamJoint& j : slopedBeamJoints(document))  // lane auditfix1 (審査 A-12)
+    t.rows.push_back({"登り梁の端（" + j.place + "）", j.form + "。緊結の方法 " + (j.hardware.empty() ? std::string("未入力") : j.hardware), std::to_string(j.count),
+                      j.hardware.empty() ? unselected : j.hardware, "令第47条第1項・平成12年建設省告示第1460号 第三号（ボルト締等で緊結する）"});
   if (const int n = count("brace_plate"))
     t.rows.push_back({"筋かいの端", "筋かい端金物", std::to_string(n), unselected, "筋かいの両端（告示1460号 第一号の仕口）"});
   if (const int n = count("floor_post")) {

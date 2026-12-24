@@ -21,6 +21,10 @@ using namespace lighting;
 constexpr double kOutletEveryM2 = 4.0;      // an outlet's place for every 4 m2 of a room people live in
 constexpr double kLightEveryM2 = 20.0;      // a ceiling light for every 20 m2
 constexpr double kDownlightEveryM2 = 4.0;   // a downlight for every 4 m2 of a hall
+// A ceiling light and a detector: nearer than the first their symbols meet (at 1:100: 3.7 mm and the words' air) and the
+// light is moved, as far as the second. A vent, a fan, a hood (a small symbol without a word) or a wall's detector: less.
+constexpr double kMeetsDetector = 500.0, kApartDetector = 700.0;
+constexpr double kMeetsOther = 250.0, kApartOther = 450.0;
 const char* const kOwnCount = "目安：アプリの仮の数";
 
 const LightRoom* roomById(const LightModel& m, const ObjectId& id) {
@@ -103,6 +107,61 @@ std::vector<gp_Pnt> middlePlaces(const LightRoom& room, int n) {
     for (std::size_t k = 0; k + 1 < cuts.size(); k += 2)
       if (cuts[k + 1] - cuts[k] > best) best = cuts[k + 1] - cuts[k], middle = (cuts[k] + cuts[k + 1]) / 2;
     if (best > 0) out.push_back(wide ? gp_Pnt(at, middle, room.ceilingZ) : gp_Pnt(middle, at, room.ceilingZ));
+  }
+  return out;
+}
+
+// Lane workfix2 (例題N): the lights' places clear of what the ceiling has already (a detector is often in the very middle):
+// the whole row together, so that it stays a row, the least way that does; else each by itself; else as they were.
+struct ClearPlaces {
+  std::vector<gp_Pnt> at;
+  std::vector<double> moved;  // how far each went
+  bool left = false;          // one found no clear place
+};
+ClearPlaces clearPlaces(const Document& document, const LightModel& model, const LightRoom& room, const std::vector<gp_Pnt>& row) {
+  const std::vector<Wall> walls = wallsOf(room.outline);
+  const auto apart = [](const gp_Pnt& a, const gp_Pnt& b) { return std::hypot(a.X() - b.X(), a.Y() - b.Y()); };
+  const auto fromWalls = [&](const gp_Pnt& p) {
+    double least = 1e18;
+    for (const Wall& w : walls) least = std::min(least, apart(p, w.point(std::clamp(w.at(p), 0.0, w.length), 0)));
+    return least;
+  };
+  std::vector<std::pair<gp_Pnt, bool>> there;  // and whether it is a detector on the ceiling
+  for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
+    if (isLightDeviceKind(d.kind)) continue;
+    const gp_Pnt& v = d.position;
+    if (v.Z() < room.floorZ + 1500.0) continue;  // a floor's hatch, an undercut
+    // Another storey's: over the floor of a room above (a sloped ceiling's own is higher than the room is said to be).
+    if (std::none_of(model.rooms.begin(), model.rooms.end(), [&](const LightRoom& r) { return r.floorZ > room.floorZ + 1500.0 && v.Z() > r.floorZ; }))
+      there.push_back({v, Modeler::deviceTakesMount(d.kind) && fromWalls(v) >= 250.0});
+  }
+  const auto clear = [&](const gp_Pnt& p, double detector, double other) {
+    return std::none_of(there.begin(), there.end(), [&](const auto& v) { return apart(p, v.first) < (v.second ? detector : other) - 1.0; });
+  };
+  const auto stays = [&](const gp_Pnt& p) { return clear(p, kMeetsDetector, kMeetsOther); };
+  const auto fits = [&](const gp_Pnt& p) { return clear(p, kApartDetector, kApartOther) && inside(room.outline, p.X(), p.Y()) && fromWalls(p) >= 300.0; };
+  ClearPlaces out{row, std::vector<double>(row.size(), 0.0), false};
+  if (std::all_of(row.begin(), row.end(), stays)) return out;
+  std::vector<gp_Vec> ways;  // the nearest first; straight before slantwise
+  for (double d = 100.0; d <= 3000.0; d += 100.0)
+    for (const auto& [x, y] : {std::pair{0, 1}, std::pair{0, -1}, std::pair{1, 0}, std::pair{-1, 0}}) ways.push_back(gp_Vec(x * d, y * d, 0));
+  for (double d = 100.0; d <= 3000.0; d += 100.0)
+    for (const auto& [x, y] : {std::pair{1, 1}, std::pair{-1, 1}, std::pair{1, -1}, std::pair{-1, -1}}) ways.push_back(gp_Vec(x * d, y * d, 0));
+  for (const gp_Vec& way : ways)
+    if (std::all_of(row.begin(), row.end(), [&](const gp_Pnt& p) { return fits(p.Translated(way)); })) {
+      for (std::size_t i = 0; i < row.size(); ++i) out.at[i] = row[i].Translated(way), out.moved[i] = way.Magnitude();
+      return out;
+    }
+  for (std::size_t i = 0; i < row.size(); ++i) {
+    if (stays(row[i])) continue;
+    const auto way = std::find_if(ways.begin(), ways.end(), [&](const gp_Vec& w) {
+      const gp_Pnt p = row[i].Translated(w);
+      for (std::size_t j = 0; j < row.size(); ++j)
+        if (j != i && apart(p, out.at[j]) < kApartDetector) return false;
+      return fits(p);
+    });
+    if (way == ways.end()) out.left = true;
+    else out.at[i] = row[i].Translated(*way), out.moved[i] = way->Magnitude();
   }
   return out;
 }
@@ -277,6 +336,7 @@ Result<RoomDeviceProposal> proposeRoomDevices(const Document& document, const Ob
     std::vector<FloorHole> holes;
     if (room.storey >= 0 && floorLevelStorey(model.storeys[static_cast<std::size_t>(room.storey)].first) == 1 && kind != "storage") holes = floorHoles(document, "second_floor");
     bool underHole = false;
+    std::vector<gp_Pnt> middles;
     for (const gp_Pnt& p : middlePlaces(room, n)) {
       if (std::any_of(holes.begin(), holes.end(), [&](const FloorHole& h) {
             return p.X() > h.at[0] - 100 && p.X() < h.at[2] + 100 && p.Y() > h.at[1] - 100 && p.Y() < h.at[3] + 100;
@@ -284,11 +344,18 @@ Result<RoomDeviceProposal> proposeRoomDevices(const Document& document, const Ob
         underHole = true;
         continue;
       }
+      middles.push_back(p);
+    }
+    const ClearPlaces places = clearPlaces(document, model, room, middles);
+    for (std::size_t i = 0; i < places.at.size(); ++i) {
+      const gp_Pnt& p = places.at[i];
       RoomDeviceRow& r = make.add(down ? "downlight" : "ceiling_light", wet ? "浴室の照明（防湿・防雨形）" : "室の照明", p, std::nullopt,
                                   room.ceilingZ - room.floorZ,
-                                  std::string(kOwnCount) + "（" + std::to_string(std::lround(every)) + " ㎡ に 1 台）。明るさは器具の光束で決める");
+                                  std::string(kOwnCount) + "（" + std::to_string(std::lround(every)) + " ㎡ に 1 台）。明るさは器具の光束で決める" +
+                                      (places.moved[i] > 0 ? "。感知器・換気口をよけて、中央から " + std::to_string(std::lround(places.moved[i])) + " mm ずらした位置" : ""));
       r.switches = switches;
     }
+    if (places.left) out.notes.push_back("感知器・換気口と照明が近すぎます（よける場所がありません）。照明の位置を動かしてください");
     if (underHole) out.notes.push_back("階段・吹抜の下には天井が無いので、照明を置いていません。壁付けか上の階の天井の照明を足します");
     if (wet) out.notes.push_back("ユニットバスは照明が付く製品が多いので、製品の仕様を見て、二重なら外します");
     if (!room.ceilingGiven) out.notes.push_back("天井高さが未入力なので、照明は床から 2,400 に置く案です");

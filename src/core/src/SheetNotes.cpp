@@ -17,6 +17,7 @@
 #include "AreaEvidence.h"  // lane draw4 (N-7)
 #include "sbr/ConstructionAssist.h"
 #include "sbr/ConstructionQuantity.h"
+#include "sbr/ConstructionWall.h"  // lane auditfix1
 #include "sbr/RoofTypes.h"
 #include "sbr/WallTypes.h"
 #include "sbr/doc/ColumnCheck.h"
@@ -808,6 +809,54 @@ std::vector<WindAreaDrawing> windAreaDrawings(const Document& document, double s
     out.push_back(std::move(wind));
   }
   return out;
+}
+
+std::vector<WindAreaShortfall> windAreaShortfalls(const Document& document) {
+  if (document.settings().wallCalculation == "{}") return {};
+  return document.kept<std::vector<WindAreaShortfall>>("wind_area_shortfalls", [&] {
+    std::vector<WindAreaShortfall> out;
+    const auto made = construction::checkWallQuantity(document);
+    if (!made) return out;
+    const json report = json::parse(*made, nullptr, false);
+    if (!report.is_object()) return out;
+    const json inputs = report.value("inputs", json::object());
+    if (!inputs.contains("wind_coefficient_cm_m2") || !inputs.at("wind_coefficient_cm_m2").is_number()) return out;
+    const double coefficient = inputs.at("wind_coefficient_cm_m2").get<double>();
+    const auto value = [](const json& row, const char* key) {
+      return row.contains(key) && row.at(key).is_number() ? std::optional<double>(row.at(key).get<double>()) : std::nullopt;
+    };
+    std::vector<json> passed;
+    for (const auto& row : report.value("rows", json::array()))
+      if (row.value("status", std::string()) == "pass" && value(row, "existing_m")) passed.push_back(row);
+    if (passed.empty()) return out;
+    const auto drawings = windAreaDrawings(document);
+    for (const json& row : passed) {
+      const std::string name = row.value("name", std::string()), direction = row.value("direction", std::string());
+      for (const WindAreaDrawing& d : drawings) {
+        if (d.direction != direction) continue;
+        for (const WindAreaStorey& s : d.storeys) {
+          if (s.name != name || !s.usedM2 || std::llround(s.partsM2 * 100) <= std::llround(*s.usedM2 * 100)) continue;
+          WindAreaShortfall w;
+          w.floor = row.at("floor").is_string() ? row.at("floor").get<std::string>() : row.at("floor").dump();
+          w.storey = name;
+          w.direction = direction;
+          w.usedM2 = *s.usedM2;
+          w.partsM2 = s.partsM2;
+          w.existingM = *value(row, "existing_m");
+          w.requiredM = std::max(value(row, "earthquake_m").value_or(0.0), std::round(s.partsM2 * 100) / 100 * coefficient / 100);
+          if (w.existingM + 1e-10 >= w.requiredM) continue;
+          char text[640];
+          std::snprintf(text, sizeof text,
+                        "%s %s 方向：見付面積の入力 %.2f m² が算定図の区画の和 %.2f m² より小さい。区画の和では必要壁量 %.0f cm に対し"
+                        "存在壁量 %.0f cm で不足（令第46条第4項）",
+                        name.c_str(), direction.c_str(), w.usedM2, w.partsM2, std::ceil(w.requiredM * 100 - 1e-6), std::floor(w.existingM * 100 + 1e-6));
+          w.text = text;
+          out.push_back(std::move(w));
+        }
+      }
+    }
+    return out;
+  });
 }
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -322,7 +322,7 @@ TEST_F(SlopedCeilingTest, TheDrawingsShowTheSlopedCeiling) {
   bool sloped = false;
   std::string seen;
   for (const auto& d : kanabakariDrawings(m.document()))
-    for (const auto& dim : d.view.dimensions) sloped |= dim.text.find("（勾配天井）") != std::string::npos, seen += dim.text + " / ";
+    for (const auto& dim : d.view.dimensions) sloped |= dim.text.rfind("この位置の高さ ", 0) == 0, seen += dim.text + " / ";
   std::string levels;
   for (const auto& l : m.levels()) levels += l.name + "=" + std::to_string(l.elevation) + " ";
   EXPECT_TRUE(sloped) << seen << " | " << levels;
