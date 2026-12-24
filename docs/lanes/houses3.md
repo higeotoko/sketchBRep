@@ -142,7 +142,11 @@ D-1〜D-4 は、図面の点検が何も言わず、紙を絵で見て見つけ�
 
 - 手元ではビルドしていない（PC が重いため）。家は**直す前**のアプリで作った。直した後のアプリで家 4 軒を流し直してはいない。
 - `tools/lint/portable_cpp.py` は、変えた全部のファイルで 0 件。
-- ビルドとテストの結果は CI で見る。
+- CI 51672330044（849e0b67、Linux）：計算テスト 2,619 本のうち赤 6 本、GUI 116 本は全部通過。赤は `GoldenSheets`（reviewfix1 と同じ 3 枚の差だけ）と、次の 5 本。
+  - `AHippedLeanToHasAnArrowPerSlope`：アプリの直し漏れ。寄棟の下屋は流れの向きを 1 つ持たないので、矢印が出なかった。直した。
+  - `TheCoverageIsComparedWithItsLimitAfterRelief`・`ASteelFloorPostHighOverTheSlabHasItsSupport`：テストの家の作り方の不足（階のレベル、大引）と見て直した。
+  - `OnlyTheTablesRolePairsAreExcused`・`TheRowsOfWhatIsLeftAreShort`：意図した変わり（A-2 の納まり 1 行、B-5 の行）に、前からのテストを合わせた。
+- 土台の `lane/reviewfix1`（ec042708）は CI 51663566409 で、`GoldenSheets` の 1 件以外は全部緑。
 - 法の扱いで確かめていない物：片流れの高い側を軒とみなすか。窓を見付面積に含める根拠（紙の注 4 だけを見た）。告示1460号の原文と家 C の手計算の値。
 
 ## 10. golden の差（取り込みの時に、まとめ役が作り直す）

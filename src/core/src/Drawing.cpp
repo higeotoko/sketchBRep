@@ -3894,7 +3894,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       if (!j.is_object() || !j.contains("outline") || !j.at("outline").is_array() || j.at("outline").empty()) continue;
       const auto fall = j.value("fall", std::vector<double>{});
       const double pitch = j.value("pitch", 0.0);
-      if (fall.size() < 2 || std::hypot(fall[0], fall[1]) < 1e-9 || !(pitch > 0)) continue;
+      const bool oneFall = fall.size() >= 2 && std::hypot(fall[0], fall[1]) > 1e-9;  // a hip has none kept
+      if (!(pitch > 0)) continue;
       // Lane houses3 (家 C-5): one arrow a slope, down its own fall, as the 屋根伏図 has them: a 下屋 round two sides had one,
       // by the fall kept for a roof of one slope, up the slope.
       std::vector<LowerSlope> slopes;
@@ -3912,7 +3913,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         if (std::abs(twice) < 2.0e5) continue;  // under 0.1 m2: no room for one
         slopes.push_back({o.X() + mx / (3 * twice), o.Y() + my / (3 * twice), {-s.a / steep, -s.b / steep}, std::round(steep * 1000.0) / 100.0});
       }
-      if (slopes.empty()) {
+      if (slopes.empty() && oneFall) {
         double cx = 0, cy = 0;
         std::size_t count = 0;
         for (const auto& p : j.at("outline"))

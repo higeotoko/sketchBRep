@@ -190,13 +190,15 @@ TEST_F(FoundationMat, ASteelFloorPostHighOverTheSlabHasItsSupport) {
   ASSERT_FALSE(post.empty());
   const json product={{"name","架空の鋼製束 H"},{"adjust_min_mm",100},{"adjust_max_mm",500},{"load_kn",10},{"source","架空のカタログ p.3"}};
   ASSERT_TRUE(json::parse(api.execute(json{{"command","set_floor_post_products"},{"args",{{"products",{product}},{"use","架空の鋼製束 H"}}}}.dump()))["ok"]);
-  gp_Trsf up; up.SetTranslation(gp_Vec(0,0,1100)); ASSERT_TRUE(m.transform({post},up,"Raise Post"));
+  gp_Trsf up; up.SetTranslation(gp_Vec(0,0,1100)); std::vector<ObjectId> raised={post};  // with the 大引 it holds up
+  for(const auto& o:m.document().objects()) {const auto k=o.attributes.find("kind");if(k!=o.attributes.end() && k->second=="floor_girder") raised.push_back(o.id);}
+  ASSERT_TRUE(m.transform(raised,up,"Raise Posts"));
   const auto status=[&](json args) {
     args["ids"]={post};
     auto r=construction::foundationSupports(m.document(),args.dump()); EXPECT_TRUE(r) << r.error();
     return json::parse(*r)["rows"][0]["status"].get<std::string>();
   };
-  EXPECT_NE(status(json::object()),"missing");
+  EXPECT_EQ(status(json::object()),"out_of_range");
   EXPECT_EQ(status({{"search_depth_mm",1000}}),"missing");  // as asked for
 }
 

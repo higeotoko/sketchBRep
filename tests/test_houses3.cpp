@@ -237,6 +237,7 @@ TEST(Houses3Site, OutOfAFlagLotIsByItsOutline) {
 
 // 家 B-3・C-4: the 建蔽率 over its limit is told, on the area table too; after the relief given it is compared with that.
 TEST_F(Houses3, TheCoverageIsComparedWithItsLimitAfterRelief) {
+  ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", -500}}, {{"name", "1FL"}, {"elevation", 0}}}}});  // the area table's storey
   shedHouse();
   skewSite();
   EXPECT_EQ(coverageExceeded(m.document()), "");  // no limit given
