@@ -121,6 +121,8 @@
 #include "sbr/doc/CeilingPlan.h"  // lane ceiling1
 #include "sbr/doc/BuildUps.h"
 #include "sbr/doc/ConstructionSet.h"  // lane ceiling1
+#include "sbr/doc/JoineryKeyPlan.h"  // lane workdraw1
+#include "sbr/doc/SectionDetailSheets.h"  // lane workdraw1
 #include "sbr/doc/SubmissionSet.h"    // lane submitset
 #include <type_traits>                // lane submitset
 #include "sbr/geom/Measure.h"
@@ -10402,12 +10404,30 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   std::vector<LeftOutSheet> notConstruction;
   if (construction) {
     std::vector<Planned> kept, tablesApart;
+    std::vector<draw::ViewSpec> storeyPlans;  // lane workdraw1
     for (Planned& p : planned) {
       p.keepOnly = false;
+      // Lane workdraw1: the 断面図 as the 断面詳細図 (1:50 or 1:60, the parts by their symbols), the same cut; the plans' marks
+      // give its sheet.
+      if (p.view && p.view->kind == draw::ViewKind::Section)
+        for (Cut& c : cuts) {
+          if (c.name != p.name) continue;
+          p.view->roadSlant.reset(), p.view->heightEnvelope.clear();
+          SectionDetailDrawing detail = sectionDetailDrawing(document, *p.view, c.label, p.paper.empty() ? spec.paper : p.paper);
+          if (!detail.problem.empty()) break;
+          c.name = p.name = detail.name;
+          p.view.reset();
+          p.made = std::move(detail.view);
+          p.scale = detail.scale;
+          p.paper = detail.paper;
+          p.scaleKind.clear(), p.scaleGiven = false;
+          break;
+        }
       const ConstructionSheet sheet = constructionSheet(p.name);
       const bool floorPlan = p.view && p.view->kind == draw::ViewKind::Plan && p.view->framingPreset.empty() && p.view->bracingFloor.empty() &&
                              !p.view->insulation && !p.view->pilePlan && !p.view->mep && !p.view->electrical && !p.view->columnJoints;
       if (floorPlan) {
+        storeyPlans.push_back(*p.view);
         const std::string suffix = "平面図";
         std::string storey = p.view->title;
         if (const auto at = storey.rfind(suffix); at != std::string::npos) storey.erase(at);
@@ -10438,6 +10458,11 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         t = p.beside.erase(t);
       }
       kept.push_back(std::move(p));
+    }
+    for (JoineryKeyPlan& plan : joineryKeyPlans(document, storeyPlans, spec.paper)) {  // lane workdraw1
+      Planned key{plan.name, std::nullopt, std::nullopt, {}, std::move(plan.view), plan.scale};
+      key.scaleGroup = "建具キープラン";
+      kept.push_back(std::move(key));
     }
     for (Planned& t : tablesApart)
       if (std::none_of(kept.begin(), kept.end(), [&](const Planned& q) { return q.name == t.name; })) kept.push_back(std::move(t));

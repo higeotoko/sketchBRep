@@ -105,6 +105,8 @@ const Rule kRules[] = {
     {"立面図", 'A', 50, ""},
     {"展開図", 'A', 75, ""},
     {"断面図", 'A', 60, ""},
+    {"断面詳細図", 'A', 60, ""},  // lane workdraw1
+    {"建具キープラン", 'A', 79, ""},  // lane workdraw1
     {"建具表", 'A', 80, ""},
 };
 constexpr int kOthers = 95;  // the sheets not named above, last of the 意匠

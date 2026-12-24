@@ -333,7 +333,7 @@ struct SeenRoad {
 std::vector<SeenRoad> roadsSeenAcross(const doc::Document& document, const ViewSpec& spec) {
   std::vector<SeenRoad> out;
   const auto& site = document.settings().siteBoundary;
-  if (!site) return out;
+  if (!site || spec.withoutSite) return out;
   const auto boundary = document.siteBoundaryGeometry(site->outline);
   if (!boundary) return out;
   for (const auto& r : document.siteRoadEdges(*boundary)) {
@@ -380,7 +380,7 @@ std::optional<std::pair<const doc::RoadZoneRoad*, doc::RoadZoneUse>> zonedRoadSl
 }
 std::optional<SeenRoad> roadSeenAcross(const doc::Document& document, const ViewSpec& spec) {
   const auto& site = document.settings().siteBoundary;
-  if (!site) return std::nullopt;
+  if (!site || spec.withoutSite) return std::nullopt;
   const auto boundary = document.siteBoundaryGeometry(site->outline);
   if (!boundary) return std::nullopt;
   std::optional<SeenRoad> fallback;
@@ -4323,7 +4323,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     const auto siteBoundaryUs = [&]() {
       std::vector<double> us;
       const auto& site = document.settings().siteBoundary;
-      if (!site) return us;
+      if (!site || spec.withoutSite) return us;
       const auto outline = document.siteBoundaryGeometry(site->outline);
       if (!outline) return us;
       const auto& points = outline->vertices;
@@ -4780,7 +4780,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             }
           }
         }
-        const std::vector<bool> fencesNamed = detail::addElevationSiteMarks(document, spec, *gl, left, rightmost, view, u0, u1);  // lane sitedraw
+        const std::vector<bool> fencesNamed = spec.withoutSite ? std::vector<bool>{} : detail::addElevationSiteMarks(document, spec, *gl, left, rightmost, view, u0, u1);  // lane sitedraw
         detail::addDistrictElevationMarks(document, spec, view, fencesNamed);  // lane district2
         // Lane tablefix 2: the ground as measured round the building (GroundProfile.cpp), else the GL's level line.
         const detail::GroundProfile ground = detail::groundProfile(document, spec, *gl, siteDatumZ(document), u0, u1);
@@ -4793,7 +4793,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         for (const auto& [at, words] : ground.labels)
           if (at.X() < left || at.X() > rightmost) view.bracingMarks.push_back({gp_Pnt2d(at.X(), v + at.Y() - *gl - 4.5 * sp), words, 2.5});
         if (!ground.note.empty()) view.calculationNotes.push_back(ground.note);
-        if (spec.kind == ViewKind::Section && !spec.insulation)  // lane tablefix 9: the whole of it on the sections
+        if (spec.kind == ViewKind::Section && !spec.insulation && !spec.withoutSite)  // lane tablefix 9: the whole of it on the sections
           if (const std::string cliff = doc::cliffSectionNote(document); !cliff.empty()) view.calculationNotes.push_back(cliff);
         const double step = 4.0 * sp, len = 2.0 * sp;
         // The symbol only past the building's ends: under the building the span dimensions are read.

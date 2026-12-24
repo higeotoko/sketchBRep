@@ -87,7 +87,7 @@ TEST_F(Ceiling, TheConstructionSetIsItsOwnAndTheOthersStay) {
   const auto in = [&](const std::string& part) {
     return std::any_of(work.names.begin(), work.names.end(), [&](const std::string& n) { return has(n, part); });
   };
-  for (const char* n : {"平面図", "天井伏図", "立面図", "断面図", "小屋伏図", "軸組図", "図面リスト（実施図）", "表紙"}) EXPECT_TRUE(in(n)) << n;
+  for (const char* n : {"平面図", "天井伏図", "立面図", "断面詳細図", "小屋伏図", "軸組図", "図面リスト（実施図）", "表紙"}) EXPECT_TRUE(in(n)) << n;
   for (const char* n : {"求積図", "確認申請書", "概要書", "面積の表", "その他の申請", "壁量計算表"}) EXPECT_FALSE(in(n)) << n;
   // Every sheet of the whole set is in the construction set or told as left out on its list.
   std::string list;
@@ -95,8 +95,11 @@ TEST_F(Ceiling, TheConstructionSetIsItsOwnAndTheOthersStay) {
     if (has(work.names[k], "図面リスト"))
       for (const auto& t : words(work.sheets[k])) list += t;
   const auto base = [](const std::string& n) { return n.substr(0, n.find("（1/")); };
-  for (const std::string& name : all.names) {
+  for (std::string name : all.names) {
     if (has(name, "図面リスト") || has(name, "/")) continue;
+    // Lane workdraw1: each 断面図 is that cut's 断面詳細図 here.
+    const std::string section = " 断面図";
+    if (name.size() > section.size() && name.rfind(section) == name.size() - section.size()) name.replace(name.size() - section.size(), section.size(), " 断面詳細図");
     EXPECT_TRUE(std::find(work.names.begin(), work.names.end(), name) != work.names.end() || has(list, base(name))) << name;
   }
   EXPECT_TRUE(has(list, "面積の表")) << list;
