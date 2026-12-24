@@ -712,7 +712,7 @@ void Document::settingsChanged(bool affectsObjects, bool layoutOnly, bool marksO
   notify();
 }
 
-void Document::putDefinition(const ComponentDefinition& definition) {
+void Document::putDefinition(const ComponentDefinition& definition, std::optional<std::size_t> index) {
   for (ComponentDefinition& d : definitions_) {
     if (d.id == definition.id) {
       d = definition;
@@ -721,7 +721,7 @@ void Document::putDefinition(const ComponentDefinition& definition) {
       return;
     }
   }
-  definitions_.push_back(definition);
+  definitions_.insert(definitions_.begin() + static_cast<std::ptrdiff_t>(std::min(index.value_or(definitions_.size()), definitions_.size())), definition);
   ++definitionsOnly_, changed();  // lane perf4
   notify();
 }
@@ -781,7 +781,7 @@ double Document::materialOpacity(const std::string& id) const {
 
 double Document::displayOpacity(const Object& object) const { return materialOpacity(inheritedMaterial(object)); }
 
-void Document::putMaterial(const Material& material) {
+void Document::putMaterial(const Material& material, std::optional<std::size_t> index) {
   bool found = false;
   for (Material& m : materials_) {
     if (m.id == material.id) {
@@ -789,7 +789,7 @@ void Document::putMaterial(const Material& material) {
       found = true;
     }
   }
-  if (!found) materials_.push_back(material);
+  if (!found) materials_.insert(materials_.begin() + static_cast<std::ptrdiff_t>(std::min(index.value_or(materials_.size()), materials_.size())), material);
   changed();
   fullChangeSequence_ = ++sequence_;
   notify();

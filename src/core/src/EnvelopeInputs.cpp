@@ -1,5 +1,6 @@
 // docs/lanes/energy1.md (A3-2 段1): the envelope's input table. See EnvelopeInputs.h.
 #include "sbr/doc/EnvelopeInputs.h"
+#include "KeptArguments.h"  // lane fuzz1
 #include "sbr/doc/EarthFloor.h"  // docs/lanes/doma.md
 
 #include <algorithm>
@@ -532,7 +533,7 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
           if (!clip || c.z > *clip) clip = c.z, clipName = c.name;
         }
         if (clip) {
-          BRepAlgoAPI_Common common(measured, BRepPrimAPI_MakeBox(gp_Pnt(x0 - 2000, y0 - 2000, w.bottom - 1000),
+          KeptArguments<BRepAlgoAPI_Common> common(measured, BRepPrimAPI_MakeBox(gp_Pnt(x0 - 2000, y0 - 2000, w.bottom - 1000),
                                                                    gp_Pnt(x1 + 2000, y1 + 2000, *clip)).Shape());
           if (common.IsDone() && !common.Shape().IsNull()) {
             measured = common.Shape();
@@ -853,7 +854,7 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
           const RoomInfo& r = rooms[i];
           const TopoDS_Shape face = planFace(r.centre);
           if (face.IsNull()) continue;
-          BRepAlgoAPI_Cut cut(face, below);
+          KeptArguments<BRepAlgoAPI_Cut> cut(face, below);
           if (!cut.IsDone()) continue;
           const double area = shapeArea(cut.Shape());
           if (area < 0.5e6) continue;
@@ -897,7 +898,7 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
           below = face;
           continue;
         }
-        BRepAlgoAPI_Fuse fuse(below, face);
+        KeptArguments<BRepAlgoAPI_Fuse> fuse(below, face);
         if (fuse.IsDone()) below = fuse.Shape();
       }
     }

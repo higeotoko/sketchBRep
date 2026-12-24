@@ -26,8 +26,6 @@
 #include <gp_Trsf.hxx>
 #include <nlohmann/json.hpp>
 
-#include <nlohmann/json.hpp>
-
 #include "DrawingInternal.h"
 #include "MarkPlacing.h"
 #include "WorkMarks.h"

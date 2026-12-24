@@ -1,4 +1,5 @@
 #include "sbr/doc/BalconyArea.h"
+#include "KeptArguments.h"  // lane fuzz1
 
 #include <algorithm>
 #include <cmath>
@@ -97,7 +98,7 @@ std::optional<BalconyCounted> balconyCounted(const Document& document, const Obj
     ++out.ends;
     const auto band = faceOf({p, q, q.Translated(in * back), p.Translated(in * back)});
     if (!band) continue;
-    BRepAlgoAPI_Cut cut(counted, *band);
+    KeptArguments<BRepAlgoAPI_Cut> cut(counted, *band);
     if (!cut.IsDone() || cut.HasErrors()) return std::nullopt;
     counted = cut.Shape();
   }

@@ -1,4 +1,5 @@
 #include "sbr/doc/FireSpread.h"
+#include "KeptArguments.h"  // lane fuzz1
 #include "sbr/doc/BayWindow.h"  // docs/lanes/baywindow.md
 #include "sbr/doc/Region.h"
 #include "sbr/doc/Schedules.h"  // lane persona1a: levelLabel
@@ -144,11 +145,11 @@ TopoDS_Shape contour(const FireSpreadStudy& study, const SiteBoundaryGeometry& g
   builder.MakeCompound(boundary);
   for (TopExp_Explorer edge(unified.Shape(), TopAbs_EDGE); edge.More(); edge.Next())
     builder.Add(boundary, edge.Current());
-  BRepAlgoAPI_Common fill(site, unified.Shape());
+  KeptArguments<BRepAlgoAPI_Common> fill(site, unified.Shape());
   if (!fill.IsDone() || fill.HasErrors()) throw Standard_Failure("Fire distance band clipping failed");
   if (TopExp_Explorer(fill.Shape(), TopAbs_FACE).More()) clippedBand = fill.Shape();
   // Clip the contour itself. The portions of the site boundary inside the band are not limit lines.
-  BRepAlgoAPI_Common clip(site, boundary);
+  KeptArguments<BRepAlgoAPI_Common> clip(site, boundary);
   if (!clip.IsDone() || clip.HasErrors()) throw Standard_Failure("Fire distance contour clipping failed");
   return TopExp_Explorer(clip.Shape(), TopAbs_EDGE).More() ? clip.Shape() : TopoDS_Shape();
 }

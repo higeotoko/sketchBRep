@@ -1,4 +1,5 @@
 #include "sbr/doc/Modeler.h"
+#include "KeptArguments.h"  // lane fuzz1
 #include "sbr/doc/RoofPartsJson.h"
 #include "TrimWall.h"  // lane trimedit
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
@@ -3264,6 +3265,7 @@ TopoDS_Shape faceBoolean(bool common, const TopoDS_Shape& a, const TopoDS_Shape&
   op->SetArguments(args);
   op->SetTools(tools);
   op->SetFuzzyValue(tolerance::kMinDimension);
+  op->SetNonDestructive(Standard_True);  // lane fuzz1: the faces beside a new one stay as they were
   op->Build();
   if (!op->IsDone() || op->HasErrors()) return {};
   return op->Shape();
@@ -3319,7 +3321,7 @@ Result<Modeler::Divided> Modeler::splitAcross(const std::vector<gp_Pnt>& worldPo
           const TopoDS_Face face = TopoDS::Face(e.Current());
           gp_Pln plane;
           if (!geom::isPlanarFace(face, &plane) || plane.Distance(a) > tol || plane.Distance(b) > tol) continue;
-          BRepAlgoAPI_Common common(segment, face);
+          KeptArguments<BRepAlgoAPI_Common> common(segment, face);
           common.SetFuzzyValue(tol);
           common.Build();
           if (!common.IsDone() || common.HasErrors()) continue;
@@ -11045,7 +11047,7 @@ std::vector<Modeler::InsulationArea> insulationAreasOf(const Document& document,
       BRepBuilderAPI_MakeFace sheet(gp_Pln(gp_Pnt(0, 0, (top + bottom) / 2), gp::DZ()), b.CornerMin().X() - 1.0,
                                     b.CornerMax().X() + 1.0, b.CornerMin().Y() - 1.0, b.CornerMax().Y() + 1.0);
       if (sheet.IsDone()) {
-        BRepAlgoAPI_Common inside(world, sheet.Face());
+        KeptArguments<BRepAlgoAPI_Common> inside(world, sheet.Face());
         if (inside.IsDone()) area.region = inside.Shape();
       }
       out.push_back(std::move(area));
@@ -11070,7 +11072,7 @@ std::vector<Modeler::InsulationArea> insulationAreasOf(const Document& document,
       BRepBuilderAPI_MakeFace sheet(gp_Pln(gp_Pnt(0, 0, (top + bottom) / 2), gp::DZ()), b.CornerMin().X() - 1.0,
                                     b.CornerMax().X() + 1.0, b.CornerMin().Y() - 1.0, b.CornerMax().Y() + 1.0);
       if (sheet.IsDone()) {
-        BRepAlgoAPI_Common inside(world, sheet.Face());
+        KeptArguments<BRepAlgoAPI_Common> inside(world, sheet.Face());
         if (inside.IsDone()) area.region = inside.Shape();
       }
     } else {
@@ -12921,7 +12923,7 @@ std::vector<Modeler::StairFloorIssue> Modeler::stairFloorIssues(const Document& 
         if (const auto own = geom::stairOpening(world, bottom, arrives, headroom)) hole = own.value();
       }
       try {
-        BRepAlgoAPI_Common common(document.worldShape(p), hole);
+        KeptArguments<BRepAlgoAPI_Common> common(document.worldShape(p), hole);
         if (!common.IsDone()) continue;
         if (geom::volume(common.Shape()) > 20000.0) {  // 20 cm3
           ++closing;

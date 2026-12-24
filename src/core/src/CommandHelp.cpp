@@ -372,6 +372,15 @@ std::string plainJsonError(const std::string& what) {
   return "invalid argument: " + rest;
 }
 
+std::string withoutInsideNames(std::string said) {
+  for (std::size_t at = said.find("[json.exception."); at != std::string::npos; at = said.find("[json.exception.", at)) {
+    const std::size_t end = said.find("] ", at);
+    if (end == std::string::npos) break;
+    said.erase(at, end + 2 - at);
+  }
+  return said;
+}
+
 // ---- finding a command -----------------------------------------------------------------------------------------------
 
 // The names are English, many descriptions too: a Japanese word looks for the piece of a name as well.
