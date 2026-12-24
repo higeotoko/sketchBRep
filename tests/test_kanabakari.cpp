@@ -138,6 +138,19 @@ TEST_F(Kanabakari, CeilingInsulationIsDrawn) {
   EXPECT_TRUE(band);
 }
 
+// codereview2 #22 (tested by codereview3): the finish written for the ceiling of a room under a void is the void's.
+TEST_F(Kanabakari, UnderAVoidTheCeilingsFinishIsTheVoids) {
+  ok("rename", {{"id", bedroom}, {"name", "吹抜け"}});
+  ok("set_room_finish", {{"id", bedroom}, {"ceiling", "杉羽目板 架空"}});
+  const auto set = sbr::doc::drawingSet(modeler.document(), sbr::doc::DrawingSetSpec{});
+  ASSERT_TRUE(set) << set.error();
+  bool said = false;
+  for (std::size_t i = 0; i < set->names.size(); ++i)
+    if (set->names[i].rfind("矩計図", 0) == 0)
+      for (const Item& item : set->sheets[i].items) said = said || item.text.find("天井：杉羽目板 架空") != std::string::npos;
+  EXPECT_TRUE(said);
+}
+
 // Lane houses2: under a void the 1st storey has no ceiling and the 2nd no floor on the 矩計図: the room goes up to the void's ceiling.
 TEST_F(Kanabakari, UnderAVoidTheRoomGoesUpToItsCeiling) {
   ok("rename", {{"id", bedroom}, {"name", "吹抜け"}});

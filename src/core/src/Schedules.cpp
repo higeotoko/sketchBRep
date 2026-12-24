@@ -2785,8 +2785,8 @@ draw::Table insulationSpecTable(const Document& document) {
       const nlohmann::json given = nlohmann::json::parse(attribute(o, "envelope"), nullptr, false);
       const std::string adjacent = given.is_object() && given.contains("adjacent") && given.at("adjacent").is_string()
                                        ? given.at("adjacent").get<std::string>() : std::string();
-      const auto preset = order == 2 ? construction::wallType(attribute(o, "wall_type")) : std::nullopt;
-      if (adjacent == "none" || (adjacent.empty() && preset && !preset->exterior)) continue;
+      const auto preset = construction::wallType(attribute(o, "wall_type"));  // (a floor or a roof has none)
+      if (adjacent == "none" || (adjacent.empty() && order == 2 && preset && !preset->exterior)) continue;
     }
     const std::string placement = j.value("placement", std::string());
     const bool beamTop = order == 1 && j.value("position", std::string()) == "beam_top";  // docs/lanes/rooflayers.md (A3-4)
