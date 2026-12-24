@@ -358,6 +358,8 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 
 図面どうしの食い違い（[docs/lanes/energyfix.md](lanes/energyfix.md)）：`check_drawing_set` の `model` に warning で `equipment_differs`（機器表と平面図の機器の台数・位置）、`insulation_over_layer`（入る層より厚い充填断熱）、`smoke_handling_missing`（排煙上の無窓居室の扱いが未入力）。どれも `text` と `ids`。`set_equipment` の結果に `differs`、`set_insulation` の結果に `warning`（有る時だけ）。`smoke_windowless_rooms` の室に `handling`（扱いと出どころ、又は「未入力」）と `handling_given`。**除外を AI が選ばない**：設計者に聞いてから `set_room_smoke`。
 
+納まらない物（[docs/lanes/sitefix1.md](lanes/sitefix1.md)）：`check_drawing_set` の `model` に warning で `column_in_passage`（人通口の上の柱）、`bolt_beside_passage`（人通口の縁から 50 mm 未満のアンカーボルト。描くための目安で、法令の値ではない）、`floor_over_level`（床の仕上げ＋下地が、FL と大引・土台天端の間より厚い）、`door_off_earth_floor`（外の戸の下端が土間の高さと違う）、`sill_across_entrance`（その戸の下を土台が通る）、`kitchen_on_earth_floor`（土間の上の台所の器具）。どれも `text`（直し方まで）と `ids`、`at`。実施図（`purpose` construction）には同じ事が「要確認（このままでは納まりません）」の注で出る。申請の図面には出ない。
+
 建具の符号とバルコニー（[docs/lanes/persona3a.md](lanes/persona3a.md)）：`fix_opening_marks` は今の建具の符号を固定する（`release: true` で外す）。後で足した同じ物は同じ符号、新しい物は後ろの番号。読み返しは `opening_schedule`（行に `fixed`・`products`＝品番の違い）。`create_balcony`／`change_balcony` に `waterproof`・`drain`（文字）、読み返しは `balcony_info`。
 
 ## 給排水衛生・電気設備

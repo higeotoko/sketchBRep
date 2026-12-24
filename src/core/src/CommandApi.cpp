@@ -9,6 +9,7 @@
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include "sbr/doc/AtticStorage.h"  // docs/lanes/rebarloft.md
 #include "sbr/doc/SheetAgreement.h"  // lane energyfix
+#include "sbr/doc/SiteFit.h"  // lane sitefix1
 #include "sbr/doc/SheetScales.h"  // lane hfinish
 #include "sbr/doc/LabelEdits.h"   // lane f6
 #include "sbr/doc/Schedules.h"
@@ -9871,6 +9872,10 @@ const std::vector<CommandDef>& commands() {
        "schedule against the model), counted in total. Lane energyfix (warnings): equipment_differs (the 機器表 against the "
        "devices on the plans: count, rooms), insulation_over_layer (充填断熱 thicker than its layer), smoke_handling_missing "
        "(a 排煙上の無窓居室 with no handling given: ask the designer, then set_room_smoke). "
+       "Lane sitefix1 (warnings; ids, at): what does not fit when built as drawn: column_in_passage (a post over a 人通口), "
+       "bolt_beside_passage (an anchor bolt under 50 mm from its edge: a drawing's guide, not a law's value), floor_over_level (a "
+       "room's floor and base thicker than the FL to the 大引・土台 under it), door_off_earth_floor (an outer door's foot not at its "
+       "土間's height), sill_across_entrance (the 土台 going on under that door), kitchen_on_earth_floor. "
        "'sheet': only that one (number such as A-15, "
        "1-based index, or name); 'limit' per sheet (default 50). 'purpose' (all / submit / keep / construction) as export_drawing_set. The vicinity map's picture is not fetched here. Lane drawcheck "
        "(docs/lanes/drawcheck.md): each finding has 'severity' (error / warning) and, for the kinds below, 'basis' (where the rule "
@@ -10192,6 +10197,14 @@ const std::vector<CommandDef>& commands() {
          if (wanted.empty())  // lane energyfix: inputs that contradict one another on the sheets, or are missing there
            for (const doc::SheetAgreementFinding& f : doc::sheetAgreementFindings(m.document())) {
              model.push_back({{"kind", f.kind}, {"severity", doc::drawingFindingSeverity(f.kind)}, {"text", f.text}, {"ids", f.ids}});
+             ++total;
+             tally("warning");
+           }
+         if (wanted.empty())  // lane sitefix1: what does not fit when the house is built as drawn
+           for (const doc::SiteFit& f : doc::siteFits(m.document())) {
+             if (f.elsewhere) continue;
+             model.push_back({{"kind", f.kind}, {"severity", "warning"}, {"text", f.text + "。" + f.todo + "。"}, {"ids", f.ids},
+                              {"at", {std::round(f.at.X()), std::round(f.at.Y())}}});
              ++total;
              tally("warning");
            }

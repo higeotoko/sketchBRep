@@ -416,6 +416,7 @@ SectionDetailDrawing sectionDetailDrawing(const Document& document, const draw::
     draw::ViewSpec spec = section;
     spec.title = out.name;
     spec.withoutSite = true;
+    spec.forWork = true;  // lane sitefix1
     spec.paperScale = spec.hatchScale = scale;
     auto view = draw::makeView(document, spec);
     if (!view) {

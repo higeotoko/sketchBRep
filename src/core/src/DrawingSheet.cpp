@@ -3583,6 +3583,20 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       const gp_Pnt2d start(right ? at.X() - 1.0 * s : at.X() + width + 1.0 * s, middle);
       return !memberLines.crosses(mark.at, knee, mark.body, 0.8 * s) && !memberLines.crosses(knee, start, mark.body, 0.0);
     };
+    // Lane sitefix1 (review8 B-3): on the construction set's sections first a place whose leader leaves the part it names
+    // and then crosses no other part (「C1 天井」 went through the roof and the beam over it).
+    const auto offParts = [&] {
+      const double middle = at.Y() + height * s / 2;
+      const gp_Pnt2d knee(mark.at.X() + (right ? 1.0 : -1.0) * std::abs(middle - mark.at.Y()) * cotAngle, middle);
+      const gp_Pnt2d start(right ? at.X() - 1.0 * s : at.X() + width + 1.0 * s, middle);
+      const double root = 3.5 * s, slant = mark.at.Distance(knee);
+      return !memberLines.crosses(mark.at, knee, {}, root) && !memberLines.crosses(knee, start, {}, std::max(0.0, root - slant));
+    };
+    if (view.spec.forWork && view.spec.kind == ViewKind::Section && !memberRule)
+      for (const bool avoid : {true, false})
+        for (int attempt = 0; attempt < 32 && !found; ++attempt)
+          found = clear = place(attempt) && offParts() && textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), items, s, kLabelGap) &&
+                          leaderClear() && (!avoid || uncrossed());
     for (const bool avoid : {true, false})  // lane look1: a leader crossing no other first
       for (int attempt = 0; attempt < 32 && !found; ++attempt)
         found = clear = place(attempt) && crossesNone() && offMembers() &&
