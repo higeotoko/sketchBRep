@@ -68,7 +68,7 @@ void MainWindow::showRoofPartsDialog(const doc::ObjectId& id) {
   for (const doc::Object& o : modeler_.document().objects())
     if (kindOf(o) == "roof") roofBox->addItem(QString::fromStdString(o.name), QString::fromStdString(o.id));
   if (roofBox->count() == 0) {
-    reportError(tr("屋根がありません（先に屋根を作ります）"));
+    reportError(tr("屋根がありません（建築の道具の「屋根」で屋根を作ってから、もう一度開きます）"));
     return;
   }
   roofBox->setCurrentIndex(std::max(0, roofBox->findData(QString::fromStdString(firstRoof))));

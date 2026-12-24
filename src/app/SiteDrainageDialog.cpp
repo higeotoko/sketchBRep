@@ -410,6 +410,7 @@ void MainWindow::showSiteDrainageDialog() {
     }
     dialog.accept();
   });
+  dialog.resize(960, 620);  // lane uxreview2: its tables were cut at the width of the words above them
   if (dialog.exec() == QDialog::Accepted) setStatus(tr("配置図の排水・擁壁を入れました（Ctrl+Z で戻せます）"));
 }
 
