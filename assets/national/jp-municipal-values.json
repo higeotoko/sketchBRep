@@ -192,6 +192,7 @@
 "snow_saiki":{"title":"佐伯市建築基準法施行細則 第30条","url":"https://www.city.saiki.oita.jp/reiki/reiki_honbun/r159RG00000775.html","checked_on":"2026-12-24","citation":"佐伯市建築基準法施行細則 第30条","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/snow2.md"},
 "snow_usa":{"title":"宇佐市建築基準法施行細則 第25条","url":"https://www.city.usa.oita.jp/material/files/group/72/saisoku.pdf","checked_on":"2026-12-24","citation":"宇佐市建築基準法施行細則 第25条","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/snow2.md"},
 "snow_oita":{"title":"大分県建築基準法施行細則 第25条の3","url":"https://www.pref.oita.jp/uploaded/life/2222594_3992020_misc.pdf","checked_on":"2026-12-24","citation":"大分県建築基準法施行細則 第25条の3","verification":"primary","verification_text":"細則の本文で読んだ（PDF は画像なので、目で読んだ）","record":"docs/lanes/snow2.md"},
+"snow_hyuga":{"title":"日向市建築基準法施行細則 第16条","url":"https://www.hyugacity.jp/reiki_new/reiki_honbun/q607RG00001204.html","checked_on":"2026-12-24","citation":"日向市建築基準法施行細則 第16条","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/snow2.md"},
 "snow_hirosaki":{"title":"弘前市建築基準法施行細則 第17条","url":"https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A7A02175C&houcd=H418902100148","checked_on":"2026-12-24","citation":"弘前市建築基準法施行細則 第17条","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/snow2.md"},
 "snow_ishinomaki":{"title":"石巻市建築基準法施行細則 第9条","url":"https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A7A20E9FC&houcd=H417902100211","checked_on":"2026-12-24","citation":"石巻市建築基準法施行細則 第9条","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/snow2.md"},
 "snow_sano":{"title":"佐野市建築基準法施行細則 第17条","url":"https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A7A6DF88E&houcd=H417902100191","checked_on":"2026-12-24","citation":"佐野市建築基準法施行細則 第17条","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/snow2.md"},
@@ -214,7 +215,8 @@
 "snow_nara_shi":{"title":"奈良市建築基準法施行細則 第16条","url":"https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A85DFA88B&houcd=H401902100045","checked_on":"2026-12-24","citation":"奈良市建築基準法施行細則 第16条","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/snow2.md"},
 "snow_kurayoshi":{"title":"倉吉市建築基準法施行規則 第6条","url":"https://www.city.kurayoshi.lg.jp/d1w_reiki/H411902100011/H411902100011_j.html","checked_on":"2026-12-24","citation":"倉吉市建築基準法施行規則 第6条","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/snow2.md"},
 "snow_kurashiki":{"title":"倉敷市建築基準法施行細則 第19条の2","url":"https://krm203.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf","checked_on":"2026-12-24","citation":"倉敷市建築基準法施行細則 第19条の2","verification":"primary","verification_text":"市の例規集で、細則を検索して本文を読んだ（URL は例規集の入口）","record":"docs/lanes/snow2.md"},
-"snow_matsuyama":{"title":"松山市建築基準法施行規則 第14条の2","url":"https://kro202.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf","checked_on":"2026-12-24","citation":"松山市建築基準法施行規則 第14条の2","verification":"primary","verification_text":"市の例規集で、細則を検索して本文を読んだ（URL は例規集の入口）","record":"docs/lanes/snow2.md"}
+"snow_matsuyama":{"title":"松山市建築基準法施行規則 第14条の2","url":"https://kro202.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf","checked_on":"2026-12-24","citation":"松山市建築基準法施行規則 第14条の2","verification":"primary","verification_text":"市の例規集で、細則を検索して本文を読んだ（URL は例規集の入口）","record":"docs/lanes/snow2.md"},
+"snow_nobeoka":{"title":"延岡市建築基準法施行細則 第14条の2","url":"https://ops-jg.d1-law.com/opensearch/SrJbF01/init?jctcd=8A91AC49CD&houcd=H411902100015","checked_on":"2026-12-24","citation":"延岡市建築基準法施行細則 第14条の2","verification":"primary","verification_text":"細則の本文で読んだ","record":"docs/lanes/snow2.md"}
 },
 "municipalities":{
 "01100":{"p":"北海道","n":"札幌市","seismic_z":0.9,"wind_v0":32,"energy_zone":2,"snow":{"needs":["区域（町・大字）"],"note":"南区の一部 1.90 m、ほかは 1.40 m（区域は札幌市の細則で確かめる）","source":"snow_hokkaido","heavy":"1m"}},
@@ -1856,10 +1858,10 @@
 "44462":{"p":"大分県","n":"玖珠町","seismic_z":0.8,"wind_v0":30,"energy_zone":5,"snow":{"needs":["敷地の標高","海率"],"note":"d（m）＝ 0.0003×標高－0.05×海率＋0.10（海率は半径 20 km）。標高 500 m 以下は 0.25 m による事ができる","source":"snow_oita"}},
 "45201":{"p":"宮崎県","n":"宮崎市","seismic_z":0.8,"wind_v0":36,"energy_zone":7,"snow":{"value_m":0.15,"source":"snow_miyazaki_shi"}},
 "45202":{"p":"宮崎県","n":"都城市","seismic_z":0.8,"wind_v0":36,"energy_zone":7},
-"45203":{"p":"宮崎県","n":"延岡市","seismic_z":0.8,"wind_v0":{"split":[["延岡市",34],["北方町",34],["北川町",32],["北浦町",34]]},"energy_zone":7},
+"45203":{"p":"宮崎県","n":"延岡市","seismic_z":0.8,"wind_v0":{"split":[["延岡市",34],["北方町",34],["北川町",32],["北浦町",34]]},"energy_zone":7,"snow":{"needs":["敷地の標高","海率"],"note":"0.15 m。標高 166 m を超える所は d（m）＝ 0.0003×標高－0.05×海率＋0.1（海率は半径 20 km。0.15 未満の時は 0.15）","source":"snow_nobeoka"}},
 "45204":{"p":"宮崎県","n":"日南市","seismic_z":0.8,"wind_v0":36,"energy_zone":7,"snow":{"needs":["敷地の標高"],"note":"0.15 m。標高 166 m を超える所は 0.0003×標高−0.05×海率＋0.1（0.15 を下回らない）","source":"snow_miyazaki"}},
 "45205":{"p":"宮崎県","n":"小林市","seismic_z":0.8,"wind_v0":{"split":[["小林市",36],["野尻町",36],["須木村",34]]},"energy_zone":6,"snow":{"needs":["区域（町・大字）","敷地の標高"],"note":"小林市須木・美郷町南郷区 0.25 m、ほかの区域 0.15 m。標高 500 m・166 m を超える所は式の値","source":"snow_miyazaki"}},
-"45206":{"p":"宮崎県","n":"日向市","seismic_z":0.8,"wind_v0":34,"energy_zone":7},
+"45206":{"p":"宮崎県","n":"日向市","seismic_z":0.8,"wind_v0":34,"energy_zone":7,"snow":{"needs":["敷地の標高","海率"],"note":"0.15 m。標高 166 m を超える所は d（m）＝ 0.0003×標高－0.05×海率＋0.10（海率は半径 20 km）（0.15 m 未満の時は 0.15 m）。166 m 以下で式の値が 0.15 m に満たない時は、その値とする事ができる","source":"snow_hyuga"}},
 "45207":{"p":"宮崎県","n":"串間市","seismic_z":0.8,"wind_v0":36,"energy_zone":7,"snow":{"needs":["敷地の標高"],"note":"0.15 m。標高 166 m を超える所は 0.0003×標高−0.05×海率＋0.1（0.15 を下回らない）","source":"snow_miyazaki"}},
 "45208":{"p":"宮崎県","n":"西都市","seismic_z":0.8,"wind_v0":34,"energy_zone":7,"snow":{"needs":["敷地の標高"],"note":"0.15 m。標高 166 m を超える所は 0.0003×標高−0.05×海率＋0.1（0.15 を下回らない）","source":"snow_miyazaki"}},
 "45209":{"p":"宮崎県","n":"えびの市","seismic_z":0.8,"wind_v0":36,"energy_zone":6,"snow":{"needs":["敷地の標高"],"note":"0.25 m。標高 500 m を超える所は 0.0003×標高−0.05×海率＋0.1（0.25 を下回らない）","source":"snow_miyazaki"}},
