@@ -10,6 +10,7 @@
 // Phase 1 acceptance test driving the real main window with synthetic input:
 // draw a rectangle, push/pull it 3000 mm, save, reopen and re-edit.
 
+#include <algorithm>
 #include <cmath>
 
 #include <BRepAdaptor_Curve.hxx>
@@ -1053,12 +1054,12 @@ void GuiPhase1::permitWorkflowShowsRoomAndOpeningInputs() {
   auto* edit = dock->findChild<QPushButton*>(QStringLiteral("permitWorkflowEdit"));
   QVERIFY(phases && checks && details && edit);
   phases->setCurrentRow(3);
-  QCOMPARE(checks->topLevelItemCount(), 10);  // docs/205: and the daylight factors worked out; docs/368: the Order's 3 rows; docs/367: the interior materials
+  QCOMPARE(checks->topLevelItemCount(), 11);  // lane refcompare1: 敷地内の通路; docs/205: and the daylight factors worked out; docs/368: the Order's 3 rows; docs/367: the interior materials
   // docs/367 (U2): the interior materials' row opens the structure inputs on its tab.
-  QCOMPARE(checks->topLevelItem(9)->text(0), QStringLiteral("内装材のホルムアルデヒドの区分"));
-  QCOMPARE(checks->topLevelItem(9)->text(1), QStringLiteral("未入力"));
+  QCOMPARE(checks->topLevelItem(10)->text(0), QStringLiteral("内装材のホルムアルデヒドの区分"));
+  QCOMPARE(checks->topLevelItem(10)->text(1), QStringLiteral("未入力"));
   QCOMPARE(checks->topLevelItem(6)->text(0), QStringLiteral("居室の天井の高さ"));  // docs/368
-  checks->setCurrentItem(checks->topLevelItem(9));
+  checks->setCurrentItem(checks->topLevelItem(10));
   int openedTab = -1;
   QTimer::singleShot(100, &f.window, [&openedTab] {
     auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
