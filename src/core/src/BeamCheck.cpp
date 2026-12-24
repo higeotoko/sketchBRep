@@ -168,33 +168,40 @@ const std::vector<TimberStrengthRow>& timberStrengthRows() {
       double visual[6];  // 甲種構造材 一級・二級・三級, 乙種構造材 一級・二級・三級: Fb
       int group;         // 第二号's 樹種 group: 0, 1, 2
       double visualFc[6];  // lane colsize: the same rows' Fc (read on the same copy, 2026-12-08)
+      double visualFt[6];  // lane timber2: the same rows' Ft (the same copy, 2026-12-24)
     };
     const Species species[] = {
-        {"akamatsu", "あかまつ", 2.4, {33.6, 20.4, 14.4, 26.4, 16.8, 11.4}, 0, {27.0, 16.8, 11.4, 27.0, 16.8, 11.4}},
-        {"beimatsu", "べいまつ", 2.4, {34.2, 22.8, 17.4, 27.0, 18.0, 13.8}, 0, {27.0, 18.0, 13.8, 27.0, 18.0, 13.8}},
-        {"karamatsu", "からまつ", 2.1, {29.4, 25.8, 23.4, 23.4, 20.4, 17.4}, 1, {23.4, 20.4, 18.6, 23.4, 20.4, 18.6}},
-        {"dahurica_karamatsu", "ダフリカからまつ", 2.1, {36.0, 31.2, 27.6, 28.8, 25.2, 22.2}, 0, {28.8, 25.2, 22.2, 28.8, 25.2, 22.2}},
-        {"hiba", "ひば", 2.1, {34.8, 34.8, 29.4, 28.2, 27.6, 20.4}, 1, {28.2, 27.6, 23.4, 28.2, 27.6, 23.4}},
-        {"hinoki", "ひのき", 2.1, {38.4, 34.2, 28.8, 30.6, 27.0, 23.4}, 1, {30.6, 27.0, 23.4, 30.6, 27.0, 23.4}},
-        {"beitsuga", "べいつが", 2.1, {26.4, 26.4, 21.6, 21.0, 21.0, 17.4}, 0, {21.0, 21.0, 17.4, 21.0, 21.0, 17.4}},
-        {"ezomatsu_todomatsu", "えぞまつ及びとどまつ", 1.8, {34.2, 28.2, 17.4, 27.0, 22.8, 9.0}, 0, {27.0, 22.8, 13.8, 27.0, 22.8, 13.8}},
-        {"sugi", "すぎ", 1.8, {27.0, 25.8, 22.2, 21.6, 20.4, 18.0}, 2, {21.6, 20.4, 18.0, 21.6, 20.4, 18.0}},
+        {"akamatsu", "あかまつ", 2.4, {33.6, 20.4, 14.4, 26.4, 16.8, 11.4}, 0, {27.0, 16.8, 11.4, 27.0, 16.8, 11.4}, {20.4, 12.6, 9.0, 16.2, 10.2, 7.2}},
+        {"beimatsu", "べいまつ", 2.4, {34.2, 22.8, 17.4, 27.0, 18.0, 13.8}, 0, {27.0, 18.0, 13.8, 27.0, 18.0, 13.8}, {20.4, 13.8, 10.8, 16.2, 10.8, 8.4}},
+        {"karamatsu", "からまつ", 2.1, {29.4, 25.8, 23.4, 23.4, 20.4, 17.4}, 1, {23.4, 20.4, 18.6, 23.4, 20.4, 18.6}, {18.0, 15.6, 13.8, 14.4, 12.6, 10.8}},
+        {"dahurica_karamatsu", "ダフリカからまつ", 2.1, {36.0, 31.2, 27.6, 28.8, 25.2, 22.2}, 0, {28.8, 25.2, 22.2, 28.8, 25.2, 22.2}, {21.6, 18.6, 16.8, 17.4, 15.0, 13.2}},
+        {"hiba", "ひば", 2.1, {34.8, 34.8, 29.4, 28.2, 27.6, 20.4}, 1, {28.2, 27.6, 23.4, 28.2, 27.6, 23.4}, {21.0, 21.0, 18.0, 16.8, 16.8, 12.6}},
+        {"hinoki", "ひのき", 2.1, {38.4, 34.2, 28.8, 30.6, 27.0, 23.4}, 1, {30.6, 27.0, 23.4, 30.6, 27.0, 23.4}, {22.8, 20.4, 17.4, 18.6, 16.2, 13.8}},
+        {"beitsuga", "べいつが", 2.1, {26.4, 26.4, 21.6, 21.0, 21.0, 17.4}, 0, {21.0, 21.0, 17.4, 21.0, 21.0, 17.4}, {15.6, 15.6, 13.2, 12.6, 12.6, 10.2}},
+        {"ezomatsu_todomatsu", "えぞまつ及びとどまつ", 1.8, {34.2, 28.2, 17.4, 27.0, 22.8, 9.0}, 0, {27.0, 22.8, 13.8, 27.0, 22.8, 13.8}, {20.4, 17.4, 10.8, 16.2, 13.8, 5.4}},
+        {"sugi", "すぎ", 1.8, {27.0, 25.8, 22.2, 21.6, 20.4, 18.0}, 2, {21.6, 20.4, 18.0, 21.6, 20.4, 18.0}, {16.2, 15.6, 13.8, 13.2, 12.6, 10.8}},
     };
     const char* visualId[6] = {"ko1", "ko2", "ko3", "otsu1", "otsu2", "otsu3"};
     const char* visualName[6] = {"甲種構造材 一級", "甲種構造材 二級", "甲種構造材 三級", "乙種構造材 一級", "乙種構造材 二級", "乙種構造材 三級"};
     for (const auto& s : species)
-      for (int i = 0; i < 6; ++i)
+      for (int i = 0; i < 6; ++i) {
         out.push_back({std::string("visual/") + s.id + "/" + visualId[i], "目視等級区分", s.name, visualName[i], s.visual[i], s.fs, s.visualFc[i]});
+        out.back().ft = s.visualFt[i];
+      }
     // 第二号: E50 … E150 (the first group has no E50).
     const char* grade[6] = {"E50", "E70", "E90", "E110", "E130", "E150"};
     const double machine[3][6] = {{0, 12.0, 21.0, 30.6, 39.6, 48.6}, {13.8, 22.2, 30.6, 38.4, 46.8, 55.2}, {24.0, 29.4, 34.8, 40.8, 46.2, 51.6}};
     // Lane colsize: 第二号's Fc.
     const double machineFc[3][6] = {{0, 9.6, 16.8, 24.6, 31.8, 39.0}, {11.4, 18.0, 24.6, 31.2, 37.8, 44.4}, {19.2, 23.4, 28.2, 32.4, 37.2, 41.4}};
+    // Lane timber2: 第二号's Ft.
+    const double machineFt[3][6] = {{0, 7.2, 12.6, 18.6, 24.0, 29.4}, {8.4, 13.2, 18.6, 23.4, 28.2, 33.0}, {14.4, 17.4, 21.0, 24.6, 27.6, 31.2}};
     for (const auto& s : species)
       for (int i = 0; i < 6; ++i)
-        if (machine[s.group][i] > 0)
+        if (machine[s.group][i] > 0) {
           out.push_back({std::string("machine/") + s.id + "/" + grade[i], "機械等級区分", s.name, grade[i], machine[s.group][i], s.fs,
                          machineFc[s.group][i]});
+          out.back().ft = machineFt[s.group][i];
+        }
     // Lane wood1: the JAS's E of the machine grades. 製材の日本農林規格 (平成19年農林水産省告示第1083号) 第6条, the table of 機械等級区分構造用製材:
     // E50 3.9以上5.9未満, E70 5.9以上7.8未満, E90 7.8以上9.8未満, E110 9.8以上11.8未満, E130 11.8以上13.7未満, E150 13.7以上 (GPa).
     // Read on the MAFF copy (https://www.maff.go.jp/j/jas/jas_kikaku/pdf/kikaku_40.pdf) on 2026-12-21. The grade is a range: the lower
@@ -248,7 +255,7 @@ const std::vector<TimberStrengthRow>& timberStrengthRows() {
         out.push_back(r);
       }
       // {row, Fc, Ft, Fb 積層方向 (表三: 正の曲げ), Fb 幅方向}
-      struct S { const char* id; double fc, ft, fb, width; };
+      struct S { const char* id; double fc, ft, fb, width, negative = 0; };  // negative: lane timber2, 表三 負の曲げ
       const S strength[] = {
       {"glulam/sym/E170-F495", 38.4, 33.5, 49.5, 35.4},
       {"glulam/sym/E150-F435", 33.4, 29.2, 43.5, 30.6},
@@ -265,24 +272,24 @@ const std::vector<TimberStrengthRow>& timberStrengthRows() {
       {"glulam/me/ME105-F300", 17.9, 15.6, 30, 11.7},
       {"glulam/me/ME95-F270", 16.6, 14.5, 27, 11.1},
       {"glulam/me/ME85-F255", 15.9, 13.9, 25.5, 11},
-      {"glulam/asym/E160-F480", 36.5, 31.8, 48, 31.8},
-      {"glulam/asym/E140-F420", 31.7, 27.7, 42, 27},
-      {"glulam/asym/E125-F360", 28.2, 24.6, 36, 24},
-      {"glulam/asym/E110-F315", 24.5, 21.3, 31.5, 21.6},
-      {"glulam/asym/E100-F285", 22.1, 19.3, 28.5, 19.2},
-      {"glulam/asym/E90-F255", 20.7, 18.1, 25.5, 18},
-      {"glulam/asym/E80-F240", 18.5, 16.2, 24, 15},
-      {"glulam/asym/E70-F225", 16.6, 14.5, 22.5, 13.8},
-      {"glulam/asym/E60-F210", 15.7, 13.7, 21, 13.2},
-      {"glulam/asym/E60-F205", 14.3, 12.5, 20.5, 10.8},
-      {"glulam/asym/E50-F170", 12.2, 10.6, 17, 8.4},
+      {"glulam/asym/E160-F480", 36.5, 31.8, 48, 31.8, 34.5},
+      {"glulam/asym/E140-F420", 31.7, 27.7, 42, 27, 28.5},
+      {"glulam/asym/E125-F360", 28.2, 24.6, 36, 24, 25.5},
+      {"glulam/asym/E110-F315", 24.5, 21.3, 31.5, 21.6, 24},
+      {"glulam/asym/E100-F285", 22.1, 19.3, 28.5, 19.2, 22.5},
+      {"glulam/asym/E90-F255", 20.7, 18.1, 25.5, 18, 21},
+      {"glulam/asym/E80-F240", 18.5, 16.2, 24, 15, 19.5},
+      {"glulam/asym/E70-F225", 16.6, 14.5, 22.5, 13.8, 18},
+      {"glulam/asym/E60-F210", 15.7, 13.7, 21, 13.2, 16.5},
+      {"glulam/asym/E60-F205", 14.3, 12.5, 20.5, 10.8, 16},
+      {"glulam/asym/E50-F170", 12.2, 10.6, 17, 8.4, 14},
       };
       for (const S& s : strength)
         for (auto& r : out)
           if (r.id == s.id) {
             const std::string id = s.id;
             const bool me = id.rfind("glulam/me", 0) == 0, asym = id.rfind("glulam/asym", 0) == 0;
-            r.fc = s.fc, r.ft = s.ft, r.fb = s.fb, r.fbOther = s.width, r.sizeTable = 19;
+            r.fc = s.fc, r.ft = s.ft, r.fb = s.fb, r.fbOther = s.width, r.sizeTable = 19, r.fbNegative = s.negative;
             r.source = std::string(kGlulamNotice) + (me ? "表二 特定対称異等級構成集成材" : asym ? "表三 非対称異等級構成集成材（正の曲げ）" : "表一 対称異等級構成集成材") + kGlulamUrl +
                        (asym ? (s.fb > 23.5 ? "23頁" : "24頁") : me ? "22頁" : "21頁") + "）";
           }
@@ -372,15 +379,163 @@ const std::vector<TimberStrengthRow>& timberStrengthRows() {
             out.push_back(r);
           }
     }
+    // Lane timber2: with Ft (2026-12-24).
     out.push_back({"ungraded/matsu", "無等級材", "あかまつ、くろまつ及びべいまつ", "", 28.2, 2.4, 22.2});
+    out.back().ft = 17.7;
     out.push_back({"ungraded/hinoki", "無等級材", "からまつ、ひば、ひのき、べいひ及びべいひば", "", 26.7, 2.1, 20.7});
+    out.back().ft = 16.2;
     out.push_back({"ungraded/tsuga", "無等級材", "つが及びべいつが", "", 25.2, 2.1, 19.2});
+    out.back().ft = 14.7;
     out.push_back({"ungraded/sugi", "無等級材", "もみ、えぞまつ、とどまつ、べにまつ、すぎ、べいすぎ及びスプルース", "", 22.2, 1.8, 17.7});
+    out.back().ft = 13.5;
     out.push_back({"ungraded/kashi", "無等級材", "かし", "", 38.4, 4.2, 27.0});
+    out.back().ft = 24.0;
     out.push_back({"ungraded/kuri", "無等級材", "くり、なら、ぶな、けやき", "", 29.4, 3.0, 21.0});
+    out.back().ft = 18.0;
     return out;
   }();
   return rows;
+}
+
+// ---- Lane timber2 (docs/lanes/timber2.md): the rows of 告示1452号・1024号 not held before, each read twice (2026-12-24) ----
+namespace {
+constexpr const char* kReadDay = "、2026-12-24 に読んだ）";
+constexpr const char* kFrameUrl =
+    "（国土交通省 告示・通達データベースの本文 https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006531.pdf ";
+constexpr const char* kFrameAmended =
+    "令和8年国土交通省告示第336号（令和8年5月29日施行）の新旧対照表 https://www.mlit.go.jp/jutakukentiku/build/content/001984784.pdf ";
+}  // namespace
+
+std::string timberStrengthSource(const TimberStrengthRow& row) {
+  if (!row.source.empty()) return row.source;
+  const std::string item = row.kind == "目視等級区分" ? "第一号の表（1〜3頁）" : row.kind == "機械等級区分" ? "第二号の表（3〜4頁）" : row.kind == "無等級材" ? "第五号の表（8〜9頁）" : "";
+  if (item.empty()) return {};
+  return "平成12年建設省告示第1452号 " + item + kFrameUrl + "Fc・Fb・Fs は 2026-12-04・12-08、Ft は 2026-12-24 に読んだ）";
+}
+
+const std::vector<TimberStrengthRow>& frameTimberRows() {
+  static const std::vector<TimberStrengthRow> rows = [] {
+    std::vector<TimberStrengthRow> out;
+    const char* gradeId[8] = {"ko_select", "ko1", "ko2", "ko3", "otsu_construction", "otsu_standard", "otsu_utility", "stud_joint"};
+    const char* gradeName[8] = {"甲種 特級", "甲種 一級", "甲種 二級", "甲種 三級", "乙種 コンストラクション", "乙種 スタンダード", "乙種 ユーティリティ", "たて枠用たて継ぎ材"};
+    // {Fc, Ft, Fb} in that order of grades. amended: a row 令和8年告示第336号 added.
+    struct Group { const char* id; const char* name; double fs; const char* page; bool amended; double v[8][3]; };
+    const Group groups[] = {
+        {"dfir_l", "DFir-L", 2.4, "4頁", false, {{25.8, 24.0, 36.0}, {22.2, 16.2, 24.6}, {19.2, 15.0, 21.6}, {11.4, 8.4, 12.6}, {21.6, 11.4, 16.2}, {17.4, 6.6, 9.6}, {11.4, 3.0, 4.2}, {17.4, 6.6, 9.6}}},
+        {"hem_tam", "Hem-Tam", 2.1, "4〜5頁", false, {{18.0, 13.8, 29.4}, {15.0, 8.4, 18.0}, {12.6, 6.6, 13.8}, {7.2, 3.6, 8.4}, {14.4, 4.8, 10.2}, {11.4, 3.0, 5.4}, {7.2, 1.2, 3.0}, {11.4, 3.0, 5.4}}},
+        {"hem_fir", "Hem-Fir", 2.1, "5頁", false, {{24.0, 22.2, 34.2}, {20.4, 15.0, 23.4}, {18.6, 12.6, 20.4}, {10.8, 7.2, 12.0}, {19.8, 9.6, 15.6}, {16.8, 5.4, 9.0}, {10.8, 2.4, 4.2}, {16.8, 5.4, 9.0}}},
+        {"spf", "S-P-F又はSpruce-Pine-Fir", 1.8, "5頁", false, {{20.4, 16.8, 30.0}, {18.0, 12.0, 22.2}, {17.4, 11.4, 21.6}, {10.2, 6.6, 12.6}, {18.6, 8.4, 16.2}, {15.6, 4.8, 9.0}, {10.2, 2.4, 4.2}, {15.6, 4.8, 9.0}}},
+        {"w_cedar", "W Cedar", 1.8, "5〜6頁", false, {{15.0, 14.4, 23.4}, {12.6, 10.2, 16.8}, {10.2, 10.2, 16.2}, {6.0, 6.0, 9.6}, {11.4, 7.2, 12.0}, {9.0, 4.2, 6.6}, {6.0, 1.8, 3.6}, {9.0, 4.2, 6.6}}},
+        {"syp", "SYP", 2.4, "6頁", false, {{24.1, 26.2, 39.0}, {20.7, 16.1, 24.4}, {18.7, 11.9, 18.5}, {10.7, 6.8, 10.6}, {19.9, 8.9, 13.9}, {16.5, 5.0, 7.8}, {10.7, 2.3, 3.7}, {16.5, 5.0, 7.8}}},
+        {"js1", "JSⅠ", 2.1, "6頁", false, {{24.9, 20.6, 33.6}, {21.1, 14.1, 23.7}, {18.2, 12.5, 22.2}, {10.6, 7.3, 12.9}, {19.8, 9.5, 16.9}, {16.0, 5.3, 9.3}, {10.6, 2.5, 4.4}, {16.0, 5.3, 9.3}}},
+        {"js2", "JSⅡ", 1.8, "6頁", false, {{15.7, 16.0, 28.4}, {15.7, 12.2, 20.4}, {15.7, 12.2, 19.5}, {9.1, 7.1, 11.3}, {15.7, 9.3, 14.8}, {13.8, 5.1, 8.2}, {9.1, 2.4, 3.9}, {13.8, 5.1, 8.2}}},
+        {"js3", "JSⅢ", 2.1, "6〜7頁", false, {{20.9, 16.9, 22.5}, {18.3, 11.3, 16.1}, {17.0, 9.7, 15.5}, {9.8, 5.7, 9.0}, {17.9, 7.4, 11.8}, {14.9, 4.1, 6.5}, {9.8, 1.9, 3.1}, {14.9, 4.1, 6.5}}},
+        {"js_a", "JS A", 2.4, "3〜4頁", true, {{23.8, 11.6, 22.2}, {20.8, 7.5, 16.0}, {19.2, 6.2, 15.4}, {11.1, 3.6, 8.9}, {20.3, 4.6, 11.6}, {17.0, 2.6, 6.5}, {11.1, 1.2, 3.1}, {17.0, 2.6, 6.5}}},
+        {"js_t", "JS T", 1.8, "4頁", true, {{18.2, 18.0, 24.0}, {16.7, 13.1, 17.6}, {16.6, 12.9, 17.3}, {9.6, 7.5, 10.0}, {17.0, 9.7, 13.1}, {14.7, 5.4, 7.3}, {9.6, 2.6, 3.5}, {14.7, 5.4, 7.3}}},
+    };
+    for (const Group& g : groups)
+      for (int i = 0; i < 8; ++i) {
+        TimberStrengthRow r{std::string("frame/") + g.id + "/" + gradeId[i], "枠組壁工法構造用製材・たて継ぎ材", g.name, gradeName[i], g.v[i][2], g.fs, g.v[i][0]};
+        r.ft = g.v[i][1];
+        r.source = "平成12年建設省告示第1452号 第三号 表一" + (g.amended ? std::string("（") + kFrameAmended : std::string(kFrameUrl)) + g.page + kReadDay;
+        out.push_back(r);
+      }
+    // 第四号, by Fb等級 since 令和8年告示第336号 (before: 35 MSR grades with the same values by their Fb).
+    struct Msr { int fb; double fc, ft, value; };
+    const Msr msr[] = {{900, 9.6, 5.4, 13.2},   {1200, 12.6, 9.0, 17.4},  {1350, 13.8, 11.4, 19.8}, {1450, 15.0, 12.0, 21.0}, {1500, 15.6, 13.2, 22.2}, {1650, 16.8, 15.0, 24.0},
+                       {1800, 18.6, 17.4, 26.4}, {1950, 19.8, 20.4, 28.8}, {2100, 21.6, 23.4, 30.6}, {2250, 22.8, 25.8, 33.0}, {2400, 24.6, 28.2, 34.8}, {2550, 26.4, 30.0, 37.2},
+                       {2700, 27.6, 31.2, 39.6}, {2850, 29.4, 33.6, 41.4}, {3000, 30.6, 34.8, 43.8}, {3150, 32.4, 36.6, 45.6}, {3300, 35.4, 38.4, 48.0}};
+    for (const Msr& m : msr) {
+      const std::string grade = std::to_string(m.fb) + "Fb";
+      TimberStrengthRow r{"frame/msr/" + grade, "MSR枠組材・MSRたて継ぎ材", "（Fs は樹種群に応じ第三号の基準強度）", grade, m.value, 0.0, m.fc};
+      r.ft = m.ft;
+      r.source = std::string("平成12年建設省告示第1452号 第四号の表（") + kFrameAmended + "5頁" + kReadDay;
+      out.push_back(r);
+    }
+    return out;
+  }();
+  return rows;
+}
+
+const std::vector<FrameSizeFactor>& frameSizeFactors() {
+  static const std::string source = std::string("平成12年建設省告示第1452号 第三号 表二") + kFrameUrl + "7頁" + kReadDay;
+  static const std::vector<FrameSizeFactor> list = {
+      // 405 was added by 令和2年国土交通省告示第821号 第四条.
+      {"106・205・206・306・405・406", 0.96, 0.84, 0.84, 1.0,
+       "平成12年建設省告示第1452号 第三号 表二（令和2年国土交通省告示第821号 第四条、官報 令和2年8月28日 号外第178号 176頁 "
+       "https://www.mlit.go.jp/jutakukentiku/build/content/001381081.pdf 、2026-12-24 に読んだ）"},
+      {"208・408", 0.93, 0.75, 0.75, 1.0, source},
+      {"210", 0.91, 0.68, 0.68, 1.0, source},
+      {"212", 0.89, 0.63, 0.63, 1.0, source},
+  };
+  return list;
+}
+
+const std::vector<TimberStrengthRow>& decorativeColumnRows() {
+  static const std::vector<TimberStrengthRow> rows = [] {
+    std::vector<TimberStrengthRow> out;
+    struct D { const char* id; const char* species; double fc, ft, fb; };
+    const D list[] = {
+        {"apitong", "アピトン", 36.6, 32.4, 45.6},
+        {"kaba", "いたやかえで、かば、ぶな、みずなら、けやき、ダフリカからまつ、サザンパイン及びべいまつ", 31.8, 28.2, 40.2},
+        {"hinoki", "ひのき、ひば、からまつ、あかまつ、くろまつ及びべいひ", 29.4, 25.8, 37.2},
+        {"tsuga", "つが、たも、しおじ、にれ、アラスカイエローシダー、ラジアタパイン及びべいつが", 27.6, 24.0, 34.2},
+        {"spruce", "もみ、とどまつ、えぞまつ、べいもみ、スプルース、ロッジポールパイン、べにまつ、ポンデローサパイン、おうしゅうあかまつ、ジャックパイン及びラワン", 25.2, 22.2, 31.2},
+        {"sugi", "すぎ、べいすぎ及びホワイトサイプレスパイン", 24.0, 21.0, 29.4},
+    };
+    for (const D& d : list) {
+      TimberStrengthRow r{std::string("glulam/column/") + d.id, "化粧ばり構造用集成柱", d.species, "", d.fb, 0.0, d.fc};
+      r.ft = d.ft;
+      r.source = std::string(kGlulamNotice) + "表五 化粧ばり構造用集成柱" + kGlulamUrl + "12頁" + kReadDay;
+      out.push_back(r);
+    }
+    return out;
+  }();
+  return rows;
+}
+
+const std::vector<BearingStrengthRow>& bearingStrengthRows() {
+  static const std::vector<BearingStrengthRow> rows = [] {
+    std::vector<BearingStrengthRow> out;
+    const std::string glulam = std::string("平成13年国土交通省告示第1024号 第三 第二号ロの表（今の表一）") + kGlulamUrl + "13〜14頁" + kReadDay;
+    const std::string frame = std::string("平成13年国土交通省告示第1024号 第三 第一号ロ 表二（") + kFrameAmended + "7頁" + kReadDay;
+    const char* kind = "集成材等";
+    out.push_back({"bearing/glulam/kaba", kind, "いたやかえで、かば、ぶな、みずなら、けやき、アピトン、たも、しおじ及びにれ", 10.8, glulam});
+    out.push_back({"bearing/glulam/matsu", kind, "あかまつ、くろまつ、ダフリカからまつ、サザンパイン、べいまつ、ホワイトサイプレスパイン及びラワン", 9.0, glulam});
+    out.push_back({"bearing/glulam/hinoki", kind, "ひのき、ひば、からまつ及びべいひ", 7.8, glulam});
+    out.push_back({"bearing/glulam/sugi", kind,
+                   "つが、アラスカイエローシダー、べにまつ、ラジアタパイン、べいつが、もみ、とどまつ、えぞまつ、べいもみ、スプルース、ロッジポールパイン、"
+                   "ポンデローサパイン、おうしゅうあかまつ、すぎ、べいすぎ及びジャックパイン", 6.0, glulam});
+    kind = "枠組壁工法構造用製材・たて継ぎ材";
+    out.push_back({"bearing/frame/js3", kind, "JSⅢ", 7.8, frame});
+    out.push_back({"bearing/frame/js_a", kind, "JS A", 9.0, frame});
+    out.push_back({"bearing/frame/js_t", kind, "JS T", 6.0, frame});
+    return out;
+  }();
+  return rows;
+}
+
+const std::vector<BearingAllowable>& bearingAllowables() {
+  static const std::string source =
+      std::string("平成13年国土交通省告示第1024号 第一 第一号イ(3)（木材）・第二号ロ(3)（集成材等）の表") + kGlulamUrl + "15〜18頁" + kReadDay;
+  static const std::vector<BearingAllowable> list = {
+      {"sill", "土台その他これに類する横架材（当該部材のめりこみによって他の部材の応力に変化が生じない場合に限る。）", 1.5, 1.5, 2.0, 2.0, source},
+      {"other", "（一）項に掲げる部分以外の部分", 1.43, 1.1, 1.6, 2.0, source},
+  };
+  return list;
+}
+
+const std::vector<UnreadTimberRows>& unreadTimberRows() {
+  static const std::vector<UnreadTimberRows> list = {
+      {"告示第1024号 第三 第一号イ 表一", "製材・無等級材のめりこみの基準強度 Fcv（すぎ・ひのき・べいまつなど、樹種ごと）", "読めた新旧対照表では全部「（略）」"},
+      {"告示第1024号 第三 第一号ロ 表二", "枠組壁工法構造用製材の Fcv のうち DFir-L・Hem-Tam・Hem-Fir・S-P-F・W Cedar・SYP・JSⅠ・JSⅡ", "令和8年告示第336号の新旧対照表では「（略）」（JSⅢ・JS A・JS T だけ印刷）"},
+      {"告示第1024号 第三 第二号イ 表七", "B種構造用単板積層材の Fc・Ft・Fb", "令和2年告示第821号の官報でも「（略）」"},
+      {"告示第1024号 第三 第二号イ 表九・表十", "A種・B種構造用単板積層材のせん断の基準強度 Fs（水平せん断区分ごと）", "平成20年の新旧対照条文でも、令和2年告示第821号の官報でも「（略）」"},
+      {"告示第1024号 第三 第二号ロ 表二", "A種構造用単板積層材の Fcv（めりこみ性能の表示の区分ごと）", "令和2年告示第821号の官報でも「（略）」"},
+      {"告示第1024号 第三 第二号イ 表五・表八、ロ 表一", "平成20年2月より後に樹種の欄へ足された樹種", "足した改正の本文を読めていない"},
+      {"告示第1024号 第一 第一号ロ、第二号イ・ハ", "木材・集成材等の圧縮材の座屈、集成材等の繊維方向の許容応力度の表", "読めた新旧対照表では「（表 略）」"},
+  };
+  return list;
 }
 
 const TimberStrengthRow* timberStrengthRow(const std::string& id) {
@@ -622,14 +777,34 @@ std::string beamTimberReport(const Document& document) {
                      {"e_source", r.eLow > 0 ? json(r.eSource) : json(nullptr)}, {"verified", r.verified}});
   for (std::size_t k = 0; k < table.size(); ++k) {  // lane wood2: what only 集成材・LVL have
     const auto& r = timberStrengthRows()[k];
+    table[k]["source"] = timberStrengthSource(r);  // lane timber2: 告示1452号's rows too
     if (r.source.empty()) continue;
-    table[k]["source"] = r.source;
+    if (r.fbNegative > 0) table[k]["fb_negative"] = r.fbNegative;
     if (r.fbOther > 0) table[k][r.kind == "単板積層材" ? "fb_edge" : "fb_width"] = r.fbOther;
     if (r.sizeTable) table[k]["size_factor_table"] = r.sizeTable;
   }
   json laminae = json::array();
   for (const auto& l : laminaSpecies()) laminae.push_back({{"id", l.id}, {"species", l.species}, {"fs", l.fs}, {"fs_width", l.fsWidth}});
-  return json{{"roles", roles}, {"table", table}, {"laminae", laminae}, {"basis", timberStrengthBasis()}}.dump();
+  // Lane timber2: the rows no check uses yet (none can be chosen for a role), and what could not be read.
+  const auto plain = [](const std::vector<TimberStrengthRow>& rows) {
+    json out = json::array();
+    for (const auto& r : rows)
+      out.push_back({{"id", r.id}, {"kind", r.kind}, {"species", r.species}, {"grade", r.grade}, {"fc", r.fc}, {"ft", r.ft}, {"fb", r.fb},
+                     {"fs", r.fs > 0 ? json(r.fs) : json(nullptr)}, {"source", r.source}});
+    return out;
+  };
+  json sizes = json::array(), bearing = json::array(), allowable = json::array(), unread = json::array();
+  for (const auto& f : frameSizeFactors())
+    sizes.push_back({{"sizes", f.sizes}, {"fc", f.fc}, {"ft", f.ft}, {"fb", f.fb}, {"fs", f.fs}, {"source", f.source}});
+  for (const auto& r : bearingStrengthRows())
+    bearing.push_back({{"id", r.id}, {"kind", r.kind}, {"species", r.species}, {"fcv", r.fcv}, {"source", r.source}});
+  for (const auto& r : bearingAllowables())
+    allowable.push_back({{"id", r.id}, {"part", r.part}, {"long_snow", r.longSnow}, {"long", r.longOther}, {"short_snow", r.shortSnow},
+                         {"short", r.shortOther}, {"formula", "係数 × Fcv ÷ 3"}, {"source", r.source}});
+  for (const auto& r : unreadTimberRows()) unread.push_back({{"where", r.where}, {"what", r.what}, {"why", r.why}});
+  return json{{"roles", roles}, {"table", table}, {"laminae", laminae}, {"basis", timberStrengthBasis()},
+              {"frame_table", plain(frameTimberRows())}, {"frame_size_factors", sizes}, {"decorative_columns", plain(decorativeColumnRows())},
+              {"bearing", bearing}, {"bearing_allowable", allowable}, {"unread", unread}}.dump();
 }
 
 std::string upperColumnBeamChecks(const Document& document) {

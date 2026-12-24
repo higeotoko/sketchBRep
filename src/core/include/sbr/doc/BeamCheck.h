@@ -45,7 +45,13 @@ struct TimberStrengthRow {
   double ft = 0.0;       // 引張りの基準強度 (shown, not used by the check)
   double fbOther = 0.0;  // 集成材: Fb 幅方向; LVL: Fb 縦使い (fb is then 平使い, the lower of the two)
   int sizeTable = 0;     // fb is multiplied by glulamSizeFactor(sizeTable, the depth): 19 異等級構成, 28 同一等級構成, 0 none
+  // Lane timber2 (docs/lanes/timber2.md): 非対称異等級構成集成材 (表三): Fb 積層方向 of 負の曲げ (fb is 正の曲げ). 0: the row has none.
+  // The beam check does not use it yet.
+  double fbNegative = 0.0;
 };
+// Lane timber2: where a row's strength was read. row.source, or for a row of 告示1452号 (whose source is "": the column's Fc choice
+// tells those rows by it) the item, table, URL and the day.
+std::string timberStrengthSource(const TimberStrengthRow& row);
 // 寸法調整係数 of 集成材の日本農林規格 (JAS 1152:2026) 表19 / 表28, by the depth in the laminating direction (mm). 1 for table 0.
 double glulamSizeFactor(int table, double depthMm);
 // 告示1024号 第三 の「集成材のせん断の基準強度」: by the laminae's species. fs: 積層方向 (a beam laid flat-laminated), fsWidth: 幅方向.
@@ -57,6 +63,40 @@ const std::vector<LaminaSpecies>& laminaSpecies();
 // 平成12年建設省告示第1452号 第一号 (目視等級区分)・第二号 (機械等級区分)・第五号 (無等級材): Fb and Fs.
 const std::vector<TimberStrengthRow>& timberStrengthRows();
 const TimberStrengthRow* timberStrengthRow(const std::string& id);
+
+// Lane timber2 (docs/lanes/timber2.md): the rows of 告示1452号・1024号 that no check uses yet. They are kept out of timberStrengthRows()
+// so that none can be chosen for a beam before the check knows its rule (a 枠組壁工法 row needs its size's factor, a 化粧ばり柱 is a column).
+// 告示1452号 第三号 表一 (species group x grade, by 令和8年告示第336号) and 第四号 (MSR, by Fb等級; fs 0: by the species group, 第三号's).
+const std::vector<TimberStrengthRow>& frameTimberRows();
+// 第三号 表二: what the values of 表一 are multiplied by for the other sizes (104・203・204・304・404・204W: 1).
+struct FrameSizeFactor {
+  std::string sizes;  // 寸法型式, "・" between
+  double fc = 1.0, ft = 1.0, fb = 1.0, fs = 1.0;
+  std::string source;
+};
+const std::vector<FrameSizeFactor>& frameSizeFactors();
+// 告示1024号 第三 第二号イ 表五 化粧ばり構造用集成柱, by species (no size factor; Fs is by laminaSpecies()).
+const std::vector<TimberStrengthRow>& decorativeColumnRows();
+// めりこみに対する基準強度 Fcv (告示1024号 第三), N/mm2.
+struct BearingStrengthRow {
+  std::string id, kind, species;
+  double fcv = 0.0;
+  std::string source;
+};
+const std::vector<BearingStrengthRow>& bearingStrengthRows();
+// 告示1024号 第一 第一号イ(3)・第二号ロ(3): めりこみの許容応力度 at 70..90 degrees to the grain = factor x Fcv / 3. (0..10: the 許容圧縮応力度;
+// between: straight interpolation; 常時湿潤状態: x 0.7.)
+struct BearingAllowable {
+  std::string id, part;
+  double longSnow = 0.0, longOther = 0.0, shortSnow = 0.0, shortOther = 0.0;
+  std::string source;
+};
+const std::vector<BearingAllowable>& bearingAllowables();
+// The rows of the two notices whose text could not be read in the primary source: no value is held for them.
+struct UnreadTimberRows {
+  std::string where, what, why;
+};
+const std::vector<UnreadTimberRows>& unreadTimberRows();
 std::string timberStrengthBasis();
 
 // What the beams of a role are made of, for the check.
