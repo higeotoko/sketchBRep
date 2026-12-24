@@ -313,16 +313,40 @@ DRAINAGE = {
     "source": K + " 0-4 配置図・0-13 設備平面図（位置は目視）",
 }
 
+def road_y(x):
+    """道路後退線（敷地の北の辺）の y。"""
+    return round(NW_P[1] + (NE_P[1] - NW_P[1]) * (x - NW_P[0]) / (NE_P[0] - NW_P[0]))
+
+
+# レーン exinput1：新しいフェンスは、ポーチの東の壁（X6）から東だけ。熊本 0-4 の図では、その西は玄関へ上がる段と「駐車場スペース」で、
+# 道に開いている（前は端から端まで入れていて、玄関から道へ出られなかった）。
 # 塀（bay-porch-fence-decisions.md 1：熊本の配置図どおり）：北の道路後退線の既存 CB 8 段 H1,600 を撤去してフェンス H1,500 を
 # 既存 CB 2 段（H400、1 段 200）の上に。東の隣地境界の既存 CB 2 段（土圧は 2 段まで）。
 FENCES = {"fences": [
-    {"points": [NW_P[:2], NE_P[:2]], "structure": "cb_fence", "status": "new", "base_existing": True,
-     "wall_height_mm": 400, "fence_height_mm": 1500, "name": "北 フェンス", "note": "既存 CB 2 段の上に H1,500 を新設"},
+    {"points": [[XB, road_y(XB)], NE_P[:2]], "structure": "cb_fence", "status": "new", "base_existing": True,
+     "wall_height_mm": 400, "fence_height_mm": 1500, "name": "北 フェンス",
+     "note": "既存 CB 2 段の上に H1,500 を新設。西は玄関の段と駐車場の口（塀なし）"},
     {"points": [NW_P[:2], NE_P[:2]], "structure": "reinforced_cb", "status": "remove", "wall_height_mm": 1600,
-     "name": "北 既存 CB 8 段", "note": "現況 CB 8 段 H=1,600（現行基準に不適合）。完了までに撤去"},
+     "name": "北 既存 CB 8 段", "note": "現況 CB 8 段 H=1,600（現行基準に不適合）。完了までに撤去（玄関の段と駐車場の口の所は下の 2 段も）"},
     {"points": [SE_[:2], NE_P[:2]], "structure": "reinforced_cb", "status": "existing", "wall_height_mm": 400,
      "name": "東 既存 CB 2 段", "note": "土圧がかかるのは 2 段まで"}],
     "source": K + " 0-4 配置図・0-7 西側立面図"}
+
+# 敷地内の通路と主な出入口（令第128条。排煙の無窓の居室があるので、令第127条で当たる。レーン exinput1）：玄関の扉からポーチと段を
+# 通って北の道路まで、まっすぐ。有効幅 1,000 は例題の作り（ポーチの西の壁に当たらない幅。要る幅は 900）。
+# 主な出入口は入れない：アプリが玄関の外の扉（AD2）を見つけて印を描く。
+PASSAGE = {"passages": [{"points": [[2957.5, YE + 96], [2957.5, road_y(2957.5)]], "width_mm": 1000, "to": "road",
+                         "note": "玄関ポーチと段を通る"}],
+           "source": K + " 0-4 配置図（ポーチ・段の位置）。有効幅は例題の作り"}
+
+# 外構（外構図・外構表。レーン exinput1）：位置は熊本 0-4 の「駐車場スペース」（±0 の所）と、ポーチの前の段（UP）。仕上げ・厚さ・台数は例題の作り。
+EXTERIOR = {"works": [
+    {"kind": "parking", "points": [[NW_P[0], W], [XA, W], [XA, road_y(XA)], NW_P[:2]], "status": "new", "cars": 1,
+     "finish": "コンクリート直押え（例題の作り）", "thickness_mm": 120, "name": "駐車場スペース", "note": "道路と同じ高さ（±0）"},
+    {"kind": "approach", "points": [[XA, YN], [XB, YN], [XB, road_y(XB)], [XA, road_y(XA)]], "status": "new",
+     "finish": "300角磁器タイル（例題の作り）", "name": "玄関の段", "note": "道路 ±0 から建物の周り +400 へ上がる。段の数・寸法は未入力"}],
+    "none": ["gate", "gate_post"],
+    "source": K + " 0-4 配置図（位置は目視）"}
 
 # 小屋裏物置（熊本 0-6・0-7）：2 階中央の上、3.64×1.82＝6.62 m²、最高の内法高さ 1,350、平均 1.10 m、可動ハシゴ。
 ATTIC = {"items": [{"name": "小屋裏物置（ロフト）", "level": "木造架構 1 2FL", "outline": [[1820, 2730], [5460, 2730], [5460, 4550], [1820, 4550]],
@@ -627,6 +651,8 @@ def build(path: str) -> list[dict]:
                                  "building": "$frame.frame", "confirm_building_placement": True}),
         call("set_site_drainage", DRAINAGE),
         call("set_site_fences", FENCES),
+        call("set_site_passage", PASSAGE),
+        call("set_exterior_works", EXTERIOR),
         call("set_vicinity_map", {"lat": 35.5560, "lon": 139.5310, "zoom": 16, "layer": "pale"}),
         # 延焼ライン：東・南・西（里道は法上の道路ではない＝隣地扱い）の境界と、北の道路の中心線。
         call("set_fire_spread_conditions", {"boundaries": [{"start": SE_, "end": NE_P}, {"start": SW_, "end": SE_},

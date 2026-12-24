@@ -118,7 +118,9 @@ void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spe
     // A door let down to its 土間 has the porch and its steps under it: over its head (docs/467 §6).
     const bool onPorch = r.kind == "door" && r.sill < -1.0;
     const gp_Pnt2d edge = uv(gp_Pnt(r.center.X(), r.center.Y(), onPorch ? r.bottom + r.height : r.bottom));
-    view.bracingMarks.push_back({gp_Pnt2d(edge.X(), edge.Y() + (onPorch ? 1 : -1) * (markH / 2 + 1.2) * sp), r.mark, markH, true});
+    draw::View::BracingMark named{gp_Pnt2d(edge.X(), edge.Y() + (onPorch ? 1 : -1) * (markH / 2 + 1.2) * sp), r.mark, markH, true};
+    named.target = edge;  // lane drawpolish1: a leader, if any, to the opening itself
+    view.bracingMarks.push_back(std::move(named));
   }
 
   // The finishes seen, each named once.

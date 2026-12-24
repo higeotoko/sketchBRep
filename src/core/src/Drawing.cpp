@@ -48,6 +48,7 @@
 #include "sbr/doc/DrawingStyle.h"  // docs/lanes/drawsmall.md
 #include "sbr/doc/EarthFloor.h"  // docs/lanes/doma.md
 #include "sbr/doc/EnvelopeInputs.h"
+#include "sbr/doc/SheetAgreement.h"  // lane drawpolish1 (insulatedLayers)
 #include "sbr/doc/FoundationInsulation.h"  // lane energyfix  // docs/lanes/doma.md (the 基礎断熱's scope)
 #include "sbr/doc/Region.h"  // docs/lanes/smallfix4.md
 #include "sbr/doc/RegionalRules.h"  // docs/lanes/gfix.md
@@ -1056,7 +1057,7 @@ std::optional<Item> insulationZigzag(const gp_Pnt2d& a, const gp_Pnt2d& b, doubl
 std::vector<std::string> insulationPlaceNotes(const std::set<std::string>& places) {
   std::vector<std::string> out;
   if (places.count("layer")) out.push_back("仕様（層）に断熱の層がある物は、その層の中に描いています");
-  if (places.count("core")) out.push_back("充填の断熱は、仕様（層）の柱・間柱の層の中に描いています");
+  if (places.count("core")) out.push_back("充填の断熱は、仕様（層）の柱・間柱・垂木・根太の層の中に描いています");
   if (places.count("middle")) out.push_back("仕様（層）で位置の分からない断熱は、厚さの中ほどに描いた印です（層の位置ではありません）");
   // docs/lanes/rooflayers.md (A3-4): a ceiling's insulation as a layer of its own.
   if (places.count("ceiling")) out.push_back("天井断熱は、天井板の上に別の層（断熱材の厚さ）として描いています");
@@ -1441,7 +1442,7 @@ int hatchPattern(const std::string& name, const std::string& role, int filled = 
   if (const int p = insulationPatternOf(name)) return p;
   bool spaced = role == "core";
   for (const char* word : {"柱", "間柱", "根太", "垂木", "大引"}) spaced = spaced || name.find(word) != std::string::npos;
-  if (detail && spaced) return filled;
+  if (detail && spaced) return name.find("通気") == std::string::npos ? filled : 0;  // lane drawpolish1: air, not insulation
   bool timber = spaced;
   for (const char* word : {"梁", "土台"}) timber = timber || name.find(word) != std::string::npos;
   if (timber) return filled ? filled : 2;
@@ -2305,13 +2306,14 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         if (!wall.note.empty()) text += wall.note;
         (void)angle;
         // where it is clear (a leader back to the wall when moved), as the other words of a drawing
-        view.bracingMarks.push_back({at.Translated(-left * (2.0 * sp)), text, 2.5});
+        view.bracingMarks.push_back(View::BracingMark::led(at.Translated(-left * (2.0 * sp)), at, text, 2.5));
       }
       for (const auto& sewer : drainage.sewers) {
         const auto pts = polyline(sewer.points, Pen::Grid);
         const auto [at, angle, left] = middle(pts);
         (void)angle;
-        view.bracingMarks.push_back({at.Translated(left * (2.0 * sp)), sewer.label.empty() ? std::string("公共下水道") : sewer.label, 2.5});
+        view.bracingMarks.push_back(View::BracingMark::led(at.Translated(left * (2.0 * sp)), at,
+                                                               sewer.label.empty() ? std::string("公共下水道") : sewer.label, 2.5));
       }
       for (const auto& route : drainage.routes) {
         const auto pts = polyline(route.points, Pen::Visible);
@@ -2329,7 +2331,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         std::string text = doc::drainageRouteName(route.kind);
         if (!route.pipe.empty()) text += " " + route.pipe;
         if (!route.slope.empty()) text += " i=" + route.slope;
-        view.bracingMarks.push_back({at.Translated(left * (2.0 * sp)), text, view.markTextHeight});  // lane draftfix2 (A-7)
+        view.bracingMarks.push_back(View::BracingMark::led(at.Translated(left * (2.0 * sp)), at, text, view.markTextHeight));  // lane draftfix2 (A-7)
       }
       for (const auto& point : drainage.points) {
         const gp_Pnt2d c = uv(point.at);
@@ -2345,8 +2347,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           view.items.push_back(box);
           std::string text = "竪" + (point.name.empty() ? std::string() : " " + point.name);
           if (!point.note.empty()) text += " " + point.note;
-          view.bracingMarks.push_back({c.Translated(gp_Vec2d(h * 3.0, h * 2.0)), text, view.markTextHeight});
-          view.bracingMarks.back().target = c;  // lane houses2: a leader to the thing, not to the empty place beside it
+          view.bracingMarks.push_back(View::BracingMark::led(c.Translated(gp_Vec2d(h * 3.0, h * 2.0)), c, text, view.markTextHeight));
           continue;
         }
         Item circle;
@@ -2368,8 +2369,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         if (point.kind == "public_basin" || point.kind == "manhole")
           text = doc::drainagePointName(point.kind) + (point.name.empty() ? std::string() : " " + point.name);
         if (!point.note.empty()) text += " " + point.note;
-        view.bracingMarks.push_back({c.Translated(gp_Vec2d(r * 2.5, r * 1.5)), text, view.markTextHeight});  // lane draftfix2 (A-7)
-        view.bracingMarks.back().target = c;  // lane houses2
+        view.bracingMarks.push_back(View::BracingMark::led(c.Translated(gp_Vec2d(r * 2.5, r * 1.5)), c, text, view.markTextHeight));  // lane draftfix2 (A-7)
       }
       // Lane septic (docs/lanes/septic.md): the septic tank where it is (its size when given, else a mark), crossed, with
       // its name, people and where its water goes (表一（四） 配置図「浄化槽の位置及び…放流水の放流先又は放流方法」).
@@ -2393,7 +2393,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           text += std::string("（処理対象人員 ") + buf + " 人）";
         }
         text += "→放流先：" + (t.discharge.empty() ? std::string("未入力") : t.discharge);
-        view.bracingMarks.push_back({uv({t.at[0], t.at[1] + hl}).Translated(gp_Vec2d(0, 2.5 * sp)), text, view.markTextHeight});
+        view.bracingMarks.push_back(View::BracingMark::led(uv({t.at[0], t.at[1] + hl}).Translated(gp_Vec2d(0, 2.5 * sp)), uv({t.at[0], t.at[1] + hl}), text,
+                                                               view.markTextHeight));
       }
       std::string legend = "排水：";
       std::set<std::string> kinds;
@@ -2506,7 +2507,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           else along = gp_Vec2d(1, 0);
           const gp_Vec2d right(along.Y(), -along.X());
           const gp_Pnt2d mid((centre[best].XY() + centre[best + 1].XY()) / 2);
-          view.bracingMarks.push_back({mid.Translated(right * (2.5 * sp)), doc::fenceLabel(f), 2.5});
+          view.bracingMarks.push_back(View::BracingMark::led(mid.Translated(right * (2.5 * sp)), mid, doc::fenceLabel(f), 2.5));
         }
       }
       std::string legend = "塀：";
@@ -3088,7 +3089,20 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             const std::string part = band->middle ? "壁" : kindName == "slab" ? "床" : band->place == "beam_top" ? "桁上"
                                    : kindName == "ceiling" ? "天井" : "屋根";
             std::size_t before = layerLines.size();
-            auto mark = [&](const gp_Pnt& a, const gp_Pnt& b) {
+            // Lane drawpolish1: a roof's insulation is over the rooms: not in its eaves.
+            const auto over = kindName == "roof" ? spanOverWalls(document, o, plane, proj) : std::nullopt;
+            auto mark = [&](gp_Pnt a, gp_Pnt b) {
+              if (over) {
+                const double ua = proj.uv(a).X(), ub = proj.uv(b).X();
+                if (std::abs(ub - ua) > 1e-6) {
+                  double t0 = (over->first - ua) / (ub - ua), t1 = (over->second - ua) / (ub - ua);
+                  if (t0 > t1) std::swap(t0, t1);
+                  t0 = std::max(t0, 0.0), t1 = std::min(t1, 1.0);
+                  if (t0 >= t1) return;
+                  const gp_Vec along(a, b);
+                  b = a.Translated(along * t1), a = a.Translated(along * t0);
+                }
+              }
               if (auto z = insulationZigzag(proj.uv(a), proj.uv(b), band->thickness, spec.paperScale)) {
                 layerLines.push_back(std::move(*z));
                 insulationPieces.push_back({proj.uv(a), proj.uv(b), o.id});  // A6-2
@@ -3151,6 +3165,12 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           const bool detailHatch = spec.hatchScale <= 50.0 ||  // lane draw4: a detail's scale (1:50 or finer)
                                    (spec.workInFull && (spec.mep || spec.framingPreset == doc::kCeilingPlanPreset));  // lane sitefix2 (B-6)
           const auto usage = doc::Modeler::layerUsage(document, o);
+          // Lane drawpolish1: at a detail's scale the insulation only in the layers it is given for (a layer named as it: not
+          // between the studs too).
+          const std::vector<std::size_t> insulated = detailHatch ? doc::insulatedLayers(document, o) : std::vector<std::size_t>{};
+          const auto filledIn = [&](std::size_t layer) {
+            return !detailHatch || std::find(insulated.begin(), insulated.end(), layer) != insulated.end() ? filledInsulation(o) : 0;
+          };
           if (usage && usage->wall) {
             const auto planes = doc::Modeler::wallLayerPlanes(document, o);
             const nlohmann::json layers = nlohmann::json::parse(o.attributes.count("wall_layers") ? o.attributes.at("wall_layers") : "[]", nullptr, false);
@@ -3164,7 +3184,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               acrossOf = [p0, m, e1](const gp_Pnt& w) { return gp_Vec(p0, w).Dot(m) + e1; };
               for (std::size_t k = 0; k < usage->layers.size(); ++k)
                 bands.push_back({std::min(e[k], e[k + 1]), std::max(e[k], e[k + 1]),
-                                 hatchPattern(usage->layers[k].name, layers[k].value("role", std::string()), filledInsulation(o), detailHatch)});
+                                 hatchPattern(usage->layers[k].name, layers[k].value("role", std::string()), filledIn(k), detailHatch)});
               std::sort(bands.begin(), bands.end(), [](const HatchBand& l, const HatchBand& r) { return l.lo < r.lo; });
             }
           } else if (usage && o.attributes.count("kind") && o.attributes.at("kind") == "slab" && std::abs(n.Z()) < 0.5) {
@@ -3172,8 +3192,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             const double top = geom::exactBounds(worldCopy()).CornerMax().Z();
             acrossOf = [top](const gp_Pnt& w) { return top - w.Z(); };
             double d = 0.0;
-            for (const auto& l : usage->layers) {
-              bands.push_back({d, d + l.thickness, hatchPattern(l.name, "", filledInsulation(o), detailHatch)});
+            for (std::size_t k = 0; k < usage->layers.size(); ++k) {
+              const auto& l = usage->layers[k];
+              bands.push_back({d, d + l.thickness, hatchPattern(l.name, "", filledIn(k), detailHatch)});
               d += l.thickness;
             }
           } else if (usage && o.attributes.count("kind") && o.attributes.at("kind") == "roof") {
@@ -3194,8 +3215,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             }
             if (!acrossSlopes.empty()) {
               double d = 0.0;
-              for (const auto& l : usage->layers) {
-                bands.push_back({d, d + l.thickness, hatchPattern(l.name, "", filledInsulation(o), detailHatch)});
+              for (std::size_t k = 0; k < usage->layers.size(); ++k) {
+                const auto& l = usage->layers[k];
+                bands.push_back({d, d + l.thickness, hatchPattern(l.name, "", filledIn(k), detailHatch)});
                 d += l.thickness;
               }
             }
@@ -3258,6 +3280,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               // Lane sitefix1 (review8 A-3): the insulation filled in a roof is over the rooms, not in the eaves.
               const bool insulated = std::any_of(bands.begin(), bands.end(), [](const HatchBand& b) { return b.pattern == 3 || b.pattern == 6; });
               const auto overWalls = spec.forWork && insulated ? spanOverWalls(document, o, plane, proj) : std::nullopt;
+              // Lane drawpolish1: where the insulation is marked by its own zigzag, not a second one from the layers' patterns.
+              std::vector<HatchBand> roofBands = bands;
+              if (spec.insulation)
+                for (HatchBand& b : roofBands)
+                  if (b.pattern == 3 || b.pattern == 6) b.pattern = 0;
               for (std::size_t i = 0; i < fs.size(); ++i) {
                 Item part = faceFill.front();
                 part.holes.clear();
@@ -3282,14 +3309,14 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                 }
                 if (part.points.size() < 3) continue;
                 if (!overWalls) {
-                  hatchFace(part, fs[i].a0, fs[i].au, fs[i].av, bands, 1.5 * spec.hatchScale, hatches);
+                  hatchFace(part, fs[i].a0, fs[i].au, fs[i].av, roofBands, 1.5 * spec.hatchScale, hatches);
                   continue;
                 }
                 std::vector<HatchBand> eaveBands = bands;  // past the walls: the layers without the insulation
                 for (HatchBand& b : eaveBands)
                   if (b.pattern == 3 || b.pattern == 6) b.pattern = 0;
                 const auto& [from, to] = *overWalls;
-                for (const auto& [u0, u1, its] : {std::tuple{-1e9, from, &eaveBands}, std::tuple{from, to, &bands}, std::tuple{to, 1e9, &eaveBands}}) {
+                for (const auto& [u0, u1, its] : {std::tuple{-1e9, from, &eaveBands}, std::tuple{from, to, &roofBands}, std::tuple{to, 1e9, &eaveBands}}) {
                   Item piece = part;
                   piece.points = clipPolygon(part.points, {u0, -1e9, u1, 1e9});
                   if (piece.points.size() >= 3) hatchFace(piece, fs[i].a0, fs[i].au, fs[i].av, *its, 1.5 * spec.hatchScale, hatches);
@@ -3737,7 +3764,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             const gp_Vec2d back = up.Magnitude() > 1e-9 ? up.Normalized().Reversed() : gp_Vec2d(0, 0);
             word.points = {gp_Pnt2d(uv(top).XY() + back.XY() * (3.0 * paper) + side.XY() * (2.0 * paper))};
             // docs/369: close by where clear (over the treads it ran through their lines), as an opening's mark
-            view.bracingMarks.push_back({word.points.front(), "下", 2.5, true});
+            View::BracingMark down{word.points.front(), "下", 2.5, true};
+            down.target = gp_Pnt2d(uv(top).XY() + back.XY() * (3.0 * paper));  // lane drawpolish1: on the stair's line
+            view.bracingMarks.push_back(std::move(down));
           }
         }
         continue;
@@ -3816,7 +3845,12 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         // docs/353: placed on the sheet, where it is clear of the lines and words there (a door's swing, an
         // undercut's arrow, a detector's symbol): an interior door's "WD1" sat on them.
         // Lane plandetail: the detail places them itself (PlanDetails.cpp), with its own dimensions.
-        if (!doc::planDetail(spec)) view.bracingMarks.push_back({mark.points.front(), mark.text, mark.height, true});
+        if (!doc::planDetail(spec)) {
+          View::BracingMark named{mark.points.front(), mark.text, mark.height, true};
+          named.target = proj.uv(gp_Pnt(r.center.X(), r.center.Y(), symbols.z));  // lane drawpolish1: in the opening
+          named.area = true;
+          view.bracingMarks.push_back(std::move(named));
+        }
         // Lane draftfix (A-3): an outer wall's opening, for the floor plan's openings' tier (its edges along the wall).
         if (!r.inner && r.width > 0) {
           const gp_Vec along = gp_Vec(r.normal).Crossed(gp_Vec(0, 0, 1));
@@ -3864,7 +3898,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       for (const double turn : {0.45, -0.45}) view.items.push_back(line(Pen::Visible, tip, tip.Translated(down.Rotated(turn).Reversed() * (1.5 * paper))));
       char words[48];
       std::snprintf(words, sizeof words, "勾配 %g/10", pitch);
-      view.bracingMarks.push_back({tail.Translated(gp_Vec2d(-down.Y(), down.X()) * (2.0 * paper)), words, 2.5, true});
+      View::BracingMark pitchMark{tail.Translated(gp_Vec2d(-down.Y(), down.X()) * (2.0 * paper)), words, 2.5, true};
+      pitchMark.target = mid;  // lane drawpolish1: on the arrow
+      view.bracingMarks.push_back(std::move(pitchMark));
     }
   if ((sitePlan && !exterior) || (spec.kind == ViewKind::Plan && spec.framingPreset.empty() &&
                    !spec.memberLabels && spec.bracingFloor.empty() && !spec.insulation && spec.within.empty() &&
@@ -3888,8 +3924,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     // the walls, and on a site plan across a road's centre line.
     const auto addFireLabel = [&](gp_Pnt2d at, Pen pen, const char* label) {
       (void)pen;
-      at.SetY(at.Y() + 0.9 * (spec.paperScale > 0 ? spec.paperScale : 100.0));
-      view.bracingMarks.push_back({at, label, 2.5});
+      // lane drawpolish1: a leader to the line itself, not to the place beside it
+      view.bracingMarks.push_back(View::BracingMark::led(at.Translated(gp_Vec2d(0, 0.9 * (spec.paperScale > 0 ? spec.paperScale : 100.0))), at, label, 2.5));
     };
     const auto addContour = [&](const TopoDS_Shape& shape, Pen pen, const char* label) {
       if (shape.IsNull()) return;
@@ -4099,7 +4135,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               ++installedWritten;
             }
           }
-          view.bracingMarks.push_back({gp_Pnt2d(at.X() - 1.5 * paperScale, at.Y() + 2.0 * paperScale), text, 2.5});  // lane drawcheck: 2.5 mm (was 2.0)
+          view.bracingMarks.push_back(View::BracingMark::led(gp_Pnt2d(at.X() - 1.5 * paperScale, at.Y() + 2.0 * paperScale), at, text, 2.5));  // lane drawcheck: 2.5 mm (was 2.0)
           ++written;
         }
         view.calculationNotes.push_back(
@@ -4173,12 +4209,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         }
         gp_Vec2d wallDir(a, b);
         gp_Pnt2d at((a.X() + b.X()) / 2, (a.Y() + b.Y()) / 2);
+        const gp_Pnt2d onWall = at;  // lane drawpolish1
         if (wallDir.Magnitude() > 1.0) {
           wallDir.Normalize();
           if (wallDir.X() < -1e-9 || (std::abs(wallDir.X()) <= 1e-9 && wallDir.Y() < 0)) wallDir.Reverse();
           at.Translate(gp_Vec2d(wallDir.Y(), -wallDir.X()) * (100.0 + 2.5 * paperScale));
         }
-        if (!folded && !jointsOnly) view.bracingMarks.push_back({at, label, 2.5});
+        if (!folded && !jointsOnly) view.bracingMarks.push_back(View::BracingMark::led(at, onWall, label, 2.5));
         // docs/397 (A1-8): a 準耐力壁等 (告示1100号 別表第十) drawn apart from the 耐力壁: its thick line with short ticks
         // across every 3 mm on paper.
         const bool semi = w.value("kind", std::string()) == "semi";
@@ -5182,7 +5219,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         // Past the building's ends, under the line, put where nothing is drawn when the sheet is laid out. Between them the
         // spans and the foundation's lines leave no place by the line: the note gives those heights with their points.
         for (const auto& [at, words] : ground.labels)
-          if (at.X() < left || at.X() > rightmost) view.bracingMarks.push_back({gp_Pnt2d(at.X(), v + at.Y() - *gl - 4.5 * sp), words, 2.5});
+          if (at.X() < left || at.X() > rightmost) view.bracingMarks.push_back(View::BracingMark::led(gp_Pnt2d(at.X(), v + at.Y() - *gl - 4.5 * sp), gp_Pnt2d(at.X(), v + at.Y() - *gl), words, 2.5));
         if (!ground.note.empty()) view.calculationNotes.push_back(ground.note);
         if (spec.kind == ViewKind::Section && !spec.insulation && !spec.withoutSite)  // lane tablefix 9: the whole of it on the sections
           if (const std::string cliff = doc::cliffSectionNote(document); !cliff.empty()) view.calculationNotes.push_back(cliff);

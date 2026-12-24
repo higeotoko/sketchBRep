@@ -704,7 +704,7 @@ Result<draw::View> roofPlanView(const Document& document, draw::View view) {
     box.points = {c.Translated(gp_Vec2d(-h, -h)), c.Translated(gp_Vec2d(h, -h)), c.Translated(gp_Vec2d(h, h)), c.Translated(gp_Vec2d(-h, h))};
     box.legend = "竪樋の位置";
     put(std::move(box));
-    view.bracingMarks.push_back({c.Translated(gp_Vec2d(3 * h, 2 * h)), "竪樋" + (d.name.empty() ? "" : " " + d.name) + (d.note.empty() ? "" : " " + d.note), heights.mark});
+    view.bracingMarks.push_back(draw::View::BracingMark::led(c.Translated(gp_Vec2d(3 * h, 2 * h)), c, "竪樋" + (d.name.empty() ? "" : " " + d.name) + (d.note.empty() ? "" : " " + d.note), heights.mark));
     ++downspouts;
   }
 
@@ -777,11 +777,12 @@ Result<draw::View> roofPlanView(const Document& document, draw::View view) {
         placed = true;
         break;
       }
-      if (!placed) view.bracingMarks.push_back({uv(s.places.front().X(), s.places.front().Y()), text, height});
+      if (!placed) view.bracingMarks.push_back({uv(s.places.front().X(), s.places.front().Y()), text, height}), view.bracingMarks.back().area = true;  // lane drawpolish1: a roof's name
     }
     const double pitch = std::hypot(slope.a, slope.b);
     if (pitch < kLevel) {
       view.bracingMarks.push_back({uv(s.places.front().X(), s.places.front().Y()), "水平", heights.dimension});
+      view.bracingMarks.back().area = true;
       continue;
     }
     char text[32];

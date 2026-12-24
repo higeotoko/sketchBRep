@@ -274,6 +274,7 @@ void mark(draw::View& view, const Cell& cell, const std::string& code, double sc
     view.items.push_back(std::move(label));
     return;
   }
+  m.area = true;  // lane drawpolish1: a part of the area
   view.bracingMarks.push_back(m);
 }
 
@@ -422,6 +423,7 @@ void roadSetbacks(draw::View& view, draw::Table& table, const Document& document
       if (part.size() >= 3 && area > 1.0) {
         outline(view, part, draw::Pen::Hidden);
         draw::View::BracingMark m{at(mid, across / 2, 0), "後退部分 " + sqm(area) + " m²（算入しない）", 2.5};
+        m.area = true;
         view.bracingMarks.push_back(m);
         // Lane draw5: taken off the site's area (Document::siteBoundaryGeometry): the S parts are the site to the setback
         // lines, this part a row not counted.

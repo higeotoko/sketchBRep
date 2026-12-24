@@ -86,7 +86,7 @@ struct SubmitSet : testing::Test {
 }  // namespace
 
 TEST(SubmitSetRules, SubmittedWordsSayWhatTheSheetShows) {
-  EXPECT_EQ(doc::withoutFramingSheets("位置は基礎・土台伏図の●"), "位置はこの配置による（土台の継手の上木側・耐力壁の両端の柱の近く、間隔の上限の中）");
+  EXPECT_EQ(doc::withoutFramingSheets("位置は基礎・土台伏図の印（凡例のアンカーボルト）"), "位置はこの配置による（土台の継手の上木側・耐力壁の両端の柱の近く、間隔の上限の中）");
   EXPECT_FALSE(doc::pointsAtFramingSheet(doc::withoutFramingSheets("寸法・配筋は基礎伏図と基礎の断面詳細図による")));
   EXPECT_EQ(doc::withoutFramingSheets("床の構成"), "床の構成");
   // The notice of the wall calculation: the basis kept, the disclaimers left out.

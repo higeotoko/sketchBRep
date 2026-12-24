@@ -1,5 +1,6 @@
 #include "sbr/doc/VentilationBasis.h"
 #include "sbr/doc/VentilationCalc.h"
+#include "sbr/doc/VentOutlets.h"  // lane drawpolish1
 
 #include <algorithm>
 #include <cmath>
@@ -273,13 +274,19 @@ std::vector<PermitCheck> mechanicalVentilationStructureChecks(const Document& do
   for (const RoomRow& r : roomSchedule(document).rows)
     if ((r.daylightKind == "dwelling" || r.daylightKind == "other") && hchoRouteResult(r).mechanical) any = true;
   if (!any) return {};
+  // Lane drawpolish1: 第三号 as given, a line per kind and equipment.
+  std::string guards;
+  for (const auto& row : ventOutletRows(document)) guards += "　" + row[1] + "（" + row[3] + "、" + row[5] + " か所）\n";
+  if (!guards.empty())
+    guards = "　入力（機器の「外の口」。AI は change_device の outside_guard。機器表に出ます。書いた物が足りるかは見ていません）：\n" + guards;
   return {{"機械換気設備の構造（令第129条の2の5第2項）", "参考",
            "図・仕様書で確かめる事（令第129条の2の5第2項、e-Gov 2026-12-01 確認）：\n"
            "・第二号：給気口・排気口の位置と構造は、居室内の人が通常活動する空間の空気の分布を均等にし、著しく局部的な空気の流れを生じないようにする。\n"
-           "・第三号：給気機の外気取入口、直接外気に開放された給気口・排気口に、雨水・ねずみ・虫・ほこりなどの侵入を防ぐ設備を設ける。\n"
+           "・第三号：給気機の外気取入口、直接外気に開放された給気口・排気口に、雨水の浸入又はねずみ・虫・ほこりなどの侵入を防ぐ設備を設ける。\n" +
+               guards +
            "・第四号：直接外気に開放された給気口・排気口に換気扇を設ける時は、外気の流れで著しく換気能力が低下しない構造にする。\n"
            "・第五号：風道は空気を汚染するおそれのない材料で造る。\n"
-           "どれも入力が無く、照合していません。第一号（給気機・排気機の組合せ）は「機械換気の方式」の行です。",
+           "どれも照合はしていません。第一号（給気機・排気機の組合せ）は「機械換気の方式」の行です。",
            {}, false}};
 }
 

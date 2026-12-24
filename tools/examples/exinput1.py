@@ -263,7 +263,10 @@ def main():
                 call("change_porch", {"id": N_PORCH, "canopy": ""}, note="ポーチを、扉に合わせて作り直された庇につなぎ直す")],
                ("fd8f010e-46c2-4fd6-864d-20472c553c41", "0b3a2c16-cb73-4659-899b-568bc65ea5ab"),
                "371c1580-178a-454d-a2cf-e9d8bba10cfb", 80, "29374089-7346-4db2-b4ab-09e3d859bd3b")
-    wrap("h", [call("set_site_drainage", h.DRAINAGE, note="竪樋 3 か所と雨水の放流先（台本にはレーン rule13b で入っている）")])
+    wrap("h", [call("set_site_drainage", h.DRAINAGE, note="竪樋 3 か所と雨水の放流先（台本にはレーン rule13b で入っている）"),
+               call("set_site_fences", h.FENCES, note="北のフェンスは玄関の段の東だけ（熊本 0-4 のとおり。前は玄関から道へ出られなかった）"),
+               call("set_site_passage", h.PASSAGE, note="敷地内の通路と主な出入口（令第128条。排煙の無窓の居室があるので当たる）"),
+               call("set_exterior_works", h.EXTERIOR, note="駐車場スペースと玄関の段（熊本 0-4 の位置）")])
     house_i(tuple(map(float, a.vicinity_i.split(","))) if a.vicinity_i else None)
 
 

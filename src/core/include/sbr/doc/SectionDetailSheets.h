@@ -23,6 +23,9 @@ std::string sectionDetailTitle(const std::string& section);  // 「A-A 断面図
 SectionDetailDrawing sectionDetailDrawing(const Document& document, const draw::ViewSpec& section, const std::string& label, const std::string& paper);
 
 // The leaders of a view made for `scale` (model view units), as sectionDetailDrawing puts them on it.
+// Lane drawpolish1: the braces the frame's plane cuts, each at its cut with its name and size: in the wall's insulation the
+// cut of one was a box nobody could name.
+std::vector<draw::View::MemberMark> cutBraceMarks(const Document& document, const gp_Ax3& frame);
 std::vector<draw::View::MemberMark> sectionDetailMarks(const Document& document, const draw::View& view);
 // The key plan (paper mm, its top right corner at (0, 0)): the lowest storey's walls as cut, the section's line, the way it looks.
 std::vector<draw::Item> sectionKeyPlan(const Document& document, const draw::ViewSpec& section, const std::string& label);

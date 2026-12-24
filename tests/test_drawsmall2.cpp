@@ -91,6 +91,11 @@ TEST(DrawSmall2, AnOpeningsMarkLooksFurtherBeforeItsOpening) {
   mark.height = 2.5;
   mark.opening = true;
   view.bracingMarks.push_back(mark);
+  draw::Item leaf;  // the opening itself (lane drawpolish1: a leader's tip on nothing is told)
+  leaf.kind = draw::Item::Kind::Line;
+  leaf.pen = draw::Pen::Visible;
+  leaf.points = {{-kScale, 0}, {kScale, 0}};
+  view.items.push_back(leaf);
   draw::SheetSpec spec;
   spec.scale = kScale;
   const auto sheet = draw::layoutSheet(view, spec);

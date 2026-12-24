@@ -9,12 +9,14 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDockWidget>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QStandardPaths>
 #include <QTableWidget>
 #include <QTreeWidget>
+#include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
 #include <nlohmann/json.hpp>
 #include "MainWindow.h"
@@ -95,6 +97,32 @@ class SmallFixGui : public QObject {
                 mount->currentData().toString() == QStringLiteral("wall"));
     m.undo();
     QCOMPARE(mountOf(), std::string());
+  }
+
+  // Lane drawpolish1: a supply vent's 外の口の雨水・虫よけ typed in the properties is kept on it, one undo step.
+  void whatKeepsRainOutOfAVentIsTypedInItsProperties() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    const auto vent = m.placeDevice("supply_vent", gp_Pnt(400, 3000, 2100), gp_Dir(1, 0, 0), "100φ");
+    QVERIFY(vent);
+    w.setSelection({*vent});
+    QLineEdit* guard = nullptr;
+    QTRY_VERIFY((guard = w.findChild<QLineEdit*>(QStringLiteral("deviceOutsideGuard"))) != nullptr);
+    QCOMPARE(guard->text(), QString());
+    const auto steps = m.history().undoCount();
+    guard->setText(QStringLiteral("深形フード・防虫網"));
+    emit guard->editingFinished();
+    const auto given = [&] {
+      const doc::Object* o = m.document().find(*vent);
+      const auto it = o->attributes.find("device_outside_guard");
+      return it == o->attributes.end() ? std::string() : it->second;
+    };
+    QTRY_COMPARE(given(), std::string("深形フード・防虫網"));
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    m.undo();
+    QCOMPARE(given(), std::string());
   }
 
   void ventilationDialogTellsWhyThereIsNoOperatingPoint() {

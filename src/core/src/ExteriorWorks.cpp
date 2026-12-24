@@ -492,10 +492,11 @@ void addExteriorPlanMarks(const Document& document, const draw::ViewSpec& spec, 
     view.items.push_back(std::move(item));
   };
   // The sheet looks for a clear place near the point itself and leads back to it.
-  const auto mark = [&](const std::string& text, const gp_Pnt2d& target) {
+  const auto mark = [&](const std::string& text, const gp_Pnt2d& target, bool area = false) {
     draw::View::BracingMark m;
     m.at = target, m.text = text, m.height = size;
     m.target = target;
+    m.area = area;
     view.bracingMarks.push_back(std::move(m));
   };
   const auto arrow = [&](const gp_Pnt2d& from, const gp_Pnt2d& to) {
@@ -598,7 +599,7 @@ void addExteriorPlanMarks(const Document& document, const draw::ViewSpec& spec, 
       }
     }
     const gp_Pnt2d mid = middleOf(loop, bare);
-    mark(words + (w.kind == "parking" && w.cars > 0 ? "（" + std::to_string(w.cars) + " 台）" : ""), mid);
+    mark(words + (w.kind == "parking" && w.cars > 0 ? "（" + std::to_string(w.cars) + " 台）" : ""), mid, true);
     if (w.status == "new" && loop.size() == 4 && exteriorSizeText(w).find("×") != std::string::npos) {
       // A rectangle's two sizes, inside it.
       gp_Pnt2d centre((loop[0].XY() + loop[2].XY()) / 2);

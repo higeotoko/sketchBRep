@@ -56,6 +56,7 @@
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md  // docs/lanes/fixtures.md
 #include "sbr/doc/SectionDetails.h"
 #include "sbr/doc/VentilationCalc.h"
+#include "sbr/doc/VentOutlets.h"  // lane drawpolish1
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/EarthFloor.h"      // docs/lanes/doma.md
 #include "sbr/doc/Porch.h"           // docs/lanes/porch.md
@@ -2728,6 +2729,19 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       form_->addRow(tr("高さ（Z）"), z);
       if (angle) form_->addRow(tr("空気の向き"), angle);
       form_->addRow(tr("注記"), note);
+      // Lane drawpolish1 (令第129条の2の5第2項第三号): the opening to the outside.
+      if (doc::opensOutside(info.kind)) {
+        const auto given = o->attributes.find("device_outside_guard");
+        const QString was = given == o->attributes.end() ? QString() : QString::fromStdString(given->second);
+        auto* guard = new QLineEdit(was);
+        guard->setObjectName(QStringLiteral("deviceOutsideGuard"));
+        guard->setPlaceholderText(tr("未入力（例：深形フード・防虫網）"));
+        guard->setToolTip(tr("外の口に設ける、雨水の浸入とねずみ・虫・ほこり等を防ぐ設備（建築基準法施行令 第129条の2の5第2項第三号）。機器表に出ます"));
+        connect(guard, &QLineEdit::editingFinished, this, [this, id, guard, was] {
+          if (guard->text().trimmed() != was) emit deviceOutsideGuardEdited(id, guard->text().trimmed());
+        });
+        form_->addRow(tr("外の口の雨水・虫よけ"), guard);
+      }
       // docs/lanes/smallfix.md (A2-4): how a detector is mounted, as stage 3 looks at its place.
       if (info.kind == "smoke_detector" || info.kind == "heat_detector") {
         auto* mount = new QComboBox;

@@ -164,9 +164,9 @@ inline void add(Hasher& h, const std::shared_ptr<const std::vector<unsigned char
 
 inline void add(Hasher& h, const Item& x) {
   const auto& [kind, pen, points, closed, holes, centre, radius, start, sweep, text, height, angle, hAlign, vAlign, imageWidth,
-               imageHeight, rgba, labelKey, labelAnchor, labelLine, byHand, rgb, width, dash, legend, aside] = x;
+               imageHeight, rgba, labelKey, labelAnchor, labelLine, byHand, rgb, width, dash, legend, leaderTip, aside] = x;
   addAll(h, kind, pen, points, closed, holes, centre, radius, start, sweep, text, height, angle, hAlign, vAlign, imageWidth,
-         imageHeight, rgba, labelKey, labelAnchor, labelLine, byHand, rgb, width, dash, legend, aside);
+         imageHeight, rgba, labelKey, labelAnchor, labelLine, byHand, rgb, width, dash, legend, leaderTip, aside);
 }
 inline void add(Hasher& h, const GridMark& x) {
   const auto& [name, family, point, direction, inPlan] = x;
@@ -216,8 +216,8 @@ inline void add(Hasher& h, const View::MemberMark& x) {
   addAll(h, at, text, body, role, name, material, lengths, count, grade);
 }
 inline void add(Hasher& h, const View::BracingMark& x) {
-  const auto& [at, text, height, opening, room, beside, lo, hi, within, nearOnly, material, seenAt, target, outFrom] = x;  // lane look3, workfix1
-  addAll(h, at, text, height, opening, room, beside, lo, hi, within, nearOnly, material, seenAt, target, outFrom);
+  const auto& [at, text, height, opening, room, beside, lo, hi, within, nearOnly, material, seenAt, target, outFrom, area] = x;  // lane look3, workfix1, drawpolish1
+  addAll(h, at, text, height, opening, room, beside, lo, hi, within, nearOnly, material, seenAt, target, outFrom, area);
 }
 inline void add(Hasher& h, const View::RoomTag& x) {
   const auto& [item, outline] = x;
