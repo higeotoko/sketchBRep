@@ -137,6 +137,20 @@ void addFoundationDepth(const Document& document, draw::View& view, std::optiona
   }
 }
 
+void keepFrameGrids(draw::View& view) {
+  double left = 1e300, right = -1e300;
+  const auto add = [&](const gp_Pnt2d& p) { left = std::min(left, p.X()), right = std::max(right, p.X()); };
+  for (const draw::View::MemberMark& m : view.members)
+    for (const gp_Pnt2d& p : m.body) add(p);
+  if (left > right) return;
+  for (const draw::Item& i : view.items)  // and what is cut there with no name of its own (the foundation)
+    if (i.pen == draw::Pen::Cut && i.kind != draw::Item::Kind::Text)
+      for (const gp_Pnt2d& p : i.points) add(p);
+  const auto past = [&](const draw::GridMark& g) { return !g.inPlan && (g.point.X() < left - 300.0 || g.point.X() > right + 300.0); };
+  if (std::count_if(view.grids.begin(), view.grids.end(), [&](const draw::GridMark& g) { return !past(g); }) < 2) return;
+  view.grids.erase(std::remove_if(view.grids.begin(), view.grids.end(), past), view.grids.end());
+}
+
 void addFrameHeights(const Document& document, draw::View& view) {
   double right = -1e300;
   for (const draw::View::MemberMark& m : view.members)

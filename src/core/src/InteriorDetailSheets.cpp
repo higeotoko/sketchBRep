@@ -269,6 +269,7 @@ struct Drawn {
   bool bareWall = false;         // a wall met without a build-up
   bool close = false;            // devices so near one another that one distance is given for them
   int guides = 0;                // devices whose height is still the usual one (目安)
+  int proposed = 0;              // lane refcompare4: devices still 案
   bool fixtures = false;
   bool air = false;              // lane refcompare3: vents, fans or hoods marked
   bool furnishings = false, backing = false, backingOpen = false;  // lane furniture1: 造作, 下地の補強, its material 未入力
@@ -708,6 +709,7 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
     devices.push_back({at, d.position.Z() - floor, d.guide, box});
     stops.push_back(u);
     out.guides += d.guide;
+    out.proposed += d.proposed;
   }
   // Lane refcompare3: the vents', the fans' and the hoods' places: a crossed ring where the air goes through the wall.
   struct Air {
@@ -1173,10 +1175,9 @@ std::vector<InteriorDetailSheet> interiorDetailSheets(const Document& document, 
   // Made of the model alone: kept while it stays (the set made again after a word is moved by hand).
   return document.kept<std::vector<InteriorDetailSheet>>("interiorDetailSheets/" + paper, [&] { return sheetsMade(document, paper); });
 }
-static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, const std::string& paper) {
-  std::vector<InteriorDetailSheet> out;
+// `unitBaths`: the storey -> the rooms left out.
+static std::vector<RoomPlan> roomsOfSheets(const Document& document, std::map<std::string, std::vector<std::string>>& unitBaths) {
   std::vector<RoomPlan> rooms;
-  std::map<std::string, std::vector<std::string>> unitBaths;  // the storey -> the rooms left out
   const std::vector<RoomInfo> all = Modeler::roomsIn(document);
   const std::vector<ObjectId> asked = detailDrawingsOf(document).elevationRooms;
   const std::vector<FixtureInfo> fixtures = fixturesIn(document);
@@ -1211,9 +1212,21 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
       for (const RoomInfo& info : all)
         if (info.id == id) take(info, true);
   }
-  if (rooms.empty()) return out;
   std::stable_sort(rooms.begin(), rooms.end(), [](const RoomPlan& a, const RoomPlan& b) { return std::llround(a.room.info.at.Z() / 1000.0) < std::llround(b.room.info.at.Z() / 1000.0); });
 
+  return rooms;
+}
+std::vector<ObjectId> interiorDetailRooms(const Document& document) {
+  std::map<std::string, std::vector<std::string>> unitBaths;
+  std::vector<ObjectId> out;
+  for (const RoomPlan& p : roomsOfSheets(document, unitBaths)) out.push_back(p.room.info.id);
+  return out;
+}
+static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, const std::string& paper) {
+  std::vector<InteriorDetailSheet> out;
+  std::map<std::string, std::vector<std::string>> unitBaths;
+  const std::vector<RoomPlan> rooms = roomsOfSheets(document, unitBaths);
+  if (rooms.empty()) return out;
   const House house(document);
   std::vector<std::string> levels;
   for (const RoomPlan& p : rooms)
@@ -1229,7 +1242,7 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
     };
     std::vector<Kept> kept;
     std::vector<std::string> problems, trimWords, unplaced;
-    int guides = 0;
+    int guides = 0, proposed = 0;
     bool more = false;  // an a2 …
     bool close = false, products = false, air = false, furnishings = false, backing = false, backingOpen = false;
     double widest = 0, tallest = 0;
@@ -1245,6 +1258,7 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
         }
         more = more || l.number > 1;
         guides += d->guides;
+        proposed += d->proposed;
         close = close || d->close;
         products = products || d->fixtures;
         air = air || d->air;
@@ -1363,6 +1377,7 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
           for (const std::string& o : of) w += (w.empty() ? "" : "・") + o;
           return w;
         };
+        if (proposed) v.calculationNotes.push_back(proposedDevicesNote(proposed));
         if (guides) v.calculationNotes.push_back("要確認：高さが目安のままのコンセント・スイッチなど " + std::to_string(guides) + " 個（住宅でよくある値。決まりではない）。");
         if (products) v.calculationNotes.push_back("キッチン・洗面化粧台・便器などは、製品の幅と高さの四角で描いています（形は製品の図による）。");
         if (close) v.calculationNotes.push_back("壁に沿って " + mm(kClose) + " mm 以内に並ぶ器具は、位置の寸法を端の 1 つにだけ書いています。");

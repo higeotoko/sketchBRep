@@ -15,6 +15,7 @@
 #include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/Fixtures.h"
 #include "WorkMarks.h"
+#include "sbr/doc/Lighting.h"
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
@@ -618,6 +619,17 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
       view.calculationNotes.push_back("配管・配線の経路：" + std::to_string(runs) + " 本（線の種類は凡例。○は立て管・立上り。"
                                       "数字は管径と勾配。材料は配管設備の使用材料表）。");
     }
+  }
+  if (spec.workInFull) {  // lane refcompare4: what a plumber or an electrician would take from this sheet and must not
+    if (drawn > 0) view.calculationNotes.push_back("水栓と排水の記号は器具のまん中あたりに置いた印で、立ち上げの位置ではない。位置は器具の製品図・施工図による。");
+    const std::vector<LightDevice> devices = lightDevicesIn(document);
+    const auto anyOf = [&](bool air) { return std::any_of(devices.begin(), devices.end(), [&](const LightDevice& d) { return (lightDeviceKind(d.kind)->group == "air") == air; }); };
+    std::string open;
+    if (!anyOf(false)) open = "照明・スイッチ・コンセント";
+    if (!anyOf(true)) open += std::string(open.empty() ? "" : "、") + "エアコン";
+    view.calculationNotes.push_back((open.empty() ? std::string() : "未入力：" + open + "（描いていないだけで、工事が無いという意味ではない）。") + (anyOf(false) || anyOf(true) ? "照明・コンセント・エアコンの位置は電灯・コンセント図、" : "") +
+                                    "給気口・換気扇・レンジフードの位置は天井伏図。");
+    if (drawn == 0 && deviceAt.empty() && pipeWords.empty()) view.calculationNotes.push_back("この階に、給排水の器具・電気の設備・配管の入力は無い。");
   }
   if (spec.workInFull) placeServiceWords(pipeWords, fixtureWords, markHeight, unit, view);  // lane sitefix2 (A-9)
   // The points with words in their symbols: the plan's lines kept out of them.

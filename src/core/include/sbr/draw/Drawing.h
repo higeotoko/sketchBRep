@@ -312,6 +312,10 @@ struct View {
     gp_Pnt2d point;
     gp_Dir2d along{1, 0}, look{0, 1};  // the line; the way the section looks
     std::string label, sheet;
+    // Lane refcompare4: 0 a line across the drawing; 1 its two ends only (a 平面詳細図, too full for a line through it);
+    // 2 the end `along` points at only (a 矩計図, which is of one
+    // outer wall); 3 the same, further out than another mark beside it.
+    int ends = 0;
   };
   std::vector<CutLine> cuts;  // plans: spec.cutMarks on the view (docs/132)
   std::vector<LevelMark> levels;

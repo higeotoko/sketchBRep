@@ -7024,7 +7024,8 @@ const std::vector<CommandDef>& commands() {
        "未入力). "
        "A detector's 'mount': ceiling (天井付け) / wall (壁付け) / \"\" (not given) (docs/lanes/smallfix.md). Lane light1: a "
        "light's, a switch's, an outlet's or an air conditioner's 'height' (above the floor), 'count', 'earth', 'weatherproof', "
-       "'product', 'note', 'position' (snapped again to its wall at the same height, unless 'front' or 'snap' false).",
+       "'product', 'note', 'position' (snapped again to its wall at the same height, unless 'front' or 'snap' false), 'confirmed' "
+       "(true only when the person has looked at it: the mark 案 taken off).",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "position": {"type": "array", "items": {"type": "number"}},
                "airflow": {"type": "array", "items": {"type": "number"}}, "note": {"type": "string"},
                "fuel": {"type": "string"}, "heat": {"type": "number"}, "sealed": {"type": "boolean"},
@@ -7032,7 +7033,8 @@ const std::vector<CommandDef>& commands() {
                "outside_guard": {"type": "string"},
                "mount": {"type": "string", "enum": ["ceiling", "wall", ""]},
                "height": {"type": "number"}, "count": {"type": "integer"}, "earth": {"type": "boolean"}, "weatherproof": {"type": "boolean"},
-               "product": {"type": "string"}, "front": {"type": "array", "items": {"type": "number"}}, "snap": {"type": "boolean"}},
+               "product": {"type": "string"}, "front": {"type": "array", "items": {"type": "number"}}, "snap": {"type": "boolean"},
+               "confirmed": {"type": "boolean"}},
                "required": ["id"]}),
        [](doc::Modeler& m, const json& a) { return changeDeviceOne(m, a); }},
       {"set_joint_products",
@@ -11151,6 +11153,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "fixture_catalog", "list_fixtures",  // docs/lanes/fixtures.md
       "furnishing_catalog", "list_furnishings",  // lane furniture1
       "room_device_proposal",  // lane light1
+      "house_device_proposal",  // lane refcompare4
       "plumbing_info", "mep_review", "list_pipe_runs", "propose_pipe_routes",  // lane mep1
       "envelope_inputs",  // docs/lanes/energy1.md
       "floor_post_products",  // docs/lanes/permit-gaps.md
@@ -11239,6 +11242,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"generate_frame", "check_frame"}, {"set_frame_member_sections", "check_frame"}, {"generate_foundation", "check_foundation"}, {"set_foundation_piles", "foundation_piles"},  // docs/lanes/pile1.md
       {"place_device", "list_devices"}, {"change_device", "list_devices"},
       {"place_device_row", "list_devices"}, {"apply_room_devices", "list_devices"}, {"set_light_switches", "list_devices"},  // lane light1
+      {"confirm_devices", "list_devices"},  // lane refcompare4
       {"place_fixture", "list_fixtures"}, {"change_fixture", "list_fixtures"},  // docs/lanes/fixtures.md
       {"place_furnishing", "list_furnishings"}, {"change_furnishing", "list_furnishings"},  // lane furniture1
       {"set_pipe_materials", "plumbing_info"}, {"set_plumbing_spec", "plumbing_info"},  // lane mep1

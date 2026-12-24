@@ -74,6 +74,7 @@ json changeLightOne(doc::Modeler& m, const json& a) {
     in.position = gp_Pnt(it->position.X(), it->position.Y(), it->position.Z() + *height - model.heightOf(*it));
   }
   if (height || in.count) in.guide = false;  // the person's now
+  if (a.contains("confirmed")) in.proposed = !a.at("confirmed").get<bool>();  // lane refcompare4
   must(doc::changeLightDevice(m, id, in));
   return json{{"id", id}};
 }
@@ -87,6 +88,7 @@ void addLightJson(json& j, const doc::LightDevice& d, const doc::LightModel& mod
   j["product"] = d.product;
   j["front"] = d.front ? json::array({d.front->X(), d.front->Y()}) : json(nullptr);
   j["guide"] = d.guide;
+  j["proposed"] = d.proposed;
   j["switches"] = d.switches;
   const auto it = letters.find(d.id);
   j["letters"] = it == letters.end() ? std::string() : it->second;
@@ -136,8 +138,9 @@ json applyRoomDevicesOne(doc::Modeler& m, const json& a) {
       if (change.contains("count") && change.at("count").get<int>() != row->count) row->count = change.at("count").get<int>(), edited.insert(key);
     }
   }
-  const auto ids = must(doc::applyRoomDevices(m, p, edited));
-  return json{{"room", p.name}, {"ids", ids}, {"count", ids.size()}, {"notes", p.notes}};
+  const bool confirmed = a.value("confirmed", false);
+  const auto ids = must(doc::applyRoomDevices(m, p, edited, !confirmed));
+  return json{{"room", p.name}, {"ids", ids}, {"count", ids.size()}, {"proposed", !confirmed}, {"notes", p.notes}};
 }
 
 json setLightSwitchesOne(doc::Modeler& m, const json& a) {

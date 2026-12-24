@@ -195,7 +195,7 @@ TEST_F(SiteWords, TheJoineryScheduleSaysTheProductIsNotChosen) {
   draw::Table t{"建具表", {"符号", "種類", "建具", "幅", "防火設備"}, {{"AW9", "窓", "―", "600", "―"}, {"合計", "", "", "", ""}}, {}};
   joineryForWork(m.document(), t);
   ASSERT_EQ(t.headers[4], "品番");
-  EXPECT_EQ(t.rows[0], (std::vector<std::string>{"AW9", "窓", "未入力", "600", "未入力", "―"}));
+  EXPECT_EQ(t.rows[0], (std::vector<std::string>{"AW9", "窓", "未入力", "600", "未入力", "―", "―", "―"}));
   EXPECT_EQ(t.rows[1][4], "―");
 }
 

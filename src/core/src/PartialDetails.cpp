@@ -547,6 +547,12 @@ void extent(draw::View& view) {
   view.minU = u0, view.minV = v0, view.maxU = u1, view.maxV = v1;
 }
 
+// Lane refcompare4: the faces of what is cut, from the wall's line (通り芯) to each side, in one chain along u at `v`.
+void facesFromLine(Maker& m, double v, double u0, double u1, double offset) {
+  if (u0 < -1.0) m.dimension(gp_Pnt2d(u0, v), gp_Pnt2d(0, v), gp_Vec2d(0, offset), mm(-u0));
+  if (u1 > 1.0) m.dimension(gp_Pnt2d(0, v), gp_Pnt2d(u1, v), gp_Vec2d(0, offset), mm(u1));
+}
+
 // The names the 断面詳細図 gives the parts (水切り, 鼻隠し, 基礎断熱, a floor's and a ceiling's symbols), those in this window:
 // a wall's and a roof's symbols are in their layers' headings.
 void namedParts(Maker& m) {
@@ -646,6 +652,33 @@ std::optional<PartialDetail> eave(const Details& d) {
     const auto outer = outlineOf(d.document, *w->object, m.spec.frame).along(false, vw);
     if (!outer.empty()) m.breakLine(gp_Pnt2d(outer.front().first, bottom), gp_Pnt2d(outer.back().second, bottom));
     const auto level = d.levelAt(w->z0);
+    double tip = under;  // the lowest of the eave's own edge
+    for (const auto& [p, q] : cut.sides)
+      for (const gp_Pnt2d& c : {p, q})
+        if (c.X() < u0 + 5.0) tip = std::min(tip, c.Y());
+    // Lane refcompare4: the wall's faces from the line; the 桁's top (from the floor) and how far the eave hangs under it; the
+    // roof's slope as a triangle over it.
+    if (!outer.empty()) facesFromLine(m, bottom, outer.front().first, outer.back().second, -5.0 * scale);
+    for (const auto& part : d.parts) {
+      const std::string role = part.value("role", std::string());
+      if (role != "eave_beam" && role != "roof_beam") continue;
+      const Object* o = d.document.find(part.value("id", std::string()));
+      const auto run = o ? outlineOf(d.document, *o, m.spec.frame).along(true, 5.0) : std::vector<std::pair<double, double>>{};
+      if (run.empty() || std::abs(run.back().second - m.vOf(w->z1)) > 700.0) continue;
+      const double v = run.back().second, z = v + m.spec.frame.Location().Z();
+      m.height(z, part.value("role_name", std::string("桁")) + "の天端" + (level ? " " + level->name + signedMm(z - level->elevation) : std::string()));
+      if (std::abs(v - tip) > 1.0) m.dimension(gp_Pnt2d(u0, std::min(tip, v)), gp_Pnt2d(u0, std::max(tip, v)), gp_Vec2d(-6.0 * scale, 0), mm(std::abs(v - tip)));
+      break;
+    }
+    if (const auto over = cut.along(true, 500.0); !over.empty()) {
+      const double run = 12.0 * scale, u = 330.0, v = over.back().second + 90.0;
+      const gp_Pnt2d a(u, v), b(u + run, v), c(u + run, v + run * slope);
+      for (const auto& [p, q] : {std::pair{a, b}, std::pair{b, c}, std::pair{a, c}}) view.items.push_back(lineOf(Pen::Text, p, q));
+      view.items.push_back(wordsOf(gp_Pnt2d(u + run / 2, v - 2.0 * scale), "10", 2.5, 1));
+      char rise[32];
+      std::snprintf(rise, sizeof rise, "%g", std::round(slope * 100.0) / 10.0);
+      view.items.push_back(wordsOf(gp_Pnt2d(u + run + 1.2 * scale, v + run * slope / 2), rise, 2.5, 0));
+    }
     const RoomInfo* room = d.roomAt(at.Translated(w->in * 600.0), level ? level->elevation : w->z0);
     draw::Table& t = out.table;
     t.title = "軒先まわりの仕様";
@@ -714,6 +747,39 @@ std::optional<Foot> foot(const Details& d, const Wall& w, double from, double in
   if (const auto run = outlineOf(d.document, *w.object, f.m.spec.frame).along(false, above - 5.0); !run.empty())
     f.m.breakLine(gp_Pnt2d(run.front().first, above), gp_Pnt2d(run.back().second, above));
   if (level) f.m.height(floor, level->name);
+  // Lane refcompare4: the wall's faces from the line, over the piece; the foundation's widths under it and the thickness of its
+  // slab or footing, as they are cut here.
+  if (const auto run = outlineOf(d.document, *w.object, f.m.spec.frame).along(false, above - 5.0); !run.empty())
+    facesFromLine(f.m, above, run.front().first, run.back().second, 6.0 * scale);
+  {
+    std::optional<std::pair<double, double>> stem, footing, thick;  // across; across; its height
+    double thickAt = 0;
+    for (const Object& o : d.document.objects()) {
+      std::string kind = attr(o, "kind");
+      if (kind == "foundation_edge_footing") kind = "foundation_footing";
+      if ((kind != "foundation_stem" && kind != "foundation_footing" && kind != "foundation_slab") || !d.document.isVisible(o.id)) continue;
+      const Outline cut = outlineOf(d.document, o, f.m.spec.frame);
+      const auto z = boxOf(d.document, o);
+      if (!z) continue;
+      const double middle = (std::max(z->z0, floor + f.bottom) + z->z1) / 2 - floor;
+      if (middle < f.bottom || kind == "foundation_stem") {
+        if (kind == "foundation_stem" && !stem)
+          for (const auto& run : cut.along(false, *d.foundationTop - floor - 40.0))
+            if (run.first < 5.0 && run.second > -5.0 && run.second - run.first < 400.0) stem = run;
+        continue;
+      }
+      if (kind == "foundation_footing" && !footing)
+        for (const auto& run : cut.along(false, middle))
+          if (run.first < 5.0 && run.second > -5.0 && run.second - run.first < 1200.0) footing = run;
+      const double u = kind == "foundation_footing" ? (footing ? footing->second - 30.0 : 0.0) : inside - 120.0;
+      if (thick || (kind == "foundation_footing" && !footing)) continue;
+      for (const auto& run : cut.along(true, u))
+        if (run.first > f.bottom + 1.0 && run.second - run.first < 500.0) thick = run, thickAt = u;
+    }
+    if (stem) facesFromLine(f.m, f.bottom, stem->first, stem->second, -5.0 * scale);
+    if (footing && footing->first > -420.0) f.m.dimension(gp_Pnt2d(footing->first, f.bottom), gp_Pnt2d(footing->second, f.bottom), gp_Vec2d(0, -11.0 * scale), mm(footing->second - footing->first));
+    if (thick) f.m.dimension(gp_Pnt2d(thickAt, thick->first), gp_Pnt2d(thickAt, thick->second), gp_Vec2d(thickAt < inside - 121.0 ? 9.0 * scale : 0.0, 0), mm(thick->second - thick->first));
+  }
   f.m.height(*d.foundationTop, "基礎天端 " + level.value_or(FloorLevel{}).name + signedMm(*d.foundationTop - floor));
   if (d.gl) {
     f.m.height(*d.gl, "GL");
@@ -990,6 +1056,12 @@ std::optional<PartialDetail> window(const Details& d) {
     const double du = kIn + 44.0 * sp + kBeyond, jv = -40.0;
     place(view, std::move(leftJamb.view), du, jv);
     place(view, std::move(rightJamb.view), du + kInto + 14.0 * sp + kInto, jv);
+    // Lane refcompare4: the window's height and width across the breaks, and the wall's faces from the line.
+    const auto across = [&](const gp_Pnt2d& p, const gp_Pnt2d& q, const gp_Vec2d& offset, double value) { view.dimensions.push_back({p, q, offset, mm(value)}); };
+    across(gp_Pnt2d(f0, dv), gp_Pnt2d(f0, 0), gp_Vec2d(-8.0 * sp, 0), best->height);
+    across(gp_Pnt2d(du, jv + f0), gp_Pnt2d(du + 2 * kInto + 14.0 * sp, jv + f0), gp_Vec2d(0, -8.0 * sp), best->width);
+    if (f0 < -1.0) across(gp_Pnt2d(f0, kBeyond), gp_Pnt2d(0, kBeyond), gp_Vec2d(0, 6.0 * sp), -f0);
+    if (f1 > 1.0) across(gp_Pnt2d(0, kBeyond), gp_Pnt2d(f1, kBeyond), gp_Vec2d(0, 6.0 * sp), f1);
     title(du + kInto + 7.0 * sp, jv - kOut - 40.0 - 12.0 * sp, "縦枠まわり（平面。下が外）　窓の幅 " + mm(best->width));
     view.calculationNotes.push_back("一点鎖線：外壁の通り芯。窓の中ほどは省略（破断線）。層の名前と厚さはモデルの種類から。");
     view.keyPlan = sectionKeyPlan(d.document, top.spec, "a");

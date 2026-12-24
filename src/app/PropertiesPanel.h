@@ -61,6 +61,7 @@ class PropertiesPanel : public QWidget {
   // docs/lanes/smallfix.md (A2-4): a detector's mount ("ceiling", "wall", empty: not given).
   void deviceMountEdited(const doc::ObjectId& id, const QString& mount);
   // Lane light1: a light, a switch, an outlet or an air conditioner (its height above the floor).
+  void lightDeviceConfirmed(const doc::ObjectId& id);  // lane refcompare4: no longer 案
   void lightDeviceEdited(const doc::ObjectId& id, double height, int count, bool earth, bool weatherproof, const QString& product,
                          const QString& note);
   // docs/lanes/smallfix4.md (A2-4): a room's or a stair's 住宅用防災機器 exemption (equipment code, "" none; source).

@@ -53,6 +53,9 @@ void MainWindow::addLightToolbarButton(QToolBar* bar) {
     activateTool(ToolId::Light);
   };
   menu->addAction(tr("室に合わせて置く（案を出す）"), this, [choose] { choose({}); })->setObjectName(QStringLiteral("lightRoomProposalAction"));
+  auto* house = menu->addAction(tr("家の全部の室に案を置く…"), this, [this] { showHouseDevicesPanel(); });
+  house->setObjectName(QStringLiteral("lightHouseProposalAction"));
+  house->setToolTip(tr("室の種類と広さから、どの室にも照明・スイッチ・コンセントの案を出します。置いた物には「案」の印が付き、図にも（案）と出ます"));
   std::string group;
   for (const doc::LightDeviceKind& k : doc::lightDeviceKinds()) {
     if (k.group != group)
@@ -65,6 +68,14 @@ void MainWindow::addLightToolbarButton(QToolBar* bar) {
   menu->addSection(tr("つながり・図面"));
   auto* link = menu->addAction(tr("選んだ照明とスイッチをつなぐ"), this, [this] { linkSelectedLights(); });
   link->setObjectName(QStringLiteral("lightLinkAction"));
+  auto* confirm = menu->addAction(tr("選んだ器具の案を確かめた"), this, [this] { confirmLights(selection_); });
+  confirm->setObjectName(QStringLiteral("lightConfirmAction"));
+  auto* confirmAll = menu->addAction(tr("家の案を全部確かめた"), this, [this] {
+    std::vector<doc::ObjectId> all;
+    for (const doc::LightDevice& d : doc::lightDevicesIn(modeler_.document())) all.push_back(d.id);
+    confirmLights(all);
+  });
+  confirmAll->setObjectName(QStringLiteral("lightConfirmAllAction"));
   auto* sheets = menu->addAction(tr("電灯・コンセント図を図面一式（全部）に入れる"));
   sheets->setObjectName(QStringLiteral("lightSheetsAction"));
   sheets->setCheckable(true);
@@ -74,11 +85,17 @@ void MainWindow::addLightToolbarButton(QToolBar* bar) {
     if (!ok) reportError(QString::fromStdString(ok.message()));
     else setStatus(on ? tr("電灯・コンセント図を図面一式（全部）の最後に入れます（提出用・保存用には入りません）") : tr("電灯・コンセント図を図面一式から外しました"));
   });
-  connect(menu, &QMenu::aboutToShow, this, [this, sheets, link] {
+  connect(menu, &QMenu::aboutToShow, this, [this, sheets, link, confirm, confirmAll] {
     sheets->setChecked(doc::drawingChoices(modeler_.document()).electricalPlans == "on");
-    bool light = false;
+    bool light = false, proposed = false, any = false;
     for (const doc::LightDevice& d : doc::lightDevicesIn(modeler_.document()))
       if (std::find(selection_.begin(), selection_.end(), d.id) != selection_.end() && doc::lightDeviceKind(d.kind)->group == "light") light = true;
+    for (const doc::LightDevice& d : doc::lightDevicesIn(modeler_.document())) {
+      any = any || d.proposed;
+      proposed = proposed || (d.proposed && std::find(selection_.begin(), selection_.end(), d.id) != selection_.end());
+    }
+    confirm->setEnabled(proposed);
+    confirmAll->setEnabled(any);
     link->setEnabled(light);
   });
   button->setMenu(menu);
@@ -88,6 +105,8 @@ void MainWindow::addLightToolbarButton(QToolBar* bar) {
   lightTool_->setOnLeft([this] {
     if (auto* dock = findChild<QDockWidget*>(kDock)) dock->hide();
   });
+  connect(panel_, &PropertiesPanel::lightDeviceConfirmed, this,
+          [this](const doc::ObjectId& id) { QTimer::singleShot(0, this, [this, id] { confirmLights({id}); }); });
   connect(panel_, &PropertiesPanel::lightDeviceEdited, this,
           [this](const doc::ObjectId& id, double height, int count, bool earth, bool weatherproof, const QString& product, const QString& note) {
             QTimer::singleShot(0, this, [=] {
@@ -99,6 +118,7 @@ void MainWindow::addLightToolbarButton(QToolBar* bar) {
                 if (kind->place == "wall" && std::abs(height - model.heightOf(d)) > 0.05)
                   in.position = gp_Pnt(d.position.X(), d.position.Y(), d.position.Z() + height - model.heightOf(d)), in.guide = false;
                 if (count != d.count) in.count = count, in.guide = false;
+                if (d.proposed && in.guide) in.proposed = false;  // lane refcompare4: the person's own height or number
                 if (earth != d.earth) in.earth = earth;
                 if (weatherproof != d.weatherproof) in.weatherproof = weatherproof;
                 if (product.toStdString() != d.product) in.product = product.toStdString();
@@ -110,6 +130,127 @@ void MainWindow::addLightToolbarButton(QToolBar* bar) {
               refreshPanels();
             });
           });
+}
+
+void MainWindow::confirmLights(const std::vector<doc::ObjectId>& ids) {
+  const auto n = doc::confirmLightDevices(modeler_, ids);
+  if (!n) {
+    reportError(QString::fromStdString(n.error()));
+    return;
+  }
+  const int left = doc::proposedLightDevices(modeler_.document());
+  setStatus(left > 0 ? tr("%1 個を確かめた物にしました（案のままは、あと %2 個）").arg(n.value()).arg(left)
+                     : tr("%1 個を確かめた物にしました（案のままの器具はもうありません）").arg(n.value()));
+  refreshPanels();
+}
+
+void MainWindow::showHouseDevicesPanel() {
+  if (auto* old = findChild<QDockWidget*>(kDock)) {
+    old->setObjectName(QString());
+    old->hide();
+    old->deleteLater();
+  }
+  auto proposals = std::make_shared<std::vector<doc::RoomDeviceProposal>>(doc::proposeHouseDevices(modeler_.document()));
+  if (proposals->empty()) {
+    reportError(tr("案のある室がありません（室が無いか、もう器具が置いてあります）"));
+    return;
+  }
+  auto* dock = new PanelDock(tr("家の全部の室に案を置く"), this);
+  dock->setObjectName(kDock);
+  dock->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable | QDockWidget::DockWidgetClosable);
+  auto* panel = new QWidget(dock);
+  auto* layout = new QVBoxLayout(panel);
+  auto* title = new QLabel(tr("室の種類と広さからの<b>案</b>です。印を付けた室に「案として置く」。置いた物には「案」の印が付き、図の室名にも（案）と出ます。"
+                              "1 つずつ見て直し、よければ「確かめた」で印を外します。数と高さは目安です（決まりではありません）"), panel);
+  title->setObjectName(QStringLiteral("houseDevicesTitle"));
+  title->setWordWrap(true);
+  layout->addWidget(title);
+  auto* table = new QTableWidget(static_cast<int>(proposals->size()), 5, panel);
+  table->setObjectName(QStringLiteral("houseDevicesTable"));
+  table->setHorizontalHeaderLabels({tr("室"), tr("照明"), tr("スイッチ"), tr("コンセントなど"), tr("エアコン")});
+  table->verticalHeader()->hide();
+  table->setSelectionBehavior(QAbstractItemView::SelectRows);
+  const doc::LightModel rooms = doc::lightModel(modeler_.document());
+  for (int i = 0; i < table->rowCount(); ++i) {
+    const doc::RoomDeviceProposal& p = (*proposals)[static_cast<std::size_t>(i)];
+    int n[4] = {0, 0, 0, 0};
+    for (const doc::RoomDeviceRow& r : p.rows) {
+      if (!r.on) continue;
+      const std::string& group = doc::lightDeviceKind(r.kind)->group;
+      ++n[group == "light" ? 0 : group == "switch" ? 1 : group == "outlet" ? 2 : 3];
+    }
+    std::string level;
+    for (const doc::LightRoom& r : rooms.rooms)
+      if (r.id == p.room) level = r.level;
+    auto* name = new QTableWidgetItem(QString::fromStdString(level.empty() ? p.name : level + " " + p.name));
+    name->setFlags((name->flags() | Qt::ItemIsUserCheckable) & ~Qt::ItemIsEditable);
+    name->setCheckState(Qt::Checked);
+    table->setItem(i, 0, name);
+    for (int k = 0; k < 4; ++k) {
+      auto* item = new QTableWidgetItem(QString::number(n[k]));
+      item->setFlags(item->flags() & ~Qt::ItemIsEditable);
+      table->setItem(i, k + 1, item);
+    }
+  }
+  table->resizeColumnsToContents();
+  table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+  table->setMinimumHeight(200);
+  layout->addWidget(table, 1);
+  auto* buttons = new QHBoxLayout;
+  auto* apply = new QPushButton(tr("案として置く"), panel);
+  apply->setObjectName(QStringLiteral("houseDevicesApply"));
+  auto* leave = new QPushButton(tr("やめる"), panel);
+  leave->setObjectName(QStringLiteral("houseDevicesCancel"));
+  buttons->addWidget(apply);
+  buttons->addWidget(leave);
+  buttons->addStretch(1);
+  layout->addLayout(buttons);
+  dock->setWidget(panel);
+  addDockWidget(Qt::RightDockWidgetArea, dock);
+  dock->setFloating(false);
+  const auto outline = [this, proposals, table, apply] {
+    std::vector<doc::RoomDeviceRow> rows;
+    int chosen = 0;
+    for (int i = 0; i < table->rowCount(); ++i) {
+      if (table->item(i, 0)->checkState() != Qt::Checked) continue;
+      ++chosen;
+      const auto& p = (*proposals)[static_cast<std::size_t>(i)];
+      rows.insert(rows.end(), p.rows.begin(), p.rows.end());
+    }
+    viewport_->setPreview(LightTool::outlineOf(rows), false, true);
+    apply->setText(tr("案として置く（%1 室）").arg(chosen));
+    apply->setEnabled(chosen > 0);
+  };
+  connect(table, &QTableWidget::itemChanged, panel, [outline](QTableWidgetItem*) { outline(); });
+  connect(leave, &QPushButton::clicked, panel, [this, dock] {
+    viewport_->clearPreview();
+    dock->hide();
+    setStatus(tr("案をやめました（何も置いていません）"));
+  });
+  connect(apply, &QPushButton::clicked, panel, [this, dock, proposals, table] {
+    std::vector<doc::ObjectId> chosen;
+    for (int i = 0; i < table->rowCount(); ++i)
+      if (table->item(i, 0)->checkState() == Qt::Checked) chosen.push_back((*proposals)[static_cast<std::size_t>(i)].room);
+    const auto ids = doc::applyHouseDevices(modeler_, chosen);
+    if (!ids) {
+      reportError(QString::fromStdString(ids.error()));
+      return;
+    }
+    viewport_->clearPreview();
+    dock->hide();
+    setSelection({});
+    setStatus(tr("%1 個を案として置きました（Ctrl+Z で全部戻せます）。1 つずつ見て、よければ「確かめた」で案の印を外します").arg(ids.value().size()));
+    refreshPanels();
+  });
+  connect(dock, &QDockWidget::visibilityChanged, panel, [this, dock](bool visible) {
+    if (!visible && dock->isHidden()) viewport_->clearPreview();
+  });
+  outline();
+  dock->show();
+  dock->raise();
+  resizeDocks({dock}, {460}, Qt::Vertical);
+  resizeDocks({dock}, {460}, Qt::Horizontal);
+  setStatus(tr("%1 室の案を図に重ねました（まだ置いていません）。右のパネルで選んで「案として置く」").arg(proposals->size()));
 }
 
 void MainWindow::linkSelectedLights() {

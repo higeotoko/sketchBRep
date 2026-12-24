@@ -183,6 +183,8 @@ class MainWindow : public QMainWindow, public ToolHost {
   // Lane light1 (docs/lanes/light1.md, LightPanel.cpp): the 照明・電気 button, a room's proposal to accept, change or leave.
   void addLightToolbarButton(class QToolBar* bar);
   void showRoomDevicesPanel(const doc::RoomDeviceProposal& proposal);
+  void showHouseDevicesPanel();  // lane refcompare4: every room's proposal at once, put as 案
+  void confirmLights(const std::vector<doc::ObjectId>& ids);
   void linkSelectedLights();
   class LightTool* lightTool() const;
   void showAtticStorageDialog();

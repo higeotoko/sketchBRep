@@ -160,6 +160,52 @@ class LightingGui : public QObject {
     QCOMPARE(QString::fromStdString(doc::drawingChoices(m.document()).electricalPlans), QStringLiteral("on"));
   }
 
+  // Lane refcompare4: every room's proposal at once, put as 案; one confirmed, then the rest.
+  void theHousesProposalIsPutAndConfirmed() {
+    app::MainWindow w;
+    house(w);
+    auto& m = w.modeler();
+    QAction* all = entry(w, "lightHouseProposalAction");
+    QVERIFY(all);
+    const int steps = m.history().undoCount();
+    all->trigger();
+    QVERIFY2(w.lastError().isEmpty(), qPrintable(w.lastError()));
+    auto* dock = w.findChild<QDockWidget*>(QStringLiteral("roomDevicesDock"));
+    QVERIFY(dock && dock->isVisible());
+    auto* table = dock->findChild<QTableWidget*>(QStringLiteral("houseDevicesTable"));
+    QVERIFY(table && table->rowCount() >= 2);
+    QCOMPARE(m.history().undoCount(), steps);  // nothing placed yet
+    if (const QByteArray png = qgetenv("SBR_LIGHT_HOUSE_PNG"); !png.isEmpty()) {
+      QTest::qWait(200);
+      dock->grab().save(QString::fromLocal8Bit(png));
+    }
+    auto* apply = dock->findChild<QPushButton*>(QStringLiteral("houseDevicesApply"));
+    for (int r = 0; r < table->rowCount(); ++r) table->item(r, 0)->setCheckState(Qt::Unchecked);
+    QVERIFY(!apply->isEnabled());
+    table->item(0, 0)->setCheckState(Qt::Checked);
+    QVERIFY(apply->isEnabled());
+    apply->click();
+    QTest::qWait(50);
+    QVERIFY2(w.lastError().isEmpty(), qPrintable(w.lastError()));
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    const auto placed = doc::lightDevicesIn(m.document());
+    QVERIFY(!placed.empty());
+    for (const auto& d : placed) QVERIFY(d.proposed);
+    // One looked at, in the properties; then the rest from the menu.
+    w.setSelection({placed.front().id});
+    QTest::qWait(50);
+    auto* confirm = w.findChild<QPushButton*>(QStringLiteral("lightConfirm"));
+    QVERIFY(confirm);
+    confirm->click();
+    QTest::qWait(50);
+    QCOMPARE(doc::proposedLightDevices(m.document()), static_cast<int>(placed.size()) - 1);
+    QVERIFY(!w.findChild<QPushButton*>(QStringLiteral("lightConfirm")));
+    QAction* rest = entry(w, "lightConfirmAllAction");
+    QVERIFY(rest);
+    rest->trigger();
+    QCOMPARE(doc::proposedLightDevices(m.document()), 0);
+  }
+
   void aRoomsProposalIsShownChangedAndPut() {
     app::MainWindow w;
     house(w);
@@ -186,7 +232,7 @@ class LightingGui : public QObject {
     QVERIFY(light >= 0 && outlet >= 0);
     if (const QByteArray png = qgetenv("SBR_LIGHT_PNG"); !png.isEmpty()) {
       QTest::qWait(200);
-      w.screen()->grabWindow(w.winId()).save(QString::fromLocal8Bit(png));
+      dock->grab().save(QString::fromLocal8Bit(png));
     }
     // The air conditioner left out, an outlet's height changed.
     table->item(light, 0)->setCheckState(Qt::Unchecked);

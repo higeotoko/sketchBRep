@@ -142,6 +142,7 @@
 #include "sbr/doc/ConstructionSet.h"  // lane ceiling1
 #include "sbr/doc/Furnishing.h"
 #include "sbr/doc/FurnishingSheets.h"
+#include "sbr/doc/JoineryElevations.h"
 #include "sbr/doc/InteriorDetailSheets.h"  // lane interior1
 #include "sbr/doc/JoineryKeyPlan.h"  // lane workdraw1
 #include "sbr/doc/SectionDetailSheets.h"  // lane workdraw1
@@ -11150,7 +11151,10 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         const std::string detailName = planDetailTitle(storey);
         bool detailGiven = false;
         const double detailScale = sheetScaleFor(chosenScales, "plan_detail", detailName, spec.scale, &detailGiven);
-        for (PlanDetailSheet& d : planDetailSheets(document, *p.view, detailName, detailScale, spec.paper)) {
+        draw::ViewSpec cutPlan = *p.view;  // lane refcompare4: with where the sections are cut (their numbers put in below)
+        cutPlan.cutMarks.clear();
+        for (const Cut& c : cuts) cutPlan.cutMarks.push_back({c.point, c.toward, c.label, ""});
+        for (PlanDetailSheet& d : planDetailSheets(document, cutPlan, detailName, detailScale, spec.paper)) {
           Planned q{d.name, std::nullopt, std::nullopt, {}, std::move(d.view), detailScale};
           q.scaleKind = "plan_detail";
           q.chosenScale = detailScale;
@@ -11197,6 +11201,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       walls.paper = e.paper;
       kept.push_back(std::move(walls));
     }
+    for (JoineryElevationSheet& j : joineryElevationSheets(document, spec.paper))  // lane refcompare4
+      kept.push_back(Planned{j.name, std::nullopt, std::nullopt, {}, std::move(j.view), j.scale});
     std::vector<std::string> undrawnFurnishings;
     for (FurnishingSheet& f : furnishingSheets(document, spec.paper, &undrawnFurnishings)) kept.push_back(Planned{f.name, std::nullopt, std::nullopt, {}, std::move(f.view), f.scale});  // lane furniture1
     // Lane codereview3: with no 造作 that could be drawn there is no sheet to say so on: on the 造作表 as well.
@@ -11258,6 +11264,9 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     }
     for (Planned& p : planned) {
       if (p.table && p.table->title == "建具表") joineryForWork(document, *p.table);
+      if (p.table && p.table->title == "外部仕上表") exteriorFinishForWork(document, *p.table);  // lane refcompare4
+      for (draw::Table& t : p.beside)
+        if (t.title == "外部仕上表") exteriorFinishForWork(document, t);
       if (p.table) withinWorkSet(*p.table, workNames);
       for (draw::Table& t : p.beside) withinWorkSet(t, workNames);
       if (p.made) withinWorkSet(*p.made, workNames);
@@ -11777,6 +11786,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   if (only)  // a sheet that gives other sheets' numbers: of the whole set (those after it are not planned here)
     for (const Planned& q : planned) {
       if (q.name != only->name) continue;
+      if (q.made && planDetail(q.made->spec)) return giveUp();  // lane refcompare4: the 展開図's and the sections' numbers
       const auto points = [&](const draw::Table& t) { return std::find(t.headers.begin(), t.headers.end(), "詳しくは") != t.headers.end(); };
       if ((q.table && points(*q.table)) || std::any_of(q.beside.begin(), q.beside.end(), points) ||
           (q.made && std::any_of(q.made->calculationNotes.begin(), q.made->calculationNotes.end(),
@@ -11788,6 +11798,29 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     for (draw::Table& t : q.beside) numbersInTable(t);
     if (q.made)
       for (std::string& n : q.made->calculationNotes) n = sheetNumbersIn(std::move(n));
+  }
+  if (construction) {  // lane refcompare4: the plan details' marks
+    std::map<ObjectId, std::string> elevationOf;
+    const auto numberOf = [&](const std::string& name) {
+      const auto at = std::find(names.begin(), names.end(), name);
+      return at == names.end() ? std::string() : number(sheetOf[static_cast<std::size_t>(at - names.begin())] + 2);
+    };
+    bool any = false;
+    for (const Planned& q : planned) any = any || (q.made && planDetail(q.made->spec));
+    if (any)
+      for (const InteriorDetailSheet& e : interiorDetailSheets(document, spec.paper))
+        for (const ObjectId& room : e.rooms) elevationOf.emplace(room, numberOf(e.name));  // a room on two sheets: the first
+    for (Planned& q : planned) {
+      if (!q.made || !planDetail(q.made->spec)) continue;
+      numberDetailMarks(document, *q.made, [&](const ObjectId& room) {
+        const auto it = elevationOf.find(room);
+        return it == elevationOf.end() ? std::string() : it->second;
+      }, [&](const std::string& label) {
+        for (const Cut& c : cuts)
+          if (c.label == label) return numberOf(c.name);
+        return numberOf(label);  // a 矩計図 by its own name
+      });
+    }
   }
   laps("pairs and numbers");
   std::vector<std::optional<draw::Sheet>> bare(names.size());

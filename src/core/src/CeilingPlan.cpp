@@ -1000,6 +1000,13 @@ void addCeilingPlanMarks(const Document& document, const ViewSpec& spec, View& v
     view.bracingMarks.push_back(std::move(mark));
   }
 
+  {  // lane refcompare4: the lights still 案
+    const LightModel lights = lightModel(document);
+    const int storey = lights.storeyAt(spec.frame.Location().Z());
+    int n = 0;
+    for (const LightDevice& d : lightDevicesIn(document)) n += d.proposed && lightDeviceKind(d.kind)->place == "ceiling" && lights.storeyOf(d) == storey;
+    if (n > 0) view.calculationNotes.push_back(proposedDevicesNote(n));
+  }
   view.calculationNotes.push_back("天井を床に映して見た向き（平面図と同じ向き）。CH は室の床から天井までの高さ、C1・C2…は天井仕上表の記号。");
   if (std::any_of(view.symbols.begin(), view.symbols.end(), [](const std::string& k) { return k.rfind(kCeilingFinishSymbol, 0) == 0; }))
     view.calculationNotes.push_back("天井の模様は仕上の記号の見分けで、仕上材の割付ではありません。");

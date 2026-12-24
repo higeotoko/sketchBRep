@@ -56,6 +56,7 @@ struct LightDevice {
   bool earth = false, weatherproof = false;
   std::string product, note;
   bool guide = false;          // its height or count is still the usual one (目安), not the person's
+  bool proposed = false;       // lane refcompare4: put from the rooms' kinds (案), its place and number not yet a person's
   std::vector<ObjectId> switches;  // a light's switches that are there (gone ones are left out)
 };
 std::vector<LightDevice> lightDevicesIn(const Document& document);
@@ -67,6 +68,7 @@ struct LightDeviceInput {
   std::optional<gp_Dir> front;
   std::optional<int> count;
   std::optional<bool> earth, weatherproof, guide;
+  std::optional<bool> proposed;  // lane refcompare4: 案; false: a person has looked at it
   std::optional<std::string> product, note;
 };
 Result<ObjectId> placeLightDevice(Modeler& modeler, const LightDeviceInput& input);
@@ -159,8 +161,21 @@ void setRowHeight(RoomDeviceRow& row, double height);
 Result<RoomDeviceProposal> proposeRoomDevices(const Document& document, const ObjectId& room);
 // The rows that are `on`, placed and joined to their switches: one undo step. A height or a count the person changed is
 // theirs, no 目安 (`edited`: the rows' keys).
+// `proposed` (lane refcompare4): they stay marked 案 until a person confirms them (confirmLightDevices).
 Result<std::vector<ObjectId>> applyRoomDevices(Modeler& modeler, const RoomDeviceProposal& proposal,
-                                               const std::set<std::string>& edited = {});
+                                               const std::set<std::string>& edited = {}, bool proposed = false);
+
+// Lane refcompare4 (docs/lanes/refcompare4.md): the whole house at once, for a house without lights and outlets. The rooms
+// with something to offer, from the lowest storey; nothing is placed by asking.
+std::vector<RoomDeviceProposal> proposeHouseDevices(const Document& document);
+// Those rooms' usual devices put, one room after another (each room's offered again with what the rooms before got), every
+// one marked 案: one undo step. The devices there already stay, and their kinds are not offered again.
+Result<std::vector<ObjectId>> applyHouseDevices(Modeler& modeler, const std::vector<ObjectId>& rooms);
+// A person has looked at them: no longer 案 (a height that is still the usual one stays 目安). One undo step; how many were.
+Result<int> confirmLightDevices(Modeler& modeler, const std::vector<ObjectId>& ids);
+int proposedLightDevices(const Document& document);
+// What a sheet says of `count` devices still 案; empty for none.
+std::string proposedDevicesNote(int count);
 
 // ---- the drawing
 
@@ -180,6 +195,7 @@ struct ElectricalPlan {
   std::vector<gp_Pnt2d> points;
   std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> blanks;  // the words' boxes, where the plan's lines stop
   std::vector<std::pair<std::string, std::vector<gp_Pnt2d>>> rooms;  // the rooms' names and outlines on the plan
+  std::set<std::size_t> proposedRooms;  // lane refcompare4: of those, the ones with devices still 案: 「（案）」 by the name
   std::set<std::string> symbols;  // for the legend: "light:<order>.<variant>|words"
   std::vector<std::string> notes;
   // Lane ceiling2, with ViewSpec::electricalInFull only: the lights' distances from the walls and from one another, the

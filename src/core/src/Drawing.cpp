@@ -1906,7 +1906,7 @@ int prepareHiddenLines(const doc::Document& document, const std::vector<ViewSpec
 
 // Section cut marks (docs/132), plans only: the marks of spec.cutMarks on the view. Nothing else of a view is made of
 // the cut marks (they are added to it, and left out again of a view cut to a window: clipToWindow).
-static void addCutLines(const ViewSpec& spec, View& view) {
+void detail::addCutLines(const ViewSpec& spec, View& view) {
   if (spec.kind != ViewKind::Plan) return;
   const Projection proj(spec.frame);
   for (const ViewSpec::CutMark& c : spec.cutMarks) {
@@ -1920,6 +1920,7 @@ static void addCutLines(const ViewSpec& spec, View& view) {
     cut.look = gp_Dir2d(l.X(), l.Y());
     cut.label = c.label;
     cut.sheet = c.sheet;
+    cut.ends = doc::planDetail(spec) ? 1 : 0;
     view.cuts.push_back(cut);
   }
 }
@@ -1949,7 +1950,7 @@ Result<View> makeView(const doc::Document& document, const ViewSpec& spec) {
     Result<View> marked = makeView(document, bare);
     if (marked) {
       marked.value().spec.cutMarks = spec.cutMarks;  // the view's spec is the one asked for
-      if (!spec.window) addCutLines(spec, marked.value());
+      if (!spec.window) detail::addCutLines(spec, marked.value());
     }
     return *store->views.put(key, std::make_shared<const Result<View>>(std::move(marked)), store->run);
   }
@@ -2507,7 +2508,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           else along = gp_Vec2d(1, 0);
           const gp_Vec2d right(along.Y(), -along.X());
           const gp_Pnt2d mid((centre[best].XY() + centre[best + 1].XY()) / 2);
-          view.bracingMarks.push_back(View::BracingMark::led(mid.Translated(right * (2.5 * sp)), mid, doc::fenceLabel(f), 2.5));
+          // Lane refcompare4: on the 外構図 by the 外構表's own mark (塀1…).
+          const std::string mark = spec.framingPreset == doc::kExteriorPlanPreset ? "塀" + std::to_string(&f - fences.fences.data() + 1) + " " : std::string();
+          view.bracingMarks.push_back(View::BracingMark::led(mid.Translated(right * (2.5 * sp)), mid, mark + doc::fenceLabel(f), 2.5));
         }
       }
       std::string legend = "塀：";
@@ -4562,7 +4565,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   }
 
   // Section cut marks (docs/132): plans only.
-  addCutLines(spec, view);
+  detail::addCutLines(spec, view);
   // Grids: lines across the view with their names; spans between them.
   if (spec.grid) {
     for (const doc::Object& o : document.objects()) {

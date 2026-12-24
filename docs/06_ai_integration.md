@@ -378,6 +378,7 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 
 [docs/lanes/light1.md](lanes/light1.md)：`place_device` の種類に `ceiling_light`・`downlight`・`wall_light`・`switch`・`switch_3way`・`outlet`・`data_outlet`（LAN）・`tv_outlet`・`ac_indoor`・`ac_outdoor`。`position` は壁の近く・室の中の点でよく（z はその階の高さならどこでも）、種類に合う壁の面か天井に付く（答えの `placed_as`）。`height`（床から）・`count`（口数・連数）・`earth`・`weatherproof`・`product`・`note`。`front` か `snap: false` を渡すと、渡した位置のまま。`devices` で一覧を 1 呼び。`change_device` も同じキー。
 `place_device_row {kind, from, to, count, height?, ports?}`：並べて置く。`room_device_proposal {room}`（読むだけ）：室の種類と広さからの案。数・高さはどれも「目安」とその出どころ（`basis`）付き。人に見せてから `apply_room_devices {room, rows?: [{key, on, height, count, position}]}`（`rooms` で何室でも 1 呼び）で置く。`room` は id か名前（同じ名前があれば「2FL トイレ」）。
+家の全部を 1 回で（[docs/lanes/refcompare4.md](lanes/refcompare4.md)）：`house_device_proposal`（読むだけ）で室ごとの案、`apply_room_devices {all: true}` で置く。案から置いた物には「案」の印（`list_devices` の `proposed`）が付き、図と器具表に【案】（案）と出る。人が見て「よい」と言った物だけ `confirm_devices {ids | rooms | all: true}` か `change_device {id, confirmed: true}` で印を外す。`apply_room_devices` の `confirmed: true` は、人がその行を見て決めた時だけ。
 `set_light_switches {lights, switches}`（`items` で一覧）：どのスイッチでどの照明を点けるか。図では同じ字（イ・ロ・ハ…）。どれも読み返しは `list_devices`（`height`・`count`・`guide`＝目安のまま・`switches`・`letters`）。1 呼びが 1 回の Undo。
 `set_drawing_choices {electrical_plans: "on"}`：電灯・コンセント図（階ごと）と器具表を図面一式の「全部」の最後に入れる（初めは off。提出用・保存用には入らない）。
 
