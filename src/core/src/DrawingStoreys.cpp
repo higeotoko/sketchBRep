@@ -2,6 +2,7 @@
 // cut belongs to (its openings over and under the cut are drawn too), what of the storeys below a plan of an upper storey
 // shows (a 下屋 seen from above, not cut), and the line where a roof runs into a wall in elevations.
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <set>
@@ -237,6 +238,35 @@ std::vector<std::pair<gp_Pnt, gp_Pnt>> roofWallMeetLines(const doc::Document& do
     }
   }
   return out;
+}
+
+void gridsOfStorey(View& view) {
+  if (view.spec.kind != ViewKind::Plan || view.spec.window) return;
+  std::array<double, 2> lo{1e300, 1e300}, hi{-1e300, -1e300};  // along X, along Y
+  const auto add = [&](const gp_Pnt2d& p) {
+    lo = {std::min(lo[0], p.X()), std::min(lo[1], p.Y())};
+    hi = {std::max(hi[0], p.X()), std::max(hi[1], p.Y())};
+  };
+  bool cut = false;
+  for (const Item& i : view.items) {
+    if (i.kind == Item::Kind::Text || i.kind == Item::Kind::Image) continue;
+    // What the plan cuts; on a 耐力壁配置図 its walls not counted too (thin lines); on a 断熱範囲図 the ranges.
+    const bool own = i.pen == Pen::Cut || i.pen == Pen::Insulation;
+    if (!own && !((!view.spec.bracingFloor.empty() || view.spec.insulation) && i.pen == Pen::Visible)) continue;
+    cut = cut || own;
+    for (const gp_Pnt2d& p : i.points) add(p);
+  }
+  if (!cut) return;
+  for (int family = 0; family < 2; ++family) {
+    const int axis = family == 1 ? 1 : 0;
+    const auto past = [&](const GridMark& g) {
+      if (!g.inPlan || g.family != family) return false;
+      const double c = axis == 1 ? g.point.Y() : g.point.X();
+      return c < lo[axis] - 300.0 || c > hi[axis] + 300.0;
+    };
+    const auto left = std::count_if(view.grids.begin(), view.grids.end(), [&](const GridMark& g) { return g.inPlan && g.family == family && !past(g); });
+    if (left >= 2) view.grids.erase(std::remove_if(view.grids.begin(), view.grids.end(), past), view.grids.end());
+  }
 }
 
 std::vector<std::pair<gp_Pnt, gp_Pnt>> partOverCutLines(const TopoDS_Shape& shape, double cutZ) {
