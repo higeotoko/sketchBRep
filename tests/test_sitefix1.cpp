@@ -268,6 +268,13 @@ TEST_F(SiteFixSection, TheSectionsLeadersEndInWhatTheyName) {
       EXPECT_TRUE(on) << k.text;
     }
   }
+  // The ceiling pointed at further in, clear of the 軒桁's words under it; the application's as before.
+  const auto ceiling = [](const draw::View& view) {
+    for (const auto& k : view.members)
+      if (has(k.text, "天井")) return k.at.X();
+    return 0.0;
+  };
+  EXPECT_NEAR(std::abs(ceiling(v) - ceiling(old)), 350.0, 1.0);
   EXPECT_EQ(walls, 2);
   EXPECT_EQ(sashes, 2);
   std::string notes;
