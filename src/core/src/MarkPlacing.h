@@ -147,6 +147,7 @@ struct Chain {
   gp_Pnt2d origin;
   gp_Vec2d d, n;
   std::vector<double> points;
+  std::vector<std::string> words{};  // lane sitefix3: what a span says instead of its length (「240×5段＝1,200」); empty: the length
 };
 inline std::vector<Item> chainLines(const Chain& c, double off, std::optional<double> foot, double sp) {
   std::vector<Item> out;
@@ -177,7 +178,7 @@ inline std::optional<std::vector<Item>> chainValues(const Chain& c, double off, 
   std::vector<Item> placed;
   for (std::size_t k = 0; k + 1 < c.points.size(); ++k) {
     const double a = c.points[k], b = c.points[k + 1];
-    const std::string value = thousands(b - a);
+    const std::string value = k < c.words.size() && !c.words[k].empty() ? c.words[k] : thousands(b - a);
     const double wide = wordWidth(value, height) * sp;
     const bool fits = b - a > wide + 1.2 * sp;
     std::vector<std::pair<double, bool>> spots;  // (its middle along, over the line)

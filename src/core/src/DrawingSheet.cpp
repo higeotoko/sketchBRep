@@ -4453,8 +4453,9 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   if (framing && !view.symbols.count("foundation_pile") && !spec.forSubmission) {  // lane pile2: with the piles, in the notes; lane submitset
     // Lane floorfound: with a legend, over its title (凡例) instead of under its rows (the 1階床伏図's five rows ran into them).
     const double noteY = framingLegend ? kMargin + kTitleH + 3 : kMargin + 4;
-    items.push_back(
-        text(Pen::Text, P(kLeftMargin + 2, noteY), "概略検討用／断面・接合未照査", 2.5, 0, 0));
+    // Lane sitefix3 (B-2): in the construction set, with where what is left is told together.
+    items.push_back(text(Pen::Text, P(kLeftMargin + 2, noteY),
+                         std::string("概略検討用／断面・接合未照査") + (view.spec.workInFull || view.spec.forWork ? "（一覧は「着工前に確かめる事」）" : ""), 2.5, 0, 0));
     // lane structdraw (C-1): the foundation's 「別途確認」 only when the plan says it (no foundation plan in the model)
     const bool unknownFoundation = std::any_of(view.notes.begin(), view.notes.end(), [](const std::string& n) {
       return n.find("基礎形状の有無") != std::string::npos;

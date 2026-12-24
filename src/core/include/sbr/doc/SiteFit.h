@@ -11,6 +11,8 @@
 //   door_off_earth_floor   a door in an outer wall over an earth floor (土間) whose foot is not at the earth floor's height
 //   sill_across_entrance   a sill (土台) running on across such a door over the earth floor's top
 //   kitchen_on_earth_floor a kitchen, a cooker or a hood standing over the part of a room that is an earth floor
+//   underfloor_unreached   a part of the underfloor with no 床下点検口 in it and no 人通口 to one that has (UnderfloorReach.h)
+//   underfloor_no_hatch    no 床下点検口 in the model at all
 // and, already told by the check under its own name, for the sheets only:
 //   bolt_in_passage (FoundationRebar.h), insulation_over_layer (SheetAgreement.h)
 
