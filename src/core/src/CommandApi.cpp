@@ -10859,7 +10859,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "permit_changes" /* lane change1 */, "roof_types", "roof_info", "sloped_beams" /* lane nobori1 */, "sloped_ceiling" /* lane nobori4 */, "stair_info", "room_at", "ventilation_calc", "list_types", "balcony_info",
       "list_fitting_types", "layer_quantities", "opening_schedule", "room_schedule", "list_equipment", "fire_envelope",
       "area_table", "list_rooms", "column_n_values", "get_levels", "member_info", "drawing_labels",
-      "site_info", "fire_spread_conditions", "list_devices", "get_section",
+      "site_info", "site_passage", "fire_spread_conditions", "list_devices", "get_section",
       "bearing_walls",  // lane bearingwall (M-5)
       "propose_structure_fixes",  // lane fix1
       "frame_from_walls",  // lane wallframe (M-6)

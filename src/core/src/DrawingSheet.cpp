@@ -2353,7 +2353,8 @@ void placeValuesInSpans(std::vector<Item>& items, const View& view, const std::v
 // Lane sitedims (docs/406 その 24・その 12 の 5, the site plan's dimension tiers): each value, with every dimension's lines
 // already drawn (`values`: the value's index in `items`, its own lines just before it from `firsts`):
 //  1. over its line where nothing crosses it (another tier's extension line included);
-//  2. else under its line or beyond one of its ends, as docs/369, where clear of every line and word;
+//  2. else along its line, between its ends (lane refcompare1: a long one, 「隣地境界線 14,800」, went past the line's end), under
+//     its line or beyond one of its ends, as docs/369, where clear of every line and word;
 //  3. else taken out (引き出し) on a leader from the middle of its line to the nearest clear place;
 // in 2 and 3 only on its own tier's side of the site's edge (DimensionMark::keep): a distance's value stays in the site,
 // an outer size's outside it. Where nothing is clear it stays over its line (the sheet check then names it, for F6).
@@ -2448,7 +2449,10 @@ static void placeTieredValues(std::vector<Item>& items, const View& view, const 
       const gp_Vec2d up(-std::sin(value.angle), std::cos(value.angle));
       const double halfText = textWidth(value.text, value.height) * s / 2;
       const gp_Pnt2d mid((da.XY() + db.XY()) / 2);
-      std::vector<gp_Pnt2d> candidates{gp_Pnt2d(mid.XY() - up.XY() * ((1.0 + value.height + 0.6) * s))};  // under the line
+      std::vector<gp_Pnt2d> candidates;
+      for (double by = 2.5 * s; by <= length / 2 - halfText - 1.5 * s; by += 2.5 * s)
+        for (const double side : {1.0, -1.0}) candidates.emplace_back(original.XY() + along.XY() * (side * by));
+      candidates.emplace_back(mid.XY() - up.XY() * ((1.0 + value.height + 0.6) * s));  // under the line
       for (const double lift : {0.0, value.height + 0.8})
         for (const double further : {1.5, 4.0, 6.5})
           for (const double side : {1.0, -1.0})

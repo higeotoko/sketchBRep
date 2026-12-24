@@ -35,7 +35,7 @@ struct RefCompare1 : testing::Test {
   // One storey, 7.28 x 3.64 m: a living room with a big window and a 玄関 with its door on the south; the road is on the south.
   void house(double window = 2400) {
     ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", -500}}, {{"name", "1FL"}, {"elevation", 0}}}}});
-    const std::string wall = ok("create_wall", {{"points", {{0, 0}, {7280, 0}, {7280, 3640}, {0, 3640}, {0, 0}}}, {"thickness", 120}, {"height", 2700}})["id"];
+    const std::string wall = ok("create_wall", {{"points", {{0, 0}, {7280, 0}, {7280, 3640}, {0, 3640}, {0, 0}}}, {"thickness", 120}, {"height", 2700}})["ids"][0];
     ok("create_wall", {{"points", {{5460, 0}, {5460, 3640}}}, {"thickness", 120}, {"height", 2700}});
     living = ok("create_room", {{"at", {2700, 1800}}, {"name", "居間"}})["id"];
     hall = ok("create_room", {{"at", {6400, 1800}}, {"name", "玄関"}})["id"];
@@ -43,13 +43,14 @@ struct RefCompare1 : testing::Test {
     ok("place_openings", {{"host", wall}, {"face_normal", {0, -1, 0}}, {"at", {2700, -60, 1000}}, {"width", window}, {"height", 2000}, {"sill", 0}, {"fitting", {{"type", "sliding_double"}}}});
     ok("place_openings", {{"host", wall}, {"face_normal", {0, -1, 0}}, {"at", {6370, -60, 1000}}, {"width", 900}, {"height", 2000}, {"sill", 0}, {"fitting", {{"type", "swing_single"}}}});
     ASSERT_TRUE(m.setRoomDaylight(living, "dwelling", "equipment"));
-    ok("set_project_outline", {{"main_use", "一戸建ての住宅"}});
+    ok("set_project_outline", {{"items", {{"main_use", "一戸建ての住宅"}}}});
   }
   void site(double x0 = -3000, double x1 = 11000) {
     const std::string s = ok("create_polygon", {{"points", {{x0, -4000, 0}, {x1, -4000, 0}, {x1, 7000, 0}, {x0, 7000, 0}}}})["id"];
     ok("set_site_boundary", {{"outline", s}, {"source", "架空の測量図"}});
     ok("set_site_road", {{"start", {x0, -4000, 0}}, {"end", {x1, -4000, 0}}, {"width_m", 4.0}, {"frontage_m", (x1 - x0) / 1000},
                          {"kind", "法42条1項1号道路"}, {"source", "架空の測量図"}});
+    ok("set_site_zone", {{"zone", "residential"}, {"source", "確認用"}});
   }
   draw::View plan() {
     const auto v = draw::makeView(m.document(), draw::sitePlanView());
@@ -93,6 +94,8 @@ TEST_F(RefCompare1, TheMainEntranceIsMarkedFromTheEntrancesDoor) {
 TEST_F(RefCompare1, AHouseWithWindowsIsNotAskedForTheWay) {
   house();
   site();
+  // The roof: what the window's daylight factor is worked out from.
+  ok("create_roof", {{"outline", json::array({{0, 0}, {7280, 0}, {7280, 3640}, {0, 3640}})}, {"kind", "gable"}, {"height", 2700}, {"pitch", 4}});
   const auto r = sitePassageReview(m.document());
   EXPECT_EQ(r.applies, "対象外") << r.reason;
   EXPECT_EQ(r.state, "対象外");
@@ -147,14 +150,28 @@ TEST_F(RefCompare1, AWayThroughTheWallOrShortOfTheRoadIsTold) {
   EXPECT_EQ(r.states[0], "要確認");
   EXPECT_NE(r.words[0].find("道の境界まで届いていない"), std::string::npos) << r.words[0];
   EXPECT_NE(r.words[1].find("建物の壁"), std::string::npos) << r.words[1];
+  // A fence along the whole road closes it; one open there, or one taken down, does not.
+  const auto fence = [&](const json& lines, const std::string& status) {
+    json fences = json::array();
+    for (const auto& l : lines) fences.push_back({{"points", l}, {"structure", "fence"}, {"fence_height_mm", 1200}, {"status", status}});
+    ok("set_site_passage", {{"passages", {{{"points", {{6370, 0}, {6370, -4000}}}, {"width_mm", 1000}}}}});
+    ok("set_site_fences", {{"fences", fences}});
+    const auto review = sitePassageReview(m.document());
+    return review.words.empty() ? std::string("none") : review.words[0];
+  };
+  const json whole = json::array({json::array({{-3000, -4000}, {11000, -4000}})});
+  const json open = json::array({json::array({{-3000, -4000}, {5800, -4000}}), json::array({{6900, -4000}, {11000, -4000}})});
+  EXPECT_NE(fence(whole, "new").find("塀がかかる"), std::string::npos);
+  EXPECT_EQ(fence(whole, "remove").find("塀"), std::string::npos);
+  EXPECT_EQ(fence(open, "new").find("塀"), std::string::npos);
 }
 
 TEST_F(RefCompare1, OtherUsesAndSizes) {
   house();
   site();
-  ok("set_project_outline", {{"main_use", "共同住宅"}});
+  ok("set_project_outline", {{"items", {{"main_use", "共同住宅"}}}});
   EXPECT_EQ(sitePassageReview(m.document()).applies, "適用");  // 法別表第一（い）欄（二）: 「住宅」 in its name is not a house
-  ok("set_project_outline", {{"main_use", "事務所"}});
+  ok("set_project_outline", {{"items", {{"main_use", "事務所"}}}});
   EXPECT_EQ(sitePassageReview(m.document()).applies, "未判定");
 }
 
@@ -197,4 +214,13 @@ TEST_F(RefCompare1, TheSitePlansSidesHaveTheirNamesAndTheNotesAreFewer) {
   all = notes(plan());
   EXPECT_EQ(count(all, "架空の測量図"), 1) << all;
   EXPECT_NE(all.find("根拠の資料：道路・塀＝架空の測量図"), std::string::npos) << all;
+  // Another sheet of the same set: its number alone.
+  const auto fence = [&](const std::string& source) {
+    ok("set_site_fences", {{"fences", {{{"points", {{-3000, 7000}, {11000, 7000}}}, {"structure", "fence"}, {"fence_height_mm", 1200}, {"status", "new"}}}}, {"source", source}});
+    return notes(plan());
+  };
+  ok("set_site_road", {{"start", {-3000, -4000, 0}}, {"end", {11000, -4000, 0}}, {"width_m", 4.0}, {"frontage_m", 14.0},
+                       {"kind", "法42条1項1号道路"}, {"source", "架空の町の申請図一式 A-1 配置図"}});
+  all = fence("架空の町の申請図一式 A-2 立面図");
+  EXPECT_NE(all.find("道路＝架空の町の申請図一式 A-1 配置図／塀＝同 A-2 立面図"), std::string::npos) << all;
 }

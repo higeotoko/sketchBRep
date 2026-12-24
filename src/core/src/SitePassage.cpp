@@ -11,6 +11,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Porch.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SiteFence.h"
 #include "sbr/doc/SmokeWindowless.h"
 
 namespace sbr::doc {
@@ -80,6 +81,14 @@ std::vector<Edge> groundWalls(const Document& document) {
       }
     if (!out.empty()) break;  // the first storey that has rooms: the way is on the ground
   }
+  return out;
+}
+// The fences that will stand (not those taken down).
+std::vector<Edge> fenceLines(const Document& document) {
+  std::vector<Edge> out;
+  for (const SiteFence& f : siteFencesOf(document).fences)
+    if (f.status != "remove")
+      for (std::size_t i = 1; i < f.points.size(); ++i) out.push_back({f.points[i - 1], f.points[i]});
   return out;
 }
 double nearest(const Point& p, const std::vector<Edge>& edges) {
@@ -263,7 +272,7 @@ SitePassageReview sitePassageReview(const Document& document) {
 
   const SitePassages given = sitePassagesOf(document);
   const Sides sides = sidesOf(document);
-  const auto walls = groundWalls(document);
+  const auto walls = groundWalls(document), fences = fenceLines(document);
   bool below = false, missing = false, ask = false;
   for (const SitePassage& p : given.passages) {
     std::string state, words = p.widthMm > 0 ? "幅員 " + mm(p.widthMm) + " mm" : std::string("幅員 未入力");
@@ -277,7 +286,7 @@ SitePassageReview sitePassageReview(const Document& document) {
     }
     if (p.widthMm > 0) {
       const double half = p.widthMm / 2;
-      bool wall = false, edge = false;
+      bool wall = false, edge = false, fence = false;
       double run = 0;
       for (std::size_t i = 1; i < p.points.size(); ++i) {
         const Point &a = p.points[i - 1], &b = p.points[i];
@@ -288,10 +297,12 @@ SitePassageReview sitePassageReview(const Document& document) {
           const Point at{a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t};
           if (run + l * t > half + 100.0 && nearest(at, walls) < half - 1.0) wall = true;
           if (nearest(at, sides.others) < half - 1.0) edge = true;
+          if (nearest(at, fences) < half - 1.0) fence = true;
         }
         run += l;
       }
       if (wall) doubts.push_back("幅の中に建物の壁（壁芯）がかかる");
+      if (fence) doubts.push_back("幅の中に塀がかかる");
       if (edge) doubts.push_back("幅の中に隣地境界線がかかる");
     }
     for (const auto& d : doubts) words += "、" + d;
@@ -355,7 +366,7 @@ PermitCheck sitePassageCheck(const Document& document) {
     c.details = (r.applies == "適用" ? "令第127条で当たります：" : "令第127条で当たるかを決められません：") + r.reason +
                 "。当たる時は、屋外への出口から道又は公園、広場その他の空地まで、幅員 " + mm(r.requiredMm) + " mm 以上の通路が要ります（" + r.requiredWhy + "）。";
     for (std::size_t i = 0; i < r.words.size(); ++i) c.details += "\n通路 " + std::to_string(i + 1) + "：" + r.states[i] + "（" + r.words[i] + "）";
-    if (r.words.empty()) c.details += "\n通路：未入力。敷地 > 敷地内の通路を入れる で、出口から道までの線と幅員を入れると配置図に出ます。";
+    if (r.words.empty()) c.details += "\n通路：未入力。敷地 > 敷地内の通路・主な出入口 で、出口から道までの線と幅員を入れると配置図に出ます。";
     c.details += "\n幅員は入れた値との比べで、適合の判定ではありません（令第127条・第128条、e-Gov 2026-12-24 確認）。";
   }
   return c;

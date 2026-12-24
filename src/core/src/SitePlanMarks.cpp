@@ -142,7 +142,16 @@ void gatherSiteSources(std::vector<std::string>& notes) {
   }
   if (sources.empty()) return;
   std::string words = "根拠の資料：";
-  for (const auto& [paper, what] : sources) words += (&paper == &sources.front().first ? "" : "／") + what + "＝" + paper;
+  // The same set of papers with another sheet's number: 「同 0-7 西側立面図」 for the words up to the last space they share.
+  std::string named;
+  for (const auto& [paper, what] : sources) {
+    std::size_t shared = 0;
+    for (std::size_t i = 0; i < std::min(paper.size(), named.size()) && paper[i] == named[i]; ++i)
+      if (paper[i] == ' ') shared = i;
+    const bool same = shared >= 24;  // eight characters or more
+    words += (&paper == &sources.front().first ? "" : "／") + what + "＝" + (same ? "同" + paper.substr(shared) : paper);
+    if (!same) named = paper;
+  }
   notes.push_back(words);
 }
 
@@ -466,7 +475,7 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
             const gp_Pnt c(xFrom, ys[k], z), d(xFrom, ys[k + 1], z);
             onTier({uv(c), uv(d), offset(c, gp_Vec(xLine - c.X(), 0, 0)), grouped(ys[k + 1] - ys[k])}, -1);
           }
-          dimensionNote += "、建物の外形（敷地の端〜壁芯〜敷地の端）";
+          dimensionNote += "、建物の外形（敷地の端〜壁芯〜敷地の端のつながった寸法）";
         }
         all.Add(gp_Pnt(right ? xLine + 3.0 * sp : xLine - 3.0 * sp, below ? yLine - 3.0 * sp : yLine + 3.0 * sp, z));
       }
