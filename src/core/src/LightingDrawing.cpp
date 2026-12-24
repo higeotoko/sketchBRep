@@ -249,7 +249,13 @@ void nameInRooms(const ElectricalPlan& plan, double unit, draw::View& view) {
       }
   std::vector<draw::View::BracingMark> left;
   for (draw::View::BracingMark& m : view.bracingMarks) {
-    const auto room = std::find_if(plan.rooms.begin(), plan.rooms.end(), [&](const auto& r) { return r.first == m.text && within2d(r.second, m.at); });
+    auto room = std::find_if(plan.rooms.begin(), plan.rooms.end(), [&](const auto& r) { return r.first == m.text && within2d(r.second, m.at); });
+    const bool full = view.spec.electricalInFull;
+    if (full && room == plan.rooms.end()) {
+      // Lane ceiling2: stepped off a device out of its room (a small one): the one room of its name, not the one it is over.
+      const auto named = [&](const auto& r) { return r.first == m.text; };
+      if (std::count_if(plan.rooms.begin(), plan.rooms.end(), named) == 1) room = std::find_if(plan.rooms.begin(), plan.rooms.end(), named);
+    }
     draw::Item text;
     text.kind = draw::Item::Kind::Text;
     text.pen = draw::Pen::Text;
@@ -268,12 +274,18 @@ void nameInRooms(const ElectricalPlan& plan, double unit, draw::View& view) {
       }
       return out;
     };
-    for (int tries = 0; tries < 2 && lines.empty() && room != plan.rooms.end(); ++tries) {
+    // Lane ceiling2: the construction set's, then smaller, then turned upright, before it goes out on a leader.
+    for (int tries = 0; tries < (full ? 4 : 2) && lines.empty() && room != plan.rooms.end(); ++tries) {
+      if (tries >= 2) {
+        parts = {m.text};
+        text.height = std::min(m.height, 2.5);
+        text.angle = tries == 3 ? std::acos(-1.0) / 2 : 0.0;
+      }
       if (tries == 1) {
         std::vector<std::size_t> starts;
         for (std::size_t k = 0; k < m.text.size(); ++k)
           if ((static_cast<unsigned char>(m.text[k]) & 0xC0) != 0x80) starts.push_back(k);
-        if (starts.size() < 4) break;
+        if (starts.size() < 4) continue;
         const std::size_t cut = starts[starts.size() / 2];
         parts = {m.text.substr(0, cut), m.text.substr(cut)};
       }
@@ -296,6 +308,20 @@ void nameInRooms(const ElectricalPlan& plan, double unit, draw::View& view) {
         }
     }
     if (lines.empty()) {
+      if (full && room != plan.rooms.end()) {  // its leader's point: in its room, off the symbols and the words
+        Box2 all;
+        for (const gp_Pnt2d& p : room->second) all.add(p.X(), p.Y());
+        const gp_Pnt2d middle((all.x0 + all.x1) / 2, (all.y0 + all.y1) / 2);
+        double nearest = 1e300;
+        for (double x = all.x0 + unit; x < all.x1; x += 0.5 * unit)
+          for (double y = all.y0 + unit; y < all.y1; y += 0.5 * unit) {
+            const gp_Pnt2d c(x, y);
+            const Box2 dot{x - 0.5 * unit, y - 0.5 * unit, x + 0.5 * unit, y + 0.5 * unit};
+            if (c.Distance(middle) >= nearest || !within2d(room->second, c)) continue;
+            if (std::any_of(taken.begin(), taken.end(), [&](const Box2& t) { return dot.hits(t, 0.0); })) continue;
+            nearest = c.Distance(middle), m.at = c;
+          }
+      }
       left.push_back(std::move(m));
       continue;
     }

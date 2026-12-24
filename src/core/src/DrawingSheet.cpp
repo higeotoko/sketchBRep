@@ -3756,7 +3756,9 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
         if (spec.paper == p.name) room = p.w - kMargin - kLeftMargin - 2 * kPad;
     placeBracingMarks(items, marks, s, view.spec.title, spec.labelPlacements, floors, view.leaderAngle,
                       view.spec.kind == ViewKind::SitePlan, spec.labelEdits, tierBands,
-                      view.floorPlan || view.spec.kind == ViewKind::Section ? &onWhite : nullptr, room);  // lane hlast, lane f6, lane draw3
+                      // Lane ceiling2: a name of the construction set's 電灯・コンセント図 has been tried all over its room
+                      // (nameInRooms): out on its leader, not over the lines of a hall whose outline holds a small room's too.
+                      (view.floorPlan && !view.spec.electricalInFull) || view.spec.kind == ViewKind::Section ? &onWhite : nullptr, room);  // lane hlast, lane f6, lane draw3
   }
   // Lane draw3 (A-11・S-16): the thin lines under a room's name written in its room over them stop short of it (白抜き):
   // the lines and polylines other than the walls' cut, the frame and the words' own leaders.
