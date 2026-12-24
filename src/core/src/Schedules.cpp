@@ -46,6 +46,7 @@
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/FoundationInsulation.h"  // lane energyfix
 #include "sbr/doc/SheetAgreement.h"  // lane energyfix
+#include "sbr/doc/SiteFit.h"  // lane sitefix1
 #include "sbr/doc/SmokeWindowless.h"  // lane smoke2
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/EnvelopePerformance.h"  // docs/lanes/energy2b.md
@@ -1606,6 +1607,16 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
                          "開口の幅が脇の柱の内法より広いか、開口が柱の間の真ん中からずれています。建具の寸法と開口の位置を、"
                          "柱の内法に収まるように設計で確かめます。",
                      edged, true});
+  }
+  {  // Lane sitefix1: what does not fit when built as drawn (the 実施図's notes and check_drawing_set say the same).
+    std::string words;
+    std::vector<ObjectId> ids;
+    for (const SiteFit& f : siteFits(document)) {
+      if (f.elsewhere) continue;
+      words += (words.empty() ? "" : "\n") + f.text + "。" + f.todo + "。";
+      ids.insert(ids.end(), f.ids.begin(), f.ids.end());
+    }
+    if (!words.empty()) out.push_back({"納まらない所（基礎・床・玄関）", "要確認", words, ids, true});
   }
   // docs/334: the devices the plan is to show where they are (規則第1条の3 表1 の平面図).
   {
@@ -10077,7 +10088,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     // Lane hfinish: or at the scale the person chose (its words placed for that scale).
     bool given = false;
     const double chosen = sheetScaleFor(chosenScales, "framing", framing->title, spec.scale, &given);
-    const draw::ViewSpec at = markedAtScale(*framing, chosen);  // lane symscale: chosen or not
+    draw::ViewSpec at = markedAtScale(*framing, chosen);  // lane symscale: chosen or not
+    at.forWork = spec.purpose == kConstructionPurpose;  // lane sitefix1: what does not fit, marked and told on it
     if (const auto first = draw::makeView(document, at)) {
       // Lane drawmarks (§11, the owner's answer「1:50 にそろえて」): at its scale always; cut into parts at grid lines (or
       // on a larger paper) when it does not fit the set's paper, never made smaller.
@@ -10610,6 +10622,15 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         for (const draw::Table& t : p.beside) names.push_back(t.title);
       }
       if (draw::Table words = specSheetTable(document, names); !words.rows.empty()) kept.push_back(Planned{kSpecSheetTitle, std::nullopt, std::move(words), {}});
+    }
+    {  // Lane sitefix1: what does not fit when built as drawn, on the sheets it is read on (the views' own: Drawing.cpp).
+      const std::vector<SiteFit> fits = siteFits(document);
+      for (Planned& p : kept) {
+        if (!p.table) continue;
+        for (std::string& note : siteFitNotes(fits, p.table->title)) p.table->notes.push_back(std::move(note));
+        if (p.table->title == kBuildUpTableTitle)
+          if (std::string note = waterproofSheetNote(document); !note.empty()) p.table->notes.push_back(std::move(note));
+      }
     }
     std::stable_sort(kept.begin(), kept.end(),
                      [](const Planned& a, const Planned& b) { return constructionSheet(a.name).order < constructionSheet(b.name).order; });

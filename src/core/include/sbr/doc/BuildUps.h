@@ -33,5 +33,6 @@ BuildUps buildUps(const Document& document);
 // The rooms' ceiling symbols alone (the 天井伏図's), numbered through the building from the lowest storey.
 std::map<ObjectId, std::string> ceilingCodes(const Document& document);
 // 部位の構成表; no rows without a build-up.
+inline constexpr const char* kBuildUpTableTitle = "部位の構成表";
 draw::Table buildUpTable(const Document& document);
 }  // namespace sbr::doc
