@@ -16741,7 +16741,9 @@ void GuiPhase1::schedulesAreReadFromTheModelAndTheirMarksShowOnThePlan() {
   const auto steps=m.history().undoCount();
   match->click();
   QTRY_COMPARE(m.history().undoCount(),steps+1);
-  for(const auto& o:*m.openings(south)){
+  const auto matched=m.openings(south);
+  QVERIFY(matched);
+  for(const auto& o:*matched){
     QVERIFY(std::abs(o.width-1400)<1e-6);
     QVERIFY(std::abs(o.height-1000)<1e-6);
   }

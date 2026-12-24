@@ -68,9 +68,15 @@ python3 tools/fuzz/run.py <sbr_fuzz> <空の出力フォルダー> 60 4 10 file:
 
 - `Robust1.*` を ASan + UBSan つきで全部合格。保存の途中で強制終了（25 回）・ディスクがいっぱい・`.tmp` が書けない時も、元のファイルが丸ごと残る。
 - 正しいファイルの結果は変わらない：例題 6 件（E〜I・N）を開いて保存した .sbr は、直す前の版と 1 バイトも違わない。DXF 7・JWW・DAE・BREP・IGES・3DM の取り込みは、毎回変わる id をそろえると、答えも保存した中身も同じ。STEP はこの比べに入れていない（命令が無く、画面からだけ使うため）。
-- コアの全 2,220 テストを ASan + UBSan つきで：実行中（終わったら結果を書く）。
+- コアの全 2,220 テストを ASan + UBSan つきで一通り：合格 2,180、もともと飛ばす物 27（計測用、SketchUp SDK や手元だけのファイルが要る物）、途中で止まった物 13。止まった物は次の通り。
+  - 11 件：OCCT 7.6.3 の隠線の中（§5）。普通のビルドでは 11 件とも合格。検査つきでは、この 11 件の止まった所より後は確かめられていない。
+  - 2 件（`DrawSmall.InsulationLinePenIsTheProjects`、`Foundation.ManualTopReportsPackingMismatchAndCanReturnToAutomatic`）：テストの側で、もう消えた一時の値を読んでいた。直して合格。同じ形をソース全体で探し、GUI テストの 1 か所も直した。
+  - 切った検査：漏れ（`detect_leaks=0`）と、確保と解放の組の違い（`alloc_dealloc_mismatch=0`）。どちらも OCCT の中で出るため。この 2 種類は、うちのコードについても確かめていない。
+  - openNURBS の起動時に UBSan の知らせが 1 種類出る（ライブラリの中の初期化）。うちのコードからの知らせは 0。
+- 普通のビルドで `Robust1.*` は全部合格。強制終了のテストは、時間だけで止めていたので、書き始める前ばかり止めて落ちる事があった（元のファイルは毎回無事）。書きかけのファイルが現れてから止める形に直し、混んだ機械でも含めて 30 回続けて合格。
+- MCP の命令を例題 I に 638 回：命令の引数で落ちる物は無し。時間切れ 3 回と、試験機のメモリの上限（3 GB）に触れた物 2 回を、1 つずつ流し直した。上限の 2 件は最後まで終わる（検査つきは起動だけで約 1.35 GB。最大 1.8 GB）。時間切れの 3 件は図面一式を作る遅い命令で、1 件は 112 秒で終わり、2 件は上と同じ OCCT の隠線の中で止まった（§5）。
 
-**GUI 自動確認済み**（Linux、Xvfb）：保存と自動保存の 6 件（`autosaveWritesInTheBackground`、`autosaveRecoveryAndBackups`、`state03SaveWhileDrawingKeepsTheLastState`、`drawPushPullSaveReopen`、`scenesSaveRestoreAndPersist`、`aiSaveCopyIsOnByDefault`）。GUI の残りは手元で動かしていない。
+**GUI 自動確認済み**（Linux、Xvfb）：保存と自動保存の 6 件（`autosaveWritesInTheBackground`、`autosaveRecoveryAndBackups`、`state03SaveWhileDrawingKeepsTheLastState`、`drawPushPullSaveReopen`、`scenesSaveRestoreAndPersist`、`aiSaveCopyIsOnByDefault`）。ほかに、直したテスト `schedulesAreReadFromTheModelAndTheirMarksShowOnThePlan` も合格。GUI の残りは手元で動かしていない。
 
 **Windows 実機確認**：していない。Windows でのビルドも手元ではしていない（保存を「ディスクに届くまで待つ」所は Windows 用に別の書き方をしている）。
 
@@ -85,4 +91,4 @@ python3 tools/fuzz/run.py <sbr_fuzz> <空の出力フォルダー> 60 4 10 file:
 - **おすすめの次の手**：他のソフトのファイルは、別のプロセス（`sbr_cli`）で .sbr に変えてから読む。中で落ちても、案件は無事で「壊れたファイル」と言える。大きめの作り替えなので、このレーンではしていない。
 - 設定の JSON（`settings`）の整数を直接読む所（約 110 か所）は、範囲の検査を入れていない。上の試しでは落ちる物は出ていない。
 - 部品の入れ子は 300 段まで。Linux の普通のビルドで、300 段の読み書きに 0.7〜1 MB のスタックを使った。Windows の画面のスレッドは 1 MB なので、これより深いと落ちるはず（Windows では確かめていない）。300 段を超える部品を作ると、保存の確かめで断られる。
-- **隠線の計算**：長い建物の伏図（テスト `LongFrame` の 2 件）で、OCCT 7.6.3 の `HLRBRep_Data::NextInterference` が配列の外を読む。普通のビルドでは 5 件とも合格。Windows で使う OCCT 8.0.1 で同じ事が起きるかは見ていない。
+- **隠線の計算**：伏図・断面などを作るテスト 11 件で、OCCT 7.6.3 の `HLRBRep_Data::NextInterference` が配列の外を読む（渡し方は `Drawing.cpp` の `hiddenLinesOf` の普通の使い方）。検査つきの時だけ止まり、普通のビルドでは 11 件とも合格。例題 I の図面一式でも、検査つきでは同じ所で止まる事がある。普通のビルドでも、運が悪いと図面を作る時に落ちうる。防ぐなら、隠線をいつも別のプロセス（`DrawHiddenJobs.h` の worker）で計算する形がおすすめ。読み込みと検査の外なので、このレーンではしていない。Windows で使う OCCT 8.0.1 で同じ事が起きるかは見ていない。

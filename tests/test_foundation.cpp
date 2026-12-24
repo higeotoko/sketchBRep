@@ -171,7 +171,8 @@ TEST_F(Foundation, SharedFrameSillsAndRotatedParentAreSupported) {
 
 TEST_F(Foundation, ManualTopReportsPackingMismatchAndCanReturnToAutomatic) {
   ring();auto r=generate({{"inputs",{{"sources",ids},{"top_z",300}}}});const std::string root=r["foundation"];
-  for(const auto& s:check(root)["sources"]) EXPECT_EQ(s["packing_gap_matches"],false);
+  const auto checked=check(root);
+  for(const auto& s:checked["sources"]) EXPECT_EQ(s["packing_gap_matches"],false);
   r=generate({{"replace",root},{"inputs",{{"top_z",nullptr}}}});
   EXPECT_NEAR(r["top_z"].get<double>(),400,1e-6);
   EXPECT_FALSE(r["inputs"].contains("top_z"));

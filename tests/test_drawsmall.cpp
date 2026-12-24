@@ -270,7 +270,8 @@ TEST_F(DrawSmall, InsulationLinePenIsTheProjects) {
   EXPECT_DOUBLE_EQ(now["width"].get<double>(), 1.0);
   const json set = ok("set_drawing_pen", {{"line", "insulation"}, {"color", "#e60012"}, {"width", 0.7}});
   EXPECT_EQ(set["color"], "#E60012");
-  auto lines = withPen(plan(1100, true).items, Pen::Insulation);
+  const auto drawn = plan(1100, true);  // kept: the lines point into it
+  auto lines = withPen(drawn.items, Pen::Insulation);
   ASSERT_EQ(lines.size(), 1u);
   EXPECT_EQ(lines[0]->rgb, 0xE60012);
   EXPECT_DOUBLE_EQ(lines[0]->width, 0.7);
