@@ -53,7 +53,8 @@ class GuiMcpAudit1 : public QObject {
     w.show();
     const std::string path = dir.filePath(QStringLiteral("申請書.docx")).toStdString();
     const json args = {{"path", path}, {"form", "application"}};
-    QVERIFY(!call(w, "export_permit_form", args).value("ok", true));  // files are off until the person allows them
+    w.aiBridge()->setDebugMode(false);  // on unless the person turned it off
+    QVERIFY(!call(w, "export_permit_form", args).value("ok", true));  // the person does not allow files
     w.aiBridge()->setDebugMode(true);
     QVERIFY(good(call(w, "export_permit_form", args)));
     QFile file(QString::fromStdString(path));
