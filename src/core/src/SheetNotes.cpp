@@ -1,6 +1,7 @@
 // Lane sheetnotes (docs/lanes/sheetnotes.md): the drawings' and tables' missing words. See sbr/doc/SheetNotes.h.
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/SheetNotes.h"
+#include "sbr/doc/SlopedCeiling.h"  // lane refcompare1
 #include "sbr/doc/FoundationInsulation.h"  // lane energyfix
 
 #include <algorithm>
@@ -426,6 +427,23 @@ std::map<ObjectId, VentilationRoute> ventilationRoutes(const Document& document)
   return out;
 }
 
+// Lane refcompare1: 令第21条第2項: the average height of a sloped ceiling = the volume under it over the floor (内法).
+std::string averageCeilingWords(const Document& document, const ObjectId& room) {
+  const auto c = slopedCeilingOfRoom(document, room);
+  if (!c || c->area <= 0) return {};
+  double flat = 0, sloped = 0, flatVolume = 0, slopedVolume = 0;
+  for (const auto& p : c->pieces) {
+    (p.flat ? flat : sloped) += p.area / 1e6;
+    (p.flat ? flatVolume : slopedVolume) += p.area * p.mean / 1e9;
+  }
+  std::string words = "天井の下の容積 " + fixed(c->volume / 1e9, 3) + " m³";
+  if (flat > 0.0005 && sloped > 0.0005)
+    words += "（勾配の部分 " + fixed(slopedVolume, 3) + "＋水平の部分 " + fixed(flatVolume, 3) + "）";
+  words += "÷内法の床面積 " + fixed(c->area / 1e6, 3) + " m²＝" + fixed(c->average / 1000, 3) + " m（低い所 " + fixed(c->lowest / 1000, 3) +
+           "・高い所 " + fixed(c->highest / 1000, 3) + "。令第21条第2項）";
+  return words;
+}
+
 draw::Table ventilationVolumeTable(const Document& document) {
   draw::Table t;
   t.title = "必要換気量の計算（全体）";
@@ -533,6 +551,12 @@ draw::Table ventilationVolumeTable(const Document& document) {
              "設計換気量：" + designFrom + "。合否の判定ではありません。",
              "判定は機器ごと：1 台が 2 以上の居室に係る時は、それぞれの必要有効換気量の合計以上（令第20条の8 第1項第一号イ(2)）。判定の行の"
              "気積・必要量はその機器の受け持ちの合計、換気回数は有効換気量÷気積です。"};
+  // Lane refcompare1 (規則第1条の3 表二（十）「有効換気量…及びその算出方法」, 令第21条第2項): h of a room with a sloped ceiling is its
+  // average height: how it was worked out, not only the figure.
+  for (const Row& r : rows)
+    if (r.room->ceilingSloped)
+      if (const std::string words = averageCeilingWords(document, r.room->id); !words.empty())
+        t.notes.push_back("平均天井高　" + r.room->name + "：" + words);
   for (const auto& c : carried) t.notes.push_back("受け持ち　" + c);
   if (onRoute > 0)  // lane hfinish
     t.notes.push_back("（経路）：居室ではないが、居室から排気までの換気経路（換気経路の表）に入る室。令第20条の7 第1項第一号の括弧書き"

@@ -72,6 +72,7 @@ struct SiteDimensionTiers {
   static constexpr double distanceBeyond = 3.0;
   static constexpr double faceBeside = 4.0;
 };
+void gatherSiteSources(std::vector<std::string>& notes);  // lane refcompare1: the inputs' papers in one note
 // docs/lanes/roofparts1.md: an elevation's words for the parts on the roofs (軒樋・竪樋…), each kind once.
 void addRoofPartElevationMarks(const doc::Document& document, const ViewSpec& spec, View& view);
 std::vector<bool> addElevationSiteMarks(const doc::Document& document, const ViewSpec& spec, double groundZ, double left, double right,
@@ -88,6 +89,7 @@ void siteBuildingLines(const doc::Document& document, const ViewSpec& spec, std:
 // 柱の面の位置・垣又はさくの構造・区域の境界線), on the elevations (垣又はさくの構造) and the sections' note of its height line.
 void addDistrictSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View& view);
 // Lane smallfix8: the site plan's legend words of 法54条's wall setback line and of the 地区計画's wall position limit line.
+inline constexpr const char* kSitePassageLegend = "敷地内の通路（令128条）";  // lane refcompare1
 inline constexpr const char* kWallSetbackLegend = "外壁後退ライン（法54条）";
 inline constexpr const char* kDistrictWallLimitLegend = "壁面の位置の限度の線（地区計画）";
 // `named`: addElevationSiteMarks's answer (lane smallfix8: the note names only the fences named on this elevation, by

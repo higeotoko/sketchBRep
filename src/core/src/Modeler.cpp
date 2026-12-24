@@ -3,6 +3,7 @@
 #include "sbr/doc/RoofPartsJson.h"
 #include "TrimWall.h"  // lane trimedit
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
+#include "sbr/doc/SitePassage.h"  // lane refcompare1
 #include "sbr/doc/ExteriorWorks.h"  // lane exterior1
 #include "sbr/InputGuard.h"  // lane robust1
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
@@ -4881,6 +4882,14 @@ Status Modeler::setExteriorWorks(const std::string& json) {  // lane exterior1
   if (!normalized) return Status::failure(normalized.error());
   if (*normalized == document_.settings().exteriorWorks) return Status::success();
   editSettings(document_, history_, "Exterior Works", [&](PersistentSettings& s) { s.exteriorWorks = *normalized; });
+  return Status::success();
+}
+
+Status Modeler::setSitePassages(const std::string& json) {  // lane refcompare1
+  const auto normalized = normalizeSitePassages(json);
+  if (!normalized) return Status::failure(normalized.error());
+  if (*normalized == document_.settings().sitePassage) return Status::success();
+  editSettings(document_, history_, "Site Passages", [&](PersistentSettings& s) { s.sitePassage = *normalized; });
   return Status::success();
 }
 

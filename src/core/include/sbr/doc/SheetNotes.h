@@ -43,6 +43,8 @@ void finishScheduleColumns(const Document& document, const RoomSchedule& rooms, 
 // 必要有効換気量, 設計換気量 and the 設計換気回数 against 0.5 回/h; the ventilation equipment's 品番 and the power's frequency
 // (計画概要の項目 power_frequency). No rows when no room has a 必要有効換気量 or there is no airflow given.
 draw::Table ventilationVolumeTable(const Document& document);
+// Lane refcompare1: how the average height of a room's sloped ceiling was worked out (令第21条第2項: 容積÷床面積); empty: not sloped.
+std::string averageCeilingWords(const Document& document, const ObjectId& room);
 // The rooms that are not 居室 but on a 居室's way to its exhaust, read as 居室 by 令第20条の7 第1項第一号's 括弧書き (常時開放
 // された開口部を通じて …, for that whole 節): the n of the 居室 whose way it is, and whether one of those is of a dwelling.
 struct VentilationRoute {
