@@ -274,6 +274,7 @@ add_executable(sbr_core_tests
   test_ceiling.cpp  # 実施図の一式・天井伏図 (docs/lanes/ceiling1.md)
   test_workdraw.cpp  # lane workdraw1 (docs/lanes/workdraw1.md)
   test_exterior.cpp  # lane exterior1
+  test_refcompare1.cpp  # docs/lanes/refcompare1.md
   test_partialdetails.cpp  # lane exterior1
   test_plandetail.cpp  # 平面詳細図 (docs/lanes/plandetail.md)
   test_sitefix2.cpp  # lane sitefix2 (docs/lanes/sitefix2.md)
