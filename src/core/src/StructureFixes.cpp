@@ -501,7 +501,7 @@ nlohmann::json applyStructureFixes(doc::Modeler& m, const nlohmann::json& a, con
   step(10, "今の NG を数えています");
   const int before = failCount(target.document());
   json applied = json::array(), hardware = json::array();
-  const bool nested = target.history().inGroup();
+  const int outer = target.history().groupDepth();
   target.history().beginGroup("直し案を入れる");
   try {
     if (!walls.empty()) {
@@ -521,7 +521,7 @@ nlohmann::json applyStructureFixes(doc::Modeler& m, const nlohmann::json& a, con
     }
     for (const json& p : chosen) applied.push_back(p.at("id"));
   } catch (const std::exception& e) {
-    if (!nested && target.history().inGroup()) target.history().abortGroup();
+    target.history().abortTo(outer);
     throw std::runtime_error(std::string("選んだ案を入れられません（全部取り消しました）：") + e.what());
   }
   target.history().endGroup();

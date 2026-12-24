@@ -537,7 +537,7 @@ FireDistrictClause fireDistrictClause(const Document& document) {
   const StoreyCount count = storeyCount(document);
   const int floors = c.zone == "fire" ? count.all() : count.above;  // 階数 / 地階を除く階数
   const AreaTable areas = areaTable(document);
-  const bool areaKnown = areas.legalTotal > 0;
+  const bool areaKnown = areas.legalTotal > 0 && legalFloorKnown(areas);  // lane codereview3: not a part of the storeys as the whole
   const double total = areaKnown ? permitTotalFloorArea(document, areas) : areas.legalTotal / 1e6;
   char area[48];
   std::snprintf(area, sizeof area, "%.2f", total);

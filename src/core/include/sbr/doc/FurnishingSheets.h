@@ -18,7 +18,8 @@ struct FurnishingSheet {
 };
 inline constexpr const char* kFurnishingSheetTitle = "造作の図";
 inline constexpr const char* kFurnishingTableTitle = "造作表";
-std::vector<FurnishingSheet> furnishingSheets(const Document& document, const std::string& paper = "A3");
+std::vector<FurnishingSheet> furnishingSheets(const Document& document, const std::string& paper = "A3",
+                                              std::vector<std::string>* notDrawn = nullptr);  // `notDrawn`: 「造3（why）」
 // No rows: the model has neither.
 draw::Table furnishingTable(const Document& document);
 }  // namespace sbr::doc

@@ -139,7 +139,8 @@ SepticRequirement septicRequirement(const std::string& zone, std::optional<doubl
 
 SepticPeopleReference septicPeopleReference(const Document& document) {
   SepticPeopleReference r;
-  r.area = permitTotalFloorArea(document, areaTable(document));
+  const AreaTable areas = areaTable(document);
+  r.area = legalFloorKnown(areas) ? permitTotalFloorArea(document, areas) : 0.0;  // lane codereview3
   if (r.area <= 0) {
     r.words = "延べ面積が出ない（床・室が無い）ので、JIS A 3302 の住宅の式の参考値は出せない";
     return r;

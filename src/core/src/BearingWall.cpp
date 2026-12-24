@@ -999,6 +999,7 @@ nlohmann::json addBearingWall(doc::Modeler& m, const nlohmann::json& a) {
   if (!a.contains("expected_revision") && !m.history().inGroup())
     throw std::runtime_error("Preview first and supply expected_revision, or apply inside a revision-checked batch/proposal");
   kept.trial.reset();
+  const int openBefore = m.history().groupDepth();
   m.history().beginGroup("耐力壁を入れる");
   try {
     json foundations = json::array();
@@ -1006,10 +1007,10 @@ nlohmann::json addBearingWall(doc::Modeler& m, const nlohmann::json& a) {
     if (const auto done = m.setWallCalculation(t.p.wallInputs.dump()); !done) throw std::runtime_error(done.message());
     m.history().endGroup();
   } catch (const Refused& r) {
-    m.history().abortGroup();
+    m.history().abortTo(openBefore);
     throw std::runtime_error(refusalText(r.list));
   } catch (...) {
-    m.history().abortGroup();
+    m.history().abortTo(openBefore);
     throw;
   }
   out["preview"] = false;
@@ -1054,6 +1055,7 @@ nlohmann::json removeBearingWall(doc::Modeler& m, const nlohmann::json& a) {
   }
   if (!a.contains("expected_revision") && !m.history().inGroup())
     throw std::runtime_error("Preview first and supply expected_revision, or apply inside a revision-checked batch/proposal");
+  const int openBefore = m.history().groupDepth();
   m.history().beginGroup("耐力壁を外す");
   try {
     json foundations = json::array();
@@ -1062,10 +1064,10 @@ nlohmann::json removeBearingWall(doc::Modeler& m, const nlohmann::json& a) {
     if (const auto done = m.setWallCalculation(in.dump()); !done) throw std::runtime_error(done.message());
     m.history().endGroup();
   } catch (const Refused& r) {
-    m.history().abortGroup();
+    m.history().abortTo(openBefore);
     throw std::runtime_error(refusalText(r.list));
   } catch (...) {
-    m.history().abortGroup();
+    m.history().abortTo(openBefore);
     throw;
   }
   out["preview"] = false;
@@ -1344,13 +1346,14 @@ nlohmann::json addFrameColumn(doc::Modeler& m, const nlohmann::json& a) {
     if (!refusals.empty()) throw Refused(refusals);
     if (!a.contains("expected_revision") && !m.history().inGroup())
       throw std::runtime_error("Preview first and supply expected_revision, or apply inside a revision-checked batch/proposal");
+    const int openBefore = m.history().groupDepth();
     m.history().beginGroup("架構に柱を立てる");
     try {
       json made = json::array();
       makeFrame(m, f.root->id, inputs, a, made);
       m.history().endGroup();
     } catch (...) {
-      m.history().abortGroup();
+      m.history().abortTo(openBefore);
       throw;
     }
     out["preview"] = false;
@@ -1441,7 +1444,8 @@ nlohmann::json addBearingWalls(doc::Modeler& m, const nlohmann::json& a, const s
     if (preview) scratch.copyFrom(m);
     doc::Modeler& target = preview ? scratch : m;
     json foundations = json::array();
-    const bool nested = target.history().inGroup();
+    const int outer = target.history().groupDepth();
+    const bool nested = outer > 0;
     if (!preview) {
       if (!a.contains("expected_revision") && !nested)
         throw std::runtime_error("Preview first and supply expected_revision, or apply inside a revision-checked batch/proposal");
@@ -1490,12 +1494,12 @@ nlohmann::json addBearingWalls(doc::Modeler& m, const nlohmann::json& a, const s
                               {"existing_m", r.value("existing_m", json())}, {"required_m", r.value("required_m", json())},
                               {"status", r.value("status", json())}});
     } catch (...) {
-      if (!preview && !nested && target.history().inGroup()) target.history().abortGroup();
+      if (!preview) target.history().abortTo(outer);
       throw;
     }
     if (!preview) {
       if (!refusals.empty()) {
-        if (!nested) target.history().abortGroup();
+        target.history().abortTo(outer);
         throw Refused(refusals);
       }
       target.history().endGroup();

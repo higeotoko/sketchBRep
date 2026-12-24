@@ -146,6 +146,11 @@ draw::Table energyDesignStatement(const Document& document, const std::string& d
     std::vector<std::string> values, needs, verdicts;
     for (const auto& r : insulation.rows) {
       if (r.size() < 7 || r[0].rfind(part, 0) != 0) continue;
+      if (r[3] == "未入力" && r[2] == "—") {  // lane codereview3: parts with no insulation given
+        values.push_back("断熱材の入力なし " + r[4] + " か所");
+        verdicts.push_back(r[6]);
+        continue;
+      }
       values.push_back(r[1] + "　厚さ " + r[2] + " mm　" + r[3]);
       needs.push_back(r[5]);
       verdicts.push_back(r[6]);
@@ -176,6 +181,11 @@ draw::Table energyDesignStatement(const Document& document, const std::string& d
     std::vector<std::string> values, needs, verdicts, outsideValues, outsideNeeds, outsideVerdicts;
     for (const auto& r : insulation.rows) {
       if (r.size() < 7 || r[0].rfind("床", 0) != 0) continue;
+      if (r[3] == "未入力" && r[2] == "—") {  // lane codereview3
+        values.push_back("断熱材の入力なし " + r[4] + " か所");
+        verdicts.push_back(r[6]);
+        continue;
+      }
       const bool outside = r[0] == "床（外気に接する部分）";
       (outside ? outsideValues : values).push_back(r[1] + "　厚さ " + r[2] + " mm　" + r[3]);
       (outside ? outsideNeeds : needs).push_back(r[5]);

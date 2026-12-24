@@ -974,6 +974,10 @@ std::vector<ChecklistRow> checklistRows(const Document& document) {
       if (r.size() < 7 || r[0].rfind(part, 0) != 0) continue;
       if (r[0] == "床（外気に接する部分）") continue;  // lane energyext: its own row below
       verdicts.push_back(r[6]);
+      if (r[3] == "未入力" && r[2] == "—") {  // lane codereview3: parts with no insulation given
+        values.add("断熱材の入力なし " + r[4] + " か所");
+        continue;
+      }
       needs.add(r[5]);
       values.add(r[1] + " " + r[2] + " mm " + r[3]);
     }

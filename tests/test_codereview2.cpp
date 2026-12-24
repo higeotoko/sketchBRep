@@ -181,13 +181,16 @@ TEST_F(CodeReview2, WhatIsNotFilledInIsNotSettled) {
   EXPECT_TRUE(openings) << left.dump().substr(0, 1500);
 }
 
-// A step whose refusal takes the group back: the batch says so (it answered the box as made, with nothing in the model).
+// A step refused in the middle of its own group (lane codereview3: the groups are nested, so it takes back its own edits alone; it
+// took the box made before it too, and answered it as made).
 TEST_F(CodeReview2, ABatchSaysWhenARefusalTookItBack) {
   const json made = {{"command", "create_box"}, {"args", {{"origin", {0, 0, 0}}, {"width", 100}, {"depth", 100}, {"height", 100}}}};
   const json refused = {{"command", "set_site_boundary"}, {"args", {{"points", {{0, 0}, {1, 0}}}}}};
-  const json r = run("batch", {{"atomic", false}, {"commands", {made, refused, made}}});
-  EXPECT_FALSE(r.value("ok", true)) << r.dump();
-  EXPECT_TRUE(has(r.value("error", std::string()), "step 2")) << r.dump();
+  const json r = ok("batch", {{"atomic", false}, {"commands", {made, refused, made}}});
+  EXPECT_FALSE(r.at("results")[1].value("ok", true)) << r.dump();
+  EXPECT_EQ(m.document().objects().size(), 2u);
+  EXPECT_FALSE(m.history().inGroup());
+  ASSERT_TRUE(m.undo());
   EXPECT_TRUE(m.document().objects().empty());
   // a plain refusal does not end the batch: the others are made, one undo step
   const json kept = ok("batch", {{"atomic", false}, {"commands", {made, {{"command", "no_such_command"}, {"args", json::object()}}, made}}});

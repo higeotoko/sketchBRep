@@ -465,7 +465,7 @@ bool Viewport::toolCall(const std::function<void()>& call) {
     if (tool_) tool_->cancel();
     // A step group the tool had opened is taken back whole, so later
     // edits do not pile into it.
-    if (modeler_.history().inGroup()) modeler_.history().abortGroup();
+    modeler_.history().abortTo(0);
   } catch (...) {
   }
   clearPreview();

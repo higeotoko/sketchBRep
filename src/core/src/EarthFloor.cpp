@@ -726,6 +726,7 @@ Result<std::string> makeEarthFloor(Modeler& m, const std::string& argsJson) {
   json result = {{"room", roomId}, {"name", s.name}, {"whole", s.whole}, {"outline", points(s.outline)}, {"floor_offset", s.floorOffset},
                  {"top_z", s.top()}, {"thickness", s.thickness}, {"area_m2", std::round(std::abs(area2(s.outline)) / 2 / 1e4) / 100},
                  {"notes", json::array()}};
+  const int openBefore = m.history().groupDepth();
   m.history().beginGroup("Earth Floor");
   try {
     const auto fail = [](const Status& st) {
@@ -784,7 +785,7 @@ Result<std::string> makeEarthFloor(Modeler& m, const std::string& argsJson) {
         result["notes"].push_back("上がり框の一部は、床組・柱と重ならない置き方が見つからず、重なったままです（干渉検査で場所が分かります）。");
     }
   } catch (const std::exception& e) {
-    m.history().abortGroup();
+    m.history().abortTo(openBefore);
     return R::failure(e.what());
   }
   m.history().endGroup();
@@ -811,6 +812,7 @@ Result<std::string> removeEarthFloor(Modeler& m, const std::string& argsJson) {
   const auto kept = earthFloorOf(m.document(), *marker);
   if (!kept) return R::failure("室「" + marker->name + "」に土間はありません");
   json result = {{"room", roomId}, {"name", kept->name}, {"notes", json::array()}};
+  const int openBefore = m.history().groupDepth();
   m.history().beginGroup("Remove Earth Floor");
   try {
     const auto fail = [](const Status& st) {
@@ -824,7 +826,7 @@ Result<std::string> removeEarthFloor(Modeler& m, const std::string& argsJson) {
     doorsTo(m, *kept, std::nullopt, result);
     remake(m, roomId, nullptr, true, true, result);
   } catch (const std::exception& e) {
-    m.history().abortGroup();
+    m.history().abortTo(openBefore);
     return R::failure(e.what());
   }
   m.history().endGroup();

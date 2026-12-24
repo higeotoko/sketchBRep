@@ -25,7 +25,7 @@ const std::map<std::string, SheetMatch>& sheetMatches() {
       {"図面リスト", {{"図面リスト"}, {}, 1}},
       {"附近見取図", {{"付近見取図", "附近見取図"}, {}, 1}},
       {"配置図", {{"配置図"}, {"耐力壁"}, 1}},
-      {"各階平面図", {{"平面図"}, {"断熱範囲", "耐力壁"}, 1}},
+      {"各階平面図", {{"平面図"}, {"断熱範囲", "耐力壁", "金物", "求積"}, 1}},  // lane codereview3: as DrawingSetCheck's isFloorPlan
       {"床面積求積図", {{"床面積求積図"}, {}, 1}},
       {"2面以上の立面図", {{"立面図"}, {}, 2}},
       {"2面以上の断面図", {{"断面図"}, {"断熱範囲", "高さ制限"}, 2}},
@@ -141,11 +141,11 @@ IntakeReview intakeReview(const Document& document, const DrawingSet* set, const
     } else if (r.check == "agreement_form") {
       add("必要", "アプリで出力（第一面）", "第二面の手続の要否・状況は資料に基づいて記入");
     } else if (r.check == "power_of_attorney") {
-      const std::string agent = value("agent");
+      const std::string agent = value("form_agent_name").empty() ? value("agent") : value("form_agent_name");  // lane codereview3: as the form
       if (agent.empty()) add("該当時", "該当しない（候補）", "計画概要に代理者がない");
       else add("必要（候補）", "アプリ外", "代理者「" + agent + "」。委任状と申請書第２面の記載の整合を確認");
     } else if (r.check == "supervisor") {
-      const std::string supervisor = value("supervisor");
+      const std::string supervisor = value("form_supervisor_name").empty() ? value("supervisor") : value("form_supervisor_name");  // lane codereview3
       add("必要", supervisor.empty() ? "要確認" : "記載あり",
           supervisor.empty() ? "計画概要に工事監理者がない（未定の場合は未定と記載）" : "工事監理者「" + supervisor + "」");
     } else if (r.check == "structural_review") {
@@ -287,7 +287,7 @@ IntakeReview intakeReview(const Document& document, const DrawingSet* set, const
       fee.state = "床面積を確認";
     } else {
       const double raw = area.legalTotal / 1e6;
-      fee.area = std::round(raw * 100.0) / 100.0;
+      fee.area = permitTotalFloorArea(document, area);  // lane codereview3: the 延べ面積 as the form writes it (第三面 11 欄)
       fee.known = true;
       fee.fee = regionConfirmationFee(*region, fee.area, &fee.bracket);
       std::string rawBracket;
@@ -319,7 +319,10 @@ IntakeReview intakeReview(const Document& document, const DrawingSet* set, const
                          ? region->completionEnergyDetachedAdd
                          : bracketFee(region->completionEnergyDetachedBrackets, fee.area, &line.bracket);
         if (!line.applies)
-          line.basis = !detached ? "主要用途が一戸建ての住宅でない" : "計画概要の省エネ計画の提出が「提出済」でない（省エネ適判を受けない）";
+          line.basis = value("main_use").empty() ? "未入力：計画概要の主要用途が空（一戸建ての住宅なら加算があるかもしれない）"
+                       : !detached ? "主要用途が一戸建ての住宅でない"
+                       : value("energy_plan").empty() ? "未入力：計画概要の省エネ計画の提出が空"
+                                                      : "計画概要の省エネ計画の提出が「提出済」でない（省エネ適判を受けない）";
         fee.inspections.push_back(line);
       }
       // docs/400 (A5-4): the energy review's own fee (第139号の23) for a detached house, by the evaluation method the
@@ -334,10 +337,12 @@ IntakeReview intakeReview(const Document& document, const DrawingSet* set, const
             if (const auto it = outline->attributes.find("energy_route"); it != outline->attributes.end()) route = it->second;
         IntakeFee::Line line{"省エネ適合判定の判定手数料", "", region->energyReviewNote, 0, false};
         const std::string method = route == "spec" ? "u" : route == "performance" ? "a" : "";
-        if (!detached) {
+        if (value("main_use").empty()) {  // lane codereview3: not given is not 「not one」
+          line.basis = "未入力：計画概要の主要用途が空";
+        } else if (!detached) {
           line.basis = "主要用途が一戸建ての住宅でない（一戸建て以外は住宅部分・非住宅部分の面積の区分）";
         } else if (!reviewed) {
-          line.basis = "計画概要の省エネ計画の提出が「提出済」でない";
+          line.basis = value("energy_plan").empty() ? "未入力：計画概要の省エネ計画の提出が空" : "計画概要の省エネ計画の提出が「提出済」でない";
         } else if (method.empty() || !region->energyReviewDetached.count(method)) {
           line.basis = "省エネの適用ルート（仕様基準・性能基準）が未入力（省エネ › 省エネの適用ルート・地域）";
         } else {

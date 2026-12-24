@@ -149,6 +149,35 @@ class FurnitureGui : public QObject {
     QVERIFY(now().front().Y() < -0.99);
     vp->syncNow();
 
+    // Lane codereview3 (codereview2 #16, #17): dragged across to the wall opposite and a number typed: still at a wall. And another
+    // one selected after a drag: the number typed is not for the one dragged before.
+    if (above) {
+      const double lid = doc::furnishingTop(now().spec);
+      const gp_Pnt body = now().at(250, -150, lid);
+      drag(vp, vp->toWidget(body), vp->toWidget(gp_Pnt(body.X(), 300, body.Z())));
+      QVERIFY2(now().front().Y() > 0.99, qPrintable(w.statusText()));
+      w.activeTool()->applyMeasurement(QStringLiteral("400"));
+      QVERIFY2(std::abs(now().at(0, 0, 0).Y() - 60) < 1, qPrintable(QString::number(now().at(0, 0, 0).Y())));
+      m.undo();
+      const json second = ok("place_furnishing", {{"kind", "counter"}, {"position", {1800, 200, 0}}});
+      const std::string other = second.at("id");
+      vp->syncNow();
+      const double lid2 = doc::furnishingTop(now().spec);
+      const gp_Pnt again = now().at(250, -150, lid2);
+      w.setSelection({id});
+      QApplication::processEvents();
+      drag(vp, vp->toWidget(again), vp->toWidget(again.Translated(gp_Vec(-300, 0, 0))));
+      const gp_Pnt kept = now().at(0, 0, 0);
+      const auto otherWidth = doc::furnishingOf(m.document(), other)->spec.width;
+      w.setSelection({other});
+      QApplication::processEvents();
+      w.activeTool()->applyMeasurement(QStringLiteral("700"));
+      QVERIFY(now().at(0, 0, 0).Distance(kept) < 0.01);
+      QCOMPARE(doc::furnishingOf(m.document(), other)->spec.width, otherWidth);
+      ok("delete", {{"ids", {other}}});
+      vp->syncNow();
+    }
+
     // The properties: a size and the words.
     w.setSelection({id});
     QApplication::processEvents();

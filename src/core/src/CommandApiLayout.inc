@@ -390,13 +390,13 @@ json layoutStorey(doc::Modeler& m, const json& a) {
 
   // Applying: every piece through its own command, one undo step.
   CommandApi sub(m);
-  const bool nested = m.history().inGroup();
+  const int outer = m.history().groupDepth();
   m.history().beginGroup("間取りから壁・開口・室");
   // `of` (lane houses2): the opening the step is for, named in the refusal (with many openings, which one is it?).
   const auto step = [&](const json& command, const std::string& of = std::string()) {
     const json r = json::parse(sub.execute(command.dump()));
     if (!r.value("ok", false)) {
-      if (!nested) m.history().abortGroup();
+      m.history().abortTo(outer);
       throw ApiError(command.value("command", std::string()) + (of.empty() ? "" : "「" + of + "」") + ": " + r.value("error", std::string()) + "（全部取り消しました）");
     }
     return r.value("result", json::object());
@@ -465,7 +465,7 @@ json layoutStorey(doc::Modeler& m, const json& a) {
       if (!info.problem.empty()) issues.push_back({{"room", regions[r].name}, {"problem", info.problem}});
     }
   } catch (...) {
-    if (!nested && m.history().inGroup()) m.history().abortGroup();
+    m.history().abortTo(outer);
     throw;
   }
   m.history().endGroup();

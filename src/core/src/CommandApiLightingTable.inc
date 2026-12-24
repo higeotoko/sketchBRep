@@ -17,6 +17,7 @@
          const doc::LightModel model = doc::lightModel(m.document());
          const auto fits = must(doc::fitLightRow(model, kind, lightPick(model, point(a, "from")), lightPick(model, point(a, "to")),
                                                  a.at("count").get<int>(), lightHeight(a)));
+         const int openBefore = m.history().groupDepth();
          m.history().beginGroup("Place device row");
          try {
            json ids = json::array();
@@ -31,7 +32,7 @@
            m.history().endGroup();
            return json{{"ids", ids}, {"count", ids.size()}};
          } catch (...) {
-           m.history().abortGroup();
+           m.history().abortTo(openBefore);
            throw;
          }
        }},

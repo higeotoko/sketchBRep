@@ -375,7 +375,7 @@ void showPermitSubmissionReview(const doc::Document& document, const doc::Drawin
     feeNoRegion = false;
     if (feeScope->isEnabled() && feeScope->isChecked()) {
       const auto area = doc::areaTable(document);
-      if (hasApplicationFloorArea(area)) feeArea = permitSquareMetres(area.legalTotal);
+      if (hasApplicationFloorArea(area)) feeArea = QString::number(doc::permitTotalFloorArea(document, area), 'f', 2);  // lane codereview3: as the form writes it
       const auto fee = doc::intakeReview(document, nullptr, {}, true).fee;
       if (fee.known && fee.state == "候補") feeYen = QLocale(QLocale::Japanese).toString(fee.fee);
       feeNoRegion = fee.state == "地域データ無し（未確認）";

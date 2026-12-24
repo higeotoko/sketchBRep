@@ -29,7 +29,7 @@ def part(index, spec):
     while at < end:
         done = subprocess.run([program, "seq", seed, str(at), str(end - at), seconds, steps, corpus, drawings], cwd=place, capture_output=True)
         text = done.stderr.decode("utf-8", "replace")
-        with open(os.path.join(place, "log.txt"), "a") as log:
+        with open(os.path.join(place, "log.txt"), "a", encoding="utf-8") as log:
             log.write(text)
         case = at
         for line in text.splitlines():
@@ -43,7 +43,7 @@ def part(index, spec):
         if done.returncode == 0:
             break
         try:
-            with open(os.path.join(place, f"run_{case}.jsonl")) as f:
+            with open(os.path.join(place, f"run_{case}.jsonl"), encoding="utf-8") as f:
                 last = f.read().splitlines()[-1]
         except (OSError, IndexError):
             last = "(before the first step)"

@@ -1062,6 +1062,13 @@ double permitTotalFloorArea(const struct AreaTable& areas);
 double permitAreaValue(const Document& document, double mm2);
 std::string permitArea(const Document& document, double mm2, bool unit = true);
 double permitTotalFloorArea(const Document& document, const struct AreaTable& areas);
+// Lane codereview3: whether that total is the building's: a storey is there, and every storey's legal floor area is known. (A
+// storey with a wall reshaped by hand was left out, and the rest written as the whole.) A basement is in the total (令2条1項4号:
+// 各階の床面積の合計); it leaves only the 容積率's own area, by AreaTable::ratioParts.
+bool legalFloorKnown(const struct AreaTable& areas);
+// Lane codereview3: the heights and storeys confirmed for the application (form_building_height / _eaves / _above) that are not the
+// model's now (more than 10 mm, or another number), said line by line; empty when none differs.
+std::string confirmedBuildingDiffers(const Document& document);
 std::string permitAreaRule(const Document& document);
 // Lane sheets3 (製図レビュー3 N-3): the 建蔽率・容積率 as every paper writes them (表紙・計画概要・面積の表・地区計画の照合),
 // one rule: the two areas as written (permitAreaValue) divided, in percent to two decimals rounded up (小数第3位を切り上げ:
@@ -1080,6 +1087,10 @@ struct OtherSiteBuildings {
 OtherSiteBuildings otherSiteBuildings(const Document& document);
 // The road 第三面 6 欄 asks for (様式の注意 4⑤「2メートル以上接している道路のうち最も幅員の大きなもの」); nullptr without a road.
 const SiteRoad* widestSiteRoad(const Document& document);
+// Lane codereview3: the site's roads taken as its 前面道路, for that item and for 法第52条第2項 alike: those touching it by 2 m or more,
+// or by a length not given; all of them when every one is known to touch less. 第52条第2項 says 「前面道路が二以上あるときは、その幅員
+// の最大のもの」 and no length (e-Gov, 2026-12-24): `left` gets the ones left out, so that the other reading can be told.
+std::vector<const SiteRoad*> frontRoads(const Document& document, std::vector<const SiteRoad*>* left = nullptr);
 // Lane persona5 (区切りの点検 C-4): the 容積率の算定の延べ面積 as the papers write it (m²): the 延べ面積 as written (the storeys'
 // sum, permitTotalFloorArea) when nothing is left out of it, else that area as written. Every 容積率 divides this (in mm², through
 // permitRatioPercent): 74.78 % had been the unrounded total (122.144 m²) cut once, not the 122.13 m² on the paper (74.77 %).
