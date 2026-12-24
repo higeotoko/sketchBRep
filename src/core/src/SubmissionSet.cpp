@@ -107,7 +107,8 @@ RoofSwayReading roofSwayReading(const Document& document) {
 SubmissionRules::SubmissionRules(const Document& document) : timber_(specificTimberReading(document)) {
   const AttachmentExemption e = attachmentExemption(document);
   if (e.state == "適用")
-    for (const ExemptDocument& d : e.documents) exemptDocs_.push_back({d.kind, d.state});
+    for (const ExemptDocument& d : e.documents)
+      if (d.kind != "建築基準関係規定の図書") exemptDocs_.push_back({d.kind, d.state});  // its sheets are the energy row's (lane lawaudit1)
 }
 
 SheetUse SubmissionRules::use(const std::string& sheetName) const {

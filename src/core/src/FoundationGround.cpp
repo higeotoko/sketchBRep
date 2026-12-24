@@ -529,8 +529,11 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
       if (isGroundLevelName(l.name) && l.name.find("平均") == std::string::npos) gl = l.elevation;
   // Storeys (for the strip footing's width) and whether the building is timber.
   std::set<long long> storeyHeights;
-  for (const FloorLevel& l : document.settings().levels)
-    if (levelIsStorey(document.settings().levels, l)) storeyHeights.insert(std::llround(l.elevation));
+  {
+    std::vector<FloorLevel> levels = buildingStoreys(document);  // lane lawaudit1: one per storey, not RFL nor a loft's floor
+    if (levels.empty()) levels = document.settings().levels;
+    for (const FloorLevel& l : levels) storeyHeights.insert(std::llround(l.elevation));
+  }
   bool timber = false;
   for (const Object& o : document.objects()) {
     const auto c = o.attributes.find("material_class");
@@ -653,7 +656,10 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
       std::string rule = "第4項二号の表（木造等）";
       std::string result = "未入力";
       const std::size_t storeys = storeyHeights.size();
-      if (g.allowableKNm2 && timber && (storeys == 1 || storeys == 2)) {
+      if (piles) {  // lane lawaudit1: 第4項二号 ただし書「基礎ぐいを用いた構造とする場合にあっては、この限りでない」
+        rule = "第4項二号 ただし書：基礎ぐいを用いた構造は、底盤の幅の表によらない";
+        result = "対象外";
+      } else if (g.allowableKNm2 && timber && (storeys == 1 || storeys == 2)) {
         const double q = *g.allowableKNm2;
         double need = 0;
         if (q >= 70) need = storeys == 1 ? 180 : 240;

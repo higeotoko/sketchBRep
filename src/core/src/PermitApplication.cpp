@@ -861,8 +861,8 @@ void siteAndBuilding(const Document& document, Face& f) {
       designated = far.empty() ? 0 : std::stod(far);
     } catch (...) {
     }
-    if (designated > 0 && road.percent < designated) far = number0(road.percent);
-    if (designated <= 0) far.clear(), roadLimit = "指定容積率が未入力。前面道路の幅員による限度は " + number0(road.percent) + " %、法第52条第2項";
+    if (designated > 0 && road.percent < designated) far = ratioLimitText(road.percent);  // lane lawaudit1: 法第52条第2項 has no rounding
+    if (designated <= 0) far.clear(), roadLimit = "指定容積率が未入力。前面道路の幅員による限度は " + ratioLimitText(road.percent) + " %、法第52条第2項";
   }
   f.item(in(1, "【ハ．建築基準法第52条第1項及び第2項の規定による建築物の容積率】"), percentOf(far), Need::Required, roadLimit);
   f.item(in(1, "【ニ．建築基準法第53条第1項の規定による建築物の建蔽率】"), percentOf(given("designated_coverage")));

@@ -10,7 +10,7 @@
 // The tank is given with the site's drainage (SiteDrainage::septicTanks, set_site_drainage), with the choice of public
 // sewer or septic tank (SiteDrainage::disposal). Its performance is compared with 令第32条第1項 (the table by area and
 // number of people, and 第二号 the coliform count) only when the person gives the figures and the area; the number of
-// people is the person's, beside a reference by JIS A 3302 (the 1988 text MLIT publishes; 昭和44年建設省告示第3184号
+// people is the person's, beside a reference by JIS A 3302 (the 2000 edition, as a 特定行政庁 quotes it; 昭和44年建設省告示第3184号
 // refers to it). None of it says the design passes.
 
 #include <optional>
@@ -41,9 +41,9 @@ SepticRequirement septicRequirement(const std::string& zone, std::optional<doubl
 constexpr double kSepticColiformMax = 800.0;
 std::string septicZoneLabel(const std::string& zone);
 
-// JIS A 3302-1988 表 2 住宅: n = 5 + (A − 100) / 30; A ≤ 100 m² → 5, A > 220 m² → 10 (A: 延べ面積). A reference only (the
-// current edition JIS A 3302:2000 is not read; 令和8年7月3日 国住指第191号 lets a house take the mean with the area's own
-// average; the table may be raised or lowered where it plainly does not fit: JIS 2 ただし書).
+// JIS A 3302-2000 表 2-イ 住宅: A ≤ 130 m² → 5, A > 130 m² → 7 (A: 延べ面積), as 静岡県 住安第3117号 (令和3年2月1日) quotes it; the
+// 130 may be raised or lowered by the area's average house (静岡県: 145). A reference only (the JIS itself is not read; 令和8年7月3日
+// 国住指第191号 lets a house take the mean with the area's own average). Lane lawaudit1: the 1988 edition's formula before.
 struct SepticPeopleReference {
   std::optional<double> people;
   double area = 0;  // m²

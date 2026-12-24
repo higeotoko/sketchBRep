@@ -1075,6 +1075,11 @@ std::string readerWords(const Document& document, std::string text);
 std::string withoutToolHints(std::string text);  // 「小数第3位以下を切り捨て」 or 「小数第3位を四捨五入」
 bool isGroundLevelName(const std::string& name);
 bool levelIsStorey(const std::vector<FloorLevel>& levels, const FloorLevel& level);
+// Lane lawaudit1: the building's storeys (階数, 令第2条第1項第八号), low to high, 地階 among them: the floor levels, one per storey
+// (1FL and a frame's own 「木造架構 1 1FL」 are the same one, the lowest kept), without the roof's level (RFL) and a loft's floor
+// (ロフトFL; atticFloorLevel). Empty when no level is named as a floor. Every article that asks 「階数」 counts these.
+std::vector<FloorLevel> buildingStoreys(const Document& document);
+bool levelIsBasement(const FloorLevel& level);  // B1FL・地下1階, or said to be one (FloorLevel::basement)
 
 // Any of the tables as CSV, in the same form (docs/115: the finish schedule).
 std::string tableCsv(const draw::Table& table);

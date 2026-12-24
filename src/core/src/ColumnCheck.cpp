@@ -85,9 +85,7 @@ std::vector<ColumnPart> columnParts(const Document& document) {
 
 CornerColumns cornerColumns(const Document& document) {
   CornerColumns out;
-  std::set<long long> storeys;
-  for (const FloorLevel& l : document.settings().levels)
-    if (isFloorLevelName(l.name)) storeys.insert(std::llround(l.elevation));
+  const auto storeys = buildingStoreys(document);  // 令第43条第5項 「階数が二以上の建築物」 (lane lawaudit1: not RFL)
   const auto parts = columnParts(document);
   if (storeys.size() < 2 || parts.empty()) return out;
   out.applies = true;
