@@ -291,6 +291,8 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   wind_->setPlaceholderText(tr("通常区域50／強風の指定区域は指定された値（50超75以下）"));
   basis_ = new QLineEdit(this);
   basis_->setObjectName(QStringLiteral("wallInputBasis"));
+  // Lane trialwalk1: left empty, every row stays 未評価, and nothing at the field said so.
+  basis_->setPlaceholderText(tr("必ず書きます（例：設計図・求積図）。空だと判定が出ません"));
   form->addRow(tr("建物の高さ m"), height_);
   form->addRow(tr("区域の確認"), co_);
   form->addRow(tr("風係数 cm/m²"), wind_);
@@ -1225,7 +1227,8 @@ Status WallQuantityDialog::applyInputs() {
   const auto result = window_->modeler().setWallCalculation(inputs());
   if (result) {
     reload();
-    status_->setText(tr("壁量の入力・係数表をモデルに保存しました（元に戻せます）。"));
+    status_->setText(tr("壁量の入力・係数表をモデルに保存しました（元に戻せます）。") +
+                     (basis_->text().trimmed().isEmpty() ? tr("「荷重・面積・区域の入力根拠」が空なので、壁量の判定はまだ出ません。") : QString()));
   }
   return result;
 }

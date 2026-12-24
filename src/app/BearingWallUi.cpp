@@ -39,6 +39,18 @@ static QString completedText(const json& result) {
     text += MainWindow::tr("%1は足りました（「壁入力完了」に印を付けました）。").arg(marked);
   if (const QString balance = names("balance"); !balance.isEmpty())
     text += MainWindow::tr("%1は長さは足りましたが、配置のつり合い（四分割法）がまだです。").arg(balance);
+  // Lane trialwalk1: a quantity that cannot be worked out says what is lacking, and where it is put in.
+  const json unknown = done.is_object() ? done.value("not_evaluated", json::array()) : json::array();
+  for (const auto& f : unknown) {
+    QStringList why;
+    const json reasons = f.value("reasons", json::array());
+    for (const auto& r : reasons) why << withoutAiWords(QString::fromStdString(r.get<std::string>()));
+    const auto more = why.size() - 2;
+    if (more > 0) why = why.mid(0, 2);
+    text += MainWindow::tr("%1の壁量はまだ計算できません：%2%3（ツール › 木造 › 木造の壁量 で入れます）。")
+                .arg(QString::fromStdString(f.value("name", std::string())), why.join(QStringLiteral("、")),
+                     more > 0 ? MainWindow::tr(" ほか %1 件").arg(more) : QString());
+  }
   return text;
 }
 

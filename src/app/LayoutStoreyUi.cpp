@@ -16,6 +16,7 @@
 #include <QSpinBox>
 #include <QTableWidget>
 #include <QVBoxLayout>
+#include <cmath>
 #include <map>
 #include <optional>
 #include <set>
@@ -337,7 +338,7 @@ void MainWindow::showLayoutStoreyDialog() {
     message->setText(text);
   });
   connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
-  connect(make, &QPushButton::clicked, dialog, [this, dialog, args, check, message, others] {
+  connect(make, &QPushButton::clicked, dialog, [this, dialog, args, check, message, others, level] {
     check->click();  // the plan as it is now (and the question about walls not in it)
     auto a = args();
     if (!a) return;
@@ -358,6 +359,14 @@ void MainWindow::showLayoutStoreyDialog() {
       message->setText(QString::fromStdString(response.value("error", std::string("プレビューできません"))));
       return;
     }
+    // Lane trialwalk1: 2FL's walls previewed in the plan of 1FL are above its cut: nothing blue was seen. The plan goes to the
+    // storey previewed (3D stays as it is).
+    if (viewport_->planCut())
+      for (const doc::FloorLevel& l : modeler_.levels())
+        if (QString::fromStdString(l.id) == level->currentData().toString() && std::abs(*viewport_->planCut() - (l.elevation + 1100)) > 1) {
+          showPlanAt(l.elevation, QString::fromStdString(l.name));
+          break;
+        }
     const json& plan = tried.at("result");
     proposalLabel_->setText(tr("間取りから壁 %1 本・開口 %2・室 %3 を作るプレビュー — 「適用」で確定（Ctrl+Z で 1 回で戻せます）、「却下」で取り消し")
                                 .arg(plan.at("walls").size())

@@ -12008,7 +12008,8 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
       {"ui_set",
        "docs/242: set a widget as a person would: 'widget' (ref from ui_list), 'value' "
        "(text, number, true / false, a list's item text or data, a tab's name). A table cell: 'row' and 'column' "
-       "(0-based) with the cell's text or the value of the list / number / check box in it. 'window' as in ui_list.",
+       "(0-based) with the cell's text or the value of the list / number / check box in it. A list's row with a mark: 'row' "
+       "and true / false. 'window' as in ui_list.",
        R"({"type": "object", "properties": {"window": {"type": "string"}, "widget": {"type": "string"},
            "value": {}, "row": {"type": "integer"}, "column": {"type": "integer"}}, "required": ["widget", "value"]})",
        nullptr, Effect::ViewWrite},

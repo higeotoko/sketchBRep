@@ -9828,6 +9828,11 @@ KeptDrawingSet keptDrawingSet(const std::shared_ptr<DrawingSetCache>& cache, con
   if (!entry) return out;
   std::unique_lock<std::mutex> lock(entry->busy, std::try_to_lock);
   if (!lock.owns_lock()) return out;  // being made: what it had is about to change
+  // Lane trialwalk1: a set of another file (another house opened, or a new one begun) is not this model's 「古い図」.
+  if (entry->model && !entry->model->objects().empty() &&
+      std::none_of(entry->model->objects().begin(), entry->model->objects().end(),
+                   [&](const Object& o) { return document.find(o.id) != nullptr; }))
+    return out;
   out.set = entry->last;
   out.current = entry->last && entry->model && entry->settings && *entry->settings == settingsForDrawings(document) &&
                 sameModelForDrawings(*entry->model, document) && entry->lastKey == wholeKeyOf(*entry, document, given);

@@ -4080,6 +4080,9 @@ void RectangleTool::applyMeasurement(const QString& text) {
       return;
     }
     commit(w, h);
+    // Lane trialwalk1: a site of 13 m by 13.5 m typed in a view of a few metres: its edges were all outside.
+    if (lastCreated_ && host_.modeler().document().find(*lastCreated_) && host_.viewport().fitWhenOutOfView(*lastCreated_))
+      host_.setStatus(QObject::tr("矩形を作りました。画面に入らない大きさなので、全体が見えるようにしました（次の角は [X,Y] と入力）"));
     return;
   }
   // Re-edit the rectangle that was just drawn (parametric, keeps the corner).
@@ -4097,6 +4100,7 @@ void RectangleTool::applyMeasurement(const QString& text) {
         return t;
       });
       if (!s) host_.reportError(QString::fromStdString(s.message()));
+      else host_.viewport().fitWhenOutOfView(*lastCreated_);
       return;
     }
   }

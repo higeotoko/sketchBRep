@@ -4326,6 +4326,22 @@ void Viewport::fitAll() {
   redraw();
 }
 
+bool Viewport::fitWhenOutOfView(const doc::ObjectId& id) {
+  if (view_.IsNull() || !isVisible()) return false;
+  const TopoDS_Shape shape = modeler_.document().worldShape(id);
+  if (shape.IsNull()) return false;
+  int corners = 0, seen = 0;
+  for (TopExp_Explorer at(shape, TopAbs_VERTEX); at.More(); at.Next()) {
+    const snap::ScreenPoint p = project(BRep_Tool::Pnt(TopoDS::Vertex(at.Current())));
+    ++corners;
+    if (p.x >= 0 && p.y >= 0 && p.x <= width() && p.y <= height()) ++seen;
+  }
+  // Each corner is met once for each of its two edges.
+  if (corners == 0 || seen > 2) return false;
+  fitAll();
+  return true;
+}
+
 void Viewport::fitObjects(const std::vector<doc::ObjectId>& ids) {
   if (view_.IsNull()) return;
   Bnd_Box box;

@@ -139,6 +139,15 @@ json describe(QWidget* w, const std::string& kind) {
     d["items"] = items;
     saidCut(d, static_cast<int>(items.size()), l->count());
     d["current_row"] = l->currentRow();
+    // Lane trialwalk1: the rows with a mark to tick, and which are ticked.
+    json ticked = json::array();
+    bool ticks = false;
+    for (int i = 0; i < l->count(); ++i) {
+      if (l->item(i)->data(Qt::CheckStateRole).isNull()) continue;
+      ticks = true;
+      if (l->item(i)->checkState() == Qt::Checked) ticked.push_back(i);
+    }
+    if (ticks) d["checked_rows"] = ticked;
   } else if (auto* tr = qobject_cast<QTreeWidget*>(w)) {
     json items = json::array();
     for (int i = 0; i < tr->topLevelItemCount() && i < 200; ++i) items.push_back(str(tr->topLevelItem(i)->text(0)));
@@ -376,6 +385,11 @@ void set(QWidget* widget, const json& value, int row, int column) {
   if (auto* l = qobject_cast<QListWidget*>(widget); l && row >= 0) {
     if (row >= l->count()) throw std::runtime_error("no such row");
     l->setCurrentRow(row);
+    if (value.is_boolean()) {  // lane trialwalk1: a row's mark
+      QListWidgetItem* item = l->item(row);
+      if (!(item->flags() & Qt::ItemIsUserCheckable) || !(item->flags() & Qt::ItemIsEnabled)) throw std::runtime_error("the row has no mark to tick");
+      item->setCheckState(value.get<bool>() ? Qt::Checked : Qt::Unchecked);
+    }
     return;
   }
   setOne(widget, value);

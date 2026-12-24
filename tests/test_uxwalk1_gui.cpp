@@ -9,6 +9,9 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
+#include <QDir>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
@@ -116,6 +119,92 @@ class GuiUxWalk1 : public QObject {
         source->setText(s8("測量図"));
         QVERIFY(ok->isEnabled());
       }), action);
+  }
+
+  // Lane trialwalk1 (docs/lanes/trialwalk1.md): the same of the use zone and the insulation; 未入力にする needs none.
+  void zoneAndInsulationWaitForTheirSource() {
+    MainWindow w;
+    QVERIFY(shown(w));
+    run(w, "set_site_boundary", {{"outline", site(w)}, {"source", "測量図"}});
+    QVERIFY(inDialog(w, "siteZoneAction", [&](QDialog* d) {
+      auto* source = d->findChild<QLineEdit*>(s8("sourcedValueSource"));
+      auto* choice = d->findChild<QComboBox*>(s8("sourcedValueChoice"));
+      auto* ok = d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+      QVERIFY(source && choice);
+      source->clear();
+      QVERIFY(ok->isEnabled());  // 未入力にする
+      choice->setCurrentIndex(0);
+      QVERIFY(!ok->isEnabled());
+      QVERIFY(d->findChild<QLabel*>(s8("sourcedValueWhy"))->isVisible());
+      source->setText(s8("都市計画図"));
+      QVERIFY(ok->isEnabled());
+    }));
+    const json wall = run(w, "create_wall", {{"points", {{0, 0}, {3640, 0}}}, {"thickness", 120}, {"height", 2800}});
+    w.setSelection({wall.at("ids")[0].get<std::string>()});
+    QVERIFY(inDialog(w, "insulationAction", [&](QDialog* d) {
+      auto* ok = d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+      auto* why = d->findChild<QLabel*>(s8("insulationWhy"));
+      QVERIFY(why && ok->isEnabled());  // no material: takes the insulation off
+      d->findChild<QLineEdit*>(s8("insulationMaterial"))->setText(s8("グラスウール 16K"));
+      QVERIFY(!ok->isEnabled() && why->text().contains(s8("厚さ")));
+      d->findChild<QDoubleSpinBox*>(s8("insulationThickness"))->setValue(105);
+      QVERIFY(!ok->isEnabled() && why->text().contains(s8("資料")));
+      d->findChild<QLineEdit*>(s8("insulationSource"))->setText(s8("カタログ"));
+      QVERIFY(ok->isEnabled() && why->text().isEmpty());
+    }));
+  }
+
+  // Lane trialwalk1: the storey previewed is the plan shown (2FL's walls are above 1FL's cut).
+  void thePlanGoesToTheStoreyPreviewed() {
+    MainWindow w;
+    QVERIFY(shown(w));
+    levels(w);
+    w.showPlanAt(550, s8("1FL"));
+    w.findChild<QAction*>(s8("layoutStoreyAction"))->trigger();
+    auto* d = w.findChild<QDialog*>(s8("layoutStoreyDialog"));
+    QVERIFY(d);
+    auto* level = d->findChild<QComboBox*>(s8("layoutStoreyLevel"));
+    level->setCurrentIndex(level->findText(s8("2FL"), Qt::MatchStartsWith));
+    auto* rooms = d->findChild<QTableWidget*>(s8("layoutStoreyRooms"));
+    const QStringList cells{s8("寝室"), s8("寝室"), s8("0"), s8("0"), s8("3640"), s8("3640")};
+    for (int c = 0; c < cells.size(); ++c) rooms->item(0, c)->setText(cells[c]);
+    d->findChild<QPushButton*>(s8("layoutStoreyMake"))->click();
+    QVERIFY2(w.findChild<QPushButton*>(s8("proposalApply"))->isVisible(), qPrintable(d->findChild<QLabel*>(s8("layoutStoreyMessage"))->text()));
+    QVERIFY(w.viewport().planCut());
+    QCOMPARE(*w.viewport().planCut(), 3450.0 + 1100.0);
+  }
+
+  // Lane trialwalk1: the first save begins in the person's documents, not in the app's own folder.
+  void theFirstSaveBeginsInTheDocuments() {
+    QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+    MainWindow w;
+    QVERIFY(shown(w));
+    QString folder = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    if (folder.isEmpty() || !QFileInfo(folder).isDir()) folder = QDir::homePath();
+    QVERIFY(inDialog(w, "saveAsAction", [&](QDialog* d) {
+      auto* files = qobject_cast<QFileDialog*>(d);
+      QVERIFY(files);
+      QCOMPARE(files->directory().canonicalPath(), QDir(folder).canonicalPath());
+    }));
+    QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, false);
+  }
+
+  // Lane trialwalk1: a list's marks through the driver.
+  void driverTicksAListsRow() {
+    MainWindow w;
+    auto* list = new QListWidget(&w);
+    list->setObjectName(s8("trialTicks"));
+    for (const char* name : {"a", "b"}) {
+      auto* item = new QListWidgetItem(s8(name), list);
+      item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+      item->setCheckState(Qt::Unchecked);
+    }
+    app::ui::set(list, true, 1, -1);
+    QCOMPARE(list->item(0)->checkState(), Qt::Unchecked);
+    QCOMPARE(list->item(1)->checkState(), Qt::Checked);
+    app::ui::set(list, "a", 0, -1);  // chosen only
+    QCOMPARE(list->item(0)->checkState(), Qt::Unchecked);
+    QCOMPARE(list->currentRow(), 0);
   }
 
   // One menu of the site, every item in it (境界標 was left alone under ファイル).

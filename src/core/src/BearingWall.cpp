@@ -810,9 +810,11 @@ json quantityOf(const Document& d, const std::string& floor, const std::string& 
 // Lane trialguide1: the storeys (floor ids) whose walls, with those just put in, are enough: 「壁入力完了」 is ticked for them
 // in the same undo step (the 壁量's window had to be opened a second time for it). Enough: with the tick, the storey's wall
 // quantity and its 四分割 pass in both directions, tried on a copy; short of it, or anything not evaluated, nothing is
-// ticked (the storey's walls are still being put in). {marked: [names], balance: [names enough in length only]}.
+// ticked (the storey's walls are still being put in). {marked: [names], balance: [names enough in length only],
+// not_evaluated: [{name, reasons}]}: lane trialwalk1: a storey whose quantity cannot be worked out at all (nothing but an
+// empty 入力根拠, and eighteen walls later still no word of it) says what is lacking.
 json completeWhenEnough(doc::Modeler& m, const std::set<std::string>& storeys) {
-  json out = {{"marked", json::array()}, {"balance", json::array()}};
+  json out = {{"marked", json::array()}, {"balance", json::array()}, {"not_evaluated", json::array()}};
   json in = savedWalls(m.document());
   if (!in.is_object() || !in.contains("floors") || !in.at("floors").is_array()) return out;
   json tried = in;
@@ -842,7 +844,15 @@ json completeWhenEnough(doc::Modeler& m, const std::set<std::string>& storeys) {
   };
   for (auto& f : in["floors"]) {
     const std::string id = f.value("id", std::string());
-    if (!open.count(id) || !passes("rows", id)) continue;
+    if (!open.count(id)) continue;
+    json lacking = json::array();
+    const json rows = report.value("rows", json::array());
+    for (const auto& r : rows)
+      if (r.value("floor", std::string()) == id && r.value("status", std::string()) == "not_evaluated")
+        for (const auto& why : r.value("reasons", json::array()))
+          if (std::find(lacking.begin(), lacking.end(), why) == lacking.end()) lacking.push_back(why);
+    if (!lacking.empty()) out["not_evaluated"].push_back({{"name", f.value("name", id)}, {"reasons", lacking}});
+    if (!passes("rows", id)) continue;
     const bool balanced = passes("quarter_balance", id);
     if (balanced) f["walls_complete"] = true;
     out[balanced ? "marked" : "balance"].push_back(f.value("name", id));

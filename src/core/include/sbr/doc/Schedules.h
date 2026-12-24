@@ -892,7 +892,8 @@ std::shared_ptr<DrawingSetCache> sharedDrawingSetCache();
 struct DrawingSetSpec;
 struct DrawingSet;
 // The set last made through `cache` with this spec (of whatever model it was then), to show at once while it is made
-// again; `current`: it is the set of `document` as it is now (nothing to make). Empty while it is being made.
+// again; `current`: it is the set of `document` as it is now (nothing to make). Empty while it is being made, and when it
+// was made of another file's model (no object in common).
 struct KeptDrawingSet {
   std::shared_ptr<const DrawingSet> set;
   bool current = false;

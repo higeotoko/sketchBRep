@@ -1808,7 +1808,8 @@ void MainWindow::buildMenus() {
   });
   file->addAction(tr("開く(&O)..."), QKeySequence::Open, this, &MainWindow::open);
   file->addAction(tr("保存(&S)"), QKeySequence::Save, this, &MainWindow::save);
-  file->addAction(tr("名前を付けて保存(&A)..."), QKeySequence::SaveAs, this, &MainWindow::saveAs);
+  file->addAction(tr("名前を付けて保存(&A)..."), QKeySequence::SaveAs, this, &MainWindow::saveAs)
+      ->setObjectName(QStringLiteral("saveAsAction"));
   QMenu* recent = file->addMenu(tr("最近使ったファイル"));
   recent->setObjectName(QStringLiteral("recentFilesMenu"));
   connect(recent, &QMenu::aboutToShow, this, [this, recent] { fillRecentFilesMenu(recent); });
@@ -1869,7 +1870,8 @@ void MainWindow::buildMenus() {
     // Lane persona1b (F-06): the group and its source in one window.
     const auto given = askChoiceWithSource(this, tr("用途地域の区分"), tr("採光補正係数の式（施行令 第 20 条 2 項 1〜3 号）を選ぶ区分です。"),
                                            tr("区分"), labels, attribute("use_zone").isEmpty() ? 3 : now,  // lane uxreview2: OK registered 住居系 nobody had chosen
-                                           tr("確認に使った資料（都市計画図など）"), attribute("use_zone_source"), false);
+                                           tr("確認に使った資料（都市計画図など）"), attribute("use_zone_source"), true,
+                                           static_cast<int>(codes.size()) - 1);  // lane trialwalk1: refused after it had closed
     if (!given) return;
     const QString zone = codes.at(given->choice);
     const QString source = zone.isEmpty() ? QString() : given->source;
@@ -8845,7 +8847,12 @@ bool MainWindow::save() {
 }
 
 bool MainWindow::saveAs() {
-  QString path = QFileDialog::getSaveFileName(this, tr("名前を付けて保存"), currentPath_,
+  QString start = currentPath_;
+  if (start.isEmpty()) {  // lane trialwalk1: the first save began in the app's own folder, gone with the next version of it
+    start = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    if (start.isEmpty() || !QFileInfo(start).isDir()) start = QDir::homePath();
+  }
+  QString path = QFileDialog::getSaveFileName(this, tr("名前を付けて保存"), start,
                                               tr("SketchBRep (*.sbr)"));
   if (path.isEmpty()) return false;
   if (!path.endsWith(QStringLiteral(".sbr"), Qt::CaseInsensitive)) path += QStringLiteral(".sbr");
@@ -12402,8 +12409,26 @@ void MainWindow::showInsulationDialog() {
                             "外気に接する床のうち床面積の合計の 5％以下の部分は、その他の部分とみなせます（同告示 備考6）。"));
     form->addRow(tr("外気に接するか"), exposure);
   }
+  auto* why = new QLabel;
+  why->setObjectName(QStringLiteral("insulationWhy"));
+  why->setWordWrap(true);
+  layout->addWidget(why);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
   layout->addWidget(buttons);
+  // Lane trialwalk1: a material with no 資料 was refused after the window had closed, and all that was typed was gone.
+  const auto canGo = [material, thickness, source, why, buttons] {
+    QString lacking;
+    if (!material->text().trimmed().isEmpty()) {
+      if (thickness->value() <= 0) lacking = tr("厚さを入れると OK を押せます");
+      else if (source->text().trimmed().isEmpty()) lacking = tr("資料（カタログ・仕様書など）を書くと OK を押せます");
+    }
+    why->setText(lacking);
+    buttons->button(QDialogButtonBox::Ok)->setEnabled(lacking.isEmpty());
+  };
+  connect(material, &QLineEdit::textChanged, &dialog, canGo);
+  connect(source, &QLineEdit::textChanged, &dialog, canGo);
+  connect(thickness, qOverload<double>(&QDoubleSpinBox::valueChanged), &dialog, canGo);
+  canGo();
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   if (dialog.exec() != QDialog::Accepted) return;

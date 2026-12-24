@@ -365,15 +365,14 @@ TEST_F(BearingWall, TheStoreyIsMarkedCompleteWhenItsWallsAreEnough) {
   ok("undo");
 
   args["complete_when_enough"] = true;
-  const long long revision = m.history().revision();
   r = add(args);
   ASSERT_EQ(r.value("preview", true), false) << r.dump().substr(0, 2000);
   EXPECT_EQ(r.at("walls_complete").at("marked"), json::array({"1階"})) << row("1", "Y").dump() << row("1", "X").dump();
   EXPECT_TRUE(complete("1"));
   EXPECT_FALSE(complete("2"));  // not the storey the wall went in
   EXPECT_EQ(row("1", "Y").at("status"), "pass");
-  EXPECT_EQ(m.history().revision(), revision + 1);  // one undo step with the wall
-  ok("undo");
+  EXPECT_TRUE(r.at("walls_complete").at("not_evaluated").empty());
+  ok("undo");  // one undo step with the wall
   EXPECT_FALSE(complete("1"));
   EXPECT_TRUE(braces("bw1").empty());
 
@@ -392,6 +391,21 @@ TEST_F(BearingWall, TheStoreyIsMarkedCompleteWhenItsWallsAreEnough) {
   ASSERT_EQ(r.value("preview", true), false) << r.dump().substr(0, 2000);
   EXPECT_TRUE(r.at("walls_complete").at("marked").empty());
   EXPECT_TRUE(r.at("walls_complete").at("balance").empty());
+  EXPECT_FALSE(complete("1"));
+  ok("undo");
+
+  // Lane trialwalk1: with no 入力根拠 nothing is worked out: told what is lacking, not left without a word.
+  inputs(12, true);
+  json unfounded = json::parse(m.document().settings().wallCalculation);
+  unfounded["input_basis"] = "";
+  ok("set_wall_calculation", {{"inputs", unfounded}});
+  r = add(args);
+  ASSERT_EQ(r.value("preview", true), false) << r.dump().substr(0, 2000);
+  EXPECT_TRUE(r.at("walls_complete").at("marked").empty());
+  const json lacking = r.at("walls_complete").at("not_evaluated");
+  ASSERT_EQ(lacking.size(), 1u) << lacking.dump();
+  EXPECT_EQ(lacking[0].at("name"), "1階");
+  EXPECT_NE(lacking[0].at("reasons").dump().find("入力根拠"), std::string::npos) << lacking.dump();
   EXPECT_FALSE(complete("1"));
   ok("undo");
 
