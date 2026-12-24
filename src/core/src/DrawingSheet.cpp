@@ -23,6 +23,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
 #include "sbr/doc/CeilingPlan.h"  // lane ceiling1
+#include "sbr/doc/RoofPlan.h"
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include "sbr/doc/Schedules.h"
 
@@ -4149,7 +4150,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   sheet.symbolSizes = view.symbolSizes;      // lane symscale
   const std::size_t legendFirst = items.size();  // lane draftfix2
   // Lane ceiling1: the 天井伏図 is read as a plan (every mark and line of it in the legend), not as a framing plan.
-  const bool framing = !view.spec.framingPreset.empty() && view.spec.framingPreset != doc::kCeilingPlanPreset;
+  const bool framing = !view.spec.framingPreset.empty() && view.spec.framingPreset != doc::kCeilingPlanPreset && view.spec.framingPreset != doc::kRoofPlanPreset;
   if (frame && !spec.compactDiagram && !framing)
     appendLegend(items, paper, s, view.hatchPatterns, view.symbols, true, view.symbolSizes);
   // docs/364: a framing plan names only its marks (the bolts and joints of the 基礎・土台伏図), above its notes.
@@ -4862,7 +4863,7 @@ static Result<Sheet> layoutSheetWithTablesNow(const View& view, const std::vecto
   sheet.hatchPatterns = view.hatchPatterns;  // docs/326
   sheet.symbols = view.symbols;              // docs/327
   sheet.symbolSizes = view.symbolSizes;      // lane symscale
-  const bool framing = !view.spec.framingPreset.empty() && view.spec.framingPreset != doc::kCeilingPlanPreset;  // lane ceiling1
+  const bool framing = !view.spec.framingPreset.empty() && view.spec.framingPreset != doc::kCeilingPlanPreset && view.spec.framingPreset != doc::kRoofPlanPreset;  // lane ceiling1
   if (spec.frame && !framing) appendLegend(items, paper, s, view.hatchPatterns, view.symbols, true, view.symbolSizes);
   if (spec.frame && framing &&
       (view.symbols.count("anchor_bolt") || view.symbols.count("sill_joint") || view.symbols.count("foundation_pile") || view.symbols.count("floor_post") ||

@@ -7,6 +7,7 @@
 #include <set>
 #include "sbr/draw/Drawing.h"
 #include "sbr/doc/CeilingPlan.h"
+#include "sbr/doc/RoofPlan.h"
 
 #include "DrawMemo.h"  // lane perfdrawings2
 #include "DrawHiddenJobs.h"  // lane perfdrawings3
@@ -1855,6 +1856,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     const double v = worldNorth.Dot(gp_Vec(spec.frame.YDirection()));
     if (std::hypot(u, v) > 1e-9) view.trueNorth = gp_Dir2d(u, v);
   }
+  if (spec.framingPreset == doc::kRoofPlanPreset) return doc::roofPlanView(document, std::move(view));  // docs/lanes/roofspec.md
   const Projection proj(spec.frame);
   const gp_Dir n = spec.frame.Direction();
   const gp_Pln plane(spec.frame.Location(), n);
