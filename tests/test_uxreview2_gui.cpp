@@ -23,6 +23,7 @@
 #include "InputLinks.h"
 #include "MainWindow.h"
 #include "WindowFit.h"
+#include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
 using namespace sbr;
 using app::MainWindow;
@@ -206,6 +207,18 @@ class GuiUxReview2 : public QObject {
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     QVERIFY(window.openFile(QStringLiteral(SBR_EXAMPLE_E)));
+    // base490: no beam of the example is over its value any more: its 床梁 made thin here, so that some are.
+    sbr::api::CommandApi api(window.modeler());
+    std::vector<std::string> beams;
+    const auto checked = nlohmann::json::parse(api.execute(R"({"command": "check_beams", "args": {}})"));
+    QVERIFY2(checked.value("ok", false), checked.dump().substr(0, 400).c_str());
+    for (const auto& row : checked.at("result").at("beams"))
+      if (row.at("name") == "床梁") beams.push_back(row.at("id").get<std::string>());
+    QVERIFY(!beams.empty());
+    for (const auto& id : beams) {
+      const std::string answer = api.execute(nlohmann::json{{"command", "change_member"}, {"args", {{"id", id}, {"width", 45}}}}.dump());
+      QVERIFY2(nlohmann::json::parse(answer).value("ok", false), answer.substr(0, 400).c_str());
+    }
     QVERIFY(inWindow(window, "memberCheckAction", [&](QDialog* d) {
       auto* table = d->findChild<QTableWidget*>(s8("memberCheckTable"));
       auto* show = d->findChild<QComboBox*>(s8("memberCheckShow"));
