@@ -3,7 +3,10 @@
 // several at once. The answers are the same as without all that, and nothing old is given after a change or an undo.
 #include <gtest/gtest.h>
 
+#include <Bnd_Box.hxx>
+
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <limits>
 #include <nlohmann/json.hpp>
@@ -57,14 +60,26 @@ struct House {
     EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump().substr(0, 400);
     return r.value("result", json());
   }
+  std::string southWall() {  // the wall along y = 0
+    std::string best;
+    double nearest = 1e300;
+    for (const auto& id : walls) {
+      double x0, y0, z0, x1, y1, z1;
+      m.document().worldBounds(*m.document().find(id.get<std::string>())).Get(x0, y0, z0, x1, y1, z1);
+      const double away = std::abs((y0 + y1) / 2) + std::abs((x0 + x1) / 2 - 3640);
+      if (away < nearest) nearest = away, best = id.get<std::string>();
+    }
+    return best;
+  }
   // A framed house of two rooms with openings, a floor and a roof, on a site.
   House() {
     ok("generate_frame", {{"system", "timber"}, {"recipe", "post_beam_2storey"},
                           {"inputs", {{"x_bays", 8}, {"y_bays", 4}, {"module", 910}, {"storeys", 2}, {"roof", "gable"}, {"ridge_axis", "x"}}},
                           {"preview", false}, {"expected_revision", m.history().revision()}});
+    ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", 600}}, {{"name", "2FL"}, {"elevation", 3500}}}}});
     walls = ok("create_wall", {{"points", {{0, 0}, {7280, 0}, {7280, 3640}, {0, 3640}, {0, 0}}}, {"type", "exterior_siding"}, {"height", 2800}, {"base", 600}})["ids"];
     ok("create_wall", {{"points", {{3640, 0}, {3640, 3640}}}, {"type", "interior_board"}, {"height", 2800}, {"base", 600}});
-    ok("place_openings", {{"host", walls[0]}, {"face_normal", {0, -1, 0}}, {"at", {1820, 0, 2050}}, {"sill", 900}, {"width", 1650}, {"height", 1100}, {"type", "sliding"}});
+    ok("place_openings", {{"host", southWall()}, {"face_normal", {0, -1, 0}}, {"at", {1820, 0, 2050}}, {"sill", 900}, {"width", 1650}, {"height", 1100}});
     ok("create_slab", {{"outline", {{0, 0}, {7280, 0}, {7280, 3640}, {0, 3640}}}, {"top", 600}, {"thickness", 150}});
     living = ok("create_room", {{"at", {1800, 1800}}, {"base", 600}, {"name", "居間"}})["id"];
     ok("create_roof", {{"outline", {{0, 0}, {7280, 0}, {7280, 3640}, {0, 3640}}}, {"kind", "gable"}, {"height", 6200}, {"pitch", 4}, {"eave", 600}});
@@ -151,17 +166,19 @@ TEST(Perf7, NothingOldIsGivenAfterAChangeOrAnUndo) {
   EXPECT_EQ(last, afresh(d));
   EXPECT_EQ(last, answersOf(d)) << "asked again";
   const std::string first = last;
+  EXPECT_FALSE(areaTable(d).rows.empty());
+  EXPECT_GT(areaTable(d).slabTotal, 0.0);
   const auto changed = [&](const char* what, const std::function<void()>& change) {
     change();
     const std::string now = answersOf(d);
-    EXPECT_NE(now, last) << what << ": nothing of it is in the answers";
-    EXPECT_EQ(now, afresh(d)) << what;
+    EXPECT_TRUE(now != last) << what << ": nothing of it is in the answers";
+    EXPECT_TRUE(now == afresh(d)) << what;
     last = now;
   };
   changed("a room more", [&] { h.ok("create_room", {{"at", {5400, 1800}}, {"base", 600}, {"name", "台所"}}); });
   changed("a room's name", [&] { h.ok("rename", {{"id", h.living}, {"name", "食堂"}}); });
-  changed("a window more", [&] {
-    h.ok("place_openings", {{"host", h.walls[0]}, {"face_normal", {0, -1, 0}}, {"at", {5460, 0, 2050}}, {"sill", 900}, {"width", 800}, {"height", 1100}, {"type", "sliding"}});
+  changed("a floor more", [&] {
+    h.ok("create_slab", {{"outline", {{7280, 0}, {9100, 0}, {9100, 1820}, {7280, 1820}}}, {"top", 600}, {"thickness", 150}});
   });
   changed("the beams' timber (an input, no object)", [&] {
     h.ok("set_beam_timber", {{"roles", {{"default", {{"row", "machine/sugi/E70"}}}}}});
