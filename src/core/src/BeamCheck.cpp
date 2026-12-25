@@ -109,6 +109,16 @@ Forces forces(Loads loads, double L) {
   }
   return f;
 }
+// Lane beamgap3: the largest shear of a span, N. At a support it is that of one side of it, not the reaction (both sides together, and
+// what stands right over the support): on the span's side the loads between the supports and the moment of the end past it over the
+// span, on the end's side the end's own loads. The other end's moment takes some off: not counted (its live load may be away).
+double spanShear(const Loads& loads, double L, const std::array<double, 2>& endMoment, const std::array<double, 2>& endLoad) {
+  constexpr double kOver = 1.0;  // mm: right over the support
+  double left = endMoment[0] / L, right = endMoment[1] / L;
+  for (const auto& [x, F] : loads)
+    if (x > kOver && x < L - kOver) left += F * (L - x) / L, right += F * x / L;
+  return std::max({left, right, endLoad[0], endLoad[1]});
+}
 double deflection(const Loads& loads, double L, double EI) {  // the largest, mm
   double most = 0;
   for (int i = 1; i < 200; ++i) {
@@ -936,7 +946,7 @@ std::string upperColumnBeamChecks(const Document& document) {
       "床：梁の両側の、同じ向きの隣の梁までの半分ずつを等分布で載せました（床 ＋ 下の天井 ＋ 床ばり ＋ 積載）。吹抜け・階段の所も床として数えます（多め）",
       "梁から梁へは、柱と壁の分の反力だけを渡しました（床は、それぞれの梁が自分の幅で受けると見なす）",
       "梁は支えの間で単純に支えた形（両端ピン）。連続梁の効き、仕口・継手の欠き込みによる断面の欠損、柱脚のめり込み、横座屈、短期（地震・風・積雪）は見ていません",
-      "曲げ σ＝M/Z（Z＝bh²/6）、せん断 τ＝1.5Q/(bh)：長方形の断面の式（材料力学）で、告示・令に式はありません",
+      "曲げ σ＝M/Z（Z＝bh²/6）、せん断 τ＝1.5Q/(bh)：長方形の断面の式（材料力学）で、告示・令に式はありません。Q は支えの左右それぞれのせん断のうち大きい方で、支えの真上に載る荷重は梁のせん断に入れません",
   });
   const auto finish = [&](json rows, std::map<std::string, int>& counts) {
     return json{{"beams", std::move(rows)},
@@ -1359,8 +1369,7 @@ std::string upperColumnBeamChecks(const Document& document) {
     }
     const Forces f = forces(stress, L);
     const double Z = width * depth * depth / 6, A = width * depth, I = width * depth * depth * depth / 12;
-    const double most = std::max({f.moment, w.endMoment[0], w.endMoment[1]}), 
-                 end = std::max({f.left + w.endMoment[0] / L, w.endN[0], f.right + w.endMoment[1] / L, w.endN[1]});  // lane beamgap3
+    const double most = std::max({f.moment, w.endMoment[0], w.endMoment[1]}), end = spanShear(stress, L, w.endMoment, w.endN);  // lane beamgap3
     const double sigma = most / Z, tau = 1.5 * end / A;
     const double fb = 1.1 * t.fbAt(depth) / 3, fs = 1.1 * t.fs / 3;  // lane wood2: 集成材 by its depth
     row["loads"] = {{"columns_kn", std::round(w.columnsN) / 1000}, {"walls_kn", std::round(w.wallsN) / 1000},
@@ -1487,7 +1496,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
       "壁が途中の梁を通り過ぎて上へ続く所は、その梁から上を、その梁に載せました。壁の頭から屋根までが描かれていない外壁（妻の三角・片流れの高い側）は、同じ壁が屋根まであると見て足しました",
       "どの梁の線にも乗らない壁は、床を通して両側の隣の梁に渡ると見て、X 方向・Y 方向の梁のそれぞれに全部を載せました（多め）",
       "屋根が上の階の壁で終わる所（下屋の垂木掛け）は、その側の半分を、壁の下の床の梁にも載せました（母屋・桁の分は減らしていない＝多め）",
-      "曲げ σ＝M/Z（Z＝bh²/6）、せん断 τ＝1.5Q/(bh)：長方形の断面の式（材料力学）で、告示・令に式はありません。たわみ（告示第1459号）は床面に用いるはりだけ",
+      "曲げ σ＝M/Z（Z＝bh²/6）、せん断 τ＝1.5Q/(bh)：長方形の断面の式（材料力学）で、告示・令に式はありません。Q は支えの左右それぞれのせん断のうち大きい方で、支えの真上に載る荷重は梁のせん断に入れません。たわみ（告示第1459号）は床面に用いるはりだけ",
       "梁の端が最後の支えの外へ 1,000 mm まで出ている所（軒の出・ケラバ）は、そこに載る屋根・床・壁・柱・梁の荷重も入れ、端の支えを固定端と見た片持ち（曲げ ＝ 荷重 × 支えからの距離）でも曲げを見て、大きい方を使いました。持ち出した先のたわみは見ていません",
       "バルコニー：床と手すりの重さ（入力の値）を、床の下の両側の梁に、X 方向・Y 方向のそれぞれへ全部載せました（多め）。積載は、令第85条の表（八）により住宅の居室と同じで、梁の間の床として数えています",
   });
@@ -2407,7 +2416,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
   struct Span {
     bool done = false, known = false, over = false, sagOpen = false;
     std::vector<std::string> missing;
-    double L = 0, sigma = 0, fb = 0, tau = 0, fs = 0, ratio = 0, left = 0, right = 0, moment = 0;
+    double L = 0, sigma = 0, fb = 0, tau = 0, fs = 0, ratio = 0, left = 0, right = 0, moment = 0, shear = 0;
     double sagRatio = 0;
     std::string sagText, status, text;
     int sizeTable = 0;     // lane wood2: 集成材's 寸法調整係数, and its words
@@ -2440,12 +2449,13 @@ static std::string beamChecksMade(const Document& document, const std::optional<
     // there was put on the support with no moment. A load F at `past` mm out gives F x past at the support (a cantilever's moment; G + P
     // and S apart) and F (1 + past / L) to it. (The lift at the other support is not taken off.)
     const bool firstSpan = j == 0, lastSpan = j + 2 == r.sup.size();
-    std::array<double, 2> hang{}, hangSnow{};
+    std::array<double, 2> hang{}, hangSnow{}, hangN{}, hangSnowN{};  // the moments at the supports, and the loads themselves
     bool onFloor = false;
     const auto put = [&](Loads& list, double pos, double n, std::array<double, 2>* turn) {
       const double past = pos < 0 ? -pos : pos > L ? pos - L : 0.0;
       list.emplace_back(std::clamp(pos, 0.0, L), n * (1 + past / L));
       if (turn) (*turn)[pos < 0 ? 0 : 1] += n * past;
+      if (turn && past > 0) (turn == &hang ? hangN : hangSnowN)[pos < 0 ? 0 : 1] += n;
       if (turn == &hang && past > 0) w.past[pos < 0 ? 0 : 1].push_back({past, n, onFloor ? 1.0 : 0.0});
     };
     // The ends longer than what a post's half and a beam's end make: {from, to} from the span's start.
@@ -2600,6 +2610,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
           w.past[x0 < 0 ? 0 : 1].push_back({(x1 - x0) / 2, live.value * area, 1.0});
           put(liveU, (x0 + x1) / 2, area, nullptr);
           hang[x0 < 0 ? 0 : 1] += live.value * area * (x1 - x0) / 2;
+          hangN[x0 < 0 ? 0 : 1] += live.value * area;
           w.floorN += d * area, w.liveN += live.value * area;
         }
       }
@@ -2626,6 +2637,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
       sag.emplace_back(x, perUnit * deflectionLive);
     }
     const Forces f = forces(stress, L);
+    w.shear = spanShear(stress, L, hang, hangN);
     w.left = f.left, w.right = f.right, w.moment = std::max({f.moment, hang[0], hang[1]});
     w.hangRules = w.moment > f.moment * (1 + 1e-9);
     if (snow) {  // lane member1
@@ -2636,13 +2648,14 @@ static std::string beamChecksMade(const Document& document, const std::optional<
         Loads both = stress;
         for (const auto& [x, n] : snowOn) both.emplace_back(x, n * times[k]);
         const Forces b = forces(both, L);
-        w.snowMoment[k] = std::max({b.moment, hang[0] + times[k] * hangSnow[0], hang[1] + times[k] * hangSnow[1]}), w.snowShear[k] = std::max(b.left, b.right);
+        w.snowMoment[k] = std::max({b.moment, hang[0] + times[k] * hangSnow[0], hang[1] + times[k] * hangSnow[1]}), w.snowShear[k] = spanShear(both, L, {hang[0] + times[k] * hangSnow[0], hang[1] + times[k] * hangSnow[1]},
+                                   {hangN[0] + times[k] * hangSnowN[0], hangN[1] + times[k] * hangSnowN[1]});
       }
     }
     w.timber = t.text;
     const double Z = r.width * r.depth * r.depth / 6, A = r.width * r.depth, I = r.width * r.depth * r.depth * r.depth / 12;
     w.sigma = w.moment / Z;
-    w.tau = 1.5 * std::max(f.left, f.right) / A;
+    w.tau = 1.5 * w.shear / A;
     w.fb = 1.1 * t.fbAt(r.depth) / 3;  // lane wood2: 集成材 by its depth
     w.sizeTable = t.sizeTable;
     w.sizeText = t.factorText(r.depth);
@@ -2714,7 +2727,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
           f.missing = ofRun;
           for (const auto& m : w.missing)
             if (std::find(f.missing.begin(), f.missing.end(), m) == f.missing.end()) f.missing.push_back(m);
-          f.momentNmm = w.moment, f.shearN = std::max(w.left, w.right), f.snowMomentNmm = w.snowMoment, f.snowShearN = w.snowShear;
+          f.momentNmm = w.moment, f.shearN = w.shear, f.snowMomentNmm = w.snowMoment, f.snowShearN = w.snowShear;
           f.fb = w.fb * 3 / 1.1, f.fs = w.fs * 3 / 1.1, f.timber = w.timber + w.sizeText;
           f.sagText = w.sagText, f.sagRatio = w.sagRatio, f.sagOpen = w.sagOpen;
           out->push_back(std::move(f));
@@ -2753,7 +2766,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
                            besideLimit(w.sigma / w.fb * 100, 100, 0, w.sigma > w.fb + 1e-9) + "%）、せん断 " + num(w.tau, 2) + (w.tau <= w.fs ? " ≦ " : " ＞ ") + num(w.fs, 2) + " N/mm²（" + besideLimit(w.tau / w.fs * 100, 100, 0, w.tau > w.fs + 1e-9) + "%）、" + w.sagText + w.sizeText +
                            (w.hangRules ? "。曲げは、支えの外へ持ち出した所の付け根の値" : "");
         if (anyOver) {
-          double need = std::ceil(std::max(std::sqrt(6 * w.moment / (r.width * w.fb)), 1.5 * std::max(w.left, w.right) / (r.width * w.fs)) / 30.0) * 30.0;
+          double need = std::ceil(std::max(std::sqrt(6 * w.moment / (r.width * w.fb)), 1.5 * w.shear / (r.width * w.fs)) / 30.0) * 30.0;
           if (w.sizeTable)  // lane wood2: the Fb of 集成材 falls with the depth
             for (const double fbOne = w.fb / glulamSizeFactor(w.sizeTable, r.depth);
                  need < 3000 && 6 * w.moment / (r.width * need * need) > fbOne * glulamSizeFactor(w.sizeTable, need);)
