@@ -669,6 +669,9 @@ struct Plan {
   bool levelsFromModel = false;  // lane persona1a (F-10): the frame stands on the model's GL / 1FL / 2FL
   json warnings = json::array(), spacing = json::array();
   std::vector<Opening> openings;
+  // Lane examplefix1: the doors and windows of the model's other walls (not in opening_hosts: not framed here). Only the
+  // columns added under a beam (beamSupport) look at them: none stands in a door.
+  std::vector<Opening> otherOpenings;
   std::set<std::string> keys;
   int nx = 0, ny = 0, storeys = 2;
   double module = 910, finish = 0, stock = 4000, pitch = .4, over = 600, gableOver = 450;
@@ -1375,7 +1378,9 @@ struct Plan {
     warnings.push_back(data.at("notice"));
   }
   void readOpenings() {
+    std::set<std::string> hosts;
     for (const auto& host : inputs.value("opening_hosts", json::array())) {
+      hosts.insert(host.get<std::string>());
       auto list = modeler.openings(host.get<std::string>());
       need(list.ok(), list.error());
       const auto* wall = modeler.document().find(host.get<std::string>());
@@ -1397,7 +1402,25 @@ struct Plan {
                             host.get<std::string>(), o.index});
       }
     }
+    for (const auto& wall : modeler.document().objects()) {
+      const auto kind = wall.attributes.find("kind");
+      if (kind == wall.attributes.end() || kind->second != "wall" || hosts.count(wall.id)) continue;
+      const auto list = modeler.openings(wall.id);
+      const auto reference = construction::wallReferenceLine(wall, modeler.document());
+      if (!list.ok() || !reference) continue;
+      for (const auto& o : *list) {
+        if (std::abs(o.normal.Z()) > 1e-6 || std::abs(reference->Direction().Dot(o.normal)) > 1e-6) continue;
+        gp_Pnt center = o.center;
+        center.Translate(gp_Vec(o.normal) * -gp_Vec(reference->Location(), o.center).Dot(gp_Vec(o.normal)));
+        otherOpenings.push_back({center.Transformed(gridWorld.Inverted()), gp::DZ().Crossed(o.normal).Transformed(gridWorld.Inverted()), o.along,
+                                 o.bottom, o.bottom + o.height, storeys == 2 && o.bottom >= height("second_fl") - 1e-6 ? 2 : 1, wall.id, o.index});
+      }
+    }
   }
+  // Lane examplefix1 (例題H, 16 mm; F・G・K, 12 mm and 40 mm): the outline's studs of the second storey stand on the 胴差, as
+  // the columns there and the interior walls' studs do. They stood at the finished floor (2FL) before: short of the
+  // timber under them by the finish (and by the floor board beside an opening of the floor).
+  double studFoot(int floor) const { return floor == 1 ? height("sill_top") : supportTop("second_fl"); }
   // roll: a stud on a Y-direction wall turns a quarter so its deep side stays across the wall.
   void stud(const gp_Pnt& location, int floor, const std::string& base, const std::string& top, double bottom,
             double ceiling, const std::string& key, double roll = 0) {
@@ -1745,8 +1768,10 @@ struct Plan {
     for (const auto& [floor, i, j] : studsFor) {
       const std::string base = floor == 1 ? "sill_top" : "second_fl",
                         top = floor == 1 && storeys == 2 ? "second_fl" : "eave_top";
-      const double z = height(base),
-                   h = supportTop(top) - section(top == "second_fl" ? "floor_beam" : "eave_beam").depth;
+      const double z = studFoot(floor),
+                   h = floor == 1 && storeys == 2 && !upper.contains(i, j)  // under the lean-to, as its columns
+                           ? height("second_fl") - section(full.boundary(i, j) ? "eave_beam" : "roof_beam").depth
+                           : supportTop(top) - section(top == "second_fl" ? "floor_beam" : "eave_beam").depth;
       const std::string key = "stud/" + std::to_string(floor) + "/p/" + std::to_string(i) + "/" + std::to_string(j);
       stud(at(i, j, z), floor, base, top, z, h, key, braceInnerAlongX[floor].at({i, j}) ? 0.0 : M_PI / 2);
       for (auto& bay : columnFreeBays)
@@ -1773,7 +1798,7 @@ struct Plan {
       const Region area = floor == 1 ? full : upper;
       const std::string base = floor == 1 ? "sill_top" : "second_fl",
                         top = floor == 1 && storeys == 2 ? "second_fl" : "eave_top";
-      const double z = height(base),
+      const double z = studFoot(floor),
                    h = supportTop(top) - section(top == "second_fl" ? "floor_beam" : "eave_beam").depth;
       // Lane houses2: a bay outside the second storey is under the lean-to's 桁, as its columns are.
       const double lean = floor == 1 && storeys == 2 ? height("second_fl") - section("eave_beam").depth : h;
@@ -1858,6 +1883,75 @@ struct Plan {
     for (const auto& s : a.sides()) side(s.alongX, s.line, s.from, s.to);
   }
 
+  // Lane examplefix1 (the 垂木 at the verge stood out 1,510 mm from the first 母屋 in, with no 桁 under them: 吹上げ 1.68 times): the
+  // 桁 of a ring along a roof's eave line, a to b (as far as the roof goes, its verges included), runs out past the gable
+  // wall to the verge, as the 母屋 and the 棟木 do. One timber with the wall's 桁, so it is held as a beam with an overhang;
+  // its 羽子板ボルト stays at the wall's corner. Not into the plan itself nor into the upper storey, nor through a 通し柱.
+  // Past 1,000 mm (what check_beams works an overhang out to) only to the end of another 桁 run out so to the same corner (例題H:
+  // the roof goes on over a corner cut out of the plan), which holds it; with none, not made and told.
+  static constexpr double kEaveOut = 1000.0;
+  struct FarEave {
+    std::string key, prefix;
+    gp_Pnt from, to;
+  };
+  std::vector<FarEave> farEaves;
+  void runEaveToVerge(const gp_Pnt& a, const gp_Pnt& b, const Region& area, const std::string& prefix, bool lower) {
+    const double length = std::hypot(b.X() - a.X(), b.Y() - a.Y());
+    if (length < 1) return;
+    const double ux = (b.X() - a.X()) / length, uy = (b.Y() - a.Y()) / length;
+    const auto along = [&](const gp_Pnt& p) { return (p.X() - a.X()) * ux + (p.Y() - a.Y()) * uy; };
+    const auto off = [&](const gp_Pnt& p) { return std::abs((p.Y() - a.Y()) * ux - (p.X() - a.X()) * uy); };
+    const auto inside = [&](const Region& r, double px, double py) {
+      for (int i = r.x0; i < r.x1; ++i)
+        for (int j = r.y0; j < r.y1; ++j)
+          if (r.cell(i, j) && px > x(i) - 1 && px < x(i + 1) + 1 && py > y(j) - 1 && py < y(j + 1) + 1) return true;
+      return false;
+    };
+    for (const bool start : {true, false}) {
+      Piece* last = nullptr;
+      double at = 0;
+      for (Piece& p : pieces) {
+        if (p.role != "eave_beam" || !p.hardware.empty() || p.key.rfind(prefix, 0) != 0 || off(p.from) > 1 || off(p.to) > 1) continue;
+        const double end = start ? std::min(along(p.from), along(p.to)) : std::max(along(p.from), along(p.to));
+        if (end < -1 || end > length + 1) continue;
+        if (!last || (start ? end < at : end > at)) last = &p, at = end;
+      }
+      const double out = start ? at : length - at;
+      if (!last || out < 1) continue;
+      gp_Pnt& end = std::abs(along(last->from) - at) < 1 ? last->from : last->to;
+      const double way = start ? -1 : 1, mx = end.X() + ux * way * std::min(out / 2, 100.0), my = end.Y() + uy * way * std::min(out / 2, 100.0);
+      if (inside(area, mx, my) || (lower && inside(upper, mx, my))) continue;
+      bool through = false;
+      for (const auto& [i, j] : throughPoints)
+        through = through || (std::hypot(x(i) - end.X(), y(j) - end.Y()) < 1 && throughColumnAt(i, j, end.Z()));
+      if (through) continue;
+      const gp_Pnt to(end.X() + ux * way * out, end.Y() + uy * way * out, end.Z());
+      if (out > kEaveOut + 1) {
+        farEaves.push_back({last->key, prefix, end, to});
+        continue;
+      }
+      end = to;
+      last->attributes["eave_to_verge"] = "true";
+    }
+  }
+  void farEavesToCorners() {
+    for (const FarEave& far : farEaves) {
+      const auto held = std::any_of(pieces.begin(), pieces.end(), [&](const Piece& p) {
+        return p.role == "eave_beam" && p.hardware.empty() && p.key != far.key && p.attributes.count("eave_to_verge") &&
+               (p.from.Distance(far.to) < 1 || p.to.Distance(far.to) < 1);
+      });
+      const auto own = std::find_if(pieces.begin(), pieces.end(), [&](const Piece& p) { return p.key == far.key && p.hardware.empty(); });
+      if (held && own != pieces.end()) {
+        (own->from.Distance(far.from) < 1 ? own->from : own->to) = far.to;
+        own->attributes["eave_to_verge"] = "true";
+      } else {
+        warnings.push_back("屋根の軒が桁より先へ " + mm(far.from.Distance(far.to)) + " 続く所（桁の端 X " + mm(far.from.X()) + "・Y " + mm(far.from.Y()) +
+                           "）は、桁を伸ばしていません（1,000 mm を超える持ち出し）。そこの垂木は軒の側に受けがありません。柱か桁を足します。");
+      }
+    }
+    farEaves.clear();
+  }
+
   // docs/362: the sills as runs along a grid line (the perimeter from corner to corner, an interior run as far as its
   // bays go on), cut at joints into pieces no longer than the stock (stock_length, the preset 4000 the other
   // members use: a usual market length, not a law value), each joint sill_joint_offset_mm (default 150) past a column, so no column stands on a
@@ -1876,7 +1970,7 @@ struct Plan {
   // bottom at the floor level or lower; in an inner wall, its bottom under the FL) on a sill run opens onto an earth floor (土間, inputs.earth_floors: the earth floor's
   // side on that run's line, the door's middle within it), the sill is cut over the door's width (土台を切る), so no sill
   // runs under the 土間's threshold. The pieces either side end at the door's edges (the door posts stand on them,
-  // attribute entrance_cut), each end held by an anchor bolt 200 mm in; the foundation made from these sills lowers its
+  // attribute entrance_cut), each end held by an anchor bolt 200 mm in (from the middle of the door's column: fitBolts); the foundation made from these sills lowers its
   // stem there to the earth floor's top (ConstructionFoundation.cpp). Along the run's own coordinate (x along X, y
   // along Y), the door's [from, to].
   json entranceNotes = json::array();
@@ -2096,7 +2190,7 @@ struct Plan {
         if (!inGap(joints[n], 0)) hardware("joint", r.prefix + "/joint/" + std::to_string(n), point(joints[n]), "sill_top", "基礎・土台");
       // The bolts.
       std::vector<double> bolts{first + 200, last - 200};
-      for (const auto& [g0, g1] : gaps) bolts.push_back(g0 - 200), bolts.push_back(g1 + 200);  // the cut ends: 端部
+      for (const auto& [g0, g1] : gaps) bolts.push_back(g0 - 200), bolts.push_back(g1 + 200);  // the cut ends: 端部 (fitBolts)
       for (const double j : joints) bolts.push_back(j + 200 <= last ? j + 200 : j - 200);  // the later piece is the 上木
       for (int k = r.a; k < r.b; ++k)
         if (braced.count({r.alongX, r.line, k})) {
@@ -2133,11 +2227,14 @@ struct Plan {
       std::vector<double> kept;
       for (const double t : bolts)
         if (t >= first - 1e-6 && t <= last + 1e-6 && (kept.empty() || t - kept.back() > 100)) kept.push_back(t);
+      std::vector<double> middles;
       for (bool more = true; more;) {
         more = false;
         for (std::size_t n = 0; n + 1 < kept.size(); ++n)
           if (kept[n + 1] - kept[n] > 2700 + 1e-6) {
-            kept.insert(kept.begin() + static_cast<long>(n) + 1, clearOfPassages(clearOfColumns((kept[n] + kept[n + 1]) / 2, kept[n], kept[n + 1]), kept[n], kept[n + 1]));
+            const double between = clearOfPassages(clearOfColumns((kept[n] + kept[n + 1]) / 2, kept[n], kept[n + 1]), kept[n], kept[n + 1]);
+            middles.push_back(between);
+            kept.insert(kept.begin() + static_cast<long>(n) + 1, between);
             more = true;
             break;
           }
@@ -2145,6 +2242,75 @@ struct Plan {
       kept.erase(std::remove_if(kept.begin(), kept.end(), [&](double t) { return inGap(t, 100); }), kept.end());
       for (std::size_t n = 0; n < kept.size(); ++n)
         hardware("anchor_bolt", r.prefix + "/bolt/" + std::to_string(n), point(kept[n]), "sill_top", "基礎・土台");
+      // What fitBolts looks at again when every column stands.
+      const auto is = [](double a, double b) { return std::abs(a - b) < 1e-6; };
+      std::vector<std::pair<double, double>> closed;
+      for (const Opening& p : passages)
+        if (std::abs(r.alongX ? p.along.X() : p.along.Y()) >= 0.99 && std::abs(r.alongX ? p.at.Y() - y(r.line) : p.at.X() - x(r.line)) <= 100) {
+          const double c = r.alongX ? p.at.X() : p.at.Y();
+          closed.push_back({c - p.half, c + p.half});
+        }
+      for (const double j : joints) closed.push_back({j - 100, j + 100});
+      for (std::size_t n = 0; n < kept.size(); ++n) {
+        BoltPlace b{r.prefix + "/bolt/" + std::to_string(n), r.alongX, r.alongX ? y(r.line) : x(r.line), 0, 0, 0, 0, closed};
+        for (const auto& [g0, g1] : gaps) {
+          if (is(kept[n], g0 - 200)) b.way = -1, b.cut = g0;
+          if (is(kept[n], g1 + 200)) b.way = 1, b.cut = g1;
+        }
+        if (!b.way && (n == 0 || n + 1 == kept.size() || std::none_of(middles.begin(), middles.end(), [&](double t) { return is(t, kept[n]); }))) continue;
+        b.lo = n ? kept[n - 1] : from, b.hi = n + 1 < kept.size() ? kept[n + 1] : to;
+        boltPlaces.push_back(std::move(b));
+      }
+    }
+  }
+  // docs/406 その 30 (the owner: 200 mm from a column is from its middle on every sheet): the bolts at an entrance door's cut
+  // ends and the ones put in between, once the door's and the windows' own columns stand (openingFraming, after the sills).
+  // At a cut end: 200 from the middle of the column beside the door, and past the next column when that one stands there;
+  // with no column at the cut it stays 200 from the cut. One in between that a column came to stand over goes 200 beside it.
+  struct BoltPlace {
+    std::string key;
+    bool alongX;
+    double line;
+    int way;  // an entrance's cut end: the way the sill goes on from it; 0: one between two others
+    double cut, lo, hi;
+    std::vector<std::pair<double, double>> closed;  // the 人通口 on the line, and 100 either side of a joint
+  };
+  std::vector<BoltPlace> boltPlaces;
+  void fitBolts() {
+    const double z = height("sill_top");
+    for (const BoltPlace& b : boltPlaces) {
+      const auto bolt = std::find_if(pieces.begin(), pieces.end(), [&](const Piece& p) { return p.key == b.key; });
+      if (bolt == pieces.end()) continue;
+      std::vector<std::pair<double, double>> columns;  // middle, half
+      for (const Piece& c : pieces) {
+        if (!c.hardware.empty() || (c.role != "column" && c.role != "through_column")) continue;
+        if (std::abs((b.alongX ? c.from.Y() : c.from.X()) - b.line) > 30 || std::abs(std::min(c.from.Z(), c.to.Z()) - z) > 1) continue;
+        columns.push_back({b.alongX ? c.from.X() : c.from.Y(), c.section.width / 2});
+      }
+      const auto under = [&](double t) {
+        return std::find_if(columns.begin(), columns.end(), [&](const auto& c) { return std::abs(c.first - t) < 120; });
+      };
+      const auto shut = [&](double t) {
+        return std::any_of(b.closed.begin(), b.closed.end(), [&](const auto& p) { return t > p.first + 1e-6 && t < p.second - 1e-6; });
+      };
+      const double was = b.alongX ? bolt->from.X() : bolt->from.Y();
+      double t = was;
+      if (b.way) {
+        double nearest = 100;
+        for (const auto& [c, half] : columns)
+          if (const double past = (c - b.cut) * b.way - half; past > -5 && past < nearest) nearest = past, t = c + b.way * 200;
+        for (auto c = under(t); c != columns.end() && std::abs(t - was) < 600; c = under(t)) t = c->first + b.way * 200;
+      } else if (const auto c = under(t); c != columns.end()) {
+        for (const double to : {c->first + (t < c->first ? -200 : 200), c->first + (t < c->first ? 200 : -200)}) {
+          if (under(to) != columns.end() || to < b.lo + 100 || to > b.hi - 100 || to - b.lo > 2700 || b.hi - to > 2700) continue;
+          if (shut(to)) continue;
+          t = to;
+          break;
+        }
+      }
+      if (std::abs(t - was) < 1e-6 || t < b.lo + 100 || t > b.hi - 100 || shut(t)) continue;  // (no room: as it was)
+      const gp_Pnt at = b.alongX ? gp_Pnt(t, b.line, z) : gp_Pnt(b.line, t, z);
+      bolt->from = bolt->to = at;
     }
     if (!shortSills.empty())
       warnings.push_back("要確認：土台 " + std::to_string(shortSills.size()) + " 通りに、" + keyNumber(shortestPiece()) +
@@ -3281,6 +3447,15 @@ struct Plan {
           segment.to = p.from.Translated(gp_Vec(p.from, p.to) * span.second);
           if (segment.from.Distance(segment.to) <= tolerance::kMinDimension) continue;
           segment.key += "/opening/" + std::to_string(n++);
+          // Lane examplefix1: the part a floor opening left has its own key, so a section chosen for it (inputs.member_sections,
+          // set_frame_member_sections with that beam's id) is its own too: it was told as chosen and never made.
+          if (const auto own = memberSection(p.role, segment.key)) {
+            const double planned = p.plannedDepth > 0 ? p.plannedDepth : p.section.depth;
+            if (std::abs(own->depth - planned) > 1e-9 || std::abs(own->width - p.section.width) > 1e-9) segment.plannedDepth = planned;
+            segment.section = *own;
+            segment.catalog = own->catalog;
+            segment.attributes["section_override"] = own->catalog;
+          }
           add(segment);
           const auto ref = floorOf(p) == 1 ? "first_fl" : "second_fl";
           if (p.role == "floor_beam" || p.role == "rim_beam") {
@@ -3409,6 +3584,11 @@ struct Plan {
     auto p = [&](double along, double cross, double h) {
       return alongX ? gp_Pnt(along, cross, h) : gp_Pnt(cross, along, h);
     };
+    // Lane examplefix1: the 桁 on the eaves' lines out to the verges
+    for (const double cross : {c0, c1})
+      if (gableOver > 0 && (kind == "gable" || roofZ(cross) <= z + 1e-6))
+        runEaveToVerge(p(a0 - gableOver, cross, z), p(a1 + gableOver, cross, z), Region::of(area), prefix + "/eaves", leanTo);
+    farEavesToCorners();
     // the high side of a lean-to lies on the second storey's wall
     const double high = reverse ? c0 : c1;
     const bool againstWall = leanTo && kind != "gable" && alongUpperSide(p(a0, high, 0), p(a1, high, 0));
@@ -3794,6 +3974,14 @@ struct Plan {
             u1 = std::max(u1, -gy * q.x + gx * q.y);
             v1 = std::max(v1, gx * q.x + gy * q.y);
           }
+      // Lane examplefix1: the 桁 on the plane's eave line, out to the verges the plane has there (a 寄棟's ends at its corners).
+      if (std::abs(gx) < 1e-9 || std::abs(gy) < 1e-9) {
+        const double v = (fit.bearing - plane.c) / s, ox = v * gx, oy = v * gy;
+        for (const auto& [t0, t1] : plane.clip(ox, oy, -gy, gx))
+          if (t1 - t0 >= 100)
+            runEaveToVerge(gp_Pnt(ox - gy * t0, oy + gx * t0, zRing), gp_Pnt(ox - gy * t1, oy + gx * t1, zRing), zone.area,
+                           zone.prefix + "/eaves", zone.lower);
+      }
       // 母屋: level lines on the plane, on the grid lines across its fall (a fall not along the grid: a module apart
       // uphill from where the roof bears), above the 桁.
       std::vector<std::pair<double, double>> origins;
@@ -3862,6 +4050,7 @@ struct Plan {
         }
       }
     }
+    farEavesToCorners();
     // 小屋束: on a beam, up to the lowest underside over the point.
     for (const auto& [k, top] : tops) {
       const double px = k.first / 10.0, py = k.second / 10.0;
@@ -6053,6 +6242,20 @@ struct Plan {
           if (std::max(s.from.Z(), s.to.Z()) < bottom - 150 || std::min(s.from.Z(), s.to.Z()) > bottom + 1) continue;
           held.push_back((wx * rx + wy * ry) / (run * run) * length);
         }
+        // Lane examplefix1 (例題E, X9): an end framed into a 胴差 or 大梁 over a window has no column under it and is no part
+        // run out: held there too (taken as one, the whole far bay was "out past the last column" and the 8.2 m beam unjoined).
+        for (const bool start : {true, false}) {
+          const gp_Pnt& end = start ? m.from : m.to;
+          for (const auto& s : pieces) {
+            if (!s.hardware.empty() || (s.role != "rim_beam" && s.role != "floor_beam" && s.role != "eave_beam") || s.key == m.key ||
+                s.attributes.count("overhang") || std::abs(s.from.Z() - s.to.Z()) > 1e-6 || std::abs(s.from.Z() - m.from.Z()) > 1 || !onSegment(s, end))
+              continue;
+            const double sx = s.to.X() - s.from.X(), sy = s.to.Y() - s.from.Y();
+            if (std::abs(cross(rx, ry, sx, sy)) < 1e-6 * run * std::hypot(sx, sy)) continue;  // going on along the same line
+            held.push_back(start ? 0 : length);
+            break;
+          }
+        }
         // nor on its run back into the house (twice the reach, the generator's own 引き込み): just inside the wall's column is
         // where it bends the most.
         const auto out = [&](double place) {
@@ -6211,11 +6414,14 @@ struct Plan {
   //   along the wall over the opening, from the nearest grid points on each side where a column can stand (as
   //   above, outside the openings, within one stock length), with a column at each end; the beams over it rest
   //   on it. On the second storey it is a 間仕切りげた (eave_beam, 5.1.8: like a 軒げた), on the first a floor beam.
+  // - lane examplefix1: a floor beam with a bay longer than the stock left after that (its joint can be placed, or no
+  //   point was within the stock from the start): the same support at the point nearest the bay's middle.
   // Nothing else is added: no point found leaves the beam as it was, with the warning. What was added is listed in
   // the result (added_supports) and on the parts (attribute beam_support = the beam it holds).
   json supportNotes = json::array();
   const Opening* openingAt(int storey, const gp_Pnt& p) const {
-    for (const auto& o : openings) {
+    for (const auto* list : {&openings, &otherOpenings})
+    for (const auto& o : *list) {
       if (o.storey != storey) continue;
       const double dx = p.X() - o.center.X(), dy = p.Y() - o.center.Y();
       if (std::abs(dx * o.along.Y() - dy * o.along.X()) > 1) continue;
@@ -6339,7 +6545,8 @@ struct Plan {
     if (!alongX && !alongY) return false;
     const std::string role = m.role == "roof_beam" ? "eave_beam" : "floor_beam";
     const double depth = section(role).depth, bottom = top - depth;
-    for (const auto& other : openings)  // the openings under it on its line stay below it
+    for (const auto* list : {&openings, &otherOpenings})
+    for (const auto& other : *list)  // the openings under it on its line stay below it
       if (other.storey == storey && std::abs((other.center.X() - p.X()) * o->along.Y() - (other.center.Y() - p.Y()) * o->along.X()) <= 1 &&
           other.top + section("lintel").depth > bottom + 1e-6)
         return false;
@@ -6475,6 +6682,25 @@ struct Plan {
         }
         if (next < 0) break;  // nothing found: supportJoints() puts the joint at the stock length and warns
         start = next;
+      }
+      // Lane examplefix1 (例題H, X6・X7: 2nd-floor beams 120x240 over 7,280 mm with nothing under them): a floor beam still left
+      // with a bay longer than the stock gets a support at the point nearest the bay's middle that has a wall to stand in,
+      // wherever its joint is. The rule is the same (a column on a sill, a 受け梁 over a door), and so is the telling.
+      if (m.role != "floor_beam") continue;
+      for (int guard = 0; guard < 8; ++guard) {
+        std::vector<double> at{0.0, length};
+        for (const double h : supportStations(m)) at.push_back(h);
+        std::sort(at.begin(), at.end());
+        double lo = 0, hi = 0;
+        for (std::size_t k = 1; k < at.size(); ++k)
+          if (at[k] - at[k - 1] > hi - lo) lo = at[k - 1], hi = at[k];
+        if (hi - lo <= stock + 1e-6) break;
+        auto inner = points;
+        inner.erase(std::remove_if(inner.begin(), inner.end(), [&](const auto& q) { return q.first <= lo + 1 || q.first >= hi - 1; }), inner.end());
+        std::stable_sort(inner.begin(), inner.end(), [&](const auto& a, const auto& b) {
+          return std::abs(a.first - (lo + hi) / 2) < std::abs(b.first - (lo + hi) / 2);
+        });
+        if (std::none_of(inner.begin(), inner.end(), [&](const auto& q) { return beamSupport(m, q.second.first, q.second.second); })) break;
       }
     }
   }
@@ -7355,7 +7581,7 @@ struct Plan {
       const std::string base = floor == 1 ? "sill_top" : "second_fl", top = floor == 1 && storeys == 2 ? "second_fl" : "eave_top";
       const std::string stage = floor == 1 ? "1階軸組" : "2階軸組";
       // The uprights' foot and head (as verticals() makes the studs).
-      const double footZ = height(base), beamFoot = floor == 1 ? height("sill_top") : supportTop("second_fl"), headZ = supportTop(top) - section(top == "second_fl" ? "floor_beam" : "eave_beam").depth;
+      const double footZ = studFoot(floor), beamFoot = floor == 1 ? height("sill_top") : supportTop("second_fl"), headZ = supportTop(top) - section(top == "second_fl" ? "floor_beam" : "eave_beam").depth;
       // The 横架材 under and over: the beams on the line whose top is at the foot / underside at the head.
       double bottom = 0, topZ = 0, half = 0;
       bool haveBottom = false, haveTop = false;
@@ -7917,6 +8143,35 @@ struct Plan {
           runs.push_back(r);
         }
         note["reach_mm"] = std::round(reach);
+        const bool posts = spec->posts > 0;
+        // a column of the storey below at the wall on that line: what a cantilever turns on
+        const auto columnAtWall = [&](double along) {
+          const double wx = side->alongX ? along : wallAt, wy = side->alongX ? wallAt : along;
+          return std::any_of(pieces.begin(), pieces.end(), [&](const Piece& p) {
+            return p.hardware.empty() && (p.role == "column" || p.role == "through_column") && std::hypot(p.from.X() - wx, p.from.Y() - wy) < 1 &&
+                   std::min(p.from.Z(), p.to.Z()) < beamZ - 1;
+          });
+        };
+        // Lane examplefix1 (例題E): a line over a window (no column to turn on) between two cantilevers that have theirs, no more
+        // than two modules apart: none there, the front beam spans it. One at the end, or with a wider gap, stays and is told.
+        if (!posts) {
+          json left = json::array();
+          for (std::size_t k = 1; k + 1 < runs.size();) {
+            const double before = runs[k - 1].along, after = runs[k + 1].along;
+            if (!columnAtWall(runs[k].along) && columnAtWall(before) && columnAtWall(after) && std::abs(after - before) <= 2 * 910.0 + 1) {
+              left.push_back(std::round(runs[k].along));
+              runs.erase(runs.begin() + static_cast<std::ptrdiff_t>(k));
+            } else {
+              ++k;
+            }
+          }
+          if (!left.empty()) {
+            note["left_out_mm"] = left;
+            warnings.push_back(o.name + "：壁に沿った位置 " + left.dump() +
+                               "（mm）の通りは、外壁の所に下の階の柱が無い（開口の上など）ので、跳ね出し梁を入れず、両隣の跳ね出し梁（柱の上）の間を鼻先の梁で渡しました。"
+                               "鼻先の梁の断面は設計で確かめます。");
+          }
+        }
         if (runs.size() < 2) {
           note["status"] = "要確認";
           note["why"] = "バルコニーの幅の中に通り芯が 2 本ありません。跳ね出し梁は作っていません（受け柱 posts にするか、跳ね出し梁を設計で決めます）";
@@ -7924,7 +8179,6 @@ struct Plan {
           overhangMemberNotes.push_back(note);
           continue;
         }
-        const bool posts = spec->posts > 0;
         json made = json::array();
         json rootless = json::array();  // lane houses2
         bool shortBack = false;
@@ -7969,12 +8223,7 @@ struct Plan {
           }
           // Lane houses2 (例題K): the wall's place it turns on: with no column under it there (a window's middle), told.
           if (!posts) {
-            const double wx = side->alongX ? r.along : wallAt, wy = side->alongX ? wallAt : r.along;
-            const bool column = std::any_of(pieces.begin(), pieces.end(), [&](const Piece& p) {
-              return p.hardware.empty() && (p.role == "column" || p.role == "through_column") && std::hypot(p.from.X() - wx, p.from.Y() - wy) < 1 &&
-                     std::min(p.from.Z(), p.to.Z()) < beamZ - 1;
-            });
-            if (!column) {
+            if (!columnAtWall(r.along)) {
               rootless.push_back(std::round(r.along));
               warnings.push_back("要確認：" + o.name + "：跳ね出し梁（" + (side->alongX ? "X " : "Y ") + std::to_string(std::lround(r.along)) +
                                  " mm の通り）が外壁を越える所に、下の階の柱がありません（開口の上など）。柱を足すか、受ける梁を設計で決めます。");
@@ -8304,6 +8553,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     // Lane framegen (G-1〜G-3): the lintels and the sills on the uprights beside the openings, once every column is
     // known (the side columns, and those beamSupports() adds: a まぐさ受け made before one would stand in its place).
     plan.openingFraming();
+    plan.fitBolts();  // docs/406 その 30: from the middles of the columns that stand now
     // Lane posts (D-16): the 跳ね出し梁 under a balcony and the 持ち出し材 under a bay window (on the window posts), before
     // the joints are placed (a beam run out is longer).
     plan.overhangMembers();

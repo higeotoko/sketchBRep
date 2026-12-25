@@ -210,7 +210,7 @@ void completeMemberMarks(const Document& document, draw::Table& table, bool whol
   if (others) tell("「R01ほか」：長さの違う垂木が並ぶ所を、図では 1 つの符号で書いています。1 本ずつの長さと本数は、それぞれの符号の行です。");
 }
 
-void hardwareForWork(const Document& document, draw::Table& table) {
+void hardwareForWork(const Document& document, draw::Table& table, bool construction) {
   if (table.rows.empty() || table.headers.size() != 5) return;
   const auto swap = [](std::string& s, const std::string& from, const std::string& to) {
     if (const auto at = s.find(from); at != std::string::npos) s.replace(at, from.size(), to);
@@ -224,8 +224,7 @@ void hardwareForWork(const Document& document, draw::Table& table) {
     if (row[1] == kHoldDownBoltRow) swap(row[4], kHoldDownBoltPlace, "基礎・土台伏図の△の柱");
     if (row[1] == "継手") {
       if (row[0] == "根太" || row[0] == "垂木" || row[0] == "隅木" || row[0] == "谷木" || row[0] == "登り梁")
-        swap(row[4], "伏図に印は描いていない", "伏図に印は描いていない（位置は伏図の注）");
-      if (row[0] == "隅木" || row[0] == "谷木") swap(row[4], "位置は伏図の継手の印", "伏図に印は描いていない（位置は伏図の注）");
+        swap(row[4], "伏図に印は描いていない", construction ? "伏図に印は描いていない（位置は伏図の注）" : "伏図に印は描いていない（位置は実施図の伏図の注）");
     }
   }
 }

@@ -22,6 +22,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/RoofParts.h"
 #include "sbr/doc/SheetAgreement.h"
+#include "sbr/doc/SheetNotes.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/BuildUps.h"
 #include "sbr/doc/UnderfloorReach.h"
@@ -462,37 +463,39 @@ std::vector<SiteFit> siteFits(const Document& document) {
   return document.kept<std::vector<SiteFit>>("site_fits", [&] { return siteFitsMade(document); });
 }
 
-std::vector<std::string> siteFitNotes(const std::vector<SiteFit>& fits, const std::string& sheet) {
-  struct Place {
-    const char* kind;
-    std::vector<const char*> sheets;  // words in the sheets' names
-  };
-  static const std::vector<Place> places = {
-      {"column_in_passage", {"基礎・土台伏図", "基礎伏図"}},
-      {"bolt_in_passage", {"基礎・土台伏図", "基礎伏図"}},
-      {"bolt_beside_passage", {"基礎・土台伏図", "基礎伏図"}},
-      {"underfloor_unreached", {"基礎・土台伏図", "基礎伏図"}},
-      {"underfloor_no_hatch", {"基礎・土台伏図", "基礎伏図"}},
-      {"sill_across_entrance", {"基礎・土台伏図", "基礎伏図", "平面詳細図"}},
-      {"floor_over_level", {"部位の構成表", "矩計図", "断面詳細図", "床伏図"}},
-      {"insulation_over_layer", {"部位の構成表", "矩計図", "断面詳細図"}},
-      {"door_off_earth_floor", {"建具表", "平面詳細図"}},
-      {"kitchen_on_earth_floor", {"平面詳細図"}},
-      {"stud_short", {"部材符号表"}},
-      {"short_piece", {"部材符号表"}},
-      {"over_stock", {"部材符号表"}},
-      {"joint_in_cantilever", {"床伏図"}},
-      {"joint_at_eaves", {"小屋伏図"}},
-      {"board_in_joists", {"床伏図"}},
-      {"insulation_over_joist", {"床伏図", "部位の構成表"}},
-      {"joist_across_entrance", {"床伏図"}},
-      {"balcony_beam_over_floor", {"床伏図"}},
-      {"slab_bars", {"基礎の断面"}},
-      {"vent_hole", {"平面詳細図"}},
-      {"unit_bath", {"平面詳細図"}},
-      {"device_off_wall", {"平面詳細図"}},
-  };
-  // A storey's sheet by its name: 「1FL 平面詳細図」, 「1階床伏図（1/2…）」.
+namespace {
+struct Place {
+  const char* kind;
+  std::vector<const char*> sheets;  // words in the sheets' names
+};
+const std::vector<Place> kPlaces = {
+    {"column_in_passage", {"基礎・土台伏図", "基礎伏図"}},
+    {"bolt_in_passage", {"基礎・土台伏図", "基礎伏図"}},
+    {"bolt_beside_passage", {"基礎・土台伏図", "基礎伏図"}},
+    {"underfloor_unreached", {"基礎・土台伏図", "基礎伏図"}},
+    {"underfloor_no_hatch", {"基礎・土台伏図", "基礎伏図"}},
+    {"sill_across_entrance", {"基礎・土台伏図", "基礎伏図", "平面詳細図"}},
+    {"floor_over_level", {"部位の構成表", "矩計図", "断面詳細図", "床伏図"}},
+    {"insulation_over_layer", {"部位の構成表", "矩計図", "断面詳細図"}},
+    {"door_off_earth_floor", {"建具表", "平面詳細図"}},
+    {"kitchen_on_earth_floor", {"平面詳細図"}},
+    {"stud_short", {"部材符号表"}},
+    {"short_piece", {"部材符号表"}},
+    {"over_stock", {"部材符号表"}},
+    // Lane drawreview5: the ones whose timbers the sheet is of (makeView leaves the others' out).
+    {"joint_in_cantilever", {"床伏図", "小屋伏図", "下屋伏図"}},
+    {"joint_at_eaves", {"小屋伏図", "下屋伏図"}},
+    {"board_in_joists", {"床伏図"}},
+    {"insulation_over_joist", {"床伏図", "部位の構成表"}},
+    {"joist_across_entrance", {"床伏図"}},
+    {"balcony_beam_over_floor", {"床伏図"}},
+    {"slab_bars", {"基礎の断面"}},
+    {"vent_hole", {"平面詳細図"}},
+    {"unit_bath", {"平面詳細図"}},
+    {"device_off_wall", {"平面詳細図"}},
+};
+// A storey's sheet by its name: 「1FL 平面詳細図」, 「1階床伏図（1/2…）」; 0: not one storey's.
+int sheetStorey(const std::string& sheet) {
   int storey = 0;
   for (const char* w : {"平面詳細図", "床伏図"})
     if (const auto at = sheet.find(w); at != std::string::npos) {
@@ -500,7 +503,35 @@ std::vector<std::string> siteFitNotes(const std::vector<SiteFit>& fits, const st
       while (!name.empty() && name.back() == ' ') name.pop_back();
       storey = floorLevelStorey(name);
     }
-  const auto here = [&](const SiteFit& f) { return storey == 0 || f.storey == 0 || f.storey == storey; };
+  return storey;
+}
+bool saysKind(const Place& p, const std::string& sheet) {
+  return std::any_of(p.sheets.begin(), p.sheets.end(), [&](const char* w) { return has(sheet, w); });
+}
+bool onStorey(const SiteFit& f, int storey) { return storey == 0 || f.storey == 0 || f.storey == storey; }
+std::string fitNote(const std::string& all) { return "要確認（このままでは納まりません）：" + all + "。"; }
+}  // namespace
+
+bool siteFitSheet(const std::string& sheet) {
+  return std::any_of(kPlaces.begin(), kPlaces.end(), [&](const Place& p) { return saysKind(p, sheet); });
+}
+
+std::vector<std::string> siteFitNotesLeft(const std::vector<SiteFit>& fits, const std::vector<std::string>& sheets) {
+  std::vector<std::string> out;
+  for (const Place& p : kPlaces) {
+    std::string all;
+    for (const SiteFit& f : fits)
+      if (f.kind == p.kind && std::none_of(sheets.begin(), sheets.end(), [&](const std::string& s) {
+            return !has(s, "断面詳細図") && saysKind(p, s) && onStorey(f, sheetStorey(s));  // (that one only names the 部位の構成表)
+          }))
+        all += (all.empty() ? "" : "／") + f.text;
+    if (!all.empty()) out.push_back(fitNote(all));
+  }
+  return out;
+}
+
+std::vector<std::string> siteFitNotes(const std::vector<SiteFit>& fits, const std::string& sheet) {
+  const int storey = sheetStorey(sheet);
   std::vector<std::string> out;
   if (has(sheet, "断面詳細図")) {  // one line there: the whole words made the drawing smaller; the 構成表 has them
     std::string all;
@@ -510,12 +541,12 @@ std::vector<std::string> siteFitNotes(const std::vector<SiteFit>& fits, const st
     if (!all.empty()) out.push_back("要確認（このままでは納まりません）：" + all + "。中身は「部位の構成表」の注にあります。");
     return out;
   }
-  for (const Place& p : places) {
-    if (std::none_of(p.sheets.begin(), p.sheets.end(), [&](const char* w) { return has(sheet, w); })) continue;
+  for (const Place& p : kPlaces) {
+    if (!saysKind(p, sheet)) continue;
     std::string all;
     for (const SiteFit& f : fits)
-      if (f.kind == p.kind && here(f)) all += (all.empty() ? "" : "／") + f.text;
-    if (!all.empty()) out.push_back("要確認（このままでは納まりません）：" + all + "。");
+      if (f.kind == p.kind && onStorey(f, storey)) all += (all.empty() ? "" : "／") + f.text;
+    if (!all.empty()) out.push_back(fitNote(all));
   }
   return out;
 }
@@ -532,7 +563,9 @@ std::string absentEavesNote(const Document& document) {
   };
   const auto parts = roofParts(document);
   const bool gutter = std::any_of(parts.begin(), parts.end(), [](const PlacedRoofPart& p) { return p.spec.kind == "roof_gutter" && p.lost.empty(); });
-  std::string words = "軒天" + given("ext_soffit") + "・鼻隠しと破風" + given("ext_fascia");
+  // Lane drawreview5: the 軒天 as the 外部仕上表 says it: the 軒裏's fire construction when no other is given.
+  const std::string eave = outline.count("ext_soffit") ? std::string() : eaveFireWords(document);
+  std::string words = "軒天" + (eave.empty() ? given("ext_soffit") : "（" + eave + "）") + "・鼻隠しと破風" + given("ext_fascia");
   if (!gutter) words += "・軒樋" + given("ext_gutter");
   return "軒先でモデルに無く、描いていない物：" + words + "。";
 }

@@ -1,7 +1,7 @@
 #pragma once
 // Lane sitefix1 (docs/lanes/sitefix1.md; the site people's reading of the sheets, docs/lanes/review8.md): what does not fit
 // when the house is built as it is drawn. Found from the model alone, for any house, and told in two places: by
-// check_drawing_set (every purpose) and on the construction set's own sheets (実施図; the application's are not touched).
+// check_drawing_set (every purpose) and on the sheets of every set (docs/406 その 30; the 実施図 alone before).
 // Nothing is moved or decided here, and none of it is a check against the law.
 //
 //   column_in_passage      a column on the stem's opening for people (人通口): there is no concrete under it
@@ -47,9 +47,17 @@ struct SiteFit {
 std::vector<SiteFit> siteFits(const Document& document);
 void siteFitsOfTheFrame(const Document& document, std::vector<SiteFit>& out);  // its part of SiteFitWork.cpp
 
-// The notes of one sheet of the construction set (「要確認：…。」), by its name; the ones of one kind in one note, a storey's
+// The notes of one sheet (「要確認：…。」), by its name; the ones of one kind in one note, a storey's
 // sheet with that storey's only.
 std::vector<std::string> siteFitNotes(const std::vector<SiteFit>& fits, const std::string& sheet);
+// Whether a sheet of this name has any of them to say.
+bool siteFitSheet(const std::string& sheet);
+// The notes of the fits none of `sheets` says (the application set has no 平面詳細図, 部位の構成表 or, of some houses, 伏図).
+std::vector<std::string> siteFitNotesLeft(const std::vector<SiteFit>& fits, const std::vector<std::string>& sheets);
+
+// Lane drawreview5: the inner walls whose build-up has 間柱 (「柱・間柱 105」) with none in the model, for the sheets that count the
+// 間柱; empty without a frame, or when every such wall has some.
+std::string innerStudsNote(const Document& document);
 
 // What the construction set says is not in the model, by name, so nobody looks for it on the drawing:
 // the eaves' parts (軒天・鼻隠し・破風・軒樋), each with its words in the 外部仕上表 or 「未入力」; empty without a roof.

@@ -1426,7 +1426,15 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
           return w;
         };
         if (proposed) v.calculationNotes.push_back(proposedDevicesNote(proposed));
-        if (guides) v.calculationNotes.push_back("要確認：高さが目安のままのコンセント・スイッチなど " + std::to_string(guides) + " 個（住宅でよくある値。決まりではない）。");
+        // Lane drawreview5: the storey's devices each once (one is on two looks: a and a2), in the 電灯・コンセント図's own words, so
+        // 「着工前に確かめる事」 has them in one row.
+        if (guides)
+          for (const LightRoom& r : house.light.rooms)
+            if (r.id == kept.front().plan->room.info.id) {
+              if (std::string note = guideDevicesNote(guideDevicesOn(document, house.light, r.storey)); !note.empty())
+                v.calculationNotes.push_back(std::move(note));
+              break;
+            }
         if (!trimWords.empty()) v.calculationNotes.push_back("高さが読めず、線を描いていない物：" + listed(trimWords) + "。「H60」のように高さを入れると描きます。");
         if (const auto ub = unitBaths.find(level); ub != unitBaths.end()) v.calculationNotes.push_back("ユニットバスの室は描いていません：" + listed(ub->second) + "。");
         if (!unplaced.empty()) v.calculationNotes.push_back("狭くて図に書けなかった記号：" + listed(unplaced) + "。");

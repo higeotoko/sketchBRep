@@ -13,7 +13,7 @@
 
 #include "sbr/RoofTypes.h"
 #include "sbr/doc/Document.h"
-#include "sbr/doc/Lighting.h"  // lane housefix2
+#include "sbr/doc/Lighting.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RoofLayers.h"
 #include "sbr/doc/Schedules.h"
@@ -189,6 +189,20 @@ std::vector<EquipmentMismatch> equipmentMismatches(const Document& document) {
   return out;
 }
 
+std::string equipmentCountWords(const Document& document, const std::string& kind, int count, bool unit) {
+  if (kind == "lighting" && count == 1) {
+    const auto items = Modeler::equipmentOf(document);
+    const auto devices = lightDevicesIn(document);
+    const auto lights = std::count_if(devices.begin(), devices.end(), [](const LightDevice& d) {
+      const LightDeviceKind* light = lightDeviceKind(d.kind);
+      return light && light->group == "light";
+    });
+    if (lights > 1 && std::count_if(items.begin(), items.end(), [](const auto& e) { return e.kind == "lighting"; }) == 1)
+      return "一式（" + std::to_string(lights) + " 台）";
+  }
+  return std::to_string(count) + (unit ? " 台" : "");
+}
+
 std::vector<DeviceHoleIssue> deviceHoleIssues(const Document& document) {
   std::vector<DeviceHoleIssue> out;
   struct Bounds {
@@ -312,7 +326,6 @@ PlacedEquipment placedEquipment(const Document& document) {
   const auto rooms = placedRooms(document);
   std::vector<std::string> places;
   for (const auto& d : Modeler::devicesIn(document)) {
-    if (const LightDeviceKind* light = lightDeviceKind(d.kind); light && light->group == "light") ++out.lights;
     if (d.kind != "range_hood") continue;
     ++out.hoods;
     if (d.flowM3h) out.hoodM3h.push_back(*d.flowM3h);

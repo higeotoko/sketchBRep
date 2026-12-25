@@ -138,8 +138,8 @@ TEST(SiteFixWords, AFinishesThicknessIsReadFromItsWords) {
   EXPECT_FALSE(whole);
 }
 
-// A-2: a post over a 人通口 is found, told by the check, and marked on the construction set's foundation plan only.
-TEST_F(SiteFix, APostOverAPassageIsToldAndMarkedOnTheConstructionSetOnly) {
+// A-2: a post over a 人通口 is found, told by the check and every set's sheets, and marked on the construction set's foundation plan.
+TEST_F(SiteFix, APostOverAPassageIsToldOnEverySetAndMarkedOnTheConstructionSet) {
   const std::string id = frame();
   const json f = replaceable("generate_foundation", {{"inputs", {{"frame", id}, {"passages_auto", false}, {"passages", json::array({{{"at", {3 * M, 2.5 * M}}, {"width", 600}}})}}}});
   ASSERT_TRUE(of("column_in_passage").empty());
@@ -156,7 +156,7 @@ TEST_F(SiteFix, APostOverAPassageIsToldAndMarkedOnTheConstructionSetOnly) {
   EXPECT_TRUE(has(plan, "このままでは納まりません"));
   const std::string submitted = words("submit", "");
   EXPECT_FALSE(has(submitted, "人通口 W600（要確認）"));
-  EXPECT_FALSE(has(submitted, "このままでは納まりません"));
+  EXPECT_TRUE(has(submitted, "このままでは納まりません"));  // docs/406 その 30: the words on every set, the mark on this one
 }
 
 // A-2: a bolt within 50 mm of a 人通口's edge.
@@ -200,7 +200,7 @@ TEST_F(SiteFix, AFloorThickerThanItsHeightIsTold) {
   const auto rows = permitPlanChecks(m.document());  // the screen's 段階 3
   EXPECT_TRUE(std::any_of(rows.begin(), rows.end(), [](const auto& r) { return has(r.item, "納まらない所") && r.state == "要確認" && has(r.details, "「和室」"); }));
   EXPECT_TRUE(has(words("construction", "部位の構成表"), "「和室」の床"));
-  EXPECT_FALSE(has(words("submit", ""), "「和室」の床（"));
+  EXPECT_TRUE(has(words("submit", ""), "「和室」の床（"));  // docs/406 その 30
   // A 断面詳細図 in one line (the whole words made one smaller), the 1F's note not on the 2F's plan.
   const auto notes = siteFitNotes(siteFits(m.document()), "A-A 断面詳細図");
   ASSERT_EQ(notes.size(), 1u);
@@ -284,6 +284,20 @@ TEST_F(SiteFixSection, TheSectionsLeadersEndInWhatTheyName) {
   for (const char* w : {"軒天（材料は未入力）", "鼻隠しと破風", "軒樋", "水切り"}) EXPECT_TRUE(has(notes, w)) << w;
 }
 
+// docs/406 その 30: what no sheet of a set is the place of is still said (on its 仕様表).
+TEST(SiteFixWords, WhatNoSheetSaysIsLeftForTheSpecification) {
+  SiteFit door, floor;
+  door.kind = "kitchen_on_earth_floor", door.text = "台所が土間の上";
+  floor.kind = "floor_over_level", floor.text = "和室の床", floor.storey = 1;
+  const std::vector<SiteFit> fits{door, floor};
+  EXPECT_EQ(siteFitNotesLeft(fits, {"1FL 平面詳細図", "矩計図"}).size(), 0u);
+  const auto left = siteFitNotesLeft(fits, {"1FL 平面図", "2階床伏図", "A-A 断面詳細図"});  // (the last one only names the 部位の構成表)
+  ASSERT_EQ(left.size(), 2u);
+  EXPECT_TRUE(has(left[0] + left[1], "和室の床") && has(left[0] + left[1], "台所が土間の上"));
+  EXPECT_TRUE(siteFitSheet("1階床伏図"));
+  EXPECT_FALSE(siteFitSheet("南立面図"));
+}
+
 // B-3: 「C1 天井」 under its ceiling, over a grid line if it must, and not through the beam over it.
 TEST(SiteFixWords, ACeilingsLeaderDoesNotGoThroughTheBeamOverIt) {
   const auto below = [](bool forWork) {
@@ -364,4 +378,36 @@ TEST_F(SiteFixSection, ThePostsOfTheStoreyBelowAreNotInAnOpening) {
   EXPECT_EQ(count(), before);
   post(1820, 0, 3300, 5800);
   EXPECT_GT(count(), before);
+}
+
+// Lane drawreview5: a floor slab with no build-up is in the 部位の構成表 by its thickness and places, without a symbol.
+TEST_F(SiteFixSection, AFloorWithoutABuildUpIsInTheTableByItsThickness) {
+  const auto table = buildUpTable(m.document());
+  int rows = 0;
+  for (const auto& r : table.rows) {
+    if (r[1] != "床の構造") continue;
+    ++rows;
+    EXPECT_EQ(r[0], "―");
+    EXPECT_TRUE(has(r[2], "構成 未入力") && has(r[2], "厚さ 24")) << r[2];
+    EXPECT_EQ(r[3], "24");
+    EXPECT_TRUE(has(r[5], "1FL") && has(r[5], "2FL")) << r[5];
+  }
+  EXPECT_EQ(rows, 1);
+}
+
+// Lane drawreview5: the 耐力壁仕様一覧 says whether the outer walls' 構造用合板 is counted.
+TEST_F(SiteFixSection, TheBearingWallListSaysWhetherTheOuterPlywoodIsCounted) {
+  const auto notes = [&](const char* spec) {
+    const json wall = {{"id", "a"}, {"floor", "1"}, {"direction", "X"}, {"spec", spec}, {"start", {0, 0}}, {"end", {1820, 0}},
+                       {"height_mm", 2700}, {"verified", true}};
+    const json floor = {{"id", "1"}, {"name", "1階"}, {"area_m2", 40}, {"weight_kn", 60}, {"wind_x_m2", 20}, {"wind_y_m2", 20}, {"walls_complete", true}};
+    const auto set = m.setWallCalculation(json{{"height_m", 6}, {"co_designated", false}, {"wind_coefficient_cm_m2", 50},
+                                               {"input_basis", "計算テストの仮想入力（実建物ではない）"}, {"floors", json::array({floor})}, {"walls", json::array({wall})}}.dump());
+    EXPECT_TRUE(set) << (set.message());
+    std::string out;
+    for (const auto& n : scheduleTable(m.document(), 12).notes) out += n + "\n";
+    return out;
+  };
+  EXPECT_TRUE(has(notes("brace_45x90"), "外壁の構成にある 構造用合板 9 mm は、耐力壁・準耐力壁等に数えていません")) << notes("brace_45x90");
+  EXPECT_TRUE(has(notes("plywood_n50_150"), "合板を数えたのは壁記号 A の壁だけです")) << notes("plywood_n50_150");
 }

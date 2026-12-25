@@ -68,6 +68,55 @@ std::optional<Box> boxOf(const doc::Document& document, const doc::Object& o) {
 
 bool column(const std::string& kind) { return kind == "column" || kind == "through_column"; }
 
+// Lane drawreview5: the 受け梁 told alike on the 伏図 and the 軸組図. A beam the frame marks (carries_column) that only stops at
+// the column's foot (a 小梁 framed into the beam it stands on) is no 受け梁 while another runs on under the foot.
+struct Carrier {
+  const doc::Object* o;
+  Box box;
+};
+bool underFoot(const Box& beam, const Box& post) {
+  const double x = (post.x0 + post.x1) / 2, y = (post.y0 + post.y1) / 2;
+  return x >= beam.x0 - 1 && x <= beam.x1 + 1 && y >= beam.y0 - 1 && y <= beam.y1 + 1 && std::abs(beam.z1 - post.z0) < 2;
+}
+bool runsOnUnder(const Box& beam, const Box& post) {
+  if (!underFoot(beam, post)) return false;
+  const bool alongX = beam.x1 - beam.x0 >= beam.y1 - beam.y0;
+  return alongX ? beam.x0 < post.x0 - 5 && beam.x1 > post.x1 + 5 : beam.y0 < post.y0 - 5 && beam.y1 > post.y1 + 5;
+}
+bool carries(const Carrier& beam, const Box& post, const std::vector<Carrier>& all) {
+  return runsOnUnder(beam.box, post) ||
+         (underFoot(beam.box, post) && std::none_of(all.begin(), all.end(), [&](const Carrier& c) { return runsOnUnder(c.box, post); }));
+}
+std::vector<Carrier> carriersOf(const doc::Document& document, const ViewSpec& spec) {
+  std::vector<Carrier> out;
+  for (const doc::Object& o : document.objects())
+    if (!attribute(o, "carries_column").empty() && !column(attribute(o, "kind")) && inScope(document, spec, o))
+      if (const auto b = boxOf(document, o)) out.push_back({&o, *b});
+  return out;
+}
+// The uprights beside an opening (窓柱・戸の柱) on a 胴差 or a floor beam with no column under them: left without the marks on
+// purpose (ConstructionFrame.cpp upperColumnsOnBeams, the owner's rule), so the drawing says so.
+std::vector<Box> openingPostsOnBeams(const doc::Document& document, const ViewSpec& spec) {
+  std::vector<Box> posts, columns, beams, out;
+  for (const doc::Object& o : document.objects()) {
+    const std::string kind = attribute(o, "kind");
+    const bool beam = kind == "rim_beam" || kind == "floor_beam";
+    if ((!beam && !column(kind)) || !inScope(document, spec, o)) continue;
+    const auto b = boxOf(document, o);
+    if (!b) continue;
+    (beam ? beams : columns).push_back(*b);
+    if (!beam && !attribute(o, "opening_post").empty() && attribute(o, "upper_column_on_beam").empty()) posts.push_back(*b);
+  }
+  for (const Box& p : posts) {
+    const auto below = [&](const Box& c) {
+      return std::abs(c.x0 + c.x1 - p.x0 - p.x1) < 2 && std::abs(c.y0 + c.y1 - p.y0 - p.y1) < 2 && c.z1 <= p.z0 + 1 && c.z1 >= p.z0 - 800;
+    };
+    if (std::any_of(beams.begin(), beams.end(), [&](const Box& b) { return underFoot(b, p); }) && std::none_of(columns.begin(), columns.end(), below))
+      out.push_back(p);
+  }
+  return out;
+}
+
 }  // namespace
 
 void addPostMarks(const doc::Document& document, const ViewSpec& spec, View& view) {
@@ -81,7 +130,8 @@ void addPostMarks(const doc::Document& document, const ViewSpec& spec, View& vie
   const double paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
   // The 2階床伏図: the upper columns on beams, and the 受け梁 under them.
   if (spec.kind == ViewKind::Plan && spec.framingPreset == "second_floor") {
-    std::set<std::string> carriers;
+    const std::vector<Carrier> carriers = carriersOf(document, spec);
+    std::vector<Box> uppers;
     for (const doc::Object& o : document.objects()) {
       if (!column(attribute(o, "kind")) || attribute(o, "upper_column_on_beam").empty() || !inScope(document, spec, o)) continue;
       const auto b = boxOf(document, o);
@@ -93,11 +143,13 @@ void addPostMarks(const doc::Document& document, const ViewSpec& spec, View& vie
       (void)c00, (void)c10, (void)c11, (void)c01;
       // Lane structdraw (A-4): no words by it (the legend names the symbol; the words floated in the bays).
       view.symbols.insert("upper_column");
+      uppers.push_back(*b);
     }
-    for (const doc::Object& o : document.objects()) {
-      if (attribute(o, "carries_column").empty() || column(attribute(o, "kind")) || !inScope(document, spec, o)) continue;
-      const auto b = boxOf(document, o);
-      if (!b) continue;
+    for (const Carrier& carrier : carriers) {
+      const Box* b = &carrier.box;
+      if (std::any_of(uppers.begin(), uppers.end(), [&](const Box& p) { return underFoot(*b, p); }) &&
+          std::none_of(uppers.begin(), uppers.end(), [&](const Box& p) { return carries(carrier, p, carriers); }))
+        continue;  // lane drawreview5
       const gp_Pnt2d a = uv(gp_Pnt(b->x0, b->y0, b->z1)), c = uv(gp_Pnt(b->x1, b->y1, b->z1));
       const gp_Pnt2d mid((a.X() + c.X()) / 2, (a.Y() + c.Y()) / 2);
       const bool alongU = std::abs(c.X() - a.X()) >= std::abs(c.Y() - a.Y());
@@ -111,6 +163,9 @@ void addPostMarks(const doc::Document& document, const ViewSpec& spec, View& vie
       view.items.push_back(std::move(thick));
       view.symbols.insert("upper_column");
     }
+    if (const auto left = openingPostsOnBeams(document, spec); !left.empty())  // lane drawreview5
+      view.calculationNotes.push_back("「受け梁」の太線は、窓・戸の脇の2階の柱（窓柱・戸の柱）を数えずに付けた。下に1階の柱が無い窓柱・戸の柱が " +
+                                      std::to_string(left.size()) + " 本あり、梁の断面を確かめる時は、それを受ける梁も見る。");
   }
   // D-16: the members reaching out (the floor framing plans).
   if (spec.kind == ViewKind::Plan && (spec.framingPreset == "first_floor" || spec.framingPreset == "second_floor")) {
@@ -146,6 +201,11 @@ void addPostMarks(const doc::Document& document, const ViewSpec& spec, View& vie
     const double d = local(c).Z();
     return d <= 1.0 && d >= -near;
   };
+  const std::vector<Carrier> carriers = carriersOf(document, spec);
+  const auto left = openingPostsOnBeams(document, spec);
+  if (const auto n = std::count_if(left.begin(), left.end(), seen); n > 0)  // lane drawreview5
+    view.calculationNotes.push_back("「上階柱」「受け梁」の印は、窓・戸の脇の2階の柱（窓柱・戸の柱）には付けていない。この図では " + std::to_string(n) +
+                                    " 本が、下に1階の柱が無く、胴差・床梁に立つ。");
   std::vector<Box> beams;  // the level members the band is made of
   for (const doc::Object& o : document.objects()) {
     const std::string kind = attribute(o, "kind");
@@ -184,14 +244,19 @@ void addPostMarks(const doc::Document& document, const ViewSpec& spec, View& vie
     // D-5: 上階柱 at its foot, 受け梁 under the beam it stands on.
     const gp_Pnt2d foot = uv(mid);
     view.bracingMarks.push_back(View::BracingMark::led(gp_Pnt2d(foot.X() + 1.2 * paper, foot.Y() + 3.0 * paper), foot, "上階柱", 2.5));  // lane drawcheck: 2.5 mm (was 1.8)
-    double under = foot.Y();
-    for (const auto& beam : beams)
-      if (beam.x1 >= mid.X() - 1 && beam.x0 <= mid.X() + 1 && beam.y1 >= mid.Y() - 1 && beam.y0 <= mid.Y() + 1 &&
-          std::abs(beam.z1 - b->z0) < 2)
-        under = std::min(under, uv(gp_Pnt(mid.X(), mid.Y(), beam.z0)).Y());
+    // Lane drawreview5: the same beam as the 2階床伏図's thick line, also when it crosses this line (its cut end is seen).
+    double under = foot.Y(), aside = 1.5 * paper;
+    for (const Carrier& c : carriers) {
+      if (!carries(c, *b, carriers)) continue;
+      const gp_Pnt2d p = uv(gp_Pnt(c.box.x0, c.box.y0, c.box.z0)), q = uv(gp_Pnt(c.box.x1, c.box.y1, c.box.z0));
+      if (p.Y() < under) under = p.Y(), aside = std::min(1.5 * paper, std::max(0.0, std::max(p.X(), q.X()) - foot.X()));
+    }
+    if (under == foot.Y())  // (none marked)
+      for (const auto& beam : beams)
+        if (underFoot(beam, *b)) under = std::min(under, uv(gp_Pnt(mid.X(), mid.Y(), beam.z0)).Y());
     if (!spec.workInFull) view.bracingMarks.push_back(View::BracingMark::led(gp_Pnt2d(foot.X() + 1.2 * paper, under - 1.5 * paper), gp_Pnt2d(foot.X(), under), "受け梁", 2.5));
     else view.bracingMarks.push_back(View::BracingMark::led(gp_Pnt2d(foot.X() + 6.0 * paper, under - 3.0 * paper),
-                                                            gp_Pnt2d(foot.X() + 1.5 * paper, under), "受け梁", 2.5));  // lane drawpolish3: on the beam's lower line, off the grid line
+                                                            gp_Pnt2d(foot.X() + aside, under), "受け梁", 2.5));  // lane drawpolish3: on the beam's lower line, off the grid line
     // (lane drawpolish4: not the plan's legend on the construction set: the thick line of a 軸組図 is the floor's boards)
     if (!spec.workInFull) view.symbols.insert("upper_column");
   }

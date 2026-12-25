@@ -869,11 +869,12 @@ static std::vector<PermitCheck> fireEnvelopeChecksMade(const Document& document)
 
 namespace {
 
-// Lane drawpolish1: the height of the eaves' underside before a wall (`at` its middle, `top` its box's top), at the eaves' edge
+// Lane drawpolish1: the eaves' underside before a wall (`at` a place on it, `top` its box's top), at the eaves' edge
 // as far as they come out towards the viewer; none when no roof stands out over it. The box's top of a wall cut under a sloped
 // roof is the wall's highest point, not its top at the middle: the words' leader ended in the air over the roof (例題I).
-std::optional<double> eaveUnderside(const Document& document, const gp_Pnt& at, double top, const gp_Dir& toViewer) {
-  std::optional<double> z;
+// Lane drawreview5: the point itself and the roof it is of (it was the height only).
+std::optional<FireElevationLabel::Place> eaveUnderside(const Document& document, const gp_Pnt& at, double top, const gp_Dir& toViewer) {
+  std::optional<FireElevationLabel::Place> edge;
   for (const Object& o : document.objects()) {
     const auto kind = o.attributes.find("kind");
     if (kind == o.attributes.end() || kind->second != "roof" || o.shape.IsNull() || !document.isVisible(o.id)) continue;
@@ -887,11 +888,11 @@ std::optional<double> eaveUnderside(const Document& document, const gp_Pnt& at, 
       if (!cut.IsDone() || cut.NbPnt() == 0) break;
       double low = cut.Pnt(1).Z();
       for (int i = 2; i <= cut.NbPnt(); ++i) low = std::min(low, cut.Pnt(i).Z());
-      z = low;
+      edge = FireElevationLabel::Place{gp_Pnt(from.X(), from.Y(), low), o.id};
     }
-    if (z) break;
+    if (edge) break;
   }
-  return z;
+  return edge;
 }
 
 }  // namespace
@@ -901,6 +902,8 @@ std::string soffitWords(const Document& document) {
   const auto it = outline.find("ext_soffit");
   return it == outline.end() ? std::string() : it->second;
 }
+
+std::string fireElevationNote(const std::string& text) { return text + "（この面では範囲の中に見える所が無く、引出線なし）"; }
 
 std::vector<FireElevationLabel> fireElevationLabels(const Document& document, const gp_Dir& toViewer) {
   std::vector<FireElevationLabel> out;
@@ -915,6 +918,7 @@ std::vector<FireElevationLabel> fireElevationLabels(const Document& document, co
   struct Seen {
     const Object* o;
     Bnd_Box box;
+    gp_Dir normal;
   };
   std::vector<Seen> facing;
   for (const auto& w : spread.walls) {
@@ -922,77 +926,66 @@ std::vector<FireElevationLabel> fireElevationLabels(const Document& document, co
     if (!o) continue;
     const auto normal = Modeler::exteriorWallNormal(document, *o);
     if (!normal || normal->Dot(toViewer) < 0.5) continue;
-    facing.push_back({o, document.worldBounds(*o)});
+    facing.push_back({o, document.worldBounds(*o), *normal});
   }
   double highest = -std::numeric_limits<double>::infinity();
   for (const auto& f : facing) highest = std::max(highest, f.box.CornerMax().Z());
-  // Lane sheeteyes2 (例題F の A-31〜33): the words point into the part the fire line takes of the wall, as it is drawn: from the
-  // wall's middle they named a wall 6 m off the boundary, outside the drawn range. `along` on the wall's own face (a gable's
-  // box reaches over its slope).
-  const std::vector<FireSpreadArea> ranges = fireSpreadAreas(document, toViewer);
-  const auto onWall = [&](const Object& o, const gp_Pnt& p) {
-    IntCurvesFace_ShapeIntersector cut;
-    cut.Load(document.worldShape(o), 1e-6);
-    cut.Perform(gp_Lin(p.Translated(gp_Vec(toViewer) * 1000.0), toViewer.Reversed()), 0.0, 2000.0);
-    return cut.IsDone() && cut.NbPnt() > 0;
-  };
   const auto name = [&](const FireSpecOption& o, const std::string& cert) {
     // Short on the drawing: the notice's clause (the materials are on the 構造詳細図 and in the specification).
     return o.certified ? o.label + " " + cert : "（" + fireSpecBasisWritten(e, o) + "）";
   };
-  // Lane hdraw (例題H の最後の比べ #19): the largest wall first, each words once on the elevation (a wall each wrote the same
-  // 「延焼のおそれのある部分の外壁：防火構造」 twice and more).
-  std::sort(facing.begin(), facing.end(), [](const Seen& l, const Seen& r) {
-    const auto size = [](const Bnd_Box& b) { return b.CornerMin().Distance(b.CornerMax()); };
-    return size(l.box) > size(r.box);
-  });
-  const auto once = [&](const FireElevationLabel& label) {
-    if (std::none_of(out.begin(), out.end(), [&](const FireElevationLabel& o) { return o.text == label.text; })) out.push_back(label);
+  // Lane hdraw (例題H の最後の比べ #19): each words once on the elevation (a wall each wrote the same twice and more).
+  if (facing.empty()) return out;
+  // Lane drawreview5 (例題F・I・N の立面図: the leaders at the walls' and the eaves' middles, out of the range drawn): the places
+  // are in the range's own parts (fireSpreadAreas), the largest first.
+  struct Part {
+    const Seen* of;
+    FireSpreadArea area;
+    gp_Pnt at(double t, double tz) const {
+      const gp_Pnt &a = area.corners[0], &b = area.corners[1];
+      return gp_Pnt(a.X() + (b.X() - a.X()) * t, a.Y() + (b.Y() - a.Y()) * t, a.Z() + (top() - a.Z()) * tz);
+    }
+    double top() const {  // lane houses3: the range's top follows a 妻 wall's slope
+      double z = area.corners[0].Z();
+      for (const gp_Pnt& c : area.corners) z = std::max(z, c.Z());
+      return z;
+    }
+    double size() const { return area.corners[0].Distance(area.corners[1]) * (top() - area.corners[0].Z()); }
   };
-  for (const auto& f : facing) {
-    const gp_Pnt lo = f.box.CornerMin(), hi = f.box.CornerMax();
-    gp_Pnt mid((lo.X() + hi.X()) / 2, (lo.Y() + hi.Y()) / 2, (lo.Z() + hi.Z()) / 2);
-    std::vector<gp_Pnt> along;  // lane look3
+  std::vector<Part> parts;
+  for (const FireSpreadArea& area : fireSpreadAreas(document, toViewer))
+    if (const auto f = std::find_if(facing.begin(), facing.end(), [&](const Seen& s) { return s.o->id == area.wall; }); f != facing.end())
+      parts.push_back({&*f, area});
+  std::stable_sort(parts.begin(), parts.end(), [](const Part& l, const Part& r) { return l.size() > r.size(); });
+  FireElevationLabel ofWall, ofEave;
+  ofWall.text = wall ? "延焼のおそれのある部分の外壁：" + fireSpecStructureName(*wall) + " " + name(*wall, e.wallCert)
+                     : std::string("延焼のおそれのある部分の外壁の構造：未入力");  // lane drawcheck (S-5): as the 軒裏
+  ofEave.text = !eave && !soffitWords(document).empty() ? std::string("延焼のおそれのある部分の軒裏：外部仕上げの軒天のとおり")
+                : !eave                     ? std::string("延焼のおそれのある部分の軒裏の構造：未入力")
+                : eave->level == "shielded" ? "軒裏：外壁で小屋裏と遮る（" + shieldedEaveClause(e) + "）"
+                                            : "延焼のおそれのある部分の軒裏：" + fireSpecStructureName(*eave) + " " + name(*eave, e.eaveCert);
+  for (const Part& part : parts) {
+    // On the wall itself: the range is a rectangle, the wall under a sloped roof is not, and its openings are holes.
+    IntCurvesFace_ShapeIntersector body;
+    body.Load(document.worldShape(*part.of->o), 1e-6);
+    const auto onWall = [&](const gp_Pnt& p) {
+      body.Perform(gp_Lin(p.Translated(gp_Vec(part.of->normal) * 300.0), part.of->normal.Reversed()), 0.0, 360.0);
+      return body.IsDone() && body.NbPnt() > 0;
+    };
     for (const double tz : {0.5, 0.25, 0.75})
-      for (const double t : {0.06, 0.2, 0.35, 0.65, 0.8, 0.94})
-        along.emplace_back(lo.X() + (hi.X() - lo.X()) * t, lo.Y() + (hi.Y() - lo.Y()) * t, lo.Z() + (hi.Z() - lo.Z()) * tz);
-    gp_Pnt eaveAt = mid;
-    double widest = 0.0, widestTop = 0.0;
-    std::vector<gp_Pnt> within;
-    for (const FireSpreadArea& r : ranges) {
-      if (r.wall != f.o->id) continue;
-      const auto& c = r.corners;
-      const auto at = [&](double t, double up) {
-        return gp_Pnt(c[0].XYZ() + (c[1].XYZ() - c[0].XYZ()) * t + (c[3].XYZ() - c[0].XYZ()) * up);
-      };
-      const double width = c[0].Distance(c[1]);
-      std::vector<gp_Pnt> here;
-      for (const double up : {0.5, 0.25, 0.75, 0.9})
-        for (const double t : {0.5, 0.2, 0.35, 0.65, 0.8, 0.06, 0.94})
-          if (const gp_Pnt p = at(t, up); onWall(*f.o, p)) here.push_back(p);
-      if (width > widest) widest = width, within.insert(within.begin(), here.begin(), here.end());
-      else within.insert(within.end(), here.begin(), here.end());
-      if (c[3].Z() >= hi.Z() - 1.0 && width > widestTop) {
-        widestTop = width;
-        const gp_Pnt top = at(0.5, 0.5);
-        eaveAt = gp_Pnt(top.X(), top.Y(), mid.Z());
-      }
+      for (const double t : {0.5, 0.35, 0.65, 0.2, 0.8, 0.06, 0.94})
+        if (const gp_Pnt p = part.at(t, tz); onWall(p)) ofWall.places.push_back({p, part.of->o->id});
+    // The eaves over the highest walls, where the range goes up to the wall's top.
+    const double top = part.of->box.CornerMax().Z();
+    if (top < highest - 1.0 || part.top() < top - 1.0) continue;
+    const double middle = (part.of->box.CornerMin().Z() + top) / 2;
+    for (const double t : {0.5, 0.2, 0.8, 0.06, 0.94}) {
+      const gp_Pnt p = part.at(t, 0.5);
+      if (const auto under = eaveUnderside(document, gp_Pnt(p.X(), p.Y(), middle), top, toViewer)) ofEave.places.push_back(*under);
     }
-    if (!within.empty()) {
-      mid = within.front();
-      along.assign(within.begin() + 1, within.end());
-    }
-    if (wall)
-      once({mid, "延焼のおそれのある部分の外壁：" + fireSpecStructureName(*wall) + " " + name(*wall, e.wallCert), f.o->id, along});
-    else
-      once({mid, "延焼のおそれのある部分の外壁の構造：未入力", f.o->id, along});  // lane drawcheck (S-5): as the 軒裏
-    if (hi.Z() >= highest - 1.0)
-      once({gp_Pnt(eaveAt.X(), eaveAt.Y(), eaveUnderside(document, eaveAt, hi.Z(), toViewer).value_or(hi.Z() - 300.0)),
-            !eave && !soffitWords(document).empty() ? std::string("延焼のおそれのある部分の軒裏：外部仕上げの軒天のとおり")
-            : !eave                     ? std::string("延焼のおそれのある部分の軒裏の構造：未入力")
-            : eave->level == "shielded" ? "軒裏：外壁で小屋裏と遮る（" + shieldedEaveClause(e) + "）"
-                                        : "延焼のおそれのある部分の軒裏：" + fireSpecStructureName(*eave) + " " + name(*eave, e.eaveCert)});
   }
+  out.push_back(std::move(ofWall));
+  out.push_back(std::move(ofEave));
   return out;
 }
 

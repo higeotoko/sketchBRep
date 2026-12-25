@@ -31,6 +31,7 @@
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetNotes.h"
 #include "sbr/doc/SheetParts.h"
 #include "sbr/doc/SlopedCeiling.h"
 #include "sbr/draw/SheetCheck.h"
@@ -44,6 +45,7 @@ using draw::ViewSpec;
 
 const std::string kUnknown = "未入力";
 constexpr double kHighOnWall = 1900.0;  // mm over the floor: a device so high on a wall is by the ceiling (a vent, a hood)
+constexpr double kByWall = 250.0;      // mm: a fan or a vent this near a wall its air goes through is on it (as deviceHoleIssues)
 constexpr double kOnCeiling = 100.0;    // mm: a device this near its ceiling is on it
 
 std::string attr(const Object& o, const char* key) {
@@ -184,6 +186,11 @@ std::string storeyWords(const Document& document, const Storey& storey) {
   for (const FloorLevel& l : document.settings().levels)
     if (isFloorLevelName(l.name) && std::abs(l.elevation - storey.floor) < 1.0) return levelLabel(document, l.name);
   return {};
+}
+
+// Lane drawreview5: a ceiling's 下地 or 廻り縁; a unit bath's has none of its own (the 仕上げ表 and the 部位の構成表 say the same).
+std::string underWords(const Room& r, const std::string& given) {
+  return !given.empty() ? given : finishIsUnit(r.finish.ceiling) ? "―（製品で納める）" : kUnknown;
 }
 
 std::string placeWords(const std::string& place) {
@@ -531,6 +538,14 @@ std::vector<CeilingFitting> ceilingFittings(const Document& document, const View
     if (const auto front = fronts.find(d.id); front != fronts.end()) f.airflow = front->second;
     f.fromFloor = d.position.Z() - storey.floor;
     const auto ceiling = room ? room->ceilingAt(d.position.X(), d.position.Y()) : std::optional<double>();
+    // Lane drawreview5: a little under a low ceiling and beside the wall its air goes through (a bath's fan at FL+2,100 under
+    // 2,200): on that wall, not on the ceiling.
+    const auto throughWall = [&](double under) {
+      if (!room || !d.airflow || under <= 1.0) return false;
+      const gp_Vec way = gp_Vec(*d.airflow) * kByWall;
+      return !inside(room->outline, d.position.X() + way.X(), d.position.Y() + way.Y()) ||
+             !inside(room->outline, d.position.X() - way.X(), d.position.Y() - way.Y());
+    };
     // What the person said goes first; then where it is; no kind is named here but the hatch (always in the ceiling).
     if (d.kind == kCeilingHatchKind || d.mount == "ceiling") {
       f.place = "ceiling";
@@ -542,7 +557,7 @@ std::vector<CeilingFitting> ceilingFittings(const Document& document, const View
       f.place.clear();  // ceiling or wall: to be given
     } else if (ceiling && d.position.Z() > *ceiling + 1.0) {
       continue;  // in the space over the ceiling
-    } else if (ceiling && *ceiling - d.position.Z() <= kOnCeiling && !(offFloor && room)) {
+    } else if (ceiling && *ceiling - d.position.Z() <= kOnCeiling && !(offFloor && room) && !throughWall(*ceiling - d.position.Z())) {
       f.place = "ceiling";
     } else if (f.fromFloor >= kHighOnWall) {
       f.place = "wall";
@@ -564,7 +579,6 @@ std::vector<draw::Table> ceilingPlanTables(const Document& document, const ViewS
     draw::Table t;
     t.title = "天井仕上表" + suffix;
     t.headers = {"記号", "仕上", "下地", "廻り縁", "室（天井高さ）"};
-    const auto given = [](const std::string& s) { return s.empty() ? kUnknown : s; };
     std::vector<std::pair<std::string, std::size_t>> rows;  // the symbol -> its row
     std::string bare, open;
     for (const Room& r : rooms) {
@@ -583,7 +597,7 @@ std::vector<draw::Table> ceilingPlanTables(const Document& document, const ViewS
         continue;
       }
       rows.push_back({r.code, t.rows.size()});
-      t.rows.push_back({r.code, r.finish.ceiling, given(r.finish.ceilingBase), given(r.finish.cornice), words});
+      t.rows.push_back({r.code, r.finish.ceiling, underWords(r, r.finish.ceilingBase), underWords(r, r.finish.cornice), words});
     }
     if (!bare.empty()) t.rows.push_back({"—", kUnknown, kUnknown, kUnknown, bare});
     if (!open.empty()) t.rows.push_back({"—", "天井なし", "—", "—", open});
@@ -990,7 +1004,7 @@ void addCeilingPlanMarks(const Document& document, const ViewSpec& spec, View& v
     for (const auto& [index, r] : finishes) {
       std::string words = r->code + "　" + r->finish.ceiling;
       if (std::any_of(finishes.begin(), finishes.end(), [&, of = r](const auto& f) { return f.second != of && f.second->finish.ceiling == of->finish.ceiling; }))
-        words += "（下地 " + (r->finish.ceilingBase.empty() ? kUnknown : r->finish.ceilingBase) + "・廻り縁 " + (r->finish.cornice.empty() ? kUnknown : r->finish.cornice) + "）";
+        words += "（下地 " + underWords(*r, r->finish.ceilingBase) + "・廻り縁 " + underWords(*r, r->finish.cornice) + "）";
       char order[8];
       std::snprintf(order, sizeof order, "%04d", std::min(index, 9998));
       view.symbols.insert(kCeilingFinishSymbol + std::string(order) + "|" + words);

@@ -201,10 +201,9 @@ Cell cellOf(const Document& document, const LightModel& model, const Mark& m, do
     const auto [front, back] = roomsBy(model, *o);
     if (front && back) once(rooms, front->name + "―" + back->name);
     else if (front || back) once(rooms, (front ? front : back)->name);
-    std::string product = o->product;
+    const std::string product = joineryProduct(document, *o);
     for (const OpeningSash& s : openingSashes(document, o->host)) {
       if (s.openingId != o->openingId) continue;
-      if (product.empty()) product = s.label + (s.productNo.empty() ? "" : " " + s.productNo);
       if (const SashProduct* p = sashProduct(s.choice.product); p && o == &first) panels = p->panels;
     }
     product.empty() ? static_cast<void>(++noProduct) : once(products, product);
@@ -279,6 +278,14 @@ struct PaperSize {
 };
 const PaperSize kPapers[] = {{"A4", 251, 98}, {"A3", 374, 193}, {"A2", 548, 316}, {"A1", 795, 490}};
 }  // namespace
+
+std::string joineryProduct(const Document& document, const OpeningRow& row) {
+  if (!row.product.empty()) return row.product;
+  for (const OpeningSash& s : openingSashes(document, row.host))
+    if (s.openingId == row.openingId && !s.stale)
+      return s.productNo.empty() ? s.label : s.productNo + (s.choice.hand.empty() ? "" : s.choice.hand == "L" ? "（L）" : "（R）");
+  return {};
+}
 
 std::map<std::string, JoineryWords> joineryWords(const Document& document) {
   std::map<std::string, JoineryWords> out;

@@ -1,0 +1,19 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_e}"}},
+ {"tool": "move_opening", "args": {"host": "2083ca74-ecb2-4653-8b65-50e82d153866", "opening": 2, "by": [-1109.5, 0, 0]}, "note": "和室の南の窓を X7〜X9 の間へ：跳ね出し梁 X9・X10 の根元に 1 階の柱が立つ"},
+ {"tool": "generate_frame", "args": {"replace": "659ae9c3-a0c8-4a7a-86ab-e331a933e52d", "on_modified": "preserve", "inputs": {"stock_length": 6000, "columns": [[1, 4], [3, 4], [5, 4], [6, 4], [7, 4], [9, 4], [8, 4]], "member_sections": {"floor/2/beam/1": "TIMBER-120x270", "balcony/0cd7278c-7d82-417f-a4fe-325f02f5eccc/beam/8190": "TIMBER-120x270", "floor/2/beam/3": "TIMBER-120x300", "floor/2/beam/5": "TIMBER-120x300", "floor/2/beam/8": "TIMBER-120x300", "floor2/rim/0,0-10,0": "TIMBER-120x300", "floor2/rim/0,8-10,8": "TIMBER-120x300"}}, "preview": true}, "save": "xf"},
+ {"tool": "generate_frame", "args": {"replace": "659ae9c3-a0c8-4a7a-86ab-e331a933e52d", "on_modified": "preserve", "inputs": {"stock_length": 6000, "columns": [[1, 4], [3, 4], [5, 4], [6, 4], [7, 4], [9, 4], [8, 4]], "member_sections": {"floor/2/beam/1": "TIMBER-120x270", "balcony/0cd7278c-7d82-417f-a4fe-325f02f5eccc/beam/8190": "TIMBER-120x270", "floor/2/beam/3": "TIMBER-120x300", "floor/2/beam/5": "TIMBER-120x300", "floor/2/beam/8": "TIMBER-120x300", "floor2/rim/0,0-10,0": "TIMBER-120x300", "floor2/rim/0,8-10,8": "TIMBER-120x300"}}, "preview": false, "expected_revision": "$xf.apply.expected_revision"}, "note": "2 階の床梁 5 本のせい（X2・X10：270、X4・X6・X9：300）と、それを窓の上で受ける南・北の胴差 300"},
+ {"tool": "generate_foundation", "args": {"replace": "d9f174a3-b9d2-4333-9ce3-a8b59417aee4", "inputs": {}, "preview": true}, "save": "xb"},
+ {"tool": "generate_foundation", "args": {"replace": "d9f174a3-b9d2-4333-9ce3-a8b59417aee4", "inputs": {}, "preview": false, "expected_revision": "$xb.apply.expected_revision"}, "note": "架構を作り直したので、基礎も同じ入力で作り直す"},
+ {"tool": "check_beams", "args": {}, "stop_on_error": false},
+ {"tool": "check_wall_quantity", "args": {}, "stop_on_error": false},
+ {"tool": "column_n_values", "args": {}, "stop_on_error": false},
+ {"tool": "check_frame", "args": {}, "stop_on_error": false},
+ {"tool": "permit_checks", "args": {"stage": 9}, "stop_on_error": false},
+ {"tool": "render_drawing_set", "args": {}, "stop_on_error": false},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_e}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]

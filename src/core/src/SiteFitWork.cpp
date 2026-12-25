@@ -9,13 +9,18 @@
 
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
+#include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <nlohmann/json.hpp>
 
 #include "PrecutTables.h"
 #include "ThicknessText.h"
 #include "sbr/ConstructionQuantity.h"
+#include "sbr/doc/BuildUps.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Fixtures.h"
 #include "sbr/doc/Modeler.h"
@@ -107,6 +112,51 @@ void studFits(const Document& document, const std::vector<Member>& members, std:
   }
 }
 
+// Lane drawreview5: a rafter's underside from end to end: its lowest corner in each half along it.
+struct Underside {
+  double t0 = 0, z0 = 1e300, t1 = 0, z1 = 1e300;
+  double at(double t) const { return std::abs(t1 - t0) < 1.0 ? z0 : z0 + (z1 - z0) * (t - t0) / (t1 - t0); }
+};
+Underside undersideOf(const Document& document, const Member& m) {
+  Underside u;
+  const int along = m.way();
+  const double middle = (m.lo[along] + m.hi[along]) / 2;
+  for (TopExp_Explorer e(document.worldShape(*m.o), TopAbs_VERTEX); e.More(); e.Next()) {
+    const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(e.Current()));
+    const double t = p.Coord(along + 1);
+    if (t < middle && p.Z() < u.z0) u.t0 = t, u.z0 = p.Z();
+    if (t >= middle && p.Z() < u.z1) u.t1 = t, u.z1 = p.Z();
+  }
+  return u;
+}
+// Lane drawreview5: whether something takes the end itself (the 棟木, a 垂木掛け, a 隅木 or 谷木, a 桁 with next to no eaves):
+// the piece out to it then rests at both its ends and is no short piece standing out.
+bool endRests(const Document& document, const std::vector<Member>& members, const Member& rafter, const Underside& under, bool low) {
+  static const std::set<std::string> kLevel = {"floor_beam", "rim_beam", "eave_beam", "roof_beam", "ridge", "purlin", "rafter_hanger"};
+  constexpr double kNear = 200.0, kHigh = 300.0;
+  const int along = rafter.way(), across = 1 - along;
+  const double t = low ? rafter.lo[along] : rafter.hi[along], c = (rafter.lo[across] + rafter.hi[across]) / 2, z = under.at(t);
+  for (const Member& m : members) {
+    if (m.hi[2] < z - kHigh || m.lo[2] > z + kHigh) continue;
+    if (kLevel.count(m.kind)) {
+      if (m.way() == across && t > m.lo[along] - kNear && t < m.hi[along] + kNear && c > m.lo[across] - 2.0 && c < m.hi[across] + 2.0) return true;
+    } else if (m.kind == "hip_rafter" || m.kind == "valley_rafter") {
+      // It runs across the plan: by its line, from its lowest corner to its highest.
+      gp_Pnt a(0, 0, 1e300), b(0, 0, -1e300);
+      for (TopExp_Explorer e(document.worldShape(*m.o), TopAbs_VERTEX); e.More(); e.Next()) {
+        const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(e.Current()));
+        if (p.Z() < a.Z()) a = p;
+        if (p.Z() > b.Z()) b = p;
+      }
+      const double x = along == 0 ? t : c, y = along == 0 ? c : t, dx = b.X() - a.X(), dy = b.Y() - a.Y(), d2 = dx * dx + dy * dy;
+      if (d2 < 1.0) continue;
+      const double k = std::clamp(((x - a.X()) * dx + (y - a.Y()) * dy) / d2, 0.0, 1.0);
+      if (std::hypot(x - a.X() - k * dx, y - a.Y() - k * dy) < kNear) return true;
+    }
+  }
+  return false;
+}
+
 // --- the joints (継手): in a part standing out past its last support, a rafter's at the eaves; the very short pieces; none in
 // a timber longer than what is usually to be had ---
 void jointFits(const Document& document, const std::vector<Member>& members, std::vector<SiteFit>& out) {
@@ -119,7 +169,10 @@ void jointFits(const Document& document, const std::vector<Member>& members, std
     std::vector<gp_Pnt> at;
     double least = 1e300, most = 0;
   };
-  std::map<std::string, Group> cantilever, eaves, offcut, unjoined, stub;
+  std::map<std::string, Group> cantilever, offcut, unjoined, stub;
+  // Lane drawreview5: the rafters' by what is under the joint, which way the short piece stands out (-1 down to the eaves, 1 up,
+  // 0 level) and the roof (the 下屋's apart: another sheet).
+  std::map<std::tuple<std::string, int, bool>, Group> eaves;
   std::map<std::string, double> lengths;  // by member, taken off once when one is asked for
   bool taken = false;
   const auto takenOff = [&](const ObjectId& id) {
@@ -158,28 +211,40 @@ void jointFits(const Document& document, const std::vector<Member>& members, std
       for (const auto& [t, piece] : {std::pair{cuts.front(), cuts.front() - m.lo[along]}, std::pair{cuts.back(), m.hi[along] - cuts.back()}})
         if (piece < kShort) add(offcut[m.kind], m, point(t), piece);
     // What carries it, by its place along: the columns under it, the timbers across it.
-    std::vector<double> held;
+    // Lane drawreview5: a rafter's are the timbers its underside lies on (its box, as high as the roof, holds others too).
+    struct Held {
+      double t;
+      const Member* by;
+    };
+    const bool rafter = m.kind == "rafter";
+    const Underside under = rafter ? undersideOf(document, m) : Underside();
+    std::vector<Held> held;
     for (const Member& c : members) {
       if (&c == &m || !kCarry.count(c.kind)) continue;
       const bool post = c.kind == "column" || c.kind == "through_column";
-      if (!post && c.way() == along) continue;
+      if (post ? rafter : c.way() == along) continue;
       if (middle < c.lo[across] - 2.0 || middle > c.hi[across] + 2.0) continue;
       if (c.hi[2] < m.lo[2] - 5.0 || c.lo[2] > m.hi[2] + 5.0) continue;
       const double t = (c.lo[along] + c.hi[along]) / 2;
-      if (t > m.lo[along] - 60.0 && t < m.hi[along] + 60.0) held.push_back(t);
+      if (rafter && std::abs(c.hi[2] - under.at(t)) > 60.0) continue;
+      if (t > m.lo[along] - 60.0 && t < m.hi[along] + 60.0) held.push_back({t, &c});
     }
-    std::sort(held.begin(), held.end());
     for (const bool low : {true, false}) {
       // From this end inwards.
-      std::vector<double> from, cut;
-      for (const double t : held) from.push_back(low ? t - m.lo[along] : m.hi[along] - t);
+      std::vector<Held> from;
+      std::vector<double> cut;
+      for (const Held& h : held) from.push_back({low ? h.t - m.lo[along] : m.hi[along] - h.t, h.by});
       for (const double t : cuts) cut.push_back(low ? t - m.lo[along] : m.hi[along] - t);
-      std::sort(from.begin(), from.end()), std::sort(cut.begin(), cut.end());
-      from.erase(std::remove_if(from.begin(), from.end(), [](double t) { return t < 200.0; }), from.end());  // (a 鼻先の梁 at the end: it is carried, not carrying)
+      std::stable_sort(from.begin(), from.end(), [](const Held& a, const Held& b) { return a.t < b.t; });
+      std::sort(cut.begin(), cut.end());
+      from.erase(std::remove_if(from.begin(), from.end(), [](const Held& h) { return h.t < 200.0; }), from.end());  // (a 鼻先の梁 at the end: it is carried, not carrying)
       if (from.empty()) continue;
-      const double stands = from.front();
-      if (m.kind == "rafter") {
-        if (cut.front() < stands + 60.0) add(eaves[m.kind], m, point(low ? m.lo[along] + cut.front() : m.hi[along] - cut.front()), stands);
+      const double stands = from.front().t;
+      if (rafter) {
+        const double rise = low ? under.z1 - under.z0 : under.z0 - under.z1;  // from this end inwards
+        const int out = rise > 5.0 ? -1 : rise < -5.0 ? 1 : 0;
+        if (cut.front() < stands + 60.0 && !endRests(document, members, m, under, low))
+          add(eaves[{from.front().by->kind, out, attr(*m.o, "roof_zone") == "lower"}], m, point(low ? m.lo[along] + cut.front() : m.hi[along] - cut.front()), stands);
         continue;
       }
       if (stands < 500.0 || m.kind == "purlin" || m.kind == "ridge") continue;  // (those are carried by the 小屋束, not looked at here)
@@ -197,6 +262,10 @@ void jointFits(const Document& document, const std::vector<Member>& members, std
         if (attr(o, "kind") != "balcony") continue;
         const Bnd_Box b = document.worldBounds(o);
         if (b.IsVoid()) continue;
+        // Lane drawreview5: under its floor (a 小屋梁 a storey over the balcony, on the 桁 at its end, was told as reaching out).
+        const json given = json::parse(attr(o, "balcony"), nullptr, false);
+        const bool top = given.is_object() && given.contains("top") && given.at("top").is_number();
+        if (m.lo[2] > (top ? given.at("top").get<double>() : b.CornerMax().Z())) continue;
         outside = outside || (tip.X() > b.CornerMin().X() - 200.0 && tip.X() < b.CornerMax().X() + 200.0 && tip.Y() > b.CornerMin().Y() - 200.0 && tip.Y() < b.CornerMax().Y() + 200.0);
       }
       if (outside && cut.front() < std::min(2 * stands, stands + 910.0))
@@ -208,10 +277,14 @@ void jointFits(const Document& document, const std::vector<Member>& members, std
                        "跳ね出す" + names().at(kind) + " " + std::to_string(g.ids.size()) + " 本（" + places(document, g.at) + "）の継手が、支点のすぐそば（" + whole(g.least) +
                            (g.most - g.least > 1.0 ? "〜" + whole(g.most) : "") + " mm）にあり、跳ね出す側が短い別の材になる",
                        "継手を、支点から跳ね出しの長さより奥へ動かすか、1 本物にします", g.ids));
-  for (const auto& [kind, g] : eaves)
+  for (const auto& [key, g] : eaves) {
+    const auto& [by, way, lower] = key;
+    (void)lower;
+    const std::string on = by == "eave_beam" ? std::string("軒桁") : names().at(by), to = way < 0 ? "軒先へ" : way > 0 ? "水上側の先へ" : "先へ";
     out.push_back(made("joint_at_eaves", g.at.front(),
-                       names().at(kind) + " " + std::to_string(g.ids.size()) + " 本（" + places(document, g.at) + "）の継手が軒桁の上にあり、軒先へ出る短い材が 1 点でしか載らない",
-                       "継手を 1 つ奥の母屋の上へ動かします", g.ids));
+                       "垂木 " + std::to_string(g.ids.size()) + " 本（" + places(document, g.at) + "）の継手が" + on + "の上にあり、" + to + "出る短い材が 1 点でしか載らない",
+                       "継手を 1 つ奥の受ける材の上へ動かします", g.ids));
+  }
   for (const auto& [kind, g] : unjoined)
     out.push_back(made("over_stock", g.at.front(),
                        "長さ " + whole(kStock / 1000) + " m を超えて継手の無い" + names().at(kind) + " " + std::to_string(g.ids.size()) + " 本（" + places(document, g.at) + "、最長 " + whole(g.most) +
@@ -381,7 +454,7 @@ void wallDevices(const Document& document, std::vector<SiteFit>& out) {
 void siteFitsOfTheFrame(const Document& document, std::vector<SiteFit>& out) {
   static const std::set<std::string> kKinds = {"stud",      "column",     "through_column", "sill",   "floor_girder", "joist",      "floor_beam",     "rim_beam",
                                                "eave_beam", "roof_beam",  "ridge",          "purlin", "rafter",       "lintel",     "window_sill",    "floor_sheathing",
-                                               "brace"};
+                                               "brace",     "hip_rafter", "valley_rafter",  "rafter_hanger"};
   std::vector<Member> members;
   for (const Object& o : document.objects()) {
     Member m{&o, attr(o, "kind")};
@@ -408,5 +481,58 @@ void siteFitsOfTheFrame(const Document& document, std::vector<SiteFit>& out) {
     const Bnd_Box b = o ? document.worldBounds(*o) : Bnd_Box();
     out.push_back(made("unit_bath", b.IsVoid() ? gp_Pnt() : b.CornerMin(), text, "室を広げるか、小さいサイズにします", {c.fixture, c.room}));
   }
+}
+
+std::string innerStudsNote(const Document& document) {
+  std::vector<Bnd_Box> studs;
+  bool frame = false;
+  for (const Object& o : document.objects()) {
+    const std::string kind = attr(o, "kind"), key = attr(o, "frame_key");
+    if (o.shape.IsNull() || !document.isVisible(o.id) || attr(o, "display_only") == "true") continue;
+    frame = frame || (!key.empty() && (kind == "column" || kind == "through_column"));
+    if (kind != "stud" || key.rfind("opening/", 0) == 0) continue;  // (an opening's まぐさ受け is no wall's 間柱)
+    if (const Bnd_Box b = document.worldBounds(o); !b.IsVoid()) studs.push_back(b);
+  }
+  if (!frame) return {};
+  const BuildUps parts = buildUps(document);
+  std::set<std::string> inner;
+  for (const BuildUp& b : parts.list)
+    if (b.part == "内壁" && b.layers.find("間柱") != std::string::npos) inner.insert(b.code);
+  if (inner.empty()) return {};
+  constexpr double kRun = 455.0;  // half a 910 bay, where the frame's own walls have theirs: less between openings needs none
+  int walls = 0;
+  std::map<double, std::pair<std::string, int>> storeys;
+  for (const Object& o : document.objects()) {
+    const auto code = parts.ofObject.find(o.id);
+    if (attr(o, "kind") != "wall" || code == parts.ofObject.end() || !inner.count(code->second)) continue;
+    const Bnd_Box b = document.worldBounds(o);
+    if (b.IsVoid()) continue;
+    const gp_Pnt lo = b.CornerMin(), hi = b.CornerMax();
+    if (std::any_of(studs.begin(), studs.end(), [&](const Bnd_Box& s) {
+          const gp_XYZ c = (s.CornerMin().XYZ() + s.CornerMax().XYZ()) / 2;
+          return c.X() > lo.X() - 2.0 && c.X() < hi.X() + 2.0 && c.Y() > lo.Y() - 2.0 && c.Y() < hi.Y() + 2.0 && c.Z() > lo.Z() && c.Z() < hi.Z();
+        }))
+      continue;
+    const int along = hi.X() - lo.X() >= hi.Y() - lo.Y() ? 1 : 2;
+    std::vector<std::pair<double, double>> gaps;
+    if (const auto openings = Modeler::openingsIn(document, o.id))
+      for (const auto& opening : *openings) gaps.push_back({opening.center.Coord(along) - opening.along / 2, opening.center.Coord(along) + opening.along / 2});
+    std::sort(gaps.begin(), gaps.end());
+    double from = lo.Coord(along), longest = 0;
+    for (const auto& [a, z] : gaps) longest = std::max(longest, a - from), from = std::max(from, z);
+    if (std::max(longest, hi.Coord(along) - from) < kRun) continue;
+    ++walls;
+    const FloorLevel* on = nullptr;
+    for (const FloorLevel& l : document.settings().levels)
+      if (isFloorLevelName(l.name) && l.elevation <= lo.Z() + 600.0 && (!on || l.elevation > on->elevation)) on = &l;
+    if (on) {
+      auto& [name, count] = storeys[on->elevation];
+      name = levelLabel(document, on->name), ++count;
+    }
+  }
+  if (!walls) return {};
+  std::string where;
+  for (const auto& [z, storey] : storeys) where += (where.empty() ? "" : "・") + storey.first + " " + std::to_string(storey.second);
+  return "要確認：内壁 " + std::to_string(walls) + " 枚" + (where.empty() ? "" : "（" + where + "）") + "の間柱は、このモデルに入れていない（間柱の本数にも入っていない）。";
 }
 }  // namespace sbr::doc

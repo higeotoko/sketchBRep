@@ -79,8 +79,8 @@ const Said kSaid[] = {
     {"人通口の照合表", "", "所ごとの理由は保存用の「人通口の照合表」", ""},
     {"存在壁量の算定", "耐力壁仕様一覧", "（仕様・倍率・長さは耐力壁仕様一覧と存在壁量の算定の表）", "（仕様・倍率は耐力壁仕様一覧）"},
     {"壁量計算表", "", "壁量の結果・入力範囲は別の壁量表を参照。", ""},
-    {"室の表", "仕上げ表", "（面積・天井高は室の表）", "（天井高は仕上げ表）"},
-    {"室の表", "", "（面積・天井高は室の表）", ""},
+    {"室の表", "仕上げ表", "（面積は室の表、天井高は仕上げ表）", "（天井高は仕上げ表）"},
+    {"室の表", "", "（面積は室の表、天井高は仕上げ表）", ""},
     {"地盤面算出表", "", "（地盤面は地盤面算出表）", ""},
     {"換気経路の表", "", "、換気経路の表の経路）", "）"},
     {"換気経路の表", "", "換気経路の表の経路）", "換気の経路）"},
@@ -274,7 +274,7 @@ void joineryForWork(const Document& document, draw::Table& table) {
   std::map<std::string, std::map<std::string, int>> products;  // by mark; "": not chosen
   for (const OpeningRow& o : openingSchedule(document).rows) {
     if (o.noFitting || o.kind == "opening") plain.insert(o.mark);
-    ++products[o.mark][o.product];
+    ++products[o.mark][joineryProduct(document, o)];  // lane drawreview5: as the 建具の姿図 says it
   }
   const auto productWords = [&](const std::string& key) -> std::string {
     const auto it = products.find(key);
@@ -358,6 +358,21 @@ std::string unspaced(std::string s) {
   replaceAll(s, "　", "");
   return s;
 }
+// Lane drawreview5: `text` is cut at a line's end: what does not fit is said in whole sentences, ending in 「。」.
+bool goesOn(const std::string& text) {
+  const std::string stop = "。";
+  return has(text, "このままでは納まりません") &&
+         (text.size() < stop.size() || text.compare(text.size() - stop.size(), stop.size(), stop) != 0);
+}
+// A table's notes, those broken into lines for its sheet as one again (例題G 部材符号表: the first line was a row of its own).
+std::vector<std::string> tableNotesWhole(const draw::Table& table) {
+  std::vector<std::string> out;
+  for (const std::string& n : table.notes) {
+    if (!out.empty() && goesOn(out.back())) out.back() += trimmed(oneLine(n));
+    else out.push_back(oneLine(n));
+  }
+  return out;
+}
 // A sheet's words, a note's lines (「注5　…」 and those set in under it) as one, without its number.
 std::vector<std::string> notesWhole(const draw::Sheet& sheet) {
   std::vector<std::string> out;
@@ -372,8 +387,7 @@ std::vector<std::string> notesWhole(const draw::Sheet& sheet) {
       note = true;
     } else if (note && !out.empty() && text.rfind("　", 0) == 0) {
       out.back() += trimmed(text);
-    } else if (const std::string stop = "。"; !note && !out.empty() && has(out.back(), "このままでは納まりません") &&
-                                              (out.back().size() < stop.size() || out.back().compare(out.back().size() - stop.size(), stop.size(), stop) != 0)) {
+    } else if (!note && !out.empty() && goesOn(out.back())) {
       out.back() += trimmed(text);  // lane drawpolish4: a table's own note, its lines not set in (例題H 部材符号表)
     } else {
       out.push_back(trimmed(text));
@@ -518,8 +532,8 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
           addOnce(l.sheets, p.number);
         }
       }
-      for (const auto& note : t->notes)
-        for (const std::string& s : sentences(oneLine(note))) say(s, p);
+      for (const std::string& note : tableNotesWhole(*t))
+        for (const std::string& s : sentences(note)) say(s, p);
     }
     if (!p.sheet) continue;
     bool stamped = has(p.name, "（検討用）");

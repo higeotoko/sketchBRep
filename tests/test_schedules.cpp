@@ -6231,7 +6231,7 @@ TEST_F(Schedules, RoomTagsTooBigForTheirRoomKeepTheirNameInIt) {
   EXPECT_LT(wc->points.front().Y(), 4860);
   for (const auto& m : view->bracingMarks) EXPECT_FALSE(m.room) << m.text;  // nothing written outside
   EXPECT_TRUE(std::any_of(view->calculationNotes.begin(), view->calculationNotes.end(), [](const std::string& n) {
-    return n.rfind("室名だけを書いた室（面積・天井高は室の表）：", 0) == 0 && n.find("WC") != std::string::npos;
+    return n.rfind("室名だけを書いた室（面積は室の表、天井高は仕上げ表）：", 0) == 0 && n.find("WC") != std::string::npos;
   }));
 }
 

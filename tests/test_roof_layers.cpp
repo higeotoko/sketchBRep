@@ -10,6 +10,7 @@
 
 #include "sbr/RoofTypes.h"
 #include "sbr/api/CommandApi.h"
+#include "sbr/doc/BuildUps.h"
 #include "sbr/doc/EnvelopeDetails.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RoofLayers.h"
@@ -267,4 +268,36 @@ TEST_F(RoofLayers, BeamTopWithoutARoofUsesTheNextLevel) {
   ASSERT_TRUE(layer);
   EXPECT_EQ(layer->from, "level");
   EXPECT_NEAR(layer->bottom, 2700, 1e-6);
+}
+
+// Lane drawreview5 (例題K): two roofs of one type, the 下屋 with insulation outside: both are in the 外壁・屋根の構成 and told
+// apart by where they are; the insulation is said to be none of the layers. One roof: 「屋根」 alone (the tests above).
+TEST_F(RoofLayers, TheLowerRoofsOwnInsulationIsInTheTables) {
+  ASSERT_TRUE(modeler.setLevels({{"", "1FL", 0}, {"", "2FL", 2700}}));
+  const std::string upper = ok("create_roof", {{"outline", {{0, -2000}, {6000, -2000}, {6000, 1000}, {0, 1000}}}, {"kind", "gable"}, {"height", 5400}})["id"];
+  ok("set_roof_type", {{"ids", {roof, upper}}, {"type", "metal_standing_seam"}});
+  const std::string type = sbr::construction::roofType("metal_standing_seam")->name;
+  ASSERT_FALSE(rowsFrom(sbr::doc::eaveDetail(modeler.document())->table, "屋根（" + type + "）").empty());  // alike: once
+  ok("set_insulation", {{"ids", {roof}}, {"material", "フェノールフォーム保温板"}, {"thickness_mm", 90}, {"conductivity", 0.02},
+                        {"placement", "outside"}, {"source", "試し"}});
+  const auto noted = [](const sbr::draw::Table& t, const std::string& words) {
+    return std::any_of(t.notes.begin(), t.notes.end(), [&](const std::string& n) { return n.find(words) != std::string::npos; });
+  };
+  const auto detail = sbr::doc::eaveDetail(modeler.document());
+  ASSERT_TRUE(detail);
+  const auto low = rowsFrom(detail->table, "屋根・下屋 1FL の上（" + type + "）");
+  const auto high = rowsFrom(detail->table, "屋根・2FL の上（" + type + "）");
+  ASSERT_FALSE(low.empty());
+  ASSERT_FALSE(high.empty());
+  EXPECT_EQ(low[0][3], "フェノールフォーム保温板 90 mm（外張り）");
+  EXPECT_EQ(high[0][3], "―");
+  EXPECT_TRUE(noted(detail->table, "外張り・内張りの断熱は層に入っていません"));
+  const auto table = sbr::doc::buildUpTable(modeler.document());
+  std::vector<std::vector<std::string>> roofs;
+  for (const auto& r : table.rows)
+    if (r[1] == "屋根") roofs.push_back(r);
+  ASSERT_EQ(roofs.size(), 2u);
+  EXPECT_EQ(roofs[0][5], "下屋 1FL の上");
+  EXPECT_EQ(roofs[1][5], "2FL の上");
+  EXPECT_TRUE(noted(table, roofs[0][0] + " の外張り・内張りの断熱は層に入っていないので"));
 }

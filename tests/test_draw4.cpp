@@ -159,6 +159,16 @@ TEST_F(Draw4, DetailsCrossOnlyTheMembersCut) {
   const auto section = draw::makeView(m.document(), spec);
   ASSERT_TRUE(section);
   EXPECT_TRUE(section->hatchPatterns.count(2));
+  // Lane drawreview5: in the construction set, at 1:60 (1:50 does not go on the paper), a wall with no insulation is left
+  // blank as at 1:50 and 1:100: the crossed lines in so narrow a band read as the insulation's zigzag.
+  spec.workInFull = true;
+  for (const double scale : {60.0, 100.0}) {
+    spec.hatchScale = scale;
+    const auto work = draw::makeView(m.document(), spec);
+    ASSERT_TRUE(work);
+    EXPECT_FALSE(work->hatchPatterns.count(2)) << "1:" << scale;
+    EXPECT_FALSE(work->hatchPatterns.count(3)) << "1:" << scale;
+  }
 }
 
 // N-10・S-12: an L-shaped floor (a part 2,730 wide, under the 3.4 m the words once needed beside its dimensions) has its

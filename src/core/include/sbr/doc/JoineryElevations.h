@@ -11,6 +11,7 @@
 
 namespace sbr::doc {
 class Document;
+struct OpeningRow;
 
 struct JoineryElevationSheet {
   std::string name;  // 「建具の姿図」, 「建具の姿図 2」
@@ -20,6 +21,9 @@ struct JoineryElevationSheet {
 };
 inline constexpr const char* kJoineryElevationTitle = "建具の姿図";
 std::vector<JoineryElevationSheet> joineryElevationSheets(const Document& document, const std::string& paper = "A3");
+
+// Lane drawreview5: an opening's 品番 for the 建具表 and the 建具の姿図 alike: the one given, else the catalog product's chosen for it.
+std::string joineryProduct(const Document& document, const OpeningRow& row);
 
 // By mark: the rooms its openings are in (an inner one: 「廊下―洗面所」), and their glass, each once.
 struct JoineryWords {

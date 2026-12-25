@@ -271,7 +271,7 @@ TEST_F(Housefix2, TheSmallWordsAgree) {
   EXPECT_TRUE(has(words(scheduleTable(m.document(), 4)), "けらば無し"));
   const draw::Table machines = equipmentTable(m.document());
   EXPECT_TRUE(rowOf(machines, "レンジフード")) << words(machines);
-  EXPECT_TRUE(rowOf(machines, "一式（平面図に")) << words(machines);
+  EXPECT_TRUE(rowOf(machines, "一式（")) << words(machines);
   Modeler bare;
   EXPECT_EQ(stripSideWord(bare.document(), "X", "low"), "図の下側");
   EXPECT_EQ(stripSideWord(bare.document(), "Y", "high"), "図の右側");

@@ -63,6 +63,10 @@ std::map<ObjectId, VentilationRoute> ventilationRoutes(const Document& document)
 // has none of them.
 // Lane refcompare4: a finish that is a unit (システムバス・ユニットバス): it has no 下地, 巾木 or 廻り縁 of its own.
 bool finishIsUnit(const std::string& finish);
+// Lane drawreview5: the 軒裏's fire construction chosen, as the 軒天's words (「… （軒裏の防火の仕様）」), and the finish the porches were
+// made with (not one left as the program's own 「タイル」): what the sheets say when the outline has none. Empty: none.
+std::string eaveFireWords(const Document& document);
+std::string porchFinishWords(const Document& document);
 draw::Table exteriorFinishTable(const Document& document);
 // 14: one line for the elevations (仕上げ：屋根 …／外壁 …／軒天 …), empty when nothing is known.
 std::string elevationFinishNote(const Document& document);

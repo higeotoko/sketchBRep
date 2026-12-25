@@ -3,6 +3,7 @@ include(GuiSlots.cmake)  # at the end: the GUI tests side by side, each on a dis
 
 add_executable(sbr_core_tests
   test_lawaudit1.cpp  # lane lawaudit1 (docs/lanes/lawaudit1.md)
+  test_examplefix1.cpp  # lane examplefix1 (docs/lanes/examplefix1.md)
   test_sheeteyes1.cpp  # lane sheeteyes1 (docs/lanes/sheeteyes1.md)
   test_sheeteyes2.cpp  # lane sheeteyes2 (docs/lanes/sheeteyes2.md)
   test_robust1.cpp  # lane robust1 (docs/lanes/robust1.md)
@@ -195,6 +196,7 @@ add_executable(sbr_core_tests
   test_houses4.cpp  # docs/lanes/houses4.md
   test_houses3_made.cpp  # docs/lanes/houses3.md (the four houses made again)
   test_codereview4.cpp  # docs/lanes/codereview4.md
+  test_beamgap1.cpp  # docs/lanes/beamgap1.md (梁の持ち出しに載る荷重)
   test_codereview5.cpp  # docs/lanes/codereview5.md
   test_wallsafe1.cpp  # docs/lanes/wallsafe1.md (the wall quantity and the N value on the unsafe side)
   # docs/lanes/lawsafe1.md (the checks of the 申請図 on the unsafe side), one file per chapter of the law
@@ -332,6 +334,7 @@ set_source_files_properties(test_fuzz1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SO
 set_source_files_properties(test_smallfix10.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_housefix2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_bugfix1_examples.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_examplefix1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_bugfix3.cpp test_persona4.cpp test_persona5.cpp test_readfix.cpp test_forms1.cpp test_forms2.cpp test_otherlaw1.cpp test_otherlaw2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(ExampleHouse.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")  # lane perf4
 set_source_files_properties(test_houses3_made.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

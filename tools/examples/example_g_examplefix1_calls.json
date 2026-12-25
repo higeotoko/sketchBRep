@@ -1,0 +1,18 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_g}"}},
+ {"tool": "generate_frame", "args": {"replace": "b0923305-1bc7-41b5-b04b-67ac7e388d15", "on_modified": "preserve", "inputs": {"member_sections": {"floor2/cross/5/6": "TIMBER-120x270", "floor2/cross/5/7": "TIMBER-120x270", "floor2/cross/5/9": "TIMBER-120x270", "floor/2/beam/7/opening/0": "TIMBER-120x270", "floor/2/beam/9/opening/0": "TIMBER-120x270"}}, "preview": true}, "save": "xf"},
+ {"tool": "generate_frame", "args": {"replace": "b0923305-1bc7-41b5-b04b-67ac7e388d15", "on_modified": "preserve", "inputs": {"member_sections": {"floor2/cross/5/6": "TIMBER-120x270", "floor2/cross/5/7": "TIMBER-120x270", "floor2/cross/5/9": "TIMBER-120x270", "floor/2/beam/7/opening/0": "TIMBER-120x270", "floor/2/beam/9/opening/0": "TIMBER-120x270"}}, "preview": false, "expected_revision": "$xf.apply.expected_revision"}, "note": "Y6 の床梁と、そこで取り合う X8・X10 の床梁 270"},
+ {"tool": "generate_foundation", "args": {"replace": "3ddd10b7-0787-433d-b2dc-01792daead2f", "inputs": {}, "preview": true}, "save": "xb"},
+ {"tool": "generate_foundation", "args": {"replace": "3ddd10b7-0787-433d-b2dc-01792daead2f", "inputs": {}, "preview": false, "expected_revision": "$xb.apply.expected_revision"}, "note": "架構を作り直したので、基礎も同じ入力で作り直す"},
+ {"tool": "check_beams", "args": {}, "stop_on_error": false},
+ {"tool": "check_wall_quantity", "args": {}, "stop_on_error": false},
+ {"tool": "column_n_values", "args": {}, "stop_on_error": false},
+ {"tool": "check_frame", "args": {}, "stop_on_error": false},
+ {"tool": "permit_checks", "args": {"stage": 9}, "stop_on_error": false},
+ {"tool": "render_drawing_set", "args": {}, "stop_on_error": false},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_g}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]

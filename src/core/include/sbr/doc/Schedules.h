@@ -1011,6 +1011,7 @@ struct DrawingSet {
   // per sheet ("A-19 矩計図：未入力 3・要確認 1"). The cover and the list then say the set is not finished (未完). Empty for the
   // other sets.
   int unfinished = 0;
+  int outside = 0;  // lane drawreview5: of these, the rows 「規定外」
   std::vector<std::string> unfinishedSheets;
   // Lane draw6 (区切りの点検 C-1): each 見付面積算定図's storeys: the parts' sum drawn and the wall calculation's input, for
   // check_drawing_set (wind_area_differs) to say when they differ.

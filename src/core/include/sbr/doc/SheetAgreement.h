@@ -21,10 +21,13 @@ struct EquipmentMismatch {
   std::vector<ObjectId> devices;  // the devices on the plans it is about
 };
 std::vector<EquipmentMismatch> equipmentMismatches(const Document& document);
+// Lane drawreview5: an equipment item's 数. The one 照明 item left at 1 while the plans have more lights stands for them all:
+// 「一式（14 台）」, the lights placed. `unit`: with 「台」 after a bare number.
+std::string equipmentCountWords(const Document& document, const std::string& kind, int count, bool unit = false);
 
-// Lane housefix2: the lights and the range hoods the plans have placed, for the 機器表 to agree with.
+// Lane housefix2: the range hoods the plans have placed, for the 機器表 to agree with.
 struct PlacedEquipment {
-  int lights = 0, hoods = 0;
+  int hoods = 0;
   std::string hoodPlaces;        // the rooms of the hoods
   std::vector<double> hoodM3h;   // as given
 };

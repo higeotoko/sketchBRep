@@ -25,9 +25,10 @@ std::map<std::string, std::vector<gp_Pnt>> jointsInMembers(const Document& docum
 // that no drawing's leader has (a mark under 「R01ほか」, a stud left out where the marks crowd).
 void completeMemberMarks(const Document& document, draw::Table& table, bool whole = true);
 
-// The 接合金物の一覧 for the construction set: the marks as its drawings draw them (○), the M16 of the hold-downs with the
+// The 接合金物の一覧 of a drawing set: the marks as its drawings draw them (○), the M16 of the hold-downs with the
 // columns they are at, and the joints that no 伏図 marks (根太・垂木) told where they are.
-void hardwareForWork(const Document& document, draw::Table& table);
+// Lane drawreview5: every set's; `construction` false: its 伏図 have no note of those joints' places (the 実施図's have).
+void hardwareForWork(const Document& document, draw::Table& table, bool construction = true);
 
 // The grid lines (family 0: X, 1: Y; the axis's index) that need a 軸組図 besides those `has` says have one, so that every
 // column, lintel, window sill and brace of the frame is on one. `toWorld`: the grid's place.

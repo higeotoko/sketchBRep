@@ -1,5 +1,6 @@
 // docs/lanes/kanabakari.md (A6-6): the 矩計図 of the drawing set, from the model.
 #include "GroundWork.h"
+#include "ThicknessText.h"  // lane drawreview5
 #include "WorkMarks.h"
 #include "sbr/doc/AtticVent.h"  // lane housefix2
 #include "sbr/doc/FoundationGround.h"
@@ -14,15 +15,19 @@
 #include <set>
 
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepAlgoAPI_Section.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <IntCurvesFace_ShapeIntersector.hxx>
+#include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
 #include <gp_Lin.hxx>
+#include <gp_Pln.hxx>
 #include <nlohmann/json.hpp>
 
 #include "sbr/ConstructionQuantity.h"  // lane drawlabels (D-20)
@@ -410,6 +415,36 @@ std::optional<RoofAt> roofAt(const Document& document, const gp_Pnt& at, const g
     }
   }
   return best;
+}
+
+// Lane drawreview5: how far out the roof reaches in the cut's own plane, over the wall at `at` (from `point` along `outward`).
+// The farthest corner of its box is another part's where the roof is not a rectangle (例題K: the gable wing's けらば).
+std::optional<double> roofEdgeInCut(const Document& document, const Object& roof, const gp_Pnt& point, const gp_Vec& along,
+                                    const gp_Vec& outward, double at) {
+  const TopoDS_Shape world = BRepBuilderAPI_Transform(BRepBuilderAPI_Copy(roof.shape).Shape(), document.worldTransform(roof), true).Shape();
+  BRepAlgoAPI_Section cut(world, gp_Pln(point, gp_Dir(along)), false);
+  cut.Build();
+  if (!cut.IsDone()) return std::nullopt;
+  std::vector<std::pair<double, double>> runs;
+  for (TopExp_Explorer e(cut.Shape(), TopAbs_EDGE); e.More(); e.Next()) {
+    TopoDS_Vertex a, b;
+    TopExp::Vertices(TopoDS::Edge(e.Current()), a, b);
+    if (a.IsNull() || b.IsNull()) continue;
+    const double u = gp_Vec(point, BRep_Tool::Pnt(a)).Dot(outward), v = gp_Vec(point, BRep_Tool::Pnt(b)).Dot(outward);
+    runs.push_back({std::min(u, v), std::max(u, v)});
+  }
+  std::sort(runs.begin(), runs.end());
+  std::optional<std::pair<double, double>> run;  // the stretches that touch, joined
+  for (const auto& [lo, hi] : runs) {
+    if (run && lo <= run->second + 1.0) {
+      run->second = std::max(run->second, hi);
+      continue;
+    }
+    if (run && run->first <= at + 1.0 && run->second >= at - 1.0) return run->second;
+    run = {lo, hi};
+  }
+  if (run && run->first <= at + 1.0 && run->second >= at - 1.0) return run->second;
+  return std::nullopt;
 }
 
 // The storeys' floor levels, lowest first (levels at one height once: the "...FL" one).
@@ -874,37 +909,35 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
   if (roof) {
     const auto b = boxOf(document, *roof->roof);
     double edge = wall.outer;
-    for (const gp_Pnt& c : b->planCorners()) edge = std::max(edge, gp_Vec(cut.point, c).Dot(outward));
-    // Lane sheeteyes2 (例題K: 450 of another wing's gable for this wall's 600): its edge on the cut's own line.
-    {
-      const auto over = [&](double out) {
-        const auto r = roofAt(document, cut.point.Translated(outward * out), inward);
-        return r && r->roof == roof->roof;
-      };
-      double in = wall.inner - 300.0, past = in;
-      while (past < edge + 100.0 && over(past)) in = past, past += 50.0;
-      for (int k = 0; k < 16; ++k) {
-        const double mid = (in + past) / 2;
-        (over(mid) ? in : past) = mid;
-      }
-      if (in > wall.outer && in < edge - 1.0) edge = std::round(in * 10) / 10;
-    }
+    const double wallCentre = (wall.outer + wall.inner) / 2;
+    if (const auto here = roofEdgeInCut(document, *roof->roof, cut.point, wall.along, outward, wallCentre)) edge = std::max(edge, *here);
+    else
+      for (const gp_Pnt& c : b->planCorners()) edge = std::max(edge, gp_Vec(cut.point, c).Dot(outward));
     // Lane drawfix2 (docs/453 D-11): from the line the roof bears on (its outline: the walls' 通り芯), as the elevations
     // give the 軒の出 (docs/301); it was from the outer face here (例題N 505 for the elevations' 600). Without an outline:
     // the wall's centre.
-    double centre = (wall.outer + wall.inner) / 2;
+    double centre = wallCentre;
     if (const auto stored = roof->roof->attributes.find("roof_spec"); stored != roof->roof->attributes.end()) {
       const auto j = nlohmann::json::parse(stored->second, nullptr, false);
       if (j.is_object() && j.contains("outline") && j.at("outline").is_array()) {
         const gp_Trsf w = document.worldTransform(*roof->roof);
-        double best = -1e300;
+        // Lane drawreview5: the outline's side the cut crosses, the nearest to this wall (not the outline's farthest corner).
+        std::vector<std::pair<double, double>> corners;  // along the wall, outward
         for (const auto& corner : j.at("outline"))
           if (corner.is_array() && corner.size() >= 2 && corner[0].is_number() && corner[1].is_number()) {
             const gp_Pnt p = gp_Pnt(corner[0].get<double>(), corner[1].get<double>(), 0).Transformed(w);
-            const double line = gp_Vec(cut.point, gp_Pnt(p.X(), p.Y(), cut.point.Z())).Dot(outward);
-            if (line <= edge && line >= wall.inner - 100.0) best = std::max(best, line);  // lane sheeteyes2: this wall's line
+            const gp_Vec to(cut.point, gp_Pnt(p.X(), p.Y(), cut.point.Z()));
+            corners.push_back({to.Dot(wall.along), to.Dot(outward)});
           }
-        if (best > -1e299) centre = best;
+        std::optional<double> best;
+        for (std::size_t i = 0; i < corners.size(); ++i) {
+          const auto &p = corners[i], &q = corners[(i + 1) % corners.size()];
+          if ((p.first > 0) == (q.first > 0)) continue;
+          const double d = p.second + (q.second - p.second) * p.first / (p.first - q.first);
+          if (d < wall.inner - 300.0 || d > edge + 1.0) continue;
+          if (!best || std::abs(d - wallCentre) < std::abs(*best - wallCentre)) best = d;
+        }
+        if (best) centre = *best;
       }
     }
     overhang = edge - centre;
@@ -1013,7 +1046,9 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     t.rows.push_back({"屋根ふき材の種別", roofing.text, "", roofing.state == "要確認" ? "要確認：" + roofing.note : ""});
     t.rows.push_back({"屋根勾配", oneDecimal(roof->pitch * 10.0) + "/10", "",
                       std::abs(roof->rise) > 0.005 ? "" : "この断面は流れに直交（妻側）"});
-    t.rows.push_back({"軒の出", mm(overhang), "", "外壁の通り芯（屋根が載る線）から"});
+    // Lane drawreview5: cut across the fall (the 妻側), the reach is the けらば's.
+    t.rows.push_back({std::abs(roof->rise) <= 0.005 && roof->pitch > 0.005 ? "けらばの出" : "軒の出", mm(overhang), "",
+                      "外壁の通り芯（屋根が載る線）から"});
   } else {
     t.rows.push_back({"屋根", "この断面に屋根がありません", "", ""});
   }
@@ -1120,6 +1155,22 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
       if (const auto boards = boardsUnder.find(slab->id); boards != boardsUnder.end())
         if (const auto usage = Modeler::layerUsage(document, *slab); !usage || usage->layers.empty()) t.rows.push_back({"", boards->second[0], boards->second[1], boards->second[2].empty() ? "上の床の厚さの内" : boards->second[2]});
       callout(face + 1100.0, top - 20.0, withLayers(*slab, part, false));
+    }
+  }
+  // Lane drawreview5: the thin slab on the footing by its name and thickness, where it is under this cut (the stems part it).
+  for (const Object& o : document.objects()) {
+    if (kindOf(o) != "foundation_damp_proof" || !document.isVisible(o.id) || o.shape.IsNull()) continue;
+    const auto b = boxOf(document, o);
+    if (!b) continue;
+    const TopoDS_Shape world = BRepBuilderAPI_Transform(BRepBuilderAPI_Copy(o.shape).Shape(), document.worldTransform(o), true).Shape();
+    IntCurvesFace_ShapeIntersector hit;
+    hit.Load(world, 1e-6);
+    for (const double in : {700.0, 500.0, 900.0, 1300.0}) {
+      const gp_Pnt p = cut.point.Translated(outward * (wall.inner - in));
+      hit.Perform(gp_Lin(gp_Pnt(p.X(), p.Y(), b->z0 - 100.0), gp::DZ()), 0.0, b->z1 - b->z0 + 200.0);
+      if (!hit.IsDone() || hit.NbPnt() < 2) continue;
+      callout(face + in, (b->z0 + b->z1) / 2, "防湿コンクリート（土間） " + thicknessText(b->z1 - b->z0));
+      break;
     }
   }
   for (auto it = storeys.rbegin(); it != storeys.rend(); ++it) {

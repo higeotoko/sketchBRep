@@ -11,6 +11,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/NativeFormat.h"
+#include "sbr/doc/OtherColumns.h"
 #include "sbr/draw/Drawing.h"
 
 using namespace sbr;
@@ -422,7 +423,7 @@ TEST_F(TimberWorkflow, UsedHardwareListAsTheManualWithOptionalProducts) {
                             {"end", {910, 0}}, {"height_mm", 2700}, {"verified", true}}}}};
   ASSERT_TRUE(m.setWallCalculation(in.dump()));
   auto table = doc::usedHardwareTable(m.document());
-  ASSERT_EQ(table.rows.size(), 11u);  // (い)〜(ぬ) and 5.6 超
+  ASSERT_EQ(table.rows.size(), 12u);  // (い)〜(ぬ), 5.6 超 and (lane drawreview5) the columns no bearing wall is at
   EXPECT_EQ(table.title, "使用金物一覧");
   EXPECT_EQ(table.rows[0][0], "0");
   EXPECT_EQ(table.rows[1][0], "～0.65");
@@ -431,6 +432,7 @@ TEST_F(TimberWorkflow, UsedHardwareListAsTheManualWithOptionalProducts) {
   EXPECT_EQ(table.rows[6][2], "15kN 引き寄せ金物、又はこれらと同等以上の接合方法としたもの");
   EXPECT_EQ(table.rows[6][3], "HD-B15");
   EXPECT_EQ(table.rows[10][3], "N>5.6");
+  EXPECT_EQ(table.rows[11][3], "未入力");
   const auto row = [&](const std::string& mark) {
     for (const auto& r : table.rows)
       if (r[1] == mark) return r;
@@ -470,4 +472,41 @@ TEST_F(TimberWorkflow, UsedHardwareListAsTheManualWithOptionalProducts) {
   const auto at = std::find(set->names.begin(), set->names.end(), std::string("使用金物一覧"));
   ASSERT_NE(at, set->names.end());
   EXPECT_EQ(*(at - 1), "柱頭柱脚金物算定表");
+}
+
+// Lane drawreview5: the columns no bearing wall is at are not in the N値計算: how many have no joint entered is on the three
+// lists; an end entered by hand is not counted any more.
+TEST_F(TimberWorkflow, ColumnsWithoutABearingWallAreListedAsNotEntered) {
+  make({{"x_bays", 4}, {"y_bays", 2}, {"braces", json::array({{{"storey", 2}, {"from", {0, 0}}, {"to", {1, 0}}}})}});
+  const auto floor = [](std::string id, double weight) {
+    return json{{"id", id}, {"name", id + "階"}, {"area_m2", 13.25}, {"weight_kn", weight}, {"wind_x_m2", 10},
+                {"wind_y_m2", 10}, {"walls_complete", true}, {"plan", {{"x", {0, 3640}}, {"y", {0, 1820}}}}};
+  };
+  const json in{{"height_m", 6}, {"co_designated", false}, {"wind_coefficient_cm_m2", 50},
+                {"input_basis", "計算テストの仮想入力（実建物ではない）"},
+                {"floors", {floor("1", 60), floor("2", 30)}},
+                {"walls", {{{"id", "w"}, {"floor", "2"}, {"direction", "X"}, {"spec", "brace_45x90"}, {"start", {0, 0}},
+                            {"end", {910, 0}}, {"height_mm", 2700}, {"verified", true}}}}};
+  ASSERT_TRUE(m.setWallCalculation(in.dump()));
+  const auto before = doc::otherColumnJoints(m.document());  // one count for all (lanes housefix2, base490m)
+  ASSERT_GT(before.columns.size(), 0u);
+  ASSERT_GT(before.openHeads, 0);
+  ASSERT_GT(before.openFeet, 0);
+  const std::string count = std::to_string(before.columns.size()) + " 本";
+  const auto used = doc::usedHardwareTable(m.document()).notes;
+  EXPECT_EQ(std::count_if(used.begin(), used.end(), [&](const auto& n) { return n.find("耐力壁の付かない柱 " + count) != std::string::npos && n.find("未入力") != std::string::npos; }), 1);
+  int heads = 0, feet = 0, spec = 0;
+  for (const auto& r : doc::jointHardwareTable(m.document()).rows) {
+    heads += r[0] == "柱頭（耐力壁の付かない柱）" && r[1] == "留め方 未入力" && r[2] == std::to_string(before.openHeads);
+    feet += r[0] == "柱脚（耐力壁の付かない柱）" && r[1] == "留め方 未入力" && r[2] == std::to_string(before.openFeet);
+  }
+  for (const auto& r : doc::specificationTable(m.document()).rows) spec += r[1].rfind("耐力壁の付かない柱", 0) == 0 && r[3] == "未入力";
+  EXPECT_EQ(heads, 1);
+  EXPECT_EQ(feet, 1);
+  EXPECT_EQ(spec, 1);
+  // the far corner's column, both its ends
+  ASSERT_TRUE(m.setColumnJoints({{"column/4/2/foot", "(い)"}, {"column/4/2/head", "(い)"}}));
+  const auto after = doc::otherColumnJoints(m.document());
+  EXPECT_EQ(after.openHeads, before.openHeads - 1);
+  EXPECT_EQ(after.openFeet, before.openFeet - 1);
 }

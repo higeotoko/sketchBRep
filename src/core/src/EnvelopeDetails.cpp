@@ -22,6 +22,7 @@
 
 #include "sbr/doc/HouseWords.h"  // lane housefix2
 #include "sbr/ConstructionQuantity.h"  // lane structdraw (A-10)
+#include "sbr/doc/BuildUps.h"  // lane drawreview5
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/FireEnvelope.h"
@@ -235,7 +236,7 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
   const auto layers = [&](const Object& o, const std::string& part) {
     const auto usage = Modeler::layerUsage(document, o);
     if (!usage || usage->layers.empty()) {
-      t.rows.push_back({part, part == "屋根" ? "層の入力なし（屋根のプロパティの「屋根の構成」で選ぶと出ます）"
+      t.rows.push_back({part, kindOf(o) == "roof" ? "層の入力なし（屋根のプロパティの「屋根の構成」で選ぶと出ます）"
                                              : "層の入力なし（種類で層を決めると出ます）", "", ""});
       return;
     }
@@ -246,27 +247,35 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
                         thicknessText(usage->layers[i].thickness), i == (in.empty() ? 0 : in.front()) ? insulation : ""});
   };
   layers(*wall, "外壁");
-  layers(*roof, "屋根");
-  // Lane sheeteyes2 (例題K A-93): the insulation of the other roofs, where it is not this roof's: the 下屋's 外張り 90 was in the
-  // table of the 断熱 and nowhere in the build-ups.
-  {
-    std::map<std::string, int> others;
-    std::map<std::string, std::string> thick;
-    for (const Object& o : document.objects()) {
-      if (&o == roof || !document.isVisible(o.id)) continue;
-      const auto kind = o.attributes.find("kind");
-      if (kind == o.attributes.end() || kind->second != "roof") continue;
-      const std::string text = Modeler::insulationText(o);
-      if (text.empty() || text == Modeler::insulationText(*roof)) continue;
-      ++others[text];
-      const std::size_t mm = text.find(" mm");
-      std::size_t from = mm == std::string::npos ? 0 : mm;
-      while (from > 0 && std::isdigit(static_cast<unsigned char>(text[from - 1]))) --from;
-      if (mm != std::string::npos && from < mm) thick[text] = text.substr(from, mm - from);
-    }
-    for (const auto& [text, count] : others)
-      t.rows.push_back({"ほかの屋根の断熱（" + std::to_string(count) + " 面）", text, thick[text], "この詳細図の屋根とは別の屋根（下屋など）"});
+  // Lane drawreview5: every roof build-up of the house (例題K: the 下屋's own insulation was on no row), each said where it is;
+  // one build-up: 「屋根」 alone, as before.
+  const BuildUps codes = buildUps(document);
+  const auto codeOf = [&](const Object& o) {
+    const auto it = codes.ofObject.find(o.id);
+    return it == codes.ofObject.end() ? std::string() : it->second;
+  };
+  std::vector<std::pair<const BuildUp*, const Object*>> otherRoofs;
+  std::string roofWords = "屋根";
+  bool insulationApart = false;
+  for (const BuildUp& b : codes.list) {
+    if (b.code == codeOf(*wall) || b.code == codeOf(*roof)) insulationApart = insulationApart || b.insulationApart;
+    if (b.part != "屋根" || b.code == codeOf(*roof)) continue;
+    for (const Object& o : document.objects())
+      if (codeOf(o) == b.code) {
+        otherRoofs.push_back({&b, &o});
+        insulationApart = insulationApart || b.insulationApart;
+        break;
+      }
   }
+  const auto roofPart = [](const BuildUp& b) {
+    std::string places;
+    for (const std::string& p : b.places) places += (places.empty() ? "・" : "、") + p;
+    return "屋根" + places;
+  };
+  if (!otherRoofs.empty())
+    for (const BuildUp& b : codes.list)
+      if (b.code == codeOf(*roof)) roofWords = roofPart(b);
+  layers(*roof, roofWords);
   // docs/lanes/rooflayers.md (A3-4): the insulation of the ceilings under this roof, as a layer of its own.
   for (const ObjectId& c : insulatedCeilingsUnder(document, *roof))
     if (const Object* ceiling = document.find(c)) {
@@ -275,6 +284,7 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
                         layer ? thicknessText(layer->thickness) : "", layer && layer->position == "beam_top" ? "外皮（桁上断熱）" : "外皮（天井断熱）"});
       break;  // one: the table is the eave's
     }
+  for (const auto& [b, o] : otherRoofs) layers(*o, roofPart(*b));
   // docs/lanes/rooflayers.md (A8-6): the roofing and how it is fixed, from the build-up chosen for the roof.
   const construction::RoofType* roofType = roofTypeOf(*roof);
   // docs/lanes/owner-small.md: which one was used, and 要確認 when the two disagree.
@@ -355,7 +365,10 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
   t.notes = {"層はモデルの外壁と屋根の種類から。断面は構造詳細図（外壁・軒先の断面）（1:20）。",
              "防火の仕様は構造・材料の入力の「防火の仕様」で選んだ物（層から自動では当てていない）。地域・規模による要否と延焼のおそれの"
              "ある部分の照合は、外壁・軒裏・開口部の延焼確認の表。"};
-  if (const std::string over = insulationDepthWarning(document, {roof->id, wall->id}); !over.empty())  // lane sheeteyes1
+  if (insulationApart) t.notes.push_back("外張り・内張りの断熱は層に入っていません。厚さは「断熱」の欄です。");
+  std::vector<ObjectId> shown = {roof->id, wall->id};
+  for (const auto& [b, o] : otherRoofs) shown.push_back(o->id);
+  if (const std::string over = insulationDepthWarning(document, shown); !over.empty())  // lane sheeteyes1
     t.notes.push_back("要確認：" + over);
   if (roofType) {
     t.notes.insert(t.notes.end(), roofType->notes.begin(), roofType->notes.end());

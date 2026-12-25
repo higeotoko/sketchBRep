@@ -17,6 +17,7 @@
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SiteFit.h"  // lane drawreview5: gridPlace
 
 namespace sbr::doc {
 
@@ -49,6 +50,29 @@ std::optional<double> highestGroundZ(const Document& document) {
   const auto& boundary = document.settings().siteBoundary;
   if (!study.report || !boundary || !boundary->ground || !boundary->ground->datumZ) return std::nullopt;
   return *boundary->ground->datumZ + study.highMm;
+}
+
+// Lane drawreview5: the stems lowered under the 玄関's doors (the plan's own record): their top, width and place.
+struct LoweredStem {
+  double top = 0, width = 0;
+  std::string place;
+};
+std::vector<LoweredStem> loweredStems(const Document& document, const json& manifest) {
+  std::vector<LoweredStem> out;
+  if (!manifest.is_object() || !manifest.contains("entrances") || !manifest.at("entrances").is_array()) return out;
+  const double top = manifest.value("top_z", 0.0);
+  const auto point = [](const json& p) { return p.is_array() && p.size() >= 2 && p[0].is_number() && p[1].is_number(); };
+  for (const json& e : manifest.at("entrances")) {
+    if (!e.is_object() || !e.contains("stem_top_z") || !e.at("stem_top_z").is_number() || !e.contains("from") || !e.contains("to")) continue;
+    if (!point(e.at("from")) || !point(e.at("to")) || e.at("stem_top_z").get<double>() > top - 0.5) continue;
+    const gp_Pnt a(e.at("from")[0].get<double>(), e.at("from")[1].get<double>(), 0), b(e.at("to")[0].get<double>(), e.at("to")[1].get<double>(), 0);
+    out.push_back({e.at("stem_top_z").get<double>(), a.Distance(b), gridPlace(document, gp_Pnt((a.X() + b.X()) / 2, (a.Y() + b.Y()) / 2, 0))});
+  }
+  return out;
+}
+// Lane drawreview5: the 防湿コンクリート on a strip's footing, mm (generate_foundation's damp_proof_thickness); 0: none.
+double dampProofOf(const json& in) {
+  return in.contains("damp_proof_thickness") && in.at("damp_proof_thickness").is_number() ? std::max(0.0, in.at("damp_proof_thickness").get<double>()) : 0.0;
 }
 
 // Lane pile2: the plan's piles (nullptr: none).
@@ -635,20 +659,37 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
                     : mat            ? atLeast(*g.allowableKNm2 >= 20.0)
                                      : atLeast(*g.allowableKNm2 >= 30.0)});
     const double stemWidth = in.value("stem_width", 150.0);
+    const std::vector<LoweredStem> lowered = loweredStems(document, manifest);  // lane drawreview5
     rows.push_back({part, "立上りの厚さ", mm(stemWidth), "第3項三号：120 mm 以上", atLeast(stemWidth >= 120.0 - 1e-6)});
     if (gl) {
       const double highest = std::max(*gl, highestGroundZ(document).value_or(*gl));
       std::string words = mm(top - *gl) + "（GL から立上りの天端まで）";
       if (highest > *gl + 1) words += "。地盤の高い所（GL+" + number(std::round(highest - *gl)) + "）では " + mm(std::round(top - highest));
+      if (!lowered.empty()) words += "。玄関の戸の下は次の行";
       const bool fromGl = top - *gl >= 300.0 - 1e-6, everywhere = top - highest >= 300.0 - 1e-6;
       // under it only where the ground stands higher than GL: how the ground is finished there is for the person to say
       rows.push_back({part, "立上りの地上部分の高さ", words, "第3項三号：300 mm 以上", fromGl && !everywhere ? "要確認" : atLeast(fromGl)});
     } else
       rows.push_back({part, "立上りの地上部分の高さ", "GL が未入力", "第3項三号：300 mm 以上", "未入力"});
+    // Lane drawreview5: the stem lowered under the 玄関's door in a row of its own: the row over it is the usual top's, and read
+    // as if it held there too. Under the figure it is 要確認, as where the ground is higher: how it is taken is not decided here.
+    for (const LoweredStem& s : lowered) {
+      std::string words = "GL が未入力", result = "未入力";
+      if (gl) {
+        const double highest = std::max(*gl, highestGroundZ(document).value_or(*gl));
+        words = mm(s.top - *gl) + "（GL から下げた天端まで）";
+        if (highest > *gl + 1) words += "。地盤の高い所（GL+" + number(std::round(highest - *gl)) + "）では " + mm(std::round(s.top - highest));
+        result = s.top - highest >= 300.0 - 1e-6 ? atLeast(true) : "要確認";
+      }
+      words += "。基礎天端より " + number(std::round(top - s.top)) + " mm 低い、幅 " + mm(s.width) + (s.place.empty() ? "" : "、" + s.place);
+      rows.push_back({part, "玄関の戸の下で下げた立上りの地上部分の高さ", words, "第3項三号：300 mm 以上", result});
+    }
     const double slab = mat ? in.value("slab_thickness", 150.0) : in.value("footing_thickness", 150.0);
     const double minSlab = mat ? 120.0 : 150.0;
     rows.push_back({part, "底盤の厚さ", mm(slab), mat ? "第3項三号：120 mm 以上" : "第4項一号：150 mm 以上",
                     atLeast(slab >= minSlab - 1e-6)});
+    if (const double damp = mat ? 0.0 : dampProofOf(in); damp > 0)  // lane drawreview5: the thin slab of the sections, by name
+      rows.push_back({part, "防湿コンクリート（土間）の厚さ", mm(damp) + "（底盤の上、外周の立上りの内側）", "", ""});
     const double minDepth = mat ? 120.0 : 240.0;
     const std::string depthRule = std::string(mat ? "第3項四号" : "第4項一号") + "：" + mm(minDepth) +
                                   " 以上（底部が雨水等の影響を受けない密実で良好な地盤に達する場合を除く）";
@@ -884,6 +925,11 @@ std::optional<draw::View> foundationDetailView(const Document& document) {
     bottom = base - ft;
     dim(P(-fw / 2, bottom), P(fw / 2, bottom), gp_Vec2d(0, -250));
     dim(P(fw / 2, base), P(fw / 2, bottom), gp_Vec2d(250, 0));
+    if (const double damp = std::min(dampProofOf(in), sh); damp > 0) {  // lane drawreview5: the 防湿コンクリート on the footing, inside
+      concrete({P(sw / 2, base), P(fw / 2 + 175, base), P(fw / 2 + 175, base + damp), P(sw / 2, base + damp)});
+      view.bracingMarks.push_back({P(fw / 2 + 60, base + damp / 2), "防湿コンクリート（土間） " + mm(damp), 2.5});
+      view.bracingMarks.back().area = true;
+    }
   }
   dim(P(-sw / 2, top), P(sw / 2, top), gp_Vec2d(0, 250));
   const double stemDim = sw / 2 + (mat ? 1200 : 700);
@@ -1052,6 +1098,13 @@ std::optional<draw::View> foundationDetailView(const Document& document) {
   }
   view.calculationNotes.push_back(std::string("断面記号 F1：外周の立上り（基礎・土台伏図の F1 の所）。") +
                                   (innerOwn ? std::string("内部の立上りはこの紙の右の図。") : innerWords));
+  // Lane drawreview5: F1 is the usual section: where the stem is lowered under the 玄関's door, its top and the place.
+  std::string lowered;
+  for (const LoweredStem& s : loweredStems(document, manifest))
+    lowered += (lowered.empty() ? "" : "、") + (s.place.empty() ? std::string() : s.place + " ") + "幅 " + mm(s.width) + "：天端 " +
+               (gl ? std::string("GL") + (s.top < *gl ? "−" : "+") + number(std::round(std::abs(s.top - *gl))) + "、" : std::string()) + "基礎天端より " +
+               number(std::round(top - s.top)) + " mm 低い";
+  if (!lowered.empty()) view.calculationNotes.push_back("玄関の戸の下は、立上りをこの断面より下げています（" + lowered + "）。照合は基礎・地盤説明書。");
   return view;
 }
 

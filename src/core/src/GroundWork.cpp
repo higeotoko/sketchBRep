@@ -126,9 +126,15 @@ std::string groundWorkWords(const Document& document) {
   return out;
 }
 std::string groundWorkNote(const Document& document) {
-  if (!planInputs(document, nullptr).is_object()) return {};
+  const json plan = planInputs(document, nullptr);
+  if (!plan.is_object()) return {};
   const std::string words = groundWorkWords(document);
-  return "基礎の下（地業）：" + words + (words.find("未入力") == std::string::npos ? "" : "。未入力の物は、施工の前に決めて「特記仕様書の入力」に入れます") + "。";
+  // Lane drawreview5: the thin slab under the floor by name (a strip's, on its footing).
+  std::string damp;
+  if (plan.value("type", std::string("strip")) == "strip" && plan.contains("damp_proof_thickness") && plan.at("damp_proof_thickness").is_number() &&
+      plan.at("damp_proof_thickness").get<double>() > 0)
+    damp = "床下の防湿コンクリート（土間）：厚さ " + mm(plan.at("damp_proof_thickness").get<double>()) + " mm（底盤の上）。";
+  return "基礎の下（地業）：" + words + (words.find("未入力") == std::string::npos ? "" : "。未入力の物は、施工の前に決めて「特記仕様書の入力」に入れます") + "。" + damp;
 }
 
 void addFoundationDepth(const Document& document, draw::View& view, std::optional<double> side, double away) {

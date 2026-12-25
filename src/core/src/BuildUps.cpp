@@ -13,6 +13,7 @@
 #include "sbr/doc/SheetNotes.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SectionDetails.h"
+#include "sbr/doc/SheetAgreement.h"
 
 namespace sbr::doc {
 namespace {
@@ -34,6 +35,25 @@ std::string storeyAt(const Document& document, double z) {
   for (const FloorLevel& l : document.settings().levels)
     if (isFloorLevelName(l.name) && l.elevation <= z + 600.0 && l.elevation > best) best = l.elevation, name = levelLabel(document, l.name);
   return name;
+}
+// Lane drawreview5: which roof it is: the storey it bears over (「2FL の上」), a 下屋 where another roof bears over a higher one.
+// Empty when its bearing height or the storeys are not known.
+std::string roofPlace(const Document& document, const Object& roof) {
+  const auto under = [&](const Object& o) -> const FloorLevel* {
+    const auto z = Modeler::roofBearingZ(document, o.id);
+    const FloorLevel* best = nullptr;
+    for (const FloorLevel& l : document.settings().levels)
+      if (z && isFloorLevelName(l.name) && l.elevation < *z - 1000.0 && (!best || l.elevation > best->elevation)) best = &l;
+    return best;
+  };
+  const FloorLevel* storey = under(roof);
+  if (!storey) return {};
+  const bool lower = std::any_of(document.objects().begin(), document.objects().end(), [&](const Object& o) {
+    if (kindOf(o) != "roof" || !document.isVisible(o.id)) return false;
+    const FloorLevel* other = under(o);
+    return other && other->elevation > storey->elevation + 1.0;
+  });
+  return (lower ? "下屋 " : "") + levelLabel(document, storey->name) + " の上";
 }
 // The closed rooms, from the lowest storey, in the order the plans take them.
 std::vector<RoomInfo> roomsUpwards(const Document& document) {
@@ -95,18 +115,35 @@ static BuildUps buildUpsMade(const Document& document) {
       if (box.IsVoid()) continue;
       double x0, y0, z0, x1, y1, z1;
       box.Get(x0, y0, z0, x1, y1, z1);
-      const std::string place = part.kind == std::string("roof") ? std::string() : storeyAt(document, part.kind == std::string("slab") ? z1 : z0);
+      const std::string place = part.kind == std::string("roof") ? roofPlace(document, o) : storeyAt(document, part.kind == std::string("slab") ? z1 : z0);
       const auto usage = Modeler::layerUsage(document, o);
       const bool given = usage && !usage->layers.empty();
       if (part.outside >= 0 && (given && outer.count(keyOf(o, *usage)) > 0) != (part.outside == 1)) continue;
       if (!given) {
-        if (part.kind != std::string("slab")) once(out.bare, (part.outside >= 0 ? std::string("壁") : std::string(part.words)) + (place.empty() ? "" : "（" + place + "）"));
+        if (part.kind == std::string("slab")) {
+          // Lane drawreview5 (例題E: the 1FL's 24 mm board was in no table): its thickness and place; what it is made of is not given.
+          const double thick = std::round((z1 - z0) * 10.0) / 10.0;
+          auto it = std::find_if(out.bareFloors.begin(), out.bareFloors.end(), [&](const BuildUp& b) { return std::abs(b.thickness - thick) < 0.05; });
+          if (it == out.bareFloors.end()) {
+            BuildUp b;
+            b.code = "―";
+            b.part = part.words;
+            b.layers = "構成 未入力（モデルの床板の厚さ " + figure(thick) + "）";
+            b.thickness = thick;
+            b.insulation = Modeler::insulationText(o);
+            it = out.bareFloors.insert(out.bareFloors.end(), std::move(b));
+          }
+          once(it->places, place);
+        } else
+          once(out.bare, (part.outside >= 0 ? std::string("壁") : std::string(part.words)) + (place.empty() || part.kind == std::string("roof") ? "" : "（" + place + "）"));
         continue;
       }
       BuildUp b;
       b.part = part.words;
       b.name = usage->setName;
       b.insulation = Modeler::insulationText(o);
+      b.insulationApart = (b.insulation.find("（外張り）") != std::string::npos || b.insulation.find("（内張り）") != std::string::npos) &&
+                          insulatedLayers(document, o).empty();
       for (const auto& l : usage->layers) {
         b.layers += (b.layers.empty() ? "" : "＋") + l.name + (l.thickness > 0 ? " " + figure(l.thickness) : std::string());
         b.thickness += l.thickness;
@@ -175,12 +212,21 @@ draw::Table buildUpTable(const Document& document) {
   draw::Table t;
   t.title = kBuildUpTableTitle;
   t.headers = {"記号", "部位", "構成（屋根・壁は外から、床は上から。数字は厚さ mm）", "厚さの計 (mm)", "断熱", "使う所"};
-  for (const BuildUp& b : all.list)
+  if (all.list.empty()) return t;
+  // Lane drawreview5: the floors without a build-up after those with one (before the rooms' finishes).
+  std::vector<BuildUp> list = all.list;
+  list.insert(std::find_if(list.begin(), list.end(), [](const BuildUp& b) { return b.part == "床の仕上げ" || b.part == "天井"; }), all.bareFloors.begin(), all.bareFloors.end());
+  for (const BuildUp& b : list)
     t.rows.push_back({b.code, b.part, (b.name.empty() ? "" : "【" + b.name + "】") + b.layers, b.thickness > 0 ? figure(b.thickness) : "—",
                       b.insulation.empty() ? "—" : b.insulation, b.places.empty() ? "—" : joined(b.places)});
-  if (t.rows.empty()) return t;
   t.notes.push_back("矩計図・天井伏図は、この表の記号（R 屋根・W 壁・FS 床の構造・FF 床の仕上げ・C 天井）で部位を指します。"
                     "基礎伏図の F1 などは基礎の断面の記号で、この表の記号ではありません。");
+  // Lane drawreview5 (例題K: R2 with 90 mm outside read 73.4 as R1): said, the sum stays the layers'.
+  std::vector<std::string> apart;
+  for (const BuildUp& b : all.list)
+    if (b.insulationApart) once(apart, b.code);
+  if (!apart.empty())
+    t.notes.push_back(joined(apart) + " の外張り・内張りの断熱は層に入っていないので、構成と厚さの計に入れていません。厚さは「断熱」の欄です。");
   if (!all.bare.empty()) t.notes.push_back("構成が未入力で、記号の無い部位：" + joined(all.bare));
   return t;
 }

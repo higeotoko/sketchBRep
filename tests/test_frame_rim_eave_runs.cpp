@@ -80,7 +80,8 @@ TEST_F(RimEaveRuns, EaveBeamsAreCornerToCornerRunsAndTheRimStopsAtThroughColumns
                                    "roof/main/eaves/10,0-10,8"}));
   const auto all = byKey();
   const auto box = m.document().worldBounds(*all.at("roof/main/eaves/0,0-10,0"));
-  EXPECT_NEAR(box.CornerMax().X() - box.CornerMin().X(), 9100, 1);
+  // Lane examplefix1: 9,100 from corner to corner and out to the verges (450 each way), as the 母屋.
+  EXPECT_NEAR(box.CornerMax().X() - box.CornerMin().X(), 9100 + 2 * 450, 1);
   const auto rims = members("rim_beam", "floor2/rim/");
   EXPECT_EQ(rims.size(), 36u);
   EXPECT_TRUE(rims.count("floor2/rim/0,0-1,0"));
@@ -104,15 +105,15 @@ TEST_F(RimEaveRuns, EaveBeamsAreCornerToCornerRunsAndTheRimStopsAtThroughColumns
 // Joints of the eaves (9100 long, stock 4000) are 150 mm past a column. Lane struct3: a bay with a brace under the
 // eave beam (storey 2, X4-X5 and X5-X6) is no longer avoided: 木造住宅工事仕様書 5.1.7 軒げた names the bays
 // that receive a beam only (roles.json eave_beam joint_avoid_braced_bays false; 5.1.6 胴差 names 梁・筋かい and
-// the rim still avoids them). So the joints are at 3790 and 7430 (the lane rim-eave-runs avoided the braces: 1970,
-// 5610).
+// the rim still avoids them). So the joints were at 3790 and 7430; lane examplefix1: at 2880 and 6520, the 桁 starting at
+// the verge, 450 out (the lane rim-eave-runs avoided the braces: 1970, 5610).
 TEST_F(RimEaveRuns, EaveJointsArePastAColumnOutsideBracedBays) {
   const json braces = json::array({json{{"storey", 2}, {"from", {4, 0}}, {"to", {5, 0}}},
                                    json{{"storey", 2}, {"from", {3, 0}}, {"to", {4, 0}}},
                                    json{{"storey", 1}, {"from", {6, 0}}, {"to", {7, 0}}},
                                    json{{"storey", 2}, {"from", {10, 4}}, {"to", {10, 5}}}});
   frame({{"braces", braces}});
-  EXPECT_EQ(joints("roof/main/eaves/0,0-10,0", true), (std::vector<double>{3790, 7430}));
+  EXPECT_EQ(joints("roof/main/eaves/0,0-10,0", true), (std::vector<double>{2880, 6520}));
   // Any side: each joint 150 past a grid line (a column), at most a stock apart.
   const auto sides = std::vector<std::pair<std::string, bool>>{
       {"roof/main/eaves/0,8-10,8", true}, {"roof/main/eaves/0,0-0,8", false}, {"roof/main/eaves/10,0-10,8", false}};
@@ -136,8 +137,7 @@ TEST_F(RimEaveRuns, OneStoreyEaveJointsAvoidBracedBays) {
   const json one = {{"x_bays", 9}, {"y_bays", 2}, {"storeys", 1},
                     {"braces", json::array({json{{"storey", 1}, {"from", {5, 0}}, {"to", {4, 0}}}})}};
   const auto made = frame(one);
-  // (lane housefix1: 3790 and 7430 left 760 at the end; in the same three pieces, none under 910)
-  EXPECT_EQ(joints("roof/main/eaves/0,0-9,0", true), (std::vector<double>{2880, 5610}));
+  EXPECT_EQ(joints("roof/main/eaves/0,0-9,0", true), (std::vector<double>{2880, 6520}));
   const auto set = m.setConstructionOverrides(
       "timber", R"({"source":{"name":"test","version":"1","date":"2026-12-02","url":"https://example.org"},)"
                 R"("normative":"user","roles":{"entries":{"eave_beam":{"joint_avoid_braced_bays":true}}}})");
