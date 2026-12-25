@@ -89,7 +89,7 @@ TEST_F(CodeReview5, AStepThatStopsHalfWayLeavesNothingInALooseBatch) {
   EXPECT_TRUE(m.document().objects().empty());
 }
 
-// The heights and the leaders' angle in one call: the angle refused, the heights stay as they were; both given, one undo step.
+// The heights and the leaders' angle in one call: one undo step (it was two); the angle refused, nothing changes.
 TEST_F(CodeReview5, TheTextHeightsAreAllOrNone) {
   const json before = ok("text_heights");
   const auto undo = m.history().undoCount();
@@ -100,13 +100,13 @@ TEST_F(CodeReview5, TheTextHeightsAreAllOrNone) {
   EXPECT_EQ(m.history().undoCount(), undo + 1);
 }
 
-// 22. A light takes none of a fan's arguments: refused, not passed over without a word.
+// 22. A light takes none of a fan's arguments: refused, not passed over without a word ('outside_guard' was).
 TEST_F(CodeReview5, ALightRefusesAFansArguments) {
   levels({{"GL", -500}, {"1FL", 0}});
   box(0, 2600);
   ok("create_room", {{"at", {3000, 3000}}, {"name", "居間"}});
   const std::string light = ok("place_device", {{"kind", "ceiling_light"}, {"position", {3000, 3000, 2400}}})["id"];
-  for (const auto& [key, value] : std::vector<std::pair<std::string, json>>{{"mount", "wall"}, {"flow_m3h", 60}, {"fuel", "gas"}}) {
+  for (const auto& [key, value] : std::vector<std::pair<std::string, json>>{{"outside_guard", "防虫網"}, {"mount", "wall"}, {"flow_m3h", 60}, {"fuel", "gas"}}) {
     const json r = run("change_device", {{"id", light}, {key, value}});
     EXPECT_FALSE(r.value("ok", true)) << key;
     EXPECT_TRUE(has(r.dump(), "'" + key + "'")) << r.dump();

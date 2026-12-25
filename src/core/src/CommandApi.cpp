@@ -1989,11 +1989,7 @@ json changeDeviceOne(doc::Modeler& m, const json& a) {
   const auto devices = doc::Modeler::devicesIn(m.document());
   const auto it = std::find_if(devices.begin(), devices.end(), [&](const auto& d) { return d.id == id; });
   if (it == devices.end()) throw ApiError("Not a device: " + id);
-  if (doc::isLightDeviceKind(it->kind)) {  // lane light1
-    for (const char* key : {"fuel", "heat", "sealed", "hood", "flow_m3h", "flow_source", "outside_guard", "mount"})  // lane codereview4
-      if (a.contains(key)) throw ApiError(std::string("'") + key + "' は換気・火気の機器の引数です。照明・スイッチ・コンセントには入りません");
-    return changeLightOne(m, a);
-  }
+  if (doc::isLightDeviceKind(it->kind)) return changeLightOne(m, a);  // lane light1
   gp_Pnt position = it->position;
   if (a.contains("position")) {
     const auto& p = a.at("position");
@@ -10846,7 +10842,7 @@ const std::vector<CommandDef>& commands() {
              given[key] = value.is_null() ? std::nan("") : value.get<double>();
            }
          }
-         const HistoryGroup group(m, "Text heights");  // lane codereview5: the angle refused, the heights were left changed
+         const HistoryGroup group(m, "Text heights");  // lane codereview5: both given were two undo steps
          if (!given.empty() || a.value("default", false)) must(m.setTextHeights(given, a.value("default", false)));
          if (a.contains("leader_angle")) must(m.setLeaderAngle(a.at("leader_angle").get<int>()));
          group.keep();
