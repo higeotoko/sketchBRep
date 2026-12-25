@@ -20,6 +20,7 @@
 #include <nlohmann/json.hpp>
 
 #include "sbr/ConstructionFoundation.h"
+#include "sbr/ConstructionFrame.h"
 #include "sbr/ConstructionRoofFit.h"
 #include "sbr/WallTypes.h"
 #include "sbr/doc/Loads.h"
@@ -955,9 +956,11 @@ std::string upperColumnBeamChecks(const Document& document) {
     // The table's purlin rows stop at 4 m: a longer span has no row and the roof is not evaluated (lane loads1 read it as
     // the 4 m row; Owner 2026-12-21 (docs/406 その 13): 「読み替えはやめて未評価に戻して」).
     const LoadRow* purlin = purlins == 0 ? nullptr : loadTableRow(widest <= 2000 + 1 ? "purlin_2m" : widest <= 4000 + 1 ? "purlin_4m" : "");
+    const LoadValue purlinChosen = loadValueFor(document, "purlin");  // lane beamgap2: the row / value a person chose goes before the reading
+    const double purlinLoad = purlinChosen.known ? purlinChosen.value : purlin ? purlin->value : 0;
     std::string lack;
     if (!roofing.known) lack = "屋根「" + roof.name + "」の重さ：" + loadPartLabel(key) + " に当たる令第84条の行が決まっていません";
-    else if (purlins > 0 && !purlin) lack = "屋根「" + roof.name + "」のもや：支点間の距離が " + num(widest, 0) + " mm で、令第84条の表（4 m 以下まで）に行がありません";
+    else if (purlins > 0 && !purlin && !purlinChosen.known) lack = "屋根「" + roof.name + "」のもや：支点間の距離が " + num(widest, 0) + " mm で、令第84条の表（4 m 以下まで）に行がありません";
     double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
     for (const auto& plane : roof.planes)
       for (const auto& face : plane.faces)
@@ -987,7 +990,7 @@ std::string upperColumnBeamChecks(const Document& document) {
         const double surface = cell * cell / 1e6 * std::sqrt(1 + slope * slope);
         s.surfaceM2 += surface;
         if (!lack.empty()) s.missing.insert(lack);
-        else s.n += surface * (roofing.value + (purlin ? purlin->value : 0));
+        else s.n += surface * (roofing.value + purlinLoad);
         if (inside(roof.outline, x, y)) {
           s.ceilingM2 += cell * cell / 1e6;
           if (ceiling.known) s.n += cell * cell / 1e6 * ceiling.value;
@@ -1031,6 +1034,12 @@ std::string upperColumnBeamChecks(const Document& document) {
     floor.text = "令第84条 " + row->part + " " + row->name + " " + num(row->value, 0) + " N/㎡";
     assumptions.push_back("床の仕上げを選んでいないので、木造の床の行の大きい方（畳敷 340 N/㎡）で見ました（構造・材料の入力 › 荷重 の「1階の床」と同じ入力）");
   }
+  // Lane beamgap2: the upper floors' own row, and the 床ばり a person chose, before the reading by the span.
+  LoadValue floorUpper = loadValueFor(document, "floor_upper");
+  if (!floorUpper.known) floorUpper = floor;
+  const LoadValue beamChosen = loadValueFor(document, "floor_beam_upper");
+  double lowestFoot = 1e300;
+  for (const auto& c : columns) lowestFoot = std::min(lowestFoot, c.box.z0);
   // Lane loads1: the parts the table does not name (化粧スレート・サイディング・せっこうボード・天井) are READ as the nearest row
   // (Loads.cpp readingRow): told here, and in the result's "readings", so that nobody takes them for the table's own word.
   json readings = json::array();
@@ -1132,20 +1141,23 @@ std::string upperColumnBeamChecks(const Document& document) {
       }
       w.width = (below > -1e299 ? (s.line - below) / 2 : 0) + (above < 1e299 ? (above - s.line) / 2 : 0);
       w.beamRow = loadTableRow(L <= 4000 + 1 ? "floor_beam_4m" : L <= 6000 + 1 ? "floor_beam_6m" : L <= 8000 + 1 ? "floor_beam_8m" : "");
-      if (!w.beamRow) w.missing.push_back("支えの間が " + num(L, 0) + " mm で、令第84条の床ばりの行（8 m 以下まで）にありません");
+      const bool high = lowestFoot < 1e299 && s.top > lowestFoot + 1500, chosen = high && beamChosen.known;
+      const LoadValue& floorHere = high ? floorUpper : floor;
+      const double beamLoad = chosen ? beamChosen.value : w.beamRow ? w.beamRow->value : 0;
+      if (!w.beamRow && !chosen) w.missing.push_back("支えの間が " + num(L, 0) + " mm で、令第84条の床ばりの行（8 m 以下まで）にありません");
       if (!live.known) w.missing.push_back("床の積載荷重が未入力です");
       if (w.width > 0 && !ceiling.known) {
         const std::string m = "天井の重さ：天井に当たる令第84条の行が決まっていません（せっこうボード張の行は表にありません）";
         if (std::find(w.missing.begin(), w.missing.end(), m) == w.missing.end()) w.missing.push_back(m);
       }
-      if (w.beamRow && live.known && (w.width <= 0 || ceiling.known)) {
-        const double dead = floor.value + (w.width > 0 ? ceiling.value : 0) + w.beamRow->value;
+      if ((w.beamRow || chosen) && live.known && (w.width <= 0 || ceiling.known)) {
+        const double dead = floorHere.value + (w.width > 0 ? ceiling.value : 0) + beamLoad;
         uniform(w.floorDead, 0, L, dead * w.width / 1e6, L);
         uniform(w.live, 0, L, 1.0 * w.width / 1e6, L);  // per 1 N/m2: scaled where used
         w.floorN = dead * w.width / 1e6 * L;
         w.liveN = live.value * w.width / 1e6 * L;
-        w.floorText = w.width > 0 ? "床の幅 " + num(w.width, 0) + " mm ×（床 " + num(floor.value, 0) + " ＋ 天井 " + num(ceiling.value, 0) + " ＋ 床ばり " +
-                                        num(w.beamRow->value, 0) + " ＋ 積載 " + num(live.value, 0) + " N/㎡）"
+        w.floorText = w.width > 0 ? "床の幅 " + num(w.width, 0) + " mm ×（床 " + num(floorHere.value, 0) + " ＋ 天井 " + num(ceiling.value, 0) + " ＋ 床ばり " +
+                                        num(beamLoad, 0) + " ＋ 積載 " + num(live.value, 0) + " N/㎡）"
                                   : std::string("同じ向きの隣の梁が見つからないので、床は載せていません");
       }
     }
@@ -1303,6 +1315,8 @@ static std::string beamChecksMade(const Document& document, const std::optional<
       "屋根：屋根面（勾配なり）を、いちばん近い母屋・棟木・桁が受けると見なしました（屋根 ＋ もや）。天井は、最上階では屋根の下の桁・小屋梁のうちいちばん近い梁が受けると見なしました",
       "母屋・棟木の端が、隅木・谷木に付く所も支えと見ます（隅木・谷木は見ない。反力は隅木・谷木に渡るだけで、その先は追いません）",
       "柱・束は、受ける梁の反力を足して、足の下の梁に渡します。梁の上の壁は、梁の線の上に立つ壁の全部の高さ（軸組 150 N/㎡ ＋ 両面の仕上げ）、開口の分は引いていません",
+      "壁が途中の梁を通り過ぎて上へ続く所は、その梁から上を、その梁に載せました。壁の頭から屋根までが描かれていない外壁（妻の三角・片流れの高い側）は、同じ壁が屋根まであると見て足しました",
+      "どの梁の線にも乗らない壁は、床を通して両側の隣の梁に渡ると見て、X 方向・Y 方向の梁のそれぞれに全部を載せました（多め）",
       "屋根が上の階の壁で終わる所（下屋の垂木掛け）は、その側の半分を、壁の下の床の梁にも載せました（母屋・桁の分は減らしていない＝多め）",
       "曲げ σ＝M/Z（Z＝bh²/6）、せん断 τ＝1.5Q/(bh)：長方形の断面の式（材料力学）で、告示・令に式はありません。たわみ（告示第1459号）は床面に用いるはりだけ",
       "梁の端が最後の支えの外へ 1,000 mm まで出ている所（軒の出・ケラバ）は、そこに載る屋根・床・壁・柱・梁の荷重も入れ、端の支えを固定端と見た片持ち（曲げ ＝ 荷重 × 支えからの距離）でも曲げを見て、大きい方を使いました。持ち出した先のたわみは見ていません",
@@ -1317,6 +1331,13 @@ static std::string beamChecksMade(const Document& document, const std::optional<
   };
   std::vector<Piece> members, posts, walls;
   std::map<std::string, std::string> wallType;
+  struct WallLine {  // lane beamgap2: a wall by its own line in plan (any direction), from t0 to t1
+    std::string id, name, type;
+    double x = 0, y = 0, ux = 1, uy = 0, t0 = 0, t1 = 0, z0 = 0, z1 = 0, thick = 0;
+    bool square = true, alongX = true, line = true;  // along X or Y (it is in `walls` too); its line is read
+    std::string roof;                                // the roof its head is cut to
+  };
+  std::vector<WallLine> wallLines;
   for (const auto& o : document.objects()) {
     const std::string kind = attr(o, document, "kind");
     const bool post = kind == "column" || kind == "through_column" || kind == "roof_post";
@@ -1329,6 +1350,25 @@ static std::string beamChecksMade(const Document& document, const std::optional<
     Piece p{o.id, kind, o.name, *b, b->x1 - b->x0 >= b->y1 - b->y0};
     if (post) posts.push_back(p);
     else if (kind == "wall") {
+      WallLine w;
+      w.id = o.id, w.name = o.name, w.type = attr(o, document, "wall_type"), w.roof = attr(o, document, "top_roof");
+      w.z0 = b->z0, w.z1 = b->z1, w.thick = std::min(b->x1 - b->x0, b->y1 - b->y0);
+      w.x = b->cx(), w.y = b->cy();
+      if (const auto line = construction::wallReferenceLine(o, document); line && std::abs(line->Direction().Z()) < 1e-6) {
+        w.ux = line->Direction().X(), w.uy = line->Direction().Y();
+        if (std::min(std::abs(w.ux), std::abs(w.uy)) < 1e-3) p.alongX = std::abs(w.ux) > std::abs(w.uy);  // (a stub shorter than it is thick)
+      } else if (w.thick <= 400) {
+        w.ux = p.alongX ? 1 : 0, w.uy = p.alongX ? 0 : 1;
+      } else {
+        w.line = false;
+      }
+      w.alongX = p.alongX;
+      w.square = w.line && std::min(std::abs(w.ux), std::abs(w.uy)) < 1e-3 && (p.alongX ? b->y1 - b->y0 : b->x1 - b->x0) <= 400;
+      const double half = std::abs(w.ux) >= std::abs(w.uy) ? (b->x1 - b->x0) / 2 / std::max(0.5, std::abs(w.ux)) : (b->y1 - b->y0) / 2 / std::max(0.5, std::abs(w.uy));
+      w.t0 = -half, w.t1 = half;
+      if (!w.square && w.line) w.thick = 150;
+      wallLines.push_back(w);
+      if (!w.square) continue;
       if (std::min(b->x1 - b->x0, b->y1 - b->y0) > 400) continue;
       walls.push_back(p);
       wallType[o.id] = attr(o, document, "wall_type");
@@ -1358,6 +1398,8 @@ static std::string beamChecksMade(const Document& document, const std::optional<
     int before = -1, after = -1;      // lane sheetfix1: the run whose end touches this one's start / end (cut at a change of section)
     Loads roofLoad;                   // N at positions along the run (the roof / ceiling cells it gets)
     double roofN = 0, ceilN = 0;
+    Loads wallLoad;                   // lane beamgap2: N at positions along the run, of the walls taken place by place
+    std::map<std::string, std::vector<double>> wallUnknown;  // what such a wall lacks -> where on the run
     Loads snowLoad;                   // lane member1: S (令第86条), N at positions along the run
   };
   std::vector<Run> runs;
@@ -1664,14 +1706,17 @@ static std::string beamChecksMade(const Document& document, const std::optional<
     }
   }
   std::vector<std::string> lostRoofs;
-  for (const auto& roof : construction::roofsToFit(document, gp_Trsf())) {
+  const std::vector<construction::RoofFit> fitted = construction::roofsToFit(document, gp_Trsf());
+  const LoadValue purlinChosen = loadValueFor(document, "purlin"), beamChosen = loadValueFor(document, "floor_beam_upper");  // lane beamgap2: chosen by a person
+  for (const auto& roof : fitted) {
     const Object* o = document.find(roof.id);
     const std::string key = "roof:" + (o ? attr(*o, document, "roof_type") : std::string());
     const LoadValue roofing = loadValueFor(document, key);
     const auto [purlins, widest] = roofPurlinSupports(document, roof);
     // A purlin span over 4 m has no row in the table: not evaluated (Owner 2026-12-21 (docs/406 その 13): 「読み替えはやめて未評価に戻して」).
     const LoadRow* purlin = purlins == 0 ? nullptr : loadTableRow(widest <= 2000 + 1 ? "purlin_2m" : widest <= 4000 + 1 ? "purlin_4m" : "");
-    const bool purlinUnknown = purlins > 0 && !purlin;
+    const bool purlinUnknown = purlins > 0 && !purlin && !purlinChosen.known;
+    const double purlinLoad = purlinChosen.known ? purlinChosen.value : purlin ? purlin->value : 0;
     std::vector<int> carriers, ceilers, beside;  // beside: lane beamgap1, a beam of the floor where the roof ends against the wall on it
     for (std::size_t i = 0; i < runs.size(); ++i) {
       const Run& r = runs[i];
@@ -1738,7 +1783,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
           if (!roofing.known) lacks(c, "屋根「" + roof.name + "」の重さ：" + loadPartLabel(key) + " に当たる令第84条の行が決まっていません");
           else if (purlinUnknown) lacks(c, "屋根「" + roof.name + "」のもや：支点間の距離が " + num(widest, 0) + " mm で、令第84条の表（4 m 以下まで）に行がありません");
           else {
-            const double n = surface * (roofing.value + (purlin ? purlin->value : 0));
+            const double n = surface * (roofing.value + purlinLoad);
             r.roofLoad.emplace_back(std::clamp(r.alongX ? x : y, r.a, r.b) - r.a, n);
             r.roofN += n;
           }
@@ -1761,6 +1806,167 @@ static std::string beamChecksMade(const Document& document, const std::optional<
             }
           }
       }
+  }
+  // ---- the walls, place by place (lane beamgap2): what the plain sum of a span (a wall on the beam's line, from its foot to its
+  // head) does not see. A beam the wall passes takes the wall above it; an outer wall that ends at the plates goes on up to the
+  // roof (妻の三角・片流れの高い側); a wall on no beam's line is on the floor, and the beams beside it hold that.
+  std::set<std::string> split;  // the walls taken wholly here
+  std::vector<std::string> lostWalls;
+  {
+    std::vector<Box> groundHeld;  // 土台・大引
+    for (const auto& o : document.objects())
+      if (const std::string kind = attr(o, document, "kind"); kind == "sill" || kind == "floor_girder")
+        if (const auto b = boxOf(document, o)) groundHeld.push_back(*b);
+    const auto offLine = [](const Run& r, double x, double y) { return (r.alongX ? y : x) - r.line; };
+    const auto reaches = [](const Run& r, double x, double y, double past) {
+      const double along = r.alongX ? x : y;
+      return along >= r.a - past && along <= r.b + past;
+    };
+    for (const WallLine& w : wallLines) {
+      const double length = w.t1 - w.t0;
+      const LoadValue out = loadValueFor(document, "wall_out:" + w.type), in = loadValueFor(document, "wall_in:" + w.type);
+      const auto give = [&](std::size_t q, double x, double y, double mm2) {
+        Run& r = runs[q];
+        if (mm2 <= 0) return;
+        const double at = std::clamp(r.alongX ? x : y, r.a, r.b) - r.a;
+        for (const auto& [side, v] : {std::pair<std::string, const LoadValue*>{"wall_out:", &out}, {"wall_in:", &in}})
+          if (!v->known) r.wallUnknown["梁の上の壁の重さ：" + loadPartLabel(side + w.type) + " に当たる令第84条の行が決まっていません"].push_back(at);
+        if (out.known && in.known) r.wallLoad.emplace_back(at, (150 + out.value + in.value) * mm2 / 1e6);
+      };
+      const auto lose = [&](double x, double y, double mm) {
+        const std::string told = "「" + w.name + "」（X " + num(x, 0) + "・Y " + num(y, 0) + " の所、長さ " + num(mm, 0) + " mm）";
+        lostWalls.push_back(told);
+        for (std::size_t q = 0; q < runs.size(); ++q)
+          if (!runs[q].slanted && std::abs(runs[q].top - w.z0) <= 600 && segDistance(runs[q], x, y) <= 1000 + mm / 2)
+            lacks(static_cast<int>(q), "近くの壁" + told + "の荷重を受ける梁が読めません");
+      };
+      if (!w.line) {
+        if (upperFloor(w.z0)) lose(w.x, w.y, 2 * std::max(w.t1, 0.0));
+        continue;
+      }
+      if (length < 1) continue;
+      const int cells = std::max(1, static_cast<int>(std::ceil(length / 50)));
+      const double step = length / cells;
+      struct Cell {
+        double x, y, head, from, to;       // the drawn head here; the undrawn wall from..to (to <= from: none)
+        std::vector<std::size_t> over;     // the beams it passes, low to high
+      };
+      std::vector<Cell> places;
+      const auto type = construction::wallType(w.type);
+      const construction::RoofFit* cut = nullptr;
+      for (const auto& roof : fitted)
+        if (!w.roof.empty() && roof.id == w.roof) cut = &roof;
+      double most = 0;
+      for (int k = 0; k < cells; ++k) {
+        const double t = w.t0 + (k + 0.5) * step;
+        Cell c{w.x + t * w.ux, w.y + t * w.uy, w.z1, 0, 0, {}};
+        if (cut)
+          if (const int plane = cut->planeAt(c.x, c.y); plane >= 0) c.head = std::clamp(cut->planes[static_cast<std::size_t>(plane)].z(c.x, c.y), w.z0, w.z1);
+        if (type && type->exterior && w.roof.empty()) {
+          double up = 1e300;
+          for (const auto& roof : fitted) {
+            const int plane = w.z1 >= roof.bearing - 700 ? roof.planeAt(c.x, c.y) : -1;
+            if (plane < 0) continue;
+            if (const double z = roof.planes[static_cast<std::size_t>(plane)].z(c.x, c.y); z > w.z1) up = std::min(up, z);
+          }
+          const bool walled = std::any_of(wallLines.begin(), wallLines.end(), [&](const WallLine& v) {
+            if (v.id == w.id || !v.line || v.z0 < w.z1 - 300 || v.z0 > up) return false;
+            const double dx = c.x - v.x, dy = c.y - v.y, along = dx * v.ux + dy * v.uy;
+            return along >= v.t0 - 60 && along <= v.t1 + 60 && std::abs(dx * v.uy - dy * v.ux) <= 200;
+          });
+          if (up < 1e299 && !walled) {
+            c.from = w.z1, c.to = up;
+            if (w.square)
+              for (const Run& r : runs)  // the plate on the wall is not wall
+                if (!r.slanted && beamRole(r.kind) && r.alongX == w.alongX && std::abs(offLine(r, c.x, c.y)) <= 100 && reaches(r, c.x, c.y, 60) && r.top > c.from && r.bottom <= w.z1 + 300)
+                  c.from = std::max(c.from, r.top);
+            most = std::max(most, c.to - c.from);
+          }
+        }
+        places.push_back(std::move(c));
+      }
+      const bool undrawn = most > 300;
+      bool whole = undrawn;
+      for (Cell& c : places) {
+        if (!undrawn) c.from = c.to = 0;
+        if (!w.square) continue;
+        for (std::size_t q = 0; q < runs.size(); ++q) {
+          const Run& r = runs[q];
+          if (r.slanted || !beamRole(r.kind) || r.alongX != w.alongX || std::abs(offLine(r, c.x, c.y)) > 100 || !reaches(r, c.x, c.y, 60)) continue;
+          if (r.top > w.z0 + 1000 && (c.head > r.top + 300 || c.to > std::max(c.from, r.top) + 1)) c.over.push_back(q);
+        }
+        std::sort(c.over.begin(), c.over.end(), [&](std::size_t a, std::size_t b) { return runs[a].top < runs[b].top; });
+        whole = whole || !c.over.empty();
+      }
+      if (whole) split.insert(w.id);
+      double lostFrom = 0, lostTo = 0;
+      const auto told = [&] {
+        if (lostTo - lostFrom > 150) lose(w.x + (lostFrom + lostTo) / 2 * w.ux, w.y + (lostFrom + lostTo) / 2 * w.uy, lostTo - lostFrom);
+        lostFrom = lostTo = 0;
+      };
+      for (int k = 0; k < cells; ++k) {
+        const Cell& c = places[static_cast<std::size_t>(k)];
+        const auto height = [&](double lo, double hi) {
+          return std::max(0.0, std::min(hi, c.head) - std::max(lo, w.z0)) + std::max(0.0, std::min(hi, c.to) - std::max(lo, c.from));
+        };
+        double upTo = c.over.empty() ? 1e300 : runs[c.over.front()].top;
+        for (std::size_t n = 0; n < c.over.size(); ++n) {
+          double next = 1e300;  // (two beams at one height both take it)
+          for (std::size_t m = n + 1; m < c.over.size() && next > 1e299; ++m)
+            if (runs[c.over[m]].top > runs[c.over[n]].top + 100) next = runs[c.over[m]].top;
+          give(c.over[n], c.x, c.y, height(runs[c.over[n]].top, next) * step);
+        }
+        // the wall's foot
+        const double foot = (c.over.empty() ? height(-1e300, 1e300) : height(-1e300, upTo)) * step;
+        bool held = false;
+        if (w.square)
+          for (std::size_t q = 0; q < runs.size(); ++q) {
+            const Run& r = runs[q];
+            if (r.alongX != w.alongX || std::abs(r.top - w.z0) > 300 || std::abs(offLine(r, c.x, c.y)) > 100 || !reaches(r, c.x, c.y, 200)) continue;
+            held = true;
+            if (whole && !r.slanted && reaches(r, c.x, c.y, step)) give(q, c.x, c.y, foot);
+          }
+        const bool upper = upperFloor(w.z0);
+        if (!held && !upper)
+          held = std::any_of(groundHeld.begin(), groundHeld.end(), [&](const Box& b) {
+            return c.x >= b.x0 - 100 && c.x <= b.x1 + 100 && c.y >= b.y0 - 100 && c.y <= b.y1 + 100 && std::abs(b.z1 - w.z0) <= 300;
+          });
+        if (!held) {
+          // On the floor: the beams of each direction next to it on both sides share it as a floor between them would (each direction
+          // the whole, as the floor's own load: more, not less).
+          for (const bool alongX : {true, false}) {
+            int below = -1, above = -1, on = -1;
+            for (std::size_t q = 0; q < runs.size(); ++q) {
+              const Run& r = runs[q];
+              if (r.slanted || !beamRole(r.kind) || r.alongX != alongX || std::abs(r.top - w.z0) > 300 || !reaches(r, c.x, c.y, 60)) continue;
+              const double d = offLine(r, c.x, c.y);
+              if (std::abs(d) <= r.width / 2 + (w.square && w.alongX == alongX ? w.thick / 2 : 25)) on = static_cast<int>(q);
+              else if (d > 0 && (below < 0 || r.line > runs[static_cast<std::size_t>(below)].line)) below = static_cast<int>(q);
+              else if (d < 0 && (above < 0 || r.line < runs[static_cast<std::size_t>(above)].line)) above = static_cast<int>(q);
+            }
+            if (on >= 0) give(static_cast<std::size_t>(on), c.x, c.y, foot), held = true;
+            else if (below >= 0 && above >= 0) {
+              const auto lo = static_cast<std::size_t>(below), hi = static_cast<std::size_t>(above);
+              const double part = offLine(runs[lo], c.x, c.y) / (runs[hi].line - runs[lo].line);
+              give(lo, c.x, c.y, foot * (1 - part)), give(hi, c.x, c.y, foot * part), held = true;
+            }
+          }
+          if (!held && !upper) held = true;  // (the ground's floor: on the slab or its own footing)
+        }
+        const double t = w.t0 + k * step;
+        if (held) told();
+        else {
+          if (lostTo <= lostFrom) lostFrom = t;
+          lostTo = t + step;
+        }
+      }
+      told();
+    }
+  }
+  if (!lostWalls.empty()) {
+    std::string list;
+    for (const auto& n : lostWalls) list += (list.empty() ? "" : "、") + n;
+    assumptions.push_back("受ける梁が読めなかった上の階の壁（荷重はどの梁にも載せていません。近くの梁は未評価にしました）：" + list);
   }
   // ---- the floor: the lowest floor has no ceiling under it
   double lowestFloorTop = 1e300;
@@ -1866,7 +2072,18 @@ static std::string beamChecksMade(const Document& document, const std::optional<
       if ((pos >= 0 || j == 0) && (pos < L || j + 2 == r.sup.size())) put(snowOn, pos, n, &hangSnow);
     }
     // walls on the line
+    for (const auto& [x, n] : r.wallLoad) {
+      const double pos = x + r.a - from;
+      if ((pos >= 0 || firstSpan) && (pos < L || lastSpan)) put(carried, pos, n, &hang), w.wallsN += n;
+    }
+    for (const auto& [what, where] : r.wallUnknown)
+      for (const double x : where)
+        if (const double pos = x + r.a - from; (pos >= 0 || firstSpan) && (pos < L || lastSpan)) {
+          note(what);
+          break;
+        }
     for (const auto& wall : walls) {
+      if (split.count(wall.id)) continue;  // lane beamgap2: taken place by place
       if (wall.alongX != r.alongX || std::abs((r.alongX ? wall.box.cy() : wall.box.cx()) - r.line) > 100 || wall.box.z0 < r.top - 300 || wall.box.z0 > r.top + 300) continue;
       const double wallFrom = r.alongX ? wall.box.x0 : wall.box.y0, wallTo = r.alongX ? wall.box.x1 : wall.box.y1;
       const double a = std::max(from, wallFrom), b = std::min(to, wallTo);
@@ -1945,14 +2162,14 @@ static std::string beamChecksMade(const Document& document, const std::optional<
       w.width = (below > -1e299 ? (r.line - below) / 2 : 0) + (above < 1e299 ? (above - r.line) / 2 : 0);
       // Over 8 m the table has no 床ばり row: not evaluated, never read as the 8 m row (docs/406 その 13, no 読み替え).
       beamRow = loadTableRow(L <= 4000 + 1 ? "floor_beam_4m" : L <= 6000 + 1 ? "floor_beam_6m" : L <= 8000 + 1 ? "floor_beam_8m" : "");
-      if (!beamRow && w.width > 0) note("支えの間が " + num(L, 0) + " mm で、令第84条の床ばりの行（8 m 以下まで）にありません");
+      const bool high = upperFloor(r.top) || r.top > lowestFloorTop + 600, chosen = high && beamChosen.known;
+      if (!beamRow && !chosen && w.width > 0) note("支えの間が " + num(L, 0) + " mm で、令第84条の床ばりの行（8 m 以下まで）にありません");
       if (!live.known) note("床の積載荷重が未入力です");
       const bool ceilingBelow = r.top > lowestFloorTop + 600 || (upperFloor(r.top) && ceiling.known);
       ceilingUntold = ceilingUntold || (w.width > 0 && !ceilingBelow && upperFloor(r.top));
       if (w.width > 0 && ceilingBelow && !ceiling.known) note("天井の重さ：天井に当たる令第84条の行が決まっていません（せっこうボード張の行は表にありません）");
-      if (beamRow && live.known && (w.width <= 0 || !ceilingBelow || ceiling.known)) {
-        const bool high = upperFloor(r.top) || r.top > lowestFloorTop + 600;
-        const double d = (high ? floorUpper : floor).value + (w.width > 0 && ceilingBelow ? ceiling.value : 0) + beamRow->value;
+      if ((beamRow || chosen) && live.known && (w.width <= 0 || !ceilingBelow || ceiling.known)) {
+        const double d = (high ? floorUpper : floor).value + (w.width > 0 && ceilingBelow ? ceiling.value : 0) + (chosen ? beamChosen.value : beamRow->value);
         uniform(dead, 0, L, d * w.width / 1e6, L);
         uniform(liveU, 0, L, 1.0 * w.width / 1e6, L);
         w.floorN = d * w.width / 1e6 * L;
