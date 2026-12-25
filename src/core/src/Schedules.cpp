@@ -3137,6 +3137,7 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
     out.push_back({"仕様の無い壁", "未入力", "厚さだけで断熱も無い壁 " + std::to_string(plain.size()) + " 枚。仕様（層）か断熱を入れます。", plain, true});
   std::vector<ObjectId> bare;
   int parts = 0, underCeiling = 0, innerFloors = 0, bareCeilings = 0;
+  std::string bareCeilingNames;
   // Lane houses2: a floor within the envelope (an upper storey's, or one given as 外皮でない) wants none, as envelopeInputs reads it
   // (each storey's floor drawn, a two-storey house was told 「断熱 未入力」).
   std::optional<double> lowestWall;
@@ -3164,7 +3165,7 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
     else bare.push_back(o.id);
   }
   for (const EnvelopePart& p : envelopeInputs(document).parts)  // lane lawsafe1 E1: a room with no insulation over it
-    if (p.part == "ceiling" && p.material.empty() && p.adjacent != "none") ++parts, ++bareCeilings, bare.push_back(p.id);
+    if (p.part == "ceiling" && p.material.empty() && p.adjacent != "none") ++parts, ++bareCeilings, bare.push_back(p.id), bareCeilingNames += (bareCeilingNames.empty() ? "" : "、") + p.name;
   if (parts > 0)
     out.push_back({"床・屋根の断熱", bare.empty() ? "入力済み" : "未入力",
                    "床・屋根 " + std::to_string(parts) + " のうち、断熱を入れた物 " +
@@ -3172,7 +3173,7 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
                        (underCeiling > 0 ? "\n屋根 " + std::to_string(underCeiling) +
                                                " は、下の天井の断熱（天井断熱・桁上断熱）を外皮として数えました（屋根そのものには要りません）。"
                                          : std::string()) +
-                       (bareCeilings > 0 ? "\n断熱の無い天井（天井の無い室を含む）" + std::to_string(bareCeilings) +
+                       (bareCeilings > 0 ? "\n断熱の無い天井（天井の無い室を含む）" + std::to_string(bareCeilings) + "（" + bareCeilingNames + "）" +
                                                "：天井を作って断熱を入れるか、屋根に断熱を入れます。"
                                          : std::string()) +
                        (innerFloors > 0 ? "\n外皮でない床・屋根 " + std::to_string(innerFloors) +

@@ -301,7 +301,7 @@ TEST_F(LawSafe1Energy, AFinishedHouseSaysNoMoreThanBefore) {
   house("spec");
   insulateWallsAndFloor();
   windows();
-  insulate(json::array({roof()}), "フェノールフォーム", 90, 0.020);  // R 4.5 >= 4.0
+  insulate(json::array({roof()}), "フェノールフォーム", 95, 0.020);  // R 4.75: 屋根（充填）4.6 以上
   for (const char* part : {"屋根", "壁", "床（その他の部分）", "窓"}) EXPECT_EQ(checklist(part), "適") << part;
   EXPECT_EQ(checklist("天井"), "該当なし");
   EXPECT_EQ(statement("天井"), "該当なし");
