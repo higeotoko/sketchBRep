@@ -805,6 +805,29 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
                 continue;
               }
             }
+            // Lane refbuild3: a lowered floor's 大引 stands on its own 床束, one by each end. A steel 床束 is a mark, no member
+            // (nothing to touch), and its product is not chosen here: told with the distance, not evaluated, never a pass.
+            if (m.role == "floor_girder" && found.known.empty() && found.unknown.empty() && !side && attr(*m.object, "low_floor") == "true") {
+              const std::string own = attr(*m.object, "frame_key") + "/post/";
+              std::optional<double> nearest;
+              for (const Object& o : d.objects()) {
+                if (o.isContainer() || attr(o, "kind") != "floor_post" || attr(o, "frame_key").rfind(own, 0) != 0) continue;
+                const Bnd_Box box = d.worldBounds(o);
+                if (box.IsVoid()) continue;
+                const gp_Pnt lo = box.CornerMin(), hi = box.CornerMax();
+                const double away = xyDistance(p, gp_Pnt((lo.X() + hi.X()) / 2, (lo.Y() + hi.Y()) / 2, 0));
+                if (!nearest || away < *nearest) nearest = away;
+              }
+              if (nearest && *nearest < 150) {
+                emit(rule, ids, "not_evaluated", "floor_post_product_missing",
+                     "下げた床の大引の端です。端から " + std::to_string(std::llround(*nearest)) +
+                         " mm の床束で受けます（土台・立上りには掛けていません）。床束の高さと製品を確かめるまで、支えは未評価です",
+                     {{"at", point(p)}, {"supports", json::array()}, {"unclassified", json::array()}, {"side_joints", json::array()},
+                      {"end_to_post", std::round(*nearest)}, {"unit", "mm"}},
+                     {{"contact_tolerance", tol}, {"unit", "mm"}, {"law", "令3章3節（木造）の横架材の支え：形の確かめ"}});
+                continue;
+              }
+            }
             // Lane nobori7 (nobori5 §4 B'5): an end with nothing under it, past the outermost of two or more supports
             // along the member (a 棟木・母屋 run out to the verge, a 桁 out to the eave): a cantilever (片持ち), whose end
             // needs no support. Its overhang and the span inside it are told for reference (no law value: the section

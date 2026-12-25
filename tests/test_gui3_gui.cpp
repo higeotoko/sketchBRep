@@ -6,7 +6,11 @@
 #include <QtTest/QtTest>
 #include <QApplication>
 #include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDockWidget>
+#include <QMessageBox>
+#include <QTimer>
 #include <QTableWidget>
 #include <QLabel>
 #include <QLineEdit>
@@ -25,6 +29,7 @@
 #include "WallQuantityDialog.h"
 #include "StepNames.h"
 #include "sbr/api/CommandApi.h"
+#include "sbr/doc/LoweredFloor.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Operations.h"
@@ -453,6 +458,52 @@ class Gui3 : public QObject {
     }
     QVERIFY(named);
     QVERIFY(std::abs(sum - whole.centreArea) < 1.0);
+  }
+
+  // Lane refbuild3: a room's floor let down from the 室 menu: how far is typed, the ceiling height told before OK; one undo step.
+  void aRoomsFloorIsLetDown() {
+    Storey s;
+    QVERIFY(s.setUp());
+    auto& m = s.window.modeler();
+    s.window.setSelection({s.room});
+    auto* action = s.window.findChild<QAction*>(QStringLiteral("lowerFloorAction"));
+    QVERIFY(action);
+    const auto steps = m.history().undoCount();
+    bool asked = false, told = false;
+    QTimer::singleShot(200, &s.window, [&] {
+      auto* dialog = s.window.findChild<QDialog*>(QStringLiteral("lowerFloorDialog"));
+      if (!dialog) return;
+      auto* room = dialog->findChild<QComboBox*>(QStringLiteral("lowerFloorRoom"));
+      auto* drop = dialog->findChild<QLineEdit*>(QStringLiteral("lowerFloorDrop"));
+      auto* preview = dialog->findChild<QLabel*>(QStringLiteral("lowerFloorPreview"));
+      auto* buttons = dialog->findChild<QDialogButtonBox*>();
+      asked = room && room->currentData().toString().toStdString() == s.room && drop && preview && buttons &&
+              !buttons->button(QDialogButtonBox::Ok)->isEnabled();
+      if (!asked) return dialog->reject();
+      QTest::keyClicks(drop, QStringLiteral("100"));
+      asked = preview->text().contains(QStringLiteral("FL−100"));
+      QTimer::singleShot(200, &s.window, [&] {
+        auto wait = [&](auto&& self, int left) -> void {
+          if (auto* box = s.window.findChild<QMessageBox*>(QStringLiteral("lowerFloorResult"))) {
+            told = true;
+            box->accept();
+          } else if (left > 0) {
+            QTimer::singleShot(200, &s.window, [self, left] { self(self, left - 1); });
+          }
+        };
+        wait(wait, 100);
+      });
+      QTest::mouseClick(buttons->button(QDialogButtonBox::Ok), Qt::LeftButton);
+    });
+    action->trigger();
+    QVERIFY(asked);
+    QVERIFY2(s.window.lastError().isEmpty(), qPrintable(s.window.lastError()));
+    QVERIFY(told);
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    const auto low = doc::loweredFloorsIn(m.document());
+    QCOMPARE(low.size(), std::size_t(1));
+    QCOMPARE(low[0].drop, 100.0);
+    QCOMPARE(low[0].room, s.room);
   }
 
   void wallQuantityFloorsFromTheModel() {

@@ -42,6 +42,7 @@
 #include "sbr/doc/DrawingStyle.h"  // lane drawcheck (模擬審査 S-3)
 #include "sbr/doc/FoundationInsulation.h"  // lane energyfix
 #include "sbr/doc/GroundLevel.h"
+#include "sbr/doc/LoweredFloor.h"  // lane refbuild3
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RoofLayers.h"  // lane houses2
 #include "sbr/doc/RoofParts.h"
@@ -1029,6 +1030,9 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
   if (const auto attic = atticVentOf(document)) view.calculationNotes.push_back("小屋裏換気：" + attic->words);  // lane housefix2
   view.calculationNotes.push_back(std::string("寸法の基準：各部の高さ（腰高・窓高・内法高・天井高）は各階の FL から、") +
                                   (ground ? "軒高・最高の高さは地盤面から、" : "") + "水平の寸法と軒の出は通り芯から。");
+  for (const Storey& st : storeys)  // lane refbuild3
+    if (const Object* marker = st.room ? document.find(st.room->id) : nullptr; marker && loweredFloorOf(document, *marker))
+      view.calculationNotes.push_back("室「" + st.room->name + "」の高さの寸法は、下げた床の上から（階の FL ではない）。");
   const double core = across((wall.outer + wall.inner) / 2);
 
   // The table: the build-ups (the model's types), insulation and the rooms' finishes.
@@ -1150,7 +1154,16 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
       std::string level;
       for (const FloorLevel& l : floors)
         if (std::abs(l.elevation - top) < 300.0) level = l.name;
-      const std::string part = "床" + (level.empty() ? std::string() : "（" + level + "）");
+      std::string part = "床" + (level.empty() ? std::string() : "（" + level + "）");
+      // Lane refbuild3: a lowered floor by its storey's FL and the drop (it was called the storey's own floor).
+      if (const auto of = slab->attributes.find("lowered_floor_room"); of != slab->attributes.end())
+        for (const LoweredFloorShape& low : loweredFloorsIn(document))
+          if (low.room == of->second) {
+            std::string fl = "FL";
+            for (const FloorLevel& l : floors)
+              if (std::abs(l.elevation - low.floorZ) < 300.0) fl = l.name;
+            part = "下げた床（" + fl + "-" + mm(low.drop) + "）";
+          }
       layerRows(document, *slab, part, t);
       if (const auto boards = boardsUnder.find(slab->id); boards != boardsUnder.end())
         if (const auto usage = Modeler::layerUsage(document, *slab); !usage || usage->layers.empty()) t.rows.push_back({"", boards->second[0], boards->second[1], boards->second[2].empty() ? "上の床の厚さの内" : boards->second[2]});

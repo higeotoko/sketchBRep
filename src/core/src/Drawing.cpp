@@ -51,6 +51,7 @@
 #include "sbr/doc/FireEnvelope.h"  // docs/lanes/fire.md
 #include "sbr/doc/DrawingStyle.h"  // docs/lanes/drawsmall.md
 #include "sbr/doc/EarthFloor.h"  // docs/lanes/doma.md
+#include "sbr/doc/LoweredFloor.h"
 #include "sbr/doc/EnvelopeInputs.h"
 #include "sbr/doc/SheetAgreement.h"  // lane drawpolish1 (insulatedLayers)
 #include "sbr/doc/FoundationInsulation.h"  // lane energyfix  // docs/lanes/doma.md (the 基礎断熱's scope)
@@ -649,13 +650,29 @@ struct EarthFloorOnPlan {
   doc::EarthFloorShape shape;
   std::vector<gp_Pnt2d> outline;
   gp_Pnt2d middle;
+  bool lowered = false;  // lane refbuild3: a timber floor let down (LoweredFloor.h), not an earth floor
 };
-std::vector<EarthFloorOnPlan> earthFloorsOnPlan(const doc::Document& document, const ViewSpec& spec, const Projection& proj) {
+std::vector<EarthFloorOnPlan> earthFloorsOnPlan(const doc::Document& document, const ViewSpec& spec, const Projection& proj,
+                                                bool lowered = false) {
   std::vector<EarthFloorOnPlan> out;
   const double z = spec.frame.Location().Z();
-  for (doc::EarthFloorShape& s : doc::earthFloorsIn(document)) {
+  std::vector<doc::EarthFloorShape> shapes;
+  if (lowered)
+    for (doc::LoweredFloorShape& l : doc::loweredFloorsIn(document)) {
+      doc::EarthFloorShape s;
+      s.room = l.room;
+      s.name = l.name;
+      s.outline = std::move(l.outline);
+      s.floorZ = l.floorZ;
+      s.floorOffset = -l.drop;
+      shapes.push_back(std::move(s));
+    }
+  else shapes = doc::earthFloorsIn(document);
+  for (doc::EarthFloorShape& s : shapes) {
     // (the 基礎・土台伏図 is cut under the floor: the storey over it)
-    const bool under = spec.framingPreset == "foundation" && s.floorZ > z && s.floorZ < z + 2500.0;
+    // (lane refbuild3: the 1階床伏図 is cut a little under the floor)
+    const bool under = (spec.framingPreset == "foundation" && s.floorZ > z && s.floorZ < z + 2500.0) ||
+                       (lowered && spec.framingPreset == "first_floor" && s.floorZ > z && s.floorZ < z + 1000.0);
     if (!document.isVisible(s.room) || (!under && (s.floorZ > z + 1.0 || s.floorZ < z - 2500.0))) continue;
     EarthFloorOnPlan e;
     double u = 0, v = 0;
@@ -666,6 +683,7 @@ std::vector<EarthFloorOnPlan> earthFloorsOnPlan(const doc::Document& document, c
     }
     e.middle = gp_Pnt2d(u / static_cast<double>(e.outline.size()), v / static_cast<double>(e.outline.size()));
     e.shape = std::move(s);
+    e.lowered = lowered;
     out.push_back(std::move(e));
   }
   return out;
@@ -749,6 +767,8 @@ void addStepEdges(const doc::Document& document, const EarthFloorOnPlan& e, cons
     if (kind == o.attributes.end() || kind->second != "entrance_step" || of == o.attributes.end() || of->second != e.shape.room ||
         !document.isVisible(o.id))
       continue;
+    // Lane refbuild3: the boards round a lowered floor stand under the walls' faces: the walls' lines are drawn there.
+    if (const auto part = o.attributes.find("lowered_floor_part"); part != o.attributes.end() && part->second == "board") continue;
     const Bnd_Box b = document.worldBounds(o);
     if (b.IsVoid()) continue;
     double x0, y0, z0, x1, y1, z1;
@@ -818,11 +838,18 @@ void addFloorPattern(const doc::Document& document, const EarthFloorOnPlan& e, d
     for (const auto& [a, b] : clip(gp_Pnt2d(c, v0), gp_Vec2d(1, 1))) put(a, b);
 }
 void addEarthFloors(const doc::Document& document, const ViewSpec& spec, const Projection& proj, View& view) {
-  const bool foundation = spec.framingPreset == "foundation";
+  const bool foundation = spec.framingPreset == "foundation", floorFraming = spec.framingPreset == "first_floor";
   const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
-  for (const EarthFloorOnPlan& e : earthFloorsOnPlan(document, spec, proj)) {
+  std::vector<EarthFloorOnPlan> floors = earthFloorsOnPlan(document, spec, proj, true);  // lane refbuild3: the lowered floors too
+  if (!floorFraming)
+    for (EarthFloorOnPlan& e : earthFloorsOnPlan(document, spec, proj)) floors.push_back(std::move(e));
+  for (const EarthFloorOnPlan& e : floors) {
     std::vector<std::string> lines;
-    if (foundation) {
+    if (e.lowered && (foundation || floorFraming)) {
+      lines = {foundation ? "この上の床を下げる" : "床を下げる", "(" + earthFloorLevelText(e.shape.floorOffset) + ")"};
+    } else if (e.lowered) {
+      // the room's tag has its FL
+    } else if (foundation) {
       bool concrete = false;
       for (const doc::Object& o : document.objects()) {
         const auto kind = o.attributes.find("kind"), of = o.attributes.find("earth_floor_room");
@@ -835,9 +862,9 @@ void addEarthFloors(const doc::Document& document, const ViewSpec& spec, const P
       lines = {"土間", "(" + earthFloorLevelText(e.shape.floorOffset) + ")"};
     }
     // Lane draftfix (the owner 2026-12-16): the 上がり框's edge on the earth floor's side, one line (stepAsOneLine).
-    if (!foundation && stepAsOneLine(spec)) addStepEdges(document, e, proj, view);
+    if (!foundation && !floorFraming && stepAsOneLine(spec)) addStepEdges(document, e, proj, view);
     if (lines.empty()) {
-      if (!foundation) addFloorPattern(document, e, sp, view);
+      if (!foundation && !e.lowered) addFloorPattern(document, e, sp, view);
       continue;
     }
     const double step = 3.0 * sp;
@@ -901,6 +928,10 @@ void addEarthFloors(const doc::Document& document, const ViewSpec& spec, const P
     // Lane drawcheck §11 (例題E〜I: a small 玄関's 土間 among the stems and the anchors): no clear place in it at the readable
     // height. The slab's thickness and top in the sheet's notes (named by its room), and in the slab 「土間」 only, where that
     // is clear; never 2 mm, and never led out of the slab (a note led far out widened the drawing: its split moved).
+    if (!placed && e.lowered) {  // lane refbuild3: no clear place: in the sheet's notes, by the room's name
+      view.calculationNotes.push_back("下げた床：「" + e.shape.name + "」の床は " + earthFloorLevelText(e.shape.floorOffset));
+      continue;
+    }
     if (!placed && foundation) {
       view.calculationNotes.push_back("土間コンクリート（「" + e.shape.name + "」の土間）：" + given.back());
       lines = {"土間"};
@@ -919,7 +950,7 @@ void addEarthFloors(const doc::Document& document, const ViewSpec& spec, const P
       if (!placed) continue;
     }
     for (Item& t : chosen) view.items.push_back(std::move(t));
-    if (!foundation) addFloorPattern(document, e, sp, view);
+    if (!foundation && !e.lowered) addFloorPattern(document, e, sp, view);
   }
 }
 void addUnderfloorVents(const doc::Document& document, const ViewSpec& spec, const Projection& proj, View& view) {
@@ -6692,6 +6723,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     }
     if (posts > 0) view.symbols.insert("floor_post");
   }
+  if (spec.kind == ViewKind::Plan && spec.framingPreset == "first_floor") addEarthFloors(document, spec, proj, view);  // lane refbuild3
   // Lane roofframe (D-21, docs/453 §4.2): on a 小屋伏図 / 下屋伏図 each 小屋束 (roof_post) as a circle (1.2 mm radius on
   // paper) at its plan centre: seen from above it is under the 母屋・棟木 it carries and was not read at all. The 垂木 are
   // drawn in part (selected(): the first few of each run), told under the drawing.

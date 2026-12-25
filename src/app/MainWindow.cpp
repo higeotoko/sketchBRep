@@ -1757,6 +1757,11 @@ void MainWindow::buildUi() {
                 else showEarthFloorDialog(id);
                 return;
               }
+              if (key == QStringLiteral("lower_floor")) {  // docs/lanes/refbuild3.md
+                if (text == QStringLiteral("remove")) restoreFloorOf(id);
+                else showLowerFloorDialog(id);
+                return;
+              }
               doc::RoomFinish finish = doc::roomFinishOf(*marker);
               const std::string word = text.trimmed().toStdString();
               if (key.startsWith(QStringLiteral("earth_floor_"))) {  // lane housefix2: a part's earth floor's own finish
@@ -3391,6 +3396,10 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     });
     divide->setObjectName(QStringLiteral("roomDivideAction"));
     divide->setToolTip(tr("LD と K のように、間に壁の無い室を線で分けます。壁から壁へ 2 回クリックして、新しい室の名前を入れます"));
+    // Lane refbuild3: the selected room's floor (or a room on the selected floor) let down.
+    auto* lower = options->addAction(tr("床を下げる（室ごと）..."), this, [this] { showLowerFloorDialog(); });
+    lower->setObjectName(QStringLiteral("lowerFloorAction"));
+    lower->setToolTip(tr("室か床を選んでから押すと、その室の床を木の床のまま一段下げます（床組・基礎の立上り・上がり框も一緒に）"));
     options->addSeparator();
     options->addAction(tr("室の一覧と面積..."), this, &MainWindow::showRoomsDialog)
         ->setObjectName(QStringLiteral("roomsListAction"));

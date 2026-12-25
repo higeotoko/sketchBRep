@@ -2,6 +2,7 @@
 #include "sbr/doc/EnvelopeInputs.h"
 #include "KeptArguments.h"  // lane fuzz1
 #include "sbr/doc/EarthFloor.h"  // docs/lanes/doma.md
+#include "sbr/doc/LoweredFloor.h"
 
 #include <algorithm>
 #include <cmath>
@@ -801,8 +802,20 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
       if (opened) continue;
       if (er.at.X() >= x0 && er.at.X() <= x1 && er.at.Y() >= y0 && er.at.Y() <= y1) earthArea += er.part.areaM2 * 1e6;
     }
+    if (const std::string lowRoom = attr(o, "lowered_floor_room"); !lowRoom.empty())
+      // Lane refbuild3: a lowered floor: out to the walls' lines (its board stops at the stems), and the upright sides round it.
+      for (const LoweredFloorShape& low : loweredFloorsIn(document)) {
+        if (low.room != lowRoom) continue;
+        double twice = 0, round = 0;
+        for (std::size_t i = 0; i < low.outline.size(); ++i) {
+          const gp_Pnt &a = low.outline[i], &b = low.outline[(i + 1) % low.outline.size()];
+          twice += a.X() * b.Y() - b.X() * a.Y();
+          round += a.Distance(b);
+        }
+        area = std::abs(twice) / 2 + round * low.drop;
+      }
     p.areaM2 = round2(std::max(0.0, area - earthArea) / 1e6);
-    p.areaBasis = "床の上の面" + (earthArea > 0 ? " − 土間床等 " + fixed(earthArea / 1e6, 2) + " m²" : std::string());
+    p.areaBasis = std::string(attr(o, "lowered_floor_room").empty() ? "床の上の面" : "下げた床の壁芯の面積＋段差の立上り（立上りにも床と同じ断熱を入れる前提。要確認）") + (earthArea > 0 ? " − 土間床等 " + fixed(earthArea / 1e6, 2) + " m²" : std::string());
     out.parts.push_back(p);
   }
   // No floor made with the floor tool (a timber frame's boards only): the lowest storey's rooms give the rows, so the

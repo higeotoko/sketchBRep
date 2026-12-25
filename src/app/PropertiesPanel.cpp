@@ -63,6 +63,7 @@
 #include "sbr/doc/VentOutlets.h"  // lane drawpolish1
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/EarthFloor.h"      // docs/lanes/doma.md
+#include "sbr/doc/LoweredFloor.h"
 #include "sbr/doc/OpeningSwing.h"    // lane housefix2
 #include "sbr/doc/Porch.h"           // docs/lanes/porch.md
 #include "sbr/doc/BayWindow.h"       // docs/lanes/baywindow.md
@@ -2189,6 +2190,28 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           }
           line->addStretch(1);
           form_->addRow(tr("土間"), row);
+          if (!shaped) {  // lane refbuild3: the timber floor let down
+            const auto low = doc::loweredFloorOf(modeler.document(), *o);
+            auto* lowRow = new QWidget;
+            auto* lowLine = new QHBoxLayout(lowRow);
+            lowLine->setContentsMargins(0, 0, 0, 0);
+            auto* lower = new QPushButton(low ? tr("FL−%1 を変える...").arg(low->drop, 0, 'f', 0) : tr("床を下げる..."));
+            lower->setObjectName(QStringLiteral("roomLowerFloor"));
+            lower->setEnabled(!o->locked);
+            lower->setToolTip(tr("この室の床を、木の床のまま一段下げます。床組・基礎の立上り・上がり框も一緒に作ります（一番下の階の室だけ）"));
+            connect(lower, &QPushButton::clicked, this, [this, id] { emit roomFinishEdited(id, QStringLiteral("lower_floor"), QStringLiteral("make"), 0.0); });
+            lowLine->addWidget(lower);
+            if (low) {
+              auto* undo = new QPushButton(tr("戻す"));
+              undo->setObjectName(QStringLiteral("roomRestoreFloor"));
+              undo->setEnabled(!o->locked);
+              undo->setToolTip(tr("床と床組を階の高さに戻します"));
+              connect(undo, &QPushButton::clicked, this, [this, id] { emit roomFinishEdited(id, QStringLiteral("lower_floor"), QStringLiteral("remove"), 0.0); });
+              lowLine->addWidget(undo);
+            }
+            lowLine->addStretch(1);
+            form_->addRow(tr("下げた床"), lowRow);
+          }
         }
         // docs/325: the room's use for 第五面 7.用途別床面積 (a building of more than one use): the form's five-digit
         // code and its name in one field, e.g. "08440 物品販売業を営む店舗"; empty: the outline's main use.

@@ -97,6 +97,7 @@ add_library(sbr_core STATIC
   src/VentilationUnits.cpp  # docs/lanes/auditfix2.md
   src/EnvelopeInputs.cpp  # docs/lanes/energy1.md
   src/EarthFloor.cpp  # docs/lanes/doma.md
+  src/LoweredFloor.cpp  # docs/lanes/refbuild3.md
   src/Porch.cpp  # docs/lanes/porch.md
   src/FoundationOutdoor.cpp  # docs/lanes/porch2.md
   src/Zoning.cpp  # docs/lanes/sitedraw.md

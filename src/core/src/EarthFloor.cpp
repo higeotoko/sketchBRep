@@ -10,13 +10,14 @@
 #include <Bnd_Box.hxx>
 #include <nlohmann/json.hpp>
 
+#include "EarthFloorParts.h"
 #include "sbr/ConstructionFoundation.h"
 #include "sbr/Interference.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 
 namespace sbr::doc {
-namespace {
+namespace floorparts {  // lane refbuild3: LoweredFloor.cpp uses them too (EarthFloorParts.h)
 using json = nlohmann::json;
 constexpr const char* kShape = "earth_floor_shape";
 constexpr const char* kStepKind = "entrance_step";
@@ -82,13 +83,6 @@ std::string flText(double offset) {
 }
 
 // --- the frames ---------------------------------------------------------------------------------------------------
-struct FrameGrid {
-  ObjectId frame;
-  std::string name;
-  json inputs;
-  gp_Trsf toGrid;
-  std::vector<double> xs, ys;
-};
 std::vector<FrameGrid> frameGrids(const Modeler& m) {
   std::vector<FrameGrid> out;
   const Document& d = m.document();
@@ -212,11 +206,6 @@ std::vector<ObjectId> stepsOf(const Document& d, const ObjectId& room) {
   }
   return out;
 }
-struct StepRun {
-  gp_Pnt a, b;        // on the outline, plan
-  double width = 0;   // across (見込み); 0: by the sill under it
-  std::string where;  // for the result
-};
 // The sill under a point: its top and its width across, when one of a frame lies there under the floor.
 bool sillUnder(const Document& d, double x, double y, double floorZ, double& top, double& width) {
   bool found = false;
@@ -300,16 +289,6 @@ std::vector<StepRun> stepRuns(const Document& d, const RoomInfo& room, const Ear
 //       as a 上がり框 is fitted between the posts. Pieces under 100 mm are left out.
 // The overlaps are read from the interference check (the shapes, not their boxes: a wall's box holds its doorway), up to
 // six rounds; whatever still overlaps then is kept and told, and a run left with no piece is told too.
-struct StepPiece {
-  ObjectId id;
-  double length = 0;
-};
-struct StepFit {
-  std::vector<StepPiece> pieces;
-  bool moved = false;  // pushed back or split
-  bool left = false;   // something still overlaps
-  bool none = false;   // no piece is left (all of it stood in something)
-};
 // The trial pieces taken away again as a plain removal in the earth floor's undo step. Modeler::remove() would also
 // fit every wall to its roof and make their corners again (docs/159): a step touches no wall, and that refit changed
 // the walls of a model whose corners were made before its roof (例題F: wall 16 lost its mitres, its distance in the
@@ -320,14 +299,16 @@ void dropTrial(Modeler& m, const std::vector<ObjectId>& ids) {
     if (const Object* o = m.document().find(id)) command.deltas.push_back({id, *o, std::nullopt, std::nullopt});
   if (!command.deltas.empty()) m.history().execute(std::move(command));
 }
-StepFit fitStep(Modeler& m, const StepRun& run, Modeler::MemberSpec spec, double floorZ, const ObjectId& roomId) {
+StepFit fitStep(Modeler& m, const StepRun& run, Modeler::MemberSpec spec, double floorZ, const ObjectId& roomId,
+                std::optional<double> startBack) {
   StepFit out;
   const double len = std::hypot(run.b.X() - run.a.X(), run.b.Y() - run.a.Y());
   if (len < 1e-6) return out;
   const double ux = (run.b.X() - run.a.X()) / len, uy = (run.b.Y() - run.a.Y()) / len;
   const double nx = -uy, ny = ux;  // towards the earth floor (the outline is counter-clockwise: its inside on the left)
   const double width = spec.section.width;
-  double back = -width / 2;  // the back face across the run (towards the earth floor positive): centred, as before
+  const double startAt = startBack.value_or(-width / 2);
+  double back = startAt;  // the back face across the run (towards the earth floor positive): centred, as before
   std::vector<std::pair<double, double>> pieces{{0.0, len}};
   constexpr double kShortest = 100.0;
   std::vector<ObjectId> made;
@@ -392,7 +373,7 @@ StepFit fitStep(Modeler& m, const StepRun& run, Modeler::MemberSpec spec, double
     constexpr double kFarthest = 300.0;
     if (nextBack > kFarthest) {
       dropTrial(m, made);
-      back = -width / 2;
+      back = startAt;
       pieces = {{0.0, len}};
       make();
       out.moved = false;
@@ -420,6 +401,7 @@ StepFit fitStep(Modeler& m, const StepRun& run, Modeler::MemberSpec spec, double
   }
   for (std::size_t k = 0; k < made.size(); ++k) out.pieces.push_back({made[k], pieces[k].second - pieces[k].first});
   out.none = out.pieces.empty();
+  out.back = back;
   return out;
 }
 
@@ -644,7 +626,8 @@ void remake(Modeler& m, const ObjectId& room, const EarthFloorShape* shape, bool
   }
 }
 
-}  // namespace
+}  // namespace floorparts
+using namespace floorparts;
 
 std::optional<EarthFloorShape> earthFloorOf(const Document& document, const Object& marker) {
   const auto stored = marker.attributes.find(kShape);
@@ -958,6 +941,8 @@ std::string earthFloorsJson(const Document& document) {
     const RoomInfo& r = rooms[i];
     const RoomRow& row = schedule.rows[i];
     if (have.count(r.id) || !r.closed || r.at.Z() > lowest + 1.0) continue;
+    const Object* marker = document.find(r.id);
+    if (marker && marker->attributes.count("lowered_floor_shape")) continue;  // lane refbuild3: a timber floor let down (LoweredFloor.cpp)
     std::string why;
     if (row.floorOffset && *row.floorOffset < -1.0) why = "床の高さが " + flText(*row.floorOffset) + "（FL より低い）";
     else if (row.kind == "entrance") why = "玄関（室の種類から）";
@@ -992,7 +977,7 @@ std::vector<std::string> earthFloorIssues(const Document& document) {
     if (framingInside(document, s) > 0)
       out.push_back("室「" + room->name + "」は床の高さが " + flText(c.at("floor_offset").get<double>()) +
                     " ですが、下に床組があり、土間の形（床組を抜く・土間コンクリート・上がり框）になっていません。室のプロパティの「土間にする」"
-                    "（make_earth_floor）で土間にします。");
+                    "（make_earth_floor）で土間にします。木の床のまま下げる室は「床を下げる」（lower_floor）を使います。");
   }
   return out;
 }
