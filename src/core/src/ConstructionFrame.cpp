@@ -4464,6 +4464,11 @@ struct Plan {
     double spacing = 910, seatDepth = 0;
     std::optional<double> projection;  // from the 桁芯 (the roof's outline) outward; none: to the roof's eave edge
     std::string eaveJoint = "nosekake", ridgeJoint = "on_ridge", eaveHardware, ridgeHardware;
+    // Lane refbuild5 (docs/lanes/refbuild5.md): eave_joint "arms": the 登り梁 stop at the 桁's inner face, the eave is carried
+    // by 軒の腕木 (role eave_arm) over the 桁: how far each runs back into the house from the 桁芯 (none: twice its reach
+    // out, 慣行の目安), and its fastening's product.
+    std::optional<double> armBack;
+    std::string armHardware;
     std::string purlins = "none";
     std::set<std::string> purlinLines;  // grid names, when purlins is a list
     // Lane nobori2 (令46条3項・平28国交告691号): the 小屋ばり組's level frame, 火打ち at the 桁's corners (hiuchi) or the
@@ -4482,17 +4487,24 @@ struct Plan {
     need(spec.is_object(), "noboribari must be an object of the 登り梁's choices");
     static const std::set<std::string> keys = {"spacing", "eave_joint", "seat_depth", "eave_projection", "ridge_joint",
                                                "purlins", "eave_hardware", "ridge_hardware", "diaphragm", "blocking",
-                                               "ridge_post_section"};
+                                               "ridge_post_section", "eave_arm_back", "eave_arm_hardware"};
     for (const auto& [key, unused] : spec.items()) {
       (void)unused;
       need(keys.count(key) > 0, "noboribari." + key + " is not a choice (spacing, eave_joint, seat_depth, eave_projection, "
-                                "ridge_joint, purlins, eave_hardware, ridge_hardware, diaphragm, blocking, ridge_post_section)");
+                                "ridge_joint, purlins, eave_hardware, ridge_hardware, diaphragm, blocking, ridge_post_section, "
+                                "eave_arm_back, eave_arm_hardware)");
     }
     o.spacing = num(spec, "spacing", module);
     need(o.spacing >= 300 && o.spacing <= 2000, "noboribari.spacing must be 300 to 2000 mm (the 登り梁's @)");
     o.eaveJoint = spec.value("eave_joint", std::string("nosekake"));
-    need(o.eaveJoint == "nosekake" || o.eaveJoint == "watariago" || o.eaveJoint == "ookire",
-         "noboribari.eave_joint must be nosekake (乗せ掛け), watariago (渡り腮) or ookire (大入れ蟻掛け, 桁の内側に納める)");
+    need(o.eaveJoint == "nosekake" || o.eaveJoint == "watariago" || o.eaveJoint == "ookire" || o.eaveJoint == "arms",
+         "noboribari.eave_joint must be nosekake (乗せ掛け), watariago (渡り腮), ookire (大入れ蟻掛け, 桁の内側に納める) or arms "
+         "(桁の内側で止め、軒は桁の上の腕木で受ける)");
+    if (spec.contains("eave_arm_back") && !spec.at("eave_arm_back").is_null()) {
+      o.armBack = num(spec, "eave_arm_back", 0);
+      need(*o.armBack >= 200 && *o.armBack <= 4000,
+           "noboribari.eave_arm_back must be 200 to 4000 mm (腕木の引き込み：桁芯から室内側), or null for twice its reach out");
+    }
     o.seatDepth = num(spec, "seat_depth", o.eaveJoint == "watariago" ? 30.0 : 0.0);
     need(o.seatDepth >= 0 && o.seatDepth <= 100, "noboribari.seat_depth must be 0 to 100 mm (渡り腮の欠きの深さ)");
     if (o.eaveJoint != "watariago") o.seatDepth = 0;
@@ -4522,6 +4534,7 @@ struct Plan {
     };
     o.eaveHardware = text("eave_hardware");
     o.ridgeHardware = text("ridge_hardware");
+    o.armHardware = text("eave_arm_hardware");
     if (spec.contains("diaphragm") && !spec.at("diaphragm").is_null()) {
       need(spec.at("diaphragm").is_string(), "noboribari.diaphragm must be hiuchi or roof_sheathing");
       o.diaphragm = spec.at("diaphragm").get<std::string>();
@@ -4544,7 +4557,7 @@ struct Plan {
     return o;
   }
   static const char* eaveJointName(const std::string& j) {
-    return j == "watariago" ? "渡り腮" : j == "ookire" ? "大入れ蟻掛け" : "乗せ掛け";
+    return j == "watariago" ? "渡り腮" : j == "ookire" ? "大入れ蟻掛け" : j == "arms" ? "桁の内側で止め、軒は腕木" : "乗せ掛け";
   }
   // A role's section in a 登り梁 zone: the one chosen in inputs.sections, else the 登り梁's (a 棟木・母屋・隅木・谷木
   // carries 登り梁, it is not the 105 角 of a 和小屋).
@@ -4564,9 +4577,12 @@ struct Plan {
   // the ends cut plumb (鉛直切り) where asked, and a 水平切り over each flat beam already made that it passes over
   // (桁・母屋・棟木・梁: the part of it below that beam's top, over its width). A seat it cannot be cut to (the beam's
   // top at or over the member's top: the member would be cut through) is told in `conflicts` and not cut.
+  // seated false (lane refbuild5, a 軒の腕木): it lies on a beam as a 垂木 does, its underside over the middle of the beam's
+  // top and the beam's corner cut for it (垂木欠き, not modelled), itself not cut: the beams it lies on are told in `seats`,
+  // one it goes deeper into than that in `conflicts`.
   void sloped(const std::string& role, const std::string& key, double ox, double oy, double dx, double dy, double z0,
               double s, double tStart, double tEnd, const geom::Section& given, bool plumbStart, bool plumbEnd,
-              const std::string& ref, json& seats, json& conflicts) {
+              const std::string& ref, json& seats, json& conflicts, bool seated = true) {
     const geom::Section sec = memberSection(role, key).value_or(given);  // lane frameinputs: its own section, by key
     const double cosT = 1 / std::sqrt(1 + s * s), sinT = s * cosT, d = sec.depth, plumb = d / cosT;
     const double tA = plumbStart ? tStart - d * sinT : tStart;
@@ -4594,6 +4610,7 @@ struct Plan {
       if (qlen < 1) continue;
       const double sinA = std::abs(cross2(dx, dy, qx / qlen, qy / qlen));
       if (sinA < .05) {
+        if (!seated) continue;
         // Along it, over it (a 登り梁 on a gable wall over its 桁): the part below its top over their common length.
         const double off = std::abs(cross2(dx, dy, q.from.X() - ox, q.from.Y() - oy));
         if (off > (q.section.width + sec.width) / 2 - .5) continue;
@@ -4625,6 +4642,11 @@ struct Plan {
       if (zt(p1) < top - q.section.depth) continue;          // passes under it
       if (zt(p0) - plumb >= top - .5) continue;              // over it: no seat to cut
       const double deepest = top - (zt(p0) - plumb);
+      if (!seated) {
+        (deepest > s * half + 1.5 ? conflicts : seats)
+            .push_back({{"member", key}, {"support", q.key}, {"role", q.role}, {"depth", std::round(deepest * 10) / 10}});
+        continue;
+      }
       if (zt(p0) <= top + 1) {  // its top under the beam's: it would be cut through
         conflicts.push_back({{"member", key}, {"support", q.key}, {"role", q.role}, {"depth", std::round(deepest)}});
         continue;
@@ -5039,6 +5061,12 @@ struct Plan {
     double outlineU0 = 0, outlineU1 = 0;
     double needed = -1e300;
     int count = 0, skippedOnWalls = 0, leftInEaves = 0;
+    // Lane refbuild5: the 軒の腕木
+    const bool arms = opt.eaveJoint == "arms", inside = arms || opt.eaveJoint == "ookire";
+    const geom::Section armSec = arms ? section("eave_arm") : beam;
+    json armSeats = json::array();
+    int armCount = 0, armsLeftOut = 0, armsShort = 0;
+    double armReach = 0, armBackMost = 0, onPlate = 1e300, overPlate = 0;
     for (std::size_t k = 0; k < fit.planes.size(); ++k) {
       const auto& plane = fit.planes[k];
       const double s = plane.slope();
@@ -5115,8 +5143,18 @@ struct Plan {
       const double plumb = beam.depth * std::sqrt(1 + s * s);
       // The roof's height (at its outline) for the 登り梁 to sit on the 桁: its underside at the 桁's inner face on the
       // 桁's top (乗せ掛け), that less the notch (渡り腮), its top at the inner face with the 桁's (大入れ).
-      needed = std::max(needed, opt.eaveJoint == "ookire" ? zRing - s * ringWidth / 2
-                                                          : zRing + plumb - opt.seatDepth - s * ringWidth / 2);
+      // (腕木: the arm's underside at the 桁芯 on the 桁's top, as a 垂木's)
+      if (arms) {
+        const double rise = armSec.depth * std::sqrt(1 + s * s) + s * ringWidth / 2;  // the 登り梁's top over the 桁's, at its face
+        overPlate = std::max(overPlate, rise);
+        onPlate = std::min(onPlate, std::min(plumb - rise, section("eave_beam").depth));
+        need(plumb - rise > 1, "腕木（" + armSec.catalog + "）が深すぎて、登り梁（" + beam.catalog +
+                                   "）が桁の側面に掛かりません。腕木を浅くするか、登り梁のせいを大きくします（sections.eave_arm・sloped_beam）");
+        needed = std::max(needed, zRing + armSec.depth * std::sqrt(1 + s * s));
+      } else {
+        needed = std::max(needed, opt.eaveJoint == "ookire" ? zRing - s * ringWidth / 2
+                                                            : zRing + plumb - opt.seatDepth - s * ringWidth / 2);
+      }
       int index = 0;
       for (const double u : us) {
         const int number = index++;
@@ -5134,9 +5172,9 @@ struct Plan {
           double ts = t0, te = t1;
           // the lower end: at the eave (projection, or into the 桁), or against a 谷木
           if (z0 + s * t0 <= fit.bearing + 1) {
-            if (opt.eaveJoint == "ookire") ts = tb + ringWidth / 2;
+            if (inside) ts = tb + ringWidth / 2;
             else if (opt.projection) ts = std::max(t0, tb - *opt.projection);
-            if (ts > t0 + 1) shortEaves.push_back(std::round(ts - t0));
+            if (ts > t0 + 1 && !arms) shortEaves.push_back(std::round(ts - t0));
           } else if (const auto* m = onLine(ox + gx * t0, oy + gy * t0)) {
             const auto& l = *m->line;
             ts = -against(-t0, -gx, -gy, l.to.X() - l.from.X(), l.to.Y() - l.from.Y(), m->width, beam.width);
@@ -5177,6 +5215,51 @@ struct Plan {
                      : m->line->kind == construction::RoofFitLine::Kind::Hip ? "hip" : "valley")
                   : te < t1 - 1 ? "wall" : "edge";
           }
+          // Lane refbuild5: its 軒の腕木, against its side (towards the middle of the plane, so a verge's stays under the
+          // roof), from the eave over the 桁 and back into the house beside the 登り梁 it is fastened to.
+          if (arms && z0 + s * t0 <= fit.bearing + 1 && tb - t0 >= 100) {
+            const std::string armKey = prefix + "/eave_arm/" + std::to_string(k) + "/" + std::to_string(number) +
+                                       (part ? "/" + std::to_string(part) : std::string());
+            const geom::Section own = memberSection("eave_arm", armKey).value_or(armSec);
+            const double beamWidth = placed.section.width, side = u <= (lo + hi) / 2 ? 1 : -1;
+            const double ua = u + side * (beamWidth + own.width) / 2, ax = -gy * ua, ay = gx * ua, az = plane.z(ax, ay);
+            // the next 登り梁 that close (a narrow verge's beside the gable wall's) leaves no room for it
+            bool room = std::none_of(us.begin(), us.end(), [&](double v) {
+              return (v - u) * side > 1 && (v - u) * side < beamWidth + own.width - .5;
+            });
+            double from = 0, to = 0;
+            if (room) {
+              room = false;
+              for (const auto& [a0, a1] : plane.clip(ax, ay, gx, gy)) {
+                if (az + s * a0 > fit.bearing + 1 || a1 < tb + ringWidth / 2) continue;
+                from = opt.projection ? std::max(a0, tb - *opt.projection) : a0;
+                double last = std::min(te, a1);
+                if (const auto* m = onLine(ax + gx * a1, ay + gy * a1)) {
+                  const auto& l = *m->line;
+                  last = std::min(last, against(a1, gx, gy, l.to.X() - l.from.X(), l.to.Y() - l.from.Y(), m->width, own.width));
+                }
+                to = std::min(tb + opt.armBack.value_or(2 * (tb - from)), last);
+                room = tb - from >= 1 && to >= tb + ringWidth / 2 + 100;
+                if (from > a0 + 1) shortEaves.push_back(std::round(from - a0));
+                break;
+              }
+            }
+            if (room) {
+              placed.attributes["eave_arm"] = armKey;  // (before the pieces grow)
+              sloped("eave_arm", armKey, ax, ay, gx, gy, az, s, from, to, armSec, true, true, ref, armSeats, conflicts, false);
+              Piece& arm = pieces.back();
+              arm.attributes["arm_of"] = key;
+              arm.attributes["overhang_mm"] = keyNumber(std::round((tb - from) * 10) / 10);
+              arm.attributes["back_mm"] = keyNumber(std::round((to - tb) * 10) / 10);
+              if (!opt.armHardware.empty()) arm.attributes["arm_hardware"] = opt.armHardware;
+              armReach = std::max(armReach, tb - from);
+              armBackMost = std::max(armBackMost, to - tb);
+              if (to - tb < 2 * (tb - from) - 1) ++armsShort;
+              ++armCount;
+            } else {
+              ++armsLeftOut;
+            }
+          }
           ++part;
           ++count;
         }
@@ -5196,12 +5279,14 @@ struct Plan {
           if (p.key == key && p.hardware.empty()) return &p;
         return nullptr;
       };
-      for (const auto& seat : seats) {
+      json both = seats;
+      for (const auto& seat : armSeats) both.push_back(seat);  // lane refbuild5: between the 腕木 over the 桁 (面戸の位置)
+      for (const auto& seat : both) {
         const std::string role = seat.at("role");
         if (role != "eave_beam" && role != "ridge" && role != "purlin") continue;
         const Piece* m = pieceByKey(seat.at("member"));
         const Piece* q = pieceByKey(seat.at("support"));
-        if (!m || !q || m->role != "sloped_beam") continue;
+        if (!m || !q || (m->role != "sloped_beam" && m->role != "eave_arm")) continue;
         const double qx = q->to.X() - q->from.X(), qy = q->to.Y() - q->from.Y(), qlen = std::hypot(qx, qy);
         const double mx = m->to.X() - m->from.X(), my = m->to.Y() - m->from.Y(), mlen = std::hypot(mx, my);
         if (qlen < 1 || mlen < 1 || std::abs(cross2(mx / mlen, my / mlen, qx / qlen, qy / qlen)) < .9) continue;  // across it
@@ -5220,10 +5305,17 @@ struct Plan {
           const double s0 = list[n].first, s1 = list[n + 1].first;
           const double a = s0 + list[n].second / 2, b = s1 - list[n + 1].second / 2;
           if (b - a < 20 || s1 - s0 > opt.spacing * 1.5 + 1) continue;  // touching, or not neighbours
+          // (lane refbuild5: over the 桁 of 腕木 the room is the arm's depth: the deepest of these that goes in)
+          std::vector<geom::Section> tried{block};
+          if (arms && q->role == "eave_beam")
+            for (const char* id : {"TIMBER-45x90", "TIMBER-45x60", "TIMBER-45x45"})
+              if (const auto other = construction::section(id, patch); other.depth < block.depth) tried.push_back(other);
+          bool under = false;
+          for (const geom::Section& block : tried) {
           const gp_Pnt pa(q->from.X() + ux * a, q->from.Y() + uy * a, top + block.depth),
               pb(q->from.X() + ux * b, q->from.Y() + uy * b, top + block.depth);
           // its top under the roof's underside over its whole width
-          bool under = true;
+          under = true;
           for (const auto& p : {pa, pb})
             for (const double side : {-1.0, 1.0}) {
               const double px = p.X() - uy * side * block.width / 2, py = p.Y() + ux * side * block.width / 2;
@@ -5231,12 +5323,12 @@ struct Plan {
               const double roof = k >= 0 ? fit.planes[static_cast<std::size_t>(k)].z(px, py) : -1e300;
               under = under && k >= 0 && p.Z() <= roof - .5;
             }
-          if (!under) {
-            ++blockSkipped;
-            continue;
-          }
+          if (!under) continue;
           member("blocking", prefix + "/blocking/" + key + "/" + std::to_string(n), pa, pb, ref, ref, stage, 1, block);
           ++blockCount;
+          break;
+          }
+          if (!under) ++blockSkipped;
         }
       }
       if (blockSkipped)
@@ -5254,11 +5346,12 @@ struct Plan {
                 {"height_needed", height},
                 {"raise_mm", std::round((height - fit.bearing) * 10) / 10},
                 {"change_roof", {{"id", fit.id}, {"height", height}}}};
-      warnings.push_back("登り梁が桁に" + std::string(eaveJointName(opt.eaveJoint)) + "で載るには、屋根「" + fit.name +
+      warnings.push_back((arms ? std::string("軒の腕木（" + armSec.catalog + "）が桁に載るには、屋根「")
+                               : "登り梁が桁に" + std::string(eaveJointName(opt.eaveJoint)) + "で載るには、屋根「") + fit.name +
                          "」の高さ（外周での屋根の下面）を " + mm(height) + " にします（今 " + mm(fit.bearing) + "、" +
                          (height > fit.bearing ? "+" : "") + mm(height - fit.bearing) +
                          " mm）。屋根の編集（change_roof）で高さを直してから、架構を作り直します。" +
-                         (conflicts.empty() ? std::string() : "今は登り梁が桁などに食い込む所（" + std::to_string(conflicts.size()) +
+                         (conflicts.empty() ? std::string() : "今は登り梁" + std::string(arms ? "・腕木" : "") + "が桁などに食い込む所（" + std::to_string(conflicts.size()) +
                                                                    " か所）の欠きを作っていません。"));
     }
     // Lane nobori7 (nobori5 §4 B2): a 棟木・母屋 is carried at its supports (a column raised to it, a 束) and spans
@@ -5334,13 +5427,49 @@ struct Plan {
                          " 本の上に横架材が無いので、その通りの小屋梁を残しました。勾配天井で梁を見せたくない時は、柱を棟木・母屋の下へ動かすか、"
                          "柱の位置を見直します。");
     if (!shortEaves.empty())
-      warnings.push_back("登り梁の軒の持ち出しが屋根の軒先より短い所があります（最大 " +
+      warnings.push_back((arms ? "腕木" : "登り梁") + std::string("の軒の持ち出しが屋根の軒先より短い所があります（最大 ") +
                          mm(*std::max_element(shortEaves.begin(), shortEaves.end(), [](const json& a, const json& b) {
                            return a.get<double>() < b.get<double>();
                          })) +
-                         " mm 手前）。残りの軒を受ける垂木・鼻隠しは作っていません。登り梁で軒まで受ける時は、小屋組の設定の「桁との仕口」"
-                         "（eave_joint）を乗せ掛けか渡り腮にします。" +
+                         " mm 手前）。残りの軒を受ける垂木・鼻隠しは作っていません。" +
+                         (arms ? "軒先まで受ける時は、「軒への持ち出し」（eave_projection）を屋根の軒先までにします。"
+                               : "登り梁で軒まで受ける時は、小屋組の設定の「桁との仕口」（eave_joint）を乗せ掛けか渡り腮にします。"
+                                 "登り梁を桁で止めたまま軒を受ける時は、腕木（arms）にします。") +
                          (opt.eaveJoint == "ookire" ? "今は大入れなので、登り梁は桁で止まります。" : ""));
+    // Lane refbuild5: what the 腕木's form leaves to be settled on site.
+    json armNote = nullptr;
+    if (arms) {
+      double hipCut = 0;
+      for (const auto& h : hipSeats)
+        if (h.at("role") == "eave_beam") hipCut = std::max(hipCut, h.at("depth").get<double>());
+      std::set<std::string> onPlates;
+      for (const auto& seat : armSeats)
+        if (seat.at("role") == "eave_beam") onPlates.insert(seat.at("member").get<std::string>());
+      for (const auto& seat : conflicts)
+        if (seat.at("role") == "eave_beam") onPlates.insert(seat.at("member").get<std::string>());
+      int bare = 0;  // over a terrace the 桁 does not run under
+      for (std::size_t n = first; n < pieces.size(); ++n) bare += pieces[n].role == "eave_arm" && !onPlates.count(pieces[n].key);
+      if (bare)
+        warnings.push_back("軒の腕木 " + std::to_string(bare) + " 本の下に桁がありません（屋根がはり出した所など）。桁と柱を足すか、屋根の形を見直します。");
+      armNote = {{"count", armCount}, {"section", armSec.catalog}, {"overhang_mm", std::round(armReach)},
+                 {"back_mm", std::round(armBackMost)}, {"shorter_than_twice", armsShort}, {"left_out", armsLeftOut},
+                 {"without_plate", bare},
+                 {"hardware", opt.armHardware}, {"beam_on_plate_mm", std::round(onPlate)}, {"beam_over_plate_mm", std::round(overPlate)},
+                 {"hip_cut_mm", std::round(hipCut)}, {"status", "not_evaluated"}};
+      if (armCount)
+        warnings.push_back("要確認：軒の腕木 " + std::to_string(armCount) + " 本（" + armSec.catalog + "、桁芯から外へ最大 " + mm(armReach) +
+                           "・内へ最大 " + mm(armBackMost) + " mm）を、登り梁の側面に添えて桁に載せました。引き込みは出る長さの 2 倍が慣行の目安です。"
+                           "腕木の強さ・たわみ・吹き上げと、桁・登り梁への留め付けは未評価です。登り梁は桁の側面に上から " + mm(onPlate) +
+                           " mm だけ掛かり、上の " + mm(overPlate) + " mm は桁の上に出ます（仕口・金物は設計で決めます）。");
+      if (armsShort)
+        warnings.push_back("要確認：腕木 " + std::to_string(armsShort) + " 本は、引き込みが出る長さの 2 倍（慣行の目安）より短いです。");
+      if (armsLeftOut)
+        warnings.push_back("要確認：登り梁 " + std::to_string(armsLeftOut) +
+                           " 本は、隣の登り梁か隅木・谷木が近くて腕木を入れる場所がありません。そこの軒は隣の腕木・隅木で受けるか、確かめます。");
+      if (hipCut > .5)
+        warnings.push_back("要確認：隅木・谷木は腕木にせず、今までどおり軒先まで 1 本で出し、桁の所で下から最大 " + mm(hipCut) +
+                           " mm 欠きます。残るせいで持つかは未評価です。");
+    }
     json counts = json::object();
     for (std::size_t n = first; n < pieces.size(); ++n)
       if (pieces[n].hardware.empty()) counts[pieces[n].role] = counts.value(pieces[n].role, 0) + 1;
@@ -5369,6 +5498,7 @@ struct Plan {
                            {"left_on_walls", skippedOnWalls},
                            {"left_in_eaves", leftInEaves},  // lane nobori2
                            {"seat_conflicts", conflicts},
+                           {"eave_arms", armNote},  // lane refbuild5
                            {"roof_adjust", adjust},
                            {"raised_columns", raised},
                            {"kept_ties", kept},
@@ -9151,6 +9281,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       if (p.hardware.empty()) o.attributes["member_anchor_up"] = std::to_string(p.anchorUp);
       // Lane nobori1: a 登り梁 is seen as one in 3D (a warm colour; the other frame parts keep the plain one).
       if (p.role == "sloped_beam") o.color = Color{0.86, 0.52, 0.22};
+      if (p.role == "eave_arm") o.color = Color{0.93, 0.70, 0.42};  // lane refbuild5: beside it, a lighter one
       for (const auto& [mark, point] : p.marks) {
         const gp_Pnt w = plan.world(point);
         std::ostringstream text;

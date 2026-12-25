@@ -47,7 +47,7 @@ std::string prefix(const std::string& role, const json& roles, bool secondary = 
       {"ridge", "MN"},       {"hip_rafter", "SG"},    {"valley_rafter", "TG"},   {"rafter_hanger", "TK"},
       {"horizontal_brace", "HU"}, {"lintel", "MG"},   {"window_sill", "MD"},     {"wall_panel", "PN"},
       {"panel_blocking", "DT"}, {"joist", "J"},       {"rafter", "R"},           {"floor_sheathing", "P"},
-      {"stud", "S"},         {"brace", "D"},          {"blocking", "K"}};
+      {"stud", "S"},         {"brace", "D"},          {"blocking", "K"},      {"eave_arm", "UN"}};
   if (secondary && role == "floor_beam") return "B";
   const auto it = letters.find(role);
   return it == letters.end() ? "B" : it->second;  // the other beams

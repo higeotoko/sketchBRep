@@ -617,7 +617,7 @@ std::optional<PartialDetail> eave(const Details& d) {
     const Object* beam = nullptr;
     double beamAway = 1e300;
     for (const Object& o : d.document.objects()) {
-      if (attr(o, "kind") != "sloped_beam" || !d.document.isVisible(o.id)) continue;
+      if ((attr(o, "kind") != "sloped_beam" && attr(o, "kind") != "eave_arm") || !d.document.isVisible(o.id)) continue;  // refbuild5: the 腕木 runs over the wall
       const auto b = boxOf(d.document, o);
       if (!b || std::abs(b->z0 - w->z1) > 1200.0) continue;
       const auto [s0, s1] = reachOf(*b, w->a, w->along);

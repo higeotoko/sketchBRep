@@ -3564,7 +3564,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             // Lane structdraw (A-6): a frame member cut (土台・桁・胴差・梁・柱・垂木 ...) is structural timber: its cut
             // crossed as the legend's 構造用の木材の切り口 (it was a grey fill, the wall's core crossed instead).
             static const std::set<std::string> kTimber = {"sill", "floor_girder", "joist", "rim_beam", "floor_beam", "eave_beam",
-                                                          "roof_beam", "rafter", "purlin", "ridge", "sloped_beam", "column",
+                                                          "roof_beam", "rafter", "purlin", "ridge", "sloped_beam", "eave_arm", "column",
                                                           "through_column", "stud", "roof_post", "hip_rafter", "valley_rafter",
                                                           "roof_nuki", "roof_sway_brace"};  // lane sway1
             // Lane draw3 (製図レビュー その3 N-2: one sign for one thing): on a floor plan the columns and studs the cut passes
@@ -3575,7 +3575,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                                         (k->second == "column" || k->second == "through_column" || k->second == "stud");
             if (kTimber.count(k->second) && !markedBySymbol) {
               // the main members a × over the cut (5), the auxiliary ones one diagonal (4) (建築工事標準詳細図 p.3)
-              static const std::set<std::string> kAuxiliary = {"stud", "joist", "rafter", "blocking", "roof_post", "roof_nuki", "roof_sway_brace"};
+              static const std::set<std::string> kAuxiliary = {"stud", "joist", "rafter", "eave_arm", "blocking", "roof_post", "roof_nuki", "roof_sway_brace"};
               acrossOf = [](const gp_Pnt&) { return 0.0; };
               bands.push_back({-1.0, 1.0, kAuxiliary.count(k->second) ? 4 : 5});
             }
@@ -7306,7 +7306,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       }
     }
     static const std::set<std::string> kInRows = {"joist", "rafter", "stud", "floor_girder", "floor_post", "purlin",
-                                                  "roof_post", "sloped_beam", "blocking", "floor_sheathing",
+                                                  "roof_post", "sloped_beam", "eave_arm", "blocking", "floor_sheathing",
                                                   "roof_nuki", "roof_sway_brace"};  // lane sway1
     for (const int axis : {0, 1}) {
       const auto along = [&](std::size_t k) { return axis == 0 ? marks[k].at.X() : marks[k].at.Y(); };
@@ -7329,7 +7329,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             sideBySide = marks[row[k]].body.empty() || hi - lo < step - 1.0;
             // Lane drawreview5 (例題K 「OB02 大引 @3640」): on a plan a long member lying along the row is in one line with the
             // next (a gap between them), not beside it: the step is no pitch.
-            static const std::set<std::string> kLong = {"joist", "rafter", "floor_girder", "purlin", "sloped_beam"};
+            static const std::set<std::string> kLong = {"joist", "rafter", "floor_girder", "purlin", "sloped_beam", "eave_arm"};
             if (sideBySide && spec.kind == ViewKind::Plan && kLong.count(marks[row[k]].role)) {
               double lo2 = 1e300, hi2 = -1e300;
               for (const gp_Pnt2d& p : marks[row[k]].body) lo2 = std::min(lo2, axis == 0 ? p.Y() : p.X()), hi2 = std::max(hi2, axis == 0 ? p.Y() : p.X());

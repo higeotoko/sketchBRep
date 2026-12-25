@@ -76,6 +76,7 @@ add_executable(sbr_core_tests
   test_refbuild3.cpp  # docs/lanes/refbuild3.md
   test_slopewin1.cpp  # docs/lanes/slopewin1.md
   test_refbuild4.cpp  # docs/lanes/refbuild4.md
+  test_refbuild5.cpp  # docs/lanes/refbuild5.md
   test_bwspeed.cpp  # docs/lanes/bwspeed.md
   test_wallframe.cpp  # docs/lanes/wallframe.md (M-6)
   test_wallframe2.cpp  # docs/lanes/wallframe2.md (M-6 の残り)
