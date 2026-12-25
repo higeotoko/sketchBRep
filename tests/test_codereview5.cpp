@@ -169,9 +169,8 @@ TEST_F(CodeReview5, AFanOnTheOuterFaceIsOnTheRoomsElevation) {
 TEST_F(CodeReview5, APorchIsNotTheBasementsFloor) {
   levels({{"B1FL", -2200}, {"GL", 0}, {"1FL", 600}});
   box(-2200, 2800);
-  const json walls = box(600, 2700);
-  const std::string wall = walls[0];
-  ok("place_openings", {{"host", wall}, {"face_normal", {0, -1, 0}}, {"at", {4000, 0, 1600}}, {"width", 800}, {"height", 2000}, {"sill", 0}});
+  box(600, 2700);
+  const std::string wall = ok("place_openings", {{"face_normal", {0, -1, 0}}, {"at", {4000, 0, 1600}}, {"width", 800}, {"height", 2000}, {"sill", 0}})["host"];
   const auto floorOf = [&](const std::string& level) {
     for (const AreaRow& r : areaTable(m.document()).rows)
       if (r.level == level) return r.legalFloor;
