@@ -245,6 +245,8 @@ class Viewport : public QWidget {
   // shows everything again; removing the plan cut does that too.
   void setPlanFloor(std::optional<double> z, double depth = 400.0);
   std::optional<double> planFloor() const { return planFloorZ_; }
+  // Lane trialwalk2: a shape with faces the plan shown leaves out: wholly above its cut, or of the storeys below its floor.
+  bool outOfPlan(const doc::Object& o) const;
   // One storey only (docs/97 N-09, docs/120): solids starting more than 300 under `floor`, or at
   // `ceiling` minus 300 and above (the floor and roof of the storey above), are not shown.
   // nullopt: every storey. The model is not changed.
@@ -310,6 +312,10 @@ class Viewport : public QWidget {
   // The label shown (empty when none), where (logical pixels) and the point
   // it names.
   QString snapTip() const { return snapTipText_; }
+  // Lane modeltools1: the size being drawn (or the number being typed), in the same label by the cursor: the eyes stay
+  // where the hand is. Empty: none.
+  void setTipValue(const QString& value);
+  QString tipValue() const { return tipValue_; }
   QRect snapTipRect() const { return snapTipRect_; }
   gp_Pnt snapTipPoint() const { return snapTipPoint_; }
   // Schedules a repaint (coalesced); renderNow() draws immediately.
@@ -423,6 +429,8 @@ class Viewport : public QWidget {
   void measurementText(const QString& text);
   void measurementBackspace();
   void measurementCommit();
+  // Lane modeltools1: the view is clicked with a tool: a number typed and not entered is not for what comes after.
+  void aboutToClick();
   void escapePressed();
   void focusRequested(const QPoint& pos);
   // A click / key went to the tool (its state may have changed).
@@ -747,6 +755,9 @@ class Viewport : public QWidget {
   Handle(AIS_Shape) gripOutline_;
   QLabel* snapTip_ = nullptr;  // a tooltip window letting the mouse through
   QString snapTipText_;
+  QString tipValue_;
+  std::optional<QPoint> snapTipFrom_;  // where the line being drawn starts, on screen
+  void placeTip();
   QRect snapTipRect_;
   gp_Pnt snapTipPoint_;
   mutable QPoint snapCursor_;  // the cursor of the last snap() query
@@ -773,6 +784,7 @@ class Viewport : public QWidget {
   bool underGround_ = false;
   enum class Drag { None, Orbit, Pan } drag_ = Drag::None;
   bool leftInCameraDrag_ = false;  // left pressed during a middle-button drag
+  std::optional<QPoint> drawPress_;  // lane modeltools1: the press that began a drawing, held: let go elsewhere, the next click
   QPoint lastDragPos_;
   gp_Pnt orbitPivot_;
 

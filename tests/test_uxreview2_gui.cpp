@@ -268,7 +268,7 @@ class GuiUxReview2 : public QObject {
         return -1;
       };
       d->findChild<QTabWidget*>(s8("specInputsTabs"))->setCurrentIndex(2);
-      int own = -1, outline = rowOf("軒天");
+      int own = -1, outline = rowOf("破風・鼻隠し");  // lane drawpolish3: 軒天 is told by the 軒裏's fire construction
       for (int r = 0; r < open->rowCount(); ++r)
         if (open->item(r, 0)->data(Qt::UserRole).toString() == s8("spec_inputs")) own = r;
       QVERIFY(own >= 0);
@@ -277,7 +277,7 @@ class GuiUxReview2 : public QObject {
       open->setCurrentCell(outline, 0);
       inNext(d, [&](QDialog* o) {
         QTest::qWait(100);
-        auto* field = o->findChild<QLineEdit*>(s8("projectOutline_ext_soffit"));
+        auto* field = o->findChild<QLineEdit*>(s8("projectOutline_ext_fascia"));
         there = field && field->hasFocus();
       });
       go->click();

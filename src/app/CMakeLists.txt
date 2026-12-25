@@ -10,6 +10,7 @@ add_library(sbr_ui STATIC
   ElidedLabel.h ProposalWords.h  # docs/lanes/uxreview1.md
   NumberFields.cpp NumberFields.h  # lane persona1b (G-06・G-08・G-13)
   SiteInputDialogs.cpp SiteInputDialogs.h  # lane persona1b (F-06・F-08)
+  SourceMemory.cpp SourceMemory.h  # lane trialwalk2
   FireCompartmentReview.cpp
   VicinityMapFetcher.cpp VicinityMapFetcher.h
   VicinityMapPreview.cpp VicinityMapPreview.h  # A6-4 (docs/lanes/intake.md)

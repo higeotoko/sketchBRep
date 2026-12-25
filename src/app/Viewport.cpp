@@ -44,6 +44,7 @@
 #include <TopoDS_Iterator.hxx>
 
 #include <algorithm>
+#include <utility>
 #include <string_view>
 #include <cmath>
 
@@ -78,6 +79,7 @@
 #include <SelectMgr_ViewerSelector.hxx>
 #include <StdSelect_BRepOwner.hxx>
 #include <StdSelect_ViewerSelector3d.hxx>
+#include <BRepTools.hxx>
 #include <TopExp.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <ShapeAnalysis_FreeBounds.hxx>
@@ -445,7 +447,12 @@ void Viewport::mousePressEvent(QMouseEvent* event) {
     return;
   }
   if (event->button() == Qt::LeftButton && tool_) {
+    typing_ = false;
+    emit aboutToClick();
+    const bool before = tool_->underway();
     toolCall([&] { tool_->mousePress(ToolEvent{event->position().toPoint(), event->modifiers()}); });
+    drawPress_.reset();
+    if (!before && tool_ && tool_->drawsByDragging()) drawPress_ = event->position().toPoint();
     emit toolInput();
   }
 }
@@ -492,6 +499,11 @@ void Viewport::mouseReleaseEvent(QMouseEvent* event) {
   }
   if (event->button() == Qt::LeftButton && tool_) {
     toolCall([&] { tool_->mouseRelease(ToolEvent{event->position().toPoint(), event->modifiers()}); });
+    // Lane modeltools1 (SketchUp): begun by this press and let go elsewhere: drawn by dragging. A click that shook a little
+    // stays a click.
+    const std::optional<QPoint> pressed = std::exchange(drawPress_, std::nullopt);
+    if (pressed && tool_ && tool_->drawsByDragging() && (event->position().toPoint() - *pressed).manhattanLength() >= 12)
+      toolCall([&] { tool_->mousePress(ToolEvent{event->position().toPoint(), event->modifiers()}); });
     emit toolInput();
   }
 }
@@ -515,6 +527,7 @@ void Viewport::mouseMoveEvent(QMouseEvent* event) {
     redraw();
     return;
   }
+  snapCursor_ = pos;  // the label by the cursor follows it for the tools that do not snap too
   if (tool_) toolCall([&] { tool_->mouseMove(ToolEvent{pos, event->modifiers()}); });
 }
 
@@ -678,6 +691,7 @@ void Viewport::logWheel(const QWheelEvent* event, double notches) {
 void Viewport::setTool(Tool* tool) {
   tool_ = tool;
   typing_ = false;
+  drawPress_.reset();
   setAttribute(Qt::WA_InputMethodEnabled, tool && tool->takesText());
 }
 
@@ -1625,7 +1639,9 @@ bool Viewport::syncObject(const doc::ObjectId& id) {
   const doc::Color shown = document.displayColor(*o);
   Quantity_Color color = o->kind() == doc::ObjectKind::Curve        ? Quantity_Color(Quantity_NOC_BLACK)
                          : o->kind() == doc::ObjectKind::Annotation ? Quantity_Color(Quantity_NOC_GRAY20)
-                         : o->kind() == doc::ObjectKind::Guide      ? Quantity_Color(Quantity_NOC_GRAY50)
+                         // Lane trialwalk2: a grid line in the grid's own dark grey (GRAY50 put over it was lost on the ground in 3D).
+                         : o->kind() == doc::ObjectKind::Guide      ? (o->layer == "Grid" ? Quantity_Color(0.35, 0.35, 0.40, Quantity_TOC_RGB)
+                                                                                          : Quantity_Color(Quantity_NOC_GRAY50))
                                                                     : rgb(shown.r, shown.g, shown.b);
   // Selected: lines (curves, notes) turn blue; objects with faces keep
   // their colours under blue dots, with blue edges (SketchUp).
@@ -2547,6 +2563,15 @@ std::optional<ElementRef> Viewport::pickElement(const QPoint& pos, bool throughF
   if (selector->NbPicked() < 1) return std::nullopt;
   Handle(StdSelect_BRepOwner) owner = Handle(StdSelect_BRepOwner)::DownCast(selector->Picked(1));
   if (owner.IsNull()) return std::nullopt;
+  // Lane trialwalk2: Alt and X-ray take an edge before the faces in front of it. OCCT 7.6 (Linux) lists it first by itself;
+  // 8.0 (Windows) lists the nearest face first, so Alt+click on a wall never reached the frame in it.
+  if (throughFaces || xRay()) {
+    const int layer = selector->PickedData(1).ZLayerPosition;
+    for (int k = 2; k <= selector->NbPicked(); ++k) {
+      const Handle(StdSelect_BRepOwner) other = Handle(StdSelect_BRepOwner)::DownCast(selector->Picked(k));
+      if (!other.IsNull() && other->Priority() > owner->Priority() && selector->PickedData(k).ZLayerPosition == layer) owner = other;
+    }
+  }
   auto id = idOf(Handle(AIS_InteractiveObject)::DownCast(owner->Selectable()));
   if (!id) return std::nullopt;
   // Lane guidefix1 (docs/lanes/guide2.md 不具合 15): edges come before faces, also those behind them, so a press on a wall or
@@ -3122,7 +3147,26 @@ void Viewport::showSnap(const snap::SnapResult& result, std::optional<gp_Pnt> an
     }
   }
   // The label: the name of this very result, next to the cursor.
-  const QString text = !result.valid() ? QString() : !label.isEmpty() ? label : snapLabel(result.kind);
+  snapTipText_ = !result.valid() ? QString() : !label.isEmpty() ? label : snapLabel(result.kind);
+  snapTipFrom_.reset();
+  if (anchor) snapTipFrom_ = toWidget(*anchor);
+  if (!snapTipText_.isEmpty()) snapTipPoint_ = result.point;
+  placeTip();
+  redraw();
+}
+
+void Viewport::setTipValue(const QString& value) {
+  if (value == tipValue_ && (value.isEmpty() || (snapTip_ && snapTip_->isVisible()))) return;
+  tipValue_ = value;
+  placeTip();
+}
+
+// The label by the cursor: the snap's name, the size being drawn, or both.
+void Viewport::placeTip() {
+  const bool named = !snapTipText_.isEmpty();
+  const QString text = named && !tipValue_.isEmpty() ? snapTipText_ + QStringLiteral("  ") + tipValue_
+                       : named                       ? snapTipText_
+                                                     : tipValue_;
   if (text.isEmpty()) {
     hideSnapTip();
   } else {
@@ -3144,16 +3188,11 @@ void Viewport::showSnap(const snap::SnapResult& result, std::optional<gp_Pnt> an
       snapTip_->setText(text);
       snapTip_->adjustSize();
     }
-    const QPoint marker = toWidget(result.point);
-    std::optional<QPoint> from;
-    if (anchor) from = toWidget(*anchor);
-    snapTipRect_ = placeSnapTip(snapTip_->size(), marker, from);
-    snapTipText_ = text;
-    snapTipPoint_ = result.point;
+    const QPoint marker = named ? toWidget(snapTipPoint_) : snapCursor_;
+    snapTipRect_ = placeSnapTip(snapTip_->size(), marker, snapTipFrom_);
     snapTip_->move(mapToGlobal(snapTipRect_.topLeft()));
     if (!snapTip_->isVisible() && isVisible()) snapTip_->show();
   }
-  redraw();
 }
 
 void Viewport::hideSnap() { showSnap(snap::SnapResult{}, std::nullopt); }
@@ -3952,6 +3991,16 @@ bool Viewport::belowPlanFloor(const doc::Object& o) const {
   return planFloorZ_ && storeyBelow(modeler_.document(), o, *planFloorZ_, planFloorDepth_);
 }
 
+bool Viewport::outOfPlan(const doc::Object& o) const {
+  if (belowPlanFloor(o)) return true;
+  const doc::ObjectKind kind = o.kind();
+  if (!planCutZ_ || (kind != doc::ObjectKind::Solid && kind != doc::ObjectKind::Shell && kind != doc::ObjectKind::Face &&
+                     kind != doc::ObjectKind::Instance))
+    return false;
+  const Bnd_Box box = modeler_.document().worldBounds(o);
+  return !box.IsVoid() && box.CornerMin().Z() + box.GetGap() >= *planCutZ_;
+}
+
 bool Viewport::isDisplayed(const doc::ObjectId& id) const {
   const auto found = entries_.find(id);
   return found != entries_.end() && !found->second.erased;
@@ -4330,8 +4379,11 @@ bool Viewport::fitWhenOutOfView(const doc::ObjectId& id) {
   if (view_.IsNull() || !isVisible()) return false;
   const TopoDS_Shape shape = modeler_.document().worldShape(id);
   if (shape.IsNull()) return false;
+  // The outline only: drawn round things already there, the face has their outlines as holes, and those are in view.
+  TopoDS_Shape outline = shape;
+  if (const TopExp_Explorer face(shape, TopAbs_FACE); face.More()) outline = BRepTools::OuterWire(TopoDS::Face(face.Current()));
   int corners = 0, seen = 0;
-  for (TopExp_Explorer at(shape, TopAbs_VERTEX); at.More(); at.Next()) {
+  for (TopExp_Explorer at(outline, TopAbs_VERTEX); at.More(); at.Next()) {
     const snap::ScreenPoint p = project(BRep_Tool::Pnt(TopoDS::Vertex(at.Current())));
     ++corners;
     if (p.x >= 0 && p.y >= 0 && p.x <= width() && p.y <= height()) ++seen;

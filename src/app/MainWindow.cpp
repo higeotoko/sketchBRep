@@ -1,6 +1,7 @@
 #include "NumberFields.h"  // lane persona1b (G-06)
 #include "WindowFit.h"  // lane persona1b
 #include "SiteInputDialogs.h"  // lane persona1b
+#include "SourceMemory.h"  // lane trialwalk2
 #include "TakeOffDialog.h"
 #include "EnergyWebClient.h"  // docs/lanes/energy4.md
 #include "WallQuantityDialog.h"
@@ -463,6 +464,7 @@ void MainWindow::buildUi() {
   measurement_->setPlaceholderText(tr("数値入力"));
   measurement_->setObjectName(QStringLiteral("measurementBox"));
   measurement_->installEventFilter(this);
+  sources_ = new SourceMemory(this);  // lane trialwalk2
   measurementUnit_ = new QLabel;
   measurementUnit_->setObjectName(QStringLiteral("measurementUnit"));
   measurementUnit_->setMinimumWidth(24);
@@ -676,12 +678,14 @@ void MainWindow::buildUi() {
     userTyping_ = true;
     measurementFresh_ = false;
     measurement_->insert(QString(c));
+    showTyped();
   });
   connect(viewport_, &Viewport::measurementText, this, [this](const QString& text) {
     if (!userTyping_ || measurementFresh_) measurement_->clear();
     userTyping_ = true;
     measurementFresh_ = false;
     measurement_->insert(text);
+    showTyped();
   });
   connect(viewport_, &Viewport::measurementBackspace, this, [this] {
     if (measurementFresh_) {
@@ -691,6 +695,23 @@ void MainWindow::buildUi() {
     } else if (userTyping_) {
       measurement_->backspace();
     }
+    showTyped();
+  });
+  // Lane modeltools1: a number typed, then a click instead of Enter: it stayed in the box and the next number was typed
+  // behind it ("4" left over, then 3000: 43000). A name or a note typed is entered; a number is dropped, the click counts.
+  connect(viewport_, &Viewport::aboutToClick, this, [this] {
+    if (!userTyping_) return;
+    if (active_ && (active_->waitsForWords() || active_ == textTool_.get()) && measurement_->isModified() &&
+        !measurement_->text().trimmed().isEmpty()) {
+      commitMeasurement();
+      return;
+    }
+    // A radius or a thickness is typed before or after the edges are clicked: it stays for them.
+    if (dynamic_cast<SurfaceTool*>(active_)) return;
+    userTyping_ = false;
+    measurementFresh_ = true;
+    shownValue_ = measurement_->text();
+    viewport_->setTipValue(QString());
   });
   connect(viewport_, &Viewport::measurementCommit, this, &MainWindow::commitMeasurement);
   connect(viewport_, &Viewport::toolInput, this, &MainWindow::refreshConstraints);
@@ -710,6 +731,8 @@ void MainWindow::buildUi() {
   });
   connect(viewport_, &Viewport::escapePressed, this, [this] {
     userTyping_ = false;
+    shownValue_ = measurement_->text();
+    viewport_->setTipValue(QString());
     if (active_ == selectTool_.get() && !modeler_.activeGroup().empty()) {
       exitGroup();
       return;
@@ -3744,6 +3767,12 @@ void MainWindow::showPlanAt(double elevation, const QString& name) {
   // The storeys below are left out too (docs/90 G-03), unless switched off in this menu.
   viewport_->setPlanFloor(hideBelowPlan_ ? std::optional<double>(planFloorOf(modeler_.document(), elevation, name)) : std::nullopt);
   viewport_->setWorkOffset(elevation, name);
+  // Lane trialwalk2: what this plan does not show does not stay chosen (a wall of 2FL in the plan of 1FL: the panel spoke of,
+  // and Delete took away, a thing out of sight).
+  std::vector<doc::ObjectId> seen;
+  for (const doc::ObjectId& id : selection_)
+    if (const doc::Object* o = modeler_.document().find(id); o && !viewport_->outOfPlan(*o)) seen.push_back(id);
+  if (seen.size() != selection_.size()) setSelection(seen);
   viewport_->setFocus();
   setStatus((hideBelowPlan_
                  ? tr("%1 の高さ %2 で描きます（FL+1100 より上と、下の階は隠しています。「3D」で戻ります）。壁・床・柱・土台を選んで配置できます")
@@ -4927,6 +4956,10 @@ void MainWindow::refreshConstraints() {
   const QString text = active_ ? active_->constraintText() : QString();
   constraintLabel_->setText(text);
   constraintLabel_->setVisible(!text.isEmpty());
+  // Lane modeltools1
+  const bool drawing = active_ && active_->underway();
+  if (!userTyping_ && !drawing) viewport_->setTipValue(QString());
+  if (drawing != drawingShown_) showUndoState();
 }
 
 QString MainWindow::constraintText() const { return constraintLabel_ ? constraintLabel_->text() : QString(); }
@@ -4964,7 +4997,11 @@ void MainWindow::setMeasurement(const QString& label, const QString& value) {
   measurementLabel_->setText(label);
   if (userTyping_) return;
   const auto [shown, unit] = splitUnit(label, value);
+  // Lane modeltools1: the size also by the cursor while something is being drawn.
+  const bool drawing = active_ && active_->underway() && !shown.isEmpty();
+  viewport_->setTipValue(!drawing ? QString() : unit.isEmpty() || unit == QStringLiteral("°") ? shown + unit : shown + QStringLiteral(" ") + unit);
   measurement_->setText(shown);
+  shownValue_ = measurement_->text();
   measurementUnit_->setText(shown.isEmpty() && label.isEmpty() ? QString() : unit);
   measurementFresh_ = !shown.isEmpty();
 }
@@ -5295,7 +5332,19 @@ void MainWindow::refreshPanels() {
       }
     if (!area.IsNull() || viewport_->selectedRoomAreaShown()) viewport_->setSelectedRoomArea(area);
   }
+  showUndoState();
+}
+
+void MainWindow::showUndoState() {
+  if (!undoAction_ || !redoAction_) return;
   const auto& h = modeler_.history();
+  drawingShown_ = active_ && active_->underway();
+  if (drawingShown_) {  // lane modeltools1: Ctrl+Z takes back from what is being drawn, also before anything was made
+    undoAction_->setEnabled(true);
+    undoAction_->setText(tr("元に戻す: 作図の途中"));
+    redoAction_->setEnabled(false);
+    return;
+  }
   undoAction_->setEnabled(h.canUndo());
   redoAction_->setEnabled(h.canRedo());
   undoAction_->setText(h.canUndo() ? tr("元に戻す: %1").arg(stepName(h.undoName()))
@@ -8259,7 +8308,10 @@ bool MainWindow::alignSelection(int axis, int edge) {
 }
 
 void MainWindow::commitMeasurement() {
-  const bool typed = userTyping_;
+  // Lane modeltools1: a value set in the box without keys counts as typed too (only for the line, whose bare Enter is new).
+  const bool typed = userTyping_ || (active_ == lineTool_.get() && measurement_->text() != shownValue_);
+  shownValue_ = measurement_->text();
+  viewport_->setTipValue(QString());
   QString text = measurement_->text().trimmed();
   // Typed with a Japanese IME: full-width digits, signs and unit letters
   // and the ideographic comma read as the plain ones ("３０００，" =
@@ -8277,10 +8329,11 @@ void MainWindow::commitMeasurement() {
   userTyping_ = false;
   // Enter without typing finishes a wall run / slab outline (the box only
   // shows the current length then).
-  if (!typed && (active_ == wallTool_.get() || active_ == slabTool_.get() || active_ == roofTool_.get() || active_ == stairTool_.get() ||
+  if (!typed && (active_ == lineTool_.get() || active_ == wallTool_.get() || active_ == slabTool_.get() || active_ == roofTool_.get() || active_ == stairTool_.get() ||
                  active_ == memberTool_.get() || active_ == fenceTool_.get() || active_ == pipeRunTool_.get() ||
                  dynamic_cast<SurfaceTool*>(active_))) {
     viewport_->toolCall([&] { active_->applyMeasurement(QString()); });
+    refreshConstraints();
     viewport_->setFocus();
     return;
   }
@@ -8290,7 +8343,58 @@ void MainWindow::commitMeasurement() {
   viewport_->setFocus();
 }
 
+void MainWindow::showTyped() {
+  viewport_->setTipValue(measurement_->text().isEmpty() ? QString() : tr("入力 %1").arg(measurement_->text()));
+}
+
+bool MainWindow::takeBackInput() {
+  if (!active_ || !active_->underway()) return false;
+  userTyping_ = false;
+  measurementFresh_ = true;  // a number half typed goes with it
+  shownValue_ = measurement_->text();
+  viewport_->setTipValue(QString());
+  if (!active_->takeBackPoint()) {
+    dropInput();
+    setStatus(tr("いまの操作をやめました（もう一度 Ctrl+Z で、その前の操作を戻します）"));
+  }
+  refreshConstraints();
+  return true;
+}
+
+void MainWindow::dropInput() {
+  if (!active_) return;
+  userTyping_ = false;
+  // Point by point first: the line's cancel keeps what was drawn.
+  for (int guard = 0; guard < 10000 && active_->underway() && active_->takeBackPoint(); ++guard) {}
+  active_->cancel();
+  active_->activate();
+  refreshConstraints();
+}
+
+QMenu* MainWindow::buildDrawingMenu() {
+  auto* menu = new QMenu(this);
+  menu->setObjectName(QStringLiteral("drawingMenu"));
+  if (active_->canFinishHere()) {
+    menu->addAction(tr("ここで終える（Enter）"), this, [this] {
+      if (!active_ || !active_->canFinishHere()) return;
+      userTyping_ = false;
+      shownValue_ = measurement_->text();
+      QKeyEvent key(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);  // as the key does it, each tool its own way
+      QApplication::sendEvent(viewport_, &key);
+    })->setObjectName(QStringLiteral("drawingFinishAction"));
+  }
+  menu->addAction(tr("1 つ戻す（Ctrl+Z）"), this, [this] { takeBackInput(); })
+      ->setObjectName(QStringLiteral("drawingBackAction"));
+  menu->addAction(tr("やめる"), this, [this] { dropInput(); })->setObjectName(QStringLiteral("drawingDropAction"));
+  menu->addSeparator();
+  menu->addAction(tr("全体表示"), this, [this] { viewport_->fitAll(); });
+  return menu;
+}
+
 void MainWindow::undo() {
+  // Lane modeltools1: while something is being drawn, Ctrl+Z is about that: it used to drop all of it and undo the step
+  // before as well.
+  if (takeBackInput()) return;
   if (active_) active_->cancel();
   modeler_.undo();
   syncEditContext();
@@ -8298,6 +8402,10 @@ void MainWindow::undo() {
 }
 
 void MainWindow::redo() {
+  if (active_ && active_->underway()) {  // lane modeltools1: a line half drawn was kept, and what was to be redone was gone
+    setStatus(tr("作図の途中です。Enter で終えるか Esc でやめてから、やり直します"));
+    return;
+  }
   if (active_) active_->cancel();
   modeler_.redo();
   syncEditContext();
@@ -8474,6 +8582,8 @@ void MainWindow::explodeSelection() {
 }
 
 QMenu* MainWindow::buildContextMenu(const QPoint& pos) {
+  // Lane modeltools1: while drawing, what to do with it; not the menu (and the selection) of whatever lies under the cursor.
+  if (active_ && active_->underway()) return buildDrawingMenu();
   auto* menu = new QMenu(this);
   const doc::Document& document = modeler_.document();
   // What was right-clicked, at the level being edited (a group / component
@@ -8764,6 +8874,7 @@ void MainWindow::newDocument() {
   if (active_) active_->cancel();
   exitGroup();
   modeler_.newDocument();
+  sources_->clear();
   combinedHeightDraft_.reset();
   currentPath_.clear();
   clearRecovery();
@@ -8786,6 +8897,7 @@ bool MainWindow::openFile(const QString& path) {
     return false;
   }
   startRecipeVerification();
+  sources_->clear();
   combinedHeightDraft_.reset();
   currentPath_ = path;
   rememberRecentFile(path);
@@ -9570,12 +9682,19 @@ void MainWindow::showSiteGroundDialog() {
   double ground = 0.0;
   for (const doc::FloorLevel& level : doc.settings().levels)
     if (level.name == "GL") ground = level.elevation;
-  if (selectedBuilding.empty() && (outline.empty() || outline == site->outline || !doc.siteBoundaryGeometry(outline))) {
+  // Lane codereview4: a line or a face drawn to be the outline, that does not close or crosses itself, is refused below: not the one
+  // given before in its place without a word.
+  const auto* chosen = selection_.size() == 1 ? doc.find(selection_.front()) : nullptr;
+  const bool drawnOutline = chosen && chosen->id != site->outline && !chosen->attributes.count("kind") &&
+                            (chosen->kind() == doc::ObjectKind::Curve || chosen->kind() == doc::ObjectKind::Face);
+  if (selectedBuilding.empty() && !drawnOutline && (outline.empty() || outline == site->outline || !doc.siteBoundaryGeometry(outline))) {
     if (previous && doc.siteBoundaryGeometry(previous->outline)) {
       outline = previous->outline;
     } else {
-      // Drawn already: the last plain outline on the ground within the site (under the walls it can hardly be clicked).
+      // Drawn already: the one plain outline on the ground within the site (under the walls it can hardly be clicked). Lane
+      // codereview4: of several (a parking space, a terrace) the last was taken, and its heights made the 地盤面: which one is asked.
       outline.clear();
+      int candidates = 0;
       const auto siteBox = doc.find(site->outline) ? doc.worldBounds(*doc.find(site->outline)) : Bnd_Box();
       for (const auto& o : doc.objects()) {
         if (o.id == site->outline || o.attributes.count("kind") || !o.parent.empty() || !doc.isVisible(o.id)) continue;
@@ -9584,7 +9703,12 @@ void MainWindow::showSiteGroundDialog() {
         if (box.IsVoid() || siteBox.IsVoid() || std::abs(box.CornerMin().Z() - ground) > 1000 || box.CornerMin().X() < siteBox.CornerMin().X() - 1 ||
             box.CornerMin().Y() < siteBox.CornerMin().Y() - 1 || box.CornerMax().X() > siteBox.CornerMax().X() + 1 || box.CornerMax().Y() > siteBox.CornerMax().Y() + 1)
           continue;
-        if (doc.siteBoundaryGeometry(o.id)) outline = o.id;
+        if (doc.siteBoundaryGeometry(o.id)) outline = o.id, ++candidates;
+      }
+      if (candidates > 1) {
+        showPlanAt(ground, QStringLiteral("GL"));
+        reportError(tr("敷地の中に閉じた輪郭が %1 つあります。建物が地面に接する輪郭を1つ選んでから、もう一度押します").arg(candidates));
+        return;
       }
     }
     if (outline.empty() || outline == site->outline) {
@@ -12704,12 +12828,20 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
     std::map<doc::ObjectId, std::vector<std::size_t>> at{{host, {static_cast<std::size_t>(index)}}};
     for (const auto* r : others) at[r->host].push_back(r->index);
     std::vector<doc::EnvelopeEdit> frames;
+    // Lane codereview4: the frame of the opening itself as it is chosen (「未入力」 too); the others' only where none is given.
+    const std::string chosenFrame = frame->currentData().toString().toStdString();
     for (const auto& [wall, indices] : at)
       for (const std::size_t i : indices) {
+        const bool itself = wall == host && static_cast<int>(i) == index;
+        if (itself ? frame->currentData().toString() == frameBefore
+                   : chosenFrame.empty() || std::any_of(others.begin(), others.end(), [&](const doc::OpeningRow* r) {
+                       return r->host == wall && r->index == i && !doc::envelopeFrameOf(modeler_.document(), wall, r->openingId).empty();
+                     }))
+          continue;
         doc::EnvelopeEdit edit;
         edit.id = wall;
         edit.index = i;
-        edit.frame = frame->currentData().toString().toStdString();
+        edit.frame = chosenFrame;
         frames.push_back(std::move(edit));
       }
     modeler_.history().beginGroup("Opening Performance");
@@ -12720,7 +12852,7 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
                                             shading->currentData().toString().toStdString());
       if (!done) break;
     }
-    if (done && frame->currentIndex() > 0) done = doc::setEnvelopeInputs(modeler_, frames);
+    if (done && !frames.empty()) done = doc::setEnvelopeInputs(modeler_, frames);
     if (done) modeler_.history().endGroup();
     else modeler_.history().abortGroup();
     if (report(done)) setStatus(tr("開口 %1 か所の性能を決めました（Ctrl+Z で戻せます）").arg(others.size() + 1));

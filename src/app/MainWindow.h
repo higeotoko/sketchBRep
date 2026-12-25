@@ -35,6 +35,7 @@ namespace sbr::app {
 
 class AiBridge;
 class SnapSwitches;  // lane snaps
+class SourceMemory;  // lane trialwalk2
 struct EnergyWebSend;  // docs/lanes/energy4.md (EnergyWebClient.h)
 struct HouseWebSend;   // docs/lanes/energy5.md (EnergyWebClient.h)
 class MaterialsPanel;
@@ -566,6 +567,17 @@ class MainWindow : public QMainWindow, public ToolHost {
   QLabel* contextLabel_ = nullptr;
   QLineEdit* measurement_ = nullptr;
   bool userTyping_ = false;
+  // Lane modeltools1 (docs/lanes/modeltools1.md): the number being typed, by the cursor; what is being drawn taken back a
+  // point (Ctrl+Z), or dropped whole; the menu of a right click while drawing.
+  void showTyped();
+  void showUndoState();
+  bool drawingShown_ = false;  // the undo action speaks of the drawing under way
+  bool takeBackInput();
+  void dropInput();
+  QMenu* buildDrawingMenu();
+  // What the box showed when it was last written by the program (or its value was used): another text there was put in by
+  // a person or the AI (ui_set), also when no key was pressed.
+  QString shownValue_;
 
   std::unique_ptr<SelectTool> selectTool_;
   std::unique_ptr<LineTool> lineTool_;
@@ -590,6 +602,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   std::unique_ptr<SlabTool> slabTool_;
   std::unique_ptr<OpeningTool> openingTool_;
   std::unique_ptr<DoorSwingTool> doorSwingTool_;  // docs/188
+  SourceMemory* sources_ = nullptr;  // lane trialwalk2: the papers named since the file was opened (a child of this window)
   doc::Modeler::Clipboard clipboard_;
   // An opening copied with Ctrl+C (docs/126): Ctrl+V pastes it into a wall where clicked.
   std::optional<PasteTool::CopiedOpening> copiedOpening_;

@@ -94,9 +94,7 @@ draw::Table intakeDrawingList(const IntakeReview& review) {
 }
 
 bool applicationFloorAreaKnown(const AreaTable& area) {
-  return area.legalTotal > 0 && std::all_of(area.rows.begin(), area.rows.end(), [](const AreaRow& floor) {
-           return floor.legalKnown && floor.unreadableWalls == 0;
-         });
+  return area.legalTotal > 0 && legalFloorKnown(area);  // lane codereview4: the one reading of the 計画概要, the 容積率 and this
 }
 
 IntakeReview intakeReview(const Document& document, const DrawingSet* set, const std::string& setError,

@@ -120,6 +120,17 @@
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Operations.h"
 #include "sbr/geom/Validation.h"
+#ifdef _WIN32  // QCOMPARE of json values asks for every Qt type's members: MSG has to be a whole class (newer MSVC, CI)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#undef near
+#undef far
+#endif
 
 using namespace sbr;
 using namespace sbr::app;
@@ -6134,8 +6145,10 @@ void GuiPhase1::scaleToolFactorAndLength() {
   doc::Modeler& m = f.window.modeler();
   const doc::ObjectId box = f.box(0, 0, 1000, 1000, 1000);
   f.window.activateTool(MainWindow::ToolId::Scale);
-  click(f.vp, f.vp->toWidget(gp_Pnt(0, 0, 0)));  // nothing selected yet
+  // Nothing selected yet, and nothing where it is clicked (lane modeltools1: a click on a thing takes that thing, as Move's).
+  click(f.vp, f.vp->toWidget(gp_Pnt(1800, 0, 0)));
   QVERIFY(!f.window.lastError().isEmpty());
+  QVERIFY(f.window.selection().empty());
   f.window.setSelection({box});
   const std::size_t steps = m.history().undoCount();
   click(f.vp, f.vp->toWidget(gp_Pnt(0, 0, 0)));     // fixed point: origin
@@ -16010,6 +16023,7 @@ void GuiPhase1::roofToolDrawsARoofWhoseSizesAreChangedInThePanel() {
   QVERIFY2(f.window.lastError().isEmpty(),qPrintable(f.window.lastError()));
   QCOMPARE(m.document().objects().size(),std::size_t(1));
   const doc::ObjectId roof=m.document().objects().front().id;
+  QVERIFY(f.window.selection().size()==1&&f.window.selection().front()==roof);  // lane trialwalk2: chosen, its sizes in the panel
   QCOMPARE(QString::fromStdString(m.document().find(roof)->attributes.at("kind")),QStringLiteral("roof"));
   auto info=m.roofInfo(roof);
   QVERIFY2(info,info?"":info.error().c_str());

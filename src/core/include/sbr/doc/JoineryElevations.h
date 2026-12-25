@@ -23,6 +23,7 @@ std::vector<JoineryElevationSheet> joineryElevationSheets(const Document& docume
 // By mark: the rooms its openings are in (an inner one: 「廊下―洗面所」), and their glass, each once.
 struct JoineryWords {
   std::vector<std::string> rooms, glass;
+  bool inner = true;  // lane codereview4: every one of them in an inner wall (by the schedule, not by the mark's letter)
 };
 std::map<std::string, JoineryWords> joineryWords(const Document& document);
 }  // namespace sbr::doc

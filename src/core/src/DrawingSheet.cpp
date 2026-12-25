@@ -1035,6 +1035,13 @@ std::string viewKey(const std::string& title) { return title + "|view||0,0"; }
 bool isMarkSymbol(const Item& i) {
   return i.kind == Item::Kind::Polyline && i.closed && (i.points.size() == 3 || (i.points.size() == 4 && i.pen == Pen::Hidden));
 }
+// Lane drawpolish3 (例題I 耐力壁配置図: 「廊下・玄関」 took a side off column 31's box): the small box a column's number stands in.
+bool isNumberBox(const Item& i, double scale) {
+  if (i.kind != Item::Kind::Polyline || !i.closed || i.points.size() != 4 || i.pen == Pen::Cut) return false;
+  Box b;
+  for (const gp_Pnt2d& p : i.points) b.add(p);
+  return std::max(b.x1 - b.x0, b.y1 - b.y0) <= 4.5 * scale && std::min(b.x1 - b.x0, b.y1 - b.y0) >= 2.0 * scale;
+}
 
 template <typename Inside>
 bool placeOnWhite(Item& label, const gp_Pnt2d& start, const Box& area, Inside inside, const std::vector<Item>& items, double scale,
@@ -1047,7 +1054,7 @@ bool placeOnWhite(Item& label, const gp_Pnt2d& start, const Box& area, Inside in
   std::vector<Item> kept;  // what the words do not go over
   for (const Item& i : items) {
     const bool keep = (i.kind == Item::Kind::Text && !i.text.empty()) || i.pen == Pen::Cut || i.kind == Item::Kind::Arc ||
-                      i.pen == Pen::GridLabel || isMarkSymbol(i);
+                      i.pen == Pen::GridLabel || isMarkSymbol(i) || isNumberBox(i, scale);
     if (!keep) continue;
     Box b;
     extentOf(i, scale, b);
@@ -1271,7 +1278,7 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
                        const std::string& drawing, const std::map<std::string, gp_Vec2d>& placed,
                        const std::vector<std::vector<gp_Pnt2d>>& roomAreas = {}, int angle = 45, bool sitePlan = false,
                        const std::map<std::string, LabelEdit>& edits = {}, const std::vector<Box>& keepOff = {},
-                       std::vector<std::string>* onWhite = nullptr, double room = 1e300) {
+                       std::vector<std::string>* onWhite = nullptr, double room = 1e300, bool nameEnough = false) {
   if (marks.empty()) return;
   // Lane draw3 (N-9): the tiers of dimensions (keepOff): no word of a mark in them.
   const auto offTheTiers = [&](const Item& candidate) {
@@ -1296,7 +1303,27 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
   std::vector<std::pair<gp_Pnt2d, Item>> margin;  // lane layout: the words laid in the margin's column
   std::vector<std::pair<const View::BracingMark*, Item>> materials;  // lane look3: placed last, clear of every other leader
   std::set<std::string> areaKeys;  // lane drawpolish1: words of an area (a room, a paving): their tip is in it, on no line
-  for (const View::BracingMark& mark : marks) {
+  // Lane drawpolish3 (例題K 建具キープラン: 「WD1」 of the bathroom in the 食品庫, the 食品庫's name out of the building): in the
+  // construction set a small room's name first, then the openings' marks round it.
+  std::vector<const View::BracingMark*> ordered;
+  for (const View::BracingMark& mark : marks) ordered.push_back(&mark);
+  if (nameEnough)
+    std::stable_partition(ordered.begin(), ordered.end(), [&](const View::BracingMark* m) {
+      if (!m->room) return false;
+      double least = 1e300;
+      for (const auto& area : roomAreas) {
+        if (area.size() < 3 || !insidePolygon(m->at, area)) continue;
+        double twice = 0.0;
+        for (std::size_t k = 0; k < area.size(); ++k) {
+          const gp_Pnt2d &p = area[k], &q = area[(k + 1) % area.size()];
+          twice += p.X() * q.Y() - q.X() * p.Y();
+        }
+        least = std::min(least, std::abs(twice) / 2);
+      }
+      return least < 5.0e6;
+    });
+  for (const View::BracingMark* one : ordered) {
+    const View::BracingMark& mark = *one;
     Item label = text(mark.opening || mark.room ? Pen::Text : Pen::Visible, mark.at, mark.text, mark.height, 1, 1);
     // docs/365: where the person put it, if they did (a leader back to the point when it is away from it).
     label.labelAnchor = mark.at;
@@ -1315,6 +1342,17 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
     if (mark.material) {
       materials.emplace_back(&mark, std::move(label));
       continue;
+    }
+    if (mark.on.size() == 2 && onWhite) {  // lane drawpolish3
+      Box own;
+      own.add(mark.on[0]);
+      own.add(mark.on[1]);
+      if (placeOnWhite(label, mark.at, own, [](const Item&) { return true; }, items, scale)) {
+        onWhite->push_back(label.labelKey);
+        extentOf(label, scale, occupied);
+        items.push_back(std::move(label));
+        continue;
+      }
     }
     if (mark.within) {
       // Lane hlast (見1): no clear place anywhere in the room as cut: laid in the margin's column with a leader to the room
@@ -1424,10 +1462,14 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
         if (i.kind == Item::Kind::Text) written.push_back(&i);
       const double cot = 1.0 / std::tan(angle * M_PI / 180.0);
       const double w = textWidth(label.text, label.height) * scale;
-      const gp_Pnt2d tip = mark.target.value_or(mark.at);  // lane drawpolish1: on what the words name
+      gp_Pnt2d tip = mark.target.value_or(mark.at);  // lane drawpolish1: on what the words name
       const double own = (mark.target ? 1.2 : 0.8) * scale;  // its own symbol's lines there
-      const bool outRight = tip.X() >= (siteBox.x0 + siteBox.x1) / 2, outUp = tip.Y() >= (siteBox.y0 + siteBox.y1) / 2;
       bool done = false;
+      std::vector<gp_Pnt2d> tips{tip};  // lane drawpolish3: a pipe's, then its other places
+      tips.insert(tips.end(), mark.seenAt.begin(), mark.seenAt.end());
+      for (std::size_t t = 0; t < tips.size() && !done; ++t) {
+      tip = tips[t];
+      const bool outRight = tip.X() >= (siteBox.x0 + siteBox.x1) / 2, outUp = tip.Y() >= (siteBox.y0 + siteBox.y1) / 2;
       for (int ring = 0; ring < 8 && !done; ++ring)
         for (int q = 0; q < 4 && !done; ++q) {
           const bool right = q < 2 ? outRight : !outRight, up = q % 2 == 0 ? outUp : !outUp;
@@ -1445,6 +1487,7 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
           }
           done = wordsClear;
         }
+      }
       if (done) {
         leaders.emplace_back(tip, label.points.front());
         extentOf(label, scale, occupied);
@@ -1487,7 +1530,19 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
           return textFitsInside(c, *room, scale, 0.3) &&
                  std::none_of(within.begin(), within.end(), [&](const auto* other) { return insidePolygon(c.points.front(), *other); });
         };
-        if (placeOnWhite(label, mark.at, area, inRoom, items, scale) || placeOnWhite(label, mark.at, area, inRoom, items, scale, true)) {
+        const auto inTheRoom = [&] {
+          return placeOnWhite(label, mark.at, area, inRoom, items, scale) || placeOnWhite(label, mark.at, area, inRoom, items, scale, true);
+        };
+        bool written = inTheRoom();
+        // Lane drawpolish3 (例題Hほか 耐力壁配置図「物入 0.82 m²」「トイレ 1.65 m²」 on leaders across the plan): the name alone in
+        // the room before the two outside it, where the area is on another sheet of the set (`nameEnough`).
+        if (const auto area2 = label.text.find("  "); !written && nameEnough && area2 != std::string::npos && area2 > 0) {
+          const std::string whole = label.text;
+          label.text.erase(area2);
+          label.angle = 0.0;
+          if (!(written = inTheRoom())) label.text = whole;
+        }
+        if (written) {
           onWhite->push_back(label.labelKey);
           extentOf(label, scale, occupied);
           items.push_back(std::move(label));
@@ -1495,6 +1550,125 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
         }
         label.angle = 0.0;
       }
+    }
+    // Lane drawpolish3 (例題E・F・I・J・N 柱頭柱脚金物算定平面図 and 耐力壁配置図, 軸組図「受け梁」): the short words of a mark on a
+    // leader (a wall's A, a column's (と)) stand where the leader is seen: far enough to the side for its slant (straight up
+    // or along, it lay on the grid line or the wall and was not there to see), and no nearer to another mark's point than
+    // to their own (「(と)」 of one column right beside the next).
+    const std::size_t letters = static_cast<std::size_t>(std::count_if(mark.text.begin(), mark.text.end(), [](unsigned char c) { return (c & 0xC0) != 0x80; }));
+    // A column's joint first right by the column (over, under, beside it), over a grid line if need be (it stops at the
+    // words): no leader to follow.
+    // Lane drawpolish4: the column's number before it (「12：(と)」, lane sheeteyes1) is for a mark away from its column: right
+    // by it, its box says the number.
+    const std::string colon = "：";
+    const std::size_t numbered = mark.text.find(colon);
+    const std::string joint = numbered != std::string::npos && numbered > 0 && mark.text.find_first_not_of("0123456789") == numbered
+                                  ? mark.text.substr(numbered + colon.size()) : mark.text;
+    const auto jointLetters = std::count_if(joint.begin(), joint.end(), [](unsigned char c) { return (c & 0xC0) != 0x80; });
+    // (and a wall's A on the 耐力壁配置図, by the middle of its wall: 例題J, the A of one wall over the next one's)
+    const bool wallMark = drawing.find("耐力壁配置図") != std::string::npos && !mark.text.empty() && mark.text.size() <= 5 && mark.text.front() >= 'A' && mark.text.front() <= 'Z';
+    if (nameEnough && mark.target && !toMargin && !sitePlan && jointLetters <= 6 &&
+        (wallMark || joint.rfind("(", 0) == 0 || joint.rfind("柱頭(", 0) == 0 || joint.rfind("柱脚(", 0) == 0)) {
+      const gp_Pnt2d tip = *mark.target;
+      const std::string whole = label.text;
+      if (whole == mark.text) label.text = joint;
+      const double w = textWidth(label.text, label.height) * scale / 2, h = label.height * scale / 2;
+      std::vector<Item> withoutGrid;
+      for (const Item& i : items)
+        if (i.pen != Pen::Grid || i.kind == Item::Kind::Text) withoutGrid.push_back(i);
+      const auto toBox = [&](const gp_Pnt2d& p, const gp_Pnt2d& c) {
+        return std::hypot(std::max(0.0, std::abs(p.X() - c.X()) - w), std::max(0.0, std::abs(p.Y() - c.Y()) - h));
+      };
+      const gp_Pnt2d first = label.points.front();
+      std::vector<Item> kept;  // and over the thin lines, which stop at the words
+      for (const Item& i : withoutGrid)
+        if (i.kind == Item::Kind::Text || i.kind == Item::Kind::Arc || i.pen == Pen::Cut || i.closed) kept.push_back(i);
+      bool by = false, white = false;
+      for (const bool over : {false, true})
+      for (double gap2 = 1.6; gap2 < 3.6 && !by; gap2 += 0.4)
+        for (const auto& [sx, sy] : {std::pair{0.0, 1.0}, std::pair{0.0, -1.0}, std::pair{1.0, 0.0}, std::pair{-1.0, 0.0}, std::pair{1.0, 1.0},
+                                     std::pair{-1.0, 1.0}, std::pair{1.0, -1.0}, std::pair{-1.0, -1.0}}) {
+          const gp_Pnt2d c(tip.X() + sx * (w + gap2 * scale), tip.Y() + sy * (h + (sx != 0 ? 0.4 : gap2) * scale));
+          label.points.front() = c;
+          const bool own = std::none_of(marks.begin(), marks.end(), [&](const View::BracingMark& o) {
+            return o.target && !o.target->IsEqual(tip, 1.0) && toBox(*o.target, c) < toBox(tip, c) + (over ? 0.3 : 1.0) * scale;
+          });
+          if (over && !onWhite) break;
+          if ((by = own && textIsClear(label, over ? kept : withoutGrid, scale, 0.3) && (over || offTheTiers(label)))) {
+            white = over;
+            break;
+          }
+        }
+      if (by) {
+        label.pen = Pen::Text;
+        if (white) onWhite->push_back(label.labelKey);
+        extentOf(label, scale, occupied);
+        items.push_back(std::move(label));
+        continue;
+      }
+      label.points.front() = first;
+      label.text = whole;
+    }
+    if (nameEnough && mark.target && !toMargin && !mark.opening && !sitePlan && letters <= (joint == mark.text ? 4u : 8u)) {
+      const gp_Pnt2d tip = *mark.target;
+      const double half = textWidth(label.text, label.height) * scale / 2;
+      const gp_Pnt2d first = label.points.front();
+      const auto reads = [&](const Item& candidate) {
+        const gp_Pnt2d c = candidate.points.front();
+        const double dx = std::abs(c.X() - tip.X()) - half, dy = std::abs(c.Y() - tip.Y());
+        if (dy < 1.2 * scale || dx < dy * std::cos(angle * M_PI / 180.0) / std::sin(angle * M_PI / 180.0) + 1.5 * scale) return false;
+        for (const View::BracingMark& other : marks)
+          if (other.target && !other.target->IsEqual(tip, 1.0) && other.target->Distance(c) < tip.Distance(c)) return false;
+        return isClear(candidate);
+      };
+      bool placedBeside = false;
+      for (const double dy : {2.5, 3.5, 4.5, 6.0, 7.5, 9.0}) {
+        for (const auto& [sx, sy] : {std::pair{-1.0, 1.0}, std::pair{1.0, 1.0}, std::pair{-1.0, -1.0}, std::pair{1.0, -1.0}}) {
+          const double run = dy * std::cos(angle * M_PI / 180.0) / std::sin(angle * M_PI / 180.0) + 2.6;
+          label.points.front() = gp_Pnt2d(tip.X() + sx * (run * scale + half), tip.Y() + sy * dy * scale);
+          if ((placedBeside = reads(label))) break;
+        }
+        if (placedBeside) break;
+      }
+      if (placedBeside) {
+        leaders.emplace_back(tip, label.points.front());
+        extentOf(label, scale, occupied);
+        items.push_back(std::move(label));
+        continue;
+      }
+      label.points.front() = first;
+    }
+    // Lane drawpolish3 (例題K 基礎・土台伏図「人通口 W600」): in the construction set no words straight up, down or beside their
+    // point with their leader along a line of the drawing (a grid line, a stem): it was not there to see.
+    const auto leaderSeen = [&](const Item& candidate) {
+      if (!isClear(candidate)) return false;
+      const gp_Pnt2d tip = mark.target.value_or(mark.at), c = candidate.points.front();
+      const double half = textWidth(candidate.text, candidate.height) * scale / 2;
+      const double dx = std::abs(c.X() - tip.X()), dy = std::abs(c.Y() - tip.Y());
+      const bool up = dx < half && dy > 3.0 * scale, level = dy < 1.5 * scale && dx > half + 2.0 * scale;
+      if (!up && !level) return true;
+      const auto of = [&](const gp_Pnt2d& p) { return up ? std::pair{p.X() - tip.X(), p.Y()} : std::pair{p.Y() - tip.Y(), p.X()}; };
+      const double from = of(tip).second, to = of(c).second;
+      for (const Item& i : items) {
+        if ((i.kind != Item::Kind::Line && i.kind != Item::Kind::Polyline) || i.points.size() < 2) continue;
+        for (std::size_t k = 0; k + 1 < i.points.size(); ++k) {
+          const auto [a, s] = of(i.points[k]);
+          const auto [b, e] = of(i.points[k + 1]);
+          if (std::abs(a) > 0.7 * scale || std::abs(b) > 0.7 * scale) continue;
+          if (std::min(std::max(s, e), std::max(from, to)) - std::max(std::min(s, e), std::min(from, to)) > 1.5 * scale) return false;
+        }
+      }
+      return true;
+    };
+    if (nameEnough && !toMargin && !mark.opening && !mark.room && !isClear(label)) {
+      const gp_Pnt2d first = label.points.front();
+      if (findNearbyPosition(label, scale, 12, leaderSeen)) {
+        leaders.emplace_back(mark.target.value_or(mark.at), label.points.front());
+        extentOf(label, scale, occupied);
+        items.push_back(std::move(label));
+        continue;
+      }
+      label.points.front() = first;
     }
     const bool clear = toMargin ? findNearbyPosition(label, scale, 6, isClear)
                                 : (isClear(label) || findNearbyPosition(label, scale, mark.opening ? 4 : 12, isClear) ||
@@ -4016,6 +4190,33 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     }
     items = std::move(kept);
   }
+  // Lane drawpolish3 (例題H・I・K の立面図「敷地境界線」「道路境界線」 with a dimension through them): a boundary's name along its
+  // upright line slides down the line to where no line but the ones stopping at words crosses it.
+  for (std::size_t k = 0; k < items.size(); ++k) {
+    if (items[k].kind != Item::Kind::Text || items[k].pen != Pen::Text || items[k].byHand || std::abs(items[k].angle - M_PI / 2) > 1e-6 ||
+        items[k].text.find("境界線") == std::string::npos)
+      continue;
+    const gp_Pnt2d start = items[k].points.front();
+    std::optional<double> foot;
+    std::vector<Item> others;
+    for (std::size_t j = 0; j < items.size(); ++j) {
+      const Item& o = items[j];
+      if (j == k || o.pen == Pen::Grid || o.pen == Pen::Level || o.pen == Pen::Hidden || o.pen == Pen::HeightLimit || o.pen == Pen::HeightReview) continue;
+      if (o.pen == Pen::Boundary) {
+        if (o.points.size() == 2 && std::abs(o.points[0].X() - o.points[1].X()) < 1.0 && std::abs(o.points[0].X() - start.X()) < 2.0 * s)
+          foot = std::min(o.points[0].Y(), o.points[1].Y());
+        continue;
+      }
+      others.push_back(o);
+    }
+    if (!foot || textIsClear(items[k], others, s, 0.3)) continue;
+    const double length = textWidth(items[k].text, items[k].height) * s;
+    for (double down = 1.0 * s; start.Y() - down - length > *foot + 1.0 * s; down += 1.0 * s) {
+      items[k].points.front().SetY(start.Y() - down);
+      if (textIsClear(items[k], others, s, 0.3)) break;
+      items[k].points.front() = start;
+    }
+  }
   std::vector<std::string> onWhite;  // lane draw3: the rooms' names written in their rooms over thin lines (by labelKey)
   {
     // docs/366: the rooms' floors a room's name written outside keeps off (a plan's rooms, a bracing plan's tags).
@@ -4030,7 +4231,12 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
                       view.spec.kind == ViewKind::SitePlan, spec.labelEdits, tierBands,
                       // Lane ceiling2: a name of the construction set's 電灯・コンセント図 has been tried all over its room
                       // (nameInRooms): out on its leader, not over the lines of a hall whose outline holds a small room's too.
-                      (view.floorPlan && !view.spec.electricalInFull) || view.spec.kind == ViewKind::Section ? &onWhite : nullptr, room);  // lane hlast, lane f6, lane draw3
+                      // Lane drawpolish3: the 断熱範囲図 and the 耐力壁配置図 as the floor plans.
+                      (view.floorPlan && !view.spec.electricalInFull) || view.spec.kind == ViewKind::Section ||
+                              (view.spec.kind == ViewKind::Plan && (view.spec.insulation || !view.spec.bracingFloor.empty()))
+                          ? &onWhite
+                          : nullptr,
+                      room, view.spec.workInFull || view.spec.forWork);  // lane hlast, lane f6, lane draw3
   }
   // Lane draw3 (A-11・S-16): the thin lines under a room's name written in its room over them stop short of it (白抜き):
   // the lines and polylines other than the walls' cut, the frame and the words' own leaders.
@@ -4045,7 +4251,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     for (Item& item : items) {
       const bool thin = item.pen != Pen::Cut && item.pen != Pen::Frame && item.pen != Pen::TitleBlock && item.pen != Pen::Text &&
                         item.points.size() >= 2 && (item.kind == Item::Kind::Line || item.kind == Item::Kind::Polyline) &&
-                        !isMarkSymbol(item);
+                        !isMarkSymbol(item) && !isNumberBox(item, s);
       if (!thin || words.empty()) {
         kept.push_back(std::move(item));
         continue;
@@ -4176,6 +4382,20 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       // docs/356: and the leaders (notes' lines): one ran through another member's label on the framing elevations.
       // docs/369: and the fire spread lines (延焼ライン): one ran through a smoke detector's 煙 on a plan.
       // Lane draftfix: and an earth floor's pattern (tile joints, hatch), cleared round the words written on it.
+      // Lane drawpolish4 (立面図の「道路境界線」、天井伏図の器具の寸法): in the construction set a dimension's line, or one seen,
+      // that does run through words stops at them too (a tick or a mark's own stroke is left whole).
+      if ((view.spec.workInFull || view.spec.forWork) && (item.pen == Pen::Dimension || item.pen == Pen::Visible) &&
+          item.kind == Item::Kind::Line && item.points.size() == 2 && item.points[0].Distance(item.points[1]) > 3.0 * s) {
+        const auto through = clearOfText(item.points[0], item.points[1], words, s, -0.2);
+        if (through.size() != 1 || !through.front().first.IsEqual(item.points[0], 1e-9) || !through.front().second.IsEqual(item.points[1], 1e-9)) {
+          for (const auto& [p, q] : clearOfText(item.points[0], item.points[1], words, s, 0.3)) {
+            Item piece = item;
+            piece.points = {p, q};
+            kept.push_back(std::move(piece));
+          }
+          continue;
+        }
+      }
       const bool stopping = item.pen == Pen::Grid || item.pen == Pen::Level || item.pen == Pen::Text ||
                             item.pen == Pen::FireLimit3 || item.pen == Pen::FireLimit5 || isFloorPattern(item) || isUnderlay(item);
       // docs/lanes/gfix.md (例題G 2): an open polyline in those pens (the 本管 of the site's drainage, drawn as the centre
@@ -4760,14 +4980,26 @@ void drawTable(const Table& table, const TableSize& size, double left, double to
 }
 }  // namespace
 
-Result<Sheet> tableSheet(const Table& given, const SheetSpec& spec) {
+Result<Sheet> tableSheet(const Table& given, const SheetSpec& spec) { return tablesSheet({given}, spec); }
+
+Result<Sheet> tablesSheet(const std::vector<Table>& given, const SheetSpec& spec) {
   using R = Result<Sheet>;
-  const Table table = withWrappedNotes(given);
   const double s = spec.scale;
   if (!(s > 0) || !std::isfinite(s)) return R::failure("The scale must be positive");
-  if (table.headers.empty()) return R::failure("The table has no columns");
-  const TableSize size = tableSize(table);
-  const double needW = size.w, needH = size.h;
+  constexpr double kBetween = 10.0;  // mm between two tables
+  std::vector<Table> tables;
+  std::vector<TableSize> sizes;
+  std::string title;
+  double needW = 0.0, needH = 0.0;
+  for (const Table& t : given) {
+    tables.push_back(withWrappedNotes(t));
+    if (tables.back().headers.empty()) return R::failure("The table has no columns");
+    sizes.push_back(tableSize(tables.back()));
+    title += (title.empty() ? "" : "・") + tables.back().title;
+    needW = std::max(needW, sizes.back().w);
+    needH += sizes.back().h + (sizes.size() > 1 ? kBetween : 0.0);
+  }
+  if (tables.empty()) return R::failure("The table has no columns");
   // The paper: the smallest that holds it inside the frame, above the title block.
   Sheet sheet;
   sheet.scale = s;
@@ -4800,13 +5032,17 @@ Result<Sheet> tableSheet(const Table& given, const SheetSpec& spec) {
   sheet.paper = paper->name;
   sheet.paperWidth = paper->w;
   sheet.paperHeight = paper->h;
-  sheet.title = table.title;
+  sheet.title = title;
   double ax0, ay0, ax1, ay1;
   area(*paper, ax0, ay0, ax1, ay1);
   std::vector<Item> items;
-  drawTable(table, size, ax0 + kPad, ay1 - kPad, s, items, spec.labelPlacements);
-  if (spec.frame) frameAndTitle(items, paper, spec, table.title, s, false);  // lane hdraw: no scale on a table's sheet
-  finishWords(items, table.title, "cell", spec, s);  // lane f6
+  double top = ay1 - kPad;
+  for (std::size_t k = 0; k < tables.size(); ++k) {
+    drawTable(tables[k], sizes[k], ax0 + kPad, top, s, items, spec.labelPlacements);
+    top -= sizes[k].h + kBetween;
+  }
+  if (spec.frame) frameAndTitle(items, paper, spec, title, s, false);  // lane hdraw: no scale on a table's sheet
+  finishWords(items, title, "cell", spec, s);  // lane f6
   sheet.items = std::move(items);
   return sheet;
 }

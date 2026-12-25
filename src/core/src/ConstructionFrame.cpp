@@ -1710,7 +1710,7 @@ struct Plan {
         bays += (bays.empty() ? "" : "、") + bay.at("from").get<std::string>() + "〜" + bay.at("to").get<std::string>() + "（" +
                 std::to_string(bay.at("storey").get<int>()) + "階・" + std::to_string(bay.at("length_mm").get<long long>()) + "）";
       warnings.push_back("筋かいの長い区画 " + bays + " の途中には柱を立てず、間柱にしました（" + std::to_string(studsFor.size()) +
-                         " か所）。その上の階の柱は胴差・床梁の上に立ちます（受ける梁の大きさは check_upper_column_beams で見ます）。");
+                         " か所）。その上の階の柱は胴差・床梁の上に立ちます（受ける梁の大きさは、申請図の工程 8「上の階の柱を受ける梁（参考）」で見ます。AI は check_upper_column_beams で見ます）。");
     }
     if (!secondaryNotes.empty())
       warnings.push_back("補助の通り芯（secondary_axes）が外周を横切る " + std::to_string(secondaryNotes.size()) +
@@ -7498,7 +7498,7 @@ struct Plan {
       (opening ? overOpening : out ? overOverhang : overRoom)++;
       c.attributes["upper_column_on_beam"] = why;
       if (opening && !c.attributes.count("beam_over_opening"))
-        c.attributes["beam_over_opening"] = "2階の柱が1階の開口の上で胴差・床梁（受け梁）に立ちます（梁の大きさは check_upper_column_beams の参考値）";
+        c.attributes["beam_over_opening"] = "2階の柱が1階の開口の上で胴差・床梁（受け梁）に立ちます（梁の大きさは、申請図の工程 8「上の階の柱を受ける梁（参考）」で見ます）";
       json beams = json::array();
       for (const auto k : under) {
         Piece& b = pieces[k];
@@ -7512,8 +7512,8 @@ struct Plan {
     if (!upperOnBeamNotes.empty())
       warnings.push_back("2階の柱 " + std::to_string(upperOnBeamNotes.size()) + " 本は、下に1階の柱が無く、胴差・床梁（受け梁）の上に立ちます（1階の開口の上 " +
                          std::to_string(overOpening) + "・1階の室の上 " + std::to_string(overRoom) + "・跳ね出しの上 " +
-                         std::to_string(overOverhang) + "）。2階床伏図と軸組図に「上階柱」と「受け梁」を描きます。受け梁の大きさは "
-                         "check_upper_column_beams（参考値）で確かめ、足りなければ梁を大きくする・1階に柱を足す（開口を動かす）を設計で決めます。");
+                         std::to_string(overOverhang) + "）。2階床伏図と軸組図に「上階柱」と「受け梁」を描きます。受け梁の大きさは、"
+                         "申請図の工程 8「上の階の柱を受ける梁（参考）」（AI は check_upper_column_beams）で確かめ、足りなければ梁を大きくする・1階に柱を足す（開口を動かす）を設計で決めます。");
   }
 
   // D-16: the members carrying a balcony and a bay window, read from the model's parts (kind balcony, bay windows).

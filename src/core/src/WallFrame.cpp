@@ -897,7 +897,7 @@ void sizeWallFrameBeams(const doc::Modeler& m, json& args, json& report) {
         }
       } else if (status == "within") {
         entry["status"] = "chosen";
-        entry["why"] = "表の断面で参考値（check_upper_column_beams）の範囲内";
+        entry["why"] = "表の断面で参考値（上の階の柱を受ける梁の照合）の範囲内";
       } else {
         entry["status"] = "要確認";
         entry["why"] = "表で決められません：" + row.value("reason", std::string("未評価"));

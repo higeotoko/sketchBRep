@@ -88,6 +88,8 @@ add_executable(sbr_core_tests
   test_sitefix1.cpp  # docs/lanes/sitefix1.md (納まらない物を図と点検に)
   test_drawpolish1.cpp  # docs/lanes/drawpolish1.md
   test_drawpolish2.cpp  # docs/lanes/drawpolish2.md
+  test_drawpolish3.cpp  # docs/lanes/drawpolish3.md
+  test_drawpolish4.cpp  # docs/lanes/drawpolish4.md
   test_sitefix3.cpp  # docs/lanes/sitefix3.md (実施図の言葉：無い紙・未照査・品番・床下・階段)
   test_wood2.cpp  # docs/lanes/wood2.md (告示1024 集成材・LVL, 告示1113 qa・自沈層, 告示1347 の号)
   test_timber2.cpp  # docs/lanes/timber2.md (告示1452 の Ft・枠組壁工法, 告示1024 のめりこみ・化粧ばり柱, 読めなかった行)
@@ -183,6 +185,7 @@ add_executable(sbr_core_tests
   test_codereview1.cpp  # docs/lanes/codereview1.md
   test_codereview2.cpp  # docs/lanes/codereview2.md
   test_codereview3.cpp  # docs/lanes/codereview3.md
+  test_codereview4.cpp  # docs/lanes/codereview4.md
   test_wallsafe1.cpp  # docs/lanes/wallsafe1.md (the wall quantity and the N value on the unsafe side)
   test_foundation.cpp
   test_foundation_supports.cpp
@@ -928,6 +931,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_uxwalk1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_uxwalk1 COMMAND sbr_uxwalk1_gui_tests)
   set_tests_properties(gui_uxwalk1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_modeltools1_gui_tests test_modeltools1_gui.cpp)  # docs/lanes/modeltools1.md
+  set_target_properties(sbr_modeltools1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_modeltools1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_modeltools1 COMMAND sbr_modeltools1_gui_tests)
+  set_tests_properties(gui_modeltools1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_guidefix1_gui_tests test_guidefix1_gui.cpp)  # docs/lanes/guidefix1.md
   set_target_properties(sbr_guidefix1_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_guidefix1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

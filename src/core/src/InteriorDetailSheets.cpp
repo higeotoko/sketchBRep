@@ -26,6 +26,7 @@
 #include "sbr/doc/Lighting.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SectionDetails.h"
+#include "sbr/draw/SheetCheck.h"
 
 namespace sbr::doc {
 namespace {
@@ -717,10 +718,12 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
     std::string text;
   };
   std::vector<Air> airs;
+  constexpr double kBack[] = {100.0, 180.0, 259.0};  // lane codereview4: from the wall's outer face too, as far as onWall looks
   for (const Modeler::DeviceInfo& d : house.air) {
     const double flow = gp_Vec(*d.airflow).Dot(way) * (d.kind == "supply_vent" ? -1.0 : 1.0);
     const double z = d.position.Z();
-    if (flow < 0.7 || z < floor || z > top + 1.0 || !holds(r.outline, d.position.X() - 100.0 * way.X(), d.position.Y() - 100.0 * way.Y())) continue;
+    if (flow < 0.7 || z < floor || z > top + 1.0 || std::none_of(std::begin(kBack), std::end(kBack), [&](double back) { return holds(r.outline, d.position.X() - back * way.X(), d.position.Y() - back * way.Y()); }))
+      continue;
     const double u = across(d.position);
     if (!onWall(u, along(d.position))) continue;
     const gp_Pnt2d at(u, z);
@@ -800,7 +803,8 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
         v.dimensions.push_back({gp_Pnt2d(axes[k].u, under), gp_Pnt2d(axes[k + 1].u, under), gp_Vec2d(0, -kTier * sp), mm(axes[k + 1].u - axes[k].u)});
       under -= kTier * sp;
     }
-    constexpr double kBubble = 2.3;  // mm on paper
+    double kBubble = 2.3;  // mm on paper; lane drawpolish4: larger only when the longest name (Y10.5) does not go in it at 1.8 mm
+    for (const Named& a : axes) kBubble = std::max(kBubble, wordsWidth(a.name, draw::kSmallestTextMm) / 1.7);
     double lastRow[2] = {-1e300, -1e300};
     bool second = false;
     for (const Named& a : axes) {
@@ -818,7 +822,7 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
       circle.start = 0.0;
       circle.sweep = 2 * std::acos(-1.0);
       v.items.push_back(std::move(circle));
-      Item name = words(c, a.name, wordsWidth(a.name, kMark) < 1.7 * kBubble ? kMark : 1.5);
+      Item name = words(c, a.name, std::clamp(kMark * 1.7 * kBubble / wordsWidth(a.name, kMark), draw::kSmallestTextMm, kMark));  // lane drawpolish4: 「X10」 was 1.5 mm
       name.pen = Pen::GridLabel;
       v.items.push_back(std::move(name));
     }
@@ -1244,7 +1248,7 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
     std::vector<std::string> problems, trimWords, unplaced;
     int guides = 0, proposed = 0;
     bool more = false;  // an a2 …
-    bool close = false, products = false, air = false, furnishings = false, backing = false, backingOpen = false;
+    bool air = false;
     double widest = 0, tallest = 0;
     for (const RoomPlan& p : rooms) {
       if (p.room.level != level) continue;
@@ -1259,10 +1263,7 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
         more = more || l.number > 1;
         guides += d->guides;
         proposed += d->proposed;
-        close = close || d->close;
-        products = products || d->fixtures;
         air = air || d->air;
-        furnishings = furnishings || d->furnishings, backing = backing || d->backing, backingOpen = backingOpen || d->backingOpen;
         k.walls.insert(d->walls.begin(), d->walls.end());
         k.bare = k.bare || d->bareWall;
         for (const std::string& u : d->unplaced) missed.push_back(std::string(kLetters[l.side]) + (l.number > 1 ? std::to_string(l.number) : "") + " の " + u);
@@ -1293,14 +1294,19 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
 
     double room = size->height;  // of the paper, made less when what was put on it did not fit
     std::vector<InteriorDetailSheet> sheets;
-    for (int tries = 0; tries < 6; ++tries, room *= 0.88) {
+    // Lane drawpolish3 (例題J 1FL 展開図 5 at 1:75, its words over each other, and every other sheet with one row): the words
+    // of the dimensions stand a little out of the looks at the ends of a row: a row a little shorter is tried at each
+    // height before the height is made less.
+    double across = size->width;
+    for (int tries = 0; tries < 12; ++tries, room *= tries % 2 == 0 ? 0.88 : 1.0) {
+      across = size->width * (tries % 2 == 0 ? 1.0 : 0.94);
       sheets.clear();
       // Every room's looks in rows no wider than the paper, under the room's words.
       std::vector<Block> blocks;
       for (const Kept& k : kept) {
         std::vector<Block> of;
         for (const Drawn& d : k.looks) {
-          if (of.empty() || of.back().width + kBetween * kScale + d.width > size->width * kScale) of.emplace_back();
+          if (of.empty() || of.back().width + kBetween * kScale + d.width > across * kScale) of.emplace_back();
           Block& b = of.back();
           b.width += (b.looks.empty() ? 0 : kBetween * kScale) + d.width;
           // Their floors on one line.
@@ -1321,10 +1327,16 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
       // The rows of the sheets: blocks side by side while they fit.
       double x = 0, y = 0, row = 0;  // y: down from the sheet's top
       InteriorDetailSheet* sheet = nullptr;
+      // Lane drawpolish4 (例題G 「「下地」の破線は…」 on the last sheet of the storey, which had none): what each sheet's own looks have.
+      struct Has {
+        bool products = false, furnishings = false, backing = false, backingOpen = false, close = false;
+      };
+      std::vector<Has> has;
       for (Block& b : blocks) {
-        if (sheet && x + b.width > size->width * kScale) x = 0, y += row + kBetween * kScale, row = 0;
+        if (sheet && x + b.width > across * kScale) x = 0, y += row + kBetween * kScale, row = 0;
         if (!sheet || (y > 0 || x > 0 ? y + b.height > room * kScale : false)) {
           sheets.emplace_back();
+          has.emplace_back();
           sheet = &sheets.back();
           x = y = row = 0;
         }
@@ -1334,6 +1346,9 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
         sheet->view.items.push_back(segment(Pen::Text, gp_Pnt2d(x, -y - (b.words.size() * kLine + 0.3) * kScale), gp_Pnt2d(x + b.width, -y - (b.words.size() * kLine + 0.3) * kScale)));
         double at = x;
         for (Drawn& d : b.looks) {
+          Has& h = has.back();
+          h.products = h.products || d.fixtures, h.furnishings = h.furnishings || d.furnishings, h.close = h.close || d.close;
+          h.backing = h.backing || d.backing, h.backingOpen = h.backingOpen || d.backingOpen;
           put(sheet->view, d, at, -y - b.height + b.floorAt - d.floorAt);
           at += d.width + kBetween * kScale;
         }
@@ -1358,20 +1373,21 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
         v.calculationNotes.push_back(std::string("a・b・c・d は室の中から見る向き（a：平面図の上、b：右、c：下、d：左）。") +
                                      (more ? "a2・b2 などは、同じ向きの奥や手前にある別の壁。" : ""));
         v.calculationNotes.push_back("○の W・FF・C の中身は「部位の構成表」、開口の符号は「建具表」を見ます。");
-        // Lane refcompare3: a sign's note is on every sheet the sign is on; the rest is on the storey's last.
+        // Lane refcompare3, drawpolish4: a sign's note is on the sheets the sign is on; the rest is on the storey's last.
         const auto drawn = [&](std::initializer_list<const char*> starts) {
           return std::any_of(v.items.begin(), v.items.end(), [&](const Item& i) {
             return i.kind == Item::Kind::Text && std::any_of(starts.begin(), starts.end(), [&](const char* s) { return i.text.rfind(s, 0) == 0; });
           });
         };
-        const bool last = k + 1 == sheets.size();
         if (air && drawn({"給気口 H", "換気扇 H", "レンジフード H"}))
           v.calculationNotes.push_back("○に×は、給気口・換気扇・レンジフードの空気が壁を通る所の印（H は床からの高さ。口と器具の大きさは製品の図による）。");
-        if (furnishings && (last || drawn({"造"}))) v.calculationNotes.push_back("造…は造作の符号です。寸法・材料・仕上・金物は「造作の図」と「造作表」を見ます。");
-        if (backing && (last || drawn({"下地"})))
+        if (has[k].products) v.calculationNotes.push_back("キッチン・洗面化粧台・便器などは、製品の幅と高さの四角で描いています（形は製品の図による）。");
+        if (has[k].furnishings) v.calculationNotes.push_back("造…は造作の符号です。寸法・材料・仕上・金物は「造作の図」と「造作表」を見ます。");
+        if (has[k].backing)
           v.calculationNotes.push_back(std::string("「下地」の破線は、物を壁だけで支える所（手すり・棚・エアコンなど）の印です。石こうボードだけでは支えられないので、合板などの下地を入れます。") +
-                                       (backingOpen && last ? "材料が書いてない所は 下地の材料 " + kOpen + "。" : ""));
-        if (!last) continue;
+                                       (has[k].backingOpen ? "材料が書いてない所は 下地の材料 " + kOpen + "。" : ""));
+        if (has[k].close) v.calculationNotes.push_back("壁に沿って " + mm(kClose) + " mm 以内に並ぶ器具は、位置の寸法を端の 1 つにだけ書いています。");
+        if (k + 1 != sheets.size()) continue;
         const auto listed = [](const std::vector<std::string>& of) {
           std::string w;
           for (const std::string& o : of) w += (w.empty() ? "" : "・") + o;
@@ -1379,8 +1395,6 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
         };
         if (proposed) v.calculationNotes.push_back(proposedDevicesNote(proposed));
         if (guides) v.calculationNotes.push_back("要確認：高さが目安のままのコンセント・スイッチなど " + std::to_string(guides) + " 個（住宅でよくある値。決まりではない）。");
-        if (products) v.calculationNotes.push_back("キッチン・洗面化粧台・便器などは、製品の幅と高さの四角で描いています（形は製品の図による）。");
-        if (close) v.calculationNotes.push_back("壁に沿って " + mm(kClose) + " mm 以内に並ぶ器具は、位置の寸法を端の 1 つにだけ書いています。");
         if (!trimWords.empty()) v.calculationNotes.push_back("高さが読めず、線を描いていない物：" + listed(trimWords) + "。「H60」のように高さを入れると描きます。");
         if (const auto ub = unitBaths.find(level); ub != unitBaths.end()) v.calculationNotes.push_back("ユニットバスの室は描いていません：" + listed(ub->second) + "。");
         if (!unplaced.empty()) v.calculationNotes.push_back("狭くて図に書けなかった記号：" + listed(unplaced) + "。");

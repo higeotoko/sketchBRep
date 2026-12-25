@@ -1110,6 +1110,8 @@ bool levelIsStorey(const std::vector<FloorLevel>& levels, const FloorLevel& leve
 // (1FL and a frame's own 「木造架構 1 1FL」 are the same one, the lowest kept), without the roof's level (RFL) and a loft's floor
 // (ロフトFL; atticFloorLevel). Empty when no level is named as a floor. Every article that asks 「階数」 counts these.
 std::vector<FloorLevel> buildingStoreys(const Document& document);
+// Lane codereview4: with the ground: a storey under it is one by 令1条2号's figures as the 面積の表 has them (the designer's word first).
+bool levelIsBasement(const Document& document, const FloorLevel& level);
 bool levelIsBasement(const FloorLevel& level);  // B1FL・地下1階, or said to be one (FloorLevel::basement)
 
 // Any of the tables as CSV, in the same form (docs/115: the finish schedule).

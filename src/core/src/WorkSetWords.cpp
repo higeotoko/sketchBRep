@@ -251,7 +251,7 @@ void joineryForWork(const Document& document, draw::Table& table) {
     std::string glass = "―", rooms = "―";
     if (const auto it = words.find(row[mark]); !total(row) && it != words.end()) {
       if (!it->second.rooms.empty()) rooms = joined(it->second.rooms);
-      const bool inner = row[mark].rfind("W", 0) == 0;  // WD, WW: the inner walls'
+      const bool inner = it->second.inner;  // lane codereview4: not by the mark (an outer window may be marked 「W1」 by hand)
       glass = !it->second.glass.empty() ? joined(it->second.glass) : plain.count(row[mark]) || inner ? "―" : "未入力";
     }
     row.insert(row.begin() + static_cast<std::ptrdiff_t>(at) + 1, {glass, rooms});
@@ -304,6 +304,9 @@ std::vector<std::string> notesWhole(const draw::Sheet& sheet) {
       note = true;
     } else if (note && !out.empty() && text.rfind("　", 0) == 0) {
       out.back() += trimmed(text);
+    } else if (const std::string stop = "。"; !note && !out.empty() && has(out.back(), "このままでは納まりません") &&
+                                              (out.back().size() < stop.size() || out.back().compare(out.back().size() - stop.size(), stop.size(), stop) != 0)) {
+      out.back() += trimmed(text);  // lane drawpolish4: a table's own note, its lines not set in (例題H 部材符号表)
     } else {
       out.push_back(trimmed(text));
       note = false;
@@ -360,7 +363,7 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
   std::vector<Left> unverified, check, missing;
   const auto rowOf = [](std::vector<Left>& in, const std::string& state, const std::string& what) -> Left& {
     for (Left& l : in)
-      if (l.what == what) return l;
+      if (l.what == what || unspaced(l.what) == unspaced(what)) return l;
     in.push_back({state, what, {}, {}, {}, {}});
     return in.back();
   };
@@ -368,10 +371,25 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
   const auto say = [&](const std::string& sentence, const WorkPaper& p) {
     bool fit = false;
     const std::string close = unspaced(sentence);
+    // Lane drawpolish4 (例題H: the 断熱範囲図 and the 種類の表 say the same insulation too thick in other words): by its name.
+    const auto sameInsulation = [&](const std::string& text) {
+      const std::string kind = "充填断熱「", shut = "」", over = "厚く、";
+      const auto at = text.find(kind);
+      if (at == std::string::npos || !has(text, over) || !has(sentence, over)) return false;
+      const auto end = text.find(shut, at);
+      return end != std::string::npos && has(close, unspaced(text.substr(at, end + shut.size() - at)));
+    };
     for (const SiteFit& f : fits)
-      if (has(close, unspaced(f.text))) addOnce(rowOf(check, "要確認", f.text).sheets, p.number), fit = true;
+      if (has(close, unspaced(f.text)) || sameInsulation(f.text)) addOnce(rowOf(check, "要確認", f.text).sheets, p.number), fit = true;
     if (fit) return;
-    if (has(sentence, "このままでは納まりません")) return;  // the fits in short, with where they are written
+    if (const std::string does = "このままでは納まりません", colon = "）："; has(sentence, does)) {
+      // the fits in short, with where they are written; lane drawpolish3: what only a drawing's own note says does not fit (a
+      // 床下点検口 over a 大引, 床梁 butted with nothing under them, a column with no beam on it) is a row of its own.
+      const auto from = sentence.find(colon);
+      const std::string rest = from == std::string::npos ? std::string() : trimmed(sentence.substr(from + colon.size()));
+      if (!rest.empty() && !has(rest, "の厚さ")) addOnce(rowOf(check, "要確認", rest).sheets, p.number);
+      return;
+    }
     // What the words mean, not something left.
     for (const char* meaning : {"未入力のある行", "未入力：値を", "空欄は", "（未入力は", "未入力の物", "要確認、", "時は要確認", "要確認）", "未入力＝"})
       if (has(sentence, meaning)) return;
@@ -382,6 +400,7 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
     if (has(words, "CH=")) return;                 // a room's line on a drawing: its finishes are in the 仕上げ表's rows
     for (const char* head : {"要確認：", "注：", "※", "未入力："})
       if (words.rfind(head, 0) == 0) words.erase(0, std::string(head).size());
+    if (words.empty() || words == "未入力" || words == "要確認") return;  // lane drawpolish3: of nothing named
     // 「何が：どれ」 in its two columns.
     std::string where;
     const std::string undecided = "（有るか無いかが決まっていません）", colon = "：";
@@ -392,6 +411,8 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
     } else if (const std::size_t c = words.find(colon); c != std::string::npos && c >= 9 && c <= 90 && !leftOpen(words.substr(0, c))) {
       where = words.substr(c + colon.size()), words.erase(c);
       if (where == "未入力" || where == "要確認") where.clear();
+      for (const char* head : {"要確認：", "未入力："})  // lane drawpolish3: the row's own state
+        if (where.rfind(head, 0) == 0) where.erase(0, std::string(head).size());
     }
     Left& l = rowOf(what & 1 ? missing : check, what & 1 ? "未入力" : "要確認", words);
     addOnce(l.where, where);
@@ -413,6 +434,13 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
         for (std::size_t c = 0; c < row.size(); ++c) {
           const std::string cell = oneLine(row[c]);
           cells.insert(cell);
+          // Lane drawpolish3 (例題H S-07「根入れ … 規定外」): a comparison that came out so is the first thing to settle.
+          if (cell == "規定外") {
+            Left& l = rowOf(check, "要確認", title + "の「規定外」");
+            addOnce(l.where, label);
+            addOnce(l.sheets, p.number);
+            continue;
+          }
           const int what = leftOpen(cell);
           if (!what) continue;
           std::string header = c < t->headers.size() ? oneLine(t->headers[c]) : std::string();
@@ -443,6 +471,22 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
       for (const std::string& s : sentences(text)) say(s, p);
     }
     if (stamped) addOnce(rowOf(unverified, "未照査", sheetWithoutPage(p.name)).sheets, p.number);
+  }
+  // Lane drawpolish3: what a drawing's note says of a thing by its name is not said again as one of a table's rows
+  // (「小屋組の振れ止め（令第46条第3項）」 by the 小屋伏図 and in the 仕様表): the table's sheets with it.
+  for (auto* group : {&check, &missing}) {
+    for (Left& said : *group) {
+      if (!said.table.empty()) continue;
+      for (Left& rows : *group) {
+        if (rows.table.empty()) continue;
+        const auto same = std::find(rows.where.begin(), rows.where.end(), shortName(said.what));
+        if (same == rows.where.end()) continue;
+        rows.where.erase(same);
+        for (const std::string& s : rows.sheets) addOnce(said.sheets, s);
+        if (rows.where.empty()) rows.state.clear();  // nothing else in it
+      }
+    }
+    group->erase(std::remove_if(group->begin(), group->end(), [](const Left& l) { return l.state.empty(); }), group->end());
   }
   // A table's columns open in the very same rows are one line (仕上げ表の「床の下地・巾木・壁の下地」).
   for (auto* group : {&check, &missing})

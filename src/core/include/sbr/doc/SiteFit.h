@@ -13,6 +13,11 @@
 //   kitchen_on_earth_floor a kitchen, a cooker or a hood standing over the part of a room that is an earth floor
 //   underfloor_unreached   a part of the underfloor with no 床下点検口 in it and no 人通口 to one that has (UnderfloorReach.h)
 //   underfloor_no_hatch    no 床下点検口 in the model at all
+// Lane drawpolish4 (SiteFitWork.cpp), for the construction set's sheets only:
+//   stud_short, short_piece, over_stock, joint_in_cantilever, joint_at_eaves   the frame's timbers as they are to be cut
+//   board_in_joists, insulation_over_joist, joist_across_entrance, balcony_beam_over_floor            heights that do not go together
+//   slab_bars (the mat's bars in its thickness), vent_hole (a hole through a timber), unit_bath (larger than its room),
+//   device_off_wall (a fan, a vent, a board fixed to a wall drawn away from every wall)
 // and, already told by the check under its own name, for the sheets only:
 //   bolt_in_passage (FoundationRebar.h), insulation_over_layer (SheetAgreement.h)
 
@@ -40,6 +45,7 @@ struct SiteFit {
   int storey = 0;          // the storey it is on (floorLevelStorey: 1, 2 …); 0: not of one storey, or not known
 };
 std::vector<SiteFit> siteFits(const Document& document);
+void siteFitsOfTheFrame(const Document& document, std::vector<SiteFit>& out);  // its part of SiteFitWork.cpp
 
 // The notes of one sheet of the construction set (「要確認：…。」), by its name; the ones of one kind in one note, a storey's
 // sheet with that storey's only.

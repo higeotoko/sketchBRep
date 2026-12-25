@@ -1051,7 +1051,7 @@ std::optional<gp_Pnt> LineTool::pointAt(const ToolEvent& e) {
   if (!r.valid()) return std::nullopt;
   host_.setStatus((points_.empty() ? QObject::tr("始点をクリック")
                                    : QObject::tr("次の点をクリック / 始点で閉じると面を作成 / "
-                                                 "ダブルクリック・Escで終了")) +
+                                                 "Enter・Esc・ダブルクリックで終了")) +
                   QStringLiteral("  [") + snapLabel(r.kind) + QStringLiteral("]") + lockSuffix());
   return r.point;
 }
@@ -1129,6 +1129,22 @@ void LineTool::addPoint(const gp_Pnt& p) {
   updatePreview();
 }
 
+// Lane modeltools1: Ctrl+Z while drawing: the last point back, the line goes on from the one before.
+bool LineTool::takeBackPoint() {
+  if (points_.empty()) return false;
+  points_.pop_back();
+  if (points_.empty()) {
+    current_.reset();
+    drawPlane_.reset();
+    host_.setMeasurement(QObject::tr("長さ"), QString());
+  }
+  resetLock();
+  updatePreview();
+  host_.setStatus(points_.empty() ? QObject::tr("始点をクリック")
+                                  : QObject::tr("最後の点を取り消しました。次の点をクリック / Enter・Esc で終了"));
+  return true;
+}
+
 void LineTool::finish() {
   if (points_.size() >= 2) {
     const std::vector<gp_Pnt> pts = points_;
@@ -1155,8 +1171,13 @@ void LineTool::updatePreview() {
 }
 
 void LineTool::applyMeasurement(const QString& text) {
+  if (text.trimmed().isEmpty()) {  // Lane modeltools1: Enter alone ends the line, as the wall's
+    finish();
+    host_.setStatus(QObject::tr("始点をクリック"));
+    return;
+  }
   const auto length = parseOne(text);
-  if (!length || *length <= 0) {
+  if (!length || std::abs(*length) < tolerance::kMinDimension) {  // negative: the other way, as Move's
     host_.reportError(QObject::tr("長さを解釈できません: %1").arg(text));
     return;
   }
@@ -1338,7 +1359,7 @@ void PlanPolylineTool::applyMeasurement(const QString& text) {
     return;
   }
   const auto length = parseOne(text);
-  if (!length || *length <= 0) {
+  if (!length || std::abs(*length) < tolerance::kMinDimension) {
     host_.reportError(QObject::tr("長さを解釈できません: %1").arg(text));
     return;
   }
@@ -2935,6 +2956,7 @@ Result<std::size_t> RoofTool::commit(const std::vector<gp_Pnt>& points, bool) {
     }
   }
   m.history().endGroup();
+  if (roof) host_.setSelection({*roof});  // lane trialwalk2: its build-up and pitch are in the panel at once, as a fixture's are
   return made;
 }
 
@@ -3308,6 +3330,9 @@ void FixtureTool::mousePress(const ToolEvent& e) {
   QString check;
   for (const doc::FixtureCheck& c : doc::fixtureChecks(m.document()))
     if (c.fixture == id.value() && !c.state.empty()) check = QObject::tr("。%1：%2").arg(QString::fromStdString(c.state), QString::fromStdString(c.text));
+  // Lane trialwalk2: a kitchen put across a door, and nothing said.
+  if (const std::string door = doc::doorBehindFixture(m.document(), id.value()); !door.empty())
+    check = QObject::tr("。注意：%1の前をふさいでいます（M で動かすか、属性の X・Y で直します）").arg(QString::fromStdString(door)) + check;
   host_.setStatus(QObject::tr("%1 を置きました（平面図に記号が出ます。サイズ・向きはプロパティで。Ctrl+Z で戻せます）%2")
                       .arg(QString::fromStdString(p->label), check));
 }
@@ -3359,10 +3384,20 @@ void SectionTool::mousePress(const ToolEvent& e) {
     origin_ = hit->first;
     normal_ = hit->second;
     Bnd_Box bounds;
+    deepest_.reset();
     const auto& document = host_.modeler().document();
     for (const auto& o : document.objects()) {
-      if (o.kind() != doc::ObjectKind::Guide && o.kind() != doc::ObjectKind::Annotation && document.isVisible(o.id))
-        bounds.Add(document.worldBounds(o));
+      if (o.kind() == doc::ObjectKind::Guide || o.kind() == doc::ObjectKind::Annotation || !document.isVisible(o.id)) continue;
+      const Bnd_Box box = document.worldBounds(o);
+      bounds.Add(box);
+      // Lane trialwalk2: how far the building goes on behind the face (a site drawn flat on the ground is not the building).
+      if (o.isContainer() || box.IsVoid() || box.IsOpen() || box.CornerMax().Z() - box.CornerMin().Z() < 300.0) continue;
+      const gp_Pnt lo = box.CornerMin(), hi = box.CornerMax();
+      for (int k = 0; k < 8; ++k) {
+        const gp_Pnt corner(k & 1 ? hi.X() : lo.X(), k & 2 ? hi.Y() : lo.Y(), k & 4 ? hi.Z() : lo.Z());
+        const double in = gp_Vec(corner, origin_).Dot(gp_Vec(normal_)) - box.GetGap();
+        if (!deepest_ || in > *deepest_) deepest_ = in;
+      }
     }
     halfSize_ = (!bounds.IsVoid() && !bounds.IsOpen()) ? std::max(100.0, std::sqrt(bounds.SquareExtent())) : 2000.0;
     placing_ = true;
@@ -3376,6 +3411,13 @@ void SectionTool::mousePress(const ToolEvent& e) {
 }
 
 void SectionTool::commit(double depth) {
+  // Lane trialwalk2: the side face of a window looks along the wall: 2500 from it was past the end of the house, and everything
+  // was cut away without a word.
+  if (deepest_ && depth > 1.0 && depth >= *deepest_ - 1.0) {
+    host_.reportError(QObject::tr("奥行 %1 では、建物が全部切れて何も残りません。この面の奥は %2 mm までです（窓の側面を押した時は、Esc で戻って、壁の広い面を押します）")
+                          .arg(mm(depth), mm(std::max(0.0, *deepest_))));
+    return;
+  }
   doc::SectionPlane plane;
   const gp_Pnt at = origin_.Translated(-gp_Vec(normal_) * depth);
   plane.origin = {at.X(), at.Y(), at.Z()};
@@ -3961,11 +4003,26 @@ void RectangleTool::mouseMove(const ToolEvent& e) {
   const snap::SnapResult r = snapAt(e, plane_.origin, plane_.plane());
   if (!r.valid()) return;
   plane_.toLocal(r.point, u_, v_);
+  // Lane modeltools1 (SketchUp): in free space, nearly as deep as wide is a square, and is said by the cursor.
+  const bool freePoint = r.kind == snap::SnapKind::WorkPlane || r.kind == snap::SnapKind::OnFace;
+  bool square = false;
+  if (freePoint && std::abs(u_) > tolerance::kMinDimension && std::abs(v_) > tolerance::kMinDimension) {
+    const double v = v_ < 0 ? -std::abs(u_) : std::abs(u_);
+    const snap::ScreenPoint here = host_.viewport().project(plane_.toWorld(u_, v_));
+    const snap::ScreenPoint there = host_.viewport().project(plane_.toWorld(u_, v));
+    if (std::hypot(here.x - there.x, here.y - there.y) < 6.0) {
+      square = true;
+      v_ = v;
+      snap::SnapResult shown = r;
+      shown.point = plane_.toWorld(u_, v_);
+      host_.viewport().showSnap(shown, plane_.origin, QObject::tr("正方形"));
+    }
+  }
   host_.setMeasurement(QObject::tr("寸法 (幅,奥行)"), mm(std::abs(u_)) + QStringLiteral(", ") +
                                                         mm(std::abs(v_)));
   const QString lock = planeLock_ ? QObject::tr("（面の向きを固定中、↓で解除）") : QString();
   host_.setStatus(QObject::tr("対角の点をクリック、または寸法を入力して Enter  [%1]")
-                      .arg(snapLabel(r.kind)) + lock + lockSuffix());
+                      .arg(square ? QObject::tr("正方形") : snapLabel(r.kind)) + lock + lockSuffix());
   auto face = geom::makeRectangleFace(plane_, u_, v_);
   host_.viewport().setPreview(face ? TopoDS_Shape(face.value()) : TopoDS_Shape());
 }
@@ -4334,8 +4391,8 @@ void PushPullTool::mouseMove(const ToolEvent& e) {
   Viewport& vp = host_.viewport();
   if (!dragging_) {
     const auto pick = vp.pickFace(e.pos);
-    host_.setStatus(pick ? QObject::tr("クリックして押し出し開始")
-                         : QObject::tr("押し出す面をクリック（数値入力で直前の操作を変更）"));
+    host_.setStatus((pick ? QObject::tr("クリックして押し出し開始（押したまま引いて離しても同じ）")
+                          : QObject::tr("押し出す面をクリック（数値入力で直前の操作を変更）")) + keepSuffix());
     return;
   }
   // Distance along the face normal, optionally inferred from geometry.
@@ -4344,8 +4401,8 @@ void PushPullTool::mouseMove(const ToolEvent& e) {
   // Geometry points only count when they actually give a height (points on
   // the face's own plane would snap the distance to zero).
   const bool pointSnap =
-      (s.kind == snap::SnapKind::Endpoint || s.kind == snap::SnapKind::Midpoint ||
-       s.kind == snap::SnapKind::OnEdge) &&
+      (s.kind == snap::SnapKind::Endpoint || s.kind == snap::SnapKind::Midpoint || s.kind == snap::SnapKind::OnEdge ||
+       s.kind == snap::SnapKind::Intersection || s.kind == snap::SnapKind::Center) &&
       std::abs(gp_Vec(origin_, s.point).Dot(gp_Vec(normal_))) > tolerance::kMinDimension;
   if (pointSnap) {
     target = s.point;
@@ -4549,6 +4606,23 @@ std::optional<ArrayRequest> parseArrayRequest(const QString& text) {
 }
 
 // --- Move / Rotate shared ------------------------------------------------------------
+
+namespace {
+// Lane modeltools1: nothing selected: what is under the cursor at this editing level is, as a click with Move takes it.
+bool takeUnderCursor(ToolHost& host, const QPoint& pos) {
+  if (!host.selection().empty() || !host.elementSelection().empty()) return false;  // (faces or edges chosen: theirs to say)
+  Viewport& vp = host.viewport();
+  vp.setPickMode(PickMode::Objects);
+  const auto picked = vp.pickObject(pos);
+  vp.setPickMode(PickMode::None);
+  if (!picked) return false;
+  const doc::ObjectId addressed = addressedIn(host.modeler().document(), *picked, host.editingGroup());
+  const doc::Object* o = addressed.empty() ? nullptr : host.modeler().document().find(addressed);
+  if (!o || o->locked) return false;
+  host.setSelection({addressed});
+  return true;
+}
+}  // namespace
 
 void TransformTool::captureTargets() {
   targets_ = host_.selection();
@@ -5070,6 +5144,7 @@ void MoveTool::finish() {
     gp_Trsf delta;
     delta.SetTranslation(gp_Vec(base_, current_));
     if (base_.Distance(current_) > tolerance::kMinDimension && commit(delta)) {
+      if (!takenByClick_.empty()) takenByClick_ = host_.selection();  // a copy made is what is selected now
       reference_ = gp_Vec(base_, current_);
       referenceSign_ = typedSign_;
       divided_ = false;
@@ -5187,8 +5262,26 @@ bool MoveTool::grabCorners(const ToolEvent& e) {
   return true;
 }
 
+// Lane modeltools1: with nothing selected each click takes what is under it; what the last click took stays selected (its
+// sizes in the panel), but does not go along when another thing is clicked.
+void MoveTool::letGoOfTheLast(const ToolEvent& e) {
+  if (takenByClick_.empty()) return;
+  const bool still = host_.selection() == takenByClick_ && host_.elementSelection().empty();
+  if (!still) {
+    takenByClick_.clear();
+    return;
+  }
+  const auto picked = host_.viewport().pickObject(e.pos);
+  if (!picked) return;  // a base point in free space: the same one again
+  const doc::ObjectId addressed = addressedIn(host_.modeler().document(), *picked, host_.editingGroup());
+  if (addressed.empty() || std::find(takenByClick_.begin(), takenByClick_.end(), addressed) != takenByClick_.end()) return;
+  takenByClick_.clear();
+  host_.setSelection({});
+}
+
 void MoveTool::mousePress(const ToolEvent& e) {
   if (!moving_) {
+    letGoOfTheLast(e);
     // Faces / edges selected on their own: what a Ctrl copy copies
     // (ARR-01, SEL-01); the owners are not moved or copied whole.
     captureTargets();
@@ -5264,6 +5357,7 @@ void MoveTool::mousePress(const ToolEvent& e) {
         }
         targets_ = {addressed};
         host_.setSelection(targets_);
+        takenByClick_ = targets_;
       }
     }
     if (targets_.empty()) {
@@ -5426,7 +5520,8 @@ void RotateTool::activate() {
   resetState();
   host_.viewport().setPickMode(PickMode::None);
   host_.setMeasurement(QObject::tr("角度"), QString());
-  host_.setStatus(QObject::tr("回転の中心をクリック（面上なら面の法線まわり）") + copySuffix());
+  host_.setStatus((host_.selection().empty() ? QObject::tr("回す物をクリック（そこが回転の中心。面上なら面の法線まわり）")
+                                             : QObject::tr("回転の中心をクリック（面上なら面の法線まわり）")) + copySuffix());
 }
 
 bool RotateTool::keyPress(QKeyEvent* event) {
@@ -5507,7 +5602,8 @@ void RotateTool::mouseMove(const ToolEvent& e) {
   switch (stage_) {
     case Stage::Center: {
       const snap::SnapResult r = snapAt(e, std::nullopt, std::nullopt);
-      host_.setStatus(QObject::tr("回転の中心をクリック  [%1]").arg(snapLabel(r.kind)) + copySuffix());
+      host_.setStatus((host_.selection().empty() ? QObject::tr("回す物をクリック（そこが回転の中心になります）  [%1]")
+                                                 : QObject::tr("回転の中心をクリック  [%1]")).arg(snapLabel(r.kind)) + copySuffix());
       return;
     }
     case Stage::Reference: {
@@ -5552,8 +5648,9 @@ void RotateTool::mousePress(const ToolEvent& e) {
   switch (stage_) {
     case Stage::Center: {
       captureTargets();
+      if (targets_.empty() && takeUnderCursor(host_, e.pos)) captureTargets();  // lane modeltools1: as Move's
       if (targets_.empty()) {
-        host_.reportError(QObject::tr("先に回転する対象を選択します"));
+        host_.reportError(QObject::tr("回す物の上をクリックします（先に選んでおけば、中心はどこでも選べます）"));
         return;
       }
       const snap::SnapResult r = snapAt(e, std::nullopt, std::nullopt);
@@ -5679,6 +5776,7 @@ void OffsetTool::reset() {
   distance_ = 0.0;
   face_.Nullify();
   host_.viewport().clearPreview();
+  host_.viewport().hideSnap();
   host_.viewport().setPickMode(PickMode::Faces);
 }
 
@@ -5693,7 +5791,19 @@ void OffsetTool::mouseMove(const ToolEvent& e) {
   const double denom = gp_Vec(ray.direction).Dot(gp_Vec(n));
   if (std::abs(denom) < 1e-9) return;
   const double t = gp_Vec(ray.origin, plane_.Location()).Dot(gp_Vec(n)) / denom;
-  const gp_Pnt p = ray.origin.Translated(gp_Vec(ray.direction) * t);
+  gp_Pnt p = ray.origin.Translated(gp_Vec(ray.direction) * t);
+  // Lane modeltools1: up to a point or an edge in the face's plane, when the cursor is on one (not on the outline itself).
+  const snap::SnapResult s = vp.snap(e.pos, std::nullopt, std::nullopt, plane_);
+  using K = snap::SnapKind;
+  const bool model = (s.kind == K::Endpoint || s.kind == K::Midpoint || s.kind == K::OnEdge) &&
+                     plane_.Distance(s.point) < tolerance::kMinDimension &&
+                     std::abs(signedBoundaryDistance(face_, s.point)) > tolerance::kMinDimension;
+  if (model) {
+    p = s.point;
+    vp.showSnap(s, std::nullopt);
+  } else {
+    vp.hideSnap();
+  }
   distance_ = signedBoundaryDistance(face_, p);
   host_.setMeasurement(QObject::tr("オフセット距離"), QString::number(distance_, 'f', 1));
   auto preview = geom::offsetFace(face_, distance_);
@@ -5719,8 +5829,17 @@ void OffsetTool::mousePress(const ToolEvent& e) {
   face_ = pick->face;
   distance_ = 0.0;
   dragging_ = true;
+  pressedAt_ = e.pos;
   host_.viewport().clearHover();
   host_.viewport().setPickMode(PickMode::None);
+}
+
+bool OffsetTool::mouseDoubleClick(const ToolEvent& e) {
+  // The first click of the double-click already took the face, and the cursor is still there (its distance from the outline
+  // is not one that was shown).
+  if (!dragging_ || !lastDistance_ || (e.pos - pressedAt_).manhattanLength() > 4) return false;
+  commit(*lastDistance_);
+  return true;
 }
 
 void OffsetTool::commit(double distance) {
@@ -5740,6 +5859,7 @@ void OffsetTool::commit(double distance) {
       // Drawn onto the face: its distance is the solid's last step.
       const doc::Object* solid = host_.modeler().document().find(objectId_);
       last_ = LastOffset{objectId_, "op" + std::to_string(solid->recipe.modifiers.size() - 1) + ".distance", {}, true};
+      lastDistance_ = distance;
       recent_.mark(host_.modeler());
     }
   } else {
@@ -5749,6 +5869,7 @@ void OffsetTool::commit(double distance) {
                             .arg(QString::fromStdString(result.error())));
     } else {
       last_ = LastOffset{result->id, result->parameterKey, objectId_, distance < 0};
+      lastDistance_ = distance;
       recent_.mark(host_.modeler());
     }
   }
@@ -5786,6 +5907,7 @@ void OffsetTool::applyMeasurement(const QString& text) {
       if (s && again) last_ = LastOffset{again->id, again->parameterKey, last_->source, last_->inwards};
     }
     if (!s) host_.reportError(QString::fromStdString(s.message()));
+    else lastDistance_ = signedValue;
     return;
   }
   host_.reportError(QObject::tr("面をクリックしてから距離を入力します"));
@@ -6328,7 +6450,7 @@ void ScaleTool::activate() {
     host_.setStatus(QObject::tr("グリップをクリックして伸縮（面の中央 = 1 方向、辺の中央 = 2 方向、角 = 全体）。"
                                 "Shift で比率保持の切替、Ctrl で中心基準。グリップ以外をクリックすると基準点を使う拡大縮小"));
   } else {
-    host_.setStatus(QObject::tr("拡大縮小の基準（動かない点）をクリック。先に対象を選択しておきます"));
+    host_.setStatus(QObject::tr("大きさを変える物をクリック（つまみが出ます）"));
   }
 }
 
@@ -6710,7 +6832,8 @@ void ScaleTool::mouseMove(const ToolEvent& e) {
         }
       }
       const snap::SnapResult r = snapAt(e, std::nullopt, std::nullopt);
-      host_.setStatus(QObject::tr("基準（動かない点）をクリック  [%1]").arg(snapLabel(r.kind)));
+      host_.setStatus(host_.selection().empty() ? QObject::tr("大きさを変える物をクリック（つまみが出ます）")
+                                                : QObject::tr("基準（動かない点）をクリック  [%1]").arg(snapLabel(r.kind)));
       return;
     }
     case Stage::Grip:
@@ -6776,7 +6899,9 @@ void ScaleTool::mousePress(const ToolEvent& e) {
       }
       targets_ = host_.selection();
       if (targets_.empty()) {
-        host_.reportError(QObject::tr("先に拡大縮小する対象を選択します"));
+        // Lane modeltools1: the thing clicked, with its grips.
+        if (takeUnderCursor(host_, e.pos)) activate();
+        else host_.reportError(QObject::tr("大きさを変える物をクリックします"));
         return;
       }
       const snap::SnapResult r = snapAt(e, std::nullopt, std::nullopt);

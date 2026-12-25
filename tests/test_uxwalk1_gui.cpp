@@ -1,11 +1,18 @@
 // Lane uxwalk1 (docs/lanes/uxwalk1.md): a small house made by the screen alone, and each place it stopped, as a person meets it.
+#include <algorithm>
 #include <cstdio>
 #include <functional>
+#include <set>
+#include <string>
+#include <vector>
 #include <QtTest/QtTest>
 #include <QAction>
 #include <QApplication>
+#include <QAbstractItemView>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QComboBox>
+#include <QCompleter>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
@@ -34,6 +41,7 @@
 #include "MainWindow.h"
 #include "UiDriver.h"
 #include "Viewport.h"
+#include "sbr/BearingWall.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 using namespace sbr;
@@ -963,6 +971,243 @@ class GuiUxWalk1 : public QObject {
     QCOMPARE(checks->currentItem()->text(0), s8("真北"));
     const json listed = app::ui::list(&w, "permitWorkflowChecks", false, 10);
     QCOMPARE(listed.at("widgets")[0].at("rows")[1][1].get<std::string>(), std::string("未入力"));
+  }
+
+  // --- Lane trialwalk2 (docs/lanes/trialwalk2.md)
+
+  // A wall of 2FL stayed chosen in the plan of 1FL, out of sight, and Delete took it away.
+  void whatThePlanDoesNotShowIsNotChosen() {
+    MainWindow w;
+    QVERIFY(shown(w));
+    levels(w);
+    const std::string low = run(w, "create_wall", {{"points", {{0, 0}, {3640, 0}}}, {"thickness", 120}, {"height", 2700}, {"base", 550}}).at("ids")[0];
+    const std::string high = run(w, "create_wall", {{"points", {{0, 0}, {3640, 0}}}, {"thickness", 120}, {"height", 2700}, {"base", 3450}}).at("ids")[0];
+    w.setSelection({low, high});
+    w.showPlanAt(550, s8("1FL"));
+    QCOMPARE(w.selection().size(), std::size_t(1));
+    QCOMPARE(w.selection().front(), low);
+    w.showPlanAt(3450, s8("2FL"));
+    QVERIFY(w.selection().empty());
+  }
+
+  // A section pushed past the far end of the building cut all of it away without a word.
+  void aSectionPastTheHouseIsToldAndNotMade() {
+    MainWindow w;
+    QVERIFY(shown(w));
+    run(w, "create_box", {{"origin", {0, 0, 0}}, {"width", 2000}, {"depth", 2000}, {"height", 2000}});
+    QCOMPARE(w.modeler().document().objects().size(), std::size_t(1));
+    w.viewport().setStandardView(app::Viewport::StandardView::Top);
+    w.viewport().fitAll();
+    QTest::qWait(50);
+    w.activateTool(MainWindow::ToolId::Section);
+    const auto p = w.viewport().project(gp_Pnt(700, 700, 2000));
+    const QPoint at(static_cast<int>(p.x), static_cast<int>(p.y));
+    QTest::mouseMove(&w.viewport(), at);
+    QTest::mouseClick(&w.viewport(), Qt::LeftButton, Qt::NoModifier, at);
+    const auto depth = [&w](const char* mm) {
+      w.measurementBox()->setText(QString::fromLatin1(mm));
+      QTest::keyClick(w.measurementBox(), Qt::Key_Return);
+    };
+    depth("2500");
+    QVERIFY(w.modeler().document().settings().sections.empty());
+    QVERIFY2(w.lastError().contains(s8("全部切れて")) && w.lastError().contains(s8("2000")), qPrintable(w.lastError()));
+    depth("800");  // the same face, a depth within the building
+    QCOMPARE(w.modeler().document().settings().sections.size(), std::size_t(1));
+  }
+
+  // A name typed in the table: its use comes with it, and the next row waits.
+  void aRoomTypedBringsItsUseAndTheNextRow() {
+    MainWindow w;
+    QVERIFY(shown(w));
+    levels(w);
+    w.findChild<QAction*>(s8("layoutStoreyAction"))->trigger();
+    auto* d = w.findChild<QDialog*>(s8("layoutStoreyDialog"));
+    QVERIFY(d);
+    auto* rooms = d->findChild<QTableWidget*>(s8("layoutStoreyRooms"));
+    QCOMPARE(rooms->rowCount(), 1);
+    const auto type = [&](int row, int column, const char* text) {
+      rooms->setCurrentCell(row, column);
+      rooms->editItem(rooms->item(row, column));
+      QLineEdit* editor = nullptr;  // (one closed just before may still wait to be deleted)
+      for (auto* e : rooms->viewport()->findChildren<QLineEdit*>())
+        if (e->isVisible()) editor = e;
+      QVERIFY(editor);
+      QTest::keyClicks(editor, QString::fromLatin1(text));
+      QTest::keyClick(editor, Qt::Key_Return);
+      QTest::qWait(50);
+    };
+    type(0, 0, "LDK");
+    QTRY_COMPARE(rooms->item(0, 0)->text(), s8("LDK"));
+    QTRY_COMPARE(rooms->item(0, 1)->text(), s8("居間・食事室・台所"));  // written just after the cell is
+    QTRY_COMPARE(rooms->rowCount(), 2);
+    d->findChild<QPushButton*>(s8("layoutStoreyAddRow"))->click();  // the one waiting is the new one
+    QCOMPARE(rooms->rowCount(), 2);
+    type(1, 0, "Studio");  // no use said by the name: left to the person
+    QTRY_COMPARE(rooms->rowCount(), 3);
+    QVERIFY(rooms->item(1, 1)->text().isEmpty());
+  }
+
+  // The rooms of a storey copied from another table: the guide's own words, and a spreadsheet's.
+  void roomsArePastedAsATable() {
+    MainWindow w;
+    QVERIFY(shown(w));
+    levels(w);
+    w.findChild<QAction*>(s8("layoutStoreyAction"))->trigger();
+    auto* d = w.findChild<QDialog*>(s8("layoutStoreyDialog"));
+    QVERIFY(d);
+    auto* rooms = d->findChild<QTableWidget*>(s8("layoutStoreyRooms"));
+    QApplication::clipboard()->setText(s8("| 室名 | 用途 | 西 | 南 | 東 | 北 | 開口 |\n|---|---|---|---|---|---|---|\n| 居間 | 居間 | 0 | 0 | 3640 | 3640 | `南 窓 1650` |\n"
+                                          "| 寝室 | 寝室 | 3640 | 0 | 7280 | 3640 | 居間へ 戸 |\n"));
+    rooms->setCurrentCell(0, 0);
+    QTest::keyClick(rooms, Qt::Key_V, Qt::ControlModifier);
+    QCOMPARE(rooms->rowCount(), 3);  // two rooms, and the row that waits
+    QCOMPARE(rooms->item(0, 0)->text(), s8("居間"));
+    QCOMPARE(rooms->item(0, 6)->text(), s8("南 窓 1650"));
+    QCOMPARE(rooms->item(1, 4)->text(), s8("7280"));
+    QCOMPARE(rooms->item(1, 6)->text(), s8("居間へ 戸"));
+    QApplication::clipboard()->setText(s8("納戸\t納戸\t7280\t0\t9100\t3640\r\n"));
+    rooms->setCurrentCell(2, 0);
+    QTest::keyClick(rooms, Qt::Key_V, Qt::ControlModifier);
+    QCOMPARE(rooms->item(2, 0)->text(), s8("納戸"));
+    QCOMPARE(rooms->item(2, 5)->text(), s8("3640"));
+    d->findChild<QPushButton*>(s8("layoutStoreyPreview"))->click();
+    const QString message = d->findChild<QLabel*>(s8("layoutStoreyMessage"))->text();
+    QVERIFY2(message.contains(s8("内壁 2 本")), qPrintable(message));
+  }
+
+  // A drag on the picture from crossing to crossing writes the four sides; the next drag goes to the next row.
+  void aDragOnThePictureWritesTheFourSides() {
+    MainWindow w;
+    QVERIFY(shown(w));
+    levels(w);
+    run(w, "create_grid", {{"x_spacings", std::vector<double>(8, 910.0)}, {"y_spacings", std::vector<double>(8, 910.0)}});
+    w.findChild<QAction*>(s8("layoutStoreyAction"))->trigger();
+    auto* d = w.findChild<QDialog*>(s8("layoutStoreyDialog"));
+    QVERIFY(d);
+    auto* rooms = d->findChild<QTableWidget*>(s8("layoutStoreyRooms"));
+    auto* picture = d->findChild<QWidget*>(s8("layoutStoreyPicture"));
+    QVERIFY(picture);
+    const auto at = [picture](int x, int y) {  // the crossing of the x-th and y-th line, from 0
+      const double k = std::min(picture->width() - 60.0, picture->height() - 60.0) / 8.0;
+      return QPointF(30 + x * k, picture->height() - 30 - y * k).toPoint();
+    };
+    const auto drag = [&](QPoint from, QPoint to) {
+      picture->grab();  // drawn, so that it knows its scale
+      QTest::mousePress(picture, Qt::LeftButton, Qt::NoModifier, from);
+      QTest::mouseRelease(picture, Qt::LeftButton, Qt::NoModifier, to);
+      QTest::qWait(50);
+    };
+    const auto sides = [rooms](int r) {
+      QStringList out;
+      for (int c = 2; c < 6; ++c) out << rooms->item(r, c)->text();
+      return out.join(QLatin1Char(' '));
+    };
+    drag(at(4, 4), at(0, 0) + QPoint(3, -3));  // any way round, and near the crossing is enough
+    QCOMPARE(sides(0), s8("X1 Y1 X5 Y5"));
+    drag(at(4, 0), at(8, 4));
+    QVERIFY(rooms->rowCount() >= 2);
+    QCOMPARE(sides(1), s8("X5 Y1 X9 Y5"));
+    drag(at(2, 2), at(2, 6));  // no width: nothing
+    QCOMPARE(sides(1), s8("X5 Y1 X9 Y5"));
+    QVERIFY(rooms->rowCount() < 3 || sides(2).trimmed().isEmpty());
+  }
+
+  // 耐力壁を入れる with nothing chosen lists every wall; Space ticks all the rows chosen; the last kind comes back.
+  void bearingWallsWithNothingChosen() {
+    MainWindow w;
+    QVERIFY(shown(w));
+    run(w, "create_wall", {{"points", {{0, 0}, {5460, 0}, {5460, 3640}, {0, 3640}, {0, 0}}}, {"thickness", 120}, {"height", 2700}, {"base", 600}});
+    const auto made = w.modeler().generateFrame(R"({"inputs":{"x_bays":6,"y_bays":4,"storeys":1}})");
+    QVERIFY2(made, made.error().c_str());
+    run(w, "set_wall_calculation", {{"inputs", {{"height_m", 5.0}, {"co_designated", false}, {"wind_coefficient_cm_m2", 50}, {"input_basis", "t"}, {"walls", json::array()},
+        {"floors", {{{"id", "1"}, {"name", "1階"}, {"area_m2", 19.87}, {"wind_x_m2", 8}, {"wind_y_m2", 12}, {"plan", {{"x", {0, 5460}}, {"y", {0, 3640}}}}, {"walls_complete", true}, {"weight_kn", 40}}}}}}});
+    w.setSelection({});
+    int all = 0, ticked = 0, cleared = -1;
+    QVERIFY(inDialog(w, "bearingWallAction", [&](QDialog* d) {
+      QCOMPARE(d->objectName(), s8("bearingWallDialog"));
+      auto* places = d->findChild<QListWidget*>(s8("bearingWallDialogPlaces"));
+      auto* kind = d->findChild<QComboBox*>(s8("bearingWallDialogKind"));
+      QVERIFY(places && kind);
+      const auto count = [places] {
+        int n = 0;
+        for (int i = 0; i < places->count(); ++i) n += places->item(i)->checkState() == Qt::Checked;
+        return n;
+      };
+      int first = -1;
+      std::set<std::string> walls;
+      for (int i = 0; i < places->count(); ++i) {
+        if (!(places->item(i)->flags() & Qt::ItemIsUserCheckable)) continue;
+        if (first < 0) first = i;
+        ++all;
+        walls.insert(json::parse(places->item(i)->data(Qt::UserRole).toString().toStdString()).at("wall").get<std::string>());
+      }
+      QCOMPARE(walls.size(), std::size_t(4));
+      places->setCurrentRow(first);
+      places->selectAll();
+      QTest::keyClick(places, Qt::Key_Space);
+      ticked = count();
+      QTest::keyClick(places, Qt::Key_Space);
+      cleared = count();
+      places->item(first)->setCheckState(Qt::Checked);
+      kind->setCurrentIndex(kind->findData(s8("brace_45x90")));
+      d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+    }));
+    QVERIFY(all > 4);
+    QCOMPARE(ticked, all);
+    QCOMPARE(cleared, 0);
+    QTRY_VERIFY2_WITH_TIMEOUT(construction::bearingWalls(w.modeler()).at("count").get<int>() == 1, qPrintable(w.statusText()), 20000);
+    w.setSelection({});
+    QVERIFY(inDialog(w, "bearingWallAction", [&](QDialog* d) {
+      auto* kind = d->findChild<QComboBox*>(s8("bearingWallDialogKind"));
+      QVERIFY(kind);
+      QCOMPARE(kind->currentData().toString(), s8("brace_45x90"));
+    }));
+  }
+
+  // The loads: a value written is one's own, and its source is written once.
+  void aLoadsSourceIsWrittenOnce() {
+    MainWindow w;
+    QVERIFY(shown(w));
+    QVERIFY(w.modeler().generateFrame(R"({"inputs":{"x_bays":8,"y_bays":6,"storeys":1}})"));
+    QVERIFY(inDialog(w, "structureInputsAction", [&](QDialog* d) {
+      auto* table = d->findChild<QTableWidget*>(s8("loadInputsTable"));
+      QVERIFY(table && table->rowCount() >= 2);
+      const auto choice = [table](int r) { return qobject_cast<QComboBox*>(table->cellWidget(r, 1))->currentData().toString(); };
+      table->item(0, 2)->setText(s8("300"));
+      QCOMPARE(choice(0), s8("custom"));
+      table->item(0, 3)->setText(s8("製品の資料"));
+      QVERIFY(table->item(1, 3)->text().isEmpty());  // a row without a value of its own takes nothing
+      table->item(1, 2)->setText(s8("400"));
+      QCOMPARE(choice(1), s8("custom"));
+      QCOMPARE(table->item(1, 3)->text(), s8("製品の資料"));
+      table->item(1, 3)->setText(s8("別の資料"));  // another paper: only that row's
+      QCOMPARE(table->item(0, 3)->text(), s8("製品の資料"));
+    }));
+  }
+
+  // A source typed in one window is offered in the next, and never filled in unasked.
+  void aSourceTypedIsOfferedAgain() {
+    MainWindow w;
+    QVERIFY(shown(w));
+    w.setSelection({site(w)});
+    QVERIFY(inDialog(w, "setSiteBoundaryAction", [&](QDialog* d) {
+      auto* source = d->findChild<QLineEdit*>(s8("sourcedValueSource"));
+      QVERIFY(source);
+      source->clear();
+      QTest::keyClicks(source, s8("survey 2026"));
+      d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+    }));
+    QVERIFY(inDialog(w, "siteNorthByPointsAction", [&](QDialog* d) {
+      auto* source = d->findChild<QLineEdit*>(s8("sourcedValueSource"));
+      QVERIFY(source);
+      source->clear();
+      QTest::mouseClick(source, Qt::LeftButton);
+      QTest::qWait(100);
+      QVERIFY(source->text().isEmpty());
+      QVERIFY(source->completer());
+      QCOMPARE(source->completer()->model()->index(0, 0).data().toString(), s8("survey 2026"));
+      source->completer()->popup()->hide();
+    }));
   }
 };
 

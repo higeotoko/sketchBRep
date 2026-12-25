@@ -315,6 +315,7 @@ void addFoundationWords(const Document& document, const ViewSpec& spec, const js
   std::string words;
   for (const auto& [mark, places] : metals) words += (words.empty() ? "" : "／") + mark + "：" + joinedWords(places, 40, "、");
   if (!words.empty()) notes.push_back("△（M16）の柱と柱脚の金物：" + words + (words.find("×2") == std::string::npos ? "" : "（×2 は 1 本の柱に M16 を 2 本）") + "。");
+  // (The columns whose metal is not decided are told by the plan itself: DrawingStructMarks.cpp, lane codereview4.)
 }
 
 void addFoundationMarks(const Document& document, const ViewSpec& spec, View& view, Sheet& s) {

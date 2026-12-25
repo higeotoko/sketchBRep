@@ -1959,6 +1959,26 @@ std::string permitPurpose(const doc::Modeler& m, const json& a) {
   return purpose;
 }
 
+// Lane mcpwalk1: a group of edits that is one undo step when kept, taken back whole when left by an exception.
+class HistoryGroup {
+ public:
+  HistoryGroup(doc::Modeler& m, const std::string& name) : m_(m), openBefore_(m.history().groupDepth()) { m_.history().beginGroup(name); }
+  ~HistoryGroup() {
+    if (!kept_) m_.history().abortTo(openBefore_);
+  }
+  HistoryGroup(const HistoryGroup&) = delete;
+  HistoryGroup& operator=(const HistoryGroup&) = delete;
+  void keep() const {
+    m_.history().endGroup();
+    kept_ = true;
+  }
+
+ private:
+  doc::Modeler& m_;
+  const int openBefore_;
+  mutable bool kept_ = false;
+};
+
 // Lane calls1 (docs/lanes/calls1.md): the bodies of change_device, place_device, place_fixture, set_opening_daylight and
 // permit_checks as functions, so each can take a list ('devices', 'fixtures', 'items', 'stages') and do it in ONE call
 // and ONE undo step (all or none), as a person's several edits are.
@@ -1969,7 +1989,11 @@ json changeDeviceOne(doc::Modeler& m, const json& a) {
   const auto devices = doc::Modeler::devicesIn(m.document());
   const auto it = std::find_if(devices.begin(), devices.end(), [&](const auto& d) { return d.id == id; });
   if (it == devices.end()) throw ApiError("Not a device: " + id);
-  if (doc::isLightDeviceKind(it->kind)) return changeLightOne(m, a);  // lane light1
+  if (doc::isLightDeviceKind(it->kind)) {  // lane light1
+    for (const char* key : {"fuel", "heat", "sealed", "hood", "flow_m3h", "flow_source", "outside_guard", "mount"})  // lane codereview4
+      if (a.contains(key)) throw ApiError(std::string("'") + key + "' は換気・火気の機器の引数です。照明・スイッチ・コンセントには入りません");
+    return changeLightOne(m, a);
+  }
   gp_Pnt position = it->position;
   if (a.contains("position")) {
     const auto& p = a.at("position");
@@ -1985,6 +2009,7 @@ json changeDeviceOne(doc::Modeler& m, const json& a) {
   }
   const std::string note = a.contains("note") ? text(a, "note") : it->note;
   const bool moved = a.contains("position") || a.contains("airflow") || a.contains("note");
+  const HistoryGroup group(m, "Edit device");  // lane codereview4: all of it or none, one undo step
   if (moved)
     if (const auto done = m.setDevice(id, position, airflow, note); !done) throw ApiError(done.message());
   // docs/395 (A2-1): the room using fire's inputs; keys not given stay.
@@ -2004,6 +2029,7 @@ json changeDeviceOne(doc::Modeler& m, const json& a) {
     if (const auto done = doc::setDeviceOutsideGuard(m, id, text(a, "outside_guard")); !done) throw ApiError(done.message());
   if (a.contains("mount"))  // docs/lanes/smallfix.md (A2-4)
     if (const auto done = m.setDeviceMount(id, text(a, "mount")); !done) throw ApiError(done.message());
+  group.keep();
   return json{{"id", id}};
 }
 
@@ -2277,26 +2303,6 @@ json devicesJson(const doc::Document& document) {
   }
   return list;
 }
-
-// Lane mcpwalk1: a group of edits that is one undo step when kept, taken back whole when left by an exception.
-class HistoryGroup {
- public:
-  HistoryGroup(doc::Modeler& m, const std::string& name) : m_(m), openBefore_(m.history().groupDepth()) { m_.history().beginGroup(name); }
-  ~HistoryGroup() {
-    if (!kept_) m_.history().abortTo(openBefore_);
-  }
-  HistoryGroup(const HistoryGroup&) = delete;
-  HistoryGroup& operator=(const HistoryGroup&) = delete;
-  void keep() const {
-    m_.history().endGroup();
-    kept_ = true;
-  }
-
- private:
-  doc::Modeler& m_;
-  const int openBefore_;
-  mutable bool kept_ = false;
-};
 
 // A level outline drawn from plan points ([x, y] or [x, y, ...]: the third value is not its height), named.
 ObjectId outlineFromPoints(doc::Modeler& m, const json& points, const std::string& name) {
@@ -11515,6 +11521,7 @@ json runBatch(const Context& c, const json& args, int depth) {
   json results = json::array();
   for (std::size_t i = 0; i < list.size(); ++i) {
     const bool grouped = m.history().inGroup();  // (a step that opens a file ends the batch's own step)
+    if (grouped) m.history().beginGroup("AI batch");  // lane codereview4: the step's own, so that a refused one leaves nothing behind
     json r;
     try {
       r = run(c, resolveRefs(list[i], results), depth + 1);
@@ -11523,9 +11530,11 @@ json runBatch(const Context& c, const json& args, int depth) {
     }
     // Lane codereview3: a group the step left open (an exception past its own clean-up) is taken back alone, not left for
     // this batch's own end to close in its place.
-    if (m.history().groupDepth() > outer + 1) {
+    if (m.history().groupDepth() > outer + 2 || (m.history().groupDepth() > outer + 1 && !(grouped && r.value("ok", false)))) {
       m.history().abortTo(outer + 1);
       if (r.value("ok", false)) r = json{{"ok", false}, {"error", "internal error: an edit was left open (reverted)"}};
+    } else if (m.history().groupDepth() == outer + 2) {
+      m.history().endGroup();
     }
     if (!r.value("ok", false) && atomic) {
       m.history().abortTo(outer);
@@ -11576,6 +11585,10 @@ json runEditEach(const Context& c, const json& args, int depth) {
   const ObjectFilter filter(arg(args, "where"));
   const json& steps = arg(args, "commands");
   if (!steps.is_array() || steps.empty()) throw ApiError("'commands' must be a non-empty array");
+  // Lane codereview4: as an atomic batch: a file opened (or a new document) could not be taken back, and the answer said nothing changed.
+  for (std::size_t k = 0; k < steps.size(); ++k)
+    if (c.api.effectOf(steps[k].dump()) == CommandApi::Effect::ExternalIo)
+      throw ApiError("step " + std::to_string(k + 1) + " reads or writes files (or starts a new document), which edit_each could not undo; run it on its own");
   std::vector<ObjectId> targets;
   for (const doc::Object& o : m.document().objects()) {
     if (filter.matches(m.document(), o)) targets.push_back(o.id);
