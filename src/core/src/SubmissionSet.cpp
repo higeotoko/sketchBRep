@@ -427,13 +427,15 @@ std::vector<std::vector<std::string>> framingSpecificationRows(const Document& d
   for (const auto& r : materials.rows)
     if (r.size() >= 3 && contains(r[0], "火打")) modelBraces += (modelBraces.empty() ? "" : "、") + r[0] + " " + r[1] + " mm " + r[2] + " 本";
   if (!specs.floorNailing.empty()) braces += (braces.empty() ? "" : "。") + std::string("床下地合板のくぎ：") + specs.floorNailing;
-  out.push_back({part, "床組・小屋ばり組・小屋組の振れ止め（令第46条第3項）",
+  // Lane drawpolish3: the 振れ止め have their own row below when there is a 小屋組 (it was named in both).
+  const RoofSwayReading sway = roofSwayReading(document);
+  out.push_back({part, sway.posts > 0 ? "床組・小屋ばり組（令第46条第3項）" : "床組・小屋ばり組・小屋組の振れ止め（令第46条第3項）",
                  braces.empty() ? (modelBraces.empty() ? std::string("未入力（構造の仕様の「床組・小屋ばり組」）")
                                                        : "モデルの" + modelBraces + "。床組・小屋ばり組の仕様は未入力")
                                 : braces + (modelBraces.empty() ? std::string() : "（モデルの" + modelBraces + "）"),
                  specs.floorBracing.empty() ? (modelBraces.empty() ? "未入力" : "要確認") : "入力済み", ""});
   // Lane sheetfix1 (A-10): the 小屋組's 振れ止め by itself: 火打 are not one.
-  if (const RoofSwayReading sway = roofSwayReading(document); sway.posts > 0) {
+  if (sway.posts > 0) {
     const std::string model = "小屋貫 " + std::to_string(sway.nuki) + " 本・桁行筋かい " + std::to_string(sway.braces) + " 本";
     out.push_back({part, "小屋組の振れ止め（令第46条第3項）",
                    sway.missing() ? (sway.given ? "モデルにありません（" + model + "）。仕様の入力に記載あり（上の行）" : "モデルにありません（" + model + "）。仕様も未入力") : "モデルの" + model,

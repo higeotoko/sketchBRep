@@ -136,7 +136,7 @@ std::vector<EquipmentMismatch> equipmentMismatches(const Document& document) {
       if (e.kind != p.equipment) continue;
       // A hood or a supply vent listed with the ventilation is another mark on the plans.
       if (has(e.name, "レンジフード") || has(e.name, "給気口")) continue;
-      ducted |= has(e.name, "ダクト式");
+      ducted |= has(e.name, "ダクト式") && !has(e.name, "非ダクト式");  // lane codereview4
       listed += e.count;
       location += e.location + "\n";
     }
@@ -207,7 +207,7 @@ std::vector<DeviceHoleIssue> deviceHoleIssues(const Document& document) {
   std::vector<Bounds> walls, members;
   for (const Object& o : document.objects()) {
     const std::string kind = attr(o, "kind");
-    if ((kind != "wall" && !kMembers.count(kind)) || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+    if ((kind != "wall" && !kMembers.count(kind)) || o.shape.IsNull()) continue;  // (hidden ones too: they are in the way all the same, lane codereview4)
     const Bnd_Box b = document.worldBounds(o);
     if (b.IsVoid()) continue;
     const gp_Pnt lo = b.CornerMin(), hi = b.CornerMax();

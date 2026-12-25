@@ -224,6 +224,20 @@ std::vector<std::string> storeysNotRead(const Document& document, const std::vec
   return out;
 }
 
+}  // namespace
+
+std::vector<std::string> storeysLeftOut(const Document& document, const std::vector<double>& elevations) {
+  std::vector<std::string> ids, out;
+  const std::vector<SeismicStorey> storeys = storeysOf(document, ids);
+  for (const std::string& name : storeysNotRead(document, storeys))
+    out.push_back(name + "：壁が立っているのに床面積が読めません（壁の囲いが閉じていないか、形を手で変えた壁があります）。この階の重さが数えられないので、重さの和 Σwi を出しません");
+  for (const SeismicStorey& s : storeys)
+    if (floorLevelStorey(s.name) > 0 && std::none_of(elevations.begin(), elevations.end(), [&](double z) { return std::abs(z - s.elevation) < 1; }))
+      out.push_back(s.name + "：モデルに在る階が、壁量の計算の入力の階に入っていません。この階の重さが下の階に載るので、重さの和 Σwi を出しません（木造の壁量の階の表に足します）");
+  return out;
+}
+
+namespace {
 struct Study {
   SeismicForce force;
   json report;

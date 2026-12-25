@@ -123,6 +123,11 @@ struct FixtureCheck {
 };
 std::vector<FixtureCheck> fixtureChecks(const Document& document);
 
+// Lane trialwalk2: the door (or opening without a leaf) the fixture stands before, as 「戸 WD1」: its outline is within 450 mm
+// of the wall over the door's width. Empty: none. A unit bath, which fills its room to the door, is left out. A hint for the
+// person placing it, not a rule.
+std::string doorBehindFixture(const Document& document, const ObjectId& fixture);
+
 // Stage 3 (平面): the fixtures placed, the unit baths' rooms and the toilets' rooms (rows only when there are some).
 std::vector<PermitCheck> fixturePlanChecks(const Document& document);
 // Stage 4 (室): 令第28条 for every room with a toilet placed in it (a row only when there is one).

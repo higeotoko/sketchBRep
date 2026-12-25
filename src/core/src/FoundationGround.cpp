@@ -606,7 +606,7 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
     }
     study.hasFoundation = true;
     const bool mat = type == "mat";
-    double bottom = 1e300;
+    double bottom = 1e300, inner = 1e300;  // lane codereview4: inner: the ground beams' under the inside, not the edge's 根入れ
     if (manifest.contains("parts") && manifest.at("parts").is_object())
       for (const auto& [id, stamp] : manifest.at("parts").items()) {
         (void)stamp;
@@ -622,7 +622,9 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
         if (b.IsVoid()) continue;
         double x0, y0, z0, x1, y1, z1;
         b.Get(x0, y0, z0, x1, y1, z1);
-        bottom = std::min(bottom, z0);
+        const auto role = p->attributes.find("kind");
+        (role != p->attributes.end() && role->second == "foundation_ground_beam" ? inner : bottom) =
+            std::min(role != p->attributes.end() && role->second == "foundation_ground_beam" ? inner : bottom, z0);
       }
     const double top = manifest.value("top_z", 0.0);
     rows.push_back({part, "種類", (mat ? "べた基礎（鉄筋コンクリート造）" : "布基礎（鉄筋コンクリート造）") + withPiles,
@@ -659,6 +661,7 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
       if (lowest < *gl - 1)
         words += depth >= 0 ? "。地盤の低い所（GL−" + number(*gl - lowest) + "）では " + mm(depth)
                             : "。地盤の低い所（GL−" + number(*gl - lowest) + "）では基礎の底が地盤より " + mm(-depth) + " 高い";
+      if (inner < bottom - 1) words += "。内部の地中梁の底は GL から " + mm(*gl - inner) + "（外周の根入れには数えない）";
       rows.push_back({part, "根入れの深さ", words, depthRule, atLeast(depth >= minDepth - 1e-6)});
       rows.push_back({part, "凍結深度との比較", mm(depth), "第3項四号：凍結深度よりも深くする（又は凍上を防ぐ措置）",
                       g.frostDepthMm ? atLeast(depth >= *g.frostDepthMm - 1e-6) : "未入力"});
@@ -890,8 +893,10 @@ std::optional<draw::View> foundationDetailView(const Document& document) {
   const double namesAt = stemDim + 250;
   if (!mat) {
     const double fw = in.value("footing_width", 450.0), ft = in.value("footing_thickness", 150.0);
-    line(Pen::Text, P(fw / 2 - 60, base - ft / 2), P(namesAt - 20, base - ft / 2));
-    note(P(namesAt, base - ft / 2), "底盤（鉄筋コンクリート造）");
+    // (lane drawpolish3: over the bars, not on the end bar's dot)
+    const double footAt = base - std::min(30.0, ft / 5);
+    line(Pen::Text, P(fw / 2 - 40, footAt), P(namesAt - 20, footAt));
+    note(P(namesAt, footAt), "底盤（鉄筋コンクリート造）");
   }
   // A quarter down the stem, clear of its height's value (written at the dimension's middle).
   const double stemAt = top - (top - base) / 4;

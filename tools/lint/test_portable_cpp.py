@@ -3,6 +3,7 @@
 
     python3 tools/lint/test_portable_cpp.py      # a second or two
 """
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -115,6 +116,17 @@ class Rules(unittest.TestCase):
         self.assertEqual(one("void f() { try { g(); } catch (const Standard_Failure& e) { h(e.DynamicType()); } }\n"), ["1 occt8-api"])
         self.assertEqual(one("#include <unistd.h>\n"), ["1 posix-only"])
         self.assertEqual(one("#ifndef _WIN32\n#include <unistd.h>\n#endif\n#ifdef _WIN32\nint a;\n#else\nssize_t b;\n#endif\n"), [])
+
+    def test_an_inc_is_read_and_a_file_not_read_is_not_clean(self):  # lane codereview4
+        self.assertEqual(look({"src/core/src/a.inc": "#include <unistd.h>\nstd::vector<int> v;\n"}), ["src/core/src/a.inc:1 posix-only"])
+        with tempfile.TemporaryDirectory() as folder:
+            tool = [sys.executable, "-B", portable_cpp.__file__, "--root", folder]
+            self.assertEqual(subprocess.run(tool, capture_output=True).returncode, 2)  # no src, tests, tools
+            Path(folder, "src").mkdir()
+            Path(folder, "src", "a.cpp").write_text("int a;\n", encoding="utf-8")
+            Path(folder, "CMakeLists.txt").write_text(CMAKE, encoding="utf-8")
+            self.assertEqual(subprocess.run([*tool, str(Path(folder, "src", "a.cpp"))], capture_output=True).returncode, 0)
+            self.assertEqual(subprocess.run([*tool, str(Path(folder, "src", "none.cpp"))], capture_output=True).returncode, 2)
 
 
 if __name__ == "__main__":

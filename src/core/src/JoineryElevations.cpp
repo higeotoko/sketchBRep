@@ -1,0 +1,382 @@
+// The construction set's 建具の姿図 (JoineryElevations.h).
+#include "sbr/doc/JoineryElevations.h"
+
+#include <algorithm>
+#include <cmath>
+#include <set>
+
+#include <nlohmann/json.hpp>
+
+#include "sbr/OpeningSymbols.h"
+#include "sbr/doc/Document.h"
+#include "sbr/doc/Lighting.h"
+#include "sbr/doc/SashCatalog.h"
+#include "sbr/doc/Schedules.h"
+
+namespace sbr::doc {
+namespace {
+using draw::Item;
+using draw::Pen;
+using nlohmann::json;
+
+const std::string kOpen = "未入力";
+// mm on paper
+constexpr double kWords = 2.5, kTitle = 3.5, kLine = 4.0, kTier = 6.0, kBetween = 8.0, kLeast = 56.0;
+constexpr double kFrame = 30.0;      // the frame's face, as the 3D view and the elevations draw it
+constexpr double kSillDrawn = 2000;  // a sill higher than this is said, not drawn
+
+std::string mm(double v) {
+  std::string d = std::to_string(std::llround(std::abs(v)));
+  for (int i = static_cast<int>(d.size()) - 3; i > 0; i -= 3) d.insert(static_cast<std::size_t>(i), ",");
+  return (std::llround(v) < 0 ? "-" : "") + d;
+}
+double wordsWidth(const std::string& text, double height) {
+  double w = 0;
+  for (const unsigned char c : text) w += c >= 0xE0 ? 1.0 : c < 0x80 ? 0.6 : 0.0;
+  return w * height;
+}
+std::vector<std::string> broken(const std::string& text, double width) {  // `width`: mm on paper
+  std::vector<std::string> out;
+  std::string line;
+  for (std::size_t p = 0; p < text.size();) {
+    std::size_t next = p + 1;
+    while (next < text.size() && (static_cast<unsigned char>(text[next]) & 0xC0) == 0x80) ++next;
+    if (!line.empty() && wordsWidth(line + text.substr(p, next - p), kWords) > width) out.push_back(line), line.clear();
+    line += text.substr(p, next - p);
+    p = next;
+  }
+  if (!line.empty()) out.push_back(line);
+  return out;
+}
+void once(std::vector<std::string>& to, const std::string& w) {
+  if (!w.empty() && std::find(to.begin(), to.end(), w) == to.end()) to.push_back(w);
+}
+std::string joined(const std::vector<std::string>& of, const char* by = "・") {
+  std::string w;
+  for (const std::string& o : of) w += (w.empty() ? "" : by) + o;
+  return w;
+}
+
+struct Mark {
+  const OpeningTypeRow* type = nullptr;
+  std::vector<const OpeningRow*> rows;
+};
+json fittingOf(const Document& document, const OpeningRow& o) {
+  const Object* host = document.find(o.host);
+  if (!host) return {};
+  const auto stored = host->attributes.find("opening_fittings");
+  if (stored == host->attributes.end()) return {};
+  const json all = json::parse(stored->second, nullptr, false);
+  if (!all.is_object()) return {};
+  const auto it = all.find(o.openingId);
+  return it != all.end() && it->is_object() ? *it : json();
+}
+// The rooms on the side it was cut from and on the other.
+std::pair<const LightRoom*, const LightRoom*> roomsBy(const LightModel& model, const OpeningRow& o) {
+  gp_Pnt p = o.center;
+  p.SetZ(std::max(o.bottom, o.storeyZ()) + 100.0);
+  const gp_Vec n(o.normal);
+  return {model.roomAt(p.Translated(n * 150.0)), model.roomAt(p.Translated(n * -(o.depth + 150.0)))};
+}
+
+struct Cell {
+  std::string mark;
+  std::vector<Item> items;  // 0, 0: its upper left corner
+  std::vector<draw::DimensionMark> dims;
+  double width = 0, height = 0;
+};
+
+struct Pen2 {
+  std::vector<Item>& items;
+  double left, floor;  // the opening's left edge, the floor's line
+  Item& line(double x0, double z0, double x1, double z1, double width = 0, Pen pen = Pen::Visible) {
+    Item i;
+    i.kind = Item::Kind::Line;
+    i.pen = pen;
+    i.width = width;
+    i.points = {gp_Pnt2d(left + x0, floor + z0), gp_Pnt2d(left + x1, floor + z1)};
+    items.push_back(std::move(i));
+    return items.back();
+  }
+  void box(double x0, double z0, double x1, double z1, double width = 0) {
+    line(x0, z0, x1, z0, width), line(x1, z0, x1, z1, width), line(x1, z1, x0, z1, width), line(x0, z1, x0, z0, width);
+  }
+  void word(double x, double z, const std::string& text, double height, int hAlign) {
+    Item i;
+    i.kind = Item::Kind::Text;
+    i.pen = Pen::Text;
+    i.points = {gp_Pnt2d(left + x, floor + z)};
+    i.text = text;
+    i.height = height;
+    i.hAlign = hAlign;
+    i.vAlign = 1;
+    items.push_back(std::move(i));
+  }
+};
+
+// The leaves and the way they open, seen from the side the opening was cut from (as OpeningSymbols.cpp has left and right).
+void drawLeaves(Pen2& p, const json& f, const OpeningRow& o, int panels, double z0, double sp) {
+  const std::string type = f.value("type", std::string("none"));
+  const double w = o.width, h = o.height, z1 = z0 + h;
+  const bool door = o.kind == "door";
+  p.box(0, z0, w, z1, 0.35);
+  if (type == "none" || w < 4 * kFrame || h < 4 * kFrame) return;
+  const double x0 = kFrame, x1 = w - kFrame, b = door ? z0 : z0 + kFrame;
+  double t = z1 - kFrame;
+  p.line(x0, b, x0, t), p.line(x1, b, x1, t), p.line(x0, t, x1, t);
+  if (!door) p.line(x0, b, x1, b);
+  if (const double transom = f.value("transom", 0.0); transom > 0 && transom < t - b - 600.0) {
+    const double bar = t - transom;
+    p.line(x0, bar, x1, bar), p.line(x0, bar - kFrame, x1, bar - kFrame);
+    p.word(w / 2, (bar + t) / 2, "FIX", kWords, 1);
+    t = bar - kFrame;
+  }
+  const double mid = (b + t) / 2;
+  // The lines of a hung leaf meet at the side it hangs on.
+  const auto hung = [&](double free, double hinge) { p.line(free, b, hinge, mid), p.line(free, t, hinge, mid); };
+  const auto arrow = [&](double x, double way, double room) {
+    const double half = std::min(room * 0.3, 5.0 * sp), head = std::min(half, 1.6 * sp);
+    p.line(x - way * half, mid, x + way * half, mid);
+    p.line(x + way * half, mid, x + way * (half - head), mid + head * 0.45);
+    p.line(x + way * half, mid, x + way * (half - head), mid - head * 0.45);
+  };
+  const bool outward = f.value("swing", std::string("in")) == "out";
+  const bool hingeRight = (f.value("hinge", std::string("left")) == "right") == outward;
+  if (type == "swing_single") {
+    hingeRight ? hung(x0, x1) : hung(x1, x0);
+  } else if (type == "swing_double") {
+    p.line(w / 2, b, w / 2, t), hung(w / 2, x0), hung(w / 2, x1);
+  } else if (type == "swing_unequal") {
+    const double child = std::min(f.value("child", 300.0), w / 2 - 1.0), meet = hingeRight ? child : w - child;
+    p.line(meet, b, meet, t), hung(meet, x0), hung(meet, x1);
+  } else if (type == "folding") {
+    p.line(w / 2, b, w / 2, t);
+    arrow(w / 2, f.value("fold", std::string("left")) == "right" ? 1 : -1, w);
+  } else if (type == "sliding_single") {
+    arrow(w / 2, f.value("slide", std::string("left")) == "right" ? 1 : -1, w);
+  } else if (type == "sliding_double") {
+    const int n = panels == 4 ? 4 : 2;
+    const double each = (x1 - x0) / n;
+    for (int k = 1; k < n; ++k) p.line(x0 + k * each, b, x0 + k * each, t);
+    if (n == 2) arrow(x0 + each / 2, 1, each), arrow(x1 - each / 2, -1, each);
+    else arrow(x0 + 1.5 * each, -1, each), arrow(x0 + 2.5 * each, 1, each);
+  } else if (type == "sliding_bi") {
+    p.line(w / 2, b, w / 2, t), arrow((x0 + w / 2) / 2, -1, w / 2), arrow((x1 + w / 2) / 2, 1, w / 2);
+  } else if (type == "projected") {
+    if (f.value("pivot", std::string("vertical")) == "horizontal") p.line(x0, b, w / 2, t), p.line(x1, b, w / 2, t);
+    else f.value("hinge", std::string("left")) == "right" ? hung(x0, x1) : hung(x1, x0);
+  } else if (type == "window" && o.sashWay.rfind("FIX", 0) == 0) {
+    p.word(w / 2, mid, "FIX", kWords, 1);
+  }
+}
+
+// The way it opens, in words: what the hand of a door is, the catalogue's way of a window.
+std::string wayOf(const json& f, const OpeningRow& o) {
+  const std::string type = f.value("type", std::string("none"));
+  for (const draw::FittingChoice& c : draw::fittingWays(type)) {
+    const json way = json::parse(c.fitting, nullptr, false);
+    if (way.is_object() && std::all_of(way.items().begin(), way.items().end(), [&](const auto& kv) { return f.contains(kv.key()) && f.at(kv.key()) == kv.value(); }))
+      return c.label;
+  }
+  if (type == "window") return o.sashWay.empty() ? kOpen : o.sashWay.substr(0, o.sashWay.find("（製品"));
+  return {};
+}
+
+Cell cellOf(const Document& document, const LightModel& model, const Mark& m, double sp, double zoneLow, double zoneTop) {
+  Cell c;
+  const OpeningTypeRow& t = *m.type;
+  const OpeningRow& first = *m.rows.front();
+  const json f = fittingOf(document, first);
+  c.mark = t.mark;
+  const bool sillDrawn = t.sills.size() == 1 && first.sill <= kSillDrawn;
+  const double z0 = sillDrawn ? first.sill : 0.0;
+  c.width = std::max(kLeast * sp, t.width + (2 * kTier + 6.0) * sp);
+
+  std::map<std::string, int> ways;
+  std::vector<std::string> rooms, products, glass, fires;
+  std::set<std::string> uValues;
+  int panels = 0, noProduct = 0;
+  for (const OpeningRow* o : m.rows) {
+    if (const std::string way = wayOf(fittingOf(document, *o), *o); !way.empty()) ++ways[way];
+    const auto [front, back] = roomsBy(model, *o);
+    if (front && back) once(rooms, front->name + "―" + back->name);
+    else if (front || back) once(rooms, (front ? front : back)->name);
+    std::string product = o->product;
+    for (const OpeningSash& s : openingSashes(document, o->host)) {
+      if (s.openingId != o->openingId) continue;
+      if (product.empty()) product = s.label + (s.productNo.empty() ? "" : " " + s.productNo);
+      if (const SashProduct* p = sashProduct(s.choice.product); p && o == &first) panels = p->panels;
+    }
+    product.empty() ? static_cast<void>(++noProduct) : once(products, product);
+    once(glass, o->glass);
+    once(fires, o->fireSpec.empty() ? std::string() : o->fireSpec + (o->fireCertification.empty() ? "" : "（" + o->fireCertification + "）"));
+    if (o->uValue >= 0) {
+      char u[24];
+      std::snprintf(u, sizeof u, "%.2f", o->uValue);
+      uValues.insert(u);
+    }
+  }
+
+  // The heading, the front under it, the words under that.
+  const double head = 7.0 * sp;
+  Pen2 page{c.items, 0, 0};
+  const std::string kind = t.fitting.empty() ? std::string(t.kind == "door" ? "扉" : "窓") : t.fitting;
+  page.word(0, -2.5 * sp, t.mark, kTitle, 0);
+  page.word(wordsWidth(t.mark + "　", kTitle) * sp, -2.6 * sp, kind + "　" + std::to_string(t.count) + " か所", kWords, 0);
+  page.line(0, -5.0 * sp, c.width, -5.0 * sp, 0, Pen::Text);
+  const double left = std::max(2.0 * sp, (c.width - 2 * kTier * sp - t.width) / 2), floor = -head - zoneTop;
+  Pen2 at{c.items, left, floor};
+  drawLeaves(at, f, first, panels, z0, sp);
+  const auto up = [&](double za, double zb, double tier) {
+    c.dims.push_back({gp_Pnt2d(left + t.width, floor + za), gp_Pnt2d(left + t.width, floor + zb), gp_Vec2d(tier * sp, 0), mm(zb - za)});
+  };
+  up(z0, z0 + t.height, kTier);
+  if (sillDrawn) {
+    Item& fl = at.line(-2.0 * sp, 0, t.width + 2.0 * sp, 0, 0.35);
+    fl.legend = "床の線（その階の FL）";
+    if (std::abs(z0) > 0.5) up(std::min(0.0, z0), std::max(0.0, z0), z0 < 0 ? 2 * kTier : kTier);  // a door set under the floor: beside its own height
+  }
+  const double under = std::min(z0, sillDrawn ? 0.0 : z0);
+  c.dims.push_back({gp_Pnt2d(left, floor + under), gp_Pnt2d(left + t.width, floor + under), gp_Vec2d(0, -kTier * sp), mm(t.width)});
+
+  std::vector<std::string> said;
+  const auto say = [&](const std::string& what, const std::string& words) {
+    for (std::string& l : broken(what + "　" + words, c.width / sp)) said.push_back(std::move(l));
+  };
+  say("室", rooms.empty() ? std::string("（室の外）") : joined(rooms, "、"));
+  // Lane codereview4: cut from the face in the room, an outer one is drawn (and its hand said) as seen from inside.
+  if (const auto [front, back] = roomsBy(model, first); !t.inner && front && !back) say("見る側", "屋内から（開口を切った面の側）。屋外からは左右が逆");
+  if (!ways.empty() && !(ways.size() == 1 && kind.find(ways.begin()->first) != std::string::npos)) {  // not what the heading says already
+    std::string w;
+    for (const auto& [way, n] : ways) w += (w.empty() ? "" : "、") + way + (ways.size() > 1 ? " " + std::to_string(n) : "");
+    say("開き方", w);
+  }
+  if (!sillDrawn) {
+    std::vector<std::string> sills;
+    for (const double s : t.sills) sills.push_back(mm(s));
+    say("腰高", joined(sills));
+  }
+  say("品番", products.empty() ? kOpen : joined(products) + (noProduct ? "・" + kOpen + " " + std::to_string(noProduct) : ""));
+  if (!t.inner) {
+    say("ガラス", glass.empty() ? (first.noDaylight.empty() ? kOpen : std::string("なし（扉）")) : joined(glass));
+    if (!uValues.empty()) say("熱貫流率", joined({uValues.begin(), uValues.end()}) + " W/(m2K)");
+    if (!fires.empty()) say("防火設備", joined(fires));
+  }
+  if (t.mixed) say("要確認", "大きさ・建具・品番・防火設備の違う開口が混ざっている。姿は最初の物");
+  double y = floor + zoneLow - (kTier + 5.0) * sp;
+  for (const std::string& l : said) page.word(0, y, l, kWords, 0), y -= kLine * sp;
+  c.height = -y;
+  return c;
+}
+
+struct PaperSize {
+  const char* name;
+  double width, height;  // mm for the drawing inside the frame, less the notes and the caption (as FurnishingSheets.cpp)
+};
+const PaperSize kPapers[] = {{"A4", 251, 98}, {"A3", 374, 193}, {"A2", 548, 316}, {"A1", 795, 490}};
+}  // namespace
+
+std::map<std::string, JoineryWords> joineryWords(const Document& document) {
+  std::map<std::string, JoineryWords> out;
+  const LightModel model = lightModel(document);
+  for (const OpeningRow& o : openingSchedule(document).rows) {
+    JoineryWords& w = out[o.mark];
+    w.inner = w.inner && o.inner;
+    const auto [front, back] = roomsBy(model, o);
+    if (front && back) once(w.rooms, front->name + "―" + back->name);
+    else if (front || back) once(w.rooms, (front ? front : back)->name);
+    once(w.glass, !o.glass.empty() ? o.glass : o.noDaylight.empty() ? std::string() : std::string("なし（扉）"));
+  }
+  return out;
+}
+
+std::vector<JoineryElevationSheet> joineryElevationSheets(const Document& document, const std::string& paper) {
+  std::vector<JoineryElevationSheet> out;
+  const OpeningSchedule schedule = openingSchedule(document);
+  std::vector<Mark> marks;
+  std::vector<std::string> bare;  // no fitting: nothing to draw
+  for (const OpeningTypeRow& t : schedule.types) {
+    if (t.kind == "opening") {
+      once(bare, t.mark);
+      continue;
+    }
+    Mark m{&t, {}};
+    for (const OpeningRow& o : schedule.rows)
+      if (o.mark == t.mark && o.kind == t.kind) m.rows.push_back(&o);
+    if (!m.rows.empty()) marks.push_back(std::move(m));
+  }
+  if (marks.empty()) return out;
+  const PaperSize* size = &kPapers[1];
+  for (const PaperSize& p : kPapers)
+    if (paper == p.name) size = &p;
+  const LightModel model = lightModel(document);
+  // One height for every front, so that the floor's lines and the heads stand in a row.
+  double low = 0, top = 0, widest = 0;
+  for (const Mark& m : marks) {
+    const double sill = m.type->sills.size() == 1 && m.rows.front()->sill <= kSillDrawn ? m.rows.front()->sill : 0.0;
+    low = std::min(low, sill), top = std::max(top, sill + m.type->height), widest = std::max(widest, m.type->width);
+  }
+  const double sp = widest > (size->width - 20.0) * 50.0 || top - low > (size->height - 50.0) * 50.0 ? 100.0 : 50.0;
+  std::vector<Cell> cells;
+  for (const Mark& m : marks) cells.push_back(cellOf(document, model, m, sp, low, top));
+
+  double room = size->height;
+  for (int tries = 0; tries < 5; ++tries, room *= 0.9) {
+    out.clear();
+    // Whole rows: the cells of a row, then its height.
+    std::size_t next = 0;
+    double y = 0;
+    while (next < cells.size()) {
+      std::size_t end = next;
+      double x = 0, high = 0;
+      while (end < cells.size() && (end == next || x + cells[end].width <= size->width * sp)) x += cells[end].width + kBetween * sp, high = std::max(high, cells[end].height), ++end;
+      if (out.empty() || (y > 0 && y + high > room * sp)) {
+        out.emplace_back();
+        out.back().scale = sp;
+        y = 0;
+      }
+      JoineryElevationSheet& on = out.back();
+      x = 0;
+      for (; next < end; ++next) {
+        const auto shift = [&](gp_Pnt2d& p) { p.SetCoord(p.X() + x, p.Y() - y); };
+        for (Item i : cells[next].items) {
+          for (gp_Pnt2d& p : i.points) shift(p);
+          on.view.items.push_back(std::move(i));
+        }
+        for (draw::DimensionMark d : cells[next].dims) shift(d.a), shift(d.b), on.view.dimensions.push_back(std::move(d));
+        on.marks.push_back(cells[next].mark);
+        ++on.view.objects;
+        x += cells[next].width + kBetween * sp;
+      }
+      y += high + 4.0 * sp;
+    }
+    bool fits = true;
+    for (JoineryElevationSheet& s : out) {
+      draw::View& v = s.view;
+      v.spec = draw::sectionView(gp_Pnt(0, 0, 0), gp_Dir(0, -1, 0));
+      v.spec.paperScale = v.spec.hatchScale = sp;
+      v.spec.annotations = v.spec.grid = v.spec.levels = false;
+      v.spec.withoutSite = true;
+      v.spec.title = s.name = kJoineryElevationTitle;
+      double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+      for (const Item& i : v.items)
+        for (const gp_Pnt2d& p : i.points) x0 = std::min(x0, p.X()), y0 = std::min(y0, p.Y()), x1 = std::max(x1, p.X()), y1 = std::max(y1, p.Y());
+      v.minU = x0, v.minV = y0, v.maxU = x1, v.maxV = y1;
+      v.calculationNotes = {"符号は建具表・建具キープランと同じ。外の建具は屋外から（「見る側　屋内から」と書いた物は屋内から）、内の建具は「室」に先に書いた室から見た姿。寸法は開口の幅と高さ、床からの腰高（mm）。",
+                            "斜めの線：線の集まる側が吊元。矢印：引く向き。枠・框の太さは目安の描き方で、製品の寸法ではない。",
+                            "材質・仕上げ・色・金物（錠・取っ手）・網戸は、モデルに入れる所が無いので書いていない。頼む前に建具ごとに決めて書き足す。"};
+      draw::SheetSpec spec;
+      spec.scale = sp;
+      spec.paper = size->name;
+      spec.title.drawing = s.name;
+      const auto laid = draw::layoutSheetWithTables(v, {}, spec);
+      fits = fits && laid && !laid->overflows;
+    }
+    if (fits) break;
+  }
+  if (!bare.empty()) out.back().view.calculationNotes.push_back("建具の無い開口は描いていない：" + joined(bare) + "。");
+  if (out.size() > 1)
+    for (std::size_t k = 1; k < out.size(); ++k) out[k].name = out[k].view.spec.title = std::string(kJoineryElevationTitle) + " " + std::to_string(k + 1);
+  return out;
+}
+}  // namespace sbr::doc

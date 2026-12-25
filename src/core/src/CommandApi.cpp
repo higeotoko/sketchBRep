@@ -843,6 +843,12 @@ json describeObject(const doc::Modeler& m, const doc::Object& o, bool withFaces)
                       {"unit", p.isLength ? "mm" : "deg"}});
   }
   j["parameters"] = params;
+  if (const auto* curve = std::get_if<doc::InterpolatedCurve>(&o.recipe.base); curve && withFaces) {  // lane mcpaudit1: set_curve_points'
+    const gp_Trsf placed = d.worldTransform(o);
+    json through = json::array();
+    for (const gp_Pnt& p : curve->points) through.push_back(toJson(p.Transformed(placed)));
+    j["curve_points"] = through;
+  }
   if (withFaces && !world.IsNull()) {
     // Faces are numbered like the viewport does (TopExp map order, 1-based).
     TopTools_IndexedMapOfShape faces;
@@ -1953,6 +1959,26 @@ std::string permitPurpose(const doc::Modeler& m, const json& a) {
   return purpose;
 }
 
+// Lane mcpwalk1: a group of edits that is one undo step when kept, taken back whole when left by an exception.
+class HistoryGroup {
+ public:
+  HistoryGroup(doc::Modeler& m, const std::string& name) : m_(m), openBefore_(m.history().groupDepth()) { m_.history().beginGroup(name); }
+  ~HistoryGroup() {
+    if (!kept_) m_.history().abortTo(openBefore_);
+  }
+  HistoryGroup(const HistoryGroup&) = delete;
+  HistoryGroup& operator=(const HistoryGroup&) = delete;
+  void keep() const {
+    m_.history().endGroup();
+    kept_ = true;
+  }
+
+ private:
+  doc::Modeler& m_;
+  const int openBefore_;
+  mutable bool kept_ = false;
+};
+
 // Lane calls1 (docs/lanes/calls1.md): the bodies of change_device, place_device, place_fixture, set_opening_daylight and
 // permit_checks as functions, so each can take a list ('devices', 'fixtures', 'items', 'stages') and do it in ONE call
 // and ONE undo step (all or none), as a person's several edits are.
@@ -1963,7 +1989,11 @@ json changeDeviceOne(doc::Modeler& m, const json& a) {
   const auto devices = doc::Modeler::devicesIn(m.document());
   const auto it = std::find_if(devices.begin(), devices.end(), [&](const auto& d) { return d.id == id; });
   if (it == devices.end()) throw ApiError("Not a device: " + id);
-  if (doc::isLightDeviceKind(it->kind)) return changeLightOne(m, a);  // lane light1
+  if (doc::isLightDeviceKind(it->kind)) {  // lane light1
+    for (const char* key : {"fuel", "heat", "sealed", "hood", "flow_m3h", "flow_source", "outside_guard", "mount"})  // lane codereview4
+      if (a.contains(key)) throw ApiError(std::string("'") + key + "' は換気・火気の機器の引数です。照明・スイッチ・コンセントには入りません");
+    return changeLightOne(m, a);
+  }
   gp_Pnt position = it->position;
   if (a.contains("position")) {
     const auto& p = a.at("position");
@@ -1979,6 +2009,7 @@ json changeDeviceOne(doc::Modeler& m, const json& a) {
   }
   const std::string note = a.contains("note") ? text(a, "note") : it->note;
   const bool moved = a.contains("position") || a.contains("airflow") || a.contains("note");
+  const HistoryGroup group(m, "Edit device");  // lane codereview4: all of it or none, one undo step
   if (moved)
     if (const auto done = m.setDevice(id, position, airflow, note); !done) throw ApiError(done.message());
   // docs/395 (A2-1): the room using fire's inputs; keys not given stay.
@@ -1998,6 +2029,7 @@ json changeDeviceOne(doc::Modeler& m, const json& a) {
     if (const auto done = doc::setDeviceOutsideGuard(m, id, text(a, "outside_guard")); !done) throw ApiError(done.message());
   if (a.contains("mount"))  // docs/lanes/smallfix.md (A2-4)
     if (const auto done = m.setDeviceMount(id, text(a, "mount")); !done) throw ApiError(done.message());
+  group.keep();
   return json{{"id", id}};
 }
 
@@ -2272,26 +2304,6 @@ json devicesJson(const doc::Document& document) {
   return list;
 }
 
-// Lane mcpwalk1: a group of edits that is one undo step when kept, taken back whole when left by an exception.
-class HistoryGroup {
- public:
-  HistoryGroup(doc::Modeler& m, const std::string& name) : m_(m), openBefore_(m.history().groupDepth()) { m_.history().beginGroup(name); }
-  ~HistoryGroup() {
-    if (!kept_) m_.history().abortTo(openBefore_);
-  }
-  HistoryGroup(const HistoryGroup&) = delete;
-  HistoryGroup& operator=(const HistoryGroup&) = delete;
-  void keep() const {
-    m_.history().endGroup();
-    kept_ = true;
-  }
-
- private:
-  doc::Modeler& m_;
-  const int openBefore_;
-  mutable bool kept_ = false;
-};
-
 // A level outline drawn from plan points ([x, y] or [x, y, ...]: the third value is not its height), named.
 ObjectId outlineFromPoints(doc::Modeler& m, const json& points, const std::string& name) {
   if (!points.is_array() || points.size() < 3) throw ApiError("an outline needs 3 points or more, each [x, y] in mm");
@@ -2339,6 +2351,7 @@ struct CommandDef {
 #define SCHEMA(...) #__VA_ARGS__
 
 #include "CommandApiLayout.inc"  // lane layout1
+#include "CommandApiScreen.inc"  // lane mcpaudit1
 
 // docs/lanes/smallfix3.md: names that do not depend on the region. The table keeps the names first given (from
 // 横浜市) so earlier scripts still run; each gets the region-neutral name as a second entry with the same handler.
@@ -2515,6 +2528,12 @@ const std::vector<CommandDef>& commands() {
          must(m.hide(ids(a, "ids")));
          return json::object();
        }},
+      {"set_visible",  // lane mcpaudit1
+       "表示・非表示: show or hide just these objects, as the outliner's check box (hide only hides, unhide_all shows every "
+       "object). One undo step.",
+       SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}},
+               "visible": {"type": "boolean"}}, "required": ["ids", "visible"]}),
+       [](doc::Modeler& m, const json& a) { return setVisibleOf(m, a); }},
       {"unhide_all", "Show every hidden object again (one undo step).", SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) {
          must(m.unhideAll());
@@ -2598,6 +2617,14 @@ const std::vector<CommandDef>& commands() {
          return idResult(must(m.createCurve(points(a, "points"), a.value("closed", false),
                                             textOr(a, "name", {}))));
        }},
+      {"set_curve_points",  // lane mcpaudit1
+       "曲線の通る点を直す: change the points a create_curve curve goes through: all of them ('points'), or one ('index' from 0 "
+       "and 'point'). World points. get_object lists them as curve_points. One undo step.",
+       SCHEMA({"type": "object", "properties": {"id": {"type": "string"},
+               "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}},
+               "index": {"type": "integer", "minimum": 0}, "point": {"type": "array", "items": {"type": "number"}}},
+               "required": ["id"]}),
+       [](doc::Modeler& m, const json& a) { return setCurvePointsOf(m, a); }},
       {"create_box",
        "Create a parametric box: rectangle at origin (min corner) extruded upwards. One undo step.",
        SCHEMA({"type": "object", "properties": {
@@ -2708,11 +2735,18 @@ const std::vector<CommandDef>& commands() {
        "Draw a line (2+ points) across planar faces to split them, so each part can be pushed/pulled "
        "separately (e.g. a band at 1 m on a wall). The line may start and end outside the faces and run "
        "across several faces side by side; each part running across a face from edge to edge divides it "
-       "(a part stopping inside a face does not). Returns the number of faces divided.",
+       "(a part stopping inside a face does not). Returns the number of faces divided. Or 'curve' instead of 'points': the "
+       "id of a loose curve already drawn on the face (create_arc, create_curve): the face is divided along it, as drawing "
+       "it on the screen does; the part used is taken up, what sticks out stays. Returns divided.",
        SCHEMA({"type": "object", "properties": {
-         "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}}},
-         "required": ["points"]}),
+         "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}},
+         "curve": {"type": "string"}}}),
        [](doc::Modeler& m, const json& a) {
+         if (a.contains("curve")) {  // lane mcpaudit1
+           if (a.contains("points")) throw ApiError("give 'points' or 'curve', not both");
+           if (!must(m.splitWithCurve(text(a, "curve")))) throw ApiError("The curve does not cross a face from edge to edge");
+           return json{{"divided", true}};
+         }
          // As drawing it: a line across several faces side by side, or
          // starting / ending outside them, divides each face it runs across.
          const doc::Modeler::Divided d = must(m.splitAcross(points(a, "points")));
@@ -3397,6 +3431,34 @@ const std::vector<CommandDef>& commands() {
          must(m.ungroup(text(a, "id")));
          return json::object();
        }},
+      {"explode",  // lane mcpaudit1
+       "分解: take a component placement apart into independent objects (its definition and the other placements stay), or a "
+       "group into its members (as ungroup). A mirrored placement is refused (mirror it back first). Returns the new ids. "
+       "One undo step.",
+       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}),
+       [](doc::Modeler& m, const json& a) { return explodeOne(m, a); }},
+      {"rename_definition",  // lane mcpaudit1
+       "コンポーネントの定義の名前: rename a component definition, by its id ('definition', from placement_parameters) or by one "
+       "of its placements ('id'). The placements keep their own names (rename). One undo step.",
+       SCHEMA({"type": "object", "properties": {"definition": {"type": "string"}, "id": {"type": "string"},
+               "name": {"type": "string"}}, "required": ["name"]}),
+       [](doc::Modeler& m, const json& a) { return renameDefinition(m, a); }},
+      {"copy_to_clipboard",  // lane mcpaudit1
+       "コピー: keep a copy of objects ('ids') or of picked faces / edges only ('elements', as in delete) for paste. The model "
+       "does not change. The copy stays when another file is opened, so it carries objects from one .sbr to another (open, "
+       "copy_to_clipboard, open, paste). It is apart from the copy the person made with Ctrl+C. Within one file copy_array "
+       "copies in one step; an opening: copy_opening. Returns copied and anchor (the lowest corner of its bounds).",
+       SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}},
+               "elements": {"type": "array"}}}),
+       [](doc::Modeler& m, const json& a) { return copyToHeld(m, a); }},
+      {"paste",  // lane mcpaudit1
+       "貼り付け: add what copy_to_clipboard kept, with new ids: where it was copied (no arguments), with its anchor at the point "
+       "'at', or moved by 'delta' (or 'from' and 'to'). May be repeated. A component is refused when its definition is not in "
+       "this file (explode it before copying). Materials and pictures do not come along to another file: those "
+       "missing here are listed (materials_not_in_this_file, images_not_in_this_file). One undo step.",
+       SCHEMA({"type": "object", "properties": {"at": {"type": "array", "items": {"type": "number"}},
+               "delta": {"type": "array", "items": {"type": "number"}}, "from": {"type": "array"}, "to": {"type": "array"}}}),
+       [](doc::Modeler& m, const json& a) { return pasteHeld(m, a); }},
       {"make_component", "Turn objects into a shared component definition (returns the instance id).",
        SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}},
                "name": {"type": "string"}}, "required": ["ids"]}),
@@ -3415,7 +3477,7 @@ const std::vector<CommandDef>& commands() {
       {"placement_parameters",
        "Parameters of a component placement: for each object of its definition, key, value as this placement "
        "shows it, the shared (definition) value, and own=true where only this placement differs. Also the "
-       "definition, how many placements share it, and whether this one is mirrored.",
+       "definition (id and definition_name), how many placements share it, and whether this one is mirrored.",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}),
        [](doc::Modeler& m, const json& a) {
          const doc::Object* o = m.document().find(text(a, "id"));
@@ -3426,7 +3488,9 @@ const std::vector<CommandDef>& commands() {
            list.push_back({{"object", p.object}, {"object_name", p.objectName}, {"key", p.parameter.key},
                            {"value", p.parameter.value}, {"shared", p.shared}, {"own", p.own}});
          }
+         const doc::ComponentDefinition* definition = m.document().findDefinition(c->definitionId);
          return json{{"definition", c->definitionId},
+                     {"definition_name", definition ? definition->name : std::string()},  // lane mcpaudit1
                      {"placements", m.document().instanceCount(c->definitionId)},
                      {"mirrored", c->mirrored},
                      {"parameters", list}};
@@ -3591,10 +3655,8 @@ const std::vector<CommandDef>& commands() {
          const std::string id = materialRef(m.document(), a, "material");
          if (id.empty()) throw ApiError("'material' must name a material");
          const std::string path = text(a, "file");
-         std::ifstream in(path, std::ios::binary);
-         if (!in) throw ApiError("cannot read " + path);
-         const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-         const std::string name = std::filesystem::path(path).filename().string();
+         const std::string bytes = fileBytes(path);
+         const std::string name = std::filesystem::u8path(path).filename().u8string();
          doc::Material changed = *m.document().findMaterial(id);
          changed.texture = doc::MaterialTexture{m.addTextureImage(bytes, name), a.value("width", 1000.0),
                                                 a.value("height", 1000.0), a.value("colorize", false)};
@@ -3674,10 +3736,11 @@ const std::vector<CommandDef>& commands() {
                      {"openings", out.openings}};
        }},
 
-      // ---- view state (kept in the file, not in undo)
+      // ---- view state (kept in the file; each change is one undo step)
       {"set_section",
        "Show the model cut by a section plane through 'origin'; the side 'normal' points to is removed "
-       "(e.g. origin [0,0,1200], normal [0,0,1] = floor plan at 1.2 m). Omit both to remove the section. Lane hdraw: "
+       "(e.g. origin [0,0,1200], normal [0,0,1] = floor plan at 1.2 m). Each call saves one more plane (change_section "
+       "changes a saved one, remove_section deletes it). Without 'origin' the view is no longer cut; the saved planes stay. Lane hdraw: "
        "'name' (optional) and 'drawing' true: the plane is also one of the drawing set's sections (断面図), kept when "
        "another section is set later (the set draws every plane so marked; none marked: the active vertical one, else "
        "A-A and B-B through the middle). set_section_drawing marks or unmarks a saved one.",
@@ -3719,20 +3782,45 @@ const std::vector<CommandDef>& commands() {
          m.setSectionDrawing(index, a.at("drawing").get<bool>());
          return json{{"index", index}, {"name", planes[index].name}, {"drawing", planes[index].drawing}};
        }},
+      {"change_section",  // lane mcpaudit1
+       "保存済み断面を直す: change a saved section plane ('index' from 0 as get_section lists them, or its 'name'): 'new_name'; "
+       "'origin' / 'normal' (the cut's place and direction); 'distance' (mm along its normal); 'flip': true (cut the other "
+       "side); 'visible' (the plane's mark); 'active': true cuts the view by it (the others stop), false stops. Keys left out "
+       "stay. One undo step. Read back with get_section.",
+       SCHEMA({"type": "object", "properties": {"index": {"type": "integer", "minimum": 0}, "name": {"type": "string"},
+               "new_name": {"type": "string"},
+               "origin": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+               "normal": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+               "distance": {"type": "number"}, "flip": {"type": "boolean"}, "visible": {"type": "boolean"},
+               "active": {"type": "boolean"}}}),
+       [](doc::Modeler& m, const json& a) { return changeSection(m, a); }},
+      {"remove_section",  // lane mcpaudit1
+       "保存済み断面を消す: delete a saved section plane ('index' from 0 as get_section lists them, or its 'name'), or every one "
+       "('all': true). The numbers after it shift down. One undo step.",
+       SCHEMA({"type": "object", "properties": {"index": {"type": "integer", "minimum": 0}, "name": {"type": "string"},
+               "all": {"type": "boolean"}}}),
+       [](doc::Modeler& m, const json& a) { return removeSections(m, a); }},
+      {"set_section_display",  // lane mcpaudit1
+       "断面の表示: 'planes' (the section planes' marks), 'cuts' (the view cut by the active plane; the planes stay saved when "
+       "off, and turning it on with none active takes the last one), 'fill' (the cut faces filled). Keys left out stay. One "
+       "undo step. Read back with get_section (display).",
+       SCHEMA({"type": "object", "properties": {"planes": {"type": "boolean"}, "cuts": {"type": "boolean"},
+               "fill": {"type": "boolean"}}}),
+       [](doc::Modeler& m, const json& a) { return setSectionDisplay(m, a); }},
       {"get_section",  // docs/lanes/mcp-thick.md
        "Read only (docs/lanes/mcp-thick.md): the section set_section shows: 'section' {origin, normal, name} (null: none "
-       "cutting), and every saved section plane ('sections': name, origin, normal, active).",
+       "cutting), every saved section plane ('sections': index, name, origin, normal, active, visible, drawing) and "
+       "'display' {planes, cuts, fill} (set_section_display).",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) {
          const auto& s = m.document().settings();
          json active = nullptr, all = json::array();
          for (const doc::SectionPlane& p : s.sections) {
-           json j = {{"name", p.name}, {"origin", p.origin}, {"normal", p.normal}, {"active", p.active}, {"drawing", p.drawing}};
            if (p.active && s.sectionDisplay.cuts && active.is_null())
              active = {{"origin", p.origin}, {"normal", p.normal}, {"name", p.name}};
-           all.push_back(std::move(j));
+           all.push_back(savedSectionJson(p, all.size()));
          }
-         return json{{"section", active}, {"sections", all}};
+         return json{{"section", active}, {"sections", all}, {"display", sectionDisplayJson(m)}};
        }},
       {"list_openings",
        "Rectangular openings (doors, windows pushed through) of the given objects (all objects when 'ids' is "
@@ -7034,7 +7122,8 @@ const std::vector<CommandDef>& commands() {
        "未入力). "
        "A detector's 'mount': ceiling (天井付け) / wall (壁付け) / \"\" (not given) (docs/lanes/smallfix.md). Lane light1: a "
        "light's, a switch's, an outlet's or an air conditioner's 'height' (above the floor), 'count', 'earth', 'weatherproof', "
-       "'product', 'note', 'position' (snapped again to its wall at the same height, unless 'front' or 'snap' false).",
+       "'product', 'note', 'position' (snapped again to its wall at the same height, unless 'front' or 'snap' false), 'confirmed' "
+       "(true only when the person has looked at it: the mark 案 taken off).",
        SCHEMA({"type": "object", "properties": {"id": {"type": "string"}, "position": {"type": "array", "items": {"type": "number"}},
                "airflow": {"type": "array", "items": {"type": "number"}}, "note": {"type": "string"},
                "fuel": {"type": "string"}, "heat": {"type": "number"}, "sealed": {"type": "boolean"},
@@ -7042,7 +7131,8 @@ const std::vector<CommandDef>& commands() {
                "outside_guard": {"type": "string"},
                "mount": {"type": "string", "enum": ["ceiling", "wall", ""]},
                "height": {"type": "number"}, "count": {"type": "integer"}, "earth": {"type": "boolean"}, "weatherproof": {"type": "boolean"},
-               "product": {"type": "string"}, "front": {"type": "array", "items": {"type": "number"}}, "snap": {"type": "boolean"}},
+               "product": {"type": "string"}, "front": {"type": "array", "items": {"type": "number"}}, "snap": {"type": "boolean"},
+               "confirmed": {"type": "boolean"}},
                "required": ["id"]}),
        [](doc::Modeler& m, const json& a) { return changeDeviceOne(m, a); }},
       {"set_joint_products",
@@ -7338,14 +7428,16 @@ const std::vector<CommandDef>& commands() {
        "preview defaults true (a scratch copy: status ok|refused, braces, columns_added, the wall entry, effect "
        "{wall_quantity_before/after (the storey and direction's row and the wall's own), hardware (the end columns' "
        "joints), fails_fixed}); apply with preview:false and expected_revision from preview. on_modified as "
-       "generate_frame. Read back with bearing_walls; remove_bearing_wall takes it out.",
+       "generate_frame. 'complete_when_enough' true (default false): on apply, when the storey's walls are now enough (wall "
+       "quantity and quarter balance, both directions) its walls_complete is set in the same undo step (walls_complete.marked). "
+       "Read back with bearing_walls; remove_bearing_wall takes it out.",
        SCHEMA({"type": "object", "properties": {
                    "wall": {"type": "string"}, "from": {}, "to": {}, "columns": {"type": "array", "items": {"type": "string"}},
                    "storey": {"type": "integer"}, "kind": {"type": "string"}, "kind2": {"type": "string"},
                    "brace_section": {"type": "string"}, "pattern": {"type": "string", "enum": ["single", "cross"]},
                    "verified": {"type": "boolean"}, "id": {"type": "string"}, "height_mm": {"type": "number"},
                    "frame": {"type": "string"}, "preview": {"type": "boolean"}, "expected_revision": {"type": "integer"},
-                   "on_modified": {"type": "string", "enum": ["ask", "preserve"]},
+                   "on_modified": {"type": "string", "enum": ["ask", "preserve"]}, "complete_when_enough": {"type": "boolean"},
                    "panel": {"type": "object", "properties": {
                        "material": {"type": "string"}, "thickness_mm": {"type": "number"}, "grade": {"type": "string"},
                        "exterior": {"type": "boolean"}, "nail": {"type": "string"}, "edge_spacing_mm": {"type": "number"},
@@ -7398,8 +7490,10 @@ const std::vector<CommandDef>& commands() {
        "Lane fix2 (docs/lanes/fix2.md): several bearing walls at once ('walls': [add_bearing_wall args...]), each planned on "
        "the model as it is, the frame made again ONCE for all and checked once (end columns, every new fail of "
        "check_structure: refused whole with the reasons). preview defaults true (on a copy: the wall quantity rows after, "
-       "the end columns' joints, the fails fixed); apply with preview:false and expected_revision, one undo step.",
+       "the end columns' joints, the fails fixed); apply with preview:false and expected_revision, one undo step. "
+       "'complete_when_enough' as add_bearing_wall's, for all of them.",
        SCHEMA({"type": "object", "properties": {"walls": {"type": "array", "items": {"type": "object"}}, "frame": {"type": "string"},
+                   "complete_when_enough": {"type": "boolean"},
                    "preview": {"type": "boolean"}, "expected_revision": {"type": "integer"}, "on_modified": {"type": "string", "enum": ["ask", "preserve"]}},
                "required": ["walls"]}),
        [](doc::Modeler& m, const json& a) {
@@ -9922,6 +10016,19 @@ const std::vector<CommandDef>& commands() {
          if (!warnings.empty()) out["warnings"] = warnings;  // lane robust1: what the file had and could not be read
          return out;
        }},
+      {"new_document",  // lane mcpaudit1
+       "新規: start an empty model in place of the current one. Refused while there are changes not saved, unless 'discard': "
+       "true. Not undoable, as open.",
+       SCHEMA({"type": "object", "properties": {"discard": {"type": "boolean"}}}),
+       [](doc::Modeler& m, const json& a) { return newDocument(m, a); }},
+      {"add_image_underlay",  // lane mcpaudit1
+       "画像の下敷き: lay a picture file (PNG, JPEG, BMP, GIF; kept in the document) flat to draw over: its lower-left corner at "
+       "'origin' (default [0,0,0]), 'width' mm wide (default 10000), as high as its pixels say. To real size: scale it "
+       "uniformly by real distance / distance on the picture, then set_locked so it stays put. One undo step. Returns id.",
+       SCHEMA({"type": "object", "properties": {"path": {"type": "string"},
+               "origin": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+               "width": {"type": "number", "exclusiveMinimum": 0}}, "required": ["path"]}),
+       [](doc::Modeler& m, const json& a) { return addUnderlay(m, a); }},
       {"export_3dm", "Export visible objects (or 'ids') to a Rhino .3dm file: exact NURBS, names, colours, tags as layers.",
        SCHEMA({"type": "object", "properties": {"path": {"type": "string"},
                "ids": {"type": "array", "items": {"type": "string"}}}, "required": ["path"]}),
@@ -11124,12 +11231,13 @@ const std::vector<CommandDef>& commands() {
 #undef SCHEMA
 
 bool isFileCommand(const std::string& name) {
-  return name == "save" || name == "save_copy" || name == "open" || name == "export_ifc" || name == "export_step" || name == "export_stl" || name == "export_3dm" ||
+  return name == "save" || name == "save_copy" || name == "open" || name == "new_document" || name == "add_image_underlay" || name == "export_ifc" || name == "export_step" || name == "export_stl" || name == "export_3dm" ||
          name == "import_step" || name == "import_brep" || name == "export_brep" || name == "import_iges" || name == "export_iges" ||
          name == "import_3dm" || name == "import_dxf" || name == "import_jww" || name == "set_material_texture" || name == "export_dae" ||
          name == "import_dae" || name == "export_skp" || name == "import_skp" || name == "sync_skp" || name == "export_drawing" || name == "export_schedule" || name == "export_drawing_set" || name == "export_gltf" ||
          name == "export_envelope_xml" ||  // docs/lanes/energy4.md
-         name == "export_house_xml";  // docs/lanes/energy5.md
+         name == "export_house_xml" ||  // docs/lanes/energy5.md
+         name == "export_permit_form";  // lane mcpaudit1 (the app's command)
 }
 
 CommandApi::Effect builtinEffect(const std::string& name) {
@@ -11168,6 +11276,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "fixture_catalog", "list_fixtures",  // docs/lanes/fixtures.md
       "furnishing_catalog", "list_furnishings",  // lane furniture1
       "room_device_proposal",  // lane light1
+      "house_device_proposal",  // lane refcompare4
       "plumbing_info", "mep_review", "list_pipe_runs", "propose_pipe_routes",  // lane mep1
       "envelope_inputs",  // docs/lanes/energy1.md
       "floor_post_products",  // docs/lanes/permit-gaps.md
@@ -11196,6 +11305,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "check_interference", "saved_selections"};  // lane smalltools
   if (reads.count(name)) return E::Read;
   if (isFileCommand(name)) return E::ExternalIo;
+  if (name == "copy_to_clipboard") return E::ViewWrite;  // lane mcpaudit1: the model stays as it is
   return E::ModelWrite;
 }
 
@@ -11223,6 +11333,9 @@ const std::map<std::string, std::string>& readBacks() {
       {"extend", "get_object"} /* lane trimedit */, {"mirror", "get_object"}, {"distribute", "list_objects"},
       {"array_grid", "list_objects"} /* lane mirror */, {"stretch", "get_object"} /* lane stretch */, {"intersect_faces", "get_object"},
       {"soften_edges", "get_object"}, {"unsoften_edges", "get_object"} /* lane intersect */, {"shell", "get_object"}, {"group", "list_objects"}, {"ungroup", "list_objects"},
+      {"explode", "list_objects"}, {"rename_definition", "placement_parameters"}, {"paste", "list_objects"},  // lane mcpaudit1
+      {"set_visible", "get_object"}, {"set_curve_points", "get_object"}, {"change_section", "get_section"},
+      {"remove_section", "get_section"}, {"set_section_display", "get_section"}, {"change_scene", "list_scenes"},
       {"make_component", "get_object"}, {"set_definition_parameter", "placement_parameters"},
       {"set_placement_parameter", "placement_parameters"}, {"clear_placement_parameters", "placement_parameters"},
       {"make_unique", "get_object"}, {"mirror_placement", "get_object"}, {"set_component_axes", "get_object"},
@@ -11256,6 +11369,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"generate_frame", "check_frame"}, {"set_frame_member_sections", "check_frame"}, {"generate_foundation", "check_foundation"}, {"set_foundation_piles", "foundation_piles"},  // docs/lanes/pile1.md
       {"place_device", "list_devices"}, {"change_device", "list_devices"},
       {"place_device_row", "list_devices"}, {"apply_room_devices", "list_devices"}, {"set_light_switches", "list_devices"},  // lane light1
+      {"confirm_devices", "list_devices"},  // lane refcompare4
       {"place_fixture", "list_fixtures"}, {"change_fixture", "list_fixtures"},  // docs/lanes/fixtures.md
       {"place_furnishing", "list_furnishings"}, {"change_furnishing", "list_furnishings"},  // lane furniture1
       {"set_pipe_materials", "plumbing_info"}, {"set_plumbing_spec", "plumbing_info"},  // lane mep1
@@ -11407,6 +11521,7 @@ json runBatch(const Context& c, const json& args, int depth) {
   json results = json::array();
   for (std::size_t i = 0; i < list.size(); ++i) {
     const bool grouped = m.history().inGroup();  // (a step that opens a file ends the batch's own step)
+    if (grouped) m.history().beginGroup("AI batch");  // lane codereview4: the step's own, so that a refused one leaves nothing behind
     json r;
     try {
       r = run(c, resolveRefs(list[i], results), depth + 1);
@@ -11415,9 +11530,11 @@ json runBatch(const Context& c, const json& args, int depth) {
     }
     // Lane codereview3: a group the step left open (an exception past its own clean-up) is taken back alone, not left for
     // this batch's own end to close in its place.
-    if (m.history().groupDepth() > outer + 1) {
+    if (m.history().groupDepth() > outer + 2 || (m.history().groupDepth() > outer + 1 && !(grouped && r.value("ok", false)))) {
       m.history().abortTo(outer + 1);
       if (r.value("ok", false)) r = json{{"ok", false}, {"error", "internal error: an edit was left open (reverted)"}};
+    } else if (m.history().groupDepth() == outer + 2) {
+      m.history().endGroup();
     }
     if (!r.value("ok", false) && atomic) {
       m.history().abortTo(outer);
@@ -11468,6 +11585,10 @@ json runEditEach(const Context& c, const json& args, int depth) {
   const ObjectFilter filter(arg(args, "where"));
   const json& steps = arg(args, "commands");
   if (!steps.is_array() || steps.empty()) throw ApiError("'commands' must be a non-empty array");
+  // Lane codereview4: as an atomic batch: a file opened (or a new document) could not be taken back, and the answer said nothing changed.
+  for (std::size_t k = 0; k < steps.size(); ++k)
+    if (c.api.effectOf(steps[k].dump()) == CommandApi::Effect::ExternalIo)
+      throw ApiError("step " + std::to_string(k + 1) + " reads or writes files (or starts a new document), which edit_each could not undo; run it on its own");
   std::vector<ObjectId> targets;
   for (const doc::Object& o : m.document().objects()) {
     if (filter.matches(m.document(), o)) targets.push_back(o.id);
@@ -12004,11 +12125,14 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
       {"capture_window",
        "docs/241: a picture of the app as the user sees it. 'window': main (default: the whole main window with "
        "its panels) or one of project_outline, spec_inputs, energy_route, vicinity_map, equipment, insulation (needs walls / "
-       "floors / roofs / ceilings selected), schedules, rooms, levels, site_road, site_ground, energy_web, energy_house, opening_performance "
-       "('host' wall id, 'index' 1-based). The window is opened, pictured and closed with Cancel: nothing "
+       "floors / roofs / ceilings selected), schedules, rooms, levels, site_road, site_ground, site_drainage, site_fence, "
+       "site_markers, site_passage, exterior_works, site_height_conditions, site_ordinance / district_plan ('part'), road_zones, "
+       "shadow_conditions, seismic_load, plumbing, energy_documents, energy_web, energy_house, roof_parts ('id' a roof), sash / "
+       "opening_performance ('host' wall id, 'index' 1-based), porch / bay_window ('id' of one, or 'host' and 'index'; "
+       "porch also 'type': canopy / ground). The window is opened, pictured and closed with Cancel: nothing "
        "changes. If it does not open (e.g. nothing selected), the error gives the status bar's message.",
        R"({"type": "object", "properties": {"window": {"type": "string"}, "host": {"type": "string"},
-           "index": {"type": "integer"}}})",
+           "index": {"type": "integer"}, "id": {"type": "string"}, "part": {"type": "string"}, "type": {"type": "string"}}})",
        nullptr, Effect::Read},
       {"ui_windows",
        "docs/242, the AI on this PC only: the app's visible windows (title, object name, which is "
@@ -12029,7 +12153,8 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
       {"ui_set",
        "docs/242: set a widget as a person would: 'widget' (ref from ui_list), 'value' "
        "(text, number, true / false, a list's item text or data, a tab's name). A table cell: 'row' and 'column' "
-       "(0-based) with the cell's text or the value of the list / number / check box in it. 'window' as in ui_list.",
+       "(0-based) with the cell's text or the value of the list / number / check box in it. A list's row with a mark: 'row' "
+       "and true / false. 'window' as in ui_list.",
        R"({"type": "object", "properties": {"window": {"type": "string"}, "widget": {"type": "string"},
            "value": {}, "row": {"type": "integer"}, "column": {"type": "integer"}}, "required": ["widget", "value"]})",
        nullptr, Effect::ViewWrite},
@@ -12125,6 +12250,24 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
                       "as a new scene named 'name' instead.",
        R"({"type": "object", "properties": {"name": {"type": "string"}, "index": {"type": "integer"},
            "save": {"type": "boolean"}}})",
+       nullptr, Effect::ModelWrite},
+      {"export_permit_form",  // lane mcpaudit1
+       "確認申請のWord様式を書き出す (横浜市の様式, as the File menu's window): 'form': application (確認申請書), summary (建築計画概要書) "
+       "or agreement (建築協定等手続状況届出書), filled from the project outline and the model, to 'path' (.docx, full path). "
+       "'transfer_areas': true also fills the areas and the storeys' items (only for one new building without a mix of "
+       "zones). summary only: 'site_plan' (default true: the 配置図 on the third face), 'vicinity_map' (default false; true "
+       "reads 国土地理院's tiles). A file that is there is kept unless 'overwrite': true. Returns what was put in and, for "
+       "agreement, 'unfilled'. What the application and the summary leave empty: permit_checks.",
+       R"({"type": "object", "properties": {"path": {"type": "string"},
+           "form": {"enum": ["application", "summary", "agreement"]}, "transfer_areas": {"type": "boolean"},
+           "site_plan": {"type": "boolean"}, "vicinity_map": {"type": "boolean"}, "overwrite": {"type": "boolean"}},
+           "required": ["path", "form"]})",
+       nullptr, Effect::ExternalIo},
+      {"change_scene",  // lane mcpaudit1
+       "シーンを直す: change a saved view ('index' from 0, or its 'name'): 'new_name' renames it, 'update': true puts the "
+       "current view in it, 'delete': true removes it. As the scene tab's menu; not an undo step.",
+       R"({"type": "object", "properties": {"name": {"type": "string"}, "index": {"type": "integer"},
+           "new_name": {"type": "string"}, "update": {"type": "boolean"}, "delete": {"type": "boolean"}}})",
        nullptr, Effect::ModelWrite},
   };
 }

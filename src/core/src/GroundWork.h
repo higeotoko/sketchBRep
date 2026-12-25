@@ -5,6 +5,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "sbr/draw/Drawing.h"
 
@@ -18,6 +19,10 @@ struct FoundationDepth {
 };
 // Of the first strip or mat plan of the model; none without one.
 std::optional<FoundationDepth> foundationDepth(const Document& document);
+// Lane codereview4: of every one, in the document's order; and whether they go down to different heights (or are of two kinds), so
+// that one's depth is not the others'.
+std::vector<FoundationDepth> foundationDepths(const Document& document);
+bool foundationDepthsDiffer(const Document& document);
 
 // The thickness the words give, mm: 「砕石 厚 100」「t=60」「50mm」; none when they give none.
 std::optional<double> thicknessIn(const std::string& words);
@@ -30,6 +35,9 @@ std::string groundWorkWords(const Document& document);
 // The level of the foundation's bottom and the depth from the GL, beside the dimensions of the heights the view has (else at
 // `side`, `away` from it).
 void addFoundationDepth(const Document& document, draw::View& view, std::optional<double> side = std::nullopt, double away = 0.0);
+// Lane refcompare4. A 軸組図: the grid lines past the frame's ends (the building goes on there on another line) left off, so
+// that the whole length under it is the frame's.
+void keepFrameGrids(draw::View& view);
 // A 軸組図: the heights between its levels (the 天端, the GL and the foundation's bottom) in one chain on its right.
 void addFrameHeights(const Document& document, draw::View& view);
 // The foundation's detail (foundationDetailView): the layers whose thickness is given drawn under the concrete, and the note.

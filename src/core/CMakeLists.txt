@@ -44,6 +44,7 @@ add_library(sbr_core STATIC
   src/FoundationInsulation.cpp  # lane energyfix
   src/SheetAgreement.cpp  # lane energyfix
   src/SiteFit.cpp  # lane sitefix1
+  src/SiteFitWork.cpp  # lane drawpolish4
   src/VentOutlets.cpp  # lane drawpolish1
   src/UnderfloorReach.cpp  # lane sitefix3: 床下の行き来
   src/StairWork.cpp  # lane sitefix3: 階段の寸法
@@ -74,6 +75,7 @@ add_library(sbr_core STATIC
   src/SpecInputs.cpp  # docs/lanes/interior1.md
   src/Furnishing.cpp  # lane furniture1: the 造作 (docs/lanes/furniture1.md)
   src/FurnishingSheets.cpp  # lane furniture1: the 造作の図, the 造作表
+  src/JoineryElevations.cpp  # lane refcompare4: the 建具の姿図
   src/InteriorDetailSheets.cpp  # lane interior1: the construction set's 展開図 (docs/lanes/interior1.md)
   src/Region.cpp
   src/RegionValues.cpp  # lane region1: the national region values per municipality (候補)

@@ -1,7 +1,10 @@
 #include "Viewport.h"
 #include <TColStd_IndexedDataMapOfStringString.hxx>  // docs/lanes/smallfix4.md
 #include "sbr/OpeningSymbols.h"
+#include "sbr/doc/CeilingPlan.h"
+#include "sbr/doc/Fixtures.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/draw/Drawing.h"
 #include "sbr/doc/RoadZones.h"  // docs/lanes/height2.md
 #include "sbr/doc/WorkGrid.h"  // C9-1 (docs/lanes/ux4.md)
 #include "sbr/geom/Stair.h"
@@ -41,6 +44,7 @@
 #include <TopoDS_Iterator.hxx>
 
 #include <algorithm>
+#include <utility>
 #include <string_view>
 #include <cmath>
 
@@ -75,6 +79,7 @@
 #include <SelectMgr_ViewerSelector.hxx>
 #include <StdSelect_BRepOwner.hxx>
 #include <StdSelect_ViewerSelector3d.hxx>
+#include <BRepTools.hxx>
 #include <TopExp.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <ShapeAnalysis_FreeBounds.hxx>
@@ -442,7 +447,12 @@ void Viewport::mousePressEvent(QMouseEvent* event) {
     return;
   }
   if (event->button() == Qt::LeftButton && tool_) {
+    typing_ = false;
+    emit aboutToClick();
+    const bool before = tool_->underway();
     toolCall([&] { tool_->mousePress(ToolEvent{event->position().toPoint(), event->modifiers()}); });
+    drawPress_.reset();
+    if (!before && tool_ && tool_->drawsByDragging()) drawPress_ = event->position().toPoint();
     emit toolInput();
   }
 }
@@ -489,6 +499,11 @@ void Viewport::mouseReleaseEvent(QMouseEvent* event) {
   }
   if (event->button() == Qt::LeftButton && tool_) {
     toolCall([&] { tool_->mouseRelease(ToolEvent{event->position().toPoint(), event->modifiers()}); });
+    // Lane modeltools1 (SketchUp): begun by this press and let go elsewhere: drawn by dragging. A click that shook a little
+    // stays a click.
+    const std::optional<QPoint> pressed = std::exchange(drawPress_, std::nullopt);
+    if (pressed && tool_ && tool_->drawsByDragging() && (event->position().toPoint() - *pressed).manhattanLength() >= 12)
+      toolCall([&] { tool_->mousePress(ToolEvent{event->position().toPoint(), event->modifiers()}); });
     emit toolInput();
   }
 }
@@ -512,6 +527,7 @@ void Viewport::mouseMoveEvent(QMouseEvent* event) {
     redraw();
     return;
   }
+  snapCursor_ = pos;  // the label by the cursor follows it for the tools that do not snap too
   if (tool_) toolCall([&] { tool_->mouseMove(ToolEvent{pos, event->modifiers()}); });
 }
 
@@ -675,6 +691,7 @@ void Viewport::logWheel(const QWheelEvent* event, double notches) {
 void Viewport::setTool(Tool* tool) {
   tool_ = tool;
   typing_ = false;
+  drawPress_.reset();
   setAttribute(Qt::WA_InputMethodEnabled, tool && tool->takesText());
 }
 
@@ -1232,8 +1249,25 @@ void Viewport::syncLabel(const doc::ObjectId& id) {
   Handle(AIS_TextLabel) text = new AIS_TextLabel();
   // A room's tag (name and area, docs/104) once it has been read; its name until then.
   const auto roomTag = roomTags_.find(id);
-  text->SetText(TCollection_ExtendedString((roomTag != roomTags_.end() ? roomTag->second : label->text).c_str(), Standard_True));  // UTF-8
   const auto kindOf = o->attributes.find("kind");
+  // Lane uxwalk1: in a plan its symbol is drawn, and the product's whole name (「シエラS 壁付 I 型 間口 2100」) lay over the
+  // room's and the next fixture's: 「キッチン」 (the whole name is in the properties and the list).
+  std::string shown = roomTag != roomTags_.end() ? roomTag->second : label->text;
+  if (planCutZ_ && kindOf != o->attributes.end() && kindOf->second == "fixture")
+    if (const auto id2 = o->attributes.find("fixture_product"); id2 != o->attributes.end())
+      if (const doc::FixtureProduct* product = doc::fixtureProduct(id2->second))
+        for (const auto& [key, word] : doc::fixtureKinds())
+          if (key == product->kind) shown = word;
+  if (planCutZ_ && kindOf != o->attributes.end() && kindOf->second == "device") {  // 「こんろ等（火を使用する設備器具）」: 「こんろ等」
+    const auto device = o->attributes.find("device");
+    const bool detector = device != o->attributes.end() && (device->second == "smoke_detector" || device->second == "heat_detector");
+    const std::string open = "（", close = "）";
+    if (const auto from = shown.find(open); from != std::string::npos && from > 0) {
+      const auto to = shown.find(close, from);
+      shown = detector && to != std::string::npos ? shown.substr(from + open.size(), to - from - open.size()) : shown.substr(0, from);
+    }
+  }
+  text->SetText(TCollection_ExtendedString(shown.c_str(), Standard_True));  // UTF-8
   const bool room = kindOf != o->attributes.end() && kindOf->second == "room";
   gp_Pnt at = label->position.Transformed(modeler_.document().worldTransform(*o));
   // Lane persona1b (K-19): a plan of an upper storey hides the storey below, and its rooms' and things' names with it
@@ -1605,7 +1639,9 @@ bool Viewport::syncObject(const doc::ObjectId& id) {
   const doc::Color shown = document.displayColor(*o);
   Quantity_Color color = o->kind() == doc::ObjectKind::Curve        ? Quantity_Color(Quantity_NOC_BLACK)
                          : o->kind() == doc::ObjectKind::Annotation ? Quantity_Color(Quantity_NOC_GRAY20)
-                         : o->kind() == doc::ObjectKind::Guide      ? Quantity_Color(Quantity_NOC_GRAY50)
+                         // Lane trialwalk2: a grid line in the grid's own dark grey (GRAY50 put over it was lost on the ground in 3D).
+                         : o->kind() == doc::ObjectKind::Guide      ? (o->layer == "Grid" ? Quantity_Color(0.35, 0.35, 0.40, Quantity_TOC_RGB)
+                                                                                          : Quantity_Color(Quantity_NOC_GRAY50))
                                                                     : rgb(shown.r, shown.g, shown.b);
   // Selected: lines (curves, notes) turn blue; objects with faces keep
   // their colours under blue dots, with blue edges (SketchUp).
@@ -2392,6 +2428,7 @@ std::optional<doc::ObjectId> Viewport::pickObject(const QPoint& pos) {
       else if (!standing && !underPlanFloor(*o)) standing = id;
     }
     std::optional<doc::ObjectId> chosen = thing;
+    if (!chosen && (!standing || underPlanFloor(*document.find(*standing)) || inFrame(*standing))) chosen = fixtureAt(pos);  // lane uxwalk1
     if (!chosen && (!standing || underPlanFloor(*document.find(*standing)))) {
       // The point on the plan at the cut; an opening cut there whose gap it lies in gives its wall.
       const snap::Ray ray = rayAt(pos);
@@ -2422,6 +2459,69 @@ std::optional<doc::ObjectId> Viewport::pickObject(const QPoint& pos) {
   const auto id = idOf(context_->DetectedInteractive());
   if (id && freshen(*id)) return pickObject(pos);
   return id;
+}
+
+bool Viewport::onPlanStorey(double z) const {
+  if (!planCutZ_) return false;
+  double nextFloor = *planCutZ_ + 3000.0;
+  for (const doc::FloorLevel& l : modeler_.document().settings().levels)
+    if (doc::isFloorLevelName(l.name) && l.elevation > *planCutZ_ + 1.0) nextFloor = std::min(nextFloor, l.elevation);
+  return z >= (planFloorZ_ ? *planFloorZ_ - planFloorDepth_ : *planCutZ_ - 1500.0) && z < nextFloor;
+}
+
+bool Viewport::inFrame(const doc::ObjectId& id) const {
+  const doc::Object* root = modeler_.document().find(modeler_.document().rootOf(id));
+  const auto* group = root ? std::get_if<doc::GroupNode>(&root->recipe.base) : nullptr;
+  return group && !group->constructionFrame.empty();
+}
+
+bool Viewport::frameUnderFloor(const doc::ObjectId& id) const {
+  const doc::Object* o = modeler_.document().find(id);
+  return o && inFrame(id) && underPlanFloor(*o);
+}
+
+// Lane uxwalk1: only the small cross at a fixture's middle took the click, and a click on the basin as drawn chose the
+// floor's framing under it. The smallest one there (a pan in a wide unit).
+std::optional<doc::ObjectId> Viewport::fixtureAt(const QPoint& pos) const {
+  if (!planCutZ_ || view_.IsNull()) return std::nullopt;
+  const snap::Ray ray = rayAt(pos);
+  if (std::abs(ray.direction.Z()) <= 1e-6) return std::nullopt;
+  const gp_Pnt at = ray.origin.Translated(gp_Vec(ray.direction) * ((*planCutZ_ - ray.origin.Z()) / ray.direction.Z()));
+  std::optional<doc::ObjectId> found;
+  double least = 1e300;
+  for (const doc::Object& o : modeler_.document().objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || kind->second != "fixture" || !modeler_.document().isVisible(o.id) || hiddenInView(o)) continue;
+    const auto placed = fixtureInPlan(o);
+    if (!placed) continue;
+    const gp_Vec2d d(placed->at, gp_Pnt2d(at.X(), at.Y()));
+    const double area = placed->product->width * placed->product->depth;
+    if (area >= least || std::abs(d.Dot(placed->front)) > placed->product->depth / 2 || std::abs(d.Crossed(placed->front)) > placed->product->width / 2)
+      continue;
+    least = area;
+    found = o.id;
+  }
+  return found;
+}
+
+std::optional<Viewport::PlanFixture> Viewport::fixtureInPlan(const doc::Object& o) const {
+  const auto* note = std::get_if<doc::TextNote>(&o.recipe.base);
+  const auto id = o.attributes.find("fixture_product");
+  const doc::FixtureProduct* product = id == o.attributes.end() ? nullptr : doc::fixtureProduct(id->second);
+  if (!note || !product) return std::nullopt;
+  const gp_Trsf world = modeler_.document().worldTransform(o);
+  const gp_Pnt at = note->position.Transformed(world);
+  if (!onPlanStorey(at.Z())) return std::nullopt;
+  return PlanFixture{product, gp_Pnt2d(at.X(), at.Y()), planWay(o, "fixture_front", gp_Vec2d(0, -1), world)};
+}
+
+// The way a fixture faces or a device blows, as kept ("x y"), in the plan.
+gp_Vec2d Viewport::planWay(const doc::Object& o, const char* key, const gp_Vec2d& otherwise, const gp_Trsf& world) {
+  const auto a = o.attributes.find(key);
+  double x = 0, y = 0;
+  if (a == o.attributes.end() || std::sscanf(a->second.c_str(), "%lf %lf", &x, &y) != 2 || std::hypot(x, y) < 1e-9) return otherwise;
+  const gp_Dir d = gp_Dir(x, y, 0).Transformed(world);
+  return std::hypot(d.X(), d.Y()) > 1e-9 ? gp_Vec2d(d.X(), d.Y()).Normalized() : otherwise;
 }
 
 bool Viewport::underPlanFloor(const doc::Object& o) const {
@@ -2463,6 +2563,15 @@ std::optional<ElementRef> Viewport::pickElement(const QPoint& pos, bool throughF
   if (selector->NbPicked() < 1) return std::nullopt;
   Handle(StdSelect_BRepOwner) owner = Handle(StdSelect_BRepOwner)::DownCast(selector->Picked(1));
   if (owner.IsNull()) return std::nullopt;
+  // Lane trialwalk2: Alt and X-ray take an edge before the faces in front of it. OCCT 7.6 (Linux) lists it first by itself;
+  // 8.0 (Windows) lists the nearest face first, so Alt+click on a wall never reached the frame in it.
+  if (throughFaces || xRay()) {
+    const int layer = selector->PickedData(1).ZLayerPosition;
+    for (int k = 2; k <= selector->NbPicked(); ++k) {
+      const Handle(StdSelect_BRepOwner) other = Handle(StdSelect_BRepOwner)::DownCast(selector->Picked(k));
+      if (!other.IsNull() && other->Priority() > owner->Priority() && selector->PickedData(k).ZLayerPosition == layer) owner = other;
+    }
+  }
   auto id = idOf(Handle(AIS_InteractiveObject)::DownCast(owner->Selectable()));
   if (!id) return std::nullopt;
   // Lane guidefix1 (docs/lanes/guide2.md 不具合 15): edges come before faces, also those behind them, so a press on a wall or
@@ -3038,7 +3147,26 @@ void Viewport::showSnap(const snap::SnapResult& result, std::optional<gp_Pnt> an
     }
   }
   // The label: the name of this very result, next to the cursor.
-  const QString text = !result.valid() ? QString() : !label.isEmpty() ? label : snapLabel(result.kind);
+  snapTipText_ = !result.valid() ? QString() : !label.isEmpty() ? label : snapLabel(result.kind);
+  snapTipFrom_.reset();
+  if (anchor) snapTipFrom_ = toWidget(*anchor);
+  if (!snapTipText_.isEmpty()) snapTipPoint_ = result.point;
+  placeTip();
+  redraw();
+}
+
+void Viewport::setTipValue(const QString& value) {
+  if (value == tipValue_ && (value.isEmpty() || (snapTip_ && snapTip_->isVisible()))) return;
+  tipValue_ = value;
+  placeTip();
+}
+
+// The label by the cursor: the snap's name, the size being drawn, or both.
+void Viewport::placeTip() {
+  const bool named = !snapTipText_.isEmpty();
+  const QString text = named && !tipValue_.isEmpty() ? snapTipText_ + QStringLiteral("  ") + tipValue_
+                       : named                       ? snapTipText_
+                                                     : tipValue_;
   if (text.isEmpty()) {
     hideSnapTip();
   } else {
@@ -3060,16 +3188,11 @@ void Viewport::showSnap(const snap::SnapResult& result, std::optional<gp_Pnt> an
       snapTip_->setText(text);
       snapTip_->adjustSize();
     }
-    const QPoint marker = toWidget(result.point);
-    std::optional<QPoint> from;
-    if (anchor) from = toWidget(*anchor);
-    snapTipRect_ = placeSnapTip(snapTip_->size(), marker, from);
-    snapTipText_ = text;
-    snapTipPoint_ = result.point;
+    const QPoint marker = named ? toWidget(snapTipPoint_) : snapCursor_;
+    snapTipRect_ = placeSnapTip(snapTip_->size(), marker, snapTipFrom_);
     snapTip_->move(mapToGlobal(snapTipRect_.topLeft()));
     if (!snapTip_->isVisible() && isVisible()) snapTip_->show();
   }
-  redraw();
 }
 
 void Viewport::hideSnap() { showSnap(snap::SnapResult{}, std::nullopt); }
@@ -3724,6 +3847,46 @@ void Viewport::syncOpeningSymbols() {
     for (const auto& [a, b] : marks->arrow) add(a, b);
     for (std::size_t i = 1; i < marks->breakLine.size(); ++i) add(marks->breakLine[i - 1], marks->breakLine[i]);
   }
+  // Lane uxwalk1: the fixtures and devices of the storey at their true size, as the plan drawing has them. The screen had a
+  // small cross and the name only: a basin in the way of a door was not seen until the sheet.
+  {
+    const double z = *planCutZ_ - 1.0;
+    const auto line = [&](const gp_Pnt2d& a, const gp_Pnt2d& b) {
+      if (a.Distance(b) < 1e-3) return;
+      BRepBuilderAPI_MakeEdge edge(gp_Pnt(a.X(), a.Y(), z), gp_Pnt(b.X(), b.Y(), z));
+      if (edge.IsDone()) edges.push_back(edge.Edge());
+    };
+    for (const doc::Object& o : modeler_.document().objects()) {
+      const auto kind = o.attributes.find("kind");
+      if (kind == o.attributes.end() || (kind->second != "fixture" && kind->second != "device")) continue;
+      const auto* note = std::get_if<doc::TextNote>(&o.recipe.base);
+      if (!note || !modeler_.document().isVisible(o.id) || hiddenInView(o)) continue;
+      const gp_Trsf world = modeler_.document().worldTransform(o);
+      const gp_Pnt at = note->position.Transformed(world);
+      if (!onPlanStorey(at.Z())) continue;
+      std::vector<draw::Item> items;
+      if (kind->second == "fixture") {
+        const auto mirror = o.attributes.find("fixture_mirror");
+        if (const auto placed = fixtureInPlan(o))
+          items = draw::fixtureSymbol(*placed->product, placed->at, placed->front, mirror != o.attributes.end() && mirror->second == "1");
+      } else if (const auto device = o.attributes.find("device"); device != o.attributes.end() && device->second != doc::kCeilingHatchKind) {
+        items = draw::deviceSymbol(device->second, gp_Pnt2d(at.X(), at.Y()), planWay(o, "device_airflow", gp_Vec2d(1, 0), world), 50.0);  // as on a 1/50 sheet
+      }
+      for (const draw::Item& item : items) {
+        if (item.kind == draw::Item::Kind::Line || item.kind == draw::Item::Kind::Polyline || item.kind == draw::Item::Kind::Fill) {
+          for (std::size_t i = 1; i < item.points.size(); ++i) line(item.points[i - 1], item.points[i]);
+          if (item.points.size() > 2 && (item.closed || item.kind == draw::Item::Kind::Fill)) line(item.points.back(), item.points.front());
+        } else if (item.kind == draw::Item::Kind::Arc) {
+          const int n = std::max(4, static_cast<int>(std::ceil(std::abs(item.sweep) / 0.27)));
+          const auto on = [&](int i) {
+            const double a = item.start + item.sweep * i / n;
+            return gp_Pnt2d(item.centre.X() + item.radius * std::cos(a), item.centre.Y() + item.radius * std::sin(a));
+          };
+          for (int i = 1; i <= n; ++i) line(on(i - 1), on(i));
+        }
+      }
+    }
+  }
   if (edges.empty()) return;
   TopoDS_Compound compound;
   BRep_Builder builder;
@@ -3826,6 +3989,16 @@ void Viewport::showStorey(std::optional<StoreyShown> storey) {
 
 bool Viewport::belowPlanFloor(const doc::Object& o) const {
   return planFloorZ_ && storeyBelow(modeler_.document(), o, *planFloorZ_, planFloorDepth_);
+}
+
+bool Viewport::outOfPlan(const doc::Object& o) const {
+  if (belowPlanFloor(o)) return true;
+  const doc::ObjectKind kind = o.kind();
+  if (!planCutZ_ || (kind != doc::ObjectKind::Solid && kind != doc::ObjectKind::Shell && kind != doc::ObjectKind::Face &&
+                     kind != doc::ObjectKind::Instance))
+    return false;
+  const Bnd_Box box = modeler_.document().worldBounds(o);
+  return !box.IsVoid() && box.CornerMin().Z() + box.GetGap() >= *planCutZ_;
 }
 
 bool Viewport::isDisplayed(const doc::ObjectId& id) const {
@@ -4202,6 +4375,33 @@ void Viewport::fitAll() {
   redraw();
 }
 
+bool Viewport::fitWhenOutOfView(const doc::ObjectId& id) {
+  if (view_.IsNull() || !isVisible()) return false;
+  const TopoDS_Shape shape = modeler_.document().worldShape(id);
+  if (shape.IsNull()) return false;
+  // The outline only: drawn round things already there, the face has their outlines as holes, and those are in view.
+  TopoDS_Shape outline = shape;
+  if (const TopExp_Explorer face(shape, TopAbs_FACE); face.More()) outline = BRepTools::OuterWire(TopoDS::Face(face.Current()));
+  int corners = 0, seen = 0;
+  for (TopExp_Explorer at(outline, TopAbs_VERTEX); at.More(); at.Next()) {
+    const snap::ScreenPoint p = project(BRep_Tool::Pnt(TopoDS::Vertex(at.Current())));
+    ++corners;
+    if (p.x >= 0 && p.y >= 0 && p.x <= width() && p.y <= height()) ++seen;
+  }
+  // Each corner is met once for each of its two edges.
+  if (corners == 0 || seen > 2) return false;
+  // Not fitAll(): it counts what is displayed, and the one just made may not be yet. The model itself is asked.
+  const doc::Document& document = modeler_.document();
+  Bnd_Box box = geom::exactBounds(shape);
+  for (const doc::Object& o : document.objects())
+    if (!o.isContainer() && o.kind() != doc::ObjectKind::Guide && o.kind() != doc::ObjectKind::Annotation && document.isVisible(o.id))
+      box.Add(geom::exactBounds(document.worldShape(o)));
+  view_->FitAll(box, 0.08, Standard_False);
+  view_->ZFitAll();
+  redraw();
+  return true;
+}
+
 void Viewport::fitObjects(const std::vector<doc::ObjectId>& ids) {
   if (view_.IsNull()) return;
   Bnd_Box box;
@@ -4229,7 +4429,11 @@ void Viewport::fitBox(const Bnd_Box& box) {  // lane smalltools
 void Viewport::storeCamera(doc::CameraState& state) const {
   if (view_.IsNull()) return;
   const Handle(Graphic3d_Camera)& c = view_->Camera();
-  state.eye = {c->Eye().X(), c->Eye().Y(), c->Eye().Z()};
+  // Lane uxwalk1: fitted to a flat model from above (the site alone), OCCT puts the eye on the point looked at. The two say the
+  // direction of the view in the file, so the eye is kept off it.
+  gp_Pnt eye = c->Eye();
+  if (eye.Distance(c->Center()) < 1.0) eye = c->Center().Translated(gp_Vec(c->Direction()).Multiplied(-10000.0));
+  state.eye = {eye.X(), eye.Y(), eye.Z()};
   state.target = {c->Center().X(), c->Center().Y(), c->Center().Z()};
   state.up = {c->Up().X(), c->Up().Y(), c->Up().Z()};
   state.perspective = !c->IsOrthographic();
@@ -4247,9 +4451,14 @@ void Viewport::restoreCamera(const doc::CameraState& state) {
   const Handle(Graphic3d_Camera)& c = view_->Camera();
   c->SetProjectionType(state.perspective ? Graphic3d_Camera::Projection_Perspective
                                          : Graphic3d_Camera::Projection_Orthographic);
-  c->SetEyeAndCenter(gp_Pnt(state.eye[0], state.eye[1], state.eye[2]),
-                     gp_Pnt(state.target[0], state.target[1], state.target[2]));
-  c->SetUp(gp_Dir(state.up[0], state.up[1], state.up[2]));
+  gp_Pnt eye(state.eye[0], state.eye[1], state.eye[2]);
+  const gp_Pnt target(state.target[0], state.target[1], state.target[2]);
+  const gp_Dir up(state.up[0], state.up[1], state.up[2]);
+  // Lane uxwalk1: a file saved with the eye on the target (see storeCamera): the plan it was (up along the ground), else level.
+  if (eye.Distance(target) < 1.0)
+    eye = target.Translated(std::abs(up.Z()) < 0.5 ? gp_Vec(0, 0, 10000) : gp_Vec(0, -10000, 0));
+  c->SetEyeAndCenter(eye, target);
+  c->SetUp(up);
   if (state.scale > 0) {
     c->SetScale(state.scale);
     view_->ZFitAll();

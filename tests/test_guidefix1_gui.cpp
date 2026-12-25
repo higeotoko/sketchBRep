@@ -1,8 +1,10 @@
 // Lane guidefix1 (docs/lanes/guidefix1.md): the faults of docs/lanes/guide2.md that are the screen's, each as a person meets it.
 #include <map>
+#include <set>
 #include <QtTest/QtTest>
 #include <QAbstractButton>
 #include <QAction>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -203,6 +205,64 @@ class GuiGuideFix1 : public QObject {
     QCOMPARE(braces(), std::size_t(0));
   }
 
+  // Lane trialguide1: the walls just put in are enough: 「壁入力完了」 is ticked with them (no second visit to 木造の壁量), said
+  // on the status line, and one Ctrl+Z takes both back.
+  // Lane trialwalk1: with no 入力根拠 the quantity is not worked out, and the status line says so.
+  void bearingWallsEnoughMarkTheStoreyComplete_data() {
+    QTest::addColumn<QString>("basis");
+    QTest::newRow("with the basis") << QStringLiteral("t");
+    QTest::newRow("no basis") << QString();
+  }
+  void bearingWallsEnoughMarkTheStoreyComplete() {
+    QFETCH(QString, basis);
+    MainWindow w;
+    QVERIFY(shown(w));
+    run(w, "create_wall", {{"points", json::array({{0, 0}, {0, 4 * M}, {6 * M, 4 * M}, {6 * M, 0}, {0, 0}})}, {"thickness", 120}, {"height", 2700}, {"base", 600}});
+    const auto made = w.modeler().generateFrame(R"({"inputs":{"x_bays":6,"y_bays":4,"storeys":1}})");
+    QVERIFY2(made, made.error().c_str());
+    run(w, "set_wall_calculation", {{"inputs", {{"height_m", 5.0}, {"co_designated", false}, {"wind_coefficient_cm_m2", 50}, {"input_basis", basis.toStdString()}, {"walls", json::array()},
+        {"floors", {{{"id", "1"}, {"name", "1階"}, {"area_m2", 19.87}, {"wind_x_m2", 2}, {"wind_y_m2", 2}, {"plan", {{"x", {0, 6 * M}}, {"y", {0, 4 * M}}}}, {"walls_complete", false}, {"weight_kn", 8}}}}}}});
+    const auto complete = [&w] {
+      return json::parse(w.modeler().document().settings().wallCalculation).at("floors")[0].value("walls_complete", false);
+    };
+    QVERIFY(!complete());
+    const auto walls = ofKind(w, "wall");
+    QCOMPARE(walls.size(), std::size_t(4));
+    w.setSelection(walls);
+    QTRY_VERIFY(w.findChild<QPushButton*>(QStringLiteral("bearingWallsOpen")));
+    bool seen = false;
+    int marked = 0;
+    whenDialog("bearingWallDialog", &seen, [&](QDialog* d) {
+      auto* places = d->findChild<QListWidget*>(QStringLiteral("bearingWallDialogPlaces"));
+      auto* verified = d->findChild<QCheckBox*>(QStringLiteral("bearingWallDialogVerified"));
+      auto* kind = d->findChild<QComboBox*>(QStringLiteral("bearingWallDialogKind"));
+      if (!places || !verified || !kind) return;
+      kind->setCurrentIndex(kind->findData(QStringLiteral("brace_45x90")));
+      verified->setChecked(true);
+      std::set<std::string> done;  // one place in each of the four walls
+      for (int i = 0; i < places->count(); ++i) {
+        if (!(places->item(i)->flags() & Qt::ItemIsUserCheckable)) continue;
+        const json args = json::parse(places->item(i)->data(Qt::UserRole).toString().toStdString());
+        if (done.insert(args.at("wall").get<std::string>()).second) places->item(i)->setCheckState(Qt::Checked), ++marked;
+      }
+      d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+    });
+    w.findChild<QPushButton*>(QStringLiteral("bearingWallsOpen"))->click();
+    QTRY_VERIFY_WITH_TIMEOUT(seen, 10000);
+    QCOMPARE(marked, 4);
+    if (auto* box = w.findChild<QMessageBox*>(QStringLiteral("bearingWallsRefusedBox"))) QFAIL(qPrintable(box->text()));
+    if (basis.isEmpty()) {
+      QTRY_VERIFY2_WITH_TIMEOUT(w.statusText().contains(QStringLiteral("入力根拠")), qPrintable(w.statusText()), 20000);
+      QVERIFY(!complete());
+      return;
+    }
+    QTRY_VERIFY2_WITH_TIMEOUT(complete(), qPrintable(w.statusText()), 20000);
+    QVERIFY2(w.statusText().contains(QStringLiteral("壁入力完了")), qPrintable(w.statusText()));
+    QVERIFY(w.modeler().undo());
+    QVERIFY(!complete());
+    QCOMPARE(construction::bearingWalls(w.modeler()).at("count").get<int>(), 0);
+  }
+
   // 12: rooms selected together: one row changes them all.
   void finishesOfSeveralRooms() {
     MainWindow w;
@@ -259,6 +319,20 @@ class GuiGuideFix1 : public QObject {
     QCOMPARE(w.modeler().document().objects().size(), std::size_t(2));
     b = bounds(1);
     QVERIFY(std::abs(b[0] - 20000) < 1 && std::abs(b[3] - 21000) < 1);
+    // Lane trialwalk1: one far larger than the view is shown whole; its edges were all outside, as if nothing had been made.
+    typed(w, QStringLiteral("[-90000,-90000]"));
+    typed(w, QStringLiteral("180000,180000"));
+    QCOMPARE(w.modeler().document().objects().size(), std::size_t(3));
+    for (const double at : {-90000.0, 90000.0}) {
+      const auto p = w.viewport().project(gp_Pnt(at, at, 0));
+      const auto big = bounds(2);
+      doc::CameraState eye;
+      w.viewport().storeCamera(eye);
+      QVERIFY2(p.x >= 0 && p.y >= 0 && p.x <= w.viewport().width() && p.y <= w.viewport().height(),
+               qPrintable(QStringLiteral("%1, %2 in %3 x %4; rectangle %5..%6; eye %7, target %8, scale %9; %10")
+                              .arg(p.x).arg(p.y).arg(w.viewport().width()).arg(w.viewport().height()).arg(big[0]).arg(big[3])
+                              .arg(eye.eye[2]).arg(eye.target[0]).arg(eye.scale).arg(w.statusText())));
+    }
   }
   void gridAtAPlaceOfItsOwn() {
     MainWindow w;
@@ -344,6 +418,9 @@ class GuiGuideFix1 : public QObject {
     QVERIFY2(plain.size() == 1 && plain.count("wall"), qPrintable(told));
     // Alt, and the walls hidden: the frame is there to pick.
     QVERIFY(kinds(Qt::AltModifier).count("frame"));
+    w.viewport().setXRay(true);  // seen through the wall: picked through it too
+    QVERIFY(kinds(Qt::NoModifier).count("frame"));
+    w.viewport().setXRay(false);
     for (const auto& o : w.modeler().document().objects())
       if (o.attributes.count("kind") && o.attributes.at("kind") == "wall") QVERIFY(w.modeler().setVisible(o.id, false).ok());
     QTest::qWait(100);

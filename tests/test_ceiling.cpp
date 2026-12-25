@@ -402,7 +402,8 @@ TEST_F(Ceiling, TheBuildUpsHaveOneSymbolThroughTheBuilding) {
   }
   EXPECT_TRUE(seen.count("C1") && seen.count("C2") && seen.count("FF1"));
   const auto work = set("construction");
-  ASSERT_TRUE(sheet(work, "部位の構成表"));
+  // (lane drawpolish3: with the table before it on one sheet when both are small)
+  EXPECT_TRUE(std::any_of(work.names.begin(), work.names.end(), [](const std::string& n) { return n.find("部位の構成表") != std::string::npos; }));
   const draw::Sheet* section = sheet(work, "矩計図");
   ASSERT_TRUE(section);
   EXPECT_GE(count(*section, " 天井"), 1);

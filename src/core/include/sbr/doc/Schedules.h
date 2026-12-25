@@ -892,7 +892,8 @@ std::shared_ptr<DrawingSetCache> sharedDrawingSetCache();
 struct DrawingSetSpec;
 struct DrawingSet;
 // The set last made through `cache` with this spec (of whatever model it was then), to show at once while it is made
-// again; `current`: it is the set of `document` as it is now (nothing to make). Empty while it is being made.
+// again; `current`: it is the set of `document` as it is now (nothing to make). Empty while it is being made, and when it
+// was made of another file's model (no object in common).
 struct KeptDrawingSet {
   std::shared_ptr<const DrawingSet> set;
   bool current = false;
@@ -1109,6 +1110,8 @@ bool levelIsStorey(const std::vector<FloorLevel>& levels, const FloorLevel& leve
 // (1FL and a frame's own 「木造架構 1 1FL」 are the same one, the lowest kept), without the roof's level (RFL) and a loft's floor
 // (ロフトFL; atticFloorLevel). Empty when no level is named as a floor. Every article that asks 「階数」 counts these.
 std::vector<FloorLevel> buildingStoreys(const Document& document);
+// Lane codereview4: with the ground: a storey under it is one by 令1条2号's figures as the 面積の表 has them (the designer's word first).
+bool levelIsBasement(const Document& document, const FloorLevel& level);
 bool levelIsBasement(const FloorLevel& level);  // B1FL・地下1階, or said to be one (FloorLevel::basement)
 
 // Any of the tables as CSV, in the same form (docs/115: the finish schedule).

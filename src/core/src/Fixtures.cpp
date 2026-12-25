@@ -601,6 +601,32 @@ std::vector<FixtureCheck> fixtureChecks(const Document& document) {
   return out;
 }
 
+std::string doorBehindFixture(const Document& document, const ObjectId& fixture) {
+  constexpr double kClear = 450.0, kTouch = 50.0;
+  for (const FixtureInfo& f : fixturesIn(document)) {
+    if (f.id != fixture) continue;
+    if (!f.product || f.kind == "unit_bath") return {};
+    const std::vector<gp_Pnt> outline = f.outline();
+    if (outline.empty()) return {};
+    for (const OpeningRow& row : openingSchedule(document).rows) {
+      if (row.kind == "window" || std::abs(row.storeyZ() - f.position.Z()) > 300.0 || std::abs(row.normal.Z()) > 0.5) continue;
+      const gp_Vec out(row.normal), along(-row.normal.Y(), row.normal.X(), 0.0);
+      double s0 = 1e18, s1 = -1e18, n0 = 1e18, n1 = -1e18;
+      for (const gp_Pnt& p : outline) {
+        const gp_Vec v(p.X() - row.center.X(), p.Y() - row.center.Y(), 0.0);
+        s0 = std::min(s0, v.Dot(along)), s1 = std::max(s1, v.Dot(along));
+        n0 = std::min(n0, v.Dot(out)), n1 = std::max(n1, v.Dot(out));
+      }
+      // The opening's centre is on the face it was cut from: the wall is behind it, `depth` thick.
+      if (std::min(s1, row.width / 2) - std::max(s0, -row.width / 2) > kTouch &&
+          std::min(n1, kClear) - std::max(n0, -row.depth - kClear) > kTouch)
+        return (row.kind == "door" ? "戸 " : "開口 ") + row.mark;
+    }
+    return {};
+  }
+  return {};
+}
+
 std::vector<PermitCheck> fixturePlanChecks(const Document& document) {
   std::vector<PermitCheck> out;
   const auto fixtures = fixturesIn(document);

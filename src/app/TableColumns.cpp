@@ -103,6 +103,7 @@ class ColumnFitter : public QObject {
     for (int c = 0; c < header->count(); ++c)
       if (!header->isSectionHidden(c)) header->resizeSection(c, needed(table_, c));
     busy_ = false;
+    roomToType();
     fillLast();
   }
 
@@ -171,8 +172,28 @@ class ColumnFitter : public QObject {
         if (!header->isSectionHidden(c))
           if (const int w = needed(table_, c); w > header->sectionSize(c)) header->resizeSection(c, w);
       busy_ = false;
+      roomToType();
       fillLast();
     });
+  }
+
+  // Lane uxwalk1: an empty cell's column was as wide as its heading (資料: 30 px), so nothing typed there was seen while the
+  // last column held the rest of the table. The columns typed into take their share of the rest first (ten letters).
+  void roomToType() {
+    if (!stretch_ || table_->model()->rowCount() == 0) return;
+    const int last = lastColumn();
+    QHeaderView* header = table_->horizontalHeader();
+    const int wide = table_->fontMetrics().horizontalAdvance(QStringLiteral("字")) * 10;
+    int spare = table_->viewport()->width() - header->length() + header->sectionSize(std::max(0, last)) - std::max(wide, needed(table_, std::max(0, last)));
+    busy_ = true;
+    for (int c = 0; c < header->count() && spare > 0; ++c) {
+      const QModelIndex cell = table_->model()->index(0, c);
+      if (c == last || header->isSectionHidden(c) || header->sectionSize(c) >= wide || table_->indexWidget(cell) || !(cell.flags() & Qt::ItemIsEditable)) continue;
+      const int more = std::min(spare, wide - header->sectionSize(c));
+      header->resizeSection(c, header->sectionSize(c) + more);
+      spare -= more;
+    }
+    busy_ = false;
   }
 
   QPointer<QTableView> table_;

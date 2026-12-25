@@ -212,7 +212,12 @@ void hardwareForWork(const Document& document, draw::Table& table) {
   for (const auto& m : construction::jointMethods()) names[m.mark] = m.abbreviation;
   std::map<std::string, std::vector<std::string>> places;
   int bolts = 0;
-  for (const auto& h : draw::detail::holdDownColumns(document)) {
+  const auto holds = draw::detail::holdDownColumns(document);
+  // Lane codereview4: the columns whose N value is not evaluated are not counted: said, not left out of the order.
+  if (const std::string open = draw::detail::openHoldDownWords(document, holds); !open.empty())
+    table.rows.insert(table.rows.begin() + static_cast<std::ptrdiff_t>(after),
+                      {"1階の柱脚と基礎", "アンカーボルト M16（引き寄せ金物用）", "未評価", "金物が決まっていない", "要確認：" + open + "。本数に入れていない"});
+  for (const auto& h : holds) {
     if (!h.firstStorey || !h.foot) continue;
     const std::string& name = names[h.mark];
     int each = 1;

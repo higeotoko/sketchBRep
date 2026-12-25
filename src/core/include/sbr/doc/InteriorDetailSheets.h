@@ -26,6 +26,9 @@ struct InteriorDetailSheet {
 // lowest storey but the unit baths' (the maker's drawings are theirs; said in the notes).
 std::vector<InteriorDetailSheet> interiorDetailSheets(const Document& document, const std::string& paper = "A3");
 
+// The rooms these sheets are of (lane refcompare4: the ones the 平面詳細図 marks); nothing is drawn for it.
+std::vector<ObjectId> interiorDetailRooms(const Document& document);
+
 // The height written in a 巾木's or a 廻り縁's words (「木製 H60」「h=60」「高さ 60」「60mm」): mm; none when it is not said.
 std::optional<double> trimHeight(const std::string& words);
 

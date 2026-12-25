@@ -33,8 +33,8 @@ bool has(const std::string& s, const std::string& part) { return s.find(part) !=
 
 const std::vector<SpecInputField>& specInputFields() {
   static const std::vector<SpecInputField> fields = {
-      {"standard", "一般", "適用する仕様書", "例：この図面に無い事をどの仕様書によるか（名前と版）"},
-      {"priority", "一般", "図面と仕様が違う時", "例：監理者に確かめてから進める"},
+      {"standard", "一般", "適用する仕様書", "例：この図面に無い事をどの仕様書によるか（名前と版）", true},
+      {"priority", "一般", "図面と仕様が違う時", "例：監理者に確かめてから進める", true},
       {"cleaning", "一般", "引渡し前の清掃", "例：内外とも清掃のうえ引渡し"},
       {"temp_scaffold", "仮設工事", "足場", "例：くさび緊結式足場、メッシュシート張り", true},
       {"temp_protection", "仮設工事", "養生", "例：床・建具・設備の器具に養生材", true},

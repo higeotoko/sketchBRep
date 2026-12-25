@@ -208,16 +208,16 @@ inline void add(Hasher& h, const ViewSpec& x) {
          rolesInKeys, roofZone, beamsAboveTo, mep, electrical, withoutSite, electricalInFull, forWork, workInFull);
 }
 inline void add(Hasher& h, const View::CutLine& x) {
-  const auto& [point, along, look, label, sheet] = x;
-  addAll(h, point, along, look, label, sheet);
+  const auto& [point, along, look, label, sheet, ends] = x;
+  addAll(h, point, along, look, label, sheet, ends);
 }
 inline void add(Hasher& h, const View::MemberMark& x) {
   const auto& [at, text, body, role, name, material, lengths, count, grade] = x;  // lane drawlabels; structdraw (C-2)
   addAll(h, at, text, body, role, name, material, lengths, count, grade);
 }
 inline void add(Hasher& h, const View::BracingMark& x) {
-  const auto& [at, text, height, opening, room, beside, lo, hi, within, nearOnly, material, seenAt, others, target, outFrom, area] = x;  // lane look3, workfix1, drawpolish1
-  addAll(h, at, text, height, opening, room, beside, lo, hi, within, nearOnly, material, seenAt, others, target, outFrom, area);
+  const auto& [at, text, height, opening, room, beside, lo, hi, within, nearOnly, material, seenAt, others, target, outFrom, area, on] = x;  // lane look3, workfix1, drawpolish1
+  addAll(h, at, text, height, opening, room, beside, lo, hi, within, nearOnly, material, seenAt, others, target, outFrom, area, on);
 }
 inline void add(Hasher& h, const View::RoomTag& x) {
   const auto& [item, outline] = x;

@@ -359,9 +359,6 @@ void finishScheduleColumns(const Document& document, const RoomSchedule& rooms, 
   // Lane sheets3 (製図レビュー3 N-12): a cell with nothing to give is 「―」 (該当なし), not 「未入力」: the 下地 and the 巾木・
   // 廻り縁 of a finish that is a unit (システムバス・ユニットバス: the maker's unit has its own floor, walls and ceiling), and
   // what the person entered as none (「なし」「―」「-」). 「未入力」 stays for what should be given and is not.
-  const auto unit = [](const std::string& finish) {
-    return finish.find("システムバス") != std::string::npos || finish.find("ユニットバス") != std::string::npos;
-  };
   const auto none = [](const std::string& v) { return v == "なし" || v == "無し" || v == "―" || v == "-" || v == "—" || v == "－"; };
   bool unitDash = false, noneDash = false;
   const auto cellOf = [&](const RoomRow& r, const Column& c) -> std::string {
@@ -372,7 +369,7 @@ void finishScheduleColumns(const Document& document, const RoomSchedule& rooms, 
     }
     if (!v.empty()) return v;
     const std::string& finish = c.after == 3 ? r.floor : c.after == 4 ? r.wall : r.ceiling;
-    if (unit(finish)) {
+    if (finishIsUnit(finish)) {
       unitDash = true;
       return "―";
     }
@@ -665,6 +662,10 @@ ExteriorFinishes exteriorFinishesOf(const Document& document) {
 }
 }  // namespace
 
+bool finishIsUnit(const std::string& finish) {
+  return finish.find("システムバス") != std::string::npos || finish.find("ユニットバス") != std::string::npos;
+}
+
 draw::Table exteriorFinishTable(const Document& document) {
   draw::Table t;
   t.title = "外部仕上表";
@@ -735,7 +736,7 @@ std::vector<std::string> coverNotes(const Document& document) {
   if (!get("structure").empty()) what += (what.empty() ? "" : "・") + get("structure");
   std::set<long long> floors;  // the storeys: the levels named "...FL", one per height
   for (const FloorLevel& l : buildingStoreys(document))  // lane lawaudit1
-    if (!levelIsBasement(l)) floors.insert(std::llround(l.elevation));
+    if (!levelIsBasement(document, l)) floors.insert(std::llround(l.elevation));
   if (!floors.empty()) what += (what.empty() ? "" : "・") + std::string("地上 ") + std::to_string(floors.size()) + " 階";
   const AreaTable areas = areaTable(document);
   if (areas.legalTotal > 0) what += "・延べ面積 " + fixed(permitTotalFloorArea(document, areas), 2) + " m²";  // lane sectab: as the outline
