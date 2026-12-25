@@ -458,7 +458,8 @@ TEST(Precut1ExampleF, TheStemTheHoldDownsAndTheLowBeamAreTold) {
   const draw::Table list = doc::jointHardwareTable(m.document());
   const auto own = std::find_if(list.rows.begin(), list.rows.end(), [](const auto& r) { return r[1] == "アンカーボルト"; });
   ASSERT_NE(own, list.rows.end());
-  ASSERT_TRUE(std::any_of(list.rows.begin(), list.rows.end(), [](const auto& r) { return has(r[1], "アンカーボルト M16"); }));
+  // once: lanes review10 and housefix2 each made the row (lane housemerge1 keeps one)
+  EXPECT_EQ(std::count_if(list.rows.begin(), list.rows.end(), [](const auto& r) { return has(r[1], "アンカーボルト M16"); }), 1);
   const auto spec = doc::framingSpecificationRows(m.document());
   const auto tie = std::find_if(spec.begin(), spec.end(), [](const auto& r) { return has(r[1], "土台と基礎の緊結"); });
   ASSERT_NE(tie, spec.end());
