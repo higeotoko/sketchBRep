@@ -28,9 +28,9 @@ examplefix1.H_FOUNDATION["edge_depth"] = 200
 def wind_h():
     """例題 H の見付面積：架構を作り直すと軒の先が少し動き、図の値が 0.01〜0.07 m² 変わる。入力を図の値にそろえる（ほかは配布の .sbr の値のまま）。"""
     c = examplefix1.wall_height("h", 8.005)  # 建物の高さは今の値と同じ
-    for floor, x, y in zip(c["args"]["inputs"]["floors"], (52.34, 18.64), (41.53, 18.59)):
+    for floor, x, y in zip(c["args"]["inputs"]["floors"], (52.34, 18.64), (41.53, 18.58)):
         floor["wind_x_m2"], floor["wind_y_m2"] = x, y
-    c["note"] = "見付面積を、作り直した架構の図の値に（1 階 52.34・41.53、2 階 18.64・18.59 m²）"
+    c["note"] = "見付面積を、作り直した架構の図の値に（1 階 52.34・41.53、2 階 18.64・18.58 m²）"
     return c
 
 

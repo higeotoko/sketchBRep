@@ -5619,8 +5619,8 @@
       "lw_source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表2・添付2（新しい壁量等の基準に対応した表計算ツール ver1.3 の出力、日本住宅・木材技術センター）",
       "lean_to_cm_m2": 17,
       "lean_to_source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-11",
-      "wind_x_m2": 52.35,
-      "wind_y_m2": 41.47,
+      "wind_x_m2": 52.34,
+      "wind_y_m2": 41.53,
       "walls_complete": true,
       "plan": {
        "x": [
@@ -5642,8 +5642,8 @@
       "area_m2": 52.99,
       "lw_cm_m2": 23,
       "lw_source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表2・添付2（新しい壁量等の基準に対応した表計算ツール ver1.3 の出力、日本住宅・木材技術センター）",
-      "wind_x_m2": 18.63,
-      "wind_y_m2": 18.52,
+      "wind_x_m2": 18.64,
+      "wind_y_m2": 18.58,
       "walls_complete": true,
       "plan": {
        "x": [
@@ -7170,7 +7170,7 @@
     "frame": "$frame.frame",
     "stem_width": 150,
     "stem_height": 600,
-    "slab_thickness": 150,
+    "slab_thickness": 180, "edge_depth": 200,
     "passages": [
      {
       "at": [
@@ -7218,7 +7218,7 @@
     "frame": "$frame.frame",
     "stem_width": 150,
     "stem_height": 600,
-    "slab_thickness": 150,
+    "slab_thickness": 180, "edge_depth": 200,
     "passages": [
      {
       "at": [
@@ -7269,7 +7269,7 @@
     "frame": "$frame.frame",
     "stem_width": 150,
     "stem_height": 600,
-    "slab_thickness": 150,
+    "slab_thickness": 180, "edge_depth": 200,
     "passages": [
      {
       "at": [
@@ -7356,7 +7356,7 @@
     "frame": "$frame.frame",
     "stem_width": 150,
     "stem_height": 600,
-    "slab_thickness": 150,
+    "slab_thickness": 180, "edge_depth": 200,
     "passages": [
      {
       "at": [

@@ -65,3 +65,10 @@
 
 - 警告が増えた所：H・J の引出線（`leader_off_target`）、J の線と字（2 → 4）、G の小さい字、F の縮尺の違い、G・H の「高さの検討の地盤面」が平均地盤面と違う（drawreview5 §5 の 5、決め待ち）。
 - N の梁 18 本・H の 40 本は未評価のまま（登り梁、支点間 4 m を超える母屋など）。
+
+## 6. 本体での仕上げ（2026-12-26、まとめ役）
+
+- 続けて合流した枝：refbuild1 の 1:60（docs/406 その 31）、beamgap2、houses5、refbuild2。
+- 例題 E・F・G・H・J・K・N に台本を流して保存し、`examples_expected.json`・`lawsafe1_examples.json`・`wallsafe1_examples.json`・`golden_sheets.json` を作り直した。
+- 例題 H の作り直しの台本（`example_h_calls.json`）も、外周の基礎を同じ深さにした。
+- 見付面積：H の 2 階 Y が、作った直後 18.58 m²、保存して開き直すと 18.59 m² だった。外形の位置を 5 mm にそろえる所の「ちょうど半分」が、計算の誤差で上下していた。建物の範囲を 0.001 mm に丸め、マスの縁の判定に 0.0001 mm の余裕を持たせて、どちらも 18.58 m² になった（`ConstructionAssist.cpp`）。

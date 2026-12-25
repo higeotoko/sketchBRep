@@ -81,6 +81,11 @@ struct Raster {
     const int j0 = std::max(0, static_cast<int>(std::floor((std::min({av, bv, cv}) - v0) / cell)));
     const int j1 = std::min(nv - 1, static_cast<int>(std::floor((std::max({av, bv, cv}) - v0) / cell)));
     const double s = area > 0 ? 1 : -1;
+    // base490 (例題H): a cell whose centre is on an edge (to 0.0001 mm) is filled, always: with 1e-9 of the edge's product it
+    // was in or out by the arithmetic's noise.
+    constexpr double kOnEdge = 1e-4;
+    const double t0 = -kOnEdge * std::hypot(bu - au, bv - av), t1 = -kOnEdge * std::hypot(cu - bu, cv - bv),
+                 t2 = -kOnEdge * std::hypot(au - cu, av - cv);
     for (int j = j0; j <= j1; ++j) {
       const double pv = v0 + (j + .5) * cell;
       for (int i = i0; i <= i1; ++i) {
@@ -88,7 +93,7 @@ struct Raster {
         const double e0 = s * ((bu - au) * (pv - av) - (bv - av) * (pu - au));
         const double e1 = s * ((cu - bu) * (pv - bv) - (cv - bv) * (pu - bu));
         const double e2 = s * ((au - cu) * (pv - cv) - (av - cv) * (pu - cu));
-        if (e0 >= -1e-9 && e1 >= -1e-9 && e2 >= -1e-9) bits[static_cast<std::size_t>(j) * nu + i] = 1;
+        if (e0 >= t0 && e1 >= t1 && e2 >= t2) bits[static_cast<std::size_t>(j) * nu + i] = 1;
       }
     }
   }
@@ -702,8 +707,11 @@ WindBodies windBodies(const doc::Document& d, double cell) {
     if (!closed.triangles.empty()) out.bodies.push_back(std::move(closed));
   }
   const Box w = boxOf(all);
-  out.lo = {w.x0, w.y0, w.z0};
-  out.hi = {w.x1, w.y1, w.z1};
+  // base490 (例題H): the box to 0.001 mm, the arithmetic's noise off: every place of the outlines is counted from it, and one on the
+  // half of the 5 mm they are put to (windOutlines) went either way with it (18.58 m² as built, 18.59 once saved and opened).
+  const auto noNoise = [](double v) { return std::round(v * 1e3) / 1e3; };
+  out.lo = {noNoise(w.x0), noNoise(w.y0), noNoise(w.z0)};
+  out.hi = {noNoise(w.x1), noNoise(w.y1), noNoise(w.z1)};
   return out;
 }
 
