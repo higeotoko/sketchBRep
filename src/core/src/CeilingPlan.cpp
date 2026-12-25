@@ -1117,7 +1117,7 @@ void addCeilingPlanMarks(const Document& document, const ViewSpec& spec, View& v
   if (std::any_of(view.symbols.begin(), view.symbols.end(), [](const std::string& k) { return k.rfind(kCeilingFinishSymbol, 0) == 0; }))
     view.calculationNotes.push_back("天井の模様は仕上の記号の見分けで、仕上材の割付ではありません。");
   if (!view.dimensions.empty())
-    view.calculationNotes.push_back("寸法は室の壁の面から器具の芯まで（mm）。壁付けの器具は FL からの高さを添えています。");
+    view.calculationNotes.push_back("天井の器具の寸法は室の壁の面から器具の芯まで、壁付けの器具は近い通り芯から芯まで（mm）。壁付けは FL からの高さを添えています。");
   if (view.symbols.count("floor_hole_stair") || view.symbols.count("floor_hole"))
     view.calculationNotes.push_back("×の所は上の階の床の開口（階段・吹抜）で、この階の天井はありません。");
   view.calculationNotes.push_back("天井下地（野縁・吊木）はモデルに無いので描いていません（割付は未入力）。");

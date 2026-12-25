@@ -1633,7 +1633,7 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
       label.text = whole;
     }
     if (nameEnough && mark.target && !toMargin && !mark.opening && !sitePlan && letters <= (joint == mark.text ? 4u : 8u)) {
-      const gp_Pnt2d tip = *mark.target;
+      gp_Pnt2d tip = *mark.target;
       const double half = textWidth(label.text, label.height) * scale / 2;
       const gp_Pnt2d first = label.points.front();
       const auto reads = [&](const Item& candidate) {
@@ -1641,10 +1641,17 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
         const double dx = std::abs(c.X() - tip.X()) - half, dy = std::abs(c.Y() - tip.Y());
         if (dy < 1.2 * scale || dx < dy * std::cos(angle * M_PI / 180.0) / std::sin(angle * M_PI / 180.0) + 1.5 * scale) return false;
         for (const View::BracingMark& other : marks)
-          if (other.target && !other.target->IsEqual(tip, 1.0) && other.target->Distance(c) < tip.Distance(c)) return false;
+          if (other.target && !other.target->IsEqual(*mark.target, 1.0) && other.target->Distance(c) < tip.Distance(c)) return false;
         return isClear(candidate);
       };
       bool placedBeside = false;
+      // Lane drawreview6 (例題E A-62: a wall's 「B」 with no such place led along its wall to the 一般壁 beside it): from the rest of its
+      // own wall next (`alongIt`).
+      std::vector<gp_Pnt2d> tips{tip};
+      tips.insert(tips.end(), mark.alongIt.begin(), mark.alongIt.end());
+      for (const gp_Pnt2d& from : tips) {
+      if (placedBeside) break;
+      tip = from;
       for (const double dy : {2.5, 3.5, 4.5, 6.0, 7.5, 9.0}) {
         for (const auto& [sx, sy] : {std::pair{-1.0, 1.0}, std::pair{1.0, 1.0}, std::pair{-1.0, -1.0}, std::pair{1.0, -1.0}}) {
           const double run = dy * std::cos(angle * M_PI / 180.0) / std::sin(angle * M_PI / 180.0) + 2.6;
@@ -1652,6 +1659,7 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
           if ((placedBeside = reads(label))) break;
         }
         if (placedBeside) break;
+      }
       }
       if (placedBeside) {
         leaders.emplace_back(tip, label.points.front());
@@ -3901,12 +3909,22 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     // inside its own member only (its `body`), and from its root a little (the member's own outline at the point).
     // Only a member's own mark (a take-off's member, with its outline): a 矩計図's callouts point into the layers they name.
     const bool memberRule = !sitePlan && mark.body.size() >= 3;
+    // Lane drawreview6 (例題N Y5通り軸組図: 「G06 270」 written inside G07, on a leader to the beam across it): not in another member.
+    // (Seen end on over another beam, its leader goes out over that one: no crowding of the sheet.)
+    const auto anotherAt = [&](const gp_Pnt2d& p) {
+      return view.spec.kind == ViewKind::Section && std::any_of(view.members.begin(), view.members.end(), [&](const View::MemberMark& o) {
+        return &o != &mark && o.body.size() >= 3 && o.role != "floor_sheathing" && o.role != "wall_panel" && o.role != "roof_sheathing" &&
+               withinOutline(p, o.body, 0.0);
+      });
+    };
+    const bool overAnother = memberRule && anotherAt(mark.at);
+    const auto inAnother = [&] { return memberRule && anotherAt({at.X() + width / 2, at.Y() + height * s / 2}); };
     const auto offMembers = [&] {
       if (!memberRule) return true;  // the site plan's own rule (crossesNone); a callout as before
       const double middle = at.Y() + height * s / 2;
       const gp_Pnt2d knee(mark.at.X() + (right ? 1.0 : -1.0) * std::abs(middle - mark.at.Y()) * cotAngle, middle);
       const gp_Pnt2d start(right ? at.X() - 1.0 * s : at.X() + width + 1.0 * s, middle);
-      return !memberLines.crosses(mark.at, knee, mark.body, 0.8 * s) && !memberLines.crosses(knee, start, mark.body, 0.0);
+      return !memberLines.crosses(mark.at, knee, mark.body, 0.8 * s) && !memberLines.crosses(knee, start, mark.body, 0.0) && !inAnother();
     };
     // Lane sitefix1 (review8 B-3): on the construction set's sections first a place whose leader leaves the part it names
     // and then crosses no other part (「C1 天井」 went through the roof and the beam over it).
@@ -3949,7 +3967,8 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     if (!found)
       for (const Item& i : items)
         if (i.kind == Item::Kind::Text || i.kind == Item::Kind::Fill || i.kind == Item::Kind::Arc || (i.pen == Pen::Cut && memberRule) ||
-            (memberRule && i.kind == Item::Kind::Polyline && i.closed && i.points.size() >= 12))  // docs/467 §5: a ring drawn as a polygon
+            (memberRule && i.kind == Item::Kind::Polyline && i.closed &&
+             (i.points.size() >= 12 || i.points.size() == 3)))  // docs/467 §5: a ring drawn as a polygon; lane drawreview6: a △ (M16)
           wordsAndCuts.push_back(i);
     // docs/467 §5 (例題H A-74: 「G01 240」 over a 1階の柱's ×): the columns' marks cannot stop at the words either.
     if (!found && memberRule)
@@ -3999,10 +4018,10 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
     // mark is written as before (lane drawlabels, オーナーへの問い).
     for (const bool avoid : {true, false})  // lane look1
       for (int attempt = 0; attempt < 24 && !found && memberRule; ++attempt)
-        if ((found = clear = place(attempt) && withinDrawing() &&
+        if ((found = clear = place(attempt) && withinDrawing() && !inAnother() &&
                              textIsClear(text(Pen::Text, at, mark.text, height, 0, 0), items, s, kLabelGap) && leaderClear() &&
                              (!avoid || uncrossed())))
-          acrossMembers = !offMembers();
+          acrossMembers = !overAnother && !offMembers();
     // Nothing near: on the member as before (MK-2, the lines under the words broken; ask the owner, docs/lanes/drawlabels.md
     // §8-1), rather than over other words (例題E's 火打 HU01 went on a 「910」).
     // Told as crowded too (the set then writes the marks short with the 部材符号表 and lays them again).

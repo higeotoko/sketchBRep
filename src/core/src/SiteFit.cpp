@@ -452,7 +452,17 @@ static std::vector<SiteFit> siteFitsMade(const Document& document) {
     SiteFit f;
     f.kind = "insulation_over_layer";
     f.ids = i.ids;
-    f.text = i.part + "の充填断熱「" + i.insulation + "」が、入れる層「" + i.layer + "」" + thicknessText(i.room) + " mm より " + thicknessText(i.thickness - i.room) + " mm 厚く、入らない";
+    // Lane drawreview6 (例題N 矩計図: which of the two roofs): the roofs by their names, when they are not all of them.
+    std::string which;
+    if (i.part == "屋根") {
+      std::size_t all = 0;
+      for (const Object& o : document.objects())
+        if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "roof" && !o.shape.IsNull()) ++all;
+      if (all > i.ids.size() && i.ids.size() <= 3)
+        for (const ObjectId& id : i.ids)
+          if (const Object* roof = document.find(id); roof && !roof->name.empty()) which += (which.empty() ? "" : "・") + roof->name;
+    }
+    f.text = i.part + (which.empty() ? std::string() : "（" + which + "）") + "の充填断熱「" + i.insulation + "」が、入れる層「" + i.layer + "」" + thicknessText(i.room) + " mm より " + thicknessText(i.thickness - i.room) + " mm 厚く、入らない";
     f.elsewhere = true;
     out.push_back(std::move(f));
   }

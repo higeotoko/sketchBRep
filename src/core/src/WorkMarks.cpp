@@ -164,6 +164,12 @@ class Sheet {
     return it->second + (std::abs(d) < kPlaced ? "" : (d > 0 ? "+" : "−") + thousands(std::abs(d)));
   }
 
+  std::string gridNear(int family, double c) const {  // lane drawreview6: the grid line nearest, by its name only
+    const auto& a = grid_[static_cast<std::size_t>(family)];
+    if (a.empty()) return thousands(c);
+    return std::min_element(a.begin(), a.end(), [&](const auto& p, const auto& q) { return std::abs(p.first - c) < std::abs(q.first - c); })->second;
+  }
+
   // Whether these lines touch no word drawn before them, nor lie along a line of it.
   bool clearLines(const std::vector<Item>& lines) const {
     Box2 area;
@@ -475,11 +481,14 @@ void addFoundationMarks(const Document& document, const ViewSpec& spec, View& vi
   // F1 on an inner stem too: the same section, or its own figure beside it.
   for (const SillLine* inner : inners) {
     if (type != "strip" && type != "mat") break;
-    const bool own = size("inner_stem_width") > 0 || size("inner_stem_height") > 0;
+    // Lane drawreview6 (例題H S-09・S-10): a べた基礎's F1 has the 根入れ部 under it, which is the outer stems' only.
+    const bool own = size("inner_stem_width") > 0 || size("inner_stem_height") > 0 || (type == "mat" && size("edge_depth") > 0);
     const std::string mark = own ? "F1 内部の立上り" : "F1";
     bool done = false;
     for (const double f : {0.5, 0.42, 0.58, 0.33, 0.67, 0.25, 0.75}) {
       const double at = inner->lo + (inner->hi - inner->lo) * f;
+      if (std::any_of(inner->spans.begin(), inner->spans.end(), [&](const auto& p) { return p.second - p.first > kSame && at > p.first - 60.0 && at < p.second + 60.0; }))
+        continue;  // lane drawreview6: not through a 人通口, where there is no stem
       const auto P = [&](double along, double across) {
         return inner->family == 0 ? gp_Pnt2d(along, inner->c + across) : gp_Pnt2d(inner->c + across, along);
       };
@@ -900,16 +909,46 @@ void addRoofPlaces(const Document& document, const ViewSpec& spec, View& view, c
     view.calculationNotes.push_back("天端の高さ（軸組図の高さの印と同じ ±0 から）：" + all + "。");
   }
   Box2 reach;
+  std::vector<Box2> ends;
   for (const Object& o : document.objects()) {
     const std::string kind = attr(o, "kind");
     if ((kind != "rafter" && kind != "purlin" && kind != "ridge" && kind != "sloped_beam") || attr(o, "display_only") == "true" || !inScope(document, spec, o)) continue;
     const auto b = boxOfObject(document, o);
     if (!b) continue;
     reach.add(s.uv(b->x0, b->y0, b->z0)), reach.add(s.uv(b->x1, b->y1, b->z0));
+    Box2 own;
+    own.add(s.uv(b->x0, b->y0, b->z0)), own.add(s.uv(b->x1, b->y1, b->z0));
+    ends.push_back(own);
   }
+  // Lane drawreview6 (例題G S-15): a side whose ends are not all on one line, by its stretches (「右 X7+9（Y1〜Y7）・X6+600（Y7〜Y11）」), of what
+  // this sheet shows.
+  const auto side = [&](int axis, bool high) {
+    const double from = std::max(axis == 0 ? reach.y0 : reach.x0, spec.window ? (*spec.window)[axis == 0 ? 1 : 0] : -1e300);
+    const double to = std::min(axis == 0 ? reach.y1 : reach.x1, spec.window ? (*spec.window)[axis == 0 ? 3 : 2] : 1e300);
+    struct Run {
+      double end, from, to;
+    };
+    std::vector<Run> runs;
+    for (double at = from + 50.0; at < to; at += 100.0) {
+      double end = high ? -1e300 : 1e300;
+      for (const Box2& b : ends)
+        if (at > (axis == 0 ? b.y0 : b.x0) - 500.0 && at < (axis == 0 ? b.y1 : b.x1) + 500.0)
+          end = high ? std::max(end, axis == 0 ? b.x1 : b.y1) : std::min(end, axis == 0 ? b.x0 : b.y0);
+      if (std::abs(end) > 1e200) continue;
+      if (!runs.empty() && std::abs(runs.back().end - end) < 20.0) runs.back().to = at + 50.0;
+      else runs.push_back({end, at - 50.0, at + 50.0});
+    }
+    const double whole = axis == 0 ? (high ? reach.x1 : reach.x0) : (high ? reach.y1 : reach.y0);
+    runs.erase(std::remove_if(runs.begin(), runs.end(), [](const Run& r) { return r.to - r.from < 900.0; }), runs.end());
+    if (runs.size() < 2 || runs.size() > 3) return s.nameAt(axis, runs.size() == 1 ? runs.front().end : whole);
+    std::string words;
+    for (const Run& r : runs)
+      words += (words.empty() ? "" : "・") + s.nameAt(axis, r.end) + "（" + s.gridNear(1 - axis, r.from) + "〜" + s.gridNear(1 - axis, r.to) + "）";
+    return words;
+  };
   if (!reach.empty())
-    view.calculationNotes.push_back("屋根の木の先（垂木・母屋・登り梁の端まで、水平に）：図の左 " + s.nameAt(0, reach.x0) + "・右 " + s.nameAt(0, reach.x1) + "・下 " +
-                                    s.nameAt(1, reach.y0) + "・上 " + s.nameAt(1, reach.y1) + "。鼻隠し・破風は含まない。");
+    view.calculationNotes.push_back("屋根の木の先（垂木・母屋・登り梁の端まで、水平に）：図の左 " + side(0, false) + "・右 " + side(0, true) + "・下 " + side(1, false) +
+                                    "・上 " + side(1, true) + "。鼻隠し・破風は含まない。");
 }
 
 void addFloorFramingWork(const Document& document, const ViewSpec& spec, View& view) {
@@ -1152,6 +1191,27 @@ void addWorkMarks(const Document& document, const ViewSpec& spec, View& view) {
   } else if (spec.framingPreset == "first_floor" || spec.framingPreset == "second_floor" || spec.framingPreset == "roof") {
     addFloorFramingWork(document, spec, view);
   }
+}
+
+void addFloorTopNote(const Document& document, const ViewSpec& spec, View& view) {
+  if (spec.kind != ViewKind::Plan || spec.pilePlan || spec.mep || spec.framingPreset != "second_floor") return;
+  const Sheet s(document, spec, view);
+  std::map<std::string, std::map<long long, std::vector<Beam>>> tops;  // by the member's name
+  for (const Beam& b : beamsOf(document, spec, s, levelMembers(spec.framingPreset))) tops[b.name][std::llround(b.z1)].push_back(b);
+  std::vector<std::string> others;
+  for (const auto& [name, rows] : tops) {
+    const auto most = std::max_element(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return a.second.size() < b.second.size(); });
+    for (const auto& [z, members] : rows) {
+      if (z == most->first) continue;
+      const std::string height = heightFromFloor(document, static_cast<double>(z));
+      if (height.empty()) continue;
+      for (const Beam& b : members)
+        if (s.here({(b.r.x0 + b.r.x1) / 2, (b.r.y0 + b.r.y1) / 2}))
+          others.push_back(s.nameAt(b.family == 0 ? 1 : 0, b.c()) + " 通りの" + name + " 天端 " + height + "（" + s.nameAt(b.family, b.lo()) + "〜" +
+                           s.nameAt(b.family, b.hi()) + "）");
+    }
+  }
+  if (!others.empty()) view.calculationNotes.push_back("天端の高さが違う材：" + joinedWords(others));
 }
 
 std::set<std::string> addWallFittingPlaces(const Document& document, const ViewSpec& spec, const View& view,

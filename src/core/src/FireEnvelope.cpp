@@ -566,6 +566,9 @@ static FireSpreadWalls fireSpreadWallsMade(const Document& document) {
       const auto next = std::next(f);
       const bool last = next == study.floors.end();
       if (!last && next->metres == f->metres && next->z - f->z < 1000.0) continue;  // a frame's own level of the same storey
+      // Lane drawreview6 (例題G A-62: the 下屋's walls counted in 2FL, by its 5 m): a wall of the storey below that goes on past this floor
+      // to a lower roof is that storey's, as fireSpreadAreas has it.
+      if (f != study.floors.begin() && wallFoot < f->z - 300.0 && box.CornerMax().Z() < f->z + 2000.0) continue;
       if (std::min(box.CornerMax().Z(), last ? std::numeric_limits<double>::infinity() : next->z) - std::max(wallFoot, f->z) >= 1.0) floor = f;
     }
     // Of two levels of that storey, the wall's own names it.

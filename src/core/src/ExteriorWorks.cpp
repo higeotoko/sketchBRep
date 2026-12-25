@@ -570,8 +570,8 @@ void addExteriorPlanMarks(const Document& document, const draw::ViewSpec& spec, 
   const double size = view.markTextHeight;
 
   // Of the site plan's notes, what this drawing is for (the application's are on the 配置図).
-  static const std::vector<std::string> keep{"一点鎖線：敷地境界", "排水：", "汚水の処理：", "太線とひげ：擁壁", "擁壁：なし", "雨水の排出経路：",
-                                             "塀：", "点線・P番号："};
+  static const std::vector<std::string> keep{"敷地境界", "排水：", "汚水の処理：", "太線とひげ：擁壁", "擁壁：なし", "雨水の排出経路：",
+                                             "塀：", "P番号："};
   auto& notes = view.calculationNotes;
   notes.erase(std::remove_if(notes.begin(), notes.end(),
                              [](const std::string& n) { return std::none_of(keep.begin(), keep.end(), [&](const std::string& k) { return n.rfind(k, 0) == 0; }); }),

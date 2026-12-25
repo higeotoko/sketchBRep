@@ -169,7 +169,12 @@ void addPostMarks(const doc::Document& document, const ViewSpec& spec, View& vie
   }
   // D-16: the members reaching out (the floor framing plans).
   if (spec.kind == ViewKind::Plan && (spec.framingPreset == "first_floor" || spec.framingPreset == "second_floor")) {
-    std::map<std::string, std::pair<gp_Pnt2d, std::string>> told;  // one word per part carried
+    struct Told {
+      gp_Pnt2d at;
+      std::string words;
+      gp_Pnt2d target;  // lane drawreview6: on the member, for the leader (it ended on the bare paper by its corner)
+    };
+    std::map<std::string, Told> told;  // one word per part carried
     for (const doc::Object& o : document.objects()) {
       const std::string of = attribute(o, "overhang_of"), what = attribute(o, "overhang_member");
       if (of.empty() || what.empty() || !inScope(document, spec, o)) continue;
@@ -180,18 +185,22 @@ void addPostMarks(const doc::Document& document, const ViewSpec& spec, View& vie
       const std::string key = of + "|" + what;
       if (told.count(key)) continue;
       // Lane sitefix2 (B-14): on the construction set's sheet its point is the part reaching out, not the long beam's corner.
-      if (spec.workInFull)
-        if (const doc::Object* part = document.find(of))
-          if (const auto p = boxOf(document, *part)) {
-            const double rx0 = std::max(b->x0, p->x0), ry0 = std::max(b->y0, p->y0), rx1 = std::min(b->x1, p->x1), ry1 = std::min(b->y1, p->y1);
-            if (rx0 < rx1 && ry0 < ry1) {
-              told[key] = {uv(gp_Pnt((rx0 + rx1) / 2, (ry0 + ry1) / 2, b->z1)), what};
-              continue;
-            }
+      gp_Pnt2d target((a.X() + c.X()) / 2, (a.Y() + c.Y()) / 2);
+      bool onIt = false;
+      if (const doc::Object* part = document.find(of))
+        if (const auto p = boxOf(document, *part)) {
+          const double rx0 = std::max(b->x0, p->x0), ry0 = std::max(b->y0, p->y0), rx1 = std::min(b->x1, p->x1), ry1 = std::min(b->y1, p->y1);
+          if (rx0 < rx1 && ry0 < ry1) {
+            target = uv(gp_Pnt((rx0 + rx1) / 2, (ry0 + ry1) / 2, b->z1));
+            onIt = spec.workInFull;
           }
-      told[key] = {gp_Pnt2d(std::max(a.X(), c.X()) + 1.5 * paper, std::max(a.Y(), c.Y()) + 1.5 * paper), what};
+        }
+      told[key] = {onIt ? target : gp_Pnt2d(std::max(a.X(), c.X()) + 1.5 * paper, std::max(a.Y(), c.Y()) + 1.5 * paper), what, target};
     }
-    for (const auto& [key, at] : told) view.bracingMarks.push_back({at.first, at.second, 2.5});  // lane drawcheck: 2.5 mm (was 1.8)
+    for (const auto& [key, at] : told) {
+      view.bracingMarks.push_back({at.at, at.words, 2.5});  // lane drawcheck: 2.5 mm (was 1.8)
+      view.bracingMarks.back().target = at.target;
+    }
   }
   // A 軸組図 (a section with member labels, seeing a thin slice along one grid line).
   if (spec.kind != ViewKind::Section || !spec.memberLabels || spec.sectionDepth <= 0) return;

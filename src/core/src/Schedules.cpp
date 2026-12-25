@@ -2969,6 +2969,22 @@ draw::Table materialTableOf(const Document& document) {
   }
   t.notes = {"部位・断面・数は木造架構の部材（拾い出し）から。材料・等級・規格・含水率・防腐防蟻は入力した値で、品質の確認はしていません。"
              "含水率・防腐防蟻の空欄は未入力です（地面から 1 m 以内の防腐・防蟻の措置は、構造詳細図（仕様）にも書きます）。"};
+  // Lane drawreview6 (例題G A-83: 「850×12」 of a 「t28」 board with nothing said): the thickness in the material's name and the member's.
+  std::set<std::string> otherThickness;
+  for (const auto& key : order) {
+    const auto* m = key.first == "floor_sheathing" ? lookup(key.first) : nullptr;
+    const std::size_t by = key.second.rfind("×");
+    if (!m || by == std::string::npos) continue;
+    const std::string named = m->material + " " + m->grade;
+    const double own = std::strtod(key.second.c_str() + by + std::string("×").size(), nullptr);
+    for (std::size_t p = named.find(" t"); p != std::string::npos; p = named.find(" t", p + 1))
+      if (const double v = std::strtod(named.c_str() + p + 2, nullptr); v > 0 && own > 0 && std::abs(v - own) > 0.6) otherThickness.insert(key.second);
+  }
+  if (!otherThickness.empty()) {
+    std::string sizes;
+    for (const std::string& s : otherThickness) sizes += (sizes.empty() ? "" : "、") + s;
+    t.notes.push_back("要確認：床下地合板の名前の厚さと、部材の厚さが違う物があります（" + sizes + "）。どちらの厚さにするか決めてください。");
+  }
   if (unclassified > 0) t.notes.push_back("要確認：部位（用途）の分からない木材 " + std::to_string(unclassified) + " 個は、この表に入っていません（部材の種類を入れます）。");
   if (missing > 0) t.notes.push_back("材料が未入力の部位が " + std::to_string(missing) + " 行あります（申請 › 構造・材料の入力... の「使用構造材料」で入れます）。");
   return t;
@@ -3149,6 +3165,9 @@ draw::Table insulationSpecTable(const Document& document) {
   std::set<ObjectId> tooThick;
   for (const InsulationDepthIssue& i : insulationDepthIssues(document))
     if (!i.layer.empty()) tooThick.insert(i.ids.begin(), i.ids.end());
+  // Lane drawreview6 (例題E A-66: 「満たす」 of a floor the 1階床伏図 says it does not go in): the joists it is between, of the frame.
+  for (const SiteFit& f : siteFits(document))
+    if (f.kind == "insulation_over_joist" && !f.ids.empty()) tooThick.insert(f.ids.front());
   std::set<ObjectId> overAir;  // lane lawsafe1 E5: floors the shape has over the outside air, not told apart by the person
   for (const EnvelopePart& p : envelopeInputs(document).parts)
     if (p.part == "floor" && p.adjacent == "outside") overAir.insert(p.id);
@@ -11606,6 +11625,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       view.bracingFloor = id;
       view.title = "耐力壁配置図（" + f.value("name", id) + "）";
       planned.push_back({view.title, view, std::nullopt, {}});
+      planned.back().scaleGroup = "耐力壁配置図";  // lane drawreview6: the storeys side by side at one scale, as the elevations
       ++n;
     }
     // docs/360: and, when the N value calculation has columns, the 柱頭柱脚金物算定平面図 of each storey (the bracing
@@ -11621,6 +11641,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
           const std::string name = q.view->title.substr(q.view->title.find("（"));
           q.view->title = "柱頭柱脚金物算定平面図" + name;
           q.name = q.view->title;
+          q.scaleGroup = "柱頭柱脚金物算定平面図";
           joints.push_back(std::move(q));
         }
       for (auto& q : joints) planned.push_back(std::move(q));
@@ -12160,6 +12181,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     if (p.scaleKind.empty()) continue;
     p.chosenScale = sheetScaleFor(chosenScales, p.scaleKind, p.name, spec.scale, &p.scaleGiven);
     if (std::abs(p.chosenScale - spec.scale) > 1e-9) p.scale = p.chosenScale;
+    if (!p.view->bracingFloor.empty() && chosenScales.count(p.name)) p.scaleGroup.clear();  // chosen for this storey's sheet: kept
   }
   if (planStore && !only) planStore->others.put(planMemoKey, std::any(std::make_shared<const PlanKept>(PlanKept{planned, cuts, windAreas})), planStore->run);
   if (memoStore && !only) memoStore->full = true;  // everything kept was asked for: what was not ages
@@ -12738,7 +12760,12 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     }
     // A view made for its scale: the words placed and the hatching drawn for that paper scale (docs/219).
     const auto viewAt = [&](double scale) -> std::optional<draw::View> {
-      const auto view = draw::makeView(document, viewAtScale(*p.view, scale));
+      draw::ViewSpec at = viewAtScale(*p.view, scale);
+      // Lane drawreview6 (例題F: 1 階 1:150, 2 階 1:100): a storey's sheet that fits without its cut marks and not with them was
+      // put smaller only when laid out again below, after the storeys' scales were made one. (Their numbers are not known yet.)
+      if (!p.view->bracingFloor.empty())
+        for (const Cut& c : cuts) at.cutMarks.push_back({c.point, c.toward, c.label, spec.prefix + "00"});
+      const auto view = draw::makeView(document, at);
       if (!view) {
         out.notes.push_back(p.name + ": " + view.error());
         return std::nullopt;

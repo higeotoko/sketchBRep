@@ -405,9 +405,25 @@ void holeFits(const Document& document, const std::vector<Member>& members, std:
   static const std::map<std::string, std::string> kDevices = {{"exhaust_fan", "換気扇（排気）"}, {"supply_vent", "給気口"}};
   for (const auto& d : Modeler::devicesIn(document)) {
     if (!kDevices.count(d.kind) || d.mount == "ceiling" || told.count(d.id)) continue;
+    // Lane drawreview6 (例題N A-19: a 給気口 on Y1's wall told to run into the 筋かい of X5's, which it does not go through): the wall
+    // it is on, and only the braces in a wall that runs the same way.
+    int through = -1;  // the axis across that wall
+    double nearest = 250.0 + 1e-9;
+    for (const Object& o : document.objects()) {
+      if (attr(o, "kind") != "wall" || o.shape.IsNull()) continue;
+      const Bnd_Box b = document.worldBounds(o);
+      if (b.IsVoid()) continue;
+      const gp_Pnt lo = b.CornerMin(), hi = b.CornerMax();
+      const int across = hi.X() - lo.X() < hi.Y() - lo.Y() ? 1 : 2, along = 3 - across;
+      const auto at = [&](int axis) { return d.position.Coord(axis); };
+      if (at(3) < lo.Z() - 1.0 || at(3) > hi.Z() + 1.0 || at(along) < lo.Coord(along) - 1.0 || at(along) > hi.Coord(along) + 1.0) continue;
+      const double away = std::max({lo.Coord(across) - at(across), at(across) - hi.Coord(across), 0.0});
+      if (away < nearest) nearest = away, through = across - 1;
+    }
     for (const Member& m : members) {
       if (m.kind != "brace") continue;
       const int along = m.way(), across = 1 - along;
+      if (through >= 0 && across != through) continue;
       const double p[3] = {d.position.X(), d.position.Y(), d.position.Z()};
       if (p[along] < m.lo[along] - 60.0 || p[along] > m.hi[along] + 60.0 || p[2] < m.lo[2] - 60.0 || p[2] > m.hi[2] + 60.0) continue;
       if (p[across] < m.lo[across] - 250.0 || p[across] > m.hi[across] + 250.0) continue;

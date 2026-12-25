@@ -16,6 +16,7 @@
 #include <gp_Pnt.hxx>
 #include <nlohmann/json.hpp>
 
+#include "sbr/WallTypes.h"  // lane drawreview6
 #include "sbr/doc/Document.h"
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/Modeler.h"
@@ -308,6 +309,9 @@ std::optional<double> highWallTopZ(const Document& document, double eaveZ, Objec
     const auto kind = o.attributes.find("kind");
     if (o.shape.IsNull() || kind == o.attributes.end() || kind->second != "wall" || !document.isVisible(o.id)) continue;
     if (!o.attributes.count("top_roof")) continue;
+    // Lane drawreview6 (例題N, a 切妻: the partition under its ridge told as 「片流れの高い側の壁」): a high side is an outer wall's.
+    if (const auto type = o.attributes.find("wall_type"); type != o.attributes.end())
+      if (const auto preset = construction::wallType(type->second); preset && !preset->exterior) continue;
     const Bnd_Box b = document.worldBounds(o);
     if (b.IsVoid() || b.CornerMax().Z() <= eaveZ + 300.0 || (best && b.CornerMax().Z() <= *best)) continue;
     const TopoDS_Shape shape = document.worldShape(o);

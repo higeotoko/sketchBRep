@@ -722,12 +722,57 @@ bool outerRun(const Sources& plan, const Sill& line, const std::vector<gp_Pnt>& 
   }
   return false;
 }
+// Lane drawreview6 (例題H Y9・X6: no 根入れ部 under a stretch of the outside wall that runs on into the house as one 土台): the outer and
+// the interior stretches of a run, cut where the outline leaves it (at the run across it there).
+std::pair<std::vector<Sill>, std::vector<Sill>> outerAndInner(const Sources& plan, const std::vector<gp_Pnt>& loop) {
+  std::pair<std::vector<Sill>, std::vector<Sill>> out;
+  for (const Sill& line : plan.lines) {
+    const gp_Vec run(line.a, line.b);
+    const double length = run.Magnitude();
+    std::vector<double> stops{0.0, length};
+    if (length > 1.0) {
+      const gp_Vec along = run / length;
+      for (const gp_Pnt& p : loop) {
+        const gp_Vec v(line.a, gp_Pnt(p.X(), p.Y(), line.a.Z()));
+        double t = v.Dot(along);
+        if (v.Crossed(along).Magnitude() > plan.stemWidth/2+2 || t < plan.stemWidth || t > length-plan.stemWidth) continue;
+        double nearest = plan.stemWidth;
+        for (const Sill& other : plan.lines) {  // at the axis of the run across it
+          const gp_Vec w(other.a, other.b);
+          if (other.id == line.id || w.Magnitude() < 1.0 || std::abs(w.Normalized().Dot(along)) > 1e-3) continue;
+          const double s = gp_Vec(line.a, other.a).Dot(along), reaches = std::max(line.width, plan.stemWidth);
+          const gp_Vec to(gp_Pnt(line.a.X()+along.X()*s, line.a.Y()+along.Y()*s, other.a.Z()), other.a);
+          const gp_Vec to2(gp_Pnt(line.a.X()+along.X()*s, line.a.Y()+along.Y()*s, other.b.Z()), other.b);
+          if (to.Dot(to2) > 0 && std::min(to.Magnitude(), to2.Magnitude()) > reaches) continue;  // it does not come to this run
+          if (std::abs(s-v.Dot(along)) < nearest) nearest = std::abs(s-v.Dot(along)), t = s;
+        }
+        stops.push_back(t);
+      }
+    }
+    std::sort(stops.begin(), stops.end());
+    std::vector<std::pair<bool, std::array<double, 2>>> pieces;
+    for (std::size_t i=0; i+1<stops.size(); ++i) {
+      if (stops[i+1]-stops[i] < 1.0 && stops.size() > 2) continue;
+      Sill piece=line;
+      if (length > 1.0) piece.a=line.a.Translated(run*(stops[i]/length)), piece.b=line.a.Translated(run*(stops[i+1]/length));
+      const bool outside=outerRun(plan, piece, loop);
+      if (!pieces.empty() && pieces.back().first==outside) pieces.back().second[1]=stops[i+1];
+      else pieces.push_back({outside, {stops[i], stops[i+1]}});
+    }
+    if (pieces.size() <= 1) { (outerRun(plan, line, loop) ? out.first : out.second).push_back(line); continue; }  // as it is
+    for (const auto& [outside, part] : pieces) {
+      Sill piece=line;
+      piece.a=line.a.Translated(run*(part[0]/length)); piece.b=line.a.Translated(run*(part[1]/length));
+      (outside ? out.first : out.second).push_back(piece);
+    }
+  }
+  return out;
+}
 // 根入れ部 (edge footing): a band centred under each outer stem, below the slab
 // bottom, joined at the corners. Its depth is below the slab, not below a ground level.
 std::optional<Object> edges(const Document& d, const Sources& plan, const ObjectId& root, const std::vector<gp_Pnt>& loop) {
   if (plan.edgeDepth <= 0) return std::nullopt;
-  std::vector<Sill> outer;
-  for (const auto& line : plan.lines) if (outerRun(plan, line, loop)) outer.push_back(line);
+  const std::vector<Sill> outer = outerAndInner(plan, loop).first;
   need(!outer.empty(), "外周の立上りを読み取れません");
   const double base = stemBase(plan)-plan.slabThickness-plan.edgeDepth;
   return part(d, root, "foundation_edge_footing", "べた基礎 外周の根入れ部（計画）",
@@ -738,8 +783,7 @@ std::optional<Object> edges(const Document& d, const Sources& plan, const Object
 // footing is taken out of it, so no concrete is counted twice.
 std::optional<Object> groundBeams(const Document& d, const Sources& plan, const ObjectId& root, const std::vector<gp_Pnt>& loop) {
   if (plan.innerDepth <= 0) return std::nullopt;
-  std::vector<Sill> inner, outer;
-  for (const auto& line : plan.lines) (outerRun(plan, line, loop) ? outer : inner).push_back(line);
+  const auto [outer, inner] = outerAndInner(plan, loop);
   if (inner.empty()) return std::nullopt;
   const double slabBottom = stemBase(plan)-plan.slabThickness, base = slabBottom-plan.innerDepth;
   BooleanFeature clipped; clipped.kind=BooleanKind::Intersect;
@@ -1433,14 +1477,16 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     if(plan.pads) parts=padObjects(document_,plan,root.id,sourceTops);
     else if(plan.mat) {
       const auto loop=outline(document_,plan);
-      for(const auto& line:plan.lines) if(!outerRun(plan,line,loop)) plan.innerRuns.insert(line.id);  // lane porch2
+      // lane porch2; lane drawreview6: a run that is outer for a part of it has the outer stems' width and height
+      for(const auto& line:plan.lines) plan.innerRuns.insert(line.id);
+      for(const auto& line:outerAndInner(plan,loop).first) plan.innerRuns.erase(line.id);
       parts.push_back(matStems(document_,plan,root.id,&loop));parts.push_back(slab(document_,plan,root.id,loop));
       if(auto edge=edges(document_,plan,root.id,loop)) parts.push_back(std::move(*edge));
       if(auto beams=groundBeams(document_,plan,root.id,loop)) parts.push_back(std::move(*beams));
     }
     else {
       if(plan.innerDiffers()) {  // lane porch2: the interior runs, when the outline can be read
-        try { const auto loop=outline(document_,plan); for(const auto& line:plan.lines) if(!outerRun(plan,line,loop)) plan.innerRuns.insert(line.id); }
+        try { const auto loop=outline(document_,plan); for(const auto& line:plan.lines) plan.innerRuns.insert(line.id); for(const auto& line:outerAndInner(plan,loop).first) plan.innerRuns.erase(line.id); }
         catch(const std::exception&) {}
       }
       if(plan.passages.empty()) parts.push_back(network(document_,plan,root.id,false));
