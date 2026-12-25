@@ -109,6 +109,8 @@ CI の実行 [51731693639](https://github.com/higeotoko/sketchBRep/actions/runs/
 
 ## 確かめた事
 
-- 計算テスト：CI（Linux、OCCT 7.6.3）。手元ではビルドしていない。
-- 画面では未確認。
+- 計算テスト：CI（Linux、OCCT 7.6.3）。手元ではビルドしていない。前から赤と報告のあった `Fuzz1.TheShapeSomethingIsMadeFromStaysAsItWas` は、この枝で緑（51734976600）。
+- 前からあるテストを 1 か所変えた：`OpeningMarks.PrefixesByTheWallsSide` は、高さ 2,700 の壁に、下端 900・高さ 2,000 の開口（上端 2,900）を作っていた。今は断るので、高さを 1,700 にした。見る事は変えていない。
+- GUI 自動確認済み：CI の 120 件（Linux）。人の目では画面を見ていない。
+- `GoldenSheets` は、土台の lawsafe1 が変えた言葉（A-02・A-16・A-17）で赤のまま。まとめ役が取り込んだ後に作り直す。この枝が変えた言葉は無い（直す前の版の赤と同じ 4 行）。
 - Windows（OCCT 8.0.1）は未確認。

@@ -274,7 +274,7 @@ TEST(OpeningMarks, PrefixesByTheWallsSide) {
   const std::string south = outer[3];  // drawn clockwise: west, north, east, south
   ok("place_openings", {{"host", south}, {"face_normal", {0, -1, 0}}, {"count", 2}, {"width", 1690}, {"height", 1170}, {"sill", 900}});
   ok("set_opening_fittings", {{"host", south}, {"openings", {1}}, {"fitting", {{"type", "sliding_double"}}}});
-  ok("set_opening_size", {{"host", south}, {"openings", {2}}, {"width", 780}, {"height", 2000}});
+  ok("set_opening_size", {{"host", south}, {"openings", {2}}, {"width", 780}, {"height", 1700}});  // (2000 from the sill at 900 was out of the wall: lane fuzz2)
   ok("place_openings", {{"host", inner}, {"face_normal", {1, 0, 0}}, {"count", 2}, {"width", 780}, {"height", 2000}, {"sill", 0}});
   ok("set_opening_fittings", {{"host", inner}, {"openings", {1}}, {"fitting", {{"type", "swing_single"}}}});
   ok("set_opening_fittings", {{"host", inner}, {"openings", {2}}, {"fitting", {{"type", "window"}}}});

@@ -955,7 +955,8 @@ TEST(Fuzz2, PartsOfAComponentStillFollowOnceTakenApart) {
   call("set_follow", {{"ids", json::array({rider})}, {"host", host}});
   const std::string both = call("make_component", {{"ids", json::array({host, rider})}})["id"];
   std::string newHost, newRider;
-  for (const json& id : call("explode", {{"id", both}})["ids"])
+  const json parts = call("explode", {{"id", both}});  // kept: a loop over a temporary's member would dangle
+  for (const json& id : parts["ids"])
     (m.document().find(id.get<std::string>())->name == "host" ? newHost : newRider) = id.get<std::string>();
   ASSERT_FALSE(newHost.empty());
   ASSERT_FALSE(newRider.empty());
