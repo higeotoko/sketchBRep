@@ -195,7 +195,7 @@ TEST_F(LShape, TheLFrameFollowsTheOutline) {
   for (const auto& key : keys("roof/lower/0/eaves/", "eave_beam")) {
     const Bnd_Box b = bounds(key);
     EXPECT_GE(b.CornerMin().X(), 4 * M - 200) << key;
-    EXPECT_LE(b.CornerMax().Y(), 3 * M + 200) << key;
+    EXPECT_LE(b.CornerMax().Y(), 3 * M + 450 + 1) << key;  // (lane examplefix1: out to the verge)
   }
   // The plan in the result: the outline counter-clockwise from X1Y1, its area by the column axes, and the side parts
   // (quarters of the box at both ends) as the wall quantity's 四分割法 takes them.
@@ -253,7 +253,7 @@ TEST_F(LShape, TheSecondFloorOverTheBarLeavesTheArmALeanTo) {
   for (const auto& key : keys("roof/lower/0/eaves/", "eave_beam")) {
     const Bnd_Box b = bounds(key);
     EXPECT_GE(b.CornerMin().Y(), 3 * M - 200) << key;
-    EXPECT_LE(b.CornerMax().X(), 4 * M + 200) << key;
+    EXPECT_LE(b.CornerMax().X(), 4 * M + 450 + 1) << key;  // (lane examplefix1: out to the verge)
   }
   const auto checked = construction::checkFrame(m.document());
   ASSERT_TRUE(checked) << checked.error();

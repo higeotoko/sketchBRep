@@ -71,8 +71,8 @@ def e_calls():
         call("move_opening", {"host": "2083ca74-ecb2-4653-8b65-50e82d153866", "opening": 2, "by": [-1109.5, 0, 0]},
              note="和室の南の窓を X7〜X9 の間へ：跳ね出し梁 X9・X10 の根元に 1 階の柱が立つ"),
         # 定尺 6 m：跳ね出しと一体の床梁（4,586・8,226 mm）が 4 m の定尺に納まらない。6 m にすると途中の柱 X9Y5 が自動で立たないので名前で入れる。
-        *frame("e", {"stock_length": 6000, "columns": [[1, 4], [3, 4], [5, 4], [6, 4], [7, 4], [9, 4], [8, 4]], "member_sections": d(_270=["floor/2/beam/1"], _300=["floor/2/beam/3", "floor/2/beam/5", "floor/2/beam/8", "floor2/rim/0,0-10,0", "floor2/rim/0,8-10,8"])},
-               "2 階の床梁 4 本のせい（X2：270、X4・X6・X9：300）と、それを窓の上で受ける南・北の胴差 300"),
+        *frame("e", {"stock_length": 6000, "columns": [[1, 4], [3, 4], [5, 4], [6, 4], [7, 4], [9, 4], [8, 4]], "member_sections": d(_270=["floor/2/beam/1", "balcony/0cd7278c-7d82-417f-a4fe-325f02f5eccc/beam/8190"], _300=["floor/2/beam/3", "floor/2/beam/5", "floor/2/beam/8", "floor2/rim/0,0-10,0", "floor2/rim/0,8-10,8"])},
+               "2 階の床梁 5 本のせい（X2・X10：270、X4・X6・X9：300）と、それを窓の上で受ける南・北の胴差 300"),
         *foundation("e"),
     ]
 

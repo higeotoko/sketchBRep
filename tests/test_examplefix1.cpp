@@ -72,6 +72,37 @@ struct ExampleFix1 : testing::TestWithParam<const char*> {
 };
 }  // namespace
 
+// The 桁 under a roof's eave runs out to its verges as the 母屋 do: the outermost 垂木 rest on it, not from the first 母屋 in.
+TEST(ExampleFix1Eaves, TheEaveBeamsRunOutToTheVerges) {
+  for (const std::string roof : {"gable", "shed"}) {
+    doc::Modeler m;
+    api::CommandApi api{m};
+    const auto call = [&](const char* command, const json& args) {
+      const json r = json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+      EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump().substr(0, 900);
+      return r.value("result", json::object());
+    };
+    json args = {{"inputs", {{"x_bays", 8}, {"y_bays", 6}, {"storeys", 2}, {"roof", roof}, {"ridge_axis", "x"}, {"gable_projection", 450}, {"stock_length", 12000}}}, {"preview", true}};
+    const json preview = call("generate_frame", args);
+    ASSERT_FALSE(HasFailure());
+    args["preview"] = false;
+    args["expected_revision"] = preview.at("apply").at("expected_revision");
+    call("generate_frame", args);
+    int out = 0, short_ = 0;
+    for (const auto& o : m.document().objects()) {
+      const auto kind = o.attributes.find("kind"), key = o.attributes.find("frame_key");
+      if (kind == o.attributes.end() || key == o.attributes.end() || kind->second != "eave_beam" || o.shape.IsNull()) continue;
+      const Bnd_Box b = m.document().worldBounds(o);
+      const double dx = b.CornerMax().X() - b.CornerMin().X(), dy = b.CornerMax().Y() - b.CornerMin().Y();
+      const double length = std::max(dx, dy);
+      if (std::abs(length - (dx > dy ? 7280 : 5460) - 900) < 2) ++out;
+      if (std::abs(length - (dx > dy ? 7280 : 5460)) < 2) ++short_;
+    }
+    EXPECT_EQ(out, roof == "gable" ? 2 : 1) << roof;
+    EXPECT_EQ(short_, roof == "gable" ? 2 : 3) << roof;
+  }
+}
+
 TEST_P(ExampleFix1, TheHouseHasNoBeamOverAndNoStudShort) {
   const std::string h = GetParam();
   ok("open", {{"path", kRoot + "examples/example_" + h + ".sbr"}});

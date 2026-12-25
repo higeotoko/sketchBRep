@@ -316,9 +316,18 @@ TEST_F(RoofFitTest, TheFramesOwnFormStaysAndAHipRoofIsFollowed) {
   EXPECT_EQ(parts(fit + "/ridge/", "ridge").size(), 1u);
   EXPECT_TRUE(parts("roof/main/rafter/", "rafter").empty());
   EXPECT_TRUE(parts("roof/main/purlin/", "purlin").empty());
-  // The 桁 and 小屋梁 are the same parts (the same keys in the same places).
+  // The 桁 and 小屋梁 are the same parts (the same keys in the same places); lane examplefix1: the 切妻's 桁 along the eaves
+  // run 450 out to the verges, the 寄棟's stop at the corners (so do their joints).
   for (const auto& [key, place] : plain)
-    if (key.rfind("roof/main/eaves/", 0) == 0 || key.rfind("roof/main/tie/", 0) == 0) {
+    if (key.rfind("roof/main/eaves/0,0-8,0", 0) == 0 || key.rfind("roof/main/eaves/0,6-8,6", 0) == 0) {
+      if (key.find("/", 16) != std::string::npos) continue;
+      const auto now = places();
+      ASSERT_TRUE(now.count(key)) << key;
+      EXPECT_NEAR(place[0], -450, 1) << key;
+      EXPECT_NEAR(place[3], 8 * M + 450, 1) << key;
+      EXPECT_NEAR(now.at(key)[0], 0, 1) << key;
+      EXPECT_NEAR(now.at(key)[3], 8 * M, 1) << key;
+    } else if (key.rfind("roof/main/eaves/", 0) == 0 || key.rfind("roof/main/tie/", 0) == 0) {
       const auto now = places();
       ASSERT_TRUE(now.count(key)) << key;
       for (int k = 0; k < 6; ++k) EXPECT_NEAR(now.at(key)[k], place[k], 1e-6) << key;

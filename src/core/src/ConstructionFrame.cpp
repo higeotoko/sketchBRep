@@ -1829,6 +1829,75 @@ struct Plan {
     for (const auto& s : a.sides()) side(s.alongX, s.line, s.from, s.to);
   }
 
+  // Lane examplefix1 (the 垂木 at the verge stood out 1,510 mm from the first 母屋 in, with no 桁 under them: 吹上げ 1.68 times): the
+  // 桁 of a ring along a roof's eave line, a to b (as far as the roof goes, its verges included), runs out past the gable
+  // wall to the verge, as the 母屋 and the 棟木 do. One timber with the wall's 桁, so it is held as a beam with an overhang;
+  // its 羽子板ボルト stays at the wall's corner. Not into the plan itself nor into the upper storey, nor through a 通し柱.
+  // Past 1,000 mm (what check_beams works an overhang out to) only to the end of another 桁 run out so to the same corner (例題H:
+  // the roof goes on over a corner cut out of the plan), which holds it; with none, not made and told.
+  static constexpr double kEaveOut = 1000.0;
+  struct FarEave {
+    std::string key, prefix;
+    gp_Pnt from, to;
+  };
+  std::vector<FarEave> farEaves;
+  void runEaveToVerge(const gp_Pnt& a, const gp_Pnt& b, const Region& area, const std::string& prefix, bool lower) {
+    const double length = std::hypot(b.X() - a.X(), b.Y() - a.Y());
+    if (length < 1) return;
+    const double ux = (b.X() - a.X()) / length, uy = (b.Y() - a.Y()) / length;
+    const auto along = [&](const gp_Pnt& p) { return (p.X() - a.X()) * ux + (p.Y() - a.Y()) * uy; };
+    const auto off = [&](const gp_Pnt& p) { return std::abs((p.Y() - a.Y()) * ux - (p.X() - a.X()) * uy); };
+    const auto inside = [&](const Region& r, double px, double py) {
+      for (int i = r.x0; i < r.x1; ++i)
+        for (int j = r.y0; j < r.y1; ++j)
+          if (r.cell(i, j) && px > x(i) - 1 && px < x(i + 1) + 1 && py > y(j) - 1 && py < y(j + 1) + 1) return true;
+      return false;
+    };
+    for (const bool start : {true, false}) {
+      Piece* last = nullptr;
+      double at = 0;
+      for (Piece& p : pieces) {
+        if (p.role != "eave_beam" || !p.hardware.empty() || p.key.rfind(prefix, 0) != 0 || off(p.from) > 1 || off(p.to) > 1) continue;
+        const double end = start ? std::min(along(p.from), along(p.to)) : std::max(along(p.from), along(p.to));
+        if (end < -1 || end > length + 1) continue;
+        if (!last || (start ? end < at : end > at)) last = &p, at = end;
+      }
+      const double out = start ? at : length - at;
+      if (!last || out < 1) continue;
+      gp_Pnt& end = std::abs(along(last->from) - at) < 1 ? last->from : last->to;
+      const double way = start ? -1 : 1, mx = end.X() + ux * way * std::min(out / 2, 100.0), my = end.Y() + uy * way * std::min(out / 2, 100.0);
+      if (inside(area, mx, my) || (lower && inside(upper, mx, my))) continue;
+      bool through = false;
+      for (const auto& [i, j] : throughPoints)
+        through = through || (std::hypot(x(i) - end.X(), y(j) - end.Y()) < 1 && throughColumnAt(i, j, end.Z()));
+      if (through) continue;
+      const gp_Pnt to(end.X() + ux * way * out, end.Y() + uy * way * out, end.Z());
+      if (out > kEaveOut + 1) {
+        farEaves.push_back({last->key, prefix, end, to});
+        continue;
+      }
+      end = to;
+      last->attributes["eave_to_verge"] = "true";
+    }
+  }
+  void farEavesToCorners() {
+    for (const FarEave& far : farEaves) {
+      const auto held = std::any_of(pieces.begin(), pieces.end(), [&](const Piece& p) {
+        return p.role == "eave_beam" && p.hardware.empty() && p.key != far.key && p.attributes.count("eave_to_verge") &&
+               (p.from.Distance(far.to) < 1 || p.to.Distance(far.to) < 1);
+      });
+      const auto own = std::find_if(pieces.begin(), pieces.end(), [&](const Piece& p) { return p.key == far.key && p.hardware.empty(); });
+      if (held && own != pieces.end()) {
+        (own->from.Distance(far.from) < 1 ? own->from : own->to) = far.to;
+        own->attributes["eave_to_verge"] = "true";
+      } else {
+        warnings.push_back("屋根の軒が桁より先へ " + mm(far.from.Distance(far.to)) + " 続く所（桁の端 X " + mm(far.from.X()) + "・Y " + mm(far.from.Y()) +
+                           "）は、桁を伸ばしていません（1,000 mm を超える持ち出し）。そこの垂木は軒の側に受けがありません。柱か桁を足します。");
+      }
+    }
+    farEaves.clear();
+  }
+
   // docs/362: the sills as runs along a grid line (the perimeter from corner to corner, an interior run as far as its
   // bays go on), cut at joints into pieces no longer than the stock (stock_length, the preset 4000 the other
   // members use: a usual market length, not a law value), each joint sill_joint_offset_mm (default 150) past a column, so no column stands on a
@@ -3340,6 +3409,11 @@ struct Plan {
     auto p = [&](double along, double cross, double h) {
       return alongX ? gp_Pnt(along, cross, h) : gp_Pnt(cross, along, h);
     };
+    // Lane examplefix1: the 桁 on the eaves' lines out to the verges
+    for (const double cross : {c0, c1})
+      if (gableOver > 0 && (kind == "gable" || roofZ(cross) <= z + 1e-6))
+        runEaveToVerge(p(a0 - gableOver, cross, z), p(a1 + gableOver, cross, z), Region::of(area), prefix + "/eaves", leanTo);
+    farEavesToCorners();
     // the high side of a lean-to lies on the second storey's wall
     const double high = reverse ? c0 : c1;
     const bool againstWall = leanTo && kind != "gable" && alongUpperSide(p(a0, high, 0), p(a1, high, 0));
@@ -3725,6 +3799,14 @@ struct Plan {
             u1 = std::max(u1, -gy * q.x + gx * q.y);
             v1 = std::max(v1, gx * q.x + gy * q.y);
           }
+      // Lane examplefix1: the 桁 on the plane's eave line, out to the verges the plane has there (a 寄棟's ends at its corners).
+      if (std::abs(gx) < 1e-9 || std::abs(gy) < 1e-9) {
+        const double v = (fit.bearing - plane.c) / s, ox = v * gx, oy = v * gy;
+        for (const auto& [t0, t1] : plane.clip(ox, oy, -gy, gx))
+          if (t1 - t0 >= 100)
+            runEaveToVerge(gp_Pnt(ox - gy * t0, oy + gx * t0, zRing), gp_Pnt(ox - gy * t1, oy + gx * t1, zRing), zone.area,
+                           zone.prefix + "/eaves", zone.lower);
+      }
       // 母屋: level lines on the plane, on the grid lines across its fall (a fall not along the grid: a module apart
       // uphill from where the roof bears), above the 桁.
       std::vector<std::pair<double, double>> origins;
@@ -3793,6 +3875,7 @@ struct Plan {
         }
       }
     }
+    farEavesToCorners();
     // 小屋束: on a beam, up to the lowest underside over the point.
     for (const auto& [k, top] : tops) {
       const double px = k.first / 10.0, py = k.second / 10.0;
