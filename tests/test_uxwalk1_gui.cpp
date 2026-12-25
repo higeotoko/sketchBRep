@@ -1120,6 +1120,16 @@ class GuiUxWalk1 : public QObject {
 
   // The rooms of a storey copied from another table: the guide's own words, and a spreadsheet's.
   void roomsArePastedAsATable() {
+    // Another program may hold the clipboard for a moment (Windows): put there again until it is.
+    const auto put = [](const QString& text) {
+      const auto plain = [](QString t) { return t.remove(QLatin1Char('\r')); };
+      for (int i = 0; i < 30; ++i) {
+        QApplication::clipboard()->setText(text);
+        if (plain(QApplication::clipboard()->text()) == plain(text)) return true;
+        QTest::qWait(100);
+      }
+      return false;
+    };
     MainWindow w;
     QVERIFY(shown(w));
     levels(w);
@@ -1127,8 +1137,8 @@ class GuiUxWalk1 : public QObject {
     auto* d = w.findChild<QDialog*>(s8("layoutStoreyDialog"));
     QVERIFY(d);
     auto* rooms = d->findChild<QTableWidget*>(s8("layoutStoreyRooms"));
-    QApplication::clipboard()->setText(s8("| 室名 | 用途 | 西 | 南 | 東 | 北 | 開口 |\n|---|---|---|---|---|---|---|\n| 居間 | 居間 | 0 | 0 | 3640 | 3640 | `南 窓 1650` |\n"
-                                          "| 寝室 | 寝室 | 3640 | 0 | 7280 | 3640 | 居間へ 戸 |\n"));
+    QVERIFY(put(s8("| 室名 | 用途 | 西 | 南 | 東 | 北 | 開口 |\n|---|---|---|---|---|---|---|\n| 居間 | 居間 | 0 | 0 | 3640 | 3640 | `南 窓 1650` |\n"
+                                          "| 寝室 | 寝室 | 3640 | 0 | 7280 | 3640 | 居間へ 戸 |\n")));
     rooms->setCurrentCell(0, 0);
     QTest::keyClick(rooms, Qt::Key_V, Qt::ControlModifier);
     QCOMPARE(rooms->rowCount(), 3);  // two rooms, and the row that waits
@@ -1136,7 +1146,7 @@ class GuiUxWalk1 : public QObject {
     QCOMPARE(rooms->item(0, 6)->text(), s8("南 窓 1650"));
     QCOMPARE(rooms->item(1, 4)->text(), s8("7280"));
     QCOMPARE(rooms->item(1, 6)->text(), s8("居間へ 戸"));
-    QApplication::clipboard()->setText(s8("納戸\t納戸\t7280\t0\t9100\t3640\r\n"));
+    QVERIFY(put(s8("納戸\t納戸\t7280\t0\t9100\t3640\r\n")));
     rooms->setCurrentCell(2, 0);
     QTest::keyClick(rooms, Qt::Key_V, Qt::ControlModifier);
     QCOMPARE(rooms->item(2, 0)->text(), s8("納戸"));

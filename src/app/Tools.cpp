@@ -89,6 +89,22 @@ std::optional<double> parseOne(const QString& text) {
   return units::parseLength(text.toStdString());
 }
 
+// Lane occtdiff1 (docs/lanes/modeltools1.md 20): SketchUp's [X,Y,Z], a place, and <X,Y,Z>, from the point before; without
+// the third number, the height stays (`from`'s). None when it is not written so.
+bool writesAPoint(const QString& text) { return text.startsWith(QLatin1Char('[')) || text.startsWith(QLatin1Char('<')); }
+std::optional<gp_Pnt> pointWritten(const QString& text, const gp_Pnt& from) {
+  if (!writesAPoint(text)) return std::nullopt;
+  const bool place = text.at(0) == QLatin1Char('[');
+  QString inner = text.mid(1).trimmed();
+  if (inner.endsWith(place ? QLatin1Char(']') : QLatin1Char('>'))) inner.chop(1);
+  const auto at = units::parseLengthSlots(inner.toStdString());
+  if (!at || at->size() < 2 || at->size() > 3) return std::nullopt;
+  for (const auto& v : *at)
+    if (!v) return std::nullopt;
+  if (!place) return from.Translated(gp_Vec(*(*at)[0], *(*at)[1], at->size() == 3 ? *(*at)[2] : 0.0));
+  return gp_Pnt(*(*at)[0], *(*at)[1], at->size() == 3 ? *(*at)[2] : from.Z());
+}
+
 }  // namespace
 
 void RecentEdit::mark(doc::Modeler& m) {
@@ -1177,9 +1193,25 @@ void LineTool::applyMeasurement(const QString& text) {
     host_.setStatus(QObject::tr("始点をクリック"));
     return;
   }
+  if (writesAPoint(text)) {
+    if (points_.empty() && text.startsWith(QLatin1Char('<'))) {
+      host_.reportError(QObject::tr("前の点がまだ無いので、始点は [X,Y,Z] で入れます: %1").arg(text));
+      return;
+    }
+    const auto at = pointWritten(text, points_.empty() ? gp_Pnt(0, 0, host_.viewport().workOffset()) : points_.back());
+    if (!at || (!points_.empty() && at->Distance(points_.back()) < tolerance::kMinDimension)) {
+      host_.reportError(QObject::tr("次の点は [X,Y,Z]（場所）か <X,Y,Z>（前の点から）で入れます: %1").arg(text));
+      return;
+    }
+    addPoint(*at);
+    if (points_.empty()) current_.reset();
+    else current_ = *at;
+    updatePreview();
+    return;
+  }
   const auto length = parseOne(text);
   if (!length || std::abs(*length) < tolerance::kMinDimension) {  // negative: the other way, as Move's
-    host_.reportError(QObject::tr("長さを解釈できません: %1").arg(text));
+    host_.reportError(QObject::tr("長さを解釈できません: %1（点なら [X,Y,Z]、前の点からなら <X,Y,Z>）").arg(text));
     return;
   }
   if (points_.empty() || !current_ || current_->Distance(points_.back()) < 1e-9) {
@@ -5275,6 +5307,19 @@ void MoveTool::letGoOfTheLast(const ToolEvent& e) {
     takenByClick_.clear();
     return;
   }
+  // A hole of the wall just moved: the opening is meant, as it is with nothing selected.
+  if (takenByClick_.size() == 1) {
+    const auto holes = host_.modeler().openings(takenByClick_.front());
+    if (holes && !holes->empty()) {
+      const std::vector<doc::ObjectId> wall = takenByClick_;
+      host_.setSelection({});
+      if (openingAt(e)) {
+        takenByClick_.clear();
+        return;
+      }
+      host_.setSelection(wall);
+    }
+  }
   const auto picked = host_.viewport().pickObject(e.pos);
   if (!picked) return;  // a base point in free space: the same one again
   const doc::ObjectId addressed = addressedIn(host_.modeler().document(), *picked, host_.editingGroup());
@@ -5385,9 +5430,23 @@ void MoveTool::mousePress(const ToolEvent& e) {
 
 void MoveTool::applyMeasurement(const QString& text) {
   if (moving_) {
+    if (writesAPoint(text)) {
+      if (opening_ || stretch_) {
+        host_.reportError(QObject::tr("開口と面は、向きを示してから距離で動かします: %1").arg(text));
+        return;
+      }
+      const auto to = pointWritten(text, base_);
+      if (!to || to->Distance(base_) < tolerance::kMinDimension) {
+        host_.reportError(QObject::tr("動かす先は [X,Y,Z]（基点の行き先）か <X,Y,Z>（動かす量）で入れます: %1").arg(text));
+        return;
+      }
+      current_ = *to;
+      finish();
+      return;
+    }
     const auto length = units::parseLength(text.toStdString());
     if (!length || std::abs(*length) < tolerance::kMinDimension) {
-      host_.reportError(QObject::tr("距離を解釈できません: %1").arg(text));
+      host_.reportError(QObject::tr("距離を解釈できません: %1（動かす量なら <X,Y,Z>、基点の行き先なら [X,Y,Z]）").arg(text));
       return;
     }
     if (opening_) {

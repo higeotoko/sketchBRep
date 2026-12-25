@@ -32,6 +32,7 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QThread>
 #include <QColorDialog>
 #include <QComboBox>
 #include <QSlider>
@@ -11902,7 +11903,10 @@ void GuiPhase1::chatGptConnectionDialogControlsBridge() {
     if(auto* dialog=qobject_cast<QDialog*>(widget);dialog&&dialog->isVisible()&&dialog->windowTitle()==QString::fromUtf8("リモートMCP接続")) {
       auto* start=dialog->findChild<QPushButton*>("chatGptStart");auto* base=dialog->findChild<QLineEdit*>("chatGptPublicBase");auto* endpoint=dialog->findChild<QLineEdit*>("chatGptEndpoint");auto* copy=dialog->findChild<QPushButton*>("chatGptCopyEndpoint");
       if(start&&base&&endpoint&&copy){start->click();started=f.window.aiBridge()->chatGptServer()&&f.window.aiBridge()->chatGptServer()->isListening();
-        base->setText("https://tunnel.example");copy->click();copied=QApplication::clipboard()->text()==endpoint->text()&&endpoint->text().startsWith("https://tunnel.example/mcp/");}
+        base->setText("https://tunnel.example");
+        for(int i=0;i<30&&!copied;++i){  // another program may hold the clipboard for a moment (Windows): pressed again
+          if(i)QThread::msleep(100);
+          copy->click();copied=QApplication::clipboard()->text()==endpoint->text()&&endpoint->text().startsWith("https://tunnel.example/mcp/");}}
       dialog->accept();
     }});
   timer.start(10);connectAction->trigger();timer.stop();QVERIFY(started);QVERIFY(copied);
@@ -13225,7 +13229,11 @@ void GuiPhase1::helpWindowAndCrashLog() {
   QVERIFY(info->toPlainText().contains(QStringLiteral("tool: ")));
   auto* copy = dialog.findChild<QPushButton*>(QStringLiteral("copyBugReport"));
   QVERIFY(copy);
-  copy->click();
+  for (int i = 0; i < 30; ++i) {  // another program may hold the clipboard for a moment (Windows): pressed again
+    copy->click();
+    if (QApplication::clipboard()->text() == info->toPlainText()) break;
+    QTest::qWait(100);
+  }
   QCOMPARE(QApplication::clipboard()->text(), info->toPlainText());
 
   // After a crash, the next start says where the report is.
