@@ -8593,8 +8593,9 @@ Status Modeler::setOpeningDaylight(const ObjectId& hostId, const std::vector<std
   if (std::isinf(factor) || factor > 3.0) return Status::failure("A daylight factor is 0 to 3 (令 20 条 2 項: at most 3.0)");
   if (std::isinf(ventilationM2) || ventilationM2 > 100.0) return Status::failure("An area open for ventilation is 0 to 100 m2");
   if (std::isinf(glassM2)) return Status::failure("ガラスの面積は、開口の面積までの数です（㎡）");
-  if (basis.size() > 300 || basis.find_first_of("\r\n") != std::string::npos)
-    return Status::failure("A basis is one line of at most 100 characters");
+  // (200 as the smoke's: the basis daylightFactorEstimates writes itself is over 100 where a ridge behind the wall decides it)
+  if (basis.size() > 600 || basis.find_first_of("\r\n") != std::string::npos)
+    return Status::failure("A basis is one line of at most 200 characters");
   Object object = *host;
   ensureOpeningIds(object);
   nlohmann::json all = nlohmann::json::object();
