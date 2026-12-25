@@ -48,17 +48,26 @@ struct Houses3Made : testing::Test {
     std::ifstream in(std::string(SBR_SOURCE_DIR) + "/tools/examples/houses3/house_" + name + "_calls.json", std::ios::binary);
     ASSERT_TRUE(in);
     const json calls = json::parse(in);
+    // Every call that does not go through is told, not the first alone (what comes after it may fail with it).
     std::size_t n = 0;
+    std::string failed;
     for (const auto& c : calls) {
       ++n;
       const std::string tool = c.at("tool");
       if (tool == "save" || tool == "save_copy" || tool.rfind("export_", 0) == 0) continue;
+      const std::string which = "call " + std::to_string(n) + " " + tool + ": ";
       json args;
-      ASSERT_NO_THROW(args = filled(c.value("args", json::object()))) << "call " << n << " " << tool;
-      const json result = ok(tool, args);
-      ASSERT_FALSE(HasFailure()) << "call " << n;
-      if (c.contains("save")) saved[c.at("save").get<std::string>()] = result;
+      try {
+        args = filled(c.value("args", json::object()));
+      } catch (const std::exception& e) {
+        failed += which + "an earlier answer has no " + e.what() + "\n";
+        continue;
+      }
+      const json r = json::parse(api.execute(json{{"command", tool}, {"args", args}}.dump()));
+      if (!r.value("ok", false)) failed += which + r.value("error", std::string()).substr(0, 400) + "\n";
+      else if (c.contains("save")) saved[c.at("save").get<std::string>()] = r.value("result", json::object());
     }
+    EXPECT_TRUE(failed.empty()) << failed;
   }
   // The 1st storey's column at a place in the N values.
   json column(const json& n, double x, double y) const {
