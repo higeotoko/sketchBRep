@@ -1028,21 +1028,23 @@ class GuiUxWalk1 : public QObject {
     const auto type = [&](int row, int column, const char* text) {
       rooms->setCurrentCell(row, column);
       rooms->editItem(rooms->item(row, column));
-      auto* editor = rooms->viewport()->findChild<QLineEdit*>();
+      QLineEdit* editor = nullptr;  // (one closed just before may still wait to be deleted)
+      for (auto* e : rooms->viewport()->findChildren<QLineEdit*>())
+        if (e->isVisible()) editor = e;
       QVERIFY(editor);
       QTest::keyClicks(editor, QString::fromLatin1(text));
       QTest::keyClick(editor, Qt::Key_Return);
       QTest::qWait(50);
     };
     type(0, 0, "LDK");
-    QCOMPARE(rooms->item(0, 0)->text(), s8("LDK"));
-    QCOMPARE(rooms->item(0, 1)->text(), s8("居間・食事室・台所"));
-    QCOMPARE(rooms->rowCount(), 2);
+    QTRY_COMPARE(rooms->item(0, 0)->text(), s8("LDK"));
+    QTRY_COMPARE(rooms->item(0, 1)->text(), s8("居間・食事室・台所"));  // written just after the cell is
+    QTRY_COMPARE(rooms->rowCount(), 2);
     d->findChild<QPushButton*>(s8("layoutStoreyAddRow"))->click();  // the one waiting is the new one
     QCOMPARE(rooms->rowCount(), 2);
     type(1, 0, "Studio");  // no use said by the name: left to the person
+    QTRY_COMPARE(rooms->rowCount(), 3);
     QVERIFY(rooms->item(1, 1)->text().isEmpty());
-    QCOMPARE(rooms->rowCount(), 3);
   }
 
   // The rooms of a storey copied from another table: the guide's own words, and a spreadsheet's.
@@ -1114,7 +1116,7 @@ class GuiUxWalk1 : public QObject {
   void bearingWallsWithNothingChosen() {
     MainWindow w;
     QVERIFY(shown(w));
-    run(w, "create_wall", {{"points", {{0, 0}, {5460, 0}, {5460, 3640}, {0, 3640}}}, {"closed", true}, {"thickness", 120}, {"height", 2700}, {"base", 600}});
+    run(w, "create_wall", {{"points", {{0, 0}, {5460, 0}, {5460, 3640}, {0, 3640}, {0, 0}}}, {"thickness", 120}, {"height", 2700}, {"base", 600}});
     const auto made = w.modeler().generateFrame(R"({"inputs":{"x_bays":6,"y_bays":4,"storeys":1}})");
     QVERIFY2(made, made.error().c_str());
     run(w, "set_wall_calculation", {{"inputs", {{"height_m", 5.0}, {"co_designated", false}, {"wind_coefficient_cm_m2", 50}, {"input_basis", "t"}, {"walls", json::array()},
