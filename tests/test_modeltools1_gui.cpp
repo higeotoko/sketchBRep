@@ -279,6 +279,66 @@ class GuiModelTools1 : public QObject {
     QCOMPARE(s.w.selection(), std::vector<doc::ObjectId>{a});
   }
 
+  // The wall moved by a click, then a press on its hole: the opening, as when nothing is selected.
+  void theHoleOfTheWallJustMoved() {
+    Scene s;
+    QVERIFY(s.setUp(3000, 0));
+    const auto walls = s.m().createTypedWalls({gp_Pnt(0, 0, 0), gp_Pnt(6000, 0, 0)}, 3000, "exterior_siding", 105, false);
+    QVERIFY2(walls, walls ? "" : walls.error().c_str());
+    const doc::ObjectId wall = walls->front();
+    const auto cut = s.m().placeOpenings(wall, gp_Dir(0, -1, 0), 1, 1600, 1200, 900, std::nullopt, R"({"type":"sliding_double"})");
+    QVERIFY2(cut, cut ? "" : cut.error().c_str());
+    s.vp->syncNow();
+    s.w.setSelection({});
+    s.w.activateTool(ToolId::Move);
+    const double y = s.bounds(wall).CornerMin().Y();
+    s.click(s.at(600, y, 1500));
+    QCOMPARE(s.w.selection(), std::vector<doc::ObjectId>{wall});
+    s.keys(QStringLiteral("<0,500>"));
+    s.enter();
+    QVERIFY2(within(s.bounds(wall).CornerMin().Y(), y + 500, 0.1), qPrintable(s.w.lastError()));
+    s.vp->syncNow();
+    const auto before = s.m().openings(wall)->front();
+    const gp_Pnt sill(3000, y + 500 + 40, before.sill + s.bounds(wall).CornerMin().Z());
+    s.click(s.at(sill.X(), sill.Y(), sill.Z()));
+    s.move(s.at(sill.X() + 700, sill.Y(), sill.Z()));
+    s.keys(QStringLiteral("500"));
+    s.enter();
+    QVERIFY2(within(s.m().openings(wall)->front().offset, before.offset + 500, 0.1), qPrintable(QString::number(s.m().openings(wall)->front().offset)));
+    QVERIFY(within(s.bounds(wall).CornerMin().X(), 0, 60));  // the wall stayed
+  }
+
+  // [X,Y,Z] a place, <X,Y,Z> from the point before (SketchUp's), for the line and for Move; the height may be left out.
+  void placesTyped() {
+    Scene s;
+    QVERIFY(s.setUp());
+    s.w.activateTool(ToolId::Line);
+    s.w.clearLastError();
+    s.keys(QStringLiteral("<100,0>"));  // from what?
+    s.enter();
+    QVERIFY(!s.w.lastError().isEmpty());
+    s.w.clearLastError();
+    for (const char* point : {"[500,1000]", "<2000,0>", "[2500,2000,0]"}) {
+      s.keys(QString::fromLatin1(point));
+      s.enter();
+    }
+    QVERIFY2(s.w.lastError().isEmpty(), qPrintable(s.w.lastError()));
+    s.enter();
+    QCOMPARE(s.count(), std::size_t(1));
+    const Bnd_Box line = s.bounds(s.m().document().objects().front().id);
+    QVERIFY(within(line.CornerMin().X(), 500, 0.01) && within(line.CornerMin().Y(), 1000, 0.01));
+    QVERIFY(within(width(line), 2000, 0.01) && within(depth(line), 1000, 0.01));
+    const doc::ObjectId a = s.box(-3000, 0, 1000, 1000, 500);
+    s.w.setSelection({a});
+    s.w.activateTool(ToolId::Move);
+    s.click(s.at(-2500, 500, 500));
+    s.keys(QStringLiteral("<300,-200,100>"));
+    s.enter();
+    QVERIFY2(s.w.lastError().isEmpty(), qPrintable(s.w.lastError()));
+    const gp_Pnt at = s.bounds(a).CornerMin();
+    QVERIFY2(at.Distance(gp_Pnt(-2700, -200, 100)) < 0.01, qPrintable(QStringLiteral("%1 %2 %3").arg(at.X()).arg(at.Y()).arg(at.Z())));
+  }
+
   // A radius typed before the edge is clicked is that edge's (a number left over from drawing is dropped by a click).
   void aRadiusTypedBeforeTheEdgeStays() {
     Scene s;

@@ -8324,7 +8324,7 @@ void MainWindow::commitMeasurement() {
     if (u == 0x3001) c = QLatin1Char(',');  // 、
     if (u == 0x2212) c = QLatin1Char('-');  // − minus sign
   }
-  static const QRegularExpression value(QStringLiteral("^[0-9\\s.,;+\\-*/xXmMcCsS]*$"));
+  static const QRegularExpression value(QStringLiteral("^[0-9\\s.,;+\\-*/xXmMcCsS\\[\\]<>]*$"));
   if (plain != text && value.match(plain).hasMatch()) text = plain;
   userTyping_ = false;
   // Enter without typing finishes a wall run / slab outline (the box only
