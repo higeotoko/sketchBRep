@@ -2649,10 +2649,15 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   std::vector<std::pair<doc::ObjectId, std::vector<std::array<double, 3>>>> cutStems;  // lane energyfix
   std::vector<InsulationPiece> insulationPieces;  // A6-2: the marks' pieces, for the 断熱ライン
   // Lane sheeteyes1: a plan that cuts studs of the frame draws them itself (the walls' core need not stand for them).
+  // Lane sheeteyes2: a section's walls keep the 木造壁 of 付表2 unless other walls show insulation, whose zigzag it is taken for.
+  const bool insulatedWalls = std::any_of(document.objects().begin(), document.objects().end(), [](const doc::Object& o) {
+    const auto kind = o.attributes.find("kind");
+    return kind != o.attributes.end() && kind->second == "wall" && !doc::Modeler::insulationText(o).empty();
+  });
   const bool framedStuds = (spec.kind == ViewKind::Plan || spec.kind == ViewKind::Section) && std::any_of(document.objects().begin(), document.objects().end(), [&](const doc::Object& o) {
     const auto kind = o.attributes.find("kind");
     if (kind == o.attributes.end() || kind->second != "stud" || o.shape.IsNull() || !selected(document, o, spec)) return false;
-    if (spec.kind == ViewKind::Section) return true;  // lane sheeteyes2
+    if (spec.kind == ViewKind::Section) return insulatedWalls;  // lane sheeteyes2
     const Bnd_Box b = document.worldBounds(o);
     return !b.IsVoid() && b.CornerMin().Z() < spec.frame.Location().Z() && b.CornerMax().Z() > spec.frame.Location().Z();
   });
@@ -5907,12 +5912,14 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
       std::map<doc::ObjectId, std::vector<gp_Pnt2d>> inside;
       std::set<doc::ObjectId> byWallLines;  // lane drawpolish2
+      std::map<doc::ObjectId, std::string> names;  // lane sheeteyes2
       for (const doc::RoomInfo& room : doc::Modeler::roomsIn(document)) {
         if (!room.closed) continue;
         // Lane drawpolish2 (例題H M-01: 「キッチン (9.93 m²) (CH2400)」 in the sheet's margin): a room whose wall faces give no
         // simple outline (a wing wall, a counter) is looked for places in by its wall lines' (壁芯); the walls' own lines are
         // drawn, so its words keep off them all the same.
         auto& outline = inside[room.id];
+        names[room.id] = room.name;
         for (const gp_Pnt& corner : room.innerKnown ? room.inner : room.centre) outline.push_back(proj.uv(corner));
         if (!room.innerKnown) byWallLines.insert(room.id);
       }
@@ -6003,7 +6010,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             return false;
           };
           if (tryAs(one)) continue;
-          const std::string name = view.items[b.first].text;
+          // Lane sheeteyes2 (例題J の平面図の注3 「クローゼット・クローゼット」): these tags are placed more than once, and the
+          // first line may hold the area and the height already ("クローゼット (0.83 m²) (CH2400)"): the room's own name.
+          const auto named = names.find(b.room);
+          const std::string name = named != names.end() && !named->second.empty() ? named->second : view.items[b.first].text;
           const auto nameOnly = [&] {
             const std::string note = "室名だけを書いた室（面積・天井高は室の表）：";
             auto it = std::find_if(view.calculationNotes.begin(), view.calculationNotes.end(),

@@ -122,7 +122,6 @@ HOUSE_K = [
 RAIL_K = call("create_wall", {"points": [[1820, 8190], [1820, 6472], [910, 6472]], "type": "interior_board", "base": 3461, "height": 1100},
               note="2 階のホールの穴の縁に、壁も手すりも無かった")
 
-
 def same_plan(letter, module, devices, stair):
     """例題F と N は同じ平面。"""
     calls = [*devices,
@@ -135,6 +134,12 @@ def same_plan(letter, module, devices, stair):
     wrap(letter, calls)
 
 
+# 矩計図：床の字が基礎の線を、布基礎の字が基礎天端の印を消していた
+LABELS_G = [call("set_label_position", {"key": key, "offset": offset}, note="矩計図の字を線と印から離す", stop=False) for key, offset in (
+    ("矩計図|member|床（木造架構 1 1FL）：押出法ポリスチレンフォーム 3種（架空） 65 mm（充填）|1165,580", [33, -12]),
+    ("矩計図|member|布基礎\u3000立上り 幅 150・高さ 600\u3000底盤 幅 450・厚 150|-25,226", [-87, -18]))]
+
+
 def main():
     wrap("e", HOUSE_E)
     same_plan("f", f, HOUSE_F, "3e45516f-53ed-403a-869d-b6b9f489a464")
@@ -142,7 +147,8 @@ def main():
     wrap("g", [*HOUSE_G,
                call("change_stair", {"id": "abfc5294-7d09-4945-861d-4ff27d9307b2", "path": from_build(g, "create_stair")["path"]},
                     note="登り口の前が 195 だった：東へ寄せて踏面 195 に"),
-               call("set_equipment", from_build(g, "set_equipment"), note="24 時間換気 2 台と浴室換気扇 1 台を分ける")])
+               call("set_equipment", from_build(g, "set_equipment"), note="24 時間換気 2 台と浴室換気扇 1 台を分ける"),
+               *LABELS_G])
     wrap("h", HOUSE_H)
     # set_wall_calculation は入力を丸ごと入れ替える。台本では後から入れる耐力壁を、配布の図の物のまま渡す（空だと消える）。
     walls = json.loads((HERE / "sheeteyes2_walls.json").read_text(encoding="utf-8"))
@@ -151,6 +157,10 @@ def main():
     wrap("j", [*HOUSE_J, call("set_wall_calculation", args, note="見付面積と建物の高さを今の図の値に")])
     args = from_build(k, "set_wall_calculation")
     args["inputs"]["floors"][0]["side_areas_m2"] = {"X": [9.11, 22.77], "Y": [22.77, 14.49]}  # 配布の図の値（軸組から）
+    # 腰壁を足した分の重さ：1 階 212.4 kN・2 階 67.1 kN
+    for floor, wd, old, new in zip(args["inputs"]["floors"], (3472, 1351), ("211.4", "66.6"), ("212.4", "67.1")):
+        assert old in floor["wd_source"]
+        floor["wd_n_m2"], floor["wd_source"] = wd, floor["wd_source"].replace(old, new)
     args["inputs"]["walls"] = walls["k"]
     wrap("k", [*HOUSE_K, RAIL_K, call("set_wall_calculation", args, note="見付面積・建物の高さ・柱の小径の Wd を今の計算の値に")])
 

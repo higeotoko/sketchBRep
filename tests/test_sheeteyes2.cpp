@@ -202,3 +202,19 @@ TEST_F(SheetEyes2, ABayWindowIsAskedForItsWeight) {
   box(2000, -500, 900, 1600, 400, 1200, "baywindow");
   EXPECT_EQ(bays(), 1.0);
 }
+
+// A low wall as high as the cut that looks for rooms (1,100 over the floor) stands in its room as a railing does: the room
+// keeps its inner area. A wall to the ceiling in the same place ends in the room, and the inner area is not given.
+TEST_F(SheetEyes2, ALowWallInARoomLeavesItsInnerArea) {
+  levels();
+  walls(3000.0);
+  ok("create_room", {{"name", "ホール"}, {"at", {4000, 3000, 3000}}});
+  for (const double height : {1100.0005, 2700.0}) {  // the height as the solid gives it back
+    ok("create_wall", {{"points", {{2000, 0}, {2000, 2000}}}, {"type", "interior_board"}, {"base", 3000}, {"height", height}});
+    const auto rooms = Modeler::roomsIn(m.document());
+    ASSERT_EQ(rooms.size(), 1u);
+    EXPECT_TRUE(rooms[0].closed);
+    EXPECT_EQ(rooms[0].innerKnown, height < 1200) << height;
+    ok("undo");
+  }
+}

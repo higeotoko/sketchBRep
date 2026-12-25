@@ -31,6 +31,9 @@ struct Porches : testing::Test {
   Modeler m;
   api::CommandApi api{m};
   std::string south;
+  // From the wall's outer face to its line (the 柱芯, y = 0, that kHouse is counted by): 16 + 18 + 9 + 105 / 2. Not the middle
+  // of its whole thickness (80.25): that left a strip 15.25 wide between the house and the porch out (lane sheeteyes2).
+  static constexpr double kBehind = 95.5;
   json run(const std::string& command, json args = json::object()) {
     return json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
   }
@@ -112,6 +115,7 @@ TEST_F(Porches, BuildingAreaFollowsTheEightDrawingsOfFigure2_9) {
     {
       const json made = make(2300, list({{-700, 1100}, {1400, 1100}}), 1200);
       const double b = porch(made.at("id")).at("behind").get<double>();
+      ASSERT_NEAR(b, kBehind, 0.02);
       const double expected = 2100.0 * (b + 1100) + 1600.0 * (b + 1300) - 1500.0 * (b + 1100);
       EXPECT_NEAR(building() - base, expected, 2.0) << "1st row " << (walls ? "wing walls" : "posts") << " " << made.dump().substr(0, 600);
       ok("undo");
@@ -121,6 +125,7 @@ TEST_F(Porches, BuildingAreaFollowsTheEightDrawingsOfFigure2_9) {
     {
       const json made = make(1500, list({{-700, 1100}, {1400, 1100}}), 1200);
       const double b = porch(made.at("id")).at("behind").get<double>();
+      ASSERT_NEAR(b, kBehind, 0.02);
       EXPECT_NEAR(building() - base, 2100.0 * (b + 1100) + 100.0 * (b + 500), 2.0) << "2nd row " << walls;
       ok("undo");
     }
@@ -128,6 +133,7 @@ TEST_F(Porches, BuildingAreaFollowsTheEightDrawingsOfFigure2_9) {
     {
       const json made = make(2300, list({{1400, 2000}}), 2100);
       const double b = porch(made.at("id")).at("behind").get<double>();
+      ASSERT_NEAR(b, kBehind, 0.02);
       EXPECT_NEAR(building() - base, 2200.0 * (b + 1300), 2.0) << "3rd row " << walls;
       ok("undo");
     }
@@ -135,6 +141,7 @@ TEST_F(Porches, BuildingAreaFollowsTheEightDrawingsOfFigure2_9) {
     {
       const json made = make(2300, list({{-700, 2000}}), 2100);
       const double b = porch(made.at("id")).at("behind").get<double>();
+      ASSERT_NEAR(b, kBehind, 0.02);
       EXPECT_NEAR(building() - base, 1600.0 * (b + 1300), 2.0) << "4th row " << walls;
       ok("undo");
     }
@@ -143,6 +150,7 @@ TEST_F(Porches, BuildingAreaFollowsTheEightDrawingsOfFigure2_9) {
   {
     const json made = make(1600, "none", 910);
     const double b = porch(made.at("id")).at("behind").get<double>();
+      ASSERT_NEAR(b, kBehind, 0.02);
     // canopy -1800..1800 wide: x within -800..800, y up to b + 600
     EXPECT_NEAR(building() - base, 1600.0 * (b + 600), 2.0);
     EXPECT_NE(row(6, porch(made.at("id")).at("name").get<std::string>() + " の建築面積").at("details").get<std::string>().find("図2-8"), std::string::npos);
@@ -194,6 +202,7 @@ TEST_F(Porches, FloorAreaAndTheRowsOfTheStages) {
   const json pc = porch(closed.at("id"));
   EXPECT_EQ(pc.at("name"), porch(closed.at("id")).at("name"));
   const double b = pc.at("behind").get<double>();
+      ASSERT_NEAR(b, kBehind, 0.02);
   EXPECT_NEAR(floor() - floor0, 1400.0 * (b + 910), 2.0);
   EXPECT_EQ(row(3, pc.at("name").get<std::string>() + " の床面積").at("state"), "入れる");
   ok("undo");  // the change

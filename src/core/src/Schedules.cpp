@@ -7313,6 +7313,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
   for (const PorchCount& c : porches) {
     AreaTable::PorchArea a;
     a.id = c.id;
+    a.behind = c.behind;
     a.name = c.name;
     a.type = c.type;
     a.floorMm2 = c.floorMm2;

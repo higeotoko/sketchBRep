@@ -437,7 +437,7 @@ std::vector<std::vector<std::string>> framingSpecificationRows(const Document& d
     const std::string model = "小屋貫 " + std::to_string(sway.nuki) + " 本・桁行筋かい " + std::to_string(sway.braces) + " 本";
     out.push_back({part, "小屋組の振れ止め（令第46条第3項）",
                    sway.missing() ? (sway.given ? "モデルにありません（" + model + "）。仕様の入力に記載あり（上の行）" : "モデルにありません（" + model + "）。仕様も未入力") : "モデルの" + model,
-                   !sway.missing() ? "モデルの値" : sway.given ? "要確認" : "未入力", sway.missing() ? "" : "小屋伏図・軸組図"});
+                   !sway.missing() ? "モデルの値" : sway.given ? "要確認" : "未入力", ""});
   }
   // 令第46条第4項: the walls' quantity, on the sheets that show it.
   out.push_back({part, "軸組の量と配置（令第46条第4項）", "壁量計算表・存在壁量の算定・耐力壁配置図のとおり", "", "壁量計算表・耐力壁配置図"});

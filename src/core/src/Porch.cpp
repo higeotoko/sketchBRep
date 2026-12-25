@@ -1094,6 +1094,7 @@ std::vector<PorchCount> porchCounts(const Document& document, const PlanTest& in
     c.id = p.id;
     c.name = p.name;
     c.type = p.spec.type;
+    c.behind = p.behind;
     const AreaFrame f{gp_Pnt(p.face.X() - p.out.X() * p.behind, p.face.Y() - p.out.Y() * p.behind, 0), gp_Vec(p.out), gp_Vec(p.along)};
     const double half = p.spec.width / 2, reach = p.behind + p.spec.depth;
     const Object* canopy = p.canopy.empty() ? nullptr : document.find(p.canopy);
@@ -1415,6 +1416,7 @@ std::string porchesJson(const Document& document) {
         one["floor_area"] = {{"counted_m2", c.floorMm2 / 1e6}, {"text", c.floorText}};
         one["building_area"] = {{"counted_m2", c.buildingMm2 / 1e6}, {"text", c.buildingText}};
         one["look_at"] = c.lookAt;
+        if (c.behind > 0) one["behind"] = c.behind;  // lane sheeteyes2: as the areas are counted
       }
     list.push_back(std::move(one));
   }

@@ -10822,7 +10822,9 @@ StoreyWalls storeyWalls(const Document& document, double floor) {
       if (!box.IsVoid() && box.CornerMin().Z() <= cut && cut < box.CornerMax().Z()) ++out.unreadable;
       continue;
     }
-    if (!(w->z0 <= cut && cut < w->z1)) continue;
+    // Lane sheeteyes2: a low wall just as high as the cut (a 手すり壁 of 1,100 round a stair's hole) is not met by it; by the
+    // numbers' last digits it was, and the hall it stands in had no inner area (例題K の室の表が「未評価」になった).
+    if (!(w->z0 <= cut && cut < w->z1 - 1.0)) continue;
     const gp_Pnt end = w->start.Translated(gp_Vec(w->dir) * w->length);
     out.plan.push_back({{w->start.X(), w->start.Y()}, {end.X(), end.Y()}, w->right, w->leftExt});
     out.ids.push_back(o.id);

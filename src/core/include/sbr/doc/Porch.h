@@ -112,6 +112,7 @@ struct PorchCount {
   ObjectId id;
   std::string name, type;
   double floorMm2 = 0.0;
+  double behind = 0.0;  // the wall's centre line they are counted from, behind its face (lane sheeteyes2)
   std::vector<std::vector<gp_Pnt>> floorParts, building;
   double buildingMm2 = 0.0;  // the cells' sum (before joining with the rest)
   std::string canopy;

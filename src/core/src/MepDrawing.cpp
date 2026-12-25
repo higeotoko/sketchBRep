@@ -598,6 +598,13 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
           if (hit) inside.push_back({t0, t1});
         }
         std::sort(inside.begin(), inside.end());
+        // Lane sheeteyes2 (例題K の 2 階のトイレの排水管): a short run under the words from end to end is still a pipe: whole.
+        double hidden = 0.0, reached = 0.0;
+        for (const auto& [i0, i1] : inside) {
+          hidden += std::max(0.0, i1 - std::max(i0, reached));
+          reached = std::max(reached, i1);
+        }
+        if (hidden > 0.8) inside.clear();
         double from = 0.0;
         const auto put = [&](double u0, double u1) {
           if (u1 - u0 < 1e-6) return;

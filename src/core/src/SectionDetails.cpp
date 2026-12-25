@@ -1077,7 +1077,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     std::string sheathing;
     for (const auto& given : Modeler::structuralMaterialsOf(document))
       if (given.role == "floor_sheathing") sheathing = given.material + (given.grade.empty() ? "" : " " + given.grade);
-    std::map<ObjectId, std::pair<std::string, std::string>> boardsUnder;  // a slab without layers -> the boards the frame has under it
+    std::map<ObjectId, std::array<std::string, 3>> boardsUnder;  // a slab without layers -> the boards the frame has under it
     for (auto level = floors.rbegin(); level != floors.rend(); ++level) {
       const Object* slabHere = nullptr;
       for (const auto& [z, slab] : slabs)
@@ -1093,9 +1093,16 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
       std::string sizes;
       for (const long v : thick) sizes += (sizes.empty() ? "" : "・") + std::to_string(v);
       const std::string words = "床下地合板（架構）" + (sheathing.empty() ? std::string() : "：" + sheathing);
-      if (slabHere) boardsUnder[slabHere->id] = {words, sizes};
+      // Lane sheeteyes2 (例題G・N: 「構造用合板 特類 2級 t28」 with 12 in the next column): the name's own thickness is another.
+      std::string check;
+      for (std::size_t p = sheathing.find(" t"); p != std::string::npos; p = sheathing.find(" t", p + 1)) {
+        const double named = std::strtod(sheathing.c_str() + p + 2, nullptr);
+        if (named > 0 && std::none_of(thick.begin(), thick.end(), [&](long v) { return std::abs(v - named) < 0.6; }))
+          check = "要確認：名前の厚さと違う";
+      }
+      if (slabHere) boardsUnder[slabHere->id] = {words, sizes, check};
       else if (std::any_of(storeys.begin(), storeys.end(), [&](const auto& s) { return std::abs(s.floor - level->elevation) < 300.0; }))
-        t.rows.push_back({"床（" + level->name + "）", words, sizes, "仕上げは「仕上げ」の行"});
+        t.rows.push_back({"床（" + level->name + "）", words, sizes, check.empty() ? "仕上げは「仕上げ」の行" : check});
     }
     for (const auto& [slabTop, slab] : slabs) {
       const double top = slabTop;
@@ -1109,7 +1116,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
       const std::string part = "床" + (level.empty() ? std::string() : "（" + level + "）");
       layerRows(document, *slab, part, t);
       if (const auto boards = boardsUnder.find(slab->id); boards != boardsUnder.end())
-        if (const auto usage = Modeler::layerUsage(document, *slab); !usage || usage->layers.empty()) t.rows.push_back({"", boards->second.first, boards->second.second, "上の床の厚さの内"});
+        if (const auto usage = Modeler::layerUsage(document, *slab); !usage || usage->layers.empty()) t.rows.push_back({"", boards->second[0], boards->second[1], boards->second[2].empty() ? "上の床の厚さの内" : boards->second[2]});
       callout(face + 1100.0, top - 20.0, withLayers(*slab, part, false));
     }
   }
