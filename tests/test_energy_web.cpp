@@ -305,7 +305,7 @@ struct EnergyWebModel : testing::Test {
     ok("set_opening_performance", {{"host", south}, {"u_value", 2.33}, {"solar_gain", 0.40}, {"source", "架空のカタログ"}});
     ok("set_room_finish", {{"id", entrance}, {"floor_offset", -180}});
     // lane lawsafe1 E4: UA of a house with no roof is not evaluated
-    const std::string roof = ok("create_roof", {{"outline", {{0, 0}, {8000, 0}, {8000, 6000}, {0, 6000}}}, {"kind", "gable"}, {"height", 3000}, {"pitch", 4}, {"eave", 600}}})["id"];
+    const std::string roof = ok("create_roof", {{"outline", {{0, 0}, {8000, 0}, {8000, 6000}, {0, 6000}}}, {"kind", "gable"}, {"height", 3000}, {"pitch", 4}, {"eave", 600}})["id"];
     ok("set_insulation", {{"ids", {roof}}, {"material", "フェノールフォーム"}, {"thickness_mm", 90}, {"conductivity", 0.020},
                        {"placement", "fill"}, {"source", "架空のカタログ"}});
   }

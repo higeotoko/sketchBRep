@@ -168,7 +168,7 @@ class EnvelopeInputsGui : public QObject {
     ok("set_energy_route", {{"route", "performance"}, {"region", 6}, {"source", "架空の案内"}});
     ok("set_site_north", {{"angle", 0}, {"source", "架空の測量図"}});
     // lane lawsafe1 E4: UA of a house with no roof is not evaluated
-    const std::string roof = ok("create_roof", {{"outline", {{0, 0}, {8000, 0}, {8000, 6000}, {0, 6000}}}, {"kind", "gable"}, {"height", 3000}, {"pitch", 4}, {"eave", 600}}})["id"];
+    const std::string roof = ok("create_roof", {{"outline", {{0, 0}, {8000, 0}, {8000, 6000}, {0, 6000}}}, {"kind", "gable"}, {"height", 3000}, {"pitch", 4}, {"eave", 600}})["id"];
     ok("set_insulation", {{"ids", {roof}}, {"material", "フェノールフォーム"}, {"thickness_mm", 90}, {"conductivity", 0.020},
                        {"placement", "fill"}, {"source", "架空のカタログ"}});
     QVERIFY(!doc::envelopePerformance(m.document()).ua.value);  // the floor's 工法 is missing
@@ -608,7 +608,7 @@ class EnvelopeInputsGui : public QObject {
     ok(m, "set_energy_route", {{"route", "performance"}, {"region", 6}, {"source", "架空の案内"}});
     ok(m, "set_site_north", {{"angle", 0}, {"source", "架空の測量図"}});
     // lane lawsafe1 E4: UA of a house with no roof is not evaluated
-    const std::string roof = ok(m, "create_roof", {{"outline", {{0, 0}, {8000, 0}, {8000, 6000}, {0, 6000}}}, {"kind", "gable"}, {"height", 3000}, {"pitch", 4}, {"eave", 600}}})["id"];
+    const std::string roof = ok(m, "create_roof", {{"outline", {{0, 0}, {8000, 0}, {8000, 6000}, {0, 6000}}}, {"kind", "gable"}, {"height", 3000}, {"pitch", 4}, {"eave", 600}})["id"];
     ok(m, "set_insulation", {{"ids", {roof}}, {"material", "フェノールフォーム"}, {"thickness_mm", 90}, {"conductivity", 0.020},
                           {"placement", "fill"}, {"source", "架空のカタログ"}});
     return slab;

@@ -71,7 +71,7 @@ struct Energy3Model : testing::Test {
   }
   // Lane lawsafe1 E4: a roof with its insulation: UA of a house with no roof is not evaluated.
   void insulatedRoof() {
-    const std::string roof = ok("create_roof", {{"outline", {{0, 0}, {8000, 0}, {8000, 6000}, {0, 6000}}}, {"kind", "gable"}, {"height", 3000}, {"pitch", 4}, {"eave", 600}}})["id"];
+    const std::string roof = ok("create_roof", {{"outline", {{0, 0}, {8000, 0}, {8000, 6000}, {0, 6000}}}, {"kind", "gable"}, {"height", 3000}, {"pitch", 4}, {"eave", 600}})["id"];
     ok("set_insulation", {{"ids", {roof}}, {"material", "フェノールフォーム"}, {"thickness_mm", 90}, {"conductivity", 0.020},
                        {"placement", "fill"}, {"source", "架空のカタログ"}});
   }
