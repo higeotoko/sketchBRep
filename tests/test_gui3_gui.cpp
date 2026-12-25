@@ -421,6 +421,40 @@ class Gui3 : public QObject {
     QVERIFY(renamed);
   }
 
+  // Lane refbuild2: 室 ▾ 「壁の無い所で室を分ける」: two clicks from wall to wall, then the new room's name.
+  void aRoomPartedWhereNoWallStands() {
+    Storey s;
+    QVERIFY(s.setUp());
+    auto& m = s.window.modeler();
+    Viewport* vp = &s.window.viewport();
+    doc::RoomInfo whole;
+    for (const auto& r : m.rooms())
+      if (r.id == s.room) whole = r;
+    QVERIFY(whole.closed);
+    double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+    for (const gp_Pnt& p : whole.centre) x0 = std::min(x0, p.X()), x1 = std::max(x1, p.X()), y0 = std::min(y0, p.Y()), y1 = std::max(y1, p.Y());
+    auto* divide = s.window.findChild<QAction*>(QStringLiteral("roomDivideAction"));
+    QVERIFY(divide);
+    divide->trigger();
+    const auto steps = m.history().undoCount();
+    const double x = whole.at.X() < (x0 + x1) / 2 ? x1 - 1000 : x0 + 1000;  // away from the room's marker
+    click(vp, vp->toWidget(gp_Pnt(x, y0, whole.at.Z())));
+    QCOMPARE(m.history().undoCount(), steps);  // the first point only
+    click(vp, vp->toWidget(gp_Pnt(x, y1, whole.at.Z())));
+    QVERIFY2(s.window.lastError().isEmpty(), qPrintable(s.window.lastError()));
+    type(static_cast<QWidget*>(s.window.measurementBox()), QStringLiteral("KITCHEN"));
+    QCOMPARE(m.history().undoCount(), steps + 1);  // the line, the room and its name: one step
+    double sum = 0;
+    bool named = false;
+    for (const auto& r : m.rooms()) {
+      QVERIFY(r.closed && r.problem.empty());
+      sum += r.centreArea;
+      named |= r.name == "KITCHEN" && r.openTo.size() == 1 && r.openTo[0].id == s.room;
+    }
+    QVERIFY(named);
+    QVERIFY(std::abs(sum - whole.centreArea) < 1.0);
+  }
+
   void wallQuantityFloorsFromTheModel() {
     Storey s;
     QVERIFY(s.setUp());

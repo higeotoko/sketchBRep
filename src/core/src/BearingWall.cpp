@@ -252,6 +252,51 @@ std::map<std::string, json> failsOf(const Document& d) {
   return out;
 }
 
+// The parts a fail row is about, by name (two at most): 「A と B」, for the reason of a refusal (lane refbuild2: a clash was told
+// without the parts it is between).
+std::string partsOf(const Document& d, const json& row) {
+  std::vector<std::string> names;
+  for (const auto& t : row.value("targets", json::array()))
+    if (const Object* o = t.is_string() ? d.find(t.get<std::string>()) : nullptr)
+      if (std::find(names.begin(), names.end(), o->name) == names.end()) names.push_back(o->name);
+  if (names.empty()) return {};
+  std::string out = "（" + names[0];
+  if (names.size() > 1) out += " と " + names[1];
+  if (names.size() > 2) out += " ほか " + std::to_string(names.size() - 2) + " つ";
+  return out + "）";
+}
+
+// Lane refbuild2: the refusals of the new fail rows, a row each, but the 面材 of two bearing walls meeting in an inside corner
+// (入隅) are one, with what to do: how a sheet stops at another one there (受け材, nails) is in no notice read, so it is
+// not made and not taken as counted.
+std::vector<Refusal> refusalsOf(const Document& after, const json& fresh) {
+  std::vector<Refusal> out;
+  std::set<std::string> corners;
+  for (const auto& row : fresh) {
+    std::set<std::string> walls;
+    bool panels = row.value("rule", std::string()) == "COM-01";
+    for (const auto& t : row.value("targets", json::array())) {
+      const Object* o = t.is_string() ? after.find(t.get<std::string>()) : nullptr;
+      const auto kind = o ? o->attributes.find("kind") : std::map<std::string, std::string>::const_iterator();
+      const bool part = o && kind != o->attributes.end() && (kind->second == "wall_panel" || kind->second == "panel_blocking") &&
+                        o->attributes.count("bearing_wall");
+      panels = panels && part;
+      if (part) walls.insert(o->attributes.at("bearing_wall"));
+    }
+    if (panels && walls.size() == 2) {
+      const std::string pair = *walls.begin() + " と " + *walls.rbegin();
+      if (corners.insert(pair).second)
+        out.push_back({"COM-01", "入れると新しく満たさない所が出ます：耐力壁 " + pair + " の面材どうしが、入隅で当たります" + partsOf(after, row),
+                       "どちらかの壁の面材を反対の面に張ります（panel の side）。入隅で片方の板を止める納まり（受け材・くぎ）は、読んだ告示に"
+                       "書かれていないので作りません"});
+      continue;
+    }
+    out.push_back({row.value("rule", std::string()), "入れると新しく満たさない所が出ます：" + row.value("message", std::string()) + partsOf(after, row),
+                   row.value("fix", std::string()).empty() ? "区間・種類を変えます" : row.value("fix", std::string())});
+  }
+  return out;
+}
+
 // The interval asked for, in grid indices, with its storey.
 struct Interval {
   int storey = 1;
@@ -342,7 +387,7 @@ Resolved resolve(const doc::Modeler& m, const json& a) {
     if (v.is_array() && v.size() >= 2 && v[0].is_number() && v[1].is_number()) {
       if (const auto at = f.index(gp_Pnt(v[0].get<double>(), v[1].get<double>(), 0))) return *at;
       refuse("INPUT", "点 [" + mm(v[0].get<double>()) + ", " + mm(v[1].get<double>()) + "] は架構の通り芯の交点にありません（60 mm 以内）",
-             "通り芯の交点を渡します");
+             "通り芯の交点を渡します。壁の端に通り芯が無い時は、そこに補助の通り芯を足して（set_grid）、架構を作り直してから入れます");
     }
     refuse("INPUT", "区間の端は、通り芯の交点（\"X6/Y1\"）・柱の id・[x, y] です", "from と to、または columns [柱, 柱] を渡します");
   };
@@ -967,9 +1012,7 @@ Trial trial(const doc::Modeler& m, const json& a) {
     for (const auto& row : fresh) (row.value("rule", std::string()) == "SUPPORT" ? waiting : kept).push_back(row);
     fresh = kept;
   }
-  for (const auto& row : fresh)
-    t.refusals.push_back({row.value("rule", std::string()), "入れると新しく満たさない所が出ます：" + row.value("message", std::string()),
-                          row.value("fix", std::string()).empty() ? "区間・種類を変えます" : row.value("fix", std::string())});
+  for (auto& r : refusalsOf(after, fresh)) t.refusals.push_back(std::move(r));
   lap("regeneration_only_ms");
   json fixed = diffFails(now, before);
   const std::string direction = iv.alongX ? "X" : "Y";
@@ -1579,9 +1622,7 @@ nlohmann::json addBearingWalls(doc::Modeler& m, const nlohmann::json& a, const s
           if (!before.count(key) && !base.count(key)) kept.push_back(row);
         fresh = kept;
       }
-      for (const auto& row : fresh)
-        refusals.push_back({row.value("rule", std::string()), "入れると新しく満たさない所が出ます：" + row.value("message", std::string()),
-                            row.value("fix", std::string()).empty() ? "区間・種類を変えます" : row.value("fix", std::string())});
+      for (auto& r : refusalsOf(after, fresh)) refusals.push_back(std::move(r));
       fixed = diffFails(now, before);
       const auto q = checkWallQuantity(after);
       if (q)

@@ -462,6 +462,30 @@ PermitCheck interiorFireCheck(const Document& document) {
         if (severity("要確認") > severity(state)) state = "要確認";
       }
     }
+    // Lane refbuild2: a room only a room_line parts from it is the same room: its walls and ceiling are asked too. Whether
+    // something hangs between them the model cannot tell: what is short there is 要確認, never a pass.
+    for (const RoomInfo& info : Modeler::roomsIn(document)) {
+      if (info.id != v.room) continue;
+      for (const auto& to : info.openTo) {
+        ids.push_back(to.id);
+        const RoomRow* beside = nullptr;
+        for (const RoomRow& r : rooms)
+          if (r.id == to.id) beside = &r;
+        line += "／壁の無い線で分けた「" + to.name + "」も一つの室として：";
+        const std::string own = state;
+        state = "参考値内";
+        part("壁", beside ? beside->wall : std::string());
+        line += "・";
+        part("天井", beside ? beside->ceiling : std::string());
+        const bool short_ = severity(state) > severity("参考値内");
+        if (short_) line += "（間に垂れ壁などの仕切りがある時の扱いは、審査で確認）";
+        state = short_ && severity("要確認") > severity(own) ? "要確認" : own;
+      }
+      if (info.openUnnamed) {
+        line += "／壁の無い線の向こうに、室の印が無い所があります";
+        if (severity("要確認") > severity(state)) state = "要確認";
+      }
+    }
     line += "　→ " + state;
     list += line;
     raise(state);

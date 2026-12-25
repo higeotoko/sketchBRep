@@ -4222,6 +4222,18 @@ struct Plan {
     const std::string names[4] = {grid.x[box.x0].name, grid.x[box.x1].name, grid.y[box.y0].name, grid.y[box.y1].name};
     for (int side = 0; side < 4; ++side) {
       if (overs[side] < 100 || outside(side)) continue;
+      // Lane refbuild2: a side the roof falls to is its 軒, not a けらば: what carries it is told with the 登り梁's own length
+      // (大入れ: they stop at the 桁), not here as a verge with nothing made.
+      bool eave = false;
+      for (const auto& plane : fit.planes) {
+        const double out = side == 0 ? plane.a : side == 1 ? -plane.a : side == 2 ? plane.b : -plane.b;  // the rise going in
+        if (out < 1e-6 || out < plane.slope() * 0.7) continue;
+        for (const auto& face : plane.faces)
+          for (const auto& loop : face)
+            for (const auto& q : loop)
+              eave = eave || std::abs(side == 0 ? q.x - rx0 : side == 1 ? q.x - rx1 : side == 2 ? q.y - ry0 : q.y - ry1) < 1;
+      }
+      if (eave) continue;
       vergeNotes.push_back({{"roof", fit.name}, {"zone", zone.name}, {"wall", names[side]}, {"projection", std::round(overs[side])},
                             {"status", "not_made"}});
       warnings.push_back("屋根「" + fit.name + "」の " + names[side] + " 通りのけらばの出 " + mm(overs[side]) +
@@ -4509,6 +4521,18 @@ struct Plan {
       if (r.is_object() && r.value("storey", 0) == storey) addRun(r.value("from", json()), r.value("to", json()));
     for (const auto& b : inputs.value("braces", json::array()))
       if (b.is_object() && b.value("storey", 1) == storey) addRun(b.value("from", json()), b.value("to", json()));
+    // Lane refbuild2: a bearing wall's 面材 has to be nailed to a 横架材 at its head (告示1100号 第一第二号): its bays get a tie
+    // in either direction (along the fall too: over an inner wall there is nothing but the 登り梁, and the columns under a
+    // 母屋 rise past the 桁's height).
+    std::set<std::tuple<bool, int, int>> boarded;
+    {
+      const auto before = bays;
+      bays.clear();
+      for (const auto& b : inputs.value("panels", json::array()))
+        if (b.is_object() && b.value("storey", 1) == storey) addRun(b.value("from", json()), b.value("to", json()));
+      boarded = bays;
+      bays.insert(before.begin(), before.end());
+    }
     const Region& area = zone.area;
     const auto inZone = [&](bool alongX, int line, int k) {
       // interior of the zone (not its outline: the 桁 is there)
@@ -4531,7 +4555,7 @@ struct Plan {
     // runs of consecutive bays needing a tie
     std::map<std::pair<bool, int>, std::vector<int>> lines;
     for (const auto& [alongX, line, k] : bays) {
-      if (alongX ? !acrossX : !acrossY) continue;
+      if ((alongX ? !acrossX : !acrossY) && !boarded.count({alongX, line, k})) continue;
       if (!inZone(alongX, line, k) || headed(alongX, line, k)) continue;
       // under this roof
       const gp_Pnt a = pointOf(alongX, line, k), b = pointOf(alongX, line, k + 1);
@@ -5148,7 +5172,9 @@ struct Plan {
                          mm(*std::max_element(shortEaves.begin(), shortEaves.end(), [](const json& a, const json& b) {
                            return a.get<double>() < b.get<double>();
                          })) +
-                         " mm 手前）。残りの軒を受ける垂木・鼻隠しは作っていません。");
+                         " mm 手前）。残りの軒を受ける垂木・鼻隠しは作っていません。登り梁で軒まで受ける時は、小屋組の設定の「桁との仕口」"
+                         "（eave_joint）を乗せ掛けか渡り腮にします。" +
+                         (opt.eaveJoint == "ookire" ? "今は大入れなので、登り梁は桁で止まります。" : ""));
     json counts = json::object();
     for (std::size_t n = first; n < pieces.size(); ++n)
       if (pieces[n].hardware.empty()) counts[pieces[n].role] = counts.value(pieces[n].role, 0) + 1;
@@ -7625,6 +7651,16 @@ struct Plan {
           topZ = (z0 + z1) / 2;
         }
       }
+      // Lane refbuild2: where a 土台・胴差・梁 across this line runs through and the one along it stops at its sides, the
+      // crossing one is the 横架材 there (its own width only).
+      for (const auto& p : pieces) {
+        if (!p.hardware.empty() || !beams.count(p.role) || std::abs(p.from.Z() - p.to.Z()) > 1e-6) continue;
+        if (std::abs(alongOf(p.from) - alongOf(p.to)) > 1 || std::min(acrossOf(p.from), acrossOf(p.to)) > 1 ||
+            std::max(acrossOf(p.from), acrossOf(p.to)) < -1 || std::abs(zRange(p).second - beamFoot) >= 5)
+          continue;
+        const double a0 = std::max(lo, alongOf(p.from) - p.section.width / 2), a1 = std::min(hi, alongOf(p.from) + p.section.width / 2);
+        if (a1 - a0 > 1) under.push_back({a0, a1});
+      }
       for (const auto& p : pieces)
         if (onLine(p) && uprights.count(p.role)) half = std::max(half, std::max(p.section.width, p.section.depth) / 2);
       if (!haveBottom) {
@@ -7801,6 +7837,21 @@ struct Plan {
           note["floor_receivers"] = made;
         }
       }
+      // Lane refbuild2: the まぐさ・窓台 of a wall across this one, ending at a column of this line from the sheets' side: the
+      // sheet is cut around their ends (checks.json panel_notch_opening). The notice's nails go on at its spacing past the
+      // cut only when the cut is shorter than it (15 mm of board kept over and under, 慣行): told by each sheet
+      // (panel_notch: the gap it leaves in the nails; "hole" when the cut is inside the sheet), judged by the wall quantity.
+      struct Cut { double s0, s1, z0, z1; std::string key; };
+      std::vector<Cut> cutsBy;
+      for (const auto& p : pieces) {
+        if (!p.hardware.empty() || (p.role != "lintel" && p.role != "window_sill") || std::abs(p.from.Z() - p.to.Z()) > 1e-6) continue;
+        if (std::abs(alongOf(p.from) - alongOf(p.to)) > 1) continue;  // across this line
+        const double c0 = std::min(acrossOf(p.from), acrossOf(p.to)), c1 = std::max(acrossOf(p.from), acrossOf(p.to));
+        if (c1 <= faceLo + 0.5 || c0 >= faceHi - 0.5) continue;
+        const double s = alongOf(p.from), w = p.section.width / 2;
+        const auto [z0, z1] = zRange(p);
+        if (s + w > lo + 1 && s - w < hi - 1 && z1 > bottom + 0.5 && z0 < topZ - 0.5) cutsBy.push_back({s - w, s + w, z0, z1, p.key});
+      }
       // The sheets.
       for (std::size_t r = 0; r + 1 < rows.size(); ++r)
         for (std::size_t k = 0; k + 1 < cols.size(); ++k) {
@@ -7823,6 +7874,15 @@ struct Plan {
           if (onFloor) sheet.attributes["panel_on_floor"] = "true";
           // lane wallrates2; lane wallrates3: each sheet by the 横架材 (so the 受け材) under it
           if (received && overBeam(std::max(cols[k], lo), std::min(cols[k + 1], hi))) sheet.attributes["panel_floor_receiver"] = "true";
+          double gap = 0;
+          bool hole = false;
+          for (const auto& c : cutsBy) {
+            if (c.s1 <= cols[k] + 1 || c.s0 >= cols[k + 1] - 1 || c.z1 <= rows[r] + 0.5 || c.z0 >= rows[r + 1] - 0.5) continue;
+            hole |= c.s0 > cols[k] + 1 && c.s1 < cols[k + 1] - 1;
+            gap = std::max(gap, c.z1 - c.z0 + 30);
+            note["notches"].push_back({{"sheet", key}, {"around", c.key}, {"gap_mm", std::round(c.z1 - c.z0 + 30)}});
+          }
+          if (gap > 0) sheet.attributes["panel_notch"] = hole ? "hole" : keyNumber(std::round(gap));
           // The sheet's face line on the grid line (its two lower and upper corners), in world mm for the checker.
           sheet.marks["panel_start"] = pt(cols[k], 0, rows[r]);
           sheet.marks["panel_end"] = pt(cols[k + 1], 0, rows[r + 1]);

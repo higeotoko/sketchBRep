@@ -1166,6 +1166,27 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
             if (!sheets2.count(id))
               wall.result["reasons"].push_back("架構に、この壁の反対の面の面材の板がありません（add_bearing_wall で入れ直します）");
           }
+          // Lane refbuild2: a sheet cut around the end of another wall's まぐさ・窓台: the notice's nails (外周の間隔) must go on
+          // past the cut; else, and for a hole inside a sheet (the notice says nothing of one), not evaluated.
+          for (const auto& o : d.objects()) {
+            const auto cut = o.attributes.find("panel_notch");
+            if (cut == o.attributes.end() || !o.attributes.count("bearing_wall") || o.attributes.at("bearing_wall") != id) continue;
+            const bool face2 = o.attributes.count("panel_face") && o.attributes.at("panel_face") == "2";
+            const json spec = w.value(face2 ? "panel2" : "panel", json::object());
+            const double edge = spec.value("edge_spacing_mm", 0.0);
+            const double gap = cut->second == "hole" ? 0 : std::atof(cut->second.c_str());
+            if (gap > 0 && edge > 0 && gap <= edge + 0.5) {
+              wall.result["panel_notches"] = "直交する壁のまぐさ・窓台の所を欠き込んだ板があります。くぎは欠き込みの上下 15 mm にも打ち、外周の間隔を守ります";
+              continue;
+            }
+            const std::string why = std::string(face2 ? "反対の面の" : "") + "面材に、直交する壁のまぐさ・窓台が当たる所の" +
+                (cut->second == "hole" ? "穴があります（板の途中。告示1100号に穴の決まりは無い）"
+                                       : "欠き込みがあり、くぎが " + cut->second + " mm あいて、外周の間隔 " + std::to_string(std::lround(edge)) +
+                                             " mm 以下を守れません（告示1100号 別表第二(ろ)欄）") +
+                "。未評価。面材を張る面を変えるか、当たる柱間を別の壁に分けて入れます";
+            auto& reasons = wall.result["reasons"];
+            if (std::find(reasons.begin(), reasons.end(), json(why)) == reasons.end()) reasons.push_back(why);
+          }
           // A sheet standing on the floor (床勝ち): lane wallrates2: 告示1100号 第一第六号 (447号 新旧対照表 p.5, 別表第四
           // pp.24-27, read 2026-12-18): counted at 別表第四's ratio when every such sheet stands on the frame's 受け材 and its
           // material is in 別表第四; else not counted, told why.

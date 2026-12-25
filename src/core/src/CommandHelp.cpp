@@ -543,7 +543,7 @@ const json& workOrder() {
          "用途地域・防火の地域・建ぺい率・容積率は set_project_outline の items。値の候補は project_outline で読める。"]},
 {"title": "階の高さ", "commands": ["set_levels"],
  "how": ["GL・1FL・2FL・桁天端 の 4 つを一度に入れる。名前はこのとおりにする（架構・壁量・図面が名前で読む）。"]},
-{"title": "間取り（壁・建具・室）", "commands": ["sash_catalog", "layout_storey", "create_room", "mitre_wall_corners"],
+{"title": "間取り（壁・建具・室）", "commands": ["sash_catalog", "layout_storey", "create_room", "divide_room", "mitre_wall_corners"],
  "how": ["1 つの階を layout_storey 1 回で作る：室の四角・仕上げ・採光の区分・換気、開口（建具の品番も）、外壁・内壁の種類。",
          "建具を付けない開口は fitting: {\"type\": \"none\"}。",
          "階段の所も室にする（階段室・2 階の階段）。忘れると床面積に入らない。",

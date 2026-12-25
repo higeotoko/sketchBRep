@@ -492,6 +492,13 @@ json roomJson(const doc::RoomInfo& r) {
     j["outline_centre"] = outline(r.centre);
     j["outline_inner"] = outline(r.inner);
     j["walls"] = r.walls;
+    if (!r.lines.empty()) {  // lane refbuild2: parted from others by a room_line only
+      j["lines"] = r.lines;
+      json with = json::array();
+      for (const auto& o : r.openTo) with.push_back({{"id", o.id}, {"name", o.name}});
+      j["one_space_with"] = with;
+      if (r.openUnnamed) j["space_not_named"] = true;
+    }
   } else {
     json ends = json::array();
     for (const gp_Pnt& p : r.looseEnds) ends.push_back({p.X(), p.Y()});
@@ -5067,6 +5074,32 @@ const std::vector<CommandDef>& commands() {
          const GridLookup grid(m.document());
          return idResult(must(m.createRoom(grid.point(arg(a, "at"), numberOr(a, "base", 0.0)), text(a, "name"))));
        }},
+      {"divide_room",
+       "Lane refbuild2: parts a room where no wall stands (LD and K, a room and its alcove) by a line on the floor at 'base' "
+       "(mm, default 0): 'points' ([x, y] or \"X1/Y1\", 2 or more) from wall to wall or to another such line; ends within a "
+       "wall's thickness reach it. 'name' puts a room in the part left without a marker ('at': a point in it, needed when "
+       "both parts have none). Refused when the line parts nothing. Each part is a room of its own for areas, finishes and "
+       "schedules; for daylight, ventilation, smoke and the interior finish limits the parts are ONE room (no wall between: "
+       "list_rooms one_space_with), and not evaluated while a part has no room (without_room: a point in each: create_room). "
+       "Delete the line's object to join them again. One undo step.",
+       SCHEMA({"type": "object", "properties": {"points": {"type": "array"}, "base": {"type": "number"}, "name": {"type": "string"},
+               "at": {}}, "required": ["points"]}),
+       [](doc::Modeler& m, const json& a) {
+         const GridLookup grid(m.document());
+         const double base = numberOr(a, "base", 0.0);
+         if (!a.at("points").is_array()) throw ApiError("'points' must be an array of points");
+         std::vector<gp_Pnt> line;
+         for (const json& p : a.at("points")) line.push_back(grid.point(p, base));
+         std::optional<gp_Pnt> at;
+         if (a.contains("at")) at = grid.point(a.at("at"), base);
+         const auto made = must(m.divideRoom(line, a.value("name", std::string()), at));
+         json out{{"id", made.line}};
+         if (!made.room.empty()) out["room"] = made.room;
+         json open = json::array();
+         for (const gp_Pnt& p : made.unnamed) open.push_back({p.X(), p.Y()});
+         out["without_room"] = open;
+         return out;
+       }},
       // Lane layout1 (docs/lanes/layout1.md): a storey from its rooms' outlines.
       {"layout_storey",
        "Lane layout1: one storey's walls, openings and rooms from its rooms' outlines, in ONE undo step (as a person's "
@@ -8894,7 +8927,8 @@ const std::vector<CommandDef>& commands() {
        }},
       {"list_rooms",
        "Every room (create_room) with its region as the walls are now: id, name, level, closed, problem, "
-       "area_centre / area_inner (m2; area_inner null = not evaluated), inner_perimeter (mm), outlines, walls. "
+       "area_centre / area_inner (m2; area_inner null = not evaluated), inner_perimeter (mm), outlines, walls; "
+       "'lines' (divide_room) and 'one_space_with': the rooms no wall parts from it. "
        "A room whose walls were opened reports closed=false and no area.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) {
@@ -11680,7 +11714,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_opening_smoke", "smoke_windowless_rooms"}, {"set_room_smoke", "smoke_windowless_rooms"},  // lane smoke2
       {"set_opening_fire_equipment", "list_openings"}, {"apply_daylight_factors", "list_openings"},
       // rooms
-      {"create_room", "list_rooms"}, {"layout_storey", "list_rooms"}, {"set_room_finish", "room_schedule"}, {"set_room_daylight", "room_opening_inputs"},
+      {"create_room", "list_rooms"}, {"divide_room", "list_rooms"}, {"layout_storey", "list_rooms"}, {"set_room_finish", "room_schedule"}, {"set_room_daylight", "room_opening_inputs"},
       {"set_room_ventilation", "room_opening_inputs"}, {"set_ventilation_calc", "ventilation_calc"},
       {"set_envelope_inputs", "envelope_inputs"},  // docs/lanes/energy1.md
       {"send_envelope_xml", "energy_web_info"},  // docs/lanes/energy4.md (the app's command: keeps the result)

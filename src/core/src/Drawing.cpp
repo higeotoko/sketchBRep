@@ -3073,6 +3073,19 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     try {
       if (curve) {
         needWorld();
+        // Lane refbuild2: the line that parts two rooms where no wall stands: on the storey's own plan only, dotted.
+        if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "room_line") {
+          if (spec.kind != ViewKind::Plan || sitePlan || !doc::storeyPlan(spec) || (cutting && uz1 < -spec.depth)) continue;
+          const std::size_t from = loose.size();
+          for (TopExp_Explorer e(world, TopAbs_EDGE); e.More(); e.Next())
+            addLocalEdge(TopoDS::Edge(TopoDS::Edge(e.Current()).Moved(TopLoc_Location(proj.toLocal))), Pen::Visible, deflection, loose);
+          for (std::size_t k = from; k < loose.size(); ++k) {
+            loose[k].dash = 2;
+            loose[k].legend = "室の境（壁の無い所）";
+          }
+          drawn.insert(o.id);
+          continue;
+        }
         // Loose lines: drawn where they lie on the kept side (not hidden by
         // the bodies: lines on a floor stay visible).
         for (TopExp_Explorer e(world, TopAbs_EDGE); e.More(); e.Next()) {

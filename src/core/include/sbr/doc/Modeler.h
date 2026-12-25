@@ -92,6 +92,19 @@ struct RoomInfo {
   std::vector<ObjectId> walls;        // the walls around it
   std::vector<gp_Pnt> looseEnds;      // not closed: the wall ends nearest the marker that meet nothing
   int unreadableWalls = 0;            // walls of this storey no longer the shape their tool made (not counted as walls)
+  // Lane refbuild2: a room_line (Modeler::divideRoom) parts two rooms where no wall stands: it bounds each of them, but they
+  // are one space. The lines round it; the rooms of that space (next to it over a line, at the line's middle, or further
+  // on); and whether a part of the space has no room's marker (its use is not known).
+  struct OpenTo {
+    ObjectId id;
+    std::string name;
+    std::optional<gp_Pnt> at;  // on the line between them; none: over another room
+  };
+  std::vector<ObjectId> lines;
+  std::vector<OpenTo> openTo;
+  bool openUnnamed = false;
+  int space = -1, spaceRegions = 0;                   // which space of its storey, and of how many regions
+  std::vector<std::pair<std::size_t, gp_Pnt>> edges;  // the lines' segments: which one, its middle
 };
 
 // What a room is used for and its finishes (docs/97 N-02, docs/115): words as people write them
@@ -1028,6 +1041,15 @@ class Modeler {
   // Puts a room marker (a text note, attribute kind = room) there. Refused when the place is
   // not enclosed, or already has a room. One undo step.
   Result<ObjectId> createRoom(const gp_Pnt& at, const std::string& name);
+  // Lane refbuild2: parts a room where no wall stands, by a line from wall to wall (attribute kind = room_line, on the
+  // floor). Refused when it does not part anything. `name`: the room made in the part left without a marker (`at`: which
+  // part, when both are). One undo step.
+  struct RoomDivision {
+    ObjectId line, room;
+    std::vector<gp_Pnt> unnamed;  // a point in each part beside the line that has no marker
+  };
+  Result<RoomDivision> divideRoom(const std::vector<gp_Pnt>& points, const std::string& name = {},
+                                  const std::optional<gp_Pnt>& at = std::nullopt);
   // Every room marker with its region as the walls are now.
   std::vector<RoomInfo> rooms() const;
   // A room's use, finishes and ceiling height (docs/115), kept on its marker. All empty: taken

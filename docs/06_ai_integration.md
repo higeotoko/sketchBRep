@@ -321,6 +321,8 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 
 `propose_structure_fixes {max_per_ng?, max_trials?, kinds?}` は、構造の NG（壁量 LAT-01・四分割法 LAT-02・check_frame の点の NG）ごとに、直し案（描いた壁の空いた区間に耐力壁、1 枚で足りない時は組、交点に架構の柱）を写しで試して、効果（壁量の前後・NG の前後・端の柱の接合方法）と一緒に返す（何も変えない。lane fix1）。`apply_structure_fixes {ids, preview?}` は選んだ案を 1 つの元に戻すで入れる（全部か無し。案の後にモデルが変わったら断る）。`add_frame_column {at, storey, preview?, expected_revision?}` は交点に架構の柱を 1 本（新しい NG が出る・下に受けが無い時は断る）。太くする案は出さない。画面は 木造 › 直し案（構造の NG）...（チェック → 効果を確かめる → 青いプレビュー →「適用」）。[詳細](lanes/fix1.md)
 
+`divide_room {points, base?, name?, at?}`：壁の無い所で室を線で分ける（レーン refbuild2）。面積・仕上は室ごと、採光・換気・排煙・内装制限は一つの室として照らす。線を消すと戻る。`list_rooms` の `lines`・`one_space_with`。
+
 `layout_storey {level | base, height?, rooms: [{name, rect | points, use?, finish?, daylight?, ventilation?, at?, room?, openings?: [{side | to, kind?, at | offset?, width?, height?, sill?, fitting | sash?, no_fitting?}]}], walls?, split_at?, exterior_type?, interior_type?, core?, others?, remove?, preview?}` は、1 つの階の室を並べて渡すと、外周の外壁（外形ごとに 1 周）・2 つの室の境の内壁（1 本の線に 1 枚）・開口・室（用途・仕上げ・採光の区分）を 1 つの元に戻すで作る（lane layout1）。どの部品も create_wall・place_openings・create_room・set_room_finish… を通り、1 つでも断られたら全部戻す。同じ階に壁がある時は、立っている壁・開口・室を残して足りない物だけ作り、間取りに無い壁は `others: keep | remove`（または `remove`）が無いと断る（黙って消さない）。`preview: true` は何も変えない。読み返しは `list_rooms`。画面は ツール › 壁（間取り・角の留め）› 間取りから壁・開口・室を作る...（表と言葉の開口、青いプレビュー →「適用」）。[詳細](lanes/layout1.md)
 
 

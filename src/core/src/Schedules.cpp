@@ -782,18 +782,41 @@ static RoomOpeningInputs roomOpeningInputsMade(const Document& document) {
     if (!matched[i]) out.unmatched.push_back(i);
   // docs/211: rooms joined by fusuma / shoji and the like are one (法 28 条 4 項).
   for (RoomOpeningInput& a : out.rooms) {
-    if (a.room.joinedWith.empty()) continue;
+    // Lane refbuild2: a room parted from others only by a line (no wall: nothing is shut off) is one room with them; so are
+    // the rooms over a line from the one joined to it. A part with no marker: its floor is not known here: not evaluated.
+    std::set<ObjectId> with;
+    const auto spaceOf = [&](const ObjectId& id) {
+      for (const RoomInfo& r : rooms) {
+        if (r.id != id) continue;
+        for (const auto& o : r.openTo) with.insert(o.id);
+        if (r.openUnnamed) a.pairedCounted = false;
+      }
+    };
+    spaceOf(a.room.id);
+    const std::set<ObjectId> open = with;
+    if (!a.room.joinedWith.empty())
+      for (const RoomOpeningInput& b : out.rooms)
+        if (b.room.id == a.room.joinedWith && b.room.joinedWith == a.room.id) {  // lane lawsafe1: 「二室」, each the other's
+          with.insert(b.room.id);
+          spaceOf(b.room.id);
+        }
+    with.erase(a.room.id);
     for (const RoomOpeningInput& b : out.rooms) {
-      if (b.room.id != a.room.joinedWith || b.room.joinedWith != a.room.id) continue;  // lane lawsafe1: 「二室」, each the other's
-      a.pairedName = b.room.name;
-      a.pairedFloor = b.room.centreArea;
-      a.pairedCounted = b.room.counted;
-      a.pairedDaylight = b.daylightArea;
-      a.pairedWholeDoorDaylight = b.wholeDoorDaylight;
-      a.pairedWholeDoors = b.wholeDoors;
-      a.pairedVentilation = b.ventilationArea;
-      a.pairedFactorsMissing = b.factorsMissing;
-      a.pairedVentilationMissing = b.ventilationMissing;
+      if (!with.count(b.room.id)) continue;
+      a.pairedName += (a.pairedName.empty() ? "" : "・") + b.room.name;
+      a.pairedFloor += b.room.centreArea;
+      a.pairedCounted = a.pairedCounted && b.room.counted;
+      a.pairedDaylight += b.daylightArea;
+      a.pairedWholeDoorDaylight += b.wholeDoorDaylight;
+      a.pairedWholeDoors += b.wholeDoors;
+      a.pairedVentilation += b.ventilationArea;
+      a.pairedFactorsMissing += b.factorsMissing;
+      a.pairedVentilationMissing += b.ventilationMissing;
+      if (!open.count(b.room.id)) continue;
+      a.openNames.push_back(b.room.name);
+      a.openFloor += b.room.centreArea;
+      a.openVentilation += b.ventilationArea;
+      a.openVentilationMissing += b.ventilationMissing;
     }
   }
   // docs/213: rooms served by one ventilation unit (令 20 条の 8 第 1 項第 1 号イ（2））; lane auditfix2: with the rooms on their
@@ -953,19 +976,26 @@ RoomDaylightCheck roomDaylightCheck(const RoomOpeningInput& input) {
     }
   };
   mechanical();
-  if (!room.counted || (!room.joinedWith.empty() && !input.pairedCounted)) {
+  if (!room.counted || !input.pairedCounted) {
     out.daylightState = out.ventilationState = "未評価";
-    out.daylightText = out.ventilationText = "室の範囲（床面積）を読めません。";
+    out.daylightText = out.ventilationText = room.counted && room.joinedWith.empty()
+        ? "室を分ける線の向こうに、室の印が無い所か、範囲を読めない室があります（壁が無いので一つの室として照らします）。そこに室を置きます。"
+        : "室の範囲（床面積）を読めません。";
     return out;
   }
-  // 法 28 条 4 項: a room joined to another by fusuma / shoji is one with it.
-  const bool paired = !room.joinedWith.empty() && !input.pairedName.empty();
+  // 法 28 条 4 項: a room joined to another by fusuma / shoji is one with it; lane refbuild2: so is one with no wall between.
+  const bool paired = !input.pairedName.empty();
   const double floor = room.centreArea + (paired ? input.pairedFloor : 0.0);
   const double daylight = input.daylightArea + (paired ? input.pairedDaylight : 0.0);
   const double ventilationArea = input.ventilationArea + (paired ? input.pairedVentilation : 0.0);
   const int factorsMissing = input.factorsMissing + (paired ? input.pairedFactorsMissing : 0);
   const int ventilationMissing = input.ventilationMissing + (paired ? input.pairedVentilationMissing : 0);
-  const std::string together = paired ? "（" + input.pairedName + " と一室として、法 28 条 4 項）" : std::string();
+  std::string together = paired ? "（" + input.pairedName + " と一室として" + (room.joinedWith.empty() ? "" : "、法 28 条 4 項") + "）" : std::string();
+  if (!input.openNames.empty()) {
+    std::string names;
+    for (const auto& n : input.openNames) names += (names.empty() ? "" : "・") + n;
+    together += "（" + names + " とは線で分けただけで壁・建具が無いので、別の室としては照らさない）";
+  }
   const std::string candidates = "開口候補 " + std::to_string(input.openingIndices.size()) + (paired ? "＋一続きの室の候補" : "") +
                                  (input.innerIndices.empty() ? std::string()
                                                              : "（外気に面しない室の中の戸など " + std::to_string(input.innerIndices.size()) +
@@ -8914,6 +8944,16 @@ static std::vector<VentilationPathRow> ventilationPathsMade(const Document& docu
     if (d.kind == "supply_vent") supplyAt[static_cast<std::size_t>(r)].push_back(d.position);
     if (d.kind == "exhaust_fan" || d.kind == "range_hood") exhaustAt[static_cast<std::size_t>(r)].push_back(d.position);
   }
+  // Lane refbuild2: over a room_line the air passes as it is, both ways; a supply or an exhaust there is this room's too.
+  std::vector<bool> supplyBeside(rooms.size(), false), exhaustBeside(rooms.size(), false);
+  for (std::size_t i = 0; i < rooms.size(); ++i)
+    for (const auto& to : rooms[i].info.openTo)
+      for (std::size_t j = 0; j < rooms.size(); ++j) {
+        if (rooms[j].info.id != to.id) continue;
+        if (to.at) leadsTo[i].emplace(static_cast<int>(j), *to.at);
+        supplyBeside[i] = supplyBeside[i] || supply[j] > 0;
+        exhaustBeside[i] = exhaustBeside[i] || exhaust[j] > 0;
+      }
   // The middle of a room's floor (its outline's centroid; the marker when the outline has no area).
   const auto middleOf = [&](const Room& room) {
     const auto& c = room.info.centre;
@@ -8991,7 +9031,7 @@ static std::vector<VentilationPathRow> ventilationPathsMade(const Document& docu
     // appliance and no exhaust of its own was told of that only, and its cut way went unseen by ventilationUnits).
     const bool hoodOnly = found >= 0 && exhaust[static_cast<std::size_t>(found)] == hoods[static_cast<std::size_t>(found)];
     row.reaches = !row.habitable || (!row.path.empty() && !hoodOnly);
-    if (row.cooking && row.exhaust == 0) {
+    if (row.cooking && row.exhaust == 0 && !exhaustBeside[i]) {
       row.attention = true;
       row.note = "こんろ等があるのに、この室に換気扇・レンジフードがありません（令第20条の3）";
       if (!row.reaches) row.note += "。24 時間換気の排気まで、この室からの経路もつながっていません";
@@ -9002,7 +9042,7 @@ static std::vector<VentilationPathRow> ventilationPathsMade(const Document& docu
       // Lane auditfix2 (審査の目 B-13): the way ends at a range hood only: the kitchen's own exhaust, not run for 24 hours.
       row.attention = true;
       row.note = "経路の先の排気がレンジフードだけです（24 時間換気の排気機が平面図にありません。換気扇を置くか、レンジフードを常時運転する仕様を機器表に書きます）";
-    } else if (row.habitable && row.supply == 0 && row.exhaust == 0) {
+    } else if (row.habitable && row.supply == 0 && row.exhaust == 0 && !supplyBeside[i]) {
       row.attention = true;
       row.note = "給気口がありません（排気のある室へ空気が流れるだけ）";
     }
@@ -10036,7 +10076,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
       // what is needed (1/7, 1/20 of the floor as written) rounded up, on the safe side.
       const std::string floor = r.counted ? permitArea(document, r.centreArea, false) : "未評価";
       // Lane codereview3: a room joined to another is compared with it as one (roomDaylightCheck): so are the figures written.
-      const bool paired = !r.joinedWith.empty() && !entry.pairedName.empty() && entry.pairedCounted;
+      const bool paired = !entry.pairedName.empty() && entry.pairedCounted;
       const std::string joined = paired ? "（" + entry.pairedName + " と一室）" : std::string();
       const auto need = [&](double part) {
         const double whole = permitAreaValue(document, r.centreArea) + (paired ? permitAreaValue(document, entry.pairedFloor) : 0.0);

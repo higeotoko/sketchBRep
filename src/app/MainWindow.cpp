@@ -3379,11 +3379,19 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     toolActions_[static_cast<int>(ToolId::Room)] = room;
     auto* button = new QToolButton(bar);
     button->setObjectName(QStringLiteral("architectureRoom"));
-    room->setToolTip(tr("室: 壁で囲まれた所をクリック。壁芯・内法の面積が出ます。右の矢印から室の一覧"));
+    room->setToolTip(tr("室: 壁で囲まれた所をクリック。壁芯・内法の面積が出ます。右の矢印から、壁の無い所で室を分ける・室の一覧"));
     button->setDefaultAction(room);
     button->setPopupMode(QToolButton::MenuButtonPopup);
-    button->setToolTip(tr("室: 壁で囲まれた所をクリック。壁芯・内法の面積が出ます。右の矢印から室の一覧"));
+    button->setToolTip(tr("室: 壁で囲まれた所をクリック。壁芯・内法の面積が出ます。右の矢印から、壁の無い所で室を分ける・室の一覧"));
     auto* options = new QMenu(button);
+    // Lane refbuild2: two clicks from wall to wall; the name of the new room is typed right after.
+    auto* divide = options->addAction(tr("壁の無い所で室を分ける（線を引く）"), this, [this] {
+      roomTool_->divideNext();
+      activateTool(ToolId::Room);
+    });
+    divide->setObjectName(QStringLiteral("roomDivideAction"));
+    divide->setToolTip(tr("LD と K のように、間に壁の無い室を線で分けます。壁から壁へ 2 回クリックして、新しい室の名前を入れます"));
+    options->addSeparator();
     options->addAction(tr("室の一覧と面積..."), this, &MainWindow::showRoomsDialog)
         ->setObjectName(QStringLiteral("roomsListAction"));
     options->addAction(tr("表（建具表・室の表・面積の表）..."), this, &MainWindow::showSchedulesDialog)

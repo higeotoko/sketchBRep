@@ -797,8 +797,16 @@ class RoomTool : public DrawingTool {
   void applyMeasurement(const QString& text) override;
   bool takesText() const override { return true; }
   bool waitsForWords() const override { return awaitingName_; }
+  bool underway() const override { return from_.has_value(); }
+  bool takeBackPoint() override;
+  // Lane refbuild2: the next time it is taken up, two clicks part a room where no wall stands (Modeler::divideRoom).
+  void divideNext() { divideNext_ = true; }
 
  private:
+  bool divideNext_ = false, dividing_ = false;
+  std::optional<gp_Pnt> from_;  // the line's first point
+  std::optional<gp_Pnt> linePoint(const ToolEvent& e);
+  void divideTo(const gp_Pnt& to);
   bool awaitingName_ = false;  // lane persona1b (F-02): a room placed or picked, its name not typed yet
   // The point on the floor under the cursor.
   std::optional<gp_Pnt> floorPoint(const ToolEvent& e);
