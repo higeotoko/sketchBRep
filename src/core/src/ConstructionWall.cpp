@@ -470,6 +470,20 @@ json withCombinedEntries(json table, const json& in) {
     if (!entries.contains(a) || !entries.contains(b)) continue;
     const json& first = entries.at(a);
     const json& second = entries.at(b);
+    // Lane refbuild1: 面材 on both faces (告示1100号 別表第十一(一)).
+    if (pairedBoards(first, a, second, b)) {
+      const double both = first.at("ratio").get<double>() + second.at("ratio").get<double>();
+      const std::string names = a == b ? first.at("name").get<std::string>() + "（両面）"
+                                       : first.at("name").get<std::string>() + " ＋ " + second.at("name").get<std::string>() + "（両面）";
+      entries[combinedSpecKey(w)] = {{"name", names},
+                                     {"conditions", a == b ? first.at("conditions").get<std::string>()
+                                                           : first.at("conditions").get<std::string>() + "／" + second.at("conditions").get<std::string>()},
+                                     {"ratio", std::min(7.0, both)},
+                                     {"brace", false},
+                                     {"combined", {{"brace", 0.0}, {"other", both}}},
+                                     {"specs", {a, b}}};
+      continue;
+    }
     if (first.at("brace").get<bool>() == second.at("brace").get<bool>()) continue;
     const json& brace = first.at("brace").get<bool>() ? first : second;
     const json& other = first.at("brace").get<bool>() ? second : first;
@@ -723,9 +737,12 @@ std::string normalizeWallInputs(const std::string& input) {
   require(in.at("walls").is_array() && in.at("walls").size() <= 2000, "耐力壁は2000区間以下です");
   for (const auto& w : in.at("walls")) {
     keys(w, {"id", "floor", "direction", "start", "end", "height_mm", "spec", "spec2", "verified", "grid",
-             "start_axes", "end_axes", "bay_mm", "semi", "bearing_wall", "panel"});
+             "start_axes", "end_axes", "bay_mm", "semi", "bearing_wall", "panel", "panel2"});
     // Lane facepanel (M-7): the 面材's spec (material, thickness, nail, spacing ...), PanelWalls.h; checked when counted.
     if (w.contains("panel")) require(w.at("panel").is_object(), "panel は面材の仕様（オブジェクト）です");
+    if (w.contains("panel2"))  // lane refbuild1: the other face's
+      require(w.at("panel2").is_object() && w.contains("panel") && w.contains("spec2"),
+              "panel2 は反対の面の面材の仕様（オブジェクト）で、panel と spec2 のある壁に付けます");
     // Lane bearingwall (M-5): a wall put in by add_bearing_wall, with the frame's parts made for it (BearingWall.h).
     if (w.contains("bearing_wall")) {
       const auto& b = w.at("bearing_wall");
@@ -777,7 +794,14 @@ std::string normalizeWallInputs(const std::string& input) {
     // specifications of the table, as the notice writes it (告示1100号 第一第十三号・第二第十三号): 'spec' and 'spec2'.
     if (w.contains("spec2")) {
       text(w, "spec2");
-      require(w.at("spec2") != w.at("spec"), "併用の 2 つ目の仕様（spec2）は 1 つ目と違う仕様です");
+      if (w.at("spec2") == w.at("spec")) {  // lane refbuild1: the same twice is the same 面材 on both faces, nothing else
+        const std::string both = w.at("spec2").get<std::string>();
+        const json* e = in.contains("table_snapshot") && in.at("table_snapshot").is_object() && in.at("table_snapshot").contains("entries") &&
+                                in.at("table_snapshot").at("entries").contains(both)
+                            ? &in.at("table_snapshot").at("entries").at(both)
+                            : nullptr;
+        require(e && pairedBoards(*e, both, *e, both), "併用の 2 つ目の仕様（spec2）は 1 つ目と違う仕様です（同じ仕様を 2 つ選べるのは、面材を両面に張る壁だけです）");
+      }
       require(!w.contains("semi"), "準耐力壁等（semi）には併用の 2 つ目の仕様（spec2）を付けません");
     }
     require(walls.insert(w.at("id")).second, "壁IDが重複しています");
@@ -944,17 +968,21 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
         const auto& spec = table.at("entries").at(w.at("spec").get<std::string>());
         // docs/lanes/smallfix3.md: the two specifications of a wall of 筋かい and 面材等 together (one of each).
         const json* second = w.contains("spec2") ? &table.at("entries").at(w.at("spec2").get<std::string>()) : nullptr;
+        const bool boardsBoth = second && pairedBoards(spec, w.at("spec").get<std::string>(), *second, w.at("spec2").get<std::string>());
         if (second) {
           const bool oneOfEach = spec.at("brace").get<bool>() != second->at("brace").get<bool>();
-          if (!oneOfEach || spec.contains("combined") || second->contains("combined"))
-            reason("併用の壁は、筋かいの仕様 1 つと面材等の仕様 1 つです（表の併用の項目は 2 つ目に選べません）");
+          // Lane refbuild1: 別表第十一(一) (447号 新旧対照表 p.29, read 2026-12-25): 第二号〜第六号の壁のうち一 with 第二号〜第六号
+          // の壁のうち一: the 面材 on both faces, the same row or two; the sum, 7 at most (第二第十三号).
+          if ((!oneOfEach && !boardsBoth) || spec.contains("combined") || second->contains("combined"))
+            reason("併用の壁は、筋かいの仕様 1 つと面材等の仕様 1 つか、面材の仕様 2 つ（両面に張る。告示1100号 別表第十一(一)）です（表の併用の項目は 2 つ目に選べません）");
           // Lane lawaudit1: 別表第十一〜第十三 pair the 土塗壁 of 第一第七号 with no 筋かい (only 別表第一(一)'s, by 第十一(四)).
           for (const json* e : {&spec, second})
             if (oneOfEach && e->value("notice_item", std::string()) == "7")
               reason("土塗壁（告示1100号 第一第七号）と筋かいの併用は、告示の併用の組にありません（第一第十三号・別表第十一。別表第一(一)の土塗壁 0.5 なら併用できます）");
           wall.result["spec"] = combinedSpecKey(w);
           wall.result["specs"] = {w.at("spec"), w.at("spec2")};
-          wall.result["conditions"] = spec.at("conditions").get<std::string>() + "／" + second->at("conditions").get<std::string>();
+          wall.result["conditions"] = w.at("spec") == w.at("spec2") ? spec.at("conditions").get<std::string>()
+                                          : spec.at("conditions").get<std::string>() + "／" + second->at("conditions").get<std::string>();
         } else
           wall.result["conditions"] = spec.at("conditions");
         // Lane facepanel (M-7): a wall with its 面材's spec given (add_bearing_wall) is counted only when the spec meets
@@ -972,6 +1000,17 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
             for (const auto& why : panelProblems(item, panel)) wall.result["reasons"].push_back("面材の仕様が告示に合いません：" + why);
           panel.erase("defaults");
           wall.result["panel"] = panel;
+          if (boardsBoth) {  // lane refbuild1: the other face's
+            if (!w.contains("panel2"))
+              wall.result["reasons"].push_back("両面の面材のうち、反対の面の仕様（panel2）がありません");
+            else {
+              json other = w.at("panel2");
+              for (const auto& why : panelProblems(panelItemOf(*second, w.at("spec2").get<std::string>()), other))
+                wall.result["reasons"].push_back("反対の面の面材の仕様が告示に合いません：" + why);
+              other.erase("defaults");
+              wall.result["panel2"] = other;
+            }
+          }
         }
         const bool anyBrace = spec.at("brace").get<bool>() || (second && second->at("brace").get<bool>());
         double factor = 1;
@@ -1001,7 +1040,12 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
         // docs/lanes/smallrules.md (A1-5): the reduction for height is the 筋かい's (告示1100号 別表第一 の筋かい): on a wall
         // of 面材 and 筋かい together it reduces the 筋かい's part only, and the sum is 7 at most. The parts as they are,
         // for the N value (brace_ratio after the reduction, other_ratio).
-        if (second) {
+        if (boardsBoth) {
+          const double sum = spec.at("ratio").get<double>() + second->at("ratio").get<double>();
+          wall.result["ratio"] = std::min(7.0, sum);
+          wall.result["brace_ratio"] = 0.0;
+          wall.result["other_ratio"] = sum;  // as it is for the N value (国住指第147号), like the other pairs
+        } else if (second) {
           // The 筋かい's part reduced for height, the 面材等's part as it is, the sum 7 at most (告示1100号 第二第十三号); the parts
           // as they are for the N value (国住指第147号).
           const json& b = spec.at("brace").get<bool>() ? spec : *second;
@@ -1089,21 +1133,39 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
       // record) is counted only as the frame has it: its sheets (wall_panel, bearing_wall = its id).
       {
         std::map<std::string, int> sheets, onFloor, received;
+        std::map<std::string, int> sheets2, onFloor2, received2;  // lane refbuild1: the other face's (panel_face 2)
         for (const auto& o : d.objects())
           if (o.attributes.count("kind") && o.attributes.at("kind") == "wall_panel" && o.attributes.count("bearing_wall")) {
+            if (o.attributes.count("panel_face") && o.attributes.at("panel_face") == "2") {
+              const std::string& id = o.attributes.at("bearing_wall");
+              ++sheets2[id];
+              if (o.attributes.count("panel_on_floor") && o.attributes.at("panel_on_floor") == "true") ++onFloor2[id];
+              if (o.attributes.count("panel_floor_receiver") && o.attributes.at("panel_floor_receiver") == "true") ++received2[id];
+              continue;
+            }
             ++sheets[o.attributes.at("bearing_wall")];
             if (o.attributes.count("panel_on_floor") && o.attributes.at("panel_on_floor") == "true") ++onFloor[o.attributes.at("bearing_wall")];
             if (o.attributes.count("panel_floor_receiver") && o.attributes.at("panel_floor_receiver") == "true")
               ++received[o.attributes.at("bearing_wall")];  // lane wallrates2
           }
+        const auto ratioOf = [&](const json& spec) {
+          const auto& entries = table.at("entries");
+          return entries.contains(spec.get<std::string>()) ? entries.at(spec.get<std::string>()).value("ratio", 0.0) : 0.0;
+        };
         std::size_t k = 0;
         for (const auto& w : in.at("walls")) {
           Wall& wall = walls[k++];
-          if (!w.contains("panel") || !w.contains("bearing_wall")) continue;
+          if (!w.contains("panel") || !w.contains("bearing_wall") || table.is_null()) continue;
           const std::string id = w.at("id");
           wall.result["frame_panels"] = sheets.count(id) ? sheets.at(id) : 0;
           if (!sheets.count(id))
             wall.result["reasons"].push_back("架構に、この壁の面材の板がありません（壁量は架構の面材と照らして数えます。add_bearing_wall で入れ直します）");
+          const bool both = w.contains("panel2");  // lane refbuild1: 両面
+          if (both) {
+            wall.result["frame_panels_other_face"] = sheets2.count(id) ? sheets2.at(id) : 0;
+            if (!sheets2.count(id))
+              wall.result["reasons"].push_back("架構に、この壁の反対の面の面材の板がありません（add_bearing_wall で入れ直します）");
+          }
           // A sheet standing on the floor (床勝ち): lane wallrates2: 告示1100号 第一第六号 (447号 新旧対照表 p.5, 別表第四
           // pp.24-27, read 2026-12-18): counted at 別表第四's ratio when every such sheet stands on the frame's 受け材 and its
           // material is in 別表第四; else not counted, told why.
@@ -1119,10 +1181,28 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
               const json& row = fr.at("items").at(item);
               const double r4 = row.at("ratio").get<double>();
               const double brace = wall.result.value("brace_ratio", 0.0);
-              wall.result["other_ratio"] = r4;
-              wall.result["ratio"] = std::min(7.0, brace + r4);
+              // The other face's part (lane refbuild1: both faces) stays with it.
+              const double other = both ? std::max(0.0, wall.result.value("other_ratio", 0.0) - ratioOf(w.at("spec"))) : 0.0;
+              wall.result["other_ratio"] = r4 + other;
+              wall.result["ratio"] = std::min(7.0, brace + r4 + other);
               wall.result["floor_receiver"] = {{"row", "告示1100号 別表第四" + row.at("row").get<std::string>()}, {"ratio", r4},
                                                {"basis", "第一第六号（床勝ち：床下地材の上から横架材に打ち付けた受け材）。447号 新旧対照表 pp.24-27（2026-12-18 確認）"}};
+            }
+          }
+          if (both && onFloor2.count(id)) {  // lane refbuild1: the same for the other face
+            const json& fr = panelData().at("floor_receiver");
+            const std::string item = w.at("panel2").value("item", std::string());
+            if (!fr.at("items").contains(item))
+              wall.result["reasons"].push_back("反対の面の面材の足元が床の上です（床勝ち）。この材料は告示1100号 別表第四（床勝ちの面材：第一第六号）に無いので、耐力壁として数えません");
+            else if ((received2.count(id) ? received2.at(id) : 0) < onFloor2.at(id))
+              wall.result["reasons"].push_back("反対の面の面材の足元が床の上です（床勝ち）。架構に、足元の受け材の無い板があります（告示1100号 第一第六号）。未評価。受け材のある柱間だけを別の壁として分けて入れれば、その壁は数えられます");
+            else {
+              const json& row = fr.at("items").at(item);
+              const double r4 = row.at("ratio").get<double>();
+              const double sum = std::max(0.0, wall.result.value("other_ratio", 0.0) - ratioOf(w.at("spec2"))) + r4;
+              wall.result["other_ratio"] = sum;
+              wall.result["ratio"] = std::min(7.0, wall.result.value("brace_ratio", 0.0) + sum);
+              wall.result["floor_receiver_other_face"] = {{"row", "告示1100号 別表第四" + row.at("row").get<std::string>()}, {"ratio", r4}};
             }
           }
         }

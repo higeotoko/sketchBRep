@@ -65,6 +65,14 @@ std::string panelItemOf(const nlohmann::json& entry, const std::string& spec) {
   return "";
 }
 
+bool pairedBoards(const nlohmann::json& a, const std::string& specA, const nlohmann::json& b, const std::string& specB) {
+  const auto board = [](const json& e, const std::string& spec) {
+    if (!e.is_object() || e.value("brace", false) || e.contains("combined")) return false;
+    return !panelItemOf(e, spec).empty();
+  };
+  return board(a, specA) && board(b, specB);
+}
+
 nlohmann::json completePanel(const std::string& item, const nlohmann::json& given, const nlohmann::json& layers,
                              bool exterior) {
   const auto& data = panelData();
@@ -72,6 +80,9 @@ nlohmann::json completePanel(const std::string& item, const nlohmann::json& give
   const json& layout = data.at("layout");
   json p = given.is_object() ? given : json::object();
   json defaults = json::array();
+  // Lane refbuild1: a material given by its name (構造用合板) is the row's material of that name.
+  if (p.contains("material") && p.at("material").is_string())
+    if (const std::string id = materialOfLayer(p.at("material").get<std::string>()); !id.empty()) p["material"] = id;
   p["item"] = item;
   p["row"] = row.at("row");
   const auto rowTakes = [&](const std::string& id) {

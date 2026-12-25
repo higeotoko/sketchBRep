@@ -430,6 +430,8 @@ struct KindPlan {
   // Lane facepanel (M-7): the 面材 row (kind or kind2) and its 別表第二 item, "" when none; the rows the model's table
   // snapshot lacks (taken from the current table, added to the snapshot with the wall).
   std::string panelSpec, panelItem;
+  // Lane refbuild1: the 面材 row of the other face (別表第十一(一): 第二号〜第六号の壁どうし), "" when one face only.
+  std::string panelSpec2, panelItem2;
   json added = json::object();
   // Lane wallrates3: a brace row the frame does not make (鉄筋の筋かい, 告示1100号 別表第一 (二)): the wall and its end
   // columns only, counted without comparing with the frame's braces (frame_member: false in bearing_walls.json).
@@ -461,8 +463,11 @@ KindPlan kindOf(const json& table, const json& a) {
   if (a.contains("kind2") && a.at("kind2").is_string()) {
     k.spec2 = a.at("kind2");
     if (!rowOf(k.spec2, k.entry2)) refuse("KIND", "kind2「" + k.spec2 + "」は壁量の表の行にありません", "表の行から選びます");
-    if (k.entry.value("brace", false) == k.entry2.value("brace", false))
-      refuse("KIND", "併用は、筋かいの行 1 つと面材等の行 1 つです（告示1100号 第一第十三号・別表第十一）", "kind か kind2 の片方を面材等の行にします");
+    // Lane refbuild1: 別表第十一(一) pairs two walls of 第二号〜第六号 too: the 面材 on both faces of the frame.
+    const bool boards = pairedBoards(k.entry, k.spec, k.entry2, k.spec2);
+    if (!boards && k.entry.value("brace", false) == k.entry2.value("brace", false))
+      refuse("KIND", "併用は、筋かいの行 1 つと面材等の行 1 つか、面材の行 2 つ（両面に張る）です（告示1100号 第一第十三号・別表第十一(一)）",
+             "kind と kind2 を、筋かいと面材等にするか、どちらも別表第二の面材の行（同じ行でよい）にします");
     for (const json* e : {&k.entry, &k.entry2})  // lane lawaudit1: 別表第十一 pairs 第七号の土塗壁 with no 筋かい
       if (e->value("notice_item", std::string()) == "7")
         refuse("KIND", "土塗壁（告示1100号 第一第七号）と筋かいの併用は、告示の併用の組にありません（第一第十三号・別表第十一）",
@@ -472,6 +477,10 @@ KindPlan kindOf(const json& table, const json& a) {
   // the 面材 row and its item of 告示1100号 別表第二 (the frame makes its sheets only for (一)〜(十四), lane wallrates)
   k.panelSpec = !k.entry.value("brace", false) ? k.spec : (!k.spec2.empty() && !k.entry2.value("brace", false) ? k.spec2 : "");
   if (!k.panelSpec.empty()) k.panelItem = panelItemOf(k.panelSpec == k.spec ? k.entry : k.entry2, k.panelSpec);
+  if (!k.spec2.empty() && pairedBoards(k.entry, k.spec, k.entry2, k.spec2)) {
+    k.panelSpec2 = k.spec2;
+    k.panelItem2 = panelItemOf(k.entry2, k.spec2);
+  }
   if (braceSpec.empty()) return k;
   const auto& kinds = kindsData().at("kinds");
   if (kinds.contains(braceSpec) && !kinds.at(braceSpec).value("frame_member", true)) {
@@ -506,6 +515,7 @@ struct Plan {
   json columnsAdded = json::array(), sillsAdded = json::array();
   std::vector<std::string> notes;
   json panel;                                 // lane facepanel (M-7): the 面材's spec (null: none)
+  json panel2;                                // lane refbuild1: the other face's (null: one face only)
   std::vector<std::string> panelProblems;     // what in it does not meet the notice's row
 };
 
@@ -663,6 +673,29 @@ Plan plan(const doc::Modeler& m, const json& a) {
       entry["to"] = {iv.to.first, iv.to.second};
       entry["wall"] = p.id;
       panels.push_back(entry);
+      if (!p.kind.panelItem2.empty()) {  // lane refbuild1: the other face
+        if (a.contains("panel2") && !a.at("panel2").is_object())
+          refuse("INPUT", "panel2 は反対の面の面材の仕様（オブジェクト）です", "{material, thickness_mm, nail, edge_spacing_mm, field_spacing_mm} を渡します");
+        json given = a.value("panel2", json::object());
+        if (!a.contains("panel2") && p.kind.panelSpec2 == p.kind.panelSpec) {  // the same board and nails on both faces
+          for (const char* key : {"material", "thickness_mm", "class", "nail", "edge_spacing_mm", "field_spacing_mm", "sheet_width_mm", "sheet_height_mm"})
+            if (p.panel.contains(key)) given[key] = p.panel.at(key);
+        }
+        given["side"] = p.panel.value("side", std::string()) == "inside" ? "outside" : "inside";
+        p.panel2 = completePanel(p.kind.panelItem2, given, json::array(), exterior);
+        for (const auto& why : panelProblems(p.kind.panelItem2, p.panel2)) p.panelProblems.push_back("反対の面：" + why);
+        json other = p.panel2;
+        other.erase("defaults");
+        other.erase("ratio");
+        other["storey"] = entry.at("storey");
+        other["from"] = entry.at("from");
+        other["to"] = entry.at("to");
+        other["wall"] = p.id;
+        // The side the first sheets are not on, whatever they were told (an inner line has no outside).
+        if (p.panel.contains("side")) other["side"] = p.panel.at("side");
+        other["other_face"] = true;
+        panels.push_back(other);
+      }
       p.frameInputs["panels"] = panels;
     }
   }
@@ -678,6 +711,7 @@ Plan plan(const doc::Modeler& m, const json& a) {
   if (!p.kind.spec2.empty()) entry["spec2"] = p.kind.spec2;
   if (!p.kind.pattern.empty() || !p.kind.unframedBrace.empty()) entry["bay_mm"] = hi - lo;
   if (p.panel.is_object()) entry["panel"] = p.panel;
+  if (p.panel2.is_object()) entry["panel2"] = p.panel2;
   entry["bearing_wall"] = {{"frame", f.root->id}, {"storey", iv.storey}, {"from", a0}, {"to", b0},
                            {"columns_added", p.columnsAdded}};
   if (!p.kind.unframedBrace.empty()) entry["bearing_wall"]["unframed_brace"] = true;
@@ -986,6 +1020,7 @@ json describe(const Trial& t) {
   for (const auto& n : p.notes) out["notes"].push_back(n);
   if (p.panel.is_object()) {
     out["panel"] = p.panel;
+    if (p.panel2.is_object()) out["panel2"] = p.panel2;  // lane refbuild1
     out["panel_problems"] = p.panelProblems;
     out["panel_basis"] = {{"rule", panelData().at("joint_rule")},
                           {"combination", panelData().at("combination_rule")},
@@ -1164,13 +1199,18 @@ nlohmann::json bearingWalls(const doc::Modeler& m) {
       json panel = w.at("panel");
       row["panel"] = panel;
       row["panel_problems"] = panelProblems(panel.value("item", std::string()), panel);
+      if (w.contains("panel2") && w.at("panel2").is_object()) {  // lane refbuild1: the other face
+        row["panel2"] = w.at("panel2");
+        for (const auto& why : panelProblems(w.at("panel2").value("item", std::string()), w.at("panel2")))
+          row["panel_problems"].push_back("反対の面：" + why);
+      }
       json sheets = json::array(), studs = json::array(), blocks = json::array();
       for (const auto& o : d.objects()) {
         if (attr(o, "bearing_wall") != row["id"].get<std::string>()) continue;
         const std::string kind = attr(o, "kind");
         if (kind == "wall_panel") {
           json sheet = {{"id", o.id}, {"key", attr(o, "frame_key")}, {"sheet", attr(o, "panel_sheet")}};
-          for (const char* k : {"panel_material", "panel_material_name", "panel_thickness_mm", "panel_nail", "panel_edge_spacing_mm",
+          for (const char* k : {"panel_face", "panel_material", "panel_material_name", "panel_thickness_mm", "panel_nail", "panel_edge_spacing_mm",
                                 "panel_field_spacing_mm", "panel_grade", "panel_exterior", "panel_nails_estimate", "panel_on_floor"})
             if (!attr(o, k).empty()) sheet[std::string(k).substr(6)] = attr(o, k);
           sheets.push_back(sheet);

@@ -7458,7 +7458,9 @@ const std::vector<CommandDef>& commands() {
        "lath_board_gnf32_150 / gypsum_a_150 1.5, gypsum_b_150 1.3, gypsum_board_150 1.0), nuki_* (第一第五号 貫, 別表第三 (に): "
        "plywood_n50_150 / particleboard_n50_150 1.5, lath_board_gnf32_150 1.0, gypsum_a_150 0.8, gypsum_b_150 0.7, "
        "gypsum_board_150 0.5), mud_wall_both_70 1.5 / mud_wall_both_55 1.0 / mud_wall_one_55 1.0 (第一第七号 土塗壁, 別表第五)), 'kind2' a "
-       "面材 row with a brace row (併用: the sum, 7 at most, 告示1100号 第二第十三号), 'brace_section' / 'pattern' single|cross for a brace row the app does not know; "
+       "面材 row with a brace row (併用: the sum, 7 at most, 告示1100号 第二第十三号), or with a 面材 row of 別表第二, the same or another: "
+       "面材 on both faces (lane refbuild1, 別表第十一(一); 'panel2' the other face's spec, default the first's; each face its own "
+       "sheets, panel_face 2), 'brace_section' / 'pattern' single|cross for a brace row the app does not know; "
        "a single brace's foot is at 'from'. 'verified' true when the person checked the wall's specification "
        "(construction, section, joints): false registers it uncounted. 'id' the wall's id (default bw1, bw2...), "
        "'height_mm' instead of the measured one, 'frame' when there are two frames. Refused, nothing changed, with "
@@ -7496,7 +7498,8 @@ const std::vector<CommandDef>& commands() {
                        "material": {"type": "string"}, "thickness_mm": {"type": "number"}, "grade": {"type": "string"},
                        "exterior": {"type": "boolean"}, "nail": {"type": "string"}, "edge_spacing_mm": {"type": "number"},
                        "field_spacing_mm": {"type": "number"}, "side": {"type": "string", "enum": ["outside", "inside", "positive", "negative"]},
-                       "sheet_width_mm": {"type": "number"}, "sheet_height_mm": {"type": "number"}}}},
+                       "sheet_width_mm": {"type": "number"}, "sheet_height_mm": {"type": "number"}}},
+                   "panel2": {"type": "object"}},
                "required": ["kind"]}),
        [](doc::Modeler& m, const json& a) {
          try {
@@ -9239,7 +9242,8 @@ const std::vector<CommandDef>& commands() {
        "verified confirms full construction/connection conditions from guide; not inferred from geometry. "
        "Omitting table_snapshot selects current built-in table; null removes it; custom tables require metadata. "
        "A wall of 筋かい and 面材等 together (docs/lanes/smallfix3.md, as 告示1100号 第一第十三号・第二第十三号 write it): the wall's 'spec' and "
-       "'spec2', one brace entry and one 面材等 entry of the table (the table's entries stay single); its ratio is the "
+       "'spec2', one brace entry and one 面材等 entry of the table, or two 面材 entries of 別表第二, the same one or not (lane refbuild1: both faces, "
+       "別表第十一(一); the sum, 7 at most) (the table's entries stay single); its ratio is the "
        "brace part (reduced for height) plus the 面材等 part, 7 at most; the report names it 'spec+spec2' and lists both "
        "in 'specs'; column_n_values takes the parts as they are (brace_ratio, other_ratio, not capped). The earlier form, "
        "a custom table entry with brace:true and combined:{brace,other}, is still read. "

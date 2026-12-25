@@ -2794,6 +2794,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     flatGround.insert(document.settings().siteBoundary->outline);
     flatGround.insert(document.settings().siteBoundary->ground->outline);
   }
+  // Lane refbuild1: nor on a drawing of the building alone (the site's flat outline took the paper's width).
+  if (const auto& site = document.settings().siteBoundary; site && spec.withoutSite && (spec.kind == ViewKind::Section || spec.kind == ViewKind::Elevation)) {
+    flatGround.insert(site->outline);
+    if (site->ground) flatGround.insert(site->ground->outline);
+  }
   const auto stairOnPlan = [&](const doc::Object& o) {
     if (!(spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9)) return false;
     const auto kindOf = o.attributes.find("kind");
@@ -3989,7 +3994,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       view.items.push_back(line(Pen::Visible, tail, tip));
       for (const double turn : {0.45, -0.45}) view.items.push_back(line(Pen::Visible, tip, tip.Translated(down.Rotated(turn).Reversed() * (1.5 * paper))));
       char words[48];
-      std::snprintf(words, sizeof words, "勾配 %g/10", pitch);
+      std::snprintf(words, sizeof words, "勾配 %g/10", std::round(pitch * 100) / 100);
       View::BracingMark pitchMark{tail.Translated(gp_Vec2d(-down.Y(), down.X()) * (2.0 * paper)), words, 2.5, true};
       pitchMark.target = mid;  // lane drawpolish1: on the arrow
       view.bracingMarks.push_back(std::move(pitchMark));
@@ -5511,7 +5516,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         // side has its hips and the lower roof's lines round the slope's centre): along the slope (keeping its height
         // above it) and further up, within the slope's run; else where it was.
         char pitchText[16];
-        std::snprintf(pitchText, sizeof pitchText, "%g", pitch);
+        std::snprintf(pitchText, sizeof pitchText, "%g", std::round(pitch * 100) / 100);
         const double riseText = 2.5 * 0.6 * static_cast<double>(std::strlen(pitchText));  // paper mm
         const auto clearAt = [&](const gp_Pnt2d& b) {
           const double x0 = std::min(b.X(), b.X() + falls * leg) - (falls < 0 ? 0.0 : (0.8 + riseText) * sp),
@@ -5612,7 +5617,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         view.items.push_back(ten);
         Item rise = ten;
         char value[16];
-        std::snprintf(value, sizeof value, "%g", pitch);
+        std::snprintf(value, sizeof value, "%g", std::round(pitch * 100) / 100);
         rise.text = value;
         rise.hAlign = falls > 0 ? 2 : 0;
         rise.vAlign = 1;

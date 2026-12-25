@@ -65,6 +65,7 @@ add_executable(sbr_core_tests
   test_bearingwall.cpp  # docs/lanes/bearingwall.md (M-5)
   test_frame238b.cpp  # docs/lanes/frame238b.md
   test_facepanel.cpp  # docs/lanes/facepanel.md (M-7)
+  test_refbuild1.cpp  # docs/lanes/refbuild1.md
   test_bwspeed.cpp  # docs/lanes/bwspeed.md
   test_wallframe.cpp  # docs/lanes/wallframe.md (M-6)
   test_wallframe2.cpp  # docs/lanes/wallframe2.md (M-6 の残り)
