@@ -51,7 +51,7 @@ const std::set<std::string>& buildingKinds() {
   static const std::set<std::string> kinds{
       "wall",      "slab",        "floor",      "roof",         "roof_flashing", "ceiling",    "column",
       "beam",      "brace",       "member",     "stair",        "balcony",       "canopy",     "porch",
-      "bay_window", "furnishing", "earth_floor", "foundation", "foundation_stem", "footing",    "fixture",    "device",
+      "baywindow", "furnishing", "earth_floor", "foundation", "foundation_stem", "footing",    "fixture",    "device",
       "unit_bath", "room",        "opening",    "fence",        "sill",          "rafter",     "joist",
       "roof_gutter", "downspout", "snow_guard", "skylight", "ridge_vent"};  // docs/lanes/roofparts1.md
   return kinds;

@@ -229,13 +229,14 @@ HOSTS = [W1_, N1, N1L, E1, S1L, S1, Y5_1, X9_1, X9_1N, X5_1, WC_E, W2_, N2, E2, 
 
 # 配置図の排水・擁壁（A8-4、set_site_drainage）。汚水ますを建物の北と東に回し、東の道路の公共ますへ。
 # 雨水は南の道路側の雨水ますへ。西の隣地境界に既存の擁壁（架空）。
+STAIR = [[x(4) + 455, 6235], [x(4) + 455, x(7) + 455], [x(4) + 455 + 390 + 2145, x(7) + 455]]
 DRAINAGE = {
     "points": [
         {"kind": "sewage_basin", "at": [-1500, 5460], "name": "No.1"},
         {"kind": "sewage_basin", "at": [-1500, 8600], "name": "No.2"},
         {"kind": "sewage_basin", "at": [5460, 8600], "name": "No.3"},
-        {"kind": "sewage_basin", "at": [12500, 8600], "name": "No.4"},
-        {"kind": "sewage_basin", "at": [12500, 5460], "name": "No.5"},
+        {"kind": "sewage_basin", "at": [13200, 8600], "name": "No.4"},
+        {"kind": "sewage_basin", "at": [13200, 5460], "name": "No.5"},
         {"kind": "public_basin", "at": [14400, 5460], "note": "φ200（架空）"},
         {"kind": "rain_basin", "at": [12500, -1500], "name": "雨水浸透桝1"},
         {"kind": "rain_basin", "at": [-1500, -1500], "name": "雨水浸透桝2"},
@@ -245,7 +246,7 @@ DRAINAGE = {
         {"kind": "downspout", "at": [W1 + 100, -100], "name": "3"},
     ],
     "routes": [
-        {"kind": "sewage", "points": [[-1500, 5460], [-1500, 8600], [5460, 8600], [12500, 8600], [12500, 5460],
+        {"kind": "sewage", "points": [[-1500, 5460], [-1500, 8600], [5460, 8600], [13200, 8600], [13200, 5460],
                                       [14400, 5460]], "pipe": "VUφ100", "slope": "1/100"},
         {"kind": "rain", "points": [[W1 + 100, -100], [12500, -1500]], "pipe": "VUφ100", "slope": "1/100"},
         {"kind": "rain", "points": [[-100, D + 100], [-700, D + 100], [-700, -1500], [-1500, -1500]], "pipe": "VUφ100",
@@ -343,8 +344,8 @@ def build(path: str) -> list[dict]:
         c.append(call("set_room_daylight", {"id": f"${key}.id", "kind": kind, "ventilation": vent}))
     c += [
         # 5. 階段（ホール・階段の北の端、西から東へ上がる）
-        call("create_stair", {"path": [[x(4) + 260, x(7) + 455], [x(4) + 260 + 2940, x(7) + 455]], "base": FL1, "top": FL2,
-                              "width": 780, "risers": 15, "handrail": "both"}),
+        # レーン sheeteyes2：上がり切った所から東の壁まで 375 しか無かったので、登り口をホールの側（南）にして、角を回り段で東へ。
+        call("create_stair", {"path": STAIR, "base": FL1, "top": FL2, "width": 780, "risers": 15, "turns": 3, "handrail": "both"}),
         # 6. 屋根：2階の上は切妻（棟は東西）、下屋は東へ流れる片流れ（4 寸）で 2 階の壁に当たる。
         call("create_roof", {"outline": [[0, 0], [W2, 0], [W2, D], [0, D]], "kind": "gable", "height": PLATE, "pitch": 4,
                              "eave": 600, "gable_eave": 450, "gable_sides": [1, 3]}, save="roof2"),
@@ -425,8 +426,10 @@ def build(path: str) -> list[dict]:
             "form_designer_authority": "神奈川県知事", "form_designer_number": "00003"}}),
         call("set_equipment", {"items": [
             # レーン smallfix10（docs/406 その 16 の 2 と同じ考え）：段階9「換気設備の品番」。例題は架空の品番と書き、出典もそう書く。
-            {"kind": "ventilation", "name": "第3種換気（架空）", "count": 3, "model": "架空の品番（例題）", "value": "比消費電力 0.3 W/(m3/h)",
+            {"kind": "ventilation", "name": "第3種換気（架空）", "count": 2, "model": "架空の品番（例題）", "value": "比消費電力 0.3 W/(m3/h)",
              "source": F + "（品番も架空の品番（例題））"},
+            {"kind": "ventilation", "name": "浴室換気扇（架空）", "count": 1, "model": "架空の品番（例題）", "value": "比消費電力 0.3 W/(m3/h)",
+             "source": F + "（品番も架空の品番（例題））"},  # 24 時間換気とは別の 1 台（レーン sheeteyes2）
             {"kind": "hot_water", "name": "潜熱回収型給湯器（架空）", "value": "モード熱効率 83.7%", "source": F},
             {"kind": "heating_cooling", "name": "ルームエアコン（架空）", "value": "エネルギー消費効率の区分（い）", "count": 4,
              "source": F},
@@ -465,20 +468,20 @@ def build(path: str) -> list[dict]:
         # docs/410: 2 階の階段の上端（階段とまわり 0.9 m、消防法施行令 第5条の7・省令第7条第1号）の中で、
         # 東・北の壁から 0.91 m（天井付けは壁から 0.6 m 以上）。前は (x6, x5) で上端の範囲の外だった。
         dev("smoke_detector", [x(7), x(7), C2]),
-        call("place_device", {"kind": "cooking_appliance", "position": [x(1), x(4) - 400, FL1 + 850],
+        call("place_device", {"kind": "cooking_appliance", "position": [x(1), x(4) - 485, FL1 + 850],
                               "note": "ガスこんろ 都市ガス 10.78kW（架空）"}, save="stove"),
         # docs/415: こんろの燃料・発熱量とレンジフード（令第20条の3、例題G と同じ入れ方）。
         call("change_device", {"id": "$stove.id", "fuel": "city_gas", "heat": 10.78}),
-        call("place_device", {"kind": "range_hood", "position": [x(1), x(4) - 250, FL1 + 2100], "airflow": [-1, 0],
+        call("place_device", {"kind": "range_hood", "position": [x(1), x(4) - 335, FL1 + 2100], "airflow": [-1, 0],
                               "note": "FL+2100（亜鉛鉄板）"}, save="hood"),
         call("change_device", {"id": "$hood.id", "hood": "i", "flow_m3h": 450,
                                "flow_source": "架空のレンジフードの製品資料（静圧－風量。例題F）"}),
-        dev("supply_vent", [4095, 150, FL1 + 2100], [0, 1], "100φ・防火覆い付 FL+2100"),
-        dev("supply_vent", [W1 - 150, 455, FL1 + 2100], [-1, 0], "100φ・防火覆い付 FL+2100"),
-        dev("supply_vent", [150, 3185, FL2 + 2100], [1, 0], "100φ・防火覆い付 FL+2100"),
+        dev("supply_vent", [3935, 150, FL1 + 2100], [0, 1], "100φ・防火覆い付 FL+2100"),
+        dev("supply_vent", [W1 - 150, 340, FL1 + 2100], [-1, 0], "100φ・防火覆い付 FL+2100"),
+        dev("supply_vent", [150, 3025, FL2 + 2100], [1, 0], "100φ・防火覆い付 FL+2100"),
         dev("supply_vent", [3910, 150, FL2 + 2100], [0, 1], "100φ・防火覆い付 FL+2100"),
         # docs/lanes/fixtures.md（2）：洗面・浴室の換気扇。前の x(7) は便所の北の壁の線の上になったので、300 北へ（洗面・浴室の中）。
-        dev("exhaust_fan", [3185, D - 150, FL1 + 2100], [0, 1], "100φ・防火覆い付 FL+2100"),
+        dev("exhaust_fan", [3025, D - 150, FL1 + 2100], [0, 1], "100φ・防火覆い付 FL+2100"),
         dev("exhaust_fan", [4785, D - 150, FL2 + 2100], [0, 1], "24h 100φ 80 m³/h・防火覆い付 FL+2100"),
         # レーン exinput1（審査 B-13）：1 階の 24 時間換気の排気機（LDK の南の壁）。前はレンジフードと浴室の換気扇だけだった。
         call("place_device", {"kind": "exhaust_fan", "position": [1180, 150, FL1 + 2100], "airflow": [0, -1],

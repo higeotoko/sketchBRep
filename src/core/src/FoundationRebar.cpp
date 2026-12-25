@@ -561,12 +561,12 @@ bool drawFoundationRebar(draw::View& view, const json& in, double top, double ba
     const json& s = r.at("slab");
     const double d = dia("slab"), pitch = s.value("pitch", 300.0);
     const int layers = s.value("layers", 1);
-    const double edgeWidth = in.value("edge_width", 300.0);
     for (int layer = 0; layer < layers; ++layer) {
       const double v = layer == 0 ? base - slab + cb + d / 2 : base - cs - d / 2;
       for (double u = sw / 2 + pitch / 2; u < inside - d; u += pitch) dot(u, v, d);  // the bars across the section
       if (s.value("both_ways", false))
-        poly({gp_Pnt2d((edgeDepth > 0 ? -edgeWidth / 2 : -sw / 2) + cs, v + d), gp_Pnt2d(inside, v + d)});  // along it
+        // Lane sheeteyes2 (例題K): in the slab, which ends at the stem's outer face: the edge footing's wider base is below it.
+        poly({gp_Pnt2d(-sw / 2 + cs, v + d), gp_Pnt2d(inside, v + d)});  // along it
     }
     label(sw / 2 + pitch / 2, base - slab + cb + d / 2,
           "底盤筋 " + pitchText(s, grade) + (s.value("both_ways", false) ? " 縦横" : "") + (layers == 2 ? " ダブル" : " シングル"));

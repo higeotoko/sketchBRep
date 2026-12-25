@@ -429,6 +429,8 @@ std::vector<FixturePlumbing> fixturePlumbing(const Document& document) {
     p.kind = f.kind;
     p.label = fixtureKindLabel(f.kind);
     p.position = f.position;
+    p.at = f.plumbingPoint();
+    p.outline = f.outline();
     p.details = fixtureDetails(document, f);
     int storey = 0;
     p.level = storeyAt(floors, f.position.Z(), &storey);

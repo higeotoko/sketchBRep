@@ -174,6 +174,7 @@ std::string withoutFramingSheets(const std::string& text) {
        "数と位置は、接合金物の一覧・柱頭柱脚金物算定平面図と同じモデルによります。"},
       {"位置は基礎・土台伏図の印（凡例のアンカーボルト）", "位置はこの配置による（土台の継手の上木側・耐力壁の両端の柱の近く、間隔の上限の中）"},
       {"定尺を超える所。位置は伏図の継手の印", "横架材の定尺を超える所に設ける（方法は仕様表の継手・仕口の構造方法）"},
+      {"定尺を超える所。伏図に印は描いていない", "定尺を超える所に設ける（方法は仕様表の継手・仕口の構造方法）"},  // lane sheeteyes2
       {"符号は伏図の符号・拾い出しと同じ。", "符号は拾い出しの符号と同じ。"},
   };
   std::string out = text;
@@ -327,6 +328,15 @@ std::pair<int, int> unfinishedWords(const draw::Sheet& sheet) {
   // named, not set: neither counts. A row of a table counts once (its 内容 「未入力（…）」 and its 状態 「未入力」 are one thing
   // left): the marks on one line of the paper (baselines within 0.6 mm) are one row.
   const auto marked = [](const std::string& text, const std::string& word) {
+    // Lane sheeteyes2 (例題I の A-37・A-38・A-39): a note that begins 「要確認：」 (after its 「注3　」) is a thing left, not what the word means.
+    std::size_t start = 0;
+    if (text.rfind("注", 0) == 0) {
+      start = std::string("注").size();
+      while (start < text.size() && std::isdigit(static_cast<unsigned char>(text[start]))) ++start;
+      while (start < text.size() && (text[start] == ' ' || text.compare(start, 3, "　") == 0)) start += text[start] == ' ' ? 1 : 3;
+    }
+    if (contains(text, "値をまだ入れていない")) return false;  // the table's own 「未入力：値をまだ入れていない」 is what the word means
+    if (text.compare(start, word.size(), word) == 0 && text.compare(start + word.size(), 3, "：") == 0) return true;
     if (text.find("。") != std::string::npos) return false;
     for (std::size_t at = text.find(word); at != std::string::npos; at = text.find(word, at + word.size())) {
       const std::string before = text.substr(0, at);
@@ -499,7 +509,7 @@ std::vector<std::vector<std::string>> framingSpecificationRows(const Document& d
     const std::string model = "小屋貫 " + std::to_string(sway.nuki) + " 本・桁行筋かい " + std::to_string(sway.braces) + " 本";
     out.push_back({part, "小屋組の振れ止め（令第46条第3項）",
                    sway.missing() ? (sway.given ? "モデルにありません（" + model + "）。仕様の入力に記載あり（上の行）" : "モデルにありません（" + model + "）。仕様も未入力") : "モデルの" + model,
-                   !sway.missing() ? "モデルの値" : sway.given ? "要確認" : "未入力", sway.missing() ? "" : "小屋伏図・軸組図"});
+                   !sway.missing() ? "モデルの値" : sway.given ? "要確認" : "未入力", ""});
   }
   // 令第46条第4項: the walls' quantity, on the sheets that show it.
   out.push_back({part, "軸組の量と配置（令第46条第4項）", "壁量計算表・存在壁量の算定・耐力壁配置図のとおり", "", "壁量計算表・耐力壁配置図"});

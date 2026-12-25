@@ -794,7 +794,7 @@ struct AreaTable {
   // building part joined to the building area) with its rule and source.
   struct PorchArea {
     std::string id, name, type, level;  // level: the storey its floor part is added to ("" none)
-    double floorMm2 = 0.0, buildingMm2 = 0.0;
+    double floorMm2 = 0.0, buildingMm2 = 0.0, behind = 0.0;  // behind: from the wall's face to the line counted from (lane sheeteyes2)
     std::string floorText, buildingText;
     std::vector<std::string> lookAt;
     double buildingOverlapMm2 = 0.0;  // lane ifix: of buildingMm2, the part within the storeys' wall-core plan (counted there)

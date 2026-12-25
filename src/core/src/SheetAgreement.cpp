@@ -8,6 +8,9 @@
 #include <nlohmann/json.hpp>
 #include <set>
 
+#include <BRepBuilderAPI_MakeVertex.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
+
 #include "sbr/RoofTypes.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Lighting.h"  // lane housefix2
@@ -195,7 +198,8 @@ std::vector<DeviceHoleIssue> deviceHoleIssues(const Document& document) {
   };
   static const std::map<std::string, std::string> kMembers = {
       {"column", "柱"}, {"through_column", "通し柱"}, {"lintel", "まぐさ"}, {"window_sill", "窓台"}, {"sill", "土台"},
-      {"rim_beam", "胴差"}, {"floor_beam", "床梁"}, {"eave_beam", "桁"}, {"roof_beam", "小屋梁"}};
+      {"rim_beam", "胴差"}, {"floor_beam", "床梁"}, {"eave_beam", "桁"}, {"roof_beam", "小屋梁"},
+      {"stud", "間柱"}, {"brace", "筋かい"}};  // lane sheeteyes2: a hole moved off a column stood on the next stud, or over a brace
   static const std::map<std::string, std::string> kDevices = {{"exhaust_fan", "換気扇（排気）"}, {"supply_vent", "給気口"}, {"range_hood", "レンジフード"}};
   std::vector<Modeler::DeviceInfo> devices;
   for (const auto& d : Modeler::devicesIn(document))
@@ -261,8 +265,20 @@ std::vector<DeviceHoleIssue> deviceHoleIssues(const Document& document) {
       const double wide = std::min(m.hi[along], p[along] + r) - std::max(m.lo[along], p[along] - r);
       const double high = std::min(m.hi[2], p[2] + r) - std::max(m.lo[2], p[2] - r);
       if (wide < 1.0 || high < 1.0) continue;
+      if (m.kind == "brace") {  // its box is the whole bay's: the hole's circle against the bar itself
+        const Object* brace = document.find(m.id);
+        if (!brace) continue;
+        gp_Pnt centre(p[0], p[1], p[2]);
+        centre.SetCoord(through + 1, (std::max(m.lo[through], wall->lo[through]) + std::min(m.hi[through], wall->hi[through])) / 2);
+        BRepExtrema_DistShapeShape away(BRepBuilderAPI_MakeVertex(centre).Vertex(), document.worldShape(*brace));
+        const bool in = away.IsDone() && away.InnerSolution();
+        if (!away.IsDone() || (!in && away.Value() > r - 1.0)) continue;
+        const std::string text = who + "が、筋かいに" + (in ? "掛かります（穴の芯が筋かいの中）" : " " + mm(std::round(r - away.Value())) + " mm 掛かります");
+        if (told.insert(text).second) out.push_back({d.id, m.id, false, text});
+        continue;
+      }
       const std::string text = who + "が、" + kMembers.at(m.kind) + "に " + mm(std::round(std::min(wide, high))) + " mm 掛かります";
-      if (told.insert(text).second) out.push_back({d.id, m.id, false, text});
+      if (told.insert(text).second) out.push_back({d.id, m.id, false, text, m.kind == "stud"});
     }
     for (const OpeningRow& w : windows) {
       if (std::abs(through == 0 ? w.normal.X() : w.normal.Y()) < 0.9) continue;
@@ -355,7 +371,8 @@ std::vector<SheetAgreementFinding> sheetAgreementFindings(const Document& docume
   for (const EquipmentMismatch& d : equipmentMismatches(document)) out.push_back({"equipment_differs", d.text, d.devices});
   for (const InsulationDepthIssue& i : insulationDepthIssues(document))
     if (!i.layer.empty()) out.push_back({"insulation_over_layer", i.text, i.ids});
-  for (const DeviceHoleIssue& i : deviceHoleIssues(document)) out.push_back({"vent_hole_blocked", i.text, {i.device, i.other}});  // lane sheeteyes1
+  for (const DeviceHoleIssue& i : deviceHoleIssues(document))
+    if (!i.stud) out.push_back({"vent_hole_blocked", i.text, {i.device, i.other}});  // lane sheeteyes1
   const SmokeReview smoke = smokeWindowlessReview(document);
   for (const SmokeRoom& r : smoke.rooms)
     if (r.state != "無窓でない" && r.decision.empty())
@@ -385,14 +402,15 @@ std::vector<PermitCheck> sheetAgreementChecks(const Document& document) {
   if (const auto holes = deviceHoleIssues(document); !holes.empty()) {  // lane sheeteyes1
     std::string text;
     std::vector<ObjectId> targets;
+    const bool blocked = std::any_of(holes.begin(), holes.end(), [](const DeviceHoleIssue& i) { return !i.stud; });
     for (const DeviceHoleIssue& i : holes) {
       text += (text.empty() ? "" : "\n") + i.text;
       if (std::find(targets.begin(), targets.end(), i.device) == targets.end()) targets.push_back(i.device);
     }
-    out.push_back({"換気の穴と柱・梁・窓", "要確認",
-                   text + "\nすること：換気扇・給気口を、柱と柱の間へずらします（AI は change_device の position）。穴の径は記号の字（100φ など。"
-                          "無ければ 100 mm）から。筋かい・間柱との当たりは見ていません。",
-                   targets, true});
+    out.push_back({"換気の穴と柱・梁・窓", blocked ? "要確認" : "参考",
+                   text + "\nすること：換気扇・給気口を、柱・間柱の間で筋かいの無い所へずらします（AI は change_device の position）。間柱だけに掛かる穴は、"
+                          "現場で間柱を寄せるか、間柱を切って受けを入れる事もあります。穴の径は記号の字（100φ など。無ければ 100 mm）から。",
+                   targets, blocked});
   }
   std::string over, unknown;
   std::vector<ObjectId> overIds, unknownIds;

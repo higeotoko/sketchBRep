@@ -9,6 +9,7 @@
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SiteFit.h"
 
 namespace sbr::doc {
 namespace {
@@ -34,15 +35,18 @@ std::vector<InputDiffer> inputDiffers(const Document& document) {
       for (const DaylightFactorEstimate& e : daylightFactorEstimates(document)) {
         const auto it = rows.find(e.openingId);
         if (it == rows.end()) continue;
+        // Lane sheeteyes2 (例題I: three windows of one mark, the note not saying which): with the place.
+        const std::string place = gridPlace(document, it->second->center);
+        const std::string which = it->second->mark + (place.empty() ? std::string() : "（" + place + "）");
         // Lane lawsafe1: a factor put in from the model (its basis says so) that the model gives no more; one typed by a person
         // (a courtyard's) is theirs.
         if (!e.problem.empty() && it->second->daylightBasis.rfind("令 20 条 2 項 ", 0) == 0) {
-          const std::string text = it->second->mark + " の採光補正係数 " + fixed(it->second->daylightFactor, 2) +
+          const std::string text = which + " の採光補正係数 " + fixed(it->second->daylightFactor, 2) +
                                    "（前にモデルから入れた値）は、今のモデルからは出せない：" + e.problem + "。係数を確かめて入れ直す。";
           if (said.insert(text).second) out.push_back({"daylight_factor_differs", text});
         }
         if (!e.problem.empty() || e.factor < 0 || it->second->daylightFactor <= e.factor + 0.01) continue;
-        const std::string text = it->second->mark + " の採光補正係数 " + fixed(it->second->daylightFactor, 2) + "（入力）は、モデルの寸法から出した " +
+        const std::string text = which + " の採光補正係数 " + fixed(it->second->daylightFactor, 2) + "（入力）は、モデルの寸法から出した " +
                                  fixed(e.factor, 2) + "（水平距離 " + fixed(e.horizontal, 0) + " ÷ 垂直距離 " + fixed(e.vertical, 0) +
                                  "）より大きい。係数を入れ直すか、測り方の根拠を確かめる。";
         if (said.insert(text).second) out.push_back({"daylight_factor_differs", text});

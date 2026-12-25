@@ -932,6 +932,27 @@ double cellsArea(const std::vector<PlanRect>& cells) {
 }
 }  // namespace
 
+namespace {
+// Lane sheeteyes2 (例題G・J): the wall's centre line behind a porch or a canopy, read where the building's plan begins (the lines the
+// floor and building areas are counted by), probed in from its face at `at` (offsets along). The door's depth is the whole
+// build-up's: half of it was 15.25 mm out from those lines, a gap between the house and the porch on the 求積図, and an eave
+// of 995.5 written 980. Nothing when the plan cannot be read there.
+std::optional<double> centreLineBehind(const gp_Pnt& face, const gp_Vec& out, const gp_Vec& along, const std::vector<double>& at, const PlanTest& inBuilding) {
+  if (!inBuilding) return std::nullopt;
+  for (const double u : at) {
+    const auto in = [&](double d) { return inBuilding(face.X() + along.X() * u - out.X() * d, face.Y() + along.Y() * u - out.Y() * d); };
+    if (in(0.0) || !in(1000.0)) continue;
+    double a = 0.0, b = 1000.0;
+    for (int k = 0; k < 30; ++k) {
+      const double mid = (a + b) / 2;
+      (in(mid) ? b : a) = mid;
+    }
+    if (b < 400.0) return std::round(b * 100) / 100;  // (further in: a notch of the plan, not this wall)
+  }
+  return std::nullopt;
+}
+}  // namespace
+
 std::vector<std::vector<gp_Pnt>> canopyCounted(const Document& document, const Object& canopy, const PlanTest& inBuilding) {
   std::vector<std::vector<gp_Pnt>> out;
   const json c = json::parse(attributeOf(canopy, "canopy"), nullptr, false);
@@ -943,8 +964,10 @@ std::vector<std::vector<gp_Pnt>> canopyCounted(const Document& document, const O
   n.Transform(world);
   if (n.Magnitude() < 1e-9) return out;
   n.Normalize();
-  const double behind = c.value("behind", 0.0);
-  AreaFrame f{gp_Pnt(face.X() - n.X() * behind, face.Y() - n.Y() * behind, 0), n, gp_Vec(0, 0, 1).Crossed(n)};
+  const gp_Vec along = gp_Vec(0, 0, 1).Crossed(n);
+  const double side = c.value("width", 0.0) / 4;
+  const double behind = centreLineBehind(face, n, along, {0.0, side, -side}, inBuilding).value_or(c.value("behind", 0.0));
+  AreaFrame f{gp_Pnt(face.X() - n.X() * behind, face.Y() - n.Y() * behind, 0), n, along};
   const auto r = canopyRect(document, canopy, f);
   if (!r) return out;
   const auto [leftFree, rightFree] = freeSides(f, *r, inBuilding);
@@ -1096,11 +1119,14 @@ std::vector<PorchCount> porchCounts(const Document& document, const PlanTest& in
   std::vector<PorchCount> out;
   const std::vector<PorchInfo> all = porchesIn(document);
   const auto underRoof = underRoofCounts(all, inBuilding);  // lane porch2
-  for (const PorchInfo& p : all) {
+  for (PorchInfo p : all) {
+    if (p.spec.type == "canopy" && !p.canopy.empty())  // lane sheeteyes2
+      if (const auto line = centreLineBehind(p.face, gp_Vec(p.out), gp_Vec(p.along), {0.0, p.spec.width / 4, -p.spec.width / 4}, inBuilding)) p.behind = *line;
     PorchCount c;
     c.id = p.id;
     c.name = p.name;
     c.type = p.spec.type;
+    c.behind = p.behind;
     const AreaFrame f{gp_Pnt(p.face.X() - p.out.X() * p.behind, p.face.Y() - p.out.Y() * p.behind, 0), gp_Vec(p.out), gp_Vec(p.along)};
     const double half = p.spec.width / 2, reach = p.behind + p.spec.depth;
     const Object* canopy = p.canopy.empty() ? nullptr : document.find(p.canopy);
@@ -1424,6 +1450,7 @@ std::string porchesJson(const Document& document) {
         one["floor_area"] = {{"counted_m2", c.floorMm2 / 1e6}, {"text", c.floorText}};
         one["building_area"] = {{"counted_m2", c.buildingMm2 / 1e6}, {"text", c.buildingText}};
         one["look_at"] = c.lookAt;
+        if (c.behind > 0) one["behind"] = c.behind;  // lane sheeteyes2: as the areas are counted
       }
     list.push_back(std::move(one));
   }

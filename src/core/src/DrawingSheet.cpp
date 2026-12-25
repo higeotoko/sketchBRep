@@ -1551,6 +1551,19 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
         label.angle = 0.0;
       }
     }
+    if (!mark.others.empty() && !isClear(label)) {  // lane sheeteyes2: beside what it names all the same: no leader
+      const auto beside = std::find_if(mark.others.begin(), mark.others.end(), [&](const gp_Pnt2d& p) {
+        Item tried = label;
+        tried.points.front() = p;
+        return isClear(tried);
+      });
+      if (beside != mark.others.end()) {
+        label.points.front() = *beside;
+        extentOf(label, scale, occupied);
+        items.push_back(std::move(label));
+        continue;
+      }
+    }
     // Lane drawpolish3 (例題E・F・I・J・N 柱頭柱脚金物算定平面図 and 耐力壁配置図, 軸組図「受け梁」): the short words of a mark on a
     // leader (a wall's A, a column's (と)) stand where the leader is seen: far enough to the side for its slant (straight up
     // or along, it lay on the grid line or the wall and was not there to see), and no nearer to another mark's point than

@@ -251,7 +251,7 @@ TEST_F(SiteFixSection, TheSectionsLeadersEndInWhatTheyName) {
     return n;
   };
   EXPECT_GE(cutLines(v, z(1500)), 2) << "the 1F sash cut";
-  EXPECT_EQ(cutLines(old, z(1500)), 0) << "the application's drawing";
+  EXPECT_GE(cutLines(old, z(1500)), 2) << "the application's drawing: its sash too (lane sheeteyes2)";
   int walls = 0, sashes = 0;
   for (const auto& k : v.members) {
     if (has(k.text, "外壁")) {

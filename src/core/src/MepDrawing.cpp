@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <functional>
 #include <map>
+#include <optional>
 #include <set>
 #include <tuple>
 
@@ -421,14 +422,39 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
       const gp_Pnt2d c = uv(d.position);
       wordBoxes.push_back({gp_Pnt2d(c.X() - hw * unit, c.Y() - hh * unit), gp_Pnt2d(c.X() + hw * unit, c.Y() + hh * unit)});
     }
+  // Lane sheeteyes2 (例題K: the 2階 toilet's tap and drain on the wall behind it; 例題G: the kitchen's by the こんろ): the fixtures'
+  // rooms, so a mark moved off the words stays in its room.
+  std::vector<std::vector<gp_Pnt2d>> rooms;
+  for (const RoomInfo& r : Modeler::roomsIn(document)) {
+    if (!r.closed || r.at.Z() < lowest || r.at.Z() >= nextFloor) continue;
+    std::vector<gp_Pnt2d> outline;
+    for (const gp_Pnt& p : r.inner.size() >= 3 ? r.inner : r.centre) outline.push_back(uv(p));
+    rooms.push_back(std::move(outline));
+  }
+  const auto within = [](const std::vector<gp_Pnt2d>& outline, const gp_Pnt2d& p) {
+    bool in = false;
+    for (std::size_t i = 0, j = outline.size() - 1; i < outline.size(); j = i++)
+      if ((outline[i].Y() > p.Y()) != (outline[j].Y() > p.Y()) &&
+          p.X() < (outline[j].X() - outline[i].X()) * (p.Y() - outline[i].Y()) / (outline[j].Y() - outline[i].Y()) + outline[i].X())
+        in = !in;
+    return in;
+  };
+  struct FixtureEnd {  // a run's old end at a kitchen's middle -> its sink, for the supply's runs and the drain's
+    gp_Pnt2d from, to;
+    bool supply, drain;
+  };
+  std::vector<FixtureEnd> fixtureEnds;
   for (const FixturePlumbing& f : fixturePlumbing(document)) {
     if (f.position.Z() < lowest || f.position.Z() >= nextFloor) continue;
-    gp_Pnt2d at = uv(f.position);
+    gp_Pnt2d at = uv(f.at);
     // Lane refcompare5: on the construction set, what the person gave the place of stands there, never moved.
     const auto tapAt = spec.workInFull ? f.details.tapAt : std::nullopt, drainAt = spec.workInFull ? f.details.drainAt : std::nullopt;
     if (!tapAt || !drainAt) ++unplaced;
     if (tapAt || drainAt) ++givenPlaces;
     if ((tapAt || drainAt) && f.details.positionsForOther) ++otherProduct;
+    // Lane sheeteyes2: a run drawn to a kitchen's middle ends at its sink, but not where the person gave the tap's or the
+    // drain's own place.
+    if (f.at.Distance(f.position) > 1.0 && (!tapAt || !drainAt)) fixtureEnds.push_back({uv(f.position), at, !tapAt, !drainAt});
     // The taps and the drain side by side at the fixture's centre (the fixture's own symbol is drawn by the plan); moved
     // off the words there (例題I: the bath's marks on the room's name 浴室), the first place near that is clear.
     if (!tapAt || !drainAt || f.reheat) {
@@ -439,12 +465,21 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
                  c.Y() + y0 * unit < b.second.Y();
         });
       };
-      for (const auto& [dx, dy] : std::vector<std::pair<double, double>>{{0, 0}, {0, -3.5}, {0, 3.5}, {-6, 0}, {6, 0}, {0, -6},
-                                                                          {0, 6}, {-6, -3.5}, {6, -3.5}, {-6, 3.5}, {6, 3.5}})
-        if (const gp_Pnt2d c(at.X() + dx * unit, at.Y() + dy * unit); clear(c)) {
-          at = c;
-          break;
+      const auto room = std::find_if(rooms.begin(), rooms.end(), [&](const auto& r) { return within(r, at); });
+      std::vector<gp_Pnt2d> body;
+      for (const gp_Pnt& p : f.outline) body.push_back(uv(p));
+      // The nearest clear place: on the fixture itself, else in its room; a place past its walls is never taken.
+      std::optional<gp_Pnt2d> best;
+      double bestCost = 1e300;
+      for (int ix = -12; ix <= 12; ++ix)
+        for (int iy = -12; iy <= 12; ++iy) {
+          const gp_Pnt2d c(at.X() + ix * 0.5 * unit, at.Y() + iy * 0.5 * unit);
+          const double cost = std::hypot(ix, iy) + (body.size() >= 3 && !within(body, c) ? 100.0 : 0.0);
+          if (cost >= bestCost - 1e-9 || (room != rooms.end() && !within(*room, c)) || !clear(c)) continue;
+          best = c;
+          bestCost = cost;
         }
+      if (best) at = *best;
       wordBoxes.push_back({gp_Pnt2d(at.X() + x0 * unit, at.Y() + y0 * unit), gp_Pnt2d(at.X() + x1 * unit, at.Y() + y1 * unit)});
     }
     const std::string tap = f.hot ? "mep_mark:mixed_tap" : "mep_mark:tap";
@@ -595,6 +630,13 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
           if (hit) inside.push_back({t0, t1});
         }
         std::sort(inside.begin(), inside.end());
+        // Lane sheeteyes2 (例題K の 2 階のトイレの排水管): a short run under the words from end to end is still a pipe: whole.
+        double hidden = 0.0, reached = 0.0;
+        for (const auto& [i0, i1] : inside) {
+          hidden += std::max(0.0, i1 - std::max(i0, reached));
+          reached = std::max(reached, i1);
+        }
+        if (hidden > 0.8) inside.clear();
         double from = 0.0;
         const auto put = [&](double u0, double u1) {
           if (u1 - u0 < 1e-6) return;
@@ -618,9 +660,35 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
         }
         if (from < 1.0) put(from, 1.0);
       };
-      for (std::size_t i = 1; i < r.points.size(); ++i) {
-        const gp_Pnt& a = r.points[i - 1];
-        const gp_Pnt& b = r.points[i];
+      std::vector<gp_Pnt> points = r.points;  // lane sheeteyes2: a run drawn to a kitchen's middle ends at its sink
+      for (const FixtureEnd& end : fixtureEnds) {
+        if (!(r.system == "drain" || r.system == "vent" ? end.drain : end.supply)) continue;
+        const gp_Pnt2d &from = end.from, &to = end.to;
+        const gp_Vec2d leg(from, to);
+        const gp_Vec more = gp_Vec(xd) * leg.X() + gp_Vec(yd) * leg.Y();
+        // Its end moved (with its riser there), not a leg added back from the old one: two mouths were read (例題J・K). The leg
+        // before kept square: its other end moves along with it, unless that is the run's far end.
+        const auto moveEnd = [&](std::vector<gp_Pnt>& run) {
+          std::size_t first = run.size();
+          while (first > 0 && uv(run[first - 1]).Distance(from) < 1.0) --first;
+          if (first == run.size() || first == 0) return;
+          const gp_Vec2d last(uv(run[first - 1]), from);
+          const gp_Vec2d along = std::abs(last.X()) >= std::abs(last.Y()) ? gp_Vec2d(leg.X(), 0) : gp_Vec2d(0, leg.Y());
+          const gp_Vec2d across = leg - along;
+          for (std::size_t k = first; k < run.size(); ++k) run[k].Translate(more);
+          if (across.Magnitude() < 1.0) return;
+          const gp_Vec shift = gp_Vec(xd) * across.X() + gp_Vec(yd) * across.Y();
+          if (first >= 2 && std::abs(gp_Vec2d(uv(run[first - 2]), uv(run[first - 1])).Dot(last)) < 1.0) run[first - 1].Translate(shift);
+          else run.insert(run.begin() + first, run[first].Translated(-shift));
+        };
+        moveEnd(points);
+        std::reverse(points.begin(), points.end());
+        moveEnd(points);
+        std::reverse(points.begin(), points.end());
+      }
+      for (std::size_t i = 1; i < points.size(); ++i) {
+        const gp_Pnt& a = points[i - 1];
+        const gp_Pnt& b = points[i];
         const bool aIn = a.Z() >= lowest && a.Z() < nextFloor, bIn = b.Z() >= lowest && b.Z() < nextFloor;
         const gp_Pnt2d pa = uv(a), pb = uv(b);
         const double length = pa.Distance(pb);
@@ -665,8 +733,8 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
           const bool drain = r.system == "drain";
           const gp_Pnt2d to = drain ? mark->second.second : mark->second.first;
           const double radius = (drain ? 0.8 : 1.0) * unit;
-          const gp_Pnt& end = start ? r.points.front() : r.points.back();
-          const gp_Pnt& next = start ? r.points[1] : r.points[r.points.size() - 2];
+          const gp_Pnt& end = start ? points.front() : points.back();  // (as moved to a kitchen's sink above: lane sheeteyes2)
+          const gp_Pnt& next = start ? points[1] : points[points.size() - 2];
           if (any) {
             const gp_Pnt2d a = uv(end);
             const double gap = a.Distance(to);

@@ -1,0 +1,20 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_f}"}},
+ {"tool": "change_device", "args": {"id": "78edade3-cea6-432d-955b-ae37c041d9ab", "position": [910, 3155, 1450]}, "note": "こんろ：レンジフードと一緒にずらす"},
+ {"tool": "change_device", "args": {"id": "39200947-1b81-4afb-a611-4ab763b883b3", "position": [910, 3305, 2700]}, "note": "レンジフードの排気の穴：筋かいに掛かっていた"},
+ {"tool": "change_device", "args": {"id": "eb5a69ba-50fe-4fa3-8883-a8421a9dbabe", "position": [3935, 150, 2700]}, "note": "LDK の給気口：間柱の真ん中だった"},
+ {"tool": "change_device", "args": {"id": "7f9f205d-1adc-4de3-ad66-33c6547580ec", "position": [10770, 340, 2700]}, "note": "和室の給気口：間柱の真ん中だった"},
+ {"tool": "change_device", "args": {"id": "094d6b41-8b7e-4f74-ae76-326f65945097", "position": [150, 3025, 5600]}, "note": "主寝室の給気口：間柱の真ん中だった"},
+ {"tool": "change_device", "args": {"id": "68ed93aa-ed30-4779-83a4-be5776a8673a", "position": [3025, 7130, 2700]}, "note": "浴室の換気扇：間柱の真ん中だった"},
+ {"tool": "change_stair", "args": {"id": "3e45516f-53ed-403a-869d-b6b9f489a464", "path": [[4095, 6235], [4095, 6825], [6630, 6825]], "turns": 3}, "note": "上がり切った所から東の壁まで 375 だった：登り口を南に、角を回り段にして東へ"},
+ {"tool": "set_equipment", "args": {"items": [{"kind": "ventilation", "name": "第3種換気（架空）", "count": 2, "model": "架空の品番（例題）", "value": "比消費電力 0.3 W/(m3/h)", "source": "架空（通し確認用の例題F）（品番も架空の品番（例題））"}, {"kind": "ventilation", "name": "浴室換気扇（架空）", "count": 1, "model": "架空の品番（例題）", "value": "比消費電力 0.3 W/(m3/h)", "source": "架空（通し確認用の例題F）（品番も架空の品番（例題））"}, {"kind": "hot_water", "name": "潜熱回収型給湯器（架空）", "value": "モード熱効率 83.7%", "source": "架空（通し確認用の例題F）"}, {"kind": "heating_cooling", "name": "ルームエアコン（架空）", "value": "エネルギー消費効率の区分（い）", "count": 4, "source": "架空（通し確認用の例題F）"}, {"kind": "lighting", "name": "LED 照明（架空）", "value": "全てLED", "source": "架空（通し確認用の例題F）"}]}, "note": "24 時間換気 2 台と浴室換気扇 1 台を分ける"},
+ {"tool": "set_site_drainage", "args": {"points": [{"kind": "sewage_basin", "at": [-1500, 5460], "name": "No.1"}, {"kind": "sewage_basin", "at": [-1500, 8600], "name": "No.2"}, {"kind": "sewage_basin", "at": [5460, 8600], "name": "No.3"}, {"kind": "sewage_basin", "at": [13200, 8600], "name": "No.4"}, {"kind": "sewage_basin", "at": [13200, 5460], "name": "No.5"}, {"kind": "public_basin", "at": [14400, 5460], "note": "φ200（架空）"}, {"kind": "rain_basin", "at": [12500, -1500], "name": "雨水浸透桝1"}, {"kind": "rain_basin", "at": [-1500, -1500], "name": "雨水浸透桝2"}, {"kind": "downspout", "at": [-100, 7380], "name": "1"}, {"kind": "downspout", "at": [-100, -100], "name": "2"}, {"kind": "downspout", "at": [11020, -100], "name": "3"}], "routes": [{"kind": "sewage", "points": [[-1500, 5460], [-1500, 8600], [5460, 8600], [13200, 8600], [13200, 5460], [14400, 5460]], "pipe": "VUφ100", "slope": "1/100"}, {"kind": "rain", "points": [[11020, -100], [12500, -1500]], "pipe": "VUφ100", "slope": "1/100"}, {"kind": "rain", "points": [[-100, 7380], [-700, 7380], [-700, -1500], [-1500, -1500]], "pipe": "VUφ100", "slope": "1/100"}, {"kind": "rain", "points": [[-100, -100], [-700, -100]], "pipe": "VUφ100", "slope": "1/100"}], "rain_outlet": "敷地内浸透（雨水浸透桝 2 か所）（架空）", "sewers": [{"points": [[16300, -6500], [16300, 13000]], "label": "公共下水道（分流式・汚水）φ200（架空）"}], "retaining_walls": [{"points": [[-3000, 10500], [-3000, -3500]], "height_mm": 1000, "structure": "RC造", "existing": true, "note": "（隣地側が低い）"}], "source": "架空の下水道台帳・現況測量図（例題F）"}, "note": "汚水ます No.5 が玄関ポーチの段の下だった"},
+ {"tool": "check_wall_quantity", "args": {}, "stop_on_error": false},
+ {"tool": "permit_checks", "args": {"stage": 9}, "stop_on_error": false},
+ {"tool": "render_drawing_set", "args": {}, "stop_on_error": false},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_f}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]

@@ -1,0 +1,16 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_h}"}},
+ {"tool": "change_device", "args": {"id": "8fd3bf49-ed86-4658-9ac7-fb5a524c8d05", "position": [3300, 150, 2730]}, "note": "和室の給気口：筋かいに掛かっていた"},
+ {"tool": "change_device", "args": {"id": "f31be121-85f4-4d03-88d2-5c94570335ca", "position": [7130, 1230, 2730]}, "note": "食堂・居間の給気口：筋かいに掛かっていた"},
+ {"tool": "change_device", "args": {"id": "fe8ec3c1-5eef-4cad-93e0-1777164050c7", "position": [150, 580, 5670]}, "note": "洋室②の給気口：筋かいに掛かっていた"},
+ {"tool": "change_device", "args": {"id": "34eff290-d4f4-460d-8e90-4ae0338abf91", "position": [7130, 1495, 5670]}, "note": "主寝室の給気口：間柱の真ん中だった"},
+ {"tool": "change_device", "args": {"id": "3f5cb28d-8907-4d46-9bf9-963fc7864708", "position": [4910, 10770, 2830]}, "note": "1 階トイレの換気扇：窓のまぐさに掛かっていた"},
+ {"tool": "check_wall_quantity", "args": {}, "stop_on_error": false},
+ {"tool": "permit_checks", "args": {"stage": 9}, "stop_on_error": false},
+ {"tool": "render_drawing_set", "args": {}, "stop_on_error": false},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_h}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]

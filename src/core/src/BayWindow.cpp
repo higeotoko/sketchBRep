@@ -938,6 +938,22 @@ std::vector<draw::Item> bayWindowItems(const Document& document, const draw::Vie
   return out;
 }
 
+std::string bayWindowInsulationNote(const Document& document, double floorLevel, bool plan) {
+  std::string names;
+  std::vector<OpeningRow> rows;
+  for (const BayWindowInfo& b : bayWindowsIn(document)) {
+    if (!document.isVisible(b.id) || (!std::isnan(floorLevel) && std::abs(b.floorLevel - floorLevel) > 600.0)) continue;
+    if (rows.empty()) rows = openingSchedule(document).rows;
+    std::string mark;
+    for (const OpeningRow& r : rows)
+      if (r.host == b.spec.host && r.openingId == b.openingId) mark = r.mark;
+    names += (names.empty() ? "" : "・") + b.name + (mark.empty() ? "" : "（" + mark + "）");
+  }
+  if (names.empty()) return {};
+  return names + "：出窓の床・天井・袖壁の断熱は未入力" +
+         (plan ? "。断熱ラインは外壁の通りに描いています（出窓の外へは回していません）。" : "（この表に入っていません）。");
+}
+
 // ---- For the openings' symbols, the fittings' solids and the 延焼ライン ----
 
 BayWindowFronts bayWindowFronts(const Document& document) {

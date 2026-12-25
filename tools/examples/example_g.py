@@ -373,7 +373,8 @@ def build(path: str) -> list[dict]:
         c.append(call("set_room_daylight", {"id": f"${key}.id", "kind": kind, "ventilation": vent}))
     c += [
         # 5. 階段（ホール・階段の北の端、西から東へ上がる）
-        call("create_stair", {"path": [[X2 + 260, x(5) + 455], [X2 + 260 + 2940, x(5) + 455]], "base": FL1, "top": FL2,
+        # レーン sheeteyes2：登り口の前が 195 しか無かったので、東へ寄せて踏面を 195 に（登り口の前 約 780、2 階の床の穴 X7〜X11 の中）。
+        call("create_stair", {"path": [[9040 - 2730, x(5) + 455], [9040, x(5) + 455]], "base": FL1, "top": FL2,
                               "width": 780, "risers": 15, "handrail": "both"}),
         # 6. 屋根：2階の上は切妻（棟は東西）。下屋は L 字（帯の西・袖）の片流れ、上端（X7）が 2 階の西の外壁に取り付く
         #    （辺 1 = X7 が壁の辺）。西へ下がる。熊本県の作成例の下屋と同じ形（レーン ownerans1）。
@@ -458,8 +459,10 @@ def build(path: str) -> list[dict]:
             "form_designer_authority": "神奈川県知事", "form_designer_number": "00005"}}),
         call("set_equipment", {"items": [
             # レーン smallfix10（docs/406 その 16 の 2 と同じ考え）：段階9「換気設備の品番」。例題は架空の品番と書き、出典もそう書く。
-            {"kind": "ventilation", "name": "第3種換気（架空）", "count": 3, "model": "架空の品番（例題）", "value": "比消費電力 0.3 W/(m3/h)",
+            {"kind": "ventilation", "name": "第3種換気（架空）", "count": 2, "model": "架空の品番（例題）", "value": "比消費電力 0.3 W/(m3/h)",
              "source": F + "（品番も架空の品番（例題））"},
+            {"kind": "ventilation", "name": "浴室換気扇（架空）", "count": 1, "model": "架空の品番（例題）", "value": "比消費電力 0.3 W/(m3/h)",
+             "source": F + "（品番も架空の品番（例題））"},  # 24 時間換気とは別の 1 台（レーン sheeteyes2）
             {"kind": "hot_water", "name": "潜熱回収型給湯器（架空）", "value": "モード熱効率 83.7%", "source": F},
             {"kind": "heating_cooling", "name": "ルームエアコン（架空）", "value": "エネルギー消費効率の区分（い）", "count": 5,
              "source": F},
@@ -509,15 +512,15 @@ def build(path: str) -> list[dict]:
         # レンジフード：排気フード イ形、有効換気量（架空の製品資料の値）。告示1826号 第三 の必要換気量と比べる。
         call("change_device", {"id": "$hood.id", "hood": "i", "flow_m3h": 450,
                                "flow_source": "架空のレンジフードの製品資料（静圧－風量。例題G）"}),
-        dev("supply_vent", [5005, 150, FL1 + 2100], [0, 1], "100φ FL+2100"),
-        dev("supply_vent", [8645, 150, FL1 + 2100], [0, 1], "100φ FL+2100"),
-        dev("supply_vent", [150, 5915, FL1 + 2100], [1, 0], "100φ FL+2100"),
-        dev("supply_vent", [5915, 150, FL2 + 2100], [0, 1], "100φ FL+2100"),
-        dev("supply_vent", [W - 150, 2500, FL2 + 2100], [-1, 0], "100φ FL+2100"),
-        dev("exhaust_fan", [3185, D - 150, FL1 + 2100], [0, 1], "100φ FL+2100"),
-        dev("exhaust_fan", [11375, YB - 150, FL2 + 2100], [0, 1], "24h 100φ 60 m³/h FL+2100"),
+        dev("supply_vent", [5125, 150, FL1 + 2100], [0, 1], "100φ FL+2100"),
+        dev("supply_vent", [8525, 150, FL1 + 2100], [0, 1], "100φ FL+2100"),
+        dev("supply_vent", [150, 5800, FL1 + 2100], [1, 0], "100φ FL+2100"),
+        dev("supply_vent", [5775, 150, FL2 + 2100], [0, 1], "100φ FL+2100"),
+        dev("supply_vent", [W - 150, 2415, FL2 + 2100], [-1, 0], "100φ FL+2100"),
+        dev("exhaust_fan", [3070, D - 150, FL1 + 2100], [0, 1], "100φ FL+2100"),
+        dev("exhaust_fan", [11235, YB - 150, FL2 + 2100], [0, 1], "24h 100φ 60 m³/h FL+2100"),
         # レーン exinput1（審査 B-13）：1 階の 24 時間換気の排気機（LDK の西の壁）。前はレンジフードと浴室の換気扇だけだった。
-        call("place_device", {"kind": "exhaust_fan", "position": [150, 1400, FL1 + 2100], "airflow": [-1, 0],
+        call("place_device", {"kind": "exhaust_fan", "position": [150, 1525, FL1 + 2100], "airflow": [-1, 0],
                               "note": "24h 100φ 120 m³/h FL+2100"}, save="fan24"),
         # 調理室の換気扇なので有効換気量も入れる（無いと火気使用室の換気が「入力不足」）。
         call("change_device", {"id": "$fan24.id", "flow_m3h": 120, "flow_source": "架空の換気扇の製品資料（静圧－風量。例題G）"}),
@@ -543,11 +546,11 @@ def build(path: str) -> list[dict]:
         dev("stop_valve", [15000, 6500, 0], note="20φ（架空）"),
         dev("service_point", [W + 400, 6000, FL2 + 1700], note="架空引込み（架空）"),
         dev("power_meter", [W + 400, 6500, FL1 + 1500]),
-        dev("distribution_board", [x(10), 5300, FL1 + 1800], note="主幹 50A（架空）"),
-        dev("vent_pipe", [5000, 9000, FL1], note="VP50（架空）"),
-        dev("vent_pipe", [11600, 2900, FL1], note="VP50（架空）"),
+        dev("distribution_board", [x(10) + 70, 5300, FL1 + 1800], note="主幹 50A（架空）"),
+        dev("vent_pipe", [4550, 7508, FL1], note="VP50（架空）"),
+        dev("vent_pipe", [11830, 2503, FL1], note="VP50（架空）"),
         dev("gas_meter", [-400, 5000, 0], note="都市ガス（架空）"),
-        dev("gas_cock", [500, 4150, FL1 + 600]),
+        dev("gas_cock", [200, 4960, FL1 + 600]),
         call("set_pipe_materials", {"rows": [
             {"system": "service", "place": "屋外埋設", "material": "水道用ポリエチレン二層管", "diameter": "20φ", "source": MEP_F},
             {"system": "water", "place": "床下・壁内", "material": "架橋ポリエチレン管", "diameter": "13・16φ",

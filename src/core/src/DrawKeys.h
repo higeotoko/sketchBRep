@@ -198,12 +198,12 @@ inline void add(Hasher& h, const ViewSpec::CutMark& x) {
 }
 inline void add(Hasher& h, const ViewSpec& x) {
   const auto& [kind, frame, hidden, fill, grid, levels, annotations, title, depth, sectionDepth, window, tags, excludeTags,
-               heightDims, wallsBelow, roadSlant, heightEnvelope, within, includeHidden, memberLabels, framingPreset, pilePlan,
+               heightDims, wallsBelow, roadSlant, heightEnvelope, heightEnvelopeAbove, within, includeHidden, memberLabels, framingPreset, pilePlan,
                bracingFloor, columnJoints, insulation, paperScale, cutMarks, hatchScale, layerLineWidth, roles, withoutRoles,
                rolesInKeys, roofZone, beamsAboveTo, mep, electrical, withoutSite, electricalInFull, electricalGroundOnly, forWork,
                workInFull] = x;
   addAll(h, kind, frame, hidden, fill, grid, levels, annotations, title, depth, sectionDepth, window, tags, excludeTags,
-         heightDims, wallsBelow, roadSlant, heightEnvelope, within, includeHidden, memberLabels, framingPreset, pilePlan,
+         heightDims, wallsBelow, roadSlant, heightEnvelope, heightEnvelopeAbove, within, includeHidden, memberLabels, framingPreset, pilePlan,
          bracingFloor, columnJoints, insulation, paperScale, cutMarks, hatchScale, layerLineWidth, roles, withoutRoles,
          rolesInKeys, roofZone, beamsAboveTo, mep, electrical, withoutSite, electricalInFull, electricalGroundOnly, forWork, workInFull);
 }
@@ -216,8 +216,8 @@ inline void add(Hasher& h, const View::MemberMark& x) {
   addAll(h, at, text, body, role, name, material, lengths, count, grade, spacing);
 }
 inline void add(Hasher& h, const View::BracingMark& x) {
-  const auto& [at, text, height, opening, room, beside, lo, hi, within, nearOnly, material, seenAt, target, outFrom, area, on] = x;  // lane look3, workfix1, drawpolish1
-  addAll(h, at, text, height, opening, room, beside, lo, hi, within, nearOnly, material, seenAt, target, outFrom, area, on);
+  const auto& [at, text, height, opening, room, beside, lo, hi, within, nearOnly, material, seenAt, others, target, outFrom, area, on] = x;  // lane look3, workfix1, drawpolish1
+  addAll(h, at, text, height, opening, room, beside, lo, hi, within, nearOnly, material, seenAt, others, target, outFrom, area, on);
 }
 inline void add(Hasher& h, const View::RoomTag& x) {
   const auto& [item, outline] = x;
