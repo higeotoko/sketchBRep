@@ -134,6 +134,13 @@ std::optional<double> ceilingOver(const std::vector<RoomCeiling>& ceilings, cons
   return std::nullopt;
 }
 
+bool deviceOfStoreyBelow(const std::vector<RoomCeiling>& ceilings, const gp_Pnt& at, double cutZ) {
+  return std::any_of(ceilings.begin(), ceilings.end(), [&](const RoomCeiling& c) {
+    return c.nextFloorZ <= cutZ + 1.0 && c.floorZ <= at.Z() + 1.0 && at.Z() <= c.ceilingZ + 1.0 && at.Z() < c.nextFloorZ - 1.0 &&
+           inside(c.outline, at.X(), at.Y());
+  });
+}
+
 // docs/lanes/smallfix4.md: the ordinance's name without its article (「横浜市火災予防条例 第35条の3」 → 「横浜市火災予防条例」),
 // for the exemption's own article after it.
 static std::string ordinanceName(const RegionSource& s) {

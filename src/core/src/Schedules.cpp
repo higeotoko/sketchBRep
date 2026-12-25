@@ -42,6 +42,7 @@
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
 #include "sbr/doc/DistrictPlan.h"  // lane district
 #include "sbr/doc/Porch.h"  // docs/lanes/porch.md
+#include "sbr/doc/PlanPlaces.h"  // docs/lanes/houses5.md
 #include "sbr/doc/BalconyArea.h"  // docs/lanes/smallfix6.md
 #include "sbr/doc/BayWindow.h"  // docs/lanes/baywindow.md
 #include <BRepClass3d_SolidClassifier.hxx>
@@ -1936,6 +1937,7 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
     }
     if (!words.empty()) out.push_back({"納まらない所（基礎・床・玄関）", "要確認", words, ids, true});
   }
+  addPlanPlaceChecks(document, out);  // lane houses5
   // docs/334: the devices the plan is to show where they are (規則第1条の3 表1 の平面図).
   {
     int smoke = 0, heat = 0, supply = 0, exhaust = 0, cooking = 0;
@@ -6099,11 +6101,12 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
 }
 
 namespace {
-// The stages read from the model alone (the site stage is read in the app: it shows its own rows). Lane permitspeed: the
+// The stages read from the model alone. Lane permitspeed: the
 // rows kept with the document (permitStageRows): stages 11 and 12 and the marks ask for every stage.
 std::vector<std::pair<std::string, std::vector<PermitCheck>>> modelStages(const Document& document) {
-  return {{"2 通り芯", permitStageRows(document, 2)},   {"3 平面", permitStageRows(document, 3)},
-          {"5 階段", permitStageRows(document, 5)},     {"6 屋根・庇・バルコニー", permitStageRows(document, 6)},
+  // Lane houses5: 1 and 4 too: a 付近見取図 未入力 in stage 1 was not among 「残りのある工程」 of stages 11 and 12.
+  return {{"1 敷地", permitStageRows(document, 1)},     {"2 通り芯", permitStageRows(document, 2)},   {"3 平面", permitStageRows(document, 3)},
+          {"4 居室・採光・換気", permitStageRows(document, 4)}, {"5 階段", permitStageRows(document, 5)},     {"6 屋根・庇・バルコニー", permitStageRows(document, 6)},
           {"7 耐力壁", permitStageRows(document, 7)},    {"8 基礎", permitStageRows(document, 8)},
           {"9 省エネ・設備", permitStageRows(document, 9)}, {"10 立面・断面", permitStageRows(document, 10)}};
 }
@@ -6185,7 +6188,7 @@ std::vector<PermitCheck> permitOutputChecks(const Document& document) {
   }
   out.push_back({"申請用出力", "保留",
                  "申請先・適用法令・必要図書を確かめるまで、申請用の出力はしません。" +
-                     (stages == 0 ? std::string("\nモデルから見る工程の残りはありません（敷地・居室の工程と、各工程の未評価の行は残ります）。")
+                     (stages == 0 ? std::string("\nモデルから見る工程の残りはありません（各工程の未評価の行は残ります）。")
                                   : "\n残りのある工程：" + left),
                  {}, true});
   out.push_back({"検討用の出力", "出せます",

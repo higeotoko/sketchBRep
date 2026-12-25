@@ -6024,6 +6024,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           // docs/lanes/gfix.md (例題G 1): not one above its room's ceiling (in the space over it; stage 3 asks).
           if (!roomCeilingsRead) roomCeilingList = doc::roomCeilings(document), roomCeilingsRead = true;
           if (const auto ceiling = doc::ceilingOver(roomCeilingList, p); ceiling && p.Z() > *ceiling + 1.0) continue;
+          // Lane houses5: nor one of the storey below (a detector high on its ceiling, within the depth the plan looks down).
+          if (doc::deviceOfStoreyBelow(roomCeilingList, p, cutZ)) continue;
           const auto device = o.attributes.find("device");
           if (device == o.attributes.end() || device->second == doc::kCeilingHatchKind) continue;  // lane ceiling1: the 天井伏図's
           // Lane mep1: the services' points on the services plans (with the water heater), the others on the plans.

@@ -27,6 +27,7 @@
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/EarthFloor.h"  // docs/lanes/doma.md
 #include "sbr/doc/Porch.h"  // docs/lanes/porch.md
+#include "sbr/doc/PlanPlaces.h"  // docs/lanes/houses5.md
 #include "sbr/doc/Zoning.h"  // lane sitedraw
 #include "sbr/doc/DistrictPlan.h"  // lane district
 #include "sbr/doc/OpeningFrame.h"  // docs/lanes/smallfix6.md
@@ -340,7 +341,7 @@ void balconyArgs(const doc::Modeler& m, const json& a, doc::Modeler::BalconySpec
   if (a.contains("wrap_length")) s.wrapLength = number(a, "wrap_length");
   if (a.contains("waterproof")) s.waterproof = text(a, "waterproof");  // lane persona3a (K-11)
   if (a.contains("drain")) s.drain = text(a, "drain");
-  if (s.waterproof.size() > 120 || s.drain.size() > 120) throw ApiError("'waterproof' and 'drain' are at most 120 characters");
+  if (doc::letterCount(s.waterproof) > 120 || doc::letterCount(s.drain) > 120) throw ApiError("'waterproof' and 'drain' are at most 120 characters");  // lane houses5
 }
 
 json balconyJson(const std::string& id, const doc::Modeler::BalconySpec& s) {
@@ -1617,6 +1618,20 @@ json generateFrameCommand(doc::Modeler& m, const json& given) {
     fromWalls = report;
   }
   const auto wallsAnswer = [&](const doc::Document& after, json& result) {
+    // Lane houses5: the columns this frame put in the middle of a room by itself, said with the room's name (they were only in
+    // added_supports, by their grid point, and no check said more): in the warnings, so in the short answer and the preview bar too.
+    {
+      std::vector<doc::RoomColumn> mine;
+      for (auto& c : doc::columnsInRooms(after))
+        if (c.frame == result.value("frame", std::string())) mine.push_back(std::move(c));
+      if (!mine.empty()) {
+        if (!result.contains("warnings") || !result["warnings"].is_array()) result["warnings"] = json::array();
+        result["warnings"].push_back(doc::roomColumnsWords(mine));
+        for (const auto& c : mine)
+          result["columns_in_rooms"].push_back({{"id", c.id}, {"room", c.roomName}, {"room_id", c.room}, {"level", c.level},
+                                                {"at", {c.x, c.y}}, {"for_beam_joint", c.joint}});
+      }
+    }
     if (fromWalls.is_null()) return;
     json r = fromWalls;
     r.erase("decided");
@@ -2196,23 +2211,60 @@ json setRoomFinishOne(doc::Modeler& m, const json& a) {
               {"fittings", finish.fittings}, {"ceiling_shape", finish.slopedCeiling ? "sloped" : "flat"}};
 }
 
+// Lane houses5: the answer says the room each device came to be in, and what is odd with its place: a vent 800 m off the house, or
+// one on the centre line of a wall that was in no room, were taken without a word. The lights' own answer says theirs (placed_as).
+struct DevicePlaces {
+  const doc::Document& document;
+  std::map<doc::ObjectId, doc::Modeler::DeviceInfo> devices;
+  doc::StoreyRooms rooms;
+  explicit DevicePlaces(const doc::Document& d) : document(d), rooms(d) {
+    for (auto& device : doc::Modeler::devicesIn(d)) devices.emplace(device.id, device);
+  }
+  // {room: {id, name, level} | null, note?}
+  json of(const std::string& id) const {
+    json out = {{"room", nullptr}};
+    const auto it = devices.find(id);
+    if (it == devices.end()) return out;
+    const doc::RoomInfo* room = rooms.of(it->second);
+    if (room) out["room"] = {{"id", room->id}, {"name", room->name}, {"level", room->level}};
+    static const std::set<std::string> ofRooms{"smoke_detector", "heat_detector", "exhaust_fan", "range_hood", "supply_vent", "cooking_appliance"};
+    if (const auto off = doc::deviceOffHouse(document, it->second))
+      out["note"] = "建物から " + std::to_string(std::llround(*off)) + " mm 離れた所に置きました。位置の数を確かめます（change_device の position で動かせます）";
+    else if (!room && !rooms.empty() && ofRooms.count(it->second.kind))
+      out["note"] = "どの室の中でもありません（壁の外、壁の芯の上、又は室を置いていない所）。室の側へ寄せるか、給気口・換気扇は airflow の向きを確かめます"
+                    "（階段など室を置いていない所の感知器は、このままでかまいません）";
+    return out;
+  }
+};
+
 json placeDevices(doc::Modeler& m, const json& a) {
   std::optional<doc::LightModel> rooms;
   if (a.contains("devices")) {
     const json made = eachItem(m, a, "devices", "Place devices", [&](doc::Modeler& to, const json& d) { return placeDeviceOne(to, d, rooms); });
     json ids = json::array();
     for (const json& d : made) ids.push_back(d.at("id"));
-    return json{{"ids", ids}, {"count", ids.size()}};
+    json out = {{"ids", ids}, {"count", ids.size()}, {"rooms", json::array()}};
+    const DevicePlaces places(m.document());
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+      const json place = places.of(ids[i].get<std::string>());
+      out["rooms"].push_back(place.at("room").is_null() ? json(nullptr) : place.at("room").at("name"));
+      if (place.contains("note")) out["notes"].push_back("devices " + std::to_string(i + 1) + "：" + place.at("note").get<std::string>());
+    }
+    return out;
   }
+  const auto told = [&](json r) {
+    if (!doc::isLightDeviceKind(textOr(a, "kind", {}))) r.update(DevicePlaces(m.document()).of(r.at("id").get<std::string>()));
+    return r;
+  };
   bool any = false;
   for (const char* k : kDeviceSettingKeys) any = any || a.contains(k);
-  if (!any) return placeDeviceOne(m, a, rooms);
+  if (!any) return told(placeDeviceOne(m, a, rooms));
   const int openBefore = m.history().groupDepth();
   m.history().beginGroup("Place device");
   try {
     json r = placeDeviceOne(m, a, rooms);
     m.history().endGroup();
-    return r;
+    return told(std::move(r));
   } catch (...) {
     m.history().abortTo(openBefore);
     throw;
@@ -2317,36 +2369,7 @@ json permitChecksRows(doc::Modeler& m, const json& a) {
 // place_device / change_device: each device with the keys those take, its legend label and the room it is in
 // (a closed room of its storey whose outline has it; the storey up to the next floor level).
 json devicesJson(const doc::Document& document) {
-  struct Room {
-    doc::RoomInfo info;
-    double z0 = 0, z1 = 0;
-  };
-  std::vector<double> floors;
-  for (const doc::FloorLevel& l : document.settings().levels) floors.push_back(l.elevation);
-  std::sort(floors.begin(), floors.end());
-  std::vector<Room> rooms;
-  for (doc::RoomInfo& r : doc::Modeler::roomsIn(document)) {
-    if (!r.closed || r.centre.size() < 3) continue;
-    Room room;
-    room.z0 = r.at.Z() - 1.0;
-    room.z1 = r.at.Z() + 3000.0;
-    for (double f : floors)
-      if (f > r.at.Z() + 1.0) {
-        room.z1 = f;
-        break;
-      }
-    room.info = std::move(r);
-    rooms.push_back(std::move(room));
-  }
-  const auto inside = [](const std::vector<gp_Pnt>& outline, double x, double y) {
-    bool in = false;
-    for (std::size_t i = 0, j = outline.size() - 1; i < outline.size(); j = i++) {
-      const gp_Pnt& a = outline[i];
-      const gp_Pnt& b = outline[j];
-      if ((a.Y() > y) != (b.Y() > y) && x < (b.X() - a.X()) * (y - a.Y()) / (b.Y() - a.Y()) + a.X()) in = !in;
-    }
-    return in;
-  };
+  const doc::StoreyRooms rooms(document);  // lane houses5: a vent on its wall's centre line in the room it serves, as stage 3 reads it
   std::map<doc::ObjectId, std::string> guards;  // lane drawpolish1
   std::map<doc::ObjectId, doc::VentOutlet> outlets;  // lane refcompare5
   for (const doc::VentOutlet& v : doc::ventOutlets(document)) guards[v.id] = v.guard, outlets[v.id] = v;
@@ -2366,11 +2389,7 @@ json devicesJson(const doc::Document& document) {
               {"flow_m3h", d.flowM3h ? json(*d.flowM3h) : json(nullptr)}, {"flow_source", d.flowSource},
               {"system", doc::mepSystemOf(d.kind)}};  // lane mep1: electrical / plumbing / gas, "" for the others
     json room = nullptr;
-    for (const Room& r : rooms)
-      if (d.position.Z() >= r.z0 && d.position.Z() < r.z1 && inside(r.info.centre, d.position.X(), d.position.Y())) {
-        room = {{"id", r.info.id}, {"name", r.info.name}, {"level", r.info.level}};
-        break;
-      }
+    if (const doc::RoomInfo* in = rooms.of(d)) room = {{"id", in->id}, {"name", in->name}, {"level", in->level}};
     j["room"] = room;
     if (const auto it = outlets.find(d.id); it != outlets.end()) j["product"] = it->second.product, j["duct"] = it->second.duct;  // lane refcompare5
     if (const auto it = lights.find(d.id); it != lights.end()) addLightJson(j, it->second, lightRooms, letters);
@@ -2663,7 +2682,8 @@ const std::vector<CommandDef>& commands() {
        "change_device takes (cooking_appliance: fuel city_gas|lpg|kerosene|electric, heat kW, sealed; range_hood: hood i (イ形)|ro (ロ形)|none; "
        "range_hood and exhaust_fan: flow_m3h, flow_source; outside_guard, product, duct)}] places many in ONE call and ONE undo step "
        "(all or none; 'ids' in the order given, a refused one named by its number). The same change_device keys on one "
-       "device are set on it after it is placed. "
+       "device are set on it after it is placed. The answer says the 'room' each is in (null: none; 'rooms' in the list's order) and a "
+       "'note' when it is off the house or in no room: look at it. "
        "Lane light1 (docs/lanes/light1.md): for the 電灯・コンセント図 (drawing choice electrical_plans; on no permit sheet): "
        "ceiling_light, downlight, wall_light, switch, switch_3way, outlet, data_outlet (LAN), tv_outlet, ac_indoor, ac_outdoor, "
        "intercom_main (インターホン親機), intercom_door (玄関子機), heater_remote (給湯器リモコン). "
@@ -5616,6 +5636,8 @@ const std::vector<CommandDef>& commands() {
                "required": ["floor_area_limit_percent"]}),
        [](doc::Modeler& m, const json& a) {
          const auto zone = doc::siteHeightConditions(m.document()).zone;
+         if (zone.empty())  // lane houses5: with the command's name (計画概要の用途地域 is another input)
+           throw ApiError("先に敷地の「高さ制限の条件」で用途地域を登録します（AI は set_site_height_conditions の zone。計画概要の用途地域とは別の入力です）");
          const auto row = must(doc::roadHeightTableValues(zone, number(a, "floor_area_limit_percent")));
          return json{{"zone", zone}, {"table_item", row.item}, {"slope", row.slope},
                      {"application_distance_mm", row.applicationDistanceMm}, {"wide_road_rule", row.hasWideRoadRule},
@@ -7137,7 +7159,7 @@ const std::vector<CommandDef>& commands() {
        "docs/318: the height study (高さ制限の合成) as the person gives its figures, kept with the model for the current "
        "site (used while the site's outline, zone and district stay the same): ground_z (mm, model Z), road {edge_z (the "
        "slant's height at the site-side road boundary before setback, model Z), slope, width_m, distance_m (application "
-       "distance), setback_m}, neighbor {rise_m, slope}, north_rise_m (5 or 10), district (bool), single_north_road (bool), "
+       "distance), setback_m}, neighbor {rise_m, slope}, north_rise_m (5 or 10; left out where the zone has no 北側斜線), district (bool), single_north_road (bool), "
        "boundaries [[[x,y,z],[x,y,z]], ...] (the confirmed neighbour edges). clear: true takes it away. Never guess a "
        "figure: these are the person's. The drawing set draws the road slant from it. One undo step. "
        "docs/lanes/height2.md: on a site with two or more roads (令132条) the road slant runs per zone (road_zones); "
@@ -7168,7 +7190,7 @@ const std::vector<CommandDef>& commands() {
            s.neighbor = doc::HeightLimitStudy::Neighbor{number(a.at("neighbor"), "rise_m") * 1000, number(a.at("neighbor"), "slope")};
          if (a.contains("north_rise_m")) {
            const double rise = number(a, "north_rise_m");
-           if (rise != 5 && rise != 10) throw ApiError("north_rise_m は 5 か 10 です");
+           if (rise != 5 && rise != 10) throw ApiError("north_rise_m は 5 か 10 です（北側斜線の無い用途地域では、north_rise_m を書きません）");
            s.northRiseMm = rise * 1000;
          }
          s.district = a.value("district", false);
@@ -7295,7 +7317,14 @@ const std::vector<CommandDef>& commands() {
                "product": {"type": "string"}, "use": {"type": "string"}, "circuit": {"type": "string"}, "front": {"type": "array", "items": {"type": "number"}}, "snap": {"type": "boolean"},
                "confirmed": {"type": "boolean"}},
                "required": ["id"]}),
-       [](doc::Modeler& m, const json& a) { return changeDeviceOne(m, a); }},
+       [](doc::Modeler& m, const json& a) {
+         json r = changeDeviceOne(m, a);
+         const std::string id = text(a, "id");
+         if (!a.contains("position")) return r;
+         for (const auto& d : doc::Modeler::devicesIn(m.document()))  // lane houses5: moved, the room it is in now
+           if (d.id == id && !doc::isLightDeviceKind(d.kind)) r.update(DevicePlaces(m.document()).of(id));
+         return r;
+       }},
       {"set_joint_products",
        "docs/382 (A1-2): the product chosen per joint mark of 告示1460号 表三, optional (without one the mark's method "
        "「又はこれらと同等以上の接合方法」 stands, as the MLIT manual's sample 使用金物一覧 writes it): 'items' [{mark "

@@ -37,6 +37,7 @@
 #include "sbr/doc/DistrictPlan.h"  // lane district
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/RoadZones.h"  // docs/lanes/height2.md
+#include "sbr/doc/PlanPlaces.h"  // docs/lanes/houses5.md
 #include "sbr/doc/ShadowRegulation.h"  // docs/lanes/height2.md
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/SiteDrainage.h"
@@ -726,6 +727,12 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
       for (const auto& t : c.targets) ids << QString::fromStdString(t);
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
                        translated("こんろ・フードを選ぶ"), Action::SelectObjects, c.attention, ids.join(QLatin1Char('\n'))});
+      continue;
+    }
+    // Lane houses5: a post in the middle of a room, a device off the house: selected and brought into view.
+    if (stage == 3 && (c.item == doc::kRoomColumnsItem || c.item == doc::kStrayDevicesItem)) {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("その場所を見る（%1 個）").arg(ids.size()), Action::ShowObjects, c.attention, ids.join(QLatin1Char('\n'))});
       continue;
     }
     // docs/lanes/energy1.md (A3-2 段1): the envelope's input table and the floor areas open their tables.

@@ -631,6 +631,7 @@ std::string permitRowCommand(int stage, const std::string& item) {
       {1, "塀", "set_site_fences"}, {1, "ポーチ・外の段", "make_porch"},
       {2, "階（レベル）", "set_levels"}, {2, "通り芯", "create_grid"}, {2, "壁と通り芯", "pin_to_grid"},
       {2, "柱・梁と通り芯", "pin_to_grid"}, {2, "壁と階", "assign_levels"},
+      {3, "室の中に立つ柱", "generate_frame"}, {3, "建物から離れた機器", "change_device"},  // lane houses5
       {3, "*の平面", "create_room"}, {3, "住宅用防災機器", "place_device"}, {3, "換気経路", "place_device"},
       {3, "給気口・排気機の位置", "place_device"}, {3, "給気・排気能力の確かめ方", "set_room_ventilation"},
       {3, "機械換気の方式", "set_room_ventilation"}, {3, "居室の空気圧", "set_room_ventilation"},

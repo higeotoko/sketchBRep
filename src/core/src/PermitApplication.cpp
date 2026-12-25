@@ -1008,11 +1008,13 @@ class Face {
     item(label, {}, need);
   }
   // Slots: the parts of an item written together (「（一級）建築士（国土交通大臣）登録第12345号」); `filled`: every part given.
-  void slots(const std::string& label, const std::string& value, bool filled, bool anyGiven, Need need = Need::Required) {
+  // Lane houses5: `blanks`: what is not given, for the check's list (「営業所名 未入力」 was said of a 許可番号 not given).
+  void slots(const std::string& label, const std::string& value, bool filled, bool anyGiven, Need need = Need::Required,
+             const std::string& blanks = {}) {
     topLevel(label);
     if (!anyGiven) return item(label, {}, need);
     if (!filled && need == Need::Required) {
-      missing(label);
+      missing(label + (blanks.empty() ? std::string() : "（" + blanks + "）"));
       return face_.table.rows.push_back({label, value + "　未入力の所あり"});
     }
     face_.table.rows.push_back({label, value});
@@ -1090,19 +1092,29 @@ std::string in(int n, const std::string& s) {
   return out + s;
 }
 
+// The names of the values not given, in one line.
+std::string blanksOf(const std::vector<std::pair<const char*, std::string>>& values) {
+  std::string out;
+  for (const auto& [name, value] : values)
+    if (value.empty()) out += (out.empty() ? "" : "・") + std::string(name);
+  return out;
+}
+
 // 第二面 2・3・5 欄 (and the 概要書's 第一面): a 建築士's 資格, 氏名, 事務所, 郵便番号, 所在地, 電話番号 (ト: 設計図書).
 void architect(Face& f, const std::string& role, int depth, Need need, const char* lastItem) {
   const auto v = [&](const std::string& k) { return f.v(role + "_" + k); };
   const std::string grade = v("grade"), authority = v("authority"), number = v("number");
   f.slots(in(depth, "【イ．資格】"), "（" + grade + "）建築士　（" + authority + "）登録第" + number + "号",
-          !grade.empty() && !authority.empty() && !number.empty(), !grade.empty() || !authority.empty() || !number.empty(), need);
+          !grade.empty() && !authority.empty() && !number.empty(), !grade.empty() || !authority.empty() || !number.empty(), need,
+          blanksOf({{"級別", grade}, {"登録した大臣・知事名", authority}, {"登録番号", number}}));
   f.item(in(depth, "【ロ．氏名】"), v("name"), need);
   const std::string og = v("office_grade"), op = v("office_prefecture"), on = v("office_number"), office = v("office");
   // Lane formcheck1: a 建築士 in no 事務所 (様式の注意 3③: then the 住所 is the person's own).
   if (saidNone(office)) f.item(in(depth, "【ハ．建築士事務所名】"), "なし（建築士事務所に属していない）");
   else f.slots(in(depth, "【ハ．建築士事務所名】"),
           "（" + og + "）建築士事務所（" + op + "）知事登録第" + on + "号" + (office.empty() ? "" : "　" + office),
-          !og.empty() && !op.empty() && !on.empty() && !office.empty(), !og.empty() || !op.empty() || !on.empty() || !office.empty(), need);
+          !og.empty() && !op.empty() && !on.empty() && !office.empty(), !og.empty() || !op.empty() || !on.empty() || !office.empty(), need,
+          blanksOf({{"事務所の級別", og}, {"登録した知事名", op}, {"登録番号", on}, {"事務所の名前", office}}));
   f.item(in(depth, "【ニ．郵便番号】"), v("postcode"), need);
   f.item(in(depth, "【ホ．所在地】"), v("address"), need);
   f.item(in(depth, "【ヘ．電話番号】"), v("phone"), need);
@@ -1152,7 +1164,8 @@ void contractor(Face& f) {
     f.slots(in(1, "【ロ．営業所名】"), "建設業の許可　なし" + (office.empty() ? "" : "　" + office), !office.empty(), true, need);
   else
     f.slots(in(1, "【ロ．営業所名】"), "建設業の許可（" + by + "）第" + number + "号" + (office.empty() ? "" : "　" + office),
-            !office.empty() && !by.empty() && !number.empty(), !office.empty() || !by.empty() || !number.empty(), need);
+            !office.empty() && !by.empty() && !number.empty(), !office.empty() || !by.empty() || !number.empty(), need,
+            blanksOf({{"建設業の許可の大臣・知事名", by}, {"許可番号", number}, {"営業所の名前", office}}));
   f.item(in(1, "【ハ．郵便番号】"), f.v("contractor_postcode"), need);
   f.item(in(1, "【ニ．所在地】"), f.v("contractor_address"), need);
   f.item(in(1, "【ホ．電話番号】"), f.v("contractor_phone"), need);

@@ -134,6 +134,8 @@ TEST_F(FormCheck1, TheContractorsLicenseIsAskedForAndWritten) {
   house();
   outline({{"form_contractor_name", "試験工務店"}, {"form_contractor_office", "本店"}});
   EXPECT_TRUE(missing(kSecond, "【ロ．営業所名】"));
+  // Lane houses5: and which part of it: the 営業所's name is given, the 許可 is not.
+  EXPECT_TRUE(missing(kSecond, "【ロ．営業所名】（建設業の許可の大臣・知事名・許可番号）")) << json(face(kSecond).missing).dump();
   outline({{"form_contractor_license_authority", "神奈川県知事"}, {"form_contractor_license_number", "123456"}});
   EXPECT_EQ(item(kSecond, "【ロ．営業所名】"), "建設業の許可（神奈川県知事）第123456号　本店");
   EXPECT_FALSE(missing(kSecond, "【ロ．営業所名】"));

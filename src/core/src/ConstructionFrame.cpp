@@ -6304,6 +6304,25 @@ struct Plan {
       if (value == id) return key;
     return "eave_top";
   }
+  // Lane houses5: a first-storey column asked for (columns) where no 土台 runs: no 立上り is made under it either (the foundation
+  // follows the sills), which only check_foundation_supports said, afterwards.
+  void askedColumnsWithoutSill() {
+    std::string names;
+    std::set<std::pair<int, int>> told;
+    for (const auto& node : inputs.value("columns", json::array())) {
+      const json& pair = node.is_object() && node.contains("at") ? node.at("at") : node;
+      if (!pair.is_array() || pair.size() != 2 || !pair[0].is_number_integer() || !pair[1].is_number_integer()) continue;
+      const int i = pair[0], j = pair[1];
+      const Piece* column = pieceByKey(columnKey(i, j, 1));
+      if (!column || !told.insert({i, j}).second) continue;
+      const gp_Pnt foot = column->from;
+      if (std::any_of(pieces.begin(), pieces.end(), [&](const Piece& s) { return s.hardware.empty() && s.role == "sill" && onSegment(s, foot); })) continue;
+      names += (names.empty() ? "" : "、") + pointName(i, j);
+    }
+    if (!names.empty())
+      warnings.push_back("足した 1 階の柱（columns）" + names + " の下に土台がありません。土台も基礎の立上りも付かないので、柱が基礎まで届きません。"
+                         "その通りに内部の土台（interior_sills）を入れて基礎を作り直すか、柱を壁の線の上へ移します。");
+  }
   bool supportColumn(int storey, int i, int j, double base, double top, const std::string& forKey) {
     const std::string key = columnKey(i, j, storey);
     const std::string stem = "column/" + std::to_string(i) + "/" + std::to_string(j) + (storey == 1 ? "" : "/2");
@@ -8306,6 +8325,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     plan.panels();
     // Lane posts (D-5): every second-storey column with no column under it told and marked 上階柱 on its 受け梁.
     plan.upperColumnsOnBeams();
+    plan.askedColumnsWithoutSill();  // lane houses5
     if (!keep.empty() && !plan.openings.empty())
       plan.warnings.push_back("保持した手編集部材と開口の関係は未評価です。生成計画の競合警告とは別に確認します。");
     Object root;
