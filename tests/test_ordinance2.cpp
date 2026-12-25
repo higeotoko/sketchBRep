@@ -277,6 +277,11 @@ TEST_F(Ordinance2, ThePrefecturesShadowTableIsNotTheLastWord) {
     return sbr::doc::shadowRegulationCheck(modeler.document());
   };
   ok("set_site_height_conditions", {{"zone", "low_1"}, {"district", "none"}, {"source", "架空の都市計画図"}});
+  // Lane lawsafe1: 対象外 only where the ground, the storeys and the roof are given (a wall alone has no height yet).
+  EXPECT_EQ(wall(6000).result, "要確認");
+  ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", 500}}, {{"name", "2FL"}, {"elevation", 3400}}}}});
+  const std::string roof = ok("create_box", {{"origin", {6000, 6000, 0}}, {"width", 1000}, {"depth", 1000}, {"height", 6500}})["id"];
+  ok("set_attribute", {{"ids", {roof}}, {"key", "kind"}, {"value", "roof"}});
   EXPECT_EQ(wall(6000).result, "対象外");  // 7 m or less: whatever the ordinance
   const auto r = wall(8000);
   EXPECT_NE(r.result, "対象外") << r.summary;
