@@ -109,7 +109,7 @@ TEST_F(CodeReview4, ARefusedStepOfALooseBatchLeavesNothing) {
   const auto undo = m.history().undoCount();
   const json done = ok("batch", {{"atomic", false},
                                  {"commands", {step("create_box", {{"origin", {0, 0, 0}}, {"width", 100}, {"depth", 100}, {"height", 100}}),
-                                               step("move", {{"ids", {"$1.id", "none"}}, {"vector", {50, 0, 0}}}),
+                                               step("rename", {{"id", "none"}, {"name", "x"}}),
                                                step("create_box", {{"origin", {0, 0, 0}}, {"width", 300}, {"depth", 300}, {"height", 300}})}}});
   EXPECT_TRUE(done["results"][0]["ok"].get<bool>());
   EXPECT_FALSE(done["results"][1]["ok"].get<bool>());
@@ -216,13 +216,15 @@ TEST_F(CodeReview4, TwoFoundationsAreNotOneDepth) {
 // A window marked 「W1」 by hand is an outer one still; the two hands of one door under one mark are not 「違う物」.
 TEST_F(CodeReview4, AMarkByHandDoesNotMakeAnOpeningAnInnerOne) {
   levels({{"GL", -500}, {"1FL", 0}});
-  const json outer = box(0, 2600);
-  const std::string inner = ok("create_wall", {{"points", {{4000, 0}, {4000, 6000}}}, {"type", "interior_board"}, {"height", 2600}})["ids"][0];
+  box(0, 2600);
+  ok("create_wall", {{"points", {{4000, 0}, {4000, 6000}}}, {"type", "interior_board"}, {"height", 2600}});
   ok("place_openings", {{"at", {2000, 0, 1000}}, {"face_normal", {0, -1, 0}}, {"width", 1650}, {"height", 1100}, {"sill", 900}, {"fitting", {{"type", "sliding_double"}}}});
   for (const auto& [y, hinge] : {std::pair{1500.0, "left"}, std::pair{4500.0, "right"}})
     ok("place_openings", {{"at", {4000, y, 1000}}, {"width", 750}, {"height", 2000}, {"sill", 0}, {"fitting", {{"type", "swing_single"}, {"hinge", hinge}, {"swing", "in"}}}});
-  ok("set_opening_mark", {{"host", outer[0]}, {"mark", "W1"}});
-  ok("set_opening_mark", {{"host", inner}, {"mark", "D9"}});
+  std::map<std::string, std::string> marks;  // by the wall the opening is in (a wall another one meets may be in parts)
+  for (const auto& r : openingSchedule(m.document()).rows) marks[r.host] = r.inner ? "D9" : "W1";
+  ASSERT_EQ(marks.size(), 2u);
+  for (const auto& [host, mark] : marks) ok("set_opening_mark", {{"host", host}, {"mark", mark}});
   const auto words = joineryWords(m.document());
   ASSERT_TRUE(words.count("W1") && words.count("D9"));
   EXPECT_FALSE(words.at("W1").inner);
