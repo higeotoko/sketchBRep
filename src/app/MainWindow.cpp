@@ -704,6 +704,8 @@ void MainWindow::buildUi() {
       commitMeasurement();
       return;
     }
+    // A radius or a thickness is typed before or after the edges are clicked: it stays for them.
+    if (dynamic_cast<SurfaceTool*>(active_)) return;
     userTyping_ = false;
     measurementFresh_ = true;
     shownValue_ = measurement_->text();

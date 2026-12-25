@@ -279,6 +279,21 @@ class GuiModelTools1 : public QObject {
     QCOMPARE(s.w.selection(), std::vector<doc::ObjectId>{a});
   }
 
+  // A radius typed before the edge is clicked is that edge's (a number left over from drawing is dropped by a click).
+  void aRadiusTypedBeforeTheEdgeStays() {
+    Scene s;
+    QVERIFY(s.setUp());
+    const doc::ObjectId a = s.box(0, 0, 2000, 1000, 500);
+    const double before = geom::volume(s.m().document().worldShape(a));
+    s.vp->syncNow();
+    s.w.activateTool(ToolId::Fillet);
+    s.keys(QStringLiteral("100"));
+    s.click(s.at(1000, 0, 500));  // the front top edge
+    s.enter();
+    const double cut = before - geom::volume(s.m().document().worldShape(a));
+    QVERIFY2(within(cut, (100.0 * 100 - M_PI * 100 * 100 / 4) * 2000, 1), qPrintable(QString::number(cut)));
+  }
+
   void rotateAndScaleTakeWhatIsClicked() {
     Scene s;
     QVERIFY(s.setUp());
