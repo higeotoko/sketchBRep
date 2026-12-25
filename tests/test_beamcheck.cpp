@@ -210,7 +210,8 @@ TEST_F(BeamCheck, AColumnOnABeamIsWorkedOutByHand) {
   const double Z = 120.0 * 300 * 300 / 6, A = 120.0 * 300;
   EXPECT_NEAR(b.at("bending").at("stress").get<double>(), moment / Z, moment / Z * 0.01 + 0.01) << b.dump();
   EXPECT_NEAR(b.at("bending").at("allowable").get<double>(), 1.1 * 22.2 / 3, 0.01);
-  EXPECT_NEAR(b.at("shear").at("stress").get<double>(), 1.5 * left / A, 0.01);
+  // Lane beamgap3: the beam goes on 1000 past its supports with the floor: that load, at 500 out, takes the other support up and this one more.
+  EXPECT_NEAR(b.at("shear").at("stress").get<double>(), 1.5 * (left + w * 1000 * 500 / L) / A, 0.01);
   EXPECT_NEAR(b.at("shear").at("allowable").get<double>(), 1.1 * 1.8 / 3, 0.01);
   // たわみ: D/l = 300/4000 <= 1/12: needed; no Young's modulus: said, the rest is worked out.
   EXPECT_EQ(b.at("deflection").at("status"), "not_evaluated");
@@ -257,7 +258,8 @@ TEST_F(BeamCheck, DeepBeamsNeedNoDeflectionCheckAndWallsAreCounted) {
   ok("set_load_inputs", {{"parts", given}});
   b = beamOf(beams(), rim[0]);
   EXPECT_EQ(b.at("status"), "within") << b.dump();
-  EXPECT_NEAR(b.at("loads").at("walls_kn").get<double>(), (150 + 640 + 100) * 2.6 * 4 / 1000, 0.02) << b.dump();
+  // (lane beamgap3: an outer wall on the high side of the 片流れ goes on up to the roof, 3000 x 0.3)
+  EXPECT_NEAR(b.at("loads").at("walls_kn").get<double>(), (150 + 640 + 100) * (2.6 + 0.9) * 4 / 1000, 0.05) << b.dump();
   EXPECT_GT(b.at("bending").at("stress").get<double>(), before);
 }
 

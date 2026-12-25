@@ -70,7 +70,8 @@ struct BeamGap1 : testing::Test {
     ASSERT_GT(atSupport, floorLoad() * span * span / 8);
     ASSERT_TRUE(b.contains("worst_span")) << b.dump();
     EXPECT_NEAR(b.at("worst_span").at("bending").at("stress").get<double>(), atSupport / z, 0.02);
-    const double q = floorLoad() * span / 2 + postLoad() + floorLoad() * a + atSupport / span;
+    // Lane beamgap3: the larger of the two sides of the support, not their sum (that is the support's reaction).
+    const double q = std::max(floorLoad() * span / 2 + atSupport / span, postLoad() + floorLoad() * a);
     EXPECT_NEAR(b.at("worst_span").at("shear").at("stress").get<double>(), 1.5 * q / (120 * 300), 0.01);
     EXPECT_NE(b.at("text").get<std::string>().find("持ち出した所"), std::string::npos) << b.at("text");
   }
@@ -102,7 +103,7 @@ TEST_F(BeamGap1, AWallOnTheEnd) {
   const json after = checked(id);
   const double w = (150 + 100 + 100) * 2700 / 1e6;  // N/mm
   EXPECT_NEAR(after.at("worst_span").at("load_kn").get<double>() - before.at("worst_span").at("load_kn").get<double>(), w * 4900 / 1000, 0.01);
-  const double q = w * 4000 / 2 + w * 900 + w * 900 * 450 / 4000;
+  const double q = w * 4000 / 2 + w * 900 * 450 / 4000;  // (the span's side of the support, the larger)
   EXPECT_NEAR(after.at("worst_span").at("shear").at("stress").get<double>() - before.at("worst_span").at("shear").at("stress").get<double>(), 1.5 * q / (120 * 300), 0.011);
 }
 

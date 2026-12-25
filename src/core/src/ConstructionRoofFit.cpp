@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <optional>
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -128,6 +129,87 @@ std::vector<std::pair<double, double>> RoofFitPlane::clip(double px, double py, 
   return best;
 }
 
+namespace {
+// The underside's faces of a roof's solid as planes (roof.planes); `level` takes the level ones too, `unread` counts the ones that
+// look down and are no plane with straight sides.
+void readUnderside(const doc::Object& o, const doc::Document& document, const TopoDS_Shape& shape, const gp_Trsf& toFrame, bool level,
+                   RoofFit& roof, std::vector<TopoDS_Face>& under, std::vector<ReadFace>& faces, int* unread) {
+  const auto local = [&](gp_Pnt p) {
+    const double z = p.Z();
+    p.SetZ(0.0);
+    p.Transform(toFrame);
+    return gp_Pnt(p.X(), p.Y(), z);
+  };
+  for (TopExp_Explorer e(shape, TopAbs_FACE); e.More(); e.Next()) {
+    const TopoDS_Face face = TopoDS::Face(e.Current());
+    const BRepAdaptor_Surface surface(face);
+    if (surface.GetType() != GeomAbs_Plane) {
+      if (unread) ++*unread;
+      continue;
+    }
+    gp_Dir normal = surface.Plane().Axis().Direction();
+    if (!surface.Plane().Direct()) normal.Reverse();
+    if (face.Orientation() == TopAbs_REVERSED) normal.Reverse();
+    if (normal.Z() > -1e-6) continue;  // looks up, or upright
+    if (doc::roofOpeningSide(o, face, document.worldTransform(o))) continue;  // docs/lanes/roofparts1.md
+    // Its loops, in plan; a face with a side that is not straight is not a roof plane this reads.
+    ReadFace read;
+    bool straight = true;
+    gp_Pnt on;
+    for (TopExp_Explorer w(face, TopAbs_WIRE); w.More() && straight; w.Next()) {
+      RoofFitLoop loop;
+      for (BRepTools_WireExplorer x(TopoDS::Wire(w.Current()), face); x.More(); x.Next()) {
+        if (BRepAdaptor_Curve(x.Current()).GetType() != GeomAbs_Line) {
+          straight = false;
+          break;
+        }
+        on = local(BRep_Tool::Pnt(x.CurrentVertex()));
+        loop.push_back({on.X(), on.Y()});
+      }
+      if (loop.size() >= 3) read.loops.push_back(std::move(loop));
+    }
+    if (!straight || read.loops.empty()) {
+      if (unread) ++*unread;
+      continue;
+    }
+    // z = a x + b y + c in the frame: the normal turned with the plan.
+    gp_Vec n(normal);
+    gp_Trsf turn = toFrame;
+    turn.SetTranslationPart(gp_Vec(0, 0, 0));
+    n.Transform(turn);
+    const double a = -n.X() / n.Z(), b = -n.Y() / n.Z(), c = on.Z() - a * on.X() - b * on.Y();
+    if (!level && std::hypot(a, b) < 1e-6) continue;  // level: nothing falls on it
+    int index = -1;
+    for (std::size_t i = 0; i < roof.planes.size(); ++i)
+      if (std::abs(roof.planes[i].a - a) < 1e-7 && std::abs(roof.planes[i].b - b) < 1e-7 &&
+          std::abs(roof.planes[i].z(on.X(), on.Y()) - on.Z()) < 1e-3)
+        index = static_cast<int>(i);
+    if (index < 0) {
+      index = static_cast<int>(roof.planes.size());
+      roof.planes.push_back({a, b, c, {}});
+    }
+    read.plane = index;
+    roof.planes[index].faces.push_back(read.loops);
+    under.push_back(face);
+    faces.push_back(std::move(read));
+  }
+}
+}  // namespace
+
+std::optional<RoofFit> roofByShape(const doc::Document& document, const doc::Object& o) {
+  const TopoDS_Shape shape = document.worldShape(o);
+  if (shape.IsNull()) return std::nullopt;
+  RoofFit roof;
+  roof.id = o.id;
+  roof.name = o.name;
+  std::vector<TopoDS_Face> under;
+  std::vector<ReadFace> faces;
+  int unread = 0;
+  readUnderside(o, document, shape, gp_Trsf(), true, roof, under, faces, &unread);
+  if (unread > 0 || roof.planes.empty()) return std::nullopt;
+  return roof;
+}
+
 int RoofFit::planeAt(double x, double y) const {
   for (std::size_t i = 0; i < planes.size(); ++i)
     if (planes[i].covers(x, y)) return static_cast<int>(i);
@@ -162,53 +244,7 @@ std::vector<RoofFit> roofsToFit(const doc::Document& document, const gp_Trsf& to
     const TopoDS_Shape shape = document.worldShape(o);
     std::vector<TopoDS_Face> under;
     std::vector<ReadFace> faces;
-    for (TopExp_Explorer e(shape, TopAbs_FACE); e.More(); e.Next()) {
-      const TopoDS_Face face = TopoDS::Face(e.Current());
-      const BRepAdaptor_Surface surface(face);
-      if (surface.GetType() != GeomAbs_Plane) continue;
-      gp_Dir normal = surface.Plane().Axis().Direction();
-      if (!surface.Plane().Direct()) normal.Reverse();
-      if (face.Orientation() == TopAbs_REVERSED) normal.Reverse();
-      if (normal.Z() > -1e-6) continue;  // looks up, or upright
-      if (doc::roofOpeningSide(o, face, document.worldTransform(o))) continue;  // docs/lanes/roofparts1.md
-      // Its loops, in plan; a face with a side that is not straight is not a roof plane this reads.
-      ReadFace read;
-      bool straight = true;
-      gp_Pnt on;
-      for (TopExp_Explorer w(face, TopAbs_WIRE); w.More() && straight; w.Next()) {
-        RoofFitLoop loop;
-        for (BRepTools_WireExplorer x(TopoDS::Wire(w.Current()), face); x.More(); x.Next()) {
-          if (BRepAdaptor_Curve(x.Current()).GetType() != GeomAbs_Line) {
-            straight = false;
-            break;
-          }
-          on = local(BRep_Tool::Pnt(x.CurrentVertex()));
-          loop.push_back({on.X(), on.Y()});
-        }
-        if (loop.size() >= 3) read.loops.push_back(std::move(loop));
-      }
-      if (!straight || read.loops.empty()) continue;
-      // z = a x + b y + c in the frame: the normal turned with the plan.
-      gp_Vec n(normal);
-      gp_Trsf turn = toFrame;
-      turn.SetTranslationPart(gp_Vec(0, 0, 0));
-      n.Transform(turn);
-      const double a = -n.X() / n.Z(), b = -n.Y() / n.Z(), c = on.Z() - a * on.X() - b * on.Y();
-      if (std::hypot(a, b) < 1e-6) continue;  // level: nothing falls on it
-      int index = -1;
-      for (std::size_t i = 0; i < roof.planes.size(); ++i)
-        if (std::abs(roof.planes[i].a - a) < 1e-7 && std::abs(roof.planes[i].b - b) < 1e-7 &&
-            std::abs(roof.planes[i].z(on.X(), on.Y()) - on.Z()) < 1e-3)
-          index = static_cast<int>(i);
-      if (index < 0) {
-        index = static_cast<int>(roof.planes.size());
-        roof.planes.push_back({a, b, c, {}});
-      }
-      read.plane = index;
-      roof.planes[index].faces.push_back(read.loops);
-      under.push_back(face);
-      faces.push_back(std::move(read));
-    }
+    readUnderside(o, document, shape, toFrame, false, roof, under, faces, nullptr);
     if (roof.planes.empty()) continue;
 
     // The lines where two planes meet: the edges two underside faces of different planes share.
