@@ -261,8 +261,6 @@ TEST_P(ReadfixExampleH, SheetsReadAndPointAtSheetsThatAreThere) {
     }
     for (const auto& f : doc::checkDrawingSetContents(m.document(), *set)) {
       EXPECT_NE(f.kind, "sheet_reference_missing") << (f.sheet < set->names.size() ? set->names[f.sheet] : "") << ": " << f.text;
-      // Lane reviewfix1: the example's own 根入れ (50 mm where the ground is lowest) is told since lane review10.
-      if (f.kind == "outside_rule" && has(f.text, "根入れの深さが規定外")) continue;
       EXPECT_NE(f.severity, "error") << f.text;
     }
   }

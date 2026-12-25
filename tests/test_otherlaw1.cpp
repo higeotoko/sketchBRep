@@ -93,7 +93,7 @@ TEST_F(OtherLaw1H, TheStandardRelatedLawsAreUnansweredAndTheScopeIsAsked) {
   EXPECT_EQ(stateOf(laws, "method"), "未回答");
   EXPECT_EQ(laws.at("unanswered_standard_related").size(), 6u);
   const json check = ok(api, "check_drawing_set", {{"purpose", "submit"}});
-  EXPECT_EQ(test::otherErrorsOfHouseH(check), std::vector<std::string>{});  // lane reviewfix1: review10 tells the example's own 根入れ
+  EXPECT_EQ(test::errorsOfHouseH(check), std::vector<std::string>{});
   ASSERT_TRUE(check.contains("check_scope")) << check.dump().substr(0, 200);
   EXPECT_EQ(check.at("check_scope").value("verdict", ""), "未回答");
   const json* unanswered = modelFinding(check, "other_law_unanswered");
@@ -144,7 +144,7 @@ TEST_F(OtherLaw1H, AnsweringPrintsOnTheOutlineAndUndoesInOneStep) {
   EXPECT_EQ(rows.size(), 7u);
   for (const auto& [label, cell] : rows) EXPECT_EQ(cell.first.find("未入力"), std::string::npos) << label;
   const json after = ok(api, "check_drawing_set", {{"purpose", "submit"}});
-  EXPECT_EQ(test::otherErrorsOfHouseH(after), std::vector<std::string>{});  // lane reviewfix1: review10 tells the example's own 根入れ
+  EXPECT_EQ(test::errorsOfHouseH(after), std::vector<std::string>{});
   EXPECT_FALSE(modelFinding(after, "other_law_unanswered"));
   EXPECT_FALSE(modelFinding(after, "check_scope_unanswered"));
   EXPECT_EQ(after.at("check_scope").value("verdict", ""), "範囲内");
