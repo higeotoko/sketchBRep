@@ -120,6 +120,17 @@
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Operations.h"
 #include "sbr/geom/Validation.h"
+#ifdef _WIN32  // QCOMPARE of json values asks for every Qt type's members: MSG has to be a whole class (newer MSVC, CI)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#undef near
+#undef far
+#endif
 
 using namespace sbr;
 using namespace sbr::app;

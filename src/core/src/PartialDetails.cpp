@@ -329,7 +329,14 @@ LayerColumn layerColumn(const std::string& heading, const std::vector<Modeler::T
   // over the ユニットバス's outline).
   const std::string told = "　断熱：";
   const std::size_t cut = heading.find(told);
-  const gp_Pnt2d head(column.X() + side * 0.5 * sp, top + pitch * 0.5);
+  gp_Pnt2d head(column.X() + side * 0.5 * sp, top + pitch * 0.5);
+  // Lane drawpolish4 (例題K 土台まわり: 「断熱：押出法ポリスチレンフォーム…」 ran on over the wall across the room): a long line of a
+  // column in a room stands over the column's middle.
+  if (!left && cut != std::string::npos) {
+    double letters = 0;
+    for (const unsigned char c : heading.substr(cut)) letters += c < 0x80 ? 0.5 : (c & 0xC0) == 0x80 ? 0.0 : 1.0;
+    if (letters * height > 45.0) head.SetX(head.X() - letters * height * sp / 2);
+  }
   if (cut == std::string::npos) {
     out.items.push_back(wordsOf(head, heading, height, left ? 2 : 0));
   } else {
@@ -440,6 +447,9 @@ struct Maker {
     const gp_Pnt2d mid = upright ? gp_Pnt2d(at, (run.first + run.second) / 2) : gp_Pnt2d((run.first + run.second) / 2, at);
     if (!usage || usage->layers.empty()) {
       view.members.push_back({mid, part + "：構成 未入力（厚さ " + thicknessText(run.second - run.first) + "）"});
+      // Lane drawpolish4 (例題E〜N 土台まわり): the insulation drawn under the boards has its name too.
+      if (const std::string insulation = Modeler::insulationText(o); !insulation.empty() && !upright && part.rfind("床", 0) == 0)
+        view.members.push_back({gp_Pnt2d(mid.X(), run.first - 20.0), "断熱：" + insulation});
       missing.push_back(part);
       return;
     }
@@ -1039,7 +1049,8 @@ std::optional<PartialDetail> window(const Details& d) {
       p.insulation = true;
       p.withoutSite = true;
       const bool wallOnRight = sign * w.along.Dot(gp_Vec(right)) > 0;
-      p.window = std::array<double, 4>{wallOnRight ? -kInto : -kBeyond, -kOut - 40.0, wallOnRight ? kBeyond : kInto, kIn - 40.0};
+      // Lane drawpolish4 (例題K: a wall meeting the jamb, with a door beside it): of what stands on the room's side a stub only.
+      p.window = std::array<double, 4>{wallOnRight ? -kInto : -kBeyond, -kOut - 40.0, wallOnRight ? kBeyond : kInto, std::min(kIn - 40.0, f1 + 45.0)};
       return std::pair{Maker{d, sp, p, {}}, wallOnRight};
     };
     auto a = jamb(-1.0), b = jamb(1.0);

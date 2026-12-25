@@ -1565,7 +1565,10 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
     const std::string joint = numbered != std::string::npos && numbered > 0 && mark.text.find_first_not_of("0123456789") == numbered
                                   ? mark.text.substr(numbered + colon.size()) : mark.text;
     const auto jointLetters = std::count_if(joint.begin(), joint.end(), [](unsigned char c) { return (c & 0xC0) != 0x80; });
-    if (nameEnough && mark.target && !toMargin && !sitePlan && jointLetters <= 6 && (joint.rfind("(", 0) == 0 || joint.rfind("柱頭(", 0) == 0 || joint.rfind("柱脚(", 0) == 0)) {
+    // (and a wall's A on the 耐力壁配置図, by the middle of its wall: 例題J, the A of one wall over the next one's)
+    const bool wallMark = drawing.find("耐力壁配置図") != std::string::npos && !mark.text.empty() && mark.text.size() <= 5 && mark.text.front() >= 'A' && mark.text.front() <= 'Z';
+    if (nameEnough && mark.target && !toMargin && !sitePlan && jointLetters <= 6 &&
+        (wallMark || joint.rfind("(", 0) == 0 || joint.rfind("柱頭(", 0) == 0 || joint.rfind("柱脚(", 0) == 0)) {
       const gp_Pnt2d tip = *mark.target;
       const std::string whole = label.text;
       if (whole == mark.text) label.text = joint;
@@ -4379,6 +4382,20 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
       // docs/356: and the leaders (notes' lines): one ran through another member's label on the framing elevations.
       // docs/369: and the fire spread lines (延焼ライン): one ran through a smoke detector's 煙 on a plan.
       // Lane draftfix: and an earth floor's pattern (tile joints, hatch), cleared round the words written on it.
+      // Lane drawpolish4 (立面図の「道路境界線」、天井伏図の器具の寸法): in the construction set a dimension's line, or one seen,
+      // that does run through words stops at them too (a tick or a mark's own stroke is left whole).
+      if ((view.spec.workInFull || view.spec.forWork) && (item.pen == Pen::Dimension || item.pen == Pen::Visible) &&
+          item.kind == Item::Kind::Line && item.points.size() == 2 && item.points[0].Distance(item.points[1]) > 3.0 * s) {
+        const auto through = clearOfText(item.points[0], item.points[1], words, s, -0.2);
+        if (through.size() != 1 || !through.front().first.IsEqual(item.points[0], 1e-9) || !through.front().second.IsEqual(item.points[1], 1e-9)) {
+          for (const auto& [p, q] : clearOfText(item.points[0], item.points[1], words, s, 0.3)) {
+            Item piece = item;
+            piece.points = {p, q};
+            kept.push_back(std::move(piece));
+          }
+          continue;
+        }
+      }
       const bool stopping = item.pen == Pen::Grid || item.pen == Pen::Level || item.pen == Pen::Text ||
                             item.pen == Pen::FireLimit3 || item.pen == Pen::FireLimit5 || isFloorPattern(item) || isUnderlay(item);
       // docs/lanes/gfix.md (例題G 2): an open polyline in those pens (the 本管 of the site's drainage, drawn as the centre

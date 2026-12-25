@@ -623,7 +623,9 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       if (contains(set.sheets[i].title, "図面リスト（実施図）"))
         for (const Item* t : wordsOf(set.sheets[i])) leftOut += t->text;
     const auto there = [&](const std::string& name) {
-      return known.count(name) || std::any_of(known.begin(), known.end(), [&](const std::string& k) {
+      return known.count(name) || std::any_of(known.begin(), known.end(), [&](std::string k) {
+               // (lane drawpolish4: 「1FL 展開図 2」 is one of the 展開図)
+               if (const auto at = k.rfind(' '); at != std::string::npos && at + 1 < k.size() && k.find_first_not_of("0123456789", at + 1) == std::string::npos) k.erase(at);
                // Lane houses2 (例題J・K): 「軸組図」 is the set's 「X1通り軸組図」… (the grid line's name before the kind).
                return endsWith(k, " " + name) || endsWith(k, "通り" + name) || startsWith(k, name + "（");  // 平面図: the 1FL 平面図; 配置図: the 配置図（検討用）
              });

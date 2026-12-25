@@ -531,8 +531,31 @@ bool drawFoundationRebar(draw::View& view, const json& in, double top, double ba
     }
     poly(pts);
     // Lane drawpolish3: led out to the left over the footing (straight down it lay on the bar itself and the other words).
-    const double at = v0 + (v1 - v0) * 0.42;
-    view.bracingMarks.push_back(draw::View::BracingMark::led(gp_Pnt2d(-sw / 2 - 330, at + 60), gp_Pnt2d(-o, at), "縦筋 " + pitchText(r.at("vertical"), grade), 2.5));
+    // (lane drawpolish4: to the right, level with the bar, where nothing else is written, its line drawn with it: looked for
+    // a place, the words went up beside the 土台 and their leader down through it)
+    const double at = r.contains("web") ? (top + base) / 2 + 45.0 : std::max(top - 270.0, v0 + (v1 - v0) * 0.4);
+    const double from = sw / 2 + 110.0;
+    Item lead;
+    lead.kind = Item::Kind::Line;
+    lead.pen = Pen::Text;
+    lead.points = {gp_Pnt2d(-o, at), gp_Pnt2d(from - 20.0, at)};
+    view.items.push_back(std::move(lead));
+    Item words;
+    words.kind = Item::Kind::Text;
+    words.pen = Pen::Text;
+    words.points = {gp_Pnt2d(from, at)};
+    words.text = "縦筋 " + pitchText(r.at("vertical"), grade);
+    words.height = 2.5;
+    words.hAlign = 0;
+    words.vAlign = 1;
+    if (const auto hook = words.text.find("（"); !mat && hook != std::string::npos) {  // (a footing's height is dimensioned nearer)
+      Item second = words;
+      second.points = {gp_Pnt2d(from - 25.0, at - 80.0)};
+      second.text = words.text.substr(hook);
+      words.text.erase(hook);
+      view.items.push_back(std::move(second));
+    }
+    view.items.push_back(std::move(words));
   }
   if (mat && r.contains("slab")) {
     const json& s = r.at("slab");

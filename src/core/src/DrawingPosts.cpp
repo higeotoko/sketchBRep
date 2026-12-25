@@ -192,7 +192,8 @@ void addPostMarks(const doc::Document& document, const ViewSpec& spec, View& vie
     if (!spec.workInFull) view.bracingMarks.push_back(View::BracingMark::led(gp_Pnt2d(foot.X() + 1.2 * paper, under - 1.5 * paper), gp_Pnt2d(foot.X(), under), "受け梁", 2.5));
     else view.bracingMarks.push_back(View::BracingMark::led(gp_Pnt2d(foot.X() + 6.0 * paper, under - 3.0 * paper),
                                                             gp_Pnt2d(foot.X() + 1.5 * paper, under), "受け梁", 2.5));  // lane drawpolish3: on the beam's lower line, off the grid line
-    view.symbols.insert("upper_column");
+    // (lane drawpolish4: not the plan's legend on the construction set: the thick line of a 軸組図 is the floor's boards)
+    if (!spec.workInFull) view.symbols.insert("upper_column");
   }
 }
 

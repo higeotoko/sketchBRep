@@ -304,6 +304,9 @@ std::vector<std::string> notesWhole(const draw::Sheet& sheet) {
       note = true;
     } else if (note && !out.empty() && text.rfind("　", 0) == 0) {
       out.back() += trimmed(text);
+    } else if (const std::string stop = "。"; !note && !out.empty() && has(out.back(), "このままでは納まりません") &&
+                                              (out.back().size() < stop.size() || out.back().compare(out.back().size() - stop.size(), stop.size(), stop) != 0)) {
+      out.back() += trimmed(text);  // lane drawpolish4: a table's own note, its lines not set in (例題H 部材符号表)
     } else {
       out.push_back(trimmed(text));
       note = false;
@@ -368,8 +371,16 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
   const auto say = [&](const std::string& sentence, const WorkPaper& p) {
     bool fit = false;
     const std::string close = unspaced(sentence);
+    // Lane drawpolish4 (例題H: the 断熱範囲図 and the 種類の表 say the same insulation too thick in other words): by its name.
+    const auto sameInsulation = [&](const std::string& text) {
+      const std::string kind = "充填断熱「", shut = "」", over = "厚く、";
+      const auto at = text.find(kind);
+      if (at == std::string::npos || !has(text, over) || !has(sentence, over)) return false;
+      const auto end = text.find(shut, at);
+      return end != std::string::npos && has(close, unspaced(text.substr(at, end + shut.size() - at)));
+    };
     for (const SiteFit& f : fits)
-      if (has(close, unspaced(f.text))) addOnce(rowOf(check, "要確認", f.text).sheets, p.number), fit = true;
+      if (has(close, unspaced(f.text)) || sameInsulation(f.text)) addOnce(rowOf(check, "要確認", f.text).sheets, p.number), fit = true;
     if (fit) return;
     if (const std::string does = "このままでは納まりません", colon = "）："; has(sentence, does)) {
       // the fits in short, with where they are written; lane drawpolish3: what only a drawing's own note says does not fit (a
