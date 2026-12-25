@@ -180,6 +180,15 @@ add_executable(sbr_core_tests
   test_codereview2.cpp  # docs/lanes/codereview2.md
   test_codereview3.cpp  # docs/lanes/codereview3.md
   test_wallsafe1.cpp  # docs/lanes/wallsafe1.md (the wall quantity and the N value on the unsafe side)
+  # docs/lanes/lawsafe1.md (the checks of the 申請図 on the unsafe side), one file per chapter of the law
+  test_lawsafe1_area.cpp
+  test_lawsafe1_daylight.cpp
+  test_lawsafe1_energy.cpp
+  test_lawsafe1_fire.cpp
+  test_lawsafe1_height.cpp
+  test_lawsafe1_shadow.cpp
+  test_lawsafe1_vent.cpp
+  test_lawsafe1_wall.cpp
   test_foundation.cpp
   test_foundation_supports.cpp
   test_foundation_pads.cpp
