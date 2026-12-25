@@ -126,10 +126,10 @@ TEST_F(Houses4, TheSashCatalogRefusesANameItHasNot) {
 TEST_F(Houses4, TheOrdinancesReadSaysTheRegionsCandidates) {
   ok("set_site_boundary", parsed(R"({"points": [[0, 0], [12000, 0], [12000, 14000], [0, 14000]], "source": "架空の測量図"})"));
   ok("set_project_outline", parsed(R"({"items": {"address": "神奈川県横浜市西区架空町1番"}})"));
-  const json r = ok("site_ordinance");
+  const json r = ok("site_ordinance"), region = ok("site_region");  // kept: a loop over a temporary's member would dangle
   for (const auto& [part, key] : {std::pair{"energy_zone", "energy_zone"}, std::pair{"snow", "snow"}}) {
     double candidate = -1;
-    for (const json& c : ok("site_region").at("candidates"))
+    for (const json& c : region.at("candidates"))
       if (c.at("key") == key && c.at("value").is_number()) candidate = c.at("value");
     ASSERT_TRUE(r.at(part).contains("site_region")) << r.at(part).dump();
     EXPECT_DOUBLE_EQ(r.at(part).at("site_region").at("candidate").get<double>(), candidate) << part;
