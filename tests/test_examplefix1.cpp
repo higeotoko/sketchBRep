@@ -1,5 +1,5 @@
 // Lane examplefix1 (docs/lanes/examplefix1.md): the houses of the examples put right by their scripts
-// (tools/examples/example_*_examplefix1_calls.json) on the distributed files, never saved: no beam over what 令・告示 allow
+// (tools/examples/example_*_base490m_calls.json: sheeteyes2's and examplefix1's in one) on the distributed files, never saved: no beam over what 令・告示 allow
 // among those check_beams works out, no failed rule of the frame, no 間柱 short of the timber under it.
 #include <gtest/gtest.h>
 
@@ -107,7 +107,7 @@ TEST_P(ExampleFix1, TheHouseHasNoBeamOverAndNoStudShort) {
   const std::string h = GetParam();
   ok("open", {{"path", kRoot + "examples/example_" + h + ".sbr"}});
   // The distributed file may have had its script already (the coordinator runs it): the frame then holds its sections.
-  std::ifstream file(kRoot + "tools/examples/example_" + h + "_examplefix1_calls.json", std::ios::binary);
+  std::ifstream file(kRoot + "tools/examples/example_" + h + "_base490m_calls.json", std::ios::binary);
   ASSERT_TRUE(file);
   const json calls = json::parse(file);
   bool made = false;

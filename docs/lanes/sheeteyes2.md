@@ -33,7 +33,7 @@
 テスト：`tests/test_sheeteyes2.cpp`（8 件）。
 
 ## 3. 例題の入力（calls。.sbr は保存していない）
-`tools/examples/sheeteyes2.py` → `example_{e,f,g,h,j,k,n}_sheeteyes2_calls.json`。**sheeteyes1 の calls の後に流す。** 台本 f・g・h・j・k・n と `*_calls.json` にも同じ値。
+`tools/examples/sheeteyes2.py` → `example_{e,f,g,h,j,k,n}_sheeteyes2_calls.json`。（base490 からは [base490m.md](base490m.md) の 1 本の台本に入っている。）**sheeteyes1 の calls の後に流す。** 台本 f・g・h・j・k・n と `*_calls.json` にも同じ値。
 - 換気の穴を、間柱・筋かい・まぐさから外した（E 6・F 5・G 8・H 5・J 8・K 9・N 5 か所。フードの家はこんろも一緒に）。**sheeteyes1 で動かした先が間柱の真ん中だった所が有り、その直しも入っている。**
 - 階段：G は登り口の前が 195 mm → 785 mm（踏面 195）。F・N は上がり切った所が 375 mm → 585 mm（登り口をホール側にして、角を回り段 3 段に）。
 - 道路斜線の後退：E 4.000 → 2.994 m、N 3.5 → 2.9 m（建物の先までの一番小さい距離を超えていた。斜線が緩く出る側の誤り）。

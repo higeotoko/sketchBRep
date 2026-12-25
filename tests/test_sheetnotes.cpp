@@ -132,7 +132,8 @@ TEST_F(SheetNotes, TheInteriorRestrictionIsOneOnThePlanAndTheSchedule) {
   sbr::doc::Modeler::DeviceVentilation v;
   v.fuel = "electric";
   ASSERT_TRUE(modeler.setDeviceVentilation(stove, v));
-  EXPECT_EQ(sbr::doc::interiorFireCheck(modeler.document()).state, "対象外");
+  // Lane housefix2 (base490m): an electric cooker alone is not said to be outside the rule: 「要確認」, asked where it is filed.
+  EXPECT_EQ(sbr::doc::interiorFireCheck(modeler.document()).state, "要確認");
   auto notes = sbr::doc::planSheetNotes(modeler.document(), 0.0);
   EXPECT_TRUE(has(notes, "火を使用する設備器具が無い")) << testing::PrintToString(notes);
   EXPECT_FALSE(has(notes, "内装制限")) << testing::PrintToString(notes);

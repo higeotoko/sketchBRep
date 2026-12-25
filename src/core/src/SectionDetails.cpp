@@ -1157,22 +1157,6 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
       callout(face + 1100.0, top - 20.0, withLayers(*slab, part, false));
     }
   }
-  // Lane drawreview5: the thin slab on the footing by its name and thickness, where it is under this cut (the stems part it).
-  for (const Object& o : document.objects()) {
-    if (kindOf(o) != "foundation_damp_proof" || !document.isVisible(o.id) || o.shape.IsNull()) continue;
-    const auto b = boxOf(document, o);
-    if (!b) continue;
-    const TopoDS_Shape world = BRepBuilderAPI_Transform(BRepBuilderAPI_Copy(o.shape).Shape(), document.worldTransform(o), true).Shape();
-    IntCurvesFace_ShapeIntersector hit;
-    hit.Load(world, 1e-6);
-    for (const double in : {700.0, 500.0, 900.0, 1300.0}) {
-      const gp_Pnt p = cut.point.Translated(outward * (wall.inner - in));
-      hit.Perform(gp_Lin(gp_Pnt(p.X(), p.Y(), b->z0 - 100.0), gp::DZ()), 0.0, b->z1 - b->z0 + 200.0);
-      if (!hit.IsDone() || hit.NbPnt() < 2) continue;
-      callout(face + in, (b->z0 + b->z1) / 2, "防湿コンクリート（土間） " + thicknessText(b->z1 - b->z0));
-      break;
-    }
-  }
   for (auto it = storeys.rbegin(); it != storeys.rend(); ++it) {
     if (!it->room) continue;
     const RoomFinish& f = it->finish;
@@ -1233,8 +1217,8 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     if (kindOf(o) != "foundation_damp_proof" || !document.isVisible(o.id)) continue;
     const auto b = boxOf(document, o);
     if (!b || inside.X() < b->x0 || inside.X() > b->x1 || inside.Y() < b->y0 || inside.Y() > b->y1) continue;
-    t.rows.push_back({"床下", "防湿コンクリート", mm(b->z1 - b->z0), ground ? "上端：地盤面 " + std::string(b->z1 < *ground ? "-" : "+") + mm(std::abs(b->z1 - *ground)) : std::string()});
-    callout(face + 1100.0, (b->z0 + b->z1) / 2, "防湿コンクリート " + mm(b->z1 - b->z0));
+    t.rows.push_back({"床下", "防湿コンクリート（土間）", mm(b->z1 - b->z0), ground ? "上端：地盤面 " + std::string(b->z1 < *ground ? "-" : "+") + mm(std::abs(b->z1 - *ground)) : std::string()});
+    callout(face + 1100.0, (b->z0 + b->z1) / 2, "防湿コンクリート（土間） " + mm(b->z1 - b->z0));
     break;
   }
   if (const std::string type = foundationType(document); !type.empty()) {

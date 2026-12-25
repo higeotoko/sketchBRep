@@ -13416,15 +13416,9 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     for (auto& n : constructionListNotes(notConstruction, !furnishingsIn(document).empty(), sheetsNotMade(document, workNames))) list.notes.push_back(std::move(n));
   else if (auto exempt = attachmentExemptionListNote(document, out.numbers, out.names); !exempt.empty()) list.notes.push_back(exempt);
   if (out.unfinished > 0) list.notes.push_back(unfinishedListNote(out.unfinished, unfinishedShort, out.outside > 0));  // lane submitset (S-1)
-  // Lane review10: of a building whose framing plans go in, only when they are in this set (a 新3号's are left out by another rule:
-  // the list said 「伏図・軸組図も提出用に入れています」 beside 「外しました」); of a 特定木造建築物, only with the 仕様表 that stands for them.
-  const bool inSet = std::any_of(out.names.begin(), out.names.end(), [&](const std::string& n) {
-    return submission.timber().applies() ? n.rfind("仕様表", 0) == 0 : framingSheetName(n);
-  });
   if (!construction)
-  for (auto& n : submission.listNotes(spec.purpose, spec.purpose == "submit" ? leftOut : keptOnly,
-                                      framingSheets && (inSet || spec.purpose != "submit")))
-    list.notes.push_back(std::move(n));  // lane submitset
+    for (auto& n : submission.listNotes(spec.purpose, spec.purpose == "submit" ? leftOut : keptOnly, framingSheets))
+      list.notes.push_back(std::move(n));  // lane submitset
   // docs/378: the list in pages on a fixed paper, each numbered as the list (01).
   // Lane draftfix2 (製図レビュー A-14, 製図の慣行): the entries in two columns side by side (they took the left quarter of an
   // A3, on 4 pages), when that keeps the table within the paper's width; each page its own number (A-01-1, A-01-2: the

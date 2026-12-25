@@ -2262,6 +2262,9 @@ struct Plan {
         boltPlaces.push_back(std::move(b));
       }
     }
+    if (!shortSills.empty())
+      warnings.push_back("要確認：土台 " + std::to_string(shortSills.size()) + " 通りに、" + keyNumber(shortestPiece()) +
+                         " mm より短い材が残ります（柱の位置と定尺 " + keyNumber(stock) + " mm の中で、ほかに継ぐ所がありません）。継ぐ位置か材の長さを決めます。");
   }
   // docs/406 その 30 (the owner: 200 mm from a column is from its middle on every sheet): the bolts at an entrance door's cut
   // ends and the ones put in between, once the door's and the windows' own columns stand (openingFraming, after the sills).
@@ -2312,9 +2315,6 @@ struct Plan {
       const gp_Pnt at = b.alongX ? gp_Pnt(t, b.line, z) : gp_Pnt(b.line, t, z);
       bolt->from = bolt->to = at;
     }
-    if (!shortSills.empty())
-      warnings.push_back("要確認：土台 " + std::to_string(shortSills.size()) + " 通りに、" + keyNumber(shortestPiece()) +
-                         " mm より短い材が残ります（柱の位置と定尺 " + keyNumber(stock) + " mm の中で、ほかに継ぐ所がありません）。継ぐ位置か材の長さを決めます。");
   }
   // Interior sills: explicit grid runs, and (when asked) the runs under first-storey braces
   // on interior grid lines, so a bearing wall inside the house sits on a sill (and a

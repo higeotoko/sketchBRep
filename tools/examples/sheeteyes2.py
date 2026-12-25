@@ -4,7 +4,7 @@
 
     python tools/examples/sheeteyes2.py
 
-書き出し先は tools/examples/example_<家>_sheeteyes2_calls.json。流し方は sheeteyes1 と同じ（先に sheeteyes1 の calls を流す）。
+流す台本は base490m.py が examplefix1 と 1 本にして作る（example_<家>_base490m_calls.json）。このファイルの main() は、ここの分だけを見たい時に書き出す。
 部品の id は配布の .sbr の物。台本（example_<家>.py）には同じ値を入れてある。I は実在の家なので calls は無い。
 """
 from __future__ import annotations
@@ -137,7 +137,7 @@ def same_plan(letter, module, devices, stair):
 # 矩計図：床の字が基礎の線を、布基礎の字が基礎天端の印を消していた
 LABELS_G = [call("set_label_position", {"key": key, "offset": offset}, note="矩計図の字を線と印から離す", stop=False) for key, offset in (
     ("矩計図|member|床（木造架構 1 1FL）：押出法ポリスチレンフォーム 3種（架空） 65 mm（充填）|1165,580", [33, -12]),
-    ("矩計図|member|布基礎\u3000立上り 幅 150・高さ 600\u3000底盤 幅 450・厚 150|-25,226", [-87, -18]))]
+    ("矩計図|member|布基礎\u3000立上り 幅 150・高さ 600\u3000底盤 幅 450・厚 150|-25,226", [-87, -12]))]
 
 
 def main():

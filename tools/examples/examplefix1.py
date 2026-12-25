@@ -2,9 +2,7 @@
 
     python tools/examples/examplefix1.py
 
-書き出し先は tools/examples/example_<家>_examplefix1_calls.json。流し方はほかの calls と同じ：
-
-    python tools/handson/mcpcall.py <build の実行ファイルのフォルダ> tools/examples/example_f_examplefix1_calls.json --full --var example_f=<.sbr>
+流す台本は base490m.py が sheeteyes2 と 1 本にして作る（example_<家>_base490m_calls.json）。このファイルを直接動かすのは、ここの分だけを見たい時。
 
 - 部品の id と架構の鍵は、配布の .sbr（base487 の版）の物。アプリの直し（ConstructionFrame.cpp、同じレーン）が入った版で流す。
 - I は実在の家なので触らない。
@@ -119,7 +117,11 @@ def n_calls():
     return [wall_height("n", 7.875), *frame("n", {"member_sections": {**own, **BEAMS_FN}}, "F と同じ床梁のせい"), *foundation("n")]
 
 
+def houses():
+    """(家, 命令の列)。流す 1 本の台本は base490m.py が作る。"""
+    return (("e", e_calls()), ("f", f_calls()), ("g", g_calls()), ("h", h_calls()), ("j", [wall_height("j", 4.933)]), ("k", k_calls()), ("n", n_calls()))
+
+
 if __name__ == "__main__":
-    for letter, calls in (("e", e_calls()), ("f", f_calls()), ("g", g_calls()), ("h", h_calls()), ("j", [wall_height("j", 4.933)]),
-                          ("k", k_calls()), ("n", n_calls())):
+    for letter, calls in houses():
         wrap(letter, calls)

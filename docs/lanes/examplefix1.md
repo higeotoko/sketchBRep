@@ -1,7 +1,7 @@
 # レーン examplefix1：例題の家そのものの直し（2026-12-25、土台 base487 = 4136f95e）
 
 例題の `.sbr` は保存していません。直しは `tools/examples/examplefix1.py` が書き出す 7 本の台本
-（`tools/examples/example_{e,f,g,h,j,k,n}_examplefix1_calls.json`）で、写しに流して確かめました。I は実在の家なので触っていません。
+（`tools/examples/example_{e,f,g,h,j,k,n}_examplefix1_calls.json`）で（base490 からは [base490m.md](base490m.md) の 1 本の台本に入っています）、写しに流して確かめました。I は実在の家なので触っていません。
 **台本は、同じレーンのアプリの直し（`ConstructionFrame.cpp`）が入った版で流してください。** 前の版では、架構を作り直しても §2 の直しが入りません。
 
 形と計算の数字が合う事と、構造が安全な事は別です。ここの「超え 0」は、令第84条・第85条の荷重と平成12年告示第1452号・第1459号

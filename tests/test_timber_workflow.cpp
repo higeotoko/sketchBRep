@@ -423,7 +423,7 @@ TEST_F(TimberWorkflow, UsedHardwareListAsTheManualWithOptionalProducts) {
                             {"end", {910, 0}}, {"height_mm", 2700}, {"verified", true}}}}};
   ASSERT_TRUE(m.setWallCalculation(in.dump()));
   auto table = doc::usedHardwareTable(m.document());
-  ASSERT_EQ(table.rows.size(), 12u);  // (い)〜(ぬ), 5.6 超 and (lane drawreview5) the columns no bearing wall is at
+  ASSERT_EQ(table.rows.size(), 11u);  // (い)〜(ぬ) and 5.6 超
   EXPECT_EQ(table.title, "使用金物一覧");
   EXPECT_EQ(table.rows[0][0], "0");
   EXPECT_EQ(table.rows[1][0], "～0.65");
@@ -432,7 +432,8 @@ TEST_F(TimberWorkflow, UsedHardwareListAsTheManualWithOptionalProducts) {
   EXPECT_EQ(table.rows[6][2], "15kN 引き寄せ金物、又はこれらと同等以上の接合方法としたもの");
   EXPECT_EQ(table.rows[6][3], "HD-B15");
   EXPECT_EQ(table.rows[10][3], "N>5.6");
-  EXPECT_EQ(table.rows[11][3], "未入力");
+  // Lanes housefix2 and drawreview5: the columns no bearing wall is at, told once: in the notes.
+  EXPECT_EQ(std::count_if(table.notes.begin(), table.notes.end(), [](const auto& n) { return n.rfind("耐力壁の付かない柱 ", 0) == 0 && n.find("未入力") != std::string::npos; }), 1);
   const auto row = [&](const std::string& mark) {
     for (const auto& r : table.rows)
       if (r[1] == mark) return r;

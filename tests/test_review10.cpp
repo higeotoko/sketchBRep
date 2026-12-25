@@ -282,5 +282,5 @@ TEST_F(Review10, InsulationThickerThanItsLayerIsNotSaidToMeet) {
 // A single-storey house has no 2 階以上 line, and a set that leaves the framing plans out does not say they are in.
 TEST_F(Review10, OneStoreyAndNoFramingPlansAreNotSaidToHaveThem) {
   const doc::SubmissionRules rules(m.document());
-  for (const auto& n : rules.listNotes("submit", {}, false)) EXPECT_FALSE(has(n, "伏図・軸組図も提出用に入れています")) << n;
+  for (const auto& n : rules.listNotes("submit", {}, {})) EXPECT_FALSE(has(n, "伏図・軸組図も提出用に入れています")) << n;
 }
