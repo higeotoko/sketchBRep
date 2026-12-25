@@ -81,6 +81,27 @@ TEST_F(LawSafe1Daylight, TheUpperStoreySetBackCounts) {
   const double f = factor(lower[0]);
   EXPECT_LT(f, 2.2);
   EXPECT_GT(f, 1.9);
+  for (const DaylightFactorEstimate& e : daylightFactorEstimates(m.document()))
+    if (e.host == lower[0]) {
+      EXPECT_NEAR(e.horizontal, 2350, 1.0);  // to the 2nd floor wall's face
+      EXPECT_NEAR(e.vertical, 4150, 1.0);
+      EXPECT_NE(e.basis.find("後退した部分"), std::string::npos) << e.basis;
+    }
+}
+
+// D1: with a roof over it and nothing set back, the measure is the eaves' as before, though the ridge is higher.
+TEST_F(LawSafe1Daylight, AHouseWithNothingSetBackIsMeasuredAsBefore) {
+  const auto w = walls(ring(0, 0, 8000, 5000), 0, 5000);
+  southWindow(w[0], 1600, 1100, 900);
+  ok("create_roof", {{"outline", json::array({{0, 0}, {8000, 0}, {8000, 5000}, {0, 5000}})}, {"kind", "gable"},
+                     {"height", 5000}, {"pitch", 4}, {"eave", 600}, {"gable_eave", 450}});
+  plainSite();
+  for (const DaylightFactorEstimate& e : daylightFactorEstimates(m.document()))
+    if (e.host == w[0]) {
+      EXPECT_NEAR(e.horizontal, 1500 - 600, 1.0);
+      EXPECT_EQ(e.basis.find("後退"), std::string::npos) << e.basis;
+      EXPECT_EQ(e.basis.find("要確認"), std::string::npos) << e.basis;
+    }
 }
 
 // D2: a boundary not parallel to the wall (1 in 4): the end of the opening nearer to it has its own distance:
@@ -90,6 +111,8 @@ TEST_F(LawSafe1Daylight, ASlantedBoundaryIsMeasuredAtTheNearerEnd) {
   southWindow(w[0], 1600, 1100, 900);
   site({{-3000, -3250, 0}, {11000, 250, 0}, {11000, 10000, 0}, {-3000, 10000, 0}});  // y = -1500 at the window's middle
   EXPECT_NEAR(factor(w[0]), 0.698, 0.01);
+  for (const DaylightFactorEstimate& e : daylightFactorEstimates(m.document()))
+    if (e.host == w[0]) EXPECT_NE(e.basis.find("要確認"), std::string::npos) << e.basis;
 }
 
 // D3, 令116条の2第1項1号 with 令2条1項3号: 1/20 of the floor by the walls' centre lines (40 m2: 2.0), not the inner area.
@@ -119,6 +142,29 @@ TEST_F(LawSafe1Daylight, AWindowServesOnePairOnly) {
   EXPECT_EQ(within(), 2);
   ok("set_room_ventilation", {{"id", c}, {"joined_with", b}});
   EXPECT_LE(within(), 2);
+}
+
+// D4: a storey copied: its rooms are joined to each other, not to the rooms below.
+TEST_F(LawSafe1Daylight, CopiedRoomsAreJoinedToEachOther) {
+  ASSERT_TRUE(m.setLevels({{"", "1FL", 0}, {"", "2FL", 3000}}));
+  walls(ring(0, 0, 8000, 4000), 0, 3000);
+  walls(json::array({{4000, 0}, {4000, 4000}}), 0, 3000);
+  const std::string a = room(2000, 2000, "和室A"), b = room(6000, 2000, "和室B");
+  ok("set_room_ventilation", {{"id", a}, {"joined_with", b}});
+  ok("copy_storey", {{"from", "1FL"}, {"to", "2FL"}});
+  int copies = 0;
+  const auto rows = roomSchedule(m.document()).rows;
+  for (const RoomRow& r : rows) {
+    if (r.id == a || r.id == b) continue;
+    ++copies;
+    for (const RoomRow& other : rows)
+      if (other.id == r.joinedWith) {
+        EXPECT_NEAR(other.at.Z(), 3000, 1.0);
+        EXPECT_EQ(other.joinedWith, r.id);
+      }
+    EXPECT_FALSE(r.joinedWith.empty());
+  }
+  EXPECT_EQ(copies, 2);
 }
 
 // D5, 令21条1項: a room not said to be a 居室 or not is no reason for 「参考値内」.

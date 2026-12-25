@@ -8671,6 +8671,15 @@ Status Modeler::setRoomVentilation(const ObjectId& room, const std::string& join
       if (!other || !isRoomMarker(*other) || joinedWith == room) return Status::failure("一続きにする相手は、別の室にします");
       Object partner = *other;
       nlohmann::json theirs = stored(partner);
+      // Lane lawsafe1: two rooms are one (法28条4項「二室」), not three: the one it was joined to lets go too.
+      if (const std::string third = theirs.value("joined_with", std::string()); !third.empty() && third != room && third != before)
+        if (const Object* was = document_.find(third)) {
+          Object freed = *was;
+          nlohmann::json its = stored(freed);
+          if (its.value("joined_with", std::string()) == joinedWith) its.erase("joined_with");
+          put(freed, its);
+          changes.modify(freed);
+        }
       theirs["joined_with"] = room;
       put(partner, theirs);
       changes.modify(partner);
@@ -9863,6 +9872,17 @@ Result<Modeler::StoreyCopy> Modeler::copyStorey(const std::string& fromLevel, co
       if (madeAs.is_object() && madeAs.contains("underside")) {
         madeAs["underside"] = madeAs.value("underside", 0.0) + dz;
         o.attributes["ceiling_made"] = madeAs.dump();
+        changed = true;
+      }
+    }
+    if (kindOf(o) == "room") {  // lane lawsafe1: joined to the copy of its partner (法28条4項), not to the room below
+      nlohmann::json daylight = nlohmann::json::parse(attributeOf(o, "room_daylight"), nullptr, false);
+      if (daylight.is_object() && daylight.contains("joined_with")) {
+        const auto partner = roomCopies.find(daylight.value("joined_with", std::string()));
+        if (partner != roomCopies.end()) daylight["joined_with"] = partner->second;
+        else daylight.erase("joined_with");
+        if (daylight.empty()) o.attributes.erase("room_daylight");
+        else o.attributes["room_daylight"] = daylight.dump();
         changed = true;
       }
     }
@@ -14349,7 +14369,7 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
     // The ceiling made before for this room goes; only one in this room's storey (a storey copied
     // before docs/186 left the upper ceilings naming the rooms below).
     std::vector<ObjectId> old;
-    const double top = r.at.Z() + (sloped ? sloped->highest : finish.ceilingHeight);
+    const double top = sloped ? sloped->floorZ + sloped->highest : r.at.Z() + finish.ceilingHeight;
     for (const Object& o : document_.objects()) {
       const auto kind = o.attributes.find("kind"), of = o.attributes.find("room");
       if (kind == o.attributes.end() || kind->second != "ceiling" || of == o.attributes.end() || of->second != r.id) continue;

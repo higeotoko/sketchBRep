@@ -116,7 +116,7 @@ SmokeReview reviewMade(const Document& document) {
     // The rooms joined for 法28条4項 (set_room_ventilation joined_with) are taken as such two rooms.
     std::vector<const RoomOpeningInput*> parts{&entry};
     if (!r.joinedWith.empty())
-      if (const auto it = byId.find(r.joinedWith); it != byId.end()) {
+      if (const auto it = byId.find(r.joinedWith); it != byId.end() && it->second->room.joinedWith == r.id) {  // lane lawsafe1
         parts.push_back(it->second);
         room.joined.push_back(it->second->room.name);
       }
