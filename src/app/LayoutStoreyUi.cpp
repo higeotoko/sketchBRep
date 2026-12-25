@@ -358,7 +358,9 @@ void MainWindow::showLayoutStoreyDialog() {
   // written over; one emptied by the person stays empty).
   connect(table->itemDelegate(), &QAbstractItemDelegate::commitData, dialog, [=](QWidget* editor) {
     // The cell written, not the current one: a drag on the picture has already gone on to the next row by now.
-    const QModelIndex cell = table->indexAt(editor->pos());
+    // (A little inside its corner: a frame may stand a pixel over the cell's edge.)
+    QModelIndex cell = table->indexAt(editor->pos() + QPoint(4, 4));
+    if (!cell.isValid()) cell = table->currentIndex();
     const int row = cell.row(), column = cell.column();
     QTimer::singleShot(0, dialog, [=] {
       if (column == 0 && row >= 0 && row < table->rowCount() && words(row, 1).isEmpty())
