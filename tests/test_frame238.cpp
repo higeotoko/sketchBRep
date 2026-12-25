@@ -272,7 +272,7 @@ TEST_F(Frame238, OnlyTheTablesRolePairsAreExcused) {
 
   const json guide = json::parse(construction::guideData("timber", "{}"));
   const auto& entries = guide.at("checks").at("clash_allowances").at("entries");
-  ASSERT_EQ(entries.size(), 12u);  // frame238's 4, the 7 rows lane frame238b moved in, facepanel's panel_notch
+  ASSERT_EQ(entries.size(), 13u);  // frame238's 4, the 7 rows lane frame238b moved in, facepanel's panel_notch, refbuild2's panel_notch_opening
   for (const auto& e : entries) {
     EXPECT_FALSE(e.at("range").get<std::string>().empty()) << e.dump();
     EXPECT_FALSE(e.at("basis").at("text").get<std::string>().empty()) << e.dump();

@@ -1,0 +1,156 @@
+// Lane refbuild2 (docs/lanes/refbuild2.md): what one whole house could not be built with: 面材 bearing walls under a 登り梁
+// roof and against another wall's まぐさ. Every size here is the test's own.
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <nlohmann/json.hpp>
+#include <string>
+#include <vector>
+
+#include "sbr/api/CommandApi.h"
+#include "sbr/doc/Modeler.h"
+
+using namespace sbr;
+using namespace sbr::doc;
+using nlohmann::json;
+
+namespace {
+constexpr double M = 910;
+constexpr double FL1 = 600, PLATE = 3500;
+
+struct RefBuild2 : testing::Test {
+  Modeler m;
+  api::CommandApi api{m};
+  json run(const std::string& command, json args = json::object()) {
+    return json::parse(api.execute(json{{"command", command}, {"args", args}}.dump()));
+  }
+  json ok(const std::string& command, json args = json::object()) {
+    const json r = run(command, args);
+    EXPECT_TRUE(r.value("ok", false)) << command << ": " << r.dump().substr(0, 2500);
+    return r.value("result", json::object());
+  }
+  static bool has(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
+  static std::string of(const Object& o, const char* key) {
+    const auto it = o.attributes.find(key);
+    return it == o.attributes.end() ? std::string() : it->second;
+  }
+  json make(json args) {
+    const json preview = ok("generate_frame", args);
+    args["preview"] = false;
+    args["expected_revision"] = preview.value("revision", -1);
+    return ok("generate_frame", args);
+  }
+  // One storey of 8 x 4 bays under a 登り梁 roof (ridge along X over Y3, a 母屋 on Y2: the columns under both rise to them), an inner wall along the
+  // fall on X4 and one across it on Y3, with a door against X4 on the X5 side.
+  std::string frame;
+  void house() {
+    ok("create_wall", {{"points", json::array({{0, 0}, {0, 4 * M}, {8 * M, 4 * M}, {8 * M, 0}, {0, 0}})},
+                       {"type", "exterior_siding"}, {"base", FL1}, {"height", PLATE - FL1}});
+    ok("create_wall", {{"points", json::array({{3 * M, 0}, {3 * M, 4 * M}})}, {"type", "interior_board"}, {"base", FL1}, {"height", PLATE - FL1}});
+    const std::string across = ok("create_wall", {{"points", json::array({{3 * M, 2 * M}, {8 * M, 2 * M}})}, {"type", "interior_board"},
+                                                  {"base", FL1}, {"height", PLATE - FL1}}).at("ids")[0];
+    ok("place_openings", {{"host", across}, {"face_normal", {0, -1, 0}}, {"at", {3 * M + 480, 2 * M, FL1 + 1000}},
+                          {"width", 780}, {"height", 2000}, {"sill", 0}});
+    ok("create_roof", {{"outline", json::array({{0, 0}, {8 * M, 0}, {8 * M, 4 * M}, {0, 4 * M}})}, {"kind", "gable"},
+                       {"height", PLATE}, {"pitch", 4}, {"eave", 600}, {"gable_eave", 450}, {"gable_sides", {1, 3}}});
+    json args = {{"from_walls", true}, {"inputs", {{"roof_framing", "noboribari"}, {"noboribari", {{"purlins", {"Y2"}}}}}}};
+    json made = make(args);
+    for (const auto& z : made.value("noboribari", json::array()))
+      if (z.contains("roof_adjust") && z.at("roof_adjust").is_object()) ok("change_roof", z.at("roof_adjust").at("change_roof"));
+    args["replace"] = made.at("frame");
+    args["on_modified"] = "preserve";
+    frame = make(args).at("frame");
+    ok("set_wall_calculation",
+       {{"inputs", {{"height_m", 5}, {"co_designated", false}, {"wind_coefficient_cm_m2", 50}, {"input_basis", "計算テストの仮想入力"}, {"frame", frame},
+                    {"floors", json::array({{{"id", "1"}, {"name", "1階"}, {"area_m2", 26.5}, {"weight_kn", 40}, {"wind_x_m2", 12}, {"wind_y_m2", 12},
+                                             {"walls_complete", true}, {"plan", {{"x", {0, 8 * M}}, {"y", {0, 4 * M}}}}}})},
+                    {"walls", json::array()}}}});
+  }
+  json add(json args) {
+    const json preview = ok("add_bearing_wall", args);
+    if (preview.value("status", std::string()) != "ok") return preview;
+    args["preview"] = false;
+    args["expected_revision"] = preview.at("revision");
+    return ok("add_bearing_wall", args);
+  }
+  static json board(json from, json to, const char* kind, const char* side) {
+    return {{"from", from}, {"to", to}, {"storey", 1}, {"kind", kind}, {"verified", true}, {"panel", {{"side", side}}}};
+  }
+  json quantityWall(const std::string& id) {
+    const json all = ok("check_wall_quantity");
+    for (const auto& w : all.at("walls"))
+      if (w.at("id") == id) return w;
+    return json();
+  }
+  int notched(const std::string& wall, const std::string& how) {
+    int n = 0;
+    for (const Object& o : m.document().objects()) n += of(o, "kind") == "wall_panel" && of(o, "bearing_wall") == wall && of(o, "panel_notch") == how;
+    return n;
+  }
+};
+}  // namespace
+
+// Along the roof's fall there is nothing over an inner wall but the 登り梁: the 面材's head is nailed to a 頭つなぎ at the
+// 桁's height, made with the wall and gone with it.
+TEST_F(RefBuild2, AnInnerWallAlongTheFallGetsAHeadTie) {
+  house();
+  const auto tieOver = [&] {
+    for (const Object& o : m.document().objects()) {
+      if (of(o, "head_tie").empty() || of(o, "display_only") == "true") continue;
+      double x0, y0, z0, x1, y1, z1;
+      m.document().worldBounds(o).Get(x0, y0, z0, x1, y1, z1);
+      if (std::abs((x0 + x1) / 2 - 3 * M) < 1 && y0 < 1.2 * M && y1 > 1.8 * M) return true;
+    }
+    return false;
+  };
+  EXPECT_FALSE(tieOver());
+  const json r = add(board({3 * M, M}, {3 * M, 2 * M}, "plywood_n50_150", "negative"));
+  ASSERT_EQ(r.value("preview", true), false) << r.at("refused").dump().substr(0, 2000);
+  EXPECT_TRUE(tieOver());
+  for (const auto& row : ok("check_structure").at("checks"))
+    if (row.at("rule") == "PNL-02") EXPECT_EQ(row.at("status"), "pass") << row.dump().substr(0, 600);
+  ok("remove_bearing_wall", {{"id", r.at("id")}, {"preview", false}, {"expected_revision", m.history().revision()}});
+  EXPECT_FALSE(tieOver());
+}
+
+// The まぐさ of the wall across ends at this wall's column on the sheets' side: the sheet is cut around it. Nails at 150
+// go on past the cut (105 + 15 + 15): counted. At 75 they cannot: not evaluated, and why. The other side has no cut.
+TEST_F(RefBuild2, ASheetCutAroundAnotherWallsLintel) {
+  house();
+  const json wide = add(board({3 * M, M}, {3 * M, 2 * M}, "plywood_n50_150", "positive"));
+  ASSERT_EQ(wide.value("preview", true), false) << wide.at("refused").dump().substr(0, 2000);
+  EXPECT_EQ(notched(wide.at("id"), "135"), 1) << wide.value("panel_frame", json()).dump();
+  json w = quantityWall(wide.at("id"));
+  EXPECT_TRUE(w.at("reasons").empty()) << w.at("reasons").dump();
+  EXPECT_TRUE(w.contains("panel_notches"));
+  ASSERT_TRUE(m.undo());
+
+  const json close = add(board({3 * M, M}, {3 * M, 2 * M}, "plywood_cn50_75_9", "positive"));
+  ASSERT_EQ(close.value("preview", true), false) << close.at("refused").dump().substr(0, 2000);
+  w = quantityWall(close.at("id"));
+  EXPECT_TRUE(has(w.at("reasons").dump(), "75 mm 以下を守れません")) << w.dump().substr(0, 1500);
+  ASSERT_TRUE(m.undo());
+
+  const json other = add(board({3 * M, M}, {3 * M, 2 * M}, "plywood_cn50_75_9", "negative"));
+  ASSERT_EQ(other.value("preview", true), false) << other.at("refused").dump().substr(0, 2000);
+  EXPECT_FALSE(has(quantityWall(other.at("id")).at("reasons").dump(), "まぐさ"));
+}
+
+// Over a cut in the middle of a sheet the notice says nothing: a hole is not evaluated at any spacing.
+TEST_F(RefBuild2, AHoleInsideASheetIsNotEvaluated) {
+  house();
+  json args = board({3 * M, M}, {3 * M, 3 * M}, "plywood_n50_150", "positive");
+  args["panel"]["sheet_width_mm"] = 1820;
+  const json r = add(args);
+  ASSERT_EQ(r.value("preview", true), false) << r.at("refused").dump().substr(0, 2000);
+  if (notched(r.at("id"), "hole") == 0) GTEST_FAIL() << r.value("panel_frame", json()).dump();
+  EXPECT_TRUE(has(quantityWall(r.at("id")).at("reasons").dump(), "穴"));
+}
+
+// An end off every grid line: how to get one there.
+TEST_F(RefBuild2, ARefusalSaysWhereTheEndMayBe) {
+  house();
+  const json r = ok("add_bearing_wall", board({3 * M, M + 300}, {3 * M, 2 * M}, "plywood_n50_150", "positive"));
+  EXPECT_EQ(r.value("status", std::string()), "refused");
+  EXPECT_TRUE(has(r.at("refused").dump(), "補助の通り芯")) << r.at("refused").dump();
+}

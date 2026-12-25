@@ -252,6 +252,20 @@ std::map<std::string, json> failsOf(const Document& d) {
   return out;
 }
 
+// The parts a fail row is about, by name (two at most): 「A と B」, for the reason of a refusal (lane refbuild2: a clash was told
+// without the parts it is between).
+std::string partsOf(const Document& d, const json& row) {
+  std::vector<std::string> names;
+  for (const auto& t : row.value("targets", json::array()))
+    if (const Object* o = t.is_string() ? d.find(t.get<std::string>()) : nullptr)
+      if (std::find(names.begin(), names.end(), o->name) == names.end()) names.push_back(o->name);
+  if (names.empty()) return {};
+  std::string out = "（" + names[0];
+  if (names.size() > 1) out += " と " + names[1];
+  if (names.size() > 2) out += " ほか " + std::to_string(names.size() - 2) + " つ";
+  return out + "）";
+}
+
 // The interval asked for, in grid indices, with its storey.
 struct Interval {
   int storey = 1;
@@ -342,7 +356,7 @@ Resolved resolve(const doc::Modeler& m, const json& a) {
     if (v.is_array() && v.size() >= 2 && v[0].is_number() && v[1].is_number()) {
       if (const auto at = f.index(gp_Pnt(v[0].get<double>(), v[1].get<double>(), 0))) return *at;
       refuse("INPUT", "点 [" + mm(v[0].get<double>()) + ", " + mm(v[1].get<double>()) + "] は架構の通り芯の交点にありません（60 mm 以内）",
-             "通り芯の交点を渡します");
+             "通り芯の交点を渡します。壁の端に通り芯が無い時は、そこに補助の通り芯を足して（set_grid）、架構を作り直してから入れます");
     }
     refuse("INPUT", "区間の端は、通り芯の交点（\"X6/Y1\"）・柱の id・[x, y] です", "from と to、または columns [柱, 柱] を渡します");
   };
@@ -968,7 +982,7 @@ Trial trial(const doc::Modeler& m, const json& a) {
     fresh = kept;
   }
   for (const auto& row : fresh)
-    t.refusals.push_back({row.value("rule", std::string()), "入れると新しく満たさない所が出ます：" + row.value("message", std::string()),
+    t.refusals.push_back({row.value("rule", std::string()), "入れると新しく満たさない所が出ます：" + row.value("message", std::string()) + partsOf(after, row),
                           row.value("fix", std::string()).empty() ? "区間・種類を変えます" : row.value("fix", std::string())});
   lap("regeneration_only_ms");
   json fixed = diffFails(now, before);
@@ -1580,7 +1594,7 @@ nlohmann::json addBearingWalls(doc::Modeler& m, const nlohmann::json& a, const s
         fresh = kept;
       }
       for (const auto& row : fresh)
-        refusals.push_back({row.value("rule", std::string()), "入れると新しく満たさない所が出ます：" + row.value("message", std::string()),
+        refusals.push_back({row.value("rule", std::string()), "入れると新しく満たさない所が出ます：" + row.value("message", std::string()) + partsOf(after, row),
                             row.value("fix", std::string()).empty() ? "区間・種類を変えます" : row.value("fix", std::string())});
       fixed = diffFails(now, before);
       const auto q = checkWallQuantity(after);
