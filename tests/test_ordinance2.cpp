@@ -282,7 +282,7 @@ TEST_F(Ordinance2, ThePrefecturesShadowTableIsNotTheLastWord) {
   ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", 500}}, {{"name", "2FL"}, {"elevation", 3400}}}}});
   const std::string roof = ok("create_box", {{"origin", {6000, 6000, 0}}, {"width", 1000}, {"depth", 1000}, {"height", 6500}})["id"];
   ok("set_attribute", {{"ids", {roof}}, {"key", "kind"}, {"value", "roof"}});
-  EXPECT_EQ(wall(6000).result, "対象外");  // 7 m or less: whatever the ordinance
+  EXPECT_EQ(sbr::doc::shadowRegulationCheck(modeler.document()).result, "対象外");  // 7 m or less: whatever the ordinance
   const auto r = wall(8000);
   EXPECT_NE(r.result, "対象外") << r.summary;
   bool said = false;
