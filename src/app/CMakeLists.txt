@@ -56,6 +56,7 @@ add_library(sbr_ui STATIC
   SpecInputsDialog.cpp  # docs/lanes/interior1.md
   DetailDrawingsDialog.cpp  # A6-6 (docs/lanes/kanabakari.md)
   EarthFloorDialog.cpp  # docs/lanes/doma.md
+  LoweredFloorDialog.cpp  # docs/lanes/refbuild3.md
   PorchDialog.cpp  # docs/lanes/porch.md
   BayWindowDialog.cpp  # docs/lanes/baywindow.md
   FurnishingTool.cpp  # docs/lanes/furniture1.md

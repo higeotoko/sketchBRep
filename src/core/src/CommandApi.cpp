@@ -26,6 +26,7 @@
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/EarthFloor.h"  // docs/lanes/doma.md
+#include "sbr/doc/LoweredFloor.h"
 #include "sbr/doc/Porch.h"  // docs/lanes/porch.md
 #include "sbr/doc/PlanPlaces.h"  // docs/lanes/houses5.md
 #include "sbr/doc/Zoning.h"  // lane sitedraw
@@ -4804,6 +4805,37 @@ const std::vector<CommandDef>& commands() {
        "earth_floor_not_shaped). Read only.",
        SCHEMA({"type": "object", "properties": {}}),
        [](doc::Modeler& m, const json&) { return json::parse(doc::earthFloorsJson(m.document())); }},
+      {"lower_floor",
+       "docs/lanes/refbuild3.md: a room of the lowest storey with its timber floor let down (a sunken living room), as a shape in the "
+       "model, the frame, the foundation and the drawings, in one undo step (refused as a whole when a part fails). 'room': the "
+       "room's id; a part of a room is parted first with divide_room (its area, ceiling height and finishes are then its own). "
+       "'drop': mm under the storey's FL (positive). 'keep_ceiling' (default true: the ceiling stays where it is, the room's "
+       "ceiling height grows by the drop; false: the height given stays). 'step' (default true: the 上がり框 over the room line and "
+       "the upright boards round the drop), 'frame' / 'foundation' (default true: make them again). The floors made by create_slab "
+       "are opened over the room and a floor like them is laid lower; the frame gets a 土台 round the room and, inside, 大引 on 床束 "
+       "and thick boards of its own (inputs.low_floors); the foundation gets the stems under those 土台. The foundation's bottom is "
+       "not dug down: a drop whose 大引 would reach the concrete is refused with the largest drop. Not made yet, so refused: a room of "
+       "an upper storey, a floor over the FL, two lowered rooms parted only by a room line. An outline off the frame's grid leaves "
+       "the frame as it is, told as off_grid (未評価). Returns top_z, area_m2, floor, frames, foundations, steps, checks [{item, "
+       "status 要確認 | 未評価, text}] (段差, 床束の高さ, 戸の所の段差...), problems, notes, text. Call it again after the walls, the "
+       "frame or the foundation change. lowered_floors reads it back; restore_floor takes it away.",
+       SCHEMA({"type": "object", "properties": {"room": {"type": "string"}, "drop": {"type": "number"},
+               "keep_ceiling": {"type": "boolean"}, "step": {"type": "boolean"}, "frame": {"type": "boolean"},
+               "foundation": {"type": "boolean"}}, "required": ["room"]}),
+       [](doc::Modeler& m, const json& a) { return json::parse(must(doc::lowerFloor(m, a.dump()))); }},
+      {"restore_floor",
+       "docs/lanes/refbuild3.md: the lowered floor of 'room' (lower_floor) back at the storey's FL: its 床の高さ and ceiling height as "
+       "before, the floors closed, the frames and foundations made again without it. One undo step.",
+       SCHEMA({"type": "object", "properties": {"room": {"type": "string"}}, "required": ["room"]}),
+       [](doc::Modeler& m, const json& a) { return json::parse(must(doc::restoreFloor(m, a.dump()))); }},
+      {"lowered_floors",
+       "docs/lanes/refbuild3.md: the rooms whose timber floor was let down (lower_floor) as they are now: 'lowered_floors' [{room, name, "
+       "drop, top_z, outline, area_m2, floor, girders, posts, steps, checks [{item, status, text}], problems [text]}] and "
+       "'not_shaped' [{room, name, text}]: rooms with a 床の高さ no shape can be made for yet (an upper storey, a raised floor), whose "
+       "floor is still drawn at the FL; text. The problems and what is 未評価 are also told by check_drawing_set (model, kind "
+       "lowered_floor). Read only.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return json::parse(doc::loweredFloorsJson(m.document())); }},
       {"make_porch",  // docs/lanes/porch.md
        "docs/lanes/porch.md (docs/428 §4 の 6・8): a porch (ポーチ) in front of an entrance door, or steps on the ground in "
        "front of a door (外の段: a 勝手口's), as one solid (attribute kind=porch): its floor from the ground up to its top, "
@@ -9272,6 +9304,7 @@ const std::vector<CommandDef>& commands() {
        "opening_side_columns:none|auto (auto: a column each side of an opening_hosts opening wider than one module, on the half-module just clear of it, on a sill / a held 2nd-floor beam; listed in added_side_columns; the result's opening_alignment proposes moving an opening between two grid-line columns, never moves it),"
        "through_column_upper_in_openings:keep|drop (keep: a through column left out in a first-storey opening keeps its second-storey part as a 管柱; not held under it, it stands on the 胴差 and is told: kept_upper_columns, warnings, check_frame TMB-01 not_evaluated),braces:[{storey,from:[i,j],to:[i,j]}] (a brace over two grid bays or more - 1,365, 1,820 - is one bay: the columns between its ends are not made in that storey, studs stand there, column_free_bays lists them; a through_columns / columns point there is refused), "
        "secondary_axes:{x:[name|index],y:[...]} (grid lines with no column of their own - a 半間 line drawn for one wall: no column where they cross a straight side of the outline, unless a brace ends there, the point is given by columns / through_columns, or it is a corner; secondary_axis_points lists them),levels:{first_fl:height_or_id,...}, "
+       "low_floors:[{x:[i,j],y:[i,j],room,drop,inset,support_z}] (docs/lanes/refbuild3.md: written by lower_floor), "
        "earth_floors:[{x:[i,j],y:[i,j]}] (docs/lanes/doma.md: first-storey earth floors, 土間: no girders, joists, boards or floor posts inside, a sill on each side; make_earth_floor fills it from a room), "
        "lane floorfound (docs/lanes/floorfound.md): a 玄関 door in a wall over an earth floor's side cuts the sill there (result entrance_cuts); "
        "bath_floors \"auto\" (default: the unit baths placed, else a room that is a bathroom alone) | false | [{x,y}] (no floor framing inside, a sill round it; result bath_floors); "
@@ -10758,6 +10791,18 @@ const std::vector<CommandDef>& commands() {
              ++total;
            }
          }
+         // Lane refbuild3: a lowered floor out of date, or a part of it not evaluated.
+         if (wanted.empty()) {
+           const auto issues = doc::loweredFloorIssues(m.document());
+           if (!issues.empty()) {
+             std::string joined;
+             for (const std::string& t : issues) joined += (joined.empty() ? "" : "\n") + t;
+             model.push_back({{"kind", "lowered_floor"}, {"severity", doc::drawingFindingSeverity("lowered_floor")},
+                              {"text", joined}, {"count", issues.size()}});
+             tally(doc::drawingFindingSeverity("lowered_floor"));
+             ++total;
+           }
+         }
          // docs/467 §6: an opening wider than the clear width between its columns (the frame kept them at its edges and said
          // so when it was made; the sheets show the door over the columns).
          if (wanted.empty()) {
@@ -11618,6 +11663,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "frame_joints",  // lane frame238 (B)
       "wall_sill_fits",  // docs/lanes/sillwall.md
       "earth_floors",  // docs/lanes/doma.md
+      "lowered_floors",  // docs/lanes/refbuild3.md
       "porches",  // docs/lanes/porch.md
       "roof_parts",  // docs/lanes/roofparts1.md
       "bay_windows",  // docs/lanes/baywindow.md
@@ -11682,6 +11728,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"fit_walls_to_roof", "get_object"}, {"release_walls_from_roof", "get_object"},
       {"fit_walls_to_sill", "wall_sill_fits"}, {"release_walls_from_sill", "wall_sill_fits"},  // docs/lanes/sillwall.md
       {"make_earth_floor", "earth_floors"}, {"remove_earth_floor", "earth_floors"}, {"set_earth_floor_finish", "earth_floors"},  // docs/lanes/doma.md, housefix2
+      {"lower_floor", "lowered_floors"}, {"restore_floor", "lowered_floors"},  // docs/lanes/refbuild3.md
       {"make_porch", "porches"}, {"change_porch", "porches"}, {"make_slope", "porches"},  // docs/lanes/porch.md, porch2
       {"make_bay_window", "bay_windows"}, {"change_bay_window", "bay_windows"},  // docs/lanes/baywindow.md
       {"set_insulation", "get_object"},

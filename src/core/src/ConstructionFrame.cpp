@@ -2349,6 +2349,125 @@ struct Plan {
     std::string room, name;
   };
   mutable std::optional<std::vector<BathFloor>> bathCache;
+  // Lane refbuild3 (docs/lanes/refbuild3.md): inputs.low_floors:[{x:[i0,i1], y:[j0,j1], room, drop, inset?, support_z?}] (first
+  // storey, grid indices): a room whose timber floor is `drop` mm under the storey's. The storey's own floor framing is
+  // cut there as for an earth floor, a sill on each side of the room, and inside it stands a floor of its own: 大引 on
+  // 床束 (one at each end, by the stem: no joint to the sills), 根太レス board on them. `inset`: from the grid line to
+  // that floor's edge (the stem's half width). `support_z`: the concrete under it, when the foundation is known: a floor
+  // that would reach it is refused. One room may be several rectangles: no sill between them.
+  struct LowFloor {
+    Rect area;
+    std::string room;
+    double drop = 0, inset = 75;
+    std::optional<double> support;
+  };
+  std::vector<LowFloor> lowFloors() const {
+    std::vector<LowFloor> out;
+    const auto requested = inputs.value("low_floors", json::array());
+    need(requested.is_array() && requested.size() <= 50, "low_floors needs at most 50 rectangles");
+    const auto meets = [](const Rect& a, const Rect& b) {
+      return std::max(a.x0, b.x0) < std::min(a.x1, b.x1) && std::max(a.y0, b.y0) < std::min(a.y1, b.y1);
+    };
+    for (const auto& entry : requested) {
+      LowFloor f;
+      f.area = rectangle(entry, nx, ny);
+      need(entry.is_object() && entry.contains("drop") && entry.at("drop").is_number(), "low_floors needs a drop (mm)");
+      f.room = entry.value("room", std::string());
+      f.drop = entry.at("drop").get<double>();
+      f.inset = num(entry, "inset", 75.0);
+      need(f.drop > 0 && f.drop <= 1500, "low_floors: drop must be 0-1500 mm");
+      need(f.inset >= 0 && f.inset <= 300, "low_floors: inset must be 0-300 mm");
+      if (entry.contains("support_z") && entry.at("support_z").is_number()) f.support = entry.at("support_z").get<double>();
+      need(full.covers(f.area), "A low floor is outside the first storey");
+      for (const Rect& e : earthFloors()) need(!meets(f.area, e), "A low floor must not overlap an earth floor");
+      for (const LowFloor& other : out) need(!meets(f.area, other.area), "Low floors must not overlap");
+      out.push_back(std::move(f));
+    }
+    return out;
+  }
+  // Is the cell a part of that room's low floor?
+  static bool lowCell(const std::vector<LowFloor>& all, const std::string& room, int i, int j) {
+    return std::any_of(all.begin(), all.end(), [&](const LowFloor& f) {
+      return f.room == room && i >= f.area.x0 && i < f.area.x1 && j >= f.area.y0 && j < f.area.y1;
+    });
+  }
+  json lowNotes = json::array();
+  void lowFraming() {
+    const auto all = lowFloors();
+    if (all.empty()) return;
+    const std::string stage = "1階床組", ref = "first_fl";
+    const double ply = sheathingThickness();
+    const auto girder = section("floor_girder");
+    const auto& entry = data.at("roles").at("entries").at("floor_post");
+    const std::string postId = inputs.value("sections", json::object()).value("floor_post", entry.at("default_section").get<std::string>());
+    for (std::size_t n = 0; n < all.size(); ++n) {
+      const LowFloor& f = all[n];
+      const Rect& r = f.area;
+      const double boardTop = height(ref) - f.drop - finish, girderTop = boardTop - ply, bottom = girderTop - girder.depth;
+      if (f.support)
+        need(bottom > *f.support + 1.0,
+             "下げた床の大引の下端が、下のコンクリートの上端より " + keyNumber(std::round(*f.support - bottom)) +
+                 " mm 低くなります。床の下げ幅は " + keyNumber(std::floor(f.drop - (*f.support - bottom) - 1)) +
+                 " mm より小さくします（耐圧盤・防湿コンクリートを掘り下げる形は、まだ作れません）");
+      const std::string key = "floor/low/" + std::to_string(r.x0) + "-" + std::to_string(r.x1) + "/" + std::to_string(r.y0) + "-" + std::to_string(r.y1);
+      // A side that goes on into the same room's next rectangle has no stem: no inset there.
+      const auto sideIn = [&](bool alongX, int line, int from, int to, int beyond) {
+        for (int k = from; k < to; ++k)
+          if (!(alongX ? lowCell(all, f.room, k, beyond) : lowCell(all, f.room, beyond, k))) return f.inset;
+        (void)line;
+        return 0.0;
+      };
+      const double x0 = x(r.x0) + sideIn(false, r.x0, r.y0, r.y1, r.x0 - 1), x1 = x(r.x1) - sideIn(false, r.x1, r.y0, r.y1, r.x1),
+                   y0 = y(r.y0) + sideIn(true, r.y0, r.x0, r.x1, r.y0 - 1), y1 = y(r.y1) - sideIn(true, r.y1, r.x0, r.x1, r.y1);
+      need(x1 - x0 > 300 && y1 - y0 > 300, "下げる床が小さすぎて、床組を作れません");
+      const auto spread = [&](double a, double b, double pitch) {  // from a to b, no more than `pitch` apart
+        std::vector<double> out;
+        const int parts = std::max(1, static_cast<int>(std::ceil((b - a) / pitch - 1e-6)));
+        for (int k = 0; k <= parts; ++k) out.push_back(a + (b - a) * k / parts);
+        return out;
+      };
+      const auto own = [&](std::size_t from) {
+        for (std::size_t k = from; k < pieces.size(); ++k) {
+          pieces[k].attributes["low_floor"] = "true";
+          if (!f.room.empty()) pieces[k].attributes["lowered_floor_room"] = f.room;
+        }
+      };
+      const std::size_t first = pieces.size();
+      int girders = 0, posts = 0;
+      constexpr double kEnd = 60;  // an end post's middle from the girder's end (its plate clear of the stem; a size for drawing)
+      for (const double gy : spread(y0 + girder.width / 2, y1 - girder.width / 2, module)) {
+        const std::string gkey = key + "/girder/" + std::to_string(girders++);
+        member("floor_girder", gkey, gp_Pnt(x0, gy, girderTop), gp_Pnt(x1, gy, girderTop), ref, ref, stage, 1, girder);
+        for (const double px : spread(x0 + kEnd, x1 - kEnd, module)) {
+          const std::string pkey = gkey + "/post/" + std::to_string(posts++);
+          const double low = f.support.value_or(bottom - 100);
+          if (postId == "STEEL-POST-UNSELECTED") hardware("floor_post", pkey, gp_Pnt(px, gy, (low + bottom) / 2), ref, stage);
+          else member("floor_post", pkey, gp_Pnt(px, gy, low), gp_Pnt(px, gy, bottom), ref, ref, stage, 0, construction::section(postId, patch));
+        }
+      }
+      for (int i = r.x0; i < r.x1; ++i)
+        for (int j = r.y0; j < r.y1; ++j) {
+          const double a = std::max(x(i), x0), b = std::min(x(i + 1), x1), c = std::max(y(j), y0), d = std::min(y(j + 1), y1);
+          if (b - a < 1 || d - c < 1) continue;
+          geom::Section s;
+          s.width = b - a;
+          s.depth = ply;
+          member("floor_sheathing", key + "/ply/" + std::to_string(i) + "/" + std::to_string(j), gp_Pnt((a + b) / 2, c, boardTop),
+                 gp_Pnt((a + b) / 2, d, boardTop), ref, ref, stage, 1, s);
+        }
+      own(first);
+      json note = {{"room", f.room}, {"x", {r.x0, r.x1}}, {"y", {r.y0, r.y1}}, {"drop", f.drop}, {"girders", girders}, {"posts", posts},
+                   {"girder_bottom_z", bottom}, {"under_girder_mm", f.support ? json(std::round(bottom - *f.support)) : json()}};
+      lowNotes.push_back(note);
+      warnings.push_back("下げた床（1階 X" + std::to_string(r.x0) + "〜" + std::to_string(r.x1) + "・Y" + std::to_string(r.y0) + "〜" +
+                         std::to_string(r.y1) + "、FL−" + keyNumber(f.drop) + "）：階の床組を抜き、周りに土台を入れ、中に大引 " +
+                         std::to_string(girders) + " 本・床束 " + std::to_string(posts) + " か所・厚物合板 " + keyNumber(ply) +
+                         " mm を下げて入れました。" +
+                         (f.support ? "大引の下から下のコンクリートまで " + keyNumber(std::round(bottom - *f.support)) + " mm。"
+                                    : std::string("下のコンクリートの高さが分からないので、床束の高さは未評価です（基礎を作ってからもう一度下げます）。")) +
+                         "階の床の合板が段差で切れるので、水平構面としては未評価です（要確認）。");
+    }
+  }
   mutable json bathNotes = json::array();
   const std::vector<BathFloor>& bathFloors() const {
     if (bathCache) return *bathCache;
@@ -2356,7 +2475,9 @@ struct Plan {
     auto& out = *bathCache;
     const json asked = inputs.contains("bath_floors") ? inputs.at("bath_floors") : json("auto");
     const auto clear = [&](const Rect& rect) {
-      for (const Rect& e : earthFloors())
+      std::vector<Rect> taken = earthFloors();
+      for (const LowFloor& f : lowFloors()) taken.push_back(f.area);  // lane refbuild3
+      for (const Rect& e : taken)
         if (std::max(rect.x0, e.x0) < std::min(rect.x1, e.x1) && std::max(rect.y0, e.y0) < std::min(rect.y1, e.y1)) return false;
       for (const auto& b : out)
         if (std::max(rect.x0, b.area.x0) < std::min(rect.x1, b.area.x1) && std::max(rect.y0, b.area.y0) < std::min(rect.y1, b.area.y1))
@@ -2369,7 +2490,7 @@ struct Plan {
       for (const auto& entry : asked) {
         const Rect rect = rectangle(entry, nx, ny);
         need(full.covers(rect), "A bath floor is outside the first storey");
-        need(clear(rect), "bath_floors must not overlap each other or an earth floor");
+        need(clear(rect), "浴室の床（bath_floors）が、ほかの浴室の床・土間・下げた床と重なっています。bath_floors を直して架構を作り直してから、もう一度行います（bath_floors must not overlap each other or an earth floor）");
         out.push_back({rect, entry.is_object() ? entry.value("room", std::string()) : std::string(), std::string()});
       }
       return out;
@@ -2549,6 +2670,19 @@ struct Plan {
         for (int i : {r.x0, r.x1})
           if (full.bayY(i, k) == 2) edge({i, k, i, k + 1});
     }
+    const auto lows = lowFloors();  // lane refbuild3: round each low floor, not between two rectangles of one room
+    for (const LowFloor& f : lows) {
+      const Rect& r = f.area;
+      const auto edge = [&](std::array<int, 4> bay) {
+        if (innerSills.insert(bay).second) earthEdges.insert(bay);
+      };
+      for (int k = r.x0; k < r.x1; ++k)
+        for (int j : {r.y0, r.y1})
+          if (full.bayX(k, j) == 2 && !(lowCell(lows, f.room, k, j - 1) && lowCell(lows, f.room, k, j))) edge({k, j, k + 1, j});
+      for (int k = r.y0; k < r.y1; ++k)
+        for (int i : {r.x0, r.x1})
+          if (full.bayY(i, k) == 2 && !(lowCell(lows, f.room, i - 1, k) && lowCell(lows, f.room, i, k))) edge({i, k, i, k + 1});
+    }
     const auto wallSill = [&](std::array<int, 4> bay) {
       innerSills.insert(bay);
       earthEdges.erase(bay);
@@ -2668,8 +2802,10 @@ struct Plan {
       for (bool joined = true; joined;) {
         joined = false;
         for (auto r = runs.begin(); r != runs.end(); ++r)
-          if (r->prefix.rfind("sill/inner/", 0) == 0 && r->alongX == side.alongX && r->line == side.line &&
-              (r->b == side.a || r->a == side.b)) {
+          if (r->alongX == side.alongX && r->line == side.line && (r->b == side.a || r->a == side.b)) {
+            // Lane refbuild3: an interior run between two sides of one line (a lowered room in the mouth of a U) makes all
+            // three one run, under the first side's key: they ran half a sill into each other where they met.
+            if (r->prefix.rfind("sill/inner/", 0) != 0) side.prefix = r->prefix;
             side.a = std::min(side.a, r->a);
             side.b = std::max(side.b, r->b);
             runs.erase(r);
@@ -2865,6 +3001,7 @@ struct Plan {
     json out;
     out["entrance_cuts"] = entranceNotes;
     out["bath_floors"] = bathNotes;
+    if (!lowNotes.empty()) out["low_floors"] = lowNotes;  // lane refbuild3
     if (storeys == 2)
       out["floor_beams"] = {{"layout", floorBeamLayout()},
                             {"cross_main", beamLayoutCount.first},
@@ -3103,6 +3240,7 @@ struct Plan {
         std::vector<Rect> holes;
         if (floor == 1) {
           for (const Rect& r : earthFloors()) holes.push_back(r);
+          for (const LowFloor& f : lowFloors()) holes.push_back(f.area);  // lane refbuild3
           for (const auto& b : bathFloors()) holes.push_back(b.area);  // lane floorfound (D-24)
         }
         for (const auto& entry : floorOpeningsAll())
@@ -3364,9 +3502,11 @@ struct Plan {
       Rect area;
       bool earth = false;  // lane doma: an earth floor (no boundary girder: sills stand on its sides)
       std::string bath;    // lane floorfound (D-24): a bathroom's (its name), as an earth floor
+      bool low = false;    // lane refbuild3: a low floor (its own framing: lowFraming())
     };
     std::vector<Void> holes;
     for (const Rect& r : earthFloors()) holes.push_back({1, r, true});
+    for (const LowFloor& f : lowFloors()) holes.push_back({1, f.area, true, {}, true});
     for (const auto& b : bathFloors()) holes.push_back({1, b.area, true, b.name.empty() ? std::string("浴室") : b.name});
     for (const auto& entry : requested) {
       const int floor = integer(entry, "storey", 2, 1, storeys);
@@ -3425,7 +3565,20 @@ struct Plan {
     // own: over an opening or an earth floor at the corner it stays whole (it was dropped, so a floor had 3 corners of 4),
     // told so its height over the stair or the 土間 is looked at.
     std::vector<std::string> bracesOverHoles;
+    // Lane refbuild3: over a low floor it would stand above that floor: taken out, told.
+    std::set<std::string> bracesOverLow;
+    const auto lows = lowFloors();
     for (const auto& p : original) {
+      if (p.role != "horizontal_brace" || floorOf(p) != 1) continue;
+      const double mx = (p.from.X() + p.to.X()) / 2, my = (p.from.Y() + p.to.Y()) / 2;
+      for (const LowFloor& f : lows)
+        if (mx > x(f.area.x0) && mx < x(f.area.x1) && my > y(f.area.y0) && my < y(f.area.y1)) bracesOverLow.insert(p.key);
+    }
+    if (!bracesOverLow.empty())
+      warnings.push_back("下げた床の隅の火打土台 " + std::to_string(bracesOverLow.size()) +
+                         " 本は、床の上に出るので入れていません。隅の固め方（水平構面）は未評価です。");
+    for (const auto& p : original) {
+      if (bracesOverLow.count(p.key)) continue;
       if (!floorOf(p) || (!p.hardware.empty() && p.role != "floor_post")) continue;
       const auto spans = intervals(p);
       if (spans.size() != 1 || spans[0].first != 0 || spans[0].second != 1) {
@@ -3438,6 +3591,7 @@ struct Plan {
                          " 本が床の開口（階段）・土間にかかります。外まわりの梁・土台に掛けたまま残しました（隅の火打は全部の隅に入れる）。"
                          "階段の頭上・土間の納まりを確かめます（要確認）。");
     for (const auto& p : original) {
+      if (bracesOverLow.count(p.key)) continue;
       if (clipped.count(p.key)) {
         if (!p.hardware.empty()) continue;
         int n = 0;
@@ -3479,6 +3633,7 @@ struct Plan {
     // The openings keep their numbers in the keys ("floor/opening/<storey>/<n>") as before the earth floors.
     for (std::size_t m = 0, n = 0; m < holes.size(); ++m) {
       const auto& hole = holes[m];
+      if (hole.low) continue;  // told by lowFraming()
       if (hole.earth && !hole.bath.empty()) {
         warnings.push_back("浴室「" + hole.bath + "」（1階 X" + std::to_string(hole.area.x0) + "〜" + std::to_string(hole.area.x1) + "・Y" +
                            std::to_string(hole.area.y0) + "〜" + std::to_string(hole.area.y1) +
@@ -5978,6 +6133,7 @@ struct Plan {
     verticals();
     floors();
     floorOpenings();
+    lowFraming();  // lane refbuild3
     roofParts();
     roofBraces();     // lane roofframe (D-6)
     rafterHangers();  // lane roofframe (D-7)

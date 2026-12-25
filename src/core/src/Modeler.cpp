@@ -13174,6 +13174,10 @@ void refitStairOpenings(const Document& document, ChangeSet& changes, const Rege
     // Lane fuzz2: the 上がり框 go with their room, and the floor opened for its earth floor closes.
     if (attributeText(o, "kind") == "entrance_step" && !o.locked && changes.erased(attributeText(o, "earth_floor_room"))) steps.push_back(o.id);
     if (attributeText(o, "kind") != "slab") continue;
+    if (const std::string of = attributeText(o, "lowered_floor_room"); !of.empty() && !o.locked && changes.erased(of)) {
+      steps.push_back(o.id);  // lane refbuild3: a lowered floor goes with its room, as the steps
+      continue;
+    }
     const Object* now = changes.pending(o.id);
     if (!stairsOpening(now ? *now : o).empty() || !earthRoomsOpening(now ? *now : o).empty()) slabs.push_back(o.id);
   }
