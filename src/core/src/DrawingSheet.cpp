@@ -1944,7 +1944,8 @@ void captionBesideLegend(std::vector<Item>& items, std::size_t caption, std::siz
 }
 
 void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const std::set<int>& hatchPatterns = {},
-                  const std::set<std::string>& symbols = {}, bool pens = true, const std::map<std::string, double>& sizes = {}) {
+                  const std::set<std::string>& symbols = {}, bool pens = true, const std::map<std::string, double>& sizes = {},
+                  bool overTitle = false) {  // lane refbuild1: in the column over the title block, as wide as it
   // lane symscale: the 通し柱's ring as drawn (View::symbolSizes), else 1.5 mm
   const double throughRingMm = sizes.count("through_ring") ? sizes.at("through_ring") : 1.5;
   auto P = [&](double x, double y) { return gp_Pnt2d(x * s, y * s); };
@@ -2083,8 +2084,8 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
   if (symbols.count("brace")) hatches.push_back({4, "筋かいシングル"});
   if (!rows.empty() || !hatches.empty()) {
     constexpr double rowH = 5.0, sample = 14.0;
-    const double x0 = kLeftMargin + 4;
-    const double room = paper->w - kMargin - kTitleW - 4 - x0;
+    const double x0 = overTitle ? paper->w - kMargin - kTitleW + 2 : kLeftMargin + 4;
+    const double room = overTitle ? kTitleW - 4 : paper->w - kMargin - kTitleW - 4 - x0;
     // docs/344: each column as wide as its longest words (they ran into the title block at 75 mm each); when the
     // columns do not fit beside the title block, more rows, the legend growing up into the drawing's margin.
     std::vector<std::string> words;
@@ -2129,7 +2130,7 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
     const auto lineWidth = [&](std::size_t k) {
       return broken[k].first.empty() ? widthOf(words[k]) : std::max(widthOf(broken[k].first), widthOf(broken[k].second));
     };
-    const int basePerColumn = static_cast<int>((kTitleH - rowH) / rowH);
+    const int basePerColumn = overTitle ? 1 : static_cast<int>((kTitleH - rowH) / rowH);
     int perColumn = basePerColumn;
     std::vector<double> columnX;
     std::vector<std::pair<std::size_t, int>> place(words.size());  // each row's column and its place in it
@@ -2152,7 +2153,7 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
       x += sample + 2 + widest + 6;
       if (x - 6 <= x0 + room || perColumn >= 40) break;
     }
-    const double top = kMargin + kTitleH - 2 + (perColumn - basePerColumn) * rowH;
+    const double top = overTitle ? kMargin + kTitleH + 3 + (perColumn + 0.5) * rowH : kMargin + kTitleH - 2 + (perColumn - basePerColumn) * rowH;
     const auto at = [&](std::size_t k) {
       return std::make_pair(columnX[place[k].first], top - (static_cast<double>(place[k].second) + 1.5) * rowH);
     };
@@ -4610,6 +4611,7 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   // column on the right instead (from the top down to the title block): example H's site plan's 22 lines of notes took a
   // third of an A3's height and put it at 1:300.
   double besideW = 0.0;
+  bool overTitle = false;  // lane refbuild1 (ViewSpec::besideTitle): the notes, the north mark and the legend over the title block
   // Lane drawmarks (§12): a key plan's width (and the north mark's beside it) kept clear at the right of the drawing area.
   double keyPlanW = 0.0;
   // Lane workdraw1: a section's key plan is put in the corner beside the roof when that is free (no width kept for it).
@@ -4622,8 +4624,8 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
   }
   auto areaOf = [&](const Paper& p, double& x0, double& y0, double& x1, double& y1) {
     x0 = frame ? kLeftMargin : kMargin;
-    x1 = p.w - kMargin - (besideW > 0 ? besideW + 6 : 0.0) - keyPlanW;
-    y0 = frame ? kMargin + kTitleH + 4 : kMargin;
+    x1 = p.w - kMargin - (besideW > 0 ? besideW + (overTitle ? 2 : 6) : 0.0) - keyPlanW;
+    y0 = frame && !overTitle ? kMargin + kTitleH + 4 : kMargin;
     y1 = p.h - kMargin - (besideW > 0 ? 0.0 : calculationLines.size() * 4.0);
   };
   // Lane workdraw1: how far the drawing is moved on the paper so the section's key plan's corner is free: centred, else to the
@@ -4713,6 +4715,24 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
         for (const int chars : widths)
           if (place(chars, true)) break;
     }
+    if (!fits && view.spec.besideTitle && spec.paper != "auto" && frame && !spec.compactDiagram && keyPlanW <= 0 && sectionKey.empty()) {
+      const std::vector<std::string> lines = wrapped(44);
+      const double saved = besideW;
+      overTitle = true;
+      besideW = kTitleW - 2;
+      std::vector<Item> probe = items;
+      appendLegend(probe, &p, s, {}, view.symbols, false, view.symbolSizes, true);
+      Box legend;
+      for (std::size_t k = items.size(); k < probe.size(); ++k) extentOf(probe[k], s, legend);
+      const double legendTop = legend.empty() ? kMargin + kTitleH + 3 : legend.y1 / s;
+      double bx0, by0, bx1, by1;
+      areaOf(p, bx0, by0, bx1, by1);
+      constexpr double kBeside = 4.0;  // around the drawing (paper mm): the frame and the column's edge are clear of it
+      fits = width / s <= bx1 - bx0 - 2 * kBeside && height / s <= by1 - by0 - 2 * kBeside &&
+             p.h - kMargin - lines.size() * 4.0 - 3 - 24.0 >= legendTop + 12.0;  // the north mark, and the plan's word over the legend
+      if (fits) calculationLines = lines;
+      else besideW = saved, overTitle = false;
+    }
     if (fits && !sectionKey.empty()) fits = besideKeyPlan(p).has_value();  // lane workdraw1
     if (spec.paper != "auto" || fits) {
       paper = &p;
@@ -4778,7 +4798,8 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
                                            : P(kLeftMargin + 2, paper->h - kMargin - 3 - i * 4.0),
                          calculationLines[i], spec.compactDiagram ? 2.8 : view.noteTextHeight, 0, 0));  // lane hdraw
   if (!spec.compactDiagram && spec.north && !view.notToScale && (view.spec.kind == ViewKind::Plan || view.spec.kind == ViewKind::SitePlan)) {
-    appendNorthMark(items, P(ax1 + keyPlanW - 15, ay1 - 16), s, view.trueNorth);
+    appendNorthMark(items, overTitle ? P(paper->w - kMargin - 15, paper->h - kMargin - 3 - calculationLines.size() * 4.0 - 14)
+                                     : P(ax1 + keyPlanW - 15, ay1 - 16), s, view.trueNorth);
   }
   // Lane drawmarks (§12): the key plan, its top right corner left of the north mark, below the notes. Lane workdraw1: a
   // section's (no north mark) in the corner itself.
@@ -4807,24 +4828,31 @@ static Result<Sheet> layoutViewOnly(const View& view, const SheetSpec& spec) {
        view.symbols.count("member_joint") || view.symbols.count("floor_plan_sill") ||  // lane floorfound
        framingMarks(view.symbols) ||  // lane structdraw (A-5)
        view.symbols.count("sloped_beam"))) {  // lane nobori3: the 登り梁's ridge line and fall arrows
-    appendLegend(items, paper, s, {}, view.symbols, false, view.symbolSizes);
+    appendLegend(items, paper, s, {}, view.symbols, false, view.symbolSizes, overTitle);
     framingLegend = true;
   }
   if (frame && !spec.compactDiagram) liftOverLegend(items, drawingEnd, legendFirst, paper, s, view.spec.mep && view.spec.workInFull ? 0.5 : 2.0);  // lane draftfix2
   if (frame && !spec.compactDiagram && view.spec.mep && view.spec.workInFull) captionBesideLegend(items, drawingEnd - 1, legendFirst, paper, s);  // lane sitefix2
+  const std::size_t legendEnd = items.size();
   if (frame) frameAndTitle(items, paper, spec, title, s, !view.notToScale);
   if (framing && !view.symbols.count("foundation_pile") && !spec.forSubmission) {  // lane pile2: with the piles, in the notes; lane submitset
     // Lane floorfound: with a legend, over its title (凡例) instead of under its rows (the 1階床伏図's five rows ran into them).
-    const double noteY = framingLegend ? kMargin + kTitleH + 3 : kMargin + 4;
+    double noteY = framingLegend || overTitle ? kMargin + kTitleH + 3 : kMargin + 4;
+    if (overTitle && framingLegend) {  // lane refbuild1: over the legend in its column
+      Box legend;
+      for (std::size_t k = legendFirst; k < legendEnd; ++k) extentOf(items[k], s, legend);
+      if (!legend.empty()) noteY = legend.y1 / s + 2.0;
+    }
+    const double noteX = overTitle ? paper->w - kMargin - besideW : kLeftMargin + 2;
     // Lane sitefix3 (B-2): in the construction set, with where what is left is told together.
-    items.push_back(text(Pen::Text, P(kLeftMargin + 2, noteY),
+    items.push_back(text(Pen::Text, P(noteX, noteY),
                          std::string("概略検討用／断面・接合未照査") + (view.spec.workInFull || view.spec.forWork ? "（一覧は「着工前に確かめる事」）" : ""), 2.5, 0, 0));
     // lane structdraw (C-1): the foundation's 「別途確認」 only when the plan says it (no foundation plan in the model)
     const bool unknownFoundation = std::any_of(view.notes.begin(), view.notes.end(), [](const std::string& n) {
       return n.find("基礎形状の有無") != std::string::npos;
     });
     if (view.spec.framingPreset == "foundation" && (view.spec.pilePlan || unknownFoundation))
-      items.push_back(text(Pen::Text, P(kLeftMargin + 2, noteY + 5),
+      items.push_back(text(Pen::Text, P(noteX, noteY + 5),
                            view.spec.pilePlan ? "杭の支持力・杭頭の接合は未照査（杭の仕様表）" : "基礎形状の有無・寸法は別途確認", 2.5, 0, 0));
   }
   finishWords(items, title, "note", spec, s);  // lane f6

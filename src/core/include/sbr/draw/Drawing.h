@@ -253,6 +253,10 @@ struct ViewSpec {
   // (実施図), with the marks the site builds by: the bolts' and the openings in the foundation from the grid lines, the beams'
   // tops, which beam runs on at a crossing, the pipes' sizes along them. False: as before (every other set).
   bool workInFull = false;
+  // Lane refbuild1 (docs/406 その 31): a one-storey house's framing plan whole on one sheet: when it does not fit over the title
+  // block's band, its notes, north mark and legend go in a column over the title block and the drawing uses the paper's
+  // whole height beside them.
+  bool besideTitle = false;
 };
 
 // Lane roofframe (D-21): how many 垂木 of each run a 小屋伏図 draws (the rest are told in a note).

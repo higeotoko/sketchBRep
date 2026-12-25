@@ -11720,6 +11720,10 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         }
     draw::prepareHiddenLines(document, framingViews);
   }
+  // Lane refbuild1 (docs/406 その 31, the owner's answer 2026-12-25「1:60 で 1 枚」): a one-storey house's framing plan that
+  // does not fit the paper whole at 1:50 is drawn whole at 1:60, when it fits so; else cut into parts at 1:50 as before.
+  // A scale the person chose, and a house of more storeys, as before.
+  const bool oneStorey = !enough() && storeysAboveGround(document).size() <= 1 && !draw::framingView(document, "second_floor", "", false, {});
   if (!enough())
   for (const char* preset : {"foundation", "first_floor", "second_floor", "roof"}) {
     const auto whole = draw::framingView(document, preset, "", false, {});
@@ -11727,19 +11731,52 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     // lane nobori3: the 小屋伏図 of a frame with 登り梁 split in two when chosen (drawing choice roof_framing_sheets)
     const auto presetSheets = draw::detail::roofFramingSheets(document, *whole);
     const std::size_t presetFirst = planned.size();
+    std::vector<FramingPart> atSixty;  // each sheet of the preset whole at 1:60; empty: at its own scale
+    if (oneStorey && spec.paper != "auto") {
+      const std::string note = "1:50 では " + spec.paper + " に入らないため、1:60 で描いています。";
+      const auto wholeAt = [&](const draw::ViewSpec& sheet, double scale, const std::string& words) -> std::optional<FramingPart> {
+        draw::ViewSpec at = markedAtScale(sheet, scale);
+        at.forWork = construction;
+        at.workInFull = construction;
+        at.besideTitle = scale > 55.0;  // the 1:60 one only
+        const auto made = draw::makeView(document, at);
+        return made ? framingWhole(document, at, *made, scale, spec.paper, words) : std::nullopt;
+      };
+      bool wanted = false;  // one of them does not fit at 1:50
+      for (const draw::ViewSpec& sheet : presetSheets) {
+        bool given = false;
+        const double own = sheetScaleFor(chosenScales, "framing", sheet.title, spec.scale, &given);
+        if (given || std::abs(own - 50.0) > 0.5) {
+          wanted = false;
+          break;
+        }
+        wanted = wanted || !wholeAt(sheet, own, "");
+      }
+      for (std::size_t k = 0; wanted && k < presetSheets.size(); ++k) {
+        auto one = wholeAt(presetSheets[k], 60.0, note);
+        if (!one) {
+          atSixty.clear();
+          break;
+        }
+        atSixty.push_back(std::move(*one));
+      }
+    }
     for (const draw::ViewSpec& sheet : presetSheets) {
     const std::optional<draw::ViewSpec> framing = sheet;
     // docs/295: at 1:50 (the member marks crowd at 1:100); not a plan the sections are marked on.
     // Lane hfinish: or at the scale the person chose (its words placed for that scale).
     bool given = false;
-    const double chosen = sheetScaleFor(chosenScales, "framing", framing->title, spec.scale, &given);
+    const double chosen = atSixty.empty() ? sheetScaleFor(chosenScales, "framing", framing->title, spec.scale, &given) : 60.0;
     draw::ViewSpec at = markedAtScale(*framing, chosen);  // lane symscale: chosen or not
     at.forWork = spec.purpose == kConstructionPurpose;  // lane sitefix1: what does not fit, marked and told on it
     at.workInFull = construction;  // lane sitefix2
+    at.besideTitle = !atSixty.empty();
     if (const auto first = draw::makeView(document, at)) {
       // Lane drawmarks (§11, the owner's answer「1:50 にそろえて」): at its scale always; cut into parts at grid lines (or
       // on a larger paper) when it does not fit the set's paper, never made smaller.
-      const std::vector<FramingPart> parts = framingParts(document, at, *first, chosen, spec.paper);
+      const std::vector<FramingPart> parts =
+          atSixty.empty() ? framingParts(document, at, *first, chosen, spec.paper)
+                          : std::vector<FramingPart>{atSixty[static_cast<std::size_t>(&sheet - presetSheets.data())]};
       for (std::size_t k = 0; k < parts.size(); ++k) {
         const FramingPart& part = parts[k];
         std::optional<draw::View> made;

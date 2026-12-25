@@ -406,24 +406,45 @@ std::vector<draw::Item> keyPlanItems(const draw::View& whole, int axis, const st
 }
 }  // namespace
 
+namespace {
+// As the set will lay it: its member marks as symbols (with their table on a sheet of its own) when they crowd.
+bool framingFits(const Document& document, const draw::View& given, const std::string& title, double scale, const std::string& on) {
+  std::optional<draw::View> shortened = given;
+  std::vector<draw::Table> unused;
+  memberMarksAsTable(document, shortened, unused, scale, on);
+  draw::SheetSpec probe;
+  probe.scale = scale;
+  probe.paper = on;
+  probe.title.drawing = title;
+  const auto laid = draw::layoutSheet(*shortened, probe);
+  return laid && !laid->overflows;
+}
+// A part reaches a little past its grid lines (the members on the line drawn in both, with their marks).
+constexpr double kPast = 300.0;
+}  // namespace
+
+std::optional<FramingPart> framingWhole(const Document& document, const draw::ViewSpec& spec, const draw::View& made, double scale,
+                                        const std::string& paper, const std::string& note) {
+  const auto fits = [&](draw::View view) {
+    if (!note.empty()) view.calculationNotes.push_back(note);
+    return framingFits(document, view, spec.title, scale, paper);
+  };
+  FramingPart whole{spec, "", note, "", {}};
+  if (paper == "auto" || fits(made)) return whole;
+  // Lane drawlabels (docs/453 D-25): the whole plan within its own members' extent (as a part is), one sheet: a
+  // 2階床伏図 smaller than the building's grid ran off with the whole grid drawn and was cut in two (例題G X7～X14), though
+  // its own members fit the paper.
+  if (made.maxU <= made.minU || made.maxV <= made.minV) return std::nullopt;
+  whole.spec.window = std::array<double, 4>{made.minU - kPast, made.minV - kPast, made.maxU + kPast, made.maxV + kPast};
+  if (const auto cut = draw::makeView(document, whole.spec); cut && fits(*cut)) return whole;
+  return std::nullopt;
+}
+
 std::vector<FramingPart> framingParts(const Document& document, const draw::ViewSpec& spec, const draw::View& made, double scale,
                                       const std::string& paper) {
+  if (auto one = framingWhole(document, spec, made, scale, paper, "")) return {std::move(*one)};
   std::vector<FramingPart> whole{{spec, "", "", ""}};
-  if (paper == "auto") return whole;
-  // As the set will lay it: its member marks as symbols (with their table on a sheet of its own) when they crowd.
-  const auto fits = [&](const draw::View& given, const std::string& on) {
-    std::optional<draw::View> shortened = given;
-    std::vector<draw::Table> unused;
-    memberMarksAsTable(document, shortened, unused, scale, on);
-    const draw::View& view = *shortened;
-    draw::SheetSpec probe;
-    probe.scale = scale;
-    probe.paper = on;
-    probe.title.drawing = spec.title;
-    const auto laid = draw::layoutSheet(view, probe);
-    return laid && !laid->overflows;
-  };
-  if (fits(made, paper)) return whole;
+  const auto fits = [&](const draw::View& view, const std::string& on) { return framingFits(document, view, spec.title, scale, on); };
   char scaleText[32];
   std::snprintf(scaleText, sizeof scaleText, "1:%.0f", scale);
   // The grid lines across each way (u: the X lines, v: the Y lines), with their names.
@@ -442,16 +463,6 @@ std::vector<FramingPart> framingParts(const Document& document, const draw::View
   for (auto& l : lines) {
     std::sort(l.begin(), l.end());
     l.erase(std::unique(l.begin(), l.end(), [](const auto& a, const auto& b) { return std::abs(a.first - b.first) < 1.0; }), l.end());
-  }
-  // A part reaches a little past its grid lines (the members on the line drawn in both, with their marks).
-  constexpr double kPast = 300.0;
-  // Lane drawlabels (docs/453 D-25): the whole plan within its own members' extent first (as a part is), one sheet: a
-  // 2階床伏図 smaller than the building's grid ran off with the whole grid drawn and was cut in two (例題G X7～X14), though
-  // its own members fit the paper.
-  if (made.maxU > made.minU && made.maxV > made.minV) {
-    FramingPart own{spec, "", "", ""};
-    own.spec.window = std::array<double, 4>{made.minU - kPast, made.minV - kPast, made.maxU + kPast, made.maxV + kPast};
-    if (const auto cut = draw::makeView(document, own.spec); cut && fits(*cut, paper)) return {own};
   }
   // Lane drawmarks (§12, the convention of a plan drawn in parts): a cut does not run through a stairwell or a void
   // (吹抜け). Their plan rectangles (view mm: a framing plan sees the plan from above, u = x, v = y): the stairs (kind
