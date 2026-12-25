@@ -13576,7 +13576,7 @@ std::vector<FloorLevel> buildingStoreys(const Document& document) {
 std::vector<FloorLevel> storeysAboveGround(const Document& document) {
   std::vector<FloorLevel> out;
   for (const FloorLevel& l : buildingStoreys(document))
-    if (!levelIsBasement(l)) out.push_back(l);
+    if (!levelIsBasement(document, l)) out.push_back(l);  // lane codereview4: by its figures too
   return out;
 }
 
