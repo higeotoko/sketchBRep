@@ -22,17 +22,27 @@ const char* const kGravel = "ground_base";
 const char* const kBlinding = "ground_blinding";
 const char* const kDamp = "ground_damp";
 
-json planInputs(const Document& document, double* top) {
+struct Plan {
+  json inputs;
+  double top = 0;
+};
+std::vector<Plan> plansOf(const Document& document) {
+  std::vector<Plan> out;
   for (const Object& root : document.objects()) {
     const auto stored = root.attributes.find("foundation_plan");
     if (stored == root.attributes.end()) continue;
     const json plan = json::parse(stored->second, nullptr, false);
     if (!plan.is_object() || !plan.contains("inputs") || !plan.at("inputs").is_object()) continue;
     if (plan.at("inputs").value("type", std::string("strip")) == "pads") continue;
-    if (top) *top = plan.value("top_z", 0.0);
-    return plan.at("inputs");
+    out.push_back({plan.at("inputs"), plan.value("top_z", 0.0)});
   }
-  return {};
+  return out;
+}
+json planInputs(const Document& document, double* top) {
+  const std::vector<Plan> plans = plansOf(document);
+  if (plans.empty()) return {};
+  if (top) *top = plans.front().top;
+  return plans.front().inputs;
 }
 std::string mm(double v) {
   std::string d = std::to_string(std::llround(std::abs(v)));
@@ -50,18 +60,33 @@ std::optional<double> heightOn(const draw::View& view, double z) {
 }
 }  // namespace
 
-std::optional<FoundationDepth> foundationDepth(const Document& document) {
+std::vector<FoundationDepth> foundationDepths(const Document& document) {
+  std::vector<FoundationDepth> all;
+  const std::vector<Plan> plans = plansOf(document);
+  if (plans.empty()) return all;
+  std::optional<double> ground = groundLevelStudy(document).glZ;
+  if (!ground)
+    for (const FloorLevel& l : document.settings().levels)
+      if (isGroundLevelName(l.name) && l.name.find("平均") == std::string::npos) ground = l.elevation;
+  for (const Plan& plan : plans) {
+  const json& in = plan.inputs;
   FoundationDepth out;
-  const json in = planInputs(document, &out.top);
-  if (!in.is_object()) return std::nullopt;
+  out.top = plan.top;
+  out.ground = ground;
   out.mat = in.value("type", std::string("strip")) == "mat";
   out.base = out.top - in.value("stem_height", out.mat ? 400.0 : 600.0);
   out.bottom = out.base - (out.mat ? in.value("slab_thickness", 150.0) + std::max(0.0, in.value("edge_depth", 150.0)) : in.value("footing_thickness", 150.0));
-  out.ground = groundLevelStudy(document).glZ;
-  if (!out.ground)
-    for (const FloorLevel& l : document.settings().levels)
-      if (isGroundLevelName(l.name) && l.name.find("平均") == std::string::npos) out.ground = l.elevation;
-  return out;
+  all.push_back(out);
+  }
+  return all;
+}
+std::optional<FoundationDepth> foundationDepth(const Document& document) {
+  const auto all = foundationDepths(document);
+  return all.empty() ? std::nullopt : std::optional<FoundationDepth>(all.front());
+}
+bool foundationDepthsDiffer(const Document& document) {
+  const auto all = foundationDepths(document);
+  return std::any_of(all.begin(), all.end(), [&](const FoundationDepth& d) { return d.mat != all.front().mat || std::abs(d.bottom - all.front().bottom) > 0.5; });
 }
 
 std::optional<double> thicknessIn(const std::string& words) {
@@ -108,6 +133,10 @@ std::string groundWorkNote(const Document& document) {
 
 void addFoundationDepth(const Document& document, draw::View& view, std::optional<double> side, double away) {
   const auto depth = foundationDepth(document);
+  if (depth && foundationDepthsDiffer(document)) {  // lane codereview4: which of them this drawing cuts is not read here
+    view.calculationNotes.push_back("根入れ深さ・基礎の下端：深さか種類の違う基礎が 2 つ以上あるので、この図には書いていません（基礎の詳細図・基礎伏図）。");
+    return;
+  }
   if (!depth || !depth->ground || depth->bottom > *depth->ground - 1.0) return;
   const auto bottom = heightOn(view, depth->bottom), ground = heightOn(view, *depth->ground);
   if (!bottom || !ground) return;
@@ -135,6 +164,20 @@ void addFoundationDepth(const Document& document, draw::View& view, std::optiona
     mark.elevation = view.levels.front().elevation + (*bottom - view.levels.front().v);
     view.levels.push_back(mark);
   }
+}
+
+void keepFrameGrids(draw::View& view) {
+  double left = 1e300, right = -1e300;
+  const auto add = [&](const gp_Pnt2d& p) { left = std::min(left, p.X()), right = std::max(right, p.X()); };
+  for (const draw::View::MemberMark& m : view.members)
+    for (const gp_Pnt2d& p : m.body) add(p);
+  if (left > right) return;
+  for (const draw::Item& i : view.items)  // and what is cut there with no name of its own (the foundation)
+    if (i.pen == draw::Pen::Cut && i.kind != draw::Item::Kind::Text)
+      for (const gp_Pnt2d& p : i.points) add(p);
+  const auto past = [&](const draw::GridMark& g) { return !g.inPlan && (g.point.X() < left - 300.0 || g.point.X() > right + 300.0); };
+  if (std::count_if(view.grids.begin(), view.grids.end(), [&](const draw::GridMark& g) { return !past(g); }) < 2) return;
+  view.grids.erase(std::remove_if(view.grids.begin(), view.grids.end(), past), view.grids.end());
 }
 
 void addFrameHeights(const Document& document, draw::View& view) {

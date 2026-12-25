@@ -75,7 +75,7 @@ struct StoreyCount {
 };
 StoreyCount storeyCount(const Document& document) {
   StoreyCount n;
-  for (const FloorLevel& l : storeys(document)) ++(levelIsBasement(l) ? n.below : n.above);
+  for (const FloorLevel& l : storeys(document)) ++(levelIsBasement(document, l) ? n.below : n.above);
   return n;
 }
 

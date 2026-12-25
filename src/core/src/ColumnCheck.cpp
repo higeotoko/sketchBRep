@@ -97,12 +97,14 @@ CornerColumns cornerColumns(const Document& document) {
   using At = std::pair<long long, long long>;
   // The distinct plan positions (to 1 mm) and whether a through column stands at each; and which have a column over them in the
   // second storey.
-  const double second = storeys[1].elevation;  // lane lawaudit1: the storeys, low to high
+  std::vector<double> over;  // lane lawaudit1: the storeys, low to high; lane codereview4: not a basement's
+  for (const FloorLevel& l : storeys)
+    if (!levelIsBasement(document, l)) over.push_back(l.elevation);
   std::map<At, bool> at, upper;
   for (const ColumnPart& p : parts) {
     const At xy{std::llround(p.x), std::llround(p.y)};
     at[xy] = at[xy] || p.role == "through_column";
-    if (std::max(p.from, p.to) > second + 1000.0) upper[xy] = true;
+    if (over.size() >= 2 && std::max(p.from, p.to) > over[1] + 1000.0) upper[xy] = true;
   }
   // Andrew's monotone chain: the hull's corners (collinear points left out).
   const auto cross = [](const auto& o, const auto& a, const auto& b) {

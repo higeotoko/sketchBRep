@@ -183,8 +183,8 @@ std::vector<draw::View> jointDetailViews(const Document& document, bool forWork)
   const Section sill = section({"sill"}, {120, 120}, &knownSill);
   const Section column = section({"column", "through_column"}, {120, 120}, &knownColumn);
   const Section beam = section({"rim_beam", "eave_beam", "floor_beam"}, {120, 240}, &knownBeam);
-  // Lane review10: a single-storey house has neither a 床梁 nor a 胴差: its 桁 and 小屋梁 (120×240 was drawn for a frame of 105×240).
-  Section girder = section({"floor_beam", "rim_beam", "eave_beam", "roof_beam"}, {120, 240}, &knownGirder);
+  // (lane drawpolish4: a house of one storey has no 床梁: its 小屋梁 on its 桁, not a size of nothing in it)
+  Section girder = section({"floor_beam", "rim_beam", "roof_beam", "eave_beam"}, {120, 240}, &knownGirder);
   // Lane structdraw (C-7): the beam's end on a member at least as deep (the 小梁 120×150 drawn under a 120×240 beam read
   // upside down): the deeper of the two carries the other.
   Section endBeam = section({"floor_beam", "rim_beam", "roof_beam", "eave_beam"}, {120, 240});
@@ -278,7 +278,9 @@ std::vector<draw::View> jointDetailViews(const Document& document, bool forWork)
     }
     f.label(bolt, stemTop - 200, half + 150, stemTop - 200, "アンカーボルト");
     f.label(half - 100, sill.d / 2, half + 150, sill.d / 2 + 60, "土台 " + mm(sill.w) + "×" + mm(sill.d));
-    f.label(column.w / 2, sill.d + 800, half + 150, sill.d + 800, "柱 " + mm(column.w) + "×" + mm(column.w));
+    const Section through = section({"through_column"}, column);
+    f.label(column.w / 2, sill.d + 800, half + 150, sill.d + 800,
+            "柱 " + mm(column.w) + "×" + mm(column.w) + (forWork && std::abs(through.w - column.w) > 0.5 ? "（通し柱 " + mm(through.w) + "×" + mm(through.w) + "）" : ""));
     f.label(0, stemTop - 100, -half - 1100, stemTop - 100, "基礎（立上り）");
     std::vector<std::string> lines{"N値の接合方法（柱脚）：" + (feet.empty() ? std::string("求めた柱なし") : joinMarks(feet))};
     lines.push_back(std::string(forWork ? "アンカーボルトは柱の芯から 200" : "アンカーボルトは柱から 200") + "（国交省マニュアル 図3-41）");

@@ -3,7 +3,13 @@
 // picture of the walls worked out, then the same command as the AI's (layout_storey) as a proposal drawn in blue with
 // 「適用」/「却下」 (one undo step), as 壁から架構を作る does. Walls of the storey that are not in the table are asked about
 // here (残す / 消す), never taken away unasked.
+#include <QAbstractItemDelegate>
+#include <QApplication>
+#include <QClipboard>
+#include <QKeyEvent>
+#include <QMouseEvent>
 #include <QScopedValueRollback>
+#include <QTimer>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -16,47 +22,137 @@
 #include <QSpinBox>
 #include <QTableWidget>
 #include <QVBoxLayout>
+#include <algorithm>
+#include <cmath>
+#include <functional>
 #include <map>
 #include <optional>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+#include <gp_Pnt.hxx>
+#include <gp_Trsf.hxx>
+#include <gp_Vec.hxx>
 #include <nlohmann/json.hpp>
 
 #include "AiBridge.h"
 #include "MainWindow.h"
+#include "Messages.h"
+#include "sbr/doc/Schedules.h"
 
 namespace sbr::app {
 using json = nlohmann::json;
 
 namespace {
+// A line of the grid square to the axes: its name and where it is (mm).
+struct PictureLine {
+  QString name;
+  double at = 0.0;
+};
+// A room's four sides as the table has them now (those that can be read).
+struct PictureRoom {
+  QString name;
+  double x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+};
+
 // The plan of a preview: walls (outer thick, inner thin) and the rooms' names at their points.
+// Lane trialwalk2: under them the grid lines and the table's rooms; a drag from one crossing to another writes a room's four
+// sides (they were four cells to type, for each of fourteen rooms).
 class LayoutPicture : public QWidget {
  public:
   json plan;
+  std::vector<PictureLine> gridX, gridY;
+  std::function<std::vector<PictureRoom>()> rooms;
+  std::function<void(const PictureLine&, const PictureLine&, const PictureLine&, const PictureLine&)> dragged;  // west, south, east, north
   explicit LayoutPicture(QWidget* parent) : QWidget(parent) {
     setObjectName(QStringLiteral("layoutStoreyPicture"));
     setMinimumSize(320, 320);
   }
+  bool canDrag() const { return gridX.size() > 1 && gridY.size() > 1; }
+  // Where a place of the plan (mm) is in the picture.
+  QPointF at(double x, double y) const { return QPointF(margin() + (x - x0_) * k_, height() - margin() - (y - y0_) * k_); }
 
  protected:
+  double margin() const { return canDrag() ? 30.0 : 20.0; }
+  static const PictureLine& nearest(const std::vector<PictureLine>& lines, double v) {
+    return *std::min_element(lines.begin(), lines.end(), [v](const PictureLine& a, const PictureLine& b) { return std::abs(a.at - v) < std::abs(b.at - v); });
+  }
+  std::pair<PictureLine, PictureLine> crossing(const QPointF& p) const {
+    return {nearest(gridX, (p.x() - margin()) / k_ + x0_), nearest(gridY, (height() - margin() - p.y()) / k_ + y0_)};
+  }
+  void mousePressEvent(QMouseEvent* e) override {
+    if (e->button() != Qt::LeftButton || !canDrag()) return;
+    from_ = to_ = crossing(e->position());
+    dragging_ = true;
+    update();
+  }
+  void mouseMoveEvent(QMouseEvent* e) override {
+    if (!dragging_) return;
+    to_ = crossing(e->position());
+    update();
+  }
+  void mouseReleaseEvent(QMouseEvent* e) override {
+    if (!dragging_ || e->button() != Qt::LeftButton) return;
+    to_ = crossing(e->position());
+    dragging_ = false;
+    update();
+    if (from_.first.at == to_.first.at || from_.second.at == to_.second.at || !dragged) return;
+    const bool east = from_.first.at < to_.first.at, north = from_.second.at < to_.second.at;
+    dragged(east ? from_.first : to_.first, north ? from_.second : to_.second, east ? to_.first : from_.first, north ? to_.second : from_.second);
+  }
   void paintEvent(QPaintEvent*) override {
     QPainter p(this);
     p.fillRect(rect(), Qt::white);
-    if (!plan.is_object() || !plan.contains("walls")) {
+    const bool planned = plan.is_object() && plan.contains("walls");
+    const std::vector<PictureRoom> table = rooms ? rooms() : std::vector<PictureRoom>();
+    if (!planned && !canDrag() && table.empty()) {
       p.setPen(Qt::gray);
       p.drawText(rect(), Qt::AlignCenter, tr("「間取りを確かめる」で壁の線をここに描きます"));
       return;
     }
     double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+    if (canDrag())
+      for (const PictureLine& l : gridX) x0 = std::min(x0, l.at), x1 = std::max(x1, l.at);
+    if (canDrag())
+      for (const PictureLine& l : gridY) y0 = std::min(y0, l.at), y1 = std::max(y1, l.at);
+    for (const PictureRoom& r : table)
+      x0 = std::min(x0, r.x0), x1 = std::max(x1, r.x1), y0 = std::min(y0, r.y0), y1 = std::max(y1, r.y1);
     const auto grow = [&](const json& pt) {
       x0 = std::min(x0, pt[0].get<double>()), x1 = std::max(x1, pt[0].get<double>());
       y0 = std::min(y0, pt[1].get<double>()), y1 = std::max(y1, pt[1].get<double>());
     };
-    for (const json& w : plan.at("walls"))
-      for (const json& pt : w.at("points")) grow(pt);
-    for (const json& r : plan.value("rooms", json::array())) grow(r.at("at"));
-    if (x0 > x1) return;
-    const double k = std::min((width() - 40) / std::max(1.0, x1 - x0), (height() - 40) / std::max(1.0, y1 - y0));
-    const auto at = [&](const json& pt) { return QPointF(20 + (pt[0].get<double>() - x0) * k, height() - 20 - (pt[1].get<double>() - y0) * k); };
+    if (planned) {
+      for (const json& w : plan.at("walls"))
+        for (const json& pt : w.at("points")) grow(pt);
+      for (const json& r : plan.value("rooms", json::array())) grow(r.at("at"));
+    }
+    if (x0 > x1 || y0 > y1) return;
+    x0_ = x0, y0_ = y0;
+    k_ = std::min((width() - 2 * margin()) / std::max(1.0, x1 - x0), (height() - 2 * margin()) / std::max(1.0, y1 - y0));
+    const auto at = [this](const json& pt) { return this->at(pt[0].get<double>(), pt[1].get<double>()); };
     p.setRenderHint(QPainter::Antialiasing);
+    for (const PictureRoom& r : table) p.fillRect(QRectF(this->at(r.x0, r.y1), this->at(r.x1, r.y0)), QColor(210, 228, 250));
+    if (canDrag()) {
+      p.setPen(QPen(QColor(190, 190, 200), 1, Qt::DashDotLine));
+      for (const PictureLine& l : gridX) p.drawLine(this->at(l.at, gridY.front().at), this->at(l.at, gridY.back().at));
+      for (const PictureLine& l : gridY) p.drawLine(this->at(gridX.front().at, l.at), this->at(gridX.back().at, l.at));
+      p.setPen(QColor(110, 110, 120));
+      for (const PictureLine& l : gridX) p.drawText(QRectF(this->at(l.at, gridY.front().at) + QPointF(-20, 4), QSizeF(40, 18)), Qt::AlignCenter, l.name);
+      for (const PictureLine& l : gridY) p.drawText(QRectF(this->at(gridX.front().at, l.at) + QPointF(-30, -9), QSizeF(26, 18)), Qt::AlignCenter, l.name);
+    }
+    if (!planned) {
+      p.setPen(Qt::black);
+      for (const PictureRoom& r : table) p.drawText(QRectF(this->at(r.x0, r.y1), this->at(r.x1, r.y0)), Qt::AlignCenter, r.name);
+      if (table.empty()) p.drawText(rect(), Qt::AlignCenter, tr("ここをドラッグすると、室の四角が表に入ります"));
+    }
+    if (dragging_) {
+      p.setPen(QPen(QColor(0, 90, 200), 2));
+      p.setBrush(QColor(0, 90, 200, 50));
+      p.drawRect(QRectF(this->at(from_.first.at, from_.second.at), this->at(to_.first.at, to_.second.at)).normalized());
+      p.setBrush(Qt::NoBrush);
+    }
+    if (!planned) return;
     for (const json& w : plan.at("walls")) {
       p.setPen(QPen(w.value("exterior", false) ? QColor(30, 30, 30) : QColor(90, 90, 90), w.value("exterior", false) ? 4 : 2));
       const json& pts = w.at("points");
@@ -74,6 +170,66 @@ class LayoutPicture : public QWidget {
       p.drawText(QRectF(c.x() - 60, c.y() - 10, 120, 20), Qt::AlignCenter, name);
     }
   }
+
+ private:
+  double x0_ = 0, y0_ = 0, k_ = 1;
+  std::pair<PictureLine, PictureLine> from_, to_;
+  bool dragging_ = false;
+};
+
+// Lane trialwalk2: the use a room's name says by itself; empty when it does not (和室 may be a bedroom or a living room).
+QString useOfName(const QString& name) {
+  static const std::vector<std::pair<QString, QString>> words = {
+      {QStringLiteral("LDK"), QStringLiteral("居間・食事室・台所")}, {QStringLiteral("DK"), QStringLiteral("食事室・台所")},
+      {QStringLiteral("玄関・ホール"), QStringLiteral("玄関・廊下")}, {QStringLiteral("ホール・階段"), QStringLiteral("廊下・階段")},
+      {QStringLiteral("トイレ"), QStringLiteral("便所")}, {QStringLiteral("便所"), QStringLiteral("便所")},
+      {QStringLiteral("浴室"), QStringLiteral("浴室")}, {QStringLiteral("洗面"), QStringLiteral("洗面所")},
+      {QStringLiteral("寝室"), QStringLiteral("寝室")}, {QStringLiteral("洋室"), QStringLiteral("寝室")},
+      {QStringLiteral("子供室"), QStringLiteral("寝室")}, {QStringLiteral("居間"), QStringLiteral("居間")},
+      {QStringLiteral("リビング"), QStringLiteral("居間")}, {QStringLiteral("台所"), QStringLiteral("台所")},
+      {QStringLiteral("キッチン"), QStringLiteral("台所")}, {QStringLiteral("玄関"), QStringLiteral("玄関")},
+      {QStringLiteral("廊下"), QStringLiteral("廊下")}, {QStringLiteral("納戸"), QStringLiteral("納戸")},
+      {QStringLiteral("収納"), QStringLiteral("収納")}, {QStringLiteral("押入"), QStringLiteral("収納")}};
+  for (const auto& [word, use] : words)
+    if (name.contains(word)) return use;
+  return {};
+}
+
+// Lane trialwalk2: rows copied from a table (a web page's, a spreadsheet's: tabs; the guide's own text: |), its headings and
+// rules left out. Empty when the words are no table.
+std::vector<QStringList> rowsOfTable(const QString& text) {
+  std::vector<QStringList> out;
+  static const QRegularExpression rule(QStringLiteral("^[|:\\-\\s]+$"));
+  for (QString line : text.split(QLatin1Char('\n'))) {
+    line.remove(QLatin1Char('\r'));
+    if (line.trimmed().isEmpty() || rule.match(line).hasMatch()) continue;
+    QStringList cells;
+    if (line.contains(QLatin1Char('\t'))) {
+      cells = line.split(QLatin1Char('\t'));
+    } else if (line.trimmed().startsWith(QLatin1Char('|'))) {
+      line = line.trimmed().mid(1);
+      if (line.endsWith(QLatin1Char('|'))) line.chop(1);
+      cells = line.split(QLatin1Char('|'));
+    } else {
+      return {};
+    }
+    for (QString& c : cells) c = c.remove(QLatin1Char('`')).trimmed();  // (the guide's cells are quoted with them)
+    if (cells.front() == QStringLiteral("室名")) continue;
+    out.push_back(cells);
+  }
+  return out;
+}
+
+class PasteRows : public QObject {
+ public:
+  PasteRows(QObject* parent, std::function<bool(const QString&)> paste) : QObject(parent), paste_(std::move(paste)) {}
+  bool eventFilter(QObject*, QEvent* event) override {
+    return event->type() == QEvent::KeyPress && static_cast<QKeyEvent*>(event)->matches(QKeySequence::Paste) &&
+           paste_(QApplication::clipboard()->text());
+  }
+
+ private:
+  std::function<bool(const QString&)> paste_;
 };
 
 json cellValue(const QTableWidgetItem* item) {
@@ -137,7 +293,8 @@ void MainWindow::showLayoutStoreyDialog() {
   auto* intro = new QLabel(tr("室を 1 行ずつ。外周に外壁、2 つの室が接する線に内壁を 1 枚、開口と室（用途）まで 1 回で作ります。"
                               "辺は通り芯の名前（X1 など）か mm。開口は「南 窓 1650、寝室へ 戸、東 掃出し」のように書きます。\n"
                               "同じ辺に 2 つ以上なら、真ん中の位置を @ で：「南 窓 1650 @X3、南 窓 780×900 @5005」。戸の無い開口は「廊下へ 開口 780」。\n"
-                              "L 形の室は、足りない四角を次の行に「〃」で続けます（「室の続き（L 形）」）。"),
+                              "L 形の室は、足りない四角を次の行に「〃」で続けます（「室の続き（L 形）」）。\n"
+                              "右の図をドラッグすると四辺が入ります。ほかの表をコピーして、表の行を押し Ctrl+V でもまとめて入ります。"),
                            dialog);
   intro->setWordWrap(true);
   layout->addWidget(intro);
@@ -146,6 +303,20 @@ void MainWindow::showLayoutStoreyDialog() {
   level->setObjectName(QStringLiteral("layoutStoreyLevel"));
   for (const doc::FloorLevel& l : modeler_.levels())
     level->addItem(QStringLiteral("%1（%2）").arg(QString::fromStdString(l.name)).arg(l.elevation), QString::fromStdString(l.id));
+  // Lane uxwalk1: it opened at the lowest level, GL, and the ground floor was made on the ground. It opens at the lowest storey
+  // (1FL, 2FL...) with no room yet: 1FL first, then 2FL for the next.
+  {
+    std::set<std::string> withRooms;
+    for (const doc::RoomRow& r : doc::roomSchedule(modeler_.document()).rows) withRooms.insert(r.level);
+    int first = -1, empty = -1;
+    for (int i = 0; i < static_cast<int>(modeler_.levels().size()); ++i) {
+      const std::string& name = modeler_.levels()[static_cast<std::size_t>(i)].name;
+      if (!doc::isFloorLevelName(name)) continue;
+      if (first < 0) first = i;
+      if (empty < 0 && !withRooms.count(name)) empty = i;
+    }
+    if (first >= 0) level->setCurrentIndex(empty >= 0 ? empty : first);
+  }
   if (level->count() == 0) level->addItem(tr("Z=0（レベルなし）"), QString());
   auto* height = new QSpinBox(dialog);
   height->setObjectName(QStringLiteral("layoutStoreyHeight"));
@@ -164,12 +335,104 @@ void MainWindow::showLayoutStoreyDialog() {
   table->setObjectName(QStringLiteral("layoutStoreyRooms"));
   table->setHorizontalHeaderLabels({tr("室名"), tr("用途"), tr("西"), tr("南"), tr("東"), tr("北"), tr("開口")});
   table->horizontalHeader()->setSectionResizeMode(6, QHeaderView::Stretch);
+  // Lane uxwalk1: seven columns of 100 left 30 px for the openings, the longest words of the row.
+  table->setColumnWidth(0, 110);
+  table->setColumnWidth(1, 110);
+  for (int c = 2; c < 6; ++c) table->setColumnWidth(c, 52);
   const auto addRow = [table] {
     table->insertRow(table->rowCount());
     for (int c = 0; c < table->columnCount(); ++c) table->setItem(table->rowCount() - 1, c, new QTableWidgetItem);
   };
   addRow();
+  const auto words = [table](int r, int c) { return table->item(r, c) ? table->item(r, c)->text().trimmed() : QString(); };
+  const auto blankRow = [words](int r) {
+    for (int c = 0; c < 7; ++c)
+      if (!words(r, c).isEmpty()) return false;
+    return true;
+  };
+  const auto write = [table](int r, int c, const QString& text) {
+    if (!table->item(r, c)) table->setItem(r, c, new QTableWidgetItem);
+    table->item(r, c)->setText(text);
+  };
+  // Lane trialwalk2: a row always waits under the last one written by hand, and a name that says its use fills it in (it can be
+  // written over; one emptied by the person stays empty).
+  connect(table->itemDelegate(), &QAbstractItemDelegate::commitData, dialog, [=](QWidget* editor) {
+    // The cell written, not the current one: a drag on the picture has already gone on to the next row by now.
+    // (A little inside its corner: a frame may stand a pixel over the cell's edge.)
+    QModelIndex cell = table->indexAt(editor->pos() + QPoint(4, 4));
+    if (!cell.isValid()) cell = table->currentIndex();
+    const int row = cell.row(), column = cell.column();
+    QTimer::singleShot(0, dialog, [=] {
+      if (column == 0 && row >= 0 && row < table->rowCount() && words(row, 1).isEmpty())
+        if (const QString use = useOfName(words(row, 0)); !use.isEmpty()) write(row, 1, use);
+      if (table->rowCount() == 0 || !blankRow(table->rowCount() - 1)) addRow();
+    });
+  });
+  // Ctrl+V on the table: rows copied from another table, from the row chosen on.
+  table->installEventFilter(new PasteRows(dialog, [=](const QString& text) {
+    const auto rows = rowsOfTable(text);
+    if (rows.empty()) return false;
+    int at = std::max(0, table->currentRow());
+    const int left = rows.front().size() >= 6 ? 0 : std::max(0, table->currentColumn());
+    for (const QStringList& cells : rows) {
+      while (table->rowCount() <= at) addRow();
+      for (int c = 0; c < cells.size() && left + c < table->columnCount(); ++c) write(at, left + c, cells[c]);
+      ++at;
+    }
+    if (!blankRow(table->rowCount() - 1)) addRow();
+    return true;
+  }));
   auto* picture = new LayoutPicture(dialog);
+  for (const doc::Object& o : modeler_.document().objects()) {  // the grid, when it stands square to the axes
+    const doc::GridSpec* grid = modeler_.gridSpec(o.id);
+    if (!grid) continue;
+    const gp_Trsf world = modeler_.document().worldTransform(o);
+    const gp_Vec east = gp_Vec(1, 0, 0).Transformed(world), north = gp_Vec(0, 1, 0).Transformed(world);
+    if (std::abs(east.X() - 1) > 1e-6 || std::abs(north.Y() - 1) > 1e-6) continue;
+    for (const doc::GridAxis& a : grid->x) picture->gridX.push_back({QString::fromStdString(a.name), gp_Pnt(a.offset, 0, 0).Transformed(world).X()});
+    for (const doc::GridAxis& a : grid->y) picture->gridY.push_back({QString::fromStdString(a.name), gp_Pnt(0, a.offset, 0).Transformed(world).Y()});
+    break;
+  }
+  for (auto* lines : {&picture->gridX, &picture->gridY})
+    std::sort(lines->begin(), lines->end(), [](const PictureLine& a, const PictureLine& b) { return a.at < b.at; });
+  picture->rooms = [=] {
+    std::vector<PictureRoom> out;
+    const auto side = [&](int r, int c) -> std::optional<double> {
+      const QString t = words(r, c);
+      bool number = false;
+      if (const double v = t.toDouble(&number); number) return v;
+      for (const PictureLine& l : c % 2 == 0 ? picture->gridX : picture->gridY)  // 2 west, 3 south, 4 east, 5 north
+        if (l.name.compare(t, Qt::CaseInsensitive) == 0) return l.at;
+      return std::nullopt;
+    };
+    for (int r = 0; r < table->rowCount(); ++r) {
+      const auto w = side(r, 2), s = side(r, 3), e = side(r, 4), n = side(r, 5);
+      if (w && s && e && n) out.push_back({words(r, 0), std::min(*w, *e), std::min(*s, *n), std::max(*w, *e), std::max(*s, *n)});
+    }
+    return out;
+  };
+  // A drag: the four sides of the row chosen when it has none yet, else of the first row without any; then its name is typed.
+  picture->dragged = [=](const PictureLine& west, const PictureLine& south, const PictureLine& east, const PictureLine& north) {
+    const auto open = [&](int r) {
+      for (int c = 2; c < 6; ++c)
+        if (!words(r, c).isEmpty()) return false;
+      return true;
+    };
+    int row = table->currentRow();
+    if (row < 0 || row >= table->rowCount() || !open(row)) {
+      row = 0;
+      while (row < table->rowCount() && !open(row)) ++row;
+      if (row == table->rowCount()) addRow();
+    }
+    write(row, 2, west.name), write(row, 3, south.name), write(row, 4, east.name), write(row, 5, north.name);
+    table->setCurrentCell(row, 0);
+    table->setFocus();
+    if (words(row, 0).isEmpty()) table->editItem(table->item(row, 0));
+  };
+  connect(table, &QTableWidget::itemChanged, picture, [picture] {
+    picture->plan = json();  // the walls worked out were of the table before
+    picture->update();
+  });
   body->addWidget(table, 3);
   body->addWidget(picture, 2);
   layout->addLayout(body, 1);
@@ -204,9 +467,14 @@ void MainWindow::showLayoutStoreyDialog() {
   auto* make = buttons->addButton(tr("作る（青いプレビュー）"), QDialogButtonBox::AcceptRole);
   make->setObjectName(QStringLiteral("layoutStoreyMake"));
   layout->addWidget(buttons);
-  connect(add, &QPushButton::clicked, dialog, addRow);
+  connect(add, &QPushButton::clicked, dialog, [=] {
+    const int last = table->rowCount() - 1;
+    if (last < 0 || !blankRow(last)) addRow();  // the one waiting is the new one
+    table->setCurrentCell(table->rowCount() - 1, 0);
+  });
   connect(more, &QPushButton::clicked, dialog, [table] {  // under the chosen row (its room, and what already goes on with it)
     int at = table->currentRow() < 0 ? table->rowCount() : table->currentRow() + 1;
+    while (at > 1 && (!table->item(at - 1, 0) || table->item(at - 1, 0)->text().trimmed().isEmpty())) --at;  // not under the row that waits
     while (at < table->rowCount() && table->item(at, 0) && table->item(at, 0)->text().trimmed() == QStringLiteral("〃")) ++at;
     table->insertRow(at);
     for (int c = 0; c < table->columnCount(); ++c) table->setItem(at, c, new QTableWidgetItem(c == 0 ? QStringLiteral("〃") : QString()));
@@ -277,7 +545,7 @@ void MainWindow::showLayoutStoreyDialog() {
     (*a)["preview"] = true;
     const json r = json::parse(aiBridge_->executeForPerson(json{{"command", "layout_storey"}, {"args", *a}}.dump()));
     if (!r.value("ok", false)) {
-      message->setText(QString::fromStdString(r.value("error", std::string("間取りを読めません"))));
+      message->setText(userMessage(QString::fromStdString(r.value("error", std::string("間取りを読めません")))));
       picture->plan = json();
       picture->update();
       return;
@@ -287,11 +555,18 @@ void MainWindow::showLayoutStoreyDialog() {
     picture->update();
     int outer = 0, inner = 0;
     for (const json& w : plan.at("walls")) ++(w.value("exterior", false) ? outer : inner);
+    // Lane uxwalk1: the types by the names of the wall's list, not by their codes (exterior_siding).
+    const auto* types = findChild<QComboBox*>(QStringLiteral("architectureWallType"));
+    const auto typeName = [&](const char* key) {
+      const QString code = QString::fromStdString(plan.at("wall_types").value(key, std::string()));
+      const int at = types ? types->findData(code) : -1;
+      return at >= 0 ? types->itemText(at) : code;
+    };
     QString text = tr("外壁 %1 本・内壁 %2 本（%3・%4）、開口 %5、室 %6。")
                        .arg(outer)
                        .arg(inner)
-                       .arg(QString::fromStdString(plan.at("wall_types").value("exterior", std::string())))
-                       .arg(QString::fromStdString(plan.at("wall_types").value("interior", std::string())))
+                       .arg(typeName("exterior"))
+                       .arg(typeName("interior"))
                        .arg(plan.at("openings").size())
                        .arg(plan.at("rooms").size());
     if (!plan.at("kept_walls").empty()) text += tr("今ある壁 %1 枚はそのまま使います。").arg(plan.at("kept_walls").size());
@@ -308,7 +583,7 @@ void MainWindow::showLayoutStoreyDialog() {
     message->setText(text);
   });
   connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
-  connect(make, &QPushButton::clicked, dialog, [this, dialog, args, check, message, others] {
+  connect(make, &QPushButton::clicked, dialog, [this, dialog, args, check, message, others, level] {
     check->click();  // the plan as it is now (and the question about walls not in it)
     auto a = args();
     if (!a) return;
@@ -329,6 +604,14 @@ void MainWindow::showLayoutStoreyDialog() {
       message->setText(QString::fromStdString(response.value("error", std::string("プレビューできません"))));
       return;
     }
+    // Lane trialwalk1: 2FL's walls previewed in the plan of 1FL are above its cut: nothing blue was seen. The plan goes to the
+    // storey previewed (3D stays as it is).
+    if (viewport_->planCut())
+      for (const doc::FloorLevel& l : modeler_.levels())
+        if (QString::fromStdString(l.id) == level->currentData().toString() && std::abs(*viewport_->planCut() - (l.elevation + 1100)) > 1) {
+          showPlanAt(l.elevation, QString::fromStdString(l.name));
+          break;
+        }
     const json& plan = tried.at("result");
     proposalLabel_->setText(tr("間取りから壁 %1 本・開口 %2・室 %3 を作るプレビュー — 「適用」で確定（Ctrl+Z で 1 回で戻せます）、「却下」で取り消し")
                                 .arg(plan.at("walls").size())

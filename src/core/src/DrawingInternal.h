@@ -127,8 +127,11 @@ struct HoldDown {
   double x = 0, y = 0;
   std::string floorId, mark;
   bool firstStorey = false, foot = false, head = false;
+  bool open = false;  // lane codereview4: its N value is not evaluated (over 5.6 ...): neither foot nor head, the metal not decided
 };
 std::vector<HoldDown> holdDownColumns(const doc::Document& document, bool* evaluated = nullptr);
+// 「N値が 5.6 を超えるか未評価の 1階の柱 2 本（…）」: the first storey's open ones, with their places; empty: none.
+std::string openHoldDownWords(const doc::Document& document, const std::vector<HoldDown>& columns);
 // The 基礎・土台伏図's columns on the sills and hold-down anchor bolts (◎), the 2階床伏図's columns of the storey below.
 void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec, View& view);
 // A member's joint on a framing plan: a short line across the member (half width `halfWidth`, view units) at `c` and a
@@ -182,6 +185,8 @@ GroundProfile groundProfile(const doc::Document& document, const ViewSpec& spec,
 std::vector<std::pair<gp_Pnt, gp_Pnt>> roofWallMeetLines(const doc::Document& document, const gp_Dir& towardsViewer,
                                                          double deflection);
 // D-10: the lines (world) of the edges of `shape` over the plane z = cutZ: a stair's treads and sides past its break line.
+// The marks of spec.cutMarks on a plan (docs/132).
+void addCutLines(const ViewSpec& spec, View& view);
 std::vector<std::pair<gp_Pnt, gp_Pnt>> partOverCutLines(const TopoDS_Shape& shape, double cutZ);
 inline constexpr const char* kStairOverCutLegend = "切断位置より上の階段";
 // The legend words of the openings of the storey the cut does not pass through (drawn in the hidden pen).

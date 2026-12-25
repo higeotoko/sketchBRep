@@ -5,8 +5,10 @@
 #include <map>
 #include <set>
 
+#include "sbr/doc/BuildUps.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/ExteriorWorks.h"
+#include "sbr/doc/JoineryElevations.h"
 #include "sbr/doc/Lighting.h"
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Schedules.h"
@@ -183,6 +185,21 @@ void withinWorkSet(draw::Sheet& sheet, const std::vector<std::string>& sheets) {
     if (i.kind == draw::Item::Kind::Text && i.pen != draw::Pen::TitleBlock) i.text = withinWorkSet(i.text, sheets);
 }
 
+void exteriorFinishForWork(const Document& document, draw::Table& table) {
+  if (table.headers.size() != 3 || table.headers[2] != "出どころ") return;
+  std::map<std::string, std::string> codes;
+  for (const BuildUp& b : buildUps(document).list) codes[b.part] += (codes[b.part].empty() ? "" : "・") + b.code;
+  table.headers[2] = "下地・構成";
+  bool pointed = false;
+  for (auto& row : table.rows) {
+    if (row.size() != 3 || row[2] == "建具表・開口部仕様表") continue;
+    const auto it = codes.find(row[0]);
+    row[2] = it == codes.end() ? "―" : "記号 " + it->second;
+    pointed |= it != codes.end();
+  }
+  if (pointed) table.notes.push_back("記号の部位の下地・断熱・厚さは「部位の構成表」。");
+}
+
 void joineryForWork(const Document& document, draw::Table& table) {
   const auto column = [&](const char* name) {
     return static_cast<std::size_t>(std::find(table.headers.begin(), table.headers.end(), name) - table.headers.begin());
@@ -222,6 +239,25 @@ void joineryForWork(const Document& document, draw::Table& table) {
   }
   for (auto& row : table.rows)
     if (at < row.size() && row.size() > mark) row[at] = total(row) || plain.count(row[mark]) ? "―" : productWords(row[mark]);
+  // Lane refcompare4: where each is and its glass, after the 品番 (the 建具の姿図 has them drawn).
+  const auto words = joineryWords(document);
+  const auto joined = [](const std::vector<std::string>& of) {
+    std::string w;
+    for (const std::string& o : of) w += (w.empty() ? "" : "、") + o;  // a room's own name may have the 「・」
+    return w;
+  };
+  table.headers.insert(table.headers.begin() + static_cast<std::ptrdiff_t>(at) + 1, {"ガラス", "室"});
+  for (auto& row : table.rows) {
+    if (row.size() <= at) row.resize(at + 1);
+    std::string glass = "―", rooms = "―";
+    if (const auto it = words.find(row[mark]); !total(row) && it != words.end()) {
+      if (!it->second.rooms.empty()) rooms = joined(it->second.rooms);
+      const bool inner = it->second.inner;  // lane codereview4: not by the mark (an outer window may be marked 「W1」 by hand)
+      glass = !it->second.glass.empty() ? joined(it->second.glass) : plain.count(row[mark]) || inner ? "―" : "未入力";
+    }
+    row.insert(row.begin() + static_cast<std::ptrdiff_t>(at) + 1, {glass, rooms});
+  }
+  table.notes.push_back("室：外の建具はその室、内の建具は両側の室。姿と開き方は「建具の姿図」。");
 }
 
 namespace {
@@ -269,6 +305,9 @@ std::vector<std::string> notesWhole(const draw::Sheet& sheet) {
       note = true;
     } else if (note && !out.empty() && text.rfind("　", 0) == 0) {
       out.back() += trimmed(text);
+    } else if (const std::string stop = "。"; !note && !out.empty() && has(out.back(), "このままでは納まりません") &&
+                                              (out.back().size() < stop.size() || out.back().compare(out.back().size() - stop.size(), stop.size(), stop) != 0)) {
+      out.back() += trimmed(text);  // lane drawpolish4: a table's own note, its lines not set in (例題H 部材符号表)
     } else {
       out.push_back(trimmed(text));
       note = false;
@@ -325,7 +364,7 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
   std::vector<Left> unverified, check, missing;
   const auto rowOf = [](std::vector<Left>& in, const std::string& state, const std::string& what) -> Left& {
     for (Left& l : in)
-      if (l.what == what) return l;
+      if (l.what == what || unspaced(l.what) == unspaced(what)) return l;
     in.push_back({state, what, {}, {}, {}, {}});
     return in.back();
   };
@@ -333,8 +372,16 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
   const auto say = [&](const std::string& sentence, const WorkPaper& p) {
     bool fit = false;
     const std::string close = unspaced(sentence);
+    // Lane drawpolish4 (例題H: the 断熱範囲図 and the 種類の表 say the same insulation too thick in other words): by its name.
+    const auto sameInsulation = [&](const std::string& text) {
+      const std::string kind = "充填断熱「", shut = "」", over = "厚く、";
+      const auto at = text.find(kind);
+      if (at == std::string::npos || !has(text, over) || !has(sentence, over)) return false;
+      const auto end = text.find(shut, at);
+      return end != std::string::npos && has(close, unspaced(text.substr(at, end + shut.size() - at)));
+    };
     for (const SiteFit& f : fits)
-      if (has(close, unspaced(f.text))) addOnce(rowOf(check, "要確認", f.text).sheets, p.number), fit = true;
+      if (has(close, unspaced(f.text)) || sameInsulation(f.text)) addOnce(rowOf(check, "要確認", f.text).sheets, p.number), fit = true;
     if (fit) return;
     // The fits in short on the 断面詳細図 (SiteFit.cpp siteFitNotes): their whole words are rows already. Lane houses3 (家 B-5):
     // what else does not fit as drawn (WorkMarks.cpp: a beam's end on nothing, a 窓台 in the 土台 ...) was dropped with them.
@@ -363,6 +410,8 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
     } else if (const std::size_t c = words.find(colon); c != std::string::npos && c >= 9 && c <= 90 && !leftOpen(words.substr(0, c))) {
       where = words.substr(c + colon.size()), words.erase(c);
       if (where == "未入力" || where == "要確認") where.clear();
+      for (const char* head : {"要確認：", "未入力："})  // lane drawpolish3: the row's own state
+        if (where.rfind(head, 0) == 0) where.erase(0, std::string(head).size());
     }
     Left& l = rowOf(what & 1 ? missing : check, what & 1 ? "未入力" : "要確認", words);
     addOnce(l.where, where);
@@ -384,6 +433,13 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
         for (std::size_t c = 0; c < row.size(); ++c) {
           const std::string cell = oneLine(row[c]);
           cells.insert(cell);
+          // Lane drawpolish3 (例題H S-07「根入れ … 規定外」): a comparison that came out so is the first thing to settle.
+          if (cell == "規定外") {
+            Left& l = rowOf(check, "要確認", title + "の「規定外」");
+            addOnce(l.where, label);
+            addOnce(l.sheets, p.number);
+            continue;
+          }
           const int what = leftOpen(cell);
           if (!what) continue;
           std::string header = c < t->headers.size() ? oneLine(t->headers[c]) : std::string();
@@ -414,6 +470,22 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
       for (const std::string& s : sentences(text)) say(s, p);
     }
     if (stamped) addOnce(rowOf(unverified, "未照査", sheetWithoutPage(p.name)).sheets, p.number);
+  }
+  // Lane drawpolish3: what a drawing's note says of a thing by its name is not said again as one of a table's rows
+  // (「小屋組の振れ止め（令第46条第3項）」 by the 小屋伏図 and in the 仕様表): the table's sheets with it.
+  for (auto* group : {&check, &missing}) {
+    for (Left& said : *group) {
+      if (!said.table.empty()) continue;
+      for (Left& rows : *group) {
+        if (rows.table.empty()) continue;
+        const auto same = std::find(rows.where.begin(), rows.where.end(), shortName(said.what));
+        if (same == rows.where.end()) continue;
+        rows.where.erase(same);
+        for (const std::string& s : rows.sheets) addOnce(said.sheets, s);
+        if (rows.where.empty()) rows.state.clear();  // nothing else in it
+      }
+    }
+    group->erase(std::remove_if(group->begin(), group->end(), [](const Left& l) { return l.state.empty(); }), group->end());
   }
   // A table's columns open in the very same rows are one line (仕上げ表の「床の下地・巾木・壁の下地」).
   for (auto* group : {&check, &missing})
@@ -451,7 +523,7 @@ std::vector<std::string> sheetsNotMade(const Document& document, const std::vect
   };
   std::vector<std::string> out;
   if (!there("電灯・コンセント図"))
-    out.push_back(lightDevicesIn(document).empty() ? "電灯・コンセント図＝照明・スイッチ・コンセントが未入力（「照明・電気」のボタンで置くと作ります）"
+    out.push_back(lightDevicesIn(document).empty() ? "電灯・コンセント図＝照明・スイッチ・コンセントが未入力（「照明・電気」のボタンで置くと作ります。「家の全部の室に案を置く」なら、室の種類からの案で始められます）"
                                                    : "電灯・コンセント図＝階の平面図が無い");
   if (!there("設備図"))
     out.push_back("給排水衛生・電気設備図＝衛生器具・設備の器具が未入力");

@@ -312,6 +312,10 @@ struct View {
     gp_Pnt2d point;
     gp_Dir2d along{1, 0}, look{0, 1};  // the line; the way the section looks
     std::string label, sheet;
+    // Lane refcompare4: 0 a line across the drawing; 1 its two ends only (a 平面詳細図, too full for a line through it);
+    // 2 the end `along` points at only (a 矩計図, which is of one
+    // outer wall); 3 the same, further out than another mark beside it.
+    int ends = 0;
   };
   std::vector<CutLine> cuts;  // plans: spec.cutMarks on the view (docs/132)
   std::vector<LevelMark> levels;
@@ -379,6 +383,8 @@ struct View {
     // Lane drawpolish1: the point named is somewhere in an area (a paving, a room), not on a drawn line: the sheet check's
     // leader_off_target looks at the others.
     bool area = false;
+    // Lane drawpolish3: a stair's 「上」「下」 on the construction set: on its own treads (`on`: two corners), which stop at the words.
+    std::vector<gp_Pnt2d> on;
     // Lane drawpolish1: words first looked for at `at`, beside what they name; a leader, when they are moved, to the thing
     // itself (`on`), never to the place beside it.
     static BracingMark led(const gp_Pnt2d& at, const gp_Pnt2d& on, std::string text, double height) {
@@ -569,6 +575,8 @@ struct Sheet {
 // with the title block, at the top left of the drawing area. Sheet units are real mm at
 // spec.scale like a view's (so the writers treat it the same); text 3 mm on paper.
 Result<Sheet> tableSheet(const Table& table, const SheetSpec& spec);
+// Lane drawpolish3: small tables one under another on one sheet, each with its own heading; the sheet by their names.
+Result<Sheet> tablesSheet(const std::vector<Table>& tables, const SheetSpec& spec);
 
 // docs/378 (A8-9): the table as pages that each fit spec.paper (a fixed paper such as "A3"): its notes wrapped, its
 // columns in groups after the first column (repeated on each) when it is too wide, its rows in runs when it is too

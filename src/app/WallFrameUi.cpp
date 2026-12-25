@@ -113,6 +113,8 @@ bool MainWindow::makeFrameFromWalls(const QString& options) {
   proposalLabel_->setText(text + (extras.isEmpty() ? QString() : QStringLiteral(" — ") + extras.join(QStringLiteral("。"))) +
                           tr(" — 「適用」で確定、「却下」で取り消し"));
   proposalLabel_->setToolTip((extras + details).join(QStringLiteral("\n")));
+  // Lane uxwalk1: asked in a plan (the roof's, drawn just before), the blue frame lay under the roof with nothing to look at.
+  if (viewport_->planCut()) viewport_->unlockView();
   QString status = tr("壁から作る架構を青色でプレビューしています。寸法・接合は概略値です");
   if (!extras.isEmpty()) status += QStringLiteral("。") + extras.join(QStringLiteral("。"));
   setStatus(status + tr("。確認して「適用」を押します。耐力壁は壁を選んで「耐力壁を入れる」"));

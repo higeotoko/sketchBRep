@@ -598,6 +598,22 @@ void MainWindow::showStructureInputsDialog(int tab) {
     loadTable->setItem(r, 2, new QTableWidgetItem(custom ? QString::number(p.at("choice").value("n_m2", 0.0), 'g', 10) : QString()));
     loadTable->setItem(r, 3, new QTableWidgetItem(custom ? q(p.at("choice").value("source", std::string())) : QString()));
   }
+  // Lane trialwalk2: a value written is one's own (no second choice of 「自分の値を入れる」), and the rows with a value and no
+  // source take the source written in another of them: seen in the table before OK, and written over where it is another.
+  QObject::connect(loadTable, &QTableWidget::itemChanged, loadTable, [loadTable](QTableWidgetItem* changed) {
+    const auto text = [loadTable](int r, int c) { return loadTable->item(r, c) ? loadTable->item(r, c)->text().trimmed() : QString(); };
+    if (changed->column() < 2 || changed->text().trimmed().isEmpty()) return;
+    const QSignalBlocker block(loadTable);
+    if (changed->column() == 2) {
+      if (auto* combo = qobject_cast<QComboBox*>(loadTable->cellWidget(changed->row(), 1))) combo->setCurrentIndex(combo->findData(QStringLiteral("custom")));
+      for (int r = 0; r < loadTable->rowCount() && text(changed->row(), 3).isEmpty(); ++r)
+        if (!text(r, 2).isEmpty() && !text(r, 3).isEmpty()) loadTable->item(changed->row(), 3)->setText(text(r, 3));
+    } else {
+      for (int r = 0; r < loadTable->rowCount(); ++r)
+        if (!text(r, 2).isEmpty() && text(r, 3).isEmpty()) loadTable->item(r, 3)->setText(changed->text());
+    }
+    loadTable->viewport()->update();
+  });
   {
     auto* page = new QWidget;
     auto* box = new QVBoxLayout(page);

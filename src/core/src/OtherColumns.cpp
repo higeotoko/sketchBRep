@@ -97,7 +97,8 @@ std::vector<std::vector<std::string>> holdDownBoltRows(const Document& document)
   for (const auto& m : construction::jointMethods()) names[m.mark] = m.abbreviation;
   std::map<std::string, std::vector<std::string>> places;
   int bolts = 0;
-  for (const auto& h : draw::detail::holdDownColumns(document)) {
+  const auto holds = draw::detail::holdDownColumns(document);
+  for (const auto& h : holds) {
     if (!h.firstStorey || !h.foot) continue;
     const std::string& name = names[h.mark];
     int each = 1;  // one bolt for each metal at the foot (「HD-B15×2」 is two)
@@ -105,13 +106,18 @@ std::vector<std::vector<std::string>> holdDownBoltRows(const Document& document)
     bolts += each;
     places[h.mark + (name.empty() ? "" : " " + name)].push_back(gridPlace(document, h.x, h.y));
   }
-  if (bolts == 0) return {};
+  std::vector<std::vector<std::string>> out;
   std::string where;
   for (const auto& [mark, at] : places) {
     where += (where.empty() ? "" : "／") + mark + "：";
     for (std::size_t k = 0; k < at.size(); ++k) where += (k ? "、" : "") + at[k];
   }
-  return {{"1階の柱脚と基礎", kHoldDownBoltRow, std::to_string(bolts), "製品・埋込み長さ・柱芯からの離れ 未入力",
-           kHoldDownBoltPlace + std::string("（金物の略称の「×2」は 1 本の柱に 2 本）。") + where}};
+  if (bolts > 0)
+    out.push_back({"1階の柱脚と基礎", kHoldDownBoltRow, std::to_string(bolts), "製品・埋込み長さ・柱芯からの離れ 未入力",
+                   kHoldDownBoltPlace + std::string("（金物の略称の「×2」は 1 本の柱に 2 本）。") + where});
+  // Lane codereview4: the columns whose N value is not evaluated are not counted: said, not left out of the order.
+  if (const std::string open = draw::detail::openHoldDownWords(document, holds); !open.empty())
+    out.push_back({"1階の柱脚と基礎", kHoldDownBoltRow, "未評価", "金物が決まっていない", "要確認：" + open + "。本数に入れていない"});
+  return out;
 }
 }  // namespace sbr::doc

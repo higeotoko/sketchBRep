@@ -61,6 +61,8 @@ std::map<ObjectId, VentilationRoute> ventilationRoutes(const Document& document)
 // 14: 外部仕上表 by part (屋根・外壁・基礎・軒天・破風・雨樋・開口部・玄関戸・雨戸・ポーチ・バルコニー), from the roofs' and
 // walls' build-ups, the openings' fittings and products, and the words given (計画概要の項目 ext_*). No rows when the model
 // has none of them.
+// Lane refcompare4: a finish that is a unit (システムバス・ユニットバス): it has no 下地, 巾木 or 廻り縁 of its own.
+bool finishIsUnit(const std::string& finish);
 draw::Table exteriorFinishTable(const Document& document);
 // 14: one line for the elevations (仕上げ：屋根 …／外壁 …／軒天 …), empty when nothing is known.
 std::string elevationFinishNote(const Document& document);

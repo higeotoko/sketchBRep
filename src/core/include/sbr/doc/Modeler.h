@@ -1815,6 +1815,10 @@ class Modeler {
   // Adds a fresh copy (new ids) into the current editing context, moved by
   // worldDelta from where it was copied. Returns the new top-level ids.
   Result<std::vector<ObjectId>> paste(const Clipboard& clipboard, const gp_Trsf& worldDelta = {});
+  // Lane mcpaudit1: what the AI's copy_to_clipboard keeps for its paste, also after another file is opened here (the
+  // person's own Ctrl+C is kept by the window, apart from this).
+  Clipboard& heldClipboard() { return heldClipboard_; }
+  const Clipboard& heldClipboard() const { return heldClipboard_; }
   // Sets the local translation of an object (position field in the UI).
   Status setPosition(const ObjectId& id, const gp_Vec& translation);
 
@@ -2084,6 +2088,7 @@ class Modeler {
 
  private:
   std::string loadedPath_;  // lane persona1b (K-20)
+  Clipboard heldClipboard_;  // lane mcpaudit1
   // Those of `ids` that are slabs take `change`'s thickness, roofs its values; no group of its own.
   Status applyElementValues(const std::vector<ObjectId>& ids, const ElementTypeChange& change);
   // Push/pull with the starting face kept, on an open shape: a new solid

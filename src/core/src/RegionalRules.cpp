@@ -57,7 +57,7 @@ struct Storey {
 std::vector<Storey> storeysOf(const Document& document) {
   std::vector<Storey> out;
   for (const FloorLevel& l : buildingStoreys(document))  // lane lawaudit1: one per storey, not RFL nor a loft's floor
-    out.push_back({l.id, l.name, l.elevation, levelIsBasement(l)});
+    out.push_back({l.id, l.name, l.elevation, levelIsBasement(document, l)});
   std::sort(out.begin(), out.end(), [](const Storey& a, const Storey& b) { return a.elevation < b.elevation; });
   return out;
 }

@@ -379,8 +379,11 @@ def compare(house: str, run: str, want: dict, got: dict) -> tuple[list[str], lis
             bad.append(f"error が増えた：{kind} {a} → {b}")
         elif b < a:
             shown.append(f"error が減った：{kind} {a} → {b}（直しなら --update で一覧を作り直す）")
+    new = list((Counter(got.get("error_texts", [])) - Counter(want.get("error_texts", []))).elements())
     if bad:
-        bad += [f"　増えた物：{t}" for t in (Counter(got["error_texts"]) - Counter(want["error_texts"])).elements()]
+        bad += [f"　増えた物：{t}" for t in new]
+    elif "error_texts" in got and got["errors"]:  # 数は同じか減ったが、別の所の物（1 つ直り 1 つ増えた）
+        shown += [f"前に無かった error：{t}" for t in new]
     if want["sheets"] != got["sheets"]:
         shown.append(f"紙の枚数 {want['sheets']} → {got['sheets']}")
     for title, key in (("警告", "warnings"), ("壁量", "wall_quantity"), ("N 値", "n_values")):

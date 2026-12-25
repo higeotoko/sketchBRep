@@ -807,6 +807,61 @@ json quantityOf(const Document& d, const std::string& floor, const std::string& 
   return out;
 }
 
+// Lane trialguide1: the storeys (floor ids) whose walls, with those just put in, are enough: 「壁入力完了」 is ticked for them
+// in the same undo step (the 壁量's window had to be opened a second time for it). Enough: with the tick, the storey's wall
+// quantity and its 四分割 pass in both directions, tried on a copy; short of it, or anything not evaluated, nothing is
+// ticked (the storey's walls are still being put in). {marked: [names], balance: [names enough in length only],
+// not_evaluated: [{name, reasons}]}: lane trialwalk1: a storey whose quantity cannot be worked out at all (nothing but an
+// empty 入力根拠, and eighteen walls later still no word of it) says what is lacking.
+json completeWhenEnough(doc::Modeler& m, const std::set<std::string>& storeys) {
+  json out = {{"marked", json::array()}, {"balance", json::array()}, {"not_evaluated", json::array()}};
+  json in = savedWalls(m.document());
+  if (!in.is_object() || !in.contains("floors") || !in.at("floors").is_array()) return out;
+  json tried = in;
+  std::set<std::string> open;
+  for (auto& f : tried["floors"]) {
+    const std::string id = f.value("id", std::string());
+    if (!storeys.count(id) || f.value("walls_complete", false)) continue;
+    f["walls_complete"] = true;
+    open.insert(id);
+  }
+  if (open.empty()) return out;
+  doc::Modeler scratch;
+  scratch.copyFrom(m);
+  if (!scratch.setWallCalculation(tried.dump())) return out;
+  const auto checked = checkWallQuantity(scratch.document());
+  if (!checked) return out;
+  const json report = json::parse(*checked);
+  const auto passes = [&report](const char* list, const std::string& floor) {
+    int directions = 0;
+    const json rows = report.value(list, json::array());
+    for (const auto& r : rows) {
+      if (r.value("floor", std::string()) != floor) continue;
+      if (r.value("status", std::string()) != "pass") return false;
+      ++directions;
+    }
+    return directions == 2;
+  };
+  for (auto& f : in["floors"]) {
+    const std::string id = f.value("id", std::string());
+    if (!open.count(id)) continue;
+    json lacking = json::array();
+    const json rows = report.value("rows", json::array());
+    for (const auto& r : rows)
+      if (r.value("floor", std::string()) == id && r.value("status", std::string()) == "not_evaluated")
+        for (const auto& why : r.value("reasons", json::array()))
+          if (std::find(lacking.begin(), lacking.end(), why) == lacking.end()) lacking.push_back(why);
+    if (!lacking.empty()) out["not_evaluated"].push_back({{"name", f.value("name", id)}, {"reasons", lacking}});
+    if (!passes("rows", id)) continue;
+    const bool balanced = passes("quarter_balance", id);
+    if (balanced) f["walls_complete"] = true;
+    out[balanced ? "marked" : "balance"].push_back(f.value("name", id));
+  }
+  if (!out.at("marked").empty())
+    if (const auto done = m.setWallCalculation(in.dump()); !done) throw std::runtime_error(done.message());
+  return out;
+}
+
 json diffFails(const std::map<std::string, json>& before, const std::map<std::string, json>& after) {
   json added = json::array();
   for (const auto& [key, row] : after)
@@ -1005,6 +1060,7 @@ nlohmann::json addBearingWall(doc::Modeler& m, const nlohmann::json& a) {
     json foundations = json::array();
     if (!t.p.frameInputs.empty()) makeFrame(m, t.p.where.frame.root->id, t.p.frameInputs, a, foundations);
     if (const auto done = m.setWallCalculation(t.p.wallInputs.dump()); !done) throw std::runtime_error(done.message());
+    if (a.value("complete_when_enough", false)) out["walls_complete"] = completeWhenEnough(m, {t.p.floor});  // lane trialguide1
     m.history().endGroup();
   } catch (const Refused& r) {
     m.history().abortTo(openBefore);
@@ -1497,10 +1553,21 @@ nlohmann::json addBearingWalls(doc::Modeler& m, const nlohmann::json& a, const s
       if (!preview) target.history().abortTo(outer);
       throw;
     }
+    json completed;
     if (!preview) {
       if (!refusals.empty()) {
         target.history().abortTo(outer);
         throw Refused(refusals);
+      }
+      if (a.value("complete_when_enough", false)) {  // lane trialguide1
+        std::set<std::string> storeys;
+        for (const Plan& p : plans) storeys.insert(p.floor);
+        try {
+          completed = completeWhenEnough(target, storeys);
+        } catch (...) {
+          target.history().abortTo(outer);
+          throw;
+        }
       }
       target.history().endGroup();
     }
@@ -1512,6 +1579,7 @@ nlohmann::json addBearingWalls(doc::Modeler& m, const nlohmann::json& a, const s
                 {"refused", refusalsJson(refusals)},
                 {"effect", {{"fails_before", before.size()}, {"fails_after", now.size()}, {"fails_fixed", fixed},
                             {"wall_quantity_after", quantity}, {"hardware", hardware}, {"foundations_remade", foundations}}}};
+    if (!completed.is_null()) out["walls_complete"] = completed;
     out = withRevision(out, m);
     if (preview && refusals.empty()) out["apply"] = {{"preview", false}, {"expected_revision", m.history().revision()}};
     return out;

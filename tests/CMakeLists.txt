@@ -91,6 +91,8 @@ add_executable(sbr_core_tests
   test_sitefix1.cpp  # docs/lanes/sitefix1.md (納まらない物を図と点検に)
   test_drawpolish1.cpp  # docs/lanes/drawpolish1.md
   test_drawpolish2.cpp  # docs/lanes/drawpolish2.md
+  test_drawpolish3.cpp  # docs/lanes/drawpolish3.md
+  test_drawpolish4.cpp  # docs/lanes/drawpolish4.md
   test_sitefix3.cpp  # docs/lanes/sitefix3.md (実施図の言葉：無い紙・未照査・品番・床下・階段)
   test_wood2.cpp  # docs/lanes/wood2.md (告示1024 集成材・LVL, 告示1113 qa・自沈層, 告示1347 の号)
   test_timber2.cpp  # docs/lanes/timber2.md (告示1452 の Ft・枠組壁工法, 告示1024 のめりこみ・化粧ばり柱, 読めなかった行)
@@ -99,6 +101,7 @@ add_executable(sbr_core_tests
   test_calls1.cpp  # docs/lanes/calls1.md (lists in one call)
   test_fuzz1.cpp ../tools/fuzz/Sequence.cpp  # docs/lanes/fuzz1.md (commands one after another)
   test_mcpwalk1.cpp  # docs/lanes/mcpwalk1.md (the first house by the commands alone)
+  test_mcpaudit1.cpp  # docs/lanes/mcpaudit1.md (what only the screen could do)
   test_persona4.cpp  # docs/lanes/persona4.md (the persona re-check: N2-01・U-05, N2-02, F-07, N4-01, 法第52条第2項)
   test_persona5.cpp  # docs/lanes/persona5.md (the cut line's check: C-3, C-6, C-4)
   test_readfix.cpp  # docs/lanes/readfix.md (the permit set's sheets a person could not read or follow)
@@ -187,6 +190,7 @@ add_executable(sbr_core_tests
   test_codereview3.cpp  # docs/lanes/codereview3.md
   test_review10.cpp  # docs/lanes/review10.md
   test_houses3_made.cpp  # docs/lanes/houses3.md (the four houses made again)
+  test_codereview4.cpp  # docs/lanes/codereview4.md
   test_wallsafe1.cpp  # docs/lanes/wallsafe1.md (the wall quantity and the N value on the unsafe side)
   test_foundation.cpp
   test_foundation_supports.cpp
@@ -291,6 +295,7 @@ add_executable(sbr_core_tests
   test_refcompare1.cpp  # docs/lanes/refcompare1.md
   test_refcompare2.cpp  # docs/lanes/refcompare2.md
   test_refcompare3.cpp  # docs/lanes/refcompare3.md
+  test_refcompare4.cpp  # docs/lanes/refcompare4.md
   test_partialdetails.cpp  # lane exterior1
   test_plandetail.cpp  # 平面詳細図 (docs/lanes/plandetail.md)
   test_sitefix2.cpp  # lane sitefix2 (docs/lanes/sitefix2.md)
@@ -922,6 +927,21 @@ if(SBR_BUILD_APP)
   target_compile_definitions(sbr_uxreview2_gui_tests PRIVATE SBR_EXAMPLE_E="${PROJECT_SOURCE_DIR}/examples/example_e.sbr")
   add_test(NAME gui_uxreview2 COMMAND sbr_uxreview2_gui_tests)
   set_tests_properties(gui_uxreview2 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_mcpaudit1_gui_tests test_mcpaudit1_gui.cpp)  # docs/lanes/mcpaudit1.md
+  set_target_properties(sbr_mcpaudit1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_mcpaudit1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_mcpaudit1 COMMAND sbr_mcpaudit1_gui_tests)
+  set_tests_properties(gui_mcpaudit1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_uxwalk1_gui_tests test_uxwalk1_gui.cpp)  # docs/lanes/uxwalk1.md
+  set_target_properties(sbr_uxwalk1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_uxwalk1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_uxwalk1 COMMAND sbr_uxwalk1_gui_tests)
+  set_tests_properties(gui_uxwalk1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_modeltools1_gui_tests test_modeltools1_gui.cpp)  # docs/lanes/modeltools1.md
+  set_target_properties(sbr_modeltools1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_modeltools1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_modeltools1 COMMAND sbr_modeltools1_gui_tests)
+  set_tests_properties(gui_modeltools1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_guidefix1_gui_tests test_guidefix1_gui.cpp)  # docs/lanes/guidefix1.md
   set_target_properties(sbr_guidefix1_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_guidefix1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

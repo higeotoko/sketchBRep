@@ -322,6 +322,12 @@ void CommandStack::beginGroup(const std::string& name) {
   ++groupDepth_;
 }
 
+bool CommandStack::groupChanged() const {
+  if (groupDepth_ == 0) return false;
+  if (group_ && (!group_->deltas.empty() || !group_->definitionDeltas.empty() || !group_->materialDeltas.empty() || group_->settings)) return true;
+  return !levels_.empty() && !(levels_.front().settings == PersistentSettings::of(document_.settings()));
+}
+
 void CommandStack::endGroup() {
   if (groupDepth_ == 0) return;
   const PersistentSettings before = std::move(levels_.back().settings);

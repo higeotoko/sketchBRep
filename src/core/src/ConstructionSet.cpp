@@ -115,6 +115,7 @@ const Rule kRules[] = {
     {"造作", 'A', 76, ""},
     {"建具キープラン", 'A', 79, ""},  // lane workdraw1
     {"建具表", 'A', 80, ""},
+    {"建具の姿図", 'A', 81, ""},  // lane refcompare4
 };
 constexpr int kOthers = 95;  // the sheets not named above, last of the 意匠
 }  // namespace

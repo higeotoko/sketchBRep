@@ -171,7 +171,30 @@ struct Maker {
   const LightRoom& room;
   RoomDeviceProposal& out;
   std::map<std::string, int> there;  // the groups the room already has
+  const std::vector<LightDevice>& placed;  // lane refcompare4: every one of the house
 
+  // Lane codereview4: one there already is of the same place (the room it faces, or outside): the outlet on the other side of the
+  // wall, 130 mm away, is another room's. A switch: one of this room's lights (of the lamp outside for the lamp's).
+  bool alreadyThere(const std::string& kind, const std::string& purpose, const gp_Pnt& at, const std::optional<gp_Dir>& front) const {
+    LightDevice here;
+    here.kind = kind;
+    here.position = at;
+    here.front = front;
+    const LightRoom* place = model.roomOf(here);
+    const bool isSwitch = kind.rfind("switch", 0) == 0;
+    for (const LightDevice& d : placed) {
+      if (d.kind != kind || d.position.Distance(at) >= 600.0 || model.roomOf(d) != place) continue;
+      if (!isSwitch) return true;
+      bool works = false;
+      for (const LightDevice& l : placed) {
+        if (std::find(l.switches.begin(), l.switches.end(), d.id) == l.switches.end()) continue;
+        works = true;
+        if (model.roomOf(l) == (purpose == "外灯のスイッチ" ? nullptr : &room)) return true;
+      }
+      if (!works) return true;
+    }
+    return false;
+  }
   RoomDeviceRow& add(const std::string& kind, const std::string& purpose, const gp_Pnt& at, const std::optional<gp_Dir>& front,
                      double height, const std::string& basis) {
     RoomDeviceRow r;
@@ -185,6 +208,11 @@ struct Maker {
     if (const auto it = there.find(kind); it != there.end()) {
       r.on = false;
       r.basis = "この室にすでに " + std::to_string(it->second) + " 個あります。" + r.basis;
+    } else if ((kind == "ac_outdoor" && there.count("ac_indoor")) ||
+               alreadyThere(kind, purpose, at, front)) {
+      // Lane refcompare4: what a room has outside itself (the outdoor unit, the lamp over the entrance and its switch): once.
+      r.on = false;
+      r.basis = "すでに置いてあります。" + r.basis;
     }
     out.rows.push_back(std::move(r));
     return out.rows.back();
@@ -247,8 +275,8 @@ Result<RoomDeviceProposal> proposeRoomDevices(const Document& document, const Ob
   out.name = room.name;
   out.kind = room.kind;
   out.areaM2 = room.areaM2;
-  Maker make{model, room, out, {}};
   const auto placedNow = lightDevicesIn(document);
+  Maker make{model, room, out, {}, placedNow};
   for (const LightDevice& d : placedNow) {
     if (model.roomOf(d) != &room) continue;
     // A switch here for the toilet or the bath next door is not this room's.
@@ -509,7 +537,8 @@ Result<RoomDeviceProposal> proposeRoomDevices(const Document& document, const Ob
   return out;
 }
 
-Result<std::vector<ObjectId>> applyRoomDevices(Modeler& modeler, const RoomDeviceProposal& proposal, const std::set<std::string>& edited) {
+Result<std::vector<ObjectId>> applyRoomDevices(Modeler& modeler, const RoomDeviceProposal& proposal, const std::set<std::string>& edited,
+                                               bool proposed) {
   using R = Result<std::vector<ObjectId>>;
   std::map<std::string, ObjectId> made;
   std::vector<ObjectId> out;
@@ -529,6 +558,7 @@ Result<std::vector<ObjectId>> applyRoomDevices(Modeler& modeler, const RoomDevic
     in.weatherproof = r.weatherproof;
     const LightDeviceKind* kind = lightDeviceKind(r.kind);
     in.guide = kind && kind->place == "wall" && !edited.count(r.key);
+    if (proposed) in.proposed = true;
     const auto id = placeLightDevice(modeler, in);
     if (!id) return fail(r.purpose + "：" + id.error());
     made[r.key] = id.value();
@@ -545,6 +575,66 @@ Result<std::vector<ObjectId>> applyRoomDevices(Modeler& modeler, const RoomDevic
   }
   modeler.history().endGroup();
   return out;
+}
+
+namespace {
+bool anyOn(const RoomDeviceProposal& p) {
+  return std::any_of(p.rows.begin(), p.rows.end(), [](const RoomDeviceRow& r) { return r.on; });
+}
+}  // namespace
+
+std::vector<RoomDeviceProposal> proposeHouseDevices(const Document& document) {
+  std::vector<RoomDeviceProposal> out;
+  LightModel model = lightModel(document);
+  std::stable_sort(model.rooms.begin(), model.rooms.end(), [](const LightRoom& a, const LightRoom& b) { return a.storey < b.storey; });
+  for (const LightRoom& r : model.rooms)
+    if (auto p = proposeRoomDevices(document, r.id); p && anyOn(*p)) out.push_back(std::move(*p));
+  return out;
+}
+
+Result<std::vector<ObjectId>> applyHouseDevices(Modeler& modeler, const std::vector<ObjectId>& rooms) {
+  using R = Result<std::vector<ObjectId>>;
+  std::vector<ObjectId> out;
+  modeler.history().beginGroup("Place house devices");
+  for (const ObjectId& id : rooms) {
+    const auto p = proposeRoomDevices(modeler.document(), id);
+    if (!p) {
+      modeler.history().abortGroup();
+      return R::failure(p.error());
+    }
+    if (!anyOn(*p)) continue;
+    const auto made = applyRoomDevices(modeler, *p, {}, true);
+    if (!made) {
+      modeler.history().abortGroup();
+      return R::failure(p->name + "：" + made.error());
+    }
+    out.insert(out.end(), made->begin(), made->end());
+  }
+  if (out.empty()) {
+    modeler.history().abortGroup();
+    return R::failure("案のある室がありません（室が無いか、もう器具が置いてあります）");
+  }
+  modeler.history().endGroup();
+  return out;
+}
+
+Result<int> confirmLightDevices(Modeler& modeler, const std::vector<ObjectId>& ids) {
+  std::vector<ObjectId> still;
+  for (const LightDevice& d : lightDevicesIn(modeler.document()))
+    if (d.proposed && std::find(ids.begin(), ids.end(), d.id) != ids.end()) still.push_back(d.id);
+  if (still.empty()) return Result<int>::failure("案の印の付いた器具がありません");
+  if (const Status ok = modeler.setAttribute(still, "device_proposed", ""); !ok) return Result<int>::failure(ok.message());
+  return static_cast<int>(still.size());
+}
+
+int proposedLightDevices(const Document& document) {
+  const auto all = lightDevicesIn(document);
+  return static_cast<int>(std::count_if(all.begin(), all.end(), [](const LightDevice& d) { return d.proposed; }));
+}
+
+std::string proposedDevicesNote(int count) {
+  if (count <= 0) return {};
+  return "【案】" + std::to_string(count) + " 個は、室の種類と広さから出した案のままで、人がまだ確かめていない（位置・数・高さとも決定ではない）。";
 }
 
 }  // namespace sbr::doc

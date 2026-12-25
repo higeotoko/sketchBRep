@@ -14,6 +14,8 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/EarthFloor.h"  // lane housefix2
 #include "sbr/doc/EnergyDocuments.h"
+#include "sbr/doc/EnvelopeDetails.h"
+#include "sbr/doc/FireEnvelope.h"
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/FoundationInsulation.h"
 #include "sbr/doc/Mep.h"
@@ -78,7 +80,12 @@ struct Writer {
   std::string at(const std::vector<std::string>& names) const {
     Words w;
     for (const std::string& n : names)
-      if (std::any_of(sheets.begin(), sheets.end(), [&](const std::string& s) { return starts(s, n); })) w.add(n);
+      if (const auto it = std::find_if(sheets.begin(), sheets.end(), [&](const std::string& s) { return starts(s, n); }); it != sheets.end()) {
+        // Lane drawpolish3: by the sheet's own name (「電気設備」 alone is no sheet), without its last bracket.
+        const auto open = it->rfind("（");
+        const std::string whole = open != std::string::npos && open > 0 ? it->substr(0, open) : *it;
+        w.add(whole.find("・") == std::string::npos && std::find(sheets.begin(), sheets.end(), n) == sheets.end() ? whole : n);
+      }
     return w.joined();
   }
   void row(const std::string& item, const std::string& words, const std::vector<std::string>& names = {}) {
@@ -243,7 +250,13 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
     // The kind is the build-up's when that is the only place it is given: not said twice.
     if (!specs.roofing.empty() || symbols("屋根").empty()) w.row("屋根ふき材", roofing.text, {"屋根伏図"});
     if (const auto attic = atticVentOf(document)) w.row("小屋裏換気", attic->words, {"矩計図", "仕様表"});  // lane housefix2
-    w.row("軒天", outlineOf("ext_soffit"), finishes);
+    w.row("軒天", [&] {  // lane drawpolish3: else the 軒裏's fire construction chosen, as the 外部仕上表 says it
+      std::string words = outlineOf("ext_soffit");
+      if (words.empty())
+        if (const FireEnvelope fire = fireEnvelopeOf(document); const FireSpecOption* eave = fireSpecOption(fire.eave))
+          if (eave->level != "shielded") words = eave->label + (fire.eaveCert.empty() ? std::string() : "（認定 " + fire.eaveCert + "）") + "（軒裏の防火の仕様）";
+      return words;
+    }(), finishes);
     w.row("破風・鼻隠し", outlineOf("ext_fascia"), finishes);
     w.row("雨樋", outlineOf("ext_gutter"), finishes);
     int pipes = 0;
@@ -374,7 +387,7 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
           auto it = std::find_if(by.begin(), by.end(), [&](const auto& b) { return b.first == key; });
           if (it == by.end()) it = by.insert(by.end(), {key, {}});
           it->second.add(r.name);
-        } else if (!(item == "天井" && r.noCeiling)) {
+        } else if (!(item == "天井" && r.noCeiling) && !(item == "巾木" && (finishIsUnit(r.floor) || namedAsVoid(r.name)))) {
           without.add(r.name);
         }
       }
@@ -391,7 +404,7 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
       w.row("土間の床", (e.finish.empty() ? kOpen : e.finish) + "＋下地 土間コンクリート " + figure(e.thickness) + "、巾木 " +
                             (e.skirting.empty() ? kOpen : e.skirting) + "（" + e.name + "、FL" + step + "）", {"仕上げ表"});
     }
-    finish("壁", "", nullptr, [](const RoomRow& r) { return r.wall.empty() ? std::string() : r.wall + "＋下地 " + (r.wallBase.empty() ? kOpen : r.wallBase); });
+    finish("壁", "", nullptr, [](const RoomRow& r) { return r.wall.empty() ? std::string() : r.wallBase.empty() && finishIsUnit(r.wall) ? r.wall : r.wall + "＋下地 " + (r.wallBase.empty() ? kOpen : r.wallBase); });
     finish("天井", "天井", &ups.ceilingOf, {});
     finish("巾木", "", nullptr, [](const RoomRow& r) { return r.skirting; });
     ownRows("内装工事");
