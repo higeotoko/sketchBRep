@@ -114,13 +114,11 @@ TEST_F(FloorFound, AnEntranceDoorCutsTheSillAndLowersTheStem) {
   for (const auto& b : parts("anchor_bolt", true)) {
     if (std::abs(b.cy() - 4 * M) > 100) continue;
     EXPECT_FALSE(b.cx() > 5 * M - 450 && b.cx() < 5 * M + 450) << "a bolt in the doorway at x " << b.cx();
-    // docs/406 その 30: 200 from the middle of the door's side column (or from the cut where none stands)
-    double way = b.cx() < 5 * M ? -1 : 1, from = 5 * M + way * 450;
-    for (const auto& c : parts("column"))
-      if (std::abs(c.cy() - 4 * M) < 1 && std::abs(c.cx() - from) < 70 && c.z0 < b.z1 + 50) from = c.cx();
-    if (std::abs(b.cx() - (from + way * 200)) < 5) ++nearCuts;
+    // docs/406 その 30: 200 from the middle of the door's column (its face at the door's edge: 450 + 105 / 2). On the west
+    // that is 57 past the sill's joint (150 past X5): no room, so that one stays 200 from the cut.
+    if (std::abs(b.cx() - (5 * M + 702.5)) < 1 || std::abs(b.cx() - (5 * M - 650)) < 1) ++nearCuts;
   }
-  EXPECT_EQ(nearCuts, 2) << "a bolt 200 mm in from each door column's middle";
+  EXPECT_EQ(nearCuts, 2) << "a bolt held in from each cut end";
   // the foundation, with the earth floor's concrete (its top 180 under the FL)
   const double fl = level(made, "first_fl");
   const json f = foundation({{"inputs", {{"frame", id},
