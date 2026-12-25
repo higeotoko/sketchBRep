@@ -567,6 +567,17 @@ class MainWindow : public QMainWindow, public ToolHost {
   QLabel* contextLabel_ = nullptr;
   QLineEdit* measurement_ = nullptr;
   bool userTyping_ = false;
+  // Lane modeltools1 (docs/lanes/modeltools1.md): the number being typed, by the cursor; what is being drawn taken back a
+  // point (Ctrl+Z), or dropped whole; the menu of a right click while drawing.
+  void showTyped();
+  void showUndoState();
+  bool drawingShown_ = false;  // the undo action speaks of the drawing under way
+  bool takeBackInput();
+  void dropInput();
+  QMenu* buildDrawingMenu();
+  // What the box showed when it was last written by the program (or its value was used): another text there was put in by
+  // a person or the AI (ui_set), also when no key was pressed.
+  QString shownValue_;
 
   std::unique_ptr<SelectTool> selectTool_;
   std::unique_ptr<LineTool> lineTool_;

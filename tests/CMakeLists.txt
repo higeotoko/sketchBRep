@@ -929,6 +929,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_uxwalk1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_uxwalk1 COMMAND sbr_uxwalk1_gui_tests)
   set_tests_properties(gui_uxwalk1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_modeltools1_gui_tests test_modeltools1_gui.cpp)  # docs/lanes/modeltools1.md
+  set_target_properties(sbr_modeltools1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_modeltools1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_modeltools1 COMMAND sbr_modeltools1_gui_tests)
+  set_tests_properties(gui_modeltools1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_guidefix1_gui_tests test_guidefix1_gui.cpp)  # docs/lanes/guidefix1.md
   set_target_properties(sbr_guidefix1_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_guidefix1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

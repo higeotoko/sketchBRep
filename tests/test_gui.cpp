@@ -6134,8 +6134,10 @@ void GuiPhase1::scaleToolFactorAndLength() {
   doc::Modeler& m = f.window.modeler();
   const doc::ObjectId box = f.box(0, 0, 1000, 1000, 1000);
   f.window.activateTool(MainWindow::ToolId::Scale);
-  click(f.vp, f.vp->toWidget(gp_Pnt(0, 0, 0)));  // nothing selected yet
+  // Nothing selected yet, and nothing where it is clicked (lane modeltools1: a click on a thing takes that thing, as Move's).
+  click(f.vp, f.vp->toWidget(gp_Pnt(1800, 0, 0)));
   QVERIFY(!f.window.lastError().isEmpty());
+  QVERIFY(f.window.selection().empty());
   f.window.setSelection({box});
   const std::size_t steps = m.history().undoCount();
   click(f.vp, f.vp->toWidget(gp_Pnt(0, 0, 0)));     // fixed point: origin
