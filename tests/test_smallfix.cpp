@@ -332,3 +332,42 @@ TEST_F(SmallFix, DetectorsMountDecidesHowItsPlaceIsLookedAt) {
   EXPECT_EQ(modeler.history().undoCount(), steps);
   EXPECT_EQ(mountOf(onWall), "wall");
 }
+
+// Lane drawreview5 (例題I 外構図): a porch and the slope beside it, lines on the porch's other side: neither's words stand in the
+// other's box (「スロープ」 stood in the porch and 「ポーチ GL+315」 in the slope).
+TEST_F(SmallFix, WordsBesideOneRangeAreNotInTheNext) {
+  draw::View view;
+  view.spec.title = "外構図";
+  view.spec.kind = draw::ViewKind::SitePlan;
+  const auto add = [&](double x0, double y0, double x1, double y1) {
+    draw::Item i;
+    i.kind = draw::Item::Kind::Polyline;
+    i.pen = draw::Pen::Visible;
+    i.points = {gp_Pnt2d(x0, y0), gp_Pnt2d(x1, y1)};
+    view.items.push_back(i);
+  };
+  for (double x = 6000; x <= 9000; x += 250) add(x, -200, x, 1600);
+  const auto range = [&](const std::string& text, double x0, double x1) {
+    draw::View::BracingMark mark{gp_Pnt2d((x0 + x1) / 2, 700), text, 2.5};
+    mark.beside = true;
+    mark.lo = gp_Pnt2d(x0, 0);
+    mark.hi = gp_Pnt2d(x1, 1400);
+    view.bracingMarks.push_back(mark);
+  };
+  range("ポーチ GL+315", 3000, 6000);
+  range("スロープ", 0, 3000);
+  draw::SheetSpec spec;
+  spec.frame = false;
+  const auto sheet = draw::layoutSheet(view, spec);
+  ASSERT_TRUE(sheet) << sheet.error();
+  int found = 0;
+  for (const auto& i : sheet->items) {
+    const bool porch = i.text == "ポーチ GL+315", slope = i.text == "スロープ";
+    if (i.kind != draw::Item::Kind::Text || (!porch && !slope)) continue;
+    ++found;
+    // From its own range's middle: the other's is 3,000 to the one side.
+    const double du = i.points.front().X() - i.labelAnchor.X() - (porch ? -3000 : 3000), dv = i.points.front().Y() - i.labelAnchor.Y();
+    EXPECT_FALSE(std::abs(du) < 1500 && std::abs(dv) < 700) << i.text << " in the other's box";
+  }
+  EXPECT_EQ(found, 2);
+}

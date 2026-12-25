@@ -21,6 +21,9 @@ struct EquipmentMismatch {
   std::vector<ObjectId> devices;  // the devices on the plans it is about
 };
 std::vector<EquipmentMismatch> equipmentMismatches(const Document& document);
+// Lane drawreview5: an equipment item's 数. The one 照明 item left at 1 while the plans have more lights stands for them all:
+// 「一式（14 台）」, the lights placed. `unit`: with 「台」 after a bare number.
+std::string equipmentCountWords(const Document& document, const std::string& kind, int count, bool unit = false);
 
 struct InsulationDepthIssue {
   std::vector<ObjectId> ids;     // the parts of one build-up and insulation

@@ -449,6 +449,15 @@ bool isElectricalSheet(const std::string& name) {
          name.rfind(kLightTableTitle, 0) == 0;
 }
 
+int guideDevicesOn(const Document& document, const LightModel& model, int storey) {
+  const auto all = lightDevicesIn(document);
+  return static_cast<int>(std::count_if(all.begin(), all.end(), [&](const LightDevice& d) { return d.guide && model.storeyOf(d) == storey; }));
+}
+
+std::string guideDevicesNote(int count) {
+  return count <= 0 ? std::string() : "要確認：高さ・口数が目安のままの物 " + std::to_string(count) + " 個（住宅でよくある値。決まりではない）。";
+}
+
 ElectricalPlan electricalPlan(const Document& document, const draw::ViewSpec& spec) {
   ElectricalPlan out;
   const LightModel model = lightModel(document);
@@ -477,7 +486,7 @@ ElectricalPlan electricalPlan(const Document& document, const draw::ViewSpec& sp
   const double unit = spec.paperScale > 0 ? spec.paperScale : 100.0;
   const double markHeight = textHeights(document).mark;
   std::vector<Box2> placed;
-  int unlinked = 0, guides = 0, noProduct = 0, moved = 0;
+  int unlinked = 0, noProduct = 0, moved = 0;
   struct Word {
     std::string text;
     Box2 of;
@@ -561,8 +570,8 @@ ElectricalPlan electricalPlan(const Document& document, const draw::ViewSpec& sp
     if (kind.place == "wall" && std::llround(model.heightOf(d)) != common.at(variant))
       words += (words.empty() ? "" : " ") + std::string("H=") + mm(model.heightOf(d));
     if (!words.empty()) written.push_back({words, box, front, room});
-    if (kind.group == "light" && d.switches.empty()) ++unlinked;
-    if (d.guide) ++guides;
+    // Lane drawreview5: one with a sensor of its own (「人感センサー付き」) needs no switch.
+    if (kind.group == "light" && d.switches.empty() && d.note.find("センサー付") == std::string::npos) ++unlinked;
     if (d.product.empty() && (kind.group == "light" || kind.group == "air")) ++noProduct;
     std::string legend = variantWords(d);
     if (kind.place == "wall") legend += "　H=" + mm(static_cast<double>(common.at(variant)));
@@ -702,7 +711,7 @@ ElectricalPlan electricalPlan(const Document& document, const draw::ViewSpec& sp
     if (!list.empty()) out.notes.push_back("ほかの階にもスイッチがある照明：" + list + "（同じ字。線はこの階の分だけ）。");
   }
   if (moved > 0) out.notes.push_back("同じ所に重なる器具は、記号をずらして描いた。");
-  if (guides > 0) out.notes.push_back("要確認：高さ・口数が目安のままの物 " + std::to_string(guides) + " 個（住宅でよくある値。決まりではない）。");
+  if (std::string note = guideDevicesNote(guideDevicesOn(document, model, storey)); !note.empty()) out.notes.push_back(std::move(note));
   if (unlinked > 0) out.notes.push_back("未入力：スイッチを決めていない照明 " + std::to_string(unlinked) + " 台。");
   if (noProduct > 0) out.notes.push_back("未入力：品番の無い照明・エアコン " + std::to_string(noProduct) + " 台（" + kLightTableTitle + "）。");
   return out;

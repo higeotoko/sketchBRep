@@ -55,6 +55,7 @@
 #include "sbr/doc/LabelEdits.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/SheetScales.h"
+#include "sbr/doc/SubmissionSet.h"  // lane drawreview5
 #include "sbr/draw/SheetCheck.h"
 
 namespace sbr::app {
@@ -890,7 +891,8 @@ struct SheetLayoutDialog::Impl {
     set = std::move(*made.set);
     // Lane submitset (模擬審査 S-1): the application set with words still to decide says so.
     if (spec.purpose == "submit" && set->unfinished > 0)
-      say(QStringLiteral("提出用ですが「未入力」「要確認」が %1 か所（%2 枚）残っています。表紙と図面リストに「未完」と出ます。最初の紙：%3")
+      say(QStringLiteral("提出用ですが%1が %2 か所（%3 枚）残っています。表紙と図面リストに「未完」と出ます。最初の紙：%4")
+              .arg(QString::fromStdString(doc::unfinishedKinds(set->outside > 0)))  // lane drawreview5
               .arg(set->unfinished)
               .arg(static_cast<int>(set->unfinishedSheets.size()))
               .arg(QString::fromStdString(set->unfinishedSheets.front())),
@@ -1125,7 +1127,7 @@ struct SheetLayoutDialog::Impl {
   // Lane submitset (模擬審査 S-1): written as shown unless the person chose to stop while 未入力・要確認 are left.
   std::optional<std::string> stopped() const {
     if (!set || spec.purpose != "submit" || set->unfinished == 0 || !stopUnfinished || !stopUnfinished->isChecked()) return std::nullopt;
-    return "「未入力」「要確認」が " + std::to_string(set->unfinished) + " か所残っているので書き出しません（何も書いていません）";
+    return doc::unfinishedKinds(set->outside > 0) + "が " + std::to_string(set->unfinished) + " か所残っているので書き出しません（何も書いていません）";
   }
   Result<int> writePdf(const QString& path) {
     if (running) poll(true);

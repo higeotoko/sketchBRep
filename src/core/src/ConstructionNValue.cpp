@@ -577,6 +577,7 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
     std::map<std::string, int> counts, tableCounts;
     int tableNotApplicable = 0, tableNotApplicableSpec = 0, tableNotEvaluated = 0;
     int evaluatedColumns = 0, notEvaluated = 0;
+    int openColumns = 0, openHeads = 0, openFeet = 0;  // lane drawreview5: no bearing wall at them and no joint entered
     for (int f = storeys; f >= 1; --f) {
       // docs/359: the columns numbered as the bracing plan of the storey numbers them (docs/333: from the top row down,
       // left to right in each row), so the table and the plan name a column alike (the manual's 10-2).
@@ -595,6 +596,7 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
         const std::string& key = unique[index].second;
         json row{{"floor", floorName[f]}, {"floor_id", floorId[f]}, {"number", index + 1}, {"at", {p.X(), p.Y()}},
                  {"column", key}, {"directions", json::object()}, {"reasons", json::array()}};
+        std::string footEnd, headEnd;  // lane drawreview5: the frame keys of the ends this storey's column has
         {
           // docs/360: the joints' hardware of this column, by the frame keys; a through column has its foot on the
           // first storey and its head on the second (its continuous ends have none).
@@ -619,6 +621,7 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
           }
           if (foot) row["foot_hardware"] = *foot, row["foot_key"] = footKey;
           if (head) row["head_hardware"] = *head, row["head_key"] = headKey;
+          footEnd = footKey, headEnd = headKey;
         }
         const std::optional<bool> above = f == 1 && storeys == 2 ? secondOver(p) : std::optional<bool>(false);
         const bool upper = above.value_or(false);
@@ -696,7 +699,12 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
           row["directions"][dir] = dj;
           best = std::max(best, n);
         }
-        if (!any) continue;  // no bearing wall at this column: not one the N value is asked of
+        if (!any) {  // no bearing wall at this column: not one the N value is asked of
+          // Lane drawreview5: but it has ends: counted, for the lists of the 金物 (they were on the plan's note alone).
+          const bool head = !headEnd.empty() && !installed.count(headEnd), foot = !footEnd.empty() && !installed.count(footEnd);
+          openColumns += head || foot, openHeads += head, openFeet += foot;
+          continue;
+        }
         {
           json t = tableWay(f, p, isCorner, upperCorner, upper);
           if (!above && t.value("status", std::string()) == "evaluated") {  // 表一 or 表二: not known
@@ -767,6 +775,7 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
     if (unevaluated > 0 && out["status"] == "evaluated") out["status"] = "partial";
     out["evaluated"] = evaluatedColumns;
     out["not_evaluated"] = notEvaluated;
+    out["no_wall_open"] = {{"columns", openColumns}, {"heads", openHeads}, {"feet", openFeet}};  // lane drawreview5
     out["joints"] = counts;
     out["table_joints"] = tableCounts;
     out["table_not_applicable"] = tableNotApplicable;

@@ -280,6 +280,20 @@ TEST(SiteWordsText, TheRowsOfWhatIsLeftAreShort) {
                                       {"未入力", "有るか無いかが決まっていない物", "門扉・塀", "A-09"}}));
 }
 
+// Lane drawreview5: a table's note broken into lines on its sheet is one: no row cut in the middle, none said twice.
+TEST(SiteWordsText, ATablesNoteInTwoLinesIsOneRowEach) {
+  const draw::Table members{"部材符号表", {"符号", "名称"}, {{"S01", "間柱"}},
+                            {"要確認（このままでは納まりません）：間柱 2 本（Y1 通り）の下端が届いていない（符号表の長さで刻むと短",
+                             "い）／間柱 3 本（Y7 通り）の上端が届いていない。", "伏図の符号の後の数は梁せい（mm）です。"}};
+  WorkPaper paper;
+  paper.number = "S-27", paper.name = "部材符号表", paper.tables = {&members};
+  const draw::Table t = beforeWorkTable({paper}, {{"stud_short", "間柱 2 本（Y1 通り）の下端が届いていない（符号表の長さで刻むと短い）"},
+                                                  {"stud_short", "間柱 3 本（Y7 通り）の上端が届いていない"}});
+  using Row = std::vector<std::string>;
+  EXPECT_EQ(t.rows, (std::vector<Row>{{"要確認", "間柱 2 本（Y1 通り）の下端が届いていない（符号表の長さで刻むと短い）", "―", "S-27"},
+                                      {"要確認", "間柱 3 本（Y7 通り）の上端が届いていない", "―", "S-27"}}));
+}
+
 // C-2, C-3, C-5 on a framed house with a hipped roof whose grid goes on two lines past it.
 struct SiteDrawing : testing::Test {
   static constexpr double FL1 = 600, FL2 = 3500, PLATE = 6200;

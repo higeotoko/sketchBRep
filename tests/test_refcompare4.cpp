@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <map>
 #include <nlohmann/json.hpp>
 #include <set>
 #include <string>
@@ -11,12 +12,17 @@
 #include "../src/core/src/GroundWork.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/BuildUps.h"
+#include "sbr/doc/CeilingPlan.h"
+#include "sbr/doc/EnergyDocuments.h"
 #include "sbr/doc/JoineryElevations.h"
 #include "sbr/doc/Lighting.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/PlanDetails.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetNotes.h"
+#include "sbr/doc/SiteFit.h"
 #include "sbr/doc/SpecSheet.h"
+#include "sbr/doc/WorkSetWords.h"
 
 using namespace sbr;
 using nlohmann::json;
@@ -181,4 +187,105 @@ TEST_F(RefCompare4, AUnitBathLeavesNothingOpen) {
   }
   for (const doc::BuildUp& b : doc::buildUps(m.document()).list)
     if (has(b.layers, "ユニットバス")) EXPECT_FALSE(has(b.layers, "未入力")) << b.layers;
+}
+
+// Lane drawreview5: the unit bath's ceiling leaves nothing open in the 天井仕上表, and a fan a little under its low ceiling, by the
+// wall its air goes through, is on the wall; one away from the walls stays on the ceiling.
+TEST_F(RefCompare4, ABathsFanIsOnItsWallAndItsCeilingIsTheMakers) {
+  house();
+  ok("place_device", {{"kind", "exhaust_fan"}, {"position", {5500, 3490, 2100}}, {"airflow", {0, 1}}, {"note", "100φ"}});
+  ok("place_device", {{"kind", "exhaust_fan"}, {"position", {5500, 1800, 2150}}, {"airflow", {0, 1}}, {"note", "150φ"}});
+  const auto spec = doc::ceilingPlanSpec(m.document(), draw::planView(1000), "1FL");
+  std::map<std::string, std::string> places;
+  for (const auto& f : doc::ceilingFittings(m.document(), spec)) places[f.note] = f.place;
+  EXPECT_EQ(places["100φ"], "wall");
+  EXPECT_EQ(places["150φ"], "ceiling");
+  bool unit = false;
+  for (const auto& t : doc::ceilingPlanTables(m.document(), spec))
+    for (const auto& r : t.rows)
+      if (r[1] == "ユニットバス") {
+        unit = true;
+        EXPECT_EQ(r[2], "―（製品で納める）");
+        EXPECT_EQ(r[3], "―（製品で納める）");
+      }
+  EXPECT_TRUE(unit);
+}
+
+// Lane drawreview5: the devices at their usual heights are one number on the 展開図 and the 電灯・コンセント図, and one row of
+// 「着工前に確かめる事」; a light with its own sensor wants no switch; the 機器表's one 照明 stands for the lights placed.
+TEST_F(RefCompare4, TheDevicesAreCountedAlikeOnEverySheet) {
+  house();
+  for (const double x : {1000.0, 3000.0}) ok("place_device", {{"kind", "outlet"}, {"position", {x, 3500, 0}}});
+  ok("place_device", {{"kind", "ceiling_light"}, {"position", {2000, 1800, 0}}, {"note", "人感センサー付き"}});
+  ok("place_device", {{"kind", "downlight"}, {"position", {5500, 1800, 0}}, {"note", "人感センサー付き"}});
+  ok("set_equipment", {{"items", {{{"kind", "lighting"}, {"name", "LED 照明"}, {"count", 1}}}}});
+  const auto model = doc::lightModel(m.document());
+  const int guides = doc::guideDevicesOn(m.document(), model, 0);
+  ASSERT_GT(guides, 0);
+  const auto work = set("construction");
+  const std::string said = "目安のままの物 " + std::to_string(guides) + " 個", plan = words(work, "電灯・コンセント図"), left = words(work, "着工前に確かめる事");
+  EXPECT_TRUE(has(plan, said)) << plan;
+  EXPECT_FALSE(has(plan, "スイッチを決めていない")) << plan;
+  EXPECT_TRUE(has(words(work, "展開図"), said));
+  ASSERT_TRUE(has(left, "目安のまま")) << left;
+  EXPECT_EQ(left.find("目安のまま"), left.rfind("目安のまま")) << left;
+  bool table = false, sheet = false;
+  for (const auto& r : doc::equipmentTable(m.document()).rows) table = table || (has(r[1], "LED 照明") && r[5] == "一式（2 台）");
+  for (const auto& r : doc::specSheetTable(m.document(), {"機器表"}).rows) sheet = sheet || (has(r[2], "LED 照明") && has(r[2], "一式（2 台）"));
+  EXPECT_TRUE(table);
+  EXPECT_TRUE(sheet);
+}
+
+// Lane drawreview5: the 軒天 and the porch in the same words on every sheet; a porch left at the program's own finish is not one given.
+TEST_F(RefCompare4, TheEavesAndThePorchsFinishAreSaidAlike) {
+  house();
+  ok("create_roof", {{"outline", json::array({{-600, -600}, {6970, -600}, {6970, 4240}, {-600, 4240}})}, {"kind", "gable"}, {"height", 2700}, {"pitch", 4}});
+  ok("set_fire_envelope", {{"wall", "w_ho_siding"}, {"eave", "e_gb_metal"}, {"roof", "r_noncomb"}, {"source", "仕様書（架空）"}});
+  const auto finish = [&](const std::string& part) {
+    for (const auto& r : doc::exteriorFinishTable(m.document()).rows)
+      if (r[0] == part) return r[1];
+    return std::string();
+  };
+  ASSERT_TRUE(has(finish("軒天"), "せっこうボード12以上＋金属板"));
+  EXPECT_TRUE(has(doc::absentEavesNote(m.document()), "軒天（" + finish("軒天") + "）")) << doc::absentEavesNote(m.document());
+  EXPECT_FALSE(has(doc::absentEavesNote(m.document()), "軒天（材料は未入力"));
+  const auto porch = [&](json more) {
+    json args = {{"at", {3600, 0}}, {"type", "canopy"}, {"depth", 910}, {"steps", 1}};
+    args.update(more);
+    ok("make_porch", args);
+  };
+  porch(json::object());
+  EXPECT_EQ(finish("ポーチ"), "未入力");
+  ASSERT_TRUE(m.undo());
+  porch({{"finish", "300角タイル（架空）"}});
+  EXPECT_EQ(finish("ポーチ"), "300角タイル（架空）");
+  ok("set_project_outline", {{"items", {{"ext_porch", "磁器質タイル貼り"}}}});
+  EXPECT_EQ(finish("ポーチ"), "磁器質タイル貼り");
+}
+
+// Lane drawreview5: a mark given to a door with a catalog product leaves its 品番; without one of its own, the 建具表 and the
+// 建具の姿図 both say the catalog's.
+TEST_F(RefCompare4, AMarkAloneLeavesTheProductNumber) {
+  house();
+  const auto door = [&] {
+    for (const auto& r : doc::openingSchedule(m.document()).rows)
+      if (r.inner) return r;
+    return doc::OpeningRow{};
+  };
+  const std::string host = door().host;
+  ASSERT_FALSE(host.empty());
+  ok("set_opening_sash", {{"host", host}, {"index", door().index}, {"product", "lixil-interior-rashissa-door-toilet-hata-07720"}});
+  const std::string product = door().product;
+  ASSERT_FALSE(product.empty());
+  ok("set_opening_mark", {{"host", host}, {"openings", {door().index}}, {"mark", "WT1"}});
+  EXPECT_EQ(door().mark, "WT1");
+  EXPECT_EQ(door().product, product);
+  ok("set_opening_mark", {{"host", host}, {"openings", {door().index}}, {"mark", "WT1"}, {"product", ""}});  // taken away by hand
+  EXPECT_TRUE(door().product.empty());
+  EXPECT_EQ(doc::joineryProduct(m.document(), door()), product);
+  draw::Table table{"建具表", {"符号", "建具"}, {{"WT1", "片開き"}}, {}};
+  doc::joineryForWork(m.document(), table);
+  ASSERT_EQ(table.headers[2], "品番");
+  EXPECT_EQ(table.rows[0][2], product);
+  EXPECT_FALSE(has(words(set("construction"), "建具の姿図"), product + " " + product));
 }

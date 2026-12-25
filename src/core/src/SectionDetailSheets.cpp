@@ -2,6 +2,7 @@
 #include "sbr/doc/SectionDetailSheets.h"
 
 #include "GroundWork.h"
+#include "ThicknessText.h"
 
 #include <algorithm>
 #include <cmath>
@@ -134,6 +135,7 @@ std::string namedPart(const Object& o) {
   if (kind == "roof_flashing") return "雨押え";
   if (kind == "canopy") return "庇";
   if (kind == "balcony") return "バルコニー";
+  if (kind == "foundation_damp_proof") return "防湿コンクリート（土間）";  // lane drawreview5: with its thickness where it is written
   if (isRoofPartKind(kind)) return roofPartWord(kind);  // docs/lanes/roofparts1.md
   static const char* const words[] = {"棟換気", "換気棟", "軒裏換気", "軒換気", "軒先換気", "鼻隠し", "破風", "軒樋", "雨樋", "笠木", "広小舞", "水切り", "軒天"};
   for (const char* w : words)
@@ -330,7 +332,13 @@ std::vector<draw::View::MemberMark> sectionDetailMarks(const Document& document,
   std::vector<gp_Pnt2d> skirts;
   for (const Outline& o : outlines) {
     if (codes.ofObject.count(o.object->id) == 0)
-      if (const std::string name = namedPart(*o.object); !name.empty()) {
+      if (const std::string name = namedPart(*o.object); attr(*o.object, "kind") == "foundation_damp_proof") {
+        // Lane drawreview5: the stems part it: in the middle of its widest run.
+        const auto runs = o.along(false, (o.v0 + o.v1) / 2);
+        const auto widest = std::max_element(runs.begin(), runs.end(), [](const auto& a, const auto& b) { return a.second - a.first < b.second - b.first; });
+        if (widest != runs.end())
+          point((widest->first + widest->second) / 2, (o.v0 + o.v1) / 2, name + " " + thicknessText(o.v1 - o.v0));
+      } else if (!name.empty()) {
         const double u = (o.u0 + o.u1) / 2 + 0.37;
         const auto parts = o.along(true, u);
         if (!parts.empty()) point(u, (parts.back().first + parts.back().second) / 2, name);

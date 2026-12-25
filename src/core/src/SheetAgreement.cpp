@@ -10,6 +10,7 @@
 
 #include "sbr/RoofTypes.h"
 #include "sbr/doc/Document.h"
+#include "sbr/doc/Lighting.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RoofLayers.h"
 #include "sbr/doc/Schedules.h"
@@ -183,6 +184,20 @@ std::vector<EquipmentMismatch> equipmentMismatches(const Document& document) {
       out.push_back({p.equipment, std::string(p.table) + "の位置が違います：平面図で" + p.plan + "のある「" + joined(onlyPlan) + "」が、機器表の位置にありません", ids});
   }
   return out;
+}
+
+std::string equipmentCountWords(const Document& document, const std::string& kind, int count, bool unit) {
+  if (kind == "lighting" && count == 1) {
+    const auto items = Modeler::equipmentOf(document);
+    const auto devices = lightDevicesIn(document);
+    const auto lights = std::count_if(devices.begin(), devices.end(), [](const LightDevice& d) {
+      const LightDeviceKind* light = lightDeviceKind(d.kind);
+      return light && light->group == "light";
+    });
+    if (lights > 1 && std::count_if(items.begin(), items.end(), [](const auto& e) { return e.kind == "lighting"; }) == 1)
+      return "一式（" + std::to_string(lights) + " 台）";
+  }
+  return std::to_string(count) + (unit ? " 台" : "");
 }
 
 std::vector<DeviceHoleIssue> deviceHoleIssues(const Document& document) {

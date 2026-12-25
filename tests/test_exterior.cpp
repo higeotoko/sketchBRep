@@ -182,3 +182,34 @@ TEST_F(Exterior, PatternsKeepOffTheHouseAndTheSurfacesLaidOnThem) {
   }
   EXPECT_GT(lines, 20);
 }
+
+// Lane drawreview5: a 室外機 stands along its wall outside it, as on the 電灯・コンセント図 (it was a quarter turn round by a wall
+// running across the sheet, and went through it).
+TEST_F(Exterior, OutdoorUnitsStandAlongTheirWalls) {
+  house();
+  ok("place_device", {{"kind", "ac_outdoor"}, {"position", {3000, -600, 0}}});
+  ok("place_device", {{"kind", "ac_outdoor"}, {"position", {-600, 3000, 0}}});
+  const auto view = draw::makeView(m.document(), doc::exteriorPlanSpec());
+  ASSERT_TRUE(view);
+  int across = 0, up = 0;
+  for (const auto& k : view->bracingMarks) {
+    if (k.text != "エアコン室外機" || !k.target) continue;
+    for (const auto& i : view->items) {
+      if (i.kind != draw::Item::Kind::Polyline || !i.closed || i.points.size() != 4) continue;
+      const gp_Pnt2d middle((i.points[0].XY() + i.points[2].XY()) / 2);
+      if (middle.Distance(*k.target) > 1.0) continue;
+      const double w = std::abs(i.points[0].X() - i.points[2].X()), h = std::abs(i.points[0].Y() - i.points[2].Y());
+      if (middle.Y() < 0) {
+        ++across;
+        EXPECT_GT(w, h) << "along the south wall";
+        EXPECT_LT(middle.Y() + h / 2, 0) << "outside it";
+      } else {
+        ++up;
+        EXPECT_GT(h, w) << "along the west wall";
+        EXPECT_LT(middle.X() + w / 2, 0) << "outside it";
+      }
+    }
+  }
+  EXPECT_EQ(across, 1);
+  EXPECT_EQ(up, 1);
+}

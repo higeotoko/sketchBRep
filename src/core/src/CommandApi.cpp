@@ -4986,13 +4986,40 @@ const std::vector<CommandDef>& commands() {
        "Give openings of 'host' a mark of your own ('mark', e.g. \"AW-1\") and / or a product number ('product'): "
        "used by opening_schedule and the plan tags instead of the worked-out mark, and kept when openings are "
        "added, resized or removed. 'openings': ids or indices (all when omitted). Both empty: back to the "
-       "worked-out mark. One undo step.",
+       "worked-out mark. A 'mark' without 'product' leaves the product numbers as they are (\"\" takes them away). One undo step.",
        SCHEMA({"type": "object", "properties": {"host": {"type": "string"},
                "openings": {"type": "array", "items": {"type": ["string", "integer"]}}, "mark": {"type": "string"},
                "product": {"type": "string"}}, "required": ["host"]}),
        [](doc::Modeler& m, const json& a) {
          const std::vector<std::size_t> which = openingNumbers(m, a);
-         must(m.setOpeningMarks(text(a, "host"), which, textOr(a, "mark", ""), textOr(a, "product", "")));
+         const std::string host = text(a, "host"), mark = textOr(a, "mark", "");
+         if (a.contains("product") || mark.empty()) {
+           must(m.setOpeningMarks(host, which, mark, textOr(a, "product", "")));
+           return json::object();
+         }
+         // Lane drawreview5: a mark alone leaves each opening its product number (例題J WT1: the catalog's was lost).
+         std::map<std::string, std::vector<std::size_t>> byProduct;
+         std::map<std::size_t, std::string> kept;
+         for (const doc::OpeningRow& r : doc::openingSchedule(m.document()).rows)
+           if (r.host == host) kept[r.index] = r.product;
+         if (which.empty())
+           for (const auto& o : must(m.openings(host))) byProduct[kept[o.index]].push_back(o.index);
+         else
+           for (const std::size_t i : which) byProduct[kept[i]].push_back(i);
+         if (byProduct.size() < 2) {
+           must(m.setOpeningMarks(host, which, mark, byProduct.empty() ? std::string() : byProduct.begin()->first));
+           return json::object();
+         }
+         auto& history = m.history();
+         const int openBefore = history.groupDepth();
+         history.beginGroup("Set Opening Mark");
+         try {
+           for (const auto& [product, openings] : byProduct) must(m.setOpeningMarks(host, openings, mark, product));
+           history.endGroup();
+         } catch (...) {
+           history.abortTo(openBefore);
+           throw;
+         }
          return json::object();
        }},
       {"fix_opening_marks",
@@ -11119,7 +11146,7 @@ const std::vector<CommandDef>& commands() {
          if (a.value("stop_when_unfinished", false) && set.unfinished > 0) {
            std::string where;
            for (const auto& s : set.unfinishedSheets) where += (where.empty() ? "" : "／") + s;
-           throw ApiError("「未入力」「要確認」が " + std::to_string(set.unfinished) + " か所残っているので書き出しません（何も書いていません）：" + where);
+           throw ApiError(doc::unfinishedKinds(set.outside > 0) + "が " + std::to_string(set.unfinished) + " か所残っているので書き出しません（何も書いていません）：" + where);
          }
          if (format == "layout") {
            const std::filesystem::path& file = layoutFile;

@@ -1,5 +1,6 @@
 // Lane precut1 (docs/lanes/precut1.md): the construction set's (実施図) structure sheets read by who cuts the timber and who
-// builds the foundation, on a small two-storey house of these tests' own; the other sets have none of it.
+// builds the foundation, on a small two-storey house of these tests' own; the other sets have none of it but the counts of the
+// 部材符号表 and the rows of the 接合金物の一覧 (lane drawreview5).
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
@@ -151,6 +152,36 @@ TEST_F(Precut1, MarksTableCountsTheWholeModel) {
   }
   EXPECT_TRUE(found) << work("部材符号表");
   EXPECT_TRUE(has(work("部材符号表"), "本数は建物の全部の数です"));
+}
+
+// Lane drawreview5: the application set's table counts the whole model too (the 火打梁 had the first 伏図's 4), without the
+// pieces between the joints.
+TEST_F(Precut1, TheApplicationSetsMarksTableCountsTheWholeModel) {
+  std::map<std::string, int> model;  // mark -> members
+  std::string brace;
+  for (const json& p : parts()) {
+    ++model[p.at("mark")];
+    if (p.at("role_name") == "火打梁") brace = p.at("mark");
+    if (p.at("role") != "rim_beam") continue;
+    draw::Table t = empty(p.at("mark"), p.at("role_name"), p.at("section"));
+    doc::completeMemberMarks(document(), t, false);
+    EXPECT_FALSE(has(t.rows[0][3], "＋")) << t.rows[0][3];
+  }
+  ASSERT_GT(model[brace], 4);
+  const doc::DrawingSet& set = house->set("submit");
+  int rows = 0;
+  for (std::size_t k = 0; k < set.names.size(); ++k) {
+    if (set.names[k].rfind("部材符号表", 0) != 0) continue;
+    for (const Item& mark : set.sheets[k].items) {
+      if (mark.kind != Item::Kind::Text || mark.text != brace) continue;
+      ++rows;
+      EXPECT_TRUE(std::any_of(set.sheets[k].items.begin(), set.sheets[k].items.end(), [&](const Item& n) {
+        return n.kind == Item::Kind::Text && std::abs(n.points[0].Y() - mark.points[0].Y()) < 0.5 && n.text == std::to_string(model[brace]);
+      })) << words("submit", "部材符号表");
+    }
+  }
+  EXPECT_EQ(rows, 1) << words("submit", "部材符号表");
+  EXPECT_TRUE(has(words("submit", "部材符号表"), "本数は建物の全部の数です"));
 }
 
 // 「7280（…＋…）」: the pieces between the joints add up to the member, and are none longer than the stock.
@@ -332,6 +363,12 @@ TEST_F(Precut1, HardwareListAndDetailAgreeWithThePlans) {
   EXPECT_TRUE(has(row(t, "アンカーボルト M12")[4], "伏図の○"));
   if (const auto joist = row(t, "継手", "根太"); !joist[0].empty()) EXPECT_TRUE(has(joist[4], "伏図に印は描いていない"));
   EXPECT_TRUE(has(row(t, "継手", "胴差")[4], "位置は伏図の継手の印"));
+  // Lane drawreview5: the other sets' 伏図 have neither the mark nor the note
+  draw::Table submitted = before;
+  doc::hardwareForWork(document(), submitted, false);
+  EXPECT_TRUE(has(row(submitted, "アンカーボルト M12")[4], "伏図の○"));
+  if (const auto joist = row(submitted, "継手", "根太"); !joist[0].empty()) EXPECT_TRUE(has(joist[4], "位置は実施図の伏図の注"));
+  EXPECT_TRUE(has(row(submitted, "継手", "胴差")[4], "位置は伏図の継手の印"));
 
   const auto dims = [](const std::vector<draw::View>& views) {
     std::string out;
@@ -453,6 +490,47 @@ TEST(Precut1ExampleF, TheStemTheHoldDownsAndTheLowBeamAreTold) {
   const auto row = std::find_if(t.rows.begin(), t.rows.end(), [](const auto& r) { return has(r[1], "アンカーボルト M16"); });
   ASSERT_NE(row, t.rows.end());
   EXPECT_GT(std::stoi((*row)[2]), 0);
+  draw::Table submitted = doc::jointHardwareTable(m.document());  // lane drawreview5: the same M16 row in the other sets
+  doc::hardwareForWork(m.document(), submitted, false);
+  EXPECT_NE(std::find(submitted.rows.begin(), submitted.rows.end(), *row), submitted.rows.end());
   const std::string floor = view("second_floor", true);
   EXPECT_TRUE(has(floor, "Y5 通りの床梁 天端 2FL−280")) << floor.substr(0, 3000);
+}
+
+// Lane drawreview5: 「@」 is the step from one 大引 to the one beside it. Three in one line with gaps between them, and three
+// with a 土台 between two of them, have none; three side by side keep theirs.
+TEST(Precut1Pitch, GirdersInOneLineOrWithASillBetweenHaveNoPitch) {
+  const auto texts = [](bool sill) {
+    doc::Modeler m;
+    const auto put = [&](const char* role, double size, gp_Pnt a, gp_Pnt b) {
+      doc::Modeler::MemberSpec s;
+      s.start = a, s.end = b;
+      s.section.width = s.section.depth = size;
+      s.up = gp::DZ();
+      s.role = role;
+      s.materialClass = "timber";
+      const auto made = m.createMember(s);
+      EXPECT_TRUE(made) << (made ? "" : made.error());
+    };
+    for (const double x : {0.0, 3640.0, 7280.0}) put("floor_girder", 90, {x, 0, 500}, {x + 1820, 0, 500});           // in one line
+    for (const double y : {4000.0, 5820.0, 7640.0}) put("floor_girder", 90, {0, y, 500}, {700, y, 500});             // 1820 apart
+    for (const double y : {12000.0, 12910.0, 13820.0}) put("floor_girder", 90, {0, y, 500}, {1200, y, 500});         // 910 apart
+    if (sill) put("sill", 105, {0, 4910, 500}, {700, 4910, 500});
+    draw::ViewSpec spec = draw::planView(1000);
+    spec.hidden = spec.memberLabels = spec.workInFull = true;
+    spec.framingPreset = "first_floor";
+    spec.paperScale = 50;
+    const auto view = draw::makeView(m.document(), spec);
+    EXPECT_TRUE(view) << (view ? "" : view.error());
+    std::string out;
+    if (view)
+      for (const auto& mark : view->members) out += mark.text + "\n";
+    return out;
+  };
+  const std::string open = texts(false), between = texts(true);
+  EXPECT_FALSE(has(open, "@3640")) << open;
+  EXPECT_TRUE(has(open, "@1820")) << open;
+  EXPECT_TRUE(has(open, "@910")) << open;
+  EXPECT_FALSE(has(between, "@1820")) << between;
+  EXPECT_TRUE(has(between, "@910")) << between;
 }

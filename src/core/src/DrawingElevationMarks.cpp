@@ -24,6 +24,7 @@
 #include <TopoDS.hxx>
 
 #include "sbr/doc/Document.h"
+#include "sbr/doc/FireEnvelope.h"  // lane drawreview5
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/SashCatalog.h"  // lane look3
 #include "sbr/doc/Schedules.h"
@@ -144,6 +145,7 @@ void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spe
     TopoDS_Face face;
     Bnd_Box box;
     std::string object;
+    gp_Pnt on;  // lane drawreview5: `at` in the model
   };
   std::map<std::string, Named> finishes;
   Box2 building;  // lane look3: the walls' and the roofs' extent on the view
@@ -198,7 +200,7 @@ void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spe
         const gp_Pnt2d q = uv(p);
         if (!roof && onOpening(q.X(), p.Z())) continue;
         if (!seenFromViewer(document, p, viewer, o.id, 1e7)) continue;
-        finishes[finish] = {q, f.area, roof, f.face, f.box, o.id};
+        finishes[finish] = {q, f.area, roof, f.face, f.box, o.id, p};
         break;
       }
     }
@@ -263,6 +265,31 @@ void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spe
         };
         if (mark.seenAt.empty())
           for (const double tu : {0.1, 0.25, 0.4, 0.6, 0.75, 0.9}) onFace(tu);
+        // Lane drawreview5 (例題N 西立面図: 「屋根」 at the wall under the ridge): a verge thinner than those steps, looked for
+        // finely and taken at the middle of its thickness; with none seen, no leader (the finishes' note names it).
+        if (mark.seenAt.empty())
+          for (const double tu : {0.1, 0.25, 0.4, 0.6, 0.75, 0.9}) {
+            const auto at = [&](double t) {
+              gp_Pnt p(x0 + (x1 - x0) * tu, y0 + (y1 - y0) * tu, z0 + (z1 - z0) * t);
+              if (std::abs(across) > 1e-6)
+                p.Translate(gp_Vec(viewer) * (gp_Vec(p, plane.Location()).Dot(gp_Vec(plane.Axis().Direction())) / across));
+              return p;
+            };
+            const double step = std::clamp(3.0 / std::max(z1 - z0, 1.0), 0.0005, 0.5);
+            std::optional<double> from;
+            double to = 0;
+            for (double t = 0; t <= 1.0; t += step) {
+              if (BRepClass_FaceClassifier(named.face, at(t), 1.0).State() == TopAbs_IN) {
+                if (!from) from = t;
+                to = t;
+              } else if (from) {
+                break;
+              }
+            }
+            if (!from) continue;
+            if (const gp_Pnt p = at((*from + to) / 2); seenFromViewer(document, p, viewer, named.object, 1e7)) mark.seenAt.push_back(uv(p));
+          }
+        if (mark.seenAt.empty() && BRepClass_FaceClassifier(named.face, named.on, 1.0).State() != TopAbs_IN) continue;
         if (!mark.seenAt.empty()) mark.at = mark.seenAt.front(), mark.seenAt.erase(mark.seenAt.begin());
       }
     }
@@ -275,13 +302,25 @@ void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spe
       mark.seenAt.assign(places.begin() + 1, places.end());
       view.bracingMarks.push_back(std::move(mark));
     }
-    for (View::BracingMark& mark : view.bracingMarks)
+    for (std::size_t i = 0; i < view.bracingMarks.size();) {
+      View::BracingMark& mark = view.bracingMarks[i];
       if (mark.text.rfind("延焼のおそれのある部分の外壁", 0) == 0) {
         asMaterial(mark);
         const double zero = uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), 0.0)).Y();
+        // Lane drawreview5: its first place too, not on an opening; with none left, a note and no leader.
+        mark.seenAt.insert(mark.seenAt.begin(), mark.at);
         mark.seenAt.erase(std::remove_if(mark.seenAt.begin(), mark.seenAt.end(), [&](const gp_Pnt2d& p) { return onOpening(p.X(), p.Y() - zero); }),
                           mark.seenAt.end());
+        if (mark.seenAt.empty()) {
+          view.calculationNotes.push_back(doc::fireElevationNote(mark.text));
+          view.bracingMarks.erase(view.bracingMarks.begin() + static_cast<std::ptrdiff_t>(i));
+          continue;
+        }
+        mark.at = mark.seenAt.front();
+        mark.seenAt.erase(mark.seenAt.begin());
       }
+      ++i;
+    }
   }
 
   // The openings' heights: FL, sills and heads of the openings seen on each storey. Lane draw3 (A-13): not on an elevation

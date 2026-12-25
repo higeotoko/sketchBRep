@@ -143,12 +143,17 @@ draw::Table fireSpreadSheetTable(const Document& document, const FireSpreadStudy
 // Words to write on an elevation looking from `toViewer` (the side seen): on each outer wall in the 延焼のおそれの
 // ある部分 facing it, its construction as chosen; only when a construction is chosen.
 struct FireElevationLabel {
-  gp_Pnt at;
   std::string text;
-  // Lane look3: the wall it names, and other places on it its words may be led from.
-  ObjectId wall;
-  std::vector<gp_Pnt> along;
+  // Lane drawreview5: where its leader may point: on what it names (`on`: the wall, or the roof whose underside it is) and
+  // within the range (fireSpreadAreas), the largest part's middle first; none: nothing of it in the range to point at.
+  struct Place {
+    gp_Pnt at;
+    ObjectId on;
+  };
+  std::vector<Place> places;
 };
+// Lane drawreview5: the same words as a note of the drawing, when none of its places is seen: no leader to somewhere else.
+std::string fireElevationNote(const std::string& text);
 std::vector<FireElevationLabel> fireElevationLabels(const Document& document, const gp_Dir& toViewer);
 
 // docs/lanes/firedraw.md (A8-7): the 延焼のおそれのある部分 on an elevation looking from `toViewer`: on each outer wall

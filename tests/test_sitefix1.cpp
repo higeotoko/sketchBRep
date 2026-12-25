@@ -363,3 +363,35 @@ TEST_F(SiteFixSection, ThePostsOfTheStoreyBelowAreNotInAnOpening) {
   post(1820, 0, 3300, 5800);
   EXPECT_GT(count(), before);
 }
+
+// Lane drawreview5: a floor slab with no build-up is in the 部位の構成表 by its thickness and places, without a symbol.
+TEST_F(SiteFixSection, AFloorWithoutABuildUpIsInTheTableByItsThickness) {
+  const auto table = buildUpTable(m.document());
+  int rows = 0;
+  for (const auto& r : table.rows) {
+    if (r[1] != "床の構造") continue;
+    ++rows;
+    EXPECT_EQ(r[0], "―");
+    EXPECT_TRUE(has(r[2], "構成 未入力") && has(r[2], "厚さ 24")) << r[2];
+    EXPECT_EQ(r[3], "24");
+    EXPECT_TRUE(has(r[5], "1FL") && has(r[5], "2FL")) << r[5];
+  }
+  EXPECT_EQ(rows, 1);
+}
+
+// Lane drawreview5: the 耐力壁仕様一覧 says whether the outer walls' 構造用合板 is counted.
+TEST_F(SiteFixSection, TheBearingWallListSaysWhetherTheOuterPlywoodIsCounted) {
+  const auto notes = [&](const char* spec) {
+    const json wall = {{"id", "a"}, {"floor", "1"}, {"direction", "X"}, {"spec", spec}, {"start", {0, 0}}, {"end", {1820, 0}},
+                       {"height_mm", 2700}, {"verified", true}};
+    const json floor = {{"id", "1"}, {"name", "1階"}, {"area_m2", 40}, {"weight_kn", 60}, {"wind_x_m2", 20}, {"wind_y_m2", 20}, {"walls_complete", true}};
+    const auto set = m.setWallCalculation(json{{"height_m", 6}, {"co_designated", false}, {"wind_coefficient_cm_m2", 50},
+                                               {"input_basis", "計算テストの仮想入力（実建物ではない）"}, {"floors", json::array({floor})}, {"walls", json::array({wall})}}.dump());
+    EXPECT_TRUE(set) << (set.message());
+    std::string out;
+    for (const auto& n : scheduleTable(m.document(), 12).notes) out += n + "\n";
+    return out;
+  };
+  EXPECT_TRUE(has(notes("brace_45x90"), "外壁の構成にある 構造用合板 9 mm は、耐力壁・準耐力壁等に数えていません")) << notes("brace_45x90");
+  EXPECT_TRUE(has(notes("plywood_n50_150"), "合板を数えたのは壁記号 A の壁だけです")) << notes("plywood_n50_150");
+}

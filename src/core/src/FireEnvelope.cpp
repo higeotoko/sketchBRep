@@ -390,8 +390,13 @@ PermitCheck interiorFireCheck(const Document& document) {
   const auto raise = [&](const std::string& state) {
     if (severity(state) > severity(worst)) worst = state;
   };
+  bool electric = false;
   for (const VentilationPathRow& v : ventilationPaths(document)) {
     if (!v.cooking || v.level == top) continue;
+    if (!v.fire) {  // lane drawreview5: as the plan's 火気使用室 has it
+      electric = true;
+      continue;
+    }
     ids.push_back(v.room);
     const RoomRow* room = nullptr;
     for (const RoomRow& r : rooms)
@@ -449,7 +454,8 @@ PermitCheck interiorFireCheck(const Document& document) {
     raise(state);
   }
   if (ids.empty())
-    return {item, "対象外", "最上階以外の階に、こんろ等（火を使用する設備器具）を置いた室がありません（令第128条の4第4項）。", {}};
+    return {item, "対象外", "最上階以外の階に、こんろ等（火を使用する設備器具）を置いた室がありません（令第128条の4第4項）。" +
+                                std::string(electric ? "電気のこんろは、火を使用する設備として数えていません（換気と同じ。令・告示の本文ではなく実務の扱い）。" : ""), {}};
   std::string details = "階数が2以上の住宅の最上階以外の階にある、火を使用する室：" + list +
                         "\n壁・天井の室内に面する部分を準不燃材料（不燃材料を含む）でします（令第128条の5第6項・第1項第2号イ）。"
                         "材料の防火の性能は「内装材」の表に入れた物で照らしています（認定番号・告示の区分は製品の資料で確かめる）。";
@@ -811,11 +817,12 @@ static std::vector<PermitCheck> fireEnvelopeChecksMade(const Document& document)
 
 namespace {
 
-// Lane drawpolish1: the height of the eaves' underside before a wall (`at` its middle, `top` its box's top), at the eaves' edge
+// Lane drawpolish1: the eaves' underside before a wall (`at` a place on it, `top` its box's top), at the eaves' edge
 // as far as they come out towards the viewer; none when no roof stands out over it. The box's top of a wall cut under a sloped
 // roof is the wall's highest point, not its top at the middle: the words' leader ended in the air over the roof (例題I).
-std::optional<double> eaveUnderside(const Document& document, const gp_Pnt& at, double top, const gp_Dir& toViewer) {
-  std::optional<double> z;
+// Lane drawreview5: the point itself and the roof it is of (it was the height only).
+std::optional<FireElevationLabel::Place> eaveUnderside(const Document& document, const gp_Pnt& at, double top, const gp_Dir& toViewer) {
+  std::optional<FireElevationLabel::Place> edge;
   for (const Object& o : document.objects()) {
     const auto kind = o.attributes.find("kind");
     if (kind == o.attributes.end() || kind->second != "roof" || o.shape.IsNull() || !document.isVisible(o.id)) continue;
@@ -829,11 +836,11 @@ std::optional<double> eaveUnderside(const Document& document, const gp_Pnt& at, 
       if (!cut.IsDone() || cut.NbPnt() == 0) break;
       double low = cut.Pnt(1).Z();
       for (int i = 2; i <= cut.NbPnt(); ++i) low = std::min(low, cut.Pnt(i).Z());
-      z = low;
+      edge = FireElevationLabel::Place{gp_Pnt(from.X(), from.Y(), low), o.id};
     }
-    if (z) break;
+    if (edge) break;
   }
-  return z;
+  return edge;
 }
 
 }  // namespace
@@ -843,6 +850,8 @@ std::string soffitWords(const Document& document) {
   const auto it = outline.find("ext_soffit");
   return it == outline.end() ? std::string() : it->second;
 }
+
+std::string fireElevationNote(const std::string& text) { return text + "（この面では範囲の中に見える所が無く、引出線なし）"; }
 
 std::vector<FireElevationLabel> fireElevationLabels(const Document& document, const gp_Dir& toViewer) {
   std::vector<FireElevationLabel> out;
@@ -857,6 +866,7 @@ std::vector<FireElevationLabel> fireElevationLabels(const Document& document, co
   struct Seen {
     const Object* o;
     Bnd_Box box;
+    gp_Dir normal;
   };
   std::vector<Seen> facing;
   for (const auto& w : spread.walls) {
@@ -864,7 +874,7 @@ std::vector<FireElevationLabel> fireElevationLabels(const Document& document, co
     if (!o) continue;
     const auto normal = Modeler::exteriorWallNormal(document, *o);
     if (!normal || normal->Dot(toViewer) < 0.5) continue;
-    facing.push_back({o, document.worldBounds(*o)});
+    facing.push_back({o, document.worldBounds(*o), *normal});
   }
   double highest = -std::numeric_limits<double>::infinity();
   for (const auto& f : facing) highest = std::max(highest, f.box.CornerMax().Z());
@@ -872,33 +882,53 @@ std::vector<FireElevationLabel> fireElevationLabels(const Document& document, co
     // Short on the drawing: the notice's clause (the materials are on the 構造詳細図 and in the specification).
     return o.certified ? o.label + " " + cert : "（" + fireSpecBasisWritten(e, o) + "）";
   };
-  // Lane hdraw (例題H の最後の比べ #19): the largest wall first, each words once on the elevation (a wall each wrote the same
-  // 「延焼のおそれのある部分の外壁：防火構造」 twice and more).
-  std::sort(facing.begin(), facing.end(), [](const Seen& l, const Seen& r) {
-    const auto size = [](const Bnd_Box& b) { return b.CornerMin().Distance(b.CornerMax()); };
-    return size(l.box) > size(r.box);
-  });
-  const auto once = [&](const FireElevationLabel& label) {
-    if (std::none_of(out.begin(), out.end(), [&](const FireElevationLabel& o) { return o.text == label.text; })) out.push_back(label);
+  // Lane hdraw (例題H の最後の比べ #19): each words once on the elevation (a wall each wrote the same twice and more).
+  if (facing.empty()) return out;
+  // Lane drawreview5 (例題F・I・N の立面図: the leaders at the walls' and the eaves' middles, out of the range drawn): the places
+  // are in the range's own parts (fireSpreadAreas), the largest first.
+  struct Part {
+    const Seen* of;
+    FireSpreadArea area;
+    gp_Pnt at(double t, double tz) const {
+      const gp_Pnt &a = area.corners[0], &b = area.corners[1], &top = area.corners[3];
+      return gp_Pnt(a.X() + (b.X() - a.X()) * t, a.Y() + (b.Y() - a.Y()) * t, a.Z() + (top.Z() - a.Z()) * tz);
+    }
+    double size() const { return area.corners[0].Distance(area.corners[1]) * area.corners[0].Distance(area.corners[3]); }
   };
-  for (const auto& f : facing) {
-    const gp_Pnt lo = f.box.CornerMin(), hi = f.box.CornerMax();
-    const gp_Pnt mid((lo.X() + hi.X()) / 2, (lo.Y() + hi.Y()) / 2, (lo.Z() + hi.Z()) / 2);
-    std::vector<gp_Pnt> along;  // lane look3
+  std::vector<Part> parts;
+  for (const FireSpreadArea& area : fireSpreadAreas(document, toViewer))
+    if (const auto f = std::find_if(facing.begin(), facing.end(), [&](const Seen& s) { return s.o->id == area.wall; }); f != facing.end())
+      parts.push_back({&*f, area});
+  std::stable_sort(parts.begin(), parts.end(), [](const Part& l, const Part& r) { return l.size() > r.size(); });
+  FireElevationLabel ofWall, ofEave;
+  ofWall.text = wall ? "延焼のおそれのある部分の外壁：" + fireSpecStructureName(*wall) + " " + name(*wall, e.wallCert)
+                     : std::string("延焼のおそれのある部分の外壁の構造：未入力");  // lane drawcheck (S-5): as the 軒裏
+  ofEave.text = !eave && !soffitWords(document).empty() ? std::string("延焼のおそれのある部分の軒裏：外部仕上げの軒天のとおり")
+                : !eave                     ? std::string("延焼のおそれのある部分の軒裏の構造：未入力")
+                : eave->level == "shielded" ? "軒裏：外壁で小屋裏と遮る（" + shieldedEaveClause(e) + "）"
+                                            : "延焼のおそれのある部分の軒裏：" + fireSpecStructureName(*eave) + " " + name(*eave, e.eaveCert);
+  for (const Part& part : parts) {
+    // On the wall itself: the range is a rectangle, the wall under a sloped roof is not, and its openings are holes.
+    IntCurvesFace_ShapeIntersector body;
+    body.Load(document.worldShape(*part.of->o), 1e-6);
+    const auto onWall = [&](const gp_Pnt& p) {
+      body.Perform(gp_Lin(p.Translated(gp_Vec(part.of->normal) * 300.0), part.of->normal.Reversed()), 0.0, 360.0);
+      return body.IsDone() && body.NbPnt() > 0;
+    };
     for (const double tz : {0.5, 0.25, 0.75})
-      for (const double t : {0.06, 0.2, 0.35, 0.65, 0.8, 0.94})
-        along.emplace_back(lo.X() + (hi.X() - lo.X()) * t, lo.Y() + (hi.Y() - lo.Y()) * t, lo.Z() + (hi.Z() - lo.Z()) * tz);
-    if (wall)
-      once({mid, "延焼のおそれのある部分の外壁：" + fireSpecStructureName(*wall) + " " + name(*wall, e.wallCert), f.o->id, along});
-    else
-      once({mid, "延焼のおそれのある部分の外壁の構造：未入力", f.o->id, along});  // lane drawcheck (S-5): as the 軒裏
-    if (hi.Z() >= highest - 1.0)
-      once({gp_Pnt(mid.X(), mid.Y(), eaveUnderside(document, mid, hi.Z(), toViewer).value_or(hi.Z() - 300.0)),
-            !eave && !soffitWords(document).empty() ? std::string("延焼のおそれのある部分の軒裏：外部仕上げの軒天のとおり")
-            : !eave                     ? std::string("延焼のおそれのある部分の軒裏の構造：未入力")
-            : eave->level == "shielded" ? "軒裏：外壁で小屋裏と遮る（" + shieldedEaveClause(e) + "）"
-                                        : "延焼のおそれのある部分の軒裏：" + fireSpecStructureName(*eave) + " " + name(*eave, e.eaveCert)});
+      for (const double t : {0.5, 0.35, 0.65, 0.2, 0.8, 0.06, 0.94})
+        if (const gp_Pnt p = part.at(t, tz); onWall(p)) ofWall.places.push_back({p, part.of->o->id});
+    // The eaves over the highest walls, where the range goes up to the wall's top.
+    const double top = part.of->box.CornerMax().Z();
+    if (top < highest - 1.0 || part.area.corners[3].Z() < top - 1.0) continue;
+    const double middle = (part.of->box.CornerMin().Z() + top) / 2;
+    for (const double t : {0.5, 0.2, 0.8, 0.06, 0.94}) {
+      const gp_Pnt p = part.at(t, 0.5);
+      if (const auto under = eaveUnderside(document, gp_Pnt(p.X(), p.Y(), middle), top, toViewer)) ofEave.places.push_back(*under);
+    }
   }
+  out.push_back(std::move(ofWall));
+  out.push_back(std::move(ofEave));
   return out;
 }
 

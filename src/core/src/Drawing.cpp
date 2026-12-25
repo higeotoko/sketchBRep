@@ -470,7 +470,8 @@ std::string roadName(const std::string& kind) {
   return "前面道路（" + kind + "）";
 }
 
-bool selected(const doc::Document& d, const doc::Object& o, const ViewSpec& spec) {
+// everyRafter (lane drawreview5): the 垂木 a 小屋伏図 is of, those it leaves undrawn (rafterShown) too.
+bool selected(const doc::Document& d, const doc::Object& o, const ViewSpec& spec, bool everyRafter = false) {
   if (!spec.includeHidden && !d.isVisible(o.id)) return false;
   if (!spec.roles.empty()) {  // lane nobori3: the split 小屋伏図 (roofFramingSheets): by the member's role
     std::string role, key;
@@ -502,7 +503,7 @@ bool selected(const doc::Document& d, const doc::Object& o, const ViewSpec& spec
       }
     }
     if (!spec.roofZone.empty() && !key.empty() && (zone == "lower") != (spec.roofZone == "lower")) return false;
-    if (role == "rafter" && !key.empty() && !rafterShown(key)) return false;
+    if (role == "rafter" && !everyRafter && !key.empty() && !rafterShown(key)) return false;
     // Lane readfix (見直し 8): a wall's 間柱 are of the 軸組図, not of a roof's framing (the short ones over a 下屋 were marked
     // on the 下屋伏図 as if they were its members).
     if (role == "stud") return false;
@@ -3212,7 +3213,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             return !detailHatch || std::find(insulated.begin(), insulated.end(), layer) != insulated.end() ? filledInsulation(o) : 0;
           };
           // Lane drawpolish4 (例題J A-A 断面: a zigzag in a partition and a roof with no insulation): nor on a section at 1:100.
-          const bool smallSection = (spec.workInFull || spec.forWork) && spec.kind == ViewKind::Section && !detailHatch && spec.hatchScale >= 100.0;
+          // Lane drawreview5 (例題G・J・K: the same at 1:60, where 1:50 does not go on the paper): nor at any scale from there up.
+          const bool smallSection = (spec.workInFull || spec.forWork) && spec.kind == ViewKind::Section && !detailHatch;
           if (usage && usage->wall) {
             const auto planes = doc::Modeler::wallLayerPlanes(document, o);
             const nlohmann::json layers = nlohmann::json::parse(o.attributes.count("wall_layers") ? o.attributes.at("wall_layers") : "[]", nullptr, false);
@@ -4674,9 +4676,17 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   if (spec.kind == ViewKind::Elevation && spec.annotations && !spec.window)
     for (const auto& label : doc::fireElevationLabels(document, n))
     {
-      view.bracingMarks.push_back({proj.uv(label.at), label.text, 2.5});
-      for (const gp_Pnt& p : label.along)  // lane look3: seen, on its wall (off the openings: addElevationOpeningMarks)
-        if (detail::seenFromViewer(document, p, n, label.wall, 1e7)) view.bracingMarks.back().seenAt.push_back(proj.uv(p));
+      // Lane drawreview5: only the places seen (off the openings: addElevationOpeningMarks); with none, a note and no leader.
+      std::vector<gp_Pnt2d> places;
+      for (const auto& p : label.places)
+        if (detail::seenFromViewer(document, p.at, n, p.on, 1e7)) places.push_back(proj.uv(p.at));
+      if (places.empty()) {
+        view.calculationNotes.push_back(doc::fireElevationNote(label.text));
+        continue;
+      }
+      View::BracingMark mark{places.front(), label.text, 2.5};
+      mark.seenAt.assign(places.begin() + 1, places.end());
+      view.bracingMarks.push_back(std::move(mark));
     }
   // docs/lanes/firedraw.md (A8-7): the 延焼のおそれのある部分 on the walls facing the viewer (from the fire lines).
   if (spec.kind == ViewKind::Elevation && spec.annotations && !spec.window) detail::addRoofPartElevationMarks(document, spec, view);
@@ -5947,7 +5957,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           if (tryAs(one)) continue;
           const std::string name = view.items[b.first].text;
           const auto nameOnly = [&] {
-            const std::string note = "室名だけを書いた室（面積・天井高は室の表）：";
+            // Lane drawreview5: the 室の表 has no ceiling heights (the 仕上げ表 has them).
+            const std::string note = "室名だけを書いた室（面積は室の表、天井高は仕上げ表）：";
             auto it = std::find_if(view.calculationNotes.begin(), view.calculationNotes.end(),
                                    [&](const std::string& n) { return n.rfind(note, 0) == 0; });
             if (it == view.calculationNotes.end()) view.calculationNotes.push_back(note + name);
@@ -6737,6 +6748,14 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             double lo = 1e300, hi = -1e300;
             for (const gp_Pnt2d& p : marks[row[k]].body) lo = std::min(lo, axis == 0 ? p.X() : p.Y()), hi = std::max(hi, axis == 0 ? p.X() : p.Y());
             sideBySide = marks[row[k]].body.empty() || hi - lo < step - 1.0;
+            // Lane drawreview5 (例題K 「OB02 大引 @3640」): on a plan a long member lying along the row is in one line with the
+            // next (a gap between them), not beside it: the step is no pitch.
+            static const std::set<std::string> kLong = {"joist", "rafter", "floor_girder", "purlin", "sloped_beam"};
+            if (sideBySide && spec.kind == ViewKind::Plan && kLong.count(marks[row[k]].role)) {
+              double lo2 = 1e300, hi2 = -1e300;
+              for (const gp_Pnt2d& p : marks[row[k]].body) lo2 = std::min(lo2, axis == 0 ? p.Y() : p.X()), hi2 = std::max(hi2, axis == 0 ? p.Y() : p.X());
+              sideBySide = marks[row[k]].body.empty() || hi - lo <= hi2 - lo2 + 1.0;
+            }
           }
           // Lane drawpolish3 (例題K 部材符号表「OB02 大引 @3640」 where the 大引 stand at 910): with a member of another mark
           // between two of them the step is not the members' pitch: each its own mark, no 「@」.
@@ -6753,6 +6772,24 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             const auto [lo, hi] = reach(r);
             const auto [lo2, hi2] = reach(marks[j]);
             alone = hi2 < lo + 1.0 || lo2 > hi - 1.0;
+          }
+          // Lane drawreview5 (例題K 「OB05 大引 @1820」): nor a 土台 between two 大引: it carries the floor as they do, and is no
+          // mark here (the 床伏図 has it as an outline).
+          if (alone && sideBySide && spec.workInFull && spec.kind == ViewKind::Plan && end - start >= 2 && marks[row[start]].role == "floor_girder") {
+            double lo = 1e300, hi = -1e300;  // the 大引's reach across the row
+            for (const gp_Pnt2d& p : marks[row[start]].body) lo = std::min(lo, axis == 0 ? p.Y() : p.X()), hi = std::max(hi, axis == 0 ? p.Y() : p.X());
+            for (const doc::Object& o : document.objects()) {
+              const auto kind = o.attributes.find("kind");
+              if (kind == o.attributes.end() || kind->second != "sill" || o.attributes.count("display_only") || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+              const Bnd_Box b = document.worldBounds(o);
+              if (b.IsVoid()) continue;
+              const gp_Pnt2d p = proj.uv(b.CornerMin()), q = proj.uv(b.CornerMax());
+              const auto [a0, a1] = std::minmax({axis == 0 ? p.X() : p.Y(), axis == 0 ? q.X() : q.Y()});
+              const auto [c0, c1] = std::minmax({axis == 0 ? p.Y() : p.X(), axis == 0 ? q.Y() : q.X()});
+              // one that lies across the row's way, as the 大引 do (not the one their ends are on)
+              if (a1 - a0 > c1 - c0 || (a0 + a1) / 2 < along(row[start]) + 1.0 || (a0 + a1) / 2 > along(row[end]) - 1.0) continue;
+              if (c1 > lo + 1.0 && c0 < hi - 1.0) alone = false;
+            }
           }
           if (step > 1.0 && end - start >= 2 && sideBySide && alone && kInRows.count(marks[row[start]].role)) {
             View::MemberMark one = marks[row[(start + end) / 2]];
@@ -6942,8 +6979,20 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   if (spec.framingPreset == doc::kCeilingPlanPreset) doc::addCeilingPlanMarks(document, spec, view);  // lane ceiling1
   if (exterior) doc::addExteriorPlanMarks(document, spec, view);  // lane exterior1
   if (electrical) doc::finishElectricalPlan(document, *electrical, view);  // lane light1
-  if (spec.forWork || doc::planDetail(spec))  // lane sitefix1: what does not fit as drawn, on the construction set's sheets
-    for (std::string& note : doc::siteFitNotes(doc::siteFits(document), spec.title)) view.calculationNotes.push_back(std::move(note));
+  if (spec.forWork || doc::planDetail(spec)) {  // lane sitefix1: what does not fit as drawn, on the construction set's sheets
+    std::vector<doc::SiteFit> fits = doc::siteFits(document);
+    // Lane drawreview5: a timber's joint on the 伏図 that is of that timber (例題N: the 下屋's 垂木 told on the 小屋伏図).
+    if (spec.kind == ViewKind::Plan && !spec.framingPreset.empty())
+      fits.erase(std::remove_if(fits.begin(), fits.end(),
+                                [&](const doc::SiteFit& f) {
+                                  return f.kind.rfind("joint_", 0) == 0 && std::none_of(f.ids.begin(), f.ids.end(), [&](const doc::ObjectId& id) {
+                                           const doc::Object* o = document.find(id);
+                                           return o && selected(document, *o, spec, true);
+                                         });
+                                }),
+                 fits.end());
+    for (std::string& note : doc::siteFitNotes(fits, spec.title)) view.calculationNotes.push_back(std::move(note));
+  }
   if (spec.workInFull) doc::addWorkMarks(document, spec, view);  // lane sitefix2
   detail::openingHeightsClearOfNames(view, openingHeightsFrom, openingHeightsTo, openingHeightsWay, spec.paperScale > 0 ? spec.paperScale : 100.0);
   // Lane drawpolish2: a storey's plans besides its 平面図 (which keeps its own in the layout).

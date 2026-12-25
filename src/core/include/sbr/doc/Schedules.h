@@ -796,6 +796,7 @@ struct VentilationPathRow {
   std::string level, name;
   bool habitable = false;
   bool cooking = false;   // a cooking appliance in it (令第20条の3)
+  bool fire = false;      // lane drawreview5: one that uses fire (not an electric one: fireRoomVentilation's own rule)
   int supply = 0, exhaust = 0;
   std::vector<std::string> path;  // the rooms the air goes through to an exhaust (this one first); empty: none
   std::vector<ObjectId> pathRooms;  // lane auditfix2: the same rooms by id (two トイレ of a storey have one name)
@@ -956,6 +957,7 @@ struct DrawingSet {
   // per sheet ("A-19 矩計図：未入力 3・要確認 1"). The cover and the list then say the set is not finished (未完). Empty for the
   // other sets.
   int unfinished = 0;
+  int outside = 0;  // lane drawreview5: of these, the rows 「規定外」
   std::vector<std::string> unfinishedSheets;
   // Lane draw6 (区切りの点検 C-1): each 見付面積算定図's storeys: the parts' sum drawn and the wall calculation's input, for
   // check_drawing_set (wind_area_differs) to say when they differ.

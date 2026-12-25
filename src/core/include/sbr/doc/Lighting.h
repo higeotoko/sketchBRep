@@ -176,6 +176,10 @@ Result<int> confirmLightDevices(Modeler& modeler, const std::vector<ObjectId>& i
 int proposedLightDevices(const Document& document);
 // What a sheet says of `count` devices still 案; empty for none.
 std::string proposedDevicesNote(int count);
+// Lane drawreview5: the devices of a storey (LightModel::storeys) whose height or count is still the usual one, each once, and what
+// the 電灯・コンセント図 and the 展開図 both say of them; empty for none.
+int guideDevicesOn(const Document& document, const LightModel& model, int storey);
+std::string guideDevicesNote(int count);
 
 // ---- the drawing
 

@@ -18,6 +18,7 @@
 #include <ctime>
 #include <iterator>
 #include <optional>
+#include <functional>  // lane drawreview5
 #include <regex>  // lane hlast
 #include "sbr/doc/DrawingStyle.h"  // lane hlast: the areas' rounding
 #include "sbr/doc/Zoning.h"  // lane sitedraw
@@ -2704,15 +2705,17 @@ draw::Table equipmentTable(const Document& document) {
         if (placed)
           t.rows.push_back({label, e.name + (e.model.empty() ? "" : "　型番：" + e.model), e.value.empty() ? "未入力" : e.value,
                             e.location.empty() ? equipmentLocationGuess(document, e.kind) : e.location,
-                            e.control.empty() ? "未入力" : e.control, std::to_string(e.count), e.source});
+                            e.control.empty() ? "未入力" : e.control, equipmentCountWords(document, e.kind, e.count), e.source});
         else
           t.rows.push_back({label, e.name + (e.model.empty() ? "" : "　型番：" + e.model), e.value.empty() ? "未入力" : e.value,
-                            std::to_string(e.count), e.source});
+                            equipmentCountWords(document, e.kind, e.count), e.source});
       }
   // Lane drawpolish1: what keeps rain, rats and insects out of the ventilation's openings to the outside (令129条の2の5).
   if (!t.rows.empty())
     for (auto& row : ventOutletRows(document)) t.rows.push_back(std::move(row));
   t.notes = {"入れた機器と資料の一覧です。基準値との照合・一次エネルギー消費量の計算はしていません。"};
+  if (std::any_of(t.rows.begin(), t.rows.end(), [](const auto& r) { return r.size() > 1 && r[r.size() - 2].rfind("一式（", 0) == 0; }))
+    t.notes.push_back("照明の「一式」の台数は、平面図に置いた照明の数です。");  // lane drawreview5
   for (const EquipmentMismatch& d : equipmentMismatches(document)) t.notes.push_back("要確認：" + d.text);  // lane energyfix
   // docs/238: what the 仕様基準 asks of each kind of equipment in the table, as 告示第266号 2 gives it
   // (最終改正 令和6年告示第975号, read 2026-11-21), for the site's region. Only for reference: the kind of
@@ -7983,6 +7986,11 @@ int ventRoom(const Modeler::DeviceInfo& d, const RoomOf& roomOf) {
   return roomOf(d.position.Translated(gp_Vec(*d.airflow) * (d.kind == "supply_vent" ? 400.0 : -400.0)));
 }
 
+// Lane drawreview5: whether a cooking appliance uses fire, one rule for the 換気 and the 内装制限 (例題K's IH: 「器具が無い」 on the
+// plan, 準不燃 in the 仕上げ表). An electric one does not; one whose fuel is not given counts. A sealed one uses fire: it is out of
+// the 換気 alone (令第20条の3 第1項第一号).
+static bool cookingUsesFire(const Modeler::DeviceInfo& d) { return d.kind == "cooking_appliance" && d.fuel != "electric"; }
+
 std::vector<FireRoomRow> fireRoomVentilation(const Document& document) {
   std::vector<FireRoomRow> out;
   const auto devices = Modeler::devicesIn(document);
@@ -8051,7 +8059,7 @@ std::vector<FireRoomRow> fireRoomVentilation(const Document& document) {
       if (d->heat) line += " " + number(*d->heat, 2) + (d->fuel == "kerosene" ? " kg/h" : " kW");
       if (d->sealed) {
         line += "（密閉式：令第20条の3 第1項第一号で数えない）";
-      } else if (d->fuel == "electric") {
+      } else if (!cookingUsesFire(*d)) {
         line += "（電気：火を使用する設備として数えない。令・告示の本文ではなく実務の扱い）";
       } else if (d->fuel.empty() || !d->heat) {
         line += "（燃料・発熱量を入れます）";
@@ -8068,7 +8076,8 @@ std::vector<FireRoomRow> fireRoomVentilation(const Document& document) {
     }
     if (!fire) {
       row.state = "対象外";
-      row.details = "火を使用する設備器具が無い（密閉式・電気だけ）" + lines;
+      const bool sealed = std::any_of(list.begin(), list.end(), [](const auto* d) { return cookingUsesFire(*d); });
+      row.details = std::string(sealed ? "換気の量を計算する" : "火を使用する") + "設備器具が無い（密閉式・電気だけ）" + lines;
       out.push_back(std::move(row));
       continue;
     }
@@ -8192,7 +8201,7 @@ std::vector<VentilationPathRow> ventilationPaths(const Document& document) {
       if (p.Z() >= rooms[i].z0 && p.Z() < rooms[i].z1 && inside(rooms[i].info.centre, p.X(), p.Y())) return static_cast<int>(i);
     return -1;
   };
-  std::vector<int> supply(rooms.size(), 0), exhaust(rooms.size(), 0), cooking(rooms.size(), 0);
+  std::vector<int> supply(rooms.size(), 0), exhaust(rooms.size(), 0), cooking(rooms.size(), 0), fire(rooms.size(), 0);
   std::vector<double> fanFlow(rooms.size(), 0.0);  // lane auditfix2
   std::vector<int> hoods(rooms.size(), 0);
   // A2-2 (docs/lanes/drawsmall.md): the next rooms with the undercut that leads there (the first one placed), and the
@@ -8212,6 +8221,7 @@ std::vector<VentilationPathRow> ventilationPaths(const Document& document) {
     supply[static_cast<std::size_t>(r)] += d.kind == "supply_vent";
     exhaust[static_cast<std::size_t>(r)] += d.kind == "exhaust_fan" || d.kind == "range_hood";
     cooking[static_cast<std::size_t>(r)] += d.kind == "cooking_appliance";
+    fire[static_cast<std::size_t>(r)] += cookingUsesFire(d);
     hoods[static_cast<std::size_t>(r)] += d.kind == "range_hood";
     if (d.kind == "exhaust_fan" && d.flowM3h) fanFlow[static_cast<std::size_t>(r)] += *d.flowM3h;
     if (d.kind == "supply_vent") supplyAt[static_cast<std::size_t>(r)].push_back(d.position);
@@ -8248,6 +8258,7 @@ std::vector<VentilationPathRow> ventilationPaths(const Document& document) {
     if (given) row.level = given->level;
     row.habitable = given && (given->daylightKind == "dwelling" || given->daylightKind == "other");
     row.cooking = cooking[i] > 0;
+    row.fire = fire[i] > 0;
     row.supply = supply[i];
     row.exhaust = exhaust[i];
     row.exhaustM3h = fanFlow[i];
@@ -8535,6 +8546,89 @@ draw::Table scheduleTable(const Document& document, int which) {
   return t;
 }
 namespace {
+// Lane drawreview5: the columns no bearing wall is at, whose joints are not entered (columnNValues' no_wall_open).
+struct NoWallColumns {
+  int columns = 0, heads = 0, feet = 0;
+};
+NoWallColumns noWallColumns(const nlohmann::json& n) {
+  if (!n.is_object() || !n.contains("no_wall_open")) return {};
+  const auto& j = n.at("no_wall_open");
+  return {j.value("columns", 0), j.value("heads", 0), j.value("feet", 0)};
+}
+
+// Lane drawreview5: whether the outer walls' 構造用合板 (their build-up) is counted in the wall quantity, from what the walls of
+// the calculation are made of. Empty without such a layer, without counted walls, or with one whose make-up is not known.
+std::string plywoodCountNote(const Document& document, const nlohmann::json& report, const nlohmann::json& inputs, const nlohmann::json& entries,
+                             const std::function<std::string(const nlohmann::json&)>& symbolOf) {
+  using nlohmann::json;
+  const auto text = [](const json& j, const char* key) { return j.is_object() && j.contains(key) && j.at(key).is_string() ? j.at(key).get<std::string>() : std::string(); };
+  // 1 with plywood, 0 without, -1 not known
+  const std::function<int(const std::string&)> plywood = [&](const std::string& spec) -> int {
+    if (!entries.is_object() || !entries.contains(spec) || !entries.at(spec).is_object()) return -1;
+    const json& e = entries.at(spec);
+    if (e.contains("specs") && e.at("specs").is_array()) {  // 筋かい and 面材 together, by each
+      int most = 0;
+      for (const auto& one : e.at("specs")) {
+        const int is = one.is_string() ? plywood(one.get<std::string>()) : -1;
+        if (is < 0) return -1;
+        most = std::max(most, is);
+      }
+      return most;
+    }
+    const std::string name = text(e, "name"), item = text(e, "table2_item");
+    if (item == "4" || name.find("合板") != std::string::npos) return 1;
+    if (e.contains("brace") && e.at("brace").is_boolean() && e.at("brace").get<bool>() && name.find("＋") == std::string::npos) return 0;
+    if (!item.empty()) return 0;  // another board of 告示1100号 別表第二
+    for (const char* other : {"せっこうボード", "石膏ボード", "石こうボード", "木ずり", "土塗", "パーティクルボード"})
+      if (name.find(other) != std::string::npos && name.find("＋") == std::string::npos) return 0;
+    return -1;
+  };
+  std::set<std::string> with;
+  bool any = false;
+  for (const auto& w : report.value("walls", json::array())) {
+    if (!w.is_object() || !w.contains("spec")) continue;
+    any = true;
+    json given = json::object();
+    for (const auto& i : inputs.value("walls", json::array()))
+      if (i.is_object() && w.contains("id") && i.value("id", json()) == w.at("id")) given = i;
+    std::vector<int> made;
+    if (text(w, "kind") == "semi") {
+      const json semi = given.value("semi", json::object());
+      const json layers = semi.is_object() ? semi.value("layers", json::array()) : json::array();
+      if (layers.empty()) made.push_back(-1);
+      for (const auto& l : layers) {
+        const std::string item = text(l, "table2_item");
+        made.push_back(text(l, "material") != "board" ? 0 : item == "4" ? 1 : item == "5" || item == "12" ? 0 : -1);
+      }
+    } else {
+      const std::string first = text(given, "spec"), second = text(given, "spec2");
+      made.push_back(plywood(first.empty() ? text(w, "spec") : first));
+      if (!second.empty()) made.push_back(plywood(second));
+    }
+    if (std::count(made.begin(), made.end(), -1) > 0) return {};
+    if (std::count(made.begin(), made.end(), 1) > 0) with.insert(symbolOf(w));
+  }
+  if (!any) return {};
+  std::vector<std::string> layers;
+  for (const BuildUp& b : buildUps(document).list) {
+    if (b.part != "外壁") continue;
+    const std::string mark = "＋";
+    for (std::size_t from = 0; from <= b.layers.size();) {
+      const std::size_t to = std::min(b.layers.find(mark, from), b.layers.size());
+      const std::string layer = b.layers.substr(from, to - from);
+      if (layer.find("構造用合板") != std::string::npos && std::find(layers.begin(), layers.end(), layer) == layers.end()) layers.push_back(layer);
+      from = to + mark.size();
+    }
+  }
+  if (layers.empty()) return {};
+  std::string words;
+  for (const std::string& l : layers) words += (words.empty() ? "" : "・") + l + (std::isdigit(static_cast<unsigned char>(l.back())) ? " mm" : "");
+  if (with.empty()) return "外壁の構成にある " + words + " は、耐力壁・準耐力壁等に数えていません（この表の仕様に合板は無い）。";
+  std::string marks;
+  for (const std::string& s : with) marks += (marks.empty() ? "" : "・") + s;
+  return "この表で合板を数えたのは壁記号 " + marks + " の壁だけです。外壁の構成にある " + words + " は、ほかの壁では数えていません。";
+}
+
 draw::Table scheduleTableMade(const Document& document, int which) {
   draw::Table t;
   if (which == 17) return envelopeInputTable(document);   // docs/lanes/energy1.md: 外皮の入力表
@@ -9020,6 +9114,8 @@ draw::Table scheduleTableMade(const Document& document, int which) {
       t.notes = {"壁記号は壁量の図（耐力壁図）で壁の脇に書いた英字。耐力壁は大文字（壁倍率の低い仕様から A、B…）、準耐力壁等は小文字（a、b…）。同じ区間の耐力壁と準耐力壁等は「A・a」。",
                  "準耐力壁等の有効壁倍率＝基準倍率（別表第二(は)欄の数値）×係数×面材の高さ÷横架材間内法寸法（告示1100号 別表第十：面材 0.6、木ずり 0.5、両面は2倍、組み合わせは和）。",
                  ratioRoundingNote};
+      if (const std::string note = plywoodCountNote(document, report, inputs, entries, symbolOf); !note.empty())
+        t.notes.push_back(note);
       return t;
     }
     if (which == 13) {
@@ -10245,8 +10341,10 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   const auto submitted = [&](const std::string& t) {
     return asSubmittedCalculation(submission.timber().applies() ? withoutFramingSheets(t) : t);
   };
+  // Lane drawreview5: the notes and the cells also say when a sheet they name is only in the kept set (not a drawing's own
+  // words: a longer one would not keep its place).
   const auto submittedList = [&](std::vector<std::string>& list) {
-    for (auto& n : list) n = submitted(n);
+    for (auto& n : list) n = submission.withKeptSheets(submitted(n));
     list.erase(std::remove_if(list.begin(), list.end(), [](const std::string& n) { return n.empty(); }), list.end());
   };
   const auto asSubmitted = [&](auto& thing) {
@@ -10260,7 +10358,13 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
                                       }),
                        thing.rows.end());
       for (auto& row : thing.rows)
-        for (auto& cell : row) cell = submitted(cell);
+        for (std::size_t c = 0; c < row.size(); ++c) {
+          row[c] = submitted(row[c]);
+          // A source (出典・資料) names the papers it was read from, not this set's.
+          const std::string head = c < thing.headers.size() ? thing.headers[c] : std::string();
+          if (head.find("出典") == std::string::npos && head.find("資料") == std::string::npos && row.front() != "出典")
+            row[c] = submission.withKeptSheets(row[c]);
+        }
       submittedList(thing.notes);
     } else {
       submittedList(thing.calculationNotes);
@@ -11114,7 +11218,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   // docs/373 (A1-6): the frame's joints and hardware.
   if (!enough())
   if (auto table = jointHardwareTable(document); !table.rows.empty()) {
-    if (construction) hardwareForWork(document, table);  // lane precut1
+    // Lane precut1. Lane drawreview5: every set's (the 提出用 had no M16, and sent the reader to marks no 伏図 has).
+    hardwareForWork(document, table, construction);
     planned.push_back({table.title, std::nullopt, table, {}});
   }
   // docs/372 (A8-5): the 仕様表 of a 特定木造建築物, when there is a timber frame or a foundation plan.
@@ -11165,12 +11270,12 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   // Lane submitset (SubmissionSet.h): the sheets not attached to the 確認申請 marked, and left out of the application set.
   if (!validDrawingSetPurpose(spec.purpose)) return R::failure("出す範囲（purpose）は all・submit・keep・construction のどれかです");
   std::vector<std::string> leftOut;
-  bool framingSheets = false;
+  std::vector<std::string> framingSheets;  // lane drawreview5: by name, for the list's note
   for (Planned& p : planned) {
     const SheetUse use = submission.use(p.name);
     p.keepOnly = use.keepOnly;
     p.keepBasis = use.basis;
-    framingSheets |= framingSheetName(p.name);
+    if (framingSheetName(p.name)) framingSheets.push_back(p.name);
     if (attachedPointOnly && !p.keepOnly) {  // lane sheets3 (S-4)
       if (p.table) pointsOnlyAttached(*p.table);
       for (draw::Table& t : p.beside) pointsOnlyAttached(t);
@@ -11463,6 +11568,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         if (p.table->title == "使用構造材料一覧表" &&
             std::any_of(p.table->rows.begin(), p.table->rows.end(), [](const auto& r) { return !r.empty() && r[0].find("床下地合板") != std::string::npos; }))
           p.table->notes.push_back("床下地合板の数は、架構の割りの区画ごとに数えた数です。3×6 判などの板の枚数ではありません（発注の枚数は、割付を決めてから拾います）。");
+        if (p.table->title == "使用構造材料一覧表")  // lane drawreview5: it counts the 間柱 too
+          if (std::string note = innerStudsNote(document); !note.empty()) p.table->notes.push_back(std::move(note));
         if (p.table->title == kBuildUpTableTitle)
           if (std::string note = waterproofSheetNote(document); !note.empty()) p.table->notes.push_back(std::move(note));
       }
@@ -11609,6 +11716,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       if (construction)  // lane drawpolish4: the timbers that do not fit at the length the table gives
         for (std::string& note : siteFitNotes(siteFits(document), kAllMarks))
           if (std::find(all.notes.begin(), all.notes.end(), note) == all.notes.end()) all.notes.push_back(std::move(note));
+      if (construction)  // lane drawreview5: the 間柱 counted are not the inner walls'
+        if (std::string note = innerStudsNote(document); !note.empty()) all.notes.push_back(std::move(note));
       const auto split = [](const std::string& s) {
         std::size_t i = 0;
         while (i < s.size() && std::isalpha(static_cast<unsigned char>(s[i]))) ++i;
@@ -11616,7 +11725,9 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         while (j < s.size() && std::isdigit(static_cast<unsigned char>(s[j]))) ++j;
         return std::make_tuple(s.substr(0, i), j > i ? std::stoi(s.substr(i, j - i)) : 0, s.substr(j));
       };
-      if (construction) completeMemberMarks(document, all);  // lane precut1
+      // Lane precut1. Lane drawreview5: every set's: a mark on several drawings had the first one's count (a 伏図 counts what
+      // is of its own tags: 火打梁 4 of the 12), against the 使用構造材料一覧表 of the same set.
+      completeMemberMarks(document, all, construction);
       if (construction) {  // lane drawpolish3 (例題G・K「KT04 小屋束 32」): a strut too short to be one
         std::string shorts;
         for (const auto& r : all.rows)
@@ -12363,12 +12474,15 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   if (spec.purpose == "submit")
     for (std::size_t i = 0; i < out.sheets.size(); ++i) {
       const auto [missing, check] = unfinishedWords(out.sheets[i]);
-      if (missing + check == 0) continue;
-      out.unfinished += missing + check;
+      const int outside = outsideRows(out.sheets[i]);  // lane drawreview5
+      if (missing + check + outside == 0) continue;
+      out.unfinished += missing + check + outside;
+      out.outside += outside;
       out.unfinishedSheets.push_back(out.numbers[i] + " " + out.names[i] + "：" +
                                      (missing ? "未入力 " + std::to_string(missing) : std::string()) +
-                                     (missing && check ? "・" : "") + (check ? "要確認 " + std::to_string(check) : std::string()));
-      unfinishedShort.push_back(out.numbers[i] + "（" + std::to_string(missing + check) + "）");
+                                     (missing && check ? "・" : "") + (check ? "要確認 " + std::to_string(check) : std::string()) +
+                                     (outside && missing + check ? "・" : "") + (outside ? "規定外 " + std::to_string(outside) : std::string()));
+      unfinishedShort.push_back(out.numbers[i] + "（" + std::to_string(missing + check + outside) + "）");
     }
   // Lane sitefix3 (B-2, B-9): 「着工前に確かめる事」, made of the sheets as they are laid out, right after the list.
   draw::SheetSpec listSpec;
@@ -12422,7 +12536,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   if (construction)  // lane ceiling1: what the set is and what was left out, instead of the application's words
     for (auto& n : constructionListNotes(notConstruction, !furnishingsIn(document).empty(), sheetsNotMade(document, workNames))) list.notes.push_back(std::move(n));
   else if (auto exempt = attachmentExemptionListNote(document, out.numbers, out.names); !exempt.empty()) list.notes.push_back(exempt);
-  if (out.unfinished > 0) list.notes.push_back(unfinishedListNote(out.unfinished, unfinishedShort));  // lane submitset (S-1)
+  if (out.unfinished > 0) list.notes.push_back(unfinishedListNote(out.unfinished, unfinishedShort, out.outside > 0));  // lane submitset (S-1)
   if (!construction)
   for (auto& n : submission.listNotes(spec.purpose, spec.purpose == "submit" ? leftOut : keptOnly, framingSheets))
     list.notes.push_back(std::move(n));  // lane submitset
@@ -12489,7 +12603,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     coverSpec.title.number = number(0);
     coverSpec.forSubmission = spec.purpose == "submit";  // lane sheets3 (S-6): its legend as the sheets say it
     auto cover = coverSheet(document, coverSpec, out.sheets.size() + 1, number(1),
-                            out.unfinished > 0 ? unfinishedCoverWords(out.unfinished) : coverPurposeWords(spec.purpose));
+                            out.unfinished > 0 ? unfinishedCoverWords(out.unfinished, out.outside > 0) : coverPurposeWords(spec.purpose));
     if (!cover) return R::failure(cover.error());
     out.sheets.insert(out.sheets.begin(), std::move(*cover));
     out.numbers.insert(out.numbers.begin(), number(0));
@@ -12589,8 +12703,10 @@ draw::Table jointHardwareTable(const Document& document) {
   for (const auto& p : Modeler::jointProductsOf(document)) products[p.mark] = p.product;
   std::map<std::string, int> heads, feet;
   int open = 0;
+  NoWallColumns noWall;
   if (const auto made = construction::columnNValues(document)) {
     const nlohmann::json n = nlohmann::json::parse(*made, nullptr, false);
+    noWall = noWallColumns(n);
     if (n.is_object())
       for (const auto& c : n.value("columns", nlohmann::json::array())) {
         if (c.value("status", std::string()) != "evaluated") {
@@ -12613,6 +12729,8 @@ draw::Table jointHardwareTable(const Document& document) {
   else if (heads.empty() && feet.empty() && count("column_connection") > 0)
     t.rows.push_back({"柱頭・柱脚", "金物の目印（N値未評価）", std::to_string(count("column_connection")), unselected,
                       "壁量の計算が無いので、N値を求めていません"});
+  if (noWall.columns > 0)
+    t.rows.push_back({"柱頭・柱脚", "耐力壁に接していない柱の接合方法", std::to_string(noWall.columns), "未入力", "N値計算に入っていない柱（「金物なし」ではない）"});
   if (const int n = count("beam_end_plate"))
     t.rows.push_back({"横架材の端", "梁端金物", std::to_string(n), unselected, "胴差・床梁（床小梁も）・桁・小屋梁・火打梁の両端"});
   for (const SlopedBeamJoint& j : slopedBeamJoints(document))  // lane auditfix1 (審査 A-12)
@@ -12645,8 +12763,10 @@ draw::Table usedHardwareTable(const Document& document) {
   t.headers = {"N値", "告示表三", "金物名（同等以上）", "略称", "柱頭", "柱脚", "製品（任意）"};
   std::map<std::string, int> heads, feet;
   int columns = 0, over = 0, unknown = 0;
+  NoWallColumns noWall;
   if (const auto made = construction::columnNValues(document)) {
     const nlohmann::json n = nlohmann::json::parse(*made, nullptr, false);
+    noWall = noWallColumns(n);
     if (n.is_object())
       for (const auto& c : n.value("columns", nlohmann::json::array())) {
         ++columns;
@@ -12677,6 +12797,9 @@ draw::Table usedHardwareTable(const Document& document) {
   }
   t.rows.push_back({number(construction::jointMethods().back().upTo, 1) + "超", "(—)", "", "N>" + number(construction::jointMethods().back().upTo, 1),
                     over > 0 ? std::to_string(over) : "", over > 0 ? std::to_string(over) : "", ""});
+  if (noWall.columns > 0)
+    t.rows.push_back({"—", "—", "耐力壁に接していない柱 " + std::to_string(noWall.columns) + " 本の接合方法（N値計算に入らず、「金物なし」ではない）", "未入力",
+                      std::to_string(noWall.heads), std::to_string(noWall.feet), ""});
   t.notes = {"国土交通省「改正建築基準法 ２階建ての木造一戸建て住宅（軸組構法）等の確認申請・審査マニュアル」作成例 (10) "
              "柱頭柱脚金物算定の使用金物一覧（10-11）の書き方。柱頭・柱脚の数は柱頭柱脚金物算定表の柱（階ごと）の数。",
              "製品（任意）は入力した物。入力の無い記号は、金物名の「又はこれらと同等以上の接合方法」とする。"};
@@ -12731,8 +12854,10 @@ draw::Table specificationTable(const Document& document) {
   if (!materials.rows.empty()) {
     std::map<std::string, int> heads, feet;
     int evaluated = 0, open = 0;
+    NoWallColumns noWall;
     if (const auto made = construction::columnNValues(document)) {
       const nlohmann::json n = nlohmann::json::parse(*made, nullptr, false);
+      noWall = noWallColumns(n);
       if (n.is_object())
         for (const auto& c : n.value("columns", nlohmann::json::array())) {
           if (c.value("status", std::string()) != "evaluated") {
@@ -12759,6 +12884,9 @@ draw::Table specificationTable(const Document& document) {
                         "柱頭柱脚金物算定表"});
       t.rows.push_back({joints, "柱脚の接合方法（N値計算）", list(feet), state, "柱頭柱脚金物算定表"});
     }
+    if (noWall.columns > 0)
+      t.rows.push_back({joints, "柱頭・柱脚の接合方法（耐力壁に接していない柱）", "未入力 " + std::to_string(noWall.columns) + " 本（N値計算に入らない柱）", "未入力",
+                        "使用金物一覧"});
   }
   // Lane submitset: the framing plans' and the 軸組図's matters (審査マニュアル 1-8, 令第44条〜第47条), so the 仕様表 can stand
   // for them when they are not attached (特定木造建築物).

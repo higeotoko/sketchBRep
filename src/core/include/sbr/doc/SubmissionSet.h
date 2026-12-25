@@ -54,9 +54,12 @@ class SubmissionRules {
   SheetUse use(const std::string& sheetName) const;
   const SpecificTimberReading& timber() const { return timber_; }
   // The 図面リスト's notes for the purpose, given the sheets left out of the application ("A-07 基礎伏図" ...) and the
-  // sheets that would be left out if the input were given (none: nothing said).
+  // names of the framing plans and 軸組図 made (none: nothing said of them), in the application set or not.
   std::vector<std::string> listNotes(const std::string& purpose, const std::vector<std::string>& leftOut,
-                                     bool framingSheets) const;
+                                     const std::vector<std::string>& framingSheets) const;
+  // Lane drawreview5: a note or a cell of the application set that names a sheet left out of it (use) says where that is:
+  // 「地盤面算出表」 -> 「保存用の地盤面算出表」. By the rules, not by the sheets made: one sheet asked for reads as in the set.
+  std::string withKeptSheets(const std::string& text) const;
 
  private:
   SpecificTimberReading timber_;
@@ -86,10 +89,14 @@ std::string drawingListTitle(const std::string& purpose);
 std::string coverPurposeWords(const std::string& purpose);
 // Lane submitset (模擬審査 S-1): how many times a sheet's words say 「未入力」 and 「要確認」.
 std::pair<int, int> unfinishedWords(const draw::Sheet& sheet);
+// Lane drawreview5: the rows whose state is 「規定外」, those that unfinishedWords counts left out.
+int outsideRows(const draw::Sheet& sheet);
 // The words the application set's list and cover add when some are left (`count` in `sheets` sheets), the list's note
 // naming them ("A-19（3）・A-74（1）").
-std::string unfinishedCoverWords(int count);
-std::string unfinishedListNote(int count, const std::vector<std::string>& sheets);
+// Lane drawreview5: `outside`: some of them are rows 「規定外」 (outsideRows), and the words say so.
+std::string unfinishedKinds(bool outside);  // 「未入力」「要確認」, with 「規定外」
+std::string unfinishedCoverWords(int count, bool outside = false);
+std::string unfinishedListNote(int count, const std::vector<std::string>& sheets, bool outside = false);
 
 // The 仕様表's rows that stand for the framing plans and the 軸組図 when they are not attached (審査マニュアル 1-8:
 // 令第44条〜第47条 「基礎伏図、各階床伏図、小屋伏図、2面以上の軸組図から転記」): the 横架材's notches (令第44条), the

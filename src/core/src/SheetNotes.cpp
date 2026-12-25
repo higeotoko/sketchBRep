@@ -149,11 +149,8 @@ std::vector<std::string> planSheetNotes(const Document& document, double floorZ)
     const auto z = levelZ(document, r.level);
     if (!z || !sameFloor(*z, floorZ)) continue;
     const std::string first = firstLine(r.details);
-    if (r.state == "対象外") {
-      out.push_back("火気使用室（" + r.name + "）：" + first);
-      continue;
-    }
-    out.push_back("火気使用室（" + r.name + "）：" + first + "　→ " + r.state + "（令第20条の3）");
+    // Lane drawreview5: out of the 換気 only (sealed, or by the room's windows): its 内装制限 is still written, as in the 仕上げ表.
+    out.push_back("火気使用室（" + r.name + "）：" + first + (r.state == "対象外" ? "" : "　→ " + r.state + "（令第20条の3）"));
     if (!interiorRead) {
       interior = interiorFireCheck(document).details;
       interiorRead = true;
@@ -666,6 +663,20 @@ bool finishIsUnit(const std::string& finish) {
   return finish.find("システムバス") != std::string::npos || finish.find("ユニットバス") != std::string::npos;
 }
 
+std::string eaveFireWords(const Document& document) {
+  const FireEnvelope fire = fireEnvelopeOf(document);
+  const FireSpecOption* eave = fireSpecOption(fire.eave);
+  if (!eave || eave->level == "shielded") return {};
+  return eave->label + (fire.eaveCert.empty() ? std::string() : "（認定 " + fire.eaveCert + "）") + "（軒裏の防火の仕様）";
+}
+
+std::string porchFinishWords(const Document& document) {
+  Words finishes;
+  for (const PorchInfo& p : porchesIn(document))
+    if (!p.slope() && !p.spec.finish.empty() && p.spec.finish != PorchSpec{}.finish) finishes.add(p.spec.finish);
+  return finishes.empty() ? std::string() : finishes.joined();
+}
+
 draw::Table exteriorFinishTable(const Document& document) {
   draw::Table t;
   t.title = "外部仕上表";
@@ -690,17 +701,18 @@ draw::Table exteriorFinishTable(const Document& document) {
   t.rows.push_back({"外壁", f.walls.empty() ? open : f.walls.joined(), f.walls.empty() ? "外壁の種類で選ぶ" : "外壁の種類の層"});
   word("基礎", "ext_foundation", true);
   // Lane auditfix2 (審査の目 B-5): no 軒天 given but the 軒裏's fire construction chosen: that, as the elevations write it.
-  const FireEnvelope fire = fireEnvelopeOf(document);
-  if (const FireSpecOption* eave = fireSpecOption(fire.eave); f.hasRoof && given("ext_soffit").empty() && eave && eave->level != "shielded")
-    t.rows.push_back({"軒天", eave->label + (fire.eaveCert.empty() ? std::string() : "（認定 " + fire.eaveCert + "）") + "（軒裏の防火の仕様）",
-                      "軒裏の防火の仕様"});
+  if (const std::string eave = eaveFireWords(document); f.hasRoof && given("ext_soffit").empty() && !eave.empty())
+    t.rows.push_back({"軒天", eave, "軒裏の防火の仕様"});
   else word("軒天", "ext_soffit", f.hasRoof);
   word("破風・鼻隠し", "ext_fascia", f.hasRoof);
   word("雨樋", "ext_gutter", f.hasRoof);
   if (!f.windows.empty()) t.rows.push_back({"開口部（窓）", f.windows.joined(), "建具表・開口部仕様表"});
   if (!f.doors.empty()) t.rows.push_back({"開口部（ドア）", f.doors.joined(), "建具表・開口部仕様表"});
   word("雨戸・シャッター", "ext_shutter", false);
-  word("ポーチ", "ext_porch", f.hasPorch);
+  // Lane drawreview5: the finish the porch was made with, as the plans write it, when the outline has none.
+  if (const std::string porch = porchFinishWords(document); given("ext_porch").empty() && !porch.empty())
+    t.rows.push_back({"ポーチ", porch, "ポーチの仕上げ"});
+  else word("ポーチ", "ext_porch", f.hasPorch);
   word("ベランダ・バルコニー", "ext_balcony", f.hasBalcony);
   t.notes = {"モデルの屋根・外壁の構成と建具、計画概要の項目（外部仕上げ）から作った表です。防火の仕様は外壁・軒裏・開口部の延焼確認の表にあります。"};
   return t;

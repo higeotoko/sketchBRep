@@ -4,6 +4,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cmath>
 
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
@@ -112,4 +113,102 @@ TEST_F(Polish4, TheTypesTableHasEverySlope) {
   const draw::Table t = doc::scheduleTable(m.document(), 4);
   ASSERT_EQ(t.rows.size(), 1u);
   EXPECT_TRUE(has(t.rows[0][4], "4.0") && has(t.rows[0][4], "1.5")) << t.rows[0][4];
+}
+
+// Lane drawreview5 (例題E・K・N): a 垂木's joint is told only where the short piece stands out past its last support, by the
+// name of what is under it, and on the 伏図 of that roof (the 小屋伏図 or the 下屋伏図).
+TEST_F(Polish4, ARaftersJointIsToldByItsSupportOnItsOwnSheet) {
+  const auto framed = [&](const doc::ObjectId& id, const std::string& key) {
+    ASSERT_TRUE(m.setAttribute({id}, "frame_key", key));
+    ok("set_tag", {{"id", id}, {"tag", "小屋組"}});
+  };
+  // A slope of 4/10 up from the 桁 (its top 6,200 at Y 0) to the 棟木 at Y 3,640; the 桁 stops at X 2,200.
+  framed(member("eave_beam", {0, 0, 6080}, {2200, 0, 6080}, 120, 240), "eave");
+  framed(member("purlin", {0, 910, 6511.5}, {3000, 910, 6511.5}, 105, 105), "purlin/1");
+  framed(member("purlin", {0, 2730, 7239.5}, {3000, 2730, 7239.5}, 105, 105), "purlin/2");
+  framed(member("ridge", {0, 3640, 7603.5}, {3000, 3640, 7603.5}, 105, 105), "ridge");
+  const auto rafter = [&](const std::string& key, double x, double jointAt) {
+    const auto axis = [&](double y) { return gp_Pnt(x, y, 6232.3 + 0.4 * y); };
+    const doc::ObjectId id = member("rafter", axis(-600), axis(3640), 45, 60);
+    framed(id, key);
+    const gp_Pnt p = axis(jointAt);
+    framed(member("joint", p, {p.X(), p.Y(), p.Z() + 20}, 20, 20), key + "/joint/0");
+    return id;
+  };
+  const doc::ObjectId eaves = rafter("r1", 1000, 0);  // over the 桁: 600 stands out
+  rafter("r2", 2000, 2730);                           // up to the 棟木: rests at both ends
+  rafter("r3", 2600, 910);                            // past the 桁's end: over the 母屋
+  const auto fits = of("joint_at_eaves");
+  ASSERT_EQ(fits.size(), 2u);
+  EXPECT_TRUE(has(fits[0].text, "垂木 1 本") && has(fits[0].text, "軒桁の上") && has(fits[0].text, "軒先へ")) << fits[0].text;
+  EXPECT_TRUE(has(fits[1].text, "垂木 1 本") && has(fits[1].text, "母屋の上") && has(fits[1].text, "軒先へ")) << fits[1].text;
+  // The first is the 下屋's: on the 下屋伏図 only, the other on the 小屋伏図 only.
+  ASSERT_TRUE(m.setAttribute({eaves}, "roof_zone", "lower"));
+  const auto notes = [&](const char* zone, const char* title) {
+    const auto roof = draw::framingView(m.document(), "roof", "", false, {});
+    EXPECT_TRUE(roof.ok());
+    if (!roof.ok()) return std::string();
+    draw::ViewSpec spec = *roof;
+    spec.forWork = true, spec.roofZone = zone, spec.title = title;
+    const auto view = draw::makeView(m.document(), spec);
+    EXPECT_TRUE(view.ok());
+    std::string all;
+    if (view.ok())
+      for (const std::string& n : view->calculationNotes) all += n + "\n";
+    return all;
+  };
+  const std::string upper = notes("main", "小屋伏図"), lower = notes("lower", "下屋伏図");
+  EXPECT_TRUE(has(upper, "母屋の上にあり") && !has(upper, "軒桁の上にあり")) << upper;
+  EXPECT_TRUE(has(lower, "軒桁の上にあり") && !has(lower, "母屋の上にあり")) << lower;
+}
+
+// Lane drawreview5 (例題E・F・G): the 受け梁 is the beam that runs on under the upper column, not one stopping at its foot; the
+// 窓柱・戸の柱 left without the marks are told, on the 2階床伏図 and the 軸組図 alike.
+TEST_F(Polish4, TheBeamUnderAnUpperColumnIsTheOneThatRunsOn) {
+  const auto tagged = [&](const doc::ObjectId& id, const char* tag, std::vector<std::pair<const char*, const char*>> attributes) {
+    ok("set_tag", {{"id", id}, {"tag", tag}});
+    for (const auto& [key, value] : attributes) ASSERT_TRUE(m.setAttribute({id}, key, value));
+  };
+  tagged(member("rim_beam", {0, 0, 3352}, {3640, 0, 3352}, 120, 240), "2階床組", {{"carries_column", "c"}});
+  tagged(member("floor_beam", {1820, 0, 3352}, {1820, 1820, 3352}, 120, 240), "2階床組", {{"carries_column", "c"}});
+  tagged(member("column", {1820, 0, 3472}, {1820, 0, 5960}, 105, 105), "2階軸組", {{"upper_column_on_beam", "1階の開口の上"}});
+  tagged(member("column", {900, 0, 3472}, {900, 0, 5960}, 105, 105), "2階軸組", {{"opening_post", "窓柱"}});
+  const auto plan = draw::framingView(m.document(), "second_floor", "", false, {});
+  ASSERT_TRUE(plan.ok());
+  const auto view = draw::makeView(m.document(), *plan);
+  ASSERT_TRUE(view.ok());
+  int alongX = 0, alongY = 0;
+  for (const auto& i : view->items) {
+    if (i.kind != draw::Item::Kind::Line || i.pen != draw::Pen::Cut || i.points.size() != 2) continue;
+    alongX += std::abs(i.points[0].X() - i.points[1].X()) > 3000;
+    alongY += std::abs(i.points[0].Y() - i.points[1].Y()) > 1000;
+  }
+  EXPECT_EQ(alongX, 1);
+  EXPECT_EQ(alongY, 0);
+  const auto told = [](const draw::View& v) {
+    return std::any_of(v.calculationNotes.begin(), v.calculationNotes.end(), [](const std::string& n) { return has(n, "窓柱・戸の柱") && has(n, "1 本"); });
+  };
+  EXPECT_TRUE(told(*view));
+  draw::ViewSpec s = draw::sectionView(gp_Pnt(1820, -150, 0), gp_Dir(0, -1, 0));
+  s.sectionDepth = 300;
+  s.tags = {"2階床組", "2階軸組"};
+  s.memberLabels = true;
+  s.fill = false;
+  const auto elevation = draw::makeView(m.document(), s);
+  ASSERT_TRUE(elevation.ok()) << elevation.error();
+  EXPECT_EQ(std::count_if(elevation->bracingMarks.begin(), elevation->bracingMarks.end(), [](const auto& b) { return b.text == "上階柱"; }), 1);
+  EXPECT_EQ(std::count_if(elevation->bracingMarks.begin(), elevation->bracingMarks.end(), [](const auto& b) { return b.text == "受け梁"; }), 1);
+  EXPECT_TRUE(told(*elevation));
+}
+
+// Lane drawreview5 (例題G・N): an inner wall of 「柱・間柱」 with no 間柱 in the model is told; with one in it, not.
+TEST_F(Polish4, AnInnerWallWithNoStudsIsTold) {
+  // The outer walls round it: a wall by itself is an outer one.
+  ok("create_wall", {{"points", {{-3000, -3000}, {6000, -3000}, {6000, 3000}, {-3000, 3000}, {-3000, -3000}}}, {"thickness", 120}, {"base", 600}, {"height", 2400}});
+  ok("create_wall", {{"points", {{0, 0}, {3000, 0}}}, {"type", "interior_board"}, {"base", 600}, {"height", 2400}});
+  EXPECT_TRUE(doc::innerStudsNote(m.document()).empty());  // no frame: nothing counted
+  ASSERT_TRUE(m.setAttribute({member("column", {0, 0, 540}, {0, 0, 3200}, 105, 105)}, "frame_key", "column/0/0/1"));
+  EXPECT_TRUE(has(doc::innerStudsNote(m.document()), "内壁 1 枚")) << doc::innerStudsNote(m.document());
+  member("stud", {1500, 0, 540}, {1500, 0, 3200}, 30, 105);
+  EXPECT_TRUE(doc::innerStudsNote(m.document()).empty()) << doc::innerStudsNote(m.document());
 }

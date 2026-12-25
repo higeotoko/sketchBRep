@@ -22,6 +22,7 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/RoofParts.h"
 #include "sbr/doc/SheetAgreement.h"
+#include "sbr/doc/SheetNotes.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/BuildUps.h"
 #include "sbr/doc/UnderfloorReach.h"
@@ -464,8 +465,9 @@ std::vector<std::string> siteFitNotes(const std::vector<SiteFit>& fits, const st
       {"stud_short", {"部材符号表"}},
       {"short_piece", {"部材符号表"}},
       {"over_stock", {"部材符号表"}},
-      {"joint_in_cantilever", {"床伏図"}},
-      {"joint_at_eaves", {"小屋伏図"}},
+      // Lane drawreview5: the ones whose timbers the sheet is of (makeView leaves the others' out).
+      {"joint_in_cantilever", {"床伏図", "小屋伏図", "下屋伏図"}},
+      {"joint_at_eaves", {"小屋伏図", "下屋伏図"}},
       {"board_in_joists", {"床伏図"}},
       {"insulation_over_joist", {"床伏図", "部位の構成表"}},
       {"joist_across_entrance", {"床伏図"}},
@@ -515,7 +517,9 @@ std::string absentEavesNote(const Document& document) {
   };
   const auto parts = roofParts(document);
   const bool gutter = std::any_of(parts.begin(), parts.end(), [](const PlacedRoofPart& p) { return p.spec.kind == "roof_gutter" && p.lost.empty(); });
-  std::string words = "軒天" + given("ext_soffit") + "・鼻隠しと破風" + given("ext_fascia");
+  // Lane drawreview5: the 軒天 as the 外部仕上表 says it: the 軒裏's fire construction when no other is given.
+  const std::string eave = outline.count("ext_soffit") ? std::string() : eaveFireWords(document);
+  std::string words = "軒天" + (eave.empty() ? given("ext_soffit") : "（" + eave + "）") + "・鼻隠しと破風" + given("ext_fascia");
   if (!gutter) words += "・軒樋" + given("ext_gutter");
   return "軒先でモデルに無く、描いていない物：" + words + "。";
 }

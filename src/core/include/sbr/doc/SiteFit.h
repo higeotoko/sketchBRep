@@ -51,6 +51,10 @@ void siteFitsOfTheFrame(const Document& document, std::vector<SiteFit>& out);  /
 // sheet with that storey's only.
 std::vector<std::string> siteFitNotes(const std::vector<SiteFit>& fits, const std::string& sheet);
 
+// Lane drawreview5: the inner walls whose build-up has 間柱 (「柱・間柱 105」) with none in the model, for the sheets that count the
+// 間柱; empty without a frame, or when every such wall has some.
+std::string innerStudsNote(const Document& document);
+
 // What the construction set says is not in the model, by name, so nobody looks for it on the drawing:
 // the eaves' parts (軒天・鼻隠し・破風・軒樋), each with its words in the 外部仕上表 or 「未入力」; empty without a roof.
 std::string absentEavesNote(const Document& document);

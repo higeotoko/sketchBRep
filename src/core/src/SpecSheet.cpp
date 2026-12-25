@@ -24,6 +24,7 @@
 #include "sbr/doc/Roofing.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SpecInputs.h"
+#include "sbr/doc/SheetAgreement.h"
 #include "sbr/doc/SheetNotes.h"
 #include "sbr/doc/SiteDrainage.h"
 
@@ -245,10 +246,7 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
     if (!specs.roofing.empty() || symbols("屋根").empty()) w.row("屋根ふき材", roofing.text, {"屋根伏図"});
     w.row("軒天", [&] {  // lane drawpolish3: else the 軒裏's fire construction chosen, as the 外部仕上表 says it
       std::string words = outlineOf("ext_soffit");
-      if (words.empty())
-        if (const FireEnvelope fire = fireEnvelopeOf(document); const FireSpecOption* eave = fireSpecOption(fire.eave))
-          if (eave->level != "shielded") words = eave->label + (fire.eaveCert.empty() ? std::string() : "（認定 " + fire.eaveCert + "）") + "（軒裏の防火の仕様）";
-      return words;
+      return words.empty() ? eaveFireWords(document) : words;
     }(), finishes);
     w.row("破風・鼻隠し", outlineOf("ext_fascia"), finishes);
     w.row("雨樋", outlineOf("ext_gutter"), finishes);
@@ -289,7 +287,7 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
     w.row("基礎の仕上げ", outlineOf("ext_foundation"), finishes);
     w.given("雨戸・シャッター", outlineOf("ext_shutter"), finishes);
     if (!porchesIn(document).empty())
-      w.row("ポーチ", outlineOf("ext_porch"), finishes);
+      w.row("ポーチ", outlineOf("ext_porch").empty() ? porchFinishWords(document) : outlineOf("ext_porch"), finishes);
     else
       w.given("ポーチ", outlineOf("ext_porch"), finishes);
     if (balcony) w.row("ベランダ・バルコニー", outlineOf("ext_balcony"), finishes);
@@ -397,7 +395,7 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
     for (const auto& e : items) {
       if (e.kind != key) continue;
       found = true;
-      w.row(label, e.name + (e.model.empty() ? "（型番 " + kOpen + "）" : "　型番 " + e.model) + "　" + std::to_string(e.count) + " 台" +
+      w.row(label, e.name + (e.model.empty() ? "（型番 " + kOpen + "）" : "　型番 " + e.model) + "　" + equipmentCountWords(document, e.kind, e.count, true) +
                        (e.value.empty() ? "" : "　" + e.value), {"機器表"});
     }
     if (!found && (key == "ventilation" || key == "hot_water" || key == "heating_cooling" || key == "lighting")) w.row(label, "", {"機器表"});

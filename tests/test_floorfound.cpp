@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "sbr/api/CommandApi.h"
+#include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/draw/Drawing.h"
 
@@ -321,4 +322,35 @@ TEST_F(FloorFound, AStairwellIsFramedByMainBeams) {
   EXPECT_TRUE(lines.count(2) && lines.count(4));
   const json checked = ok("check_frame");
   EXPECT_EQ(checked.at("counts").at("fail"), 0) << checked.dump().substr(0, 2000);
+}
+
+// Lane drawreview5: the stem lowered under the 玄関's door has a row of its own in the 基礎・地盤説明書 (never 規定内 under
+// 300 mm), and the section's sheet says where it is lowered.
+TEST_F(FloorFound, TheLoweredStemIsToldOnTheFoundationSheets) {
+  storey();
+  ok("place_openings", {{"host", north}, {"face_normal", {0, 1, 0}}, {"at", {5 * M, 4 * M, 1600}}, {"width", 900},
+                        {"height", 2000}, {"sill", 0}});
+  const json first = frame({{"from_walls", true}});
+  const std::string id = first.at("frame");
+  const json made = frame({{"replace", id}, {"inputs", {{"earth_floors", json::array({{{"x", {4, 6}}, {"y", {3, 4}}}})}}}});
+  const double fl = level(made, "first_fl");
+  const json f = foundation({{"inputs", {{"frame", id},
+                                         {"earth_floors", json::array({{{"outline", json::array({{4 * M, 3 * M}, {6 * M, 3 * M}, {6 * M, 4 * M}, {4 * M, 4 * M}})},
+                                                                        {"top_z", fl - 180}}})}}}});
+  const double low = f.at("top_z").get<double>() - f.at("entrances")[0].at("stem_top_z").get<double>();
+  ASSERT_GT(low, 1.0);
+  const std::string words = "基礎天端より " + std::to_string(std::lround(low)) + " mm 低い";
+  int rows = 0;
+  for (const auto& r : foundationGroundStudy(m.document()).rows) {
+    if (r.item != "玄関の戸の下で下げた立上りの地上部分の高さ") continue;
+    ++rows;
+    EXPECT_NE(r.value.find(words), std::string::npos) << r.value;
+    EXPECT_TRUE(r.result == "要確認" || r.result == "未入力") << r.value << " " << r.result;
+  }
+  EXPECT_EQ(rows, 1);
+  const auto detail = foundationDetailView(m.document());
+  ASSERT_TRUE(detail);
+  bool told = false;
+  for (const auto& n : detail->calculationNotes) told = told || (n.find("玄関の戸の下は、立上りをこの断面より下げています") == 0 && n.find(words) != std::string::npos);
+  EXPECT_TRUE(told);
 }

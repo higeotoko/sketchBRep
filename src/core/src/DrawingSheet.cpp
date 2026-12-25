@@ -1398,7 +1398,17 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
       }
       spots.emplace_back(xc, mark.hi.Y() + g + h / 2);
       spots.emplace_back(xc, mark.lo.Y() - g - h / 2);
-      const auto isClear = [&](const Item& candidate) { return textIsClear(candidate, items, scale, kLabelGap); };
+      // Lane drawreview5 (例題I 外構図: 「スロープ」 in the porch beside it, 「ポーチ」 in the slope): not in the box of another
+      // range so named (one that holds this one's middle has it anyhow).
+      const auto onAnother = [&](const Item& candidate) {
+        Box b;
+        extentOf(candidate, scale, b);
+        return !b.empty() && std::any_of(marks.begin(), marks.end(), [&](const View::BracingMark& o) {
+          if (!o.beside || &o == &mark || (xc > o.lo.X() && xc < o.hi.X() && yc > o.lo.Y() && yc < o.hi.Y())) return false;
+          return b.x0 < o.hi.X() && b.x1 > o.lo.X() && b.y0 < o.hi.Y() && b.y1 > o.lo.Y();
+        });
+      };
+      const auto isClear = [&](const Item& candidate) { return textIsClear(candidate, items, scale, kLabelGap) && !onAnother(candidate); };
       bool placed = false;
       for (const gp_Pnt2d& spot : spots) {
         label.points.front() = spot;
