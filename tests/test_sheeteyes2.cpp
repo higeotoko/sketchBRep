@@ -208,7 +208,7 @@ TEST_F(SheetEyes2, ABayWindowIsAskedForItsWeight) {
 TEST_F(SheetEyes2, ALowWallInARoomLeavesItsInnerArea) {
   levels();
   walls(3000.0);
-  ok("create_room", {{"name", "ホール"}, {"at", {4000, 3000, 3000}}});
+  ok("create_room", {{"name", "ホール"}, {"at", {4000, 3000}}, {"base", 3000}});
   for (const double height : {1100.0005, 2700.0}) {  // the height as the solid gives it back
     ok("create_wall", {{"points", {{2000, 0}, {2000, 2000}}}, {"type", "interior_board"}, {"base", 3000}, {"height", height}});
     const auto rooms = Modeler::roomsIn(m.document());
