@@ -400,6 +400,10 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
   };
   // Marks given by hand first: one line per mark, whatever the openings are.
   std::map<std::string, OpeningTypeRow> given;
+  const auto otherHand = [](OpeningTypeRow& t, const std::string& fitting) {  // lane codereview4: as the worked-out lines below
+    if (t.fitting != fitting && t.fitting.find("（勝手違いあり）") == std::string::npos) t.fitting = handless(t.fitting) + "（勝手違いあり）";
+  };
+  std::map<std::string, std::string> givenFitting;  // by mark, less the hand
   for (const OpeningRow& r : out.rows) {
     if (!r.ownMark) continue;
     const bool first = !given.count(r.mark);
@@ -408,16 +412,20 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
       t.mark = r.mark;
       t.ownMark = true;
       t.kind = r.kind;
+      t.inner = r.inner;
       t.fitting = r.fitting;
+      givenFitting[r.mark] = handless(r.fitting);
       t.width = r.width;
       t.height = r.height;
       t.product = r.product;
       t.fireSpec = r.fireSpec;
       t.fireCertification = r.fireCertification;
-    } else if (t.kind != r.kind || t.fitting != r.fitting || tenths(t.width) != tenths(r.width) ||
+    } else if (t.kind != r.kind || t.inner != r.inner || givenFitting[r.mark] != handless(r.fitting) || tenths(t.width) != tenths(r.width) ||
                tenths(t.height) != tenths(r.height) || t.product != r.product || t.fireSpec != r.fireSpec ||
                t.fireCertification != r.fireCertification) {
       t.mixed = true;
+    } else {
+      otherHand(t, r.fitting);
     }
     ++t.count;
     sill(t, r.sill);
@@ -450,6 +458,7 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
     ++t.count;
     sill(t, r.sill);
     if (t.product != r.product) t.mixed = true;
+    otherHand(t, r.fitting);
   }
   // The others: worked out, skipping numbers taken by hand.
   std::map<Key, OpeningTypeRow> types;
@@ -5452,6 +5461,28 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
         out.push_back({item, "未入力", road.note + "。前面道路の幅員と用途地域から、容積率の限度を出します。", {}, true});
       } else if (!road.applies) {
         out.push_back({item, "対象外", road.note, {}});
+        // Lane codereview4: 法第52条第1項 (the city plan's) is asked for whatever the road's width: no row compared it.
+        const auto given = projectOutline(document);
+        double designated = 0;
+        try {
+          designated = given.count("designated_far") ? std::stod(given.at("designated_far")) : 0.0;
+        } catch (...) {
+        }
+        if (!(designated > 0)) designated = shadowConditions(document).farPercent;
+        const char* const named = "容積率（指定容積率：法第52条第1項）";
+        const AreaTable areas = areaTable(document);
+        const auto geometry = document.siteBoundaryGeometry(settings.siteBoundary->outline);
+        const OtherSiteBuildings others = otherSiteBuildings(document);
+        if (!(designated > 0)) {
+          out.push_back({named, "未入力", "都市計画で定めた容積率（指定容積率）を計画概要に入れると、計画の容積率と比べます。", {}, true});
+        } else if (!areas.ratioKnown || !others.known || !geometry || !(geometry->areaMm2 > 0)) {
+          out.push_back({named, "要確認", "指定容積率 " + ratioLimitText(designated) + " %。計画の容積率は出せません（敷地の境界・面積の表・同一敷地の他の建築物）。", {}, true});
+        } else {
+          const double plan = permitRatioPercent(document, permitRatioFloorArea(document, areas) * 1e6 + others.floorMm2, geometry->areaMm2);
+          const bool within = plan <= designated + 1e-9;
+          out.push_back({named, within ? "参考値内" : "規定外",
+                         "計画の容積率 " + permitRatioText(plan) + "（容積率の算定の延べ面積 ÷ 敷地面積。緩和は見ていない）" + (within ? " ≦ " : " ＞ ") + ratioLimitText(designated) + " %", {}, !within});
+        }
       } else {
         const auto given = projectOutline(document);
         double designated = 0;
@@ -6168,8 +6199,9 @@ std::string confirmedBuildingDiffers(const Document& document) {
     const double v = std::strtod(it->second.c_str(), &end);
     return end != it->second.c_str() && *end == '\0' ? std::optional<double>(v) : std::nullopt;
   };
-  const auto height = figure("form_building_height"), eaves = figure("form_building_eaves"), above = figure("form_building_above");
-  if (!height && !eaves && !above) return {};
+  const auto height = figure("form_building_height"), eaves = figure("form_building_eaves"), above = figure("form_building_above"),
+             below = figure("form_building_below");
+  if (!height && !eaves && !above && !below) return {};
   const ShadowMeasure m = shadowMeasure(document);
   std::string out;
   const auto say = [&](const std::string& line) { out += (out.empty() ? "" : "\n") + line; };
@@ -6181,6 +6213,10 @@ std::string confirmedBuildingDiffers(const Document& document) {
   heights("最高の軒の高さ", eaves, m.eaveMm);
   if (above && m.storeys > 0 && std::abs(*above - m.storeys) > 0.5)
     say("地上階数：確認した値 " + number(*above, 0) + "、今のモデル " + std::to_string(m.storeys));
+  if (const auto floors = buildingStoreys(document); below && !floors.empty()) {  // lane codereview4
+    const auto under = std::count_if(floors.begin(), floors.end(), [&](const FloorLevel& l) { return levelIsBasement(document, l); });
+    if (std::abs(*below - static_cast<double>(under)) > 0.5) say("地下階数：確認した値 " + number(*below, 0) + "、今のモデル " + std::to_string(under));
+  }
   return out.empty() ? out : out + "\n申請書には確認した値を書きます。モデルを変えた後なら、計画概要で値を確かめて入れ直します。";
 }
 
@@ -7049,9 +7085,9 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
   const RoomSchedule rooms = roomSchedule(document);
   std::vector<FloorLevel> levels = document.settings().levels;
   std::stable_sort(levels.begin(), levels.end(), [](const FloorLevel& a, const FloorLevel& b) { return a.elevation < b.elevation; });
-  auto addRooms = [&](AreaRow& row, const std::string& level) {
+  auto addRooms = [&](AreaRow& row, const auto& here) {
     for (const RoomRow& r : rooms.rows) {
-      if (!r.counted || r.level != level) continue;
+      if (!r.counted || !here(r.level)) continue;
       ++row.rooms;
       row.roomCentre += r.centreArea;
       if (r.innerKnown) row.roomInner += r.innerArea;
@@ -7060,13 +7096,22 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
   };
   // Two levels at one height (GL and 1FL) are one storey: the one named "...FL", else the first.
   auto isFloor = [](const FloorLevel& l) { return isFloorLevelName(l.name); };  // lane bugfix5
+  // Lane codereview4: and two of one storey number a little apart (a frame's own 1FL 20 mm over the model's), whose floor area was
+  // counted twice: the one of the shorter name.
   auto storeyOf = [&](const FloorLevel& level) -> const FloorLevel& {
     const FloorLevel* chosen = nullptr;
+    const int number = floorLevelStorey(level.name);
     for (const FloorLevel& l : levels) {
-      if (std::abs(l.elevation - level.elevation) > 1e-6) continue;
-      if (!chosen || (isFloor(l) && !isFloor(*chosen))) chosen = &l;
+      const double apart = std::abs(l.elevation - level.elevation);
+      if (apart > 1e-6 && (number == 0 || floorLevelStorey(l.name) != number || apart > 100.0)) continue;
+      if (!chosen || (isFloor(l) && !isFloor(*chosen)) ||
+          (isFloor(l) && std::abs(l.elevation - chosen->elevation) > 1e-6 && l.name.size() < chosen->name.size()))
+        chosen = &l;
     }
     return *chosen;
+  };
+  const auto onStorey = [&](const std::string& name, const FloorLevel& level) {
+    return name == level.name || std::any_of(levels.begin(), levels.end(), [&](const FloorLevel& l) { return l.name == name && &storeyOf(l) == &level; });
   };
   // docs/166: the ground (地盤面) is the level named GL; the top of a storey the next level up.
   auto isGround = [](const FloorLevel& l) { return isGroundLevelName(l.name); };
@@ -7080,7 +7125,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
   auto nextAbove = [&](double z) -> std::optional<double> {
     std::optional<double> best;
     for (const FloorLevel& l : levels)
-      if (!isGround(l) && l.elevation > z + 1.0 && (!best || l.elevation < *best)) best = l.elevation;
+      if (!isGround(l) && l.elevation > z + 1.0 && storeyOf(l).elevation > z + 1.0 && (!best || l.elevation < *best)) best = l.elevation;
     return best;
   };
   std::vector<std::string> basementsLeftOut, basementsKept;
@@ -7123,7 +7168,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     row.enclosedArea = enclosed.area;
     row.regions = enclosed.regions;
     row.unreadableWalls = enclosed.unreadableWalls;
-    addRooms(row, level.name);
+    addRooms(row, [&](const std::string& name) { return onStorey(name, level); });
     for (const Object& o : document.objects()) {
       if (attribute(o, "kind") != "slab" || o.shape.IsNull()) continue;
       const std::string top = attribute(o, "top_level");
@@ -7162,7 +7207,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
       double area = 0.0, weighted = 0.0;
       bool all = row.rooms > 0;
       for (const RoomRow& r : rooms.rows) {
-        if (!r.counted || r.level != level.name) continue;
+        if (!r.counted || !onStorey(r.level, level)) continue;
         if (r.ceilingHeight <= 0.0) all = false;
         area += r.centreArea;
         weighted += r.centreArea * r.ceilingHeight;
@@ -7218,7 +7263,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
         for (const auto& outline : Modeler::enclosedOutlines(document, level.elevation)) {
           bool any = false, all = true;
           for (const RoomRow& r : rooms.rows)
-            if (r.counted && r.level == level.name && insideOutline(outline, r.at)) any = true, all = all && namedAsVoid(r.name);
+            if (r.counted && onStorey(r.level, level) && insideOutline(outline, r.at)) any = true, all = all && namedAsVoid(r.name);
           if (!any || !all) continue;
           if (const auto region = slice(outline))
             if (const auto left = geom::booleanCombine(geom::BooleanOp::Subtract, {counted, *region})) counted = left.value();
@@ -7242,7 +7287,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
         for (const auto& outline : Modeler::enclosedOutlines(document, level.elevation)) {
           std::vector<std::string> names;
           for (const RoomRow& r : rooms.rows) {
-            if (!r.counted || r.level != level.name || namedAsVoid(r.name)) continue;
+            if (!r.counted || !onStorey(r.level, level) || namedAsVoid(r.name)) continue;
             if (insideOutline(outline, r.at)) names.push_back(r.name);
           }
           if (names.empty()) continue;
@@ -7283,8 +7328,36 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     if (evidence && enclosedSlice) evidence->floors[level.name].enclosed = *enclosedSlice;
     out.rows.push_back(std::move(row));
   }
+  // Lane codereview4: a storey by its number with walls standing on it that close nothing, beside one that is closed (a wall with a gap):
+  // its floor area is not known. It read as 0, and the 延べ面積 as the other storeys' alone. (As SeismicLoad.cpp's storeysNotRead.)
+  std::vector<std::string> notClosed;
+  if (std::any_of(out.rows.begin(), out.rows.end(), [](const AreaRow& r) { return r.regions > 0; })) {
+    std::vector<double> feet;
+    for (const Object& o : document.objects()) {
+      if (attribute(o, "kind") != "wall" || o.shape.IsNull()) continue;
+      const Bnd_Box box = document.worldBounds(o);
+      if (!box.IsVoid() && box.CornerMax().Z() - box.CornerMin().Z() > 1000.0) feet.push_back(box.CornerMin().Z());
+    }
+    for (const FloorLevel& level : levels) {
+      if (floorLevelStorey(level.name) == 0 || &storeyOf(level) != &level || atticFloorLevel(document, level)) continue;
+      if (std::none_of(feet.begin(), feet.end(), [&](double z) { return z >= level.elevation - 100.0 && z <= level.elevation + 300.0; })) continue;
+      auto it = std::find_if(out.rows.begin(), out.rows.end(), [&](const AreaRow& r) { return r.level == level.name; });
+      if (it != out.rows.end() && (it->regions > 0 || it->unreadableWalls > 0)) continue;
+      if (it == out.rows.end()) {
+        AreaRow row;
+        row.level = level.name;
+        row.elevation = level.elevation;
+        row.enclosedKnown = true;
+        row.basement = levelIsBasement(level);
+        it = out.rows.insert(std::find_if(out.rows.begin(), out.rows.end(), [&](const AreaRow& r) { return r.elevation > level.elevation; }), std::move(row));
+      }
+      it->legalKnown = false;
+      notClosed.push_back(level.name);
+      noWalls.erase(std::remove(noWalls.begin(), noWalls.end(), level.name), noWalls.end());
+    }
+  }
   AreaRow loose;  // rooms whose marker is at no level's height
-  addRooms(loose, "");
+  addRooms(loose, [](const std::string& name) { return name.empty(); });
   if (loose.rooms > 0) out.rows.push_back(std::move(loose));
   // docs/163: balconies. Floor area only where the person said "count": added to the storey
   // whose level is at the balcony's floor.
@@ -7360,9 +7433,14 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     a.buildingText = c.buildingText;
     a.lookAt = c.lookAt;
     if (c.floorMm2 > 0.0) {
+      // Lane codereview4: the storey nearest the porch's floor, not a basement (its area was added to the basement's).
       AreaRow* lowest = nullptr;
+      double floorZ = -1e300;
+      if (const Object* porch = document.find(c.id); porch && !porch->shape.IsNull())
+        if (const Bnd_Box box = document.worldBounds(*porch); !box.IsVoid()) floorZ = box.CornerMax().Z();
+      const bool onGround = std::any_of(out.rows.begin(), out.rows.end(), [](const AreaRow& r) { return r.enclosedKnown && !r.basement; });
       for (AreaRow& r : out.rows)
-        if (r.enclosedKnown && (!lowest || r.elevation < lowest->elevation)) lowest = &r;
+        if (r.enclosedKnown && !(onGround && r.basement) && (!lowest || std::abs(r.elevation - floorZ) < std::abs(lowest->elevation - floorZ))) lowest = &r;
       if (lowest) {
         lowest->legalFloor += c.floorMm2;
         a.level = lowest->level;
@@ -7549,6 +7627,11 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     std::string names;
     for (const auto& n : noSlab) names += (names.empty() ? "" : "・") + n;
     out.legalNotes.push_back(names + "：床（スラブ）が無いので、壁で囲まれた所を全部床として数えた。");
+  }
+  if (!notClosed.empty()) {
+    std::string names;
+    for (const auto& n : notClosed) names += (names.empty() ? "" : "・") + n;
+    out.legalNotes.push_back("要確認：" + names + " は、壁が立っていますが閉じた範囲が無いので、床面積を出せません（延べ面積も未評価）。壁のすき間を閉じます。");
   }
   if (!noWalls.empty()) {
     std::string names;
@@ -10539,7 +10622,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     // over the model's was taken for the 2nd storey, and a basement for the 1st.
     std::vector<double> floors;
     for (const FloorLevel& l : buildingStoreys(document))
-      if (!levelIsBasement(l)) floors.push_back(l.elevation);
+      if (!levelIsBasement(document, l)) floors.push_back(l.elevation);
     const auto floorOf = [&](const std::string& id, std::size_t n) {
       for (const FloorLevel& l : levels)
         if (isFloor(l) && levelNameOfFloor(l.name, id)) return l.elevation;
@@ -12900,7 +12983,16 @@ bool levelIsStorey(const std::vector<FloorLevel>& levels, const FloorLevel& leve
   return !anyFloor || isFloorLevelName(level.name);
 }
 
-bool levelIsBasement(const FloorLevel& level) { return floorLevelStorey(level.name) < 0 || level.basement == "yes"; }
+bool levelIsBasement(const FloorLevel& level) { return level.basement == "yes" || (floorLevelStorey(level.name) < 0 && level.basement != "no"); }
+
+bool levelIsBasement(const Document& document, const FloorLevel& level) {
+  if (level.basement == "yes" || level.basement == "no") return level.basement == "yes";
+  const auto grounds = basementGrounds(document).grounds;
+  if (std::any_of(grounds.begin(), grounds.end(), [&](const BasementGround& g) { return level.elevation < g.z - 1.0; }))
+    for (const AreaRow& r : areaTable(document).rows)
+      if (r.enclosedKnown && std::abs(r.elevation - level.elevation) < 1.0 && (r.judgement.state == "地階" || r.judgement.state == "地階でない")) return r.basement;
+  return levelIsBasement(level);
+}
 
 std::vector<FloorLevel> buildingStoreys(const Document& document) {
   std::vector<FloorLevel> all, out;

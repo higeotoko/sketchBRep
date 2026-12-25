@@ -244,7 +244,8 @@ json setVisibleOf(doc::Modeler& m, const json& a) {
 }
 
 json newDocument(doc::Modeler& m, const json& a) {
-  if (!m.history().isClean() && !a.value("discard", false))
+  // (the changes of the batch it is in, not yet a step of their own: lane codereview4)
+  if ((!m.history().isClean() || m.history().groupChanged()) && !a.value("discard", false))
     throw ApiError("保存していない変更があります。先に save で保存するか、捨ててよい時だけ discard: true にします");
   m.newDocument();
   return json{{"objects", m.document().objects().size()}};

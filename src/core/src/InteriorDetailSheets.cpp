@@ -717,10 +717,12 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
     std::string text;
   };
   std::vector<Air> airs;
+  constexpr double kBack[] = {100.0, 180.0, 259.0};  // lane codereview4: from the wall's outer face too, as far as onWall looks
   for (const Modeler::DeviceInfo& d : house.air) {
     const double flow = gp_Vec(*d.airflow).Dot(way) * (d.kind == "supply_vent" ? -1.0 : 1.0);
     const double z = d.position.Z();
-    if (flow < 0.7 || z < floor || z > top + 1.0 || !holds(r.outline, d.position.X() - 100.0 * way.X(), d.position.Y() - 100.0 * way.Y())) continue;
+    if (flow < 0.7 || z < floor || z > top + 1.0 || std::none_of(std::begin(kBack), std::end(kBack), [&](double back) { return holds(r.outline, d.position.X() - back * way.X(), d.position.Y() - back * way.Y()); }))
+      continue;
     const double u = across(d.position);
     if (!onWall(u, along(d.position))) continue;
     const gp_Pnt2d at(u, z);

@@ -5,7 +5,7 @@
 
 Per house and build: the set of each purpose as DXF files (every line and word of every sheet; the date fixed),
 check_drawing_set, permit_checks stage by stage, and then once more after a wall was moved 10 mm (with what was kept of the
-first set) and after that was undone. Compared byte by byte; what is not the same is told by name, exit code 1. The ids given
+first set) and after that was undone. Compared byte by byte; what is not the same, or was refused, is told by name, exit code 1. The ids given
 at random to new objects are numbered in their order.
 """
 import argparse
@@ -23,8 +23,11 @@ from measure_house import House, kind_of, objects  # noqa: E402
 ID = re.compile(rb"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 
+REFUSED = "(refused)"  # the names of what was refused, beside the answers
+
+
 def answers(cli, file, purposes):
-    out = {}
+    out, refused = {}, []
     with open(file, "rb") as f:
         known = set(ID.findall(f.read()))
     with tempfile.TemporaryDirectory() as place:
@@ -40,6 +43,7 @@ def answers(cli, file, purposes):
             try:
                 keep(name, json.dumps(house.call(command, **given), sort_keys=True).encode())
             except RuntimeError as why:
+                refused.append(name)
                 keep(name, str(why).encode())
 
         def drawn(when, some):
@@ -64,6 +68,7 @@ def answers(cli, file, purposes):
         house.call("undo")
         drawn("undone, ", purposes[:1])
         house.close()
+    out[REFUSED] = tuple(refused)
     return out
 
 
@@ -81,9 +86,10 @@ def main():
         jobs = [(file, pool.submit(answers, args.before, file, purposes), pool.submit(answers, args.after, file, purposes)) for file in args.files]
         for file, a, b in jobs:
             a, b = a.result(), b.result()
+            no = sorted(set(a.pop(REFUSED)) | set(b.pop(REFUSED)))  # refused by both in the same words is not "the same drawings"
             differ = sorted(name for name in a.keys() | b.keys() if a.get(name) != b.get(name))
-            print(f"{os.path.basename(file)}: {len(a)} sheets and answers, {len(differ)} not the same {differ[:12]}", flush=True)
-            wrong += len(differ)
+            print(f"{os.path.basename(file)}: {len(a)} sheets and answers, {len(differ)} not the same {differ[:12]}, {len(no)} refused {no[:12]}", flush=True)
+            wrong += len(differ) + len(no)
     sys.exit(1 if wrong else 0)
 
 

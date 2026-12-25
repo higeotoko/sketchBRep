@@ -825,22 +825,25 @@ std::optional<Foot> foot(const Details& d, const Wall& w, double from, double in
   return f;
 }
 void footRows(const Details& d, const Wall& w, draw::Table& t) {
-  std::string kind, insulated = foundationInsulationWithScope(d.document);
+  std::string insulated = foundationInsulationWithScope(d.document);
+  std::vector<std::string> kinds;  // lane codereview4: every foundation's, not the last one's beside the first one's depth
   for (const Object& root : d.document.objects()) {
     const json plan = json::parse(attr(root, "foundation_plan"), nullptr, false);
     if (!plan.is_object() || !plan.contains("inputs") || !plan.at("inputs").is_object()) continue;
     const json& in = plan.at("inputs");
     const std::string type = in.value("type", std::string("strip"));
-    kind = type == "mat" ? "べた基礎" : type == "pads" ? "独立基礎" : "布基礎";
+    std::string kind = type == "mat" ? "べた基礎" : type == "pads" ? "独立基礎" : "布基礎";
     if (type != "pads") kind += "　立上り 幅 " + mm(in.value("stem_width", 150.0));
     // Lane refcompare3: and what is under the ground, which the drawing's window ends over.
     if (type == "mat") kind += "・耐圧盤 厚 " + mm(in.value("slab_thickness", 150.0));
     else if (type != "pads") kind += "・底盤 幅 " + mm(in.value("footing_width", 450.0)) + " 厚 " + mm(in.value("footing_thickness", 150.0));
+    if (std::find(kinds.begin(), kinds.end(), kind) == kinds.end()) kinds.push_back(kind);
   }
   const std::string sheet = foundationDetailTitle(d.document);
-  if (!kind.empty()) t.rows.push_back({"基礎", kind + (sheet.empty() ? "" : "（寸法・配筋は" + sheet + "）")});
+  for (const std::string& kind : kinds) t.rows.push_back({"基礎", kind + (sheet.empty() ? "" : "（寸法・配筋は" + sheet + "）")});
   if (const auto depth = foundationDepth(d.document)) {
-    if (depth->ground && depth->bottom < *depth->ground) t.rows.push_back({"根入れ深さ", mm(*depth->ground - depth->bottom) + "（GL から基礎の下端まで）"});
+    if (foundationDepthsDiffer(d.document)) t.rows.push_back({"根入れ深さ", "基礎ごとに違う（基礎の詳細図・基礎伏図）"});
+    else if (depth->ground && depth->bottom < *depth->ground) t.rows.push_back({"根入れ深さ", mm(*depth->ground - depth->bottom) + "（GL から基礎の下端まで）"});
     t.rows.push_back({"基礎の下（地業）", groundWorkWords(d.document)});
   }
   if (!insulated.empty()) t.rows.push_back({"基礎断熱", insulated});

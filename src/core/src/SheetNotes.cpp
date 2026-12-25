@@ -730,7 +730,7 @@ std::vector<std::string> coverNotes(const Document& document) {
   if (!get("structure").empty()) what += (what.empty() ? "" : "・") + get("structure");
   std::set<long long> floors;  // the storeys: the levels named "...FL", one per height
   for (const FloorLevel& l : buildingStoreys(document))  // lane lawaudit1
-    if (!levelIsBasement(l)) floors.insert(std::llround(l.elevation));
+    if (!levelIsBasement(document, l)) floors.insert(std::llround(l.elevation));
   if (!floors.empty()) what += (what.empty() ? "" : "・") + std::string("地上 ") + std::to_string(floors.size()) + " 階";
   const AreaTable areas = areaTable(document);
   if (areas.legalTotal > 0) what += "・延べ面積 " + fixed(permitTotalFloorArea(document, areas), 2) + " m²";  // lane sectab: as the outline

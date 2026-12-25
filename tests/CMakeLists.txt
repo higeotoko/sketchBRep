@@ -184,6 +184,7 @@ add_executable(sbr_core_tests
   test_codereview1.cpp  # docs/lanes/codereview1.md
   test_codereview2.cpp  # docs/lanes/codereview2.md
   test_codereview3.cpp  # docs/lanes/codereview3.md
+  test_codereview4.cpp  # docs/lanes/codereview4.md
   test_wallsafe1.cpp  # docs/lanes/wallsafe1.md (the wall quantity and the N value on the unsafe side)
   test_foundation.cpp
   test_foundation_supports.cpp
