@@ -14,6 +14,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/draw/Drawing.h"
+#include "sbr/draw/SheetCheck.h"
 
 using namespace sbr;
 using namespace sbr::doc;
@@ -197,6 +198,100 @@ TEST_F(RefBuild1, AFramingPlanMayBeChosenAtOneToSixty) {
 }
 
 // A house far from its boundaries: the construction set's elevation keeps 1:100 without them; the application's has them.
+// docs/406 その 31 (the owner's answer「1:60 で 1 枚」): a one-storey house's framing plan too large for A3 at 1:50 is whole at
+// 1:60, its sheet, title block, list and note at one scale; one that fits stays at 1:50; too large at 1:60 too: in parts at
+// 1:50 as before; the person's own scale, and a house of two storeys, as before.
+struct OneStoreyPlans : RefBuild1 {
+  struct Got {
+    std::string name;
+    double scale = 0;
+    std::vector<std::string> words;
+    std::vector<double> heights;
+    bool crowded = false;
+  };
+  std::vector<Got> plans(int x, int y, int storeys, const std::string& purpose, double chosen = 0) {
+    ok("generate_frame", {{"preview", false}, {"expected_revision", m.history().revision()},
+                          {"inputs", {{"x_bays", x}, {"y_bays", y}, {"storeys", storeys}, {"roof", "gable"}, {"ridge_axis", "x"}}}});
+    if (chosen > 0) ok("set_sheet_scales", {{"scales", {{"framing", chosen}}}});
+    DrawingSetSpec spec;
+    spec.paper = "A3";
+    spec.purpose = purpose;
+    const auto set = drawingSet(m.document(), spec);
+    EXPECT_TRUE(set) << set.error();
+    std::vector<Got> out;
+    if (!set) return out;
+    list.clear();
+    for (std::size_t k = 0; k < set->sheets.size(); ++k) {
+      Got g{set->names[k], set->sheets[k].scale, {}, {}, false};
+      for (const auto& i : set->sheets[k].items)
+        if (i.kind == draw::Item::Kind::Text) {
+          g.words.push_back(i.text);
+          g.heights.push_back(i.height);
+        }
+      if (g.name.find("図面リスト") != std::string::npos) list = g.words;
+      if (g.name.find("伏図") == std::string::npos || g.name.find("部材符号表") != std::string::npos || g.name.find("天井") != std::string::npos ||
+          g.name.find("屋根伏図") != std::string::npos)
+        continue;
+      for (const auto& f : draw::checkSheet(set->sheets[k], 500)) g.crowded = g.crowded || f.kind == "text_on_text";
+      out.push_back(std::move(g));
+    }
+    EXPECT_FALSE(out.empty());
+    return out;
+  }
+  static bool says(const std::vector<std::string>& words, const std::string& text) {
+    return std::any_of(words.begin(), words.end(), [&](const std::string& w) { return w.find(text) != std::string::npos; });
+  }
+  std::vector<std::string> list;
+};
+
+struct OneStoreyPlansOf : OneStoreyPlans, testing::WithParamInterface<std::string> {};
+
+TEST_P(OneStoreyPlansOf, TooLargeAtOneToFiftyIsWholeAtOneToSixty) {
+  {
+    const std::string purpose = GetParam();
+    int sixty = 0;
+    for (const auto& g : plans(12, 13, 1, purpose)) {
+      EXPECT_EQ(g.name.find("（1/"), std::string::npos) << purpose << g.name;
+      if (g.scale == 60.0) {
+        ++sixty;
+        EXPECT_TRUE(says(g.words, "S=1:60")) << g.name;
+        EXPECT_TRUE(says(g.words, "1:60 (A3)")) << g.name;
+        EXPECT_TRUE(says(g.words, "1:50 では A3 に入らないため、1:60 で描いています。")) << g.name;
+        EXPECT_FALSE(says(g.words, "S=1:50")) << g.name;
+        EXPECT_FALSE(g.crowded) << g.name;
+        for (std::size_t k = 0; k < g.words.size(); ++k) EXPECT_GE(g.heights[k], 2.5 - 1e-6) << g.name << ": " << g.words[k];
+      }
+    }
+    EXPECT_GE(sixty, 1) << purpose;
+    EXPECT_TRUE(says(list, "1:60")) << purpose;
+  }
+}
+INSTANTIATE_TEST_SUITE_P(RefBuild1, OneStoreyPlansOf, testing::Values(std::string("all"), std::string("submit"), std::string(kConstructionPurpose)));
+
+TEST_F(OneStoreyPlans, OneThatFitsStaysAtOneToFifty) {
+  for (const auto& g : plans(6, 5, 1, "all")) {
+    EXPECT_DOUBLE_EQ(g.scale, 50.0) << g.name;
+    EXPECT_FALSE(says(g.words, "1:60")) << g.name;
+  }
+}
+
+TEST_F(OneStoreyPlans, TooLargeAtOneToSixtyIsInPartsAtOneToFifty) {
+  int parts = 0;
+  for (const auto& g : plans(24, 4, 1, "all")) {
+    EXPECT_DOUBLE_EQ(g.scale, 50.0) << g.name;
+    parts += g.name.find("（1/") != std::string::npos;
+  }
+  EXPECT_GE(parts, 1);
+}
+
+TEST_F(OneStoreyPlans, TheScaleChosenIsKept) {
+  for (const auto& g : plans(12, 13, 1, "all", 50)) EXPECT_DOUBLE_EQ(g.scale, 50.0) << g.name;
+}
+
+TEST_F(OneStoreyPlans, TwoStoreysAreAsBefore) {
+  for (const auto& g : plans(12, 13, 2, "all")) EXPECT_DOUBLE_EQ(g.scale, 50.0) << g.name;
+}
+
 TEST_F(RefBuild1, TheConstructionElevationKeepsItsScale) {
   ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", 550}}}}});
   ok("create_wall", {{"points", {{0, 0}, {10000, 0}, {10000, 8000}, {0, 8000}, {0, 0}}}, {"thickness", 120}, {"base", 0}, {"height", 3200}});

@@ -41,6 +41,10 @@ struct FramingPart {
 };
 std::vector<FramingPart> framingParts(const Document& document, const draw::ViewSpec& spec, const draw::View& made, double scale,
                                       const std::string& paper);
+// Lane refbuild1 (docs/406 その 31): the same plan whole on one sheet of `paper` at `scale` (within its own members' extent
+// when that is what fits), with `note` on it (counted in what must fit); nothing when it does not fit whole.
+std::optional<FramingPart> framingWhole(const Document& document, const draw::ViewSpec& spec, const draw::View& made, double scale,
+                                        const std::string& paper, const std::string& note);
 
 // When the drawing's member marks crowd at `scale` on `paper` (the layout's note), the marks as symbols and the table
 // of the symbols put in `beside`. Returns whether it did.
