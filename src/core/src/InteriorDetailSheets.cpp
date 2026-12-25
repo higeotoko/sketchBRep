@@ -851,8 +851,8 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
     board.take({u - arm, z - arm, u + arm, z + arm});
     out.hood = true;
     const std::string text = "レンジフード H" + mm(z - floor);
-    const double w = wordsWidth(text, kSmall) * sp, h = kSmall * sp;
-    if (const auto at = board.place(w, h, {look.u0, std::max(floor, z - 12 * h), look.u1, std::min(top, z + 6 * h)}, gp_Pnt2d(u, z + arm + h))) board.write(*at, text, kSmall);
+    const double w = wordsWidth(text, kMark) * sp, h = kMark * sp;
+    if (const auto at = board.place(w, h, {look.u0, std::max(floor, z - 12 * h), look.u1, std::min(top, z + 6 * h)}, gp_Pnt2d(u, z + arm + h))) board.write(*at, text, kMark);
     else out.unplaced.push_back(text);
   }
 
