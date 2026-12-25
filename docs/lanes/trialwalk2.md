@@ -53,3 +53,4 @@
 
 - `GuiGuideFix1::rectangleCornerByNumbers`：数字で作った大きな矩形が画面に合わない。大きな矩形が前の小さい矩形を囲むと、面はその分の穴を持つ。角を数える所が穴の角（画面の中）まで数え、「見えている」と判断していた。外側の輪郭だけを数える。前の 2 回の直し（表示の更新待ち、モデルから大きさを取る）は原因ではなかった。
 - `Fixtures.AFixtureBeforeADoorIsTold`：試験の `front` は `[dx, dy]` の 2 つ。3 つ渡していた試験の誤り。
+- 9a200c8d の流しでは矩形も器具も緑。残りは `gui_uxwalk1` の新しい 2 本。`bearingWallsWithNothingChosen` は試験の誤り（`create_wall` は始点を繰り返して閉じる。壁が 3 枚だった）。`aRoomTypedBringsItsUseAndTheNextRow` は原因を 1 つに絞れていない：書いたマスを枠の角の少し内側で探し、見つからなければ今のマスとし、試験は書き込みを待つ形にした。
