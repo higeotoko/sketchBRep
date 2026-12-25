@@ -15,6 +15,10 @@ namespace sbr::construction {
 const nlohmann::json& panelData();
 // The 別表第二 item ("1".."14") of a wall table row: its table2_item, or the item whose row is `spec`. "" when none.
 std::string panelItemOf(const nlohmann::json& entry, const std::string& spec);
+
+// Lane refbuild1: whether the two rows of the wall table are both 面材 of 告示1100号 第一第二号 (別表第二), the pair a wall with
+// 面材 on both faces is made of (第一第十三号・別表第十一(一): 第二号〜第六号の壁のうち一 with 第二号〜第六号の壁のうち一).
+bool pairedBoards(const nlohmann::json& a, const std::string& specA, const nlohmann::json& b, const std::string& specB);
 // The panel spec filled in: what is given ({material, thickness_mm, nail, edge_spacing_mm, field_spacing_mm, exterior,
 // grade, side, sheet_width_mm, sheet_height_mm}), else the host wall's 面材 layer (its thickness: `layers` is the wall's
 // wall_layers [{name, thickness, role}]), else the row's own (the first material, its least thickness, the first nail,

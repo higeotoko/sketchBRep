@@ -427,7 +427,7 @@ double givenThickness(const std::string& words, bool* all) {
   return sum;
 }
 
-std::vector<SiteFit> siteFits(const Document& document) {
+static std::vector<SiteFit> siteFitsMade(const Document& document) {
   std::vector<SiteFit> out;
   passageFits(document, out);
   underfloorFits(document, out);
@@ -456,6 +456,10 @@ std::vector<SiteFit> siteFits(const Document& document) {
     out.push_back(std::move(f));
   }
   return out;
+}
+// Lane perf7: asked for by every plan for the work and by several tables: worked out once while the model stays.
+std::vector<SiteFit> siteFits(const Document& document) {
+  return document.kept<std::vector<SiteFit>>("site_fits", [&] { return siteFitsMade(document); });
 }
 
 std::vector<std::string> siteFitNotes(const std::vector<SiteFit>& fits, const std::string& sheet) {

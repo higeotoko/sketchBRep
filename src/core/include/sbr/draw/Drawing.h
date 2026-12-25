@@ -505,6 +505,10 @@ DrawingsKept drawingsKept(const ViewCache& cache);
 // every bit those of the view made alone. Gives how many hidden lines were worked out. Nothing is done (each view is made
 // when asked for, one after another, as before) with drawingThreads() 1 or no worker program.
 int prepareHiddenLines(const doc::Document& document, const std::vector<ViewSpec>& specs);
+// Lane perf7 (docs/lanes/perf7.md): views each of a document of its own (a part of the model: the 展開図's looks), made as
+// makeView makes them, in the order given, their hidden lines at once as prepareHiddenLines does (under the same conditions;
+// else one after another). The documents must stay as they are while this runs.
+std::vector<Result<View>> makeViews(const std::vector<std::pair<const doc::Document*, ViewSpec>>& asked);
 // How many at once: set (setDrawingThreads, 0: not set), else the environment's SBR_DRAWING_THREADS, else the cores less
 // one (at most 16). 1: one after another (no worker is started). The workers: this less one.
 int drawingThreads();
@@ -591,6 +595,10 @@ Result<Sheet> tablesSheet(const std::vector<Table>& tables, const SheetSpec& spe
 // Lane readfix: too wide, its long cells are broken into lines first (its rows whole on one sheet), and only when that
 // takes more sheets or leaves columns too narrow to read are the columns split.
 std::vector<Table> fitTable(const Table& table, const SheetSpec& spec);
+// Lane refbuild1: a long, narrow table (部材符号表) in columns side by side: the columns of each sheet (tablesSheet draws the
+// continued columns of one table next to each other), the first titled with the sheet's number, the others 「（つづき）」.
+// Empty when two columns do not fit the paper's width, or it takes no fewer sheets than fitTable's `pages`.
+std::vector<std::vector<Table>> fitTableColumns(const Table& given, const SheetSpec& spec, std::size_t pages);
 
 // The paper the view fits at that scale ("auto": the smallest A4..A1 that
 // holds it with the title block, else A1 with a note).

@@ -301,7 +301,7 @@ sbr::Status Modeler::setFireSpreadConditions(const FireSpreadConditions& conditi
   return Status::success();
 }
 
-FireSpreadStudy fireSpreadStudy(const Document& document, bool contours, bool openings) {
+static FireSpreadStudy fireSpreadStudyMade(const Document& document, bool contours, bool openings) {
   FireSpreadStudy out;
   const auto& site = document.settings().siteBoundary;
   const auto* outline = site ? document.find(site->outline) : nullptr;
@@ -373,6 +373,10 @@ FireSpreadStudy fireSpreadStudy(const Document& document, bool contours, bool op
     }
   }
   return out;
+}
+FireSpreadStudy fireSpreadStudy(const Document& document, bool contours, bool openings) {  // lane perf7: worked out once while the model stays
+  const std::string name = std::string("fire_spread_study:") + (contours ? "c" : "") + (openings ? "o" : "");
+  return document.kept<FireSpreadStudy>(name, [&] { return fireSpreadStudyMade(document, contours, openings); });
 }
 
 std::string fireSpreadStatus(FireSpreadStudy::Status status) {

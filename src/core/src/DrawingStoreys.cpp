@@ -45,6 +45,11 @@ std::pair<double, double> storeyOfCut(const doc::Document& document, double cutZ
     if (l.elevation <= cutZ + 1e-6) bottom = std::max(bottom, l.elevation);
     else top = std::min(top, l.elevation);
   }
+  // Lane refbuild1: the lowest storey takes in what is within 1 m under its floor level (the rooms and the openings of a floor
+  // some steps down): a terrace window and the room there were left off the plans. An upper storey's floor is as it was: a
+  // window high in the storey below is not its own.
+  if (std::isfinite(bottom) && std::none_of(document.settings().levels.begin(), document.settings().levels.end(), [&](const doc::FloorLevel& l) {
+        return doc::isFloorLevelName(l.name) && l.elevation < bottom - 1e-6; })) bottom -= 1000.0;
   if (!std::isfinite(bottom)) bottom = cutZ - (depth > 0 ? depth : 1500.0);
   if (!std::isfinite(top)) top = cutZ + 3000.0;
   return {bottom, top};

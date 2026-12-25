@@ -150,7 +150,7 @@ Table slopedBeamTable(const doc::Document& document, const ViewSpec& spec);
 
 // Lane drawfix2 (DrawingStoreys.cpp, docs/453 D-8): the storey a plan cut at `cutZ` draws: from the highest floor level
 // (…FL) at or under the cut to the next one over it. Without a floor level under it, `depth` under the cut (1500 when 0);
-// without one over it, 3000 over the cut.
+// without one over it, 3000 over the cut. The lowest storey from 1000 under its level (lane refbuild1: a floor steps down).
 std::pair<double, double> storeyOfCut(const doc::Document& document, double cutZ, double depth);
 // D-9: the floor of the storey a plan draws (its floor boards and slabs within 400 under `floorZ`; without any, the box of
 // the storey's own walls), and what a body of a storey below is on that plan: a roof whose eaves are under the floor is

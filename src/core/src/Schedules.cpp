@@ -668,7 +668,11 @@ bool namedAsVoid(const std::string& roomName) {
   return false;
 }
 
-RoomSchedule roomSchedule(const Document& document) {
+static RoomSchedule roomScheduleMade(const Document& document);
+RoomSchedule roomSchedule(const Document& document) {  // lane perf7: worked out once while the model stays
+  return document.kept<RoomSchedule>("room_schedule", [&] { return roomScheduleMade(document); });
+}
+static RoomSchedule roomScheduleMade(const Document& document) {
   RoomSchedule out;
   const std::vector<RoomInfo> rooms = Modeler::roomsIn(document);
   for (const RoomInfo& r : rooms) {
@@ -7587,7 +7591,7 @@ static std::vector<TopoDS_Shape> coversOver(const Document& document, double flo
   return out;
 }
 
-static AreaTable measureAreas(const Document& document, detail::AreaGeometry* evidence = nullptr) {
+static AreaTable measureAreasMade(const Document& document, detail::AreaGeometry* evidence) {
   AreaTable out;
   const RoomSchedule rooms = roomSchedule(document);
   std::vector<FloorLevel> levels = document.settings().levels;
@@ -7637,7 +7641,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
   };
   std::vector<std::string> basementsLeftOut, basementsKept;
   std::vector<TopoDS_Shape> storeyPlans;  // within the wall lines, per storey (for the building area)
-  std::vector<std::string> noSlab, voids, noWalls, withoutFloor, roofDecks;
+  std::vector<std::string> noSlab, voids, noWalls, withoutFloor, roofDecks, stepped;
   const auto insideOutline = [](const std::vector<gp_Pnt>& outline, const gp_Pnt& at) {
     bool inside = false;
     for (std::size_t i = 0, j = outline.size() - 1; i < outline.size(); j = i++) {
@@ -7657,6 +7661,15 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     const double apart = std::abs(level.elevation - r.at.Z());
     return apart <= 1000.0 && std::none_of(levels.begin(), levels.end(), [&](const FloorLevel& l) {
       return isFloor(l) && &storeyOf(l) != &level && std::abs(l.elevation - r.at.Z()) < apart - 1e-6; });
+  };
+  // Lane refbuild1: a floor whose top is on no level (a living room some steps down, a raised floor) is the floor of the floor
+  // level within 1 m of it (the nearest, as standsOn reads a room there): it was left out of the 床面積 as if a 吹抜け.
+  const auto stepOf = [&](const Object& slab, const Bnd_Box& box, const FloorLevel& level) -> std::optional<double> {
+    if (!attribute(slab, "top_level").empty() || !isFloor(level)) return std::nullopt;
+    const double top = box.CornerMax().Z(), apart = std::abs(level.elevation - top);
+    if (apart > 1000.0 || std::any_of(levels.begin(), levels.end(), [&](const FloorLevel& l) {
+          return isFloor(l) && &storeyOf(l) != &level && std::abs(l.elevation - top) < apart - 1e-6; })) return std::nullopt;
+    return top - level.elevation;
   };
   for (const FloorLevel& level : levels) {
     if (&storeyOf(level) != &level) continue;
@@ -7808,11 +7821,21 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
         const std::string top = attribute(o, "top_level");
         bool here = false;
         for (const FloorLevel& l : levels) here |= l.id == top && &storeyOf(l) == &level;
-        if (!here) continue;
+        if (!here && !top.empty()) continue;
         const TopoDS_Shape world = document.worldShape(o);
         const Bnd_Box box = geom::exactBounds(world);
         if (box.IsVoid()) continue;
-        if (const auto s = sliceOf(world, (box.CornerMin().Z() + box.CornerMax().Z()) / 2)) floorParts.push_back(*s);
+        const std::optional<double> step = here ? std::nullopt : stepOf(o, box, level);
+        if (!here && !step) continue;
+        const auto s = sliceOf(world, (box.CornerMin().Z() + box.CornerMax().Z()) / 2);
+        if (!s) continue;
+        floorParts.push_back(*s);
+        if (step && enclosedSlice)  // told, when some of it is within the walls
+          if (KeptArguments<BRepAlgoAPI_Common> common(*enclosedSlice, *s); common.IsDone() && !common.HasErrors() && geom::volume(common.Shape()) > 1e4) {
+            char high[32];
+            std::snprintf(high, sizeof high, "%+.0f mm", *step);
+            stepped.push_back((o.name.empty() ? "床" : o.name) + "（" + level.name + " " + high + "、" + m2(geom::volume(common.Shape())) + "）");
+          }
       } else if (kind == "stair") {
         // A stair arriving at this floor: its plan counts here too (the opening it needs is floor).
         const auto spec = stairInWorld(document, o);
@@ -8276,6 +8299,11 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     out.legalNotes.push_back(names + "：室があるのに床（スラブ）が無いので、壁で囲まれた所を床として数えた（床の無い階と同じ扱い）。"
                                      "吹抜けなら室を外し、床ならスラブを描く（工程 3 で要確認）。");
   }
+  if (!stepped.empty()) {  // lane refbuild1
+    std::string names;
+    for (const auto& n : stepped) names += (names.empty() ? "" : "・") + n;
+    out.legalNotes.push_back("段差のある床：階の高さから 1 m 以内で上下する床を、その階の床面積に入れた：" + names + "。");
+  }
   if (!voids.empty()) {
     std::string names;
     for (const auto& n : voids) names += (names.empty() ? "" : "・") + n;
@@ -8460,6 +8488,17 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
   if (!everyKnown) out.legalNotes.push_back("床面積を出せない階がある（形を直接変えて壁として読めない壁がある）：その階と延べ面積は未評価。");
   (void)stairsArriving;
   return out;
+}
+// Lane perf7: the table, the floors' extents and the 求積図 of one making (the shapes are read only).
+static AreaTable measureAreas(const Document& document, detail::AreaGeometry* evidence = nullptr) {
+  using Measured = std::pair<AreaTable, detail::AreaGeometry>;
+  const auto measured = document.kept<std::shared_ptr<const Measured>>("measured_areas", [&] {
+    auto made = std::make_shared<Measured>();
+    made->first = measureAreasMade(document, &made->second);
+    return std::shared_ptr<const Measured>(std::move(made));
+  });
+  if (evidence) *evidence = measured->second;
+  return measured->first;
 }
 
 // Lane permitspeed: kept with the document (Document::kept): the permit workflow's stages ask for it 7-16 times each.
@@ -8798,7 +8837,7 @@ std::vector<FireRoomRow> fireRoomVentilation(const Document& document) {
   return out;
 }
 
-std::vector<VentilationPathRow> ventilationPaths(const Document& document) {
+static std::vector<VentilationPathRow> ventilationPathsMade(const Document& document) {
   std::vector<VentilationPathRow> out;
   const auto devices = Modeler::devicesIn(document);
   if (devices.empty()) return out;
@@ -8960,6 +8999,9 @@ std::vector<VentilationPathRow> ventilationPaths(const Document& document) {
     out.push_back(std::move(row));
   }
   return out;
+}
+std::vector<VentilationPathRow> ventilationPaths(const Document& document) {  // lane perf7: worked out once while the model stays
+  return document.kept<std::vector<VentilationPathRow>>("ventilation_paths", [&] { return ventilationPathsMade(document); });
 }
 
 namespace {
@@ -10462,6 +10504,27 @@ struct DrawingSetCache {
     // block): the AI lists a sheet's words and checks it one call after the other.
     std::shared_ptr<const DrawingSet> last;
     std::string lastKey;
+    // Lane perf7: the sets made before it of the same model (the AI looks at submit, then construction, then submit again),
+    // the last used at the end; dropped with `last` when the model or a setting changes.
+    std::vector<std::pair<std::string, std::shared_ptr<const DrawingSet>>> earlier;
+    // The set of that key when it is kept: made the last one again.
+    std::shared_ptr<const DrawingSet> take(const std::string& key) {
+      if (last && lastKey == key) return last;
+      for (auto it = earlier.begin(); it != earlier.end(); ++it) {
+        if (it->first != key) continue;
+        const auto found = std::move(*it);
+        earlier.erase(it);
+        keep(found.first, found.second);
+        return last;
+      }
+      return nullptr;
+    }
+    void keep(const std::string& key, std::shared_ptr<const DrawingSet> set) {
+      if (last && lastKey != key) earlier.emplace_back(lastKey, std::move(last));
+      if (earlier.size() > 2) earlier.erase(earlier.begin());  // three in all: a set of a house is tens of MB
+      last = std::move(set);
+      lastKey = key;
+    }
     std::uint64_t used = 0;
   };
   std::mutex entries;
@@ -10626,6 +10689,7 @@ std::string broughtUpTo(DrawingSetCache::Entry& c, const Document& document, con
     c.model = std::make_shared<const Document>(document);
     c.settings = now;
     c.last.reset();
+    c.earlier.clear();
   }
   return wholeKeyOf(c, document, given);
 }
@@ -10701,13 +10765,13 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
   DrawingSetCache::Entry& c = *entry;
   std::lock_guard<std::mutex> cacheBusy(c.busy);
   const std::string wholeKey = broughtUpTo(c, document, given);
-  if (c.last && c.lastKey == wholeKey) return *c.last;
+  if (const auto set = c.take(wholeKey)) return *set;
   // Lane perfdrawings2: the views of this model as made before, by their whole spec; of the views made again, the hidden
   // lines, cuts and papers that are made of the same things (draw::ViewReplay, DrawMemo.h).
   draw::ViewReplay replay(c.views, std::to_string(c.viewsGeneration), &document);
   const std::string planKey = planKeyOf(c, document, given);
   Result<DrawingSet> made = drawingSetMade(document, given, &planKey);
-  if (made) c.last = std::make_shared<const DrawingSet>(*made), c.lastKey = wholeKey;
+  if (made) c.keep(wholeKey, std::make_shared<const DrawingSet>(*made));
   else c.last.reset();
   return made;
 }
@@ -10760,7 +10824,7 @@ Result<DrawingSetSheet> drawingSetSheet(const Document& document, const DrawingS
     std::lock_guard<std::mutex> cacheBusy(c.busy);
     const std::shared_ptr<const DrawingSet> before = c.last;  // of the model as it was, for the name of a number
     const std::string wholeKey = broughtUpTo(c, document, given);
-    if (c.last && c.lastKey == wholeKey) return fromSet(*c.last);
+    if (const auto set = c.take(wholeKey)) return fromSet(*set);
     std::string name = wanted;
     bool byNumber = false;
     if (before)
@@ -11031,6 +11095,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       if (q.name != name || spec.kind != draw::ViewKind::Elevation) continue;
       if (!q.slantSheet.empty())
         v.calculationNotes.push_back("道路斜線は、4 面の立面図の縮尺をそろえるため、この図には描かず「" + q.slantSheet + "」に描いています。");
+      if (q.view && q.view->withoutSite && spec.withoutSite)  // lane refbuild1
+        v.calculationNotes.push_back("敷地境界線・道路は配置図に描いています（この図は縮尺を保つため、建物のまわりだけ）。");
       const double chosen = q.chosenScale > 0 ? q.chosenScale : 0.0;
       if (q.scaleGroup == "立面図" && chosen > 0 && q.scale > chosen + 0.5) {
         char words[200];
@@ -11453,6 +11519,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       view.insulation = true;
       view.fill = false;
       view.title = "断熱範囲図（" + c.label + "-" + c.label + " 断面）";
+      view.withoutSite = true;  // lane refbuild1: the building alone (its level lines ran out to the site's ends, the building small)
       planned.push_back({view.title, view, std::nullopt, {}});
     }
     // docs/223: the insulation specification table on each insulation sheet.
@@ -11551,6 +11618,18 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     planned.insert(planned.begin() + 1, std::move(p));
   }
   // docs/289: the timber framing plans (伏図) when the frame has members under their tags.
+  if (!only && !enough()) {  // lane perf7: their hidden lines at once, as the other drawings' (asked for below, each by the same spec)
+    std::vector<draw::ViewSpec> framingViews;
+    for (const char* preset : {"foundation", "first_floor", "second_floor", "roof"})
+      if (const auto whole = draw::framingView(document, preset, "", false, {}))
+        for (const draw::ViewSpec& sheet : draw::detail::roofFramingSheets(document, *whole)) {
+          draw::ViewSpec at = markedAtScale(sheet, sheetScaleFor(chosenScales, "framing", sheet.title, spec.scale));
+          at.forWork = spec.purpose == kConstructionPurpose;
+          at.workInFull = construction;
+          framingViews.push_back(std::move(at));
+        }
+    draw::prepareHiddenLines(document, framingViews);
+  }
   if (!enough())
   for (const char* preset : {"foundation", "first_floor", "second_floor", "roof"}) {
     const auto whole = draw::framingView(document, preset, "", false, {});
@@ -12382,6 +12461,14 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       auto pages = draw::fitTable(*planned[pi].table, pageSpec);
       if (pages.size() > 1) {
         std::vector<Planned> split;
+        // Lane refbuild1: a narrow table in columns side by side, where that takes fewer sheets (部材符号表: a third of the A3's width).
+        if (auto sheets = draw::fitTableColumns(*planned[pi].table, pageSpec, pages.size()); !sheets.empty() && planned[pi].beside.empty()) {
+          for (auto& columns : sheets) {
+            split.push_back({columns.front().title, std::nullopt, columns.front(), {columns.begin() + 1, columns.end()}});
+            split.back().keepOnly = planned[pi].keepOnly;
+            split.back().keepBasis = planned[pi].keepBasis;
+          }
+        } else
         for (auto& page : pages) {
           split.push_back({page.title, std::nullopt, page, {}});
           split.back().keepOnly = planned[pi].keepOnly;  // lane submitset
@@ -12598,6 +12685,21 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       }
       // docs/378: a drawing that still runs off, at the next smaller scale: made again for it, so its words are
       // placed where they are clear at that scale.
+      // Lane refbuild1: an elevation of the construction set that runs off for the site's far lines (boundary, road) is drawn
+      // of the building alone, at its scale; the site's lines are the 配置図's (the application's elevations keep them).
+      if (construction && fixedPaper && laid && laid->overflows && p.view && p.view->kind == draw::ViewKind::Elevation && !p.view->withoutSite &&
+          p.scaleGroup == "立面図" && document.settings().siteBoundary) {
+        planned[pi].view->withoutSite = p.view->withoutSite = true;
+        if (auto alone = viewAt(sheetSpec.scale)) {
+          auto again = draw::layoutSheetWithTables(*alone, planned[pi].beside, sheetSpec);
+          if (again && !again->overflows) {
+            named = std::move(alone);
+            laid = std::move(again);
+          } else {
+            planned[pi].view->withoutSite = p.view->withoutSite = false;
+          }
+        }
+      }
       const double base = sheetSpec.scale;
       for (double step : {1.5, 2.0, 2.5, 3.0}) {
         if (!fixedPaper || !laid || !laid->overflows) break;
@@ -12756,10 +12858,15 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     at.labelEdits = labelEdits;
     return at;
   };
+  const auto insulationSection = [&](std::size_t i) {
+    const Planned* p = plannedOf(i);
+    return p && p->view && p->view->kind == draw::ViewKind::Section && p->view->insulation;
+  };
   const auto pairable = [&](std::size_t i) {
     const Planned* p = plannedOf(i);
-    return p && p->view && p->view->kind == draw::ViewKind::Elevation && p->scaleGroup == "立面図" && !p->made && p->beside.empty() &&
-           p->slantSheet.empty() && p->paper.empty();
+    if (!p || !p->view || p->made || !p->beside.empty() || !p->slantSheet.empty() || !p->paper.empty()) return false;
+    // Lane refbuild1: the sections of the 断熱範囲図 too (one small figure a sheet).
+    return insulationSection(i) || (p->view->kind == draw::ViewKind::Elevation && p->scaleGroup == "立面図");
   };
   const auto mayShare = [&](std::size_t a, std::size_t b) {
     double w = 15.0, h = 15.0, areaW = 0, areaH = 0;  // paper mm, with the gap between them (combineSheets)
@@ -12781,6 +12888,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   if (fixedPaper && !spec.combineViews)
     for (std::size_t i = 0; i + 1 < names.size(); ++i) {
       if (pairOf[i] != 0 || !pairable(i) || !pairable(i + 1)) continue;
+      if (insulationSection(i) != insulationSection(i + 1) || std::abs(pairSpec(i).scale - pairSpec(i + 1).scale) > 1e-9) continue;
       // Too tall one over the other and too wide side by side already by their lines on their own sheets (their words and
       // captions only add to them): not laid out to see.
       if (!mayShare(i, i + 1)) continue;

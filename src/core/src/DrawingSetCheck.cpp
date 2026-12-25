@@ -349,9 +349,32 @@ bool oneTableRow(const draw::Sheet& sheet, const Item& a, const Item& b) {
   return false;
 }
 
+// Lane perf7: the sheets' whole words, each sheet's put together once for one check (checkDrawingSetContents), on its thread.
+class WordsOnce {
+ public:
+  WordsOnce() : before_(current()) { current() = this; }
+  ~WordsOnce() { current() = before_; }
+  WordsOnce(const WordsOnce&) = delete;
+  WordsOnce& operator=(const WordsOnce&) = delete;
+  static WordsOnce*& current() {
+    thread_local WordsOnce* now = nullptr;
+    return now;
+  }
+  const std::vector<Item>& of(const draw::Sheet& sheet) {
+    const auto it = words_.find(&sheet);
+    return it != words_.end() ? it->second : words_.emplace(&sheet, draw::wholeWords(sheet)).first->second;
+  }
+
+ private:
+  std::map<const draw::Sheet*, std::vector<Item>> words_;
+  WordsOnce* before_;
+};
+
 bool says(const std::vector<const draw::Sheet*>& sheets, const std::vector<std::string>& words) {
   for (const draw::Sheet* s : sheets) {
-    const auto all = draw::wholeWords(*s);
+    std::vector<Item> own;
+    if (!WordsOnce::current()) own = draw::wholeWords(*s);
+    const std::vector<Item>& all = WordsOnce::current() ? WordsOnce::current()->of(*s) : own;
     const double tol = 0.6 * (s->scale > 0 ? s->scale : 1.0);
     for (const Item& i : all)
       for (const std::string& w : words) {
@@ -505,6 +528,7 @@ std::string drawingFindingSeverity(const std::string& kind) {
 
 std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document, const DrawingSet& set) {
   std::vector<DrawingSetFinding> out;
+  WordsOnce wordsOnce;
   const std::size_t n = std::min(set.sheets.size(), set.names.size());
   std::vector<std::string> base(n);
   for (std::size_t i = 0; i < n; ++i) base[i] = sheetBaseName(set.names[i]);
@@ -619,7 +643,7 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
     };
     const auto withoutNumber = [](std::string s) {  // 「構造詳細図（べた基礎の断面）（A-131）」
       static const std::regex number(R"(（[A-Z]-\d+(〜)?）)");
-      return std::regex_replace(s, number, "");
+      return s.find("（") == std::string::npos ? s : std::regex_replace(s, number, "");
     };
     // Lane ceiling1: the construction set's list names the sheets left out of it and where they are: found there
     // (lane sitefix3: from the list itself only — on any other sheet a man on the site has no such paper to turn to).
@@ -636,7 +660,7 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
              });
     };
     for (std::size_t i = 0; i < n; ++i) {
-      const std::vector<Item> words = draw::wholeWords(set.sheets[i]);
+      const std::vector<Item>& words = wordsOnce.of(set.sheets[i]);
       const double s = set.sheets[i].scale > 0 ? set.sheets[i].scale : 1.0;
       std::set<std::string> told;
       const bool list = contains(set.sheets[i].title, "図面リスト（実施図）");
@@ -1082,7 +1106,7 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       // anywhere apart in the set (a 「ただし書」 of another article).
       bool exempt = false;
       for (const draw::Sheet* sh : everySheet)
-        for (const Item& t : draw::wholeWords(*sh))
+        for (const Item& t : wordsOnce.of(*sh))
           exempt = exempt || ((statesIn(t.text, "ただし書")) && (statesIn(t.text, "令第22条") || statesIn(t.text, "令22条")));
       if (!says(everySheet, {"防湿"}))
         statement(firstSection, "最下階の木造の床の防湿方法（令第22条：防湿フィルム・土間コンクリートなど）が、断面図・ほかのどの紙にもありません。",
@@ -1171,7 +1195,7 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       bool said = false, blank = false;
       std::size_t where = DrawingSetFinding::kWholeSet;
       for (std::size_t i = 0; i < n; ++i)
-        for (const Item& t : draw::wholeWords(set.sheets[i])) {
+        for (const Item& t : wordsOnce.of(set.sheets[i])) {
           if (contains(t.text, "屋根ふき材の取付け") || contains(t.text, "屋根ふき材の固定方法")) {
             said = true;
             if (where == DrawingSetFinding::kWholeSet) where = i;

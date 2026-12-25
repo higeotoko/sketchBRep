@@ -4996,6 +4996,10 @@ void drawTable(const Table& table, const TableSize& size, double left, double to
 }
 }  // namespace
 
+// Lane refbuild1: between two columns of one table (paper mm), and what a continued column's title ends in.
+constexpr double kColumnGap = 6.0;
+static const std::string kContinued = "（つづき）";
+
 Result<Sheet> tableSheet(const Table& given, const SheetSpec& spec) { return tablesSheet({given}, spec); }
 
 Result<Sheet> tablesSheet(const std::vector<Table>& given, const SheetSpec& spec) {
@@ -5016,6 +5020,15 @@ Result<Sheet> tablesSheet(const std::vector<Table>& given, const SheetSpec& spec
     needH += sizes.back().h + (sizes.size() > 1 ? kBetween : 0.0);
   }
   if (tables.empty()) return R::failure("The table has no columns");
+  // Lane refbuild1: the columns of one table (fitTableColumns) next to each other.
+  const bool columns = tables.size() > 1 && std::all_of(tables.begin() + 1, tables.end(), [&](const Table& t) {
+    return t.headers == tables.front().headers && t.title.size() > kContinued.size() &&
+           t.title.compare(t.title.size() - kContinued.size(), kContinued.size(), kContinued) == 0; });
+  if (columns) {
+    title = tables.front().title;
+    needW = kColumnGap * static_cast<double>(tables.size() - 1), needH = 0.0;
+    for (const TableSize& size : sizes) needW += size.w, needH = std::max(needH, size.h);
+  }
   // The paper: the smallest that holds it inside the frame, above the title block.
   Sheet sheet;
   sheet.scale = s;
@@ -5052,10 +5065,11 @@ Result<Sheet> tablesSheet(const std::vector<Table>& given, const SheetSpec& spec
   double ax0, ay0, ax1, ay1;
   area(*paper, ax0, ay0, ax1, ay1);
   std::vector<Item> items;
-  double top = ay1 - kPad;
+  double top = ay1 - kPad, left = ax0 + kPad;
   for (std::size_t k = 0; k < tables.size(); ++k) {
-    drawTable(tables[k], sizes[k], ax0 + kPad, top, s, items, spec.labelPlacements);
-    top -= sizes[k].h + kBetween;
+    drawTable(tables[k], sizes[k], left, top, s, items, spec.labelPlacements);
+    if (columns) left += sizes[k].w + kColumnGap;
+    else top -= sizes[k].h + kBetween;
   }
   if (spec.frame) frameAndTitle(items, paper, spec, title, s, false);  // lane hdraw: no scale on a table's sheet
   finishWords(items, title, "cell", spec, s);  // lane f6
@@ -5252,6 +5266,46 @@ std::vector<Table> fitTable(const Table& given, const SheetSpec& spec) {
     for (std::size_t i = 0; i < pages.size(); ++i)
       pages[i].title = given.title + "（" + std::to_string(i + 1) + "/" + std::to_string(pages.size()) + "）";
   return pages;
+}
+
+std::vector<std::vector<Table>> fitTableColumns(const Table& given, const SheetSpec& spec, std::size_t pages) {
+  const Paper* paper = nullptr;
+  for (const Paper& p : kPapers)
+    if (spec.paper == p.name) paper = &p;
+  if (!paper || given.headers.empty() || pages < 2) return {};
+  const double availW = paper->w - kMargin - (spec.frame ? kLeftMargin : kMargin) - 2 * kPad;
+  const double availH = paper->h - kMargin - (spec.frame ? kMargin + kTitleH + 4 : kMargin) - 2 * kPad;
+  // The pages as fitTable has them, each next to the one before while there is room (a page is as wide as its own rows).
+  std::vector<Table> columns;
+  splitTableToFit(given, availW, availH, 0, columns);
+  std::vector<std::vector<Table>> out;
+  double left = 0.0;  // the room left on the last sheet
+  for (Table& c : columns) {
+    if (c.headers.size() != given.headers.size()) return {};
+    const double room = left - kColumnGap;
+    std::optional<Table> beside;
+    if (!out.empty() && tableSize(c).tableW <= room) {
+      Table narrow = c;
+      if (!c.notes.empty()) {  // the notes on the last one, wrapped for the room there is
+        narrow.notes = given.notes;
+        narrow = withWrappedNotes(narrow, std::min(250.0, room), room);
+      }
+      if (tableFits(narrow, room, availH)) beside = std::move(narrow);
+    }
+    if (beside) {
+      beside->title = given.title + kContinued;
+      left = room - tableSize(*beside).w;
+      out.back().push_back(std::move(*beside));
+    } else {
+      if (!tableFits(c, availW, availH)) return {};
+      left = availW - tableSize(c).w;
+      out.push_back({std::move(c)});
+    }
+  }
+  if (out.size() >= pages) return {};
+  for (std::size_t k = 0; k < out.size(); ++k)
+    out[k].front().title = given.title + (out.size() > 1 ? "（" + std::to_string(k + 1) + "/" + std::to_string(out.size()) + "）" : std::string());
+  return out;
 }
 
 Result<Sheet> combineSheets(const std::vector<Sheet>& given, const SheetSpec& spec, const std::optional<gp_Dir2d>& trueNorth,

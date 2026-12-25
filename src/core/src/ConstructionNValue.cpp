@@ -206,6 +206,14 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
                                 e.contains("table2_item") && e.at("table2_item").is_string() ? e.at("table2_item").get<std::string>()
                                                                                               : std::string()};
       }
+      // Lane refbuild1: 面材 on both faces is no row of 告示1460号's tables (they are for one specification): the N value only.
+      if (const std::string second = w.value("spec2", std::string());
+          !second.empty() && !braced[w.at("id")] && tableEntries.contains(second) && tableEntries.contains(spec)) {
+        const json &e1 = tableEntries.at(spec), &e2 = tableEntries.at(second);
+        specOf[w.at("id")] = {second == spec ? e1.value("name", spec) + "（両面）" : e1.value("name", spec) + " ＋ " + e2.value("name", second),
+                              std::string()};
+        specMore[w.at("id")] = {e1.value("ratio", 0.0) + e2.value("ratio", 0.0), std::string()};
+      }
     }
     // Lane bugfix1: 準耐力壁等 count 0 in the 柱頭・柱脚 check only when, on every storey both ways, the 準耐力壁等 counted
     // in the 存在壁量 are 1/2 of the 必要壁量 or less (国住指第147号 第4 3、p.7〜8、read 2026-12-17: 「各階・各方向いずれも

@@ -7305,7 +7305,9 @@ struct Plan {
       const bool alongX = j == v;
       const Region plan = floor == 1 ? full : upper;
       const std::string wall = e.value("wall", "panel" + std::to_string(n));
-      const std::string key0 = "panel/" + wall;
+      // Lane refbuild1: the 面材 of the same wall's other face (両面: 告示1100号 別表第十一(一)), its parts under keys of their own.
+      const bool otherFace = e.value("other_face", false);
+      const std::string key0 = "panel/" + wall + (otherFace ? "/face2" : "");
       ++n;
       const double line = alongX ? y(j) : x(i);
       const double lo = alongX ? x(std::min(i, u)) : y(std::min(j, v)), hi = alongX ? x(std::max(i, u)) : y(std::max(j, v));
@@ -7330,6 +7332,7 @@ struct Plan {
       if (outline) sign = (side == "inside") == outsideNegative ? 1 : -1;
       else sign = side == "negative" ? -1 : 1;
       if (outline && (side == "positive" || side == "negative")) sign = side == "negative" ? -1 : 1;
+      if (otherFace) sign = -sign;
       // Lane wallrates: a ラスシート's 角波亜鉛鉄板 is 0.4 mm (告示1100号 別表第二 (十四)): taken as given (the sheet's
       // attributes), drawn 3 mm thick at least (a solid that thin is not a part the checks can read).
       const double given = num(e, "thickness_mm", 9);
@@ -7432,6 +7435,7 @@ struct Plan {
                    {"sheets", (cols.size() - 1) * (rows.size() - 1)}, {"columns", cols.size() - 1}, {"rows", rows.size() - 1},
                    {"joint_studs", json::array()}, {"field_studs", json::array()}, {"blocking", json::array()}};
       if (onFloor) note["on_floor"] = true;
+      if (otherFace) note["other_face"] = true;
       const geom::Section jointSec = construction::section("TIMBER-45x105", patch);
       const auto studAt = [&](double s, const std::string& key, std::optional<geom::Section> sec) {
         // A stud crossing it gives way (the new one takes its place).
@@ -7482,6 +7486,13 @@ struct Plan {
             const auto [z0, z1] = zRange(p);
             onBeam |= rows[r] >= z0 + 15 && rows[r] <= z1 - 15;
           }
+        // The other face's joint at the same height is on the 受け材 made for the first face (lane refbuild1).
+        if (otherFace)
+          for (const auto& p : pieces)
+            if (onLine(p) && p.role == "panel_blocking" && std::abs(p.from.Z() - p.to.Z()) < 1e-6) {
+              const auto [z0, z1] = zRange(p);
+              onBeam |= rows[r] >= z0 - 1 && rows[r] <= z1 + 1;
+            }
         if (onBeam) continue;
         auto ups = uprightsNow();
         std::sort(ups.begin(), ups.end(), [](const Up& p, const Up& q) { return p.s < q.s; });
@@ -7535,6 +7546,7 @@ struct Plan {
             Piece& rec = pieces.back();
             rec.attributes["bearing_wall"] = wall;
             rec.attributes["panel_support"] = "floor_receiver";
+            if (otherFace) rec.attributes["panel_face"] = "2";
             rec.attributes["receiver_row"] = "告示1100号 別表第四" + rw.at("row").get<std::string>();
             rec.attributes["receiver_nail"] = fr.at("nails").at(0).get<std::string>();
             rec.attributes["receiver_nail_spacing_mm"] = keyNumber(rw.at("nail_spacing_max_mm").get<double>());
@@ -7557,6 +7569,7 @@ struct Plan {
           Piece& sheet = pieces.back();
           sheet.attributes["bearing_wall"] = wall;
           sheet.attributes["panel_sheet"] = std::to_string(r) + "," + std::to_string(k);
+          if (otherFace) sheet.attributes["panel_face"] = "2";
           for (const char* k2 : {"item", "material", "material_name", "nail", "grade", "row", "class"})  // class: lane wallrates
             if (e.contains(k2) && e.at(k2).is_string()) sheet.attributes[std::string("panel_") + k2] = e.at(k2).get<std::string>();
           for (const char* k2 : {"thickness_mm", "edge_spacing_mm", "field_spacing_mm", "lath_thickness_mm"})
