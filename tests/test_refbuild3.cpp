@@ -17,6 +17,7 @@
 #include "sbr/doc/LoweredFloor.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SectionDetails.h"
 #include "sbr/draw/Drawing.h"
 
 using namespace sbr;
@@ -201,6 +202,28 @@ TEST_F(RefBuild3, ThePlansSayTheDrop) {
   EXPECT_TRUE(has(words(""), "(FL-250)")) << words("");
   EXPECT_TRUE(has(words("first_floor"), "床を下げる")) << words("first_floor");
   EXPECT_TRUE(has(words("foundation"), "この上の床を下げる")) << words("foundation");
+}
+
+// The 矩計図 through its outer wall: the floor by the FL and the drop, not as the storey's own, and what its heights are from.
+TEST_F(RefBuild3, TheWallSectionNamesTheLoweredFloor) {
+  house();
+  ok("lower_floor", {{"room", sunk}, {"drop", 250}});
+  std::string wall;
+  for (const Object& o : m.document().objects())
+    if (of(o, "kind") == "wall" && box(o)[0] > 5 * M) wall = o.id;
+  ASSERT_FALSE(wall.empty());
+  ok("set_detail_drawings", {{"kanabakari_walls", {wall}}});
+  std::string words;
+  for (const auto& d : kanabakariDrawings(m.document(), "A3", true)) {
+    for (const auto& i : d.view.items) words += i.text + "\n";
+    for (const auto& n : d.view.calculationNotes) words += n + "\n";
+    for (const auto& p : d.view.members) words += p.text + "\n";
+    for (const auto& r : d.table.rows)
+      for (const auto& c : r) words += c + "\n";
+  }
+  EXPECT_TRUE(has(words, "下げた床（")) << words;
+  EXPECT_TRUE(has(words, "-250）")) << words;
+  EXPECT_TRUE(has(words, "下げた床の上から")) << words;
 }
 
 // Lowered again by another height and put back: the ceiling height and the 床の高さ as they were.
