@@ -9246,6 +9246,7 @@ draw::Table beamReviewTable(const Document& document, draw::Table* missingFirst 
       }
       const std::string& part = missingParts[i];
       const std::string where = part.find("載る柱・梁の荷重") != std::string::npos ? "上に載る梁の行が埋まると出ます"
+                                : part.find("床と手すりの重さ") != std::string::npos ? "ツール › 木造 › 建物の重さと地震力 の「バルコニーの床と手すり」"
                                 : part.find("ヤング係数") != std::string::npos    ? "構造・材料の入力 › 梁の材"
                                 : part.find("令第84条") != std::string::npos      ? "構造・材料の入力 › 荷重 で行を選ぶか、値と出典を入れます"
                                                                                   : "—";
