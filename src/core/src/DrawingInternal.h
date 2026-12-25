@@ -46,6 +46,9 @@ void textBaseline(const Item& text, double scale, gp_Pnt2d& start, gp_Pnt2d& end
 // items with, for each picture, its BMP written beside `path` (<stem>_付近見取図.bmp) and a note saying where it goes.
 bool writeBmp(const Item& picture, const std::string& path);
 std::vector<Item> withPictureNotes(const Sheet& sheet, const std::string& path);
+// Lane exchange2 (docs/lanes/exchange2.md): the same for a CAD file, the fills first as the PDF draws them (a fill later in
+// the file would cover the lines and words before it).
+std::vector<Item> itemsForCad(const Sheet& sheet, const std::string& path);
 // Lane sitedraw (SitePlanMarks.cpp, 規則第1条の3): the site plan's sides, distances to the walls, eaves, highest part,
 // north slant's checked point, daylight's horizontal distances and wall setback line; the elevations' daylight vertical
 // distances and fences (from the ground line `groundZ`; `left`/`right` the building's ends, u0/u1 widened to the fences).

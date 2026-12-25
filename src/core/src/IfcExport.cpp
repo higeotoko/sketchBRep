@@ -870,7 +870,7 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
     const std::string head = guid("object:" + o.id) + ",$," + text(shownName(o.name)) + ",$,";
     const std::string tail = "," + ref(placement) + "," + ref(shape) + "," + text(o.id);
     int element = 0;
-    bool hasMaterial = false;
+    bool hasMaterial = false, proxy = false;
     // Its layers as materials (docs/170): a wall from its drawn line, a floor / roof from its top. One set per build-up,
     // on a type of its own.
     const auto usage = Modeler::layerUsage(document, o);
@@ -1246,7 +1246,14 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
     } else {
       element = f.add("IFCBUILDINGELEMENTPROXY(" + head + word(kind) + tail + ",.NOTDEFINED.)");
       ++summary.proxies;
+      proxy = true;
     }
+    // Lane exchange2: how much there is of the solids IFC4 has no volume for (a roof, a stair, a covering, the fill), and of the parts with no
+    // class of their own, as the model's own lists count them.
+    const bool noVolumeOfItsOwn = kind == "roof" || kind == "stair" || kind == "ceiling" ||
+                                  (known && (std::string(known->entity) == "IFCCOVERING" || std::string(known->entity) == "IFCGEOGRAPHICELEMENT"));
+    if ((proxy || noVolumeOfItsOwn) && solidVolume > 1 && TopExp_Explorer(world, TopAbs_SOLID).More())
+      quantities("volume:" + o.id, element, proxy ? "Qto_BuildingElementProxyQuantities" : "SketchBRep_Quantities", {volumeOf("NetVolume", solidVolume)});
     storey.elements.push_back(element);
     written[o.id] = element;
     if (!hasMaterial && look && !look->name.empty()) associate("material:" + look->name, materialOf(look->name), element);
