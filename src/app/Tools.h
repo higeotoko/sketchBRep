@@ -857,6 +857,7 @@ class SectionTool : public Tool {
   gp_Dir normal_;
   double depth_ = 0.0;
   double halfSize_ = 2000.0;
+  std::optional<double> deepest_;  // lane trialwalk2: how far the building goes on behind the face clicked
   std::function<void()> onPlaced_;
 };
 

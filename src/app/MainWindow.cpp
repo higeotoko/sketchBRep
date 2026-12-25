@@ -1,6 +1,7 @@
 #include "NumberFields.h"  // lane persona1b (G-06)
 #include "WindowFit.h"  // lane persona1b
 #include "SiteInputDialogs.h"  // lane persona1b
+#include "SourceMemory.h"  // lane trialwalk2
 #include "TakeOffDialog.h"
 #include "EnergyWebClient.h"  // docs/lanes/energy4.md
 #include "WallQuantityDialog.h"
@@ -463,6 +464,7 @@ void MainWindow::buildUi() {
   measurement_->setPlaceholderText(tr("数値入力"));
   measurement_->setObjectName(QStringLiteral("measurementBox"));
   measurement_->installEventFilter(this);
+  sources_ = new SourceMemory(this);  // lane trialwalk2
   measurementUnit_ = new QLabel;
   measurementUnit_->setObjectName(QStringLiteral("measurementUnit"));
   measurementUnit_->setMinimumWidth(24);
@@ -3744,6 +3746,12 @@ void MainWindow::showPlanAt(double elevation, const QString& name) {
   // The storeys below are left out too (docs/90 G-03), unless switched off in this menu.
   viewport_->setPlanFloor(hideBelowPlan_ ? std::optional<double>(planFloorOf(modeler_.document(), elevation, name)) : std::nullopt);
   viewport_->setWorkOffset(elevation, name);
+  // Lane trialwalk2: what this plan does not show does not stay chosen (a wall of 2FL in the plan of 1FL: the panel spoke of,
+  // and Delete took away, a thing out of sight).
+  std::vector<doc::ObjectId> seen;
+  for (const doc::ObjectId& id : selection_)
+    if (const doc::Object* o = modeler_.document().find(id); o && !viewport_->outOfPlan(*o)) seen.push_back(id);
+  if (seen.size() != selection_.size()) setSelection(seen);
   viewport_->setFocus();
   setStatus((hideBelowPlan_
                  ? tr("%1 の高さ %2 で描きます（FL+1100 より上と、下の階は隠しています。「3D」で戻ります）。壁・床・柱・土台を選んで配置できます")
@@ -8764,6 +8772,7 @@ void MainWindow::newDocument() {
   if (active_) active_->cancel();
   exitGroup();
   modeler_.newDocument();
+  sources_->clear();
   combinedHeightDraft_.reset();
   currentPath_.clear();
   clearRecovery();
@@ -8786,6 +8795,7 @@ bool MainWindow::openFile(const QString& path) {
     return false;
   }
   startRecipeVerification();
+  sources_->clear();
   combinedHeightDraft_.reset();
   currentPath_ = path;
   rememberRecentFile(path);

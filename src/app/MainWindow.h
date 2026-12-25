@@ -35,6 +35,7 @@ namespace sbr::app {
 
 class AiBridge;
 class SnapSwitches;  // lane snaps
+class SourceMemory;  // lane trialwalk2
 struct EnergyWebSend;  // docs/lanes/energy4.md (EnergyWebClient.h)
 struct HouseWebSend;   // docs/lanes/energy5.md (EnergyWebClient.h)
 class MaterialsPanel;
@@ -590,6 +591,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   std::unique_ptr<SlabTool> slabTool_;
   std::unique_ptr<OpeningTool> openingTool_;
   std::unique_ptr<DoorSwingTool> doorSwingTool_;  // docs/188
+  SourceMemory* sources_ = nullptr;  // lane trialwalk2: the papers named since the file was opened (a child of this window)
   doc::Modeler::Clipboard clipboard_;
   // An opening copied with Ctrl+C (docs/126): Ctrl+V pastes it into a wall where clicked.
   std::optional<PasteTool::CopiedOpening> copiedOpening_;
