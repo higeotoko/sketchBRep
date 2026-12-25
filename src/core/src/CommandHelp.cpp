@@ -368,12 +368,31 @@ std::string argumentLine(const std::string& command, const json& schema) {
   return command + " takes: " + line;
 }
 
+// Lane houses4: the keys inside a list's items or an object, where the schema names them (rooms[].openings[] of layout_storey).
+namespace {
+void unknownInside(const json& value, const json& schema, const std::string& description, const std::string& path, std::vector<std::string>& out) {
+  if (!schema.is_object()) return;
+  if (value.is_array() && schema.contains("items")) {
+    for (const json& one : value) unknownInside(one, schema.at("items"), description, path + "[]", out);
+    return;
+  }
+  if (!value.is_object() || !schema.contains("properties") || !schema.at("properties").is_object()) return;
+  const json& properties = schema.at("properties");
+  for (const auto& [key, inside] : value.items()) {
+    const std::string where = path + "." + key;
+    if (properties.contains(key)) unknownInside(inside, properties.at(key), description, where, out);
+    else if (!wordIn(description, key) && std::find(out.begin(), out.end(), where) == out.end()) out.push_back(where);
+  }
+}
+}  // namespace
+
 std::vector<std::string> unknownArguments(const json& args, const json& schema, const std::string& description) {
   std::vector<std::string> out;
   if (!args.is_object()) return out;
   const json properties = schema.value("properties", json::object());
   for (const auto& [key, value] : args.items())
     if (!properties.contains(key)) out.push_back(key);
+    else if (key != "inputs") unknownInside(value, properties.at(key), description, key, out);
   // 'inputs' is a free object: its keys are only in the description.
   if (properties.contains("inputs") && args.contains("inputs") && args.at("inputs").is_object())
     for (const auto& [key, value] : args.at("inputs").items())
@@ -382,6 +401,9 @@ std::vector<std::string> unknownArguments(const json& args, const json& schema, 
 }
 
 std::string refusal(const std::string& command, const std::string& why, const json& schema) {
+  // Lane houses4: the refusal of a 防火設備 with more than one glass says what is asked, not where it is given.
+  if (why.find("ガラスの種類（認定）を選びます") != std::string::npos && why.find("'grade'") == std::string::npos)
+    return why + "。引数 'grade' に入れます（place_openings・layout_storey では sash の中、set_opening_sash ではそのまま）";
   if (why.find("missing argument") == std::string::npos) return why;
   return why + " — " + argumentLine(command, schema) + ". find_commands {names: [\"" + command + "\"]} gives the whole description.";
 }
@@ -514,8 +536,10 @@ const json& workOrder() {
          "答えの長い命令は brief: true で短くなる。list_objects は brief: true か query_objects を使う（架構を作った後の全部は約 1 MB）。",
          "preview が既定の命令（generate_frame・generate_foundation・add_bearing_walls など）は、1 回目は見るだけ。答えの apply を足してもう 1 回呼ぶと入る。",
          "分からない値は作らない。未入力・未評価のまま残す。人の判断が要る値は人に聞く。"]},
-{"title": "計画概要と敷地", "commands": ["set_project_outline", "set_site_boundary", "set_site_road", "set_site_north", "set_site_zone", "set_site_height_conditions", "set_site_ordinance", "set_district_plan", "set_building_agreement", "set_vicinity_map"],
+{"title": "計画概要と敷地", "commands": ["set_project_outline", "set_site_boundary", "set_site_region", "set_site_road", "set_site_north", "set_site_zone", "set_site_height_conditions", "set_site_ordinance", "set_district_plan", "set_building_agreement", "set_vicinity_map"],
  "how": ["set_site_boundary は points（外周の点）をそのまま受ける。道路は敷地境界の辺の上の start・end。",
+         "地域の値（地震地域係数・基準風速・省エネの地域・積雪・凍結深度）は、敷地境界の後に site_region {} で候補を読み、set_site_region {accept} で確定する（敷地境界の前は断られる）。",
+         "高低差のある敷地：set_site_boundary の後、set_site_ground の samples（接地外周の測点）→ 平均地盤面を読む → set_levels の GL と 1FL を決める → 基礎の立上り（foundation_top）を、いちばん低い地盤でも根入れが足り、いちばん高い地盤でも 1 階の床下が埋まらない高さにする → ポーチ make_porch の ground に、その場所の地盤の高さを書く。",
          "用途地域・防火の地域・建ぺい率・容積率は set_project_outline の items。値の候補は project_outline で読める。"]},
 {"title": "階の高さ", "commands": ["set_levels"],
  "how": ["GL・1FL・2FL・桁天端 の 4 つを一度に入れる。名前はこのとおりにする（架構・壁量・図面が名前で読む）。"]},
@@ -523,23 +547,27 @@ const json& workOrder() {
  "how": ["1 つの階を layout_storey 1 回で作る：室の四角・仕上げ・採光の区分・換気、開口（建具の品番も）、外壁・内壁の種類。",
          "建具を付けない開口は fitting: {\"type\": \"none\"}。",
          "階段の所も室にする（階段室・2 階の階段）。忘れると床面積に入らない。",
+         "下屋（2 階の載らない所）がある時は split_at に、1 階の外壁が下屋の下に入る所の点を書く。妻の壁を 2 枚に分けておかないと、fit_walls_to_roof で下屋の屋根まで立ち上げられない。",
          "開口は柱の間に納まる位置にする（通り芯 910 の間）。後の generate_frame の opening_alignment が、ずらす寸法を教える。"]},
 {"title": "階段・屋根・床", "commands": ["create_stair", "create_roof", "roof_types", "set_roof_type", "define_type", "create_slab", "set_type_name", "open_floor_for_stair", "fit_walls_to_roof", "make_ceilings"],
  "how": ["屋根の height は桁天端のレベルと同じ。軒の出は eave、けらばの出は gable_eave。",
+         "下屋の屋根は、2 階の壁に当たる所の上端が 2 階の窓の下（水切りの分も）に納まるように、height を 2FL より下に決める：下屋の height ＋ 奥行×勾配 ＋ 屋根の厚さ ≦ 2 階の窓の下端。1 階の桁の高さより下にはしない。generate_frame の warnings が、低い・高い mm を教える。",
+         "create_stair の答えの why_not_ok が空か見る（踏面・蹴上・幅の足りない所と直し方）。",
          "床は階ごとに create_slab（top がその階の FL）。吹抜けは外す。玄関（土間）の所は、後の make_earth_floor が床を開ける。",
          "2 階の床は open_floor_for_stair で階段の上を開ける。最後に fit_walls_to_roof で外壁と妻の壁を屋根の下まで立ち上げる。"]},
 {"title": "木造の架構と基礎", "commands": ["generate_frame", "frame_from_walls", "pin_to_grid", "generate_foundation", "make_earth_floor", "set_earth_floor_finish", "fit_walls_to_sill", "set_floor_post_products"],
  "how": ["generate_frame {from_walls: true, inputs: {roof, roof_pitch, ridge_axis, …}, preview: true} で、描いた壁から通り芯ごと作る。from_walls は inputs の外（中に書いても同じに読む）。",
          "from_walls が通り芯を作るので、先に create_grid を呼ばない（2 つになる）。",
          "開口を動かしたら、架構を replace で作り直してから耐力壁を入れる。",
-         "基礎は generate_foundation {inputs: {frame, type: \"mat\", rebar…}}。",
+         "基礎は generate_foundation {inputs: {frame, type: \"mat\", rebar…}}。frame は generate_frame の答えの frame（架構の id）。",
+         "人通口（passages）は書かなければ、要る所にアプリが補強の筋つきで足す。手で置く時は reinforcement も書く（アプリが足す時の既定は {bar: \"D13\", extend: 550, diagonal: \"D10\", anchorage: 400}：慣行の目安で、設計者が決める値）。",
          "玄関の土間 make_earth_floor は、架構と基礎の後（架構・基礎・床をまとめて直す）。架構を replace で作り直した時はもう 1 回。",
          "外壁の下の土台は fit_walls_to_sill {} で隠れる（架構の後）。"]},
 {"title": "荷重・風・壁量・耐力壁", "commands": ["set_load_inputs", "load_inputs", "structure_assist", "set_wall_calculation", "add_bearing_walls", "check_wall_quantity", "column_table", "check_structure"],
  "how": ["structure_assist {brief: true} の suggested_wall_floors が、見付面積 wind_x_m2・wind_y_m2 と平面の範囲 plan。それを set_wall_calculation の floors へ移す。",
          "area_m2 は書かない（法の床面積をモデルから使う）。suggested_wall_floors の area_m2 は、壁が閉じた階なら同じ法の床面積、閉じない階は床の板の面積で少ない。",
          "先に set_load_inputs で重さの出典を入れると、階の床面積に乗ずる数値 Lw がモデルから出る。",
-         "weight_kn と area_m2 を省いた時、柱の小径の Wd は未入力のまま：floors の wd_n_m2 と wd_source で入れる。",
+         "weight_kn と area_m2 を省いた時、柱の小径の Wd は未入力のまま：floors の wd_n_m2 と wd_source で入れる。壁量の答え check_wall_quantity の Σwi（kN）は地震用の積載 600 N/m² で出した重さなので、1 階は、2 階の床の積載の差（令85条の表（ろ）1,300 − （は）600 ＝ 700 N/m²）× 2 階の床面積を足してから、その階の床面積で割る。",
          "見付面積は呼んだ時の形の値。後で庇・ポーチ・バルコニー・屋根を変えたら、structure_assist をもう 1 回呼んで入れ直す。",
          "壁は add_bearing_walls 1 回でまとめて。通りの名前は X1/Y3 の形。基礎も作り直される。effect.fails_after が 0 になるまで配置を変える。",
          "一部だけ直す時は set_wall_calculation {inputs, merge: true}。"]},

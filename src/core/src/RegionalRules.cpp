@@ -537,7 +537,9 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
     }
     if (!why.empty()) {
       out.misplaced.push_back(a.info.id);
-      out.notes.push_back("感知器の位置：" + why + "。");
+      // lane houses4: which one (its kind and its place in plan)
+      out.notes.push_back("感知器の位置：" + std::string(a.info.kind == "heat_detector" ? "熱式" : "煙式") + "（平面の [" +
+                          std::to_string(std::lround(a.info.position.X())) + ", " + std::to_string(std::lround(a.info.position.Y())) + "]）が、" + why + "。");
     }
   }
   if (mountMissing)
@@ -712,6 +714,19 @@ PermitCheck homeFireAlarmCheck(const Document& document) {
   else state = "参考値内";
   for (const std::string& n : a.notes)
     if (n.find("ここでは見ていません") != std::string::npos || n.find("未評価") != std::string::npos) state = state == "参考値内" ? "要確認" : state;
+  // Lane houses4: why it is 要確認 comes first (it was one line near the end of some 2,000 letters, under rows all 参考値内).
+  if (state == "要確認") {
+    std::string why;
+    if (short_ > 0) why += "\n・要る所のうち " + std::to_string(short_) + " か所が足りないか、見られていません（下の一覧）。";
+    if (exempted > 0) why += "\n・免除を入れた所が " + std::to_string(exempted) + " か所あります（設備の図で確かめます）。";
+    for (const std::string& n : a.notes)
+      if (n.rfind("感知器の位置：", 0) == 0 || n.find("ここでは見ていません") != std::string::npos || n.find("未評価") != std::string::npos ||
+          n.find("天井なしの室です") != std::string::npos)
+        why += "\n・" + n;
+    if (a.places.empty()) why += "\n・要る所（寝室など）の室がまだありません。";
+    if (!local) why += "\n・この敷地の市町村の火災予防条例が地域のデータに無いので、条例で確かめます。";
+    if (!why.empty()) details = "要確認の訳：" + why + "\n" + details;
+  }
   return {kHomeFireAlarmItem, state, details, targets, state != "参考値内"};
 }
 

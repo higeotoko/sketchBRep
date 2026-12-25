@@ -79,7 +79,8 @@ def run(n: int, c: dict) -> bool:
     if c.get("save"):
         saved[c["save"]] = r["result"]
     text = r["text"] if full else r["text"][:600]
-    print(f"{n} {c['tool']} ok={r['ok']} {text}", flush=True)
+    notes = "".join(f"【{note}】 " for note in r.get("notes", []))  # before the text: a clipped answer hid them
+    print(f"{n} {c['tool']} ok={r['ok']} {notes}{text}", flush=True)
     if out:
         out.mkdir(parents=True, exist_ok=True)
         for k, img in enumerate(r["images"]):

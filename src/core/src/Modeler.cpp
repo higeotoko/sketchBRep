@@ -16230,7 +16230,12 @@ Result<ObjectId> Modeler::cutOpenings(const ObjectId& hostId, const gp_Dir& face
   if (at) {
     const double c = gp_Vec(at->XYZ()).Dot(gp_Vec(u));
     if (c - width / 2 < u0 - tolerance::kLinear || c + width / 2 > u1 + tolerance::kLinear) {
-      return R::failure("The opening does not fit on the wall there");
+      // lane houses4: with the widths, so that the next try is right
+      const auto mm = [](double v) { return std::to_string(std::lround(v)); };
+      const double out = std::max(u0 - (c - width / 2), (c + width / 2) - u1);
+      return R::failure("開口が壁に入りません：壁の面の幅 " + mm(length) + " mm、開口の幅 " + mm(width) + " mm" +
+                        (width > length + tolerance::kLinear ? "（幅を " + mm(std::floor(length + 1e-6)) + " mm 以下にするか、広い壁へ移します）"
+                                                             : "（壁の端から " + mm(std::ceil(out - 1e-6)) + " mm はみ出します。壁の中の方へその分ずらします）"));
     }
     centres.push_back(c);
   } else if (spacing) {

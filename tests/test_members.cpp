@@ -372,8 +372,10 @@ TEST(Members, AiCommandsGoTheSameWay) {
                             {"args", {{"section", "H-123x45x6x7"}, {"start", {0, 0, 0}}, {"end", {1, 0, 0}}}}});
   EXPECT_FALSE(missing.value("ok", true));
   // The role is the ordinary kind attribute: found by the ordinary query.
-  const json beams = run({{"command", "query_objects"}, {"args", {{"where", {{"kind", "beam"}}}}}});
+  // (lane houses4: 'where' was passed over, so this found everything; it is the attribute kind)
+  const json beams = run({{"command", "query_objects"}, {"args", {{"where", {{"attributes", {{"kind", "beam"}}}}}}}});
   ASSERT_TRUE(beams.value("ok", false)) << beams.dump();
+  EXPECT_GT(beams.at("result").at("total").get<int>(), 0) << beams.dump();
 }
 
 // Stage B (docs/41): the Steel Member Generator catalog, every section an

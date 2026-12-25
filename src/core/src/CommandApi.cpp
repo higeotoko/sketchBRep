@@ -388,6 +388,29 @@ json stairJson(const doc::StairInfo& r) {
   json path = json::array(), checks = json::array();
   for (const gp_Pnt& p : r.spec.path) path.push_back({p.X(), p.Y()});
   bool allOk = true;
+  // Lane houses4: what is not ok said in words (which size, by how much, what to change): 「ng」 alone did not tell.
+  const auto mm = [](double v) {
+    char t[32];
+    std::snprintf(t, sizeof t, "%.0f", v);
+    return std::string(t);
+  };
+  json why = json::array();
+  for (const auto& c : r.checks) {
+    if (c.state != "ng") continue;
+    if (c.item == "going")
+      why.push_back("直の段の踏面の最小が " + mm(c.value) + " mm で、" + mm(c.limit) + " mm に足りません（直の段は " + mm(r.goingMin) + "〜" + mm(r.goingMax) +
+                    " mm）。曲がり角と曲がり角の間に残る直の部分が短いと、そこの 1 段が狭くなります：path のその辺を width と同じか、width ＋ 150 以上にします（または width を変える）");
+    else if (c.item == "winder_going")
+      why.push_back("回り段の踏面（狭い方の端から 300 mm の所）が " + mm(c.value) + " mm で、" + mm(c.limit) +
+                    " mm に足りません。turns（角を割る段の数）を減らします");
+    else if (c.item == "riser")
+      why.push_back("蹴上が " + mm(c.value) + " mm で、" + mm(c.limit) + " mm を超えます。risers を増やします");
+    else if (c.item == "width")
+      why.push_back("幅が " + mm(c.value) + " mm で、" + mm(c.limit) + " mm に足りません");
+    else
+      why.push_back(c.item + "：" + mm(c.value) + "（限度 " + mm(c.limit) + "）");
+  }
+  const double least = r.goingMin > 0 && r.winderGoing > 0 ? std::min(r.goingMin, r.winderGoing) : std::max(r.goingMin, r.winderGoing);
   for (const auto& c : r.checks) {
     checks.push_back({{"item", c.item}, {"value", c.value}, {"limit", c.limit}, {"state", c.state}});
     allOk &= c.state == "ok";
@@ -401,7 +424,7 @@ json stairJson(const doc::StairInfo& r) {
               {"stringer", r.spec.stringer}, {"stringer_thickness", r.spec.stringerThickness},
               {"stringer_style", r.spec.stringerStyle}, {"riser_boards", r.spec.riserBoards}, {"riser_thickness", r.spec.riserThickness},
               {"newels", r.spec.newels}, {"newel_size", r.spec.newelSize}, {"nosing", r.spec.nosing}, {"shape", r.spec.shape}, {"sweep", r.spec.sweep}, {"base_level", r.baseLevel}, {"top_level", r.topLevel},
-              {"opened_slabs", r.openedSlabs}, {"checks", checks}, {"checks_all_ok", allOk},
+              {"opened_slabs", r.openedSlabs}, {"checks", checks}, {"checks_all_ok", allOk}, {"tread_least", least}, {"why_not_ok", why},
               {"checks_basis",
                "Sizes for a house's own stair (not a shared stair of flats), Building Standards Act Enforcement Order "
                "arts. 23-25 as recorded in docs/103: riser <= 230, going >= 150 (winders: measured 300 from the narrow "
@@ -482,11 +505,41 @@ gp_Dir direction(const json& args, const char* key, const gp_Dir& fallback) {
   return gp_Dir(v);
 }
 
-std::vector<std::array<gp_Pnt, 2>> confirmedNeighborEdges(const json& args) {
+// Lane houses4: a point on the site's boundary: as 'point', or [x, y] alone (its height is the boundary's there).
+gp_Pnt boundaryPoint(const doc::Document& document, const json& args, const char* key) {
+  const json& v = arg(args, key);
+  if (!v.is_array() || v.size() != 2 || !v[0].is_number() || !v[1].is_number()) {
+    if (v.is_array() && v.size() != 3) throw ApiError(std::string("'") + key + "' は敷地境界の上の点 [x, y]（または [x, y, z]、mm）です");
+    return point(args, key);
+  }
+  const double x = v[0].get<double>(), y = v[1].get<double>();
+  double z = 0.0, nearest = 1e300;
+  if (const auto& site = document.settings().siteBoundary)
+    if (const auto geometry = document.siteBoundaryGeometry(site->outline))
+      for (const gp_Pnt& p : geometry->vertices)
+        if (const double d = std::hypot(p.X() - x, p.Y() - y); d < nearest) nearest = d, z = p.Z();
+  return gp_Pnt(x, y, z);
+}
+
+std::vector<std::array<gp_Pnt, 2>> confirmedNeighborEdges(const doc::Document& document, const json& args) {
   if (!args.at("boundaries").is_array()) throw ApiError("boundaries must be an array");
   std::vector<std::array<gp_Pnt, 2>> edges;
-  for (const auto& edge : args.at("boundaries")) edges.push_back({point(edge, "start"), point(edge, "end")});
+  for (const auto& edge : args.at("boundaries")) edges.push_back({boundaryPoint(document, edge, "start"), boundaryPoint(document, edge, "end")});
   return edges;
+}
+
+// Lane houses4: the object a reading command is asked about: 'id', or without one the only one of its kind; with more, the
+// refusal lists them.
+std::string idOrOnly(const doc::Modeler& m, const json& args, const std::string& kind, const std::string& word) {
+  if (args.contains("id")) return text(args, "id");
+  std::vector<const doc::Object*> found;
+  for (const doc::Object& o : m.document().objects())
+    if (const auto it = o.attributes.find("kind"); it != o.attributes.end() && it->second == kind) found.push_back(&o);
+  if (found.size() == 1) return found.front()->id;
+  if (found.empty()) throw ApiError(word + "がまだありません");
+  std::string list;
+  for (std::size_t i = 0; i < found.size() && i < 12; ++i) list += (i ? "、" : "") + found[i]->name + " = " + found[i]->id;
+  throw ApiError(word + "が " + std::to_string(found.size()) + " つあります。'id' でどれかを指定します：" + list);
 }
 
 std::vector<gp_Pnt> points(const json& args, const char* key) {
@@ -1277,6 +1330,25 @@ struct ObjectFilter {
     return out;
   }
 
+  // Lane houses4: 'where' holds the same filters (as edit_each takes them), and a filter not known is refused: passed over, it
+  // answered with every object of the model (and edit_each would have changed them all).
+  static json known(const json& given, const std::set<std::string>& beside) {
+    static const std::set<std::string> filters = {"kind", "tag", "ids", "name", "parent", "within", "definition", "visible", "material", "region", "attributes"};
+    if (!given.is_object()) throw ApiError("'where' is an object of filters {kind, tag, ids, name, parent, within, definition, visible, material, region, attributes}");
+    json out = given;
+    if (given.contains("where") && beside.count("where")) {
+      out.erase("where");
+      const json inside = known(given.at("where"), {});
+      for (const auto& [key, value] : inside.items()) out[key] = value;
+    }
+    for (const auto& [key, value] : out.items()) {
+      if (filters.count(key) || beside.count(key)) continue;
+      throw ApiError("知らない条件：'" + key + "'。使えるのは kind, tag, ids, name, parent, within, definition, visible, material, region, attributes です。"
+                     "役割（壁・柱・屋根など）でさがす時は attributes: {\"kind\": \"wall\"} の形で書きます（条件を捨てると全部の物が答えになるので、断りました）");
+    }
+    return out;
+  }
+
   explicit ObjectFilter(const json& a) {
     kinds = strings(a, "kind");
     tags = strings(a, "tag");
@@ -1396,7 +1468,7 @@ json objectFields(const doc::Modeler& m, const doc::Object& o, const std::set<st
 }
 
 json queryObjects(const doc::Modeler& m, const json& a) {
-  const ObjectFilter filter(a);
+  const ObjectFilter filter(ObjectFilter::known(a, {"where", "fields", "limit", "cursor"}));
   std::set<std::string> fields = ObjectFilter::strings(a, "fields");
   if (fields.empty()) fields = {"id", "name", "kind", "tag"};
   const std::size_t limit = static_cast<std::size_t>(std::clamp(numberOr(a, "limit", 200), 1.0, 5000.0));
@@ -1427,7 +1499,7 @@ json queryObjects(const doc::Modeler& m, const json& a) {
 }
 
 json aggregateObjects(const doc::Modeler& m, const json& a) {
-  const ObjectFilter filter(a);
+  const ObjectFilter filter(ObjectFilter::known(a, {"where", "group_by"}));
   const std::string by = a.contains("group_by") ? text(a, "group_by") : std::string();
   if (!by.empty() && by != "kind" && by != "tag" && by != "definition" && by != "name" && by != "parent" &&
       by != "material" && by.rfind("attribute:", 0) != 0) {
@@ -2585,7 +2657,8 @@ const std::vector<CommandDef>& commands() {
        "(屋外水栓), drain_stack (排水立て管; an upper storey's fixtures drain to the nearest), vent_pipe (通気管), trap "
        "(排水トラップ outside a fixture), cleanout (掃除口), gas_meter, gas_cock; drawn on the services plans only "
        "(plumbing_info reads the connections). Lane calls1: 'devices': [{kind, position, airflow, note, mount, and the keys "
-       "change_device takes (fuel, heat, sealed, hood, flow_m3h, flow_source, outside_guard)}] places many in ONE call and ONE undo step "
+       "change_device takes (cooking_appliance: fuel city_gas|lpg|kerosene|electric, heat kW, sealed; range_hood: hood i (イ形)|ro (ロ形)|none; "
+       "range_hood and exhaust_fan: flow_m3h, flow_source; outside_guard)}] places many in ONE call and ONE undo step "
        "(all or none; 'ids' in the order given, a refused one named by its number). The same change_device keys on one "
        "device are set on it after it is placed. "
        "Lane light1 (docs/lanes/light1.md): for the 電灯・コンセント図 (drawing choice electrical_plans; on no permit sheet): "
@@ -2604,7 +2677,8 @@ const std::vector<CommandDef>& commands() {
          "airflow": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
          "note": {"type": "string"},
          "mount": {"type": "string", "enum": ["ceiling", "wall"]},
-         "fuel": {"type": "string"}, "heat": {"type": "number"}, "sealed": {"type": "boolean"}, "hood": {"type": "string"},
+         "fuel": {"enum": ["city_gas", "lpg", "kerosene", "electric", ""]}, "heat": {"type": "number"}, "sealed": {"type": "boolean"},
+         "hood": {"enum": ["i", "ro", "none", ""]},
          "flow_m3h": {"type": "number"}, "flow_source": {"type": "string"}, "outside_guard": {"type": "string"},
          "devices": {"type": "array", "items": {"type": "object"}}}}),
        [](doc::Modeler& m, const json& a) { return placeDevices(m, a); }},
@@ -4292,11 +4366,13 @@ const std::vector<CommandDef>& commands() {
          return json::parse(construction::slopedBeams(m.document(), a.value("frame", std::string())));
        }},
       {"roof_info",
-       "A roof made by create_roof as it stands: kind, outline, height, pitch, eave, gable_eave, thickness, ridge, "
+       "A roof made by create_roof as it stands ('id'; left out: the only roof there is, with more the refusal lists them): kind, outline, height, pitch, eave, gable_eave, thickness, ridge, "
        "fall, plan_area / slope_area (m2, overhangs included; slope_area is its upper surface), ridge_height, "
        "eave_height (mm), level. Refused for a roof reshaped by hand or tilted.",
-       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}),
-       [](doc::Modeler& m, const json& a) {
+       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}}}),
+       [](doc::Modeler& m, const json& given) {
+         json a = given;
+         a["id"] = idOrOnly(m, given, "roof", "屋根");
          json result = roofJson(must(m.roofInfo(text(a, "id"))));
          result["id"] = text(a, "id");
          // docs/lanes/smallrules.md: the build-up and a tile roof's tiles (set_roof_type, set_roof_tiles) read back.
@@ -4475,7 +4551,8 @@ const std::vector<CommandDef>& commands() {
        "and 'newels' (posts with the side boards at their foot and at the inside of turns; 'newel_size' default 105) "
        "(docs/135). 'nosing' 0-50 (段鼻の出, docs/137; goings are measured without it). 'shape' spiral (らせん, docs/139): "
        "'path' is then [centre, foot of the walking line] and 'sweep' the degrees it turns going up (positive "
-       "counter-clockwise, 90-720, default 270); a round post inside. Returns riser, goings and 'checks' "
+       "counter-clockwise, 90-720, default 270); a round post inside. Returns riser, goings, 'tread_least' (the smallest tread, "
+       "winders at 300 from the narrow end), 'why_not_ok' (each size out of its limit, in words, and what to change) and 'checks' "
        "against the sizes for a house's stair (see checks_basis; not_evaluated is never a pass).",
        SCHEMA({"type": "object", "properties": {
          "path": {"type": "array"}, "base": {"type": "number"}, "rise": {"type": "number"}, "top": {"type": "number"},
@@ -4508,14 +4585,15 @@ const std::vector<CommandDef>& commands() {
          return result;
        }},
       {"stair_info",
-       "A stair made by create_stair as it stands: path, base, rise, width, risers (as built), risers_automatic, "
+       "A stair made by create_stair as it stands ('id'; left out: the only stair there is, with more the refusal lists them): path, base, rise, width, risers (as built), risers_automatic, "
        "riser, treads, going_min / going_max (straight treads), winder_going (300 from the narrow end), walk_length, "
        "flights, landings, winders, turns, style, thickness, base_level, top_level, opened_slabs and checks. Refused "
        "for a stair reshaped by hand or tilted.",
-       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}),
+       SCHEMA({"type": "object", "properties": {"id": {"type": "string"}}}),
        [](doc::Modeler& m, const json& a) {
-         json result = stairJson(must(m.stairInfo(text(a, "id"))));
-         result["id"] = text(a, "id");
+         const std::string id = idOrOnly(m, a, "stair", "階段");
+         json result = stairJson(must(m.stairInfo(id)));
+         result["id"] = id;
          return result;
        }},
       {"change_stair",
@@ -5166,7 +5244,8 @@ const std::vector<CommandDef>& commands() {
                      {"ordinance_from", region ? region->layerOf("building_ordinance") : std::string()}};
        }},
       {"set_fire_spread_conditions",
-       "Register survey-confirmed ordinary neighbor boundary edges ({start,end}, in world mm) for the exterior fire spread study. "
+       "Register survey-confirmed ordinary neighbor boundary edges ({start,end}: [x, y] or [x, y, z], in world mm; each a whole edge of "
+       "the site boundary) for the exterior fire spread study. "
        "Use parallel_road_confirmed only when the registered width is verified and the straight road center is parallel "
        "to the site/road boundary at half that width. Source required. Empty boundaries with false clears the record.",
        SCHEMA({"type": "object", "properties": {
@@ -5181,7 +5260,7 @@ const std::vector<CommandDef>& commands() {
          doc::FireSpreadConditions conditions;
          conditions.parallelRoad = a.value("parallel_road_confirmed", false);
          conditions.source = textOr(a, "source", "");
-         for (const auto& edge : confirmedNeighborEdges(a)) {
+         for (const auto& edge : confirmedNeighborEdges(document, a)) {
            const auto match = geometry.matchEdge(edge[0], edge[1]);
            if (!match) throw ApiError("Each neighbor edge must match one entire site boundary edge");
            const auto start = std::find_if(geometry.vertices.begin(), geometry.vertices.end(), [&](const gp_Pnt& p) {
@@ -5318,7 +5397,7 @@ const std::vector<CommandDef>& commands() {
          const auto positions = points(a, "points");
          const double groundZ = number(a, "ground_z_mm");
          const auto samples = must(doc::heightDistrictAt(
-             document, confirmedNeighborEdges(a), positions, groundZ, a.value("single_north_road_confirmed", false)));
+             document, confirmedNeighborEdges(document, a), positions, groundZ, a.value("single_north_road_confirmed", false)));
          const auto rule = doc::siteHeightDistrictRule(document);  // docs/lanes/region2.md: the slant as relieved
          auto rows = json::array();
          for (std::size_t i = 0; i < samples.size(); ++i) {
@@ -5354,7 +5433,7 @@ const std::vector<CommandDef>& commands() {
                    "base_height_mm": {"type": "number"}, "slope": {"type": "number"}},
                "required": ["boundaries", "points", "ground_z_mm", "base_height_mm", "slope"]}),
        [](doc::Modeler& m, const json& a) {
-         const auto confirmedEdges = confirmedNeighborEdges(a);
+         const auto confirmedEdges = confirmedNeighborEdges(m.document(), a);
          const auto positions = points(a, "points");
          const auto samples = must(doc::neighborHeightAt(m.document(), confirmedEdges, positions,
                                                         number(a, "ground_z_mm"), number(a, "base_height_mm"), number(a, "slope")));
@@ -5385,7 +5464,7 @@ const std::vector<CommandDef>& commands() {
                "required": ["boundaries", "points", "ground_z_mm", "base_height_mm"]}),
        [](doc::Modeler& m, const json& a) {
          const auto positions = points(a, "points");
-         const auto samples = must(doc::northHeightAt(m.document(), confirmedNeighborEdges(a), positions,
+         const auto samples = must(doc::northHeightAt(m.document(), confirmedNeighborEdges(m.document(), a), positions,
                                                       number(a, "ground_z_mm"), number(a, "base_height_mm")));
          auto rows = json::array();
          for (std::size_t i = 0; i < samples.size(); ++i) {
@@ -5414,7 +5493,7 @@ const std::vector<CommandDef>& commands() {
                    "single_north_road_confirmed": {"type": "boolean"}},
                "required": ["boundaries", "ids", "ground_z_mm"]}),
        [](doc::Modeler& m, const json& a) {
-         const auto parts = must(doc::compareHeightDistrict(m.document(), confirmedNeighborEdges(a),
+         const auto parts = must(doc::compareHeightDistrict(m.document(), confirmedNeighborEdges(m.document(), a),
              a.at("ids").get<std::vector<doc::ObjectId>>(), number(a, "ground_z_mm"),
              a.value("single_north_road_confirmed", false)));
          auto rows = json::array();
@@ -5435,7 +5514,7 @@ const std::vector<CommandDef>& commands() {
                    "base_height_mm": {"type": "number", "enum": [5000,10000]}},
                "required": ["boundaries", "ids", "ground_z_mm", "base_height_mm"]}),
        [](doc::Modeler& m, const json& a) {
-         const auto parts = must(doc::compareNorthHeight(m.document(), confirmedNeighborEdges(a),
+         const auto parts = must(doc::compareNorthHeight(m.document(), confirmedNeighborEdges(m.document(), a),
              a.at("ids").get<std::vector<doc::ObjectId>>(), number(a, "ground_z_mm"), number(a, "base_height_mm")));
          auto rows = json::array();
          for (const auto& part : parts)
@@ -5454,7 +5533,7 @@ const std::vector<CommandDef>& commands() {
                    "base_height_mm": {"type": "number"}, "slope": {"type": "number"}},
                "required": ["boundaries", "ids", "ground_z_mm", "base_height_mm", "slope"]}),
        [](doc::Modeler& m, const json& a) {
-         const auto parts = must(doc::compareNeighborHeight(m.document(), confirmedNeighborEdges(a),
+         const auto parts = must(doc::compareNeighborHeight(m.document(), confirmedNeighborEdges(m.document(), a),
              a.at("ids").get<std::vector<doc::ObjectId>>(), number(a, "ground_z_mm"), number(a, "base_height_mm"),
              number(a, "slope")));
          auto rows = json::array();
@@ -6429,7 +6508,7 @@ const std::vector<CommandDef>& commands() {
        "(the rule's words), state (shown 明示あり / missing 抜け / check 要確認 / outside アプリ外 / if_used 該当時), state_label, "
        "where (sheets, or the 機器表's 位置 under 第3条第2項), fix (what to give, in words), screen, command (the command "
        "that gives it), targets}], counts shown / missing / to_check, 'required' (false for 仕様基準: no 適判, 規則第2条第1項第1号イ; and for a 新3号 building by an architect, 法第11条第1項). "
-       "Names and inputs matched only: the 判定機関 decides. Nothing is sent anywhere.",
+       "Names and inputs matched only: the 判定機関 decides. Nothing is sent anywhere. It makes the whole drawing set to look at: a minute or two.",
        SCHEMA({"type": "object", "properties": {"scale": {"type": "number"}}}),
        [](doc::Modeler& m, const json& a) {
          doc::DrawingSetSpec setSpec;
@@ -8101,7 +8180,23 @@ const std::vector<CommandDef>& commands() {
                "all": {"type": "boolean"}, "common": {"type": "boolean"}}}),
        [](doc::Modeler&, const json& a) {
          if (a.value("common", false)) return json::parse(doc::sashCommonJson());
-         return json::parse(doc::sashCatalogJson(textOr(a, "family", ""), textOr(a, "product", ""), a.value("all", false)));
+         const std::string family = textOr(a, "family", ""), product = textOr(a, "product", "");
+         json found = json::parse(doc::sashCatalogJson(family, product, a.value("all", false)));
+         // Lane houses4: a name the catalog has not is a refusal with the names there are (it was an empty answer).
+         if (found.contains("error") || (!family.empty() && found.value("families", json::array()).empty())) {
+           std::string names;
+           bool isFamily = false;
+           const json every = json::parse(doc::sashCatalogJson());
+           for (const json& f : every.at("families")) {
+             const std::string id = f.at("family").get<std::string>();
+             isFamily = isFamily || (!product.empty() && id == product);
+             names += (names.empty() ? "" : "、") + id + "（" + f.value("kind", std::string()) + "）";
+           }
+           if (isFamily) throw ApiError("'" + product + "' は product ではなく family です：sash_catalog {family: \"" + product + "\"} の products の id が product です");
+           if (!product.empty()) throw ApiError("製品 '" + product + "' はカタログにありません。sash_catalog {family: …} の products の id を書きます。family：" + names);
+           throw ApiError("family '" + family + "' はカタログにありません。あるのは：" + names);
+         }
+         return found;
        }},
       {"set_opening_sash",
        "docs/lanes/sash.md: put a catalog product (sash_catalog) on an opening, as one undo step: the opening's size "
@@ -8966,7 +9061,7 @@ const std::vector<CommandDef>& commands() {
        "stair_openings:auto|off (the second floor opened over a stair by itself), panels (the bearing walls' 面材: "
        "add_bearing_wall writes them), "
        "ridge_axis:x|y,roof_pitch:4 (sun),roof_angle (degrees instead),origin:[x,y,z],grid (existing id), "
-       "second_floor:{x:[0,10],y:[0,8]} (zero-based grid indices),columns:[[i,j],...] (or {at:[i,j],storey:1|2} for a column in that storey only), "
+       "second_floor:{x:[0,10],y:[0,8]} (zero-based grid indices) or {outline:[[0,0],...]} / {rectangles:[{x,y},...]} (an L, as first_floor),columns:[[i,j],...] (or {at:[i,j],storey:1|2} for a column in that storey only), "
        "first_floor:{outline:[[0,0],[10,0],[10,4],[6,4],[6,8],[0,8]]} or {rectangles:[{x,y},...]} (an L or other plan of whole bays, one piece, no hole; second_floor a rectangle inside it, default the largest; the result's first_floor gives area_m2 and side_areas_m2 for check_wall_quantity), "
        "first_floor_system/second_floor_system:joist|joistless, girder_spacing:module|two_modules (lane framefix D-2: the first floor's 大引 "
        "and their 床束 on every grid line, a module apart - the default -, or every second one as before), floor_zones:[{storey, x:[i,j],y:[i,j],system}], "
@@ -9146,6 +9241,7 @@ const std::vector<CommandDef>& commands() {
        [](doc::Modeler& m, const json&) { return json::parse(must(construction::columnNValues(m.document()))); }},
       {"set_wall_calculation",
        "Replace timber wall calculation inputs and pin coefficient-table snapshot in project; one undo. "
+       "(floors, from the lowest up: 'id' is a name of your own, e.g. \"1\" or \"1F\"; the order says which storey it is.) "
        "inputs: {height_m,co_designated:bool,wind_coefficient_cm_m2,input_basis,frame?,"
        "floors:[{id,name,area_m2,weight_kn,wind_x_m2,wind_y_m2,walls_complete,plan?,side_areas_m2?,lean_to_cm_m2?,lean_to_source? (where that value is from: written on the sheets),"
        "lean_to_weight_kn?,lean_to_area_m2?,lw_cm_m2?,lw_source?,wd_n_m2?,wd_source?}] (area_m2 without the 小屋裏物置: set_attic_storages adds their 小屋裏面積 itself; "
@@ -9932,12 +10028,14 @@ const std::vector<CommandDef>& commands() {
        "ids (string or list), name (substring), parent (direct parent id, \"\" = top level), within "
        "(any ancestor group), definition (component instances of it), visible, region {min, max} (bounds "
        "overlap), attributes {key: value, or \"*\" for any value}, material (what it shows as a whole: id or name). 'fields' picks what to return (default id, name, kind, tag; also visible, parent, color, material, "
-       "bounds, volume, area, definition, history, parameters, attributes, text, or all). Paged: limit (default 200) "
+       "bounds, volume, area, definition, history, parameters, attributes, text, or all). What a thing is (wall, roof, stair, column ...) is "
+       "the attribute kind: attributes {\"kind\": \"roof\"}; the filter 'kind' is the geometry's (solid ...). The filters may be put in 'where' as edit_each "
+       "takes them; one not known is refused. Paged: limit (default 200) "
        "and next_cursor -> cursor. 'sequence' is for get_changes.",
        SCHEMA({"type": "object", "properties": {
          "kind": {}, "tag": {}, "ids": {}, "name": {"type": "string"}, "parent": {"type": "string"},
          "within": {"type": "string"}, "definition": {"type": "string"}, "visible": {"type": "boolean"}, "material": {"type": "string"},
-         "region": {"type": "object"}, "attributes": {"type": "object"}, "fields": {}, "limit": {"type": "integer"},
+         "region": {"type": "object"}, "attributes": {"type": "object"}, "where": {"type": "object"}, "fields": {}, "limit": {"type": "integer"},
          "cursor": {"type": "string"}}}),
        [](doc::Modeler& m, const json& a) { return queryObjects(m, a); }},
       {"aggregate",
@@ -9946,7 +10044,7 @@ const std::vector<CommandDef>& commands() {
        SCHEMA({"type": "object", "properties": {
          "kind": {}, "tag": {}, "ids": {}, "name": {"type": "string"}, "parent": {"type": "string"},
          "within": {"type": "string"}, "definition": {"type": "string"}, "visible": {"type": "boolean"}, "material": {"type": "string"},
-         "region": {"type": "object"}, "attributes": {"type": "object"}, "group_by": {"type": "string"}}}),
+         "region": {"type": "object"}, "attributes": {"type": "object"}, "where": {"type": "object"}, "group_by": {"type": "string"}}}),
        [](doc::Modeler& m, const json& a) { return aggregateObjects(m, a); }},
       {"get_changes",
        "Objects changed or removed since a 'sequence' (from query_objects or an earlier get_changes), so "
@@ -11612,7 +11710,7 @@ doc::ChangeSummary committedChanges(doc::Modeler& m, long long before) {
 // for each, all as one undo step that is reverted entirely on any failure.
 json runEditEach(const Context& c, const json& args, int depth) {
   doc::Modeler& m = c.modeler;
-  const ObjectFilter filter(arg(args, "where"));
+  const ObjectFilter filter(ObjectFilter::known(arg(args, "where"), {}));
   const json& steps = arg(args, "commands");
   if (!steps.is_array() || steps.empty()) throw ApiError("'commands' must be a non-empty array");
   // Lane codereview4: as an atomic batch: a file opened (or a new document) could not be taken back, and the answer said nothing changed.
@@ -11807,9 +11905,9 @@ json runKnown(const std::string& name, const char* description, const json& sche
   const bool wantsShort = isShort && args.at("brief") == true;
   if (isShort) args.erase("brief");
   for (const std::string& key : help::unknownArguments(args, schema, description))
-    sayBeside("'" + key + "' is not an argument " + name + " describes: it may have been passed over. " +
-              (key.rfind("inputs.", 0) == 0 ? "find_commands {names: [\"" + name + "\"]} lists the keys of inputs."
-                                             : help::argumentLine(name, schema)));
+    sayBeside("知らない引数：'" + key + "'（" + name + " の説明に無い名前です。使われていないかもしれません）。 " +
+              (key.find('.') != std::string::npos ? "find_commands {names: [\"" + name + "\"]} lists the keys it takes there."
+                                                  : help::argumentLine(name, schema)));
   json result = body(args);
   if (wantsShort) {
     saidShort = true;

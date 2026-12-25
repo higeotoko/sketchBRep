@@ -179,6 +179,8 @@ TEST_F(SiteFix, ABoltAtAPassagesEdgeIsTold) {
   with(20);
   ASSERT_EQ(of("bolt_beside_passage").size(), 1u);
   EXPECT_TRUE(has(of("bolt_beside_passage")[0].text, "20 mm"));
+  EXPECT_TRUE(has(of("bolt_beside_passage")[0].todo, "mm")) << of("bolt_beside_passage")[0].todo;
+  EXPECT_FALSE(has(of("bolt_beside_passage")[0].todo, "人通口をボルトから離します")) << of("bolt_beside_passage")[0].todo;  // lane houses4: how far, or which width
   EXPECT_TRUE(checked("bolt_beside_passage"));
   with(60);
   EXPECT_TRUE(of("bolt_beside_passage").empty());
