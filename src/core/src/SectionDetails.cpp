@@ -621,7 +621,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     const Object* best = nullptr;
     double bestDepth = 1e300;
     for (const Object& o : document.objects()) {
-      if (kindOf(o) != "sloped_beam" || !document.isVisible(o.id) || o.shape.IsNull()) continue;
+      if ((kindOf(o) != "sloped_beam" && kindOf(o) != "eave_arm") || !document.isVisible(o.id) || o.shape.IsNull()) continue;
       const auto b = boxOf(document, o);
       if (!b) continue;
       double outLo = 1e300, outHi = -1e300, behindLo = 1e300, behindHi = -1e300;
@@ -683,7 +683,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
         outline.points = hull;
         view.items.push_back(std::move(outline));
         seenBehind.insert(best->id);
-        view.calculationNotes.push_back("登り梁は切断位置の奥に見える物を描いています（見えがかり）。");
+        view.calculationNotes.push_back((kindOf(*best) == "eave_arm" ? "軒の腕木" : "登り梁") + std::string("は切断位置の奥に見える物を描いています（見えがかり）。"));
       }
     }
   }
@@ -990,7 +990,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
   {
     std::map<std::string, std::pair<double, std::pair<gp_Pnt2d, std::string>>> nearest;
     static const std::set<std::string> kNamed = {"sill", "floor_girder", "joist", "rim_beam", "floor_beam", "eave_beam",
-                                                 "roof_beam", "rafter", "purlin", "sloped_beam"};
+                                                 "roof_beam", "rafter", "purlin", "sloped_beam", "eave_arm"};
     if (const auto taken = construction::takeOff(document)) {
       const auto report = nlohmann::json::parse(*taken, nullptr, false);
       for (const auto& part : report.is_object() ? report.value("parts", nlohmann::json::array()) : nlohmann::json::array()) {

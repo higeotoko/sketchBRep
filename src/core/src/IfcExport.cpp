@@ -306,6 +306,7 @@ const ElementKind* elementKind(const std::string& kind) {
       {"lintel", {"IFCBEAM", "LINTEL"}},
       {"joist", {"IFCBEAM", "JOIST"}},
       {"rafter", {"IFCMEMBER", "RAFTER"}},
+      {"eave_arm", {"IFCMEMBER", "RAFTER"}},  // lane refbuild5
       {"hip_rafter", {"IFCMEMBER", "RAFTER"}},
       {"valley_rafter", {"IFCMEMBER", "RAFTER"}},
       {"rafter_hanger", {"IFCMEMBER", "MEMBER"}},

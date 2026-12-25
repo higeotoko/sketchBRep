@@ -132,7 +132,8 @@ TEST_P(ExampleFix1, TheHouseHasNoBeamOverAndNoStudShort) {
   EXPECT_EQ(beams.at("counts").at("over"), 0) << beams.at("counts");
   EXPECT_GT(beams.at("counts").at("within"), 20);
   std::string failed;
-  for (const auto& r : ok("check_frame").at("results"))
+  const json checked = ok("check_frame");  // kept: a temporary's .at() is gone in the loop
+  for (const auto& r : checked.at("results"))
     if (r.at("status") == "fail") failed += r.dump().substr(0, 300) + "\n";
   EXPECT_TRUE(failed.empty()) << failed;
   const auto short_ = hanging();

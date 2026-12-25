@@ -2951,7 +2951,7 @@ draw::Table materialTableOf(const Document& document) {
   // (as roles.json lists them; the parsed object would sort the keys)
   std::map<std::string, std::size_t> rank;
   for (const char* role : {"sill", "floor_girder", "floor_post", "joist", "floor_sheathing", "through_column", "column",
-                           "stud", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "sloped_beam", "blocking", "horizontal_brace", "brace",
+                           "stud", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "sloped_beam", "eave_arm", "blocking", "horizontal_brace", "brace",
                            "roof_post", "roof_nuki", "roof_sway_brace", "purlin", "ridge", "rafter", "hip_rafter", "valley_rafter", "rafter_hanger", "lintel", "window_sill"})
     rank.emplace(role, rank.size());
   std::stable_sort(order.begin(), order.end(), [&](const auto& a, const auto& b) {
@@ -9895,6 +9895,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                  ratioRoundingNote};
       if (const std::string note = plywoodCountNote(document, report, inputs, entries, symbolOf); !note.empty())
         t.notes.push_back(note);
+      if (const std::string note = construction::panelCornerNote(document); !note.empty()) t.notes.push_back(note);  // lane refbuild4
       return t;
     }
     if (which == 13) {
@@ -13622,6 +13623,10 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
 std::vector<SlopedBeamJoint> slopedBeamJoints(const Document& document) {
   std::map<std::tuple<int, std::string, std::string, std::string>, int> ends;
   for (const Object& o : document.objects()) {
+    if (attribute(o, "kind") == "eave_arm") {  // lane refbuild5
+      ++ends[{2, "軒の腕木", "桁に載せ、登り梁の側面に添える", attribute(o, "arm_hardware")}];
+      continue;
+    }
     if (attribute(o, "kind") != "sloped_beam") continue;
     const auto add = [&](bool low) {
       const std::string end = attribute(o, low ? "low_end" : "high_end");
@@ -13629,7 +13634,7 @@ std::vector<SlopedBeamJoint> slopedBeamJoints(const Document& document) {
       const std::string place = eave ? "桁" : end == "ridge" ? "棟木" : end == "hip" ? "隅木" : end == "valley" ? "谷木" : end == "purlin" ? "母屋"
                                 : end == "wall" ? "上の階の壁" : low ? "下端" : "上端";
       const std::string joint = attribute(o, eave ? "eave_joint" : "ridge_joint");
-      const std::string form = eave ? (joint == "watariago" ? "渡り腮" : joint == "ookire" ? "大入れ蟻掛け" : joint == "nosekake" ? "乗せ掛け" : "仕口の形 未入力")
+      const std::string form = eave ? (joint == "watariago" ? "渡り腮" : joint == "ookire" ? "大入れ蟻掛け" : joint == "arms" ? "桁の内側で止め、軒は腕木" : joint == "nosekake" ? "乗せ掛け" : "仕口の形 未入力")
                                : end == "ridge" ? (joint == "butt" ? "棟木に突き付け" : joint == "on_ridge" ? "棟木に乗せる" : "仕口の形 未入力")
                                                 : place + "に取り付く";
       ++ends[{eave ? 0 : 1, place, form, attribute(o, eave ? "eave_hardware" : "ridge_hardware")}];

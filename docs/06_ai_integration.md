@@ -313,7 +313,7 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 
 耐力壁の種類の残り（[docs/lanes/wallrates.md](lanes/wallrates.md)）：`add_bearing_wall` の `kind` に、告示1100号 別表第一の木ずり等（`lath_one_side` 0.5・`lath_both_sides` 1.0。架構の部材は作らない）、15×90 の筋かい（`brace_15x90` 1.0）、たすき掛け（`brace_cross_15x90` 2.0・`brace_cross_30x90` 3.0・`brace_cross_90x90` 5.0）、別表第二 (六)〜(十四)（`hardboard_n50_150` 2.0・`cement_board_n50_150` 2.0・`magnesium_board_gnf40_150` 2.0・`pulp_cement_gnf40_150` 1.5・`gypsum_structural_a_150` 1.7・`gypsum_structural_b_150` 1.2・`gypsum_board_150` 0.9・`sheathing_sn40_100` 1.0・`lath_sheet_n38_150` 1.0）。`panel.class`（ハードボード 450/350、木片セメント板 0.9C）、`panel.lath_thickness_mm`（ラスシートのメタルラス）。せっこうボードの行は外壁では既定で室内側、外側の面では数えない（屋外壁等以外に限る）。
 
-床勝ちの面材と土塗壁（[docs/lanes/wallrates2.md](lanes/wallrates2.md)）：`add_bearing_wall` で床の上に立つ面材（室内側・内部の通り）は、告示1100号 第一第六号の床勝ちとして、架構に受け材（N75、別表第四の幅・くぎの間隔）を作り、別表第四の倍率で数える（せっこうボードA種 1.6・B種 1.0）。別表第四に無い材料・床の下に土台や梁の無い所は数えない。`kind` に `mud_wall`（土塗壁、別表第一 (一) 0.5）。`bearing_walls`・`generate_frame` の `panels` の結果に `floor_receivers`（作った受け材）か `floor_receiver`（作らない理由）。`check_frame` の PNL-02 は、受け材に載る床勝ちの板の足元も見る。
+床勝ちの面材と土塗壁（[docs/lanes/wallrates2.md](lanes/wallrates2.md)）：`add_bearing_wall` で床の上に立つ面材（室内側・内部の通り）は、告示1100号 第一第六号の床勝ちとして、架構に受け材（N75、別表第四の幅・くぎの間隔）を作り、別表第四の倍率で数える（せっこうボードA種 1.6・B種 1.0）。別表第四に無い材料・床の下に土台や梁の無い所は数えない。`kind` に `mud_wall`（土塗壁、別表第一 (一) 0.5）。`bearing_walls`・`generate_frame` の `panels` の結果に `floor_receivers`（作った受け材）か `floor_receiver`（作らない理由）。`check_frame` の PNL-02 は、受け材に載る床勝ちの板の足元も見る。 入隅で 2 つの壁の面材が当たる時は、柱の脇に受け材を作って止め、`panel_corners`（`at`・`wall`・`with`・`over_the_other`・`stud`・`thickness_mm`・`status`）で返す。その納まりの壁は壁量に数えない（未評価。[docs/lanes/refbuild4.md](lanes/refbuild4.md)）。柱を越えて続く壁どうしの十字は断る。
 
 `set_column_joints {items: [{key | at, floor, end, mark}]}` は、柱の端ごとに付けた金物の接合方法（告示1460号 表三の記号）を入れる（lane fix2）。N値で要る接合方法より低いと check_structure の N-VALUE が NG、入れていない端は未評価（入れる物の名前つき）、どこにも無ければ前と同じ未評価 1 行。直し案は「金物を (x) に上げる」（製品は記号ごとに人が選んだ物だけ）。`add_bearing_walls {walls, preview?, expected_revision?, complete_when_enough?}` は耐力壁を何枚かまとめて入れ、架構を 1 回だけ作り直して確かめる。propose_structure_fixes は壁量の計算の行から数え（架構を作り直さない、例題H で 1 秒未満）、確かめと適用で 1 回作り直す。[詳細](lanes/fix2.md)
 
@@ -439,3 +439,5 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 - 断る時の文：足りない引数の名前と、その命令が受け取る引数の一覧を言う。
 - `set_site_boundary` の `points`、`set_site_ground` の `outline` の省略：外周の線を先に描かなくてよい。`set_wall_calculation` の `merge: true`：渡した所だけ直す。
 - 環境変数 `SBR_MCP_SHORT_TOOLS=1`：`tools/list` の説明を始めの 1 文ほどに短くする（一覧の全部は約 500 KB）。続きは `find_commands {names}`。
+
+軒の腕木（[docs/lanes/refbuild5.md](lanes/refbuild5.md)）：`generate_frame` の `noboribari {eave_joint:"arms"}` で、登り梁を桁の内側で止め、軒は桁の上の腕木（`eave_arm`、登り梁の側面に添える）で受ける。`eave_arm_back`（mm、null は出る長さの 2 倍＝慣行の目安）・`eave_arm_hardware`・`sections.eave_arm`。結果の `noboribari[].eave_arms`、読むのは `sloped_beams`。点検は `check_frame` の NOB-07（形だけ。強さ・吹き上げ・留め付けは未評価）。

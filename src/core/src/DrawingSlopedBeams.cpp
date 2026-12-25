@@ -60,14 +60,16 @@ struct Beam {
   gp_Pnt low, high;  // the tops at the two ends
   double pitch = 0;  // 寸
   std::string lowEnd, highEnd;
+  bool arms = false;  // lane refbuild5: stopped at the 桁's inner face, the eave on 腕木
   gp_Vec2d fall;  // in plan, from the high end to the low end (unit)
 };
 
 // The 登り梁 the view drew.
-std::vector<Beam> beamsDrawn(const doc::Document& document, const std::set<doc::ObjectId>& drawn) {
+// (lane refbuild5: `role` eave_arm reads the 軒の腕木, told in the same words)
+std::vector<Beam> beamsDrawn(const doc::Document& document, const std::set<doc::ObjectId>& drawn, const char* role = "sloped_beam") {
   std::vector<Beam> out;
   for (const doc::Object& o : document.objects()) {
-    if (attribute(o, "kind") != "sloped_beam" || !drawn.count(o.id)) continue;
+    if (attribute(o, "kind") != role || !drawn.count(o.id)) continue;
     const auto low = pointOf(attribute(o, "low_end_top")), high = pointOf(attribute(o, "high_end_top"));
     if (!low || !high) continue;
     gp_Vec2d fall(low->X() - high->X(), low->Y() - high->Y());
@@ -83,6 +85,7 @@ std::vector<Beam> beamsDrawn(const doc::Document& document, const std::set<doc::
       b.pitch = 0;
     }
     b.lowEnd = attribute(o, "low_end");
+    b.arms = attribute(o, "eave_joint") == "arms";
     b.highEnd = attribute(o, "high_end");
     b.fall = fall;
     out.push_back(b);
@@ -207,7 +210,13 @@ void sideMarks(const doc::Document& document, const ViewSpec& spec, const std::v
   const double reach = spec.sectionDepth > 0 ? spec.sectionDepth + 1.0 : 1000.0;
   // per side of the roof seen: the nearest
   std::map<std::tuple<int, long, long>, std::pair<double, const Beam*>> nearest;
-  for (const Beam& b : beams) {
+  const std::vector<Beam> eaveArms = beamsDrawn(document, drawn, "eave_arm");  // lane refbuild5
+  std::vector<const Beam*> all;
+  for (const Beam& b : beams) all.push_back(&b);
+  for (const Beam& b : eaveArms) all.push_back(&b);
+  const auto isArm = [](const Beam& b) { return attribute(*b.part, "kind") == "eave_arm"; };
+  for (const Beam* one : all) {
+    const Beam& b = *one;
     const double alongX = b.fall.X() * x.X() + b.fall.Y() * x.Y();
     if (std::abs(alongX) < 0.95) continue;
     const gp_Pnt mid((b.low.XYZ() + b.high.XYZ()) / 2);
@@ -241,10 +250,11 @@ void sideMarks(const doc::Document& document, const ViewSpec& spec, const std::v
   };
   for (const auto& [key, found] : nearest) {
     const Beam& b = *found.second;
-    rung(b.low, b.lowEnd == "eave" ? "登り梁天端（軒先）" : "登り梁天端（下端）");
-    rung(b.high, b.highEnd == "ridge" ? "登り梁天端（棟）" : "登り梁天端（上端）");
-    if (b.pitch > 0) view.bracingMarks.push_back({proj.uv(gp_Pnt((b.low.XYZ() + b.high.XYZ()) / 2)), pitchWords(b.pitch), 2.5});
-    if (b.lowEnd != "eave") continue;
+    const bool arm = isArm(b);
+    rung(b.low, arm ? "腕木天端（軒先）" : b.lowEnd == "eave" ? (b.arms ? "登り梁天端（桁の内側）" : "登り梁天端（軒先）") : "登り梁天端（下端）");
+    if (!arm) rung(b.high, b.highEnd == "ridge" ? "登り梁天端（棟）" : "登り梁天端（上端）");
+    if (b.pitch > 0 && !arm) view.bracingMarks.push_back({proj.uv(gp_Pnt((b.low.XYZ() + b.high.XYZ()) / 2)), pitchWords(b.pitch), 2.5});
+    if (b.lowEnd != "eave" && !arm) continue;
     // the 桁 under it: the first plate box its plan line passes through from the eave end
     const double run = gp_Pnt2d(b.low.X(), b.low.Y()).Distance(gp_Pnt2d(b.high.X(), b.high.Y()));
     std::optional<double> enter, leave;
@@ -322,6 +332,8 @@ bool inRoofs(const std::string& key, const std::set<std::string>& roofs) {
 // Lane nobori6 (例題N C11): the 小屋伏図's line of its heights (西ノ島町 S-17・S-18 write one under the drawing): the 桁's
 // top, the 登り梁's tops at the eaves and the ridge, the 棟木's and 母屋's tops, from the sheets' one ±0.
 void roofHeightsLine(const doc::Document& document, const std::set<std::string>& roofs, View& view) {
+  std::optional<double> armEnd;  // lane refbuild5
+  bool arms = false;
   std::optional<double> plate = doc::eaveBeamTopZ(document), eaveEnd, ridgeEnd, ridge, purlin;
   for (const doc::Object& o : document.objects()) {
     if (!document.isVisible(o.id)) continue;
@@ -330,6 +342,9 @@ void roofHeightsLine(const doc::Document& document, const std::set<std::string>&
       const auto low = pointOf(attribute(o, "low_end_top")), high = pointOf(attribute(o, "high_end_top"));
       if (low && attribute(o, "low_end") == "eave") eaveEnd = eaveEnd ? std::min(*eaveEnd, low->Z()) : low->Z();
       if (high) ridgeEnd = ridgeEnd ? std::max(*ridgeEnd, high->Z()) : high->Z();
+      arms = arms || attribute(o, "eave_joint") == "arms";
+    } else if (kind == "eave_arm") {
+      if (const auto low = pointOf(attribute(o, "low_end_top"))) armEnd = armEnd ? std::min(*armEnd, low->Z()) : low->Z();
     } else if ((kind == "ridge" || kind == "purlin") && inRoofs(attribute(o, "frame_key"), roofs)) {
       const Bnd_Box b = document.worldBounds(o);
       if (b.IsVoid()) continue;
@@ -342,11 +357,39 @@ void roofHeightsLine(const doc::Document& document, const std::set<std::string>&
     if (z) line += (line.empty() ? "" : "・") + std::string(name) + " " + heightWords(document, *z);
   };
   add("桁天端", plate);
-  add("登り梁天端（軒先）", eaveEnd);
+  add("腕木天端（軒先）", armEnd);
+  add(arms ? "登り梁天端（桁の内側）" : "登り梁天端（軒先）", eaveEnd);
   add("登り梁天端（棟）", ridgeEnd);
   add("棟木天端", ridge);
   add("母屋天端", purlin);
   if (!line.empty()) view.calculationNotes.push_back("高さ（立面・断面・軸組図の高さの印と同じ ±0 から）：" + line);
+}
+
+// Lane refbuild5: how the 軒の腕木 are set out (their mark and section are on the plan; these are the lengths from the 桁芯).
+void eaveArmsLine(const doc::Document& document, const ViewSpec& spec, View& view) {
+  std::map<std::tuple<std::string, std::string, std::string>, int> sets;  // out, back, fastening -> count
+  for (const doc::Object& o : document.objects()) {
+    if (attribute(o, "kind") != "eave_arm" || !document.isVisible(o.id)) continue;
+    if (!spec.roofZone.empty() && (attribute(o, "roof_zone") == "lower") != (spec.roofZone == "lower")) continue;
+    ++sets[{attribute(o, "overhang_mm"), attribute(o, "back_mm"), attribute(o, "arm_hardware")}];
+  }
+  if (sets.empty()) return;
+  std::string line, hardware;
+  int left = 0, shown = 0;
+  for (const auto& [key, n] : sets) {
+    const auto& [out, back, product] = key;
+    if (hardware.empty()) hardware = product;
+    if (++shown > 4) {
+      left += n;
+      continue;
+    }
+    double a = 0, b = 0;
+    std::sscanf(out.c_str(), "%lf", &a), std::sscanf(back.c_str(), "%lf", &b);
+    line += (line.empty() ? "" : "・") + std::string("外へ ") + grouped(a) + "／内へ " + grouped(b) + "（" + std::to_string(n) + " 本）";
+  }
+  if (left) line += "・ほか " + std::to_string(left) + " 本";
+  view.calculationNotes.push_back("軒の腕木（桁芯から、水平に）：" + line + "。登り梁の側面に添え、桁に載せる。桁・登り梁への留め付け：" +
+                                  (hardware.empty() ? std::string("未入力") : hardware) + "。強さ・吹き上げは未評価（要確認）。");
 }
 
 // Lane nobori6 (例題N C11): the columns under the 小屋伏図 (those up to the 桁 of the roof's storey): a crossed square, a
@@ -393,6 +436,7 @@ void addSlopedBeamMarks(const doc::Document& document, const ViewSpec& spec, con
       return;
     view.symbols.insert("sloped_beam");  // the framing plan's legend
     roofHeightsLine(document, roofs, view);
+    if (spec.roles.empty() || !spec.withoutRoles) eaveArmsLine(document, spec, view);  // the one sheet, or the 登り梁's
     if (spec.roles.empty() || spec.withoutRoles) columnsUnder(document, spec, view);  // the one sheet, or the 桁の高さ's
     const std::vector<Beam> beams = beamsDrawn(document, drawn);
     if (!beams.empty()) planMarks(document, spec, beams, drawn, view);
@@ -405,7 +449,7 @@ void addSlopedBeamMarks(const doc::Document& document, const ViewSpec& spec, con
 // The roof plane's members: on the 登り梁's sheet when the 小屋伏図 is split.
 const std::vector<std::string>& roofPlaneRoles() {
   // lane nobori6 (例題N C10): and the 転び止め between the 登り梁 (on the 棟木's top as well as the 桁's)
-  static const std::vector<std::string> roles = {"sloped_beam", "ridge", "purlin", "hip_rafter", "valley_rafter", "rafter", "blocking"};
+  static const std::vector<std::string> roles = {"sloped_beam", "eave_arm", "ridge", "purlin", "hip_rafter", "valley_rafter", "rafter", "blocking"};
   return roles;
 }
 

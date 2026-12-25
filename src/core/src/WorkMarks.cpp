@@ -912,7 +912,7 @@ void addRoofPlaces(const Document& document, const ViewSpec& spec, View& view, c
   std::vector<Box2> ends;
   for (const Object& o : document.objects()) {
     const std::string kind = attr(o, "kind");
-    if ((kind != "rafter" && kind != "purlin" && kind != "ridge" && kind != "sloped_beam") || attr(o, "display_only") == "true" || !inScope(document, spec, o)) continue;
+    if ((kind != "rafter" && kind != "purlin" && kind != "ridge" && kind != "sloped_beam" && kind != "eave_arm") || attr(o, "display_only") == "true" || !inScope(document, spec, o)) continue;
     const auto b = boxOfObject(document, o);
     if (!b) continue;
     reach.add(s.uv(b->x0, b->y0, b->z0)), reach.add(s.uv(b->x1, b->y1, b->z0));

@@ -30,6 +30,7 @@
 #include "DrawingInternal.h"
 #include "MarkPlacing.h"
 #include "WorkMarks.h"
+#include "sbr/ConstructionWall.h"
 #include "sbr/doc/BuildUps.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"
@@ -1003,6 +1004,7 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
   if (!made.empty()) view.calculationNotes.push_back("造…は造作の符号（造作の図・造作表・展開図と同じ）。");
   for (std::string& note : stairNotes) view.calculationNotes.push_back(std::move(note));
   if (flush) view.calculationNotes.push_back("開口のすぐ脇の柱（面が開口の端とそろう柱）は、開口の端の寸法で位置が決まるため、柱の寸法を省いています。");
+  if (const std::string corners = construction::panelCornerNote(document); !corners.empty()) view.calculationNotes.push_back(corners);  // lane refbuild4
   std::set<std::string> bare;
   bool uncodedOuter = false, uncodedInner = false;
   for (const Wall& w : walls)

@@ -205,7 +205,7 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
       view.dimensions.push_back({uv(roofBox.y0, eaveZ), uv(core, eaveZ), gp_Vec2d(0, -std::max(0.0, eaveZ - low) * 0.5),
                                  (verge ? "けらばの出 " : "軒の出 ") + mm(core - roofBox.y0)});
     std::map<std::string, std::pair<double, std::pair<gp_Pnt2d, std::string>>> nearest;
-    static const std::set<std::string> kNamed = {"eave_beam", "rafter", "purlin", "roof_beam", "sloped_beam", "rim_beam",
+    static const std::set<std::string> kNamed = {"eave_beam", "rafter", "purlin", "roof_beam", "sloped_beam", "eave_arm", "rim_beam",
                                                  "floor_beam", "column", "through_column", "stud"};
     if (const auto taken = construction::takeOff(document)) {
       const auto report = nlohmann::json::parse(*taken, nullptr, false);

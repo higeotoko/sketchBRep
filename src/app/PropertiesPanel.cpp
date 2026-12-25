@@ -2261,6 +2261,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           {"sill", tr("土台")}, {"joist", tr("根太")}, {"rafter", tr("垂木")}, {"stud", tr("間柱")},
           {"brace", tr("筋かい")}, {"purlin", tr("母屋")}, {"ridge", tr("棟木")}, {"hip_rafter", tr("隅木")}, {"valley_rafter", tr("谷木")}, {"roof_post", tr("小屋束")},
           {"sloped_beam", tr("登り梁")},  // lane nobori1
+          {"eave_arm", tr("軒の腕木")},  // lane refbuild5
           {"blocking", tr("転び止め")}, {"horizontal_brace", tr("火打梁")},  // lane nobori2
           {"roof_nuki", tr("小屋貫")}, {"roof_sway_brace", tr("桁行筋かい")},  // lane sway1
           {"floor_post", tr("床束")}, {"floor_girder", tr("大引")}, {"lintel", tr("まぐさ")}};
@@ -2287,7 +2288,8 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       const QString eave = attr("eave_joint"), ridge = attr("ridge_joint");
       auto* info = new QLabel(tr("勾配 %1 寸・水平の長さ %2 mm<br>下端：%3<br>上端：%4<br>桁との仕口：%5　棟木との仕口：%6%7")
                                   .arg(attr("pitch_sun"), attr("run_mm"), end("low_end_top", "low_end"), end("high_end_top", "high_end"),
-                                       eave == QStringLiteral("watariago") ? tr("渡り腮") : eave == QStringLiteral("ookire") ? tr("大入れ蟻掛け") : tr("乗せ掛け"),
+                                       eave == QStringLiteral("watariago") ? tr("渡り腮") : eave == QStringLiteral("ookire") ? tr("大入れ蟻掛け")
+                                       : eave == QStringLiteral("arms") ? tr("桁の内側で止め、軒は腕木") : tr("乗せ掛け"),
                                        ridge == QStringLiteral("butt") ? tr("突き付け") : tr("乗せる"),
                                        attr("eave_hardware").isEmpty() && attr("ridge_hardware").isEmpty()
                                            ? QString()
@@ -2296,6 +2298,19 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       info->setWordWrap(true);
       info->setToolTip(tr("登り梁は架構の入力（木造架構の画面の「小屋組の形」）で作ります。"
                           "1 本の断面は右クリックの「架構の部材の断面」で変えられ、作り直しても残ります。"));
+      form_->addRow(info);
+    }
+    // Lane refbuild5: a 軒の腕木 says its reach and how it is held.
+    if (partKind == "member" && o->attributes.count("kind") && o->attributes.at("kind") == "eave_arm") {
+      const auto attr = [&](const char* key) {
+        const auto it = o->attributes.find(key);
+        return it == o->attributes.end() ? QString() : QString::fromStdString(it->second);
+      };
+      auto* info = new QLabel(tr("桁芯から外へ %1 mm・内へ %2 mm<br>登り梁の側面に添えて、桁に載せる<br>留め付け：%3<br>強さ・吹き上げは未評価")
+                                  .arg(attr("overhang_mm"), attr("back_mm"), attr("arm_hardware").isEmpty() ? tr("未入力") : attr("arm_hardware").toHtmlEscaped()));
+      info->setObjectName(QStringLiteral("eaveArmInfo"));
+      info->setWordWrap(true);
+      info->setToolTip(tr("木造架構の画面の「小屋組の形」→「桁との仕口」で作ります。引き込みと留め付けもそこで入れます。"));
       form_->addRow(info);
     }
   }

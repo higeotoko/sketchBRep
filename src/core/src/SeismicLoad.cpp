@@ -68,7 +68,7 @@ const char* soilWords(int type) { return type == 1 ? "第一種地盤" : type ==
 
 // The members of a roof's frame that neither the roof's rows (下地及びたるき) nor the もや's cover.
 bool roofFrameKind(const std::string& kind) {
-  static const std::set<std::string> kinds = {"eave_beam", "roof_beam", "roof_post", "sloped_beam", "hip_rafter", "valley_rafter"};
+  static const std::set<std::string> kinds = {"eave_beam", "roof_beam", "roof_post", "sloped_beam", "eave_arm", "hip_rafter", "valley_rafter"};
   return kinds.count(kind) > 0;
 }
 // The area of a thin board or slab: its volume by its thickness when flat, half its surface when it slopes.

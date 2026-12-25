@@ -267,8 +267,8 @@ std::string partsOf(const Document& d, const json& row) {
 }
 
 // Lane refbuild2: the refusals of the new fail rows, a row each, but the 面材 of two bearing walls meeting in an inside corner
-// (入隅) are one, with what to do: how a sheet stops at another one there (受け材, nails) is in no notice read, so it is
-// not made and not taken as counted.
+// (入隅) are one, with what to do: since lane refbuild4 a sheet stops at the other on
+// a 受け材 (ConstructionFrame panelCorner), so this is left for a cross, both walls' sheets running on through the column.
 std::vector<Refusal> refusalsOf(const Document& after, const json& fresh) {
   std::vector<Refusal> out;
   std::set<std::string> corners;
@@ -286,9 +286,8 @@ std::vector<Refusal> refusalsOf(const Document& after, const json& fresh) {
     if (panels && walls.size() == 2) {
       const std::string pair = *walls.begin() + " と " + *walls.rbegin();
       if (corners.insert(pair).second)
-        out.push_back({"COM-01", "入れると新しく満たさない所が出ます：耐力壁 " + pair + " の面材どうしが、入隅で当たります" + partsOf(after, row),
-                       "どちらかの壁の面材を反対の面に張ります（panel の side）。入隅で片方の板を止める納まり（受け材・くぎ）は、読んだ告示に"
-                       "書かれていないので作りません"});
+        out.push_back({"COM-01", "入れると新しく満たさない所が出ます：耐力壁 " + pair + " の面材どうしが、柱の所で交差して当たります" + partsOf(after, row),
+                       "どちらかの壁の面材を反対の面に張るか、当たる柱の所で壁を分けて入れます（端が柱で止まる壁は、受け材で納めます）"});
       continue;
     }
     out.push_back({row.value("rule", std::string()), "入れると新しく満たさない所が出ます：" + row.value("message", std::string()) + partsOf(after, row),
@@ -1072,8 +1071,24 @@ json describe(const Trial& t) {
     if (!p.panelProblems.empty())
       out["warnings"].push_back("面材の仕様が告示1100号 別表第二の行に合わないので、壁量に数えません（未評価）。理由は panel_problems");
     if (t.frameResult.is_object())
-      for (const auto& n : t.frameResult.value("panels", json::array()))
+      for (const auto& n : t.frameResult.value("panels", json::array())) {
         if (n.value("wall", std::string()) == p.id) out["panel_frame"] = n;
+        // Lane refbuild4: an inside corner with another wall's 面材, this one's or that one's
+        for (const auto& c : n.value("corners", json::array()))
+          if (n.value("wall", std::string()) == p.id || c.value("with", std::string()) == p.id) {
+            json row = c;
+            row["wall"] = n.at("wall");
+            out["panel_corners"].push_back(row);
+          }
+      }
+    if (out.contains("panel_corners")) {
+      std::set<std::string> which;
+      for (const auto& c : out.at("panel_corners")) which.insert(c.at("wall").get<std::string>());
+      std::string names;
+      for (const auto& w : which) names += (names.empty() ? "" : "・") + w;
+      out["warnings"].push_back("入隅でほかの耐力壁の面材と当たるので、受け材を入れて止めました。耐力壁 " + names +
+                                " は壁量に数えません（未評価：告示1100号に当てはまる号が無い）。数えるなら、どちらかの面材を反対の面に張ります（panel の side）");
+    }
   }
   if (!p.wallEntry.value("verified", false))
     out["warnings"].push_back("verified が false なので、壁量には数えません（施工・断面・接合を含む壁の仕様を確かめたら verified: true で入れます。形からは決めません）。");
