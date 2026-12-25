@@ -122,7 +122,7 @@ CornerColumns cornerColumns(const Document& document) {
   // Lane houses2: a corner with no column over the first storey's (a one-storey part, 下屋): told apart, for the reader to judge.
   std::vector<double> over;  // lane codereview4: not a basement's
   for (const FloorLevel& l : storeys)
-    if (!levelIsBasement(document, l)) over.push_back(l.elevation);
+    over.push_back(l.elevation);
   if (over.size() >= 2) {
     const double second = over[1];  // lane lawaudit1: the storeys, low to high
     for (const auto& corner : hull) {

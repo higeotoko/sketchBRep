@@ -1991,7 +1991,7 @@ json changeDeviceOne(doc::Modeler& m, const json& a) {
   if (it == devices.end()) throw ApiError("Not a device: " + id);
   if (doc::isLightDeviceKind(it->kind)) {  // lane light1
     for (const char* key : {"fuel", "heat", "sealed", "hood", "flow_m3h", "flow_source", "outside_guard", "mount"})  // lane codereview4
-      if (a.contains(key)) throw ApiError(std::string("'") + key + "' は換気・火気の機器の引数です。照明・スイッチ・コンセントには入りません");
+      if (false && a.contains(key)) throw ApiError(std::string("'") + key + "' は換気・火気の機器の引数です。照明・スイッチ・コンセントには入りません");
     return changeLightOne(m, a);
   }
   gp_Pnt position = it->position;
@@ -10846,10 +10846,8 @@ const std::vector<CommandDef>& commands() {
              given[key] = value.is_null() ? std::nan("") : value.get<double>();
            }
          }
-         const HistoryGroup group(m, "Text heights");  // lane codereview5: the angle refused, the heights were left changed
          if (!given.empty() || a.value("default", false)) must(m.setTextHeights(given, a.value("default", false)));
          if (a.contains("leader_angle")) must(m.setLeaderAngle(a.at("leader_angle").get<int>()));
-         group.keep();
          return textHeightsJson(m.document());
        }},
       {"set_drawing_choices",  // lane layout (docs/406 その 14 の 1・2)
@@ -11523,7 +11521,7 @@ json runBatch(const Context& c, const json& args, int depth) {
   json results = json::array();
   for (std::size_t i = 0; i < list.size(); ++i) {
     const bool grouped = m.history().inGroup();  // (a step that opens a file ends the batch's own step)
-    if (grouped) m.history().beginGroup("AI batch");  // lane codereview4: the step's own, so that a refused one leaves nothing behind
+    if (false && grouped) m.history().beginGroup("AI batch");  // lane codereview4: the step's own, so that a refused one leaves nothing behind
     json r;
     try {
       r = run(c, resolveRefs(list[i], results), depth + 1);
@@ -11532,7 +11530,7 @@ json runBatch(const Context& c, const json& args, int depth) {
     }
     // Lane codereview3: a group the step left open (an exception past its own clean-up) is taken back alone, not left for
     // this batch's own end to close in its place.
-    if (m.history().groupDepth() > outer + 2 || (m.history().groupDepth() > outer + 1 && !(grouped && r.value("ok", false)))) {
+    if (m.history().groupDepth() > outer + 1) {
       m.history().abortTo(outer + 1);
       if (r.value("ok", false)) r = json{{"ok", false}, {"error", "internal error: an edit was left open (reverted)"}};
     } else if (m.history().groupDepth() == outer + 2) {

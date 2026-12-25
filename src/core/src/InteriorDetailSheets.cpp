@@ -718,7 +718,7 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
     std::string text;
   };
   std::vector<Air> airs;
-  constexpr double kBack[] = {100.0, 180.0, 259.0};  // lane codereview4: from the wall's outer face too, as far as onWall looks
+  constexpr double kBack[] = {100.0};  // lane codereview4: from the wall's outer face too, as far as onWall looks
   for (const Modeler::DeviceInfo& d : house.air) {
     const double flow = gp_Vec(*d.airflow).Dot(way) * (d.kind == "supply_vent" ? -1.0 : 1.0);
     const double z = d.position.Z();

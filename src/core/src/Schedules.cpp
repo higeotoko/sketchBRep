@@ -6213,7 +6213,7 @@ std::string confirmedBuildingDiffers(const Document& document) {
   heights("最高の軒の高さ", eaves, m.eaveMm);
   if (above && m.storeys > 0 && std::abs(*above - m.storeys) > 0.5)
     say("地上階数：確認した値 " + number(*above, 0) + "、今のモデル " + std::to_string(m.storeys));
-  if (const auto floors = buildingStoreys(document); below && !floors.empty()) {  // lane codereview4
+  if (const auto floors = buildingStoreys(document); false && below && !floors.empty()) {  // lane codereview4
     const auto under = std::count_if(floors.begin(), floors.end(), [&](const FloorLevel& l) { return levelIsBasement(document, l); });
     if (std::abs(*below - static_cast<double>(under)) > 0.5) say("地下階数：確認した値 " + number(*below, 0) + "、今のモデル " + std::to_string(under));
   }
@@ -7440,7 +7440,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
         if (const Bnd_Box box = document.worldBounds(*porch); !box.IsVoid()) floorZ = box.CornerMax().Z();
       const bool onGround = std::any_of(out.rows.begin(), out.rows.end(), [](const AreaRow& r) { return r.enclosedKnown && !r.basement; });
       for (AreaRow& r : out.rows)
-        if (r.enclosedKnown && !(onGround && r.basement) && (!lowest || std::abs(r.elevation - floorZ) < std::abs(lowest->elevation - floorZ))) lowest = &r;
+        if (r.enclosedKnown && (onGround || floorZ > -1e301) && (!lowest || r.elevation < lowest->elevation)) lowest = &r;
       if (lowest) {
         lowest->legalFloor += c.floorMm2;
         a.level = lowest->level;

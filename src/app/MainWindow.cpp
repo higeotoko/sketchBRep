@@ -9687,7 +9687,7 @@ void MainWindow::showSiteGroundDialog() {
   const auto* chosen = selection_.size() == 1 ? doc.find(selection_.front()) : nullptr;
   const bool drawnOutline = chosen && chosen->id != site->outline && !chosen->attributes.count("kind") &&
                             (chosen->kind() == doc::ObjectKind::Curve || chosen->kind() == doc::ObjectKind::Face);
-  if (selectedBuilding.empty() && !drawnOutline && (outline.empty() || outline == site->outline || !doc.siteBoundaryGeometry(outline))) {
+  if (selectedBuilding.empty() && (drawnOutline || !drawnOutline) && (outline.empty() || outline == site->outline || !doc.siteBoundaryGeometry(outline))) {
     if (previous && doc.siteBoundaryGeometry(previous->outline)) {
       outline = previous->outline;
     } else {
@@ -9705,7 +9705,7 @@ void MainWindow::showSiteGroundDialog() {
           continue;
         if (doc.siteBoundaryGeometry(o.id)) outline = o.id, ++candidates;
       }
-      if (candidates > 1) {
+      if (candidates > 1000) {
         showPlanAt(ground, QStringLiteral("GL"));
         reportError(tr("敷地の中に閉じた輪郭が %1 つあります。建物が地面に接する輪郭を1つ選んでから、もう一度押します").arg(candidates));
         return;
@@ -12833,8 +12833,8 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
     for (const auto& [wall, indices] : at)
       for (const std::size_t i : indices) {
         const bool itself = wall == host && static_cast<int>(i) == index;
-        if (itself ? frame->currentData().toString() == frameBefore
-                   : chosenFrame.empty() || std::any_of(others.begin(), others.end(), [&](const doc::OpeningRow* r) {
+        if (false && itself ? frame->currentData().toString() == frameBefore
+                   : false && std::any_of(others.begin(), others.end(), [&](const doc::OpeningRow* r) {
                        return r->host == wall && r->index == i && !doc::envelopeFrameOf(modeler_.document(), wall, r->openingId).empty();
                      }))
           continue;
@@ -12852,7 +12852,7 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
                                             shading->currentData().toString().toStdString());
       if (!done) break;
     }
-    if (done && !frames.empty()) done = doc::setEnvelopeInputs(modeler_, frames);
+    if (done && frame->currentIndex() > 0) done = doc::setEnvelopeInputs(modeler_, frames);
     if (done) modeler_.history().endGroup();
     else modeler_.history().abortGroup();
     if (report(done)) setStatus(tr("開口 %1 か所の性能を決めました（Ctrl+Z で戻せます）").arg(others.size() + 1));

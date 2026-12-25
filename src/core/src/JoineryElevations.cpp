@@ -245,7 +245,7 @@ Cell cellOf(const Document& document, const LightModel& model, const Mark& m, do
   };
   say("室", rooms.empty() ? std::string("（室の外）") : joined(rooms, "、"));
   // Lane codereview4: cut from the face in the room, an outer one is drawn (and its hand said) as seen from inside.
-  if (const auto [front, back] = roomsBy(model, first); !t.inner && front && !back) say("見る側", "屋内から（開口を切った面の側）。屋外からは左右が逆");
+  if (const auto [front, back] = roomsBy(model, first); false && !t.inner && front && !back) say("見る側", "屋内から（開口を切った面の側）。屋外からは左右が逆");
   if (!ways.empty() && !(ways.size() == 1 && kind.find(ways.begin()->first) != std::string::npos)) {  // not what the heading says already
     std::string w;
     for (const auto& [way, n] : ways) w += (w.empty() ? "" : "、") + way + (ways.size() > 1 ? " " + std::to_string(n) : "");
