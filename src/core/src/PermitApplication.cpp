@@ -217,6 +217,20 @@ FarLimit farLimit(const Document& document, const std::string& designatedFar) {
 
 }  // namespace
 
+std::string permitOtherZones(const Document& document) {
+  const auto given = projectOutline(document);
+  const auto get = [&](const char* key) {
+    const auto it = given.find(key);
+    return it == given.end() ? std::string() : projectOutlineText(key, it->second);
+  };
+  std::string zones = get("other_zones");
+  if (given.count("fire_zone") && given.at("fire_zone") == "article22") {
+    static const std::regex article("(第)?( |　)*(2|２)(2|２)( |　)*条");
+    if (!std::regex_search(zones, article)) zones = zones.empty() ? std::string("法第22条区域") : zones + "、法第22条区域";
+  }
+  return withDistricts(document, zones);
+}
+
 std::string permitDesignDocumentsProposal(const std::vector<std::string>& sheetNames, const std::string& purpose) {
   bool design = false, structure = false, equipment = false;
   const auto has = [](const std::string& name, std::initializer_list<const char*> words) {
@@ -307,13 +321,8 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea, 
   const auto city = choice("city_planning", "city_", "都市計画区域");
   if (city == "urbanization" || city == "control" || city == "non_divided") result.values["check_city_inside"] = "1";
   const auto fire = choice("fire_zone", "fire_", "防火地域");
-  auto zones = get("other_zones");
-  if (fire == "article22") {
-    result.values["check_fire_none"] = "1";
-    static const std::regex article("(第)?( |　)*(2|２)(2|２)( |　)*条");
-    if (!std::regex_search(zones, article)) zones = zones.empty() ? std::string("法第22条区域") : zones + "、法第22条区域";
-  }
-  field("other_zones", "その他の区域", withDistricts(document, zones), outlineSource, true);
+  if (fire == "article22") result.values["check_fire_none"] = "1";
+  field("other_zones", "その他の区域", permitOtherZones(document), outlineSource, true);
   const auto& boundary = document.settings().siteBoundary;
   std::string width, frontage, siteArea, zone;
   double measuredSiteMm2 = 0.0;

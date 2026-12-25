@@ -177,6 +177,9 @@ std::shared_ptr<const Outlines> outlinesOf(const doc::Document& d, double cell) 
         if (out->yz) out->yz->triangle(t[0].Y(), t[0].Z(), t[1].Y(), t[1].Z(), t[2].Y(), t[2].Z());
         if (out->xz) out->xz->triangle(t[0].X(), t[0].Z(), t[1].X(), t[1].Z(), t[2].X(), t[2].Z());
       }
+    for (auto* raster : {&out->yz, &out->xz})  // lane sheeteyes1
+      if (*raster)
+        for (const std::size_t at : enclosedCells((*raster)->bits, (*raster)->nu, (*raster)->nv)) (*raster)->bits[at] = 1;
     return std::shared_ptr<const Outlines>(out);
   });
 }
@@ -481,6 +484,31 @@ Result<std::string> structureAssist(const doc::Document& d, const std::string& o
     return Result<std::string>::failure(e.what());
   }
 }
+std::vector<std::size_t> enclosedCells(const std::vector<std::uint8_t>& filled, int nu, int nv) {
+  std::vector<std::size_t> out;
+  if (nu < 1 || nv < 1 || filled.size() != static_cast<std::size_t>(nu) * nv) return out;
+  std::vector<std::uint8_t> seen(filled);
+  std::vector<std::size_t> open;
+  const auto visit = [&](int i, int j) {
+    if (i < 0 || j < 0 || i >= nu || j >= nv) return;
+    const std::size_t at = static_cast<std::size_t>(j) * nu + i;
+    if (seen[at]) return;
+    seen[at] = 1;
+    open.push_back(at);
+  };
+  for (int i = 0; i < nu; ++i) visit(i, 0), visit(i, nv - 1);
+  for (int j = 0; j < nv; ++j) visit(0, j), visit(nu - 1, j);
+  while (!open.empty()) {
+    const std::size_t at = open.back();
+    open.pop_back();
+    const int i = static_cast<int>(at % nu), j = static_cast<int>(at / nu);
+    visit(i - 1, j), visit(i + 1, j), visit(i, j - 1), visit(i, j + 1);
+  }
+  for (std::size_t at = 0; at < seen.size(); ++at)
+    if (!seen[at]) out.push_back(at);
+  return out;
+}
+
 // Lane guidefix1 (不具合 5).
 std::vector<double> windStoreyAreas(const doc::Document& d, bool windAlongX, const std::vector<double>& cuts, double cell) {
   std::vector<double> out(cuts.size(), 0.0);

@@ -123,7 +123,7 @@ SiteDrainageCheck siteDrainageCheck(const Document& document) {
 std::string RainRoute::words() const {
   std::vector<std::string> parts;
   if (downspouts > 0) parts.push_back("竪樋 " + std::to_string(downspouts));
-  if (basins > 0) parts.push_back("雨水ます " + std::to_string(basins));
+  if (basins > 0 && !basinsAreOutlet()) parts.push_back("雨水ます " + std::to_string(basins));
   if (pipes > 0) parts.push_back("雨水管 " + std::to_string(pipes));
   if (!outlet.empty()) parts.push_back("放流先 " + outlet);
   std::string out = "雨水の排出経路：";
@@ -145,7 +145,10 @@ RainRoute rainRoute(const Document& document) {
   const SiteDrainage d = siteDrainageOf(document);
   for (const DrainagePoint& p : d.points) {
     if (p.kind == "downspout") ++r.downspouts;
-    if (p.kind == "rain_basin") ++r.basins;
+    if (p.kind == "rain_basin") {
+      ++r.basins;
+      if (p.name.find("浸透") != std::string::npos || p.note.find("浸透") != std::string::npos) ++r.soaking;
+    }
   }
   for (const DrainageRoute& route : d.routes)
     if (route.kind == "rain" || route.kind == "combined") ++r.pipes;

@@ -113,6 +113,23 @@ TEST(Surfaces, ShellOpenAtTheTop) {
   EXPECT_FALSE(m.shellSolid(c, {}, 600));  // no room inside
 }
 
+// Walls that leave no room: said to be done with nothing hollowed (a face open), or the app ended (none open). Lane sheeteyes1.
+TEST(Surfaces, ShellWithNoRoomInsideIsRefused) {
+  for (const double t : {500.0, 501.0, 600.0, 1001.0, 2500.0}) {
+    Modeler m;
+    const ObjectId b = box(m, 1000);
+    const auto open = m.shellSolid(b, {faceAtZ(m, b, 1000)}, t);
+    EXPECT_FALSE(open) << t;
+    const auto closed = m.shellSolid(b, {}, t);
+    EXPECT_FALSE(closed) << t;
+    EXPECT_NEAR(geom::volume(world(m, b)), 1e9, 1.0) << t;
+  }
+  Modeler m;  // just enough room
+  const ObjectId b = box(m, 1000);
+  ASSERT_TRUE(m.shellSolid(b, {faceAtZ(m, b, 1000)}, 499));
+  EXPECT_NEAR(geom::volume(world(m, b)), 1e9 - 2.0 * 2 * 501, 1.0);
+}
+
 TEST(Surfaces, Sweep2StretchesBetweenTheRails) {
   Modeler m;
   const ObjectId rail1 = *m.createPolyline({gp_Pnt(0, 0, 0), gp_Pnt(3000, 0, 0)});

@@ -16,6 +16,7 @@
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include <iterator>
 #include <ctime>
+#include <iterator>
 #include <optional>
 #include <regex>  // lane hlast
 #include "sbr/doc/DrawingStyle.h"  // lane hlast: the areas' rounding
@@ -70,6 +71,7 @@
 #include "PrecutTables.h"        // lane precut1
 #include "sbr/doc/AtticStorage.h"  // lane ifix: 誤-1
 #include "AreaEvidence.h"
+#include "GroundWork.h"  // lane refcompare3
 #include "sbr/WallTypes.h"
 
 #include <algorithm>
@@ -8655,8 +8657,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
     item("city_planning", "都市計画区域等", source + "。法の区域の確認は申請先で");
     item("fire_zone", "防火地域", source + "。防火の規定との照合はしていません");
     {  // lane district2: the district's name added to the words given (第三面 5)
-      const auto it = given.find("other_zones");
-      const std::string zones = districtOtherZones(document, it == given.end() ? std::string() : projectOutlineText("other_zones", it->second));
+      const std::string zones = permitOtherZones(document);  // lane sheeteyes1: as the 申請書's (it read 未入力 beside it)
       // the district's and the agreement's state in the basis (a row of its own ran the outline onto more sheets)
       t.rows.push_back({"その他の区域、地域、地区又は街区", zones.empty() ? missing : zones, source + "。" + districtOutlineRow(document)[1]});
     }
@@ -10897,6 +10898,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   if (!enough())
   if (auto detail = foundationDetailView(document)) {
     const std::string name = detail->spec.title;
+    if (construction) addGroundWork(document, *detail);  // lane refcompare3
     // docs/lanes/rebarloft.md: the rebar table beside it when the plan has rebar.
     std::vector<draw::Table> beside;
     if (auto rebar = foundationRebarTable(document); !rebar.rows.empty()) beside.push_back(std::move(rebar));
@@ -12396,7 +12398,7 @@ draw::Table jointHardwareTable(const Document& document) {
     t.rows.push_back({"柱頭・柱脚", "金物の目印（N値未評価）", std::to_string(count("column_connection")), unselected,
                       "壁量の計算が無いので、N値を求めていません"});
   if (const int n = count("beam_end_plate"))
-    t.rows.push_back({"横架材の端", "梁端金物", std::to_string(n), unselected, "胴差・床梁・桁・小屋梁・火打梁の両端"});
+    t.rows.push_back({"横架材の端", "梁端金物", std::to_string(n), unselected, "胴差・床梁（床小梁も）・桁・小屋梁・火打梁の両端"});
   for (const SlopedBeamJoint& j : slopedBeamJoints(document))  // lane auditfix1 (審査 A-12)
     t.rows.push_back({"登り梁の端（" + j.place + "）", j.form + "。緊結の方法 " + (j.hardware.empty() ? std::string("未入力") : j.hardware), std::to_string(j.count),
                       j.hardware.empty() ? unselected : j.hardware, "令第47条第1項・平成12年建設省告示第1460号 第三号（ボルト締等で緊結する）"});
@@ -12499,7 +12501,7 @@ draw::Table specificationTable(const Document& document) {
     t.rows.push_back({members, "木造の部材", "モデルに木造架構の部材がありません", "未入力", "使用構造材料一覧表"});
   for (const auto& r : materials.rows) {
     if (r.size() < 5) continue;
-    std::string text = r[1] + " mm　" + r[2] + " 本　" + r[3];
+    std::string text = r[1] + " mm　" + r[2] + (r[0].find("合板") != std::string::npos || r[0].find("野地板") != std::string::npos ? " 枚　" : " 本　") + r[3];
     if (r[4] != "未入力") text += "　" + r[4];
     t.rows.push_back({members, r[0], text, r[3] == "未入力" ? "未入力" : "入力済み", "使用構造材料一覧表"});
   }

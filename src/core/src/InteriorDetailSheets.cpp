@@ -20,6 +20,7 @@
 #include "InteriorRooms.h"
 #include "sbr/doc/BuildUps.h"
 #include "sbr/doc/Document.h"
+#include "sbr/doc/EarthFloor.h"
 #include "sbr/doc/Fixtures.h"
 #include "sbr/doc/Furnishing.h"
 #include "sbr/doc/Lighting.h"
@@ -211,6 +212,25 @@ std::vector<Rail> railsOf(const Document& document) {
   return out;
 }
 
+// Lane refcompare3: the grid lines, so that a wall's face can be found on the plan.
+struct Axis {
+  std::string name;
+  gp_Pnt on;
+  gp_Dir along;
+};
+std::vector<Axis> axesOf(const Document& document) {
+  std::vector<Axis> out;
+  for (const Object& o : document.objects()) {
+    const auto* node = std::get_if<GroupNode>(&o.recipe.base);
+    if (!node || !node->grid || !document.isVisible(o.id)) continue;
+    const gp_Trsf w = document.worldTransform(o);
+    for (const GridAxis& a : node->grid->x) out.push_back({a.name, gp_Pnt(a.offset, 0, 0).Transformed(w), gp::DY().Transformed(w)});
+    for (const GridAxis& a : node->grid->y) out.push_back({a.name, gp_Pnt(0, a.offset, 0).Transformed(w), gp::DX().Transformed(w)});
+  }
+  return out;
+}
+bool isAirKind(const std::string& kind) { return kind == "supply_vent" || kind == "exhaust_fan" || kind == "range_hood"; }
+
 struct House {  // read once for all the rooms
   const Document& document;
   BuildUps codes;
@@ -221,10 +241,22 @@ struct House {  // read once for all the rooms
   std::vector<Solid> furniture;
   std::vector<FurnishingInfo> furnishings;  // lane furniture1
   std::vector<Rail> rails;
+  std::vector<Axis> axes;                          // lane refcompare3
+  std::vector<EarthFloorShape> earth;              // lane refcompare3: the parts of rooms that are earth floors
+  std::vector<Modeler::DeviceInfo> air;            // lane refcompare3: the vents, the fans and the hoods
+  // The earth floor that is a part of the room, under its floor; none when the whole room is one.
+  const EarthFloorShape* earthIn(const Room& r) const {
+    for (const EarthFloorShape& e : earth)
+      if (e.room == r.info.id && !e.whole && e.outline.size() >= 3 && e.top() < r.floor - 1.0) return &e;
+    return nullptr;
+  }
   explicit House(const Document& d)
       : document(d), codes(buildUps(d)), openings(openingSchedule(d).rows), devices(lightDevicesIn(d)), light(lightModel(d)),
         fixtures(fixturesIn(d)), furniture(furnitureOf(d)),
-        furnishings(furnishingsIn(d)), rails(railsOf(d)) {}
+        furnishings(furnishingsIn(d)), rails(railsOf(d)), axes(axesOf(d)), earth(earthFloorsIn(d)) {
+    for (Modeler::DeviceInfo& a : Modeler::devicesIn(d))
+      if (isAirKind(a.kind) && a.airflow) air.push_back(std::move(a));
+  }
 };
 
 // ---- one look, drawn
@@ -238,11 +270,38 @@ struct Drawn {
   bool close = false;            // devices so near one another that one distance is given for them
   int guides = 0;                // devices whose height is still the usual one (目安)
   bool fixtures = false;
+  bool air = false;              // lane refcompare3: vents, fans or hoods marked
   bool furnishings = false, backing = false, backingOpen = false;  // lane furniture1: 造作, 下地の補強, its material 未入力
   std::vector<std::string> unplaced;  // marks that found no clear place
 };
 
-draw::ViewSpec specOf(const Room& r, const InteriorLook& look) {
+bool holds(const std::vector<gp_Pnt>& outline, double x, double y) {
+  bool in = false;
+  for (std::size_t i = 0, j = outline.size() - 1; i < outline.size(); j = i++) {
+    const gp_Pnt &a = outline[i], &b = outline[j];
+    if ((a.Y() > y) != (b.Y() > y) && x < (b.X() - a.X()) * (y - a.Y()) / (b.Y() - a.Y()) + a.X()) in = !in;
+  }
+  return in;
+}
+// Lane refcompare3: the parts of the look whose wall stands on the earth floor.
+std::vector<std::pair<double, double>> earthAlong(const EarthFloorShape& earth, const Room& r, const InteriorLook& look) {
+  const std::vector<Edge> edges = edgesSeen(r.outline, r.info.at, look.side);
+  const gp_Vec way(kLook[look.side][0], kLook[look.side][1], 0), right(way.Y(), -way.X(), 0);
+  std::vector<std::pair<double, double>> out;
+  constexpr double kStep = 5.0;
+  bool open = false;
+  for (double u = look.u0 + kStep / 2; u < look.u1; u += kStep) {
+    const Edge* e = metFrom(edges, u, look.depth);
+    const gp_Pnt foot = e ? gp_Pnt(r.info.at.X(), r.info.at.Y(), 0).Translated(right * u + way * (e->at(u) - 20.0)) : gp_Pnt();
+    const bool in = e && holds(earth.outline, foot.X(), foot.Y());
+    if (in && !open) out.push_back({u - kStep / 2, u});
+    if (in) out.back().second = std::min(u + kStep / 2, look.u1);
+    open = in;
+  }
+  return out;
+}
+
+draw::ViewSpec specOf(const Room& r, const InteriorLook& look, double lowest = 1e300) {
   const gp_Vec way(kLook[look.side][0], kLook[look.side][1], 0);
   const gp_Pnt at = gp_Pnt(r.info.at.X(), r.info.at.Y(), 0).Translated(way * look.depth);
   draw::ViewSpec spec = draw::sectionView(at, gp_Dir(-way));
@@ -252,7 +311,7 @@ draw::ViewSpec specOf(const Room& r, const InteriorLook& look) {
   spec.sectionDepth = look.far - look.depth + 40.0;  // to just past the farthest face: its openings' edges are seen
   // Over a ceiling that is only a height, nothing: what is above it is not the room's.
   const double over = r.ceiling && !r.board && !r.sloped ? 0.0 : kBeside;
-  spec.window = std::array<double, 4>{look.u0 - kBeside, r.floor - kBeside, look.u1 + kBeside, r.top + over};
+  spec.window = std::array<double, 4>{look.u0 - kBeside, std::min(r.floor - kBeside, lowest), look.u1 + kBeside, r.top + over};
   return spec;
 }
 
@@ -363,7 +422,9 @@ std::vector<std::pair<double, double>> without(double a, double b, std::vector<s
 Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& look, bool ceilingMark) {
   using R = Result<Drawn>;
   const Document& document = house.document;
-  const draw::ViewSpec spec = specOf(r, look);
+  const EarthFloorShape* earth = house.earthIn(r);
+  const auto sunk = earth ? earthAlong(*earth, r, look) : std::vector<std::pair<double, double>>();
+  const draw::ViewSpec spec = specOf(r, look, sunk.empty() ? 1e300 : earth->top() - 60.0);
   auto made = draw::makeView(partSeen(house, r, look, spec), spec);
   if (!made) return R::failure(made.error());
   Drawn out;
@@ -391,7 +452,14 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
     box.Get(x0, y0, z0, x1, y1, z1);
     return std::abs(z1 - floor) < 60.0 && r.info.at.X() > x0 && r.info.at.X() < x1 && r.info.at.Y() > y0 && r.info.at.Y() < y1;
   });
-  if (!floorBody) v.items.push_back(segment(Pen::Visible, gp_Pnt2d(look.u0, floor), gp_Pnt2d(look.u1, floor), 0.25));
+  if (!floorBody)
+    for (const auto& [a, b] : without(look.u0, look.u1, sunk)) v.items.push_back(segment(Pen::Visible, gp_Pnt2d(a, floor), gp_Pnt2d(b, floor), 0.25));
+  // Lane refcompare3: the wall goes down to the earth floor where it stands on one, with the step up to the room's floor.
+  for (const auto& [a, b] : sunk) {
+    v.items.push_back(segment(Pen::Visible, gp_Pnt2d(a, earth->top()), gp_Pnt2d(b, earth->top()), 0.25));
+    for (const double u : {a, b})
+      if (u > look.u0 + 10.0 && u < look.u1 - 10.0) v.items.push_back(segment(Pen::Visible, gp_Pnt2d(u, earth->top()), gp_Pnt2d(u, floor), 0.25));
+  }
   if (r.ceiling && !r.board && !r.sloped) v.items.push_back(segment(Pen::Visible, gp_Pnt2d(look.u0, top), gp_Pnt2d(look.u1, top), 0.25));
   // Where the wall steps (an L-shaped room), its corner is one of the model's own lines.
 
@@ -567,8 +635,23 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
   if (const auto h = trimHeight(r.finish.cornice); h && r.ceiling && !r.sloped && !r.finish.noCeiling && *r.ceiling - *h > floor)
     trim(*r.ceiling - *h, "廻り縁（高さは仕上げの言葉から）");
 
+  // Lane refcompare3: the grid lines over the wall, theirs and the walls' beside it.
+  struct Named {
+    double u;
+    std::string name;
+  };
+  std::vector<Named> axes;
+  for (const Axis& a : house.axes) {
+    if (std::abs(gp_Vec(a.along).Dot(way)) < 0.9999) continue;
+    const double u = across(a.on);
+    if (u < look.u0 - kBeside || u > look.u1 + kBeside) continue;
+    if (std::none_of(axes.begin(), axes.end(), [&](const Named& o) { return std::abs(o.u - u) < 1.0; })) axes.push_back({u, a.name});
+  }
+  std::sort(axes.begin(), axes.end(), [](const Named& a, const Named& b) { return a.u < b.u; });
+
   Sheeted board(v);
   board.linesOfView();
+  for (const Named& a : axes) board.lineOver(gp_Pnt2d(a.u, floor), gp_Pnt2d(a.u, top));
 
   // The outlets, the switches and the rest on the walls: their symbols where they are, their heights beside them.
   std::vector<double> stops;
@@ -626,6 +709,43 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
     stops.push_back(u);
     out.guides += d.guide;
   }
+  // Lane refcompare3: the vents', the fans' and the hoods' places: a crossed ring where the air goes through the wall.
+  struct Air {
+    gp_Pnt2d at;
+    std::string text;
+  };
+  std::vector<Air> airs;
+  for (const Modeler::DeviceInfo& d : house.air) {
+    const double flow = gp_Vec(*d.airflow).Dot(way) * (d.kind == "supply_vent" ? -1.0 : 1.0);
+    const double z = d.position.Z();
+    if (flow < 0.7 || z < floor || z > top + 1.0 || !holds(r.outline, d.position.X() - 100.0 * way.X(), d.position.Y() - 100.0 * way.Y())) continue;
+    const double u = across(d.position);
+    if (!onWall(u, along(d.position))) continue;
+    const gp_Pnt2d at(u, z);
+    const double ring = 1.3 * sp, side = ring * std::sqrt(0.5);
+    Item circle;
+    circle.kind = Item::Kind::Arc;
+    circle.pen = Pen::Text;
+    circle.centre = at;
+    circle.radius = ring;
+    circle.start = 0.0;
+    circle.sweep = 2 * std::acos(-1.0);
+    v.items.push_back(std::move(circle));
+    v.items.push_back(segment(Pen::Text, at.Translated(gp_Vec2d(-side, -side)), at.Translated(gp_Vec2d(side, side))));
+    v.items.push_back(segment(Pen::Text, at.Translated(gp_Vec2d(-side, side)), at.Translated(gp_Vec2d(side, -side))));
+    board.take(around(at.X(), at.Y(), 2 * ring, 2 * ring));
+    airs.push_back({at, std::string(d.kind == "supply_vent" ? "給気口" : d.kind == "range_hood" ? "レンジフード" : "換気扇") + " H" + mm(z - floor)});
+    stops.push_back(u);
+    out.air = true;
+  }
+  for (const Air& a : airs) {
+    const double w = wordsWidth(a.text, kMark) * sp, h = kMark * sp;
+    if (const auto at = board.place(w, h, {std::max(look.u0, a.at.X() - w - 3 * sp), a.at.Y() - 4 * h, std::min(look.u1, a.at.X() + w + 3 * sp), std::min(top, a.at.Y() + 4 * h)},
+                                    gp_Pnt2d(a.at.X(), a.at.Y() - 1.8 * sp - h / 2)))
+      board.write(*at, a.text, kMark);
+    else
+      out.unplaced.push_back(a.text);
+  }
   for (const Device& d : devices) {
     const std::string text = "H" + mm(d.height);
     const double w = wordsWidth(text, kMark) * sp, h = kMark * sp;
@@ -636,7 +756,7 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
 
   // The dimensions. Over the drawing: the openings along the wall. On them: the sill and the height. Under it: the devices
   // along the wall, then the room's width. At the right: the ceiling's height.
-  const double low = floor - kBeside, high = v.spec.window ? (*v.spec.window)[3] : top + kBeside;
+  const double low = v.spec.window ? (*v.spec.window)[1] : floor - kBeside, high = v.spec.window ? (*v.spec.window)[3] : top + kBeside;
   const auto chain = [&](std::vector<double> at, double y, double offset) {
     at.push_back(look.u0), at.push_back(look.u1);
     std::sort(at.begin(), at.end());
@@ -665,6 +785,43 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
   if (!stops.empty()) chain(stops, low, -kTier * sp), under -= kTier * sp;
   v.dimensions.push_back({gp_Pnt2d(look.u0, low), gp_Pnt2d(look.u1, low), gp_Vec2d(0, under - low - kTier * sp), mm(look.u1 - look.u0)});
   under -= kTier * sp;
+  // The grid lines stop at the values under the drawing.
+  for (const draw::DimensionMark& d : v.dimensions) {
+    if (std::abs(d.a.Y() - low) > 0.5 || d.offset.Y() >= 0) continue;
+    const double half = (wordsWidth(d.text, v.dimensionTextHeight) / 2 + 0.4) * sp, middle = (d.a.X() + d.b.X()) / 2, line = low + d.offset.Y();
+    v.blanks.push_back({gp_Pnt2d(middle - half, line + 0.3 * sp), gp_Pnt2d(middle + half, line + (v.dimensionTextHeight + 1.2) * sp)});
+  }
+  // Lane refcompare3: under them the grid lines' spans, and the lines from over the wall down to their bubbles.
+  if (!axes.empty()) {
+    if (axes.size() > 1) {
+      for (std::size_t k = 0; k + 1 < axes.size(); ++k)
+        v.dimensions.push_back({gp_Pnt2d(axes[k].u, under), gp_Pnt2d(axes[k + 1].u, under), gp_Vec2d(0, -kTier * sp), mm(axes[k + 1].u - axes[k].u)});
+      under -= kTier * sp;
+    }
+    constexpr double kBubble = 2.3;  // mm on paper
+    double lastRow[2] = {-1e300, -1e300};
+    bool second = false;
+    for (const Named& a : axes) {
+      const double wide = std::max(2 * kBubble, wordsWidth(a.name, kMark)) + 0.4;
+      const int row = a.u - lastRow[0] >= wide * sp ? 0 : a.u - lastRow[1] >= wide * sp ? 1 : 0;
+      lastRow[row] = a.u;
+      second = second || row == 1;
+      const gp_Pnt2d c(a.u, under - (1.0 + kBubble + row * 2 * (kBubble + 0.3)) * sp);
+      v.items.push_back(segment(Pen::Grid, gp_Pnt2d(a.u, high + 1.0 * sp), gp_Pnt2d(a.u, c.Y() + kBubble * sp)));
+      Item circle;
+      circle.kind = Item::Kind::Arc;
+      circle.pen = Pen::GridLabel;
+      circle.centre = c;
+      circle.radius = kBubble * sp;
+      circle.start = 0.0;
+      circle.sweep = 2 * std::acos(-1.0);
+      v.items.push_back(std::move(circle));
+      Item name = words(c, a.name, wordsWidth(a.name, kMark) < 1.7 * kBubble ? kMark : 1.5);
+      name.pen = Pen::GridLabel;
+      v.items.push_back(std::move(name));
+    }
+    under -= (1.0 + 2 * kBubble + (second ? 2 * (kBubble + 0.3) : 0.0)) * sp;
+  }
   double side = look.u1 + kBeside;
   if (r.ceiling && *r.ceiling > floor + 1.0) {
     v.dimensions.push_back({gp_Pnt2d(side, floor), gp_Pnt2d(side, *r.ceiling), gp_Vec2d(4.0 * sp, 0), (r.sloped ? "平均CH=" : "CH=") + mm(*r.ceiling - floor)});
@@ -684,6 +841,15 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
     else upright(o.z0, o.z1);
   }
 
+  // Lane refcompare3: how far the earth floor is under the room's, just over it.
+  for (const auto& [a, b] : sunk) {
+    const std::string text = "土間 FL-" + mm(floor - earth->top());
+    const double w = wordsWidth(text, kMark) * sp, h = kMark * sp;
+    if (const auto at = board.place(w, h, {std::max(look.u0, a - w), floor, std::min(look.u1, b + w), std::min(top, floor + 8 * h)}, gp_Pnt2d((a + b) / 2, floor + h)))
+      board.write(*at, text, kMark);
+    else
+      out.unplaced.push_back(text);
+  }
   // The openings' marks, in their openings; else beside them.
   for (const Seen& o : openings) {
     if (o.mark.empty()) continue;
@@ -1018,6 +1184,8 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
     if (info.id.empty() || !info.closed || !document.isVisible(info.id)) return;
     auto r = interior::roomOf(document, info);
     if (!r || r->outline.size() < 3) return;
+    // Lane refcompare3: a wall ending in the room leaves its inner area open, not where its walls' faces are: as on the plan.
+    if (!r->inner && r->info.faces.size() >= 3) r->outline = r->info.faces, r->inner = true;
     if (!named) {
       for (const FixtureInfo& f : fixtures) {
         if (f.kind != "unit_bath" || std::abs(f.position.Z() - r->floor) > 700.0) continue;
@@ -1063,7 +1231,7 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
     std::vector<std::string> problems, trimWords, unplaced;
     int guides = 0;
     bool more = false;  // an a2 …
-    bool close = false, products = false, furnishings = false, backing = false, backingOpen = false;
+    bool close = false, products = false, air = false, furnishings = false, backing = false, backingOpen = false;
     double widest = 0, tallest = 0;
     for (const RoomPlan& p : rooms) {
       if (p.room.level != level) continue;
@@ -1079,6 +1247,7 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
         guides += d->guides;
         close = close || d->close;
         products = products || d->fixtures;
+        air = air || d->air;
         furnishings = furnishings || d->furnishings, backing = backing || d->backing, backingOpen = backingOpen || d->backingOpen;
         k.walls.insert(d->walls.begin(), d->walls.end());
         k.bare = k.bare || d->bareWall;
@@ -1180,7 +1349,20 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
         v.calculationNotes.push_back(std::string("a・b・c・d は室の中から見る向き（a：平面図の上、b：右、c：下、d：左）。") +
                                      (more ? "a2・b2 などは、同じ向きの奥や手前にある別の壁。" : ""));
         v.calculationNotes.push_back("○の W・FF・C の中身は「部位の構成表」、開口の符号は「建具表」を見ます。");
-        if (k + 1 != sheets.size()) continue;
+        // Lane refcompare3: a sign's note is on every sheet the sign is on; the rest is on the storey's last.
+        const auto drawn = [&](std::initializer_list<const char*> starts) {
+          return std::any_of(v.items.begin(), v.items.end(), [&](const Item& i) {
+            return i.kind == Item::Kind::Text && std::any_of(starts.begin(), starts.end(), [&](const char* s) { return i.text.rfind(s, 0) == 0; });
+          });
+        };
+        const bool last = k + 1 == sheets.size();
+        if (air && drawn({"給気口 H", "換気扇 H", "レンジフード H"}))
+          v.calculationNotes.push_back("○に×は、給気口・換気扇・レンジフードの空気が壁を通る所の印（H は床からの高さ。口と器具の大きさは製品の図による）。");
+        if (furnishings && (last || drawn({"造"}))) v.calculationNotes.push_back("造…は造作の符号です。寸法・材料・仕上・金物は「造作の図」と「造作表」を見ます。");
+        if (backing && (last || drawn({"下地"})))
+          v.calculationNotes.push_back(std::string("「下地」の破線は、物を壁だけで支える所（手すり・棚・エアコンなど）の印です。石こうボードだけでは支えられないので、合板などの下地を入れます。") +
+                                       (backingOpen && last ? "材料が書いてない所は 下地の材料 " + kOpen + "。" : ""));
+        if (!last) continue;
         const auto listed = [](const std::vector<std::string>& of) {
           std::string w;
           for (const std::string& o : of) w += (w.empty() ? "" : "・") + o;
@@ -1188,10 +1370,6 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
         };
         if (guides) v.calculationNotes.push_back("要確認：高さが目安のままのコンセント・スイッチなど " + std::to_string(guides) + " 個（住宅でよくある値。決まりではない）。");
         if (products) v.calculationNotes.push_back("キッチン・洗面化粧台・便器などは、製品の幅と高さの四角で描いています（形は製品の図による）。");
-        if (furnishings) v.calculationNotes.push_back("造…は造作の符号です。寸法・材料・仕上・金物は「造作の図」と「造作表」を見ます。");
-        if (backing)
-          v.calculationNotes.push_back(std::string("「下地」の破線は、物を壁だけで支える所（手すり・棚・エアコンなど）の印です。石こうボードだけでは支えられないので、合板などの下地を入れます。") +
-                                       (backingOpen ? "材料が書いてない所は 下地の材料 " + kOpen + "。" : ""));
         if (close) v.calculationNotes.push_back("壁に沿って " + mm(kClose) + " mm 以内に並ぶ器具は、位置の寸法を端の 1 つにだけ書いています。");
         if (!trimWords.empty()) v.calculationNotes.push_back("高さが読めず、線を描いていない物：" + listed(trimWords) + "。「H60」のように高さを入れると描きます。");
         if (const auto ub = unitBaths.find(level); ub != unitBaths.end()) v.calculationNotes.push_back("ユニットバスの室は描いていません：" + listed(ub->second) + "。");

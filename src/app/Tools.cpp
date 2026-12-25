@@ -1475,7 +1475,7 @@ void DoorSwingTool::mousePress(const ToolEvent& e) {
                     : QObject::tr("開き勝手を変えられません: %1").arg(QString::fromStdString(s.message())));
 }
 
-QString WallTool::startText() const { return QObject::tr("壁の始点をクリック（ツール > 壁の設定で寸法を変更）"); }
+QString WallTool::startText() const { return QObject::tr("壁の始点をクリック（ツール › 設定（壁・部材・床・開口）› 壁の設定 で寸法を変更）"); }
 
 QString WallTool::finishedText(std::size_t created) const {
   return QObject::tr("壁を %1 枚作成しました（Ctrl+Z で戻せます）").arg(created);
@@ -4518,8 +4518,20 @@ QString TransformTool::copySuffix() const {
   return copy_ ? QObject::tr("［コピー］") : QObject::tr("（Ctrl でコピー）");
 }
 
+void TransformTool::showGhost(const gp_Trsf& delta, std::function<QString(bool)> status) {
+  ghostDelta_ = delta;
+  ghostStatus_ = std::move(status);
+  TopoDS_Shape along;
+  if (copy_) follow_.stop();
+  else along = follow_.at(host_.modeler(), targets_, delta).value_or(TopoDS_Shape());
+  host_.viewport().setGhost(targets_, delta, along);
+  host_.setStatus(ghostStatus_(!along.IsNull()));
+}
+
 bool TransformTool::commit(const gp_Trsf& delta, int count) {
   doc::Modeler& m = host_.modeler();
+  if (copy_) follow_.stop();
+  else follow_.settle(delta);
   joinNote_.clear();
   recent_.begin(m);  // a copy landing on what is there records nothing
   if (copy_ && !elementTargets_.empty()) {
@@ -4597,6 +4609,7 @@ void MoveTool::activate() {
 }
 
 void MoveTool::resetState() {
+  follow_.stop();
   moving_ = false;
   stretch_.reset();
   corners_.reset();
@@ -4789,11 +4802,11 @@ void MoveTool::mouseMove(const ToolEvent& e) {
   gp_Trsf delta;
   delta.SetTranslation(gp_Vec(base_, current_));
   // Lane modeler-c: the walls (floors, beams, roofs) that go along are shown as they would be.
-  const TopoDS_Shape along = copy_ ? TopoDS_Shape() : host_.modeler().followPreview(targets_, delta);
-  host_.viewport().setGhost(targets_, delta, along);
   host_.setMeasurement(QObject::tr("距離"), QString::number(base_.Distance(current_), 'f', 1));
-  host_.setStatus(QObject::tr("移動先をクリック、または距離を入力  [%1]").arg(snapLabel(r.kind)) +
-                  (along.IsNull() ? QString() : QObject::tr("  つながっている壁も付いて来ます（影の形）")) + lockSuffix() + copySuffix());
+  showGhost(delta, [this, snapped = snapLabel(r.kind)](bool along) {
+    return QObject::tr("移動先をクリック、または距離を入力  [%1]").arg(snapped) +
+           (along ? QObject::tr("  つながっている壁も付いて来ます（影の形）") : QString()) + lockSuffix() + copySuffix();
+  });
 }
 
 bool MoveTool::edgeOnPlan() const {
@@ -5373,6 +5386,7 @@ bool RotateTool::keyPress(QKeyEvent* event) {
 }
 
 void RotateTool::resetState() {
+  follow_.stop();
   stage_ = Stage::Center;
   angle_ = 0.0;
   copy_ = false;
@@ -5391,6 +5405,7 @@ bool RotateTool::stepBack() {
     case Stage::Rotating:
       stage_ = Stage::Reference;
       angle_ = 0.0;
+      follow_.stop();
       host_.viewport().clearPreview();
       break;
   }
@@ -5455,10 +5470,10 @@ void RotateTool::mouseMove(const ToolEvent& e) {
         }
         return;
       }
-      const TopoDS_Shape along = copy_ ? TopoDS_Shape() : host_.modeler().followPreview(targets_, rotation(angle_));
-      vp.setGhost(targets_, rotation(angle_), along);
-      host_.setStatus(QObject::tr("クリックで確定、または角度を入力") +
-                      (along.IsNull() ? QString() : QObject::tr("  つながっている壁も付いて来ます（影の形）")) + copySuffix());
+      showGhost(rotation(angle_), [this](bool along) {
+        return QObject::tr("クリックで確定、または角度を入力") +
+               (along ? QObject::tr("  つながっている壁も付いて来ます（影の形）") : QString()) + copySuffix();
+      });
       return;
     }
   }

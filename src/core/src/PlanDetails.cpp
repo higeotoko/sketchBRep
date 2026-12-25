@@ -934,6 +934,9 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
   if (!points.empty()) view.calculationNotes.push_back(points);
   view.calculationNotes.push_back(std::string("室の中の寸法は壁の仕上げ面どうしの内法。") + (columns.empty() ? "" : "柱は中心。") +
                                   (holes.empty() ? "" : "開口は建具表の幅の位置。") + "通り芯どうしと全体の寸法は下と左の段。上と右の段は、開口と通り芯を続けて書いています。");
+  // Lane refcompare3: where the walls' faces and the sections of what is on this plan are.
+  if (std::any_of(rooms.begin(), rooms.end(), [](const RoomHere& r) { return r.info.closed; }))
+    view.calculationNotes.push_back("壁の面は「展開図」を見ます（a：この図の上の壁、b：右、c：下、d：左）。断面詳細図と矩計図の切る位置は「平面図」に書いています。");
   if (!made.empty()) view.calculationNotes.push_back("造…は造作の符号（造作の図・造作表・展開図と同じ）。");
   for (std::string& note : stairNotes) view.calculationNotes.push_back(std::move(note));
   if (flush) view.calculationNotes.push_back("開口のすぐ脇の柱（面が開口の端とそろう柱）は、開口の端の寸法で位置が決まるため、柱の寸法を省いています。");

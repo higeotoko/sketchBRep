@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <regex>
@@ -1557,8 +1558,17 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
     const std::size_t letters = static_cast<std::size_t>(std::count_if(mark.text.begin(), mark.text.end(), [](unsigned char c) { return (c & 0xC0) != 0x80; }));
     // A column's joint first right by the column (over, under, beside it), over a grid line if need be (it stops at the
     // words): no leader to follow.
-    if (nameEnough && mark.target && !toMargin && !sitePlan && letters <= 6 && (mark.text.rfind("(", 0) == 0 || mark.text.rfind("柱頭(", 0) == 0 || mark.text.rfind("柱脚(", 0) == 0)) {
+    // Lane drawpolish4: the column's number before it (「12：(と)」, lane sheeteyes1) is for a mark away from its column: right
+    // by it, its box says the number.
+    const std::string colon = "：";
+    const std::size_t numbered = mark.text.find(colon);
+    const std::string joint = numbered != std::string::npos && numbered > 0 && mark.text.find_first_not_of("0123456789") == numbered
+                                  ? mark.text.substr(numbered + colon.size()) : mark.text;
+    const auto jointLetters = std::count_if(joint.begin(), joint.end(), [](unsigned char c) { return (c & 0xC0) != 0x80; });
+    if (nameEnough && mark.target && !toMargin && !sitePlan && jointLetters <= 6 && (joint.rfind("(", 0) == 0 || joint.rfind("柱頭(", 0) == 0 || joint.rfind("柱脚(", 0) == 0)) {
       const gp_Pnt2d tip = *mark.target;
+      const std::string whole = label.text;
+      if (whole == mark.text) label.text = joint;
       const double w = textWidth(label.text, label.height) * scale / 2, h = label.height * scale / 2;
       std::vector<Item> withoutGrid;
       for (const Item& i : items)
@@ -1594,8 +1604,9 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
         continue;
       }
       label.points.front() = first;
+      label.text = whole;
     }
-    if (nameEnough && mark.target && !toMargin && !mark.opening && !sitePlan && letters <= 4) {
+    if (nameEnough && mark.target && !toMargin && !mark.opening && !sitePlan && letters <= (joint == mark.text ? 4u : 8u)) {
       const gp_Pnt2d tip = *mark.target;
       const double half = textWidth(label.text, label.height) * scale / 2;
       const gp_Pnt2d first = label.points.front();

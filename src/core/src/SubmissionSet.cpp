@@ -4,6 +4,7 @@
 #include "sbr/doc/AttachmentExemption.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/PermitIntake.h"
+#include "sbr/doc/SheetNotes.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -378,9 +379,11 @@ std::vector<std::vector<std::string>> framingSpecificationRows(const Document& d
     givenIn(sill, "柱の欠き取り（令第43条第4項）", specs.columnNotch, "", "柱の欠き取り");
     const CornerColumns corners = cornerColumns(document);
     if (corners.applies)
+      // Lane sheeteyes1: the corners of a 下屋 told apart, as the 構造詳細図（仕様） does (they read as corners to be strengthened).
       out.push_back({sill, "隅柱（令第43条第5項）",
                      "隅 " + std::to_string(corners.corners) + " か所のうち通し柱 " + std::to_string(corners.through) + " か所" +
-                         (corners.through < corners.corners ? "。通し柱でない隅は接合部を通し柱と同等以上に（N値計算）" : ""),
+                         (corners.oneStorey > 0 ? "・上に 2 階の無い隅（下屋）" + std::to_string(corners.oneStorey) + " か所" : "") +
+                         (corners.through + corners.oneStorey < corners.corners ? "。通し柱でない隅は接合部を通し柱と同等以上に（N値計算）" : ""),
                      corners.through < corners.corners ? "要確認" : "モデルの値", "構造詳細図・柱頭柱脚金物算定表"});
     if (slender > 0) {
       char text[96];
@@ -431,7 +434,11 @@ std::vector<std::vector<std::string>> framingSpecificationRows(const Document& d
   // 令第46条第4項: the walls' quantity, on the sheets that show it.
   out.push_back({part, "軸組の量と配置（令第46条第4項）", "壁量計算表・存在壁量の算定・耐力壁配置図のとおり", "", "壁量計算表・耐力壁配置図"});
   // 令第47条: the joints (the row above), the roof's.
-  given("小屋組の接合（令第47条）", specs.rafterTie, "接合金物の一覧", "垂木と軒桁の留め付け");
+  // Lane sheeteyes1: with no words given, the model's ties as the 接合金物の一覧 counts them (it read 未入力 beside that row).
+  if (const auto ties = rafterTieRows(document); specs.rafterTie.empty() && !ties.empty())
+    out.push_back({part, "小屋組の接合（令第47条）", ties[0][0] + " " + ties[0][1] + " " + ties[0][2] + "（" + ties[0][3] + "）", "要確認", "接合金物の一覧"});
+  else
+    given("小屋組の接合（令第47条）", specs.rafterTie, "接合金物の一覧", "垂木と軒桁の留め付け");
   return out;
 }
 

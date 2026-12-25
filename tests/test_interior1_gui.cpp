@@ -69,6 +69,11 @@ class Interior1Gui : public QObject {
       dialog->findChild<QPushButton*>(QStringLiteral("specInputsGo"))->click();
       seen = seen && tabs->currentIndex() == 0;
       QTest::keyClicks(scaffold, QStringLiteral("scaffold A"));
+      // Lane refcompare3: what is laid under the foundation.
+      auto* base = dialog->findChild<QLineEdit*>(QStringLiteral("specInput_ground_base"));
+      if (base) QTest::keyClicks(base, QStringLiteral("t=120"));
+      seen = seen && base && dialog->findChild<QLineEdit*>(QStringLiteral("specInput_ground_blinding")) &&
+             dialog->findChild<QLineEdit*>(QStringLiteral("specInput_ground_damp"));
       add->click();
       rows->item(0, 0)->setText(QStringLiteral("設備工事"));
       rows->item(0, 1)->setText(QStringLiteral("給湯設備"));
@@ -92,6 +97,7 @@ class Interior1Gui : public QObject {
     QCOMPARE(m.history().undoCount(), steps + 1);
     const auto now = doc::specInputsOf(m.document());
     QCOMPARE(now.items.at("temp_scaffold"), std::string("scaffold A"));
+    QCOMPARE(now.items.at("ground_base"), std::string("t=120"));
     QCOMPARE(now.rows.size(), std::size_t(1));
     QCOMPARE(now.rows[0].item, std::string("棚板"));
     QVERIFY(m.undo());

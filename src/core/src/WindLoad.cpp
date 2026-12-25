@@ -99,6 +99,11 @@ AxisView viewAlong(const construction::WindBodies& b, int along) {
         }
       }
     }
+  {  // lane sheeteyes1: windows in line through the house: the wall's face, as the 見付面積 counts them
+    std::vector<std::uint8_t> filled(cells, 0);
+    for (std::size_t at = 0; at < cells; ++at) filled[at] = low[at].depth != std::numeric_limits<float>::max();
+    for (const std::size_t at : construction::enclosedCells(filled, nu, nz)) low[at] = high[at] = {0.0f, kWall};
+  }
   AxisView out;
   out.z0 = z0;
   out.fromLow.resize(nz);

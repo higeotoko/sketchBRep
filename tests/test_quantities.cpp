@@ -5,6 +5,7 @@
 #include <TopoDS_Compound.hxx>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <nlohmann/json.hpp>
 
 #include "sbr/ConstructionFrame.h"

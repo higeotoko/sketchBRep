@@ -1643,6 +1643,12 @@ void clipToWindow(View& view, const std::array<double, 4>& w) {
           }
         break;
       case Item::Kind::Polyline:
+        // Lane sheeteyes1: the 断熱ライン is a line, not a face: closed round the whole house, it is cut at the window's edge (the
+        // edge closed it: a box of insulation round the empty room).
+        if (i.closed && i.pen == Pen::Insulation && !i.points.empty()) {
+          i.closed = false;
+          i.points.push_back(i.points.front());
+        }
         if (i.closed) {
           auto loop = clipPolygon(i.points, w);
           if (!loop.empty()) {
@@ -2643,6 +2649,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   std::set<std::string> insulationNotMarked, insulationPlaces;
   std::vector<std::pair<doc::ObjectId, std::vector<std::array<double, 3>>>> cutStems;  // lane energyfix
   std::vector<InsulationPiece> insulationPieces;  // A6-2: the marks' pieces, for the 断熱ライン
+  // Lane sheeteyes1: a plan that cuts studs of the frame draws them itself (the walls' core need not stand for them).
+  const bool framedStuds = spec.kind == ViewKind::Plan && std::any_of(document.objects().begin(), document.objects().end(), [&](const doc::Object& o) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || kind->second != "stud" || o.shape.IsNull() || !selected(document, o, spec)) return false;
+    const Bnd_Box b = document.worldBounds(o);
+    return !b.IsVoid() && b.CornerMin().Z() < spec.frame.Location().Z() && b.CornerMax().Z() > spec.frame.Location().Z();
+  });
   // docs/165: in plans, the cut lines of each wall of a build-up (its layers as the key), so
   // that where two walls of one build-up touch, the line between them can be left out.
   struct WallCut {
@@ -3200,9 +3213,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               const gp_Vec m(planes.front().second);
               const double e1 = e[1];
               acrossOf = [p0, m, e1](const gp_Pnt& w) { return gp_Vec(p0, w).Dot(m) + e1; };
-              for (std::size_t k = 0; k < usage->layers.size(); ++k)
-                bands.push_back({std::min(e[k], e[k + 1]), std::max(e[k], e[k + 1]),
-                                 hatchPattern(usage->layers[k].name, layers[k].value("role", std::string()), filledIn(k), detailHatch)});
+              for (std::size_t k = 0; k < usage->layers.size(); ++k) {
+                int pattern = hatchPattern(usage->layers[k].name, layers[k].value("role", std::string()), filledIn(k), detailHatch);
+                // Lane sheeteyes1: on a plan whose studs and posts are drawn themselves, the space between them in a wall with
+                // no insulation is left blank: the timber's crossed lines in so narrow a band read as the insulation's zigzag.
+                if (pattern == 2 && spec.kind == ViewKind::Plan && framedStuds) pattern = 0;
+                bands.push_back({std::min(e[k], e[k + 1]), std::max(e[k], e[k + 1]), pattern});
+              }
               std::sort(bands.begin(), bands.end(), [](const HatchBand& l, const HatchBand& r) { return l.lo < r.lo; });
             }
           } else if (usage && o.attributes.count("kind") && o.attributes.at("kind") == "slab" && std::abs(n.Z()) < 0.5) {
@@ -4162,11 +4179,18 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               ++installedWritten;
             }
           }
+          // Lane sheeteyes1: with its column's number: where the marks crowd, one steps to a place nearer another column and was
+          // read as that one's.
+          for (std::size_t i = 0; i < columns.size(); ++i)
+            if (columns[i].at.Distance(at) < 1.0) {
+              text = std::to_string(i + 1) + "：" + text;
+              break;
+            }
           view.bracingMarks.push_back(View::BracingMark::led(gp_Pnt2d(at.X() - 1.5 * paperScale, at.Y() + 2.0 * paperScale), at, text, 2.5));  // lane drawcheck: 2.5 mm (was 2.0)
           ++written;
         }
         view.calculationNotes.push_back(
-            written > 0 ? "柱の横の（い）〜（ぬ）：N値計算による柱頭・柱脚の接合方法（告示1460号 表三）。番号と値は柱頭柱脚金物算定表による。"
+            written > 0 ? std::string(spec.workInFull || spec.forWork ? "柱のすぐ脇の（い）〜（ぬ）と、" : "") + "「柱の番号：（い）〜（ぬ）」：その番号の柱の、N値計算による柱頭・柱脚の接合方法（告示1460号 表三）。番号と値は柱頭柱脚金物算定表による。"
                         : "N値計算の結果がありません（柱頭柱脚金物算定表を参照）");
         // Lane drawpolish3: what a numbered column without a mark is (no note said so: read as 「金物なし」).
         if (written > 0) {
@@ -6409,8 +6433,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   // A2-2 (docs/lanes/drawsmall.md): the 空気の流れ of the ventilation path table's ways (docs/338, docs/384) on the plan
   // of the rooms' storey, as 豊中市's シックハウス平面図記載例 draws them: an arrow across each room, once for a way two
   // 居室 share. Plans with the devices only (not framing, bracing or insulation plans).
-  // Lane drawpolish3: not on the construction set's 給排水衛生・電気設備図 (no fan and no vent there: the arrows read as pipes).
-  if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && spec.bracingFloor.empty() && !spec.insulation && !(spec.mep && spec.workInFull)) {
+  // Lane sheeteyes1: not on the services' plan: it draws neither the vents nor the fans the arrows go between.
+  if (spec.kind == ViewKind::Plan && spec.framingPreset.empty() && spec.bracingFloor.empty() && !spec.insulation && !spec.mep) {
     const double cutZ = spec.frame.Location().Z();
     double nextFloor = cutZ + 3000.0;
     for (const doc::FloorLevel& l : document.settings().levels)
