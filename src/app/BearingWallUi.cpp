@@ -8,11 +8,16 @@
 #include <QDialogButtonBox>
 #include <QListWidget>
 #include <QFormLayout>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <algorithm>
+#include <optional>
+#include <vector>
+#include <Bnd_Box.hxx>
 #include <nlohmann/json.hpp>
 
 #include "AiBridge.h"
@@ -20,7 +25,9 @@
 #include "MainWindow.h"
 #include "Messages.h"
 #include "InputLinks.h"
+#include "Viewport.h"
 #include "sbr/BearingWall.h"
+#include "sbr/doc/Schedules.h"
 
 namespace sbr::app {
 using json = nlohmann::json;
@@ -185,13 +192,71 @@ bool MainWindow::putBearingWalls(const std::string& listJson) {
   return true;
 }
 
+// Lane trialwalk2: the walls that stand on the storey the plan shows (every wall in 3D): what 耐力壁を入れる is about when no
+// wall is chosen. Four walls of each storey had to be found and Shift+clicked between the posts first.
+static std::vector<doc::ObjectId> wallsOfPlan(const doc::Modeler& m, const Viewport& view) {
+  std::vector<doc::ObjectId> out;
+  std::optional<double> floor, next;
+  if (view.planCut()) {
+    floor = view.workOffset();
+    for (const doc::FloorLevel& l : m.levels())
+      if (doc::isFloorLevelName(l.name) && l.elevation > *floor + 1.0 && (!next || l.elevation < *next)) next = l.elevation;
+  }
+  for (const doc::Object& o : m.document().objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || kind->second != "wall") continue;
+    if (floor) {
+      const Bnd_Box box = m.document().worldBounds(o);
+      if (box.IsVoid()) continue;
+      const double z = box.CornerMin().Z() + box.GetGap();
+      if (z < *floor - 300.0 || (next && z >= *next - 300.0)) continue;
+    }
+    out.push_back(o.id);
+  }
+  return out;
+}
+
+namespace {
+// Space on several rows chosen (Shift or Ctrl+click): all of them ticked, or all of them cleared when the current one is.
+class TickRows : public QObject {
+ public:
+  explicit TickRows(QListWidget* list) : QObject(list), list_(list) {}
+  bool eventFilter(QObject*, QEvent* event) override {
+    if (event->type() != QEvent::KeyPress || static_cast<QKeyEvent*>(event)->key() != Qt::Key_Space) return false;
+    const QListWidgetItem* current = list_->currentItem();
+    if (!current) return false;
+    const Qt::CheckState to = current->checkState() == Qt::Checked ? Qt::Unchecked : Qt::Checked;
+    for (QListWidgetItem* item : list_->selectedItems())
+      if (item->flags() & Qt::ItemIsUserCheckable) item->setCheckState(to);
+    return true;
+  }
+
+ private:
+  QListWidget* list_;
+};
+}  // namespace
+
 void MainWindow::showBearingWallDialog() {
-  const json choices = construction::bearingWallChoices(modeler_, selection());
+  std::vector<doc::ObjectId> chosen = selection();
+  json choices = construction::bearingWallChoices(modeler_, chosen);
+  bool ofPlan = false;
+  // Nothing chosen, or a post pressed between the walls (which chooses the whole frame): the walls of the storey shown.
+  const bool named = std::any_of(chosen.begin(), chosen.end(), [this](const doc::ObjectId& id) {
+    const doc::Object* o = modeler_.document().find(id);
+    return o && !o->isContainer();
+  });
+  if (choices.at("intervals").empty() && !named) {
+    const std::vector<doc::ObjectId> walls = wallsOfPlan(modeler_, *viewport_);
+    if (!walls.empty()) {
+      json all = construction::bearingWallChoices(modeler_, walls);
+      if (!all.at("intervals").empty()) choices = std::move(all), chosen = walls, ofPlan = true;
+    }
+  }
   if (choices.at("intervals").empty()) {
     QMessageBox::information(this, tr("耐力壁を入れる"),
                              choices.contains("problem")
                                  ? QString::fromStdString(choices.at("problem").get<std::string>())
-                                 : tr("壁（何枚でも）か、柱を 2 本選んでから使います（壁なら柱の間の区間を選べます）。"));
+                                 : tr("架構の柱の間にある壁が見つかりません。平面でその階を出すか、壁（何枚でも）か柱を 2 本選んでから使います。"));
     return;
   }
   // Lane uxwalk1: with no storey in the 壁量 yet every place is refused (the core's WALLS rule), told only after eleven places
@@ -218,6 +283,7 @@ void MainWindow::showBearingWallDialog() {
   auto* note = new QLabel(tr("筋かい・端の柱・柱頭柱脚の接合（N値）・壁量の壁を一度に入れます（元に戻すは 1 回）。"
                              "開口のある区間など、耐力壁として成り立たない入れ方は理由と直し方を出して止めます。"),
                           &dialog);
+  if (ofPlan) note->setText((viewport_->planCut() ? tr("いま平面で見ている階の壁を並べました。") : tr("全部の階の壁を並べました。")) + note->text());
   note->setWordWrap(true);
   layout->addWidget(note);
   auto* form = new QFormLayout;
@@ -230,6 +296,8 @@ void MainWindow::showBearingWallDialog() {
   }
   // Lane guidefix1 (不具合 11): several places at once, one window and one undo step (add_bearing_walls).
   auto* places = new QListWidget(&dialog);
+  places->setSelectionMode(QAbstractItemView::ExtendedSelection);  // lane trialwalk2
+  places->installEventFilter(new TickRows(places));
   places->setObjectName(QStringLiteral("bearingWallDialogPlaces"));
   const bool several = choices.at("intervals").size() > 1;
   for (const auto& i : choices.at("intervals")) {
@@ -241,15 +309,17 @@ void MainWindow::showBearingWallDialog() {
     item->setFlags(blocked ? Qt::ItemIsSelectable : Qt::ItemIsSelectable | Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
     item->setCheckState(Qt::Unchecked);
   }
-  places->setToolTip(tr("印を付けた区間へ、下で選んだ同じ種類の耐力壁を一度に入れます。開口や筋かいのある区間は選べません"));
+  places->setToolTip(tr("印を付けた区間へ、下で選んだ同じ種類の耐力壁を一度に入れます。Shift か Ctrl で何行か選んで Space を押すと、まとめて印が付きます。開口や筋かいのある区間は選べません"));
   auto* verified = new QCheckBox(tr("壁の仕様（施工・断面・接合）を確かめた（壁量に数える）"), &dialog);
   verified->setObjectName(QStringLiteral("bearingWallDialogVerified"));
-  if (selection().size() == 1 || !several) form->addRow(tr("区間"), interval);
+  if (chosen.size() == 1 || !several) form->addRow(tr("区間"), interval);
   else interval->hide();
-  if (several) form->addRow(selection().size() == 1 ? tr("まとめて入れる区間\n（印を付けると\nこちらを使う）") : tr("入れる区間\n（印を付ける）"), places);
+  if (several) form->addRow(chosen.size() == 1 ? tr("まとめて入れる区間\n（印を付けると\nこちらを使う）") : tr("入れる区間\n（印を付ける）"), places);
   else places->hide();
   // Lane gui2 (docs/453 §2.3): the kind and, for a 面材 row, its material and nail - the same rows as the panel's.
   const BearingWallKindRows rows = BearingWallKindRows::add(form, &dialog, choices.at("kinds"), QStringLiteral("bearingWallDialog"));
+  // Lane trialwalk2: the kind put in last time (the storey above mostly takes the same).
+  if (const int last = rows.kind->findData(property("lastBearingWallKind")); last >= 0) rows.kind->setCurrentIndex(last);
   form->addRow(verified);
   layout->addLayout(form);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
@@ -257,7 +327,7 @@ void MainWindow::showBearingWallDialog() {
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   layout->addWidget(buttons);
-  if (several && selection().size() > 1) {  // nothing marked: nothing to put in
+  if (several && chosen.size() > 1) {  // nothing marked: nothing to put in
     auto* ok = buttons->button(QDialogButtonBox::Ok);
     ok->setEnabled(false);
     connect(places, &QListWidget::itemChanged, &dialog, [places, ok] {
@@ -267,6 +337,7 @@ void MainWindow::showBearingWallDialog() {
     });
   }
   if (dialog.exec() != QDialog::Accepted) return;
+  setProperty("lastBearingWallKind", rows.kind->currentData());
   json list = json::array();
   for (int i = 0; i < places->count(); ++i)
     if (places->item(i)->checkState() == Qt::Checked) {

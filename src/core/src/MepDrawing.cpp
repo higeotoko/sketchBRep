@@ -545,6 +545,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
       else if (r.system == "vent") style.dash = 2, style.rgb = 0x008000;
       else if (r.system == "gas") style.pen = draw::Pen::Hidden, style.rgb = 0xA06000;
       else if (r.system == "power") style.dash = 2, style.rgb = 0x9000A0;
+      if (r.system == "service" && spec.workInFull) style.dash = 1, style.width = 0.5;  // lane drawpolish3: not the 給湯管's line in black and white
       style.legend = legendOf(r.system);
       double longest = 0;
       gp_Pnt2d mid;

@@ -1293,14 +1293,19 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
 
     double room = size->height;  // of the paper, made less when what was put on it did not fit
     std::vector<InteriorDetailSheet> sheets;
-    for (int tries = 0; tries < 6; ++tries, room *= 0.88) {
+    // Lane drawpolish3 (例題J 1FL 展開図 5 at 1:75, its words over each other, and every other sheet with one row): the words
+    // of the dimensions stand a little out of the looks at the ends of a row: a row a little shorter is tried at each
+    // height before the height is made less.
+    double across = size->width;
+    for (int tries = 0; tries < 12; ++tries, room *= tries % 2 == 0 ? 0.88 : 1.0) {
+      across = size->width * (tries % 2 == 0 ? 1.0 : 0.94);
       sheets.clear();
       // Every room's looks in rows no wider than the paper, under the room's words.
       std::vector<Block> blocks;
       for (const Kept& k : kept) {
         std::vector<Block> of;
         for (const Drawn& d : k.looks) {
-          if (of.empty() || of.back().width + kBetween * kScale + d.width > size->width * kScale) of.emplace_back();
+          if (of.empty() || of.back().width + kBetween * kScale + d.width > across * kScale) of.emplace_back();
           Block& b = of.back();
           b.width += (b.looks.empty() ? 0 : kBetween * kScale) + d.width;
           // Their floors on one line.
@@ -1322,7 +1327,7 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
       double x = 0, y = 0, row = 0;  // y: down from the sheet's top
       InteriorDetailSheet* sheet = nullptr;
       for (Block& b : blocks) {
-        if (sheet && x + b.width > size->width * kScale) x = 0, y += row + kBetween * kScale, row = 0;
+        if (sheet && x + b.width > across * kScale) x = 0, y += row + kBetween * kScale, row = 0;
         if (!sheet || (y > 0 || x > 0 ? y + b.height > room * kScale : false)) {
           sheets.emplace_back();
           sheet = &sheets.back();

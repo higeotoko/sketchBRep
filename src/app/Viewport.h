@@ -245,6 +245,8 @@ class Viewport : public QWidget {
   // shows everything again; removing the plan cut does that too.
   void setPlanFloor(std::optional<double> z, double depth = 400.0);
   std::optional<double> planFloor() const { return planFloorZ_; }
+  // Lane trialwalk2: a shape with faces the plan shown leaves out: wholly above its cut, or of the storeys below its floor.
+  bool outOfPlan(const doc::Object& o) const;
   // One storey only (docs/97 N-09, docs/120): solids starting more than 300 under `floor`, or at
   // `ceiling` minus 300 and above (the floor and roof of the storey above), are not shown.
   // nullopt: every storey. The model is not changed.
