@@ -14,6 +14,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/Fixtures.h"
+#include "sbr/doc/Lighting.h"
 #include "WorkMarks.h"
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
@@ -467,6 +468,10 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
     if (!text.empty()) text += "の位置は各階平面図。";
     if (!electrical) text += "電気の機器（電力量計・分電盤）の位置は未入力。";
     if (!text.empty() && !spec.workInFull) view.calculationNotes.push_back(text);
+    // Lane drawpolish4 (設備屋の目, 例題E・H): the plan the electrician opens says it itself, not only the 系統図.
+    const auto devices = Modeler::devicesIn(document);
+    if (spec.workInFull && std::none_of(devices.begin(), devices.end(), [](const Modeler::DeviceInfo& x) { return isLightDeviceKind(x.kind); }))
+      view.calculationNotes.push_back("未入力：照明・コンセント・スイッチの位置と回路。この図にも、この図面の組のほかの図にも描いていません。");
   }
   if (pipeRunsIn(document).empty())
     view.calculationNotes.push_back("配管・配線の経路は未入力（設備 ▸ 配管を引く／経路の案を出す）。管の種別と材料は配管設備の使用材料表、つながりは配管設備の系統図。");

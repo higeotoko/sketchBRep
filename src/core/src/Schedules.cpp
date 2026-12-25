@@ -9182,6 +9182,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
       int count = 0;
       bool mixed = false;
       std::vector<double> v;  // thickness[, pitch, eave, gable eave]
+      std::vector<std::vector<double>> others;  // lane drawpolish4: the values besides the first one's, each
       bool registered = false, differs = false;
       std::vector<std::optional<double>> want;  // the registered values (docs/149)
     };
@@ -9223,11 +9224,19 @@ draw::Table scheduleTableMade(const Document& document, int which) {
         const nlohmann::json j = spec == o.attributes.end() ? nlohmann::json() : nlohmann::json::parse(spec->second, nullptr, false);
         if (!j.is_object()) continue;
         v = {j.value("thickness", 0.0), j.value("pitch", 0.0), j.value("eave", 0.0), j.value("gable_eave", 0.0)};
+        // Lane drawpolish4 (例題H・J): a hip roof has no けらば.
+        if (j.value("kind", std::string()) == "hip") v.pop_back();
       }
       Values& at = types[{kind->second == "slab" ? 0 : 1, name->second}];
       if (at.count == 0) at.v = v;
       else
-        for (std::size_t i = 0; i < v.size() && i < at.v.size(); ++i) at.mixed |= std::abs(v[i] - at.v[i]) > 0.5;
+        for (std::size_t i = 0; i < v.size() && i < at.v.size(); ++i) {
+          const double same = i == 1 ? 0.05 : 0.5;  // (a pitch is in 寸)
+          at.mixed |= std::abs(v[i] - at.v[i]) > 0.5;
+          at.others.resize(at.v.size());
+          if (std::abs(v[i] - at.v[i]) > same && std::none_of(at.others[i].begin(), at.others[i].end(), [&](double x) { return std::abs(x - v[i]) <= same; }))
+            at.others[i].push_back(v[i]);
+        }
       for (std::size_t i = 0; i < v.size() && i < at.want.size(); ++i)
         at.differs |= at.want[i] && std::abs(v[i] - *at.want[i]) > 0.5;
       ++at.count;
@@ -9239,17 +9248,23 @@ draw::Table scheduleTableMade(const Document& document, int which) {
       // A registered type shows its registered values; otherwise those of its first object.
       auto value = [&](std::size_t i, int digits) -> std::string {
         if (i < at.want.size() && at.want[i]) return number(*at.want[i], digits);
-        return i < at.v.size() ? number(at.v[i], digits) : std::string();
+        if (i >= at.v.size()) return {};
+        // Lane drawpolish4 (例題G・K: a 1.5/10 lean-to under 「数 2、4.0 寸」): every value there is.
+        std::string all = number(at.v[i], digits);
+        if (i < at.others.size())
+          for (const double v : at.others[i]) all += "・" + number(v, digits);
+        return all;
       };
       std::string note;
       if (at.registered) note = at.count == 0 ? "登録だけ（まだ使っていない）" : at.differs ? "登録済み・登録した値と違う物があります" : "登録済み";
-      else if (at.mixed) note = "値の違う物が混ざっています（1 つ目の値）";
+      else if (at.mixed) note = "値の違う物が混ざっています（「・」で並べた値）";
       const std::string pitch = roof ? value(1, 1) : "";
       const std::string thickness = !at.want.empty() && at.want[0] ? thicknessText(*at.want[0])  // lane tablefix 5
                                     : at.v.empty()                 ? std::string()
-                                                                   : thicknessText(at.v[0]);
+                                    : at.others.empty() || at.others[0].empty() ? thicknessText(at.v[0])
+                                                                                : value(0, 0);
       t.rows.push_back({key.second, roof ? "屋根" : "床", std::to_string(at.count), thickness,
-                        pitch.empty() ? "" : pitch + " 寸", roof ? value(2, 0) : "", roof ? value(3, 0) : "", note});
+                        pitch.empty() ? "" : pitch + " 寸", roof ? value(2, 0) : "", roof ? (value(3, 0).empty() ? std::string("—") : value(3, 0)) : "", note});
     }
     t.notes = {"床（スラブ）・屋根に付けた種類名ごとです。寸法は mm。数は同じ種類名の物の数です。"};
     if (anyRegistered) t.notes.push_back("登録した種類は、その種類名を付けた床・屋根がその値になります。");
@@ -11270,13 +11285,24 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     {  // Lane sitefix1: what does not fit when built as drawn, on the sheets it is read on (the views' own: Drawing.cpp).
       const std::vector<SiteFit> fits = siteFits(document);
       for (Planned& p : kept) {
+        if (p.made && !p.table && p.name.find("基礎の断面") != std::string::npos)  // lane drawpolish4
+          for (std::string& note : siteFitNotes(fits, p.name))
+            if (auto& all = p.made->calculationNotes; std::find(all.begin(), all.end(), note) == all.end()) all.push_back(std::move(note));
         if (!p.table) continue;
         // Lane drawpolish3: its section is not in this set (the 部分詳細図 has the parts): no note about how it is drawn.
-        if (p.table->title.rfind("外壁・屋根の構成", 0) == 0 && !p.view && !p.made)
+        if (p.table->title.rfind("外壁・屋根の構成", 0) == 0 && !p.view && !p.made) {
+          const std::string cut = "断面は構造詳細図（外壁・軒先の断面）（1:20）。";  // lane drawpolish4: nor to that section
+          for (std::string& n : p.table->notes)
+            if (const auto at = n.find(cut); at != std::string::npos) n.replace(at, cut.size(), "断面は部分詳細図（軒先）。");
           p.table->notes.erase(std::remove_if(p.table->notes.begin(), p.table->notes.end(),
                                               [](const std::string& n) { return n.rfind("断面はモデルの外壁と屋根を", 0) == 0; }),
                                p.table->notes.end());
+        }
         for (std::string& note : siteFitNotes(fits, p.table->title)) p.table->notes.push_back(std::move(note));
+        // Lane drawpolish4 (大工の目, 例題E 「910×28 数 77」): the boards counted are the frame's cells, not sheets to order.
+        if (p.table->title == "使用構造材料一覧表" &&
+            std::any_of(p.table->rows.begin(), p.table->rows.end(), [](const auto& r) { return !r.empty() && r[0].find("床下地合板") != std::string::npos; }))
+          p.table->notes.push_back("床下地合板の数は、架構の割りの区画ごとに数えた数です。3×6 判などの板の枚数ではありません（発注の枚数は、割付を決めてから拾います）。");
         if (p.table->title == kBuildUpTableTitle)
           if (std::string note = waterproofSheetNote(document); !note.empty()) p.table->notes.push_back(std::move(note));
       }
@@ -11417,6 +11443,9 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         --pi;
         continue;
       }
+      if (construction)  // lane drawpolish4: the timbers that do not fit at the length the table gives
+        for (std::string& note : siteFitNotes(siteFits(document), kAllMarks))
+          if (std::find(all.notes.begin(), all.notes.end(), note) == all.notes.end()) all.notes.push_back(std::move(note));
       const auto split = [](const std::string& s) {
         std::size_t i = 0;
         while (i < s.size() && std::isalpha(static_cast<unsigned char>(s[i]))) ++i;

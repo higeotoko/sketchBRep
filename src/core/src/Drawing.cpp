@@ -3102,7 +3102,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         // docs/217: the insulation mark in the cut: up a wall's middle (broken at its openings, as
         // the layer lines), along a floor or roof at half its depth under its upper faces.
         if (spec.insulation && spec.kind == ViewKind::Section) {
-          if (const auto band = doc::Modeler::insulationBand(document, o)) {
+          if (auto band = doc::Modeler::insulationBand(document, o)) {
             const std::string kindName = o.attributes.at("kind");
             const std::string part = band->middle ? "壁" : kindName == "slab" ? "床" : band->place == "beam_top" ? "桁上"
                                    : kindName == "ceiling" ? "天井" : "屋根";
@@ -3150,7 +3150,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               // insulation that is in none of its layers is between the timbers under it, at a detail's scale drawn there.
               double under = 0.0;
               if (kindName == "slab" && spec.hatchScale > 0.0 && spec.hatchScale <= 20.0 && doc::insulatedLayers(document, o).empty())
-                if (const Bnd_Box box = geom::exactBounds(worldCopy()); !box.IsVoid()) under = box.CornerMax().Z() - box.CornerMin().Z() - band->depth + band->thickness / 2;
+                if (const Bnd_Box box = geom::exactBounds(worldCopy()); !box.IsVoid()) {
+                  // Lane drawpolish4 (例題E 部分詳細図: 65 mm of insulation as thick as the 24 mm board over it): as thick as it is given.
+                  if (const auto given = nlohmann::json::parse(o.attributes.count("insulation") ? o.attributes.at("insulation") : std::string(), nullptr, false);
+                      given.is_object() && given.contains("thickness_mm") && given.at("thickness_mm").is_number() && given.at("thickness_mm").get<double>() > 1.0)
+                    band->thickness = given.at("thickness_mm").get<double>();
+                  under = box.CornerMax().Z() - box.CornerMin().Z() - band->depth + band->thickness / 2;
+                }
               const auto markUnder = [&](const gp_Pnt& a, const gp_Pnt& b) {
                 const gp_Vec down(0, 0, -under);
                 mark(a.Translated(down), b.Translated(down));
@@ -3202,6 +3208,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           const auto filledIn = [&](std::size_t layer) {
             return !detailHatch || std::find(insulated.begin(), insulated.end(), layer) != insulated.end() ? filledInsulation(o) : 0;
           };
+          // Lane drawpolish4 (例題J A-A 断面: a zigzag in a partition and a roof with no insulation): nor on a section at 1:100.
+          const bool smallSection = (spec.workInFull || spec.forWork) && spec.kind == ViewKind::Section && !detailHatch && spec.hatchScale >= 100.0;
           if (usage && usage->wall) {
             const auto planes = doc::Modeler::wallLayerPlanes(document, o);
             const nlohmann::json layers = nlohmann::json::parse(o.attributes.count("wall_layers") ? o.attributes.at("wall_layers") : "[]", nullptr, false);
@@ -3218,6 +3226,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                 // Lane sheeteyes1: on a plan whose studs and posts are drawn themselves, the space between them in a wall with
                 // no insulation is left blank: the timber's crossed lines in so narrow a band read as the insulation's zigzag.
                 if (pattern == 2 && spec.kind == ViewKind::Plan && framedStuds) pattern = 0;
+                if (pattern == 2 && smallSection) pattern = 0;
                 bands.push_back({std::min(e[k], e[k + 1]), std::max(e[k], e[k + 1]), pattern});
               }
               std::sort(bands.begin(), bands.end(), [](const HatchBand& l, const HatchBand& r) { return l.lo < r.lo; });
@@ -3252,7 +3261,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               double d = 0.0;
               for (std::size_t k = 0; k < usage->layers.size(); ++k) {
                 const auto& l = usage->layers[k];
-                bands.push_back({d, d + l.thickness, hatchPattern(l.name, "", filledIn(k), detailHatch)});
+                const int pattern = hatchPattern(l.name, "", filledIn(k), detailHatch);
+                bands.push_back({d, d + l.thickness, pattern == 2 && smallSection ? 0 : pattern});
                 d += l.thickness;
               }
             }
