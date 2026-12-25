@@ -10846,8 +10846,10 @@ const std::vector<CommandDef>& commands() {
              given[key] = value.is_null() ? std::nan("") : value.get<double>();
            }
          }
+         const HistoryGroup group(m, "Text heights");  // lane codereview5: the angle refused, the heights were left changed
          if (!given.empty() || a.value("default", false)) must(m.setTextHeights(given, a.value("default", false)));
          if (a.contains("leader_angle")) must(m.setLeaderAngle(a.at("leader_angle").get<int>()));
+         group.keep();
          return textHeightsJson(m.document());
        }},
       {"set_drawing_choices",  // lane layout (docs/406 その 14 の 1・2)
