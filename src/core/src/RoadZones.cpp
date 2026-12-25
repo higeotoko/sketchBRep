@@ -9,9 +9,15 @@
 #include <map>
 #include <set>
 
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
+#include <Bnd_Box.hxx>
+#include <Standard_Failure.hxx>
 #include <gp_Vec.hxx>
 
 #include "sbr/doc/Document.h"
+#include "sbr/geom/Measure.h"
 
 namespace sbr::doc {
 namespace {
@@ -416,6 +422,28 @@ std::optional<RoadZoning> savedRoadZoning(const Document& document) {
   return std::move(zoning.value());
 }
 
+namespace {
+// Lane lawsafe1 (法56条2項): a part's horizontal distance to the road's boundary (the edge itself, not its line): the distance to a
+// wall standing on the edge over the part's whole height. None: not measured.
+std::optional<double> distanceToRoadEdge(const TopoDS_Shape& part, const std::array<gp_Pnt, 2>& edge) {
+  try {
+    const Bnd_Box box = geom::exactBounds(part);
+    if (box.IsVoid() || box.IsOpen()) return std::nullopt;
+    const double lo = box.CornerMin().Z() - 1.0, hi = box.CornerMax().Z() + 1.0;
+    BRepBuilderAPI_MakePolygon wire(gp_Pnt(edge[0].X(), edge[0].Y(), lo), gp_Pnt(edge[1].X(), edge[1].Y(), lo),
+                                    gp_Pnt(edge[1].X(), edge[1].Y(), hi), gp_Pnt(edge[0].X(), edge[0].Y(), hi), Standard_True);
+    if (!wire.IsDone()) return std::nullopt;
+    BRepBuilderAPI_MakeFace face(wire.Wire(), Standard_True);
+    if (!face.IsDone()) return std::nullopt;
+    const BRepExtrema_DistShapeShape d(part, face.Face());
+    if (!d.IsDone()) return std::nullopt;
+    return d.Value();
+  } catch (const Standard_Failure&) {
+    return std::nullopt;
+  }
+}
+}  // namespace
+
 PermitCheck roadZonesPermitCheck(const Document& document, const std::optional<HeightLimitStudy>& study,
                                  const CombinedHeightComparison* comparison) {
   const auto& site = document.settings().siteBoundary;
@@ -454,25 +482,59 @@ PermitCheck roadZonesPermitCheck(const Document& document, const std::optional<H
   std::string state = "参考値内";
   std::vector<ObjectId> targets;
   bool attention = !zoning->reviews.empty();
+  // Lane lawsafe1: what keeps this row from 参考値内: the hidden parts (not compared) and, of road 2 .., a 後退 given larger than the
+  // model's (road 1's: inputDiffers).
+  std::vector<std::string> open;
+  int hidden = 0;
+  std::vector<std::pair<double, std::string>> nearest(zoning->roads.size(), {1e300, std::string()});
+  for (const Object& o : document.objects()) {
+    const auto k = o.attributes.find("kind");
+    if (o.shape.IsNull() || k == o.attributes.end()) continue;
+    if (k->second != "wall" && k->second != "roof" && k->second != "balcony" && k->second != "canopy" && k->second != "baywindow") continue;
+    if (!document.isVisible(o.id)) {
+      ++hidden;
+      continue;
+    }
+    for (std::size_t i = 0; i < zoning->roads.size(); ++i) {
+      if (zoning->roads[i].index == 0 || !(zoning->roads[i].setbackMm > 0)) continue;
+      const auto d = distanceToRoadEdge(document.worldShape(o), zoning->roads[i].edge);
+      if (d && *d < nearest[i].first) nearest[i] = {*d, o.name};
+    }
+  }
+  if (hidden > 0) open.push_back("隠している部分 " + std::to_string(hidden) + " は比べていません。表示して確かめます");
+  for (std::size_t i = 0; i < zoning->roads.size(); ++i) {
+    const RoadZoneRoad& r = zoning->roads[i];
+    if (nearest[i].first < 1e299 && r.setbackMm > nearest[i].first + 5.0)
+      open.push_back(r.name + "の建物の後退 " + metres(r.setbackMm, 3) + " m（入力）は、モデルの建物から道路の境界線まで " + metres(nearest[i].first, 3) +
+                     " m（" + nearest[i].second + "）より大きい。後退距離を入れ直すか、その部分が除ける物か（令第130条の12）を確かめます");
+  }
   if (comparison) {
-    int over = 0;
+    int over = 0, unsure = 0;
     std::string lines;
     for (const auto& row : comparison->rows)
       if (row.state.rfind("超過", 0) == 0 && row.controllingSource == HeightLimitSource::Road) {
         ++over;
         targets.push_back(row.id);
         lines += "\n・" + row.name + "　道路斜線を " + (row.excessMm ? metres(*row.excessMm * 1000.0, 0) : std::string("?")) + " mm 超える";
+      } else if (row.needsReview || row.state.rfind("超過", 0) == 0) {
+        ++unsure;  // lane lawsafe1: another limit controls, or the road's one is not known there
       }
+    if (unsure > 0) open.push_back("道路斜線だけでは比べていない部分 " + std::to_string(unsure) + "：「高さ制限との照合」の行を先に直します");
     if (over > 0) {
       state = "超過";
       attention = true;
       details += "\n区域ごとの道路斜線を超える部分 " + std::to_string(over) + "：" + lines;
-    } else {
+    } else if (open.empty()) {
       details += "\n区域ごとの道路斜線を超える部分はありません（「高さ制限との照合」の行と同じ合成面）。";
     }
   } else {
     state = "未評価";
     details += "\n建物（壁・屋根）と比べていません。";
+  }
+  if (!open.empty()) {
+    if (state == "参考値内") state = "要確認";
+    attention = true;
+    for (const auto& t : open) details += "\n要確認：" + t + "。";
   }
   if (!zoning->reviews.empty()) {
     if (state == "参考値内") state = "要確認";

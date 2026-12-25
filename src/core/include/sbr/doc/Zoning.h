@@ -50,6 +50,7 @@ struct WallSetbackResult {
   std::string zoneName, limitText;  // 「第一種低層住居専用地域」、「1.0 m（計画概要の項目）」
   std::optional<WallSetbackPart> closest;  // the walls' and columns' nearest
   std::vector<WallSetbackPart> under;      // parts nearer than the limit (walls, columns, bay windows, balconies, porches)
+  std::vector<WallSetbackPart> hiddenUnder;  // lane lawsafe1: hidden walls nearer than the limit: not in `under`, but said
   double underLengthMm = 0.0;  // 令135条の22 第一号: the walls' centre lines nearer than the limit, in plan, all storeys
   std::string summary;         // one line
   std::vector<std::string> lines;

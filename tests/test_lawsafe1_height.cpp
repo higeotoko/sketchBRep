@@ -48,6 +48,7 @@ struct LawSafe1Height : testing::Test {
   void zone(const std::string& code) {
     ok("set_site_height_conditions", {{"zone", code}, {"district", "none"}, {"source", "架空の都市計画図"}});
   }
+  void levels() { ASSERT_TRUE(m.setLevels({{"", "GL", 0}, {"", "1FL", 500}})); }
   static json road(double slope = 1.25) {
     return {{"edge_z", 6000 * slope}, {"slope", slope}, {"width_m", 6}, {"distance_m", 20}};
   }
@@ -157,6 +158,7 @@ TEST_F(LawSafe1Height, AHiddenHigherPartIsNotUnderTheAbsoluteHeight) {
   site();
   zone("low_1");
   ok("set_project_outline", {{"items", {{"height_limit", "10"}}}});
+  levels();
   walls(0, 0, 6000, 4000, 3000);
   ok("hide", {{"ids", wall(line(7000, 0, 9000, 0), 12000)}});
   EXPECT_EQ(heightNote().find("≦ 限度"), std::string::npos) << heightNote();
@@ -167,6 +169,7 @@ TEST_F(LawSafe1Height, AHiddenWallIsNotBehindTheSetbackLine) {
   site();
   zone("low_1");
   ok("set_project_outline", {{"items", {{"wall_setback", "1.0"}}}});
+  levels();
   walls(0, 0, 6000, 4000, 3000);
   const auto close = wall(line(14700, 0, 14700, 4000), 3000);
   EXPECT_EQ(doc::wallSetbackCheck(m.document()).state, "規定外");
@@ -178,13 +181,20 @@ TEST_F(LawSafe1Height, AHiddenWallIsNotBehindTheSetbackLine) {
 // H6 (地区計画 高さの最高限度, 法第68条の2): the same for the district plan's 9 m.
 TEST_F(LawSafe1Height, AHiddenHigherPartIsNotUnderTheDistrictPlansHeight) {
   site();
+  levels();
   walls(0, 0, 6000, 4000, 3000);
-  ok("hide", {{"ids", wall(line(7000, 0, 9000, 0), 12000)}});
+  const auto tall = wall(line(7000, 0, 9000, 0), 12000);
+  ok("hide", {{"ids", tall}});
   ok("set_district_plan", {{"status", "inside"}, {"name", "架空の地区計画"},
                            {"source", {{"title", "架空の条例"}, {"version", "架空"}, {"checked_on", "2026-12-25"}}},
                            {"items", {{"max_height", {{"abs_m", 9}}}}}});
-  const auto c = row(doc::kDistrictHeightItem);
+  auto c = row(doc::kDistrictHeightItem);
   EXPECT_EQ(c.state, "要確認") << c.details;
+  // Hidden and higher than what is seen, but under the 9 m all the same: nothing to look at.
+  ok("delete", {{"ids", tall}});
+  ok("hide", {{"ids", wall(line(7000, 0, 9000, 0), 8000)}});
+  c = row(doc::kDistrictHeightItem);
+  EXPECT_EQ(c.state, "参考値内") << c.details;
 }
 
 // H7 (令第2条第2項): of two parts of the contact perimeter the lower one is over 3 m, so it has no 地盤面. The height was
@@ -225,4 +235,31 @@ TEST_F(LawSafe1Height, TheSecondRoadsSetbackIsHeldAgainstTheModel) {
   const auto c = row(doc::kRoadZonesCheckItem);
   EXPECT_EQ(c.state, "要確認") << c.details;
   EXPECT_TRUE(c.attention);
+}
+
+// H9: a wall turned 45 degrees is measured as it stands: its corner is 1.9576 m from road 2 (13,042.4 against 15,000).
+TEST_F(LawSafe1Height, ATurnedPartIsMeasuredAsItStands) {
+  site(true);
+  wall(line(10000, 2000, 13000, 5000), 3000);
+  const auto withSetback = [&](double metres) {
+    ok("set_height_study", {{"ground_z", 0}, {"road", road()}, {"roads", json::array({{{"road", 2}, {"road_z", 0}, {"setback_m", metres}}})}});
+    return row(doc::kRoadZonesCheckItem);
+  };
+  EXPECT_EQ(withSetback(1.957).state, "参考値内") << withSetback(1.957).details;
+  EXPECT_EQ(withSetback(1.97).state, "要確認");
+}
+
+// H9: on an L-shaped site the line of road 2's edge runs on past the edge; the distance is to the edge. Road 2 is on the short edge x 15000,
+// y -3500..0; the wall at x 13000 stands 5 m north of its end: sqrt(1940^2 + 5000^2) = 5363 mm, not 1940.
+TEST_F(LawSafe1Height, TheSetbackIsMeasuredToTheRoadsEdge) {
+  ok("set_site_boundary", {{"points", json::array({json::array({-3000, -3500}), json::array({15000, -3500}), json::array({15000, 0}),
+                                                   json::array({14000, 0}), json::array({14000, 10500}), json::array({-3000, 10500})})},
+                           {"source", "架空の測量図"}});
+  ok("set_site_road", {{"start", at(-3000, -3500)}, {"end", at(15000, -3500)}, {"kind", "法42条1項1号道路"}, {"width_m", 6.0}, {"source", "架空"}});
+  ok("set_site_road", {{"start", at(15000, -3500)}, {"end", at(15000, 0)}, {"kind", "法42条1項1号道路"}, {"width_m", 4.5}, {"source", "架空"},
+                       {"another", true}});
+  wall(line(13000, 5000, 13000, 8000), 3000);
+  ok("set_height_study", {{"ground_z", 0}, {"road", road()}, {"roads", json::array({{{"road", 2}, {"road_z", 0}, {"setback_m", 5}}})}});
+  const auto c = row(doc::kRoadZonesCheckItem);
+  EXPECT_EQ(c.state, "参考値内") << c.details;
 }

@@ -5673,7 +5673,7 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
     if (!compared) {
       out.push_back({"高さ制限との照合", "未評価", "建物と高さ制限を比べられません：" + compared.error(), {}, true});
     } else {
-      int over = 0, review = 0, clear = 0, none = 0;
+      int over = 0, review = 0, clear = 0, none = 0, outside = 0;
       std::string lines;
       std::vector<ObjectId> targets;
       double worst = -1e300;
@@ -5696,19 +5696,98 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
           }
         } else {
           ++none;
+          if (r.state == "敷地外") ++outside, targets.push_back(r.id);  // lane lawsafe1
         }
       }
       std::string details = "照らした部分 " + std::to_string(compared->rows.size()) + "：制限内 " + std::to_string(clear) + "、超過 " +
                              std::to_string(over) + "、要確認 " + std::to_string(review) + "、制限の面なし・敷地外 " + std::to_string(none) + "。";
       if (!worstText.empty()) details += "\nいちばん近い所：" + worstText;
       details += lines;
+      std::vector<std::string> doubts;  // lane lawsafe1: what the study itself leaves open; not 参考値内 then
+      if (outside > 0) doubts.push_back("敷地の外にある部分 " + std::to_string(outside) + "：制限と比べていません。位置を確かめます");
+      {
+        const SiteHeightConditions given = siteHeightConditions(document);
+        const std::string& z = given.zone;
+        const bool low = lowRiseResidentialZone(z), mid = z == "mid_high_1" || z == "mid_high_2";
+        const ShadowMeasure legal = shadowMeasure(document);
+        if (!z.empty() && settings.siteBoundary->road && !study->road)
+          doubts.push_back("道路斜線（法56条1項1号）が高さの検討に入っていません");
+        if (!z.empty() && !low && !study->neighbor && legal.heightMm && *legal.heightMm > 20000.0)
+          doubts.push_back("隣地斜線（法56条1項2号）が高さの検討に入っていません（高さ 20 m 超）");
+        if (low || mid) {
+          const double rise = low ? 5000.0 : 10000.0;
+          // The district's slant, when nowhere over the law's one, stands for it.
+          const RegionHeightDistrict* rule = study->district ? heightDistrictByCode(given.district) : nullptr;
+          const bool covered = rule && !rule->slant.empty() &&
+                               std::all_of(rule->slant.begin(), rule->slant.end(), [&](const RegionSlantSegment& s) {
+                                 return s.slope <= 1.25 + 1e-9 && s.baseMm <= rise + 1.25 * s.fromMm + 1e-6;
+                               });
+          bool exempt = false;  // 法56条1項3号: 中高層 where the 日影 ordinance names a 号
+          if (mid) {
+            const ShadowRegulationResult shadow = shadowRegulationCheck(document);
+            exempt = shadow.inAreaKnown && shadow.inArea;
+          }
+          if (!study->northRiseMm && !covered && !exempt)
+            doubts.push_back("北側斜線（法56条1項3号）が高さの検討に入っていません" +
+                             std::string(mid ? "（日影規制の対象区域なら掛かりません。日影規制の条件で確かめます）" : ""));
+          if (study->northRiseMm && *study->northRiseMm > rise + 1e-6 && !covered)
+            doubts.push_back("北側斜線の立上り " + number(*study->northRiseMm / 1000, 0) + " m は、この用途地域の " + number(rise / 1000, 0) +
+                             " m（法56条1項3号）より高い");
+        }
+        if (!given.district.empty() && given.district != "none" && !study->district)
+          doubts.push_back("高度地区（法58条）が高さの検討に入っていません");
+        if (study->road) {
+          // The 容積率's limit decides the distance; not known: the table's shortest.
+          double percent = 200;
+          const auto outline = projectOutline(document);
+          try {
+            if (outline.count("designated_far")) percent = std::stod(outline.at("designated_far"));
+          } catch (...) {
+          }
+          if (const RoadFloorAreaRatio far = roadFloorAreaRatio(document); far.applies) percent = std::min(percent, far.percent);
+          if (percent > 0)
+            if (const auto table = roadHeightTableValues(z, percent)) {
+              if (study->road->slope > table->slope + 1e-9)
+                doubts.push_back("道路斜線の勾配 " + number(study->road->slope, 2) + " は別表第三の " + number(table->slope, 2) + " より大きい" +
+                                 (table->hasWideRoadRule ? "（法56条3項・別表第三 備考三の区域なら使えます）" : ""));
+              if (study->road->range.applicationDistanceMm < table->applicationDistanceMm - 1e-6)
+                doubts.push_back("道路斜線の適用距離 " + number(study->road->range.applicationDistanceMm / 1000, 0) + " m は別表第三の " +
+                                 number(table->applicationDistanceMm / 1000, 0) + " m より短い");
+            }
+        }
+        // 令2条1項6号・2項: a lower ground lowers these limits by the difference and no more: said when the margin is smaller.
+        const double groundZ = legal.groundLowZ.value_or(legal.groundZ);
+        if ((study->neighbor || study->northRiseMm || study->district) && !legal.groundUnknown && study->groundZMm > groundZ + 1.0 &&
+            clear > 0 && worst + (study->groundZMm - groundZ) > 0.01)
+          doubts.push_back("高さの検討の地盤 Z " + number(study->groundZMm, 0) + " mm が" + (legal.groundLowZ ? std::string("いちばん低い地面・GL") : legal.groundName) +
+                           " Z " + number(groundZ, 0) + " mm より高く、余裕がその差より小さい。高さの検討の地盤を直します");
+        if (study->neighbor)
+          if (const auto geometry = document.siteBoundaryGeometry(settings.siteBoundary->outline)) {
+            const auto same = [](const std::array<gp_Pnt, 2>& a, const std::array<gp_Pnt, 2>& b) {
+              return a[0].Distance(b[0]) <= tolerance::kLinear && a[1].Distance(b[1]) <= tolerance::kLinear;
+            };
+            const auto roads = document.siteRoadEdges(*geometry);
+            int left = 0;
+            for (std::size_t i = 0; i < geometry->vertices.size(); ++i) {
+              const std::array<gp_Pnt, 2> edge{geometry->vertices[i], geometry->vertices[(i + 1) % geometry->vertices.size()]};
+              const bool road = std::any_of(roads.begin(), roads.end(), [&](const SiteRoadEdge& r) { return same(r.edge, edge); });
+              const bool confirmed = std::any_of(study->boundaries.begin(), study->boundaries.end(), [&](const auto& b) {
+                const auto matched = geometry->matchEdge(b[0], b[1]);
+                return matched && same(*matched, edge);
+              });
+              if (!road && !confirmed) ++left;
+            }
+            if (left > 0) doubts.push_back("隣地境界に指定していない辺 " + std::to_string(left) + "：隣地斜線はその辺からの距離を見ていません");
+          }
+      }
+      for (const auto& d : doubts) details += "\n要確認：" + d + "。";
       if (!hidden.empty())
         details += "\n隠している部分 " + std::to_string(hidden.size()) + "（" + someNames(document, hidden) + "）は比べていません。表示して確かめます。";
       details += "\n入力した値による合成" + std::string(compared->approximate ? "（隣地斜線は近似）" : "") +
                  "。天空率・緩和などは見ていません（2 以上の道路は令132条の区域で見ています）。断面図の高さ制限の線と合わせて確かめます。";
       if (over == 0 && !hidden.empty()) targets.insert(targets.end(), hidden.begin(), hidden.end());
-      out.push_back({"高さ制限との照合", over > 0 ? "超過" : review > 0 || !hidden.empty() ? "要確認" : "参考値内", details, targets,
-                     over > 0 || review > 0 || !hidden.empty()});
+      const bool open = review > 0 || !hidden.empty() || !doubts.empty();
+      out.push_back({"高さ制限との照合", over > 0 ? "超過" : open ? "要確認" : "参考値内", details, targets, over > 0 || open});
     }
   }
   // docs/369, docs/lanes/height2.md: a site on two or more roads (角地): the zones of 令132条 and their road slants.

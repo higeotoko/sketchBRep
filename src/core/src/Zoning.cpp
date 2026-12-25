@@ -274,10 +274,12 @@ WallSetbackResult measureWallPosition(const Document& document, double roadLimit
   // authorities: to be asked), as rows to look at.
   std::vector<WallSetbackPart> all;
   for (const Object& o : document.objects()) {
-    if (o.shape.IsNull() || !document.isVisible(o.id)) continue;
+    if (o.shape.IsNull()) continue;
     const std::string kind = attributeOf(o, "kind");
     const bool wall = kind == "wall", column = kind == "column" || kind == "through_column";
     if (!wall && !column && kind != "baywindow" && kind != "balcony") continue;
+    const bool shown = document.isVisible(o.id);
+    if (!shown && !wall) continue;  // lane lawsafe1: a hidden wall is measured, to be said when it is under the limit
     // Lane tablefix 4: a wall with its skirt past the sill is measured to its outer face, as 延焼確認 does (FireEnvelope.cpp):
     // the 水切り (20 beyond the face, at the foot) is not the 外壁's 面 of 法54条.
     std::vector<Segment2> face;
@@ -289,7 +291,8 @@ WallSetbackResult measureWallPosition(const Document& document, double roadLimit
     part.id = o.id;
     part.name = o.name;
     part.kind = wall ? "wall" : column ? "column" : kind;
-    all.push_back(part);
+    if (shown) all.push_back(part);
+    else if (part.againstMm < part.limitMm - 0.5) r.hiddenUnder.push_back(part);
   }
   for (const PorchInfo& p : porchesIn(document)) {
     std::vector<Segment2> segments;
@@ -443,7 +446,11 @@ WallSetbackResult wallSetbackCheck(const Document& document) {
                       " m。令135条の22 第一号：外壁又はこれに代わる柱の中心線の長さの合計 3 m 以下なら除く。第二号（物置等、軒の高さ 2.3 m 以下・"
                       "床面積 5 ㎡ 以内）は用途を読まないので照らしていない。");
   }
-  if (r.under.empty()) {
+  if (r.under.empty() && !r.hiddenUnder.empty()) {  // lane lawsafe1
+    r.state = "要確認";
+    r.summary = "隠している壁「" + r.hiddenUnder.front().name + "」が限度 " + grouped(limit) + " mm に満たない（" +
+                grouped(r.hiddenUnder.front().distanceMm) + " mm）：表示して確かめる。見えている外壁・柱は限度以上";
+  } else if (r.under.empty()) {
     r.state = "参考値内";
     r.summary = "外壁・柱の面から境界線まで最短 " + (r.closest ? grouped(r.closest->distanceMm) : std::string("?")) + " mm ≧ 限度 " +
                 grouped(limit) + " mm";
@@ -479,6 +486,7 @@ PermitCheck wallSetbackPermitCheck(const Document& document) {
              "比べただけで、適合の判断ではありません。";
   std::vector<ObjectId> targets;
   for (const auto& p : r.under) targets.push_back(p.id);
+  for (const auto& p : r.hiddenUnder) targets.push_back(p.id);
   if (targets.empty() && r.closest) targets.push_back(r.closest->id);
   const bool attention = r.state == "未入力" || r.state == "要確認" || r.state == "規定外";
   return {kSetbackItem, r.state, details, targets, attention};
@@ -674,7 +682,9 @@ std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document
         limit = std::stod(value("height_limit")) * 1000.0;
       } catch (...) {
       }
-      if (limit > 0) note += std::string("。高さ ") + (*m.heightMm <= limit + 1e-6 ? "≦" : "＞") + " 限度";
+      // Lane lawsafe1: no 「≦」 while the ground is not known, or a lower ground or a hidden part may bring it over.
+      if (limit > 0 && *m.heightMm <= limit + 1e-6 && (m.groundUnknown || *m.mostHeightMm() > limit + 1e-6)) note += "。高さ 要確認（地盤面・隠した部分）";
+      else if (limit > 0) note += std::string("。高さ ") + (*m.heightMm <= limit + 1e-6 ? "≦" : "＞") + " 限度";
     }
     if (shadow.result == "対象" && shadow.planeM > 0) note += "。日影の測定面 " + fixed(shadow.planeM, 1) + " m";
     rows.push_back({"高さの限度・外壁後退・日影", height + "／" + wall + "／" + shadowText, note});

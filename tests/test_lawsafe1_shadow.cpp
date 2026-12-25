@@ -199,3 +199,20 @@ TEST_F(LawSafe1Shadow, WallsWithoutARoofHaveNoHeightYet) {
   EXPECT_EQ(r.result, "要確認") << r.summary;
   EXPECT_TRUE(says(r, "屋根がまだ無い")) << r.summary;
 }
+
+// S10. An answer to an exception of 世田谷区 is dropped in 横浜市, not in the way of every other answer; one that is asked for nowhere is
+// refused as before.
+TEST_F(LawSafe1Shadow, AnotherRegionsAnswersAreDropped) {
+  site();
+  ASSERT_TRUE(m.setProjectOutline({{"address", "東京都世田谷区架空町1-2-3"}}));
+  ok("set_site_height_conditions", {{"zone", "neighborhood_commercial"}, {"district", "none"}, {"source", "架空"}});
+  ok("set_shadow_conditions", {{"far", 300}, {"areas", {{"別表第五 6の項", "yes"}}}});
+  EXPECT_EQ(doc::shadowConditions(m.document()).areas.size(), 1u);
+  ASSERT_TRUE(m.setProjectOutline({{"address", "横浜市架空区1-2-3"}}));
+  EXPECT_TRUE(doc::shadowConditions(m.document()).areas.empty());
+  ok("set_shadow_conditions", {{"far", 100}});
+  EXPECT_EQ(doc::shadowConditions(m.document()).farPercent, 100);
+  doc::ShadowConditions wrong = doc::shadowConditions(m.document());
+  wrong.areas["別表第五 6の項"] = "yes";
+  EXPECT_FALSE(doc::setShadowConditions(m, wrong));
+}
