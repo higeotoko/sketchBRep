@@ -126,7 +126,7 @@ Status setShadowConditions(Modeler& modeler, const ShadowConditions& c) {
   if (c.farPercent < 0 || c.farPercent > 2000) return Status::failure("容積率は 0（未入力）〜2000 % で入れます");
   const auto answer = [](const std::string& a) { return a.empty() || a == "yes" || a == "no"; };
   if (!answer(c.excluded)) return Status::failure("excluded は \"\"・\"yes\"・\"no\" です");
-  const Region* region = regionOf(document);
+  const Region* region = ordinanceRegionOf(document);
   for (const auto& [article, a] : c.areas) {
     if (!answer(a)) return Status::failure("areas の答えは \"\"・\"yes\"・\"no\" です（" + article + "）");
     const bool known = region && std::any_of(region->shadow.exceptions.begin(), region->shadow.exceptions.end(),
@@ -262,7 +262,7 @@ ShadowMeasure shadowMeasure(const Document& document) {
   // 地階を除く階数: the floor levels (…FL, not the roof's R…), the ones marked 地階 left out, one per height.
   std::set<long long> heights;
   for (const FloorLevel& l : buildingStoreys(document)) {  // lane lawaudit1: one per storey, not RFL nor a loft's floor
-    if (levelIsBasement(l)) continue;
+    if (levelIsBasement(document, l)) continue;
     if (l.elevation < m.groundZ - 1000.0 && l.basement != "no") continue;  // well under the ground: a basement
     heights.insert(std::llround(l.elevation));
   }
@@ -296,7 +296,7 @@ ShadowRegulationResult shadowRegulationCheck(const Document& document) {
   const ShadowConditions given = shadowConditions(document);
   r.zone = site.zone;
   r.zoneName = zoneLabel(site.zone);
-  const Region* region = regionOf(document);
+  const Region* region = ordinanceRegionOf(document);
   if (region) {
     r.regionName = region->fullName.empty() ? region->name : region->fullName;
     if (region->shadow.known())
@@ -470,7 +470,8 @@ ShadowRegulationResult shadowRegulationCheck(const Document& document) {
       if (c.answer.empty() && (c.kind == "add" || c.kind == "exclude")) r.missing.push_back(c.article + "の区域に当たるか（" + c.area + "）");
   }
   // lawsafe1: a 対象外 stands only when what it was measured with is settled (or cannot change it).
-  if (r.result == "対象外") {
+  const bool settledOut = r.result == "対象外";
+  if (settledOut) {
     const bool eaveCounts = !(inArea && !*inArea) && r.building != "ro";  // 軒の高さ・階数: 一の項・四の項イ, or not known
     const double down = m.groundLowZ ? m.groundZ - *m.groundLowZ : 0.0;
     std::string doubt;
@@ -487,6 +488,13 @@ ShadowRegulationResult shadowRegulationCheck(const Document& document) {
       r.result = "要確認";
       because = doubt + "。今の値では " + because;
     }
+  }
+  // docs/lanes/ordinance2.md §7: the prefecture's table for a town whose own ordinance is not checked: 対象外 stands only
+  // where no ordinance could change it (the measures, or a zone 別表第四 does not name).
+  const PrefectureOrdinance prefecture = prefectureOrdinanceOf(document);
+  if (prefecture.region && settledOut && lawRow != 0 && (lawRow == 1 ? iOver : lawRow == 4 ? (iOver || roOver) : roOver)) {
+    r.result = "要確認";
+    because += "。都道府県の条例の表によるもので、市町村の条例を確かめるまで対象外とは言いません";
   }
   r.state = r.result == "対象" ? "対象（日影図は未評価）" : r.result;
   r.summary = because;
@@ -513,6 +521,7 @@ ShadowRegulationResult shadowRegulationCheck(const Document& document) {
   } else if (region) {
     r.lines.push_back("条例　" + r.regionName + "の日影規制の表は、地域のデータにまだありません（未確認）。");
   }
+  if (prefecture.region && region->shadow.known()) r.lines.push_back(prefecture.caution);
   for (const auto& c : r.candidates) {
     std::string t = "例外 " + c.article + "　" + c.area + "：";
     t += c.answer == "yes" ? "当たる" : c.answer == "no" ? "当たらない" : (c.area.find("の全域") != std::string::npos ? "全域なので当たる" : "未回答（当たるか確かめます）");

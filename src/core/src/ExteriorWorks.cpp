@@ -11,6 +11,7 @@
 
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"
+#include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Porch.h"
 #include "sbr/doc/SiteDrainage.h"
@@ -637,6 +638,30 @@ void addExteriorPlanMarks(const Document& document, const draw::ViewSpec& spec, 
     if (!h.name.empty()) text = h.name + " " + text;
     (h.existing ? existing : planned) = true;
     mark(text, c);
+  }
+
+  // Lane refcompare4: the services' things outside the building (the meters, the taps, the heater, the outdoor units), so that
+  // they are seen with the parking, the fences and the ways round the house.
+  {
+    std::vector<std::string> shown;
+    for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
+      static const std::vector<std::pair<const char*, const char*>> kinds{
+          {"water_meter", "水道メーター"}, {"gas_meter", "ガスメーター"}, {"power_meter", "電力量計"}, {"service_point", "受電点"},
+          {"outdoor_tap", "屋外水栓"}, {"water_heater", "給湯機"}, {"ac_outdoor", "エアコン室外機"}};
+      const auto kind = std::find_if(kinds.begin(), kinds.end(), [&](const auto& k) { return d.kind == k.first; });
+      if (kind == kinds.end()) continue;
+      const gp_Pnt2d at = uv(d.position.X(), d.position.Y());
+      if (std::any_of(solid.begin(), solid.end(), [&](const Loop& l) { return insideLoop(l, at); })) continue;
+      std::vector<Item> drawn = draw::deviceSymbol(d.kind, at, gp_Vec2d(1, 0), sp);
+      if (drawn.empty()) {  // no symbol of the services' plans: a box of 3 × 1.6 mm, crossed
+        const gp_Pnt2d a(at.X() - 1.5 * sp, at.Y() - 0.8 * sp), b(at.X() + 1.5 * sp, at.Y() - 0.8 * sp), c(at.X() + 1.5 * sp, at.Y() + 0.8 * sp), e(at.X() - 1.5 * sp, at.Y() + 0.8 * sp);
+        for (const auto& [p, q] : {std::pair{a, b}, std::pair{b, c}, std::pair{c, e}, std::pair{e, a}, std::pair{a, c}}) drawn.push_back(segmentOf(Pen::Visible, p, q));
+      }
+      for (Item& i : drawn) view.items.push_back(std::move(i));
+      mark(kind->second, at);
+      if (std::find(shown.begin(), shown.end(), kind->second) == shown.end()) shown.push_back(kind->second);
+    }
+    if (!shown.empty()) notes.push_back("設備の印（メーター・水栓・給湯機・室外機）は置いた位置。大きさは製品図による");
   }
 
   // What the drawing says in words.

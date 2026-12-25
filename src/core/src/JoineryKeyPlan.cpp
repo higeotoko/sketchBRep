@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "DrawingInternal.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Modeler.h"
 
@@ -224,6 +225,7 @@ std::vector<JoineryKeyPlan> joineryKeyPlans(const Document& document, const std:
       plan.view.symbols.clear();
       plan.view.symbolSizes.clear();
       plan.view.floorPlan = false;  // no tiers of dimensions: the 平面図 has them
+      draw::detail::gridsOfStorey(plan.view);  // lane drawpolish2
       plan.view.calculationNotes = {"符号は「建具表」のものです。大きさ・種類・品番は建具表を見ます。"};
       arcsInPieces(plan.view);
       addMarks(document, openings[k], plan.view, scale);

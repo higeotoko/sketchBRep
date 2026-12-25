@@ -10,6 +10,7 @@
 
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/SheetNotes.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SectionDetails.h"
 
@@ -127,7 +128,10 @@ BuildUps buildUps(const Document& document) {
   std::map<std::string, std::size_t> floors, ceilings;
   std::vector<BuildUp> ceilingRows;
   out.ceilingOf = ceilingCodes(document);
-  const auto withBase = [](const std::string& finish, const std::string& base) { return finish + "＋下地 " + (base.empty() ? "未入力" : base); };
+  const auto withBase = [](const std::string& finish, const std::string& base) {
+    if (base.empty() && finishIsUnit(finish)) return finish + "（下地なし：製品で納める）";  // lane refcompare4: as the 仕上げ表
+    return finish + "＋下地 " + (base.empty() ? "未入力" : base);
+  };
   for (const RoomInfo& room : rooms) {
     const Object* marker = document.find(room.id);
     if (!marker) continue;

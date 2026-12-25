@@ -35,8 +35,10 @@
 #include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/EarthFloor.h"
 #include "sbr/doc/Furnishing.h"
+#include "sbr/doc/InteriorDetailSheets.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SectionDetails.h"
 #include "sbr/doc/SheetParts.h"
 #include "sbr/doc/StairWork.h"
 #include "sbr/draw/SheetCheck.h"
@@ -53,6 +55,7 @@ constexpr double kGap = 0.5;            // paper mm a word keeps off lines and w
 constexpr double kLeastSize = 300.0;    // mm: a recess shallower or a strip narrower than this has no size of its own (内法)
 constexpr double kCutPen = 0.35;        // paper mm: the cut's outline, thin enough for a 9 mm layer at 1:50 to be seen
 constexpr double kLayerPen = 0.13;
+constexpr double kRing = 4.2;            // paper mm: the 展開図's ring, for 「A-41」 at 2.5 mm
 constexpr double kSame = 2.0;           // mm: the same place on a line
 
 std::string attr(const Object& o, const char* key) {
@@ -506,7 +509,9 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
       const gp_Vec2d along(from, to), side(-along.Y(), along.X());
       if (!here(from.Translated(along * (f.length / 2)))) continue;
       any = true;
-      const std::string words = "階段の" + flightWords(f);  // (said whose: a wall can stand between it and the flight)
+      // (said whose: a wall can stand between it and the flight) Lane drawpolish3 (例題K 1FL 平面詳細図): not where the flight is
+      // too short for it (about 40 mm of words on paper): the sheet put the words past the flight, in the 玄関収納 beside it.
+      const std::string words = (f.length / sp > 42.0 ? "階段の" : "") + flightWords(f);
       const std::vector<Side> sides{{stair->width / 2, 1.0}, {-stair->width / 2, -1.0}};
       const Chain alone{from, along, side, {0.0, f.length}, {words}};
       const int family = std::abs(along.Y()) < 1e-4 ? 0 : std::abs(along.X()) < 1e-4 ? 1 : -1;
@@ -862,6 +867,64 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
     else noMark.insert(h.row->mark);
   }
 
+  // Lane refcompare4: 5b. The ways each room's walls are looked at, after what the plan itself says: a ring for the 展開図's
+  // number with a・b・c・d round it, the ring alone in a small room.
+  std::set<std::string> noRing;
+  bool rings = false;
+  {
+    const std::vector<ObjectId> seen = interiorDetailRooms(document);
+    for (const RoomHere& r : rooms) {
+      if (!here(r.at) || std::find(seen.begin(), seen.end(), r.info.id) == seen.end()) continue;
+      const std::vector<gp_Pnt2d>& outline = r.inner.size() >= 3 ? r.inner : r.centre;
+      if (outline.size() < 3) continue;
+      Box2 area;
+      for (const gp_Pnt2d& p : outline) area.add(p);
+      const std::vector<Item> around = ground.near(area.grown(2.0 * sp));
+      std::optional<std::vector<Item>> best;
+      for (const bool letters : {true, false}) {
+        double cost = 1e300;
+        const double step = 1.0 * sp;
+        for (double y = area.y0; y <= area.y1; y += step)
+          for (double x = area.x0; x <= area.x1; x += step) {
+            const double away = std::hypot(x - r.at.X(), y - r.at.Y());
+            if (away >= cost) continue;
+            const gp_Pnt2d at(x, y);
+            const auto clear = [&](const Item& w) { return draw::textFitsInside(w, outline, sp, 0.3) && draw::textIsClear(w, around, sp, 0.2); };
+            if (!clear(word(Pen::Text, at, "図", 2 * kRing))) continue;  // the ring's place
+            std::vector<Item> mark;
+            Item ring;
+            ring.kind = Item::Kind::Arc;
+            ring.pen = Pen::Text;
+            ring.centre = at;
+            ring.radius = kRing * sp;
+            ring.start = 0.0;
+            ring.sweep = 2 * M_PI;
+            mark.push_back(ring);
+            mark.push_back(word(Pen::Text, at, kElevationMark, 2.5));
+            bool all = true;
+            if (letters) {
+              const std::pair<const char*, gp_Vec2d> ways[4] = {{"a", {0, 1}}, {"b", {1, 0}}, {"c", {0, -1}}, {"d", {-1, 0}}};
+              for (const auto& [name, to] : ways) {
+                Item l = word(Pen::Text, at.Translated(to * ((kRing + 1.9) * sp)), name, 2.5);
+                all = all && clear(l);
+                mark.push_back(std::move(l));
+              }
+            }
+            if (!all) continue;
+            cost = away;
+            best = std::move(mark);
+          }
+        if (best) break;
+      }
+      if (best) {
+        keep(std::move(*best));
+        rings = true;
+      } else {
+        noRing.insert(r.info.name);
+      }
+    }
+  }
+
   // 6. The walls that are not straight: their radius and centre, as the model has them.
   for (const Object* o : bent) {
     std::set<long long> radii;
@@ -932,6 +995,11 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
   if (!points.empty()) view.calculationNotes.push_back(points);
   view.calculationNotes.push_back(std::string("室の中の寸法は壁の仕上げ面どうしの内法。") + (columns.empty() ? "" : "柱は中心。") +
                                   (holes.empty() ? "" : "開口は建具表の幅の位置。") + "通り芯どうしと全体の寸法は下と左の段。上と右の段は、開口と通り芯を続けて書いています。");
+  // Lane refcompare3: where the walls' faces and the sections of what is on this plan are.
+  // (Lane refcompare4: marked on this plan too.)
+  if (rings || !noRing.empty())
+    view.calculationNotes.push_back(std::string("室の中の大きい○は展開図の図番と見る向き（a：この図の上の壁、b：右、c：下、d：左。どの室も同じ）。") +
+                                    (noRing.empty() ? "" : "○を書く場所が無い室：" + joined(noRing) + "。"));
   if (!made.empty()) view.calculationNotes.push_back("造…は造作の符号（造作の図・造作表・展開図と同じ）。");
   for (std::string& note : stairNotes) view.calculationNotes.push_back(std::move(note));
   if (flush) view.calculationNotes.push_back("開口のすぐ脇の柱（面が開口の端とそろう柱）は、開口の端の寸法で位置が決まるため、柱の寸法を省いています。");
@@ -957,9 +1025,29 @@ void addPlanDetailMarks(const Document& document, const ViewSpec& spec, View& vi
 std::vector<PlanDetailSheet> planDetailSheets(const Document& document, const ViewSpec& floorPlan, const std::string& title, double scale,
                                               const std::string& paper) {
   std::vector<PlanDetailSheet> out;
-  const ViewSpec spec = planDetailSpec(floorPlan, title, scale);
-  const auto whole = draw::makeView(document, spec);
-  if (!whole) return out;
+  // Lane refcompare4: the cuts (floorPlan.cutMarks: the set's sections) are marked, on every part they go through.
+  ViewSpec spec = planDetailSpec(floorPlan, title, scale);
+  const auto plain = draw::makeView(document, spec);
+  if (!plain) return out;
+  const auto marked = [&](View v) {
+    ViewSpec cutting = v.spec;
+    cutting.cutMarks = floorPlan.cutMarks;
+    v.cuts.clear();
+    draw::detail::addCutLines(cutting, v);
+    markDetailCuts(document, v);
+    if (const auto& w = spec.window ? spec.window : v.spec.window) {
+      // Only the cuts that go through the part; a 矩計図's where its wall is in it.
+      v.cuts.erase(std::remove_if(v.cuts.begin(), v.cuts.end(), [&](const View::CutLine& c) {
+        const bool upright = std::abs(c.along.Y()) > std::abs(c.along.X());
+        const bool across = upright ? c.point.X() < (*w)[0] || c.point.X() > (*w)[2] : c.point.Y() < (*w)[1] || c.point.Y() > (*w)[3];
+        const bool on = upright ? c.point.Y() >= (*w)[1] && c.point.Y() <= (*w)[3] : c.point.X() >= (*w)[0] && c.point.X() <= (*w)[2];
+        return across || (c.ends >= 2 && !on);
+      }), v.cuts.end());
+    }
+    if (!v.cuts.empty()) v.calculationNotes.push_back("外側の太い短線と矢印：断面詳細図・矩計図を切る位置と見る向き（下の字は図番）。切る線は図の中には描いていません。");
+    return v;
+  };
+  const std::optional<View> whole = marked(*plain);
   const auto fits = [&](const std::string& on) {
     draw::SheetSpec probe;
     probe.scale = scale;
@@ -979,8 +1067,32 @@ std::vector<PlanDetailSheet> planDetailSheets(const Document& document, const Vi
     if (!part.note.empty()) made->calculationNotes.push_back(part.note);
     made->keyPlan = part.keyPlan;
     const std::string on = part.paper.empty() ? larger : part.paper;
+    if (part.spec.window) *made = marked(std::move(*made));
     out.push_back({title + part.suffix, std::move(*made), on == paper ? std::string() : on});
   }
   return out;
+}
+
+void numberDetailMarks(const Document& document, View& view, const std::function<std::string(const ObjectId& room)>& elevation,
+                       const std::function<std::string(const std::string& label)>& cut) {
+  for (View::CutLine& c : view.cuts) c.sheet = cut(c.label);
+  gp_Trsf local;
+  local.SetTransformation(view.spec.frame);
+  const auto [bottom, top] = draw::detail::storeyOfCut(document, view.spec.frame.Location().Z(), view.spec.depth);
+  const std::vector<RoomInfo> rooms = Modeler::roomsIn(document);
+  for (Item& i : view.items) {
+    if (i.kind != Item::Kind::Text || i.text != kElevationMark || i.points.empty()) continue;
+    for (const RoomInfo& r : rooms) {
+      if (r.at.Z() < bottom - 1.0 || r.at.Z() >= top - 1.0 || r.centre.size() < 3) continue;
+      std::vector<gp_Pnt2d> outline;
+      for (const gp_Pnt& p : r.centre) {
+        const gp_Pnt q = p.Transformed(local);
+        outline.push_back(gp_Pnt2d(q.X(), q.Y()));
+      }
+      if (!inside(outline, i.points.front())) continue;
+      if (const std::string n = elevation(r.id); !n.empty()) i.text = n;
+      break;
+    }
+  }
 }
 }  // namespace sbr::doc

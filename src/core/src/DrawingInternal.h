@@ -100,6 +100,9 @@ void addDistrictSectionNotes(const ViewSpec& spec, View& view);
 // an outside wall), its outside finishes named on leaders, and the openings' heights as a chain of dimensions from the
 // building's side at `chainU` (the side other than the height dimensions'), 10 mm out (`outward` ±1).
 void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spec, View& view, double chainU, double outward);
+// Lane drawpolish2: those heights (`from` up to `to` of the view's dimensions) off the names standing up beside the site's
+// boundaries (敷地境界線・道路境界線): at the distance from the building nearest the 10 mm that is clear of them.
+void openingHeightsClearOfNames(View& view, std::size_t from, std::size_t to, double outward, double paper);
 // Lane nobori6 (例題N C8): the model height of the levels' ±0 on the sheets (the site plan's datum, or the GL as chosen):
 // one ladder of heights for the level marks and the 登り梁's tops.
 double levelDatumZ(const doc::Document& document);
@@ -124,8 +127,11 @@ struct HoldDown {
   double x = 0, y = 0;
   std::string floorId, mark;
   bool firstStorey = false, foot = false, head = false;
+  bool open = false;  // lane codereview4: its N value is not evaluated (over 5.6 ...): neither foot nor head, the metal not decided
 };
 std::vector<HoldDown> holdDownColumns(const doc::Document& document, bool* evaluated = nullptr);
+// 「N値が 5.6 を超えるか未評価の 1階の柱 2 本（…）」: the first storey's open ones, with their places; empty: none.
+std::string openHoldDownWords(const doc::Document& document, const std::vector<HoldDown>& columns);
 // The 基礎・土台伏図's columns on the sills and hold-down anchor bolts (◎), the 2階床伏図's columns of the storey below.
 void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec, View& view);
 // A member's joint on a framing plan: a short line across the member (half width `halfWidth`, view units) at `c` and a
@@ -179,6 +185,8 @@ GroundProfile groundProfile(const doc::Document& document, const ViewSpec& spec,
 std::vector<std::pair<gp_Pnt, gp_Pnt>> roofWallMeetLines(const doc::Document& document, const gp_Dir& towardsViewer,
                                                          double deflection);
 // D-10: the lines (world) of the edges of `shape` over the plane z = cutZ: a stair's treads and sides past its break line.
+// The marks of spec.cutMarks on a plan (docs/132).
+void addCutLines(const ViewSpec& spec, View& view);
 std::vector<std::pair<gp_Pnt, gp_Pnt>> partOverCutLines(const TopoDS_Shape& shape, double cutZ);
 inline constexpr const char* kStairOverCutLegend = "切断位置より上の階段";
 // The legend words of the openings of the storey the cut does not pass through (drawn in the hidden pen).
@@ -190,5 +198,9 @@ inline constexpr const char* kBeyondCutLegend = "平面の切断位置より上�
 double throughRingRadius(const doc::Document& document, double paper);
 // The ring at `centre` (that radius), and its size on paper noted for the legend (View::symbolSizes "through_ring").
 void throughRing(View& view, const gp_Pnt2d& centre, double radius, double paper);
+
+// Lane drawpolish2: a plan's grid lines only as far as the storey it cuts, as its 平面図's (天井伏図・建具キープラン・断熱範囲図・
+// 耐力壁配置図・柱頭柱脚金物算定平面図 of an upper storey ran on over the empty part beside it, dimensioned with it).
+void gridsOfStorey(View& view);
 
 }  // namespace sbr::draw::detail

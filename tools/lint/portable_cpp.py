@@ -39,7 +39,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 FOLDERS = ("src", "tests", "tools")
-SUFFIXES = (".cpp", ".h")
+SUFFIXES = (".cpp", ".h", ".inc")  # an .inc is read with the #includes of the file that takes it in, so missing_include leaves it alone
 WORK_BRANCH = "origin/claude/sketchbrep-modeler-spec-4wnp0b"
 
 # ---------------------------------------------------------------- reading a file
@@ -432,6 +432,8 @@ OCCT_BASIC = re.compile(r"Standard_(?:Size|Byte|Real|ShortReal|Integer|Boolean|C
 
 
 def missing_include(repo, name, s, say):
+    if name.endswith(".inc"):
+        return
     ours, outside = repo.closure(name)
     # nlohmann: used with no header that brings it.
     if not any(x.startswith("nlohmann/") for x in outside):
@@ -682,7 +684,15 @@ def main() -> int:
     if options.changed:
         wanted = changed_files(root, options.changed)
     if options.files:
-        wanted = (wanted or set()) | {Path(f).resolve().relative_to(root).as_posix() for f in options.files}
+        asked = {Path(f).resolve().relative_to(root).as_posix() for f in options.files}
+        unread = sorted(f for f in asked if not (root / f).is_file() or not f.endswith(SUFFIXES + ("CMakeLists.txt",)) or f.split("/")[0] not in FOLDERS + ("CMakeLists.txt",))
+        if unread:  # lane codereview4: "0 findings" of a file that was not read
+            print("portable_cpp: not read (no such file, or not C++ of src, tests, tools): " + ", ".join(unread), file=sys.stderr)
+            return 2
+        wanted = (wanted or set()) | asked
+    if not any((root / folder).is_dir() for folder in FOLDERS):
+        print(f"portable_cpp: nothing to read in {root}", file=sys.stderr)
+        return 2
     found, notes = check(root, wanted)
     if options.changed and not options.files and not options.notes:
         new = added_lines(root, options.changed)

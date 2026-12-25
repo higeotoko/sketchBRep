@@ -1,4 +1,5 @@
 // docs/lanes/kanabakari.md (A6-6): the 矩計図 of the drawing set, from the model.
+#include "GroundWork.h"
 #include "WorkMarks.h"
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/SectionDetails.h"
@@ -726,6 +727,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     if (ground && highest > *ground + 1.0)
       view.dimensions.push_back({gp_Pnt2d(left, at(*ground)), gp_Pnt2d(left, at(highest)), gp_Vec2d(-24.0 * sp, 0),
                                  "最高の高さ " + mm(highest - *ground)});
+    if (symbols) addFoundationDepth(document, view, left, -8.0 * sp);  // lane refcompare3: the construction set's
   }
 
   // Inside: per storey, the room the cut runs through (its name, its ceiling height) and the cut window's sill and head.
@@ -1254,6 +1256,36 @@ void markDetailDrawings(const Document& document, draw::View& view) {
     any = true;
   }
   if (any) view.calculationNotes.push_back("太い短線と矢印：矩計図の切断位置（矢印は見る向き。短線から短線までを描く）");
+}
+
+void markDetailCuts(const Document& document, draw::View& view) {
+  const DetailDrawings asked = detailDrawingsOf(document);
+  if (!asked.kanabakari) return;
+  const Model m = readModel(document);
+  const auto cuts = cutsOf(document, m, asked);
+  const double cutZ = view.spec.frame.Location().Z();
+  const double low = view.spec.depth > 0 ? cutZ - view.spec.depth : -1e300;
+  const double sp = view.spec.paperScale > 0 ? view.spec.paperScale : 50.0;
+  for (std::size_t i = 0; i < cuts.size(); ++i) {
+    const WallLine* wall = wallOf(m, cuts[i].wall);
+    if (!wall) continue;
+    const auto stack = stackAt(m, *wall, gp_Vec(wall->a, cuts[i].point).Dot(wall->along));
+    if (std::none_of(stack.begin(), stack.end(), [&](const WallLine* w) { return w->z0 <= cutZ && w->z1 >= cutZ && w->z0 >= low - 1.0; })) continue;
+    draw::View::CutLine mark;
+    mark.point = gp_Pnt2d(cuts[i].point.X(), cuts[i].point.Y());
+    mark.along = gp_Dir2d(cuts[i].outward.X(), cuts[i].outward.Y());
+    mark.look = gp_Dir2d(mark.along.Y(), -mark.along.X());  // the outside on the 矩計図's left
+    mark.label = cuts.size() > 1 ? "矩計図 " + std::to_string(i + 1) : "矩計図";
+    mark.ends = 2;
+    // Beside a section's mark: the section's cut and this one are told apart by 12 mm at least (this one stands further out).
+    for (const draw::View::CutLine& c : view.cuts) {
+      if (c.ends != 1 || std::abs(c.along.X() * mark.along.X() + c.along.Y() * mark.along.Y()) < 0.99) continue;
+      const gp_Vec2d side(-mark.along.Y(), mark.along.X());
+      const double off = gp_Vec2d(c.point, mark.point).Dot(side);
+      if (std::abs(off) < 12.0 * sp) mark.ends = 3;
+    }
+    view.cuts.push_back(mark);
+  }
 }
 
 std::vector<KanabakariCut> kanabakariCuts(const Document& document) {

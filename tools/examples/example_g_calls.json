@@ -4595,7 +4595,7 @@
    "kind": "cooking_appliance",
    "position": [
     400,
-    4550,
+    4680,
     1450
    ],
    "note": "ガスこんろ 都市ガス 10.78kW（架空）"
@@ -4616,7 +4616,7 @@
    "kind": "range_hood",
    "position": [
     250,
-    4550,
+    4680,
     2700
    ],
    "airflow": [
@@ -4674,7 +4674,7 @@
    "kind": "supply_vent",
    "position": [
     150,
-    6370,
+    5915,
     2700
    ],
    "airflow": [
@@ -4721,7 +4721,7 @@
   "args": {
    "kind": "exhaust_fan",
    "position": [
-    3640,
+    3185,
     8950,
     2700
    ],
@@ -4737,7 +4737,7 @@
   "args": {
    "kind": "exhaust_fan",
    "position": [
-    10010,
+    11375,
     5310,
     5600
    ],
@@ -5298,7 +5298,7 @@
       "area_m2": 81.15,
       "weight_kn": 240,
       "wind_x_m2": 39.5,
-      "wind_y_m2": 50.48,
+      "wind_y_m2": 50.61,
       "walls_complete": true,
       "plan": {
        "x": [

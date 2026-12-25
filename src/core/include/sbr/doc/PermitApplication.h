@@ -38,6 +38,9 @@ struct PermitFormTransfer {
 };
 // `sheetNames`: the drawing set's sheets, for the 設計図書 of 第二面 3ト・5ト (none: the drawing list is named alone);
 // `purpose`: the set's (submit / keep: its list's title).
+// Lane sheeteyes1: 「その他の区域、地域、地区又は街区」 as the 申請書 and the 計画概要 both write it: the words given, 法第22条区域 where
+// the 防火地域 field says it, the 地区計画 and the 高度地区. Empty: nothing known.
+std::string permitOtherZones(const Document& document);
 PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea, const std::vector<std::string>& sheetNames = {},
                                       const std::string& purpose = {});
 // The 案 of 第二面 3ト・5ト: the drawing list (its title by the set's purpose) and the kinds of drawings on it (意匠図・構造図・

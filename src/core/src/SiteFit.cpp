@@ -251,10 +251,11 @@ void entranceFits(const Document& document, std::vector<SiteFit>& out) {
       }
       // A sill going on across the door's width, over the earth floor.
       const gp_Vec along(-n.Y(), n.X(), 0);
-      std::vector<ObjectId> sills;
+      std::vector<ObjectId> sills, joists;
       double top = -1e300;
       for (const Object& o : document.objects()) {
-        if (attr(o, "kind") != "sill") continue;
+        const bool joist = attr(o, "kind") == "joist";  // lane drawpolish4 (例題F・G・N 1階床伏図)
+        if (attr(o, "kind") != "sill" && !joist) continue;
         const auto s = boxOf(document, o);
         if (!s || s->z1 < e.top() + 5.0 || s->z0 > e.floorZ) continue;
         double lo = 1e300, hi = -1e300, nearest = 1e300, farthest = -1e300;
@@ -266,8 +267,22 @@ void entranceFits(const Document& document, std::vector<SiteFit>& out) {
           }
         if (farthest - nearest > hi - lo || nearest > r.depth / 2 + 30.0 || farthest < -r.depth / 2 - 30.0) continue;
         if (std::min(hi, r.width / 2) - std::max(lo, -r.width / 2) < 100.0) continue;
+        if (joist) {
+          joists.push_back(o.id);
+          continue;
+        }
         sills.push_back(o.id);
         top = std::max(top, s->z1);
+      }
+      if (!joists.empty()) {
+        SiteFit f;
+        f.kind = "joist_across_entrance";
+        f.at = middle;
+        f.ids = joists;
+        f.text = "根太が " + door + " の開口を横切り、" + where + "の上を通る";
+        f.todo = "根太を土間の手前で切ります";
+        f.elsewhere = true;
+        out.push_back(std::move(f));
       }
       if (!sills.empty()) {
         SiteFit f;
@@ -405,6 +420,7 @@ std::vector<SiteFit> siteFits(const Document& document) {
   underfloorFits(document, out);
   floorFits(document, out);
   entranceFits(document, out);
+  siteFitsOfTheFrame(document, out);  // lane drawpolish4
   {
     // The FL each is on: the highest at or under its floor (an earth floor and a lowered room are under theirs).
     std::vector<FloorLevel> levels = document.settings().levels;
@@ -445,6 +461,19 @@ std::vector<std::string> siteFitNotes(const std::vector<SiteFit>& fits, const st
       {"insulation_over_layer", {"部位の構成表", "矩計図", "断面詳細図"}},
       {"door_off_earth_floor", {"建具表", "平面詳細図"}},
       {"kitchen_on_earth_floor", {"平面詳細図"}},
+      {"stud_short", {"部材符号表"}},
+      {"short_piece", {"部材符号表"}},
+      {"over_stock", {"部材符号表"}},
+      {"joint_in_cantilever", {"床伏図"}},
+      {"joint_at_eaves", {"小屋伏図"}},
+      {"board_in_joists", {"床伏図"}},
+      {"insulation_over_joist", {"床伏図", "部位の構成表"}},
+      {"joist_across_entrance", {"床伏図"}},
+      {"balcony_beam_over_floor", {"床伏図"}},
+      {"slab_bars", {"基礎の断面"}},
+      {"vent_hole", {"平面詳細図"}},
+      {"unit_bath", {"平面詳細図"}},
+      {"device_off_wall", {"平面詳細図"}},
   };
   // A storey's sheet by its name: 「1FL 平面詳細図」, 「1階床伏図（1/2…）」.
   int storey = 0;

@@ -33,8 +33,8 @@ bool has(const std::string& s, const std::string& part) { return s.find(part) !=
 
 const std::vector<SpecInputField>& specInputFields() {
   static const std::vector<SpecInputField> fields = {
-      {"standard", "一般", "適用する仕様書", "例：この図面に無い事をどの仕様書によるか（名前と版）"},
-      {"priority", "一般", "図面と仕様が違う時", "例：監理者に確かめてから進める"},
+      {"standard", "一般", "適用する仕様書", "例：この図面に無い事をどの仕様書によるか（名前と版）", true},
+      {"priority", "一般", "図面と仕様が違う時", "例：監理者に確かめてから進める", true},
       {"cleaning", "一般", "引渡し前の清掃", "例：内外とも清掃のうえ引渡し"},
       {"temp_scaffold", "仮設工事", "足場", "例：くさび緊結式足場、メッシュシート張り", true},
       {"temp_protection", "仮設工事", "養生", "例：床・建具・設備の器具に養生材", true},
@@ -43,6 +43,9 @@ const std::vector<SpecInputField>& specInputFields() {
       {"temp_toilet", "仮設工事", "仮設トイレ", "例：1 か所、工事の間"},
       {"temp_fence", "仮設工事", "仮囲い・出入口", "例：道路の側に仮囲いと門扉"},
       {"temp_waste", "仮設工事", "残材の処分", "例：分けて、許可のある業者に頼む"},
+      {"ground_base", "基礎工事", "地業（砕石など）", "例：砕石を敷いて転圧、厚 ○○（厚さを書くと基礎の断面に描きます）", true},
+      {"ground_blinding", "基礎工事", "捨てコンクリート", "例：厚 ○○。敷かない時は「なし」", true},
+      {"ground_damp", "基礎工事", "基礎の下・床下の防湿シート", "例：材料と厚さ、重ねの幅。敷かない時は「なし」", true},
       {"surplus_soil", "基礎工事", "残土の処分", "例：場外に処分"},
       {"joinery_timber", "木工事", "造作材", "例：窓枠・額縁の材と仕上げ"},
       {"sealing", "外装工事", "シーリング", "例：外壁の目地とサッシまわりの材"},

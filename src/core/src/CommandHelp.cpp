@@ -199,6 +199,23 @@ json shortRoofs(json r, json& left) {
   return r;
 }
 
+// A row's words up to about 300 bytes (the first lines say what is wrong), its objects' ids up to 5.
+json shortRow(json row) {
+  if (row.contains("details") && row["details"].is_string()) {
+    const std::string whole = row["details"].get<std::string>();
+    if (whole.size() > 360) {
+      std::size_t most = 300;
+      while (most > 0 && (static_cast<unsigned char>(whole[most]) & 0xC0) == 0x80) --most;
+      row["details"] = whole.substr(0, most) + "…";
+    }
+  }
+  if (row.contains("targets") && row["targets"].is_array() && row["targets"].size() > 5) {
+    row["targets_count"] = row["targets"].size();
+    row["targets"] = json(std::vector<json>(row["targets"].begin(), row["targets"].begin() + 5));
+  }
+  return row;
+}
+
 json shortStage(const json& stage) {
   json out = only(stage, {"stage", "title", "confirmation"});
   json rows = json::array();
@@ -209,18 +226,19 @@ json shortStage(const json& stage) {
   const json all = stage.value("rows", json::array());
   for (const json& row : all) {
     const std::string state = row.value("state", std::string());
-    if (row.value("attention", false)) rows.push_back(row);
+    if (row.value("attention", false)) rows.push_back(shortRow(row));
     else if (state == "未入力" || state == "未評価" || state == "階待ち" || state == "通り芯待ち") waiting.push_back(row);
     else ++settled;
   }
-  for (const json& row : waiting) rows.push_back(row);
+  for (const json& row : waiting) rows.push_back(shortRow(row));
   out["rows"] = rows;
   out["rows_settled"] = settled;
   return out;
 }
 
 json shortPermit(json r, json& left) {
-  left = {"the rows with nothing left to do (rows_settled counts them)"};
+  left = {"the rows with nothing left to do (rows_settled counts them)",
+          "the end of long details (…) and targets past 5 (targets_count): permit_checks {stage: n} gives them whole"};
   if (!r.contains("stages")) return shortStage(r);
   for (json& s : r["stages"]) s = shortStage(s);
   return r;
@@ -404,6 +422,20 @@ std::string namePiece(const std::string& word) {
   return it == pieces.end() ? std::string() : it->second;
 }
 
+// A Japanese sentence has no spaces: 「階段の上の床を開ける」 looks for 階段 and 床 when it is found nowhere as it is.
+std::vector<std::string> wordsInside(const std::string& sentence) {
+  static const std::vector<std::string> known = {"敷地", "道路", "耐力壁", "壁量", "壁", "床", "屋根", "階段", "天井", "部屋", "室", "開口", "窓", "建具",
+                                                 "サッシ", "柱", "梁", "架構", "基礎", "通り芯", "階高", "レベル", "断熱", "採光", "設備", "配管", "図面", "申請", "特記", "保存"};
+  std::vector<std::string> out;
+  std::string rest = sentence;
+  for (const std::string& w : known)
+    if (const std::size_t at = rest.find(w); at != std::string::npos) {
+      out.push_back(w);
+      rest.replace(at, w.size(), " ");
+    }
+  return out;
+}
+
 json findCommands(const json& list, const json& args) {
   if (args.contains("names")) {
     json out = json::array(), missing = json::array();
@@ -423,7 +455,15 @@ json findCommands(const json& list, const json& args) {
   for (char& c : query)
     if (c == ',' || c == '/') c = ' ';
   std::istringstream in(lower(query));
-  for (std::string w; in >> w;) words.push_back(w);
+  for (std::string w; in >> w;) {
+    const bool found = !namePiece(w).empty() || std::any_of(list.begin(), list.end(), [&](const json& c) {
+      return c["name"].get<std::string>().find(w) != std::string::npos ||
+             lower(c["description"].get<std::string>()).find(w) != std::string::npos;
+    });
+    const std::vector<std::string> inside = found ? std::vector<std::string>() : wordsInside(w);
+    if (inside.empty()) words.push_back(w);
+    else words.insert(words.end(), inside.begin(), inside.end());
+  }
   if (words.empty()) throw std::runtime_error("give 'query' (words, Japanese or English) or 'names' (whole descriptions)");
   std::set<std::string> everyHouse;  // the commands of the order of work come first among equals
   for (const json& step : workOrder())

@@ -13,6 +13,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RoofLayers.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SiteFit.h"
 #include "sbr/doc/SmokeWindowless.h"
 
 namespace sbr::doc {
@@ -132,7 +133,7 @@ std::vector<EquipmentMismatch> equipmentMismatches(const Document& document) {
       if (e.kind != p.equipment) continue;
       // A hood or a supply vent listed with the ventilation is another mark on the plans.
       if (has(e.name, "レンジフード") || has(e.name, "給気口")) continue;
-      ducted |= has(e.name, "ダクト式");
+      ducted |= has(e.name, "ダクト式") && !has(e.name, "非ダクト式");  // lane codereview4
       listed += e.count;
       location += e.location + "\n";
     }
@@ -180,6 +181,96 @@ std::vector<EquipmentMismatch> equipmentMismatches(const Document& document) {
       out.push_back({p.equipment, std::string(p.table) + "の位置が違います：機器表の位置にある「" + joined(onlyTable) + "」に、平面図では" + p.plan + "が置かれていません", ids});
     if (!onlyPlan.empty())
       out.push_back({p.equipment, std::string(p.table) + "の位置が違います：平面図で" + p.plan + "のある「" + joined(onlyPlan) + "」が、機器表の位置にありません", ids});
+  }
+  return out;
+}
+
+std::vector<DeviceHoleIssue> deviceHoleIssues(const Document& document) {
+  std::vector<DeviceHoleIssue> out;
+  struct Bounds {
+    ObjectId id;
+    std::string kind;
+    double lo[3], hi[3];
+  };
+  static const std::map<std::string, std::string> kMembers = {
+      {"column", "柱"}, {"through_column", "通し柱"}, {"lintel", "まぐさ"}, {"window_sill", "窓台"}, {"sill", "土台"},
+      {"rim_beam", "胴差"}, {"floor_beam", "床梁"}, {"eave_beam", "桁"}, {"roof_beam", "小屋梁"}};
+  static const std::map<std::string, std::string> kDevices = {{"exhaust_fan", "換気扇（排気）"}, {"supply_vent", "給気口"}, {"range_hood", "レンジフード"}};
+  std::vector<Modeler::DeviceInfo> devices;
+  for (const auto& d : Modeler::devicesIn(document))
+    if (kDevices.count(d.kind) && d.mount != "ceiling") devices.push_back(d);
+  if (devices.empty()) return out;
+  std::vector<Bounds> walls, members;
+  for (const Object& o : document.objects()) {
+    const std::string kind = attr(o, "kind");
+    if ((kind != "wall" && !kMembers.count(kind)) || o.shape.IsNull()) continue;  // (hidden ones too: they are in the way all the same, lane codereview4)
+    const Bnd_Box b = document.worldBounds(o);
+    if (b.IsVoid()) continue;
+    const gp_Pnt lo = b.CornerMin(), hi = b.CornerMax();
+    (kind == "wall" ? walls : members).push_back({o.id, kind, {lo.X(), lo.Y(), lo.Z()}, {hi.X(), hi.Y(), hi.Z()}});
+  }
+  const auto windows = openingSchedule(document).rows;
+  for (const auto& d : devices) {
+    const double p[3] = {d.position.X(), d.position.Y(), d.position.Z()};
+    // The wall it is on, or (a hood) the one its air goes to: `through` the axis across that wall.
+    const Bounds* wall = nullptr;
+    int through = 0;
+    double nearest = 1e300;
+    for (const Bounds& w : walls) {
+      const int across = w.hi[0] - w.lo[0] < w.hi[1] - w.lo[1] ? 0 : 1, along = 1 - across;
+      if (w.hi[across] - w.lo[across] > 600.0 || p[2] < w.lo[2] - 1.0 || p[2] > w.hi[2] + 1.0) continue;  // (not a wall along an axis)
+      if (p[along] < w.lo[along] - 1.0 || p[along] > w.hi[along] + 1.0) continue;
+      const double away = p[across] < w.lo[across] ? w.lo[across] - p[across] : p[across] > w.hi[across] ? p[across] - w.hi[across] : 0.0;
+      double reach = 250.0;
+      if (d.kind == "range_hood") {
+        reach = 0.0;
+        if (d.airflow) {
+          const double way = across == 0 ? d.airflow->X() : d.airflow->Y();
+          if (std::abs(way) > 0.9 && (away < 1.0 || (way > 0) == (w.lo[across] > p[across]))) reach = 900.0;
+        }
+      }
+      if (away > reach + 1e-9 || away >= nearest) continue;
+      nearest = away, wall = &w, through = across;
+    }
+    if (!wall) continue;
+    const int along = 1 - through;
+    double diameter = 100.0;
+    for (std::size_t at = 0; at < d.note.size(); ++at) {  // 「100φ」, 「φ150」
+      if (d.note.compare(at, 2, "φ") != 0) continue;
+      std::size_t from = at, to = at + 2;
+      while (from > 0 && std::isdigit(static_cast<unsigned char>(d.note[from - 1]))) --from;
+      while (to < d.note.size() && std::isdigit(static_cast<unsigned char>(d.note[to]))) ++to;
+      const std::string digits = from < at ? d.note.substr(from, at - from) : d.note.substr(at + 2, to - at - 2);
+      if (!digits.empty() && digits.size() < 5) diameter = std::stod(digits);
+      if (!digits.empty()) break;
+    }
+    if (!(diameter > 0)) continue;
+    const double r = diameter / 2;
+    std::string level;
+    double floor = -1e300;
+    for (const FloorLevel& l : document.settings().levels)
+      if (isFloorLevelName(l.name) && l.elevation <= p[2] &&
+          (l.elevation > floor + 1.0 || (l.elevation > floor - 1.0 && l.name.size() < level.size())))  // (not 「木造架構 1 1FL」 for 1FL)
+        floor = l.elevation, level = l.name;
+    const std::string place = gridPlace(document, d.position);
+    const std::string who = (level.empty() ? "" : level + "の") + kDevices.at(d.kind) + (place.empty() ? "" : "（" + place + "）") + "の穴 φ" + mm(diameter);
+    std::set<std::string> told;
+    for (const Bounds& m : members) {
+      if (m.hi[through] < wall->lo[through] + 1.0 || m.lo[through] > wall->hi[through] - 1.0) continue;  // not in this wall
+      const double wide = std::min(m.hi[along], p[along] + r) - std::max(m.lo[along], p[along] - r);
+      const double high = std::min(m.hi[2], p[2] + r) - std::max(m.lo[2], p[2] - r);
+      if (wide < 1.0 || high < 1.0) continue;
+      const std::string text = who + "が、" + kMembers.at(m.kind) + "に " + mm(std::round(std::min(wide, high))) + " mm 掛かります";
+      if (told.insert(text).second) out.push_back({d.id, m.id, false, text});
+    }
+    for (const OpeningRow& w : windows) {
+      if (std::abs(through == 0 ? w.normal.X() : w.normal.Y()) < 0.9) continue;
+      if (std::abs(w.center.Coord(through + 1) - (wall->lo[through] + wall->hi[through]) / 2) > 300.0) continue;
+      const double wide = std::min(w.center.Coord(along + 1) + w.width / 2, p[along] + r) - std::max(w.center.Coord(along + 1) - w.width / 2, p[along] - r);
+      const double high = std::min(w.bottom + w.height, p[2] + r) - std::max(w.bottom, p[2] - r);
+      if (wide < 1.0 || high < 1.0) continue;
+      out.push_back({d.id, w.host, true, who + "が、開口 " + w.mark + " に " + mm(std::round(std::min(wide, high))) + " mm 掛かります"});
+    }
   }
   return out;
 }
@@ -242,6 +333,7 @@ std::vector<SheetAgreementFinding> sheetAgreementFindings(const Document& docume
   for (const EquipmentMismatch& d : equipmentMismatches(document)) out.push_back({"equipment_differs", d.text, d.devices});
   for (const InsulationDepthIssue& i : insulationDepthIssues(document))
     if (!i.layer.empty()) out.push_back({"insulation_over_layer", i.text, i.ids});
+  for (const DeviceHoleIssue& i : deviceHoleIssues(document)) out.push_back({"vent_hole_blocked", i.text, {i.device, i.other}});  // lane sheeteyes1
   const SmokeReview smoke = smokeWindowlessReview(document);
   for (const SmokeRoom& r : smoke.rooms)
     if (r.state != "無窓でない" && r.decision.empty())
@@ -266,6 +358,18 @@ std::vector<PermitCheck> sheetAgreementChecks(const Document& document) {
     out.push_back({"機器表と平面図の機器", "要確認",
                    text + "\nすること：機器表の台数・位置（省エネ › 設備の機器...。AI は set_equipment）か、平面図の機器（機器ツール。AI は place_device）の、"
                           "違う方を直します。どちらが正しいかはアプリでは決めません。",
+                   targets, true});
+  }
+  if (const auto holes = deviceHoleIssues(document); !holes.empty()) {  // lane sheeteyes1
+    std::string text;
+    std::vector<ObjectId> targets;
+    for (const DeviceHoleIssue& i : holes) {
+      text += (text.empty() ? "" : "\n") + i.text;
+      if (std::find(targets.begin(), targets.end(), i.device) == targets.end()) targets.push_back(i.device);
+    }
+    out.push_back({"換気の穴と柱・梁・窓", "要確認",
+                   text + "\nすること：換気扇・給気口を、柱と柱の間へずらします（AI は change_device の position）。穴の径は記号の字（100φ など。"
+                          "無ければ 100 mm）から。筋かい・間柱との当たりは見ていません。",
                    targets, true});
   }
   std::string over, unknown;

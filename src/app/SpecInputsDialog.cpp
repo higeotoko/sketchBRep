@@ -82,7 +82,7 @@ void MainWindow::showSpecInputsDialog() {
   items->resizeColumnsToContents();
   auto* first = new QWidget;
   auto* firstLayout = new QVBoxLayout(first);
-  firstLayout->addWidget(note(tr("足場・養生・仮設の電気・仮設の水は、空のままだと図面に「未入力」と出ます。ほかの項目は、入れた時だけ出ます。")));
+  firstLayout->addWidget(note(tr("足場・養生・仮設の電気・仮設の水と、基礎の下の地業・捨てコンクリート・防湿シートは、空のままだと図面に「未入力」と出ます。ほかの項目は、入れた時だけ出ます。")));
   firstLayout->addWidget(items);
   tabs->addTab(first, tr("仮設工事など"));
 

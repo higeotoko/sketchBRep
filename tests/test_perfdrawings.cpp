@@ -97,6 +97,22 @@ TEST_F(SharedDrawingSet, IsTheSetMadeAfreshThroughChanges) {
   expectAsAfresh(spec, "after undo");
 }
 
+// Lane trialwalk1: another file's set is not shown as this model's old one.
+TEST_F(SharedDrawingSet, AnotherFilesSetIsNotGiven) {
+  DrawingSetSpec spec;
+  spec.title.date = "2026-12-11";
+  spec.cache = sharedDrawingSetCache();
+  ASSERT_TRUE(drawingSet(m.document(), spec));
+  EXPECT_TRUE(keptDrawingSet(sharedDrawingSetCache(), m.document(), spec).set);
+  Modeler other;
+  EXPECT_FALSE(keptDrawingSet(sharedDrawingSetCache(), other.document(), spec).set) << "a new file";
+  api::CommandApi otherApi{other};
+  const json made = json::parse(otherApi.execute(
+      json{{"command", "create_wall"}, {"args", {{"points", {{0, 0}, {3640, 0}}}, {"thickness", 120}, {"height", 2800}}}}.dump()));
+  ASSERT_TRUE(made.value("ok", false)) << made.dump();
+  EXPECT_FALSE(keptDrawingSet(sharedDrawingSetCache(), other.document(), spec).set) << "another house";
+}
+
 TEST_F(SharedDrawingSet, EachSpecKeepsItsOwnAndTheHeightStudyIsKeyed) {
   DrawingSetSpec a;
   a.title.date = "2026-12-11";

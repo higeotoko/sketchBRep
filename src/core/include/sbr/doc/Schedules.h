@@ -695,6 +695,7 @@ struct AreaRow {
   // Lane lawsafe1: why the floor area is not known though something stands there (walls that do not close, a room at no
   // storey's height, a balcony reshaped by hand), each with what to do.
   std::vector<std::string> unread;
+  bool wallsOpen = false;  // walls stand on it and close nothing (lanes codereview4, lawsafe1): its floor area is not known
   // Lane persona3a (K-02): rooms standing where the storey (which has floors elsewhere) has no floor at all: counted as
   // floor, as a storey without any floor is (the same rule on every storey), and said to be looked at; their names and
   // the area so counted (mm2). voidArea: the rest within the wall lines without floor (吹抜け), not counted (mm2).
@@ -898,7 +899,8 @@ std::shared_ptr<DrawingSetCache> sharedDrawingSetCache();
 struct DrawingSetSpec;
 struct DrawingSet;
 // The set last made through `cache` with this spec (of whatever model it was then), to show at once while it is made
-// again; `current`: it is the set of `document` as it is now (nothing to make). Empty while it is being made.
+// again; `current`: it is the set of `document` as it is now (nothing to make). Empty while it is being made, and when it
+// was made of another file's model (no object in common).
 struct KeptDrawingSet {
   std::shared_ptr<const DrawingSet> set;
   bool current = false;
@@ -1115,6 +1117,8 @@ bool levelIsStorey(const std::vector<FloorLevel>& levels, const FloorLevel& leve
 // (1FL and a frame's own 「木造架構 1 1FL」 are the same one, the lowest kept), without the roof's level (RFL) and a loft's floor
 // (ロフトFL; atticFloorLevel). Empty when no level is named as a floor. Every article that asks 「階数」 counts these.
 std::vector<FloorLevel> buildingStoreys(const Document& document);
+// Lane codereview4: with the ground: a storey under it is one by 令1条2号's figures as the 面積の表 has them (the designer's word first).
+bool levelIsBasement(const Document& document, const FloorLevel& level);
 bool levelIsBasement(const FloorLevel& level);  // B1FL・地下1階, or said to be one (FloorLevel::basement)
 // Lane lawsafe1: buildingStoreys without the 地階: what the wall calculation's floors are, from the lowest.
 std::vector<FloorLevel> storeysAboveGround(const Document& document);

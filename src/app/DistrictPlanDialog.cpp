@@ -19,6 +19,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSpinBox>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -486,6 +487,10 @@ void MainWindow::showDistrictPlanDialog(const QString& part) {
     scroll->ensureWidgetVisible(focus);
     focus->setFocus();
   });
+  // Lane uxwalk1: 760 was less than the rows need, and the window opened scrolled to the side with 「の区域」 for 「地区計画の区域」.
+  if (const int need = page->minimumSizeHint().width() + scroll->verticalScrollBar()->sizeHint().width() + 40; need > dialog.width())
+    dialog.resize(need, dialog.height());
+  QTimer::singleShot(0, &dialog, [scroll] { scroll->horizontalScrollBar()->setValue(0); });
   dialog.exec();
 }
 

@@ -20,6 +20,7 @@
 #include <nlohmann/json.hpp>
 
 #include "DrawingInternal.h"
+#include "GroundWork.h"
 #include "PrecutTables.h"
 #include "sbr/ConstructionWall.h"
 #include "sbr/doc/CeilingPlan.h"
@@ -314,6 +315,7 @@ void addFoundationWords(const Document& document, const ViewSpec& spec, const js
   std::string words;
   for (const auto& [mark, places] : metals) words += (words.empty() ? "" : "／") + mark + "：" + joinedWords(places, 40, "、");
   if (!words.empty()) notes.push_back("△（M16）の柱と柱脚の金物：" + words + (words.find("×2") == std::string::npos ? "" : "（×2 は 1 本の柱に M16 を 2 本）") + "。");
+  // (The columns whose metal is not decided are told by the plan itself: DrawingStructMarks.cpp, lane codereview4.)
 }
 
 void addFoundationMarks(const Document& document, const ViewSpec& spec, View& view, Sheet& s) {
@@ -1135,13 +1137,18 @@ void addWorkMarks(const Document& document, const ViewSpec& spec, View& view) {
     return;
   }
   if (spec.kind == ViewKind::Section) {
-    if (spec.memberLabels) addFrameElevationWork(document, spec, view);
+    if (spec.memberLabels) {
+      addFrameElevationWork(document, spec, view);
+      keepFrameGrids(view);  // lane refcompare4
+      addFrameHeights(document, view);  // lane refcompare3
+    }
     return;
   }
   if (spec.kind != ViewKind::Plan || spec.pilePlan) return;
   if (spec.framingPreset == "foundation") {
     Sheet s(document, spec, view);
     addFoundationMarks(document, spec, view, s);
+    if (const std::string under = groundWorkNote(document); !under.empty()) view.calculationNotes.push_back(under);  // lane refcompare3
   } else if (spec.framingPreset == "first_floor" || spec.framingPreset == "second_floor" || spec.framingPreset == "roof") {
     addFloorFramingWork(document, spec, view);
   }

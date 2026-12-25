@@ -87,6 +87,7 @@ struct RoomInfo {
   double innerArea = 0.0;   // mm2 within the wall faces (内法)
   double innerPerimeter = 0.0;
   std::vector<gp_Pnt> centre, inner;  // outlines at the marker's height (outer ones)
+  std::vector<gp_Pnt> faces;          // lane refcompare3: on the wall faces, also with a wall ending in the room (RoomRegions.h)
   std::vector<ObjectId> walls;        // the walls around it
   std::vector<gp_Pnt> looseEnds;      // not closed: the wall ends nearest the marker that meet nothing
   int unreadableWalls = 0;            // walls of this storey no longer the shape their tool made (not counted as walls)
@@ -1054,6 +1055,9 @@ class Modeler {
   static EnclosedArea enclosedAt(const Document& document, double floor);
   // The outlines of those regions on the wall lines (壁芯), at z 0 (docs/141).
   static std::vector<std::vector<gp_Pnt>> enclosedOutlines(const Document& document, double floor);
+  // Owner's decision 29 (docs/406): of those, the regions that only parapets close (walls no more than 1,500 over the floor on
+  // every side that is not another region's): a roof deck, not a storey.
+  static std::vector<std::vector<gp_Pnt>> parapetOutlines(const Document& document, double floor);
 
   // Lane modeler-c (C2-1, "what goes along, seen while moving"): what a move or a turn in plan of
   // `ids` by `worldDelta` would change besides the moved objects themselves - the walls joined
@@ -1061,6 +1065,11 @@ class Modeler {
   // roofs that go with them - as one shape in world coordinates; null when nothing would follow.
   // Nothing is changed. The move tools show it with their ghost.
   TopoDS_Shape followPreview(const std::vector<ObjectId>& ids, const gp_Trsf& worldDelta) const;
+  // Lane perf6 (docs/lanes/perf6.md): the same of a document alone (a copy of the model, on another thread; as if the joints
+  // are kept), and whether there may be anything to show (a wall among `ids`, the joints kept). The walls made for it are
+  // kept for the move itself: transform() by the same amount takes them instead of making them again.
+  static TopoDS_Shape followPreviewOf(const Document& document, const std::vector<ObjectId>& ids, const gp_Trsf& worldDelta);
+  bool movesWall(const std::vector<ObjectId>& ids) const;
   // docs/90 G-10 (lane modeler-c): walls that an edit turned into shapes that are no longer the
   // walls their tool made (a face pushed that is not an end, side or top; tipped over; scaled):
   // their names as of the last edit that did so, and a count that goes up with each such edit
@@ -1805,6 +1814,10 @@ class Modeler {
   // Adds a fresh copy (new ids) into the current editing context, moved by
   // worldDelta from where it was copied. Returns the new top-level ids.
   Result<std::vector<ObjectId>> paste(const Clipboard& clipboard, const gp_Trsf& worldDelta = {});
+  // Lane mcpaudit1: what the AI's copy_to_clipboard keeps for its paste, also after another file is opened here (the
+  // person's own Ctrl+C is kept by the window, apart from this).
+  Clipboard& heldClipboard() { return heldClipboard_; }
+  const Clipboard& heldClipboard() const { return heldClipboard_; }
   // Sets the local translation of an object (position field in the UI).
   Status setPosition(const ObjectId& id, const gp_Vec& translation);
 
@@ -2070,9 +2083,11 @@ class Modeler {
   // Removes ids whose ancestor is also in the list (operating on a group
   // already covers its children).
   std::vector<ObjectId> topmost(const std::vector<ObjectId>& ids) const;
+  static std::vector<ObjectId> topmostOf(const Document& document, const std::vector<ObjectId>& ids);  // lane perf6
 
  private:
   std::string loadedPath_;  // lane persona1b (K-20)
+  Clipboard heldClipboard_;  // lane mcpaudit1
   // Those of `ids` that are slabs take `change`'s thickness, roofs its values; no group of its own.
   Status applyElementValues(const std::vector<ObjectId>& ids, const ElementTypeChange& change);
   // Push/pull with the starting face kept, on an open shape: a new solid

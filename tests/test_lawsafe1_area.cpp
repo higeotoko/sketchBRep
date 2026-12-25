@@ -256,3 +256,66 @@ TEST_F(LawSafe1Area, AnAtticStorageThatIsAStoreyIsNotLeftOutUnsaid) {
   loft(1500);
   EXPECT_FALSE(areaTable(m.document()).ratioKnown);
 }
+
+// Owner's decision 29 (docs/406): a roof deck behind parapets over 1,100 is no floor area; what a roof or a floor stands over is
+// read as before, and so is a storey whose walls are no parapets though its roof is not drawn yet.
+TEST_F(LawSafe1Area, ARoofDeckBehindParapetsIsNotFloorArea) {
+  levels({{"1FL", 0}, {"2FL", 3000}, {"RFL", 6000}});
+  box(0, 0, 8000, 6000, 0);
+  box(0, 0, 8000, 6000, 3000);
+  EXPECT_NEAR(areaTable(m.document()).legalTotal / 1e6, 96, 1e-6);
+  slab(0, 0, 8000, 6000, 6000);
+  const json parapet = box(0, 0, 8000, 6000, 6000, 1200);
+  AreaTable t = areaTable(m.document());
+  EXPECT_NEAR(t.legalTotal / 1e6, 96, 1e-6);
+  EXPECT_TRUE(legalFloorKnown(t));
+  EXPECT_NEAR(t.buildingArea / 1e6, 48, 1e-6);
+  EXPECT_TRUE(t.buildingKnown);
+  bool said = false;
+  for (const auto& n : t.legalNotes) said = said || (has(n, "RFL") && has(n, "屋上なので、床面積に入れていない"));
+  EXPECT_TRUE(said);
+  slab(0, 0, 4000, 6000, 8400);  // over the west half
+  t = areaTable(m.document());
+  EXPECT_NEAR(t.legalTotal / 1e6, 96 + 24, 1e-6);
+  EXPECT_NEAR(t.buildingArea / 1e6, 48, 1e-6);
+}
+TEST_F(LawSafe1Area, AStoreyWithNoRoofYetIsNotARoofDeck) {
+  levels({{"1FL", 0}, {"2FL", 3000}});
+  box(0, 0, 8000, 6000, 0);
+  box(0, 0, 8000, 6000, 3000);
+  box(3000, 2000, 5000, 4000, 3000, 1200);  // a stair behind low walls, in the middle of the 2nd storey
+  EXPECT_NEAR(areaTable(m.document()).legalTotal / 1e6, 96, 0.05);
+  EXPECT_TRUE(legalFloorKnown(areaTable(m.document())));
+}
+TEST_F(LawSafe1Area, ARoomNamedInsideParapetsIsStillCounted) {
+  levels({{"1FL", 0}, {"2FL", 3000}});
+  box(0, 0, 8000, 6000, 0);
+  box(0, 0, 8000, 6000, 3000, 1200);
+  EXPECT_NEAR(areaTable(m.document()).legalTotal / 1e6, 48, 1e-6);
+  ok("create_room", {{"at", {4000, 3000}}, {"base", 3000}, {"name", "寝室"}});
+  EXPECT_NEAR(areaTable(m.document()).legalTotal / 1e6, 96, 1e-6);
+}
+
+// Lanes codereview4 and lawsafe1 as one: one row and one note for one thing, and no 参考値内 while the narrower road is not measured.
+TEST_F(LawSafe1Area, TheTwoLanesSayOneThingOnce) {
+  levels({{"1FL", 0}, {"2FL", 3000}});
+  box(0, 0, 7280, 3640, 0);
+  ok("create_wall", {{"points", {{0, 0}, {7280, 0}, {7280, 3640}, {0, 3640}}}, {"thickness", 120}, {"base", 3000}, {"height", 2700}});
+  int notes = 0;
+  for (const auto& n : areaTable(m.document()).legalNotes) notes += has(n, "2FL") && has(n, "壁") && has(n, "床面積");
+  EXPECT_EQ(notes, 1);
+}
+TEST_F(LawSafe1Area, TheDesignatedRatioIsNotWithinWhileARoadIsOpen) {
+  house();
+  zone();
+  road({0, 0, 0}, {6500, 0, 0}, 4.0, 6.5);
+  road({6500, 0, 0}, {6500, 7600, 0}, 12.0, 0, true);  // its length not given
+  int rows = 0;
+  PermitCheck c;
+  for (const auto& r : permitElevationChecks(m.document()))
+    if (r.item == "容積率（指定容積率：法第52条第1項）") c = r, ++rows;
+  EXPECT_EQ(rows, 1);
+  EXPECT_EQ(c.state, "要確認") << c.details;
+  outline("designated_far", "100");
+  EXPECT_EQ(row(permitElevationChecks(m.document()), "容積率（指定容積率：法第52条第1項）").state, "規定外");
+}

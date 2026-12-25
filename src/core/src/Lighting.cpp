@@ -112,6 +112,7 @@ std::vector<LightDevice> lightDevicesIn(const Document& document) {
     d.product = attrOf(o, "device_product");
     d.note = attrOf(o, "device_note");
     d.guide = attrOf(o, "device_guide") == "1";
+    d.proposed = attrOf(o, "device_proposed") == "1";
     d.switches = split(attrOf(o, "light_switches"));
     if (kind->group == "switch") switches.insert(o.id);
     out.push_back(std::move(d));
@@ -132,6 +133,7 @@ Status changeLightDevice(Modeler& modeler, const ObjectId& id, const LightDevice
   if (in.weatherproof) set["device_weatherproof"] = *in.weatherproof ? "1" : "";
   if (in.product) set["device_product"] = *in.product;
   if (in.guide) set["device_guide"] = *in.guide ? "1" : "";
+  if (in.proposed) set["device_proposed"] = *in.proposed ? "1" : "";
   if (in.front) set["device_front"] = dirText(in.front->Transformed(modeler.document().worldTransform(*o).Inverted()));
   modeler.history().beginGroup("Edit light device");
   Status ok = Status::success();

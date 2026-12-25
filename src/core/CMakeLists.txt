@@ -15,6 +15,7 @@ add_library(sbr_core STATIC
   src/MemberCheck.cpp  # docs/lanes/member1.md
   src/ConstructionCheck.cpp
   src/CheckMemo.cpp  # lane bwspeed (docs/lanes/bwspeed.md)
+  src/WallShapes.cpp  # lane perf6 (docs/lanes/perf6.md)
   src/ConstructionDiagnostics.cpp
   src/FrameBraces.cpp
   src/ConvexOverlap.cpp  # docs/lanes/frame238b.md
@@ -43,6 +44,7 @@ add_library(sbr_core STATIC
   src/FoundationInsulation.cpp  # lane energyfix
   src/SheetAgreement.cpp  # lane energyfix
   src/SiteFit.cpp  # lane sitefix1
+  src/SiteFitWork.cpp  # lane drawpolish4
   src/VentOutlets.cpp  # lane drawpolish1
   src/UnderfloorReach.cpp  # lane sitefix3: 床下の行き来
   src/StairWork.cpp  # lane sitefix3: 階段の寸法
@@ -73,6 +75,7 @@ add_library(sbr_core STATIC
   src/SpecInputs.cpp  # docs/lanes/interior1.md
   src/Furnishing.cpp  # lane furniture1: the 造作 (docs/lanes/furniture1.md)
   src/FurnishingSheets.cpp  # lane furniture1: the 造作の図, the 造作表
+  src/JoineryElevations.cpp  # lane refcompare4: the 建具の姿図
   src/InteriorDetailSheets.cpp  # lane interior1: the construction set's 展開図 (docs/lanes/interior1.md)
   src/Region.cpp
   src/RegionValues.cpp  # lane region1: the national region values per municipality (候補)
@@ -109,6 +112,7 @@ add_library(sbr_core STATIC
   src/CeilingPlan.cpp  # lane ceiling1: the 天井伏図
   src/PlanDetails.cpp  # lane plandetail: the 平面詳細図
   src/WorkMarks.cpp  # lane sitefix2: the 実施図 marks
+  src/GroundWork.cpp  # lane refcompare3: the foundation under the ground, on the same sheets
   src/PrecutTables.cpp  # lane precut1: the members and the hardware of the 実施図 counted whole
   src/ConstructionSet.cpp  # lane ceiling1: the 実施図 set
   src/SheetParts.cpp  # lane hfinish: the cover, the member marks' table

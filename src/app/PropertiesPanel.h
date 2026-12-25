@@ -61,6 +61,7 @@ class PropertiesPanel : public QWidget {
   // docs/lanes/smallfix.md (A2-4): a detector's mount ("ceiling", "wall", empty: not given).
   void deviceMountEdited(const doc::ObjectId& id, const QString& mount);
   // Lane light1: a light, a switch, an outlet or an air conditioner (its height above the floor).
+  void lightDeviceConfirmed(const doc::ObjectId& id);  // lane refcompare4: no longer 案
   void lightDeviceEdited(const doc::ObjectId& id, double height, int count, bool earth, bool weatherproof, const QString& product,
                          const QString& note);
   // docs/lanes/smallfix4.md (A2-4): a room's or a stair's 住宅用防災機器 exemption (equipment code, "" none; source).
@@ -134,6 +135,8 @@ class PropertiesPanel : public QWidget {
   // how 第1 一 is checked (calculated / obvious) and its basis; empty: not given.
   void roomVentilationBasisEdited(const doc::ObjectId& id, const QString& method, const QString& pressure,
                                   const QString& capacity, const QString& basis);
+  // Lane uxwalk1: several rooms at one time: `key` vent_method / vent_pressure / vent_capacity, the rest of each kept.
+  void roomsVentilationEdited(const std::vector<doc::ObjectId>& ids, const QString& key, const QString& value);
   // docs/lanes/vent2.md: this room's 告示273号 route (n1 / n2_1 / n2_2 / n2_3 / n2_4), its open area (m2, below 0: none),
   // its 真壁造 condition (no_boards / wood_frames) and 令第20条の3's kitchen / other; empty: not given.
   void roomVentilationRouteEdited(const doc::ObjectId& id, const QString& route, double openM2, const QString& shinkabe,
@@ -202,6 +205,8 @@ class PropertiesPanel : public QWidget {
   // Lane gui2 (docs/453 §2.3, PanelFrameRows.cpp): a timber frame's members selected: what they were made with that
   // asks to be looked at (no_head, the beams under the second storey's columns), the bearing wall they were made for
   // with 「耐力壁を外す」, and a frame made from walls that the walls no longer match with 「作り直す」.
+  void showPickedOpening();
+  bool openingToShow_ = false;  // lane uxwalk1: picked just now, its rows not in sight yet
   void fitFormToWidth();  // lane guidefix1
   void addRoomsFinishRows(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection);  // lane guidefix1
   void addFrameMemberRows(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection);
@@ -218,6 +223,7 @@ class PropertiesPanel : public QWidget {
   void rebuildForm(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection,
                    const QString& elementSummary);
   std::size_t focusOpening_ = 0;  // see refresh
+  std::vector<doc::ObjectId> focusSelection_;  // lane uxwalk1: what it was picked in
 
   QTreeWidget* tree_ = nullptr;
   // The tree is rebuilt only when the document changed (sequence); a

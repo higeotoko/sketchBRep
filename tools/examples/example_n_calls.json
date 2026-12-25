@@ -4623,8 +4623,8 @@
     2700
    ],
    "airflow": [
-    0,
-    1
+    -1,
+    0
    ],
    "note": "FL+2100（亜鉛鉄板）"
   },
@@ -4644,7 +4644,7 @@
   "args": {
    "kind": "supply_vent",
    "position": [
-    3640,
+    4095,
     150,
     2700
    ],
@@ -4661,7 +4661,7 @@
    "kind": "supply_vent",
    "position": [
     10770,
-    910,
+    455,
     2700
    ],
    "airflow": [
@@ -4677,7 +4677,7 @@
    "kind": "supply_vent",
    "position": [
     150,
-    2730,
+    3185,
     5600
    ],
    "airflow": [
@@ -4692,7 +4692,7 @@
   "args": {
    "kind": "supply_vent",
    "position": [
-    5460,
+    3910,
     150,
     5600
    ],
@@ -4708,13 +4708,13 @@
   "args": {
    "kind": "exhaust_fan",
    "position": [
-    150,
-    6670,
+    3185,
+    7130,
     2700
    ],
    "airflow": [
-    -1,
-    0
+    0,
+    1
    ],
    "note": "100φ・防火覆い付 FL+2100"
   }
@@ -4724,7 +4724,7 @@
   "args": {
    "kind": "exhaust_fan",
    "position": [
-    5460,
+    4785,
     7130,
     5600
    ],
@@ -4851,7 +4851,7 @@
   "args": {
    "kind": "water_heater",
    "position": [
-    1820,
+    2275,
     7580,
     1000
    ]
@@ -5034,7 +5034,7 @@
       "area_m2": 79.5,
       "weight_kn": 230,
       "wind_x_m2": 42.44,
-      "wind_y_m2": 56.15,
+      "wind_y_m2": 56.26,
       "walls_complete": true,
       "plan": {
        "x": [
