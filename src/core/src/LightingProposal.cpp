@@ -173,6 +173,28 @@ struct Maker {
   std::map<std::string, int> there;  // the groups the room already has
   const std::vector<LightDevice>& placed;  // lane refcompare4: every one of the house
 
+  // Lane codereview4: one there already is of the same place (the room it faces, or outside): the outlet on the other side of the
+  // wall, 130 mm away, is another room's. A switch: one of this room's lights (of the lamp outside for the lamp's).
+  bool alreadyThere(const std::string& kind, const std::string& purpose, const gp_Pnt& at, const std::optional<gp_Dir>& front) const {
+    LightDevice here;
+    here.kind = kind;
+    here.position = at;
+    here.front = front;
+    const LightRoom* place = model.roomOf(here);
+    const bool isSwitch = kind.rfind("switch", 0) == 0;
+    for (const LightDevice& d : placed) {
+      if (d.kind != kind || d.position.Distance(at) >= 600.0 || model.roomOf(d) != place) continue;
+      if (!isSwitch) return true;
+      bool works = false;
+      for (const LightDevice& l : placed) {
+        if (std::find(l.switches.begin(), l.switches.end(), d.id) == l.switches.end()) continue;
+        works = true;
+        if (model.roomOf(l) == (purpose == "外灯のスイッチ" ? nullptr : &room)) return true;
+      }
+      if (!works) return true;
+    }
+    return false;
+  }
   RoomDeviceRow& add(const std::string& kind, const std::string& purpose, const gp_Pnt& at, const std::optional<gp_Dir>& front,
                      double height, const std::string& basis) {
     RoomDeviceRow r;
@@ -187,7 +209,7 @@ struct Maker {
       r.on = false;
       r.basis = "この室にすでに " + std::to_string(it->second) + " 個あります。" + r.basis;
     } else if ((kind == "ac_outdoor" && there.count("ac_indoor")) ||
-               std::any_of(placed.begin(), placed.end(), [&](const LightDevice& d) { return d.kind == kind && d.position.Distance(at) < 600.0; })) {
+               alreadyThere(kind, purpose, at, front)) {
       // Lane refcompare4: what a room has outside itself (the outdoor unit, the lamp over the entrance and its switch): once.
       r.on = false;
       r.basis = "すでに置いてあります。" + r.basis;

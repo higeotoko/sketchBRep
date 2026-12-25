@@ -251,7 +251,7 @@ void joineryForWork(const Document& document, draw::Table& table) {
     std::string glass = "―", rooms = "―";
     if (const auto it = words.find(row[mark]); !total(row) && it != words.end()) {
       if (!it->second.rooms.empty()) rooms = joined(it->second.rooms);
-      const bool inner = row[mark].rfind("W", 0) == 0;  // WD, WW: the inner walls'
+      const bool inner = it->second.inner;  // lane codereview4: not by the mark (an outer window may be marked 「W1」 by hand)
       glass = !it->second.glass.empty() ? joined(it->second.glass) : plain.count(row[mark]) || inner ? "―" : "未入力";
     }
     row.insert(row.begin() + static_cast<std::ptrdiff_t>(at) + 1, {glass, rooms});

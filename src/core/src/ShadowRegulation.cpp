@@ -205,7 +205,7 @@ ShadowMeasure shadowMeasure(const Document& document) {
   // 地階を除く階数: the floor levels (…FL, not the roof's R…), the ones marked 地階 left out, one per height.
   std::set<long long> heights;
   for (const FloorLevel& l : buildingStoreys(document)) {  // lane lawaudit1: one per storey, not RFL nor a loft's floor
-    if (levelIsBasement(l)) continue;
+    if (levelIsBasement(document, l)) continue;
     if (l.elevation < m.groundZ - 1000.0 && l.basement != "no") continue;  // well under the ground: a basement
     heights.insert(std::llround(l.elevation));
   }

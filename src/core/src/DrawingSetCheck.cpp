@@ -903,6 +903,15 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
     const auto& pages = drawings[name];
     const std::size_t first = pages.front();
     if (isFoundationPlan(name)) {
+      // Lane codereview4: the first storey's columns whose metal is not decided (N over 5.6, not evaluated), told whatever △ there are.
+      for (std::size_t p : pages) {
+        const auto words = wordsOf(set.sheets[p]);
+        const auto open = std::find_if(words.begin(), words.end(), [&](const Item* t) { return contains(t->text, "N値が 5.6 を超えるか未評価"); });
+        if (open == words.end()) continue;
+        add(first, "structure_missing", name + "に引き寄せ金物の決まっていない柱があります（「" + (*open)->text + "」）。耐力壁を分けるか、構造計算で金物を決めます。",
+            "引き寄せ金物", kExampleS3, std::nullopt, 0.0, "warning");
+        break;
+      }
       if (!anySymbol(pages, {"column_cut", "through_column", "frame_column", "column_both", "frame_through"}))
         structure(first, name + "に柱（管柱・通し柱）が描かれていません。アンカーボルトが耐力壁の両端・柱の脇にあるか図で確かめられません。", "柱",
                   kExampleS3);

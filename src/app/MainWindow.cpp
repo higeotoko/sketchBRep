@@ -9570,12 +9570,19 @@ void MainWindow::showSiteGroundDialog() {
   double ground = 0.0;
   for (const doc::FloorLevel& level : doc.settings().levels)
     if (level.name == "GL") ground = level.elevation;
-  if (selectedBuilding.empty() && (outline.empty() || outline == site->outline || !doc.siteBoundaryGeometry(outline))) {
+  // Lane codereview4: a line or a face drawn to be the outline, that does not close or crosses itself, is refused below: not the one
+  // given before in its place without a word.
+  const auto* chosen = selection_.size() == 1 ? doc.find(selection_.front()) : nullptr;
+  const bool drawnOutline = chosen && chosen->id != site->outline && !chosen->attributes.count("kind") &&
+                            (chosen->kind() == doc::ObjectKind::Curve || chosen->kind() == doc::ObjectKind::Face);
+  if (selectedBuilding.empty() && !drawnOutline && (outline.empty() || outline == site->outline || !doc.siteBoundaryGeometry(outline))) {
     if (previous && doc.siteBoundaryGeometry(previous->outline)) {
       outline = previous->outline;
     } else {
-      // Drawn already: the last plain outline on the ground within the site (under the walls it can hardly be clicked).
+      // Drawn already: the one plain outline on the ground within the site (under the walls it can hardly be clicked). Lane
+      // codereview4: of several (a parking space, a terrace) the last was taken, and its heights made the 地盤面: which one is asked.
       outline.clear();
+      int candidates = 0;
       const auto siteBox = doc.find(site->outline) ? doc.worldBounds(*doc.find(site->outline)) : Bnd_Box();
       for (const auto& o : doc.objects()) {
         if (o.id == site->outline || o.attributes.count("kind") || !o.parent.empty() || !doc.isVisible(o.id)) continue;
@@ -9584,7 +9591,12 @@ void MainWindow::showSiteGroundDialog() {
         if (box.IsVoid() || siteBox.IsVoid() || std::abs(box.CornerMin().Z() - ground) > 1000 || box.CornerMin().X() < siteBox.CornerMin().X() - 1 ||
             box.CornerMin().Y() < siteBox.CornerMin().Y() - 1 || box.CornerMax().X() > siteBox.CornerMax().X() + 1 || box.CornerMax().Y() > siteBox.CornerMax().Y() + 1)
           continue;
-        if (doc.siteBoundaryGeometry(o.id)) outline = o.id;
+        if (doc.siteBoundaryGeometry(o.id)) outline = o.id, ++candidates;
+      }
+      if (candidates > 1) {
+        showPlanAt(ground, QStringLiteral("GL"));
+        reportError(tr("敷地の中に閉じた輪郭が %1 つあります。建物が地面に接する輪郭を1つ選んでから、もう一度押します").arg(candidates));
+        return;
       }
     }
     if (outline.empty() || outline == site->outline) {
@@ -12704,12 +12716,20 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
     std::map<doc::ObjectId, std::vector<std::size_t>> at{{host, {static_cast<std::size_t>(index)}}};
     for (const auto* r : others) at[r->host].push_back(r->index);
     std::vector<doc::EnvelopeEdit> frames;
+    // Lane codereview4: the frame of the opening itself as it is chosen (「未入力」 too); the others' only where none is given.
+    const std::string chosenFrame = frame->currentData().toString().toStdString();
     for (const auto& [wall, indices] : at)
       for (const std::size_t i : indices) {
+        const bool itself = wall == host && static_cast<int>(i) == index;
+        if (itself ? frame->currentData().toString() == frameBefore
+                   : chosenFrame.empty() || std::any_of(others.begin(), others.end(), [&](const doc::OpeningRow* r) {
+                       return r->host == wall && r->index == i && !doc::envelopeFrameOf(modeler_.document(), wall, r->openingId).empty();
+                     }))
+          continue;
         doc::EnvelopeEdit edit;
         edit.id = wall;
         edit.index = i;
-        edit.frame = frame->currentData().toString().toStdString();
+        edit.frame = chosenFrame;
         frames.push_back(std::move(edit));
       }
     modeler_.history().beginGroup("Opening Performance");
@@ -12720,7 +12740,7 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
                                             shading->currentData().toString().toStdString());
       if (!done) break;
     }
-    if (done && frame->currentIndex() > 0) done = doc::setEnvelopeInputs(modeler_, frames);
+    if (done && !frames.empty()) done = doc::setEnvelopeInputs(modeler_, frames);
     if (done) modeler_.history().endGroup();
     else modeler_.history().abortGroup();
     if (report(done)) setStatus(tr("開口 %1 か所の性能を決めました（Ctrl+Z で戻せます）").arg(others.size() + 1));

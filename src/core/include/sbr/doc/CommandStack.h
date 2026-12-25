@@ -77,6 +77,8 @@ class CommandStack {
   void abortTo(int depth);
   bool inGroup() const { return groupDepth_ > 0; }
   int groupDepth() const { return groupDepth_; }
+  // Whether the open group (all its levels) has changed anything so far; false outside one.
+  bool groupChanged() const;
   // Object changes gathered so far by the open group (0 outside one): the
   // part of a step's budget already spent by earlier commands of it.
   std::size_t groupObjectChanges() const { return group_ ? group_->deltas.size() : 0; }
