@@ -524,7 +524,7 @@ Status applySash(Modeler& modeler, const ObjectId& host, std::size_t index, cons
   nlohmann::json before = nlohmann::json::object();
   if (const nlohmann::json old = attributeJson(*object, "opening_fittings"); old.contains(key) && old.at(key).is_object()) {
     before = old.at(key);
-    for (const char* hand : {"hinge", "swing", "slide"})
+    for (const char* hand : {"hinge", "swing", "slide", "fold"})
       if (before.contains(hand) && !(productSwing.size() && std::string(hand) == "swing")) fitting[hand] = before.at(hand);
   }
   // docs/lanes/sash.md (3): the hand ordered goes on the opening (said when it changes the way it opened); without one,
@@ -549,9 +549,6 @@ Status applySash(Modeler& modeler, const ObjectId& host, std::size_t index, cons
               (productSwing == "out" ? "内開き" : "外開き") + "を変えました";
   }
   if (said) *said = note;
-  std::string mark;
-  if (const nlohmann::json marks = attributeJson(*object, "opening_marks"); marks.contains(key) && marks.at(key).is_object())
-    mark = marks.at(key).value("mark", std::string());
 
   CommandStack& history = modeler.history();
   history.beginGroup("Sash Product");
@@ -565,7 +562,7 @@ Status applySash(Modeler& modeler, const ObjectId& host, std::size_t index, cons
     return fail(Status::failure(s.error()));
   const std::string productNo =
       r.product->productNo + (choice.hand.empty() ? std::string() : choice.hand == "L" ? "（L）" : "（R）");
-  if (const Status s = modeler.setOpeningMarks(host, {index}, mark, clip(productNo, 120)); !s) return fail(s);
+  if (const Status s = modeler.setOpeningMarks(host, {index}, std::nullopt, clip(productNo, 120)); !s) return fail(s);
   const nlohmann::json fireNow = attributeJson(*object, "opening_fire");
   if (!r.glass) {  // 室内建具 (docs/lanes/sash.md (3)): no U, η, ventilation or 防火設備; an old fire record goes
     if (fireNow.contains(key))

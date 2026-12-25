@@ -707,8 +707,8 @@ void Document::touch(const ObjectId& id) {
 }
 
 std::optional<std::vector<ObjectId>> Document::changedSince(std::uint64_t sequence) const {
-  if (sequence < fullChangeSequence_) return std::nullopt;
-  if (sequence >= sequence_) return std::vector<ObjectId>{};
+  if (sequence < fullChangeSequence_ || sequence > sequence_) return std::nullopt;  // (past the last: of another run)
+  if (sequence == sequence_) return std::vector<ObjectId>{};
   if (log_.empty() || log_.front().sequence > sequence + 1) return std::nullopt;
   std::vector<ObjectId> ids;
   auto it = std::lower_bound(log_.begin(), log_.end(), sequence + 1,

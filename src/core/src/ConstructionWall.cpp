@@ -230,9 +230,9 @@ json quarterBalance(const doc::Document& d, const json& in, const json& rows, co
         // area (lean_to_area_m2, else this floor's area less the upper floor's). A value given by hand (lean_to_cm_m2) wins.
         std::optional<double> leanLw;
         std::string leanBasis, leanMissing;
-        if (f.contains("lean_to_cm_m2") && f.at("lean_to_cm_m2").get<double>() > 0) {
+        if (f.contains("lean_to_cm_m2") && f.at("lean_to_cm_m2").is_number() && f.at("lean_to_cm_m2").get<double>() > 0) {
           leanLw = f.at("lean_to_cm_m2").get<double>();
-          const std::string from = f.value("lean_to_source", std::string());
+          const std::string from = f.contains("lean_to_source") && f.at("lean_to_source").is_string() ? f.at("lean_to_source").get<std::string>() : std::string();
           leanBasis = "下屋（上の階が載らない側端部分）：平屋としての値（入力の値。出典：" + (from.empty() ? std::string("未入力") : from) +
                       "。確認申請・審査マニュアル p.99 図3-18）";
           // docs/lanes/smallfix4.md (A1-9): the sum from the model still shown beside it (stage 7's 下屋の重さ row says

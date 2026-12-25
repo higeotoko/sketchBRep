@@ -1024,7 +1024,7 @@ nlohmann::json addBearingWall(doc::Modeler& m, const nlohmann::json& a) {
   static struct {
     const doc::Modeler* m = nullptr;
     long long revision = -1;
-    std::uint64_t sequence = 0;
+    std::uint64_t stamp = 0;  // Document::modelStamp(), never the same for two states (lane fuzz2: a preview's copy has the same address and counts)
     std::string args;
     std::optional<Trial> trial;
   } kept;
@@ -1032,12 +1032,12 @@ nlohmann::json addBearingWall(doc::Modeler& m, const nlohmann::json& a) {
   for (const char* k : {"preview", "expected_revision"}) key.erase(k);
   Trial t;
   try {
-    if (kept.trial && kept.m == &m && kept.revision == m.history().revision() && kept.sequence == m.document().sequence() &&
+    if (kept.trial && kept.m == &m && kept.revision == m.history().revision() && kept.stamp == m.document().modelStamp() &&
         kept.args == key.dump())
       t = *kept.trial;
     else {
       t = trial(m, a);
-      kept = {&m, m.history().revision(), m.document().sequence(), key.dump(), t};
+      kept = {&m, m.history().revision(), m.document().modelStamp(), key.dump(), t};
     }
   } catch (const Refused& r) {
     if (!preview) throw std::runtime_error(refusalText(r.list));

@@ -805,6 +805,13 @@ Result<ObjectId> addPorch(Modeler& m, const PorchSpec& spec, const Object* was) 
     o.attributes = was->attributes;  // what else was put on it (a tag, a material name) stays
     o.layer = was->layer;
     o.name = was->name;
+    o.material = was->material;  // lane fuzz2: these and its group too
+    o.color = was->color;
+    o.visible = was->visible;
+    if (!was->parent.empty() && m.document().find(was->parent)) {
+      o.parent = was->parent;
+      o.transform = m.document().parentTransform(*was).Inverted();
+    }
   } else {
     o.name = m.freshName(!spec.name.empty() ? spec.name : spec.type == "ground" ? "外の段" : spec.type == "slope" ? "スロープ" : "ポーチ");
   }

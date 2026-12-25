@@ -227,6 +227,41 @@ void CommandStack::record(Command command) {
   onRecorded_(seen);
 }
 
+namespace {
+// A later change of an object (definition, material) taken into a list with one change for each: its state before the first
+// and after the last. Lane fuzz2: one deleted now is undone from where it was at this moment (the list goes backwards), not
+// from where its first change was, or several come back in another order.
+template <class Delta>
+void takeIn(std::vector<Delta>& list, std::unordered_map<std::string, std::size_t>& where, Delta d) {
+  const auto [it, fresh] = where.emplace(d.id, list.size());
+  if (fresh) {
+    list.push_back(std::move(d));
+    return;
+  }
+  Delta& had = list[it->second];
+  if (had.before && had.after && !d.after) {
+    d.before = std::move(had.before);
+    had.before.reset();  // (nothing left of it here: taken out by the caller)
+    had.after.reset();
+    it->second = list.size();
+    list.push_back(std::move(d));
+  } else {
+    had.after = std::move(d.after);
+  }
+}
+template <class Delta>
+void dropEmpty(std::vector<Delta>& list) {  // created and removed again: nothing to restore
+  list.erase(std::remove_if(list.begin(), list.end(), [](const Delta& d) { return !d.before && !d.after; }), list.end());
+}
+template <class Delta>
+void mergeInto(std::vector<Delta>& list, std::vector<Delta>& later) {
+  std::unordered_map<std::string, std::size_t> where;  // (looking each up in the list was quadratic for large steps)
+  for (std::size_t i = 0; i < list.size(); ++i) where.emplace(list[i].id, i);
+  for (Delta& d : later) takeIn(list, where, std::move(d));
+  dropEmpty(list);
+}
+}  // namespace
+
 void CommandStack::recordStep(Command command) {
   if (trial_ && !trial_->redoTaken) {
     trial_->redo = std::move(redo_);
@@ -242,40 +277,9 @@ void CommandStack::recordStep(Command command) {
       trial_->amendedRevision = undoRevisions_.back();
     }
     Command& last = undo_.back();
-    // By id (looking each up in the list was quadratic for large steps).
-    std::unordered_map<ObjectId, std::size_t> where;
-    for (std::size_t i = 0; i < last.deltas.size(); ++i) where.emplace(last.deltas[i].id, i);
-    for (ObjectDelta& d : command.deltas) {
-      const auto it = where.find(d.id);
-      if (it == where.end()) {
-        where.emplace(d.id, last.deltas.size());
-        last.deltas.push_back(std::move(d));
-      } else {
-        last.deltas[it->second].after = std::move(d.after);
-      }
-    }
-    // Created and removed again within the step: nothing to restore.
-    last.deltas.erase(std::remove_if(last.deltas.begin(), last.deltas.end(),
-                                     [](const ObjectDelta& e) { return !e.before && !e.after; }),
-                      last.deltas.end());
-    for (DefinitionDelta& d : command.definitionDeltas) {
-      auto it = std::find_if(last.definitionDeltas.begin(), last.definitionDeltas.end(),
-                             [&](const DefinitionDelta& e) { return e.id == d.id; });
-      if (it == last.definitionDeltas.end()) {
-        last.definitionDeltas.push_back(std::move(d));
-      } else {
-        it->after = std::move(d.after);
-      }
-    }
-    for (MaterialDelta& d : command.materialDeltas) {
-      auto it = std::find_if(last.materialDeltas.begin(), last.materialDeltas.end(),
-                             [&](const MaterialDelta& e) { return e.id == d.id; });
-      if (it == last.materialDeltas.end()) {
-        last.materialDeltas.push_back(std::move(d));
-      } else {
-        it->after = std::move(d.after);
-      }
-    }
+    mergeInto(last.deltas, command.deltas);
+    mergeInto(last.definitionDeltas, command.definitionDeltas);
+    mergeInto(last.materialDeltas, command.materialDeltas);
     if (command.settings) {
       if (last.settings) {
         last.settings->after = command.settings->after;
@@ -300,6 +304,7 @@ void CommandStack::recordStep(Command command) {
       trial_->dropped.push_back(std::move(undo_.front()));
       trial_->droppedRevisions.push_back(undoRevisions_.front());
     }
+    baseRevision_ = undoRevisions_.front();
     undo_.erase(undo_.begin());
     undoRevisions_.erase(undoRevisions_.begin());
   }
@@ -355,23 +360,13 @@ void CommandStack::compress(Command& command) {
   // One change per object, definition and material: its state before the
   // group's first change and after its last (a batch moving one wall a
   // hundred times kept a hundred wall shapes for one undo). Each stays
-  // where its first change was, so undoing in reverse order restores
+  // where its first change was (a deletion: where it was deleted), so undoing in reverse order restores
   // what was there before as before; created and removed again: nothing.
   auto merge = [](auto& list) {
     using Delta = typename std::decay_t<decltype(list)>::value_type;
-    std::unordered_map<std::string, std::size_t> first;
     std::vector<Delta> out;
     out.reserve(list.size());
-    for (Delta& d : list) {
-      const auto [it, fresh] = first.emplace(d.id, out.size());
-      if (fresh) {
-        out.push_back(std::move(d));
-      } else {
-        out[it->second].after = std::move(d.after);
-      }
-    }
-    out.erase(std::remove_if(out.begin(), out.end(), [](const Delta& d) { return !d.before && !d.after; }),
-              out.end());
+    mergeInto(out, list);
     list = std::move(out);
   };
   merge(command.deltas);
@@ -425,6 +420,7 @@ void CommandStack::beginTrial() {
   if (groupDepth_ > 0 || trial_) return;
   trial_.emplace();
   trial_->revision = revision_;
+  trial_->baseRevision = baseRevision_;
   trial_->settings = PersistentSettings::of(document_.settings());
 }
 
@@ -434,7 +430,7 @@ void CommandStack::endTrial(bool keep) {
   trial_.reset();
   // A command that did its work again to the same end (walls fitted to the same roof) is no step: one Ctrl+Z would do nothing,
   // and what could be redone would be gone.
-  if (keep && (trial.steps == 0 || trial.amended || !trial.dropped.empty() || trial.steps > undo_.size() ||
+  if (keep && (trial.steps == 0 || trial.amended || trial.steps > undo_.size() ||
                !std::all_of(undo_.end() - static_cast<std::ptrdiff_t>(trial.steps), undo_.end(), changesNothing)))
     return;
   for (; trial.steps > 0 && !undo_.empty(); --trial.steps) {
@@ -460,6 +456,7 @@ void CommandStack::endTrial(bool keep) {
     redoRevisions_ = std::move(trial.redoRevisions);
   }
   revision_ = trial.revision;
+  baseRevision_ = trial.baseRevision;
   applySettings(document_, trial.settings);
 }
 
@@ -472,7 +469,7 @@ bool CommandStack::undo() {
   applyBefore(command);
   redo_.push_back(std::move(command));
   redoRevisions_.push_back(rev);
-  revision_ = undoRevisions_.empty() ? 0 : undoRevisions_.back();
+  revision_ = undoRevisions_.empty() ? baseRevision_ : undoRevisions_.back();
   return true;
 }
 
@@ -500,7 +497,14 @@ void CommandStack::clear() {
   undoRevisions_.clear();
   redoRevisions_.clear();
   revision_ = 0;
+  baseRevision_ = 0;
   cleanMarker_ = 0;
+}
+
+void CommandStack::startAt(long long revision) {
+  clear();
+  revision_ = baseRevision_ = cleanMarker_ = revision;
+  nextRevision_ = std::max(nextRevision_, revision + 1);
 }
 
 }  // namespace sbr::doc

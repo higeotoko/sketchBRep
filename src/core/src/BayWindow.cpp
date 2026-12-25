@@ -262,9 +262,11 @@ Result<TopoDS_Shape> solidOf(const BayWindowSpec& s, const Seat& seat, const Lay
                             seat.along * (u1 - u0)));
     } else {
       // The roof's plan under a sloping plane (a wedge larger than it everywhere but at its top).
-      const double lo = l.ceilingZ - 100.0, far = reach + 2000.0;
-      const TopoDS_Shape wedge = prism({seat.at({u0 - 100.0, -100.0}, lo), seat.at({u0 - 100.0, far}, lo),
-                                        seat.at({u0 - 100.0, far}, std::max(lo + 10.0, slope(far))),
+      // Lane fuzz2: its foot goes as low as the plane does (the foot stayed and the plane was tilted up instead: the roof
+      // stood higher than its top_z and its edge thicker than its thickness).
+      const double beyond = reach + 2000.0, lo = std::min(l.ceilingZ - 100.0, slope(beyond) - 10.0);
+      const TopoDS_Shape wedge = prism({seat.at({u0 - 100.0, -100.0}, lo), seat.at({u0 - 100.0, beyond}, lo),
+                                        seat.at({u0 - 100.0, beyond}, slope(beyond)),
                                         seat.at({u0 - 100.0, -100.0}, slope(-100.0))},
                                        seat.along * (u1 - u0 + 200.0));
       const TopoDS_Shape block = upright(seat, l.roof, l.ceilingZ, top + 50.0);
@@ -540,6 +542,9 @@ Result<ObjectId> addBayWindow(Modeler& m, BayWindowSpec spec, const Object* was)
     o.attributes = was->attributes;  // what else was put on it (a tag, a material name) stays
     o.layer = was->layer;
     o.name = was->name;
+    o.material = was->material;  // lane fuzz2
+    o.color = was->color;
+    o.visible = was->visible;
   } else {
     o.name = m.freshName(!spec.name.empty() ? spec.name : "出窓");
   }

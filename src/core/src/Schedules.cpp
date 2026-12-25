@@ -291,6 +291,11 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
     std::map<std::string, std::string> sashWays;  // lane smoke2: the catalog's way of opening (FIX, 上げ下げ ...)
     if (!attribute(o, "opening_sash").empty())
       for (const OpeningSash& s : openingSashes(document, o.id)) {
+        // Lane fuzz2: the product decides while the opening has its kind of fitting; given another one since, it does not.
+        const SashProduct* chosen = sashProduct(s.choice.product);
+        const nlohmann::json its = chosen ? nlohmann::json::parse(chosen->fitting, nullptr, false) : nlohmann::json();
+        const auto now = fittings.find(s.openingId);
+        if (its.is_object() && (now == fittings.end() || !now->is_object() || now->value("type", std::string()) != its.value("type", std::string()))) continue;
         if (!s.stale && s.noGlass) withoutGlass[s.openingId] = s.label;
         if (!s.stale)
           if (const SashProduct* p = sashProduct(s.choice.product); p && !p->openingWay.empty())

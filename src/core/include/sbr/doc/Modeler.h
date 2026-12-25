@@ -1161,7 +1161,8 @@ class Modeler {
   // ids as attribute "opening_marks" on the host, and used by the schedule and the plan tags
   // instead of the mark worked out from kind and size. Both empty: back to the worked-out
   // mark. Applies to `indices` (1-based, all when empty). One undo step.
-  Status setOpeningMarks(const ObjectId& host, const std::vector<std::size_t>& indices, const std::string& mark,
+  // (`mark` nullopt: the mark, and whether it is fixed, stay as they are.)
+  Status setOpeningMarks(const ObjectId& host, const std::vector<std::size_t>& indices, const std::optional<std::string>& mark,
                          const std::string& product);
   // Lane persona3a (K-08): the marks as they are now kept (each opening without a mark of its own gets its worked-out
   // mark, marked "fixed" in "opening_marks"), so that drawings already given out keep their marks when the house is

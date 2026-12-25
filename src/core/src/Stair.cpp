@@ -55,6 +55,8 @@ Result<Layout> layout(const StairSpec& spec) {
   if (!(spec.rise >= 100.0) || !std::isfinite(spec.rise)) return L::failure("A stair climbs at least 100");
   if (!(spec.riserLimit >= 50.0)) return L::failure("The riser limit is at least 50");
   if (spec.risers < 0 || spec.risers > 200) return L::failure("The number of risers is 0 (automatic) to 200");
+  if (spec.risers == 0 && spec.rise / spec.riserLimit > 200.0)  // lane fuzz2
+    return L::failure("This rise needs more than 200 risers: check the rise (mm) and the riser limit");
   if (spec.style != "block" && spec.style != "boards") return L::failure("Stair style: block or boards");
   if (spec.handrail != "none" && spec.handrail != "left" && spec.handrail != "right" && spec.handrail != "both")
     return L::failure("Handrail: none, left, right or both");
