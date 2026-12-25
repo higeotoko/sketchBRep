@@ -175,6 +175,13 @@ struct SiteRoadEdge {
   bool first = false;  // the first road (SiteBoundary::road)
 };
 
+// Lane lawsafe1: whether a road's kind (words of one's own are possible) says 法第42条第2項: 「2項」「２項」「二項」「みなし道路」.
+bool secondParagraphRoad(const std::string& kind);
+// 法第43条第1項: every road's 接する長さ given and none 2 m: the words (要確認: 第2項's 認定・許可); empty when not so.
+std::string roadContactIssue(const std::vector<SiteRoadEdge>& roads);
+// A 法42条2項 road without its width: its setback part is still in the 敷地面積 (令第2条第1項第1号 ただし書).
+bool setbackNotTaken(const SiteBoundary& site);
+
 // Lane draw5 (法第42条第2項): the setback is taken as 2 m from the centre line; the 3 m of a district 特定行政庁 designated
 // under 同条第1項 (幅員 6 m) and the one-sided setback (a cliff, river or railway opposite) are not known from the input:
 // said wherever a setback was taken off (the 敷地面積求積図, the 計画概要).

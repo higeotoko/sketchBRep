@@ -153,9 +153,10 @@ FireRoomFindings fireRoomFindings(const Document& document, const ObjectId& room
     f.lines.push_back("室の範囲（床面積）を読めないので、令第20条の3 第1項第二号・第三号は見ていません");
   } else {
     const RoomRow& room = in->room;
-    const bool kitchen = isKitchenRoom(room);
+    // Lane lawsafe1: a room with a こんろ (only such come here) is a 調理室 until the person says 「調理室以外」, whatever its name.
+    const bool kitchen = room.fireRoom != "other";
     const std::string assumed = room.fireRoom.empty()
-        ? std::string("（室名から") + (kitchen ? "調理室" : "調理室以外") + "とみなしました。室のプロパティの「火を使用する室」で選べます）"
+        ? std::string(isKitchenRoom(room) ? "（室名から" : "（こんろがあるので") + "調理室とみなしました。室のプロパティの「火を使用する室」で選べます）"
         : std::string();
     const double floor = room.centreArea / 1e6, open = in->ventilationArea / 1e6;
     std::string openText = "窓などの換気の面積 " + fixed(open, 2) + "㎡";
@@ -166,7 +167,8 @@ FireRoomFindings fireRoomFindings(const Document& document, const ObjectId& room
       const auto outline = projectOutline(document);
       const auto use = outline.find("main_use");
       const std::string mainUse = use == outline.end() ? std::string() : use->second;
-      const double total = areaTable(document).legalTotal / 1e6;
+      const AreaTable areas = areaTable(document);
+      const double total = areas.legalTotal / 1e6;
       std::vector<std::string> fails;
       if (mainUse.find("一戸建") == std::string::npos) {
         if (mainUse.find("住宅") != std::string::npos)
@@ -174,8 +176,10 @@ FireRoomFindings fireRoomFindings(const Document& document, const ObjectId& room
         else
           fails.push_back(mainUse.empty() ? std::string("計画概要の主要用途が空です（一戸建ての住宅なら延べ面積で見ます）")
                                           : "主要用途「" + mainUse + "」は住宅ではありません");
-      } else if (!(total > 0) || total > 100.0 + 1e-9) {
+      } else if (total > 100.0 + 1e-9) {
         fails.push_back("延べ面積 " + fixed(total, 2) + "㎡ が 100㎡ を超えます");
+      } else if (!legalFloorKnown(areas) || !(total > 0)) {  // lane lawsafe1: a storey that cannot be read is not 0 m²
+        fails.push_back("延べ面積を出せません（床面積の無い階があります。面積の表で確かめます）");
       }
       if (heatKw > 12.0 + 1e-9) fails.push_back(heat + " が 12kW を超えます");
       if (open + 1e-12 < need) fails.push_back(openText + " が 床面積 " + fixed(writtenRoomArea(room), 2) + "㎡ の 1/10（0.8㎡ 未満なら 0.8㎡）= " + fixed(need, 2) + "㎡ に足りません");

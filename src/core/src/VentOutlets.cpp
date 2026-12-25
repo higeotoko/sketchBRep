@@ -33,6 +33,26 @@ Status setDeviceOutsideGuard(Modeler& modeler, const ObjectId& id, const std::st
   return modeler.setAttribute({id}, "device_outside_guard", words);
 }
 
+Status setDeviceAirwork(Modeler& modeler, const ObjectId& id, const std::optional<std::string>& product, const std::optional<std::string>& duct) {
+  const Object* o = modeler.document().find(id);
+  if (!o || attr(*o, "kind") != "device") return Status::failure("Not a device");
+  if (!opensOutside(attr(*o, "device"))) return Status::failure("品番と口径は、給気口・換気扇・レンジフードに入れます");
+  const std::pair<const char*, const std::optional<std::string>*> given[] = {{"device_product", &product}, {"device_duct", &duct}};
+  for (const auto& [key, words] : given)
+    if (*words && ((*words)->size() > 300 || (*words)->find_first_of("\r\n") != std::string::npos)) return Status::failure("品番と口径は1行、100 字までです");
+  modeler.history().beginGroup("Edit device");
+  for (const auto& [key, words] : given) {
+    const Object* now = modeler.document().find(id);
+    if (!*words || attr(*now, key) == **words) continue;
+    if (const Status done = modeler.setAttribute({id}, key, **words); !done) {
+      modeler.history().abortGroup();
+      return done;
+    }
+  }
+  modeler.history().endGroup();
+  return Status::success();
+}
+
 std::vector<VentOutlet> ventOutlets(const Document& document) {
   std::vector<VentOutlet> out;
   const auto rooms = Modeler::roomsIn(document);
@@ -44,7 +64,7 @@ std::vector<VentOutlet> ventOutlets(const Document& document) {
     v.kind = v.label = d.kind;
     for (const auto& [key, label] : Modeler::deviceKinds())
       if (key == d.kind) v.label = label;
-    if (const Object* o = document.find(d.id)) v.guard = attr(*o, "device_outside_guard");
+    if (const Object* o = document.find(d.id)) v.guard = attr(*o, "device_outside_guard"), v.product = attr(*o, "device_product"), v.duct = attr(*o, "device_duct");
     const RoomInfo* best = nullptr;  // the highest floor under it
     for (const RoomInfo& r : rooms)
       if (r.closed && r.centre.size() >= 3 && r.at.Z() < d.position.Z() + 50.0 && insidePlan(r.centre, d.position.X(), d.position.Y()) &&

@@ -14,6 +14,7 @@
 
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Fixtures.h"
+#include "sbr/doc/Lighting.h"
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
@@ -153,10 +154,14 @@ const std::vector<std::pair<std::string, std::string>>& runSystems() {
   static const std::vector<std::pair<std::string, std::string>> all = [] {
     auto out = pipeSystems();
     out.push_back({"power", "電気配線"});
+    out.push_back({"duct", "ダクト"});  // lane refcompare5
+    out.push_back({"refrigerant", "冷媒管"});
     return out;
   }();
   return all;
 }
+
+bool isAirRun(const std::string& system) { return system == "duct" || system == "refrigerant"; }
 
 std::string runSystemLabel(const std::string& system) {
   for (const auto& [key, label] : runSystems())
@@ -192,11 +197,28 @@ std::vector<PipeRun> pipeRunsIn(const Document& document) {
   return out;
 }
 
+std::vector<PipeRun> serviceRunsIn(const Document& document) {
+  std::vector<PipeRun> out = pipeRunsIn(document);
+  out.erase(std::remove_if(out.begin(), out.end(), [](const PipeRun& r) { return isAirRun(r.system); }), out.end());
+  return out;
+}
+
 namespace {
+// Lane refcompare5: what a duct or a refrigerant line joins: the ventilation's devices, the air conditioners.
+std::vector<EndPoint> airEndPoints(const Document& document, const std::string& system) {
+  std::vector<EndPoint> out;
+  for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
+    const LightDeviceKind* light = lightDeviceKind(d.kind);
+    const bool conditioner = light && light->group == "air";
+    const bool vent = d.kind == "exhaust_fan" || d.kind == "range_hood" || d.kind == "supply_vent";
+    if (system == "refrigerant" ? conditioner : conditioner || vent) out.push_back({d.id, d.kind, d.position.X(), d.position.Y()});
+  }
+  return out;
+}
 Status checkRun(const std::string& system, const std::vector<std::string*>& texts) {
   const auto& systems = runSystems();
   if (std::none_of(systems.begin(), systems.end(), [&](const auto& s) { return s.first == system; }))
-    return Status::failure("系統は service・water・hot_water・drain・vent・gas・power（電気配線）のどれかです: " + system);
+    return Status::failure("系統は service・water・hot_water・drain・vent・gas・power（電気配線）・duct（ダクト）・refrigerant（冷媒管）のどれかです: " + system);
   for (const std::string* t : texts)
     if (t->size() > 300 || t->find_first_of("\r\n") != std::string::npos) return Status::failure("管径・部位・勾配・備考は1行、100 字までです");
   return Status::success();
@@ -211,7 +233,7 @@ Result<ObjectId> addPipeRun(Modeler& modeler, const PipeRunInput& given) {
     if (points.empty() || points.back().Distance(p) > 1.0) points.push_back(p);
   if (points.size() < 2) return Result<ObjectId>::failure("経路は 2 点以上（長さのある線）で引きます");
   if (!r.slope.empty() && !slopeOf(r.slope)) return Result<ObjectId>::failure("勾配は「1/100」の形です: " + r.slope);
-  const auto ends = endPoints(modeler.document());
+  const auto ends = isAirRun(r.system) ? airEndPoints(modeler.document(), r.system) : endPoints(modeler.document());
   if (r.from.empty()) r.from = nearestEnd(ends, points.front());
   if (r.to.empty()) r.to = nearestEnd(ends, points.back());
   if (r.to == r.from) r.to.clear();

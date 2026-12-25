@@ -384,6 +384,23 @@ TEST_F(IfcExport, AHouseIsWrittenWithItsStoreysPartsAndRelations) {
   ASSERT_EQ(ifc.of("IFCSTAIR").size(), 1u);
   EXPECT_EQ(ifc.at(ifc.of("IFCSTAIR")[0]).args[8], ".QUARTER_WINDING_STAIR.");
   EXPECT_NEAR(ifc.volume(ifc.of("IFCSTAIR")[0]), volume(stair), 1e-6 * volume(stair));
+  // Lane exchange2: their volumes as quantities too, and the block's.
+  const auto told = [&](const char* type) {
+    double m3 = -1;
+    for (const int r : ifc.of("IFCRELDEFINESBYPROPERTIES")) {
+      const auto& a = ifc.at(r).args;
+      const auto to = refsIn(a[4]);
+      if (std::find(to.begin(), to.end(), ifc.of(type)[0]) == to.end()) continue;
+      const Entity& set = ifc.at(refsIn(a[5])[0]);
+      if (set.type != "IFCELEMENTQUANTITY") continue;
+      for (const int q : refsIn(set.args[5]))
+        if (ifc.at(q).type == "IFCQUANTITYVOLUME") m3 = std::stod(ifc.at(q).args[3]);
+    }
+    return m3;
+  };
+  EXPECT_NEAR(told("IFCROOF"), volume(roof) / 1e9, 1e-6);
+  EXPECT_NEAR(told("IFCSTAIR"), volume(stair) / 1e9, 1e-6);
+  EXPECT_NEAR(told("IFCBUILDINGELEMENTPROXY"), 0.125, 1e-6);
 
   // Each opening voids its own wall; the window and the door fill their openings.
   const int south = ifc.named("IFCWALL", name(walls[0])), east = ifc.named("IFCWALL", name(walls[1]));

@@ -232,8 +232,10 @@ void PermitWorkflowPanel::Reading::readSiteChecks() {
           partial = true;
         }
       }
-      rows_.push_back({roadLabel, partial ? translated("入力不足") : entered, lines.join(QStringLiteral("\n")),
-                       roadEdit, Action::SavedRoad, partial});
+      const std::string touching = doc::roadContactIssue(roads);  // lane lawsafe1
+      if (!touching.empty()) lines << QString::fromStdString(touching);
+      rows_.push_back({roadLabel, partial ? translated("入力不足") : !touching.empty() ? translated("要確認") : entered, lines.join(QStringLiteral("\n")),
+                       roadEdit, Action::SavedRoad, partial || !touching.empty()});
     }
 
     const auto& ground = site->ground;

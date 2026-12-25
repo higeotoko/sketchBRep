@@ -227,13 +227,16 @@ SitePassageReview sitePassageReview(const Document& document) {
   SitePassageReview out;
   // 令第127条 → 法第35条.
   const int storeys = static_cast<int>(buildingStoreys(document).size());  // lane codereview2: the one count of every article (not RFL, nor a frame's second 1FL)
-  const double total = areaTable(document).legalTotal / 1e6;
+  const AreaTable areas = areaTable(document);
+  const double total = areas.legalTotal / 1e6;
+  const bool areaKnown = legalFloorKnown(areas);  // lane lawsafe1: not a part of the storeys as the whole
   std::vector<std::string> why, open;
   if (storeys >= 3) why.push_back("階数 " + std::to_string(storeys));
   if (total > 1000.0) why.push_back("延べ面積 1,000 m² 超");
   // Lane codereview2: nothing to count is not 「対象外」.
   if (storeys == 0) open.push_back("階数（階のレベル）が未入力");
   if (total <= 0) open.push_back("延べ面積が出ない（壁で閉じた階が無い）");
+  else if (!areaKnown) open.push_back("床面積を読めない階がある（壁の囲いを閉じる）");
   {
     const auto outline = projectOutline(document);
     const auto it = outline.find("main_use");
@@ -253,6 +256,10 @@ SitePassageReview sitePassageReview(const Document& document) {
     const WindowlessRooms daylight = daylightWindowlessRooms(document);
     if (!daylight.windowless.empty()) why.push_back("採光の無窓の居室（令第116条の2第1項第一号）：" + daylight.windowless);
     if (!daylight.unknown.empty()) open.push_back("採光の無窓か決められない居室：" + daylight.unknown);
+    std::string undecided;  // lane lawsafe1: as the row of 令第117条
+    for (const RoomRow& r : roomSchedule(document).rows)
+      if (r.daylightKind.empty() && !namedAsVoid(r.name)) undecided += (undecided.empty() ? "" : "、") + r.name;
+    if (!undecided.empty()) open.push_back("居室の区分が決まっていない室：" + undecided);
     std::string windowless, unknown;
     for (const SmokeRoom& r : smokeWindowlessReview(document).rooms) {
       if (r.state == "無窓") windowless += (windowless.empty() ? "" : "、") + r.name;
@@ -268,7 +275,7 @@ SitePassageReview sitePassageReview(const Document& document) {
   };
   out.applies = !why.empty() ? "適用" : !open.empty() ? "未判定" : "対象外";
   out.reason = !why.empty() ? joined(why) : !open.empty() ? joined(open) : "法第35条に掲げる建築物に当たりません（階数・延べ面積・用途・無窓の居室から）";
-  const bool small = storeys > 0 && storeys <= 3 && total > 0 && total < 200.0;
+  const bool small = areaKnown && storeys > 0 && storeys <= 3 && total > 0 && total < 200.0;
   out.requiredMm = small ? 900.0 : 1500.0;
   out.requiredWhy = small ? "階数 3 以下・延べ面積 200 m² 未満" : "階数 4 以上、又は延べ面積 200 m² 以上（延べ面積が分からない時も）";
 

@@ -377,6 +377,9 @@ ElementKind deviceKind(const std::string& kind, const std::string& fuel) {
       {"outlet", {"IFCOUTLET", "POWEROUTLET"}},
       {"data_outlet", {"IFCOUTLET", "DATAOUTLET"}},
       {"tv_outlet", {"IFCOUTLET", "AUDIOVISUALOUTLET"}},
+      {"intercom_main", {"IFCCOMMUNICATIONSAPPLIANCE", "USERDEFINED", "INTERCOM_MAIN"}},  // lane refcompare5
+      {"intercom_door", {"IFCCOMMUNICATIONSAPPLIANCE", "USERDEFINED", "INTERCOM_DOOR"}},
+      {"heater_remote", {"IFCCONTROLLER", "USERDEFINED", "WATER_HEATER_REMOTE"}},
       {"ac_indoor", {"IFCUNITARYEQUIPMENT", "SPLITSYSTEM"}},
       {"ac_outdoor", {"IFCUNITARYEQUIPMENT", "SPLITSYSTEM"}}};
   if (kind == "cooking_appliance")
@@ -870,7 +873,7 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
     const std::string head = guid("object:" + o.id) + ",$," + text(shownName(o.name)) + ",$,";
     const std::string tail = "," + ref(placement) + "," + ref(shape) + "," + text(o.id);
     int element = 0;
-    bool hasMaterial = false;
+    bool hasMaterial = false, proxy = false;
     // Its layers as materials (docs/170): a wall from its drawn line, a floor / roof from its top. One set per build-up,
     // on a type of its own.
     const auto usage = Modeler::layerUsage(document, o);
@@ -1246,7 +1249,14 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
     } else {
       element = f.add("IFCBUILDINGELEMENTPROXY(" + head + word(kind) + tail + ",.NOTDEFINED.)");
       ++summary.proxies;
+      proxy = true;
     }
+    // Lane exchange2: how much there is of the solids IFC4 has no volume for (a roof, a stair, a covering, the fill), and of the parts with no
+    // class of their own, as the model's own lists count them.
+    const bool noVolumeOfItsOwn = kind == "roof" || kind == "stair" || kind == "ceiling" ||
+                                  (known && (std::string(known->entity) == "IFCCOVERING" || std::string(known->entity) == "IFCGEOGRAPHICELEMENT"));
+    if ((proxy || noVolumeOfItsOwn) && solidVolume > 1 && TopExp_Explorer(world, TopAbs_SOLID).More())
+      quantities("volume:" + o.id, element, proxy ? "Qto_BuildingElementProxyQuantities" : "SketchBRep_Quantities", {volumeOf("NetVolume", solidVolume)});
     storey.elements.push_back(element);
     written[o.id] = element;
     if (!hasMaterial && look && !look->name.empty()) associate("material:" + look->name, materialOf(look->name), element);
@@ -1341,8 +1351,8 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
     std::vector<gp_Pnt> points;
     for (const gp_Pnt& p : run.points) points.push_back(p.Transformed(lowered(storey.elevation)));
     const int shape = f.add("IFCPRODUCTDEFINITIONSHAPE($,$," + refs({line3(points)}) + ")");
-    const bool cable = run.system == "power";
-    const int element = f.add(std::string(cable ? "IFCCABLESEGMENT(" : "IFCPIPESEGMENT(") + guid("object:" + o->id) + ",$," + text(shownName(o->name)) + "," + word(run.note) +
+    const bool cable = run.system == "power", duct = run.system == "duct";  // lane refcompare5
+    const int element = f.add(std::string(cable ? "IFCCABLESEGMENT(" : duct ? "IFCDUCTSEGMENT(" : "IFCPIPESEGMENT(") + guid("object:" + o->id) + ",$," + text(shownName(o->name)) + "," + word(run.note) +
                               "," + text(run.system) + "," + ref(f.placement(storey.placement, 0, 0, 0)) + "," + ref(shape) + "," + text(o->id) +
                               (cable ? ",.CABLESEGMENT.)" : ",.RIGIDSEGMENT.)"));
     storey.elements.push_back(element);
@@ -1354,7 +1364,7 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
     say(v, "Slope", run.slope);
     if (run.proposed) tell(v, "ProposedRoute", true);  // the app's proposal, not a person's
     properties(o->id, element, "SketchBRep_PipeRun", v);
-    quantities(o->id, element, cable ? "Qto_CableSegmentBaseQuantities" : "Qto_PipeSegmentBaseQuantities", {length("Length", run.length)});
+    quantities(o->id, element, cable ? "Qto_CableSegmentBaseQuantities" : duct ? "Qto_DuctSegmentBaseQuantities" : "Qto_PipeSegmentBaseQuantities", {length("Length", run.length)});
   }
   for (const auto& [system, elements] : systems) {
     const char* type = system == "service"     ? "WATERSUPPLY"
@@ -1364,6 +1374,8 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
                        : system == "vent"      ? "VENT"
                        : system == "gas"       ? "GAS"
                        : system == "power"     ? "ELECTRICAL"
+                       : system == "duct"      ? "VENTILATION"
+                       : system == "refrigerant" ? "REFRIGERATION"
                                                : "NOTDEFINED";
     const int entity = f.add("IFCDISTRIBUTIONSYSTEM(" + guid("system:" + system) + ",$," + text(runSystemLabel(system)) + ",$," + text(system) + ",$,." + type + ".)");
     f.add("IFCRELASSIGNSTOGROUP(" + guid("rel:system:" + system) + ",$,$,$," + refs(elements) + ",$," + ref(entity) + ")");

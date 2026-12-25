@@ -28,6 +28,7 @@
 #include "sbr/OpeningSymbols.h"
 #include <QTabWidget>
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/JoineryElevations.h"  // lane refcompare5
 #include "sbr/doc/OtherLaws.h"  // lane otherlaw1
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
 #include "FurnishingTool.h"  // docs/lanes/furniture1.md
@@ -55,6 +56,7 @@
 #include "StatusBarStyle.h"  // C9-1 段1 (docs/lanes/ux4.md)
 #include "WorkGridUi.h"      // C9-1 段2 (docs/lanes/ux4.md)
 #include "SnapUi.h"  // lane snaps (docs/lanes/snaps.md)
+#include "JoinerySpecDialog.h"  // lane refcompare5
 #include "WorkAxisTool.h"    // C9-1 段4 (docs/lanes/ux4.md)
 #include "FenceTool.h"       // lane smallfix6
 #include "PipeRunTool.h"     // lane mep1 段 2
@@ -813,7 +815,7 @@ void MainWindow::buildUi() {
               v.flowSource = utf8(source);
               const Status s = modeler_.setDeviceVentilation(id, v);
               if (!s) reportError(tr("機器を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
-              else setStatus(tr("火を使用する室の入力を変えました（Ctrl+Z で戻せます）"));
+              else setStatus(tr("機器の入力を変えました（Ctrl+Z で戻せます）"));
               refreshPanels();
             });
           });
@@ -832,7 +834,16 @@ void MainWindow::buildUi() {
         refreshPanels();
         return;
       }
+      if (a.contains("tap") || a.contains("drain") || a.contains("position_source")) {  // lane refcompare5
+        const Status s = doc::setFixtureOutlets(modeler_, id, change.toStdString());
+        if (!s) reportError(tr("器具を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
+        else setStatus(tr("器具の水栓・排水の位置を変えました（実施図の設備図と衛生器具表に出ます。Ctrl+Z で戻せます）"));
+        refreshPanels();
+        return;
+      }
       doc::FixtureChange c;
+      if (a.contains("part_number") && a.at("part_number").is_string()) c.partNumber = a.at("part_number").get<std::string>();
+      if (a.contains("accessories") && a.at("accessories").is_string()) c.accessories = a.at("accessories").get<std::string>();
       if (a.contains("product") && a.at("product").is_string()) c.product = a.at("product").get<std::string>();
       if (a.contains("front") && a.at("front").is_array() && a.at("front").size() == 2)
         c.front = gp_Dir(a.at("front")[0].get<double>(), a.at("front")[1].get<double>(), 0);
@@ -878,6 +889,16 @@ void MainWindow::buildUi() {
       const Status s = doc::setDeviceOutsideGuard(modeler_, id, utf8(words));
       if (!s) reportError(tr("機器を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
       else setStatus(tr("換気の外の口の入力を変えました（機器表に出ます。Ctrl+Z で戻せます）"));
+      refreshPanels();
+    });
+  });
+  // Lane refcompare5: a ventilation device's product and duct from the properties.
+  connect(panel_, &PropertiesPanel::deviceAirworkEdited, this, [this](const doc::ObjectId& id, bool duct, const QString& words) {
+    QTimer::singleShot(0, this, [this, id, duct, words] {
+      const std::optional<std::string> given = utf8(words);
+      const Status s = doc::setDeviceAirwork(modeler_, id, duct ? std::nullopt : given, duct ? given : std::nullopt);
+      if (!s) reportError(tr("機器を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
+      else setStatus(tr("機器を変えました（換気・空調図と機器表に出ます。Ctrl+Z で戻せます）"));
       refreshPanels();
     });
   });
@@ -7829,8 +7850,17 @@ void MainWindow::showSchedulesDialog() {
     // Doors and windows: one line per mark, then every opening.
     auto* page = new QWidget;
     auto* box = new QVBoxLayout(page);
-    auto* types = makeTable("openingTypesTable", {tr("符号"), tr("種類"), tr("建具"), tr("幅"), tr("高さ"), tr("数"), tr("腰高"), tr("品番"), tr("注")},
+    auto* types = makeTable("openingTypesTable", {tr("符号"), tr("種類"), tr("建具"), tr("幅"), tr("高さ"), tr("数"), tr("腰高"), tr("品番"), tr("注"), tr("材質・金物など")},
                             static_cast<int>(openings.types.size()));
+    // Lane refcompare5: what the order needs, as given; a mark of plain openings has none.
+    const auto fillSpecs = [this, types, marks = openings.types] {
+      const auto specs = doc::joinerySpecs(modeler_.document());
+      for (int row = 0; row < types->rowCount(); ++row) {
+        const auto it = specs.find(marks[static_cast<std::size_t>(row)].mark);
+        types->setItem(row, 9, new QTableWidgetItem(it == specs.end() ? QStringLiteral("―") : QString::fromStdString(it->second.line())));
+      }
+      types->resizeColumnToContents(9);
+    };
     int total = 0;
     for (int row = 0; row < static_cast<int>(openings.types.size()); ++row) {
       const doc::OpeningTypeRow& t = openings.types[static_cast<std::size_t>(row)];
@@ -7845,6 +7875,31 @@ void MainWindow::showSchedulesDialog() {
       total += t.count;
     }
     types->resizeColumnsToContents();
+    fillSpecs();
+    auto* spec = new QPushButton(tr("材質・金物…"));
+    spec->setObjectName(QStringLiteral("joinerySpecButton"));
+    spec->setToolTip(tr("上の表で選んだ符号（複数可）の建具に、材質・仕上げ・色・金物・網戸・備考を入れます。行のダブルクリックでも開きます"));
+    const auto askSpec = [this, &dialog, types, marks = openings.types, fillSpecs] {
+      std::vector<std::string> chosen;
+      for (const QModelIndex& i : types->selectionModel()->selectedRows()) {
+        const doc::OpeningTypeRow& t = marks[static_cast<std::size_t>(i.row())];
+        if (t.kind != "opening") chosen.push_back(t.mark);
+      }
+      if (chosen.empty()) {
+        setStatus(tr("材質・金物を入れる建具の行を、上の表で選びます（建具の無い開口には入りません）"));
+        return;
+      }
+      const QString done = askJoinerySpec(&dialog, modeler_, chosen);
+      if (done.isEmpty()) return;
+      fillSpecs();
+      setStatus(done);
+      refreshPanels();
+    };
+    const auto anyChosen = [types, spec] { spec->setEnabled(types->selectionModel()->hasSelection()); };
+    connect(types->selectionModel(), &QItemSelectionModel::selectionChanged, spec, anyChosen);
+    anyChosen();
+    connect(spec, &QPushButton::clicked, &dialog, askSpec);
+    connect(types, &QTableWidget::cellDoubleClicked, &dialog, [askSpec](int, int) { askSpec(); });
     auto* each = makeTable("openingRowsTable", {tr("符号"), tr("階"), tr("壁"), tr("幅"), tr("高さ"), tr("腰高")},
                            static_cast<int>(openings.rows.size()));
     for (int row = 0; row < static_cast<int>(openings.rows.size()); ++row) {
@@ -7858,6 +7913,7 @@ void MainWindow::showSchedulesDialog() {
       if (row >= 0 && row < static_cast<int>(openings.rows.size())) setSelection({openings.rows[static_cast<std::size_t>(row)].host});
     });
     box->addWidget(types, 1);
+    box->addWidget(spec, 0, Qt::AlignLeft);
     box->addWidget(new QLabel(tr("開口ごと（行をクリックすると、その壁を選びます）")));
     box->addWidget(each, 1);
     box->addWidget(note("openingScheduleTotal",
@@ -9589,6 +9645,7 @@ void MainWindow::showSiteRoadDialog() {
   kindNote->setWordWrap(true);
   form->addRow(kindNote);
   auto* width = addLength(tr("幅員"), "siteRoadWidth", road.widthMm);
+  if (road.widthMm <= 200e3) width->setMaximum(200);  // lane lawsafe1: as Modeler::setSiteRoad
   auto* frontage = addLength(tr("接道長（確認した値）"), "siteRoadFrontage", road.frontageMm);
   // Lane auditfix1 (審査 A-3): the road surface's height at its centre (model Z), written on the site plan and the sections.
   auto* surface = new QLineEdit(road.surfaceZ ? QString::number(*road.surfaceZ, 'g', 10) : QString());
@@ -12726,19 +12783,19 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
   layout->addLayout(form);
   auto* u = new NumberSpinBox(NumberSpinBox::Kind::Plain);
   u->setObjectName(QStringLiteral("openingUValue"));
-  u->setRange(-0.01, 10.0);
+  u->setRange(0.0, 10.0);  // lane lawsafe1 E9: 0 is 未入力, the smallest value 0.01
   u->setDecimals(2);
   u->setSingleStep(0.01);
   u->setSpecialValueText(tr("未入力（消す）"));
   u->setSuffix(QStringLiteral(" W/(m²·K)"));
-  u->setValue(row && row->uValue >= 0 ? row->uValue : -0.01);
+  u->setValue(row && row->uValue > 0 ? row->uValue : 0.0);
   auto* eta = new NumberSpinBox(NumberSpinBox::Kind::Plain);  // docs/227
   eta->setObjectName(QStringLiteral("openingSolarGain"));
-  eta->setRange(-0.01, 1.0);
+  eta->setRange(0.0, 1.0);
   eta->setDecimals(2);
   eta->setSingleStep(0.01);
   eta->setSpecialValueText(tr("未入力"));
-  eta->setValue(row && row->solarGain >= 0 ? row->solarGain : -0.01);
+  eta->setValue(row && row->solarGain > 0 ? row->solarGain : 0.0);
   auto* glass = new QLineEdit(row ? QString::fromStdString(row->glass) : QString());
   glass->setObjectName(QStringLiteral("openingGlass"));
   glass->setMaxLength(60);
@@ -12750,11 +12807,11 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
   // docs/396 (A3-3): the other ways of the solar shading (告示第266号 1(3)ロ): the glass's η and 付属部材.
   auto* glassEta = new NumberSpinBox(NumberSpinBox::Kind::Plain);
   glassEta->setObjectName(QStringLiteral("openingGlassSolarGain"));
-  glassEta->setRange(-0.01, 1.0);
+  glassEta->setRange(0.0, 1.0);
   glassEta->setDecimals(2);
   glassEta->setSingleStep(0.01);
   glassEta->setSpecialValueText(tr("未入力"));
-  glassEta->setValue(row && row->glassSolarGain >= 0 ? row->glassSolarGain : -0.01);
+  glassEta->setValue(row && row->glassSolarGain > 0 ? row->glassSolarGain : 0.0);
   glassEta->setToolTip(tr("ガラスの日射熱取得率（JIS R 3106）。5〜7 地域 0.73 以下・8 地域 0.66 以下で日射遮蔽を満たす"));
   auto* shading = new QComboBox;
   shading->setObjectName(QStringLiteral("openingShading"));
@@ -12823,7 +12880,7 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   if (dialog.exec() != QDialog::Accepted) return;
-  const double value = u->value() < 0 ? -1.0 : u->value();
+  const double value = u->value() <= 0 ? -1.0 : u->value();
   if (alsoOthers->isVisibleTo(&dialog) && alsoOthers->isChecked() && value >= 0) {
     std::map<doc::ObjectId, std::vector<std::size_t>> at{{host, {static_cast<std::size_t>(index)}}};
     for (const auto* r : others) at[r->host].push_back(r->index);
@@ -12848,7 +12905,7 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
     Status done = Status::success();
     for (const auto& [wall, indices] : at) {
       done = modeler_.setOpeningPerformance(wall, indices, value, glass->text().trimmed().toStdString(), source->text().trimmed().toStdString(),
-                                            eta->value() < 0 ? -1.0 : eta->value(), glassEta->value() < 0 ? -1.0 : glassEta->value(),
+                                            eta->value() <= 0 ? -1.0 : eta->value(), glassEta->value() <= 0 ? -1.0 : glassEta->value(),
                                             shading->currentData().toString().toStdString());
       if (!done) break;
     }
@@ -12860,8 +12917,8 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
     return;
   }
   if (report(modeler_.setOpeningPerformance(host, {static_cast<std::size_t>(index)}, value, glass->text().trimmed().toStdString(),
-                                            source->text().trimmed().toStdString(), eta->value() < 0 ? -1.0 : eta->value(),
-                                            glassEta->value() < 0 ? -1.0 : glassEta->value(),
+                                            source->text().trimmed().toStdString(), eta->value() <= 0 ? -1.0 : eta->value(),
+                                            glassEta->value() <= 0 ? -1.0 : glassEta->value(),
                                             shading->currentData().toString().toStdString())))
     setStatus(value < 0 ? tr("開口 %1 の性能を消しました").arg(index)
                         : tr("開口 %1 の性能を決めました（Ctrl+Z で戻せます）").arg(index));

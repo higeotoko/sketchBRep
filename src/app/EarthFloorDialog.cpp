@@ -136,6 +136,15 @@ void MainWindow::showEarthFloorDialog(const doc::ObjectId& asked) {
   thickness->setObjectName(QStringLiteral("earthFloorThickness"));
   thickness->setToolTip(tr("土間コンクリートの厚さ（mm）。初めの 150 は描くための目安で、設計値・法令の値ではありません"));
   form->addRow(tr("土間コンクリートの厚さ（mm）"), thickness);
+  // Lane refcompare5: a part of a room has a finish of its own (the whole room's is the room's 床).
+  auto* finishEdit = new QLineEdit(kept && !kept->whole ? QString::fromStdString(kept->finish) : QString(), &dialog);
+  finishEdit->setObjectName(QStringLiteral("earthFloorFinish"));
+  finishEdit->setPlaceholderText(tr("例：磁器質タイル。空なら実施図の仕上げ表に「未入力」"));
+  finishEdit->setToolTip(tr("室の一部の土間の仕上げ。室ぜんぶを土間にする時は、室のプロパティの「床」に入れます"));
+  form->addRow(tr("土間の仕上げ"), finishEdit);
+  const bool keptPart = kept && !kept->whole;
+  finishEdit->setEnabled(part->isChecked() || keptPart);
+  connect(part, &QRadioButton::toggled, finishEdit, [finishEdit, keptPart](bool on) { finishEdit->setEnabled(on || keptPart); });
   layout->addLayout(form);
   auto* step = new QCheckBox(tr("上がり框を入れる（室の中の辺と、内壁の戸の所）"), &dialog);
   step->setObjectName(QStringLiteral("earthFloorStep"));
@@ -146,7 +155,22 @@ void MainWindow::showEarthFloorDialog(const doc::ObjectId& asked) {
   layout->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-  if (dialog.exec() != QDialog::Accepted) return;
+  constexpr int kFinishOnly = 2;
+  if (keptPart) {
+    auto* only = buttons->addButton(tr("仕上げだけ変える"), QDialogButtonBox::ActionRole);
+    only->setObjectName(QStringLiteral("earthFloorFinishOnly"));
+    only->setToolTip(tr("今の土間の形・架構・基礎はそのままで、仕上げの言葉だけを変えます"));
+    connect(only, &QPushButton::clicked, &dialog, [&dialog] { dialog.done(kFinishOnly); });
+  }
+  const int answer = dialog.exec();
+  if (answer == kFinishOnly) {
+    const auto done = doc::makeEarthFloor(modeler_, json{{"room", roomId}, {"finish", finishEdit->text().trimmed().toStdString()}}.dump());
+    if (!done) reportError(tr("土間の仕上げを変えられません: %1").arg(userMessage(QString::fromStdString(done.error()))));
+    else setStatus(QString::fromStdString(json::parse(*done, nullptr, false).value("text", std::string())) + tr("（Ctrl+Z で戻せます）"));
+    refreshPanels();
+    return;
+  }
+  if (answer != QDialog::Accepted) return;
 
   bool okOffset = false, okThickness = false;
   const double offsetValue = offset->text().trimmed().toDouble(&okOffset), thicknessValue = thickness->text().trimmed().toDouble(&okThickness);
@@ -159,6 +183,7 @@ void MainWindow::showEarthFloorDialog(const doc::ObjectId& asked) {
   if (usePart) {
     args["outline"] = json::array();
     for (const gp_Pnt& p : outline) args["outline"].push_back({p.X(), p.Y()});
+    args["finish"] = finishEdit->text().trimmed().toStdString();
   }
   modeler_.history().beginGroup("Earth Floor");
   const auto made = doc::makeEarthFloor(modeler_, args.dump());

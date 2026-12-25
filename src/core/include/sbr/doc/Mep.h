@@ -31,6 +31,7 @@
 #include <gp_Vec2d.hxx>
 
 #include "sbr/Types.h"
+#include "sbr/doc/Fixtures.h"
 #include "sbr/doc/Object.h"
 #include "sbr/draw/Drawing.h"
 
@@ -94,12 +95,25 @@ struct DrainBasis {
   bool empty() const { return name.empty() && source.empty() && slopes.empty(); }
 };
 
+// Lane refcompare5 (Switchboard.h): the 分電盤's circuits, as a person gives them; which devices are on one is kept on them.
+struct SwitchboardCircuit {
+  std::string name;  // "1", "A1"
+  std::string use, voltage, breaker, note;  // "": not given
+  bool proposed = false;  // put from the uses and storeys (案), not yet a person's
+};
+struct Switchboard {
+  std::string main, spare;  // 主幹 ("60A"), 予備回路 ("3")
+  std::vector<SwitchboardCircuit> circuits;
+  bool empty() const { return main.empty() && spare.empty() && circuits.empty(); }
+};
+
 struct PlumbingData {
   std::vector<PipeMaterial> materials;
   std::map<std::string, std::string> spec;  // key of plumbingSpecItems() -> as given
   ElectricalService electrical;
   DrainBasis drainBasis;  // lane mep1 段 2
-  bool empty() const { return materials.empty() && spec.empty() && electrical.empty() && drainBasis.empty(); }
+  Switchboard board;  // lane refcompare5
+  bool empty() const { return materials.empty() && spec.empty() && electrical.empty() && drainBasis.empty() && board.empty(); }
 };
 PlumbingData plumbingOf(const Document& document);
 PlumbingData plumbingFromJson(const std::string& json);
@@ -134,6 +148,7 @@ struct FixturePlumbing {
   bool hot = false, hotGiven = false;
   bool reheat = false;  // a unit bath with a water heater: 追焚き
   DrainTarget drain;
+  FixtureDetails details;  // lane refcompare5: where its tap and drain come up, its product as ordered
 };
 // The drainage points that take a fixture's drain (汚水ます・公共ます・マンホール; not 雨水ます), with their names.
 struct DrainBasin {
@@ -198,6 +213,10 @@ extern const char* const kPlumbingSystemTitle;    // 配管設備の系統図
 extern const char* const kElectricalDetailTitle;  // 電気設備の構造詳細図（受電設備の配線）
 extern const char* const kPipeMaterialTitle;      // 配管設備の使用材料表
 extern const char* const kPlumbingSpecTitle;      // 配管設備の仕様書
+// Lane refcompare5: the construction set's 衛生器具表 (to order and to bring the pipes up by): a row per kind, product, part
+// number and accessories; no rows without a fixture. Not one of the permit's sheets (isMepSheet).
+extern const char* const kFixtureTableTitle;
+draw::Table fixtureTable(const Document& document);
 // Whether a sheet of the set is one of these (lane submitset: they are of the 提出用 set: the permit asks for them).
 bool isMepSheet(const std::string& name);
 // "submission" for the sheets above, else "" (not said here).
@@ -240,10 +259,13 @@ struct PipeRun {
   double length = 0;             // mm along the line
   double run = 0, drop = 0;      // horizontal length and the fall from the first point to the last (mm)
 };
-// pipeSystems() and power (電気配線).
+// pipeSystems(), power (電気配線) and, lane refcompare5, duct (ダクト) and refrigerant (冷媒管).
 const std::vector<std::pair<std::string, std::string>>& runSystems();
+// Lane refcompare5: a duct or a refrigerant line: on the 換気・空調図 (AirPlan.h) only, never on the services plans.
+bool isAirRun(const std::string& system);
 std::string runSystemLabel(const std::string& system);
 std::vector<PipeRun> pipeRunsIn(const Document& document);
+std::vector<PipeRun> serviceRunsIn(const Document& document);  // lane refcompare5: those of the services plans (isAirRun left out)
 bool isPipeRun(const Object& object);
 
 struct PipeRunInput {

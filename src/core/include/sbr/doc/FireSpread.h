@@ -41,6 +41,7 @@ struct FireSpreadStudy {
   std::string issue;
   FireSpreadConditions conditions;
   std::vector<Basis> bases;
+  int unregistered = 0;  // lane lawsafe1: the sides of the site that are no fire line (a corner cut between two roads is none)
   std::vector<Floor> floors;
   std::vector<Opening> openings;
   TopoDS_Shape limits3, limits5;  // contours at Z=0, clipped to the registered site

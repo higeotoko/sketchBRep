@@ -139,7 +139,7 @@ void wallsOverlay(const Document& d, Overlay& out) {
     OverlayItem item;
     item.group = "壁量";
     const std::string floor = row.value("floor", std::string()), direction = row.value("direction", std::string());
-    item.label = floor + " " + direction + " 方向";
+    item.label = floor.empty() ? std::string("壁量の入力") : floor + " " + direction + " 方向";  // lane lawsafe1
     const double existing = number(row, "existing_m"), required = number(row, "required_m");
     const std::string status = row.value("status", std::string("not_evaluated"));
     if (const auto old = stale.find({floor, direction}); old != stale.end()) {
