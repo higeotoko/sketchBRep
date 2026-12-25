@@ -52,13 +52,17 @@ std::vector<FoundationStemInsulation> foundationStemInsulation(const Document& d
     s.name = o.name;
     s.text = Modeler::insulationText(o);
     s.exposure = attr(o, "insulation_exposure");
+    double made = 0.0;  // lane lawsafe1 E12: thickness ÷ λ, where an R is given too
     if (s.text.empty() && s.exposure.empty()) continue;
     if (!s.text.empty()) {
       const json j = json::parse(attr(o, "insulation"), nullptr, false);
       s.material = j.value("material", std::string());
       s.placement = j.value("placement", std::string());
       s.thickness = numberIn(j, "thickness_mm");
-      if (const double r = numberIn(j, "resistance"); r > 0) s.resistance = r;
+      if (const double r = numberIn(j, "resistance"); r > 0) {
+        s.resistance = r;
+        if (const double lambda = numberIn(j, "conductivity"); lambda > 0) made = s.thickness / 1000.0 / lambda;
+      }
       else if (const double lambda = numberIn(j, "conductivity"); lambda > 0) s.resistance = s.thickness / 1000.0 / lambda;
     }
     if (region < 1 || region > 8) {
@@ -73,6 +77,9 @@ std::vector<FoundationStemInsulation> foundationStemInsulation(const Document& d
       else if (s.resistance <= 0) s.verdict = "未評価";
       else if (s.resistance + 1e-9 >= need) s.verdict = "満たす";
       else s.verdict = s.exposure.empty() && s.resistance + 1e-9 >= other ? "要確認" : "不足";
+      // The two disagree by over 5 % and the smaller falls short: which one is right is the person's to say.
+      if (s.verdict == "満たす" && made > 0 && made < 0.95 * s.resistance && made + 1e-9 < need)
+        s.verdict = "要確認（厚さ÷λ は R=" + fixed(made, 2) + "）";
     }
     out.push_back(std::move(s));
   }

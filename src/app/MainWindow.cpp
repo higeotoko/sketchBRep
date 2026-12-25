@@ -12347,19 +12347,19 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
   layout->addLayout(form);
   auto* u = new NumberSpinBox(NumberSpinBox::Kind::Plain);
   u->setObjectName(QStringLiteral("openingUValue"));
-  u->setRange(-0.01, 10.0);
+  u->setRange(0.0, 10.0);  // lane lawsafe1 E9: 0 is 未入力, the smallest value 0.01
   u->setDecimals(2);
   u->setSingleStep(0.01);
   u->setSpecialValueText(tr("未入力（消す）"));
   u->setSuffix(QStringLiteral(" W/(m²·K)"));
-  u->setValue(row && row->uValue >= 0 ? row->uValue : -0.01);
+  u->setValue(row && row->uValue > 0 ? row->uValue : 0.0);
   auto* eta = new NumberSpinBox(NumberSpinBox::Kind::Plain);  // docs/227
   eta->setObjectName(QStringLiteral("openingSolarGain"));
-  eta->setRange(-0.01, 1.0);
+  eta->setRange(0.0, 1.0);
   eta->setDecimals(2);
   eta->setSingleStep(0.01);
   eta->setSpecialValueText(tr("未入力"));
-  eta->setValue(row && row->solarGain >= 0 ? row->solarGain : -0.01);
+  eta->setValue(row && row->solarGain > 0 ? row->solarGain : 0.0);
   auto* glass = new QLineEdit(row ? QString::fromStdString(row->glass) : QString());
   glass->setObjectName(QStringLiteral("openingGlass"));
   glass->setMaxLength(60);
@@ -12371,11 +12371,11 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
   // docs/396 (A3-3): the other ways of the solar shading (告示第266号 1(3)ロ): the glass's η and 付属部材.
   auto* glassEta = new NumberSpinBox(NumberSpinBox::Kind::Plain);
   glassEta->setObjectName(QStringLiteral("openingGlassSolarGain"));
-  glassEta->setRange(-0.01, 1.0);
+  glassEta->setRange(0.0, 1.0);
   glassEta->setDecimals(2);
   glassEta->setSingleStep(0.01);
   glassEta->setSpecialValueText(tr("未入力"));
-  glassEta->setValue(row && row->glassSolarGain >= 0 ? row->glassSolarGain : -0.01);
+  glassEta->setValue(row && row->glassSolarGain > 0 ? row->glassSolarGain : 0.0);
   glassEta->setToolTip(tr("ガラスの日射熱取得率（JIS R 3106）。5〜7 地域 0.73 以下・8 地域 0.66 以下で日射遮蔽を満たす"));
   auto* shading = new QComboBox;
   shading->setObjectName(QStringLiteral("openingShading"));
@@ -12423,10 +12423,10 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   if (dialog.exec() != QDialog::Accepted) return;
-  const double value = u->value() < 0 ? -1.0 : u->value();
+  const double value = u->value() <= 0 ? -1.0 : u->value();
   if (report(modeler_.setOpeningPerformance(host, {static_cast<std::size_t>(index)}, value, glass->text().trimmed().toStdString(),
-                                            source->text().trimmed().toStdString(), eta->value() < 0 ? -1.0 : eta->value(),
-                                            glassEta->value() < 0 ? -1.0 : glassEta->value(),
+                                            source->text().trimmed().toStdString(), eta->value() <= 0 ? -1.0 : eta->value(),
+                                            glassEta->value() <= 0 ? -1.0 : glassEta->value(),
                                             shading->currentData().toString().toStdString())))
     setStatus(value < 0 ? tr("開口 %1 の性能を消しました").arg(index)
                         : tr("開口 %1 の性能を決めました（Ctrl+Z で戻せます）").arg(index));

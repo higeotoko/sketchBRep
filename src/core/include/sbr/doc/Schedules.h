@@ -54,6 +54,7 @@ struct OpeningRow {
   double glassSolarGain = -1.0;  // docs/396: ガラスの日射熱取得率
   std::string shading;           // docs/396: 付属部材 (shoji / blind / other; empty: none)
   std::string glass, performanceSource;
+  bool performanceStale = false;  // lane lawsafe1 E8: the fitting's kind or the product changed after they were given
   // docs/335: given as 防火設備 (Modeler::setOpeningFireEquipment); empty spec: not given.
   std::string fireSpec, fireCertification, fireSource;
   // smallfix5: why it gives no daylight (法 28 条 1 項: 採光のための窓その他の開口部), from its product: a door whose

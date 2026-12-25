@@ -72,6 +72,7 @@ struct EnvelopePart {
   bool methodGiven = false;
   // openings (set_opening_performance; below 0: not given)
   double uValue = -1.0, solarGain = -1.0, glassSolarGain = -1.0;
+  bool performanceStale = false;  // lane lawsafe1 E8: the fitting or the product changed after they were given
   std::string glass, shading, frame;
   // the overhang over a window (overhangChecks): y1, y2, z (mm); shade: meets / partial / short / none / unknown
   std::string shade;
@@ -82,7 +83,7 @@ struct EnvelopePart {
   std::optional<double> heightOverGround;
   bool earthGiven = false;
   // docs/lanes/energy2b.md (段2): the earth floor's top given (the room's 床の高さ), the floor row made from a room (no
-  // floor tool floor), and a ventilated layer (通気層) in a wall's or roof's build-up (表面熱伝達抵抗 表3.1).
+  // floor tool floor; lane lawsafe1: a ceiling row, no ceiling made), and a ventilated layer (通気層) in a wall's or roof's build-up (表面熱伝達抵抗 表3.1).
   bool earthTopGiven = false, fromRoom = false, ventilated = false;
   // docs/lanes/energy3.md (段2 の続き): how the earth floor's top was found (the room's 床の高さ, or the mat
   // foundation's slab top under it); a 基礎壁 (part "foundation_wall", 第三節 §6.2: the foundation's stem above the earth
@@ -129,6 +130,7 @@ struct EnvelopeInputs {
   std::string northSource;
   EnvelopeFoundation foundation;  // docs/lanes/energy3.md
   std::vector<EnvelopeMissing> missing;  // every part's, then the project's
+  std::vector<std::string> leftOut;  // lane lawsafe1 E3: known not to be among the parts: UA / ηAC are not worked out
   std::vector<std::string> notes;
 };
 EnvelopeInputs envelopeInputs(const Document& document);

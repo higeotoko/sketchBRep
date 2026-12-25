@@ -8337,6 +8337,9 @@ Status Modeler::setOpeningPerformance(const ObjectId& hostId, const std::vector<
   if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   if (!std::isfinite(uValue) || uValue > 10) return Status::failure("熱貫流率は 0〜10 W/(m²·K) です");
   if (!std::isfinite(solarGain) || solarGain > 1) return Status::failure("日射熱取得率 η は 0〜1 です");  // docs/227
+  // Lane lawsafe1 E9: no opening has 0; it read as 「満たす」.
+  if (uValue == 0 || solarGain == 0 || glassSolarGain == 0)
+    return Status::failure("熱貫流率・日射熱取得率に 0 は入れられません（分からない時は未入力にします）");
   if (!oneLine(glass, 180) || !oneLine(source, 300)) return Status::failure("ガラス・資料は1行です");
   if (uValue >= 0 && source.empty()) return Status::failure("建具の性能の資料（カタログなど）を入力します");
   Object object = *host;
@@ -8350,6 +8353,14 @@ Status Modeler::setOpeningPerformance(const ObjectId& hostId, const std::vector<
   if (targets.empty())
     for (const auto& o : *list) targets.push_back(o.index);
   const std::vector<OpeningRef> refs = rectangularOpenings(object);
+  // Lane lawsafe1 E8: what the figures are given for, kept with them: another fitting or product later has not these.
+  const auto wordOf = [&](const char* attribute, const std::string& key, const char* word) {
+    const auto stored = object.attributes.find(attribute);
+    const nlohmann::json j = stored == object.attributes.end() ? nlohmann::json() : nlohmann::json::parse(stored->second, nullptr, false);
+    if (!j.is_object() || !j.contains(key) || !j.at(key).is_object()) return std::string();
+    const auto& one = j.at(key);
+    return one.contains(word) && one.at(word).is_string() ? one.at(word).get<std::string>() : std::string();
+  };
   for (const std::size_t index : targets) {
     const auto it = std::find_if(refs.begin(), refs.end(), [&](const OpeningRef& o) { return o.index == index; });
     if (it == refs.end()) return Status::failure("No opening " + std::to_string(index));
@@ -8359,6 +8370,8 @@ Status Modeler::setOpeningPerformance(const ObjectId& hostId, const std::vector<
       if (solarGain >= 0) all[openingKey(*it)]["eta"] = solarGain;  // docs/227
       if (glassSolarGain >= 0) all[openingKey(*it)]["glass_eta"] = glassSolarGain;  // docs/396
       if (!shading.empty()) all[openingKey(*it)]["shading"] = shading;
+      if (const auto type = wordOf("opening_fittings", openingKey(*it), "type"); !type.empty()) all[openingKey(*it)]["for_fitting"] = type;
+      if (const auto product = wordOf("opening_marks", openingKey(*it), "product"); !product.empty()) all[openingKey(*it)]["for_product"] = product;
     }
   }
   if (all.empty()) object.attributes.erase("opening_performance");

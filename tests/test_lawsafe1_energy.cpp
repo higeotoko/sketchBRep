@@ -253,3 +253,59 @@ TEST_F(LawSafe1Energy, AShortWallIsNotJoinedToOneThatMeets) {
   insulate(json::array({walls[3]}), "グラスウール", 100, 0.0455);
   EXPECT_EQ(checklist("壁"), "不適");
 }
+
+// E4. UA / ηAC of a house with no roof and no ceiling yet: not 「基準値以下」.
+TEST_F(LawSafe1Energy, UaOfAHouseWithNoRoofIsNotEvaluated) {
+  house("performance");
+  insulateWallsAndFloor();
+  windows();
+  const json before = ok("envelope_performance");
+  EXPECT_EQ(before["ua"]["status"], "not_evaluated");
+  EXPECT_EQ(before["eta_ac"]["status"], "not_evaluated");
+  EXPECT_TRUE(has(before["ua"]["missing"].dump(), "屋根・天井がまだ無い")) << before["ua"].dump();
+  EXPECT_FALSE(has(before["ua"]["missing"].dump(), "床がまだ無い"));
+  insulate(json::array({roof()}), "フェノールフォーム", 90, 0.020);
+  EXPECT_EQ(ok("envelope_performance")["ua"]["status"], "meets");
+}
+
+// E8. The same on the performance route: the number stays, the row asks to look.
+TEST_F(LawSafe1Energy, UaFromAnotherFittingsFiguresIsToBeLookedAt) {
+  house("performance");
+  insulateWallsAndFloor();
+  windows();
+  insulate(json::array({roof()}), "フェノールフォーム", 90, 0.020);
+  ASSERT_EQ(stage9("外皮の参考計算（UA・ηAC）"), "参考値");
+  ok("set_opening_fittings", {{"host", south}, {"fitting", {{"type", "swing_single"}, {"hinge", "left"}, {"swing", "out"}}}});
+  EXPECT_TRUE(ok("envelope_performance")["ua"]["value"].is_number());
+  EXPECT_EQ(stage9("外皮の参考計算（UA・ηAC）"), "要確認");
+  windows();  // the first fitting and its figures again
+  EXPECT_EQ(stage9("外皮の参考計算（UA・ηAC）"), "参考値");
+}
+
+// E12. The foundation's stems by the same reading (基礎壁 1.7 in region 6).
+TEST_F(LawSafe1Energy, AStemsResistanceThatIsNotThicknessOverLambdaIsSaid) {
+  house("spec");
+  const std::string stem = ok("create_box", {{"origin", {-75, -75, -450}}, {"width", 150}, {"depth", 6150}, {"height", 350}})["id"].get<std::string>();
+  ASSERT_TRUE(m.setAttributeValues("kind", {{stem, "foundation_stem"}}));
+  const auto given = [&](double thickness) {
+    ok("set_insulation", {{"ids", {stem}}, {"material", "押出法ポリスチレンフォーム"}, {"thickness_mm", thickness}, {"conductivity", 0.028}, {"resistance", 1.79},
+                          {"placement", "outside"}, {"source", kFake}});
+    return checklist("土間床等の外周部分の基礎壁（外気に接する部分）");
+  };
+  EXPECT_EQ(given(50), "適");      // 50 / 0.028 = 1.79
+  EXPECT_EQ(given(25), "要確認");  // 0.89
+}
+
+// A finished house: what it said before.
+TEST_F(LawSafe1Energy, AFinishedHouseSaysNoMoreThanBefore) {
+  house("spec");
+  insulateWallsAndFloor();
+  windows();
+  insulate(json::array({roof()}), "フェノールフォーム", 90, 0.020);  // R 4.5 >= 4.0
+  for (const char* part : {"屋根", "壁", "床（その他の部分）", "窓"}) EXPECT_EQ(checklist(part), "適") << part;
+  EXPECT_EQ(checklist("天井"), "該当なし");
+  EXPECT_EQ(statement("天井"), "該当なし");
+  EXPECT_EQ(statement("屋根"), "適");
+  EXPECT_EQ(statement("窓：熱貫流率 U が最大の窓"), "適");
+  EXPECT_EQ(stage9("床・屋根の断熱"), "入力済み");
+}

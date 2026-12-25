@@ -320,6 +320,12 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
         row.shading = given->value("shading", std::string());
         row.glass = given->value("glass", std::string());
         row.performanceSource = given->value("source", std::string());
+        // Lane lawsafe1 E9: 0 is no value (an old file's). E8: given for another kind of fitting, or for another product.
+        if (row.uValue <= 0) row.uValue = -1.0;
+        if (row.solarGain <= 0) row.solarGain = -1.0;
+        if (row.glassSolarGain <= 0) row.glassSolarGain = -1.0;
+        const std::string typeThen = given->value("for_fitting", std::string()), productThen = given->value("for_product", std::string());
+        row.performanceStale = row.uValue > 0 && ((!typeThen.empty() && typeThen != row.fittingType) || (!productThen.empty() && productThen != row.product));
       }
       if (const auto given = fire.find(op.id); given != fire.end() && given->is_object()) {  // docs/335
         row.fireSpec = given->value("spec", std::string());
@@ -2576,6 +2582,14 @@ double windowSpecEta(int region) { return region >= 5 && region <= 7 ? 0.59 : re
 bool energyDoor(const OpeningRow& opening) { return opening.kind == "door" && opening.fitting.find("開き") != std::string::npos; }
 namespace {
 
+// Lane lawsafe1 E6: a wall the person gave as the envelope's (to a garage, 外気に通じる空間): its openings are too.
+bool givenAsEnvelope(const Document& document, const ObjectId& wall) {
+  const Object* o = document.find(wall);
+  const nlohmann::json e = o ? nlohmann::json::parse(attribute(*o, "envelope"), nullptr, false) : nlohmann::json();
+  const std::string a = e.is_object() && e.contains("adjacent") && e.at("adjacent").is_string() ? e.at("adjacent").get<std::string>() : std::string();
+  return a == "outside" || a == "open" || a == "close";  // 住戸 (separator) is not: 告示第266号 1(1)ヘ
+}
+
 draw::Table openingSpecTable(const Document& document) {
   draw::Table t;
   t.title = "開口部仕様表";
@@ -2591,7 +2605,7 @@ draw::Table openingSpecTable(const Document& document) {
   if (windowSpecEta(region) > 0)
     for (OverhangCheck& c : overhangChecks(document, true)) overhangs[c.host + "#" + std::to_string(c.index)] = std::move(c);
   for (const OpeningRow& o : openingSchedule(document).rows) {
-    if (o.inner) continue;  // the envelope only
+    if (o.inner && !givenAsEnvelope(document, o.host)) continue;  // the envelope only
     std::string spec = o.fitting;
     if (!o.product.empty()) spec += (spec.empty() ? "" : "　") + std::string("品番 ") + o.product;
     if (!o.glass.empty()) spec += (spec.empty() ? "" : "　") + o.glass;
@@ -2636,12 +2650,30 @@ draw::Table openingSpecTable(const Document& document) {
           need += (i ? "　" : "") + needs[i];
           verdict += (i ? "・" : "") + verdicts[i];
         }
+        if (o.performanceStale) verdict += "・要確認（性能を入れた後に建具が変わった）";  // lane lawsafe1 E8
       }
     }
     // Openings of one mark and spec in one row; split when their verdicts differ (one under the eaves, one not).
     Row& r = rows[(door ? "1" : window ? "0" : "2") + o.mark + "｜" + spec + "｜" + value + "｜" + verdict];
     if (r.count == 0) r.cells = {part, o.mark, spec, value, "", o.performanceSource, need, verdict};
     ++r.count;
+  }
+  double skylights = 0.0;  // lane lawsafe1 E3: 告示第266号 1(3)イ・ロ: a 天窓 is an opening too; its U is not an input yet
+  for (const PlacedRoofPart& p : roofParts(document)) {
+    if (p.spec.kind != "skylight" || !p.lost.empty()) continue;
+    skylights += p.spec.width * p.spec.length;
+    const bool known = region >= 1 && region <= 8;
+    const double u = known ? windowSpecU(region) : -1, eta = known ? windowSpecEta(region) : -1;
+    std::string need = known ? "" : "地域未入力", verdict = known ? "" : "未評価";
+    if (u > 0) need = "U≦" + number(u, 1), verdict = "U 未評価";
+    if (eta > 0) {
+      need += (need.empty() ? "" : "　") + ("η≦" + number(eta, 2));
+      verdict += (verdict.empty() ? "" : "・") + std::string("日射遮蔽 要確認");
+    }
+    if (need.empty()) need = "基準なし", verdict = "対象外";
+    Row& r = rows["3" + p.id];
+    r.cells = {"天窓", p.spec.mark, p.name + (p.spec.product.empty() ? "" : "　品番 " + p.spec.product), "未入力", "", "", need, verdict};
+    r.count = 1;
   }
   if (rows.empty()) return t;
   // Lane codereview3: with no performance given too: the sheet is left out by its caller (openingRated), but the checklist read an
@@ -2662,10 +2694,12 @@ draw::Table openingSpecTable(const Document& document) {
              "「開口部比率」の区分は、今の告示第266号・第1106号の本文に無いので使いません。合否の判定ではありません。"};
   // docs/237: 告示 1(3)イ・ロ: windows whose total area is at most 2 % of the floor area may be left out
   // of the heat transmittance rule, and openings (not skylights) at most 4 % of the solar-gain rule.
-  // Windows here: the outer walls' windows and plain openings (no skylights are modelled).
-  double windows = 0.0;
+  // Windows here: the outer walls' windows and plain openings, and the skylights (lane lawsafe1 E3).
+  if (skylights > 0)
+    t.notes.push_back("要確認：天窓の熱貫流率 U・日射熱取得率 η を入れる欄はまだ無い。カタログの値で基準値と照らし、図面に書き足す。");
+  double windows = skylights;
   for (const OpeningRow& o : openingSchedule(document).rows)
-    if (!o.inner && !energyDoor(o)) windows += o.width * o.height;
+    if ((!o.inner || givenAsEnvelope(document, o.host)) && !energyDoor(o)) windows += o.width * o.height;
   const AreaTable areas = areaTable(document);
   const double floor = areas.legalTotal > 0.0 ? areas.legalTotal : areas.enclosedTotal;
   if (floor <= 0.0) {
@@ -2896,6 +2930,9 @@ draw::Table insulationSpecTable(const Document& document) {
   };
   std::map<std::pair<int, std::string>, Row> rows;  // (part order, key) -> row
   bool beamTops = false, stems = false;
+  std::set<ObjectId> overAir;  // lane lawsafe1 E5: floors the shape has over the outside air, not told apart by the person
+  for (const EnvelopePart& p : envelopeInputs(document).parts)
+    if (p.part == "floor" && p.adjacent == "outside") overAir.insert(p.id);
   for (const Object& o : document.objects()) {
     const std::string kind = attribute(o, "kind");
     const int order = kind == "roof" ? 0 : kind == "ceiling" ? 1 : kind == "wall" ? 2 : kind == "slab" ? 3 : -1;  // docs/236
@@ -2948,9 +2985,22 @@ draw::Table insulationSpecTable(const Document& document) {
       } else {
         row.need = "R≧" + number(need, need < 1 ? 2 : 1);
         row.verdict = r <= 0 ? "未評価" : r + 1e-9 >= need ? "満たす" : "不足";
+        if (order == 3 && attribute(o, "insulation_exposure").empty() && overAir.count(o.id) && row.verdict == "満たす") {
+          const double air = (placement == "fill" ? kSpecFloorOutside.fill : kSpecFloorOutside.outside)[specColumn(region)];
+          if (air > 0 && r + 1e-9 < air) {  // 備考6: up to 5 % of the floor area may be 「その他の部分」: the person's call
+            row.need = "R≧" + number(air, 1) + "（下が外気。床面積の 5％以下なら R≧" + number(need, 1) + "）";
+            row.verdict = "要確認";
+          }
+        }
+        // Lane lawsafe1 E12: R and thickness ÷ λ disagree by over 5 % (a catalogue's rounding is less) and the smaller falls short.
+        if (row.verdict == "満たす" && figure("resistance") && figure("conductivity")) {
+          const double made = j.value("thickness_mm", 0.0) / 1000 / j.at("conductivity").get<double>();
+          if (made > 0 && made < 0.95 * r && made + 1e-9 < need) row.verdict = "要確認（厚さ÷λ は R=" + number(made, 2) + "）";
+        }
       }
     }
-    Row& slot = rows[{order, std::string(row.outsideAir ? "外気｜" : "") + row.material + "｜" + row.thickness + "｜" + row.value}];
+    Row& slot = rows[{order, std::string(row.outsideAir ? "外気｜" : "") + row.material + "｜" + row.thickness + "｜" + row.value +
+                               "｜" + row.verdict}];  // lane lawsafe1 E14: R=2.20 written for one that meets and one that does not
     if (slot.count == 0) slot = row;
     ++slot.count;
   }
@@ -3078,7 +3128,7 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
   if (!plain.empty())
     out.push_back({"仕様の無い壁", "未入力", "厚さだけで断熱も無い壁 " + std::to_string(plain.size()) + " 枚。仕様（層）か断熱を入れます。", plain, true});
   std::vector<ObjectId> bare;
-  int parts = 0, underCeiling = 0, innerFloors = 0;
+  int parts = 0, underCeiling = 0, innerFloors = 0, bareCeilings = 0;
   // Lane houses2: a floor within the envelope (an upper storey's, or one given as 外皮でない) wants none, as envelopeInputs reads it
   // (each storey's floor drawn, a two-storey house was told 「断熱 未入力」).
   std::optional<double> lowestWall;
@@ -3105,12 +3155,17 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
     if (kind == "roof" && !insulatedCeilingsUnder(document, o).empty()) ++underCeiling;
     else bare.push_back(o.id);
   }
+  for (const EnvelopePart& p : envelopeInputs(document).parts)  // lane lawsafe1 E1: a room with no insulation over it
+    if (p.part == "ceiling" && p.material.empty() && p.adjacent != "none") ++parts, ++bareCeilings, bare.push_back(p.id);
   if (parts > 0)
     out.push_back({"床・屋根の断熱", bare.empty() ? "入力済み" : "未入力",
                    "床・屋根 " + std::to_string(parts) + " のうち、断熱を入れた物 " +
                        std::to_string(parts - static_cast<int>(bare.size()) - underCeiling) + "。" +
                        (underCeiling > 0 ? "\n屋根 " + std::to_string(underCeiling) +
                                                " は、下の天井の断熱（天井断熱・桁上断熱）を外皮として数えました（屋根そのものには要りません）。"
+                                         : std::string()) +
+                       (bareCeilings > 0 ? "\n断熱の無い天井（天井の無い室を含む）" + std::to_string(bareCeilings) +
+                                               "：天井を作って断熱を入れるか、屋根に断熱を入れます。"
                                          : std::string()) +
                        (innerFloors > 0 ? "\n外皮でない床・屋根 " + std::to_string(innerFloors) +
                                               " は数えていません（上の階の床など。外気の上に出る床は、床を選んで断熱と「外気に接する部分」を入れます）。"
@@ -3121,7 +3176,8 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
   int inner = 0;
   for (const OpeningRow& o : openingSchedule(document).rows) {
     const Object* host = document.find(o.host);
-    if (o.inner || (host && interiorKind(attribute(*host, "wall_type")))) {  // o.inner (lane codereview3): as 開口部仕様表 leaves it out
+    if (!givenAsEnvelope(document, o.host) &&  // lane lawsafe1 E6
+        (o.inner || (host && interiorKind(attribute(*host, "wall_type"))))) {  // o.inner (lane codereview3): as 開口部仕様表 leaves it out
       ++inner;
       continue;
     }
