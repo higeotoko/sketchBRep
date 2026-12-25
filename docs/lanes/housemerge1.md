@@ -102,21 +102,27 @@ base483 の golden と比べて 6 枚。どれも元の枝の狙った変化で�
 - Windows 実機確認（人の操作）・直した紙を絵で見る事：していない。
 - `portable_cpp.py`：a2ce84a7 から変えたファイルで 0 件。
 
-## 8. base485（c813b3db）へ入れる時のぶつかり（まだ合わせていない）
+## 8. base487 と houses4 を合わせた分
 
-`git merge-tree` で 8 ファイル。主な相手は drawpolish3。案：
+`origin/lane/base487`（4136f95e）と `origin/lane/houses4`（886c73cc）を順に merge した。houses4 はぶつからなかった。base487 は 13 ファイルぶつかった。
 
-| 所 | 案 |
+| 所 | 解き方 |
 |---|---|
-| `BeamCheck.cpp`（2 か所） | こちら `sagDenominatorText`。残った `sagDenominator` は消す |
-| `Drawing.cpp` 記号の無い柱の注 | こちら `otherColumnNote`。両方残すと、留め方を入れた家でも「未入力」と言う |
-| `Drawing.cpp` 「大引 @3640」 | 同じ不具合を別々に直した物。条件を両方（`sideBySide` と `alone`）かけるのが無難 |
-| `InteriorDetailSheets.cpp` | 両方（`proposed` を足す。`fixtures` は 1 つ） |
-| `RoofPlan.cpp` けらばの注 | どちらか 1 つ |
-| `Schedules.cpp` 部材符号表 | `completeMemberMarks` は、いつも呼ぶ方。短い小屋束の注は housefix1 にも有る（材の幅より短い物）ので、100 mm の注は外す |
-| `SpecSheet.cpp` | 両方（小屋裏換気の行＋新しい軒天、土間の床の行＋新しい壁） |
-| `WorkSetWords.cpp` | 納まらない物の行はどちらか 1 つ。houses3 と drawpolish3 のテストを両方通す方を選ぶ |
-| `test_sitefix3.cpp` | 注の字だけの違い |
+| `BeamCheck.cpp`（2 か所） | `sagDenominatorText`（reviewfix1） |
+| `ColumnCheck.cpp` 隅柱 | 数え方は review10（2 階の部分の隅）。階は codereview4 の「地階を除く」で取る |
+| `Drawing.cpp` 記号の無い柱の注 | `otherColumnNote`（housefix2）。drawpolish3 の本数の注は外した。両方残すと、留め方を入れた家でも「未入力」と言う |
+| `Drawing.cpp` 部材符号の「@」 | 両方の条件をかける（隣に同じ材が見えない大引・間柱はまとめない、間に別の符号があればまとめない） |
+| `DrawingStructMarks.cpp` 引き寄せ金物の柱 | 1 階かどうかは houses3 の `storey`。N値が決まっていない柱を「未評価」で残すのは codereview4 |
+| `PrecutTables.cpp` M16 の行 | `holdDownBoltRows` 1 つ。codereview4 の「未評価」の行もそこへ移したので、提出用の表にも出る |
+| `InteriorDetailSheets.cpp` 注 | drawpolish4 の「その紙にある物だけ」。レンジフードの＋の注（housefix2）も同じ決まりに入れた |
+| `JointDetails.cpp` 平屋の梁 | drawpolish4（どちらも同じ不具合の直し） |
+| `RoofPlan.cpp` けらばの注 | 屋根の線で見る方（housefix2）。言葉は同じ |
+| `Schedules.cpp` 種類の表 | 値ごとに行を分ける方（housefix1）。drawpolish4 の「4.0・1.5 寸」は外し、そのテストは「どの勾配も表にある」を見る形に |
+| `Schedules.cpp` 部材符号表 | 全部の組で `completeMemberMarks`。短い小屋束の注は housefix1（材の幅より短い物）で、drawpolish3 の 100 mm の注は外した |
+| `SpecSheet.cpp` | 両方 |
+| `WorkSetWords.cpp` | houses3。納まらない事は、断面詳細図の短い言葉（「床の厚さ」など）だけを外して行にする |
+
+二重のまま残した所：100 mm より短い土台は、実施図の部材符号表に注が 2 つ出る。housefix1 の注は符号、drawpolish4 の注は場所を言うので、片方を消すと情報が減る。
 
 ## 9. 残り（直していない）
 
