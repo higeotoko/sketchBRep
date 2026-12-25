@@ -16,7 +16,9 @@
 #include <gp_Lin.hxx>
 #include <nlohmann/json.hpp>
 
+#include "sbr/doc/Document.h"
 #include "sbr/doc/EarthFloor.h"
+#include "sbr/doc/GroundLevel.h"  // lane houses3
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Region.h"
 #include "sbr/geom/Measure.h"
@@ -29,6 +31,8 @@ constexpr const char* kKind = "porch";
 constexpr double kMaxRise = 180.0;  // the default steps' rise at most (for drawing: no law's value)
 // The sources (read in this lane, 2026-12-06).
 constexpr const char* kKanagawa = "神奈川県 建築基準法取扱基準（令和7年4月1日版・同年12月1日一部改訂。横浜市の取扱基準集が案内）";
+// Lane review10: with the words for a site elsewhere.
+std::string kanagawa(const Document& document) { return kKanagawa + kanagawaRuleAside(document); }
 constexpr const char* kGroundText =
     "屋根・柱・壁の無い地面の上の物は建築物の部分として数えない（法2条1号の読み。資料に個別の項目なし）";
 
@@ -130,6 +134,33 @@ double groundOf(const Document& document) {
     if (isGroundLevelName(l.name)) return l.elevation;
   return 0.0;
 }
+// Lane houses3 (家 D-7): the ground at a plan point by the 接地外周's measured points (the nearest place on it), when their datum's
+// height in the model is given; else the GL. On a site out of level a porch made from the GL hung 0.9 m over the ground.
+double groundAt(const Document& document, double x, double y) {
+  const double gl = groundOf(document);
+  const auto& site = document.settings().siteBoundary;
+  if (!site || !site->ground || !site->ground->datumZ) return gl;
+  const GroundLevelStudy study = groundLevelStudy(document);
+  if (!study.report) return gl;
+  const SiteGroundReport& r = *study.report;
+  double best = 1e300, z = gl;
+  for (std::size_t i = 0; i < r.vertices.size() && r.heightsMm.size() == r.vertices.size(); ++i) {
+    const std::size_t j = (i + 1) % r.vertices.size();
+    const double ax = r.vertices[i].X(), ay = r.vertices[i].Y(), dx = r.vertices[j].X() - ax, dy = r.vertices[j].Y() - ay;
+    const double l2 = dx * dx + dy * dy;
+    const double t = l2 > 1e-9 ? std::clamp(((x - ax) * dx + (y - ay) * dy) / l2, 0.0, 1.0) : 0.0;
+    const double away = std::hypot(x - ax - t * dx, y - ay - t * dy);
+    if (away < best) best = away, z = *site->ground->datumZ + r.heightsMm[i] * (1 - t) + r.heightsMm[j] * t;
+  }
+  return std::round(z);
+}
+// 「GL+360」, and the ground at its foot where that is not the GL.
+std::string porchHeightWords(const PorchInfo& p) {
+  std::string s = porchLevelText(p.topZ, p.glZ, "GL");
+  if (std::abs(p.groundZ - p.glZ) >= 1.0) s += "、足元の地盤 " + porchLevelText(p.groundZ, p.glZ, "GL");
+  return s;
+}
+std::string porchFootWords(const PorchInfo& p) { return std::abs(p.groundZ - p.glZ) >= 1.0 ? "足元の地盤" : "GL"; }
 // The canopy over the door (made by make_canopy over the same opening), or the one named.
 const Object* canopyFor(const Document& document, const ObjectId& host, const std::string& openingId, const std::string& named) {
   if (!named.empty()) {
@@ -292,6 +323,7 @@ std::optional<PorchInfo> porchOf(const Document& document, const Object& o) {
   p.behind = j.value("behind", 0.0);
   p.rise = j.value("rise", 0.0);
   p.groundZ = j.value("ground_z", 0.0);
+  p.glZ = groundOf(document);
   p.topZ = j.value("top_z", 0.0);
   p.floorLevel = j.value("fl", p.topZ);
   p.spec.top = p.topZ;
@@ -684,7 +716,7 @@ Result<Built> build(const Document& document, PorchSpec s) {
     return R::failure("Posts are 60 to 400, wing walls 60 to 300 thick");
   if (s.recessWidth < 0.0 || s.recessDepth < 0.0) return R::failure("The recess's sizes are 0 or more");
   if (onGround && (!s.posts.empty() || s.enclosed)) return R::failure("Steps on the ground have no posts, walls or enclosure");
-  b.ground = s.ground ? *s.ground : groundOf(document);
+  b.ground = s.ground ? *s.ground : groundAt(document, door->info.center.X(), door->info.center.Y());
   const double doorFoot = door->info.bottom;
   if (s.top) {
     b.top = *s.top;
@@ -900,6 +932,27 @@ double cellsArea(const std::vector<PlanRect>& cells) {
 }
 }  // namespace
 
+namespace {
+// Lane sheeteyes2 (例題G・J): the wall's centre line behind a porch or a canopy, read where the building's plan begins (the lines the
+// floor and building areas are counted by), probed in from its face at `at` (offsets along). The door's depth is the whole
+// build-up's: half of it was 15.25 mm out from those lines, a gap between the house and the porch on the 求積図, and an eave
+// of 995.5 written 980. Nothing when the plan cannot be read there.
+std::optional<double> centreLineBehind(const gp_Pnt& face, const gp_Vec& out, const gp_Vec& along, const std::vector<double>& at, const PlanTest& inBuilding) {
+  if (!inBuilding) return std::nullopt;
+  for (const double u : at) {
+    const auto in = [&](double d) { return inBuilding(face.X() + along.X() * u - out.X() * d, face.Y() + along.Y() * u - out.Y() * d); };
+    if (in(0.0) || !in(1000.0)) continue;
+    double a = 0.0, b = 1000.0;
+    for (int k = 0; k < 30; ++k) {
+      const double mid = (a + b) / 2;
+      (in(mid) ? b : a) = mid;
+    }
+    if (b < 400.0) return std::round(b * 100) / 100;  // (further in: a notch of the plan, not this wall)
+  }
+  return std::nullopt;
+}
+}  // namespace
+
 std::vector<std::vector<gp_Pnt>> canopyCounted(const Document& document, const Object& canopy, const PlanTest& inBuilding) {
   std::vector<std::vector<gp_Pnt>> out;
   const json c = json::parse(attributeOf(canopy, "canopy"), nullptr, false);
@@ -911,8 +964,10 @@ std::vector<std::vector<gp_Pnt>> canopyCounted(const Document& document, const O
   n.Transform(world);
   if (n.Magnitude() < 1e-9) return out;
   n.Normalize();
-  const double behind = c.value("behind", 0.0);
-  AreaFrame f{gp_Pnt(face.X() - n.X() * behind, face.Y() - n.Y() * behind, 0), n, gp_Vec(0, 0, 1).Crossed(n)};
+  const gp_Vec along = gp_Vec(0, 0, 1).Crossed(n);
+  const double side = c.value("width", 0.0) / 4;
+  const double behind = centreLineBehind(face, n, along, {0.0, side, -side}, inBuilding).value_or(c.value("behind", 0.0));
+  AreaFrame f{gp_Pnt(face.X() - n.X() * behind, face.Y() - n.Y() * behind, 0), n, along};
   const auto r = canopyRect(document, canopy, f);
   if (!r) return out;
   const auto [leftFree, rightFree] = freeSides(f, *r, inBuilding);
@@ -1064,11 +1119,14 @@ std::vector<PorchCount> porchCounts(const Document& document, const PlanTest& in
   std::vector<PorchCount> out;
   const std::vector<PorchInfo> all = porchesIn(document);
   const auto underRoof = underRoofCounts(all, inBuilding);  // lane porch2
-  for (const PorchInfo& p : all) {
+  for (PorchInfo p : all) {
+    if (p.spec.type == "canopy" && !p.canopy.empty())  // lane sheeteyes2
+      if (const auto line = centreLineBehind(p.face, gp_Vec(p.out), gp_Vec(p.along), {0.0, p.spec.width / 4, -p.spec.width / 4}, inBuilding)) p.behind = *line;
     PorchCount c;
     c.id = p.id;
     c.name = p.name;
     c.type = p.spec.type;
+    c.behind = p.behind;
     const AreaFrame f{gp_Pnt(p.face.X() - p.out.X() * p.behind, p.face.Y() - p.out.Y() * p.behind, 0), gp_Vec(p.out), gp_Vec(p.along)};
     const double half = p.spec.width / 2, reach = p.behind + p.spec.depth;
     const Object* canopy = p.canopy.empty() ? nullptr : document.find(p.canopy);
@@ -1080,22 +1138,22 @@ std::vector<PorchCount> porchCounts(const Document& document, const PlanTest& in
       const PlanRect inside{-b / 2, 0.0, b / 2, a};
       addRect(c.building, inside);
       c.buildingMm2 = a * b;
-      c.buildingText = "寄り付き型：外壁等中心線で囲まれた部分に含む（" + std::string(kKanagawa) + " p48 図2-7）。奥行 a " + mm(a) +
+      c.buildingText = "寄り付き型：外壁等中心線で囲まれた部分に含む（" + kanagawa(document) + " p48 図2-7）。奥行 a " + mm(a) +
                        "（壁芯から）× 間口 b " + mm(b) + " = " + m2(a * b) + "。";
       if (p.spec.enclosed) {
         c.floorMm2 = a * b;
         addRect(c.floorParts, inside);
         c.floorText = "床面積に入れる " + m2(c.floorMm2) + "：シャッター・扉・囲い等を常設して閉鎖的に区画（屋内的用途。" +
-                      std::string(kKanagawa) + " p12 (2)、住指発第115号 1(2)）。";
+                      kanagawa(document) + " p12 (2)、住指発第115号 1(2)）。";
       } else if (a > b + 0.5) {
         c.floorMm2 = (a - b) * b;
         addRect(c.floorParts, {-b / 2, 0.0, b / 2, a - b});
         c.floorText = "一部を床面積に入れる " + m2(c.floorMm2) + "：寄り付き型で奥行 a " + mm(a) + " が間口 b " + mm(b) +
-                      " を超える部分 c × b = " + mm(a - b) + " × " + mm(b) + "（概ね a：b ＝ 1：1 を超える部分。" + std::string(kKanagawa) +
+                      " を超える部分 c × b = " + mm(a - b) + " × " + mm(b) + "（概ね a：b ＝ 1：1 を超える部分。" + kanagawa(document) +
                       " p12 (3) 図1-10）。";
         c.lookAt.push_back("寄り付き型の「概ね a：b ＝ 1：1」の取り方（奥行・間口をどこから測るか）を確認検査機関に確かめる。");
       } else {
-        c.floorText = "床面積に入れない：寄り付き型で奥行 a " + mm(a) + " が間口 b " + mm(b) + " 以下（" + std::string(kKanagawa) +
+        c.floorText = "床面積に入れない：寄り付き型で奥行 a " + mm(a) + " が間口 b " + mm(b) + " 以下（" + kanagawa(document) +
                       " p12 (3) 図1-10。原則として床面積に算入しない：住指発第115号 1(2)）。";
       }
       if (canopy) c.canopy = canopy->id;  // within the walls' lines: its own count left out
@@ -1109,7 +1167,7 @@ std::vector<PorchCount> porchCounts(const Document& document, const PlanTest& in
         c.floorText = std::string("床面積に入れない：") +
                       (slope ? "屋外のスロープは屋内的用途に供しない部分として、ポーチと同じく数えない（住指発第115号 1(2) のポーチの扱いに準じた読み。"
                                "スロープを名指しした項目は読んだ資料に無い）。"
-                             : "ポーチは原則として床面積に算入しない（住指発第115号 1(2)、" + std::string(kKanagawa) + " p11〜12）。");
+                             : "ポーチは原則として床面積に算入しない（住指発第115号 1(2)、" + kanagawa(document) + " p11〜12）。");
         if (slope) c.lookAt.push_back("屋根の下のスロープを床面積に入れない扱いを確認検査機関に確かめる。");
         const auto it = underRoof.find(p.id);
         const RoofPart none;
@@ -1122,7 +1180,7 @@ std::vector<PorchCount> porchCounts(const Document& document, const PlanTest& in
           if (r.walls) what += std::string(what.empty() ? "" : "・") + "袖壁 " + std::to_string(r.walls) + " 枚";
           c.buildingText = "主屋の屋根の下" + (what.empty() ? std::string() : "、" + what) +
                            "：柱（袖壁・建物の壁）の中心線と外壁の中心線で囲まれた部分 " + m2(r.mm2) +
-                           "（令2条1項2号「外壁又はこれに代わる柱の中心線」、" + kKanagawa + " p49 図2-9 の考え方）。" +
+                           "（令2条1項2号「外壁又はこれに代わる柱の中心線」、" + kanagawa(document) + " p49 図2-9 の考え方）。" +
                            "柱の外の軒の出は屋根の軒として数える（端から 1 m 後退。面積の表の屋根の分）。";
           c.lookAt.push_back("屋根の下の柱で囲まれた部分の取り方（同じ壁の並びのポーチ・スロープの柱を結ぶ線）を確認検査機関に確かめる。");
         } else {
@@ -1154,13 +1212,13 @@ std::vector<PorchCount> porchCounts(const Document& document, const PlanTest& in
           if (lines.empty()) {
             c.buildingText = sizes + "：庇の端から水平距離 1 m 後退した線の内側" +
                              (c.buildingMm2 > 0 ? " " + m2(c.buildingMm2) : std::string("は無い（入れない）")) +
-                             "（令2条1項2号、" + kKanagawa + " p48 図2-8）。";
+                             "（令2条1項2号、" + kanagawa(document) + " p48 図2-8）。";
           } else {
             std::string what;
             if (posts) what += "柱 " + std::to_string(posts) + " 本";
             if (walls) what += std::string(what.empty() ? "" : "・") + "袖壁 " + std::to_string(walls) + " 枚";
             c.buildingText = sizes + "、" + what + "：柱（袖壁）を外壁に代わる柱とし、その中心線で囲まれた部分と、庇の端から 1 m 後退した線" +
-                             "（柱の外の出が 1 m 未満の辺は柱の中心線）の内側 " + m2(c.buildingMm2) + "（" + kKanagawa + " p49 図2-9）。";
+                             "（柱の外の出が 1 m 未満の辺は柱の中心線）の内側 " + m2(c.buildingMm2) + "（" + kanagawa(document) + " p49 図2-9）。";
           }
           if (!leftFree || !rightFree) c.buildingText += "庇の" + std::string(!leftFree && !rightFree ? "両側" : !leftFree ? "左" : "右") +
                                                          "は建物の壁に付くので、そこからは後退しない。";
@@ -1175,11 +1233,11 @@ std::vector<PorchCount> porchCounts(const Document& document, const PlanTest& in
         addRect(c.building, whole);
         c.buildingMm2 = std::max(c.buildingMm2, c.floorMm2);
         c.floorText = "床面積に入れる " + m2(c.floorMm2) + "：シャッター・扉・囲い等を常設して閉鎖的に区画（屋内的用途。" +
-                      std::string(kKanagawa) + " p12 (2)、住指発第115号 1(2)）。";
+                      kanagawa(document) + " p12 (2)、住指発第115号 1(2)）。";
         c.buildingText += "囲いの中（壁芯から " + mm(reach) + "）も入れる。";
         c.lookAt.push_back("囲い・扉を常設したポーチの建築面積の取り方（囲いの中心線まで）を確認検査機関に確かめる。");
       } else {
-        c.floorText = "床面積に入れない：ポーチは原則として床面積に算入しない（住指発第115号 1(2)、" + std::string(kKanagawa) +
+        c.floorText = "床面積に入れない：ポーチは原則として床面積に算入しない（住指発第115号 1(2)、" + kanagawa(document) +
                       " p11〜12）。通常の出入りに必要な大きさを超える時などは、玄関・道路との位置関係・機能・用途を総合して判断（同 p12 (3)）。";
       }
     }
@@ -1196,7 +1254,7 @@ std::string porchSummary(const PorchInfo& p) {
   if (p.slope()) {  // lane porch2
     const double rise = p.topZ - p.groundZ;
     std::string s = "スロープ　幅 " + mm(p.spec.width) + " × 長さ " + mm(p.spec.length) + "　勾配 " + gradientText(p.spec.gradient) +
-                    "（高低差 " + mm(rise) + "：" + porchLevelText(p.topZ, p.groundZ, "GL") + " から GL へ）　" + p.spec.finish;
+                    "（高低差 " + mm(rise) + "：" + porchLevelText(p.topZ, p.glZ, "GL") + " から " + (std::abs(p.groundZ - p.glZ) >= 1.0 ? porchLevelText(p.groundZ, p.glZ, "GL") : std::string("GL")) + " へ）　" + p.spec.finish;
     const std::string rails = p.spec.rails == "none" ? "なし" : p.spec.rails == "both" ? "両側" : p.spec.rails == "outer" ? "外側"
                               : p.spec.rails == "wall" ? "壁側" : p.spec.rails == "left" ? "左" : "右";
     s += "\n手摺 " + rails + (p.spec.rails == "none" ? "" : "（高さ " + mm(p.spec.railHeight) + "）");
@@ -1205,9 +1263,11 @@ std::string porchSummary(const PorchInfo& p) {
     return s;
   }
   std::string s = typeLabel(p.spec.type) + "　" + mm(p.spec.width) + " × " + mm(p.spec.depth) + "　" +
-                  porchLevelText(p.topZ, p.groundZ, "GL") + "（" + porchLevelText(p.topZ, p.floorLevel, "FL") + "）　" + p.spec.finish;
+                  porchHeightWords(p) + "（" + porchLevelText(p.topZ, p.floorLevel, "FL") + "）　" + p.spec.finish;
   if (p.spec.steps > 0) s += "\n段 " + std::to_string(p.spec.steps) + "（蹴上 " + mm(p.rise) + "・踏面 " + mm(p.spec.tread) + "）";
-  else if (p.topZ - p.groundZ > 1.0) s += "\n段なし（GL から " + mm(p.topZ - p.groundZ) + " を 1 段で上がる）";
+  else if (p.topZ - p.groundZ > 300.0)  // lane houses3 (家 D-5): 1,310 mm is no one step: steps, or the stair beside it
+    s += "\n段なし（" + porchFootWords(p) + "から " + mm(p.topZ - p.groundZ) + " 上：段か外の階段で上がる）";
+  else if (p.topZ - p.groundZ > 1.0) s += "\n段なし（" + porchFootWords(p) + "から " + mm(p.topZ - p.groundZ) + " を 1 段で上がる）";
   int posts = 0, walls = 0;
   for (const PorchPost& q : p.spec.posts) (q.wall ? walls : posts) += 1;
   if (posts) s += "\n柱 " + std::to_string(posts) + " 本（" + mm(p.spec.postSize) + " 角）";
@@ -1231,7 +1291,7 @@ std::vector<PermitCheck> porchSiteChecks(const Document& document) {
     return out;
   }
   for (const PorchInfo& p : all) {
-    std::string details = porchSummary(p) + "\n配置図：輪郭（上面の投影）と高さ " + porchLevelText(p.topZ, p.groundZ, "GL") + " を描く。";
+    std::string details = porchSummary(p) + "\n配置図：輪郭（上面の投影）と高さ " + porchLevelText(p.topZ, p.glZ, "GL") + " を描く。";
     if (p.spec.type == "ground" || (p.canopy.empty() && p.roof.empty())) details += std::string("\n") + kGroundText + "。";
     for (const std::string& problem : p.problems) details += "\n" + problem;
     out.push_back({rowName(p), p.problems.empty() ? "入力済み" : "要確認", details, {p.id}, !p.problems.empty()});
@@ -1269,13 +1329,13 @@ std::vector<PermitCheck> porchRoofChecks(const Document& document) {
 std::vector<PermitCheck> porchElevationChecks(const Document& document) {
   std::vector<PermitCheck> out;
   for (const PorchInfo& p : porchesIn(document)) {
-    std::string details = "立面・断面に、ポーチの床（" + porchLevelText(p.topZ, p.groundZ, "GL") + "）と段がそのまま出ます。";
+    std::string details = "立面・断面に、ポーチの床（" + porchLevelText(p.topZ, p.glZ, "GL") + "）と段がそのまま出ます。";
     if (!p.spec.posts.empty())
       details += std::string(p.roof.empty() || !p.canopy.empty() ? "\n柱・袖壁も庇の下まで出ます。" : "\n柱・袖壁も主屋の屋根の下面まで出ます。") + "\n見る事：外壁の後退距離（法54条）のある敷地では、柱・袖壁の位置を後退線と照らす"
                  "（横浜市の取扱基準 5-6 は屋外階段・バルコニー等の外面を外壁の面とみなす。ポーチを名指しした項目は無い。"
                  "3 m 以下の緩和は令135条の22 第1号）。工程 10「外壁の後退距離（法54条）」の行で、柱・袖壁の面から境界線までを測って照らしている。";
     if (p.slope())  // lane porch2
-      details = "立面・断面に、スロープ（" + porchLevelText(p.topZ, p.groundZ, "GL") + " から GL へ " + gradientText(p.spec.gradient) +
+      details = "立面・断面に、スロープ（" + porchLevelText(p.topZ, p.glZ, "GL") + " から " + porchFootWords(p) + "へ " + gradientText(p.spec.gradient) +
                 "）と手摺・柱がそのまま出ます（柱は屋根の下面まで）。法令との照らし合わせは「" + p.name + "（法令）」の行。";
     else if (p.spec.steps > 0 || p.topZ - p.groundZ > 1.0)
       details += "\n段の蹴上・踏面は描くための値で、法令の値と照らしていない（屋外の段が令23条の表の対象かは読んでいない）。";
@@ -1361,7 +1421,7 @@ std::string porchesJson(const Document& document) {
     for (const PorchPost& q : p.spec.posts) posts.push_back({{"along", q.along}, {"out", q.out}, {"wall", q.wall}});
     json one{{"id", p.id}, {"name", p.name}, {"type", p.spec.type}, {"type_label", typeLabel(p.spec.type)}, {"host", p.spec.host},
              {"opening", p.spec.opening}, {"width", p.spec.width}, {"depth", p.spec.depth}, {"shift", p.spec.shift},
-             {"behind", p.behind}, {"top_z", p.topZ}, {"ground_z", p.groundZ}, {"gl_offset", p.topZ - p.groundZ}, {"fl_offset", p.topZ - p.floorLevel},
+             {"behind", p.behind}, {"top_z", p.topZ}, {"ground_z", p.groundZ}, {"gl_offset", p.topZ - p.glZ}, {"above_ground", p.topZ - p.groundZ}, {"fl_offset", p.topZ - p.floorLevel},
              {"steps", p.spec.steps}, {"rise", p.rise}, {"tread", p.spec.tread}, {"posts", posts}, {"post_size", p.spec.postSize},
              {"wall_thickness", p.spec.wallThickness}, {"enclosed", p.spec.enclosed},
              {"recess", {{"width", p.spec.recessWidth}, {"depth", p.spec.recessDepth}}}, {"canopy", p.canopy},
@@ -1390,12 +1450,13 @@ std::string porchesJson(const Document& document) {
         one["floor_area"] = {{"counted_m2", c.floorMm2 / 1e6}, {"text", c.floorText}};
         one["building_area"] = {{"counted_m2", c.buildingMm2 / 1e6}, {"text", c.buildingText}};
         one["look_at"] = c.lookAt;
+        if (c.behind > 0) one["behind"] = c.behind;  // lane sheeteyes2: as the areas are counted
       }
     list.push_back(std::move(one));
   }
   return json{{"porches", list},
               {"text", list.empty() ? "ポーチ・外の段・スロープはありません（make_porch・make_slope で足します）。"
-                                    : "面積は面積の表（area_table）と工程 3・6 の行に入っています。根拠：" + std::string(kKanagawa) +
+                                    : "面積は面積の表（area_table）と工程 3・6 の行に入っています。根拠：" + kanagawa(document) +
                                           "、住指発第115号 1(2)、令2条1項2号。"}}
       .dump();
 }
@@ -1480,7 +1541,7 @@ std::vector<draw::Item> porchItems(const Document& document, const draw::ViewSpe
       v1 = std::max(v1, a.Y());
     }
     const bool ground = p.spec.type == "ground";
-    const std::string gl = porchLevelText(p.topZ, p.groundZ, "GL");
+    const std::string gl = porchLevelText(p.topZ, p.glZ, "GL");  // lane houses3 (家 D-4): the drawings' GL, not the ground at its foot
     std::string words;
     if (site) words = (ground ? "段 " : "ポーチ ") + gl;
     else words = (ground ? "段（" : "ポーチ（") + p.spec.finish + "）" + gl + "（" + porchLevelText(p.topZ, p.floorLevel, "FL") + "）";

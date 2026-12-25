@@ -6,6 +6,7 @@
 // dashed as what is above the cut plane is drawn on a plan, each with its section (幅×せい) placed as the members' words
 // (the leader, clear of the other words). The 胴差 and 桁 lie on the outer walls (their sections in the 仕様表).
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 #include <set>
@@ -73,6 +74,8 @@ void addBeamsAbove(const doc::Document& document, const ViewSpec& spec, View& vi
   };
   struct Beam {
     std::string section, where;
+    std::array<double, 6> box{};  // lane sheeteyes2: x0, y0, z0, x1, y1, z1
+    bool alongX = false;
   };
   std::vector<Beam> beams;
   for (const doc::Object& o : document.objects()) {
@@ -98,9 +101,20 @@ void addBeamsAbove(const doc::Document& document, const ViewSpec& spec, View& vi
     std::string where = on.empty() ? std::string() : on + " 通り";
     if (!from.empty() && !to.empty()) where += (where.empty() ? "" : " ") + from + "〜" + to;
     const auto it = sections.find(o.id);
-    beams.push_back({it == sections.end() ? std::string() : it->second, where});
+    beams.push_back({it == sections.end() ? std::string() : it->second, where, {x0, y0, z0, x1, y1, z1}, alongX});
   }
   if (beams.empty()) return;
+  // Lane sheeteyes2 (例題F: 「Y5 通り X3〜X5」 beside 「X2〜X4」「X4〜X5」 of the same line read as one beam written twice): a beam right
+  // under another along the same line (a support of an upper column) is said to be the lower of the two.
+  for (Beam& low : beams)
+    for (const Beam& up : beams) {
+      if (&low == &up || low.alongX != up.alongX || low.where.empty() || std::abs(up.box[2] - low.box[5]) > 5.0) continue;
+      const double shareX = std::min(low.box[3], up.box[3]) - std::max(low.box[0], up.box[0]);
+      const double shareY = std::min(low.box[4], up.box[4]) - std::max(low.box[1], up.box[1]);
+      if ((low.alongX ? shareX : shareY) < 300.0 || (low.alongX ? shareY : shareX) < 10.0) continue;
+      low.where += "（上の梁のすぐ下に重なる 2 段目）";
+      break;
+    }
   // The section most of them have (特記なき限り), and the others by where they are.
   std::map<std::string, int> counts;
   for (const Beam& b : beams)

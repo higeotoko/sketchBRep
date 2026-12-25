@@ -193,7 +193,7 @@ TEST_F(CodeReview5, TheSecondStoreyIsNotCountedFromTheBasement) {
   }
   const CornerColumns corners = cornerColumns(m.document());
   ASSERT_TRUE(corners.applies);
-  EXPECT_EQ(corners.corners, 4);
+  EXPECT_EQ(corners.corners, 2);  // lane review10: the second storey's own; the 下屋's are counted apart
   EXPECT_EQ(corners.through, 0);
   EXPECT_EQ(corners.oneStorey, 2);
 }

@@ -300,10 +300,10 @@ RouteProposal proposePipeRoutes(const Document& document, const std::vector<std:
       if (f.drain.stack) {
         const auto s = devices.find(f.drain.key);
         if (s == devices.end()) continue;
-        add("drain", squarePath(f.position, gp_Pnt(s->second.position.X(), s->second.position.Y(), z), z), f.id, f.drain.key);
+        add("drain", squarePath(f.at, gp_Pnt(s->second.position.X(), s->second.position.Y(), z), z), f.id, f.drain.key);
         stackTop[f.drain.key] = std::max(stackTop.count(f.drain.key) ? stackTop[f.drain.key] : -1e9, z);
       } else if (const auto b = basinAt(f.drain.key)) {
-        add("drain", squarePath(f.position, *b, z), f.id, f.drain.key);
+        add("drain", squarePath(f.at, *b, z), f.id, f.drain.key);
       }
     }
     const PlumbingSystem system = plumbingSystem(document);
@@ -337,7 +337,7 @@ RouteProposal proposePipeRoutes(const Document& document, const std::vector<std:
     if (!source) {
       out.notes.push_back("水道メーター・止水弁が無いので、給水の案を作りませんでした");
     } else if (wanted("water")) {
-      for (const FixturePlumbing& f : fixtures) add("water", squarePath(source->position, f.position, z0), source->id, f.id);
+      for (const FixturePlumbing& f : fixtures) add("water", squarePath(source->position, f.at, z0), source->id, f.id);
       for (const Modeler::DeviceInfo& t : byKind["outdoor_tap"]) add("water", squarePath(source->position, t.position, z0), source->id, t.id);
       if (const Modeler::DeviceInfo* heater = first("water_heater"))
         add("water", squarePath(source->position, heater->position, z0), source->id, heater->id);
@@ -346,7 +346,7 @@ RouteProposal proposePipeRoutes(const Document& document, const std::vector<std:
   if (wanted("hot_water")) {
     if (const Modeler::DeviceInfo* heater = first("water_heater")) {
       for (const FixturePlumbing& f : fixtures)
-        if (f.hot) add("hot_water", squarePath(heater->position, f.position, z0), heater->id, f.id);
+        if (f.hot) add("hot_water", squarePath(heater->position, f.at, z0), heater->id, f.id);
     } else if (std::any_of(fixtures.begin(), fixtures.end(), [](const FixturePlumbing& f) { return f.hot; })) {
       out.notes.push_back("給湯器が無いので、給湯の案を作りませんでした");
     }

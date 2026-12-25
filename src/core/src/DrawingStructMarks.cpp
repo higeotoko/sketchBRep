@@ -287,20 +287,9 @@ std::vector<HoldDown> holdDownColumns(const doc::Document& document, bool* evalu
   const nlohmann::json n = nlohmann::json::parse(*made, nullptr, false);
   if (!n.is_object()) return out;
   if (evaluated) *evaluated = n.value("evaluated", 0) > 0;
-  // the first storey: the lowest of the floors the rows name (the storey's number, 1 2 ...; else by the levels' heights)
-  std::map<std::string, double> height;
-  for (const doc::FloorLevel& l : document.settings().levels) height[l.id] = l.elevation;
-  for (const auto& c : n.value("columns", nlohmann::json::array())) {
-    const std::string floor = c.value("floor_id", std::string());
-    if (!height.count(floor) && !floor.empty() && std::all_of(floor.begin(), floor.end(), [](char ch) { return ch >= '0' && ch <= '9'; }))
-      height[floor] = std::stod(floor);
-  }
-  std::string lowest;
-  for (const auto& c : n.value("columns", nlohmann::json::array())) {
-    const std::string floor = c.value("floor_id", std::string());
-    const double h = height.count(floor) ? height.at(floor) : 1e300;
-    if (lowest.empty() || h < (height.count(lowest) ? height.at(lowest) : 1e300)) lowest = floor;
-  }
+  // Lane houses3 (家 D-1): the first storey by the storey the N value was worked out for (the frame's), not by reading the
+  // 壁量計算's floor id: any word may be one, and with 「1F」「2F」 the second storey was taken for the first, so the
+  // 基礎・土台伏図 said no 引き寄せ金物 is needed where four HD-B20 are.
   for (const auto& c : n.value("columns", nlohmann::json::array())) {
     if (!c.contains("at")) continue;
     const std::string floor = c.value("floor_id", std::string());
@@ -308,7 +297,7 @@ std::vector<HoldDown> holdDownColumns(const doc::Document& document, bool* evalu
     h.x = c.at("at").at(0).get<double>();
     h.y = c.at("at").at(1).get<double>();
     h.floorId = floor;
-    h.firstStorey = floor == lowest;
+    h.firstStorey = c.value("storey", 0) == 1;
     if (c.value("status", std::string()) != "evaluated") {  // lane codereview4: told, not left out
       h.open = true;
       out.push_back(h);

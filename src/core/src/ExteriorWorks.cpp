@@ -490,6 +490,70 @@ gp_Pnt2d middleOf(const Loop& loop, const std::vector<Loop>& bare) {
 }
 }  // namespace
 
+void addSitePlanExterior(const Document& document, const draw::ViewSpec& spec, draw::View& view) {
+  if (!document.settings().siteBoundary) return;
+  const ExteriorWorks works = exteriorWorksOf(document);
+  const gp_Pnt o = spec.frame.Location();
+  const gp_Dir xd = spec.frame.XDirection(), yd = spec.frame.YDirection();
+  const auto uv = [&](double x, double y) {
+    const gp_Vec v(o, gp_Pnt(x, y, o.Z()));
+    return gp_Pnt2d(v.Dot(gp_Vec(xd)), v.Dot(gp_Vec(yd)));
+  };
+  const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
+  std::vector<Loop> bare;
+  for (const FloorLevel& l : document.settings().levels)
+    for (const auto& outline : Modeler::enclosedOutlines(document, l.elevation)) {
+      Loop loop;
+      for (const gp_Pnt& p : outline) loop.push_back(uv(p.X(), p.Y()));
+      if (loop.size() > 2) bare.push_back(std::move(loop));
+    }
+  std::vector<std::string> kinds;
+  const auto put = [&](Item item) {
+    item.pen = Pen::Visible;
+    item.width = 0.13;
+    item.rgb = 0x707070;
+    item.legend = "外構（駐車・アプローチ・植栽など）";
+    view.items.push_back(std::move(item));
+  };
+  for (const ExteriorWork& w : works.works) {
+    if (w.status == "remove" || w.points.empty()) continue;
+    Loop loop;
+    for (const auto& p : w.points) loop.push_back(uv(p[0], p[1]));
+    std::string words = exteriorKindName(w.kind) + (w.status == "existing" ? "（既存）" : "");
+    if (std::find(kinds.begin(), kinds.end(), exteriorKindName(w.kind)) == kinds.end()) kinds.push_back(exteriorKindName(w.kind));
+    gp_Pnt2d at = loop.front();
+    if (w.kind == "tree") {
+      const double r = w.spreadMm > 0 ? w.spreadMm / 2 : 1.5 * sp;
+      for (const gp_Pnt2d& c : loop) {
+        Item circle;
+        circle.kind = Item::Kind::Arc;
+        circle.centre = c;
+        circle.radius = r;
+        circle.sweep = 2 * M_PI;
+        put(std::move(circle));
+      }
+      if (loop.size() > 1) words += "（" + std::to_string(loop.size()) + " 本）";
+    } else {
+      const bool area = exteriorKindIsArea(w.kind);
+      Item line;
+      line.kind = Item::Kind::Polyline;
+      line.closed = area;
+      line.points = loop;
+      put(std::move(line));
+      at = area ? middleOf(loop, bare) : gp_Pnt2d((loop[0].XY() + loop[1].XY()) / 2);
+      if (w.kind == "parking" && w.cars > 0) words += "（" + std::to_string(w.cars) + " 台）";
+    }
+    draw::View::BracingMark m;
+    m.at = at, m.text = words, m.height = view.markTextHeight;
+    m.target = at;
+    view.bracingMarks.push_back(std::move(m));
+  }
+  if (kinds.empty()) return;
+  std::string list;
+  for (const std::string& k : kinds) list += (list.empty() ? "" : "・") + k;
+  view.calculationNotes.push_back("外構（細い線）：" + list + "。計画の位置で、仕上げと高さは外構の図書による。");
+}
+
 void addExteriorPlanMarks(const Document& document, const draw::ViewSpec& spec, draw::View& view) {
   const auto& site = document.settings().siteBoundary;
   if (!site) return;

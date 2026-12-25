@@ -3321,7 +3321,7 @@
      "kind": "cooking_appliance",
      "position": [
       400,
-      850,
+      685,
       1411
      ],
      "fuel": "electric",
@@ -3331,7 +3331,7 @@
      "kind": "range_hood",
      "position": [
       250,
-      850,
+      685,
       2661
      ],
      "flow_m3h": 400,
@@ -3345,7 +3345,7 @@
     {
      "kind": "supply_vent",
      "position": [
-      4095,
+      3935,
       150,
       2661
      ],
@@ -3358,7 +3358,7 @@
     {
      "kind": "supply_vent",
      "position": [
-      8645,
+      8485,
       150,
       2661
      ],
@@ -3371,7 +3371,7 @@
     {
      "kind": "supply_vent",
      "position": [
-      5915,
+      5755,
       7130,
       2661
      ],
@@ -3385,7 +3385,7 @@
      "kind": "supply_vent",
      "position": [
       11680,
-      5005,
+      4845,
       2661
      ],
      "airflow": [
@@ -3398,7 +3398,7 @@
      "kind": "exhaust_fan",
      "position": [
       150,
-      4095,
+      3935,
       2661
      ],
      "airflow": [
@@ -3410,7 +3410,7 @@
     {
      "kind": "exhaust_fan",
      "position": [
-      455,
+      295,
       7130,
       2661
      ],
@@ -3425,7 +3425,7 @@
      "position": [
       2002.0000000000002,
       7130,
-      2661
+      2751
      ],
      "airflow": [
       0,
@@ -3758,7 +3758,7 @@
   "tool": "set_wall_calculation",
   "args": {
    "inputs": {
-    "height_m": 5.2,
+    "height_m": 4.933,
     "co_designated": false,
     "wind_coefficient_cm_m2": 50,
     "input_basis": "見付面積は見付面積算定図の区画の和（架空（例題J））",
@@ -3767,8 +3767,8 @@
       "id": "1",
       "name": "1階",
       "area_m2": 86.12,
-      "wind_x_m2": 19.0,
-      "wind_y_m2": 32.53,
+      "wind_x_m2": 18.94,
+      "wind_y_m2": 32.44,
       "walls_complete": true,
       "plan": {
        "x": [

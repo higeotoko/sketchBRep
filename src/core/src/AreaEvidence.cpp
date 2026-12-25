@@ -22,6 +22,7 @@
 #include <TopoDS_Compound.hxx>
 #include <cstdlib>
 
+#include "SiteOutward.h"  // lane houses3
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Operations.h"
 #include "sbr/doc/SiteMarkers.h"  // lane refcompare2
@@ -352,9 +353,6 @@ void roadSetbacks(draw::View& view, draw::Table& table, const Document& document
     item.points = {a, b};
     view.items.push_back(std::move(item));
   };
-  gp_XY centre(0, 0);
-  for (const gp_Pnt& v : boundary.vertices) centre += gp_XY(v.X(), v.Y());
-  centre /= static_cast<double>(boundary.vertices.size());
   for (const SiteRoadEdge& on : document.siteRoadEdges(boundary)) {
     const SiteRoad& road = *on.road;
     const bool second = secondParagraphRoad(road.kind);
@@ -371,9 +369,9 @@ void roadSetbacks(draw::View& view, draw::Table& table, const Document& document
     gp_Vec2d along(a, b);
     if (along.Magnitude() < 1.0) continue;
     along.Normalize();
-    gp_Vec2d out(-along.Y(), along.X());
+    const gp_Vec outside = detail::siteOutward(boundary.vertices, on.edge[0], on.edge[1]);  // lane houses3
+    const gp_Vec2d out(outside.X(), outside.Y());
     const gp_Pnt2d mid((a.XY() + b.XY()) / 2);
-    if (gp_Vec2d(gp_Pnt2d(centre), mid).Dot(out) < 0) out.Reverse();
     const auto at = [&](const gp_Pnt2d& p, double across, double past) { return p.Translated(out * across + along * past); };
     const double length = a.Distance(b);
     // The centre line along the site's edge (as long as the edge: the sheet's width is the drawing's and its formulas').

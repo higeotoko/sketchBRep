@@ -23,6 +23,7 @@
 #include "sbr/doc/JointDetails.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SubmissionSet.h"
 #include "sbr/draw/Drawing.h"
 
 using nlohmann::json;
@@ -453,6 +454,17 @@ TEST(Precut1ExampleF, TheStemTheHoldDownsAndTheLowBeamAreTold) {
   const auto row = std::find_if(t.rows.begin(), t.rows.end(), [](const auto& r) { return has(r[1], "アンカーボルト M16"); });
   ASSERT_NE(row, t.rows.end());
   EXPECT_GT(std::stoi((*row)[2]), 0);
+  // Lane reviewfix1: 「土台と基礎の緊結」 (令第42条第2項) is of the 土台's own bolts, not of the M16's row after them.
+  const draw::Table list = doc::jointHardwareTable(m.document());
+  const auto own = std::find_if(list.rows.begin(), list.rows.end(), [](const auto& r) { return r[1] == "アンカーボルト"; });
+  ASSERT_NE(own, list.rows.end());
+  // once: lanes review10 and housefix2 each made the row (lane housemerge1 keeps one)
+  EXPECT_EQ(std::count_if(list.rows.begin(), list.rows.end(), [](const auto& r) { return has(r[1], "アンカーボルト M16"); }), 1);
+  const auto spec = doc::framingSpecificationRows(m.document());
+  const auto tie = std::find_if(spec.begin(), spec.end(), [](const auto& r) { return has(r[1], "土台と基礎の緊結"); });
+  ASSERT_NE(tie, spec.end());
+  EXPECT_EQ((*tie)[2].rfind("アンカーボルト " + (*own)[2] + " 本（", 0), 0u) << (*tie)[2];
+  EXPECT_FALSE(has((*tie)[2], "M16")) << (*tie)[2];
   const std::string floor = view("second_floor", true);
   EXPECT_TRUE(has(floor, "Y5 通りの床梁 天端 2FL−280")) << floor.substr(0, 3000);
 }

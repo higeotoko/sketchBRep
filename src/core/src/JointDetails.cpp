@@ -1,4 +1,5 @@
 #include "sbr/doc/JointDetails.h"
+#include "sbr/doc/OtherColumns.h"  // lane housefix2
 
 #include <algorithm>
 #include <cmath>
@@ -248,6 +249,7 @@ std::vector<draw::View> jointDetailViews(const Document& document, bool forWork)
     f.view.calculationNotes.push_back(
         "継手・仕口・金物の形は記号です。製品（Zマーク金物等）は選んでいません。接合方法の記号と数は、"
         "柱頭柱脚金物算定表（N値計算、告示1460号 表三）と架構の部品から。" + sizeNote + "。");
+    if (const std::string others = otherColumnNote(document); !others.empty()) f.view.calculationNotes.push_back(others);  // lane housefix2
     f.view.calculationNotes.push_back("数と位置は、接合金物の一覧・基礎・土台伏図・柱頭柱脚金物算定平面図と同じモデルによります。");
     pages.push_back(std::move(f.view));
   };
@@ -282,7 +284,11 @@ std::vector<draw::View> jointDetailViews(const Document& document, bool forWork)
     f.label(0, stemTop - 100, -half - 1100, stemTop - 100, "基礎（立上り）");
     std::vector<std::string> lines{"N値の接合方法（柱脚）：" + (feet.empty() ? std::string("求めた柱なし") : joinMarks(feet))};
     lines.push_back(std::string(forWork ? "アンカーボルトは柱の芯から 200" : "アンカーボルトは柱から 200") + "（国交省マニュアル 図3-41）");
-    if (hold) lines.push_back("(へ)〜(ぬ)：引き寄せ金物、ほかはほぞ・かど金物等（同等以上）");
+    // Lane sheeteyes2 (例題F: 20 feet of (に) said to be かど金物 here, 羽子板ボルト on the table): each mark's own method.
+    if (hold) lines.push_back("(へ)〜(ぬ)：引き寄せ金物（同等以上）");
+    for (const auto& method : construction::jointMethods())
+      if (const auto it = feet.find(method.mark); it != feet.end() && it->second > 0 && other(feet).count(method.mark))
+        lines.push_back(std::string(method.mark) + "：" + method.name + "（同等以上）");
     f.caption(-half - 1100, stemTop - stemShown - 250, "1 柱脚（土台・基礎）", lines);
   }
 
@@ -350,7 +356,7 @@ std::vector<draw::View> jointDetailViews(const Document& document, bool forWork)
     f.label(1100, -sill.d / 2, 1450, -sill.d / 2, "土台");
     f.caption(-400, -sill.d - 250, "3 筋かいの端",
               {"筋かい端金物 " + std::to_string(count("brace_plate")) + " か所（製品未選定）",
-               "筋かいの勾配は記号（1 間・1 層の例）"});
+               "筋かいの勾配は記号（1 層の例。実際の幅と高さはその階の筋かいによる）"});
   }
 
   // 4. 土台の継手（plan）: a column jointOffset before the joint, the anchor bolt 200 past it on the upper piece.
@@ -391,8 +397,8 @@ std::vector<draw::View> jointDetailViews(const Document& document, bool forWork)
       f.circle(Pen::Visible, endBeam.w / 2 + 4, girder.w / 2 + 250, 8);
     }
     f.label(endBeam.w / 2 + 8, girder.w / 2 + 200, 500, girder.w / 2 + 500, "梁端金物（羽子板ボルト等）");
-    f.label(half - 100, 0, half + 150, 0, "受け材 " + mm(girder.w) + "×" + mm(girder.d));
-    f.label(0, girder.w / 2 + 700, 500, girder.w / 2 + 800, "梁 " + mm(endBeam.w) + "×" + mm(endBeam.d));
+    f.label(half - 100, 0, half + 150, 0, "受け材 " + (knownGirder ? mm(girder.w) + "×" + mm(girder.d) : std::string("（断面 未入力）")));
+    f.label(0, girder.w / 2 + 700, 500, girder.w / 2 + 800, "梁 " + (knownGirder ? mm(endBeam.w) + "×" + mm(endBeam.d) : std::string("（断面 未入力）")));
     f.caption(-half, -girder.w / 2 - 300, "5 梁端（平面）",
               {"梁端金物 " + std::to_string(count("beam_end_plate")) + " か所（製品未選定）",
                "継手・仕口の構造方法：" + (specs.joints.empty() ? std::string("未入力（構造の仕様）") : specs.joints)});

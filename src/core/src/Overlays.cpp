@@ -529,7 +529,7 @@ void describe(Overlay& out) {
   }
   if (out.kind == "fire") {
     out.guide = "近さの目安（基準を満たすという判定ではない）";
-    out.thresholds = "延焼のおそれのある部分（1階 3 m・2階以上 5 m の帯、半透明）と、開口から基準線までの距離（延焼の画面と同じ）。帯の中：赤、帯の外 " +
+    out.thresholds = "延焼のおそれのある部分（1階 3 m・2階以上（あれば）5 m の帯、半透明）と、開口から基準線までの距離（延焼の画面と同じ）。帯の中：赤、帯の外 " +
                      metresText(out.nearMm) + " 以内：黄（近い）、それより外：緑、出せない：灰";
     out.legend = nearLegend(out.nearMm, "帯の中（延焼のおそれのある部分）", "帯の外で近い", "離れている");
     std::vector<std::string> seen;

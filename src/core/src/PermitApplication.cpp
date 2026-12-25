@@ -156,11 +156,16 @@ std::string buildingServices(const Document& document) {
     return std::any_of(kinds.begin(), kinds.end(), [&](const char* k) { return devices.count(k) > 0; });
   };
   const bool heat = equipment.count("heating_cooling") > 0;
+  // Lane review10: a gas cooker placed is a gas installation too (例題N's こんろ, 都市ガス: the 10 欄 had no ガス設備).
+  const auto placed = Modeler::devicesIn(document);
+  const bool gasCooker = std::any_of(placed.begin(), placed.end(), [](const auto& d) {
+    return d.kind == "cooking_appliance" && (d.fuel == "city_gas" || d.fuel == "lpg");
+  });
   const std::pair<bool, const char*> all[] = {
       {any({"service_point", "power_meter", "distribution_board", "smoke_detector", "heat_detector"}) || !mep.electrical.empty() ||
            equipment.count("lighting"),
        "電気設備"},
-      {given("supply_gas") || any({"gas_meter", "gas_cock"}) || materials.count("gas"), "ガス設備"},
+      {given("supply_gas") || any({"gas_meter", "gas_cock"}) || gasCooker || materials.count("gas"), "ガス設備"},
       {given("supply_water") || fixtures || any({"water_meter", "stop_valve"}), "給水設備"},
       {given("supply_hot_water") || any({"water_heater"}) || equipment.count("hot_water"), "給湯設備"},
       {given("supply_drainage") || fixtures || !drainBasins(document).empty(), "排水設備"},
@@ -582,6 +587,12 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea, 
           if (const auto clear = clearDistanceIn(document, *z - 1000.0, floorRow->top - 1.0)) {
             storey["fifth_clear"] = metres(*clear);
             said.push_back("横架材間の垂直距離 " + metres(*clear));
+            // Lane review10: the smallest 小径 and the longest distance can be of two columns: the pair looked worse than any
+            // column there is (105 mm at 3.903 m). Which column is which is said beside.
+            if (const std::string pair = columnPairWords(document, *z - 1000.0, floorRow->top - 1.0); !pair.empty()) {
+              storey["fifth_clear_note"] = pair;
+              said.push_back(pair);
+            }
           }
         }
         double ceiling = 0.0;
@@ -645,7 +656,8 @@ PermitFormTransfer permitFormTransfer(const Document& document, bool applyArea, 
       (heightCap.empty() || *measure.eaveMm <= std::stod(heightCap) * 1000.0 + 0.5)) {
     const std::string e = figure(*measure.eaveMm);
     proposal("building_eaves", e + " m", "最高の軒の高さ", "form_building_eaves", e,
-             std::string("モデル（") + measure.groundName + "から" + (eaveBeamTopZ(document) ? "軒桁の上端" : "屋根を支える壁の上端") + "まで）",
+             std::string("モデル（") + measure.groundName + "から" + (eaveBeamTopZ(document) ? "軒桁の上端" : "屋根を支える壁の上端") + "まで）" +
+                 (measure.highWallMm ? "。要確認：片流れの高い側の壁の上端は " + figure(*measure.highWallMm) + " m" : std::string()),
              e + " m", true);
   } else {
     row("最高の軒の高さ", eaves.empty() ? eavesInput : eaves + " m", checked,
@@ -1453,6 +1465,7 @@ std::vector<PermitFormFace> permitApplicationFaces(const Document& document, con
     f.item("【2．階】", f.v("fifth_floor"));
     f.item("【3．柱の小径】", f.v("fifth_column"));
     f.item("【4．横架材間の垂直距離】", f.v("fifth_clear"));
+    if (f.has("fifth_clear_note")) f.note("3・4 欄：" + f.v("fifth_clear_note") + "。");
     f.item("【5．階の高さ】", f.v("fifth_storey_height"));
     f.head("【6．天井】");
     f.item(in(1, "【イ．居室の天井の高さ】"), f.v("fifth_ceiling"));

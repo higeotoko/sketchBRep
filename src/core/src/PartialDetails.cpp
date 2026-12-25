@@ -1,4 +1,5 @@
 // Lane exterior1: the construction set's 部分詳細図. See PartialDetails.h.
+#include "sbr/doc/DrawnOnce.h"  // lane housefix1
 #include "sbr/doc/PartialDetails.h"
 
 #include <algorithm>
@@ -101,7 +102,12 @@ Outline outlineOf(const Document& document, const Object& o, const gp_Ax3& frame
   Outline out;
   try {
     BRepAlgoAPI_Section cut;  // the arguments stay as they are (CLAUDE.md: the model's shapes are shared)
-    cut.Init1(document.worldShape(o));
+    TopoDS_Shape shape = document.worldShape(o);
+    if (attr(o, "kind") == "slab") {  // lane housefix1: as the sections draw it, not under a unit bath
+      const DrawnOnce once = drawnOnce(document);
+      if (const auto floor = once.floors.find(o.id); floor != once.floors.end()) shape = floor->second.open;
+    }
+    cut.Init1(shape);
     cut.Init2(gp_Pln(frame));
     cut.SetNonDestructive(true);
     cut.Approximation(false);
@@ -368,7 +374,10 @@ struct Maker {
     textHeight = view.markTextHeight;
     // The 断熱ライン joins the marks over the whole building (cut to this piece it follows the piece's edges): the zigzag in
     // the layer tells the insulation here. Its words led to it, not over it.
-    view.items.erase(std::remove_if(view.items.begin(), view.items.end(), [](const Item& i) { return i.pen == Pen::Insulation; }), view.items.end());
+    view.items.erase(std::remove_if(view.items.begin(), view.items.end(), [](const Item& i) {
+      // Lane housefix2: nor the crosses of the floors' and the ceilings' ranges (a room's diagonals, over a window's jamb).
+      return i.pen == Pen::Insulation || i.legend.find("断熱の範囲（×印）") != std::string::npos;
+    }), view.items.end());
     for (const auto& k : view.bracingMarks)
       if (shown(k.at)) view.members.push_back({k.at, k.text});
     view.bracingMarks.clear();
@@ -962,6 +971,7 @@ std::optional<PartialDetail> bath(const Details& d) {
         if (family) t.notes.push_back("ユニットバスの寸法の出どころ：" + fixtureSourceText(*family));
         t.notes.push_back("要確認：ユニットバスの下の床（床板・大引・根太）を張るか、基礎の上に脚で据えるか（モデルの床は浴室の下も通っています）。");
         t.notes.push_back("ユニットバスは外形の寸法だけを描いています。床下の脚・排水・点検口の位置は製造者の施工図によります。");
+        t.notes.push_back("ユニットバスの下は、床の板と床の断熱を描いていません。浴室の下の断熱の取り方は確かめていません。");  // lane housefix1
       } else {
         const RoomFinish r = d.finishOf(*b.room);
         t.rows.push_back({"床", orNot(r.floor)});

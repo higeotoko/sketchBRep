@@ -19,6 +19,7 @@
 
 #include "sbr/doc/FoundationInsulation.h"  // lane energyfix
 #include "sbr/doc/Document.h"
+#include "sbr/doc/EarthFloor.h"
 #include "sbr/doc/EnvelopeInputs.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
@@ -239,13 +240,20 @@ draw::Table energyDesignStatement(const Document& document, const std::string& d
       row("外皮：断熱仕様", "基礎壁（その他の部分）", (*o)[3], otherNeed, (*o)[4], insulationSheets);
     } else if (stemsNotGiven > 0 && stemsOpen == 0) {  // lane energyfix: either part's value is met
       row("外皮：断熱仕様", "基礎壁（その他の部分）",
-          "未入力（外気に接するかの入力が無い基礎壁 " + std::to_string(stemsNotGiven) + "。上の行に含む）",
+          "どちらの部分の基準でも満たす（外気に接するかの入力が無い基礎壁 " + std::to_string(stemsNotGiven) + "。値は上の行）",
           otherNeed, "適", insulationSheets);
     } else if (stemsNotGiven > 0) {
       t.rows.push_back({"外皮：断熱仕様", "基礎壁（その他の部分）",
                         "未入力（外気に接するかの入力が無い基礎壁 " + std::to_string(stemsNotGiven) + "）", otherNeed,
                         "要確認", insulationSheets});
       all.push_back("要確認");
+    } else if (!r && region >= 1 && region <= 7 && !earthFloorsIn(document).empty()) {
+      // (no row of the checklist at all: nothing known of the stems round the model's 土間床等)
+      row("外皮：断熱仕様", "基礎壁（その他の部分）", "未入力（土間の周りの基礎の立上りの断熱）", otherNeed, "未入力", insulationSheets);
+    } else if (r && (*r)[3].rfind("未入力（土間", 0) == 0) {
+      // Lane reviewfix1 (review10 §2 の 6): 土間床等 in the model and no stem's insulation: this part too is not given yet, not
+      // 「該当部位なし」 (the part toward the underfloor is その他の部分).
+      row("外皮：断熱仕様", "基礎壁（その他の部分）", "未入力（土間の周りの基礎の立上りの断熱。上の行と同じ）", otherNeed, "未入力", insulationSheets);
     } else {
       row("外皮：断熱仕様", "基礎壁（その他の部分）", "該当部位なし", otherNeed, "該当なし", insulationSheets);
     }

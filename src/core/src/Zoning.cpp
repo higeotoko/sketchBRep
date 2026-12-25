@@ -16,6 +16,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Porch.h"
 #include "sbr/doc/Region.h"
+#include "sbr/doc/Schedules.h"  // lane houses3
 #include "sbr/doc/ShadowRegulation.h"
 #include "sbr/doc/SiteFence.h"
 
@@ -55,6 +56,17 @@ std::pair<double, std::array<double, 2>> pointToSegment(double x, double y, cons
   return {std::hypot(x - px, y - py), {px, py}};
 }
 
+// Lane reviewfix1 (excheck1 §4 の 2): distances within this (mm) are one distance, and the point is told by its place, not by
+// "<" alone: all of a wall along the boundary is as near, and the rounding of a saved file moved the point from one end of
+// it to the other (例題H: 「面 1,300」 was drawn at another place after the file was opened again).
+constexpr double kSameDistance = 0.01;
+bool nearer(double d, const std::array<double, 2>& p, double best, const std::array<double, 2>& at) {
+  if (d < best - kSameDistance) return true;
+  if (d > best + kSameDistance) return false;
+  if (std::abs(p[0] - at[0]) > 1.0) return p[0] < at[0];
+  return p[1] < at[1] - 1.0;
+}
+
 // The nearest points of two segments (the distance, a's point, b's point). Segments that cross: 0.
 std::tuple<double, std::array<double, 2>, std::array<double, 2>> segmentToSegment(const Segment2& a, const Segment2& b) {
   const auto cross = [](double ux, double uy, double vx, double vy) { return ux * vy - uy * vx; };
@@ -69,7 +81,7 @@ std::tuple<double, std::array<double, 2>, std::array<double, 2>> segmentToSegmen
   }
   std::tuple<double, std::array<double, 2>, std::array<double, 2>> best{1e300, {}, {}};
   const auto keep = [&](double d, std::array<double, 2> p, std::array<double, 2> q) {
-    if (d < std::get<0>(best)) best = {d, p, q};
+    if (nearer(d, p, std::get<0>(best), std::get<1>(best))) best = {d, p, q};
   };
   {
     const auto [d, q] = pointToSegment(a.ax, a.ay, b);
@@ -243,24 +255,26 @@ WallSetbackResult measureWallPosition(const Document& document, double roadLimit
       const Segment2& b = boundary->lines[i];
       double lineBest = 1e300;
       std::array<gp_Pnt, 2> lineAt{};
+      std::array<double, 2> placed{};
       for (const Segment2& p : segments) {
         const auto [d, at, on] = segmentToSegment(p, b);
-        if (d < lineBest) {
+        if (nearer(d, at, lineBest, placed)) {
           lineBest = d;
+          placed = at;
           lineAt = {gp_Pnt(at[0], at[1], boundary->z), gp_Pnt(on[0], on[1], boundary->z)};
         }
       }
-      if (lineBest < best) {
+      if (lineBest < best - kSameDistance) {  // as near to two lines (a corner): the first line
         best = lineBest;
         w.distanceMm = lineBest;
         w.nearest = lineAt;
       }
       double& side = boundary->road[i] ? w.roadMm : w.neighborMm;
-      if (side < 0 || lineBest < side) {
+      if (side < 0 || lineBest < side - kSameDistance) {
         side = lineBest;
         (boundary->road[i] ? w.roadAt : w.neighborAt) = lineAt;
       }
-      if (limits[i] - lineBest > worst) {
+      if (limits[i] - lineBest > worst + kSameDistance) {
         worst = limits[i] - lineBest;
         w.againstMm = lineBest;
         w.limitMm = limits[i];
@@ -340,10 +354,14 @@ WallSetbackResult measureWallPosition(const Document& document, double roadLimit
     r.summary = "壁が無いので、外壁から境界線までを測れません";
     return r;
   }
+  // Lane reviewfix1 (excheck1 §4 の 1): of parts as near within 0.5 mm, the first in the model: by "<" alone the rounding of a
+  // saved file changed which wall was named.
+  constexpr double kSame = 0.5;
   for (const WallSetbackPart& p : all) {
-    if ((p.kind == "wall" || p.kind == "column") && (!r.closest || p.distanceMm < r.closest->distanceMm)) r.closest = p;
-    if ((p.kind == "wall" || p.kind == "column") && p.roadMm >= 0 && (!r.closestRoad || p.roadMm < r.closestRoad->roadMm)) r.closestRoad = p;
-    if ((p.kind == "wall" || p.kind == "column") && p.neighborMm >= 0 && (!r.closestNeighbor || p.neighborMm < r.closestNeighbor->neighborMm))
+    if ((p.kind == "wall" || p.kind == "column") && (!r.closest || p.distanceMm < r.closest->distanceMm - kSame)) r.closest = p;
+    if ((p.kind == "wall" || p.kind == "column") && p.roadMm >= 0 && (!r.closestRoad || p.roadMm < r.closestRoad->roadMm - kSame)) r.closestRoad = p;
+    if ((p.kind == "wall" || p.kind == "column") && p.neighborMm >= 0 &&
+        (!r.closestNeighbor || p.neighborMm < r.closestNeighbor->neighborMm - kSame))
       r.closestNeighbor = p;
     if (p.againstMm < p.limitMm - 0.5) r.under.push_back(p);
   }
@@ -594,6 +612,39 @@ std::string ratioLimitText(double percent) {
   return s;
 }
 
+CoverageLimit coverageLimit(const Document& document) {
+  const auto given = projectOutline(document);
+  const auto number = [&](const char* key) {
+    const auto it = given.find(key);
+    if (it == given.end() || it->second.empty()) return 0.0;
+    try {
+      return std::stod(it->second);
+    } catch (...) {
+      return 0.0;
+    }
+  };
+  if (const double after = number("form_coverage_special"); after > 0) return {after, true};
+  return {std::max(0.0, number("designated_coverage")), false};
+}
+
+std::string coverageExceeded(const Document& document) {
+  const CoverageLimit limit = coverageLimit(document);
+  const auto& site = document.settings().siteBoundary;
+  if (!(limit.percent > 0) || !site) return {};
+  const auto geometry = document.siteBoundaryGeometry(site->outline);
+  if (!geometry || !(geometry->areaMm2 > 0)) return {};
+  const AreaTable areas = areaTable(document);
+  const OtherSiteBuildings others = otherSiteBuildings(document);
+  if (!areas.buildingKnown || !others.known) return {};
+  const double planned = permitRatioPercent(document, areas.buildingArea + others.buildingMm2, geometry->areaMm2);
+  if (planned <= limit.percent + 1e-9) return {};
+  return "計画の建蔽率 " + permitRatioText(planned) + " が、" +
+         (limit.relieved ? "緩和などの後の限度 " : "指定建蔽率 ") + ratioLimitText(limit.percent) + " % を超えています。" +
+         (limit.relieved ? "建築面積を減らすか、緩和の値を確かめます。"
+                         : "建築面積を減らすか、緩和（角地の指定・準防火地域の準耐火建築物等：法第53条第3項など）が使える時は、確かめた限度を"
+                           "計画概要の項目「緩和などの後の建蔽率の限度」（AI は set_project_outline の form_coverage_special）に入れます。");
+}
+
 std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document, std::optional<double> coveragePercent,
                                                          std::optional<double> floorAreaRatioPercent) {
   // Kept to a few rows (two values in a row, short notes): the 計画概要 stays on one sheet.
@@ -624,6 +675,8 @@ std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document
   // wider than the others' (a wider one split the 計画概要 onto two sheets).
   {
     std::string coverage = value("designated_coverage"), far = value("designated_far");
+    const CoverageLimit covered = coverageLimit(document);  // lane houses3 (家 C-4)
+    if (covered.relieved) coverage = ratioLimitText(covered.percent);
     const ShadowConditions shadow = shadowConditions(document);
     if (far.empty() && shadow.farPercent > 0) far = std::to_string(shadow.farPercent);
     // Lane persona4: the 容積率 compared with the smaller of the 指定 and 法第52条第2項's (the 前面道路's width).
@@ -663,11 +716,12 @@ std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document
     // 幅員：法第52条第2項）」; here only that the limit is the road's when it is the smaller.
     if (byRoad && coveragePercent && floorAreaRatioPercent) basis = "面積 ÷ 敷地面積。容積率の限度は法第52条第2項（道路の幅員）";
     else if (byRoad) basis += "。容積率の限度は法第52条第2項（道路の幅員）";
+    if (covered.relieved) basis += "。建蔽率の限度は緩和後（申請書の値）";
     if (byRoad && !road.otherReading.empty()) basis += "。要確認：道路の数え方";  // lane codereview3: the 「道路」 row says which
     if (roadOpen) basis += "。要確認：前面道路による容積率の限度（法第52条第2項）が定まらない";
     if (siteOpen) basis += "。要確認：2項道路の幅員が無く、敷地面積から後退部分を引いていない";
     rows.push_back({"建蔽率／容積率（計画と指定）",
-                    cell(coverage, coveragePercent, "指定", siteOpen) + "／" + cell(far, floorAreaRatioPercent, byRoad ? "限度" : "指定", siteOpen || roadOpen), basis});
+                    cell(coverage, coveragePercent, covered.relieved ? "限度" : "指定", siteOpen) + "／" + cell(far, floorAreaRatioPercent, byRoad ? "限度" : "指定", siteOpen || roadOpen), basis});
   }
   const ShadowRegulationResult shadow = shadowRegulationCheck(document);
   const ShadowMeasure& m = shadow.measure;
@@ -704,7 +758,9 @@ std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document
                   m.known ? (m.heightMm ? fixed(*m.heightMm / 1000.0, 3) + " m" : missing) + "／" +
                                 (m.eaveMm ? fixed(*m.eaveMm / 1000.0, 3) + " m" : missing)
                           : std::string("未評価"),
-                  (m.groundName.empty() ? std::string("地盤面") : m.groundName) + "から（参考）"});
+                  (m.groundName.empty() ? std::string("地盤面") : m.groundName) + "から（参考）" +
+                      (m.highWallMm ? "。片流れの高い側の壁の上端は " + fixed(*m.highWallMm / 1000.0, 3) + " m（軒の高さをその側で測るかは要確認）"
+                                    : std::string())});
   return rows;
 }
 

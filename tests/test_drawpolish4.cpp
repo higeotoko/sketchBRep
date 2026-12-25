@@ -110,6 +110,8 @@ TEST_F(Polish4, TheTypesTableHasEverySlope) {
   const json b = ok("create_roof", {{"outline", {{0, 6000}, {6000, 6000}, {6000, 8000}, {0, 8000}}}, {"height", 2500}, {"pitch", 1.5}, {"kind", "shed"}});
   ASSERT_TRUE(m.setAttribute({a.at("id").get<std::string>(), b.at("id").get<std::string>()}, "type_name", "金属屋根"));
   const draw::Table t = doc::scheduleTable(m.document(), 4);
-  ASSERT_EQ(t.rows.size(), 1u);
-  EXPECT_TRUE(has(t.rows[0][4], "4.0") && has(t.rows[0][4], "1.5")) << t.rows[0][4];
+  // (a row for each: lane housefix1)
+  std::string slopes;
+  for (const auto& r : t.rows) slopes += r[4] + "/";
+  EXPECT_TRUE(has(slopes, "4.0") && has(slopes, "1.5")) << slopes;
 }

@@ -102,6 +102,9 @@ struct BayWindowInfo {
 };
 std::optional<BayWindowInfo> bayWindowOf(const Document& document, const Object& object);
 std::vector<BayWindowInfo> bayWindowsIn(const Document& document);
+// Lane sheeteyes2: what the 断熱範囲図 and the 断熱仕様表 say of the bay windows (their floor, ceiling and side walls have no insulation
+// given, and are neither in the table nor round the 断熱ライン): 「出窓 1（AW3）」 of the storey at `floorLevel` (NaN: all). Empty: none.
+std::string bayWindowInsulationNote(const Document& document, double floorLevel, bool plan);
 
 // How one bay window counts.
 struct BayWindowCount {

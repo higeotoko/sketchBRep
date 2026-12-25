@@ -260,7 +260,10 @@ static Result<std::string> foundationSupportsMade(const doc::Document& d,const s
         // underneath it, not the sill which the post itself carries.
         if(target.low>own.low+tolerance) continue;
         const double gap=own.low-target.high;
-        if(gap < -depth || gap>depth || !xyOverlap(own.bounds,target.bounds)) continue;
+        // Lane houses3 (家 D-6): a steel floor post as far down as its product reaches and past it (a deep mat: 1,275 mm under
+        // the post's mark, in the product's 1,050-1,400, was "no support"), so one out of its range is told so.
+        const double down=own.steel && !opt.contains("search_depth_mm") ? std::max(depth,own.adjustMax+1000.0) : depth;
+        if(gap < -depth || gap>down || !xyOverlap(own.bounds,target.bounds)) continue;
         if(tested>=budget) {exhausted=true;row["reason"]="形状比較の上限に達しました。対象を絞って再確認します";return row;}
         ++tested;
         // Lane bwspeed: the areas kept by the faces' content and placement and the gap (CheckMemo.h).

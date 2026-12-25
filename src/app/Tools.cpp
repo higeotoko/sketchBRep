@@ -6,6 +6,7 @@
 #include <chrono>
 #include <nlohmann/json.hpp>
 #include "sbr/OpeningSymbols.h"
+#include "sbr/doc/OpeningSwing.h"  // lane housefix2
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SashCatalog.h"
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
@@ -1425,11 +1426,13 @@ QString WallTool::heightText() const {
 // --- DoorSwingTool (docs/188) -------------------------------------------------------------
 
 namespace {
-QString fittingLabel(const std::string& fitting) {
+// Lane housefix2: 内開き・外開き seen from the door's room, as the 建具表 (OpeningSwing.h).
+QString fittingLabel(const doc::Document& document, const doc::ObjectId& host, const std::string& opening, const std::string& fitting) {
   const nlohmann::json f = nlohmann::json::parse(fitting, nullptr, false);
   if (!f.is_object()) return {};
   const std::string type = f.value("type", std::string());
-  const QString way = f.value("swing", std::string("in")) == "out" ? QObject::tr("外開き") : QObject::tr("内開き");
+  const QString way =
+      (f.value("swing", std::string("in")) == "out") != doc::OpeningSwing(document).roomAtFace(host, opening) ? QObject::tr("外開き") : QObject::tr("内開き");
   if (type == "swing_single") return QObject::tr("片開き・%1").arg(way);
   if (type == "swing_double") return QObject::tr("両開き・%1").arg(way);
   if (type == "swing_unequal") return QObject::tr("親子開き・%1").arg(way);
@@ -1521,7 +1524,7 @@ void DoorSwingTool::mouseMove(const ToolEvent& e) {
   builder.MakeCompound(preview);
   for (const TopoDS_Edge& edge : draw::openingSymbols(host_.modeler().document(), options)) builder.Add(preview, edge);
   vp.setPreview(preview);
-  host_.setStatus(QObject::tr("%1：クリックで決めます").arg(fittingLabel(hover_->fitting)));
+  host_.setStatus(QObject::tr("%1：クリックで決めます").arg(fittingLabel(host_.modeler().document(), hover_->host, hover_->opening, hover_->fitting)));
 }
 
 void DoorSwingTool::mousePress(const ToolEvent& e) {
@@ -1530,7 +1533,7 @@ void DoorSwingTool::mousePress(const ToolEvent& e) {
   const Status s = host_.modeler().setOpeningFittings(hover_->host, {hover_->index}, hover_->fitting);
   host_.viewport().setOpeningSymbolHidden({});
   host_.viewport().clearPreview();
-  host_.setStatus(s ? QObject::tr("%1 にしました（Ctrl+Z で戻せます）").arg(fittingLabel(hover_->fitting))
+  host_.setStatus(s ? QObject::tr("%1 にしました（Ctrl+Z で戻せます）").arg(fittingLabel(host_.modeler().document(), hover_->host, hover_->opening, hover_->fitting))
                     : QObject::tr("開き勝手を変えられません: %1").arg(QString::fromStdString(s.message())));
 }
 
@@ -2329,11 +2332,12 @@ void OpeningTool::showWayMenu(const QPoint& pos) {
   const auto current = nlohmann::json::parse(*normalized);
   QMenu menu;
   menu.setObjectName(QStringLiteral("openingWayMenu"));
-  menu.addSection(QObject::tr("開き方（選んだ壁面側が外）"));
+  menu.addSection(QObject::tr("開き方（内・外は、戸を使う室から見て）"));
+  const bool atFace = doc::OpeningSwing(host_.modeler().document()).roomAtFace(choosing_->first, choosing_->second);  // lane housefix2
   for (const auto& way : draw::fittingWays(current.at("type").get<std::string>())) {
     auto candidate = current;
     candidate.update(nlohmann::json::parse(way.fitting));
-    QAction* action = menu.addAction(QString::fromStdString(way.label));
+    QAction* action = menu.addAction(QString::fromStdString(doc::swingWords(way.label, atFace)));
     action->setData(QString::fromStdString(candidate.dump()));
     action->setCheckable(true);
     action->setChecked(candidate == current);

@@ -4,6 +4,7 @@
 // Lane fix2: the proposals are worked out from the wall calculation's rows (each wall's effective length = the ratio per
 // metre of the walls of that kind already counted on that storey, else the table row's ratio, times its length), with no
 // frame made again; the frame is made again ONCE, to check the chosen ones together, at apply (and its preview).
+#include "sbr/doc/HouseWords.h"  // lane housefix2
 #include "sbr/StructureFixes.h"
 
 #include <algorithm>
@@ -194,7 +195,7 @@ nlohmann::json proposeStructureFixes(doc::Modeler& m, const nlohmann::json& a, c
       out["ngs"].push_back({{"id", n.id}, {"rule", n.rule}, {"floor", n.floor}, {"direction", n.direction}, {"side", strip.value("side", std::string())},
                             {"need_m", n.need}, {"have_m", n.have},
                             {"text", row.value("name", n.floor + "階") + " " + n.direction + " 方向の四分割法：" +
-                                         (strip.value("side", std::string()) == "low" ? "下側" : "上側") + "の側端の壁量充足率 " +
+                                         stripSideWord(d, n.direction, strip.value("side", std::string())) + "の側端の壁量充足率 " +
                                          metres(ratio) + " ＜ 1（告示1100号 第四）"}});
       ngs.push_back(n);
     }

@@ -129,7 +129,7 @@ BEARING2 = [
     (S, (0, 0), (0, 1)), (S, (0, 3), (0, 4)), (S, (0, 7), (0, 6)), (S, (0, 9), (0, 10)),
     (S, (4, 0), (4, 1)), (S, (4, 4), (4, 3)), (X, (8, 8), (8, 9)), (X, (8, 11), (8, 10)),
 ]
-WIND1, WIND2 = (56.49, 45.27), (23.43, 19.65)
+WIND1, WIND2 = (56.41, 45.29), (23.46, 19.70)
 
 
 def bearing_calls():
@@ -173,13 +173,13 @@ def devices():
         device("heat_detector", p(9), p(9), c1, mount="ceiling"), device("smoke_detector", p(2.5), p(2.6), c1, mount="ceiling"),
         device("smoke_detector", p(2.5), p(2.6), c2, mount="ceiling"), device("smoke_detector", p(6), p(9.4), c2, mount="ceiling"),
         device("smoke_detector", p(1), p(5), c2, mount="ceiling"),
-        device("cooking_appliance", W - 400, p(10.3), FL1 + 850, note="IHクッキングヒーター 3口（架空）", fuel="electric"),
-        device("range_hood", W - 250, p(10.3), h1, [1, 0], "150φ FL+2100", flow_m3h=400, flow_source="架空の製品資料（例題K）"),
-        device("supply_vent", p(3.5), 150, h1, [0, 1], s), device("supply_vent", p(4.5), p(4) + 150, h1, [0, 1], s),
-        device("supply_vent", p(3.5), 150, h2, [0, 1], s), device("supply_vent", p(4.5), D - 150, h2, [0, -1], s),
-        device("exhaust_fan", p(5.5), D - 150, h1, [0, 1], "24h 100φ 150 m³/h FL+2100"),
-        device("exhaust_fan", p(6.5), D - 150, h1, [0, 1], "浴室 100φ 100 m³/h"), device("exhaust_fan", 150, p(5.5), h1, [-1, 0], "便所 100φ"),
-        device("exhaust_fan", p(1.5), D - 150, h2, [0, 1], "24h 100φ 100 m³/h FL+2100"),
+        device("cooking_appliance", W - 400, 9443, FL1 + 850, note="IHクッキングヒーター 3口（架空）", fuel="electric"),
+        device("range_hood", W - 250, 9443, h1, [1, 0], "150φ FL+2100", flow_m3h=400, flow_source="架空の製品資料（例題K）"),
+        device("supply_vent", 3045, 150, h1, [0, 1], s), device("supply_vent", 3970, p(4) + 150, h1, [0, 1], s),
+        device("supply_vent", 3345, 150, h2, [0, 1], s), device("supply_vent", 3935, D - 150, h2, [0, -1], s),
+        device("exhaust_fan", 4880, D - 150, h1, [0, 1], "24h 100φ 150 m³/h FL+2100"),
+        device("exhaust_fan", 5790, D - 150, h1, [0, 1], "浴室 100φ 100 m³/h"), device("exhaust_fan", 150, 4845, h1, [-1, 0], "便所 100φ"),
+        device("exhaust_fan", 1205, D - 150, h2, [0, 1], "24h 100φ 100 m³/h FL+2100"),
         device("undercut", p(2.5), p(4), FL1 + 100, [0, 1]), device("undercut", p(4), p(6.5), FL1 + 100, [-1, 0]),
         device("undercut", p(4.5), p(9), FL1 + 100, [0, 1]), device("undercut", p(2.5), p(4), FL2 + 100, [0, 1]),
         device("undercut", p(4.5), p(8), FL2 + 100, [0, -1]), device("undercut", p(2), p(10.5), FL2 + 100, [-1, 0]),
@@ -208,6 +208,8 @@ def build(path):
                               "risers": 16, "turns": "landing", "handrail": "both"}, save="stair"),
         call("create_slab", {"outline": FLOOR2, "top": FL2, "thickness": 24}, save="slab2"),
         call("open_floor_for_stair", {"stair": "$stair.id", "slabs": ["$slab2.id"]}),
+        # 2 階のホールの穴の縁（東と南）の腰壁（レーン sheeteyes2）。東は納戸の角の壁の軸の続き、南は上がり口の所まで。
+        call("create_wall", {"points": [[1820, 8190], [1820, 6472], [910, 6472]], "type": "interior_board", "base": FL2, "height": 1100}),
         # 3. 屋根
         call("create_roof", {"outline": OUT2, "kind": "gable", "height": PLATE, "pitch": 4, "eave": 600, "gable_eave": 450,
                              "gable_sides": [0, 3]}, save="roof2"),
@@ -319,10 +321,10 @@ def build(path):
             "ceiling": {"n_m2": 100, "source": F}, "floor": {"row": "floor_board"},
             "floor_upper": {"row": "floor_board"}}}),
         call("set_wall_calculation", {"inputs": {
-            "height_m": 7.6, "co_designated": False, "wind_coefficient_cm_m2": 50, "input_basis": "見付面積は見付面積算定図の区画の和（" + F + "）",
+            "height_m": 7.514, "co_designated": False, "wind_coefficient_cm_m2": 50, "input_basis": "見付面積は見付面積算定図の区画の和（" + F + "）",
             "floors": [{"id": "1", "name": "1階", "area_m2": area_m2(OUT1), "wind_x_m2": WIND1[0], "wind_y_m2": WIND1[1], "walls_complete": True,
                         "plan": {"x": [0, W], "y": [0, D]}, "side_areas_m2": "$frame2.first_floor.side_areas_m2",
-                        "wd_n_m2": 3410, "wd_source": "壁量計算表の重さ 207.4 kN に積載の差（令85条（ろ）1,300 − （は）600 N/m²）× 2階 49.68 m² を足し、71.21 m² で割った（" + F + "）"},
+                        "wd_n_m2": 3457, "wd_source": "壁量計算表の重さ 211.4 kN に積載の差（令85条（ろ）1,300 − （は）600 N/m²）× 2階 49.68 m² を足し、71.21 m² で割った（" + F + "）"},
                        {"id": "2", "name": "2階", "area_m2": area_m2(FLOOR2), "wind_x_m2": WIND2[0], "wind_y_m2": WIND2[1], "walls_complete": True,
                         "plan": {"x": [0, p(8)], "y": [0, D]}, "side_areas_m2": SIDE2,
                         "wd_n_m2": 1350, "wd_source": "壁量計算表の重さ 66.6 kN ÷ 床面積 49.68 m²（" + F + "）"}], "walls": []}}),

@@ -1551,6 +1551,19 @@ void placeBracingMarks(std::vector<Item>& items, const std::vector<View::Bracing
         label.angle = 0.0;
       }
     }
+    if (!mark.others.empty() && !isClear(label)) {  // lane sheeteyes2: beside what it names all the same: no leader
+      const auto beside = std::find_if(mark.others.begin(), mark.others.end(), [&](const gp_Pnt2d& p) {
+        Item tried = label;
+        tried.points.front() = p;
+        return isClear(tried);
+      });
+      if (beside != mark.others.end()) {
+        label.points.front() = *beside;
+        extentOf(label, scale, occupied);
+        items.push_back(std::move(label));
+        continue;
+      }
+    }
     // Lane drawpolish3 (例題E・F・I・J・N 柱頭柱脚金物算定平面図 and 耐力壁配置図, 軸組図「受け梁」): the short words of a mark on a
     // leader (a wall's A, a column's (と)) stand where the leader is seen: far enough to the side for its slant (straight up
     // or along, it lay on the grid line or the wall and was not there to see), and no nearer to another mark's point than
@@ -1849,7 +1862,7 @@ void frameAndTitle(std::vector<Item>& items, const Paper* paper, const SheetSpec
       std::string first = c.value.substr(0, best), second = c.value.substr(best);
       for (const char* space : {"　", " "})
         if (second.rfind(space, 0) == 0) second = second.substr(std::string(space).size());
-      const double height = std::clamp(c.width / bestWidth, kSmallest, std::min(kLargest, row / 2 - 0.5));
+      const double height = std::clamp(c.width / bestWidth, kSmallest, std::min(kLargest, row / 2 - 1.0));  // lane reviewfix1: 0.5 mm clear of the frame (0.25 touched it)
       items.push_back(text(Pen::TitleBlock, P(c.x + label + 2, c.y + row * 3 / 4), first, height, 0, 1));
       items.push_back(text(Pen::TitleBlock, P(c.x + label + 2, c.y + row / 4), second, height, 0, 1));
     }
@@ -1989,7 +2002,10 @@ void appendLegend(std::vector<Item>& items, const Paper* paper, double s, const 
       if (symbol.rfind("device:" + key + "|", 0) != 0) continue;
       const std::string note = symbol.substr(std::string("device:" + key + "|").size());
       deviceKinds.push_back(key);
-      std::string words = note.empty() ? label : label + "　" + note;
+      // Lane review10: an electric cooker (fuel: electric) is not 火を使用する設備器具 (令第20条の3・第128条の4第4項).
+      const bool electric = key == "cooking_appliance" && note.rfind("electric:", 0) == 0;
+      const std::string said = electric ? note.substr(9) : note, name = electric ? "電気こんろ（火を使用しない）" : label;
+      std::string words = said.empty() ? name : name + "　" + said;
       if (!alarmLaw.empty() && (key == "smoke_detector" || key == "heat_detector")) words += "（" + alarmLaw + "）";
       hatches.push_back({1000 + static_cast<int>(deviceKinds.size()) - 1, words});
     }

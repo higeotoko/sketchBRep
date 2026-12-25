@@ -13868,6 +13868,8 @@ void GuiPhase1::structureInputsFromTheScreen() {
     // The ground survey and the specifications need their source when anything is given.
     if (auto* g = dialog->findChild<QLineEdit*>(QStringLiteral("groundSource"))) g->setText(QStringLiteral("架空の地盤調査報告書"));
     if (auto* sp = dialog->findChild<QLineEdit*>(QStringLiteral("specSource"))) sp->setText(QStringLiteral("架空の仕様書"));
+    if (auto* joint = dialog->findChild<QLineEdit*>(QStringLiteral("specOtherColumnJoint"))) joint->setText(QStringLiteral("短ほぞ差し・かすがい打ち"));  // lane housefix2
+    if (auto* attic = dialog->findChild<QLineEdit*>(QStringLiteral("specAtticVent"))) attic->setText(QStringLiteral("軒裏給気・棟排気"));
     buttons->button(QDialogButtonBox::Ok)->click();
     if (dialog->isVisible()) {  // refused: say why and do not wait
       if (message) qWarning() << message->text();
@@ -13881,6 +13883,8 @@ void GuiPhase1::structureInputsFromTheScreen() {
   QCOMPARE(materials.size(), std::size_t(1));
   QCOMPARE(materials[0].role, std::string("column"));
   QCOMPARE(materials[0].material, std::string("すぎ"));
+  QCOMPARE(sbr::doc::structuralSpecsOf(m.document()).otherColumnJoint, std::string("短ほぞ差し・かすがい打ち"));
+  QCOMPARE(sbr::doc::structuralSpecsOf(m.document()).atticVent, std::string("軒裏給気・棟排気"));
   QCOMPARE(materials[0].moisture, std::string("D20"));
   const auto ground = doc::foundationGroundOf(m.document());
   QCOMPARE(ground.surveyMethod, std::string("スクリューウエイト貫入試験"));

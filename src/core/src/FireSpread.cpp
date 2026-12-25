@@ -239,7 +239,10 @@ void reviewOpenings(const Document& document, FireSpreadStudy& study) {
         result.distance = nearest;
         if (nearest <= floor->metres * 1000 + tolerance::kLinear) {
           result.status = applies ? State::EquipmentReview : State::InRange;
-          result.note = applies ? "防火戸・防火サッシの仕様を照合" : "防火指定と開口部に適用する規定を確認";
+          result.note = applies ? "防火戸・防火サッシの仕様を照合"
+                        // Lane review10: 法第61条 is of 防火・準防火地域: in a 法22条区域 (and with none) no 防火設備 is asked of it.
+                        : zone != outline.end() && zone->second == "article22" ? "防火設備の定め無し（法22条区域）"
+                                                                          : "防火指定と開口部に適用する規定を確認";
           // docs/335: the 防火設備 given for it, to be compared with the product's documents.
           if (applies && !row.fireSpec.empty())
             result.note = "防火設備として入力：" + row.fireSpec +
@@ -350,7 +353,9 @@ FireSpreadStudy fireSpreadStudy(const Document& document, bool contours, bool op
   try {
     if (contours && geometry && !out.bases.empty()) {
       out.limits3 = contour(out, *geometry, 3000, out.band3);
-      out.limits5 = contour(out, *geometry, 5000, out.band5);
+      // Lane housefix2: the 5 m is for the storeys from the 2nd up: none of a house of one storey (its levels read).
+      if (out.floors.empty() || std::any_of(out.floors.begin(), out.floors.end(), [](const auto& f) { return f.metres == 5; }))
+        out.limits5 = contour(out, *geometry, 5000, out.band5);
     }
   } catch (const Standard_Failure&) {
     out.limits3.Nullify();

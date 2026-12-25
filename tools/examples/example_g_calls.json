@@ -1365,11 +1365,11 @@
   "args": {
    "path": [
     [
-     5720,
+     6310,
      5005
     ],
     [
-     8660,
+     9040,
      5005
     ]
    ],
@@ -4356,7 +4356,15 @@
     {
      "kind": "ventilation",
      "name": "第3種換気（架空）",
-     "count": 3,
+     "count": 2,
+     "model": "架空の品番（例題）",
+     "value": "比消費電力 0.3 W/(m3/h)",
+     "source": "架空（通し確認用の例題G）（品番も架空の品番（例題））"
+    },
+    {
+     "kind": "ventilation",
+     "name": "浴室換気扇（架空）",
+     "count": 1,
      "model": "架空の品番（例題）",
      "value": "比消費電力 0.3 W/(m3/h)",
      "source": "架空（通し確認用の例題G）（品番も架空の品番（例題））"
@@ -4641,7 +4649,7 @@
   "args": {
    "kind": "supply_vent",
    "position": [
-    5005,
+    5125,
     150,
     2700
    ],
@@ -4657,7 +4665,7 @@
   "args": {
    "kind": "supply_vent",
    "position": [
-    8645,
+    8525,
     150,
     2700
    ],
@@ -4674,7 +4682,7 @@
    "kind": "supply_vent",
    "position": [
     150,
-    5915,
+    5800,
     2700
    ],
    "airflow": [
@@ -4689,7 +4697,7 @@
   "args": {
    "kind": "supply_vent",
    "position": [
-    5915,
+    5775,
     150,
     5600
    ],
@@ -4706,7 +4714,7 @@
    "kind": "supply_vent",
    "position": [
     11680,
-    2500,
+    2415,
     5600
    ],
    "airflow": [
@@ -4721,7 +4729,7 @@
   "args": {
    "kind": "exhaust_fan",
    "position": [
-    3185,
+    3070,
     8950,
     2700
    ],
@@ -4737,7 +4745,7 @@
   "args": {
    "kind": "exhaust_fan",
    "position": [
-    11375,
+    11235,
     5310,
     5600
    ],
@@ -4754,7 +4762,7 @@
    "kind": "exhaust_fan",
    "position": [
     150,
-    1400,
+    1525,
     2700
    ],
    "airflow": [
@@ -4993,7 +5001,7 @@
   "args": {
    "kind": "distribution_board",
    "position": [
-    9100,
+    9170,
     5300,
     2400
    ],
@@ -5005,8 +5013,8 @@
   "args": {
    "kind": "vent_pipe",
    "position": [
-    5000,
-    9000,
+    4550,
+    7508,
     600
    ],
    "note": "VP50（架空）"
@@ -5017,8 +5025,8 @@
   "args": {
    "kind": "vent_pipe",
    "position": [
-    11600,
-    2900,
+    11830,
+    2503,
     600
    ],
    "note": "VP50（架空）"
@@ -5041,8 +5049,8 @@
   "args": {
    "kind": "gas_cock",
    "position": [
-    500,
-    4150,
+    200,
+    4960,
     1200
    ]
   }

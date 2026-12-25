@@ -103,6 +103,15 @@ struct RoadFloorAreaRatio {
   std::optional<double> otherPercent;      // its limit (none: 12 m or more, the paragraph is not applied)
 };
 RoadFloorAreaRatio roadFloorAreaRatio(const Document& document);
+// Lane houses3 (家 C-4): the 建蔽率 the plan's is compared with: the 緩和などの後の限度 of the 申請書 when given (relieved), else the
+// designated one. percent 0: neither given.
+struct CoverageLimit {
+  double percent = 0;
+  bool relieved = false;
+};
+CoverageLimit coverageLimit(const Document& document);
+// The plan's 建蔽率 over that limit, in words with what to do; empty when within it or not known.
+std::string coverageExceeded(const Document& document);
 // A limit of the ratios in %, to 2 decimals without trailing zeros (218.8, 160): 法第52条第2項 has no rounding (lane lawaudit1).
 std::string ratioLimitText(double percent);
 

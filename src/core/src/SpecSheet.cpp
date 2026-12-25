@@ -2,6 +2,7 @@
 #include "sbr/doc/SpecSheet.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <functional>
 #include <map>
@@ -11,6 +12,7 @@
 #include "sbr/doc/BuildUps.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/Document.h"
+#include "sbr/doc/EarthFloor.h"  // lane housefix2
 #include "sbr/doc/EnergyDocuments.h"
 #include "sbr/doc/EnvelopeDetails.h"
 #include "sbr/doc/FireEnvelope.h"
@@ -25,6 +27,8 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SpecInputs.h"
 #include "sbr/doc/SheetNotes.h"
+#include "sbr/doc/OtherColumns.h"  // lane housefix2
+#include "sbr/doc/AtticVent.h"  // lane housefix2
 #include "sbr/doc/SiteDrainage.h"
 
 namespace sbr::doc {
@@ -228,6 +232,8 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
   w.row("軸組の構造方法", specs.frameMethod, {"耐力壁仕様一覧", "仕様表"});
   w.row("継手・仕口", specs.joints, {"使用金物一覧", "仕様表"});
   w.row("垂木と軒桁の留め付け", specs.rafterTie, {"接合金物の一覧"});
+  if (const OtherColumnJoints others = otherColumnJoints(document); !others.columns.empty())  // lane housefix2
+    w.row("耐力壁の付かない柱の柱頭・柱脚", others.given.empty() && others.known() ? std::string("柱の端ごとの入力のとおり") : others.given, {"接合金物の一覧"});
   w.row("床下地合板のくぎと間隔", specs.floorNailing, {});
   w.row("外壁の軸組の下地（腐りやすい部分）", specs.wallBase, {"仕様表"});
   w.row("防腐・防蟻", specs.decay, {"仕様表"});
@@ -243,6 +249,7 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
     const RoofingText roofing = roofingText(document, {});
     // The kind is the build-up's when that is the only place it is given: not said twice.
     if (!specs.roofing.empty() || symbols("屋根").empty()) w.row("屋根ふき材", roofing.text, {"屋根伏図"});
+    if (const auto attic = atticVentOf(document)) w.row("小屋裏換気", attic->words, {"矩計図", "仕様表"});  // lane housefix2
     w.row("軒天", [&] {  // lane drawpolish3: else the 軒裏's fire construction chosen, as the 外部仕上表 says it
       std::string words = outlineOf("ext_soffit");
       if (words.empty())
@@ -288,6 +295,13 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
     parts("外壁の構成", "外壁", "壁");
     w.row("基礎の仕上げ", outlineOf("ext_foundation"), finishes);
     w.given("雨戸・シャッター", outlineOf("ext_shutter"), finishes);
+    if (std::any_of(document.objects().begin(), document.objects().end(), [](const Object& o) {
+          const auto k = o.attributes.find("kind");
+          return k != o.attributes.end() && k->second == "canopy";
+        }))
+      w.row("庇", outlineOf("ext_canopy"), finishes);  // lane reviewfix1
+    else
+      w.given("庇", outlineOf("ext_canopy"), finishes);
     if (!porchesIn(document).empty())
       w.row("ポーチ", outlineOf("ext_porch"), finishes);
     else
@@ -383,6 +397,13 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
       if (!without.list.empty()) w.row(item, kOpen + "：" + without.joined(), where);
     };
     finish("床", "床の仕上げ", &ups.floorOf, {});
+    for (const EarthFloorShape& e : earthFloorsIn(document)) {  // lane housefix2: a part's own finish (the whole room's is the room's)
+      if (e.whole) continue;
+      char step[32];
+      std::snprintf(step, sizeof step, "%+lld", std::llround(e.floorOffset));
+      w.row("土間の床", (e.finish.empty() ? kOpen : e.finish) + "＋下地 土間コンクリート " + figure(e.thickness) + "、巾木 " +
+                            (e.skirting.empty() ? kOpen : e.skirting) + "（" + e.name + "、FL" + step + "）", {"仕上げ表"});
+    }
     finish("壁", "", nullptr, [](const RoomRow& r) { return r.wall.empty() ? std::string() : r.wallBase.empty() && finishIsUnit(r.wall) ? r.wall : r.wall + "＋下地 " + (r.wallBase.empty() ? kOpen : r.wallBase); });
     finish("天井", "天井", &ups.ceilingOf, {});
     finish("巾木", "", nullptr, [](const RoomRow& r) { return r.skirting; });

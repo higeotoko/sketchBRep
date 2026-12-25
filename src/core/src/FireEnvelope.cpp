@@ -12,6 +12,7 @@
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <IntCurvesFace_ShapeIntersector.hxx>
 #include <gp_Lin.hxx>
+#include <gp_Vec.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <TopoDS_Compound.hxx>
@@ -365,6 +366,17 @@ std::string fireEnvelopeJson(const FireEnvelope& e) {
 // A7-1: 令128条の4第4項・第128条の5第6項 (read on e-Gov 2026-12-02), 告示225号 (令和2年告示第1593号・令和4年告示第599号の
 // 改正後: docs/research/notices_round2.md §2. Since 令和2年 it is not only for a 一戸建ての住宅).
 
+std::string electricKitchensNote(const Document& document) {
+  const auto floors = storeys(document);
+  const auto outline = projectOutline(document);
+  if (floors.size() < 2 || !outline.count("main_use") || outline.at("main_use").find("住宅") == std::string::npos) return {};
+  std::string list;
+  for (const VentilationPathRow& v : ventilationPaths(document))
+    if (v.cooking && v.cookingElectric && v.level != floors.back().name) list += (list.empty() ? "" : "、") + v.level + " " + v.name;
+  if (list.empty()) return {};
+  return "電気のこんろ等だけの室：" + list + "（火を使用する設備器具として数えない。令・告示の本文ではなく実務の扱いなので、申請先に確かめる）。";
+}
+
 PermitCheck interiorFireCheck(const Document& document) {
   const std::string item = "内装制限（火を使用する室）";
   const auto floors = storeys(document);
@@ -395,6 +407,9 @@ PermitCheck interiorFireCheck(const Document& document) {
   };
   for (const VentilationPathRow& v : ventilationPaths(document)) {
     if (!v.cooking || v.level == top) continue;
+    // Lane housefix2: a kitchen with electric appliances only (IH) has no fire used in it, as the 火気使用室 row and the
+    // sheets' ventilation notes have it: the same house said 「準不燃」 on one paper and 「火を使用しない」 on another.
+    if (v.cookingElectric) continue;
     ids.push_back(v.room);
     const RoomRow* room = nullptr;
     for (const RoomRow& r : rooms)
@@ -464,11 +479,17 @@ PermitCheck interiorFireCheck(const Document& document) {
       raise("要確認");
     }
   }
-  if (ids.empty())
-    return {item, "対象外", "最上階以外の階に、こんろ等（火を使用する設備器具）を置いた室がありません（令第128条の4第4項）。", {}};
+  const std::string electric = electricKitchensNote(document);
+  if (ids.empty())  // lane housemerge1: with electric ones only, whether it is under the clause is the authority's to say: not 対象外
+    return {item, electric.empty() ? "対象外" : "要確認",
+            "最上階以外の階に、こんろ等（火を使用する設備器具）を置いた室がありません（令第128条の4第4項）。" +
+                (electric.empty() ? std::string() : "\n" + electric),
+            {}, !electric.empty()};
+  if (!electric.empty()) raise("要確認");
   std::string details = "階数が2以上の住宅の最上階以外の階にある、火を使用する室：" + list +
                         "\n壁・天井の室内に面する部分を準不燃材料（不燃材料を含む）でします（令第128条の5第6項・第1項第2号イ）。"
                         "材料の防火の性能は「内装材」の表に入れた物で照らしています（認定番号・告示の区分は製品の資料で確かめる）。";
+  if (!electric.empty()) details += "\n" + electric;
   if (used225)
     details += "\n告示225号（平成21年国交省告示第225号、令和2年告示第1593号・令和4年告示第599号の改正後）：内装の制限を受ける調理室等"
                "（令第128条の5第1〜5項で準不燃が要る室と、ホテル・旅館・飲食店等の厨房を除く。用途は一戸建ての住宅に限らない）で、"
@@ -905,6 +926,16 @@ std::vector<FireElevationLabel> fireElevationLabels(const Document& document, co
   }
   double highest = -std::numeric_limits<double>::infinity();
   for (const auto& f : facing) highest = std::max(highest, f.box.CornerMax().Z());
+  // Lane sheeteyes2 (例題F の A-31〜33): the words point into the part the fire line takes of the wall, as it is drawn: from the
+  // wall's middle they named a wall 6 m off the boundary, outside the drawn range. `along` on the wall's own face (a gable's
+  // box reaches over its slope).
+  const std::vector<FireSpreadArea> ranges = fireSpreadAreas(document, toViewer);
+  const auto onWall = [&](const Object& o, const gp_Pnt& p) {
+    IntCurvesFace_ShapeIntersector cut;
+    cut.Load(document.worldShape(o), 1e-6);
+    cut.Perform(gp_Lin(p.Translated(gp_Vec(toViewer) * 1000.0), toViewer.Reversed()), 0.0, 2000.0);
+    return cut.IsDone() && cut.NbPnt() > 0;
+  };
   const auto name = [&](const FireSpecOption& o, const std::string& cert) {
     // Short on the drawing: the notice's clause (the materials are on the 構造詳細図 and in the specification).
     return o.certified ? o.label + " " + cert : "（" + fireSpecBasisWritten(e, o) + "）";
@@ -920,17 +951,43 @@ std::vector<FireElevationLabel> fireElevationLabels(const Document& document, co
   };
   for (const auto& f : facing) {
     const gp_Pnt lo = f.box.CornerMin(), hi = f.box.CornerMax();
-    const gp_Pnt mid((lo.X() + hi.X()) / 2, (lo.Y() + hi.Y()) / 2, (lo.Z() + hi.Z()) / 2);
+    gp_Pnt mid((lo.X() + hi.X()) / 2, (lo.Y() + hi.Y()) / 2, (lo.Z() + hi.Z()) / 2);
     std::vector<gp_Pnt> along;  // lane look3
     for (const double tz : {0.5, 0.25, 0.75})
       for (const double t : {0.06, 0.2, 0.35, 0.65, 0.8, 0.94})
         along.emplace_back(lo.X() + (hi.X() - lo.X()) * t, lo.Y() + (hi.Y() - lo.Y()) * t, lo.Z() + (hi.Z() - lo.Z()) * tz);
+    gp_Pnt eaveAt = mid;
+    double widest = 0.0, widestTop = 0.0;
+    std::vector<gp_Pnt> within;
+    for (const FireSpreadArea& r : ranges) {
+      if (r.wall != f.o->id) continue;
+      const auto& c = r.corners;
+      const auto at = [&](double t, double up) {
+        return gp_Pnt(c[0].XYZ() + (c[1].XYZ() - c[0].XYZ()) * t + (c[3].XYZ() - c[0].XYZ()) * up);
+      };
+      const double width = c[0].Distance(c[1]);
+      std::vector<gp_Pnt> here;
+      for (const double up : {0.5, 0.25, 0.75, 0.9})
+        for (const double t : {0.5, 0.2, 0.35, 0.65, 0.8, 0.06, 0.94})
+          if (const gp_Pnt p = at(t, up); onWall(*f.o, p)) here.push_back(p);
+      if (width > widest) widest = width, within.insert(within.begin(), here.begin(), here.end());
+      else within.insert(within.end(), here.begin(), here.end());
+      if (c[3].Z() >= hi.Z() - 1.0 && width > widestTop) {
+        widestTop = width;
+        const gp_Pnt top = at(0.5, 0.5);
+        eaveAt = gp_Pnt(top.X(), top.Y(), mid.Z());
+      }
+    }
+    if (!within.empty()) {
+      mid = within.front();
+      along.assign(within.begin() + 1, within.end());
+    }
     if (wall)
       once({mid, "延焼のおそれのある部分の外壁：" + fireSpecStructureName(*wall) + " " + name(*wall, e.wallCert), f.o->id, along});
     else
       once({mid, "延焼のおそれのある部分の外壁の構造：未入力", f.o->id, along});  // lane drawcheck (S-5): as the 軒裏
     if (hi.Z() >= highest - 1.0)
-      once({gp_Pnt(mid.X(), mid.Y(), eaveUnderside(document, mid, hi.Z(), toViewer).value_or(hi.Z() - 300.0)),
+      once({gp_Pnt(eaveAt.X(), eaveAt.Y(), eaveUnderside(document, eaveAt, hi.Z(), toViewer).value_or(hi.Z() - 300.0)),
             !eave && !soffitWords(document).empty() ? std::string("延焼のおそれのある部分の軒裏：外部仕上げの軒天のとおり")
             : !eave                     ? std::string("延焼のおそれのある部分の軒裏の構造：未入力")
             : eave->level == "shielded" ? "軒裏：外壁で小屋裏と遮る（" + shieldedEaveClause(e) + "）"
@@ -976,8 +1033,10 @@ std::vector<FireSpreadArea> fireSpreadAreas(const Document& document, const gp_D
     if (shape.IsNull()) continue;
     double outer = -std::numeric_limits<double>::infinity(), s0 = std::numeric_limits<double>::infinity(), s1 = -s0;
     double z0 = s0, z1 = -s0;
+    std::vector<std::pair<double, double>> tops;  // lane houses3: (along, height) of the wall's corners
     for (TopExp_Explorer v(shape, TopAbs_VERTEX); v.More(); v.Next()) {
       const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(v.Current()));
+      tops.emplace_back(p.X() * ax + p.Y() * ay, p.Z());
       outer = std::max(outer, p.X() * nx + p.Y() * ny);
       s0 = std::min(s0, p.X() * ax + p.Y() * ay);
       s1 = std::max(s1, p.X() * ax + p.Y() * ay);
@@ -985,11 +1044,38 @@ std::vector<FireSpreadArea> fireSpreadAreas(const Document& document, const gp_D
       z1 = std::max(z1, p.Z());
     }
     if (!std::isfinite(outer) || s1 - s0 < 1.0 || z1 - z0 < 1.0) continue;
+    // Lane houses3 (家 A-8): the wall's top along it: the upper side of its corners' hull (a 妻 wall's slope; level: one line).
+    // The range was the wall's box, standing in the air over a 片流れ's side.
+    std::sort(tops.begin(), tops.end());
+    std::vector<std::pair<double, double>> upper;
+    for (const auto& t : tops) {
+      while (!upper.empty() && t.first - upper.back().first < 1.0 && t.second >= upper.back().second) upper.pop_back();
+      if (!upper.empty() && t.first - upper.back().first < 1.0) continue;  // under the corner before it
+      while (upper.size() >= 2) {
+        const auto &a = upper[upper.size() - 2], &b = upper.back();
+        if ((b.first - a.first) * (t.second - a.second) - (b.second - a.second) * (t.first - a.first) < 0) break;
+        upper.pop_back();
+      }
+      upper.push_back(t);
+    }
+    const auto topAt = [&](double s) {
+      if (upper.empty()) return z1;
+      if (s <= upper.front().first) return upper.front().second;
+      for (std::size_t i = 1; i < upper.size(); ++i)
+        if (s <= upper[i].first)
+          return upper[i - 1].second + (upper[i].second - upper[i - 1].second) * (s - upper[i - 1].first) / (upper[i].first - upper[i - 1].first);
+      return upper.back().second;
+    };
     const auto at = [&](double s, double z) { return gp_Pnt(nx * outer + ax * s, ny * outer + ay * s, z); };
     for (std::size_t f = 0; f < floors.size(); ++f) {
       // The storey's band of heights: from its floor (the lowest from below everything) to the next floor.
       const double lo = std::max(z0, f == 0 ? -std::numeric_limits<double>::infinity() : floors[f].z);
-      const double hi = std::min(z1, f + 1 < floors.size() ? floors[f + 1].z : std::numeric_limits<double>::infinity());
+      double hi = std::min(z1, f + 1 < floors.size() ? floors[f + 1].z : std::numeric_limits<double>::infinity());
+      // Lane sheeteyes2 (例題F・K・N): a wall of the storey below that goes on past this floor to a lower roof (under 2 m of it) is
+      // that storey's to its top: the 5 m range stood on the roof of a part with no 2階.
+      const auto below = [&](std::size_t k) { return k > 0 && z0 < floors[k].z - 300.0 && z1 < floors[k].z + 2000.0; };
+      if (below(f)) continue;
+      if (f + 1 < floors.size() && below(f + 1)) hi = z1;
       if (hi - lo < 1.0) continue;
       const double r = floors[f].metres * 1000.0 + tolerance::kLinear;
       std::vector<std::pair<double, double>> stretches;
@@ -1023,7 +1109,33 @@ std::vector<FireSpreadArea> fireSpreadAreas(const Document& document, const gp_D
       }
       for (const auto& [a, c] : joined) {
         if (c - a < 1.0) continue;
-        out.push_back({o.id, floors[f].name, floors[f].metres, {at(a, lo), at(c, lo), at(c, hi), at(a, hi)}});
+        // the top from the right to the left: the wall's own, cut at the band's top
+        std::vector<double> turns{a, c};
+        for (std::size_t i = 0; i < upper.size(); ++i) {
+          turns.push_back(upper[i].first);
+          if (i && (upper[i - 1].second - hi) * (upper[i].second - hi) < 0)
+            turns.push_back(upper[i - 1].first + (upper[i].first - upper[i - 1].first) * (hi - upper[i - 1].second) / (upper[i].second - upper[i - 1].second));
+        }
+        std::sort(turns.rbegin(), turns.rend());
+        std::vector<gp_Pnt> top;
+        double tall = 0, before = std::numeric_limits<double>::infinity();
+        for (const double s : turns) {
+          if (s < a || s > c || before - s < 0.5) continue;
+          before = s;
+          const double z = std::clamp(topAt(s), lo, hi);
+          tall = std::max(tall, z - lo);
+          // (a corner on the straight between its neighbours is left out below: a level top is two points)
+          top.push_back(at(s, z));
+        }
+        if (tall < 1.0 || top.size() < 2) continue;
+        for (std::size_t i = 1; i + 1 < top.size();) {
+          const gp_Vec u(top[i - 1], top[i]), v(top[i], top[i + 1]);
+          if (u.Crossed(v).Magnitude() < 1.0 * (u.Magnitude() + v.Magnitude())) top.erase(top.begin() + static_cast<std::ptrdiff_t>(i));
+          else ++i;
+        }
+        std::vector<gp_Pnt> corners{at(a, lo), at(c, lo)};
+        corners.insert(corners.end(), top.begin(), top.end());
+        out.push_back({o.id, floors[f].name, floors[f].metres, std::move(corners)});
       }
     }
   }

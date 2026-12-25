@@ -79,6 +79,9 @@ bool hasExteriorPlan(const Document& document);
 draw::ViewSpec exteriorPlanSpec();
 // makeView's last step for this preset: the works, the heights, and the site plan's notes cut to what this drawing is for.
 void addExteriorPlanMarks(const Document& document, const draw::ViewSpec& spec, draw::View& view);
+// Lane housefix2: the works on the application's 配置図: thin outlines with their names (it has no 外構図 in its set, and what
+// was given was on none of its papers). What is to be taken away is left to the 外構図.
+void addSitePlanExterior(const Document& document, const draw::ViewSpec& spec, draw::View& view);
 // 外構表: a row per work and per 塀 (its own input's words), then the kinds not given.
 draw::Table exteriorTable(const Document& document);
 // Lane refcompare5: beside it, of what set_site_drainage has: each ます (size, depth, 管底, cover; 「未入力」 where not given), and

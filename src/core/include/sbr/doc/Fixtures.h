@@ -78,6 +78,8 @@ struct FixtureInfo {
   bool mirrored = false;
   // Its outline (world, on the floor; counter-clockwise from the back left as one faces it).
   std::vector<gp_Pnt> outline() const;
+  // Lane sheeteyes2: where its taps and drain are in plan: a kitchen's sink (its symbol's, at one end), else its centre.
+  gp_Pnt plumbingPoint() const;
 };
 std::vector<FixtureInfo> fixturesIn(const Document& document);
 bool isFixture(const Object& object);

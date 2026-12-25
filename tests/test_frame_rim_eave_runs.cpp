@@ -136,7 +136,8 @@ TEST_F(RimEaveRuns, OneStoreyEaveJointsAvoidBracedBays) {
   const json one = {{"x_bays", 9}, {"y_bays", 2}, {"storeys", 1},
                     {"braces", json::array({json{{"storey", 1}, {"from", {5, 0}}, {"to", {4, 0}}}})}};
   const auto made = frame(one);
-  EXPECT_EQ(joints("roof/main/eaves/0,0-9,0", true), (std::vector<double>{3790, 7430}));
+  // (lane housefix1: 3790 and 7430 left 760 at the end; in the same three pieces, none under 910)
+  EXPECT_EQ(joints("roof/main/eaves/0,0-9,0", true), (std::vector<double>{2880, 5610}));
   const auto set = m.setConstructionOverrides(
       "timber", R"({"source":{"name":"test","version":"1","date":"2026-12-02","url":"https://example.org"},)"
                 R"("normative":"user","roles":{"entries":{"eave_beam":{"joint_avoid_braced_bays":true}}}})");

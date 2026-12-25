@@ -138,13 +138,13 @@ def devices():
         device("heat_detector", 1500, 2700, c, mount="ceiling"),
         device("smoke_detector", p(11), p(2.6), c, mount="ceiling"), device("smoke_detector", p(11), p(6.3), c, mount="ceiling"),
         device("smoke_detector", p(7.5), p(6.3), c, mount="ceiling"),
-        device("cooking_appliance", 400, 850, FL1 + 850, note="IHクッキングヒーター 3口（架空）", fuel="electric"),
-        device("range_hood", 250, 850, h, [-1, 0], "150φ FL+2100", flow_m3h=400, flow_source="架空の製品資料（例題J）"),
-        device("supply_vent", p(4.5), 150, h, [0, 1], supply), device("supply_vent", p(9.5), 150, h, [0, 1], supply),
-        device("supply_vent", p(6.5), D - 150, h, [0, -1], supply), device("supply_vent", W - 150, p(5.5), h, [-1, 0], supply),
-        device("exhaust_fan", 150, p(4.5), h, [-1, 0], "24h 100φ 150 m³/h FL+2100"),
-        device("exhaust_fan", p(0.5), D - 150, h, [0, 1], "浴室 100φ 100 m³/h"),
-        device("exhaust_fan", p(2.2), D - 150, h, [0, 1], "便所 100φ"),
+        device("cooking_appliance", 400, 685, FL1 + 850, note="IHクッキングヒーター 3口（架空）", fuel="electric"),
+        device("range_hood", 250, 685, h, [-1, 0], "150φ FL+2100", flow_m3h=400, flow_source="架空の製品資料（例題J）"),
+        device("supply_vent", 3935, 150, h, [0, 1], supply), device("supply_vent", 8485, 150, h, [0, 1], supply),
+        device("supply_vent", 5755, D - 150, h, [0, -1], supply), device("supply_vent", W - 150, 4845, h, [-1, 0], supply),
+        device("exhaust_fan", 150, 3935, h, [-1, 0], "24h 100φ 150 m³/h FL+2100"),
+        device("exhaust_fan", 295, D - 150, h, [0, 1], "浴室 100φ 100 m³/h"),
+        device("exhaust_fan", p(2.2), D - 150, h + 90, [0, 1], "便所 100φ"),
         device("undercut", p(5.5), p(4), FL1 + 100, [0, 1]), device("undercut", p(9.5), p(4), FL1 + 100, [0, 1]),
         device("undercut", p(7.5), p(5), FL1 + 100, [0, -1]), device("undercut", p(9.5), p(5), FL1 + 100, [0, -1]),
         device("undercut", p(2), p(4.5), FL1 + 100, [-1, 0]),
@@ -267,7 +267,7 @@ def build(path):
             "wall_out:interior_board": {"n_m2": 100, "source": F}, "wall_in:interior_board": {"n_m2": 100, "source": F},
             "ceiling": {"n_m2": 100, "source": F}, "floor": {"row": "floor_board"}}}),
         call("set_wall_calculation", {"inputs": {
-            "height_m": 5.2, "co_designated": False, "wind_coefficient_cm_m2": 50, "input_basis": "見付面積は見付面積算定図の区画の和（" + F + "）",
+            "height_m": 4.933, "co_designated": False, "wind_coefficient_cm_m2": 50, "input_basis": "見付面積は見付面積算定図の区画の和（" + F + "）",
             "floors": [{"id": "1", "name": "1階", "area_m2": area_m2(OUT), "wind_x_m2": WIND[0], "wind_y_m2": WIND[1], "walls_complete": True,
                         "plan": {"x": [0, W], "y": [0, D]},
                         "wd_n_m2": 1620, "wd_source": "壁量計算表の重さ 139.0 kN ÷ 床面積 86.12 m²（平屋なので積載は無い。" + F + "）"}], "walls": []}}),
@@ -305,7 +305,7 @@ def build(path):
     return c
 
 
-WIND = (19.00, 32.53)
+WIND = (18.94, 32.44)
 MAT = {"type": "mat", "frame": "$frame.frame", "stem_width": 150, "stem_height": 550, "slab_thickness": 150,
        "passages": [{"at": q, **PASSAGE} for q in ([p(3), 6010], [p(3.5), p(6)])]}
 REBAR = {"rebar": {"top": {"bar": "D13", "count": 1}, "bottom": {"bar": "D13", "count": 1},

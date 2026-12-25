@@ -101,7 +101,7 @@ TEST_F(Mcpwalk1, TheMcpAnswerCarriesTheNoteAsATextOfItsOwn) {
   const json content = reply["result"]["content"];
   ASSERT_EQ(content.size(), 2u);
   EXPECT_TRUE(json::parse(content[0]["text"].get<std::string>()).contains("hosts"));
-  EXPECT_TRUE(has(content[1]["text"], "note: 'host'"));
+  EXPECT_TRUE(has(content[1]["text"], "note: 知らない引数：'host'"));
 }
 
 TEST_F(Mcpwalk1, FromWallsAmongTheInputsMakesTheHouseDrawn) {

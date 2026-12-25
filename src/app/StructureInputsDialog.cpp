@@ -325,6 +325,13 @@ void MainWindow::showStructureInputsDialog(int tab) {
   auto* columnNotch = new QLineEdit(q(specs.columnNotch));
   columnNotch->setObjectName(QStringLiteral("specColumnNotch"));
   columnNotch->setPlaceholderText(tr("例：所要断面積の 1/3 以上の欠き取りなし（ある時は補強）"));
+  // Lane housefix2: the columns outside the N value calculation; the 小屋裏換気 over an insulated ceiling.
+  auto* otherColumnJoint = new QLineEdit(q(specs.otherColumnJoint));
+  otherColumnJoint->setObjectName(QStringLiteral("specOtherColumnJoint"));
+  otherColumnJoint->setPlaceholderText(tr("例：短ほぞ差し・かすがい打ち（N値計算の対象外の柱）"));
+  auto* atticVent = new QLineEdit(q(specs.atticVent));
+  atticVent->setObjectName(QStringLiteral("specAtticVent"));
+  atticVent->setPlaceholderText(tr("例：軒裏給気・棟排気、有効面積の天井面積に対する割合と換気部材の製品名"));
   auto* waterHeater = new QLineEdit(q(specs.waterHeater));
   waterHeater->setObjectName(QStringLiteral("specWaterHeater"));
   waterHeater->setPlaceholderText(tr("例：貯湯タンクをアンカーボルトで基礎に固定（製品の据付説明書による）"));
@@ -374,6 +381,8 @@ void MainWindow::showStructureInputsDialog(int tab) {
     form->addRow(tr("基礎パッキンの有効換気面積"), packing);
     form->addRow(QString(), rodent);
     form->addRow(tr("垂木と軒桁の留め付け"), rafterTie);
+    form->addRow(tr("耐力壁の付かない柱の柱頭・柱脚（令47条）"), otherColumnJoint);
+    form->addRow(tr("小屋裏換気（天井断熱の時）"), atticVent);
     form->addRow(tr("床下地合板のくぎと間隔"), floorNailing);
     form->addRow(tr("柱の欠き取り（令43条4項）"), columnNotch);
     form->addRow(tr("横架材の欠き込み（令44条）"), beamNotch);
@@ -813,6 +822,8 @@ void MainWindow::showStructureInputsDialog(int tab) {
     sp.braceNotch = s(braceNotch->text());
     sp.floorBracing = s(floorBracing->text());
     sp.columnNotch = s(columnNotch->text());
+    sp.otherColumnJoint = s(otherColumnJoint->text());  // lane housefix2
+    sp.atticVent = s(atticVent->text());
     sp.waterHeater = s(waterHeater->text());
     sp.supplyPipe = s(supplyPipe->text());
     sp.drainPipe = s(drainPipe->text());
@@ -854,7 +865,8 @@ void MainWindow::showStructureInputsDialog(int tab) {
                            specsBefore.waterHeater == sp.waterHeater && specsBefore.supplyPipe == sp.supplyPipe &&
                            specsBefore.drainPipe == sp.drainPipe && specsBefore.floorNailing == sp.floorNailing &&
                            specsBefore.beamNotch == sp.beamNotch && specsBefore.braceNotch == sp.braceNotch &&
-                           specsBefore.floorBracing == sp.floorBracing && specsBefore.columnNotch == sp.columnNotch;
+                           specsBefore.floorBracing == sp.floorBracing && specsBefore.columnNotch == sp.columnNotch &&
+                           specsBefore.otherColumnJoint == sp.otherColumnJoint && specsBefore.atticVent == sp.atticVent;
     Status status = Status::success();
     if (status && !sameMaterials()) status = modeler_.setStructuralMaterials(givenMaterials);
     if (status && !sameInterior()) status = modeler_.setInteriorMaterials(givenInterior);

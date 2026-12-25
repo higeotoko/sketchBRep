@@ -1224,11 +1224,15 @@
   "args": {
    "path": [
     [
-     3900,
+     4095,
+     6235
+    ],
+    [
+     4095,
      6825
     ],
     [
-     6840,
+     6630,
      6825
     ]
    ],
@@ -1236,6 +1240,7 @@
    "top": 3500,
    "width": 780,
    "risers": 15,
+   "turns": 3,
    "handrail": "both"
   }
  },
@@ -4052,7 +4057,7 @@
     {
      "kind": "sewage_basin",
      "at": [
-      12500,
+      13200,
       8600
      ],
      "name": "No.4"
@@ -4060,7 +4065,7 @@
     {
      "kind": "sewage_basin",
      "at": [
-      12500,
+      13200,
       5460
      ],
      "name": "No.5"
@@ -4131,11 +4136,11 @@
        8600
       ],
       [
-       12500,
+       13200,
        8600
       ],
       [
-       12500,
+       13200,
        5460
       ],
       [
@@ -4288,7 +4293,7 @@
     "slope": 1.25,
     "width_m": 6,
     "distance_m": 20,
-    "setback_m": 3.5
+    "setback_m": 2.9
    },
    "north_rise_m": 10,
    "district": true,
@@ -4376,9 +4381,17 @@
     {
      "kind": "ventilation",
      "name": "第3種換気（架空）",
-     "count": 3,
+     "count": 2,
      "value": "比消費電力 0.3 W/(m3/h)",
      "source": "架空（通し確認用の例題N）"
+    },
+    {
+     "kind": "ventilation",
+     "name": "浴室換気扇（架空）",
+     "count": 1,
+     "model": "架空の品番（例題）",
+     "value": "比消費電力 0.3 W/(m3/h)",
+     "source": "架空（通し確認用の例題N）（品番も架空の品番（例題））"
     },
     {
      "kind": "hot_water",
@@ -4598,7 +4611,7 @@
    "kind": "cooking_appliance",
    "position": [
     910,
-    3240,
+    3155,
     1450
    ],
    "note": "ガスこんろ 都市ガス 10.78kW（架空）"
@@ -4619,7 +4632,7 @@
    "kind": "range_hood",
    "position": [
     910,
-    3390,
+    3305,
     2700
    ],
    "airflow": [
@@ -4644,7 +4657,7 @@
   "args": {
    "kind": "supply_vent",
    "position": [
-    4095,
+    3935,
     150,
     2700
    ],
@@ -4661,7 +4674,7 @@
    "kind": "supply_vent",
    "position": [
     10770,
-    455,
+    340,
     2700
    ],
    "airflow": [
@@ -4677,7 +4690,7 @@
    "kind": "supply_vent",
    "position": [
     150,
-    3185,
+    3025,
     5600
    ],
    "airflow": [
@@ -4708,7 +4721,7 @@
   "args": {
    "kind": "exhaust_fan",
    "position": [
-    3185,
+    3025,
     7130,
     2700
    ],

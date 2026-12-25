@@ -1,4 +1,5 @@
 #include <BRepBuilderAPI_Copy.hxx>
+#include "sbr/doc/HouseWords.h"  // lane housefix2
 #include "sbr/ConstructionQuantity.h"
 #include "KeptArguments.h"  // lane fuzz1
 #include "sbr/ConstructionRoofFit.h"
@@ -7,6 +8,7 @@
 #include <nlohmann/json.hpp>
 #include <set>
 #include "sbr/draw/Drawing.h"
+#include "sbr/doc/DrawnOnce.h"  // lane housefix1
 #include "sbr/doc/CeilingPlan.h"
 #include "sbr/doc/RoofParts.h"
 #include "sbr/doc/ExteriorWorks.h"  // lane exterior1
@@ -18,6 +20,7 @@
 #include "sbr/Probe.h"
 #include "WorkMarks.h"
 #include "DrawingInternal.h"  // lane sitedraw
+#include "SiteOutward.h"  // lane houses3
 #include "sbr/draw/SheetCheck.h"
 #include <map>
 #include <regex>
@@ -33,6 +36,7 @@
 #include "sbr/doc/SubmissionSet.h"  // lane persona5: lawNotJudgedAside
 #include "sbr/doc/SheetParts.h"  // lane drawlabels (D-22)
 #include "sbr/doc/ColumnCheck.h"
+#include "sbr/doc/OtherColumns.h"  // lane housefix2
 #include "sbr/doc/SepticTank.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
@@ -363,6 +367,11 @@ std::optional<double> designGroundZ(const doc::Document& document) {
     if (doc::isGroundLevelName(l.name) && l.name.find("平均") == std::string::npos) gl = l.elevation;
   return gl;
 }
+// Lane houses3: a height from the set's ±0: 「±0」, 「+360」, 「-950」.
+std::string heightWords(double value) {
+  const long long v = std::llround(value);
+  return v == 0 ? std::string("±0") : (v > 0 ? "+" : "") + std::to_string(v);
+}
 struct SeenRoad {
   std::optional<doc::SiteBoundaryGeometry> boundary;
   std::optional<std::array<gp_Pnt, 2>> edge;
@@ -472,6 +481,10 @@ std::string roadName(const std::string& kind) {
 
 bool selected(const doc::Document& d, const doc::Object& o, const ViewSpec& spec) {
   if (!spec.includeHidden && !d.isVisible(o.id)) return false;
+  // Lane sheeteyes2 (例題J: a lone 「＋」 40 mm wide floating under the 大引): a 鋼製束's mark is for the plans; a section has the post's
+  // own sign from the 大引 down to the concrete (addFloorPostSigns).
+  if (spec.kind == ViewKind::Section && o.attributes.count("display_only"))
+    if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "floor_post") return false;
   if (!spec.roles.empty()) {  // lane nobori3: the split 小屋伏図 (roofFramingSheets): by the member's role
     std::string role, key;
     for (const doc::Object* p = &o; p && (role.empty() || key.empty()); p = p->parent.empty() ? nullptr : d.find(p->parent)) {
@@ -541,7 +554,10 @@ bool selected(const doc::Document& d, const doc::Object& o, const ViewSpec& spec
   if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "pipe_run") return false;
   // docs/lanes/roofparts1.md: the parts on a roof (軒樋…) are of the 屋根伏図, the elevations, the sections and the storeys'
   // plans; the site plan marks the 竪樋 as its drainage, and a framing or a calculation plan has none of them.
-  if ((spec.kind == ViewKind::SitePlan || !spec.framingPreset.empty() || !spec.bracingFloor.empty() || spec.insulation) &&
+  // Lane houses3 (家 A-5): the 断熱範囲図 have none of them, but the details at 1:10 and 1:20 (their layers' own line width
+  // given) show the insulation in its layer and the 軒樋 at the eave: it was named there with nothing drawn.
+  const bool insulationRange = spec.insulation && (spec.kind == ViewKind::Plan || spec.layerLineWidth <= 0);
+  if ((spec.kind == ViewKind::SitePlan || !spec.framingPreset.empty() || !spec.bracingFloor.empty() || insulationRange) &&
       o.attributes.count(doc::kRoofPartOf))
     return false;
   if (spec.pilePlan) {  // the 杭位置図: the foundation plans' concrete only
@@ -1060,6 +1076,7 @@ std::vector<std::string> insulationPlaceNotes(const std::set<std::string>& place
   if (places.count("core")) out.push_back("充填の断熱は、仕様（層）の柱・間柱・垂木・根太の層の中に描いています");
   if (places.count("middle")) out.push_back("仕様（層）で位置の分からない断熱は、厚さの中ほどに描いた印です（層の位置ではありません）");
   // docs/lanes/rooflayers.md (A3-4): a ceiling's insulation as a layer of its own.
+  if (places.count("members")) out.push_back("床の充填断熱は、床の板の下、大引・根太などの間に描いています");  // lane housefix1
   if (places.count("ceiling")) out.push_back("天井断熱は、天井板の上に別の層（断熱材の厚さ）として描いています");
   if (places.count("beam_top"))
     out.push_back("桁上断熱は、桁の上端（屋根の軒の高さ、無ければ上のレベル）から上に別の層として描いています（桁の上の面材は描いていません）");
@@ -2066,12 +2083,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         along.SetZ(0);
         if (along.Magnitude() > 1.0) {
           along.Normalize();
-          gp_Vec out(-along.Y(), along.X(), 0);
-          gp_XYZ centre(0, 0, 0);
-          for (const gp_Pnt& v : boundary->vertices) centre += v.XYZ();
-          centre /= static_cast<double>(boundary->vertices.size());
+          const gp_Vec out = doc::detail::siteOutward(boundary->vertices, a, b);  // lane houses3
           const gp_Pnt mid((a.XYZ() + b.XYZ()) / 2);
-          if (gp_Vec(gp_Pnt(centre), mid).Dot(out) < 0) out.Reverse();
           const double run = 1500.0;
           const auto at = [&](const gp_Pnt& p, double across, double past) {
             return gp_Pnt(p.X() + out.X() * across + along.X() * past, p.Y() + out.Y() * across + along.Y() * past, p.Z());
@@ -2666,9 +2679,15 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   std::vector<std::pair<doc::ObjectId, std::vector<std::array<double, 3>>>> cutStems;  // lane energyfix
   std::vector<InsulationPiece> insulationPieces;  // A6-2: the marks' pieces, for the 断熱ライン
   // Lane sheeteyes1: a plan that cuts studs of the frame draws them itself (the walls' core need not stand for them).
-  const bool framedStuds = spec.kind == ViewKind::Plan && std::any_of(document.objects().begin(), document.objects().end(), [&](const doc::Object& o) {
+  // Lane sheeteyes2: a section's walls keep the 木造壁 of 付表2 unless other walls show insulation, whose zigzag it is taken for.
+  const bool insulatedWalls = std::any_of(document.objects().begin(), document.objects().end(), [](const doc::Object& o) {
+    const auto kind = o.attributes.find("kind");
+    return kind != o.attributes.end() && kind->second == "wall" && !doc::Modeler::insulationText(o).empty();
+  });
+  const bool framedStuds = (spec.kind == ViewKind::Plan || spec.kind == ViewKind::Section) && std::any_of(document.objects().begin(), document.objects().end(), [&](const doc::Object& o) {
     const auto kind = o.attributes.find("kind");
     if (kind == o.attributes.end() || kind->second != "stud" || o.shape.IsNull() || !selected(document, o, spec)) return false;
+    if (spec.kind == ViewKind::Section) return insulatedWalls;  // lane sheeteyes2
     const Bnd_Box b = document.worldBounds(o);
     return !b.IsVoid() && b.CornerMin().Z() < spec.frame.Location().Z() && b.CornerMax().Z() > spec.frame.Location().Z();
   });
@@ -2764,9 +2783,41 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     if (const TopoDS_Shape* before = store->opened.find(key, store->run)) return *before;
     return store->opened.put(key, openedNow(id, shape), store->run);
   };
+  // Lane housefix1 (DrawnOnce.h): a board that is also a layer of a wall or a floor shown here is drawn once, and the floor
+  // stops round a unit bath. A null shape: nothing of this body is drawn.
+  doc::DrawnOnce once;
+  bool frameBoardsShown = false;
+  if (cutting && (spec.kind == ViewKind::Section || spec.kind == ViewKind::Plan)) {
+    once = doc::drawnOnce(document);
+    if (spec.kind == ViewKind::Section && !once.floors.empty())
+      for (const doc::Object& o : document.objects())
+        if (const auto k = o.attributes.find("kind"); k != o.attributes.end() && k->second == "floor_sheathing" && selected(document, o, spec)) {
+          frameBoardsShown = true;
+          break;
+        }
+  }
+  const auto shapeNow = [&](const doc::Object& o) -> TopoDS_Shape {
+    if (const auto board = once.boards.find(o.id); board != once.boards.end()) {
+      const bool panel = o.attributes.count("kind") && o.attributes.at("kind") == "wall_panel";
+      const bool shown = std::all_of(board->second.hosts.begin(), board->second.hosts.end(), [&](const doc::ObjectId& id) {
+        const doc::Object* host = document.find(id);
+        return host && selected(document, *host, spec);
+      });
+      if (shown && (panel || spec.kind == ViewKind::Section)) return board->second.rest;
+    } else if (spec.kind == ViewKind::Section) {
+      if (const auto floor = once.floors.find(o.id); floor != once.floors.end())
+        return frameBoardsShown ? floor->second.drawn : floor->second.open;
+    }
+    return openThrough(o.id, document.worldShape(o));  // lane draw3 (N-1)
+  };
+  std::map<std::string, bool> bathsCut;  // the bathrooms without a floor this section goes through; the frame has members there
   // Lane tablefix 2: with the ground drawn as measured, not the flat outlines of the site and of the contact perimeter too.
   std::set<doc::ObjectId> flatGround;
-  if ((spec.kind == ViewKind::Section || spec.kind == ViewKind::Elevation) && spec.heightDims && detail::groundOffLevel(document)) {
+  // Lane houses3 (家 D-2): on every upright section, not only those with the heights: the 矩計図, the 断熱範囲図 and the
+  // details had the site's flat outline for the ground, about 1 m over the real one on a site out of level.
+  const bool detailGround = spec.kind == ViewKind::Section && !spec.heightDims && std::abs(spec.frame.Direction().Z()) < 1e-6 &&
+                            detail::groundOffLevel(document);
+  if (detailGround || ((spec.kind == ViewKind::Section || spec.kind == ViewKind::Elevation) && spec.heightDims && detail::groundOffLevel(document))) {
     flatGround.insert(document.settings().siteBoundary->outline);
     flatGround.insert(document.settings().siteBoundary->ground->outline);
   }
@@ -2811,7 +2862,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       const doc::ObjectKind kind = o.kind();
       if (kind != doc::ObjectKind::Solid && kind != doc::ObjectKind::Shell && kind != doc::ObjectKind::Face && kind != doc::ObjectKind::Instance) continue;
       try {
-        const TopoDS_Shape source = openThrough(o.id, document.worldShape(o));
+        const TopoDS_Shape source = shapeNow(o);
+        if (source.IsNull()) continue;
         const keys::Key key = memo::shapeToken(*store, source);
         if (!asked.insert(key).second) continue;
         const keys::Key boundsKey = boundsKeyOf(key);
@@ -2900,7 +2952,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     keys::Key boundsKey;
     const std::array<double, 7>* boundsKept = nullptr;
     try {
-      source = openThrough(o.id, document.worldShape(o));  // lane draw3 (N-1)
+      source = shapeNow(o);
+      if (source.IsNull()) {  // lane housefix1: drawn as a layer of its wall or floor
+        drawn.insert(o.id);
+        continue;
+      }
       if (store && !stairOnPlan(o)) {
         bodyKey = memo::shapeToken(*store, source);
         boundsKey = boundsKeyOf(*bodyKey);
@@ -2966,6 +3022,17 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       if (kindOf != o.attributes.end() && kUprights.count(kindOf->second)) continue;
     }
     const bool across = cutting && uz1 > kOnPlane && lower != detail::LowerStoreyPart::SeenFromAbove;
+    if (spec.kind == ViewKind::Section)
+      if (const auto floor = once.floors.find(o.id); floor != once.floors.end())
+        for (std::size_t k = 0; k < floor->second.baths.size(); ++k) {
+          double least = 1e300, most = -1e300, u0 = 1e300, u1 = -1e300;
+          for (const gp_Pnt& p : floor->second.bathAreas[k]) {
+            const gp_Pnt at = proj.local(p);
+            least = std::min(least, at.Z()), most = std::max(most, at.Z()), u0 = std::min(u0, at.X()), u1 = std::max(u1, at.X());
+          }
+          if (spec.window && (u1 < (*spec.window)[0] + 200.0 || u0 > (*spec.window)[2] - 200.0)) continue;  // not on this piece
+          if (least < -1.0 && most > 1.0) bathsCut[floor->second.baths[k]] = floor->second.bathFramed[k];
+        }
     if (body && !o.hiddenEdges.empty()) {  // lane intersect
       for (const auto& l : doc::hiddenEdgeLines(o, document.worldTransform(o), n)) {
         std::vector<gp_Pnt2d> flat;
@@ -3122,7 +3189,14 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             const std::string kindName = o.attributes.at("kind");
             const std::string part = band->middle ? "壁" : kindName == "slab" ? "床" : band->place == "beam_top" ? "桁上"
                                    : kindName == "ceiling" ? "天井" : "屋根";
-            std::size_t before = layerLines.size();
+            const std::size_t before = layerLines.size();
+            std::string place = band->place;
+            const auto floor = once.floors.find(o.id);
+            const nlohmann::json given = nlohmann::json::parse(o.attributes.at("insulation"), nullptr, false);
+            const std::string placement = given.is_object() ? given.value("placement", std::string()) : std::string();
+            // Lane housefix1 (docs/lanes/houses2.md §6 1): a floor's 充填 insulation is between its members, under its boards.
+            const bool betweenMembers = kindName == "slab" && band->place != "layer" && floor != once.floors.end() &&
+                                        floor->second.onMembers && (placement.empty() || placement == "fill");
             // Lane drawpolish1: a roof's insulation is over the rooms: not in its eaves.
             const auto over = kindName == "roof" ? spanOverWalls(document, o, plane, proj) : std::nullopt;
             auto mark = [&](gp_Pnt a, gp_Pnt b) {
@@ -3161,6 +3235,40 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                     }
                 }
               }
+            } else if (betweenMembers) {
+              place = "members";
+              const double asked = given.value("thickness_mm", 0.0), thickness = asked > 0.0 ? asked : 45.0;
+              const double z1 = floor->second.insulationTop(thickness), z0 = z1 - thickness;
+              std::vector<std::array<double, 2>> spans;  // where the cut goes through the floor
+              for (std::size_t i = cutFrom; i < cut.size(); ++i)
+                if (const auto& p = cut[i].points; p.size() == 2 && std::abs(p[0].Y() - p[1].Y()) < 0.5 && std::abs(p[0].X() - p[1].X()) > 1.0)
+                  spans.push_back({std::min(p[0].X(), p[1].X()), std::max(p[0].X(), p[1].X())});
+              std::sort(spans.begin(), spans.end());
+              std::vector<std::array<double, 2>> joined;
+              for (const auto& s : spans) {
+                if (!joined.empty() && s[0] <= joined.back()[1] + 1.0) joined.back()[1] = std::max(joined.back()[1], s[1]);
+                else joined.push_back(s);
+              }
+              // (the view's own heights: up on the paper from the plane's own point)
+              const double base = proj.uv(plane.Location()).Y() - plane.Location().Z();
+              const double v0 = base + z0, v1 = base + z1;
+              const auto members = doc::membersInBand(document, proj.toLocal, z0, z1);
+              const auto bay = [&](double a, double b) {
+                if (b - a < 30.0) return;
+                if (auto z = insulationZigzag(gp_Pnt2d(a, (v0 + v1) / 2), gp_Pnt2d(b, (v0 + v1) / 2), thickness, spec.paperScale))
+                  layerLines.push_back(std::move(*z));
+                if (asked > 0.0) layerLines.push_back(line(Pen::Visible, gp_Pnt2d(a, v0), gp_Pnt2d(b, v0)));
+              };
+              for (const auto& s : joined) {
+                double from = s[0];
+                for (const auto& m : members) {
+                  if (m[1] <= from || m[0] >= s[1]) continue;
+                  bay(from, m[0]);
+                  from = m[1];
+                }
+                bay(from, s[1]);
+                insulationPieces.push_back({gp_Pnt2d(s[0], (v0 + v1) / 2), gp_Pnt2d(s[1], (v0 + v1) / 2), o.id});  // A6-2: unbroken
+              }
             } else {
               // Lane drawpolish3 (例題K 部分詳細図: 65 mm of insulation as a zigzag inside the 36 mm of boards): a floor's
               // insulation that is in none of its layers is between the timbers under it, at a detail's scale drawn there.
@@ -3187,7 +3295,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                   layerLines.push_back(line(Pen::Visible, proj.uv(a), proj.uv(b)));
                 }, openingSide);
             }
-            insulationPlaces.insert(band->place);
+            insulationPlaces.insert(place);
             if (layerLines.size() > before) insulationMarked[part][band->text].insert(o.id);
             else insulationNotMarked.insert(part + "：" + band->text);
           }
@@ -3241,7 +3349,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                 int pattern = hatchPattern(usage->layers[k].name, layers[k].value("role", std::string()), filledIn(k), detailHatch);
                 // Lane sheeteyes1: on a plan whose studs and posts are drawn themselves, the space between them in a wall with
                 // no insulation is left blank: the timber's crossed lines in so narrow a band read as the insulation's zigzag.
-                if (pattern == 2 && spec.kind == ViewKind::Plan && framedStuds) pattern = 0;
+                // Lane sheeteyes2 (例題F・N): the same on a section, whose studs and posts are cut and crossed themselves.
+                if (pattern == 2 && (spec.kind == ViewKind::Plan || spec.kind == ViewKind::Section) && framedStuds) pattern = 0;
                 if (pattern == 2 && smallSection) pattern = 0;
                 bands.push_back({std::min(e[k], e[k + 1]), std::max(e[k], e[k + 1]), pattern});
               }
@@ -3457,7 +3566,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       local.Get(ux0, uy0, uz0, ux1, uy1, uz1);
       // Lane sitefix1 (review8 B-3): on the construction set's sections a fitting the cut runs through is drawn cut (its
       // frame, sash and glass as they stand in the opening): it was left out, and a 掃き出し窓 cut off its middle was a hole.
-      if (cutting && spec.forWork && uz0 < -kOnPlane && uz1 > kOnPlane) {
+      // Lane sheeteyes2: on the permit's 矩計図 too (a section of one wall, in a window): 「サッシ AD2」 pointed at an empty hole.
+      if (cutting && (spec.forWork || spec.window) && uz0 < -kOnPlane && uz1 > kOnPlane) {
         BRepAlgoAPI_Section across(f.shape, plane, Standard_False);
         across.SetNonDestructive(Standard_True);
         across.Build();
@@ -3939,7 +4049,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   }
   // Lane drawfix2 (docs/453 D-9): a roof of a storey below seen from above (a 下屋): an arrow down its fall in the middle
   // of its outline and its pitch (寸勾配), as plans mark the roofs they look down on.
-  if (spec.annotations)
+  if (spec.annotations && !lowerRoofs.empty()) {
+    struct LowerSlope {
+      double x, y;
+      std::array<double, 2> fall;
+      double pitch;
+    };
+    const std::vector<doc::RoofSlope> lowerSlopes = doc::roofReading(document).slopes;
     for (const doc::Object* roof : lowerRoofs) {
       const auto stored = roof->attributes.find("roof_spec");
       if (stored == roof->attributes.end()) continue;
@@ -3947,13 +4063,36 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       if (!j.is_object() || !j.contains("outline") || !j.at("outline").is_array() || j.at("outline").empty()) continue;
       const auto fall = j.value("fall", std::vector<double>{});
       const double pitch = j.value("pitch", 0.0);
-      if (fall.size() < 2 || std::hypot(fall[0], fall[1]) < 1e-9 || !(pitch > 0)) continue;
-      double cx = 0, cy = 0;
-      std::size_t count = 0;
-      for (const auto& p : j.at("outline"))
-        if (p.is_array() && p.size() >= 2 && p[0].is_number() && p[1].is_number()) cx += p[0].get<double>(), cy += p[1].get<double>(), ++count;
-      if (!count) continue;
-      cx /= static_cast<double>(count), cy /= static_cast<double>(count);
+      const bool oneFall = fall.size() >= 2 && std::hypot(fall[0], fall[1]) > 1e-9;  // a hip has none kept
+      if (!(pitch > 0)) continue;
+      // Lane houses3 (家 C-5): one arrow a slope, down its own fall, as the 屋根伏図 has them: a 下屋 round two sides had one,
+      // by the fall kept for a roof of one slope, up the slope.
+      std::vector<LowerSlope> slopes;
+      for (const doc::RoofSlope& s : lowerSlopes) {
+        const double steep = std::hypot(s.a, s.b);
+        if (s.roof != roof->id || s.loops.empty() || s.loops.front().size() < 3 || steep < 0.005) continue;
+        const auto& loop = s.loops.front();
+        double twice = 0, mx = 0, my = 0;
+        const gp_XY o = loop.front();
+        for (std::size_t i = 0; i < loop.size(); ++i) {
+          const gp_XY p = loop[i] - o, q = loop[(i + 1) % loop.size()] - o;
+          const double k = p.X() * q.Y() - q.X() * p.Y();
+          twice += k, mx += (p.X() + q.X()) * k, my += (p.Y() + q.Y()) * k;
+        }
+        if (std::abs(twice) < 2.0e5) continue;  // under 0.1 m2: no room for one
+        slopes.push_back({o.X() + mx / (3 * twice), o.Y() + my / (3 * twice), {-s.a / steep, -s.b / steep}, std::round(steep * 1000.0) / 100.0});
+      }
+      if (slopes.empty() && oneFall) {
+        double cx = 0, cy = 0;
+        std::size_t count = 0;
+        for (const auto& p : j.at("outline"))
+          if (p.is_array() && p.size() >= 2 && p[0].is_number() && p[1].is_number()) cx += p[0].get<double>(), cy += p[1].get<double>(), ++count;
+        if (!count) continue;
+        slopes.push_back({cx / static_cast<double>(count), cy / static_cast<double>(count), {fall[0], fall[1]}, pitch});
+      }
+      for (const LowerSlope& one : slopes) {
+      const double cx = one.x, cy = one.y, pitch = one.pitch;
+      const std::array<double, 2> fall = one.fall;
       const double z = spec.frame.Location().Z(), paper = spec.paperScale > 0 ? spec.paperScale : 100.0;
       const gp_Vec2d down = [&] {
         const gp_Pnt2d a = proj.uv(gp_Pnt(cx, cy, z)), b = proj.uv(gp_Pnt(cx + fall[0], cy + fall[1], z));
@@ -3969,7 +4108,51 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       View::BracingMark pitchMark{tail.Translated(gp_Vec2d(-down.Y(), down.X()) * (2.0 * paper)), words, 2.5, true};
       pitchMark.target = mid;  // lane drawpolish1: on the arrow
       view.bracingMarks.push_back(std::move(pitchMark));
+      }
     }
+  }
+  // Lane reviewfix1 (review10 §2 の 7): a 庇 on the storeys' plans: over the cut in dashes (the overhead lines of a plan) on the
+  // storey under it, and as seen from above on the storey over it (it lies under that floor's depth of view). Its three
+  // outer sides from the wall's face, as it was made.
+  if (spec.annotations && spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9 && spec.framingPreset.empty() && spec.bracingFloor.empty() &&
+      !spec.insulation && !spec.mep && !spec.electrical && !spec.memberLabels && spec.within.empty()) {
+    const double cutZ = spec.frame.Location().Z();
+    double nextFloor = 1e300, floorBelow = -1e300;
+    const double floor = spec.wallsBelow;  // NaN: not a storey's plan of the set
+    for (const doc::FloorLevel& l : document.settings().levels) {
+      if (!doc::isFloorLevelName(l.name)) continue;
+      if (l.elevation > cutZ) nextFloor = std::min(nextFloor, l.elevation);
+      if (!std::isnan(floor) && l.elevation < floor - 1000.0) floorBelow = std::max(floorBelow, l.elevation);
+    }
+    int overhead = 0;
+    for (const doc::Object& o : document.objects()) {
+      const auto kind = o.attributes.find("kind");
+      const auto kept = o.attributes.find("canopy");
+      if (kind == o.attributes.end() || kind->second != "canopy" || kept == o.attributes.end() || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+      const Bnd_Box b = document.worldBounds(o);
+      if (b.IsVoid()) continue;
+      const double z0 = b.CornerMin().Z(), z1 = b.CornerMax().Z();
+      const bool over = z0 > cutZ && z0 < nextFloor;
+      const bool under = !std::isnan(floor) && floorBelow > -1e299 && z1 < floor && z0 > floorBelow;
+      if (!over && !under) continue;
+      const auto j = nlohmann::json::parse(kept->second, nullptr, false);
+      if (!j.is_object()) continue;
+      const auto face = j.value("face", std::vector<double>{}), out = j.value("out", std::vector<double>{});
+      const double half = j.value("width", 0.0) / 2, depth = j.value("depth", 0.0);
+      if (face.size() < 2 || out.size() < 2 || !(half > 0) || !(depth > 0)) continue;
+      const gp_Trsf world = document.worldTransform(o);
+      const auto at = [&](double along, double away) {
+        return proj.uv(gp_Pnt(face[0] - out[1] * along + out[0] * away, face[1] + out[0] * along + out[1] * away, 0).Transformed(world));
+      };
+      Item edge;
+      edge.kind = Item::Kind::Polyline;
+      edge.pen = over ? Pen::Hidden : Pen::Visible;
+      edge.points = {at(-half, 0), at(-half, depth), at(half, depth), at(half, 0)};
+      view.items.push_back(std::move(edge));
+      overhead += over;
+    }
+    if (overhead) view.calculationNotes.push_back("外壁の外の破線は、上の庇（" + std::to_string(overhead) + " 枚）の先です。");
+  }
   if ((sitePlan && !exterior) || (spec.kind == ViewKind::Plan && spec.framingPreset.empty() &&
                    !spec.memberLabels && spec.bracingFloor.empty() && !spec.insulation && spec.within.empty() &&
                    !(spec.mep && spec.workInFull))) {  // lane sitefix2 (A-9)
@@ -4069,6 +4252,42 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   }
 
   std::vector<detail::ColumnTag> columnTags;  // lane drawlabels
+  // Lane sheeteyes2: the 床束 at the cut (within half a 大引 of it): an upright from the 大引 to the concrete under it.
+  if (spec.kind == ViewKind::Section && spec.annotations) {
+    struct Box {
+      double x0, y0, z0, x1, y1, z1;
+    };
+    std::vector<Box> girders, concrete, posts;
+    for (const doc::Object& o : document.objects()) {
+      const auto kind = o.attributes.find("kind");
+      if (kind == o.attributes.end() || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+      const bool girder = kind->second == "floor_girder", post = kind->second == "floor_post" && o.attributes.count("display_only"),
+                 base = kind->second.rfind("foundation", 0) == 0 && !o.isContainer();
+      if (!girder && !post && !base) continue;
+      const Bnd_Box b = document.worldBounds(o);
+      if (b.IsVoid()) continue;
+      Box box;
+      b.Get(box.x0, box.y0, box.z0, box.x1, box.y1, box.z1);
+      (girder ? girders : post ? posts : concrete).push_back(box);
+    }
+    bool named = false;
+    for (const Box& p : posts) {
+      const gp_Pnt c((p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2, (p.z0 + p.z1) / 2);
+      if (std::abs(gp_Vec(spec.frame.Location(), c).Dot(n)) > 60.0) continue;
+      const auto over = [&](const Box& b) { return c.X() > b.x0 - 1 && c.X() < b.x1 + 1 && c.Y() > b.y0 - 1 && c.Y() < b.y1 + 1; };
+      double under = 1e300, base = -1e300;
+      for (const Box& g : girders)
+        if (over(g) && g.z0 > p.z0) under = std::min(under, g.z0);
+      for (const Box& g : concrete)
+        if (over(g) && g.z1 < c.Z() + 1.0) base = std::max(base, g.z1);
+      if (under > 1e299 || base < -1e299 || under - base < 50.0) continue;
+      const gp_Pnt2d low = proj.uv(gp_Pnt(c.X(), c.Y(), base)), high = proj.uv(gp_Pnt(c.X(), c.Y(), under));
+      for (const double side : {-15.0, 15.0}) view.items.push_back(line(Pen::Visible, low.Translated(gp_Vec2d(side, 0)), high.Translated(gp_Vec2d(side, 0))));
+      for (const gp_Pnt2d& end : {low, high}) view.items.push_back(line(Pen::Visible, end.Translated(gp_Vec2d(-45.0, 0)), end.Translated(gp_Vec2d(45.0, 0))));
+      if (!named) view.calculationNotes.push_back("大引の下の縦の 2 本線は床束（位置と高さの記号。製品の形ではない）");
+      named = true;
+    }
+  }
   // docs/208: the bracing walls of one storey of the wall calculation and its quarter division.
   if (spec.kind == ViewKind::Plan && !spec.bracingFloor.empty()) {
     const auto made = construction::checkWallQuantity(document);
@@ -4140,11 +4359,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         std::set<std::string> used;  // lane structdraw (A-8): the marks written, for their rows
         bool holdDowns = false;
         int installedWritten = 0, installedShort = 0;  // lane fix3
-        std::set<std::pair<long long, long long>> told;  // lane drawpolish3: the columns with a mark
         for (const auto& c : n.is_object() ? n.value("columns", nlohmann::json::array()) : nlohmann::json::array()) {
           if (c.value("floor_id", std::string()) != spec.bracingFloor || !c.contains("at")) continue;
           const gp_Pnt2d at = proj.uv(gp_Pnt(c.at("at").at(0).get<double>(), c.at("at").at(1).get<double>(), z));
-          told.insert({std::llround(at.X()), std::llround(at.Y())});
           std::string text;
           if (c.value("status", std::string()) != "evaluated") {
             text = "未評価";
@@ -4218,14 +4435,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         view.calculationNotes.push_back(
             written > 0 ? std::string(spec.workInFull || spec.forWork ? "柱のすぐ脇の（い）〜（ぬ）と、" : "") + "「柱の番号：（い）〜（ぬ）」：その番号の柱の、N値計算による柱頭・柱脚の接合方法（告示1460号 表三）。番号と値は柱頭柱脚金物算定表による。"
                         : "N値計算の結果がありません（柱頭柱脚金物算定表を参照）");
-        // Lane drawpolish3: what a numbered column without a mark is (no note said so: read as 「金物なし」).
-        if (written > 0) {
-          const auto bare = std::count_if(columns.begin(), columns.end(), [&](const auto& c) {
-            return std::none_of(told.begin(), told.end(), [&](const auto& t) { return std::hypot(c.at.X() - t.first, c.at.Y() - t.second) < 5.0; });
-          });
-          if (bare > 0)
-            view.calculationNotes.push_back("記号の無い柱 " + std::to_string(bare) + " 本：耐力壁に接していないので、N値計算に入っていません。柱頭・柱脚の接合方法は 未入力（「金物なし」ではありません）。");
-        }
+        // Lane housefix2: the numbered columns with no letter beside them: how they are joined.
+        if (const std::string others = doc::otherColumnNote(document, spec.bracingFloor); !others.empty()) view.calculationNotes.push_back(others);
         if (installedWritten > 0)  // lane fix3
           view.calculationNotes.push_back("［付…］：その柱の端に付けた金物の接合方法（入れた記号）。" +
                                           (installedShort > 0 ? "太い△と NG：要る接合方法より低い端（" + std::to_string(installedShort) + " 本）。"
@@ -4295,12 +4506,24 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         gp_Vec2d wallDir(a, b);
         gp_Pnt2d at((a.X() + b.X()) / 2, (a.Y() + b.Y()) / 2);
         const gp_Pnt2d onWall = at;  // lane drawpolish1
+        std::vector<gp_Pnt2d> others;  // lane sheeteyes2
         if (wallDir.Magnitude() > 1.0) {
           wallDir.Normalize();
           if (wallDir.X() < -1e-9 || (std::abs(wallDir.X()) <= 1e-9 && wallDir.Y() < 0)) wallDir.Reverse();
-          at.Translate(gp_Vec2d(wallDir.Y(), -wallDir.X()) * (100.0 + 2.5 * paperScale));
+          const gp_Vec2d off = gp_Vec2d(wallDir.Y(), -wallDir.X()) * (100.0 + 2.5 * paperScale);
+          at.Translate(off);
+          // Lane sheeteyes2 (例題E の A-64〜67): with its place taken the letter went round about, to a window's side: first the
+          // rest of its own wall, on either side of it, near and a little further off.
+          const double half = std::max(0.0, a.Distance(b) / 2 - 1.5 * paperScale);
+          for (const double away : {1.0, 1.6})
+            for (const double side : {1.0, -1.0})
+              for (const double t : {0.0, 0.35, -0.35, 0.7, -0.7, 1.0, -1.0})
+                others.push_back(onWall.Translated(wallDir * (half * t)).Translated(off * (side * away)));
         }
-        if (!folded && !jointsOnly) view.bracingMarks.push_back(View::BracingMark::led(at, onWall, label, 2.5));
+        if (!folded && !jointsOnly) {
+          view.bracingMarks.push_back(View::BracingMark::led(at, onWall, label, 2.5));
+          view.bracingMarks.back().others = std::move(others);
+        }
         // docs/397 (A1-8): a 準耐力壁等 (告示1100号 別表第十) drawn apart from the 耐力壁: its thick line with short ticks
         // across every 3 mm on paper.
         const bool semi = w.value("kind", std::string()) == "semi";
@@ -4359,11 +4582,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             std::snprintf(v, sizeof v, "%.2fm", strip.at(key).get<double>());
             return v;
           };
-          char buf[128];
-          std::snprintf(buf, sizeof buf, "%s 側端 必要%s 存在%s", row.value("direction", std::string()).c_str(),
-                        metresOf("required_m").c_str(), metresOf("existing_m").c_str());
+          // Lane review10: which of the direction's two side parts (they had one name: 「X 側端」 twice).
           // Lane structdraw (A-8): its result by it (存在 ≧ 必要: 充足), 2.5 mm as the other words.
-          std::string words = buf;
+          std::string words = row.value("direction", std::string()) + " " +
+                              doc::stripSideWord(document, row.value("direction", std::string()), strip.value("side", std::string())) +
+                              "の側端 必要" + metresOf("required_m") + " 存在" + metresOf("existing_m");
           if (strip.contains("required_m") && strip.at("required_m").is_number() && strip.contains("existing_m") &&
               strip.at("existing_m").is_number())
             words += strip.at("existing_m").get<double>() + 1e-9 >= strip.at("required_m").get<double>() ? "　充足" : "　不足";
@@ -4371,7 +4594,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           // docs/lanes/struct2 (A1-9): the ground of the side part's floor area (its 区画 and the formula) and of its need.
           if (strip.contains("area_basis"))
             view.calculationNotes.push_back("四分割 " + row.value("direction", std::string()) + " " +
-                                            (strip.value("side", std::string()) == "low" ? "下側" : "上側") + "の側端部分：床面積 " +
+                                            doc::stripSideWord(document, row.value("direction", std::string()), strip.value("side", std::string())) + "の側端部分：床面積 " +
                                             strip.at("area_basis").get<std::string>() + "　必要 " +
                                             strip.value("required_basis", std::string("未評価")) +
                                             (strip.value("upper_floor", std::string()) == "none" && strip.contains("lw_basis")
@@ -4439,7 +4662,15 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             BRepBuilderAPI_MakeEdge diagonal(d[0], d[1]);
             if (!diagonal.IsDone()) continue;
             KeptArguments<BRepAlgoAPI_Common> inside(diagonal.Edge(), area.region);
-            if (inside.IsDone()) addLocalEdges(inside.Shape().Moved(TopLoc_Location(proj.toLocal)), Pen::Visible, deflection, crossLines);
+            if (!inside.IsDone()) continue;
+            // Lane housefix2: the floor's cross and the ceiling's lay on one another in one line: the ones overhead are dashed,
+            // each with its row in the legend.
+            const std::size_t first = crossLines.size();
+            addLocalEdges(inside.Shape().Moved(TopLoc_Location(proj.toLocal)), Pen::Visible, deflection, crossLines);
+            for (std::size_t k = first; k < crossLines.size(); ++k) {
+              if (area.part != "床") crossLines[k].dash = 3;
+              crossLines[k].legend = area.part + "断熱の範囲（×印）";
+            }
           }
         }
       }
@@ -4447,6 +4678,13 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       // than a house at 1:100 and lay on the room tags and the cross (the sheet check found it).
       rangeLabels.push_back({u0, v0, u1, v1, area.part + "断熱"});
       ++areas[area.part][area.text];
+    }
+    if (!walls.empty()) {  // lane sheeteyes2 (例題E・F・G)
+      double floor = -1e300;
+      for (const doc::FloorLevel& l : document.settings().levels)
+        if (doc::isFloorLevelName(l.name) && l.elevation <= z + 1.0) floor = std::max(floor, l.elevation);
+      if (floor > -1e299)
+        if (std::string bays = doc::bayWindowInsulationNote(document, floor, true); !bays.empty()) view.calculationNotes.push_back(std::move(bays));
     }
     // Lane doma (docs/lanes/doma.md): the earth floors of this storey as ranges too: the outline and 土間床等 in it (the
     // floor's insulation range stops at it: the floor is opened there). Where the foundation's stems carry insulation
@@ -4509,6 +4747,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     }
     for (std::string& note : insulationPlaceNotes(places)) view.calculationNotes.push_back(std::move(note));
   }
+  for (const auto& [name, framed] : bathsCut)  // lane housefix1 (docs/lanes/houses2.md §6 2)
+    view.calculationNotes.push_back("「" + name + "」の下は、" + (framed ? "ユニットバスが基礎に載るので" : "床組が無いので") +
+                                    "、床の板と床の断熱を描いていません（浴室の下の断熱の取り方は確かめていません）" +
+                                    (framed ? "。要確認：架構に大引・根太などが残っています（架構を作り直すと抜けます）" : ""));
   // docs/217: the legend of a section's insulation marks.
   // docs/467 §5 (例題H A-10・A-11・A-16): and on a plain section and the 矩計図 as a band at its true thickness, as the
   // foundation's own section draws it (they had none, and the 矩計図's leader named the concrete).
@@ -4705,9 +4947,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     for (const auto& area : doc::fireSpreadAreas(document, n)) {
       const Pen pen = area.metres == 3 ? Pen::FireLimit3 : Pen::FireLimit5;
       Range r{area.metres, 1e300, 1e300, -1e300, -1e300};
-      for (int i = 0; i < 4; ++i) {
-        const gp_Pnt2d p = proj.uv(area.corners[i]);
-        view.items.push_back(line(pen, p, proj.uv(area.corners[(i + 1) % 4])));
+      for (std::size_t i = 0; i < area.corners.size(); ++i) {
+        const gp_Pnt2d p = proj.uv(area.corners[i]), q = proj.uv(area.corners[(i + 1) % area.corners.size()]);
+        if (p.Distance(q) > 0.5) view.items.push_back(line(pen, p, q));
         r.u0 = std::min(r.u0, p.X()), r.v0 = std::min(r.v0, p.Y()), r.u1 = std::max(r.u1, p.X()), r.v1 = std::max(r.v1, p.Y());
       }
       ranges.push_back(r);
@@ -4740,6 +4982,36 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   std::string dimensionBasis;  // lane drawfix2 (D-11)
   std::size_t openingHeightsFrom = 0, openingHeightsTo = 0;  // lane drawpolish2: openingHeightsClearOfNames below
   double openingHeightsWay = 1;
+  if (detailGround)  // lane houses3 (家 D-2): the ground as measured where this section cuts the 接地外周, with its height
+    if (const auto gl = designGroundZ(document)) {
+      const double sp = spec.paperScale > 0 ? spec.paperScale : 50.0;
+      double u0 = 1e300, u1 = -1e300, v0 = -1e300, v1 = 1e300;
+      if (spec.window) {
+        u0 = (*spec.window)[0], v0 = (*spec.window)[1], u1 = (*spec.window)[2], v1 = (*spec.window)[3];
+      } else {
+        for (const Item& i : view.items)
+          for (const gp_Pnt2d& p : i.points) u0 = std::min(u0, p.X()), u1 = std::max(u1, p.X());
+        u0 -= 10.0 * sp, u1 += 10.0 * sp;
+      }
+      if (u1 > u0) {
+        const detail::GroundProfile ground = detail::groundProfile(document, spec, *gl, siteDatumZ(document), u0, u1);
+        const auto vOf = [&](double z) { return proj.uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), z)).Y(); };
+        const auto shown = [&](double v) { return v >= v0 && v <= v1; };
+        bool drawn = false;
+        for (std::size_t i = 0; i + 1 < ground.line.size(); ++i) {
+          const gp_Pnt2d a(ground.line[i].X(), vOf(ground.line[i].Y())), b(ground.line[i + 1].X(), vOf(ground.line[i + 1].Y()));
+          if (a.Distance(b) < 1e-6 || (!shown(a.Y()) && !shown(b.Y())) || std::max(a.X(), b.X()) < u0 || std::min(a.X(), b.X()) > u1) continue;
+          view.items.push_back(line(Pen::Ground, a, b));
+          drawn = true;
+          // its height, where it is not the GL and there is room for the words
+          const double from = std::max(std::min(a.X(), b.X()), u0), to = std::min(std::max(a.X(), b.X()), u1), z = ground.line[i].Y();
+          if (std::abs(ground.line[i + 1].Y() - z) >= 1.0 || std::abs(z - *gl) < 1.0 || to - from < 6.0 * sp) continue;
+          const gp_Pnt2d on((from + to) / 2, a.Y());
+          view.bracingMarks.push_back(View::BracingMark::led(on.Translated(gp_Vec2d(0, -4.5 * sp)), on, "地盤 " + heightWords(z - siteDatumZ(document)), 2.5));
+        }
+        if (drawn && !ground.note.empty()) view.calculationNotes.push_back(ground.note);
+      }
+    }
   if (spec.heightDims && (spec.kind == ViewKind::Elevation || spec.kind == ViewKind::Section)) {
     // docs/296: heights from the ground as the submitted elevations and sections give them.
     std::optional<double> ground;
@@ -4899,7 +5171,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       openingHeightsWay = -outward;
       // Lane drawfix2 (docs/453 D-11): how the 軒の高さ and the overhangs are taken, the same on every sheet (the 矩計図 too):
       // written after the ±0's words (one line more put an elevation at 1:150).
-      dimensionBasis = std::string(doc::eaveBeamTopZ(document) ? "軒の高さは軒桁の上端（令2条1項7号）" : "軒の高さは屋根を支える壁の上端") +
+      const auto beamTop = doc::eaveBeamTopZ(document);
+      const auto highWall = beamTop ? doc::highWallTopZ(document, *beamTop) : std::nullopt;  // lane houses3
+      dimensionBasis = std::string(beamTop ? "軒の高さは軒桁の上端（令2条1項7号）" : "軒の高さは屋根を支える壁の上端") +
+                       (highWall ? "。片流れの高い側の壁の上端はそれより " + grouped(*highWall - *beamTop) + " 高い（要確認）" : std::string()) +
                        "、軒の出は壁芯から";
       if (groundName == "平均地盤面") {
         LevelMark m;
@@ -4948,9 +5223,19 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         label.points = {gp_Pnt2d((a.X() + b.X()) / 2, (a.Y() + b.Y()) / 2 + 1.0 * sp)};
         view.items.push_back(std::move(label));
       }
+      // Lane review10: the limits that are on this section, named (all four were, whatever the study had), and 隣地斜線's remark
+      // only with it.
+      std::map<std::string, double> lowestAll;
+      std::string sources;
+      for (const auto& span : spec.heightEnvelope) {
+        const double low = std::min(span.a.Y(), span.b.Y());
+        const auto [it, fresh] = lowestAll.try_emplace(span.source, low);
+        if (fresh) sources += (sources.empty() ? "" : "・") + span.source;
+        it->second = std::min(it->second, low);
+      }
       view.calculationNotes.push_back(
-          std::string("高さ制限：高さ制限の確認で入力した値による、この断面での最も低い制限（道路・隣地・北側・高度地区）。"
-                      "隣地斜線は近似。未確認の範囲は描いていない。") + doc::lawNotJudgedAside());  // lane persona5
+          "高さ制限：入力した値（高さ制限の確認・計画概要）による、この断面での制限（" + sources + "）。斜線・高度地区は所ごとに一番低い物。" +
+          (lowestAll.count("隣地斜線") ? "隣地斜線は近似。" : "") + "未確認の範囲は描いていない。" + doc::lawNotJudgedAside());  // lane persona5
       if (!lowestOf.empty()) {  // lane auditfix1: the limits' heights in figures, from the sheet's ±0
         std::string words;
         for (const auto& [source, z] : lowestOf) {
@@ -4958,10 +5243,17 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           words += (words.empty() ? "" : "、") + source + " " + (h < 0 ? "-" : "+") + groupedMm(h);
         }
         view.calculationNotes.push_back("各部分の高さの限度：線で示す。描いた線の一番低い所の高さ " + words);
+        std::string above;  // lane review10: those too far up to draw, said (a limit was left out without a word)
+        for (const auto& [source, z] : lowestAll)
+          if (!lowestOf.count(source)) above += (above.empty() ? "" : "、") + source + " +" + groupedMm(z - siteDatumZ(document));
+        if (!above.empty()) view.calculationNotes.push_back("ほかの限度（図の上に出るので線は描いていない。一番低い所の高さ）：" + above);
       } else if (lowestLimit < 1e299) {
         view.calculationNotes.push_back("各部分の高さの限度：この断面では一番低い所でも建物の最も高い所より " +
                                         groupedMm(lowestLimit - (top > -1e299 ? top : 0.0)) + " mm 上（線は描いていない）");
       }
+      // Lane sheeteyes2: a limit that is not among the spans at all (the others above the ones drawn are told above, with their heights).
+      if (!lowestOf.empty() && !spec.heightEnvelopeAbove.empty() && !lowestAll.count(spec.heightEnvelopeAbove))
+        view.calculationNotes.push_back(spec.heightEnvelopeAbove + "：この断面では、線で示した制限より上か、図の範囲より上なので、線は描いていない");
       detail::addDistrictSectionNotes(spec, view);  // lane district2
     }
     // docs/303: the ground line (GL): the level named GL (or the study's GL), across the building and a
@@ -4993,6 +5285,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         const double v = proj.uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), *gl)).Y();
         double u0 = left - 10.0 * sp, u1 = rightmost + 10.0 * sp;
         std::vector<double> drawnBoundaries;  // docs/320: the uprights drawn (the road's), not drawn again
+        std::vector<std::pair<double, double>> roadEdges;  // lane houses3: how far each road's side reaches across the view
         // docs/305: the road in front, when this view sees it across (the road runs towards the viewer):
         // its boundary, the far side and, for a narrow 2項 road, the setback lines, upright from the ground,
         // with the road's width under the ground, as the submitted elevations show 前面道路.
@@ -5017,13 +5310,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           const gp_Vec along = edge ? gp_Vec((*edge)[0], (*edge)[1]) : gp_Vec();
           if (edge && along.Magnitude() > 1.0 && std::abs(along.Normalized().Dot(gp_Vec(spec.frame.Direction()))) > 0.9) {
             const doc::SiteRoad& road = seen->road;
-            gp_Vec out(-along.Y(), along.X(), 0);
-            out.Normalize();
-            gp_XYZ centre(0, 0, 0);
-            for (const gp_Pnt& p : boundary->vertices) centre += p.XYZ();
-            centre /= static_cast<double>(boundary->vertices.size());
+            const gp_Vec out = doc::detail::siteOutward(boundary->vertices, (*edge)[0], (*edge)[1]);  // lane houses3
             const gp_Pnt mid(((*edge)[0].XYZ() + (*edge)[1].XYZ()) / 2);
-            if (gp_Vec(gp_Pnt(centre), mid).Dot(out) < 0) out.Reverse();
             const auto uAt = [&](double across) {
               return proj.uv(gp_Pnt(mid.X() + out.X() * across, mid.Y() + out.Y() * across, mid.Z())).X();
             };
@@ -5051,6 +5339,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               drawnBoundaries.push_back(u);
             };
             upright(0, Pen::Boundary, "道路境界線");
+            const double e0 = proj.uv((*edge)[0]).X(), e1 = proj.uv((*edge)[1]).X();
+            roadEdges.emplace_back(std::min(e0, e1), std::max(e0, e1));
             upright(road.widthMm, Pen::Boundary, "道路境界線（向かい側）");  // lane hdraw (#19): which of the two
             const bool setback = road.widthMm < 4000.0 && doc::secondParagraphRoad(road.kind);
             if (setback) {
@@ -5258,6 +5548,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             for (const double u : us) {
               if (std::any_of(drawnBoundaries.begin(), drawnBoundaries.end(), [&](double d) { return std::abs(d - u) < 1.0; }))
                 continue;
+              // Lane houses3 (家 A-6): an elevation's site end that is a corner of the road's own side is that boundary, drawn as
+              // the 道路境界線 at the side's middle: a second upright 0.5 m off it stood in the road on a site out of square.
+              if (spec.kind == ViewKind::Elevation &&
+                  std::any_of(roadEdges.begin(), roadEdges.end(), [&](const auto& e) { return u > e.first - 1.0 && u < e.second + 1.0; }))
+                continue;
               // Lane sitedraw (例題H の抜け 13): a boundary within a few mm (paper) of one drawn with its name (a 2項 road's
               // boundary at the site's end, a slanting side): its line, without a second name over the first.
               const bool named = std::any_of(drawnBoundaries.begin(), drawnBoundaries.end(),
@@ -5315,8 +5610,16 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             if (std::abs(u - r.u) < 9.0 * sp || (u - r.u) * r.direction > 0) return r.u - r.direction * 9.0 * sp;
           return u;
         };
-        for (const auto& [at, words] : ground.labels)
+        for (auto [at, words] : ground.labels) {
+          if (at.X() >= left && at.X() <= rightmost) {  // lane sheeteyes2: under a balcony or an eave past the walls: beyond it, where the ground goes on level
+            for (const double u : at.X() - left < rightmost - at.X() ? std::array<double, 2>{left - 300.0, rightmost + 300.0} : std::array<double, 2>{rightmost + 300.0, left - 300.0})
+              if (u > u0 && u < u1 && !roadAt(u) && std::abs(ground.at(u) - at.Y()) < 1.0) {
+                at.SetX(u);
+                break;
+              }
+          }
           if (at.X() < left || at.X() > rightmost) view.bracingMarks.push_back(View::BracingMark::led(gp_Pnt2d(wordsAt(at.X()), v + at.Y() - *gl - 4.5 * sp), gp_Pnt2d(at.X(), v + at.Y() - *gl), words, 2.5));
+        }
         if (!ground.note.empty()) view.calculationNotes.push_back(ground.note);
         if (spec.kind == ViewKind::Section && !spec.insulation && !spec.withoutSite)  // lane tablefix 9: the whole of it on the sections
           if (const std::string cliff = doc::cliffSectionNote(document); !cliff.empty()) view.calculationNotes.push_back(cliff);
@@ -5740,7 +6043,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           }
           devicePoints.push_back(proj.uv(p));
           const auto note = o.attributes.find("device_note");
-          view.symbols.insert("device:" + device->second + "|" + (note != o.attributes.end() ? note->second : std::string()));
+          const auto fuel = o.attributes.find("device_fuel");  // lane review10: the legend's words (DrawingSheet.cpp)
+          const std::string electric =
+              device->second == "cooking_appliance" && fuel != o.attributes.end() && fuel->second == "electric" ? "electric:" : "";
+          view.symbols.insert("device:" + device->second + "|" + electric + (note != o.attributes.end() ? note->second : std::string()));
           // docs/lanes/smallfix4.md (A2-4): the 住宅用防災機器's ordinance (the region's fire prevention ordinance) for the
           // legend, when the region's data holds it.
           if (device->second == "smoke_detector" || device->second == "heat_detector")
@@ -5867,12 +6173,14 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
       std::map<doc::ObjectId, std::vector<gp_Pnt2d>> inside;
       std::set<doc::ObjectId> byWallLines;  // lane drawpolish2
+      std::map<doc::ObjectId, std::string> names;  // lane sheeteyes2
       for (const doc::RoomInfo& room : doc::Modeler::roomsIn(document)) {
         if (!room.closed) continue;
         // Lane drawpolish2 (例題H M-01: 「キッチン (9.93 m²) (CH2400)」 in the sheet's margin): a room whose wall faces give no
         // simple outline (a wing wall, a counter) is looked for places in by its wall lines' (壁芯); the walls' own lines are
         // drawn, so its words keep off them all the same.
         auto& outline = inside[room.id];
+        names[room.id] = room.name;
         for (const gp_Pnt& corner : room.innerKnown ? room.inner : room.centre) outline.push_back(proj.uv(corner));
         if (!room.innerKnown) byWallLines.insert(room.id);
       }
@@ -5963,7 +6271,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             return false;
           };
           if (tryAs(one)) continue;
-          const std::string name = view.items[b.first].text;
+          // Lane sheeteyes2 (例題J の平面図の注3 「クローゼット・クローゼット」): these tags are placed more than once, and the
+          // first line may hold the area and the height already ("クローゼット (0.83 m²) (CH2400)"): the room's own name.
+          const auto named = names.find(b.room);
+          const std::string name = named != names.end() && !named->second.empty() ? named->second : view.items[b.first].text;
           const auto nameOnly = [&] {
             const std::string note = "室名だけを書いた室（面積・天井高は室の表）：";
             auto it = std::find_if(view.calculationNotes.begin(), view.calculationNotes.end(),
@@ -6430,8 +6741,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       }
       // docs/lanes/sash.md (3): a hinged leaf opening to the outside (a 玄関ドア) sweeps its arc out to its own width there:
       // the box goes past the opening's end instead, clear of the arc and the open leaf.
-      const bool leafOutside = row.fitting.find("開き") != std::string::npos &&
-                               (row.fitting.find("外開き") != std::string::npos) == cutFromOutside;
+      const bool leafOutside = row.swingToFace && *row.swingToFace == cutFromOutside;  // lane housefix2: by the leaf, not its words
       const gp_Dir local = proj.localDir(outward);
       if (std::hypot(local.X(), local.Y()) < 1e-9) continue;
       const gp_Vec2d out(local.X(), local.Y());
@@ -6642,6 +6952,48 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     std::vector<View::MemberMark> marks = std::move(view.members);
     view.members.clear();
     std::vector<bool> done(marks.size(), false);
+    // Lane housefix1 (docs/lanes/houses2.md §6 3): the distance the 間柱 and the 大引 are set out at is to what stands next to
+    // them in their row, a column or a 土台 too: marks go by length, and between two of the same mark there may be others
+    // (「@910」 for studs at 455 between columns, 「@3640」 for 大引 at 910).
+    std::vector<std::array<std::vector<double>, 2>> beside(marks.size());  // by the axis they stand along
+    {
+      static const std::map<std::string, std::set<std::string>> kNext = {{"stud", {"stud", "column", "through_column"}},
+                                                                        {"floor_girder", {"floor_girder", "sill"}}};
+      const auto sideOf = [](const View::MemberMark& m, int axis) {
+        std::array<double, 2> r{1e300, -1e300};
+        for (const gp_Pnt2d& p : m.body) {
+          const double v = axis == 0 ? p.X() : p.Y();
+          r = {std::min(r[0], v), std::max(r[1], v)};
+        }
+        return r;
+      };
+      for (std::size_t k = 0; k < marks.size(); ++k) {
+        const auto next = kNext.find(marks[k].role);
+        if (next == kNext.end() || marks[k].body.size() < 3) continue;
+        for (const int axis : {0, 1}) {
+          const auto a = sideOf(marks[k], axis), c = sideOf(marks[k], 1 - axis);
+          if (a[1] - a[0] > c[1] - c[0] + 1.0) continue;  // it runs along this axis: not side by side (a cut end is square)
+          double before = 1e300, after = 1e300;
+          for (std::size_t j = 0; j < marks.size(); ++j) {
+            if (j == k || !next->second.count(marks[j].role) || marks[j].body.size() < 3) continue;
+            const auto b = sideOf(marks[j], axis), d = sideOf(marks[j], 1 - axis);
+            const bool post = marks[j].role == "column" || marks[j].role == "through_column";
+            if ((!post && b[1] - b[0] > d[1] - d[0] + 1.0) || std::min(c[1], d[1]) - std::max(c[0], d[0]) < 0.5 * std::min(c[1] - c[0], d[1] - d[0])) continue;
+            const double by = (b[0] + b[1] - a[0] - a[1]) / 2;
+            if (by > 1.0) after = std::min(after, by);
+            else if (by < -1.0) before = std::min(before, -by);
+          }
+          for (const double by : {before, after})
+            if (by < 1e200) beside[k][static_cast<std::size_t>(axis)].push_back(by);
+        }
+      }
+      const std::map<std::string, double> setOut = doc::usualSpacing(document);  // of the model: not a view's odd ends
+      for (std::size_t k = 0; k < marks.size(); ++k)
+        for (const auto& by : beside[k])
+          for (const double v : by)
+            if (const auto usual = setOut.find(marks[k].role); usual != setOut.end() && std::abs(v - usual->second) < 1.0)
+              marks[k].spacing = usual->second;
+    }
     // A vertical member's mark (a column, a stud) is put in the middle of the longest part of it clear of the level
     // members across it: a through column's middle is at the 2FL, where the 胴差's mark is (D-19「2FL の帯に 2 符号」).
     {
@@ -6756,6 +7108,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             for (const gp_Pnt2d& p : marks[row[k]].body) lo = std::min(lo, axis == 0 ? p.X() : p.Y()), hi = std::max(hi, axis == 0 ? p.X() : p.Y());
             sideBySide = marks[row[k]].body.empty() || hi - lo < step - 1.0;
           }
+          // Lane housefix1: 間柱 and 大引 with nothing next to them on this view are not a row (「@3640」 of 大引 at 910): each its mark.
+          if ((marks[row[start]].role == "stud" || marks[row[start]].role == "floor_girder") && marks[row[start]].body.size() >= 3)
+            sideBySide = sideBySide && std::any_of(row.begin() + static_cast<std::ptrdiff_t>(start), row.begin() + static_cast<std::ptrdiff_t>(end) + 1,
+                                                   [&](std::size_t k) { return !beside[k][static_cast<std::size_t>(axis)].empty(); });
           // Lane drawpolish3 (例題K 部材符号表「OB02 大引 @3640」 where the 大引 stand at 910): with a member of another mark
           // between two of them the step is not the members' pitch: each its own mark, no 「@」.
           bool alone = true;
@@ -6774,8 +7130,17 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           }
           if (step > 1.0 && end - start >= 2 && sideBySide && alone && kInRows.count(marks[row[start]].role)) {
             View::MemberMark one = marks[row[(start + end) / 2]];
+            // Lane housefix1: the most frequent distance to what stands next to them, where the row has such (above).
+            double every = step;
+            std::map<long long, int> next;
+            for (std::size_t k = start; k <= end; ++k)
+              for (const double by : beside[row[k]][static_cast<std::size_t>(axis)]) ++next[std::llround(by)];
+            int most = 0;
+            for (const auto& [by, n] : next)
+              if (n > most && static_cast<double>(by) < step + 1.0) every = static_cast<double>(by), most = n;
+            if (!next.empty()) one.spacing = every;
             char pitch[32];
-            std::snprintf(pitch, sizeof pitch, " @%.0f", step);
+            std::snprintf(pitch, sizeof pitch, " @%.0f", every);
             one.text += pitch;
             view.members.push_back(one);
             for (std::size_t k = start; k <= end; ++k) done[row[k]] = true;
@@ -6959,6 +7324,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   if (doc::planDetail(spec)) doc::addPlanDetailMarks(document, spec, view);  // lane plandetail
   if (spec.framingPreset == doc::kCeilingPlanPreset) doc::addCeilingPlanMarks(document, spec, view);  // lane ceiling1
   if (exterior) doc::addExteriorPlanMarks(document, spec, view);  // lane exterior1
+  else if (sitePlan && spec.title != "地盤面算出表") doc::addSitePlanExterior(document, spec, view);  // lane housefix2
   if (electrical) doc::finishElectricalPlan(document, *electrical, view);  // lane light1
   if (spec.forWork || doc::planDetail(spec))  // lane sitefix1: what does not fit as drawn, on the construction set's sheets
     for (std::string& note : doc::siteFitNotes(doc::siteFits(document), spec.title)) view.calculationNotes.push_back(std::move(note));

@@ -24,10 +24,14 @@
 #include <TopoDS.hxx>
 
 #include "DrawingInternal.h"
+#include "sbr/doc/RoofPlan.h"  // lane housefix2
+#include "SiteOutward.h"  // lane houses3
+#include "sbr/doc/BayWindow.h"  // lane sheeteyes2
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"  // lane layout
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RoofParts.h"
+#include "sbr/doc/RoofPlan.h"  // lane houses3
 #include "sbr/doc/Region.h"  // lane auditfix1
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/ShadowRegulation.h"
@@ -166,9 +170,6 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
   const auto& v = geometry->vertices;
   const std::size_t n = v.size();
   const double z = v.front().Z();
-  gp_XYZ centre(0, 0, 0);
-  for (const gp_Pnt& p : v) centre += p.XYZ();
-  centre /= static_cast<double>(n);
   const auto roads = document.siteRoadEdges(*geometry);
   const auto same = [](const gp_Pnt& p, const gp_Pnt& q) { return std::hypot(p.X() - q.X(), p.Y() - q.Y()) < 1.0; };
   // The view's vector of a plan offset (the frame is the plan's: the same lengths).
@@ -204,9 +205,8 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
     const double length = along.Magnitude();
     if (length < 300.0) continue;
     along.Normalize();
-    gp_Vec out(along.Y(), -along.X(), 0);
+    const gp_Vec out = doc::detail::siteOutward(v, a, b);  // lane houses3
     const gp_Pnt mid((a.XYZ() + b.XYZ()) / 2);
-    if (gp_Vec(gp_Pnt(centre), mid).Dot(out) < 0) out.Reverse();
     // A road's side: outside, its dimension ran through the road's own words (its name and width, a corner site's other
     // road's name and its 令132条 zones: examples F and H). Lane hfinish (docs/438): drawn as 熊本県's example 0-4 does,
     // just inside the site, clear of the road's words.
@@ -258,9 +258,7 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
       const double length = along.Magnitude();
       if (length < 300.0 || corners.empty()) continue;
       along.Normalize();
-      gp_Vec in(-along.Y(), along.X(), 0);
-      const gp_Pnt mid((line[0].XYZ() + line[1].XYZ()) / 2);
-      if (gp_Vec(mid, gp_Pnt(centre)).Dot(in) < 0) in.Reverse();
+      const gp_Vec in = doc::detail::siteOutward(v, line[0], line[1]).Reversed();  // lane houses3
       const auto tOf = [&](const gp_Pnt& p) { return gp_Vec(line[0], gp_Pnt(p.X(), p.Y(), line[0].Z())).Dot(along); };
       std::optional<std::pair<double, gp_Pnt>> best;
       double tLow = 1e300, tHigh = -1e300;  // the building's walls along the line
@@ -358,9 +356,7 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
           d.SetZ(0);
           if (d.Magnitude() < 300.0) continue;
           d.Normalize();
-          gp_Vec outward(d.Y(), -d.X(), 0);
-          const gp_Pnt mid2((r.edge[0].XYZ() + r.edge[1].XYZ()) / 2);
-          if (gp_Vec(gp_Pnt(centre), mid2).Dot(outward) < 0) outward.Reverse();
+          const gp_Vec outward = doc::detail::siteOutward(v, r.edge[0], r.edge[1]);
           if (outward.Dot(facing) >= std::sqrt(0.5)) return true;
         }
         return false;
@@ -428,9 +424,7 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
               d.SetZ(0);
               if (d.Magnitude() < 300.0) continue;
               d.Normalize();
-              gp_Vec outward(d.Y(), -d.X(), 0);
-              const gp_Pnt mid((p.XYZ() + q.XYZ()) / 2);
-              if (gp_Vec(gp_Pnt(centre), mid).Dot(outward) < 0) outward.Reverse();
+              const gp_Vec outward = doc::detail::siteOutward(v, p, q);
               if (outward.Dot(facing) < 0.7) continue;
               for (const gp_Pnt& e : {p, q}) lo = std::min(lo, alongX ? e.X() : e.Y()), hi = std::max(hi, alongX ? e.X() : e.Y());
             }
@@ -764,7 +758,12 @@ std::vector<bool> addElevationSiteMarks(const doc::Document& document, const Vie
       if (!shown.insert(std::llround(e.vertical / 10.0)).second || drawn >= 8) continue;
       const double u = uv(e.centre).X();
       view.items.push_back(segment(Pen::Dimension, gp_Pnt2d(u, vAt(e.centre.Z())), gp_Pnt2d(u, vAt(e.top.Z()))));
-      view.bracingMarks.push_back({gp_Pnt2d(u, (vAt(e.centre.Z()) + vAt(e.top.Z())) / 2), "★H " + grouped(e.vertical), 2.5});
+      // Lane sheeteyes2 (例題N: a 1階 window's 5,427 pointed at the window over it): at its own opening's end of the line.
+      const double up = std::min((vAt(e.top.Z()) - vAt(e.centre.Z())) / 2, 300.0);
+      view.bracingMarks.push_back({gp_Pnt2d(u, vAt(e.centre.Z()) + up), "★H " + grouped(e.vertical), 2.5});
+      // Else beside its own line, just over the opening: a leader round about went through the next window (例題E・F).
+      for (double dv = 700.0; dv < std::min(vAt(e.top.Z()) - vAt(e.centre.Z()) - 200.0, 2000.0); dv += 100.0)
+        for (const double side : {7.5, -7.5}) view.bracingMarks.back().others.push_back(gp_Pnt2d(u + side * sp, vAt(e.centre.Z()) + dv));
       ++drawn;
     }
     if (drawn > 0)
@@ -891,12 +890,58 @@ void siteBuildingLines(const doc::Document& document, const ViewSpec& spec, std:
       if (!onRoof(p)) return false;
     return true;
   };
+  // Lane houses3 (家 A-12): a 片流れ has neither a 棟 nor a 隅棟 for the legend to name.
+  const auto lines = doc::roofLines(document);
+  const bool ridged = std::any_of(lines.begin(), lines.end(), [](const doc::RoofLine& l) {
+    return l.kind == doc::RoofLineKind::Ridge || l.kind == doc::RoofLineKind::Hip;
+  });
+  // Lane sheeteyes2 (例題G の A-24): a bay window under the eaves went with the lines the roof hides, though it is the part of the
+  // house nearest the neighbour (its distance is the one in the opening's 延焼 table): its outside, from the wall round.
+  for (const doc::BayWindowInfo& b : doc::bayWindowsIn(document)) {
+    if (!document.isVisible(b.id) || b.outline.size() < 3) continue;
+    Item bay;
+    bay.kind = Item::Kind::Polyline;
+    bay.pen = Pen::Visible;
+    for (std::size_t k = 1; k <= b.outline.size(); ++k) bay.points.push_back(uv(b.outline[k % b.outline.size()]));
+    outline.push_back(std::move(bay));
+  }
   for (Item& i : visible)
     if (allOnRoof(i)) {
       i.pen = Pen::Hidden;
-      i.legend = "屋根（軒・棟・隅棟）";  // lane hlast: its own legend row, apart from the other dashed lines
+      i.legend = ridged ? "屋根（軒・棟・隅棟）" : "屋根（軒・けらば）";  // lane hlast: its own legend row, apart from the other dashed lines
     }
   hidden.erase(std::remove_if(hidden.begin(), hidden.end(), allOnRoof), hidden.end());
+  // Lane housefix2: the building's outline is its outer walls': the rooms' own outlines had every partition of both storeys on
+  // the site plan in the same line, a plan no storey has. (The rooms' where the outer walls cannot be told.)
+  if (const auto outer = doc::outerWallLines(document); !outer.empty()) {
+    std::vector<std::array<gp_Pnt2d, 2>> left;
+    for (const auto& [a, b] : outer) left.push_back({uv(a), uv(b)});
+    while (!left.empty()) {  // walked end to end: one closed outline for each ring, an open run as it is
+      std::vector<gp_Pnt2d> run{left.back()[0], left.back()[1]};
+      left.pop_back();
+      for (bool more = true; more && run.front().Distance(run.back()) > 1.0;) {
+        more = false;
+        for (std::size_t k = 0; k < left.size() && !more; ++k)
+          for (const int end : {0, 1}) {
+            const gp_Pnt2d &on = left[k][static_cast<std::size_t>(end)], &off = left[k][static_cast<std::size_t>(1 - end)];
+            if (more || (on.Distance(run.back()) > 1.0 && on.Distance(run.front()) > 1.0)) continue;
+            if (on.Distance(run.back()) <= 1.0) run.push_back(gp_Pnt2d(off));
+            else run.insert(run.begin(), gp_Pnt2d(off));
+            more = true;
+            left.erase(left.begin() + static_cast<std::ptrdiff_t>(k));
+            break;
+          }
+      }
+      Item i;
+      i.kind = Item::Kind::Polyline;
+      i.pen = Pen::Visible;
+      i.closed = run.size() > 3 && run.front().Distance(run.back()) <= 1.0;
+      if (i.closed) run.pop_back();
+      i.points = std::move(run);
+      outline.push_back(std::move(i));
+    }
+    return;
+  }
   // The same outline twice (a storey's outline found at two levels) is drawn once.
   std::set<std::vector<std::pair<long long, long long>>> drawn;
   for (auto& points : walls) {

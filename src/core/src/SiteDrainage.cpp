@@ -154,10 +154,12 @@ SiteDrainageCheck siteDrainageCheck(const Document& document) {
                 "と、擁壁（無い時は「擁壁なし」）を入れます" + law + "。",
             true};
   const bool septic = d.disposal == "septic";
-  int sewage = 0, publicBasin = 0;
+  int sewage = 0, publicBasin = 0, rainBasin = 0, manholes = 0;  // lane houses3: the 竪樋 are points too, not ます
   for (const auto& p : d.points) {
     if (p.kind == "sewage_basin") ++sewage;
     if (p.kind == "public_basin") ++publicBasin;
+    if (p.kind == "rain_basin") ++rainBasin;
+    if (p.kind == "manhole") ++manholes;
   }
   std::vector<std::string> missing;
   if (d.points.empty()) missing.push_back("ます");
@@ -175,8 +177,9 @@ SiteDrainageCheck siteDrainageCheck(const Document& document) {
   }
   if (d.walls.empty() && !d.noRetainingWall) missing.push_back("擁壁（無い時は「擁壁なし」）");
   missing.insert(missing.end(), rain.missing.begin(), rain.missing.end());  // lane rule13b: the rain's way
-  std::string details = "ます " + std::to_string(d.points.size()) + "（汚水ます " + std::to_string(sewage) + "・公共ます " +
-                        std::to_string(publicBasin) + "）、排水管 " + std::to_string(d.routes.size()) + "、公共下水道の本管 " +
+  std::string details = "ます " + std::to_string(sewage + rainBasin + publicBasin) + "（汚水ます " + std::to_string(sewage) +
+                        "・雨水ます " + std::to_string(rainBasin) + "・公共ます " + std::to_string(publicBasin) + "）" +
+                        (manholes ? "、マンホール " + std::to_string(manholes) : std::string()) + "、排水管 " + std::to_string(d.routes.size()) + "、公共下水道の本管 " +
                         std::to_string(d.sewers.size()) +
                         (septic ? "、浄化槽 " + std::to_string(d.septicTanks.size()) : std::string()) + "、擁壁 " +
                         (d.walls.empty() ? std::string(d.noRetainingWall ? "なし" : "未入力") : std::to_string(d.walls.size())) +

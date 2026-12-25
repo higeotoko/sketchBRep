@@ -136,15 +136,20 @@ void MainWindow::showEarthFloorDialog(const doc::ObjectId& asked) {
   thickness->setObjectName(QStringLiteral("earthFloorThickness"));
   thickness->setToolTip(tr("土間コンクリートの厚さ（mm）。初めの 150 は描くための目安で、設計値・法令の値ではありません"));
   form->addRow(tr("土間コンクリートの厚さ（mm）"), thickness);
-  // Lane refcompare5: a part of a room has a finish of its own (the whole room's is the room's 床).
-  auto* finishEdit = new QLineEdit(kept && !kept->whole ? QString::fromStdString(kept->finish) : QString(), &dialog);
-  finishEdit->setObjectName(QStringLiteral("earthFloorFinish"));
-  finishEdit->setPlaceholderText(tr("例：磁器質タイル。空なら実施図の仕上げ表に「未入力」"));
-  finishEdit->setToolTip(tr("室の一部の土間の仕上げ。室ぜんぶを土間にする時は、室のプロパティの「床」に入れます"));
-  form->addRow(tr("土間の仕上げ"), finishEdit);
+  // Lanes housefix2 and refcompare5: the 仕上げ表's row of a part's earth floor (a whole room's takes the room's own finish).
   const bool keptPart = kept && !kept->whole;
-  finishEdit->setEnabled(part->isChecked() || keptPart);
-  connect(part, &QRadioButton::toggled, finishEdit, [finishEdit, keptPart](bool on) { finishEdit->setEnabled(on || keptPart); });
+  auto* finishWords = new QLineEdit(keptPart ? QString::fromStdString(kept->finish) : QString(), &dialog);
+  finishWords->setObjectName(QStringLiteral("earthFloorFinish"));
+  finishWords->setPlaceholderText(tr("例：磁器質タイル 300角（未入力なら仕上げ表に「未入力」）"));
+  auto* skirtingWords = new QLineEdit(keptPart ? QString::fromStdString(kept->skirting) : QString(), &dialog);
+  skirtingWords->setObjectName(QStringLiteral("earthFloorSkirting"));
+  form->addRow(tr("土間の仕上げ（室の一部の時）"), finishWords);
+  form->addRow(tr("土間の巾木（室の一部の時）"), skirtingWords);
+  for (QLineEdit* line : {finishWords, skirtingWords}) {
+    line->setToolTip(tr("室の一部の土間の仕上げ。室ぜんぶを土間にする時は、室のプロパティの「床」「巾木」に入れます"));
+    line->setEnabled(part->isChecked() || keptPart);
+    connect(part, &QRadioButton::toggled, line, [line, keptPart](bool on) { line->setEnabled(on || keptPart); });
+  }
   layout->addLayout(form);
   auto* step = new QCheckBox(tr("上がり框を入れる（室の中の辺と、内壁の戸の所）"), &dialog);
   step->setObjectName(QStringLiteral("earthFloorStep"));
@@ -163,10 +168,14 @@ void MainWindow::showEarthFloorDialog(const doc::ObjectId& asked) {
     connect(only, &QPushButton::clicked, &dialog, [&dialog] { dialog.done(kFinishOnly); });
   }
   const int answer = dialog.exec();
+  const auto setWords = [&] {
+    return doc::setEarthFloorFinish(modeler_, json{{"room", roomId}, {"finish", finishWords->text().trimmed().toStdString()},
+                                                   {"skirting", skirtingWords->text().trimmed().toStdString()}}.dump());
+  };
   if (answer == kFinishOnly) {
-    const auto done = doc::makeEarthFloor(modeler_, json{{"room", roomId}, {"finish", finishEdit->text().trimmed().toStdString()}}.dump());
+    const auto done = setWords();
     if (!done) reportError(tr("土間の仕上げを変えられません: %1").arg(userMessage(QString::fromStdString(done.error()))));
-    else setStatus(QString::fromStdString(json::parse(*done, nullptr, false).value("text", std::string())) + tr("（Ctrl+Z で戻せます）"));
+    else setStatus(tr("室「%1」の土間の仕上げを変えました（Ctrl+Z で戻せます）").arg(QString::fromStdString(room->name)));
     refreshPanels();
     return;
   }
@@ -183,7 +192,6 @@ void MainWindow::showEarthFloorDialog(const doc::ObjectId& asked) {
   if (usePart) {
     args["outline"] = json::array();
     for (const gp_Pnt& p : outline) args["outline"].push_back({p.X(), p.Y()});
-    args["finish"] = finishEdit->text().trimmed().toStdString();
   }
   modeler_.history().beginGroup("Earth Floor");
   const auto made = doc::makeEarthFloor(modeler_, args.dump());
@@ -192,6 +200,15 @@ void MainWindow::showEarthFloorDialog(const doc::ObjectId& asked) {
     reportError(tr("土間にできません: %1").arg(userMessage(QString::fromStdString(made.error()))));
     refreshPanels();
     return;
+  }
+  if (usePart) {
+    const auto words = setWords();
+    if (!words) {
+      modeler_.history().abortGroup();
+      reportError(tr("土間にできません: %1").arg(userMessage(QString::fromStdString(words.error()))));
+      refreshPanels();
+      return;
+    }
   }
   // The outline drawn for it has done its work: it goes in the same step (it would lie on the floor as a loose face).
   if (usePart && !outlineId.empty() && modeler_.document().find(outlineId)) (void)modeler_.remove({outlineId});

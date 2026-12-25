@@ -16,6 +16,7 @@
 #include "StepNames.h"  // lane gui3
 #include "sbr/ConstructionFrame.h"  // lane frameinputs
 #include "sbr/FrameJoints.h"  // lane frame238 (B)
+#include "sbr/doc/EarthFloor.h"  // lane housefix2
 #include "sbr/doc/SheetAgreement.h"  // lane energyfix
 #include "sbr/doc/Loads.h"  // lane guidefix1
 #include "sbr/doc/Region.h"
@@ -67,6 +68,7 @@
 #include "StretchTools.h"     // lane stretch
 #include <QTemporaryDir>
 
+#include <filesystem>
 #include <algorithm>
 #include <filesystem>
 #include <unordered_set>
@@ -1724,6 +1726,17 @@ void MainWindow::buildUi() {
     QTimer::singleShot(0, this, [this, id, index] { showOpeningFireDialog(id, index); });  // docs/367
   });
   connectOpeningNoFitting();  // lane smallfix8
+  connect(panel_, &PropertiesPanel::openingGlassEdited, this, [this](const doc::ObjectId& id, int index, double glass) {  // lane reviewfix1
+    QTimer::singleShot(0, this, [this, id, index, glass] {
+      if (index < 1) return;
+      const double keep = std::numeric_limits<double>::quiet_NaN();
+      const Status s = modeler_.setOpeningDaylight(id, {static_cast<std::size_t>(index)}, keep, "", keep, glass);
+      if (!s) reportError(tr("ガラスの面積を変えられません: %1").arg(userMessage(QString::fromStdString(s.message()))));
+      else setStatus(glass >= 0 ? tr("開口 %1 の採光をガラスの面積で数えます（Ctrl+Z で戻せます）").arg(index)
+                                : tr("開口 %1 のガラスの面積を消しました（採光は戸の全面で数えます）").arg(index));
+      refreshPanels();
+    });
+  });
   connect(panel_, &PropertiesPanel::openingVerandaEdited, this, [this](const doc::ObjectId& id, int index, bool veranda) {
     QTimer::singleShot(0, this, [this, id, index, veranda] {
       if (index < 1) return;
@@ -1746,6 +1759,12 @@ void MainWindow::buildUi() {
               }
               doc::RoomFinish finish = doc::roomFinishOf(*marker);
               const std::string word = text.trimmed().toStdString();
+              if (key.startsWith(QStringLiteral("earth_floor_"))) {  // lane housefix2: a part's earth floor's own finish
+                const auto done = doc::setEarthFloorFinish(modeler_, nlohmann::json{{"room", id}, {key.mid(12).toStdString(), word}}.dump());
+                if (!done) reportError(tr("室の仕上げを変えられません: %1").arg(userMessage(QString::fromStdString(done.error()))));
+                refreshPanels();
+                return;
+              }
               if (key == QStringLiteral("use")) finish.use = word;
               else if (key == QStringLiteral("floor")) finish.floor = word;
               else if (key == QStringLiteral("wall")) finish.wall = word;
@@ -7944,7 +7963,7 @@ void MainWindow::showSchedulesDialog() {
   {
     auto* page = new QWidget;
     auto* box = new QVBoxLayout(page);
-    auto* table = makeTable("roomScheduleTable", {tr("室名"), tr("階"), tr("壁芯 ㎡"), tr("内法 ㎡"), tr("内法の周長 m"), tr("状態")},
+    auto* table = makeTable("roomScheduleTable", {tr("室名"), tr("階"), tr("壁芯 ㎡"), tr("内法 ㎡"), tr("内法の周長 m"), tr("天井高 mm"), tr("状態")},
                             static_cast<int>(rooms.rows.size()));
     for (int row = 0; row < static_cast<int>(rooms.rows.size()); ++row) {
       const doc::RoomRow& r = rooms.rows[static_cast<std::size_t>(row)];
@@ -7952,6 +7971,7 @@ void MainWindow::showSchedulesDialog() {
                               r.closed ? area(r.centreArea) : tr("—"),
                               r.closed ? (r.innerKnown ? area(r.innerArea) : tr("未評価")) : tr("—"),
                               r.closed && r.innerKnown ? QString::number(r.innerPerimeter / 1e3, 'f', 2) : tr("—"),
+                              QString::fromStdString(doc::roomCeilingWords(r)),  // lane review10: as the sheet's
                               r.counted ? tr("閉じている") : !r.closed ? tr("閉じていない") : tr("ほかの室と同じ場所")};
       for (int c = 0; c < cells.size(); ++c) table->setItem(row, c, new QTableWidgetItem(cells[c]));
     }

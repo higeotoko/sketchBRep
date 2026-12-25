@@ -197,6 +197,9 @@ void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spe
       for (const gp_Pnt& p : tries) {
         const gp_Pnt2d q = uv(p);
         if (!roof && onOpening(q.X(), p.Z())) continue;
+        // Lane sheeteyes2 (例題E・F の妻側の立面): a wall cut to its roof's slope does not fill its box: a place of the box over the
+        // slope is in the open, seen by all, and 「外壁 …」 pointed at the roof or over it.
+        if (!roof && BRepClass_FaceClassifier(f.face, p, 1.0).State() != TopAbs_IN) continue;
         if (!seenFromViewer(document, p, viewer, o.id, 1e7)) continue;
         finishes[finish] = {q, f.area, roof, f.face, f.box, o.id};
         break;
@@ -281,6 +284,8 @@ void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spe
         const double zero = uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), 0.0)).Y();
         mark.seenAt.erase(std::remove_if(mark.seenAt.begin(), mark.seenAt.end(), [&](const gp_Pnt2d& p) { return onOpening(p.X(), p.Y() - zero); }),
                           mark.seenAt.end());
+        // Lane sheeteyes2: its first place too (a wall's middle, on a window as often as not).
+        if (!mark.seenAt.empty()) mark.at = mark.seenAt.front();
       }
   }
 

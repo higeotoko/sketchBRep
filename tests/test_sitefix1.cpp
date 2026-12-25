@@ -179,6 +179,8 @@ TEST_F(SiteFix, ABoltAtAPassagesEdgeIsTold) {
   with(20);
   ASSERT_EQ(of("bolt_beside_passage").size(), 1u);
   EXPECT_TRUE(has(of("bolt_beside_passage")[0].text, "20 mm"));
+  EXPECT_TRUE(has(of("bolt_beside_passage")[0].todo, "mm")) << of("bolt_beside_passage")[0].todo;
+  EXPECT_FALSE(has(of("bolt_beside_passage")[0].todo, "人通口をボルトから離します")) << of("bolt_beside_passage")[0].todo;  // lane houses4: how far, or which width
   EXPECT_TRUE(checked("bolt_beside_passage"));
   with(60);
   EXPECT_TRUE(of("bolt_beside_passage").empty());
@@ -249,7 +251,7 @@ TEST_F(SiteFixSection, TheSectionsLeadersEndInWhatTheyName) {
     return n;
   };
   EXPECT_GE(cutLines(v, z(1500)), 2) << "the 1F sash cut";
-  EXPECT_EQ(cutLines(old, z(1500)), 0) << "the application's drawing";
+  EXPECT_GE(cutLines(old, z(1500)), 2) << "the application's drawing: its sash too (lane sheeteyes2)";
   int walls = 0, sashes = 0;
   for (const auto& k : v.members) {
     if (has(k.text, "外壁")) {

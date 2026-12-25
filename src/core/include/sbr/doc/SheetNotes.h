@@ -37,6 +37,8 @@ std::vector<std::vector<std::string>> rafterTieRows(const Document& document);
 // 15: the finish schedule's (仕上げ表) columns 床の下地・巾木・壁の下地・天井の下地・廻り縁 (each only when some room has one)
 // and 内装制限 (準不燃, the rooms the stage 4 row 内装制限（火を使用する室）names), added to the table made from `rooms`.
 void finishScheduleColumns(const Document& document, const RoomSchedule& rooms, draw::Table& table);
+// Lane housefix2: the 仕上げ表's row of each earth floor that is a part of its room, after the room's (called after the columns).
+void earthFloorFinishRows(const Document& document, const RoomSchedule& rooms, draw::Table& table);
 
 // 21: 必要換気量の計算（全体）: per room (the 居室 whose 必要有効換気量 is worked out, requiredAirflow) its floor area,
 // ceiling height, 気積, 換気回数, 必要有効換気量 and the airflow of its fan unit; per storey and in all: 換気対象気積,
@@ -64,6 +66,10 @@ bool finishIsUnit(const std::string& finish);
 draw::Table exteriorFinishTable(const Document& document);
 // 14: one line for the elevations (仕上げ：屋根 …／外壁 …／軒天 …), empty when nothing is known.
 std::string elevationFinishNote(const Document& document);
+// Lane houses3 (家 A-7): 「南立面図」 is the drawing's lower side. Where 真北 is turned so far that the face looks to another of the
+// 8 directions, which one ("" when the name is right, or 真北 is not given): the sheet said 南 of a face to the 南東, beside
+// the 省エネ's and the 矩計図's 8 directions.
+std::string elevationBearingNote(const Document& document, const gp_Dir& toViewer);
 // Lane draftfix2 (製図レビュー A-13): an outside wall's finish (「窯業系サイディング t16」: its outermost layer) or a roof's
 // roofing (「金属板（立平葺き）」), as the 外部仕上表 names them; empty for anything else or when not given.
 std::string outsideFinish(const Object& object);

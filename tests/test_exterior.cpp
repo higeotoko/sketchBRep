@@ -141,10 +141,19 @@ TEST_F(Exterior, TheConstructionSetHasThePlanTheOthersNot) {
   };
   EXPECT_LT(at("配置図"), at("外構図"));
   EXPECT_LT(at("外構図"), at("平面図"));
-  // the application's sheets are as they were
+  // the application's sheets are as they were, but the site plan (and the 建築計画概要書's): lane housefix2, the works to be
+  // done stand on it, not the ones taken away, nor the 外構図's own marks
   const auto after = set("submit");
   ASSERT_EQ(after.names, before.names);
-  for (std::size_t k = 0; k < after.sheets.size(); ++k) EXPECT_EQ(words(after.sheets[k]), words(before.sheets[k])) << after.names[k];
+  for (std::size_t k = 0; k < after.sheets.size(); ++k) {
+    const std::string now = words(after.sheets[k]);
+    if (!has(after.names[k], "配置図") && !has(after.names[k], "建築計画概要書（第三面）")) {
+      EXPECT_EQ(now, words(before.sheets[k])) << after.names[k];
+      continue;
+    }
+    for (const char* part : {"駐車スペース（2 台）", "アプローチ", "樹木（"}) EXPECT_TRUE(has(now, part)) << part << "\n" << now;
+    for (const char* part : {"撤去", "舗装", "-0.450", "2%"}) EXPECT_FALSE(has(now, part)) << part << "\n" << now;
+  }
   for (const char* purpose : {"all", "submit", "keep"})
     for (const auto& n : set(purpose).names) EXPECT_FALSE(has(n, "外構")) << purpose;
 }

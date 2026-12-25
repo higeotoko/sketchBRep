@@ -1,3 +1,4 @@
+#include "sbr/doc/DrawnOnce.h"  // lane housefix1
 #include "sbr/doc/Modeler.h"
 #include "KeptArguments.h"  // lane fuzz1
 #include "WallShapes.h"  // lane perf6
@@ -5187,7 +5188,7 @@ Status Modeler::setSheetScalesText(const std::string& text) {
 Status Modeler::setStructuralSpecs(const StructuralSpecs& s) {
   for (const std::string* text : {&s.roofing, &s.frameMethod, &s.joints, &s.wallBase, &s.decay, &s.source, &s.rafterTie,
                                   &s.waterHeater, &s.supplyPipe, &s.drainPipe, &s.floorNailing, &s.beamNotch, &s.braceNotch,
-                                  &s.floorBracing, &s.columnNotch})
+                                  &s.floorBracing, &s.columnNotch, &s.otherColumnJoint, &s.atticVent})
     if (!oneLine(*text, 300)) return Status::failure("仕様の欄は1行、100 字までです");
   if (!s.empty() && s.source.empty()) return Status::failure("資料（仕様書・設計図書など）が要ります");
   // docs/397 (A7-2)
@@ -5219,6 +5220,8 @@ Status Modeler::setStructuralSpecs(const StructuralSpecs& s) {
   put("brace_notch", s.braceNotch);
   put("floor_bracing", s.floorBracing);
   put("column_notch", s.columnNotch);
+  put("other_column_joint", s.otherColumnJoint);  // lane housefix2
+  put("attic_vent", s.atticVent);
   // docs/lanes/fire.md: the fire construction kept with them is not one of these fields: it stays.
   if (const auto before = nlohmann::json::parse(document_.settings().structuralSpecs, nullptr, false);
       before.is_object() && before.contains("fire"))
@@ -7761,7 +7764,9 @@ std::vector<Modeler::ElementTypeDefinition> Modeler::elementTypes() const {
   return out;
 }
 
-std::vector<double> Modeler::typeLayerDepths(const Document& document, const Object& element) {
+// The layers of a slab's or roof's type, down from its top (their lower edges, the last one its underside); empty when it has
+// none or they no longer add up to its thickness.
+static std::vector<double> typeLayerEdges(const Document& document, const Object& element) {
   const std::string kind = attributeOf(element, "kind");
   if (kind != "slab" && kind != "roof") return {};
   const std::string name = attributeOf(element, kTypeName);
@@ -7773,8 +7778,7 @@ std::vector<double> Modeler::typeLayerDepths(const Document& document, const Obj
   std::vector<double> depths;
   double sum = 0.0;
   for (const auto& l : entry.at("layers")) depths.push_back(sum += l.value("thickness", 0.0));
-  if (depths.size() < 2) return {};
-  depths.pop_back();
+  if (depths.empty()) return {};
   double thickness = 0.0;
   if (kind == "roof") {
     // Across the slope, as the roof was made.
@@ -7789,6 +7793,12 @@ std::vector<double> Modeler::typeLayerDepths(const Document& document, const Obj
     thickness = b.CornerMax().Z() - b.CornerMin().Z();
   }
   if (std::abs(thickness - sum) > 0.5) return {};
+  return depths;
+}
+
+std::vector<double> Modeler::typeLayerDepths(const Document& document, const Object& element) {
+  std::vector<double> depths = typeLayerEdges(document, element);
+  if (!depths.empty()) depths.pop_back();  // the lines between two layers: none in one of a single layer
   return depths;
 }
 
@@ -8629,7 +8639,7 @@ Status Modeler::setOpeningNoFitting(const ObjectId& hostId, const std::vector<st
 }
 
 Status Modeler::setOpeningDaylight(const ObjectId& hostId, const std::vector<std::size_t>& indices, double factor,
-                                   const std::string& basis, double ventilationM2) {
+                                   const std::string& basis, double ventilationM2, double glassM2) {
   const Object* host = document_.find(hostId);
   if (!host) return Status::failure("Object not found");
   if (host->locked) return Status::failure("The object is locked");
@@ -8639,8 +8649,10 @@ Status Modeler::setOpeningDaylight(const ObjectId& hostId, const std::vector<std
   // NaN: not given (what is stored stays); below 0: taken away.
   if (std::isinf(factor) || factor > 3.0) return Status::failure("A daylight factor is 0 to 3 (令 20 条 2 項: at most 3.0)");
   if (std::isinf(ventilationM2) || ventilationM2 > 100.0) return Status::failure("An area open for ventilation is 0 to 100 m2");
-  if (basis.size() > 300 || basis.find_first_of("\r\n") != std::string::npos)
-    return Status::failure("A basis is one line of at most 100 characters");
+  if (std::isinf(glassM2)) return Status::failure("ガラスの面積は、開口の面積までの数です（㎡）");
+  // (200 as the smoke's: the basis daylightFactorEstimates writes itself is over 100 where a ridge behind the wall decides it)
+  if (basis.size() > 600 || basis.find_first_of("\r\n") != std::string::npos)
+    return Status::failure("A basis is one line of at most 200 characters");
   Object object = *host;
   ensureOpeningIds(object);
   nlohmann::json all = nlohmann::json::object();
@@ -8666,6 +8678,14 @@ Status Modeler::setOpeningDaylight(const ObjectId& hostId, const std::vector<std
     }
     if (ventilationM2 >= 0.0) one["ventilation_m2"] = ventilationM2;
     else if (ventilationM2 < 0.0) one.erase("ventilation_m2");
+    if (glassM2 >= 0.0) {  // lane reviewfix1
+      const auto size = std::find_if(list->begin(), list->end(), [&](const auto& o) { return o.index == index; });
+      if (size != list->end() && glassM2 > size->width * size->height / 1e6 + 1e-6)
+        return Status::failure("ガラスの面積が開口の面積より大きい（開口 " + std::to_string(index) + "）");
+      one["glass_m2"] = glassM2;
+    } else if (glassM2 < 0.0) {
+      one.erase("glass_m2");
+    }
     if (one.empty()) all.erase(openingKey(*it));
     else all[openingKey(*it)] = one;
   }
@@ -10224,8 +10244,12 @@ std::optional<Modeler::LayerUsage> Modeler::layerUsage(const Document& document,
   LayerUsage usage;
   if (kind == "wall") {
     const auto w = wallBand(document, element);
-    if (!w || layerAcross(*w).empty()) return std::nullopt;  // none, or they no longer add up
+    if (!w) return std::nullopt;
     const nlohmann::json layers = nlohmann::json::parse(attributeOf(element, "wall_layers"), nullptr, false);
+    // Lane houses3 (家 B-6): one layer has no line between two, and is a build-up all the same.
+    const bool single = layers.is_array() && layers.size() == 1 && element.attributes.count("wall_outside") &&
+                        std::abs(layers[0].value("thickness", 0.0) - (w->right + w->leftExt)) <= 1.0;
+    if (!single && layerAcross(*w).empty()) return std::nullopt;  // none, or they no longer add up
     for (const auto& l : layers) usage.layers.push_back({l.value("name", std::string()), l.value("thickness", 0.0)});
     usage.wall = true;
     usage.setName = attributeOf(element, "wall_type_name");
@@ -10237,7 +10261,8 @@ std::optional<Modeler::LayerUsage> Modeler::layerUsage(const Document& document,
     return usage;
   }
   if (kind != "slab" && kind != "roof") return std::nullopt;
-  if (typeLayerDepths(document, element).empty()) return std::nullopt;
+  // Lane houses3 (家 B-6): one layer is a build-up too (a floor of 24 mm plywood alone was written 「構成 未入力」).
+  if (typeLayerEdges(document, element).empty()) return std::nullopt;
   const std::string name = attributeOf(element, kTypeName);
   const nlohmann::json reg = typeRegister(document);
   for (const auto& l : reg.at(name).at("layers")) usage.layers.push_back({l.value("name", std::string()), l.value("thickness", 0.0)});
@@ -10946,7 +10971,9 @@ StoreyWalls storeyWalls(const Document& document, double floor) {
       if (!box.IsVoid() && box.CornerMin().Z() <= cut && cut < box.CornerMax().Z()) ++out.unreadable;
       continue;
     }
-    if (!(w->z0 <= cut && cut < w->z1)) continue;
+    // Lane sheeteyes2: a low wall just as high as the cut (a 手すり壁 of 1,100 round a stair's hole) is not met by it; by the
+    // numbers' last digits it was, and the hall it stands in had no inner area (例題K の室の表が「未評価」になった).
+    if (!(w->z0 <= cut && cut < w->z1 - 1.0)) continue;
     const gp_Pnt end = w->start.Translated(gp_Vec(w->dir) * w->length);
     out.plan.push_back({{w->start.X(), w->start.Y()}, {end.X(), end.Y()}, w->right, w->leftExt});
     out.ids.push_back(o.id);
@@ -11230,7 +11257,10 @@ std::vector<Modeler::InsulationArea> insulationAreasOf(const Document& document,
       continue;
     }
     if (kind == "slab") {
-      const TopoDS_Shape world = document.worldShape(o);
+      // Lane housefix1: without the places of the bathrooms that have no floor framing (no floor insulation there).
+      const DrawnOnce once = drawnOnce(document);
+      const auto floor = once.floors.find(o.id);
+      const TopoDS_Shape world = floor != once.floors.end() ? floor->second.open : document.worldShape(o);
       const Bnd_Box b = geom::exactBounds(world);
       if (b.IsVoid()) continue;
       const double top = b.CornerMax().Z(), bottom = b.CornerMin().Z();
@@ -14547,7 +14577,8 @@ namespace {
 // Lane houses2: the holes of the floor over a room (a 吹抜け, the stair's): no ceiling there (例題K's 吹抜け was closed by the
 // LDK's board: in the sections, the 矩計図 and the 3D view). [x0, y0, x1, y1] in plan. A stair's hole is left to the room that has
 // most of it under it: a store under the stair keeps its ceiling.
-std::vector<std::array<double, 4>> ceilingHoles(const Document& document, const RoomInfo& room, const std::vector<FloorHole>& holes) {
+std::vector<std::array<double, 4>> ceilingHoles(const Document& document, const RoomInfo& room, const std::vector<FloorHole>& holes,
+                                                double underside) {
   std::vector<std::array<double, 4>> out;
   bool first = false;
   for (const FloorLevel& l : document.settings().levels) first |= floorLevelStorey(l.name) == 1 && std::abs(l.elevation - room.at.Z()) < 1.0;
@@ -14559,7 +14590,8 @@ std::vector<std::array<double, 4>> ceilingHoles(const Document& document, const 
     const double w = std::min(x1, h[2]) - std::max(x0, h[0]), d = std::min(y1, h[3]) - std::max(y0, h[1]);
     if (w < 100 || d < 100) continue;
     if (hole.stair && w * d < 0.5 * (h[2] - h[0]) * (h[3] - h[1])) continue;
-    out.push_back({h[0], h[1], h[2], h[3]});
+    for (const auto& part : holeWithoutCeiling(document, hole, underside))  // lane housefix1: not the corner a stair does not go through
+      if (std::min(x1, part[2]) - std::max(x0, part[0]) > 1 && std::min(y1, part[3]) - std::max(y0, part[1]) > 1) out.push_back(part);
   }
   return out;
 }
@@ -14627,13 +14659,14 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
     const double underside = r.at.Z() + finish.ceilingHeight;
     std::vector<gp_Pnt> outline;
     for (const gp_Pnt& p : r.inner) outline.emplace_back(p.X(), p.Y(), 0.0);
+    // Lane housemerge1: looked at before the board is made: it is a slab until it is named a ceiling, and was read as the floor above.
+    const auto holes = ceilingHoles(document_, r, floorOpen, underside);
     const auto made = createSlab(outline, underside + kBoard, kBoard);
     if (!made) {
       history_.abortGroup();
       return R::failure("The ceiling of '" + r.name + "' could not be made: " + made.error());
     }
     ObjectId madeId = *made;
-    const auto holes = ceilingHoles(document_, r, floorOpen);
     double openVolume = 0.0;
     if (!holes.empty()) {
       const TopoDS_Shape whole = document_.worldShape(*document_.find(madeId));
@@ -14881,7 +14914,7 @@ void Modeler::followCeilings(const Command& step) {
       same = std::hypot(r->inner[i].X() - was[i].X(), r->inner[i].Y() - was[i].Y()) < 0.5;
     if (same) {  // lane codereview3: a hole of the floor above opened, moved or closed since
       if (!floorOpen) floorOpen = floorHoles(document_, "second_floor");
-      const auto open = ceilingHoles(document_, *r, *floorOpen);
+      const auto open = ceilingHoles(document_, *r, *floorOpen, now);
       const nlohmann::json before = made.value("holes", nlohmann::json::array());
       same = before.is_array() && before.size() == open.size();
       for (std::size_t i = 0; same && i < open.size(); ++i)
@@ -16370,7 +16403,12 @@ Result<ObjectId> Modeler::cutOpenings(const ObjectId& hostId, const gp_Dir& face
   if (at) {
     const double c = gp_Vec(at->XYZ()).Dot(gp_Vec(u));
     if (c - width / 2 < u0 - tolerance::kLinear || c + width / 2 > u1 + tolerance::kLinear) {
-      return R::failure("The opening does not fit on the wall there");
+      // lane houses4: with the widths, so that the next try is right
+      const auto mm = [](double v) { return std::to_string(std::lround(v)); };
+      const double out = std::max(u0 - (c - width / 2), (c + width / 2) - u1);
+      return R::failure("開口が壁に入りません：壁の面の幅 " + mm(length) + " mm、開口の幅 " + mm(width) + " mm" +
+                        (width > length + tolerance::kLinear ? "（幅を " + mm(std::floor(length + 1e-6)) + " mm 以下にするか、広い壁へ移します）"
+                                                             : "（壁の端から " + mm(std::ceil(out - 1e-6)) + " mm はみ出します。壁の中の方へその分ずらします）"));
     }
     centres.push_back(c);
   } else if (spacing) {

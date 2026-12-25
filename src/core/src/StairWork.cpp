@@ -80,6 +80,16 @@ std::string flightWords(const StairFlight& f) {
   return f.going > 0 ? "踏面 " + tenth(f.going) + "×" + count : "踏面が違う " + count;
 }
 
+bool outsideStairOf(const Document& document, const geom::StairSpec& stair, double floorZ) {
+  std::optional<double> reached;
+  for (const FloorLevel& l : document.settings().levels) {
+    if (!isFloorLevelName(l.name)) continue;
+    if (std::abs(l.elevation - stair.base) < 600.0) return false;  // a storey's own stair (an entrance's earth floor too)
+    if (l.elevation >= stair.base + stair.rise - 400.0 && (!reached || l.elevation < *reached)) reached = l.elevation;
+  }
+  return reached && std::abs(*reached - floorZ) < 1.0;
+}
+
 std::string riserWords(const geom::StairSpec& spec) {
   const auto shape = geom::makeStair(spec);
   if (!shape) return {};

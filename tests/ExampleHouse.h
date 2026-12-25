@@ -8,7 +8,9 @@
 // product was built again) or another script is another file. Without the file (one test run alone) it is made then.
 #pragma once
 
+#include <nlohmann/json.hpp>
 #include <string>
+#include <vector>
 
 #include "sbr/doc/Modeler.h"
 
@@ -18,4 +20,8 @@ void exampleHouse(doc::Modeler& m, const std::string& name);
 // The house a test made itself, step by step (test_bugfix1_examples.cpp makes the four each time it runs), given to the
 // tests after it when there is no file yet. `m` is not changed.
 void keepExampleHouse(doc::Modeler& m, const std::string& name);
+// The errors a check_drawing_set answer has on 例題H besides the one its own inputs earn: the foundation is 50 mm in the ground
+// where the ground is lowest (GL−400), outside 告示1347号 第1 第3項四号 (docs/lanes/review10.md §3: the example's, not the
+// program's). That one not told, or errors counted that no list has, are among them too, so: empty = as it should be.
+std::vector<std::string> otherErrorsOfHouseH(const nlohmann::json& check);
 }  // namespace sbr::test

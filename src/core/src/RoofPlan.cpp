@@ -1,5 +1,6 @@
 // 屋根伏図 (RoofPlan.h).
 #include "MarkPlacing.h"
+#include "sbr/doc/HouseWords.h"  // lane housefix2
 #include "sbr/doc/RoofPlan.h"
 
 #include <algorithm>
@@ -909,13 +910,11 @@ Result<draw::View> roofPlanView(const Document& document, draw::View view) {
 
   auto& notes = view.calculationNotes;
   notes.push_back("屋根を上から見た図です。棟・谷・軒先などの線と勾配は、屋根の形から取っています。R1・R2…は部位の構成表の記号です。");
-  // (lane drawpolish3: hip roofs have no けらば)
-  const bool verges = std::any_of(all.roofs.begin(), all.roofs.end(), [](const Roof& r) {
-    const auto it = r.object->attributes.find("roof_spec");
-    const nlohmann::json spec = it == r.object->attributes.end() ? nlohmann::json() : nlohmann::json::parse(it->second, nullptr, false);
-    return !spec.is_object() || spec.value("kind", std::string()) != "hip";
-  });
-  if (measured) notes.push_back(std::string(verges ? "軒・けらばの出は、" : "軒の出は、") + "屋根を受ける線（壁や桁の芯）から先までの水平の長さ（mm）です。");
+  if (measured) {
+    const auto lines = roofLines(document);
+    const bool verge = std::any_of(lines.begin(), lines.end(), [](const RoofLine& l) { return l.kind == RoofLineKind::Verge; });
+    notes.push_back(std::string(verge ? "軒・けらば" : "軒") + "の出は、屋根を受ける線（壁や桁の芯）から先までの水平の長さ（mm）です。");
+  }
   if (canopyMeasured) notes.push_back("庇の出は、外壁の外面から先までの水平の長さ（mm）です。");
   if (walls.empty()) notes.push_back("壁で囲まれた形が無いので、外壁の線はありません。");
   if (unread) notes.push_back("形を直接直した屋根は、元の寸法が残っていないので出の寸法がありません。");

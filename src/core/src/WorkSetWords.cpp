@@ -51,6 +51,7 @@ const Gone kGone[] = {
     {"人通口の照合表", "人通口の照合"},
     {"採光・換気計算表", "採光と換気の計算"},
     {"換気能力の計算書", "換気能力の計算"},
+    {"必要換気量の計算（全体）", "必要換気量の計算"},  // lane housefix2
     {"換気経路の表", "換気経路の確かめ"},
     {"使用建築材料表", "内装材の区分"},
     {"見付面積算定図", "見付面積の計算"},
@@ -204,13 +205,24 @@ void exteriorFinishForWork(const Document& document, draw::Table& table) {
 
 void roomFinishForWork(const Document& document, draw::Table& table) {
   const std::vector<RoomRow> rooms = roomSchedule(document).rows;
-  if (table.rows.size() != rooms.size()) return;
   const auto column = [&](const char* name) {
     return static_cast<std::size_t>(std::find(table.headers.begin(), table.headers.end(), name) - table.headers.begin());
   };
   const std::size_t none = table.headers.size(), name = column("室名"), use = column("用途"), floor = column("床"), base = column("床の下地"),
-                    ceiling = column("天井"), height = column("天井高"), level = column("床高");
+                    ceiling = column("天井"), height = column("天井高"), level = column("床高"), skirting = column("巾木");
   if (name == none || floor == none || ceiling == none) return;
+  // Lane housemerge1: the schedule has the parts' earth floors already (earthFloorFinishRows): made again below with the
+  // construction set's words, so there is one row and one note of each.
+  for (std::size_t i = 0; i < rooms.size() && i + 1 < table.rows.size(); ++i) {
+    const Object* marker = document.find(rooms[i].id);
+    const auto shape = marker ? earthFloorOf(document, *marker) : std::nullopt;
+    const auto& next = table.rows[i + 1];
+    if (shape && !shape->whole && name < next.size() && next[name] == earthFloorRowName(*shape))
+      table.rows.erase(table.rows.begin() + static_cast<std::ptrdiff_t>(i) + 1);
+  }
+  if (table.rows.size() != rooms.size()) return;
+  table.notes.erase(std::remove_if(table.notes.begin(), table.notes.end(), [](const std::string& n) { return n.rfind("「（土間）」の行", 0) == 0; }),
+                    table.notes.end());
   const BuildUps codes = buildUps(document);
   bool pointed = false, earth = false;
   const auto point = [&](std::string& cell, const std::map<ObjectId, std::string>& of, const ObjectId& room) {
@@ -233,20 +245,23 @@ void roomFinishForWork(const Document& document, draw::Table& table) {
     const long long off = std::llround(shape->floorOffset);
     const std::string fl = off == 0 ? "±0" : std::to_string(off);
     std::vector<std::string> part(none, "同上");
-    part[name] = rooms[i].name + "の土間";
+    part[name] = earthFloorRowName(*shape);
     for (std::size_t c = 0; c < none; ++c)
       if (table.headers[c] == "階" || table.headers[c] == "内装制限") part[c] = row[c];
     if (use != none) part[use] = "土間";
     part[floor] = shape->finish.empty() ? "未入力" : shape->finish;
     if (base != none) part[base] = "土間コンクリート 厚 " + std::to_string(std::llround(shape->thickness));
-    if (height != none) part[height] = rooms[i].ceilingHeight > 0 ? std::to_string(std::llround(rooms[i].ceilingHeight - shape->floorOffset)) : "未入力";
+    if (skirting != none) part[skirting] = shape->skirting.empty() ? "未入力" : shape->skirting;
+    if (height != none)
+      part[height] = rooms[i].ceilingHeight > 0
+                         ? std::to_string(std::llround(rooms[i].ceilingHeight - shape->floorOffset + rooms[i].floorOffset.value_or(0.0))) : "未入力";
     if (level != none) part[level] = fl;
     else part[floor] += "（FL" + (off == 0 ? "±0" : fl) + "）";
     rows.push_back(std::move(part));
   }
   table.rows = std::move(rows);
   if (pointed) table.notes.push_back("FF・C の記号は「部位の構成表」の床の仕上げ・天井の記号で、詳細図の印と同じ。");
-  if (earth) table.notes.push_back("「の土間」の行：室の一部の土間。「同上」はその室と同じ。天井高は土間の床から。");
+  if (earth) table.notes.push_back("「（土間）」の行：室の一部の土間。「同上」はその室と同じ。天井高は土間の床から。");
 }
 
 void joineryForWork(const Document& document, draw::Table& table) {
@@ -435,13 +450,11 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
     for (const SiteFit& f : fits)
       if (has(close, unspaced(f.text)) || sameInsulation(f.text)) addOnce(rowOf(check, "要確認", f.text).sheets, p.number), fit = true;
     if (fit) return;
-    if (const std::string does = "このままでは納まりません", colon = "）："; has(sentence, does)) {
-      // the fits in short, with where they are written; lane drawpolish3: what only a drawing's own note says does not fit (a
-      // 床下点検口 over a 大引, 床梁 butted with nothing under them, a column with no beam on it) is a row of its own.
-      const auto from = sentence.find(colon);
-      const std::string rest = from == std::string::npos ? std::string() : trimmed(sentence.substr(from + colon.size()));
-      if (!rest.empty() && !has(rest, "の厚さ")) addOnce(rowOf(check, "要確認", rest).sheets, p.number);
-      return;
+    // The fits in short on the 断面詳細図 (SiteFit.cpp siteFitNotes): their whole words are rows already. Lane houses3 (家 B-5):
+    // what else does not fit as drawn (WorkMarks.cpp: a beam's end on nothing, a 窓台 in the 土台 ...) was dropped with them.
+    if (const std::string head = "要確認（このままでは納まりません）："; trimmed(sentence).rfind(head, 0) == 0) {
+      const std::string rest = trimmed(sentence).substr(head.size());
+      if (rest == "床の厚さ" || rest == "充填断熱の厚さ" || rest == "床の厚さ・充填断熱の厚さ") return;
     }
     // What the words mean, not something left.
     for (const char* meaning : {"未入力のある行", "未入力：値を", "空欄は", "（未入力は", "未入力の物", "要確認、", "時は要確認", "要確認）", "未入力＝"})
@@ -451,9 +464,9 @@ draw::Table beforeWorkTable(const std::vector<WorkPaper>& papers, const std::vec
     std::string words = trimmed(sentence);
     if (words.rfind("未入力（図に", 0) == 0) return;  // what goes with the words above it
     if (has(words, "CH=")) return;                 // a room's line on a drawing: its finishes are in the 仕上げ表's rows
-    for (const char* head : {"要確認：", "注：", "※", "未入力："})
+    for (const char* head : {"要確認（このままでは納まりません）：", "要確認：", "注：", "※", "未入力："})
       if (words.rfind(head, 0) == 0) words.erase(0, std::string(head).size());
-    if (words.empty() || words == "未入力" || words == "要確認") return;  // lane drawpolish3: of nothing named
+    if (words.empty() || words == "未入力" || words == "要確認") return;  // lane houses3 (家 B-14): it does not say of what
     // 「何が：どれ」 in its two columns.
     std::string where;
     const std::string undecided = "（有るか無いかが決まっていません）", colon = "：";

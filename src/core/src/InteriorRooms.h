@@ -21,5 +21,7 @@ struct Room {
   // Lane nobori4: a sloped ceiling (勾配天井): ceiling is then its average height (令21条2項), top its highest.
   std::optional<SlopedCeiling> sloped;
 };
+// Lane housefix2: which of the four looks (a 0, b 1, c 2, d 3) sees the wall nearest to a point of the room; -1: not in it.
+int nearestSide(const std::vector<gp_Pnt>& outline, double x, double y);
 std::optional<Room> roomOf(const Document& document, const RoomInfo& info);
 }  // namespace sbr::doc::interior

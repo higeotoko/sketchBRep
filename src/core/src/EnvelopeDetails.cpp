@@ -20,6 +20,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "sbr/doc/HouseWords.h"  // lane housefix2
 #include "sbr/ConstructionQuantity.h"  // lane structdraw (A-10)
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/Document.h"
@@ -246,6 +247,26 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
   };
   layers(*wall, "外壁");
   layers(*roof, "屋根");
+  // Lane sheeteyes2 (例題K A-93): the insulation of the other roofs, where it is not this roof's: the 下屋's 外張り 90 was in the
+  // table of the 断熱 and nowhere in the build-ups.
+  {
+    std::map<std::string, int> others;
+    std::map<std::string, std::string> thick;
+    for (const Object& o : document.objects()) {
+      if (&o == roof || !document.isVisible(o.id)) continue;
+      const auto kind = o.attributes.find("kind");
+      if (kind == o.attributes.end() || kind->second != "roof") continue;
+      const std::string text = Modeler::insulationText(o);
+      if (text.empty() || text == Modeler::insulationText(*roof)) continue;
+      ++others[text];
+      const std::size_t mm = text.find(" mm");
+      std::size_t from = mm == std::string::npos ? 0 : mm;
+      while (from > 0 && std::isdigit(static_cast<unsigned char>(text[from - 1]))) --from;
+      if (mm != std::string::npos && from < mm) thick[text] = text.substr(from, mm - from);
+    }
+    for (const auto& [text, count] : others)
+      t.rows.push_back({"ほかの屋根の断熱（" + std::to_string(count) + " 面）", text, thick[text], "この詳細図の屋根とは別の屋根（下屋など）"});
+  }
   // docs/lanes/rooflayers.md (A3-4): the insulation of the ceilings under this roof, as a layer of its own.
   for (const ObjectId& c : insulatedCeilingsUnder(document, *roof))
     if (const Object* ceiling = document.find(c)) {
@@ -263,6 +284,7 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
     // docs/lanes/smallrules.md (A8-6): a tile roof's 平部 against the region's V0.
     const TileFastening tiles = tileFastening(document, *roof);
     for (std::size_t i = 0; i < roofType->fixing.size(); ++i) {
+      if (roofType->fixing[i].rfind("けらば：", 0) == 0 && !roofHasVerge(*roof)) continue;  // lane housefix2: a 寄棟 has none
       const bool flat = tiles.tile && roofType->fixing[i].rfind("平部：", 0) == 0;
       t.rows.push_back({i == 0 ? "屋根ふき材の取付け" : "", flat ? tiles.line : roofType->fixing[i], "",
                         flat && tiles.state == "要確認" ? "要確認" : ""});

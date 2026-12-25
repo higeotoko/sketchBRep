@@ -190,7 +190,7 @@ TEST_F(RefCompare5C, TheEarthFloorHasItsRowOnTheFinishTable) {
     doc::roomFinishForWork(m.document(), t);
     return cells(t);
   };
-  EXPECT_TRUE(has(table(), "ホールの土間|1FL|土間|未入力（FL-180）|土間コンクリート 厚 150|同上|同上|2580|")) << table();
+  EXPECT_TRUE(has(table(), "ホール（土間）|1FL|土間|未入力（FL-180）|土間コンクリート 厚 150|同上|同上|2580|")) << table();
   EXPECT_TRUE(has(table(), "FF1 フローリング|")) << table();
   const int undo = m.history().undoCount();
   ok("make_earth_floor", {{"room", hall}, {"finish", "磁器質タイル"}});

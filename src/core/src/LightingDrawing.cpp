@@ -5,6 +5,7 @@
 // read 2026-12-22): lights on a ceiling and a wall, switches, wall outlets with 傍記, data and TV outlets. The CL and DL in
 // the rings and the air conditioners' boxes are this application's own. JIS C 0303 itself is not free and was not read, so
 // none is called JIS's.
+#include <iterator>
 #include <algorithm>
 #include <cmath>
 #include <iterator>
@@ -751,6 +752,45 @@ ElectricalPlan electricalPlan(const Document& document, const draw::ViewSpec& sp
   return out;
 }
 
+// Lane housefix2: the machines on this storey that take their own supply (IH, a hood, fans, a water heater): the plan has no
+// symbol for it and said nothing, so an all-electric house read as if it needed none.
+static std::string powerNotGivenNote(const Document& document, double cutZ) {
+  double floor = -1e300, next = 1e300, lowest = 1e300;
+  for (const FloorLevel& l : document.settings().levels) {
+    if (!isFloorLevelName(l.name)) continue;
+    lowest = std::min(lowest, l.elevation);
+    if (l.elevation <= cutZ) floor = std::max(floor, l.elevation);
+    else next = std::min(next, l.elevation);
+  }
+  if (floor <= lowest) floor = -1e300;  // what stands on the ground beside the house: the lowest storey's
+  std::map<std::string, std::string> labels(Modeler::deviceKinds().begin(), Modeler::deviceKinds().end());
+  std::vector<std::pair<std::string, int>> machines;
+  for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
+    if (d.position.Z() < floor || d.position.Z() >= next || !document.isVisible(d.id)) continue;
+    std::string name;
+    if (d.kind == "cooking_appliance" && d.fuel == "electric") name = "電気のこんろ（IH など）";
+    else if (d.kind == "range_hood" || d.kind == "exhaust_fan" || d.kind == "water_heater") name = labels.count(d.kind) ? labels.at(d.kind) : d.kind;
+    if (name.empty()) continue;
+    const auto it = std::find_if(machines.begin(), machines.end(), [&](const auto& k) { return k.first == name; });
+    if (it == machines.end()) machines.push_back({name, 1});
+    else ++it->second;
+  }
+  // Lane housemerge1: an outlet of this storey given for the machine (its 使い道, lane refcompare5) is drawn: not told as missing.
+  for (const LightDevice& o : lightDevicesIn(document)) {
+    if (o.use.empty() || o.position.Z() < floor || o.position.Z() >= next || !document.isVisible(o.id)) continue;
+    const auto has = [&](const char* word) { return o.use.find(word) != std::string::npos; };
+    const std::string name = has("IH") || has("ＩＨ") || has("こんろ") || has("コンロ") ? "電気のこんろ（IH など）"
+                             : has("レンジフード") ? labels["range_hood"] : has("換気") ? labels["exhaust_fan"] : has("給湯") ? labels["water_heater"] : "";
+    for (auto& k : machines)
+      if (!name.empty() && k.first == name && k.second > 0) --k.second;
+  }
+  machines.erase(std::remove_if(machines.begin(), machines.end(), [](const auto& k) { return k.second <= 0; }), machines.end());
+  if (machines.empty()) return {};
+  std::string list;
+  for (const auto& [name, count] : machines) list += (list.empty() ? "" : "・") + name + (count > 1 ? " " + std::to_string(count) + " 台" : "");
+  return "この図に描いていない電源：" + list + "。専用回路・電圧（200 V など）・結線の位置は未入力（機器の製品で決める）。";
+}
+
 void finishElectricalPlan(const Document& document, const ElectricalPlan& plan, draw::View& view) {
   std::set<std::string> rooms;
   for (const RoomInfo& r : Modeler::roomsIn(document)) rooms.insert(r.name);
@@ -830,6 +870,7 @@ void finishElectricalPlan(const Document& document, const ElectricalPlan& plan, 
   view.dimensions = plan.dimensions;
   view.notes.clear();
   view.calculationNotes = plan.notes;
+  if (std::string power = powerNotGivenNote(document, view.spec.frame.Location().Z()); !power.empty()) view.calculationNotes.push_back(std::move(power));
 }
 
 std::pair<std::string, std::string> lightLegend(const LightDevice& device) {

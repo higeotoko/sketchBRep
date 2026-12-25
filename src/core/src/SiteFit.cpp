@@ -92,17 +92,20 @@ void passageFits(const Document& document, std::vector<SiteFit>& out) {
       const double x = p.at("at")[0], y = p.at("at")[1], ax = p.at("along")[0], ay = p.at("along")[1], w = p.value("width", 600.0);
       std::vector<ObjectId> columns, bolts;
       double low = 1e300, high = -1e300, nearest = 1e300;
+      double before = -1e300, after = 1e300;  // lane houses4: the uprights' near sides either side of the passage, along the stem
       for (const Upright& u : uprights) {
         const gp_Pnt c = u.box.middle();
         const double s = (c.X() - x) * ax + (c.Y() - y) * ay, t = -(c.X() - x) * ay + (c.Y() - y) * ax;
         if (std::abs(t) > stem / 2) continue;
         if (u.bolt) {
           const double beyond = std::abs(s) - w / 2;
+          if (std::abs(c.Z() - top) <= 1000) (s < 0 ? before = std::max(before, s + kPassageEdgeMm) : after = std::min(after, s - kPassageEdgeMm));
           if (std::abs(c.Z() - top) > 1000 || beyond < -1e-6 || beyond > kPassageEdgeMm - 0.5) continue;
           bolts.push_back(u.id);
           nearest = std::min(nearest, beyond);
         } else {
           const double half = (std::abs(ax) * (u.box.x1 - u.box.x0) + std::abs(ay) * (u.box.y1 - u.box.y0)) / 2;
+          if (std::abs(u.box.z0 - top) <= 600) (s < 0 ? before = std::max(before, s + half) : after = std::min(after, s - half));
           if (std::abs(u.box.z0 - top) > 600 || std::abs(s) >= w / 2 + half - 1.0) continue;
           columns.push_back(u.id);
           low = std::min(low, s - half), high = std::max(high, s + half);
@@ -125,7 +128,12 @@ void passageFits(const Document& document, std::vector<SiteFit>& out) {
         f.at = at;
         f.ids = bolts;
         f.text = "人通口（" + gridPlace(document, at) + "）の縁から " + (nearest < 0.5 ? std::string("0") : whole(nearest)) + " mm の所にアンカーボルトがある（かぶりが取れない）";
-        f.todo = "人通口をボルトから離します（アプリが人通口を足す時にあける " + whole(kPassageEdgeMm) + " mm は描くための目安で、法令の値ではありません）";
+        const double room = after - before;  // lane houses4: whether a move is enough, or which width goes in
+        const std::string how = !(room < 1e6) ? std::string("人通口をボルトから離します")
+                                : room >= w - 1e-6
+                                    ? "人通口を立上りに沿って " + whole(std::ceil(std::max(before + w / 2, w / 2 - after))) + " mm ずらすと離れます（両隣の柱・ボルトの間に、幅 " + whole(std::floor(room)) + " mm まで入る）"
+                                    : "ここは両隣の柱・ボルトの間が狭く、幅 " + whole(w) + " mm では離せません。幅 " + whole(std::floor(std::max(room, 0.0))) + " mm までなら入ります。別の所に移すか、幅を小さくします";
+        f.todo = how + "（アプリが人通口を足す時にあける " + whole(kPassageEdgeMm) + " mm は描くための目安で、法令の値ではありません）";
         out.push_back(std::move(f));
       }
     }
@@ -297,8 +305,13 @@ void entranceFits(const Document& document, std::vector<SiteFit>& out) {
     if (e.whole) continue;  // a room that is an earth floor all over (a 土間の台所) is meant so
     std::vector<ObjectId> ids;
     std::string names;
+    // Lane houses3 (家 B-4): up to the next floor, not 2,900 up: a kitchen of the second storey (its floor 2,850 up) over the
+    // entrance was told to stand on the entrance's earth floor.
+    double most = 2900.0;
+    for (const FloorLevel& l : document.settings().levels)
+      if (isFloorLevelName(l.name) && l.elevation > e.floorZ + 1000.0) most = std::min(most, l.elevation - 300.0 - e.floorZ);
     const auto told = [&](const ObjectId& id, const gp_Pnt& p, const std::string& word) {
-      if (std::abs(p.Z() - e.floorZ) > 2900.0 || p.Z() < e.floorZ - 600.0 || !inside(e.outline, p.X(), p.Y())) return;
+      if (p.Z() - e.floorZ > most || p.Z() < e.floorZ - 600.0 || !inside(e.outline, p.X(), p.Y())) return;
       ids.push_back(id);
       if (!has(names, word)) names += (names.empty() ? "" : "・") + word;
     };

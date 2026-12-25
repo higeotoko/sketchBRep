@@ -7,8 +7,10 @@
 // in the legend.
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <functional>
 #include <map>
+#include <optional>
 #include <set>
 #include <tuple>
 
@@ -351,7 +353,8 @@ draw::View plumbingSystemView(const Document& document, double scale) {
   view.calculationNotes.push_back(std::string("配管設備の系統図（") + kBasis +
                                   "（十））：配管設備の種類・末端の連結先・給水管の止水弁・排水トラップ・通気管の位置を、"
                                   "器具と点の接続の関係から描いた。経路・管径・勾配は、この図には描いていない。");
-  view.calculationNotes.push_back("給湯の線は破線。器具の排水の行き先は、人が選ばなければ最寄りの汚水ます（2 階以上は最寄りの排水立て管）。");
+  view.calculationNotes.push_back(std::string("給湯の線は破線。器具の排水の行き先は、人が選ばなければ最寄りの汚水ます") +
+                                  (buildingStoreys(document).size() == 1 ? "。" : "（2 階以上は最寄りの排水立て管）。"));
   for (const std::string& n : s.notes) view.calculationNotes.push_back("未入力：" + n);
   return view;
 }
@@ -408,6 +411,8 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
       const double pad = 0.4 * unit;
       wordBoxes.push_back({gp_Pnt2d(x0 - pad, y0 - pad), gp_Pnt2d(x0 + w + pad, y0 + h + pad)});
     }
+    // Lane housefix2: each fixture's tap and drain marks as drawn (moved off the words), for its pipes to end at.
+    std::map<ObjectId, std::pair<gp_Pnt2d, gp_Pnt2d>> fixtureMarks;
     std::vector<gp_Pnt2d> deviceAt;  // docs/467 §5: every services symbol of this storey, with letters or not
     for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
       if (!mepSystemOf(d.kind).empty() && d.position.Z() >= lowest && d.position.Z() < nextFloor) deviceAt.push_back(uv(d.position));
@@ -417,14 +422,39 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
       const gp_Pnt2d c = uv(d.position);
       wordBoxes.push_back({gp_Pnt2d(c.X() - hw * unit, c.Y() - hh * unit), gp_Pnt2d(c.X() + hw * unit, c.Y() + hh * unit)});
     }
+  // Lane sheeteyes2 (例題K: the 2階 toilet's tap and drain on the wall behind it; 例題G: the kitchen's by the こんろ): the fixtures'
+  // rooms, so a mark moved off the words stays in its room.
+  std::vector<std::vector<gp_Pnt2d>> rooms;
+  for (const RoomInfo& r : Modeler::roomsIn(document)) {
+    if (!r.closed || r.at.Z() < lowest || r.at.Z() >= nextFloor) continue;
+    std::vector<gp_Pnt2d> outline;
+    for (const gp_Pnt& p : r.inner.size() >= 3 ? r.inner : r.centre) outline.push_back(uv(p));
+    rooms.push_back(std::move(outline));
+  }
+  const auto within = [](const std::vector<gp_Pnt2d>& outline, const gp_Pnt2d& p) {
+    bool in = false;
+    for (std::size_t i = 0, j = outline.size() - 1; i < outline.size(); j = i++)
+      if ((outline[i].Y() > p.Y()) != (outline[j].Y() > p.Y()) &&
+          p.X() < (outline[j].X() - outline[i].X()) * (p.Y() - outline[i].Y()) / (outline[j].Y() - outline[i].Y()) + outline[i].X())
+        in = !in;
+    return in;
+  };
+  struct FixtureEnd {  // a run's old end at a kitchen's middle -> its sink, for the supply's runs and the drain's
+    gp_Pnt2d from, to;
+    bool supply, drain;
+  };
+  std::vector<FixtureEnd> fixtureEnds;
   for (const FixturePlumbing& f : fixturePlumbing(document)) {
     if (f.position.Z() < lowest || f.position.Z() >= nextFloor) continue;
-    gp_Pnt2d at = uv(f.position);
+    gp_Pnt2d at = uv(f.at);
     // Lane refcompare5: on the construction set, what the person gave the place of stands there, never moved.
     const auto tapAt = spec.workInFull ? f.details.tapAt : std::nullopt, drainAt = spec.workInFull ? f.details.drainAt : std::nullopt;
     if (!tapAt || !drainAt) ++unplaced;
     if (tapAt || drainAt) ++givenPlaces;
     if ((tapAt || drainAt) && f.details.positionsForOther) ++otherProduct;
+    // Lane sheeteyes2: a run drawn to a kitchen's middle ends at its sink, but not where the person gave the tap's or the
+    // drain's own place.
+    if (f.at.Distance(f.position) > 1.0 && (!tapAt || !drainAt)) fixtureEnds.push_back({uv(f.position), at, !tapAt, !drainAt});
     // The taps and the drain side by side at the fixture's centre (the fixture's own symbol is drawn by the plan); moved
     // off the words there (例題I: the bath's marks on the room's name 浴室), the first place near that is clear.
     if (!tapAt || !drainAt || f.reheat) {
@@ -435,17 +465,27 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
                  c.Y() + y0 * unit < b.second.Y();
         });
       };
-      for (const auto& [dx, dy] : std::vector<std::pair<double, double>>{{0, 0}, {0, -3.5}, {0, 3.5}, {-6, 0}, {6, 0}, {0, -6},
-                                                                          {0, 6}, {-6, -3.5}, {6, -3.5}, {-6, 3.5}, {6, 3.5}})
-        if (const gp_Pnt2d c(at.X() + dx * unit, at.Y() + dy * unit); clear(c)) {
-          at = c;
-          break;
+      const auto room = std::find_if(rooms.begin(), rooms.end(), [&](const auto& r) { return within(r, at); });
+      std::vector<gp_Pnt2d> body;
+      for (const gp_Pnt& p : f.outline) body.push_back(uv(p));
+      // The nearest clear place: on the fixture itself, else in its room; a place past its walls is never taken.
+      std::optional<gp_Pnt2d> best;
+      double bestCost = 1e300;
+      for (int ix = -12; ix <= 12; ++ix)
+        for (int iy = -12; iy <= 12; ++iy) {
+          const gp_Pnt2d c(at.X() + ix * 0.5 * unit, at.Y() + iy * 0.5 * unit);
+          const double cost = std::hypot(ix, iy) + (body.size() >= 3 && !within(body, c) ? 100.0 : 0.0);
+          if (cost >= bestCost - 1e-9 || (room != rooms.end() && !within(*room, c)) || !clear(c)) continue;
+          best = c;
+          bestCost = cost;
         }
+      if (best) at = *best;
       wordBoxes.push_back({gp_Pnt2d(at.X() + x0 * unit, at.Y() + y0 * unit), gp_Pnt2d(at.X() + x1 * unit, at.Y() + y1 * unit)});
     }
     const std::string tap = f.hot ? "mep_mark:mixed_tap" : "mep_mark:tap";
     const gp_Pnt2d tapMark = tapAt ? uv(*tapAt) : gp_Pnt2d(at.X() - 1.3 * unit, at.Y());
     const gp_Pnt2d drainMark = drainAt ? uv(*drainAt) : gp_Pnt2d(at.X() + 1.3 * unit, at.Y());
+    fixtureMarks[f.id] = {tapMark, drainMark};
     for (draw::Item& i : draw::mepSymbol(tap, tapMark, unit)) view.items.push_back(std::move(i));
     for (draw::Item& i : draw::mepSymbol("mep_mark:drain", drainMark, unit)) view.items.push_back(std::move(i));
     view.symbols.insert(tap);
@@ -551,6 +591,8 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
       return material.empty() ? words : words + "　" + material;
     };
     int runs = 0;
+    std::set<int> basinsHere;  // lane housefix2: the basins the runs of this storey end at
+    int basinsDrawn = 0;
     for (const PipeRun& r : serviceRunsIn(document)) {
       draw::Item style;
       style.kind = draw::Item::Kind::Line;
@@ -588,6 +630,13 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
           if (hit) inside.push_back({t0, t1});
         }
         std::sort(inside.begin(), inside.end());
+        // Lane sheeteyes2 (例題K の 2 階のトイレの排水管): a short run under the words from end to end is still a pipe: whole.
+        double hidden = 0.0, reached = 0.0;
+        for (const auto& [i0, i1] : inside) {
+          hidden += std::max(0.0, i1 - std::max(i0, reached));
+          reached = std::max(reached, i1);
+        }
+        if (hidden > 0.8) inside.clear();
         double from = 0.0;
         const auto put = [&](double u0, double u1) {
           if (u1 - u0 < 1e-6) return;
@@ -596,15 +645,50 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
                          gp_Pnt2d(pa.X() + (pb.X() - pa.X()) * u1, pa.Y() + (pb.Y() - pa.Y()) * u1)};
           view.items.push_back(line);
         };
+        const double whole = pa.Distance(pb);
         for (const auto& [i0, i1] : inside) {
           if (i0 > from) put(from, i0);
+          // Lane housefix2: along a room's name the gap is as long as the name and the pipe reads as cut off there: a thin
+          // line goes on through it (the words stay readable).
+          if (const double g0 = std::max(from, i0); (i1 - g0) * whole > 6.0 * unit) {
+            const double width = style.width;
+            style.width = 0.09;
+            put(g0, i1);
+            style.width = width;
+          }
           from = std::max(from, i1);
         }
         if (from < 1.0) put(from, 1.0);
       };
-      for (std::size_t i = 1; i < r.points.size(); ++i) {
-        const gp_Pnt& a = r.points[i - 1];
-        const gp_Pnt& b = r.points[i];
+      std::vector<gp_Pnt> points = r.points;  // lane sheeteyes2: a run drawn to a kitchen's middle ends at its sink
+      for (const FixtureEnd& end : fixtureEnds) {
+        if (!(r.system == "drain" || r.system == "vent" ? end.drain : end.supply)) continue;
+        const gp_Pnt2d &from = end.from, &to = end.to;
+        const gp_Vec2d leg(from, to);
+        const gp_Vec more = gp_Vec(xd) * leg.X() + gp_Vec(yd) * leg.Y();
+        // Its end moved (with its riser there), not a leg added back from the old one: two mouths were read (例題J・K). The leg
+        // before kept square: its other end moves along with it, unless that is the run's far end.
+        const auto moveEnd = [&](std::vector<gp_Pnt>& run) {
+          std::size_t first = run.size();
+          while (first > 0 && uv(run[first - 1]).Distance(from) < 1.0) --first;
+          if (first == run.size() || first == 0) return;
+          const gp_Vec2d last(uv(run[first - 1]), from);
+          const gp_Vec2d along = std::abs(last.X()) >= std::abs(last.Y()) ? gp_Vec2d(leg.X(), 0) : gp_Vec2d(0, leg.Y());
+          const gp_Vec2d across = leg - along;
+          for (std::size_t k = first; k < run.size(); ++k) run[k].Translate(more);
+          if (across.Magnitude() < 1.0) return;
+          const gp_Vec shift = gp_Vec(xd) * across.X() + gp_Vec(yd) * across.Y();
+          if (first >= 2 && std::abs(gp_Vec2d(uv(run[first - 2]), uv(run[first - 1])).Dot(last)) < 1.0) run[first - 1].Translate(shift);
+          else run.insert(run.begin() + first, run[first].Translated(-shift));
+        };
+        moveEnd(points);
+        std::reverse(points.begin(), points.end());
+        moveEnd(points);
+        std::reverse(points.begin(), points.end());
+      }
+      for (std::size_t i = 1; i < points.size(); ++i) {
+        const gp_Pnt& a = points[i - 1];
+        const gp_Pnt& b = points[i];
         const bool aIn = a.Z() >= lowest && a.Z() < nextFloor, bIn = b.Z() >= lowest && b.Z() < nextFloor;
         const gp_Pnt2d pa = uv(a), pb = uv(b);
         const double length = pa.Distance(pb);
@@ -632,9 +716,65 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
         any = true;
         if (length > longest) longest = length, mid = gp_Pnt2d((pa.X() + pb.X()) / 2, (pa.Y() + pb.Y()) / 2);
       }
+      // Lane housefix2: an end at a fixture of this storey: a pipe that only comes up (or goes down) there had nothing on this
+      // storey's sheet, its ○ being under the fixture's marks (例題K: the 2nd storey 便器's 給水管). Its ○ goes beside them and a
+      // line joins the two; a run drawn level here is joined from its end to the mark it is for.
+      bool upright = false;
+      if (r.points.size() > 1 && (r.system == "water" || r.system == "service" || r.system == "hot_water" || r.system == "drain")) {
+        const auto join = [&](const gp_Pnt2d& a, const gp_Pnt2d& b) {
+          draw::Item line = style;
+          line.points = {a, b};
+          view.items.push_back(line);
+          along.segments.push_back({a, b});
+        };
+        for (const bool start : {true, false}) {
+          const auto mark = fixtureMarks.find(start ? r.from : r.to);
+          if (mark == fixtureMarks.end()) continue;
+          const bool drain = r.system == "drain";
+          const gp_Pnt2d to = drain ? mark->second.second : mark->second.first;
+          const double radius = (drain ? 0.8 : 1.0) * unit;
+          const gp_Pnt& end = start ? points.front() : points.back();  // (as moved to a kitchen's sink above: lane sheeteyes2)
+          const gp_Pnt& next = start ? points[1] : points[points.size() - 2];
+          if (any) {
+            const gp_Pnt2d a = uv(end);
+            const double gap = a.Distance(to);
+            if (gap > radius + 0.2 * unit && gap < 1500.0)
+              join(a, gp_Pnt2d(to.X() + (a.X() - to.X()) * radius / gap, to.Y() + (a.Y() - to.Y()) * radius / gap));
+            continue;
+          }
+          if (uv(end).Distance(uv(next)) >= 1.0 || (end.Z() >= nextFloor && next.Z() >= nextFloor) || (end.Z() < lowest && next.Z() < lowest)) continue;
+          const double sign = drain ? 1.0 : -1.0;
+          gp_Pnt2d ring(to.X() + sign * 4.0 * unit, to.Y());
+          for (const auto& [dx, dy] : std::vector<std::pair<double, double>>{{sign * 4, 0}, {0, -4}, {0, 4}, {sign * 4, -3}, {sign * 4, 3}, {0, -6}, {0, 6}, {sign * 7, 0}}) {
+            const gp_Pnt2d c(to.X() + dx * unit, to.Y() + dy * unit);
+            const double clear = 1.2 * unit;
+            if (std::any_of(wordBoxes.begin(), wordBoxes.end(), [&](const auto& b) {
+                  return c.X() > b.first.X() - clear && c.X() < b.second.X() + clear && c.Y() > b.first.Y() - clear && c.Y() < b.second.Y() + clear;
+                }))
+              continue;
+            ring = c;
+            break;
+          }
+          for (draw::Item& i2 : draw::mepSymbol("mep_mark:drain", ring, unit * 1.2)) {
+            i2.rgb = style.rgb;
+            view.items.push_back(std::move(i2));
+          }
+          wordBoxes.push_back({gp_Pnt2d(ring.X() - unit, ring.Y() - unit), gp_Pnt2d(ring.X() + unit, ring.Y() + unit)});
+          const double gap = ring.Distance(to), own = 0.96 * unit;
+          join(gp_Pnt2d(ring.X() + (to.X() - ring.X()) * own / gap, ring.Y() + (to.Y() - ring.Y()) * own / gap),
+               gp_Pnt2d(to.X() + (ring.X() - to.X()) * radius / gap, to.Y() + (ring.Y() - to.Y()) * radius / gap));
+          mid = gp_Pnt2d(ring.X(), ring.Y() - 2.4 * unit);
+          longest = std::max(longest, gap);
+          any = upright = true;
+        }
+      }
+      if (any)
+        for (const std::string& end : {r.from, r.to})
+          if (end.rfind("basin:", 0) == 0) basinsHere.insert(std::atoi(end.c_str() + 6));
       if (!any) continue;
       ++runs;
       std::string words = r.size;
+      if (upright) words = (words.empty() ? "" : words + " ") + std::string(r.system == "drain" ? "立下り" : "立上り");
       if (!r.slope.empty()) words += (words.empty() ? "" : " ") + std::string("i=") + r.slope;
       if (spec.workInFull) {
         along.words = words;
@@ -647,6 +787,20 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
         view.bracingMarks.push_back(mark);
       }
     }
+    // Lane housefix2: the basins the drains of this sheet run to, where they are, with their names.
+    for (const DrainBasin& b : drainBasins(document)) {
+      if (!basinsHere.count(b.number)) continue;
+      const gp_Pnt2d c = uv(gp_Pnt(b.at[0], b.at[1], cutZ));
+      for (const double size : {1.6, 1.1})
+        for (draw::Item& i : draw::mepSymbol("mep_mark:drain", c, unit * size)) view.items.push_back(std::move(i));
+      draw::View::BracingMark mark;
+      mark.at = gp_Pnt2d(c.X(), c.Y() - 2.8 * unit);
+      mark.text = b.name;
+      mark.height = markHeight;
+      view.bracingMarks.push_back(mark);
+      ++basinsDrawn;
+    }
+    if (basinsDrawn > 0) view.calculationNotes.push_back("二重の○はます（この図の排水の行き先。大きさ・深さは配置図と排水の計算書）。");
     if (runs > 0) {
       view.symbols.insert("mep_runs");
       view.calculationNotes.push_back("配管・配線の経路：" + std::to_string(runs) + " 本（線の種類は凡例。○は立て管・立上り。"
