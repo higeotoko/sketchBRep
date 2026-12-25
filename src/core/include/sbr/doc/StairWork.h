@@ -31,6 +31,10 @@ std::string riserWords(const geom::StairSpec& spec);
 // One line for a drawing's notes: the risers, the treads, the winders and landings, the width.
 std::string stairWorkNote(const std::string& name, const geom::StairSpec& spec);
 
+// Lane houses3 (家 D-5): a stair that starts on no storey's floor (the steps up to an entrance on a site out of level) and
+// comes up to the storey at `floorZ` (the lowest floor its top is not above by more than 400): told on that storey's sheets.
+bool outsideStairOf(const Document& document, const geom::StairSpec& stair, double floorZ);
+
 // Beside each stair the section cuts, its risers as one dimension; the note with the rest.
 void addSectionStairs(const Document& document, double scale, draw::View& view);
 }  // namespace sbr::doc

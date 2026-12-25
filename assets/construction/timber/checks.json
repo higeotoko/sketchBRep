@@ -202,6 +202,16 @@
         "basis": {"type": "law_and_practice", "text": "建築基準法施行令 第45条第4項（筋かいには欠込みをしてはならない）から、交わる所は間柱を欠き取る。欠き取る深さ（筋かいの厚さ分）は慣行・要確認", "url": "https://laws.e-gov.go.jp/law/325CO0000000338", "read": "2026-12-12"}
       },
       {
+        "id": "stud_cut_at_roof_nuki",
+        "name": "小屋貫の所の間柱の欠き取り（小屋裏の壁：片流れの高い側・妻の壁）",
+        "roles": ["stud", "roof_nuki"],
+        "kind": "notch_crossing",
+        "exclude_attributes": ["opening_jack"],
+        "range": "壁の厚さの向き（2 材の軸に直角）の重なりが、小屋貫の厚さ以内で、間柱の材がその向きに残る物",
+        "status": "cut",
+        "basis": {"type": "practice", "text": "小屋束を通る小屋貫（27×105）が、同じ通りの小屋裏の間柱と交わる所では、間柱を貫の厚さ分だけ欠き取る。形は描いていない。慣行・要確認"}
+      },
+      {
         "id": "panel_notch",
         "name": "面材の欠き込み（面材の側から横架材に取り付く床梁・根太などの所）",
         "roles": ["wall_panel", ["sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "beam", "girder", "joist", "horizontal_brace"]],

@@ -2,6 +2,7 @@
 #include "WallQuantityDialog.h"
 #include "MainWindow.h"
 #include "sbr/ConstructionWall.h"
+#include "sbr/LimitText.h"  // lane wallsafe1
 #include "sbr/ConstructionAssist.h"  // lane gui3: the floors from the model
 #include "sbr/doc/BeamCheck.h"    // lane colsize: 告示1452号 rows (Fc)
 #include "sbr/doc/ColumnCheck.h"  // lane colsize: the 柱の小径
@@ -1065,12 +1066,14 @@ void WallQuantityDialog::refreshNow() {
       quarter_->setItem(q, 1, new QTableWidgetItem(display(row.at("direction"))));
       for (int side = 0; side < 2; ++side) {
         QString text = tr("未評価");
-        if (row.at("strips").size() == 2 && row.at("strips")[side].at("ratio").is_number())
-          text = QString::number(row.at("strips")[side].at("ratio").get<double>(), 'f', 2);
+        if (row.at("strips").size() == 2 && row.at("strips")[side].at("ratio").is_number()) {
+          const double v = row.at("strips")[side].at("ratio").get<double>();
+          text = QString::fromStdString(besideLimit(v, 1, 2, v < 1 - 1e-10));  // lane wallsafe1
+        }
         quarter_->setItem(q, 2 + side, new QTableWidgetItem(text));
       }
       quarter_->setItem(q, 4, new QTableWidgetItem(row.at("wall_ratio").is_number()
-                                                       ? QString::number(row.at("wall_ratio").get<double>(), 'f', 2)
+                                                       ? QString::fromStdString(besideLimit(row.at("wall_ratio").get<double>(), 0.5, 2, row.at("status") == "fail"))
                                                        : tr("未評価")));
       QString verdict = row.at("status") == "pass"   ? tr("つり合いを満たす（四分割法のみ）")
                         : row.at("status") == "fail" ? tr("不適合（配置のつり合い）")

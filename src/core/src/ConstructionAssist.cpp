@@ -24,6 +24,7 @@
 #include <TopoDS.hxx>
 #include <nlohmann/json.hpp>
 
+#include "sbr/ConstructionRoofFit.h"  // lane wallsafe1
 #include "sbr/display/DisplayMesh.h"
 #include "sbr/doc/Schedules.h"  // lane bugfix5: levelNameOfFloor
 #include "AreaEvidence.h"  // lane guidefix1
@@ -660,6 +661,46 @@ WindBodies windBodies(const doc::Document& d, double cell) {
     all.Add(bb);
   }
   if (all.IsVoid()) return out;
+  // Lane wallsafe1: walls that stop at the eaves' height leave the gable's triangle, and a 片流れ's ends and high side, open under the
+  // roof in the model: the wind met nothing there. The house is closed there: an upright face on each line the roof bears on,
+  // from the height it bears at to its underside. Where a wall goes up to the roof it is inside the wall.
+  for (const RoofFit& roof : roofsToFit(d, gp_Trsf())) {
+    if (!d.isVisible(roof.id) || roof.outline.size() < 3) continue;
+    const std::size_t n = roof.outline.size();
+    double twice = 0;
+    for (std::size_t i = 0; i < n; ++i) {
+      const RoofFitPoint &a = roof.outline[i], &b = roof.outline[(i + 1) % n];
+      twice += a.x * b.y - b.x * a.y;
+    }
+    WindBody closed;
+    for (std::size_t i = 0; i < n; ++i) {
+      const RoofFitPoint &a = roof.outline[i], &b = roof.outline[(i + 1) % n];
+      const double length = std::hypot(b.x - a.x, b.y - a.y);
+      if (length < 1) continue;
+      const double ux = (b.x - a.x) / length, uy = (b.y - a.y) / length, in = twice > 0 ? 5.0 : -5.0;
+      const int steps = std::max(1, static_cast<int>(std::ceil(length / 50.0)));
+      std::optional<gp_Pnt> foot, top;  // the station before
+      for (int k = 0; k <= steps; ++k) {
+        const double t = length * k / steps, inner = std::clamp(t, std::min(5.0, length / 2), std::max(length - 5.0, length / 2));
+        const double x = a.x + ux * inner - uy * in, y = a.y + uy * inner + ux * in;  // just inside, where the underside is
+        const int plane = roof.planeAt(x, y);
+        const double z = plane < 0 ? roof.bearing : roof.planes[static_cast<std::size_t>(plane)].z(x, y);
+        if (plane < 0 || z < roof.bearing + 30) {
+          foot.reset();
+          top.reset();
+          continue;
+        }
+        const gp_Pnt low(a.x + ux * t, a.y + uy * t, roof.bearing), high(low.X(), low.Y(), z);
+        if (foot) {
+          closed.triangles.push_back({*foot, low, high});
+          closed.triangles.push_back({*foot, high, *top});
+        }
+        foot = low;
+        top = high;
+      }
+    }
+    if (!closed.triangles.empty()) out.bodies.push_back(std::move(closed));
+  }
   const Box w = boxOf(all);
   out.lo = {w.x0, w.y0, w.z0};
   out.hi = {w.x1, w.y1, w.z1};

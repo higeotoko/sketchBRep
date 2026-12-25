@@ -1,5 +1,6 @@
 #include "sbr/ConstructionWall.h"
 #include "sbr/doc/Loads.h"
+#include "sbr/doc/SeismicLoad.h"  // lane wallsafe1: the storeys left out of the weight
 #include "sbr/doc/AtticStorage.h"  // docs/lanes/rebarloft.md
 #include "sbr/doc/BeamCheck.h"  // lane colsize: 告示1452号 rows for the 柱の小径 Fc
 #include "sbr/FrameBraces.h"    // lane framecheck: the frame's braces under the walls
@@ -1230,12 +1231,16 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
     std::vector<std::optional<double>> ownOf(floors.size()), sumOf(floors.size());  // the model's w and Σw (kN)
     std::vector<json> ownParts(floors.size(), json::array()), ownMissing(floors.size(), json::array());
     json modelLoads;
+    // Lane wallsafe1: a storey the area table does not read (walls that do not close), or one the inputs do not list, was left out
+    // of Σwi without a word: the 1st storey of two came out with a one-storey house's weight. Named, and no Σwi.
+    std::vector<std::string> leftOut;
     {
       const doc::AreaTable areas = doc::areaTable(d);
       std::vector<const doc::AreaRow*> storeys;
       for (const doc::AreaRow& r : areas.rows)
         if (r.enclosedKnown && r.legalKnown && !r.level.empty() && !r.basement) storeys.push_back(&r);
       std::vector<doc::SeismicStorey> seismic;
+      std::vector<double> counted;  // lane wallsafe1: the floor levels of the storeys counted
       bool matched = true;
       for (std::size_t i = 0; i < floors.size(); ++i) {
         const json& f = floors[i];
@@ -1250,11 +1255,13 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
           matched = false;
           continue;
         }
+        counted.push_back(storey->elevation);
         modelAreaOf[i] = std::round(storey->legalFloor / 1e4) / 100;
         voidOf[i] = storey->voidArea / 1e6;
         const double area = number(f, "area_m2") ? f.at("area_m2").get<double>() : modelAreaOf[i];
         seismic.push_back({id, name, storey->elevation, area});
       }
+      if (!floors.empty()) leftOut = doc::storeysLeftOut(d, counted);
       if (matched && !floors.empty()) {
         doc::ceilingsByVoid(seismic, voidOf);  // lane seismic1: a 吹抜け's ceiling is the upper storey's
         modelLoads = json::parse(doc::seismicStoreyLoads(d, seismic));
@@ -1263,6 +1270,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
           const json& m = list.at(i);
           ownParts[i] = m.at("parts");
           ownMissing[i] = m.at("missing");
+          for (const std::string& why : leftOut) ownMissing[i].push_back(why);
           const json& f = floors[i];
           if (number(f, "extra_kn", true))
             ownParts[i].push_back({{"part", "その他"}, {"name", "その他の荷重（入力の値）"}, {"kn", f.at("extra_kn").get<double>()},
@@ -1328,6 +1336,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
               (w.semi ? semi : bearing) += w.result.at("effective_m").get<double>();
             }
           }
+        if (!number(f, "area_m2") && modelAreaOf[i] > 0) row["area_used_m2"] = modelAreaOf[i];  // lane houses3: the model's, for the table
         row["bearing_m"] = bearing;  // docs/339
         row["semi_m"] = semi;
         row["known_existing_m"] = existing;
@@ -1347,6 +1356,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
             modelWeight["how"] = modelLoads.at("how");
           } else {
             modelWeight["missing"].push_back("壁量の階（名前・数）がモデルの階（レベル）と対応しません：モデルの荷重から Σwi を出せません");
+            for (const std::string& name : leftOut) modelWeight["missing"].push_back(name);
           }
           for (std::size_t k = i + 1; k < floors.size(); ++k)
             if (!ownOf[k]) modelWeight["missing"].push_back(floors[k].value("name", std::string("上の階")) + " の重さが出ないので、この階の Σwi も出ません");

@@ -14,7 +14,6 @@
 // Kept in the structural specifications' JSON (PersistentSettings::structuralSpecs, key "fire"), as the
 // 構造詳細図 shows the fire construction (規則第1条の3).
 
-#include <array>
 #include <map>
 #include <string>
 #include <vector>
@@ -156,13 +155,14 @@ std::vector<FireElevationLabel> fireElevationLabels(const Document& document, co
 // docs/lanes/firedraw.md (A8-7): the 延焼のおそれのある部分 on an elevation looking from `toViewer`: on each outer wall
 // facing it, the parts of its outer face within 3 m (the 1st storey's band of heights) or 5 m (the 2nd storey and up)
 // in plan of a registered fire line (法2条6号 本文; the angle of 令和2年国交省告示第197号 (法2条6号ロ) is not used: the
-// plain distances, which 国住指第3958号 第1の3 allows). One rectangle per wall, storey band and stretch; nothing when
+// plain distances, which 国住指第3958号 第1の3 allows). One shape per wall, storey band and stretch (lane houses3: its top
+// follows a 妻 wall's slope); nothing when
 // the fire lines are not registered or have changed.
 struct FireSpreadArea {
   ObjectId wall;
   std::string level;  // the storey's name (its band of heights)
   int metres = 0;     // 3 or 5
-  std::array<gp_Pnt, 4> corners;  // on the wall's outer face: bottom left, bottom right, top right, top left (world)
+  std::vector<gp_Pnt> corners;  // on the wall's outer face: bottom left, bottom right, then along the top from the right (world)
 };
 std::vector<FireSpreadArea> fireSpreadAreas(const Document& document, const gp_Dir& toViewer);
 

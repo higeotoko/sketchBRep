@@ -27,6 +27,7 @@
 #include "Messages.h"
 #include "NumberFields.h"
 #include "TableColumns.h"
+#include "sbr/LimitText.h"  // lane wallsafe1
 #include "sbr/doc/BeamCheck.h"
 #include "sbr/doc/MemberCheck.h"
 
@@ -44,14 +45,14 @@ QString caseCell(const json& c) {
   for (const char* part : {"compression", "bending", "shear"})
     if (c.contains(part) && c.at(part).is_object()) most = std::max(most, c.at(part).value("ratio", 0.0));
   const bool open = !c.at("missing").empty();
-  return most < 0 ? QStringLiteral("未評価") : QString::number(most, 'f', 2) + (open ? QStringLiteral("（未評価あり）") : QString());
+  return most < 0 ? QStringLiteral("未評価") : QString::fromStdString(besideLimit(most, 1, 2, most > 1)) + (open ? QStringLiteral("（未評価あり）") : QString());
 }
 QString detailOf(const json& m) {
   QStringList lines{q(m.value("text", std::string()))};
   const auto part = [](const json& c, const char* key, const QString& name) {
     if (!c.contains(key) || !c.at(key).is_object()) return QString();
     const json& p = c.at(key);
-    return QStringLiteral("%1 %2 / %3 ＝ %4").arg(name).arg(p.value("stress", 0.0), 0, 'f', 2).arg(p.value("allowable", 0.0), 0, 'f', 2).arg(p.value("ratio", 0.0), 0, 'f', 2);
+    return QStringLiteral("%1 %2 / %3 ＝ %4").arg(name).arg(p.value("stress", 0.0), 0, 'f', 2).arg(p.value("allowable", 0.0), 0, 'f', 2).arg(QString::fromStdString(besideLimit(p.value("ratio", 0.0), 1, 2, p.value("ratio", 0.0) > 1)));
   };
   for (const auto& c : m.at("cases")) {
     QStringList parts;
@@ -311,7 +312,7 @@ void MainWindow::showMemberCheckDialog() {
                         QString::number(m.value("length_mm", 0.0), 'f', 0), m.at("slenderness").is_number() ? QString::number(m.at("slenderness").get<double>(), 'f', 1) : QStringLiteral("—")};
       for (const auto& c : m.at("cases")) cells << caseCell(c);
       const auto& sag = m.at("deflection");
-      cells << (!sag.is_object() ? QStringLiteral("—") : sag.at("ratio").is_number() ? QString::number(sag.at("ratio").get<double>(), 'f', 2)
+      cells << (!sag.is_object() ? QStringLiteral("—") : sag.at("ratio").is_number() ? QString::fromStdString(besideLimit(sag.at("ratio").get<double>(), 1, 2, sag.at("ratio").get<double>() > 1))
                                                        : sag.value("status", std::string()) == "not_needed" ? tr("検証不要") : tr("未評価"));
       cells << statusWord(m.value("status", std::string())) << wordsForPerson(q(m.value("reason", std::string())));
       for (int c = 0; c < cells.size(); ++c) {

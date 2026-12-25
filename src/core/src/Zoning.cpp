@@ -16,6 +16,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Porch.h"
 #include "sbr/doc/Region.h"
+#include "sbr/doc/Schedules.h"  // lane houses3
 #include "sbr/doc/ShadowRegulation.h"
 #include "sbr/doc/SiteFence.h"
 
@@ -602,6 +603,39 @@ std::string ratioLimitText(double percent) {
   return s;
 }
 
+CoverageLimit coverageLimit(const Document& document) {
+  const auto given = projectOutline(document);
+  const auto number = [&](const char* key) {
+    const auto it = given.find(key);
+    if (it == given.end() || it->second.empty()) return 0.0;
+    try {
+      return std::stod(it->second);
+    } catch (...) {
+      return 0.0;
+    }
+  };
+  if (const double after = number("form_coverage_special"); after > 0) return {after, true};
+  return {std::max(0.0, number("designated_coverage")), false};
+}
+
+std::string coverageExceeded(const Document& document) {
+  const CoverageLimit limit = coverageLimit(document);
+  const auto& site = document.settings().siteBoundary;
+  if (!(limit.percent > 0) || !site) return {};
+  const auto geometry = document.siteBoundaryGeometry(site->outline);
+  if (!geometry || !(geometry->areaMm2 > 0)) return {};
+  const AreaTable areas = areaTable(document);
+  const OtherSiteBuildings others = otherSiteBuildings(document);
+  if (!areas.buildingKnown || !others.known) return {};
+  const double planned = permitRatioPercent(document, areas.buildingArea + others.buildingMm2, geometry->areaMm2);
+  if (planned <= limit.percent + 1e-9) return {};
+  return "計画の建蔽率 " + permitRatioText(planned) + " が、" +
+         (limit.relieved ? "緩和などの後の限度 " : "指定建蔽率 ") + ratioLimitText(limit.percent) + " % を超えています。" +
+         (limit.relieved ? "建築面積を減らすか、緩和の値を確かめます。"
+                         : "建築面積を減らすか、緩和（角地の指定・準防火地域の準耐火建築物等：法第53条第3項など）が使える時は、確かめた限度を"
+                           "計画概要の項目「緩和などの後の建蔽率の限度」（AI は set_project_outline の form_coverage_special）に入れます。");
+}
+
 std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document, std::optional<double> coveragePercent,
                                                          std::optional<double> floorAreaRatioPercent) {
   // Kept to a few rows (two values in a row, short notes): the 計画概要 stays on one sheet.
@@ -632,6 +666,8 @@ std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document
   // wider than the others' (a wider one split the 計画概要 onto two sheets).
   {
     std::string coverage = value("designated_coverage"), far = value("designated_far");
+    const CoverageLimit covered = coverageLimit(document);  // lane houses3 (家 C-4)
+    if (covered.relieved) coverage = ratioLimitText(covered.percent);
     const ShadowConditions shadow = shadowConditions(document);
     if (far.empty() && shadow.farPercent > 0) far = std::to_string(shadow.farPercent);
     // Lane persona4: the 容積率 compared with the smaller of the 指定 and 法第52条第2項's (the 前面道路's width).
@@ -667,8 +703,9 @@ std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document
     // 幅員：法第52条第2項）」; here only that the limit is the road's when it is the smaller.
     if (byRoad && coveragePercent && floorAreaRatioPercent) basis = "面積 ÷ 敷地面積。容積率の限度は法第52条第2項（道路の幅員）";
     else if (byRoad) basis += "。容積率の限度は法第52条第2項（道路の幅員）";
+    if (covered.relieved) basis += "。建蔽率の限度は緩和後（申請書の値）";
     if (byRoad && !road.otherReading.empty()) basis += "。要確認：道路の数え方";  // lane codereview3: the 「道路」 row says which
-    rows.push_back({"建蔽率／容積率（計画と指定）", cell(coverage, coveragePercent) + "／" + cell(far, floorAreaRatioPercent, byRoad ? "限度" : "指定"), basis});
+    rows.push_back({"建蔽率／容積率（計画と指定）", cell(coverage, coveragePercent, covered.relieved ? "限度" : "指定") + "／" + cell(far, floorAreaRatioPercent, byRoad ? "限度" : "指定"), basis});
   }
   const ShadowRegulationResult shadow = shadowRegulationCheck(document);
   const ShadowMeasure& m = shadow.measure;
@@ -703,7 +740,9 @@ std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document
                   m.known ? (m.heightMm ? fixed(*m.heightMm / 1000.0, 3) + " m" : missing) + "／" +
                                 (m.eaveMm ? fixed(*m.eaveMm / 1000.0, 3) + " m" : missing)
                           : std::string("未評価"),
-                  (m.groundName.empty() ? std::string("地盤面") : m.groundName) + "から（参考）"});
+                  (m.groundName.empty() ? std::string("地盤面") : m.groundName) + "から（参考）" +
+                      (m.highWallMm ? "。片流れの高い側の壁の上端は " + fixed(*m.highWallMm / 1000.0, 3) + " m（軒の高さをその側で測るかは要確認）"
+                                    : std::string())});
   return rows;
 }
 

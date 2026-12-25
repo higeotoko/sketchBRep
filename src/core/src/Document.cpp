@@ -1,5 +1,6 @@
 #include "sbr/doc/Document.h"
 
+#include "SiteOutward.h"  // lane houses3
 #include "sbr/Codec.h"
 #include "sbr/geom/Operations.h"
 
@@ -109,9 +110,6 @@ Result<SiteBoundaryGeometry> Document::siteBoundaryGeometry(const ObjectId& id) 
     // Lane draw5: the registered site's 法42条2項 roads entered under 4 m: the outline cut back to each one's setback line
     // (令第2条第1項第1号 ただし書); the parts beyond kept for the drawings.
     if (settings().siteBoundary && settings().siteBoundary->outline == id) {
-      gp_XY middle(0, 0);
-      for (const gp_Pnt& v : out.vertices) middle += gp_XY(v.X(), v.Y());
-      middle /= static_cast<double>(out.vertices.size());
       // The polygon's part on one side of a line (Sutherland–Hodgman): `side` > 0 kept.
       const auto clip = [](const std::vector<gp_Pnt>& poly, const std::function<double(const gp_Pnt&)>& side) {
         std::vector<gp_Pnt> kept;
@@ -142,9 +140,8 @@ Result<SiteBoundaryGeometry> Document::siteBoundaryGeometry(const ObjectId& id) 
         gp_Vec2d along(on.edge[1].X() - on.edge[0].X(), on.edge[1].Y() - on.edge[0].Y());
         if (along.Magnitude() < tolerance::kLinear) continue;
         along.Normalize();
-        gp_Vec2d outward(-along.Y(), along.X());  // towards the road
-        const gp_Pnt2d edgeMiddle((on.edge[0].X() + on.edge[1].X()) / 2, (on.edge[0].Y() + on.edge[1].Y()) / 2);
-        if (outward.Dot(gp_Vec2d(gp_Pnt2d(middle), edgeMiddle)) < 0) outward.Reverse();
+        const gp_Vec outside = detail::siteOutward(out.vertices, on.edge[0], on.edge[1]);  // towards the road (lane houses3)
+        const gp_Vec2d outward(outside.X(), outside.Y());
         // The setback line: 2 m from the centre line (width / 2 out from the edge), on the site's side.
         const gp_XY onLine = gp_XY(on.edge[0].X(), on.edge[0].Y()) + outward.XY() * (road.widthMm / 2 - 2000.0);
         const auto beyond = [&](const gp_Pnt& p) { return gp_Vec2d(gp_Pnt2d(onLine), gp_Pnt2d(p.X(), p.Y())).Dot(outward); };

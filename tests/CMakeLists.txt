@@ -54,6 +54,7 @@ add_executable(sbr_core_tests
   test_houses2.cpp  # docs/lanes/houses2.md
   test_housefix1.cpp  # docs/lanes/housefix1.md
   test_housefix2.cpp  # docs/lanes/housefix2.md
+  test_houses3.cpp  # docs/lanes/houses3.md
   test_fix1.cpp  # docs/lanes/fix1.md
   test_fix2.cpp  # docs/lanes/fix2.md
   test_fix3.cpp  # docs/lanes/fix3.md
@@ -185,6 +186,8 @@ add_executable(sbr_core_tests
   test_codereview2.cpp  # docs/lanes/codereview2.md
   test_codereview3.cpp  # docs/lanes/codereview3.md
   test_review10.cpp  # docs/lanes/review10.md
+  test_houses3_made.cpp  # docs/lanes/houses3.md (the four houses made again)
+  test_wallsafe1.cpp  # docs/lanes/wallsafe1.md (the wall quantity and the N value on the unsafe side)
   test_foundation.cpp
   test_foundation_supports.cpp
   test_foundation_pads.cpp
@@ -309,6 +312,8 @@ set_source_files_properties(test_housefix2.cpp PROPERTIES COMPILE_DEFINITIONS SB
 set_source_files_properties(test_bugfix1_examples.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_bugfix3.cpp test_persona4.cpp test_persona5.cpp test_readfix.cpp test_forms1.cpp test_forms2.cpp test_otherlaw1.cpp test_otherlaw2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(ExampleHouse.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")  # lane perf4
+set_source_files_properties(test_houses3_made.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_wallsafe1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_mep.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")  # lane mep1
 target_link_libraries(sbr_core_tests PRIVATE sbr::core nlohmann_json::nlohmann_json GTest::gtest_main)
 # Lane perfdrawings3: the hidden lines worked out in processes of their own (sbr_cli --hlr-job), when sbr_cli is built.

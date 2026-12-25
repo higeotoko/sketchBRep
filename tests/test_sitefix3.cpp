@@ -273,6 +273,7 @@ TEST(SiteWordsText, TheRowsOfWhatIsLeftAreShort) {
   const draw::Table t = beforeWorkTable({a, b}, {{"bolt_in_passage", "人通口（F 通り）の中に 1 本あり"}});
   using Row = std::vector<std::string>;
   EXPECT_EQ(t.rows, (std::vector<Row>{{"要確認", "人通口（F 通り）の中に 1 本あり", "―", "A-09"},
+                                      {"要確認", "戸の下", "―", "A-09"},  // lane houses3: only SiteFit's own short words are left out
                                       {"未入力", "仕上げ表の「床の下地・巾木」", "居間・台所", "A-11"},
                                       {"未入力", "仕様表の「内容」", "凍結深度との比較", "A-11"},
                                       {"未入力", "計画高", "―", "A-09"},

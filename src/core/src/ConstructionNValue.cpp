@@ -357,6 +357,21 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
         const double otherDiff = (r.left - r.braceLeft) - (r.right - r.braceRight);
         if (std::abs(braceDiff) > 1e-9) r.a = std::abs(std::abs(braceDiff) + r.corr + (braceDiff > 0 ? otherDiff : -otherDiff));
         else r.a = std::abs(r.corr) + std::abs(otherDiff);
+        // Lane wallsafe1: 筋かい and 面材 together, by the way of the push. The size of one sum let a 筋かい on one side and a 面材 on
+        // the other cancel out, though one of them is there whichever way the push is: with the push to one side the 筋かい is
+        // pressed (its 倍率 and 表3-14's ±), to the other pulled (its 倍率 less it), and the 面材 is the same both ways.
+        // The pull on the column is the side's behind less the other's; the larger of the two ways, never less than before.
+        if (std::abs(otherDiff) > 1e-9 && (r.l.kind != Side::None || r.r.kind != Side::None)) {
+          const auto strength = [](const Side& s, bool left, double brace, double all, bool toPlus) {
+            const double swing = (s.kind == Side::Head || s.kind == Side::Foot) && s.cls >= 0 ? kOneHead[s.cls] : 0.0;
+            const bool pulled = (left == (s.kind == Side::Head)) == toPlus;
+            return all - brace + std::max(0.0, brace + (pulled ? -swing : swing));
+          };
+          for (const bool toPlus : {true, false}) {
+            const double left = strength(r.l, true, r.braceLeft, r.left, toPlus), right = strength(r.r, false, r.braceRight, r.right, toPlus);
+            r.a = std::max(r.a, toPlus ? right - left : left - right);
+          }
+        }
       }
       return r;
     };
@@ -368,7 +383,8 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
     {
       std::vector<double> fl;
       for (const doc::FloorLevel& l : d.settings().levels)
-        if (doc::isFloorLevelName(l.name)) fl.push_back(l.elevation);  // lane bugfix5: 「1階」 too
+        if (doc::isFloorLevelName(l.name) && l.basement != "yes" && doc::floorLevelStorey(l.name) >= 0)  // lane wallsafe1: a 地階 is not the 1st
+          fl.push_back(l.elevation);  // lane bugfix5: 「1階」 too
       std::sort(fl.begin(), fl.end());
       for (int f = 1; f <= static_cast<int>(fl.size()); ++f)
         enclosed[f] = doc::Modeler::enclosedOutlines(d, fl[static_cast<std::size_t>(f - 1)]);
@@ -430,6 +446,27 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
       if (!plan.count(f)) return false;
       const auto& q = plan.at(f);
       return p.X() > q[0] - 1.0 && p.X() < q[1] + 1.0 && p.Y() > q[2] - 1.0 && p.Y() < q[3] + 1.0;
+    };
+    // Lane wallsafe1: whether a second storey stands over a first-storey column. The plan's rectangle took the notch of an L for a
+    // storey (L 1.6 in place of 0.6: N too small), and without a plan the answer was no (A2 left out without a word). In this
+    // order: a second-storey bearing wall over it; what the second storey's walls enclose; the plan's rectangle; a
+    // second-storey column of the frame over it. None of them: not known.
+    const auto secondOver = [&](const gp_Pnt2d& p) -> std::optional<bool> {
+      for (const auto* list : {&walls, &through})
+        for (const WallPart& w : *list) {
+          const double t = w.direction == "X" ? p.X() : p.Y(), line = w.direction == "X" ? p.Y() : p.X();
+          if (w.floor == 2 && std::abs(w.line - line) <= 1.0 && t >= w.a - 1.0 && t <= w.b + 1.0) return true;
+        }
+      if (const auto it = enclosed.find(2); it != enclosed.end() && !it->second.empty()) {
+        for (const double sx : {-300.0, 300.0})
+          for (const double sy : {-300.0, 300.0})
+            if (insideWalls(2, p.X() + sx, p.Y() + sy)) return true;
+        return false;
+      }
+      if (plan.count(2)) return inside(2, p);
+      for (const auto& c : columns[2])
+        if (c.first.Distance(p) < 1.0) return true;
+      return std::nullopt;
     };
     const auto jointOf = [](double n) -> std::optional<Joint> {
       for (const Joint& j : kJoints)
@@ -557,7 +594,7 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
       for (std::size_t index = 0; index < unique.size(); ++index) {
         const gp_Pnt2d& p = unique[index].first;
         const std::string& key = unique[index].second;
-        json row{{"floor", floorName[f]}, {"floor_id", floorId[f]}, {"number", index + 1}, {"at", {p.X(), p.Y()}},
+        json row{{"floor", floorName[f]}, {"floor_id", floorId[f]}, {"storey", f}, {"number", index + 1}, {"at", {p.X(), p.Y()}},
                  {"column", key}, {"directions", json::object()}, {"reasons", json::array()}};
         {
           // docs/360: the joints' hardware of this column, by the frame keys; a through column has its foot on the
@@ -584,7 +621,10 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
           if (foot) row["foot_hardware"] = *foot, row["foot_key"] = footKey;
           if (head) row["head_hardware"] = *head, row["head_key"] = headKey;
         }
-        const bool upper = f == 1 && storeys == 2 && inside(2, p);
+        const std::optional<bool> above = f == 1 && storeys == 2 ? secondOver(p) : std::optional<bool>(false);
+        const bool upper = above.value_or(false);
+        const std::string aboveWhy = "この柱の上に 2 階があるか分かりません（2 階の壁の囲いも、壁量の計算の 2 階の平面の範囲（plan）もありません）";
+        if (!above) row["reasons"].push_back(aboveWhy);
         const auto isCorner = corner(f, p);
         const auto upperCorner = upper ? corner(2, p) : std::optional<bool>(false);
         if (!isCorner || !upperCorner) row["reasons"].push_back("出隅かどうかを決める階の平面の範囲（plan）がありません");
@@ -680,6 +720,12 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
         }
         {
           json t = tableWay(f, p, isCorner, upperCorner, upper);
+          if (!above && t.value("status", std::string()) == "evaluated") {  // 表一 or 表二: not known
+            t["status"] = "not_evaluated";
+            t["reasons"] = json::array({aboveWhy});
+            t.erase("mark");
+            t.erase("index");
+          }
           const std::string ts = t.value("status", std::string());
           if (ts == "evaluated") ++tableCounts[t.value("mark", std::string())];
           else if (ts == "not_applicable") {
@@ -690,7 +736,7 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
           row["table_way"] = std::move(t);
         }
         row["corner"] = isCorner ? json(*isCorner) : json(nullptr);
-        row["second_floor_above"] = upper;
+        row["second_floor_above"] = above ? json(*above) : json(nullptr);
         if (!row["reasons"].empty() || best < -1e299) {
           row["status"] = "not_evaluated";
           ++notEvaluated;
@@ -763,7 +809,11 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
                     "どこかで 1/2 を超える時は全部の準耐力壁等を入れる（国住指第147号 第4 3）。",
                     "面材と筋かいの併用の壁（壁に 2 つの仕様を入れた壁）は、筋かいの差に補正値を足し、面材の差を足して A とした（告示1460号・"
                     "審査マニュアルに併用の一文は無い。金物製造者の技術資料の計算例と同じ形）。倍率は 7 を超えても実態の値（国住指第147号）。"
-                    "筋かいの倍率が柱の両側で同じ時は、面材の差の向きを決められないので、大きい方（|補正値|＋|面材の差|）。",
+                    "筋かいの倍率が柱の両側で同じ時は、面材の差の向きを決められないので、大きい方（|補正値|＋|面材の差|）。"
+                    "筋かいと面材がある柱では、力の向きごとに、筋かいを圧縮の時（倍率＋表3-14の片側の補正値の大きさ）と引張の時（倍率−同）に分けた"
+                    "左右の差も求め、上の A と比べて大きい方（筋かいと反対側の面材を打ち消し合わせない）。",
+                    "1階の柱の上に 2階があるかは、2階の耐力壁、2階の壁で囲まれた範囲、壁量の計算の 2階の平面の範囲、2階の柱の順に見る"
+                    "（L 字の 2階の欠けた所は「上に 2階なし」）。どれも無い柱は未評価。",
                     "併用の壁の入れ方：木造 › 木造の壁量... の耐力壁の行で、「仕様」に筋かい（または面材）、「併用の仕様（2つ目）」に面材"
                     "（または筋かい）を選ぶ（AI は set_wall_calculation の壁の spec と spec2。前の形の表の項目 combined も読める）。",
                     "H は壁量の計算の壁の横架材の上端間の高さ（3.2 m 以下は 2.7 m）。",

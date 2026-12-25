@@ -446,7 +446,7 @@ std::vector<SiteOverhang> siteOverhangs(const Document& document) {
     const auto kind = o.attributes.find("kind");
     if (kind == o.attributes.end() || o.id == site->outline || o.shape.IsNull() || !document.isVisible(o.id)) continue;
     const std::string& k = kind->second;
-    if (k != "roof" && k != "canopy" && k != "balcony" && k != "baywindow" && k != "wall") continue;
+    if (k != "roof" && k != "canopy" && k != "balcony" && k != "baywindow" && k != "wall" && k != "porch") continue;  // porch: lane houses3 (家 B-7)
     // Lane bugfix2 (コードレビュー 24): the part's corners and points along its edges (a roof's edge across a 旗竿地's
     // inner corner has no corner of its own outside).
     std::vector<gp_Pnt> points;
@@ -482,7 +482,7 @@ std::vector<SiteOverhang> siteOverhangs(const Document& document) {
 }
 
 std::string siteOverhangText(const SiteOverhang& s) {
-  const std::string what = s.kind == "roof" ? "屋根" : s.kind == "canopy" ? "庇" : s.kind == "balcony" ? "バルコニー" : s.kind == "baywindow" ? "出窓" : "壁";
+  const std::string what = s.kind == "roof" ? "屋根" : s.kind == "canopy" ? "庇" : s.kind == "balcony" ? "バルコニー" : s.kind == "baywindow" ? "出窓" : s.kind == "porch" ? "ポーチ・外の段" : "壁";
   char mm[32];
   std::snprintf(mm, sizeof mm, "%.0f", s.overMm);
   return what + "「" + s.name + "」が" + (s.road ? "道路境界線" : "隣地境界線") + "（敷地の辺 " + std::to_string(s.edge + 1) + "）を " + mm +
@@ -496,6 +496,7 @@ std::string drawingFindingSeverity(const std::string& kind) {
       "off_paper",          "does_not_fit",      "tiny_text",         "text_on_text",     "frame_through_roof",
       "mark_not_in_legend", "structure_missing", "statement_missing", "drawing_off_paper", "height_mismatch",
       "ventilation_short",  // lane auditfix2 (令第20条の8)
+      "coverage_over",      // lane houses3 (法第53条)
       "wind_area_short", "member_in_opening",  // lane auditfix1
       "outside_rule",  // lane review10: a 規定外 row of the set's own tables (基礎の構造方法 告示1347号, 柱の小径 令第43条)
       "over_site_boundary"};  // lane drawcheck §12: a road's side (a neighbour's: warning, given with the finding)
@@ -1244,7 +1245,8 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
           const Main* found = nullptr;
           if (contains(face.title, "第二面") || contains(face.title, "第三面"))
             for (const Main& m : kMain)
-              if (!found && contains(item, m.words) && contains(item, m.also)) found = &m;
+              // (lane houses3: 「氏名のフリガナ」 is not the 氏名: a name given was told to be missing)
+              if (!found && contains(item, m.words) && contains(item, m.also) && !contains(item, "フリガナ")) found = &m;
           if (!found) {
             if (++rest <= 6) others += (others.empty() ? "" : "・") + item;
           } else if (seen.insert(found->what).second) {
@@ -1267,6 +1269,25 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
             "確認申請書のほかの欄が " + std::to_string(rest) + " か所 未入力です：" + others + (rest > 6 ? " ほか" : "") +
                 "。計画概要の項目・構造と防火の仕様で入れるか、申請書に書きます。",
             "申請書のほかの欄", kForm, std::nullopt, 0.0, "warning");
+    }
+    // Lane houses3 (家 C-4): the 建蔽率 over its limit was told by no check.
+    if (const std::string over = coverageExceeded(document); !over.empty()) {
+      const auto where = sheetsWhere([](const std::string& b) { return contains(b, "計画概要"); });
+      add(where.empty() ? DrawingSetFinding::kWholeSet : where.front(), "coverage_over", over, "建蔽率", "建築基準法 第53条");
+    }
+    // Lane houses3 (家 B-8): a 居室 short of daylight by the factors given: the 開口の表 said so, the check nothing. Under 1/10 it
+    // stops; from 1/10 to 1/7 the minister's measures may do (not looked at here).
+    {
+      const auto light = sheetsWhere([](const std::string& b) { return contains(b, "採光"); });
+      for (const RoomOpeningInput& r : roomOpeningInputs(document).rooms) {
+        const RoomDaylightCheck check = roomDaylightCheck(r);
+        if (check.daylightState != "参考値を外れる") continue;
+        const bool paired = !r.room.joinedWith.empty() && !r.pairedName.empty();
+        const double floor = r.room.centreArea + (paired ? r.pairedFloor : 0.0), area = r.daylightArea + (paired ? r.pairedDaylight : 0.0);
+        add(light.empty() ? DrawingSetFinding::kWholeSet : light.front(), "daylight_short",
+            "室「" + r.room.name + "」の採光が足りません：" + check.daylightText + "。窓を大きくする・隣地から離す・上の階や軒の出を見直します。", r.room.name,
+            "建築基準法 第28条第1項、施行令 第19条第3項・第20条", std::nullopt, 0.0, area < floor / 10.0 ? "error" : "warning");
+      }
     }
     // A-2: a ventilation unit short of what its rooms need.
     const auto air = sheetsWhere([](const std::string& b) { return contains(b, "必要換気量の計算") || contains(b, "換気経路の表"); });

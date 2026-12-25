@@ -4604,7 +4604,7 @@ const std::vector<CommandDef>& commands() {
        "'width' along the wall (default the door's width + 600; ground + 200), 'depth' out from the wall's face (default "
        "910; ground 600), 'shift' (its middle from the door's middle, along the wall, + to the right seen from outside), "
        "'top' (z of its floor; default the earth floor's (土間) just behind the door, else the door's foot - 180; ground: "
-       "one rise under the door's foot), 'ground' (z; default the level named GL, else 0), 'steps' (treads in front; "
+       "one rise under the door's foot), 'ground' (z; default the ground at the door by the site's measured points (set_site_ground), else the level named GL, else 0), 'steps' (treads in front; "
        "default as many as keep each rise at 180 or less), 'tread' (300), 'posts': front_corners, none or [[along, out], "
        "...] (from its middle and the wall's face; [along, out, true] a wing wall from the face out to 'out'), "
        "'wing_walls': left / right / both / none (袖壁 along its sides), 'post_size' (105), 'wall_thickness' (120), "
@@ -9154,7 +9154,9 @@ const std::vector<CommandDef>& commands() {
            const std::string section = text(a, "section");
            if (section == "work_order") return json{{"section", section}, {"markdown", help::workOrderMarkdown()}};
            const json data = json::parse(construction::guideData(system, patch));
-           if (!data.contains(section)) throw ApiError("no section '" + section + "' in the guide");
+           if (!data.contains(section))  // lane houses3: the ones there are, so that the next call is right
+             throw ApiError("no section '" + section + "' in the guide: work_order, roles, sections, presets, recipes, hardware, "
+                            "checks, outputs or wall_tables (a command's own use is in its description)");
            return json{{"section", section}, {"data", data.at(section)}};
          }
          return json{{"data", json::parse(construction::guideData(system, patch))},

@@ -282,8 +282,13 @@ void entranceFits(const Document& document, std::vector<SiteFit>& out) {
     if (e.whole) continue;  // a room that is an earth floor all over (a 土間の台所) is meant so
     std::vector<ObjectId> ids;
     std::string names;
+    // Lane houses3 (家 B-4): up to the next floor, not 2,900 up: a kitchen of the second storey (its floor 2,850 up) over the
+    // entrance was told to stand on the entrance's earth floor.
+    double most = 2900.0;
+    for (const FloorLevel& l : document.settings().levels)
+      if (isFloorLevelName(l.name) && l.elevation > e.floorZ + 1000.0) most = std::min(most, l.elevation - 300.0 - e.floorZ);
     const auto told = [&](const ObjectId& id, const gp_Pnt& p, const std::string& word) {
-      if (std::abs(p.Z() - e.floorZ) > 2900.0 || p.Z() < e.floorZ - 600.0 || !inside(e.outline, p.X(), p.Y())) return;
+      if (p.Z() - e.floorZ > most || p.Z() < e.floorZ - 600.0 || !inside(e.outline, p.X(), p.Y())) return;
       ids.push_back(id);
       if (!has(names, word)) names += (names.empty() ? "" : "・") + word;
     };

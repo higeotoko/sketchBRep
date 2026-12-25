@@ -7720,7 +7720,9 @@ std::vector<Modeler::ElementTypeDefinition> Modeler::elementTypes() const {
   return out;
 }
 
-std::vector<double> Modeler::typeLayerDepths(const Document& document, const Object& element) {
+// The layers of a slab's or roof's type, down from its top (their lower edges, the last one its underside); empty when it has
+// none or they no longer add up to its thickness.
+static std::vector<double> typeLayerEdges(const Document& document, const Object& element) {
   const std::string kind = attributeOf(element, "kind");
   if (kind != "slab" && kind != "roof") return {};
   const std::string name = attributeOf(element, kTypeName);
@@ -7732,8 +7734,7 @@ std::vector<double> Modeler::typeLayerDepths(const Document& document, const Obj
   std::vector<double> depths;
   double sum = 0.0;
   for (const auto& l : entry.at("layers")) depths.push_back(sum += l.value("thickness", 0.0));
-  if (depths.size() < 2) return {};
-  depths.pop_back();
+  if (depths.empty()) return {};
   double thickness = 0.0;
   if (kind == "roof") {
     // Across the slope, as the roof was made.
@@ -7748,6 +7749,12 @@ std::vector<double> Modeler::typeLayerDepths(const Document& document, const Obj
     thickness = b.CornerMax().Z() - b.CornerMin().Z();
   }
   if (std::abs(thickness - sum) > 0.5) return {};
+  return depths;
+}
+
+std::vector<double> Modeler::typeLayerDepths(const Document& document, const Object& element) {
+  std::vector<double> depths = typeLayerEdges(document, element);
+  if (!depths.empty()) depths.pop_back();  // the lines between two layers: none in one of a single layer
   return depths;
 }
 
@@ -10112,8 +10119,12 @@ std::optional<Modeler::LayerUsage> Modeler::layerUsage(const Document& document,
   LayerUsage usage;
   if (kind == "wall") {
     const auto w = wallBand(document, element);
-    if (!w || layerAcross(*w).empty()) return std::nullopt;  // none, or they no longer add up
+    if (!w) return std::nullopt;
     const nlohmann::json layers = nlohmann::json::parse(attributeOf(element, "wall_layers"), nullptr, false);
+    // Lane houses3 (家 B-6): one layer has no line between two, and is a build-up all the same.
+    const bool single = layers.is_array() && layers.size() == 1 && element.attributes.count("wall_outside") &&
+                        std::abs(layers[0].value("thickness", 0.0) - (w->right + w->leftExt)) <= 1.0;
+    if (!single && layerAcross(*w).empty()) return std::nullopt;  // none, or they no longer add up
     for (const auto& l : layers) usage.layers.push_back({l.value("name", std::string()), l.value("thickness", 0.0)});
     usage.wall = true;
     usage.setName = attributeOf(element, "wall_type_name");
@@ -10125,7 +10136,8 @@ std::optional<Modeler::LayerUsage> Modeler::layerUsage(const Document& document,
     return usage;
   }
   if (kind != "slab" && kind != "roof") return std::nullopt;
-  if (typeLayerDepths(document, element).empty()) return std::nullopt;
+  // Lane houses3 (家 B-6): one layer is a build-up too (a floor of 24 mm plywood alone was written 「構成 未入力」).
+  if (typeLayerEdges(document, element).empty()) return std::nullopt;
   const std::string name = attributeOf(element, kTypeName);
   const nlohmann::json reg = typeRegister(document);
   for (const auto& l : reg.at(name).at("layers")) usage.layers.push_back({l.value("name", std::string()), l.value("thickness", 0.0)});

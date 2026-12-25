@@ -16,7 +16,9 @@
 #include <gp_Lin.hxx>
 #include <nlohmann/json.hpp>
 
+#include "sbr/doc/Document.h"
 #include "sbr/doc/EarthFloor.h"
+#include "sbr/doc/GroundLevel.h"  // lane houses3
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Region.h"
 #include "sbr/geom/Measure.h"
@@ -132,6 +134,33 @@ double groundOf(const Document& document) {
     if (isGroundLevelName(l.name)) return l.elevation;
   return 0.0;
 }
+// Lane houses3 (家 D-7): the ground at a plan point by the 接地外周's measured points (the nearest place on it), when their datum's
+// height in the model is given; else the GL. On a site out of level a porch made from the GL hung 0.9 m over the ground.
+double groundAt(const Document& document, double x, double y) {
+  const double gl = groundOf(document);
+  const auto& site = document.settings().siteBoundary;
+  if (!site || !site->ground || !site->ground->datumZ) return gl;
+  const GroundLevelStudy study = groundLevelStudy(document);
+  if (!study.report) return gl;
+  const SiteGroundReport& r = *study.report;
+  double best = 1e300, z = gl;
+  for (std::size_t i = 0; i < r.vertices.size() && r.heightsMm.size() == r.vertices.size(); ++i) {
+    const std::size_t j = (i + 1) % r.vertices.size();
+    const double ax = r.vertices[i].X(), ay = r.vertices[i].Y(), dx = r.vertices[j].X() - ax, dy = r.vertices[j].Y() - ay;
+    const double l2 = dx * dx + dy * dy;
+    const double t = l2 > 1e-9 ? std::clamp(((x - ax) * dx + (y - ay) * dy) / l2, 0.0, 1.0) : 0.0;
+    const double away = std::hypot(x - ax - t * dx, y - ay - t * dy);
+    if (away < best) best = away, z = *site->ground->datumZ + r.heightsMm[i] * (1 - t) + r.heightsMm[j] * t;
+  }
+  return std::round(z);
+}
+// 「GL+360」, and the ground at its foot where that is not the GL.
+std::string porchHeightWords(const PorchInfo& p) {
+  std::string s = porchLevelText(p.topZ, p.glZ, "GL");
+  if (std::abs(p.groundZ - p.glZ) >= 1.0) s += "、足元の地盤 " + porchLevelText(p.groundZ, p.glZ, "GL");
+  return s;
+}
+std::string porchFootWords(const PorchInfo& p) { return std::abs(p.groundZ - p.glZ) >= 1.0 ? "足元の地盤" : "GL"; }
 // The canopy over the door (made by make_canopy over the same opening), or the one named.
 const Object* canopyFor(const Document& document, const ObjectId& host, const std::string& openingId, const std::string& named) {
   if (!named.empty()) {
@@ -294,6 +323,7 @@ std::optional<PorchInfo> porchOf(const Document& document, const Object& o) {
   p.behind = j.value("behind", 0.0);
   p.rise = j.value("rise", 0.0);
   p.groundZ = j.value("ground_z", 0.0);
+  p.glZ = groundOf(document);
   p.topZ = j.value("top_z", 0.0);
   p.floorLevel = j.value("fl", p.topZ);
   p.spec.top = p.topZ;
@@ -686,7 +716,7 @@ Result<Built> build(const Document& document, PorchSpec s) {
     return R::failure("Posts are 60 to 400, wing walls 60 to 300 thick");
   if (s.recessWidth < 0.0 || s.recessDepth < 0.0) return R::failure("The recess's sizes are 0 or more");
   if (onGround && (!s.posts.empty() || s.enclosed)) return R::failure("Steps on the ground have no posts, walls or enclosure");
-  b.ground = s.ground ? *s.ground : groundOf(document);
+  b.ground = s.ground ? *s.ground : groundAt(document, door->info.center.X(), door->info.center.Y());
   const double doorFoot = door->info.bottom;
   if (s.top) {
     b.top = *s.top;
@@ -1198,7 +1228,7 @@ std::string porchSummary(const PorchInfo& p) {
   if (p.slope()) {  // lane porch2
     const double rise = p.topZ - p.groundZ;
     std::string s = "スロープ　幅 " + mm(p.spec.width) + " × 長さ " + mm(p.spec.length) + "　勾配 " + gradientText(p.spec.gradient) +
-                    "（高低差 " + mm(rise) + "：" + porchLevelText(p.topZ, p.groundZ, "GL") + " から GL へ）　" + p.spec.finish;
+                    "（高低差 " + mm(rise) + "：" + porchLevelText(p.topZ, p.glZ, "GL") + " から " + (std::abs(p.groundZ - p.glZ) >= 1.0 ? porchLevelText(p.groundZ, p.glZ, "GL") : std::string("GL")) + " へ）　" + p.spec.finish;
     const std::string rails = p.spec.rails == "none" ? "なし" : p.spec.rails == "both" ? "両側" : p.spec.rails == "outer" ? "外側"
                               : p.spec.rails == "wall" ? "壁側" : p.spec.rails == "left" ? "左" : "右";
     s += "\n手摺 " + rails + (p.spec.rails == "none" ? "" : "（高さ " + mm(p.spec.railHeight) + "）");
@@ -1207,9 +1237,11 @@ std::string porchSummary(const PorchInfo& p) {
     return s;
   }
   std::string s = typeLabel(p.spec.type) + "　" + mm(p.spec.width) + " × " + mm(p.spec.depth) + "　" +
-                  porchLevelText(p.topZ, p.groundZ, "GL") + "（" + porchLevelText(p.topZ, p.floorLevel, "FL") + "）　" + p.spec.finish;
+                  porchHeightWords(p) + "（" + porchLevelText(p.topZ, p.floorLevel, "FL") + "）　" + p.spec.finish;
   if (p.spec.steps > 0) s += "\n段 " + std::to_string(p.spec.steps) + "（蹴上 " + mm(p.rise) + "・踏面 " + mm(p.spec.tread) + "）";
-  else if (p.topZ - p.groundZ > 1.0) s += "\n段なし（GL から " + mm(p.topZ - p.groundZ) + " を 1 段で上がる）";
+  else if (p.topZ - p.groundZ > 300.0)  // lane houses3 (家 D-5): 1,310 mm is no one step: steps, or the stair beside it
+    s += "\n段なし（" + porchFootWords(p) + "から " + mm(p.topZ - p.groundZ) + " 上：段か外の階段で上がる）";
+  else if (p.topZ - p.groundZ > 1.0) s += "\n段なし（" + porchFootWords(p) + "から " + mm(p.topZ - p.groundZ) + " を 1 段で上がる）";
   int posts = 0, walls = 0;
   for (const PorchPost& q : p.spec.posts) (q.wall ? walls : posts) += 1;
   if (posts) s += "\n柱 " + std::to_string(posts) + " 本（" + mm(p.spec.postSize) + " 角）";
@@ -1233,7 +1265,7 @@ std::vector<PermitCheck> porchSiteChecks(const Document& document) {
     return out;
   }
   for (const PorchInfo& p : all) {
-    std::string details = porchSummary(p) + "\n配置図：輪郭（上面の投影）と高さ " + porchLevelText(p.topZ, p.groundZ, "GL") + " を描く。";
+    std::string details = porchSummary(p) + "\n配置図：輪郭（上面の投影）と高さ " + porchLevelText(p.topZ, p.glZ, "GL") + " を描く。";
     if (p.spec.type == "ground" || (p.canopy.empty() && p.roof.empty())) details += std::string("\n") + kGroundText + "。";
     for (const std::string& problem : p.problems) details += "\n" + problem;
     out.push_back({rowName(p), p.problems.empty() ? "入力済み" : "要確認", details, {p.id}, !p.problems.empty()});
@@ -1271,13 +1303,13 @@ std::vector<PermitCheck> porchRoofChecks(const Document& document) {
 std::vector<PermitCheck> porchElevationChecks(const Document& document) {
   std::vector<PermitCheck> out;
   for (const PorchInfo& p : porchesIn(document)) {
-    std::string details = "立面・断面に、ポーチの床（" + porchLevelText(p.topZ, p.groundZ, "GL") + "）と段がそのまま出ます。";
+    std::string details = "立面・断面に、ポーチの床（" + porchLevelText(p.topZ, p.glZ, "GL") + "）と段がそのまま出ます。";
     if (!p.spec.posts.empty())
       details += std::string(p.roof.empty() || !p.canopy.empty() ? "\n柱・袖壁も庇の下まで出ます。" : "\n柱・袖壁も主屋の屋根の下面まで出ます。") + "\n見る事：外壁の後退距離（法54条）のある敷地では、柱・袖壁の位置を後退線と照らす"
                  "（横浜市の取扱基準 5-6 は屋外階段・バルコニー等の外面を外壁の面とみなす。ポーチを名指しした項目は無い。"
                  "3 m 以下の緩和は令135条の22 第1号）。工程 10「外壁の後退距離（法54条）」の行で、柱・袖壁の面から境界線までを測って照らしている。";
     if (p.slope())  // lane porch2
-      details = "立面・断面に、スロープ（" + porchLevelText(p.topZ, p.groundZ, "GL") + " から GL へ " + gradientText(p.spec.gradient) +
+      details = "立面・断面に、スロープ（" + porchLevelText(p.topZ, p.glZ, "GL") + " から " + porchFootWords(p) + "へ " + gradientText(p.spec.gradient) +
                 "）と手摺・柱がそのまま出ます（柱は屋根の下面まで）。法令との照らし合わせは「" + p.name + "（法令）」の行。";
     else if (p.spec.steps > 0 || p.topZ - p.groundZ > 1.0)
       details += "\n段の蹴上・踏面は描くための値で、法令の値と照らしていない（屋外の段が令23条の表の対象かは読んでいない）。";
@@ -1363,7 +1395,7 @@ std::string porchesJson(const Document& document) {
     for (const PorchPost& q : p.spec.posts) posts.push_back({{"along", q.along}, {"out", q.out}, {"wall", q.wall}});
     json one{{"id", p.id}, {"name", p.name}, {"type", p.spec.type}, {"type_label", typeLabel(p.spec.type)}, {"host", p.spec.host},
              {"opening", p.spec.opening}, {"width", p.spec.width}, {"depth", p.spec.depth}, {"shift", p.spec.shift},
-             {"behind", p.behind}, {"top_z", p.topZ}, {"ground_z", p.groundZ}, {"gl_offset", p.topZ - p.groundZ}, {"fl_offset", p.topZ - p.floorLevel},
+             {"behind", p.behind}, {"top_z", p.topZ}, {"ground_z", p.groundZ}, {"gl_offset", p.topZ - p.glZ}, {"above_ground", p.topZ - p.groundZ}, {"fl_offset", p.topZ - p.floorLevel},
              {"steps", p.spec.steps}, {"rise", p.rise}, {"tread", p.spec.tread}, {"posts", posts}, {"post_size", p.spec.postSize},
              {"wall_thickness", p.spec.wallThickness}, {"enclosed", p.spec.enclosed},
              {"recess", {{"width", p.spec.recessWidth}, {"depth", p.spec.recessDepth}}}, {"canopy", p.canopy},
@@ -1482,7 +1514,7 @@ std::vector<draw::Item> porchItems(const Document& document, const draw::ViewSpe
       v1 = std::max(v1, a.Y());
     }
     const bool ground = p.spec.type == "ground";
-    const std::string gl = porchLevelText(p.topZ, p.groundZ, "GL");
+    const std::string gl = porchLevelText(p.topZ, p.glZ, "GL");  // lane houses3 (家 D-4): the drawings' GL, not the ground at its foot
     std::string words;
     if (site) words = (ground ? "段 " : "ポーチ ") + gl;
     else words = (ground ? "段（" : "ポーチ（") + p.spec.finish + "）" + gl + "（" + porchLevelText(p.topZ, p.floorLevel, "FL") + "）";

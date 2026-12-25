@@ -40,6 +40,10 @@ struct SeismicForce {
 };
 SeismicForce seismicForce(const Document& document);
 
+// Lane wallsafe1: the storeys of the model that are not among `elevations` (mm, the storeys a sum of weights is made of), each with why,
+// in words: walls stand on it and its floor area is not read, or it is read and was not asked for. Its weight is on every storey below it.
+std::vector<std::string> storeysLeftOut(const Document& document, const std::vector<double>& elevations);
+
 // The same with its working, as JSON text: {"status": ok | not_evaluated, "storeys": [{floor, name, elevation_mm, status,
 // w_kn, sum_kn, alpha, ai, ci, qi_kn, pi_kn, parts: [{part, name, amount, amount_unit, unit_weight, unit_weight_unit, kn,
 // basis}], missing: [text], lines: [text]}], "factors": {z, height, t, soil, rt, c0, heavy_snow: each {value, text,
