@@ -96,6 +96,7 @@ add_executable(sbr_core_tests
   test_calls1.cpp  # docs/lanes/calls1.md (lists in one call)
   test_fuzz1.cpp ../tools/fuzz/Sequence.cpp  # docs/lanes/fuzz1.md (commands one after another)
   test_mcpwalk1.cpp  # docs/lanes/mcpwalk1.md (the first house by the commands alone)
+  test_codereview4.cpp
   test_mcpaudit1.cpp  # docs/lanes/mcpaudit1.md (what only the screen could do)
   test_persona4.cpp  # docs/lanes/persona4.md (the persona re-check: N2-01・U-05, N2-02, F-07, N4-01, 法第52条第2項)
   test_persona5.cpp  # docs/lanes/persona5.md (the cut line's check: C-3, C-6, C-4)
