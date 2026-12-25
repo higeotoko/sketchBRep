@@ -1,4 +1,4 @@
-# レーン housemerge1：housefix1・housefix2・reviewfix1 を取り込める形に合わせる
+# レーン housemerge1：housefix1・housefix2・reviewfix1・houses3 を取り込める形に合わせる
 
 日付：2026-12-25　ブランチ：`lane/housemerge1`（`lane/codereview3` の a2ce84a7 から）
 
@@ -65,6 +65,19 @@
 
 **ノートの表と違えた所**：種類の表の、値ごとの行は review10 を勧めていたが、housefix1 にも同じ物があった（物の名前・断熱・登録した種類でも分ける）。こちらを残し、「寄棟はけらばを比べない」だけ review10 から入れた。
 
+### houses3 を合わせた分
+
+`origin/lane/houses3`（4d4baaed、wallsafe1 を含む）を merge した。その CI（51705167019）は、計算テストの赤が golden の 1 本だけ、GUI 116 本は全部緑。
+
+| ぶつかった所 | 解き方 |
+|---|---|
+| 面積の表の容積率の限度（`DraftTables.cpp`） | houses3 の方。中身は sheeteyes1 と同じで、建蔽率の緩和後の値も見る |
+| 日影規制の「対象外」（`ShadowRegulation.cpp`） | 両方。都道府県の条例だけの時の断りと、片流れの高い側の断りを、それぞれ見る（両方当たれば両方書く） |
+| 四分割の表 | 側の言い方は `stripSideWord`、充足率・壁率比の書き方は wallsafe1 |
+| 断面の測点の地面（`Drawing.cpp`）、include、`tests/CMakeLists.txt` | 両方 |
+
+`tests/data/wallsafe1_examples.json`：例題 E・F・G・N の 1 階 Y の必要壁量が控えと違い、4 本が赤になった。base483 で例題の見付面積の入力を保存し直した後も、控えが前の値だったため（例：E 27.455 → 28.03 m）。base485 の e9f1c5cd と同じ中身にした。
+
 ## 6. golden で変わる紙（commit していない）
 
 base483 の golden と比べて 6 枚。どれも元の枝の狙った変化で、ほかの差は無い。
@@ -83,11 +96,29 @@ base483 の golden と比べて 6 枚。どれも元の枝の狙った変化で�
 - 計算テスト（Windows、全件）：
   - base483＋housefix1・2（37f77aee）：2,623 本。赤は golden と、注の数え方が base483 と合わない `Housefix2.TheRangeHoodIsOnItsWall` の 2 本。後の方はテストを直し、次の版で緑。
   - reviewfix1 も合わせた版（c332d496）：2,642 本。緑 2,620・飛ばし 21・赤 1（golden、§6 の 6 枚）。
-- GUI 自動確認（c332d496）：関係する 14 個の GUI テストの実行ファイルが緑。`sbr_gui_tests` は図面・構造・室・申請などの名前の物だけ回して緑。
+  - houses3 も合わせた版（9a2fb1b3）：2,684 本。緑 2,658・飛ばし 21・赤 5（golden と、上の控えの 4 本）。控えを直した後に `WallSafe1` の全部と golden を回し、赤は golden だけ。その後の全件は回していない。
+- CI（Linux、4e44c413 ＝ base483＋housefix1・2）：赤は golden だけ。GUI 117 本は全部緑。最後の版の CI は待っていない。
+- GUI 自動確認（c332d496 と 9a2fb1b3 の両方）：関係する 14 個の GUI テストの実行ファイルが緑。`sbr_gui_tests` は図面・構造・室・申請などの名前の物だけ回して緑。
 - Windows 実機確認（人の操作）・直した紙を絵で見る事：していない。
 - `portable_cpp.py`：a2ce84a7 から変えたファイルで 0 件。
 
-## 8. 残り（直していない）
+## 8. base485（c813b3db）へ入れる時のぶつかり（まだ合わせていない）
+
+`git merge-tree` で 8 ファイル。主な相手は drawpolish3。案：
+
+| 所 | 案 |
+|---|---|
+| `BeamCheck.cpp`（2 か所） | こちら `sagDenominatorText`。残った `sagDenominator` は消す |
+| `Drawing.cpp` 記号の無い柱の注 | こちら `otherColumnNote`。両方残すと、留め方を入れた家でも「未入力」と言う |
+| `Drawing.cpp` 「大引 @3640」 | 同じ不具合を別々に直した物。条件を両方（`sideBySide` と `alone`）かけるのが無難 |
+| `InteriorDetailSheets.cpp` | 両方（`proposed` を足す。`fixtures` は 1 つ） |
+| `RoofPlan.cpp` けらばの注 | どちらか 1 つ |
+| `Schedules.cpp` 部材符号表 | `completeMemberMarks` は、いつも呼ぶ方。短い小屋束の注は housefix1 にも有る（材の幅より短い物）ので、100 mm の注は外す |
+| `SpecSheet.cpp` | 両方（小屋裏換気の行＋新しい軒天、土間の床の行＋新しい壁） |
+| `WorkSetWords.cpp` | 納まらない物の行はどちらか 1 つ。houses3 と drawpolish3 のテストを両方通す方を選ぶ |
+| `test_sitefix3.cpp` | 注の字だけの違い |
+
+## 9. 残り（直していない）
 
 - 上の階の床（スラブ）を足した・消した時は、次に壁・室・階段などを触るまで、階段の角の天井が古いまま（`followCeilings` が見る物に床が無い）。
 - `Housefix1.JoinedMembersHaveNoShortPieces` は 600 mm 以上しか見ていない（決まりは 910）。
