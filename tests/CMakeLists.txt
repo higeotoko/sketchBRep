@@ -223,6 +223,7 @@ add_executable(sbr_core_tests
   test_command_api_files.cpp
   test_ifc_export.cpp
   test_exchange1.cpp  # docs/lanes/exchange1.md
+  test_exchange2.cpp  # docs/lanes/exchange2.md
   test_level_attachment.cpp
   test_wall_types.cpp
   test_structural_diagnostics.cpp
