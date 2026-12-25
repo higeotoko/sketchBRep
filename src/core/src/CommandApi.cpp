@@ -9403,8 +9403,8 @@ const std::vector<CommandDef>& commands() {
          return json{{"outline", boundary.outline}, {"area_m2", geometry.areaMm2 / 1e6}};
        }},
       {"set_site_road",
-       "Attach road facts to one outer edge of the assigned site boundary ('start' / 'end': [x, y] or [x, y, z]). Edge endpoints are model points "
-       "in mm; width_m and frontage_m are confirmed measurements in metres and may be omitted. "
+       "Attach road facts to one outer edge of the assigned site boundary. Edge endpoints 'start' / 'end' are model points "
+       "[x, y] or [x, y, z] in mm (z 0 when left out); width_m and frontage_m are confirmed measurements in metres and may be omitted. "
        "surface_z: the road surface's height at its centre (前面道路の路面の中心の高さ), model Z in mm: written on the site "
        "plan (高低差) and the sections; omitted, the height study's figure is used where it can be, else 未入力 is written. "
        "docs/369: a corner site (角地) has more than one road: 'another': true adds the road on its own edge (a road "
@@ -9414,9 +9414,12 @@ const std::vector<CommandDef>& commands() {
                "kind": {"type": "string"}, "source": {"type": "string"}, "width_m": {"type": "number"},
                "frontage_m": {"type": "number"}, "surface_z": {"type": ["number", "null"]}, "clear": {"type": "boolean"},
                "another": {"type": "boolean"}}}),
-       [](doc::Modeler& m, const json& a) {
+       [](doc::Modeler& m, const json& given) {
+         json a = given;
+         for (const char* key : {"start", "end"})  // lane mcpwalk1: as set_site_boundary's points
+           if (a.contains(key) && a[key].is_array() && a[key].size() == 2) a[key].push_back(0.0);
          if (a.value("clear", false)) {
-           if (a.contains("start") || a.contains("end")) must(m.clearSiteRoadAt({boundaryPoint(m.document(), a, "start"), boundaryPoint(m.document(), a, "end")}));
+           if (a.contains("start") || a.contains("end")) must(m.clearSiteRoadAt({point(a, "start"), point(a, "end")}));
            else m.clearSiteRoad();
          } else {
            doc::SiteRoad road;
@@ -9425,7 +9428,7 @@ const std::vector<CommandDef>& commands() {
            road.widthMm = numberOr(a, "width_m", 0.0) * 1000.0;
            road.frontageMm = numberOr(a, "frontage_m", 0.0) * 1000.0;
            if (a.contains("surface_z") && !a.at("surface_z").is_null()) road.surfaceZ = number(a, "surface_z");
-           must(m.setSiteRoad({boundaryPoint(m.document(), a, "start"), boundaryPoint(m.document(), a, "end")}, std::move(road), a.value("another", false)));
+           must(m.setSiteRoad({point(a, "start"), point(a, "end")}, std::move(road), a.value("another", false)));
          }
          return json::object();
        }},
