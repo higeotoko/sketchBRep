@@ -676,12 +676,14 @@ void MainWindow::buildUi() {
     userTyping_ = true;
     measurementFresh_ = false;
     measurement_->insert(QString(c));
+    showTyped();
   });
   connect(viewport_, &Viewport::measurementText, this, [this](const QString& text) {
     if (!userTyping_ || measurementFresh_) measurement_->clear();
     userTyping_ = true;
     measurementFresh_ = false;
     measurement_->insert(text);
+    showTyped();
   });
   connect(viewport_, &Viewport::measurementBackspace, this, [this] {
     if (measurementFresh_) {
@@ -691,6 +693,21 @@ void MainWindow::buildUi() {
     } else if (userTyping_) {
       measurement_->backspace();
     }
+    showTyped();
+  });
+  // Lane modeltools1: a number typed, then a click instead of Enter: it stayed in the box and the next number was typed
+  // behind it ("4" left over, then 3000: 43000). A name or a note typed is entered; a number is dropped, the click counts.
+  connect(viewport_, &Viewport::aboutToClick, this, [this] {
+    if (!userTyping_) return;
+    if (active_ && (active_->waitsForWords() || active_ == textTool_.get()) && measurement_->isModified() &&
+        !measurement_->text().trimmed().isEmpty()) {
+      commitMeasurement();
+      return;
+    }
+    userTyping_ = false;
+    measurementFresh_ = true;
+    shownValue_ = measurement_->text();
+    viewport_->setTipValue(QString());
   });
   connect(viewport_, &Viewport::measurementCommit, this, &MainWindow::commitMeasurement);
   connect(viewport_, &Viewport::toolInput, this, &MainWindow::refreshConstraints);
@@ -710,6 +727,8 @@ void MainWindow::buildUi() {
   });
   connect(viewport_, &Viewport::escapePressed, this, [this] {
     userTyping_ = false;
+    shownValue_ = measurement_->text();
+    viewport_->setTipValue(QString());
     if (active_ == selectTool_.get() && !modeler_.activeGroup().empty()) {
       exitGroup();
       return;
@@ -4927,6 +4946,10 @@ void MainWindow::refreshConstraints() {
   const QString text = active_ ? active_->constraintText() : QString();
   constraintLabel_->setText(text);
   constraintLabel_->setVisible(!text.isEmpty());
+  // Lane modeltools1
+  const bool drawing = active_ && active_->underway();
+  if (!userTyping_ && !drawing) viewport_->setTipValue(QString());
+  if (drawing != drawingShown_) showUndoState();
 }
 
 QString MainWindow::constraintText() const { return constraintLabel_ ? constraintLabel_->text() : QString(); }
@@ -4964,7 +4987,11 @@ void MainWindow::setMeasurement(const QString& label, const QString& value) {
   measurementLabel_->setText(label);
   if (userTyping_) return;
   const auto [shown, unit] = splitUnit(label, value);
+  // Lane modeltools1: the size also by the cursor while something is being drawn.
+  const bool drawing = active_ && active_->underway() && !shown.isEmpty();
+  viewport_->setTipValue(!drawing ? QString() : unit.isEmpty() || unit == QStringLiteral("°") ? shown + unit : shown + QStringLiteral(" ") + unit);
   measurement_->setText(shown);
+  shownValue_ = measurement_->text();
   measurementUnit_->setText(shown.isEmpty() && label.isEmpty() ? QString() : unit);
   measurementFresh_ = !shown.isEmpty();
 }
@@ -5295,7 +5322,19 @@ void MainWindow::refreshPanels() {
       }
     if (!area.IsNull() || viewport_->selectedRoomAreaShown()) viewport_->setSelectedRoomArea(area);
   }
+  showUndoState();
+}
+
+void MainWindow::showUndoState() {
+  if (!undoAction_ || !redoAction_) return;
   const auto& h = modeler_.history();
+  drawingShown_ = active_ && active_->underway();
+  if (drawingShown_) {  // lane modeltools1: Ctrl+Z takes back from what is being drawn, also before anything was made
+    undoAction_->setEnabled(true);
+    undoAction_->setText(tr("元に戻す: 作図の途中"));
+    redoAction_->setEnabled(false);
+    return;
+  }
   undoAction_->setEnabled(h.canUndo());
   redoAction_->setEnabled(h.canRedo());
   undoAction_->setText(h.canUndo() ? tr("元に戻す: %1").arg(stepName(h.undoName()))
@@ -8259,7 +8298,10 @@ bool MainWindow::alignSelection(int axis, int edge) {
 }
 
 void MainWindow::commitMeasurement() {
-  const bool typed = userTyping_;
+  // Lane modeltools1: a value set in the box without keys counts as typed too (only for the line, whose bare Enter is new).
+  const bool typed = userTyping_ || (active_ == lineTool_.get() && measurement_->text() != shownValue_);
+  shownValue_ = measurement_->text();
+  viewport_->setTipValue(QString());
   QString text = measurement_->text().trimmed();
   // Typed with a Japanese IME: full-width digits, signs and unit letters
   // and the ideographic comma read as the plain ones ("３０００，" =
@@ -8277,10 +8319,11 @@ void MainWindow::commitMeasurement() {
   userTyping_ = false;
   // Enter without typing finishes a wall run / slab outline (the box only
   // shows the current length then).
-  if (!typed && (active_ == wallTool_.get() || active_ == slabTool_.get() || active_ == roofTool_.get() || active_ == stairTool_.get() ||
+  if (!typed && (active_ == lineTool_.get() || active_ == wallTool_.get() || active_ == slabTool_.get() || active_ == roofTool_.get() || active_ == stairTool_.get() ||
                  active_ == memberTool_.get() || active_ == fenceTool_.get() || active_ == pipeRunTool_.get() ||
                  dynamic_cast<SurfaceTool*>(active_))) {
     viewport_->toolCall([&] { active_->applyMeasurement(QString()); });
+    refreshConstraints();
     viewport_->setFocus();
     return;
   }
@@ -8290,7 +8333,58 @@ void MainWindow::commitMeasurement() {
   viewport_->setFocus();
 }
 
+void MainWindow::showTyped() {
+  viewport_->setTipValue(measurement_->text().isEmpty() ? QString() : tr("入力 %1").arg(measurement_->text()));
+}
+
+bool MainWindow::takeBackInput() {
+  if (!active_ || !active_->underway()) return false;
+  userTyping_ = false;
+  measurementFresh_ = true;  // a number half typed goes with it
+  shownValue_ = measurement_->text();
+  viewport_->setTipValue(QString());
+  if (!active_->takeBackPoint()) {
+    dropInput();
+    setStatus(tr("いまの操作をやめました（もう一度 Ctrl+Z で、その前の操作を戻します）"));
+  }
+  refreshConstraints();
+  return true;
+}
+
+void MainWindow::dropInput() {
+  if (!active_) return;
+  userTyping_ = false;
+  // Point by point first: the line's cancel keeps what was drawn.
+  for (int guard = 0; guard < 10000 && active_->underway() && active_->takeBackPoint(); ++guard) {}
+  active_->cancel();
+  active_->activate();
+  refreshConstraints();
+}
+
+QMenu* MainWindow::buildDrawingMenu() {
+  auto* menu = new QMenu(this);
+  menu->setObjectName(QStringLiteral("drawingMenu"));
+  if (active_->canFinishHere()) {
+    menu->addAction(tr("ここで終える（Enter）"), this, [this] {
+      if (!active_ || !active_->canFinishHere()) return;
+      userTyping_ = false;
+      shownValue_ = measurement_->text();
+      QKeyEvent key(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);  // as the key does it, each tool its own way
+      QApplication::sendEvent(viewport_, &key);
+    })->setObjectName(QStringLiteral("drawingFinishAction"));
+  }
+  menu->addAction(tr("1 つ戻す（Ctrl+Z）"), this, [this] { takeBackInput(); })
+      ->setObjectName(QStringLiteral("drawingBackAction"));
+  menu->addAction(tr("やめる"), this, [this] { dropInput(); })->setObjectName(QStringLiteral("drawingDropAction"));
+  menu->addSeparator();
+  menu->addAction(tr("全体表示"), this, [this] { viewport_->fitAll(); });
+  return menu;
+}
+
 void MainWindow::undo() {
+  // Lane modeltools1: while something is being drawn, Ctrl+Z is about that: it used to drop all of it and undo the step
+  // before as well.
+  if (takeBackInput()) return;
   if (active_) active_->cancel();
   modeler_.undo();
   syncEditContext();
@@ -8298,6 +8392,10 @@ void MainWindow::undo() {
 }
 
 void MainWindow::redo() {
+  if (active_ && active_->underway()) {  // lane modeltools1: a line half drawn was kept, and what was to be redone was gone
+    setStatus(tr("作図の途中です。Enter で終えるか Esc でやめてから、やり直します"));
+    return;
+  }
   if (active_) active_->cancel();
   modeler_.redo();
   syncEditContext();
@@ -8474,6 +8572,8 @@ void MainWindow::explodeSelection() {
 }
 
 QMenu* MainWindow::buildContextMenu(const QPoint& pos) {
+  // Lane modeltools1: while drawing, what to do with it; not the menu (and the selection) of whatever lies under the cursor.
+  if (active_ && active_->underway()) return buildDrawingMenu();
   auto* menu = new QMenu(this);
   const doc::Document& document = modeler_.document();
   // What was right-clicked, at the level being edited (a group / component

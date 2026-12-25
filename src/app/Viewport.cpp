@@ -44,6 +44,7 @@
 #include <TopoDS_Iterator.hxx>
 
 #include <algorithm>
+#include <utility>
 #include <string_view>
 #include <cmath>
 
@@ -78,6 +79,7 @@
 #include <SelectMgr_ViewerSelector.hxx>
 #include <StdSelect_BRepOwner.hxx>
 #include <StdSelect_ViewerSelector3d.hxx>
+#include <BRepTools.hxx>
 #include <TopExp.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <ShapeAnalysis_FreeBounds.hxx>
@@ -445,7 +447,12 @@ void Viewport::mousePressEvent(QMouseEvent* event) {
     return;
   }
   if (event->button() == Qt::LeftButton && tool_) {
+    typing_ = false;
+    emit aboutToClick();
+    const bool before = tool_->underway();
     toolCall([&] { tool_->mousePress(ToolEvent{event->position().toPoint(), event->modifiers()}); });
+    drawPress_.reset();
+    if (!before && tool_ && tool_->drawsByDragging()) drawPress_ = event->position().toPoint();
     emit toolInput();
   }
 }
@@ -492,6 +499,11 @@ void Viewport::mouseReleaseEvent(QMouseEvent* event) {
   }
   if (event->button() == Qt::LeftButton && tool_) {
     toolCall([&] { tool_->mouseRelease(ToolEvent{event->position().toPoint(), event->modifiers()}); });
+    // Lane modeltools1 (SketchUp): begun by this press and let go elsewhere: drawn by dragging. A click that shook a little
+    // stays a click.
+    const std::optional<QPoint> pressed = std::exchange(drawPress_, std::nullopt);
+    if (pressed && tool_ && tool_->drawsByDragging() && (event->position().toPoint() - *pressed).manhattanLength() >= 12)
+      toolCall([&] { tool_->mousePress(ToolEvent{event->position().toPoint(), event->modifiers()}); });
     emit toolInput();
   }
 }
@@ -515,6 +527,7 @@ void Viewport::mouseMoveEvent(QMouseEvent* event) {
     redraw();
     return;
   }
+  snapCursor_ = pos;  // the label by the cursor follows it for the tools that do not snap too
   if (tool_) toolCall([&] { tool_->mouseMove(ToolEvent{pos, event->modifiers()}); });
 }
 
@@ -678,6 +691,7 @@ void Viewport::logWheel(const QWheelEvent* event, double notches) {
 void Viewport::setTool(Tool* tool) {
   tool_ = tool;
   typing_ = false;
+  drawPress_.reset();
   setAttribute(Qt::WA_InputMethodEnabled, tool && tool->takesText());
 }
 
@@ -3122,7 +3136,26 @@ void Viewport::showSnap(const snap::SnapResult& result, std::optional<gp_Pnt> an
     }
   }
   // The label: the name of this very result, next to the cursor.
-  const QString text = !result.valid() ? QString() : !label.isEmpty() ? label : snapLabel(result.kind);
+  snapTipText_ = !result.valid() ? QString() : !label.isEmpty() ? label : snapLabel(result.kind);
+  snapTipFrom_.reset();
+  if (anchor) snapTipFrom_ = toWidget(*anchor);
+  if (!snapTipText_.isEmpty()) snapTipPoint_ = result.point;
+  placeTip();
+  redraw();
+}
+
+void Viewport::setTipValue(const QString& value) {
+  if (value == tipValue_ && (value.isEmpty() || (snapTip_ && snapTip_->isVisible()))) return;
+  tipValue_ = value;
+  placeTip();
+}
+
+// The label by the cursor: the snap's name, the size being drawn, or both.
+void Viewport::placeTip() {
+  const bool named = !snapTipText_.isEmpty();
+  const QString text = named && !tipValue_.isEmpty() ? snapTipText_ + QStringLiteral("  ") + tipValue_
+                       : named                       ? snapTipText_
+                                                     : tipValue_;
   if (text.isEmpty()) {
     hideSnapTip();
   } else {
@@ -3144,16 +3177,11 @@ void Viewport::showSnap(const snap::SnapResult& result, std::optional<gp_Pnt> an
       snapTip_->setText(text);
       snapTip_->adjustSize();
     }
-    const QPoint marker = toWidget(result.point);
-    std::optional<QPoint> from;
-    if (anchor) from = toWidget(*anchor);
-    snapTipRect_ = placeSnapTip(snapTip_->size(), marker, from);
-    snapTipText_ = text;
-    snapTipPoint_ = result.point;
+    const QPoint marker = named ? toWidget(snapTipPoint_) : snapCursor_;
+    snapTipRect_ = placeSnapTip(snapTip_->size(), marker, snapTipFrom_);
     snapTip_->move(mapToGlobal(snapTipRect_.topLeft()));
     if (!snapTip_->isVisible() && isVisible()) snapTip_->show();
   }
-  redraw();
 }
 
 void Viewport::hideSnap() { showSnap(snap::SnapResult{}, std::nullopt); }
@@ -4330,8 +4358,11 @@ bool Viewport::fitWhenOutOfView(const doc::ObjectId& id) {
   if (view_.IsNull() || !isVisible()) return false;
   const TopoDS_Shape shape = modeler_.document().worldShape(id);
   if (shape.IsNull()) return false;
+  // The outline only: drawn round things already there, the face has their outlines as holes, and those are in view.
+  TopoDS_Shape outline = shape;
+  if (const TopExp_Explorer face(shape, TopAbs_FACE); face.More()) outline = BRepTools::OuterWire(TopoDS::Face(face.Current()));
   int corners = 0, seen = 0;
-  for (TopExp_Explorer at(shape, TopAbs_VERTEX); at.More(); at.Next()) {
+  for (TopExp_Explorer at(outline, TopAbs_VERTEX); at.More(); at.Next()) {
     const snap::ScreenPoint p = project(BRep_Tool::Pnt(TopoDS::Vertex(at.Current())));
     ++corners;
     if (p.x >= 0 && p.y >= 0 && p.x <= width() && p.y <= height()) ++seen;
