@@ -78,6 +78,7 @@
 #include <SelectMgr_ViewerSelector.hxx>
 #include <StdSelect_BRepOwner.hxx>
 #include <StdSelect_ViewerSelector3d.hxx>
+#include <BRepTools.hxx>
 #include <TopExp.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <ShapeAnalysis_FreeBounds.hxx>
@@ -4342,8 +4343,11 @@ bool Viewport::fitWhenOutOfView(const doc::ObjectId& id) {
   if (view_.IsNull() || !isVisible()) return false;
   const TopoDS_Shape shape = modeler_.document().worldShape(id);
   if (shape.IsNull()) return false;
+  // The outline only: drawn round things already there, the face has their outlines as holes, and those are in view.
+  TopoDS_Shape outline = shape;
+  if (const TopExp_Explorer face(shape, TopAbs_FACE); face.More()) outline = BRepTools::OuterWire(TopoDS::Face(face.Current()));
   int corners = 0, seen = 0;
-  for (TopExp_Explorer at(shape, TopAbs_VERTEX); at.More(); at.Next()) {
+  for (TopExp_Explorer at(outline, TopAbs_VERTEX); at.More(); at.Next()) {
     const snap::ScreenPoint p = project(BRep_Tool::Pnt(TopoDS::Vertex(at.Current())));
     ++corners;
     if (p.x >= 0 && p.y >= 0 && p.x <= width() && p.y <= height()) ++seen;

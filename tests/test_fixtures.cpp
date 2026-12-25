@@ -185,9 +185,9 @@ TEST_F(Fixtures, ThePlanDrawsTheirSymbolsAndNotTheirNames) {
 TEST_F(Fixtures, AFixtureBeforeADoorIsTold) {
   const std::string south = ok("create_wall", {{"points", {{5000, 0}, {8640, 0}}}, {"thickness", 120}, {"height", 2800}})["ids"][0];
   ok("place_openings", {{"host", south}, {"face_normal", {0, -1, 0}}, {"at", {6000, -60, 1000}}, {"width", 800}, {"height", 2000}, {"sill", 0}});
-  const std::string before = ok("place_fixture", {{"product", "pf-6464"}, {"position", {6000, 400, 0}}, {"front", {0, 1, 0}}})["id"];
-  const std::string beside = ok("place_fixture", {{"product", "pf-6464"}, {"position", {7800, 400, 0}}, {"front", {0, 1, 0}}})["id"];
-  const std::string away = ok("place_fixture", {{"product", "pf-6464"}, {"position", {6000, 2000, 0}}, {"front", {0, 1, 0}}})["id"];
+  const std::string before = ok("place_fixture", {{"product", "pf-6464"}, {"position", {6000, 400, 0}}, {"front", {0, 1}}})["id"];
+  const std::string beside = ok("place_fixture", {{"product", "pf-6464"}, {"position", {7800, 400, 0}}, {"front", {0, 1}}})["id"];
+  const std::string away = ok("place_fixture", {{"product", "pf-6464"}, {"position", {6000, 2000, 0}}, {"front", {0, 1}}})["id"];
   const auto& document = modeler.document();
   EXPECT_NE(sbr::doc::doorBehindFixture(document, before).find("O1"), std::string::npos) << sbr::doc::doorBehindFixture(document, before);
   EXPECT_EQ(sbr::doc::doorBehindFixture(document, beside), "");
