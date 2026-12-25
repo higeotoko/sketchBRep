@@ -40,7 +40,7 @@ struct LawSafe1Fire : testing::Test {
     return ok("create_wall", {{"points", {{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}, {x0, y0}}}, {"thickness", 200}, {"height", 2800}, {"base", base}})["ids"];
   }
   void place(const char* kind, double x, double y, double z) {
-    const auto id = modeler.placeDevice(kind, gp_Pnt(x, y, z), std::nullopt, "");
+    const auto id = modeler.placeDevice(kind, gp_Pnt(x, y, z), std::nullopt, std::string(kind) == "cooking_appliance" ? "ガスこんろ 都市ガス 10.78kW" : "");
     ASSERT_TRUE(id) << id.error();
   }
   // Road 4 m wide on the south (centre y = -2500) and the north side (y = 12000) registered; east and west not, unless `all`.

@@ -266,8 +266,11 @@ TEST_F(LawSafe1Wall, W11ABoardWallWithAWindowInItIsNotCounted) {
   ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", -600}}, {{"name", "1FL"}, {"elevation", 0}}, {{"name", "2FL"}, {"elevation", 2900}}}}});
   const std::string host = ok("create_wall", {{"points", {{0, 0}, {4 * M, 0}}}, {"type", "exterior_siding"}, {"base", 0}, {"height", 2900}}).at("ids")[0];
   const json in = inputs(json::array({given("1", "1FL", 60, 4, 2)}), json::array({bearing("in", "1", "X", 1, 0, 2, 0), bearing("beside", "1", "X", 3, 0, 4, 0)}));
-  for (const auto& w : report(in).at("walls")) EXPECT_EQ(w.at("status"), "evaluated") << w.dump();
+  const json before = report(in);
+  ASSERT_EQ(before.at("walls").size(), 2u);
+  for (const auto& w : before.at("walls")) EXPECT_EQ(w.at("status"), "evaluated") << w.dump();
   ok("place_openings", {{"host", host}, {"face_normal", {0, -1, 0}}, {"at", {1.5 * M, 0, 1450}}, {"sill", 900}, {"width", 700}, {"height", 1100}});
-  for (const auto& w : report(in).at("walls"))
+  const json after = report(in);
+  for (const auto& w : after.at("walls"))
     EXPECT_EQ(w.at("status"), w.at("id") == "in" ? "not_evaluated" : "evaluated") << w.dump();
 }
