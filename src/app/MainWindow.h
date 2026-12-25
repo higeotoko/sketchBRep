@@ -18,6 +18,7 @@
 #include "sbr/geom/Progress.h"
 #include "Viewport.h"
 #include "sbr/doc/Lighting.h"  // lane light1
+#include "sbr/doc/Switchboard.h"  // lane refcompare5
 #include "sbr/doc/Modeler.h"
 
 class QAction;
@@ -185,6 +186,10 @@ class MainWindow : public QMainWindow, public ToolHost {
   void addLightToolbarButton(class QToolBar* bar);
   void showRoomDevicesPanel(const doc::RoomDeviceProposal& proposal);
   void showHouseDevicesPanel();  // lane refcompare4: every room's proposal at once, put as 案
+  // Lane refcompare5 (CircuitPanel.cpp): the 分電盤's circuits.
+  void showCircuitsPanel();
+  void changeCircuits(const std::vector<doc::CircuitChange>& changes, const std::optional<std::string>& main,
+                      const std::optional<std::string>& spare, const QString& said);
   void confirmLights(const std::vector<doc::ObjectId>& ids);
   void linkSelectedLights();
   class LightTool* lightTool() const;

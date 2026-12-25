@@ -301,6 +301,7 @@ add_executable(sbr_core_tests
   test_refcompare2.cpp  # docs/lanes/refcompare2.md
   test_refcompare3.cpp  # docs/lanes/refcompare3.md
   test_refcompare4.cpp  # docs/lanes/refcompare4.md
+  test_refcompare5_a.cpp test_refcompare5_b.cpp test_refcompare5_c.cpp test_refcompare5_d.cpp  # docs/lanes/refcompare5.md
   test_partialdetails.cpp  # lane exterior1
   test_plandetail.cpp  # 平面詳細図 (docs/lanes/plandetail.md)
   test_sitefix2.cpp  # lane sitefix2 (docs/lanes/sitefix2.md)

@@ -5,12 +5,15 @@
 #include <map>
 #include <set>
 
+#include "sbr/doc/AirPlan.h"
 #include "sbr/doc/BuildUps.h"
 #include "sbr/doc/Document.h"
+#include "sbr/doc/EarthFloor.h"
 #include "sbr/doc/ExteriorWorks.h"
 #include "sbr/doc/JoineryElevations.h"
 #include "sbr/doc/Lighting.h"
 #include "sbr/doc/Mep.h"
+#include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SiteFit.h"
 
@@ -199,6 +202,53 @@ void exteriorFinishForWork(const Document& document, draw::Table& table) {
   if (pointed) table.notes.push_back("記号の部位の下地・断熱・厚さは「部位の構成表」。");
 }
 
+void roomFinishForWork(const Document& document, draw::Table& table) {
+  const std::vector<RoomRow> rooms = roomSchedule(document).rows;
+  if (table.rows.size() != rooms.size()) return;
+  const auto column = [&](const char* name) {
+    return static_cast<std::size_t>(std::find(table.headers.begin(), table.headers.end(), name) - table.headers.begin());
+  };
+  const std::size_t none = table.headers.size(), name = column("室名"), use = column("用途"), floor = column("床"), base = column("床の下地"),
+                    ceiling = column("天井"), height = column("天井高"), level = column("床高");
+  if (name == none || floor == none || ceiling == none) return;
+  const BuildUps codes = buildUps(document);
+  bool pointed = false, earth = false;
+  const auto point = [&](std::string& cell, const std::map<ObjectId, std::string>& of, const ObjectId& room) {
+    const auto it = of.find(room);
+    if (it == of.end() || cell.empty()) return;
+    cell = it->second + " " + cell;
+    pointed = true;
+  };
+  std::vector<std::vector<std::string>> rows;
+  for (std::size_t i = 0; i < rooms.size(); ++i) {
+    std::vector<std::string> row = table.rows[i];
+    row.resize(none);
+    point(row[floor], codes.floorOf, rooms[i].id);
+    point(row[ceiling], codes.ceilingOf, rooms[i].id);
+    rows.push_back(row);
+    const Object* marker = document.find(rooms[i].id);
+    const auto shape = marker ? earthFloorOf(document, *marker) : std::nullopt;
+    if (!shape || shape->whole) continue;  // the whole room an earth floor: the room's own row says its finish
+    earth = true;
+    const long long off = std::llround(shape->floorOffset);
+    const std::string fl = off == 0 ? "±0" : std::to_string(off);
+    std::vector<std::string> part(none, "同上");
+    part[name] = rooms[i].name + "の土間";
+    for (std::size_t c = 0; c < none; ++c)
+      if (table.headers[c] == "階" || table.headers[c] == "内装制限") part[c] = row[c];
+    if (use != none) part[use] = "土間";
+    part[floor] = shape->finish.empty() ? "未入力" : shape->finish;
+    if (base != none) part[base] = "土間コンクリート 厚 " + std::to_string(std::llround(shape->thickness));
+    if (height != none) part[height] = rooms[i].ceilingHeight > 0 ? std::to_string(std::llround(rooms[i].ceilingHeight - shape->floorOffset)) : "未入力";
+    if (level != none) part[level] = fl;
+    else part[floor] += "（FL" + (off == 0 ? "±0" : fl) + "）";
+    rows.push_back(std::move(part));
+  }
+  table.rows = std::move(rows);
+  if (pointed) table.notes.push_back("FF・C の記号は「部位の構成表」の床の仕上げ・天井の記号で、詳細図の印と同じ。");
+  if (earth) table.notes.push_back("「の土間」の行：室の一部の土間。「同上」はその室と同じ。天井高は土間の床から。");
+}
+
 void joineryForWork(const Document& document, draw::Table& table) {
   const auto column = [&](const char* name) {
     return static_cast<std::size_t>(std::find(table.headers.begin(), table.headers.end(), name) - table.headers.begin());
@@ -245,16 +295,19 @@ void joineryForWork(const Document& document, draw::Table& table) {
     for (const std::string& o : of) w += (w.empty() ? "" : "、") + o;  // a room's own name may have the 「・」
     return w;
   };
-  table.headers.insert(table.headers.begin() + static_cast<std::ptrdiff_t>(at) + 1, {"ガラス", "室"});
+  // Lane refcompare5: and what a person gave for the order.
+  const auto specs = joinerySpecs(document);
+  table.headers.insert(table.headers.begin() + static_cast<std::ptrdiff_t>(at) + 1, {"ガラス", "室", "材質・仕上げ・金物・網戸"});
   for (auto& row : table.rows) {
     if (row.size() <= at) row.resize(at + 1);
-    std::string glass = "―", rooms = "―";
+    std::string glass = "―", rooms = "―", spec = "―";
+    if (const auto it = specs.find(row[mark]); !total(row) && it != specs.end()) spec = it->second.line();
     if (const auto it = words.find(row[mark]); !total(row) && it != words.end()) {
       if (!it->second.rooms.empty()) rooms = joined(it->second.rooms);
       const bool inner = it->second.inner;  // lane codereview4: not by the mark (an outer window may be marked 「W1」 by hand)
       glass = !it->second.glass.empty() ? joined(it->second.glass) : plain.count(row[mark]) || inner ? "―" : "未入力";
     }
-    row.insert(row.begin() + static_cast<std::ptrdiff_t>(at) + 1, {glass, rooms});
+    row.insert(row.begin() + static_cast<std::ptrdiff_t>(at) + 1, {glass, rooms, spec});
   }
   table.notes.push_back("室：外の建具はその室、内の建具は両側の室。姿と開き方は「建具の姿図」。");
 }
@@ -526,9 +579,11 @@ std::vector<std::string> sheetsNotMade(const Document& document, const std::vect
   if (!there("電灯・コンセント図"))
     out.push_back(lightDevicesIn(document).empty() ? "電灯・コンセント図＝照明・スイッチ・コンセントが未入力（「照明・電気」のボタンで置くと作ります。「家の全部の室に案を置く」なら、室の種類からの案で始められます）"
                                                    : "電灯・コンセント図＝階の平面図が無い");
+  if (!there("換気・空調図"))  // lane refcompare5
+    out.push_back(hasAirDevices(document) ? "換気・空調図＝階の平面図が無い" : "換気・空調図＝給気口・換気扇・レンジフード・エアコンが未入力");
   if (!there("設備図"))
     out.push_back("給排水衛生・電気設備図＝衛生器具・設備の器具が未入力");
-  else if (pipeRunsIn(document).empty())
+  else if (serviceRunsIn(document).empty())
     out.push_back("給排水の配管の経路＝未入力（設備図は器具の位置と排水の行き先だけです）");
   if (!hasExteriorPlan(document)) out.push_back("外構図＝外構（塀・舗装・雨水の行き先など）が未入力");
   return out;

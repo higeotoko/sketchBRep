@@ -12,7 +12,8 @@
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
 #include "ThicknessText.h"  // lane tablefix
-#include "sbr/doc/Lighting.h"  // docs/lanes/light1.md
+#include "sbr/doc/Lighting.h"
+#include "sbr/doc/Switchboard.h"  // docs/lanes/light1.md
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include <iterator>
 #include <ctime>
@@ -146,6 +147,7 @@
 #include "sbr/doc/FurnishingSheets.h"
 #include "sbr/doc/JoineryElevations.h"
 #include "sbr/doc/InteriorDetailSheets.h"  // lane interior1
+#include "sbr/doc/AirPlan.h"  // lane refcompare5
 #include "sbr/doc/JoineryKeyPlan.h"  // lane workdraw1
 #include "sbr/doc/SectionDetailSheets.h"  // lane workdraw1
 #include "sbr/doc/SubmissionSet.h"    // lane submitset
@@ -287,6 +289,11 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
       const nlohmann::json parsed = nlohmann::json::parse(stored, nullptr, false);
       if (parsed.is_object()) decidedBare = parsed;
     }
+    nlohmann::json joinery = nlohmann::json::object();  // lane refcompare5
+    if (const std::string stored = attribute(o, "opening_joinery"); !stored.empty()) {
+      const nlohmann::json parsed = nlohmann::json::parse(stored, nullptr, false);
+      if (parsed.is_object()) joinery = parsed;
+    }
     std::map<std::string, std::string> withoutGlass;
     std::map<std::string, std::string> sashWays;  // lane smoke2: the catalog's way of opening (FIX, 上げ下げ ...)
     if (!attribute(o, "opening_sash").empty())
@@ -343,6 +350,13 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
         row.smokeBasis = given->value("smoke_basis", std::string());
       }
       if (const auto it = sashWays.find(op.id); it != sashWays.end()) row.sashWay = it->second;  // lane smoke2
+      if (const auto it = joinery.find(op.id); it != joinery.end() && it->is_object()) {  // lane refcompare5
+        row.material = it->value("material", std::string());
+        row.finish = it->value("finish", std::string());
+        row.hardware = it->value("hardware", std::string());
+        row.screen = it->value("screen", std::string());
+        row.joineryNote = it->value("note", std::string());
+      }
       if (const auto it = withoutGlass.find(op.id); it != withoutGlass.end())
         row.noDaylight = "製品「" + it->second + "」はガラスの無い扉（採光なし）";
       row.width = op.width;
@@ -11798,10 +11812,15 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       q.view->title = q.name;
       sheets.push_back(std::move(q));
     }
-    if (draw::Table table = lightDeviceTable(document); !sheets.empty() && !table.rows.empty())
+    if (draw::Table table = lightDeviceTable(document, construction); !sheets.empty() && !table.rows.empty())
+      sheets.push_back({table.title, std::nullopt, table, {}});
+    if (draw::Table table = switchboardTable(document); construction && !sheets.empty() && !table.rows.empty())  // lane refcompare5
       sheets.push_back({table.title, std::nullopt, table, {}});
     for (Planned& q : sheets) planned.push_back(std::move(q));
   }
+  if (construction)  // lane refcompare5: the fixtures to order and where their pipes come up
+    if (draw::Table table = fixtureTable(document); !table.rows.empty())
+      planned.push_back({table.title, std::nullopt, table, {}});
   // Lane ceiling1 (ConstructionSet.h): the construction set: a 天井伏図 after each storey's floor plan, the sheets made for the
   // application left out, the rest in the order of its disciplines, without the application's height limits.
   std::vector<LeftOutSheet> notConstruction;
@@ -11892,6 +11911,15 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       key.scaleGroup = "建具キープラン";
       kept.push_back(std::move(key));
     }
+    std::vector<AirPlanSheet> airSheets = airPlans(document, storeyPlans, spec.paper, sheetScaleFor(chosenScales, "ceiling", "換気・空調図", spec.scale));  // lane refcompare5
+    const bool airTable = !airSheets.empty();
+    for (AirPlanSheet& a : airSheets) {
+      Planned air{a.name, std::nullopt, std::nullopt, {}, std::move(a.view), a.scale};
+      air.scaleGroup = "換気・空調図";
+      kept.push_back(std::move(air));
+    }
+    if (airTable)
+      if (draw::Table table = airDeviceTable(document); !table.rows.empty()) kept.push_back(Planned{table.title, std::nullopt, std::move(table), {}});
     for (InteriorDetailSheet& e : interiorDetailSheets(document, spec.paper)) {  // lane interior1
       Planned walls{e.name, std::nullopt, std::nullopt, {}, std::move(e.view), e.scale};
       walls.paper = e.paper;
@@ -11915,6 +11943,12 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     }
     for (Planned& t : tablesApart)
       if (std::none_of(kept.begin(), kept.end(), [&](const Planned& q) { return q.name == t.name; })) kept.push_back(std::move(t));
+    if (airTable)  // lane refcompare5: the openings to the outside once, in the 換気・空調 機器表
+      for (Planned& q : kept) {
+        if (q.table && q.table->title == "機器表") withoutAirRows(*q.table);
+        for (draw::Table& t : q.beside)
+          if (t.title == "機器表") withoutAirRows(t);
+      }
     if (hasRoofs(document)) {  // docs/lanes/roofspec.md
       Planned roof{kRoofPlanTitle, roofPlanSpec(document), std::nullopt, {}};
       roof.scaleKind = scaleKindOf(*roof.view);
@@ -11925,6 +11959,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     if (hasExteriorPlan(document)) {  // lane exterior1
       Planned plan{kExteriorPlanTitle, exteriorPlanSpec(), std::nullopt, {}};
       if (draw::Table table = exteriorTable(document); !table.rows.empty()) plan.beside.push_back(std::move(table));
+      for (draw::Table& table : exteriorDrainageTables(document)) plan.beside.push_back(std::move(table));  // lane refcompare5
       plan.scaleKind = scaleKindOf(*plan.view);
       plan.chosenScale = sheetScaleFor(chosenScales, plan.scaleKind, plan.name, spec.scale, &plan.scaleGiven);
       plan.scale = plan.chosenScale;
@@ -12007,6 +12042,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     for (Planned& p : planned) {
       if (p.table && p.table->title == "建具表") joineryForWork(document, *p.table);
       if (p.table && p.table->title == "外部仕上表") exteriorFinishForWork(document, *p.table);  // lane refcompare4
+      if (p.table && p.table->title == "仕上げ表") roomFinishForWork(document, *p.table);  // lane refcompare5
       for (draw::Table& t : p.beside)
         if (t.title == "外部仕上表") exteriorFinishForWork(document, t);
       if (p.table) withinWorkSet(*p.table, workNames);

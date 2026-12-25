@@ -18,6 +18,8 @@
 #include <QTableWidget>
 #include <QVBoxLayout>
 
+#include <tuple>
+
 #include <BRepTools_WireExplorer.hxx>
 #include <BRep_Tool.hxx>
 #include <TopExp.hxx>
@@ -138,8 +140,14 @@ void MainWindow::showSiteDrainageDialog() {
   };
 
   // ます
-  auto* points = table({tr("種類"), tr("x (mm)"), tr("y (mm)"), tr("名前"), tr("注記")}, "siteDrainagePoints");
-  const auto addPoint = [&](const QString& kind, double x, double y, const QString& name, const QString& note) {
+  auto* points = table({tr("種類"), tr("x (mm)"), tr("y (mm)"), tr("名前"), tr("注記"), tr("大きさ"), tr("深さ (mm)"), tr("管底 (mm)"), tr("ふた")},
+                       "siteDrainagePoints");
+  // Lane refcompare5: what the work needs of each; for the 外構図 of the construction set, none is asked for the application.
+  points->horizontalHeaderItem(5)->setToolTip(tr("例：φ150、300×300"));
+  points->horizontalHeaderItem(6)->setToolTip(tr("地盤面からますの底まで"));
+  points->horizontalHeaderItem(7)->setToolTip(tr("管の底の高さ。図面の ±0 から（下は −）。両端のますに入れると、管の勾配を出して入力した勾配と比べます"));
+  points->horizontalHeaderItem(8)->setToolTip(tr("例：樹脂、鋳鉄（車が乗る所）"));
+  const auto addPoint = [&](const QString& kind, double x, double y, const QString& name, const QString& note, const json& more = json::object()) {
     const int row = points->rowCount();
     points->insertRow(row);
     points->setCellWidget(row, 0, kindBox(pointKinds, kind));
@@ -147,10 +155,15 @@ void MainWindow::showSiteDrainageDialog() {
     setCell(points, row, 2, QString::number(y, 'f', 0));
     setCell(points, row, 3, name);
     setCell(points, row, 4, note);
+    const auto figure = [&](const char* key) { return more.contains(key) && more.at(key).is_number() ? QString::number(more.at(key).get<double>(), 'g', 10) : QString(); };
+    setCell(points, row, 5, QString::fromStdString(more.value("size", std::string())));
+    setCell(points, row, 6, figure("depth_mm"));
+    setCell(points, row, 7, figure("invert_mm"));
+    setCell(points, row, 8, QString::fromStdString(more.value("cover", std::string())));
   };
   for (const auto& p : given.value("points", json::array()))
     addPoint(QString::fromStdString(p.value("kind", std::string())), p["at"][0].get<double>(), p["at"][1].get<double>(),
-             QString::fromStdString(p.value("name", std::string())), QString::fromStdString(p.value("note", std::string())));
+             QString::fromStdString(p.value("name", std::string())), QString::fromStdString(p.value("note", std::string())), p);
   // 排水管・公共下水道・擁壁: a line each
   auto* routes = table({tr("種類"), tr("経路（上流→下流）"), tr("管"), tr("勾配")}, "siteDrainageRoutes");
   const auto addRoute = [&](const QString& kind, const QString& line, const QString& pipe, const QString& slope) {
@@ -338,6 +351,15 @@ void MainWindow::showSiteDrainageDialog() {
                   {"at", {x, y}}};
       if (!cell(points, r, 3).isEmpty()) row["name"] = cell(points, r, 3).toStdString();
       if (!cell(points, r, 4).isEmpty()) row["note"] = cell(points, r, 4).toStdString();
+      if (!cell(points, r, 5).isEmpty()) row["size"] = cell(points, r, 5).toStdString();
+      if (!cell(points, r, 8).isEmpty()) row["cover"] = cell(points, r, 8).toStdString();
+      for (const auto& [column, key, words] : {std::tuple{6, "depth_mm", tr("深さ")}, std::tuple{7, "invert_mm", tr("管底")}}) {
+        if (cell(points, r, column).isEmpty()) continue;
+        bool okV = false;
+        const double v = cell(points, r, column).toDouble(&okV);
+        if (okV) row[key] = v;
+        else errors << tr("ます %1 行目の%2").arg(r + 1).arg(words);
+      }
       out["points"].push_back(row);
     }
     for (int r = 0; r < routes->rowCount(); ++r) {
