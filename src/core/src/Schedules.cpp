@@ -12262,6 +12262,32 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       planned.insert(planned.begin() + static_cast<std::ptrdiff_t>(last) + 1, std::move(marks));
     }
   }
+  // docs/406 その 30: what does not fit when built as drawn, on the other sets' tables too (the construction set's: above; the
+  // drawings' own: Drawing.cpp). What no sheet of the set is the place of is said on the 仕様表.
+  if (!construction) {
+    const std::vector<SiteFit> fits = siteFits(document);
+    std::vector<std::string> names;
+    draw::Table* rest = nullptr;
+    const auto told = [&](std::vector<std::string>& list, std::vector<std::string> notes) {
+      if (submitting) submittedList(notes);
+      for (std::string& note : notes)
+        if (std::find(list.begin(), list.end(), note) == list.end()) list.push_back(std::move(note));
+    };
+    for (Planned& p : planned) {
+      names.push_back(p.name);
+      if (p.made && p.name.find("基礎の断面") != std::string::npos) told(p.made->calculationNotes, siteFitNotes(fits, p.name));
+      const auto table = [&](draw::Table& t) {
+        if (t.title.rfind(kAllMarks, 0) == 0) return;  // the whole one's: below, with its rows
+        if (t.title.rfind("矩計図", 0) == 0) return;  // the drawing beside it says them
+        names.push_back(t.title);
+        told(t.notes, siteFitNotes(fits, t.title));
+      };
+      if (p.table) table(*p.table);
+      for (draw::Table& t : p.beside) table(t);
+      if (p.table && (p.table->title == "仕様表" || (!rest && p.table->title == "計画概要"))) rest = &*p.table;
+    }
+    if (rest) told(rest->notes, siteFitNotesLeft(fits, names));
+  }
   const auto allMarksTable = [&]() -> draw::Table* {
     for (Planned& q : planned)
       if (q.name == kAllMarks && q.table && !q.view && !q.made) return &*q.table;
@@ -12276,9 +12302,9 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         --pi;
         continue;
       }
-      if (construction)  // lane drawpolish4: the timbers that do not fit at the length the table gives
-        for (std::string& note : siteFitNotes(siteFits(document), kAllMarks))
-          if (std::find(all.notes.begin(), all.notes.end(), note) == all.notes.end()) all.notes.push_back(std::move(note));
+      // Lane drawpolish4: the timbers that do not fit at the length the table gives.
+      for (std::string& note : siteFitNotes(siteFits(document), kAllMarks))
+        if (std::find(all.notes.begin(), all.notes.end(), note) == all.notes.end()) all.notes.push_back(std::move(note));
       if (construction)  // lane drawreview5: the 間柱 counted are not the inner walls'
         if (std::string note = innerStudsNote(document); !note.empty()) all.notes.push_back(std::move(note));
       const auto split = [](const std::string& s) {
@@ -13252,7 +13278,7 @@ draw::Table jointHardwareTable(const Document& document) {
   const std::string unselected = "製品未選定";
   if (const int n = count("anchor_bolt"))
     t.rows.push_back({"土台と基礎", "アンカーボルト", std::to_string(n), unselected,
-                      "配置は国交省の確認申請・審査マニュアル 図3-41 による（継手の上木側・耐力壁の両端の柱から 200 mm、間隔 2,700 mm 以下）。"
+                      "配置は国交省の確認申請・審査マニュアル 図3-41 による（継手の上木側・耐力壁の両端の柱の芯から 200 mm、間隔 2,700 mm 以下）。"
                       "位置は基礎・土台伏図の印（凡例のアンカーボルト）"});
   const StructuralSpecs specs = structuralSpecsOf(document);
   for (const auto& [role, n] : joints)

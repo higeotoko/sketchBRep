@@ -138,8 +138,8 @@ TEST(SiteFixWords, AFinishesThicknessIsReadFromItsWords) {
   EXPECT_FALSE(whole);
 }
 
-// A-2: a post over a 人通口 is found, told by the check, and marked on the construction set's foundation plan only.
-TEST_F(SiteFix, APostOverAPassageIsToldAndMarkedOnTheConstructionSetOnly) {
+// A-2: a post over a 人通口 is found, told by the check and every set's sheets, and marked on the construction set's foundation plan.
+TEST_F(SiteFix, APostOverAPassageIsToldOnEverySetAndMarkedOnTheConstructionSet) {
   const std::string id = frame();
   const json f = replaceable("generate_foundation", {{"inputs", {{"frame", id}, {"passages_auto", false}, {"passages", json::array({{{"at", {3 * M, 2.5 * M}}, {"width", 600}}})}}}});
   ASSERT_TRUE(of("column_in_passage").empty());
@@ -156,7 +156,7 @@ TEST_F(SiteFix, APostOverAPassageIsToldAndMarkedOnTheConstructionSetOnly) {
   EXPECT_TRUE(has(plan, "このままでは納まりません"));
   const std::string submitted = words("submit", "");
   EXPECT_FALSE(has(submitted, "人通口 W600（要確認）"));
-  EXPECT_FALSE(has(submitted, "このままでは納まりません"));
+  EXPECT_TRUE(has(submitted, "このままでは納まりません"));  // docs/406 その 30: the words on every set, the mark on this one
 }
 
 // A-2: a bolt within 50 mm of a 人通口's edge.
@@ -198,7 +198,7 @@ TEST_F(SiteFix, AFloorThickerThanItsHeightIsTold) {
   const auto rows = permitPlanChecks(m.document());  // the screen's 段階 3
   EXPECT_TRUE(std::any_of(rows.begin(), rows.end(), [](const auto& r) { return has(r.item, "納まらない所") && r.state == "要確認" && has(r.details, "「和室」"); }));
   EXPECT_TRUE(has(words("construction", "部位の構成表"), "「和室」の床"));
-  EXPECT_FALSE(has(words("submit", ""), "「和室」の床（"));
+  EXPECT_TRUE(has(words("submit", ""), "「和室」の床（"));  // docs/406 その 30
   // A 断面詳細図 in one line (the whole words made one smaller), the 1F's note not on the 2F's plan.
   const auto notes = siteFitNotes(siteFits(m.document()), "A-A 断面詳細図");
   ASSERT_EQ(notes.size(), 1u);
@@ -280,6 +280,20 @@ TEST_F(SiteFixSection, TheSectionsLeadersEndInWhatTheyName) {
   std::string notes;
   for (const auto& n : v.calculationNotes) notes += n;
   for (const char* w : {"軒天（材料は未入力）", "鼻隠しと破風", "軒樋", "水切り"}) EXPECT_TRUE(has(notes, w)) << w;
+}
+
+// docs/406 その 30: what no sheet of a set is the place of is still said (on its 仕様表).
+TEST(SiteFixWords, WhatNoSheetSaysIsLeftForTheSpecification) {
+  SiteFit door, floor;
+  door.kind = "kitchen_on_earth_floor", door.text = "台所が土間の上";
+  floor.kind = "floor_over_level", floor.text = "和室の床", floor.storey = 1;
+  const std::vector<SiteFit> fits{door, floor};
+  EXPECT_EQ(siteFitNotesLeft(fits, {"1FL 平面詳細図", "矩計図"}).size(), 0u);
+  const auto left = siteFitNotesLeft(fits, {"1FL 平面図", "2階床伏図", "A-A 断面詳細図"});  // (the last one only names the 部位の構成表)
+  ASSERT_EQ(left.size(), 2u);
+  EXPECT_TRUE(has(left[0] + left[1], "和室の床") && has(left[0] + left[1], "台所が土間の上"));
+  EXPECT_TRUE(siteFitSheet("1階床伏図"));
+  EXPECT_FALSE(siteFitSheet("南立面図"));
 }
 
 // B-3: 「C1 天井」 under its ceiling, over a grid line if it must, and not through the beam over it.

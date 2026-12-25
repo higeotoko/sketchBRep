@@ -6997,7 +6997,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   if (spec.framingPreset == doc::kCeilingPlanPreset) doc::addCeilingPlanMarks(document, spec, view);  // lane ceiling1
   if (exterior) doc::addExteriorPlanMarks(document, spec, view);  // lane exterior1
   if (electrical) doc::finishElectricalPlan(document, *electrical, view);  // lane light1
-  if (spec.forWork || doc::planDetail(spec)) {  // lane sitefix1: what does not fit as drawn, on the construction set's sheets
+  // Lane sitefix1: what does not fit as drawn, on the sheets it is read on; every set's (docs/406 その 30), not only the
+  // construction set's.
+  if (doc::siteFitSheet(spec.title)) {
     std::vector<doc::SiteFit> fits = doc::siteFits(document);
     // Lane drawreview5: a timber's joint on the 伏図 that is of that timber (例題N: the 下屋's 垂木 told on the 小屋伏図).
     if (spec.kind == ViewKind::Plan && !spec.framingPreset.empty())

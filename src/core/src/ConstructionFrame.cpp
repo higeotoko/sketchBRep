@@ -1916,7 +1916,7 @@ struct Plan {
   // bottom at the floor level or lower; in an inner wall, its bottom under the FL) on a sill run opens onto an earth floor (土間, inputs.earth_floors: the earth floor's
   // side on that run's line, the door's middle within it), the sill is cut over the door's width (土台を切る), so no sill
   // runs under the 土間's threshold. The pieces either side end at the door's edges (the door posts stand on them,
-  // attribute entrance_cut), each end held by an anchor bolt 200 mm in; the foundation made from these sills lowers its
+  // attribute entrance_cut), each end held by an anchor bolt 200 mm in (from the middle of the door's column: fitBolts); the foundation made from these sills lowers its
   // stem there to the earth floor's top (ConstructionFoundation.cpp). Along the run's own coordinate (x along X, y
   // along Y), the door's [from, to].
   json entranceNotes = json::array();
@@ -2099,7 +2099,7 @@ struct Plan {
         if (!inGap(joints[n], 0)) hardware("joint", r.prefix + "/joint/" + std::to_string(n), point(joints[n]), "sill_top", "基礎・土台");
       // The bolts.
       std::vector<double> bolts{first + 200, last - 200};
-      for (const auto& [g0, g1] : gaps) bolts.push_back(g0 - 200), bolts.push_back(g1 + 200);  // the cut ends: 端部
+      for (const auto& [g0, g1] : gaps) bolts.push_back(g0 - 200), bolts.push_back(g1 + 200);  // the cut ends: 端部 (fitBolts)
       for (const double j : joints) bolts.push_back(j + 200 <= last ? j + 200 : j - 200);  // the later piece is the 上木
       for (int k = r.a; k < r.b; ++k)
         if (braced.count({r.alongX, r.line, k})) {
@@ -2136,11 +2136,14 @@ struct Plan {
       std::vector<double> kept;
       for (const double t : bolts)
         if (t >= first - 1e-6 && t <= last + 1e-6 && (kept.empty() || t - kept.back() > 100)) kept.push_back(t);
+      std::vector<double> middles;
       for (bool more = true; more;) {
         more = false;
         for (std::size_t n = 0; n + 1 < kept.size(); ++n)
           if (kept[n + 1] - kept[n] > 2700 + 1e-6) {
-            kept.insert(kept.begin() + static_cast<long>(n) + 1, clearOfPassages(clearOfColumns((kept[n] + kept[n + 1]) / 2, kept[n], kept[n + 1]), kept[n], kept[n + 1]));
+            const double between = clearOfPassages(clearOfColumns((kept[n] + kept[n + 1]) / 2, kept[n], kept[n + 1]), kept[n], kept[n + 1]);
+            middles.push_back(between);
+            kept.insert(kept.begin() + static_cast<long>(n) + 1, between);
             more = true;
             break;
           }
@@ -2148,6 +2151,75 @@ struct Plan {
       kept.erase(std::remove_if(kept.begin(), kept.end(), [&](double t) { return inGap(t, 100); }), kept.end());
       for (std::size_t n = 0; n < kept.size(); ++n)
         hardware("anchor_bolt", r.prefix + "/bolt/" + std::to_string(n), point(kept[n]), "sill_top", "基礎・土台");
+      // What fitBolts looks at again when every column stands.
+      const auto is = [](double a, double b) { return std::abs(a - b) < 1e-6; };
+      std::vector<std::pair<double, double>> closed;
+      for (const Opening& p : passages)
+        if (std::abs(r.alongX ? p.along.X() : p.along.Y()) >= 0.99 && std::abs(r.alongX ? p.at.Y() - y(r.line) : p.at.X() - x(r.line)) <= 100) {
+          const double c = r.alongX ? p.at.X() : p.at.Y();
+          closed.push_back({c - p.half, c + p.half});
+        }
+      for (const double j : joints) closed.push_back({j - 100, j + 100});
+      for (std::size_t n = 0; n < kept.size(); ++n) {
+        BoltPlace b{r.prefix + "/bolt/" + std::to_string(n), r.alongX, r.alongX ? y(r.line) : x(r.line), 0, 0, 0, 0, closed};
+        for (const auto& [g0, g1] : gaps) {
+          if (is(kept[n], g0 - 200)) b.way = -1, b.cut = g0;
+          if (is(kept[n], g1 + 200)) b.way = 1, b.cut = g1;
+        }
+        if (!b.way && (n == 0 || n + 1 == kept.size() || std::none_of(middles.begin(), middles.end(), [&](double t) { return is(t, kept[n]); }))) continue;
+        b.lo = n ? kept[n - 1] : from, b.hi = n + 1 < kept.size() ? kept[n + 1] : to;
+        boltPlaces.push_back(std::move(b));
+      }
+    }
+  }
+  // docs/406 その 30 (the owner: 200 mm from a column is from its middle on every sheet): the bolts at an entrance door's cut
+  // ends and the ones put in between, once the door's and the windows' own columns stand (openingFraming, after the sills).
+  // At a cut end: 200 from the middle of the column beside the door, and past the next column when that one stands there;
+  // with no column at the cut it stays 200 from the cut. One in between that a column came to stand over goes 200 beside it.
+  struct BoltPlace {
+    std::string key;
+    bool alongX;
+    double line;
+    int way;  // an entrance's cut end: the way the sill goes on from it; 0: one between two others
+    double cut, lo, hi;
+    std::vector<std::pair<double, double>> closed;  // the 人通口 on the line, and 100 either side of a joint
+  };
+  std::vector<BoltPlace> boltPlaces;
+  void fitBolts() {
+    const double z = height("sill_top");
+    for (const BoltPlace& b : boltPlaces) {
+      const auto bolt = std::find_if(pieces.begin(), pieces.end(), [&](const Piece& p) { return p.key == b.key; });
+      if (bolt == pieces.end()) continue;
+      std::vector<std::pair<double, double>> columns;  // middle, half
+      for (const Piece& c : pieces) {
+        if (!c.hardware.empty() || (c.role != "column" && c.role != "through_column")) continue;
+        if (std::abs((b.alongX ? c.from.Y() : c.from.X()) - b.line) > 30 || std::abs(std::min(c.from.Z(), c.to.Z()) - z) > 1) continue;
+        columns.push_back({b.alongX ? c.from.X() : c.from.Y(), c.section.width / 2});
+      }
+      const auto under = [&](double t) {
+        return std::find_if(columns.begin(), columns.end(), [&](const auto& c) { return std::abs(c.first - t) < 120; });
+      };
+      const auto shut = [&](double t) {
+        return std::any_of(b.closed.begin(), b.closed.end(), [&](const auto& p) { return t > p.first + 1e-6 && t < p.second - 1e-6; });
+      };
+      const double was = b.alongX ? bolt->from.X() : bolt->from.Y();
+      double t = was;
+      if (b.way) {
+        double nearest = 100;
+        for (const auto& [c, half] : columns)
+          if (const double past = (c - b.cut) * b.way - half; past > -5 && past < nearest) nearest = past, t = c + b.way * 200;
+        for (auto c = under(t); c != columns.end() && std::abs(t - was) < 600; c = under(t)) t = c->first + b.way * 200;
+      } else if (const auto c = under(t); c != columns.end()) {
+        for (const double to : {c->first + (t < c->first ? -200 : 200), c->first + (t < c->first ? 200 : -200)}) {
+          if (under(to) != columns.end() || to < b.lo + 100 || to > b.hi - 100 || to - b.lo > 2700 || b.hi - to > 2700) continue;
+          if (shut(to)) continue;
+          t = to;
+          break;
+        }
+      }
+      if (std::abs(t - was) < 1e-6 || t < b.lo + 100 || t > b.hi - 100 || shut(t)) continue;  // (no room: as it was)
+      const gp_Pnt at = b.alongX ? gp_Pnt(t, b.line, z) : gp_Pnt(b.line, t, z);
+      bolt->from = bolt->to = at;
     }
   }
   // Interior sills: explicit grid runs, and (when asked) the runs under first-storey braces
@@ -8260,6 +8332,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     // Lane framegen (G-1〜G-3): the lintels and the sills on the uprights beside the openings, once every column is
     // known (the side columns, and those beamSupports() adds: a まぐさ受け made before one would stand in its place).
     plan.openingFraming();
+    plan.fitBolts();  // docs/406 その 30: from the middles of the columns that stand now
     // Lane posts (D-16): the 跳ね出し梁 under a balcony and the 持ち出し材 under a bay window (on the window posts), before
     // the joints are placed (a beam run out is longer).
     plan.overhangMembers();
