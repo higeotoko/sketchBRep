@@ -325,8 +325,13 @@ class GuiGuideFix1 : public QObject {
     QCOMPARE(w.modeler().document().objects().size(), std::size_t(3));
     for (const double at : {-90000.0, 90000.0}) {
       const auto p = w.viewport().project(gp_Pnt(at, at, 0));
+      const auto big = bounds(2);
+      doc::CameraState eye;
+      w.viewport().storeCamera(eye);
       QVERIFY2(p.x >= 0 && p.y >= 0 && p.x <= w.viewport().width() && p.y <= w.viewport().height(),
-               qPrintable(QStringLiteral("%1, %2").arg(p.x).arg(p.y)));
+               qPrintable(QStringLiteral("%1, %2 in %3 x %4; rectangle %5..%6; eye %7, target %8, scale %9; %10")
+                              .arg(p.x).arg(p.y).arg(w.viewport().width()).arg(w.viewport().height()).arg(big[0]).arg(big[3])
+                              .arg(eye.eye[2]).arg(eye.target[0]).arg(eye.scale).arg(w.statusText())));
     }
   }
   void gridAtAPlaceOfItsOwn() {
