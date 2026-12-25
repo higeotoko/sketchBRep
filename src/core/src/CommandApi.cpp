@@ -33,6 +33,7 @@
 #include "sbr/doc/DistrictPlan.h"  // lane district
 #include "sbr/doc/OpeningFrame.h"  // docs/lanes/smallfix6.md
 #include "sbr/doc/BayWindow.h"  // docs/lanes/baywindow.md
+#include "sbr/doc/OpeningTop.h"  // docs/lanes/slopewin1.md
 #include "sbr/doc/EnvelopePerformance.h"  // docs/lanes/energy2b.md
 #include "sbr/doc/EnergyDocuments.h"  // docs/lanes/energy3.md
 #include "sbr/doc/EnergyWeb.h"  // docs/lanes/energy4.md
@@ -1196,6 +1197,81 @@ json placeOpeningsWithSash(doc::Modeler& m, const json& a, const std::function<j
     history.endGroup();
     result["sashes"] = json::parse(doc::openingSashesJson(m.document(), host));
     if (!said.empty()) result["hand_note"] = said;
+    return result;
+  } catch (...) {
+    history.abortTo(openBefore);
+    throw;
+  }
+}
+
+// Lane slopewin1 (docs/lanes/slopewin1.md): the top edge of the openings `which` (all when empty) of a host by the keys
+// left / right / under / clearance of `a` (each with `prefix` before it), one undo step.
+json setOpeningTops(doc::Modeler& m, const std::string& host, const std::vector<std::size_t>& which, const json& a, const std::string& prefix) {
+  const auto given = [&](const char* key) -> std::optional<double> {
+    const std::string name = prefix + key;
+    return a.contains(name) ? std::optional<double>(number(a, name.c_str())) : std::nullopt;
+  };
+  const auto left = given("left"), right = given("right"), clearance = given("clearance");
+  const std::string under = a.contains(prefix + "under") ? a.at(prefix + "under").get<std::string>() : std::string();
+  if (under.empty() && !left && !right) throw ApiError("'" + prefix + "left' / '" + prefix + "right'（mm）か、'" + prefix + "under'（roof / ceiling）を指定します");
+  if (!under.empty() && (left || right)) throw ApiError("'" + prefix + "under' と '" + prefix + "left' / '" + prefix + "right' は、どちらか一方を指定します");
+  if (clearance && under.empty()) throw ApiError("'" + prefix + "clearance' は '" + prefix + "under' と一緒に指定します");
+  auto& history = m.history();
+  const int openBefore = history.groupDepth();
+  history.beginGroup("Opening Top");
+  try {
+    const auto list = must(m.openings(host));
+    json rows = json::array();
+    for (const auto& o : list) {
+      if (!which.empty() && std::find(which.begin(), which.end(), o.index) == which.end()) continue;
+      const std::pair<double, double> now{o.shape().leftHeight(), o.shape().rightHeight()};
+      const std::pair<double, double> to = under.empty() ? std::make_pair(left.value_or(now.first), right.value_or(now.second))
+                                                         : must(doc::openingTopUnder(m.document(), host, o.index, under, clearance));
+      if (std::abs(to.first - now.first) > 1e-6 || std::abs(to.second - now.second) > 1e-6)
+        must(m.setOpeningTop(host, {o.index}, to.first, to.second));
+      const double high = std::max(to.first, to.second);
+      const doc::OpeningShape shape{o.width, high, high - to.first, high - to.second};
+      rows.push_back({{"index", o.index}, {"id", o.id}, {"left", to.first}, {"right", to.second}, {"area_m2", shape.area() / 1e6}});
+    }
+    if (rows.empty()) throw ApiError("この壁に開口がありません");
+    history.endGroup();
+    return json{{"host", host}, {"openings", rows},
+                {"note", "この形の製品があるか、開けられるかは見ていません（未評価）。架構がある時は、まぐさは架構を作り直すと傾きます。"}};
+  } catch (...) {
+    history.abortTo(openBefore);
+    throw;
+  }
+}
+
+// The new openings of place_openings with their top edge as asked for (top_left / top_right, or top_under), in the same step.
+json placeOpeningsWithTop(doc::Modeler& m, const json& a, const std::function<json(const json&)>& place) {
+  const bool asked = a.contains("top_left") || a.contains("top_right") || a.contains("top_under");
+  if (!asked) {
+    if (a.contains("top_clearance")) throw ApiError("'top_clearance' は 'top_under' と一緒に指定します");
+    return place(a);
+  }
+  if (a.contains("sash")) throw ApiError("上の辺が傾いた開口に、カタログの製品（sash：四角の窓の寸法）は当てられません（この形の製品があるかは未評価）");
+  json b = a;
+  for (const char* key : {"top_left", "top_right", "top_under", "top_clearance"}) b.erase(key);
+  if (!b.contains("height")) {
+    if (!a.contains("top_left") || !a.contains("top_right")) throw ApiError("give 'height', or both 'top_left' and 'top_right'");
+    b["height"] = std::max(number(a, "top_left"), number(a, "top_right"));
+  }
+  auto& history = m.history();
+  const int openBefore = history.groupDepth();
+  history.beginGroup("Openings");
+  try {
+    json result = place(b);
+    const std::string host = result.contains("host") ? result.at("host").get<std::string>() : result.value("id", std::string());
+    const std::size_t fresh = b.contains("at") ? 1 : static_cast<std::size_t>(std::max(1, b.value("count", 1)));
+    const auto list = must(m.openings(host));
+    if (list.size() < fresh) throw ApiError("the new openings were not found on " + host);
+    std::vector<std::size_t> made;
+    for (std::size_t i = list.size() - fresh; i < list.size(); ++i) made.push_back(list[i].index);
+    const json tops = setOpeningTops(m, host, made, a, "top_");
+    result["tops"] = tops.at("openings");
+    result["note"] = tops.at("note");
+    history.endGroup();
     return result;
   } catch (...) {
     history.abortTo(openBefore);
@@ -3957,7 +4033,8 @@ const std::vector<CommandDef>& commands() {
        "set_opening_size / set_opening_fittings / move_opening / delete_openings), index (its number, "
        "which shifts when an earlier opening is removed), name, width, height, centre, the world height of "
        "the lowest edge (sill), offset (from the wall's left end, seen from the side it was cut from, to "
-       "the opening's left edge), sill_height (above the wall's bottom), depth (wall thickness) and its "
+       "the opening's left edge), sill_height (above the wall's bottom), depth (wall thickness), 'top' {left, right, area_m2} "
+       "when its top edge is not level (set_opening_top), and its "
        "door / window 'fitting' if set. mm.",
        SCHEMA({"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}}}}),
        [](doc::Modeler& m, const json& a) {
@@ -3992,6 +4069,7 @@ const std::vector<CommandDef>& commands() {
                            {"height", o.height}, {"center", toJson(o.center)}, {"sill", o.bottom},
                            {"offset", o.offset}, {"sill_height", o.sill}, {"depth", o.depth},
                            {"normal", toJson(o.normal.XYZ())}};
+             if (o.shape().raked()) entry["top"] = {{"left", o.shape().leftHeight()}, {"right", o.shape().rightHeight()}, {"area_m2", o.shape().area() / 1e6}};  // lane slopewin1
              if (fittings.is_object() && fittings.contains(o.id)) entry["fitting"] = fittings.at(o.id);
              else if (bare.value(o.id, false)) entry["no_fitting"] = true;  // lane smallfix8: 建具なし（決めた）
              const auto of = [&](const json& all) {
@@ -4044,6 +4122,22 @@ const std::vector<CommandDef>& commands() {
          must(m.setOpeningSize(text(a, "host"), which, w, h, keep == "center"));
          return json::object();
        }},
+      {"set_opening_top",
+       "docs/lanes/slopewin1.md: the top edge of rectangular openings of 'host' ('openings': ids or numbers, default all) not "
+       "level: a window along the roof or a sloped ceiling (台形), or a triangle. 'left' and / or 'right': its height over the "
+       "sill at that end, mm, seen from the side the opening was cut from (list_openings 'normal'; one not given stays; 0: "
+       "a point; both the same: level again). Or 'under': \"roof\" / \"ceiling\" (勾配天井): along the underside over it, "
+       "with the higher end where the top is now, or 'clearance' mm (plumb) under it; worked out once, it does not follow "
+       "the roof later. The sill, width, place and fitting stay; 'height' in list_openings is the higher end. Areas "
+       "(採光・換気・排煙・外皮), 立面・断面・展開・姿図, IFC and the frame's まぐさ (generate_frame again) take the shape as it is. "
+       "Refused where it would come over the wall's own top, onto another opening or under a bay window. Whether a sash is "
+       "made, or opens, in this shape is not said (未評価); a catalog product is not put on it. One undo step. Returns "
+       "'openings': [{index, left, right, area_m2}].",
+       SCHEMA({"type": "object", "properties": {"host": {"type": "string"},
+               "openings": {"type": "array", "items": {"type": ["string", "integer"]}}, "left": {"type": "number", "minimum": 0},
+               "right": {"type": "number", "minimum": 0}, "under": {"enum": ["roof", "ceiling"]}, "clearance": {"type": "number", "minimum": 0}},
+               "required": ["host"]}),
+       [](doc::Modeler& m, const json& a) { return setOpeningTops(m, text(a, "host"), openingNumbers(m, a), a, ""); }},
       {"pin_to_grid",
        "Pin members drawn before (create_member, columns and beams) to a grid (docs/122): each end on a crossing "
        "(within 'tolerance', default 10 mm in plan) is pinned to it and to the level at its height; they then "
@@ -6425,6 +6519,7 @@ const std::vector<CommandDef>& commands() {
                             {"product", t.product}, {"mixed", t.mixed},
                             // lane persona3a: K-08 fixed marks, K-09 the products of a worked-out mark when they differ
                             {"fixed", t.fixedMark}, {"products", t.products}});
+           if (t.shape().raked()) types.back()["top"] = {{"left", t.shape().leftHeight()}, {"right", t.shape().rightHeight()}};  // lane slopewin1
            total += t.count;
          }
          for (const auto& r : s.rows)
@@ -10138,12 +10233,16 @@ const std::vector<CommandDef>& commands() {
        "opening_sashes). Lane smallfix6: where the frame's columns or braces (generate_frame) run through a new "
        "opening, 'members_in_opening' lists it: {opening, id, members_in_opening:[{id, kind, key}], clear_bay: "
        "{direction x|y|along, shift_mm (the least move into a bay with no column or brace, as wide as it), width_mm, "
-       "centre_shift_mm}, text}; the opening is placed anyway (told, never refused or moved).",
+       "centre_shift_mm}, text}; the opening is placed anyway (told, never refused or moved). docs/lanes/slopewin1.md: "
+       "'top_left' / 'top_right' (mm over the sill), or 'top_under' \"roof\" / \"ceiling\" with 'top_clearance': the new "
+       "openings' top edge not level, as set_opening_top, in the same step ('height' may be left out with both heights).",
        SCHEMA({"type": "object", "properties": {
          "host": {"type": "string"}, "face_normal": {"type": "array", "items": {"type": "number"}},
          "count": {"type": "integer"}, "width": {"type": "number"}, "height": {"type": "number"},
          "sill": {"type": "number"}, "spacing": {"type": "number"},
          "at": {"type": "array", "items": {"type": "number"}}, "fitting": {"type": "object"},
+         "top_left": {"type": "number", "minimum": 0}, "top_right": {"type": "number", "minimum": 0},
+         "top_under": {"enum": ["roof", "ceiling"]}, "top_clearance": {"type": "number", "minimum": 0},
          "sash": {"type": "object", "properties": {"product": {"type": "string"}, "frame": {"type": "string"},
                   "glass": {"type": "integer", "minimum": 0}, "grade": {"type": "string"},
                   "accessory": {"type": "string"}, "lattice": {"type": "boolean"},
@@ -10153,7 +10252,8 @@ const std::vector<CommandDef>& commands() {
         // Lane smallfix6: the openings counted before, so the frame's columns / braces in the new ones are told after.
         const std::string named = sashArgs.value("host", std::string());
         const auto had = named.empty() ? std::nullopt : std::optional<std::size_t>(m.openings(named) ? m.openings(named)->size() : 0);
-        return withOpeningFrameNotes(m, had, placeOpeningsWithSash(m, sashArgs, [&m](const json& a) -> json {
+        return withOpeningFrameNotes(m, had, placeOpeningsWithTop(m, sashArgs, [&m](const json& topArgs) {  // lane slopewin1
+        return placeOpeningsWithSash(m, topArgs, [&m](const json& a) -> json {
          // A door / window fitting for the new openings (as set_opening_fittings), same step.
          const std::string fitting = a.contains("fitting") ? a.at("fitting").dump() : R"({"type":"none"})";
          if (a.contains("fitting") && !a.at("fitting").is_object()) throw ApiError("'fitting' must be an object");
@@ -10241,7 +10341,7 @@ const std::vector<CommandDef>& commands() {
                                                     a.contains("spacing") ? std::optional<double>(number(a, "spacing"))
                                                                           : std::nullopt,
                                                     fitting))));
-        }));
+        }); }));
        }},
       {"place_on_grid",
        "Copy 'source' (e.g. a column) to crossings of grid lines (from create_grid): 'x' and 'y' are line "
@@ -11754,7 +11854,7 @@ const std::map<std::string, std::string>& readBacks() {
       {"set_electrical_service", "plumbing_info"}, {"set_fixture_plumbing", "plumbing_info"},
       {"set_pipe_run", "list_pipe_runs"}, {"apply_pipe_routes", "list_pipe_runs"}, {"set_drain_basis", "list_pipe_runs"},  // 段 2
       // openings
-      {"place_openings", "list_openings"}, {"set_opening_size", "list_openings"}, {"copy_opening", "list_openings"},
+      {"place_openings", "list_openings"}, {"set_opening_size", "list_openings"}, {"set_opening_top", "list_openings"}, {"copy_opening", "list_openings"},
       {"move_opening", "list_openings"}, {"delete_openings", "list_openings"}, {"point_opening_fitting", "list_openings"},
       {"set_opening_fittings", "list_openings"}, {"change_opening_type", "list_openings"},
       {"define_fitting_type", "list_fitting_types"}, {"remove_fitting_type", "list_fitting_types"},

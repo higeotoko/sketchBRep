@@ -19,6 +19,7 @@
 #include "sbr/doc/CommandStack.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/FoundationGround.h"
+#include "sbr/doc/OpeningShape.h"  // lane slopewin1
 #include "sbr/doc/RegionValues.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/ColumnCheck.h"
@@ -1159,6 +1160,10 @@ class Modeler {
     // The height its storey is told by: the wall's foot for a door let down to an earth floor (sill under 0,
     // lowerDoorToFloor), else its bottom.
     double storeyZ() const { return sill < 0.0 ? bottom - sill : bottom; }
+    // Lane slopewin1: how much lower than `height` the top edge is at the left and the right end (as `offset`: seen from
+    // the side it was cut from; `along` runs from the left to the right). Both 0: a rectangle.
+    double dropLeft = 0.0, dropRight = 0.0;
+    OpeningShape shape() const { return {width, height, dropLeft, dropRight}; }
   };
   Result<std::vector<OpeningInfo>> openings(const ObjectId& host) const;
   // The same, from a document alone (drawings run on a copy without a Modeler).
@@ -1375,7 +1380,12 @@ class Modeler {
   // Changed as a type, every one of them takes the new width / height (centre and sill kept),
   // fitting (a JSON object as setOpeningFittings, {"type":"none"} for none) and product number,
   // in every wall. All or nothing (refused where one would not fit), one undo step. How many.
+  // Lane slopewin1 (docs/lanes/slopewin1.md): the top edge of openings (all when `indices` is empty): its height over the
+  // sill at the left and the right end (mm, seen from the side it was cut from). Equal: level again; 0 at one end: a
+  // triangle. The sill, the width and the place stay; the height becomes the higher of the two. One undo step.
+  Status setOpeningTop(const ObjectId& host, const std::vector<std::size_t>& indices, double left, double right);
   struct OpeningTypeChange {
+    std::optional<std::pair<double, double>> top;  // lane slopewin1: heights at the left and the right (over `height`)
     std::optional<double> width, height;
     std::optional<std::string> fitting, product;
   };

@@ -1012,7 +1012,10 @@ std::optional<PartialDetail> window(const Details& d) {
     for (const OpeningRow& r : rows)
       if (!bay(r) && r.host == w.object->id && r.kind == "window" && r.sill > 300.0 && (!best || std::abs(sOf(r) - from) < std::abs(sOf(*best) - from))) best = &r;
     if (!best) continue;
-    const double s = sOf(*best), head = best->bottom + best->height;
+    const double s = sOf(*best);
+    // Lane slopewin1: the head where the detail is cut (a quarter of the width along the wall's line from the middle).
+    const bool sameWay = w.along.Dot(gp::DZ().Crossed(best->normal)) > 0;
+    const double head = best->bottom + best->shape().topAt(best->width * (sameWay ? 0.75 : 0.25));
     PartialDetail out;
     out.scale = 5.0;
     const double sp = out.scale;
@@ -1046,7 +1049,9 @@ std::optional<PartialDetail> window(const Details& d) {
     top.view.members.push_back({gp_Pnt2d((f0 + f1) / 2, -kInto * 0.5), "サッシ " + best->mark + (best->fitting.empty() ? "" : " " + best->fitting)});
 
     // The jambs, looking down with the outside at the bottom.
-    const double cutZ = best->bottom + best->height / 2;
+    // (Lane slopewin1: under both ends of a top edge that is not level.)
+    const double lowEnd = std::min(best->shape().leftHeight(), best->shape().rightHeight());
+    const double cutZ = best->bottom + (lowEnd > 100.0 ? lowEnd : best->height) / 2;
     const gp_Dir right(w.in.Crossed(gp_Vec(0, 0, 1)));
     const auto jamb = [&](double sign) {
       const gp_Pnt corner = w.a.Translated(w.along * (s + sign * best->width / 2));

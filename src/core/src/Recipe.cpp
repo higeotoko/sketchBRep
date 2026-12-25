@@ -156,7 +156,8 @@ Result<TopoDS_Shape> buildBase(const BaseFeature& base, const RegenContext& cont
             return geom::makeMember(m.start, m.end, m.up, m.roll, m.section, m.anchor, m.cuts);
           },
           [](const RectangleProfile& r) -> Result<TopoDS_Shape> {
-            auto face = geom::makeRectangleFace(r.plane, r.width, r.height);
+            auto face = r.raked() ? geom::makeRakedRectangleFace(r.plane, r.width, r.height, r.dropStart, r.dropEnd)  // lane slopewin1
+                                  : geom::makeRectangleFace(r.plane, r.width, r.height);
             if (!face) return Result<TopoDS_Shape>::failure(face.error());
             return TopoDS_Shape(face.value());
           },

@@ -171,6 +171,7 @@
 #include "sbr/doc/SubmissionSet.h"  // lane submitset
 #include "sbr/doc/VentOutlets.h"  // lane drawpolish1
 #include "sbr/doc/DrawingStyle.h"  // lane submitset (F-20)
+#include "sbr/doc/OpeningTop.h"  // docs/lanes/slopewin1.md
 #include "sbr/geom/FaceRef.h"
 #include "sbr/geom/Measure.h"
 
@@ -1859,6 +1860,20 @@ void MainWindow::buildUi() {
               if (!resizeOpening(id, index, width, height)) refreshPanels();
             });
           });
+  // Lane slopewin1 (docs/lanes/slopewin1.md): its top edge not level.
+  connect(panel_, &PropertiesPanel::openingTopEdited, this, [this](const doc::ObjectId& id, int index, double left, double right) {
+    QTimer::singleShot(0, this, [this, id, index, left, right] {
+      if (!slopeOpening(id, index, left, right)) refreshPanels();
+    });
+  });
+  connect(panel_, &PropertiesPanel::openingTopUnderRequested, this, [this](const doc::ObjectId& id, int index, const QString& under) {
+    QTimer::singleShot(0, this, [this, id, index, under] {
+      const auto to = doc::openingTopUnder(modeler_.document(), id, static_cast<std::size_t>(index), under.toStdString(), std::nullopt);
+      if (!to) reportError(QString::fromStdString(to.error()));
+      else slopeOpening(id, index, to->first, to->second);
+      refreshPanels();
+    });
+  });
   connect(panel_, &PropertiesPanel::lockToggled, this, [this](const doc::ObjectId& id, bool locked) {
     QTimer::singleShot(0, this, [this, id, locked] { report(modeler_.setLocked({id}, locked)); });
   });
@@ -6492,6 +6507,14 @@ void MainWindow::showOpeningSettingsDialog() {
   kind->setToolTip(tr("あける開口の建具。平面（切断）と平面図に記号が出ます。外＝クリックした面の側。"
                       "あけた後はプロパティパネルの「開口 n」でも変えられます"));
   form->addRow(tr("建具"), kind);
+  auto* top = new QComboBox(&dialog);  // lane slopewin1
+  top->setObjectName(QStringLiteral("openingToolTop"));
+  top->addItem(tr("水平"), QString());
+  top->addItem(tr("屋根なり"), QStringLiteral("roof"));
+  top->addItem(tr("勾配天井なり"), QStringLiteral("ceiling"));
+  top->setCurrentIndex(std::max(0, top->findData(QString::fromStdString(current.topUnder))));
+  top->setToolTip(tr("上の辺を、上にある屋根・勾配天井と平行にして開けます（高い側が上の「高さ」）。三角や、好きな傾きは、置いた後に上の角のつまみか左右の高さで"));
+  form->addRow(tr("上の辺"), top);
   {  // docs/lanes/sash.md: the size from a catalog product (the usual ones first)
     auto* row = new QHBoxLayout;
     auto* product = new QLabel(current.sash.empty()
@@ -6527,9 +6550,10 @@ void MainWindow::showOpeningSettingsDialog() {
   }
   OpeningTool::Settings next{*w, *h, *s};
   next.fitting = kind->currentData().toString().toStdString();
+  next.topUnder = top->currentData().toString().toStdString();
   // docs/lanes/sash.md: the product stays while its size and kind do (the sill is the person's).
   if (!current.sash.empty() && std::abs(*w - current.width) < 0.5 && std::abs(*h - current.height) < 0.5 &&
-      next.fitting == current.fitting) {
+      next.fitting == current.fitting && next.topUnder.empty()) {
     next.sash = current.sash;
     next.sashLabel = current.sashLabel;
   }
@@ -8331,6 +8355,16 @@ bool MainWindow::resizeOpening(const doc::ObjectId& host, int index, double widt
   const Status s = modeler_.setOpeningSize(host, {static_cast<std::size_t>(index)}, width, height);
   if (!s) {
     reportError(tr("開口のサイズを変更できません: %1").arg(QString::fromStdString(s.message())));
+    return false;
+  }
+  return true;
+}
+
+bool MainWindow::slopeOpening(const doc::ObjectId& host, int index, double left, double right) {
+  if (index < 1) return false;
+  const Status s = modeler_.setOpeningTop(host, {static_cast<std::size_t>(index)}, left, right);
+  if (!s) {
+    reportError(tr("開口の上の辺を変えられません: %1").arg(QString::fromStdString(s.message())));
     return false;
   }
   return true;

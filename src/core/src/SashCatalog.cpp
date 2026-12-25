@@ -552,6 +552,9 @@ Status applySash(Modeler& modeler, const ObjectId& host, std::size_t index, cons
   }
   if (said) *said = note;
 
+  if (it->shape().raked())  // lane slopewin1: the catalog's sizes are rectangles; not said whether one is made to this shape
+    return Status::failure("開口 " + std::to_string(index) + " は上の辺が傾いています（" + it->shape().heightWords() +
+                           "）。このカタログの寸法は四角の窓の物なので、当てていません。この形の製品があるかは、メーカーの資料で確かめて、品番を手で入れます（未評価）");
   CommandStack& history = modeler.history();
   history.beginGroup("Sash Product");
   const auto fail = [&](const Status& s) {
@@ -651,7 +654,8 @@ std::vector<OpeningSash> openingSashes(const Document& document, const ObjectId&
     s.choice.hand = one.value("hand", std::string());
     s.library = one.value("library", std::string()) + " " + one.value("commit", std::string());
     const SashResolved r = resolveSash(s.choice);
-    if (!r.refused.empty() || (!r.glass && !(r.product && r.product->interior()))) {
+    // (Lane slopewin1: or the opening's top edge was sloped since: the rectangle's product is not read for that shape.)
+    if (o.shape().raked() || !r.refused.empty() || (!r.glass && !(r.product && r.product->interior()))) {
       s.stale = true;
       s.label = s.choice.product;
     } else {

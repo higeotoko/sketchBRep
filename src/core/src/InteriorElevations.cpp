@@ -170,6 +170,8 @@ struct Seen {
   double u0 = 0, u1 = 0;  // its edges across the view
   double bottom = 0, height = 0;
   std::string name;
+  double dropLeft = 0, dropRight = 0;  // lane slopewin1: of its top edge, as seen here
+  OpeningShape shape() const { return {u1 - u0, height, dropLeft, dropRight}; }
 };
 
 struct Made {
@@ -218,6 +220,11 @@ Result<Made> lookAt(const Document& document, const Room& r, int k, double scale
       if (u + o.width / 2 < u0 || u - o.width / 2 > u1) continue;
       if (o.bottom + o.height < r.floor || o.bottom > r.top) continue;
       out.openings.push_back({u - o.width / 2, u + o.width / 2, o.bottom, o.height, o.name});
+      if (o.shape().raked()) {  // lane slopewin1: its left and right as seen here
+        const bool same = gp_Vec(gp::DZ().Crossed(o.normal)).Dot(right) > 0;
+        out.openings.back().dropLeft = same ? o.dropLeft : o.dropRight;
+        out.openings.back().dropRight = same ? o.dropRight : o.dropLeft;
+      }
     }
   }
   std::sort(out.openings.begin(), out.openings.end(), [](const Seen& a, const Seen& b) { return a.u0 < b.u0; });
@@ -281,6 +288,13 @@ InteriorElevationDrawing drawingOf(const Document& document, const Room& r, cons
       v.dimensions.push_back({gp_Pnt2d(o.u0, head), gp_Pnt2d(o.u1, head), gp_Vec2d(0, 3.0 * sp), mm(o.u1 - o.u0)});
       if (o.bottom > r.floor + 50.0)
         v.dimensions.push_back({gp_Pnt2d(o.u0, r.floor), gp_Pnt2d(o.u0, o.bottom), gp_Vec2d(3.0 * sp, 0), mm(o.bottom - r.floor)});
+      if (const OpeningShape shape = o.shape(); shape.raked()) {  // lane slopewin1: the height at each end (none at a triangle's point)
+        if (shape.leftHeight() > 1.0)
+          v.dimensions.push_back({gp_Pnt2d(o.u0, o.bottom), gp_Pnt2d(o.u0, o.bottom + shape.leftHeight()), gp_Vec2d(3.0 * sp, 0), mm(shape.leftHeight())});
+        if (shape.rightHeight() > 1.0)
+          v.dimensions.push_back({gp_Pnt2d(o.u1, o.bottom), gp_Pnt2d(o.u1, o.bottom + shape.rightHeight()), gp_Vec2d(-3.0 * sp, 0), mm(shape.rightHeight())});
+        continue;
+      }
       v.dimensions.push_back({gp_Pnt2d(o.u0, o.bottom), gp_Pnt2d(o.u0, head), gp_Vec2d(3.0 * sp, 0), mm(o.height)});
     }
     v.items.push_back(textItem(gp_Pnt2d((left + rightEdge) / 2, r.floor - kBeside - 14.0 * sp), r.info.name + "　" + kLetters[k], 3.5));
@@ -336,7 +350,7 @@ InteriorElevationDrawing drawingOf(const Document& document, const Room& r, cons
     if (seen[k].empty()) t.rows.push_back({face, "なし"});
     for (std::size_t i = 0; i < seen[k].size(); ++i) {
       const Seen& o = seen[k][i];
-      t.rows.push_back({i == 0 ? face : "", "幅 " + mm(o.u1 - o.u0) + " × 高さ " + mm(o.height) +
+      t.rows.push_back({i == 0 ? face : "", "幅 " + mm(o.u1 - o.u0) + " × 高さ " + (o.shape().raked() ? o.shape().heightWords() : mm(o.height)) +
                                                 (o.bottom > r.floor + 50.0 ? "（床から " + mm(o.bottom - r.floor) + "）" : "")});
     }
   }

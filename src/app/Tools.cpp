@@ -7,6 +7,7 @@
 #include <nlohmann/json.hpp>
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/OpeningSwing.h"  // lane housefix2
+#include "sbr/doc/OpeningTop.h"  // docs/lanes/slopewin1.md
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SashCatalog.h"
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
@@ -1915,6 +1916,7 @@ QString OpeningTool::settingsText() const {
     return QObject::tr("製品「%1」・幅 %2 × 高さ %3・腰 %4")
         .arg(QString::fromStdString(settings_.sashLabel), mm(settings_.width), mm(settings_.height), mm(settings_.sill));
   return QObject::tr("幅 %1 × 高さ %2・腰 %3").arg(mm(settings_.width), mm(settings_.height), mm(settings_.sill)) +
+         (settings_.topUnder.empty() ? QString() : settings_.topUnder == "roof" ? QObject::tr("・上の辺は屋根なり") : QObject::tr("・上の辺は勾配天井なり")) +
          (kind.isEmpty() ? QString() : QStringLiteral("・") + kind);
 }
 
@@ -2291,6 +2293,19 @@ bool OpeningTool::place(const Target& t, bool chooseWay) {
       const std::size_t index = list->back().index;
       if (const Status s = recent_.revise(m, [&] { return doc::applySash(m, *r, index, *choice, &said); }); !s) {
         host_.reportError(QObject::tr("製品を入れられませんでした（開口はあきました）：%1").arg(QString::fromStdString(s.message())));
+        return true;
+      }
+    }
+  }
+  if (!settings_.topUnder.empty() && settings_.sash.empty()) {  // lane slopewin1: along the roof / the ceiling, the same undo step
+    doc::Modeler& m = host_.modeler();
+    if (const auto list = m.openings(*r); list && !list->empty()) {
+      const std::size_t index = list->back().index;
+      const auto to = doc::openingTopUnder(m.document(), *r, index, settings_.topUnder, std::nullopt);
+      Status s = to ? Status::success() : Status::failure(to.error());
+      if (to && std::abs(to->first - to->second) > 0.05) s = recent_.revise(m, [&] { return m.setOpeningTop(*r, {index}, to->first, to->second); });
+      if (!s) {
+        host_.reportError(QObject::tr("上の辺を傾けられませんでした（開口は四角であきました）：%1").arg(QString::fromStdString(s.message())));
         return true;
       }
     }

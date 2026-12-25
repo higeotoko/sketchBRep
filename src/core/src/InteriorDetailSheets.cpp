@@ -612,6 +612,7 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
   struct Seen {
     double u0, u1, z0, z1;
     std::string mark;
+    double left = 0.0, right = 0.0;  // lane slopewin1: the top edge's height (z) at u0 and u1, where it is not level (else 0)
   };
   std::vector<Seen> openings;
   for (const OpeningRow& o : house.openings) {
@@ -622,6 +623,11 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
     if (u + o.width / 2 < look.u0 + 1.0 || u - o.width / 2 > look.u1 - 1.0 || !onWall(u, along(middle))) continue;
     if (o.bottom + o.height < floor + 1.0 || o.bottom > top) continue;
     openings.push_back({u - o.width / 2, u + o.width / 2, o.bottom, o.bottom + o.height, o.mark});
+    if (o.shape().raked()) {
+      const bool same = across(middle.Translated(gp_Vec(gp::DZ().Crossed(o.normal)))) > u;  // its left end is at u0
+      const double l = o.bottom + o.shape().leftHeight(), r2 = o.bottom + o.shape().rightHeight();
+      openings.back().left = same ? l : r2, openings.back().right = same ? r2 : l;
+    }
   }
   std::sort(openings.begin(), openings.end(), [](const Seen& a, const Seen& b) { return a.u0 < b.u0; });
 
@@ -839,7 +845,7 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
     side += 6.0 * sp;
   }
   for (const Seen& o : openings) {
-    const double u = std::max(o.u0, look.u0);
+    double u = std::max(o.u0, look.u0);
     const auto upright = [&](double a, double b, const char* from = "") {
       v.dimensions.push_back({gp_Pnt2d(u, a), gp_Pnt2d(u, b), gp_Vec2d(1.8 * sp, 0), from + mm(b - a)});
       board.take({u + 0.2 * sp, a, u + 2.4 * sp, b});
@@ -847,6 +853,17 @@ Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& lo
       board.take({u + 2.4 * sp, (a + b) / 2 - half, u + 5.6 * sp, (a + b) / 2 + half});
     };
     if (o.z0 > floor + 50.0) upright(floor, o.z0);
+    if (o.left > 0.0) {  // lane slopewin1: the height at each end that is seen (none at a triangle's point)
+      const double from = o.z0 < low ? floor : o.z0;
+      const char* const over = o.z0 < low ? "FL+" : "";
+      if (o.u0 >= look.u0 - 1.0 && o.left > from + 1.0) upright(from, o.left, over);
+      if (o.u1 <= look.u1 + 1.0 && o.right > from + 1.0) {
+        u = o.u1 - 6.0 * sp;  // inside its right end
+        upright(from, o.right, over);
+        v.dimensions.back().a.SetX(o.u1), v.dimensions.back().b.SetX(o.u1), v.dimensions.back().offset = gp_Vec2d(-1.8 * sp, 0);
+      }
+      continue;
+    }
     // A door down to a lower floor (a 玄関's 土間), past what is drawn: over this floor, and said so.
     if (o.z0 < low) upright(floor, o.z1, "FL+");
     else upright(o.z0, o.z1);

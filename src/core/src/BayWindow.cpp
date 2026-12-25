@@ -316,6 +316,7 @@ Result<Stand> standOf(const Document& document, const ObjectId& host, const std:
   });
   if (it == list->end()) return R::failure("No opening '" + opening + "' in this wall");
   if (std::abs(it->normal.Z()) > 1e-6 || it->depth < 1.0) return R::failure("A bay window stands on an opening in a wall");
+  if (it->shape().raked()) return R::failure("上の辺が傾いた開口には出窓を付けられません（左右の高さを同じにしてから行います）");  // lane slopewin1
   Stand s;
   s.opening = *it;
   gp_Vec out(it->normal.X(), it->normal.Y(), 0);

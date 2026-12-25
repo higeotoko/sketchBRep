@@ -11,6 +11,7 @@
 #include <nlohmann/json.hpp>
 
 #include "sbr/doc/Document.h"
+#include "sbr/doc/OpeningTop.h"  // docs/lanes/slopewin1.md
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/Modeler.h"
 
@@ -198,7 +199,10 @@ SmokeReview reviewMade(const Document& document) {
         s.width = o.width;
         s.bottom = o.bottom - floorZ;
         s.top = s.bottom + o.height;
-        if (band.known) s.inBand = std::max(0.0, std::min(s.top, band.high) - std::max(s.bottom, band.low));
+        // Lane slopewin1: of an opening whose top is not level, its area in the band over its width (a rectangle's: the height).
+        if (band.known)
+          s.inBand = o.shape().raked() ? o.shape().areaBetween(band.low - s.bottom, band.high - s.bottom) / std::max(o.width, 1.0)
+                                       : std::max(0.0, std::min(s.top, band.high) - std::max(s.bottom, band.low));
         if (band.known && s.inBand <= 1e-6) {
           s.ratio = 0.0;
           s.how = "帯の外（床から " + mm(s.bottom) + "〜" + mm(s.top) + " mm）";
@@ -207,6 +211,11 @@ SmokeReview reviewMade(const Document& document) {
           if (s.ratio < 0 && band.known) missing.push_back(s.mark + "：" + s.input);
         }
         if (s.ratio >= 0) s.area = s.width * s.inBand * s.ratio;
+        // Lane slopewin1: the halves of a sliding pair differ under a top edge that is not level: the smaller one.
+        if (s.ratio > 0 && o.shape().raked() && o.fitting.rfind("引違い", 0) == 0) {
+          s.area = std::min(s.area, smallerHalfBetween(o.shape(), band.low - s.bottom, band.high - s.bottom));
+          s.how += (s.how.empty() ? "" : "。") + std::string("上の辺が傾くので、小さい側の障子の分で数えた（この形で開くかは製品で確かめる）");
+        }
         room.area += s.area;
         room.openings.push_back(std::move(s));
       }

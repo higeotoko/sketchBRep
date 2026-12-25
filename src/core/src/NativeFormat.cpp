@@ -206,13 +206,15 @@ json baseToJson(const BaseFeature& base) {
   return std::visit(
       Overloaded{
           [](const RectangleProfile& r) {
-            return json{{"type", "rectangle"},
-                        {"plane",
-                         {{"origin", toJson(r.plane.origin)},
-                          {"normal", toJson(r.plane.normal)},
-                          {"xDir", toJson(r.plane.xDir)}}},
-                        {"width", r.width},
-                        {"height", r.height}};
+            json j{{"type", "rectangle"},
+                   {"plane",
+                    {{"origin", toJson(r.plane.origin)},
+                     {"normal", toJson(r.plane.normal)},
+                     {"xDir", toJson(r.plane.xDir)}}},
+                   {"width", r.width},
+                   {"height", r.height}};
+            if (r.raked()) j["drop"] = {r.dropStart, r.dropEnd};  // lane slopewin1: only then, so other files stay as they were
+            return j;
           },
           [](const CircleProfile& c) {
             return json{{"type", "circle"},
@@ -413,6 +415,10 @@ BaseFeature baseFrom(const json& j) {
     r.plane.xDir = dirFrom(plane.at("xDir"));
     r.width = j.at("width").get<double>();
     r.height = j.at("height").get<double>();
+    if (j.contains("drop")) {  // lane slopewin1
+      r.dropStart = j.at("drop").at(0).get<double>();
+      r.dropEnd = j.at("drop").at(1).get<double>();
+    }
     return r;
   }
   if (type == "circle") {

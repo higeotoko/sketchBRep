@@ -238,6 +238,9 @@ struct OpeningAt {
   double width = 0, height = 0, bottom = 0;
   bool window = false;
   std::string id;  // lane drawlabels (D-20): to find its row of the door and window schedule (its mark, fitting)
+  OpeningShape shape = {};  // lane slopewin1
+  bool same = true;         // its left end is towards the start of the wall's line
+  double heightAt(double station) const { return shape.raked() ? shape.topAt(width / 2 + (same ? station - s : s - station)) : height; }
 };
 
 std::vector<OpeningAt> openingsOf(const Document& document, const WallLine& w) {
@@ -252,6 +255,8 @@ std::vector<OpeningAt> openingsOf(const Document& document, const WallLine& w) {
     at.bottom = o.bottom;
     at.window = o.sill > 300.0;
     at.id = o.id;
+    at.shape = o.shape();
+    at.same = w.along.Dot(gp::DZ().Crossed(o.normal)) > 0;
     out.push_back(at);
   }
   return out;
@@ -857,8 +862,10 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     double floor = w->z0;
     for (const Storey& st : storeys)
       if (std::abs(st.floor - w->z0) < 600.0) floor = st.floor;
-    for (const auto& o : openingsOf(document, *w)) {
+    for (auto o : openingsOf(document, *w)) {
       if (std::abs(o.s - ws) > o.width / 2 - 1.0) continue;
+      o.height = o.heightAt(ws);  // lane slopewin1: where it is cut
+      if (o.height < 1.0) continue;
       const double u = face + 380.0;
       // Lane drawlabels (D-20): 内法高 is from the floor to the opening's head (the 内法), not the window's own height:
       // a window: 腰高 (floor to sill) and 窓高 (its own height) in a row, the 内法高 (floor to head) outside them; a door
@@ -1075,7 +1082,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
         const double s = gp_Vec(w->a, cut.point).Dot(w->along), top = std::min(w->z1, eave > -1e299 ? eave : w->z1);
         std::vector<std::pair<double, double>> holes;
         for (const auto& o : openingsOf(document, *w))
-          if (std::abs(o.s - s) < o.width / 2) holes.push_back({o.bottom, o.bottom + o.height});
+          if (std::abs(o.s - s) < o.width / 2) holes.push_back({o.bottom, o.bottom + o.heightAt(s)});
         std::sort(holes.begin(), holes.end());
         double from = w->z0, best = symbols || !holes.empty() ? 0.0 : 1e300;  // the permit's: as it was where no opening is cut
         holes.push_back({top, top});

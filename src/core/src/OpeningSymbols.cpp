@@ -222,6 +222,8 @@ std::vector<TopoDS_Edge> openingSymbols(const doc::Document& d, const SymbolOpti
       const std::string type = it->value("type", std::string("none"));
       // Only openings the plan cut passes through (a high window above the cut is not drawn).
       const bool cut = o.bottom < options.z && options.z < o.bottom + o.height;
+      // (Lane slopewin1: where the cut passes a sloped top edge, over the whole width all the same: a plan tells an opening's
+      // width and place whatever its height; Drawing.cpp opens the wall there.)
       if (options.beyondCut ? cut || o.storeyZ() < options.storeyBottom - 1.0 || o.bottom >= options.storeyTop - 1.0 : !cut) continue;
       if (std::abs(o.normal.Z()) > 1e-6 || o.depth <= 0) continue;
       const gp_Vec n(o.normal.X(), o.normal.Y(), 0), u = gp_Vec(0, 0, 1).Crossed(n);
@@ -367,6 +369,42 @@ std::vector<FittingSolid> fittingSolids(const doc::Document& d, const std::set<s
       auto add = [&](const TopoDS_Shape& shape, const char* part) {
         if (!shape.IsNull()) out.push_back({shape, part, host.id, o.id});
       };
+      // Lane slopewin1: under a top edge that is not level: a frame of the same shape and its glass (the leaf of a door), a
+      // meeting stile in the middle of a pair. How it opens in this shape is the product's to say (not drawn).
+      if (o.shape().raked()) {
+        const auto prism = [&](const std::vector<std::pair<double, double>>& points, double d0, double d1) -> TopoDS_Shape {
+          if (points.size() < 3) return {};
+          BRepBuilderAPI_MakePolygon polygon;
+          for (const auto& [s, z] : points) {
+            const gp_Pnt p = face.Translated(u * (s - w / 2) - n * d0);
+            polygon.Add(gp_Pnt(p.X(), p.Y(), z0 + z));
+          }
+          polygon.Close();
+          if (!polygon.IsDone()) return {};
+          BRepBuilderAPI_MakeFace f(polygon.Wire(), Standard_True);
+          if (!f.IsDone()) return {};
+          BRepPrimAPI_MakePrism made(f.Face(), n * (d0 - d1));
+          return made.IsDone() ? made.Shape() : TopoDS_Shape();
+        };
+        const auto inside = o.shape().outline(kFrame, door ? 0.0 : kFrame);
+        const TopoDS_Shape whole = prism(o.shape().outline(), 0, t);
+        auto hole = inside;
+        if (door)
+          for (auto& p : hole)
+            if (p.second < 0.01) p.second = -1.0;
+        const TopoDS_Shape open = prism(hole, -1, t + 1);
+        if (!whole.IsNull() && !open.IsNull()) {
+          KeptArguments<BRepAlgoAPI_Cut> ring(whole, open);
+          if (ring.IsDone()) add(ring.Shape(), "frame");
+        }
+        if (door) add(prism(inside, t / 2 - kLeaf / 2, t / 2 + kLeaf / 2), "leaf");
+        else add(prism(inside, t / 2 - kPane / 2, t / 2 + kPane / 2), "glass");
+        if (type == "sliding_double" || type == "sliding_bi" || type == "swing_double") {
+          const double top = o.shape().topAt(w / 2) - 1.5 * kFrame;
+          if (top > 2 * kFrame) add(box(-kSash / 2, kSash / 2, z0 + (door ? 0.0 : kFrame), z0 + top, t / 2 - kLeaf / 2 - 1, t / 2 + kLeaf / 2 + 1), "sash");
+        }
+        continue;
+      }
       // Lane look3: a window or a sliding unit of the catalogue: its frame's outer and inner lines, its panes, and the
       // meeting line of a sliding one. The frame is (W - w) / 2 wide at each side; the catalogue gives H - h only as a
       // whole: 30 on every unit standing on the floor (its head: it has no sill member over the floor), so a head of 30 and

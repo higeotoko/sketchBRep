@@ -119,6 +119,22 @@ void drawLeaves(Pen2& p, const json& f, const OpeningRow& o, int panels, double 
   const std::string type = f.value("type", std::string("none"));
   const double w = o.width, h = o.height, z1 = z0 + h;
   const bool door = o.kind == "door";
+  if (o.shape().raked()) {  // lane slopewin1: its outline and the frame's inner line; how it opens in this shape is the product's
+    const auto draw = [&](const std::vector<std::pair<double, double>>& points, double pen) {
+      for (std::size_t i = 0; i < points.size(); ++i) {
+        const auto& [s, z] = points[i];
+        const auto& [s2, z2] = points[(i + 1) % points.size()];
+        pen > 0 ? p.line(s, z0 + z, s2, z0 + z2, pen) : p.line(s, z0 + z, s2, z0 + z2);
+      }
+    };
+    draw(o.shape().outline(), 0.35);
+    if (type == "none") return;
+    draw(o.shape().outline(kFrame, door ? 0.0 : kFrame), 0);
+    const double middle = o.shape().topAt(w / 2) - kFrame;
+    if (type == "sliding_double" || type == "sliding_bi" || type == "swing_double") p.line(w / 2, z0 + (door ? 0.0 : kFrame), w / 2, z0 + middle);
+    else if (type == "window" && o.sashWay.rfind("FIX", 0) == 0) p.word(w / 2, z0 + middle / 2, "FIX", kWords, 1);
+    return;
+  }
   p.box(0, z0, w, z1, 0.35);
   if (type == "none" || w < 4 * kFrame || h < 4 * kFrame) return;
   const double x0 = kFrame, x1 = w - kFrame, b = door ? z0 : z0 + kFrame;
@@ -190,7 +206,8 @@ Cell cellOf(const Document& document, const LightModel& model, const Mark& m, do
   c.mark = t.mark;
   const bool sillDrawn = t.sills.size() == 1 && first.sill <= kSillDrawn;
   const double z0 = sillDrawn ? first.sill : 0.0;
-  c.width = std::max(kLeast * sp, t.width + (2 * kTier + 6.0) * sp);
+  const bool raked = first.shape().raked();  // lane slopewin1: a height at each side
+  c.width = std::max(kLeast * sp, t.width + ((raked ? 3 : 2) * kTier + 6.0) * sp);
 
   std::map<std::string, int> ways;
   std::vector<std::string> rooms, products, glass, fires;
@@ -223,13 +240,18 @@ Cell cellOf(const Document& document, const LightModel& model, const Mark& m, do
   page.word(0, -2.5 * sp, t.mark, kTitle, 0);
   page.word(wordsWidth(t.mark + "　", kTitle) * sp, -2.6 * sp, kind + "　" + std::to_string(t.count) + " か所", kWords, 0);
   page.line(0, -5.0 * sp, c.width, -5.0 * sp, 0, Pen::Text);
-  const double left = std::max(2.0 * sp, (c.width - 2 * kTier * sp - t.width) / 2), floor = -head - zoneTop;
+  const double left = (raked ? kTier * sp : 0.0) + std::max(2.0 * sp, (c.width - (raked ? 3 : 2) * kTier * sp - t.width) / 2), floor = -head - zoneTop;
   Pen2 at{c.items, left, floor};
   drawLeaves(at, f, first, panels, z0, sp);
   const auto up = [&](double za, double zb, double tier) {
     c.dims.push_back({gp_Pnt2d(left + t.width, floor + za), gp_Pnt2d(left + t.width, floor + zb), gp_Vec2d(tier * sp, 0), mm(zb - za)});
   };
-  up(z0, z0 + t.height, kTier);
+  if (!raked) up(z0, z0 + t.height, kTier);
+  else {
+    if (first.shape().rightHeight() > 1.0) up(z0, z0 + first.shape().rightHeight(), kTier);
+    if (const double l = first.shape().leftHeight(); l > 1.0)
+      c.dims.push_back({gp_Pnt2d(left, floor + z0), gp_Pnt2d(left, floor + z0 + l), gp_Vec2d(-kTier * sp, 0), mm(l)});
+  }
   if (sillDrawn) {
     Item& fl = at.line(-2.0 * sp, 0, t.width + 2.0 * sp, 0, 0.35);
     fl.legend = "床の線（その階の FL）";
@@ -250,6 +272,7 @@ Cell cellOf(const Document& document, const LightModel& model, const Mark& m, do
     for (const auto& [way, n] : ways) w += (w.empty() ? "" : "、") + way + (ways.size() > 1 ? " " + std::to_string(n) : "");
     say("開き方", w);
   }
+  if (raked) say("形", "上の辺が傾く（この形の製品があるか、開けられるかは製品で確かめる。未評価）");  // lane slopewin1
   if (!sillDrawn) {
     std::vector<std::string> sills;
     for (const double s : t.sills) sills.push_back(mm(s));

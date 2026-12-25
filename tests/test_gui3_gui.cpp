@@ -8,6 +8,7 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QDockWidget>
 #include <QMessageBox>
 #include <QTimer>
@@ -28,6 +29,7 @@
 #include "Viewport.h"
 #include "WallQuantityDialog.h"
 #include "StepNames.h"
+#include "Tools.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/LoweredFloor.h"
 #include "sbr/doc/Modeler.h"
@@ -269,9 +271,9 @@ class Gui3 : public QObject {
     QCOMPARE(h.window.selectedOpening(), std::size_t(1));
     QVERIFY(h.window.elementSelection().size() > 1);
     QCOMPARE(m.history().undoCount(), steps);
-    // Its grips at both ends.
+    // Its grips at both ends, and at the top corners (lane slopewin1: the wall is seen from its side).
     hover(vp, vp->toWidget(at.Translated(gp_Vec(0, 0, 300))));
-    QCOMPARE(vp->gripCount(), std::size_t(2));
+    QCOMPARE(vp->gripCount(), std::size_t(4));
     // Dragged along the wall (the cursor's height does not matter): one step.
     drag(vp, vp->toWidget(at), vp->toWidget(at.Translated(gp_Vec(-600, 0, 200))));
     QVERIFY2(h.window.lastError().isEmpty(), qPrintable(h.window.lastError()));
@@ -290,6 +292,84 @@ class Gui3 : public QObject {
     QCOMPARE(m.history().undoCount(), steps + 2);
     QVERIFY(std::abs(h.opening().width - 1600) < 1e-6);
     if (const QByteArray png = qgetenv("SBR_GUI3_PNG"); !png.isEmpty()) h.window.grab().save(QString::fromLocal8Bit(png) + "-3d.png");
+  }
+
+  // Lane slopewin1 (docs/lanes/slopewin1.md): a top corner taken: the height at that end only, one step, a value typed
+  // after it, a triangle, level again; the same by the properties; and a window placed along the roof with one click.
+  void dragATopCornerOfAnOpening() {
+    House h;
+    QVERIFY(h.setUp(false));
+    auto& m = h.window.modeler();
+    Viewport* vp = h.vp;
+    const auto steps = m.history().undoCount();
+    click(vp, vp->toWidget(h.sill()));
+    QCOMPARE(h.window.selectedOpening(), std::size_t(1));
+    // The opening is seen from -y: its left end is at the smaller x.
+    const double y = h.opening().center.Y() + h.opening().depth / 2;
+    const auto corner = [&](int side, double height) {
+      return gp_Pnt(h.opening().center.X() + side * h.opening().along / 2, y, h.opening().bottom + height);
+    };
+    drag(vp, vp->toWidget(corner(-1, 1200)), vp->toWidget(corner(-1, 700)));
+    QVERIFY2(h.window.lastError().isEmpty(), qPrintable(h.window.lastError()));
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    QVERIFY2(std::abs(h.opening().shape().leftHeight() - 700) < 25, qPrintable(QStringLiteral("left %1").arg(h.opening().shape().leftHeight())));
+    QVERIFY(std::abs(h.opening().shape().rightHeight() - 1200) < 1e-6);
+    QVERIFY(std::abs(h.opening().width - 1600) < 1e-6 && std::abs(h.opening().sill - 900) < 1e-6);
+    QCOMPARE(h.window.selectedOpening(), std::size_t(1));
+    type(vp, QStringLiteral("500"));
+    QVERIFY2(h.window.lastError().isEmpty(), qPrintable(h.window.lastError()));
+    QVERIFY(std::abs(h.opening().shape().leftHeight() - 500) < 1e-6);
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    if (const QByteArray png = qgetenv("SBR_GUI3_PNG"); !png.isEmpty()) h.window.grab().save(QString::fromLocal8Bit(png) + "-corner.png"), vp->syncNow(), h.window.exportImage(QString::fromLocal8Bit(png) + "-corner3d.png");
+    // Near the sill it holds to 0 (a triangle), near the other end's height to level.
+    vp->syncNow();
+    drag(vp, vp->toWidget(corner(-1, 500)), vp->toWidget(corner(-1, 10)));
+    QVERIFY(std::abs(h.opening().shape().leftHeight()) < 1e-6);
+    QCOMPARE(m.history().undoCount(), steps + 2);
+    vp->syncNow();
+    drag(vp, vp->toWidget(corner(-1, 0)), vp->toWidget(corner(-1, 1190)));
+    QVERIFY2(!h.opening().shape().raked(), qPrintable(QStringLiteral("left %1").arg(h.opening().shape().leftHeight())));
+    QCOMPARE(m.history().undoCount(), steps + 3);
+    QVERIFY(m.undo() && m.undo() && m.undo());
+    QVERIFY(!h.opening().shape().raked() && std::abs(h.opening().height - 1200) < 1e-6);
+    // The properties: the right end's height.
+    h.window.setElementSelection({});
+    vp->syncNow();
+    click(vp, vp->toWidget(h.sill()));
+    auto* right = h.window.findChild<QDoubleSpinBox*>(QStringLiteral("openingTopRight1"));
+    QVERIFY(right);
+    right->setValue(800);
+    emit right->editingFinished();
+    QTest::qWait(50);
+    QVERIFY2(h.window.lastError().isEmpty(), qPrintable(h.window.lastError()));
+    QVERIFY(std::abs(h.opening().shape().rightHeight() - 800) < 1e-6 && std::abs(h.opening().shape().leftHeight() - 1200) < 1e-6);
+    // Along a roof falling along the wall, by the tool: one click, one step.
+    api::CommandApi api{m};
+    const auto roof = nlohmann::json::parse(api.execute(nlohmann::json{{"command", "create_roof"}, {"args", {{"outline", {{0, -500}, {6000, -500}, {6000, 3000}, {0, 3000}}},
+        {"kind", "shed"}, {"height", 3000}, {"pitch", 2}, {"eave", 300}, {"fall", {1, 0}}}}}.dump()));
+    QVERIFY2(roof.value("ok", false), roof.dump().c_str());
+    h.window.activateTool(MainWindow::ToolId::Opening);
+    auto settings = h.window.openingTool().settings();
+    settings.width = 800, settings.height = 1000, settings.sill = 900;
+    settings.topUnder = "roof";
+    h.window.openingTool().setSettings(settings);
+    doc::CameraState front;  // from under the eaves, level
+    front.eye = {3000, -8000, 1500};
+    front.target = {3000, 0, 1500};
+    front.up = {0, 0, 1};
+    front.perspective = false;
+    front.scale = 8000;
+    vp->restoreCamera(front);
+    vp->syncNow();
+    const auto before = m.history().undoCount();
+    click(vp, vp->toWidget(gp_Pnt(1200, 0, 1400)));
+    QVERIFY2(h.window.lastError().isEmpty(), qPrintable(h.window.lastError()));
+    const auto list = m.openings(h.wall);
+    QVERIFY(list && list->size() == 2);
+    QVERIFY(std::abs(std::abs(list->back().shape().leftHeight() - list->back().shape().rightHeight()) - 160) < 0.5);
+    QVERIFY(std::abs(list->back().height - 1000) < 0.5);
+    QCOMPARE(m.history().undoCount(), before + 1);
+    if (const QByteArray png = qgetenv("SBR_GUI3_PNG"); !png.isEmpty()) h.window.grab().save(QString::fromLocal8Bit(png) + "-roof.png"), h.window.exportImage(QString::fromLocal8Bit(png) + "-roof3d.png");
   }
 
   void propertiesHaveTheColumn() {

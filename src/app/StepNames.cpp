@@ -22,6 +22,7 @@ const std::map<std::string, QString>& wholeNames() {
       {"Replace From SketchUp", QStringLiteral("SketchUp から置き換え")},
       {"Update from SketchUp", QStringLiteral("SketchUp から更新")},
       {"Opening Size", QStringLiteral("開口の大きさ")},
+      {"Opening Top", QStringLiteral("開口の上の辺の傾き")},  // docs/lanes/slopewin1.md
       {"Members on Grid", QStringLiteral("通り芯に柱・梁を配置")},
       {"Place on grid", QStringLiteral("通り芯に配置")},
       {"Light switches", QStringLiteral("照明とスイッチのつなぎ")},  // lane light1

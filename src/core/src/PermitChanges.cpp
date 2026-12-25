@@ -144,7 +144,8 @@ std::string permitSnapshot(const Document& document, bool withSheets) {
           if (marks.is_object() && marks.contains(key) && marks.at(key).is_object()) mark = marks.at(key).value("mark", std::string());
           openings[o.id + "/" + key] = {{"host", o.id}, {"hn", shownName(o.name)}, {"w", std::round(p.width)}, {"h", std::round(p.height)},
                                         {"off", std::round(p.offset)}, {"sill", std::round(p.sill)}, {"mark", mark},
-                                        {"fit", fittings[o.id + "#" + std::to_string(p.index)]}};
+                                        {"fit", fittings[o.id + "#" + std::to_string(p.index)] +
+                                                     (p.shape().raked() ? "｜上の辺 " + p.shape().heightWords() : std::string())}};  // lane slopewin1
         }
     }
     objects[o.id] = std::move(e);
