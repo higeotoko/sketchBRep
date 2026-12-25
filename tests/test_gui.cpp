@@ -16010,6 +16010,7 @@ void GuiPhase1::roofToolDrawsARoofWhoseSizesAreChangedInThePanel() {
   QVERIFY2(f.window.lastError().isEmpty(),qPrintable(f.window.lastError()));
   QCOMPARE(m.document().objects().size(),std::size_t(1));
   const doc::ObjectId roof=m.document().objects().front().id;
+  QVERIFY(f.window.selection().size()==1&&f.window.selection().front()==roof);  // lane trialwalk2: chosen, its sizes in the panel
   QCOMPARE(QString::fromStdString(m.document().find(roof)->attributes.at("kind")),QStringLiteral("roof"));
   auto info=m.roofInfo(roof);
   QVERIFY2(info,info?"":info.error().c_str());

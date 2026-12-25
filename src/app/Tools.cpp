@@ -2935,6 +2935,7 @@ Result<std::size_t> RoofTool::commit(const std::vector<gp_Pnt>& points, bool) {
     }
   }
   m.history().endGroup();
+  if (roof) host_.setSelection({*roof});  // lane trialwalk2: its build-up and pitch are in the panel at once, as a fixture's are
   return made;
 }
 
@@ -3308,6 +3309,9 @@ void FixtureTool::mousePress(const ToolEvent& e) {
   QString check;
   for (const doc::FixtureCheck& c : doc::fixtureChecks(m.document()))
     if (c.fixture == id.value() && !c.state.empty()) check = QObject::tr("。%1：%2").arg(QString::fromStdString(c.state), QString::fromStdString(c.text));
+  // Lane trialwalk2: a kitchen put across a door, and nothing said.
+  if (const std::string door = doc::doorBehindFixture(m.document(), id.value()); !door.empty())
+    check = QObject::tr("。注意：%1の前をふさいでいます（M で動かすか、属性の X・Y で直します）").arg(QString::fromStdString(door)) + check;
   host_.setStatus(QObject::tr("%1 を置きました（平面図に記号が出ます。サイズ・向きはプロパティで。Ctrl+Z で戻せます）%2")
                       .arg(QString::fromStdString(p->label), check));
 }
@@ -3359,10 +3363,20 @@ void SectionTool::mousePress(const ToolEvent& e) {
     origin_ = hit->first;
     normal_ = hit->second;
     Bnd_Box bounds;
+    deepest_.reset();
     const auto& document = host_.modeler().document();
     for (const auto& o : document.objects()) {
-      if (o.kind() != doc::ObjectKind::Guide && o.kind() != doc::ObjectKind::Annotation && document.isVisible(o.id))
-        bounds.Add(document.worldBounds(o));
+      if (o.kind() == doc::ObjectKind::Guide || o.kind() == doc::ObjectKind::Annotation || !document.isVisible(o.id)) continue;
+      const Bnd_Box box = document.worldBounds(o);
+      bounds.Add(box);
+      // Lane trialwalk2: how far the building goes on behind the face (a site drawn flat on the ground is not the building).
+      if (o.isContainer() || box.IsVoid() || box.IsOpen() || box.CornerMax().Z() - box.CornerMin().Z() < 300.0) continue;
+      const gp_Pnt lo = box.CornerMin(), hi = box.CornerMax();
+      for (int k = 0; k < 8; ++k) {
+        const gp_Pnt corner(k & 1 ? hi.X() : lo.X(), k & 2 ? hi.Y() : lo.Y(), k & 4 ? hi.Z() : lo.Z());
+        const double in = gp_Vec(corner, origin_).Dot(gp_Vec(normal_)) - box.GetGap();
+        if (!deepest_ || in > *deepest_) deepest_ = in;
+      }
     }
     halfSize_ = (!bounds.IsVoid() && !bounds.IsOpen()) ? std::max(100.0, std::sqrt(bounds.SquareExtent())) : 2000.0;
     placing_ = true;
@@ -3376,6 +3390,13 @@ void SectionTool::mousePress(const ToolEvent& e) {
 }
 
 void SectionTool::commit(double depth) {
+  // Lane trialwalk2: the side face of a window looks along the wall: 2500 from it was past the end of the house, and everything
+  // was cut away without a word.
+  if (deepest_ && depth > 1.0 && depth >= *deepest_ - 1.0) {
+    host_.reportError(QObject::tr("奥行 %1 では、建物が全部切れて何も残りません。この面の奥は %2 mm までです（窓の側面を押した時は、Esc で戻って、壁の広い面を押します）")
+                          .arg(mm(depth), mm(std::max(0.0, *deepest_))));
+    return;
+  }
   doc::SectionPlane plane;
   const gp_Pnt at = origin_.Translated(-gp_Vec(normal_) * depth);
   plane.origin = {at.X(), at.Y(), at.Z()};

@@ -1625,7 +1625,9 @@ bool Viewport::syncObject(const doc::ObjectId& id) {
   const doc::Color shown = document.displayColor(*o);
   Quantity_Color color = o->kind() == doc::ObjectKind::Curve        ? Quantity_Color(Quantity_NOC_BLACK)
                          : o->kind() == doc::ObjectKind::Annotation ? Quantity_Color(Quantity_NOC_GRAY20)
-                         : o->kind() == doc::ObjectKind::Guide      ? Quantity_Color(Quantity_NOC_GRAY50)
+                         // Lane trialwalk2: a grid line in the grid's own dark grey (GRAY50 put over it was lost on the ground in 3D).
+                         : o->kind() == doc::ObjectKind::Guide      ? (o->layer == "Grid" ? Quantity_Color(0.35, 0.35, 0.40, Quantity_TOC_RGB)
+                                                                                          : Quantity_Color(Quantity_NOC_GRAY50))
                                                                     : rgb(shown.r, shown.g, shown.b);
   // Selected: lines (curves, notes) turn blue; objects with faces keep
   // their colours under blue dots, with blue edges (SketchUp).
@@ -3950,6 +3952,16 @@ void Viewport::showStorey(std::optional<StoreyShown> storey) {
 
 bool Viewport::belowPlanFloor(const doc::Object& o) const {
   return planFloorZ_ && storeyBelow(modeler_.document(), o, *planFloorZ_, planFloorDepth_);
+}
+
+bool Viewport::outOfPlan(const doc::Object& o) const {
+  if (belowPlanFloor(o)) return true;
+  const doc::ObjectKind kind = o.kind();
+  if (!planCutZ_ || (kind != doc::ObjectKind::Solid && kind != doc::ObjectKind::Shell && kind != doc::ObjectKind::Face &&
+                     kind != doc::ObjectKind::Instance))
+    return false;
+  const Bnd_Box box = modeler_.document().worldBounds(o);
+  return !box.IsVoid() && box.CornerMin().Z() + box.GetGap() >= *planCutZ_;
 }
 
 bool Viewport::isDisplayed(const doc::ObjectId& id) const {
