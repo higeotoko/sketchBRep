@@ -82,7 +82,8 @@ class Mcp:
             parsed = json.loads(texts[0] if texts else "")  # the answer; a note beside it ("this answer is 28 KB") comes after
         except ValueError:
             parsed = text
-        return {"ok": not res.get("isError", True) and "error" not in msg, "result": parsed, "text": text, "images": images}
+        return {"ok": not res.get("isError", True) and "error" not in msg, "result": parsed, "text": text, "images": images,
+                "notes": texts[1:]}  # said beside the answer (an argument not known ...): shown before a clipped text
 
     def close(self) -> None:
         try:

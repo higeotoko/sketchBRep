@@ -278,7 +278,7 @@ struct Sources {
                           "damp_proof_thickness", "earth_floors", "passages", "passages_auto", "rebar", "piles",
                           "inner_stem_width", "inner_stem_height", "porch_footings", "post_footings"});  // lane porch2
     readPiles();
-    need(inputs.contains("frame") != inputs.contains("sources"), "frameまたはsources（土台ID）のどちらか一つを指定します");
+    need(inputs.contains("frame") != inputs.contains("sources"), "frameまたはsources（土台ID）のどちらか一つを指定します（frame は generate_frame の答えの frame、架構の id です）");
     std::set<ObjectId> ids;
     if (inputs.contains("frame")) {
       const std::string frame = inputs["frame"].get<std::string>();

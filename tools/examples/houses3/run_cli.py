@@ -20,6 +20,11 @@ from run_handson import Mcp, substitute, utf8_console  # noqa: E402
 
 class CliMcp(Mcp):
     def __init__(self, exe, opened=None):
+        exe = str(Path(exe).resolve())  # the program runs in its own folder: a relative path would be read from there
+        if opened:
+            opened = str(Path(opened).resolve())
+            if not Path(opened).is_file():
+                sys.exit(f"--open：ファイルがありません：{opened}")
         self.proc = subprocess.Popen([exe, "--mcp"] + (["--open", opened] if opened else []), stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=str(Path(exe).parent))
         self.next_id = 1
@@ -73,7 +78,9 @@ def main():
                 r = mcp.call(c["tool"], args)
             if c.get("save"):
                 saved[c["save"]] = r["result"]
-            print(f"{n} {c['tool']} ok={r['ok']} {time.time() - begun:.1f}s {r['text'] if a.full else r['text'][:600]}", flush=True)
+            print(f"{n} {c['tool']} ok={r['ok']} {time.time() - begun:.1f}s "
+                  # 注（知らない引数など）は答えの後ろに付くので、切る前に先に出す
+                  + "".join(f"【{note}】 " for note in r.get("notes", [])) + (r["text"] if a.full else r["text"][:600]), flush=True)
             if log:
                 log.write(json.dumps({"n": n, "tool": c["tool"], "ok": r["ok"], "answer": r["result"]}, ensure_ascii=False) + "\n")
                 log.flush()

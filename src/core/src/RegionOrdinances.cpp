@@ -1439,6 +1439,16 @@ std::string siteOrdinanceJson(const Document& document) {
   const SiteSnow snow = siteSnow(document);
   out["snow"] = {{"depth_m", snow.depthM > 0 ? json(snow.depthM) : json(nullptr)}, {"basis", snow.basis}, {"missing", snow.missing},
                  {"formula", snow.formula}, {"by_formula", snow.byFormula}};
+  // Lane houses4: where the region's data has no value, what site_region answers (the national table's candidate) is said here as
+  // well: one read said 「まだありません」 of what the other gave.
+  for (const RegionCandidate& c : siteRegionValues(document).items) {
+    const char* part = c.key == "energy_zone" ? "energy_zone" : c.key == "snow" ? "snow" : c.key == "wind_v0" ? "wind" : nullptr;
+    if (!part) continue;
+    json& here = out[part];
+    if (!here.at(c.key == "energy_zone" ? "zone" : c.key == "snow" ? "depth_m" : "v0_mps").is_null()) continue;
+    here["site_region"] = {{"state", c.state}, {"candidate", c.value ? json(*c.value) : json(nullptr)}, {"confirmed", c.confirmed ? json(*c.confirmed) : json(nullptr)},
+                           {"text", c.text}, {"next", "国の告示の表の候補です。確かめて set_site_region {accept: [\"" + c.key + "\"]} で確定します"}};
+  }
   const CliffRule cliff = siteCliffRule(document);
   const auto sideJson = [](const CliffThreshold& t) {
     return json{{"height_m", t.heightM}, {"inclusive", t.inclusive}, {"distance_factor", t.factor}, {"text", t.text()}};
