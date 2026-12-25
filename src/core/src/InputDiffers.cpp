@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <map>
 #include <nlohmann/json.hpp>
 #include <set>
@@ -12,6 +13,22 @@
 #include "sbr/doc/SiteFit.h"
 
 namespace sbr::doc {
+std::string roadClearancePart(const Document& document, const std::string& shown) {
+  static const std::set<std::string> kParts{"wall", "roof", "balcony", "baywindow", "canopy", "porch", "stair"};
+  std::vector<ObjectId> parts;
+  for (const Object& o : document.objects())
+    if (const auto k = o.attributes.find("kind"); k != o.attributes.end() && kParts.count(k->second) && !o.shape.IsNull() && document.isVisible(o.id)) parts.push_back(o.id);
+  if (parts.empty()) return {};
+  const auto measured = measureRoadBuildingSetback(document, parts);
+  if (!measured || measured->name.empty() || std::abs(measured->distanceMm - std::strtod(shown.c_str(), nullptr) * 1000.0) > 1.5) return {};
+  std::string text = "（" + measured->name + " まで";
+  if (const auto study = savedHeightStudy(document); study && study->road && std::abs(study->road->range.buildingSetbackMm - measured->distanceMm) > 1.0) {
+    char b[32];
+    std::snprintf(b, sizeof b, "%.3f", study->road->range.buildingSetbackMm / 1000.0);
+    text += std::string("。道路斜線の後退 ") + b + " m は高さの検討に入力した値で、測る部分が違う";
+  }
+  return text + "）";
+}
 namespace {
 std::string fixed(double v, int decimals) {
   char b[48];

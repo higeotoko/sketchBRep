@@ -437,6 +437,10 @@ struct RoadBuildingSetback {
   std::string name;
   double distanceMm;  // Minimum inward distance to the selected B-reps.
 };
+// Lane examplefix2 (例題G: 3.564 m to the porch's floor on one sheet, 3.575 m to its canopy on another): the part nearest to the road,
+// 「（ポーチ 1 まで。道路斜線の後退 3.575 m は入力の値）」; the second half when a saved height study has another distance. Empty: not measured.
+// `shown`: the distance as the sheet has it (「3.564 m」): the part is named only when it is that far.
+std::string roadClearancePart(const Document& document, const std::string& shown);
 Result<RoadBuildingSetback> measureRoadBuildingSetback(
     const Document& document, const std::vector<ObjectId>& ids);
 struct RoadHeightPlaneRow {

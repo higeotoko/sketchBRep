@@ -730,7 +730,7 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
       continue;
     }
     // Lane houses5: a post in the middle of a room, a device off the house: selected and brought into view.
-    if (stage == 3 && (c.item == doc::kRoomColumnsItem || c.item == doc::kStrayDevicesItem)) {
+    if (stage == 3 && (c.item == doc::kRoomColumnsItem || c.item == doc::kStrayDevicesItem || c.item.rfind("納まらない所", 0) == 0)) {
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
                        translated("その場所を見る（%1 個）").arg(ids.size()), Action::ShowObjects, c.attention, ids.join(QLatin1Char('\n'))});
       continue;

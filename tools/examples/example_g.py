@@ -435,7 +435,7 @@ def build(path: str) -> list[dict]:
                                             "parallel_road_confirmed": True, "source": F}),
         # 高さ：第一種住居地域（道路斜線 1.25・適用距離 20 m、隣地斜線 20 m＋1.25）、第5種高度地区（北側 10 m）。
         call("set_height_study", {"ground_z": 0, "road": {"edge_z": 4000 * 1.25, "slope": 1.25, "width_m": 4, "distance_m": 20,
-                                                          "setback_m": 3.575},
+                                                          "setback_m": 3.564},  # ポーチの先まで（examplefix2。庇の先は 3.575）
                                   "neighbor": {"rise_m": 20, "slope": 1.25},
                                   "north_rise_m": 10, "district": True, "single_north_road": False,
                                   "boundaries": [[SITE_PTS[0], SITE_PTS[1]], [SITE_PTS[2], SITE_PTS[3]],

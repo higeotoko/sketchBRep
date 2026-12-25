@@ -477,7 +477,7 @@ def build(path: str) -> list[dict]:
             "designated_coverage": "60", "designated_far": "150", "form_client_kana": "カクウ ケンチクヌシ",
             "form_client_address": "横浜市西区架空町2番3", "use_district": "mid_high_1",
             "source": "架空の登記事項証明書・都市計画図（例題N）",
-            "form_supervisor_name": "架空 監理者F", "form_supervisor_grade": "second",
+            "form_supervisor_name": "架空 監理者N", "form_supervisor_grade": "second",
             "form_supervisor_authority": "神奈川県知事", "form_supervisor_number": "00002",
             "form_designer_name": "架空 設計者N", "form_designer_grade": "second",
             "form_designer_authority": "神奈川県知事", "form_designer_number": "00003"}}),
@@ -548,7 +548,7 @@ def build(path: str) -> list[dict]:
         dev("undercut", [5460, x(4), FL2 + 100], [0, 1]),
         dev("undercut", [W2, 1820, FL1 + 100], [-1, 0]),
         dev("undercut", [x(4), 5005, FL2 + 100], [1, 0]),
-        dev("floor_hatch", [x(6), x(5), FL1]),
+        dev("floor_hatch", [x(6), 4205, FL1]),
         dev("water_heater", [2275, D + 300, FL1 + 400]),
     ]
     # 10b. 水回りの器具（docs/lanes/fixtures.md：LIXIL、サイズ違いだけ）。人がツールバーの「水回り」でサイズを選び、室の中を
@@ -648,7 +648,7 @@ def build(path: str) -> list[dict]:
         # 土間コンクリートの厚さ 150 は架空。床組を抜き、周りに土台・立上り、土間コンクリート、上がり框。架構と基礎は同じ入力で
         # 作り直される（1 手）。画面では、床に長方形を描いて選び、ツール › 基礎 ›「土間にする」。
         call("make_earth_floor", {"room": "$rGEN.id", "outline": [[x(10), x(5)], [x(12), x(5)], [x(12), x(7)], [x(10), x(7)]],
-                                  "floor_offset": -180, "thickness": 150}, save="doma"),
+                                  "floor_offset": -180, "thickness": 150, "finish": "300角タイル（架空）"}, save="doma"),
         # docs/lanes/porch.md（docs/428 §4 の 6）：玄関の扉（東の外壁、Y=5460）の前のポーチ。ひさし型（庇 出 1,000、柱なし）、
         # 幅 1,820・奥行 910（熊本県の作成例のポーチの奥行と同じ数字）、床は扉の奥の土間に合わせる（GL+420＝FL−180）、
         # 段は自動（蹴上 140 の 2 段）。仕上げの 300 角タイルは熊本の作成例の書き方で、値は架空。庇の出が 1 m 未満なので

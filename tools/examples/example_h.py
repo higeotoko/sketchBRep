@@ -753,6 +753,7 @@ def build(path: str) -> list[dict]:
         dev("cooking_appliance", [6680, 4900, FL1 + 850], note="ガスこんろ 都市ガス13A（熊本 0-6：Q＝8.6）", save="stove"),
         call("change_device", {"id": "$stove.id", "fuel": "city_gas", "heat": 8.6}),
         dev("range_hood", [6680, 4800, FL1 + 2100], [1, 0], "FL+2100", save="hood"),
+        call("change_device", {"id": "$hood.id", "duct": "φ150 亜鉛鉄板（東の外壁へ。架空）"}),
         call("change_device", {"id": "$hood.id", "hood": "i", "flow_m3h": 611.0,
                                "flow_source": K + " 0-6（設置換気扇 611.0 m³/h。製品は熊本で ○○○-△△）"}),
         dev("supply_vent", [3300, 150, FL1 + 2100], [0, 1], "100φ"),          # 和室（熊本は床の間の西の壁。和室の南の壁に）
@@ -847,16 +848,16 @@ def build(path: str) -> list[dict]:
         # 1 階の北の側端（2 階が載らない）は熊本 0-11 の平屋扱いの係数 17 を lean_to_cm_m2 に。
         {"id": "1", "name": "1階", "area_m2": area_m2(L_MM), "lw_cm_m2": 35, "lw_source": LW_SOURCE, "lean_to_cm_m2": 17, "lean_to_source": K + " 0-11",
         # 見付面積は、このモデルの見付面積算定図の区画の和（熊本 0-10 表2 は 49.78・39.76、2 階 17.51・17.51 で、軒の出の違いだけ小さい）。
-         "wind_x_m2": 52.35, "wind_y_m2": 41.47,
+         "wind_x_m2": 52.34, "wind_y_m2": 41.53,
          "walls_complete": True, "plan": {"x": [0, W], "y": [0, YN]}, "side_areas_m2": "$frame.first_floor.side_areas_m2",
          # レーン hlast：柱の小径の Wd（告示1349号）。熊本 添付2 の表計算ツール「床面積当たりの荷重（柱の小径用）」の外周柱の値
          # （内部柱 3.323 より大きい方。アプリの入力は階に 1 つ）。
          "wd_n_m2": 4628, "wd_source": WD_SOURCE},
-        {"id": "2", "name": "2階", "area_m2": area_m2([(0, 0), (W, 0), (W, W), (0, W)]), "lw_cm_m2": 23, "lw_source": LW_SOURCE, "wind_x_m2": 18.63, "wind_y_m2": 18.52,
+        {"id": "2", "name": "2階", "area_m2": area_m2([(0, 0), (W, 0), (W, W), (0, W)]), "lw_cm_m2": 23, "lw_source": LW_SOURCE, "wind_x_m2": 18.64, "wind_y_m2": 18.58,
          "walls_complete": True, "plan": {"x": [0, W], "y": [0, W]},
          "wd_n_m2": 1627, "wd_source": WD_SOURCE},   # 2 階 外周柱 1.627 kN/m²（内部柱 1.202）
     ]
-    mat = {"type": "mat", "frame": "$frame.frame", "stem_width": 150, "stem_height": 600, "slab_thickness": 150,
+    mat = {"type": "mat", "frame": "$frame.frame", "stem_width": 150, "stem_height": 600, "slab_thickness": 180, "edge_depth": 200,
            "passages": [{"at": [3640, 5005], "width": 600}],
            "earth_floors": [{"outline": [[XA, 8645], [XB, 8645], [XB, YE], [XA, YE]], "top_z": FL1 - 180, "thickness": 150,
                              "room": room_id("rHALL")}]}
@@ -892,7 +893,12 @@ def build(path: str) -> list[dict]:
         call("generate_foundation", {"inputs": mat, "preview": False, "expected_revision": "$fd.revision"}, save="fdA"),
         call("generate_foundation", {"replace": "$fdA.foundation", "preview": True, "inputs": dict(mat, **rebar)}, save="fdR"),
         call("generate_foundation", {"replace": "$fdA.foundation", "preview": False, "expected_revision": "$fdR.revision",
-                                     "inputs": dict(mat, **rebar)}),
+                                     "inputs": dict(mat, **rebar)}, save="fdB"),
+        # レーン examplefix2：Y9 通りの人通口は土台の継手にふさがれる。基礎が書き留めた所を、作り直す架構の継手がよけ、もう一度作る基礎がそこへ置く。
+        call("generate_frame", {"replace": "$frame.frame", "inputs": {}, "preview": True}, save="frJ"),
+        call("generate_frame", {"replace": "$frame.frame", "inputs": {}, "preview": False, "expected_revision": "$frJ.apply.expected_revision"}),
+        call("generate_foundation", {"replace": "$fdB.foundation", "inputs": {}, "preview": True}, save="fdJ"),
+        call("generate_foundation", {"replace": "$fdB.foundation", "inputs": {}, "preview": False, "expected_revision": "$fdJ.apply.expected_revision"}),
         call("foundation_ground_table", stop=False),
         call("set_floor_post_products", {"products": [{"name": "鋼製束（架空）", "adjust_min_mm": 200, "adjust_max_mm": 700,
                                                        "load_kn": 9.0, "source": F}], "use": "鋼製束（架空）"}),

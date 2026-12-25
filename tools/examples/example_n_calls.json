@@ -4363,7 +4363,7 @@
     "form_client_address": "横浜市西区架空町2番3",
     "use_district": "mid_high_1",
     "source": "架空の登記事項証明書・都市計画図（例題N）",
-    "form_supervisor_name": "架空 監理者F",
+    "form_supervisor_name": "架空 監理者N",
     "form_supervisor_grade": "second",
     "form_supervisor_authority": "神奈川県知事",
     "form_supervisor_number": "00002",
@@ -4854,7 +4854,7 @@
    "kind": "floor_hatch",
    "position": [
     5460,
-    4550,
+    4205,
     600
    ]
   }
@@ -5875,7 +5875,8 @@
     ]
    ],
    "floor_offset": -180,
-   "thickness": 150
+   "thickness": 150,
+   "finish": "300角タイル（架空）"
   },
   "save": "doma"
  },

@@ -435,6 +435,7 @@ static std::vector<SiteFit> siteFitsMade(const Document& document) {
   floorFits(document, out);
   entranceFits(document, out);
   siteFitsOfTheFrame(document, out);  // lane drawpolish4
+  siteFitsOfThePlaces(document, out);  // lane examplefix2
   {
     // The FL each is on: the highest at or under its floor (an earth floor and a lowered room are under theirs).
     std::vector<FloorLevel> levels = document.settings().levels;
@@ -503,6 +504,11 @@ const std::vector<Place> kPlaces = {
     {"vent_hole", {"平面詳細図"}},
     {"unit_bath", {"平面詳細図"}},
     {"device_off_wall", {"平面詳細図"}},
+    {"hatch_over_framing", {"床伏図"}},
+    {"joint_under_post", {"床伏図", "小屋伏図", "下屋伏図"}},
+    {"fixture_before_door", {"平面詳細図"}},
+    {"hood_off_wall", {"平面詳細図"}},
+    {"drain_under_porch", {"配置図", "外構図"}},
 };
 // A storey's sheet by its name: 「1FL 平面詳細図」, 「1階床伏図（1/2…）」; 0: not one storey's.
 int sheetStorey(const std::string& sheet) {
@@ -516,7 +522,9 @@ int sheetStorey(const std::string& sheet) {
   return storey;
 }
 bool saysKind(const Place& p, const std::string& sheet) {
-  return std::any_of(p.sheets.begin(), p.sheets.end(), [&](const char* w) { return has(sheet, w); });
+  return std::any_of(p.sheets.begin(), p.sheets.end(), [&](const char* w) {
+    return has(sheet, w) && !(std::string(w) == "配置図" && has(sheet, "耐力壁配置図"));  // lane examplefix2: the site plan only
+  });
 }
 bool onStorey(const SiteFit& f, int storey) { return storey == 0 || f.storey == 0 || f.storey == storey; }
 std::string fitNote(const std::string& all) { return "要確認（このままでは納まりません）：" + all + "。"; }

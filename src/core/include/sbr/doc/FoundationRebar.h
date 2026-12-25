@@ -82,6 +82,8 @@ struct PassageBolts {
   bool added = false;            // one the app added
   std::vector<std::string> bolts;  // ids
   bool unavoidable = false;      // an added one with no place clear of the bolts in its stretch of stem
+  bool jointInTheWay = false;    // lane examplefix2: only a sill's joint keeps it from the free place (freeX, freeY)
+  double freeX = 0, freeY = 0;
   double moveMm = 0;             // along the stem to have none in it (the nearer way)
 };
 std::vector<PassageBolts> passageBoltClashes(const Document& document);
