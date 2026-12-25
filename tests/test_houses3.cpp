@@ -115,7 +115,8 @@ TEST_F(Houses3, AShedsGableStudsReachTheHighEnd) {
   std::vector<std::string> nuki;
   for (const auto& p : parts("roof_nuki")) nuki.push_back(p.id);
   ASSERT_FALSE(nuki.empty());
-  for (const auto& r : ok("check_frame", {{"rules", {"COM-01"}}}).at("results")) {
+  const json checked = ok("check_frame", {{"rules", {"COM-01"}}});  // kept: a loop over a temporary's member would dangle
+  for (const auto& r : checked.at("results")) {
     if (r.value("status", "") != "fail" || !r.contains("targets")) continue;
     for (const auto& t : r.at("targets")) EXPECT_EQ(std::count(nuki.begin(), nuki.end(), t.get<std::string>()), 0) << r.dump();
   }
