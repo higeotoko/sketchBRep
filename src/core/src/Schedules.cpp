@@ -2071,6 +2071,11 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
   for (const auto& row : report.value("rows", nlohmann::json::array())) {
     const std::string floor = row.value("floor", std::string()), direction = row.value("direction", std::string());
     const std::string status = row.value("status", std::string("not_evaluated"));
+    if (floor.empty() && report.at("rows").size() > 1) {  // lane lawsafe1: a storey of the model the inputs do not have
+      out.push_back({"壁量に入っていない階", "未評価",
+                     "ツール › 木造 › 木造の壁量... の階の表に、この階を足します（AI は set_wall_calculation の floors）。" + reasons(row), {}, true});
+      continue;
+    }
     if (floor.empty()) {
       out.push_back({"壁量の入力", "未入力",
                      "壁量の計算に使う階・荷重・耐力壁の仕様がまだありません（ツール › 木造 › 木造の壁量... で入れます。AI は set_wall_calculation）。" + reasons(row),
@@ -9189,7 +9194,10 @@ draw::Table scheduleTableMade(const Document& document, int which) {
       const auto shortfalls = windAreaShortfalls(document);  // lane auditfix1 (審査 A-1)
       for (const auto& row : report.value("rows", nlohmann::json::array())) {
         const std::string id = row.value("floor", std::string()), direction = row.value("direction", std::string());
-        if (id.empty()) continue;
+        if (id.empty()) {  // lane lawsafe1: a storey the inputs do not have
+          if (report.at("rows").size() > 1) t.notes.push_back("未評価：" + reasons(row));
+          continue;
+        }
         const nlohmann::json floor = floors.count(id) ? floors.at(id) : nlohmann::json::object();
         const auto shortfall = std::find_if(shortfalls.begin(), shortfalls.end(),
                                             [&](const WindAreaShortfall& s) { return s.floor == id && s.direction == direction; });
@@ -12921,6 +12929,13 @@ std::vector<FloorLevel> buildingStoreys(const Document& document) {
     const std::string key = storey != 0 ? std::to_string(storey) : space == std::string::npos ? l.name : l.name.substr(space + 1);
     if (seen.insert(key).second) out.push_back(l);
   }
+  return out;
+}
+
+std::vector<FloorLevel> storeysAboveGround(const Document& document) {
+  std::vector<FloorLevel> out;
+  for (const FloorLevel& l : buildingStoreys(document))
+    if (!levelIsBasement(l)) out.push_back(l);
   return out;
 }
 

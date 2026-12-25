@@ -1111,6 +1111,8 @@ bool levelIsStorey(const std::vector<FloorLevel>& levels, const FloorLevel& leve
 // (ロフトFL; atticFloorLevel). Empty when no level is named as a floor. Every article that asks 「階数」 counts these.
 std::vector<FloorLevel> buildingStoreys(const Document& document);
 bool levelIsBasement(const FloorLevel& level);  // B1FL・地下1階, or said to be one (FloorLevel::basement)
+// Lane lawsafe1: buildingStoreys without the 地階: what the wall calculation's floors are, from the lowest.
+std::vector<FloorLevel> storeysAboveGround(const Document& document);
 
 // Any of the tables as CSV, in the same form (docs/115: the finish schedule).
 std::string tableCsv(const draw::Table& table);
