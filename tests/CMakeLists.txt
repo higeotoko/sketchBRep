@@ -187,6 +187,7 @@ add_executable(sbr_core_tests
   test_codereview3.cpp  # docs/lanes/codereview3.md
   test_codereview4.cpp  # docs/lanes/codereview4.md
   test_beamgap1.cpp  # docs/lanes/beamgap1.md (梁の持ち出しに載る荷重)
+  test_beamgap2.cpp  # docs/lanes/beamgap2.md
   test_codereview5.cpp  # docs/lanes/codereview5.md
   test_wallsafe1.cpp  # docs/lanes/wallsafe1.md (the wall quantity and the N value on the unsafe side)
   # docs/lanes/lawsafe1.md (the checks of the 申請図 on the unsafe side), one file per chapter of the law
