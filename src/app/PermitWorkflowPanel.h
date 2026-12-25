@@ -31,7 +31,7 @@ class PermitWorkflowPanel : public QWidget {
   // SelectObjects: `target` holds the ids separated by '\n' (docs/194).
   enum class Action { None, Levels, Grid,  // docs/lanes/uxreview1.md: 階・通り芯 of stages 2 and 3
                       Boundary, North, Road, SavedRoad, Ground, SavedGround, Preview, Rooms, Openings, SelectRoom,
-                      SelectObjects, ApplyDaylightFactors, Zone, ConfirmStage, ClearConfirmation, Outline,
+                      SelectObjects, ShowObjects /* lane houses5: selected and brought into view */, ApplyDaylightFactors, Zone, ConfirmStage, ClearConfirmation, Outline,
                       EnergyRoute, Equipment, HeightConditions, RoadHeightPlane, NeighborHeight, NorthHeight, HeightDistrict, CombinedHeight, FireSpread, FireCompartment, AreaEvidence, WordForms, Submission,
                       // docs/367 (U2): the screens U1 made: the structure inputs' tab (`target` its number) and the device
                       // tool (`target` the kind).

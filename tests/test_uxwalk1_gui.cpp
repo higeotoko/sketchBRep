@@ -664,6 +664,25 @@ class GuiUxWalk1 : public QObject {
     QTRY_VERIFY(seen);
   }
 
+  // Lane houses5: a device put 800 m off by a slip of the figures: stage 3's row says so, and its button selects it and shows the place.
+  void aStrayDeviceIsShownByItsRow() {
+    MainWindow w;
+    QVERIFY(shown(w));
+    levels(w);
+    run(w, "layout_storey", {{"level", "1FL"}, {"preview", false}, {"rooms", {{{"name", "居間"}, {"rect", {0, 0, 3640, 3640}}}}}});
+    const json placed = run(w, "place_device", {{"kind", "supply_vent"}, {"position", {803640, 1800, 2650}}, {"airflow", {-1, 0}}});
+    QVERIFY(placed.at("room").is_null());
+    QVERIFY(placed.contains("note"));
+    w.setSelection({});
+    const auto row = workflowRow(w, 3, "建物から離れた機器");
+    QVERIFY(row.item);
+    QVERIFY(row.button && row.button->isEnabled());
+    QVERIFY2(row.button->text().contains(s8("その場所を見る")), qPrintable(row.button->text()));
+    row.button->click();
+    QCOMPARE(w.selection().size(), std::size_t(1));
+    QCOMPARE(w.selection().front(), placed.at("id").get<std::string>());
+  }
+
   // Lane codereview5: a line drawn to be the 接地外周 that does not close is refused, not another outline opened in its place; and of
   // two outlines with none selected, which one is asked.
   void groundOutlineIsNotAnotherOnesInItsPlace() {

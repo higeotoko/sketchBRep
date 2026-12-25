@@ -1,5 +1,6 @@
 #include "sbr/doc/DrawnOnce.h"  // lane housefix1
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/PlanPlaces.h"  // lane houses5: letterCount
 #include "KeptArguments.h"  // lane fuzz1
 #include "WallShapes.h"  // lane perf6
 #include "sbr/doc/RoofPartsJson.h"
@@ -7756,8 +7757,8 @@ std::string typeValuesError(const std::string& part, const Modeler::ElementTypeC
 
 Status Modeler::setTypeName(const std::vector<ObjectId>& ids, const std::string& name) {
   if (ids.empty()) return Status::failure("Nothing selected");
-  if (name.size() > 40 || name.find_first_of("\r\n") != std::string::npos)
-    return Status::failure("A type name is one line of at most 40 characters");
+  if (letterCount(name) > 40 || name.find_first_of("\r\n") != std::string::npos)  // lane houses5: letters, not bytes (13 in Japanese)
+    return Status::failure("種類名は 1 行・40 文字までです");
   const nlohmann::json reg = typeRegister(document_);
   const nlohmann::json* registered = !name.empty() && reg.contains(name) ? &reg.at(name) : nullptr;
   ChangeSet changes(document_);
@@ -7868,15 +7869,15 @@ std::vector<double> Modeler::typeLayerDepths(const Document& document, const Obj
 Result<int> Modeler::defineElementType(const std::string& name, const std::string& part, const ElementTypeChange& given,
                                        const std::optional<std::vector<TypeLayer>>& layers) {
   using R = Result<int>;
-  if (name.empty() || name.size() > 40 || name.find_first_of("\r\n") != std::string::npos)
-    return R::failure("A type name is one line of at most 40 characters");
+  if (name.empty() || letterCount(name) > 40 || name.find_first_of("\r\n") != std::string::npos)  // lane houses5
+    return R::failure("種類名は 1 行・40 文字までです（空にはできません）");
   ElementTypeChange values = given;
   nlohmann::json layerList = nlohmann::json::array();
   if (layers && !layers->empty()) {
     double sum = 0.0;
     for (const TypeLayer& l : *layers) {
-      if (l.name.empty() || l.name.size() > 40 || l.name.find_first_of("\r\n") != std::string::npos)
-        return R::failure("A layer's name is one line of at most 40 characters");
+      if (l.name.empty() || letterCount(l.name) > 40 || l.name.find_first_of("\r\n") != std::string::npos)  // lane houses5
+        return R::failure("層の名前は 1 行・40 文字までです（空にはできません）");
       if (!(std::isfinite(l.thickness) && l.thickness > 0.0 && l.thickness <= 1000.0)) return R::failure("A layer is above 0 and at most 1000 thick");
       sum += l.thickness;
       layerList.push_back({{"name", l.name}, {"thickness", l.thickness}});
@@ -8954,7 +8955,7 @@ Status Modeler::setOpeningMarks(const ObjectId& hostId, const std::vector<std::s
   const auto list = openings(hostId);
   if (!list) return list.status();
   if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
-  if ((mark && mark->size() > 40) || product.size() > 120) return Status::failure("A mark is at most 40 and a product number 120 characters");
+  if ((mark && letterCount(*mark) > 40) || letterCount(product) > 120) return Status::failure("A mark is at most 40 and a product number 120 characters");  // lane houses5: letters
   if ((mark && mark->find_first_of("\r\n") != std::string::npos) || product.find_first_of("\r\n") != std::string::npos)
     return Status::failure("A mark or a product number is one line");
   Object object = *host;

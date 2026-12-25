@@ -10263,10 +10263,12 @@ void MainWindow::showPermitWorkflow() {
         refreshPanels();
         break;
       }
+      case Action::ShowObjects:
       case Action::SelectObjects: {
         std::vector<doc::ObjectId> ids;
         for (const QString& id : target.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) ids.push_back(id.toStdString());
         setSelection(ids);
+        if (action == Action::ShowObjects && !selection_.empty()) viewport_->fitObjects(selection_);  // lane houses5
         break;
       }
       case Action::None: break;
