@@ -5033,6 +5033,7 @@
       0
      ],
      "note": "FL+2100",
+     "duct": "φ150 亜鉛鉄板（東の外壁へ。架空）",
      "hood": "i",
      "flow_m3h": 611.0,
      "flow_source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-6（設置換気扇 611.0 m³/h。製品は熊本で ○○○-△△）"
@@ -7170,7 +7171,8 @@
     "frame": "$frame.frame",
     "stem_width": 150,
     "stem_height": 600,
-    "slab_thickness": 180, "edge_depth": 200,
+    "slab_thickness": 180,
+    "edge_depth": 200,
     "passages": [
      {
       "at": [
@@ -7218,7 +7220,8 @@
     "frame": "$frame.frame",
     "stem_width": 150,
     "stem_height": 600,
-    "slab_thickness": 180, "edge_depth": 200,
+    "slab_thickness": 180,
+    "edge_depth": 200,
     "passages": [
      {
       "at": [
@@ -7269,7 +7272,8 @@
     "frame": "$frame.frame",
     "stem_width": 150,
     "stem_height": 600,
-    "slab_thickness": 180, "edge_depth": 200,
+    "slab_thickness": 180,
+    "edge_depth": 200,
     "passages": [
      {
       "at": [
@@ -7356,7 +7360,8 @@
     "frame": "$frame.frame",
     "stem_width": 150,
     "stem_height": 600,
-    "slab_thickness": 180, "edge_depth": 200,
+    "slab_thickness": 180,
+    "edge_depth": 200,
     "passages": [
      {
       "at": [
@@ -7429,6 +7434,43 @@
      "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-3 基礎断面詳細図。かぶり厚さは建築基準法施行令 第79条第1項の最低の値（布基礎の立上り 4 cm・基礎 6 cm。e-Gov 2026-12-08 確認。熊本の図に値が無い：例題の作り）"
     }
    }
+  },
+  "save": "fdB"
+ },
+ {
+  "tool": "generate_frame",
+  "args": {
+   "replace": "$frame.frame",
+   "inputs": {},
+   "preview": true
+  },
+  "save": "frJ"
+ },
+ {
+  "tool": "generate_frame",
+  "args": {
+   "replace": "$frame.frame",
+   "inputs": {},
+   "preview": false,
+   "expected_revision": "$frJ.apply.expected_revision"
+  }
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "replace": "$fdB.foundation",
+   "inputs": {},
+   "preview": true
+  },
+  "save": "fdJ"
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "replace": "$fdB.foundation",
+   "inputs": {},
+   "preview": false,
+   "expected_revision": "$fdJ.apply.expected_revision"
   }
  },
  {

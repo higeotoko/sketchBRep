@@ -27,6 +27,7 @@
 #include "sbr/doc/FoundationRebar.h"  // lane sheetfix1: foundationPassageRows
 #include "sbr/doc/NativeFormat.h"
 #include "sbr/doc/Schedules.h"  // lane wallrates3: floorLevelStorey
+#include "sbr/doc/SiteFit.h"  // lane examplefix2: kJointFromPostMm
 #include "sbr/geom/Measure.h"
 
 namespace sbr::construction {
@@ -2085,7 +2086,7 @@ struct Plan {
     // Lane sheetfix1 (A-5): the 人通口 of the foundation plans in the model (a foundation follows its frame, so a frame made again
     // finds them), in the grid's plan: a bolt whose place no rule fixes keeps out of them.
     struct Opening { gp_Pnt at; gp_Dir along; double half; };
-    std::vector<Opening> passages;
+    std::vector<Opening> passages, noJoint;  // noJoint, lane examplefix2: where no sill is joined (and no joint's bolt stands)
     for (const auto& o : modeler.document().objects()) {
       const auto stored = o.attributes.find("foundation_plan");
       if (stored == o.attributes.end()) continue;
@@ -2097,6 +2098,11 @@ struct Plan {
         const gp_Trsf toGrid = gridWorld.Inverted();
         passages.push_back({gp_Pnt(p["at"][0].get<double>(), p["at"][1].get<double>(), 0).Transformed(toGrid),
                             gp_Dir(p["along"][0].get<double>(), p["along"][1].get<double>(), 0).Transformed(toGrid), p.value("width", 600.0) / 2 + 50});
+        // The place the foundation would have put it but for a sill's joint there (ConstructionFoundation.cpp autoPassages).
+        Opening kept = passages.back();
+        if (const json j = p.value("sill_joint", json()); j.is_object() && j.contains("passage") && j.at("passage").is_array() && j.at("passage").size() == 2)
+          kept.at = gp_Pnt(j["passage"][0].get<double>(), j["passage"][1].get<double>(), 0).Transformed(toGrid);
+        noJoint.push_back(kept);
       }
     }
     std::vector<std::string> shortSills;  // lane housefix1
@@ -2109,11 +2115,33 @@ struct Plan {
       const double from = first - endBeyond(r, r.a), to = last + endBeyond(r, r.b);
       std::vector<double> joints;
       const auto gaps = entranceGaps(r);  // lane floorfound (D-12), below
+      // Lane examplefix2: a joint at `at` (or its bolt, 200 on) in a 人通口, or where one is to go.
+      const auto inPassage = [&](double at) {
+        return std::any_of(noJoint.begin(), noJoint.end(), [&](const Opening& p) {
+          if (std::abs(r.alongX ? p.along.X() : p.along.Y()) < 0.99 || std::abs(r.alongX ? p.at.Y() - y(r.line) : p.at.X() - x(r.line)) > 100) return false;
+          const double c = r.alongX ? p.at.X() : p.at.Y(), bolt = at + 200 <= last ? at + 200 : at - 200;
+          return std::abs(at - c) < p.half + 50 - 1e-6 || std::abs(bolt - c) < p.half - 1e-6;
+        });
+      };
+      // The next best then: a bay with no brace first.
+      const auto bracedBay = [&](std::size_t k) { return braced.count({r.alongX, r.line, r.a + static_cast<int>(k)}) > 0; };
       for (double start = from; to - start > stock + 1e-6;) {
         double joint = -1;
         for (std::size_t k = 1; k + 1 < columns.size(); ++k) {
           const double at = columns[k] + offset;
           if (columns[k] > start + 1e-6 && at - start <= stock + 1e-6 && at < columns[k + 1] - 1e-6) joint = std::max(joint, at);
+        }
+        if (joint >= 0 && inPassage(joint)) {
+          double other = -1;
+          for (const bool clearBay : {true, false})
+            for (std::size_t k = 1; other < 0 && k + 1 < columns.size(); ++k) {
+              const std::size_t n = columns.size() - 1 - k;  // the farthest first
+              const double at = columns[n] + offset;
+              if (columns[n] > start + 1e-6 && at - start <= stock + 1e-6 && at < columns[n + 1] - 1e-6 && !inPassage(at) &&
+                  !(clearBay && bracedBay(n)) && at - start >= shortestPiece() - 1e-6)
+                other = at;
+            }
+          if (other >= 0) joint = other;
         }
         if (joint < 0) joint = start + stock;  // a bay longer than the stock: the joint inside it
         joints.push_back(joint);
@@ -2134,7 +2162,7 @@ struct Plan {
         std::vector<double> places, chosen;
         bool again = false;
         for (std::size_t k = 0; k + 1 < columns.size(); ++k)
-          if (columns[k] + offset < columns[k + 1] - 1e-6) places.push_back(columns[k] + offset);
+          if (columns[k] + offset < columns[k + 1] - 1e-6 && !inPassage(columns[k] + offset)) places.push_back(columns[k] + offset);
         for (const auto& [a, b] : parts) {
           std::vector<double> now;
           for (const double j : joints)
@@ -6484,8 +6512,32 @@ struct Plan {
       };
       const std::vector<double> at = supportStations(m);  // supports, as distances from the start
       std::vector<double> places;  // where a joint may go
+      // Lane examplefix2 (例題H DS04: 40 mm from the post beside a window of the storey over it): the posts standing on the member,
+      // and how far a joint keeps from the middle of each (SiteFit.h kJointFromPostMm from its face).
+      std::vector<std::pair<double, double>> onTop;
+      std::vector<double> crowded;
+      if (past && std::abs(m.from.Z() - m.to.Z()) < 1e-6)
+        for (const auto k : uprights) {
+          const auto& s = pieces[k];
+          if (!s.hardware.empty() || (s.role != "column" && s.role != "through_column")) continue;
+          const double foot = std::min(s.from.Z(), s.to.Z());
+          if (foot < m.from.Z() - 5 || foot > m.from.Z() + doc::kPostOverBeamMm) continue;
+          const double wx = s.from.X() - m.from.X(), wy = s.from.Y() - m.from.Y();
+          if (std::abs(cross(rx, ry, wx, wy)) / run <= m.section.width / 2) onTop.push_back({(wx * rx + wy * ry) / run, s.section.width / 2 + doc::kJointFromPostMm});
+        }
+      const auto underPost = [&](double place) {
+        return std::any_of(onTop.begin(), onTop.end(), [&](const auto& p) { return std::abs(p.first - place) < p.second - 1e-6; });
+      };
       for (const double a : at) {
-        const double place = past ? a + offset : a;
+        double place = past ? a + offset : a;
+        if (past && underPost(place)) {  // the other side of the support, when that is free
+          const double back = a - offset;
+          if (back <= 1e-6 || underPost(back) || std::any_of(at.begin(), at.end(), [&](double b) { return std::abs(b - back) < std::max(offset / 2, 1.0); })) {
+            if (place < length - 1e-6) crowded.push_back(place);
+            continue;
+          }
+          place = back;
+        }
         if (place >= length - 1e-6) continue;
         if (past && std::any_of(at.begin(), at.end(), [&](double b) {
               return std::abs(b - place) < std::max(offset / 2, 1.0);
@@ -6493,6 +6545,7 @@ struct Plan {
           continue;  // would land on another support
         places.push_back(place);
       }
+      std::sort(places.begin(), places.end());
       // Lane rim-eave-runs: roles.json "joint_avoid_loaded_bays" (胴差・桁; 木造住宅工事仕様書 5.1.6・5.1.7:
       // 梁・筋かいを受ける柱の間を避け): no joint in a bay (between two columns on the member's line) that has a
       // brace under or on the member, or where a beam frames into it between the columns (a beam on a column
@@ -6602,6 +6655,9 @@ struct Plan {
           if (a > start + 1e-6 && a <= start + pieceStock + 1e-6) reach.push_back(a);
         if (reach.empty())
           for (const double a : loadedPlaces)
+            if (a > start + 1e-6 && a <= start + pieceStock + 1e-6) reach.push_back(a);
+        if (reach.empty() && !cantilever)  // lane examplefix2: under a post only when there is nowhere else (the drawings say it)
+          for (const double a : crowded)
             if (a > start + 1e-6 && a <= start + pieceStock + 1e-6) reach.push_back(a);
         if (!reach.empty() && std::find(loadedPlaces.begin(), loadedPlaces.end(), reach.back()) != loadedPlaces.end())
           ++loadedHere;

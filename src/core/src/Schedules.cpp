@@ -12644,7 +12644,8 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   // docs/406 その 30: what does not fit when built as drawn, on the other sets' tables too (the construction set's: above; the
   // drawings' own: Drawing.cpp). What no sheet of the set is the place of is said on the 仕様表.
   if (!construction) {
-    const std::vector<SiteFit> fits = siteFits(document);
+    std::vector<SiteFit> fits = siteFits(document);
+    fits.erase(std::remove_if(fits.begin(), fits.end(), [](const SiteFit& f) { return f.workOnly; }), fits.end());  // lane examplefix2
     std::vector<std::string> names;
     draw::Table* rest = nullptr;
     const auto told = [&](std::vector<std::string>& list, std::vector<std::string> notes) {

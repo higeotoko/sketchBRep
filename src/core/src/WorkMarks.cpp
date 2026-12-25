@@ -845,7 +845,7 @@ void addCornerBraces(const Document& document, const ViewSpec& spec, View& view,
 
 // Lane precut1: the 床下点検口 on the 1階床伏図 (the floor framing is cut for it), and what runs under its middle.
 void addFloorHatches(const Document& document, View& view, Sheet& s) {
-  std::vector<std::string> places, crossed;
+  std::vector<std::string> places;  // (what it cuts: SiteFitPlaces.cpp hatch_over_framing)
   for (const Object& o : document.objects()) {
     if (attr(o, "device") != "floor_hatch" || !document.isVisible(o.id)) continue;
     const auto b = boxOfObject(document, o);
@@ -865,18 +865,8 @@ void addFloorHatches(const Document& document, View& view, Sheet& s) {
     s.words(c.Translated(gp_Vec2d(h, h)), "床下点検口", 14.0);
     const std::string place = s.nameAt(0, c.X()) + "・" + s.nameAt(1, c.Y());
     places.push_back(place);
-    std::set<std::string> under;
-    for (const Object& m : document.objects()) {
-      const std::string kind = attr(m, "kind");
-      if ((kind != "floor_girder" && kind != "joist" && kind != "sill") || attr(m, "display_only") == "true" || !document.isVisible(m.id)) continue;
-      const auto t = boxOfObject(document, m);
-      if (t && x > t->x0 - 1 && x < t->x1 + 1 && y > t->y0 - 1 && y < t->y1 + 1 && std::abs(t->z1 - b->z0) < 600.0)
-        under.insert(kind == "floor_girder" ? "大引" : kind == "joist" ? "根太" : "土台");
-    }
-    if (!under.empty()) crossed.push_back(place + " の真下に" + joinedWords({under.begin(), under.end()}));
   }
   if (!places.empty()) view.calculationNotes.push_back("床下点検口（破線の□。大きさは記号）の中心：" + joinedWords(places) + "。開口の寸法・まわりの受け材は 未入力。");
-  if (!crossed.empty()) view.calculationNotes.push_back("要確認（このままでは納まりません）：床下点検口 " + joinedWords(crossed) + " が通る。点検口をずらすか、受け材を入れて切るか、決めてください。");
 }
 
 // Lane precut1: the 小屋伏図's heights and overhangs. The 桁's and the 小屋梁's tops (the others' by themselves), the 母屋's and

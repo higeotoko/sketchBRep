@@ -2327,6 +2327,9 @@ struct DevicePlaces {
     else if (!room && !rooms.empty() && ofRooms.count(it->second.kind))
       out["note"] = "どの室の中でもありません（壁の外、壁の芯の上、又は室を置いていない所）。室の側へ寄せるか、給気口・換気扇は airflow の向きを確かめます"
                     "（階段など室を置いていない所の感知器は、このままでかまいません）";
+    else if (it->second.kind == "floor_hatch")  // lane examplefix2
+      for (const doc::SiteFit& f : doc::siteFits(document))
+        if (f.kind == "hatch_over_framing" && f.ids.front() == id) out["note"] = f.text + "。" + f.todo;
     return out;
   }
 };
@@ -2365,6 +2368,12 @@ json placeDevices(doc::Modeler& m, const json& a) {
   }
 }
 
+// Lane examplefix2: said at once when it stands before a door (check_drawing_set says it too).
+void sayFixtureBeforeDoor(const doc::Document& document, const ObjectId& id, json& out) {
+  for (const doc::SiteFit& f : doc::siteFits(document))
+    if (f.kind == "fixture_before_door" && !f.ids.empty() && f.ids.front() == id) out["note"] = f.text + "。" + f.todo;
+}
+
 json placeFixtureOne(doc::Modeler& m, const json& a) {
   const std::string productId = text(a, "product");
   const doc::FixtureProduct* product = doc::fixtureProduct(productId);
@@ -2386,6 +2395,7 @@ json placeFixtureOne(doc::Modeler& m, const json& a) {
   }
   const ObjectId id = must(doc::placeFixture(m, productId, at, front, a.value("mirrored", false)));
   json out = json::parse(doc::fixtureJson(m.document(), id));
+  sayFixtureBeforeDoor(m.document(), id, out);
   if (!said.empty()) out["placed_as"] = said;
   return out;
 }
@@ -8601,6 +8611,7 @@ const std::vector<CommandDef>& commands() {
          std::string said;
          must(doc::changeFixture(m, id, change, &said));
          json out = json::parse(doc::fixtureJson(m.document(), id));
+  sayFixtureBeforeDoor(m.document(), id, out);
          if (!said.empty()) out["placed_as"] = said;
          return out;
        }},
@@ -10769,6 +10780,8 @@ const std::vector<CommandDef>& commands() {
        "土間's height), sill_across_entrance (the 土台 going on under that door), kitchen_on_earth_floor. "
        "Lane sitefix3: underfloor_unreached (a part of the underfloor with no 床下点検口 in it and no 人通口 to one that has: "
        "generate_foundation's passages_auto, or a floor_hatch), underfloor_no_hatch. "
+       "Lane examplefix2: hatch_over_framing (a floor_hatch over a 大引・土台・床束; the nearest free place in the text), fixture_before_door, "
+       "drain_under_porch, hood_off_wall (no duct given), joint_under_post (a beam's joint at the foot of an upper post: generate_frame again). "
        "'sheet': only that one (number such as A-15, "
        "1-based index, or name); 'limit' per sheet (default 50). 'purpose' (all / submit / keep / construction) as export_drawing_set. The vicinity map's picture is not fetched here. Lane drawcheck "
        "(docs/lanes/drawcheck.md): each finding has 'severity' (error / warning) and, for the kinds below, 'basis' (where the rule "
@@ -10978,7 +10991,9 @@ const std::vector<CommandDef>& commands() {
              model.push_back({{"kind", "bolt_in_passage"}, {"severity", "warning"},
                               {"text", c.plan + " の" + (c.added ? "足した" : "") + "人通口（" + std::to_string(std::llround(c.x)) + ", " + std::to_string(std::llround(c.y)) +
                                            "）の中に、アンカーボルトが " + std::to_string(c.bolts.size()) + " 本立ちます。" +
-                                           (c.unavoidable ? "この立上りには、決まった位置のボルト（土台の端・継手・耐力壁の柱のそば）を避けて置ける所がありません。土台の継手か耐力壁の位置を変えるか、"
+                                           (c.jointInTheWay ? "土台の継手が、置ける所（" + std::to_string(std::llround(c.freeX)) + ", " + std::to_string(std::llround(c.freeY)) +
+                                                             "）をふさいでいます。架構を作り直すと継手がそこをよけ、続けて基礎を作り直すと人通口がそこへ移ります。"
+                                            : c.unavoidable ? "この立上りには、決まった位置のボルト（土台の端・継手・耐力壁の柱のそば）を避けて置ける所がありません。土台の継手か耐力壁の位置を変えるか、"
                                                          "この区画に床下点検口を設けて人通口を外します。"
                                             : c.added ? "基礎を作り直すとボルトを避けた所に置き直します。"
                                                     : "人通口を立上りに沿って " + std::to_string(std::llround(c.moveMm)) + " mm ずらします（土台の端・継手・耐力壁の柱のそばのボルトは位置の決まりが先です。"

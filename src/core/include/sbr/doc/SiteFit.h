@@ -13,6 +13,12 @@
 //   kitchen_on_earth_floor a kitchen, a cooker or a hood standing over the part of a room that is an earth floor
 //   underfloor_unreached   a part of the underfloor with no 床下点検口 in it and no 人通口 to one that has (UnderfloorReach.h)
 //   underfloor_no_hatch    no 床下点検口 in the model at all
+// Lane examplefix2 (SiteFitPlaces.cpp), a thing put where another one is:
+//   hatch_over_framing     a 床下点検口 (its note's size, else 600 square) over a 大引, a 土台 or a 床束; the nearest free place
+//   fixture_before_door    a fixture within 300 mm of a door's wall, over 150 mm or more of its width (an opening without a leaf is not one)
+//   drain_under_porch      a drain (set_site_drainage) under a porch's floor or steps
+//   hood_off_wall          a レンジフード over 350 mm from the wall it blows to, with no duct given
+//   joint_under_post       a 胴差・床梁・桁's joint at the foot of a post standing on it
 // Lane drawpolish4 (SiteFitWork.cpp), for the construction set's sheets only:
 //   stud_short, short_piece, over_stock, joint_in_cantilever, joint_at_eaves   the frame's timbers as they are to be cut
 //   board_in_joists, insulation_over_joist, joist_across_entrance, balcony_beam_over_floor            heights that do not go together
@@ -34,6 +40,10 @@ class Document;
 // The least concrete left between a bolt and a 人通口's end: the distance the app itself keeps when it places one
 // (ConstructionFoundation.cpp); the drawing's guide, not a law's value.
 inline constexpr double kPassageEdgeMm = 50.0;
+// Lane examplefix2: a beam's joint this far or more from the face of a post standing on the beam (the frame's own joints keep it,
+// ConstructionFrame.cpp), and how high over the beam's top such a post may begin (on the boards). The drawing's guide, not a law's.
+inline constexpr double kJointFromPostMm = 90.0;
+inline constexpr double kPostOverBeamMm = 120.0;
 
 struct SiteFit {
   std::string kind;
@@ -42,10 +52,12 @@ struct SiteFit {
   std::vector<ObjectId> ids;
   gp_Pnt at;          // the place in the model
   bool elsewhere = false;  // told by another check already
+  bool workOnly = false;   // lane examplefix2: for the work: on the construction set's sheets and in the check, not on the application's
   int storey = 0;          // the storey it is on (floorLevelStorey: 1, 2 …); 0: not of one storey, or not known
 };
 std::vector<SiteFit> siteFits(const Document& document);
 void siteFitsOfTheFrame(const Document& document, std::vector<SiteFit>& out);  // its part of SiteFitWork.cpp
+void siteFitsOfThePlaces(const Document& document, std::vector<SiteFit>& out);  // SiteFitPlaces.cpp
 
 // The notes of one sheet (「要確認：…。」), by its name; the ones of one kind in one note, a storey's
 // sheet with that storey's only.

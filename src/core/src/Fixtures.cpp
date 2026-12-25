@@ -730,8 +730,7 @@ std::vector<FixtureCheck> fixtureChecks(const Document& document) {
   return out;
 }
 
-std::string doorBehindFixture(const Document& document, const ObjectId& fixture) {
-  constexpr double kClear = 450.0, kTouch = 50.0;
+std::string doorBehindFixture(const Document& document, const ObjectId& fixture, double clearMm, double touchMm) {
   for (const FixtureInfo& f : fixturesIn(document)) {
     if (f.id != fixture) continue;
     if (!f.product || f.kind == "unit_bath") return {};
@@ -747,8 +746,8 @@ std::string doorBehindFixture(const Document& document, const ObjectId& fixture)
         n0 = std::min(n0, v.Dot(out)), n1 = std::max(n1, v.Dot(out));
       }
       // The opening's centre is on the face it was cut from: the wall is behind it, `depth` thick.
-      if (std::min(s1, row.width / 2) - std::max(s0, -row.width / 2) > kTouch &&
-          std::min(n1, kClear) - std::max(n0, -row.depth - kClear) > kTouch)
+      if (std::min(s1, row.width / 2) - std::max(s0, -row.width / 2) > touchMm &&
+          std::min(n1, clearMm) - std::max(n0, -row.depth - clearMm) > 50.0)
         return (row.kind == "door" ? "戸 " : "開口 ") + row.mark;
     }
     return {};

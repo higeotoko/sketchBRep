@@ -857,7 +857,9 @@ std::vector<PassageBolts> passageBoltClashes(const Document& document) {
   eachPassage(document, [&](const std::string& plan, const json& manifest, const json& p) {
     const double x = p["at"][0], y = p["at"][1], ax = p["along"][0], ay = p["along"][1], w = p.value("width", 600.0);
     const double stem = manifest.at("inputs").value("stem_width", 150.0), top = manifest.value("top_z", 0.0);
-    PassageBolts row{plan, x, y, w, p.value("auto", false), {}, p.value("bolts_unavoidable", false), 0};
+    PassageBolts row{plan, x, y, w, p.value("auto", false), {}, p.value("bolts_unavoidable", false)};
+    if (const json j = p.value("sill_joint", json()); j.is_object() && j.contains("passage") && j.at("passage").is_array() && j.at("passage").size() == 2)
+      row.jointInTheWay = true, row.freeX = j.at("passage")[0].get<double>(), row.freeY = j.at("passage")[1].get<double>();
     double low = 1e300, high = -1e300;
     for (const Bolt& b : bolts) {
       const double s = (b.x - x) * ax + (b.y - y) * ay, t = -(b.x - x) * ay + (b.y - y) * ax;

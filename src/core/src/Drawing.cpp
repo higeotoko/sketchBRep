@@ -3928,7 +3928,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     if (clearance && wallDistances) {
       // Lane refcompare1: the drawing has the distances to the walls (and the eaves): not a second one, to the projection.
     } else if (clearance) {
-      view.calculationNotes.push_back("道路側境界から建物上面投影線までの最短距離（参考） " + clearance->text);
+      view.calculationNotes.push_back("道路側境界から建物上面投影線までの最短距離（参考） " + clearance->text + doc::roadClearancePart(document, clearance->text));
       if (!exterior && !wallDistances && clearance->a.Distance(clearance->b) > tolerance::kLinear) view.dimensions.push_back(*clearance);
     } else if (roadEdge) {
       view.calculationNotes.push_back("道路側境界からの距離は未評価（建物投影を確認します）");
@@ -5565,7 +5565,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               std::snprintf(text, sizeof text, "道路斜線（勾配 %g、適用距離 %.0f m）", s.slope, s.applicationMm / 1000.0);
               char note[400];
               std::snprintf(note, sizeof note,
-                            "道路斜線：高さ制限の確認で入力した値（勾配 %g、適用距離 %.1f m、建物の後退 %.2f m）による。%s",
+                            "道路斜線：高さ制限の確認で入力した値（勾配 %g、適用距離 %.1f m、建物の後退 %.3f m）による。%s",
                             s.slope, s.applicationMm / 1000.0, s.setbackMm / 1000.0, doc::lawNotJudgedAside());  // lane persona5
               slant = Slant{road.widthMm + s.setbackMm, s.datumZ, s.slope, s.applicationMm, text, note};
             } else if (!seen->first && spec.roadSlant) {
@@ -7624,6 +7624,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   // construction set's.
   if (doc::siteFitSheet(spec.title)) {
     std::vector<doc::SiteFit> fits = doc::siteFits(document);
+    if (!spec.workInFull && !spec.forWork) fits.erase(std::remove_if(fits.begin(), fits.end(), [](const doc::SiteFit& f) { return f.workOnly; }), fits.end());
     // Lane drawreview5: a timber's joint on the 伏図 that is of that timber (例題N: the 下屋's 垂木 told on the 小屋伏図).
     if (spec.kind == ViewKind::Plan && !spec.framingPreset.empty())
       fits.erase(std::remove_if(fits.begin(), fits.end(),
