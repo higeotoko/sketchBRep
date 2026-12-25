@@ -1287,6 +1287,16 @@ json memberInfoJson(const doc::Modeler::MemberInfo& info) {
   if (!info.materialClass.empty()) out["material_class"] = info.materialClass;
   return out;
 }
+// The session's switch "walls keep their joints" for one command, put back also when it is refused half way (lane fuzz2).
+struct KeepJoins {
+  doc::Modeler& m;
+  const bool was;
+  KeepJoins(doc::Modeler& modeler, bool on) : m(modeler), was(modeler.keepWallJoins()) { m.setKeepWallJoins(on); }
+  ~KeepJoins() { m.setKeepWallJoins(was); }
+  KeepJoins(const KeepJoins&) = delete;
+  KeepJoins& operator=(const KeepJoins&) = delete;
+};
+
 json idsResult(const std::vector<ObjectId>& v) { return json{{"ids", v}}; }
 // What the last edit did to the walls joined to the changed ones (docs/102), into `result`
 // as 'joined_walls' when anything followed or could not.
@@ -3094,11 +3104,10 @@ const std::vector<CommandDef>& commands() {
                "to": {"type": "array"}, "keep_joins": {"type": "boolean"}},
                "required": ["ids"]}),
        [](doc::Modeler& m, const json& a) {
-         const bool was = m.keepWallJoins();
-         m.setKeepWallJoins(a.value("keep_joins", true));
-         const Status moved = m.move(ids(a, "ids"), vectorArg(a, "vector"));
-         m.setKeepWallJoins(was);
-         must(moved);
+         {
+           const KeepJoins joins(m, a.value("keep_joins", true));
+           must(m.move(ids(a, "ids"), vectorArg(a, "vector")));
+         }
          json result = idsResult(ids(a, "ids"));
          addJoinedWalls(m, result);
          return result;
@@ -3126,11 +3135,10 @@ const std::vector<CommandDef>& commands() {
          } else {
            angle = number(a, "angle") * kDegree;
          }
-         const bool was = m.keepWallJoins();
-         m.setKeepWallJoins(a.value("keep_joins", true));
-         const Status turned = m.rotate(ids(a, "ids"), gp_Ax1(point(a, "axis_origin"), axis), angle);
-         m.setKeepWallJoins(was);
-         must(turned);
+         {
+           const KeepJoins joins(m, a.value("keep_joins", true));
+           must(m.rotate(ids(a, "ids"), gp_Ax1(point(a, "axis_origin"), axis), angle));
+         }
          json result = idsResult(ids(a, "ids"));
          if (a.contains("from_direction")) result["angle"] = std::round(angle / kDegree * 1e6) / 1e6;
          addJoinedWalls(m, result);
@@ -5093,8 +5101,9 @@ const std::vector<CommandDef>& commands() {
       {"set_opening_mark",
        "Give openings of 'host' a mark of your own ('mark', e.g. \"AW-1\") and / or a product number ('product'): "
        "used by opening_schedule and the plan tags instead of the worked-out mark, and kept when openings are "
-       "added, resized or removed. 'openings': ids or indices (all when omitted). Both empty: back to the "
-       "worked-out mark. A 'mark' without 'product' leaves the product numbers as they are (\"\" takes them away). One undo step.",
+       "added, resized or removed. 'openings': ids or indices (all when omitted). A 'mark' without 'product' leaves the product "
+       "numbers as they are (\"\" takes them away), a 'product' without 'mark' the mark; both empty: back to the worked-out mark. "
+       "One undo step.",
        SCHEMA({"type": "object", "properties": {"host": {"type": "string"},
                "openings": {"type": "array", "items": {"type": ["string", "integer"]}}, "mark": {"type": "string"},
                "product": {"type": "string"}}, "required": ["host"]}),
@@ -5102,7 +5111,9 @@ const std::vector<CommandDef>& commands() {
          const std::vector<std::size_t> which = openingNumbers(m, a);
          const std::string host = text(a, "host"), mark = textOr(a, "mark", "");
          if (a.contains("product") || mark.empty()) {
-           must(m.setOpeningMarks(host, which, mark, textOr(a, "product", "")));
+           std::optional<std::string> given = mark;
+           if (!a.contains("mark") && a.contains("product")) given.reset();  // lane fuzz2: a product alone leaves the mark as it is
+           must(m.setOpeningMarks(host, which, given, textOr(a, "product", "")));
            return json::object();
          }
          // Lane drawreview5: a mark alone leaves each opening its product number (例題J WT1: the catalog's was lost).
@@ -7357,6 +7368,8 @@ const std::vector<CommandDef>& commands() {
          std::vector<doc::Modeler::FloorPostProduct> items;
          for (const auto& j : a.at("products")) {
            if (!j.is_object()) throw ApiError("products の要素は object です");
+           if (j.contains("load_kn") && !j.at("load_kn").is_null() && number(j, "load_kn") < 0)
+             throw ApiError("load_kn（耐力 kN）は 0 以上です。分からない時は書きません");
            items.push_back({text(j, "name"), number(j, "adjust_min_mm"), number(j, "adjust_max_mm"),
                             j.contains("load_kn") && !j.at("load_kn").is_null() ? number(j, "load_kn") : -1.0, text(j, "source")});
          }
@@ -7661,7 +7674,9 @@ const std::vector<CommandDef>& commands() {
              continue;
            }
            if (!it.contains("at") || !it.contains("floor")) throw ApiError("each item: key, or at [x, y] with floor and end");
-           const double x = it.at("at")[0].get<double>(), y = it.at("at")[1].get<double>();
+           const json& at = it.at("at");  // (lane fuzz2: a const array read past its end is not an exception)
+           if (!at.is_array() || at.size() < 2 || !at[0].is_number() || !at[1].is_number()) throw ApiError("'at' is the column's place in plan: [x, y] (mm)");
+           const double x = at[0].get<double>(), y = at[1].get<double>();
            const std::string floor = it.at("floor").is_string() ? it.at("floor").get<std::string>() : std::to_string(it.at("floor").get<int>());
            const std::string end = textOr(it, "end", "both");
            bool found = false;
@@ -11696,23 +11711,30 @@ struct Context {
 
 json run(const Context& c, const json& request, int depth);
 
+// The number at the start of `text` (digits); one longer than any list is when it has too many of them (lane fuzz2).
+std::size_t referenceNumber(const std::string& text) {
+  const std::size_t digits = std::min(text.find_first_not_of("0123456789"), text.size());
+  return digits > 9 ? 999999999u : std::stoul(text.substr(0, digits));
+}
+
 // Inside a batch, a string "$2.id" (or "$2.ids.0", "$2" ...) is replaced by that field of
 // step 2's result, so later steps can use objects created earlier in the same batch.
 json resolveRefs(const json& v, const json& results) {
   if (v.is_string()) {
     const std::string s = v.get<std::string>();
     if (s.size() < 2 || s[0] != '$' || !std::isdigit(static_cast<unsigned char>(s[1]))) return v;
-    std::size_t pos = 1;
-    const std::size_t step = std::stoul(s.substr(1), &pos);
-    pos += 1;
+    std::size_t pos = std::min(s.find_first_not_of("0123456789", 1), s.size());
+    const std::size_t step = referenceNumber(s.substr(1));
     if (step < 1 || step > results.size()) throw ApiError("reference '" + s + "' points to a later step");
+    if (!results[step - 1].contains("result"))  // atomic: false
+      throw ApiError("reference '" + s + "': step " + std::to_string(step) + " was refused and has no result");
     const json* cur = &results[step - 1].at("result");
     while (pos < s.size()) {
       if (s[pos] != '.') throw ApiError("bad reference '" + s + "'");
       const std::size_t next = s.find('.', pos + 1);
       const std::string key = s.substr(pos + 1, next == std::string::npos ? std::string::npos : next - pos - 1);
       if (cur->is_array() && !key.empty() && std::isdigit(static_cast<unsigned char>(key[0]))) {
-        const std::size_t i = std::stoul(key);
+        const std::size_t i = referenceNumber(key);
         if (i >= cur->size()) throw ApiError("reference '" + s + "' is out of range");
         cur = &(*cur)[i];
       } else if (cur->is_object() && cur->contains(key)) {

@@ -467,6 +467,10 @@ struct RegenContext {
 // Rebuilds the shape from scratch. Every intermediate result is validated.
 // Group nodes regenerate to a null shape.
 Result<TopoDS_Shape> regenerate(const Recipe& recipe, const RegenContext& context = {});
+
+// Lanes robust1, fuzz2: a part made of a part ...: as deep as a file can hold (a chain without end would run out of the stack).
+constexpr int kMostRecipeDepth = 300;
+int recipeDepth(const Recipe& recipe);  // 1: made of nothing else
 // Nested (shared) recipes keep their regenerated shapes; a caller making
 // an operand from an object gives its shape, so regenerating the new
 // Boolean does not rebuild the object's whole history again.

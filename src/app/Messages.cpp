@@ -17,6 +17,8 @@ const Entry kEntries[] = {
      "この階の上にレベルが無いので、壁の高さが決まりません。「壁の高さ」に mm で入れるか、レベル（軒高など）を足します"},
     {"There are no walls", "壁がまだありません。壁を描いてから押します"},
     {"Cannot open BRep file", "BREPファイルを開けません。保存先やファイルを確認します"},
+    {"Not a SketchBRep file", "SketchBRep のファイルではありません"},
+    {"Corrupt project file: ", "ファイルが壊れています。"},
     {"Empty or unreadable BRep file", "BREPファイルが空か、OCCTテキストBREPとして読み込めません"},
     {"Invalid BRep geometry", "BREPの形状が不正です。元のソフトで形状を確認します"},
     {"Cannot read IGES file", "IGESファイルを読み込めません。ファイル形式や保存先を確認します"},

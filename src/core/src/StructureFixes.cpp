@@ -52,7 +52,7 @@ int failCount(const doc::Document& d) {
 struct Kept {
   const doc::Modeler* m = nullptr;
   long long revision = -1;
-  std::uint64_t sequence = 0;
+  std::uint64_t stamp = 0;  // Document::modelStamp() (lane fuzz2)
   json proposals = json::array();
 };
 Kept& kept() {
@@ -455,7 +455,7 @@ nlohmann::json proposeStructureFixes(doc::Modeler& m, const nlohmann::json& a, c
     out["notes"].push_back("N値：付けた金物の接合方法が未入力の柱 " + std::to_string(missing) + " / " + std::to_string(columns) +
                            " 本は照合していません（未評価。柱の端ごとに付けた金物の記号を入れると照合します：set_column_joints）");
   out["notes"].push_back("耐力壁の案の端の柱の接合方法（N値）・高さの低減・新しい NG は、「効果を確かめる」・適用の時に架構を 1 回作り直して出します");
-  kept() = {&m, m.history().revision(), m.document().sequence(), out.at("proposals")};
+  kept() = {&m, m.history().revision(), m.document().modelStamp(), out.at("proposals")};
   step(100, "終わりました");
   return out;
 }
@@ -465,7 +465,7 @@ nlohmann::json applyStructureFixes(doc::Modeler& m, const nlohmann::json& a, con
     if (progress) progress(percent, what);
   };
   const Kept& k = kept();
-  if (k.m != &m || k.revision != m.history().revision() || k.sequence != m.document().sequence())
+  if (k.m != &m || k.revision != m.history().revision() || k.stamp != m.document().modelStamp())
     throw std::runtime_error("直し案を出した後にモデルが変わりました。propose_structure_fixes でもう一度案を出します（何も変えていません）");
   if (!a.contains("ids") || !a.at("ids").is_array() || a.at("ids").empty())
     throw std::runtime_error("ids に入れる案の id（f1, f2...）を渡します");

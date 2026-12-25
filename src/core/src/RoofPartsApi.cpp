@@ -34,8 +34,13 @@ json row(const doc::Document& document, const doc::PlacedRoofPart& p) {
     if (p.spec.kind == "snow_guard" && p.spec.shape == "clip") j["clips"] = p.count;
   }
   if (p.spec.kind == "skylight") {
-    const bool counted = !p.spec.room.empty() && p.spec.daylightFactor && p.lost.empty();
+    const bool asked = !p.spec.room.empty() && p.spec.daylightFactor && p.lost.empty();
+    bool counted = false;  // lane fuzz2: by the function that counts (a room of that name that is not there counts nothing)
+    if (asked)
+      for (const doc::RoomInfo& r : doc::Modeler::roomsIn(document))
+        for (const doc::PlacedRoofPart& one : doc::skylightsOf(document, r.id, r.name)) counted = counted || one.id == p.id;
     j["daylight"] = counted ? "室「" + (document.find(p.spec.room) ? document.find(p.spec.room)->name : p.spec.room) + "」の採光に、入れた採光補正係数で数える"
+                  : asked   ? "採光に数えていない（室「" + p.spec.room + "」が無いか、同じ名前の室が 2 つ以上あります。室の id で入れます）"
                             : std::string("採光に数えていない（室 room と採光補正係数 daylight_factor の両方が要ります）");
   }
   return j;

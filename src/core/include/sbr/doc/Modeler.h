@@ -1165,7 +1165,8 @@ class Modeler {
   // ids as attribute "opening_marks" on the host, and used by the schedule and the plan tags
   // instead of the mark worked out from kind and size. Both empty: back to the worked-out
   // mark. Applies to `indices` (1-based, all when empty). One undo step.
-  Status setOpeningMarks(const ObjectId& host, const std::vector<std::size_t>& indices, const std::string& mark,
+  // (`mark` nullopt: the mark, and whether it is fixed, stay as they are.)
+  Status setOpeningMarks(const ObjectId& host, const std::vector<std::size_t>& indices, const std::optional<std::string>& mark,
                          const std::string& product);
   // Lane refcompare5: 材質・仕上げ／色・金物・網戸・備考 of openings (each a host and its opening's number), one line each, kept
   // under the openings' ids as attribute "opening_joinery" on the host. What is not given stays, "" takes it away. One undo step.

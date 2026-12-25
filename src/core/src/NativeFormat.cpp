@@ -840,8 +840,7 @@ json recipeToJson(const Recipe& recipe) {
 }
 
 // Lane robust1: a joined part made of a joined part ... in the text or from shared recipe to shared recipe. A chain
-// without end (a broken file) would run out of the stack, which nothing can catch.
-constexpr int kMostRecipeDepth = 300;
+// without end (a broken file) would run out of the stack, which nothing can catch: kMostRecipeDepth (Recipe.h).
 
 Recipe recipeFrom(const json& j) {
   thread_local int depth = 0;
@@ -904,6 +903,9 @@ CameraState cameraFrom(const json& j) {
   c.up = j.at("up").get<std::array<double, 3>>();
   c.perspective = j.value("perspective", true);
   c.scale = j.value("scale", 0.0);
+  // Lane fuzz2: a view that is none (a damaged file) is set right: it is not worth losing the project for.
+  if (std::hypot(c.up[0], c.up[1], c.up[2]) < 1e-9) c.up = CameraState{}.up;
+  if (!(c.scale >= 0)) c.scale = 0;
   return c;
 }
 
@@ -973,7 +975,11 @@ struct ShapeReader {
 
 json colorToJson(const Color& c) { return json::array({c.r, c.g, c.b}); }
 
-Color colorFrom(const json& c) { return Color{c.at(0).get<double>(), c.at(1).get<double>(), c.at(2).get<double>()}; }
+double unitFrom(double v) { return std::clamp(v, 0.0, 1.0); }  // lane fuzz2: beyond it, the screen cannot show it
+
+Color colorFrom(const json& c) {
+  return Color{unitFrom(c.at(0).get<double>()), unitFrom(c.at(1).get<double>()), unitFrom(c.at(2).get<double>())};
+}
 
 json objectToJson(const Object& o, const Color& shown, ShapeTable& shapes) {
   json j = {
@@ -987,6 +993,8 @@ json objectToJson(const Object& o, const Color& shown, ShapeTable& shapes) {
   };
   if (!o.parent.empty()) j["parent"] = o.parent;
   if (!o.material.empty()) j["material"] = o.material;
+  // Lane fuzz2: "color" is what shows (its material's); its own, when it has one, comes back with the material taken off.
+  if (o.color != Color{} && o.color != shown) j["ownColor"] = colorToJson(o.color);
   if (o.locked) j["locked"] = true;
   if (!o.faceMaterials.empty()) {
     json faces = json::array();
@@ -1043,7 +1051,8 @@ Object objectFrom(const json& j, const RegenContext& context, std::vector<std::s
   o.name = j.value("name", std::string());
   o.layer = j.value("layer", std::string("Default"));
   o.visible = j.value("visible", true);
-  if (j.contains("color")) o.color = colorFrom(j.at("color"));
+  if (j.contains("ownColor")) o.color = colorFrom(j.at("ownColor"));
+  else if (j.contains("color")) o.color = colorFrom(j.at("color"));
   o.material = j.value("material", std::string());
   o.locked = j.value("locked", false);
   if (j.contains("faceMaterials")) {
@@ -1353,16 +1362,36 @@ Status deserializeDocument(const std::string& text, Document& document,
                            std::vector<std::string>* warnings, bool regenerate) {
   try {
     probe::Laps laps("deserializeDocument");
+    if (text.find_first_not_of(" \t\r\n") == std::string::npos) return Status::failure("Corrupt project file: ファイルの中身が空です");
     if (!jsonNestingWithin(text, kMostFileNesting)) return Status::failure("Corrupt project file: nested too deep");
-    const json root = json::parse(text);
+    const json root = json::parse(text, nullptr, false);
+    if (root.is_discarded()) return Status::failure("Corrupt project file: 途中で切れているか、壊れています");
+    if (!root.is_object()) return Status::failure("Not a SketchBRep file");
     laps("json parsed");
     if (root.value("format", std::string()) != kNativeFormatMagic) {
       return Status::failure("Not a SketchBRep file");
     }
     const int version = intOr(root, "version", 0);
+    if (version > kNativeFormatVersion)
+      return Status::failure("新しい版の SketchBRep で保存したファイルです（形式 " + std::to_string(version) + "）。アプリを新しくしてから開きます");
     if (version < 1 || version > kNativeFormatVersion) {
       return Status::failure("Unsupported file version " + std::to_string(version));
     }
+
+    // Lane fuzz2: what a newer build added (the version does not move for each setting) would go at the next save: said.
+    static const std::set<std::string> known = {
+        "atticStorages", "beamTimber", "camera", "columnJoints", "constructionOverrides", "definitions", "districtPlan",
+        "drawingStyle", "elementTypes", "equipment", "exteriorWorks", "floorPostProducts", "format", "foundationGround",
+        "frameJoints", "groundStress", "heightStudy", "hiddenTags", "images", "interiorMaterials", "jointProducts",
+        "labelPlacements", "levels", "linearTolerance", "loadInputs", "materials", "memberCheck", "objects",
+        "permitConfirmations", "plumbing", "projectOutline", "recipes", "savedSelections", "scenes", "sectionDisplay",
+        "sections", "seismicInputs", "shapes", "sheetScales", "siteBoundary", "siteDrainage", "siteFences", "siteMarkers",
+        "siteNorth", "sitePassage", "structuralMaterials", "structuralSpecs", "sun", "units", "version", "vicinityMap",
+        "wallCalculation", "workGrid"};
+    if (warnings)
+      for (const auto& item : root.items())
+        if (!known.count(item.key()))
+          warnings->push_back("この版では読めない項目「" + item.key() + "」があります。上書き保存すると消えます。アプリを新しくしてから開きます");
 
     Document loaded;
     DocumentSettings& s = loaded.settings();
@@ -1385,6 +1414,10 @@ Status deserializeDocument(const std::string& text, Document& document,
         plane.active = p.value("active", true);
         plane.visible = p.value("visible", true);
         plane.drawing = p.value("drawing", false);  // lane hdraw
+        if (std::hypot(plane.normal[0], plane.normal[1], plane.normal[2]) < 1e-9) {  // lane fuzz2
+          if (warnings) warnings->push_back("断面「" + plane.name + "」は向きが無いので外しました");
+          continue;
+        }
         s.sections.push_back(plane);
       }
     }
@@ -1742,7 +1775,7 @@ Status deserializeDocument(const std::string& text, Document& document,
         mat.id = m.at("id").get<std::string>();
         mat.name = m.value("name", std::string());
         mat.color = colorFrom(m.at("color"));
-        mat.opacity = m.value("opacity", 1.0);
+        mat.opacity = unitFrom(m.value("opacity", 1.0));
         if (m.contains("texture")) {
           const json& t = m.at("texture");
           mat.texture = MaterialTexture{t.at("image").get<std::string>(), t.value("width", 1000.0),
@@ -1750,12 +1783,30 @@ Status deserializeDocument(const std::string& text, Document& document,
         }
         if (m.contains("pbr")) {
           const json& p = m.at("pbr");
-          mat.metallic = p.value("metallic", 0.0);
-          mat.roughness = p.value("roughness", 0.5);
-          mat.reflectance = p.value("reflectance", 0.5);
+          mat.metallic = unitFrom(p.value("metallic", 0.0));
+          mat.roughness = unitFrom(p.value("roughness", 0.5));
+          mat.reflectance = unitFrom(p.value("reflectance", 0.5));
         }
         library.push_back(mat);
       }
+      // Lane fuzz2: "color" of a painted object is its material's, not its own.
+      std::map<std::string, Color> painted;
+      for (const Material& mat : library) painted[mat.id] = mat.color;
+      const auto notItsOwn = [&](Object& o, const std::string& material) {
+        const auto at = painted.find(material);
+        if (at == painted.end() || o.color == Color{} || o.color != at->second) return false;
+        o.color = Color{};
+        return true;
+      };
+      std::vector<ComponentDefinition> definitions = loaded.definitions();
+      for (ComponentDefinition& d : definitions) {
+        bool any = false;
+        for (Object& o : d.objects) any = notItsOwn(o, o.material) || any;
+        if (any) loaded.putDefinition(d);
+      }
+      const std::vector<Object> read = loaded.objects();
+      for (Object o : read)
+        if (notItsOwn(o, loaded.inheritedMaterial(o))) loaded.replace(o);
     } else {
       std::set<std::string> known;
       auto adopt = [&](Object& o) {
@@ -1810,6 +1861,10 @@ Status deserializeDocument(const std::string& text, Document& document,
   } catch (const Standard_Failure& e) {
     // A direction of no length, a placement of no size...: the kernel's failures are not all std::exception.
     return Status::failure("Corrupt project file: " + kernelMessage(e));
+  } catch (const json::out_of_range&) {  // (lane fuzz2: not in the library's words)
+    return Status::failure("Corrupt project file: 必要な項目が抜けています");
+  } catch (const json::exception&) {
+    return Status::failure("Corrupt project file: 項目の値の種類が違います");
   } catch (const std::exception& e) {
     return Status::failure(std::string("Corrupt project file: ") + e.what());
   }
@@ -1827,6 +1882,16 @@ std::string notWritable(const Document& document) {
   for (const Object& o : document.objects())
     if (!finite(o.transform)) return "'" + o.name + "' has no place (its position is not a number): undo the last move, or delete it";
   return {};
+}
+
+// .bak1 -> .bak2 ..., the oldest goes: .bak1 is free.
+void shiftBackups(const std::string& path, int generations) {
+  std::error_code ec;
+  fs::remove(fs::u8path(backupPath(path, generations)), ec);
+  for (int k = generations - 1; k >= 1; --k) {
+    const fs::path from = fs::u8path(backupPath(path, k));
+    if (fs::exists(from, ec)) fs::rename(from, fs::u8path(backupPath(path, k + 1)), ec);
+  }
 }
 
 Status saveDocument(const Document& document, const std::string& path, int backups, std::string* backupProblem) {
@@ -1884,13 +1949,32 @@ Status saveDocument(const Document& document, const std::string& path, int backu
   } catch (const std::exception& e) {  // no memory left, ...
     return failed("Cannot write " + path + ": " + e.what());
   }
-  // The versions before only move on once there is a new one to put in place: saves that fail one after another would
-  // push every older version out.
-  if (backups > 0) {
-    if (const Status kept = rotateBackups(target.u8string(), backups); !kept && backupProblem) *backupProblem = kept.message();
+  // The versions before only move on once the new one is in its place (lane fuzz2: also when the replacing itself fails,
+  // a file held open or read-only): saves that fail one after another would push every older version out.
+  fs::path before;
+  if (backups > 0 && fs::is_regular_file(target, ec)) {
+    before = target;
+    before += ".bak.tmp";
+    std::error_code copied;
+    fs::copy_file(target, before, fs::copy_options::overwrite_existing, copied);
+    if (copied) {
+      if (backupProblem) *backupProblem = "Cannot keep a backup of " + path + ": " + copied.message();
+      fs::remove(before, ec);
+      before.clear();
+    }
   }
   fs::rename(temp, target, ec);
-  if (ec) return failed("Cannot replace " + path + ": " + ec.message());
+  if (ec) {
+    const std::string why = ec.message();
+    if (!before.empty()) fs::remove(before, ec);
+    return failed("Cannot replace " + path + ": " + why);
+  }
+  if (!before.empty()) {
+    const std::string name = target.u8string();
+    shiftBackups(name, backups);
+    fs::rename(before, fs::u8path(backupPath(name, 1)), ec);
+    if (ec && backupProblem) *backupProblem = "Cannot keep a backup of " + path + ": " + ec.message();
+  }
 #ifndef _WIN32
   if (target.has_parent_path()) (void)flushToDisk(target.parent_path().u8string());  // the new name itself
 #endif
@@ -1905,11 +1989,7 @@ Status rotateBackups(const std::string& path, int generations) {
   const fs::path current = fs::u8path(path);
   std::error_code ec;
   if (generations <= 0 || !fs::exists(current, ec)) return Status::success();
-  fs::remove(fs::u8path(backupPath(path, generations)), ec);
-  for (int k = generations - 1; k >= 1; --k) {
-    const fs::path from = fs::u8path(backupPath(path, k));
-    if (fs::exists(from, ec)) fs::rename(from, fs::u8path(backupPath(path, k + 1)), ec);
-  }
+  shiftBackups(path, generations);
   fs::copy_file(current, fs::u8path(backupPath(path, 1)), fs::copy_options::overwrite_existing, ec);
   if (ec) {
     const std::string why = ec.message();

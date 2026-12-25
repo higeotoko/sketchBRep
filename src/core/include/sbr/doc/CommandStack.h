@@ -102,6 +102,8 @@ class CommandStack {
   bool undo();
   bool redo();
   void clear();
+  // Lane fuzz2: an empty history for a copy of a model that is at `revision` (what was previewed there is still what is here).
+  void startAt(long long revision);
 
   bool canUndo() const { return !undo_.empty(); }
   bool canRedo() const { return !redo_.empty(); }
@@ -112,7 +114,8 @@ class CommandStack {
   const Command* lastCommand() const { return undo_.empty() ? nullptr : &undo_.back(); }
 
   // Modification tracking for "unsaved changes" prompts.
-  void markClean() { cleanMarker_ = revision_; }
+  // Lane fuzz2: inside a group that has changed something, revision_ is still that of the model before it: no step is the saved one.
+  void markClean() { cleanMarker_ = groupChanged() ? -1 : revision_; }
   // For edits kept outside the undo history (e.g. saved scenes).
   void markDirty() { cleanMarker_ = -1; }
   bool isClean() const { return cleanMarker_ == revision_; }
@@ -131,6 +134,7 @@ class CommandStack {
   std::vector<Command> undo_;
   std::vector<Command> redo_;
   long long revision_ = 0;
+  long long baseRevision_ = 0;  // lane fuzz2: of the model with every step undone (the last one dropped at the limit)
   long long cleanMarker_ = 0;
   long long nextRevision_ = 1;
   std::vector<long long> undoRevisions_;
@@ -145,6 +149,7 @@ class CommandStack {
     std::vector<Command> dropped;           // the oldest steps, past the limit
     std::vector<long long> droppedRevisions;
     long long revision = 0;
+    long long baseRevision = 0;
     PersistentSettings settings;            // also what was set without a step
   };
   std::optional<Trial> trial_;
