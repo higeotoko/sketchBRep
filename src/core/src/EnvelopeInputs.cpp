@@ -507,7 +507,7 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
     if (!outwards[i]) p.missing.push_back("外側（両側とも開いている／囲まれている）");
     double openingArea = 0.0;
     for (const OpeningRow& r : openings.rows)
-      if (r.host == o.id) openingArea += r.width * r.height;
+      if (r.host == o.id) openingArea += r.shape().area();
     // The height: the outer face's area (with its openings put back) over its length along the wall, so a gable wall
     // fitted up to the roof counts its triangle as it is; the box's height when the outer face is not found.
     double height = w.top - w.bottom;
@@ -598,8 +598,9 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
       q.direction = p.direction;
       q.adjacent = p.adjacent;
       q.adjacentGiven = p.adjacentGiven;
-      q.areaM2 = round2(r.width * r.height / 1e6);
+      q.areaM2 = round2(r.shape().area() / 1e6);
       q.areaBasis = "幅 " + fixed(r.width, 0) + " × 高さ " + fixed(r.height, 0);
+      if (r.shape().raked()) q.areaBasis = "幅 " + fixed(r.width, 0) + " × 高さ（" + r.shape().heightWords() + "）の平均";  // lane slopewin1
       q.uValue = r.uValue;
       q.solarGain = r.solarGain;
       q.glassSolarGain = r.glassSolarGain;
@@ -629,6 +630,10 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
       if (c.verdict == "meets" || c.verdict == "short" || c.verdict == "partial") {
         for (const OpeningRow& r : openings.rows)
           if (r.host == p.id && r.openingId == p.openingId) {
+            if (r.shape().raked()) {  // lane slopewin1: 付録B's y1・y2 are a level window's: not worked out (図で確認)
+              p.shade = "unknown";
+              break;
+            }
             p.y2 = r.height;
             p.y1 = std::max(0.0, c.height - r.height);
             p.z = c.depth;

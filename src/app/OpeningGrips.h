@@ -4,6 +4,9 @@
 // selected opening shows a grip at each end, and dragging one changes the width with the other end kept. Each drag is
 // one undo step and calls what the AI calls (move_opening = Modeler::moveOpening, set_opening_size =
 // Modeler::setOpeningSize). A distance / width typed right after revises it (the same step).
+// Lane slopewin1 (docs/lanes/slopewin1.md): where the wall is seen from its side, two more grips stand on the top corners:
+// dragging one up or down changes the height at that end only (set_opening_top = Modeler::setOpeningTop): a top edge along
+// the roof, a triangle (0). It holds to level, to 0 and to the slope of the roof / the sloped ceiling over it.
 #include <optional>
 #include <string>
 #include <vector>
@@ -52,6 +55,9 @@ class OpeningGrips {
     std::string id;
     std::size_t index = 0;
     int end = 0;  // 0: the whole opening; -1 / +1: the end at -along / +along
+    // Lane slopewin1: the end's top corner is held: `t` is how far up it has gone. The heights at both ends as they were.
+    bool corner = false;
+    double left = 0.0, right = 0.0;
     gp_Pnt center;
     gp_Dir normal, along;
     double width = 0.0, height = 0.0, depth = 0.0, bottom = 0.0;
@@ -65,7 +71,7 @@ class OpeningGrips {
     // of the columns in it, the ends of its other openings, and the 455 mm module from `moduleOrigin` (the grid line
     // nearest the opening, or the wall's left end). `snapped`: what it holds to now ("" none).
     struct Target {
-      double s = 0.0;
+      double s = 0.0;  // (a corner: the height at its end)
       QString name;
     };
     std::vector<Target> targets;
@@ -77,7 +83,11 @@ class OpeningGrips {
   // `t` held to the nearest target within reach on screen (the module when no other is in reach); `off` (Shift):
   // as it is. Shows the point snapped to (a marker, a dashed line up the wall and its name) or hides it.
   double snapT(Grab& g, double t, bool off) const;
-  std::optional<Grab> grabAt(const doc::ObjectId& hostId, std::size_t index, int end, const ToolEvent& e) const;
+  std::optional<Grab> grabAt(const doc::ObjectId& hostId, std::size_t index, int end, const ToolEvent& e, bool corner = false) const;
+  // Lane slopewin1: the wall is seen from its side (its openings' top corners can be taken).
+  bool cornersSeen(const doc::Modeler::OpeningInfo& o) const;
+  double snapHeight(Grab& g, double height, bool off) const;
+  static std::pair<double, double> heightsOf(const Grab& g, double t);
   std::optional<double> alongAt(const Grab& g, const QPoint& pos) const;
   void preview(const Grab& g);
   Status commit(const Grab& g, double t);
@@ -93,6 +103,7 @@ class OpeningGrips {
   std::optional<std::tuple<doc::ObjectId, std::size_t, long long>> shownFor_;
   std::vector<gp_Pnt> grips_;
   int hot_ = -1;
+  bool cornersShown_ = false;  // lane slopewin1
   bool cursorSet_ = false;
 };
 

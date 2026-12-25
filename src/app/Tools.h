@@ -603,6 +603,7 @@ class OpeningTool : public Tool {
     // docs/lanes/sash.md: a catalog product put on each new opening (doc::sashChoiceJson; empty: none), and its name.
     std::string sash;
     std::string sashLabel;
+    std::string topUnder;  // lane slopewin1: "roof" / "ceiling": the top edge along it (empty: level; not with a product)
   };
   using Tool::Tool;
   QString constraintText() const override;

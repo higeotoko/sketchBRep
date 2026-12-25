@@ -145,6 +145,7 @@ class Bytes {
     if (const auto* rectangle = std::get_if<RectangleProfile>(&r.base)) {
       triple(rectangle->plane.origin.XYZ()), triple(rectangle->plane.normal.XYZ()), triple(rectangle->plane.xDir.XYZ());
       raw(rectangle->width), raw(rectangle->height);
+      raw(rectangle->dropStart), raw(rectangle->dropEnd);  // lane slopewin1
     } else if (const auto* polygon = std::get_if<PolygonProfile>(&r.base)) {
       raw(static_cast<std::uint64_t>(polygon->points.size()));
       for (const gp_Pnt& p : polygon->points) triple(p.XYZ());

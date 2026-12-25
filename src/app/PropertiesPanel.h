@@ -72,6 +72,9 @@ class PropertiesPanel : public QWidget {
   void curvePointEdited(const doc::ObjectId& id, int index, double x, double y, double z);
   // Opening (window/door cut) `index` of a host resized.
   void openingSizeEdited(const doc::ObjectId& id, int index, double width, double height);
+  // Lane slopewin1: the top edge's height over the sill at its left and right end; or along "roof" / "ceiling".
+  void openingTopEdited(const doc::ObjectId& id, int index, double left, double right);
+  void openingTopUnderRequested(const doc::ObjectId& id, int index, const QString& under);
   // Door / window kind of one opening (plan symbol): a fitting JSON (OpeningSymbols.h).
   void openingFittingEdited(const doc::ObjectId& id, int index, const QString& fitting);
   // One opening's own mark and product number typed in (docs/109); both empty: the

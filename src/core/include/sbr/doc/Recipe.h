@@ -31,6 +31,10 @@ struct RectangleProfile {
   geom::SketchPlane plane;
   double width = 0.0;   // along plane.xDir, signed
   double height = 0.0;  // along plane.yDir, signed
+  // Lane slopewin1: an opening whose top edge is not level: how much shorter it is than `height` at u = 0 and at
+  // u = width (0 to |height|; |height|: that end is a point). Both 0: a rectangle.
+  double dropStart = 0.0, dropEnd = 0.0;
+  bool raked() const { return dropStart > 1e-6 || dropEnd > 1e-6; }
 };
 
 struct CircleProfile {

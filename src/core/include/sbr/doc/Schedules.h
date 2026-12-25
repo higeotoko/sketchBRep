@@ -17,6 +17,7 @@
 #include "sbr/doc/Basement.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Region.h"
+#include "sbr/doc/OpeningShape.h"  // lane slopewin1
 #include "sbr/draw/Drawing.h"
 
 namespace sbr::doc {
@@ -34,6 +35,8 @@ struct OpeningRow {
   bool inner = false;   // in a wall of an inner build-up (interior_*): WD / WW; else AD / AW
   std::string fitting;  // the fitting's name for people ("引違い"); empty for a plain opening
   double width = 0.0, height = 0.0, sill = 0.0;
+  double dropLeft = 0.0, dropRight = 0.0;  // lane slopewin1: as Modeler::OpeningInfo (the top edge not level)
+  OpeningShape shape() const { return {width, height, dropLeft, dropRight}; }
   ObjectId host;
   std::string hostName;
   std::string openingId;
@@ -52,8 +55,8 @@ struct OpeningRow {
   // daylight (mm2): the glass when given, else the whole opening.
   double glassM2 = -1.0;
   // The opening made smaller after its glass was given: never more than the opening (said on the table).
-  bool glassOverOpening() const { return glassM2 * 1e6 > width * height + 1.0; }
-  double daylightMm2() const { return glassM2 >= 0.0 && !glassOverOpening() ? glassM2 * 1e6 : width * height; }
+  bool glassOverOpening() const { return glassM2 * 1e6 > shape().area() + 1.0; }
+  double daylightMm2() const { return glassM2 >= 0.0 && !glassOverOpening() ? glassM2 * 1e6 : shape().area(); }
   // A hinged door with no glass area given: its panels and frame would be counted as glass (said so, never cut by a guess).
   bool wholeDoorCounted() const {
     return kind == "door" && glassM2 < 0.0 && noDaylight.empty() && fitting.find("開き") != std::string::npos;
@@ -97,6 +100,8 @@ struct OpeningTypeRow {
   std::string mark, kind, fitting;
   bool inner = false;
   double width = 0.0, height = 0.0;
+  double dropLeft = 0.0, dropRight = 0.0;  // lane slopewin1
+  OpeningShape shape() const { return {width, height, dropLeft, dropRight}; }
   int count = 0;
   bool ownMark = false;
   std::string product;

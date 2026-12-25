@@ -323,6 +323,8 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 
 `divide_room {points, base?, name?, at?}`：壁の無い所で室を線で分ける（レーン refbuild2）。面積・仕上は室ごと、採光・換気・排煙・内装制限は一つの室として照らす。線を消すと戻る。`list_rooms` の `lines`・`one_space_with`。
 
+`set_opening_top {host, openings?, left?, right?}` か `{under: roof|ceiling, clearance?}`：開口の上の辺を傾ける（台形・三角、屋根なり・勾配天井なり。レーン slopewin1）。左右は開口を切った面から見て。`place_openings` の `top_left`・`top_right`・`top_under`・`top_clearance` で置くのと同時に。この形の製品の有無は言わない（未評価）。
+
 `lower_floor {room, drop, keep_ceiling?, step?, frame?, foundation?}`：一番下の階の室の床を、木の床のまま一段下げる（レーン refbuild3）。床・床組・基礎の立上り・上がり框・天井高を 1 回の元に戻すで。答えの `checks` は要確認と未評価。作れない深さ・上の階・上げる床は断る。`restore_floor {room}` で戻す、`lowered_floors {}` で読む。
 
 `layout_storey {level | base, height?, rooms: [{name, rect | points, use?, finish?, daylight?, ventilation?, at?, room?, openings?: [{side | to, kind?, at | offset?, width?, height?, sill?, fitting | sash?, no_fitting?}]}], walls?, split_at?, exterior_type?, interior_type?, core?, others?, remove?, preview?}` は、1 つの階の室を並べて渡すと、外周の外壁（外形ごとに 1 周）・2 つの室の境の内壁（1 本の線に 1 枚）・開口・室（用途・仕上げ・採光の区分）を 1 つの元に戻すで作る（lane layout1）。どの部品も create_wall・place_openings・create_room・set_room_finish… を通り、1 つでも断られたら全部戻す。同じ階に壁がある時は、立っている壁・開口・室を残して足りない物だけ作り、間取りに無い壁は `others: keep | remove`（または `remove`）が無いと断る（黙って消さない）。`preview: true` は何も変えない。読み返しは `list_rooms`。画面は ツール › 壁（間取り・角の留め）› 間取りから壁・開口・室を作る...（表と言葉の開口、青いプレビュー →「適用」）。[詳細](lanes/layout1.md)

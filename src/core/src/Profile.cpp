@@ -1,5 +1,6 @@
 #include "sbr/geom/Profile.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include <BRepBuilderAPI_MakeEdge.hxx>
@@ -107,6 +108,30 @@ Result<TopoDS_Face> makeRectangleFace(const SketchPlane& plane, double width, do
   polygon.Close();
   if (!polygon.IsDone()) return Result<TopoDS_Face>::failure("Failed to build rectangle wire");
 
+  BRepBuilderAPI_MakeFace makeFace(plane.plane(), polygon.Wire(), Standard_True);
+  if (!makeFace.IsDone()) return Result<TopoDS_Face>::failure("Failed to build rectangle face");
+  TopoDS_Face face = makeFace.Face();
+  const auto n = planarFaceNormal(face);
+  if (n && n->Dot(plane.normal) < 0) face.Reverse();
+  return face;
+}
+
+Result<TopoDS_Face> makeRakedRectangleFace(const SketchPlane& plane, double width, double height, double dropStart, double dropEnd) {
+  const double h = std::abs(height);
+  if (!std::isfinite(dropStart) || !std::isfinite(dropEnd) || dropStart < -tolerance::kLinear || dropEnd < -tolerance::kLinear ||
+      dropStart > h + tolerance::kLinear || dropEnd > h + tolerance::kLinear)
+    return Result<TopoDS_Face>::failure("The top edge must stay between the lower edge and the height");
+  if (dropStart < 1e-6 && dropEnd < 1e-6) return makeRectangleFace(plane, width, height);
+  if (!std::isfinite(width) || std::abs(width) < tolerance::kMinDimension || h - std::min(dropStart, dropEnd) < tolerance::kMinDimension)
+    return Result<TopoDS_Face>::failure("Rectangle dimensions must be non-zero");
+  std::vector<gp_Pnt> corners = {plane.toWorld(0, 0), plane.toWorld(width, 0)};
+  if (h - dropEnd > tolerance::kMinDimension) corners.push_back(plane.toWorld(width, std::copysign(h - dropEnd, height)));
+  if (h - dropStart > tolerance::kMinDimension) corners.push_back(plane.toWorld(0, std::copysign(h - dropStart, height)));
+  if (width * height < 0) std::reverse(corners.begin(), corners.end());
+  BRepBuilderAPI_MakePolygon polygon;
+  for (const gp_Pnt& p : corners) polygon.Add(p);
+  polygon.Close();
+  if (!polygon.IsDone()) return Result<TopoDS_Face>::failure("Failed to build rectangle wire");
   BRepBuilderAPI_MakeFace makeFace(plane.plane(), polygon.Wire(), Standard_True);
   if (!makeFace.IsDone()) return Result<TopoDS_Face>::failure("Failed to build rectangle face");
   TopoDS_Face face = makeFace.Face();

@@ -93,7 +93,7 @@ void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spe
     // Lane look3: or its upper or lower part (a window behind a balcony's wall: its middle is hidden, its head seen).
     bool shown = false;
     for (const double t : {0.5, 0.9, 0.1}) {
-      middle.SetZ(r.bottom + r.height * t);
+      middle.SetZ(r.bottom + r.shape().topAt(r.width / 2) * t);  // lane slopewin1: by its shape
       if ((shown = seenFromViewer(document, middle, viewer, r.host, 1e7))) break;
     }
     if (!shown) continue;
@@ -117,7 +117,7 @@ void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spe
       }
       const auto& names = sashOf.at(r.host);
       if (const auto it = names.find(r.openingId); it != names.end()) {
-        const double in = std::min(150.0, (ub > ua ? ub - ua : ua - ub) / 4), z = std::abs(middle.Z() - r.bottom - r.height / 2) < 1.0 ? r.bottom + r.height * 0.6 : middle.Z();
+        const double in = std::min(150.0, (ub > ua ? ub - ua : ua - ub) / 4), z = std::abs(middle.Z() - r.bottom - r.shape().topAt(r.width / 2) / 2) < 1.0 ? r.bottom + r.height * 0.6 : middle.Z();
         const double v = uv(gp_Pnt(r.center.X(), r.center.Y(), z)).Y();
         for (const double u : {std::min(ua, ub) + in, std::max(ua, ub) - in}) sashes[it->second].emplace_back(u, v);
       }

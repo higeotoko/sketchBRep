@@ -4,6 +4,7 @@
 #include "sbr/doc/PlanDetails.h"
 #include "KeptArguments.h"  // lane fuzz1
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/OpeningTop.h"  // docs/lanes/slopewin1.md
 #include "sbr/doc/PermitApplication.h"  // lane forms1
 #include "sbr/doc/OtherLaws.h"  // lane otherlaw1
 #include "sbr/doc/PermitChanges.h"  // lane change1
@@ -380,6 +381,7 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
         row.noDaylight = "製品「" + it->second + "」はガラスの無い扉（採光なし）";
       row.width = op.width;
       row.height = op.height;
+      row.dropLeft = op.dropLeft, row.dropRight = op.dropRight;  // lane slopewin1
       row.sill = op.sill;
       // docs/176: inner walls (an inner build-up) give WD / WW; outer ones AD / AW; docs/260: a wall
       // without a build-up by the rooms on its two sides.
@@ -430,7 +432,8 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
   };
   // docs/336: a 防火設備 is another product: openings given one get a line (and mark) of their own.
   auto keyOf = [&](const OpeningRow& r) {
-    const std::string fitting = handless(r.fitting);  // lane persona3a (K-08): 勝手違い in one line
+    std::string fitting = handless(r.fitting);  // lane persona3a (K-08): 勝手違い in one line
+    if (r.shape().raked()) fitting += "|上の辺|" + r.shape().heightWords();  // lane slopewin1: another shape is another window
     return Key{groupOf(r), tenths(r.width), tenths(r.height),
                r.fireSpec.empty() ? fitting : fitting + "|防火設備|" + r.fireSpec + "|" + r.fireCertification};
   };
@@ -456,11 +459,12 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
       givenFitting[r.mark] = handless(r.fitting);
       t.width = r.width;
       t.height = r.height;
+      t.dropLeft = r.dropLeft, t.dropRight = r.dropRight;  // lane slopewin1
       t.product = r.product;
       t.fireSpec = r.fireSpec;
       t.fireCertification = r.fireCertification;
     } else if (t.kind != r.kind || t.inner != r.inner || givenFitting[r.mark] != handless(r.fitting) || tenths(t.width) != tenths(r.width) ||
-               tenths(t.height) != tenths(r.height) || t.product != r.product || t.fireSpec != r.fireSpec ||
+               tenths(t.height) != tenths(r.height) || t.shape().heightWords() != r.shape().heightWords() || t.product != r.product || t.fireSpec != r.fireSpec ||
                t.fireCertification != r.fireCertification) {
       t.mixed = true;
     } else {
@@ -514,6 +518,7 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
       t.fitting = handless(t.fitting) + "（勝手違いあり）";  // lane persona3a (K-08)
     t.width = r.width;
     t.height = r.height;
+    t.dropLeft = r.dropLeft, t.dropRight = r.dropRight;  // lane slopewin1
     t.fireSpec = r.fireSpec;
     t.fireCertification = r.fireCertification;
     ++t.count;
@@ -761,7 +766,7 @@ static RoomOpeningInputs roomOpeningInputsMade(const Document& document) {
         else ++row.ventilationMissing;
         // Lane persona1b (F-16): a 引違い (two sashes) opens one side: half its area, as a reference until one is given.
         if (o.ventilationM2 >= 0.0) row.estimatedVentilation += o.ventilationM2 * 1e6;
-        else if (o.fitting.rfind("引違い", 0) == 0) row.estimatedVentilation += o.width * o.height / 2.0;
+        else if (o.fitting.rfind("引違い", 0) == 0) row.estimatedVentilation += smallerHalfBetween(o.shape(), 0.0, o.height);  // lane slopewin1
         else ++row.ventilationEstimatesMissing;
       }
       // docs/lanes/roofparts1.md: the トップライト said to light this room, with the factor the person gave (令20条2項: 3.0 at
@@ -1200,7 +1205,10 @@ static std::vector<DaylightFactorEstimate> daylightFactorEstimatesMade(const Doc
       continue;
     }
     // Outwards: the side where a level ray from the opening's centre meets no other wall.
-    const gp_Pnt centre = row.center;
+    gp_Pnt centre = row.center;
+    // Lane slopewin1: 「開口部の中心」 of a shape that is no rectangle is not in the article: the height of the middle of its
+    // area, never over the rectangle's round it (further down: the smaller factor); said on the estimate.
+    if (row.shape().raked()) centre.SetZ(row.bottom + std::min(row.shape().centroid(), row.height / 2));
     const gp_Dir n = row.normal;
     // (At the centre's height, and near the host's foot and top: a ray through another opening
     // straight across would meet nothing at one height only.)
@@ -1430,7 +1438,7 @@ static std::vector<DaylightFactorEstimate> daylightFactorEstimatesMade(const Doc
       rule += "、上限 3.0";
     }
     e.factor = f;
-    e.basis = "令 20 条 2 項 " + item + "：" + rule + (e.facesRoad ? "。道の反対側の境界線まで" : "") +
+    e.basis = std::string(row.shape().raked() ? "上の辺が傾いた開口：中心は図心の高さとした（要確認）。" : "") + "令 20 条 2 項 " + item + "：" + rule + (e.facesRoad ? "。道の反対側の境界線まで" : "") +
               (underside ? "。垂直距離は直上の部分（屋根・軒・ひさし）の下端まで（図面の描き方で選んだ）" : "。垂直距離は直上の部分の上端まで") +
               (slanted ? "。境界線が斜めなので窓の近い端で測った（測り方は要確認）" : "") +
               "。天窓・公園や川に面する場合は見ていない";
@@ -1554,7 +1562,9 @@ static std::vector<OverhangCheck> overhangChecksMade(const Document& document, b
       ++c.points;
       const auto at = [&](double d) {
         const gp_Pnt p = face.Translated(out1 * d + along * s);
-        return lowestOver(parts, row.host, p.X(), p.Y(), top, kReach);
+        // Lane slopewin1: over a top edge that is not level: from the edge there (the eaves may follow it).
+        const double edge = row.shape().raked() ? row.bottom + row.shape().topAt(row.width / 2 + (plus ? s : -s)) : top;
+        return lowestOver(parts, row.host, p.X(), p.Y(), edge, kReach);
       };
       auto last = at(1.0);
       if (!last) continue;
@@ -1786,14 +1796,17 @@ OpeningMembers membersThroughOpenings(const Document& document) {
         const double s = d.Dot(gp_Vec(along)), t = d.Dot(gp_Vec(r.normal));
         return std::abs(s) < r.width / 2 + halfAlong - 2.0 && t > -r.depth - 50.0 && t < 50.0;
       };
+      const auto topAt = [&](const gp_Pnt& p) {  // lane slopewin1: by its shape
+        return r.shape().raked() ? r.bottom + r.shape().topAt(alongOf(p) + r.width / 2) : top;
+      };
       bool hit = false, edge = false;
       if (brace) {
         for (const gp_Pnt& p : samples)
-          if (p.Z() > r.bottom + 2.0 && p.Z() < top - 2.0 && inVoid(p, 0.0)) hit = true;
+          if (p.Z() > r.bottom + 2.0 && p.Z() < topAt(p) - 2.0 && inVoid(p, 0.0)) hit = true;
       } else {
         const double halfAlong = (std::abs(along.X()) * (x1 - x0) + std::abs(along.Y()) * (y1 - y0)) / 2;
         const gp_Pnt mid((x0 + x1) / 2, (y0 + y1) / 2, 0);
-        hit = std::min(z1, top) - std::max(z0, r.bottom) > 2.0 && inVoid(mid, halfAlong);
+        hit = std::min(z1, topAt(mid)) - std::max(z0, r.bottom) > 2.0 && inVoid(mid, halfAlong);
         edge = hit && std::abs(alongOf(mid)) + halfAlong > r.width / 2 + 2.0;  // the edge lies in its section (G-6)
       }
       if (!hit) continue;
@@ -2881,7 +2894,7 @@ draw::Table openingSpecTable(const Document& document) {
     t.notes.push_back("要確認：天窓の熱貫流率 U・日射熱取得率 η を入れる欄はまだ無い。カタログの値で基準値と照らし、図面に書き足す。");
   double windows = skylights;
   for (const OpeningRow& o : openingSchedule(document).rows)
-    if ((!o.inner || givenAsEnvelope(document, o.host)) && !energyDoor(o)) windows += o.width * o.height;
+    if ((!o.inner || givenAsEnvelope(document, o.host)) && !energyDoor(o)) windows += o.shape().area();
   const AreaTable areas = areaTable(document);
   const double floor = areas.legalTotal > 0.0 ? areas.legalTotal : areas.enclosedTotal;
   if (floor <= 0.0) {
@@ -9531,13 +9544,16 @@ draw::Table scheduleTableMade(const Document& document, int which) {
       // docs/336: the 防火設備 as given (its specification and certification), as plans mark it 防.
       const std::string fire = r.fireSpec.empty() ? std::string()
                                                   : r.fireSpec + (r.fireCertification.empty() ? std::string() : "（" + r.fireCertification + "）");
-      t.rows.push_back({r.mark, kindName(r.kind), r.fitting, number(r.width, 0), number(r.height, 0), std::to_string(r.count), sills,
+      t.rows.push_back({r.mark, kindName(r.kind), r.fitting, number(r.width, 0), r.shape().heightWords(), std::to_string(r.count), sills,
                         r.product, fire, r.mixed ? "大きさ・建具・品番・防火設備の違う開口が混ざっています" : ""});
       total += r.count;
     }
     t.rows.push_back({"合計", "", "", "", "", std::to_string(total), "", "", "", ""});
     t.notes = {"寸法は mm。符号は、手で決めたものはそのまま、ほかは種類・建具・幅・高さ・防火設備が同じ開口に同じものを付けています。",
                "平面図の開口の横の符号と同じです。モデルから読んだ今の値です。"};
+    if (std::any_of(s.types.begin(), s.types.end(), [](const OpeningTypeRow& r) { return r.shape().raked(); }))  // lane slopewin1
+      t.notes.push_back("高さが「左…・右…」の開口は、上の辺が傾いた形（左右は開口を切った面から見て。0 は三角の先）。面積は形どおり。"
+                        "その形の製品があるか、開けられるかは製品で確かめる（未評価）。");
     if (std::any_of(s.types.begin(), s.types.end(), [](const OpeningTypeRow& r) {  // lane housefix2
           return r.fitting.find("内開き") != std::string::npos || r.fitting.find("外開き") != std::string::npos;
         }))
@@ -10100,7 +10116,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                           o.ventilationM2 >= 0 ? permitArea(document, o.ventilationM2 * 1e6, false) : "未入力", smokeCell(o), "",
                           none ? o.noDaylight + "。採光のための開口部に当たらない（法 28 条 1 項）"
                                : (o.glassOverOpening() ? "要確認：入力のガラスの面積 " + permitArea(document, o.glassM2 * 1e6, false) + " が開口より大きいので、開口の面積で数えた。"
-                                  : o.glassM2 >= 0 ? "面積はガラスの部分（開口 " + permitArea(document, o.width * o.height, false) + "）。" : o.wholeDoorCounted() ? "面積は戸の全面（ガラスの部分の面積 未入力）。" : std::string()) +
+                                  : o.glassM2 >= 0 ? "面積はガラスの部分（開口 " + permitArea(document, o.shape().area(), false) + "）。" : o.wholeDoorCounted() ? "面積は戸の全面（ガラスの部分の面積 未入力）。" : std::string()) +
                                      o.daylightBasis});
         first = false;
       }
@@ -13852,7 +13868,7 @@ draw::Table specificationTable(const Document& document) {
   if (schedule.types.empty()) t.rows.push_back({openings, "開口", "モデルに開口がありません", "", "建具表"});
   for (const OpeningTypeRow& r : schedule.types) {
     std::string text = kindName(r.kind) + (r.fitting.empty() ? std::string() : "　" + r.fitting) + "　幅 " + number(r.width, 0) +
-                       " × 高さ " + number(r.height, 0) + " mm　" + std::to_string(r.count) + " か所";
+                       " × 高さ " + r.shape().heightWords() + " mm　" + std::to_string(r.count) + " か所";
     t.rows.push_back({openings, r.mark, text, r.mixed ? "要確認" : "", "建具表"});
   }
   t.notes = {
@@ -14345,7 +14361,7 @@ std::string openingScheduleCsv(const OpeningSchedule& schedule) {
     for (double s : t.sills) sills += (sills.empty() ? "" : " / ") + number(s, 0);
     const std::string fire = t.fireSpec.empty() ? std::string()
                                                 : t.fireSpec + (t.fireCertification.empty() ? std::string() : "（" + t.fireCertification + "）");
-    csv.line({t.mark, kindName(t.kind), t.fitting, number(t.width, 0), number(t.height, 0), std::to_string(t.count), sills, t.product, fire,
+    csv.line({t.mark, kindName(t.kind), t.fitting, number(t.width, 0), t.shape().heightWords(), std::to_string(t.count), sills, t.product, fire,
               t.mixed ? "同じ符号に、種類・建具・大きさ・品番・防火設備の違う開口があります" : t.ownMark ? "手で決めた符号" : ""});
     total += t.count;
   }
@@ -14353,7 +14369,7 @@ std::string openingScheduleCsv(const OpeningSchedule& schedule) {
   csv.line({});
   csv.line({"符号", "種類", "建具", "幅(mm)", "高さ(mm)", "腰高(mm)", "階", "壁", "壁の中の番号", "品番"});
   for (const OpeningRow& r : schedule.rows)
-    csv.line({r.mark, kindName(r.kind), r.fitting, number(r.width, 0), number(r.height, 0), number(r.sill, 0), r.level, r.hostName,
+    csv.line({r.mark, kindName(r.kind), r.fitting, number(r.width, 0), r.shape().heightWords(), number(r.sill, 0), r.level, r.hostName,
               std::to_string(r.index), r.product});
   csv.line({});
   csv.line({"注", "符号は、手で決めたものはそのまま、ほかは種類・建具・幅・高さ・防火設備が同じ開口に同じものを付けています（モデルから毎回読み直します）。"});

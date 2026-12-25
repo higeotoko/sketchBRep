@@ -1,4 +1,5 @@
 #include "sbr/doc/DrawnOnce.h"  // lane housefix1
+#include "sbr/doc/BayWindow.h"  // lane slopewin1
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/PlanPlaces.h"  // lane houses5: letterCount
 #include "KeptArguments.h"  // lane fuzz1
@@ -58,6 +59,7 @@
 #include <memory>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Common.hxx>
+#include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRep_Builder.hxx>
 #include <Bnd_Box.hxx>
@@ -7554,6 +7556,12 @@ Result<std::string> Modeler::copyOpening(const ObjectId& hostId, std::size_t ind
     history_.abortGroup();
     return R::failure("The copy could not be found in the wall");
   }
+  if (original->shape().raked()) {  // lane slopewin1
+    if (const Status s = setOpeningTop(into, {made->index}, original->shape().leftHeight(), original->shape().rightHeight()); !s) {
+      history_.abortGroup();
+      return R::failure(s.message());
+    }
+  }
   if (!fitting.empty()) {
     if (const Status s = setOpeningFittings(into, {made->index}, fitting); !s) {
       history_.abortGroup();
@@ -7650,6 +7658,11 @@ Result<std::vector<Modeler::OpeningInfo>> Modeler::openingsIn(const Document& do
       }
     }
     info.along = a1 - a0;
+    if (o.rect->raked()) {  // lane slopewin1: which end is the left one, seen from the cut side
+      const bool startLeft = gp_Vec(openingPoint(world, o, 0, 0), openingPoint(world, o, o.rect->width, 0)).Dot(along) > 0;
+      info.dropLeft = startLeft ? o.rect->dropStart : o.rect->dropEnd;
+      info.dropRight = startLeft ? o.rect->dropEnd : o.rect->dropStart;
+    }
     if (along.Magnitude() > 0.5) {
       auto wall = hostExtent(document_.worldShape(*host), along);
       wall[2] += skirtDropOf(*host);  // lane sillwall: the sill height is from the wall's foot
@@ -8443,7 +8456,18 @@ Result<int> Modeler::changeOpeningType(const std::string& mark, const OpeningTyp
     auto indices = openingIndices(host, of.ids);
     if (!indices) return fail(indices.error());
     if (change.width || change.height)
-      if (const Status s = setOpeningSize(host, *indices, change.width, change.height); !s) return fail(s.message());
+      if (const Status s = setOpeningSize(host, *indices, change.width, change.top ? std::nullopt : change.height); !s) return fail(s.message());
+    if (change.top) {  // lane slopewin1
+      std::vector<std::size_t> other;
+      const auto now = openings(host);
+      if (now)
+        for (const OpeningInfo& o : *now)
+          if (std::find(indices->begin(), indices->end(), o.index) != indices->end() &&
+              (std::abs(o.shape().leftHeight() - change.top->first) > 1e-6 || std::abs(o.shape().rightHeight() - change.top->second) > 1e-6))
+            other.push_back(o.index);
+      if (!other.empty())
+        if (const Status s = setOpeningTop(host, other, change.top->first, change.top->second); !s) return fail(s.message());
+    }
     if (change.fitting) {
       indices = openingIndices(host, of.ids);
       if (!indices) return fail(indices.error());
@@ -8481,7 +8505,7 @@ Result<int> Modeler::matchOpeningType(const ObjectId& host, std::size_t index) {
   }
   OpeningTypeChange change;
   change.width = self->width;
-  change.height = self->height;
+  change.top = std::make_pair(self->shape().leftHeight(), self->shape().rightHeight());  // lane slopewin1 (level: the height)
   change.fitting = fitting;
   change.product = row->product;
   const auto changed = changeOpeningType(row->mark, change);
@@ -8775,7 +8799,7 @@ Status Modeler::setOpeningDaylight(const ObjectId& hostId, const std::vector<std
     else if (ventilationM2 < 0.0) one.erase("ventilation_m2");
     if (glassM2 >= 0.0) {  // lane reviewfix1
       const auto size = std::find_if(list->begin(), list->end(), [&](const auto& o) { return o.index == index; });
-      if (size != list->end() && glassM2 > size->width * size->height / 1e6 + 1e-6)
+      if (size != list->end() && glassM2 > size->shape().area() / 1e6 + 1e-6)
         return Status::failure("ガラスの面積が開口の面積より大きい（開口 " + std::to_string(index) + "）");
       one["glass_m2"] = glassM2;
     } else if (glassM2 < 0.0) {
@@ -15608,6 +15632,11 @@ Result<std::vector<ObjectId>> Modeler::setWallType(const std::vector<ObjectId>& 
   return out;
 }
 
+namespace {
+// Openings `wanted` (all when empty) as they are in `object` (`was` before): clear of each other and on the wall.
+Status openingsStand(const Document& document_, const Object& was, const Object& object, const std::set<std::size_t>& wanted);
+}  // namespace
+
 Status Modeler::setOpeningSize(const ObjectId& hostId, const std::vector<std::size_t>& indices,
                                std::optional<double> width, std::optional<double> height, bool keepCenter) {
   for (const std::optional<double>& d : {width, height}) {
@@ -15636,6 +15665,13 @@ Status Modeler::setOpeningSize(const ObjectId& hostId, const std::vector<std::si
     // Keep the sign (direction) of each side, change its length.
     const double w = width ? std::copysign(*width, rect.width) : rect.width;
     const double h = height ? std::copysign(*height, rect.height) : rect.height;
+    if (height && rect.raked()) {  // lane slopewin1: the height is the higher end's; the lower end keeps its own
+      const double low = std::abs(rect.height) - std::max(rect.dropStart, rect.dropEnd);
+      if (*height < low - tolerance::kLinear)
+        return Status::failure("上が傾いた開口 " + std::to_string(o.index) + " の高さは、低い側の高さ " + std::to_string(std::llround(low)) +
+                               " mm より小さくできません（左右の高さは set_opening_top、画面では開口の「左の高さ」「右の高さ」で変えます）");
+      (rect.dropStart > rect.dropEnd ? rect.dropStart : rect.dropEnd) = std::max(0.0, *height - low);
+    }
     // Anchor in the plane: horizontal centre, and the lower edge (sill) or
     // the centre vertically. "Lower" is decided in world coordinates.
     const gp_Vec up = gp_Vec(rect.plane.yDir()).Transformed(world * o.placement);
@@ -15651,6 +15687,125 @@ Status Modeler::setOpeningSize(const ObjectId& hostId, const std::vector<std::si
     replaceOperand(object.recipe, o.path, 0, std::move(recipe));
   }
   openSkirtAtDoors(document_, object, document_.regenContext());
+  if (const Status s = openingsStand(document_, *current, object, wanted); !s) return s;
+  return commitModified(std::move(object), "Opening Size");
+}
+
+// Lane slopewin1.
+Status Modeler::setOpeningTop(const ObjectId& hostId, const std::vector<std::size_t>& indices, double left, double right) {
+  for (const double d : {left, right})
+    if (!std::isfinite(d) || d < 0) return Status::failure("開口の左右の高さは 0 以上の mm で指定します");
+  if (left < 1.0) left = 0.0;
+  if (right < 1.0) right = 0.0;
+  if (std::abs(left - right) < 1e-6) right = left;
+  const double high = std::max(left, right);
+  if (high < 1.0) return Status::failure("開口の左右の高さが両方 0 です。どちらかは 0 より大きくします");
+  const Object* current = document_.find(hostId);
+  if (!current) return Status::failure("Object not found");
+  const std::vector<OpeningRef> found = rectangularOpenings(*current);
+  if (found.empty()) return Status::failure("This object has no rectangular openings");
+  const std::set<std::size_t> wanted(indices.begin(), indices.end());
+  for (const std::size_t i : wanted)
+    if (std::none_of(found.begin(), found.end(), [&](const OpeningRef& o) { return o.index == i; }))
+      return Status::failure("No opening " + std::to_string(i) + " in this object");
+  const gp_Trsf world = document_.worldTransform(*current);
+  Object object = *current;
+  ensureOpeningIds(object);
+  const Object kept = object;  // what the loop reads while `object` changes
+  bool changed = false;
+  std::vector<std::pair<std::string, std::vector<gp_Pnt>>> heads;  // points just under the new top edges, by opening id
+  std::vector<std::vector<double>> stations;
+  for (const OpeningRef& o : rectangularOpenings(kept)) {
+    if (!wanted.empty() && !wanted.count(o.index)) continue;
+    const gp_Trsf frame = world * o.placement;
+    const gp_Dir n = gp_Dir(o.rect->plane.normal).Transformed(frame);
+    if (std::abs(n.Z()) > 1e-6) return Status::failure("上の辺を傾けられるのは、立っている壁の開口だけです");
+    if (left != right && bayWindowOutlineAt(document_, hostId, openingKey(o)).size() >= 3)
+      return Status::failure("この開口には出窓が付いているので、上の辺を傾けられません（出窓を消してから行います）");
+    const gp_Vec u(gp::DZ().Crossed(n));
+    const gp_Vec x = gp_Vec(o.rect->plane.xDir).Transformed(frame);
+    if (std::abs(x.Dot(u)) < 1 - 1e-6 && std::abs(x.Z()) < 1 - 1e-6)
+      return Status::failure("開口 " + std::to_string(o.index) + " は壁の中で回っているので、上の辺を傾けられません");
+    // The same rectangle written from its lower left corner, so that its far edge is the top one.
+    gp_Pnt corner = openingPoint(world, o, 0, 0);
+    double width = 0;
+    {
+      double u0 = 1e300, u1 = -1e300, z0 = 1e300;
+      for (const double a : {0.0, o.rect->width})
+        for (const double b : {0.0, o.rect->height}) {
+          const gp_Pnt p = openingPoint(world, o, a, b);
+          u0 = std::min(u0, gp_Vec(p.XYZ()).Dot(u)), u1 = std::max(u1, gp_Vec(p.XYZ()).Dot(u)), z0 = std::min(z0, p.Z());
+        }
+      corner.Translate(u * (u0 - gp_Vec(corner.XYZ()).Dot(u)));
+      corner.SetZ(z0);
+      width = u1 - u0;
+    }
+    Recipe recipe = *o.operand->recipe;  // operands are shared snapshots: copy on write
+    auto& rect = std::get<RectangleProfile>(recipe.base);
+    const RectangleProfile was = rect;
+    const gp_Trsf inverse = frame.Inverted();
+    rect.plane.origin = corner.Transformed(inverse);
+    rect.plane.xDir = gp_Dir(u).Transformed(inverse);
+    rect.width = width;
+    rect.height = high;
+    rect.dropStart = high - left;
+    rect.dropEnd = high - right;
+    {
+      const bool startLeft = gp_Vec(openingPoint(world, o, 0, 0), openingPoint(world, o, was.width, 0)).Dot(u) > 0;
+      const double h = std::abs(was.height), l = h - (startLeft ? was.dropStart : was.dropEnd), r = h - (startLeft ? was.dropEnd : was.dropStart);
+      if (std::abs(l - left) < 1e-6 && std::abs(r - right) < 1e-6) continue;
+    }
+    changed = true;
+    forgetOpeningValues(object, openingKey(o), {"ventilation_m2"});
+    double depth = 0;
+    for (const auto& m : recipe.modifiers)
+      if (const auto* e = std::get_if<ExtrudeOp>(&m)) depth = e->distance;
+    std::vector<gp_Pnt> under;
+    std::vector<double> at;
+    for (const double t : {0.02, 0.25, 0.5, 0.75, 0.98}) {
+      const double z = left + (right - left) * t - 1.0;
+      if (z <= 1.0) continue;
+      under.push_back(corner.Translated(u * (width * t) + gp_Vec(n) * (depth / 2) + gp_Vec(0, 0, z)));
+      at.push_back(width * t);
+    }
+    heads.emplace_back(openingKey(o), std::move(under));
+    stations.push_back(std::move(at));
+    replaceOperand(object.recipe, o.path, 0, std::move(recipe));
+  }
+  if (!changed) return Status::failure("The opening would not change");
+  openSkirtAtDoors(document_, object, document_.regenContext());
+  if (const Status s = openingsStand(document_, *current, object, wanted); !s) return s;
+  // Under the wall's own top, which may follow the roof: the wall without these openings has material there.
+  {
+    Object whole = object;
+    for (const auto& [id, points] : heads)
+      for (const OpeningRef& o : rectangularOpenings(whole))
+        if (openingKey(o) == id) {
+          eraseOperand(whole.recipe, o.path);
+          break;
+        }
+    gp_Trsf placement = whole.transform;
+    collapseSubtracts(whole.recipe, placement);
+    whole.transform = placement;
+    if (rebuild(whole, document_.regenContext()).ok() && !whole.shape.IsNull()) {
+      const TopoDS_Shape shape = whole.shape.Moved(TopLoc_Location(document_.parentTransform(whole) * whole.transform));
+      BRepClass3d_SolidClassifier inside(shape);
+      for (std::size_t k = 0; k < heads.size(); ++k)
+        for (std::size_t i = 0; i < heads[k].second.size(); ++i) {
+          inside.Perform(heads[k].second[i], tolerance::kLinear);
+          if (inside.State() == TopAbs_OUT)
+            return Status::failure("開口の上の辺が、壁の上端より上に出ます（開口の左から " + std::to_string(std::llround(stations[k][i])) +
+                                   " mm の所）。その側の高さを下げます");
+        }
+    }
+  }
+  return commitModified(std::move(object), "Opening Top");
+}
+
+namespace {
+Status openingsStand(const Document& document_, const Object& was, const Object& object, const std::set<std::size_t>& wanted) {
+  const gp_Trsf world = document_.worldTransform(was);
+  const Object* current = &was;
   // Grown openings must not run into each other (holes would merge).
   const std::vector<OpeningExtent> extents = openingExtents(object, world);
   for (std::size_t i = 0; i < extents.size(); ++i) {
@@ -15677,8 +15832,9 @@ Status Modeler::setOpeningSize(const ObjectId& hostId, const std::vector<std::si
         e.z1 > wall[3] + tolerance::kLinear)
       return Status::failure("The opening does not fit on the wall there");
   }
-  return commitModified(std::move(object), "Opening Size");
+  return Status::success();
 }
+}  // namespace
 
 Result<std::vector<ObjectId>> Modeler::assignLevels(const std::vector<ObjectId>& ids, std::vector<Level> levels,
                                                     const std::string& key) {
@@ -19350,6 +19506,12 @@ Status mirrorObjectForLane(Object& o, const gp_Trsf& parentWorld, const gp_Trsf&
               return Status::failure(mirrorWhy(o, "has an opening edited by hand: it cannot be mirrored as a wall"));
           // The opening is the same turned about its own middle: placed so.
           const gp_Trsf own = mirrorAcross(opening->plane.toWorld(opening->width / 2, 0), opening->plane.xDir);
+          if (opening->raked()) {  // lane slopewin1: its higher end goes to the other side
+            Recipe turned = inner;
+            auto& r2 = std::get<RectangleProfile>(turned.base);
+            std::swap(r2.dropStart, r2.dropEnd);
+            op.recipe = std::make_shared<const Recipe>(std::move(turned));
+          }
           op.placement = rigid(here * op.placement * own);
         } else if (const auto* piece = std::get_if<ImportedShape>(&inner.base); piece && inner.modifiers.empty()) {
           Recipe mirrored = inner;

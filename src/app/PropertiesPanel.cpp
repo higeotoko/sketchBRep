@@ -3473,6 +3473,49 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       }
       row->setObjectName(QStringLiteral("opening%1").arg(index));
       // Its fitting's sizes (docs/157): the frame's face, a door leaf, the glass (3D and elevations).
+      // Lane slopewin1 (docs/lanes/slopewin1.md): the height at each end (a top edge along the roof, a triangle): shown for the
+      // opening taken alone, and wherever the two differ.
+      QWidget* topRow = nullptr;
+      if (std::abs(op.normal.Z()) < 1e-6 && (focusOpening_ > 0 || op.shape().raked())) {
+        topRow = new QWidget;
+        auto* th = new QHBoxLayout(topRow);
+        th->setContentsMargins(0, 0, 0, 0);
+        const double l0 = op.shape().leftHeight(), r0 = op.shape().rightHeight();
+        auto* l = lengthSpin(l0);
+        auto* r = lengthSpin(r0);
+        for (auto* spin : {l, r}) {
+          spin->setRange(0, 1e9);
+          spin->setEnabled(!o->locked);
+          spin->setToolTip(tr("開口の下端から上の辺までの高さ（開口を切った面から見た左・右）。違う値で上の辺が傾き、片側 0 で三角になります。"
+                              "3D・立面では、選んだ開口の上の角の緑のつまみを上下にドラッグしても変えられます"));
+          th->addWidget(spin);
+        }
+        l->setValue(l0), r->setValue(r0);
+        l->setPrefix(tr("左の高さ "));
+        r->setPrefix(tr("右の高さ "));
+        l->setObjectName(QStringLiteral("openingTopLeft%1").arg(index));
+        r->setObjectName(QStringLiteral("openingTopRight%1").arg(index));
+        const auto edited = [this, id, index, l, r, l0, r0] {
+          if (std::abs(l->value() - l0) > 1e-9 || std::abs(r->value() - r0) > 1e-9) emit openingTopEdited(id, index, l->value(), r->value());
+        };
+        connect(l, &QDoubleSpinBox::editingFinished, this, edited);
+        connect(r, &QDoubleSpinBox::editingFinished, this, edited);
+        auto* along = new QToolButton;
+        along->setObjectName(QStringLiteral("openingTopUnder%1").arg(index));
+        along->setText(tr("なり..."));
+        along->setEnabled(!o->locked);
+        along->setPopupMode(QToolButton::InstantPopup);
+        along->setToolTip(tr("上の辺を、上にある屋根・勾配天井と平行にします（高い側は今の高さのまま）。後で屋根を変えても付いては動きません"));
+        auto* menu = new QMenu(along);
+        connect(menu->addAction(tr("屋根なり")), &QAction::triggered, this, [this, id, index] { emit openingTopUnderRequested(id, index, QStringLiteral("roof")); });
+        connect(menu->addAction(tr("勾配天井なり")), &QAction::triggered, this, [this, id, index] { emit openingTopUnderRequested(id, index, QStringLiteral("ceiling")); });
+        const double high = op.height;
+        auto* level = menu->addAction(tr("水平にもどす"));
+        level->setEnabled(op.shape().raked());
+        connect(level, &QAction::triggered, this, [this, id, index, high] { emit openingTopEdited(id, index, high, high); });
+        along->setMenu(menu);
+        th->addWidget(along);
+      }
       auto* sizesRow = new QWidget;
       auto* sh = new QHBoxLayout(sizesRow);
       sh->setContentsMargins(0, 0, 0, 0);
@@ -3759,6 +3802,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       lines->setContentsMargins(0, 0, 0, 0);
       lines->setSpacing(2);
       lines->addWidget(row);
+      if (topRow) lines->addWidget(topRow);  // lane slopewin1
       lines->addWidget(sizesRow);
       lines->addWidget(typeRow);
       lines->addWidget(tag);

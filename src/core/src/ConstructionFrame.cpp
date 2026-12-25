@@ -651,6 +651,17 @@ struct Opening {
   int storey;
   std::string host;
   std::size_t index;
+  // Lane slopewin1: how much lower than `top` the top edge is at the ends (against `along`, and along it).
+  double dropStart = 0, dropEnd = 0;
+  bool raked() const { return dropStart > 1e-6 || dropEnd > 1e-6; }
+  double slope() const { return raked() && width > 0 ? (dropStart - dropEnd) / width : 0; }  // rise per mm along `along`
+  // The top edge over a plan point, its line run on past the ends.
+  double topAt(const gp_Pnt& p) const {
+    const double s = (p.X() - center.X()) * along.X() + (p.Y() - center.Y()) * along.Y();
+    return raked() ? top - dropStart + slope() * (s + width / 2) : top;
+  }
+  // The depth of a timber lying along the top edge, measured plumb.
+  double plumb(double depth) const { return raked() ? depth * std::sqrt(1 + slope() * slope()) : depth; }
 };
 
 // Plans geometry from the guide's effective tables. All dimensions are in
@@ -1399,7 +1410,7 @@ struct Plan {
         gp_Dir direction = along.Transformed(gridWorld.Inverted());
         const int floor = storeys == 2 && o.bottom >= height("second_fl") - 1e-6 ? 2 : 1;
         openings.push_back({center, direction, o.along, o.bottom, o.bottom + o.height, floor,
-                            host.get<std::string>(), o.index});
+                            host.get<std::string>(), o.index, o.dropLeft, o.dropRight});
       }
     }
     for (const auto& wall : modeler.document().objects()) {
@@ -1435,8 +1446,8 @@ struct Plan {
         for (const auto& s : spans) {
           if (s.first < o.bottom)
             next.emplace_back(s.first, std::min(s.second, o.bottom - section("window_sill").depth));
-          if (s.second > o.top + section("lintel").depth)
-            next.emplace_back(std::max(s.first, o.top + section("lintel").depth), s.second);
+          if (const double over = o.topAt(location) + o.plumb(section("lintel").depth); s.second > over)  // lane slopewin1: under its place
+            next.emplace_back(std::max(s.first, over), s.second);
         }
         spans = std::move(next);
       }
@@ -7251,8 +7262,8 @@ struct Plan {
         // A wall at an angle: as before (the opening's width), told.
         const gp_Vec half = gp_Vec(o.along) * (o.width / 2);
         gp_Pnt a = o.center.Translated(-half), b = o.center.Translated(half);
-        a.SetZ(o.top + lintelDepth);
-        b.SetZ(a.Z());
+        a.SetZ(o.topAt(a) + o.plumb(lintelDepth));
+        b.SetZ(o.topAt(b) + o.plumb(lintelDepth));
         member("lintel", head, a, b, ref, ref, stage, 1, lintelSec);
         if (!door) {
           a.SetZ(o.bottom);
@@ -7309,7 +7320,7 @@ struct Plan {
         const double t = edge + sign * jackW / 2;
         ends[side] = t;
         // A stud (間柱) where it stands gives way below the lintel's top (its part over the lintel stays).
-        const double clear = o.top + lintelDepth;
+        const double topHere = o.topAt(plan(t, 0)), clear = topHere + o.plumb(lintelDepth);  // lane slopewin1 (level: o.top)
         for (auto it = pieces.begin(); it != pieces.end();) {
           Piece& p = *it;
           const bool there = p.hardware.empty() && p.role == "stud" && !p.attributes.count("opening_jack") && onLine(p.from) &&
@@ -7395,14 +7406,17 @@ struct Plan {
           ++jacks;
         };
         if (door) {
-          jack(stem + "/head", base, o.top, "まぐさ受け", baseRef, ref);
+          jack(stem + "/head", base, topHere, "まぐさ受け", baseRef, ref);
         } else {
           jack(stem + "/sill", base, o.bottom - sillDepth, "窓台受け", baseRef, ref);
-          jack(stem + "/head", o.bottom, o.top, "まぐさ受け", ref, ref);
+          jack(stem + "/head", o.bottom, topHere, "まぐさ受け", ref, ref);
         }
         sides.push_back({{"side", side == 0 ? "start" : "end"}, {"upright", "jack"}, {"keys", made}});
       }
-      member("lintel", head, plan(ends[0], o.top + lintelDepth), plan(ends[1], o.top + lintelDepth), ref, ref, stage, 1, lintelSec);
+      const auto overHead = [&](double t) { return plan(t, o.topAt(plan(t, 0)) + o.plumb(lintelDepth)); };
+      member("lintel", head, overHead(ends[0]), overHead(ends[1]), ref, ref, stage, 1, lintelSec);
+      if (o.raked())  // lane slopewin1
+        warnings.push_back(what + " は上の辺が傾いているので、まぐさを傾けて入れました。両端の仕口、上の間柱の斜めの切り口、低い側の納まりは作っていません（未評価。設計で確かめます）。");
       if (!door) member("window_sill", sill, plan(ends[0], o.bottom), plan(ends[1], o.bottom), ref, ref, stage);
       json note = {{"opening", o.host}, {"index", o.index}, {"storey", o.storey}, {"width", o.width},
                    {"door", door}, {"lintel", head}, {"window_sill", door ? json(nullptr) : json(sill)}, {"sides", sides}};

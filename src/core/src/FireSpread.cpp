@@ -194,6 +194,13 @@ void reviewOpenings(const Document& document, FireSpreadStudy& study) {
     const gp_Pnt b = gp_Pnt(face.X(), face.Y(), row.bottom).Translated(across);
     const gp_Vec up(0, 0, row.height);
     result.marker = BRepBuilderAPI_MakePolygon(a, b, b.Translated(up), a.Translated(up), true).Wire();
+    if (row.shape().raked()) {  // lane slopewin1: `across` runs from the left end to the right
+      BRepBuilderAPI_MakePolygon outline;
+      for (const auto& [s, z] : row.shape().outline())
+        outline.Add(a.Translated(across * (2 * s / std::max(row.width, 1.0)) + gp_Vec(0, 0, z)));
+      outline.Close();
+      if (outline.IsDone()) result.marker = outline.Wire();
+    }
     const auto floor = std::find_if(study.floors.begin(), study.floors.end(), [&](const auto& f) {
       return attr(*host, "base_level") == f.id;
     });

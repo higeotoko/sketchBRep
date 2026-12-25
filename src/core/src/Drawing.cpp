@@ -2787,7 +2787,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       if (!list) continue;
       for (const auto& o : *list) {
         if (std::abs(o.normal.Z()) > 1e-6 || o.depth <= 0 || o.width <= 0) continue;
-        const bool cut = o.bottom < cutZ && cutZ < o.bottom + o.height;
+        // Lane slopewin1: cut where its top edge slopes, the wall is open over a part of the width only: opened over all of it.
+        const bool cut = o.bottom < cutZ && cutZ < o.bottom + std::min(o.shape().leftHeight(), o.shape().rightHeight());
         if (cut || o.storeyZ() < storeyBottom - 1.0 || o.bottom >= storeyTop - 1.0) continue;
         openedThrough[host.id].push_back(o);
       }
@@ -2802,7 +2803,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       const gp_Vec nn(o.normal.X(), o.normal.Y(), 0), u = gp_Vec(0, 0, 1).Crossed(nn);
       // From under the cut to the opening (over it), or from the opening to over the cut (under it).
       const bool over = o.bottom >= cutZ;
-      const double z0 = over ? cutZ - 20.0 : o.bottom + o.height - 1.0, z1 = over ? o.bottom + 1.0 : cutZ + 20.0;
+      const double z0 = over ? cutZ - 20.0 : std::min(cutZ - 20.0, o.bottom + o.height - 1.0), z1 = over ? o.bottom + 1.0 : cutZ + 20.0;
       const gp_Pnt face(o.center.X(), o.center.Y(), z0);
       const auto at = [&](double s, double d) { return face.Translated(u * s - nn * d); };
       try {
@@ -2834,7 +2835,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     if (it == openedThrough.end() || !store) return openedNow(id, shape);
     keys::Hasher h;
     keys::addAll(h, "opened", memo::shapeToken(*store, shape), spec.frame.Location().Z(), it->second.size());
-    for (const auto& o : it->second) keys::addAll(h, o.center, o.normal, o.bottom, o.height, o.width, o.depth);
+    for (const auto& o : it->second) keys::addAll(h, o.center, o.normal, o.bottom, o.height, o.width, o.depth, o.dropLeft, o.dropRight);
     const keys::Key key = h.key();
     if (const TopoDS_Shape* before = store->opened.find(key, store->run)) return *before;
     return store->opened.put(key, openedNow(id, shape), store->run);

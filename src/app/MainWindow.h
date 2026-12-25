@@ -360,6 +360,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showPlanAt(double elevation, const QString& name);
   // Opening `index` (1, 2, ... as in Modeler::openings) of a host.
   bool resizeOpening(const doc::ObjectId& host, int index, double width, double height);
+  bool slopeOpening(const doc::ObjectId& host, int index, double left, double right);  // docs/lanes/slopewin1.md
   // One opening to `offset` from the wall's left end and `sill` above its bottom; removing one.
   bool placeOpening(const doc::ObjectId& host, int index, double offset, double sill);
   bool removeOpening(const doc::ObjectId& host, int index);

@@ -979,8 +979,18 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
           const gp_Ax3 frame(corner, gp::DZ(), along);
           const std::string key = "opening:" + o.id + ":" + op.id;
           const int holePlacement = f.placement(placement, corner.Transformed(local), gp::DZ(), along.Transformed(local));
-          const int outline = f.add("IFCRECTANGLEPROFILEDEF(.AREA.,$,$," + real(op.along) + "," + real(op.height) + ")");
-          const int across = f.add("IFCAXIS2PLACEMENT3D(" + ref(f.point(op.along / 2, 0, op.height / 2)) + "," + ref(f.direction(0, 1, 0)) + "," +
+          // Lane slopewin1: a top edge that is not level: its outline (the profile's y runs down here: z = -y).
+          int outline = 0;
+          const bool raked = op.shape().raked();
+          if (raked) {
+            std::vector<int> points;
+            for (const auto& [s, z] : op.shape().outline()) points.push_back(f.point2(s, -z));
+            points.push_back(points.front());
+            outline = f.add("IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$," + ref(f.add("IFCPOLYLINE(" + refs(points) + ")")) + ")");
+          } else {
+            outline = f.add("IFCRECTANGLEPROFILEDEF(.AREA.,$,$," + real(op.along) + "," + real(op.height) + ")");
+          }
+          const int across = f.add("IFCAXIS2PLACEMENT3D(" + ref(raked ? f.point(0, 0, 0) : f.point(op.along / 2, 0, op.height / 2)) + "," + ref(f.direction(0, 1, 0)) + "," +
                                    ref(f.direction(1, 0, 0)) + ")");
           const int holeShape =
               product({f.add("IFCEXTRUDEDAREASOLID(" + ref(outline) + "," + ref(across) + "," + ref(f.direction(0, 0, 1)) + "," + real(op.depth) + ")")}, "SweptSolid");
@@ -1062,7 +1072,7 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
           properties(key, fill, "SketchBRep_OpeningPerformance", own);
           properties(key, fill, "Pset_ManufacturerTypeInformation", maker);
           quantities("fitting:" + key, fill, door ? "Qto_DoorBaseQuantities" : "Qto_WindowBaseQuantities",
-                     {length("Width", op.width), length("Height", op.height), area("Area", op.width * op.height)});
+                     {length("Width", op.width), length("Height", op.height), area("Area", op.shape().area())});
         }
       }
     } else if (kind == "slab") {
