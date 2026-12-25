@@ -38,6 +38,7 @@
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RoofParts.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SiteFit.h"
 
 namespace sbr::draw::detail {
 namespace {
@@ -301,19 +302,35 @@ std::vector<HoldDown> holdDownColumns(const doc::Document& document, bool* evalu
     if (lowest.empty() || h < (height.count(lowest) ? height.at(lowest) : 1e300)) lowest = floor;
   }
   for (const auto& c : n.value("columns", nlohmann::json::array())) {
-    if (!c.contains("at") || c.value("status", std::string()) != "evaluated") continue;
+    if (!c.contains("at")) continue;
     const std::string floor = c.value("floor_id", std::string());
     HoldDown h;
     h.x = c.at("at").at(0).get<double>();
     h.y = c.at("at").at(1).get<double>();
     h.floorId = floor;
     h.firstStorey = floor == lowest;
+    if (c.value("status", std::string()) != "evaluated") {  // lane codereview4: told, not left out
+      h.open = true;
+      out.push_back(h);
+      continue;
+    }
     h.foot = holdDownMark(c.value("foot", std::string()));
     h.head = holdDownMark(c.value("head", std::string()));
     h.mark = c.value("joint", std::string());
     if (h.foot || h.head) out.push_back(h);
   }
   return out;
+}
+
+std::string openHoldDownWords(const doc::Document& document, const std::vector<HoldDown>& columns) {
+  int count = 0;
+  std::string places;
+  for (const HoldDown& h : columns) {
+    if (!h.open || !h.firstStorey) continue;
+    if (++count <= 8) places += (places.empty() ? "" : "、") + doc::gridPlace(document, gp_Pnt(h.x, h.y, 0));
+  }
+  if (count == 0) return {};
+  return "N値が 5.6 を超えるか未評価の 1階の柱 " + std::to_string(count) + " 本（" + places + (count > 8 ? " ほか" : "") + "）";
 }
 
 void jointTick(View& view, const gp_Pnt2d& c, const gp_Vec2d& along, double halfWidth, double paper) {
@@ -469,8 +486,18 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
       return std::none_of(bolts.begin(), bolts.end(), [&](const gp_Pnt2d& b) { return b.Distance(gp_Pnt2d(x, y)) < 2.3 * paper; });
     };
     int drawn = 0;
+    // Lane sheeteyes1: a bolt for each metal at the foot (「HD-B15×2」 is two): the four corners of 例題E had one each.
+    std::vector<HoldDown> each;
     for (const HoldDown& h : holds) {
       if (!h.firstStorey || !h.foot) continue;
+      int count = 1;
+      for (const auto& method : construction::jointMethods())
+        if (method.mark == h.mark)
+          if (const auto times = method.abbreviation.rfind("×"); times != std::string::npos)
+            count = std::max(1, std::atoi(method.abbreviation.c_str() + times + std::string("×").size()));
+      each.insert(each.end(), static_cast<std::size_t>(count), h);
+    }
+    for (const HoldDown& h : each) {
       const Standing* at = nullptr;
       for (const Standing& s : standing)
         if (h.x >= s.box.x0 - 1 && h.x <= s.box.x1 + 1 && h.y >= s.box.y0 - 1 && h.y <= s.box.y1 + 1) at = &s;
@@ -517,13 +544,18 @@ void addStructureColumnMarks(const doc::Document& document, const ViewSpec& spec
       const double r = 1.1 * paper;
       tri.points = {c.Translated(gp_Vec2d(0, r)), c.Translated(gp_Vec2d(-r * 0.87, -r * 0.5)), c.Translated(gp_Vec2d(r * 0.87, -r * 0.5))};
       view.items.push_back(std::move(tri));
+      bolts.emplace_back(spot->X(), spot->Y());  // the next one clear of it
       ++drawn;
     }
     if (drawn > 0) view.symbols.insert("hold_down_anchor");
     else if (!standing.empty())
       view.calculationNotes.push_back(!evaluated
                                           ? "ホールダウン用アンカーボルト：N値計算の結果が無いので描いていません（柱頭柱脚金物算定表）。"
-                                          : "ホールダウン用アンカーボルト：1階の柱脚に引き寄せ金物（（へ）〜（ぬ））の要る柱はありません（柱頭柱脚金物算定表）。");
+                                          : openHoldDownWords(document, holds).empty()
+                                                ? "ホールダウン用アンカーボルト：1階の柱脚に引き寄せ金物（（へ）〜（ぬ））の要る柱はありません（柱頭柱脚金物算定表）。"
+                                                : "ホールダウン用アンカーボルト：N値を評価できた 1階の柱には、引き寄せ金物（（へ）〜（ぬ））の要る柱はありません（柱頭柱脚金物算定表）。");
+    if (const std::string open = openHoldDownWords(document, holds); evaluated && !open.empty())
+      view.calculationNotes.push_back("要確認：" + open + "は、引き寄せ金物が決まっていないので △ を描いていません（柱頭柱脚金物算定表）。");
     return;
   }
   // A-2: the 2階床伏図: the columns of the storey below, under the floor (their tops within the floor's beams), and the

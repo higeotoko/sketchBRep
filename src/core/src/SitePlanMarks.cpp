@@ -839,7 +839,8 @@ std::vector<bool> addElevationSiteMarks(const doc::Document& document, const Vie
     }
     if (labelWidth >= 0) {
       std::string text = doc::fenceLabel(f);
-      view.bracingMarks.push_back({gp_Pnt2d(labelU, vAt(groundZ + fenceTop) + 1.5 * sp), text, 2.5});
+      // lane drawpolish2: on its top (1.5 mm over it, the leader's dot was on nothing)
+      view.bracingMarks.push_back({gp_Pnt2d(labelU, vAt(groundZ + fenceTop)), text, 2.5});
       named[index] = true;
     }
     if (seen) ++drawn;

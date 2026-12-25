@@ -3,6 +3,7 @@
 #include <cctype>
 #include <cstdlib>
 #include <fstream>
+#include <regex>
 #include <filesystem>
 #include <iterator>
 
@@ -58,7 +59,10 @@ std::string base64(const std::string& bytes) {
 
 // Lane mcpwalk1: SBR_MCP_SHORT_TOOLS=1: tools/list with the beginning of each description only (the whole list is 500 KB,
 // more than some clients can hold beside the work); find_commands {names} gives a description whole.
-std::string shortDescription(const std::string& whole) {
+std::string shortDescription(std::string whole) {
+  // Where a command came from ("docs/lanes/loads.md: ", "Lane wall1 (M-5): ") says nothing to a client.
+  static const std::regex origin("^(docs/|[Ll]ane )[^:.]{0,60}(\\.md)?[^:]{0,40}: ");
+  whole = std::regex_replace(whole, origin, "", std::regex_constants::format_first_only);
   std::size_t most = 240;
   if (whole.size() <= most + 60) return whole;
   while (most > 0 && (static_cast<unsigned char>(whole[most]) & 0xC0) == 0x80) --most;

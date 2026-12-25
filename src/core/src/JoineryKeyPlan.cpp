@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "DrawingInternal.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Modeler.h"
 
@@ -202,6 +203,7 @@ std::optional<draw::View> lightStoreyPlan(const Document& document, draw::ViewSp
   view.symbols.clear();
   view.symbolSizes.clear();
   view.floorPlan = false;  // no tiers of dimensions: the 平面図 has them
+  draw::detail::gridsOfStorey(view);  // lane drawpolish2
   view.calculationNotes.clear();
   arcsInPieces(view);
   return view;

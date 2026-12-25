@@ -316,8 +316,9 @@ std::vector<std::vector<std::string>> specificationLawRows(const Document& docum
   }
   // 法第40条: the region's own ordinance rules for the site (がけ・路地状敷地・角敷地...), as stage 1 compares them.
   {
-    const Region* region = regionOf(document);
-    const std::string title = region && !region->buildingOrdinance.title.empty() ? region->buildingOrdinance.title : std::string("条例");
+    const Region* region = ordinanceRegionOf(document);
+    std::string title = region && !region->buildingOrdinance.title.empty() ? region->buildingOrdinance.title : std::string("条例");
+    if (prefectureOrdinanceOf(document).region) title += "（市町村の条例は未確認）";  // docs/lanes/ordinance2.md §7
     const std::string fire = fireAreaCheck(document).item;
     for (const PermitCheck& c : siteOrdinanceChecks(document)) {
       if (c.item == fire) continue;
@@ -729,7 +730,7 @@ std::vector<std::string> coverNotes(const Document& document) {
   if (!get("structure").empty()) what += (what.empty() ? "" : "・") + get("structure");
   std::set<long long> floors;  // the storeys: the levels named "...FL", one per height
   for (const FloorLevel& l : buildingStoreys(document))  // lane lawaudit1
-    if (!levelIsBasement(l)) floors.insert(std::llround(l.elevation));
+    if (!levelIsBasement(document, l)) floors.insert(std::llround(l.elevation));
   if (!floors.empty()) what += (what.empty() ? "" : "・") + std::string("地上 ") + std::to_string(floors.size()) + " 階";
   const AreaTable areas = areaTable(document);
   if (areas.legalTotal > 0) what += "・延べ面積 " + fixed(permitTotalFloorArea(document, areas), 2) + " m²";  // lane sectab: as the outline

@@ -7,6 +7,7 @@
 // none is called JIS's.
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <set>
@@ -84,8 +85,8 @@ std::vector<Item> lightSymbol(const std::string& variant, const gp_Pnt2d& at, co
     if (beside.empty()) return;
     const bool wallAcross = std::abs(f.Y()) >= std::abs(f.X());
     const gp_Pnt2d c = P(0, outOf);
-    if (wallAcross) word(c.Translated(gp_Vec2d(reach * unit, 0)), beside, 2.0, 0);
-    else word(c.Translated(gp_Vec2d((f.X() > 0 ? reach : -reach) * unit, 0)), beside, 2.0, f.X() > 0 ? 0 : 2);
+    if (wallAcross) word(c.Translated(gp_Vec2d(reach * unit, 0)), beside, 2.5, 0);  // lane drawpolish3: read on A3 (was 2.0)
+    else word(c.Translated(gp_Vec2d((f.X() > 0 ? reach : -reach) * unit, 0)), beside, 2.5, f.X() > 0 ? 0 : 2);
   };
   const auto wallSide = [&](double outOf, double r) {  // the ring's part next to the wall, black
     std::vector<gp_Pnt2d> part;
@@ -128,11 +129,11 @@ std::vector<Item> lightSymbol(const std::string& variant, const gp_Pnt2d& at, co
     ring(2.2, 0.5);
     writeBeside(2.2, 1.8);
   } else if (kind == "ac_indoor") {
-    box(4.0, 0, 2.5);
-    word(P(0, 1.25), "AC", 2.0, 1, std::abs(f.X()) > std::abs(f.Y()) ? M_PI / 2 : 0.0);
+    box(4.0, 0, 3.2);
+    word(P(0, 1.6), "AC", 2.5, 1, std::abs(f.X()) > std::abs(f.Y()) ? M_PI / 2 : 0.0);
   } else if (kind == "ac_outdoor") {
-    box(4.0, -1.5, 1.5);
-    word(at, "室外機", 2.0, 1, std::abs(f.X()) > std::abs(f.Y()) ? M_PI / 2 : 0.0);
+    box(4.6, -1.7, 1.7);
+    word(at, "室外機", 2.5, 1, std::abs(f.X()) > std::abs(f.Y()) ? M_PI / 2 : 0.0);
   } else if (kind == "intercom_main" || kind == "intercom_door" || kind == "heater_remote") {  // lane refcompare5
     box(1.3, 0, 2.6);
     word(P(0, 1.3), kind == "intercom_main" ? "親" : kind == "intercom_door" ? "子" : "湯", 1.8, 1);

@@ -5,6 +5,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "sbr/draw/Drawing.h"
 
@@ -18,6 +19,10 @@ struct FoundationDepth {
 };
 // Of the first strip or mat plan of the model; none without one.
 std::optional<FoundationDepth> foundationDepth(const Document& document);
+// Lane codereview4: of every one, in the document's order; and whether they go down to different heights (or are of two kinds), so
+// that one's depth is not the others'.
+std::vector<FoundationDepth> foundationDepths(const Document& document);
+bool foundationDepthsDiffer(const Document& document);
 
 // The thickness the words give, mm: 「砕石 厚 100」「t=60」「50mm」; none when they give none.
 std::optional<double> thicknessIn(const std::string& words);

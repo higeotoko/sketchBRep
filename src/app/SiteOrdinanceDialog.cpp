@@ -80,6 +80,9 @@ void MainWindow::showSiteOrdinanceDialog(const QString& part) {
   head->setText(choice.region ? tr("地域：%1（%2）。この地域の条例の値で照らします。違う時は計画概要の「地域のデータ」で選び直します。")
                                     .arg(q(choice.region->fullName), q(choice.how))
                               : tr("地域のデータがありません（地名地番を入れるか、計画概要の「地域のデータ」で選びます）。入れた事は残り、地域が決まると照らします。"));
+  // docs/lanes/ordinance2.md §7: the prefecture's ordinance where the town has no file, always with the caution.
+  if (const auto p = doc::prefectureOrdinanceOf(modeler_.document()); p.region)
+    head->setText(tr("地域：%1の条例だけ（%2）。%3").arg(q(p.region->name), p.municipality.empty() ? tr("市町村のデータはまだ無い") : tr("%1のデータはまだ無い").arg(q(p.municipality)), q(p.caution)));
   outer->addWidget(head);
   auto* scroll = new QScrollArea(&dialog);
   scroll->setWidgetResizable(true);

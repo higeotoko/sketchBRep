@@ -15,6 +15,7 @@ add_library(sbr_core STATIC
   src/MemberCheck.cpp  # docs/lanes/member1.md
   src/ConstructionCheck.cpp
   src/CheckMemo.cpp  # lane bwspeed (docs/lanes/bwspeed.md)
+  src/WallShapes.cpp  # lane perf6 (docs/lanes/perf6.md)
   src/ConstructionDiagnostics.cpp
   src/FrameBraces.cpp
   src/ConvexOverlap.cpp  # docs/lanes/frame238b.md
@@ -43,6 +44,7 @@ add_library(sbr_core STATIC
   src/FoundationInsulation.cpp  # lane energyfix
   src/SheetAgreement.cpp  # lane energyfix
   src/SiteFit.cpp  # lane sitefix1
+  src/SiteFitWork.cpp  # lane drawpolish4
   src/VentOutlets.cpp  # lane drawpolish1
   src/UnderfloorReach.cpp  # lane sitefix3: 床下の行き来
   src/StairWork.cpp  # lane sitefix3: 階段の寸法

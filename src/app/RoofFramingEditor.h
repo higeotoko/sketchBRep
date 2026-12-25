@@ -3,6 +3,7 @@
 #pragma once
 
 #include <functional>
+#include <string>
 #include <nlohmann/json.hpp>
 
 class QWidget;

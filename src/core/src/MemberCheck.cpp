@@ -1,5 +1,6 @@
 // Lane member1: see sbr/doc/MemberCheck.h.
 #include "sbr/doc/MemberCheck.h"
+#include "sbr/LimitText.h"  // lane wallsafe1
 
 #include <algorithm>
 #include <cmath>
@@ -243,14 +244,14 @@ struct Tally {  // one member's cases put together
   void ratio(const std::string& label, const char* what, double r) {
     if (r <= worst) return;
     worst = r;
-    worstRow = {{"label", label}, {"what", what}, {"ratio", cut(r, 3)}};
+    worstRow = {{"label", label}, {"what", what}, {"ratio", ratioRounded(r, 3)}};
   }
   static std::string word(bool over, bool open) { return over ? "over" : open ? "not_evaluated" : "within"; }
 };
 std::string statusName(const std::string& s) { return s == "within" ? "参考値内" : s == "over" ? "参考値を外れる" : "未評価"; }
 
 json stressRow(double stress, double allowable) {
-  return {{"stress", cut(stress, 3)}, {"allowable", cut(allowable, 3)}, {"ratio", cut(stress / allowable, 3)}};
+  return {{"stress", cut(stress, 3)}, {"allowable", cut(allowable, 3)}, {"ratio", ratioRounded(stress / allowable, 3)}};
 }
 constexpr double kHair = 1e-9;
 }  // namespace
@@ -587,7 +588,7 @@ std::string memberChecks(const Document& document, const MemberForceMap& compute
     if (sag >= 0) {
       double most = 0;
       for (std::size_t s = i; s < end; ++s) most = std::max(most, spans[s].sagRatio);
-      row["deflection"] = {{"status", sagOver ? "over" : sagOpen ? "not_evaluated" : most > 0 ? "within" : "not_needed"}, {"ratio", most > 0 ? json(cut(most, 3)) : json(nullptr)}, {"text", sagText}};
+      row["deflection"] = {{"status", sagOver ? "over" : sagOpen ? "not_evaluated" : most > 0 ? "within" : "not_needed"}, {"ratio", most > 0 ? json(ratioRounded(most, 3)) : json(nullptr)}, {"text", sagText}};
       if (most > 0) t.ratio("使用上の支障", "たわみ", most);
       if (sagOver) t.over = t.longOver = true;
       if (sagOpen) t.open = t.longOpen = true, add(always, "たわみ：ヤング係数が未入力です（梁の材に値と出典を入れます）");

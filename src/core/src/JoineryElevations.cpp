@@ -244,6 +244,8 @@ Cell cellOf(const Document& document, const LightModel& model, const Mark& m, do
     for (std::string& l : broken(what + "　" + words, c.width / sp)) said.push_back(std::move(l));
   };
   say("室", rooms.empty() ? std::string("（室の外）") : joined(rooms, "、"));
+  // Lane codereview4: cut from the face in the room, an outer one is drawn (and its hand said) as seen from inside.
+  if (const auto [front, back] = roomsBy(model, first); !t.inner && front && !back) say("見る側", "屋内から（開口を切った面の側）。屋外からは左右が逆");
   if (!ways.empty() && !(ways.size() == 1 && kind.find(ways.begin()->first) != std::string::npos)) {  // not what the heading says already
     std::string w;
     for (const auto& [way, n] : ways) w += (w.empty() ? "" : "、") + way + (ways.size() > 1 ? " " + std::to_string(n) : "");
@@ -283,6 +285,7 @@ std::map<std::string, JoineryWords> joineryWords(const Document& document) {
   const LightModel model = lightModel(document);
   for (const OpeningRow& o : openingSchedule(document).rows) {
     JoineryWords& w = out[o.mark];
+    w.inner = w.inner && o.inner;
     const auto [front, back] = roomsBy(model, o);
     if (front && back) once(w.rooms, front->name + "―" + back->name);
     else if (front || back) once(w.rooms, (front ? front : back)->name);
@@ -415,7 +418,7 @@ std::vector<JoineryElevationSheet> joineryElevationSheets(const Document& docume
       for (const Item& i : v.items)
         for (const gp_Pnt2d& p : i.points) x0 = std::min(x0, p.X()), y0 = std::min(y0, p.Y()), x1 = std::max(x1, p.X()), y1 = std::max(y1, p.Y());
       v.minU = x0, v.minV = y0, v.maxU = x1, v.maxV = y1;
-      v.calculationNotes = {"符号は建具表・建具キープランと同じ。外の建具は屋外から、内の建具は「室」に先に書いた室から見た姿。寸法は開口の幅と高さ、床からの腰高（mm）。",
+      v.calculationNotes = {"符号は建具表・建具キープランと同じ。外の建具は屋外から（「見る側　屋内から」と書いた物は屋内から）、内の建具は「室」に先に書いた室から見た姿。寸法は開口の幅と高さ、床からの腰高（mm）。",
                             "斜めの線：線の集まる側が吊元。矢印：引く向き。枠・框の太さは目安の描き方で、製品の寸法ではない。",
                             "材質・仕上げ・金物・網戸は、人が入れた事だけ（製品からは決めない）。「未入力」に並ぶ項目は、頼む前に建具ごとに決める。"};
       draw::SheetSpec spec;

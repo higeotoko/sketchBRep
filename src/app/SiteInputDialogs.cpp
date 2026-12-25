@@ -19,7 +19,7 @@ namespace {
 // The window with `field` (may be null) and the source line; OK only with a source when `needSource`.
 std::optional<SourcedValue> run(QWidget* parent, const QString& title, const QString& what, const QString& valueLabel, QWidget* field,
                                 const QString& sourceLabel, const QString& previousSource, bool needSource,
-                                const std::function<void(SourcedValue&)>& read) {
+                                const std::function<void(SourcedValue&)>& read, int noSourceFor = -1) {
   QDialog dialog(parent);
   dialog.setObjectName(QStringLiteral("sourcedValueDialog"));
   dialog.setWindowTitle(title);
@@ -41,12 +41,14 @@ std::optional<SourcedValue> run(QWidget* parent, const QString& title, const QSt
   why->setObjectName(QStringLiteral("sourcedValueWhy"));
   why->setWordWrap(true);
   form->addRow(why);
-  const auto enable = [ok, why, needSource](const QString& text) {
-    const bool ready = !needSource || !text.trimmed().isEmpty();
+  auto* choice = qobject_cast<QComboBox*>(field);
+  const auto enable = [ok, why, needSource, source, choice, noSourceFor] {
+    const bool ready = !needSource || !source->text().trimmed().isEmpty() || (choice && choice->currentIndex() == noSourceFor);
     ok->setEnabled(ready);
     why->setVisible(!ready);
   };
-  enable(source->text());
+  enable();
+  if (choice) QObject::connect(choice, qOverload<int>(&QComboBox::currentIndexChanged), &dialog, enable);
   QObject::connect(source, &QLineEdit::textChanged, &dialog, enable);
   QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -67,13 +69,13 @@ std::optional<SourcedValue> askSource(QWidget* parent, const QString& title, con
 
 std::optional<SourcedValue> askChoiceWithSource(QWidget* parent, const QString& title, const QString& what, const QString& valueLabel,
                                                 const QStringList& labels, int current, const QString& sourceLabel,
-                                                const QString& previousSource, bool needSource) {
+                                                const QString& previousSource, bool needSource, int noSourceFor) {
   auto* box = new QComboBox;
   box->setObjectName(QStringLiteral("sourcedValueChoice"));
   box->addItems(labels);
   box->setCurrentIndex(std::clamp(current, 0, static_cast<int>(labels.size()) - 1));
   return run(parent, title, what, valueLabel, box, sourceLabel, previousSource, needSource,
-             [box](SourcedValue& out) { out.choice = box->currentIndex(); });
+             [box](SourcedValue& out) { out.choice = box->currentIndex(); }, noSourceFor);
 }
 
 std::optional<SourcedValue> askNumberWithSource(QWidget* parent, const QString& title, const QString& what, const QString& valueLabel,

@@ -145,6 +145,7 @@ class Canvas : public QWidget {
   }
 
   const draw::Sheet* sheet = nullptr;
+  QString waiting;  // lane trialwalk2: said in the middle while there is no sheet yet
   std::string selected, hovered;
   bool marks = true;
   int projectAngle = 45;
@@ -315,7 +316,15 @@ class Canvas : public QWidget {
   void paintEvent(QPaintEvent*) override {
     QPainter p(this);
     p.fillRect(rect(), QColor(0x8a, 0x8f, 0x96));
-    if (!sheet) return;
+    if (!sheet) {
+      if (waiting.isEmpty()) return;
+      QFont big = p.font();
+      big.setPointSizeF(big.pointSizeF() * 1.5);
+      p.setFont(big);
+      p.setPen(Qt::white);
+      p.drawText(rect().adjusted(20, 20, -20, -20), int(Qt::AlignCenter) | int(Qt::TextWordWrap), waiting);
+      return;
+    }
     const qreal ratio = devicePixelRatioF();
     if (picture_.isNull() || picture_.size() != size() * ratio) {
       QImage image(size() * ratio, QImage::Format_RGB32);
@@ -734,6 +743,11 @@ struct SheetLayoutDialog::Impl {
         progress->setRange(0, 0);  // the count of sheets is not known before they are made: a busy bar
         progress->setFormat(QStringLiteral("描いています（%1 枚）").arg(made));
       }
+    }
+    // Lane trialwalk2: a minute of an empty grey page, with only the small words at the lower left.
+    if (canvas) {
+      const QString wait = running && !set && !lines.isEmpty() ? lines.front() : QString();
+      if (wait != canvas->waiting) canvas->waiting = wait, canvas->update();
     }
     if (!message.isEmpty()) lines << message;
     if (const draw::Sheet* s = sheet()) {
@@ -1389,6 +1403,7 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
   d->arrangementBox->addItem(QStringLiteral("1 枚に 1 つの図（図番つき）"), 0);
   d->arrangementBox->addItem(QStringLiteral("表を 1 階の平面図に並べる"), 1);
   d->arrangementBox->addItem(QStringLiteral("平面図・立面図と断面図をそれぞれ 1 枚にまとめる"), 2);
+  d->arrangementBox->setMinimumWidth(d->arrangementBox->fontMetrics().horizontalAdvance(d->arrangementBox->itemText(0)) + 40);  // lane uxwalk1: its 1st choice was cut
   d->arrangementBox->setToolTip(QStringLiteral("書き出す時も、このまとめ方で書き出します"));
   bar->addWidget(d->arrangementBox);
   // Lane submitset (docs/lanes/submitset.md): the application's sheets or the office's.
@@ -1618,7 +1633,9 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
   d->word->setObjectName(QStringLiteral("sheetLayoutWord"));
   d->word->setWordWrap(true);
   panel->addWidget(d->word);
-  panel->addWidget(new QLabel(QStringLiteral("改行（切りたい所で Enter。字は変えられません）")));
+  auto* wrapNote = new QLabel(QStringLiteral("改行（切りたい所で Enter。字は変えられません）"));
+  wrapNote->setWordWrap(true);  // lane uxwalk1: 「…変えられませ」 was cut
+  panel->addWidget(wrapNote);
   d->text = new QPlainTextEdit;
   d->text->setObjectName(QStringLiteral("sheetLayoutText"));
   d->text->setFixedHeight(64);

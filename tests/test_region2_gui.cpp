@@ -171,6 +171,52 @@ class Region2Gui : public QObject {
     w.findChild<QAction*>(QStringLiteral("siteOrdinanceAction"))->trigger();
     QCOMPARE(title, QStringLiteral("敷地の条例の条件"));
   }
+  // docs/lanes/ordinance2.md §7: a town without a file: the prefecture's ordinance, the caution on the row and the window.
+  void aTownWithoutAFileShowsThePrefecturesOrdinance() {
+    app::MainWindow w;
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    auto& m = w.modeler();
+    api::CommandApi api{m};
+    const json made = json::parse(api.execute(json{{"command", "create_polygon"}, {"args", {{"points", {{0, 0, 0}, {20000, 0, 0}, {20000, 30000, 0}, {0, 30000, 0}}}}}}.dump()));
+    const std::string site = made["result"]["id"];
+    api.execute(json{{"command", "set_site_boundary"}, {"args", {{"outline", site}, {"source", "架空の測量図"}}}}.dump());
+    QVERIFY(m.setProjectOutline({{"address", "富山県高岡市架空町1-2"}}));
+    w.findChild<QAction*>(QStringLiteral("permitWorkflowAction"))->trigger();
+    auto* dock = w.findChild<QDockWidget*>(QStringLiteral("permitWorkflowDock"));
+    QVERIFY(dock);
+    dock->findChild<QListWidget*>(QStringLiteral("permitWorkflowPhases"))->setCurrentRow(0);
+    auto* checks = dock->findChild<QTreeWidget*>(QStringLiteral("permitWorkflowChecks"));
+    const auto rowOf = [&](const QString& name) -> QTreeWidgetItem* {
+      for (int i = 0; i < checks->topLevelItemCount(); ++i)
+        if (checks->topLevelItem(i)->text(0) == name) return checks->topLevelItem(i);
+      return nullptr;
+    };
+    const auto shown = [&] {
+      QString all;
+      for (auto* label : dock->findChildren<QLabel*>()) all += label->text() + QStringLiteral("\n");
+      return all;
+    };
+    const QString caution = QStringLiteral("高岡市の条例・細則は未確認");
+    auto* region = rowOf(QStringLiteral("地域のデータ"));
+    QVERIFY(region);
+    QCOMPARE(region->text(1), QStringLiteral("都道府県の値だけ（市町村は未確認）"));
+    checks->setCurrentItem(region);
+    QVERIFY2(shown().contains(caution), qPrintable(shown()));
+    auto* cliff = rowOf(QString::fromUtf8(doc::kCliffItem));
+    QVERIFY(cliff);
+    checks->setCurrentItem(cliff);
+    QVERIFY2(shown().contains(caution) && shown().contains(QStringLiteral("富山県建築基準法施行条例")), qPrintable(shown()));
+    QString head;
+    QTimer::singleShot(150, [&] {
+      auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if (!dialog) return;
+      if (auto* label = dialog->findChild<QLabel*>(QStringLiteral("siteOrdinanceRegion"))) head = label->text();
+      dialog->reject();
+    });
+    w.findChild<QAction*>(QStringLiteral("siteOrdinanceAction"))->trigger();
+    QVERIFY2(head.contains(QStringLiteral("富山県の条例だけ")) && head.contains(caution), qPrintable(head));
+  }
 };
 QTEST_MAIN(Region2Gui)
 #include "test_region2_gui.moc"

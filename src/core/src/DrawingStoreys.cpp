@@ -2,6 +2,7 @@
 // cut belongs to (its openings over and under the cut are drawn too), what of the storeys below a plan of an upper storey
 // shows (a 下屋 seen from above, not cut), and the line where a roof runs into a wall in elevations.
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <set>
@@ -237,6 +238,46 @@ std::vector<std::pair<gp_Pnt, gp_Pnt>> roofWallMeetLines(const doc::Document& do
     }
   }
   return out;
+}
+
+void gridsOfStorey(View& view) {
+  if (view.spec.kind != ViewKind::Plan || view.spec.window) return;
+  std::array<double, 2> lo{1e300, 1e300}, hi{-1e300, -1e300};  // along X, along Y
+  const auto add = [&](const gp_Pnt2d& p) {
+    lo = {std::min(lo[0], p.X()), std::min(lo[1], p.Y())};
+    hi = {std::max(hi[0], p.X()), std::max(hi[1], p.Y())};
+  };
+  bool cut = false;
+  for (const Item& i : view.items) {
+    if (i.kind == Item::Kind::Text || i.kind == Item::Kind::Image) continue;
+    // What the plan cuts; on a 耐力壁配置図 its walls not counted too (thin lines); on a 断熱範囲図 the ranges.
+    const bool own = i.pen == Pen::Cut || i.pen == Pen::Insulation;
+    if (!own && !((!view.spec.bracingFloor.empty() || view.spec.insulation) && i.pen == Pen::Visible)) continue;
+    cut = cut || own;
+    for (const gp_Pnt2d& p : i.points) add(p);
+  }
+  if (!cut) return;
+  for (int family = 0; family < 2; ++family) {
+    const int axis = family == 1 ? 1 : 0;
+    const auto past = [&](const GridMark& g) {
+      if (!g.inPlan || g.family != family) return false;
+      const double c = axis == 1 ? g.point.Y() : g.point.X();
+      return c < lo[axis] - 300.0 || c > hi[axis] + 300.0;
+    };
+    const auto left = std::count_if(view.grids.begin(), view.grids.end(), [&](const GridMark& g) { return g.inPlan && g.family == family && !past(g); });
+    const std::size_t all = view.grids.size();
+    if (left >= 2) view.grids.erase(std::remove_if(view.grids.begin(), view.grids.end(), past), view.grids.end());
+    // The other way's names stand off the lines' marked points, which may be on a line that is dropped (例題G's 2FL 天井伏図:
+    // Y1..Y7 at X1, 5 m left of the storey): moved along their own lines to the storey's side.
+    if (view.grids.size() == all) continue;
+    for (GridMark& g : view.grids) {
+      if (!g.inPlan || g.family == family) continue;
+      const double run = axis == 1 ? g.direction.Y() : g.direction.X();
+      if (std::abs(run) < 0.9) continue;
+      const double c = axis == 1 ? g.point.Y() : g.point.X();
+      g.point.Translate(gp_Vec2d(g.direction) * ((std::clamp(c, lo[axis], hi[axis]) - c) / run));
+    }
+  }
 }
 
 std::vector<std::pair<gp_Pnt, gp_Pnt>> partOverCutLines(const TopoDS_Shape& shape, double cutZ) {

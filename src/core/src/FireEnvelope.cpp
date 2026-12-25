@@ -74,7 +74,7 @@ struct StoreyCount {
 };
 StoreyCount storeyCount(const Document& document) {
   StoreyCount n;
-  for (const FloorLevel& l : storeys(document)) ++(levelIsBasement(l) ? n.below : n.above);
+  for (const FloorLevel& l : storeys(document)) ++(levelIsBasement(document, l) ? n.below : n.above);
   return n;
 }
 
@@ -1260,7 +1260,9 @@ draw::Table fireSpreadSheetTable(const Document& document, const FireSpreadStudy
                     fireSpecOption(e.eave) ? eaveRow->state : soffitWords(document).empty() ? std::string("未入力") : std::string("入力済み"),
                     fireSpecOption(e.eave) ? what(*eaveRow, e.eave)
                     : !soffitWords(document).empty() ? soffitWords(document)
-                                           : std::string("構造の仕様（防火）で選ぶ（立面図に明示：施行規則 第1条の3 表一（ろ））")});
+                                           // lane sheeteyes1: that no rule asks for it, as the 外壁・屋根の構成 says
+                                           : std::string(eaveRow->state == "対象外" ? "軒裏の防火の規定は対象外。立面図に書く構造を" : "") +
+                                                 "構造の仕様（防火）で選ぶ（立面図に明示：施行規則 第1条の3 表一（ろ））"});
   table.rows.insert(table.rows.begin(), rows.begin(), rows.end());
   table.title = "外壁・軒裏・開口部の延焼確認";
   table.headers = {"部位・符号", "階", "壁", "仕様・品番", "距離 (m)", "基準線", "状態", "確認事項"};

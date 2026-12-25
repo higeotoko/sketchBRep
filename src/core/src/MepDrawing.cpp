@@ -16,6 +16,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/Fixtures.h"
+#include "sbr/doc/Lighting.h"
 #include "WorkMarks.h"
 #include "sbr/doc/Lighting.h"
 #include "sbr/doc/Mep.h"
@@ -466,6 +467,25 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
   view.calculationNotes.push_back(std::string("給排水衛生・電気設備図（") + kBasis +
                                   "（五）（十）、確認申請・審査マニュアル 本編 (11) の作成例にならい給排水と電気を 1 枚に）：器具・"
                                   "設備の位置と記号、器具の排水の行き先。");
+  {  // Lane sheeteyes1: what this sheet does not draw, said on it (its title says 電気設備; the devices are on the floor plan)
+    bool electrical = false;
+    std::vector<std::string> elsewhere;
+    for (const auto& device : Modeler::devicesIn(document)) {
+      if (mepSystemOf(device.kind) == "electrical") electrical = true;
+      const char* name = device.kind == "exhaust_fan" || device.kind == "range_hood" ? "換気扇" : device.kind == "supply_vent" ? "給気口"
+                         : device.kind == "smoke_detector" || device.kind == "heat_detector" ? "住宅用防災機器" : nullptr;
+      if (name && std::find(elsewhere.begin(), elsewhere.end(), name) == elsewhere.end()) elsewhere.push_back(name);
+    }
+    std::string text;
+    for (const std::string& name : elsewhere) text += (text.empty() ? "" : "・") + name;
+    if (!text.empty()) text += "の位置は各階平面図。";
+    if (!electrical) text += "電気の機器（電力量計・分電盤）の位置は未入力。";
+    if (!text.empty() && !spec.workInFull) view.calculationNotes.push_back(text);
+    // Lane drawpolish4 (設備屋の目, 例題E・H): the plan the electrician opens says it itself, not only the 系統図.
+    const auto devices = Modeler::devicesIn(document);
+    if (spec.workInFull && std::none_of(devices.begin(), devices.end(), [](const Modeler::DeviceInfo& x) { return isLightDeviceKind(x.kind); }))
+      view.calculationNotes.push_back("未入力：照明・コンセント・スイッチの位置と回路。この図にも、この図面の組のほかの図にも描いていません。");
+  }
   if (serviceRunsIn(document).empty())
     view.calculationNotes.push_back("配管・配線の経路は未入力（設備 ▸ 配管を引く／経路の案を出す）。管の種別と材料は配管設備の使用材料表、つながりは配管設備の系統図。");
   const PlumbingData d = plumbingOf(document);
@@ -542,6 +562,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
       else if (r.system == "vent") style.dash = 2, style.rgb = 0x008000;
       else if (r.system == "gas") style.pen = draw::Pen::Hidden, style.rgb = 0xA06000;
       else if (r.system == "power") style.dash = 2, style.rgb = 0x9000A0;
+      if (r.system == "service" && spec.workInFull) style.dash = 1, style.width = 0.5;  // lane drawpolish3: not the 給湯管's line in black and white
       style.legend = legendOf(r.system);
       double longest = 0;
       gp_Pnt2d mid;

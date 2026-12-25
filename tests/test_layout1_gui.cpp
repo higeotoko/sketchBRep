@@ -82,8 +82,15 @@ class LayoutStoreyGui : public QObject {
     auto* table2 = again->findChild<QTableWidget*>(QStringLiteral("layoutStoreyRooms"));
     fill(table2, 0, {QStringLiteral("居間"), QString(), QStringLiteral("0"), QStringLiteral("0"), QStringLiteral("3640"), QStringLiteral("3640")});
     fill(table2, 1, {QStringLiteral("寝室"), QString(), QStringLiteral("3640"), QStringLiteral("0"), QStringLiteral("7280"), QStringLiteral("3640")});
-    again->findChild<QPushButton*>(QStringLiteral("layoutStoreyPreview"))->click();
+    // Lane uxwalk1: the ground floor has rooms, so the window opens at the next storey. Nothing is above it here: told in
+    // Japanese, with what to do (lane uxwalk2). This time it is the ground floor that is made again.
+    auto* level2 = again->findChild<QComboBox*>(QStringLiteral("layoutStoreyLevel"));
+    QVERIFY(level2 && level2->currentText().startsWith(QStringLiteral("2FL")));
     auto* message2 = again->findChild<QLabel*>(QStringLiteral("layoutStoreyMessage"));
+    again->findChild<QPushButton*>(QStringLiteral("layoutStoreyPreview"))->click();
+    QVERIFY2(message2->text().contains(QStringLiteral("「壁の高さ」に mm で入れる")) && !message2->text().contains(QStringLiteral("give")), qPrintable(message2->text()));
+    level2->setCurrentIndex(level2->findText(QStringLiteral("1FL"), Qt::MatchStartsWith));
+    again->findChild<QPushButton*>(QStringLiteral("layoutStoreyPreview"))->click();
     QVERIFY2(message2->text().contains(QStringLiteral("間取りに無い壁が 1 枚")), qPrintable(message2->text()));
     auto* others = again->findChild<QComboBox*>(QStringLiteral("layoutStoreyOthers"));
     QVERIFY(others->isEnabled());

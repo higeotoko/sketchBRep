@@ -129,6 +129,9 @@ SiteDrainageCheck siteDrainageCheck(const Document& document);
 struct RainRoute {
   bool roofs = false;
   int downspouts = 0, basins = 0, pipes = 0;
+  int soaking = 0;  // lane sheeteyes1: of the basins, the 浸透ます (their name or note says so)
+  // The basins are the 放流先 itself (all soak away, and the 放流先 given says 浸透): one place, not two in a row.
+  bool basinsAreOutlet() const { return basins > 0 && soaking == basins && outlet.find("浸透") != std::string::npos; }
   std::string outlet;
   std::vector<std::string> missing;
   // 「雨水の排出経路：竪樋 2 → 雨水ます 1 → 雨水管 1 → 放流先 道路側溝」, 「（未入力：竪樋・雨水の放流先）」 after what is missing.

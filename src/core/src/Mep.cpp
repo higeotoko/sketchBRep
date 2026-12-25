@@ -642,8 +642,9 @@ PlumbingSystem plumbingSystem(const Document& document) {
       // Together, not one by one: which 竪樋 runs to which ます is not in the model.
       const auto many = [](const char* what, int n) { return std::string(what) + (n > 0 ? "（" + std::to_string(n) + " か所）" : " 未入力"); };
       s.rain.push_back({"rain_end", "", "main", "雨水の放流先：" + (rain.outlet.empty() ? std::string("未入力") : rain.outlet), "", false});
-      s.rain.push_back({"rain_basin", "rain_end", "basin", many("雨水ます", rain.basins), "", false});
-      s.rain.push_back({"downspout", "rain_basin", "drain", many("竪樋", rain.downspouts), "", false});
+      if (!rain.basinsAreOutlet())  // lane sheeteyes1: the 浸透ます were drawn twice, as the ます and as where they drain to
+        s.rain.push_back({"rain_basin", "rain_end", "basin", many("雨水ます", rain.basins), "", false});
+      s.rain.push_back({"downspout", rain.basinsAreOutlet() ? "rain_end" : "rain_basin", "drain", many("竪樋", rain.downspouts), "", false});
     }
   // The electricity.
   const auto service = mepPoints(document, "service_point");

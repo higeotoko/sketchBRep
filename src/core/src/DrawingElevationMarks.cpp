@@ -8,6 +8,7 @@
 #include "DrawingInternal.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -71,6 +72,11 @@ void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spe
   };
   std::vector<Seen> seen;
   std::vector<double> sills, heads;
+  struct Height {  // lane drawpolish3: an opening's own two heights together, with its mark and where it is
+    double sill, head, u;
+    std::string mark;
+  };
+  std::vector<Height> own;
   // Lane look3 (docs/lanes/look3.md): the sashes' products (maker and series) and where they are seen.
   std::map<std::string, std::vector<gp_Pnt2d>> sashes;
   std::map<std::string, std::map<std::string, std::string>> sashOf;  // host -> opening id -> 「LIXIL EW」
@@ -97,6 +103,7 @@ void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spe
     seen.push_back({std::min(ua, ub), std::max(ua, ub), r.bottom, r.bottom + r.height});
     sills.push_back(r.bottom);
     heads.push_back(r.bottom + r.height);
+    own.push_back({r.bottom, r.bottom + r.height, (ua + ub) / 2, r.mark});
     if (r.kind == "window") {
       if (!sashOf.count(r.host)) {
         auto& names = sashOf[r.host];
@@ -215,6 +222,8 @@ void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spe
       const double across = gp_Vec(viewer).Dot(gp_Vec(plane.Axis().Direction()));
       double x0, y0, z0, x1, y1, z1;
       named.box.Get(x0, y0, z0, x1, y1, z1);
+      static const std::array<std::pair<double, double>, 4> kRound = {{{-1, 0}, {1, 0}, {0, -1}, {0, 1}}};
+      std::vector<gp_Pnt2d> wellInside;
       for (const double tz : {0.2, 0.5, 0.8})
         for (const double tu : {0.06, 0.3, 0.7, 0.94}) {
           gp_Pnt p(x0 + (x1 - x0) * tu, y0 + (y1 - y0) * tu, z0 + (z1 - z0) * tz);
@@ -225,7 +234,19 @@ void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spe
           if (BRepClass_FaceClassifier(named.face, p, 1.0).State() != TopAbs_IN) continue;
           if (!seenFromViewer(document, p, viewer, named.object, 1e7)) continue;
           mark.seenAt.push_back(q);
+          // Lane drawpolish3 (例題E 東立面図: 「外壁」 pointing at the verge's line): places with the finish all round them.
+          const gp_Vec side = gp_Vec(viewer).Crossed(gp_Vec(0, 0, 1)), up = side.Crossed(gp_Vec(viewer));
+          const double r = 2.5 * sp;
+          if (side.Magnitude() > 1e-9 &&
+              std::all_of(kRound.begin(), kRound.end(), [&](const std::pair<double, double>& d) {
+                gp_Pnt t = p.Translated(side.Normalized() * (d.first * r) + up.Normalized() * (d.second * r));
+                if (std::abs(across) > 1e-6)
+                  t.Translate(gp_Vec(viewer) * (gp_Vec(t, plane.Location()).Dot(gp_Vec(plane.Axis().Direction())) / across));
+                return BRepClass_FaceClassifier(named.face, t, 1.0).State() == TopAbs_IN && seenFromViewer(document, t, viewer, named.object, 1e7);
+              }))
+            wellInside.push_back(q);
         }
+      if (spec.workInFull && !wellInside.empty()) mark.at = wellInside.front(), mark.seenAt.assign(wellInside.begin() + 1, wellInside.end());
       // A roof seen from its gable end shows its verge only, a band along the slopes: its middle is on the wall under it.
       // The points are looked for up the face at each place along it, and that middle left out.
       if (named.roof) {
@@ -285,7 +306,10 @@ void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spe
       if (c > n) best = v, n = c;
     return n > 0 ? std::optional<double>(best * 10.0) : std::nullopt;
   };
+  // Lane drawpolish3 (例題E 南立面図 1,100/900 beside a window of 1,300): the sill and the head are one opening's, the pair most
+  // of the storey's windows have, and on a tie that of the one nearest the dimensions (read as its own there).
   std::map<double, std::pair<std::vector<double>, std::vector<double>>> storeys;  // FL -> (sills over FL, heads over FL)
+  std::map<double, std::vector<Height>> windows;
   for (std::size_t i = 0; i < sills.size(); ++i) {
     // The storey the opening is on: the highest FL at or under its sill (a door's sill at the FL).
     double fl = std::nan("");
@@ -294,15 +318,34 @@ void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spe
     if (std::isnan(fl)) continue;
     auto& [s, h] = storeys[fl];
     if (sills[i] - fl > 50.0) s.push_back(sills[i] - fl);  // a window (a door stands on the FL)
+    if (sills[i] - fl > 50.0) windows[fl].push_back({sills[i] - fl, heads[i] - fl, own[i].u, own[i].mark});
     h.push_back(heads[i] - fl);
   }
   const auto vAt = [&](double z) { return uv(gp_Pnt(spec.frame.Location().X(), spec.frame.Location().Y(), z)).Y(); };
   (void)toWorld;
   bool any = false;
+  std::string whose;  // lane drawpolish3: where the storey's windows differ, whose heights these are
   for (const auto& [fl, sh] : storeys) {
     std::vector<double> chain{fl};
-    const auto sill = mostCommon(sh.first);
-    const auto head = mostCommon(sh.second);
+    std::optional<double> sill;
+    std::optional<double> head = mostCommon(sh.second);
+    if (const auto w = windows.find(fl); w != windows.end() && !w->second.empty()) {
+      const auto same = [](const Height& a, const Height& b) { return std::abs(a.sill - b.sill) < 5.0 && std::abs(a.head - b.head) < 5.0; };
+      const Height* best = nullptr;
+      long most = 0;
+      for (const Height& h : w->second) {
+        const long n = static_cast<long>(std::count_if(w->second.begin(), w->second.end(), [&](const Height& o) { return same(h, o); }));
+        if (!best || n > most || (n == most && std::abs(h.u - chainU) < std::abs(best->u - chainU))) best = &h, most = n;
+      }
+      sill = std::llround(best->sill / 10.0) * 10.0;
+      head = std::llround(best->head / 10.0) * 10.0;
+      if (most < static_cast<long>(w->second.size()))
+        for (const doc::FloorLevel& l : document.settings().levels)
+          if (doc::isFloorLevelName(l.name) && std::abs(l.elevation - fl) < 0.5) {
+            whose += (whose.empty() ? "" : "、") + l.name + " は " + best->mark;
+            break;
+          }
+    }
     if (sill && (!head || *sill < *head - 5.0)) chain.push_back(fl + *sill);
     if (head) chain.push_back(fl + *head);
     for (std::size_t i = 0; i + 1 < chain.size(); ++i) {
@@ -313,7 +356,32 @@ void addElevationOpeningMarks(const doc::Document& document, const ViewSpec& spe
   }
   if (any)
     view.calculationNotes.push_back("開口の高さ：外側の寸法は、各階の FL から代表の窓の下端（窓高）と開口の上端（内法高）まで。"
+                                    + (whose.empty() ? std::string() : "窓の高さが違う階は " + whose + " の高さ。") +
                                     "ほかの開口は建具表の腰高・高さ。開口の下の符号は建具表と同じ。");
+}
+
+void openingHeightsClearOfNames(View& view, std::size_t from, std::size_t to, double outward, double paper) {
+  if (from >= to || to > view.dimensions.size() || !(paper > 0)) return;
+  std::vector<std::pair<double, double>> taken;  // across the sheet: a boundary's line with its name beside it
+  for (const Item& i : view.items) {
+    if (i.kind == Item::Kind::Text && std::abs(std::sin(i.angle)) > 0.9 && !i.points.empty()) {
+      const double u = i.points.front().X(), size = i.height * paper;  // vAlign 2: hung from its top, the words right of it
+      const double left = i.vAlign == 2 ? u : i.vAlign == 1 ? u - size / 2 : u - size;
+      taken.push_back({left, left + size});
+    } else if (i.kind == Item::Kind::Line && i.pen == Pen::Boundary && i.points.size() == 2 && std::abs(i.points[0].X() - i.points[1].X()) < 1.0) {
+      taken.push_back({i.points[0].X(), i.points[0].X()});
+    }
+  }
+  const double base = view.dimensions[from].a.X();
+  const auto clear = [&](double off) {
+    const double u = base + outward * off * paper;
+    return std::none_of(taken.begin(), taken.end(), [&](const auto& t) { return t.first < u + 2.0 * paper && t.second > u - 4.2 * paper; });
+  };
+  for (const double off : {10.0, 9.0, 8.0, 11.0, 7.0, 12.0, 6.0, 13.0, 5.0, 14.0, 15.0, 16.0, 17.0, 18.0, 20.0, 22.0}) {
+    if (!clear(off)) continue;
+    for (std::size_t i = from; i < to; ++i) view.dimensions[i].offset = gp_Vec2d(outward * off * paper, 0);
+    return;
+  }
 }
 
 }  // namespace sbr::draw::detail

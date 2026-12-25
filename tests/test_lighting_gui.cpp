@@ -1,6 +1,7 @@
 // Lane light1 (docs/lanes/light1.md): the toolbar's 「照明・電気」: an outlet put with a click goes to the wall (its height
 // typed right after, one undo step in all), a row dragged; a room clicked shows its usual devices in a panel, outlined and
 // not placed, a row left out and another's height changed, then put in one undo step; 「やめる」 leaves nothing.
+#include <algorithm>
 #include <QtTest/QtTest>
 #include <QApplication>
 #include <QDockWidget>

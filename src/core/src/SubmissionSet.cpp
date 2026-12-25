@@ -4,6 +4,7 @@
 #include "sbr/doc/AttachmentExemption.h"
 #include "sbr/doc/ColumnCheck.h"
 #include "sbr/doc/PermitIntake.h"
+#include "sbr/doc/SheetNotes.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -378,9 +379,11 @@ std::vector<std::vector<std::string>> framingSpecificationRows(const Document& d
     givenIn(sill, "柱の欠き取り（令第43条第4項）", specs.columnNotch, "", "柱の欠き取り");
     const CornerColumns corners = cornerColumns(document);
     if (corners.applies)
+      // Lane sheeteyes1: the corners of a 下屋 told apart, as the 構造詳細図（仕様） does (they read as corners to be strengthened).
       out.push_back({sill, "隅柱（令第43条第5項）",
                      "隅 " + std::to_string(corners.corners) + " か所のうち通し柱 " + std::to_string(corners.through) + " か所" +
-                         (corners.through < corners.corners ? "。通し柱でない隅は接合部を通し柱と同等以上に（N値計算）" : ""),
+                         (corners.oneStorey > 0 ? "・上に 2 階の無い隅（下屋）" + std::to_string(corners.oneStorey) + " か所" : "") +
+                         (corners.through + corners.oneStorey < corners.corners ? "。通し柱でない隅は接合部を通し柱と同等以上に（N値計算）" : ""),
                      corners.through < corners.corners ? "要確認" : "モデルの値", "構造詳細図・柱頭柱脚金物算定表"});
     if (slender > 0) {
       char text[96];
@@ -414,13 +417,15 @@ std::vector<std::vector<std::string>> framingSpecificationRows(const Document& d
   for (const auto& r : materials.rows)
     if (r.size() >= 3 && contains(r[0], "火打")) modelBraces += (modelBraces.empty() ? "" : "、") + r[0] + " " + r[1] + " mm " + r[2] + " 本";
   if (!specs.floorNailing.empty()) braces += (braces.empty() ? "" : "。") + std::string("床下地合板のくぎ：") + specs.floorNailing;
-  out.push_back({part, "床組・小屋ばり組・小屋組の振れ止め（令第46条第3項）",
+  // Lane drawpolish3: the 振れ止め have their own row below when there is a 小屋組 (it was named in both).
+  const RoofSwayReading sway = roofSwayReading(document);
+  out.push_back({part, sway.posts > 0 ? "床組・小屋ばり組（令第46条第3項）" : "床組・小屋ばり組・小屋組の振れ止め（令第46条第3項）",
                  braces.empty() ? (modelBraces.empty() ? std::string("未入力（構造の仕様の「床組・小屋ばり組」）")
                                                        : "モデルの" + modelBraces + "。床組・小屋ばり組の仕様は未入力")
                                 : braces + (modelBraces.empty() ? std::string() : "（モデルの" + modelBraces + "）"),
                  specs.floorBracing.empty() ? (modelBraces.empty() ? "未入力" : "要確認") : "入力済み", ""});
   // Lane sheetfix1 (A-10): the 小屋組's 振れ止め by itself: 火打 are not one.
-  if (const RoofSwayReading sway = roofSwayReading(document); sway.posts > 0) {
+  if (sway.posts > 0) {
     const std::string model = "小屋貫 " + std::to_string(sway.nuki) + " 本・桁行筋かい " + std::to_string(sway.braces) + " 本";
     out.push_back({part, "小屋組の振れ止め（令第46条第3項）",
                    sway.missing() ? (sway.given ? "モデルにありません（" + model + "）。仕様の入力に記載あり（上の行）" : "モデルにありません（" + model + "）。仕様も未入力") : "モデルの" + model,
@@ -429,7 +434,11 @@ std::vector<std::vector<std::string>> framingSpecificationRows(const Document& d
   // 令第46条第4項: the walls' quantity, on the sheets that show it.
   out.push_back({part, "軸組の量と配置（令第46条第4項）", "壁量計算表・存在壁量の算定・耐力壁配置図のとおり", "", "壁量計算表・耐力壁配置図"});
   // 令第47条: the joints (the row above), the roof's.
-  given("小屋組の接合（令第47条）", specs.rafterTie, "接合金物の一覧", "垂木と軒桁の留め付け");
+  // Lane sheeteyes1: with no words given, the model's ties as the 接合金物の一覧 counts them (it read 未入力 beside that row).
+  if (const auto ties = rafterTieRows(document); specs.rafterTie.empty() && !ties.empty())
+    out.push_back({part, "小屋組の接合（令第47条）", ties[0][0] + " " + ties[0][1] + " " + ties[0][2] + "（" + ties[0][3] + "）", "要確認", "接合金物の一覧"});
+  else
+    given("小屋組の接合（令第47条）", specs.rafterTie, "接合金物の一覧", "垂木と軒桁の留め付け");
   return out;
 }
 

@@ -1,5 +1,6 @@
 // Lane beamcheck: see sbr/doc/BeamCheck.h.
 #include "sbr/doc/BeamCheck.h"
+#include "sbr/LimitText.h"  // lane wallsafe1
 
 #include <algorithm>
 #include <cmath>
@@ -36,6 +37,15 @@ std::string attr(const Object& o, const Document& d, const char* key) {
     if (value != def->objects[0].attributes.end()) return value->second;
   }
   return {};
+}
+std::string num(double v, int decimals);
+// Lane drawpolish2: the n of a sag of 1/n. One just over the limit was written 「1/250 ＞ 1/250」: as many decimals as tell.
+std::string sagDenominator(double ratio) {
+  if (!(ratio > 0)) return "∞";
+  const double n = 1 / ratio;
+  int decimals = 0;
+  while (ratio > 1.0 / 250 + 1e-12 && decimals < 4 && num(n, decimals) == num(250.0, decimals)) ++decimals;
+  return num(n, decimals);
 }
 std::string num(double v, int decimals) {
   char text[64];
@@ -1219,7 +1229,7 @@ std::string upperColumnBeamChecks(const Document& document) {
         sagOver = ratio > 1.0 / 250 + 1e-12;
         sagRow = {{"status", sagOver ? "over" : "within"}, {"d_over_l", depth / L}, {"delta_mm", std::round(delta * 100) / 100},
                   {"ratio_denominator", ratio > 0 ? std::round(1 / ratio) : 0}, {"e_n_mm2", t.e},
-                  {"text", "たわみ " + num(delta, 1) + " mm × 変形増大係数 2 ÷ " + num(L, 0) + " ＝ 1/" + (ratio > 0 ? num(1 / ratio, 0) : std::string("∞")) +
+                  {"text", "たわみ " + num(delta, 1) + " mm × 変形増大係数 2 ÷ " + num(L, 0) + " ＝ 1/" + sagDenominator(ratio) +
                            (sagOver ? " ＞ " : " ≦ ") + "1/250（" + t.eText + "）"}};
       }
     }
@@ -1237,9 +1247,9 @@ std::string upperColumnBeamChecks(const Document& document) {
     part("載る梁から", w.passedN);
     part("床", w.floorN);
     part("積載", w.liveN);
-    row["text"] = head + "：" + (loadsText.empty() ? std::string("荷重 0") : loadsText + " kN") + "。曲げ " + num(sigma, 2) + (bendingOk ? " ≦ " : " ＞ ") + num(fb, 2) +
-                  " N/mm²（" + num(sigma / fb * 100, 0) + "%）、せん断 " + num(tau, 2) + (shearOk ? " ≦ " : " ＞ ") + num(fs, 2) + " N/mm²（" +
-                  num(tau / fs * 100, 0) + "%）、" + sagRow.at("text").get<std::string>() + "。材：" + t.text +
+    row["text"] = head + "：" + (loadsText.empty() ? std::string("荷重 0") : loadsText + " kN") + "。曲げ " + besideLimit(sigma, fb, 2, !bendingOk) + (bendingOk ? " ≦ " : " ＞ ") + besideLimit(fb, sigma, 2, !bendingOk) +
+                  " N/mm²（" + besideLimit(sigma / fb * 100, 100, 0, !bendingOk) + "%）、せん断 " + besideLimit(tau, fs, 2, !shearOk) + (shearOk ? " ≦ " : " ＞ ") + besideLimit(fs, tau, 2, !shearOk) + " N/mm²（" +
+                  besideLimit(tau / fs * 100, 100, 0, !shearOk) + "%）、" + sagRow.at("text").get<std::string>() + "。材：" + t.text +
                   (differ ? "。断面の違う梁が続くので、小さい方で見ました" : "");
     // Lane loads1: an NG ends with a way out (never a bare 「over」): the depth that would carry it (a rectangle's formulas, the
     // same width), or a shorter span, or a stronger timber. The size is for the bending and the shear; the たわみ needs E.
@@ -1799,7 +1809,7 @@ static std::string beamChecksMade(const Document& document, const std::optional<
         const double delta = deflection(sag, L, t.e * I), ratio = delta * 2 / L;
         w.sagRatio = ratio * 250;
         if (ratio > 1.0 / 250 + 1e-12) w.over = true;
-        w.sagText = "たわみ " + num(delta, 1) + " mm × 変形増大係数 2 ÷ " + num(L, 0) + " ＝ 1/" + (ratio > 0 ? num(1 / ratio, 0) : std::string("∞")) + (ratio > 1.0 / 250 ? " ＞ " : " ≦ ") + "1/250";
+        w.sagText = "たわみ " + num(delta, 1) + " mm × 変形増大係数 2 ÷ " + num(L, 0) + " ＝ 1/" + sagDenominator(ratio) + (ratio > 1.0 / 250 + 1e-12 ? " ＞ " : " ≦ ") + "1/250";
       }
     }
     if (w.sigma > w.fb + 1e-9 || w.tau > w.fs + 1e-9) w.over = true;
@@ -1869,8 +1879,8 @@ static std::string beamChecksMade(const Document& document, const std::optional<
           sj["status"] = "not_evaluated";
         } else {
           sj["status"] = w.over ? "over" : w.sagOpen ? "not_evaluated" : "within";
-          sj["bending_ratio"] = std::round(w.sigma / w.fb * 100) / 100;
-          sj["shear_ratio"] = std::round(w.tau / w.fs * 100) / 100;
+          sj["bending_ratio"] = ratioRounded(w.sigma / w.fb, 2);
+          sj["shear_ratio"] = ratioRounded(w.tau / w.fs, 2);
           sj["load_kn"] = std::round((w.columnsN + w.wallsN + w.floorN + w.liveN + w.roofN)) / 1000;
           anyOver = anyOver || w.over;
           anyOpen = anyOpen || w.sagOpen;
@@ -1888,11 +1898,11 @@ static std::string beamChecksMade(const Document& document, const std::optional<
       if (worstRatio >= 0) {
         const Span& w = spans[i][worst];
         row["worst_span"] = {{"span_mm", std::round(w.L)}, {"load_kn", std::round(w.columnsN + w.wallsN + w.floorN + w.liveN + w.roofN) / 1000},
-                             {"deflection_ratio", w.sagRatio > 0 ? json(std::round(w.sagRatio * 100) / 100) : json(nullptr)}, {"deflection_open", w.sagOpen}, {"bending", {{"stress", std::round(w.sigma * 100) / 100}, {"allowable", std::round(w.fb * 100) / 100}, {"ratio", std::round(w.sigma / w.fb * 100) / 100}}},
-                             {"shear", {{"stress", std::round(w.tau * 100) / 100}, {"allowable", std::round(w.fs * 100) / 100}, {"ratio", std::round(w.tau / w.fs * 100) / 100}}},
+                             {"deflection_ratio", w.sagRatio > 0 ? json(ratioRounded(w.sagRatio, 2)) : json(nullptr)}, {"deflection_open", w.sagOpen}, {"bending", {{"stress", std::round(w.sigma * 100) / 100}, {"allowable", std::round(w.fb * 100) / 100}, {"ratio", ratioRounded(w.sigma / w.fb, 2)}}},
+                             {"shear", {{"stress", std::round(w.tau * 100) / 100}, {"allowable", std::round(w.fs * 100) / 100}, {"ratio", ratioRounded(w.tau / w.fs, 2)}}},
                              {"deflection", w.sagText}};
         std::string text = head + (wide.L > w.L + 1 ? "（計算した支えの間 " + num(w.L, 0) + " mm。最大の支えの間は " + num(wide.L, 0) + " mm" + (wide.known ? "" : "で未計算") + "）" : "（最大の支えの間 " + num(w.L, 0) + " mm）") + "：曲げ " + num(w.sigma, 2) + (w.sigma <= w.fb ? " ≦ " : " ＞ ") + num(w.fb, 2) + " N/mm²（" +
-                           num(w.sigma / w.fb * 100, 0) + "%）、せん断 " + num(w.tau, 2) + (w.tau <= w.fs ? " ≦ " : " ＞ ") + num(w.fs, 2) + " N/mm²（" + num(w.tau / w.fs * 100, 0) + "%）、" + w.sagText + w.sizeText;
+                           besideLimit(w.sigma / w.fb * 100, 100, 0, w.sigma > w.fb + 1e-9) + "%）、せん断 " + num(w.tau, 2) + (w.tau <= w.fs ? " ≦ " : " ＞ ") + num(w.fs, 2) + " N/mm²（" + besideLimit(w.tau / w.fs * 100, 100, 0, w.tau > w.fs + 1e-9) + "%）、" + w.sagText + w.sizeText;
         if (anyOver) {
           double need = std::ceil(std::max(std::sqrt(6 * w.moment / (r.width * w.fb)), 1.5 * std::max(w.left, w.right) / (r.width * w.fs)) / 30.0) * 30.0;
           if (w.sizeTable)  // lane wood2: the Fb of 集成材 falls with the depth

@@ -28,10 +28,10 @@ struct SourcedValue {
 // No value field: the window asks the source alone (with `what`).
 std::optional<SourcedValue> askSource(QWidget* parent, const QString& title, const QString& what, const QString& sourceLabel,
                                       const QString& previousSource, bool needSource);
-// A choice among `labels` (`current` picked first).
+// A choice among `labels` (`current` picked first). `noSourceFor`: the row that needs no source (「未入力にする」).
 std::optional<SourcedValue> askChoiceWithSource(QWidget* parent, const QString& title, const QString& what, const QString& valueLabel,
                                                 const QStringList& labels, int current, const QString& sourceLabel,
-                                                const QString& previousSource, bool needSource);
+                                                const QString& previousSource, bool needSource, int noSourceFor = -1);
 // A number (`min`..`max`, `decimals`, `suffix`).
 std::optional<SourcedValue> askNumberWithSource(QWidget* parent, const QString& title, const QString& what, const QString& valueLabel,
                                                 double value, double min, double max, int decimals, const QString& suffix,

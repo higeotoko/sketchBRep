@@ -325,7 +325,24 @@ LayerColumn layerColumn(const std::string& heading, const std::vector<Modeler::T
                                     (beside.count(i) ? beside.at(i) : std::string()),
                                 height, left ? 2 : 0));
   }
-  out.items.push_back(wordsOf(gp_Pnt2d(column.X() + side * 0.5 * sp, top + pitch * 0.5), heading, height, left ? 2 : 0));
+  // Lane drawpolish3 (例題J・K 浴室まわり): the insulation of no layer on a line of its own under the name (one long line ran on
+  // over the ユニットバス's outline).
+  const std::string told = "　断熱：";
+  const std::size_t cut = heading.find(told);
+  gp_Pnt2d head(column.X() + side * 0.5 * sp, top + pitch * 0.5);
+  // Lane drawpolish4 (例題K 土台まわり: 「断熱：押出法ポリスチレンフォーム…」 ran on over the wall across the room): a long line of a
+  // column in a room stands over the column's middle.
+  if (!left && cut != std::string::npos) {
+    double letters = 0;
+    for (const unsigned char c : heading.substr(cut)) letters += c < 0x80 ? 0.5 : (c & 0xC0) == 0x80 ? 0.0 : 1.0;
+    if (letters * height > 45.0) head.SetX(head.X() - letters * height * sp / 2);
+  }
+  if (cut == std::string::npos) {
+    out.items.push_back(wordsOf(head, heading, height, left ? 2 : 0));
+  } else {
+    out.items.push_back(wordsOf(head.Translated(gp_Vec2d(0, pitch)), heading.substr(0, cut), height, left ? 2 : 0));
+    out.items.push_back(wordsOf(head, heading.substr(cut + std::string("　").size()), height, left ? 2 : 0));
+  }
   return out;
 }
 
@@ -361,7 +378,7 @@ struct Maker {
   // The insulation's zigzag runs through the whole layer: at these scales it is seen crossing the timbers in the layer (the
   // lintel, the beam, the posts at a jamb), where there is no insulation. Taken off there; a timber's own cross stays.
   void insulationOffMembers() {
-    static const std::set<std::string> kTimbers{"lintel", "window_sill", "eave_beam", "rim_beam", "floor_beam", "roof_beam", "sill", "column", "through_column", "stud", "purlin", "ridge"};
+    static const std::set<std::string> kTimbers{"lintel", "window_sill", "eave_beam", "rim_beam", "floor_beam", "roof_beam", "sill", "floor_girder", "joist", "column", "through_column", "stud", "purlin", "ridge"};
     const gp_Pnt o = spec.frame.Location();
     const gp_Vec n(spec.frame.Direction()), x(spec.frame.XDirection()), y(spec.frame.YDirection());
     const bool plan = spec.kind == draw::ViewKind::Plan;
@@ -430,6 +447,9 @@ struct Maker {
     const gp_Pnt2d mid = upright ? gp_Pnt2d(at, (run.first + run.second) / 2) : gp_Pnt2d((run.first + run.second) / 2, at);
     if (!usage || usage->layers.empty()) {
       view.members.push_back({mid, part + "：構成 未入力（厚さ " + thicknessText(run.second - run.first) + "）"});
+      // Lane drawpolish4 (例題E〜N 土台まわり): the insulation drawn under the boards has its name too.
+      if (const std::string insulation = Modeler::insulationText(o); !insulation.empty() && !upright && part.rfind("床", 0) == 0)
+        view.members.push_back({gp_Pnt2d(mid.X(), run.first - 20.0), "断熱：" + insulation});
       missing.push_back(part);
       return;
     }
@@ -490,10 +510,12 @@ struct Maker {
   }
   void dimension(const gp_Pnt2d& a, const gp_Pnt2d& b, const gp_Vec2d& offset, const std::string& text) { view.dimensions.push_back({a, b, offset, text}); }
   // A height's short line at the window's right edge and its name (▽ as sections mark them).
-  void height(double z, const std::string& words) {
+  // Lane drawpolish3: `from`: its line out from what it is the height of (a window's head at the wall's face), so the mark
+  // does not read as the next drawing's.
+  void height(double z, const std::string& words, std::optional<double> from = std::nullopt) {
     const double v = vOf(z), u = (*spec.window)[2];
     if (v < (*spec.window)[1] || v > (*spec.window)[3]) return;
-    view.items.push_back(lineOf(Pen::Level, gp_Pnt2d(u - 4.0 * sp, v), gp_Pnt2d(u + 6.0 * sp, v)));
+    view.items.push_back(lineOf(Pen::Level, gp_Pnt2d(from ? std::min(*from, u - 4.0 * sp) : u - 4.0 * sp, v), gp_Pnt2d(u + 6.0 * sp, v)));
     Item mark;
     mark.kind = Item::Kind::Polyline;
     mark.pen = Pen::Level;
@@ -813,22 +835,25 @@ std::optional<Foot> foot(const Details& d, const Wall& w, double from, double in
   return f;
 }
 void footRows(const Details& d, const Wall& w, draw::Table& t) {
-  std::string kind, insulated = foundationInsulationWithScope(d.document);
+  std::string insulated = foundationInsulationWithScope(d.document);
+  std::vector<std::string> kinds;  // lane codereview4: every foundation's, not the last one's beside the first one's depth
   for (const Object& root : d.document.objects()) {
     const json plan = json::parse(attr(root, "foundation_plan"), nullptr, false);
     if (!plan.is_object() || !plan.contains("inputs") || !plan.at("inputs").is_object()) continue;
     const json& in = plan.at("inputs");
     const std::string type = in.value("type", std::string("strip"));
-    kind = type == "mat" ? "べた基礎" : type == "pads" ? "独立基礎" : "布基礎";
+    std::string kind = type == "mat" ? "べた基礎" : type == "pads" ? "独立基礎" : "布基礎";
     if (type != "pads") kind += "　立上り 幅 " + mm(in.value("stem_width", 150.0));
     // Lane refcompare3: and what is under the ground, which the drawing's window ends over.
     if (type == "mat") kind += "・耐圧盤 厚 " + mm(in.value("slab_thickness", 150.0));
     else if (type != "pads") kind += "・底盤 幅 " + mm(in.value("footing_width", 450.0)) + " 厚 " + mm(in.value("footing_thickness", 150.0));
+    if (std::find(kinds.begin(), kinds.end(), kind) == kinds.end()) kinds.push_back(kind);
   }
   const std::string sheet = foundationDetailTitle(d.document);
-  if (!kind.empty()) t.rows.push_back({"基礎", kind + (sheet.empty() ? "" : "（寸法・配筋は" + sheet + "）")});
+  for (const std::string& kind : kinds) t.rows.push_back({"基礎", kind + (sheet.empty() ? "" : "（寸法・配筋は" + sheet + "）")});
   if (const auto depth = foundationDepth(d.document)) {
-    if (depth->ground && depth->bottom < *depth->ground) t.rows.push_back({"根入れ深さ", mm(*depth->ground - depth->bottom) + "（GL から基礎の下端まで）"});
+    if (foundationDepthsDiffer(d.document)) t.rows.push_back({"根入れ深さ", "基礎ごとに違う（基礎の詳細図・基礎伏図）"});
+    else if (depth->ground && depth->bottom < *depth->ground) t.rows.push_back({"根入れ深さ", mm(*depth->ground - depth->bottom) + "（GL から基礎の下端まで）"});
     t.rows.push_back({"基礎の下（地業）", groundWorkWords(d.document)});
   }
   if (!insulated.empty()) t.rows.push_back({"基礎断熱", insulated});
@@ -923,7 +948,11 @@ std::optional<PartialDetail> bath(const Details& d) {
             i.legend = "ユニットバスの外形（品番の寸法）";
             view.items.push_back(std::move(i));
           }
-          view.members.push_back({gp_Pnt2d(u0 + (u1 - u0) * 0.75, v), "ユニットバス " + (p ? p->size : std::string("品番 未確認"))});
+          // Lane drawpolish3: led to its own outline over the floor (at the floor's line the words read as the floor's), and the
+          // floor's finish is not told under it.
+          view.members.erase(std::remove_if(view.members.begin(), view.members.end(), [](const auto& k) { return k.text.find(" 床の仕上げ") != std::string::npos; }),
+                             view.members.end());
+          view.members.push_back({past ? gp_Pnt2d(u0, v + (top - v) * 0.3) : gp_Pnt2d(u1, v + (top - v) * 0.3), "ユニットバス " + (p ? p->size : std::string("品番 未確認"))});
           const double yd = 520.0;
           if (const auto faces = outlineOf(d.document, *w.object, f->m.spec.frame).along(false, yd); !faces.empty() && u0 > faces.back().second + 1)
             f->m.dimension(gp_Pnt2d(faces.back().second, yd), gp_Pnt2d(u0, yd), gp_Vec2d(0, 4.0 * scale), mm(u0 - faces.back().second));
@@ -931,6 +960,7 @@ std::optional<PartialDetail> bath(const Details& d) {
         t.rows.push_back({"ユニットバス", p ? (family ? family->maker + " " + (p->label.rfind(family->series, 0) == 0 ? std::string() : family->series + " ") : std::string()) + p->label : std::string("未入力")});
         if (p && p->installW > 0) t.rows.push_back({"据付必要寸法", mm(p->installW) + "×" + mm(p->installD) + " 以上（製造者の値）"});
         if (family) t.notes.push_back("ユニットバスの寸法の出どころ：" + fixtureSourceText(*family));
+        t.notes.push_back("要確認：ユニットバスの下の床（床板・大引・根太）を張るか、基礎の上に脚で据えるか（モデルの床は浴室の下も通っています）。");
         t.notes.push_back("ユニットバスは外形の寸法だけを描いています。床下の脚・排水・点検口の位置は製造者の施工図によります。");
       } else {
         const RoomFinish r = d.finishOf(*b.room);
@@ -991,10 +1021,10 @@ std::optional<PartialDetail> window(const Details& d) {
     low.members(gp_Pnt2d(0, 0), kMembers);
     namedParts(top);
     namedParts(low);
-    top.height(head, "窓の上端 " + fromFloor(head));
-    low.height(best->bottom, "窓の下端 " + fromFloor(best->bottom));
     const auto faces = outlineOf(d.document, *w.object, top.spec.frame).along(false, 190.0);
     const double f0 = faces.empty() ? -90.0 : faces.front().first, f1 = faces.empty() ? 90.0 : faces.back().second;
+    top.height(head, "窓の上端 " + fromFloor(head), f1 + 2.0 * sp);
+    low.height(best->bottom, "窓の下端 " + fromFloor(best->bottom), f1 + 2.0 * sp);
     top.breakLine(gp_Pnt2d(f0, kBeyond), gp_Pnt2d(f1, kBeyond));
     top.breakLine(gp_Pnt2d(f0, -kInto), gp_Pnt2d(f1, -kInto));
     low.breakLine(gp_Pnt2d(f0, kInto), gp_Pnt2d(f1, kInto));
@@ -1019,7 +1049,8 @@ std::optional<PartialDetail> window(const Details& d) {
       p.insulation = true;
       p.withoutSite = true;
       const bool wallOnRight = sign * w.along.Dot(gp_Vec(right)) > 0;
-      p.window = std::array<double, 4>{wallOnRight ? -kInto : -kBeyond, -kOut - 40.0, wallOnRight ? kBeyond : kInto, kIn - 40.0};
+      // Lane drawpolish4 (例題K: a wall meeting the jamb, with a door beside it): of what stands on the room's side a stub only.
+      p.window = std::array<double, 4>{wallOnRight ? -kInto : -kBeyond, -kOut - 40.0, wallOnRight ? kBeyond : kInto, std::min(kIn - 40.0, f1 + 45.0)};
       return std::pair{Maker{d, sp, p, {}}, wallOnRight};
     };
     auto a = jamb(-1.0), b = jamb(1.0);
@@ -1053,7 +1084,7 @@ std::optional<PartialDetail> window(const Details& d) {
     const double dv = -kInto - 16.0 * sp - kInto;
     place(view, std::move(low.view), 0, dv);
     title(0, dv - kBeyond - 9.0 * sp, "下枠まわり（断面）");
-    const double du = kIn + 44.0 * sp + kBeyond, jv = -40.0;
+    const double du = kIn + 56.0 * sp + kBeyond, jv = -40.0;  // clear of the heights' words
     place(view, std::move(leftJamb.view), du, jv);
     place(view, std::move(rightJamb.view), du + kInto + 14.0 * sp + kInto, jv);
     // Lane refcompare4: the window's height and width across the breaks, and the wall's faces from the line.

@@ -25,6 +25,8 @@
 #include <QWidget>
 #include <QLabel>
 #include <gp_Ax3.hxx>
+#include <gp_Pnt2d.hxx>
+#include <gp_Vec2d.hxx>
 #include <Quantity_Color.hxx>
 
 #include <AIS_InteractiveContext.hxx>
@@ -40,6 +42,7 @@
 #include <V3d_Viewer.hxx>
 
 #include "sbr/display/DisplayMesh.h"
+#include "sbr/doc/Fixtures.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/snap/Inference.h"
 
@@ -155,6 +158,10 @@ class Viewport : public QWidget {
   // Direction the camera looks in.
   gp_Dir viewDirection() const;
   std::optional<doc::ObjectId> pickObject(const QPoint& pos);
+  // Lane uxwalk1: in a plan, the fixture whose shape lies under the cursor; and whether an object is of a timber frame.
+  std::optional<doc::ObjectId> fixtureAt(const QPoint& pos) const;
+  bool inFrame(const doc::ObjectId& id) const;
+  bool frameUnderFloor(const doc::ObjectId& id) const;  // of a frame, and wholly under the plan's floor (joists, sills)
   // Face or edge under the cursor (PickMode::Elements).
   std::optional<ElementRef> pickElement(const QPoint& pos, bool throughFaces = false);  // throughFaces: a frame's edge behind a face too
   // Face or edge under the cursor whatever the tool's pick mode (the
@@ -238,6 +245,8 @@ class Viewport : public QWidget {
   // shows everything again; removing the plan cut does that too.
   void setPlanFloor(std::optional<double> z, double depth = 400.0);
   std::optional<double> planFloor() const { return planFloorZ_; }
+  // Lane trialwalk2: a shape with faces the plan shown leaves out: wholly above its cut, or of the storeys below its floor.
+  bool outOfPlan(const doc::Object& o) const;
   // One storey only (docs/97 N-09, docs/120): solids starting more than 300 under `floor`, or at
   // `ceiling` minus 300 and above (the floor and roof of the storey above), are not shown.
   // nullopt: every storey. The model is not changed.
@@ -303,6 +312,10 @@ class Viewport : public QWidget {
   // The label shown (empty when none), where (logical pixels) and the point
   // it names.
   QString snapTip() const { return snapTipText_; }
+  // Lane modeltools1: the size being drawn (or the number being typed), in the same label by the cursor: the eyes stay
+  // where the hand is. Empty: none.
+  void setTipValue(const QString& value);
+  QString tipValue() const { return tipValue_; }
   QRect snapTipRect() const { return snapTipRect_; }
   gp_Pnt snapTipPoint() const { return snapTipPoint_; }
   // Schedules a repaint (coalesced); renderNow() draws immediately.
@@ -374,6 +387,9 @@ class Viewport : public QWidget {
   std::optional<gp_Pnt> lastWheelAnchor() const;
   QString lastWheelAnchorSource() const { return QString::fromLatin1(wheel_.source); }
   void fitObjects(const std::vector<doc::ObjectId>& ids);
+  // Lane trialwalk1: a flat outline made by numbers with one corner in the view at most looks as if nothing had been made:
+  // shows everything then; true when it did.
+  bool fitWhenOutOfView(const doc::ObjectId& id);
   // Lane smalltools: the view fitted to a box (the interference check goes to an overlap).
   void fitBox(const Bnd_Box& box);
   void storeCamera(doc::CameraState& state) const;
@@ -413,6 +429,8 @@ class Viewport : public QWidget {
   void measurementText(const QString& text);
   void measurementBackspace();
   void measurementCommit();
+  // Lane modeltools1: the view is clicked with a tool: a number typed and not entered is not for what comes after.
+  void aboutToClick();
   void escapePressed();
   void focusRequested(const QPoint& pos);
   // A click / key went to the tool (its state may have changed).
@@ -719,6 +737,15 @@ class Viewport : public QWidget {
   std::optional<StoreyShown> storey_;
   bool outsideStorey(const doc::Object& o, const std::optional<StoreyShown>& storey) const;
   double planFloorDepth_ = 400.0;
+  // Lane uxwalk1: what stands on the plan's storey, and a fixture there as its shape lies.
+  struct PlanFixture {
+    const doc::FixtureProduct* product;
+    gp_Pnt2d at;
+    gp_Vec2d front;
+  };
+  bool onPlanStorey(double z) const;
+  std::optional<PlanFixture> fixtureInPlan(const doc::Object& o) const;
+  static gp_Vec2d planWay(const doc::Object& o, const char* key, const gp_Vec2d& otherwise, const gp_Trsf& world);
   bool belowPlanFloor(const doc::Object& o) const;
   void resyncForPlanFloor(std::optional<double> before, double depthBefore);
   Handle(AIS_Shape) snapMarker_;
@@ -728,6 +755,9 @@ class Viewport : public QWidget {
   Handle(AIS_Shape) gripOutline_;
   QLabel* snapTip_ = nullptr;  // a tooltip window letting the mouse through
   QString snapTipText_;
+  QString tipValue_;
+  std::optional<QPoint> snapTipFrom_;  // where the line being drawn starts, on screen
+  void placeTip();
   QRect snapTipRect_;
   gp_Pnt snapTipPoint_;
   mutable QPoint snapCursor_;  // the cursor of the last snap() query
@@ -754,6 +784,7 @@ class Viewport : public QWidget {
   bool underGround_ = false;
   enum class Drag { None, Orbit, Pan } drag_ = Drag::None;
   bool leftInCameraDrag_ = false;  // left pressed during a middle-button drag
+  std::optional<QPoint> drawPress_;  // lane modeltools1: the press that began a drawing, held: let go elsewhere, the next click
   QPoint lastDragPos_;
   gp_Pnt orbitPivot_;
 

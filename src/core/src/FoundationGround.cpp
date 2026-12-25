@@ -43,6 +43,14 @@ std::optional<double> lowestGroundZ(const Document& document) {
   return *boundary->ground->datumZ + study.lowMm;
 }
 
+// Lane sheeteyes1: the highest one, for the 立上り's height over the ground (告示1347号 第一 第3項三号「立上り部分の高さは地上部分で」).
+std::optional<double> highestGroundZ(const Document& document) {
+  const GroundLevelStudy study = groundLevelStudy(document);
+  const auto& boundary = document.settings().siteBoundary;
+  if (!study.report || !boundary || !boundary->ground || !boundary->ground->datumZ) return std::nullopt;
+  return *boundary->ground->datumZ + study.highMm;
+}
+
 // Lane pile2: the plan's piles (nullptr: none).
 const PilePlan* pilesOf(const std::vector<PilePlan>& plans, const std::string& foundation) {
   for (const PilePlan& p : plans)
@@ -598,7 +606,7 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
     }
     study.hasFoundation = true;
     const bool mat = type == "mat";
-    double bottom = 1e300;
+    double bottom = 1e300, inner = 1e300;  // lane codereview4: inner: the ground beams' under the inside, not the edge's 根入れ
     if (manifest.contains("parts") && manifest.at("parts").is_object())
       for (const auto& [id, stamp] : manifest.at("parts").items()) {
         (void)stamp;
@@ -614,7 +622,9 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
         if (b.IsVoid()) continue;
         double x0, y0, z0, x1, y1, z1;
         b.Get(x0, y0, z0, x1, y1, z1);
-        bottom = std::min(bottom, z0);
+        const auto role = p->attributes.find("kind");
+        (role != p->attributes.end() && role->second == "foundation_ground_beam" ? inner : bottom) =
+            std::min(role != p->attributes.end() && role->second == "foundation_ground_beam" ? inner : bottom, z0);
       }
     const double top = manifest.value("top_z", 0.0);
     rows.push_back({part, "種類", (mat ? "べた基礎（鉄筋コンクリート造）" : "布基礎（鉄筋コンクリート造）") + withPiles,
@@ -626,10 +636,14 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
                                      : atLeast(*g.allowableKNm2 >= 30.0)});
     const double stemWidth = in.value("stem_width", 150.0);
     rows.push_back({part, "立上りの厚さ", mm(stemWidth), "第3項三号：120 mm 以上", atLeast(stemWidth >= 120.0 - 1e-6)});
-    if (gl)
-      rows.push_back({part, "立上りの地上部分の高さ", mm(top - *gl) + "（GL から立上りの天端まで）", "第3項三号：300 mm 以上",
-                      atLeast(top - *gl >= 300.0 - 1e-6)});
-    else
+    if (gl) {
+      const double highest = std::max(*gl, highestGroundZ(document).value_or(*gl));
+      std::string words = mm(top - *gl) + "（GL から立上りの天端まで）";
+      if (highest > *gl + 1) words += "。地盤の高い所（GL+" + number(std::round(highest - *gl)) + "）では " + mm(std::round(top - highest));
+      const bool fromGl = top - *gl >= 300.0 - 1e-6, everywhere = top - highest >= 300.0 - 1e-6;
+      // under it only where the ground stands higher than GL: how the ground is finished there is for the person to say
+      rows.push_back({part, "立上りの地上部分の高さ", words, "第3項三号：300 mm 以上", fromGl && !everywhere ? "要確認" : atLeast(fromGl)});
+    } else
       rows.push_back({part, "立上りの地上部分の高さ", "GL が未入力", "第3項三号：300 mm 以上", "未入力"});
     const double slab = mat ? in.value("slab_thickness", 150.0) : in.value("footing_thickness", 150.0);
     const double minSlab = mat ? 120.0 : 150.0;
@@ -647,6 +661,7 @@ FoundationGroundStudy foundationGroundStudy(const Document& document) {
       if (lowest < *gl - 1)
         words += depth >= 0 ? "。地盤の低い所（GL−" + number(*gl - lowest) + "）では " + mm(depth)
                             : "。地盤の低い所（GL−" + number(*gl - lowest) + "）では基礎の底が地盤より " + mm(-depth) + " 高い";
+      if (inner < bottom - 1) words += "。内部の地中梁の底は GL から " + mm(*gl - inner) + "（外周の根入れには数えない）";
       rows.push_back({part, "根入れの深さ", words, depthRule, atLeast(depth >= minDepth - 1e-6)});
       rows.push_back({part, "凍結深度との比較", mm(depth), "第3項四号：凍結深度よりも深くする（又は凍上を防ぐ措置）",
                       g.frostDepthMm ? atLeast(depth >= *g.frostDepthMm - 1e-6) : "未入力"});
@@ -878,8 +893,10 @@ std::optional<draw::View> foundationDetailView(const Document& document) {
   const double namesAt = stemDim + 250;
   if (!mat) {
     const double fw = in.value("footing_width", 450.0), ft = in.value("footing_thickness", 150.0);
-    line(Pen::Text, P(fw / 2 - 60, base - ft / 2), P(namesAt - 20, base - ft / 2));
-    note(P(namesAt, base - ft / 2), "底盤（鉄筋コンクリート造）");
+    // (lane drawpolish3: over the bars, not on the end bar's dot)
+    const double footAt = base - std::min(30.0, ft / 5);
+    line(Pen::Text, P(fw / 2 - 40, footAt), P(namesAt - 20, footAt));
+    note(P(namesAt, footAt), "底盤（鉄筋コンクリート造）");
   }
   // A quarter down the stem, clear of its height's value (written at the dimension's middle).
   const double stemAt = top - (top - base) / 4;
