@@ -1869,6 +1869,10 @@ int drawingThreads() {
 }
 void setDrawingThreads(int threads) { gDrawingThreads.store(std::max(0, threads)); }
 
+namespace {
+// `count` views, `make(k)` each, on threads of their own as Baton says; false (nothing made) without a worker program.
+bool inBatch(memo::Store* store, std::size_t count, const std::function<void(std::size_t)>& make);
+}  // namespace
 int prepareHiddenLines(const doc::Document& document, const std::vector<ViewSpec>& specs) {
   memo::Store* const store = memo::current();
   const int threads = drawingThreads();
@@ -1882,33 +1886,53 @@ int prepareHiddenLines(const doc::Document& document, const std::vector<ViewSpec
     batch.push_back(&spec);
   }
   if (batch.size() < 2) return 0;
-  SBR_PROBE("hidden lines at once");
   const int madeBefore = store->counts.hiddenLinesMade;
+  // Kept in the store as ever (asked for again below, it is given).
+  if (!inBatch(store, batch.size(), [&](std::size_t k) { (void)makeView(document, *batch[k]); })) return 0;
+  return store->counts.hiddenLinesMade - madeBefore;
+}
+
+std::vector<Result<View>> makeViews(const std::vector<std::pair<const doc::Document*, ViewSpec>>& asked) {
+  std::vector<std::optional<Result<View>>> made(asked.size());
+  memo::Store* const store = memo::current();
+  if (drawingThreads() > 1 && asked.size() > 1 && store && !tBatch)
+    (void)inBatch(store, asked.size(), [&](std::size_t k) { made[k] = makeView(*asked[k].first, asked[k].second); });
+  std::vector<Result<View>> out;
+  out.reserve(asked.size());
+  for (std::size_t k = 0; k < asked.size(); ++k)  // not made in the batch (none, or it failed there): made here, or fails here
+    out.push_back(made[k] ? std::move(*made[k]) : makeView(*asked[k].first, asked[k].second));
+  return out;
+}
+
+namespace {
+bool inBatch(memo::Store* store, std::size_t count, const std::function<void(std::size_t)>& make) {
+  SBR_PROBE("hidden lines at once");
   detail::WorkerPool* const pool = detail::workersOf(*store);
-  if (!pool) return 0;  // no worker program: each view as ever, one after another
-  Baton baton(batch.size());
+  if (!pool) return false;  // no worker program: each view as ever, one after another
+  Baton baton(count);
   std::vector<std::thread> views;
-  for (std::size_t k = 0; k < batch.size(); ++k)
+  for (std::size_t k = 0; k < count; ++k)
     views.emplace_back([&, k] {
       memo::Borrow borrowed(store);
       InBatch mine{&baton, pool, k};
       tBatch = &mine;
       baton.waitFor(k);
       try {
-        (void)makeView(document, *batch[k]);  // kept in the store as ever (asked for again below, it is given)
+        make(k);
       } catch (...) {
         // Not kept: made again where it is asked for, and fails there as it would have.
       }
       tBatch = nullptr;
       if (!mine.handedOver) {  // made whole in its first turn (its hidden lines kept, or none): its second turn is empty
         baton.pass(k + 1);
-        baton.waitFor(batch.size() + k);
+        baton.waitFor(count + k);
       }
-      baton.pass(batch.size() + k + 1);
+      baton.pass(count + k + 1);
     });
   for (std::thread& t : views) t.join();
-  return store->counts.hiddenLinesMade - madeBefore;
+  return true;
 }
+}  // namespace
 
 // Section cut marks (docs/132), plans only: the marks of spec.cutMarks on the view. Nothing else of a view is made of
 // the cut marks (they are added to it, and left out again of a view cut to a window: clipToWindow).

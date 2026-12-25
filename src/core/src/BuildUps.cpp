@@ -65,7 +65,7 @@ std::map<ObjectId, std::string> ceilingCodes(const Document& document) {
   return out;
 }
 
-BuildUps buildUps(const Document& document) {
+static BuildUps buildUpsMade(const Document& document) {
   BuildUps out;
   // One build-up, one symbol: a build-up any outer wall has is an outer wall's wherever it is (the wall between a room and the
   // one-storey roof beside it, a curved one), so the rest of the same walls are never listed again as inner ones.
@@ -165,6 +165,9 @@ BuildUps buildUps(const Document& document) {
   }
   for (BuildUp& b : ceilingRows) out.list.push_back(std::move(b));
   return out;
+}
+BuildUps buildUps(const Document& document) {  // lane perf7: worked out once while the model stays
+  return document.kept<BuildUps>("build_ups", [&] { return buildUpsMade(document); });
 }
 
 draw::Table buildUpTable(const Document& document) {

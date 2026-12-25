@@ -1284,7 +1284,9 @@ std::string upperColumnBeamChecks(const Document& document) {
 constexpr double kLongSpanMm = 4000;
 // Lane member1: `snow` and `out` only add to what is worked out (the snow beside G + P, the spans' forces told); the report is as before.
 static std::string beamChecksMade(const Document& document, const std::optional<BeamSnow>& snow, std::vector<BeamSpanForces>* out);
-std::string allBeamChecks(const Document& document) { return beamChecksMade(document, std::nullopt, nullptr); }
+std::string allBeamChecks(const Document& document) {  // lane perf7: worked out once while the model stays
+  return document.kept<std::string>("all_beam_checks", [&] { return beamChecksMade(document, std::nullopt, nullptr); });
+}
 std::vector<BeamSpanForces> beamSpanForces(const Document& document, const std::optional<BeamSnow>& snow) {
   std::vector<BeamSpanForces> out;
   beamChecksMade(document, snow, &out);

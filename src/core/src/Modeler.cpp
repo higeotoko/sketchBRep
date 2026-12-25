@@ -14367,6 +14367,8 @@ std::vector<std::vector<gp_Pnt>> Modeler::parapetOutlines(const Document& docume
 }
 
 std::vector<RoomInfo> Modeler::roomsIn(const Document& document_) {
+  // Lane perf7: 40 places ask, every view of a drawing set among them: worked out once while the model stays.
+  return document_.kept<std::vector<RoomInfo>>("rooms_in", [&] {
   std::vector<RoomInfo> out;
   std::map<double, StoreyRegions> storeys;
   for (const Object& o : document_.objects()) {
@@ -14393,6 +14395,7 @@ std::vector<RoomInfo> Modeler::roomsIn(const Document& document_) {
     out.push_back(std::move(info));
   }
   return out;
+  });
 }
 
 const std::vector<FloorRatioPart>& floorRatioParts() {

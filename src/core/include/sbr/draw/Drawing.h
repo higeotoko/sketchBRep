@@ -495,6 +495,10 @@ DrawingsKept drawingsKept(const ViewCache& cache);
 // every bit those of the view made alone. Gives how many hidden lines were worked out. Nothing is done (each view is made
 // when asked for, one after another, as before) with drawingThreads() 1 or no worker program.
 int prepareHiddenLines(const doc::Document& document, const std::vector<ViewSpec>& specs);
+// Lane perf7 (docs/lanes/perf7.md): views each of a document of its own (a part of the model: the 展開図's looks), made as
+// makeView makes them, in the order given, their hidden lines at once as prepareHiddenLines does (under the same conditions;
+// else one after another). The documents must stay as they are while this runs.
+std::vector<Result<View>> makeViews(const std::vector<std::pair<const doc::Document*, ViewSpec>>& asked);
 // How many at once: set (setDrawingThreads, 0: not set), else the environment's SBR_DRAWING_THREADS, else the cores less
 // one (at most 16). 1: one after another (no worker is started). The workers: this less one.
 int drawingThreads();

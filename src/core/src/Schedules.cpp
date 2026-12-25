@@ -642,7 +642,11 @@ bool namedAsVoid(const std::string& roomName) {
   return false;
 }
 
-RoomSchedule roomSchedule(const Document& document) {
+static RoomSchedule roomScheduleMade(const Document& document);
+RoomSchedule roomSchedule(const Document& document) {  // lane perf7: worked out once while the model stays
+  return document.kept<RoomSchedule>("room_schedule", [&] { return roomScheduleMade(document); });
+}
+static RoomSchedule roomScheduleMade(const Document& document) {
   RoomSchedule out;
   for (const RoomInfo& r : Modeler::roomsIn(document)) {
     RoomRow row = makeRoomRow(document, r);
@@ -7464,7 +7468,7 @@ static std::vector<TopoDS_Shape> coversOver(const Document& document, double flo
   return out;
 }
 
-static AreaTable measureAreas(const Document& document, detail::AreaGeometry* evidence = nullptr) {
+static AreaTable measureAreasMade(const Document& document, detail::AreaGeometry* evidence) {
   AreaTable out;
   const RoomSchedule rooms = roomSchedule(document);
   std::vector<FloorLevel> levels = document.settings().levels;
@@ -8337,6 +8341,17 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
   (void)stairsArriving;
   return out;
 }
+// Lane perf7: the table, the floors' extents and the 求積図 of one making (the shapes are read only).
+static AreaTable measureAreas(const Document& document, detail::AreaGeometry* evidence = nullptr) {
+  using Measured = std::pair<AreaTable, detail::AreaGeometry>;
+  const auto measured = document.kept<std::shared_ptr<const Measured>>("measured_areas", [&] {
+    auto made = std::make_shared<Measured>();
+    made->first = measureAreasMade(document, &made->second);
+    return std::shared_ptr<const Measured>(std::move(made));
+  });
+  if (evidence) *evidence = measured->second;
+  return measured->first;
+}
 
 // Lane permitspeed: kept with the document (Document::kept): the permit workflow's stages ask for it 7-16 times each.
 AreaTable areaTable(const Document& document) {
@@ -8674,7 +8689,7 @@ std::vector<FireRoomRow> fireRoomVentilation(const Document& document) {
   return out;
 }
 
-std::vector<VentilationPathRow> ventilationPaths(const Document& document) {
+static std::vector<VentilationPathRow> ventilationPathsMade(const Document& document) {
   std::vector<VentilationPathRow> out;
   const auto devices = Modeler::devicesIn(document);
   if (devices.empty()) return out;
@@ -8829,6 +8844,9 @@ std::vector<VentilationPathRow> ventilationPaths(const Document& document) {
     out.push_back(std::move(row));
   }
   return out;
+}
+std::vector<VentilationPathRow> ventilationPaths(const Document& document) {  // lane perf7: worked out once while the model stays
+  return document.kept<std::vector<VentilationPathRow>>("ventilation_paths", [&] { return ventilationPathsMade(document); });
 }
 
 namespace {
@@ -10268,6 +10286,27 @@ struct DrawingSetCache {
     // block): the AI lists a sheet's words and checks it one call after the other.
     std::shared_ptr<const DrawingSet> last;
     std::string lastKey;
+    // Lane perf7: the sets made before it of the same model (the AI looks at submit, then construction, then submit again),
+    // the last used at the end; dropped with `last` when the model or a setting changes.
+    std::vector<std::pair<std::string, std::shared_ptr<const DrawingSet>>> earlier;
+    // The set of that key when it is kept: made the last one again.
+    std::shared_ptr<const DrawingSet> take(const std::string& key) {
+      if (last && lastKey == key) return last;
+      for (auto it = earlier.begin(); it != earlier.end(); ++it) {
+        if (it->first != key) continue;
+        const auto found = std::move(*it);
+        earlier.erase(it);
+        keep(found.first, found.second);
+        return last;
+      }
+      return nullptr;
+    }
+    void keep(const std::string& key, std::shared_ptr<const DrawingSet> set) {
+      if (last && lastKey != key) earlier.emplace_back(lastKey, std::move(last));
+      if (earlier.size() > 2) earlier.erase(earlier.begin());  // three in all: a set of a house is tens of MB
+      last = std::move(set);
+      lastKey = key;
+    }
     std::uint64_t used = 0;
   };
   std::mutex entries;
@@ -10432,6 +10471,7 @@ std::string broughtUpTo(DrawingSetCache::Entry& c, const Document& document, con
     c.model = std::make_shared<const Document>(document);
     c.settings = now;
     c.last.reset();
+    c.earlier.clear();
   }
   return wholeKeyOf(c, document, given);
 }
@@ -10507,13 +10547,13 @@ Result<DrawingSet> drawingSet(const Document& document, const DrawingSetSpec& gi
   DrawingSetCache::Entry& c = *entry;
   std::lock_guard<std::mutex> cacheBusy(c.busy);
   const std::string wholeKey = broughtUpTo(c, document, given);
-  if (c.last && c.lastKey == wholeKey) return *c.last;
+  if (const auto set = c.take(wholeKey)) return *set;
   // Lane perfdrawings2: the views of this model as made before, by their whole spec; of the views made again, the hidden
   // lines, cuts and papers that are made of the same things (draw::ViewReplay, DrawMemo.h).
   draw::ViewReplay replay(c.views, std::to_string(c.viewsGeneration), &document);
   const std::string planKey = planKeyOf(c, document, given);
   Result<DrawingSet> made = drawingSetMade(document, given, &planKey);
-  if (made) c.last = std::make_shared<const DrawingSet>(*made), c.lastKey = wholeKey;
+  if (made) c.keep(wholeKey, std::make_shared<const DrawingSet>(*made));
   else c.last.reset();
   return made;
 }
@@ -10566,7 +10606,7 @@ Result<DrawingSetSheet> drawingSetSheet(const Document& document, const DrawingS
     std::lock_guard<std::mutex> cacheBusy(c.busy);
     const std::shared_ptr<const DrawingSet> before = c.last;  // of the model as it was, for the name of a number
     const std::string wholeKey = broughtUpTo(c, document, given);
-    if (c.last && c.lastKey == wholeKey) return fromSet(*c.last);
+    if (const auto set = c.take(wholeKey)) return fromSet(*set);
     std::string name = wanted;
     bool byNumber = false;
     if (before)
@@ -11343,6 +11383,18 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     planned.insert(planned.begin() + 1, std::move(p));
   }
   // docs/289: the timber framing plans (伏図) when the frame has members under their tags.
+  if (!only && !enough()) {  // lane perf7: their hidden lines at once, as the other drawings' (asked for below, each by the same spec)
+    std::vector<draw::ViewSpec> framingViews;
+    for (const char* preset : {"foundation", "first_floor", "second_floor", "roof"})
+      if (const auto whole = draw::framingView(document, preset, "", false, {}))
+        for (const draw::ViewSpec& sheet : draw::detail::roofFramingSheets(document, *whole)) {
+          draw::ViewSpec at = markedAtScale(sheet, sheetScaleFor(chosenScales, "framing", sheet.title, spec.scale));
+          at.forWork = spec.purpose == kConstructionPurpose;
+          at.workInFull = construction;
+          framingViews.push_back(std::move(at));
+        }
+    draw::prepareHiddenLines(document, framingViews);
+  }
   if (!enough())
   for (const char* preset : {"foundation", "first_floor", "second_floor", "roof"}) {
     const auto whole = draw::framingView(document, preset, "", false, {});

@@ -32,6 +32,9 @@ struct SheetFinding {
 
 // At most `limit` findings, in the order above (per kind).
 std::vector<SheetFinding> checkSheet(const Sheet& sheet, std::size_t limit = 200);
+// Lane perf7: every finding of each sheet with asked[i] != 0 (the others empty), in the sheets' order; several sheets at once
+// (drawingThreads): a sheet is only read, and nothing is shared.
+std::vector<std::vector<SheetFinding>> checkSheets(const std::vector<Sheet>& sheets, const std::vector<char>& asked);
 const char* penName(Pen pen);
 
 // Whether a proposed text item has 'gap' of paper space around it, clear of text and lines.

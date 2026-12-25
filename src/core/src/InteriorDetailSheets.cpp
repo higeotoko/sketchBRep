@@ -421,13 +421,18 @@ std::vector<std::pair<double, double>> without(double a, double b, std::vector<s
   return out;
 }
 
-Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& look, bool ceilingMark) {
+// The view of one look: how it is looked at (`earth`, `sunk`: the 土間 along it).
+draw::ViewSpec lookSpec(const House& house, const Room& r, const InteriorLook& look) {
+  const EarthFloorShape* earth = house.earthIn(r);
+  return specOf(r, look, earth && !earthAlong(*earth, r, look).empty() ? earth->top() - 60.0 : 1e300);
+}
+// `made`: its view (lookSpec of partSeen), made with the others' (lane perf7).
+Result<Drawn> drawLook(const House& house, const Room& r, const InteriorLook& look, bool ceilingMark, Result<draw::View> made) {
   using R = Result<Drawn>;
   const Document& document = house.document;
   const EarthFloorShape* earth = house.earthIn(r);
   const auto sunk = earth ? earthAlong(*earth, r, look) : std::vector<std::pair<double, double>>();
-  const draw::ViewSpec spec = specOf(r, look, sunk.empty() ? 1e300 : earth->top() - 60.0);
-  auto made = draw::makeView(partSeen(house, r, look, spec), spec);
+  const draw::ViewSpec spec = lookSpec(house, r, look);
   if (!made) return R::failure(made.error());
   Drawn out;
   out.view = std::move(*made);
@@ -1254,8 +1259,19 @@ static std::vector<InteriorDetailSheet> sheetsMade(const Document& document, con
       if (p.room.level != level) continue;
       Kept k{&p, {}, {}, false};
       std::vector<std::string> missed;
+      // Lane perf7: the room's looks at once (their hidden lines in the workers), each of the part of the model it sees.
+      std::vector<std::pair<Document, draw::ViewSpec>> seen;
       for (const InteriorLook& l : p.looks) {
-        auto d = drawLook(house, p.room, l, true);
+        draw::ViewSpec at = lookSpec(house, p.room, l);
+        Document part = partSeen(house, p.room, l, at);
+        seen.emplace_back(std::move(part), std::move(at));
+      }
+      std::vector<std::pair<const Document*, draw::ViewSpec>> asked;
+      for (const auto& [part, at] : seen) asked.emplace_back(&part, at);
+      std::vector<Result<draw::View>> views = draw::makeViews(asked);
+      for (std::size_t n = 0; n < p.looks.size(); ++n) {
+        const InteriorLook& l = p.looks[n];
+        auto d = drawLook(house, p.room, l, true, std::move(views[n]));
         if (!d) {
           problems.push_back(p.room.info.name + " " + kLetters[l.side] + "：" + d.error());
           continue;

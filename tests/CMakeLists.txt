@@ -174,6 +174,7 @@ add_executable(sbr_core_tests
   test_perf4.cpp  # lane perf4 (docs/lanes/perf4.md)
   test_perf5.cpp  # lane perf5 (docs/lanes/perf5.md)
   test_perf6.cpp  # lane perf6 (docs/lanes/perf6.md)
+  test_perf7.cpp  # lane perf7 (docs/lanes/perf7.md)
   ExampleHouse.cpp  # lane perf4: the example houses made once for the suite
   test_wallmove.cpp  # lane wallmove (docs/lanes/wallmove.md)
   test_pointref.cpp  # lane pointref (docs/lanes/pointref.md)
@@ -327,7 +328,7 @@ target_link_libraries(sbr_core_tests PRIVATE sbr::core nlohmann_json::nlohmann_j
 # Lane perfdrawings3: the hidden lines worked out in processes of their own (sbr_cli --hlr-job), when sbr_cli is built.
 if(TARGET sbr_cli)
   add_dependencies(sbr_core_tests sbr_cli)
-  set_source_files_properties(test_perfdrawings3.cpp test_perf5.cpp PROPERTIES COMPILE_DEFINITIONS SBR_HLR_WORKER_PATH="$<TARGET_FILE:sbr_cli>")
+  set_source_files_properties(test_perfdrawings3.cpp test_perf5.cpp test_perf7.cpp PROPERTIES COMPILE_DEFINITIONS SBR_HLR_WORKER_PATH="$<TARGET_FILE:sbr_cli>")
 endif()
 if(SBR_WITH_OPENNURBS)
   # The 3DM import report tests write their fixture with openNURBS itself.

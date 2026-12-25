@@ -10358,12 +10358,16 @@ const std::vector<CommandDef>& commands() {
          const auto contents = a.value("content", true) ? doc::checkDrawingSetContents(m.document(), *set)
                                                         : std::vector<doc::DrawingSetFinding>{};
          const auto tally = [&](const std::string& severity) { ++(severity == "error" ? errors : warnings); };
+         std::vector<char> asked(set->sheets.size(), 1);
+         for (std::size_t i = 0; i < set->sheets.size(); ++i)
+           asked[i] = wanted.empty() || wanted == set->numbers[i] || wanted == std::to_string(i + 1) || wanted == set->names[i];
+         const auto ofSheets = draw::checkSheets(set->sheets, asked);  // lane perf7: several at once
          for (std::size_t i = 0; i < set->sheets.size(); ++i) {
-           if (!wanted.empty() && wanted != set->numbers[i] && wanted != std::to_string(i + 1) && wanted != set->names[i]) continue;
+           if (!asked[i]) continue;
            // Lane bugfix2 (コードレビュー 5): every finding counted (counts, errors, warnings, total); only the list is cut at
            // 'limit', the errors first (before, a sheet with 'limit' words' findings lost its contents' errors, uncounted too).
            json all = json::array(), counts = json::object();
-           for (const draw::SheetFinding& f : draw::checkSheet(set->sheets[i], std::numeric_limits<int>::max())) {
+           for (const draw::SheetFinding& f : ofSheets[i]) {
              all.push_back({{"kind", f.kind}, {"severity", doc::drawingFindingSeverity(f.kind)}, {"text", f.text}, {"other", f.other},
                             {"at", {std::round(f.at.X()), std::round(f.at.Y())}}, {"height", f.height}});
            }

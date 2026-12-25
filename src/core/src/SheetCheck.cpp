@@ -4,7 +4,11 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
+#include <exception>
+#include <limits>
+#include <thread>
 
 namespace sbr::draw {
 
@@ -396,6 +400,30 @@ const char* penName(Pen pen) {
     case Pen::Insulation: return "断熱ライン";
   }
   return "";
+}
+
+std::vector<std::vector<SheetFinding>> checkSheets(const std::vector<Sheet>& sheets, const std::vector<char>& asked) {
+  std::vector<std::vector<SheetFinding>> out(sheets.size());
+  std::vector<std::exception_ptr> failed(sheets.size());
+  std::atomic<std::size_t> next{0};
+  const auto work = [&] {
+    for (std::size_t i = next++; i < sheets.size(); i = next++) {
+      if (i >= asked.size() || !asked[i]) continue;
+      try {
+        out[i] = checkSheet(sheets[i], static_cast<std::size_t>(std::numeric_limits<int>::max()));
+      } catch (...) {
+        failed[i] = std::current_exception();
+      }
+    }
+  };
+  const std::size_t most = std::min<std::size_t>(static_cast<std::size_t>(std::max(1, drawingThreads())), sheets.size());
+  std::vector<std::thread> others;
+  for (std::size_t k = 1; k < most; ++k) others.emplace_back(work);
+  work();
+  for (std::thread& t : others) t.join();
+  for (const std::exception_ptr& e : failed)
+    if (e) std::rethrow_exception(e);  // the first sheet's, as one after another
+  return out;
 }
 
 }  // namespace sbr::draw
