@@ -2550,6 +2550,15 @@ std::optional<ElementRef> Viewport::pickElement(const QPoint& pos, bool throughF
   if (selector->NbPicked() < 1) return std::nullopt;
   Handle(StdSelect_BRepOwner) owner = Handle(StdSelect_BRepOwner)::DownCast(selector->Picked(1));
   if (owner.IsNull()) return std::nullopt;
+  // Lane trialwalk2: Alt and X-ray take an edge before the faces in front of it. OCCT 7.6 (Linux) lists it first by itself;
+  // 8.0 (Windows) lists the nearest face first, so Alt+click on a wall never reached the frame in it.
+  if (throughFaces || xRay()) {
+    const int layer = selector->PickedData(1).ZLayerPosition;
+    for (int k = 2; k <= selector->NbPicked(); ++k) {
+      const Handle(StdSelect_BRepOwner) other = Handle(StdSelect_BRepOwner)::DownCast(selector->Picked(k));
+      if (!other.IsNull() && other->Priority() > owner->Priority() && selector->PickedData(k).ZLayerPosition == layer) owner = other;
+    }
+  }
   auto id = idOf(Handle(AIS_InteractiveObject)::DownCast(owner->Selectable()));
   if (!id) return std::nullopt;
   // Lane guidefix1 (docs/lanes/guide2.md 不具合 15): edges come before faces, also those behind them, so a press on a wall or

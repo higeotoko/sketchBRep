@@ -418,6 +418,9 @@ class GuiGuideFix1 : public QObject {
     QVERIFY2(plain.size() == 1 && plain.count("wall"), qPrintable(told));
     // Alt, and the walls hidden: the frame is there to pick.
     QVERIFY(kinds(Qt::AltModifier).count("frame"));
+    w.viewport().setXRay(true);  // seen through the wall: picked through it too
+    QVERIFY(kinds(Qt::NoModifier).count("frame"));
+    w.viewport().setXRay(false);
     for (const auto& o : w.modeler().document().objects())
       if (o.attributes.count("kind") && o.attributes.at("kind") == "wall") QVERIFY(w.modeler().setVisible(o.id, false).ok());
     QTest::qWait(100);
