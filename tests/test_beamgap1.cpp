@@ -32,7 +32,7 @@ struct BeamGap1 : testing::Test {
   ObjectId member(const char* role, gp_Pnt a, gp_Pnt b, double width = 120, double depth = 0) {
     Modeler::MemberSpec s;
     s.start = a, s.end = b, s.section.width = width, s.section.depth = depth > 0 ? depth : width, s.role = role, s.materialClass = "timber";
-    if (std::abs(a.Z() - b.Z()) < 1e-6) s.up = gp::DZ(), s.anchor.up = 1;
+    if (std::hypot(a.X() - b.X(), a.Y() - b.Y()) > 1) s.up = gp::DZ(), s.anchor.up = 1;
     const auto r = m.createMember(s);
     EXPECT_TRUE(r) << (r ? "" : r.error());
     return r ? *r : "";
@@ -115,4 +115,126 @@ TEST_F(BeamGap1, TheCeilingUnderTheUpperFloor) {
   inputs(true);
   EXPECT_NEAR(checked(id).at("worst_span").at("load_kn").get<double>() - without, row("ceiling_board") * 1.0 * 4.0 / 1000, 0.002);
   EXPECT_EQ(allBeamChecks(m.document()).find("天井の行を選んでいない"), std::string::npos);
+}
+
+// ---- §3 of the note: loads that went to nobody without a word
+namespace {
+struct BeamGap1Lost : BeamGap1 {
+  static json own(double value) { return {{"n_m2", value}, {"source", "計算テストの仮の値"}}; }
+  json parts = {{"ceiling", {{"row", "ceiling_board"}}}};
+  void loads() { ok("set_load_inputs", {{"parts", parts}}); }
+  double stress(const std::string& id) {
+    const json b = checked(id);
+    return b.contains("worst_span") ? b.at("worst_span").at("bending").at("stress").get<double>() : -1;
+  }
+  static bool says(const json& b, const char* words) { return b.at("missing").dump().find(words) != std::string::npos; }
+  // The second floor's beams (top 3000) along X, 4000 long, at y 0, 2000 and 4000, on posts at their ends.
+  ObjectId beams[3];
+  void floor() {
+    for (int i = 0; i < 3; ++i) {
+      for (const double x : {0.0, 4000.0}) member("column", {x, i * 2000.0, 540}, {x, i * 2000.0, 2700});
+      beams[i] = member("floor_beam", {0, i * 2000.0, 3000}, {4000, i * 2000.0, 3000}, 120, 300);
+    }
+    inputs(true);
+  }
+  static constexpr double kZ = 120.0 * 300 * 300 / 6, kSpan = 4000;
+  double floorStress(double floorRow, double width) const { return (floorRow + row("floor_beam_4m") + row("ceiling_board") + 1800) * width / 1e6 * kSpan * kSpan / 8 / kZ; }
+};
+}  // namespace
+
+// The upper floors' own row was not taken: the 1st floor's was, for every floor.
+TEST_F(BeamGap1Lost, TheUpperFloorsOwnRowIsOnItsBeams) {
+  floor();
+  EXPECT_NEAR(stress(beams[1]), floorStress(row("floor_tatami"), 2000), 0.02);
+  parts["floor"] = {{"row", "floor_board"}}, parts["floor_upper"] = own(1500);
+  loads();
+  EXPECT_NEAR(stress(beams[1]), floorStress(1500, 2000), 0.02);
+}
+
+// An upper post that stands on no beam: its load went to the ground, and the beams beside it were within.
+TEST_F(BeamGap1Lost, APostOnNoBeamLeavesTheBeamsBesideItOpen) {
+  floor();
+  ASSERT_EQ(checked(beams[1]).at("status"), "within") << checked(beams[1]).at("text");
+  for (const double x : {0.0, 4000.0}) member("column", {x, 1400, 3000}, {x, 1400, 5760});
+  member("floor_beam", {0, 1400, 6000}, {4000, 1400, 6000}, 120, 240);
+  EXPECT_EQ(checked(beams[1]).at("status"), "not_evaluated") << checked(beams[1]).at("text");
+  EXPECT_TRUE(says(checked(beams[1]), "真下に梁も柱も無い"));
+}
+
+// An upper post right on a lower post's head is held: nothing is open for it.
+TEST_F(BeamGap1Lost, APostOnAPostIsHeld) {
+  floor();
+  for (const double x : {0.0, 4000.0}) {
+    member("column", {x, 1400, 540}, {x, 1400, 3000});
+    member("column", {x, 1400, 3000}, {x, 1400, 5760});
+  }
+  member("floor_beam", {0, 1400, 6000}, {4000, 1400, 6000}, 120, 240);
+  EXPECT_EQ(checked(beams[1]).at("status"), "within") << checked(beams[1]).at("missing");
+}
+
+// Two short beams beside a long one, each under half of its span: no floor was taken on that side.
+TEST_F(BeamGap1Lost, ShortBeamsBesideALongOneStillShareTheFloor) {
+  for (const double y : {0.0, 2000.0})
+    for (const double x : {0.0, 4000.0}) member("column", {x, y, 540}, {x, y, 2700});
+  member("floor_beam", {0, 0, 3000}, {4000, 0, 3000}, 120, 300);
+  const auto middle = member("floor_beam", {0, 2000, 3000}, {4000, 2000, 3000}, 120, 300);
+  for (const double x : {0.0, 1800.0}) member("column", {x, 4000, 540}, {x, 4000, 2700});
+  member("floor_beam", {0, 4000, 3000}, {1800, 4000, 3000}, 120, 300);
+  inputs(true);
+  EXPECT_NEAR(stress(middle), floorStress(row("floor_tatami"), 2000), 0.02);
+}
+
+// A floor on a beam's side with no beam to share it with: its width is not known, and the beam was within without it.
+TEST_F(BeamGap1Lost, AFloorWithNoBeamAcrossItIsTold) {
+  floor();
+  ASSERT_EQ(checked(beams[2]).at("status"), "within");
+  ok("create_slab", {{"outline", json::array({{0, 4000}, {4000, 4000}, {4000, 5500}, {0, 5500}})}, {"top", 3024}, {"thickness", 24}});
+  EXPECT_EQ(checked(beams[2]).at("status"), "not_evaluated") << checked(beams[2]).at("text");
+  EXPECT_TRUE(says(checked(beams[2]), "側に床がありますが"));
+  EXPECT_EQ(checked(beams[1]).at("status"), "within");
+}
+
+// A beam with nothing read on it was within at 0 %.
+TEST_F(BeamGap1Lost, ABeamWithNoLoadReadIsNotWithin) {
+  for (const double x : {0.0, 4000.0}) member("column", {x, 0, 540}, {x, 0, 2700});
+  const auto alone = member("floor_beam", {0, 0, 3000}, {4000, 0, 3000}, 120, 300);
+  inputs(true);
+  EXPECT_EQ(checked(alone).at("status"), "not_evaluated") << checked(alone).at("text");
+  EXPECT_NE(allBeamChecks(m.document()).find("床を受けると読めなかった"), std::string::npos);
+}
+
+// The upper end of a 下屋's rafters is held at the upper storey's wall: the beam under that wall had none of the roof.
+TEST_F(BeamGap1Lost, ALeanToRoofIsAlsoOnTheBeamUnderTheUpperWall) {
+  floor();
+  const double before = stress(beams[2]);
+  for (const double x : {0.0, 4000.0}) member("column", {x, 7000, 540}, {x, 7000, 2760});
+  member("eave_beam", {0, 7000, 3000}, {4000, 7000, 3000}, 120, 240);
+  const auto roof = ok("create_roof", {{"outline", json::array({{0, 4000}, {4000, 4000}, {4000, 7000}, {0, 7000}})}, {"kind", "shed"}, {"height", 3000}, {"pitch", 3}, {"eave", 400},
+                                       {"gable_eave", 300}, {"fall", {0, 1}}, {"wall_sides", json::array({0})}}).at("id");
+  ok("set_roof_type", {{"ids", json::array({roof})}, {"type", "metal_standing_seam"}});
+  const double unit = loadValueFor(m.document(), "roof:metal_standing_seam").value;
+  const double want = unit * std::sqrt(1 + 0.3 * 0.3) * 1500 / 1e6 * kSpan * kSpan / 8 / kZ;  // half of the 3000 between them
+  EXPECT_NEAR(stress(beams[2]) - before, want, want * 0.1);
+}
+
+// A 登り梁 was not even in the list, and what it puts on a beam was dropped.
+TEST_F(BeamGap1Lost, ASlopedBeamIsNamedAndTheBeamUnderItIsOpen) {
+  floor();
+  ASSERT_EQ(checked(beams[0]).at("status"), "within");
+  const auto sloped = member("sloped_beam", {2000, 0, 3200}, {2000, 4000, 4400}, 120, 240);
+  EXPECT_EQ(checked(sloped).at("status"), "not_evaluated");
+  EXPECT_EQ(checked(sloped).at("name"), "登り梁");
+  EXPECT_EQ(checked(beams[0]).at("status"), "not_evaluated") << checked(beams[0]).at("text");
+  EXPECT_TRUE(says(checked(beams[0]), "登り梁"));
+  EXPECT_EQ(checked(beams[1]).at("status"), "within") << checked(beams[1]).at("missing");  // (it goes on over that one)
+}
+
+// A 床梁 askew in plan: its box was read as its section, wide and strong.
+TEST_F(BeamGap1Lost, ABeamAskewIsNotReadByItsBox) {
+  floor();
+  member("column", {6000, 0, 540}, {6000, 0, 2700});
+  member("column", {9000, 1500, 540}, {9000, 1500, 2700});
+  const auto askew = member("floor_beam", {6000, 0, 3000}, {9000, 1500, 3000}, 120, 300);
+  EXPECT_EQ(checked(askew).at("status"), "not_evaluated") << checked(askew).at("text");
+  EXPECT_TRUE(says(checked(askew), "まっすぐでない"));
 }

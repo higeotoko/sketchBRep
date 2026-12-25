@@ -10791,7 +10791,7 @@ const std::vector<CommandDef>& commands() {
                  model.push_back({{"kind", "beam_long_span"}, {"severity", "warning"},
                                   {"text", "支えの間が 4 m を超える横架材 " + std::to_string(longOnes.size()) + " 本を計算できていません（いちばん長い所 " +
                                                std::to_string(std::llround(most)) + " mm）。長さだけを知らせています（4 m は目安で、法令の限度ではありません）。"
-                                               "途中に柱を足すか、荷重と梁の材を入れて計算します（構造・材料の入力、check_beams）。"},
+                                               "途中に柱を足すか、荷重と梁の材を入れて計算します（構造・材料の入力）。"},
                                   {"beams", longOnes}});
                  tally("warning");
                  ++total;
