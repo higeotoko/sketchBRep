@@ -1,4 +1,4 @@
-# レーン housemerge1：housefix1 と housefix2 を取り込める形に合わせる
+# レーン housemerge1：housefix1・housefix2・reviewfix1 を取り込める形に合わせる
 
 日付：2026-12-25　ブランチ：`lane/housemerge1`（`lane/codereview3` の a2ce84a7 から）
 
@@ -38,27 +38,57 @@
 - `Surfaces.cpp`・`test_surfaces.cpp`：中空化の厚さの断り。作業ブランチにある 023a1bdb と同じ中身（`Fuzz1.TheShapeSomethingIsMadeFromStaysAsItWas` の赤のため）。
 - include の抜け 4 件（`portable_cpp.py`）。
 
-## 5. golden で変わる紙（commit していない）
+## 5. base483 と reviewfix1 を合わせた分
 
-`lane/check` の golden と比べて 3 枚。どれも housefix2 の狙った変化。
+土台を `origin/lane/base483`（8a55bc0f）に上げ、続けて `origin/lane/reviewfix1`（ec042708、review10 を含む）を merge した。
 
-| 紙 | 変わる所 |
-|---|---|
-| A-11 建具表 | 「内開き・外開きは、その戸を使う室から見た向き…」の注が増える |
-| A-13 面積の表 | 「壁（壁ツールの壁）の中心線」が「壁の中心線」に |
-| A-19 断熱範囲図（1FL） | 凡例に「床断熱の範囲（×印）」が増える |
+### base483 とのぶつかり
 
-## 6. 確認の段階
+展開図のレンジフード：refcompare3 も印（○に×）を描く。空気の向きが入っている物は refcompare3 の印、入っていない物だけ housefix2 の＋にした。字は「レンジフード H…」にそろえた。
 
-- 計算テスト：`sbr_core_tests` 全件 2,590 本（c290979a）を Windows で実行。緑 2,567・飛ばし 21・赤 2。赤は golden（§5 の 3 枚）と `Fuzz1.TheShapeSomethingIsMadeFromStaysAsItWas`。Fuzz1 は §4 の直しを入れた後に `Fuzz1.*`・`Surfaces.*`・`LawAudit.*` の 34 本を回して緑。その直しの後の全件は回していない。
-- GUI 自動確認：関係する 14 個の GUI テストの実行ファイルが緑。`sbr_gui_tests` は開口・図面・構造・室・階段・申請などの名前の物だけ回して緑（全件は CI）。
-- Windows 実機確認（人の操作）：していない。
+### review10・reviewfix1 と重なる物（片方だけ残した）
+
+| 物 | 残した方 | 消した物 |
+|---|---|---|
+| 引き寄せ金物の M16 の行 | housefix2 `holdDownBoltRows` | `holdDownBoltRow`。行が 1 つだけな事を `Precut1ExampleF` で見る |
+| 四分割の側の言い方 | housefix2 `stripSideWord`（真北から。無ければ「図の下側」） | `quarterSideWords` とそのテスト |
+| 内部の戸の内開き・外開き | housefix2（使う室から見た向き） | 名前から消す処理と、その注 |
+| 寄棟のけらば | housefix2「―（けらば無し）」 | 「—」 |
+| 平屋の 5 m の延焼線 | housefix2（`FireSpread.cpp`） | `Drawing.cpp` の条件 |
+| N値計算の対象外の柱の注 | housefix2 `otherColumnNote`（留め方も書く） | review10 の本数だけの注 |
+| 一式の部材符号表の本数 | housefix1 `completeMemberMarks`（長さの内訳も） | `countMarksInModel` |
+| その他の区域 | sheeteyes1 `permitOtherZones`（base483） | `otherZonesOf` |
+| 立上りの地盤の高い所 | base483。判定は同じ | reviewfix1 の同じ物 |
+| たわみの「1/250 ＞ 1/250」 | reviewfix1 `sagDenominatorText` | `sagDenominator` |
+| 隅柱の数の言い方と注意 | review10 `cornerColumnWords` | 前の式（下屋の隅を通し柱と同じに数えて注意が消える） |
+| 換気の道 | 両方（`reaches`・`cutOff` と housefix2 の電気こんろ） | 無し |
+
+**ノートの表と違えた所**：種類の表の、値ごとの行は review10 を勧めていたが、housefix1 にも同じ物があった（物の名前・断熱・登録した種類でも分ける）。こちらを残し、「寄棟はけらばを比べない」だけ review10 から入れた。
+
+## 6. golden で変わる紙（commit していない）
+
+base483 の golden と比べて 6 枚。どれも元の枝の狙った変化で、ほかの差は無い。
+
+| 紙 | 変わる所 | 元 |
+|---|---|---|
+| A-00 表紙 | 「構造は仕様規定（…）」→「構造は…の値（構造の確かめ方は未入力）」 | review10 |
+| A-02 計画概要 | 「防火の規定との照合はしていません」→「外壁・軒裏・開口部の照合は延焼確認の表」 | review10 |
+| A-11 建具表 | 「内開き・外開きは、その戸を使う室から見た向き…」の注が増える | housefix2 |
+| A-12 室の表 | 「天井高 (mm)」の列（2400・未入力） | review10 |
+| A-13 面積の表 | 「壁（壁ツールの壁）の中心線」が「壁の中心線」に | housefix2 |
+| A-19 断熱範囲図（1FL） | 凡例に「床断熱の範囲（×印）」が増える | housefix2 |
+
+## 7. 確認の段階
+
+- 計算テスト（Windows、全件）：
+  - base483＋housefix1・2（37f77aee）：2,623 本。赤は golden と、注の数え方が base483 と合わない `Housefix2.TheRangeHoodIsOnItsWall` の 2 本。後の方はテストを直し、次の版で緑。
+  - reviewfix1 も合わせた版（c332d496）：2,642 本。緑 2,620・飛ばし 21・赤 1（golden、§6 の 6 枚）。
+- GUI 自動確認（c332d496）：関係する 14 個の GUI テストの実行ファイルが緑。`sbr_gui_tests` は図面・構造・室・申請などの名前の物だけ回して緑。
+- Windows 実機確認（人の操作）・直した紙を絵で見る事：していない。
 - `portable_cpp.py`：a2ce84a7 から変えたファイルで 0 件。
-- `origin/lane/base482`（c4950476）とは、試しの merge でぶつからなかった。
 
-## 7. 残り（直していない）
+## 8. 残り（直していない）
 
 - 上の階の床（スラブ）を足した・消した時は、次に壁・室・階段などを触るまで、階段の角の天井が古いまま（`followCeilings` が見る物に床が無い）。
 - `Housefix1.JoinedMembersHaveNoShortPieces` は 600 mm 以上しか見ていない（決まりは 910）。
 - 平屋の 5 m の延焼ラインを省く判定は、登録したレベルだけで決まる。2 階建てで 2FL が未登録の家は線が抜ける。
-- review10 と housefix2 は同じ物を別々に作っている（M16 の行、四分割の言い方、内部の戸の開き、寄棟のけらば）。review10 を後で入れる時は、ノートの勧めは housefix2 の方を残す事。
