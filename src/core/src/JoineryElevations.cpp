@@ -10,6 +10,7 @@
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Lighting.h"
+#include "sbr/doc/OpeningSwing.h"  // lane drawreview6
 #include "sbr/doc/SashCatalog.h"
 #include "sbr/doc/Schedules.h"
 
@@ -171,12 +172,14 @@ void drawLeaves(Pen2& p, const json& f, const OpeningRow& o, int panels, double 
 }
 
 // The way it opens, in words: what the hand of a door is, the catalogue's way of a window.
-std::string wayOf(const json& f, const OpeningRow& o) {
+// Lane drawreview6 (例題E〜N 建具の姿図「外開き」の下に「内開き」): 内開き・外開き seen from the room it is for, as the heading and the
+// 建具表 say it (`roomAtFace`: OpeningSwing.h), not from the face it was cut from.
+std::string wayOf(const json& f, const OpeningRow& o, bool roomAtFace) {
   const std::string type = f.value("type", std::string("none"));
   for (const draw::FittingChoice& c : draw::fittingWays(type)) {
     const json way = json::parse(c.fitting, nullptr, false);
     if (way.is_object() && std::all_of(way.items().begin(), way.items().end(), [&](const auto& kv) { return f.contains(kv.key()) && f.at(kv.key()) == kv.value(); }))
-      return c.label;
+      return f.contains("swing") ? swingWords(c.label, roomAtFace) : c.label;
   }
   if (type == "window") return o.sashWay.empty() ? kOpen : o.sashWay.substr(0, o.sashWay.find("（製品"));
   return {};
@@ -196,8 +199,9 @@ Cell cellOf(const Document& document, const LightModel& model, const Mark& m, do
   std::vector<std::string> rooms, products, glass, fires;
   std::set<std::string> uValues;
   int panels = 0, noProduct = 0;
+  const OpeningSwing swing(document);
   for (const OpeningRow* o : m.rows) {
-    if (const std::string way = wayOf(fittingOf(document, *o), *o); !way.empty()) ++ways[way];
+    if (const std::string way = wayOf(fittingOf(document, *o), *o, swing.roomAtFace(o->host, o->openingId)); !way.empty()) ++ways[way];
     const auto [front, back] = roomsBy(model, *o);
     if (front && back) once(rooms, front->name + "―" + back->name);
     else if (front || back) once(rooms, (front ? front : back)->name);

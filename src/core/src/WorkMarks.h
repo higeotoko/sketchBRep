@@ -32,6 +32,8 @@ inline const std::string kInARow = " 続き";
 //   its side, a balcony with nothing under it;
 // - 軸組図: the tops of the 胴差・床梁, the undersides of the まぐさ and the tops of the 窓台, in their openings.
 void addWorkMarks(const Document& document, const draw::ViewSpec& spec, draw::View& view);
+// Lane drawreview6: on the other sets' 2階床伏図, the beams whose tops are not where the others' are (a note).
+void addFloorTopNote(const Document& document, const draw::ViewSpec& spec, draw::View& view);
 // Before the 伏図's symbols are drawn (a column's square lies on the beams' sides): the lines of a beam that ends in the width
 // of another running on past it, cut at that one's side.
 void cutBeamsAtCrossings(const Document& document, const draw::ViewSpec& spec, draw::View& view);

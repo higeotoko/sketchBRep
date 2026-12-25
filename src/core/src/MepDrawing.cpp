@@ -782,6 +782,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
       } else if (!words.empty() && longest > 0) {
         draw::View::BracingMark mark;
         mark.at = mid;
+        if (upright) mark.target = gp_Pnt2d(mid.X(), mid.Y() + 2.4 * unit);  // lane drawreview6: its ○ (above)
         mark.text = words;
         mark.height = markHeight;
         view.bracingMarks.push_back(mark);
@@ -795,6 +796,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
         for (draw::Item& i : draw::mepSymbol("mep_mark:drain", c, unit * size)) view.items.push_back(std::move(i));
       draw::View::BracingMark mark;
       mark.at = gp_Pnt2d(c.X(), c.Y() - 2.8 * unit);
+      mark.target = c;  // lane drawreview6: a leader to the ます, not to the bare paper under it
       mark.text = b.name;
       mark.height = markHeight;
       view.bracingMarks.push_back(mark);

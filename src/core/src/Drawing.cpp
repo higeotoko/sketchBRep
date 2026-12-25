@@ -447,7 +447,9 @@ std::optional<SeenRoad> roadSeenAcross(const doc::Document& document, const View
 
 // Lane roofframe (D-21): a 垂木 drawn on a 小屋伏図: the first ones (by number) of its run. The keys are
 // ".../rafter/<n>[/left|/right]" (the frame's own roof) or "roof/fit/<roof>/rafter/<plane>/<n>[/<part>]" (a roof drawn).
-bool rafterShown(const std::string& key) {
+// Lane drawreview6 (例題G S-15: no 垂木 at all on the second half of a 下屋伏図): `first`: the first of the run on this sheet, when
+// the sheet is a part of the drawing.
+bool rafterShown(const std::string& key, int first = 0) {
   const auto at = key.rfind("/rafter/");
   if (at == std::string::npos) return true;
   std::vector<std::string> parts;
@@ -461,10 +463,59 @@ bool rafterShown(const std::string& key) {
   const std::size_t n = key.rfind("roof/fit/", 0) == 0 ? 1 : 0;
   if (parts.size() <= n) return true;
   try {
-    return std::stoi(parts[n]) < kRaftersShown;
+    const int own = std::stoi(parts[n]);
+    return own >= first && own < first + kRaftersShown;
   } catch (...) {
     return true;
   }
+}
+
+// The run a 垂木's key is of (the key but for its number) and its number; nullopt for a key with none.
+std::optional<std::pair<std::string, int>> rafterRun(const std::string& key) {
+  const auto at = key.rfind("/rafter/");
+  if (at == std::string::npos) return std::nullopt;
+  std::size_t from = at + 8;
+  if (key.rfind("roof/fit/", 0) == 0) from = key.find('/', from) == std::string::npos ? key.size() : key.find('/', from) + 1;
+  std::size_t to = from;
+  while (to < key.size() && std::isdigit(static_cast<unsigned char>(key[to]))) ++to;
+  if (to == from || to - from > 6) return std::nullopt;
+  return std::make_pair(key.substr(0, from) + "#" + key.substr(to), std::stoi(key.substr(from, to - from)));
+}
+// Whether the 垂木 `o` is drawn: of its run, the first few; on a sheet that shows a part of the drawing (window), the first few there.
+bool rafterDrawn(const doc::Document& d, const doc::Object& o, const std::string& key, const ViewSpec& spec) {
+  const auto run = rafterRun(key);
+  if (!spec.window || !run) return rafterShown(key);
+  gp_Trsf toLocal;
+  toLocal.SetTransformation(spec.frame);
+  const auto here = [&](const doc::Object& r) {
+    const Bnd_Box b = d.worldBounds(r).Transformed(toLocal);
+    if (b.IsVoid()) return false;
+    const auto& w = *spec.window;
+    return b.CornerMax().X() > w[0] + 100.0 && b.CornerMin().X() < w[2] - 100.0 && b.CornerMax().Y() > w[1] + 100.0 && b.CornerMin().Y() < w[3] - 100.0;
+  };
+  if (!here(o)) return false;
+  int first = run->second;
+  for (const doc::Object& r : d.objects()) {
+    const auto its = r.attributes.find("frame_key");
+    if (its == r.attributes.end() || r.shape.IsNull() || its->second.find("/rafter/") == std::string::npos) continue;
+    if (const auto other = rafterRun(its->second); other && other->first == run->first && other->second < first && here(r)) first = other->second;
+  }
+  return rafterShown(key, first);
+}
+// Lane drawreview6: the heights (from, to) the frame's level timbers stand at over a plan point, low to high.
+std::vector<std::pair<double, double>> timbersAcross(const doc::Document& d, const gp_Pnt& p) {
+  static const std::set<std::string> kLevel = {"sill", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "lintel", "window_sill"};
+  std::vector<std::pair<double, double>> out;
+  for (const doc::Object& o : d.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || !kLevel.count(kind->second) || o.shape.IsNull() || !d.isVisible(o.id)) continue;
+    const Bnd_Box b = d.worldBounds(o);
+    if (b.IsVoid()) continue;
+    const gp_Pnt lo = b.CornerMin(), hi = b.CornerMax();
+    if (p.X() > lo.X() - 1 && p.X() < hi.X() + 1 && p.Y() > lo.Y() - 1 && p.Y() < hi.Y() + 1 && hi.Z() - lo.Z() < 700.0) out.push_back({lo.Z(), hi.Z()});
+  }
+  std::sort(out.begin(), out.end());
+  return out;
 }
 
 // Lane draftfix: the 上がり框 drawn as one line (the step's edge), as plans at 1:50 and 1:100 draw it.
@@ -516,7 +567,7 @@ bool selected(const doc::Document& d, const doc::Object& o, const ViewSpec& spec
       }
     }
     if (!spec.roofZone.empty() && !key.empty() && (zone == "lower") != (spec.roofZone == "lower")) return false;
-    if (role == "rafter" && !everyRafter && !key.empty() && !rafterShown(key)) return false;
+    if (role == "rafter" && !everyRafter && !key.empty() && !rafterDrawn(d, o, key, spec)) return false;
     // Lane readfix (見直し 8): a wall's 間柱 are of the 軸組図, not of a roof's framing (the short ones over a 下屋 were marked
     // on the 下屋伏図 as if they were its members).
     if (role == "stud") return false;
@@ -918,6 +969,28 @@ void addEarthFloors(const doc::Document& document, const ViewSpec& spec, const P
           }
       if (!placed) continue;
     }
+    // Lane drawreview6 (例題G の設備図 1:150): the plans as the 基礎・土台伏図 above: not at 2 mm where 「土間」 alone is clear at the
+    // readable height: its level then goes in the sheet's notes, by the room's name.
+    if (!foundation && (!placed || wordHeight < doc::kReadableTextHeight - 0.05)) {
+      const std::vector<std::string> small = lines;
+      const double smallHeight = wordHeight;
+      lines = {"土間"};
+      wordHeight = doc::kReadableTextHeight;
+      bool alone = false;
+      for (int ring = 0; ring <= 36 && !alone; ++ring)
+        for (int i = -ring; i <= ring && !alone; ++i)
+          for (int j = -ring; j <= ring && !alone; ++j) {
+            if (std::max(std::abs(i), std::abs(j)) != ring) continue;
+            const gp_Pnt2d at(e.middle.X() + i * 0.5 * sp, e.middle.Y() + j * 0.5 * sp);
+            if (at.X() < u0 || at.X() > u1 || at.Y() < v0 || at.Y() > v1) continue;
+            std::vector<Item> tried = block(at);
+            if (!textFitsInside(tried[0], e.outline, sp, 0.0) || !textIsClear(tried[0], view.items, sp, 0.0)) continue;
+            chosen = std::move(tried);
+            alone = true;
+          }
+      if (alone) view.calculationNotes.push_back("土間の高さ：「" + e.shape.name + "」の土間 " + earthFloorLevelText(e.shape.floorOffset) + "。");
+      else lines = small, wordHeight = smallHeight;
+    }
     for (Item& t : chosen) view.items.push_back(std::move(t));
     if (!foundation) addFloorPattern(document, e, sp, view);
   }
@@ -1078,6 +1151,8 @@ std::vector<std::string> insulationPlaceNotes(const std::set<std::string>& place
   if (places.count("middle")) out.push_back("仕様（層）で位置の分からない断熱は、厚さの中ほどに描いた印です（層の位置ではありません）");
   // docs/lanes/rooflayers.md (A3-4): a ceiling's insulation as a layer of its own.
   if (places.count("members")) out.push_back("床の充填断熱は、床の板の下、大引・根太などの間に描いています");  // lane housefix1
+  if (places.count("deep"))  // lane drawreview6 (例題E 部分詳細図: told as between the 根太, drawn under them)
+    out.push_back("要確認：床の充填断熱が根太の高さより厚いため、根太の下（大引の間）に描いた所があります。入れる所は決まっていません");
   if (places.count("ceiling")) out.push_back("天井断熱は、天井板の上に別の層（断熱材の厚さ）として描いています");
   if (places.count("beam_top"))
     out.push_back("桁上断熱は、桁の上端（屋根の軒の高さ、無ければ上のレベル）から上に別の層として描いています（桁の上の面材は描いていません）");
@@ -2069,7 +2144,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     } else {
       view.calculationNotes.push_back(std::string("敷地面積（敷地境界） ") + area + " m²");
     }
-    view.calculationNotes.push_back("一点鎖線：敷地境界　実線：建物の上面投影（参考）");
+    view.calculationNotes.push_back("敷地境界：凡例の線　実線：建物の上面投影（参考）");
     // docs/369: every road of the site (a corner site has more than one); the first one is the one the clearance is
     // measured to.
     const auto roads = document.siteRoadEdges(*boundary);
@@ -2624,7 +2699,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                                    decimal(length * (a / 2 + b / 2))});
         }
         view.items.push_back(std::move(contact));
-        view.calculationNotes.push_back("点線・P番号：建物の接地外周と測点（" + ground.datum + "からの高さ m）");
+        view.calculationNotes.push_back("P番号：建物の接地外周と測点（" + ground.datum + "からの高さ m）");
         // docs/366 (A4-2): the 地盤面 itself, when the 地盤面算出表 has it.
         if (const auto study = doc::groundLevelStudy(document); study.state == "算出")
           view.calculationNotes.push_back("地盤面 " + ground.datum + (study.levelMm >= 0 ? "+" : "") + metres(study.levelMm) +
@@ -3254,10 +3329,26 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
                   b = a.Translated(along * t1), a = a.Translated(along * t0);
                 }
               }
-              if (auto z = insulationZigzag(proj.uv(a), proj.uv(b), band->thickness, spec.paperScale)) {
-                layerLines.push_back(std::move(*z));
-                insulationPieces.push_back({proj.uv(a), proj.uv(b), o.id});  // A6-2
+              // Lane drawreview6 (例題E 矩計図: the 胴差's cut drawn full of the wall's insulation): not over the timbers across the wall.
+              std::vector<std::pair<gp_Pnt, gp_Pnt>> pieces{{a, b}};
+              if (band->middle && std::abs(a.Z() - b.Z()) > 1.0) {
+                if (a.Z() > b.Z()) std::swap(a, b);
+                pieces.clear();
+                double from = a.Z();
+                const auto put = [&](double z0, double z1) {
+                  if (z1 - z0 > 30.0) pieces.push_back({gp_Pnt(a.X(), a.Y(), z0), gp_Pnt(a.X(), a.Y(), z1)});
+                };
+                for (const auto& [z0, z1] : timbersAcross(document, a)) {
+                  if (z1 <= from || z0 >= b.Z()) continue;
+                  put(from, z0);
+                  from = std::max(from, z1);
+                }
+                put(from, b.Z());
               }
+              bool any = false;
+              for (const auto& [p, q] : pieces)
+                if (auto z = insulationZigzag(proj.uv(p), proj.uv(q), band->thickness, spec.paperScale)) layerLines.push_back(std::move(*z)), any = true;
+              if (any) insulationPieces.push_back({proj.uv(a), proj.uv(b), o.id});  // A6-2
             };
             if (band->middle) {
               const auto& [p, m] = *band->middle;
@@ -3282,6 +3373,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
               place = "members";
               const double asked = given.value("thickness_mm", 0.0), thickness = asked > 0.0 ? asked : 45.0;
               const double z1 = floor->second.insulationTop(thickness), z0 = z1 - thickness;
+              if (z1 < floor->second.underside - 5.0) insulationPlaces.insert("deep");  // lane drawreview6
               std::vector<std::array<double, 2>> spans;  // where the cut goes through the floor
               for (std::size_t i = cutFrom; i < cut.size(); ++i)
                 if (const auto& p = cut[i].points; p.size() == 2 && std::abs(p[0].Y() - p[1].Y()) < 0.5 && std::abs(p[0].X() - p[1].X()) > 1.0)
@@ -3777,11 +3869,11 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         view.notes.push_back("Road clearance could not be worked out: " + kernelMessage(e));
       }
     }
-    if (visible.empty()) view.calculationNotes[1] = "一点鎖線：敷地境界　建物の上面投影なし";
+    if (visible.empty()) view.calculationNotes[1] = "敷地境界：凡例の線　建物の上面投影なし";
     {  // lane layout: the walls' outline solid, the roofs dashed (SitePlanMarks.cpp)
       std::vector<Item> outline;
       detail::siteBuildingLines(document, spec, visible, hidden, outline);
-      if (!outline.empty()) view.calculationNotes[1] = "一点鎖線：敷地境界　実線：建物の外形（壁芯）　破線：屋根";
+      if (!outline.empty()) view.calculationNotes[1] = "敷地境界：凡例の線　実線：建物の外形（壁芯）　破線：屋根";
       for (Item& i : outline) visible.push_back(std::move(i));
     }
     // Lane sitedraw: with walls, the drawing's distances are from the boundary lines to the walls (SitePlanMarks.cpp); the
@@ -4222,7 +4314,9 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       // lane drawpolish1: a leader to the line itself, not to the place beside it
       view.bracingMarks.push_back(View::BracingMark::led(at.Translated(gp_Vec2d(0, 0.9 * (spec.paperScale > 0 ? spec.paperScale : 100.0))), at, label, 2.5));
     };
-    const auto addContour = [&](const TopoDS_Shape& shape, Pen pen, const char* label) {
+    // Lane drawreview6 (例題G A-22: 「1階 3 m」 and 「2階以上 5 m」 on leaders along one upright line, each read as the other's): the two lines
+    // are named at different places along them (`part` of the longest stretch).
+    const auto addContour = [&](const TopoDS_Shape& shape, Pen pen, const char* label, double part) {
       if (shape.IsNull()) return;
       const auto start = view.items.size();
       addLocalEdges(shape.Moved(TopLoc_Location(proj.toLocal)), pen, deflection, view.items);
@@ -4239,7 +4333,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       if (longest) {
         const auto& a = longest->points[0];
         const auto& b = longest->points[1];
-        at.SetCoord((a.X() + b.X()) / 2, (a.Y() + b.Y()) / 2);
+        // (from its left, or lower, end whichever way it is drawn)
+        const bool turned = std::abs(b.X() - a.X()) > 1.0 ? b.X() < a.X() : b.Y() < a.Y();
+        const double t = turned ? 1.0 - part : part;
+        at.SetCoord(a.X() + (b.X() - a.X()) * t, a.Y() + (b.Y() - a.Y()) * t);
       } else {
         const auto& item = view.items[start];
         if (!item.points.empty()) at = item.points.front();
@@ -4259,8 +4356,8 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         addFireLabel(gp_Pnt2d(a.X() + (b.X() - a.X()) / 4, a.Y() + (b.Y() - a.Y()) / 4), Pen::Level, "道路中心線（延焼の基準）");
       }
     }
-    if (sitePlan || threshold == 3) addContour(fire.limits3, Pen::FireLimit3, "延焼ライン 1階 3 m");
-    if (sitePlan || threshold == 5) addContour(fire.limits5, Pen::FireLimit5, "延焼ライン 2階以上 5 m");
+    if (sitePlan || threshold == 3) addContour(fire.limits3, Pen::FireLimit3, "延焼ライン 1階 3 m", sitePlan ? 0.35 : 0.5);
+    if (sitePlan || threshold == 5) addContour(fire.limits5, Pen::FireLimit5, "延焼ライン 2階以上 5 m", sitePlan ? 0.65 : 0.5);
   }
   for (Item& c : cut) view.items.push_back(std::move(c));
   if (compartmentView && spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9) {
@@ -4550,7 +4647,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         gp_Vec2d wallDir(a, b);
         gp_Pnt2d at((a.X() + b.X()) / 2, (a.Y() + b.Y()) / 2);
         const gp_Pnt2d onWall = at;  // lane drawpolish1
-        std::vector<gp_Pnt2d> others;  // lane sheeteyes2
+        std::vector<gp_Pnt2d> others, along;  // lane sheeteyes2; drawreview6
         if (wallDir.Magnitude() > 1.0) {
           wallDir.Normalize();
           if (wallDir.X() < -1e-9 || (std::abs(wallDir.X()) <= 1e-9 && wallDir.Y() < 0)) wallDir.Reverse();
@@ -4559,6 +4656,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           // Lane sheeteyes2 (例題E の A-64〜67): with its place taken the letter went round about, to a window's side: first the
           // rest of its own wall, on either side of it, near and a little further off.
           const double half = std::max(0.0, a.Distance(b) / 2 - 1.5 * paperScale);
+          for (const double t : {0.5, -0.5, 0.85, -0.85}) along.push_back(onWall.Translated(wallDir * (half * t)));  // lane drawreview6
           for (const double away : {1.0, 1.6})
             for (const double side : {1.0, -1.0})
               for (const double t : {0.0, 0.35, -0.35, 0.7, -0.7, 1.0, -1.0})
@@ -4567,6 +4665,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         if (!folded && !jointsOnly) {
           view.bracingMarks.push_back(View::BracingMark::led(at, onWall, label, 2.5));
           view.bracingMarks.back().others = std::move(others);
+          view.bracingMarks.back().alongIt = std::move(along);
         }
         // docs/397 (A1-8): a 準耐力壁等 (告示1100号 別表第十) drawn apart from the 耐力壁: its thick line with short ticks
         // across every 3 mm on paper.
@@ -6708,7 +6807,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             !spec.roofZone.empty() && (z != o.attributes.end() && z->second == "lower") != (spec.roofZone == "lower"))
           continue;
         ++rafters;
-        hidden += !rafterShown(o.attributes.at("frame_key"));
+        hidden += !rafterDrawn(document, o, o.attributes.at("frame_key"), spec);
         continue;
       }
       // Lane sway1 (docs/lanes/sway1.md): the 振れ止め under the 母屋・棟木 (小屋貫 / 桁行筋かい) - hidden under them from above -
@@ -7140,6 +7239,39 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           }
         }
       }
+    // Lane drawreview6 (例題N Y5通り軸組図: G07's leader ended on the cut of the beam across its middle, and read as that one's): on a
+    // section a beam's mark points beside the cut ends that lie over its middle.
+    if (spec.kind == ViewKind::Section) {
+      struct Extent {
+        double u0 = 1e300, u1 = -1e300, v0 = 1e300, v1 = -1e300;
+      };
+      std::vector<Extent> extents(marks.size());
+      for (std::size_t k = 0; k < marks.size(); ++k)
+        for (const gp_Pnt2d& p : marks[k].body)
+          extents[k] = {std::min(extents[k].u0, p.X()), std::max(extents[k].u1, p.X()), std::min(extents[k].v0, p.Y()), std::max(extents[k].v1, p.Y())};
+      static const std::set<std::string> kBeams = {"sill", "floor_girder", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "ridge", "purlin"};
+      const double clearBy = 1.0 * (spec.paperScale > 0 ? spec.paperScale : 100.0);
+      for (std::size_t k = 0; k < marks.size(); ++k) {
+        const Extent& own = extents[k];
+        if (marks[k].body.size() < 3 || !kBeams.count(marks[k].role) || own.u1 - own.u0 < 3 * (own.v1 - own.v0)) continue;
+        const auto over = [&](double u) {
+          for (std::size_t j = 0; j < marks.size(); ++j) {
+            const Extent& o = extents[j];
+            if (j == k || marks[j].body.size() < 3 || !kBeams.count(marks[j].role) || o.u1 - o.u0 > 2 * (o.v1 - o.v0)) continue;
+            if (marks[k].at.Y() > o.v0 && marks[k].at.Y() < o.v1 && u > o.u0 - clearBy && u < o.u1 + clearBy) return true;
+          }
+          return false;
+        };
+        if (!over(marks[k].at.X())) continue;
+        for (const double part : {0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4}) {
+          const double u = marks[k].at.X() - part * (own.u1 - own.u0), w = marks[k].at.X() + part * (own.u1 - own.u0);
+          if (u > own.u0 + clearBy && !over(u)) marks[k].at.SetX(u);
+          else if (w < own.u1 - clearBy && !over(w)) marks[k].at.SetX(w);
+          else continue;
+          break;
+        }
+      }
+    }
     static const std::set<std::string> kInRows = {"joist", "rafter", "stud", "floor_girder", "floor_post", "purlin",
                                                   "roof_post", "sloped_beam", "blocking", "floor_sheathing",
                                                   "roof_nuki", "roof_sway_brace"};  // lane sway1
@@ -7406,6 +7538,54 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
   if (spec.framingPreset == doc::kCeilingPlanPreset) doc::addCeilingPlanMarks(document, spec, view);  // lane ceiling1
   if (exterior) doc::addExteriorPlanMarks(document, spec, view);  // lane exterior1
   else if (sitePlan && spec.title != "地盤面算出表") doc::addSitePlanExterior(document, spec, view);  // lane housefix2
+  // Lane drawreview6 (例題J): a dimension put on the site plan after the road was named (the 北側斜線の検討位置, out to the road's
+  // far side) ran through the name: the name slides along its road to the nearest place clear of it, within the road.
+  if (sitePlan) {
+    const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
+    std::vector<Item> lines;
+    for (const DimensionMark& d : view.dimensions) {
+      const gp_Pnt2d da(d.a.XY() + d.offset.XY()), db(d.b.XY() + d.offset.XY());
+      for (const auto& [p, q] : {std::pair{d.a, da}, std::pair{d.b, db}, std::pair{da, db}}) lines.push_back(line(Pen::Dimension, p, q));
+    }
+    for (const Item& i : view.items)  // (the checked place's distance is a line, no dimension mark)
+      if (i.kind == Item::Kind::Line && i.pen == Pen::Dimension) lines.push_back(i);
+    for (std::size_t k = 0; k < view.items.size(); ++k) {
+      const Item name = view.items[k];
+      if (name.kind != Item::Kind::Text || name.pen != Pen::Text || name.points.empty() || name.text.rfind("前面道路", 0) != 0) continue;
+      if (textIsClear(name, lines, sp, 0.5)) continue;
+      std::vector<Item> all = lines;
+      for (std::size_t j = 0; j < view.items.size(); ++j)
+        if (j != k) all.push_back(view.items[j]);
+      const gp_Vec2d along(std::cos(name.angle), std::sin(name.angle));
+      // The road's own lines along the name: as far as the longest of them reaches (the name's half length and 1 mm inside).
+      double letters = 0;
+      for (std::size_t i = 0; i < name.text.size(); ++i)
+        if (const auto c = static_cast<unsigned char>(name.text[i]); (c & 0xC0) != 0x80) letters += c >= 0xE0 ? 1.0 : 0.6;
+      const double half = (letters * name.height / 2 + 1.0) * sp;
+      double from = 0, to = 0;
+      for (const Item& i : view.items) {
+        if (i.kind != Item::Kind::Line || i.pen == Pen::Dimension || i.pen == Pen::Text || i.pen == Pen::Grid || i.points.size() != 2) continue;
+        const gp_Vec2d a(name.points[0], i.points[0]), b(name.points[0], i.points[1]);
+        if (std::abs(a.Crossed(along)) > 20000.0 || std::abs(gp_Vec2d(i.points[0], i.points[1]).Crossed(along)) > 1.0) continue;
+        const double lo = std::min(a.Dot(along), b.Dot(along)), hi = std::max(a.Dot(along), b.Dot(along));
+        if (lo < 0 && hi > 0 && hi - lo > to - from) from = lo, to = hi;
+      }
+      for (double step = 1.0 * sp; step < to - from; step += 1.0 * sp) {
+        bool moved = false;
+        for (const double way : {1.0, -1.0}) {
+          const double by = way * step;
+          if (by - half < from || by + half > to) continue;
+          Item tried = name;
+          tried.points[0].Translate(along * by);
+          if (!textIsClear(tried, all, sp, 0.5)) continue;
+          view.items[k] = std::move(tried);
+          moved = true;
+          break;
+        }
+        if (moved) break;
+      }
+    }
+  }
   if (electrical) doc::finishElectricalPlan(document, *electrical, view);  // lane light1
   // Lane sitefix1: what does not fit as drawn, on the sheets it is read on; every set's (docs/406 その 30), not only the
   // construction set's.
@@ -7424,6 +7604,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     for (std::string& note : doc::siteFitNotes(fits, spec.title)) view.calculationNotes.push_back(std::move(note));
   }
   if (spec.workInFull) doc::addWorkMarks(document, spec, view);  // lane sitefix2
+  else doc::addFloorTopNote(document, spec, view);  // lane drawreview6
   detail::openingHeightsClearOfNames(view, openingHeightsFrom, openingHeightsTo, openingHeightsWay, spec.paperScale > 0 ? spec.paperScale : 100.0);
   // Lane drawpolish2: a storey's plans besides its 平面図 (which keeps its own in the layout).
   if (spec.kind == ViewKind::Plan && std::abs(n.Z()) > 1 - 1e-9 && !view.floorPlan &&

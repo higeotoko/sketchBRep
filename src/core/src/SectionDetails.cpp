@@ -1163,7 +1163,7 @@ KanabakariDrawing drawingOf(const Document& document, const Model& m, const Kana
     const auto word = [](const std::string& w) { return w.empty() ? std::string("未入力") : w; };
     // One row for each of the floor, the walls and the ceiling (on one row the words ran into the next columns).
     t.rows.push_back({"仕上げ（" + it->room->name + "・" + it->level + "）", "床：" + word(f.floor), "",
-                      it->slopedHere && it->average ? "天井高 平均 " + mm(*it->average) + "（この断面の位置 " + mm(*it->ceiling - it->floor) + "）"  // lane sheeteyes2 (例題N)
+                      it->slopedHere && it->average ? "天井高 平均 " + mm(*it->average) + "（勾配天井。外壁の内側の面で " + mm(*it->ceiling - it->floor) + "）"  // lane sheeteyes2 (例題N)
                       : it->ceiling                 ? (it->openAbove ? "吹抜けの天井まで " : "天井高 ") + mm(*it->ceiling - it->floor)
                                                     : "天井高 未入力"});
     // Lane reviewfix1 (review10 §2 の 8): under a 吹抜け the height here is the void's: called 天井高 it was not the room's own
