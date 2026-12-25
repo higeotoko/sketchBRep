@@ -41,7 +41,9 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: The rules on their own small cases
-        run: python3 tools/lint/test_portable_cpp.py
+        run: |
+          python3 tools/lint/test_portable_cpp.py
+          python3 tools/bench/test_compare_sets.py
 
       - name: C++ that one of the compilers refuses
         run: python3 tools/lint/portable_cpp.py

@@ -187,6 +187,7 @@ add_executable(sbr_core_tests
   test_codereview2.cpp  # docs/lanes/codereview2.md
   test_codereview3.cpp  # docs/lanes/codereview3.md
   test_codereview4.cpp  # docs/lanes/codereview4.md
+  test_codereview5.cpp  # docs/lanes/codereview5.md
   test_wallsafe1.cpp  # docs/lanes/wallsafe1.md (the wall quantity and the N value on the unsafe side)
   # docs/lanes/lawsafe1.md (the checks of the 申請図 on the unsafe side), one file per chapter of the law
   test_lawsafe1_area.cpp
@@ -224,6 +225,7 @@ add_executable(sbr_core_tests
   test_command_api_files.cpp
   test_ifc_export.cpp
   test_exchange1.cpp  # docs/lanes/exchange1.md
+  test_exchange2.cpp  # docs/lanes/exchange2.md
   test_level_attachment.cpp
   test_wall_types.cpp
   test_structural_diagnostics.cpp
@@ -302,6 +304,7 @@ add_executable(sbr_core_tests
   test_refcompare2.cpp  # docs/lanes/refcompare2.md
   test_refcompare3.cpp  # docs/lanes/refcompare3.md
   test_refcompare4.cpp  # docs/lanes/refcompare4.md
+  test_refcompare5_a.cpp test_refcompare5_b.cpp test_refcompare5_c.cpp test_refcompare5_d.cpp  # docs/lanes/refcompare5.md
   test_partialdetails.cpp  # lane exterior1
   test_plandetail.cpp  # 平面詳細図 (docs/lanes/plandetail.md)
   test_sitefix2.cpp  # lane sitefix2 (docs/lanes/sitefix2.md)

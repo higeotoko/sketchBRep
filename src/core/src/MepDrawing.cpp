@@ -10,7 +10,9 @@
 #include <functional>
 #include <map>
 #include <set>
+#include <tuple>
 
+#include "sbr/doc/AirPlan.h"  // lane refcompare5
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/Fixtures.h"
@@ -170,6 +172,7 @@ const char* const kPlumbingSystemTitle = "配管設備の系統図";
 const char* const kElectricalDetailTitle = "電気設備の構造詳細図（受電設備の配線）";
 const char* const kPipeMaterialTitle = "配管設備の使用材料表";
 const char* const kPlumbingSpecTitle = "配管設備の仕様書";
+const char* const kFixtureTableTitle = "衛生器具表";
 
 namespace {
 const char* const kPlanSuffix = " 給排水衛生・電気設備図";
@@ -387,7 +390,8 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
   // Lane sitefix2 (A-9): the construction set's words, placed once every line and symbol is drawn.
   std::vector<draw::View::BracingMark> fixtureWords;
   std::vector<PipeWords> pipeWords;
-  int drawn = 0;
+  int drawn = 0, unplaced = 0, givenPlaces = 0, otherProduct = 0;  // lane refcompare5
+  if (spec.workInFull) paleServicesUnderlay(document, view);
   const double markHeight = textHeights(document).mark;
     // The boxes of the words on the plan (paper mm × unit; a character about its height wide) and of the services'
     // symbols with letters: the runs' lines stop at them.
@@ -416,9 +420,14 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
   for (const FixturePlumbing& f : fixturePlumbing(document)) {
     if (f.position.Z() < lowest || f.position.Z() >= nextFloor) continue;
     gp_Pnt2d at = uv(f.position);
+    // Lane refcompare5: on the construction set, what the person gave the place of stands there, never moved.
+    const auto tapAt = spec.workInFull ? f.details.tapAt : std::nullopt, drainAt = spec.workInFull ? f.details.drainAt : std::nullopt;
+    if (!tapAt || !drainAt) ++unplaced;
+    if (tapAt || drainAt) ++givenPlaces;
+    if ((tapAt || drainAt) && f.details.positionsForOther) ++otherProduct;
     // The taps and the drain side by side at the fixture's centre (the fixture's own symbol is drawn by the plan); moved
     // off the words there (例題I: the bath's marks on the room's name 浴室), the first place near that is clear.
-    {
+    if (!tapAt || !drainAt || f.reheat) {
       const double x0 = -2.4, x1 = 2.2, y0 = f.reheat ? -2.3 : -1.1, y1 = 1.1;
       const auto clear = [&](const gp_Pnt2d& c) {
         return std::none_of(wordBoxes.begin(), wordBoxes.end(), [&](const auto& b) {
@@ -435,8 +444,10 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
       wordBoxes.push_back({gp_Pnt2d(at.X() + x0 * unit, at.Y() + y0 * unit), gp_Pnt2d(at.X() + x1 * unit, at.Y() + y1 * unit)});
     }
     const std::string tap = f.hot ? "mep_mark:mixed_tap" : "mep_mark:tap";
-    for (draw::Item& i : draw::mepSymbol(tap, gp_Pnt2d(at.X() - 1.3 * unit, at.Y()), unit)) view.items.push_back(std::move(i));
-    for (draw::Item& i : draw::mepSymbol("mep_mark:drain", gp_Pnt2d(at.X() + 1.3 * unit, at.Y()), unit)) view.items.push_back(std::move(i));
+    const gp_Pnt2d tapMark = tapAt ? uv(*tapAt) : gp_Pnt2d(at.X() - 1.3 * unit, at.Y());
+    const gp_Pnt2d drainMark = drainAt ? uv(*drainAt) : gp_Pnt2d(at.X() + 1.3 * unit, at.Y());
+    for (draw::Item& i : draw::mepSymbol(tap, tapMark, unit)) view.items.push_back(std::move(i));
+    for (draw::Item& i : draw::mepSymbol("mep_mark:drain", drainMark, unit)) view.items.push_back(std::move(i));
     view.symbols.insert(tap);
     view.symbols.insert("mep_mark:drain");
     if (f.reheat) {
@@ -445,7 +456,8 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
     }
     draw::View::BracingMark mark;
     mark.at = gp_Pnt2d(at.X(), at.Y() + 2.2 * unit);
-    mark.target = gp_Pnt2d(at.X() + 1.3 * unit, at.Y());  // lane drawpolish1: the drain's own symbol
+    if (drainAt) mark.at = gp_Pnt2d(drainMark.X(), drainMark.Y() + 2.2 * unit);
+    mark.target = drainMark;  // lane drawpolish1: the drain's own symbol
     mark.text = "排水→" + (f.drain.key.empty() ? std::string("未入力") : f.drain.name);
     mark.height = markHeight;  // lane drawcheck §11: a mark's words at the project's height (2.5 mm: the readable height), not 2.0
     if (spec.workInFull) fixtureWords.push_back(mark);
@@ -474,7 +486,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
     if (spec.workInFull && std::none_of(devices.begin(), devices.end(), [](const Modeler::DeviceInfo& x) { return isLightDeviceKind(x.kind); }))
       view.calculationNotes.push_back("未入力：照明・コンセント・スイッチの位置と回路。この図にも、この図面の組のほかの図にも描いていません。");
   }
-  if (pipeRunsIn(document).empty())
+  if (serviceRunsIn(document).empty())
     view.calculationNotes.push_back("配管・配線の経路は未入力（設備 ▸ 配管を引く／経路の案を出す）。管の種別と材料は配管設備の使用材料表、つながりは配管設備の系統図。");
   const PlumbingData d = plumbingOf(document);
   if (!d.electrical.supply.empty()) view.calculationNotes.push_back("常用の電源の種類：" + d.electrical.supply);
@@ -539,7 +551,7 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
       return material.empty() ? words : words + "　" + material;
     };
     int runs = 0;
-    for (const PipeRun& r : pipeRunsIn(document)) {
+    for (const PipeRun& r : serviceRunsIn(document)) {
       draw::Item style;
       style.kind = draw::Item::Kind::Line;
       style.pen = draw::Pen::Visible;
@@ -642,14 +654,21 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
     }
   }
   if (spec.workInFull) {  // lane refcompare4: what a plumber or an electrician would take from this sheet and must not
-    if (drawn > 0) view.calculationNotes.push_back("水栓と排水の記号は器具のまん中あたりに置いた印で、立ち上げの位置ではない。位置は器具の製品図・施工図による。");
+    // Lane refcompare5: only of the fixtures whose places are not given.
+    if (unplaced > 0)
+      view.calculationNotes.push_back((givenPlaces == 0 ? std::string("水栓と排水の記号") : "位置が未入力の水栓・排水（器具 " + std::to_string(unplaced) + " 台）の記号") +
+                                      "は器具のまん中あたりに置いた印で、立ち上げの位置ではない。位置は器具の製品図・施工図による。");
+    if (givenPlaces > 0)
+      view.calculationNotes.push_back("位置を入れた水栓・排水（器具 " + std::to_string(givenPlaces) + " 台）は、その位置に描いた（寸法は" + std::string(kFixtureTableTitle) + "）。");
+    if (otherProduct > 0)
+      view.calculationNotes.push_back("要確認：製品を変える前に入れた水栓・排水の位置のままの器具 " + std::to_string(otherProduct) + " 台。");
     const std::vector<LightDevice> devices = lightDevicesIn(document);
     const auto anyOf = [&](bool air) { return std::any_of(devices.begin(), devices.end(), [&](const LightDevice& d) { return (lightDeviceKind(d.kind)->group == "air") == air; }); };
     std::string open;
     if (!anyOf(false)) open = "照明・スイッチ・コンセント";
     if (!anyOf(true)) open += std::string(open.empty() ? "" : "、") + "エアコン";
     view.calculationNotes.push_back((open.empty() ? std::string() : "未入力：" + open + "（描いていないだけで、工事が無いという意味ではない）。") + (anyOf(false) || anyOf(true) ? "照明・コンセント・エアコンの位置は電灯・コンセント図、" : "") +
-                                    "給気口・換気扇・レンジフードの位置は天井伏図。");
+                                    (hasAirDevices(document) ? "給気口・換気扇・レンジフードの位置と、ダクト・冷媒管は換気・空調図。" : "給気口・換気扇・レンジフードは未入力。"));
     if (drawn == 0 && deviceAt.empty() && pipeWords.empty()) view.calculationNotes.push_back("この階に、給排水の器具・電気の設備・配管の入力は無い。");
   }
   if (spec.workInFull) placeServiceWords(pipeWords, fixtureWords, markHeight, unit, view);  // lane sitefix2 (A-9)
@@ -676,6 +695,64 @@ void addMepPlanMarks(const Document& document, const draw::ViewSpec& spec, draw:
                                   [](const draw::Item& i) { return i.pen == draw::Pen::Insulation; }),
                    view.items.end());
   if (drawn == 0) view.notes.push_back("この階に衛生器具はありません");
+}
+
+// Lane refcompare5: the 衛生器具表 of the construction set.
+draw::Table fixtureTable(const Document& document) {
+  draw::Table t;
+  t.title = kFixtureTableTitle;
+  t.headers = {"種類", "製品（カタログ）", "品番", "付属品・色", "給湯", "数", "階・室", "水栓・給水の位置", "排水の位置"};
+  std::map<ObjectId, FixtureInfo> placed;
+  for (const FixtureInfo& f : fixturesIn(document)) placed[f.id] = f;
+  using Key = std::tuple<std::size_t, std::string, std::string, std::string, bool>;
+  std::map<Key, std::vector<FixturePlumbing>> rows;
+  const auto& kinds = fixtureKinds();
+  int noPart = 0, noPlace = 0, check = 0;
+  std::set<std::string> sources;
+  for (FixturePlumbing& f : fixturePlumbing(document)) {
+    const auto order = static_cast<std::size_t>(std::find_if(kinds.begin(), kinds.end(), [&](const auto& k) { return k.first == f.kind; }) - kinds.begin());
+    const FixtureInfo& info = placed[f.id];
+    const FixtureDetails& d = f.details;
+    const std::string part = !d.partNumber.empty() ? d.partNumber + (d.partForOther ? "（要確認）" : "")
+                             : info.product && !info.product->model.empty() ? info.product->model + "（カタログ）" : std::string();
+    noPart += part.empty();
+    noPlace += !d.tap.side || !d.tap.back || !d.tap.height || !d.drain.side || !d.drain.back;
+    check += d.partForOther || d.positionsForOther;
+    if (!d.positionSource.empty()) sources.insert(d.positionSource);
+    rows[{order, info.productId, part, d.accessories + (!d.accessories.empty() && d.partForOther ? "（要確認）" : ""), f.hot}].push_back(std::move(f));
+  }
+  for (const auto& [key, fixtures] : rows) {
+    const auto& [order, product, part, accessories, hot] = key;
+    const FixtureFamily* family = nullptr;
+    const FixtureProduct* p = fixtureProduct(product, &family);
+    std::vector<std::pair<std::string, int>> where;
+    std::string taps, drains;
+    for (const FixturePlumbing& f : fixtures) {
+      const std::string at = f.level + (f.level.empty() || f.room.empty() ? "" : " ") + (f.room.empty() ? std::string(f.level.empty() ? "室 未入力" : "（室の外）") : f.room);
+      const auto same = std::find_if(where.begin(), where.end(), [&](const auto& w) { return w.first == at; });
+      if (same == where.end()) where.push_back({at, 1});
+      else ++same->second;
+      const std::string lead = fixtures.size() > 1 ? at + "：" : std::string(), look = f.details.positionsForOther ? "（要確認）" : "";
+      const auto add = [&](std::string& to, const FixtureOutlet& o, bool height) {
+        to += (to.empty() ? "" : "／") + lead + fixtureOutletText(o, height) + (o.empty() ? "" : look);
+      };
+      add(taps, f.details.tap, true);
+      add(drains, f.details.drain, false);
+    }
+    std::string places;
+    for (const auto& [at, count] : where) places += (places.empty() ? "" : "、") + at + (count > 1 ? " " + std::to_string(count) + " 台" : "");
+    t.rows.push_back({fixtures.front().label, p ? (family ? family->maker + " " : std::string()) + p->label : product + "（カタログに無い）",
+                      part.empty() ? "未入力" : part, accessories.empty() ? "未入力" : accessories, hot ? "あり" : "給水だけ",
+                      std::to_string(fixtures.size()), places, taps, drains});
+  }
+  if (t.rows.empty()) return t;
+  t.notes.push_back("位置は mm。左右は器具に向かって、器具の芯から。背からは器具の背（壁側の面）から前へ。高さは床から。");
+  if (noPart > 0) t.notes.push_back("未入力：品番 " + std::to_string(noPart) + " 台。");
+  if (noPlace > 0) t.notes.push_back("未入力：水栓・排水の位置がそろっていない器具 " + std::to_string(noPlace) + " 台（器具の製品図・施工図による）。");
+  if (check > 0) t.notes.push_back("要確認：製品を変える前に入れた品番・付属品・位置のままの器具 " + std::to_string(check) + " 台。");
+  for (const std::string& s : sources) t.notes.push_back("位置の資料：" + s);
+  t.notes.push_back("品番・付属品・位置は人が入れた値のまま。製品どうしの合い（水栓・排水金具・トラップ）は見ていない。");
+  return t;
 }
 
 }  // namespace sbr::doc

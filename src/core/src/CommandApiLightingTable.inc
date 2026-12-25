@@ -100,6 +100,67 @@
          const int n = must(doc::confirmLightDevices(m, ids));
          return json{{"confirmed", n}, {"still_proposed", doc::proposedLightDevices(m.document())}};
        }},
+      {"list_circuits",
+       "Read only (lane refcompare5): the 分電盤's circuits: 'main' (主幹), 'spare' (予備回路), 'circuits' [{name, use, voltage, "
+       "breaker, note, proposed (案), what, rooms, devices}] and 'without_circuit' (the lights, outlets and intercoms on none). "
+       "An empty text is 未入力.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) { return circuitsJson(m); }},
+      {"set_circuits",
+       "Lane refcompare5: the 分電盤's circuits for the 分電盤の回路表 and the numbers on the 電灯・コンセント図 (construction set). "
+       "'circuits' [{name (\"1\"), use, voltage, breaker (as the person gives them, \"20A\"), note, add [device ids put on it], "
+       "remove: true}]: keys given change, \"\" takes a text away, a name not there yet is a new circuit. 'main' (主幹), 'spare' "
+       "(予備回路), 'off' [device ids taken off their circuit]. What nobody gave stays 未入力: never make up a voltage or a "
+       "breaker. A circuit changed here is the person's (no longer 案). One undo step. A switch is on its lights' circuit, an "
+       "air conditioner on its outlet's.",
+       SCHEMA({"type": "object", "properties": {"circuits": {"type": "array", "items": {"type": "object"}}, "main": {"type": "string"},
+               "spare": {"type": "string"}, "off": {"type": "array", "items": {"type": "string"}}}}),
+       [](doc::Modeler& m, const json& a) {
+         std::vector<doc::CircuitChange> changes;
+         if (a.contains("circuits"))
+           for (const json& c : a.at("circuits")) {
+             doc::CircuitChange change;
+             change.name = c.at("name").is_number_integer() ? std::to_string(c.at("name").get<int>()) : text(c, "name");
+             for (const auto& [key, to] : {std::pair{"use", &change.use}, std::pair{"voltage", &change.voltage}, std::pair{"breaker", &change.breaker}, std::pair{"note", &change.note}})
+               if (c.contains(key)) *to = text(c, key);
+             change.add = idList(c, "add");
+             change.remove = c.value("remove", false);
+             change.proposed = false;
+             changes.push_back(std::move(change));
+           }
+         std::optional<std::string> main, spare;
+         if (a.contains("main")) main = text(a, "main");
+         if (a.contains("spare")) spare = text(a, "spare");
+         must(doc::changeSwitchboard(m, changes, main, spare, idList(a, "off")));
+         return circuitsJson(m);
+       }},
+      {"circuit_proposal",
+       "Read only (lane refcompare5): the lights and outlets without a circuit put on some, as a start (a dedicated outlet alone, "
+       "a storey's lights together, its other outlets up to 8): habits, no rule's values ('basis'). Nothing changes. "
+       "apply_circuit_proposal puts it, marked 案.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) {
+         return json{{"circuits", circuitChangesJson(doc::proposeCircuits(m.document()))}, {"basis", doc::kCircuitProposalBasis}};
+       }},
+      {"apply_circuit_proposal",
+       "Lane refcompare5: circuit_proposal's circuits made and the devices put on them, marked 案 (the 回路表 says so) until a "
+       "person says yes (confirm_circuits). The circuits there stay; voltages and breakers stay 未入力. One undo step.",
+       SCHEMA({"type": "object", "properties": {}}),
+       [](doc::Modeler& m, const json&) {
+         const auto changes = doc::proposeCircuits(m.document());
+         if (changes.empty()) throw ApiError("回路の決まっていない照明・コンセントがありません");
+         must(doc::changeSwitchboard(m, changes));
+         return circuitsJson(m);
+       }},
+      {"confirm_circuits",
+       "Lane refcompare5: a person has looked at these circuits (案): 'names' [\"1\"], or 'all': true. Only when the person says so.",
+       SCHEMA({"type": "object", "properties": {"names": {"type": "array", "items": {"type": "string"}}, "all": {"type": "boolean"}}}),
+       [](doc::Modeler& m, const json& a) {
+         const auto names = idList(a, "names");
+         if (names.empty() && !a.value("all", false)) throw ApiError("'names' or 'all': true");
+         must(doc::confirmCircuits(m, names));
+         return circuitsJson(m);
+       }},
       {"set_light_switches",
        "Lane light1: which switches work which lights: 'lights' [ids] and 'switches' [ids] (instead of the ones they had; [] "
        "none), or 'items' [{lights, switches}] for many in one undo step. The 電灯・コンセント図 writes the same letter "

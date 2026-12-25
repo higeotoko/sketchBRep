@@ -2722,6 +2722,23 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       } else {
         for (QCheckBox* box : {earth, proof}) box->setParent(this), box->hide(), box->deleteLater();
       }
+      if (kind->group == "light" || d.kind == "outlet" || d.kind == "intercom_main") {  // lane refcompare5
+        auto* use = new QLineEdit(QString::fromStdString(d.use));
+        use->setObjectName(QStringLiteral("lightUse"));
+        use->setPlaceholderText(tr("一般（冷蔵庫・エアコン専用 など）"));
+        auto* circuit = new QLineEdit(QString::fromStdString(d.circuit));
+        circuit->setObjectName(QStringLiteral("lightCircuit"));
+        circuit->setPlaceholderText(tr("未入力"));
+        circuit->setToolTip(tr("分電盤の回路の番号。まとめて決める時は 照明・電気 ▸ 分電盤の回路"));
+        const auto put = [this, id, use, circuit, d] {
+          if (use->text().trimmed().toStdString() != d.use || circuit->text().trimmed().toStdString() != d.circuit)
+            emit lightDeviceCircuitEdited(id, circuit->text().trimmed(), use->text().trimmed());
+        };
+        for (QLineEdit* line : {use, circuit}) connect(line, &QLineEdit::editingFinished, this, put);
+        if (d.kind == "outlet") form_->addRow(tr("用途"), use);
+        else use->setParent(this), use->hide(), use->deleteLater();
+        form_->addRow(tr("回路"), circuit);
+      }
       form_->addRow(tr("品番・製品名"), product);
       form_->addRow(tr("注記"), note);
       if (kind->group == "light" || kind->group == "switch") {
@@ -2789,6 +2806,19 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           if (guard->text().trimmed() != was) emit deviceOutsideGuardEdited(id, guard->text().trimmed());
         });
         form_->addRow(tr("外の口の雨水・虫よけ"), guard);
+        // Lane refcompare5: for the construction set's 換気・空調図.
+        for (const bool duct : {false, true}) {
+          const auto has = o->attributes.find(duct ? "device_duct" : "device_product");
+          const QString before = has == o->attributes.end() ? QString() : QString::fromStdString(has->second);
+          auto* edit = new QLineEdit(before);
+          edit->setObjectName(duct ? QStringLiteral("deviceDuct") : QStringLiteral("deviceProduct"));
+          edit->setPlaceholderText(duct ? tr("未入力（例：100φ）") : tr("未入力"));
+          edit->setToolTip(tr("実施図の換気・空調図と機器表に出ます"));
+          connect(edit, &QLineEdit::editingFinished, this, [this, id, edit, before, duct] {
+            if (edit->text().trimmed() != before) emit deviceAirworkEdited(id, duct, edit->text().trimmed());
+          });
+          form_->addRow(duct ? tr("ダクト・穴の径") : tr("品番"), edit);
+        }
       }
       // docs/lanes/smallfix.md (A2-4): how a detector is mounted, as stage 3 looks at its place.
       if (info.kind == "smoke_detector" || info.kind == "heat_detector") {
@@ -2807,7 +2837,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       // docs/395 (A2-1): the room using fire (令第20条の3・告示第1826号): a cooking appliance's fuel, heat and sealed; a
       // hood's form and a hood's or a fan's effective airflow with its source.
       const bool cookingAppliance = info.kind == "cooking_appliance";
-      const bool exhaust = info.kind == "range_hood" || info.kind == "exhaust_fan";
+      const bool exhaust = info.kind == "range_hood" || info.kind == "exhaust_fan" || info.kind == "supply_vent";  // lane refcompare5: the vent's airflow
       if (cookingAppliance || exhaust) {
         QComboBox* fuel = nullptr;
         QDoubleSpinBox* heat = nullptr;
@@ -2971,6 +3001,75 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           emit fixtureEdited(id, QStringLiteral("{\"hot\": \"%1\"}").arg(hot->currentData().toString()));
         });
         form_->addRow(tr("給湯"), hot);
+        // Lane refcompare5: where its pipes come up and the product as ordered: optional, folded, empty = 未入力.
+        const doc::FixtureDetails& d = p.details;
+        const bool some = !d.tap.empty() || !d.drain.empty() || !d.partNumber.empty() || !d.accessories.empty() || !d.positionSource.empty();
+        auto* fold = new QToolButton;
+        fold->setObjectName(QStringLiteral("fixtureDetailsToggle"));
+        fold->setText(d.positionsForOther || d.partForOther ? tr("品番・配管の位置（要確認：製品を変える前の値）")
+                      : some                               ? tr("品番・配管の位置（入力あり）")
+                                                           : tr("品番・配管の位置（未入力）"));
+        fold->setToolTip(tr("実施図の衛生器具表と給排水衛生・電気設備図に出ます。分からない物は空のまま（未入力）で構いません"));
+        fold->setCheckable(true);
+        fold->setChecked(fixtureDetailsExpanded_);
+        fold->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        fold->setArrowType(fixtureDetailsExpanded_ ? Qt::DownArrow : Qt::RightArrow);
+        fold->setAutoRaise(true);
+        form_->addRow(fold);
+        auto* group = new QWidget;
+        group->setObjectName(QStringLiteral("fixtureDetails"));
+        auto* rows = new QFormLayout(group);
+        rows->setContentsMargins(12, 0, 0, 0);
+        group->setVisible(fixtureDetailsExpanded_);
+        form_->addRow(group);
+        connect(fold, &QToolButton::toggled, this, [this, fold, group](bool on) {
+          fixtureDetailsExpanded_ = on;
+          fold->setArrowType(on ? Qt::DownArrow : Qt::RightArrow);
+          group->setVisible(on);
+        });
+        const auto words = [&](const char* name, const char* key, const std::string& now, const QString& label, const QString& tip) {
+          auto* edit = new QLineEdit(QString::fromStdString(now));
+          edit->setObjectName(QString::fromLatin1(name));
+          edit->setPlaceholderText(tr("未入力"));
+          edit->setToolTip(tip);
+          connect(edit, &QLineEdit::editingFinished, this, [this, id, edit, now, key = std::string(key)] {
+            const std::string next = edit->text().trimmed().toStdString();
+            if (next != now) emit fixtureEdited(id, QString::fromStdString(nlohmann::json{{key, next}}.dump()));
+          });
+          rows->addRow(label, edit);
+        };
+        const auto numbers = [&](const char* outlet, const doc::FixtureOutlet& now, const QString& label) {
+          auto* line = new QWidget;
+          auto* row = new QHBoxLayout(line);
+          row->setContentsMargins(0, 0, 0, 0);
+          const auto one = [&](const char* key, const std::optional<double>& value, const QString& lead, const QString& tip) {
+            const QString shown = value ? QString::number(*value, 'g', 10) : QString();
+            auto* edit = new QLineEdit(shown);
+            edit->setObjectName(QStringLiteral("fixture_%1_%2").arg(QString::fromLatin1(outlet), QString::fromLatin1(key)));
+            edit->setPlaceholderText(tr("未入力"));
+            edit->setToolTip(tip);
+            connect(edit, &QLineEdit::editingFinished, this, [this, id, edit, shown, outlet = std::string(outlet), key = std::string(key)] {
+              const QString text = edit->text().normalized(QString::NormalizationForm_KC).remove(QLatin1Char(',')).trimmed();
+              if (text == shown) return;
+              bool number = false;
+              const double v = text.toDouble(&number);
+              nlohmann::json change;
+              change[outlet][key] = text.isEmpty() ? nlohmann::json(nullptr) : number ? nlohmann::json(v) : nlohmann::json(text.toStdString());
+              emit fixtureEdited(id, QString::fromStdString(change.dump()));
+            });
+            row->addWidget(new QLabel(lead));
+            row->addWidget(edit, 1);
+          };
+          one("side_mm", now.side, tr("左右"), tr("器具の芯から mm。器具に向かって右が＋、左が −"));
+          one("back_mm", now.back, tr("背から"), tr("器具の背（壁側の面）から前へ mm"));
+          if (std::string(outlet) == "tap") one("height_mm", now.height, tr("高さ"), tr("床から mm"));
+          rows->addRow(label, line);
+        };
+        words("fixturePartNumber", "part_number", d.partNumber, tr("品番"), tr("注文する品番（衛生器具表に出ます）"));
+        words("fixtureAccessories", "accessories", d.accessories, tr("付属品・色"), tr("水栓金具・紙巻器・鏡・色など（衛生器具表に出ます）"));
+        numbers("tap", d.tap, tr("水栓・給水"));
+        numbers("drain", d.drain, tr("排水"));
+        words("fixturePositionSource", "position_source", d.positionSource, tr("位置の資料"), tr("位置を読んだ製品図・施工図の名前"));
       }
       QString about;
       if (info->product) {
@@ -3083,6 +3182,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
                {"size", tr("管径"), r.size, tr("例：75φ・20A")},
                {"place", tr("部位"), r.place, tr("例：床下・壁内・屋外埋設")},
                {"slope", tr("勾配"), r.slope, tr("排水は「1/100」の形（線の落差でも描ける）")}}) {
+        if (doc::isAirRun(r.system) && std::string(key) == "slope") continue;  // lane refcompare5
         auto* edit = new QLineEdit(QString::fromStdString(value));
         edit->setObjectName(QStringLiteral("pipeRun_") + QString::fromLatin1(key));
         edit->setPlaceholderText(hint);

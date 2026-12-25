@@ -91,4 +91,10 @@ std::vector<Item> withPictureNotes(const Sheet& sheet, const std::string& path) 
   return items;
 }
 
+std::vector<Item> itemsForCad(const Sheet& sheet, const std::string& path) {  // lane exchange2
+  std::vector<Item> items = withPictureNotes(sheet, path);
+  std::stable_partition(items.begin(), items.end(), [](const Item& i) { return i.kind == Item::Kind::Fill; });
+  return items;
+}
+
 }  // namespace sbr::draw::detail

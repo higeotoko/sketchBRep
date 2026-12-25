@@ -60,7 +60,7 @@ void MainWindow::addLightToolbarButton(QToolBar* bar) {
   std::string group;
   for (const doc::LightDeviceKind& k : doc::lightDeviceKinds()) {
     if (k.group != group)
-      menu->addSection(k.group == "light" ? tr("照明") : k.group == "switch" ? tr("スイッチ") : k.group == "outlet" ? tr("コンセント") : tr("エアコン"));
+      menu->addSection(k.group == "light" ? tr("照明") : k.group == "switch" ? tr("スイッチ") : k.group == "outlet" ? tr("コンセント") : k.group == "air" ? tr("エアコン") : tr("インターホン・リモコン"));
     group = k.group;
     const std::string kind = k.key;
     menu->addAction(QString::fromStdString(k.label), this, [choose, kind] { choose(kind); })
@@ -69,6 +69,9 @@ void MainWindow::addLightToolbarButton(QToolBar* bar) {
   menu->addSection(tr("つながり・図面"));
   auto* link = menu->addAction(tr("選んだ照明とスイッチをつなぐ"), this, [this] { linkSelectedLights(); });
   link->setObjectName(QStringLiteral("lightLinkAction"));
+  auto* circuits = menu->addAction(tr("分電盤の回路…"), this, [this] { showCircuitsPanel(); });  // lane refcompare5
+  circuits->setObjectName(QStringLiteral("lightCircuitsAction"));
+  circuits->setToolTip(tr("照明・コンセントをどの回路につなぐか。実施図の電灯・コンセント図に番号、分電盤の回路表に一覧が出ます"));
   auto* confirm = menu->addAction(tr("選んだ器具の案を確かめた"), this, [this] { confirmLights(selection_); });
   confirm->setObjectName(QStringLiteral("lightConfirmAction"));
   auto* confirmAll = menu->addAction(tr("家の案を全部確かめた"), this, [this] {
@@ -108,6 +111,16 @@ void MainWindow::addLightToolbarButton(QToolBar* bar) {
   });
   connect(panel_, &PropertiesPanel::lightDeviceConfirmed, this,
           [this](const doc::ObjectId& id) { QTimer::singleShot(0, this, [this, id] { confirmLights({id}); }); });
+  connect(panel_, &PropertiesPanel::lightDeviceCircuitEdited, this, [this](const doc::ObjectId& id, const QString& circuit, const QString& use) {
+    QTimer::singleShot(0, this, [this, id, circuit, use] {  // lane refcompare5
+      doc::LightDeviceInput in;
+      in.circuit = circuit.toStdString();
+      in.use = use.toStdString();
+      if (const Status s = doc::changeLightDevice(modeler_, id, in); !s) reportError(tr("変えられません: %1").arg(QString::fromStdString(s.message())));
+      else setStatus(tr("用途・回路を変えました（Ctrl+Z で戻せます）"));
+      refreshPanels();
+    });
+  });
   connect(panel_, &PropertiesPanel::lightDeviceEdited, this,
           [this](const doc::ObjectId& id, double height, int count, bool earth, bool weatherproof, const QString& product, const QString& note) {
             QTimer::singleShot(0, this, [=] {
@@ -178,7 +191,7 @@ void MainWindow::showHouseDevicesPanel() {
     for (const doc::RoomDeviceRow& r : p.rows) {
       if (!r.on) continue;
       const std::string& group = doc::lightDeviceKind(r.kind)->group;
-      ++n[group == "light" ? 0 : group == "switch" ? 1 : group == "outlet" ? 2 : 3];
+      ++n[group == "light" ? 0 : group == "switch" ? 1 : group == "air" ? 3 : 2];
     }
     std::string level;
     for (const doc::LightRoom& r : rooms.rooms)

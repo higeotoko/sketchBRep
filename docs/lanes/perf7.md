@@ -60,3 +60,8 @@
 - 計算テスト：CI で見る（この記録を書いた時点では結果が出ていない）。手元では構文の確かめ、`portable_cpp`（0 件）、§4 の比べ。新しい 4 件は、このレーンの直しを refcompare5（4f10a135）に載せたビルドで回した（Windows、赤 0）。全件は CI。
 - 1 回目の CI（54823ec5）は、新しいテスト 1 件の家の組み方の間違い（窓を付ける壁の選び違い・答えに出ない変更を選んでいた）で赤。CI は最初の赤で止まるので、その後のテストは見ていない。テストの家を直した（製品のコードは変えていない）。
 - GUI 自動確認・Windows 実機確認：していない。
+
+## 6. 2 回目の CI と、base489 との合わせ
+
+- 2 回目の CI（0eebbbf4）は赤 6 件：`Ordinance2.ThePrefecturesShadowTableIsNotTheLastWord`、`GoldenSheets.TheDrawingSetSaysWhatItSaidBefore`、`LawSafe1Examples.TheRowsAreAsWritten` の e・h・i・j。どれも土台（lawsafe1 の ee45cdc7）の CI と同じ 6 件で、失敗の中身（違った字・行の一覧）も同じ。このレーンの新しい 4 件は緑。
+- 土台の直しが入っている `origin/lane/base489`（12cf5bd0）を合わせた（ぶつかり無し）。合わせた後は CI で見る（この記録を書いた時点では結果が出ていない）。

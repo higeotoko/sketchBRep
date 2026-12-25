@@ -35,7 +35,11 @@ const std::vector<LightDeviceKind>& lightDeviceKinds() {
       {"data_outlet", "LAN（情報コンセント）", "wall", "outlet", 250, habit},
       {"tv_outlet", "テレビ端子", "wall", "outlet", 250, habit},
       {"ac_indoor", "エアコン（室内機）", "wall", "air", 2150, "目安：天井と室内機の間を空けた高さ（製品の据付説明書で決める）"},
-      {"ac_outdoor", "エアコン（室外機）", "ground", "air", 0, "地面・床に置く"}};
+      {"ac_outdoor", "エアコン（室外機）", "ground", "air", 0, "地面・床に置く"},
+      // Lane refcompare5: after the others, whose order the legends keep.
+      {"intercom_main", "インターホン（親機）", "wall", "signal", 1400, habit},
+      {"intercom_door", "インターホン（玄関子機）", "wall", "signal", 1400, habit},
+      {"heater_remote", "給湯器リモコン", "wall", "signal", 1200, habit}};
   return kinds;
 }
 
@@ -46,6 +50,12 @@ const LightDeviceKind* lightDeviceKind(const std::string& kind) {
 }
 
 bool isLightDeviceKind(const std::string& kind) { return lightDeviceKind(kind) != nullptr; }
+
+bool dedicatedOutletUse(const std::string& use) {
+  for (const char* word : {"専用", "エアコン", "冷蔵庫", "洗濯", "調理", "食洗", "食器洗", "レンジ", "IH", "ＩＨ", "オーブン", "給湯", "暖房", "乾燥機"})
+    if (use.find(word) != std::string::npos) return true;
+  return false;
+}
 
 namespace {
 std::string attrOf(const Object& o, const char* key) {
@@ -74,16 +84,22 @@ const Object* lightObject(const Document& document, const ObjectId& id) {
              ? o
              : nullptr;
 }
-bool countable(const std::string& kind) { return kind != "ceiling_light" && kind != "downlight" && kind != "wall_light" && kind != "ac_indoor" && kind != "ac_outdoor"; }
+bool countable(const std::string& kind) {
+  const LightDeviceKind* k = lightDeviceKind(kind);
+  return k && (k->group == "switch" || k->group == "outlet");
+}
 
 // What is wrong with the values given for a device of `kind`; empty: nothing.
 std::string problemOf(const std::string& kind, const LightDeviceInput& in) {
   if (in.count && (*in.count < 1 || *in.count > 10)) return "数（口数・連数）は 1〜10 です";
-  if (in.count && *in.count != 1 && !countable(kind)) return "照明・エアコンは 1 つずつ置きます（数はスイッチ・コンセントの口数・連数）";
+  if (in.count && *in.count != 1 && !countable(kind)) return "照明・エアコン・インターホンなどは 1 つずつ置きます（数はスイッチ・コンセントの口数・連数）";
   if ((in.earth.value_or(false) || in.weatherproof.value_or(false)) && kind != "outlet") return "アース付き・防雨形はコンセントに入れます";
   if (in.front && std::hypot(in.front->X(), in.front->Y()) < 1e-6) return "向き（front）は水平の向きです";
-  for (const auto* t : {&in.product, &in.note})
-    if (*t && ((*t)->size() > 300 || (*t)->find_first_of("\r\n") != std::string::npos)) return "品番・注記は 1 行、100 字までです";
+  for (const auto* t : {&in.product, &in.note, &in.use})
+    if (*t && ((*t)->size() > 300 || (*t)->find_first_of("\r\n") != std::string::npos)) return "品番・注記・用途は 1 行、100 字までです";
+  if (in.circuit && (in.circuit->size() > 12 || in.circuit->find_first_of("\r\n") != std::string::npos)) return "回路の番号は短く書きます（例：1、A1）";
+  if (in.circuit && !in.circuit->empty() && lightDeviceKind(kind) && lightDeviceKind(kind)->group != "light" && kind != "outlet" && kind != "intercom_main")
+    return "回路の番号は、照明・コンセント・インターホン親機に入れます（スイッチは照明の、エアコンはコンセントの回路）";
   return {};
 }
 }  // namespace
@@ -112,6 +128,8 @@ std::vector<LightDevice> lightDevicesIn(const Document& document) {
     d.product = attrOf(o, "device_product");
     d.note = attrOf(o, "device_note");
     d.guide = attrOf(o, "device_guide") == "1";
+    d.circuit = attrOf(o, "device_circuit");  // lane refcompare5
+    d.use = attrOf(o, "device_use");
     d.proposed = attrOf(o, "device_proposed") == "1";
     d.switches = split(attrOf(o, "light_switches"));
     if (kind->group == "switch") switches.insert(o.id);
@@ -132,6 +150,8 @@ Status changeLightDevice(Modeler& modeler, const ObjectId& id, const LightDevice
   if (in.earth) set["device_earth"] = *in.earth ? "1" : "";
   if (in.weatherproof) set["device_weatherproof"] = *in.weatherproof ? "1" : "";
   if (in.product) set["device_product"] = *in.product;
+  if (in.circuit) set["device_circuit"] = *in.circuit;  // lane refcompare5
+  if (in.use) set["device_use"] = *in.use;
   if (in.guide) set["device_guide"] = *in.guide ? "1" : "";
   if (in.proposed) set["device_proposed"] = *in.proposed ? "1" : "";
   if (in.front) set["device_front"] = dirText(in.front->Transformed(modeler.document().worldTransform(*o).Inverted()));
@@ -288,6 +308,18 @@ std::vector<std::pair<double, double>> freeOn(const LightModel& model, const Wal
       nearest = std::min(nearest, wall.off(p)), farthest = std::max(farthest, wall.off(p));
     }
     if (nearest < 250.0 && farthest > 0) taken.push_back({t0 - half, t1 + half});
+  }
+  // Lane refcompare5: no wall there, the next room begins right on the line (an alcove, a room open to the hall).
+  for (const LightRoom& r : model.rooms) {
+    if (!r.inner || r.outline.size() < 3 || std::abs(r.floorZ - floorZ) > 700.0) continue;
+    for (std::size_t i = 0, j = r.outline.size() - 1; i < r.outline.size(); j = i++) {
+      const gp_Pnt &a = r.outline[j], &b = r.outline[i];
+      if (std::abs(wall.off(a)) > 30.0 || std::abs(wall.off(b)) > 30.0) continue;
+      const double t0 = std::max(0.0, std::min(wall.at(a), wall.at(b))), t1 = std::min(wall.length, std::max(wall.at(a), wall.at(b)));
+      if (t1 - t0 < 1.0) continue;
+      const gp_Pnt m = wall.point((t0 + t1) / 2, 0);
+      if (inside(r.outline, m.X() - wall.inward.X() * 60.0, m.Y() - wall.inward.Y() * 60.0)) taken.push_back({t0 - half, t1 + half});
+    }
   }
   for (const gp_Pnt& p : model.vents)
     if (std::abs(p.Z() - z) < 240.0 && std::abs(wall.off(p)) < 200.0) taken.push_back({wall.at(p) - half - 120.0, wall.at(p) + half + 120.0});

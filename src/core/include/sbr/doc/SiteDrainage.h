@@ -28,6 +28,10 @@ struct DrainagePoint {
   std::string name;  // optional label (e.g. "No.1")
   std::string note;  // optional (e.g. "φ150 深さ 600")
   std::string part = {};  // docs/lanes/roofparts1.md: a 竪樋 the model has on its roof (its object's id), not one entered here
+  // Lane refcompare5, for the work (外構図 and its table; the 配置図 of the application as before): each empty when not given.
+  std::string size = {}, cover = {};  // e.g. "φ150", "300×300"; its cover (ふた), e.g. "鋳鉄・T-8"
+  std::optional<double> depthMm = {};   // from the ground's surface to its bottom
+  std::optional<double> invertMm = {};  // the pipe's bottom (管底), from the drawings' ±0
 };
 
 struct DrainageRoute {
@@ -93,6 +97,22 @@ struct SiteDrainage {
 
 // As given, or nothing given; with the 竪樋 the model has on its roofs that come down to the ground (RoofParts.h).
 SiteDrainage siteDrainageOf(const Document& document);
+
+// Lane refcompare5: a basin's number on the 外構図 and in its table: 「汚 No.1」 by its name, else 「汚1」 by its order of its kind.
+std::string drainagePointCode(const SiteDrainage& drainage, std::size_t point);
+// What a pipe falls between two basins on it (a basin within 300 mm of a corner of its line) that both have their 管底: worked
+// out from the two, beside the slope given. Nothing here judges the design.
+struct DrainageFall {
+  std::size_t route = 0, from = 0, to = 0;  // indices in routes and points
+  double lengthMm = 0, dropMm = 0;          // along the line; less than 0: uphill
+  std::optional<double> given;              // the slope given as a ratio (1/100: 0.01), when it can be read
+  bool uphill() const { return dropMm <= 0; }
+  // The drop by the given slope is more than 10 mm from the drop of the two 管底.
+  bool differs() const { return given && !uphill() && (dropMm - *given * lengthMm > 10.0 || dropMm - *given * lengthMm < -10.0); }
+  std::string slope() const;  // 「1/98」, 「逆勾配」
+};
+std::vector<DrainageFall> drainageFalls(const SiteDrainage& drainage);
+std::optional<double> drainageSlope(const std::string& words);  // 「1/100」「1:100」「2%」; none: cannot be read
 // The JSON as kept (and as set_site_drainage takes it), checked: kinds, points, at least two points a line, a source
 // with anything given. "{}" for nothing.
 Result<std::string> normalizeSiteDrainage(const std::string& json);
