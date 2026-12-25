@@ -495,6 +495,18 @@ std::vector<CeilingFitting> ceilingFittings(const Document& document, const View
     f.label = labels.count(d.kind) ? labels.at(d.kind) : d.kind;
     f.note = d.note;
     f.room = room ? room->info.name : std::string();
+    // Lane drawpolish3 (例題J・K 天井の器具表「（室の外）エアコン（室内機）」): one on a wall is at the wall's face, just out of the
+    // room's outline: the room its front is to.
+    if (!room && d.kind != "ac_outdoor") {
+      std::vector<gp_Vec> ways;
+      if (const auto front = fronts.find(d.id); front != fronts.end() && front->second) ways.push_back(gp_Vec(*front->second));
+      else ways = {gp_Vec(1, 0, 0), gp_Vec(-1, 0, 0), gp_Vec(0, 1, 0), gp_Vec(0, -1, 0)};
+      std::set<std::string> found;
+      for (const gp_Vec& way : ways)
+        for (const Room& r : rooms)
+          if (r.outline.size() >= 3 && inside(r.outline, d.position.X() + way.X() * 250.0, d.position.Y() + way.Y() * 250.0)) found.insert(r.info.name);
+      if (found.size() == 1) f.room = *found.begin();
+    }
     f.position = d.position;
     f.airflow = d.airflow;
     if (const auto front = fronts.find(d.id); front != fronts.end()) f.airflow = front->second;
@@ -668,6 +680,9 @@ void addCeilingPlanMarks(const Document& document, const ViewSpec& spec, View& v
           const auto b = boxOf(r);
           const bool inX = b[0] > x0 - kReach && b[2] < x1 + kReach, inY = b[1] > y0 - kReach && b[3] < y1 + kReach;
           if (b[2] < x0 + 100 || b[0] > x1 - 100 || b[3] < y0 + 100 || b[1] > y1 - 100) continue;
+          // Lane drawpolish3 (例題G 「ホール・階段」: the hall the stair is in covers the whole hole and took it away, a ceiling
+          // drawn over the stair): only a room under a part of it.
+          if (b[0] < x0 + kReach && b[2] > x1 - kReach && b[1] < y0 + kReach && b[3] > y1 - kReach) continue;
           if (inY && b[0] < x0 + kReach && b[2] > x1 - kReach) {
             if (b[1] - y0 < y1 - b[3]) y0 = b[3];
             else y1 = b[1];

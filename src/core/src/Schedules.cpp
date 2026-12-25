@@ -11312,12 +11312,47 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         if (p.table) names.push_back(p.table->title);
         for (const draw::Table& t : p.beside) names.push_back(t.title);
       }
-      if (draw::Table words = specSheetTable(document, names); !words.rows.empty()) kept.push_back(Planned{kSpecSheetTitle, std::nullopt, std::move(words), {}});
+      if (draw::Table words = specSheetTable(document, names); !words.rows.empty()) {
+        // Lane drawpolish3 (例題E〜N 特記仕様書「ガス … 詳しくは 計画概要」 where the 計画概要 has no such row): a pointer to one of
+        // these two only where the table says something of the item.
+        const std::string dot = "・";
+        for (auto& row : words.rows) {
+          if (row.size() < 4 || row[3].empty()) continue;
+          std::string left;
+          for (std::size_t at = 0; at <= row[3].size();) {
+            const std::size_t next = std::min(row[3].find(dot, at), row[3].size());
+            const std::string name = row[3].substr(at, next - at);
+            at = next + dot.size();
+            if (name == "計画概要" || name == "仕様表") {
+              const auto tells = [&](const draw::Table& t) {
+                if (t.title.rfind(name, 0) != 0) return false;
+                return std::any_of(t.rows.begin(), t.rows.end(), [&](const auto& r) {
+                  return std::any_of(r.begin(), r.end(), [&](const std::string& cell) {
+                    return cell.find(row[1]) != std::string::npos || (!row[2].empty() && row[2] != "未入力" && cell.find(row[2]) != std::string::npos);
+                  });
+                });
+              };
+              if (std::none_of(kept.begin(), kept.end(), [&](const Planned& p) {
+                    return (p.table && tells(*p.table)) || std::any_of(p.beside.begin(), p.beside.end(), tells);
+                  }))
+                continue;
+            }
+            left += (left.empty() ? "" : dot) + name;
+          }
+          row[3] = left;
+        }
+        kept.push_back(Planned{kSpecSheetTitle, std::nullopt, std::move(words), {}});
+      }
     }
     {  // Lane sitefix1: what does not fit when built as drawn, on the sheets it is read on (the views' own: Drawing.cpp).
       const std::vector<SiteFit> fits = siteFits(document);
       for (Planned& p : kept) {
         if (!p.table) continue;
+        // Lane drawpolish3: its section is not in this set (the 部分詳細図 has the parts): no note about how it is drawn.
+        if (p.table->title.rfind("外壁・屋根の構成", 0) == 0 && !p.view && !p.made)
+          p.table->notes.erase(std::remove_if(p.table->notes.begin(), p.table->notes.end(),
+                                              [](const std::string& n) { return n.rfind("断面はモデルの外壁と屋根を", 0) == 0; }),
+                               p.table->notes.end());
         for (std::string& note : siteFitNotes(fits, p.table->title)) p.table->notes.push_back(std::move(note));
         if (p.table->title == kBuildUpTableTitle)
           if (std::string note = waterproofSheetNote(document); !note.empty()) p.table->notes.push_back(std::move(note));
@@ -11389,6 +11424,13 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     std::vector<std::string> sheetNames;
     for (const Planned& q : planned)
       if (!q.name.empty()) sheetNames.push_back(q.name);
+    if (construction)  // lane drawpolish3: a table on a drawing's sheet (断熱仕様表), a drawing of each storey (耐力壁配置図)
+      for (const Planned& q : planned) {
+        if (q.table) sheetNames.push_back(q.table->title);
+        for (const draw::Table& t : q.beside)
+          if (t.title.rfind("部材符号表", 0) != 0) sheetNames.push_back(t.title);
+        if (const auto open = q.name.rfind("（"); open != std::string::npos && open > 0) sheetNames.push_back(q.name.substr(0, open));
+      }
     std::sort(sheetNames.begin(), sheetNames.end(), [](const std::string& a, const std::string& b) { return a.size() > b.size(); });
     const std::string dot = "・";
     const auto pointed = [&](const std::string& cell) {
@@ -11463,6 +11505,13 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         return std::make_tuple(s.substr(0, i), j > i ? std::stoi(s.substr(i, j - i)) : 0, s.substr(j));
       };
       if (construction) completeMemberMarks(document, all);  // lane precut1
+      if (construction) {  // lane drawpolish3 (例題G・K「KT04 小屋束 32」): a strut too short to be one
+        std::string shorts;
+        for (const auto& r : all.rows)
+          if (r.size() > 3 && r[1].find("小屋束") != std::string::npos && !r[3].empty() && std::isdigit(static_cast<unsigned char>(r[3].front())))
+            if (const double mm = std::atof(r[3].c_str()); mm > 0 && mm < 100 && r[3].find(',') == std::string::npos) shorts += (shorts.empty() ? "" : "・") + r[0] + "（" + r[3] + " mm）";
+        if (!shorts.empty()) all.notes.push_back("要確認：長さが 100 mm に満たない小屋束 " + shorts + "。束として加工・留め付けができるか、母屋を梁に載せる納め方にするかを決める。");
+      }
       std::stable_sort(all.rows.begin(), all.rows.end(), [&](const auto& a, const auto& b) { return split(a[0]) < split(b[0]); });
     }
     if (fixedPaper && planned[pi].table && !planned[pi].view && !planned[pi].made) {
@@ -11480,6 +11529,29 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         planned.insert(planned.begin() + static_cast<std::ptrdiff_t>(pi), split.begin(), split.end());
       } else if (pages.size() == 1) {
         planned[pi].table = std::move(pages.front());  // lane readfix: on one sheet with its long cells in lines
+        // Lane drawpolish3: the construction set's small tables next to each other, of one discipline, on one sheet as far as
+        // they fit it (天井仕上表 and 天井の器具表, 種類の表 and 造作表: a sheet each of a few rows): the names under 26 letters,
+        // as the title block writes them.
+        const auto small = [&](const Planned& q) { return q.table && !q.view && !q.made && q.name != kAllMarks && q.beside.empty(); };
+        const auto letters = [](const std::string& s) {
+          return std::count_if(s.begin(), s.end(), [](unsigned char c) { return (c & 0xC0) != 0x80; });
+        };
+        if (construction && small(planned[pi]) && planned[pi].name.rfind(kSpecSheetTitle, 0) != 0) {
+          const char discipline = constructionSheet(planned[pi].name).discipline;
+          std::vector<draw::Table> together{*planned[pi].table};
+          while (pi + 1 < planned.size() && small(planned[pi + 1]) && together.size() < 3 &&
+                 planned[pi + 1].name.rfind(kSpecSheetTitle, 0) != 0 && constructionSheet(planned[pi + 1].name).discipline == discipline &&
+                 letters(planned[pi].name + planned[pi + 1].name) < 26) {
+            auto next = draw::fitTable(*planned[pi + 1].table, pageSpec);
+            if (next.size() != 1) break;
+            together.push_back(next.front());
+            const auto both = draw::tablesSheet(together, pageSpec);
+            if (!both || both->overflows) break;
+            planned[pi].name += "・" + planned[pi + 1].name;
+            planned[pi].beside.push_back(std::move(next.front()));
+            planned.erase(planned.begin() + static_cast<std::ptrdiff_t>(pi) + 1);
+          }
+        }
       }
     }
     Planned p = planned[pi];  // lane draftfix: its road slant may be put apart below
@@ -11699,7 +11771,9 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       }
     } else if (p.table) {
       if (!fixedPaper) sheetSpec.paper = "auto";
-      laid = draw::tableSheet(*p.table, sheetSpec);
+      std::vector<draw::Table> tables{*p.table};
+      tables.insert(tables.end(), p.beside.begin(), p.beside.end());  // lane drawpolish3
+      laid = draw::tablesSheet(tables, sheetSpec);
     }
     if (!laid) {
       out.notes.push_back(p.name + ": " + laid.error());
@@ -11873,10 +11947,23 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       before.erase(std::remove(before.begin(), before.end(), '\n'), before.end());  // a cell broken into lines
       std::size_t longest = 0;
       for (std::size_t k = 0; k < names.size(); ++k) {
-        const std::string base = sheetBaseName(names[k]);
-        if (base.size() <= longest || before.size() < base.size() || before.compare(before.size() - base.size(), base.size(), base) != 0) continue;
-        longest = base.size();
-        number_ = "（" + number(sheetOf[k] + 2) + (base != names[k] ? "〜" : "") + "）";
+        std::vector<std::string> called{names[k]};
+        if (const Planned* q = construction ? plannedOf(k) : nullptr) {  // lane drawpolish3
+          if (q->table) called.push_back(q->table->title);
+          for (const draw::Table& t : q->beside) called.push_back(t.title);
+        }
+        if (const Planned* q = plannedOf(k); q && q->table && !q->view && !q->made && !q->beside.empty()) {  // lane drawpolish3: tables together
+          called.push_back(q->table->title);
+          for (const draw::Table& t : q->beside) called.push_back(t.title);
+        }
+        for (const std::string& name : called) {
+          std::string base = sheetBaseName(name);
+          if (construction && (before.size() < base.size() || before.compare(before.size() - base.size(), base.size(), base) != 0))
+            if (const auto open = name.rfind("（"); open != std::string::npos && open > 0) base = name.substr(0, open);  // lane drawpolish3
+          if (base.size() <= longest || before.size() < base.size() || before.compare(before.size() - base.size(), base.size(), base) != 0) continue;
+          longest = base.size();
+          number_ = "（" + number(sheetOf[k] + 2) + (base != name ? "〜" : "") + "）";
+        }
       }
       s.replace(at, kSheetNumberRoom.size(), number_);
       at += number_.size();
@@ -11898,7 +11985,10 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
   if (construction) {
     std::vector<std::string> firsts;
     for (std::size_t i = 0; i < names.size(); ++i)
-      if (i == 0 || sheetOf[i] != sheetOf[i - 1]) firsts.push_back(names[i]);
+      if (i == 0 || sheetOf[i] != sheetOf[i - 1]) {
+        const Planned* q = plannedOf(i);  // lane drawpolish3: tables together by the first of them
+        firsts.push_back(q && q->table && !q->view && !q->made && !q->beside.empty() ? q->table->title : names[i]);
+      }
     ownNumbers = constructionNumbers(firsts, spec.prefix);
   }
   if (only)  // a sheet that gives other sheets' numbers: of the whole set (those after it are not planned here)
@@ -12070,7 +12160,9 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
         laid = layAt(smaller);
       }
     } else if (p) {
-      laid = draw::tableSheet(*p->table, sheetSpec);
+      std::vector<draw::Table> tables{*p->table};
+      tables.insert(tables.end(), p->beside.begin(), p->beside.end());  // lane drawpolish3
+      laid = draw::tablesSheet(tables, sheetSpec);
     }
     if (groupOf(i) != 0 || pairOf[i] != 0) {
       if (laid) bare[i] = std::move(*laid);
