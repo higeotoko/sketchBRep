@@ -513,6 +513,25 @@ const json* semiInput(const json& report, const json& wall) {
 }
 }  // namespace
 
+std::string panelCornerNote(const doc::Document& document) {
+  std::map<std::string, std::set<std::string>> byNail;  // the 受け材 and its nails -> where
+  for (const auto& o : document.objects()) {
+    const auto text = [&](const char* key) {
+      const auto it = o.attributes.find(key);
+      return it == o.attributes.end() ? std::string() : it->second;
+    };
+    if (text("panel_support") != "corner" || text("corner_at").empty()) continue;
+    byNail["見付 " + text("receiver_thickness_mm") + " mm の受け材（図では間柱）を " + text("receiver_nail") + " @" + text("receiver_nail_spacing_mm") + " 以下で柱に留め"].insert(text("corner_at"));
+  }
+  std::string out;
+  for (const auto& [how, places] : byNail) {
+    std::string where;
+    for (const auto& p : places) where += (where.empty() ? "" : "・") + p;
+    out += where + " は、柱の脇に" + how + "、面材の端を受け材に外周の間隔で打つ。";
+  }
+  return out.empty() ? out : "耐力壁の面材どうしが当たる入隅：" + out + "この納まりの壁は壁量に数えていない（未評価）。受け材のくぎの長さと金物との取り合いは要確認。";
+}
+
 std::string wallSymbolKey(const json& report, const json& wall) {
   const std::string spec = wall.contains("spec") && wall.at("spec").is_string() ? wall.at("spec").get<std::string>() : std::string();
   if (wall.value("kind", std::string()) != "semi") return spec;
@@ -1187,6 +1206,15 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
             auto& reasons = wall.result["reasons"];
             if (std::find(reasons.begin(), reasons.end(), json(why)) == reasons.end()) reasons.push_back(why);
           }
+          // Lane refbuild4: a sheet stopped in an inside corner on a 受け材: in none of the notice's items (第一第四号 is a wall
+          // with 受け材 all round): not evaluated.
+          for (const auto& o : d.objects())
+            if (o.attributes.count("panel_corner") && o.attributes.count("bearing_wall") && o.attributes.at("bearing_wall") == id) {
+              wall.result["reasons"].push_back("面材の端が、入隅の受け材に留まっています（周の 1 辺だけ受け材）。告示1100号には、周の全部を柱・横架材に留める壁（第一第二号）と"
+                                               "周の全部を受け材に留める壁（第一第四号）の決まりだけがあり、混ざった壁の倍率は書かれていません。未評価。どちらかの壁の面材を反対の面に張るか、"
+                                               "入隅の柱間だけを別の壁に分けて入れれば、残りの壁は数えられます");
+              break;
+            }
           // A sheet standing on the floor (床勝ち): lane wallrates2: 告示1100号 第一第六号 (447号 新旧対照表 p.5, 別表第四
           // pp.24-27, read 2026-12-18): counted at 別表第四's ratio when every such sheet stands on the frame's 受け材 and its
           // material is in 別表第四; else not counted, told why.

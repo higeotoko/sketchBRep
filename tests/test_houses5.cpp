@@ -137,7 +137,8 @@ TEST_F(Houses5, ADevicesPlaceIsSaid) {
     EXPECT_EQ(r.at("room").at("name"), "居間");
     EXPECT_FALSE(r.contains("note"));
   }
-  for (const json& d : ok("list_devices").at("devices")) EXPECT_TRUE(d.at("room").is_object()) << d.dump();
+  const json devices = ok("list_devices");  // kept: a temporary's .at() is gone in the loop
+  for (const json& d : devices.at("devices")) EXPECT_TRUE(d.at("room").is_object()) << d.dump();
   EXPECT_FALSE(row(3, kStrayDevicesItem));
 
   const json far = ok("place_device", {{"devices", {{{"kind", "exhaust_fan"}, {"position", {2000, 100, 2600}}, {"airflow", {0, -1}}},
@@ -167,7 +168,8 @@ TEST_F(Houses5, ANameIsMeasuredInLetters) {
   EXPECT_TRUE(has(refused("define_type", define(forty + "壁")), "40 文字")) << "41";
   levels({{"GL", 0}, {"1FL", 500}});
   const std::string roof = ok("create_roof", {{"outline", json::array({{0, 0}, {6000, 0}, {6000, 5000}, {0, 5000}})}, {"kind", "gable"}, {"height", 3300}, {"pitch", 4}, {"eave", 600}, {"gable_eave", 400}}).at("id");
-  for (const json& t : ok("roof_types").at("types")) ok("set_roof_type", {{"ids", json::array({roof})}, {"type", t.at("id")}});
+  const json types = ok("roof_types");
+  for (const json& t : types.at("types")) ok("set_roof_type", {{"ids", json::array({roof})}, {"type", t.at("id")}});
 }
 
 // 4. A detector high on the first storey's ceiling, within the depth the second storey's plan looks down, is on its own plan only.

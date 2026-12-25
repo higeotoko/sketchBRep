@@ -7725,6 +7725,82 @@ struct Plan {
   //   line, the floor's top (床勝ち: the frame does not judge it, check_frame PNL-02 says so). The head: the middle of
   //   the 胴差 / 床梁 over the first storey of two (the second storey's sheets start there), the middle of the 桁 at the
   //   top (the rafters' seat cuts the 桁's top edge).
+  // Lane refbuild4 (docs/lanes/refbuild4.md): the sheets of two walls meeting in an inside corner (入隅), both on the
+  // corner's sides, cannot both reach the column: each stops there, nailed to a 受け材 (a stud 45 thick, as deep as the
+  // column) set against the column's side in its own wall. 45 thick is over the 3 cm of the notice's 受け材 (告示1100号
+  // 第一第四号); a sheet with one side on a 受け材 and the rest on the frame is in none of its items: made, never counted
+  // (check_wall_quantity 未評価). Where the other wall's sheets run on past the column (a T), they stay as they are and
+  // the wall ending there stops over them. Two walls both running on through one column (a cross) are left meeting: refused.
+  struct PanelFace {
+    bool alongX = true;
+    int floor = 1;
+    double line = 0, lo = 0, hi = 0, sign = 1, t = 9, half = 0;
+    std::string wall;
+  };
+  struct PanelCorner {
+    double base = 0;   // the 受け材's near side, from the column's centre
+    double start = 0;  // the sheet's edge, from the column's centre
+    double thick = 45;
+    std::string with;  // the other wall
+    bool over = false;  // over the other wall's sheets, which run on past the column
+  };
+  static std::optional<PanelCorner> panelCorner(const std::vector<PanelFace>& faces, std::size_t n, bool atLow) {
+    const PanelFace& e = faces[n];
+    const double end = atLow ? e.lo : e.hi, into = atLow ? 1 : -1;
+    // the sheets of a wall on that line and face, past `at` both ways
+    const auto runsOn = [&](const PanelFace& f, double at) {
+      bool below = false, above = false;
+      for (const auto& g : faces)
+        if (g.floor == f.floor && g.alongX == f.alongX && std::abs(g.line - f.line) < 1 && g.sign * f.sign > 0) {
+          below |= g.lo < at - 1 && g.hi > at - 1;
+          above |= g.hi > at + 1 && g.lo < at + 1;
+        }
+      return below && above;
+    };
+    for (std::size_t k = 0; k < faces.size(); ++k) {
+      const PanelFace& o = faces[k];
+      if (o.floor != e.floor || o.alongX == e.alongX || std::abs(o.line - end) > 1 || o.sign * into < 0) continue;
+      if (e.line < o.lo - 1 || e.line > o.hi + 1 || (e.sign > 0 ? o.hi < e.line + 1 : o.lo > e.line - 1)) continue;
+      const bool through = runsOn(o, e.line);
+      if (runsOn(e, end)) continue;  // this one runs on: it stays
+      PanelCorner c;
+      c.with = o.wall;
+      c.over = through;
+      c.base = o.half + (through ? o.t : 0);
+      // In an L the first wall's sheet goes into the corner, the second stops at its face; 2 mm between (慣行・要確認).
+      c.start = o.half + (through || k < n ? o.t : 0) + 2;
+      if (c.thick - (c.start - c.base) < 22.5) c.thick = 60;  // the sheet's hold on it
+      return c;
+    }
+    return std::nullopt;
+  }
+
+  // Which side of its line an entry of inputs.panels puts its sheets on.
+  struct PanelSide {
+    bool inPlan = true, known = true, outline = true, outsideNegative = false;
+    double sign = 1;
+  };
+  static PanelSide panelSign(const json& e, bool alongX, int i, int j, int u, int v, const Region& plan) {
+    PanelSide out;
+    bool outsideKnown = false;
+    for (int k = (alongX ? std::min(i, u) : std::min(j, v)); k < (alongX ? std::max(i, u) : std::max(j, v)); ++k) {
+      const int bay = alongX ? plan.bayX(k, j) : plan.bayY(i, k);
+      if (bay <= 0) out.inPlan = false;
+      if (bay != 1) out.outline = false;
+      else if (!outsideKnown) {
+        outsideKnown = true;
+        out.outsideNegative = alongX ? plan.cell(k, j) : plan.cell(i, k);  // the cell on the + side is inside
+      }
+    }
+    const std::string side = e.contains("side") && e.at("side").is_string() ? e.at("side").get<std::string>() : std::string("outside");
+    out.known = side == "outside" || side == "inside" || side == "positive" || side == "negative";
+    if (out.outline) out.sign = (side == "inside") == out.outsideNegative ? 1 : -1;
+    else out.sign = side == "negative" ? -1 : 1;
+    if (out.outline && (side == "positive" || side == "negative")) out.sign = side == "negative" ? -1 : 1;
+    if (e.contains("other_face") && e.at("other_face").is_boolean() && e.at("other_face").get<bool>()) out.sign = -out.sign;
+    return out;
+  }
+
   json panelNotes = json::array();
   void panels() {
     const json given = inputs.value("panels", json::array());
@@ -7732,6 +7808,42 @@ struct Plan {
     static const std::set<std::string> uprights = {"column", "through_column", "stud"};
     static const std::set<std::string> beams = {"sill", "rim_beam", "floor_beam", "eave_beam", "roof_beam"};
     static const std::set<std::string> floorParts = {"joist", "floor_sheathing", "floor_girder"};
+    // Lane refbuild4: where every wall's sheets lie, for the corners (what is wrong in an entry is told below).
+    std::vector<PanelFace> faces;
+    for (const auto& e : given) {
+      PanelFace f;
+      const auto pair = [&](const char* k) {
+        return e.is_object() && e.contains(k) && e.at(k).is_array() && e.at(k).size() == 2 && e.at(k)[0].is_number_integer() && e.at(k)[1].is_number_integer();
+      };
+      if (!pair("from") || !pair("to")) {
+        faces.push_back(f);
+        continue;
+      }
+      const int i = e.at("from")[0], j = e.at("from")[1], u = e.at("to")[0], v = e.at("to")[1];
+      const auto inside = [&](int a, int b) { return a >= 0 && a <= nx && b >= 0 && b <= ny; };
+      if ((i != u && j != v) || !inside(i, j) || !inside(u, v)) {
+        faces.push_back(f);
+        continue;
+      }
+      f.floor = e.contains("storey") && e.at("storey").is_number_integer() ? e.at("storey").get<int>() : 1;
+      f.alongX = j == v;
+      f.line = f.alongX ? y(j) : x(i);
+      f.lo = f.alongX ? x(std::min(i, u)) : y(std::min(j, v));
+      f.hi = f.alongX ? x(std::max(i, u)) : y(std::max(j, v));
+      f.wall = e.value("wall", std::string());
+      f.t = e.contains("thickness_mm") && e.at("thickness_mm").is_number() ? std::max(3.0, e.at("thickness_mm").get<double>()) : 9;
+      f.sign = panelSign(e, f.alongX, i, j, u, v, f.floor == 1 ? full : upper).sign;
+      for (const auto& p : pieces) {
+        if (!p.hardware.empty() || (!uprights.count(p.role) && !beams.count(p.role))) continue;
+        const auto across = [&](const gp_Pnt& q) { return std::abs((f.alongX ? q.Y() : q.X()) - f.line); };
+        const auto along = [&](const gp_Pnt& q) { return f.alongX ? q.X() : q.Y(); };
+        if (across(p.from) > 1 || across(p.to) > 1) continue;
+        if (std::max(along(p.from), along(p.to)) < f.lo - 1 || std::min(along(p.from), along(p.to)) > f.hi + 1) continue;
+        f.half = std::max(f.half, (uprights.count(p.role) ? std::max(p.section.width, p.section.depth) : p.section.width) / 2);
+      }
+      if (f.half <= 0) f.half = section("column").depth / 2;
+      faces.push_back(f);
+    }
     int n = 0;
     for (const auto& e : given) {
       need(e.is_object() && e.contains("from") && e.contains("to"), "panels needs {storey, from: [i, j], to: [u, v]}");
@@ -7756,24 +7868,11 @@ struct Plan {
       const auto alongOf = [&](const gp_Pnt& p) { return alongX ? p.X() : p.Y(); };
       const auto acrossOf = [&](const gp_Pnt& p) { return alongX ? p.Y() - line : p.X() - line; };
       // The side: the outline's outside, or the one asked for.
-      bool outline = true, outsideNegative = false, outsideKnown = false;
-      for (int k = (alongX ? std::min(i, u) : std::min(j, v)); k < (alongX ? std::max(i, u) : std::max(j, v)); ++k) {
-        const int bay = alongX ? plan.bayX(k, j) : plan.bayY(i, k);
-        need(bay > 0, "panel is outside the plan of storey " + std::to_string(floor));
-        if (bay != 1) outline = false;
-        else if (!outsideKnown) {
-          outsideKnown = true;
-          outsideNegative = alongX ? plan.cell(k, j) : plan.cell(i, k);  // the cell on the + side is inside
-        }
-      }
-      const std::string side = e.value("side", std::string("outside"));
-      need(side == "outside" || side == "inside" || side == "positive" || side == "negative",
-           "panel side must be outside, inside, positive or negative");
-      double sign = 1;
-      if (outline) sign = (side == "inside") == outsideNegative ? 1 : -1;
-      else sign = side == "negative" ? -1 : 1;
-      if (outline && (side == "positive" || side == "negative")) sign = side == "negative" ? -1 : 1;
-      if (otherFace) sign = -sign;
+      const PanelSide where = panelSign(e, alongX, i, j, u, v, plan);
+      need(where.inPlan, "panel is outside the plan of storey " + std::to_string(floor));
+      need(where.known, "panel side must be outside, inside, positive or negative");
+      const bool outline = where.outline, outsideNegative = where.outsideNegative;
+      const double sign = where.sign;
       // Lane wallrates: a ラスシート's 角波亜鉛鉄板 is 0.4 mm (告示1100号 別表第二 (十四)): taken as given (the sheet's
       // attributes), drawn 3 mm thick at least (a solid that thin is not a part the checks can read).
       const double given = num(e, "thickness_mm", 9);
@@ -7863,9 +7962,13 @@ struct Plan {
       }
       need(topZ - bottom > 300, "panel " + wall + " has no height between its 横架材");
       // The sheets: columns along from lo, rows up from the bottom.
-      std::vector<double> cols{lo}, rows{bottom};
-      while (cols.back() < hi - 1) cols.push_back(std::min(hi, cols.back() + width));
-      if (hi - cols[cols.size() - 2] < 1) cols.pop_back();
+      // (lane refbuild4: from the inside corner at an end, the joints where they were)
+      const auto cornerLow = panelCorner(faces, static_cast<std::size_t>(n - 1), true), cornerHigh = panelCorner(faces, static_cast<std::size_t>(n - 1), false);
+      const double sheetLo = lo + (cornerLow ? cornerLow->start : 0), sheetHi = hi - (cornerHigh ? cornerHigh->start : 0);
+      need(sheetHi - sheetLo >= 300, "panel " + wall + " is too short between its inside corners");
+      std::vector<double> cols{sheetLo}, rows{bottom};
+      for (double next = lo + width; cols.back() < sheetHi - 1; next += width) cols.push_back(std::min(sheetHi, next));
+      if (sheetHi - cols[cols.size() - 2] < 1) cols.pop_back();
       while (rows.back() < topZ - 1) rows.push_back(std::min(topZ, rows.back() + tall));
       // The uprights now on the line (index, along, half width along).
       struct Up { double s, w; };
@@ -7888,7 +7991,7 @@ struct Plan {
       if (onFloor) note["on_floor"] = true;
       if (otherFace) note["other_face"] = true;
       const geom::Section jointSec = construction::section("TIMBER-45x105", patch);
-      const auto studAt = [&](double s, const std::string& key, std::optional<geom::Section> sec) {
+      const auto studAt = [&](double s, const std::string& key, std::optional<geom::Section> sec, const char* support = nullptr) {
         // A stud crossing it gives way (the new one takes its place).
         const double w = (sec ? sec->width : section("stud").width) / 2;
         for (auto it = pieces.begin(); it != pieces.end();)
@@ -7902,8 +8005,43 @@ struct Plan {
             ++it;
         member("stud", key, pt(s, 0, footZ), pt(s, 0, headZ), base, top, stage, 0, sec, alongX ? 0.0 : M_PI / 2);
         pieces.back().attributes["bearing_wall"] = wall;
-        pieces.back().attributes["panel_support"] = sec ? "joint" : "field";
+        pieces.back().attributes["panel_support"] = support ? support : sec ? "joint" : "field";
       };
+      // Lane refbuild4: the 受け材 in the inside corners (one for both faces of the wall).
+      for (const bool low : {true, false}) {
+        const auto& c = low ? cornerLow : cornerHigh;
+        if (!c) continue;
+        const double s = low ? lo + c->base + c->thick / 2 : hi - c->base - c->thick / 2;
+        bool there = false;
+        for (const auto& p : pieces) {
+          const auto a = p.attributes.find("panel_support");
+          there |= a != p.attributes.end() && a->second == "corner" && onLine(p) && std::abs(alongOf(p.from) - s) < 1 &&
+                   std::min(p.from.Z(), p.to.Z()) < topZ && std::max(p.from.Z(), p.to.Z()) > bottom;
+        }
+        const std::string key = "stud/" + std::to_string(floor) + "/" + key0 + "/corner/" + (low ? "low" : "high");
+        const std::string at = pointName(alongX ? (low ? std::min(i, u) : std::max(i, u)) : i, alongX ? j : (low ? std::min(j, v) : std::max(j, v)));
+        if (!there) {
+          geom::Section sec = jointSec;
+          if (std::abs(c->thick - sec.width) > 0.1 || std::abs(2 * half - sec.depth) > 0.1) {
+            sec = geom::Section();
+            sec.width = c->thick;
+            sec.depth = 2 * half;
+          }
+          studAt(s, key, sec, "corner");
+          // 告示1100号 第一第四号's 受け材: N75 / NZ75, 12 / 20 / 30 cm apart by the material (別表第三)
+          const std::string item = e.value("item", std::string());
+          pieces.back().attributes["receiver_nail"] = "N75";
+          pieces.back().attributes["receiver_nail_spacing_mm"] = item == "1" ? "120" : item == "2" || item == "3" ? "200" : "300";
+          pieces.back().attributes["receiver_thickness_mm"] = keyNumber(c->thick);
+          pieces.back().attributes["corner_with"] = c->with;
+          pieces.back().attributes["corner_at"] = (storeys == 1 ? std::string() : std::to_string(floor) + "階 ") + at;
+        }
+        note["corners"].push_back({{"at", at}, {"with", c->with}, {"over_the_other", c->over}, {"stud", key},
+                                   {"thickness_mm", c->thick}, {"status", "not_evaluated"}});
+        warnings.push_back("要確認：耐力壁 " + wall + " の面材は、" + at + " の入隅で耐力壁 " + c->with + " の面材" +
+                           (c->over ? "（柱を越えて続く）の上から当てた" : "と当たるので手前で止め、柱の脇に入れた") + "受け材（見付 " + mm(c->thick) +
+                           "）に留めます。周の 1 辺だけ受け材にする壁は、告示1100号に当てはまる号が無いので壁量に数えません（未評価）。");
+      }
       // Joints between the columns of sheets.
       for (std::size_t k = 1; k + 1 < cols.size(); ++k) {
         bool held = false;
@@ -7988,6 +8126,7 @@ struct Plan {
           for (std::size_t q = 0; q + 1 < ups.size(); ++q) {
             const double s0 = ups[q].s + ups[q].w, s1 = ups[q + 1].s - ups[q + 1].w;
             if (s1 - s0 < 10 || ups[q + 1].s < lo - 1 || ups[q].s > hi + 1) continue;
+            if ((cornerLow && s0 < lo + cornerLow->base) || (cornerHigh && s1 > hi - cornerHigh->base)) continue;  // beside the corner's 受け材
             if (!overBeam(std::max(s0, lo), std::min(s1, hi))) {  // lane wallrates3: no 横架材 under this bay
               note["floor_receiver_gaps"].push_back({std::round(s0), std::round(s1)});
               continue;
@@ -8052,6 +8191,7 @@ struct Plan {
             gap = std::max(gap, c.z1 - c.z0 + 30);
             note["notches"].push_back({{"sheet", key}, {"around", c.key}, {"gap_mm", std::round(c.z1 - c.z0 + 30)}});
           }
+          if ((cornerLow && k == 0) || (cornerHigh && k + 2 == cols.size())) sheet.attributes["panel_corner"] = "true";  // lane refbuild4
           if (gap > 0) sheet.attributes["panel_notch"] = hole ? "hole" : keyNumber(std::round(gap));
           // The sheet's face line on the grid line (its two lower and upper corners), in world mm for the checker.
           sheet.marks["panel_start"] = pt(cols[k], 0, rows[r]);

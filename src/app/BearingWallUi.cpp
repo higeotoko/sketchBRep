@@ -123,6 +123,9 @@ bool MainWindow::putBearingWall(const std::string& argsJson) {
     if (studs > 0) text += tr("、継ぎ目・板の中の間柱 %1 本").arg(studs);
     if (!f.value("blocking", json::array()).empty()) text += tr("、受け材 %1 本").arg(f.at("blocking").size());
   }
+  // Lane refbuild4: an inside corner with another wall's 面材: what was made, and that it is not counted.
+  if (r.contains("panel_corners"))
+    text += tr("。入隅でほかの耐力壁の面材と当たるので、柱の脇に受け材を入れて止めました（この納まりの壁は壁量に数えません：未評価。数えるなら面材を反対の面に張ります）");
   if (!r.value("panel_problems", json::array()).empty())
     text += tr("（面材の仕様が告示1100号 別表第二の行に合わないので壁量に数えません：%1）")
                 .arg(QString::fromStdString(r.at("panel_problems")[0].get<std::string>()));

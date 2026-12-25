@@ -1928,7 +1928,15 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
           } else if (beamRoles.count(m.role) && std::abs(m.a.Z() - m.b.Z()) < 1) {
             // lane wallrates2: a 床勝ち 受け材 (告示1100号 第一第六号) lies flush with the uprights' face, off the line's axis
             const double off = attr(*m.object, "panel_support") == "floor_receiver" ? 100.0 : 1.0;
-            if (acrossOf(m.a) > off || acrossOf(m.b) > off) continue;
+            if (acrossOf(m.a) > off || acrossOf(m.b) > off) {
+              // Lane refbuild4: a 横架材 running across the line holds the edge for its own width, as where the frame is
+              // made (refbuild2): a 土台 on the line stops at its face, some mm from the column on it.
+              const auto side = [&](const gp_Pnt& q) { return (q.X() - s->X()) * dir.Y() - (q.Y() - s->Y()) * dir.X(); };
+              if (m.role == "panel_blocking" || std::abs(alongOf(m.a) - alongOf(m.b)) > 1 || side(m.a) * side(m.b) >= 0) continue;
+              const double c = alongOf(m.a), h = halfAlong(m);
+              if (c + h >= -1 && c - h <= length + 1) horizontals.push_back({c - h, c + h, q0, q1, m.object->id});
+              continue;
+            }
             const double a0 = std::min(alongOf(m.a), alongOf(m.b)), a1 = std::max(alongOf(m.a), alongOf(m.b));
             if (a1 < -1 || a0 > length + 1) continue;
             horizontals.push_back({a0, a1, q0, q1, m.object->id});

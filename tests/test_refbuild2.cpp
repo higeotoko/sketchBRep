@@ -109,7 +109,8 @@ TEST_F(RefBuild2, AnInnerWallAlongTheFallGetsAHeadTie) {
   const json r = add(board({3 * M, M}, {3 * M, 2 * M}, "plywood_n50_150", "negative"));
   ASSERT_EQ(r.value("preview", true), false) << r.at("refused").dump().substr(0, 2000);
   EXPECT_TRUE(tieOver());
-  for (const auto& row : ok("check_structure").at("checks"))
+  const json structure = ok("check_structure");  // kept: a temporary's .at() is gone in the loop
+  for (const auto& row : structure.at("checks"))
     if (row.at("rule") == "PNL-02") EXPECT_EQ(row.at("status"), "pass") << row.dump().substr(0, 600);
   ok("remove_bearing_wall", {{"id", r.at("id")}, {"preview", false}, {"expected_revision", m.history().revision()}});
   EXPECT_FALSE(tieOver());
@@ -171,8 +172,9 @@ TEST_F(RefBuild2, TheFloorReceiverGoesOnOverACrossingSill) {
   EXPECT_EQ(received, sheets) << r.value("panel_frame", json()).dump();
 }
 
-// Two 面材 walls meeting in an inside corner, both sheets on that corner's sides: refused once, saying which walls and that
-// the other side does; with one turned to its other side they do not meet.
+// Two 面材 walls meeting in an inside corner, both sheets on that corner's sides (refused before lane refbuild4): each stops
+// at the other on a 受け材 against the column, told once and counted in neither; with one turned to its other side they
+// do not meet. (More in test_refbuild4.cpp.)
 TEST_F(RefBuild2, SheetsMeetingInACornerAreToldOnce) {
   frame = make({{"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"storeys", 1}, {"module", M}}}}).at("frame");
   ok("set_wall_calculation",
@@ -182,13 +184,22 @@ TEST_F(RefBuild2, SheetsMeetingInACornerAreToldOnce) {
                   {"walls", json::array()}}}});
   // the corner X1/Y1 of the outline, both sheets on the room's side
   const json south = board({0, 0}, {2 * M, 0}, "plywood_n50_150", "inside");
-  const json r = ok("add_bearing_walls", {{"walls", {south, board({0, 0}, {0, 2 * M}, "plywood_n50_150", "inside")}}, {"preview", true}});
-  EXPECT_EQ(r.value("status", std::string()), "refused");
-  int corner = 0;
-  for (const auto& f : r.at("refused")) corner += has(f.at("reason"), "入隅") && has(f.at("fix"), "反対の面");
-  EXPECT_EQ(corner, 1) << r.at("refused").dump();
-  const json turned = ok("add_bearing_walls", {{"walls", {south, board({0, 0}, {0, 2 * M}, "plywood_n50_150", "outside")}}, {"preview", true}});
-  EXPECT_FALSE(has(turned.value("refused", json::array()).dump(), "入隅")) << turned.dump().substr(0, 2000);
+  const json first = add(south);
+  ASSERT_EQ(first.value("preview", true), false) << first.at("refused").dump();
+  EXPECT_TRUE(quantityWall(first.at("id")).at("reasons").empty());
+  const json r = add(board({0, 0}, {0, 2 * M}, "plywood_n50_150", "inside"));
+  ASSERT_EQ(r.value("preview", true), false) << r.at("refused").dump();
+  EXPECT_EQ(r.at("panel_corners").size(), 2u) << r.at("panel_corners").dump();
+  int told = 0;
+  for (const auto& w : r.at("warnings")) told += has(w, "入隅") && has(w, "反対の面");
+  EXPECT_EQ(told, 1) << r.at("warnings").dump();
+  for (const json& id : {first.at("id"), r.at("id")})
+    EXPECT_TRUE(has(quantityWall(id).at("reasons").dump(), "入隅の受け材")) << quantityWall(id).dump().substr(0, 1500);
+  ASSERT_TRUE(m.undo());
+  const json turned = add(board({0, 0}, {0, 2 * M}, "plywood_n50_150", "outside"));
+  ASSERT_EQ(turned.value("preview", true), false) << turned.at("refused").dump();
+  EXPECT_FALSE(turned.contains("panel_corners"));
+  EXPECT_TRUE(quantityWall(first.at("id")).at("reasons").empty());
 }
 
 // 登り梁 let into the 桁 (大入れ) stop there: the 軒 past it is told as the 軒, with the choice that carries it, and not as a

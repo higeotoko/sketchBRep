@@ -9895,6 +9895,7 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                  ratioRoundingNote};
       if (const std::string note = plywoodCountNote(document, report, inputs, entries, symbolOf); !note.empty())
         t.notes.push_back(note);
+      if (const std::string note = construction::panelCornerNote(document); !note.empty()) t.notes.push_back(note);  // lane refbuild4
       return t;
     }
     if (which == 13) {
