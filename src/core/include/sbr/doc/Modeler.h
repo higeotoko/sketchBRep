@@ -98,6 +98,9 @@ struct RoomInfo {
 // Lane visual1: Modeler::roomAt on a document alone (the outlines of the region a room's marker is in, for the screen).
 RoomInfo roomRegionAt(const Document& document, const gp_Pnt& at);
 
+struct JoineryChange {  // lane refcompare5 (Modeler::setJoinerySpec)
+  std::optional<std::string> material, finish, hardware, screen, note;  // screen: "yes", "no" or ""
+};
 struct RoomFinish {
   std::string use, floor, wall, ceiling;
   double ceilingHeight = 0.0;
@@ -1155,6 +1158,9 @@ class Modeler {
   // mark. Applies to `indices` (1-based, all when empty). One undo step.
   Status setOpeningMarks(const ObjectId& host, const std::vector<std::size_t>& indices, const std::string& mark,
                          const std::string& product);
+  // Lane refcompare5: 材質・仕上げ／色・金物・網戸・備考 of openings (each a host and its opening's number), one line each, kept
+  // under the openings' ids as attribute "opening_joinery" on the host. What is not given stays, "" takes it away. One undo step.
+  Status setJoinerySpec(const std::vector<std::pair<ObjectId, std::size_t>>& openings, const JoineryChange& change);
   // Lane persona3a (K-08): the marks as they are now kept (each opening without a mark of its own gets its worked-out
   // mark, marked "fixed" in "opening_marks"), so that drawings already given out keep their marks when the house is
   // changed: an opening added later that is the same as a fixed mark's takes it, other new ones are numbered after the

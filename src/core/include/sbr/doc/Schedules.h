@@ -68,6 +68,8 @@ struct OpeningRow {
   std::string fittingType, sashWay;
   double smokeRatio = -1.0;
   std::string smokeBasis;
+  // Lane refcompare5 (Modeler::setJoinerySpec): for the order, as a person gave them; empty: not given. screen (網戸): yes | no.
+  std::string material, finish, hardware, screen, joineryNote;
 };
 // Of the energy rules' two words, whether an outer opening is a ドア (else a 窓). 告示第266号 1(3) (read again 2026-12-22,
 // mlit.go.jp/common/001880628.pdf p.12) has no ドア: its solar rule is for openings 「面積の大部分が透明材料であるもの」. A sliding

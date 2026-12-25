@@ -140,6 +140,16 @@ PlumbingData plumbingFromJson(const std::string& text) {
           d.drainBasis.slopes.push_back({r.contains("max_diameter") && r.at("max_diameter").is_number() ? r.at("max_diameter").get<double>() : 0.0,
                                          str(r, "min_slope")});
   }
+  if (j.contains("board") && j.at("board").is_object()) {  // lane refcompare5
+    const json& b = j.at("board");
+    d.board.main = str(b, "main");
+    d.board.spare = str(b, "spare");
+    if (b.contains("circuits") && b.at("circuits").is_array())
+      for (const json& r : b.at("circuits"))
+        if (r.is_object())
+          d.board.circuits.push_back({str(r, "name"), str(r, "use"), str(r, "voltage"), str(r, "breaker"), str(r, "note"),
+                                      r.contains("proposed") && r.at("proposed").is_boolean() && r.at("proposed").get<bool>()});
+  }
   return d;
 }
 
@@ -181,6 +191,23 @@ std::string plumbingToJson(const PlumbingData& d) {
     if (!slopes.empty()) b["slopes"] = std::move(slopes);
     j["drain_basis"] = std::move(b);
   }
+  if (!d.board.empty()) {  // lane refcompare5
+    json b = json::object();
+    if (!d.board.main.empty()) b["main"] = d.board.main;
+    if (!d.board.spare.empty()) b["spare"] = d.board.spare;
+    json circuits = json::array();
+    for (const SwitchboardCircuit& c : d.board.circuits) {
+      json row{{"name", c.name}};
+      if (!c.use.empty()) row["use"] = c.use;
+      if (!c.voltage.empty()) row["voltage"] = c.voltage;
+      if (!c.breaker.empty()) row["breaker"] = c.breaker;
+      if (!c.note.empty()) row["note"] = c.note;
+      if (c.proposed) row["proposed"] = true;
+      circuits.push_back(std::move(row));
+    }
+    if (!circuits.empty()) b["circuits"] = std::move(circuits);
+    j["board"] = std::move(b);
+  }
   return j.dump();
 }
 
@@ -219,6 +246,14 @@ Status checkPlumbing(const PlumbingData& d) {
     if (slash == std::string::npos || std::atof(r.minSlope.c_str()) <= 0 || std::atof(r.minSlope.c_str() + slash + 1) <= 0)
       return Status::failure("排水の基準の勾配は「1/50」の形です: " + r.minSlope);
   }
+  if (d.board.circuits.size() > 100) return Status::failure("分電盤の回路は 100 までです");  // lane refcompare5
+  std::set<std::string> names;
+  for (const SwitchboardCircuit& c : d.board.circuits) {
+    if (c.name.empty() || !names.insert(c.name).second) return Status::failure("分電盤の回路の番号が空か、同じ番号が 2 つあります: " + c.name);
+    for (const std::string* t : {&c.name, &c.use, &c.voltage, &c.breaker, &c.note})
+      if (!oneLineText(*t)) return Status::failure("回路の用途・電圧・ブレーカー・備考は1行、100 字までです");
+  }
+  if (!oneLineText(d.board.main) || !oneLineText(d.board.spare)) return Status::failure("主幹・予備回路は1行、100 字までです");
   return Status::success();
 }
 }  // namespace
@@ -227,8 +262,8 @@ Result<std::string> normalizePlumbing(const std::string& text) {
   const json j = json::parse(text, nullptr, false);
   if (!j.is_object()) return Result<std::string>::failure("配管設備の入力の形が違います（JSON のオブジェクト）");
   for (const auto& [key, value] : j.items())
-    if (key != "materials" && key != "spec" && key != "electrical" && key != "drain_basis")
-      return Result<std::string>::failure("配管設備の入力に '" + key + "' はありません（materials・spec・electrical・drain_basis）");
+    if (key != "materials" && key != "spec" && key != "electrical" && key != "drain_basis" && key != "board")
+      return Result<std::string>::failure("配管設備の入力に '" + key + "' はありません（materials・spec・electrical・drain_basis・board）");
   const PlumbingData d = plumbingFromJson(text);
   if (const Status ok = checkPlumbing(d); !ok) return Result<std::string>::failure(ok.message());
   return Result<std::string>(plumbingToJson(d));
@@ -394,6 +429,7 @@ std::vector<FixturePlumbing> fixturePlumbing(const Document& document) {
     p.kind = f.kind;
     p.label = fixtureKindLabel(f.kind);
     p.position = f.position;
+    p.details = fixtureDetails(document, f);
     int storey = 0;
     p.level = storeyAt(floors, f.position.Z(), &storey);
     if (const auto c = checks.find(f.id); c != checks.end()) {
@@ -675,10 +711,10 @@ std::vector<MepReviewRow> mepReview(const Document& document) {
     } else {
       // Lane mep1 段 2: with the drain's and the water's runs drawn, the plans show the pipes' kind and place.
       std::set<std::string> drawn;
-      for (const PipeRun& run : pipeRunsIn(document)) drawn.insert(run.system);
+      for (const PipeRun& run : serviceRunsIn(document)) drawn.insert(run.system);
       if (drawn.count("drain") && drawn.count("water")) {
         r.state = "入力済み";
-        r.details = std::to_string(fixtures.size()) + " 個の器具、経路 " + std::to_string(pipeRunsIn(document).size()) +
+        r.details = std::to_string(fixtures.size()) + " 個の器具、経路 " + std::to_string(serviceRunsIn(document).size()) +
                     " 本（系統ごとの線種・管径・勾配）。構造との取り合いは見ていない";
       } else {
         r.state = "要確認";
@@ -809,11 +845,21 @@ std::string plumbingInfoJson(const Document& document) {
   }
   out["spec_items"] = std::move(items);
   json fixtures = json::array();
+  const auto outlet = [](const FixtureOutlet& o, const std::optional<gp_Pnt>& at, bool tap) {  // lane refcompare5
+    if (o.empty()) return json(nullptr);
+    const auto mm = [](const std::optional<double>& v) { return v ? json(*v) : json(nullptr); };
+    json j = {{"side_mm", mm(o.side)}, {"back_mm", mm(o.back)}};
+    if (tap) j["height_mm"] = mm(o.height);
+    j["at"] = at ? json::array({at->X(), at->Y()}) : json(nullptr);
+    return j;
+  };
   for (const FixturePlumbing& f : fixturePlumbing(document))
     fixtures.push_back({{"id", f.id}, {"kind", f.kind}, {"label", f.label}, {"room", f.room}, {"level", f.level},
                         {"hot", f.hot}, {"hot_given", f.hotGiven}, {"reheat", f.reheat},
                         {"drain_to", f.drain.key.empty() ? json(nullptr) : json(f.drain.key)},
-                        {"drain_name", f.drain.name}, {"drain_given", f.drain.given}, {"drain_missing", f.drain.missing}});
+                        {"drain_name", f.drain.name}, {"drain_given", f.drain.given}, {"drain_missing", f.drain.missing},
+                        {"tap", outlet(f.details.tap, f.details.tapAt, true)}, {"drain", outlet(f.details.drain, f.details.drainAt, false)},
+                        {"position_source", f.details.positionSource}, {"positions_for_other_product", f.details.positionsForOther}});
   out["fixtures"] = std::move(fixtures);
   json basins = json::array();
   for (const DrainBasin& b : drainBasins(document))

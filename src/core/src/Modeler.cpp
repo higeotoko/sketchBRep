@@ -4592,7 +4592,7 @@ Result<ObjectId> Modeler::placeDevice(const std::string& kind, const gp_Pnt& pos
   if (found == kinds.end())
     return Result<ObjectId>::failure("device kind: smoke_detector, heat_detector, exhaust_fan, range_hood, supply_vent, water_heater, floor_hatch, undercut, cooking_appliance, ceiling_hatch"
                                      " or (lane mep1) service_point, power_meter, distribution_board, water_meter, stop_valve, outdoor_tap, drain_stack, vent_pipe, trap, cleanout, gas_meter, gas_cock"
-                                     " or (lane light1) ceiling_light, downlight, wall_light, switch, switch_3way, outlet, data_outlet, tv_outlet, ac_indoor, ac_outdoor");
+                                     " or (lane light1) ceiling_light, downlight, wall_light, switch, switch_3way, outlet, data_outlet, tv_outlet, ac_indoor, ac_outdoor, intercom_main, intercom_door, heater_remote");
   if (const std::string problem = deviceMountProblem(kind, mount); !problem.empty()) return Result<ObjectId>::failure(problem);
   // docs/337: a cooking appliance is shown with its kind and heat output (規則第1条の3 表1: かまど、こんろその他設備器具の
   // 位置、種別及び発熱量), which its note carries.
@@ -4675,6 +4675,12 @@ Status Modeler::setDeviceVentilation(const ObjectId& id, const DeviceVentilation
     if (v.flowM3h && !(*v.flowM3h > 0 && *v.flowM3h <= 100000)) return Status::failure("有効換気量は 0〜100000 m³/h です");
     if (v.flowSource.find_first_of("\r\n") != std::string::npos) return Status::failure("出どころは1行です");
     setOrErase("device_hood", v.hood);
+    setOrErase("device_flow", v.flowM3h ? numberText(*v.flowM3h) : std::string());
+    setOrErase("device_flow_source", v.flowSource);
+  } else if (kind == "supply_vent") {  // lane refcompare5: its airflow, for the 換気・空調図
+    if (!v.hood.empty()) return Status::failure("給気口にフードの形はありません");
+    if (v.flowM3h && !(*v.flowM3h > 0 && *v.flowM3h <= 100000)) return Status::failure("風量は 0〜100000 m³/h です");
+    if (v.flowSource.find_first_of("\r\n") != std::string::npos) return Status::failure("出どころは1行です");
     setOrErase("device_flow", v.flowM3h ? numberText(*v.flowM3h) : std::string());
     setOrErase("device_flow_source", v.flowSource);
   } else {
@@ -7421,6 +7427,14 @@ Result<std::string> Modeler::copyOpening(const ObjectId& hostId, std::size_t ind
       product = all.at(original->id).value("product", std::string());
     }
   }
+  JoineryChange joinery;  // lane refcompare5
+  if (const auto stored = document_.find(hostId)->attributes.find("opening_joinery"); stored != document_.find(hostId)->attributes.end()) {
+    const nlohmann::json all = nlohmann::json::parse(stored->second, nullptr, false);
+    if (all.is_object() && all.contains(original->id) && all.at(original->id).is_object())
+      for (const auto& [key, to] : {std::pair{"material", &joinery.material}, std::pair{"finish", &joinery.finish}, std::pair{"hardware", &joinery.hardware},
+                                    std::pair{"screen", &joinery.screen}, std::pair{"note", &joinery.note}})
+        if (const std::string words = all.at(original->id).value(key, std::string()); !words.empty()) *to = words;
+  }
   history_.beginGroup("Copy Opening");
   const auto cut = placeOpeningAt(into, normal, at, original->width, original->height, sill);
   if (!cut) {
@@ -7444,6 +7458,12 @@ Result<std::string> Modeler::copyOpening(const ObjectId& hostId, std::size_t ind
   }
   if (!mark.empty() || !product.empty()) {
     if (const Status s = setOpeningMarks(into, {made->index}, mark, product); !s) {
+      history_.abortGroup();
+      return R::failure(s.message());
+    }
+  }
+  if (joinery.material || joinery.finish || joinery.hardware || joinery.screen || joinery.note) {  // lane refcompare5
+    if (const Status s = setJoinerySpec({{into, made->index}}, joinery); !s) {
       history_.abortGroup();
       return R::failure(s.message());
     }
@@ -7479,6 +7499,13 @@ Status Modeler::removeOpenings(const ObjectId& hostId, const std::vector<std::si
     fittings.erase(id);
   }
   if (object.attributes.count("opening_fittings")) object.attributes["opening_fittings"] = fittings.dump();
+  if (const auto stored = object.attributes.find("opening_joinery"); stored != object.attributes.end()) {  // lane refcompare5
+    nlohmann::json all = nlohmann::json::parse(stored->second, nullptr, false);
+    if (all.is_object())
+      for (const std::string& id : ids) all.erase(id);
+    if (!all.is_object() || all.empty()) object.attributes.erase(stored);
+    else stored->second = all.dump();
+  }
   gp_Trsf placement = object.transform;
   collapseSubtracts(object.recipe, placement);
   object.transform = placement;
@@ -8779,6 +8806,53 @@ Status Modeler::setOpeningMarks(const ObjectId& hostId, const std::vector<std::s
   ChangeSet changes(document_);
   changes.modify(object);
   history_.execute(changes.build("Set Opening Mark"));
+  return Status::success();
+}
+
+Status Modeler::setJoinerySpec(const std::vector<std::pair<ObjectId, std::size_t>>& openings, const JoineryChange& change) {
+  const std::vector<std::pair<const char*, const std::optional<std::string>*>> given{
+      {"material", &change.material}, {"finish", &change.finish}, {"hardware", &change.hardware}, {"screen", &change.screen}, {"note", &change.note}};
+  if (openings.empty()) return Status::failure("建具の材質・金物などを入れる開口（建具の符号か、開口の id）を指定します");
+  if (std::none_of(given.begin(), given.end(), [](const auto& g) { return g.second->has_value(); }))
+    return Status::failure("変える項目（材質・仕上げ・金物・網戸・備考）を 1 つ以上指定します");
+  for (const auto& [key, words] : given)
+    if (*words && ((*words)->size() > 300 || (*words)->find_first_of("\r\n") != std::string::npos))
+      return Status::failure("建具の材質・仕上げ・金物・備考は 1 行、100 字くらいまでです");
+  if (change.screen && !change.screen->empty() && *change.screen != "yes" && *change.screen != "no")
+    return Status::failure("網戸は yes（あり）・no（なし）・空（未入力）です");
+  std::map<ObjectId, std::vector<std::size_t>> byHost;
+  for (const auto& [host, index] : openings) byHost[host].push_back(index);
+  ChangeSet changes(document_);
+  for (const auto& [host, indices] : byHost) {
+    const Object* found = document_.find(host);
+    if (!found) return Status::failure("Object not found");
+    if (found->locked) return Status::failure("「" + found->name + "」はロックされています");
+    Object object = *found;
+    ensureOpeningIds(object);
+    nlohmann::json all = nlohmann::json::object();
+    if (const auto stored = object.attributes.find("opening_joinery"); stored != object.attributes.end()) {
+      const nlohmann::json parsed = nlohmann::json::parse(stored->second, nullptr, false);
+      if (parsed.is_object()) all = parsed;
+    }
+    const std::vector<OpeningRef> refs = rectangularOpenings(object);
+    for (const std::size_t index : indices) {
+      const auto it = std::find_if(refs.begin(), refs.end(), [&, i = index](const OpeningRef& o) { return o.index == i; });
+      if (it == refs.end()) return Status::failure("No opening " + std::to_string(index));
+      const std::string key = openingKey(*it);
+      nlohmann::json one = all.contains(key) && all.at(key).is_object() ? all.at(key) : nlohmann::json::object();
+      for (const auto& [name, words] : given) {
+        if (!*words) continue;
+        if ((*words)->empty()) one.erase(name);
+        else one[name] = **words;
+      }
+      if (one.empty()) all.erase(key);
+      else all[key] = one;
+    }
+    if (all.empty()) object.attributes.erase("opening_joinery");
+    else object.attributes["opening_joinery"] = all.dump();
+    changes.modify(object);
+  }
+  history_.execute(changes.build("Set Joinery Specification"));
   return Status::success();
 }
 
@@ -10655,7 +10729,7 @@ void splitWallsAcross(const Document& document, ChangeSet& changes, const RegenC
         gp_Trsf placement = part.transform;
         collapseSubtracts(part.recipe, placement);
         part.transform = placement;
-        for (const char* key : {"opening_fittings", "opening_marks", "opening_performance", "opening_fire", "opening_daylight"}) {
+        for (const char* key : {"opening_fittings", "opening_marks", "opening_performance", "opening_fire", "opening_daylight", "opening_joinery"}) {
           const auto stored = part.attributes.find(key);
           if (stored == part.attributes.end()) continue;
           nlohmann::json all = nlohmann::json::parse(stored->second, nullptr, false);

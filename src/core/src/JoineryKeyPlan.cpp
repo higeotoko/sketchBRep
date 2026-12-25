@@ -182,6 +182,31 @@ void addMarks(const Document& document, const std::vector<OpeningRow>& rows, dra
 
 std::string joineryKeyPlanTitle(const std::string& storey) { return storey.empty() ? "建具キープラン" : storey + " 建具キープラン"; }
 
+std::string storeyOfPlanTitle(const std::string& title) {
+  std::string storey = title;
+  if (const auto at = storey.rfind("平面図"); at != std::string::npos) storey.erase(at);
+  while (!storey.empty() && storey.back() == ' ') storey.pop_back();
+  return storey;
+}
+
+std::optional<draw::View> lightStoreyPlan(const Document& document, draw::ViewSpec spec, const std::string& title, double scale) {
+  spec.title = title;
+  spec.paperScale = spec.hatchScale = scale;
+  spec.electricalGroundOnly = true;
+  spec.electrical = true;  // the plan made light with the rooms' names (LightingDrawing.cpp); its devices taken off below
+  auto made = draw::makeView(document, spec);
+  if (!made) return std::nullopt;
+  draw::View view = std::move(*made);
+  view.items.erase(std::remove_if(view.items.begin(), view.items.end(), [&](const Item& i) { return i.rgb == 0 || fireMarkBox(i, scale); }), view.items.end());
+  view.blanks.clear();
+  view.symbols.clear();
+  view.symbolSizes.clear();
+  view.floorPlan = false;  // no tiers of dimensions: the 平面図 has them
+  view.calculationNotes.clear();
+  arcsInPieces(view);
+  return view;
+}
+
 std::vector<std::vector<OpeningRow>> openingsByStorey(const Document& document, const std::vector<draw::ViewSpec>& floorPlans) {
   std::vector<std::vector<OpeningRow>> out(floorPlans.size());
   if (floorPlans.empty()) return out;
@@ -207,25 +232,13 @@ std::vector<JoineryKeyPlan> joineryKeyPlans(const Document& document, const std:
     bool fits = true;
     for (std::size_t k = 0; k < floorPlans.size(); ++k) {
       if (openings[k].empty()) continue;
-      draw::ViewSpec spec = floorPlans[k];
-      const std::string suffix = "平面図";
-      std::string storey = spec.title;
-      if (const auto at = storey.rfind(suffix); at != std::string::npos) storey.erase(at);
-      while (!storey.empty() && storey.back() == ' ') storey.pop_back();
       JoineryKeyPlan plan;
-      plan.name = spec.title = joineryKeyPlanTitle(storey);
-      plan.scale = spec.paperScale = spec.hatchScale = scale;
-      spec.electrical = true;  // the plan made light with the rooms' names (LightingDrawing.cpp); its devices taken off below
-      auto view = draw::makeView(document, spec);
+      plan.name = joineryKeyPlanTitle(storeyOfPlanTitle(floorPlans[k].title));
+      plan.scale = scale;
+      auto view = lightStoreyPlan(document, floorPlans[k], plan.name, scale);
       if (!view) continue;
       plan.view = std::move(*view);
-      plan.view.items.erase(std::remove_if(plan.view.items.begin(), plan.view.items.end(), [&](const Item& i) { return i.rgb == 0 || fireMarkBox(i, scale); }), plan.view.items.end());
-      plan.view.blanks.clear();
-      plan.view.symbols.clear();
-      plan.view.symbolSizes.clear();
-      plan.view.floorPlan = false;  // no tiers of dimensions: the 平面図 has them
       plan.view.calculationNotes = {"符号は「建具表」のものです。大きさ・種類・品番は建具表を見ます。"};
-      arcsInPieces(plan.view);
       addMarks(document, openings[k], plan.view, scale);
       if (paper != "auto") {
         draw::SheetSpec sheet;

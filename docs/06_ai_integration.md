@@ -372,6 +372,7 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 
 [docs/lanes/mep1.md](lanes/mep1.md)：`place_device` の種類に `service_point`（受電点）・`power_meter`（電力量計）・`distribution_board`（分電盤）・`water_meter`（水道メーター）・`stop_valve`（止水弁）・`outdoor_tap`（屋外水栓）・`drain_stack`（排水立て管）・`vent_pipe`（通気管）・`trap`（器具の外の排水トラップ）・`cleanout`（掃除口）・`gas_meter`・`gas_cock` を足した。`change_device`・`delete` は今まで通り、`list_devices` に `system`。
 書く命令の読み返しは、どれも `plumbing_info`：`set_pipe_materials {rows: [{system, material（必須）, place, diameter, measure, source}]}`（全体を置き換え。1 回の Undo）、`set_plumbing_spec {items: {キー: 字}}`（渡したキーだけ変わる。"" で消す）、`set_electrical_service {supply, service, note, source}`（全体を置き換え）、`set_fixture_plumbing {id（器具）, drain_to（auto／basin:N／立て管の id）, hot（auto／yes／no）}`。
+器具の立ち上げの位置と品番（実施図だけ）：`set_fixture_plumbing` に `tap {side_mm, back_mm, height_mm}`・`drain {side_mm, back_mm}`・`position_source`（side は器具に向かって右が＋・器具の芯から、back は背から、height は床から。null で消す。分からない値は渡さない＝未入力）、読み返しは `plumbing_info` の fixtures。`change_fixture` に `part_number`（品番）・`accessories`（付属品・色）、読み返しは `list_fixtures`。実施図の「衛生器具表」と給排水衛生・電気設備図に出る。
 `plumbing_info`（読む）は materials・spec・spec_items（表一の言葉・値・マニュアルの例）・electrical・fixtures（行き先・給湯・追焚き）・basins・system（supply／drain／electrical の木、end＝末端の連結先、notes＝足りない物）・point_kinds・pipe_systems。`mep_review`（読む）は表一とチェックリスト 11-1〜11-5 の行ごとに状態・詳細。
 
 ## 照明・スイッチ・コンセント・エアコン（電灯・コンセント図）
@@ -380,7 +381,18 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 `place_device_row {kind, from, to, count, height?, ports?}`：並べて置く。`room_device_proposal {room}`（読むだけ）：室の種類と広さからの案。数・高さはどれも「目安」とその出どころ（`basis`）付き。人に見せてから `apply_room_devices {room, rows?: [{key, on, height, count, position}]}`（`rooms` で何室でも 1 呼び）で置く。`room` は id か名前（同じ名前があれば「2FL トイレ」）。
 家の全部を 1 回で（[docs/lanes/refcompare4.md](lanes/refcompare4.md)）：`house_device_proposal`（読むだけ）で室ごとの案、`apply_room_devices {all: true}` で置く。案から置いた物には「案」の印（`list_devices` の `proposed`）が付き、図と器具表に【案】（案）と出る。人が見て「よい」と言った物だけ `confirm_devices {ids | rooms | all: true}` か `change_device {id, confirmed: true}` で印を外す。`apply_room_devices` の `confirmed: true` は、人がその行を見て決めた時だけ。
 `set_light_switches {lights, switches}`（`items` で一覧）：どのスイッチでどの照明を点けるか。図では同じ字（イ・ロ・ハ…）。どれも読み返しは `list_devices`（`height`・`count`・`guide`＝目安のまま・`switches`・`letters`）。1 呼びが 1 回の Undo。
+分電盤の回路（[docs/lanes/refcompare5.md](lanes/refcompare5.md)、実施図）：`list_circuits`（読むだけ）、`set_circuits {circuits: [{name, use, voltage, breaker, note, add: [器具の id], remove}], main, spare, off}`、`circuit_proposal`（読むだけ）→ `apply_circuit_proposal`（案の印付き）→ 人が見てから `confirm_circuits {names | all: true}`。電圧・ブレーカー・主幹は人が言った値だけで、空は「未入力」。1 個ずつは `change_device {id, circuit, use}`（用途：冷蔵庫・エアコン専用 など）。種類に `intercom_main`・`intercom_door`・`heater_remote` を足した。
+
+建具の材質・金物（[docs/lanes/refcompare5.md](lanes/refcompare5.md)、実施図）：`set_joinery_spec {marks: ["AW1"], openings: [id], material, finish, hardware, screen: "yes"|"no", note}`。符号の開口ぜんぶを 1 回で（渡したキーだけ変わり、`""` で消える。Undo 1 回）。製品からは決めない。読むのは `opening_schedule`・`list_openings` の `joinery`。「建具の姿図」と建具表に出て、無い項目は「未入力」。画面は 表（建具表）の「材質・金物…」。
+
+ますの深さと管底（[docs/lanes/refcompare5.md](lanes/refcompare5.md)、実施図の外構図だけ）：`set_site_drainage` の `points` に `size`（言葉）・`depth_mm`（地盤面から）・`invert_mm`（管底、図面の ±0 から。下は −）・`cover`（ふた）。管の両端のますに管底があると勾配を出し、入力した `slope` と 10 mm を超えて違う時・下流が低くない時は「要確認」（設計の判定ではない）。
+
+室の一部の土間の仕上げ：`make_earth_floor {room, finish}` だけなら言葉だけを変える（架構・基礎は作り直さない）。実施図の仕上げ表に「○○の土間」の行が出る。室ぜんぶの土間は `set_room_finish` の `floor`。特記仕様書の `set_spec_inputs` の項目に `approval`・`submittals`・`inspections`・`separate_works`・`waterproof`・`tile` を足した（空なら行は出ない）。
 `set_drawing_choices {electrical_plans: "on"}`：電灯・コンセント図（階ごと）と器具表を図面一式の「全部」の最後に入れる（初めは off。提出用・保存用には入らない）。
+
+## 換気・空調（換気・空調図）
+
+実施図だけの図（階ごと）と「換気・空調 機器表」。`change_device`（`place_device` も）の `product`（品番）・`duct`（ダクトや穴の径、例 `100φ`）・`flow_m3h` を給気口・換気扇・レンジフードに。`set_pipe_run` の `system` に `duct`（ダクト）・`refrigerant`（冷媒管。室内機から室外機まで引くと、その組が図に出る）。入れていない値は「未入力」と出る。
 
 ## 画面の操作（人と AI が同じ画面）
 

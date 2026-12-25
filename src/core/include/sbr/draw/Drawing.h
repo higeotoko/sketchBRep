@@ -241,6 +241,8 @@ struct ViewSpec {
   // Lane ceiling2 (docs/lanes/ceiling2.md): with `electrical`, as the construction set (実施図) draws it: the legend with the
   // numbers and the products, the lights' distances, the lines from the switches to their lights. False: as before (全部).
   bool electricalInFull = false;
+  // Lane refcompare5: with `electrical`, the light plan alone, as the ground of another drawing: none of its devices.
+  bool electricalGroundOnly = false;
   // Lane sitefix1 (docs/lanes/sitefix1.md): a drawing of the construction set (実施図): a roof's filled insulation is drawn
   // only over the walls' inside (not out to the eaves), and what does not fit as built (SiteFit.h) is marked on the
   // foundation plan. False: as before (the application's sheets).

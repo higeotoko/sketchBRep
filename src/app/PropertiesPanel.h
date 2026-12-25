@@ -58,10 +58,13 @@ class PropertiesPanel : public QWidget {
   void pipeRunEdited(const doc::ObjectId& id, const QString& change);
   // Lane drawpolish1: what keeps rain and insects out of a ventilation device's opening to the outside.
   void deviceOutsideGuardEdited(const doc::ObjectId& id, const QString& words);
+  // Lane refcompare5: a vent's, a fan's or a hood's product (`duct` false) or its duct's diameter.
+  void deviceAirworkEdited(const doc::ObjectId& id, bool duct, const QString& words);
   // docs/lanes/smallfix.md (A2-4): a detector's mount ("ceiling", "wall", empty: not given).
   void deviceMountEdited(const doc::ObjectId& id, const QString& mount);
   // Lane light1: a light, a switch, an outlet or an air conditioner (its height above the floor).
   void lightDeviceConfirmed(const doc::ObjectId& id);  // lane refcompare4: no longer 案
+  void lightDeviceCircuitEdited(const doc::ObjectId& id, const QString& circuit, const QString& use);  // lane refcompare5
   void lightDeviceEdited(const doc::ObjectId& id, double height, int count, bool earth, bool weatherproof, const QString& product,
                          const QString& note);
   // docs/lanes/smallfix4.md (A2-4): a room's or a stair's 住宅用防災機器 exemption (equipment code, "" none; source).
@@ -231,6 +234,7 @@ class PropertiesPanel : public QWidget {
   QLabel* attributesHeading_ = nullptr;  // lane persona1b (U-12): what is selected, by kind and name
   bool updating_ = false;
   bool detailsExpanded_ = false;  // remembered across selections
+  bool fixtureDetailsExpanded_ = false;  // lane refcompare5: a fixture's 「配管の位置・品番」, the same
   // Lane energyfix: a room's 排煙 handling chosen, its source not typed yet (kept over a refresh of the panel).
   std::pair<doc::ObjectId, QString> pendingSmoke_;
   bool placementOnly_ = false;    // component dimensions: this placement only
