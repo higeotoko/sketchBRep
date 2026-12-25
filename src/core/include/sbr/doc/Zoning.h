@@ -50,6 +50,7 @@ struct WallSetbackResult {
   std::string zoneName, limitText;  // 「第一種低層住居専用地域」、「1.0 m（計画概要の項目）」
   std::optional<WallSetbackPart> closest;  // the walls' and columns' nearest
   std::vector<WallSetbackPart> under;      // parts nearer than the limit (walls, columns, bay windows, balconies, porches)
+  std::vector<WallSetbackPart> hiddenUnder;  // lane lawsafe1: hidden walls nearer than the limit: not in `under`, but said
   double underLengthMm = 0.0;  // 令135条の22 第一号: the walls' centre lines nearer than the limit, in plan, all storeys
   std::string summary;         // one line
   std::vector<std::string> lines;
@@ -98,6 +99,7 @@ struct RoadFloorAreaRatio {
   // Lane codereview3: a wider road touches the site by less than 2 m. The paragraph does not say whether it is a 前面道路 (the 第三面's
   // note counts 2 m or more only): the smaller limit is given, and the other reading's with 要確認.
   std::string otherReading;                // empty: there is one reading
+  bool lengthOpen = false;                 // lane lawsafe1: the widest road's 接する長さ not given beside another road: the answer may turn on it
   std::optional<double> otherPercent;      // its limit (none: 12 m or more, the paragraph is not applied)
 };
 RoadFloorAreaRatio roadFloorAreaRatio(const Document& document);

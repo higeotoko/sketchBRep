@@ -13,6 +13,7 @@
 #include <nlohmann/json.hpp>
 
 #include "sbr/ConstructionQuantity.h"
+#include "sbr/ConstructionWall.h"  // lane lawsafe1: the order of the floors
 #include "sbr/doc/Roofing.h"  // docs/lanes/owner-small.md
 #include "sbr/doc/BeamCheck.h"  // lane colsize: 告示1452号 (Fc)
 #include "sbr/doc/Document.h"
@@ -34,10 +35,8 @@ std::vector<ColumnPart> columnParts(const Document& document) {
   if (!made) return out;
   const auto report = nlohmann::json::parse(*made, nullptr, false);
   if (!report.is_object() || !report.contains("parts")) return out;
-  std::vector<double> floors;
-  for (const FloorLevel& l : document.settings().levels)
-    if (isFloorLevelName(l.name)) floors.push_back(l.elevation);
-  std::sort(floors.begin(), floors.end());
+  std::vector<double> floors;  // lane lawsafe1: one level per storey (a second 2FL cut the column twice), no 地階
+  for (const FloorLevel& l : storeysAboveGround(document)) floors.push_back(l.elevation);
   // Lane auditfix2 (審査の目 B-3): the 横架材 (胴差・床梁) a through column meets at a storey: the clear distance ends at their
   // underside and starts at their top (令第43条第1項 「横架材の相互間の垂直距離」), not at the floor. The shallowest of them: the
   // longest distance of the two directions.
@@ -284,11 +283,15 @@ static std::vector<ColumnRow> columnRowsMade(const Document& document) {
     if (isFloorLevelName(l.name)) floors.push_back(l.elevation);
   std::sort(floors.begin(), floors.end());
   floors.erase(std::unique(floors.begin(), floors.end(), [](double a, double b) { return std::abs(a - b) < 1.0; }), floors.end());
+  // Lane lawsafe1: the Wd's place is the storey's among those above ground, one level each, as the wall calculation's floors are:
+  // counted over every level (ColumnRow::storey), a 1FL given twice or a 地階 gave the 1st storey's columns the 2nd's Wd.
+  std::vector<double> above;
+  for (const FloorLevel& l : storeysAboveGround(document)) above.push_back(l.elevation);
   // docs/323: each storey's Wd (N/m²) from the wall calculation: its cumulative weight over its area.
   std::vector<std::optional<double>> wd;
   std::vector<std::string> wdSource;  // lane hfinish: where a Wd given as it is is from (empty: worked out)
   const auto wall = nlohmann::json::parse(document.settings().wallCalculation, nullptr, false);
-  if (wall.is_object() && wall.contains("floors") && wall.at("floors").is_array())
+  if (wall.is_object() && wall.contains("floors") && wall.at("floors").is_array() && construction::wallFloorsInOrder(wall.at("floors")))
     for (const auto& f : wall.at("floors")) {
       std::optional<double> value;
       std::string source;
@@ -312,6 +315,10 @@ static std::vector<ColumnRow> columnRowsMade(const Document& document) {
       if (f <= mid) ++storey;
     if (floors.empty()) storey = 0;
     else storey = std::max(storey, 1);
+    std::size_t place = 0;  // 1: the first storey above ground; 0: none (a 地階's column)
+    for (double f : above)
+      if (f <= mid) ++place;
+    if (place == 0 && !above.empty() && above.front() - floors.front() < 1.0) place = 1;  // under the lowest floor, no 地階
     const auto key = std::make_tuple(storey, p.role, std::llround(p.width), std::llround(p.depth), std::llround(distance));
     ColumnRow& row = groups[key];
     row.storey = storey;
@@ -321,9 +328,9 @@ static std::vector<ColumnRow> columnRowsMade(const Document& document) {
     row.distanceMm = distance;
     row.slenderness = distance / (std::min(p.width, p.depth) / std::sqrt(12.0));
     row.route = route.route;
-    if (storey >= 1 && static_cast<std::size_t>(storey) <= wd.size() && wd[storey - 1]) {
-      row.wdNm2 = wd[storey - 1];
-      row.wdSource = wdSource[storey - 1];
+    if (place >= 1 && place <= wd.size() && wd[place - 1]) {
+      row.wdNm2 = wd[place - 1];
+      row.wdSource = wdSource[place - 1];
       if (route.route == "notice") row.requiredMm = 0.027 * distance + 22.5 * *row.wdNm2 / distance;
       else if (route.aeM2 && route.fcNmm2)  // lane colsize: 第2項 (Ae and Fc the person's; 未入力 without them)
         row.requiredMm = bucklingDiameterMm(distance, *row.wdNm2, *route.aeM2, *route.fcNmm2, &row.bucklingRange);

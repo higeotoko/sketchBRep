@@ -136,17 +136,19 @@ void MainWindow::showEarthFloorDialog(const doc::ObjectId& asked) {
   thickness->setObjectName(QStringLiteral("earthFloorThickness"));
   thickness->setToolTip(tr("土間コンクリートの厚さ（mm）。初めの 150 は描くための目安で、設計値・法令の値ではありません"));
   form->addRow(tr("土間コンクリートの厚さ（mm）"), thickness);
-  // Lane housefix2: the 仕上げ表's row of a part's earth floor (a whole room's takes the room's own finish).
-  auto* finishWords = new QLineEdit(kept ? QString::fromStdString(kept->finish) : QString(), &dialog);
+  // Lanes housefix2 and refcompare5: the 仕上げ表's row of a part's earth floor (a whole room's takes the room's own finish).
+  const bool keptPart = kept && !kept->whole;
+  auto* finishWords = new QLineEdit(keptPart ? QString::fromStdString(kept->finish) : QString(), &dialog);
   finishWords->setObjectName(QStringLiteral("earthFloorFinish"));
   finishWords->setPlaceholderText(tr("例：磁器質タイル 300角（未入力なら仕上げ表に「未入力」）"));
-  auto* skirtingWords = new QLineEdit(kept ? QString::fromStdString(kept->skirting) : QString(), &dialog);
+  auto* skirtingWords = new QLineEdit(keptPart ? QString::fromStdString(kept->skirting) : QString(), &dialog);
   skirtingWords->setObjectName(QStringLiteral("earthFloorSkirting"));
   form->addRow(tr("土間の仕上げ（室の一部の時）"), finishWords);
   form->addRow(tr("土間の巾木（室の一部の時）"), skirtingWords);
   for (QLineEdit* line : {finishWords, skirtingWords}) {
-    line->setEnabled(part->isChecked());
-    connect(part, &QRadioButton::toggled, line, &QLineEdit::setEnabled);
+    line->setToolTip(tr("室の一部の土間の仕上げ。室ぜんぶを土間にする時は、室のプロパティの「床」「巾木」に入れます"));
+    line->setEnabled(part->isChecked() || keptPart);
+    connect(part, &QRadioButton::toggled, line, [line, keptPart](bool on) { line->setEnabled(on || keptPart); });
   }
   layout->addLayout(form);
   auto* step = new QCheckBox(tr("上がり框を入れる（室の中の辺と、内壁の戸の所）"), &dialog);
@@ -158,7 +160,26 @@ void MainWindow::showEarthFloorDialog(const doc::ObjectId& asked) {
   layout->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-  if (dialog.exec() != QDialog::Accepted) return;
+  constexpr int kFinishOnly = 2;
+  if (keptPart) {
+    auto* only = buttons->addButton(tr("仕上げだけ変える"), QDialogButtonBox::ActionRole);
+    only->setObjectName(QStringLiteral("earthFloorFinishOnly"));
+    only->setToolTip(tr("今の土間の形・架構・基礎はそのままで、仕上げの言葉だけを変えます"));
+    connect(only, &QPushButton::clicked, &dialog, [&dialog] { dialog.done(kFinishOnly); });
+  }
+  const int answer = dialog.exec();
+  const auto setWords = [&] {
+    return doc::setEarthFloorFinish(modeler_, json{{"room", roomId}, {"finish", finishWords->text().trimmed().toStdString()},
+                                                   {"skirting", skirtingWords->text().trimmed().toStdString()}}.dump());
+  };
+  if (answer == kFinishOnly) {
+    const auto done = setWords();
+    if (!done) reportError(tr("土間の仕上げを変えられません: %1").arg(userMessage(QString::fromStdString(done.error()))));
+    else setStatus(tr("室「%1」の土間の仕上げを変えました（Ctrl+Z で戻せます）").arg(QString::fromStdString(room->name)));
+    refreshPanels();
+    return;
+  }
+  if (answer != QDialog::Accepted) return;
 
   bool okOffset = false, okThickness = false;
   const double offsetValue = offset->text().trimmed().toDouble(&okOffset), thicknessValue = thickness->text().trimmed().toDouble(&okThickness);
@@ -181,8 +202,7 @@ void MainWindow::showEarthFloorDialog(const doc::ObjectId& asked) {
     return;
   }
   if (usePart) {
-    const auto words = doc::setEarthFloorFinish(modeler_, json{{"room", roomId}, {"finish", finishWords->text().trimmed().toStdString()},
-                                                               {"skirting", skirtingWords->text().trimmed().toStdString()}}.dump());
+    const auto words = setWords();
     if (!words) {
       modeler_.history().abortGroup();
       reportError(tr("土間にできません: %1").arg(userMessage(QString::fromStdString(words.error()))));

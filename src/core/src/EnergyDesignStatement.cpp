@@ -156,6 +156,8 @@ draw::Table energyDesignStatement(const Document& document, const std::string& d
       needs.push_back(r[5]);
       verdicts.push_back(r[6]);
     }
+    if (values.empty())  // lane lawsafe1 E4: no roof and no ceiling in the model, as the checklist reads it
+      if (const auto* c = checklistRow(checklist, part); c && (*c)[4] == "未入力") values.push_back((*c)[3]), verdicts.push_back("未入力");
     row("外皮：断熱仕様", part, values.empty() ? "該当部位なし" : joined(values), joined(needs),
         verdictOf(verdicts), insulationSheets);
   }
@@ -219,6 +221,8 @@ draw::Table energyDesignStatement(const Document& document, const std::string& d
     } else {
       row("外皮：断熱仕様", "床（外気に接する部分）", "該当部位なし", outsideNeed, "該当なし", insulationSheets);
     }
+    if (values.empty())  // lane lawsafe1 E4
+      if (const auto* c = checklistRow(checklist, "床（その他の部分）"); c && (*c)[4] == "未入力") values.push_back((*c)[3]), verdicts.push_back("未入力");
     row("外皮：断熱仕様", "床（その他の部分）", values.empty() ? "該当部位なし" : joined(values), joined(needs),
         verdictOf(verdicts), insulationSheets);
   }
@@ -261,12 +265,16 @@ draw::Table energyDesignStatement(const Document& document, const std::string& d
     double worst = -1, need = -1;
     std::string worstMark;
     bool missing = false, any = false;
+    bool shortU = false, openU = false;  // lane lawsafe1 E13: from the table's verdict, not from two decimals; E8
     std::vector<std::string> shading;  // 日射遮蔽の照合 (窓, 5〜8 地域)
     for (const auto& r : openings.rows) {
-      if (r.size() < 8 || r[0] != part) continue;
+      // Lane lawsafe1 E7, E3: an opening with no fitting and a 天窓 stand with the windows.
+      if (r.size() < 8 || (r[0] != part && !(std::string(part) == "窓" && (r[0] == "開口（建具なし）" || r[0] == "天窓")))) continue;
       any = true;
       const double u = after(r[3], "U=");
       if (u < 0) missing = true;
+      shortU = shortU || has(r[7], "U 不足");
+      openU = openU || has(r[7], "要確認（性能");
       if (u > worst) {
         worst = u;
         worstMark = r[1];
@@ -287,8 +295,10 @@ draw::Table energyDesignStatement(const Document& document, const std::string& d
       row("外皮：" + std::string(part), item, "未入力（熱貫流率の入力なし）", needText, region == 8 ? "該当なし" : "未入力", openingSheets);
     } else {
       const std::string value = missing ? "未入力（熱貫流率の無い" + std::string(part) + "がある）"
-                                        : "U=" + fixed(worst, 2) + (worstMark.empty() ? "" : "（符号 " + worstMark + "）");
-      const std::string verdict = region < 1 || region > 8 ? "未入力" : need <= 0 ? "該当なし" : missing ? "未入力" : worst <= need + 1e-9 ? "適" : "不適";
+                                        : "U=" + fixed(worst, 2) + (worstMark.empty() ? "" : "（符号 " + worstMark + "）") +
+                                              (shortU && worst <= need + 1e-9 ? "　四捨五入の前は基準超え" : "");
+      const std::string verdict = region < 1 || region > 8 ? "未入力" : need <= 0 ? "該当なし" : missing ? "未入力"
+                                  : shortU || worst > need + 1e-9 ? "不適" : openU ? "要確認" : "適";
       row("外皮：" + std::string(part), item, value, needText, verdict, openingSheets);
     }
     // 告示第266号 1(3)ロ 日射遮蔽 (5〜8 地域): η≦0.59 (5〜7)・0.53 (8)、ガラス η≦0.73・0.66、付属部材、ひさし・軒等 (docs/396).

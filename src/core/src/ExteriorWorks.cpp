@@ -305,6 +305,13 @@ draw::ViewSpec exteriorPlanSpec() {
   return spec;
 }
 
+namespace {
+bool hasBasinSizes(const SiteDrainage& d) {
+  return std::any_of(d.points.begin(), d.points.end(), [](const DrainagePoint& p) {
+    return p.kind != "downspout" && (!p.size.empty() || p.depthMm || p.invertMm || !p.cover.empty());
+  });
+}
+}  // namespace
 draw::Table exteriorTable(const Document& document) {
   draw::Table t;
   t.title = "外構表";
@@ -347,6 +354,7 @@ draw::Table exteriorTable(const Document& document) {
                       "長さ " + mm(length(f.points)), sizes.empty() ? "―" : sizes, note.empty() ? "―" : note});
   }
   const SiteDrainage drainage = siteDrainageOf(document);
+  const bool sized = hasBasinSizes(drainage);
   for (const RetainingWall& w : drainage.walls)
     t.rows.push_back({"―", std::string("擁壁（") + (w.existing ? "既存" : "新設") + "）", w.structure.empty() ? "未入力" : w.structure,
                       "長さ " + mm(length(w.points)), w.heightMm > 0 ? "H=" + mm(w.heightMm) : "H 未入力", w.note.empty() ? "―" : w.note});
@@ -358,7 +366,7 @@ draw::Table exteriorTable(const Document& document) {
       ++count;
       if (!p.note.empty() && note.find(p.note) == std::string::npos) join(note, (p.name.empty() ? "" : p.name + " ") + p.note, "、");
     }
-    if (count) t.rows.push_back({mark, drainagePointName(kind), note.empty() ? "未入力" : note, std::to_string(count) + " か所", "―", "排水管・勾配は図による"});
+    if (count) t.rows.push_back({mark, drainagePointName(kind), note.empty() ? "―" : note, std::to_string(count) + " か所", "―", sized ? "大きさ・深さは「" + std::string(kExteriorBasinTitle) + "」" : std::string("大きさ・深さは未入力")});
   }
   std::string none, open;
   for (const auto& [code, name] : exteriorKinds()) {
@@ -370,6 +378,53 @@ draw::Table exteriorTable(const Document& document) {
   if (!open.empty()) t.notes.push_back("未入力（有るか無いかが決まっていません）：" + open + "。");
   t.notes.push_back("面積・長さは図の輪郭から出した参考値です。");
   return t;
+}
+
+namespace {
+std::string heightText(double v) {
+  const long long h = std::llround(v);
+  char buf[32];
+  std::snprintf(buf, sizeof buf, "%s%.3f", h > 0 ? "+" : h < 0 ? "-" : "±", std::llabs(h) / 1000.0);
+  return buf;
+}
+}  // namespace
+
+// Lane refcompare5: each ます on its own row, and what each pipe falls between two of them.
+std::vector<draw::Table> exteriorDrainageTables(const Document& document) {
+  std::vector<draw::Table> out;
+  const SiteDrainage d = siteDrainageOf(document);
+  const auto given = [](const std::string& w) { return w.empty() ? std::string("未入力") : w; };
+  draw::Table t;
+  t.title = kExteriorBasinTitle;
+  t.headers = {"番号", "種類", "大きさ", "深さ", "管底の高さ", "ふた", "備考"};
+  t.keyColumns = 2;
+  for (std::size_t i = 0; i < d.points.size(); ++i) {
+    const DrainagePoint& p = d.points[i];
+    if (p.kind == "downspout") continue;
+    t.rows.push_back({drainagePointCode(d, i), drainagePointName(p.kind), given(p.size), p.depthMm ? mm(*p.depthMm) : "未入力",
+                      p.invertMm ? heightText(*p.invertMm) : "未入力", given(p.cover), p.note.empty() ? "―" : p.note});
+  }
+  // Nothing given of any: the 外構図 says so in one line instead of a sheet of 未入力.
+  if (hasBasinSizes(d)) {
+    t.notes = {"深さは地盤面からますの底まで（mm）。管底の高さは図面の ±0 から（m）。"};
+    out.push_back(std::move(t));
+  }
+  draw::Table f;
+  f.title = kExteriorPipeFallTitle;
+  f.headers = {"管", "から", "まで", "長さ", "管底の差", "管底から出した勾配", "入力した勾配", "確かめ"};
+  f.keyColumns = 3;
+  for (const DrainageFall& fall : drainageFalls(d)) {
+    const DrainageRoute& r = d.routes[fall.route];
+    f.rows.push_back({drainageRouteName(r.kind) + (r.pipe.empty() ? "" : " " + r.pipe), drainagePointCode(d, fall.from), drainagePointCode(d, fall.to),
+                      mm(fall.lengthMm), mm(fall.dropMm), fall.slope(), given(r.slope),
+                      fall.uphill() ? "要確認：下流の管底が低くない" : fall.differs() ? "要確認：入力した勾配と合わない" : "―"});
+  }
+  if (!f.rows.empty()) {
+    f.notes = {"両端のますに管底の高さがある管だけ。長さは図の線から（mm）。入力した勾配での差と 10 mm を超えて違う時に「要確認」。",
+               "勾配・管径がよいかの判定ではありません。"};
+    out.push_back(std::move(f));
+  }
+  return out;
 }
 namespace {
 using draw::Item;
@@ -432,12 +487,6 @@ gp_Pnt2d middleOf(const Loop& loop, const std::vector<Loop>& bare) {
       if (wide > most) most = wide, best = gp_Pnt2d((a.XY() + b.XY()) / 2);
     }
   return best;
-}
-std::string heightText(double v) {
-  const long long h = std::llround(v);
-  char buf[32];
-  std::snprintf(buf, sizeof buf, "%s%.3f", h > 0 ? "+" : h < 0 ? "-" : "±", std::llabs(h) / 1000.0);
-  return buf;
 }
 }  // namespace
 
@@ -577,6 +626,28 @@ void addExteriorPlanMarks(const Document& document, const draw::ViewSpec& spec, 
     }
   };
 
+  // Lane refcompare5: a dimension beside what it measures, 4 mm of paper off, on the side where its line meets no building and
+  // no other surface; none when both are taken or it is too short for its value.
+  const auto dimensionBeside = [&](const gp_Pnt2d& a, const gp_Pnt2d& b, const std::vector<gp_Vec2d>& sides, bool surfaces = true) {
+    if (a.Distance(b) < 8.0 * sp) return false;
+    for (const gp_Vec2d& side : sides) {
+      bool clear = true;
+      for (double off : {2.0, 4.0, 6.5})
+        for (int k = 0; k <= 8 && clear; ++k) {
+          const gp_Pnt2d at = gp_Pnt2d(a.XY() + (b.XY() - a.XY()) * (k / 8.0)).Translated(side * (off * sp));
+          clear = std::none_of(solid.begin(), solid.end(), [&](const Loop& l) { return insideLoop(l, at); });
+          for (std::size_t j = 0; surfaces && j < loops.size() && clear; ++j)
+            clear = !(exteriorKindIsArea(works.works[j].kind) && loops[j].size() > 2 && insideLoop(loops[j], at));
+        }
+      if (!clear) continue;
+      draw::DimensionMark d;
+      d.a = a, d.b = b, d.offset = side * (4.0 * sp), d.text = mm(a.Distance(b));
+      view.dimensions.push_back(std::move(d));
+      return true;
+    }
+    return false;
+  };
+
   for (std::size_t i = 0; i < works.works.size(); ++i) {
     const ExteriorWork& w = works.works[i];
     const Loop& loop = loops[i];
@@ -606,6 +677,7 @@ void addExteriorPlanMarks(const Document& document, const draw::ViewSpec& spec, 
       const gp_Vec2d side(-along.Y() / along.Magnitude(), along.X() / along.Magnitude());
       for (const gp_Pnt2d& e : loop) put(segmentOf(Pen::Visible, e.Translated(side * (0.8 * sp)), e.Translated(-side * (0.8 * sp))), w);
       const gp_Pnt2d mid((loop[0].XY() + loop[1].XY()) / 2);
+      if (w.status == "new") dimensionBeside(loop[0], loop[1], {side, -side}, false);  // over a way's pattern too
       mark(words + " " + exteriorSizeText(w), mid);
       continue;
     }
@@ -677,6 +749,24 @@ void addExteriorPlanMarks(const Document& document, const draw::ViewSpec& spec, 
         d.a = a, d.b = b, d.offset = in * (4.0 * sp), d.text = mm(a.Distance(b));
         view.dimensions.push_back(std::move(d));
       }
+    } else if (w.status == "new" && (w.kind == "parking" || w.kind == "approach")) {
+      // Lane refcompare5: any other shape's overall sizes, along its longest side and across it.
+      gp_Vec2d along(1, 0);
+      double longest = 0;
+      for (std::size_t k = 0; k < loop.size(); ++k)
+        if (const gp_Vec2d e(loop[k], loop[(k + 1) % loop.size()]); e.Magnitude() > longest) longest = e.Magnitude(), along = e;
+      if (longest > 1.0) {
+        along.Normalize();
+        const gp_Vec2d across(-along.Y(), along.X());
+        double s0 = 1e300, t0 = 1e300, s1 = -1e300, t1 = -1e300;
+        for (const gp_Pnt2d& p : loop) {
+          const gp_Vec2d v(p.XY());
+          s0 = std::min(s0, v.Dot(along)), s1 = std::max(s1, v.Dot(along)), t0 = std::min(t0, v.Dot(across)), t1 = std::max(t1, v.Dot(across));
+        }
+        const auto corner = [&](double s, double t) { return gp_Pnt2d((along * s + across * t).XY()); };
+        if (!dimensionBeside(corner(s0, t0), corner(s1, t0), {-across})) dimensionBeside(corner(s0, t1), corner(s1, t1), {across});
+        if (!dimensionBeside(corner(s1, t0), corner(s1, t1), {along})) dimensionBeside(corner(s0, t0), corner(s0, t1), {-along});
+      }
     }
     if (w.fall) {
       const gp_Pnt2d a = uv((*w.fall)[0], (*w.fall)[1]), b = uv((*w.fall)[2], (*w.fall)[3]);
@@ -730,6 +820,8 @@ void addExteriorPlanMarks(const Document& document, const draw::ViewSpec& spec, 
 
   // What the drawing says in words.
   const std::string datum = site->ground && !site->ground->datum.empty() ? site->ground->datum : std::string("図面の ±0");
+  // Lane refcompare5: the point on the ground the heights are from: a person must find it.
+  notes.push_back("高さの基準点（±0）：" + (site->ground && !site->ground->datum.empty() ? site->ground->datum : std::string("未入力")));
   if (planned || existing)
     notes.push_back("○と数字：" + std::string(planned ? "計画高" : "") + (existing ? std::string(planned ? "、" : "") + "( ) は現況の高さ" : "") + "（" + datum + "からの高さ m）");
   else
@@ -744,6 +836,10 @@ void addExteriorPlanMarks(const Document& document, const draw::ViewSpec& spec, 
   if (fences.fences.empty()) join(fences.none ? none : open, "塀");
   if (!none.empty()) notes.push_back("なし：" + none);
   if (!open.empty()) notes.push_back("未入力：" + open + "（有るか無いかが決まっていません）");
+  const SiteDrainage drainage = siteDrainageOf(document);
+  if (std::any_of(drainage.points.begin(), drainage.points.end(), [](const DrainagePoint& p) { return p.kind != "downspout"; }))
+    notes.push_back(hasBasinSizes(drainage) ? "ますの深さは地盤面から（mm）、管底は ±0 から（m）。大きさ・ふたは「" + std::string(kExteriorBasinTitle) + "」"
+                                            : std::string("未入力：ますの大きさ・深さ・管底・ふた"));
   if (!works.works.empty()) notes.push_back("符号（門1・駐1 など）の仕上げと大きさは外構表");
   if (!works.source.empty()) notes.push_back("外構の根拠：" + works.source);
   notes.push_back("敷地の寸法・建物の位置・道路は配置図");

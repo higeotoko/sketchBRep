@@ -178,7 +178,7 @@ void addPieces(SlopedCeiling& out, const TopoDS_Shape& region, double a, double 
 std::optional<SlopedCeiling> slopedCeiling(const Document& document, const RoomInfo& room, const RoomFinish& finish) {
   if (!finish.slopedCeiling || finish.noCeiling || !room.closed || !room.innerKnown || room.inner.size() < 3) return std::nullopt;
   SlopedCeiling out;
-  out.floorZ = room.at.Z();
+  out.floorZ = room.at.Z() + finish.floorOffset.value_or(0.0);  // lane lawsafe1: 「室の床面から」 (令21条2項), the room's own
   out.lowest = 1e300, out.highest = -1e300;
   std::vector<std::pair<double, double>> loop;
   double cx = 0, cy = 0;

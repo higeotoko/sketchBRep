@@ -602,6 +602,7 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
       q.uValue = r.uValue;
       q.solarGain = r.solarGain;
       q.glassSolarGain = r.glassSolarGain;
+      q.performanceStale = r.performanceStale;
       q.glass = r.glass;
       q.shading = r.shading;
       q.frame = envelopeFrameOf(document, o.id, r.openingId);
@@ -623,7 +624,7 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
       const auto it = shades.find({p.id, p.openingId});
       if (it == shades.end()) continue;
       const OverhangCheck& c = it->second;
-      p.shade = c.verdict;
+      p.shade = c.verdict == "short" && c.covered < c.points ? "partial" : c.verdict;  // lane lawsafe1 E2: over part of the width
       if (c.verdict == "meets" || c.verdict == "short" || c.verdict == "partial") {
         for (const OpeningRow& r : openings.rows)
           if (r.host == p.id && r.openingId == p.openingId) {
@@ -1044,6 +1045,57 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
     out.parts.push_back(p);
   }
 
+  // Lane lawsafe1 E1: a roof left out for an insulated ceiling under it: the rooms there with none over them are still the envelope.
+  for (const Object& o : document.objects()) {
+    if (attr(o, "kind") != "roof" || o.shape.IsNull() || !text(envelopeJson(o), "adjacent").empty() || !attr(o, "insulation").empty()) continue;
+    if (insulatedCeilingsUnder(document, o).empty()) continue;  // its own row, above
+    const auto spec = Modeler::roofSpecIn(document, o.id);
+    const Bnd_Box roofBox = document.worldBounds(o);
+    if (roofBox.IsVoid()) continue;
+    const auto within = [](const std::vector<gp_Pnt>& ring, const gp_Pnt& p) {
+      bool in = false;
+      for (std::size_t i = 0, j = ring.size() - 1; i < ring.size(); j = i++)
+        if ((ring[i].Y() > p.Y()) != (ring[j].Y() > p.Y()) &&
+            p.X() < (ring[j].X() - ring[i].X()) * (p.Y() - ring[i].Y()) / (ring[j].Y() - ring[i].Y()) + ring[i].X()) in = !in;
+      return in;
+    };
+    const auto boxOver = [](const Bnd_Box& b, const gp_Pnt& p) {
+      return p.X() >= b.CornerMin().X() && p.X() <= b.CornerMax().X() && p.Y() >= b.CornerMin().Y() && p.Y() <= b.CornerMax().Y();
+    };
+    for (std::size_t i = 0; i < rooms.size() && i < schedule.rows.size(); ++i) {
+      const RoomInfo& r = rooms[i];
+      if (!schedule.rows[i].counted || r.centre.size() < 3 || roofBox.CornerMax().Z() < r.at.Z()) continue;
+      if (spec && spec->outline.size() >= 3 ? !within(spec->outline, r.at) : !boxOver(roofBox, r.at)) continue;
+      bool under = false;  // a room of a higher floor over it
+      for (const RoomInfo& u : rooms) under = under || (u.closed && u.centre.size() >= 3 && u.at.Z() > r.at.Z() + 1000.0 && within(u.centre, r.at));
+      if (under) continue;
+      bool covered = false;
+      const Object* board = nullptr;
+      for (const Object& c : document.objects()) {
+        if (attr(c, "kind") != "ceiling" || c.shape.IsNull()) continue;
+        const Bnd_Box b = document.worldBounds(c);
+        if (b.IsVoid() || b.CornerMax().Z() < r.at.Z() || !boxOver(b, r.at)) continue;
+        // insulated, or given in the envelope's inputs (none: said not to be of it; else a row of its own)
+        covered = covered || !ceilingInsulationPosition(c).empty() || !text(envelopeJson(c), "adjacent").empty();
+        if (attr(c, "room") == r.id) board = &c;
+      }
+      const ObjectId id = board ? board->id : r.id;
+      if (covered || std::any_of(out.parts.begin(), out.parts.end(), [&](const EnvelopePart& p) { return p.part == "ceiling" && p.id == id; })) continue;
+      EnvelopePart p;
+      p.part = "ceiling";
+      p.id = id;
+      p.name = r.name + "の天井";
+      p.level = schedule.rows[i].level;
+      p.direction = "top";
+      p.adjacent = adjacentGuessFor("ceiling");
+      p.areaM2 = round2(r.centreArea / 1e6);
+      p.areaBasis = "室の壁芯の面積（同じ屋根の下のほかの天井には断熱がある）";
+      p.fromRoom = board == nullptr;  // no ceiling there yet: made first
+      p.missing.push_back(board ? "断熱の仕様" : "天井（作って断熱を入れる）");
+      out.parts.push_back(std::move(p));
+    }
+  }
+
   // --- floor areas (第二章第一節 付録A・C) ---
   for (const RoomRow& r : schedule.rows) {
     if (!r.counted) continue;
@@ -1073,10 +1125,27 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
   for (const EnvelopePart& p : out.parts)
     for (const std::string& m : p.missing)
       out.missing.push_back({p.id, envelopePartLabel(p.part) + " " + p.name, m});
+  for (const EnvelopeMissing& m : notMade) out.leftOut.push_back(m.name + "：" + m.what);  // lane lawsafe1 E3
   for (EnvelopeMissing& m : notMade) out.missing.push_back(std::move(m));
   for (const PlacedRoofPart& p : roofParts(document))  // docs/lanes/roofparts1.md: not worked out as an opening: said, not passed over
-    if (p.spec.kind == "skylight" && p.lost.empty())
+    if (p.spec.kind == "skylight" && p.lost.empty()) {
       out.missing.push_back({p.id, p.name, "トップライトの熱と日射（外皮の計算は、まだトップライトの所も屋根として数えている）"});
+      out.leftOut.push_back(p.name + "：トップライトの U・η を入れる欄がまだ無い（国の Web プログラムで窓の行を足して計算する）");
+    }
+  // Lane lawsafe1 E4: a house has a top and a bottom: UA without one of them is no UA (one said not to be of the envelope counts).
+  if (!out.parts.empty()) {
+    const auto known = [&](std::initializer_list<const char*> partNames, std::initializer_list<const char*> kinds) {
+      for (const EnvelopePart& p : out.parts)
+        for (const char* n : partNames)
+          if (p.part == n) return true;
+      for (const Object& o : document.objects())
+        for (const char* k : kinds)
+          if (attr(o, "kind") == k && text(envelopeJson(o), "adjacent") == "none") return true;
+      return false;
+    };
+    if (!known({"roof", "ceiling"}, {"roof", "ceiling"})) out.leftOut.push_back("屋根・天井がまだ無い（屋根か天井を作って断熱を入れる）");
+    if (!known({"floor", "earth_floor"}, {"slab"})) out.leftOut.push_back("床がまだ無い（床か室を作って断熱を入れる）");
+  }
   for (const FloorAreaRoom& f : out.floors.rooms)
     if (f.group.empty()) out.missing.push_back({f.id, "室 " + f.name, "室の種類（主たる居室・その他の居室・非居室の区分）"});
   if (!out.northGiven) out.missing.push_back({{}, "敷地", "北（方位を出すため。AI の set_site_north）"});

@@ -1,6 +1,7 @@
 // Lane light1 (docs/lanes/light1.md): the toolbar's 「照明・電気」: an outlet put with a click goes to the wall (its height
 // typed right after, one undo step in all), a row dragged; a room clicked shows its usual devices in a panel, outlined and
 // not placed, a row left out and another's height changed, then put in one undo step; 「やめる」 leaves nothing.
+#include <algorithm>
 #include <QtTest/QtTest>
 #include <QApplication>
 #include <QDockWidget>
@@ -21,6 +22,7 @@
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/Lighting.h"
+#include "sbr/doc/Switchboard.h"
 using namespace sbr;
 using json = nlohmann::json;
 namespace {
@@ -158,6 +160,57 @@ class LightingGui : public QObject {
     QCOMPARE(QString::fromStdString(doc::drawingChoices(m.document()).electricalPlans), QStringLiteral("off"));
     entry(w, "lightSheetsAction")->trigger();
     QCOMPARE(QString::fromStdString(doc::drawingChoices(m.document()).electricalPlans), QStringLiteral("on"));
+  }
+
+  // Lane refcompare5: the circuits: a start made, a breaker written in its cell, a light moved to another circuit.
+  void theCircuitsAreMadeAndWritten() {
+    app::MainWindow w;
+    house(w);
+    auto& m = w.modeler();
+    api::CommandApi api{m};
+    api.execute(json{{"command", "apply_room_devices"}, {"args", {{"all", true}}}}.dump());
+    QVERIFY(!doc::lightDevicesIn(m.document()).empty());
+    QAction* open = entry(w, "lightCircuitsAction");
+    QVERIFY(open);
+    open->trigger();
+    auto* dock = w.findChild<QDockWidget*>(QStringLiteral("circuitsDock"));
+    QVERIFY(dock && dock->isVisible());
+    const int steps = m.history().undoCount();
+    dock->findChild<QPushButton*>(QStringLiteral("circuitsPropose"))->click();
+    QTest::qWait(80);
+    QVERIFY2(w.lastError().isEmpty(), qPrintable(w.lastError()));
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    const auto table = [&] { return dock->widget()->findChild<QTableWidget*>(QStringLiteral("circuitsTable")); };
+    QVERIFY(table()->rowCount() >= 2);
+    table()->item(0, 4)->setText(QStringLiteral("20A"));
+    QTest::qWait(80);
+    auto info = doc::switchboardOf(m.document());
+    QCOMPARE(info.rows[0].circuit.breaker, std::string("20A"));
+    QVERIFY(info.without.empty());
+    QCOMPARE(table()->item(0, 4)->text(), QStringLiteral("20A"));
+    if (const QByteArray png = qgetenv("SBR_CIRCUITS_PNG"); !png.isEmpty()) {
+      QTest::qWait(200);
+      dock->grab().save(QString::fromLocal8Bit(png));
+    }
+    // A row picked lights its devices up; a light selected on the drawing goes to the row picked after it.
+    w.setSelection({});
+    table()->selectRow(1);
+    QCOMPARE(w.selection().size(), info.rows[1].devices.size());
+    const auto id = info.rows[0].devices.front().id;
+    w.setSelection({id});
+    table()->clearSelection();
+    table()->selectRow(1);
+    dock->widget()->findChild<QPushButton*>(QStringLiteral("circuitsJoin"))->click();
+    QTest::qWait(80);
+    QVERIFY2(w.lastError().isEmpty(), qPrintable(w.lastError()));
+    info = doc::switchboardOf(m.document());
+    QVERIFY(std::any_of(info.rows[1].devices.begin(), info.rows[1].devices.end(), [&](const auto& d) { return d.id == id; }));
+    // Its number stands in its properties too.
+    w.setSelection({id});
+    QTest::qWait(50);
+    auto* circuit = w.findChild<QLineEdit*>(QStringLiteral("lightCircuit"));
+    QVERIFY(circuit);
+    QCOMPARE(circuit->text().toStdString(), info.rows[1].circuit.name);
   }
 
   // Lane refcompare4: every room's proposal at once, put as 案; one confirmed, then the rest.

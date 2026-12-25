@@ -72,6 +72,22 @@ TopoDS_Shape placed(const TopoDS_Shape& shape, const gp_Trsf& t) {
 
 }  // namespace
 
+bool secondParagraphRoad(const std::string& kind) {
+  if (kind.find("2項") != std::string::npos || kind.find("２項") != std::string::npos || kind.find("みなし道路") != std::string::npos) return true;
+  return kind.find("二項") != std::string::npos && kind.find("四十三条") == std::string::npos;  // 法第四十三条第二項: no 後退
+}
+
+std::string roadContactIssue(const std::vector<SiteRoadEdge>& roads) {
+  if (roads.empty() || !std::all_of(roads.begin(), roads.end(), [](const SiteRoadEdge& r) { return r.road->frontageMm > 0 && r.road->frontageMm < 2000.0; }))
+    return {};
+  return "要確認：道路に接する長さが 2 m 未満です（建築基準法第43条第1項）。同条第2項の認定・許可があるかを確かめます。";
+}
+
+bool setbackNotTaken(const SiteBoundary& site) {
+  const auto open = [](const SiteRoad& r) { return secondParagraphRoad(r.kind) && !(r.widthMm > 0); };
+  return (site.road && open(*site.road)) || std::any_of(site.otherRoads.begin(), site.otherRoads.end(), open);
+}
+
 Result<SiteBoundaryGeometry> Document::siteBoundaryGeometry(const ObjectId& id) const {
   using R = Result<SiteBoundaryGeometry>;
   const auto* object = find(id);
@@ -136,7 +152,7 @@ Result<SiteBoundaryGeometry> Document::siteBoundaryGeometry(const ObjectId& id) 
       };
       for (const SiteRoadEdge& on : siteRoadEdges(out)) {
         const SiteRoad& road = *on.road;
-        if (road.kind.find("2項") == std::string::npos || !(road.widthMm > 0) || road.widthMm >= 4000.0) continue;
+        if (!secondParagraphRoad(road.kind) || !(road.widthMm > 0) || road.widthMm >= 4000.0) continue;
         gp_Vec2d along(on.edge[1].X() - on.edge[0].X(), on.edge[1].Y() - on.edge[0].Y());
         if (along.Magnitude() < tolerance::kLinear) continue;
         along.Normalize();

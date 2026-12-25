@@ -192,7 +192,18 @@ add_executable(sbr_core_tests
   test_houses4.cpp  # docs/lanes/houses4.md
   test_houses3_made.cpp  # docs/lanes/houses3.md (the four houses made again)
   test_codereview4.cpp  # docs/lanes/codereview4.md
+  test_codereview5.cpp  # docs/lanes/codereview5.md
   test_wallsafe1.cpp  # docs/lanes/wallsafe1.md (the wall quantity and the N value on the unsafe side)
+  # docs/lanes/lawsafe1.md (the checks of the 申請図 on the unsafe side), one file per chapter of the law
+  test_lawsafe1_area.cpp
+  test_lawsafe1_daylight.cpp
+  test_lawsafe1_energy.cpp
+  test_lawsafe1_examples.cpp
+  test_lawsafe1_fire.cpp
+  test_lawsafe1_height.cpp
+  test_lawsafe1_shadow.cpp
+  test_lawsafe1_vent.cpp
+  test_lawsafe1_wall.cpp
   test_foundation.cpp
   test_foundation_supports.cpp
   test_foundation_pads.cpp
@@ -219,6 +230,7 @@ add_executable(sbr_core_tests
   test_command_api_files.cpp
   test_ifc_export.cpp
   test_exchange1.cpp  # docs/lanes/exchange1.md
+  test_exchange2.cpp  # docs/lanes/exchange2.md
   test_level_attachment.cpp
   test_wall_types.cpp
   test_structural_diagnostics.cpp
@@ -297,6 +309,7 @@ add_executable(sbr_core_tests
   test_refcompare2.cpp  # docs/lanes/refcompare2.md
   test_refcompare3.cpp  # docs/lanes/refcompare3.md
   test_refcompare4.cpp  # docs/lanes/refcompare4.md
+  test_refcompare5_a.cpp test_refcompare5_b.cpp test_refcompare5_c.cpp test_refcompare5_d.cpp  # docs/lanes/refcompare5.md
   test_partialdetails.cpp  # lane exterior1
   test_plandetail.cpp  # 平面詳細図 (docs/lanes/plandetail.md)
   test_sitefix2.cpp  # lane sitefix2 (docs/lanes/sitefix2.md)
@@ -319,7 +332,7 @@ set_source_files_properties(test_bugfix1_examples.cpp PROPERTIES COMPILE_DEFINIT
 set_source_files_properties(test_bugfix3.cpp test_persona4.cpp test_persona5.cpp test_readfix.cpp test_forms1.cpp test_forms2.cpp test_otherlaw1.cpp test_otherlaw2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(ExampleHouse.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")  # lane perf4
 set_source_files_properties(test_houses3_made.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-set_source_files_properties(test_wallsafe1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_wallsafe1.cpp test_lawsafe1_examples.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_mep.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")  # lane mep1
 target_link_libraries(sbr_core_tests PRIVATE sbr::core nlohmann_json::nlohmann_json GTest::gtest_main)
 # Lane perfdrawings3: the hidden lines worked out in processes of their own (sbr_cli --hlr-job), when sbr_cli is built.

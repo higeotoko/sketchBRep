@@ -13,7 +13,8 @@
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include "sbr/doc/PileSheets.h"  // docs/lanes/pile2.md
 #include "ThicknessText.h"  // lane tablefix
-#include "sbr/doc/Lighting.h"  // docs/lanes/light1.md
+#include "sbr/doc/Lighting.h"
+#include "sbr/doc/Switchboard.h"  // docs/lanes/light1.md
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include <iterator>
 #include <ctime>
@@ -151,6 +152,7 @@
 #include "sbr/doc/FurnishingSheets.h"
 #include "sbr/doc/JoineryElevations.h"
 #include "sbr/doc/InteriorDetailSheets.h"  // lane interior1
+#include "sbr/doc/AirPlan.h"  // lane refcompare5
 #include "sbr/doc/JoineryKeyPlan.h"  // lane workdraw1
 #include "sbr/doc/SectionDetailSheets.h"  // lane workdraw1
 #include "sbr/doc/SubmissionSet.h"    // lane submitset
@@ -296,6 +298,11 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
       const nlohmann::json parsed = nlohmann::json::parse(stored, nullptr, false);
       if (parsed.is_object()) decidedBare = parsed;
     }
+    nlohmann::json joinery = nlohmann::json::object();  // lane refcompare5
+    if (const std::string stored = attribute(o, "opening_joinery"); !stored.empty()) {
+      const nlohmann::json parsed = nlohmann::json::parse(stored, nullptr, false);
+      if (parsed.is_object()) joinery = parsed;
+    }
     std::map<std::string, std::string> withoutGlass;
     std::map<std::string, std::string> sashWays;  // lane smoke2: the catalog's way of opening (FIX, 上げ下げ ...)
     if (!attribute(o, "opening_sash").empty())
@@ -333,6 +340,12 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
         row.shading = given->value("shading", std::string());
         row.glass = given->value("glass", std::string());
         row.performanceSource = given->value("source", std::string());
+        // Lane lawsafe1 E9: 0 is no value (an old file's). E8: given for another kind of fitting, or for another product.
+        if (row.uValue <= 0) row.uValue = -1.0;
+        if (row.solarGain <= 0) row.solarGain = -1.0;
+        if (row.glassSolarGain <= 0) row.glassSolarGain = -1.0;
+        const std::string typeThen = given->value("for_fitting", std::string()), productThen = given->value("for_product", std::string());
+        row.performanceStale = row.uValue > 0 && ((!typeThen.empty() && typeThen != row.fittingType) || (!productThen.empty() && productThen != row.product));
       }
       if (const auto given = fire.find(op.id); given != fire.end() && given->is_object()) {  // docs/335
         row.fireSpec = given->value("spec", std::string());
@@ -349,6 +362,13 @@ static OpeningSchedule openingScheduleMade(const Document& document) {
         row.smokeBasis = given->value("smoke_basis", std::string());
       }
       if (const auto it = sashWays.find(op.id); it != sashWays.end()) row.sashWay = it->second;  // lane smoke2
+      if (const auto it = joinery.find(op.id); it != joinery.end() && it->is_object()) {  // lane refcompare5
+        row.material = it->value("material", std::string());
+        row.finish = it->value("finish", std::string());
+        row.hardware = it->value("hardware", std::string());
+        row.screen = it->value("screen", std::string());
+        row.joineryNote = it->value("note", std::string());
+      }
       if (const auto it = withoutGlass.find(op.id); it != withoutGlass.end())
         row.noDaylight = "製品「" + it->second + "」はガラスの無い扉（採光なし）";
       row.width = op.width;
@@ -557,14 +577,19 @@ RoomRow makeRoomRow(const Document& document, const RoomInfo& r) {
     row.fittings = finish.fittings;  // lane hlast
     row.ceilingHeight = finish.ceilingHeight;
     row.noCeiling = finish.noCeiling;  // docs/lanes/smallrules.md
-    if (finish.slopedCeiling)  // lane nobori4: the average under the ceiling as it follows the roofs
+    if (finish.slopedCeiling) {  // lane nobori4: the average under the ceiling as it follows the roofs
       if (const auto sloped = slopedCeiling(document, r, finish)) {
         row.ceilingSloped = true;
         row.ceilingHeight = std::round(sloped->average);
+        row.ceilingAverage = sloped->average;  // lane lawsafe1: as compared with 2.1 m
         row.ceilingLowest = std::round(sloped->lowest);
         row.ceilingHighest = std::round(sloped->highest);
         row.ceilingVolume = sloped->volume;
+      } else {  // lane lawsafe1: the height typed in is where it is cut off, not the average (令21条2項)
+        row.ceilingHeight = 0.0;
+        row.ceilingProblem = r.closed && r.innerKnown ? "勾配天井の上に屋根が無い" : "室の囲いが閉じていない";
       }
+    }
     row.floorOffset = finish.floorOffset;
     row.useCode = finish.useCode;
     row.useName = finish.useName;
@@ -748,7 +773,7 @@ static RoomOpeningInputs roomOpeningInputsMade(const Document& document) {
   for (RoomOpeningInput& a : out.rooms) {
     if (a.room.joinedWith.empty()) continue;
     for (const RoomOpeningInput& b : out.rooms) {
-      if (b.room.id != a.room.joinedWith) continue;
+      if (b.room.id != a.room.joinedWith || b.room.joinedWith != a.room.id) continue;  // lane lawsafe1: 「二室」, each the other's
       a.pairedName = b.room.name;
       a.pairedFloor = b.room.centreArea;
       a.pairedCounted = b.room.counted;
@@ -1167,15 +1192,17 @@ static std::vector<DaylightFactorEstimate> daylightFactorEstimatesMade(const Doc
       continue;
     }
     double reach = hit->first;
-    const SiteRoad* facing = nullptr;
-    {
-      const gp_Pnt& a = geometry->vertices[hit->second];
-      const gp_Pnt& b = geometry->vertices[(hit->second + 1) % geometry->vertices.size()];
+    const auto roadOf = [&](std::size_t edge) {
+      const SiteRoad* found = nullptr;
+      const gp_Pnt& a = geometry->vertices[edge];
+      const gp_Pnt& b = geometry->vertices[(edge + 1) % geometry->vertices.size()];
       const auto same = [](const gp_Pnt& p, const gp_Pnt& q) { return std::hypot(p.X() - q.X(), p.Y() - q.Y()) < 1.0; };
       for (const auto& r : roads)
-        if ((same(a, r.edge[0]) && same(b, r.edge[1])) || (same(a, r.edge[1]) && same(b, r.edge[0]))) facing = r.road;
-      e.facesRoad = facing != nullptr;
-    }
+        if ((same(a, r.edge[0]) && same(b, r.edge[1])) || (same(a, r.edge[1]) && same(b, r.edge[0]))) found = r.road;
+      return found;
+    };
+    const SiteRoad* facing = roadOf(hit->second);
+    e.facesRoad = facing != nullptr;
     if (e.facesRoad) {
       if (facing->widthMm <= 0) {
         e.problem = "道路に面しますが、道路の幅員が未入力です（反対側の境界線まで測れません）";
@@ -1184,103 +1211,164 @@ static std::vector<DaylightFactorEstimate> daylightFactorEstimatesMade(const Doc
       }
       reach += facing->widthMm;  // to the far side of the road (令 20 条 2 項 1 号)
     }
-    // Over the opening's width (its ends and middle), every 100 from the face out: the part of the
-    // building highest above the opening's centre, and the smallest horizontal / vertical.
-    const gp_Vec along(gp_Vec(0, 0, 1).Crossed(gp_Vec(outward)));
-    const double half = std::max(0.0, row.width / 2 - 1.0);
-    bool found = false;
-    double bestS = 0.0, bestD = 0.0;
-    const auto look = [&](double s, double d) {
-        const gp_Pnt p = face.Translated(gp_Vec(outward) * d + along * s);
-        // Lane ifix (誤-7): "underside" takes, at each point, the lowest face above the opening of the parts other than
-        // its own wall (the roof's, the eaves' and canopies' undersides); by default the highest point (令20条2項1号:
-        // each part's points, the smallest ratio).
-        const auto top = underside ? lowestOver(parts, row.host, p.X(), p.Y(), centre.Z(), 20000.0)
-                                   : highestOver(parts, p.X(), p.Y(), centre.Z());
-        if (!top) return;
-        const double horizontal = reach - d, vertical = top->first - centre.Z();
-        if (vertical <= 1.0) return;
-        const double ratio = horizontal / vertical;
-        if (!found || ratio < e.ratio) {
-          found = true;
-          e.ratio = ratio;
-          e.horizontal = horizontal;
-          e.vertical = vertical;
-          e.over = top->second->name;
-          e.top = gp_Pnt(p.X(), p.Y(), top->first);  // lane sitedraw
-          bestS = s;
-          bestD = d;
-        }
-    };
-    for (double s : {-half, 0.0, half})
-      for (double d = -1.0; d < std::min(reach, 6000.0); d += 100.0) look(s, d);  // -1: the host wall itself
-    // The 100 mm steps stop up to 100 short of a part's edge (an eave's tip): the horizontal distance read long, the factor
-    // on the light side (例題H A-04: 1,166 for 1,110). Found again round the best, to 0.1 mm.
-    if (found && bestD > 0.0)
-      for (const double step : {10.0, 1.0, 0.1}) {
-        const double from = bestD, s = bestS;
-        for (int k = -10; k <= 10; ++k)
-          if (const double d = from + k * step; k != 0 && d >= -1.0 && d < reach) look(s, d);
-      }
-    // Lane reviewfix1 (review10 §2 の 1): and the parts set back from the opening's plane (令20条2項1号「開口部の直上垂直面から
-    // 後退し…する部分がある場合においては、その部分を含み」): the roof up to its ridge, an upper storey behind a lower roof. Only
-    // what stands high enough there to give a smaller ratio than the best so far is looked at, so the walk in ends by itself.
-    if (found) {
-      double highest = centre.Z();
-      for (const PartShape& p : parts) highest = std::max(highest, p.box.CornerMax().Z());
-      const auto lookBack = [&](double s, double d) {
-        const gp_Pnt p = face.Translated(gp_Vec(outward) * d + along * s);
-        const double horizontal = reach - d;
-        const auto top = highestOver(parts, p.X(), p.Y(), centre.Z() + horizontal / e.ratio);
-        if (!top) return;
-        double z = top->first;
-        if (underside) {  // that part's own lower face there (a ceiling or a floor below it is not what faces outside)
-          for (const PartShape& part : parts) {
-            if (part.object != top->second) continue;
-            IntCurvesFace_ShapeIntersector& cut = part.rays();
-            cut.Perform(gp_Lin(gp_Pnt(p.X(), p.Y(), centre.Z()), gp::DZ()), 0.0, z - centre.Z() + 1.0);
-            if (!cut.IsDone()) continue;
-            for (int i = 1; i <= cut.NbPnt(); ++i)
-              if (const double at = cut.Pnt(i).Z(); at > centre.Z() + 1.0) z = std::min(z, at);
-          }
-        }
-        const double vertical = z - centre.Z();
-        if (vertical <= 1.0 || horizontal / vertical >= e.ratio) return;
-        e.ratio = horizontal / vertical;
-        e.horizontal = horizontal;
-        e.vertical = vertical;
-        e.over = top->second->name;
-        e.top = gp_Pnt(p.X(), p.Y(), z);
-        bestS = s;
-        bestD = d;
-      };
-      constexpr double kBack = 100.0;  // under a wall's thickness
-      for (const double s : {-half, 0.0, half})
-        for (double d = -kBack; reach - d < e.ratio * (highest - centre.Z()); d -= kBack) lookBack(s, d);
-      if (bestD <= -kBack)
-        for (const double step : {10.0, 1.0, 0.1}) {
-          const double from = bestD, s = bestS;
-          for (int k = -10; k <= 10; ++k)
-            if (const double d = from + k * step; k != 0 && d < -1.0) lookBack(s, d);
-        }
-    }
-    // Lane sitedraw: where it was measured (the site plan's D, the elevations' H).
-    e.centre = centre;
-    e.outward = gp_Dir(outward.X(), outward.Y(), 0);
-    e.boundaryPoint = gp_Pnt(face.X() + outward.X() * reach, face.Y() + outward.Y() * reach, geometry->vertices.front().Z());
-    if (!found) {
-      e.problem = "開口の上に建物の部分が見つかりません（採光関係比率を出せません）";
-      out.push_back(e);
-      continue;
-    }
     // 令 20 条 2 項 1-3 号.
     const double a = zone == "residential" ? 6.0 : zone == "industrial" ? 8.0 : 10.0;
     const double b = zone == "residential" ? 1.4 : 1.0;
     const double far = zone == "residential" ? 7000.0 : zone == "industrial" ? 5000.0 : 4000.0;
+    // The factor of a ratio measured over `horizontal` (イ・ロ・ハ, the veranda and the cap, as written out below).
+    const auto factorOf = [&](double ratio, double horizontal) {
+      const double f = std::max(ratio * a - b, e.facesRoad || horizontal >= far ? 1.0 : 0.0);
+      return std::min(3.0, row.veranda ? f * 0.7 : f);
+    };
+    // Over the opening's width (its ends and middle), every 100 from the face out: the part of the
+    // building highest above the opening's centre, and the smallest horizontal / vertical.
+    const gp_Vec along(gp_Vec(0, 0, 1).Crossed(gp_Vec(outward)));
+    const double half = std::max(0.0, row.width / 2 - 1.0);
+    struct Smallest {
+      bool found = false;
+      double s = 0.0, d = 0.0, horizontal = 0.0, vertical = 0.0, ratio = 0.0;
+      const Object* part = nullptr;
+      gp_Pnt top;
+    };
+    const auto at = [&](double s, double d) { return face.Translated(gp_Vec(outward) * d + along * s); };
+    const auto look = [&](Smallest& best, double s, double d, double to) {
+      const gp_Pnt p = at(s, d);
+      // Lane ifix (誤-7): "underside" takes, at each point, the lowest face above the opening of the parts other than
+      // its own wall (the roof's, the eaves' and canopies' undersides); by default the highest point (令20条2項1号:
+      // each part's points, the smallest ratio).
+      const auto top = underside ? lowestOver(parts, row.host, p.X(), p.Y(), centre.Z(), 20000.0)
+                                 : highestOver(parts, p.X(), p.Y(), centre.Z());
+      if (!top) return;
+      const double horizontal = to - d, vertical = top->first - centre.Z();
+      if (vertical <= 1.0) return;
+      const double ratio = horizontal / vertical;
+      if (!best.found || ratio < best.ratio)
+        best = {true, s, d, horizontal, vertical, ratio, top->second, gp_Pnt(p.X(), p.Y(), top->first)};  // top: lane sitedraw
+    };
+    const auto plumb = [&](Smallest& best, const std::vector<double>& across, double to) {
+      for (const double s : across)
+        for (double d = -1.0; d < std::min(to, 6000.0); d += 100.0) look(best, s, d, to);  // -1: the host wall itself
+      // The 100 mm steps stop up to 100 short of a part's edge (an eave's tip): the horizontal distance read long, the factor
+      // on the light side (例題H A-04: 1,166 for 1,110). Found again round the best, to 0.1 mm.
+      if (best.found && best.d > 0.0)
+        for (const double step : {10.0, 1.0, 0.1}) {
+          const double from = best.d, s = best.s;
+          for (int k = -10; k <= 10; ++k)
+            if (const double d = from + k * step; k != 0 && d >= -1.0 && d < to) look(best, s, d, to);
+        }
+    };
+    // Lane lawsafe1: the parts set back from the plumb line over the opening too (令20条2項1号 「後退し」: an upper storey over a
+    // 下屋). Taken only where the factor comes out smaller, and a ray is cast only where a part's box says it could: a house
+    // with nothing set back is measured as it was.
+    const auto smaller = [&](const Smallest& best, double horizontal, double vertical) {
+      return vertical > 1.0 && horizontal / vertical < best.ratio &&
+             factorOf(horizontal / vertical, horizontal) < factorOf(best.ratio, best.horizontal) - 1e-9;
+    };
+    const auto setBack = [&](Smallest& best, const std::vector<double>& across, double to) {
+      if (!best.found) return;
+      for (const double s : across) {
+        const gp_Pnt from = at(s, 0.0);
+        std::vector<const PartShape*> behind;
+        std::set<double> depths;
+        for (const PartShape& p : parts) {
+          double x0, y0, z0, x1, y1, z1;
+          p.box.Get(x0, y0, z0, x1, y1, z1);
+          double nearest = 1e300, farthest = -1e300, left = 1e300, right = -1e300;
+          for (const double x : {x0, x1})
+            for (const double y : {y0, y1}) {
+              const gp_Vec v(x - from.X(), y - from.Y(), 0);
+              const double depth = -v.Dot(gp_Vec(outward)), side = v.Dot(along);
+              nearest = std::min(nearest, depth), farthest = std::max(farthest, depth);
+              left = std::min(left, side), right = std::max(right, side);
+            }
+          if (farthest <= 1.0 || left > 0.0 || right < 0.0) continue;
+          // To the undersides: the wall's own roof is measured at its eaves (above), its ceilings are not over the opening.
+          if (underside && nearest <= 1.0) continue;
+          const double start = std::max(nearest, 1.0);
+          if (!smaller(best, to + start, z1 - centre.Z())) continue;
+          behind.push_back(&p);
+          depths.insert(start + 0.5);
+          for (double t = 1.0 + 100.0 * std::ceil((start - 1.0) / 100.0); t <= farthest && smaller(best, to + t, z1 - centre.Z()); t += 100.0)
+            depths.insert(t);
+        }
+        const auto lookBack = [&](double t) {
+          const gp_Pnt p = at(s, -t);
+          double highest = -1e300;  // of the boxes there
+          for (const PartShape* part : behind) {
+            double x0, y0, z0, x1, y1, z1;
+            part->box.Get(x0, y0, z0, x1, y1, z1);
+            if (p.X() >= x0 && p.X() <= x1 && p.Y() >= y0 && p.Y() <= y1) highest = std::max(highest, z1);
+          }
+          if (!smaller(best, to + t, highest - centre.Z())) return;
+          std::optional<std::pair<double, const Object*>> top;
+          for (const PartShape* part : behind) {
+            const std::vector<PartShape> one{(part->rays(), *part)};  // read in once: the copy shares it
+            const auto z = underside && attribute(*part->object, "kind") != "wall"
+                               ? lowestOver(one, row.host, p.X(), p.Y(), centre.Z(), 20000.0)
+                               : highestOver(one, p.X(), p.Y(), centre.Z());
+            if (z && (!top || z->first > top->first)) top = z;
+          }
+          if (!top || !smaller(best, to + t, top->first - centre.Z())) return;
+          const double horizontal = to + t, vertical = top->first - centre.Z();
+          best = {true, s, -t, horizontal, vertical, horizontal / vertical, top->second, gp_Pnt(p.X(), p.Y(), top->first)};
+        };
+        const double was = best.ratio;
+        for (const double t : depths) lookBack(t);
+        if (best.ratio < was)
+          for (const double step : {10.0, 1.0, 0.1}) {
+            const double middle = -best.d;
+            for (int k = -10; k <= 10; ++k)
+              if (const double t = middle + k * step; k != 0 && t >= 1.0) lookBack(t);
+          }
+      }
+    };
+    Smallest best;
+    plumb(best, {-half, 0.0, half}, reach);
+    setBack(best, {-half, 0.0, half}, reach);
+    // Lane lawsafe1: a boundary not parallel to the wall is nearer at one end of the opening: that end by its own distance, where
+    // the factor comes out smaller (the text of 令20条2項1号 does not say where along the opening it is measured: to be asked).
+    gp_Pnt measuredFrom = face;
+    double measuredTo = reach;
+    bool slanted = false;
+    if (best.found) {
+      const double middle = factorOf(best.ratio, best.horizontal);
+      for (const double s : {-half, half}) {
+        const gp_Pnt from = at(s, 0.0);
+        const auto own = rayToOutline(gp_Pnt(from.X(), from.Y(), 0), gp_Dir(outward.X(), outward.Y(), 0), geometry->vertices);
+        if (!own) continue;
+        const SiteRoad* road = roadOf(own->second);
+        const double to = own->first + (road && road->widthMm > 0 ? road->widthMm : 0.0);
+        if (to >= reach - 0.05) continue;
+        Smallest end;
+        plumb(end, {s}, to);
+        setBack(end, {s}, to);
+        if (!end.found || factorOf(end.ratio, end.horizontal) >= factorOf(best.ratio, best.horizontal) - 1e-9) continue;
+        best = end;
+        measuredFrom = from;
+        measuredTo = to;
+      }
+      slanted = middle - factorOf(best.ratio, best.horizontal) >= 0.005;
+    }
+    if (best.found) {
+      e.ratio = best.ratio;
+      e.horizontal = best.horizontal;
+      e.vertical = best.vertical;
+      e.over = best.part->name;
+      e.top = best.top;  // lane sitedraw
+    }
+    // Lane sitedraw: where it was measured (the site plan's D, the elevations' H).
+    e.centre = centre;
+    e.outward = gp_Dir(outward.X(), outward.Y(), 0);
+    e.boundaryPoint = gp_Pnt(measuredFrom.X() + outward.X() * measuredTo, measuredFrom.Y() + outward.Y() * measuredTo, geometry->vertices.front().Z());
+    if (!best.found) {
+      e.problem = "開口の上に建物の部分が見つかりません（採光関係比率を出せません）";
+      out.push_back(e);
+      continue;
+    }
     const std::string item = zone == "residential" ? "1 号" : zone == "industrial" ? "2 号" : "3 号";
     double f = e.ratio * a - b;
     std::string rule = "採光関係比率 " + number(e.horizontal, 0) + "÷" + number(e.vertical, 0) + "＝" + number(e.ratio, 3) +
-                       "（" + e.over + "）×" + number(a, 0) + "−" + number(b, 1) + "＝" + number(f, 3);
+                       "（" + e.over + (best.d < -1.5 ? "、開口部の面から " + number(-best.d, 0) + " mm 後退した部分" : "") + "）×" + number(a, 0) + "−" + number(b, 1) + "＝" + number(f, 3);
     if (e.facesRoad && f < 1.0) {
       f = 1.0;
       rule += "、道に面するので 1.0（イ）";
@@ -1302,7 +1390,7 @@ static std::vector<DaylightFactorEstimate> daylightFactorEstimatesMade(const Doc
     e.factor = f;
     e.basis = "令 20 条 2 項 " + item + "：" + rule + (e.facesRoad ? "。道の反対側の境界線まで" : "") +
               (underside ? "。垂直距離は直上の部分（屋根・軒・ひさし）の下端まで（図面の描き方で選んだ）" : "。垂直距離は直上の部分の上端まで") +
-              (bestD < -1.0 ? "。開口部の面から " + number(-bestD, 0) + " mm 後ろの部分（棟・上の階など）で決まる" : "") +
+              (slanted ? "。境界線が斜めなので窓の近い端で測った（測り方は要確認）" : "") +
               "。天窓・公園や川に面する場合は見ていない";
     out.push_back(e);
   }
@@ -1693,6 +1781,14 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
       details += "\n内法面積を出せない室 " + std::to_string(row.innerMissing) + "（壁の面が単純な形でない）。";
     if (row.unreadableWalls > 0) {
       details += "\n形を直接変えた壁 " + std::to_string(row.unreadableWalls) + " 枚は壁として読んでいません。";
+      attention = true;
+    }
+    if (row.wallsOpen) {
+      details += "\n壁は立っているが閉じていないので、床面積は未評価。壁の端をつなぎます。";
+      attention = true;
+    }
+    for (const std::string& why : row.unread) {  // lane lawsafe1
+      details += "\n" + why;
       attention = true;
     }
     // Lane houses2: cut as those papers write it (例題K: 71.22 here, 71.21 on them).
@@ -2097,6 +2193,11 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
   for (const auto& row : report.value("rows", nlohmann::json::array())) {
     const std::string floor = row.value("floor", std::string()), direction = row.value("direction", std::string());
     const std::string status = row.value("status", std::string("not_evaluated"));
+    if (floor.empty() && report.at("rows").size() > 1) {  // lane lawsafe1: a storey of the model the inputs do not have
+      out.push_back({"壁量に入っていない階", "未評価",
+                     "ツール › 木造 › 木造の壁量... の階の表に、この階を足します（AI は set_wall_calculation の floors）。" + reasons(row), {}, true});
+      continue;
+    }
     if (floor.empty()) {
       out.push_back({"壁量の入力", "未入力",
                      "壁量の計算に使う階・荷重・耐力壁の仕様がまだありません（ツール › 木造 › 木造の壁量... で入れます。AI は set_wall_calculation）。" + reasons(row),
@@ -2620,6 +2721,14 @@ double windowSpecEta(int region) { return region >= 5 && region <= 7 ? 0.59 : re
 bool energyDoor(const OpeningRow& opening) { return opening.kind == "door" && opening.fitting.find("開き") != std::string::npos; }
 namespace {
 
+// Lane lawsafe1 E6: a wall the person gave as the envelope's (to a garage, 外気に通じる空間): its openings are too.
+bool givenAsEnvelope(const Document& document, const ObjectId& wall) {
+  const Object* o = document.find(wall);
+  const nlohmann::json e = o ? nlohmann::json::parse(attribute(*o, "envelope"), nullptr, false) : nlohmann::json();
+  const std::string a = e.is_object() && e.contains("adjacent") && e.at("adjacent").is_string() ? e.at("adjacent").get<std::string>() : std::string();
+  return a == "outside" || a == "open" || a == "close";  // 住戸 (separator) is not: 告示第266号 1(1)ヘ
+}
+
 draw::Table openingSpecTable(const Document& document) {
   draw::Table t;
   t.title = "開口部仕様表";
@@ -2635,7 +2744,7 @@ draw::Table openingSpecTable(const Document& document) {
   if (windowSpecEta(region) > 0)
     for (OverhangCheck& c : overhangChecks(document, true)) overhangs[c.host + "#" + std::to_string(c.index)] = std::move(c);
   for (const OpeningRow& o : openingSchedule(document).rows) {
-    if (o.inner) continue;  // the envelope only
+    if (o.inner && !givenAsEnvelope(document, o.host)) continue;  // the envelope only
     std::string spec = o.fitting;
     if (!o.product.empty()) spec += (spec.empty() ? "" : "　") + std::string("品番 ") + o.product;
     if (!o.glass.empty()) spec += (spec.empty() ? "" : "　") + o.glass;
@@ -2680,12 +2789,30 @@ draw::Table openingSpecTable(const Document& document) {
           need += (i ? "　" : "") + needs[i];
           verdict += (i ? "・" : "") + verdicts[i];
         }
+        if (o.performanceStale) verdict += "・要確認（性能を入れた後に建具が変わった）";  // lane lawsafe1 E8
       }
     }
     // Openings of one mark and spec in one row; split when their verdicts differ (one under the eaves, one not).
     Row& r = rows[(door ? "1" : window ? "0" : "2") + o.mark + "｜" + spec + "｜" + value + "｜" + verdict];
     if (r.count == 0) r.cells = {part, o.mark, spec, value, "", o.performanceSource, need, verdict};
     ++r.count;
+  }
+  double skylights = 0.0;  // lane lawsafe1 E3: 告示第266号 1(3)イ・ロ: a 天窓 is an opening too; its U is not an input yet
+  for (const PlacedRoofPart& p : roofParts(document)) {
+    if (p.spec.kind != "skylight" || !p.lost.empty()) continue;
+    skylights += p.spec.width * p.spec.length;
+    const bool known = region >= 1 && region <= 8;
+    const double u = known ? windowSpecU(region) : -1, eta = known ? windowSpecEta(region) : -1;
+    std::string need = known ? "" : "地域未入力", verdict = known ? "" : "未評価";
+    if (u > 0) need = "U≦" + number(u, 1), verdict = "U 未評価";
+    if (eta > 0) {
+      need += (need.empty() ? "" : "　") + ("η≦" + number(eta, 2));
+      verdict += (verdict.empty() ? "" : "・") + std::string("日射遮蔽 要確認");
+    }
+    if (need.empty()) need = "基準なし", verdict = "対象外";
+    Row& r = rows["3" + p.id];
+    r.cells = {"天窓", p.spec.mark, p.name + (p.spec.product.empty() ? "" : "　品番 " + p.spec.product), "未入力", "", "", need, verdict};
+    r.count = 1;
   }
   if (rows.empty()) return t;
   // Lane codereview3: with no performance given too: the sheet is left out by its caller (openingRated), but the checklist read an
@@ -2706,10 +2833,12 @@ draw::Table openingSpecTable(const Document& document) {
              "「開口部比率」の区分は、今の告示第266号・第1106号の本文に無いので使いません。合否の判定ではありません。"};
   // docs/237: 告示 1(3)イ・ロ: windows whose total area is at most 2 % of the floor area may be left out
   // of the heat transmittance rule, and openings (not skylights) at most 4 % of the solar-gain rule.
-  // Windows here: the outer walls' windows and plain openings (no skylights are modelled).
-  double windows = 0.0;
+  // Windows here: the outer walls' windows and plain openings, and the skylights (lane lawsafe1 E3).
+  if (skylights > 0)
+    t.notes.push_back("要確認：天窓の熱貫流率 U・日射熱取得率 η を入れる欄はまだ無い。カタログの値で基準値と照らし、図面に書き足す。");
+  double windows = skylights;
   for (const OpeningRow& o : openingSchedule(document).rows)
-    if (!o.inner && !energyDoor(o)) windows += o.width * o.height;
+    if ((!o.inner || givenAsEnvelope(document, o.host)) && !energyDoor(o)) windows += o.width * o.height;
   const AreaTable areas = areaTable(document);
   const double floor = areas.legalTotal > 0.0 ? areas.legalTotal : areas.enclosedTotal;
   if (floor <= 0.0) {
@@ -2969,6 +3098,9 @@ draw::Table insulationSpecTable(const Document& document) {
   std::set<ObjectId> tooThick;
   for (const InsulationDepthIssue& i : insulationDepthIssues(document))
     if (!i.layer.empty()) tooThick.insert(i.ids.begin(), i.ids.end());
+  std::set<ObjectId> overAir;  // lane lawsafe1 E5: floors the shape has over the outside air, not told apart by the person
+  for (const EnvelopePart& p : envelopeInputs(document).parts)
+    if (p.part == "floor" && p.adjacent == "outside") overAir.insert(p.id);
   for (const Object& o : document.objects()) {
     const std::string kind = attribute(o, "kind");
     const int order = kind == "roof" ? 0 : kind == "ceiling" ? 1 : kind == "wall" ? 2 : kind == "slab" ? 3 : -1;  // docs/236
@@ -3020,10 +3152,24 @@ draw::Table insulationSpecTable(const Document& document) {
         row.verdict = "対象外";
       } else {
         row.need = "R≧" + number(need, need < 1 ? 2 : 1);
-        row.verdict = r <= 0 ? "未評価" : r + 1e-9 < need ? "不足" : tooThick.count(o.id) ? "要確認（層に納まらない）" : "満たす";
+        row.verdict = r <= 0 ? "未評価" : r + 1e-9 >= need ? "満たす" : "不足";
+        if (order == 3 && attribute(o, "insulation_exposure").empty() && overAir.count(o.id) && row.verdict == "満たす") {
+          const double air = (placement == "fill" ? kSpecFloorOutside.fill : kSpecFloorOutside.outside)[specColumn(region)];
+          if (air > 0 && r + 1e-9 < air) {  // 備考6: up to 5 % of the floor area may be 「その他の部分」: the person's call
+            row.need = "R≧" + number(air, 1) + "（下が外気。床面積の 5％以下なら R≧" + number(need, 1) + "）";
+            row.verdict = "要確認";
+          }
+        }
+        // Lane lawsafe1 E12: R and thickness ÷ λ disagree by over 5 % (a catalogue's rounding is less) and the smaller falls short.
+        if (row.verdict == "満たす" && figure("resistance") && figure("conductivity")) {
+          const double made = j.value("thickness_mm", 0.0) / 1000 / j.at("conductivity").get<double>();
+          if (made > 0 && made < 0.95 * r && made + 1e-9 < need) row.verdict = "要確認（厚さ÷λ は R=" + number(made, 2) + "）";
+        }
+        if (tooThick.count(o.id) && (row.verdict == "満たす" || row.verdict == "要確認")) row.verdict = "要確認（層に納まらない）";
       }
     }
-    Row& slot = rows[{order, std::string(row.outsideAir ? "外気｜" : "") + (tooThick.count(o.id) ? "厚｜" : "") + row.material + "｜" + row.thickness + "｜" + row.value}];
+    Row& slot = rows[{order, std::string(row.outsideAir ? "外気｜" : "") + row.material + "｜" + row.thickness + "｜" + row.value +
+                               "｜" + row.verdict}];  // lane lawsafe1 E14: R=2.20 written for one that meets and one that does not
     if (slot.count == 0) slot = row;
     ++slot.count;
   }
@@ -3151,7 +3297,8 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
   if (!plain.empty())
     out.push_back({"仕様の無い壁", "未入力", "厚さだけで断熱も無い壁 " + std::to_string(plain.size()) + " 枚。仕様（層）か断熱を入れます。", plain, true});
   std::vector<ObjectId> bare;
-  int parts = 0, underCeiling = 0, innerFloors = 0;
+  int parts = 0, underCeiling = 0, innerFloors = 0, bareCeilings = 0;
+  std::string bareCeilingNames;
   // Lane houses2: a floor within the envelope (an upper storey's, or one given as 外皮でない) wants none, as envelopeInputs reads it
   // (each storey's floor drawn, a two-storey house was told 「断熱 未入力」).
   std::optional<double> lowestWall;
@@ -3178,12 +3325,17 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
     if (kind == "roof" && !insulatedCeilingsUnder(document, o).empty()) ++underCeiling;
     else bare.push_back(o.id);
   }
+  for (const EnvelopePart& p : envelopeInputs(document).parts)  // lane lawsafe1 E1: a room with no insulation over it
+    if (p.part == "ceiling" && p.material.empty() && p.adjacent != "none") ++parts, ++bareCeilings, bare.push_back(p.id), bareCeilingNames += (bareCeilingNames.empty() ? "" : "、") + p.name;
   if (parts > 0)
     out.push_back({"床・屋根の断熱", bare.empty() ? "入力済み" : "未入力",
                    "床・屋根 " + std::to_string(parts) + " のうち、断熱を入れた物 " +
                        std::to_string(parts - static_cast<int>(bare.size()) - underCeiling) + "。" +
                        (underCeiling > 0 ? "\n屋根 " + std::to_string(underCeiling) +
                                                " は、下の天井の断熱（天井断熱・桁上断熱）を外皮として数えました（屋根そのものには要りません）。"
+                                         : std::string()) +
+                       (bareCeilings > 0 ? "\n断熱の無い天井（天井の無い室を含む）" + std::to_string(bareCeilings) + "（" + bareCeilingNames + "）" +
+                                               "：天井を作って断熱を入れるか、屋根に断熱を入れます。"
                                          : std::string()) +
                        (innerFloors > 0 ? "\n外皮でない床・屋根 " + std::to_string(innerFloors) +
                                               " は数えていません（上の階の床など。外気の上に出る床は、床を選んで断熱と「外気に接する部分」を入れます）。"
@@ -3194,7 +3346,8 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
   int inner = 0;
   for (const OpeningRow& o : openingSchedule(document).rows) {
     const Object* host = document.find(o.host);
-    if (o.inner || (host && interiorKind(attribute(*host, "wall_type")))) {  // o.inner (lane codereview3): as 開口部仕様表 leaves it out
+    if (!givenAsEnvelope(document, o.host) &&  // lane lawsafe1 E6
+        (o.inner || (host && interiorKind(attribute(*host, "wall_type"))))) {  // o.inner (lane codereview3): as 開口部仕様表 leaves it out
       ++inner;
       continue;
     }
@@ -3272,6 +3425,29 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
                      "建具の室内側の材料が無い室：" + without + "\nすること：室のプロパティの「建具」に材料を入れ、その区分を 内装の材料 で入れます"
                      "（室を選んで属性の仕上げ、と 申請 › 構造・材料の入力... の「内装材の区分」。AI は set_room_finish の fittings と set_interior_materials）。使用建築材料表に「未入力」と出ています。",
                      targets, true});
+  }
+  {
+    // Lane lawsafe1: what the two tables of 令第20条の7 find is said here too. Nothing to say, no row; a class not given is not
+    // repeated (the table has it).
+    const auto given = Modeler::interiorMaterialsOf(document);
+    if (std::any_of(given.begin(), given.end(), [](const auto& g) { return g.cls == "first" || g.cls == "second" || g.cls == "third"; })) {
+      std::string first, over, open;
+      const auto add = [](std::string& list, const std::string& what) { list += (list.empty() ? "" : "、") + what; };
+      for (const auto& r : interiorMaterialTable(document).rows)
+        if (r[4] == "第一種") add(first, r[0] + "の" + r[2] + "（" + r[3] + "）");
+      for (const auto& r : interiorAreaTable(document).rows) {
+        const std::string& word = r.back();
+        if (word == "規定外") add(over, r[0] + "（" + r[7] + " ＞ 床面積 " + r[3] + "）");
+        else if (word.find("面積") != std::string::npos || word.find("受け持つ室") != std::string::npos) add(open, r[0] + "：" + word);
+      }
+      std::string text;
+      if (!first.empty()) text += "第一種の材料は居室の内装に使えません：" + first;
+      if (!over.empty()) text += (text.empty() ? "" : "\n") + ("第二種・第三種の使用面積が上限を超える室：" + over);
+      if (!open.empty()) text += (text.empty() ? "" : "\n") + ("第二種・第三種の使用面積を照らせない室：" + open);
+      if (!text.empty())
+        out.push_back({"内装の材料（令第20条の7）", first.empty() && over.empty() ? "未評価" : "規定外",
+                       text + "\nすること：F☆☆☆☆（規制対象外）の材料に替えるか、足りない入力を入れます。", {}, true});
+    }
   }
   for (PermitCheck& c : envelopeInputChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy1.md
   for (PermitCheck& c : envelopePerformanceChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy2b.md
@@ -5597,7 +5773,7 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
       if (!road.known) {
         out.push_back({item, "未入力", road.note + "。前面道路の幅員と用途地域から、容積率の限度を出します。", {}, true});
       } else if (!road.applies) {
-        out.push_back({item, "対象外", road.note, {}});
+        out.push_back({item, road.lengthOpen ? "要確認" : "対象外", road.note, {}, road.lengthOpen});  // lane lawsafe1: the length not given
         // Lane codereview4: 法第52条第1項 (the city plan's) is asked for whatever the road's width: no row compared it.
         const auto given = projectOutline(document);
         double designated = 0;
@@ -5617,8 +5793,11 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
         } else {
           const double plan = permitRatioPercent(document, permitRatioFloorArea(document, areas) * 1e6 + others.floorMm2, geometry->areaMm2);
           const bool within = plan <= designated + 1e-9;
-          out.push_back({named, within ? "参考値内" : "規定外",
-                         "計画の容積率 " + permitRatioText(plan) + "（容積率の算定の延べ面積 ÷ 敷地面積。緩和は見ていない）" + (within ? " ≦ " : " ＞ ") + ratioLimitText(designated) + " %", {}, !within});
+          // Lane lawsafe1: not 参考値内 while the narrower road's length, or a 2項道路's width (the site's area), is not given.
+          const bool open = road.lengthOpen || setbackNotTaken(*settings.siteBoundary);
+          out.push_back({named, !within ? "規定外" : open ? "要確認" : "参考値内",
+                         "計画の容積率 " + permitRatioText(plan) + "（容積率の算定の延べ面積 ÷ 敷地面積。緩和は見ていない）" + (within ? " ≦ " : " ＞ ") + ratioLimitText(designated) + " %" +
+                             (within && open ? "\n前面道路の接道長か、2項道路の幅員が未入力なので、範囲内とは言えません。" : ""), {}, !within || open});
         }
       } else {
         const auto given = projectOutline(document);
@@ -5653,6 +5832,7 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
           details += others.known ? "\n計画の容積率は出せません（敷地の境界・面積の表）。"
                                   : "\n計画の容積率は出せません（同一敷地の他の建築物の面積が未入力：計画概要の項目の「建築物」）。";
         }
+        if (state == "参考値内" && road.lengthOpen) state = "要確認";  // lane lawsafe1: a narrower road may be the one
         out.push_back({item, state, details, {}, state != "参考値内"});
       }
     }
@@ -5783,7 +5963,7 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
     if (!compared) {
       out.push_back({"高さ制限との照合", "未評価", "建物と高さ制限を比べられません：" + compared.error(), {}, true});
     } else {
-      int over = 0, review = 0, clear = 0, none = 0;
+      int over = 0, review = 0, clear = 0, none = 0, outside = 0;
       std::string lines;
       std::vector<ObjectId> targets;
       double worst = -1e300;
@@ -5806,19 +5986,98 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
           }
         } else {
           ++none;
+          if (r.state == "敷地外") ++outside, targets.push_back(r.id);  // lane lawsafe1
         }
       }
       std::string details = "照らした部分 " + std::to_string(compared->rows.size()) + "：制限内 " + std::to_string(clear) + "、超過 " +
                              std::to_string(over) + "、要確認 " + std::to_string(review) + "、制限の面なし・敷地外 " + std::to_string(none) + "。";
       if (!worstText.empty()) details += "\nいちばん近い所：" + worstText;
       details += lines;
+      std::vector<std::string> doubts;  // lane lawsafe1: what the study itself leaves open; not 参考値内 then
+      if (outside > 0) doubts.push_back("敷地の外にある部分 " + std::to_string(outside) + "：制限と比べていません。位置を確かめます");
+      {
+        const SiteHeightConditions given = siteHeightConditions(document);
+        const std::string& z = given.zone;
+        const bool low = lowRiseResidentialZone(z), mid = z == "mid_high_1" || z == "mid_high_2";
+        const ShadowMeasure legal = shadowMeasure(document);
+        if (!z.empty() && settings.siteBoundary->road && !study->road)
+          doubts.push_back("道路斜線（法56条1項1号）が高さの検討に入っていません");
+        if (!z.empty() && !low && !study->neighbor && legal.heightMm && *legal.heightMm > 20000.0)
+          doubts.push_back("隣地斜線（法56条1項2号）が高さの検討に入っていません（高さ 20 m 超）");
+        if (low || mid) {
+          const double rise = low ? 5000.0 : 10000.0;
+          // The district's slant, when nowhere over the law's one, stands for it.
+          const RegionHeightDistrict* rule = study->district ? heightDistrictByCode(given.district) : nullptr;
+          const bool covered = rule && !rule->slant.empty() &&
+                               std::all_of(rule->slant.begin(), rule->slant.end(), [&](const RegionSlantSegment& s) {
+                                 return s.slope <= 1.25 + 1e-9 && s.baseMm <= rise + 1.25 * s.fromMm + 1e-6;
+                               });
+          bool exempt = false;  // 法56条1項3号: 中高層 where the 日影 ordinance names a 号
+          if (mid) {
+            const ShadowRegulationResult shadow = shadowRegulationCheck(document);
+            exempt = shadow.inAreaKnown && shadow.inArea;
+          }
+          if (!study->northRiseMm && !covered && !exempt)
+            doubts.push_back("北側斜線（法56条1項3号）が高さの検討に入っていません" +
+                             std::string(mid ? "（日影規制の対象区域なら掛かりません。日影規制の条件で確かめます）" : ""));
+          if (study->northRiseMm && *study->northRiseMm > rise + 1e-6 && !covered)
+            doubts.push_back("北側斜線の立上り " + number(*study->northRiseMm / 1000, 0) + " m は、この用途地域の " + number(rise / 1000, 0) +
+                             " m（法56条1項3号）より高い");
+        }
+        if (!given.district.empty() && given.district != "none" && !study->district)
+          doubts.push_back("高度地区（法58条）が高さの検討に入っていません");
+        if (study->road) {
+          // The 容積率's limit decides the distance; not known: the table's shortest.
+          double percent = 200;
+          const auto outline = projectOutline(document);
+          try {
+            if (outline.count("designated_far")) percent = std::stod(outline.at("designated_far"));
+          } catch (...) {
+          }
+          if (const RoadFloorAreaRatio far = roadFloorAreaRatio(document); far.applies) percent = std::min(percent, far.percent);
+          if (percent > 0)
+            if (const auto table = roadHeightTableValues(z, percent)) {
+              if (study->road->slope > table->slope + 1e-9)
+                doubts.push_back("道路斜線の勾配 " + number(study->road->slope, 2) + " は別表第三の " + number(table->slope, 2) + " より大きい" +
+                                 (table->hasWideRoadRule ? "（法56条3項・別表第三 備考三の区域なら使えます）" : ""));
+              if (study->road->range.applicationDistanceMm < table->applicationDistanceMm - 1e-6)
+                doubts.push_back("道路斜線の適用距離 " + number(study->road->range.applicationDistanceMm / 1000, 0) + " m は別表第三の " +
+                                 number(table->applicationDistanceMm / 1000, 0) + " m より短い");
+            }
+        }
+        // 令2条1項6号・2項: a lower ground lowers these limits by the difference and no more: said when the margin is smaller.
+        const double groundZ = legal.groundLowZ.value_or(legal.groundZ);
+        if ((study->neighbor || study->northRiseMm || study->district) && !legal.groundUnknown && study->groundZMm > groundZ + 1.0 &&
+            clear > 0 && worst + (study->groundZMm - groundZ) > 0.01)
+          doubts.push_back("高さの検討の地盤 Z " + number(study->groundZMm, 0) + " mm が" + (legal.groundLowZ ? std::string("いちばん低い地面・GL") : legal.groundName) +
+                           " Z " + number(groundZ, 0) + " mm より高く、余裕がその差より小さい。高さの検討の地盤を直します");
+        if (study->neighbor)
+          if (const auto geometry = document.siteBoundaryGeometry(settings.siteBoundary->outline)) {
+            const auto same = [](const std::array<gp_Pnt, 2>& a, const std::array<gp_Pnt, 2>& b) {
+              return a[0].Distance(b[0]) <= tolerance::kLinear && a[1].Distance(b[1]) <= tolerance::kLinear;
+            };
+            const auto roads = document.siteRoadEdges(*geometry);
+            int left = 0;
+            for (std::size_t i = 0; i < geometry->vertices.size(); ++i) {
+              const std::array<gp_Pnt, 2> edge{geometry->vertices[i], geometry->vertices[(i + 1) % geometry->vertices.size()]};
+              const bool road = std::any_of(roads.begin(), roads.end(), [&](const SiteRoadEdge& r) { return same(r.edge, edge); });
+              const bool confirmed = std::any_of(study->boundaries.begin(), study->boundaries.end(), [&](const auto& b) {
+                const auto matched = geometry->matchEdge(b[0], b[1]);
+                return matched && same(*matched, edge);
+              });
+              if (!road && !confirmed) ++left;
+            }
+            if (left > 0) doubts.push_back("隣地境界に指定していない辺 " + std::to_string(left) + "：隣地斜線はその辺からの距離を見ていません");
+          }
+      }
+      for (const auto& d : doubts) details += "\n要確認：" + d + "。";
       if (!hidden.empty())
         details += "\n隠している部分 " + std::to_string(hidden.size()) + "（" + someNames(document, hidden) + "）は比べていません。表示して確かめます。";
       details += "\n入力した値による合成" + std::string(compared->approximate ? "（隣地斜線は近似）" : "") +
                  "。天空率・緩和などは見ていません（2 以上の道路は令132条の区域で見ています）。断面図の高さ制限の線と合わせて確かめます。";
       if (over == 0 && !hidden.empty()) targets.insert(targets.end(), hidden.begin(), hidden.end());
-      out.push_back({"高さ制限との照合", over > 0 ? "超過" : review > 0 || !hidden.empty() ? "要確認" : "参考値内", details, targets,
-                     over > 0 || review > 0 || !hidden.empty()});
+      const bool open = review > 0 || !hidden.empty() || !doubts.empty();
+      out.push_back({"高さ制限との照合", over > 0 ? "超過" : open ? "要確認" : "参考値内", details, targets, over > 0 || open});
     }
   }
   // docs/369, docs/lanes/height2.md: a site on two or more roads (角地): the zones of 令132条 and their road slants.
@@ -6441,7 +6700,9 @@ std::vector<PermitCheck> permitSiteChecks(const Document& document) {
       }
       details += "\n確認資料 " + road.source;
     }
-    out.push_back({"道路・接道", partial ? "入力不足" : "入力済み", details, {}, partial});
+    const std::string touching = roadContactIssue(roads);  // lane lawsafe1
+    if (!touching.empty()) details += "\n" + touching;
+    out.push_back({"道路・接道", partial ? "入力不足" : !touching.empty() ? "要確認" : "入力済み", details, {}, partial || !touching.empty()});
   }
   if (!site->ground) {
     out.push_back({"接地外周・高さ", "未入力", "建物の接地外周を選び、基準点と測点の高さを入力します。", {}, true});
@@ -6534,14 +6795,30 @@ std::vector<PermitCheck> permitRoomChecks(const Document& document) {
     const bool airShort = check.mechanicalState == "参考値を外れる";
     // Lane codereview3: nor is it 参考値内 while the air is not worked out: the window's or the unit's state is the row's.
     const bool airOpen = !check.mechanicalState.empty() && !settled(check.mechanicalState);
+    // Lane lawsafe1 (令第20条の2第一号ロ(1)): V = 20 Af / N, N at most 10: 「換気設備」 alone does not say its airflow is enough.
+    std::string equipment;
+    if (entry.room.ventilation == "equipment" && entry.room.counted &&
+        (entry.room.daylightKind == "dwelling" || entry.room.daylightKind == "other")) {
+      const double af = (entry.room.centreArea + entry.pairedFloor - 20.0 * (entry.ventilationArea + entry.pairedVentilation)) / 1e6;
+      if (af > 1e-9) {
+        const double least = 2.0 * af;
+        const bool known = entry.ventilationMissing + entry.pairedVentilationMissing == 0 && entry.pairedName.empty();
+        equipment = known && entry.room.fanM3h > 0 && entry.room.fanM3h + 1e-9 < least ? "参考値を外れる" : "要確認";
+        details += "\n換気設備の量（令第20条の2第一号ロ(1)、20×Af÷N）：少なくとも " + number(least, 1) +
+                   " m³/h（N＝10 の時）。N は 1 人当たりの面積です。すること：使う人数から N を決め、換気設備の量を確かめます。";
+        if (entry.ventilationMissing + entry.pairedVentilationMissing > 0)
+          details += "換気の面積が未入力の窓は数えていません（入れると必要な量が減ります）。";
+      }
+    }
     std::string state = check.daylightState;
     if (settled(state)) {
       if (airShort) state = "換気 参考値を外れる";
       else if (!settled(check.ventilationState)) state = "換気 " + check.ventilationState;
       else if (airOpen) state = "機械換気 " + check.mechanicalState;
+      else if (!equipment.empty()) state = "換気 " + equipment;
     }
     out.push_back({name, state, details, targets,
-                   airShort || airOpen || !settled(check.daylightState) || !settled(check.ventilationState)});
+                   airShort || airOpen || !equipment.empty() || !settled(check.daylightState) || !settled(check.ventilationState)});
   }
   if (data.rooms.empty()) out.push_back({"居室", "未入力", "室がありません。", {}, true});
   if (!data.unmatched.empty())
@@ -6592,7 +6869,7 @@ WindowlessRooms daylightWindowlessRooms(const Document& document) {
     if (e.factor >= 0) estimated[e.openingId] = e.factor;
   for (const RoomOpeningInput& entry : inputs.rooms) {
     if (!habitable(entry.room)) continue;
-    const double floor = entry.room.innerArea > 0 ? entry.room.innerArea : entry.room.centreArea;
+    const double floor = entry.room.centreArea;  // lane lawsafe1: 床面積 by the walls' centre lines (令2条1項3号), as 法28条's row
     double area = 0;
     bool missing = false;
     for (const std::size_t i : entry.openingIndices) {
@@ -6624,29 +6901,41 @@ std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
   const auto habitable = [](const RoomRow& r) { return r.daylightKind == "dwelling" || r.daylightKind == "other"; };
   // 令21条: 2.1 m or more, from the floor (the average where it differs).
   {
-    std::string low, missing, sloped;
+    std::string low, missing, sloped, undecided, unread;
     std::vector<ObjectId> ids;
     int count = 0;
     for (const RoomRow& r : rooms) {
+      if (r.daylightKind.empty() && !namedAsVoid(r.name)) {  // lane lawsafe1: it may be a 居室: said, not left out
+        undecided += (undecided.empty() ? "" : "、") + r.name;
+        ids.push_back(r.id);
+      }
       if (!habitable(r)) continue;
       ++count;
-      if (r.ceilingHeight <= 0) {
+      const double height = r.ceilingSloped ? r.ceilingAverage : r.ceilingHeight;  // lane lawsafe1: not rounded up to 2.1 m
+      if (!r.ceilingProblem.empty()) {  // lane lawsafe1
+        unread += (unread.empty() ? "" : "、") + r.name + "（" + r.ceilingProblem + "）";
+        ids.push_back(r.id);
+      } else if (height <= 0) {
         missing += (missing.empty() ? "" : "、") + r.name;
         ids.push_back(r.id);
-      } else if (r.ceilingHeight < 2100 - 1e-6) {
+      } else if (height < 2100 - 1e-6) {
         low += (low.empty() ? "" : "、") + r.name + "（" + (r.ceilingSloped ? "勾配天井の平均 " : "") +
-               std::to_string(std::llround(r.ceilingHeight)) + " mm）";
+               std::to_string(static_cast<long long>(std::floor(height + 1e-6))) + " mm）";
         ids.push_back(r.id);
       }
       if (r.ceilingSloped)  // lane nobori4
         sloped += (sloped.empty() ? "" : "、") + r.name + "（平均 " + std::to_string(std::llround(r.ceilingHeight)) + " mm、" +
                   std::to_string(std::llround(r.ceilingLowest)) + "〜" + std::to_string(std::llround(r.ceilingHighest)) + " mm）";
     }
-    const std::string state = count == 0 ? "未入力" : !low.empty() ? "規定外" : !missing.empty() ? "未入力" : "参考値内";
+    const std::string state = count == 0 ? "未入力" : !low.empty() ? "規定外" : !missing.empty() || !unread.empty() ? "未入力" : !undecided.empty() ? "未評価" : "参考値内";
     std::string details = count == 0 ? "居室（採光の区分を住宅等の居室・その他の居室にした室）がありません。"
                                      : "居室 " + std::to_string(count) + " 室の天井の高さを 2.1 m 以上と照らしました。";
     if (!low.empty()) details += "\n2.1 m 未満：" + low;
     if (!missing.empty()) details += "\n天井高の入力が無い室：" + missing;
+    if (!unread.empty())
+      details += "\n勾配天井の平均の高さを出せない室：" + unread + "\nすること：室の上に屋根を架ける・壁を閉じる。勾配天井でなければ、室のプロパティで平らな天井にして天井高を入れます。";
+    if (!undecided.empty())
+      details += "\n居室の区分が決まっていないので照らしていない室：" + undecided + "。室のプロパティの「居室の区分」を入れます。";
     // lane nobori4: the rooms with a sloped ceiling use the average worked out from it (not the height typed in).
     if (!sloped.empty()) details += "\n勾配天井の室（屋根なりの天井の下の容積÷床面積を平均の高さとした）：" + sloped;
     details += "\n一室で天井の高さが違う所（勾配天井など）は平均の高さによります。ここでは室に入れた天井高を使っています（令第21条、e-Gov 2026-11-30 確認）。";
@@ -6664,7 +6953,9 @@ std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
   {
     const auto floors = buildingStoreys(document);  // lane lawaudit1: not RFL nor a loft's floor
     const auto second = std::find_if(floors.begin(), floors.end(), [](const FloorLevel& l) { return floorLevelStorey(l.name) >= 2; });
-    const double total = areaTable(document).legalTotal / 1e6;
+    const AreaTable areas = areaTable(document);
+    const double total = areas.legalTotal / 1e6;
+    const bool areaKnown = legalFloorKnown(areas);  // lane lawsafe1: not a part of the storeys as the whole
     const bool house = isHouse(document);
     const auto [windowless, unknown] = daylightWindowlessRooms(document);  // 令116条の2第1項第1号
     std::vector<std::string> reasons;
@@ -6672,7 +6963,7 @@ std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
     if (floors.size() >= 3) reasons.push_back("階数 " + std::to_string(floors.size()));
     if (total > 1000) reasons.push_back("延べ面積 1,000 m² 超");
     char area[64];
-    std::snprintf(area, sizeof area, "%.2f", total > 0 ? permitTotalFloorArea(document, areaTable(document)) : total);  // lane hlast (見12)
+    std::snprintf(area, sizeof area, "%.2f", total > 0 ? permitTotalFloorArea(document, areas) : total);  // lane hlast (見12)
     if (!windowless.empty()) reasons.push_back("採光に有効な窓が床面積の1/20未満の居室：" + windowless);
     // Lane codereview3: no 居室 to look at (no room, or none said to be one or not) is not 「どの居室も」.
     std::string undecided;
@@ -6688,7 +6979,7 @@ std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
                          : "居室の区分が決まっていない室（" + undecided + "）があるので、令第117条で当たるか（採光に有効な窓が床面積の1/20未満の居室が"
                            "あるか）を決められません。室のプロパティの「居室の区分」か、計画概要の主要用途を入れます。",
                      {}, true});
-    } else if (reasons.empty() && unknown.empty()) {
+    } else if (reasons.empty() && unknown.empty() && areaKnown) {
       out.push_back({"避難施設の規定（令第5章第2節）", "対象外",
                      "住宅・階数 " + std::to_string(floors.size()) + "・延べ面積 " + area +
                          " m²・どの居室も採光に有効な窓が床面積の1/20以上（係数は入れた値、無い所はモデルから求めた値）なので、令第117条により第5章第2節（廊下・階段・"
@@ -6699,6 +6990,8 @@ std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
       for (const auto& r : reasons) why += (why.empty() ? "" : "、") + r;
       if (!unknown.empty())
         why += std::string(why.empty() ? "" : "、") + "採光補正係数が分からず、窓が床面積の1/20以上かを決められない居室：" + unknown;
+      if (!areaKnown)
+        why += std::string(why.empty() ? "" : "、") + "床面積を読めない階があり、延べ面積が 1,000 m² を超えるかを決められない（壁の囲いを閉じます）";
       out.push_back({"避難施設の規定（令第5章第2節）", "要確認",
                      "令第117条で当たるかもしれません：" + why +
                          "。当たる時は、2階以上のバルコニー等の周りに高さ 1.1 m 以上の手すり壁・さく・金網（令第126条）などを照らします。",
@@ -6706,13 +6999,28 @@ std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
       // docs/397 (A7-3): 令第126条 第1項 (e-Gov 2026-11-30): the balconies on the 2nd floor or above, their parapets or
       // rails 1.1 m high or more (from each balcony's floor).
       if (second != floors.end()) {
-        std::vector<ObjectId> low, without;
+        std::vector<ObjectId> low, without, reshaped;
         int upper = 0;
         std::string lines;
         for (const Object& o : document.objects()) {
           if (attribute(o, "kind") != "balcony") continue;
           const nlohmann::json b = nlohmann::json::parse(attribute(o, "balcony"), nullptr, false);
-          if (!b.is_object() || b.value("top", 0.0) < second->elevation - 500.0) continue;  // below the 2nd floor
+          if (!b.is_object()) continue;
+          // Lane lawsafe1: moved up or down or squashed by hand (as Modeler::balconyParts tells): its kept sizes are not its own.
+          const auto kept = [&](const char* key) -> std::optional<double> {
+            if (!b.contains(key) || !b.at(key).is_array() || b.at(key).size() != 3 || !b.at(key)[2].is_number()) return std::nullopt;
+            return b.at(key)[2].get<double>();
+          };
+          const auto z0 = kept("min"), z1 = kept("max");
+          const Bnd_Box box = z0 && z1 && !o.shape.IsNull() ? geom::exactBounds(document.worldShape(o)) : Bnd_Box();
+          if (!box.IsVoid() && (std::abs(box.CornerMin().Z() - *z0) > 0.5 || std::abs(box.CornerMax().Z() - *z1) > 0.5)) {
+            if (box.CornerMax().Z() < second->elevation - 500.0) continue;
+            ++upper;
+            reshaped.push_back(o.id);
+            lines += "\n" + o.name + "：手で上下に動かしたか高さを変えたので、手すりの高さを読めない（バルコニーを作り直すか、1,100 mm 以上を確かめます）";
+            continue;
+          }
+          if (b.value("top", 0.0) < second->elevation - 500.0) continue;  // below the 2nd floor
           ++upper;
           const std::string rail = b.value("rail", std::string("wall"));
           const double height = b.value("rail_height", 1100.0);
@@ -6727,7 +7035,9 @@ std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
         if (upper > 0) {
           std::vector<ObjectId> targets = low;
           targets.insert(targets.end(), without.begin(), without.end());
-          out.push_back({"バルコニー等の手すり（令第126条）", targets.empty() ? "参考値内" : "規定外",
+          const std::string state = !targets.empty() ? "規定外" : !reshaped.empty() ? "要確認" : "参考値内";
+          targets.insert(targets.end(), reshaped.begin(), reshaped.end());
+          out.push_back({"バルコニー等の手すり（令第126条）", state,
                          "2階以上のバルコニー " + std::to_string(upper) + " 個の周りの手すり壁・さく・金網を高さ 1.1 m 以上と照らしました"
                          "（令第126条第1項、e-Gov 2026-11-30 確認。第5章第2節が当たる時の規定）。" +
                              (targets.empty() ? std::string("どれも 1.1 m 以上です。") : lines),
@@ -6754,10 +7064,13 @@ PermitCheck permitFloorHeightCheck(const Document& document) {
   const FloorLevel* gl = nullptr;
   for (const FloorLevel& l : document.settings().levels)
     if (isGroundLevelName(l.name) && l.name.find("平均") == std::string::npos) gl = &l;
-  bool slab = false;
+  bool slab = false, strip = false;
   for (const Object& o : document.objects())
-    if (const auto k = o.attributes.find("kind"); k != o.attributes.end() && k->second == "foundation_slab") slab = true;
+    if (const auto k = o.attributes.find("kind"); k != o.attributes.end()) slab |= k->second == "foundation_slab", strip |= k->second == "foundation_footing";
   const std::string law = "（令第22条、e-Gov 2026-11-30 確認）";
+  if (slab && strip)  // lane lawsafe1: a slab under one part covers that part only
+    return {"最下階の居室の床の高さ・防湿", "要確認",
+            "べた基礎と布基礎があります。床下をコンクリートで覆わない部分は、床の高さ 45 cm 以上と換気孔が要ります。その部分の居室を確かめます" + law + "。", {}, true};
   if (slab)
     return {"最下階の居室の床の高さ・防湿", "対象外",
             "床下をコンクリートで覆うべた基礎なので、床の高さ 45 cm・換気孔の規定は当たりません" + law + "。", {}};
@@ -6765,7 +7078,19 @@ PermitCheck permitFloorHeightCheck(const Document& document) {
     return {"最下階の居室の床の高さ・防湿", "未入力", "レベル「GL」と「1FL」から床の高さを照らします" + law + "。", {}, true};
   const double height = floors.front().elevation - gl->elevation;
   const bool ok = height >= 450 - 1e-6;
-  const std::string floorLine = "木造の床：" + floors.front().name + " は GL から " + std::to_string(std::llround(height)) +
+  // Lane lawsafe1: a 居室 there whose own floor is lower (室の「床の高さ（FL から）」).
+  std::string lowered;
+  std::vector<ObjectId> loweredIds;
+  if (ok)
+    for (const RoomRow& r : roomSchedule(document).rows) {
+      if ((r.daylightKind != "dwelling" && r.daylightKind != "other") || std::abs(r.at.Z() - floors.front().elevation) > 1.0) continue;
+      const double own = height + r.floorOffset.value_or(0.0);
+      if (own >= 450 - 1e-6) continue;
+      lowered += (lowered.empty() ? "" : "・") + r.name + " " + std::to_string(static_cast<long long>(std::floor(own + 1e-6))) + " mm";
+      loweredIds.push_back(r.id);
+    }
+  const std::string floorLine = "木造の床：" + (lowered.empty() ? std::string() : "床を下げた居室は GL から " + lowered + "で 45 cm に足りない、") +
+                                floors.front().name + " は GL から " + std::to_string(std::llround(height)) +
                                 " mm（直下の地面から床の上面まで " + (ok ? "45 cm 以上" : "45 cm 未満") + "。直下の地面は GL として照らしました）。";
   // docs/397 (A7-2): the outer walls' underfloor ventilation as given (構造・材料の入力 › 構造の仕様).
   const StructuralSpecs specs = structuralSpecsOf(document);
@@ -6792,8 +7117,9 @@ PermitCheck permitFloorHeightCheck(const Document& document) {
     vent = "外壁の床下部分の換気孔（壁の長さ 5 m 以下ごとに 300 cm² 以上、ねずみの侵入を防ぐ設備）が未入力です。"
            "構造・材料の入力の「構造の仕様」で、換気孔か基礎パッキンを入れます";
   }
-  const std::string state = !ok ? "規定外" : !ventGiven ? "要確認" : ventOk ? "参考値内" : "規定外";
-  return {"最下階の居室の床の高さ・防湿", state, floorLine + "\n" + vent + law + "。", {}, state != "参考値内"};
+  const std::string state = !ok ? "規定外" : !ventGiven ? "要確認" : !ventOk ? "規定外" : !lowered.empty() ? "要確認" : "参考値内";
+  if (!lowered.empty()) vent = "床を下げた居室の床下をコンクリートなどで覆うか、床を上げます。\n" + vent;
+  return {"最下階の居室の床の高さ・防湿", state, floorLine + "\n" + vent + law + "。", loweredIds, state != "参考値内"};
 }
 
 namespace {
@@ -7228,6 +7554,36 @@ std::vector<gp_Pnt> grownOutline(std::vector<gp_Pnt> p, std::vector<double> offs
 }
 }  // namespace
 
+// Lane lawsafe1: walls (over 1,500: not a parapet) standing on a numbered floor, or going up through it where it has a slab.
+// Called where they close nothing: a storey whose floor area is not read.
+static bool wallsStandOn(const Document& document, const FloorLevel& level, bool slab) {
+  if (floorLevelStorey(level.name) == 0 || atticFloorLevel(document, level)) return false;
+  for (const Object& o : document.objects()) {
+    if (attribute(o, "kind") != "wall" || o.shape.IsNull()) continue;
+    const Bnd_Box box = geom::exactBounds(document.worldShape(o));
+    if (box.IsVoid() || box.CornerMax().Z() - std::max(box.CornerMin().Z(), level.elevation) <= 1500.0) continue;
+    if (box.CornerMin().Z() <= level.elevation + 300.0 && (slab || box.CornerMin().Z() >= level.elevation - 100.0)) return true;
+  }
+  return false;
+}
+
+// Owner's decision 29 (docs/406): what stands over a roof deck (a roof, a canopy, a floor), in plan by its bounds: what is under
+// it is read as before. Larger than the thing itself where that is not a rectangle, so never less floor area.
+static std::vector<TopoDS_Shape> coversOver(const Document& document, double floor) {
+  static const std::set<std::string> kinds = {"", "unclassified", "roof", "roof_part", "canopy", "slab", "balcony", "ceiling", "porch", "stair"};
+  std::vector<TopoDS_Shape> out;
+  for (const Object& o : document.objects()) {
+    const std::string kind = attribute(o, "kind");
+    if (o.shape.IsNull() || !kinds.count(kind)) continue;
+    const Bnd_Box box = document.worldBounds(o);
+    if (box.IsVoid() || box.CornerMax().Z() <= floor + 1100.0) continue;
+    if (kind != "roof" && box.CornerMin().Z() < floor + 1100.0) continue;
+    const gp_Pnt lo = box.CornerMin(), hi = box.CornerMax();
+    if (const auto s = slice({{lo.X(), lo.Y(), 0}, {hi.X(), lo.Y(), 0}, {hi.X(), hi.Y(), 0}, {lo.X(), hi.Y(), 0}})) out.push_back(*s);
+  }
+  return out;
+}
+
 static AreaTable measureAreas(const Document& document, detail::AreaGeometry* evidence = nullptr) {
   AreaTable out;
   const RoomSchedule rooms = roomSchedule(document);
@@ -7278,7 +7634,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
   };
   std::vector<std::string> basementsLeftOut, basementsKept;
   std::vector<TopoDS_Shape> storeyPlans;  // within the wall lines, per storey (for the building area)
-  std::vector<std::string> noSlab, voids, noWalls, withoutFloor;
+  std::vector<std::string> noSlab, voids, noWalls, withoutFloor, roofDecks;
   const auto insideOutline = [](const std::vector<gp_Pnt>& outline, const gp_Pnt& at) {
     bool inside = false;
     for (std::size_t i = 0, j = outline.size() - 1; i < outline.size(); j = i++) {
@@ -7289,6 +7645,16 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     return inside;
   };
   bool stairsArriving = false;
+  // Lane lawsafe1: a room at a height that is no storey's (a garage on GL, a sunken floor) belongs to the floor level within
+  // 1 m of it (the nearest), unless its own level is a row.
+  const auto standsOn = [&](const RoomRow& r, const FloorLevel& level) {
+    if (onStorey(r.level, level)) return true;
+    if (isFloorLevelName(r.level) || !isFloor(level)) return false;
+    if (!r.level.empty() && std::any_of(out.rows.begin(), out.rows.end(), [&](const AreaRow& a) { return a.level == r.level; })) return false;
+    const double apart = std::abs(level.elevation - r.at.Z());
+    return apart <= 1000.0 && std::none_of(levels.begin(), levels.end(), [&](const FloorLevel& l) {
+      return isFloor(l) && &storeyOf(l) != &level && std::abs(l.elevation - r.at.Z()) < apart - 1e-6; });
+  };
   for (const FloorLevel& level : levels) {
     if (&storeyOf(level) != &level) continue;
     if (!levelIsStorey(levels, level)) continue;  // docs/295: 基礎天端, 桁天端 ... are not storeys
@@ -7342,12 +7708,64 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
           row.slabArea += std::abs(twice) / 2;
         }
     }
-    if (row.regions == 0 && row.rooms == 0 && row.slabs == 0 && row.unreadableWalls == 0) continue;
+    // Owner's decision 29: a roof deck behind parapets (over 1,100, so closed at the plan's cut) on a storey below is no floor area,
+    // but for what a roof or a canopy stands over. One with a room on it that is not named as an outdoor place is read as before.
+    std::vector<std::vector<gp_Pnt>> decks;
+    std::vector<TopoDS_Shape> deckCovered;
+    double deckEnclosed = 0.0;  // within the wall lines, for the building area as before
+    if (std::any_of(out.rows.begin(), out.rows.end(), [](const AreaRow& r) { return r.regions > 0; })) {
+      const auto outdoor = [](const std::string& name) {
+        for (const char* word : {"屋上", "ルーフ", "テラス", "バルコニー", "ベランダ", "デッキ"})
+          if (name.find(word) != std::string::npos) return true;
+        return namedAsVoid(name);
+      };
+      for (const auto& outline : Modeler::parapetOutlines(document, level.elevation)) {
+        if (std::any_of(rooms.rows.begin(), rooms.rows.end(), [&](const RoomRow& r) {
+              return r.counted && onStorey(r.level, level) && insideOutline(outline, r.at) && !outdoor(r.name); })) continue;
+        const auto deck = slice(outline);
+        if (!deck) continue;
+        std::vector<TopoDS_Shape> parts;
+        bool read = true;
+        for (const TopoDS_Shape& cover : coversOver(document, level.elevation)) {
+          KeptArguments<BRepAlgoAPI_Common> common(*deck, cover);
+          if (!common.IsDone() || common.HasErrors()) read = false;
+          else if (geom::volume(common.Shape()) > 1e4) parts.push_back(common.Shape());
+        }
+        if (!read) continue;
+        const auto covered = joined(parts);
+        if (!parts.empty() && !covered) continue;
+        const double whole = areaOf(deck), under = areaOf(covered);
+        if (whole - under <= 1e4) continue;  // all of it covered
+        decks.push_back(outline);
+        deckEnclosed += whole;
+        if (covered) deckCovered.push_back(*covered);
+        else --row.regions;
+        row.enclosedArea = std::max(0.0, row.enclosedArea - (whole - under));
+      }
+      if (!decks.empty()) roofDecks.push_back(level.name + "（" + m2(deckEnclosed - areaOf(joined(deckCovered))) + "）");
+    }
+    const bool openWalls = decks.empty() && row.regions == 0 && row.unreadableWalls == 0 && wallsStandOn(document, level, row.slabs > 0);  // lane lawsafe1
+    row.wallsOpen = openWalls;
+    if (row.regions == 0 && row.rooms == 0 && row.slabs == 0 && row.unreadableWalls == 0 && !openWalls) continue;
     row.regionsWithoutRoom = std::max(0, row.regions - row.rooms);
     // 床面積 (令 2 条 1 項 3 号, docs/141): within the wall lines, where there is a floor.
     std::vector<TopoDS_Shape> enclosedParts;
     for (const auto& outline : Modeler::enclosedOutlines(document, level.elevation))
       if (const auto s = slice(outline)) enclosedParts.push_back(*s);
+    const auto wallLines = joined(enclosedParts);  // for the building area, a roof deck too
+    if (!decks.empty()) {
+      enclosedParts = deckCovered;
+      for (const auto& outline : Modeler::enclosedOutlines(document, level.elevation)) {
+        const bool deck = std::any_of(decks.begin(), decks.end(), [&](const std::vector<gp_Pnt>& d) {
+          if (d.size() != outline.size()) return false;
+          for (std::size_t k = 0; k < d.size(); ++k)
+            if (d[k].Distance(outline[k]) > 1e-6) return false;
+          return true;
+        });
+        if (deck) continue;
+        if (const auto s = slice(outline)) enclosedParts.push_back(*s);
+      }
+    }
     const auto enclosedSlice = joined(enclosedParts);
     // docs/166: its ceiling height, and whether it is a basement.
     if (const auto above = nextAbove(level.elevation)) row.top = *above, row.hasTop = true;
@@ -7368,10 +7786,10 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     row.basement = row.judgement.basement;
     // 令 2 条 1 項 2 号: a basement 1 m or less above the ground is not in the building area.
     const bool lowBasement = row.judgement.lowTop;
-    if (enclosedSlice) {
+    if (wallLines) {
       if (lowBasement) basementsLeftOut.push_back(level.name);
       else {
-        storeyPlans.push_back(*enclosedSlice);
+        storeyPlans.push_back(*wallLines);
         if (row.basement) basementsKept.push_back(level.name);
       }
     }
@@ -7435,7 +7853,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
         for (const auto& outline : Modeler::enclosedOutlines(document, level.elevation)) {
           std::vector<std::string> names;
           for (const RoomRow& r : rooms.rows) {
-            if (!r.counted || !onStorey(r.level, level) || namedAsVoid(r.name)) continue;
+            if (!r.counted || !standsOn(r, level) || namedAsVoid(r.name)) continue;
             if (insideOutline(outline, r.at)) names.push_back(r.name);
           }
           if (names.empty()) continue;
@@ -7466,43 +7884,41 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
           row.voidArea = areaOf(enclosedSlice) - row.legalFloor;
         }
       }
-    } else if (row.unreadableWalls == 0) {
+    } else if (row.unreadableWalls == 0 && !openWalls) {
       // No walls enclose anything on this storey (a floor only, a roof deck): no floor area.
       row.legalKnown = true;
       row.legalFloor = 0.0;
-      if (row.slabs > 0) noWalls.push_back(level.name);
+      if (row.slabs > 0 && decks.empty()) noWalls.push_back(level.name);
     }
     if (row.unreadableWalls > 0) row.legalKnown = false;
     if (evidence && enclosedSlice) evidence->floors[level.name].enclosed = *enclosedSlice;
     out.rows.push_back(std::move(row));
   }
-  // Lane codereview4: a storey by its number with walls standing on it that close nothing, beside one that is closed (a wall with a gap):
-  // its floor area is not known. It read as 0, and the 延べ面積 as the other storeys' alone. (As SeismicLoad.cpp's storeysNotRead.)
-  std::vector<std::string> notClosed;
-  if (std::any_of(out.rows.begin(), out.rows.end(), [](const AreaRow& r) { return r.regions > 0; })) {
-    std::vector<double> feet;
-    for (const Object& o : document.objects()) {
-      if (attribute(o, "kind") != "wall" || o.shape.IsNull()) continue;
-      const Bnd_Box box = document.worldBounds(o);
-      if (!box.IsVoid() && box.CornerMax().Z() - box.CornerMin().Z() > 1000.0) feet.push_back(box.CornerMin().Z());
-    }
-    for (const FloorLevel& level : levels) {
-      if (floorLevelStorey(level.name) == 0 || &storeyOf(level) != &level || atticFloorLevel(document, level)) continue;
-      if (std::none_of(feet.begin(), feet.end(), [&](double z) { return z >= level.elevation - 100.0 && z <= level.elevation + 300.0; })) continue;
-      auto it = std::find_if(out.rows.begin(), out.rows.end(), [&](const AreaRow& r) { return r.level == level.name; });
-      if (it != out.rows.end() && (it->regions > 0 || it->unreadableWalls > 0)) continue;
-      if (it == out.rows.end()) {
-        AreaRow row;
-        row.level = level.name;
-        row.elevation = level.elevation;
-        row.enclosedKnown = true;
-        row.basement = levelIsBasement(level);
-        it = out.rows.insert(std::find_if(out.rows.begin(), out.rows.end(), [&](const AreaRow& r) { return r.elevation > level.elevation; }), std::move(row));
-      }
-      it->legalKnown = false;
-      notClosed.push_back(level.name);
-      noWalls.erase(std::remove(noWalls.begin(), noWalls.end(), level.name), noWalls.end());
-    }
+  // Lane lawsafe1: walls that do not close make a storey only beside one that does (else nothing is read: no rows, as before).
+  if (std::none_of(out.rows.begin(), out.rows.end(), [](const AreaRow& r) { return r.regions > 0; }))
+    out.rows.erase(std::remove_if(out.rows.begin(), out.rows.end(), [](const AreaRow& r) {
+                     return r.regions == 0 && r.rooms == 0 && r.slabs == 0 && r.unreadableWalls == 0; }), out.rows.end());
+  std::vector<std::string> notClosed;  // lane codereview4: told together (the row above says so of each)
+  for (const AreaRow& r : out.rows)
+    if (r.wallsOpen) notClosed.push_back(r.level);
+  // A room at no storey's height and within 1 m of none (中2階): a floor the storeys' areas do not hold.
+  for (const RoomRow& r : rooms.rows) {
+    if (!r.counted || namedAsVoid(r.name)) continue;
+    if (std::any_of(out.rows.begin(), out.rows.end(), [&](const AreaRow& a) { return a.level == r.level || std::abs(a.elevation - r.at.Z()) < 1.0; })) continue;
+    if (std::any_of(levels.begin(), levels.end(), [&](const FloorLevel& l) {
+          if (l.name == r.level && atticFloorLevel(document, l)) return true;
+          if (!standsOn(r, l)) return false;
+          const auto outlines = Modeler::enclosedOutlines(document, l.elevation);
+          return std::any_of(outlines.begin(), outlines.end(), [&](const std::vector<gp_Pnt>& at) { return insideOutline(at, r.at); });
+        })) continue;
+    const AtticStorages lofts = atticStoragesOf(document);
+    if (std::any_of(lofts.items.begin(), lofts.items.end(), [&](const AtticStorage& s) { return std::abs(s.floorZ - r.at.Z()) <= 50.0; })) continue;
+    AreaRow* under = nullptr;
+    for (AreaRow& a : out.rows)
+      if (a.enclosedKnown && (!under || (a.elevation <= r.at.Z() && a.elevation > under->elevation))) under = &a;
+    if (!under) continue;
+    under->legalKnown = false;
+    under->unread.push_back("室「" + r.name + "」の床が、どの階の高さでもない（中2階など）ので、床面積は未評価。その床の高さに階（FL）を作ります。");
   }
   AreaRow loose;  // rooms whose marker is at no level's height
   addRooms(loose, [](const std::string& name) { return name.empty(); });
@@ -7510,6 +7926,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
   // docs/163: balconies. Floor area only where the person said "count": added to the storey
   // whose level is at the balcony's floor.
   int balconiesLoose = 0, balconiesInBuilding = 0, balconiesOnPosts = 0;
+  bool balconyReshaped = false;  // lane lawsafe1
   for (const Object& o : document.objects()) {
     if (attribute(o, "kind") != "balcony") continue;
     const nlohmann::json b = nlohmann::json::parse(attribute(o, "balcony"), nullptr, false);
@@ -7517,6 +7934,27 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     const double area = b.value("plan_area", b.value("width", 0.0) * b.value("depth", 0.0));  // docs/168: an L's own area
     ++out.balconies;
     out.balconyArea += area;
+    // Lane lawsafe1: stretched by hand since it was made (its box is not the one it was made with): its sizes are not its own.
+    if (b.contains("min") && b.contains("max") && !o.shape.IsNull()) {
+      const Bnd_Box now = geom::exactBounds(document.worldShape(o));
+      const auto made = [&](int k) { return b.at("max")[k].get<double>() - b.at("min")[k].get<double>(); };
+      bool other = false;
+      if (!now.IsVoid()) {  // turned a quarter it is still the same
+        const gp_XYZ is = now.CornerMax().XYZ() - now.CornerMin().XYZ();
+        other = std::abs(is.Z() - made(2)) > 1.0 || std::abs(std::min(is.X(), is.Y()) - std::min(made(0), made(1))) > 1.0 ||
+                std::abs(std::max(is.X(), is.Y()) - std::max(made(0), made(1))) > 1.0;
+      }
+      if (other) {
+        balconyReshaped = true;
+        AreaRow* storey = nullptr;
+        for (AreaRow& r : out.rows)
+          if (r.enclosedKnown && (!storey || std::abs(r.elevation - b.value("top", 0.0)) < std::abs(storey->elevation - b.value("top", 0.0)))) storey = &r;
+        if (storey) {
+          storey->legalKnown = false;
+          storey->unread.push_back(o.name + "：形を手で変えたので、床面積・建築面積は未評価。元に戻し、寸法を変えて作り直します。");
+        }
+      }
+    }
     const std::string how = b.value("floor_area", std::string());
     if (how == "exclude") ++out.balconiesExcluded;
     double counted = how == "count" ? area : 0.0;
@@ -7645,6 +8083,29 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
   std::vector<TopoDS_Shape> plan = storeyPlans;
   bool eavesUnknown = false;
   int eaves = 0;
+  // Lane lawsafe1 (令2条1項2号「外壁又はこれに代わる柱の中心線」): a car port: posts under the roof outside the storeys' plan, and
+  // less than half of its outline over that plan. A main roof running out over a porch's posts is not one.
+  std::vector<std::string> carports;
+  const auto carport = [&](const std::vector<gp_Pnt>& outline) {
+    if (!storeysJoined) return false;  // no storey read: the building area stays not known
+    const bool posts = std::any_of(document.objects().begin(), document.objects().end(), [&](const Object& c) {
+      const std::string kind = attribute(c, "kind");
+      if ((kind != "column" && kind != "through_column") || c.shape.IsNull()) return false;
+      const Bnd_Box box = document.worldBounds(c);
+      if (box.IsVoid() || box.CornerMax().Z() - box.CornerMin().Z() < 1500.0) return false;
+      const double x = (box.CornerMin().X() + box.CornerMax().X()) / 2, y = (box.CornerMin().Y() + box.CornerMax().Y()) / 2;
+      bool under = false, inside = false;
+      for (const double dx : {-200.0, 0.0, 200.0})
+        for (const double dy : {-200.0, 0.0, 200.0}) under |= insideOutline(outline, gp_Pnt(x + dx, y + dy, 0.0));
+      if (!under) return false;
+      for (const double dx : {-200.0, 0.0, 200.0})
+        for (const double dy : {-200.0, 0.0, 200.0}) inside |= inBuilding(x + dx, y + dy);
+      return !inside;
+    });
+    if (!posts) return false;
+    const double whole = areaOf(slice(outline));
+    return whole > 0.0 && overlapWith({outline}, storeysJoined) < whole / 2;
+  };
   for (const Object& o : document.objects()) {
     if (attribute(o, "kind") != "roof") continue;
     const nlohmann::json spec = nlohmann::json::parse(attribute(o, "roof_spec"), nullptr, false);
@@ -7669,6 +8130,11 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
         if (one.is_object() && one.contains("side") && one.contains("eave")) own[one.at("side").get<int>()] = one.at("eave").get<double>();
     double furthest = std::max(eave, verge);
     for (const auto& [side, out] : own) furthest = std::max(furthest, out);
+    if (carport(outline))
+      if (const auto s = slice(outline)) {
+        plan.push_back(*s);
+        carports.push_back(o.name);
+      }
     if (furthest < 1000.0) continue;  // nothing 1 m out or more
     const std::size_t n = outline.size();
     auto dir = [&](std::size_t i) { return gp_Vec(outline[i], outline[(i + 1) % n]).Normalized(); };
@@ -7762,7 +8228,9 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
   if (const auto all = joined(plan)) {
     out.buildingArea = areaOf(all);
     // Lane codereview3: nor with a wall that cannot be read (its storey's plan is not all there).
-    out.buildingKnown = !eavesUnknown && std::none_of(out.rows.begin(), out.rows.end(), [](const AreaRow& r) { return r.unreadableWalls > 0; });
+    // Lane lawsafe1: nor with walls that do not close, or a balcony reshaped by hand.
+    out.buildingKnown = !eavesUnknown && !balconyReshaped && std::none_of(out.rows.begin(), out.rows.end(), [](const AreaRow& r) {
+      return r.unreadableWalls > 0 || r.wallsOpen || (r.regions == 0 && !r.unread.empty()); });
     if (evidence) {
       evidence->building = *all;
       if (const auto storeys = joined(storeyPlans)) evidence->storeys = *storeys;
@@ -7780,6 +8248,18 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     std::string names;
     for (const auto& n : notClosed) names += (names.empty() ? "" : "・") + n;
     out.legalNotes.push_back("要確認：" + names + " は、壁が立っていますが閉じた範囲が無いので、床面積を出せません（延べ面積も未評価）。壁のすき間を閉じます。");
+  }
+  for (const AreaRow& r : out.rows)  // lane lawsafe1
+    for (const std::string& why : r.unread) out.legalNotes.push_back("要確認：" + r.level + "：" + why);
+  if (!carports.empty()) {
+    std::string names;
+    for (const auto& n : carports) names += (names.empty() ? "" : "・") + n;
+    out.legalNotes.push_back(names + "：外の柱で支える屋根なので、屋根を受ける線で囲まれた所を建築面積に入れた。高い開放性の扱い（同 2 号ただし書）と床面積は要確認。");
+  }
+  if (!roofDecks.empty()) {
+    std::string names;
+    for (const auto& n : roofDecks) names += (names.empty() ? "" : "・") + n;
+    out.legalNotes.push_back(names + "：パラペットだけで囲まれ、上に屋根や庇の無い屋上なので、床面積に入れていない。");
   }
   if (!noWalls.empty()) {
     std::string names;
@@ -7847,6 +8327,21 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     out.ratioParts.push_back(part);
   }
   out.ratioKnown = everyKnown && unreadRooms.empty();
+  // Lane lawsafe1: a 小屋裏物置 that stage 3 takes as a storey (over 1.4 m, or half the storey's floor area or more: 住指発第682号)
+  // is a floor the total does not hold.
+  {
+    const AtticStorages lofts = atticStoragesOf(document);
+    for (const AreaRow& r : out.rows) {
+      double sum = 0.0;
+      bool high = false;
+      for (const AtticStorage& s : lofts.items)
+        if (s.level == r.level) sum += s.countedM2(), high |= s.hMax > 1400.0 + 1e-6;
+      if (sum <= 0.0 || (!high && (!r.legalKnown || sum < permitAreaValue(document, r.legalFloor) / 2 - 1e-9))) continue;
+      out.ratioKnown = false;
+      out.legalNotes.push_back("要確認：" + r.level + " の小屋裏物置は階として扱う大きさなのに、延べ面積に入っていない。"
+                               "高さ 1.4 m 以下・その階の床面積の 1/2 未満にするか、階として作ります。");
+    }
+  }
   for (const AreaTable::RatioPart& part : out.ratioParts)  // A4-4: no use, no limit: not evaluated
     if (part.code == "basement_dwelling" && out.dwelling.state != "算出") out.ratioKnown = false;
   out.ratioTotal = out.legalTotal;
@@ -8980,7 +9475,8 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                             ? "指定した敷地境界の輪郭の面積 " + number(geometry->outlineAreaMm2 / 1e6, 3) + " m² から、法42条2項道路の道路後退線と道路の間 " +
                                   number(geometry->setbackMm2 / 1e6, 3) + " m² を除いた面積（令第2条第1項第1号ただし書）。" + kSecondRoadSetbackNote +
                                   "。確認資料 " + site->source
-                            : "指定した敷地境界の輪郭の面積。確認資料 " + site->source});
+                            : (setbackNotTaken(*site) ? std::string("要確認：2項道路の幅員が無く、後退部分を引いていない。") : std::string()) +
+                                  "指定した敷地境界の輪郭の面積。確認資料 " + site->source});
     } else {
       t.rows.push_back({"敷地面積", missing, "敷地境界を登録します"});
     }
@@ -9253,7 +9749,10 @@ draw::Table scheduleTableMade(const Document& document, int which) {
       bool roundedProduct = false;  // lane reviewfix1 (review10 §2 の 13)
       for (const auto& row : report.value("rows", nlohmann::json::array())) {
         const std::string id = row.value("floor", std::string()), direction = row.value("direction", std::string());
-        if (id.empty()) continue;
+        if (id.empty()) {  // lane lawsafe1: a storey the inputs do not have
+          if (report.at("rows").size() > 1) t.notes.push_back("未評価：" + reasons(row));
+          continue;
+        }
         const nlohmann::json floor = floors.count(id) ? floors.at(id) : nlohmann::json::object();
         const auto shortfall = std::find_if(shortfalls.begin(), shortfalls.end(),
                                             [&](const WindAreaShortfall& s) { return s.floor == id && s.direction == direction; });
@@ -11487,10 +11986,15 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       q.view->title = q.name;
       sheets.push_back(std::move(q));
     }
-    if (draw::Table table = lightDeviceTable(document); !sheets.empty() && !table.rows.empty())
+    if (draw::Table table = lightDeviceTable(document, construction); !sheets.empty() && !table.rows.empty())
+      sheets.push_back({table.title, std::nullopt, table, {}});
+    if (draw::Table table = switchboardTable(document); construction && !sheets.empty() && !table.rows.empty())  // lane refcompare5
       sheets.push_back({table.title, std::nullopt, table, {}});
     for (Planned& q : sheets) planned.push_back(std::move(q));
   }
+  if (construction)  // lane refcompare5: the fixtures to order and where their pipes come up
+    if (draw::Table table = fixtureTable(document); !table.rows.empty())
+      planned.push_back({table.title, std::nullopt, table, {}});
   // Lane ceiling1 (ConstructionSet.h): the construction set: a 天井伏図 after each storey's floor plan, the sheets made for the
   // application left out, the rest in the order of its disciplines, without the application's height limits.
   std::vector<LeftOutSheet> notConstruction;
@@ -11581,6 +12085,15 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
       key.scaleGroup = "建具キープラン";
       kept.push_back(std::move(key));
     }
+    std::vector<AirPlanSheet> airSheets = airPlans(document, storeyPlans, spec.paper, sheetScaleFor(chosenScales, "ceiling", "換気・空調図", spec.scale));  // lane refcompare5
+    const bool airTable = !airSheets.empty();
+    for (AirPlanSheet& a : airSheets) {
+      Planned air{a.name, std::nullopt, std::nullopt, {}, std::move(a.view), a.scale};
+      air.scaleGroup = "換気・空調図";
+      kept.push_back(std::move(air));
+    }
+    if (airTable)
+      if (draw::Table table = airDeviceTable(document); !table.rows.empty()) kept.push_back(Planned{table.title, std::nullopt, std::move(table), {}});
     for (InteriorDetailSheet& e : interiorDetailSheets(document, spec.paper)) {  // lane interior1
       Planned walls{e.name, std::nullopt, std::nullopt, {}, std::move(e.view), e.scale};
       walls.paper = e.paper;
@@ -11604,6 +12117,12 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     }
     for (Planned& t : tablesApart)
       if (std::none_of(kept.begin(), kept.end(), [&](const Planned& q) { return q.name == t.name; })) kept.push_back(std::move(t));
+    if (airTable)  // lane refcompare5: the openings to the outside once, in the 換気・空調 機器表
+      for (Planned& q : kept) {
+        if (q.table && q.table->title == "機器表") withoutAirRows(*q.table);
+        for (draw::Table& t : q.beside)
+          if (t.title == "機器表") withoutAirRows(t);
+      }
     if (hasRoofs(document)) {  // docs/lanes/roofspec.md
       Planned roof{kRoofPlanTitle, roofPlanSpec(document), std::nullopt, {}};
       roof.scaleKind = scaleKindOf(*roof.view);
@@ -11614,6 +12133,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     if (hasExteriorPlan(document)) {  // lane exterior1
       Planned plan{kExteriorPlanTitle, exteriorPlanSpec(), std::nullopt, {}};
       if (draw::Table table = exteriorTable(document); !table.rows.empty()) plan.beside.push_back(std::move(table));
+      for (draw::Table& table : exteriorDrainageTables(document)) plan.beside.push_back(std::move(table));  // lane refcompare5
       plan.scaleKind = scaleKindOf(*plan.view);
       plan.chosenScale = sheetScaleFor(chosenScales, plan.scaleKind, plan.name, spec.scale, &plan.scaleGiven);
       plan.scale = plan.chosenScale;
@@ -11696,6 +12216,7 @@ static Result<DrawingSet> drawingSetMade(const Document& document, const Drawing
     for (Planned& p : planned) {
       if (p.table && p.table->title == "建具表") joineryForWork(document, *p.table);
       if (p.table && p.table->title == "外部仕上表") exteriorFinishForWork(document, *p.table);  // lane refcompare4
+      if (p.table && p.table->title == "仕上げ表") roomFinishForWork(document, *p.table);  // lane refcompare5
       for (draw::Table& t : p.beside)
         if (t.title == "外部仕上表") exteriorFinishForWork(document, t);
       if (p.table) withinWorkSet(*p.table, workNames);
@@ -13274,6 +13795,13 @@ std::vector<FloorLevel> buildingStoreys(const Document& document) {
   return out;
 }
 
+std::vector<FloorLevel> storeysAboveGround(const Document& document) {
+  std::vector<FloorLevel> out;
+  for (const FloorLevel& l : buildingStoreys(document))
+    if (!levelIsBasement(document, l)) out.push_back(l);  // lane codereview4: by its figures too
+  return out;
+}
+
 draw::Table interiorMaterialTable(const Document& document) {
   draw::Table t;
   t.title = "使用建築材料表";
@@ -13357,20 +13885,18 @@ draw::Table interiorAreaTable(const Document& document) {
   // A shared ventilation unit: its airflow over the rooms it serves (Σ A h).
   // Lane auditfix2: with the rooms on their way to the exhaust, 居室 too for this 節 (VentilationUnits.h).
   std::map<std::string, double> unitVolume;
-  std::map<ObjectId, double> innerVolume, routeVolume;
+  // Lane lawsafe1: A is the 床面積 (壁芯, 令第2条第1項第3号), as Vr has it: over the inner area the rate came out too high.
+  std::map<ObjectId, double> roomVolume, routeVolume;
   for (const RoomRow& r : rooms)
-    if (r.innerKnown && r.ceilingHeight > 0) {
-      double& v = innerVolume[r.id] = r.innerArea / 1e6 * r.ceilingHeight / 1000.0;
-      for (const RoomVoid& above : r.voids) v += above.volume();  // lane housefix2
-    }
+    if (r.counted && r.ceilingHeight > 0) roomVolume[r.id] = roomAirVolume(r);  // with the 吹抜け over it (lane housefix2)
   for (const RoomRow& r : rooms)
-    if (!r.fanUnit.empty() && innerVolume.count(r.id)) unitVolume[r.fanUnit] += innerVolume.at(r.id);
+    if (!r.fanUnit.empty() && roomVolume.count(r.id)) unitVolume[r.fanUnit] += roomVolume.at(r.id);
   const std::vector<VentilationUnitNeed> units = ventilationUnits(document);
   for (const VentilationUnitNeed& u : units) {
     double v = 0;
     for (const ObjectId& id : u.others) {
       const auto row = std::find_if(rooms.begin(), rooms.end(), [&](const RoomRow& r) { return r.id == id; });
-      if (row != rooms.end() && innerVolume.count(id) && (u.name.empty() || row->fanUnit != u.name)) v += innerVolume.at(id);
+      if (row != rooms.end() && roomVolume.count(id) && (u.name.empty() || row->fanUnit != u.name)) v += roomVolume.at(id);
     }
     if (!u.name.empty()) unitVolume[u.name] += v;
     else if (!u.rooms.empty()) routeVolume[u.rooms.front()] = v;
@@ -13385,16 +13911,18 @@ draw::Table interiorAreaTable(const Document& document) {
     const std::string b = classOf(r.fittings);
     if (!limited(f) && !limited(w) && !limited(c) && !limited(b)) continue;
     const bool dwelling = r.daylightKind == "dwelling" || (route != routes.end() && route->second.dwelling);
+    const bool kindOpen = r.daylightKind.empty() && route == routes.end();  // lane lawsafe1: the larger of both kinds' figures
+    const std::string kindText = kindOpen ? "未入力" : dwelling ? "住宅等の居室" : "住宅等の居室以外";
     char a[32], nText[32], s2Text[32], s3Text[32], sum[32];
     if (!r.innerKnown || !(r.ceilingHeight > 0) || !openVoidOf(r).empty()) {
       ++open;
-      t.rows.push_back({r.name, r.level, dwelling ? "住宅等の居室" : "住宅等の居室以外", "", "", "", "", "",
+      t.rows.push_back({r.name, r.level, kindText, "", "", "", "", "",
                         "未評価（内法の面積・天井高が要る）"});
       continue;
     }
     const double area = r.innerArea / 1e6, h = r.ceilingHeight / 1000.0;
-    double wallArea = r.innerPerimeter / 1000.0 * h, voidVolume = 0;  // lane housefix2: with the 吹抜け's
-    for (const RoomVoid& above : r.voids) wallArea += above.wallM2, voidVolume += above.volume();
+    double wallArea = r.innerPerimeter / 1000.0 * h;  // lane housefix2: with the 吹抜け's
+    for (const RoomVoid& above : r.voids) wallArea += above.wallM2;
     double s2 = 0, s3 = 0;
     for (const auto& [k, s] : {std::pair<std::string, double>{f, area}, {w, wallArea}, {c, area}}) {
       if (k == "second") s2 += s;
@@ -13408,7 +13936,7 @@ draw::Table interiorAreaTable(const Document& document) {
                                                      std::find(unit->cutOff.begin(), unit->cutOff.end(), r.id) != unit->cutOff.end());
     if (r.fanM3h > 0 && !rateOpen) {
       const double volume = !r.fanUnit.empty() && unitVolume.count(r.fanUnit) ? unitVolume.at(r.fanUnit)
-                                                                                           : area * h + voidVolume + (routeVolume.count(r.id) ? routeVolume.at(r.id) : 0.0);
+                                                                                           : roomAirVolume(r) + (routeVolume.count(r.id) ? routeVolume.at(r.id) : 0.0);
       if (volume > 0) n = r.fanM3h / volume;
     }
     // docs/lanes/vent2.md: 告示273号 第1 (天井高 2.7m 以上, Vr = nAh met) counts as 0.7 回以上; 第2 as 0.5〜0.7 (住宅等以外).
@@ -13425,9 +13953,9 @@ draw::Table interiorAreaTable(const Document& document) {
       n3 = high ? 0.20 : 0.50;
     } else {
       const bool high = (n && *n >= 0.7) || (band && *band >= 0.7);
-      const bool mid = !high && ((n && *n >= 0.5) || band);
-      n2 = high ? 0.88 : mid ? 1.4 : 3.0;
-      n3 = high ? 0.15 : mid ? 0.25 : 0.50;
+      const bool mid = !high && !kindOpen && ((n && *n >= 0.5) || band);
+      n2 = high ? (kindOpen ? 1.2 : 0.88) : mid ? 1.4 : 3.0;
+      n3 = high ? (kindOpen ? 0.20 : 0.15) : mid ? 0.25 : 0.50;
     }
     const double total = n2 * s2 + n3 * s3;
     std::snprintf(a, sizeof a, "%.2f", area);
@@ -13444,13 +13972,14 @@ draw::Table interiorAreaTable(const Document& document) {
       if (k.empty()) lacks(std::string(part) + (name.empty() ? "の仕上げ" : "の区分"));
     if (!r.fittings.empty() && b.empty()) lacks("建具の区分");
     if (limited(b)) lacks("建具の面積");
+    if (r.ceilingSloped && limited(c)) lacks("勾配天井の実面積");  // lane lawsafe1: larger than its plan, which is what is counted
     const bool overRate = !within && !rateOpen;  // with the rate open the largest figures were used: over them is not yet over
     const bool ok = within && lacking.empty();
     over += overRate;
     notTold += !ok && !overRate;
     std::string nCell = nText;
     if (band) nCell += *band >= 0.7 ? "（告示273号 第1 で 0.7 以上相当）" : "（告示273号 第2 で 0.5〜0.7 相当）";
-    t.rows.push_back({r.name, r.level, dwelling ? "住宅等の居室" : "住宅等の居室以外", a, nCell, s2Text, s3Text, sum,
+    t.rows.push_back({r.name, r.level, kindText, a, nCell, s2Text, s3Text, sum,
                       ok ? std::string("規定内") : overRate ? std::string("規定外")
                          : "未評価（" + (within ? lacking + "が未入力" : std::string("換気設備の受け持つ室が決まらない")) + "）"});
   }
@@ -13458,7 +13987,7 @@ draw::Table interiorAreaTable(const Document& document) {
   t.notes = {
       "第二種・第三種の材料を使う居室ごとに、その面積に令第20条の7第1項第2号の表の数値を掛けた合計と床面積を比べました。",
       "床・天井は内法の床面積、壁は内法の周長×天井高（開口部は差し引いていないので、大きめの値）。建具の室内側は面積の入力が無いので合計に含みません（第二種・第三種の建具のある室は未評価）。",
-      "換気回数は 機械換気の有効換気量 ÷（床面積×天井高）。同じ換気設備の室はまとめて計算。換気量が無い室は「その他の居室」の数値を使います。",
+      "換気回数は 機械換気の有効換気量 ÷（壁芯の床面積×天井高）。同じ換気設備の室はまとめて計算。換気量が無い室は「その他の居室」の数値を使います。",
       "根拠：建築基準法施行令 第20条の7（e-Gov で 2026-11-27 に確認）。",
   };
   if (over > 0) t.notes.push_back("床面積を超える居室が " + std::to_string(over) + " 室あります。");

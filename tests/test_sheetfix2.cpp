@@ -71,7 +71,7 @@ TEST_F(SheetFix2, DaylightCountsTheUpperStoreySetBack) {
   EXPECT_NEAR(high.vertical, 9000 - 1450, 0.01);
   EXPECT_NEAR(high.horizontal, 1400 + 1500 - 60, 0.5);
   EXPECT_LT(high.factor, low.factor);
-  EXPECT_NE(high.basis.find("後ろの部分"), std::string::npos) << high.basis;
+  EXPECT_NE(high.basis.find("後退した部分"), std::string::npos) << high.basis;
 }
 
 // Lane reviewfix1 (excheck1 §4 の 4): a deflection a little over the limit is not written 「1/250 ＞ 1/250」.

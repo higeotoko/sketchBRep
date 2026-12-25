@@ -52,6 +52,18 @@ struct ShadowMeasure {
   double groundZ = 0;
   std::string groundName;
   std::optional<double> eaveMm, heightMm;  // above the ground
+  // lawsafe1: what may make them larger; a 対象外 is not said over it (shadowRegulationCheck).
+  bool groundUnknown = false;          // no 地盤面 and no GL: measured from z = 0
+  std::optional<double> groundLowZ;    // the 地盤面 not settled: as low as this
+  std::optional<double> eaveHighMm;    // where the highest roof bears, a 片流れ on its high side
+  std::optional<double> hiddenTopMm;   // hidden walls, roofs, slabs higher than what was measured
+  bool noRoof = false;                 // walls with no roof nor slab over them
+  // The 高さ at the most by these (from the lowest ground, the hidden parts with it): what a limit is held against.
+  std::optional<double> mostHeightMm() const {
+    if (!heightMm) return std::nullopt;
+    const double top = hiddenTopMm && *hiddenTopMm > *heightMm ? *hiddenTopMm : *heightMm;
+    return top + (groundLowZ ? groundZ - *groundLowZ : 0.0);
+  }
   int storeys = 0;
   ObjectId eavePart, heightPart;
   std::optional<double> highWallMm;  // lane houses3: the high side's wall top of a 片流れ, well over the 軒桁 (highWallTopZ)

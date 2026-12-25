@@ -34,6 +34,9 @@ void joineryForWork(const Document& document, draw::Table& table);
 // Lane refcompare4: the 外部仕上表 with the parts' symbols (R1, W1: what is under the finish is in the 部位の構成表) where the
 // program's own table says from where in the program each comes.
 void exteriorFinishForWork(const Document& document, draw::Table& table);
+// Lane refcompare5: the 仕上げ表 with the symbols of the floor finishes and the ceilings (FF1, C1: the 部位の構成表's, as the
+// detail drawings point with), and a row of its own for the earth floor (土間) that is a part of a room.
+void roomFinishForWork(const Document& document, draw::Table& table);
 
 struct WorkPaper {
   std::string number, name;

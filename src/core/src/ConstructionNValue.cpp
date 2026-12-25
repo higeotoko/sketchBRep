@@ -167,6 +167,7 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
     const json report = json::parse(*checked);
     const json floors = in.value("floors", json::array());
     if (floors.empty() || floors.size() > 2) return fail("階が1〜2の壁量の計算に限ります");
+    if (!wallFloorsInOrder(floors)) return fail("階の順が下から上になっていません（1 階を先に入れます）");  // lane lawsafe1
     std::map<std::string, int> floorIndex;  // id -> 1, 2 (in the order given, the lowest first)
     std::map<int, std::array<double, 4>> plan;  // x0, x1, y0, y1
     std::map<int, std::string> floorName, floorId;
@@ -270,6 +271,7 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
     // The frame's columns (plan points per storey) and braces.
     std::map<int, std::vector<std::pair<gp_Pnt2d, std::string>>> columns;
     std::vector<Brace> braces;
+    bool secondFrame = false;  // lane lawsafe1: the frame has a second storey, in the inputs or not
     // docs/360: the frame's column joints (column_connection) by their frame keys: a first-storey column column/i/j/1
     // has column/i/j/foot and column/i/j/head (a through column's head at the eaves), a second-storey one
     // column/i/j/2/foot and column/i/j/2/head (ConstructionFrame verticals()).
@@ -280,6 +282,7 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
       if (kind != o.attributes.end() && kind->second == "column_connection" && o.attributes.count("frame_key"))
         hardware[o.attributes.at("frame_key")] = o.id;
       if (kind == o.attributes.end() || o.shape.IsNull()) continue;
+      if (floorOfLayer(o.layer) == 2) secondFrame = true;
       if (kind->second == "column" || kind->second == "through_column") {
         const Bnd_Box b = d.worldBounds(o);
         if (b.IsVoid()) continue;
@@ -381,11 +384,8 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
     // (the wall quantity's range) as before.
     std::map<int, std::vector<std::vector<gp_Pnt>>> enclosed;
     {
-      std::vector<double> fl;
-      for (const doc::FloorLevel& l : d.settings().levels)
-        if (doc::isFloorLevelName(l.name) && l.basement != "yes" && doc::floorLevelStorey(l.name) >= 0)  // lane wallsafe1: a 地階 is not the 1st
-          fl.push_back(l.elevation);  // lane bugfix5: 「1階」 too
-      std::sort(fl.begin(), fl.end());
+      std::vector<double> fl;  // lane lawsafe1: one level per storey (a second 1FL was read as the 2nd storey), no 地階
+      for (const doc::FloorLevel& l : doc::storeysAboveGround(d)) fl.push_back(l.elevation);
       for (int f = 1; f <= static_cast<int>(fl.size()); ++f)
         enclosed[f] = doc::Modeler::enclosedOutlines(d, fl[static_cast<std::size_t>(f - 1)]);
     }
@@ -621,9 +621,12 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
           if (foot) row["foot_hardware"] = *foot, row["foot_key"] = footKey;
           if (head) row["head_hardware"] = *head, row["head_key"] = headKey;
         }
-        const std::optional<bool> above = f == 1 && storeys == 2 ? secondOver(p) : std::optional<bool>(false);
+        // Lane lawsafe1: a second storey the frame has and the inputs do not: whether it is over the column is not known.
+        const std::optional<bool> above = f != 1 ? std::optional<bool>(false) : storeys == 2 ? secondOver(p) : secondFrame ? std::nullopt : std::optional<bool>(false);
         const bool upper = above.value_or(false);
-        const std::string aboveWhy = "この柱の上に 2 階があるか分かりません（2 階の壁の囲いも、壁量の計算の 2 階の平面の範囲（plan）もありません）";
+        const std::string aboveWhy =
+            storeys == 1 ? "架構に 2 階がありますが、壁量の計算の入力に 2 階がありません（木造の壁量の階の表に 2 階を足します）"
+                         : "この柱の上に 2 階があるか分かりません（2 階の壁の囲いも、壁量の計算の 2 階の平面の範囲（plan）もありません）";
         if (!above) row["reasons"].push_back(aboveWhy);
         const auto isCorner = corner(f, p);
         const auto upperCorner = upper ? corner(2, p) : std::optional<bool>(false);
@@ -782,10 +785,25 @@ static Result<std::string> columnNValuesMade(const doc::Document& d) {
         out["columns"].push_back(row);
       }
     }
+    // Lane lawsafe1: an end of a 耐力壁 with no column of the frame there (a wall counted a few mm off the columns' line): the
+    // column there has no row, and nothing said so. A 準耐力壁等 may end at a 間柱: not asked.
+    int loose = 0;
+    for (const WallPart& w : walls) {
+      if (w.ratio <= 0 || w.semi) continue;
+      for (const double end : {w.a, w.b}) {
+        const double x = w.direction == "X" ? end : w.line, y = w.direction == "X" ? w.line : end;
+        const auto& list = columns[w.floor];
+        if (std::none_of(list.begin(), list.end(), [&](const auto& c) { return std::abs(c.first.X() - x) <= 1.0 && std::abs(c.first.Y() - y) <= 1.0; }))
+          ++loose;
+      }
+    }
+    if (loose > 0)
+      out["reasons"].push_back("耐力壁の端 " + std::to_string(loose) +
+                               " か所に架構の柱がありません（その柱の N値は出していません。壁の端を柱の芯に合わせるか、柱を入れます）");
     out["status"] = notEvaluated == 0 && evaluatedColumns > 0 ? "evaluated" : evaluatedColumns > 0 ? "partial" : "not_evaluated";
     // Lane framecheck: a wall the wall quantity left out (e.g. a brace wall the frame does not have, docs/lanes/framecheck.md)
     // is missing from the columns at it: not all evaluated.
-    if (unevaluated > 0 && out["status"] == "evaluated") out["status"] = "partial";
+    if ((unevaluated > 0 || loose > 0) && out["status"] == "evaluated") out["status"] = "partial";
     out["evaluated"] = evaluatedColumns;
     out["not_evaluated"] = notEvaluated;
     out["joints"] = counts;

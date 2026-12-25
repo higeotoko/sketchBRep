@@ -131,7 +131,28 @@ base483 の golden と比べて 6 枚。どれも元の枝の狙った変化で�
 
 二重のまま残した所：100 mm より短い土台は、実施図の部材符号表に注が 2 つ出る。housefix1 の注は符号、drawpolish4 の注は場所を言うので、片方を消すと情報が減る。
 
-## 9. 残り（直していない）
+## 9. base489 を合わせた分
+
+`origin/lane/base489`（12cf5bd0。lawsafe1・refcompare5・exchange2・codereview5 入り）を merge した。ぶつかったのは 12 ファイル。
+
+| 所 | 解き方 |
+|---|---|
+| `Schedules.cpp` 採光（後退した部分） | reviewfix1 と lawsafe1 が同じ誤りを直していた。測り方は lawsafe1 の 1 つにした（斜めの境界線も見る）。根拠の文に、何 mm 後退した所かを残した |
+| `Schedules.cpp` シックハウスの換気回数 | 両方。床面積は壁芯（lawsafe1）、気積に上の吹抜けも入れる（housefix2）。気積が大きい方なので、回数は小さく出る（厳しい側） |
+| `Schedules.cpp` 断熱の表 | 両方。lawsafe1 の要確認の後に、「層に納まらない」を見る |
+| `DraftTables.cpp`・`Zoning.cpp` 建蔽率・容積率 | 限度の選び方は 1 つ。道路の限度の注は 1 回だけ。建蔽率は緩和後の限度（houses3）、定まらない時は「要確認」（lawsafe1） |
+| `FireEnvelope.cpp` 内装制限 | 両方。閉じた室の外のこんろは要確認（lawsafe1）。電気のこんろだけの室は「対象外」と言わない（housemerge1） |
+| `ShadowRegulation.cpp` 片流れの高い側 | 屋根から見る lawsafe1 の方。それが何も言わない時だけ、壁の上端から見る houses3 の方を言う |
+| `EarthFloor`（3 ファイル） | 土間の仕上げの欄は 1 つ。巾木（housefix2）と「仕上げだけ変える」（refcompare5）は両方残し、そのボタンで巾木も変わる |
+| `MepDrawing.cpp` | 両方。housefix2 の「管を器具の印まで引く」は、refcompare5 で位置を入れた器具ではその位置へ引く |
+| `CommandApi.cpp`・`Schedules.h`・`tests/CMakeLists.txt` | 両方を並べる |
+
+ぶつからずに二重になっていた物：
+
+- 実施図の仕上げ表の土間の行。housefix2 の行がある表では、refcompare5 の「実施図の言葉にする処理」が行の数の違いで丸ごと止まり、部位の記号も出なくなっていた。実施図では refcompare5 の行 1 つにし、名前は「室名（土間）」に揃え、巾木の列を足した。
+- 電気の図の「この図に描いていない電源」。使い道（IH・レンジフード・換気・給湯）を入れたコンセントがその階にある時は、その機器を言わない。
+
+## 10. 残り（直していない）
 
 - 上の階の床（スラブ）を足した・消した時は、次に壁・室・階段などを触るまで、階段の角の天井が古いまま（`followCeilings` が見る物に床が無い）。
 - `Housefix1.JoinedMembersHaveNoShortPieces` は 600 mm 以上しか見ていない（決まりは 910）。

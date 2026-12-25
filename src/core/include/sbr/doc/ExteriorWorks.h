@@ -84,4 +84,9 @@ void addExteriorPlanMarks(const Document& document, const draw::ViewSpec& spec, 
 void addSitePlanExterior(const Document& document, const draw::ViewSpec& spec, draw::View& view);
 // 外構表: a row per work and per 塀 (its own input's words), then the kinds not given.
 draw::Table exteriorTable(const Document& document);
+// Lane refcompare5: beside it, of what set_site_drainage has: each ます (size, depth, 管底, cover; 「未入力」 where not given), and
+// what each pipe falls by the 管底 at its two ends beside the slope given. A table with no row is not there.
+inline constexpr const char* kExteriorBasinTitle = "外構のますの表";
+inline constexpr const char* kExteriorPipeFallTitle = "外構の排水管の勾配の表";
+std::vector<draw::Table> exteriorDrainageTables(const Document& document);
 }  // namespace sbr::doc

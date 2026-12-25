@@ -580,8 +580,12 @@ Status applySash(Modeler& modeler, const ObjectId& host, std::size_t index, cons
                                                      g.etaGlass >= 0 ? g.etaGlass : -1.0, shading);
       !s)
     return fail(s);
-  if (r.product->ventilationM2 >= 0)
-    if (const Status s = modeler.setOpeningDaylight(host, {index}, std::numeric_limits<double>::quiet_NaN(), "", r.product->ventilationM2);
+  // Lane lawsafe1: another product whose area is not in the catalog (below 0: taken away) does not keep the former window's.
+  const nlohmann::json chosen = attributeJson(*object, kAttribute);
+  const bool same = chosen.contains(key) && chosen.at(key).is_object() && chosen.at(key).value("product", std::string()) == r.product->id;
+  if (r.product->ventilationM2 >= 0 || !same)
+    if (const Status s = modeler.setOpeningDaylight(host, {index}, std::numeric_limits<double>::quiet_NaN(), "",
+                                                      r.product->ventilationM2 >= 0 ? r.product->ventilationM2 : -1.0);
         !s)
       return fail(s);
   if (r.fire) {

@@ -128,6 +128,7 @@ struct FireSpreadWall {
 struct FireSpreadWalls {
   bool configured = false;  // the fire lines are registered and current
   std::vector<FireSpreadWall> walls;
+  int unregistered = 0;  // lane lawsafe1: the sides of the site that are no fire line (the walls there are not looked at)
 };
 FireSpreadWalls fireSpreadWalls(const Document& document);
 

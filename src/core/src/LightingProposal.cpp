@@ -209,6 +209,7 @@ struct Maker {
       r.on = false;
       r.basis = "この室にすでに " + std::to_string(it->second) + " 個あります。" + r.basis;
     } else if ((kind == "ac_outdoor" && there.count("ac_indoor")) ||
+               (lightDeviceKind(kind)->group == "signal" && std::any_of(placed.begin(), placed.end(), [&](const LightDevice& d) { return d.kind == kind; })) ||
                alreadyThere(kind, purpose, at, front)) {
       // Lane refcompare4: what a room has outside itself (the outdoor unit, the lamp over the entrance and its switch): once.
       r.on = false;
@@ -288,7 +289,11 @@ Result<RoomDeviceProposal> proposeRoomDevices(const Document& document, const Ob
 
   const auto has = [&](const char* word) { return room.name.find(word) != std::string::npos; };
   const std::string& kind = room.kind;
-  if (kind == "storage" && (room.areaM2 < 2.0 || has("押入") || has("床の間"))) {
+  if (has("床の間") || has("仏間")) {  // lane refcompare5: whatever its kind: lit and used from the room it opens to
+    out.notes.push_back(room.name + "：つづきの室の照明・コンセントを使うことが多いので案はありません（要る時は種類を選んで置きます）");
+    return out;
+  }
+  if (kind == "storage" && (room.areaM2 < 2.0 || has("押入"))) {
     out.notes.push_back(room.name + "：小さい収納なので案はありません（要る時は種類を選んで置きます）");
     return out;
   }
@@ -408,6 +413,38 @@ Result<RoomDeviceProposal> proposeRoomDevices(const Document& document, const Ob
       }
       break;
     }
+  }
+
+  // Lane refcompare5: the intercom at the entrance's door, its main unit where people are, the water heater's remote.
+  if (kind == "entrance" && !doors.empty() && !doors.front().beyond)
+    for (const OuterWall& o : outerWalls(model, room.storey)) {
+      const LightModel::Opening& door = *doors.front().opening;
+      if (!openingOn(o.wall, door)) continue;
+      const double height = lightDeviceKind("intercom_door")->height, t = o.wall.at(door.middle);
+      const auto free = freeOn(model, o.wall, room.floorZ, room.floorZ + height, halfWidth("intercom_door"));
+      const double side = door.latch * (-door.normal.Y() * o.wall.along.X() + door.normal.X() * o.wall.along.Y() >= 0 ? 1 : -1) < 0 ? -1.0 : 1.0;
+      if (const auto spot = nearestFree(free, t + side * (door.width / 2 + 200.0)); spot && std::abs(*spot - t) < 1500.0)
+        make.onWall("intercom_door", "玄関の外", o.wall, *spot, height, make.heightBasis("intercom_door"));
+      break;
+    }
+  if (ld || kitchen) {
+    const auto by = [&](const std::string& what, const std::string& purpose, double along) {
+      const double height = lightDeviceKind(what)->height;
+      std::optional<std::pair<Wall, double>> spot;
+      for (const Door& d : doors) {
+        if (spot) break;
+        if (const auto t = besideDoor(model, d.wall, *d.opening, room.floorZ, room.floorZ + height, along)) spot = {d.wall, *t};
+      }
+      if (!spot)
+        if (const auto any = make.spread(1, height, away); !any.empty()) spot = any.front();
+      if (!spot) return;
+      make.onWall(what, purpose, spot->first, spot->second, height, make.heightBasis(what));
+    };
+    // One of each in the house: in the living room when there is one, the remote in the kitchen.
+    const bool living = std::any_of(model.rooms.begin(), model.rooms.end(), [](const LightRoom& r) { return r.kind == "living"; });
+    const auto isKitchen = [](const LightRoom& r) { return r.kind == "kitchen" || r.name.find("キッチン") != std::string::npos || r.name.find("台所") != std::string::npos || r.name.find("LDK") != std::string::npos || r.name.find("ＬＤＫ") != std::string::npos; };
+    if (ld || !living) by("intercom_main", "スイッチの並び", 200.0);
+    if (isKitchen(room)) by("heater_remote", "台所のリモコン（浴室の物は給湯器・ユニットバスの製品による）", 400.0);
   }
 
   // ---- the outlets
@@ -556,6 +593,7 @@ Result<std::vector<ObjectId>> applyRoomDevices(Modeler& modeler, const RoomDevic
     in.count = r.count;
     in.earth = r.earth;
     in.weatherproof = r.weatherproof;
+    if (r.kind == "outlet" && r.purpose.rfind("一般", 0) != 0) in.use = r.purpose;  // lane refcompare5
     const LightDeviceKind* kind = lightDeviceKind(r.kind);
     in.guide = kind && kind->place == "wall" && !edited.count(r.key);
     if (proposed) in.proposed = true;

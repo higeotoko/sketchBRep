@@ -74,26 +74,26 @@ void addSiteRatioRows(const Document& document, bool buildingKnown, double build
     const ShadowConditions shadow = shadowConditions(document);
     if (shadow.farPercent > 0) far = std::to_string(shadow.farPercent);
   }
-  // Lane houses3 (家 B-3・C-4): against the limits the 計画概要 is: the smaller of the designated 容積率 and 法第52条第2項's (the
-  // road's width), the 建蔽率 after its relief when the 申請書 has it.
-  std::string limitNote;
-  if (const RoadFloorAreaRatio road = roadFloorAreaRatio(document); road.applies && !far.empty()) {
-    double l = 0;
-    try {
-      l = std::stod(far);
-    } catch (...) {
-    }
-    if (l > 0 && road.percent < l - 1e-9) {
-      far = ratioLimitText(road.percent);
-      limitNote += "容積率の限度は、前面道路の幅員による値（法第52条第2項。指定 " + ratioLimitText(l) + " % より小さい）。";
-    }
+  // Lane lawsafe1 (法第52条第1項・第2項): the 容積率 against the smaller of the 指定 and the 前面道路's, as the 計画概要.
+  const RoadFloorAreaRatio road = roadFloorAreaRatio(document);
+  double designated = 0;
+  try {
+    designated = far.empty() ? 0 : std::stod(far);
+  } catch (...) {
   }
-  std::string coverage = value("designated_coverage");
+  const bool byRoad = road.applies && designated > 0 && road.percent < designated - 1e-9;
+  std::string limitNote;  // lane houses3 (家 B-3・C-4)
+  if (byRoad) {
+    far = ratioLimitText(road.percent);
+    limitNote += "容積率の限度は、前面道路の幅員による値（法第52条第2項。指定 " + ratioLimitText(designated) + " % より小さい）。";
+  }
+  std::string coverage = value("designated_coverage");  // after its relief when the 申請書 has it
   if (const CoverageLimit covered = coverageLimit(document); covered.relieved) {
     coverage = ratioLimitText(covered.percent);
     limitNote += "建蔽率の限度は、申請書に入れた緩和などの後の値。";
   }
-  const auto ratioCell = [&](bool known, double mm2, const std::string& limit) {
+  const bool roadOpen = (!road.known || road.lengthOpen) && !far.empty(), siteOpen = setbackNotTaken(*site);
+  const auto ratioCell = [&](bool known, double mm2, const std::string& limit, bool open) {
     if (!known) return std::string("未評価");
     // As the 申請書 writes them: the areas as written (permitArea's rule), divided.
     const double planned = permitRatioPercent(document, mm2, siteMm2);  // lane sheets3 (N-3): the one rule
@@ -103,10 +103,9 @@ void addSiteRatioRows(const Document& document, bool buildingKnown, double build
     } catch (...) {
     }
     if (limit.empty()) return permitRatioText(planned) + "（指定 未入力）";
-    char d[32];
-    std::snprintf(d, sizeof d, "%g %%", l);
     if (!(l > 0)) return permitRatioText(planned) + "（指定 " + limit + "）";
-    return permitRatioText(planned) + (planned <= l + 1e-9 ? " ≦ " : " ＞ ") + d;
+    if (open && planned <= l + 1e-9) return permitRatioText(planned) + "（指定 " + ratioLimitText(l) + " %、要確認）";
+    return permitRatioText(planned) + (planned <= l + 1e-9 ? " ≦ " : " ＞ ") + ratioLimitText(l) + " %";
   };
   const auto row = [&](const std::string& label, const std::string& v) {
     std::vector<std::string> r(table.headers.size(), kDash);
@@ -114,10 +113,12 @@ void addSiteRatioRows(const Document& document, bool buildingKnown, double build
     r.back() = v;
     table.rows.push_back(std::move(r));
   };
-  row("敷地面積", permitArea(document, siteMm2, false));
+  row("敷地面積", permitArea(document, siteMm2, false) + (siteOpen ? "（要確認）" : ""));
   // Short labels (the table sits beside a plan when the set asks for it: docs/131), the formulas in the note.
-  row("建蔽率", ratioCell(buildingKnown, buildingMm2, coverage));
-  row("容積率", ratioCell(ratioKnown, ratioMm2, far));
+  row("建蔽率", ratioCell(buildingKnown, buildingMm2, coverage, siteOpen));
+  row("容積率", ratioCell(ratioKnown, ratioMm2, far, siteOpen || roadOpen));
+  if (roadOpen) table.notes.push_back("要確認：容積率は、前面道路による限度（建築基準法第52条第2項）が定まらない。" + road.note + "。");
+  if (siteOpen) table.notes.push_back("要確認：2項道路の幅員が無いので、敷地面積から後退部分を引いていない。敷地 › 道路で幅員を入れます。");
   if (geometry->setbackMm2 > 0)  // lane draw5
     table.notes.push_back("敷地面積は、登録した敷地境界の輪郭 " + permitArea(document, geometry->outlineAreaMm2, false) +
                           " から法42条2項道路の後退部分 " + permitArea(document, geometry->setbackMm2, false) +
