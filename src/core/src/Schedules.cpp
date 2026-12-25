@@ -1699,6 +1699,10 @@ std::vector<PermitCheck> permitPlanChecks(const Document& document) {
       details += "\n形を直接変えた壁 " + std::to_string(row.unreadableWalls) + " 枚は壁として読んでいません。";
       attention = true;
     }
+    for (const std::string& why : row.unread) {  // lane lawsafe1
+      details += "\n" + why;
+      attention = true;
+    }
     // Lane houses2: cut as those papers write it (例題K: 71.22 here, 71.21 on them).
     // Lane persona3a (K-02): the floor area the tables and the 求積図 write beside the wall lines' area, and why they differ.
     if (row.legalKnown) {
@@ -5605,7 +5609,7 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
       if (!road.known) {
         out.push_back({item, "未入力", road.note + "。前面道路の幅員と用途地域から、容積率の限度を出します。", {}, true});
       } else if (!road.applies) {
-        out.push_back({item, "対象外", road.note, {}});
+        out.push_back({item, road.lengthOpen ? "要確認" : "対象外", road.note, {}, road.lengthOpen});  // lane lawsafe1: the length not given
       } else {
         const auto given = projectOutline(document);
         double designated = 0;
@@ -5639,6 +5643,7 @@ std::vector<PermitCheck> permitElevationChecks(const Document& document) {
           details += others.known ? "\n計画の容積率は出せません（敷地の境界・面積の表）。"
                                   : "\n計画の容積率は出せません（同一敷地の他の建築物の面積が未入力：計画概要の項目の「建築物」）。";
         }
+        if (state == "参考値内" && road.lengthOpen) state = "要確認";  // lane lawsafe1: a narrower road may be the one
         out.push_back({item, state, details, {}, state != "参考値内"});
       }
     }
@@ -6492,7 +6497,9 @@ std::vector<PermitCheck> permitSiteChecks(const Document& document) {
       }
       details += "\n確認資料 " + road.source;
     }
-    out.push_back({"道路・接道", partial ? "入力不足" : "入力済み", details, {}, partial});
+    const std::string touching = roadContactIssue(roads);  // lane lawsafe1
+    if (!touching.empty()) details += "\n" + touching;
+    out.push_back({"道路・接道", partial ? "入力不足" : !touching.empty() ? "要確認" : "入力済み", details, {}, partial || !touching.empty()});
   }
   if (!site->ground) {
     out.push_back({"接地外周・高さ", "未入力", "建物の接地外周を選び、基準点と測点の高さを入力します。", {}, true});
@@ -7342,6 +7349,19 @@ std::vector<gp_Pnt> grownOutline(std::vector<gp_Pnt> p, std::vector<double> offs
 }
 }  // namespace
 
+// Lane lawsafe1: walls (over 1,500: not a parapet) standing on a numbered floor, or going up through it where it has a slab.
+// Called where they close nothing: a storey whose floor area is not read.
+static bool wallsStandOn(const Document& document, const FloorLevel& level, bool slab) {
+  if (floorLevelStorey(level.name) == 0 || atticFloorLevel(document, level)) return false;
+  for (const Object& o : document.objects()) {
+    if (attribute(o, "kind") != "wall" || o.shape.IsNull()) continue;
+    const Bnd_Box box = geom::exactBounds(document.worldShape(o));
+    if (box.IsVoid() || box.CornerMax().Z() - std::max(box.CornerMin().Z(), level.elevation) <= 1500.0) continue;
+    if (box.CornerMin().Z() <= level.elevation + 300.0 && (slab || box.CornerMin().Z() >= level.elevation - 100.0)) return true;
+  }
+  return false;
+}
+
 static AreaTable measureAreas(const Document& document, detail::AreaGeometry* evidence = nullptr) {
   AreaTable out;
   const RoomSchedule rooms = roomSchedule(document);
@@ -7394,6 +7414,16 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     return inside;
   };
   bool stairsArriving = false;
+  // Lane lawsafe1: a room at a height that is no storey's (a garage on GL, a sunken floor) belongs to the floor level within
+  // 1 m of it (the nearest), unless its own level is a row.
+  const auto standsOn = [&](const RoomRow& r, const FloorLevel& level) {
+    if (r.level == level.name) return true;
+    if (isFloorLevelName(r.level) || !isFloor(level)) return false;
+    if (!r.level.empty() && std::any_of(out.rows.begin(), out.rows.end(), [&](const AreaRow& a) { return a.level == r.level; })) return false;
+    const double apart = std::abs(level.elevation - r.at.Z());
+    return apart <= 1000.0 && std::none_of(levels.begin(), levels.end(), [&](const FloorLevel& l) {
+      return isFloor(l) && std::abs(l.elevation - r.at.Z()) < apart - 1e-6; });
+  };
   for (const FloorLevel& level : levels) {
     if (&storeyOf(level) != &level) continue;
     if (!levelIsStorey(levels, level)) continue;  // docs/295: 基礎天端, 桁天端 ... are not storeys
@@ -7447,7 +7477,9 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
           row.slabArea += std::abs(twice) / 2;
         }
     }
-    if (row.regions == 0 && row.rooms == 0 && row.slabs == 0 && row.unreadableWalls == 0) continue;
+    const bool openWalls = row.regions == 0 && row.unreadableWalls == 0 && wallsStandOn(document, level, row.slabs > 0);  // lane lawsafe1
+    if (openWalls) row.unread.push_back("壁は立っているが閉じていないので、床面積は未評価。壁の端をつなぎます。");
+    if (row.regions == 0 && row.rooms == 0 && row.slabs == 0 && row.unreadableWalls == 0 && !openWalls) continue;
     row.regionsWithoutRoom = std::max(0, row.regions - row.rooms);
     // 床面積 (令 2 条 1 項 3 号, docs/141): within the wall lines, where there is a floor.
     std::vector<TopoDS_Shape> enclosedParts;
@@ -7540,7 +7572,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
         for (const auto& outline : Modeler::enclosedOutlines(document, level.elevation)) {
           std::vector<std::string> names;
           for (const RoomRow& r : rooms.rows) {
-            if (!r.counted || r.level != level.name || namedAsVoid(r.name)) continue;
+            if (!r.counted || !standsOn(r, level) || namedAsVoid(r.name)) continue;
             if (insideOutline(outline, r.at)) names.push_back(r.name);
           }
           if (names.empty()) continue;
@@ -7571,7 +7603,7 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
           row.voidArea = areaOf(enclosedSlice) - row.legalFloor;
         }
       }
-    } else if (row.unreadableWalls == 0) {
+    } else if (row.unreadableWalls == 0 && !openWalls) {
       // No walls enclose anything on this storey (a floor only, a roof deck): no floor area.
       row.legalKnown = true;
       row.legalFloor = 0.0;
@@ -7581,12 +7613,36 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     if (evidence && enclosedSlice) evidence->floors[level.name].enclosed = *enclosedSlice;
     out.rows.push_back(std::move(row));
   }
+  // Lane lawsafe1: walls that do not close make a storey only beside one that does (else nothing is read: no rows, as before).
+  if (std::none_of(out.rows.begin(), out.rows.end(), [](const AreaRow& r) { return r.regions > 0; }))
+    out.rows.erase(std::remove_if(out.rows.begin(), out.rows.end(), [](const AreaRow& r) {
+                     return r.regions == 0 && r.rooms == 0 && r.slabs == 0 && r.unreadableWalls == 0; }), out.rows.end());
+  // A room at no storey's height and within 1 m of none (中2階): a floor the storeys' areas do not hold.
+  for (const RoomRow& r : rooms.rows) {
+    if (!r.counted || namedAsVoid(r.name)) continue;
+    if (std::any_of(out.rows.begin(), out.rows.end(), [&](const AreaRow& a) { return a.level == r.level || std::abs(a.elevation - r.at.Z()) < 1.0; })) continue;
+    if (std::any_of(levels.begin(), levels.end(), [&](const FloorLevel& l) {
+          if (l.name == r.level && atticFloorLevel(document, l)) return true;
+          if (!standsOn(r, l)) return false;
+          const auto outlines = Modeler::enclosedOutlines(document, l.elevation);
+          return std::any_of(outlines.begin(), outlines.end(), [&](const std::vector<gp_Pnt>& at) { return insideOutline(at, r.at); });
+        })) continue;
+    const AtticStorages lofts = atticStoragesOf(document);
+    if (std::any_of(lofts.items.begin(), lofts.items.end(), [&](const AtticStorage& s) { return std::abs(s.floorZ - r.at.Z()) <= 50.0; })) continue;
+    AreaRow* under = nullptr;
+    for (AreaRow& a : out.rows)
+      if (a.enclosedKnown && (!under || (a.elevation <= r.at.Z() && a.elevation > under->elevation))) under = &a;
+    if (!under) continue;
+    under->legalKnown = false;
+    under->unread.push_back("室「" + r.name + "」の床が、どの階の高さでもない（中2階など）ので、床面積は未評価。その床の高さに階（FL）を作ります。");
+  }
   AreaRow loose;  // rooms whose marker is at no level's height
   addRooms(loose, "");
   if (loose.rooms > 0) out.rows.push_back(std::move(loose));
   // docs/163: balconies. Floor area only where the person said "count": added to the storey
   // whose level is at the balcony's floor.
   int balconiesLoose = 0, balconiesInBuilding = 0, balconiesOnPosts = 0;
+  bool balconyReshaped = false;  // lane lawsafe1
   for (const Object& o : document.objects()) {
     if (attribute(o, "kind") != "balcony") continue;
     const nlohmann::json b = nlohmann::json::parse(attribute(o, "balcony"), nullptr, false);
@@ -7594,6 +7650,27 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     const double area = b.value("plan_area", b.value("width", 0.0) * b.value("depth", 0.0));  // docs/168: an L's own area
     ++out.balconies;
     out.balconyArea += area;
+    // Lane lawsafe1: stretched by hand since it was made (its box is not the one it was made with): its sizes are not its own.
+    if (b.contains("min") && b.contains("max") && !o.shape.IsNull()) {
+      const Bnd_Box now = geom::exactBounds(document.worldShape(o));
+      const auto made = [&](int k) { return b.at("max")[k].get<double>() - b.at("min")[k].get<double>(); };
+      bool other = false;
+      if (!now.IsVoid()) {  // turned a quarter it is still the same
+        const gp_XYZ is = now.CornerMax().XYZ() - now.CornerMin().XYZ();
+        other = std::abs(is.Z() - made(2)) > 1.0 || std::abs(std::min(is.X(), is.Y()) - std::min(made(0), made(1))) > 1.0 ||
+                std::abs(std::max(is.X(), is.Y()) - std::max(made(0), made(1))) > 1.0;
+      }
+      if (other) {
+        balconyReshaped = true;
+        AreaRow* storey = nullptr;
+        for (AreaRow& r : out.rows)
+          if (r.enclosedKnown && (!storey || std::abs(r.elevation - b.value("top", 0.0)) < std::abs(storey->elevation - b.value("top", 0.0)))) storey = &r;
+        if (storey) {
+          storey->legalKnown = false;
+          storey->unread.push_back(o.name + "：形を手で変えたので、床面積・建築面積は未評価。元に戻し、寸法を変えて作り直します。");
+        }
+      }
+    }
     const std::string how = b.value("floor_area", std::string());
     if (how == "exclude") ++out.balconiesExcluded;
     double counted = how == "count" ? area : 0.0;
@@ -7717,6 +7794,29 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
   std::vector<TopoDS_Shape> plan = storeyPlans;
   bool eavesUnknown = false;
   int eaves = 0;
+  // Lane lawsafe1 (令2条1項2号「外壁又はこれに代わる柱の中心線」): a car port: posts under the roof outside the storeys' plan, and
+  // less than half of its outline over that plan. A main roof running out over a porch's posts is not one.
+  std::vector<std::string> carports;
+  const auto carport = [&](const std::vector<gp_Pnt>& outline) {
+    if (!storeysJoined) return false;  // no storey read: the building area stays not known
+    const bool posts = std::any_of(document.objects().begin(), document.objects().end(), [&](const Object& c) {
+      const std::string kind = attribute(c, "kind");
+      if ((kind != "column" && kind != "through_column") || c.shape.IsNull()) return false;
+      const Bnd_Box box = document.worldBounds(c);
+      if (box.IsVoid() || box.CornerMax().Z() - box.CornerMin().Z() < 1500.0) return false;
+      const double x = (box.CornerMin().X() + box.CornerMax().X()) / 2, y = (box.CornerMin().Y() + box.CornerMax().Y()) / 2;
+      bool under = false, inside = false;
+      for (const double dx : {-200.0, 0.0, 200.0})
+        for (const double dy : {-200.0, 0.0, 200.0}) under |= insideOutline(outline, gp_Pnt(x + dx, y + dy, 0.0));
+      if (!under) return false;
+      for (const double dx : {-200.0, 0.0, 200.0})
+        for (const double dy : {-200.0, 0.0, 200.0}) inside |= inBuilding(x + dx, y + dy);
+      return !inside;
+    });
+    if (!posts) return false;
+    const double whole = areaOf(slice(outline));
+    return whole > 0.0 && overlapWith({outline}, storeysJoined) < whole / 2;
+  };
   for (const Object& o : document.objects()) {
     if (attribute(o, "kind") != "roof") continue;
     const nlohmann::json spec = nlohmann::json::parse(attribute(o, "roof_spec"), nullptr, false);
@@ -7741,6 +7841,11 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
         if (one.is_object() && one.contains("side") && one.contains("eave")) own[one.at("side").get<int>()] = one.at("eave").get<double>();
     double furthest = std::max(eave, verge);
     for (const auto& [side, out] : own) furthest = std::max(furthest, out);
+    if (carport(outline))
+      if (const auto s = slice(outline)) {
+        plan.push_back(*s);
+        carports.push_back(o.name);
+      }
     if (furthest < 1000.0) continue;  // nothing 1 m out or more
     const std::size_t n = outline.size();
     auto dir = [&](std::size_t i) { return gp_Vec(outline[i], outline[(i + 1) % n]).Normalized(); };
@@ -7834,7 +7939,9 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
   if (const auto all = joined(plan)) {
     out.buildingArea = areaOf(all);
     // Lane codereview3: nor with a wall that cannot be read (its storey's plan is not all there).
-    out.buildingKnown = !eavesUnknown && std::none_of(out.rows.begin(), out.rows.end(), [](const AreaRow& r) { return r.unreadableWalls > 0; });
+    // Lane lawsafe1: nor with walls that do not close, or a balcony reshaped by hand.
+    out.buildingKnown = !eavesUnknown && !balconyReshaped && std::none_of(out.rows.begin(), out.rows.end(), [](const AreaRow& r) {
+      return r.unreadableWalls > 0 || (r.regions == 0 && !r.unread.empty()); });
     if (evidence) {
       evidence->building = *all;
       if (const auto storeys = joined(storeyPlans)) evidence->storeys = *storeys;
@@ -7847,6 +7954,13 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     std::string names;
     for (const auto& n : noSlab) names += (names.empty() ? "" : "・") + n;
     out.legalNotes.push_back(names + "：床（スラブ）が無いので、壁で囲まれた所を全部床として数えた。");
+  }
+  for (const AreaRow& r : out.rows)  // lane lawsafe1
+    for (const std::string& why : r.unread) out.legalNotes.push_back("要確認：" + r.level + "：" + why);
+  if (!carports.empty()) {
+    std::string names;
+    for (const auto& n : carports) names += (names.empty() ? "" : "・") + n;
+    out.legalNotes.push_back(names + "：外の柱で支える屋根なので、屋根を受ける線で囲まれた所を建築面積に入れた。高い開放性の扱い（同 2 号ただし書）と床面積は要確認。");
   }
   if (!noWalls.empty()) {
     std::string names;
@@ -7914,6 +8028,21 @@ static AreaTable measureAreas(const Document& document, detail::AreaGeometry* ev
     out.ratioParts.push_back(part);
   }
   out.ratioKnown = everyKnown && unreadRooms.empty();
+  // Lane lawsafe1: a 小屋裏物置 that stage 3 takes as a storey (over 1.4 m, or half the storey's floor area or more: 住指発第682号)
+  // is a floor the total does not hold.
+  {
+    const AtticStorages lofts = atticStoragesOf(document);
+    for (const AreaRow& r : out.rows) {
+      double sum = 0.0;
+      bool high = false;
+      for (const AtticStorage& s : lofts.items)
+        if (s.level == r.level) sum += s.countedM2(), high |= s.hMax > 1400.0 + 1e-6;
+      if (sum <= 0.0 || (!high && (!r.legalKnown || sum < permitAreaValue(document, r.legalFloor) / 2 - 1e-9))) continue;
+      out.ratioKnown = false;
+      out.legalNotes.push_back("要確認：" + r.level + " の小屋裏物置は階として扱う大きさなのに、延べ面積に入っていない。"
+                               "高さ 1.4 m 以下・その階の床面積の 1/2 未満にするか、階として作ります。");
+    }
+  }
   for (const AreaTable::RatioPart& part : out.ratioParts)  // A4-4: no use, no limit: not evaluated
     if (part.code == "basement_dwelling" && out.dwelling.state != "算出") out.ratioKnown = false;
   out.ratioTotal = out.legalTotal;
@@ -9026,7 +9155,8 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                             ? "指定した敷地境界の輪郭の面積 " + number(geometry->outlineAreaMm2 / 1e6, 3) + " m² から、法42条2項道路の道路後退線と道路の間 " +
                                   number(geometry->setbackMm2 / 1e6, 3) + " m² を除いた面積（令第2条第1項第1号ただし書）。" + kSecondRoadSetbackNote +
                                   "。確認資料 " + site->source
-                            : "指定した敷地境界の輪郭の面積。確認資料 " + site->source});
+                            : (setbackNotTaken(*site) ? std::string("要確認：2項道路の幅員が無く、後退部分を引いていない。") : std::string()) +
+                                  "指定した敷地境界の輪郭の面積。確認資料 " + site->source});
     } else {
       t.rows.push_back({"敷地面積", missing, "敷地境界を登録します"});
     }

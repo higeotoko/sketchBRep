@@ -104,6 +104,9 @@ TEST_F(DraftFix2, TheFinishScheduleAndTheAreaTableAreFilledIn) {
   // The area table: the site's area, the plan's ratios against the designated ones, one unit (m²).
   const std::string site = ok("create_polygon", {{"points", {{-2000, -2000, 0}, {8000, -2000, 0}, {8000, 6000, 0}, {-2000, 6000, 0}}}})["id"];
   ok("set_site_boundary", {{"outline", site}, {"source", "架空の測量図"}});
+  // Lane lawsafe1: 「≦ 200 %」 only with the road's limit known (法第52条第2項): 8 m × 4/10 = 320 %, the 指定 is the smaller.
+  ok("set_site_road", {{"start", {-2000, -2000, 0}}, {"end", {8000, -2000, 0}}, {"width_m", 8.0}, {"frontage_m", 10.0}, {"kind", "法42条1項1号道路"}, {"source", "架空の道路台帳"}});
+  ok("set_site_height_conditions", {{"zone", "residential_1"}, {"district", "none"}, {"source", "架空の都市計画図"}});
   ok("set_project_outline", {{"items", {{"designated_coverage", "60"}, {"designated_far", "200"}}}});
   const draw::Table areas = scheduleTable(m.document(), 2);
   const auto row = [&](const std::string& label) -> std::vector<std::string> {

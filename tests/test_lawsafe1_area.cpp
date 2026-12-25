@@ -182,6 +182,30 @@ TEST_F(LawSafe1Area, ARoofOnPostsIsInTheBuildingArea) {
   EXPECT_TRUE(!t.buildingKnown || t.buildingArea > house + 14.9e6) << t.buildingArea / 1e6 << " of " << house / 1e6 << " + 15";
 }
 
+// A7: the main roof running out over a porch's post is no car port: the building area stays the walls'.
+TEST_F(LawSafe1Area, AMainRoofOverAPorchPostIsNotACarPort) {
+  levels({{"1FL", 0}});
+  box(0, 0, 7280, 3640, 0);
+  const double house = areaTable(m.document()).buildingArea;
+  ok("create_member", {{"section", {{"kind", "rectangle"}, {"width", 105}, {"depth", 105}}}, {"start", {7280, -1365, 0}}, {"length", 2700}, {"role", "column"}, {"material_class", "timber"}});
+  ok("create_roof", {{"outline", {{0, -1365}, {7280, -1365}, {7280, 3640}, {0, 3640}}}, {"kind", "shed"}, {"height", 2700}, {"pitch", 1}, {"eave", 600}, {"gable_eave", 300}});
+  const AreaTable t = areaTable(m.document());
+  EXPECT_TRUE(t.buildingKnown);
+  EXPECT_NEAR(t.buildingArea, house, 1.0);
+}
+
+// A4: a room 1.5 m over 1FL and under 2FL (中2階): no storey holds its floor.
+TEST_F(LawSafe1Area, ARoomBetweenTwoStoreysIsNotLeftOut) {
+  levels({{"1FL", 0}, {"2FL", 3000}});
+  box(0, 0, 7280, 3640, 0);
+  box(0, 0, 7280, 3640, 3000);
+  ok("create_room", {{"at", {2700, 1800}}, {"base", 0}, {"name", "居間"}});
+  ASSERT_TRUE(legalFloorKnown(areaTable(m.document())));
+  ok("create_room", {{"at", {2700, 1800}}, {"base", 1500}, {"name", "書斎"}});
+  EXPECT_FALSE(legalFloorKnown(areaTable(m.document())));
+  EXPECT_TRUE(row(permitPlanChecks(m.document()), "1FL の平面").attention);
+}
+
 // A8: 4000 given as metres (it is millimetres): refused; it read as a road of 12 m or more, 「対象外」.
 TEST_F(LawSafe1Area, ARoadFourKilometresWideIsRefused) {
   siteOf(10000, 12000);

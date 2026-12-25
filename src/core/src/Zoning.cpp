@@ -148,7 +148,7 @@ std::optional<Boundary> boundaryOf(const Document& document) {
       const auto same = [](const gp_Pnt& u, const gp_Pnt& v) { return std::hypot(u.X() - v.X(), u.Y() - v.Y()) < 1.0; };
       if (!r.road || !((same(p, r.edge[0]) && same(q, r.edge[1])) || (same(p, r.edge[1]) && same(q, r.edge[0])))) continue;
       road = true;
-      if (r.road->widthMm > 0 && r.road->widthMm < 4000.0 && r.road->kind.find("2項") != std::string::npos)
+      if (r.road->widthMm > 0 && r.road->widthMm < 4000.0 && secondParagraphRoad(r.road->kind))
         inset = 2000.0 - r.road->widthMm / 2;
     }
     double dx = q.X() - p.X(), dy = q.Y() - p.Y();
@@ -530,7 +530,7 @@ RoadFloorAreaRatio roadFloorAreaRatio(const Document& document) {
   bool unknown = false, counted4 = false, anyLength = false;
   const auto widthOf = [](const SiteRoad& r) {
     const double w = r.widthMm / 1000.0;
-    return w > 0 && w < 4.0 && r.kind.find("2項") != std::string::npos ? 4.0 : w;
+    return w > 0 && w < 4.0 && secondParagraphRoad(r.kind) ? 4.0 : w;
   };
   for (const SiteRoad* r : roads) {
     if (r->widthMm <= 0) {
@@ -545,7 +545,8 @@ RoadFloorAreaRatio roadFloorAreaRatio(const Document& document) {
   double wider = 0;  // the widest of those left out
   for (const SiteRoad* r : left) wider = std::max(wider, widthOf(*r));
   // The widest is taken though its length is not given: with a second road the answer may turn on it.
-  const std::string length = anyLength && roads.size() > 1 ? "。要確認：いちばん広い道路の接する長さが未入力（2 m 以上接している物として）" : "";
+  out.lengthOpen = anyLength && roads.size() > 1;
+  const std::string length = out.lengthOpen ? "。要確認：いちばん広い道路の接する長さが未入力（2 m 以上接している物として）" : "";
   if (out.widthM >= 12.0) {  // the widest is 12 m or more: the paragraph is not applied, whatever the others are
     out.known = true;
     out.note = "前面道路の幅員 " + fixed(out.widthM, 2) + " m（12 m 以上）：第52条第2項は掛かりません" + length + "。" + source;
@@ -638,7 +639,11 @@ std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document
         byRoad = true;
       }
     }
-    const auto cell = [&](const std::string& limit, std::optional<double> actual, const char* word = "指定") {
+    // Lane lawsafe1: the limit (or the site's area) not worked out: no 「≦」 against the 指定.
+    const bool roadOpen = (!road.known || road.lengthOpen) && !far.empty();
+    const auto& site = document.settings().siteBoundary;
+    const bool siteOpen = site && setbackNotTaken(*site);
+    const auto cell = [&](const std::string& limit, std::optional<double> actual, const char* word, bool open) {
       double l = 0;
       try {
         l = limit.empty() ? 0 : std::stod(limit);
@@ -647,7 +652,7 @@ std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document
       const std::string plan = actual ? fixed(*actual, 2) + " %" : "未計算";
       if (limit.empty()) return plan + "（" + word + " " + missing + "）";
       const std::string designated = (l > 0 ? ratioLimitText(l) : limit) + " %";
-      if (!actual || !(l > 0)) return plan + "（" + word + " " + designated + "）";
+      if (!actual || !(l > 0) || (open && *actual <= l + 1e-9)) return plan + "（" + word + " " + designated + "）";
       return plan + (*actual <= l + 1e-9 ? " ≦ " : " ＞ ") + designated;
     };
     std::string basis = coverage.empty() || far.empty() ? "指定は未入力：計画概要に入れる"
@@ -658,7 +663,10 @@ std::vector<std::vector<std::string>> zoningOutlineRows(const Document& document
     if (byRoad && coveragePercent && floorAreaRatioPercent) basis = "面積 ÷ 敷地面積。容積率の限度は法第52条第2項（道路の幅員）";
     else if (byRoad) basis += "。容積率の限度は法第52条第2項（道路の幅員）";
     if (byRoad && !road.otherReading.empty()) basis += "。要確認：道路の数え方";  // lane codereview3: the 「道路」 row says which
-    rows.push_back({"建蔽率／容積率（計画と指定）", cell(coverage, coveragePercent) + "／" + cell(far, floorAreaRatioPercent, byRoad ? "限度" : "指定"), basis});
+    if (roadOpen) basis += "。要確認：前面道路による容積率の限度（法第52条第2項）が定まらない";
+    if (siteOpen) basis += "。要確認：2項道路の幅員が無く、敷地面積から後退部分を引いていない";
+    rows.push_back({"建蔽率／容積率（計画と指定）",
+                    cell(coverage, coveragePercent, "指定", siteOpen) + "／" + cell(far, floorAreaRatioPercent, byRoad ? "限度" : "指定", siteOpen || roadOpen), basis});
   }
   const ShadowRegulationResult shadow = shadowRegulationCheck(document);
   const ShadowMeasure& m = shadow.measure;

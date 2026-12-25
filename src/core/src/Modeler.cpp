@@ -5539,6 +5539,9 @@ Status Modeler::setSiteRoad(const std::array<gp_Pnt, 2>& edge, SiteRoad road, bo
   if (road.source.empty() || !std::isfinite(road.widthMm) || !std::isfinite(road.frontageMm) ||
       road.widthMm < 0 || road.frontageMm < 0 || (road.surfaceZ && !std::isfinite(*road.surfaceZ)))
     return Status::failure("道路の根拠と、確認できた寸法を入力します");
+  // Lane lawsafe1: millimetres given for metres (4000 m read as 「12 m 以上」, 法第52条第2項 not applied).
+  if (road.widthMm > 200e3 || road.frontageMm > 10000e3)
+    return Status::failure("道路の幅員は 200 m まで、接道長は 10,000 m までです。単位（m）を確かめて入れ直します");
   const auto& boundary = document_.settings().siteBoundary;
   if (!boundary) return Status::failure("先に敷地境界を指定します");
   const auto geometry = document_.siteBoundaryGeometry(boundary->outline);

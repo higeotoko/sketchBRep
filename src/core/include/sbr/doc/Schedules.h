@@ -692,6 +692,9 @@ struct AreaRow {
   // this storey and the stairs arriving at it); every enclosed part when the storey has no slab.
   bool legalKnown = false;
   double legalFloor = 0.0;  // mm2
+  // Lane lawsafe1: why the floor area is not known though something stands there (walls that do not close, a room at no
+  // storey's height, a balcony reshaped by hand), each with what to do.
+  std::vector<std::string> unread;
   // Lane persona3a (K-02): rooms standing where the storey (which has floors elsewhere) has no floor at all: counted as
   // floor, as a storey without any floor is (the same rule on every storey), and said to be looked at; their names and
   // the area so counted (mm2). voidArea: the rest within the wall lines without floor (吹抜け), not counted (mm2).

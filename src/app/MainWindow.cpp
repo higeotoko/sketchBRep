@@ -9349,6 +9349,7 @@ void MainWindow::showSiteRoadDialog() {
   kindNote->setWordWrap(true);
   form->addRow(kindNote);
   auto* width = addLength(tr("幅員"), "siteRoadWidth", road.widthMm);
+  if (road.widthMm <= 200e3) width->setMaximum(200);  // lane lawsafe1: as Modeler::setSiteRoad
   auto* frontage = addLength(tr("接道長（確認した値）"), "siteRoadFrontage", road.frontageMm);
   // Lane auditfix1 (審査 A-3): the road surface's height at its centre (model Z), written on the site plan and the sections.
   auto* surface = new QLineEdit(road.surfaceZ ? QString::number(*road.surfaceZ, 'g', 10) : QString());

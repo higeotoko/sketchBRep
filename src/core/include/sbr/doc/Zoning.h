@@ -99,6 +99,7 @@ struct RoadFloorAreaRatio {
   // Lane codereview3: a wider road touches the site by less than 2 m. The paragraph does not say whether it is a 前面道路 (the 第三面's
   // note counts 2 m or more only): the smaller limit is given, and the other reading's with 要確認.
   std::string otherReading;                // empty: there is one reading
+  bool lengthOpen = false;                 // lane lawsafe1: the widest road's 接する長さ not given beside another road: the answer may turn on it
   std::optional<double> otherPercent;      // its limit (none: 12 m or more, the paragraph is not applied)
 };
 RoadFloorAreaRatio roadFloorAreaRatio(const Document& document);

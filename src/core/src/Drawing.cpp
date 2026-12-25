@@ -2163,7 +2163,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           // the centre line on the site's side, in the boundary's pen (it becomes the road's boundary), with
           // the 2,000 from the centre line. The one-sided case (a cliff or river opposite: 4 m from the far
           // side) is not known from the input and is not drawn.
-          if (road.widthMm < 4000.0 && road.kind.find("2項") != std::string::npos) {
+          if (road.widthMm < 4000.0 && secondParagraphRoad(road.kind)) {
             const double across = road.widthMm / 2 - 2000.0;  // negative: inside the site
             view.items.push_back(line(Pen::Boundary, proj.uv(at(a, across, 0)), proj.uv(at(b, across, 0))));
             DimensionMark fromCentre;
@@ -4962,7 +4962,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             };
             upright(0, Pen::Boundary, "道路境界線");
             upright(road.widthMm, Pen::Boundary, "道路境界線（向かい側）");  // lane hdraw (#19): which of the two
-            const bool setback = road.widthMm < 4000.0 && road.kind.find("2項") != std::string::npos;
+            const bool setback = road.widthMm < 4000.0 && secondParagraphRoad(road.kind);
             if (setback) {
               upright(road.widthMm / 2 - 2000.0, Pen::Boundary, "道路後退線");
               upright(road.widthMm / 2 + 2000.0, Pen::Boundary, "道路後退線");
