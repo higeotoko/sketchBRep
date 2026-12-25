@@ -10,7 +10,6 @@
      "check_scope_unanswered": 1,
      "insulation_over_layer": 1,
      "kitchen_on_earth_floor": 1,
-     "leader_off_target": 1,
      "line_through_text": 1,
      "opening_over_column": 1,
      "other_law_unanswered": 1,
@@ -81,10 +80,10 @@
      "8": {
       "入力済み": 3,
       "参考": 2,
-      "参考値内": 4,
+      "参考値内": 3,
       "形の上で支えあり": 1,
       "未判定": 1,
-      "未評価": 1
+      "未評価": 2
      },
      "9": {
       "入力済み": 6,
@@ -106,8 +105,8 @@
       "入力なし": 1,
       "入力済み": 1,
       "未評価": 1,
-      "残り 1": 4,
-      "残り 2": 2,
+      "残り 1": 3,
+      "残り 2": 3,
       "残りなし": 4
      },
      "12": {
@@ -133,7 +132,6 @@
      "line_through_text": 1,
      "other_law_unanswered": 1,
      "passage_guide": 1,
-     "scale_mismatch": 1,
      "statement_missing": 1
     },
     "wall_quantity": {
@@ -201,10 +199,10 @@
      "8": {
       "入力済み": 3,
       "参考": 2,
-      "参考値内": 3,
+      "参考値内": 2,
       "形の上で支えあり": 1,
       "未判定": 1,
-      "未評価": 2
+      "未評価": 3
      },
      "9": {
       "入力済み": 6,
@@ -227,7 +225,8 @@
       "入力済み": 1,
       "未評価": 1,
       "残り 1": 3,
-      "残り 2": 2,
+      "残り 2": 1,
+      "残り 3": 1,
       "残りなし": 5
      },
      "12": {
@@ -245,14 +244,13 @@
     "errors": {},
     "error_texts": [],
     "warnings": {
-     "beam_over": 6,
+     "beam_over": 5,
      "bolt_in_passage": 1,
      "check_scope_unanswered": 1,
      "insulation_over_layer": 1,
      "line_through_text": 1,
      "other_law_unanswered": 1,
      "passage_guide": 1,
-     "scale_mismatch": 1,
      "statement_missing": 1
     },
     "wall_quantity": {
@@ -319,8 +317,8 @@
      "8": {
       "入力済み": 3,
       "参考": 2,
-      "参考値を外れる": 1,
-      "参考値内": 3,
+      "参考値を外れる": 2,
+      "参考値内": 2,
       "形の上で支えあり": 1,
       "未判定": 1,
       "未評価": 1
@@ -346,7 +344,8 @@
       "入力済み": 1,
       "未評価": 1,
       "残り 1": 2,
-      "残り 2": 2,
+      "残り 2": 1,
+      "残り 3": 1,
       "残りなし": 6
      },
      "12": {
@@ -371,7 +370,6 @@
      "height_ground_differs": 1,
      "insulation_over_layer": 1,
      "other_law_unanswered": 1,
-     "small_text": 1,
      "statement_missing": 2
     },
     "wall_quantity": {
@@ -488,7 +486,6 @@
      "height_ground_differs": 1,
      "insulation_over_layer": 1,
      "other_law_unanswered": 1,
-     "small_text": 1,
      "statement_missing": 2
     },
     "wall_quantity": {
@@ -557,9 +554,9 @@
       "入力済み": 4,
       "参考": 2,
       "参考値を外れる": 1,
-      "参考値内": 3,
+      "参考値内": 2,
       "形の上で支えあり": 1,
-      "未評価": 1
+      "未評価": 2
      },
      "9": {
       "入力済み": 6,
@@ -581,8 +578,8 @@
       "入力なし": 1,
       "入力済み": 1,
       "未評価": 1,
-      "残り 1": 4,
-      "残り 2": 1,
+      "残り 1": 3,
+      "残り 2": 2,
       "残りなし": 5
      },
      "12": {
@@ -608,7 +605,6 @@
      "floor_over_level": 1,
      "height_ground_differs": 1,
      "insulation_over_layer": 1,
-     "leader_off_target": 1,
      "other_law_unanswered": 1,
      "passage_guide": 1,
      "smoke_handling_missing": 2,
@@ -742,7 +738,6 @@
      "floor_over_level": 1,
      "height_ground_differs": 1,
      "insulation_over_layer": 1,
-     "leader_off_target": 1,
      "other_law_unanswered": 1,
      "passage_guide": 1,
      "smoke_handling_missing": 2,
@@ -882,7 +877,6 @@
      "check_scope_out": 1,
      "column_in_passage": 1,
      "daylight_factor_differs": 1,
-     "line_through_text": 2,
      "other_law_unanswered": 1,
      "passage_guide": 1,
      "roof_edge_unsupported": 1,
@@ -1009,7 +1003,6 @@
      "check_scope_out": 1,
      "column_in_passage": 1,
      "daylight_factor_differs": 1,
-     "line_through_text": 2,
      "other_law_unanswered": 1,
      "passage_guide": 1,
      "roof_edge_unsupported": 1,
@@ -1128,8 +1121,7 @@
     "errors": {},
     "error_texts": [],
     "warnings": {
-     "leader_off_target": 1,
-     "line_through_text": 4,
+     "line_through_text": 2,
      "statement_missing": 2
     },
     "wall_quantity": {
@@ -1229,8 +1221,7 @@
     "errors": {},
     "error_texts": [],
     "warnings": {
-     "leader_off_target": 1,
-     "line_through_text": 4,
+     "line_through_text": 2,
      "statement_missing": 2
     },
     "wall_quantity": {
@@ -1406,11 +1397,11 @@
      "8": {
       "入力済み": 3,
       "参考": 2,
-      "参考値内": 3,
+      "参考値内": 1,
       "対象外": 1,
       "形の上で支えあり": 1,
       "未判定": 1,
-      "未評価": 1
+      "未評価": 3
      },
      "9": {
       "入力済み": 6,
@@ -1430,7 +1421,8 @@
       "なし": 1,
       "入力済み": 1,
       "未評価": 1,
-      "残り 1": 6,
+      "残り 1": 5,
+      "残り 3": 1,
       "残りなし": 4
      },
      "12": {
@@ -1520,10 +1512,10 @@
      "8": {
       "入力済み": 4,
       "参考": 2,
-      "参考値内": 3,
+      "参考値内": 1,
       "対象外": 1,
       "形の上で支えあり": 1,
-      "未評価": 1
+      "未評価": 3
      },
      "9": {
       "入力済み": 6,
@@ -1544,7 +1536,8 @@
       "入力済み": 1,
       "未評価": 1,
       "残り 1": 4,
-      "残りなし": 6
+      "残り 2": 1,
+      "残りなし": 5
      },
      "12": {
       "保留": 1,
@@ -1637,10 +1630,10 @@
      "8": {
       "入力済み": 3,
       "参考": 2,
-      "参考値内": 3,
+      "参考値内": 2,
       "形の上で支えあり": 1,
       "未判定": 1,
-      "未評価": 2
+      "未評価": 3
      },
      "9": {
       "入力済み": 6,
@@ -1664,8 +1657,7 @@
       "入力済み": 1,
       "未評価": 1,
       "残り 1": 3,
-      "残り 2": 1,
-      "残り 3": 1,
+      "残り 3": 2,
       "残りなし": 5
      },
      "12": {
@@ -1758,10 +1750,10 @@
       "入力済み": 3,
       "参考": 2,
       "参考値を外れる": 1,
-      "参考値内": 3,
+      "参考値内": 2,
       "形の上で支えあり": 1,
       "未判定": 1,
-      "未評価": 1
+      "未評価": 2
      },
      "9": {
       "入力済み": 6,
@@ -1785,8 +1777,7 @@
       "入力済み": 1,
       "未評価": 1,
       "残り 1": 2,
-      "残り 2": 1,
-      "残り 3": 1,
+      "残り 3": 2,
       "残りなし": 6
      },
      "12": {
