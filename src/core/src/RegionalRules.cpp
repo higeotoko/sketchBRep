@@ -93,6 +93,18 @@ double toEdges(const std::vector<gp_Pnt>& poly, double x, double y) {
 
 bool has(const std::string& text, const char* word) { return text.find(word) != std::string::npos; }
 
+// Lane lawsafe1: a room of no kind (roomKinds() has no word of its name) that is plainly none slept in: by its name, its
+// daylight kind (居室でない) or its part of the floor area ratio (車庫・備蓄倉庫 …).
+bool plainlyNotSleptIn(const std::string& name, const RoomRow* row) {
+  if (namedAsVoid(name) || (row && (row->daylightKind == "none" || (!row->ratioPart.empty() && row->ratioPart != "basement_dwelling")))) return true;
+  if (has(name, "部屋")) return false;  // 「車庫の上の部屋」
+  for (const char* word : {"パントリー", "家事", "ユーティリティ", "ランドリー", "シューズ", "SIC", "SCL", "WCL", "クロゼット", "クローク", "食品庫", "土間",
+                           "ポーチ", "テラス", "バルコニー", "ベランダ", "物置", "車庫", "ガレージ", "床の間", "踏込", "板の間", "広縁", "縁側", "通路",
+                           "風除室", "機械室", "設備", "エレベーター", "パイプスペース", "店舗"})
+    if (has(name, word)) return true;
+  return name == "PS" || name == "EV" || name == "DS" || name == "CL";
+}
+
 }  // namespace
 
 std::vector<RoomCeiling> roomCeilings(const Document& document) {
@@ -153,6 +165,8 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
   if (evacuation >= 0)
     out.notes.push_back("避難階は " + storeys[evacuation].name +
                         " としました（地階でない一番下の階。直接地上へ通ずる出入口が別の階にある時は、要る所が変わります）。");
+  else if (storeys.empty())  // lane lawsafe1: the stairs were left out without a word
+    out.notes.push_back("階のレベル（1FL など）が無いので、階段の感知器は見ていません（未評価）。階のレベルを登録します。");
 
   struct Alarm {
     Modeler::DeviceInfo info;
@@ -184,7 +198,17 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
     bool noCeiling = false;          // docs/lanes/smallrules.md: the roof's underside is its ceiling
   };
   std::vector<Room> rooms;
+  // Lane lawsafe1: the rooms not looked at that may be slept in: said, and never a pass.
+  std::string open, unnamed;
   for (const RoomInfo& r : Modeler::roomsIn(document)) {
+    {
+      const auto it = rows.find(r.id);
+      const RoomRow* known = it == rows.end() ? nullptr : &it->second;
+      const RoomKind* kind = known ? findRoomKind(known->kind) : nullptr;
+      const std::string name = r.name.empty() ? "名前の無い室" : r.name;
+      if (!r.closed && (kind ? kind->habitable : !plainlyNotSleptIn(r.name, known))) open += (open.empty() ? "" : "・") + name;
+      if (r.closed && !kind && !plainlyNotSleptIn(r.name, known)) unnamed += (unnamed.empty() ? "" : "・") + name;
+    }
     if (!r.closed) continue;
     Room room{r, {}, storeyAt(storeys, r.at.Z()), false, std::nullopt, false};
     if (const auto it = rows.find(r.id); it != rows.end()) {
@@ -197,6 +221,10 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
     room.habitable = k && k->habitable;
     rooms.push_back(room);
   }
+  if (!open.empty())
+    out.notes.push_back("壁で閉じていない室（" + open + "）は、感知器が要るかを見ていません（未評価）。壁を閉じます。");
+  if (!unnamed.empty())
+    out.notes.push_back("室の種類が決まらない室（" + unnamed + "）は、寝る室かが分からず、感知器が要るかを見ていません（未評価）。室の種類を選びます。");
   const auto outline = [](const Room& r) -> const std::vector<gp_Pnt>& { return r.info.innerKnown && r.info.inner.size() >= 3 ? r.info.inner : r.info.centre; };
   const auto label = [&](const Room& r) {
     return (r.storey >= 0 ? storeys[r.storey].name + " " : std::string()) + r.info.name;

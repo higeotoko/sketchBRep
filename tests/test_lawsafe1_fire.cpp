@@ -158,6 +158,19 @@ TEST_F(LawSafe1Fire, RoomOfNoKindIsAskedAboutForTheAlarms) {
   EXPECT_NE(c.details.find("子供部屋"), std::string::npos) << c.details;
 }
 
+// FIRE-4: a name no word tells is asked about; one that is plainly none slept in is not (a finished house stays as it was).
+TEST_F(LawSafe1Fire, RoomNamedNoBedroomIsNotAskedAboutForTheAlarms) {
+  houseWithAlarms();
+  box(20000, 0, 23000, 3000, 3000);
+  const std::string room = ok("create_room", {{"at", {21500, 1500}}, {"base", 3000}, {"name", "パントリー"}})["id"];
+  EXPECT_EQ(doc::homeFireAlarmCheck(modeler.document()).state, "参考値内") << doc::homeFireAlarmCheck(modeler.document()).details;
+  ok("delete", {{"ids", json::array({room})}});
+  ok("create_room", {{"at", {21500, 1500}}, {"base", 3000}, {"name", "ゲストルーム"}});
+  const auto c = doc::homeFireAlarmCheck(modeler.document());
+  EXPECT_EQ(c.state, "要確認") << c.details;
+  EXPECT_NE(c.details.find("ゲストルーム"), std::string::npos) << c.details;
+}
+
 // FIRE-4: a bedroom without an alarm was asked about; one of its walls taken away, it was left out and the row passed.
 TEST_F(LawSafe1Fire, BedroomThatDoesNotCloseIsAskedAboutForTheAlarms) {
   houseWithAlarms();
