@@ -442,14 +442,14 @@ class Gui3 : public QObject {
     QCOMPARE(m.history().undoCount(), steps);  // the first point only
     click(vp, vp->toWidget(gp_Pnt(x, y1, whole.at.Z())));
     QVERIFY2(s.window.lastError().isEmpty(), qPrintable(s.window.lastError()));
-    type(static_cast<QWidget*>(s.window.measurementBox()), QStringLiteral("台所"));
+    type(static_cast<QWidget*>(s.window.measurementBox()), QStringLiteral("KITCHEN"));
     QCOMPARE(m.history().undoCount(), steps + 1);  // the line, the room and its name: one step
     double sum = 0;
     bool named = false;
     for (const auto& r : m.rooms()) {
       QVERIFY(r.closed && r.problem.empty());
       sum += r.centreArea;
-      named |= r.name == "台所" && r.openTo.size() == 1 && r.openTo[0].id == s.room;
+      named |= r.name == "KITCHEN" && r.openTo.size() == 1 && r.openTo[0].id == s.room;
     }
     QVERIFY(named);
     QVERIFY(std::abs(sum - whole.centreArea) < 1.0);

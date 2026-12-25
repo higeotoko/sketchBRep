@@ -149,6 +149,65 @@ TEST_F(RefBuild2, AHoleInsideASheetIsNotEvaluated) {
   EXPECT_TRUE(has(quantityWall(r.at("id")).at("reasons").dump(), "穴"));
 }
 
+// A 土台 across the wall runs through and the wall's own stops at its sides: the 受け材 at the foot goes on over it, and
+// every sheet is counted (the crossing 土台 was read as no 横架材 there).
+TEST_F(RefBuild2, TheFloorReceiverGoesOnOverACrossingSill) {
+  frame = make({{"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"storeys", 1}, {"module", M},
+                            {"interior_sills", json::array({{{"from", {0, 2}}, {"to", {6, 2}}}})}}}}).at("frame");
+  ok("set_wall_calculation",
+     {{"inputs", {{"height_m", 5}, {"co_designated", false}, {"wind_coefficient_cm_m2", 50}, {"input_basis", "計算テストの仮想入力"}, {"frame", frame},
+                  {"floors", json::array({{{"id", "1"}, {"name", "1階"}, {"area_m2", 19.9}, {"weight_kn", 40}, {"wind_x_m2", 12}, {"wind_y_m2", 12},
+                                           {"walls_complete", true}, {"plan", {{"x", {0, 6 * M}}, {"y", {0, 4 * M}}}}}})},
+                  {"walls", json::array()}}}});
+  const json r = add(board({2 * M, 0}, {2 * M, 4 * M}, "plywood_n50_150", "positive"));
+  ASSERT_EQ(r.value("preview", true), false) << r.at("refused").dump().substr(0, 2000);
+  int sheets = 0, received = 0;
+  for (const Object& o : m.document().objects()) {
+    if (of(o, "kind") != "wall_panel" || of(o, "bearing_wall") != r.at("id")) continue;
+    ++sheets;
+    received += of(o, "panel_floor_receiver") == "true";
+  }
+  EXPECT_GT(sheets, 2);
+  EXPECT_EQ(received, sheets) << r.value("panel_frame", json()).dump();
+}
+
+// Two 面材 walls meeting in an inside corner, both sheets on that corner's sides: refused once, saying which walls and that
+// the other side does; with one turned to its other side they do not meet.
+TEST_F(RefBuild2, SheetsMeetingInACornerAreToldOnce) {
+  frame = make({{"inputs", {{"x_bays", 6}, {"y_bays", 4}, {"storeys", 1}, {"module", M}}}}).at("frame");
+  ok("set_wall_calculation",
+     {{"inputs", {{"height_m", 5}, {"co_designated", false}, {"wind_coefficient_cm_m2", 50}, {"input_basis", "計算テストの仮想入力"}, {"frame", frame},
+                  {"floors", json::array({{{"id", "1"}, {"name", "1階"}, {"area_m2", 19.9}, {"weight_kn", 40}, {"wind_x_m2", 12}, {"wind_y_m2", 12},
+                                           {"walls_complete", true}, {"plan", {{"x", {0, 6 * M}}, {"y", {0, 4 * M}}}}}})},
+                  {"walls", json::array()}}}});
+  // the corner X1/Y1 of the outline, both sheets on the room's side
+  const json south = board({0, 0}, {2 * M, 0}, "plywood_n50_150", "inside");
+  const json r = ok("add_bearing_walls", {{"walls", {south, board({0, 0}, {0, 2 * M}, "plywood_n50_150", "inside")}}, {"preview", true}});
+  EXPECT_EQ(r.value("status", std::string()), "refused");
+  int corner = 0;
+  for (const auto& f : r.at("refused")) corner += has(f.at("reason"), "入隅") && has(f.at("fix"), "反対の面");
+  EXPECT_EQ(corner, 1) << r.at("refused").dump();
+  const json turned = ok("add_bearing_walls", {{"walls", {south, board({0, 0}, {0, 2 * M}, "plywood_n50_150", "outside")}}, {"preview", true}});
+  EXPECT_FALSE(has(turned.value("refused", json::array()).dump(), "入隅")) << turned.dump().substr(0, 2000);
+}
+
+// 登り梁 let into the 桁 (大入れ) stop there: the 軒 past it is told as the 軒, with the choice that carries it, and not as a
+// けらば nothing was made for; the けらば have their 出し桁 and けらばの登り梁.
+TEST_F(RefBuild2, AnEaveIsNotToldAsAVerge) {
+  house();
+  const json made = ok("generate_frame", {{"from_walls", true}, {"preview", true},
+                                          {"inputs", {{"roof_framing", "noboribari"}, {"noboribari", {{"eave_joint", "ookire"}}}}}});
+  int verges = 0;
+  for (const auto& v : made.at("verges")) {
+    EXPECT_NE(v.at("status"), "not_made") << v.dump();
+    ++verges;
+  }
+  EXPECT_EQ(verges, 4);  // both gable ends, both slopes
+  const std::string told = made.at("warnings").dump();
+  EXPECT_FALSE(has(told, "けらばの出")) << told;
+  EXPECT_TRUE(has(told, "今は大入れなので")) << told;
+}
+
 // An end off every grid line: how to get one there.
 TEST_F(RefBuild2, ARefusalSaysWhereTheEndMayBe) {
   house();

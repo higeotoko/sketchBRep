@@ -3930,6 +3930,18 @@ struct Plan {
     const std::string names[4] = {grid.x[box.x0].name, grid.x[box.x1].name, grid.y[box.y0].name, grid.y[box.y1].name};
     for (int side = 0; side < 4; ++side) {
       if (overs[side] < 100 || outside(side)) continue;
+      // Lane refbuild2: a side the roof falls to is its 軒, not a けらば: what carries it is told with the 登り梁's own length
+      // (大入れ: they stop at the 桁), not here as a verge with nothing made.
+      bool eave = false;
+      for (const auto& plane : fit.planes) {
+        const double out = side == 0 ? plane.a : side == 1 ? -plane.a : side == 2 ? plane.b : -plane.b;  // the rise going in
+        if (out < 1e-6 || out < plane.slope() * 0.7) continue;
+        for (const auto& face : plane.faces)
+          for (const auto& loop : face)
+            for (const auto& q : loop)
+              eave = eave || std::abs(side == 0 ? q.x - rx0 : side == 1 ? q.x - rx1 : side == 2 ? q.y - ry0 : q.y - ry1) < 1;
+      }
+      if (eave) continue;
       vergeNotes.push_back({{"roof", fit.name}, {"zone", zone.name}, {"wall", names[side]}, {"projection", std::round(overs[side])},
                             {"status", "not_made"}});
       warnings.push_back("屋根「" + fit.name + "」の " + names[side] + " 通りのけらばの出 " + mm(overs[side]) +
@@ -4868,7 +4880,9 @@ struct Plan {
                          mm(*std::max_element(shortEaves.begin(), shortEaves.end(), [](const json& a, const json& b) {
                            return a.get<double>() < b.get<double>();
                          })) +
-                         " mm 手前）。残りの軒を受ける垂木・鼻隠しは作っていません。");
+                         " mm 手前）。残りの軒を受ける垂木・鼻隠しは作っていません。登り梁で軒まで受ける時は、小屋組の設定の「桁との仕口」"
+                         "（eave_joint）を乗せ掛けか渡り腮にします。" +
+                         (opt.eaveJoint == "ookire" ? "今は大入れなので、登り梁は桁で止まります。" : ""));
     json counts = json::object();
     for (std::size_t n = first; n < pieces.size(); ++n)
       if (pieces[n].hardware.empty()) counts[pieces[n].role] = counts.value(pieces[n].role, 0) + 1;
@@ -7183,6 +7197,16 @@ struct Plan {
           haveTop = true;
           topZ = (z0 + z1) / 2;
         }
+      }
+      // Lane refbuild2: where a 土台・胴差・梁 across this line runs through and the one along it stops at its sides, the
+      // crossing one is the 横架材 there (its own width only).
+      for (const auto& p : pieces) {
+        if (!p.hardware.empty() || !beams.count(p.role) || std::abs(p.from.Z() - p.to.Z()) > 1e-6) continue;
+        if (std::abs(alongOf(p.from) - alongOf(p.to)) > 1 || std::min(acrossOf(p.from), acrossOf(p.to)) > 1 ||
+            std::max(acrossOf(p.from), acrossOf(p.to)) < -1 || std::abs(zRange(p).second - beamFoot) >= 5)
+          continue;
+        const double a0 = std::max(lo, alongOf(p.from) - p.section.width / 2), a1 = std::min(hi, alongOf(p.from) + p.section.width / 2);
+        if (a1 - a0 > 1) under.push_back({a0, a1});
       }
       for (const auto& p : pieces)
         if (onLine(p) && uprights.count(p.role)) half = std::max(half, std::max(p.section.width, p.section.depth) / 2);
