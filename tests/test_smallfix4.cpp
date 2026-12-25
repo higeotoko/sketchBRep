@@ -123,6 +123,9 @@ TEST_F(Smallfix4, TheWallsEavesAndOpeningsOfTheFireSpreadAreOneTable) {
   // and out of the 延焼のおそれのある部分, gives the house its floor area.
   ok("create_wall", {{"points", {{6000, 5000}, {9000, 5000}, {9000, 8000}, {6000, 8000}, {6000, 5000}}}, {"thickness", 120}, {"height", 2800},
                      {"type", "exterior_siding"}});
+  // Lane lawsafe1: and one on 2F (no outer wall's type: not measured), so that no storey has walls and no floor area.
+  ok("create_wall", {{"points", {{6000, 5000}, {9000, 5000}, {9000, 8000}, {6000, 8000}, {6000, 5000}}}, {"thickness", 120}, {"height", 2800},
+                     {"base", 3000}});
   const std::string site =
       ok("create_polygon", {{"points", {{-3000, -500, 0}, {11000, -500, 0}, {11000, 12000, 0}, {-3000, 12000, 0}}}})["id"];
   ok("set_site_boundary", {{"outline", site}, {"source", "測量図"}});

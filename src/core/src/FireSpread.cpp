@@ -330,6 +330,16 @@ FireSpreadStudy fireSpreadStudy(const Document& document, bool contours, bool op
         }
       }
       out.conditions = {neighbors, useRoad, saved.at("source").get<std::string>()};
+      // Lane lawsafe1: the sides left out (a 隅切り, a side of 4 m or less between two roads, is not asked about).
+      const std::size_t sides = geometry->vertices.size();
+      const auto onRoad = [&](std::size_t i) {
+        return useRoad && std::any_of(roads.begin(), roads.end(), [&](const auto& r) { return r.first == i; });
+      };
+      for (std::size_t i = 0; i < sides; ++i)
+        if (!onRoad(i) && std::find(neighbors.begin(), neighbors.end(), i) == neighbors.end() &&
+            !(onRoad((i + 1) % sides) && onRoad((i + sides - 1) % sides) &&
+              geometry->vertices[i].Distance(geometry->vertices[(i + 1) % sides]) <= 4000.0))
+          ++out.unregistered;
     }
   } catch (const std::exception&) {
     out.changed = true;

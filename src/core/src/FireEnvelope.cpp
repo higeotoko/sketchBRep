@@ -373,6 +373,9 @@ PermitCheck interiorFireCheck(const Document& document) {
   const bool house = use.find("住宅") != std::string::npos;
   if (!house)
     return {item, "未評価", "主要用途が住宅でない時は、令第128条の4第1〜4項の用途・規模で決まります。ここでは住宅だけを照らします。", {}, true};
+  // Lane lawsafe1: no floor level at all is not one storey.
+  if (floors.empty())
+    return {item, "未評価", "階のレベル（1FL など）が無いので、階数が決められません。階のレベルを登録します（令第128条の4第4項は階数が2以上の住宅）。", {}, true};
   if (floors.size() < 2) return {item, "対象外", "階数が1の住宅は、令第128条の4第4項の対象になりません。", {}};
   const std::string top = floors.back().name;
   const auto rooms = roomSchedule(document).rows;
@@ -453,6 +456,19 @@ PermitCheck interiorFireCheck(const Document& document) {
     list += line;
     raise(state);
   }
+  // Lane lawsafe1: a stove under the top storey that stands in no closed room (its walls are open, or no room was made there)
+  // was not looked at, and the row said there was none.
+  const std::vector<Modeler::DeviceInfo> devices = Modeler::devicesIn(document);
+  for (const FireRoomRow& r : fireRoomVentilation(document)) {
+    if (!r.level.empty() || r.name != "（閉じた室の外）") continue;
+    for (const Modeler::DeviceInfo& d : devices) {
+      if (d.kind != "cooking_appliance" || d.position.Z() >= floors.back().elevation - 1.0) continue;
+      if (std::find(r.devices.begin(), r.devices.end(), d.id) == r.devices.end()) continue;
+      ids.push_back(d.id);
+      list += "\n・閉じた室の外にあるこんろ等：どの室の物か決められません。壁を閉じて、室を置きます　→ 要確認";
+      raise("要確認");
+    }
+  }
   if (ids.empty())
     return {item, "対象外", "最上階以外の階に、こんろ等（火を使用する設備器具）を置いた室がありません（令第128条の4第4項）。" +
                                 std::string(electric ? "電気のこんろは、火を使用する設備として数えていません（換気と同じ。令・告示の本文ではなく実務の扱い）。" : ""), {}};
@@ -484,21 +500,38 @@ PermitCheck interiorFireCheck(const Document& document) {
 // ---------------------------------------------------------------------------------------------------------------
 // A8-7: the outer walls in the 延焼のおそれのある部分.
 
+// Lane lawsafe1: the sides of the site that are no fire line (forgotten, or out by 法2条六号 ただし書).
+static std::string unregisteredSides(int sides) {
+  return "延焼ラインに登録していない敷地の辺が " + std::to_string(sides) +
+         " 辺あり、その側の外壁は見ていません。隣地境界線なら登録します（公園・川などに面して外れる辺は、法第2条第六号ただし書を確かめる）。";
+}
+
 static FireSpreadWalls fireSpreadWallsMade(const Document& document) {
   FireSpreadWalls out;
   const FireSpreadStudy study = fireSpreadStudy(document, false, false);
   out.configured = study.configured && !study.changed && !study.bases.empty() && !study.floors.empty();
   if (!out.configured) return out;
+  out.unregistered = study.unregistered;
   for (const Object& o : document.objects()) {
     if (attr(o, "kind") != "wall") continue;
     const auto type = construction::wallType(attr(o, "wall_type"));
     if (!type || !type->exterior) continue;
-    const auto floor = std::find_if(study.floors.begin(), study.floors.end(),
-                                    [&](const auto& f) { return attr(o, "base_level") == f.id; });
-    if (floor == study.floors.end()) continue;
     TopoDS_Shape shape = document.worldShape(o);
     const Bnd_Box box = document.worldBounds(o);
     if (shape.IsNull() || box.IsVoid()) continue;
+    // Lane lawsafe1: the highest storey the wall stands in (法2条六号: 5 m for its part from 2階 up), by its heights as
+    // fireSpreadAreas: a wall through two storeys was measured by 1階's 3 m only, one off the levels not at all.
+    const double wallFoot = Modeler::wallFootZ(document, o).value_or(box.CornerMin().Z());
+    auto floor = study.floors.begin();
+    for (auto f = study.floors.begin(); f != study.floors.end(); ++f) {
+      const auto next = std::next(f);
+      const bool last = next == study.floors.end();
+      if (!last && next->metres == f->metres && next->z - f->z < 1000.0) continue;  // a frame's own level of the same storey
+      if (std::min(box.CornerMax().Z(), last ? std::numeric_limits<double>::infinity() : next->z) - std::max(wallFoot, f->z) >= 1.0) floor = f;
+    }
+    // Of two levels of that storey, the wall's own names it.
+    const auto own = std::find_if(study.floors.begin(), study.floors.end(), [&](const auto& f) { return attr(o, "base_level") == f.id; });
+    if (own != study.floors.end() && own->metres == floor->metres && std::abs(own->z - floor->z) < 1000.0) floor = own;
     double z = box.CornerMin().Z() + 1.0;
     // Lane sillwall: a wall with its skirt past the sill is measured as the wall drawn from its foot (the skirt and
     // the 水切り, 20 beyond the outer face, are not the wall's face for the distance): its faces above its foot.
@@ -583,7 +616,6 @@ static std::vector<PermitCheck> fireEnvelopeChecksMade(const Document& document)
   const bool woodKnown = !structure.empty();
   const bool wood = structure.find("木") != std::string::npos;
   const StoreyCount count = storeyCount(document);
-  const int floors = zone == "fire" ? count.all() : count.above;  // 階数 / 地階を除く階数 (lane lawaudit1)
   // Lane hlast (例題H の 3 回目の比べ 見12): the 延べ面積 as the outline writes it (the storeys as written, added).
   const AreaTable areas = areaTable(document);
   const double total = areas.legalTotal / 1e6;
@@ -609,16 +641,17 @@ static std::vector<PermitCheck> fireEnvelopeChecksMade(const Document& document)
     }
   } else if (zone == "quasi_fire") {
     roofLaw = "法62条（令136条の2の2）";
+    const FireDistrictClause clause = fireDistrictClause(document);  // lane lawsafe1: its 号, not worked out again from a part of the floors
     if (!woodKnown) {
       wallNeed = eaveNeed = "unknown";
       why = "準防火地域：構造（計画概要）が未入力で、令第136条の2のどの号かを決められません。";
-    } else if (areas.legalTotal <= 0 && floors < 4) {
+    } else if (clause.clause == 0) {
       wallNeed = eaveNeed = "open";  // lane bugfix3 (review 27): no 延べ面積, no 号 (and no 第三号・第四号 by 500 m² or less)
-      why = "準防火地域・" + scale + "：" + fireDistrictClause(document).why;
-    } else if (floors >= 4 || total > 1500) {
+      why = "準防火地域・" + clause.scale + "：" + clause.why;
+    } else if (clause.clause == 1) {
       wallNeed = eaveNeed = "open";
       why = "準防火地域・" + scale + "：令第136条の2第一号（外壁・軒裏はその号の主要構造部の構造による）。行「建築物の防火上の構造（令第136条の2）」で照らします。";
-    } else if (floors == 3 || total > 500) {
+    } else if (clause.clause == 2) {
       wallNeed = eaveNeed = "open";
       why = "準防火地域・" + scale + "：令第136条の2第二号（外壁・軒裏はその号の主要構造部の構造による）。行「建築物の防火上の構造（令第136条の2）」で照らします。";
     } else if (wood) {
@@ -653,6 +686,9 @@ static std::vector<PermitCheck> fireEnvelopeChecksMade(const Document& document)
     why += "同じ敷地に他の建築物があります：木造建築物等の延べ面積の合計が 1,000 m² を超える時は、法第25条で外壁・軒裏の延焼のおそれのある"
            "部分を防火構造にします（合計は確かめていません）。";
   }
+  if ((zone == "none" || zone == "article22") && wood && total <= 1000 && areas.legalTotal > 0 && !legalFloorKnown(areas))  // lane lawsafe1
+    why += "床面積の出ない階があるので、延べ面積が 1,000 m² を超えるか（法第25条：外壁・軒裏の延焼のおそれのある部分を防火構造）は要確認です。"
+           "壁を閉じて床面積を出します。";
 
   const FireSpreadWalls spread = fireSpreadWalls(document);
   std::vector<ObjectId> wallIds;
@@ -680,7 +716,7 @@ static std::vector<PermitCheck> fireEnvelopeChecksMade(const Document& document)
     if (!o) state = "未入力";
     else if (!enough) state = "規定外";
     else if (!spread.configured) state = "要確認";
-    else if (spread.walls.empty()) state = "対象外";
+    else if (spread.walls.empty()) state = spread.unregistered > 0 ? "要確認" : "対象外";  // lane lawsafe1
     else state = "参考値内";
     if (!spread.configured)
       details += "\n延焼ライン（隣地境界線・道路中心線の登録）が無いか条件が変わったので、延焼のおそれのある部分に掛かる外壁を決められません。";
@@ -688,6 +724,7 @@ static std::vector<PermitCheck> fireEnvelopeChecksMade(const Document& document)
       details += "\n延焼のおそれのある部分（1階 3 m・2階以上 5 m）に掛かる外壁はありません。";
     else
       details += "\n延焼のおそれのある部分に掛かる外壁 " + std::to_string(spread.walls.size()) + " 枚（掛かる部分を図で確かめる）：" + wallList;
+    if (spread.configured && spread.unregistered > 0) details += "\n" + unregisteredSides(spread.unregistered);
     if (std::string(part) == "eave" && o && o->level == "shielded")
       details += "\n軒裏は外壁で小屋裏・天井裏と防火上有効に遮られている（" + shieldedEaveClause(e) + "）として、軒裏の防火被覆を求めていません。";
     if (state == "規定外")
@@ -1175,6 +1212,10 @@ PermitCheck fireLayerCheck(const Document& document) {
   const FireLayerReview review = fireLayerReview(document);
   if (review.state.empty())
     return {item, "対象外", "外壁の防火の仕様が選ばれていないので、外壁の層とは照らしていません（構造・材料の入力 › 防火の仕様）。", {}};
+  const FireSpreadWalls spread = fireSpreadWalls(document);
+  const bool sides = spread.configured && spread.unregistered > 0;  // lane lawsafe1
+  if (sides && review.state == "対象外" && review.walls == 0 && review.compared.find("照らしません") == std::string::npos)
+    return {item, "要確認", "登録した延焼ラインに掛かる外壁はありません。" + unregisteredSides(spread.unregistered), {}, true};
   if (review.state == "対象外")
     return {item, "対象外",
             review.walls == 0 && review.compared.find("照らしません") == std::string::npos
@@ -1192,7 +1233,9 @@ PermitCheck fireLayerCheck(const Document& document) {
   }
   if (!ids.empty())
     details += "\n層を直す時は壁を選んで種類（層）を、仕様を直す時は「外壁の防火」の行から防火の仕様を直します。";
-  return {item, review.state, details, ids, review.state == "要確認"};
+  if (sides) details += "\n" + unregisteredSides(spread.unregistered);
+  const std::string state = sides && review.state == "参考値内" ? std::string("要確認") : review.state;
+  return {item, state, details, ids, state == "要確認"};
 }
 
 draw::Table fireSpreadSheetTable(const Document& document, const FireSpreadStudy& study) {

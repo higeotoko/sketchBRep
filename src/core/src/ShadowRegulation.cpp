@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <set>
 
 #include <Bnd_Box.hxx>
@@ -64,6 +65,11 @@ bool containsText(const std::vector<std::string>& list, const std::string& v) {
 bool containsInt(const std::vector<int>& list, int v) {
   return list.empty() || std::find(list.begin(), list.end(), v) != list.end();
 }
+// lawsafe1: what the 「対象区域から除く」 answer was given for (the region and the zone): another site's or zone's is not kept.
+std::string excludedKey(const Document& document) {
+  const Region* region = regionOf(document);
+  return (region ? region->id : std::string()) + "/" + siteHeightConditions(document).zone;
+}
 // 「道の区域」 (法第56条の2第1項・別表第四（に）): 北海道's own data and its municipalities' (their ids: jp-01, jp-01xxx).
 bool inHokkaido(const Region& region) { return region.id == "jp-01" || region.id.rfind("jp-01", 0) == 0; }
 
@@ -93,11 +99,21 @@ ShadowConditions shadowConditions(const Document& document) {
   if (!j.is_object()) return c;
   c.farPercent = j.value("far", 0);
   c.excluded = j.value("excluded", std::string());
+  if (j.contains("excluded_for") && j.value("excluded_for", std::string()) != excludedKey(document)) c.excluded.clear();  // lawsafe1
   c.source = j.value("source", std::string());
+  const Region* region = regionOf(document);
   for (const char* key : {"areas", "inputs"}) {
+    const bool areas = std::string(key) == "areas";
+    // lawsafe1: an answer the site's region (now) does not ask for is dropped: it is another's, and setShadowConditions refused it.
+    const auto asked = [&](const std::string& k) {
+      if (!region) return false;
+      if (!areas) return std::find(region->shadow.inputs.begin(), region->shadow.inputs.end(), k) != region->shadow.inputs.end();
+      return std::any_of(region->shadow.exceptions.begin(), region->shadow.exceptions.end(),
+                         [&](const RegionShadowException& e) { return e.article == k; });
+    };
     const json m = j.value(key, json::object());  // kept: items() of a temporary dangles
     for (const auto& [k, v] : m.items())
-      if (v.is_string()) (std::string(key) == "areas" ? c.areas : c.inputs)[k] = v.get<std::string>();
+      if (v.is_string() && asked(k)) (areas ? c.areas : c.inputs)[k] = v.get<std::string>();
   }
   return c;
 }
@@ -126,7 +142,7 @@ Status setShadowConditions(Modeler& modeler, const ShadowConditions& c) {
   if (shadowConditions(document) == c) return Status::success();
   json j = json::object();
   if (c.farPercent > 0) j["far"] = c.farPercent;
-  if (!c.excluded.empty()) j["excluded"] = c.excluded;
+  if (!c.excluded.empty()) j["excluded"] = c.excluded, j["excluded_for"] = excludedKey(document);
   json areas = json::object(), inputs = json::object();
   for (const auto& [k, v] : c.areas)
     if (!v.empty()) areas[k] = v;
@@ -148,9 +164,16 @@ ShadowMeasure shadowMeasure(const Document& document) {
     groundZ = *ground.levelZ;
     m.groundName = "地盤面（算出）";
   } else if (ground.zoned()) {
-    for (const auto& z : ground.zones)
-      if (z.levelZ && (!groundZ || *z.levelZ < *groundZ)) groundZ = *z.levelZ;
-    if (groundZ) {
+    bool lowest = false;  // lawsafe1: a part over 3 m has no 地盤面 of its own: from its lowest point, not left out
+    for (const auto& z : ground.zones) {
+      std::optional<double> at = z.levelZ;
+      if (!at && ground.levelZ) at = *ground.levelZ - ground.levelMm + z.lowMm;
+      if (at && (!groundZ || *at < *groundZ)) groundZ = at, lowest = !z.levelZ;
+    }
+    if (groundZ && lowest) {
+      m.groundName = "接地のいちばん低い点";
+      m.notes.push_back("高低差が 3 m を超える区分には地盤面が無いので、いちばん低い点から測りました（高い方に出ます）。区分を見直します。");
+    } else if (groundZ) {
       m.groundName = "いちばん低い区分の地盤面";
       m.notes.push_back("地盤面の区分（高低差 3 m 超）があるので、いちばん低い区分の地盤面から測りました（高い方に出ます）。区分ごとの測り方は確かめます。");
     }
@@ -167,13 +190,27 @@ ShadowMeasure shadowMeasure(const Document& document) {
     m.notes.push_back("地盤面（接地外周の測点）も GL のレベルも無いので、z = 0 から測りました。");
   }
   m.groundZ = *groundZ;
+  // lawsafe1: how low the 地盤面 may really be, when it is not settled (only a 対象外 is held against it).
+  if (m.groundName.rfind("z = 0", 0) == 0) m.groundUnknown = true;
+  std::optional<double> low;
+  if (ground.levelZ && ground.state != "算出" && ground.state != "区分ごとに算出") low = *ground.levelZ - ground.levelMm + ground.lowMm;
+  if (m.groundName.rfind("GL", 0) == 0)  // two levels named GL (the model's and a frame's own): the last was taken
+    for (const FloorLevel& l : document.settings().levels)
+      if (isGroundLevelName(l.name) && l.name.find("平均") == std::string::npos && (!low || l.elevation < *low)) low = l.elevation;
+  if (low && *low < m.groundZ - 1e-6) m.groundLowZ = low;
   double top = -1e300, eave = -1e300, beamEave = -1e300;
+  double roofEave = -1e300, hiddenTop = -1e300, wallTop = -1e300, cover = -1e300;  // lawsafe1
   ObjectId topId, eaveId, beamId;
   for (const Object& o : document.objects()) {
-    if (o.shape.IsNull() || !document.isVisible(o.id)) continue;
+    if (o.shape.IsNull()) continue;
     const auto kind = o.attributes.find("kind");
     if (kind == o.attributes.end()) continue;
     const std::string& k = kind->second;
+    if (!document.isVisible(o.id)) {  // lawsafe1: hidden, not measured, but not forgotten either
+      if (k == "wall" || k == "roof" || k == "slab" || k == "balcony" || k == "canopy")
+        if (const Bnd_Box b = document.worldBounds(o); !b.IsVoid()) hiddenTop = std::max(hiddenTop, b.CornerMax().Z());
+      continue;
+    }
     const bool part = k == "wall" || k == "roof" || k == "slab" || k == "balcony" || k == "canopy";
     if (!part && k != "eave_beam") continue;
     const Bnd_Box b = document.worldBounds(o);
@@ -181,6 +218,23 @@ ShadowMeasure shadowMeasure(const Document& document) {
     const double z1 = b.CornerMax().Z();
     if (k == "eave_beam") continue;  // 令2条1項7号: the 敷桁's top (eaveBeamTopZ, below)
     if (z1 > top) top = z1, topId = o.id;
+    if (k == "wall") wallTop = std::max(wallTop, z1);
+    if (k == "roof" || k == "slab") cover = std::max(cover, z1);
+    // lawsafe1: where each roof bears, and a 片流れ's high side (令2条1項7号 does not say which side is taken).
+    if (k == "roof")
+      if (const auto spec = Modeler::roofSpecIn(document, o.id)) {
+        double high = spec->height;
+        const double fall = std::hypot(spec->fallX, spec->fallY);
+        if (spec->kind == "shed" && fall > 1e-9 && !spec->outline.empty()) {
+          double lo = 1e300, hi = -1e300;
+          for (const gp_Pnt& p : spec->outline) {
+            const double d = -(p.X() * spec->fallX + p.Y() * spec->fallY) / fall;
+            lo = std::min(lo, d), hi = std::max(hi, d);
+          }
+          high += (hi - lo) * spec->pitch / 10.0;
+        }
+        roofEave = std::max(roofEave, std::min(high, z1));
+      }
     // docs/345 (as the elevations' 軒の高さ): a wall fitted up to a roof has its eaves where the roof bears on it.
     if (k == "wall") {
       double wallEave = z1;
@@ -202,6 +256,9 @@ ShadowMeasure shadowMeasure(const Document& document) {
     m.eavePart = eaveId;
     m.notes.push_back("軒の高さは、屋根を支える壁の上端（屋根が載る所）のいちばん高い所で測りました（令2条1項7号の敷桁・柱の上端と違う時は確かめます）。");
   }
+  if (m.eaveMm && roofEave - m.groundZ > *m.eaveMm + 1e-6) m.eaveHighMm = roofEave - m.groundZ;
+  if (hiddenTop > std::max(top, -1e299) + 1e-6) m.hiddenTopMm = hiddenTop - m.groundZ;
+  m.noRoof = wallTop > -1e299 && cover < wallTop - 1500.0;  // walls with nothing over them (a parapet stands less over its slab)
   // 地階を除く階数: the floor levels (…FL, not the roof's R…), the ones marked 地階 left out, one per height.
   std::set<long long> heights;
   for (const FloorLevel& l : buildingStoreys(document)) {  // lane lawaudit1: one per storey, not RFL nor a loft's floor
@@ -291,6 +348,13 @@ ShadowRegulationResult shadowRegulationCheck(const Document& document) {
     }
     std::vector<std::string> missingHere;
     if (needsFar && given.farPercent <= 0) missingHere.push_back("容積率（都市計画で定めた値）");
+    if (needsFar && given.farPercent > 0) {  // lawsafe1: the 計画概要's 指定容積率 says another value: which is right is not guessed
+      const auto outline = projectOutline(document);
+      const auto it = outline.find("designated_far");
+      const double designated = it == outline.end() ? 0.0 : std::strtod(it->second.c_str(), nullptr);
+      if (designated > 0 && std::abs(designated - given.farPercent) > 0.5)
+        missingHere.push_back("容積率がどちらか（日影規制の条件 " + std::to_string(given.farPercent) + " %、計画概要の指定容積率 " + plain(designated) + " %）");
+    }
     if (needsDistrict && site.district.empty()) missingHere.push_back("高度地区（高さ制限の条件）");
     else if (needsDistrict && districtClass.empty())
       missingHere.push_back("高度地区が条例の第一種〜第三種のどれに当たるか（この地域のデータに「" + site.district + "」の区分が無い）");
@@ -380,6 +444,10 @@ ShadowRegulationResult shadowRegulationCheck(const Document& document) {
       r.result = "対象";
       because = (r.building == "i" ? iText + "（別表第四(ろ) 軒の高さ 7 m 超又は階数 3 以上）" : roText + "（別表第四(ろ) 高さ 10 m 超）") +
                 "で、対象区域（" + (r.rowText.empty() ? r.zoneName : r.rowText) + "）にあります";
+    } else if (roOver) {  // lawsafe1: 令135条の13's 対象建築物 by its height alone, whatever its own zone asks
+      r.result = "要確認";
+      because = roText + "：この区域の別表第四(ろ)の建築物には当たりませんが、冬至日にほかの対象区域の土地に日影を落とすなら、そこにあるものとして"
+                         "掛かります（法56条の2第5項・令135条の13）：日影図が要ります（未評価）";
     } else {
       r.result = "対象外";
       because = (r.building == "i" ? iText : roText) + "：対象区域ですが、別表第四(ろ)の建築物に当たりません";
@@ -390,7 +458,7 @@ ShadowRegulationResult shadowRegulationCheck(const Document& document) {
       because = roText + "で対象区域の外です。冬至日に対象区域の土地に日影を落とすなら対象（法56条の2第4項）：日影図が要ります（未評価）";
     } else {
       r.result = "対象外";
-      because = roText + "で、敷地は対象区域の外です（" + (lawRow == 0 && !site.zone.empty() ? r.zoneName + "は別表第四に無い" : "条例の表に当たる行が無い") + "）";
+      because = roText + "で、敷地は対象区域の外です（" + (lawRow == 0 && !site.zone.empty() ? r.zoneName + "は別表第四に無い" : given.excluded == "yes" ? std::string("対象区域から除く区域に当たる、と入力") : std::string("条例の表に当たる行が無い")) + "）";
     }
   } else {
     r.result = "要確認";
@@ -401,10 +469,30 @@ ShadowRegulationResult shadowRegulationCheck(const Document& document) {
     for (const auto& c : r.candidates)
       if (c.answer.empty() && (c.kind == "add" || c.kind == "exclude")) r.missing.push_back(c.article + "の区域に当たるか（" + c.area + "）");
   }
+  // lawsafe1: a 対象外 stands only when what it was measured with is settled (or cannot change it).
+  const bool settledOut = r.result == "対象外";
+  if (settledOut) {
+    const bool eaveCounts = !(inArea && !*inArea) && r.building != "ro";  // 軒の高さ・階数: 一の項・四の項イ, or not known
+    const double down = m.groundLowZ ? m.groundZ - *m.groundLowZ : 0.0;
+    std::string doubt;
+    const auto say = [&](const std::string& t) { doubt += (doubt.empty() ? "" : "。") + t; };
+    if (m.groundUnknown) say("地盤面が決まりません（GL のレベルか、建物の接地外周・高さを入れます）");
+    if (m.groundLowZ && ((eaveCounts && *m.eaveMm + down > 7000.0 + 1e-6) || *m.heightMm + down > 10000.0 + 1e-6))
+      say("地盤面が決まりません：いちばん低い地面・GL から測ると、軒の高さ " + metres(*m.eaveMm + down) + " m・高さ " + metres(*m.heightMm + down) + " m です");
+    if (eaveCounts && m.storeys == 0) say("階のレベル（1FL など）が無いので、階数が分かりません");
+    if (eaveCounts && m.eaveHighMm && *m.eaveHighMm + down > 7000.0 + 1e-6)
+      say("軒の高さが、屋根が載るいちばん高い所（片流れは高い側）では " + metres(*m.eaveHighMm + down) + " m ＞ 7 m です（令2条1項7号のどこで測るかを確かめます）");
+    if (m.hiddenTopMm) say("隠している壁・屋根など（上端 " + metres(*m.hiddenTopMm) + " m）を測っていません。表示して確かめます");
+    if (m.noRoof) say("壁の上に屋根がまだ無いので、高さが決まりません");
+    if (!doubt.empty()) {
+      r.result = "要確認";
+      because = doubt + "。今の値では " + because;
+    }
+  }
   // docs/lanes/ordinance2.md §7: the prefecture's table for a town whose own ordinance is not checked: 対象外 stands only
   // where no ordinance could change it (the measures, or a zone 別表第四 does not name).
   const PrefectureOrdinance prefecture = prefectureOrdinanceOf(document);
-  if (prefecture.region && r.result == "対象外" && lawRow != 0 && (lawRow == 1 ? iOver : lawRow == 4 ? (iOver || roOver) : roOver)) {
+  if (prefecture.region && settledOut && lawRow != 0 && (lawRow == 1 ? iOver : lawRow == 4 ? (iOver || roOver) : roOver)) {
     r.result = "要確認";
     because += "。都道府県の条例の表によるもので、市町村の条例を確かめるまで対象外とは言いません";
   }

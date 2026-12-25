@@ -261,6 +261,10 @@ Cell cellOf(const Document& document, const LightModel& model, const Mark& m, do
     if (!uValues.empty()) say("熱貫流率", joined({uValues.begin(), uValues.end()}) + " W/(m2K)");
     if (!fires.empty()) say("防火設備", joined(fires));
   }
+  // Lane refcompare5: for the order, as a person gave them.
+  const JoinerySpecWords spec = joinerySpecWords(m.rows);
+  for (const auto& [item, words] : spec.given) say(item, words);
+  if (!spec.open.empty()) say(kOpen, joined(spec.open));
   if (t.mixed) say("要確認", "大きさ・建具・品番・防火設備の違う開口が混ざっている。姿は最初の物");
   double y = floor + zoneLow - (kTier + 5.0) * sp;
   for (const std::string& l : said) page.word(0, y, l, kWords, 0), y -= kLine * sp;
@@ -294,6 +298,58 @@ std::map<std::string, JoineryWords> joineryWords(const Document& document) {
     else if (front || back) once(w.rooms, (front ? front : back)->name);
     once(w.glass, !o.glass.empty() ? o.glass : o.noDaylight.empty() ? std::string() : std::string("なし（扉）"));
   }
+  return out;
+}
+
+std::string JoinerySpecWords::line() const {
+  if (given.empty()) return open.empty() ? std::string("―") : kOpen;
+  std::string w;
+  for (const auto& [item, words] : given) w += (w.empty() ? "" : "／") + item + " " + words;
+  if (!open.empty()) w += "（" + kOpen + "：" + joined(open) + "）";
+  return w;
+}
+
+JoinerySpecWords joinerySpecWords(const std::vector<const OpeningRow*>& openings) {
+  JoinerySpecWords out;
+  const auto item = [&](const char* name, std::string OpeningRow::*of, const auto& asked) {
+    std::vector<std::pair<std::string, int>> values;
+    int without = 0, all = 0;
+    for (const OpeningRow* o : openings) {
+      std::string v = o->*of;
+      if (v.empty()) {
+        if (asked(*o)) ++without, ++all;
+        continue;
+      }
+      ++all;
+      if (of == &OpeningRow::screen) v = v == "yes" ? "あり" : "なし";
+      const auto it = std::find_if(values.begin(), values.end(), [&](const auto& x) { return x.first == v; });
+      if (it == values.end()) values.push_back({v, 1});
+      else ++it->second;
+    }
+    if (without) out.open.push_back(name);
+    if (values.empty()) return;
+    std::string w;
+    for (const auto& [v, n] : values) w += (w.empty() ? "" : "、") + v + (n < all ? "（" + std::to_string(n) + " か所）" : "");
+    out.given.push_back({name, w});
+  };
+  const auto always = [](const OpeningRow&) { return true; };
+  item("材質", &OpeningRow::material, always);
+  item("仕上げ・色", &OpeningRow::finish, always);
+  item("金物", &OpeningRow::hardware, always);
+  item("網戸", &OpeningRow::screen, [](const OpeningRow& o) {
+    return !o.inner && o.sashWay.rfind("FIX", 0) != 0 && (o.kind == "window" || o.fittingType.rfind("sliding", 0) == 0);
+  });
+  item("備考", &OpeningRow::joineryNote, [](const OpeningRow&) { return false; });
+  return out;
+}
+
+std::map<std::string, JoinerySpecWords> joinerySpecs(const Document& document) {
+  std::map<std::string, std::vector<const OpeningRow*>> by;
+  const OpeningSchedule schedule = openingSchedule(document);
+  for (const OpeningRow& o : schedule.rows)
+    if (o.kind != "opening") by[o.mark].push_back(&o);
+  std::map<std::string, JoinerySpecWords> out;
+  for (const auto& [mark, rows] : by) out[mark] = joinerySpecWords(rows);
   return out;
 }
 
@@ -371,7 +427,7 @@ std::vector<JoineryElevationSheet> joineryElevationSheets(const Document& docume
       v.minU = x0, v.minV = y0, v.maxU = x1, v.maxV = y1;
       v.calculationNotes = {"符号は建具表・建具キープランと同じ。外の建具は屋外から（「見る側　屋内から」と書いた物は屋内から）、内の建具は「室」に先に書いた室から見た姿。寸法は開口の幅と高さ、床からの腰高（mm）。",
                             "斜めの線：線の集まる側が吊元。矢印：引く向き。枠・框の太さは目安の描き方で、製品の寸法ではない。",
-                            "材質・仕上げ・色・金物（錠・取っ手）・網戸は、モデルに入れる所が無いので書いていない。頼む前に建具ごとに決めて書き足す。"};
+                            "材質・仕上げ・金物・網戸は、人が入れた事だけ（製品からは決めない）。「未入力」に並ぶ項目は、頼む前に建具ごとに決める。"};
       draw::SheetSpec spec;
       spec.scale = sp;
       spec.paper = size->name;

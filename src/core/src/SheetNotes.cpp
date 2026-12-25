@@ -1015,6 +1015,10 @@ std::vector<ChecklistRow> checklistRows(const Document& document) {
                    needs.empty() ? "" : needs.joined("・"), values.empty() ? "該当部位なし" : values.joined("、"),
                    checklistVerdict(verdicts)});
   }
+  if (out[0].verdict == "該当なし" && out[1].verdict == "該当なし") {  // lane lawsafe1 E4: every house has a roof or a ceiling
+    out[1].value = "未入力（モデルに屋根も天井も無い）";
+    out[1].verdict = "未入力";
+  }
   {
     // Lane energyext: the floors given as 外気に接する部分 (insulation_exposure), their own row of the notice.
     std::vector<std::string> verdicts;
@@ -1071,13 +1075,20 @@ std::vector<ChecklistRow> checklistRows(const Document& document) {
                                   : values.joined("、") + (notGiven > 0 ? "（外気に接するかの入力が無い基礎壁 " + std::to_string(notGiven) + " を含む）" : std::string()),
                    verdicts.empty() ? "該当なし" : need < 0 ? "該当なし" : checklistVerdict(verdicts)});
   }
+  // Lane lawsafe1 E4: and a floor or an earth floor.
+  if (region <= 7 && std::none_of(out.begin(), out.end(), [](const ChecklistRow& r) {
+        return (r.part.rfind("床", 0) == 0 || r.part.rfind("土間床等", 0) == 0) && r.verdict != "該当なし";
+      }))
+    for (ChecklistRow& r : out)
+      if (r.part == "床（その他の部分）") r.value = "未入力（モデルに床も土間床等も無い）", r.verdict = "未入力";
   // 2. 開口部の熱貫流率・日射遮蔽 (告示第266号 1(3)).
   const draw::Table openings = openingSpecificationTable(document);
   for (const char* part : {"窓", "ドア"}) {
     std::vector<std::string> verdicts;
     Words needs, values;
     for (const auto& r : openings.rows) {
-      if (r.size() < 8 || r[0] != part) continue;
+      // Lane lawsafe1 E7, E3: an opening with no fitting and a 天窓 stand with the windows.
+      if (r.size() < 8 || (r[0] != part && !(std::string(part) == "窓" && (r[0] == "開口（建具なし）" || r[0] == "天窓")))) continue;
       verdicts.push_back(r[7]);
       needs.add(r[6]);
       values.add(r[1] + " " + r[3]);
@@ -1141,7 +1152,13 @@ std::vector<ChecklistRow> checklistRows(const Document& document) {
     } else if (std::string(kind) == "ventilation") {
       need = "比消費電力 0.3 W/(m³/h) 以下、又は内径 75 mm 以上のダクト式第二種・第三種・壁付式第二種・第三種など";
       if (every(kind, [&](const std::string& all) {
-            const auto w = figure(all, "比消費電力");
+            auto w = figure(all, "比消費電力");
+            if (w && named(all, {"熱交換"})) {  // lane lawsafe1 E10: 告示第266号 2(3)イ: divided by the 有効換気量率
+              const auto rate = figure(all, "有効換気量率");
+              if (rate && *rate > 0 && *rate <= 1) *w /= *rate;
+              else if (rate && *rate > 1 && *rate <= 100) *w /= *rate / 100;  // written in %
+              else w.reset();
+            }
             return (w && *w <= 0.3 + 1e-9) || named(all, {"壁付式第二種", "壁付式第三種", "壁付け式第二種", "壁付け式第三種"});
           }))
         verdict = "適";

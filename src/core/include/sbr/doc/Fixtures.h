@@ -102,12 +102,34 @@ struct FixtureChange {
   std::optional<gp_Pnt> position;
   std::optional<gp_Dir> front;
   std::optional<bool> mirrored;
+  std::optional<std::string> partNumber, accessories;  // lane refcompare5: the person's own; "" takes it away
   // Put again as fitFixture puts it at its (new) position, with its (new) product: `said` gets the words.
   bool refit = false;
 };
 // A new product without a new position keeps the fixture's back where it was (its centre moves by half the change of
 // depth), so a toilet stays at its wall and a bath's tub at its end.
 Status changeFixture(Modeler& modeler, const ObjectId& id, const FixtureChange& change, std::string* said = nullptr);
+
+// Lane refcompare5: what the person gave for one fixture, from its product's drawing: where its tap and its drain come up,
+// and the product as ordered. Empty: 未入力 (never guessed).
+struct FixtureOutlet {
+  // mm. side: from the fixture's centre along its back, + to the right as one stands facing it; back: out from its back;
+  // height: above the floor (a tap's). Kept in the fixture's own frame: it moves, turns and is mirrored with it.
+  std::optional<double> side, back, height;
+  bool empty() const { return !side && !back && !height; }
+};
+struct FixtureDetails {
+  FixtureOutlet tap, drain;
+  std::optional<gp_Pnt> tapAt, drainAt;  // world, when both its side and its back are given (and the product is known)
+  std::string positionSource, partNumber, accessories;
+  bool positionsForOther = false, partForOther = false;  // given before the product was changed: to be looked at again
+};
+FixtureDetails fixtureDetails(const Document& document, const FixtureInfo& fixture);
+// `change` (JSON): "tap" {side_mm, back_mm, height_mm}, "drain" {side_mm, back_mm}, "position_source". Keys left out stay; null
+// (or "") takes that one away. One undo step.
+Status setFixtureOutlets(Modeler& modeler, const ObjectId& id, const std::string& change);
+// 「右 100・背から 50・高さ 850」; empty: 未入力. `height`: whether it has one (a tap).
+std::string fixtureOutletText(const FixtureOutlet& outlet, bool height);
 
 // What the rules compare for one fixture: its room and, for a unit bath, the room's inner size along its sides with
 // 据付必要寸法; for a toilet, with 取付最小スペース (a guide value). state: 参考値内 / 要確認 / 目安より狭い / 未評価 / ""

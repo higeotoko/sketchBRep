@@ -4,6 +4,7 @@
 #pragma once
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "sbr/draw/Drawing.h"
@@ -30,4 +31,16 @@ struct JoineryWords {
   bool inner = true;  // lane codereview4: every one of them in an inner wall (by the schedule, not by the mark's letter)
 };
 std::map<std::string, JoineryWords> joineryWords(const Document& document);
+
+// Lane refcompare5: what a person gave for the openings of one mark (Modeler::setJoinerySpec), each item once: {"材質", "木製"},
+// {"網戸", "あり"} …, several values with how many of each; `open`: the items not given for all of them. The 網戸 is asked only
+// of an outer opening whose leaves slide or are a window's (not a FIX one).
+struct JoinerySpecWords {
+  std::vector<std::pair<std::string, std::string>> given;
+  std::vector<std::string> open;
+  std::string line() const;  // 「材質 木製／金物 …（未入力：仕上げ・色）」, 「未入力」 when nothing is given
+};
+struct OpeningRow;
+JoinerySpecWords joinerySpecWords(const std::vector<const OpeningRow*>& openings);
+std::map<std::string, JoinerySpecWords> joinerySpecs(const Document& document);  // by mark; openings with a fitting only
 }  // namespace sbr::doc

@@ -357,7 +357,7 @@ void roadSetbacks(draw::View& view, draw::Table& table, const Document& document
   centre /= static_cast<double>(boundary.vertices.size());
   for (const SiteRoadEdge& on : document.siteRoadEdges(boundary)) {
     const SiteRoad& road = *on.road;
-    const bool second = road.kind.find("2項") != std::string::npos;
+    const bool second = secondParagraphRoad(road.kind);
     if (!second) {
       if (road.kind.find("3項") != std::string::npos || road.kind.find("5項") != std::string::npos)
         table.notes.push_back(road.kind + "：みなし境界線の位置は入力から分からないので、後退部分は描いていない（令第2条第1項第1号ただし書は要確認）。");

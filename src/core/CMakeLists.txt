@@ -199,6 +199,7 @@ add_library(sbr_core STATIC
   src/SepticTank.cpp  # docs/lanes/septic.md
   src/MepDrawing.cpp
   src/Lighting.cpp src/LightingProposal.cpp src/LightingDrawing.cpp  # docs/lanes/light1.md
+  src/Switchboard.cpp src/AirPlan.cpp  # docs/lanes/refcompare5.md
   src/MepRun.cpp
   src/Skp.cpp
   src/DrawingLayout.cpp

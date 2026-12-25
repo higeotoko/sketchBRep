@@ -40,6 +40,7 @@ add_library(sbr_ui STATIC
   MepDialog.cpp  # docs/lanes/mep1.md
   PipeRunTool.cpp  # docs/lanes/mep1.md 段 2
   LightTool.cpp LightTool.h LightPanel.cpp  # docs/lanes/light1.md
+  CircuitPanel.cpp JoinerySpecDialog.cpp JoinerySpecDialog.h  # docs/lanes/refcompare5.md
   VentilationCalcDialog.cpp
   EnvelopeInputDialog.cpp  # docs/lanes/energy1.md
   EnergyDocumentDialog.cpp  # docs/lanes/energy3.md

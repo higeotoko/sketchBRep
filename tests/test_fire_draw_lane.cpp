@@ -217,12 +217,14 @@ TEST_F(FireDrawLane, LayersAgainstTheChosenConstructionAndTheDetailTable) {
   EXPECT_NE(table()["外壁の防火の仕様"].find("認定 PC030BE-0001"), std::string::npos);
 
   // With the fire lines: only the walls in the 延焼のおそれのある部分 are compared. The south wall's outer face stands
-  // about 3.4 m from the road's centre (y = -2500), beyond 3 m; the north one 7 m from the neighbour: none. So 対象外.
+  // about 3.4 m from the road's centre (y = -2500), beyond 3 m; the north one 7 m from the neighbour: none.
+  // Lane lawsafe1: the east and west sides are no fire line, and the walls there are not looked at: 要確認 (it was 対象外, as if there were none).
   ok("set_fire_envelope", {{"wall", "w_ho_mortar"}, {"source", "仕様書"}});
   siteWithFireLines();
   r = row(rows(), kLayers);
   EXPECT_EQ(sbr::doc::fireSpreadWalls(modeler.document()).walls.size(), 0u);
-  EXPECT_EQ(r.state, "対象外") << r.details;
+  EXPECT_EQ(r.state, "要確認") << r.details;
+  EXPECT_NE(r.details.find("登録していない敷地の辺が 2 辺"), std::string::npos) << r.details;
 
   // In stage 10 of permit_checks.
   bool inStage10 = false;

@@ -54,6 +54,7 @@ struct OpeningRow {
   double glassSolarGain = -1.0;  // docs/396: ガラスの日射熱取得率
   std::string shading;           // docs/396: 付属部材 (shoji / blind / other; empty: none)
   std::string glass, performanceSource;
+  bool performanceStale = false;  // lane lawsafe1 E8: the fitting's kind or the product changed after they were given
   // docs/335: given as 防火設備 (Modeler::setOpeningFireEquipment); empty spec: not given.
   std::string fireSpec, fireCertification, fireSource;
   // smallfix5: why it gives no daylight (法 28 条 1 項: 採光のための窓その他の開口部), from its product: a door whose
@@ -68,6 +69,8 @@ struct OpeningRow {
   std::string fittingType, sashWay;
   double smokeRatio = -1.0;
   std::string smokeBasis;
+  // Lane refcompare5 (Modeler::setJoinerySpec): for the order, as a person gave them; empty: not given. screen (網戸): yes | no.
+  std::string material, finish, hardware, screen, joineryNote;
 };
 // Of the energy rules' two words, whether an outer opening is a ドア (else a 窓). 告示第266号 1(3) (read again 2026-12-22,
 // mlit.go.jp/common/001880628.pdf p.12) has no ドア: its solar rule is for openings 「面積の大部分が透明材料であるもの」. A sliding
@@ -121,6 +124,8 @@ struct RoomRow {
   // then its average (令21条2項, volume / area), lowest and highest from the floor (mm), the volume under it (mm3).
   bool ceilingSloped = false;
   double ceilingLowest = 0.0, ceilingHighest = 0.0, ceilingVolume = 0.0;
+  double ceilingAverage = 0.0;  // lane lawsafe1: the average not rounded (0: not a sloped one)
+  std::string ceilingProblem;  // lane lawsafe1: why a sloped ceiling could not be worked out (ceilingHeight is then 0)
   std::optional<double> floorOffset;       // docs/321: from the storey's FL (mm), empty: not given
   std::string useCode, useName;            // docs/324: the room's 用途の区分 and its name, empty: the main use
   // A3-5 (docs/lanes/energy2.md): its kind (a code of roomKinds()), given or else guessed from its name and use (empty:
@@ -689,6 +694,10 @@ struct AreaRow {
   // this storey and the stairs arriving at it); every enclosed part when the storey has no slab.
   bool legalKnown = false;
   double legalFloor = 0.0;  // mm2
+  // Lane lawsafe1: why the floor area is not known though something stands there (walls that do not close, a room at no
+  // storey's height, a balcony reshaped by hand), each with what to do.
+  std::vector<std::string> unread;
+  bool wallsOpen = false;  // walls stand on it and close nothing (lanes codereview4, lawsafe1): its floor area is not known
   // Lane persona3a (K-02): rooms standing where the storey (which has floors elsewhere) has no floor at all: counted as
   // floor, as a storey without any floor is (the same rule on every storey), and said to be looked at; their names and
   // the area so counted (mm2). voidArea: the rest within the wall lines without floor (吹抜け), not counted (mm2).
@@ -1115,6 +1124,8 @@ std::vector<FloorLevel> buildingStoreys(const Document& document);
 // Lane codereview4: with the ground: a storey under it is one by 令1条2号's figures as the 面積の表 has them (the designer's word first).
 bool levelIsBasement(const Document& document, const FloorLevel& level);
 bool levelIsBasement(const FloorLevel& level);  // B1FL・地下1階, or said to be one (FloorLevel::basement)
+// Lane lawsafe1: buildingStoreys without the 地階: what the wall calculation's floors are, from the lowest.
+std::vector<FloorLevel> storeysAboveGround(const Document& document);
 
 // Any of the tables as CSV, in the same form (docs/115: the finish schedule).
 std::string tableCsv(const draw::Table& table);

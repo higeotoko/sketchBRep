@@ -8,6 +8,9 @@
 #include "sbr/ConstructionAssist.h"  // lane persona3a (K-04): the model's 見付面積
 #include "sbr/doc/Schedules.h"       // lane persona3a (K-04): the model's floor areas
 #include "sbr/doc/Porch.h"           // lane lw1: the porches (住宅性能表示の床面積, an option)
+#include "sbr/BearingWall.h"         // lane lawsafe1: a 筋かい kind's pattern and section
+#include "sbr/ConstructionFrame.h"   // lane lawsafe1: the frame's brace as a member
+#include "AreaEvidence.h"            // lane lawsafe1: the storeys' plan extents
 #include <Bnd_Box.hxx>
 
 #include <algorithm>
@@ -150,7 +153,8 @@ struct Wall {
 // blockers: reasons that leave the whole calculation unevaluated (table not in force on the
 // date, another frame, no basis for the inputs). They hold for this comparison as well.
 json quarterBalance(const doc::Document& d, const json& in, const json& rows, const std::vector<Wall>& walls,
-                    const std::vector<std::string>& blockers, const std::vector<doc::AtticWallShare>& attics) {
+                    const std::vector<std::string>& blockers, const std::vector<doc::AtticWallShare>& attics,
+                    const std::vector<double>& modelAreas) {
   const auto atticInput = doc::atticStoragesOf(d);
   const auto& storages = atticInput.items;
   // 告示1100号 第四 一号の読み（docs/lanes/rebarloft.md）：既定は掛かる分だけ（オーナー 2026-12-05）、whole は字のまま。
@@ -411,9 +415,20 @@ json quarterBalance(const doc::Document& d, const json& in, const json& rows, co
           // exact 1.0 into "over 1" or an exact 0.5 into "under 0.5".
           constexpr double eps = 1e-10;
           const bool bothOver = ratios[0] > 1 + eps && ratios[1] > 1 + eps;
-          row["status"] = bothOver || row["wall_ratio"].get<double>() >= .5 - eps ? "pass" : "fail";
-          row["comparison_tolerance"] = eps;
-          row["basis"] = bothOver ? "両側端の壁量充足率が1を超える" : "壁率比が0.5以上か";
+          // Lane lawsafe1: the side parts are the quarters of the plan's rectangle. With a floor area less than the rectangle's (an L, a
+          // 吹抜け) a side part may be less than its quarter: its 充足率 comes out too small, which can bring the two together. Only
+          // 「both over 1」 holds with too large an area (告示1100号 第四 一号: 「側端部分」 is of the 各階の床).
+          const double rectM2 = (x1 - x0) * (y1 - y0) / 1e6;
+          const double floorM2 = number(f, "area_m2") ? f.at("area_m2").get<double>() : i < modelAreas.size() ? modelAreas[i] : -1.0;
+          const bool notRect = !f.contains("side_areas_m2") && floorM2 > 0 && floorM2 < rectM2 - std::max(0.5, rectM2 * 0.01);
+          if (notRect && !bothOver) {
+            row["wall_ratio"] = nullptr;
+            reason("床面積が平面の範囲の長方形より小さいので（L 字・吹抜けなど）、側端部分の床面積が長方形の 1/4 では決まりません。側端部分の床面積（side_areas_m2）を入れます");
+          } else {
+            row["status"] = bothOver || row["wall_ratio"].get<double>() >= .5 - eps ? "pass" : "fail";
+            row["comparison_tolerance"] = eps;
+            row["basis"] = bothOver ? "両側端の壁量充足率が1を超える" : "壁率比が0.5以上か";
+          }
         }
       }
       // Lane wallrates: 第四 ただし書き (偏心率 0.3 以下): the side parts stay as information, the rule does not apply.
@@ -1121,6 +1136,21 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
           if (floorList[i].value("id", std::string()) == wall.floor) floorIndex = static_cast<int>(i);
         const bool alongX = wall.direction == "X";
         std::vector<std::pair<double, double>> spans;
+        // Lane lawsafe1: what the wall's 筋かい is (告示1100号 別表第一: its section, たすき掛け or not), against the frame's: a cross
+        // with one of its braces taken away, or a thinner one, was still counted at the specification's ratio.
+        std::vector<std::pair<double, double>> lean[2];  // the braces rising along the axis, and falling
+        std::string pattern, thin;
+        double needThick = 0, needWide = 0;
+        for (const char* key : {"spec", "spec2"}) {
+          if (!w.contains(key) || !w.at(key).is_string()) continue;
+          const json& kinds = bearingWallKinds().at("kinds");
+          const auto kind = kinds.find(w.at(key).get<std::string>());
+          if (kind == kinds.end() || !kind->contains("brace_section")) continue;
+          pattern = kind->value("pattern", std::string());
+          double s = 0, t = 0;
+          if (std::sscanf(kind->at("brace_section").get<std::string>().c_str(), "TIMBER-%lfx%lf", &s, &t) == 2)
+            needThick = std::min(s, t), needWide = std::max(s, t);
+        }
         json found = json::array();
         std::string missingPosts;
         for (const auto& b : braces) {
@@ -1132,6 +1162,13 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
           if (std::min(s1, wall.b) - std::max(s0, wall.a) < 1) continue;
           spans.push_back({std::max(s0, wall.a), std::min(s1, wall.b)});
           found.push_back(b.id);
+          lean[(alongX ? b.low.at.X() < b.high.at.X() : b.low.at.Y() < b.high.at.Y()) ? 0 : 1].push_back(spans.back());
+          if (const auto* o = d.find(b.id); o && needThick > 0) {
+            const auto made = frameMemberObject(d, *o);
+            const auto* bar = std::get_if<doc::LinearMember>(&(made ? *made : *o).recipe.base);
+            if (bar && (std::min(bar->section.width, bar->section.depth) < needThick - 0.5 || std::max(bar->section.width, bar->section.depth) < needWide - 0.5))
+              thin += (thin.empty() ? "" : "、") + b.name;
+          }
           for (const auto* e : {&b.low, &b.high})
             if (e->posts.empty())
               missingPosts += (missingPosts.empty() ? "" : "、") + b.name + "（" + std::to_string(std::llround(e->at.X())) + ", " +
@@ -1150,17 +1187,73 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
             wall.result["reasons"].push_back("筋かいが開口（" + where + "）の中を通っています。耐力壁として数えません（開口か筋かいの位置を動かす）");
           }
         }
-        std::sort(spans.begin(), spans.end());
-        double reach = wall.a;
-        for (const auto& [s0, s1] : spans)
-          if (s0 <= reach + 2) reach = std::max(reach, s1);
+        const auto reachOf = [&](std::vector<std::pair<double, double>>& list) {
+          std::sort(list.begin(), list.end());
+          double to = wall.a;
+          for (const auto& [s0, s1] : list)
+            if (s0 <= to + 2) to = std::max(to, s1);
+          return to;
+        };
+        const double reach = reachOf(spans);
         wall.result["frame_braces"] = found;
         if (reach < wall.b - 2)
           wall.result["reasons"].push_back(
               "架構に、この区間を埋める筋かいがありません（壁量は架構の筋かいと照らして数えます。generate_frame の braces で入れます）");
+        else if (pattern == "cross" && (reachOf(lean[0]) < wall.b - 2 || reachOf(lean[1]) < wall.b - 2))  // lane lawsafe1
+          wall.result["reasons"].push_back("壁の仕様はたすき掛けですが、架構の筋かいは片方の向きだけです（もう 1 本を入れるか、壁の仕様を片掛けにします）");
+        if (!thin.empty())  // lane lawsafe1
+          wall.result["reasons"].push_back("架構の筋かいの断面が、壁の仕様より小さいです（筋かいか壁の仕様を直します）：" + thin);
         if (!missingPosts.empty())
           wall.result["reasons"].push_back("筋かいの端に柱がありません（建築基準法施行令 第45条第3項・平12建告1460号 第一号）：" +
                                            missingPosts);
+      }
+    }
+    // Lane lawsafe1: a 面材 wall with an opening in its interval (put there after the wall: add_bearing_wall refuses it) was still
+    // counted. 告示1100号 第一's walls have the 面材 nailed to the posts, studs and 横架材 all round; how a small opening is taken is
+    // not in the notice: read on the small side, not counted, and said to be confirmed.
+    {
+      const auto& list = in.at("floors");
+      const auto boarded = [&](const json& w) {  // a 面材 row; not 木ずり (別表第一) nor 土塗壁 (第七号)
+        if (table.is_null() || !table.contains("entries")) return false;
+        for (const char* key : {"spec", "spec2"}) {
+          if (!w.contains(key) || !w.at(key).is_string() || !table.at("entries").contains(w.at(key).get<std::string>())) continue;
+          const json& e = table.at("entries").at(w.at(key).get<std::string>());
+          if (e.contains("combined") || (!e.value("brace", false) && !e.contains("table1_item") && !e.contains("table5_item"))) return true;
+        }
+        return false;
+      };
+      const auto levelZ = [&](std::size_t k) -> std::optional<double> {
+        const std::string id = list[k].value("id", std::string());
+        int n = doc::floorLevelStorey(list[k].value("name", id));
+        if (n == 0) n = doc::floorLevelStorey(id + "FL");
+        std::optional<double> z;
+        for (const auto& l : d.settings().levels)
+          if (n != 0 && doc::floorLevelStorey(l.name) == n && (!z || l.elevation < *z)) z = l.elevation;
+        return z;
+      };
+      std::optional<std::vector<doc::OpeningRow>> openings;  // read only when a wall asks
+      std::size_t at = 0;
+      for (const auto& w : in.at("walls")) {
+        Wall& wall = walls[at++];
+        if (!wall.geometric || wall.semi || !boarded(w)) continue;
+        std::optional<double> z0, z1;
+        for (std::size_t k = 0; k < list.size(); ++k)
+          if (list[k].value("id", std::string()) == wall.floor) {
+            z0 = levelZ(k);
+            if (k + 1 < list.size()) z1 = levelZ(k + 1);
+          }
+        if (!z0) continue;
+        if (!openings) openings = doc::openingSchedule(d).rows;
+        const bool alongX = wall.direction == "X";
+        for (const doc::OpeningRow& r : *openings) {
+          if (r.width <= 0 || std::abs(alongX ? r.normal.X() : r.normal.Y()) > 1e-3 || std::abs(r.normal.Z()) > 1e-6) continue;
+          const double across = alongX ? (wall.line - r.center.Y()) * r.normal.Y() : (wall.line - r.center.X()) * r.normal.X();
+          const double middle = alongX ? r.center.X() : r.center.Y();
+          if (across < -r.depth - 50 || across > 50 || r.center.Z() < *z0 - 1 || (z1 && r.center.Z() >= *z1)) continue;
+          if (std::min(middle + r.width / 2, wall.b) - std::max(middle - r.width / 2, wall.a) <= 1) continue;
+          wall.result["reasons"].push_back("面材の壁の区間に開口（" + r.hostName + "）があります。耐力壁として数えません（開口か壁の区間を動かします。小さい開口の扱いは要確認）");
+          break;
+        }
       }
     }
     // Two designations on the same physical interval cannot earn twice the
@@ -1170,7 +1263,8 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
         auto& a = walls[i];
         auto& b = walls[j];
         if (a.geometric && b.geometric && a.floor == b.floor && a.direction == b.direction &&
-            std::abs(a.line - b.line) < .001 && std::min(a.b, b.b) - std::max(a.a, b.a) > .001) {
+            // Lane lawsafe1: a few mm apart it is the same wall entered twice (60 mm, as the frame's braces are matched).
+            std::abs(a.line - b.line) <= 60 && std::min(a.b, b.b) - std::max(a.a, b.a) > (std::abs(a.line - b.line) < .001 ? .001 : 1.0)) {
           // Lane gridframe (docs/lanes/gridframe.md): one 耐力壁 and one 準耐力壁等 on the same interval are two walls of
           // one frame (a braced bay with せっこうボード on its inner face: 熊本の作成例 0-10 の「A」と「a」), each counted -
           // 告示1100号 第二: the ratios of 第一各号 (第十二号: 準耐力壁等) used together are summed, 7 at most (as read in
@@ -1209,6 +1303,8 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
     }
     json rows = json::array();
     const auto& floors = in.at("floors");
+    const bool inOrder = wallFloorsInOrder(floors);  // lane lawsafe1: Σwi is summed from the last floor down
+    constexpr const char* kFloorOrder = "階の順が下から上になっていません（1 階を先に入れます）";
     // Lane rebarloft (docs/lanes/rebarloft.md): 告示1100号 第三 第1項一号・第2項: the attic storages' 小屋裏面積 added to
     // the floor area of their storey and every storey under it (Af of Lw and the area it is multiplied by).
     const auto attics = doc::atticWallShares(d, floors);
@@ -1525,6 +1621,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
         }
         if (future) reason("表の施行日・確認日が計算日より後です");
         if (!scoped) reason("計算対象の架構が異なるか削除されました");
+        if (!inOrder) reason(kFloorOrder);  // lane lawsafe1
         if (in.value("input_basis", std::string()).empty()) reason("荷重・面積・区域の入力根拠が未記入です");
         if (!row["earthquake_m"].is_null() && !row["wind_m"].is_null())
           row["required_m"] = std::max(row["earthquake_m"].get<double>(), row["wind_m"].get<double>());
@@ -1556,6 +1653,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
       for (const doc::AreaRow& r : areas.rows)
         if (r.enclosedKnown && r.legalKnown && !r.level.empty() && !r.basement) storeys.push_back(&r);
       std::optional<json> wind;  // the model's 見付面積, worked out only when a storey gives them
+      std::optional<std::map<std::string, std::array<double, 4>>> extents;  // lane lawsafe1
       for (std::size_t i = 0; i < floors.size(); ++i) {
         const json& f = floors[i];
         const std::string id = f.at("id").is_string() ? f.at("id").get<std::string>() : f.at("id").dump();
@@ -1564,6 +1662,21 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
         for (const doc::AreaRow* r : storeys)
           if (r->level == name) storey = r;
         if (!storey && storeys.size() == floors.size()) storey = storeys[i];
+        // Lane lawsafe1: the plan's extent too (the 四分割's strips are its quarters), over 100 mm apart: with the area left to the
+        // model nothing said that the plan was of the house before it was changed.
+        if (storey && f.contains("plan")) {
+          if (!extents) extents = doc::detail::legalFloorExtents(d);
+          if (const auto it = extents->find(storey->level); it != extents->end()) {
+            const json& p = f.at("plan");
+            const std::array<double, 4> had{p.at("x").at(0).get<double>(), p.at("x").at(1).get<double>(), p.at("y").at(0).get<double>(), p.at("y").at(1).get<double>()};
+            double apart = 0;
+            for (std::size_t k = 0; k < 4; ++k) apart = std::max(apart, std::abs(it->second[k] - had[k]));
+            if (apart > 100)
+              differs.push_back({{"floor", id}, {"name", name}, {"key", "plan"}, {"given", had}, {"model", it->second},
+                                 {"text", name + " の平面の範囲（plan）が、モデルの床の範囲と " + std::to_string(std::llround(apart)) +
+                                              " mm 違います（四分割の側端部分が変わります。入れ直します）"}});
+          }
+        }
         if (storey && f.contains("area_m2") && f.at("area_m2").is_number()) {
           const double given = f.at("area_m2").get<double>(), model = std::round(storey->legalFloor / 1e4) / 100;
           // the attic storages' 小屋裏面積 are added by the calculation itself, not in area_m2
@@ -1601,7 +1714,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
       }
       for (auto& row : rows) {
         for (const auto& one : differs)
-          if (one.at("floor") == row.at("floor")) {
+          if (one.at("floor") == row.at("floor") && one.at("key") != "plan") {  // the plan is the 四分割's, not the 壁量's
             if (!row.contains("input_differs")) row["input_differs"] = json::array();
             row["input_differs"].push_back(one.at("text"));
           }
@@ -1612,6 +1725,19 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
           }
       }
     }
+    // Lane lawsafe1: a storey of the model with no row (its weight or Lw given by hand, nothing asked for it): 令第46条第4項 is for
+    // every storey. The same storey at a second height (the model's 1FL beside the frame's) is not one more.
+    if (!floors.empty())
+      for (const std::string& why : leftOut) {
+        const int n = doc::floorLevelStorey(why.substr(0, why.find("：")));
+        const bool listed = std::any_of(floors.begin(), floors.end(), [&](const json& f) {
+          const std::string id = f.at("id").is_string() ? f.at("id").get<std::string>() : f.at("id").dump();
+          return n != 0 && (doc::floorLevelStorey(f.value("name", id)) == n || doc::floorLevelStorey(id + "FL") == n);
+        });
+        if (!listed)
+          rows.push_back({{"floor", ""}, {"name", ""}, {"direction", ""}, {"existing_m", nullptr}, {"required_m", nullptr}, {"status", "not_evaluated"},
+                          {"reasons", json::array({why})}, {"notice", notice}});
+      }
     if (rows.empty())
       rows.push_back({{"floor", ""},
                       {"direction", ""},
@@ -1633,6 +1759,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
     std::vector<std::string> blockers;
     if (future) blockers.push_back("表の施行日・確認日が計算日より後です");
     if (!scoped) blockers.push_back("計算対象の架構が異なるか削除されました");
+    if (!inOrder) blockers.push_back(kFloorOrder);
     if (in.value("input_basis", std::string()).empty()) blockers.push_back("荷重・面積・区域の入力根拠が未記入です");
     json out = {{"system", "timber"},
                 {"checker_version", kVersion},
@@ -1641,7 +1768,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
                 {"inputs", in},
                 {"rows", rows},
                 {"walls", parts},
-                {"quarter_balance", withDiffers(quarterBalance(d, in, rows, walls, blockers, attics))},
+                {"quarter_balance", withDiffers(quarterBalance(d, in, rows, walls, blockers, attics, modelAreaOf))},
                 {"quarter_balance_basis",
                  {{"source", "昭和56年建設省告示第1100号 第四（令和6年国土交通省告示第447号で平成12年告示1352号から移行、令和7年4月施行）"},
                   {"url", "https://www.mlit.go.jp/common/001746169.pdf"},
@@ -1660,6 +1787,21 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
   } catch (const std::exception& e) {
     return Result<std::string>::failure(e.what());
   }
+}
+
+bool wallFloorsInOrder(const nlohmann::json& floors) {
+  int before = 0;
+  for (const auto& f : floors) {
+    if (!f.is_object()) continue;
+    const auto textOf = [&](const char* key) { return f.contains(key) && f.at(key).is_string() ? f.at(key).get<std::string>() : std::string(); };
+    int n = doc::floorLevelStorey(textOf("name"));
+    if (n == 0) n = doc::floorLevelStorey(textOf("id"));
+    if (n == 0) n = doc::floorLevelStorey(textOf("id") + "FL");
+    if (n == 0) continue;
+    if (before != 0 && n < before) return false;
+    before = n;
+  }
+  return true;
 }
 
 std::string wallQuantityCsv(const std::string& report) {

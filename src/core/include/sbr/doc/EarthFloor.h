@@ -36,6 +36,7 @@ struct EarthFloorShape {
   double floorZ = 0.0;           // the storey's FL (the room marker's height)
   double thickness = 150.0;      // the concrete
   bool fill = true, step = true;
+  std::string finish = {};       // lane refcompare5: its own finish, of a part of a room only (a whole room has its 床); empty: not given
   double top() const { return floorZ + floorOffset; }
 };
 // The earth floor kept on a room's marker; none when the marker has none (or it cannot be read).
@@ -45,6 +46,7 @@ std::vector<EarthFloorShape> earthFloorsIn(const Document& document);
 // One undo step; nothing changes when it is refused. `argsJson`:
 // {room, outline?: [[x, y], ...] (a part of the room; absent: the whole room), floor_offset? (mm from the FL, 0 or less;
 //  absent: the one kept, else the room's 床の高さ), thickness? (default 150), fill? (true), step? (true),
+//  finish? (lane refcompare5: the finish of a part, one line; with {room, finish} alone the kept part only gets its words),
 //  frame? (true: make the frames again), foundation? (true: make the foundations again)}.
 // The result (JSON) says what was done and what was left with the reason.
 Result<std::string> makeEarthFloor(Modeler& modeler, const std::string& argsJson);

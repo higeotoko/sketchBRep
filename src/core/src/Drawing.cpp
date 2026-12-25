@@ -2171,7 +2171,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
           // the centre line on the site's side, in the boundary's pen (it becomes the road's boundary), with
           // the 2,000 from the centre line. The one-sided case (a cliff or river opposite: 4 m from the far
           // side) is not known from the input and is not drawn.
-          if (road.widthMm < 4000.0 && road.kind.find("2項") != std::string::npos) {
+          if (road.widthMm < 4000.0 && doc::secondParagraphRoad(road.kind)) {
             const double across = road.widthMm / 2 - 2000.0;  // negative: inside the site
             view.items.push_back(line(Pen::Boundary, proj.uv(at(a, across, 0)), proj.uv(at(b, across, 0))));
             DimensionMark fromCentre;
@@ -2339,6 +2339,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         std::string text = doc::drainageRouteName(route.kind);
         if (!route.pipe.empty()) text += " " + route.pipe;
         if (!route.slope.empty()) text += " i=" + route.slope;
+        if (exterior)  // lane refcompare5: for the work, what the two basins' 管底 give
+          for (const doc::DrainageFall& f : doc::drainageFalls(drainage))
+            if (&drainage.routes[f.route] == &route)
+              text += "（管底から " + f.slope() + (f.uphill() || f.differs() ? "・要確認" : "") + "）";
         view.bracingMarks.push_back(View::BracingMark::led(at.Translated(left * (2.0 * sp)), at, text, view.markTextHeight));  // lane draftfix2 (A-7)
         // Lane drawpolish3 (例題E・F・N 配置図「雨水管 VUφ100」, its leader under 「汚 No.1」): the other places along the pipe.
         if (spec.workInFull)
@@ -2381,7 +2385,16 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         std::string text = mark + (point.name.empty() ? std::string() : " " + point.name);
         if (point.kind == "public_basin" || point.kind == "manhole")
           text = doc::drainagePointName(point.kind) + (point.name.empty() ? std::string() : " " + point.name);
+        if (exterior)  // lane refcompare5: its number in the table of the ます, how deep, the 管底's height (m)
+          text = doc::drainagePointCode(drainage, static_cast<std::size_t>(&point - drainage.points.data()));
         if (!point.note.empty()) text += " " + point.note;
+        if (exterior && point.depthMm) text += " 深さ " + grouped(*point.depthMm);
+        if (exterior && point.invertMm) {
+          char level[32];
+          const long long h = std::llround(*point.invertMm);
+          std::snprintf(level, sizeof level, "%s%.3f", h > 0 ? "+" : h < 0 ? "-" : "±", std::llabs(h) / 1000.0);
+          text += std::string(" 管底 ") + level;
+        }
         view.bracingMarks.push_back(View::BracingMark::led(c.Translated(gp_Vec2d(r * 2.5, r * 1.5)), c, text, view.markTextHeight));  // lane draftfix2 (A-7)
       }
       // Lane septic (docs/lanes/septic.md): the septic tank where it is (its size when given, else a mark), crossed, with
@@ -5049,7 +5062,7 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             };
             upright(0, Pen::Boundary, "道路境界線");
             upright(road.widthMm, Pen::Boundary, "道路境界線（向かい側）");  // lane hdraw (#19): which of the two
-            const bool setback = road.widthMm < 4000.0 && road.kind.find("2項") != std::string::npos;
+            const bool setback = road.widthMm < 4000.0 && doc::secondParagraphRoad(road.kind);
             if (setback) {
               upright(road.widthMm / 2 - 2000.0, Pen::Boundary, "道路後退線");
               upright(road.widthMm / 2 + 2000.0, Pen::Boundary, "道路後退線");
@@ -5697,8 +5710,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             }
           }
           const auto mirror = o.attributes.find("fixture_mirror");
-          for (Item& item : fixtureSymbol(*fixture, proj.uv(p), front, mirror != o.attributes.end() && mirror->second == "1"))
+          for (Item& item : fixtureSymbol(*fixture, proj.uv(p), front, mirror != o.attributes.end() && mirror->second == "1")) {
+            if (spec.mep && spec.workInFull) item.rgb = 0;  // lane refcompare5: kept black by paleServicesUnderlay
             view.items.push_back(std::move(item));
+          }
           continue;
         }
         // docs/334: a device, on the plan of its storey (from the floor the plan looks down to, up to the next floor
@@ -5729,7 +5744,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
             }
           }
           const double unit = spec.paperScale > 0 ? spec.paperScale : 100.0;
-          for (Item& item : deviceSymbol(device->second, proj.uv(p), airflow, unit)) view.items.push_back(std::move(item));
+          for (Item& item : deviceSymbol(device->second, proj.uv(p), airflow, unit)) {
+            if (spec.mep && spec.workInFull && item.rgb < 0) item.rgb = 0;  // lane refcompare5
+            view.items.push_back(std::move(item));
+          }
           devicePoints.push_back(proj.uv(p));
           const auto note = o.attributes.find("device_note");
           view.symbols.insert("device:" + device->second + "|" + (note != o.attributes.end() ? note->second : std::string()));

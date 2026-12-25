@@ -202,7 +202,11 @@ struct FarLimit {
 };
 FarLimit farLimit(const Document& document, const std::string& designatedFar) {
   FarLimit out{designatedFar, {}};
-  if (const RoadFloorAreaRatio road = roadFloorAreaRatio(document); road.applies) {
+  const RoadFloorAreaRatio road = roadFloorAreaRatio(document);
+  // Lane lawsafe1: 第2項's limit not worked out: the item (第1項及び第2項) is not known, the 指定 is not written as it.
+  if ((!road.known || road.lengthOpen) && !designatedFar.empty())
+    return {{}, "指定容積率は " + designatedFar + " %。前面道路による限度（法第52条第2項）が定まらない：" + road.note};
+  if (road.applies) {
     double designated = 0;
     try {
       designated = designatedFar.empty() ? 0 : std::stod(designatedFar);

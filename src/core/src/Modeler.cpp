@@ -4590,7 +4590,7 @@ Result<ObjectId> Modeler::placeDevice(const std::string& kind, const gp_Pnt& pos
   if (found == kinds.end())
     return Result<ObjectId>::failure("device kind: smoke_detector, heat_detector, exhaust_fan, range_hood, supply_vent, water_heater, floor_hatch, undercut, cooking_appliance, ceiling_hatch"
                                      " or (lane mep1) service_point, power_meter, distribution_board, water_meter, stop_valve, outdoor_tap, drain_stack, vent_pipe, trap, cleanout, gas_meter, gas_cock"
-                                     " or (lane light1) ceiling_light, downlight, wall_light, switch, switch_3way, outlet, data_outlet, tv_outlet, ac_indoor, ac_outdoor");
+                                     " or (lane light1) ceiling_light, downlight, wall_light, switch, switch_3way, outlet, data_outlet, tv_outlet, ac_indoor, ac_outdoor, intercom_main, intercom_door, heater_remote");
   if (const std::string problem = deviceMountProblem(kind, mount); !problem.empty()) return Result<ObjectId>::failure(problem);
   // docs/337: a cooking appliance is shown with its kind and heat output (規則第1条の3 表1: かまど、こんろその他設備器具の
   // 位置、種別及び発熱量), which its note carries.
@@ -4673,6 +4673,12 @@ Status Modeler::setDeviceVentilation(const ObjectId& id, const DeviceVentilation
     if (v.flowM3h && !(*v.flowM3h > 0 && *v.flowM3h <= 100000)) return Status::failure("有効換気量は 0〜100000 m³/h です");
     if (v.flowSource.find_first_of("\r\n") != std::string::npos) return Status::failure("出どころは1行です");
     setOrErase("device_hood", v.hood);
+    setOrErase("device_flow", v.flowM3h ? numberText(*v.flowM3h) : std::string());
+    setOrErase("device_flow_source", v.flowSource);
+  } else if (kind == "supply_vent") {  // lane refcompare5: its airflow, for the 換気・空調図
+    if (!v.hood.empty()) return Status::failure("給気口にフードの形はありません");
+    if (v.flowM3h && !(*v.flowM3h > 0 && *v.flowM3h <= 100000)) return Status::failure("風量は 0〜100000 m³/h です");
+    if (v.flowSource.find_first_of("\r\n") != std::string::npos) return Status::failure("出どころは1行です");
     setOrErase("device_flow", v.flowM3h ? numberText(*v.flowM3h) : std::string());
     setOrErase("device_flow_source", v.flowSource);
   } else {
@@ -5537,6 +5543,9 @@ Status Modeler::setSiteRoad(const std::array<gp_Pnt, 2>& edge, SiteRoad road, bo
   if (road.source.empty() || !std::isfinite(road.widthMm) || !std::isfinite(road.frontageMm) ||
       road.widthMm < 0 || road.frontageMm < 0 || (road.surfaceZ && !std::isfinite(*road.surfaceZ)))
     return Status::failure("道路の根拠と、確認できた寸法を入力します");
+  // Lane lawsafe1: millimetres given for metres (4000 m read as 「12 m 以上」, 法第52条第2項 not applied).
+  if (road.widthMm > 200e3 || road.frontageMm > 10000e3)
+    return Status::failure("道路の幅員は 200 m まで、接道長は 10,000 m までです。単位（m）を確かめて入れ直します");
   const auto& boundary = document_.settings().siteBoundary;
   if (!boundary) return Status::failure("先に敷地境界を指定します");
   const auto geometry = document_.siteBoundaryGeometry(boundary->outline);
@@ -7215,6 +7224,18 @@ void ensureOpeningIds(Object& object) {
   if (object.attributes.count("opening_fittings")) object.attributes["opening_fittings"] = fittings.dump();
 }
 
+// Lane lawsafe1: what was given for an opening's former window (attribute "opening_daylight") goes with that window.
+void forgetOpeningValues(Object& object, const std::string& key, const std::vector<const char*>& names) {
+  const auto stored = object.attributes.find("opening_daylight");
+  if (stored == object.attributes.end()) return;
+  nlohmann::json all = nlohmann::json::parse(stored->second, nullptr, false);
+  if (!all.is_object() || !all.contains(key) || !all.at(key).is_object()) return;
+  for (const char* name : names) all.at(key).erase(name);
+  if (all.at(key).empty()) all.erase(key);
+  if (all.empty()) object.attributes.erase(stored);
+  else stored->second = all.dump();
+}
+
 // Lane sillwall (docs/lanes/sillwall.md): how far a wall's skirt past the sill hangs below its foot (0: none).
 double skirtDropOf(const Object& wall) {
   const auto it = wall.attributes.find("sill_skirt");
@@ -7442,6 +7463,14 @@ Result<std::string> Modeler::copyOpening(const ObjectId& hostId, std::size_t ind
       product = all.at(original->id).value("product", std::string());
     }
   }
+  JoineryChange joinery;  // lane refcompare5
+  if (const auto stored = document_.find(hostId)->attributes.find("opening_joinery"); stored != document_.find(hostId)->attributes.end()) {
+    const nlohmann::json all = nlohmann::json::parse(stored->second, nullptr, false);
+    if (all.is_object() && all.contains(original->id) && all.at(original->id).is_object())
+      for (const auto& [key, to] : {std::pair{"material", &joinery.material}, std::pair{"finish", &joinery.finish}, std::pair{"hardware", &joinery.hardware},
+                                    std::pair{"screen", &joinery.screen}, std::pair{"note", &joinery.note}})
+        if (const std::string words = all.at(original->id).value(key, std::string()); !words.empty()) *to = words;
+  }
   history_.beginGroup("Copy Opening");
   const auto cut = placeOpeningAt(into, normal, at, original->width, original->height, sill);
   if (!cut) {
@@ -7465,6 +7494,12 @@ Result<std::string> Modeler::copyOpening(const ObjectId& hostId, std::size_t ind
   }
   if (!mark.empty() || !product.empty()) {
     if (const Status s = setOpeningMarks(into, {made->index}, mark, product); !s) {
+      history_.abortGroup();
+      return R::failure(s.message());
+    }
+  }
+  if (joinery.material || joinery.finish || joinery.hardware || joinery.screen || joinery.note) {  // lane refcompare5
+    if (const Status s = setJoinerySpec({{into, made->index}}, joinery); !s) {
       history_.abortGroup();
       return R::failure(s.message());
     }
@@ -7500,6 +7535,13 @@ Status Modeler::removeOpenings(const ObjectId& hostId, const std::vector<std::si
     fittings.erase(id);
   }
   if (object.attributes.count("opening_fittings")) object.attributes["opening_fittings"] = fittings.dump();
+  if (const auto stored = object.attributes.find("opening_joinery"); stored != object.attributes.end()) {  // lane refcompare5
+    nlohmann::json all = nlohmann::json::parse(stored->second, nullptr, false);
+    if (all.is_object())
+      for (const std::string& id : ids) all.erase(id);
+    if (!all.is_object() || all.empty()) object.attributes.erase(stored);
+    else stored->second = all.dump();
+  }
   gp_Trsf placement = object.transform;
   collapseSubtracts(object.recipe, placement);
   object.transform = placement;
@@ -7591,6 +7633,8 @@ Status Modeler::setOpeningFittings(const ObjectId& hostId, const std::vector<std
   for (const std::size_t index : targets) {
     const auto it = std::find_if(refs.begin(), refs.end(), [&](const OpeningRef& o) { return o.index == index; });
     if (it == refs.end()) return Status::failure("No opening " + std::to_string(index));
+    if (const auto was = all.find(openingKey(*it)); was != all.end() && was->is_object() && was->value("type", std::string()) != value.at("type").get<std::string>())
+      forgetOpeningValues(object, openingKey(*it), {"ventilation_m2", "smoke_ratio", "smoke_basis"});
     if (value.at("type") == "none") all.erase(openingKey(*it));
     else all[openingKey(*it)] = value;
   }
@@ -8358,6 +8402,9 @@ Status Modeler::setOpeningPerformance(const ObjectId& hostId, const std::vector<
   if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   if (!std::isfinite(uValue) || uValue > 10) return Status::failure("熱貫流率は 0〜10 W/(m²·K) です");
   if (!std::isfinite(solarGain) || solarGain > 1) return Status::failure("日射熱取得率 η は 0〜1 です");  // docs/227
+  // Lane lawsafe1 E9: no opening has 0; it read as 「満たす」.
+  if (uValue == 0 || solarGain == 0 || glassSolarGain == 0)
+    return Status::failure("熱貫流率・日射熱取得率に 0 は入れられません（分からない時は未入力にします）");
   if (!oneLine(glass, 180) || !oneLine(source, 300)) return Status::failure("ガラス・資料は1行です");
   if (uValue >= 0 && source.empty()) return Status::failure("建具の性能の資料（カタログなど）を入力します");
   Object object = *host;
@@ -8371,6 +8418,14 @@ Status Modeler::setOpeningPerformance(const ObjectId& hostId, const std::vector<
   if (targets.empty())
     for (const auto& o : *list) targets.push_back(o.index);
   const std::vector<OpeningRef> refs = rectangularOpenings(object);
+  // Lane lawsafe1 E8: what the figures are given for, kept with them: another fitting or product later has not these.
+  const auto wordOf = [&](const char* attribute, const std::string& key, const char* word) {
+    const auto stored = object.attributes.find(attribute);
+    const nlohmann::json j = stored == object.attributes.end() ? nlohmann::json() : nlohmann::json::parse(stored->second, nullptr, false);
+    if (!j.is_object() || !j.contains(key) || !j.at(key).is_object()) return std::string();
+    const auto& one = j.at(key);
+    return one.contains(word) && one.at(word).is_string() ? one.at(word).get<std::string>() : std::string();
+  };
   for (const std::size_t index : targets) {
     const auto it = std::find_if(refs.begin(), refs.end(), [&](const OpeningRef& o) { return o.index == index; });
     if (it == refs.end()) return Status::failure("No opening " + std::to_string(index));
@@ -8380,6 +8435,8 @@ Status Modeler::setOpeningPerformance(const ObjectId& hostId, const std::vector<
       if (solarGain >= 0) all[openingKey(*it)]["eta"] = solarGain;  // docs/227
       if (glassSolarGain >= 0) all[openingKey(*it)]["glass_eta"] = glassSolarGain;  // docs/396
       if (!shading.empty()) all[openingKey(*it)]["shading"] = shading;
+      if (const auto type = wordOf("opening_fittings", openingKey(*it), "type"); !type.empty()) all[openingKey(*it)]["for_fitting"] = type;
+      if (const auto product = wordOf("opening_marks", openingKey(*it), "product"); !product.empty()) all[openingKey(*it)]["for_product"] = product;
     }
   }
   if (all.empty()) object.attributes.erase("opening_performance");
@@ -8692,6 +8749,15 @@ Status Modeler::setRoomVentilation(const ObjectId& room, const std::string& join
       if (!other || !isRoomMarker(*other) || joinedWith == room) return Status::failure("一続きにする相手は、別の室にします");
       Object partner = *other;
       nlohmann::json theirs = stored(partner);
+      // Lane lawsafe1: two rooms are one (法28条4項「二室」), not three: the one it was joined to lets go too.
+      if (const std::string third = theirs.value("joined_with", std::string()); !third.empty() && third != room && third != before)
+        if (const Object* was = document_.find(third)) {
+          Object freed = *was;
+          nlohmann::json its = stored(freed);
+          if (its.value("joined_with", std::string()) == joinedWith) its.erase("joined_with");
+          put(freed, its);
+          changes.modify(freed);
+        }
       theirs["joined_with"] = room;
       put(partner, theirs);
       changes.modify(partner);
@@ -8800,6 +8866,53 @@ Status Modeler::setOpeningMarks(const ObjectId& hostId, const std::vector<std::s
   ChangeSet changes(document_);
   changes.modify(object);
   history_.execute(changes.build("Set Opening Mark"));
+  return Status::success();
+}
+
+Status Modeler::setJoinerySpec(const std::vector<std::pair<ObjectId, std::size_t>>& openings, const JoineryChange& change) {
+  const std::vector<std::pair<const char*, const std::optional<std::string>*>> given{
+      {"material", &change.material}, {"finish", &change.finish}, {"hardware", &change.hardware}, {"screen", &change.screen}, {"note", &change.note}};
+  if (openings.empty()) return Status::failure("建具の材質・金物などを入れる開口（建具の符号か、開口の id）を指定します");
+  if (std::none_of(given.begin(), given.end(), [](const auto& g) { return g.second->has_value(); }))
+    return Status::failure("変える項目（材質・仕上げ・金物・網戸・備考）を 1 つ以上指定します");
+  for (const auto& [key, words] : given)
+    if (*words && ((*words)->size() > 300 || (*words)->find_first_of("\r\n") != std::string::npos))
+      return Status::failure("建具の材質・仕上げ・金物・備考は 1 行、100 字くらいまでです");
+  if (change.screen && !change.screen->empty() && *change.screen != "yes" && *change.screen != "no")
+    return Status::failure("網戸は yes（あり）・no（なし）・空（未入力）です");
+  std::map<ObjectId, std::vector<std::size_t>> byHost;
+  for (const auto& [host, index] : openings) byHost[host].push_back(index);
+  ChangeSet changes(document_);
+  for (const auto& [host, indices] : byHost) {
+    const Object* found = document_.find(host);
+    if (!found) return Status::failure("Object not found");
+    if (found->locked) return Status::failure("「" + found->name + "」はロックされています");
+    Object object = *found;
+    ensureOpeningIds(object);
+    nlohmann::json all = nlohmann::json::object();
+    if (const auto stored = object.attributes.find("opening_joinery"); stored != object.attributes.end()) {
+      const nlohmann::json parsed = nlohmann::json::parse(stored->second, nullptr, false);
+      if (parsed.is_object()) all = parsed;
+    }
+    const std::vector<OpeningRef> refs = rectangularOpenings(object);
+    for (const std::size_t index : indices) {
+      const auto it = std::find_if(refs.begin(), refs.end(), [&, i = index](const OpeningRef& o) { return o.index == i; });
+      if (it == refs.end()) return Status::failure("No opening " + std::to_string(index));
+      const std::string key = openingKey(*it);
+      nlohmann::json one = all.contains(key) && all.at(key).is_object() ? all.at(key) : nlohmann::json::object();
+      for (const auto& [name, words] : given) {
+        if (!*words) continue;
+        if ((*words)->empty()) one.erase(name);
+        else one[name] = **words;
+      }
+      if (one.empty()) all.erase(key);
+      else all[key] = one;
+    }
+    if (all.empty()) object.attributes.erase("opening_joinery");
+    else object.attributes["opening_joinery"] = all.dump();
+    changes.modify(object);
+  }
+  history_.execute(changes.build("Set Joinery Specification"));
   return Status::success();
 }
 
@@ -9887,6 +10000,17 @@ Result<Modeler::StoreyCopy> Modeler::copyStorey(const std::string& fromLevel, co
         changed = true;
       }
     }
+    if (kindOf(o) == "room") {  // lane lawsafe1: joined to the copy of its partner (法28条4項), not to the room below
+      nlohmann::json daylight = nlohmann::json::parse(attributeOf(o, "room_daylight"), nullptr, false);
+      if (daylight.is_object() && daylight.contains("joined_with")) {
+        const auto partner = roomCopies.find(daylight.value("joined_with", std::string()));
+        if (partner != roomCopies.end()) daylight["joined_with"] = partner->second;
+        else daylight.erase("joined_with");
+        if (daylight.empty()) o.attributes.erase("room_daylight");
+        else o.attributes["room_daylight"] = daylight.dump();
+        changed = true;
+      }
+    }
     for (const char* key : {"base_level", "top_level"}) {
       const auto it = o.attributes.find(key);
       if (it == o.attributes.end()) continue;
@@ -10676,7 +10800,7 @@ void splitWallsAcross(const Document& document, ChangeSet& changes, const RegenC
         gp_Trsf placement = part.transform;
         collapseSubtracts(part.recipe, placement);
         part.transform = placement;
-        for (const char* key : {"opening_fittings", "opening_marks", "opening_performance", "opening_fire", "opening_daylight"}) {
+        for (const char* key : {"opening_fittings", "opening_marks", "opening_performance", "opening_fire", "opening_daylight", "opening_joinery"}) {
           const auto stored = part.attributes.find(key);
           if (stored == part.attributes.end()) continue;
           nlohmann::json all = nlohmann::json::parse(stored->second, nullptr, false);
@@ -14272,6 +14396,50 @@ std::vector<std::vector<gp_Pnt>> Modeler::enclosedOutlines(const Document& docum
   return out;
 }
 
+std::vector<std::vector<gp_Pnt>> Modeler::parapetOutlines(const Document& document, double floor) {
+  constexpr double kParapet = 1500.0;  // higher ones may be a storey whose roof is not drawn yet: read as before
+  std::vector<std::vector<gp_Pnt>> out;
+  const StoreyWalls walls = storeyWalls(document, floor);
+  if (walls.plan.empty()) return out;
+  const auto regions = geom::roomRegions(walls.plan).regions;
+  std::vector<int> sides(walls.ids.size(), 0);  // the regions each wall bounds
+  for (const auto& r : regions)
+    for (const std::size_t w : std::set<std::size_t>(r.walls.begin(), r.walls.end())) ++sides[w];
+  std::vector<char> low(regions.size(), 0);
+  for (std::size_t i = 0; i < regions.size(); ++i) {
+    bool any = false, all = true;
+    for (const std::size_t w : regions[i].walls) {
+      if (sides[w] > 1) continue;
+      const Object* wall = document.find(walls.ids[w]);
+      any = true;
+      all = all && wall && document.worldBounds(*wall).CornerMax().Z() <= floor + kParapet + 1.0;
+    }
+    low[i] = any && all;
+  }
+  // One within a region that is a storey's (a stair behind low walls) is not a roof deck.
+  const auto within = [](const auto& ring, const geom::PlanPoint& p) {
+    bool in = false;
+    for (std::size_t a = 0, b = ring.size() - 1; a < ring.size(); b = a++)
+      if ((ring[a].y > p.y) != (ring[b].y > p.y) && p.x < (ring[b].x - ring[a].x) * (p.y - ring[a].y) / (ring[b].y - ring[a].y) + ring[a].x) in = !in;
+    return in;
+  };
+  for (std::size_t i = 0; i < regions.size(); ++i) {
+    if (!low[i] || regions[i].centre.size() < 3) continue;
+    bool inside = false;
+    for (std::size_t j = 0; j < regions.size(); ++j) {
+      if (low[j] || regions[j].centre.size() < 3) continue;
+      std::size_t in = 0;
+      for (const auto& p : regions[i].centre) in += within(regions[j].centre, p) ? 1 : 0;
+      inside = inside || in * 2 > regions[i].centre.size();
+    }
+    if (inside) continue;
+    std::vector<gp_Pnt> outline;
+    for (const geom::PlanPoint& p : regions[i].centre) outline.emplace_back(p.x, p.y, 0.0);
+    out.push_back(std::move(outline));
+  }
+  return out;
+}
+
 std::vector<RoomInfo> Modeler::roomsIn(const Document& document_) {
   std::vector<RoomInfo> out;
   std::map<double, StoreyRegions> storeys;
@@ -14352,7 +14520,7 @@ const std::vector<RoomKind>& roomKinds() {
       {"kitchen", "台所", true, true, {"台所", "キッチン", "厨房", "LDK", "ＬＤＫ", "DK", "ＤＫ"}},
       {"toilet", "便所", false, false, {"便所", "トイレ", "WC", "ＷＣ"}},
       {"living", "居間・食堂", false, true, {"居間", "リビング", "食堂", "ダイニング", "LD", "ＬＤ"}},
-      {"bedroom", "寝室・個室", false, true, {"寝室", "個室", "子供室", "子ども室", "洋室", "和室", "書斎"}},
+      {"bedroom", "寝室・個室", false, true, {"寝室", "個室", "子供室", "子ども室", "子供部屋", "子ども部屋", "洋室", "和室", "書斎"}},
       {"entrance", "玄関", false, false, {"玄関"}},
       {"hall", "廊下・ホール・階段", false, false, {"廊下", "ホール", "階段"}},
       {"storage", "収納・納戸", false, false, {"納戸", "収納", "物入", "押入", "クローゼット", "WIC", "倉庫"}},
@@ -14420,7 +14588,7 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
     // The ceiling made before for this room goes; only one in this room's storey (a storey copied
     // before docs/186 left the upper ceilings naming the rooms below).
     std::vector<ObjectId> old;
-    const double top = r.at.Z() + (sloped ? sloped->highest : finish.ceilingHeight);
+    const double top = sloped ? sloped->floorZ + sloped->highest : r.at.Z() + finish.ceilingHeight;
     for (const Object& o : document_.objects()) {
       const auto kind = o.attributes.find("kind"), of = o.attributes.find("room");
       if (kind == o.attributes.end() || kind->second != "ceiling" || of == o.attributes.end() || of->second != r.id) continue;
@@ -15070,6 +15238,7 @@ Status Modeler::setOpeningSize(const ObjectId& hostId, const std::vector<std::si
     if (!wanted.empty() && !wanted.count(o.index)) continue;
     Recipe recipe = *o.operand->recipe;  // operands are shared snapshots: copy on write
     auto& rect = std::get<RectangleProfile>(recipe.base);
+    const std::pair<double, double> was{rect.width, rect.height};
     // Keep the sign (direction) of each side, change its length.
     const double w = width ? std::copysign(*width, rect.width) : rect.width;
     const double h = height ? std::copysign(*height, rect.height) : rect.height;
@@ -15083,6 +15252,8 @@ Status Modeler::setOpeningSize(const ObjectId& hostId, const std::vector<std::si
                                 gp_Vec(rect.plane.yDir()) * (fv * (rect.height - h)));
     rect.width = w;
     rect.height = h;
+    if (std::abs(rect.width - was.first) > 0.5 || std::abs(rect.height - was.second) > 0.5)
+      forgetOpeningValues(object, openingKey(o), {"ventilation_m2"});
     replaceOperand(object.recipe, o.path, 0, std::move(recipe));
   }
   openSkirtAtDoors(document_, object, document_.regenContext());

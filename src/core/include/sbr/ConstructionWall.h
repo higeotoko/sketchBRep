@@ -20,6 +20,9 @@ std::string wallTables();
 std::string normalizeWallInputs(const std::string& inputs);
 Result<std::string> checkWallQuantity(const doc::Document& document, const std::string& options = "{}");
 std::string wallQuantityCsv(const std::string& report);
+// Lane lawsafe1: the wall calculation's floors are given from the lowest (the storey numbers of their names, else ids, going
+// up; one with no number is not looked at). The storeys' weights are summed, and the N values and the Wd read, in this order.
+bool wallFloorsInOrder(const nlohmann::json& floors);
 // docs/332: the wall symbols (壁記号 A, B, ...) of the specifications the report's walls use, as the MLIT manual's
 // 耐力壁図 marks the walls and lists them in its 耐力壁仕様一覧: by wall ratio, lowest first (then the spec id).
 std::map<std::string, std::string> wallSymbols(const std::string& report);
