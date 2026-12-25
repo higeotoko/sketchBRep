@@ -12,6 +12,7 @@
 
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/Modeler.h"
 
 namespace sbr::doc {
 namespace {
@@ -133,7 +134,17 @@ SmokeReview reviewMade(const Document& document) {
         parts.push_back(it->second);
         room.joined.push_back(it->second->room.name);
       }
+    // Lane refbuild2: the rooms no wall parts from it (a room_line only) are the same room.
     bool counted = true;
+    for (const RoomInfo& info : Modeler::roomsIn(document)) {
+      if (info.id != r.id) continue;
+      if (info.openUnnamed) counted = false;
+      for (const auto& to : info.openTo)
+        if (const auto it = byId.find(to.id); it != byId.end() && std::find(parts.begin(), parts.end(), it->second) == parts.end()) {
+          parts.push_back(it->second);
+          room.joined.push_back(it->second->room.name);
+        }
+    }
     for (const RoomOpeningInput* p : parts) {
       room.floor += p->room.centreArea;
       counted &= p->room.counted;

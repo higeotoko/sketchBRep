@@ -2996,6 +2996,8 @@ QString RoomTool::name() const { return QObject::tr("室"); }
 QCursor RoomTool::cursor() const { return toolCursor(CursorKind::Text); }
 
 void RoomTool::activate() {
+  dividing_ = std::exchange(divideNext_, false);
+  from_.reset();
   awaitingName_ = false;
   renaming_.reset();
   resetTracking();
@@ -3004,10 +3006,58 @@ void RoomTool::activate() {
   host_.viewport().setPickMode(PickMode::None);
   host_.viewport().clearPreview();
   host_.setMeasurement(QObject::tr("室名"), QString());
-  host_.setStatus(QObject::tr("壁で囲まれた所をクリックして室を置く（作業面の階の壁を見ます）"));
+  if (dividing_) host_.setStatus(QObject::tr("壁の無い所で室を分ける: 線の始まりを、壁の上でクリック"));
+  else host_.setStatus(QObject::tr("壁で囲まれた所をクリックして室を置く（作業面の階の壁を見ます）"));
+}
+
+bool RoomTool::takeBackPoint() {
+  if (!from_) return false;
+  from_.reset();
+  host_.viewport().clearPreview();
+  host_.setStatus(QObject::tr("壁の無い所で室を分ける: 線の始まりを、壁の上でクリック"));
+  return true;
+}
+
+// A point of the line, on the floor being drawn on (snapped: a line starts at a wall's end or a grid crossing).
+std::optional<gp_Pnt> RoomTool::linePoint(const ToolEvent& e) {
+  const double floor = host_.viewport().workOffset();
+  const snap::SnapResult r = snapAt(e, from_, gp_Pln(gp_Pnt(0, 0, floor), gp::DZ()));
+  if (!r.valid()) return floorPoint(e);
+  return gp_Pnt(r.point.X(), r.point.Y(), floor);
+}
+
+void RoomTool::divideTo(const gp_Pnt& to) {
+  doc::Modeler& m = host_.modeler();
+  const std::vector<gp_Pnt> line{*from_, to};
+  const QString name = QObject::tr("室%1").arg(m.rooms().size() + 1);
+  recent_.begin(m);
+  auto made = m.divideRoom(line, name.toStdString());
+  if (!made) made = m.divideRoom(line);  // no part, or both, without a room: the line only
+  if (!made) {
+    host_.reportError(QString::fromStdString(made.error()));
+    return;
+  }
+  recent_.mark(m);
+  from_.reset();
+  dividing_ = false;
+  host_.viewport().clearPreview();
+  host_.viewport().hideSnap();
+  if (made.value().room.empty()) {
+    host_.setSelection({made.value().line});
+    host_.setStatus(made.value().unnamed.empty()
+                        ? QObject::tr("線で室を分けました（採光・換気などは、壁が無いので一つの室として照らします。線を消すと戻ります）")
+                        : QObject::tr("線で分けました。続けて、室の無い側をクリックして室を置きます"));
+    return;
+  }
+  lastCreated_ = made.value().room;
+  host_.setSelection({made.value().room});
+  host_.setStatus(QObject::tr("線で室を分け、「%1」を置きました。室名を入力して Enter（採光・換気などは、壁が無いので一つの室として照らします）").arg(name));
+  host_.beginTextEntry(QObject::tr("室名"), name);
+  awaitingName_ = true;
 }
 
 void RoomTool::cancel() {
+  from_.reset();
   awaitingName_ = false;
   renaming_.reset();
   host_.viewport().clearPreview();
@@ -3026,6 +3076,14 @@ std::optional<gp_Pnt> RoomTool::floorPoint(const ToolEvent& e) {
 }
 
 void RoomTool::mouseMove(const ToolEvent& e) {
+  if (dividing_) {
+    const auto at = linePoint(e);
+    if (!at || !from_ || at->Distance(*from_) < tolerance::kMinDimension) return;
+    host_.viewport().setPreview(BRepBuilderAPI_MakeEdge(*from_, *at).Edge());
+    host_.setMeasurement(QObject::tr("長さ"), mm(from_->Distance(*at)));
+    host_.setStatus(QObject::tr("線の終わりを、向かいの壁の上でクリック（Esc で始まりから）"));
+    return;
+  }
   const auto p = floorPoint(e);
   if (!p) return;
   const doc::RoomInfo room = host_.modeler().roomAt(*p);
@@ -3041,6 +3099,17 @@ void RoomTool::mouseMove(const ToolEvent& e) {
 }
 
 void RoomTool::mousePress(const ToolEvent& e) {
+  if (dividing_) {
+    const auto at = linePoint(e);
+    if (!at) return;
+    if (!from_) {
+      from_ = at;
+      host_.setStatus(QObject::tr("線の終わりを、向かいの壁の上でクリック（Esc で始まりから）"));
+    } else if (at->Distance(*from_) >= tolerance::kMinDimension) {
+      divideTo(*at);
+    }
+    return;
+  }
   const auto p = floorPoint(e);
   if (!p) return;
   doc::Modeler& m = host_.modeler();

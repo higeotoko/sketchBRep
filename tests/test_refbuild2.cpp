@@ -9,6 +9,8 @@
 
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/Schedules.h"
+#include "sbr/draw/Drawing.h"
 
 using namespace sbr;
 using namespace sbr::doc;
@@ -153,4 +155,112 @@ TEST_F(RefBuild2, ARefusalSaysWhereTheEndMayBe) {
   const json r = ok("add_bearing_wall", board({3 * M, M + 300}, {3 * M, 2 * M}, "plywood_n50_150", "positive"));
   EXPECT_EQ(r.value("status", std::string()), "refused");
   EXPECT_TRUE(has(r.at("refused").dump(), "補助の通り芯")) << r.at("refused").dump();
+}
+
+// One open room of 8 x 5 m (walls 120 on their lines), with a wing wall 1.5 m long at x = 5000 from the south.
+struct RoomLine : RefBuild2 {
+  std::string living, window, front;
+  void SetUp() override {
+    const auto wall = [&](json a, json b) {
+      return ok("create_wall", {{"points", json::array({a, b})}, {"height", 2500}, {"thickness", 120}}).at("ids")[0].get<std::string>();
+    };
+    front = wall({0, 0}, {8000, 0});
+    wall({8000, 0}, {8000, 5000});
+    wall({8000, 5000}, {0, 5000});
+    wall({0, 5000}, {0, 0});
+    wall({5000, 0}, {5000, 1500});
+    living = ok("create_room", {{"at", {2000, 2500}}, {"name", "LD"}}).at("id");
+  }
+  json room(const std::string& name) {
+    const json rooms = ok("list_rooms").at("rooms");  // (kept: a range over a temporary's part is gone at once)
+    for (const json& r : rooms)
+      if (r.at("name") == name) return r;
+    return json::object();
+  }
+};
+
+TEST_F(RoomLine, PartsTheAreaAndStaysOneSpace) {
+  const std::size_t steps = m.document().objects().size();
+  // Pointed at the corner of the wing wall's end, 60 off its line.
+  const json made = ok("divide_room", {{"points", {{5060, 1500}, {5060, 5000}}}, {"name", "K"}});
+  ASSERT_TRUE(made.contains("room")) << made.dump();
+  EXPECT_TRUE(made.at("without_room").empty());
+  const json ld = room("LD"), k = room("K");
+  EXPECT_NEAR(ld.at("area_centre").get<double>(), 25.0, 1e-6) << ld.dump();
+  EXPECT_NEAR(k.at("area_centre").get<double>(), 15.0, 1e-6) << k.dump();
+  // Within the faces: the line has no thickness (its side of the room is the line itself).
+  EXPECT_NEAR(ld.at("area_inner").get<double>() + k.at("area_inner").get<double>(), 7.88 * 4.88 - 0.12 * 1.5, 0.02);
+  ASSERT_EQ(ld.at("one_space_with").size(), 1u);
+  EXPECT_EQ(ld.at("one_space_with")[0].at("name"), "K");
+  EXPECT_FALSE(ld.contains("space_not_named"));
+  for (const json& id : ld.at("walls")) EXPECT_NE(id, made.at("id"));
+  // One step back, both the line and the room.
+  ASSERT_TRUE(m.undo());
+  EXPECT_EQ(m.document().objects().size(), steps);
+  EXPECT_NEAR(room("LD").at("area_centre").get<double>(), 40.0, 1e-6);
+}
+
+TEST_F(RoomLine, TheLawReadsThePartsAsOneRoom) {
+  // A window in LD only: 1/7 of LD alone it has, of the whole room it has not.
+  ok("place_openings", {{"host", front}, {"at", {2500, 0, 700}}, {"width", 2600}, {"height", 1500}, {"sill", 700}});
+  ok("set_opening_daylight", {{"host", front}, {"factor", 1.0}, {"ventilation_m2", 1.95}, {"basis", "テストの仮定"}});
+  ok("divide_room", {{"points", {{5000, 1500}, {5000, 5000}}}});
+  ok("set_room_daylight", {{"id", living}, {"kind", "dwelling"}});
+  const auto inputs = [&] {
+    RoomOpeningInput out;
+    for (const RoomOpeningInput& r : roomOpeningInputs(m.document()).rooms)
+      if (r.room.id == living) out = r;
+    return out;
+  };
+  // The other part has no room yet: not evaluated, not judged on LD alone.
+  EXPECT_TRUE(room("LD").value("space_not_named", false));
+  EXPECT_FALSE(inputs().pairedCounted);
+  EXPECT_EQ(roomDaylightCheck(inputs()).daylightState, "未評価");
+  ok("create_room", {{"at", {6500, 2500}}, {"name", "K"}});
+  const RoomOpeningInput both = inputs();
+  EXPECT_TRUE(both.pairedCounted);
+  EXPECT_EQ(both.pairedName, "K");
+  EXPECT_NEAR(both.pairedFloor, 15e6, 1.0);
+  // 3.9 m2 of window: 1/7 of LD's 25 m2 is 3.57, of the whole 40 m2 it is 5.71.
+  const RoomDaylightCheck check = roomDaylightCheck(both);
+  EXPECT_EQ(check.daylightState, "参考値を外れる") << check.daylightText;
+  EXPECT_TRUE(has(check.daylightText, "K と一室として")) << check.daylightText;
+  EXPECT_EQ(check.ventilationState, "参考値を外れる") << check.ventilationText;
+  // The finishes and the schedule are each room's own.
+  ok("set_room_finish", {{"id", living}, {"floor", "フローリング"}});
+  int rows = 0;
+  for (const RoomRow& r : roomSchedule(m.document()).rows) {
+    EXPECT_TRUE(r.counted) << r.name;
+    if (r.name == "K") EXPECT_TRUE(r.floor.empty());
+    ++rows;
+  }
+  EXPECT_EQ(rows, 2);
+}
+
+TEST_F(RoomLine, ALineThatPartsNothingIsRefusedOrFallsOut) {
+  const std::size_t before = m.document().objects().size();
+  EXPECT_FALSE(run("divide_room", {{"points", {{2000, 0}, {2000, 3000}}}, {"name", "K"}}).value("ok", true));
+  EXPECT_EQ(m.document().objects().size(), before);
+  // Both parts without a room: which one the name is for has to be said.
+  ok("delete", {{"ids", {living}}});
+  EXPECT_FALSE(run("divide_room", {{"points", {{3000, 0}, {3000, 5000}}}, {"name", "K"}}).value("ok", true));
+  const json made = ok("divide_room", {{"points", {{3000, 0}, {3000, 5000}}}, {"name", "K"}, {"at", {1000, 1000}}});
+  EXPECT_EQ(made.at("without_room").size(), 1u);
+  EXPECT_NEAR(room("K").at("area_centre").get<double>(), 15.0, 1e-6);
+  // The line away: one room again.
+  ok("delete", {{"ids", {made.at("id")}}});
+  EXPECT_NEAR(room("K").at("area_centre").get<double>(), 40.0, 1e-6);
+}
+
+TEST_F(RoomLine, ThePlanDrawsItDotted) {
+  ok("divide_room", {{"points", {{5000, 1500}, {5000, 5000}}}, {"name", "K"}});
+  draw::ViewSpec plan;
+  plan.kind = draw::ViewKind::Plan;
+  plan.frame = gp_Ax3(gp_Pnt(0, 0, 1200), gp::DZ(), gp::DX());
+  plan.depth = 1600;
+  const auto view = draw::makeView(m.document(), plan);
+  ASSERT_TRUE(view);
+  int dotted = 0;
+  for (const draw::Item& i : view.value().items) dotted += i.dash == 2 && has(i.legend, "室の境");
+  EXPECT_EQ(dotted, 1);
 }

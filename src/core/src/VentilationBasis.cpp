@@ -158,10 +158,17 @@ FireRoomFindings fireRoomFindings(const Document& document, const ObjectId& room
     const std::string assumed = room.fireRoom.empty()
         ? std::string(isKitchenRoom(room) ? "（室名から" : "（こんろがあるので") + "調理室とみなしました。室のプロパティの「火を使用する室」で選べます）"
         : std::string();
-    const double floor = room.centreArea / 1e6, open = in->ventilationArea / 1e6;
+    // Lane refbuild2: with the rooms only a room_line parts from it: one room.
+    const double floor = (room.centreArea + in->openFloor) / 1e6, open = (in->ventilationArea + in->openVentilation) / 1e6;
     std::string openText = "窓などの換気の面積 " + fixed(open, 2) + "㎡";
-    if (in->ventilationMissing > 0)
-      openText += "（換気の面積が未入力の開口 " + std::to_string(in->ventilationMissing) + " か所は数えていません）";
+    const std::string written = in->openNames.empty() ? fixed(writtenRoomArea(room), 2) : fixed(floor, 2);
+    if (!in->openNames.empty()) {
+      std::string names;
+      for (const auto& n : in->openNames) names += (names.empty() ? "" : "・") + n;
+      openText += "（壁の無い線で分けた " + names + " と一つの室として、床面積 " + fixed(floor, 2) + "㎡）";
+    }
+    if (const int without = in->ventilationMissing + in->openVentilationMissing; without > 0)
+      openText += "（換気の面積が未入力の開口 " + std::to_string(without) + " か所は数えていません）";
     if (kitchen) {
       const double need = std::max(floor / 10.0, 0.8);
       const auto outline = projectOutline(document);
@@ -182,11 +189,11 @@ FireRoomFindings fireRoomFindings(const Document& document, const ObjectId& room
         fails.push_back("延べ面積を出せません（床面積の無い階があります。面積の表で確かめます）");
       }
       if (heatKw > 12.0 + 1e-9) fails.push_back(heat + " が 12kW を超えます");
-      if (open + 1e-12 < need) fails.push_back(openText + " が 床面積 " + fixed(writtenRoomArea(room), 2) + "㎡ の 1/10（0.8㎡ 未満なら 0.8㎡）= " + fixed(need, 2) + "㎡ に足りません");
+      if (open + 1e-12 < need) fails.push_back(openText + " が 床面積 " + written + "㎡ の 1/10（0.8㎡ 未満なら 0.8㎡）= " + fixed(need, 2) + "㎡ に足りません");
       if (fails.empty()) {
         f.exempt = true;
         f.exemptText = "令第20条の3 第1項第二号：延べ面積 " + fixed(total, 2) + "㎡（100㎡ 以内）の一戸建ての住宅の調理室" + assumed + "で、" + heat +
-                       "（12kW 以下）、" + openText + " ≧ " + fixed(need, 2) + "㎡（床面積 " + fixed(writtenRoomArea(room), 2) +
+                       "（12kW 以下）、" + openText + " ≧ " + fixed(need, 2) + "㎡（床面積 " + written +
                        "㎡ の 1/10、0.8㎡ 以上）。換気設備は要りません（開口が換気上有効な位置かは図で確かめます）";
       } else {
         std::string line = "令第20条の3 第1項第二号（小さい住宅の調理室）に当たりません" + assumed + "：";

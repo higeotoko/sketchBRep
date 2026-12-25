@@ -2133,6 +2133,7 @@ std::vector<gp_Pnt> worldPolyline(const Document& document, const Object& o) {
   std::vector<gp_Pnt> out;
   const auto* line = std::get_if<PolylineCurve>(&o.recipe.base);
   if (!line || !o.recipe.modifiers.empty()) return out;
+  if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "room_line") return out;
   const gp_Trsf world = document.worldTransform(o);
   for (const gp_Pnt& p : line->points) out.push_back(p.Transformed(world));
   return out;
@@ -10957,14 +10958,68 @@ StoreyWalls storeyWalls(const Document& document, double floor) {
 // The walls of a storey and the regions they enclose, worked out once for every room at that
 // height (docs/118: per room it grew with the square of the rooms).
 struct StoreyRegions {
-  StoreyWalls walls;
+  StoreyWalls walls;  // then the room_lines' segments (lane refbuild2), from `lineFrom` on
   geom::RoomRegions regions;
+  std::size_t lineFrom = 0;
+  std::vector<int> space, spaceSize;  // each region's space (regions with only a line between them are one), and its regions
 };
+bool isRoomLine(const Object& o) {
+  const auto kind = o.attributes.find("kind");
+  return kind != o.attributes.end() && kind->second == "room_line" && std::holds_alternative<PolylineCurve>(o.recipe.base);
+}
 
 StoreyRegions storeyRegions(const Document& document, double floor) {
   StoreyRegions out;
   out.walls = storeyWalls(document, floor);
-  if (!out.walls.plan.empty()) out.regions = geom::roomRegions(out.walls.plan);
+  if (out.walls.plan.empty()) return out;
+  out.lineFrom = out.walls.plan.size();
+  for (const Object& o : document.objects()) {
+    if (!isRoomLine(o)) continue;
+    const gp_Trsf world = document.worldTransform(o);
+    const auto& pts = std::get<PolylineCurve>(o.recipe.base).points;
+    for (std::size_t k = 0; k + 1 < pts.size(); ++k) {
+      const gp_Pnt a = pts[k].Transformed(world), b = pts[k + 1].Transformed(world);
+      if (std::abs(a.Z() - floor) > 1.0 || std::abs(b.Z() - floor) > 1.0) continue;
+      out.walls.plan.push_back({{a.X(), a.Y()}, {b.X(), b.Y()}, 0.0, 0.0});
+      out.walls.ids.push_back(o.id);
+    }
+  }
+  // A line that parts nothing (its wall was moved or taken away) is as if it were not there: it would else be read as a
+  // wall ending in the room.
+  for (;;) {
+    out.regions = geom::roomRegions(out.walls.plan);
+    std::vector<std::size_t> idle;
+    for (std::size_t i = out.lineFrom; i < out.walls.plan.size(); ++i) {
+      const auto& w = out.walls.plan[i];
+      int beside = 0;
+      for (const auto& r : out.regions.regions) beside += std::find(r.walls.begin(), r.walls.end(), i) != r.walls.end();
+      bool loose = false;
+      for (const auto& p : out.regions.looseEnds)
+        loose = loose || std::hypot(p.x - w.a.x, p.y - w.a.y) < 1e-6 || std::hypot(p.x - w.b.x, p.y - w.b.y) < 1e-6;
+      if (beside < 2 || loose) idle.push_back(i);
+    }
+    if (idle.empty()) break;
+    for (auto it = idle.rbegin(); it != idle.rend(); ++it) {
+      out.walls.plan.erase(out.walls.plan.begin() + static_cast<std::ptrdiff_t>(*it));
+      out.walls.ids.erase(out.walls.ids.begin() + static_cast<std::ptrdiff_t>(*it));
+    }
+  }
+  const auto& regions = out.regions.regions;
+  out.space.resize(regions.size());
+  for (std::size_t r = 0; r < regions.size(); ++r) out.space[r] = static_cast<int>(r);
+  for (std::size_t i = out.lineFrom; i < out.walls.plan.size(); ++i) {
+    int one = -1;
+    for (std::size_t r = 0; r < regions.size(); ++r) {
+      if (std::find(regions[r].walls.begin(), regions[r].walls.end(), i) == regions[r].walls.end()) continue;
+      const int was = out.space[r];
+      if (one < 0) one = was;
+      else if (was != one)
+        for (int& s : out.space)
+          if (s == was) s = one;
+    }
+  }
+  out.spaceSize.assign(regions.size(), 0);
+  for (const int s : out.space) ++out.spaceSize[static_cast<std::size_t>(s)];
   return out;
 }
 
@@ -11005,7 +11060,17 @@ RoomInfo regionInfo(const Document& document, const gp_Pnt& at, const StoreyRegi
   for (const geom::PlanPoint& p : region.centre) info.centre.emplace_back(p.x, p.y, at.Z());
   for (const geom::PlanPoint& p : region.inner) info.inner.emplace_back(p.x, p.y, at.Z());
   for (const geom::PlanPoint& p : region.faces) info.faces.emplace_back(p.x, p.y, at.Z());
-  for (std::size_t i : region.walls) info.walls.push_back(walls.ids[i]);
+  for (std::size_t i : region.walls) {
+    if (i < storey.lineFrom) {
+      info.walls.push_back(walls.ids[i]);
+      continue;
+    }
+    if (std::find(info.lines.begin(), info.lines.end(), walls.ids[i]) == info.lines.end()) info.lines.push_back(walls.ids[i]);
+    const auto& w = walls.plan[i];
+    info.edges.push_back({i, gp_Pnt((w.a.x + w.b.x) / 2, (w.a.y + w.b.y) / 2, at.Z())});
+  }
+  info.space = storey.space[*found];
+  info.spaceRegions = storey.spaceSize[static_cast<std::size_t>(info.space)];
   return info;
 }
 
@@ -14468,6 +14533,21 @@ std::vector<RoomInfo> Modeler::roomsIn(const Document& document_) {
     }
     out.push_back(std::move(info));
   }
+  // Lane refbuild2: the rooms a room_line parts, each other's.
+  for (RoomInfo& a : out) {
+    if (!a.closed || a.spaceRegions < 2) continue;
+    int marked = 1;
+    for (const RoomInfo& b : out) {
+      if (&b == &a || !b.closed || !b.problem.empty() || b.space != a.space || std::abs(b.at.Z() - a.at.Z()) > 1e-6) continue;
+      ++marked;
+      RoomInfo::OpenTo to{b.id, b.name, std::nullopt};
+      for (const auto& [i, at] : a.edges)
+        for (const auto& other : b.edges)
+          if (other.first == i && !to.at) to.at = at;
+      a.openTo.push_back(std::move(to));
+    }
+    a.openUnnamed = marked < a.spaceRegions;
+  }
   return out;
   });
 }
@@ -14985,6 +15065,110 @@ Result<ObjectId> Modeler::createRoom(const gp_Pnt& at, const std::string& name) 
   o.recipe.base = TextNote{at, std::nullopt, name};
   o.attributes["kind"] = "room";
   return addObject(std::move(o), "Room");
+}
+
+Result<Modeler::RoomDivision> Modeler::divideRoom(const std::vector<gp_Pnt>& points, const std::string& name,
+                                                  const std::optional<gp_Pnt>& at) {
+  using R = Result<RoomDivision>;
+  if (points.size() < 2) return R::failure("室を分ける線は、2 点以上です");
+  const double floor = points.front().Z();
+  for (std::size_t k = 0; k < points.size(); ++k) {
+    if (std::abs(points[k].Z() - floor) > 1e-6) return R::failure("室を分ける線は、1 つの床の高さに引きます");
+    if (k > 0 && points[k].Distance(points[k - 1]) < tolerance::kMinDimension) return R::failure("室を分ける線の点が重なっています");
+  }
+  const std::size_t before = storeyRegions(document_, floor).regions.regions.size();
+  if (before == 0) return R::failure("この高さに、壁で囲まれた所がありません");
+  // A line on from the end of a wing wall is pointed at the corner of its end, half its thickness off its line: put on the
+  // line, both ends together (a straight line stays parallel to the walls).
+  std::vector<gp_Pnt> at3 = points;
+  if (points.size() == 2) {
+    const double dx = points[1].X() - points[0].X(), dy = points[1].Y() - points[0].Y(), len = std::hypot(dx, dy);
+    for (const auto& w : storeyWalls(document_, floor).plan) {
+      const double wx = w.b.x - w.a.x, wy = w.b.y - w.a.y, wl = std::hypot(wx, wy);
+      if (wl < 1.0 || std::abs(wx * dy - wy * dx) > 1e-3 * wl * len) continue;
+      bool moved = false;
+      for (const auto& end : {w.a, w.b})
+        for (const gp_Pnt& p : points) {
+          if (std::hypot(p.X() - end.x, p.Y() - end.y) > w.left + w.right + 1.0) continue;
+          const double off = ((end.x - p.X()) * -dy + (end.y - p.Y()) * dx) / len;
+          at3[0].SetCoord(points[0].X() - dy / len * off, points[0].Y() + dx / len * off, floor);
+          at3[1].SetCoord(points[1].X() - dy / len * off, points[1].Y() + dx / len * off, floor);
+          at3[&p == &points[0] ? 0 : 1].SetCoord(end.x, end.y, floor);
+          moved = true;
+        }
+      if (moved) break;
+    }
+  }
+  history_.beginGroup("Divide Room");
+  const auto fail = [&](const std::string& why) {
+    history_.abortGroup();
+    return R::failure(why);
+  };
+  Object o;
+  o.name = uniqueName("室の線");
+  o.layer = "Annotations";
+  o.recipe.base = PolylineCurve{at3};
+  o.attributes["kind"] = "room_line";
+  const auto line = addObject(std::move(o), "Divide Room");
+  if (!line) return fail(line.error());
+  RoomDivision out;
+  out.line = *line;
+  const StoreyRegions storey = storeyRegions(document_, floor);
+  const auto& regions = storey.regions.regions;
+  std::size_t kept = 0;
+  std::set<std::size_t> beside;
+  for (std::size_t i = storey.lineFrom; i < storey.walls.ids.size(); ++i) {
+    if (storey.walls.ids[i] != *line) continue;
+    ++kept;
+    for (std::size_t r = 0; r < regions.size(); ++r)
+      if (std::find(regions[r].walls.begin(), regions[r].walls.end(), i) != regions[r].walls.end()) beside.insert(r);
+  }
+  if (kept + 1 < points.size() || regions.size() <= before)
+    return fail("この線では室が分かれません。壁から壁（または、ほかの室の線）まで引きます");
+  std::set<std::size_t> marked;
+  for (const RoomInfo& room : roomsIn(document_))
+    if (room.closed && std::abs(room.at.Z() - floor) < 1e-6)
+      if (const auto r = geom::regionAt(storey.regions, {room.at.X(), room.at.Y()})) marked.insert(*r);
+  // A point well inside a part: the one furthest from its outline on a grid over it.
+  const auto inside = [&](std::size_t r) {
+    const auto& ring = regions[r].centre;
+    double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300, best = -1;
+    for (const auto& p : ring) x0 = std::min(x0, p.x), x1 = std::max(x1, p.x), y0 = std::min(y0, p.y), y1 = std::max(y1, p.y);
+    gp_Pnt found(ring[0].x, ring[0].y, floor);
+    for (int i = 1; i < 24; ++i)
+      for (int j = 1; j < 24; ++j) {
+        const geom::PlanPoint p{x0 + (x1 - x0) * i / 24, y0 + (y1 - y0) * j / 24};
+        const auto in = geom::regionAt(storey.regions, p);
+        if (!in || *in != r) continue;
+        double near2 = 1e300;
+        for (std::size_t k = 0; k < ring.size(); ++k) {
+          const auto& a = ring[k];
+          const auto& b = ring[(k + 1) % ring.size()];
+          const double dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy;
+          const double t = len2 < 1e-9 ? 0.0 : std::clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / len2, 0.0, 1.0);
+          near2 = std::min(near2, std::hypot(p.x - a.x - t * dx, p.y - a.y - t * dy));
+        }
+        if (near2 > best + 1e-6) best = near2, found = gp_Pnt(p.x, p.y, floor);
+      }
+    return found;
+  };
+  std::vector<std::size_t> open;
+  for (const std::size_t r : beside)
+    if (!marked.count(r)) open.push_back(r);
+  if (!name.empty()) {
+    std::optional<gp_Pnt> where;
+    if (at) where = gp_Pnt(at->X(), at->Y(), floor);
+    else if (open.size() == 1) where = inside(open.front());
+    if (!where)
+      return fail(open.empty() ? "線の両側に、もう室があります（室名は室の印で直します）" : "室名を付ける側が決まりません。その側の点（at）を渡します");
+    const auto room = createRoom(*where, name);
+    if (!room) return fail(room.error());
+    out.room = *room;
+    if (const auto r = geom::regionAt(storey.regions, {where->X(), where->Y()})) open.erase(std::remove(open.begin(), open.end(), *r), open.end());
+  }
+  for (const std::size_t r : open) out.unnamed.push_back(inside(r));
+  history_.endGroup();
+  return out;
 }
 
 Status Modeler::attachToLevels(const std::vector<ObjectId>& ids, std::optional<std::string> base,

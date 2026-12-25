@@ -330,7 +330,7 @@ void roomsOverlay(const Document& d, Overlay& out) {
     const RoomRow& room = input.room;
     if (room.daylightKind == "none") continue;  // not a 居室: no colour
     const RoomDaylightCheck check = roomDaylightCheck(input);
-    const bool paired = !room.joinedWith.empty() && !input.pairedName.empty();
+    const bool paired = !input.pairedName.empty();
     const double floor = room.centreArea + (paired ? input.pairedFloor : 0.0);
     OverlayItem item;
     item.group = "採光・換気";

@@ -194,7 +194,11 @@ struct RoomOpeningInput {
   int ventilationMissing = 0;     // candidates with no such area given
   // docs/211: the room joined to it (法 28 条 4 項), its floor area and the sums of its candidates;
   // the comparison then takes both rooms as one.
+  // Lane refbuild2: with it (and with that room) the rooms no wall parts from them, only a room_line: one room to the law.
   std::string pairedName;
+  std::vector<std::string> openNames;           // those over a room_line from this room
+  double openFloor = 0.0, openVentilation = 0.0;  // of those only
+  int openVentilationMissing = 0;
   double pairedFloor = 0.0, pairedDaylight = 0.0, pairedVentilation = 0.0;
   int pairedFactorsMissing = 0, pairedVentilationMissing = 0;
   bool pairedCounted = true;
