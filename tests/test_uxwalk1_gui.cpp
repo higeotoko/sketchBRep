@@ -42,6 +42,7 @@
 #include "UiDriver.h"
 #include "Viewport.h"
 #include "sbr/BearingWall.h"
+#include "sbr/doc/EnvelopeInputs.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
 using namespace sbr;
@@ -549,6 +550,56 @@ class GuiUxWalk1 : public QObject {
     QCOMPARE(given, 1);
   }
 
+  // Lane codereview5: 枠の種類 with 「ほかの窓にも同じ値」: a frame given before stays; the window's own put back to 「未入力」 goes.
+  void theOtherWindowsKeepTheirFrames_data() {
+    QTest::addColumn<int>("chosen");  // its place in the list (0: 未入力)
+    QTest::newRow("another frame") << 1;
+    QTest::newRow("not given") << 0;
+  }
+  void theOtherWindowsKeepTheirFrames() {
+    QFETCH(int, chosen);
+    MainWindow w;
+    QVERIFY(shown(w));
+    levels(w);
+    json openings = json::array();
+    for (const char* side : {"south", "west", "north", "east"}) openings.push_back({{"side", side}, {"kind", "window"}, {"width", 1690}});
+    run(w, "layout_storey", {{"level", "1FL"}, {"preview", false}, {"rooms", {{{"name", "居間"}, {"rect", {0, 0, 3640, 3640}}, {"openings", openings}}}}});
+    const auto rows = doc::openingSchedule(w.modeler().document()).rows;
+    QCOMPARE(rows.size(), std::size_t(4));
+    const auto& choices = doc::envelopeFrameChoices();
+    QVERIFY(choices.size() >= 3);
+    const auto frameOf = [&](std::size_t i) { return QString::fromStdString(doc::envelopeFrameOf(w.modeler().document(), rows[i].host, rows[i].openingId)); };
+    const auto give = [&](std::size_t i, std::size_t choice) {
+      doc::EnvelopeEdit edit;
+      edit.id = rows[i].host;
+      edit.index = rows[i].index;
+      edit.frame = std::string(choices[choice].code);
+      return doc::setEnvelopeInputs(w.modeler(), {edit}).ok();
+    };
+    QVERIFY(give(0, 1) && give(1, 2));
+    const QString kept = frameOf(1);
+    QVERIFY(!kept.isEmpty() && kept != QString::fromLatin1(choices[0].code));
+    bool seen = false;
+    QTimer::singleShot(200, &w, [&] {
+      auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if (!d) return;
+      d->findChild<QDoubleSpinBox*>(s8("openingUValue"))->setValue(2.33);
+      d->findChild<QLineEdit*>(s8("openingPerformanceSource"))->setText(s8("カタログ"));
+      d->findChild<QComboBox*>(s8("openingFrame"))->setCurrentIndex(chosen);
+      d->findChild<QCheckBox*>(s8("openingPerformanceOthers"))->setChecked(true);
+      seen = true;
+      d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+      if (d->isVisible()) d->reject();
+    });
+    w.showOpeningPerformanceDialog(rows[0].host, static_cast<int>(rows[0].index));
+    QVERIFY(seen);
+    const QString given = chosen > 0 ? QString::fromLatin1(choices[static_cast<std::size_t>(chosen) - 1].code) : QString();
+    QCOMPARE(frameOf(0), given);
+    QCOMPARE(frameOf(1), kept);
+    QCOMPARE(frameOf(2), given);
+    for (const auto& r : doc::openingSchedule(w.modeler().document()).rows) QVERIFY(std::abs(r.uValue - 2.33) < 1e-9);
+  }
+
   // Several rooms selected (stage 3's 機械換気の方式 does it): the way of ventilation goes to all of them, in one step.
   void roomsTakeTheirVentilationTogether() {
     MainWindow w;
@@ -611,6 +662,26 @@ class GuiUxWalk1 : public QObject {
     });
     again.button->click();
     QTRY_VERIFY(seen);
+  }
+
+  // Lane codereview5: a line drawn to be the 接地外周 that does not close is refused, not another outline opened in its place; and of
+  // two outlines with none selected, which one is asked.
+  void groundOutlineIsNotAnotherOnesInItsPlace() {
+    MainWindow w;
+    QVERIFY(shown(w));
+    levels(w);
+    const auto lot = site(w);
+    QVERIFY(w.modeler().setSiteBoundary(doc::SiteBoundary{lot, "練習"}).ok());
+    run(w, "create_polygon", {{"points", {{0, 0, 0}, {3640, 0, 0}, {3640, 3640, 0}, {0, 3640, 0}}}});
+    const auto open = w.modeler().createPolyline({gp_Pnt(5000, 0, 0), gp_Pnt(7000, 0, 0), gp_Pnt(7000, 2000, 0)});
+    QVERIFY(open);
+    w.setSelection({*open});
+    QVERIFY(!inDialog(w, "siteGroundAction", [](QDialog* d) { d->reject(); }));
+    QVERIFY2(w.lastError().contains(s8("交差しない閉じた")), qPrintable(w.lastError()));
+    run(w, "create_polygon", {{"points", {{5000, 3000, 0}, {7500, 3000, 0}, {7500, 6000, 0}, {5000, 6000, 0}}}});  // a parking space
+    w.setSelection({});
+    QVERIFY(!inDialog(w, "siteGroundAction", [](QDialog* d) { d->reject(); }));
+    QVERIFY2(w.lastError().contains(s8("閉じた輪郭が 2 つ")), qPrintable(w.lastError()));
   }
 
   // 排水の窓の「選んだ線の角にますを置く」: with no line selected it says what to do (it was silent).

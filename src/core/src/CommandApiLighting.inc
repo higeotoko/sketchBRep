@@ -16,7 +16,7 @@ doc::LightDeviceInput lightInput(const json& a) {
     if (f.size() != 2 || std::hypot(f[0], f[1]) < 1e-9) throw ApiError("'front' is [dx, dy], not zero");
     in.front = gp_Dir(f[0], f[1], 0);
   }
-  for (const char* k : {"airflow", "mount", "fuel", "heat", "sealed", "hood", "flow_m3h", "flow_source"})
+  for (const char* k : {"airflow", "mount", "fuel", "heat", "sealed", "hood", "flow_m3h", "flow_source", "outside_guard"})
     if (a.contains(k)) throw ApiError(std::string("'") + k + "' is not for a light, a switch, an outlet or an air conditioner");
   return in;
 }
