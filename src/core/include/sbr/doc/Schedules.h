@@ -123,6 +123,7 @@ struct RoomRow {
   bool ceilingSloped = false;
   double ceilingLowest = 0.0, ceilingHighest = 0.0, ceilingVolume = 0.0;
   double ceilingAverage = 0.0;  // lane lawsafe1: the average not rounded (0: not a sloped one)
+  std::string ceilingProblem;  // lane lawsafe1: why a sloped ceiling could not be worked out (ceilingHeight is then 0)
   std::optional<double> floorOffset;       // docs/321: from the storey's FL (mm), empty: not given
   std::string useCode, useName;            // docs/324: the room's 用途の区分 and its name, empty: the main use
   // A3-5 (docs/lanes/energy2.md): its kind (a code of roomKinds()), given or else guessed from its name and use (empty:

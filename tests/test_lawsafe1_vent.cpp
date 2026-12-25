@@ -200,10 +200,15 @@ TEST_F(LawSafe1Vent, ASlopedCeilingIsNotItsPlanArea) {
 TEST_F(LawSafe1Vent, AForbiddenMaterialHasItsRow) {
   small(25.0, "dwelling");
   materials("exempt", "first", "exempt");
-  bool said = false;
-  for (int stage = 1; stage <= 10; ++stage)
-    for (const auto& c : permitChecks(m.document(), stage)) said |= has(c.item, "令第20条の7") && c.state == "規定外" && c.attention;
-  EXPECT_TRUE(said);
+  const auto found = [&] { return row(permitChecks(m.document(), 9), "内装の材料（令第20条の7）"); };
+  EXPECT_EQ(found().state, "規定外");
+  EXPECT_TRUE(found().attention);
+  EXPECT_TRUE(has(found().details, "第一種")) << found().details;
+  // Nothing to say, no row: all of them 規制対象外; the classes not given.
+  materials("exempt", "exempt", "exempt");
+  EXPECT_EQ(found().item, "") << found().details;
+  materials("exempt", "third", "exempt");  // 25.0 / 28.8 = 0.87: 0.20 x 32.4 = 6.5 m2
+  EXPECT_EQ(found().item, "") << found().details;
 }
 
 // V-07 令第20条の3第1項第二号 (100 m2) and 告示1436号 第三号イ (200 m2): a storey that cannot be read is not 0 m2.
@@ -230,8 +235,10 @@ TEST_F(LawSafe1Vent, TheSmokeBandIsFromTheRoomsOwnFloor) {
   ok("place_openings", {{"host", north}, {"face_normal", {0, 1, 0}}, {"at", {3185, 4550, 1450}}, {"width", 1650},
                         {"height", 1100}, {"sill", 900}, {"fitting", {{"type", "sliding_double"}}}});
   ASSERT_EQ(smoke(living).state, "無窓でない") << smoke(living).reason;
+  EXPECT_FALSE(has(smoke(living).reason, "要確認")) << smoke(living).reason;
   ok("set_room_finish", {{"id", living}, {"floor_offset", 300}});
   EXPECT_EQ(smoke(living).state, "無窓") << smoke(living).reason;
+  EXPECT_TRUE(has(smoke(living).reason, "要確認")) << smoke(living).reason;
 }
 
 // V-09: the band of a room joined by 襖 is from its own ceiling; not given, its windows are not counted by the other's.
@@ -284,4 +291,5 @@ TEST_F(LawSafe1Vent, ASlopedCeilingThatCannotBeWorkedOutHasNoHeight) {
   const auto r = row(permitRoomLawChecks(m.document()), "居室の天井の高さ");
   EXPECT_EQ(r.state, "未入力") << r.details;
   EXPECT_TRUE(r.attention);
+  EXPECT_TRUE(has(r.details, "屋根が無い")) << r.details;
 }

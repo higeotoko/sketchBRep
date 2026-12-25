@@ -7194,6 +7194,18 @@ void ensureOpeningIds(Object& object) {
   if (object.attributes.count("opening_fittings")) object.attributes["opening_fittings"] = fittings.dump();
 }
 
+// Lane lawsafe1: what was given for an opening's former window (attribute "opening_daylight") goes with that window.
+void forgetOpeningValues(Object& object, const std::string& key, const std::vector<const char*>& names) {
+  const auto stored = object.attributes.find("opening_daylight");
+  if (stored == object.attributes.end()) return;
+  nlohmann::json all = nlohmann::json::parse(stored->second, nullptr, false);
+  if (!all.is_object() || !all.contains(key) || !all.at(key).is_object()) return;
+  for (const char* name : names) all.at(key).erase(name);
+  if (all.at(key).empty()) all.erase(key);
+  if (all.empty()) object.attributes.erase(stored);
+  else stored->second = all.dump();
+}
+
 // Lane sillwall (docs/lanes/sillwall.md): how far a wall's skirt past the sill hangs below its foot (0: none).
 double skirtDropOf(const Object& wall) {
   const auto it = wall.attributes.find("sill_skirt");
@@ -7570,6 +7582,8 @@ Status Modeler::setOpeningFittings(const ObjectId& hostId, const std::vector<std
   for (const std::size_t index : targets) {
     const auto it = std::find_if(refs.begin(), refs.end(), [&](const OpeningRef& o) { return o.index == index; });
     if (it == refs.end()) return Status::failure("No opening " + std::to_string(index));
+    if (const auto was = all.find(openingKey(*it)); was != all.end() && was->is_object() && was->value("type", std::string()) != value.at("type").get<std::string>())
+      forgetOpeningValues(object, openingKey(*it), {"ventilation_m2", "smoke_ratio", "smoke_basis"});
     if (value.at("type") == "none") all.erase(openingKey(*it));
     else all[openingKey(*it)] = value;
   }
@@ -15032,6 +15046,7 @@ Status Modeler::setOpeningSize(const ObjectId& hostId, const std::vector<std::si
     if (!wanted.empty() && !wanted.count(o.index)) continue;
     Recipe recipe = *o.operand->recipe;  // operands are shared snapshots: copy on write
     auto& rect = std::get<RectangleProfile>(recipe.base);
+    const std::pair<double, double> was{rect.width, rect.height};
     // Keep the sign (direction) of each side, change its length.
     const double w = width ? std::copysign(*width, rect.width) : rect.width;
     const double h = height ? std::copysign(*height, rect.height) : rect.height;
@@ -15045,6 +15060,8 @@ Status Modeler::setOpeningSize(const ObjectId& hostId, const std::vector<std::si
                                 gp_Vec(rect.plane.yDir()) * (fv * (rect.height - h)));
     rect.width = w;
     rect.height = h;
+    if (std::abs(rect.width - was.first) > 0.5 || std::abs(rect.height - was.second) > 0.5)
+      forgetOpeningValues(object, openingKey(o), {"ventilation_m2"});
     replaceOperand(object.recipe, o.path, 0, std::move(recipe));
   }
   openSkirtAtDoors(document_, object, document_.regenContext());

@@ -380,6 +380,7 @@ std::vector<VentUnitCalc> ventilationCapacityCalcs(const Document& document) {
           return nullptr;
         }()) {
       if (unit->problem.empty()) required = unit->required;
+      else if (unknown.empty()) unknown.push_back(unit->problem);  // lane lawsafe1: a room on the way is missing from the sum
       for (std::size_t k = 0; k < unit->otherNames.size(); ++k)
         for (const RoomRow& r : schedule.rows)
           if (r.id == unit->others[k]) u.roomLines.push_back((r.level.empty() ? "" : r.level + " ") + unit->otherNames[k]);

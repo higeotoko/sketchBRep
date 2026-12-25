@@ -540,7 +540,7 @@ RoomRow makeRoomRow(const Document& document, const RoomInfo& r) {
     row.fittings = finish.fittings;  // lane hlast
     row.ceilingHeight = finish.ceilingHeight;
     row.noCeiling = finish.noCeiling;  // docs/lanes/smallrules.md
-    if (finish.slopedCeiling)  // lane nobori4: the average under the ceiling as it follows the roofs
+    if (finish.slopedCeiling) {  // lane nobori4: the average under the ceiling as it follows the roofs
       if (const auto sloped = slopedCeiling(document, r, finish)) {
         row.ceilingSloped = true;
         row.ceilingHeight = std::round(sloped->average);
@@ -548,7 +548,11 @@ RoomRow makeRoomRow(const Document& document, const RoomInfo& r) {
         row.ceilingLowest = std::round(sloped->lowest);
         row.ceilingHighest = std::round(sloped->highest);
         row.ceilingVolume = sloped->volume;
+      } else {  // lane lawsafe1: the height typed in is where it is cut off, not the average (令21条2項)
+        row.ceilingHeight = 0.0;
+        row.ceilingProblem = r.closed && r.innerKnown ? "勾配天井の上に屋根が無い" : "室の囲いが閉じていない";
       }
+    }
     row.floorOffset = finish.floorOffset;
     row.useCode = finish.useCode;
     row.useName = finish.useName;
@@ -3255,6 +3259,29 @@ std::vector<PermitCheck> permitEnergyChecks(const Document& document) {
                      "建具の室内側の材料が無い室：" + without + "\nすること：室のプロパティの「建具」に材料を入れ、その区分を 内装の材料 で入れます"
                      "（室を選んで属性の仕上げ、と 申請 › 構造・材料の入力... の「内装材の区分」。AI は set_room_finish の fittings と set_interior_materials）。使用建築材料表に「未入力」と出ています。",
                      targets, true});
+  }
+  {
+    // Lane lawsafe1: what the two tables of 令第20条の7 find is said here too. Nothing to say, no row; a class not given is not
+    // repeated (the table has it).
+    const auto given = Modeler::interiorMaterialsOf(document);
+    if (std::any_of(given.begin(), given.end(), [](const auto& g) { return g.cls == "first" || g.cls == "second" || g.cls == "third"; })) {
+      std::string first, over, open;
+      const auto add = [](std::string& list, const std::string& what) { list += (list.empty() ? "" : "、") + what; };
+      for (const auto& r : interiorMaterialTable(document).rows)
+        if (r[4] == "第一種") add(first, r[0] + "の" + r[2] + "（" + r[3] + "）");
+      for (const auto& r : interiorAreaTable(document).rows) {
+        const std::string& word = r.back();
+        if (word == "規定外") add(over, r[0] + "（" + r[7] + " ＞ 床面積 " + r[3] + "）");
+        else if (word.find("面積") != std::string::npos || word.find("受け持つ室") != std::string::npos) add(open, r[0] + "：" + word);
+      }
+      std::string text;
+      if (!first.empty()) text += "第一種の材料は居室の内装に使えません：" + first;
+      if (!over.empty()) text += (text.empty() ? "" : "\n") + ("第二種・第三種の使用面積が上限を超える室：" + over);
+      if (!open.empty()) text += (text.empty() ? "" : "\n") + ("第二種・第三種の使用面積を照らせない室：" + open);
+      if (!text.empty())
+        out.push_back({"内装の材料（令第20条の7）", first.empty() && over.empty() ? "未評価" : "規定外",
+                       text + "\nすること：F☆☆☆☆（規制対象外）の材料に替えるか、足りない入力を入れます。", {}, true});
+    }
   }
   for (PermitCheck& c : envelopeInputChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy1.md
   for (PermitCheck& c : envelopePerformanceChecks(document)) out.push_back(std::move(c));  // docs/lanes/energy2b.md
@@ -6556,14 +6583,30 @@ std::vector<PermitCheck> permitRoomChecks(const Document& document) {
     const bool airShort = check.mechanicalState == "参考値を外れる";
     // Lane codereview3: nor is it 参考値内 while the air is not worked out: the window's or the unit's state is the row's.
     const bool airOpen = !check.mechanicalState.empty() && !settled(check.mechanicalState);
+    // Lane lawsafe1 (令第20条の2第一号ロ(1)): V = 20 Af / N, N at most 10: 「換気設備」 alone does not say its airflow is enough.
+    std::string equipment;
+    if (entry.room.ventilation == "equipment" && entry.room.counted &&
+        (entry.room.daylightKind == "dwelling" || entry.room.daylightKind == "other")) {
+      const double af = (entry.room.centreArea + entry.pairedFloor - 20.0 * (entry.ventilationArea + entry.pairedVentilation)) / 1e6;
+      if (af > 1e-9) {
+        const double least = 2.0 * af;
+        const bool known = entry.ventilationMissing + entry.pairedVentilationMissing == 0 && entry.pairedName.empty();
+        equipment = known && entry.room.fanM3h > 0 && entry.room.fanM3h + 1e-9 < least ? "参考値を外れる" : "要確認";
+        details += "\n換気設備の量（令第20条の2第一号ロ(1)、20×Af÷N）：少なくとも " + number(least, 1) +
+                   " m³/h（N＝10 の時）。N は 1 人当たりの面積です。すること：使う人数から N を決め、換気設備の量を確かめます。";
+        if (entry.ventilationMissing + entry.pairedVentilationMissing > 0)
+          details += "換気の面積が未入力の窓は数えていません（入れると必要な量が減ります）。";
+      }
+    }
     std::string state = check.daylightState;
     if (settled(state)) {
       if (airShort) state = "換気 参考値を外れる";
       else if (!settled(check.ventilationState)) state = "換気 " + check.ventilationState;
       else if (airOpen) state = "機械換気 " + check.mechanicalState;
+      else if (!equipment.empty()) state = "換気 " + equipment;
     }
     out.push_back({name, state, details, targets,
-                   airShort || airOpen || !settled(check.daylightState) || !settled(check.ventilationState)});
+                   airShort || airOpen || !equipment.empty() || !settled(check.daylightState) || !settled(check.ventilationState)});
   }
   if (data.rooms.empty()) out.push_back({"居室", "未入力", "室がありません。", {}, true});
   if (!data.unmatched.empty())
@@ -6646,7 +6689,7 @@ std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
   const auto habitable = [](const RoomRow& r) { return r.daylightKind == "dwelling" || r.daylightKind == "other"; };
   // 令21条: 2.1 m or more, from the floor (the average where it differs).
   {
-    std::string low, missing, sloped, undecided;
+    std::string low, missing, sloped, undecided, unread;
     std::vector<ObjectId> ids;
     int count = 0;
     for (const RoomRow& r : rooms) {
@@ -6657,7 +6700,10 @@ std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
       if (!habitable(r)) continue;
       ++count;
       const double height = r.ceilingSloped ? r.ceilingAverage : r.ceilingHeight;  // lane lawsafe1: not rounded up to 2.1 m
-      if (height <= 0) {
+      if (!r.ceilingProblem.empty()) {  // lane lawsafe1
+        unread += (unread.empty() ? "" : "、") + r.name + "（" + r.ceilingProblem + "）";
+        ids.push_back(r.id);
+      } else if (height <= 0) {
         missing += (missing.empty() ? "" : "、") + r.name;
         ids.push_back(r.id);
       } else if (height < 2100 - 1e-6) {
@@ -6669,11 +6715,13 @@ std::vector<PermitCheck> permitRoomLawChecks(const Document& document) {
         sloped += (sloped.empty() ? "" : "、") + r.name + "（平均 " + std::to_string(std::llround(r.ceilingHeight)) + " mm、" +
                   std::to_string(std::llround(r.ceilingLowest)) + "〜" + std::to_string(std::llround(r.ceilingHighest)) + " mm）";
     }
-    const std::string state = count == 0 ? "未入力" : !low.empty() ? "規定外" : !missing.empty() ? "未入力" : !undecided.empty() ? "未評価" : "参考値内";
+    const std::string state = count == 0 ? "未入力" : !low.empty() ? "規定外" : !missing.empty() || !unread.empty() ? "未入力" : !undecided.empty() ? "未評価" : "参考値内";
     std::string details = count == 0 ? "居室（採光の区分を住宅等の居室・その他の居室にした室）がありません。"
                                      : "居室 " + std::to_string(count) + " 室の天井の高さを 2.1 m 以上と照らしました。";
     if (!low.empty()) details += "\n2.1 m 未満：" + low;
     if (!missing.empty()) details += "\n天井高の入力が無い室：" + missing;
+    if (!unread.empty())
+      details += "\n勾配天井の平均の高さを出せない室：" + unread + "\nすること：室の上に屋根を架ける・壁を閉じる。勾配天井でなければ、室のプロパティで平らな天井にして天井高を入れます。";
     if (!undecided.empty())
       details += "\n居室の区分が決まっていないので照らしていない室：" + undecided + "。室のプロパティの「居室の区分」を入れます。";
     // lane nobori4: the rooms with a sloped ceiling use the average worked out from it (not the height typed in).
@@ -13078,17 +13126,18 @@ draw::Table interiorAreaTable(const Document& document) {
   // A shared ventilation unit: its airflow over the rooms it serves (Σ A h).
   // Lane auditfix2: with the rooms on their way to the exhaust, 居室 too for this 節 (VentilationUnits.h).
   std::map<std::string, double> unitVolume;
-  std::map<ObjectId, double> innerVolume, routeVolume;
+  // Lane lawsafe1: A is the 床面積 (壁芯, 令第2条第1項第3号), as Vr has it: over the inner area the rate came out too high.
+  std::map<ObjectId, double> roomVolume, routeVolume;
   for (const RoomRow& r : rooms)
-    if (r.innerKnown && r.ceilingHeight > 0) innerVolume[r.id] = r.innerArea / 1e6 * r.ceilingHeight / 1000.0;
+    if (r.counted && r.ceilingHeight > 0) roomVolume[r.id] = r.centreArea / 1e6 * r.ceilingHeight / 1000.0;
   for (const RoomRow& r : rooms)
-    if (!r.fanUnit.empty() && innerVolume.count(r.id)) unitVolume[r.fanUnit] += innerVolume.at(r.id);
+    if (!r.fanUnit.empty() && roomVolume.count(r.id)) unitVolume[r.fanUnit] += roomVolume.at(r.id);
   const std::vector<VentilationUnitNeed> units = ventilationUnits(document);
   for (const VentilationUnitNeed& u : units) {
     double v = 0;
     for (const ObjectId& id : u.others) {
       const auto row = std::find_if(rooms.begin(), rooms.end(), [&](const RoomRow& r) { return r.id == id; });
-      if (row != rooms.end() && innerVolume.count(id) && (u.name.empty() || row->fanUnit != u.name)) v += innerVolume.at(id);
+      if (row != rooms.end() && roomVolume.count(id) && (u.name.empty() || row->fanUnit != u.name)) v += roomVolume.at(id);
     }
     if (!u.name.empty()) unitVolume[u.name] += v;
     else if (!u.rooms.empty()) routeVolume[u.rooms.front()] = v;
@@ -13103,10 +13152,12 @@ draw::Table interiorAreaTable(const Document& document) {
     const std::string b = classOf(r.fittings);
     if (!limited(f) && !limited(w) && !limited(c) && !limited(b)) continue;
     const bool dwelling = r.daylightKind == "dwelling" || (route != routes.end() && route->second.dwelling);
+    const bool kindOpen = r.daylightKind.empty() && route == routes.end();  // lane lawsafe1: the larger of both kinds' figures
+    const std::string kindText = kindOpen ? "未入力" : dwelling ? "住宅等の居室" : "住宅等の居室以外";
     char a[32], nText[32], s2Text[32], s3Text[32], sum[32];
     if (!r.innerKnown || !(r.ceilingHeight > 0)) {
       ++open;
-      t.rows.push_back({r.name, r.level, dwelling ? "住宅等の居室" : "住宅等の居室以外", "", "", "", "", "",
+      t.rows.push_back({r.name, r.level, kindText, "", "", "", "", "",
                         "未評価（内法の面積・天井高が要る）"});
       continue;
     }
@@ -13124,7 +13175,7 @@ draw::Table interiorAreaTable(const Document& document) {
     const bool rateOpen = r.fanM3h > 0 && unit && (!unit->problem.empty() || !unit->sharedNames.empty() || unit->airflow < 0);
     if (r.fanM3h > 0 && !rateOpen) {
       const double volume = !r.fanUnit.empty() && unitVolume.count(r.fanUnit) ? unitVolume.at(r.fanUnit)
-                                                                                           : area * h + (routeVolume.count(r.id) ? routeVolume.at(r.id) : 0.0);
+                                                                                           : r.centreArea / 1e6 * h + (routeVolume.count(r.id) ? routeVolume.at(r.id) : 0.0);
       if (volume > 0) n = r.fanM3h / volume;
     }
     // docs/lanes/vent2.md: 告示273号 第1 (天井高 2.7m 以上, Vr = nAh met) counts as 0.7 回以上; 第2 as 0.5〜0.7 (住宅等以外).
@@ -13141,9 +13192,9 @@ draw::Table interiorAreaTable(const Document& document) {
       n3 = high ? 0.20 : 0.50;
     } else {
       const bool high = (n && *n >= 0.7) || (band && *band >= 0.7);
-      const bool mid = !high && ((n && *n >= 0.5) || band);
-      n2 = high ? 0.88 : mid ? 1.4 : 3.0;
-      n3 = high ? 0.15 : mid ? 0.25 : 0.50;
+      const bool mid = !high && !kindOpen && ((n && *n >= 0.5) || band);
+      n2 = high ? (kindOpen ? 1.2 : 0.88) : mid ? 1.4 : 3.0;
+      n3 = high ? (kindOpen ? 0.20 : 0.15) : mid ? 0.25 : 0.50;
     }
     const double total = n2 * s2 + n3 * s3;
     std::snprintf(a, sizeof a, "%.2f", area);
@@ -13160,13 +13211,14 @@ draw::Table interiorAreaTable(const Document& document) {
       if (k.empty()) lacks(std::string(part) + (name.empty() ? "の仕上げ" : "の区分"));
     if (!r.fittings.empty() && b.empty()) lacks("建具の区分");
     if (limited(b)) lacks("建具の面積");
+    if (r.ceilingSloped && limited(c)) lacks("勾配天井の実面積");  // lane lawsafe1: larger than its plan, which is what is counted
     const bool overRate = !within && !rateOpen;  // with the rate open the largest figures were used: over them is not yet over
     const bool ok = within && lacking.empty();
     over += overRate;
     notTold += !ok && !overRate;
     std::string nCell = nText;
     if (band) nCell += *band >= 0.7 ? "（告示273号 第1 で 0.7 以上相当）" : "（告示273号 第2 で 0.5〜0.7 相当）";
-    t.rows.push_back({r.name, r.level, dwelling ? "住宅等の居室" : "住宅等の居室以外", a, nCell, s2Text, s3Text, sum,
+    t.rows.push_back({r.name, r.level, kindText, a, nCell, s2Text, s3Text, sum,
                       ok ? std::string("規定内") : overRate ? std::string("規定外")
                          : "未評価（" + (within ? lacking + "が未入力" : std::string("換気設備の受け持つ室が決まらない")) + "）"});
   }
@@ -13174,7 +13226,7 @@ draw::Table interiorAreaTable(const Document& document) {
   t.notes = {
       "第二種・第三種の材料を使う居室ごとに、その面積に令第20条の7第1項第2号の表の数値を掛けた合計と床面積を比べました。",
       "床・天井は内法の床面積、壁は内法の周長×天井高（開口部は差し引いていないので、大きめの値）。建具の室内側は面積の入力が無いので合計に含みません（第二種・第三種の建具のある室は未評価）。",
-      "換気回数は 機械換気の有効換気量 ÷（床面積×天井高）。同じ換気設備の室はまとめて計算。換気量が無い室は「その他の居室」の数値を使います。",
+      "換気回数は 機械換気の有効換気量 ÷（壁芯の床面積×天井高）。同じ換気設備の室はまとめて計算。換気量が無い室は「その他の居室」の数値を使います。",
       "根拠：建築基準法施行令 第20条の7（e-Gov で 2026-11-27 に確認）。",
   };
   if (over > 0) t.notes.push_back("床面積を超える居室が " + std::to_string(over) + " 室あります。");
