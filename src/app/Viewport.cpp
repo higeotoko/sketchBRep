@@ -4338,8 +4338,15 @@ bool Viewport::fitWhenOutOfView(const doc::ObjectId& id) {
   }
   // Each corner is met once for each of its two edges.
   if (corners == 0 || seen > 2) return false;
-  syncNow();  // fitAll() counts what is displayed, and the one just made is not yet
-  fitAll();
+  // Not fitAll(): it counts what is displayed, and the one just made may not be yet. The model itself is asked.
+  const doc::Document& document = modeler_.document();
+  Bnd_Box box = geom::exactBounds(shape);
+  for (const doc::Object& o : document.objects())
+    if (!o.isContainer() && o.kind() != doc::ObjectKind::Guide && o.kind() != doc::ObjectKind::Annotation && document.isVisible(o.id))
+      box.Add(geom::exactBounds(document.worldShape(o)));
+  view_->FitAll(box, 0.08, Standard_False);
+  view_->ZFitAll();
+  redraw();
   return true;
 }
 
