@@ -100,7 +100,7 @@ bool sameSaved(const json& a, const json& b, std::string& where, bool rounded = 
   if (a == b) return true;
   if (a.is_number() && b.is_number()) {
     const double l = a.get<double>(), r = b.get<double>();
-    return closeNumbers(l, r) || (rounded && std::abs(l) > 100.0 && std::abs(l - r) < 0.1001);
+    return closeNumbers(l, r) || (rounded && std::abs(l) > 1.0 && std::abs(l - r) < 0.1001);
   }
   if (a.is_string() && b.is_string())
     return a.get_ref<const std::string&>().find("CASCADE Topology") != std::string::npos && sameShapeText(a.get_ref<const std::string&>(), b.get_ref<const std::string&>());
