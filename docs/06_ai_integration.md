@@ -443,3 +443,5 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 - 環境変数 `SBR_MCP_SHORT_TOOLS=1`：`tools/list` の説明を始めの 1 文ほどに短くする（一覧の全部は約 500 KB）。続きは `find_commands {names}`。
 
 軒の腕木（[docs/lanes/refbuild5.md](lanes/refbuild5.md)）：`generate_frame` の `noboribari {eave_joint:"arms"}` で、登り梁を桁の内側で止め、軒は桁の上の腕木（`eave_arm`、登り梁の側面に添える）で受ける。`eave_arm_back`（mm、null は出る長さの 2 倍＝慣行の目安）・`eave_arm_hardware`・`sections.eave_arm`。結果の `noboribari[].eave_arms`、読むのは `sloped_beams`。点検は `check_frame` の NOB-07（形だけ。強さ・吹き上げ・留め付けは未評価）。
+
+屋根まわりの部材（[docs/lanes/roofparts1.md](lanes/roofparts1.md) その 2）：`generate_frame` の `inputs.roof_parts {sheathing, fascia, verge_arms}` で、野地板・鼻隠し・登り梁の屋根のけらばの腕木を、選んだ家だけに作る（和小屋・登り梁、切妻・片流れ・寄棟・下屋）。`sheathing {thickness?, material?, fixing?}`（厚さを省くと屋根の構成の野地板の層）、`fascia {thickness, depth, material?, fixing?}`、`verge_arms {section, spacing, back?, hardware?}`。寸法に既定値は無い（標準仕様書は特記）。`null` で消える。結果の `roof_parts` に作った物と作れなかった理由。点検は `check_frame` の NOB-08（形だけ。強さ・吹き上げ・留め付けは未評価）。
