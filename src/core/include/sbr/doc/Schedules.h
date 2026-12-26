@@ -81,6 +81,7 @@ struct OpeningRow {
   // (令116条の2第1項第二号): the part of the opening's area inside the band that opens (0 to 1; below 0: not given) and
   // its basis (the maker's angle and the reading used).
   std::string fittingType, sashWay;
+  std::string cover;  // lane fittings1: shutter (窓シャッター) / amado (雨戸) on its outside; empty: none
   double smokeRatio = -1.0;
   std::string smokeBasis;
   // Lane housefix2 (OpeningSwing.h): a hinged or folding leaf: whether it opens towards `normal` (the face it was cut from), and

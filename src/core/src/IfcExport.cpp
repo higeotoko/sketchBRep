@@ -34,6 +34,7 @@
 
 #include "sbr/BearingWall.h"
 #include "sbr/ConstructionFrame.h"
+#include "sbr/FittingExtras.h"  // lane fittings1
 #include "sbr/OpeningSymbols.h"
 #include "sbr/WallTypes.h"
 #include "sbr/doc/EnvelopePerformance.h"
@@ -1010,7 +1011,7 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
           const std::string type = fitting != fittings.end() && fitting->is_object() ? fitting->value("type", std::string()) : std::string();
           if (type.empty() || type == "none") continue;
           // A fitting whose sill is on the floor is a door; above it, or a kind of window, a window.
-          const bool door = type != "window" && type != "projected" && op.sill < 1.0;
+          const bool door = draw::doorFitting(type, op.sill);
           // Its axes: y the way it opens (IFC tells left and right looking along it).
           const bool outward = door && fitting->value("swing", std::string("in")) == "out" &&
                                (type == "swing_single" || type == "swing_double" || type == "swing_unequal" || type == "folding");
@@ -1019,6 +1020,7 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
           std::vector<int> parts;
           if (const auto found = fittingBodies.find({o.id, op.id}); found != fittingBodies.end())
             for (const auto& [part, compound] : found->second) {  // coloured as the screen shows them
+              if (part == "cover") continue;  // lane fittings1: an element of its own, below
               const int partStyle = part == "glass"  ? styleOf(0.62, 0.80, 0.92, 0.45, "Glass")
                                     : part == "leaf" ? styleOf(0.72, 0.56, 0.38, 1.0, "Leaf")
                                                      : styleOf(0.30, 0.30, 0.32, 1.0, "Frame");
@@ -1032,8 +1034,19 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
           const std::string productNumber = row ? row->product : std::string();
           const std::string common = guid("fitting:" + key) + ",$," + text(name) + "," + word(productNumber) + "," + text(type) + "," + ref(fillPlacement) +
                                      "," + (fillShape ? ref(fillShape) : "$") + "," + text(op.id) + "," + real(op.height) + "," + real(op.width);
-          std::string operation;
-          if (door) {
+          std::string operation, own4;  // own4 (lane fittings1): the way of opening IFC has no word for
+          const std::string slide = fitting->value("slide", std::string("left"));
+          if (type == "shutter" || type == "hatch" || type == "sliding_pocket" || type == "sliding_triple" || (type == "folding" && fitting->value("fold", std::string()) == "both")) {
+            if (type == "shutter" && fitting->value("form", std::string("roll")) == "overhead") own4 = "オーバーヘッドドア";
+            else if (type == "hatch") own4 = "点検口";
+            else if (type == "sliding_triple" && slide == "both" && door) own4 = "3枚引違い";
+            operation = !door                    ? (type == "sliding_triple" ? "TRIPLE_PANEL_VERTICAL" : "SINGLE_PANEL")
+                        : !own4.empty()          ? "USERDEFINED"
+                        : type == "shutter"      ? "ROLLINGUP"
+                        : type == "folding"      ? "DOUBLE_DOOR_FOLDING"
+                        : slide == "right"       ? "SLIDING_TO_RIGHT"
+                                                 : "SLIDING_TO_LEFT";
+          } else if (door) {
             // The model tells a hinge as seen from the side the door opens to; IFC looks the way it opens, from the other.
             const bool hingeRight = fitting->value("hinge", std::string("left")) == "right", slideRight = fitting->value("slide", std::string("left")) == "right";
             const bool foldRight = (fitting->value("fold", std::string("left")) == "right") != outward;  // seen from the cut side
@@ -1045,17 +1058,26 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
           } else {
             operation = type == "sliding_double" || type == "sliding_bi" || type == "swing_double" ? "DOUBLE_PANEL_VERTICAL" : "SINGLE_PANEL";
           }
-          const int fill = f.add((door ? "IFCDOOR(" + common + ",.DOOR.,." : "IFCWINDOW(" + common + ",.WINDOW.,.") + operation + ".,$)");
+          const int fill = f.add((door ? "IFCDOOR(" + common + ",.DOOR.,." : "IFCWINDOW(" + common + ",.WINDOW.,.") + operation + ".," + word(own4) + ")");
           ++(door ? summary.doors : summary.windows);
           f.add("IFCRELFILLSELEMENT(" + guid("fill:" + key) + ",$,$,$," + ref(opening) + "," + ref(fill) + ")");
           storey.elements.push_back(fill);
           holes.back().fill = fill;
+          // Lane fittings1: a 雨戸 or 窓シャッター: a shading device before the window.
+          if (const std::string cover = fitting->value("cover", std::string()); !cover.empty())
+            if (const auto found = fittingBodies.find({o.id, op.id}); found != fittingBodies.end() && found->second.count("cover")) {
+              std::vector<int> its;
+              breps(found->second.at("cover").Moved(TopLoc_Location(into(frame))), styleOf(0.55, 0.55, 0.57, 1.0, "Cover"), its);
+              const std::string what = cover == "amado" ? "雨戸" : "窓シャッター";
+              storey.elements.push_back(f.add("IFCSHADINGDEVICE(" + guid("cover:" + key) + ",$," + text(name + " " + what) + ",$," + text(what) + "," +
+                                              ref(f.placement(holePlacement, 0, 0, 0)) + "," + ref(product(its, "Brep")) + "," + text(op.id) + ",.SHUTTER.)"));
+            }
           // One type per mark, way of opening, size and product.
           const std::string typeKey = std::string(door ? "door" : "window") + ":" + name + "|" + type + "|" + operation + "|" + real(op.width) + "x" +
                                       real(op.height) + "|" + productNumber;
           typed(typeKey, fill, [&] {
             return f.add((door ? std::string("IFCDOORTYPE(") : std::string("IFCWINDOWTYPE(")) + guid("type:" + typeKey) + ",$," + text(name) + "," +
-                         word(productNumber) + ",$,$,$,$," + text(type) + (door ? ",.DOOR.,." : ",.WINDOW.,.") + operation + ".,$,$)");
+                         word(productNumber) + ",$,$,$,$," + text(type) + (door ? ",.DOOR.,." : ",.WINDOW.,.") + operation + ".,$," + word(own4) + ")");
           });
           // Its performance as given (set_opening_performance, set_opening_fire): only what is known.
           Values v, glazing, own, maker;

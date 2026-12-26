@@ -62,6 +62,7 @@ add_executable(sbr_core_tests
   test_housefix2.cpp  # docs/lanes/housefix2.md
   test_houses3.cpp  # docs/lanes/houses3.md
   test_houses6b.cpp  # docs/lanes/houses6b.md
+  test_fittings1.cpp  # docs/lanes/fittings1.md
   test_fix1.cpp  # docs/lanes/fix1.md
   test_fix2.cpp  # docs/lanes/fix2.md
   test_fix3.cpp  # docs/lanes/fix3.md
@@ -465,6 +466,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_ventilation_basis_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_ventilation_basis COMMAND sbr_ventilation_basis_gui_tests)
   set_tests_properties(gui_ventilation_basis PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_fittings1_gui_tests test_fittings1_gui.cpp)  # docs/lanes/fittings1.md
+  set_target_properties(sbr_fittings1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_fittings1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_fittings1 COMMAND sbr_fittings1_gui_tests)
+  set_tests_properties(gui_fittings1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_ventilation_vent2_gui_tests test_ventilation_vent2_gui.cpp)  # docs/lanes/vent2.md
   set_target_properties(sbr_ventilation_vent2_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_ventilation_vent2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

@@ -39,6 +39,7 @@
 #include "sbr/RoofTypes.h"  // docs/lanes/rooflayers.md
 #include "sbr/doc/RoofLayers.h"  // docs/lanes/rooflayers.md
 #include "sbr/doc/Loads.h"  // docs/lanes/guidefix1.md
+#include "sbr/FittingExtras.h"  // lane fittings1
 #include "sbr/OpeningSymbols.h"
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionFrame.h"
@@ -7145,7 +7146,15 @@ Status Modeler::stretch(const std::vector<ObjectId>& ids, const gp_Pnt& worldCen
 
 namespace {
 // Each opening's own, never its fitting type's.
-constexpr const char* kFittingHands[] = {"hinge", "swing", "slide", "fold"};
+constexpr const char* kFittingHands[] = {"hinge", "swing", "slide", "fold", "cover_side"};  // (cover_side: lane fittings1)
+// Lane fittings1: 3枚引違い ("slide": both) and 両側へたたむ ("fold": both) are kinds, not hands: a type has them, an opening's hand does not.
+bool handOf(const nlohmann::json& fitting, const std::string& key) {
+  return fitting.contains(key) && !((key == "slide" || key == "fold") && fitting.at(key) == "both");
+}
+void takeHands(const nlohmann::json& from, nlohmann::json& to) {
+  for (const std::string key : kFittingHands)
+    if (handOf(from, key) && (!to.contains(key) || handOf(to, key))) to[key] = from.at(key);
+}
 
 struct OpeningRef {
   std::size_t index;                // 1, 2, ... in the order they were cut
@@ -7753,8 +7762,7 @@ Status Modeler::setOpeningFittings(const ObjectId& hostId, const std::vector<std
       const auto found = in.at("type_name").is_string() ? types.find(in.at("type_name").get<std::string>()) : types.end();
       if (found == types.end()) return Status::failure("No fitting type of that name is registered");
       nlohmann::json merged = nlohmann::json::parse(found->second);
-      for (const char* hand : kFittingHands)
-        if (in.contains(hand)) merged[hand] = in.at(hand);
+      takeHands(in, merged);
       merged["type_name"] = found->first;
       given = merged.dump();
     }
@@ -7766,7 +7774,10 @@ Status Modeler::setOpeningFittings(const ObjectId& hostId, const std::vector<std
   Object object = *host;
   ensureOpeningIds(object);
   nlohmann::json all = storedFittings(object);
-  const nlohmann::json value = nlohmann::json::parse(*checked);
+  nlohmann::json value = nlohmann::json::parse(*checked);
+  // Lane fittings1: a 雨戸・窓シャッター stays on the window given another fitting that says nothing of it ("none": taken away).
+  const nlohmann::json asked = nlohmann::json::parse(given, nullptr, false);
+  if (asked.contains("cover") && !value.contains("cover")) value["cover"] = "none";
   std::vector<std::size_t> targets = indices;
   if (targets.empty())
     for (const auto& o : *list) targets.push_back(o.index);
@@ -7776,8 +7787,14 @@ Status Modeler::setOpeningFittings(const ObjectId& hostId, const std::vector<std
     if (it == refs.end()) return Status::failure("No opening " + std::to_string(index));
     if (const auto was = all.find(openingKey(*it)); was != all.end() && was->is_object() && was->value("type", std::string()) != value.at("type").get<std::string>())
       forgetOpeningValues(object, openingKey(*it), {"ventilation_m2", "smoke_ratio", "smoke_basis"});
-    if (value.at("type") == "none") all.erase(openingKey(*it));
-    else all[openingKey(*it)] = value;
+    if (value.at("type") == "none") {
+      all.erase(openingKey(*it));
+    } else {
+      nlohmann::json its = value;  // lane fittings1
+      if (all.contains(openingKey(*it))) draw::keepCover(all.at(openingKey(*it)), its);
+      if (its.value("cover", std::string()) == "none") its.erase("cover");
+      all[openingKey(*it)] = its;
+    }
   }
   object.attributes["opening_fittings"] = all.dump();
   // Lane smallfix8: a fitting given takes away the decision "建具なし" (opening_no_fitting).
@@ -8226,11 +8243,13 @@ Result<int> Modeler::defineFittingType(const std::string& name, const std::strin
   nlohmann::json in = nlohmann::json::parse(fitting, nullptr, false);
   if (!in.is_object()) return R::failure("fitting needs {\"type\": ...}");
   // The type is its kind and sizes; the hands are each opening's own.
-  for (const char* key : {"type_name", "hinge", "swing", "slide", "fold"}) in.erase(key);
+  for (const char* key : {"type_name", "hinge", "swing", "slide", "fold"})
+    if (std::string(key) == "type_name" || handOf(in, key)) in.erase(key);
   const auto checked = draw::normalizeFitting(in.dump());
   if (!checked) return R::failure(checked.error());
   nlohmann::json type = nlohmann::json::parse(*checked);
-  for (const char* key : kFittingHands) type.erase(key);
+  for (const char* key : kFittingHands)
+    if (handOf(type, key)) type.erase(key);
   if (type.value("type", std::string()) == "none") return R::failure("A fitting type is a door or a window, not none");
   nlohmann::json reg = typeRegister(document_);
   if (reg.contains(name) && reg.at(name).value("part", "") != "fitting") return R::failure("'" + name + "' is a type of floors or roofs");
@@ -8254,8 +8273,8 @@ Result<int> Modeler::defineFittingType(const std::string& name, const std::strin
   int count = 0;
   ChangeSet changes = fittingsOfType(document_, name, [&](const nlohmann::json& old) -> std::optional<nlohmann::json> {
     nlohmann::json next = type;
-    for (const char* hand : kFittingHands)
-      if (old.contains(hand)) next[hand] = old.at(hand);
+    takeHands(old, next);
+    draw::keepCover(old, next);  // lane fittings1
     next["type_name"] = name;
     const auto again = draw::normalizeFitting(next.dump());
     if (!again) return std::nullopt;
@@ -8268,8 +8287,7 @@ Result<int> Modeler::defineFittingType(const std::string& name, const std::strin
     // The opening it was registered from takes the name (its hands kept).
     nlohmann::json own = {{"type_name", name}};
     const nlohmann::json given = nlohmann::json::parse(fitting, nullptr, false);
-    for (const char* hand : kFittingHands)
-      if (given.is_object() && given.contains(hand)) own[hand] = given.at(hand);
+    if (given.is_object()) takeHands(given, own);
     if (const Status s = setOpeningFittings(host, {index}, own.dump()); !s) {
       history_.abortGroup();
       return R::failure(s.message());
@@ -8538,7 +8556,11 @@ Result<int> Modeler::matchOpeningType(const ObjectId& host, std::size_t index) {
   std::string fitting = R"({"type":"none"})";
   if (const auto stored = document_.find(host)->attributes.find("opening_fittings"); stored != document_.find(host)->attributes.end()) {
     const nlohmann::json all = nlohmann::json::parse(stored->second, nullptr, false);
-    if (all.is_object() && all.contains(self->id)) fitting = all.at(self->id).dump();
+    if (all.is_object() && all.contains(self->id)) {
+      nlohmann::json its = all.at(self->id);
+      if (!its.contains("cover")) its["cover"] = "none";  // lane fittings1: the others without one too
+      fitting = its.dump();
+    }
   }
   OpeningTypeChange change;
   change.width = self->width;
@@ -18543,7 +18565,7 @@ std::vector<Modeler::FittingPart> Modeler::fittingParts(const std::vector<Object
       part.host = s.host;
       const auto mark = marks.find(opening);
       const bool glass = s.part == "glass", leaf = s.part == "leaf";
-      const char* what = glass ? "ガラス" : leaf ? "扉" : s.part == "sash" ? "障子" : s.part == "handle" ? "取っ手" : "枠";
+      const char* what = glass ? "ガラス" : leaf ? "扉" : s.part == "sash" ? "障子" : s.part == "cover" ? "雨戸・シャッター" : s.part == "handle" ? "取っ手" : "枠";
       part.name = (mark != marks.end() && !mark->second.empty() ? mark->second : std::string("建具")) + " " + what;
       part.material = std::string("建具 ") + what;
       if (const Object* host = document_.find(s.host)) part.layer = host->layer == "Default" ? std::string() : host->layer;
@@ -19631,7 +19653,7 @@ int flipOpeningHands(Object& o) {
     (void)key;
     if (!fitting.is_object()) continue;
     bool any = false;
-    for (const char* hand : {"hinge", "slide", "fold"}) {
+    for (const char* hand : {"hinge", "slide", "fold", "cover_side"}) {
       if (!fitting.contains(hand) || !fitting.at(hand).is_string()) continue;
       const std::string was = fitting.at(hand).get<std::string>(), now = swapHand(was);
       if (now != was) {
