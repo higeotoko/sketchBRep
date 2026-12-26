@@ -5323,7 +5323,7 @@ Status Modeler::setStructuralMaterials(const std::vector<StructuralMaterial>& it
     if (m.role != "default" && !roles.contains(m.role))
       return Status::failure(where + "部位は木造の部材の役割（sill, column, beam など get_construction_guide の roles）か default です");
     if (construction::materialWithPart(m.role))  // lane roofux1fix
-      return Status::failure(where + "鼻隠し（fascia）・野地板（roof_sheathing）は構造材ではありません。材料は架構の屋根まわりの部材（generate_frame の roof_parts の material）に入れます");
+      return Status::failure(where + "鼻隠し（fascia）・野地板（roof_sheathing）は構造材ではありません。材料は、その部材か屋根を選んで属性の「屋根の部材」に入れます（AI は set_roof_members）");
     if (!seen.insert(m.role).second) return Status::failure(where + "同じ部位が2回あります: " + m.role);
     if (m.material.empty()) return Status::failure(where + "材料（樹種等）が要ります");
     for (const std::string* text : {&m.material, &m.grade, &m.source, &m.moisture, &m.treatment})

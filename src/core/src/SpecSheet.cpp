@@ -258,7 +258,10 @@ draw::Table specSheetTable(const Document& document, const std::vector<std::stri
       std::string words = outlineOf("ext_soffit");
       return words.empty() ? eaveFireWords(document) : words;
     }(), finishes);
-    w.row("破風・鼻隠し", outlineOf("ext_fascia"), finishes);
+    w.row("破風・鼻隠し", [&] {  // lane roofmat1: else the 鼻隠し's own 仕上げ, as the 外部仕上表 says it
+      const std::string words = outlineOf("ext_fascia");
+      return words.empty() ? construction::fasciaFinishWords(document) : words;
+    }(), finishes);
     w.row("雨樋", outlineOf("ext_gutter"), finishes);
     int pipes = 0;
     Words notes;

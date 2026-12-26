@@ -87,6 +87,11 @@ class PropertiesPanel : public QWidget {
   // docs/lanes/porch.md: a porch (type canopy) or steps (ground) at a wall's door; index 0: the porch `id` to change.
   void porchRequested(const doc::ObjectId& id, int index, const QString& type);
   void roofPartsRequested(const doc::ObjectId& id);  // docs/lanes/roofparts1.md: a roof, or a part on one
+  // docs/lanes/roofmat1.md: the 野地板・鼻隠し・腕木 of a roof: their window, a change of theirs (set_roof_members' args, JSON), and the 構造材 window.
+  void roofMembersRequested(const doc::ObjectId& roof);
+  void roofMembersEdited(const QString& args);
+  void structuralMaterialsRequested();
+  void roofMemberRefused(const QString& why);  // what was typed cannot be taken
   // docs/lanes/baywindow.md: a bay window (出窓) on a wall's window; index 0: the bay window `id` to change.
   void bayWindowRequested(const doc::ObjectId& id, int index);
   // This opening's fitting registered as a fitting type (docs/171): the name is asked for.
@@ -219,6 +224,11 @@ class PropertiesPanel : public QWidget {
   void fitFormToWidth();  // lane guidefix1
   void addRoomsFinishRows(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection);  // lane guidefix1
   void addFrameMemberRows(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection);
+  // Lane roofmat1 (RoofMembersUi.cpp): 野地板・鼻隠し・けらばの腕木 selected: 材料・厚さ・仕上げ・留め方, changed there; a roof: what it has.
+  void addRoofMemberRows(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection);
+  void addRoofMembersOfRoofRow(const doc::Modeler& modeler, const doc::Object& roof);
+  void queueRoofMembers(const QString& args, bool drop = false);  // sent once the mouse button is up; `drop`: instead of those waiting
+  QStringList roofMembersWaiting_;
   // Lane fix3 (PanelFrameRows.cpp): frame columns selected: the 金物 put at the 柱頭 and the 柱脚 (a pick of 表三's
   // (い)〜(ぬ) or 未入力), the method the N value needs beside it, and the check (NG / 未入力 / OK).
   void addColumnJointRows(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection);

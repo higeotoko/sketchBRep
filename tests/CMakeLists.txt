@@ -257,6 +257,7 @@ add_executable(sbr_core_tests
   test_furniture1.cpp  # docs/lanes/furniture1.md
   test_roofparts1.cpp  # docs/lanes/roofparts1.md
   test_roofparts2.cpp  # docs/lanes/roofparts1.md (その 2)
+  test_roofmat1.cpp  # docs/lanes/roofmat1.md
   test_stair.cpp
   test_schedules.cpp
   test_command_api_files.cpp
@@ -805,6 +806,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_sameid1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_sameid1 COMMAND sbr_sameid1_gui_tests)
   set_tests_properties(gui_sameid1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_roofmat1_gui_tests test_roofmat1_gui.cpp)  # docs/lanes/roofmat1.md
+  set_target_properties(sbr_roofmat1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_roofmat1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_roofmat1 COMMAND sbr_roofmat1_gui_tests)
+  set_tests_properties(gui_roofmat1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_uxwalk3_gui_tests test_uxwalk3_gui.cpp)  # docs/lanes/uxwalk3.md
   set_target_properties(sbr_uxwalk3_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_uxwalk3_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)

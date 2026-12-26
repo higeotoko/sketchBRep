@@ -2977,9 +2977,11 @@ draw::Table materialTableOf(const Document& document) {
       unclassified += row.value("count", 0);
       continue;
     }
-    const std::string section = row.value("section", std::string());
+    // Lane roofmat1: a 野地板 of another material (another roof's) is a row of its own ("\n": none in a section or a material).
+    const std::string own = construction::materialWithPart(role) ? row.value("part_material", std::string()) : std::string();
+    const std::string section = row.value("section", std::string()) + (own.empty() ? std::string() : "\n" + own);
     const auto key = std::make_pair(role, section);
-    if (const std::string own = row.value("part_material", std::string()); !own.empty()) ownMaterial[key] = own;  // lane roofparts1
+    if (!own.empty()) ownMaterial[key] = own;  // lane roofparts1
     auto [it, fresh] = grouped.try_emplace(key, row.value("role_name", role), 0);
     if (fresh) order.push_back(key);
     it->second.second += row.value("count", 0);
@@ -3003,7 +3005,7 @@ draw::Table materialTableOf(const Document& document) {
     if (construction::materialWithPart(key.first)) {  // lane roofparts1, roofux1fix: the 野地板, as given with it
       const auto own = ownMaterial.find(key);
       noBoards |= own == ownMaterial.end();
-      t.rows.push_back({name, key.second, std::to_string(count), own == ownMaterial.end() ? std::string("未入力") : own->second, "—", "", "", "架構の入力"});
+      t.rows.push_back({name, key.second.substr(0, key.second.find('\n')), std::to_string(count), own == ownMaterial.end() ? std::string("未入力") : own->second, "—", "", "", "架構の入力"});
       continue;
     }
     const auto* m = lookup(key.first);
@@ -3024,7 +3026,7 @@ draw::Table materialTableOf(const Document& document) {
     for (const std::string& s : otherThickness) sizes += (sizes.empty() ? "" : "、") + s;
     t.notes.push_back("要確認：床下地合板の名前の厚さと、部材の厚さが違う物があります（" + sizes + "）。どちらの厚さにするか決めてください。");
   }
-  if (noBoards) t.notes.push_back("野地板の材料が未入力です（架構の屋根まわりの部材 roof_parts に入れます）。");
+  if (noBoards) t.notes.push_back("野地板の材料が未入力です（野地板か屋根を選び、属性の「屋根の部材」で入れます）。");
   for (const auto& off : construction::framesOffTheirRoofs(document)) t.notes.push_back("要確認：" + off.text);  // lane roofux1fix
   if (unclassified > 0) t.notes.push_back("要確認：部位（用途）の分からない木材 " + std::to_string(unclassified) + " 個は、この表に入っていません（部材の種類を入れます）。");
   if (missing > 0) t.notes.push_back("材料が未入力の部位が " + std::to_string(missing) + " 行あります（申請 › 構造・材料の入力... の「使用構造材料」で入れます）。");

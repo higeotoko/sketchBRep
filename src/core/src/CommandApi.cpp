@@ -75,6 +75,7 @@
 #include "sbr/OpeningSymbols.h"
 #include "sbr/doc/IfcExport.h"
 #include "sbr/ConstructionGuide.h"
+#include "sbr/ConstructionRoofParts.h"  // lane roofmat1
 #include "sbr/ConstructionFrame.h"
 #include "sbr/FrameJoints.h"  // lane frame238 (B)
 #include "sbr/BearingWall.h"  // lane bearingwall (M-5)
@@ -4680,6 +4681,38 @@ const std::vector<CommandDef>& commands() {
        "lines [{line eave / high / ridge, from, to, length_mm}]}]: where parts can go. Read only.",
        SCHEMA({"type": "object", "properties": {"roof": {"type": "string"}}}),
        [](doc::Modeler& m, const json& a) { return roofparts::list(m.document(), a); }},
+      {"roof_members",
+       "docs/lanes/roofmat1.md: the 野地板・鼻隠し・けらばの腕木 a wooden frame has on each roof (of 'roof' when given): 'roofs' [{id, name, frame, "
+       "sheathing {thickness, material, finish, fixing}, fascia {thickness, depth, material, finish, fixing}, verge_arms {section, spacing, back, "
+       "hardware} (null: not made; a key left out: not entered), own (the parts with values of this roof alone), open (what is not entered yet), made "
+       "(how many stand)}], 'without_frame' (roofs no frame follows), 'candidates' (words often written, to offer the person: never a "
+       "recommendation, never to be put in unasked). Read only.",
+       SCHEMA({"type": "object", "properties": {"roof": {"type": "string"}}}),
+       [](doc::Modeler& m, const json& a) {
+         json out = construction::roofMembers(m.document(), a.value("roof", std::string()));
+         for (const auto& [part, keys] : {std::pair<const char*, std::vector<const char*>>{"sheathing", {"thickness", "material", "finish", "fixing"}},
+                                          {"fascia", {"thickness", "depth", "material", "finish", "fixing"}}, {"verge_arms", {"hardware"}}})
+           for (const char* key : keys) out["candidates"][part][key] = construction::roofMemberCandidates(part, key);
+         return out;
+       }},
+      {"set_roof_members",
+       "docs/lanes/roofmat1.md: 材料・厚さ・仕上げ・留め方 of the 野地板 (sheathing), 鼻隠し (fascia) and けらばの腕木 (verge_arms) of the frame over one roof "
+       "('roof'), some ('roofs' [ids]) or every roof ('all': true; needed to choose when there are two or more). Only the keys given change; null or "
+       "\"\" empties one (材料 未入力); a part null or false is not made on that roof. fascia needs thickness and depth, verge_arms section and spacing "
+       "when newly made (sizes and words are the person's: ask, never make them up). 'like': a roof id whose values are taken whole. Words alone are "
+       "written on the parts as they stand; a size makes the frame again (on_modified ask | preserve when parts were changed by hand, as in "
+       "generate_frame). One undo step. Returns 'changed' (roof ids), frame_made_again, not_made (asked for, and why it does not stand) and the roofs as roof_members gives them. The 腕木's 材料 is a 構造材's: "
+       "set_structural_materials.",
+       SCHEMA({"type": "object", "properties": {"roof": {"type": "string"}, "roofs": {"type": "array", "items": {"type": "string"}}, "all": {"type": "boolean"},
+               "sheathing": {"type": ["object", "null", "boolean"], "properties": {"thickness": {"type": ["number", "null"]}, "material": {"type": ["string", "null"]},
+                 "finish": {"type": ["string", "null"]}, "fixing": {"type": ["string", "null"]}}},
+               "fascia": {"type": ["object", "null", "boolean"], "properties": {"thickness": {"type": "number"}, "depth": {"type": "number"},
+                 "material": {"type": ["string", "null"]}, "finish": {"type": ["string", "null"]}, "fixing": {"type": ["string", "null"]}}},
+               "verge_arms": {"type": ["object", "null", "boolean"], "properties": {"section": {"type": "string"}, "spacing": {"type": "number"},
+                 "back": {"type": ["number", "null"]}, "hardware": {"type": ["string", "null"]}}},
+               "like": {"type": "string"}, "on_modified": {"type": "string", "enum": ["ask", "preserve"]},
+               "expected_revision": {"type": "integer"}}}),
+       [](doc::Modeler& m, const json& a) { return construction::setRoofMembers(m, a); }},
       {"create_stair",
        "A stair along 'path': its walking line in plan ([x, y] or \"X1/Y1\" points), the middle of its width, from "
        "the foot of the first riser to the edge of the upper floor. Two points: a straight stair; more: it turns "
@@ -9492,9 +9525,10 @@ const std::vector<CommandDef>& commands() {
        "roof_sway tells made, lines and skipped. Preview, then apply, like every input), "
        "roof_parts:null|{sheathing, fascia, verge_arms} (lane roofparts1: parts of the roof made only when named, for a 和小屋 and a 登り梁 frame alike, over each create_roof roof the frame follows; "
        "sizes are the person's - ask, never make them up: 公共建築木造工事標準仕様書 令和7年版 5.7.9・6.7.9・10.4.1 leave them to the 特記 -; sheathing {thickness mm (left out: the 野地板 layer of the roof's build-up, set_roof_type), "
-       "material, fixing (free text: 釘の種類と間隔)} 野地板, role roof_sheathing, one per roof plane with its area; fascia {thickness, depth, material, fixing} 鼻隠し, role fascia, on the level eaves, plumb, jointed on the 垂木・登り梁, whose ends are cut plumb behind it "
+       "material, finish, fixing (free text: 釘の種類と間隔)} 野地板, role roof_sheathing, one per roof plane with its area; fascia {thickness, depth, material, finish, fixing} 鼻隠し, role fascia, on the level eaves, plumb, jointed on the 垂木・登り梁, whose ends are cut plumb behind it "
        "(not where they stop short of the eave: told; no 破風, none on a 片流れ's high edge); verge_arms {section (TIMBER-…), spacing (along the fall, at most), back (mm from the gable wall's line into the house, at least; left out: to the next 登り梁), hardware} "
        "けらばの腕木, role verge_arm, 登り梁 roofs only: let into the top of the gable wall's 登り梁 and butted on the one inside, in place of the けらばの登り梁＋出し桁 made by default (慣行・要確認); strength, uplift and fastening not evaluated, check_frame NOB-08. "
+       "by_roof {roof id: {sheathing, fascia, verge_arms}}: a roof with its own (whole values, false: none there), easier by set_roof_members (lane roofmat1). "
        "Kept by a frame made again (replace) with the roof's new shape; null takes them off. Result roof_parts per roof), "
        "noboribari:{spacing:910 (@), eave_joint:nosekake|watariago|ookire|arms (桁: 乗せ掛け / 渡り腮 / 大入れ蟻掛け / lane refbuild5 arms: the 登り梁 stop at the 桁's inner face and the eave is carried by 軒の腕木, role eave_arm, sections.eave_arm default TIMBER-45x105: one against the side of each 登り梁, on the 桁, out to the eave and back into the house; the roof's underside is then the arm's depth over the 桁, roof_adjust; strength and fastening not evaluated, check_frame NOB-07・NOB-05; result eave_arms), eave_arm_back:null|mm from the 桁芯 into the house (null: twice the reach out, 慣行の目安), eave_arm_hardware (free text), seat_depth:30 (渡り腮の欠き), eave_projection:null|mm from the 桁芯 (null: to the roof's eave edge), ridge_joint:on_ridge|butt (棟木に乗せる / 突き付け), purlins:none|middle|[grid names] (母屋 under the 登り梁; a 片流れ's top over the wall is always made), eave_hardware, ridge_hardware (free product text; the fastening 告示1460号 三号 asks for, check_frame NOB-05), diaphragm:hiuchi|roof_sheathing (lane nobori2: 火打ち at the 桁's outer corners of the zone, or none: the roof's boards, NOB-03 not evaluated), blocking:true|false (転び止め between the 登り梁 over the 桁・棟木・母屋 they sit on: the 振れ止め of 令46条3項, NOB-04), ridge_post_section:null|TIMBER-120x120 (lane nobori7: the section of the columns raised to the 棟木, 棟持ち柱; their 小径 (令43条) is asked of the longer height; one by one: member_sections)}. The result's zone tells raised_columns (with length and section), ridge_spans (per 棟木・母屋: supports, spans, max_span; a crossing between two supports is spanned, not unsupported), omitted_in_openings (a raised column left out in an opening). A 登り梁 is one 6 m piece (roles.json stock_length 6000): a joint mark only when longer: the ends are cut plumb (鉛直切り) and seated with a 水平切り over the 桁・棟木・母屋; the 棟木・母屋・隅木・谷木 take the sloped_beam section unless sections gives theirs. The result's noboribari lists each zone: roof_adjust (the roof height the 登り梁 sit on the 桁 at: change_roof {id, height}, then make the frame again), raised_columns, kept_ties (a 小屋梁 kept over a column with nothing else on it), unsupported, seat_conflicts. "
        "sill_packing:20 (mm, 基礎パッキン under the sills: 土台天端 = 基礎天端 + sill_packing + sill depth; a foundation made from the frame takes the same gap as its packing_mm; made again, the heights follow the levels and a differing value is told; with move_levels:true beside replace the 土台天端 and the frame's own levels above it (1FL, 2FL, 軒高) move by the difference first, what stands on them following, in the same undo step: the result's moved_levels), "
@@ -11870,6 +11904,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
       "lowered_floors",  // docs/lanes/refbuild3.md
       "porches",  // docs/lanes/porch.md
       "roof_parts",  // docs/lanes/roofparts1.md
+      "roof_members",  // docs/lanes/roofmat1.md
       "bay_windows",  // docs/lanes/baywindow.md
       "attic_storages",  // docs/lanes/rebarloft.md
       "sheet_scales",  // lane hfinish
@@ -11892,6 +11927,7 @@ CommandApi::Effect builtinEffect(const std::string& name) {
 const std::map<std::string, std::string>& readBacks() {
   static const std::map<std::string, std::string> table = {
       {"add_roof_part", "roof_parts"}, {"change_roof_part", "roof_parts"}, {"remove_roof_part", "roof_parts"},  // docs/lanes/roofparts1.md
+      {"set_roof_members", "roof_members"},  // docs/lanes/roofmat1.md
       // shapes, edits of shapes and their placement: the object as it is now
       {"create_rectangle", "get_object"}, {"create_circle", "get_object"}, {"create_regular_polygon", "get_object"},
       {"create_arc", "get_object"}, {"create_dimension", "get_object"}, {"create_guide", "get_object"},
@@ -12716,7 +12752,7 @@ std::vector<CommandApi::Extension> CommandApi::appCommandSpecs() {
        "its panels) or one of project_outline, spec_inputs, energy_route, vicinity_map, equipment, insulation (needs walls / "
        "floors / roofs / ceilings selected), schedules, rooms, levels, site_road, site_ground, site_drainage, site_fence, "
        "site_markers, site_passage, exterior_works, site_height_conditions, site_ordinance / district_plan ('part'), road_zones, "
-       "shadow_conditions, seismic_load, plumbing, energy_documents, energy_web, energy_house, roof_parts ('id' a roof), sash / "
+       "shadow_conditions, seismic_load, plumbing, energy_documents, energy_web, energy_house, roof_parts / roof_members ('id' a roof), sash / "
        "opening_performance ('host' wall id, 'index' 1-based), porch / bay_window ('id' of one, or 'host' and 'index'; "
        "porch also 'type': canopy / ground). The window is opened, pictured and closed with Cancel: nothing "
        "changes. If it does not open (e.g. nothing selected), the error gives the status bar's message.",

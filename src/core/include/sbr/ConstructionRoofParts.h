@@ -19,16 +19,19 @@
 #include "sbr/ConstructionRoofFit.h"
 #include "sbr/geom/Section.h"
 
+namespace sbr::doc {
+class Modeler;
+}
 namespace sbr::construction {
 
 struct RoofPartsChoice {
   struct Sheathing {
     std::optional<double> thickness;  // none: the 野地板 layer of the roof's build-up (屋根の構成)
-    std::string material, fixing;
+    std::string material, fixing, finish;
   };
   struct Fascia {
     double thickness = 0, depth = 0;
-    std::string material, fixing;
+    std::string material, fixing, finish;
   };
   struct VergeArms {
     std::string section;
@@ -39,7 +42,20 @@ struct RoofPartsChoice {
   std::optional<Sheathing> sheathing;
   std::optional<Fascia> fascia;
   std::optional<VergeArms> vergeArms;
-  bool any() const { return sheathing || fascia || vergeArms; }
+  // Lane roofmat1 (docs/lanes/roofmat1.md): the roofs with parts of their own (inputs.roof_parts.by_roof {roof id: {sheathing,
+  // fascia, verge_arms}}): a part named there is that roof's whole (false: none on it), one not named is the one for all.
+  std::string roof;                    // of an entry of `own`
+  std::vector<RoofPartsChoice> own;    // each already whole
+  const RoofPartsChoice& of(const std::string& roofId) const {
+    for (const auto& c : own)
+      if (c.roof == roofId) return c;
+    return *this;
+  }
+  bool any() const {
+    for (const auto& c : own)
+      if (c.any()) return true;
+    return sheathing || fascia || vergeArms;
+  }
 };
 // inputs.roof_parts read and checked (null, {} or absent: nothing chosen). Throws a message for the person.
 RoofPartsChoice roofPartsChoice(const nlohmann::json& inputs);
@@ -82,6 +98,24 @@ struct RoofPartLine {
   std::string role, name, words;
 };
 std::vector<RoofPartLine> roofPartLines(const doc::Document& document, const std::string& zone = {});
+
+// Lane roofmat1 (docs/lanes/roofmat1.md): the 野地板・鼻隠し・けらばの腕木 roof by roof, as the screen and the AI give them.
+// The roof a part of a frame is over, by its key ("" when none).
+std::string roofOfFramePart(const std::string& frameKey);
+// The 仕上げ of the 鼻隠し as entered with them, for the 外部仕上表 and the 特記仕様書 when its 「破風・鼻隠し」 is empty; "" with none.
+std::string fasciaFinishWords(const doc::Document& document);
+// roof_members: {"roofs": [{id, name, frame, frame_name, sheathing, fascia, verge_arms (each {the values given}, or null: not made),
+// made {role: how many stand}, own: [the parts with values of their own], open: [what is not entered, in words]}], "without_frame": [...]}.
+nlohmann::json roofMembers(const doc::Document& document, const std::string& roof = {});
+// set_roof_members: args {roof | roofs | all, sheathing, fascia, verge_arms, like, on_modified}. A key not given stays, null empties it;
+// a part null is not made. What changes no shape is written on the parts as they stand; else the frame is made again. One undo step.
+// Throws std::runtime_error with the reason, nothing changed.
+nlohmann::json setRoofMembers(doc::Modeler& modeler, const nlohmann::json& args);
+// Values often used, offered only (never put in by themselves): `part` sheathing | fascia | verge_arms, `key` material | finish | fixing | hardware.
+const std::vector<std::string>& roofMemberCandidates(const std::string& part, const std::string& key);
+// 平成12年建設省告示第1358号 第5第2号ニ (a 準耐火構造 軒裏 of 野地板・垂木 of wood with 面戸板): what the 野地板 entered say of it, per roof.
+// Empty without a frame's 野地板. A reading aid: never a verdict of the 軒裏.
+std::vector<std::string> eaveBoardsFireLines(const doc::Document& document);
 
 // check_frame NOB-08: each けらばの腕木 on the 登り梁 it was made on (over the gable wall) and against the one inside that holds
 // its inner end, from the solids; a 登り梁 let in for an arm that is gone. Shape only.

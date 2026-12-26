@@ -1257,6 +1257,12 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
         q.push_back(volumeOf("NetVolume", solidVolume));
         quantities(o.id, element, (std::string("Qto_") + family + "BaseQuantities").c_str(), q);
       }
+      if (construction::materialWithPart(kind) && !attribute(o, "frame_key").empty()) {  // lane roofmat1: as given (the 材料 is above)
+        Values v;
+        say(v, "Finish", attribute(o, "part_finish"));
+        say(v, "Fixing", attribute(o, "part_fixing"));
+        if (!v.empty()) properties(o.id, element, "SketchBRep_RoofPart", v);
+      }
       // A mark of where hardware goes, its product not chosen: said on the element, never as a product.
       if (attribute(o, "display_only") == "true") {
         Values v;
