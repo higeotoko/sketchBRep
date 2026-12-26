@@ -9309,7 +9309,8 @@ const std::vector<CommandDef>& commands() {
        "Read-only generated strip-foundation plan status, live source changes, packing gaps and exact concrete volumes. "
        "With piles (docs/lanes/pile1.md) a plan's piles {count, shaped, ids, total_length_mm, length_unknown, count_spec}. "
        "Optional foundation scopes one plan. current is recipe/geometry freshness, not a structural safety verdict. "
-       "Missing sources and edited outputs are reported; no model changes.",
+       "Missing sources and edited outputs are reported; no model changes. A plan made from sills picked one by one whose frame has more "
+       "sills since: needs_regeneration with added_sills (ids): generate_foundation {replace, inputs:{sources: the old ones and these}}.",
        SCHEMA({"type":"object","properties":{"foundation":{"type":"string"}}}),
        [](doc::Modeler& m,const json& a) { auto result=json::parse(must(construction::checkFoundation(m.document(),a.dump())));
          result["revision"]=m.history().revision();return result; }},
@@ -9501,6 +9502,9 @@ const std::vector<CommandDef>& commands() {
        "preview defaults true: scratch copy, no changes; returns revision. Apply with preview:false and "
        "expected_revision from preview. One undo. replace: a prior frame group; edited/added/deleted parts "
        "require a user decision; on_modified:preserve keeps them and skips their generated counterparts. "
+       "A part standing where one stood, seen from the grid lines, is the same object (its id; lane sameid1: a line added or taken away "
+       "beside it changes nothing, a line moved takes it along with what follows it); same_parts counts kept / new / gone, let_go names the "
+       "saved selections and followers whose part is gone (also in warnings). "
        "With replace, the result's foundations lists the foundation plans made from the frame's old sills/posts "
        "(docs/lanes/smallfix4.md: by frame|sources|pads, status after, regenerable, args for generate_foundation) and a "
        "warning tells each one to make again (stage 8 says 土台が変わりました); the foundation is never remade here: "

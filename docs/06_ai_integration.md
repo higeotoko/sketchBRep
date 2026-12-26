@@ -447,3 +447,5 @@ document sequenceとrevisionを持つ。候補IDはスナップショット内�
 屋根まわりの部材（[docs/lanes/roofparts1.md](lanes/roofparts1.md) その 2）：`generate_frame` の `inputs.roof_parts {sheathing, fascia, verge_arms}` で、野地板・鼻隠し・登り梁の屋根のけらばの腕木を、選んだ家だけに作る（和小屋・登り梁、切妻・片流れ・寄棟・下屋）。`sheathing {thickness?, material?, fixing?}`（厚さを省くと屋根の構成の野地板の層）、`fascia {thickness, depth, material?, fixing?}`、`verge_arms {section, spacing, back?, hardware?}`。寸法に既定値は無い（標準仕様書は特記）。`null` で消える。結果の `roof_parts` に作った物と作れなかった理由。点検は `check_frame` の NOB-08（形だけ。強さ・吹き上げ・留め付けは未評価）。桁に当たって軒先まで作れない野地板は `sheathing.eaves_not_made`。
 
 屋根が変わった知らせ（[docs/lanes/roofux1fix.md](lanes/roofux1fix.md)）：架構を作った後に屋根の形・高さ（野地板を選んだ架構では板の厚さと下の層も）が変わると、`check_frame` の MOD-03 が不合格になり、`take_off` の `stale_frames` にも出る。`generate_frame {replace}` で消える。合っている時と、前の版の架構では何も言わない。
+
+作り直しても同じ部材（[docs/lanes/sameid1.md](lanes/sameid1.md)）：`generate_frame {replace}` は、通り芯が増えた・減った・動いた時も、同じ場所の部材の id を残し、部材に付けた物を一緒に動かす。筋かいなど、番号で覚えた入力も同じ通り芯に残る。答えの `same_parts {kept, new, gone}` は部材の数、`let_go {selections, followers}` は部材が無くなって外れた選択と付いた物（`warnings` にも名前が出る）。`check_foundation` の `added_sills` は、土台を選んで作った基礎に入っていない、後から増えた土台。

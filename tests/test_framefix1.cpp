@@ -136,8 +136,10 @@ TEST_F(FrameFix1, ABeamMadeOfTwoStandsForBothWhenKept) {
   ASSERT_EQ(one.size(), 1u);
   ASSERT_EQ(made.at("merged_beams").size(), 1u) << made.at("merged_beams").dump();
   EXPECT_EQ(made.at("merged_beams")[0].at("key"), one[0].key);
-  EXPECT_EQ(one[0].id, was[0].id);
-  EXPECT_EQ(made.at("merged_beams")[0].at("gone_ids"), json::array({was[1].id}));
+  // Lane sameid1's rule: the one that was more than half of it goes on as it; here two halves: a beam of its own, both ids told.
+  EXPECT_NE(one[0].id, was[0].id);
+  EXPECT_NE(one[0].id, was[1].id);
+  EXPECT_EQ(made.at("merged_beams")[0].at("gone_ids"), json::array({was[0].id, was[1].id}));
   ok("move", {{"ids", {one[0].id}}, {"vector", {0, 0, -5}}});
   for (int time = 0; time < 2; ++time) {
     frame(json::object(), true);

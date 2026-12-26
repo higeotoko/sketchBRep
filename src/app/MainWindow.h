@@ -597,6 +597,10 @@ class MainWindow : public QMainWindow, public ToolHost {
   QPushButton* roofFrameStaleChip_ = nullptr;
   void checkRoofFrameStale();
   void remakeFrameOffRoof();
+  // Lane sameid1: sills more than the foundation made from picked ones has (WallFrameUi.cpp).
+  QPushButton* foundationSillsChip_ = nullptr;
+  void checkFoundationSills();
+  bool addSillsToFoundation(const std::string& foundation);  // previewed; false: nothing to add
   QLabel* contextLabel_ = nullptr;
   QLineEdit* measurement_ = nullptr;
   bool userTyping_ = false;
