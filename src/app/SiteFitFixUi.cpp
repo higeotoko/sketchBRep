@@ -112,9 +112,9 @@ void MainWindow::previewSiteFitFix(const std::string& key) {
   for (const auto& c : fix.changes) also << QString::fromStdString(c);
   // The bar is cut at its end on a narrow window: what else changes is said first, the whole in its tooltip.
   const QString title = QString::fromStdString(fix.title);
-  proposalLabel_->setText(also.isEmpty() ? title : tr("ほかに変わる事あり（%1）：%2").arg(also.join(QStringLiteral("、")), title));
+  proposalLabel_->setText(also.isEmpty() ? title : tr("ほかに変わる事あり（%1）：%2").arg(also.join(QStringLiteral(" ／ ")), title));
   proposalLabel_->setToolTip(title + QStringLiteral("\n") +
-                             (also.isEmpty() ? tr("ほかの「納まらない所」・構造の数字は悪くなりません") : tr("ほかに変わる事：%1").arg(also.join(QStringLiteral("、")))) +
+                             (also.isEmpty() ? tr("ほかの「納まらない所」・構造の数字は悪くなりません") : tr("ほかに変わる事：\n・%1").arg(also.join(QStringLiteral("\n・")))) +
                              tr("\n「適用」で確定（Ctrl+Z で 1 回で戻せます）、「却下」で取り消し"));
   setStatus(tr("直す案を青色でプレビューしています。確かめて「適用」を押します"));
 }
