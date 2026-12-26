@@ -207,7 +207,7 @@ TEST_F(Houses6, BearingWallsInTheInsideCorner) {
     EXPECT_NEAR(row.at("strips").at(0).at("area_m2").get<double>(), (row.at("direction") == "X" ? 4 : 8) * 2 * M * M / 1e6, 0.01) << row.dump();
     EXPECT_NEAR(row.at("strips").at(1).at("area_m2").get<double>(), (row.at("direction") == "X" ? 8 : 4) * 2 * M * M / 1e6, 0.01) << row.dump();
   }
-  // the 耐力壁配置図: they are out of the wall quantity (未評価), so dashed, with no thin solid line of a wall under them
+  // the 耐力壁配置図: they are out of the wall quantity (未評価), so dashed (both faces), with no thin solid line of a wall under them
   draw::ViewSpec plan2 = draw::planView(fl + 1100);
   plan2.bracingFloor = "1";
   plan2.paperScale = 100;
@@ -217,12 +217,12 @@ TEST_F(Houses6, BearingWallsInTheInsideCorner) {
   for (const draw::Item& i : view->items) {
     if (i.kind != draw::Item::Kind::Line || i.points.size() != 2) continue;
     const auto &p = i.points[0], &q = i.points[1];
-    if (std::abs(p.X() - 4 * M) > 80 || std::abs(q.X() - 4 * M) > 80) continue;  // on X5
+    if (std::abs(p.X() - 4 * M) > 100 || std::abs(q.X() - 4 * M) > 100) continue;  // on X5
     if (std::min(p.Y(), q.Y()) > 3.5 * M || std::max(p.Y(), q.Y()) < 3.5 * M) continue;
     if (i.pen == draw::Pen::Hidden) ++dashed;
     if (i.pen == draw::Pen::Visible || i.pen == draw::Pen::Cut) ++solid;
   }
-  EXPECT_EQ(dashed, 1);
+  EXPECT_EQ(dashed, 2);  // its two faces: one on the grid line was not seen
   EXPECT_EQ(solid, 0);
   const auto left = fails({"COM-01"});
   EXPECT_TRUE(left.empty()) << (left.empty() ? "" : left.front().dump().substr(0, 600));

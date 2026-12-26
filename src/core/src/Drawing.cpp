@@ -4697,7 +4697,18 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
         line.pen = w.value("status", std::string()) == "evaluated" ? Pen::Cut : Pen::Hidden;
         if (line.pen == Pen::Cut) line.width = kBearingWallWidth;
         line.points = {a, b};
-        view.items.push_back(line);
+        if (line.pen == Pen::Hidden && a.Distance(b) > 1.0) {
+          // Lane houses6a: both faces dashed, 0.8 mm off as an opening's: one dashed line on the grid line was not seen at all.
+          gp_Vec2d across(a, b);
+          across.Normalize();
+          across = gp_Vec2d(-across.Y(), across.X()) * (0.8 * paperScale);
+          for (const gp_Vec2d& off : {across, across.Reversed()}) {
+            line.points = {a.Translated(off), b.Translated(off)};
+            view.items.push_back(line);
+          }
+          line.points = {a, b};
+        } else
+          view.items.push_back(line);
         // docs/332: the wall symbol (壁記号) of its specification beside the wall, on the side away from the brace
         // marks (docs/331); the specifications, ratios and lengths are in the tables 耐力壁仕様一覧 / 存在壁量の算定.
         const bool semiWall = w.value("kind", std::string()) == "semi";
