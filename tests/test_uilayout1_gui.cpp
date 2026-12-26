@@ -99,7 +99,10 @@ void shot(const QString& name) {
 class GuiUiLayout1 : public QObject {
   Q_OBJECT
  private slots:
-  void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+  void initTestCase() {
+    QStandardPaths::setTestModeEnabled(true);
+    QCoreApplication::setOrganizationName(QStringLiteral("SketchBRepUiLayoutTests"));  // Windows keeps no settings without one
+  }
   void init() {
     QSettings s;
     s.remove(QStringLiteral("rightColumn"));
@@ -132,7 +135,7 @@ class GuiUiLayout1 : public QObject {
     // Every panel of the column closed: the view has the width.
     QList<QDockWidget*> all = window.tabifiedDockWidgets(steps);
     all << steps;
-    for (auto* d : all) d->close();
+    for (auto* d : all) d->hide();  // (the attributes have no ✕: Qt 6.12 does not close them)
     QTest::qWait(150);
     QVERIFY2(viewWidth(window) >= view + width - 10, qPrintable(QStringLiteral("%1 -> %2").arg(view).arg(viewWidth(window))));
     // Back again, the same width.
