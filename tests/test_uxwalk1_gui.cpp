@@ -239,7 +239,25 @@ class GuiUxWalk1 : public QObject {
     QVERIFY2(checks->columnWidth(0) >= checks->viewport()->width() * 54 / 100, qPrintable(QString::number(checks->columnWidth(0))));
     const auto* last = checks->topLevelItem(checks->topLevelItemCount() - 1);
     QVERIFY(checks->topLevelItemCount() > 10);
-    QVERIFY(checks->viewport()->rect().contains(checks->visualItemRect(last).center()));
+    if (const QString to = qEnvironmentVariable("SBR_PANELFIX_SHOT"); !to.isEmpty()) w.grab().save(to);
+    QVERIFY(checks->viewport()->rect().contains(checks->visualItemRect(last)));
+    // Lane panelfix1: in a small window, in every stage: the item's column keeps its share beside the scroll bar, and the
+    // last row not folded away can be brought into sight, whole.
+    w.setMinimumSize(0, 0);
+    w.resize(1100, 640);
+    auto* phases = w.findChild<QListWidget*>(s8("permitWorkflowPhases"));
+    for (int stage = 0; stage < 12; ++stage) {
+      phases->setCurrentRow(stage);
+      QTest::qWait(60);
+      QVERIFY2(checks->columnWidth(0) >= checks->viewport()->width() * 54 / 100, qPrintable(QString::number(stage + 1)));
+      QTreeWidgetItem* end = nullptr;
+      for (int i = 0; i < checks->topLevelItemCount(); ++i)
+        if (!checks->topLevelItem(i)->isHidden()) end = checks->topLevelItem(i);
+      QVERIFY(end);
+      checks->scrollToItem(end);
+      QTest::qWait(20);
+      QVERIFY2(checks->viewport()->rect().contains(checks->visualItemRect(end)), qPrintable(QString::number(stage + 1)));
+    }
   }
 
   void noWordsForAnAiOnTheScreen() {

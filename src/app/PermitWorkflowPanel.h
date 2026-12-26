@@ -8,9 +8,11 @@
 #include <map>
 #include <memory>
 
-#include <QElapsedTimer>
 #include <vector>
 
+#include <QElapsedTimer>
+
+#include "sbr/doc/Document.h"
 #include "sbr/doc/Schedules.h"
 
 #include <QWidget>
@@ -22,10 +24,6 @@ class QShowEvent;
 class QTimer;
 class QToolButton;
 class QTreeWidget;
-
-namespace sbr::doc {
-class Document;
-}
 
 namespace sbr::app {
 
@@ -77,6 +75,7 @@ class PermitWorkflowPanel : public QWidget {
   void showEvent(QShowEvent* event) override;
 
   void resizeEvent(QResizeEvent* event) override;
+  bool eventFilter(QObject* watched, QEvent* event) override;  // lane panelfix1
 
  private:
   void fitColumns();
@@ -132,6 +131,17 @@ class PermitWorkflowPanel : public QWidget {
   void jobDone();
   void startJob(int phase);
   void stageChosen();  // lane uifuzz1: a stage opened, read on the side when it takes long
+  // Lane panelfix1: the same when the panel is opened again (`again`): the rows of the stage stay, greyed, until it is read.
+  void openStage(bool again);
+  void clearRows();
+  void greyRows();
+  void showReadFailure(int phase, const QString& why);
+  std::shared_ptr<const Made> keptRows(int phase) const;  // the stage's rows kept for the document as it is; else none
+  std::shared_ptr<const Made> keepRows(int phase, const std::function<std::shared_ptr<const Made>()>& make);
+  void countFailed(int phase);
+  // A copy of the document for the other threads: the one there while only the marks (or the drawings' hand work) changed,
+  // with what was worked out of it; those are brought up to date. Only while no thread reads it.
+  static void bringCopy(std::shared_ptr<doc::Document>& copy, doc::KeptState& state, const doc::Document& now);
   void showSelectedCheck();
   void showConfirmations(int phase);
   std::shared_ptr<const Marks> marks();
@@ -167,11 +177,10 @@ class PermitWorkflowPanel : public QWidget {
   std::map<int, qint64> readCost_;  // ms the last reading of each stage took
   qint64 backgroundFromMs_ = 150;   // slower than this: read on another thread after an edit
   std::shared_ptr<const Marks> marks_;
-  // Lane uifuzz1: the copy the jobs read (kept while the model is the same), when each stage was last read, how long a stage
+  // Lane uifuzz1: the copy the jobs read (kept while the model is the same), how long a stage
   // being opened is waited for, and the size of a model read on the spot.
-  std::shared_ptr<const doc::Document> snapshot_;
-  std::uint64_t snapshotSequence_ = 0;
-  std::map<int, std::uint64_t> readAt_;
+  std::shared_ptr<doc::Document> snapshot_;
+  doc::KeptState snapshotState_;
   bool openedMeanwhile_ = false;  // another stage chosen while the job ran
   int openWaitMs_ = 2000;
   std::size_t smallModel_ = 300;
@@ -184,19 +193,31 @@ class PermitWorkflowPanel : public QWidget {
   bool counted() const { return countSequence_ == document_.sequence() && !countsOld_; }
   void setCountAfterMs(int ms) { countAfterMs_ = ms; }  // for the tests
   bool reading() const { return job_.valid(); }
+  bool counting() const { return count_.valid(); }                   // for the tests
+  std::uint64_t countsStarted() const { return countsStarted_; }     // for the tests: stages read to be counted
+  // For the tests: run before a stage is read, on the thread that reads it.
+  void setReadHook(std::function<void(int phase)> hook) { readHook_ = std::move(hook); }
+  // Lane panelfix1: the panel is going: what is being read is told to stop and left to end by itself (LeftJobs.h).
+  void leaveJobs();
   std::uint64_t jobsStarted() const { return jobsStarted_; }
   void setBackgroundFromMs(qint64 ms) { backgroundFromMs_ = ms; }  // for the tests: 0 reads every edit on the side
  private:
-  std::uint64_t jobsStarted_ = 0;
+  std::uint64_t jobsStarted_ = 0, countsStarted_ = 0;
+  std::function<void(int)> readHook_;
+  std::shared_ptr<std::atomic<bool>> stop_ = std::make_shared<std::atomic<bool>>(false);
+  QPushButton* readAgain_ = nullptr;
   // Lane uilayout1 (案 3): the numbers beside the twelve stages.
   QToolButton* done_ = nullptr;
   QToolButton* aside_ = nullptr;
   bool doneWanted_ = false, asideWanted_ = false;  // opened by the person
   std::map<int, Tally> tallies_;
   std::future<std::shared_ptr<const Made>> count_;  // the stage being counted
-  std::shared_ptr<const doc::Document> countDocument_;
+  std::shared_ptr<doc::Document> countDocument_;
+  doc::KeptState countDocumentState_, countState_;  // of the copy, and of the stage being read
   int countPhase_ = 0;
-  std::uint64_t countRead_ = 0, countSequence_ = ~std::uint64_t{0};
+  std::uint64_t countSequence_ = ~std::uint64_t{0};
+  std::map<int, std::uint64_t> failedAt_;  // the document's sequence a stage could not be read at
+  QElapsedTimer changedAt_;                // since the last change of the document
   bool countsOld_ = false;
   int countAfterMs_ = 1500;
   QTimer* countTimer_ = nullptr;
