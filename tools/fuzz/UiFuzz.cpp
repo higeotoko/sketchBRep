@@ -230,6 +230,7 @@ struct Seen {
   bool underway = false, selecting = false, clean = true;
   std::string modalTitle, modalClass, tool, focus;
   long long revision = 0;
+  std::uint64_t sequence = 0;
   std::size_t undo = 0;
   bool redo = false;
   int modals = 0;
@@ -301,6 +302,7 @@ class Hands {
   json now_;
   std::string text_, saved_;  // the model as it was after the last step / as it is in its file
   long long revision_ = -1;
+  std::uint64_t sequence_ = 0;
   std::size_t undo_ = 0;
   std::size_t opened_ = 0;
   bool wasClean_ = true, wasUnderway_ = false, asked_ = false, undoAlways_ = false, ended_ = false;
@@ -354,6 +356,7 @@ Seen Hands::look() {
     const auto& h = w_->modeler().history();
     s.clean = h.isClean();
     s.revision = h.revision();
+    s.sequence = w_->modeler().document().sequence();
     s.undo = h.undoCount();
     s.redo = h.canRedo();
   });
@@ -596,6 +599,7 @@ void Hands::leaveWindows() {
 // Words of the program's inside, or English said to the person.
 std::string insideWords(const QString& text) {
   if (text.size() < 4) return {};
+  if (text.startsWith(QStringLiteral("保存しました")) || text.contains(QStringLiteral("already exists")) || text.contains(QStringLiteral("File not found"))) return {};  // a path; Qt's own file window (Windows has its own)
   static const QRegularExpression inside(QStringLiteral(
       "json\\.exception|basic_string|map::at|vector::|\\bstd::|\\bsto[id]\\b|bad_alloc|bad optional|Standard_|gp_[A-Z]|TopoDS|BRep_|NCollection|unknown error|internal error|"
       "\\b[a-z]+[a-z0-9]*(_[a-z0-9]+)+\\b|[0-9a-f]{8}-[0-9a-f]{4}-|\\bnan\\b|\\binf\\b"));
@@ -648,11 +652,19 @@ void Hands::check(const json& step) {
     if (!wasClean_ && !asked_) found("LOST", "closed with changes and no question");
     return;
   }
-  if (op == "esc2" && !wasUnderway_ && !s.modal && !s.popup && !s.selecting) found("ESC", s.tool + " after Esc twice (focus " + s.focus + ")");
+  if (op == "esc2" && !wasUnderway_ && !s.modal && !s.popup && !s.selecting) {  // a tool that takes back point by point: more
+    const Seen first = s;
+    int more = 0;
+    for (; more < 40 && !s.selecting && !s.modal; ++more) {
+      ask([&] { key(QStringLiteral("Esc")); });
+      s = settle();
+    }
+    found(s.selecting ? "ESC_MANY" : "ESC", first.tool + " after Esc twice, " + std::to_string(more) + " more (focus " + first.focus + ")");
+  }
   words();
   // The model: read when it changed, and now and then when it says it did not.
   ++sinceText_;
-  const bool changed = s.revision != revision_;
+  const bool changed = s.revision != revision_ || s.sequence != sequence_;
   if (changed || sinceText_ >= 12) {
     std::string text;
     std::size_t opened = 0;
@@ -689,6 +701,7 @@ void Hands::check(const json& step) {
   }
   if (s.clean) asked_ = false;
   revision_ = s.revision;
+  sequence_ = s.sequence;
   undo_ = s.undo;
   wasClean_ = s.clean;
   wasUnderway_ = s.underway;
@@ -834,7 +847,9 @@ void Hands::take(const json& step) {
   ++gStep;
   now_ = step;
   steps_ << line(step) << std::endl;
+  const auto start = Clock::now();
   if (doStep(step)) check(step);
+  if (const double took = std::chrono::duration<double>(Clock::now() - start).count(); took > 4) std::fprintf(stderr, "took %.1f s: %s\n", took, line(step).c_str());
 }
 
 void Hands::begin(const json& first) {

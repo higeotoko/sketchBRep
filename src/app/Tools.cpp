@@ -8457,7 +8457,7 @@ void SurfaceTool::refresh() {
     vp.setPreview(*made, true);
   } else {
     vp.clearPreview();
-    if (ready) previewError_ = QString::fromStdString(made.error());
+    if (ready) previewError_ = reasonWords(QString::fromStdString(made.error()));
   }
   QString status = prompt();
   if (!previewError_.isEmpty()) status += QObject::tr(" ｜ まだ作れません: %1").arg(previewError_);

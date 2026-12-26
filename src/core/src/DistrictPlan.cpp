@@ -405,7 +405,7 @@ PermitCheck noticeRow(const json& d) {
     details += "\n・形態又は意匠（条例。景観法の条例による時は市長の認定が要る）：" + v->get<std::string>();
     any = true;
   }
-  if (!any) details += "\n・（届出だけの項目の入力はありません。計画書にあって条例に無い項目があれば notification_only に入れます）";
+  if (!any) details += "\n・（届出だけの項目の入力はありません。計画書にあって条例に無い項目があれば入れます。AI は notification_only）";
   if (const json* v = item(d, "greening_min_pct"); v && !isNone(*v))
     details += "\n緑化率の最低限度 " + num(v->get<double>()) + " %（都市緑地法 第39条・第41条：確認の対象）。確認申請の前に緑化率の適合の証明が要る事があります。";
   const json p = d.value("procedures", json::object());

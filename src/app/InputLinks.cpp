@@ -85,8 +85,8 @@ std::vector<InputPlace> inputPlacesOf(const QString& missing) {
 
 QString withoutAiWords(const QString& text) {
   QString out = text;
-  static const QRegularExpression bracket(QStringLiteral("（AI(?: (?:は|では) |：)[^（）]*）"));
-  static const QRegularExpression sentence(QStringLiteral("[。、]?AI (?:は|では) [A-Za-z_][^。）]*"));
+  static const QRegularExpression bracket(QStringLiteral("（AI(?: (?:は|では|なら) |：)[^（）]*）"));
+  static const QRegularExpression sentence(QStringLiteral("[。、]?AI (?:は|では|なら) [A-Za-z_][^。）]*"));
   static const QRegularExpression code(QStringLiteral("（(?:[a-z]+_[a-z_]+|source)(?:。([^）]*))?）"));
   // Lane uxwalk1: 「（AI の envelope_inputs）」「、AI の set_envelope_inputs で変えます」「。AI の a・b・c）」 too.
   static const QRegularExpression ofBracket(QStringLiteral("（AI の [A-Za-z_・ {},]+(?:で[^（）]*|と同じ[^（）]*)?）"));

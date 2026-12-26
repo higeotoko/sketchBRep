@@ -7188,7 +7188,7 @@ void MainWindow::showOpeningsDialog() {
 void MainWindow::tellLoads(const QString& note) {
   if (note.isEmpty()) return;
   if (auto* old = findChild<QMessageBox*>(QStringLiteral("loadsNoteBox"))) delete old;  // the last one's words are of before
-  auto* box = new QMessageBox(QMessageBox::Information, tr("入れてあった荷重"), note, QMessageBox::NoButton, this);
+  auto* box = new QMessageBox(QMessageBox::Information, tr("入れてあった荷重"), withoutAiWords(note), QMessageBox::NoButton, this);
   box->setObjectName(QStringLiteral("loadsNoteBox"));
   box->setAttribute(Qt::WA_DeleteOnClose);
   box->setWindowModality(Qt::NonModal);
@@ -7920,7 +7920,7 @@ void MainWindow::showSchedulesDialog() {
     return table;
   };
   auto note = [&](const char* name, const QString& text) {
-    auto* label = new QLabel(text);
+    auto* label = new QLabel(withoutAiWords(text));
     label->setObjectName(QLatin1String(name));
     label->setWordWrap(true);
     return label;
