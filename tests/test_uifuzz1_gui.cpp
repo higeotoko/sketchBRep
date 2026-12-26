@@ -139,6 +139,30 @@ class UiFuzz1Gui : public QObject {
     QCOMPARE(checks->topLevelItemCount(), rows);
   }
 
+  // ペイント over a part of a generated frame: 「通し柱」, not "through_column column/0/0/1".
+  void aPartIsNamedByWhatItIs() {
+    app::MainWindow w;
+    shown(w);
+    QVERIFY(w.modeler().generateFrame(R"({"inputs":{"x_bays":3,"y_bays":3,"storeys":2,"stock_length":3000}})"));
+    w.activateTool(ToolId::Paint);
+    w.viewport().setStandardView(app::Viewport::StandardView::Iso);
+    w.viewport().fitAll();
+    w.viewport().syncNow();
+    int parts = 0;
+    for (int x = 1; x < 24; ++x)
+      for (int y = 1; y < 16; ++y) {
+        app::ToolEvent e;
+        e.pos = QPoint(w.viewport().width() * x / 24, w.viewport().height() * y / 16);
+        e.modifiers = Qt::ControlModifier;
+        w.paintTool().mouseMove(e);
+        const QString said = w.statusText();
+        if (!said.contains(QStringLiteral("」全体を"))) continue;
+        ++parts;
+        QVERIFY2(!said.contains(QRegularExpression(QStringLiteral("[a-z]+_[a-z]+|[a-z]+/"))), qPrintable(said));
+      }
+    QVERIFY(parts > 0);
+  }
+
   // The core's English does not reach the person; the names and paths a person gave stay.
   void noEnglishOfTheCoreIsSaid() {
     const QRegularExpression english(QStringLiteral("[a-z]{3,} [a-z]{3,}"));

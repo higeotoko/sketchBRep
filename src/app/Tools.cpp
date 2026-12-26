@@ -9,6 +9,7 @@
 #include "sbr/doc/OpeningSwing.h"  // lane housefix2
 #include "sbr/doc/OpeningTop.h"  // docs/lanes/slopewin1.md
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SelectionTools.h"
 #include "sbr/doc/SashCatalog.h"
 #include "sbr/doc/Fixtures.h"  // docs/lanes/fixtures.md
 #include "sbr/doc/CeilingPlan.h"  // lane ceiling1
@@ -831,7 +832,15 @@ QString planeText(const gp_Pln& p) {
 
 QString objectName(ToolHost& host, const doc::ObjectId& id) {
   const doc::Object* o = host.modeler().document().find(id);
-  return o ? QString::fromStdString(doc::shownName(o->name)) : QString();
+  if (!o) return {};
+  // Lane uifuzz1: a part of a generated frame ("through_column column/0/0/1") by what it is (「通し柱」).
+  if (const auto kind = o->attributes.find("kind"); kind != o->attributes.end() && o->name.rfind(kind->second + " ", 0) == 0 &&
+      o->attributes.count("frame_key")) {
+    std::string label;
+    doc::similarKey(host.modeler().document(), *o, doc::SimilarBy::Kind, &label);
+    if (!label.empty()) return QString::fromStdString(label);
+  }
+  return QString::fromStdString(doc::shownName(o->name));
 }
 
 }  // namespace
@@ -7959,7 +7968,7 @@ void PaintTool::mouseMove(const ToolEvent& e) {
   const doc::Object* t = document.find(target);
   const bool whole = target != pick->objectId || (t && t->kind() == doc::ObjectKind::Instance) ||
                      (e.modifiers & Qt::ControlModifier);
-  const QString what = whole ? QObject::tr("「%1」全体").arg(t ? QString::fromStdString(t->name) : QString())
+  const QString what = whole ? QObject::tr("「%1」全体").arg(objectName(host_, target))
                              : QObject::tr("この面");
   host_.setStatus(QObject::tr("クリックで%1を %2 に（Ctrl：部材全体 / Alt：拾う）").arg(what, materialName()));
 }

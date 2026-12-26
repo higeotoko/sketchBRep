@@ -597,7 +597,9 @@ void Hands::leaveWindows() {
 
 // --- what must hold ------------------------------------------------------------------------------------------------------
 // Words of the program's inside, or English said to the person.
-std::string insideWords(const QString& text) {
+std::string insideWords(const QString& said) {
+  static const QRegularExpression address(QStringLiteral("https?://[A-Za-z0-9._~/?#=&%+:-]+"));
+  const QString text = QString(said).remove(address);  // where a rule is published: not the program's words
   if (text.size() < 4) return {};
   if (text.startsWith(QStringLiteral("保存しました")) || text.contains(QStringLiteral("already exists")) || text.contains(QStringLiteral("File not found"))) return {};  // a path; Qt's own file window (Windows has its own)
   static const QRegularExpression inside(QStringLiteral(
