@@ -63,6 +63,36 @@ TEST(SmallTables, StandOnOneSheetOneUnderTheOther) {
   EXPECT_EQ(alone->items.size(), same->items.size());
 }
 
+// Lane examplefix4 (例題N の 仕様表（4/4）): a page fitted to the paper with room for sheet numbers still fits when they are written
+// and its cells are narrower: its notes are not put in more lines for that.
+TEST(SmallTables, APageFittedStaysOnItsPaperWithNarrowerCells) {
+  draw::SheetSpec spec;
+  spec.paper = "A3";
+  std::string wide, narrow, note;
+  for (int i = 0; i < 52; ++i) wide += "図";
+  for (int i = 0; i < 44; ++i) narrow += "図";
+  for (int i = 0; i < 400; ++i) note += "注";
+  draw::Table t = small("仕様表");
+  t.rows.front()[1] = wide;
+  t.notes = {note};
+  std::vector<draw::Table> page = draw::fitTable(t, spec);
+  ASSERT_EQ(page.size(), 1u);
+  for (;;) {  // as many rows as the paper holds
+    t.rows.push_back({"三", "値"});
+    auto more = draw::fitTable(t, spec);
+    if (more.size() != 1) break;
+    page = std::move(more);
+  }
+  const auto before = draw::tablesSheet(page, spec);
+  ASSERT_TRUE(before) << before.error();
+  EXPECT_FALSE(before->overflows);
+  page.front().rows.front()[1] = narrow;
+  const auto after = draw::tablesSheet(page, spec);
+  ASSERT_TRUE(after) << after.error();
+  EXPECT_FALSE(after->overflows);
+  EXPECT_TRUE(after->notes.empty());
+}
+
 // Columns a bay (910) apart on their grid lines, at 1:100: each one's (と) nearer to it than to the next.
 TEST(JointMarks, EachStandsByItsOwnColumn) {
   draw::View view;
