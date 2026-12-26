@@ -246,6 +246,65 @@ void jointFits(const Document& document, std::vector<SiteFit>& out) {
         kBeams.at(kind) + "の継手が、上の階の柱の足元に当たる：" + f.text + (count[kind] > 4 ? " ほか" : ""),
         "架構を作り直すと、上の柱を避けた所で継ぎます。ほかに継ぐ所が無い時は、定尺を変えるか、下に柱を足します", std::move(f.ids));
 }
+
+// --- lane framefix3: a column through a beam that runs on past it, and a 受け梁 that misses the beam crossing over it ---
+// The frame stands an upper column on the highest beam held up there, and takes a column up to the beam over a 受け梁's end; what is
+// left (moved by hand, made by a version before, a deeper beam over the 受け梁's middle) is told with its figure.
+constexpr double kMiss = 80.0;  // farther apart: not of one joint (the beams' check reads the same: BeamCheck.cpp)
+void timberFits(const Document& document, std::vector<SiteFit>& out) {
+  static const std::map<std::string, std::string> kBeams{{"floor_beam", "床梁"}, {"rim_beam", "胴差"}, {"eave_beam", "桁"}, {"roof_beam", "小屋梁"}};
+  struct Timber {
+    const Object* o;
+    std::string name;
+    Box b;
+    bool header;
+    bool alongX() const { return b.x1 - b.x0 >= b.y1 - b.y0; }
+  };
+  std::vector<Timber> beams, columns;
+  for (const Object& o : document.objects()) {
+    const std::string kind = attr(o, "kind");
+    const auto beam = kBeams.find(kind);
+    const bool column = kind == "column" || kind == "through_column";
+    if (!column && beam == kBeams.end()) continue;
+    const auto b = boxOf(document, o);
+    if (!b || (!column && b->z1 - b->z0 > 600.0)) continue;  // (a sloping one's box)
+    (column ? columns : beams).push_back({&o, column ? "柱" : beam->second, *b, !column && !attr(o, "beam_support").empty()});
+  }
+  for (const Timber& c : columns) {
+    const double x = (c.b.x0 + c.b.x1) / 2, y = (c.b.y0 + c.b.y1) / 2;
+    const Timber* top = nullptr;
+    for (const Timber& m : beams) {
+      const bool along = m.alongX();
+      if (along ? y < m.b.y0 + 20.0 || y > m.b.y1 - 20.0 : x < m.b.x0 + 20.0 || x > m.b.x1 - 20.0) continue;
+      if (along ? m.b.x0 > c.b.x0 - 20.0 || m.b.x1 < c.b.x1 + 20.0 : m.b.y0 > c.b.y0 - 20.0 || m.b.y1 < c.b.y1 + 20.0) continue;  // it ends at the column
+      if (c.b.z0 < m.b.z1 - 5.0 && c.b.z1 > m.b.z1 + 5.0 && (!top || m.b.z1 > top->b.z1)) top = &m;
+    }
+    if (!top) continue;
+    const double into = top->b.z1 - std::max(c.b.z0, top->b.z0);
+    add(out, "column_through_beam", gp_Pnt(x, y, top->b.z1),
+        "柱（" + gridPlace(document, gp_Pnt(x, y, top->b.z1)) + "）が、切れ目なく通る" + top->name + "を " + whole(into) + " mm 貫いている（柱の下端が、梁の上端より " +
+            whole(top->b.z1 - c.b.z0) + " mm 下）",
+        "架構を作り直すと、柱を梁の上に立てます。通し柱にする時は、梁を柱の両側で切って掛けます", {c.o->id, top->o->id});
+  }
+  for (const Timber& h : beams) {
+    if (!h.header) continue;
+    for (const Timber& m : beams) {
+      if (m.o == h.o || m.alongX() == h.alongX() || m.b.z1 <= h.b.z1 + kMiss) continue;
+      const double x0 = std::max(m.b.x0, h.b.x0), x1 = std::min(m.b.x1, h.b.x1), y0 = std::max(m.b.y0, h.b.y0), y1 = std::min(m.b.y1, h.b.y1);
+      if (x1 - x0 < 1.0 || y1 - y0 < 1.0) continue;
+      const double apart = m.b.z0 - h.b.z1, x = (x0 + x1) / 2, y = (y0 + y1) / 2;
+      if (std::abs(apart) < 1.0 || std::abs(apart) > kMiss) continue;
+      const bool held = std::any_of(columns.begin(), columns.end(), [&](const Timber& c) {  // on a column of its own there, the 受け梁 at its side
+        return std::abs(c.b.z1 - m.b.z0) < 1.0 && x > c.b.x0 - 70.0 && x < c.b.x1 + 70.0 && y > c.b.y0 - 70.0 && y < c.b.y1 + 70.0;
+      });
+      if (held) continue;
+      add(out, "header_off_beam", gp_Pnt(x, y, h.b.z1),
+          "受け梁（" + gridPlace(document, gp_Pnt(x, y, h.b.z1)) + "）の上端と、上を渡る" + m.name + "の下端が " + whole(std::abs(apart)) + " mm " +
+              (apart > 0 ? "離れている（この梁は受け梁に載っていない）" : "重なっている"),
+          "架構を作り直すと、受け梁の端では柱を上の梁まで伸ばします。端でない時は、梁の成をそろえるか、下に柱を足します", {h.o->id, m.o->id});
+    }
+  }
+}
 // --- the frame's hole over a stair, wider than the stair ---
 // Lane mockreview3 (模擬審査 3 回目、例題G・N): the hole goes by the grid's bays and the stair does not: past the stair's end there
 // is no floor and no beam on the 2階床伏図 and the sections, and floor on the 平面図 and in the 床面積.
@@ -309,6 +368,7 @@ void siteFitsOfThePlaces(const Document& document, std::vector<SiteFit>& out) {
   drainFits(document, out);
   hoodFits(document, out);
   jointFits(document, out);
+  timberFits(document, out);
   stairHoleFits(document, out);
 }
 }  // namespace sbr::doc

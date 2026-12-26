@@ -10938,6 +10938,8 @@ const std::vector<CommandDef>& commands() {
        "Lane stepcrawl1: step_passage (a 人通口 in the wall of a foundation's step that is not made any more, or that a lowered floor's boards hang in). "
        "Lane examplefix2: hatch_over_framing (a floor_hatch over a 大引・土台・床束; the nearest free place in the text), fixture_before_door, "
        "drain_under_porch, hood_off_wall (no duct given), joint_under_post (a beam's joint at the foot of an upper post: generate_frame again). "
+       "Lane framefix3: column_through_beam (a column's foot under the top of a beam running on past it, mm), header_off_beam (a 受け梁 and the "
+       "beam crossing over it 1-80 mm apart or in each other, no column there): generate_frame again. "
        "Lane upperfloor1: lowered_floor_ceiling, _beam, _column, _brace, _wall, _stair, _pipe (what a lowered floor of the second storey meets). "
        "'sheet': only that one (number such as A-15, "
        "1-based index, or name); 'limit' per sheet (default 50). 'purpose' (all / submit / keep / construction) as export_drawing_set. The vicinity map's picture is not fetched here. Lane drawcheck "

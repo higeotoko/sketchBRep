@@ -21,6 +21,7 @@
 #include "sbr/ConstructionCheck.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/SiteFit.h"
 
 using namespace sbr;
 using namespace sbr::doc;
@@ -287,4 +288,103 @@ TEST_F(BeamSupports, TheExamplesHeadersMeetTheBeamsOverTheirEnds) {
     ASSERT_TRUE(read) << read.error();
     for (const auto& row : json(json::parse(*read).at("results"))) EXPECT_NE(row.at("status"), "fail") << row.dump().substr(0, 400);
   }
+}
+
+// Every example made again: no timber runs through another or misses the one it is to hold by up to 80 mm. Counted here from the boxes
+// alone, for all the level beams (the 納まらない所 looks at the 受け梁 only), and none is told there. A new one must be put right, or
+// written into kKnown with its reason.
+TEST_F(BeamSupports, NoTimberOfTheExamplesRunsThroughAnotherOrMissesIt) {
+  static const std::map<std::string, std::string> kKnown = {};  // "house: a > b" -> why it is so
+  for (const std::string name : {"e", "f", "g", "h", "j", "k", "n"}) {
+    SCOPED_TRACE(name);
+    m.newDocument();
+    const auto open = json::parse(api.execute(json{{"command", "open"}, {"args", {{"path", std::string(SBR_SOURCE_DIR) + "/examples/example_" + name + ".sbr"}}}}.dump()));
+    ASSERT_TRUE(open.value("ok", false)) << open.dump().substr(0, 400);
+    std::string id;
+    for (const auto& o : m.document().objects())
+      if (const auto* g = std::get_if<GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) id = o.id;
+    frame({{"replace", id}, {"inputs", json::object()}});
+    struct Part { std::string key; double b[6]; bool alongX() const { return b[3] - b[0] >= b[4] - b[1]; } };
+    std::vector<Part> beams, columns;
+    for (const auto& [key, o] : byKey()) {
+      const auto kind = o->attributes.count("kind") ? o->attributes.at("kind") : "";
+      if (o->attributes.count("display_only")) continue;
+      const bool column = kind == "column" || kind == "through_column";
+      if (!column && kind != "floor_beam" && kind != "rim_beam" && kind != "eave_beam" && kind != "roof_beam") continue;
+      Part p{key, {}};
+      Bnd_Box all = m.document().worldBounds(*o);
+      all.SetGap(0);
+      all.Get(p.b[0], p.b[1], p.b[2], p.b[3], p.b[4], p.b[5]);
+      if (column) columns.push_back(p);
+      else if (p.b[5] - p.b[2] < 600) beams.push_back(p);
+    }
+    ASSERT_GT(beams.size(), 10u);
+    ASSERT_GT(columns.size(), 10u);
+    int pairs = 0;
+    const auto tell = [&](const Part& a, const Part& b, const std::string& what, double mm) {
+      if (!kKnown.count(name + ": " + a.key + " > " + b.key)) ADD_FAILURE() << a.key << " " << what << " " << b.key << " " << mm << " mm";
+    };
+    for (const auto& a : beams)
+      for (const auto& b : beams) {  // a crosses over b
+        if (a.alongX() == b.alongX() || a.b[5] <= b.b[5] + 80) continue;
+        const double x0 = std::max(a.b[0], b.b[0]), x1 = std::min(a.b[3], b.b[3]), y0 = std::max(a.b[1], b.b[1]), y1 = std::min(a.b[4], b.b[4]);
+        if (x1 - x0 < 1 || y1 - y0 < 1) continue;
+        ++pairs;
+        const double apart = a.b[2] - b.b[5], x = (x0 + x1) / 2, y = (y0 + y1) / 2;
+        if (std::abs(apart) < 0.5 || std::abs(apart) > 80) continue;
+        if (std::none_of(columns.begin(), columns.end(), [&](const Part& c) { return std::abs(c.b[5] - a.b[2]) < 0.5 && x > c.b[0] - 70 && x < c.b[3] + 70 && y > c.b[1] - 70 && y < c.b[4] + 70; }))
+          tell(a, b, apart > 0 ? "hangs over" : "is in", std::abs(apart));
+      }
+    for (const auto& c : columns) {
+      const double x = (c.b[0] + c.b[3]) / 2, y = (c.b[1] + c.b[4]) / 2;
+      double under = 1e300;
+      const Part* over = nullptr;
+      for (const auto& b : beams) {
+        if (x < b.b[0] - 1 || x > b.b[3] + 1 || y < b.b[1] - 1 || y > b.b[4] + 1) continue;
+        const bool on = b.alongX() ? b.b[0] < c.b[0] - 20 && b.b[3] > c.b[3] + 20 : b.b[1] < c.b[1] - 20 && b.b[4] > c.b[4] + 20;
+        if (on && c.b[2] < b.b[5] - 5 && c.b[5] > b.b[5] + 5) tell(c, b, "runs through", b.b[5] - c.b[2]);
+        if (b.b[5] > c.b[5] + 80 && std::abs(b.b[2] - c.b[5]) <= 80 && b.b[2] < under) under = b.b[2], over = &b;  // the lowest beam over its head
+      }
+      if (over && std::abs(under - c.b[5]) > 0.5) tell(c, *over, "does not meet", under - c.b[5]);
+    }
+    for (const auto& f : siteFits(m.document()))
+      if (f.kind == "column_through_beam" || f.kind == "header_off_beam") ADD_FAILURE() << f.text;
+    EXPECT_GT(pairs, name == "e" || name == "j" ? -1 : 0);
+  }
+}
+
+// What the frame cannot put right is told with its figure: a column let down through the beam it stood on, a 受け梁 let down under its own.
+TEST_F(BeamSupports, AColumnThroughABeamAndAHeaderOffItAreTold) {
+  const auto first = make(overSill());
+  const double fl = elevation(first, "first_fl");
+  const auto walls = m.createWalls({{0, 3640, fl}, {7280, 3640, fl}}, 120, 2400);
+  ASSERT_TRUE(walls) << walls.error();
+  const auto door = m.placeOpeningAt(walls->front(), gp::DY(), gp_Pnt(2730, 3640, fl + 1000), 780, 2000, 0);
+  ASSERT_TRUE(door) << door.error();
+  frame({{"replace", first.at("frame")}, {"inputs", {{"opening_hosts", {*door}}, {"omit_columns_in_openings", true}}}});
+  const auto told = [&](const std::string& kind) {
+    std::vector<SiteFit> out;
+    for (const auto& f : siteFits(m.document()))
+      if (f.kind == kind) out.push_back(f);
+    return out;
+  };
+  EXPECT_TRUE(told("column_through_beam").empty());
+  EXPECT_TRUE(told("header_off_beam").empty());
+  const auto down = [&](const std::string& key, double by) {
+    const auto r = json::parse(api.execute(json{{"command", "move"}, {"args", {{"ids", {byKey().at(key)->id}}, {"vector", {0, 0, -by}}}}}.dump()));
+    ASSERT_TRUE(r.value("ok", false)) << r.dump();
+  };
+  down("column/6/4/2", 100);
+  const auto through = told("column_through_beam");
+  ASSERT_EQ(through.size(), 1u);
+  EXPECT_NE(through[0].text.find("床梁を 100 mm 貫いている"), std::string::npos) << through[0].text;
+  EXPECT_TRUE(siteFitListed(through[0]));
+  EXPECT_NE(siteFitTitle(m.document(), through[0]).find("梁を貫く柱"), std::string::npos);
+  down("support/1/2,4-4,4", 30);
+  const auto off = told("header_off_beam");
+  ASSERT_EQ(off.size(), 3u);  // the three beams over it (the columns at its ends stop under it)
+  for (const auto& f : off) EXPECT_NE(f.text.find("30 mm 離れている"), std::string::npos) << f.text;
+  down("support/1/2,4-4,4", -50);
+  for (const auto& f : told("header_off_beam")) EXPECT_NE(f.text.find("20 mm 重なっている"), std::string::npos) << f.text;
+  EXPECT_EQ(told("header_off_beam").size(), 3u);
 }
