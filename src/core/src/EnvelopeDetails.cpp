@@ -28,6 +28,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/FireEnvelope.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/RoofBoards.h"  // lane panelfix2
 #include "sbr/doc/RoofLayers.h"  // docs/lanes/rooflayers.md
 #include "sbr/doc/Roofing.h"  // docs/lanes/owner-small.md
 #include "sbr/doc/SheetAgreement.h"
@@ -238,7 +239,7 @@ std::optional<EnvelopeDetail> eaveDetail(const Document& document) {
   t.title = "外壁・屋根の構成";
   t.headers = {"部位", "層（外から・上から）", "厚さ (mm)", "断熱"};
   const auto layers = [&](const Object& o, const std::string& part) {
-    const auto usage = Modeler::layerUsage(document, o);
+    const auto usage = writtenLayers(document, o);
     if (!usage || usage->layers.empty()) {
       t.rows.push_back({part, kindOf(o) == "roof" ? "層の入力なし（屋根のプロパティの「屋根の構成」で選ぶと出ます）"
                                              : "層の入力なし（種類で層を決めると出ます）", "", ""});

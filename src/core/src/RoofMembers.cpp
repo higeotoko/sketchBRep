@@ -10,6 +10,7 @@
 #include "sbr/ConstructionFrame.h"
 #include "sbr/ConstructionRoofParts.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/RoofBoards.h"  // lane panelfix2
 #include "sbr/doc/Schedules.h"
 
 namespace sbr::construction {
@@ -375,6 +376,17 @@ nlohmann::json setRoofMembers(doc::Modeler& modeler, const nlohmann::json& args)
     modeler.history().endGroup();
     step.done = true;
   }
+  // Lane panelfix2: the 野地板 against the roof's own layer, also when only words changed (the frame's own line of it left off).
+  if (change.contains("sheathing"))
+    for (const doc::RoofBoardIssue& i : doc::roofBoardIssues(document)) {
+      if (!wanted.count(i.roof)) continue;
+      const std::string own = "屋根「" + nameOf(document, i.roof) + "」の野地板の厚さが、屋根の構成";
+      json others = json::array();
+      for (const auto& w : warnings)
+        if (!w.is_string() || w.get<std::string>().find(own) == std::string::npos) others.push_back(w);
+      others.push_back("要確認：" + i.text);
+      warnings = std::move(others);
+    }
   json out = {{"changed", changed}, {"frame_made_again", remade}, {"not_made", notMade}, {"warnings", warnings}};
   const json now = roofMembers(document);
   out["roofs"] = json::array();

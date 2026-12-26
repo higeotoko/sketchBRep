@@ -86,7 +86,7 @@ std::string deepQuantityWords(const Document& document, const DeepFoundation& d)
     const std::string words = given(inputs, l.key);
     const auto t = thicknessIn(words);
     out += std::string("、") + l.name + " " +
-           (t ? cubic(area * *t / 1000.0) + " m³（底と斜めの面 " + cubic(area) + " m²×" + whole(*t) + "）"
+           (t ? cubic(area * *t / 1000.0) + " m³（掘り下げた所の全部：底と斜めの面 " + cubic(area) + " m²×" + whole(*t) + "）"
               : words.empty() ? std::string("未入力") : words.rfind("なし", 0) == 0 ? std::string("なし") : "未入力（厚さが読めない）");
   }
   if (const std::string earth = deepEarthWords(document, d); !earth.empty()) out += "。" + earth;  // lane digdetail1

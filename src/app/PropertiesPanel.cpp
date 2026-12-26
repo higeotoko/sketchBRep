@@ -46,6 +46,7 @@
 #include "sbr/Units.h"
 #include "sbr/WallTypes.h"
 #include "sbr/doc/SmokeWindowless.h"  // lane energyfix
+#include "sbr/doc/RoofBoards.h"  // lane panelfix2
 #include "sbr/doc/RoofLayers.h"  // docs/lanes/rooflayers.md
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
 #include <QLocale>
@@ -234,6 +235,13 @@ void addRoofBuildUpRow(PropertiesPanel* panel, QFormLayout* form, const doc::Obj
   list->setWordWrap(true);
   list->setToolTip(QObject::tr("上から。厚さ mm"));
   form->addRow(QObject::tr("層（上から）"), list);
+  for (const doc::RoofBoardIssue& i : doc::roofBoardIssues(document))  // lane panelfix2: the frame's 野地板 says another
+    if (i.roof == o.id) {
+      auto* differs = new TallLabel(QObject::tr("要確認：%1").arg(QString::fromStdString(i.text)));
+      differs->setObjectName(QStringLiteral("roofBoardDiffers"));
+      differs->setWordWrap(true);
+      form->addRow(differs);
+    }
   // Lane nobori4 (frameinputs 聞く事 6): the 垂木 layer as deep as the frame's 垂木.
   const bool hasCore = std::any_of(now->layers.begin(), now->layers.end(), [](const auto& l) { return l.role == "core"; });
   if (hasCore) {

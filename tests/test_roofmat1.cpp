@@ -14,9 +14,14 @@
 
 #include "sbr/ConstructionQuantity.h"
 #include "sbr/ConstructionRoofParts.h"
+#include "sbr/RoofTypes.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/FireEnvelope.h"
+#include "sbr/doc/BuildUps.h"
+#include "sbr/doc/EnvelopeDetails.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/RoofBoards.h"
+#include "sbr/doc/SheetAgreement.h"
 #include "sbr/doc/NativeFormat.h"
 #include "sbr/doc/PartialDetails.h"
 #include "sbr/doc/RoofPlan.h"
@@ -237,6 +242,106 @@ TEST_F(RoofMat1, TheSameOnEverySheet) {
   in.close();  // open, Windows does not remove it
   EXPECT_NE(ifc.find("SketchBRep_RoofPart"), std::string::npos);
   std::filesystem::remove(path);
+}
+
+// Lane panelfix2 (codereview12 の 4): the 野地板 is one board: the frame's part and the layer of the roof's build-up. The 特記仕様書, the
+// 構成表 and the quantities say the part's; two entries that differ are 要確認.
+TEST_F(RoofMat1, OneBoardOneValue) {
+  twoRoofs();
+  call("create_wall", {{"points", json::array({{0, 0}, {8 * M, 0}, {8 * M, 4 * M}, {0, 4 * M}, {0, 0}})}, {"height", 6000}, {"thickness", 150}});
+  call("set_roof_type", {{"ids", {lower, upper}}, {"type", "metal_standing_seam"}});
+  frame();
+  const Document& d = m.document();
+  const auto quantities = [&] {
+    Set out;
+    for (const auto& r : layerQuantities(d).rows)
+      if (r.name.find("野地板") != std::string::npos) out.insert(r.name + " " + std::to_string(std::lround(r.thickness)));
+    return out;
+  };
+  const auto boardArea = [&] {
+    double sum = 0;
+    for (const auto& r : layerQuantities(d).rows)
+      if (r.name.find("野地板") != std::string::npos) sum += r.area;
+    return sum;
+  };
+  // The same 12 mm in both: nothing is told, and the layer's name stays.
+  EXPECT_TRUE(roofBoardIssues(d).empty());
+  EXPECT_EQ(quantities(), Set{"野地板（構造用合板） 12"});
+  const double area = boardArea();
+  // A fuller name of the usual material: the part's words, nothing to tell.
+  call("set_roof_members", {{"roof", upper}, {"sheathing", {{"material", "構造用合板 特類（架空）"}}}});
+  EXPECT_TRUE(roofBoardIssues(d).empty()) << roofBoardNote(d);
+  EXPECT_EQ(quantities(), (Set{"野地板（構造用合板） 12", "野地板（構造用合板 特類（架空）） 12"}));
+
+  // The case of the review: 24 mm of another material on one roof.
+  const json done = call("set_roof_members", {{"roof", upper}, {"sheathing", {{"thickness", 24}, {"material", "すぎ 製材の板（架空）"}}}});
+  int told = 0;
+  for (const auto& w : done.at("warnings"))
+    if (w.get<std::string>().find("野地板の厚さ") != std::string::npos || w.get<std::string>().find("同じ板") != std::string::npos) ++told;
+  EXPECT_EQ(told, 1) << done.at("warnings").dump();  // once
+  const auto issues = roofBoardIssues(d);
+  ASSERT_EQ(issues.size(), 1u);
+  EXPECT_EQ(issues[0].roof, upper);
+  for (const char* w : {"大屋根", "厚 24 mm", "すぎ 製材の板（架空）", "野地板（構造用合板） 12 mm", "屋根の部材", "床・屋根の種類"})
+    EXPECT_NE(issues[0].text.find(w), std::string::npos) << w << "\n" << issues[0].text;
+  const std::string now = "野地板（すぎ 製材の板（架空）） 24";
+  EXPECT_EQ(quantities(), (Set{"野地板（構造用合板） 12", now}));
+  EXPECT_NEAR(boardArea(), area, area * 1e-6);  // as many m²: only the board is another
+  EXPECT_NE(table(specSheetTable(d, {})).find("厚 24、材料 すぎ 製材の板（架空）"), std::string::npos);
+  const std::string buildUp = table(buildUpTable(d));
+  EXPECT_NE(buildUp.find(now), std::string::npos) << buildUp;
+  std::string notes;
+  for (const auto& n : buildUpTable(d).notes) notes += n + "\n";
+  EXPECT_NE(notes.find("要確認：野地板の厚さ・材料の違い：屋根「大屋根」"), std::string::npos) << notes;
+  bool drawn = false;
+  for (const auto& k : kanabakariDrawings(d))
+    for (const auto& r : k.table.rows) {
+      if (r.size() <= 2 || r[1] != "野地板（すぎ 製材の板（架空））") continue;
+      drawn = true;
+      EXPECT_EQ(std::stod(r[2]), 24);
+    }
+  EXPECT_TRUE(drawn);
+  // Told where the set is looked over, and in the roofs' stage.
+  int found = 0;
+  for (const auto& f : sheetAgreementFindings(d)) found += f.kind == "roof_board_differs";
+  EXPECT_EQ(found, 1);
+  int rows = 0;
+  for (const auto& c : permitRoofChecks(d)) {
+    if (c.item != kRoofBoardItem) continue;
+    ++rows;
+    EXPECT_EQ(c.state, "要確認");
+    EXPECT_EQ(c.targets, std::vector<ObjectId>{upper});
+  }
+  EXPECT_EQ(rows, 1);
+  // The layer put right (the build-up of both roofs), and the other roof's part with it: nothing left to tell.
+  call("define_type", {{"name", construction::roofType("metal_standing_seam")->name}, {"part", "roof"},
+                       {"layers", json::array({{{"name", "金属板（立平葺き）"}, {"thickness", 0.4}}, {{"name", "下葺き材（ルーフィング）"}, {"thickness", 1.0}},
+                                               {{"name", "野地板（すぎ（架空））"}, {"thickness", 24}}, {{"name", "垂木（小屋組）"}, {"thickness", 60}}})}});
+  // Now the 下屋's 12 mm, and the two names: the part's 「すぎ 製材の板（架空）」 beside the layer the person named 「すぎ（架空）」.
+  EXPECT_EQ(roofBoardIssues(d).size(), 2u);
+  call("set_roof_members", {{"roof", lower}, {"sheathing", {{"thickness", 24}}}});
+  ASSERT_EQ(roofBoardIssues(d).size(), 1u);
+  EXPECT_EQ(roofBoardIssues(d)[0].roof, upper);
+  call("set_roof_members", {{"roof", upper}, {"sheathing", {{"material", "すぎ（架空）"}}}});
+  EXPECT_TRUE(roofBoardIssues(d).empty()) << roofBoardNote(d);
+  EXPECT_EQ(quantities(), Set{"野地板（すぎ（架空）） 24"});
+}
+
+// Lane panelfix2 (codereview12 の 8): the 外部仕上表's 「破風・鼻隠し」 naming another material is no finish of this 鼻隠し.
+TEST_F(RoofMat1, TheFasciaOfAnotherMaterialIsToConfirm) {
+  twoRoofs();
+  call("set_roof_members", {{"all", true}, {"fascia", {{"material", "すぎ（架空）"}}}});
+  const auto fascia = [&] {
+    for (const auto& l : construction::roofPartLines(m.document()))
+      if (l.role == "fascia") return l.words;
+    return std::string();
+  };
+  call("set_project_outline", {{"items", {{"ext_fascia", "窯業系 破風板 厚18mm"}}}});
+  EXPECT_NE(fascia().find("仕上げ 要確認（外部仕上表の「破風・鼻隠し」は「窯業系 破風板 厚18mm」で、材料が違う）"), std::string::npos) << fascia();
+  for (const char* finish : {"木材保護塗料塗り", "すぎ 木材保護塗料塗り", "ガルバリウム鋼板 包み"}) {
+    call("set_project_outline", {{"items", {{"ext_fascia", finish}}}});
+    EXPECT_NE(fascia().find(std::string("仕上げ ") + finish + "（外部仕上表）"), std::string::npos) << fascia();
+  }
 }
 
 // A file of before (no by_roof) and one with it: read back as they were.

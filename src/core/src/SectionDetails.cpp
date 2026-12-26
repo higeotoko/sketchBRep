@@ -46,6 +46,7 @@
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/LoweredFloor.h"  // lane refbuild3
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/RoofBoards.h"  // lane panelfix2
 #include "sbr/doc/RoofLayers.h"  // lane houses2
 #include "sbr/doc/RoofParts.h"
 #include "sbr/doc/Schedules.h"
@@ -525,7 +526,7 @@ draw::Item textItem(const gp_Pnt2d& at, const std::string& words, double height,
 
 // The parts' layers as rows of the table.
 void layerRows(const Document& document, const Object& o, const std::string& part, draw::Table& t) {
-  const auto usage = Modeler::layerUsage(document, o);
+  const auto usage = writtenLayers(document, o);
   const std::string insulation = Modeler::insulationText(o);
   if (!usage || usage->layers.empty()) {
     const auto b = boxOf(document, o);
@@ -552,7 +553,7 @@ void layerRows(const Document& document, const Object& o, const std::string& par
 }
 
 std::string layersKey(const Document& document, const Object& o) {
-  const auto usage = Modeler::layerUsage(document, o);
+  const auto usage = writtenLayers(document, o);
   std::string key = Modeler::insulationText(o) + "|";
   if (!usage) return key;
   key += usage->setName;

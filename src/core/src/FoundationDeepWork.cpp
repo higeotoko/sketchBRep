@@ -1145,7 +1145,7 @@ draw::Table deepBarTable(const Document& document) {
 
 draw::Table deepEarthTable(const Document& document) {
   draw::Table t;
-  t.title = "基礎の段差の土と地業の量（ふだんより増える分）";
+  t.title = "基礎の段差の土と地業の量（掘り下げた所）";
   t.headers = {"項目", "量", "数え方"};
   const SpecInputs inputs = specInputsOf(document);
   const auto plans = dugPlans(document);
@@ -1158,7 +1158,7 @@ draw::Table deepEarthTable(const Document& document) {
     for (const DeepFoundation& d : deepFoundations(document)) {
       if (d.plan != id) continue;
       area += d.areaM2 + d.slopeAreaM2;
-      t.rows.push_back({head + "根切り（" + nameOf(d) + "）", cubic(d.excavationM3), "コンクリートの形どおり、余掘りを含まない"});
+      t.rows.push_back({head + "根切り（" + nameOf(d) + "）", cubic(d.excavationM3), "ふだんより増える分。コンクリートの形どおり、余掘りを含まない"});
     }
     if (e.beddingM3 > 0) t.rows.push_back({head + "根切り（斜めの面の地業の分）", cubic(e.beddingM3), "斜めの面の面積 × 地業の厚さ（底の下の分は増えない）"});
     const std::string open = !e.why.empty() ? "未評価" : "未入力";
@@ -1173,12 +1173,16 @@ draw::Table deepEarthTable(const Document& document) {
     t.rows.push_back({head + "残土", cubic(e.surplusM3), "根切りの計 − 埋戻し" + (soil == inputs.items.end() || soil->second.empty() ? std::string() : "。処分：" + soil->second)});
     for (const Layer& l : {layerOf(inputs, "ground_blinding", "捨てコンクリート"), layerOf(inputs, "ground_base", "砕石など")})
       t.rows.push_back({head + l.name, l.thickness ? cubic(area * *l.thickness / 1000) : "未入力",
-                        !l.words.empty() && l.thickness == 0.0 ? "敷かない（入力）" : "底と斜めの面 " + decimals(area, 2) + " m² × " + (l.thickness ? "厚さ " + whole(*l.thickness) : l.words.empty() ? "厚さ（未入力）" : "厚さ（読めない：" + l.words + "）")});
+                        !l.words.empty() && l.thickness == 0.0 ? "敷かない（入力）" : "掘り下げた所の全部：底と斜めの面 " + decimals(area, 2) + " m² × " + (l.thickness ? "厚さ " + whole(*l.thickness) : l.words.empty() ? "厚さ（未入力）" : "厚さ（読めない：" + l.words + "）")});
     const Layer sheet = layerOf(inputs, "ground_damp", "防湿シート");
     t.rows.push_back({head + sheet.name, sheet.words.empty() ? "未入力" : sheet.words.rfind("なし", 0) == 0 || sheet.words.rfind("無し", 0) == 0 ? "0 m²" : decimals(area, 2) + " m²",
-                      sheet.words.empty() ? "敷くかどうかの入力が無い（面は " + decimals(area, 2) + " m²）" : sheet.words + "。重ねは入れていない"});
+                      sheet.words.empty() ? "敷くかどうかの入力が無い（面は " + decimals(area, 2) + " m²）" : sheet.words + "。掘り下げた所の全部（底と斜めの面）。重ねは入れていない"});
     for (const std::string& n : e.notes) t.notes.push_back(head + n);
   }
+  // Lane panelfix2 (codereview12 の 6): what is an addition and what is the whole.
+  if (!t.rows.empty())
+    t.notes.push_back("土の量（根切り・余掘り・埋戻し・残土）は、ふだんの基礎より増える分です。捨てコンクリート・砕石・防湿シートは、掘り下げた所の全部の量で、"
+                      "下げなくても要る底の分を含みます。家全体の地業の量に足す時は、底の分を重ねて数えません。");
   return t;
 }
 

@@ -187,6 +187,7 @@ void RightColumn::arrange(PanelDock* front) {
     for (const Member& other : members_)
       if (other.dock && other.dock != front && other.role == Role::Check && !other.dock->isFloating() && !other.dock->isHidden())
         other.dock->hide();
+  for (Member& m : members_) m.left = m.dock && m.dock->isHidden();
   std::vector<PanelDock*> about = docked(false), work = docked(true);
   if (about.empty() && work.empty()) return;
   shownTwo_ = twoShown();
@@ -372,6 +373,14 @@ bool RightColumn::eventFilter(QObject* watched, QEvent* event) {
     }
     return false;
   }
+  // Lane panelfix2 (codereview12): a panel left out of the last arrangement stands in its old place when shown (a column beside,
+  // the 3D view narrower), whoever shows it: the 素材 with ペイント, the window's menu of panels.
+  if (event->type() == QEvent::ShowToParent && !arranging_)
+    if (Member* m = memberOf(qobject_cast<PanelDock*>(watched)); m && m->left)
+      QTimer::singleShot(0, this, [this, dock = m->dock] {
+        const Member* now = dock ? memberOf(dock) : nullptr;
+        if (now && now->left && !dock->isHidden() && !dock->isFloating() && window_->dockWidgetArea(dock) == Qt::RightDockWidgetArea) arrange(dock);
+      });
   if (event->type() == QEvent::HideToParent || event->type() == QEvent::ShowToParent) settle();
   return QObject::eventFilter(watched, event);
 }

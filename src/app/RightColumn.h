@@ -64,6 +64,7 @@ class RightColumn : public QObject {
     int order = 0;
     Role role = Role::About;
     QPointer<QWidget> strip;
+    bool left = false;  // lane panelfix2: hidden when the column was last arranged: not a tab of it yet
   };
   Member* memberOf(const PanelDock* dock);
   std::vector<PanelDock*> docked(bool work) const;

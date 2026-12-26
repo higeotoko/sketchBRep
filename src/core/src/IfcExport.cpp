@@ -42,6 +42,7 @@
 #include "sbr/doc/Lighting.h"
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/RoofBoards.h"  // lane panelfix2
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/VicinityMap.h"
 #include "sbr/geom/Measure.h"
@@ -884,7 +885,7 @@ Result<std::string> ifcText(const Modeler& modeler, const std::string& fileName,
     bool hasMaterial = false, proxy = false;
     // Its layers as materials (docs/170): a wall from its drawn line, a floor / roof from its top. One set per build-up,
     // on a type of its own.
-    const auto usage = Modeler::layerUsage(document, o);
+    const auto usage = writtenLayers(document, o);
     auto layered = [&](const char* typeEntity, const char* predefined) {
       if (!usage) return;
       std::vector<std::string> roles;  // of a wall's layers: core / finish / other

@@ -16,6 +16,7 @@
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Lighting.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/RoofBoards.h"  // lane panelfix2
 #include "sbr/doc/RoofLayers.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SiteFit.h"
@@ -419,6 +420,7 @@ std::vector<SheetAgreementFinding> sheetAgreementFindings(const Document& docume
     if (!i.layer.empty()) out.push_back({"insulation_over_layer", i.text, i.ids});
   for (const DeviceHoleIssue& i : deviceHoleIssues(document))
     if (!i.stud) out.push_back({"vent_hole_blocked", i.text, {i.device, i.other}});  // lane sheeteyes1
+  for (const RoofBoardIssue& i : roofBoardIssues(document)) out.push_back({"roof_board_differs", i.text, {i.roof}});  // lane panelfix2
   const SmokeReview smoke = smokeWindowlessReview(document);
   for (const SmokeRoom& r : smoke.rooms)
     if (r.state != "無窓でない" && r.decision.empty())
