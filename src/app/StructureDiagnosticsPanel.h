@@ -8,6 +8,7 @@ class QCheckBox;
 class QLabel;
 class QTableWidget;
 namespace sbr::app {
+class CheckTable;
 class MainWindow;
 class Viewport;
 // Read-only structural overview: wall quantity bars per storey and direction,
@@ -40,7 +41,7 @@ class StructureDiagnosticsPanel : public PanelDock {
   QCheckBox* quarterBands_;
   QTableWidget* quarter_;
   QTableWidget* walls_;
-  QTableWidget* markers_;
+  CheckTable* markers_;
   std::string result_;
   long long sequence_ = -1;
 };

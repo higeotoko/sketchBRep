@@ -19,6 +19,8 @@ class QWidget;
 
 namespace sbr::app {
 
+class FoldSection;
+
 class PropertiesPanel : public QWidget {
   Q_OBJECT
  public:
@@ -29,6 +31,8 @@ class PropertiesPanel : public QWidget {
   // (docs/110): only it is shown in the openings section.
   void refresh(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection,
                const QString& elementSummary = {}, std::size_t opening = 0);
+  // Lane uilayout1: what is picked, in a few words (「壁 1（3640 × 150 × 2800）」).
+  const QString& pickedWords() const { return pickedWords_; }
 
  signals:
   void selectionChanged(const std::vector<doc::ObjectId>& ids);
@@ -222,6 +226,12 @@ class PropertiesPanel : public QWidget {
   void showPickedOpening();
   bool openingToShow_ = false;  // lane uxwalk1: picked just now, its rows not in sight yet
   void fitFormToWidth();  // lane guidefix1
+  // Lane uilayout1 (案 2): the sections the rows go into; `form_` is the one being filled.
+  void startSections(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection);
+  QFormLayout* inSection(const char* key);
+  void foldValue(const char* key, const QString& text);
+  void endSections();
+  QString wordsOf(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection, const QString& elementSummary) const;
   void addRoomsFinishRows(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection);  // lane guidefix1
   void addFrameMemberRows(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection);
   // Lane roofmat1 (RoofMembersUi.cpp): 野地板・鼻隠し・けらばの腕木 selected: 材料・厚さ・仕上げ・留め方, changed there; a roof: what it has.
@@ -253,6 +263,9 @@ class PropertiesPanel : public QWidget {
   const doc::Document* treeDocument_ = nullptr;
   QWidget* formHost_ = nullptr;
   QFormLayout* form_ = nullptr;
+  std::map<std::string, QFormLayout*> sections_;  // lane uilayout1
+  std::map<std::string, FoldSection*> folds_;
+  QString pickedWords_;
   QLabel* attributesHeading_ = nullptr;  // lane persona1b (U-12): what is selected, by kind and name
   bool updating_ = false;
   bool detailsExpanded_ = false;  // remembered across selections

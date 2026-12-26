@@ -8,6 +8,7 @@
 #include <QCheckBox>
 #include <QApplication>
 #include <QPushButton>
+#include <QToolButton>
 #include <QStandardPaths>
 #include <nlohmann/json.hpp>
 #include "MainWindow.h"
@@ -172,6 +173,11 @@ class WallFrameGui : public QObject {
     w.setSelection({inner.at("ids")[0].get<std::string>()});
     QApplication::processEvents();
     QTest::qWait(50);
+    // Lane uilayout1: 「架構（柱・梁）」 is folded till it is pressed.
+    auto* head = shown<QToolButton>(w, QStringLiteral("foldHead_frame"));
+    QVERIFY(head);
+    if (!head->isChecked()) head->click();
+    QApplication::processEvents();
     auto* studs = shown<QCheckBox>(w, QStringLiteral("wallFrameInteriorStuds"));
     auto* sides = shown<QCheckBox>(w, QStringLiteral("wallFrameOpeningSideColumns"));
     QVERIFY(studs && sides);

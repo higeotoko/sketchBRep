@@ -27,6 +27,8 @@
 #include <memory>
 
 #include "EnergyWebClient.h"
+#include "DialogButtons.h"
+#include "MeaningColors.h"
 #include "MainWindow.h"
 #include "sbr/doc/EnergyWeb.h"
 #include "sbr/doc/EnvelopePerformance.h"
@@ -126,15 +128,12 @@ void MainWindow::showEnergyWebDialog() {
   where->setTextInteractionFlags(Qt::TextSelectableByMouse);
   layout->addWidget(where);
 
-  // the two ways, at the top where the eye goes first
-  auto* ways = new QHBoxLayout;
+  // the two ways, at the foot of the window (lane uilayout1)
   auto* send = new QPushButton(tr("Web プログラムで計算する（送る）…"));
   send->setObjectName(QStringLiteral("energyWebSend"));
   auto* write = new QPushButton(tr("XML を書き出す…"));
   write->setObjectName(QStringLiteral("energyWebExport"));
   write->setToolTip(tr("送らずに、同じ XML をファイルに保存します（記録・API が使えない時の道）"));
-  ways->addWidget(send);
-  ways->addWidget(write);
   // docs/lanes/energy5.md: the next step, the 一次エネ (it takes this window's result as its envelope's values)
   auto* next = new QPushButton(tr("次へ：一次エネの設備と計算…"));
   next->setObjectName(QStringLiteral("energyWebToHouse"));
@@ -143,9 +142,6 @@ void MainWindow::showEnergyWebDialog() {
     dialog.reject();
     QTimer::singleShot(0, this, [this] { showEnergyHouseDialog(); });
   });
-  ways->addWidget(next);
-  ways->addStretch(1);
-  layout->addLayout(ways);
 
   auto* rows = new QTableWidget;
   rows->setObjectName(QStringLiteral("energyWebRows"));
@@ -162,7 +158,7 @@ void MainWindow::showEnergyWebDialog() {
   auto* missing = new QLabel;
   missing->setObjectName(QStringLiteral("energyWebMissing"));
   missing->setWordWrap(true);
-  missing->setStyleSheet(QStringLiteral("color: #b00000;"));
+  showMeaning(missing, Meaning::Attention);
   layout->addWidget(missing);
   auto* notes = new QLabel;  // what the XML decides (not a fault: not red)
   notes->setObjectName(QStringLiteral("energyWebNotes"));
@@ -218,6 +214,8 @@ void MainWindow::showEnergyWebDialog() {
   credit->setFont(small);
   layout->addWidget(credit);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+  for (auto* b : {write, next, send}) buttons->addButton(b, QDialogButtonBox::ActionRole);
+  markOther(write), markOther(next), markMain(send);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   layout->addWidget(buttons);
 
@@ -233,7 +231,7 @@ void MainWindow::showEnergyWebDialog() {
     summary->setText(head);
     send->setEnabled(xml.complete());
     send->setToolTip(xml.complete() ? tr("送る値と送り先を見せてから、国の Web プログラム（API）へ送ります")
-                                    : tr("未入力を入れると送れます（下の赤い一覧）"));
+                                    : tr("未入力を入れると送れます（下の「! 未入力」の一覧）"));
     rows->setRowCount(static_cast<int>(xml.rows.size()));
     for (int i = 0; i < static_cast<int>(xml.rows.size()); ++i) {
       const doc::EnergyWebRow& r = xml.rows[static_cast<std::size_t>(i)];
@@ -245,14 +243,15 @@ void MainWindow::showEnergyWebDialog() {
       const QString webCell = web == webParts->end() ? QString() : web->second;
       for (int c = 0; c < 5; ++c) {
         auto* item = new QTableWidgetItem(c < 4 ? cells[c] : webCell);
-        if (!r.written()) item->setForeground(QBrush(QColor(176, 0, 0)));
+        if (!r.written()) item->setForeground(meaningText(Meaning::Attention));
+        if (!r.written() && c == 0) showMeaning(item, Meaning::Attention);
         rows->setItem(i, c, item);
       }
     }
     rows->resizeColumnsToContents();
     QString list;
     for (std::size_t i = 0; i < xml.missing.size() && i < 10; ++i)
-      list += (list.isEmpty() ? tr("未入力：") : QStringLiteral("\n")) + QString::fromStdString(xml.missing[i]);
+      list += (list.isEmpty() ? tr("! 未入力：") : QStringLiteral("\n")) + QString::fromStdString(xml.missing[i]);
     if (xml.missing.size() > 10) list += tr("\nほか %1 件").arg(xml.missing.size() - 10);
     missing->setText(list);
     missing->setVisible(!list.isEmpty());

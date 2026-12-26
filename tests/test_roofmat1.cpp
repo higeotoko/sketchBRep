@@ -234,6 +234,7 @@ TEST_F(RoofMat1, TheSameOnEverySheet) {
   call("export_ifc", {{"path", path}});
   std::ifstream in(path, std::ios::binary);
   const std::string ifc((std::istreambuf_iterator<char>(in)), {});
+  in.close();  // open, Windows does not remove it
   EXPECT_NE(ifc.find("SketchBRep_RoofPart"), std::string::npos);
   std::filesystem::remove(path);
 }

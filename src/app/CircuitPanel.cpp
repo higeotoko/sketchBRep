@@ -13,6 +13,7 @@
 
 #include "MainWindow.h"
 #include "PanelDock.h"
+#include "RightColumn.h"
 #include "sbr/doc/Switchboard.h"
 
 namespace sbr::app {
@@ -29,19 +30,24 @@ void MainWindow::changeCircuits(const std::vector<doc::CircuitChange>& changes, 
   else setStatus(said + tr("（Ctrl+Z で戻せます）"));
   QTimer::singleShot(0, this, [this] {  // not while a cell of it is still being left
     refreshPanels();
-    if (auto* dock = findChild<QDockWidget*>(kDock); dock && dock->isVisible()) showCircuitsPanel();
+    // Lane uilayout1: behind another tab, it is read again when it comes to the front (it would have jumped in front).
+    if (auto* dock = findChild<PanelDock*>(kDock); dock && dock->isVisible()) {
+      if (dock->inFront()) showCircuitsPanel();
+      else dock->setProperty("sbrStale", true);
+    }
   });
 }
 
 void MainWindow::showCircuitsPanel() {
-  auto* dock = findChild<QDockWidget*>(kDock);
+  auto* dock = findChild<PanelDock*>(kDock);
   if (!dock) {
     dock = new PanelDock(tr("分電盤の回路"), this);
     dock->setObjectName(kDock);
     dock->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable | QDockWidget::DockWidgetClosable);
-    addDockWidget(Qt::RightDockWidgetArea, dock);
-    dock->setFloating(false);
-    resizeDocks({dock}, {560}, Qt::Horizontal);
+    rightColumn_->add(dock, tr("回路"), 70, RightColumn::Role::Work);  // lane uilayout1
+    connect(dock, &QDockWidget::visibilityChanged, this, [this, dock](bool shown) {
+      if (shown && dock->property("sbrStale").toBool()) QTimer::singleShot(0, this, [this] { showCircuitsPanel(); });
+    });
   }
   const doc::SwitchboardInfo info = doc::switchboardOf(modeler_.document());
   auto* panel = new QWidget(dock);
@@ -208,8 +214,8 @@ void MainWindow::showCircuitsPanel() {
   QWidget* old = dock->widget();
   dock->setWidget(panel);
   if (old) old->deleteLater();
-  dock->show();
-  dock->raise();
+  dock->setProperty("sbrStale", false);
+  rightColumn_->open(dock);
 }
 
 }  // namespace sbr::app

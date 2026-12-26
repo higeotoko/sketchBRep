@@ -1,6 +1,9 @@
 #include "NumberFields.h"  // lane persona1b (G-06)
 #include "LeftJobs.h"
+#include "DialogButtons.h"
 #include "WindowFit.h"  // lane persona1b
+#include "PanelDock.h"
+#include "RightColumn.h"  // lane uilayout1
 #include "SiteInputDialogs.h"  // lane persona1b
 #include "SourceMemory.h"  // lane trialwalk2
 #include "TakeOffDialog.h"
@@ -14,6 +17,7 @@
 #include "StructureDiagnosticsPanel.h"
 #include "OverlayPanel.h"  // lane visual1
 #include "MainWindow.h"
+#include "MeaningColors.h"
 #include "StepNames.h"  // lane gui3
 #include "sbr/ConstructionFrame.h"  // lane frameinputs
 #include "sbr/FittingExtras.h"  // lane detailfix1
@@ -55,6 +59,7 @@
 #include "ToolPalette.h"
 #include "Branding.h"
 #include "ElidedLabel.h"  // docs/lanes/uxreview1.md
+#include "StatusGuide.h"  // docs/lanes/uifix3.md
 #include "ProposalWords.h"
 #include "StatusBarStyle.h"  // C9-1 段1 (docs/lanes/ux4.md)
 #include "WorkGridUi.h"      // C9-1 段2 (docs/lanes/ux4.md)
@@ -364,6 +369,12 @@ MainWindow::~MainWindow() {
   // Tools reference the viewport; drop them before child widgets go away.
   if (active_) active_->deactivate();
   viewport_->setTool(nullptr);
+  // Lane uilayout1: the window going hides its panels; those docked ask the view and the model on that, gone by then.
+  if (rightColumn_) removeEventFilter(rightColumn_);
+  for (auto* dock : findChildren<QDockWidget*>()) {
+    disconnect(dock, &QDockWidget::visibilityChanged, nullptr, nullptr);
+    disconnect(dock, &QDockWidget::topLevelChanged, nullptr, nullptr);
+  }
 }
 
 void MainWindow::buildUi() {
@@ -393,7 +404,9 @@ void MainWindow::buildUi() {
   scenes->addWidget(sceneBar_);
   scenes->addWidget(addSceneButton);
   addToolBar(Qt::TopToolBarArea, scenes);
+  scenes->hide();  // lane uifix3: until there is a scene (showScenesBar)
 
+  rightColumn_ = new RightColumn(this);  // lane uilayout1 (案 1)
   panel_ = new PropertiesPanel;
   auto* dock = new PanelDock(tr("オブジェクト / 属性"), this);
   dock->setObjectName(QStringLiteral("propertiesDock"));
@@ -426,10 +439,15 @@ void MainWindow::buildUi() {
   // Lane gui3 (docs/lanes/gui2.md §4-2): the tags and materials are tabs beside the properties, not under them, so the
   // attributes have the column's height (at 175 % they showed 5 or 6 rows). Painting brings the materials up, a
   // selection the properties again (showPropertiesTab).
+  // Lane uilayout1: and the lists worked through (工程・点検...) are tabs of the same column (RightColumn.h).
   tabifyDockWidget(dock, tagDock);
   tabifyDockWidget(dock, materialsDock_);
+  rightColumn_->add(dock, tr("属性"), 10, RightColumn::Role::About);
+  rightColumn_->add(tagDock, tr("タグ"), 20, RightColumn::Role::About);
+  rightColumn_->add(static_cast<PanelDock*>(materialsDock_), tr("素材"), 30, RightColumn::Role::About);
   dock->raise();
-  QTimer::singleShot(0, dock, [dock] { dock->raise(); });  // (the tab bar is made once the window is shown)
+  // (the tab bar is made once the window is shown)
+  QTimer::singleShot(0, dock, [this, dock] { if (!rightColumn_->workInFront()) dock->raise(); });
   connect(materialsPanel_, &MaterialsPanel::materialChosen, this, [this](const std::string& id) { chooseMaterial(id); });
   connect(materialsPanel_, &MaterialsPanel::presetRequested, this, [this](int i) { addPresetMaterial(i); });
   connect(materialsPanel_, &MaterialsPanel::presetPictureRequested, this,
@@ -464,14 +482,15 @@ void MainWindow::buildUi() {
   connect(materialsPanel_, &MaterialsPanel::applyRequested, this,
           [this](const std::string& id) { applyMaterialToSelection(id); });
 
-  status_ = new ElidedLabel;  // docs/lanes/uxreview1.md: cut with 「…」, whole in the tooltip
-  status_->setMinimumWidth(200);
+  status_ = new StatusGuide;  // docs/lanes/uxreview1.md: cut with 「…」, whole in the tooltip; lane uifix3: and one press away
+  status_->setObjectName(QStringLiteral("statusGuide"));
   measurementLabel_ = new QLabel;
   measurement_ = new QLineEdit;
   measurement_->setFixedWidth(200);
   measurement_->setPlaceholderText(tr("数値入力"));
   measurement_->setObjectName(QStringLiteral("measurementBox"));
   measurement_->installEventFilter(this);
+  installDialogButtons();
   sources_ = new SourceMemory(this);  // lane trialwalk2
   measurementUnit_ = new QLabel;
   measurementUnit_->setObjectName(QStringLiteral("measurementUnit"));
@@ -506,13 +525,14 @@ void MainWindow::buildUi() {
   proposalBar_->setObjectName(QStringLiteral("proposalBar"));
   proposalBar_->setAttribute(Qt::WA_StyledBackground, true);  // a plain QWidget paints its style background
   proposalBar_->setStyleSheet(QStringLiteral(
-      "QWidget#proposalBar { background: #1d4ed8; border-radius: 4px; }"
+      "QWidget#proposalBar { background: %1; border-radius: 4px; }"
       "QLabel#proposalSummary { color: #ffffff; font-weight: 600; padding: 2px 6px; }"
       "QPushButton { border-radius: 4px; padding: 3px 14px; font-weight: 600; }"
-      "QPushButton#proposalApply { background: #ffffff; color: #1d4ed8; border: 1px solid #ffffff; }"
+      "QPushButton#proposalApply { background: #ffffff; color: %1; border: 1px solid #ffffff; }"
       "QPushButton#proposalApply:hover { background: #dbeafe; }"
       "QPushButton#proposalReject { background: transparent; color: #ffffff; border: 1px solid #ffffff; }"
-      "QPushButton#proposalReject:hover { background: #1e40af; }"));
+      "QPushButton#proposalReject:hover { background: %2; }")
+                                  .arg(meaningSolid(Meaning::Guide).name(), meaningSolid(Meaning::Guide).darker(130).name()));
   proposalBar_->hide();
   connect(applyButton, &QPushButton::clicked, this, &MainWindow::applyProposal);
   connect(rejectButton, &QPushButton::clicked, this, &MainWindow::rejectProposal);
@@ -543,7 +563,7 @@ void MainWindow::buildUi() {
     b->setFocusPolicy(Qt::NoFocus);
     b->setObjectName(QStringLiteral("viewButton%1").arg(v ? static_cast<int>(*v) : 0));
     b->setProperty("view", v ? static_cast<int>(*v) : 0);
-    b->setStyleSheet(QStringLiteral("QToolButton { padding: 0 5px; } QToolButton:checked { color: white; background: #1a5fb4; }"));
+    b->setStyleSheet(QStringLiteral("QToolButton { padding: 0 5px; } QToolButton:checked { color: white; background: %1; }").arg(meaningSolid(Meaning::Guide).name()));
     b->setToolTip(v ? tr("%1を平行投影で固定（中ボタンのドラッグは画面移動）").arg(label) : tr("3D に戻る (Alt+0)"));
     const auto view = v;
     connect(b, &QToolButton::clicked, this, [this, view] {
@@ -649,7 +669,7 @@ void MainWindow::buildUi() {
     }
     // A plane drawn in the old view is not the new view's.
     if (active_) active_->cancel();
-    setStatus(locked ? tr("%1を平行投影で固定しました。何もない所の点は%2に乗ります（中ボタンで画面移動）")
+    setStatus(locked ? tr("%1を平行投影で固定しました　中ボタン：画面移動\n何もない所の点は%2に乗ります")
                            .arg(tr(names.at(*locked)),
                                 *locked == Viewport::StandardView::Top ? tr("地面（Z=0）")
                                 : *locked == Viewport::StandardView::Front || *locked == Viewport::StandardView::Back
@@ -2427,6 +2447,8 @@ void MainWindow::buildMenus() {
   fixedViews->addSeparator();
   fixedViews->addAction(tr("3D に戻る"), QKeySequence(QStringLiteral("Alt+0")), this, [this] { viewport_->unlockView(); })
       ->setObjectName(QStringLiteral("unlockViewAction"));
+  // Lane uifix3: the way to the first scene, its bar being shown only once there is one.
+  view->addAction(tr("今のビューをシーンに保存"), this, [this] { addScene(); })->setObjectName(QStringLiteral("addSceneAction"));
   view->addAction(tr("全体表示"), QKeySequence(tr("Shift+Z")), this, [this] { viewport_->fitAll(); });
   auto* hideRoadPlane = view->addAction(tr("高さ制限の試算表示を消す"), this, [this] { viewport_->setRoadHeightPlane({}); });
   hideRoadPlane->setObjectName(QStringLiteral("hideRoadHeightPlaneAction"));
@@ -2470,6 +2492,17 @@ void MainWindow::buildMenus() {
   connect(realisticEdges, &QAction::toggled, this, [this](bool on) {
     viewport_->setRealisticEdges(on);
     QSettings().setValue(QStringLiteral("view/realisticEdges"), on);
+  });
+  // Lane uifix3: in a plan seen from afar the names of devices and fixtures lay over the rooms' (Viewport::layoutPlanLabels).
+  QAction* allPlanLabels = view->addAction(tr("平面の字をいつも全部出す（機器・通り芯の名前）"));
+  allPlanLabels->setObjectName(QStringLiteral("allPlanLabelsAction"));
+  allPlanLabels->setCheckable(true);
+  allPlanLabels->setChecked(QSettings().value(QStringLiteral("view/allPlanLabels"), false).toBool());
+  allPlanLabels->setToolTip(tr("外すと、離れて見る時に、機器の名前と、くっつく通り芯の名前を隠します。図面と書き出す画像には、いつも全部出ます"));
+  viewport_->setAllPlanLabels(allPlanLabels->isChecked());
+  connect(allPlanLabels, &QAction::toggled, this, [this](bool on) {
+    viewport_->setAllPlanLabels(on);
+    QSettings().setValue(QStringLiteral("view/allPlanLabels"), on);
   });
   // The sun's date, time and place (docs/82_sun_position): shown live while
   // the dialog is open (in the realistic display), kept on OK.
@@ -2652,6 +2685,7 @@ void MainWindow::buildMenus() {
     sectionPalette->setFloating(true); sectionPalette->resetSize();
     sectionPalette->move(viewport_->mapToGlobal(QPoint(12, 12)));
     sectionPalette->setVisible(sectionShown);
+    rightColumn_->reset();  // lane uilayout1: one column again, of its first width
   });
   tools->addSeparator();
   QMenu* datums = tools->addMenu(tr("通り芯・レベル"));
@@ -3045,6 +3079,21 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
   auto* overlay = viewMenu->addAction(tr("重ねて見せる（余裕の目安・工程の残り）..."), this, &MainWindow::showOverlayPanel);
   overlay->setObjectName(QStringLiteral("overlayAction"));
   overlay->setToolTip(tr("壁量・四分割・柱（N値・小径）の余裕と、申請図の工程の残りを、3D と平面に色で重ねます（基準を満たすという判定ではありません）"));
+
+  // Lane uilayout1 (案 1): the panels on the right in one column of tabs, or two side by side where the window has room.
+  auto* columns = viewMenu->addAction(tr("右の列を 2 列に分ける（工程・点検と属性を並べる）"));
+  columns->setObjectName(QStringLiteral("rightTwoColumnsAction"));
+  columns->setCheckable(true);
+  const auto columnsState = [this, columns] {
+    const QSignalBlocker quiet(columns);
+    columns->setChecked(rightColumn_->two());
+    columns->setEnabled(rightColumn_->twoOffered());
+    columns->setToolTip(rightColumn_->twoOffered() ? tr("工程・点検と、属性・タグ・素材を、別々の列に並べます。選んだ形は次も同じです")
+                                                   : tr("画面の幅が %1 より広い時に選べます（今は 1 列のタブ）").arg(RightColumn::kTwoFrom));
+  };
+  columnsState();
+  connect(rightColumn_, &RightColumn::formChanged, columns, columnsState);
+  connect(columns, &QAction::toggled, this, [this](bool on) { rightColumn_->setTwo(on); });
 
   auto* level = new QToolButton(bar);
   level->setObjectName(QStringLiteral("architecturePlanLevel"));
@@ -3524,6 +3573,16 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
   addToolBarBreak(Qt::TopToolBarArea);
   addToolBar(Qt::TopToolBarArea, bar);
   viewMenu->addAction(bar->toggleViewAction());
+  // Lane uilayout1 (案 7): in four groups with their words (設備 / 造作・外 / 構造 / 確かめる); only 造作 changed its place.
+  const auto group = [bar](const char* key, const QString& word) {
+    if (!bar->actions().isEmpty()) bar->addSeparator();
+    auto* label = new QLabel(word, bar);
+    label->setObjectName(QStringLiteral("architectureGroup_") + QLatin1String(key));
+    label->setForegroundRole(QPalette::PlaceholderText);  // a heading, not a button
+    label->setContentsMargins(5, 0, 3, 0);
+    bar->addWidget(label);
+  };
+  group("services", tr("設備"));
   {
     // docs/lanes/fixtures.md: the sanitary fixtures (LIXIL, sizes only): the kind and its size from the button's menu,
     // then a click in the room. The button itself puts the last size chosen.
@@ -3560,34 +3619,6 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
           activateTool(ToolId::Fixture);
         })->setObjectName(QStringLiteral("fixtureProduct_") + QString::fromStdString(productId));
       }
-    }
-    button->setMenu(kinds);
-    bar->addWidget(button);
-  }
-  {
-    // Lane furniture1: the 造作: the kind from the button's menu, then a click by a wall of a room.
-    auto* furnishing = new QAction(tr("造作"), this);
-    furnishing->setObjectName(QStringLiteral("architectureFurnishingAction"));
-    furnishing->setCheckable(true);
-    connect(furnishing, &QAction::triggered, this, [this] { activateTool(ToolId::Furnishing); });
-    toolGroup_->addAction(furnishing);
-    toolActions_[static_cast<int>(ToolId::Furnishing)] = furnishing;
-    auto* button = new QToolButton(bar);
-    button->setObjectName(QStringLiteral("architectureFurnishing"));
-    const QString hint = tr("造作: 玄関収納・カウンター・棚・押入の中段・ハンガーパイプ・洗面台・キッチン・手すり。右の矢印（▼）で種類を選び、"
-                            "付けたい壁の近くをクリック。既定の大きさで置き、選択ツールでつかんで直せます。実施図の平面詳細図・展開図・造作の図に出ます");
-    furnishing->setToolTip(hint);
-    button->setDefaultAction(furnishing);
-    button->setPopupMode(QToolButton::MenuButtonPopup);
-    button->setToolTip(hint);
-    auto* kinds = new QMenu(button);
-    kinds->setObjectName(QStringLiteral("furnishingMenu"));
-    for (const doc::FurnishingKind& k : doc::furnishingKinds()) {
-      const std::string key = k.key;
-      kinds->addAction(QString::fromStdString(k.label), this, [this, key] {
-        furnishingTool_->setKind(key);
-        activateTool(ToolId::Furnishing);
-      })->setObjectName(QStringLiteral("furnishingKind_") + QString::fromStdString(key));
     }
     button->setMenu(kinds);
     bar->addWidget(button);
@@ -3633,6 +3664,35 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     bar->addWidget(button);
   }
   addLightToolbarButton(bar);  // lane light1
+  group("outfit", tr("造作・外"));
+  {
+    // Lane furniture1: the 造作: the kind from the button's menu, then a click by a wall of a room.
+    auto* furnishing = new QAction(tr("造作"), this);
+    furnishing->setObjectName(QStringLiteral("architectureFurnishingAction"));
+    furnishing->setCheckable(true);
+    connect(furnishing, &QAction::triggered, this, [this] { activateTool(ToolId::Furnishing); });
+    toolGroup_->addAction(furnishing);
+    toolActions_[static_cast<int>(ToolId::Furnishing)] = furnishing;
+    auto* button = new QToolButton(bar);
+    button->setObjectName(QStringLiteral("architectureFurnishing"));
+    const QString hint = tr("造作: 玄関収納・カウンター・棚・押入の中段・ハンガーパイプ・洗面台・キッチン・手すり。右の矢印（▼）で種類を選び、"
+                            "付けたい壁の近くをクリック。既定の大きさで置き、選択ツールでつかんで直せます。実施図の平面詳細図・展開図・造作の図に出ます");
+    furnishing->setToolTip(hint);
+    button->setDefaultAction(furnishing);
+    button->setPopupMode(QToolButton::MenuButtonPopup);
+    button->setToolTip(hint);
+    auto* kinds = new QMenu(button);
+    kinds->setObjectName(QStringLiteral("furnishingMenu"));
+    for (const doc::FurnishingKind& k : doc::furnishingKinds()) {
+      const std::string key = k.key;
+      kinds->addAction(QString::fromStdString(k.label), this, [this, key] {
+        furnishingTool_->setKind(key);
+        activateTool(ToolId::Furnishing);
+      })->setObjectName(QStringLiteral("furnishingKind_") + QString::fromStdString(key));
+    }
+    button->setMenu(kinds);
+    bar->addWidget(button);
+  }
   {
     // Lane smallfix6 (docs/lanes/fence.md §7 の 1): the 塀 tool - a site's fence clicked on the site; its window opens
     // when done.
@@ -3645,6 +3705,7 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     toolActions_[static_cast<int>(ToolId::Fence)] = fence;
     bar->addAction(fence);
   }
+  group("structure", tr("構造"));
   addPileToolbarButton(bar);  // lane ifix (pile3 の聞く事 5)
   for (const char* entry : {"sill", "column", "beam"}) {
     auto* button = new QToolButton(bar);
@@ -3659,7 +3720,6 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     button->setDefaultAction(act);
     bar->addWidget(button);
   }
-  bar->addSeparator();
   auto* timber = new QToolButton(bar);
   timber->setText(tr("木造"));
   timber->setPopupMode(QToolButton::InstantPopup);
@@ -3671,8 +3731,8 @@ void MainWindow::buildArchitectureToolbar(QMenu* viewMenu) {
     else timberMenu->addSeparator();
   timber->setMenu(timberMenu);
   bar->addWidget(timber);
-  bar->addSeparator();
   if (auto* overlay = findChild<QAction*>(QStringLiteral("overlayAction"))) {  // lane visual1
+    group("check", tr("確かめる"));
     auto* button = new QToolButton(bar);
     button->setObjectName(QStringLiteral("architectureOverlay"));
     button->setDefaultAction(overlay);
@@ -3772,6 +3832,7 @@ void MainWindow::showAbout() {
   gpu->setTextInteractionFlags(Qt::TextSelectableByMouse);
   layout->addWidget(gpu);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dialog);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("閉じる"));
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   layout->addWidget(buttons);
   dialog.setMinimumWidth(480);
@@ -3891,8 +3952,8 @@ void MainWindow::showPlanAt(double elevation, const QString& name) {
   if (seen.size() != selection_.size()) setSelection(seen);
   viewport_->setFocus();
   setStatus((hideBelowPlan_
-                 ? tr("%1 の高さ %2 で描きます（FL+1100 より上と、下の階は隠しています。「3D」で戻ります）。壁・床・柱・土台を選んで配置できます")
-                 : tr("%1 の高さ %2 で描きます（FL+1100 より上は隠しています。「3D」で戻ります）。壁・床・柱・土台を選んで配置できます"))
+                 ? tr("%1 の高さ %2 で描きます　「3D」：戻る\nFL+1100 より上と、下の階は隠しています。壁・床・柱・土台を選んで配置できます")
+                 : tr("%1 の高さ %2 で描きます　「3D」：戻る\nFL+1100 より上は隠しています。壁・床・柱・土台を選んで配置できます"))
                   .arg(name, QString::fromStdString(units::formatLength(elevation, 0))));
 }
 
@@ -4848,6 +4909,17 @@ void MainWindow::refreshScenes() {
   for (const doc::Scene& s : modeler_.document().settings().scenes) {
     sceneBar_->addTab(QString::fromStdString(s.name));
   }
+  showScenesBar();
+}
+
+void MainWindow::showScenesBar() {
+  auto* bar = findChild<QToolBar*>(QStringLiteral("scenesBar"));
+  if (!bar || bar->isHidden() == (sceneBar_->count() == 0)) return;
+  if (QApplication::mouseButtons() != Qt::NoButton) {
+    QTimer::singleShot(50, this, &MainWindow::showScenesBar);
+    return;
+  }
+  bar->setVisible(sceneBar_->count() > 0);
 }
 
 void MainWindow::addScene(const QString& name) {
@@ -5044,7 +5116,7 @@ void MainWindow::setStatus(const QString& text) {
   // docs/lanes/uxreview1.md: an error stays long enough to read, then gives way to the next words (they were said behind it).
   if (errorShown_.isValid() && errorShown_.elapsed() > 2500 && text != status_->text()) statusBar()->clearMessage();
   status_->setText(text);
-  status_->setToolTip(QString());  // the label shows the whole text itself when it is cut (ElidedLabel)
+  status_->setDetail(QString());  // the label shows the whole text itself when it is cut (ElidedLabel)
   refreshConstraints();  // tools report on (nearly) every input
 }
 
@@ -5056,11 +5128,11 @@ void MainWindow::setTransientStatus(const QString& text, int ms, const QString& 
   const Tool* tool = active_;
   setStatus(text);
   transient_ = text;
-  status_->setToolTip(detail);
+  status_->setDetail(detail);
   QTimer::singleShot(ms, this, [this, text, tool] {
     if (status_->text() == text && transient_ == text) {
       status_->setText(tool == active_ ? beforeTransient_ : QString());
-      status_->setToolTip(QString());
+      status_->setDetail(QString());
       transient_.clear();
     }
   });
@@ -5154,8 +5226,9 @@ void MainWindow::reportError(const QString& raw) {
   lastError_ = text;
   statusBar()->showMessage(text, 8000);
   // docs/lanes/uxreview1.md: a refusal looked like any guidance; now it stands out until it goes away.
-  statusBar()->setStyleSheet(QStringLiteral("QStatusBar { background: #b3261e; color: #ffffff; }"
-                                             "QStatusBar QWidget#viewBar QToolButton { color: #ffffff; }"));
+  statusBar()->setStyleSheet(QStringLiteral("QStatusBar { background: %1; color: #ffffff; }"
+                                             "QStatusBar QWidget#viewBar QToolButton { color: #ffffff; }")
+                               .arg(meaningSolid(Meaning::Bad).name()));
   errorShown_.start();
   QApplication::beep();
 }
@@ -5171,6 +5244,9 @@ void MainWindow::setSelection(const std::vector<doc::ObjectId>& ids) {
 
 void MainWindow::showPropertiesTab() {
   if (selection_.empty() || (paintTool_ && active_ == paintTool_.get())) return;
+  // Lane uilayout1: a list worked through (工程・点検...) stays in front: it is gone through by clicking its things in the model
+  // one after another, and each click would have taken it away. The line at its foot names what is picked.
+  if (rightColumn_->workInFront()) return;
   auto* dock = findChild<QDockWidget*>(QStringLiteral("propertiesDock"));
   if (dock && !dock->isFloating() && !tabifiedDockWidgets(dock).isEmpty()) dock->raise();
 }
@@ -5438,6 +5514,7 @@ void MainWindow::refreshPanels() {
                                                       : std::nullopt);
   }
   panel_->refresh(modeler_, selection_, elementSummary(), selectedOpening());
+  if (rightColumn_) rightColumn_->setPicked(panel_->pickedWords());  // lane uilayout1: at the foot of the lists worked through
   // Lane wording2 (U-12, persona_4): the room picked in a plan shows its area (its name alone turned light blue).
   {
     TopoDS_Shape area;
@@ -5494,7 +5571,7 @@ void MainWindow::beginTextEntry(const QString& label, const QString& text) {
 bool MainWindow::exportImage(const QString& path) {
   viewport_->hideSnap();
   viewport_->syncNow();
-  if (!viewport_->dumpImage(path)) {
+  if (!viewport_->dumpImage(path, true)) {
     reportError(tr("画像を書き出せませんでした: %1").arg(path));
     return false;
   }
@@ -5704,13 +5781,11 @@ void MainWindow::showLevelsEditDialog() {
   row->addWidget(remove);
   row->addStretch();
   layout->addLayout(row);
-  layout->addWidget(new QLabel(tr("高さは地面（Z=0）から。単位 m も可。立面では横の一点鎖線で出て、吸着できます。\n"
-                                  "ツールバーの「平面で描く」でレベルを選ぶと、そのレベルの高さで描けます。\n"
-                                  "階として数えるのは、名前が「FL」で終わるレベル（1FL・2FL）だけです。"
-                                  "平屋の時は 2FL の行を削除し、屋根の載る高さは「軒高」「桁上」などの名前にします"),
-                               &dialog));
+  layout->addWidget(new DetailNote(tr("階として数えるのは、名前が「FL」で終わるレベル（1FL・2FL）だけです。"),
+                             tr("高さは地面（Z=0）から。単位 m も可。立面では横の一点鎖線で出て、吸着できます。\nツールバーの「平面で描く」でレベルを選ぶと、そのレベルの高さで描けます。\n平屋の時は 2FL の行を削除し、屋根の載る高さは「軒高」「桁上」などの名前にします。"), &dialog));
   dialog.resize(std::max(dialog.sizeHint().width(), 640), dialog.sizeHint().height());
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("レベルを決める"));
   layout->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -5865,6 +5940,7 @@ void MainWindow::showGridEditDialog(const doc::ObjectId& gridId) {
                                   "通り芯に乗せた柱・梁は一緒に動きます"),
                                &dialog));
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("通り芯を直す"));
   layout->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -5990,6 +6066,7 @@ void MainWindow::showGridMembersDialog(const doc::ObjectId& gridId) {
                              "置いた柱・梁は通り芯に付いていて、通り芯を直すと一緒に動きます"),
                           &dialog));
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("柱・梁を置く"));
   form->addRow(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -6050,6 +6127,7 @@ void MainWindow::showGridDialog() {
   form->addRow(tr("Y1 の位置 Y (mm)"), originY);
   form->addRow(new QLabel(tr("X1・Y1 の交点から並べます（0, 0 はモデルの原点）。「910*8」で 910 が 8 つ（木造の半間）。単位 m も可"), &dialog));
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("通り芯を作る"));
   form->addRow(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -6114,6 +6192,7 @@ void MainWindow::showWallSettingsDialog() {
   form->addRow(tr("角"), mitre);
   form->addRow(new QLabel(tr("進む向きに見て左右。単位 m も可"), &dialog));
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("この設定にする"));
   form->addRow(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -6194,18 +6273,24 @@ void MainWindow::showFoundationSupportsDialog() {
 
 void MainWindow::showStructureDiagnostics() {
   if (!structurePanel_) structurePanel_ = new StructureDiagnosticsPanel(this);
-  structurePanel_->show(); structurePanel_->raise(); structurePanel_->refresh();
+  rightColumn_->add(structurePanel_, tr("点検"), 40, RightColumn::Role::Check);  // lane uilayout1 (案 4)
+  rightColumn_->open(structurePanel_);
+  structurePanel_->refresh();
 }
 
 // Lane visual1 (docs/lanes/visual1.md): the margins and the stages' rows in colour over the model.
 void MainWindow::showOverlayPanel() {
   if (!overlayPanel_) overlayPanel_ = new OverlayPanel(this);
-  overlayPanel_->show(); overlayPanel_->raise(); overlayPanel_->refresh();
+  rightColumn_->add(overlayPanel_, tr("点検"), 40, RightColumn::Role::Check);
+  rightColumn_->open(overlayPanel_);
+  overlayPanel_->refresh();
 }
 
 void MainWindow::showFrameCheckPanel() {
   if (!frameCheckPanel_) frameCheckPanel_ = new FrameCheckPanel(this);
-  frameCheckPanel_->show(); frameCheckPanel_->raise(); frameCheckPanel_->invalidate();
+  rightColumn_->add(frameCheckPanel_, tr("点検"), 40, RightColumn::Role::Check);
+  rightColumn_->open(frameCheckPanel_);
+  frameCheckPanel_->invalidate();
 }
 
 void MainWindow::showMemberPanel() {
@@ -6412,12 +6497,10 @@ bool MainWindow::showMemberSettingsDialog() {
   form->addRow(tr("用途"), role);
   form->addRow(tr("材料種別"), material);
   form->addRow(tr("柱の高さ"), height);
-  form->addRow(new QLabel(tr("基準はクリックした線が断面のどこを通るか。左右は始点から終点を見て。\n"
-                             "柱は1点目のあと Enter で「柱の高さ」の鉛直材、2点目のクリックで傾けて配置。\n"
-                             "鋼材のサイズ: %1\n作った後も通常の形状として自由に編集できます")
-                              .arg(QString::fromStdString(geom::sectionCatalogSource())),
-                          &dialog));
+  form->addRow(new DetailNote(tr("基準は、クリックした線が断面のどこを通るか。左右は始点から終点を見て。\n鋼材のサイズ: %1").arg(QString::fromStdString(geom::sectionCatalogSource())),
+                             tr("柱は 1 点目のあと Enter で「柱の高さ」の鉛直材、2 点目のクリックで傾けて配置します。\n作った後も通常の形状として自由に編集できます。"), &dialog));
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("この設定にする"));
   form->addRow(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -6509,6 +6592,7 @@ void MainWindow::showSlabSettingsDialog() {
   form->addRow(tr("種類"), chooser);
   form->addRow(tr("厚さ（天端はクリックした高さ。単位 m も可）"), thickness);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("この設定にする"));
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   form->addRow(buttons);
@@ -6588,6 +6672,7 @@ void MainWindow::showOpeningSettingsDialog() {
     form->addRow(tr("製品"), row);
   }
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("この設定にする"));
   form->addRow(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -6734,6 +6819,7 @@ void MainWindow::editMaterialDialog(const std::string& id) {
   form->addRow(tr("名前"), name);
   form->addRow(tr("色"), pick);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  buttons->button(QDialogButtonBox::Ok)->setText(current ? tr("変更する") : tr("マテリアルを作る"));
   form->addRow(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -6826,6 +6912,7 @@ void MainWindow::showWheelZoomDialog() {
   form->addRow(inverted);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel | QDialogButtonBox::RestoreDefaults,
                                        &dialog);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("この設定にする"));
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   connect(buttons->button(QDialogButtonBox::RestoreDefaults), &QPushButton::clicked, &dialog, [&] {
@@ -7077,6 +7164,7 @@ void MainWindow::showAutosaveDialog() {
                              "前の版は「ファイル名.sbr.bak1」（新しい順）として同じフォルダに残ります。"),
                           &dialog));
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("この設定にする"));
   form->addRow(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -7190,6 +7278,7 @@ void MainWindow::showOpeningsDialog() {
   form->addRow(tr("中心の間隔"), spacing);
   form->addRow(new QLabel(tr("選んだ壁の面（面を選んでいなければ一番大きい縦の面）に開けます"), &dialog));
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("開口を並べる"));
   form->addRow(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -7352,6 +7441,7 @@ void MainWindow::showRoofSettingsDialog() {
   note->setWordWrap(true);
   form->addRow(note);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("この設定にする"));
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   form->addRow(buttons);
@@ -7433,10 +7523,8 @@ void MainWindow::showElementTypesDialog() {
   layerButtons->addWidget(removeLayer);
   layerButtons->addWidget(sum, 1);
   right->addLayout(layerButtons);
-  auto* note = new QLabel(tr("登録した種類は図面といっしょに保存されます。登録すると、その種類名の床・屋根が全部その値になります"
-                             "（Ctrl+Z 1 回で戻せます）。層は断面図に境目の線として出ます（屋根は勾配に直角の厚さ）。"),
-                          &dialog);
-  note->setWordWrap(true);
+  auto* note = new DetailNote(tr("登録すると、その種類名の床・屋根が全部その値になります（Ctrl+Z 1 回で戻せます）。"),
+                             tr("登録した種類は、図面といっしょに保存されます。\n層は断面図に境目の線として出ます（屋根は勾配に直角の厚さ）。"), &dialog);
   right->addWidget(note);
   auto* buttons = new QHBoxLayout;
   auto* fresh = new QPushButton(tr("新しく"), &dialog);
@@ -7670,13 +7758,11 @@ void MainWindow::showStairSettingsDialog() {
   form->addRow(tr("形"), style);
   form->addRow(tr("踏板の厚さ"), thickness);
   form->addRow(open);
-  auto* note = new QLabel(tr("描いた線が、階段の幅の真ん中になります。曲がり角の四角（幅 × 幅）を、踊り場にするか、"
-                             "内側の角から三角の段（回り段）に分けます。折り返しは、角を 2 つ続けて描きます"
-                             "（間を幅と同じ長さにすると、1 点を中心に回る形になります）。"),
-                          &dialog);
-  note->setWordWrap(true);
+  auto* note = new DetailNote(tr("描いた線が、階段の幅の真ん中になります。"),
+                             tr("曲がり角の四角（幅 × 幅）を、踊り場にするか、内側の角から三角の段（回り段）に分けます。\n折り返しは、角を 2 つ続けて描きます（間を幅と同じ長さにすると、1 点を中心に回る形になります）。"), &dialog);
   form->addRow(note);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("この設定にする"));
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   form->addRow(buttons);
@@ -9458,6 +9544,7 @@ void MainWindow::exportStl(const QString& path) {
       "線・色・テクスチャは含みません。面だけの形状には厚みがありません。"), &dialog);
   info->setWordWrap(true); form->addRow(info);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("書き出す..."));
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   form->addRow(buttons);
@@ -9492,6 +9579,7 @@ void MainWindow::exportGeometry(const QString& path, GeometryFormat format) {
   form->addRow(new QLabel(tr("正確な曲線・面・立体をmm基準で書き出します。\n"
       "形状のみの出力です。編集履歴・名前・タグ・マテリアルはSBR形式で保存します。"),&settings));
   auto* buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel,&settings);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("書き出す..."));
   connect(buttons,&QDialogButtonBox::accepted,&settings,&QDialog::accept);
   connect(buttons,&QDialogButtonBox::rejected,&settings,&QDialog::reject);form->addRow(buttons);
   if(settings.exec()!=QDialog::Accepted)return;
@@ -9801,6 +9889,7 @@ void MainWindow::showSiteRoadDialog() {
   reason->setObjectName(QStringLiteral("siteRoadReason"));
   form->addRow(reason);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("道路を決める"));
   auto* submit = buttons->button(QDialogButtonBox::Ok);
   const auto refresh = [submit, source, surface, reason] {
     bool number = true;
@@ -9808,7 +9897,7 @@ void MainWindow::showSiteRoadDialog() {
     if (!z.isEmpty()) number = std::isfinite(z.toDouble(&number)) && number;
     const bool sourced = !source->text().trimmed().isEmpty();
     submit->setEnabled(sourced && number);
-    reason->setText(!number ? tr("路面の高さは数で入れると OK を押せます") : !sourced ? tr("確認に使った資料を書くと OK を押せます") : QString());
+    reason->setText(!number ? tr("路面の高さは数で入れると「道路を決める」を押せます") : !sourced ? tr("確認に使った資料を書くと「道路を決める」を押せます") : QString());
   };
   refresh();
   connect(source, &QLineEdit::textChanged, &dialog, refresh);
@@ -10116,6 +10205,7 @@ void MainWindow::showSiteGroundDialog() {
   connect(source, &QLineEdit::textEdited, &dialog, clearValidation);
   connect(zones, &QPlainTextEdit::textChanged, &dialog, clearValidation);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("接地外周を決める"));
   connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
     input.datum = datum->text().trimmed().toStdString();
     input.source = source->text().trimmed().toStdString();
@@ -10175,13 +10265,10 @@ void MainWindow::startNewProject(bool wallToo) {
 
 void MainWindow::showPermitWorkflow() {
   const auto name = QStringLiteral("permitWorkflowDock");
-  if (auto* existing = findChild<QDockWidget*>(name)) {
-    existing->show();
-    existing->raise();
-    return;
-  }
+  if (auto* existing = findChild<PanelDock*>(name)) return rightColumn_->open(existing);
   auto* dock = new PanelDock(tr("申請図の工程"), this);
   dock->setObjectName(name);
+  rightColumn_->add(dock, tr("工程"), 0, RightColumn::Role::Work);
   using Action = PermitWorkflowPanel::Action;
   auto* panel = new PermitWorkflowPanel(modeler_.document(), [this](Action action, const QString& target) {
     const auto trigger = [this](const char* id) {
@@ -10404,9 +10491,9 @@ void MainWindow::showPermitWorkflow() {
   }, dock);
   dock->setWidget(panel);
   dock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
-  // Lane persona1b (U-01・U-02): a column of its own beside the properties (not stacked under them), its content
-  // scrolling, the window kept on the screen.
-  placeReviewDock(this, dock, findChild<QDockWidget*>(QStringLiteral("propertiesDock")), 560);
+  connect(dock, &QDockWidget::visibilityChanged, panel, [panel](bool shown) { if (shown) panel->broughtToFront(); });
+  rightColumn_->open(dock);
+
 }
 
 // docs/214: one line per item of the project outline; fixed lists as choices. OK gives what changed
@@ -10538,7 +10625,8 @@ void MainWindow::showProjectOutlineDialog(const QString& focusKey) {
       const Needed& n = (*needed)[i];
       const auto* box = qobject_cast<QComboBox*>(n.editor);
       const bool empty = box ? box->currentData().toString().isEmpty() : qobject_cast<QLineEdit*>(n.editor)->text().trimmed().isEmpty();
-      n.name->setText(empty ? n.label + QStringLiteral(" <span style='color:#d03030'>●</span>") : n.label);
+      n.name->setText(empty ? n.label + QLatin1Char(' ') + meaningSpan(Meaning::Attention, meaningMark(Meaning::Attention), true) : n.label);
+      n.name->setToolTip(empty ? QObject::tr("未入力") : QString());
       if (!empty) continue;
       auto* item = new QListWidgetItem(QObject::tr("%1（%2）").arg(n.label, names[n.section]), unfilledList);
       item->setData(Qt::UserRole, static_cast<int>(i));
@@ -10559,6 +10647,7 @@ void MainWindow::showProjectOutlineDialog(const QString& focusKey) {
   });
   refreshUnfilled();
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("計画概要を決める"));
   layout->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -10581,6 +10670,10 @@ void MainWindow::showProjectOutlineDialog(const QString& focusKey) {
 // whether one is needed; OK writes them in one undo step (Modeler::setOtherLaws), as the AI's other_laws does.
 void MainWindow::showOtherLawsDialog() {
   const doc::OtherLawsState state = doc::otherLaws(modeler_.document());
+  const auto scopeState = [](const std::string& words) {  // 「入力どおり」 is a note; any other is the person's to look at
+    const Meaning meaning = words == "入力どおり" ? Meaning::Aside : Meaning::Attention;
+    return meaningSpan(meaning, QStringLiteral("（%1）").arg(meaning == Meaning::Aside ? QString::fromStdString(words) : marked(meaning, QString::fromStdString(words))));
+  };
   QDialog dialog(this);
   dialog.setObjectName(QStringLiteral("otherLawsDialog"));
   dialog.setWindowTitle(tr("その他の申請・届出と照合の範囲"));
@@ -10591,8 +10684,8 @@ void MainWindow::showOtherLawsDialog() {
   const QString verdictText =
       state.verdict == "範囲内" ? tr("今の答え：範囲内")
       : state.verdict == "判定の範囲外"
-          ? tr("<span style='color:#d03030'><b>今の答え：判定の範囲外</b></span>（アプリの照合の結果は、この建物の合格を表しません）")
-          : tr("<b>今の答え：未回答</b>（答えるまで、照合の結果は範囲内と言えません）");
+          ? meaningSpan(Meaning::Attention, marked(Meaning::Attention, tr("今の答え：判定の範囲外")), true) + tr("（アプリの照合の結果は、この建物の合格を表しません）")
+          : meaningSpan(Meaning::Attention, marked(Meaning::Attention, tr("今の答え：未回答")), true) + tr("（答えるまで、照合の結果は範囲内と言えません）");
   auto* verdict = new QLabel(verdictText);
   verdict->setObjectName(QStringLiteral("otherLawsVerdict"));
   scopeForm->addRow(verdict);
@@ -10610,8 +10703,7 @@ void MainWindow::showOtherLawsDialog() {
     box->setToolTip(QString::fromStdString(q.hint));
     QString label = QString::fromStdString(q.label);
     if (s != state.scope.end() && s->state != "範囲内")
-      label += QStringLiteral(" <span style='color:%1'>（%2）</span>")
-                   .arg(s->state == "入力どおり" ? QStringLiteral("#606060") : QStringLiteral("#d03030"), QString::fromStdString(s->state));
+      label += QLatin1Char(' ') + scopeState(s->state);
     auto* name = new QLabel(label);
     if (s != state.scope.end() && !s->basis.empty()) name->setToolTip(QString::fromStdString(s->basis));
     scopeForm->addRow(name, box);
@@ -10624,8 +10716,7 @@ void MainWindow::showOtherLawsDialog() {
     const auto s = std::find_if(state.scope.begin(), state.scope.end(), [](const auto& x) { return x.key == "structure_scale"; });
     QString text = s == state.scope.end() ? QString() : QString::fromStdString(s->valueLabel);
     if (s != state.scope.end() && s->state != "範囲内")
-      text += QStringLiteral(" <span style='color:%1'>（%2）</span>")
-                  .arg(s->state == "入力どおり" ? QStringLiteral("#606060") : QStringLiteral("#d03030"), QString::fromStdString(s->state));
+      text += QLatin1Char(' ') + scopeState(s->state);
     auto* scale = new QLabel(text);
     scale->setObjectName(QStringLiteral("otherLawsScale"));
     scale->setWordWrap(true);
@@ -10690,9 +10781,10 @@ void MainWindow::showOtherLawsDialog() {
   layout->addWidget(table, 1);
   auto* source = new QLabel(tr("根拠の本文：%1").arg(QString::fromUtf8(doc::kOtherLawsCitation)));
   source->setWordWrap(true);
-  source->setStyleSheet(QStringLiteral("color:#606060"));
+  showMeaning(source, Meaning::Aside);
   layout->addWidget(source);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("この内容にする"));
   buttons->setObjectName(QStringLiteral("otherLawsButtons"));
   layout->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -11461,13 +11553,10 @@ void MainWindow::editFireSpreadConditions() {
 
 void MainWindow::showFireSpreadReview() {
   const auto name = QStringLiteral("fireSpreadDock");
-  if (auto* existing = findChild<QDockWidget*>(name)) {
-    existing->show();
-    existing->raise();
-    return;
-  }
+  if (auto* existing = findChild<PanelDock*>(name)) return rightColumn_->open(existing);
   auto* dock = new PanelDock(tr("延焼ライン・防火設備"), this);
   dock->setObjectName(name);
+  rightColumn_->add(dock, tr("延焼"), 50, RightColumn::Role::Work);
   auto* panel = new QWidget(dock);
   auto* layout = new QVBoxLayout(panel);
   auto* controls = new QHBoxLayout;
@@ -11583,7 +11672,7 @@ void MainWindow::showFireSpreadReview() {
     overlay();
   });
   dock->setWidget(panel);
-  placeReviewDock(this, dock, findChild<QDockWidget*>(QStringLiteral("propertiesDock")));  // lane persona1b (U-02)
+  rightColumn_->open(dock);
   refresh();
 }
 
@@ -12331,6 +12420,7 @@ void MainWindow::showCombinedHeightDialog() {
     });
     auto* back = resultButtons->addButton(tr("条件に戻る"), QDialogButtonBox::RejectRole);
     auto* locate = resultButtons->addButton(tr("選んだ部材を3Dで見る"), QDialogButtonBox::ActionRole);
+    markMain(locate);
     locate->setObjectName(QStringLiteral("showCombinedHeightPart"));
     resultLayout->addWidget(resultButtons);
     connect(back, &QPushButton::clicked, &results, &QDialog::reject);
@@ -12410,6 +12500,7 @@ void MainWindow::showEnergyRouteDialog() {
     form->addRow(tr("地域のデータ"), fromData);
   }
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("ルート・地域を決める"));
   layout->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -12511,7 +12602,7 @@ void MainWindow::showVicinityMapDialog() {
     QApplication::restoreOverrideCursor();
     preview->setPicture(picture, doc::vicinitySiteOutline(modeler_.document()));
     preview->setMove(moveEast->value(), moveNorth->value());
-    lookMessage->setText(picture ? tr("地図タイル：%1。敷地（赤）をつかんで動かすと、下の OK で位置を直します").arg(message)
+    lookMessage->setText(picture ? tr("地図タイル：%1。敷地（赤）をつかんで動かすと、下の「位置を決める」で位置を直します").arg(message)
                                  : tr("地図タイルを出せません：%1").arg(message));
   });
   connect(preview, &VicinityMapPreview::moved, &dialog, [moveEast, moveNorth](double e, double n) {
@@ -12522,6 +12613,7 @@ void MainWindow::showVicinityMapDialog() {
     connect(spin, qOverload<double>(&QDoubleSpinBox::valueChanged), &dialog,
             [preview, moveEast, moveNorth](double) { preview->setMove(moveEast->value(), moveNorth->value()); });
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("位置を決める"));
   auto* none = buttons->addButton(tr("付近見取図を作らない"), QDialogButtonBox::DestructiveRole);
   none->setObjectName(QStringLiteral("vicinityClear"));
   layout->addWidget(buttons);
@@ -12664,6 +12756,7 @@ void MainWindow::showEquipmentDialog() {
   });
   layout->addWidget(house, 0, Qt::AlignLeft);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("設備の機器を決める"));
   layout->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -12819,13 +12912,14 @@ void MainWindow::showInsulationDialog() {
   why->setWordWrap(true);
   layout->addWidget(why);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("断熱を入れる"));
   layout->addWidget(buttons);
   // Lane trialwalk1: a material with no 資料 was refused after the window had closed, and all that was typed was gone.
   const auto canGo = [material, thickness, source, why, buttons] {
     QString lacking;
     if (!material->text().trimmed().isEmpty()) {
-      if (thickness->value() <= 0) lacking = tr("厚さを入れると OK を押せます");
-      else if (source->text().trimmed().isEmpty()) lacking = tr("資料（カタログ・仕様書など）を書くと OK を押せます");
+      if (thickness->value() <= 0) lacking = tr("厚さを入れると「断熱を入れる」を押せます");
+      else if (source->text().trimmed().isEmpty()) lacking = tr("資料（カタログ・仕様書など）を書くと「断熱を入れる」を押せます");
     }
     why->setText(lacking);
     buttons->button(QDialogButtonBox::Ok)->setEnabled(lacking.isEmpty());
@@ -12901,6 +12995,7 @@ void MainWindow::showOpeningFireDialog(const doc::ObjectId& host, int index) {
   message->setWordWrap(true);
   layout->addWidget(message);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("防火設備にする"));
   layout->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
@@ -13017,6 +13112,7 @@ void MainWindow::showOpeningPerformanceDialog(const doc::ObjectId& host, int ind
   alsoOthers->setVisible(!others.empty() && row->kind != "opening");
   layout->addWidget(alsoOthers);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("性能を入れる"));
   layout->addWidget(buttons);
   // Lane uxwalk1: a U value with no 資料 was refused after the window had closed, and all that was typed was gone.
   const auto canGo = [u, source, buttons] {

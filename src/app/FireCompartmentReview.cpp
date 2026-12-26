@@ -1,4 +1,4 @@
-#include "WindowFit.h"  // lane persona1b
+#include "RightColumn.h"  // lane uilayout1
 #include "MainWindow.h"
 
 #include "PanelDock.h"
@@ -44,13 +44,10 @@ bool sameRow(const Row& a, const Row& b) {
 
 void MainWindow::showFireCompartmentReview() {
   const auto name = QStringLiteral("fireCompartmentDock");
-  if (auto* existing = findChild<QDockWidget*>(name)) {
-    existing->show();
-    existing->raise();
-    return;
-  }
+  if (auto* existing = findChild<PanelDock*>(name)) return rightColumn_->open(existing);
   auto* dock = new PanelDock(tr("防火区画・開口部"), this);
   dock->setObjectName(name);
+  rightColumn_->add(dock, tr("防火区画"), 51, RightColumn::Role::Work);
   auto* panel = new QWidget(dock);
   auto* layout = new QVBoxLayout(panel);
   auto* toolbar = new QHBoxLayout;
@@ -283,7 +280,7 @@ void MainWindow::showFireCompartmentReview() {
     dialog.exec();
   });
   dock->setWidget(panel);
-  placeReviewDock(this, dock, findChild<QDockWidget*>(QStringLiteral("propertiesDock")));  // lane persona1b (U-02)
+  rightColumn_->open(dock);
   refresh();
 }
 }  // namespace sbr::app

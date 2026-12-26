@@ -1,4 +1,5 @@
 #include "StructureDiagnosticsPanel.h"
+#include "MeaningColors.h"
 
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -16,8 +17,13 @@
 #include <QPushButton>
 #include <QTableWidget>
 #include <QVBoxLayout>
+#include <algorithm>
+#include <map>
+#include <tuple>
 #include <nlohmann/json.hpp>
 
+#include "CheckTable.h"  // lane uilayout1
+#include "FlowRow.h"
 #include "MainWindow.h"
 #include "Viewport.h"
 #include "InputLinks.h"
@@ -46,19 +52,26 @@ TopoDS_Shape outline(const gp_Pnt& lo, const gp_Pnt& hi) {
   for (TopExp_Explorer e(BRepPrimAPI_MakeBox(lo, hi).Shape(), TopAbs_EDGE); e.More(); e.Next()) builder.Add(edges, e.Current());
   return edges;
 }
-Quantity_Color rgb(double r, double g, double b) { return Quantity_Color(r, g, b, Quantity_TOC_RGB); }
-Quantity_Color tone(const std::string& status) {
-  if (status == "pass") return rgb(.16, .66, .32);
-  if (status == "reference") return rgb(.55, .55, .55);  // lane otherlaw2: 参考 (neither green nor red)
-  if (status == "fail" || status == "missing" || status == "interference") return rgb(.90, .20, .16);
-  return rgb(.96, .64, .10);
+// Lane uifix3: 未評価 is grey (not orange): nothing is asked of the shape there, the calculation is not made yet.
+Meaning meaningOf(const std::string& status) {
+  if (status == "pass") return Meaning::Good;
+  if (status == "reference") return Meaning::Aside;  // lane otherlaw2: 参考 (neither green nor red)
+  if (status == "fail" || status == "missing" || status == "interference") return Meaning::Bad;
+  if (status == "gap" || status == "partial" || status == "ambiguous" || status == "confirm") return Meaning::Attention;
+  return Meaning::Unrated;
+}
+Quantity_Color tone(const std::string& status) { return meaningShape(meaningOf(status)); }
+// A row of the wall quantity as the panel says it: 要確認 apart from 未評価.
+std::string rowStatus(const json& row) {
+  const std::string status = row.value("status", std::string("not_evaluated"));
+  return status != "pass" && status != "fail" && status != "reference" && construction::wallRowToConfirm(row) ? "confirm" : status;
 }
 }  // namespace
 
 StructureDiagnosticsPanel::StructureDiagnosticsPanel(MainWindow* window)
     : PanelDock(tr("構造の診断"), window), window_(window), viewport_(&window->viewport()) {
   setObjectName(QStringLiteral("structureDiagnosticsPanel"));
-  setAllowedAreas(Qt::NoDockWidgetArea);
+  setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);  // lane uilayout1: the 点検 tab
   auto* content = new QWidget(this);
   auto* layout = new QVBoxLayout(content);
   auto* notice = new QLabel(tr("今ある計算（壁量・架構チェック・基礎までの支持先）の結果を、モデルを変えずに画面へ重ねます。\n"
@@ -70,13 +83,17 @@ StructureDiagnosticsPanel::StructureDiagnosticsPanel(MainWindow* window)
   status_->setObjectName(QStringLiteral("structureStatus"));
   status_->setWordWrap(true);
   layout->addWidget(status_);
-  overlay_ = new QCheckBox(tr("画面に重ねて表示（緑：足りている／赤：不足・支えなし／橙：未評価・要確認）"), content);
+  overlay_ = new QCheckBox(tr("画面に重ねて表示"), content);
   overlay_->setObjectName(QStringLiteral("structureOverlay"));
   overlay_->setChecked(true);
   layout->addWidget(overlay_);
+  auto* colours = new QLabel(tr("✓ 緑：足りている／✕ 赤：不足・支えなし／! 橙：要確認／? 灰：未評価"), content);  // (on its own: it wraps in the column)
+  colours->setWordWrap(true);
+  layout->addWidget(colours);
   // Large models can have many frame-check rows: each source's outlines can be hidden
   // on screen while the list keeps every row.
-  auto* sources = new QHBoxLayout;
+  auto* sourcesRow = new QWidget(content);
+  auto* sources = new FlowRow(sourcesRow);
   frameMarks_ = new QCheckBox(tr("架構チェックの印"), content);
   frameMarks_->setObjectName(QStringLiteral("structureFrameMarks"));
   frameMarks_->setChecked(true);
@@ -89,15 +106,19 @@ StructureDiagnosticsPanel::StructureDiagnosticsPanel(MainWindow* window)
   sources->addWidget(quarterBands_);
   sources->addWidget(frameMarks_);
   sources->addWidget(supportMarks_);
-  sources->addStretch(1);
-  layout->addLayout(sources);
+  layout->addWidget(sourcesRow);
   layout->addWidget(new QLabel(tr("壁量（階・方向ごと、存在壁量／必要壁量）"), content));
   walls_ = new QTableWidget(content);
   walls_->setObjectName(QStringLiteral("structureWallTable"));
   walls_->setColumnCount(4);
   walls_->setHorizontalHeaderLabels({tr("階"), tr("方向"), tr("存在／必要"), tr("判定")});
   walls_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-  walls_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+  // Lane uilayout1: within the column's width.
+  walls_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+  walls_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+  walls_->setColumnWidth(2, 148);
+  walls_->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
+  walls_->verticalHeader()->hide();
   walls_->setMaximumHeight(170);
   layout->addWidget(walls_);
   layout->addWidget(new QLabel(tr("四分割法（側端部分の壁量充足率と壁率比）"), content));
@@ -106,7 +127,10 @@ StructureDiagnosticsPanel::StructureDiagnosticsPanel(MainWindow* window)
   quarter_->setColumnCount(5);
   quarter_->setHorizontalHeaderLabels({tr("階"), tr("方向"), tr("充足率（低い側／高い側）"), tr("壁率比"), tr("判定")});
   quarter_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-  quarter_->horizontalHeader()->setStretchLastSection(true);
+  for (const int c : {0, 1, 3}) quarter_->horizontalHeader()->setSectionResizeMode(c, QHeaderView::ResizeToContents);
+  quarter_->setColumnWidth(2, 110);
+  quarter_->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Stretch);
+  quarter_->verticalHeader()->hide();
   quarter_->setMaximumHeight(150);
   layout->addWidget(quarter_);
   wallNotice_ = new QLabel(content);
@@ -114,14 +138,16 @@ StructureDiagnosticsPanel::StructureDiagnosticsPanel(MainWindow* window)
   wallNotice_->setWordWrap(true);
   layout->addWidget(wallNotice_);
   layout->addWidget(new QLabel(tr("印（ダブルクリックで対象を選択）"), content));
-  markers_ = new QTableWidget(content);
+  markers_ = new CheckTable(content);
   markers_->setObjectName(QStringLiteral("structureMarkers"));
   markers_->setColumnCount(4);
   markers_->setHorizontalHeaderLabels({tr("判定"), tr("元の確認"), tr("ルール・役割"), tr("内容")});
-  markers_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-  markers_->setSelectionBehavior(QAbstractItemView::SelectRows);
   markers_->horizontalHeader()->setStretchLastSection(true);
   layout->addWidget(markers_, 1);
+  auto* rest = new QLabel(content);
+  rest->setObjectName(QStringLiteral("structureMarkerRow"));
+  layout->addWidget(rest);
+  markers_->setNarrow(560, {0, 3}, rest);
   unassessed_ = new QLabel(content);
   unassessed_->setObjectName(QStringLiteral("structureUnassessed"));
   unassessed_->setWordWrap(true);
@@ -136,19 +162,20 @@ StructureDiagnosticsPanel::StructureDiagnosticsPanel(MainWindow* window)
   connect(quarterBands_, &QCheckBox::toggled, this, [this] { drawOverlay(); });
   connect(markers_, &QTableWidget::cellDoubleClicked, this, [this](int row, int) {
     std::vector<doc::ObjectId> targets;
-    for (const auto& id : markers_->item(row, 0)->data(Qt::UserRole).toStringList())
-      if (window_->modeler().document().find(id.toStdString())) targets.push_back(id.toStdString());
+    for (const int k : markers_->rowsFor(row))
+      for (const auto& id : markers_->item(k, 0)->data(Qt::UserRole).toStringList())
+        if (window_->modeler().document().find(id.toStdString())) targets.push_back(id.toStdString());
     if (targets.empty()) return;
     window_->setSelection(targets);
     if (viewport_) viewport_->fitObjects(targets);
   });
   connect(this, &QDockWidget::visibilityChanged, this, [this](bool visible) {
-    if (!visible) clearDrawing();
-    else drawOverlay();
+    // Lane uilayout1: behind another tab the marks stay (to mend what they show); closed, they go.
+    if (!visible && isHidden()) clearDrawing();
+    else if (visible) drawOverlay();
   });
   setWidget(content);
-  setFloating(true);
-  resize(760, 640);
+  setFloatSize(QSize(760, 640));
 }
 
 StructureDiagnosticsPanel::~StructureDiagnosticsPanel() { clearDrawing(); }
@@ -202,16 +229,15 @@ void StructureDiagnosticsPanel::populate() {
         const bool lacking = existing + 1e-10 < required;  // lane wallsafe1: short, and not written as 100%
         bar->setRange(0, 1000);
         bar->setValue(int(std::min(1.0, existing / required) * 1000));
-        bar->setFormat(tr("%1 m ／ %2 m（%3%）").arg(QString::fromStdString(besideLimit(existing, required, 2, lacking)), QString::fromStdString(besideLimit(required, existing, 2, lacking)),
+        bar->setFormat(tr("%1／%2 m（%3%）").arg(QString::fromStdString(besideLimit(existing, required, 2, lacking)), QString::fromStdString(besideLimit(required, existing, 2, lacking)),
                                QString::fromStdString(besideLimit(existing / required * 100, 100, 0, lacking))));
       } else {
         bar->setRange(0, 1);
         bar->setValue(0);
         bar->setFormat(tr("未評価（入力不足）"));
       }
-      const auto c = tone(status);
-      bar->setStyleSheet(QStringLiteral("QProgressBar::chunk{background:rgb(%1,%2,%3);}")
-                             .arg(int(c.Red() * 255)).arg(int(c.Green() * 255)).arg(int(c.Blue() * 255)));
+      // Lane uifix3: the pale ground, so that the theme's own words read on it (white on a light green on a dark theme did not).
+      bar->setStyleSheet(QStringLiteral("QProgressBar::chunk{background:%1;}").arg(meaningGround(meaningOf(rowStatus(row))).name()));
       walls_->setCellWidget(i, 2, bar);
       // lane wallpart1: 要確認, or enough with the walls left out told
       auto* judged = new QTableWidgetItem(construction::wallRowToConfirm(row) ? tr("要確認")
@@ -220,7 +246,8 @@ void StructureDiagnosticsPanel::populate() {
       QStringList reasons;
       for (const auto& reason : row.value("reasons", json::array())) reasons << text(reason.get<std::string>());
       if (row.contains("uncounted_walls")) reasons << text(row.at("uncounted_walls").value("text", std::string()));
-      judged->setToolTip(reasons.join(QStringLiteral("\n")));
+      judged->setToolTip((QStringList(judged->text()) + reasons).join(QStringLiteral("\n")));  // (its words may be cut in the column)
+      showMeaning(judged, meaningOf(rowStatus(row)));
       walls_->setItem(i, 3, judged);
     }
     for (const auto& row : wall.value("quarter", json::array())) {
@@ -243,7 +270,8 @@ void StructureDiagnosticsPanel::populate() {
       QStringList reasons;
       for (const auto& reason : row.value("reasons", json::array())) reasons << text(reason.get<std::string>());
       if (row.contains("uncounted_walls")) reasons << text(row.at("uncounted_walls").value("text", std::string()));
-      judged->setToolTip(reasons.join(QStringLiteral("\n")));
+      judged->setToolTip((QStringList(judged->text()) + reasons).join(QStringLiteral("\n")));  // (its words may be cut in the column)
+      showMeaning(judged, meaningOf(rowStatus(row)));
       quarter_->setItem(i, 4, judged);
     }
     QString note = text(wall.value("notice", std::string()));
@@ -252,7 +280,19 @@ void StructureDiagnosticsPanel::populate() {
     if (const std::string braces = construction::braceNote(wall, ""); !braces.empty()) note = text(braces) + QStringLiteral("\n") + note;  // lane gable1
     wallNotice_->setText(note);
   }
+  // Lane uilayout1 (案 4): the marks of one reason one after another.
+  std::map<std::string, std::size_t> firstAt;
+  std::vector<std::tuple<std::size_t, std::string, const json*>> ordered;
   for (const auto& m : r.at("markers")) {
+    const std::string key = m.value("source", std::string()) + "|" + m.value("status", std::string()) + "|" + m.value("rule", std::string()) + "|" +
+                            m.value("message", std::string());
+    ordered.push_back({firstAt.emplace(key, firstAt.size()).first->second, key, &m});
+  }
+  std::stable_sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b) { return std::get<0>(a) < std::get<0>(b); });
+  QStringList reasonsOf;
+  for (const auto& [at, key, marker] : ordered) {
+    const json& m = *marker;
+    reasonsOf << text(key);
     const int i = markers_->rowCount();
     markers_->insertRow(i);
     const bool frameRow = m["source"] == "frame_check";
@@ -261,11 +301,13 @@ void StructureDiagnosticsPanel::populate() {
     QStringList ids;
     for (const auto& id : m.value("targets", json::array())) ids << text(id.get<std::string>());
     first->setData(Qt::UserRole, ids);
+    showMeaning(first, meaningOf(status));
     markers_->setItem(i, 0, first);
     markers_->setItem(i, 1, new QTableWidgetItem(frameRow ? tr("架構チェック") : tr("基礎までの支持先")));
     markers_->setItem(i, 2, new QTableWidgetItem(text(m.value("rule", std::string()))));
     markers_->setItem(i, 3, new QTableWidgetItem(text(m.value("message", std::string()))));
   }
+  markers_->setReasons(reasonsOf);
   QStringList open;
   for (const auto& item : r.at("unassessed")) open << text(item.get<std::string>());
   unassessed_->setText(tr("まだ計算しない項目（未評価・満たした扱いにしません）：%1").arg(open.join(QStringLiteral("、"))));
@@ -296,7 +338,7 @@ void StructureDiagnosticsPanel::drawOverlay() {
           const double z = s.value("z", 0.0) + 2;
           if (x1 - x0 < 1 || y1 - y0 < 1) continue;
           const auto band = BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0, 0, z), gp::DZ()), x0, x1, y0, y1).Face();
-          shapes.push_back({band, tone(row.value("status", std::string("not_evaluated")))});
+          shapes.push_back({band, tone(rowStatus(row))});
         }
     const auto& d = window_->modeler().document();
     for (const auto& m : r.at("markers")) {

@@ -1,6 +1,7 @@
 // Lane visual1 (docs/lanes/visual1.md): 表示 › 重ねて見せる.
 #include "NumberFields.h"  // lane persona1b (G-06)
 #include "OverlayPanel.h"
+#include "MeaningColors.h"
 
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -15,6 +16,8 @@
 #include <QVBoxLayout>
 #include <cstdio>
 
+#include "CheckTable.h"  // lane uilayout1
+#include "FlowRow.h"
 #include "MainWindow.h"
 #include "Viewport.h"
 
@@ -25,7 +28,7 @@ namespace sbr::app {
 namespace {
 QString text(const std::string& s) { return QString::fromStdString(s); }
 QColor qcolor(const std::array<int, 3>& c) { return QColor(c[0], c[1], c[2]); }
-Quantity_Color occ(const std::array<int, 3>& c) { return Quantity_Color(c[0] / 255.0, c[1] / 255.0, c[2] / 255.0, Quantity_TOC_RGB); }
+Quantity_Color occ(const std::array<int, 3>& c) { return Quantity_Color(c[0] / 255.0, c[1] / 255.0, c[2] / 255.0, Quantity_TOC_sRGB); }  // as the legend shows it
 QString gradeWords(const std::string& grade) {
   if (grade == "ample") return QStringLiteral("余裕あり");
   if (grade == "low") return QStringLiteral("少ない");
@@ -34,20 +37,28 @@ QString gradeWords(const std::string& grade) {
   if (grade == "surface") return QStringLiteral("面");
   return text(grade);  // 未入力 / 要確認 / 規定外
 }
+// The mark in the legend's patch and before the words of the list: never the colour alone.
+QString gradeMark(const std::string& grade) {
+  if (grade == "ample") return meaningMark(Meaning::Good);
+  if (grade == "short" || grade == "規定外") return meaningMark(Meaning::Bad);
+  if (grade == "unknown") return meaningMark(Meaning::Unrated);
+  return grade == "surface" ? QStringLiteral("&nbsp;") : meaningMark(Meaning::Attention);
+}
 }  // namespace
 
 OverlayPanel::OverlayPanel(MainWindow* window)
     : PanelDock(tr("重ねて見せる"), window), window_(window), viewport_(&window->viewport()) {
   setObjectName(QStringLiteral("overlayPanel"));
-  setAllowedAreas(Qt::NoDockWidgetArea);
+  setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);  // lane uilayout1: the 点検 tab
   auto* content = new QWidget(this);
   auto* layout = new QVBoxLayout(content);
-  auto* top = new QHBoxLayout;
+  auto* topRow = new QWidget(content);  // lane uilayout1: it goes on in the next line in the column
+  auto* top = new FlowRow(topRow);
   top->addWidget(new QLabel(tr("見せる物"), content));
   kind_ = new QComboBox(content);
   kind_->setObjectName(QStringLiteral("overlayKind"));
   for (const auto& [key, name] : doc::overlayKinds()) kind_->addItem(text(name), text(key));
-  top->addWidget(kind_, 1);
+  top->addWidget(kind_);
   top->addWidget(new QLabel(tr("「少ない」は 必要÷存在 が"), content));
   lowFrom_ = new NumberSpinBox(NumberSpinBox::Kind::Plain, content);
   lowFrom_->setObjectName(QStringLiteral("overlayLowFrom"));
@@ -55,11 +66,12 @@ OverlayPanel::OverlayPanel(MainWindow* window)
   lowFrom_->setSingleStep(0.05);
   lowFrom_->setDecimals(2);
   lowFrom_->setValue(0.9);
-  lowFrom_->setToolTip(tr("この値を超えて 1.00 以下を「少ない」（黄）にします。計算は変わりません"));
+  lowFrom_->setToolTip(tr("この値を超えて 1.00 以下を「少ない」（橙）にします。計算は変わりません"));
   top->addWidget(lowFrom_);
   top->addWidget(new QLabel(tr("を超える時"), content));
-  layout->addLayout(top);
-  auto* nearRow = new QHBoxLayout;
+  layout->addWidget(topRow);
+  auto* nearLine = new QWidget(content);
+  auto* nearRow = new FlowRow(nearLine);
   nearRow->addWidget(new QLabel(tr("高さ制限・延焼：「近い」は"), content));
   nearMm_ = new NumberSpinBox(NumberSpinBox::Kind::Plain, content);
   nearMm_->setObjectName(QStringLiteral("overlayNearMm"));
@@ -68,14 +80,14 @@ OverlayPanel::OverlayPanel(MainWindow* window)
   nearMm_->setDecimals(0);
   nearMm_->setSuffix(QStringLiteral(" mm"));
   nearMm_->setValue(1000);
-  nearMm_->setToolTip(tr("制限面・延焼の帯までがこの距離以内を「近い」（黄）にします。計算は変わりません"));
+  nearMm_->setToolTip(tr("制限面・延焼の帯までがこの距離以内を「近い」（橙）にします。計算は変わりません"));
   nearRow->addWidget(nearMm_);
   nearRow->addWidget(new QLabel(tr("以内"), content));
-  nearRow->addStretch(1);
-  layout->addLayout(nearRow);
+  layout->addWidget(nearLine);
   guide_ = new QLabel(content);
   guide_->setObjectName(QStringLiteral("overlayGuide"));
   guide_->setStyleSheet(QStringLiteral("font-weight: bold;"));
+  guide_->setWordWrap(true);
   layout->addWidget(guide_);
   thresholds_ = new QLabel(content);
   thresholds_->setObjectName(QStringLiteral("overlayThresholds"));
@@ -95,17 +107,20 @@ OverlayPanel::OverlayPanel(MainWindow* window)
   notes_->setObjectName(QStringLiteral("overlayNotes"));
   notes_->setWordWrap(true);
   layout->addWidget(notes_);
-  layout->addWidget(new QLabel(tr("一覧（押すと 3D・平面で光る。ダブルクリックで選んで寄せる）"), content));
-  table_ = new QTableWidget(content);
+  auto* how = new QLabel(tr("一覧（押すと 3D・平面で光る。ダブルクリックで選んで寄せる）"), content);
+  how->setWordWrap(true);
+  layout->addWidget(how);
+  table_ = new CheckTable(content);
   table_->setObjectName(QStringLiteral("overlayTable"));
   table_->setColumnCount(5);
   table_->setHorizontalHeaderLabels({tr("目安"), tr("区分"), tr("名前"), tr("必要÷存在"), tr("内容")});
-  table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-  table_->setSelectionBehavior(QAbstractItemView::SelectRows);
-  table_->setSelectionMode(QAbstractItemView::SingleSelection);
   table_->horizontalHeader()->setStretchLastSection(true);
   table_->setWordWrap(false);
   layout->addWidget(table_, 1);
+  auto* rest = new QLabel(content);
+  rest->setObjectName(QStringLiteral("overlayRow"));
+  layout->addWidget(rest);
+  table_->setNarrow(560, {0, 3, 2}, rest);
   auto* update = new QPushButton(tr("モデルから更新"), content);
   update->setObjectName(QStringLiteral("overlayRefresh"));
   layout->addWidget(update);
@@ -125,16 +140,16 @@ OverlayPanel::OverlayPanel(MainWindow* window)
     if (viewport_) viewport_->fitObjects(targets);
   });
   connect(this, &QDockWidget::visibilityChanged, this, [this](bool visible) {
-    if (!visible) clearDrawing();
-    else draw();
+    // Lane uilayout1: behind another tab the colours stay; closed, they go.
+    if (!visible && isHidden()) clearDrawing();
+    else if (visible) draw();
   });
   setWidget(content);
   // Lane persona1b (U-14): closed with Esc, as the windows are.
   auto* escape = new QShortcut(QKeySequence(Qt::Key_Escape), content);
   escape->setContext(Qt::WidgetWithChildrenShortcut);
   connect(escape, &QShortcut::activated, this, &QWidget::hide);
-  setFloating(true);
-  resize(820, 620);
+  setFloatSize(QSize(820, 620));
 }
 
 OverlayPanel::~OverlayPanel() { clearDrawing(); }
@@ -195,8 +210,9 @@ void OverlayPanel::populate() {
     delete item;
   }
   for (const auto& row : overlay_.legend) {
-    auto* line = new QLabel(QStringLiteral("<span style=\"background:%1; border:1px solid #555;\">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span>&nbsp;%2")
-                                .arg(qcolor(row.rgb).name(), text(row.words).toHtmlEscaped()));
+    const QColor patch = qcolor(row.rgb);
+    auto* line = new QLabel(QStringLiteral("<span style=\"background:%1; color:%2;\">&nbsp;&nbsp;%3&nbsp;&nbsp;</span>&nbsp;%4")
+                                .arg(patch.name(), inkOn(patch).name(), gradeMark(row.grade), text(row.words).toHtmlEscaped()));
     line->setObjectName(QStringLiteral("overlayLegend_") + text(row.grade));
     legend_->addWidget(line);
   }
@@ -219,15 +235,16 @@ void OverlayPanel::populate() {
     const QStringList cells{words, text(i.group), text(i.label), QString::fromUtf8(usage), detail};
     for (int c = 0; c < cells.size(); ++c) {
       auto* cell = new QTableWidgetItem(cells[c]);
-      if (c == 0) {  // the grade's colour, its words in black (readable on the pale colours)
+      if (c == 0) {  // the grade's colour, its words in the black or white that reads on it
         cell->setBackground(qcolor(doc::overlayColor(i.grade)));
-        cell->setForeground(QColor(20, 20, 20));
+        cell->setForeground(inkOn(qcolor(doc::overlayColor(i.grade))));
       }
       cell->setToolTip(text(i.detail));
       table_->setItem(r, c, cell);
     }
   }
   table_->resizeColumnsToContents();
+  table_->setReasons({});  // each row has figures of its own: none is folded
   draw();
 }
 
@@ -271,7 +288,7 @@ void OverlayPanel::light(int row) {
   }
   // As a check's row lights its members (lane nobori2): in a strong colour of its own, so a white (余裕あり) one shows.
   const auto& i = overlay_.items[static_cast<std::size_t>(row)];
-  const Quantity_Color lit(0.10, 0.45, 0.95, Quantity_TOC_RGB);
+  const Quantity_Color lit = meaningShape(Meaning::Guide);
   std::vector<std::pair<TopoDS_Shape, Quantity_Color>> shapes;
   const auto& d = window_->modeler().document();
   for (const auto& id : i.targets)

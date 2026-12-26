@@ -1,5 +1,7 @@
 // Lane seismic1: see SeismicLoadDialog.h.
 #include "SeismicLoadDialog.h"
+#include "StatusGuide.h"  // lane uifix3: 「くわしく」
+#include "MeaningColors.h"
 
 #include <algorithm>
 
@@ -64,10 +66,8 @@ SeismicLoadDialog::SeismicLoadDialog(MainWindow* window) : InputDialog(window), 
   setWindowTitle(tr("建物の重さと地震力（令88条・参考値）"));
   resize(1120, 780);
   auto* layout = new QVBoxLayout(this);
-  auto* notice = new QLabel(tr("モデルから部位ごとの重さを拾い、階ごとの地震力 Qi ＝ Ci × ΣW（Ci ＝ Z・Rt・Ai・C0）を出します。参考値で、構造計算書ではありません。\n"
-                               "重さの分からない部位がある間は、合計を出さず、足りない物を名指しします。青い文字を押すと、入れる所へ行きます。"),
-                            this);
-  notice->setWordWrap(true);
+  auto* notice = new DetailNote(tr("モデルの重さから、階ごとの地震力 Qi を出します。参考値で、構造計算書ではありません。"),
+                             tr("部位ごとの重さを拾い、Qi ＝ Ci × ΣW（Ci ＝ Z・Rt・Ai・C0）で出します。\n重さの分からない部位がある間は、合計を出さず、足りない物を名指しします。青い文字を押すと、入れる所へ行きます。"), this);
   layout->addWidget(notice);
   const auto table = [this](const char* name, const QStringList& headers) {
     auto* t = new QTableWidget(0, static_cast<int>(headers.size()), this);
@@ -215,7 +215,8 @@ void SeismicLoadDialog::reload() {
                                  known ? figure(p, "kn", 2) : tr("未入力"), words(p, "name"), words(p, "basis")};
       for (int c = 0; c < cells.size(); ++c) {
         auto* item = cell(cells[c], c >= 2 && c <= 4);
-        if (!known) item->setForeground(QColor(0xb0, 0x20, 0x20));
+        if (!known) item->setForeground(meaningText(Meaning::Attention));
+        if (!known && c == 4) showMeaning(item, Meaning::Attention);  // 「未入力」
         parts_->setItem(at, c, item);
       }
     }
@@ -316,7 +317,7 @@ void SeismicLoadDialog::goTo(const QString& target) {
   }
   const QString why = window_->openInputPlace(target);
   reload();
-  if (!why.isEmpty()) status_->setText(QStringLiteral("<div style='color:#b3261e'>") + why.toHtmlEscaped() + QStringLiteral("</div>") + status_->text());
+  if (!why.isEmpty()) status_->setText(QStringLiteral("<div>") + meaningSpan(Meaning::Bad, marked(Meaning::Bad, why)) + QStringLiteral("</div>") + status_->text());
 }
 
 json SeismicLoadDialog::changes() const {
@@ -364,7 +365,7 @@ json SeismicLoadDialog::changes() const {
 
 bool SeismicLoadDialog::applyInputs() {
   const auto refuse = [&](const QString& why) {
-    status_->setText(QStringLiteral("<div style='color:#b3261e'>") + tr("入れた値を受け取れません：%1").arg(wordsForPerson(why)).toHtmlEscaped() + QStringLiteral("</div>"));
+    status_->setText(meaningSpan(Meaning::Bad, marked(Meaning::Bad, tr("入れた値を受け取れません：%1").arg(wordsForPerson(why)))));
     return false;
   };
   try {

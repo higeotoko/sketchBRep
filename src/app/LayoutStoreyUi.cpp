@@ -37,6 +37,7 @@
 #include <nlohmann/json.hpp>
 
 #include "AiBridge.h"
+#include "StatusGuide.h"  // lane uifix3: 「くわしく」
 #include "MainWindow.h"
 #include "Messages.h"
 #include "sbr/doc/Schedules.h"
@@ -290,13 +291,8 @@ void MainWindow::showLayoutStoreyDialog() {
   dialog->setAttribute(Qt::WA_DeleteOnClose);
   dialog->setWindowTitle(tr("間取りから壁・開口・室を作る"));
   auto* layout = new QVBoxLayout(dialog);
-  auto* intro = new QLabel(tr("室を 1 行ずつ。外周に外壁、2 つの室が接する線に内壁を 1 枚、開口と室（用途）まで 1 回で作ります。"
-                              "辺は通り芯の名前（X1 など）か mm。開口は「南 窓 1650、寝室へ 戸、東 掃出し」のように書きます。\n"
-                              "同じ辺に 2 つ以上なら、真ん中の位置を @ で：「南 窓 1650 @X3、南 窓 780×900 @5005」。戸の無い開口は「廊下へ 開口 780」。\n"
-                              "L 形の室は、足りない四角を次の行に「〃」で続けます（「室の続き（L 形）」）。\n"
-                              "右の図をドラッグすると四辺が入ります。ほかの表をコピーして、表の行を押し Ctrl+V でもまとめて入ります。"),
-                           dialog);
-  intro->setWordWrap(true);
+  auto* intro = new DetailNote(tr("室を 1 行ずつ書くと、壁・開口・室をまとめて作ります。例：「南 窓 1650、寝室へ 戸、東 掃出し」"),
+                             tr("外周に外壁、2 つの室が接する線に内壁を 1 枚、開口と室（用途）まで 1 回で作ります。辺は通り芯の名前（X1 など）か mm。\n同じ辺に 2 つ以上なら、真ん中の位置を @ で：「南 窓 1650 @X3、南 窓 780×900 @5005」。戸の無い開口は「廊下へ 開口 780」。\nL 形の室は、足りない四角を次の行に「〃」で続けます（「室の続き（L 形）」）。\n右の図をドラッグすると四辺が入ります。ほかの表をコピーして、表の行を押し Ctrl+V でもまとめて入ります。"), dialog);
   layout->addWidget(intro);
   auto* top = new QHBoxLayout;
   auto* level = new QComboBox(dialog);

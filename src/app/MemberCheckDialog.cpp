@@ -23,6 +23,7 @@
 #include <nlohmann/json.hpp>
 
 #include "InputLinks.h"
+#include "MeaningColors.h"
 #include "MainWindow.h"
 #include "Messages.h"
 #include "NumberFields.h"
@@ -318,7 +319,10 @@ void MainWindow::showMemberCheckDialog() {
       for (int c = 0; c < cells.size(); ++c) {
         auto* item = new QTableWidgetItem(cells[c]);
         if (c == cells.size() - 1) item->setToolTip(cells[c]);
-        if (c == cells.size() - 2 && m.value("status", std::string()) == "over") item->setForeground(QColor(0xb3, 0x26, 0x1e));
+        if (c == cells.size() - 2) {
+          const std::string status = m.value("status", std::string());
+          showMeaning(item, status == "over" ? Meaning::Bad : status == "within" ? Meaning::Good : Meaning::Unrated);
+        }
         table->setItem(r, c, item);
       }
       ++r;

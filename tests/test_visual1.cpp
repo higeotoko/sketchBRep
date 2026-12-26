@@ -96,7 +96,7 @@ struct Visual1 : testing::Test {
     EXPECT_EQ(walls.guide, "余裕の目安（基準を満たすという判定ではない）");
     EXPECT_NE(walls.thresholds.find("0.90"), std::string::npos);
     ASSERT_EQ(walls.legend.size(), 4u);
-    EXPECT_EQ(walls.legend[0].rgb, (std::array<int, 3>{150, 215, 150}));  // 余裕あり＝薄い緑（白では白い建物と見分けられない）
+    EXPECT_EQ(walls.legend[0].rgb, (std::array<int, 3>{143, 209, 158}));  // 余裕あり＝薄い緑（白では白い建物と見分けられない）
     int rows = 0, bands = 0;
     for (const auto& i : walls.items) {
       if (i.group == "壁量") {
@@ -162,7 +162,7 @@ struct Visual1 : testing::Test {
     const json r = call("overlay", {{"kind", "columns"}, {"low_from", 0.8}});
     EXPECT_EQ(r["items"].size(), columns.items.size());
     EXPECT_EQ(r["guide"], "余裕の目安（基準を満たすという判定ではない）");
-    EXPECT_EQ(r["legend"][1]["rgb"], json::array({245, 200, 40}));  // 少ない＝黄
+    EXPECT_EQ(r["legend"][1]["rgb"], json::array({242, 163, 58}));  // 少ない＝橙
     call("overlay", {{"kind", "other"}}, false);
     EXPECT_EQ(m.history().revision(), revision);
     // Lane perfoverlay: a new bound recolours without working out again, both ways.

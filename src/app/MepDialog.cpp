@@ -125,6 +125,7 @@ void MainWindow::showPlumbingDialog() {
   column->addWidget(reviewLabel);
 
   auto* box = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  box->button(QDialogButtonBox::Ok)->setText(QObject::tr("配管設備を決める"));
   QObject::connect(box, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   QObject::connect(box, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   layout->addWidget(box);

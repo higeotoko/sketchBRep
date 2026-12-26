@@ -24,6 +24,7 @@
 #include <nlohmann/json.hpp>
 
 #include "InputLinks.h"
+#include "MeaningColors.h"
 #include "MainWindow.h"
 #include "Messages.h"
 #include "TableColumns.h"
@@ -281,6 +282,7 @@ void MainWindow::showGroundStressDialog() {
   message->setWordWrap(true);
   layout->addWidget(message);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("入力を保存"));
   layout->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
 
@@ -309,8 +311,8 @@ void MainWindow::showGroundStressDialog() {
       for (const char* key : {"part", "item", "state", "value", "basis"}) {
         auto* item = new QTableWidgetItem(wordsForPerson(q(r.at(key).get<std::string>())));
         item->setToolTip(item->text());
-        if (column == 2 && item->text() == tr("未入力")) item->setForeground(QColor(0xb0, 0x60, 0x00));
-        if (column == 2 && (item->text() == tr("参考値を超える") || item->text() == tr("要確認"))) item->setForeground(Qt::red);
+        if (column == 2)
+          if (const auto meaning = meaningOfState(item->text())) showMeaning(item, *meaning);
         results->setItem(row, column++, item);
       }
       ++row;

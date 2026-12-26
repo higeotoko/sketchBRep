@@ -6,6 +6,7 @@ set(CMAKE_AUTOMOC ON)
 add_library(sbr_ui STATIC
   MainWindow.cpp MainWindow.h
   WindowFit.cpp WindowFit.h  # lane persona1b (U-01・U-02)
+  RightColumn.cpp RightColumn.h FoldSection.cpp FoldSection.h CheckTable.cpp CheckTable.h DialogButtons.cpp DialogButtons.h  # lane uilayout1 (案 1・2)
   InputLinks.cpp InputLinks.h  # docs/lanes/uxreview2.md
   ElidedLabel.h ProposalWords.h  # docs/lanes/uxreview1.md
   NumberFields.cpp NumberFields.h  # lane persona1b (G-06・G-08・G-13)
@@ -16,6 +17,8 @@ add_library(sbr_ui STATIC
   VicinityMapPreview.cpp VicinityMapPreview.h  # A6-4 (docs/lanes/intake.md)
   UiDriver.cpp UiDriver.h
   StatusBarStyle.cpp StatusBarStyle.h  # C9-1 (docs/lanes/ux4.md)
+  StatusGuide.cpp StatusGuide.h  # lane uifix3: 「もっと」「くわしく」
+  MeaningColors.cpp MeaningColors.h  # lane uifix3 (docs/lanes/uifix3.md)
   WorkGridUi.cpp WorkGridUi.h  # C9-1 (docs/lanes/ux4.md)
   SnapUi.cpp SnapUi.h  # lane snaps (docs/lanes/snaps.md)
   WorkAxisTool.cpp WorkAxisTool.h  # C9-1 (docs/lanes/ux4.md)

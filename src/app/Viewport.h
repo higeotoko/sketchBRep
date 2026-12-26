@@ -410,6 +410,11 @@ class Viewport : public QWidget {
     if (it == entries_.end() || it->second.erased || it->second.ais.IsNull()) return std::nullopt;
     return it->second.ais->Transparency();
   }
+  // Lane uifix3: in a plan seen from afar the names of placed things (devices, fixtures) step back and the grid's names that
+  // would touch are thinned out; all of them come back nearer, in 3D, in a picture written out, and with this set.
+  void setAllPlanLabels(bool all);
+  bool allPlanLabels() const { return allPlanLabels_; }
+  bool labelShown(const doc::ObjectId& id) const { return labels_.count(id) > 0 && labelsHidden_.count(id) == 0; }
   bool labelOnTop(const doc::ObjectId& id) const {
     const auto it = labels_.find(id);
     return it != labels_.end() && it->second->ZLayer() == Graphic3d_ZLayerId_TopOSD;
@@ -423,7 +428,8 @@ class Viewport : public QWidget {
   bool hasProposalGhost() const { return !proposalGhost_.IsNull(); }
   int openEndCount() const { return openEndCount_; }
   // Writes the current view to an image file (PNG etc.).
-  bool dumpImage(const QString& path);
+  // `allLabels`: with every name in it, whatever the screen leaves out (a picture written to a file).
+  bool dumpImage(const QString& path, bool allLabels = false);
   // Runs a tool callback; an exception resets the tool (toolFailed) instead
   // of ending the program. Returns false then.
   bool toolCall(const std::function<void()>& call);
@@ -599,6 +605,11 @@ class Viewport : public QWidget {
   // Puts the display on screen with the selection the tool picks with.
   void displayWithPickMode(Entry& entry);
   std::map<doc::ObjectId, Handle(AIS_TextLabel)> labels_;  // annotation texts
+  // Lane uifix3: which of them are not drawn now (layoutPlanLabels), and what that was worked out for.
+  void layoutPlanLabels();
+  std::set<doc::ObjectId> labelsHidden_;
+  bool allPlanLabels_ = false, labelsStale_ = true;
+  std::array<double, 5> labelsFor_{};
   Handle(Graphic3d_ClipPlane) section_;
   // Plan view of a chosen level: everything above this height is cut away (view only).
   Handle(Graphic3d_ClipPlane) planCut_;
