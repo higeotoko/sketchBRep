@@ -22,7 +22,7 @@ namespace sbr::app {
 namespace {
 const Quantity_Color kThings(0.95, 0.30, 0.05, Quantity_TOC_sRGB);  // as the place of 「納まらない所」 (SiteFitFixUi.cpp)
 constexpr double kAround = 1500.0, kAround3d = 3000.0;  // mm shown round the things, so that where they are is seen too
-constexpr std::size_t kMostLit = 200;  // more than this is most of the house: selected and fitted, not lit
+constexpr std::size_t kMostLit = 200;  // more than this is most of the house: selected and fitted, the first of them lit (told)
 
 Bnd_Box boxOf(const doc::Document& document, const doc::ObjectId& id) {
   Bnd_Box all;
@@ -33,34 +33,50 @@ Bnd_Box boxOf(const doc::Document& document, const doc::ObjectId& id) {
 }
 }  // namespace
 
-void MainWindow::lightThings(const std::vector<doc::ObjectId>& ids) {
+// What was lit, of how many with a shape (lane roofux1fix: the words said all of them were).
+MainWindow::Lit MainWindow::lightThings(const std::vector<doc::ObjectId>& ids) {
+  Lit count;
   const doc::Document& document = modeler_.document();
   std::vector<std::pair<TopoDS_Shape, Quantity_Color>> lit;
   for (const auto& id : ids)
     for (const doc::ObjectId& leaf : document.subtree(id)) {
       const doc::Object* o = document.find(leaf);
       if (!o || o->shape.IsNull()) continue;
-      if (lit.size() >= kMostLit) return;
+      ++count.shapes;
+      if (lit.size() >= kMostLit) continue;
       lit.emplace_back(document.worldShape(leaf), kThings);
     }
-  if (lit.empty()) return;
+  if (lit.empty()) return count;
+  count.lit = lit.size();
   viewport_->setCheckHighlight(lit);
   siteFitLit_ = true;  // put out by the next selection, edit or answer
   siteFitLitFor_ = selection_;
   siteFitLitAt_ = document.sequence();
+  return count;
+}
+
+// Lane roofux1fix: the plan left for the 3D: why, and the way back (it went without a word).
+QString MainWindow::leavePlan() {
+  if (!viewport_->planCut()) return {};
+  const QString name = QString::fromStdString(doc::levelLabel(modeler_.document(), viewport_->workOffsetName().toStdString()));
+  viewport_->unlockView();
+  return name.isEmpty() ? tr("平面では見えない所にあるので、3D に切り替えました（戻る時は、上の「平面で描く」で階を選びます）。")
+                        : tr("平面（%1）では見えない所にあるので、3D に切り替えました（戻る時は、上の「平面で描く」で %1 を選びます）。").arg(name);
 }
 
 // `always`: the button says 「その場所を見る」. Else the view stays when all of it is on the screen and not tiny there.
-void MainWindow::bringIntoView(const std::vector<doc::ObjectId>& ids, bool always) {
+// The words when a plan was left for it.
+QString MainWindow::bringIntoView(const std::vector<doc::ObjectId>& ids, bool always) {
   Bnd_Box box;
   for (const auto& id : ids)
     if (const Bnd_Box b = boxOf(modeler_.document(), id); !b.IsVoid()) box.Add(b);
-  if (box.IsVoid()) return;
+  if (box.IsVoid()) return {};
+  QString left;
   double x0, y0, z0, x1, y1, z1;
   box.Get(x0, y0, z0, x1, y1, z1);
   // A plan shows its own storey: all of it over the cut or under the floor, there is nothing to see in it.
   if (const auto cut = viewport_->planCut(); cut && (z0 > *cut || z1 < viewport_->workOffset() - 400.0)) {
-    viewport_->unlockView();
+    left = leavePlan();
     always = true;
   }
   if (!always) {
@@ -68,21 +84,26 @@ void MainWindow::bringIntoView(const std::vector<doc::ObjectId>& ids, bool alway
     QRect there;
     for (int i = 0; i < 8; ++i)
       there |= QRect(viewport_->toWidget(gp_Pnt(i & 1 ? x1 : x0, i & 2 ? y1 : y0, i & 4 ? z1 : z0)), QSize(1, 1));
-    if (screen.contains(there) && std::max(there.width(), there.height()) * 8 >= std::min(screen.width(), screen.height())) return;
+    if (screen.contains(there) && std::max(there.width(), there.height()) * 8 >= std::min(screen.width(), screen.height())) return left;
   }
   const double by = viewport_->planCut() ? kAround : kAround3d;
   Bnd_Box around;
   around.Add(gp_Pnt(x0 - by, y0 - by, z0));
   around.Add(gp_Pnt(x1 + by, y1 + by, z1));
   viewport_->fitBox(around);
+  return left;
 }
 
 void MainWindow::showThings(const std::vector<doc::ObjectId>& ids, bool always) {
   setSelection(ids);
   if (selection_.empty()) return;
-  bringIntoView(selection_, always);
-  lightThings(selection_);
-  setStatus(tr("%1 個を選びました：色の付いた物です（壁や床の中の物も透かして見せています）").arg(selection_.size()));
+  const QString left = bringIntoView(selection_, always);
+  const Lit lit = lightThings(selection_);
+  const QString chosen = tr("%1 個を選びました").arg(selection_.size());
+  setStatus(left + (lit.lit == 0            ? chosen
+                    : lit.lit == lit.shapes ? chosen + tr("：色の付いた物です（壁や床の中の物も透かして見せています）")
+                                            : chosen + tr("：数が多いので、色を付けて透かしたのは %1 個のうち %2 個だけです。残りは選択の色で示し、壁や床の中の物は見えません")
+                                                           .arg(lit.shapes).arg(lit.lit)));
 }
 
 // `target`: the opening's wall, the opening's id, the members in the way: each on a line.
@@ -98,18 +119,19 @@ void MainWindow::showOpeningInTheWay(const QString& target) {
     return;
   }
   // In 3D: the plan shows the opening and the post, not the brace across it.
-  if (viewport_->planCut()) viewport_->unlockView();
+  const QString left = leavePlan();
   viewport_->syncNow();
   const auto hole = openingHoleFaces(*this, host, indices->front());
   if (hole.empty()) {  // the wall is hidden
     showThings(members, true);
+    if (!left.isEmpty()) setStatus(left + tr("壁が隠れているので、当たっている部材を選びました"));
     return;
   }
   activateTool(ToolId::Select);  // its grips and its drag are the select tool's
   setElementSelection(hole);
   bringIntoView(members, true);
   lightThings(members);
-  setStatus(tr("当たっている開口を選びました。属性の位置・幅を直すか、開口をドラッグして、色の付いた部材をよけます"));
+  setStatus(left + tr("当たっている開口を選びました。属性の位置・幅を直すか、開口をドラッグして、色の付いた部材をよけます"));
 }
 
 void MainWindow::showPermitStage(int stage) {

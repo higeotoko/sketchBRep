@@ -11,16 +11,23 @@
 #include <cmath>
 #include <map>
 #include <nlohmann/json.hpp>
+#include <sstream>
 #include <string>
 #include <vector>
 
 #include "sbr/ConstructionRoofFit.h"
+#include "sbr/ConstructionRoofParts.h"
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/NativeFormat.h"
 #include "sbr/doc/PartialDetails.h"
 #include "sbr/doc/SectionDetails.h"
+#include "sbr/doc/Schedules.h"
 #include "sbr/doc/SiteFit.h"
+#include "sbr/doc/SpecInputs.h"
+#include "sbr/doc/SpecSheet.h"
 #include "sbr/draw/Drawing.h"
+#include "ExampleHouse.h"
 
 using namespace sbr;
 using namespace sbr::doc;
@@ -48,8 +55,9 @@ struct RoofParts2 : testing::Test {
     return r;
   }
   // A one-storey house with a roof on its 桁, the frame made again under it (a 登り梁 roof put at the height it asks).
-  json house(const std::string& kind, bool nobori, json more = json::object()) {
+  json house(const std::string& kind, bool nobori, json more = json::object(), const std::string& joint = "nosekake", const json& moreInputs = json::object()) {
     json inputs = {{"x_bays", 8}, {"y_bays", 6}, {"storeys", 1}, {"roof", "gable"}, {"ridge_axis", "x"}};
+    inputs.merge_patch(moreInputs);
     const json r = frame(inputs);
     double plate = 0;
     for (const auto& l : m.levels())
@@ -61,7 +69,7 @@ struct RoofParts2 : testing::Test {
     for (const auto& o : m.document().objects())
       if (const auto k = o.attributes.find("kind"); k != o.attributes.end() && k->second == "roof") roofId = o.id;
     if (!nobori) return frame();
-    const json first = frame({{"roof_framing", "noboribari"}, {"noboribari", {{"eave_joint", "nosekake"}}}});
+    const json first = frame({{"roof_framing", "noboribari"}, {"noboribari", {{"eave_joint", joint}}}});
     for (const auto& z : first.at("noboribari"))
       if (z.contains("roof_adjust") && z.at("roof_adjust").is_object()) call("change_roof", z.at("roof_adjust").at("change_roof"));
     return frame();
@@ -296,6 +304,163 @@ TEST_F(RoofParts2, AnLWithAValley) {
   clear();
 }
 
+// Lane roofux1fix (docs/lanes/roofux1fix.md): 登り梁 let into the 桁 (大入れ): the roof's underside comes down to the 桁's top at its inner
+// face, so boards run on to the eave stood in the 桁. They stop where they come down on it; the eave past it, with nothing to carry
+// it, gets none, and it is said why.
+TEST_F(RoofParts2, ANoboribariLetIntoTheGirder) {
+  for (const char* kind : {"gable", "hip", "shed"}) {
+    SCOPED_TRACE(kind);
+    m.newDocument();
+    frameId.clear();
+    house(kind, true, json::object(), "ookire");
+    const int before = count(rows("COM-01"), "fail") + count(rows("COM-02"), "fail");
+    const json r = frame({{"roof_parts", {{"sheathing", kBoards}}}});
+    clear();
+    EXPECT_EQ(count(rows("COM-01"), "fail") + count(rows("COM-02"), "fail"), before) << rows("COM-01").dump().substr(0, 900);
+    ASSERT_FALSE(parts("roof_sheathing").empty());
+    const json& note = r.at("roof_parts").at(0).at("sheathing");
+    EXPECT_GT(note.value("eaves_not_made", json::array()).size(), 0u) << note.dump();
+    EXPECT_TRUE(warned(r, "軒先まで作っていません")) << r.at("warnings").dump();
+    EXPECT_LT(boards(), planes() - 1);
+    // its lower edge on the 桁's inner arris: the board reaches the 桁
+    double low = 1e300, top = -1e300;
+    for (const Object* b : parts("roof_sheathing")) {
+      double x0, y0, z0, x1, y1, z1;
+      m.document().worldBounds(*b).Get(x0, y0, z0, x1, y1, z1);
+      low = std::min(low, z0);
+    }
+    for (const Object* b : parts("eave_beam")) {
+      double x0, y0, z0, x1, y1, z1;
+      m.document().worldBounds(*b).Get(x0, y0, z0, x1, y1, z1);
+      top = std::max(top, z1);
+    }
+    EXPECT_NEAR(low, top, 1);
+  }
+}
+
+// An L of 登り梁, 切妻 and 寄棟: the 谷木's square ends taken off under the boards.
+TEST_F(RoofParts2, ANoboribariL) {
+  const json l = json::array({{0, 0}, {8 * M, 0}, {8 * M, 6 * M}, {4 * M, 6 * M}, {4 * M, 10 * M}, {0, 10 * M}});
+  const json bays = {{"y_bays", 10}, {"first_floor", {{"outline", json::array({{0, 0}, {8, 0}, {8, 6}, {4, 6}, {4, 10}, {0, 10}})}}}};
+  for (const char* kind : {"gable", "hip"})
+    for (const char* joint : {"nosekake", "ookire", "arms"}) {
+      SCOPED_TRACE(std::string(kind) + " " + joint);
+      m.newDocument();
+      frameId.clear();
+      house(kind, true, {{"outline", l}}, joint, bays);
+      ASSERT_FALSE(parts("valley_rafter").empty());
+      const int before = count(rows("COM-01"), "fail") + count(rows("COM-02"), "fail");
+      const json r = frame({{"roof_parts", {{"sheathing", kBoards}, {"fascia", kFascia}}}});
+      EXPECT_GE(parts("roof_sheathing").size(), 4u);
+      clear();
+      EXPECT_EQ(count(rows("COM-01"), "fail") + count(rows("COM-02"), "fail"), before) << rows("COM-01").dump().substr(0, 900);
+      if (std::string(joint) != "ookire") EXPECT_NEAR(boards(), planes(), planes() * .01);
+    }
+}
+
+// Lane roofux1fix: the upper roof's eave made longer over the lower one (example H): the gable's studs under the boards stop at the roof
+// over them, not at the other roof's eave.
+TEST_F(RoofParts2, AnUpperEaveOverALowerRoof) {
+  test::exampleHouse(m, "h");
+  frameId = call("check_frame", {{"rules", {"MOD-01"}}}).at("frame_settings").begin().key();
+  ASSERT_FALSE(frameId.empty());
+  std::vector<std::string> roofs;
+  for (const auto& r : construction::roofsToFit(m.document(), gp_Trsf())) roofs.push_back(r.id);
+  ASSERT_GE(roofs.size(), 2u);
+  for (const auto& id : roofs) {
+    SCOPED_TRACE(id);
+    call("change_roof", {{"id", id}, {"eave", 900}});
+    frame({{"roof_parts", {{"sheathing", kBoards}, {"fascia", kFascia}}}});
+    EXPECT_EQ(count(rows("COM-01"), "fail"), 0) << rows("COM-01").dump().substr(0, 900);
+    for (const Object* board : parts("roof_sheathing"))
+      for (const char* role : {"stud", "roof_post"})
+        for (const Object* post : parts(role)) EXPECT_LT(common(*board, *post), 1.0) << board->name << " / " << post->name;
+  }
+}
+
+// Lane roofux1fix: a roof changed after its frame was made is told by check_frame, the take-off and the material table until the frame is
+// made again; a frame that fits, one moved with its house and one made before the roofs were kept say nothing.
+TEST_F(RoofParts2, ARoofChangedSinceIsTold) {
+  const auto told = [&] {
+    const json found = rows("MOD-03"), taken = call("take_off", {{"system", "timber"}, {"include_csv", true}});
+    const bool stale = !taken.at("stale_frames").empty();
+    EXPECT_EQ(stale, count(found, "fail") == 1) << found.dump();
+    EXPECT_EQ(found.size(), stale ? 1u : 0u);  // nothing at all when it fits
+    EXPECT_EQ(taken.dump().find("要確認：屋根が変わりました。架構を作り直します") != std::string::npos, stale);
+    EXPECT_EQ(construction::framesOffTheirRoofs(m.document()).size(), stale ? 1u : 0u);
+    return stale;
+  };
+  for (const bool nobori : {false, true})
+    for (const bool chosen : {false, true}) {
+      SCOPED_TRACE(std::string(nobori ? "noboribari" : "wagoya") + (chosen ? " with boards" : ""));
+      m.newDocument();
+      frameId.clear();
+      house("gable", nobori);
+      if (chosen) frame({{"roof_parts", {{"sheathing", kBoards}, {"fascia", kFascia}}}});
+      EXPECT_FALSE(told());
+      for (const json& change : {json{{"eave", 900}}, json{{"pitch", 5}}, json{{"kind", "hip"}}}) {
+        json args = change;
+        args["id"] = roofId;
+        call("change_roof", args);
+        EXPECT_TRUE(told()) << change.dump();
+        call("undo", json::object());
+        EXPECT_FALSE(told()) << change.dump();
+      }
+      call("add_roof_part", {{"kind", "skylight"}, {"roof", roofId}, {"at", {4 * M, 1.2 * M}}, {"width", 600}, {"length", 800}});
+      EXPECT_TRUE(told());
+      call("undo", json::object());
+      EXPECT_FALSE(told());
+      call("move", {{"ids", {roofId}}, {"vector", {0, 0, 200}}});
+      EXPECT_TRUE(told());
+      call("undo", json::object());
+      // the whole house moved
+      std::vector<std::string> all;
+      for (const auto& o : m.document().objects())
+        if (o.parent.empty()) all.push_back(o.id);
+      call("move", {{"ids", all}, {"vector", {1234, -567, 0}}});
+      EXPECT_FALSE(told());
+      call("rotate", {{"ids", all}, {"axis_origin", {0, 0, 0}}, {"axis_direction", {0, 0, 1}}, {"angle", 30}});
+      EXPECT_FALSE(told());
+      call("undo", json::object());
+      call("undo", json::object());
+      // changed and made again
+      call("change_roof", {{"id", roofId}, {"eave", 900}});
+      EXPECT_TRUE(told());
+      frame();
+      EXPECT_FALSE(told());
+      if (chosen) EXPECT_NEAR(boards(), planes(), planes() * .01);
+      // the roof taken away
+      call("delete", {{"ids", {roofId}}});
+      EXPECT_TRUE(told());
+    }
+}
+TEST_F(RoofParts2, AFrameOfAnEarlierVersionSaysNothing) {
+  house("gable", false);
+  call("change_roof", {{"id", roofId}, {"eave", 900}});
+  std::string text = serializeDocument(m.document());
+  Document kept, old;
+  ASSERT_TRUE(deserializeDocument(text, kept));
+  EXPECT_EQ(construction::framesOffTheirRoofs(kept).size(), 1u);  // saved and opened again: still told
+  ASSERT_NE(text.find("roofs_followed"), std::string::npos);
+  for (auto at = text.find("roofs_followed"); at != std::string::npos; at = text.find("roofs_followed", at)) text.replace(at, 14, "roofs_xxxxxxxx");
+  ASSERT_TRUE(deserializeDocument(text, old));
+  EXPECT_TRUE(construction::framesOffTheirRoofs(old).empty());
+}
+
+// The boards' thickness from the roof's build-up: changed, it is told only where the boards are made. And the same boards stand in the
+// layers' table and in the take-off: said there, and only then.
+TEST_F(RoofParts2, TheBuildUpAndTheBoardsCountedOnce) {
+  house("gable", false);
+  call("set_roof_type", {{"ids", {roofId}}, {"type", "metal_standing_seam"}});
+  const auto once = [&] { return call("layer_quantities", json::object()).dump().find("両方を足さない") != std::string::npos; };
+  EXPECT_FALSE(once());
+  frame({{"roof_parts", {{"sheathing", json::object()}}}});
+  EXPECT_TRUE(once());
+  EXPECT_TRUE(rows("MOD-03").empty());
+  frame({{"roof_parts", nullptr}});
+  EXPECT_FALSE(once());
+}
+
 // The drawings, the tables and the take-off say the same parts, and nothing of them when not chosen.
 TEST_F(RoofParts2, TheDrawingsAndTheTables) {
   house("gable", true);
@@ -376,6 +541,76 @@ TEST_F(RoofParts2, TheDetailDrawings) {
     for (const auto& row : d.table.rows)
       for (const auto& cell : row) eave |= cell.find("24×180") != std::string::npos;
   EXPECT_TRUE(eave);
+}
+
+// Lane roofux1fix: the 鼻隠し and the 野地板 are no structural timber: every sheet says the material given with them, or that it is not
+// given, in one sentence; the 使用構造材料's (「それ以外」) is on none of them. The 腕木 carries: it is a structural timber's.
+TEST_F(RoofParts2, OneSentenceOfTheMaterialOnEverySheet) {
+  house("gable", true);
+  call("create_wall", {{"points", json::array({{0, 0}, {8 * M, 0}, {8 * M, 6 * M}, {0, 6 * M}, {0, 0}})}, {"height", 3300}, {"thickness", 150}});
+  call("set_structural_materials", {{"items", {{{"role", "default"}, {"material", "すぎ（架空）"}, {"grade", "E70 機械等級区分"}}}}});
+  call("set_structural_materials", {{"items", {{{"role", "fascia"}, {"material", "すぎ（架空）"}}}}}, false);  // refused, with where it goes
+  for (const bool given : {false, true}) {
+    SCOPED_TRACE(given ? "given" : "not given");
+    json fascia = kFascia, sheathing = {{"thickness", 12}};
+    if (given) fascia["material"] = "ひのき（架空）", sheathing["material"] = "合板（架空）";
+    frame({{"roof_parts", {{"sheathing", sheathing}, {"fascia", fascia}, {"verge_arms", kArms}}}});
+    std::map<std::string, std::string> sheets;  // sheet -> all its words
+    const auto table = [](const draw::Table& t) {
+      std::string all;
+      for (const auto& row : t.rows) {
+        for (const auto& cell : row) all += cell + "|";
+        all += "\n";
+      }
+      return all;
+    };
+    draw::View plan = draw::makeView(m.document(), draw::framingView(m.document(), "roof").value()).value();
+    for (const auto& n : plan.calculationNotes) sheets["小屋伏図"] += n + "\n";
+    for (const auto& d : kanabakariDrawings(m.document()))
+      for (const auto& n : d.view.calculationNotes) sheets["矩計図"] += n + "\n";
+    std::string eaveNotes;
+    for (const auto& d : partialDetails(m.document())) {
+      if (d.name.find("軒先") == std::string::npos) continue;
+      sheets["部分詳細図"] += table(d.table);
+      for (const auto& n : d.view.calculationNotes) eaveNotes += n;
+    }
+    EXPECT_NE(eaveNotes.find("軒先の水切り・屋根材の出は描いていない"), std::string::npos) << eaveNotes;
+    sheets["仕様表"] = table(specificationTable(m.document()));
+    sheets["特記仕様書"] = table(specSheetTable(m.document(), {}));
+    for (const auto& line : construction::roofPartLines(m.document())) {
+      if (line.role == "verge_arm") continue;
+      EXPECT_NE(line.words.find(!given ? "材料 未入力" : line.role == "fascia" ? "材料 ひのき（架空）" : "材料 合板（架空）"), std::string::npos) << line.words;
+      for (const auto& [sheet, words] : sheets) EXPECT_NE(words.find(line.words), std::string::npos) << sheet << " / " << line.words << "\n" << words.substr(0, 3000);
+    }
+    // where the person is sent for a value not given takes it (使用構造材料 refuses these two)
+    for (const char* name : {"野地板", "鼻隠し"}) EXPECT_EQ(specPlaceOf("木工事", name).command, "generate_frame") << name;
+    EXPECT_EQ(specPlaceOf("木工事", "けらばの腕木").command, "set_structural_materials");
+    const std::string structural = table(structuralMaterialTable(m.document()));
+    EXPECT_EQ(structural.find("鼻隠し"), std::string::npos) << structural;
+    EXPECT_NE(structural.find(given ? "合板（架空）|—" : "野地板|厚12|2|未入力|—"), std::string::npos) << structural;
+    EXPECT_NE(structural.find("けらばの腕木|45×105"), std::string::npos) << structural;
+    // no line of a 鼻隠し or a 野地板 has the timber's grade
+    sheets["使用構造材料一覧表"] = structural;
+    for (const auto& [sheet, words] : sheets) {
+      std::istringstream lines(words);
+      for (std::string one; std::getline(lines, one);)
+        if (one.find("鼻隠し") != std::string::npos || one.find("野地板") != std::string::npos) EXPECT_EQ(one.find("E70"), std::string::npos) << sheet << ": " << one;
+    }
+    int marks = 0;
+    for (const auto& mark : plan.members) {
+      if (mark.role == "fascia") {
+        ++marks;
+        EXPECT_EQ(mark.material, given ? "ひのき（架空）" : "");
+        EXPECT_EQ(mark.grade, "—");
+      }
+      if (mark.role == "verge_arm") EXPECT_EQ(mark.material, "すぎ（架空）");
+    }
+    EXPECT_GT(marks, 0);
+  }
+  // without a 鼻隠し the detail says nothing of it
+  frame({{"roof_parts", nullptr}});
+  for (const auto& d : partialDetails(m.document()))
+    for (const auto& n : d.view.calculationNotes) EXPECT_EQ(n.find("軒先の水切り"), std::string::npos);
 }
 
 // What is not given is asked for, not made up.

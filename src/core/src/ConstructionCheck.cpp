@@ -37,7 +37,7 @@ namespace {
 using namespace doc;
 using json = nlohmann::json;
 constexpr const char* kVersion = "construction-check-1";
-const std::vector<std::string> kRules = {"COM-01", "COM-02", "COM-03", "MOD-01", "MOD-02", "TMB-01", "TMB-02",
+const std::vector<std::string> kRules = {"COM-01", "COM-02", "COM-03", "MOD-01", "MOD-02", "MOD-03", "TMB-01", "TMB-02",
                                          "TMB-03", "TMB-04", "LAT-01", "LAT-02", "LAT-03", "SEC-01",
                                          // lane nobori2: the 登り梁
                                          "NOB-01", "NOB-02", "NOB-03", "NOB-04", "NOB-05", "NOB-06", "NOB-07", "NOB-08",
@@ -919,6 +919,17 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
           if (!d.find(target))
             emit("MOD-02", {id}, "fail", "allocation_member_missing", "割付に記録した部材が削除されています",
                  {{"missing_id", target}});
+      }
+    // Lane roofux1fix, MOD-03: the roofs the frame was made to, changed since. Nothing is said of a frame that fits them (nor of one
+    // made before they were kept with it).
+    if (wanted.count("MOD-03"))
+      for (const auto& off : framesOffTheirRoofs(d)) {
+        if (!scope.empty() && scope != off.frame) continue;
+        std::vector<std::string> targets{off.frame};
+        for (const auto& id : off.roofs)
+          if (d.find(id)) targets.push_back(id);
+        emit("MOD-03", targets, "fail", "roof_changed", off.text, {{"roofs", off.roofs}, {"changed", off.changed}},
+             {{"tolerance", 1.0}, {"unit", "mm"}, {"fix", {{"command", "generate_frame"}, {"replace", off.frame}}}});
       }
     // ---- Lane nobori2 (docs/406 その 22, docs/lanes/nobori2.md): the 登り梁 (sloped_beam) ----
     // NOB-01 both ends carried; NOB-02 the 棟木・母屋 under them carried at the grid crossings; NOB-03 the level
@@ -2121,12 +2132,12 @@ static Result<std::string> checkFrameMade(const doc::Document& d, const std::str
     // An empty selection cannot earn a green rule result.
     if (selectedCount == 0)
       for (const auto& rule : wanted)
-        if (rule.rfind("LAT-", 0) != 0 && rule != "SEC-01" && rule != "TMB-04")
+        if (rule.rfind("LAT-", 0) != 0 && rule != "SEC-01" && rule != "TMB-04" && rule != "MOD-03")
           emit(rule, {}, "not_applicable", "no_timber_members", "対象となる木材がありません");
     for (const auto& rule : wanted) {
       const bool present =
           std::any_of(results.begin(), results.end(), [&](const json& r) { return r.at("rule") == rule; });
-      if (!present)
+      if (!present && rule != "MOD-03")  // (lane roofux1fix: said only when a roof changed)
         emit(rule, {}, "not_applicable", "no_applicable_members", "このルールの対象となる部材がありません");
     }
     json counts = {{"pass", 0}, {"fail", 0}, {"not_evaluated", 0}, {"not_applicable", 0}};

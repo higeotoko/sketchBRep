@@ -823,6 +823,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     }
     addRoomsFinishRows(modeler, selection);  // lane guidefix1 (不具合 12)
     floorPostRow();
+    addRoofFrameStaleRow(modeler, selection);  // lane roofux1fix
     addFrameMemberRows(modeler, selection);  // lane gui2 (docs/453 §2.3): first - what asks to be looked at, 耐力壁を外す
     addColumnJointRows(modeler, selection);  // lane fix3: the columns' 柱頭・柱脚 金物
     jointRow();
@@ -836,6 +837,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
   if (!o) return;
   const doc::ObjectId id = o->id;
   floorPostRow();  // docs/lanes/permit-gaps.md: a steel floor post: its product first
+  addRoofFrameStaleRow(modeler, selection);  // lane roofux1fix: the roof changed since the frame under it was made
   addFrameMemberRows(modeler, selection);  // lane gui2: a frame's member: its notes, 耐力壁を外す, the frame's staleness
   addColumnJointRows(modeler, selection);  // lane fix3: a frame column: the 金物 put at its 柱頭・柱脚
   jointRow();      // lane frame238 (B): a member's joint / a brace's cross reinforcement
@@ -2263,6 +2265,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           {"brace", tr("筋かい")}, {"purlin", tr("母屋")}, {"ridge", tr("棟木")}, {"hip_rafter", tr("隅木")}, {"valley_rafter", tr("谷木")}, {"roof_post", tr("小屋束")},
           {"sloped_beam", tr("登り梁")},  // lane nobori1
           {"eave_arm", tr("軒の腕木")},  // lane refbuild5
+          {"verge_arm", tr("けらばの腕木")}, {"fascia", tr("鼻隠し")}, {"roof_sheathing", tr("野地板")},  // lane roofux1fix
           {"blocking", tr("転び止め")}, {"horizontal_brace", tr("火打梁")},  // lane nobori2
           {"roof_nuki", tr("小屋貫")}, {"roof_sway_brace", tr("桁行筋かい")},  // lane sway1
           {"floor_post", tr("床束")}, {"floor_girder", tr("大引")}, {"lintel", tr("まぐさ")}};

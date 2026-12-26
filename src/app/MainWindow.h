@@ -436,9 +436,15 @@ class MainWindow : public QMainWindow, public ToolHost {
   bool siteFitLit_ = false;  // what is lit at the place shown; put out by the next selection, edit or answer
   void showSiteFitPlace(const std::string& key);   // 「その場所を見る」
   // Lane uxwalk3 (ShowThingsUi.cpp): selected, lit through the walls and brought into view.
+ public:  // (the tests)
   void showThings(const std::vector<doc::ObjectId>& ids, bool always);
-  void lightThings(const std::vector<doc::ObjectId>& ids);
-  void bringIntoView(const std::vector<doc::ObjectId>& ids, bool always);
+ private:
+  struct Lit {
+    std::size_t lit = 0, shapes = 0;
+  };
+  Lit lightThings(const std::vector<doc::ObjectId>& ids);
+  QString leavePlan();
+  QString bringIntoView(const std::vector<doc::ObjectId>& ids, bool always);
   void showOpeningInTheWay(const QString& target);
   void showPermitStage(int stage);  // 申請図の工程 at a stage (1-12), its first row still open
   void setUpSectionChip();
@@ -587,6 +593,10 @@ class MainWindow : public QMainWindow, public ToolHost {
   QTimer* wallFrameStaleTimer_ = nullptr;
   void setUpWallFrameStaleChip();
   void checkWallFrameStale();
+  // Lane roofux1fix: the same for a frame whose roof changed since it was made (check_frame MOD-03).
+  QPushButton* roofFrameStaleChip_ = nullptr;
+  void checkRoofFrameStale();
+  void remakeFrameOffRoof();
   QLabel* contextLabel_ = nullptr;
   QLineEdit* measurement_ = nullptr;
   bool userTyping_ = false;

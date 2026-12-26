@@ -1,4 +1,5 @@
 #include "sbr/doc/DrawnOnce.h"  // lane housefix1
+#include "sbr/ConstructionRoofParts.h"  // lane roofux1fix
 #include "sbr/doc/BayWindow.h"  // lane slopewin1
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/PlanPlaces.h"  // lane houses5: letterCount
@@ -5309,6 +5310,8 @@ Status Modeler::setStructuralMaterials(const std::vector<StructuralMaterial>& it
     const std::string where = "材料 " + std::to_string(i + 1) + ": ";
     if (m.role != "default" && !roles.contains(m.role))
       return Status::failure(where + "部位は木造の部材の役割（sill, column, beam など get_construction_guide の roles）か default です");
+    if (construction::materialWithPart(m.role))  // lane roofux1fix
+      return Status::failure(where + "鼻隠し（fascia）・野地板（roof_sheathing）は構造材ではありません。材料は架構の屋根まわりの部材（generate_frame の roof_parts の material）に入れます");
     if (!seen.insert(m.role).second) return Status::failure(where + "同じ部位が2回あります: " + m.role);
     if (m.material.empty()) return Status::failure(where + "材料（樹種等）が要ります");
     for (const std::string* text : {&m.material, &m.grade, &m.source, &m.moisture, &m.treatment})

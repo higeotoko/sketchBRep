@@ -7060,9 +7060,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
     std::map<std::string, std::vector<std::string>> openingLetters;
     const auto materials = doc::Modeler::structuralMaterialsOf(document);
     const auto materialOf = [&](const std::string& role) {
+      if (construction::materialWithPart(role)) return std::string();  // lane roofux1fix
       for (const auto& m : materials)
         if (m.role == role) return m.material;
-      if (role == "wall_panel" || role == "floor_sheathing" || role == "roof_sheathing") return std::string();  // lane houses2: 「それ以外」 is the timber's
+      if (role == "wall_panel" || role == "floor_sheathing") return std::string();  // lane houses2: 「それ以外」 is the timber's
       for (const auto& m : materials)
         if (m.role == "default") return m.material;
       return std::string();
@@ -7075,9 +7076,10 @@ static Result<View> makeViewNow(const doc::Document& document, const ViewSpec& s
       if (part.contains("length_mm") && part.at("length_mm").is_number()) r.second.insert(std::lround(part.at("length_mm").get<double>()));
     }
     const auto gradeOf = [&](const std::string& role) {
+      if (construction::materialWithPart(role)) return std::string("—");  // no structural grade
       for (const auto& m : materials)
         if (m.role == role) return m.grade;
-      if (role == "wall_panel" || role == "floor_sheathing" || role == "roof_sheathing") return std::string();
+      if (role == "wall_panel" || role == "floor_sheathing") return std::string();
       for (const auto& m : materials)
         if (m.role == "default") return m.grade;
       return std::string();
