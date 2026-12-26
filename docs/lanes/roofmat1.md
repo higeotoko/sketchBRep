@@ -40,8 +40,9 @@ B-01（3D で押す → すぐ直せる）・B-04（1 回で戻せる）・B-05�
 
 | 段階 | 結果 |
 |---|---|
-| 計算テスト済み（Linux） | 全件 3,225 本のうち失敗 3 本、飛ばす物 27 本。失敗は `LawSafe1Examples.TheRowsAreAsWritten` の F・G・N。元の枝の記録（[mockreview3](mockreview3.md)）に同じ 3 本が載っている（`stair_hole_wide` で 1 行増えた物）。元の版を組んで落ちるかは確認中 |
-| 図の比べ（`GoldenSheets`） | 合格 |
+| 計算テスト済み（Linux） | 全件 3,225 本のうち失敗 3 本、飛ばす物 27 本。失敗は `LawSafe1Examples.TheRowsAreAsWritten` の F・G・N。元の枝の記録（[mockreview3](mockreview3.md)）に同じ 3 本が載っている（`stair_hole_wide` で 1 行増えた物）。元の版を組んで流しても、同じ 3 本が落ちる |
+| 図の比べ（`GoldenSheets`、決まった家 1 軒） | 合格 |
+| 使っていない家：例題 E・F・G・H・J・K・N | 元の版と今の版で、図面一式の線・座標・字、拾い出し・`check_frame`・`roof_parts`・`fire_envelope`・`permit_checks` を丸ごと比べて同じ（違いは計算にかかった時間の数字だけ） |
 | `check_examples.py`（引数なし、全部） | 落ちた物 0。変化は F・G・N の `stair_hole_wide` と、それに伴う工程の数だけ |
 | GUI 自動確認済み（Linux、Xvfb） | 全件 124 本のうち失敗 1 本：このレーンの `gui_roofmat1`。画面が並び終わる前に見ていたテストの待ち方を直し、4 つ同時に流して 4 つとも合格。直した後に全件は流し直していない（直したのはテストだけ） |
 | Windows 実機確認（人の操作） | していない |
@@ -58,7 +59,8 @@ B-01（3D で押す → すぐ直せる）・B-04（1 回で戻せる）・B-05�
 ## 見ていない物
 
 - Windows の実機での人の操作。
-- 例題 I（触らない約束）。
+- 例題 I の図の比べ（`check_examples.py` では変化なし。ファイルは触っていない）。
+- 野地板・鼻隠しを選んだ例題（今は 1 軒も無い）。選んだ家の確かめは、テストの家だけ。
 - 令和 2 年告示第821号の本文。
 
 ## 人が決める事
