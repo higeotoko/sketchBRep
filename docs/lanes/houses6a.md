@@ -66,7 +66,14 @@
 
 ## 5. テスト
 
-最後のコード（1c4acece）の計算テスト全件を Linux で流している途中。結果はまだ書いていない。
+最後のコード（1c4acece）を、Linux（Release、アプリ無し・3DM 無し）で確かめた。
+
+- **計算テスト済み（Linux）**：`sbr_core_tests` 全 3128 件のうち、通過 3097、失敗 4、飛ばした物 27。
+- 失敗の 4 件は `Rhino3dm.*` だけ。3DM の部品（OpenNURBS）を切ってビルドしたため（`This build has no 3DM support`）。
+- 飛ばした 27 件は、環境変数やファイルを渡した時だけ動く物（速さの計測、Jw_cad の見本など）と、SketchUp の部品が要る物。
+- `GoldenSheets` は通過。`tests/data/golden_sheets.json` は変わらない。
+- 足したテスト：`Houses6.*` 4 件。通過。
+- 例題 8 軒の点検（`check_examples.py`）は流している途中。結果はまだ書いていない。
 
 ## 6. 確かめていない事
 
