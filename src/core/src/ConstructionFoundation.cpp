@@ -1984,6 +1984,21 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
       r["warnings"].push_back(std::string("防湿コンクリートは立上りの外周の内側を、")+(plan.dampRaise>1.0?"指定した上端の高さで":"底盤の上から")+
         "厚さ分だけ埋める計画形状です。下の砕石・防湿フィルムは確認していません。");
       // Lane houses6b (C-4): deep footings (a frost depth) take the slab on them under the ground: a pit under the floor.
+      // Lane houses6b (C-4): the 人通口 the raised slab closes, wholly or in part (its clear height is less than the plan's).
+      int closed=0; const double slabTop=plan.top-plan.stemHeight+plan.dampRaise+plan.dampProof;
+      if(plan.dampRaise>1.0) for(const auto& p:plan.passages){
+        const Sill* run=nullptr; double nearest=1e300;
+        for(const auto& line:plan.lines){
+          const gp_Vec axis(line.a,line.b); const double length=axis.Magnitude();
+          const double s=std::clamp(gp_Vec(line.a,gp_Pnt(p.x,p.y,line.a.Z())).Dot(axis)/length,0.0,length);
+          const double distance=gp_Pnt(p.x,p.y,line.a.Z()).Distance(line.a.Translated(axis*(s/length)));
+          if(distance<nearest){nearest=distance;run=&line;}
+        }
+        const double base=stemBase(plan), runTop=run&&plan.innerRuns.count(run->id)?base+plan.innerHeightOf():plan.top;
+        if((p.fromTop?runTop-p.height:base)<slabTop-1.0) ++closed;
+      }
+      if(closed>0) r["warnings"].push_back("防湿コンクリートの上端が人通口の下端より高く、人通口が "+std::to_string(closed)+
+        " か所、全部又は一部ふさがります（damp_proof_top_z か人通口の高さ・fromを見直します）");
       if(const std::string low=doc::dampProofUnderGround(document_,plan.top-plan.stemHeight+plan.dampRaise+plan.dampProof);!low.empty()) r["warnings"].push_back(low);
     }
     if(!carried.empty()) {

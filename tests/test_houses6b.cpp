@@ -13,6 +13,7 @@
 #include "sbr/doc/MemberCheck.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/ShadowRegulation.h"
 
 using namespace sbr;
 using namespace sbr::doc;
@@ -201,7 +202,7 @@ TEST_F(Houses6b, ANeighboursSideIsMatchedInPlan) {
 // higher, on a fill, and the sheet's note says which.
 TEST_F(Houses6b, TheDampProofSlabOverDeepFootingsIsSaidAndCanBeRaised) {
   ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", 561}}}}});
-  const json made = frame({{"x_bays", 4}, {"y_bays", 4}, {"storeys", 1}});
+  const json made = frame({{"x_bays", 8}, {"y_bays", 4}, {"storeys", 1}, {"interior_sills", json::array({{{"from", {0, 2}}, {"to", {8, 2}}}})}});
   json inputs = {{"type", "strip"}, {"frame", made.at("frame")}, {"top_z", 400}, {"stem_height", 1000}, {"damp_proof_thickness", 60}};
   const auto generate = [&](const json& change, const json& replace = json()) {
     json args = {{"inputs", change}, {"preview", false}, {"expected_revision", m.history().revision()}};
@@ -218,12 +219,17 @@ TEST_F(Houses6b, TheDampProofSlabOverDeepFootingsIsSaidAndCanBeRaised) {
   EXPECT_NEAR(top(deep, "foundation_damp_proof"), -540, 1.0);
   EXPECT_TRUE(has(deep.at("warnings").dump(), "GL より 540 mm 低く")) << deep.at("warnings").dump();
   EXPECT_FALSE(deep.at("quantities").contains("foundation_earth_fill"));
+  ASSERT_FALSE(deep.value("auto_passages", json::array()).empty()) << deep.dump().substr(0, 900);
   const json raised = generate({{"damp_proof_top_z", 50}}, deep.at("foundation"));
   EXPECT_NEAR(top(raised, "foundation_damp_proof"), 50, 1.0);
   EXPECT_NEAR(top(raised, "foundation_earth_fill"), -10, 1.0);
   EXPECT_FALSE(has(raised.at("warnings").dump(), "低く")) << raised.at("warnings").dump();
+  EXPECT_FALSE(has(raised.at("warnings").dump(), "ふさがります")) << raised.at("warnings").dump();
+  // Up over the lower edge of the passages (330 down from the stems' top at 400): told, not silent.
+  const json high = generate({{"damp_proof_top_z", 150}}, raised.at("foundation"));
+  EXPECT_TRUE(has(high.at("warnings").dump(), "ふさがります")) << high.at("warnings").dump();
   // The slab taken out takes its height with it.
-  const json none = generate({{"damp_proof_thickness", nullptr}}, raised.at("foundation"));
+  const json none = generate({{"damp_proof_thickness", nullptr}}, high.at("foundation"));
   EXPECT_FALSE(none.at("quantities").contains("foundation_damp_proof"));
   EXPECT_FALSE(none.at("quantities").contains("foundation_earth_fill"));
 }
@@ -251,4 +257,25 @@ TEST_F(Houses6b, AWallBetweenAHouseAndItsLeanToStaysUnderTheMainRoof) {
   ok("fit_walls_to_roof", {{"roof", lean}, {"walls", {wall}}});  // named: still not up through the main roof
   EXPECT_LT(top(), plate + 100);
   EXPECT_EQ(m.wallsUnderRoof(main).size(), 1u);  // and the main roof takes it back
+}
+
+// C-5: the h of the period typed into the wall quantity (T = h x 0.03) was printed beside elevations that said another 最高の高さ.
+TEST_F(Houses6b, AWallQuantityHeightThatIsNotTheModelsIsTold) {
+  ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", 0}}, {{"name", "1FL"}, {"elevation", 500}}}}});
+  ok("create_wall", {{"points", json::array({{0, 0}, {0, 4 * M}, {6 * M, 4 * M}, {6 * M, 0}, {0, 0}})}, {"type", "exterior_siding"}, {"height", 2700}, {"base", 500}});
+  ok("create_roof", {{"outline", {{0, 0}, {6 * M, 0}, {6 * M, 4 * M}, {0, 4 * M}}}, {"kind", "gable"}, {"height", 3200}, {"pitch", 4}, {"eave", 600}});
+  const auto measured = shadowMeasure(m.document());
+  ASSERT_TRUE(measured.known && measured.heightMm);
+  const auto said = [&](double h) {
+    ok("set_wall_calculation", {{"inputs", {{"height_m", h}, {"co_designated", false}, {"wind_coefficient_cm_m2", 50}, {"input_basis", "計算テストの仮の値"},
+                                             {"floors", {{{"id", "1"}, {"name", "1階"}, {"area_m2", 19.87}, {"weight_kn", 50}, {"wind_x_m2", 5}, {"wind_y_m2", 5},
+                                                          {"walls_complete", true}, {"plan", {{"x", {0, 6 * M}}, {"y", {0, 4 * M}}}}}}},
+                                             {"walls", json::array({{{"id", "a"}, {"floor", "1"}, {"direction", "X"}, {"spec", "brace_45x90"}, {"start", {0, 0}}, {"end", {M, 0}},
+                                                                     {"height_mm", 2700}, {"verified", true}}})}}}});
+    return ok("check_wall_quantity").dump();
+  };
+  const double right = *measured.heightMm / 1000;
+  EXPECT_FALSE(has(said(right), "モデルの最高の高さは")) << said(right);
+  const std::string wrong = said(right - 0.27);
+  EXPECT_TRUE(has(wrong, "モデルの最高の高さは")) << wrong;
 }

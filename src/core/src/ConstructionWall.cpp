@@ -1,5 +1,6 @@
 #include "sbr/ConstructionWall.h"
 #include "sbr/doc/Loads.h"
+#include "sbr/doc/ShadowRegulation.h"  // lane houses6b (C-5): the model's 最高の高さ
 #include "sbr/doc/SeismicLoad.h"  // lane wallsafe1: the storeys left out of the weight
 #include "sbr/doc/AtticStorage.h"  // docs/lanes/rebarloft.md
 #include "sbr/doc/BeamCheck.h"  // lane colsize: 告示1452号 rows for the 柱の小径 Fc
@@ -1453,6 +1454,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
     const bool roundUp = lwOptions.value("round_up", false), performanceArea = lwOptions.value("performance_area", false),
                snowOption = lwOptions.value("snow", false);
     std::vector<double> modelAreaOf(floors.size(), -1.0), voidOf(floors.size(), 0.0);
+    std::optional<doc::ShadowMeasure> modelHeight;  // lane houses6b (C-5): the 最高の高さ, measured once
     std::vector<std::optional<double>> ownOf(floors.size()), sumOf(floors.size());  // the model's w and Σw (kN)
     std::vector<json> ownParts(floors.size(), json::array()), ownMissing(floors.size(), json::array());
     json modelLoads;
@@ -1614,6 +1616,15 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
             lines.push_back(line);
             std::snprintf(line, sizeof line, "T = h(0.02 + 0.01α) = %.3f × 0.03 = %.3f 秒（同告示 第二。α = 1：柱・はりの大部分が木造）", h, period);
             lines.push_back(line);
+            // Lane houses6b (C-5): h is typed, the elevations' 最高の高さ is the model's: two figures on one set are told.
+            if (i == 0) {
+              if (!modelHeight) modelHeight = doc::shadowMeasure(d);
+              if (modelHeight->known && modelHeight->heightMm && *modelHeight->heightMm > 0 && std::abs(*modelHeight->heightMm / 1000 - h) > 0.01) {
+                std::snprintf(line, sizeof line, "要確認：h は入力の %.3f m です。モデルの最高の高さは %.3f m（%sから）で、違います（height_m を直すか、違う理由を確かめる）", h,
+                              *modelHeight->heightMm / 1000, modelHeight->groundName.c_str());
+                lines.push_back(line);
+              }
+            }
             std::snprintf(line, sizeof line, "Ai = 1 + (1/√αi − αi) × 2T/(1 + 3T) = %.3f", ai);
             lines.push_back(line);
             std::snprintf(line, sizeof line, "C0 = %.1f（令第88条第2項%s）", co, in.at("co_designated").get<bool>() ? "ただし書の区域" : "");

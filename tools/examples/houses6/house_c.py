@@ -27,7 +27,6 @@ FL1 = TOP + 20 + 120 + 24 + 12     # パッキン 20＋土台 120＋合板 24＋
 FL2 = FL1 + 2900
 PLATE = FL2 + 2700
 PITCH = 10
-HEIGHT = PLATE + D // 2 * PITCH // 10
 FROST = 700
 SITE = [[-3000, -5000], [14000, -5000], [14000, 10500], [-3000, 10500]]
 OUT = [[0, 0], [W, 0], [W, D], [0, D]]
@@ -212,7 +211,8 @@ def structure():
         call("make_porch", {"at": [p(7), 0], "width": 1820, "depth": 1200, "canopy": {"depth": 900, "extra": 300}, "finish": "300角タイル"}, save="porch"),
         call("structure_assist", {"brief": True}, save="sa"),
         call("set_wall_calculation", {"inputs": {
-            "height_m": round((HEIGHT + 150) / 1000, 2), "co_designated": False, "wind_coefficient_cm_m2": 50, "input_basis": F,
+            "height_m": 9.565,  # 立面図の最高の高さ（地盤面から）
+            "co_designated": False, "wind_coefficient_cm_m2": 50, "input_basis": F,
             "floors": [{"id": f"{n}F", "name": f"{n}階", "wind_x_m2": f"$sa.suggested_wall_floors.{n - 1}.wind_x_m2",
                         "wind_y_m2": f"$sa.suggested_wall_floors.{n - 1}.wind_y_m2", "plan": f"$sa.suggested_wall_floors.{n - 1}.plan", "walls_complete": True}
                        for n in (1, 2)]}}, save="wq"),

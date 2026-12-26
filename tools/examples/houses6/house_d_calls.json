@@ -1952,7 +1952,7 @@
   "tool": "set_wall_calculation",
   "args": {
    "inputs": {
-    "height_m": 5.53,
+    "height_m": 5.796,
     "co_designated": false,
     "wind_coefficient_cm_m2": 50,
     "input_basis": "架空の例題（家 D・houses6b）の前提",

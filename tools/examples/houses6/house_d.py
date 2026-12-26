@@ -26,7 +26,6 @@ W, D = p(18), p(10)
 TOP = 400
 FL1 = TOP + 20 + 105 + 24 + 12
 PLATE, LEAN_Z = FL1 + 3000, FL1 + 2200
-HEIGHT = PLATE + D // 2 * 4 // 10
 GARAGE_Z = 100
 SITE = [[-3500, -6000], [20500, -6000], [20500, 16000], [-3500, 16000]]
 MAIN = [[0, 0], [W, 0], [W, D], [0, D]]
@@ -191,7 +190,8 @@ def structure():
         call("make_porch", {"at": [p(12.5), 0], "width": 2730, "depth": 1500, "canopy": {"depth": 950, "extra": 200}, "finish": "300角タイル"}, save="porch"),
         call("structure_assist", {"brief": True}, save="sa"),
         call("set_wall_calculation", {"inputs": {
-            "height_m": round((HEIGHT + 150) / 1000, 2), "co_designated": False, "wind_coefficient_cm_m2": 50, "input_basis": F,
+            "height_m": 5.796,  # 立面図の最高の高さ（地盤面から）
+            "co_designated": False, "wind_coefficient_cm_m2": 50, "input_basis": F,
             "floors": [{"id": "1F", "name": "1階", "wind_x_m2": "$sa.suggested_wall_floors.0.wind_x_m2", "wind_y_m2": "$sa.suggested_wall_floors.0.wind_y_m2",
                         "plan": "$sa.suggested_wall_floors.0.plan", "walls_complete": True}]}}, save="wq"),
         call("add_bearing_walls", {"walls": walls, "preview": True, "brief": True}, save="bw"),

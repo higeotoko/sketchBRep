@@ -944,7 +944,7 @@ std::optional<draw::View> foundationDetailView(const Document& document) {
     if (const double damp = std::min(dampProofOf(in), sh); damp > 0) {  // lane drawreview5: the 防湿コンクリート on the footing, inside
       const double at = base + dampProofRaise(in, base);  // lane houses6b (C-4): laid higher than the footing, on a fill
       concrete({P(sw / 2, at), P(fw / 2 + 175, at), P(fw / 2 + 175, at + damp), P(sw / 2, at + damp)});
-      view.bracingMarks.push_back({P(fw / 2 + 60, at + damp / 2), "防湿コンクリート（土間） " + mm(damp), 2.5});
+      view.bracingMarks.push_back({P(fw / 2 + 60, at + damp / 2), "防湿コンクリート（土間） " + mm(damp) + (at - base > 1.0 ? "（下は埋め戻し）" : ""), 2.5});
       view.bracingMarks.back().area = true;
     }
   }
