@@ -117,7 +117,11 @@ TEST_F(StepCrawl1, OneIsOpened) {
     EXPECT_NEAR(p.at("form_more_m2").get<double>(), (2 * 0.3 + 0.6) * 0.15, 1e-6);
     const auto deep = deepFoundations(m.document()).at(0);
     EXPECT_NEAR(p.at("z0").get<double>(), deep.baseZ + deep.depth + 50, 1e-6);
-    EXPECT_EQ(p.at("zones"), json::array({0, 1}) == p.at("zones") ? json::array({0, 1}) : json::array({1, 0}));
+    EXPECT_EQ(p.at("zones").at(0).get<int>() + p.at("zones").at(1).get<int>(), 1);  // the place and the usual underfloor
+    // The guide for a stem without a step is not laid on it.
+    const json guide = ok("check_foundation").at("plans").at(0).at("passage_checks").at(0);
+    EXPECT_EQ(guide.at("status"), "undecided") << guide.dump();
+    EXPECT_EQ(guide.at("items").size(), 1u);
     const auto under = underfloorReach(m.document());
     EXPECT_EQ(under.parts.size(), 1u);  // one underfloor now
     ASSERT_EQ(under.ways.size(), 1u);

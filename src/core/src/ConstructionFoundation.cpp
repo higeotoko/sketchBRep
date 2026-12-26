@@ -1472,9 +1472,9 @@ void passageChecks(const Document& d, Sources& plan) {
     row["width"]=p.width;
     if (span) row["span_mm"]=std::round(*span);
     if (near) row["near_mm"]=std::round(*near);
-    if (p.step) {  // lane stepcrawl1: the guide's example is a stem with the same ground on both sides
-      row["items"].push_back({{"item","段差の壁"},{"status","undecided"},{"text","図3-35 は段差の無い立上りの例です。段差の壁（土を受ける壁）の開口の補強は、構造計算で決めます"}});
-      if (row["status"]=="ok") row["status"]="undecided";
+    if (p.step) {  // lane stepcrawl1: the guide's example is a stem with the same ground on both sides: not laid on this one
+      row["items"]=json::array(); row.erase("fix"); row["status"]="undecided";
+      row["items"].push_back({{"item","段差の壁"},{"status","undecided"},{"text","図3-35 は段差の無い立上りの例なので、当てはめていません。段差の壁（土を受ける壁）の開口の補強は、構造計算で決めます"}});
       row["step"]=true;
     }
     for (const auto& a : plan.autoRows)

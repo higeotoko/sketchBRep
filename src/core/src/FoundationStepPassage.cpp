@@ -265,7 +265,7 @@ std::optional<draw::View> stepPassageDetailView(const Document& document) {
         shortOf = shortOf || rise < a - 1;
         poly(Pen::Visible, {P(side * (w + a), edge + s * (cover - a)), P(side * (w - rise), edge + s * (cover + rise))}, false);
       }
-    name(P(-w - a / 2, o1 + cover - a / 2),
+    name(P(-w - a / 2, o0 - cover + a / 2),
          "斜め筋 " + (rf.contains("corner") ? "計 " + std::to_string(rf.at("corner").get<int>()) + "-" : std::string()) + rf.at("diagonal").get<std::string>() + "（定着 " + whole(anchorage) + "）", false);
     if (!rf.contains("corner")) open.push_back("斜め筋の本数");
     if (shortOf) view.calculationNotes.push_back("要確認：斜め筋の定着 " + whole(anchorage) + " mm は、開口の上か下に残るコンクリートの中に 45° のままでは入りません（入る所までを描いています。納まりは設計で決めます）。");
@@ -276,7 +276,7 @@ std::optional<draw::View> stepPassageDetailView(const Document& document) {
       const int n = side.at("count").get<int>();
       for (int k = 0; k < n; ++k)
         for (const double s : {-1.0, 1.0}) poly(Pen::Visible, {P(s * (w + cover + 100.0 * k), std::max(0.0, o0 - 200)), P(s * (w + cover + 100.0 * k), std::min(top - cover, o1 + 200))}, false);
-      if (n) name(P(w + cover, (o0 + o1) / 2), "脇の縦筋 片側 " + std::to_string(n) + "-" + side.at("bar").get<std::string>(), false);
+      if (n) name(P(-w - cover, (o0 + o1) / 2), "脇の縦筋 片側 " + std::to_string(n) + "-" + side.at("bar").get<std::string>(), false);
     } else open.push_back("脇の縦筋の本数");
   } else open.push_back("脇の縦筋");
   std::string words;
