@@ -1,3 +1,4 @@
+#include "sbr/ConstructionRoofParts.h"  // lane roofmat1
 #include "sbr/ConstructionGuide.h"
 #include "Tools.h"
 #include "FurnishingTool.h"  // lane furniture1
@@ -454,6 +455,20 @@ void SelectTool::mousePress(const ToolEvent& e) {
   // Groups and components are picked as a whole, like SketchUp.
   // Locked ones too: selected whole (shown red), never their faces or edges.
   const doc::Object* addressedObject = document.find(addressed);
+  // Lane roofmat1: a frame's 野地板・鼻隠し・けらばの腕木 pressed in the 3D is picked itself, so the fields of its 材料 are there at once; pressed
+  // again, the whole frame, as any other member of it is.
+  if (mode == Mode::Replace && !(e.modifiers & Qt::AltModifier) && !host_.viewport().planCut() && owner && addressed != picked->objectId && addressedObject &&
+      !addressedObject->locked && !owner->locked) {
+    const auto kind = owner->attributes.find("kind"), key = owner->attributes.find("frame_key");
+    if (kind != owner->attributes.end() && key != owner->attributes.end() && !construction::roofOfFramePart(key->second).empty() &&
+        (kind->second == "roof_sheathing" || kind->second == "fascia" || kind->second == "verge_arm") &&
+        host_.wholeSelection() != std::vector<doc::ObjectId>{picked->objectId}) {
+      apply({}, {picked->objectId}, mode);
+      host_.setStatus(QObject::tr("%1を選びました。材料・厚さ・仕上げ・留め方は右の属性で入れます（もう一度クリックすると架構の全体）")
+                          .arg(kind->second == "fascia" ? QObject::tr("鼻隠し") : kind->second == "verge_arm" ? QObject::tr("けらばの腕木") : QObject::tr("野地板")));
+      return;
+    }
+  }
   if (addressed != picked->objectId || (owner && owner->kind() == doc::ObjectKind::Instance) ||
       (addressedObject && addressedObject->locked)) {
     apply({}, {addressed}, mode);

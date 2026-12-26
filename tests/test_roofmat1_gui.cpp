@@ -13,6 +13,7 @@
 #include <set>
 #include "AiBridge.h"
 #include "MainWindow.h"
+#include "Viewport.h"
 #include "sbr/ConstructionRoofParts.h"
 #include "sbr/doc/Modeler.h"
 using namespace sbr;
@@ -148,6 +149,45 @@ class RoofMat1Gui : public QObject {
     QCOMPARE(said(w, h.upper, "fascia", "part_material"), Set{""});
     QCOMPARE(said(w, h.lower, "fascia", "part_finish"), Set{""});
     QCOMPARE(said(w, h.lower, "fascia", "part_material"), Set{"sugi"});
+  }
+
+  // A click in the 3D itself, one: the 鼻隠し; the 野地板 with the roof over it hidden.
+  void clickedInThe3D() {
+    app::MainWindow w;
+    w.resize(1600, 950);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    const House h = twoRoofs(w);
+    w.activateTool(app::MainWindow::ToolId::Select);
+    const auto click = [&](const char* role, app::Viewport::StandardView view) {
+      double x0, y0, z0, x1, y1, z1, best = -1e300;
+      gp_Pnt at;
+      std::string found;
+      for (const auto& o : w.modeler().document().objects()) {  // the one farthest north that runs along it, in sight from there
+        if (!o.attributes.count("frame_key") || !o.attributes.count("kind") || o.attributes.at("kind") != role) continue;
+        w.modeler().document().worldBounds(o).Get(x0, y0, z0, x1, y1, z1);
+        if (x1 - x0 > 1000 && y1 > best) best = y1, found = o.id, at = gp_Pnt((x0 + x1) / 2 + 100, view == app::Viewport::StandardView::Top ? (y0 + y1) / 2 : y1, (z0 + z1) / 2);
+      }
+      w.viewport().setStandardView(view);
+      QTest::qWait(300);
+      w.viewport().fitObjects({found});
+      QTest::qWait(600);
+      w.viewport().syncNow();
+      run(w, "ui_view_click", {{"at", {at.X(), at.Y(), at.Z()}}});
+      QTest::qWait(400);
+      auto* title = w.findChild<QLabel*>(QStringLiteral("roofMemberTitle"));
+      return title ? title->text() : w.statusText();
+    };
+    QString said = click("fascia", app::Viewport::StandardView::Back);
+    QVERIFY2(said.contains(QStringLiteral("鼻隠し")), qPrintable(said));
+    QCOMPARE(w.wholeSelection().size(), std::size_t(1));
+    QVERIFY(w.modeler().document().find(w.wholeSelection().front())->attributes.count("frame_key"));
+    click("fascia", app::Viewport::StandardView::Back);  // again: the frame
+    QVERIFY(!w.findChild<QLabel*>(QStringLiteral("roofMemberTitle")));
+    QVERIFY(w.modeler().document().find(w.wholeSelection().front())->parent.empty());
+    run(w, "set_visible", {{"ids", json::array({h.lower, h.upper})}, {"visible", false}});
+    said = click("roof_sheathing", app::Viewport::StandardView::Top);
+    QVERIFY2(said.contains(QStringLiteral("野地板")), qPrintable(said));
   }
 
   void theWindow() {
