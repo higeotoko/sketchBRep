@@ -3998,7 +3998,7 @@ struct Plan {
                 if (k < inputs["floor_openings"].size()) inputs["floor_openings"][k] = all[k];
                 taken[n] = to;
                 note["moved"] = true;
-                warnings.push_back("階段「" + h.name + "」が動いたので、その上の床の開口を " + grid.x.at(to.x0).name + "〜" + grid.x.at(to.x1).name + "・" +
+                warnings.push_back("階段「" + h.name + "」か通り芯が動いたので、その上の床の開口を " + grid.x.at(to.x0).name + "〜" + grid.x.at(to.x1).name + "・" +
                                    grid.y.at(to.y0).name + "〜" + grid.y.at(to.y1).name + " へ移しました。");
               }
             }
@@ -4123,7 +4123,8 @@ struct Plan {
     mergedBeams[own].insert(all.begin(), all.end());
   }
   // A beam edited by hand is kept as it is: it takes no other in, and none takes it in (both kept: neither is made here).
-  bool mayMerge(const std::string& a, const std::string& b) const { return keptKeys.count(a) == keptKeys.count(b); }
+  bool mergeNone = false;  // a plan made only to see where each part stands
+  bool mayMerge(const std::string& a, const std::string& b) const { return !mergeNone && keptKeys.count(a) == keptKeys.count(b); }
   void throughAtOpeningEdge(const gp_Pnt& a, const gp_Pnt& b, const std::string& ref, const std::string& stage) {
     const bool alongX = std::abs(b.Y() - a.Y()) < 1e-6;
     const auto on = [&](const gp_Pnt& p) { return alongX ? p.X() : p.Y(); };
@@ -10347,6 +10348,37 @@ json linesNow(const json& given, const construction::AxisMoves& x, const constru
   }
   return out;
 }
+// Lane framefix1: where a part was planned, seen from the grid lines ([line] on it, or [line, mm past it, mm to the next]), kept in
+// the frame's record by its key (part_places): a part edited or deleted by hand is remembered by its key alone, which another part
+// has once a line is added or taken away. [role, stage, x0, y0, z0, x1, y1, z1].
+json placeOnLines(double v, const std::vector<GridAxis>& axes) {
+  int i = 0;
+  while (i + 1 < static_cast<int>(axes.size()) && axes[static_cast<std::size_t>(i + 1)].offset <= v + 1) ++i;
+  const double past = v - axes[static_cast<std::size_t>(i)].offset;
+  if (std::abs(past) <= 1) return json::array({i});
+  const double rest = i + 1 < static_cast<int>(axes.size()) ? axes[static_cast<std::size_t>(i + 1)].offset - v : 0;
+  return json::array({i, std::llround(past), std::llround(rest)});
+}
+std::optional<double> placeNow(const json& at, const construction::AxisMoves& m) {
+  const auto line = [&](int i) -> std::optional<double> {
+    if (i < 0 || i >= static_cast<int>(m.to.size()) || m.to[static_cast<std::size_t>(i)] < 0) return std::nullopt;
+    return m.now[static_cast<std::size_t>(m.to[static_cast<std::size_t>(i)])];
+  };
+  const int i = at[0];
+  const auto low = line(i);
+  if (at.size() == 1) return low;
+  const double past = at[1], rest = at[2];
+  const auto high = past > 0 && rest > 0 ? line(i + 1) : std::nullopt;
+  if (low && high) return *low + past * (*high - *low) / (past + rest);
+  if (low) return *low + past;
+  if (high) return *high - rest;
+  return std::nullopt;
+}
+json partPlace(const Piece& p, const GridSpec& grid) {
+  const auto x = [&](double v) { return placeOnLines(v, grid.x); };
+  const auto y = [&](double v) { return placeOnLines(v, grid.y); };
+  return json::array({p.role, p.stage, x(p.from.X()), y(p.from.Y()), std::llround(p.from.Z()), x(p.to.X()), y(p.to.Y()), std::llround(p.to.Z())});
+}
 thread_local bool tSectionsPlaced = false;  // generateFrame() called by itself with member_sections under the parts' keys now
 }  // namespace
 
@@ -10499,6 +10531,9 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
     // and what stood on a line moved has gone with it already). What the inputs kept say by a line's number (a brace from [6, 0] to
     // [8, 0]) goes to that line's number now: it stood a bay beside without a word.
     construction::AxisMoves movesX, movesY;
+    std::map<std::string, std::string> keptMoves;  // lane framefix1: the keys of the parts kept or deleted by hand, before -> now
+    std::set<std::string> unplaced;                // of those, the ones with no place now (a line gone)
+    bool keptByPlace = false;
     plan.gridKnown = [&] {
       const ObjectId was = previous.contains("grid") && previous["grid"].is_string() ? previous["grid"].get<std::string>() : ObjectId();
       if (!was.empty() && was == plan.gridId) {
@@ -10544,6 +10579,98 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       }
       if (!without.empty())
         plan.warnings.push_back("要確認：通り芯が無くなったので、その通り芯で入れてあった " + without + "を外しました（ほかの通り芯には移していません）。");
+      // Lane framefix1: the parts edited or deleted by hand, by the keys those places have now: a plan with nothing kept says them.
+      const json places = previous.value("part_places", json::object());
+      if (skipKeys.empty() || places.empty() || movesX.was.empty() || movesY.was.empty() || (movesX.sameLines() && movesY.sameLines())) return;
+      Plan bare(*this, args, name, oldRoot != nullptr);
+      bare.gridKnown = [&] { bare.inputs = plan.inputs; };
+      bare.stairHolesBefore = plan.stairHolesBefore;
+      bare.mergeNone = true;
+      bare.build();
+      std::vector<construction::PartPlace> stood, stands;
+      std::set<std::string> keysNowHere;
+      for (const auto& p : bare.pieces) {
+        keysNowHere.insert(p.key);
+        stands.push_back({p.role, p.stage, p.key, p.from, p.to});
+      }
+      // A fitting has no place of its own in the record: it goes with its member (its key begins with the member's).
+      std::map<std::string, std::string> ownerOf;
+      std::set<std::string> looked;
+      for (const auto& key : skipKeys) {
+        std::string owner = key;
+        while (!places.contains(owner) && owner.find('/') != std::string::npos) owner.resize(owner.rfind('/'));
+        if (!places.contains(owner)) continue;
+        ownerOf[key] = owner;
+        if (!looked.insert(owner).second) continue;
+        const json& at = places.at(owner);
+        const auto x0 = placeNow(at[2], movesX), y0 = placeNow(at[3], movesY), x1 = placeNow(at[5], movesX), y1 = placeNow(at[6], movesY);
+        if (x0 && y0 && x1 && y1) stood.push_back({at[0], at[1], owner, gp_Pnt(*x0, *y0, at[4].get<double>()), gp_Pnt(*x1, *y1, at[7].get<double>())});
+      }
+      const auto found = construction::sameParts(stood, stands, construction::AxisMoves(), construction::AxisMoves());
+      std::map<std::string, std::vector<std::string>> standsFor;  // the key before -> the keys now, its own first
+      for (std::size_t j = 0; j < stands.size(); ++j)
+        if (found[j] >= 0) standsFor[stood[static_cast<std::size_t>(found[j])].key].push_back(stands[j].key);
+      for (std::size_t j = 0; j < stands.size(); ++j) {  // one cut in two by a new line: both
+        if (found[j] >= 0) continue;
+        for (const auto& w : stood) {
+          const auto on = [&](const gp_Pnt& p) { return std::abs(w.a.Distance(p) + p.Distance(w.b) - w.a.Distance(w.b)) < 0.5; };
+          if (w.role != stands[j].role || w.stage != stands[j].stage || w.a.Distance(w.b) < 50 || stands[j].a.Distance(stands[j].b) < 50 || !on(stands[j].a) || !on(stands[j].b)) continue;
+          standsFor[w.key].push_back(stands[j].key);
+          break;
+        }
+      }
+      std::set<std::string> skipNow;
+      std::map<std::string, std::string> kindsNow;
+      std::map<std::string, std::set<std::string>> mergedNow;
+      const auto alone = [&](const std::string& key) {  // no place now: not to stand in the way of the part that has its key
+        if (!keysNowHere.count(key)) return key;
+        std::string own = key + "/kept";
+        while (keysNowHere.count(own) || skipKeys.count(own) || skipNow.count(own)) own += "+";
+        return own;
+      };
+      std::set<std::string> within;  // in a beam made of several, whose place is all of it
+      for (const auto& [key, others] : plan.mergedBeams)
+        for (const auto& other : others)
+          if (!places.contains(other)) within.insert(other);
+      for (const auto& key : skipKeys) {
+        if (within.count(key)) continue;
+        const auto owner = ownerOf.find(key);
+        if (owner != ownerOf.end() && owner->second != key) {
+          const auto of = standsFor.find(owner->second);
+          const std::string to = of == standsFor.end() ? alone(key) : of->second.front() + key.substr(owner->second.size());
+          if (of == standsFor.end()) unplaced.insert(key);
+          if (to != key) keptMoves[key] = to;
+          skipNow.insert(to);
+          if (const auto kind = keptKinds.find(key); kind != keptKinds.end()) kindsNow[to] = kind->second;
+          continue;
+        }
+        const auto it = standsFor.find(key);
+        const std::string first = it == standsFor.end() ? alone(key) : it->second.front();
+        if (it == standsFor.end()) unplaced.insert(key);
+        if (first != key) keptMoves[key] = first;
+        skipNow.insert(first);
+        if (it != standsFor.end()) {
+          skipNow.insert(it->second.begin(), it->second.end());
+          if (it->second.size() > 1) mergedNow[first].insert(it->second.begin() + 1, it->second.end());
+        }
+        if (const auto kind = keptKinds.find(key); kind != keptKinds.end()) kindsNow[first] = kind->second;
+      }
+      const auto moved = [&](const std::string& key) { const auto it = keptMoves.find(key); return it == keptMoves.end() ? key : it->second; };
+      for (const auto& [key, others] : plan.mergedBeams)
+        for (const auto& other : others) {
+          if (within.count(other)) continue;
+          mergedNow[moved(key)].insert(moved(other));
+          if (const auto rest = mergedNow.find(moved(other)); rest != mergedNow.end() && moved(other) != moved(key)) {
+            mergedNow[moved(key)].insert(rest->second.begin(), rest->second.end());
+            mergedNow.erase(moved(other));
+          }
+        }
+      keptByPlace = true;
+      skipKeys = std::move(skipNow);
+      keptKinds = std::move(kindsNow);
+      plan.keptKeys = skipKeys;
+      plan.keptKinds = keptKinds;
+      plan.mergedBeams = plan.mergedBefore = std::move(mergedNow);
     };
     plan.build();
     plan.openingConflicts(skipKeys);
@@ -10648,6 +10775,8 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
       const ObjectId retained = group("手編集（保持）");
       for (const auto& id : keep) {
         Object o = *document_.find(id);
+        if (const auto key = o.attributes.find("frame_key"); key != o.attributes.end())  // lane framefix1: the key its place has now
+          if (const auto to = keptMoves.find(key->second); to != keptMoves.end()) key->second = to->second;
         if (!keep.count(o.parent)) {
           o.transform = intoRoot * document_.worldTransform(o);
           o.parent = retained;
@@ -10953,6 +11082,7 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
         hosts[o.id] = n;
         if (was[i].key != now[n].key) keyMoves[was[i].key] = now[n].key;
       }
+      for (const auto& [before, after] : keptMoves) keyMoves[before] = after;  // lane framefix1
       endedIn();
       for (const auto& [n, row] : allocated) allocation[created[firstPart + n].id] = row;
       std::set<ObjectId> gone;
@@ -11053,7 +11183,13 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
         lost = {{"selections", selections}, {"followers", loose}};
         plan.warnings.push_back("作り直しで無くなった部材があるので、" + words + "が部材から外れました（ほかの部材には移していません）。選び直し・付け直しをします。");
       }
-      if (!skipKeys.empty() && !(movesX.sameLines() && movesY.sameLines()) && !movesX.was.empty())
+      if (keptByPlace && !unplaced.empty()) {
+        std::string names;
+        for (const auto& key : unplaced) names += (names.empty() ? "" : "、") + key;
+        plan.warnings.push_back("要確認：通り芯が増えたか減ったかして、手で直した・消した部材のうち " + std::to_string(unplaced.size()) + " 個（" + names +
+                                "）は、元の場所が今の計画にありません。直した部材はそのまま残し、周りの部材は計画どおりに作りました。重なりを確かめます。");
+      }
+      if (!keptByPlace && !skipKeys.empty() && !(movesX.sameLines() && movesY.sameLines()) && !movesX.was.empty())
         plan.warnings.push_back("要確認：通り芯が増えたか減ったかしました。手で直した・消した部材 " + std::to_string(skipKeys.size()) +
                                 " 個は、前の通り芯の番号で覚えているので、近くの部材と重なるか、部材が抜けていないかを確かめます。");
       resultParts = {{"kept", hosts.size()}, {"new", stands.size() - hosts.size()}, {"gone", gone.size()}};
@@ -11084,6 +11220,16 @@ Result<std::string> Modeler::generateFrame(const std::string& text) {
         followed.push_back({r.fit, level, plan.height(level), r.nobori});
       }
       manifest["roofs_followed"] = construction::roofsFollowed(document_, followed, plan.roofPartsChoice(), intoRoot * plan.gridWorld);
+    }
+    {  // lane framefix1: where each part was planned, those kept or deleted by hand too
+      json places = json::object();
+      const json before = previous.value("part_places", json::object());
+      for (const auto& p : plan.pieces)
+        if (p.hardware.empty()) places[p.key] = partPlace(p, plan.grid);
+      if (movesX.sameLines() && movesY.sameLines())
+        for (const auto& key : skipKeys)
+          if (!places.contains(key) && before.contains(key)) places[key] = before.at(key);
+      manifest["part_places"] = places;
     }
     if (!plan.stairHoles.empty()) manifest["stair_holes"] = plan.stairHolesNote();  // lane framefix1
     if (!plan.mergedBeams.empty()) manifest["merged_beams"] = plan.mergedBeams;  // lane framefix1

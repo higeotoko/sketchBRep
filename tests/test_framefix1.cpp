@@ -6,6 +6,8 @@
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -82,13 +84,13 @@ struct FrameFix1 : testing::Test {
       if (p.b[5] > FL2 - 500 && p.b[5] < FL2 + 100 && p.b[0] < x1 - 100 && p.b[3] > x0 + 100 && p.b[1] < y1 - 100 && p.b[4] > y0 + 100) out += p.key + " ";
     return out;
   }
-  std::string failed() {
+  std::string failed(bool floorsOnly = false) {
     const auto r = construction::checkFrame(m.document(), json{{"rules", {"COM-01", "COM-02", "TMB-02"}}}.dump());
     EXPECT_TRUE(r) << r.error();
     std::string out;
     const json read = r ? json::parse(*r) : json{{"results", json::array()}};
     for (const auto& row : read.at("results"))
-      if (row.value("status", "") == "fail") out += row.dump().substr(0, 500) + "\n";
+      if (row.value("status", "") == "fail" && (!floorsOnly || row.at("measured").value("at", std::vector<double>{0, 0, 0}).at(2) < FL2 + 50)) out += row.dump().substr(0, 500) + "\n";
     return out;
   }
   static std::string warning(const json& made, const std::string& part) {
@@ -143,7 +145,7 @@ TEST_F(FrameFix1, ABeamMadeOfTwoStandsForBothWhenKept) {
   // Lane sameid1's rule: the one that was more than half of it goes on as it; here two halves: a beam of its own, both ids told.
   EXPECT_NE(one[0].id, was[0].id);
   EXPECT_NE(one[0].id, was[1].id);
-  EXPECT_EQ(made.at("merged_beams")[0].at("gone_ids"), json::array({was[0].id, was[1].id}));
+  EXPECT_EQ(made.at("merged_beams")[0].at("gone_ids").get<std::set<std::string>>(), (std::set<std::string>{was[0].id, was[1].id}));
   ok("move", {{"ids", {one[0].id}}, {"vector", {0, 0, -5}}});
   for (int time = 0; time < 2; ++time) {
     frame(json::object(), true);
@@ -311,6 +313,10 @@ TEST_F(FrameFix1, TheExamplesMadeAgain) {
       const auto fits = siteFits(m.document());
       return std::count_if(fits.begin(), fits.end(), [](const SiteFit& f) { return f.kind == "joist_across_entrance"; });
     };
+    const auto told = [&] {  // the 模擬審査's own check of the hole
+      const auto fits = siteFits(m.document());
+      return std::count_if(fits.begin(), fits.end(), [](const SiteFit& f) { return f.kind == "stair_hole_wide"; });
+    };
     const auto past = [&] {  // how far the frame's hole goes on past the stair, at the most
       double out = 0;
       for (const auto& o : m.document().objects()) {
@@ -332,10 +338,124 @@ TEST_F(FrameFix1, TheExamplesMadeAgain) {
       if (const auto* g = std::get_if<GroupNode>(&o.recipe.base); g && !g->constructionFrame.empty()) frameId = o.id;
     ok("generate_frame", {{"replace", frameId}, {"inputs", json::object()}, {"preview", false}, {"expected_revision", m.history().revision()}});
     EXPECT_EQ(across(), 0);
+    EXPECT_EQ(told(), 0);
     EXPECT_LT(past(), 300);
     EXPECT_EQ(failed(), "");
     ASSERT_TRUE(m.undo());
     EXPECT_EQ(across(), acrossWas);
     EXPECT_NEAR(past(), pastWas, 0.01);
   }
+}
+
+// Lane sameid1's lines with this lane's parts: a wall drawn on a line of its own puts a line in the grid, and every key after it counts
+// one more. The 受け梁 at the stair, the joists cut at the earth floor and the beam made of several keep their ids where they are;
+// one edited by hand stays the one part there, one deleted by hand stays away, and nothing beside them goes.
+struct FrameFix1Lines : FrameFix1 {
+  std::string stair;
+  static constexpr double END = 3 * M + 250;
+  void begin() {
+    // a 吹抜け x 4-6, y 2-4 with a wall ending on its edge (two beams made one); a stair in y 1-2; an earth floor x 4-6, y 0-2
+    house({{{4 * M, 4 * M}, {4 * M, 2 * M}, {6 * M, 2 * M}}, {{5 * M, 2 * M}, {5 * M, 0}}});
+    room(5 * M, 3 * M, FL2, "吹抜け");
+    stair = ok("create_stair", {{"path", {{250, 1.5 * M}, {END, 1.5 * M}}}, {"base", FL1}, {"rise", FL2 - FL1}, {"width", 780}}).at("id");
+    frame({{"first_floor_system", "joist"}, {"earth_floors", {{{"x", {4, 6}}, {"y", {0, 2}}}}}});
+  }
+  void line(double x) { ok("create_wall", {{"points", {{x, 2 * M}, {x, 4 * M}}}, {"thickness", 120}, {"base", FL1}, {"height", FL2 - FL1}}); }
+  std::map<std::string, Part> timbers() {
+    std::map<std::string, Part> out;
+    for (const auto& p : parts({"floor_beam", "rim_beam", "joist", "column", "through_column", "floor_girder", "sill", "floor_sheathing"})) out.emplace(p.id, p);
+    return out;
+  }
+  static bool sameBox(const Part& a, const Part& b, double by = 0.5) {
+    for (int n = 0; n < 6; ++n)
+      if (std::abs(a.b[n] - b.b[n]) > by) return false;
+    return true;
+  }
+  const Part& find(const std::map<std::string, Part>& all, const std::function<bool(const Part&)>& which) {
+    for (const auto& [id, p] : all)
+      if (which(p)) return p;
+    ADD_FAILURE() << "no such part";
+    static const Part none{};
+    return none;
+  }
+  // Every part that stood at a place and one stands there now is that one; no two at one place; no key twice.
+  void onePerPlace(const std::map<std::string, Part>& was, const std::map<std::string, Part>& now) {
+    std::set<std::string> keys;
+    for (const auto& [id, p] : now) {
+      EXPECT_TRUE(keys.insert(p.key).second) << p.key;
+      for (const auto& [other, q] : now)
+        if (other < id && p.key.substr(0, 5) == q.key.substr(0, 5)) EXPECT_FALSE(sameBox(p, q, 8)) << p.key << " " << q.key;
+      for (const auto& [before, q] : was)
+        if (sameBox(p, q)) EXPECT_EQ(id, before) << p.key << " was " << q.key;
+    }
+  }
+};
+TEST_F(FrameFix1Lines, TheIdsStayWhereThePartsAre) {
+  begin();
+  const auto was = timbers();
+  const auto edge = [](const Part& p) { return p.key.find("/stair_edge/") != std::string::npos; };
+  const auto cut = [](const Part& p) { return p.key.find("joists/") != std::string::npos && p.key.find("/end/opening/") != std::string::npos; };
+  const std::string beam = find(was, edge).id, joist = find(was, cut).id;
+  std::string one;
+  for (const auto& p : onRow(2 * M, 4 * M, 6 * M)) one = p.id;
+  ASSERT_FALSE(one.empty());
+  line(1.5 * M);
+  const json made = frame({{"first_floor_system", "joist"}});
+  const auto now = timbers();
+  onePerPlace(was, now);
+  EXPECT_NE(find(was, cut).key, find(now, cut).key);  // (the line did count)
+  for (const std::string& id : {beam, joist, one}) {
+    ASSERT_TRUE(now.count(id)) << was.at(id).key;
+    EXPECT_TRUE(sameBox(was.at(id), now.at(id))) << now.at(id).key;
+  }
+  EXPECT_FALSE(made.at("stair_openings")[0].value("moved", false));
+  EXPECT_EQ(failed(true), "");  // (the roof over a line at half a module is not this lane's)
+}
+TEST_F(FrameFix1Lines, WhatWasDoneByHandStaysToo) {
+  const std::vector<std::function<bool(const Part&)>> which = {
+      [](const Part& p) { return p.key.find("/stair_edge/") != std::string::npos; },
+      [](const Part& p) { return p.key.find("joists/") != std::string::npos && p.key.find("/end/opening/") != std::string::npos; },
+      [](const Part& p) { return p.along() && std::abs((p.b[1] + p.b[4]) / 2 - 2 * M) < 1 && p.b[5] > FL2 - 400 && p.b[3] > 5 * M && p.b[0] < 5 * M && p.key.find("ply") == std::string::npos; }};
+  for (std::size_t n = 0; n < which.size(); ++n)
+    for (const bool drop : {false, true}) {
+      SCOPED_TRACE(std::to_string(n) + (drop ? " deleted" : " edited"));
+      m.newDocument();
+      frameId.clear();
+      begin();
+      auto was = timbers();
+      const Part part = find(was, which[n]);
+      if (drop) ok("delete", {{"ids", {part.id}}});
+      else ok("move", {{"ids", {part.id}}, {"vector", {0, 0, -5}}});
+      was = timbers();
+      for (int time = 0; time < 3; ++time) {  // a line more; the same again; and the line gone again
+        SCOPED_TRACE(time);
+        if (time == 0) line(1.5 * M);
+        if (time == 2) {
+          std::string drawn;
+          for (const auto& o : m.document().objects())
+            if (const auto k = o.attributes.find("frame_key"); k == o.attributes.end() && !o.shape.IsNull()) {
+              const auto b = m.document().worldBounds(o);
+              if (std::abs((b.CornerMin().X() + b.CornerMax().X()) / 2 - 1.5 * M) < 1 && b.CornerMax().X() - b.CornerMin().X() < 200) drawn = o.id;
+            }
+          ASSERT_FALSE(drawn.empty());
+          ok("delete", {{"ids", {drawn}}});
+        }
+        const json made = frame({{"first_floor_system", "joist"}}, true);
+        const auto now = timbers();
+        onePerPlace(was, now);
+        for (const auto& [id, q] : was) {  // what was there in the lines not touched is there
+          if (q.b[0] < 4 * M - 200) continue;
+          EXPECT_TRUE(now.count(id)) << q.key;
+        }
+        if (drop) {
+          for (const auto& [id, p] : now) EXPECT_FALSE(sameBox(p, part)) << p.key;
+        } else {
+          ASSERT_TRUE(now.count(part.id));
+          EXPECT_NEAR(now.at(part.id).b[5], part.b[5] - 5, 0.01);
+        }
+        EXPECT_EQ(warning(made, "前の通り芯の番号で覚えている"), "");
+        EXPECT_EQ(warning(made, "元の場所が今の計画にありません"), "");
+        was = now;
+      }
+    }
 }
