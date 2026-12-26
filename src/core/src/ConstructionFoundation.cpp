@@ -1981,6 +1981,7 @@ Result<std::string> Modeler::generateFoundation(const std::string& text) {
     // Lane refbuild6fix: made again as it is, the passages would not join the underfloor either (UnderfloorReach.cpp).
     if(plan.passageNotes.is_object() && !plan.passageNotes.value("joined",true)) manifest["underfloor_apart"]=true;
     if(!deep.rows.empty()) manifest["deep_zones"]=deep.rows, manifest["deep_from"]=deep.from;  // lane refbuild6: as made, for the drawings and the quantities
+    if(!deep.rows.empty()) for(const auto& part:parts) manifest["deep_from"]["parts"][part.id]=doc::deepPartMade(part.shape);  // lane digdetail1: changed by hand since?
     if(!plan.entranceRuns.empty()) {  // lane floorfound (D-12): for the drawings
       json rows=json::array();
       for(const auto& line:plan.lines) if(plan.entranceRuns.count(line.id))

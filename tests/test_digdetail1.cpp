@@ -185,6 +185,16 @@ TEST_F(DigDetail1, TheBarsOfAMatByHand) {
   EXPECT_EQ(b.at("count"), 11) << w.dump();
   EXPECT_EQ(b.at("each_mm"), 3650);
   EXPECT_NEAR(b.at("total_m").get<double>(), 40.2, 0.051);  // 40.15
+  const draw::Table table = deepBarTable(m.document());  // each row of the table is the answer's
+  ASSERT_EQ(table.rows.size(), w.at("bars").size());
+  for (std::size_t i = 0; i < table.rows.size(); ++i) {
+    const json& one = w.at("bars").at(i);
+    char total[32];
+    std::snprintf(total, sizeof total, "%.1f", one.at("total_m").get<double>());
+    EXPECT_EQ(table.rows[i][1], one.at("part"));
+    EXPECT_EQ(table.rows[i][3], std::to_string(one.at("count").get<int>()));
+    EXPECT_EQ(table.rows[i][5], total);
+  }
   b = bar(w, "掘り下げた耐圧盤・短い向き");
   EXPECT_EQ(b.at("count"), 20);
   EXPECT_NEAR(b.at("total_m").get<double>(), 36.6, 1e-6);
@@ -359,6 +369,29 @@ TEST_F(DigDetail1, WithTheFloorLetDown) {
   EXPECT_FALSE(ok("lowered_floors").contains("deep_work"));
   ok("undo");
   EXPECT_EQ(work(), w);
+}
+
+// A part changed by hand: no number quietly wrong, and the plan's numbers said to be the plan's; a name changes nothing.
+TEST_F(DigDetail1, APartChangedByHandIsSaid) {
+  house({{"type", "mat"}});
+  dig({{"deep_zones", json::array({zone(4, 0, 6, 4, 600, 600)})}, {"deep_work", {{"work_space_mm", 300}, {"bank", 0.5}}}});
+  const json w = work();
+  ObjectId step;
+  for (const Object& o : m.document().objects())
+    if (const auto k = o.attributes.find("kind"); k != o.attributes.end() && k->second == kFoundationStep) step = o.id;
+  ASSERT_FALSE(step.empty());
+  ok("rename", {{"id", step}, {"name", "段差"}});
+  EXPECT_EQ(work().at("earth"), w.at("earth"));
+  for (const auto& [command, args] : {std::pair<std::string, json>{"delete", {{"ids", {step}}}}, {"move", {{"ids", {step}}, {"vector", {0, 0, -100}}}}}) {
+    ok(command, args);
+    const json e = work().at("earth");
+    EXPECT_EQ(e.at("status"), "未評価") << command << e.dump();
+    EXPECT_TRUE(e.at("excavation_m3").is_null());
+    EXPECT_TRUE(has(e.at("why"), "手で直されています"));
+    EXPECT_TRUE(has(deepBarTable(m.document()).notes.back(), "直す前の計画")) << command;
+    ok("undo");
+    EXPECT_EQ(work().at("earth"), w.at("earth"));
+  }
 }
 
 // The section's bars lie in the concrete; F2 is on the plan with no sill over the step; the sheets are the structure's, and the

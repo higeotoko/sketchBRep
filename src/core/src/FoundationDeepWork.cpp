@@ -671,12 +671,45 @@ std::vector<ObjectId> dugPlans(const Document& document) {
     if (std::find(out.begin(), out.end(), d.plan) == out.end()) out.push_back(d.plan);
   return out;
 }
+double tenth(double v) { return std::round(std::round(v * 1e4) / 1e3) / 10; }  // the table's and the answer's one rounding: 40.15 is 40.2
+constexpr const char* kByHand = "基礎の部品が手で直されています。基礎を作り直すと数えます";
+constexpr const char* kAsPlanned = "基礎の部品が手で直されています。形どおりの根切り・残土・鉄筋の本数は、直す前の計画の数です。";
+// Is a part of the foundation not as it was made (its shape or its place)?
+bool changedByHand(const Document& document, const Object& root) {
+  const json m = json::parse(root.attributes.at("foundation_plan"), nullptr, false);
+  const json from = m.is_object() ? m.value("deep_from", json::object()) : json::object();
+  if (!from.contains("parts")) return false;  // made before this was kept
+  const json& made = from.at("parts");
+  std::size_t found = 0;
+  for (const Object& o : document.objects()) {
+    const auto owner = o.attributes.find("foundation_owner");
+    if (owner == o.attributes.end() || owner->second != root.id) continue;
+    if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "foundation_pile") continue;
+    const auto was = made.find(o.id);
+    if (was == made.end() || o.shape.IsNull()) return true;
+    ++found;
+    const json now = deepPartMade(document.worldShape(o));
+    if (now.size() != was->size()) return true;
+    for (std::size_t k = 0; k < now.size(); ++k)  // 0.001 m³; 1 mm
+      if (std::abs(now[k].get<double>() - (*was)[k].get<double>()) > (k == 0 ? 1e6 : 1.0)) return true;
+  }
+  return found != made.size();
+}
 std::string earthShort(const DeepEarth& e) {
   if (!e.why.empty()) return "根切りの計・埋戻し 未評価（" + e.why + "）、残土 " + decimals(e.surplusM3, 2) + " m³（地山の量）";
   if (!e.digM3) return "余掘り・埋戻し 未入力（コンクリートの形どおり、余掘りを含まない）、残土 " + decimals(e.surplusM3, 2) + " m³（地山の量）";
   return "余掘り・法を入れた根切りの計 " + decimals(*e.digM3, 2) + " m³、埋戻し " + decimals(*e.backfillM3, 2) + " m³、残土 " + decimals(e.surplusM3, 2) + " m³（地山の量）";
 }
 }  // namespace
+
+json deepPartMade(const TopoDS_Shape& shape) {
+  if (shape.IsNull()) return json::array();
+  std::array<double, 6> b{};
+  geom::exactBounds(shape).Get(b[0], b[1], b[2], b[3], b[4], b[5]);
+  json out = json::array({std::round(geom::roughVolume(shape))});
+  for (const double v : b) out.push_back(std::round(v * 100) / 100);
+  return out;
+}
 
 std::vector<DeepBar> deepBars(const Document& document, const ObjectId& id) {
   std::vector<DeepBar> out;
@@ -824,8 +857,11 @@ DeepEarth deepEarth(const Document& document, const ObjectId& id) {
   e.surplusM3 = e.shapeM3 + e.beddingM3;
   if (p.work.contains("work_space_mm")) e.workSpace = p.work.at("work_space_mm").get<double>();
   if (p.work.contains("bank")) e.bank = p.work.at("bank").get<double>();
+  const bool byHand = changedByHand(document, *p.root);
+  if (byHand) e.why = kByHand, e.notes.push_back(kAsPlanned);
   if (!open.empty()) e.notes.push_back(open + "の厚さが未入力なので、その分の深さは入れていません。");
-  if (!e.workSpace && !e.bank) {
+  if (byHand) {
+  } else if (!e.workSpace && !e.bank) {
     e.notes.push_back("根切りはコンクリートの形どおりで、余掘りを含みません（余掘りの幅と法の勾配が未入力）。埋戻しも、入力があれば数えます。");
   } else {
     if (!e.workSpace) e.notes.push_back("余掘りの幅は未入力なので、0 で数えています。");
@@ -910,15 +946,18 @@ draw::Table deepBarTable(const Document& document) {
   t.title = "基礎の段差の配筋表（鉄筋の拾い）";
   t.headers = {"所", "部位", "鉄筋", "本数", "1 本の長さ mm", "延べ長さ m", "数え方"};
   std::string source;
+  bool byHand = false;
   for (const ObjectId& id : dugPlans(document)) {
     for (const DeepBar& b : deepBars(document, id))
       t.rows.push_back({b.place, b.part, b.bar.empty() ? "未入力" : b.bar, b.given ? std::to_string(b.count) : "—",
-                        !b.given ? "—" : b.eachMm > 0 ? whole(b.eachMm) : "所による", b.given ? decimals(b.totalM, 1) : "—", b.how});
+                        !b.given ? "—" : b.eachMm > 0 ? whole(b.eachMm) : "所による", b.given ? decimals(tenth(b.totalM), 1) : "—", b.how});
     const auto plan = planOf(document, id);
+    if (plan && changedByHand(document, *plan->root)) byHand = true;
     if (plan && plan->work.contains("source")) source += (source.empty() ? "" : "、") + plan->work.at("source").get<std::string>();
   }
   if (t.rows.empty()) return t;
   t.notes = {kUnjudged, "掘り下げた所だけの拾いです（家のほかの所の鉄筋は入っていません）。重さは、鉄筋の単位質量の資料を入れていないので出していません。"};
+  if (byHand) t.notes.push_back(kAsPlanned);
   if (!source.empty()) t.notes.push_back("値の出どころ：" + source);
   return t;
 }
@@ -976,7 +1015,7 @@ json deepWorkJson(const Document& document, const ObjectId& id) {
   json bars = json::array();
   for (const DeepBar& b : deepBars(document, id)) {
     json row = {{"zone", b.zone}, {"place", b.place}, {"part", b.part}, {"bar", b.bar.empty() ? json("未入力") : json(b.bar)}, {"how", b.how}};
-    if (b.given) row["count"] = b.count, row["each_mm"] = b.eachMm > 0 ? json(std::round(b.eachMm)) : json(), row["total_m"] = std::round(b.totalM * 10) / 10;
+    if (b.given) row["count"] = b.count, row["each_mm"] = b.eachMm > 0 ? json(std::round(b.eachMm)) : json(), row["total_m"] = tenth(b.totalM);
     else row["count"] = nullptr;
     bars.push_back(std::move(row));
   }

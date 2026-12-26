@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include <TopoDS_Shape.hxx>
 #include <nlohmann/json.hpp>
 
 #include "sbr/doc/FoundationDeep.h"
@@ -34,6 +35,10 @@ struct DeepBar {  // a row of the taking-off
 std::vector<DeepBar> deepBars(const Document& document, const ObjectId& plan);
 
 // All the places of one plan together: what is more than for the usual foundation, in the ground's own volume (no loosening).
+// A part's volume and box as made (kept in the plan's deep_from.parts). Changed, moved, deleted or added to by hand, the earth is
+// not counted: 未評価 until the foundation is made again. A name, a colour or an attribute changes nothing of it.
+nlohmann::json deepPartMade(const TopoDS_Shape& shape);
+
 struct DeepEarth {
   bool any = false;
   std::optional<double> workSpace, bank;  // as given
