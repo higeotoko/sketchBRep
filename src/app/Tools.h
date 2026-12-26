@@ -200,6 +200,8 @@ class SelectTool : public Tool {
   void deactivate() override;
   // Lane gui3: a distance / width typed right after dragging a door / window.
   void applyMeasurement(const QString& text) override;
+  // Lane uxwalk3: something else (or an opening) selected: the grips of the opening selected, at once.
+  void selectionChanged();
 
   // Windows SketchUp: no key replaces the selection, Ctrl adds only, Shift
   // toggles, Ctrl+Shift removes only - for clicks and boxes alike.

@@ -488,7 +488,8 @@ void MainWindow::buildUi() {
   proposalBar_ = new QWidget;
   auto* proposalLayout = new QHBoxLayout(proposalBar_);
   proposalLayout->setContentsMargins(6, 0, 6, 0);
-  proposalLabel_ = new QLabel;
+  proposalLabel_ = new ElidedLabel;  // lane uxwalk3: cut in the middle of a word on a narrow window, with nothing to tell there was more
+  proposalLabel_->setMinimumWidth(160);
   proposalLabel_->setObjectName(QStringLiteral("proposalSummary"));
   auto* applyButton = new QPushButton(tr("適用"));
   auto* rejectButton = new QPushButton(tr("却下"));
@@ -666,6 +667,7 @@ void MainWindow::buildUi() {
   constraintLabel_->hide();
   statusBar()->addPermanentWidget(constraintLabel_);
   setUpWallFrameStaleChip();  // lane gui2
+  setUpSectionChip();  // lane uxwalk3
   // Lane snaps (docs/lanes/snaps.md, owner 2026-12-11): one small スナップ button (all on / off; ▾ the kinds), kept
   // as an app setting; the view snaps only to the kinds left on.
   snaps_ = std::make_shared<SnapSwitches>();
@@ -5379,10 +5381,12 @@ void MainWindow::refreshTags() {
     if (!hadSections_ && !settings.sections.empty() && sectionDock_) sectionDock_->show();
     hadSections_ = !settings.sections.empty();
   }
+  refreshSectionChip();
 }
 
 void MainWindow::refreshPanels() {
   clearSiteFitLight(false);
+  if (selectTool_ && active_ == selectTool_.get()) selectTool_->selectionChanged();  // lane uxwalk3
   refreshTags();
   if (materialsPanel_) {
     materialsPanel_->refresh(modeler_.document(), paintTool_->hasMaterial()
@@ -10179,7 +10183,10 @@ void MainWindow::showPermitWorkflow() {
       case Action::FireSpread: showFireSpreadReview(); break;
       case Action::FireCompartment: showFireCompartmentReview(); break;
       case Action::Equipment: trigger("equipmentAction"); break;      // docs/226
-      case Action::StructureInputs: showStructureInputsDialog(target.toInt()); break;  // docs/367
+      case Action::StructureInputs:  // docs/367; lane uxwalk3: "tab\nfield"
+        showStructureInputsDialog(target.section(QLatin1Char('\n'), 0, 0).toInt(), target.section(QLatin1Char('\n'), 1));
+        break;
+      case Action::ShowOpening: showOpeningInTheWay(target); break;  // lane uxwalk3
       case Action::Device: {  // docs/367; docs/lanes/rules-fire.md: "kind\nid…" also selects the places still short
         QStringList parts = target.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
         const std::string kind = parts.isEmpty() ? std::string() : parts.takeFirst().toStdString();
@@ -10323,8 +10330,7 @@ void MainWindow::showPermitWorkflow() {
       case Action::SelectObjects: {
         std::vector<doc::ObjectId> ids;
         for (const QString& id : target.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) ids.push_back(id.toStdString());
-        setSelection(ids);
-        if (action == Action::ShowObjects && !selection_.empty()) viewport_->fitObjects(selection_);  // lane houses5
+        showThings(ids, action == Action::ShowObjects);  // lane houses5, uxwalk3
         break;
       }
       case Action::None: break;

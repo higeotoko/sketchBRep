@@ -2548,6 +2548,35 @@ std::optional<ElementRef> Viewport::elementAt(const QPoint& pos) {
   return picked;
 }
 
+std::optional<double> Viewport::nearestUnder(const QPoint& pos, const doc::ObjectId& except) {
+  if (view_.IsNull()) return std::nullopt;
+  const PickMode before = pickMode_;
+  setPickMode(PickMode::Elements);
+  takeInChanges();
+  const QPoint p = devicePos(pos);
+  const snap::Ray ray = rayAt(pos);
+  const Handle(StdSelect_ViewerSelector3d)& selector = context_->MainSelector();
+  selector->Pick(p.x(), p.y(), view_);
+  std::optional<double> nearest;
+  for (int k = 1; k <= selector->NbPicked(); ++k) {
+    const auto id = idOf(Handle(AIS_InteractiveObject)::DownCast(selector->Picked(k)->Selectable()));
+    if (!id || *id == except) continue;
+    const double t = gp_Vec(ray.origin, selector->PickedPoint(k)).Dot(gp_Vec(ray.direction));
+    if (!nearest || t < *nearest) nearest = t;
+  }
+  setPickMode(before);
+  return nearest;
+}
+
+bool Viewport::cutAway(const gp_Pnt& p) const {
+  if (planCutZ_ && p.Z() > *planCutZ_) return true;
+  const auto& settings = modeler_.document().settings();
+  if (settings.sectionDisplay.cuts)
+    for (const auto& s : settings.sections)
+      if (s.active && gp_Vec(gp_Pnt(s.origin[0], s.origin[1], s.origin[2]), p).Dot(gp_Vec(s.normal[0], s.normal[1], s.normal[2])) > 0) return true;
+  return false;
+}
+
 std::optional<ElementRef> Viewport::pickElement(const QPoint& pos, bool throughFaces) {
   if (view_.IsNull() || pickMode_ != PickMode::Elements) return std::nullopt;
   takeInChanges();
@@ -4337,6 +4366,7 @@ void Viewport::setPerspective(bool perspective) {
   if (view_.IsNull()) return;
   // Perspective is 3D: the fixed view ends (the direction stays).
   if (perspective && lockedView_) {
+    if (planCutZ_) setPlanCut(std::nullopt);  // lane uxwalk3: as unlockView
     lockedView_.reset();
     viewLockSwitched();
     emit viewLockChanged();
@@ -4442,7 +4472,9 @@ void Viewport::storeCamera(doc::CameraState& state) const {
 
 void Viewport::restoreCamera(const doc::CameraState& state) {
   if (view_.IsNull()) return;
-  // A saved camera is a view of its own: the fixed view ends.
+  // A saved camera is a view of its own: the fixed view ends, and its cut with it (lane uxwalk3: another file opened from a plan
+  // showed in 3D with everything over the old plan's cut gone, and nothing said why).
+  if (planCutZ_) setPlanCut(std::nullopt);
   if (lockedView_) {
     lockedView_.reset();
     viewLockSwitched();

@@ -76,6 +76,7 @@ add_library(sbr_ui STATIC
   LayoutStoreyUi.cpp  # docs/lanes/layout1.md
   StructureFixesUi.cpp  # docs/lanes/fix1.md
   SiteFitFixUi.cpp  # docs/lanes/sitefix1b.md
+  ShowThingsUi.cpp  # docs/lanes/uxwalk3.md
   PanelFrameRows.cpp  # docs/lanes/gui2.md (docs/453 §2.3)
   DwgConverter.cpp DwgConverter.h
   PropertiesPanel.cpp PropertiesPanel.h

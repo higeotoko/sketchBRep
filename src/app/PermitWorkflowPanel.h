@@ -32,6 +32,7 @@ class PermitWorkflowPanel : public QWidget {
   enum class Action { None, Levels, Grid,  // docs/lanes/uxreview1.md: 階・通り芯 of stages 2 and 3
                       Boundary, North, Road, SavedRoad, Ground, SavedGround, Preview, Rooms, Openings, SelectRoom,
                       SelectObjects, ShowObjects /* lane houses5: selected and brought into view */,
+                      ShowOpening,  // lane uxwalk3: the opening a post / brace is in the way of (`target`: wall, opening id, members)
                       ShowSiteFit, FixSiteFit,  // lane sitefix1b: 「直す...」 of a thing that does not fit (`target` its key)
                       ApplyDaylightFactors, Zone, ConfirmStage, ClearConfirmation, Outline,
                       EnergyRoute, Equipment, HeightConditions, RoadHeightPlane, NeighborHeight, NorthHeight, HeightDistrict, CombinedHeight, FireSpread, FireCompartment, AreaEvidence, WordForms, Submission,
@@ -121,6 +122,8 @@ class PermitWorkflowPanel : public QWidget {
   doc::Document& document_;
   QListWidget* phases_;
   QLabel* next_;
+  QPushButton* goNext_;  // lane uxwalk3: to the row 「次に確認する項目」 names
+  int nextRow_ = -1;
   QTreeWidget* checks_;
   QLabel* details_;
   QPushButton* edit_;

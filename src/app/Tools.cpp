@@ -231,6 +231,13 @@ void SelectTool::deactivate() {
   furnishingGrips().clear();
 }
 
+void SelectTool::selectionChanged() {
+  const bool ofOpening = openingGrips().showing();
+  if (!ofOpening && !selectedOpeningOf(host_)) return;
+  if (!ofOpening) furnishingGrips().clear();  // the view has one set of grips
+  openingGrips().refresh();
+}
+
 void SelectTool::applyMeasurement(const QString& text) {
   if (!host_.wholeSelection().empty() && selectedFurnishingOf(host_) && furnishingGrips().applyMeasurement(text)) return;
   openingGrips().applyMeasurement(text);

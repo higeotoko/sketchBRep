@@ -35,7 +35,9 @@
 #include "sbr/FrameBraces.h"  // lane uxwalk1: is there a frame
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DistrictPlan.h"  // lane district
+#include "sbr/doc/EarthFloor.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetNotes.h"
 #include "sbr/doc/RoadZones.h"  // docs/lanes/height2.md
 #include "sbr/doc/PlanPlaces.h"  // docs/lanes/houses5.md
 #include "sbr/doc/ShadowRegulation.h"  // docs/lanes/height2.md
@@ -57,11 +59,26 @@ QString translated(const char* text) { return QCoreApplication::translate("Permi
 
 QString metres(double mm) { return QString::number(mm / 1000.0, 'f', 3) + QStringLiteral(" m"); }
 
+// Lane uxwalk3: the opening `m` is in the way of: of those of that wall's name and mark, the nearest to it.
+const doc::OpeningRow* openingOf(const doc::Document& document, const std::vector<doc::OpeningRow>& openings, const doc::OpeningMember& m) {
+  const doc::Object* o = document.find(m.id);
+  const Bnd_Box box = o ? document.worldBounds(*o) : Bnd_Box();
+  if (box.IsVoid()) return nullptr;
+  const doc::OpeningRow* best = nullptr;
+  double nearest = 1e300;
+  for (const doc::OpeningRow& r : openings) {
+    if (r.hostName != m.hostName || (r.mark.empty() ? "開口" + std::to_string(r.index) : r.mark) != m.opening) continue;
+    const gp_Pnt lo = r.center.Translated(gp_Vec(-1, -1, -1)), hi = r.center.Translated(gp_Vec(1, 1, 1));
+    if (const double d = box.Distance(Bnd_Box(lo, hi)); d < nearest) nearest = d, best = &r;
+  }
+  return best;
+}
 }  // namespace
 
 PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<void(Action, const QString&)> open,
                                          QWidget* parent)
     : QWidget(parent), document_(document), phases_(new QListWidget(this)), next_(new QLabel(this)),
+      goNext_(new QPushButton(translated("この項目へ"), this)),
       checks_(new QTreeWidget(this)), details_(new QLabel(this)), edit_(new QPushButton(this)),
       fix_(new QPushButton(translated("直す..."), this)),
       preview_(new QPushButton(translated("検討用の配置図"), this)), confirmation_(new QLabel(this)),
@@ -110,6 +127,16 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
 
   auto* right = new QVBoxLayout;
   right->addWidget(next_);
+  // Lane uxwalk3: the words named the next row, and with another row selected nothing led there.
+  goNext_->setObjectName(QStringLiteral("permitWorkflowGoNext"));
+  goNext_->hide();
+  connect(goNext_, &QPushButton::clicked, this, [this] {
+    if (nextRow_ < 0 || nextRow_ >= checks_->topLevelItemCount()) return;
+    checks_->setCurrentItem(checks_->topLevelItem(nextRow_));
+    checks_->scrollToItem(checks_->currentItem());
+    checks_->setFocus(Qt::OtherFocusReason);
+  });
+  right->addWidget(goNext_, 0, Qt::AlignLeft);
   right->addWidget(checks_, 100);
   right->addWidget(details_);
   auto* buttons = new QHBoxLayout;
@@ -753,6 +780,95 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
       }
       continue;
     }
+    // Lane uxwalk3: posts and braces in an opening's way. The row selected the member; what is put right is the opening (or the
+    // brace), so there is a line for each opening, and its button picks that opening, with the member lit.
+    const bool through = c.item == "開口を通る柱・間柱・筋かい";
+    if (stage == 3 && c.attention && (through || c.item == "開口の縁がかかる柱")) {
+      std::vector<std::pair<const doc::OpeningRow*, std::vector<doc::OpeningMember>>> places;
+      int unknown = 0;
+      const auto openings = doc::openingSchedule(document_).rows;
+      const auto members = doc::membersThroughOpenings(document_).members;
+      for (const doc::OpeningMember& m : members) {
+        if (m.edge == through) continue;
+        const doc::OpeningRow* of = openingOf(document_, openings, m);
+        if (!of) {
+          ++unknown;
+          continue;
+        }
+        const auto at = std::find_if(places.begin(), places.end(), [&](const auto& p) { return p.first == of; });
+        if (at == places.end()) places.push_back({of, {m}});
+        else at->second.push_back(m);
+      }
+      for (const auto& [opening, there] : places) {
+        const bool brace = std::any_of(there.begin(), there.end(), [](const auto& m) { return m.kind == "brace"; });
+        QString details = QString::fromStdString(c.details);
+        if (through && brace)
+          details = translated("筋かいがこの開口の中を通っています。架構を作り直しても、決めた筋かいは残ります。開口を動かすか、"
+                               "「木造架構を作成・作り直し」の筋かいの表でこの筋かいを消して作り直します。\n") + details;
+        std::string target = opening->host + "\n" + opening->openingId;
+        for (const auto& m : there) target += "\n" + m.id;
+        const QString name = translated("%1 の %2").arg(QString::fromStdString(opening->hostName),
+                                                         QString::fromStdString(there.front().opening));
+        rows_.push_back({places.size() > 1 ? translated("%1（%2）").arg(QString::fromStdString(c.item), name) : QString::fromStdString(c.item),
+                         QString::fromStdString(c.state), details, translated("当たっている開口を選ぶ"), Action::ShowOpening, true,
+                         QString::fromStdString(target)});
+      }
+      if (!places.empty() && unknown == 0) continue;
+    }
+    // Lane uxwalk3: 柱頭・柱脚の留め方 of the columns the N値 does not ask of is given in 構造の仕様, not in the 壁量's window.
+    if (stage == 7 && c.attention && c.item == "柱頭・柱脚の接合（N値計算）" && c.details.find("計算した柱") == 0 &&
+        c.details.find("、未評価の柱 0\n") != std::string::npos && c.details.find("留め方（令第47条第1項）：未入力") != std::string::npos) {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state),
+                       translated("計算は済んでいます。残りは、耐力壁の付かない柱の柱頭・柱脚の留め方です。\n") + QString::fromStdString(c.details),
+                       translated("留め方を入力..."), Action::StructureInputs, true, QStringLiteral("3\nspecOtherColumnJoint")});
+      continue;
+    }
+    // Lane uxwalk3: 仕様基準の照合 had nothing to press. What a floor or a foundation stem lacks is 「外気に接するか」, in its
+    // insulation's window: those with the very same insulation at once (the window gives one to all it is opened for).
+    if (stage == 9 && c.attention && c.item == "仕様基準の照合（チェックリスト）") {
+      // Why each is 要確認 stands only in the 断熱仕様表's last column: said here, with where it is put right.
+      QString why;
+      for (const auto& line : doc::insulationSpecificationTable(document_).rows)
+        if (line.size() >= 7 && line[6].rfind("満たす", 0) != 0 && line[6] != "対象外" && line[6] != "基準なし")
+          why += translated("\n理由　%1 %2：%3").arg(QString::fromStdString(line[0]), QString::fromStdString(line[1]), QString::fromStdString(line[6]));
+      bool stemInsulated = false;
+      for (const doc::Object& o : document_.objects())
+        if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "foundation_stem")
+          stemInsulated = stemInsulated || o.attributes.count("insulation");
+      if (!stemInsulated && !doc::earthFloorsIn(document_).empty())
+        why += translated("\n理由　土間の周りの基礎の立上りに断熱が入っていません：その立上りを選び、属性の「断熱を入れる...」で入れます");
+      std::string same;
+      QStringList first;
+      int floors = 0, stems = 0;
+      for (const doc::Object& o : document_.objects()) {
+        const auto kind = o.attributes.find("kind"), insulation = o.attributes.find("insulation");
+        if (kind == o.attributes.end() || (kind->second != "slab" && kind->second != "foundation_stem")) continue;
+        if (insulation == o.attributes.end() || insulation->second.find("\"material\"") == std::string::npos) continue;
+        if (o.locked || o.attributes.count("insulation_exposure")) continue;
+        ++(kind->second == "slab" ? floors : stems);
+        const std::string key = kind->second + insulation->second;
+        if (first.isEmpty()) same = key;
+        if (key == same) first << QString::fromStdString(o.id);
+      }
+      if (!first.isEmpty()) {
+        rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state),
+                         QString::fromStdString(c.details) + why +
+                             translated("\n「外気に接するか」が未入力：床 %1・基礎の立上り %2。断熱の窓の「外気に接するか」で選びます。").arg(floors).arg(stems),
+                         translated("外気に接するかを入れる..."), Action::MenuCommand, true,
+                         QStringLiteral("insulationAction\n") + first.join(QLatin1Char('\n'))});
+        continue;
+      }
+      if (!why.isEmpty()) {
+        rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details) + why, QString(), Action::None, true});
+        continue;
+      }
+    }
+    // Lane uxwalk3: one part whose insulation does not go in: its window at once (several may differ: selected, as before).
+    if (stage == 9 && c.attention && c.item == "充填断熱の厚さと層" && ids.size() == 1) {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("この断熱を直す..."), Action::MenuCommand, true, QStringLiteral("insulationAction\n") + ids.front()});
+      continue;
+    }
     // Lane houses5: a post in the middle of a room, a device off the house: selected and brought into view.
     if (stage == 3 && (c.item == doc::kRoomColumnsItem || c.item == doc::kStrayDevicesItem)) {
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
@@ -1068,6 +1184,7 @@ void PermitWorkflowPanel::refresh() {
   fitColumns();
   const auto next = std::find_if(rows_.begin(), rows_.end(), [](const Check& row) { return row.attention; });
   int defaultRow = 0;
+  nextRow_ = next != rows_.end() ? static_cast<int>(std::distance(rows_.begin(), next)) : -1;
   if (next != rows_.end()) {
     defaultRow = static_cast<int>(std::distance(rows_.begin(), next));
     next_->setText(translated("次に確認する項目  %1").arg(next->item));
@@ -1221,6 +1338,7 @@ void PermitWorkflowPanel::showConfirmations(int phase) {
 
 void PermitWorkflowPanel::showSelectedCheck() {
   const int index = checks_->indexOfTopLevelItem(checks_->currentItem());
+  goNext_->setVisible(nextRow_ >= 0 && index != nextRow_);
   if (index < 0) {
     details_->clear();
     edit_->hide();

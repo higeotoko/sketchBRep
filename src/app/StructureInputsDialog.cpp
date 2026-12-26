@@ -19,6 +19,7 @@
 #include <QTabWidget>
 #include <QScreen>
 #include <QTableWidget>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
@@ -51,7 +52,7 @@ std::string cell(QTableWidget* t, int row, int column) {
 }
 }  // namespace
 
-void MainWindow::showStructureInputsDialog(int tab) {
+void MainWindow::showStructureInputsDialog(int tab, const QString& focus) {
   const doc::Document& document = modeler_.document();
   QDialog dialog(this);
   dialog.setObjectName(QStringLiteral("structureInputsDialog"));
@@ -722,6 +723,14 @@ void MainWindow::showStructureInputsDialog(int tab) {
     tabs->insertTab(i, scroll, title);
   }
   if (tab >= 0 && tab < tabs->count()) tabs->setCurrentIndex(tab);
+  // Lane uxwalk3: opened from a check that lacks one field: that field, in view and ready to type in.
+  if (!focus.isEmpty())
+    QTimer::singleShot(0, &dialog, [&dialog, tabs, focus] {
+      auto* field = dialog.findChild<QWidget*>(focus);
+      if (!field) return;
+      if (auto* scroll = qobject_cast<QScrollArea*>(tabs->currentWidget())) scroll->ensureWidgetVisible(field, 40, 80);
+      field->setFocus(Qt::OtherFocusReason);
+    });
   auto* message = new QLabel;
   message->setObjectName(QStringLiteral("structureInputsMessage"));
   message->setWordWrap(true);
