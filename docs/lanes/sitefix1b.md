@@ -35,7 +35,7 @@
 
 ## 5. 確かめた事
 
-- 計算テスト：`SiteFix1b` 7 件。関わる組（SiteFix・ExampleFix2・Persona・Fix1〜3・LawSafe1・Schedules・Permit・McpThick・SmallFix8 など）は通った。全件と CI は回していない。
+- 計算テスト：`SiteFix1b` 7 件。関わる組（SiteFix・ExampleFix2・Persona・Fix1〜3・LawSafe1・Schedules・Permit・McpThick・SmallFix8 など）は通った。全件と CI は回していない。変わる事が帯に出た所は、絵では見ていない（文は計算テストで確かめた）。
 - 画面のテスト：`gui_sitefix1b`・`gui_fix1` は通った。`gui_uxwalk1` は 47 件が通り、`roomsArePastedAsATable` 1 件が落ちた。PC の画面がロック中で、OS のクリップボードを開けない（OpenClipboard の失敗）ため。**ロックを外して回し直すこと（未確認）**。
 - 例題 E・F・G・H・J・K・N（保存しない）：納まらない所は H の 2 件だけで、どちらも値が 1 つに決まらず案なし。ほかの家は 0 件。だから、案が出る動きは小さなモデルでだけ確かめた。
 
@@ -63,4 +63,4 @@
 
 基礎の作り直し（`generate_foundation` の replace）は、断熱の「外気に接する部分」（`insulation_exposure`）を引き継がない。例題 K の 5d75be2c で起きる。この案は理由を言って止まるが、もとは `ConstructionFoundation.cpp` の側で、このレーンでは直していない。
 
-テスト：`SiteFix1b`・`SiteFix1c` 13 件、関わる組 507 件（ほかに、ファイルを渡した時だけ動く 4 件は飛ばした）、`gui_sitefix1b` は通った。全件と CI は回していない。
+テスト：`SiteFix1b`・`SiteFix1c` 13 件、関わる組 503 件（ほかに 4 件は、条件が無くて飛ばされた）、`gui_sitefix1b` は通った。全件と CI は回していない。変わる事が帯に出た所は、絵では見ていない（文は計算テストで確かめた）。
