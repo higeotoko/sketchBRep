@@ -68,6 +68,28 @@ std::optional<BalconyCounted> balconyCounted(const Document& document, const Obj
   const std::size_t count = floor.size(), onWall = wraps ? 2 : 1;  // the last edges (straight: the first) on walls
   const auto isWallEdge = [&](std::size_t k) { return wraps ? k >= count - onWall : k == 0; };
 
+  // Lane mockreview3: from the wall's centre line, not its face (令2条1項2号「当該中心線から水平距離1メートル以上突き出たもの」,
+  // as the canopies): the strip between the two is in neither the storey's plan nor the floor's outline, and a balcony
+  // 910 out from the face stands out over 1 m from the centre line.
+  const auto towards = [&](const gp_Pnt& p, const gp_Pnt& q) {  // the edge p-q on a wall, moved in to its centre line
+    gp_Vec e(p, q);
+    if (e.Magnitude() < 1e-6) return gp_Vec(0, 0, 0);
+    const double length = e.Magnitude();
+    e.Normalize();
+    const gp_Vec outward = gp_Vec(e.Y(), -e.X(), 0) * (twiceArea(floor) > 0 ? 1.0 : -1.0);
+    const double u = length / 4;
+    const gp_Pnt middle = p.Translated(e * (length / 2));
+    return outward * centreLineBehind(middle, outward.Reversed(), e, {0.0, u, -u}, inBuilding).value_or(std::max(0.0, b.value("behind", 0.0)));
+  };
+  {
+    std::vector<gp_Vec> moved(count, gp_Vec(0, 0, 0));
+    std::vector<gp_Vec> of(count, gp_Vec(0, 0, 0));
+    for (std::size_t k = 0; k < count; ++k)
+      if (isWallEdge(k)) of[k] = towards(floor[k], floor[(k + 1) % count]);
+    for (std::size_t k = 0; k < count; ++k) moved[k] = of[(k + count - 1) % count] + of[k];  // (the walls' corner: by both, square)
+    for (std::size_t k = 0; k < count; ++k) floor[k].Translate(moved[k]);
+  }
+
   BalconyCounted out;
   out.onPosts = b.value("posts", 0) > 0;
   const double back = out.onPosts ? b.value("post_size", 105.0) / 2 : 1000.0;

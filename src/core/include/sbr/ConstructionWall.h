@@ -20,6 +20,17 @@ std::string wallTables();
 std::string normalizeWallInputs(const std::string& inputs);
 Result<std::string> checkWallQuantity(const doc::Document& document, const std::string& options = "{}");
 std::string wallQuantityCsv(const std::string& report);
+// Lane wallpart1 (docs/406 その 33): a row with bearing walls that cannot be told to count or not (walls_left_out: [{id, place, spec,
+// reasons, text}]) is worked out with them at 0. Enough without them: status "pass" with uncounted_walls {ids, reasons, text} (lane
+// houses6a). Short without them: status "not_evaluated" with to_confirm true (要確認, never 不足), shortage_m and state_text, the first
+// of its reasons. A 四分割 row only these walls keep open: to_confirm.
+// wallRowState: 要確認 for a to_confirm row, else the word given for its status. carryLeftOut: the keys above from a row to a
+// shorter copy of it. leftOutNote: the walls left out of a storey, for its sheet ("" without one).
+bool wallRowToConfirm(const nlohmann::json& row);
+std::string wallRowState(const nlohmann::json& row, const char* pass, const char* fail, const char* open = "未評価");
+void carryLeftOut(const nlohmann::json& from, nlohmann::json& to);
+std::string leftOutWords(const nlohmann::json& row);  // the outcome and the walls left out, one text ("" without one)
+std::string leftOutNote(const nlohmann::json& report, const std::string& floor);
 // Lane lawsafe1: the wall calculation's floors are given from the lowest (the storey numbers of their names, else ids, going
 // up; one with no number is not looked at). The storeys' weights are summed, and the N values and the Wd read, in this order.
 bool wallFloorsInOrder(const nlohmann::json& floors);

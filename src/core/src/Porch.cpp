@@ -937,7 +937,6 @@ double cellsArea(const std::vector<PlanRect>& cells) {
 }
 }  // namespace
 
-namespace {
 // Lane sheeteyes2 (例題G・J): the wall's centre line behind a porch or a canopy, read where the building's plan begins (the lines the
 // floor and building areas are counted by), probed in from its face at `at` (offsets along). The door's depth is the whole
 // build-up's: half of it was 15.25 mm out from those lines, a gap between the house and the porch on the 求積図, and an eave
@@ -956,7 +955,6 @@ std::optional<double> centreLineBehind(const gp_Pnt& face, const gp_Vec& out, co
   }
   return std::nullopt;
 }
-}  // namespace
 
 std::vector<std::vector<gp_Pnt>> canopyCounted(const Document& document, const Object& canopy, const PlanTest& inBuilding) {
   std::vector<std::vector<gp_Pnt>> out;

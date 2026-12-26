@@ -44,6 +44,31 @@ struct QuarterBalance : testing::Test {
 };
 }  // namespace
 
+// Lane houses6a (the owner, 2026-12-26): with a wall not counted, a pass only when both side parts are over 1 without it, and said.
+TEST_F(QuarterBalance, AWallNotCountedIsSaidWhenBothSidesAreOverOneWithoutIt) {
+  json open = wall("open", "X", {5000, 0}, {6000, 0});
+  open["verified"] = false;
+  const auto with = [&](double low, double high) {
+    return row(inputs({wall("a", "X", {0, 0}, {low, 0}), wall("b", "X", {0, 4000}, {high, 4000}), open}), "1", "X");
+  };
+  json r = with(1100, 4000);  // 1.1 and 4.0: the 壁率比 is under 0.5, both are over 1
+  EXPECT_EQ(r["status"], "pass") << r.dump();
+  EXPECT_NEAR(r["strips"][0]["ratio"].get<double>(), 1.1, 1e-9);  // it is taken as nothing
+  ASSERT_TRUE(r.contains("uncounted_walls")) << r.dump();
+  EXPECT_EQ(r["uncounted_walls"]["ids"], json::array({"open"}));
+  EXPECT_TRUE(r["reasons"].empty());
+  // 0.9 and 0.9 (a pass by the 壁率比 were it not there), exactly 1, and 0.2 and 2 (a fail): with it the 壁率比 may be another
+  for (const auto& [low, high] : {std::pair<double, double>{900, 900}, {1000, 2000}, {200, 2000}}) {
+    r = with(low, high);
+    EXPECT_EQ(r["status"], "not_evaluated") << r.dump();
+    EXPECT_FALSE(r.contains("uncounted_walls"));
+    EXPECT_TRUE(r["wall_ratio"].is_null());
+    EXPECT_EQ(r["reasons"].size(), 1u) << r.dump();
+  }
+  // counted walls only: no word of it
+  EXPECT_FALSE(row(inputs({wall("a", "X", {0, 0}, {1100, 0}), wall("b", "X", {0, 4000}, {4000, 4000})}), "1", "X").contains("uncounted_walls"));
+}
+
 TEST_F(QuarterBalance, SidePartsRequiredAndExistingMatchHandCalculation) {
   // Low Y end: 2 m of 45x90 (ratio 2) = 4 m -> 2.0; high end: 0.5 m -> 1 m -> 0.5. Wall ratio 0.25.
   const auto r = row(inputs({wall("a", "X", {0, 0}, {2000, 0}), wall("b", "X", {0, 4000}, {500, 4000}),

@@ -83,6 +83,7 @@ std::string paperWords(std::string s) {
   static const std::vector<std::pair<std::string, std::string>> words = {
       {"side_areas_m2", "側端部分の床面積"},
       {"lean_to_source", "下屋の必要壁量の出典"},
+      {"weight_source", "Σwi の出典"},
       {"set_wall_calculation", "壁量の計算の入力"},
       {"set_site_fences", "塀の入力"},
       {"set_exterior_works", "外構の入力"},
