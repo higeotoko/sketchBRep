@@ -127,6 +127,59 @@ TEST_F(Houses6Fix, ALeanToBesideALowUpperStoreyInAnyOrder) {
       }
 }
 
+// 1: 'wall_sides': "auto" and cut_roof_by_upper_storey tell the storey the same way.
+TEST_F(Houses6Fix, ALowUpperStoreysOwnWallsAreNotHigherWalls) {
+  const auto start = [](api::CommandApi& to) { levels(to); };
+  const auto sidesOf = [](const json& made) { return made.at("wall_sides").get<std::vector<int>>(); };
+  const auto create = [](const json& outline, const char* kind, double height) {
+    return json{{"outline", outline}, {"kind", kind}, {"height", height}, {"pitch", 2}, {"eave", 600}, {"wall_sides", "auto"}};
+  };
+  const std::vector<int> none;
+  for (const double height : {900.0, 1500.0, 2400.0}) {
+    SCOPED_TRACE(height);
+    Modeler house;
+    api::CommandApi to{house};
+    start(to);
+    walls(to, rect(0, 0, 10, 6), kFl, kFl2 - kFl);
+    walls(to, rect(0, 0, 8, 6), kFl2, height);
+    const json upper = ok(to, "create_roof", create(rect(0, 0, 8, 6), "gable", kBear));
+    EXPECT_EQ(sidesOf(upper), none);
+    // the 下屋 beside it (its own bearing height low enough for the walls to stand well over it)
+    if (height > 1000) EXPECT_EQ(sidesOf(ok(to, "create_roof", create(rect(8, 0, 10, 6), "shed", kFl2 + 200))), std::vector<int>{3});
+    const json cut = asked(to, "cut_roof_by_upper_storey", {{"id", upper.at("id")}});
+    EXPECT_FALSE(cut.at("ok").get<bool>());
+    EXPECT_TRUE(has(cut.dump(), "No walls standing higher")) << cut.dump();
+    ok(to, "fit_walls_to_roof", {{"roof", upper.at("id")}});  // the gables up to the ridge: still its own
+    EXPECT_EQ(sidesOf(ok(to, "change_roof", {{"id", upper.at("id")}, {"wall_sides", "auto"}})), none);
+  }
+  // A 下屋 a little over the upper floor in the bend of an upper storey, and one drawn on under that storey: its walls stand higher.
+  const json bend = {{0, 0}, {3 * M, 0}, {3 * M, 4 * M}, {7 * M, 4 * M}, {7 * M, 0}, {10 * M, 0}, {10 * M, 8 * M}, {0, 8 * M}};
+  Modeler house;
+  api::CommandApi to{house};
+  start(to);
+  walls(to, rect(0, 0, 10, 8), kFl, kFl2 - kFl);
+  walls(to, bend, kFl2, 2700);
+  json low = create(rect(3, 0, 7, 4), "shed", kFl2 + 200);
+  low["fall"] = {0, -1};
+  EXPECT_EQ(sidesOf(ok(to, "create_roof", low)), (std::vector<int>{1, 2, 3}));
+  json whole = create(rect(0, 0, 10, 8), "hip", kFl2 + 200);
+  whole.erase("wall_sides");
+  const std::string id = ok(to, "create_roof", whole).at("id");
+  EXPECT_TRUE(house.wallsUnderRoof(id).empty() || !Modeler::roofOwnFloor(house.document(), *Modeler::roofSpecIn(house.document(), id), id));
+  const json left = ok(to, "cut_roof_by_upper_storey", {{"id", id}}).at("roofs");
+  ASSERT_EQ(left.size(), 1u);
+  EXPECT_NEAR(left[0].at("plan_area").get<double>(), (4 * M + 600) * 4 * M / 1e6, 0.1);  // with its eave
+  // A 小屋裏 beside a whole upper storey: the wall between them stands higher.
+  Modeler wing;
+  api::CommandApi by{wing};
+  start(by);
+  walls(by, rect(6, 0, 12, 6), kFl2, 2700);
+  ok(by, "create_wall", {{"points", {{6 * M, 0}, {0, 0}, {0, 6 * M}, {6 * M, 6 * M}}}, {"type", "exterior_siding"}, {"base", kFl2}, {"height", 900}});
+  json attic = create(rect(0, 0, 6, 6), "shed", kBear);
+  attic["fall"] = {-1, 0};
+  EXPECT_EQ(sidesOf(ok(by, "create_roof", attic)), std::vector<int>{1});
+}
+
 // 1 (lane houses6b's D-8): the wall between a house and its lower lean-to is the main roof's, whichever is fitted first.
 TEST_F(Houses6Fix, TheWallBetweenAHouseAndItsLeanToIsTheMainRoofs) {
   for (const bool mainFirst : {true, false}) {
@@ -270,6 +323,7 @@ TEST_F(Houses6Fix, AFireBraceThroughASheetIsToldOnTheSheet) {
     ASSERT_EQ(rows.size(), 1u);
     EXPECT_EQ(rows[0].contains("panel_notches"), c.most == 30) << rows[0].dump();
     EXPECT_EQ(has(rows[0].dump(), "守れません"), c.least > 150) << rows[0].dump();
+    EXPECT_EQ(has(rows[0].dump(), "隣の柱間へ耐力壁を移すか"), c.least > 150) << rows[0].dump();  // what to do about it
   }
 }
 

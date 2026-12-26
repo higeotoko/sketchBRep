@@ -1228,7 +1228,11 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
                 (cut->second == "hole" ? "穴があります（板の途中。告示1100号に穴の決まりは無い）"
                                        : "欠き込みがあり、くぎが " + cut->second + " mm あいて、外周の間隔 " + std::to_string(std::lround(edge)) +
                                              " mm 以下を守れません（告示1100号 別表第二(ろ)欄）") +
-                "。未評価。面材を張る面を変えるか、当たる柱間を別の壁に分けて入れます";
+                "。未評価。" +
+                (o.attributes.count("panel_notch_brace")
+                     ? "火打が当たっています。火打の来ない隣の柱間へ耐力壁を移すか、筋かいの壁にします。面材を反対の面に張ると当たらない事もあります"
+                       "（panel の side：inside＝室内側、outside＝屋外側。床の上に立つ面材は受け材が火打に当たる事があり、その時は入れる前に断ります）"
+                     : std::string("面材を張る面を変えるか、当たる柱間を別の壁に分けて入れます"));
             auto& reasons = wall.result["reasons"];
             if (std::find(reasons.begin(), reasons.end(), json(why)) == reasons.end()) reasons.push_back(why);
           }
