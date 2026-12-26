@@ -11844,7 +11844,8 @@ void GuiPhase1::arcOutlineClosesAfterErasingCorner() {
   click(f.vp, f.vp->toWidget(gp_Pnt(4000, 0, 0)));
   click(f.vp, f.vp->toWidget(gp_Pnt(6000, 2000, 0)));
   move(f.vp, f.vp->toWidget(gp_Pnt(5500, 500, 0)));
-  type(f.vp, QStringLiteral("585.786437626905"));
+  // (585.79 touches both lines from exactly 2 m off the corner: a pixel off, by the size of the view, it went over one)
+  type(f.vp, QStringLiteral("560"));
   f.vp->syncNow();
   QCOMPARE(m.document().objects().size(), std::size_t(2));
   f.window.activateTool(MainWindow::ToolId::Eraser);
