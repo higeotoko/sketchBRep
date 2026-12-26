@@ -2325,6 +2325,7 @@ std::vector<PermitCheck> permitBraceChecks(const Document& document) {
                    // docs/lanes/permit-gaps.md: how a 下屋's single-storey value was found.
                    (s.value("upper_floor", std::string()) == "none" && s.contains("lw_basis") ? "\n　" + s.value("lw_basis", std::string()) : "");
     details += reasons(row);
+    if (row.contains("uncounted_walls")) details += "\n" + row.at("uncounted_walls").at("text").get<std::string>();  // lane houses6a
     const std::string name = row.value("name", floor);
     std::string stale;  // lane codereview3: as the 壁量 row
     for (const auto& d : row.value("input_differs", nlohmann::json::array())) stale += "\n" + d.get<std::string>();
@@ -10137,12 +10138,15 @@ draw::Table scheduleTableMade(const Document& document, int which) {
                             !first ? std::string()
                             : row.contains("input_differs") && row.value("status", std::string()) == "pass" ? std::string("要確認")  // lane codereview3
                                                                                                             : state(row.value("status", std::string())),
-                            (first ? row.value("basis", std::string()) + (reasons(row).empty() ? "" : "／" + reasons(row)) : std::string()) +
+                            (first ? row.value("basis", std::string()) + (row.contains("uncounted_walls") ? "（数えていない壁を除いて：表の下）" : "") + (reasons(row).empty() ? "" : "／" + reasons(row)) : std::string()) +
                                 (s.value("upper_floor", std::string()) == "none" && s.contains("lw_basis")  // docs/467 §5
                                      ? (first ? "／" : "") + firstLine(s.value("lw_basis", std::string()))
                                      : std::string())});
           first = false;
         }
+        if (row.contains("uncounted_walls"))  // lane houses6a
+          t.notes.push_back(row.value("name", std::string()) + " " + row.value("direction", std::string()) + " 方向：" +
+                            row.at("uncounted_walls").at("text").get<std::string>());
         if (first)
           t.rows.push_back({row.value("name", std::string()), row.value("direction", std::string()), "", "", "", "", "", "",
                             state(row.value("status", std::string())), reasons(row)});

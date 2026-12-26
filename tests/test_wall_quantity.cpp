@@ -213,7 +213,7 @@ TEST_F(WallQuantity, AWallNotCountedIsSaidWhenTheOthersAreEnoughWithoutIt) {
   EXPECT_TRUE(r["walls"][2]["effective_m"].is_null());
   EXPECT_FALSE(r["rows"][1].contains("uncounted_walls"));  // the other direction has none
   EXPECT_NE(construction::wallQuantityCsv(r.dump()).find("数えていない耐力壁"), std::string::npos);
-  // its two sides could come out closer together with it: the 四分割 stays open
+  // no plan given: the 四分割 stays open
   for (const auto& q : r["quarter_balance"])
     if (q["floor"] == row["floor"] && q["direction"] == "X") EXPECT_EQ(q["status"], "not_evaluated") << q.dump();
   // short without it: not 「不足」

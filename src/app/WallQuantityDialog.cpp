@@ -1101,6 +1101,7 @@ void WallQuantityDialog::refreshNow() {
       QString verdict = row.at("status") == "pass"   ? tr("つり合いを満たす（四分割法のみ）")
                         : row.at("status") == "fail" ? tr("不適合（配置のつり合い）")
                                                      : tr("未評価");
+      if (row.contains("uncounted_walls")) verdict += " " + display(row.at("uncounted_walls").at("text"));
       quarter_->setItem(q++, 5, new QTableWidgetItem(verdict + " " + reasons(row.at("reasons"))));
     }
     results_->setRowCount(report.at("rows").size());

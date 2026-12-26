@@ -9589,7 +9589,8 @@ const std::vector<CommandDef>& commands() {
        "entry) counts only if the frame's braces on its line in its storey fill its interval and each has a column at both "
        "ends (建築基準法施行令 第45条第3項・平12建告1460号 第一号; check_frame BRC-01); otherwise the wall has a reason "
        "(walls[].frame_braces lists those found) and its storey and direction stay not_evaluated, unless the walls counted are "
-       "enough without it (any wall not counted is taken as 0): then pass, with rows[].uncounted_walls {ids, reasons, text} to be told. "
+       "enough without it (any wall not counted is taken as 0): then pass, with rows[].uncounted_walls {ids, reasons, text} to be told; quarter_balance[] the same, only where both "
+       "side parts are over 1 without it. "
        "Not a building safety or code-compliance assessment. Read get_construction_guide first.",
        SCHEMA({"type":"object","properties":{"inputs":{"type":"object"},"include_csv":{"type":"boolean"}}}),
        [](doc::Modeler& m, const json& a) {

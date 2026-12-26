@@ -305,7 +305,14 @@ TEST_F(Houses6Made, AnLOnEaveArms) {
     EXPECT_EQ(r.value("uncounted_walls", json::object()).value("ids", json::array()).size(), over ? 1u : 0u) << r.dump().substr(0, 500);
   }
   EXPECT_EQ(enough, 3);
-  for (const auto& q : quantity.at("quarter_balance")) EXPECT_EQ(q.at("status"), "not_evaluated") << q.dump().substr(0, 500);
+  // the 四分割 the same, only where both its side parts are over 1 without it
+  ASSERT_EQ(quantity.at("quarter_balance").size(), 4u);
+  for (const auto& q : quantity.at("quarter_balance")) {
+    ASSERT_EQ(q.at("strips").size(), 2u);
+    const bool over = q.at("strips").at(0).at("ratio").get<double>() > 1 && q.at("strips").at(1).at("ratio").get<double>() > 1;
+    EXPECT_EQ(q.at("status"), over ? "pass" : "not_evaluated") << q.dump().substr(0, 500);
+    EXPECT_EQ(q.contains("uncounted_walls"), over) << q.dump().substr(0, 500);
+  }
 }
 
 // 家 B with the washroom's door 91 mm off the middle of its bay, as it was at first: its post stands beside the corner's column, and

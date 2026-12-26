@@ -209,14 +209,14 @@ json quarterBalance(const doc::Document& d, const json& in, const json& rows, co
       double lw = 0;
       if (!q || !q->contains("earthquake_cm_m2")) reason("この階の床面積あたりの必要壁量（地震）が未評価です");
       else lw = q->at("earthquake_cm_m2").get<double>();
-      bool wallsKnown = f.value("walls_complete", false);
-      if (!wallsKnown) reason("耐力壁の入力完了が未確認です");
+      if (!f.value("walls_complete", false)) reason("耐力壁の入力完了が未確認です");
+      // Lane houses6a (the owner, 2026-12-26): with walls not counted, only 「both side parts over 1」 by the walls counted is a pass
+      // (more wall in either part keeps it so). The 壁率比 may come out under 0.5 with them: not judged by it.
+      constexpr const char* kUncounted = "未評価の耐力壁があります（壁量の内訳参照）";
+      json uncounted = json::array();
       for (const auto& w : walls)
-        if (w.floor == f.at("id") && w.direction == direction && w.result.at("effective_m").is_null()) {
-          wallsKnown = false;
-          reason("未評価の耐力壁があります（壁量の内訳参照）");
-          break;
-        }
+        if (w.floor == f.at("id") && w.direction == direction && w.result.at("effective_m").is_null())
+          uncounted.push_back(w.result.at("id"));
       if (plan) {
         const auto [x0, x1, y0, y1] = *plan;
         // X-direction walls resist along X: their side parts are the quarters at both Y ends.
@@ -446,16 +446,23 @@ json quarterBalance(const doc::Document& d, const json& in, const json& rows, co
           const double rectM2 = (x1 - x0) * (y1 - y0) / 1e6;
           const double floorM2 = number(f, "area_m2") ? f.at("area_m2").get<double>() : i < modelAreas.size() ? modelAreas[i] : -1.0;
           const bool notRect = !f.contains("side_areas_m2") && !sidesKnown && floorM2 > 0 && floorM2 < rectM2 - std::max(0.5, rectM2 * 0.01);
-          if (notRect && !bothOver) {
+          if (!uncounted.empty() && !bothOver) {
+            row["wall_ratio"] = nullptr;  // the reason below
+          } else if (notRect && !bothOver) {
             row["wall_ratio"] = nullptr;
             reason("床面積が平面の範囲の長方形より小さいので（L 字・吹抜けなど）、側端部分の床面積が長方形の 1/4 では決まりません。側端部分の床面積（side_areas_m2）を入れます");
           } else {
             row["status"] = bothOver || row["wall_ratio"].get<double>() >= .5 - eps ? "pass" : "fail";
             row["comparison_tolerance"] = eps;
             row["basis"] = bothOver ? "両側端の壁量充足率が1を超える" : "壁率比が0.5以上か";
+            if (!uncounted.empty())
+              row["uncounted_walls"] = {{"ids", uncounted}, {"reasons", json::array({kUncounted})},
+                                        {"text", "数えていない耐力壁（未評価）が " + std::to_string(uncounted.size()) +
+                                                     " か所あります。それを 0 として、残りの壁だけで両側端の壁量充足率が1を超えます（N値は別に見ます）"}};
           }
         }
       }
+      if (!uncounted.empty() && !row.contains("uncounted_walls")) reason(kUncounted);
       // Lane wallrates: 第四 ただし書き (偏心率 0.3 以下): the side parts stay as information, the rule does not apply.
       if (exempt) {
         const double ratio = eccentricity.at({f.at("id").get<std::string>(), direction});
@@ -465,6 +472,7 @@ json quarterBalance(const doc::Document& d, const json& in, const json& rows, co
                          {"status_without", row.at("status")}, {"reasons_without", row.at("reasons")}};
         row["status"] = "pass";
         row["reasons"] = json::array();
+        row.erase("uncounted_walls");
         row["basis"] = std::string("偏心率 ") + text + " ≦ 0.3（令第82条の6第2号ロの構造計算：" + eccentricityBasis +
                        "）。告示1100号 第四ただし書きにより四分割法によらない（側端部分の数字は参考）";
       } else if (!eccentricityMissing.empty()) {
@@ -1577,7 +1585,7 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
         double existing = 0, bearing = 0, semi = 0;
         // Lane houses6a (the owner, 2026-12-26): walls not counted (未評価) no longer keep the storey and direction open when the walls
         // that are counted are enough without them (a lower bound: they are taken as nothing). Short without them: as before,
-        // neither 「不足」 nor enough. The 四分割法 is not changed: a wall left out can bring its two sides closer together.
+        // neither 「不足」 nor enough. The 四分割法 (quarterBalance) says so only where both its side parts are over 1.
         json uncounted = json::array(), uncountedWhy = json::array();
         for (const auto& w : walls)
           if (w.floor == f.at("id") && w.direction == direction) {
