@@ -6,6 +6,7 @@
 // Geometry only: no member, no size. ConstructionFrame.cpp makes the 小屋組 from it.
 #pragma once
 
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -59,6 +60,11 @@ struct RoofFit {
 // Every roof made by the roof tool that can still be read (not reshaped by hand, not tilted), in the coordinates of
 // a frame: plan through `toFrame` (the inverse of the grid's world placement: horizontal, unscaled), z as in the world.
 std::vector<RoofFit> roofsToFit(const doc::Document& document, const gp_Trsf& toFrame);
+
+// Lane beamgap3 (docs/lanes/beamgap3.md): a roof roofsToFit cannot read (reshaped by hand, tilted), by its solid alone, in the world:
+// the planes of its underside, the level ones too. Nothing when a face of it is no plane with straight sides. Its bearing height and
+// outline are not known from the solid: `bearing` 0 and `outline` empty, the caller's to say; no lines.
+std::optional<RoofFit> roofByShape(const doc::Document& document, const doc::Object& roof);
 
 // Lane roofdraw (docs/lanes/roofdraw.md): the members of a roof frame (垂木・隅木・谷木・母屋・棟木・小屋束) that stand
 // through the top of the roof drawn over them: seen from outside (an elevation, the plan from above) they would

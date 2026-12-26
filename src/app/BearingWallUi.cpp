@@ -6,32 +6,72 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QListWidget>
 #include <QFormLayout>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <algorithm>
+#include <optional>
+#include <vector>
+#include <Bnd_Box.hxx>
 #include <nlohmann/json.hpp>
 
 #include "AiBridge.h"
 #include "BearingWallKindRows.h"  // lane gui2
 #include "MainWindow.h"
+#include "Messages.h"
+#include "InputLinks.h"
+#include "Viewport.h"
 #include "sbr/BearingWall.h"
+#include "sbr/doc/Schedules.h"
 
 namespace sbr::app {
 using json = nlohmann::json;
 
+// Lane trialguide1: what became of 「壁入力完了」 with the walls just put in (complete_when_enough).
+static QString completedText(const json& result) {
+  const json done = result.value("walls_complete", json::object());
+  const auto names = [&done](const char* key) {
+    QStringList out;
+    const json list = done.is_object() ? done.value(key, json::array()) : json::array();
+    for (const auto& n : list) out << QString::fromStdString(n.get<std::string>());
+    return out.join(QStringLiteral("・"));
+  };
+  QString text;
+  if (const QString marked = names("marked"); !marked.isEmpty())
+    text += MainWindow::tr("%1は足りました（「壁入力完了」に印を付けました）。").arg(marked);
+  if (const QString balance = names("balance"); !balance.isEmpty())
+    text += MainWindow::tr("%1は長さは足りましたが、配置のつり合い（四分割法）がまだです。").arg(balance);
+  // Lane trialwalk1: a quantity that cannot be worked out says what is lacking, and where it is put in.
+  const json unknown = done.is_object() ? done.value("not_evaluated", json::array()) : json::array();
+  for (const auto& f : unknown) {
+    QStringList why;
+    const json reasons = f.value("reasons", json::array());
+    for (const auto& r : reasons) why << withoutAiWords(QString::fromStdString(r.get<std::string>()));
+    const auto more = why.size() - 2;
+    if (more > 0) why = why.mid(0, 2);
+    text += MainWindow::tr("%1の壁量はまだ計算できません：%2%3（ツール › 木造 › 木造の壁量 で入れます）。")
+                .arg(QString::fromStdString(f.value("name", std::string())), why.join(QStringLiteral("、")),
+                     more > 0 ? MainWindow::tr(" ほか %1 件").arg(more) : QString());
+  }
+  return text;
+}
+
 bool MainWindow::putBearingWall(const std::string& argsJson) {
   json args = json::parse(argsJson);
+  args["complete_when_enough"] = true;
   args["preview"] = true;
-  const json preview = json::parse(aiBridge_->execute(json{{"command", "add_bearing_wall"}, {"args", args}}.dump()));
+  const json preview = json::parse(aiBridge_->executeForPerson(json{{"command", "add_bearing_wall"}, {"args", args}}.dump()));
   const auto refused = [this](const json& list, const QString& fallback) {
     QStringList lines;
     for (const auto& r : list)
       lines << tr("・%1\n　直し方：%2")
-                   .arg(QString::fromStdString(r.value("reason", std::string())))
-                   .arg(QString::fromStdString(r.value("fix", std::string())));
+                   .arg(withoutAiWords(QString::fromStdString(r.value("reason", std::string()))))
+                   .arg(withoutAiWords(QString::fromStdString(r.value("fix", std::string()))));
     const QString text = tr("耐力壁を入れられません（何も変えていません）\n%1").arg(lines.isEmpty() ? fallback : lines.join(QStringLiteral("\n")));
     reportError(text);
     // Lane gui3 (hands-on report 2026-12-17): the status bar's notice goes in seconds and named only the AI's command.
@@ -60,7 +100,7 @@ bool MainWindow::putBearingWall(const std::string& argsJson) {
   }
   args["preview"] = false;
   args["expected_revision"] = p.at("revision");
-  const json done = json::parse(aiBridge_->execute(json{{"command", "add_bearing_wall"}, {"args", args}}.dump()));
+  const json done = json::parse(aiBridge_->executeForPerson(json{{"command", "add_bearing_wall"}, {"args", args}}.dump()));
   if (!done.value("ok", false)) {
     refused(json::array(), QString::fromStdString(done.value("error", std::string())));
     return false;
@@ -83,6 +123,9 @@ bool MainWindow::putBearingWall(const std::string& argsJson) {
     if (studs > 0) text += tr("、継ぎ目・板の中の間柱 %1 本").arg(studs);
     if (!f.value("blocking", json::array()).empty()) text += tr("、受け材 %1 本").arg(f.at("blocking").size());
   }
+  // Lane refbuild4: an inside corner with another wall's 面材: what was made, and that it is not counted.
+  if (r.contains("panel_corners"))
+    text += tr("。入隅でほかの耐力壁の面材と当たるので、柱の脇に受け材を入れて止めました（この納まりの壁は壁量に数えません：未評価。数えるなら面材を反対の面に張ります）");
   if (!r.value("panel_problems", json::array()).empty())
     text += tr("（面材の仕様が告示1100号 別表第二の行に合わないので壁量に数えません：%1）")
                 .arg(QString::fromStdString(r.at("panel_problems")[0].get<std::string>()));
@@ -95,18 +138,145 @@ bool MainWindow::putBearingWall(const std::string& argsJson) {
                 .arg(after.at("existing_m").get<double>(), 0, 'f', 2)
                 .arg(after.at("required_m").get<double>(), 0, 'f', 2);
   if (!r.value("wall", json::object()).value("verified", false)) text += tr("（仕様を確かめるまで壁量に数えません）");
-  setStatus(text + tr("。Ctrl+Z で戻せます"));
+  setStatus(text + tr("。") + completedText(r) + tr("Ctrl+Z で戻せます"));
   refreshPanels();
   return true;
 }
 
+// Lane guidefix1 (不具合 11): several bearing walls at once: add_bearing_walls previewed, then applied as one undo step. A
+// refusal (which place, why, how to put it right) stays on the screen; nothing is changed then.
+bool MainWindow::putBearingWalls(const std::string& listJson) {
+  json args = {{"walls", json::parse(listJson)}, {"preview", true}, {"complete_when_enough", true}};
+  const auto refused = [this](const QString& why, bool wallInputs = false) {
+    const QString text = tr("耐力壁をまとめて入れられません（何も変えていません）\n%1").arg(why);
+    reportError(text);
+    auto* box = new QMessageBox(QMessageBox::Information, tr("耐力壁を入れられません"), text, QMessageBox::NoButton, this);
+    box->setObjectName(QStringLiteral("bearingWallsRefusedBox"));
+    if (wallInputs) {  // the window that puts it right, as for one wall
+      QPushButton* open = box->addButton(tr("木造の壁量を開く..."), QMessageBox::AcceptRole);
+      connect(open, &QPushButton::clicked, this, [this] { QTimer::singleShot(0, this, [this] { showWallQuantityDialog(); }); });
+    }
+    box->addButton(tr("閉じる"), QMessageBox::RejectRole);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->setWindowModality(Qt::NonModal);
+    box->show();
+    return false;
+  };
+  const json preview = json::parse(aiBridge_->executeForPerson(json{{"command", "add_bearing_walls"}, {"args", args}}.dump()));
+  if (!preview.value("ok", false)) return refused(userMessage(QString::fromStdString(preview.value("error", std::string()))));
+  const json& p = preview.at("result");
+  if (p.value("status", std::string()) != "ok") {
+    QStringList lines;
+    bool wallInputs = false;
+    for (const auto& r : p.value("refused", json::array())) wallInputs |= r.value("rule", std::string()) == "WALLS";
+    for (const auto& r : p.value("refused", json::array()))
+      lines << tr("・%1\n　直し方：%2").arg(withoutAiWords(QString::fromStdString(r.value("reason", std::string()))), withoutAiWords(QString::fromStdString(r.value("fix", std::string()))));
+    return refused(lines.isEmpty() ? tr("理由が分かりません") : lines.join(QStringLiteral("\n")), wallInputs);
+  }
+  args["preview"] = false;
+  args["expected_revision"] = p.at("revision");
+  const json done = json::parse(aiBridge_->executeForPerson(json{{"command", "add_bearing_walls"}, {"args", args}}.dump()));
+  if (!done.value("ok", false)) return refused(userMessage(QString::fromStdString(done.value("error", std::string()))));
+  const json& r = done.at("result");
+  QStringList rows;
+  for (const auto& q : r.value("effect", json::object()).value("wall_quantity_after", json::array()))
+    if (q.value("existing_m", json()).is_number() && q.value("required_m", json()).is_number())
+      rows << tr("%1階 %2 方向 %3 m／必要 %4 m")
+                  .arg(QString::fromStdString(q.at("floor").is_string() ? q.at("floor").get<std::string>() : q.at("floor").dump()),
+                       QString::fromStdString(q.value("direction", std::string())))
+                  .arg(q.at("existing_m").get<double>(), 0, 'f', 2)
+                  .arg(q.at("required_m").get<double>(), 0, 'f', 2);
+  bool verified = true;
+  for (const auto& w : args.at("walls")) verified = verified && w.value("verified", false);
+  setStatus(tr("耐力壁を %1 か所に入れました。").arg(r.value("walls", json::array()).size()) +
+            (rows.isEmpty() ? QString() : tr("壁量：%1。").arg(rows.join(QStringLiteral("、")))) +
+            (verified ? QString() : tr("（仕様を確かめるまで壁量に数えません）")) + completedText(r) + tr("Ctrl+Z で 1 回で戻せます"));
+  refreshPanels();
+  return true;
+}
+
+// Lane trialwalk2: the walls that stand on the storey the plan shows (every wall in 3D): what 耐力壁を入れる is about when no
+// wall is chosen. Four walls of each storey had to be found and Shift+clicked between the posts first.
+static std::vector<doc::ObjectId> wallsOfPlan(const doc::Modeler& m, const Viewport& view) {
+  std::vector<doc::ObjectId> out;
+  std::optional<double> floor, next;
+  if (view.planCut()) {
+    floor = view.workOffset();
+    for (const doc::FloorLevel& l : m.levels())
+      if (doc::isFloorLevelName(l.name) && l.elevation > *floor + 1.0 && (!next || l.elevation < *next)) next = l.elevation;
+  }
+  for (const doc::Object& o : m.document().objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || kind->second != "wall") continue;
+    if (floor) {
+      const Bnd_Box box = m.document().worldBounds(o);
+      if (box.IsVoid()) continue;
+      const double z = box.CornerMin().Z() + box.GetGap();
+      if (z < *floor - 300.0 || (next && z >= *next - 300.0)) continue;
+    }
+    out.push_back(o.id);
+  }
+  return out;
+}
+
+namespace {
+// Space on several rows chosen (Shift or Ctrl+click): all of them ticked, or all of them cleared when the current one is.
+class TickRows : public QObject {
+ public:
+  explicit TickRows(QListWidget* list) : QObject(list), list_(list) {}
+  bool eventFilter(QObject*, QEvent* event) override {
+    if (event->type() != QEvent::KeyPress || static_cast<QKeyEvent*>(event)->key() != Qt::Key_Space) return false;
+    const QListWidgetItem* current = list_->currentItem();
+    if (!current) return false;
+    const Qt::CheckState to = current->checkState() == Qt::Checked ? Qt::Unchecked : Qt::Checked;
+    for (QListWidgetItem* item : list_->selectedItems())
+      if (item->flags() & Qt::ItemIsUserCheckable) item->setCheckState(to);
+    return true;
+  }
+
+ private:
+  QListWidget* list_;
+};
+}  // namespace
+
 void MainWindow::showBearingWallDialog() {
-  const json choices = construction::bearingWallChoices(modeler_, selection());
+  std::vector<doc::ObjectId> chosen = selection();
+  json choices = construction::bearingWallChoices(modeler_, chosen);
+  bool ofPlan = false;
+  // Nothing chosen, or a post pressed between the walls (which chooses the whole frame): the walls of the storey shown.
+  const bool named = std::any_of(chosen.begin(), chosen.end(), [this](const doc::ObjectId& id) {
+    const doc::Object* o = modeler_.document().find(id);
+    return o && !o->isContainer();
+  });
+  if (choices.at("intervals").empty() && !named) {
+    const std::vector<doc::ObjectId> walls = wallsOfPlan(modeler_, *viewport_);
+    if (!walls.empty()) {
+      json all = construction::bearingWallChoices(modeler_, walls);
+      if (!all.at("intervals").empty()) choices = std::move(all), chosen = walls, ofPlan = true;
+    }
+  }
   if (choices.at("intervals").empty()) {
     QMessageBox::information(this, tr("耐力壁を入れる"),
                              choices.contains("problem")
                                  ? QString::fromStdString(choices.at("problem").get<std::string>())
-                                 : tr("壁を 1 枚か、柱を 2 本選んでから使います（壁なら柱の間の区間を選べます）。"));
+                                 : tr("架構の柱の間にある壁が見つかりません。平面でその階を出すか、壁（何枚でも）か柱を 2 本選んでから使います。"));
+    return;
+  }
+  // Lane uxwalk1: with no storey in the 壁量 yet every place is refused (the core's WALLS rule), told only after eleven places
+  // had been ticked, and the ticks were gone. Told before the window opens, with the way there.
+  const json saved = json::parse(modeler_.document().settings().wallCalculation, nullptr, false);
+  if (!saved.is_object() || !saved.value("floors", json()).is_array() || saved.at("floors").empty()) {
+    const QString text = tr("先に「木造の壁量」で、階の床面積・荷重を入れます（モデルから読める値は入っています。保存して閉じるだけでも進めます）。\n"
+                            "耐力壁はその階の壁として数えるので、階がまだ無いと入れられません。");
+    setStatus(text.section(QLatin1Char('\n'), 0, 0));
+    auto* box = new QMessageBox(QMessageBox::Information, tr("耐力壁の前に、壁量の入力"), text, QMessageBox::NoButton, this);
+    box->setObjectName(QStringLiteral("bearingWallsFirstBox"));
+    QPushButton* open = box->addButton(tr("木造の壁量を開く..."), QMessageBox::AcceptRole);
+    connect(open, &QPushButton::clicked, this, [this] { QTimer::singleShot(0, this, [this] { showWallQuantityDialog(); }); });
+    box->addButton(tr("閉じる"), QMessageBox::RejectRole);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->setWindowModality(Qt::NonModal);
+    box->show();
     return;
   }
   QDialog dialog(this);
@@ -116,6 +286,7 @@ void MainWindow::showBearingWallDialog() {
   auto* note = new QLabel(tr("筋かい・端の柱・柱頭柱脚の接合（N値）・壁量の壁を一度に入れます（元に戻すは 1 回）。"
                              "開口のある区間など、耐力壁として成り立たない入れ方は理由と直し方を出して止めます。"),
                           &dialog);
+  if (ofPlan) note->setText((viewport_->planCut() ? tr("いま平面で見ている階の壁を並べました。") : tr("全部の階の壁を並べました。")) + note->text());
   note->setWordWrap(true);
   layout->addWidget(note);
   auto* form = new QFormLayout;
@@ -126,11 +297,32 @@ void MainWindow::showBearingWallDialog() {
     if (i.contains("blocked")) label += tr("（%1）").arg(QString::fromStdString(i.at("blocked").get<std::string>()));
     interval->addItem(label, QString::fromStdString(i.at("args").dump()));
   }
+  // Lane guidefix1 (不具合 11): several places at once, one window and one undo step (add_bearing_walls).
+  auto* places = new QListWidget(&dialog);
+  places->setSelectionMode(QAbstractItemView::ExtendedSelection);  // lane trialwalk2
+  places->installEventFilter(new TickRows(places));
+  places->setObjectName(QStringLiteral("bearingWallDialogPlaces"));
+  const bool several = choices.at("intervals").size() > 1;
+  for (const auto& i : choices.at("intervals")) {
+    QString label = QString::fromStdString(i.at("label").get<std::string>());
+    auto* item = new QListWidgetItem(label, places);
+    item->setData(Qt::UserRole, QString::fromStdString(i.at("args").dump()));
+    const bool blocked = i.contains("blocked");
+    if (blocked) item->setText(tr("%1（%2）").arg(label, QString::fromStdString(i.at("blocked").get<std::string>())));
+    item->setFlags(blocked ? Qt::ItemIsSelectable : Qt::ItemIsSelectable | Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
+    item->setCheckState(Qt::Unchecked);
+  }
+  places->setToolTip(tr("印を付けた区間へ、下で選んだ同じ種類の耐力壁を一度に入れます。Shift か Ctrl で何行か選んで Space を押すと、まとめて印が付きます。開口や筋かいのある区間は選べません"));
   auto* verified = new QCheckBox(tr("壁の仕様（施工・断面・接合）を確かめた（壁量に数える）"), &dialog);
   verified->setObjectName(QStringLiteral("bearingWallDialogVerified"));
-  form->addRow(tr("区間"), interval);
+  if (chosen.size() == 1 || !several) form->addRow(tr("区間"), interval);
+  else interval->hide();
+  if (several) form->addRow(chosen.size() == 1 ? tr("まとめて入れる区間\n（印を付けると\nこちらを使う）") : tr("入れる区間\n（印を付ける）"), places);
+  else places->hide();
   // Lane gui2 (docs/453 §2.3): the kind and, for a 面材 row, its material and nail - the same rows as the panel's.
   const BearingWallKindRows rows = BearingWallKindRows::add(form, &dialog, choices.at("kinds"), QStringLiteral("bearingWallDialog"));
+  // Lane trialwalk2: the kind put in last time (the storey above mostly takes the same).
+  if (const int last = rows.kind->findData(property("lastBearingWallKind")); last >= 0) rows.kind->setCurrentIndex(last);
   form->addRow(verified);
   layout->addLayout(form);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
@@ -138,7 +330,33 @@ void MainWindow::showBearingWallDialog() {
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   layout->addWidget(buttons);
+  if (several && chosen.size() > 1) {  // nothing marked: nothing to put in
+    auto* ok = buttons->button(QDialogButtonBox::Ok);
+    ok->setEnabled(false);
+    connect(places, &QListWidget::itemChanged, &dialog, [places, ok] {
+      bool any = false;
+      for (int i = 0; i < places->count(); ++i) any = any || places->item(i)->checkState() == Qt::Checked;
+      ok->setEnabled(any);
+    });
+  }
   if (dialog.exec() != QDialog::Accepted) return;
+  setProperty("lastBearingWallKind", rows.kind->currentData());
+  json list = json::array();
+  for (int i = 0; i < places->count(); ++i)
+    if (places->item(i)->checkState() == Qt::Checked) {
+      json one = json::parse(places->item(i)->data(Qt::UserRole).toString().toStdString());
+      rows.write(one);
+      one["verified"] = verified->isChecked();
+      list.push_back(std::move(one));
+    }
+  if (list.size() == 1) {
+    putBearingWall(list[0].dump());
+    return;
+  }
+  if (!list.empty()) {
+    putBearingWalls(list.dump());
+    return;
+  }
   json args = json::parse(interval->currentData().toString().toStdString());
   rows.write(args);
   args["verified"] = verified->isChecked();
@@ -149,14 +367,14 @@ void MainWindow::showBearingWallDialog() {
 // the wall it is in): remove_bearing_wall through the AI bridge, previewed, then applied as one undo step.
 bool MainWindow::removeBearingWall(const std::string& id) {
   json args = {{"id", id}, {"preview", true}};
-  const json preview = json::parse(aiBridge_->execute(json{{"command", "remove_bearing_wall"}, {"args", args}}.dump()));
+  const json preview = json::parse(aiBridge_->executeForPerson(json{{"command", "remove_bearing_wall"}, {"args", args}}.dump()));
   if (!preview.value("ok", false)) {
     reportError(tr("耐力壁を外せません（何も変えていません）\n%1").arg(QString::fromStdString(preview.value("error", std::string()))));
     return false;
   }
   args["preview"] = false;
   args["expected_revision"] = preview.at("result").at("revision");
-  const json done = json::parse(aiBridge_->execute(json{{"command", "remove_bearing_wall"}, {"args", args}}.dump()));
+  const json done = json::parse(aiBridge_->executeForPerson(json{{"command", "remove_bearing_wall"}, {"args", args}}.dump()));
   if (!done.value("ok", false)) {
     reportError(tr("耐力壁を外せません（何も変えていません）\n%1").arg(QString::fromStdString(done.value("error", std::string()))));
     return false;

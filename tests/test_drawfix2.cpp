@@ -246,6 +246,39 @@ TEST_F(DrawFix2, KanabakariTakesHeightsAndOverhangsAsTheElevations) {
   EXPECT_TRUE(words);
 }
 
+// Lane drawreview5 (例題K): a roof that is not a rectangle: the 矩計図 through the recessed south wall reads that wall's 軒の出
+// (600), not the gable wing's けらば (450) further out; the one through the wing's own wall says けらばの出.
+TEST_F(DrawFix2, KanabakariReadsTheRoofOverItsOwnWall) {
+  ok("set_levels", {{"levels", {{{"name", "GL"}, {"elevation", -450}}, {{"name", "1FL"}, {"elevation", 0}}}}});
+  const json plan = {{0, 0}, {3640, 0}, {3640, 3640}, {7280, 3640}, {7280, 10010}, {0, 10010}};
+  json line = plan;
+  line.push_back(plan[0]);
+  const json walls = ok("create_wall", {{"points", line}, {"thickness", 120}, {"base", 0}, {"height", 2900}})["ids"];
+  ok("create_roof", {{"outline", plan}, {"kind", "gable"}, {"height", 2900}, {"pitch", 4}, {"eave", 600}, {"gable_eave", 450}, {"gable_sides", {0, 3}}});
+  const auto southAt = [&](double y) {
+    for (const auto& id : walls) {
+      double x0, y0, z0, x1, y1, z1;
+      m.document().worldBounds(*m.document().find(id.get<std::string>())).Get(x0, y0, z0, x1, y1, z1);
+      if (x1 - x0 > 2000 && std::abs((y0 + y1) / 2 - y) < 10) return id.get<std::string>();
+    }
+    return std::string();
+  };
+  opening(1000, 0, 1000, {0, -1, 0}, 800, 1100, 900, "sliding_double");  // off the ridge over the middle
+  ok("set_detail_drawings", {{"kanabakari_walls", {southAt(3640), southAt(0)}}});
+  const auto drawings = kanabakariDrawings(m.document());
+  ASSERT_EQ(drawings.size(), 2u);
+  const auto cell = [](const KanabakariDrawing& d, const std::string& part) {
+    for (const auto& row : d.table.rows)
+      if (!row.empty() && row[0] == part) return row[1];
+    return std::string();
+  };
+  EXPECT_EQ(cell(drawings[0], "軒の出"), "600");
+  EXPECT_EQ(cell(drawings[0], "けらばの出"), "");
+  EXPECT_TRUE(std::any_of(drawings[0].view.dimensions.begin(), drawings[0].view.dimensions.end(), [](const auto& d) { return d.text == "600"; }));
+  EXPECT_EQ(cell(drawings[1], "けらばの出"), "450");
+  EXPECT_EQ(cell(drawings[1], "軒の出"), "");
+}
+
 // The marks reach the drawing set's sheet (the stair's 「上」 kept by its stair does not take the openings' marks away).
 TEST_F(DrawFix2, MarksAreOnTheSheetWithAStair) {
   house();

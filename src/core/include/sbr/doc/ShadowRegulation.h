@@ -52,8 +52,21 @@ struct ShadowMeasure {
   double groundZ = 0;
   std::string groundName;
   std::optional<double> eaveMm, heightMm;  // above the ground
+  // lawsafe1: what may make them larger; a 対象外 is not said over it (shadowRegulationCheck).
+  bool groundUnknown = false;          // no 地盤面 and no GL: measured from z = 0
+  std::optional<double> groundLowZ;    // the 地盤面 not settled: as low as this
+  std::optional<double> eaveHighMm;    // where the highest roof bears, a 片流れ on its high side
+  std::optional<double> hiddenTopMm;   // hidden walls, roofs, slabs higher than what was measured
+  bool noRoof = false;                 // walls with no roof nor slab over them
+  // The 高さ at the most by these (from the lowest ground, the hidden parts with it): what a limit is held against.
+  std::optional<double> mostHeightMm() const {
+    if (!heightMm) return std::nullopt;
+    const double top = hiddenTopMm && *hiddenTopMm > *heightMm ? *hiddenTopMm : *heightMm;
+    return top + (groundLowZ ? groundZ - *groundLowZ : 0.0);
+  }
   int storeys = 0;
   ObjectId eavePart, heightPart;
+  std::optional<double> highWallMm;  // lane houses3: the high side's wall top of a 片流れ, well over the 軒桁 (highWallTopZ)
   std::vector<std::string> notes;
 };
 ShadowMeasure shadowMeasure(const Document& document);
@@ -61,6 +74,10 @@ ShadowMeasure shadowMeasure(const Document& document);
 // (敷桁・軒桁, role eave_beam) of the visible frame, the one 軒の高さ of the rows, the sections and the elevations. None: no
 // frame with one (the walls' tops where a roof bears on them are taken then). A 登り梁 roof raised over the 桁 is not it.
 std::optional<double> eaveBeamTopZ(const Document& document, ObjectId* part = nullptr);
+// Lane houses3 (家 A-4): the highest level wall top (900 mm or more of it: a high side's, not a 妻's peak) under a roof that is
+// more than 300 mm over `eaveZ`: the high side of a 片流れ, whose frame has only a 母屋 there and no 軒桁. Whether the 軒の高さ is
+// measured there is not in 令2条1項7号's words: told beside the 軒桁's, never put in its place.
+std::optional<double> highWallTopZ(const Document& document, double eaveZ, ObjectId* part = nullptr);
 
 // An exception of the region the site may be in (東京都 別表第三〜第五: 丁目の各地内の区域), with the person's answer.
 struct ShadowCandidate {
@@ -91,6 +108,6 @@ ShadowRegulationResult shadowRegulationCheck(const Document& document);
 // The stage 10 row (kShadowCheckItem).
 PermitCheck shadowRegulationPermitCheck(const Document& document);
 // The hours of 別表第四(に) for a zone (its 項) and a 号, in words ("" when none).
-std::string shadowHoursText(const std::string& zone, int item);
+std::string shadowHoursText(const std::string& zone, int item, bool hokkaido = false);
 
 }  // namespace sbr::doc

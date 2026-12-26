@@ -30,6 +30,9 @@ struct RoomRegion {
   // faces do not make a simple outline (walls thicker than the room is wide, ...): never a guess.
   bool innerKnown = false;
   std::vector<PlanPoint> inner;
+  // Lane refcompare3: the outer outline on the wall faces also where `innerKnown` is false for a wall that ends in the room
+  // (its area is then not given, but where the walls round the room stand is known); empty when there is none.
+  std::vector<PlanPoint> faces;
   std::vector<std::vector<PlanPoint>> innerHoles;
   double innerArea = 0.0;
   double innerPerimeter = 0.0;  // of the outer inner outline

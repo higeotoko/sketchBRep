@@ -36,6 +36,9 @@ struct EarthFloorShape {
   double floorZ = 0.0;           // the storey's FL (the room marker's height)
   double thickness = 150.0;      // the concrete
   bool fill = true, step = true;
+  // Lane housefix2: the finish of an earth floor that is a part of its room (the room's own finish is the raised floor's): the
+  // 仕上げ表's row. The whole room's is the room's.
+  std::string finish = {}, skirting = {};
   double top() const { return floorZ + floorOffset; }
 };
 // The earth floor kept on a room's marker; none when the marker has none (or it cannot be read).
@@ -45,12 +48,18 @@ std::vector<EarthFloorShape> earthFloorsIn(const Document& document);
 // One undo step; nothing changes when it is refused. `argsJson`:
 // {room, outline?: [[x, y], ...] (a part of the room; absent: the whole room), floor_offset? (mm from the FL, 0 or less;
 //  absent: the one kept, else the room's 床の高さ), thickness? (default 150), fill? (true), step? (true),
+//  finish? (lane refcompare5: the finish of a part, one line; with {room, finish} alone the kept part only gets its words),
 //  frame? (true: make the frames again), foundation? (true: make the foundations again)}.
 // The result (JSON) says what was done and what was left with the reason.
 Result<std::string> makeEarthFloor(Modeler& modeler, const std::string& argsJson);
 // {room}: the earth floor taken away (the floors closed, the frames and foundations made again without it, the steps
 // gone). The room's 床の高さ stays as it is.
 Result<std::string> removeEarthFloor(Modeler& modeler, const std::string& argsJson);
+// Lane housefix2: {room, finish?, skirting?}: the words of a part's finish and 巾木 ("" takes one away). One undo step; the
+// shapes stay as they are.
+Result<std::string> setEarthFloorFinish(Modeler& modeler, const std::string& argsJson);
+// The name of its row in the schedules: 「玄関・ホール（土間）」.
+std::string earthFloorRowName(const EarthFloorShape& floor);
 // What there is now: {earth_floors: [{room, name, whole, outline, floor_offset, top_z, thickness, floors_opened,
 // floor_framing_inside, concrete (the foundation's part or null), steps, problems: [text]}], candidates: [{room, name,
 // why}] (rooms of the lowest storey whose floor is under the FL, or 玄関 by kind, with no earth floor), text}.

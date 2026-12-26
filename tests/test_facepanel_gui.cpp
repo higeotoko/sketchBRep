@@ -92,6 +92,32 @@ class FacePanelGui : public QObject {
     QVERIFY(b.at("wall_quantity").at("counted").get<bool>());
     QVERIFY(m.undo());
     QCOMPARE(construction::bearingWalls(m).at("count").get<int>(), 0);
+
+    // Lane refbuild1: 「両面に張る」 puts the same 面材 on both faces, one undo step; off and closed for a brace row.
+    w.setSelection({});
+    w.setSelection({west});
+    QApplication::processEvents();
+    interval = w.findChild<QComboBox*>(QStringLiteral("bearingWallInterval"));
+    kind = w.findChild<QComboBox*>(QStringLiteral("bearingWallKind"));
+    auto* both = w.findChild<QCheckBox*>(QStringLiteral("bearingWallPanelBoth"));
+    verified = w.findChild<QCheckBox*>(QStringLiteral("bearingWallVerified"));
+    apply = w.findChild<QPushButton*>(QStringLiteral("bearingWallApply"));
+    QVERIFY(interval && kind && both && verified && apply);
+    QVERIFY(!both->isChecked());
+    kind->setCurrentIndex(kind->findData(QStringLiteral("brace_45x90")));
+    QVERIFY(!both->isEnabled());
+    kind->setCurrentIndex(kind->findData(QStringLiteral("plywood_n50_150")));
+    QVERIFY(both->isEnabled());
+    both->setChecked(true);
+    interval->setCurrentIndex(bay);
+    verified->setChecked(true);
+    apply->click();
+    QTRY_COMPARE(construction::bearingWalls(m).at("count").get<int>(), 1);
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    const json twoFaces = construction::bearingWalls(m);
+    QVERIFY(twoFaces.at("walls")[0].contains("panel2"));
+    QCOMPARE(twoFaces.at("walls")[0].at("panel_sheets").size(), std::size_t(2));
+    QVERIFY(twoFaces.at("walls")[0].at("wall_quantity").at("counted").get<bool>());
   }
 };
 

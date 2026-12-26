@@ -92,7 +92,7 @@ bool MainWindow::previewTimberFrame(const std::string& inputs, const std::string
       {"args", {{"commands", commands},
                 {"description", foundations.empty() ? "木造架構のプレビュー" : "木造架構と基礎のプレビュー"}}}};
   const QScopedValueRollback<bool> person(personAsks_, true);  // docs/lanes/uxreview1.md: not 「AI の提案」
-  const json response = json::parse(aiBridge_->execute(request.dump()));
+  const json response = json::parse(aiBridge_->executeForPerson(request.dump()));
   if (!response.value("ok", false)) {
     lastError_ = QString::fromStdString(response.value("error", std::string("生成できませんでした")));
     return false;
@@ -115,7 +115,7 @@ bool MainWindow::previewTimberFrame(const std::string& inputs, const std::string
     if (!raise.empty()) {
       const auto answer = QMessageBox::question(
           this, tr("登り梁を桁に載せる"),
-          tr("登り梁の上端は屋根の下面に合わせます。登り梁が桁に載るには、屋根を次の高さにします。\n%1\n\n"
+          tr("登り梁（と軒の腕木）の上端は屋根の下面に合わせます。桁に載るには、屋根を次の高さにします。\n%1\n\n"
              "屋根の高さを合わせて、架構と一緒にプレビューしますか？（「いいえ」はそのまま。登り梁が桁に食い込む所は欠きを作りません）")
               .arg(lines.join(QStringLiteral("\n"))),
           QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);

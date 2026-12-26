@@ -54,9 +54,12 @@ class SubmissionRules {
   SheetUse use(const std::string& sheetName) const;
   const SpecificTimberReading& timber() const { return timber_; }
   // The 図面リスト's notes for the purpose, given the sheets left out of the application ("A-07 基礎伏図" ...) and the
-  // sheets that would be left out if the input were given (none: nothing said).
+  // names of the framing plans and 軸組図 made (none: nothing said of them), in the application set or not.
   std::vector<std::string> listNotes(const std::string& purpose, const std::vector<std::string>& leftOut,
-                                     bool framingSheets) const;
+                                     const std::vector<std::string>& framingSheets) const;
+  // Lane drawreview5: a note or a cell of the application set that names a sheet left out of it (use) says where that is:
+  // 「地盤面算出表」 -> 「保存用の地盤面算出表」. By the rules, not by the sheets made: one sheet asked for reads as in the set.
+  std::string withKeptSheets(const std::string& text) const;
 
  private:
   SpecificTimberReading timber_;
@@ -65,7 +68,7 @@ class SubmissionRules {
 };
 
 // Lane submitset (模擬審査 S-4): the words of a sheet kept in a 特定木造建築物's application set that point at a framing
-// plan left out of it (「基礎・土台伏図の●」「伏図の継手の印」「基礎伏図と…による」), written so the sheet reads on its own
+// plan left out of it (「基礎・土台伏図の印」「伏図の継手の印」「基礎伏図と…による」), written so the sheet reads on its own
 // (what the plan would show, said here). Words with no such pointer come back as they were.
 std::string withoutFramingSheets(const std::string& text);
 // Lane submitset (模擬審査 S-6): words of a calculation sheet as the designer's calculation in the application set: the
@@ -77,6 +80,12 @@ std::string asSubmittedCalculation(const std::string& text);
 // that draws a limit (the sections' 高さ制限, the elevations' 道路斜線) writes it: the one place it is written, and one of the
 // asides asSubmittedCalculation leaves out of the application set (the kept set and the screen keep it). 「接道は未評価」 is not
 // one of them: it stays on every set (docs/406 その 9).
+// Lane reviewfix1 (review10 §2 の 9・excheck1 §4 の 5): a cell of names joined by 「・」 (a table's 詳しくは) without the sheets
+// the rules leave out of the application set; 「―」 when none is left. A cell with none of them comes back as it was.
+std::string withoutLeftOutSheets(const std::string& cell, const SubmissionRules& rules);
+// The same for a 「構造詳細図（…）」 named in a sentence: 「構造詳細図（添付を要しない図書）」.
+extern const char* const kDetailNotAttached;
+std::string withoutLeftOutDetails(const std::string& text, const SubmissionRules& rules);
 const char* lawNotJudgedAside();  // 「法規の適合は未評価。」
 // Whether words still point at a framing plan or a 軸組図 (for the check and the tests).
 bool pointsAtFramingSheet(const std::string& text);
@@ -86,10 +95,14 @@ std::string drawingListTitle(const std::string& purpose);
 std::string coverPurposeWords(const std::string& purpose);
 // Lane submitset (模擬審査 S-1): how many times a sheet's words say 「未入力」 and 「要確認」.
 std::pair<int, int> unfinishedWords(const draw::Sheet& sheet);
+// Lane drawreview5: the rows whose state is 「規定外」, those that unfinishedWords counts left out.
+int outsideRows(const draw::Sheet& sheet);
 // The words the application set's list and cover add when some are left (`count` in `sheets` sheets), the list's note
 // naming them ("A-19（3）・A-74（1）").
-std::string unfinishedCoverWords(int count);
-std::string unfinishedListNote(int count, const std::vector<std::string>& sheets);
+// Lane drawreview5: `outside`: some of them are rows 「規定外」 (outsideRows), and the words say so.
+std::string unfinishedKinds(bool outside);  // 「未入力」「要確認」, with 「規定外」
+std::string unfinishedCoverWords(int count, bool outside = false);
+std::string unfinishedListNote(int count, const std::vector<std::string>& sheets, bool outside = false);
 
 // The 仕様表's rows that stand for the framing plans and the 軸組図 when they are not attached (審査マニュアル 1-8:
 // 令第44条〜第47条 「基礎伏図、各階床伏図、小屋伏図、2面以上の軸組図から転記」): the 横架材's notches (令第44条), the

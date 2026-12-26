@@ -1,5 +1,6 @@
 // Lane visual1 (docs/lanes/visual1.md): the colours laid over the model, from the results the app already has.
 #include "sbr/doc/Overlays.h"
+#include "sbr/LimitText.h"  // lane wallsafe1
 
 #include <algorithm>
 #include <atomic>
@@ -138,7 +139,7 @@ void wallsOverlay(const Document& d, Overlay& out) {
     OverlayItem item;
     item.group = "壁量";
     const std::string floor = row.value("floor", std::string()), direction = row.value("direction", std::string());
-    item.label = floor + " " + direction + " 方向";
+    item.label = floor.empty() ? std::string("壁量の入力") : floor + " " + direction + " 方向";  // lane lawsafe1
     const double existing = number(row, "existing_m"), required = number(row, "required_m");
     const std::string status = row.value("status", std::string("not_evaluated"));
     if (const auto old = stale.find({floor, direction}); old != stale.end()) {
@@ -155,8 +156,9 @@ void wallsOverlay(const Document& d, Overlay& out) {
       item.grading.by = OverlayGrading::By::usage;
       item.grading.value = usage;
       if (status == "fail") item.grading.least = "short";  // 準耐力壁等の 1/2 の決まり（docs/339）
-      item.detail = "必要壁量 " + fixed(required) + " m ÷ 存在壁量 " + fixed(existing) + " m" +
-                    (existing > 0 ? " ＝ " + fixed(usage) : std::string("（存在壁量 0）")) +
+      const bool beyond = required > existing + 1e-10;  // lane wallsafe1: 1.004 is not 「1.00」
+      item.detail = "必要壁量 " + besideLimit(required, existing, 2, beyond) + " m ÷ 存在壁量 " + besideLimit(existing, required, 2, beyond) + " m" +
+                    (existing > 0 ? " ＝ " + besideLimit(usage, 1, 2, beyond) : std::string("（存在壁量 0）")) +
                     (row.contains("semi_rule") ? "。" + row.value("semi_rule", std::string()) : std::string());
     }
     rowItem[{floor, direction}] = out.items.size();
@@ -201,8 +203,8 @@ void wallsOverlay(const Document& d, Overlay& out) {
         // A side part short of its own quantity is still within the rule when the 壁率比 is 0.5 or more: 少ない.
         if (status == "pass") item.grading.most = "low";
         item.detail = "側端の必要壁量 " + fixed(required) + " m ÷ 存在壁量 " + fixed(existing) + " m" +
-                      (usage ? " ＝ " + fixed(*usage) : std::string()) + "（充足率 " + fixed(ratio) + "）。壁率比 " +
-                      (wallRatio >= 0 ? fixed(wallRatio) : std::string("—")) + "：" + (status == "pass" ? "0.5 以上か両側が 1 を超える" : "0.5 未満");
+                      (usage ? " ＝ " + besideLimit(*usage, 1, 2, *usage > 1 + 1e-10) : std::string()) + "（充足率 " + besideLimit(ratio, 1, 2, ratio < 1 - 1e-10) + "）。壁率比 " +
+                      (wallRatio >= 0 ? besideLimit(wallRatio, 0.5, 2, wallRatio < 0.5 - 1e-10) : std::string("—")) + "：" + (status == "pass" ? "0.5 以上か両側が 1 を超える" : "0.5 未満");
       }
       if (s.contains("rect") && s.at("rect").is_array() && s.at("rect").size() == 2) {
         const double x0 = s["rect"][0][0].get<double>(), y0 = s["rect"][0][1].get<double>();
@@ -252,7 +254,7 @@ void columnsOverlay(const Document& d, Overlay& out) {
     if (row.requiredMm && have > 0) {
       usage = *row.requiredMm / have;
       grade = gradeOf(*usage, out.lowFrom);
-      words = "小径：必要 " + fixed(*row.requiredMm, 1) + " mm ÷ 今 " + grouped(have) + " mm ＝ " + fixed(*usage) + "（" +
+      words = "小径：必要 " + fixed(*row.requiredMm, 1) + " mm ÷ 今 " + grouped(have) + " mm ＝ " + besideLimit(*usage, 1, 2, *usage > 1 + 1e-10) + "（" +
               std::to_string(row.storey) + " 階、横架材間 " + grouped(row.distanceMm) + " mm）";
       anyDiameter = true;
     } else {
@@ -286,7 +288,7 @@ void columnsOverlay(const Document& d, Overlay& out) {
         if (holds > 0) {
           usage = std::max(0.0, value) / holds;
           grade = gradeOf(*usage, out.lowFrom);
-          words = "N値：" + fixed(value) + " ÷ " + row.value("joint", std::string()) + " の上限 " + fixed(holds, 1) + " ＝ " + fixed(*usage);
+          words = "N値：" + fixed(value) + " ÷ " + row.value("joint", std::string()) + " の上限 " + fixed(holds, 1) + " ＝ " + besideLimit(*usage, 1, 2, *usage > 1 + 1e-10);
         } else {
           words = "N値：" + fixed(value) + "（表三の接合が決まりません）";
         }
@@ -328,7 +330,7 @@ void roomsOverlay(const Document& d, Overlay& out) {
     const RoomRow& room = input.room;
     if (room.daylightKind == "none") continue;  // not a 居室: no colour
     const RoomDaylightCheck check = roomDaylightCheck(input);
-    const bool paired = !room.joinedWith.empty() && !input.pairedName.empty();
+    const bool paired = !input.pairedName.empty();
     const double floor = room.centreArea + (paired ? input.pairedFloor : 0.0);
     OverlayItem item;
     item.group = "採光・換気";
@@ -527,7 +529,7 @@ void describe(Overlay& out) {
   }
   if (out.kind == "fire") {
     out.guide = "近さの目安（基準を満たすという判定ではない）";
-    out.thresholds = "延焼のおそれのある部分（1階 3 m・2階以上 5 m の帯、半透明）と、開口から基準線までの距離（延焼の画面と同じ）。帯の中：赤、帯の外 " +
+    out.thresholds = "延焼のおそれのある部分（1階 3 m・2階以上（あれば）5 m の帯、半透明）と、開口から基準線までの距離（延焼の画面と同じ）。帯の中：赤、帯の外 " +
                      metresText(out.nearMm) + " 以内：黄（近い）、それより外：緑、出せない：灰";
     out.legend = nearLegend(out.nearMm, "帯の中（延焼のおそれのある部分）", "帯の外で近い", "離れている");
     std::vector<std::string> seen;

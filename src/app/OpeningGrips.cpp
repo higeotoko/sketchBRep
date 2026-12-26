@@ -7,7 +7,10 @@
 #include <QCursor>
 #include <QLineF>
 
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepPrimAPI_MakePrism.hxx>
 #include <Bnd_Box.hxx>
 #include <TopoDS.hxx>
 #include <gp_Ax2.hxx>
@@ -20,6 +23,7 @@
 #include "Viewport.h"
 #include "sbr/Types.h"
 #include "sbr/Units.h"
+#include "sbr/doc/OpeningTop.h"  // docs/lanes/slopewin1.md
 #include "sbr/doc/Schedules.h"
 
 namespace sbr::app {
@@ -40,6 +44,27 @@ std::optional<doc::Modeler::OpeningInfo> infoOf(const doc::Modeler& m, const doc
   for (const doc::Modeler::OpeningInfo& o : *list)
     if (o.index == index && std::abs(o.normal.Z()) <= 1e-6) return o;
   return std::nullopt;
+}
+
+// Lane slopewin1: as openingBox, under a top edge that is not level.
+TopoDS_Shape openingPrism(const gp_Pnt& center, const gp_Dir& normal, const gp_Dir& along, double bottom, double depth,
+                          double from, const doc::OpeningShape& shape) {
+  const auto outline = shape.outline();
+  if (outline.size() < 3) return {};
+  try {
+    BRepBuilderAPI_MakePolygon polygon;
+    for (const auto& [s, z] : outline) {
+      const gp_Pnt p = center.Translated(gp_Vec(along) * (from + s));
+      polygon.Add(gp_Pnt(p.X(), p.Y(), bottom + z));
+    }
+    polygon.Close();
+    if (!polygon.IsDone()) return {};
+    BRepBuilderAPI_MakeFace face(polygon.Wire(), Standard_True);
+    if (!face.IsDone()) return {};
+    return BRepPrimAPI_MakePrism(face.Face(), gp_Vec(normal) * -std::max(depth, 1.0)).Shape();
+  } catch (...) {
+    return {};
+  }
 }
 
 // The box the opening takes in its wall (from its face through the wall), `from` / `to` along `along` from its centre.
@@ -132,7 +157,28 @@ std::vector<gp_Pnt> OpeningGrips::gripPoints(const doc::Modeler::OpeningInfo& o)
   if (const auto cut = host_.viewport().planCut(); cut && *cut > o.bottom && *cut < o.bottom + o.height) z = *cut;
   gp_Pnt middle = o.center.Translated(gp_Vec(o.normal) * (-o.depth / 2));
   middle.SetZ(z);
-  return {middle.Translated(gp_Vec(along) * (-o.along / 2)), middle.Translated(gp_Vec(along) * (o.along / 2))};
+  std::vector<gp_Pnt> out{middle.Translated(gp_Vec(along) * (-o.along / 2)), middle.Translated(gp_Vec(along) * (o.along / 2))};
+  if (cornersSeen(o)) {  // lane slopewin1: 2 / 3: the top corners
+    gp_Pnt left = out[0], right = out[1];
+    left.SetZ(o.bottom + o.shape().leftHeight());
+    right.SetZ(o.bottom + o.shape().rightHeight());
+    if (o.shape().raked()) {  // the ends' own grips well off the corners'
+      const auto off = [&](double e) { return o.bottom + (e >= 0.4 * o.height ? e / 2 : (e + o.height) / 2); };
+      out[0].SetZ(off(o.shape().leftHeight()));
+      out[1].SetZ(off(o.shape().rightHeight()));
+    }
+    out.push_back(left);
+    out.push_back(right);
+  }
+  return out;
+}
+
+bool OpeningGrips::cornersSeen(const doc::Modeler::OpeningInfo& o) const {
+  return !host_.viewport().planCut() && std::abs(gp_Vec(host_.viewport().viewDirection()).Dot(gp_Vec(o.normal))) >= 0.1;
+}
+
+std::pair<double, double> OpeningGrips::heightsOf(const Grab& g, double t) {
+  return {g.left + (g.end < 0 ? t : 0.0), g.right + (g.end > 0 ? t : 0.0)};
 }
 
 void OpeningGrips::refresh(const std::optional<QPoint>& cursor) {
@@ -144,6 +190,8 @@ void OpeningGrips::refresh(const std::optional<QPoint>& cursor) {
     return;
   }
   Viewport& vp = host_.viewport();
+  if (shownFor_)  // lane slopewin1: the view turned: the corners come or go
+    if (const auto info = infoOf(host_.modeler(), selected->first, selected->second); info && cornersSeen(*info) != cornersShown_) shownFor_.reset();
   if (!shownFor_ || std::get<0>(*shownFor_) != selected->first || std::get<1>(*shownFor_) != selected->second ||
       std::get<2>(*shownFor_) != revision) {
     const auto info = infoOf(host_.modeler(), selected->first, selected->second);
@@ -152,13 +200,15 @@ void OpeningGrips::refresh(const std::optional<QPoint>& cursor) {
       return;
     }
     grips_ = gripPoints(*info);
+    cornersShown_ = cornersSeen(*info);
     shownFor_ = std::make_tuple(selected->first, selected->second, revision);
     hot_ = -2;  // shown again below
   }
   int hot = -1;
   if (cursor) {
+    double nearest = kGripReach;  // the nearest of them (lane slopewin1: there are four)
     for (std::size_t i = 0; i < grips_.size(); ++i)
-      if (QLineF(QPointF(vp.toWidget(grips_[i])), QPointF(*cursor)).length() <= kGripReach) hot = static_cast<int>(i);
+      if (const double d = QLineF(QPointF(vp.toWidget(grips_[i])), QPointF(*cursor)).length(); d <= nearest) nearest = d, hot = static_cast<int>(i);
   }
   if (hot != hot_) {
     hot_ = hot;
@@ -166,9 +216,9 @@ void OpeningGrips::refresh(const std::optional<QPoint>& cursor) {
     const gp_Dir along = info ? gp::DZ().Crossed(info->normal) : gp::DX();
     vp.showGrips(grips_, hot_, gp_Ax3(gp::Origin(), gp::DZ(), along), TopoDS_Shape());
   }
-  // The cursor tells what a press does here: a grip changes the width.
+  // The cursor tells what a press does here: a grip changes the width (a top corner: the height at that end).
   if (hot >= 0) {
-    vp.setToolCursor(QCursor(Qt::SizeHorCursor));
+    vp.setToolCursor(QCursor(hot >= 2 ? Qt::SizeVerCursor : Qt::SizeHorCursor));
     cursorSet_ = true;
   } else if (cursorSet_) {
     vp.setToolCursor(toolCursor(CursorKind::Select));
@@ -188,7 +238,7 @@ void OpeningGrips::clear() {
 }
 
 std::optional<OpeningGrips::Grab> OpeningGrips::grabAt(const doc::ObjectId& hostId, std::size_t index, int end,
-                                                       const ToolEvent& e) const {
+                                                       const ToolEvent& e, bool corner) const {
   const auto info = infoOf(host_.modeler(), hostId, index);
   if (!info) return std::nullopt;
   Grab g;
@@ -204,6 +254,9 @@ std::optional<OpeningGrips::Grab> OpeningGrips::grabAt(const doc::ObjectId& host
   g.depth = info->depth;
   g.bottom = info->bottom;
   g.pressed = e.pos;
+  g.corner = corner;
+  g.left = info->shape().leftHeight();
+  g.right = info->shape().rightHeight();
   // The drag runs in the wall's face, or (a plan: the wall seen edge-on) in a level plane at the plan's cut.
   Viewport& vp = host_.viewport();
   const bool edgeOn = std::abs(gp_Vec(vp.viewDirection()).Dot(gp_Vec(info->normal))) < 0.1;
@@ -219,7 +272,19 @@ std::optional<OpeningGrips::Grab> OpeningGrips::grabAt(const doc::ObjectId& host
   const auto s = alongAt(g, e.pos);
   if (!s) return std::nullopt;
   g.s0 = *s;
-  collectTargets(g);
+  if (!corner) {
+    collectTargets(g);
+    return g;
+  }
+  // Lane slopewin1: what the height at this end holds to: level with the other end, 0, and the slopes over the opening.
+  const double other = g.end < 0 ? g.right : g.left;
+  g.targets.push_back({other, QObject::tr("水平")});
+  if (other > 1.0) g.targets.push_back({0.0, QObject::tr("0（三角）")});
+  for (const doc::OpeningSlope& slope : doc::openingSlopes(host_.modeler().document(), hostId, index)) {
+    const double at = other + (g.end < 0 ? slope.left - slope.right : slope.right - slope.left);
+    if (at >= 1.0 && std::abs(at - other) > 0.5)
+      g.targets.push_back({std::round(at * 10) / 10, slope.under == "roof" ? QObject::tr("屋根なり") : QObject::tr("天井なり")});
+  }
   return g;
 }
 
@@ -308,6 +373,32 @@ void OpeningGrips::collectTargets(Grab& g) const {
   }();
 }
 
+double OpeningGrips::snapHeight(Grab& g, double height, bool off) const {
+  Viewport& vp = host_.viewport();
+  g.snapped.clear();
+  vp.hideSnap();
+  if (off) return height;
+  gp_Pnt end = g.center.Translated(gp_Vec(g.along) * (g.end * g.width / 2));
+  end.SetZ(g.bottom + height);
+  const double perMm = QLineF(vp.toWidget(end), vp.toWidget(end.Translated(gp_Vec(0, 0, 1000.0)))).length() / 1000.0;
+  if (perMm <= 1e-9) return height;
+  const Grab::Target* best = nullptr;
+  for (const Grab::Target& target : g.targets)
+    if (const double gap = std::abs(target.s - height); gap <= kSnapReach / perMm && (!best || gap < std::abs(best->s - height))) best = &target;
+  if (!best) return height;
+  g.snapped = best->name;
+  // The point held to, with a dashed line to the other end's top.
+  end.SetZ(g.bottom + best->s);
+  gp_Pnt other = g.center.Translated(gp_Vec(g.along) * (-g.end * g.width / 2));
+  other.SetZ(g.bottom + (g.end < 0 ? g.right : g.left));
+  snap::SnapResult shown;
+  shown.kind = snap::SnapKind::Endpoint;
+  shown.point = end;
+  if (end.Distance(other) > 1.0) shown.axis = gp_Dir(gp_Vec(other, end));
+  vp.showSnap(shown, other, best->name);
+  return best->s;
+}
+
 double OpeningGrips::snapT(Grab& g, double t, bool off) const {
   Viewport& vp = host_.viewport();
   g.snapped.clear();
@@ -370,7 +461,7 @@ std::optional<double> OpeningGrips::alongAt(const Grab& g, const QPoint& pos) co
   if (std::abs(facing) < 1e-6) return std::nullopt;
   const double t = gp_Vec(ray.origin, g.anchor).Dot(gp_Vec(g.planeNormal)) / facing;
   const gp_Pnt p = ray.origin.Translated(gp_Vec(ray.direction) * t);
-  return gp_Vec(g.anchor, p).Dot(gp_Vec(g.along));
+  return g.corner ? p.Z() - g.anchor.Z() : gp_Vec(g.anchor, p).Dot(gp_Vec(g.along));
 }
 
 bool OpeningGrips::pressGrip(const ToolEvent& e) {
@@ -378,7 +469,7 @@ bool OpeningGrips::pressGrip(const ToolEvent& e) {
   if (!selected) return false;
   refresh(e.pos);
   if (hot_ < 0) return false;
-  grab_ = grabAt(selected->first, selected->second, hot_ == 0 ? -1 : 1, e);
+  grab_ = grabAt(selected->first, selected->second, hot_ % 2 == 0 ? -1 : 1, e, hot_ >= 2);
   return grab_.has_value();
 }
 
@@ -397,10 +488,25 @@ void OpeningGrips::cancel() {
 
 void OpeningGrips::preview(const Grab& g) {
   double from = -g.width / 2, to = g.width / 2;
+  if (g.corner) {  // lane slopewin1
+    const auto [left, right] = heightsOf(g, g.t);
+    const double high = std::max({left, right, 1.0});
+    host_.viewport().setPreview(openingPrism(g.center, g.normal, g.along, g.bottom, g.depth, from, {g.width, high, high - left, high - right}), true);
+    const double now = g.end < 0 ? left : right;
+    host_.setMeasurement(g.end < 0 ? QObject::tr("左の高さ") : QObject::tr("右の高さ"), mm0(now));
+    host_.setStatus(QObject::tr("開口 %1 の%2の高さ %3 → %4（反対の端はそのまま %5）%6。離すと決まります。Esc でやめる")
+                        .arg(QString::number(g.index), g.end < 0 ? QObject::tr("左") : QObject::tr("右"), mm0(g.end < 0 ? g.left : g.right),
+                             mm0(now), mm0(g.end < 0 ? right : left), snapNote(g.snapped)));
+    return;
+  }
   if (g.end == 0) from += g.t, to += g.t;
   else if (g.end < 0) from += g.t;
   else to += g.t;
-  host_.viewport().setPreview(openingBox(g.center, g.normal, g.along, g.bottom, g.height, g.depth, from, to), true);
+  host_.viewport().setPreview(std::abs(g.left - g.right) > 0.01
+                                  ? openingPrism(g.center, g.normal, g.along, g.bottom, g.depth, from,
+                                                 {to - from, g.height, g.height - g.left, g.height - g.right})
+                                  : openingBox(g.center, g.normal, g.along, g.bottom, g.height, g.depth, from, to),
+                              true);
   const doc::Modeler& m = host_.modeler();
   const auto info = infoOf(m, g.host, g.index);
   const QString name = QObject::tr("開口 %1").arg(g.index);
@@ -432,7 +538,12 @@ bool OpeningGrips::mouseMove(const ToolEvent& e) {
     host_.viewport().clearGrips();
     shownFor_.reset();
   }
-  if (const auto s = alongAt(*grab_, e.pos)) {
+  if (const auto s = grab_->corner ? alongAt(*grab_, e.pos) : std::nullopt) {  // lane slopewin1
+    const double was = grab_->end < 0 ? grab_->left : grab_->right, other = grab_->end < 0 ? grab_->right : grab_->left;
+    const double height = snapHeight(*grab_, std::max(other > 1.0 ? 0.0 : kMinWidth, std::round(was + *s - grab_->s0)),
+                                     e.modifiers.testFlag(Qt::ShiftModifier));
+    grab_->t = height - was;
+  } else if (const auto s = grab_->corner ? std::nullopt : alongAt(*grab_, e.pos)) {
     double t = std::round(*s - grab_->s0);  // whole millimetres
     t = snapT(*grab_, t, e.modifiers.testFlag(Qt::ShiftModifier));
     if (grab_->end != 0) {
@@ -448,6 +559,10 @@ bool OpeningGrips::mouseMove(const ToolEvent& e) {
 
 Status OpeningGrips::commit(const Grab& g, double t) {
   doc::Modeler& m = host_.modeler();
+  if (g.corner) {  // lane slopewin1
+    const auto [left, right] = heightsOf(g, t);
+    return m.setOpeningTop(g.host, {g.index}, std::max(0.0, left), std::max(0.0, right));
+  }
   if (g.end == 0) return m.moveOpening(g.host, g.index, gp_Vec(g.along) * t);
   // One end moved: the width (set_opening_size keeps the centre) and the centre half the way (move_opening), one
   // step. Growing, the move goes first and shrinking last, so no step reaches past where the opening was or will be.
@@ -509,9 +624,15 @@ bool OpeningGrips::mouseRelease(const ToolEvent& e) {
     return true;
   }
   recent_.mark(m);
+  recent_.by = this;
   last_ = g;
   reselect(g.host, g.id);
-  if (g.end == 0) {
+  if (g.corner) {  // lane slopewin1
+    const auto [left, right] = heightsOf(g, g.t);
+    host_.setMeasurement(g.end < 0 ? QObject::tr("左の高さ") : QObject::tr("右の高さ"), mm0(g.end < 0 ? left : right));
+    host_.setStatus(QObject::tr("開口 %1 の高さを 左 %2・右 %3 にしました。続けて数値を打つと、つかんだ側をその高さに直します（Ctrl+Z 1 回で戻る）")
+                        .arg(QString::number(g.index), mm0(left), mm0(right)));
+  } else if (g.end == 0) {
     host_.setMeasurement(QObject::tr("距離"), mm0(std::abs(g.t)));
     host_.setStatus(QObject::tr("開口 %1 を壁に沿って %2 動かしました。続けて数値を打つと、その距離に直します（Ctrl+Z 1 回で戻る）")
                         .arg(g.index).arg(mm0(g.t)));
@@ -527,7 +648,7 @@ bool OpeningGrips::mouseRelease(const ToolEvent& e) {
 
 bool OpeningGrips::applyMeasurement(const QString& text) {
   doc::Modeler& m = host_.modeler();
-  if (!last_ || !recent_.fresh(m)) return false;
+  if (!last_ || recent_.by != this || !recent_.fresh(m)) return false;  // lane codereview2: a furnishing dragged since is not taken back
   const auto value = units::parseLength(text.trimmed().toStdString());
   if (!value) {
     host_.reportError(QObject::tr("長さを入力します: %1").arg(text));
@@ -535,7 +656,13 @@ bool OpeningGrips::applyMeasurement(const QString& text) {
   }
   const Grab g = *last_;
   double t = 0.0;
-  if (g.end == 0) {
+  if (g.corner) {  // lane slopewin1: the height at the end taken
+    if (*value < 0) {
+      host_.reportError(QObject::tr("左右の高さは 0 以上にします（0 は三角）"));
+      return true;
+    }
+    t = *value - (g.end < 0 ? g.left : g.right);
+  } else if (g.end == 0) {
     // The distance from where the opening was, the same way as dragged (a minus sign: the other way).
     t = std::copysign(1.0, g.t) * *value;
   } else {
@@ -552,7 +679,10 @@ bool OpeningGrips::applyMeasurement(const QString& text) {
   }
   last_->t = t;
   reselect(g.host, g.id);
-  if (g.end == 0)
+  if (g.corner)
+    host_.setStatus(QObject::tr("開口 %1 の%2の高さを %3 にしました（直した値。反対の端はそのまま）")
+                        .arg(QString::number(g.index), g.end < 0 ? QObject::tr("左") : QObject::tr("右"), mm0(*value)));
+  else if (g.end == 0)
     host_.setStatus(QObject::tr("開口 %1 を壁に沿って %2 動かしました（直した値）").arg(g.index).arg(mm0(t)));
   else
     host_.setStatus(QObject::tr("開口 %1 の幅を %2 にしました（直した値。反対の端はそのまま）").arg(g.index).arg(mm0(*value)));

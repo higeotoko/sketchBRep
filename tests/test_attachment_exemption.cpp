@@ -75,9 +75,11 @@ TEST_F(Exemption, ClassThreeByAnArchitectLeavesTheStructuralDrawings) {
                            "仕様表", "地盤面算出表", "開口部の採光に有効な部分の面積を算定した際の計算書", "室内仕上げ表"})
     EXPECT_EQ(doc(e, kind).state, "添付不要") << kind;
   for (const char* kind : {"附近見取図", "配置図", "各階平面図", "容積率に関する図書（敷地面積求積図など）",
-                           "有効換気量又は有効換気換算量を算定した際の計算書", "建築基準関係規定の図書"})
+                           "有効換気量又は有効換気換算量を算定した際の計算書"})
     EXPECT_EQ(doc(e, kind).state, "添付が要る") << kind;
-  for (const char* kind : {"2面以上の立面図", "2面以上の断面図", "床面積求積図", "使用建築材料表"})
+  // Lane lawaudit1: the energy documents are out (建築物省エネ法 第10条第2項 ただし書), the other 関係規定's are not.
+  EXPECT_EQ(doc(e, "省エネ基準の図書（建築物省エネ法）").state, "添付不要");
+  for (const char* kind : {"2面以上の立面図", "2面以上の断面図", "床面積求積図", "使用建築材料表", "建築基準関係規定の図書"})
     EXPECT_EQ(doc(e, kind).state, "一部添付不要") << kind;
   ASSERT_EQ(e.notShown.size(), 3u);
   EXPECT_EQ(e.notShown[2], "延焼のおそれのある部分の外壁の構造");

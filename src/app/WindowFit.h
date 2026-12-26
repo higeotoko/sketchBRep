@@ -17,4 +17,8 @@ void fitWindowToScreen(QWidget* window);
 // another such panel already open; then the window is kept on the screen. `properties`: the properties dock.
 void placeReviewDock(QMainWindow* window, QDockWidget* dock, QDockWidget* properties, int width = 520);
 
+// Lane uxreview2: every dialog of the application kept on the screen when it opens (its buttons were under the edge of a
+// 1280 x 720 screen). Called once; again does nothing.
+void keepDialogsOnScreen();
+
 }  // namespace sbr::app

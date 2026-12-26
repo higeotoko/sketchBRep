@@ -73,14 +73,19 @@ QPixmap seatPicture(const QString& eave, bool toRoofEdge, int projection, const 
   // The 登り梁's top line: z(x) = top0 - slope (x - wallX); its underside at the plate's inner face on the plate's top.
   const double inner = wallX + plate / 2;
   const double plumb = depth * std::sqrt(1 + slope * slope);
+  const bool arms = eave == QStringLiteral("arms");  // lane refbuild5: stopped inside the 桁, the eave on an arm over it
+  const double armDepth = 8, armPlumb = armDepth * std::sqrt(1 + slope * slope);
   double top0;  // top at the wall line
   if (eave == QStringLiteral("ookire"))
     top0 = plateTop + slope * plate / 2;  // its top at the inner face with the plate's
+  else if (arms)
+    top0 = plateTop - armPlumb;  // the arm's underside at the wall line on the plate's top
   else
     top0 = plateTop - plumb + seat + slope * plate / 2;
   const auto topAt = [&](double x) { return top0 - slope * (x - wallX); };
   const double ridgeX = 262, ridgeW = 18;
-  double start = eave == QStringLiteral("ookire") ? inner : toRoofEdge ? 14 : std::max(14.0, wallX - projection / 20.0);
+  const double reach = toRoofEdge ? 14 : std::max(14.0, wallX - projection / 20.0);
+  double start = eave == QStringLiteral("ookire") || arms ? inner : toRoofEdge ? 14 : std::max(14.0, wallX - projection / 20.0);
   double end = ridge == QStringLiteral("butt") ? ridgeX - ridgeW / 2 : ridgeX;
   // the roof
   p.setPen(QPen(QColor(170, 170, 170), 1, Qt::DashLine));
@@ -103,7 +108,7 @@ QPixmap seatPicture(const QString& eave, bool toRoofEdge, int projection, const 
   if (ridge != QStringLiteral("butt")) {  // the seat on the 棟木
     beam.lineTo(std::max(start, ridgeX - ridgeW / 2), std::min(under(ridgeX - ridgeW / 2), ridgeTop));
   }
-  if (eave != QStringLiteral("ookire") && start < wallX + plate / 2) {  // the seat on the plate
+  if (eave != QStringLiteral("ookire") && !arms && start < wallX + plate / 2) {  // the seat on the plate
     beam.lineTo(inner, std::min(under(inner), plateTop));
     beam.lineTo(std::max(start, wallX - plate / 2), plateTop);
     if (start < wallX - plate / 2) beam.lineTo(wallX - plate / 2, under(wallX - plate / 2));
@@ -113,11 +118,19 @@ QPixmap seatPicture(const QString& eave, bool toRoofEdge, int projection, const 
   p.setPen(QPen(QColor(150, 80, 20), 1.2));
   p.setBrush(QColor(236, 160, 90));
   p.drawPath(beam);
+  if (arms) {  // beside the 登り梁, over the plate, out to the eave and back twice as far
+    const double back = std::min(ridgeX - 30, wallX + 2 * (wallX - reach));
+    p.setPen(QPen(QColor(120, 70, 20), 1.2));
+    p.setBrush(QColor(250, 205, 140));
+    p.drawPolygon(QPolygonF({QPointF(reach, topAt(reach)), QPointF(back, topAt(back)), QPointF(back, topAt(back) + armPlumb),
+                             QPointF(reach, topAt(reach) + armPlumb)}));
+  }
   p.setPen(QColor(60, 60, 60));
   p.setFont(QFont(p.font().family(), 8));
   p.drawText(QPointF(wallX + plate / 2 + 3, 116), tr("桁"));
   p.drawText(QPointF(ridgeX - ridgeW / 2 - 26, 116), tr("棟木"));
-  p.drawText(QPointF(130, topAt(130) - 6), tr("登り梁"));
+  if (arms) p.drawText(QPointF(16, topAt(16) - 8), tr("腕木"));
+  p.drawText(QPointF(arms ? 170 : 130, topAt(arms ? 170 : 130) - 6), tr("登り梁"));
   return pixmap;
 }
 }  // namespace
@@ -222,6 +235,7 @@ RoofFramingEditor makeRoofFramingEditor(QWidget* parent, const json& initial, co
   eave->addItem(tr("乗せ掛け（桁に載せる）"), QStringLiteral("nosekake"));
   eave->addItem(tr("渡り腮（欠いて桁に載せる）"), QStringLiteral("watariago"));
   eave->addItem(tr("大入れ蟻掛け（桁の内側に納める・持ち出さない）"), QStringLiteral("ookire"));
+  eave->addItem(tr("桁の内側で止め、軒は桁の上の腕木で受ける"), QStringLiteral("arms"));  // lane refbuild5
   eave->setCurrentIndex(std::max(0, eave->findData(QString::fromStdString(spec.value("eave_joint", std::string("nosekake"))))));
   form->addRow(tr("桁との仕口"), eave);
   auto* seat = new QSpinBox(options);
@@ -230,6 +244,40 @@ RoofFramingEditor makeRoofFramingEditor(QWidget* parent, const json& initial, co
   seat->setSuffix(tr(" mm"));
   seat->setValue(static_cast<int>(spec.value("seat_depth", 30.0)));
   form->addRow(tr("渡り腮の欠きの深さ"), seat);
+  // Lane refbuild5: the 軒の腕木's own choices, shown only with them.
+  auto* armBox = new QWidget(options);
+  armBox->setObjectName(QStringLiteral("timberNoboriArms"));
+  auto* armForm = new QFormLayout(armBox);
+  armForm->setContentsMargins(0, 0, 0, 0);
+  const auto& armRole = guide.at("roles").at("entries").at("eave_arm");
+  const std::string armDefault = armRole.at("default_section").get<std::string>();
+  auto* armSection = new QComboBox(armBox);
+  armSection->setObjectName(QStringLiteral("timberNoboriArmSection"));
+  for (const auto& id : armRole.at("sections"))
+    armSection->addItem(QString::fromStdString(construction::sectionLabel(guide.at("sections"), id.get<std::string>())),
+                        QString::fromStdString(id.get<std::string>()));
+  const QString initialArm = QString::fromStdString(initial.value("sections", json::object()).value("eave_arm", armDefault));
+  if (armSection->findData(initialArm) < 0) armSection->addItem(initialArm, initialArm);
+  armSection->setCurrentIndex(armSection->findData(initialArm));
+  armSection->setToolTip(tr("腕木の断面（形を作る仮の値。軒の出からは決めません）。屋根の高さは、桁の天端に腕木のせいを足した所になります。"));
+  armForm->addRow(tr("腕木の断面"), armSection);
+  auto* armBack = new QSpinBox(armBox);
+  armBack->setObjectName(QStringLiteral("timberNoboriArmBack"));
+  armBack->setRange(190, 4000);
+  armBack->setSingleStep(10);
+  armBack->setSuffix(tr(" mm（桁芯から室内側）"));
+  armBack->setSpecialValueText(tr("出る長さの 2 倍（慣行の目安）"));
+  armBack->setValue(spec.contains("eave_arm_back") && spec.at("eave_arm_back").is_number() ? static_cast<int>(spec.at("eave_arm_back").get<double>()) : 190);
+  armForm->addRow(tr("腕木の引き込み"), armBack);
+  auto* armHardware = new QLineEdit(
+      QString::fromStdString(spec.contains("eave_arm_hardware") && spec.at("eave_arm_hardware").is_string() ? spec.at("eave_arm_hardware").get<std::string>() : std::string()), armBox);
+  armHardware->setObjectName(QStringLiteral("timberNoboriArmHardware"));
+  armHardware->setPlaceholderText(tr("任意（金物・ねじの製品名）"));
+  armForm->addRow(tr("腕木の留め付け"), armHardware);
+  auto* armNote = new QLabel(tr("登り梁の横に添えて桁に載せます。腕木の強さ・吹き上げ・留め付けは未評価です。隅木・谷木は今までどおり軒先まで 1 本で出します。"), armBox);
+  armNote->setWordWrap(true);
+  armForm->addRow(armNote);
+  form->addRow(armBox);
   auto* projectionRow = new QWidget(options);
   auto* projectionLayout = new QHBoxLayout(projectionRow);
   projectionLayout->setContentsMargins(0, 0, 0, 0);
@@ -334,6 +382,7 @@ RoofFramingEditor makeRoofFramingEditor(QWidget* parent, const json& initial, co
     seat->setEnabled(eave->currentData().toString() == QStringLiteral("watariago"));
     const bool housed = eave->currentData().toString() == QStringLiteral("ookire");
     toEdge->setEnabled(!housed);
+    armBox->setVisible(eave->currentData().toString() == QStringLiteral("arms"));
     projection->setEnabled(!housed && !toEdge->isChecked());
     picture->setPixmap(seatPicture(eave->currentData().toString(), toEdge->isChecked(), projection->value(),
                                    ridge->currentData().toString()));
@@ -382,6 +431,16 @@ RoofFramingEditor makeRoofFramingEditor(QWidget* parent, const json& initial, co
               {"eave_joint", eave->currentData().toString().toStdString()},
               {"ridge_joint", ridge->currentData().toString().toStdString()}};
     if (eave->currentData().toString() == QStringLiteral("watariago")) o["seat_depth"] = seat->value();
+    {  // lane refbuild5
+      const bool arms = eave->currentData().toString() == QStringLiteral("arms");
+      o["eave_arm_back"] = arms && armBack->value() >= 200 ? json(armBack->value()) : json(nullptr);
+      o["eave_arm_hardware"] = arms && !armHardware->text().trimmed().isEmpty() ? json(armHardware->text().trimmed().toStdString()) : json(nullptr);
+      const std::string chosen = armSection->currentData().toString().toStdString();
+      if (arms && (chosen != armDefault || initialArm.toStdString() != armDefault)) {
+        if (!inputs.contains("sections") || !inputs.at("sections").is_object()) inputs["sections"] = json::object();
+        inputs["sections"]["eave_arm"] = chosen;
+      }
+    }
     if (!toEdge->isChecked() && eave->currentData().toString() != QStringLiteral("ookire")) o["eave_projection"] = projection->value();
     else if (replacing) o["eave_projection"] = nullptr;
     const QString p = purlins->currentData().toString();

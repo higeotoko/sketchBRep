@@ -4,7 +4,11 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
+#include <exception>
+#include <limits>
+#include <thread>
 
 namespace sbr::draw {
 
@@ -137,18 +141,77 @@ std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> segmentsOf(const Item& item, double s
   return out;
 }
 
+// Lane perf6: what a box of words may reach at all (upright on the sheet, a little wider than it is), so that the lines and
+// words nowhere near it are left out before anything is worked out of them: almost all of a sheet's. What is left out could
+// not have been through or over it, so the answers are the same.
+struct Reach {
+  double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+  void add(const gp_Pnt2d& p) { x0 = std::min(x0, p.X()), y0 = std::min(y0, p.Y()), x1 = std::max(x1, p.X()), y1 = std::max(y1, p.Y()); }
+  bool apartFrom(const Reach& o) const { return o.x1 < x0 || o.x0 > x1 || o.y1 < y0 || o.y0 > y1; }
+  bool apartFrom(const gp_Pnt2d& p, const gp_Pnt2d& q) const {
+    return (p.X() < x0 && q.X() < x0) || (p.X() > x1 && q.X() > x1) || (p.Y() < y0 && q.Y() < y0) || (p.Y() > y1 && q.Y() > y1);
+  }
+};
+Reach reachOf(const TextBox& b) {
+  Reach r;
+  for (const gp_Pnt2d& p : {b.toSheet(b.x0, b.y0), b.toSheet(b.x1, b.y0), b.toSheet(b.x1, b.y1), b.toSheet(b.x0, b.y1)}) r.add(p);
+  const double air = 1e-3 + 1e-9 * (std::abs(r.x0) + std::abs(r.x1) + std::abs(r.y0) + std::abs(r.y1));
+  r.x0 -= air, r.y0 -= air, r.x1 += air, r.y1 += air;
+  return r;
+}
+// Of words, without their angle: they are within their width and height of their point.
+Reach reachOfWords(const Item& item, double scale) {
+  const double away = (static_cast<double>(item.text.size()) + 2.0) * std::abs(item.height * scale);
+  Reach r;
+  r.x0 = item.points[0].X() - away, r.x1 = item.points[0].X() + away;
+  r.y0 = item.points[0].Y() - away, r.y1 = item.points[0].Y() + away;
+  return r;
+}
+// Of the lines segmentsOf gives (or more).
+Reach reachOfLines(const Item& item) {
+  Reach r;
+  if (item.kind == Item::Kind::Arc) {
+    if (item.radius > 0) {
+      const double around = item.radius * (1 + 1e-9);
+      r.x0 = item.centre.X() - around, r.x1 = item.centre.X() + around;
+      r.y0 = item.centre.Y() - around, r.y1 = item.centre.Y() + around;
+    }
+  } else if (item.kind != Item::Kind::Text) {
+    for (const gp_Pnt2d& p : item.points) r.add(p);
+  }
+  return r;
+}
+// Whether one of the item's lines passes through the box (`reach`: reachOf(box)).
+bool linesThrough(const TextBox& box, const Reach& reach, const Item& item, double scale) {
+  if (item.kind == Item::Kind::Line || item.kind == Item::Kind::Polyline) {
+    if (item.points.size() < 2 || isFloorPattern(item)) return false;
+    const auto hit = [&](const gp_Pnt2d& p, const gp_Pnt2d& q) { return !reach.apartFrom(p, q) && through(box, p, q); };
+    for (std::size_t i = 0; i + 1 < item.points.size(); ++i)
+      if (hit(item.points[i], item.points[i + 1])) return true;
+    return item.closed && item.points.size() > 2 && hit(item.points.back(), item.points.front());
+  }
+  if (item.kind != Item::Kind::Fill && item.kind != Item::Kind::Arc) return false;
+  if (reach.apartFrom(reachOfLines(item))) return false;
+  for (const auto& [p, q] : segmentsOf(item, scale))
+    if (through(box, p, q)) return true;
+  return false;
+}
+
 gp_Pnt2d onPaper(const gp_Pnt2d& p, double scale) { return {p.X() / scale, p.Y() / scale}; }
 
 }  // namespace
 
 bool textIsClear(const Item& label, const std::vector<Item>& items, double scale, double gap) {
   const TextBox area = boxWithGap(label, scale, gap);
+  const Reach reach = reachOf(area);
   for (const Item& item : items) {
-    if (item.kind == Item::Kind::Text && !item.text.empty() && !item.points.empty() &&
-        overlap(area, boxOf(item, scale, false)))
+    if (item.kind == Item::Kind::Text) {
+      if (!item.text.empty() && !item.points.empty() && !reach.apartFrom(reachOfWords(item, scale)) &&
+          overlap(area, boxOf(item, scale, false)))
+        return false;
+    } else if (linesThrough(area, reach, item, scale)) {
       return false;
-    for (const auto& [a, b] : segmentsOf(item, scale))
-      if (through(area, a, b)) return false;
+    }
   }
   return true;
 }
@@ -210,25 +273,69 @@ std::vector<SheetFinding> checkSheet(const Sheet& sheet, std::size_t limit) {
       if (outside) add({"off_frame", t.item->text, {}, onPaper(t.origin, scale), t.paperHeight});
     }
   }
+  std::vector<Reach> reaches;
+  reaches.reserve(texts.size());
+  for (const TextBox& t : texts) reaches.push_back(reachOf(t));
   for (std::size_t i = 0; i < texts.size(); ++i)
     for (std::size_t j = i + 1; j < texts.size(); ++j)
-      if (overlap(texts[i], texts[j]))
+      if (!reaches[i].apartFrom(reaches[j]) && overlap(texts[i], texts[j]))
         add({"text_on_text", texts[i].item->text, texts[j].item->text, onPaper(texts[i].origin, scale), texts[i].paperHeight});
-  for (const TextBox& t : texts) {
+  std::vector<std::pair<const Item*, Reach>> lines;
+  for (const Item& item : sheet.items)
+    if (item.kind == Item::Kind::Line || item.kind == Item::Kind::Polyline || item.kind == Item::Kind::Arc || item.kind == Item::Kind::Fill)
+      lines.emplace_back(&item, reachOfLines(item));
+  for (std::size_t i = 0; i < texts.size(); ++i) {
+    const TextBox& t = texts[i];
     int crossings = 0;
     std::string pen;
-    for (const Item& item : sheet.items) {
-      if (item.kind != Item::Kind::Line && item.kind != Item::Kind::Polyline && item.kind != Item::Kind::Arc &&
-          item.kind != Item::Kind::Fill)
-        continue;
-      for (const auto& [p, q] : segmentsOf(item, scale))
-        if (through(t, p, q)) {
-          if (crossings++ == 0) pen = penName(item.pen);
-          break;
-        }
-    }
+    for (const auto& [item, reach] : lines)
+      if (!reaches[i].apartFrom(reach) && linesThrough(t, reaches[i], *item, scale) && crossings++ == 0) pen = penName(item->pen);
     if (crossings > 0) add({"line_through_text", t.item->text, pen + (crossings > 1 ? " ほか " + std::to_string(crossings - 1) : ""),
                             onPaper(t.origin, scale), t.paperHeight});
+  }
+  // Lane drawpolish1: a leader's tip is on what its words name.
+  for (const Item& tip : sheet.items) {
+    if (!tip.leaderTip) continue;
+    const gp_Pnt2d& c = tip.centre;
+    const double reach = kLeaderReachMm * scale;
+    // Lane drawpolish2: in a member drawn by its two edges (a beam 120 wide is 2.4 mm at 1:50), or in an area with a name of
+    // its own in the legend (the 通路 of a site plan): something of it on both sides of the tip.
+    const auto inside = [&] {
+      std::vector<std::pair<gp_Vec2d, const std::string*>> sides;  // to the nearest of each line round the tip
+      for (const Item& i : sheet.items) {
+        if (i.pen == Pen::Text || i.pen == Pen::Frame || i.pen == Pen::Dimension || i.pen == Pen::GridLabel || i.pen == Pen::Grid ||
+              i.kind == Item::Kind::Text)
+            continue;
+        for (const auto& [p, q] : segmentsOf(i, scale)) {
+          const gp_Vec2d d(p, q);
+          const double length = d.SquareMagnitude();
+          if (length <= 0) continue;
+          const double t = gp_Vec2d(p, c).Dot(d) / length;
+          if (t < 0 || t > 1) continue;
+          const gp_Vec2d to(c, p.Translated(d * t));
+          const double far = to.Magnitude();
+          if (far > 1e-9 && far < (i.legend.empty() ? 2.0 : 15.0) * scale) sides.push_back({to, &i.legend});
+        }
+      }
+      for (std::size_t a = 0; a < sides.size(); ++a)
+        for (std::size_t b = a + 1; b < sides.size(); ++b)
+          if (sides[a].first.Dot(sides[b].first) < -0.99 * sides[a].first.Magnitude() * sides[b].first.Magnitude() &&
+              (*sides[a].second == *sides[b].second || std::max(sides[a].first.Magnitude(), sides[b].first.Magnitude()) < 2.0 * scale))
+            return true;
+      return false;
+    };
+    const bool on = std::any_of(sheet.items.begin(), sheet.items.end(), [&](const Item& i) {
+      if (i.pen == Pen::Text || i.pen == Pen::Frame || i.kind == Item::Kind::Text) return false;
+      if (i.kind == Item::Kind::Arc && i.radius < 6.0 * scale && c.Distance(i.centre) < i.radius) return true;  // in a small symbol
+      for (const auto& [p, q] : segmentsOf(i, scale)) {
+        const gp_Vec2d d(p, q);
+        const double length = d.SquareMagnitude();
+        const double t = length > 0 ? std::clamp(gp_Vec2d(p, c).Dot(d) / length, 0.0, 1.0) : 0.0;
+        if (c.Distance(p.Translated(d * t)) < reach) return true;
+      }
+      return false;
+    });
+    if (!on && !inside()) add({"leader_off_target", tip.text, {}, onPaper(c, scale), 0.0});
   }
   return out;
 }
@@ -293,6 +400,30 @@ const char* penName(Pen pen) {
     case Pen::Insulation: return "断熱ライン";
   }
   return "";
+}
+
+std::vector<std::vector<SheetFinding>> checkSheets(const std::vector<Sheet>& sheets, const std::vector<char>& asked) {
+  std::vector<std::vector<SheetFinding>> out(sheets.size());
+  std::vector<std::exception_ptr> failed(sheets.size());
+  std::atomic<std::size_t> next{0};
+  const auto work = [&] {
+    for (std::size_t i = next++; i < sheets.size(); i = next++) {
+      if (i >= asked.size() || !asked[i]) continue;
+      try {
+        out[i] = checkSheet(sheets[i], static_cast<std::size_t>(std::numeric_limits<int>::max()));
+      } catch (...) {
+        failed[i] = std::current_exception();
+      }
+    }
+  };
+  const std::size_t most = std::min<std::size_t>(static_cast<std::size_t>(std::max(1, drawingThreads())), sheets.size());
+  std::vector<std::thread> others;
+  for (std::size_t k = 1; k < most; ++k) others.emplace_back(work);
+  work();
+  for (std::thread& t : others) t.join();
+  for (const std::exception_ptr& e : failed)
+    if (e) std::rethrow_exception(e);  // the first sheet's, as one after another
+  return out;
 }
 
 }  // namespace sbr::draw

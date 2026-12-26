@@ -14,11 +14,18 @@
 #include <regex>
 #include <set>
 
+#include "sbr/doc/ColumnCheck.h"  // lane review10
 #include "sbr/doc/Document.h"
+#include "sbr/doc/FoundationGround.h"  // lane review10
 #include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/ConstructionSet.h"  // lane ceiling1
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetNotes.h"  // lane auditfix1
+#include "sbr/doc/PermitApplication.h"  // lane auditfix2
 #include "sbr/doc/SiteDrainage.h"  // lane rule13b
+#include "sbr/doc/SubmissionSet.h"  // lane reviewfix1
+#include "sbr/doc/VentilationUnits.h"  // lane auditfix2
+#include "sbr/doc/VentilationBasis.h"  // lane refcompare2
 #include "sbr/doc/Zoning.h"  // lane bugfix2
 #include "sbr/doc/Mep.h"  // lane tablefix 8
 #include "sbr/draw/Drawing.h"
@@ -55,6 +62,14 @@ constexpr const char* kTable2Alarm =
 constexpr const char* kTable1Site =
     "建築基準法施行規則 第1条の3 第1項 表一（い）配置図「下水管、下水溝又はためますその他これらに類する施設の位置及び排出経路又は"
     "処理経路」（e-Gov 2026-12-21 確認）";
+// Lane auditfix2: read on e-Gov on 2026-12-24, the same editions.
+constexpr const char* kTable1Vicinity =
+    "建築基準法施行規則 第1条の3 第1項 表一（い）付近見取図「方位、道路及び目標となる地物」（新3号の一戸建ての住宅でも省けない："
+    "同 第5項第2号 表二）（e-Gov 2026-12-24 確認）";
+constexpr const char* kForm = "建築基準法施行規則 第1条の3 第1項（別記第二号様式）・第3項（別記第三号様式）（e-Gov 2026-12-24 確認）";
+constexpr const char* kVentilation =
+    "建築基準法施行令 第20条の8 第1項第一号イ(1)(2)（1 台が 2 以上の居室に係る時は、それぞれの必要有効換気量の合計以上）、第20条の7 "
+    "第1項第一号（経路の廊下などは居室に含む）（e-Gov 2026-12-24 確認）";
 constexpr const char* kDesignerName =
     "建築基準法施行規則 第1条の3 第1項第一号「正本に添える図書にあつては、当該図書の設計者の氏名が記載されたものに限る。」"
     "（e-Gov 2026-12-21 確認）";
@@ -334,9 +349,32 @@ bool oneTableRow(const draw::Sheet& sheet, const Item& a, const Item& b) {
   return false;
 }
 
+// Lane perf7: the sheets' whole words, each sheet's put together once for one check (checkDrawingSetContents), on its thread.
+class WordsOnce {
+ public:
+  WordsOnce() : before_(current()) { current() = this; }
+  ~WordsOnce() { current() = before_; }
+  WordsOnce(const WordsOnce&) = delete;
+  WordsOnce& operator=(const WordsOnce&) = delete;
+  static WordsOnce*& current() {
+    thread_local WordsOnce* now = nullptr;
+    return now;
+  }
+  const std::vector<Item>& of(const draw::Sheet& sheet) {
+    const auto it = words_.find(&sheet);
+    return it != words_.end() ? it->second : words_.emplace(&sheet, draw::wholeWords(sheet)).first->second;
+  }
+
+ private:
+  std::map<const draw::Sheet*, std::vector<Item>> words_;
+  WordsOnce* before_;
+};
+
 bool says(const std::vector<const draw::Sheet*>& sheets, const std::vector<std::string>& words) {
   for (const draw::Sheet* s : sheets) {
-    const auto all = draw::wholeWords(*s);
+    std::vector<Item> own;
+    if (!WordsOnce::current()) own = draw::wholeWords(*s);
+    const std::vector<Item>& all = WordsOnce::current() ? WordsOnce::current()->of(*s) : own;
     const double tol = 0.6 * (s->scale > 0 ? s->scale : 1.0);
     for (const Item& i : all)
       for (const std::string& w : words) {
@@ -431,7 +469,7 @@ std::vector<SiteOverhang> siteOverhangs(const Document& document) {
     const auto kind = o.attributes.find("kind");
     if (kind == o.attributes.end() || o.id == site->outline || o.shape.IsNull() || !document.isVisible(o.id)) continue;
     const std::string& k = kind->second;
-    if (k != "roof" && k != "canopy" && k != "balcony" && k != "baywindow" && k != "wall") continue;
+    if (k != "roof" && k != "canopy" && k != "balcony" && k != "baywindow" && k != "wall" && k != "porch") continue;  // porch: lane houses3 (家 B-7)
     // Lane bugfix2 (コードレビュー 24): the part's corners and points along its edges (a roof's edge across a 旗竿地's
     // inner corner has no corner of its own outside).
     std::vector<gp_Pnt> points;
@@ -467,7 +505,7 @@ std::vector<SiteOverhang> siteOverhangs(const Document& document) {
 }
 
 std::string siteOverhangText(const SiteOverhang& s) {
-  const std::string what = s.kind == "roof" ? "屋根" : s.kind == "canopy" ? "庇" : s.kind == "balcony" ? "バルコニー" : s.kind == "baywindow" ? "出窓" : "壁";
+  const std::string what = s.kind == "roof" ? "屋根" : s.kind == "canopy" ? "庇" : s.kind == "balcony" ? "バルコニー" : s.kind == "baywindow" ? "出窓" : s.kind == "porch" ? "ポーチ・外の段" : "壁";
   char mm[32];
   std::snprintf(mm, sizeof mm, "%.0f", s.overMm);
   return what + "「" + s.name + "」が" + (s.road ? "道路境界線" : "隣地境界線") + "（敷地の辺 " + std::to_string(s.edge + 1) + "）を " + mm +
@@ -480,12 +518,17 @@ std::string drawingFindingSeverity(const std::string& kind) {
   static const std::set<std::string> errors = {
       "off_paper",          "does_not_fit",      "tiny_text",         "text_on_text",     "frame_through_roof",
       "mark_not_in_legend", "structure_missing", "statement_missing", "drawing_off_paper", "height_mismatch",
+      "ventilation_short",  // lane auditfix2 (令第20条の8)
+      "coverage_over",      // lane houses3 (法第53条)
+      "wind_area_short", "member_in_opening",  // lane auditfix1
+      "outside_rule",  // lane review10: a 規定外 row of the set's own tables (基礎の構造方法 告示1347号, 柱の小径 令第43条)
       "over_site_boundary"};  // lane drawcheck §12: a road's side (a neighbour's: warning, given with the finding)
   return errors.count(kind) ? "error" : "warning";
 }
 
 std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document, const DrawingSet& set) {
   std::vector<DrawingSetFinding> out;
+  WordsOnce wordsOnce;
   const std::size_t n = std::min(set.sheets.size(), set.names.size());
   std::vector<std::string> base(n);
   for (std::size_t i = 0; i < n; ++i) base[i] = sheetBaseName(set.names[i]);
@@ -600,24 +643,32 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
     };
     const auto withoutNumber = [](std::string s) {  // 「構造詳細図（べた基礎の断面）（A-131）」
       static const std::regex number(R"(（[A-Z]-\d+(〜)?）)");
-      return std::regex_replace(s, number, "");
+      return s.find("（") == std::string::npos ? s : std::regex_replace(s, number, "");
     };
-    // Lane ceiling1: the construction set's list names the sheets left out of it and where they are: found there.
+    // Lane ceiling1: the construction set's list names the sheets left out of it and where they are: found there
+    // (lane sitefix3: from the list itself only — on any other sheet a man on the site has no such paper to turn to).
     std::string leftOut;
     for (std::size_t i = 0; i < n; ++i)
       if (contains(set.sheets[i].title, "図面リスト（実施図）"))
         for (const Item* t : wordsOf(set.sheets[i])) leftOut += t->text;
     const auto there = [&](const std::string& name) {
-      return known.count(name) || (!leftOut.empty() && contains(leftOut, name)) || std::any_of(known.begin(), known.end(), [&](const std::string& k) {
-               return endsWith(k, " " + name) || startsWith(k, name + "（");  // 平面図: the 1FL 平面図; 配置図: the 配置図（検討用）
+      return known.count(name) || std::any_of(known.begin(), known.end(), [&](std::string k) {
+               // (lane drawpolish4: 「1FL 展開図 2」 is one of the 展開図)
+               if (const auto at = k.rfind(' '); at != std::string::npos && at + 1 < k.size() && k.find_first_not_of("0123456789", at + 1) == std::string::npos) k.erase(at);
+               // Lane houses2 (例題J・K): 「軸組図」 is the set's 「X1通り軸組図」… (the grid line's name before the kind).
+               return endsWith(k, " " + name) || endsWith(k, "通り" + name) || startsWith(k, name + "（");  // 平面図: the 1FL 平面図; 配置図: the 配置図（検討用）
              });
     };
     for (std::size_t i = 0; i < n; ++i) {
-      const std::vector<Item> words = draw::wholeWords(set.sheets[i]);
+      const std::vector<Item>& words = wordsOnce.of(set.sheets[i]);
       const double s = set.sheets[i].scale > 0 ? set.sheets[i].scale : 1.0;
       std::set<std::string> told;
+      const bool list = contains(set.sheets[i].title, "図面リスト（実施図）");
+      // Lane reviewfix1: the application's list names the 構造詳細図 left out of it as not here (a note of several lines, each
+      // its own words on the sheet: told by the sheet, not by how the note begins).
+      const bool submitList = contains(set.sheets[i].title, "図面リスト（提出用）");
       const auto missing = [&](const std::string& name, const Item& at) {
-        if (name.empty() || there(name) || !told.insert(name).second) return;
+        if (name.empty() || there(name) || (list && contains(leftOut, name)) || !told.insert(name).second) return;
         add(i, "sheet_reference_missing", "「" + name + "」を見るように書いていますが、その名前の紙がこの図面一式にありません。", name,
             kPracticeReference, onPaper(at.points.front(), s), at.height);
       };
@@ -653,11 +704,13 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
           const bool points = std::any_of(kPointing.begin(), kPointing.end(), [&](const char* w) { return startsWith(after, w); });
           if (points && aKindOfSheet(name)) missing(name, t);
         }
+        if (submitList) continue;
         const std::string detail = "構造詳細図（", shut = "）";
         for (std::size_t at = text.find(detail); at != std::string::npos; at = text.find(detail, at + detail.size())) {
           const std::size_t end = text.find(shut, at);
           if (end == std::string::npos) break;
           const std::string name = text.substr(at, end + shut.size() - at), after = text.substr(end + shut.size());
+          if (name == kDetailNotAttached) continue;  // lane reviewfix1: said to be left out
           // (its whole name: not the 電気設備の構造詳細図（…）, a drawing of another name)
           const std::string before = text.substr(0, at);
           static const char* const starts[] = {"「", "・", "と", "、", "は", "：", "。"};
@@ -783,15 +836,21 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
     // size (two marks of one kind at one point), or a ring with a △ / □ (an M12 and an M16 at one point), are told as before.
     const auto overlaidSamples = [&](const Mark& m) {
       if (m.forms.size() < 2 || m.sizes.size() != m.forms.size()) return false;
-      if (std::any_of(m.forms.begin(), m.forms.end(), [](const std::string& f) { return f != formWords("ring"); })) return false;
-      std::vector<double> sizes = m.sizes;
-      std::sort(sizes.begin(), sizes.end());
+      // Lane drawpolish2 (例題I の基礎・土台伏図): and a column's □ in a pile's ring under it, each with its own row. (A ring
+      // about as large as the □, an M12 at the column's place, is still told by the sizes below.)
+      if (std::any_of(m.forms.begin(), m.forms.end(), [](const std::string& f) { return f != formWords("ring") && f != formWords("square"); })) return false;
+      std::vector<std::pair<double, std::string>> own;
+      for (std::size_t k = 0; k < m.sizes.size(); ++k) own.push_back({m.sizes[k], m.forms[k]});
+      std::sort(own.begin(), own.end());
+      std::vector<double> sizes;
+      for (const auto& [size, form] : own) sizes.push_back(size);
       for (std::size_t k = 1; k < sizes.size(); ++k)
         if (sizes[k] < 1.5 * sizes[k - 1]) return false;
-      std::vector<double> rows;  // the legend's samples of one ring, their sizes
+      std::vector<std::pair<double, std::string>> rows;  // the legend's samples of one ring or one □, their sizes
       for (const Mark& sample : samples)
-        if (sample.forms.size() == 1 && sample.forms.front() == formWords("ring") && !sample.sizes.empty() && sample.sizes.front() > 0)
-          rows.push_back(sample.sizes.front());
+        if (sample.forms.size() == 1 && (sample.forms.front() == formWords("ring") || sample.forms.front() == formWords("square")) &&
+            !sample.sizes.empty() && sample.sizes.front() > 0)
+          rows.push_back({sample.sizes.front(), sample.forms.front()});
       std::sort(rows.begin(), rows.end());
       // each choice of as many rows, in order of size, paired with the rings in order of size
       const std::size_t n = sizes.size();
@@ -800,7 +859,8 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
         if (pick.size() == n) {
           double lo = 1e300, hi = 0;
           for (std::size_t k = 0; k < n; ++k) {
-            const double f = sizes[k] / rows[pick[k]];
+            if (rows[pick[k]].second != own[k].second) return false;
+            const double f = sizes[k] / rows[pick[k]].first;
             lo = std::min(lo, f), hi = std::max(hi, f);
           }
           return lo >= 0.4 && hi <= 2.5 && hi <= 1.35 * lo;
@@ -879,6 +939,15 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
     const auto& pages = drawings[name];
     const std::size_t first = pages.front();
     if (isFoundationPlan(name)) {
+      // Lane codereview4: the first storey's columns whose metal is not decided (N over 5.6, not evaluated), told whatever △ there are.
+      for (std::size_t p : pages) {
+        const auto words = wordsOf(set.sheets[p]);
+        const auto open = std::find_if(words.begin(), words.end(), [&](const Item* t) { return contains(t->text, "N値が 5.6 を超えるか未評価"); });
+        if (open == words.end()) continue;
+        add(first, "structure_missing", name + "に引き寄せ金物の決まっていない柱があります（「" + (*open)->text + "」）。耐力壁を分けるか、構造計算で金物を決めます。",
+            "引き寄せ金物", kExampleS3, std::nullopt, 0.0, "warning");
+        break;
+      }
       if (!anySymbol(pages, {"column_cut", "through_column", "frame_column", "column_both", "frame_through"}))
         structure(first, name + "に柱（管柱・通し柱）が描かれていません。アンカーボルトが耐力壁の両端・柱の脇にあるか図で確かめられません。", "柱",
                   kExampleS3);
@@ -1037,7 +1106,7 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       // anywhere apart in the set (a 「ただし書」 of another article).
       bool exempt = false;
       for (const draw::Sheet* sh : everySheet)
-        for (const Item& t : draw::wholeWords(*sh))
+        for (const Item& t : wordsOnce.of(*sh))
           exempt = exempt || ((statesIn(t.text, "ただし書")) && (statesIn(t.text, "令第22条") || statesIn(t.text, "令22条")));
       if (!says(everySheet, {"防湿"}))
         statement(firstSection, "最下階の木造の床の防湿方法（令第22条：防湿フィルム・土間コンクリートなど）が、断面図・ほかのどの紙にもありません。",
@@ -1126,7 +1195,7 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
       bool said = false, blank = false;
       std::size_t where = DrawingSetFinding::kWholeSet;
       for (std::size_t i = 0; i < n; ++i)
-        for (const Item& t : draw::wholeWords(set.sheets[i])) {
+        for (const Item& t : wordsOnce.of(set.sheets[i])) {
           if (contains(t.text, "屋根ふき材の取付け") || contains(t.text, "屋根ふき材の固定方法")) {
             said = true;
             if (where == DrawingSetFinding::kWholeSet) where = i;
@@ -1165,6 +1234,160 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
           if (block && !named) statement(i, set.names[i] + "の表題欄に設計者の氏名がありません。", "設計者の氏名", kDesignerName);
         }
       }
+    }
+  }
+
+  // ---- 6c. lane auditfix2 (docs/lanes/auditfix2.md): what stops the application and was told nowhere ----
+  {
+    // A-8: no 付近見取図 in the set (a real site: its boundary given), not even a word of it.
+    const auto maps = sheetsWhere([](const std::string& b) { return contains(b, "付近見取図") || contains(b, "附近見取図"); });
+    if (!plans.empty() && maps.empty() && document.settings().siteBoundary)
+      statement(DrawingSetFinding::kWholeSet,
+                "付近見取図がありません（申請に要る図書）。申請 › 敷地・配置図 › 付近見取図の位置 で、敷地の緯度・経度を入れます（AI は set_vicinity_map）。",
+                "付近見取図", kTable1Vicinity);
+    // A-9: the forms' items still 未入力, the main ones named with where they are given.
+    if (std::any_of(set.names.begin(), set.names.end(), [](const std::string& s) { return contains(s, "確認申請書") || contains(s, "建築計画概要書"); })) {
+      struct Main {
+        const char *words, *what, *where;
+        const char* also = "";  // the item too, of a heading's several (the 氏名, not the 郵便番号)
+      };
+      static const Main kMain[] = {
+          {"【1．建築主】", "建築主の氏名", "計画概要の項目", "氏名"},
+          {"【1．建築主】", "建築主の住所", "計画概要の項目", "住所"},
+          {"設計者", "設計者の氏名", "計画概要の項目", "氏名"},
+          {"【1．地名地番】", "地名地番", "計画概要の項目"},
+          {"【イ．幅員】", "道路の幅員", "敷地の道路"},
+          {"【ロ．敷地と接している部分の長さ】", "接道の長さ", "敷地の道路"},
+          {"【イ．敷地面積】", "敷地面積", "敷地境界"},
+          {"【ロ．用途地域等】", "用途地域", "高さの制限の設定・計画概要の項目"},
+          {"建築物の容積率】", "指定容積率", "計画概要の項目"},
+          {"建築物の建蔽率】", "指定建蔽率", "計画概要の項目"},
+          {"【8．主要用途】", "主要用途", "計画概要の項目"},
+          {"【9．工事種別】", "工事種別", "計画概要の項目"},
+          {"【10．建築面積】", "建築面積・建蔽率", "敷地境界・工事種別（改築・移転は「改築・移転の範囲」も）"},
+          {"【11．延べ面積】", "延べ面積・容積率", "敷地境界・工事種別（改築・移転は「改築・移転の範囲」も）"},
+          {"【イ．最高の高さ】", "最高の高さ", "計画概要の項目（最高の高さ）"},
+          {"【ロ．階数】", "階数", "計画概要の項目（地上階数・地下階数）"},
+          {"【ハ．構造】", "構造", "計画概要の項目"},
+      };
+      std::vector<std::string> mainItems;
+      std::size_t rest = 0;
+      std::string others;
+      std::set<std::string> seen;
+      for (const PermitFormFace& face : permitApplicationFaces(document, set.names, set.purpose)) {
+        if (contains(face.title, "概要書")) continue;  // the same items again
+        for (const std::string& item : face.missing) {
+          const Main* found = nullptr;
+          if (contains(face.title, "第二面") || contains(face.title, "第三面"))
+            for (const Main& m : kMain)
+              // (lane houses3: 「氏名のフリガナ」 is not the 氏名: a name given was told to be missing)
+              if (!found && contains(item, m.words) && contains(item, m.also) && !contains(item, "フリガナ")) found = &m;
+          if (!found) {
+            if (++rest <= 6) others += (others.empty() ? "" : "・") + item;
+          } else if (seen.insert(found->what).second) {
+            mainItems.push_back(std::string(found->what) + "（" + found->where + "）");
+          }
+        }
+      }
+      std::size_t at = DrawingSetFinding::kWholeSet;
+      for (std::size_t i = 0; i < n && at == DrawingSetFinding::kWholeSet; ++i)
+        if (contains(set.names[i], mainItems.empty() ? "確認申請書（第四面）" : "確認申請書（第三面）")) at = i;
+      if (!mainItems.empty()) {
+        std::string list;
+        for (const auto& m : mainItems) list += (list.empty() ? "" : "、") + m;
+        add(at, "statement_missing",
+            "確認申請書・建築計画概要書の主な欄が未入力です：" + list + "。かっこの所で入れます（計画概要の項目は 申請 › 計画概要の項目、AI は set_project_outline）。",
+            "申請書の主な欄", kForm, std::nullopt, 0.0, "warning");
+      }
+      if (rest > 0)
+        add(at, "statement_missing",
+            "確認申請書のほかの欄が " + std::to_string(rest) + " か所 未入力です：" + others + (rest > 6 ? " ほか" : "") +
+                "。計画概要の項目・構造と防火の仕様で入れるか、申請書に書きます。",
+            "申請書のほかの欄", kForm, std::nullopt, 0.0, "warning");
+    }
+    // Lane houses3 (家 C-4): the 建蔽率 over its limit was told by no check.
+    if (const std::string over = coverageExceeded(document); !over.empty()) {
+      const auto where = sheetsWhere([](const std::string& b) { return contains(b, "計画概要"); });
+      add(where.empty() ? DrawingSetFinding::kWholeSet : where.front(), "coverage_over", over, "建蔽率", "建築基準法 第53条");
+    }
+    // Lane houses3 (家 B-8): a 居室 short of daylight by the factors given: the 開口の表 said so, the check nothing. Under 1/10 it
+    // stops; from 1/10 to 1/7 the minister's measures may do (not looked at here).
+    {
+      const auto light = sheetsWhere([](const std::string& b) { return contains(b, "採光"); });
+      for (const RoomOpeningInput& r : roomOpeningInputs(document).rooms) {
+        const RoomDaylightCheck check = roomDaylightCheck(r);
+        if (check.daylightState != "参考値を外れる") continue;
+        const bool paired = !r.room.joinedWith.empty() && !r.pairedName.empty();
+        const double floor = r.room.centreArea + (paired ? r.pairedFloor : 0.0), area = r.daylightArea + (paired ? r.pairedDaylight : 0.0);
+        add(light.empty() ? DrawingSetFinding::kWholeSet : light.front(), "daylight_short",
+            "室「" + r.room.name + "」の採光が足りません：" + check.daylightText + "。窓を大きくする・隣地から離す・上の階や軒の出を見直します。", r.room.name,
+            "建築基準法 第28条第1項、施行令 第19条第3項・第20条", std::nullopt, 0.0, area < floor / 10.0 ? "error" : "warning");
+      }
+    }
+    // A-2: a ventilation unit short of what its rooms need.
+    const auto air = sheetsWhere([](const std::string& b) { return contains(b, "必要換気量の計算") || contains(b, "換気経路の表"); });
+    if (!air.empty())
+      for (const VentilationUnitNeed& u : ventilationUnits(document, ventilationFromPlacedFans(document))) {  // lane codereview2: as the sheet
+        if (!u.cutOff.empty())  // lane review10: the way as drawn does not get to the exhaust
+          add(air.front(), "ventilation_way_open",
+              u.label() + "：" + u.cutOffWords() + "。戸のアンダーカット・ガラリ、又は通気口を平面図に置いて（機器ツール。AI は place_device）、"
+                          "排気のある室までつなぎます。",
+              u.name.empty() ? u.roomNames.front() : u.name, kVentilation);
+        if (!u.comparable() || u.enough()) continue;
+        char flow[160];
+        if (u.airflow + 1e-9 < u.required) std::snprintf(flow, sizeof flow, "有効換気量 %.1f m³/h ＜ 必要 %.2f m³/h", u.airflow, u.required);
+        else std::snprintf(flow, sizeof flow, "共に受け持つ設備と合わせて %.1f m³/h ＜ 必要 %.2f m³/h", u.groupAirflow, u.groupRequired);
+        add(air.front(), "ventilation_short",
+            u.label() + "の 24 時間換気が足りません：" + flow + "（受け持ち：" + u.served() +
+                "）。機器の有効換気量を必要量以上の物にして、室のプロパティの「機械換気の量」に入れます。",
+            u.name.empty() ? u.roomNames.front() : u.name, kVentilation);
+      }
+    // Lane refcompare2: how the 天井裏等 are kept from the rooms, not given or doubtful: one finding for the set.
+    {
+      std::string missing, doubtful;
+      for (const AtticMeasure& m : atticMeasures(document)) {
+        if (m.state == "入力済み") continue;
+        std::string& to = m.state == "未入力" ? missing : doubtful;
+        if (("、" + to + "、").find("、" + m.label() + "、") == std::string::npos) to += (to.empty() ? "" : "、") + m.label();
+      }
+      if (!missing.empty() || !doubtful.empty())
+        add(air.empty() ? DrawingSetFinding::kWholeSet : air.front(), "attic_hcho_missing",
+            "天井裏等のホルムアルデヒドの措置が決まっていません：" + (missing.empty() ? std::string() : missing + " は未入力") +
+                (missing.empty() || doubtful.empty() ? "" : "、") +
+                (doubtful.empty() ? std::string() : doubtful + " は第三種換気で「居室の空気圧を天井裏等以上」の入力（負圧になりやすい）") +
+                "。室のプロパティの「天井裏等との空気圧」（AI は set_room_ventilation の air_pressure）で、本文・イ・ロのどれかを入れます。",
+            "天井裏等", "平成15年国土交通省告示第274号 第一第三号");
+    }
+  }
+
+  // ---- 6d. lane review10: what the set's own tables say is outside a rule, told by the check too (例題H's 根入れ 50 mm read 「規定外」
+  // on two sheets and the check had no error of it) ----
+  {
+    const auto sheetOf = [&](std::initializer_list<const char*> names) {
+      for (const char* name : names)
+        if (const auto at = sheetsWhere([&](const std::string& b) { return contains(b, name); }); !at.empty()) return at.front();
+      return DrawingSetFinding::kWholeSet;
+    };
+    const std::size_t foundationSheet = sheetOf({"基礎・地盤説明書", "仕様表", "基礎伏図"});
+    for (const FoundationRow& r : foundationGroundStudy(document).rows)
+      if (r.result == "規定外")
+        add(foundationSheet, "outside_rule",
+            r.part + "の" + r.item + "が規定外です：" + r.value + "（" + r.rule + "）。基礎の計画・地盤の入力を直すか、構造計算で確かめて資料を付けます。",
+            r.part + " " + r.item, std::string("平成12年建設省告示第1347号・令第38条（") + kFoundationNoticeSource + "）");
+    const std::size_t columnSheet = sheetOf({"柱の小径", "仕様表"});
+    for (const ColumnRow& r : columnRows(document)) {
+      const double size = std::min(r.widthMm, r.depthMm);
+      const bool thin = r.requiredMm && size + 1e-9 < *r.requiredMm, slender = r.slenderness > 150.0 + 1e-9;
+      if (!thin && !slender) continue;
+      char text[240];
+      if (thin)
+        std::snprintf(text, sizeof text, "%d階の%s %.0f×%.0f（%d 本、横架材間 %.0f mm）の小径が、必要な小径 %.1f mm に足りません", r.storey, r.role.c_str(),
+                      r.widthMm, r.depthMm, r.count, r.distanceMm, *r.requiredMm);
+      else
+        std::snprintf(text, sizeof text, "%d階の%s %.0f×%.0f（%d 本、横架材間 %.0f mm）の有効細長比 %.1f が 150 を超えています", r.storey, r.role.c_str(),
+                      r.widthMm, r.depthMm, r.count, r.distanceMm, r.slenderness);
+      add(columnSheet, "outside_rule", std::string(text) + "。柱の断面を大きくするか、横架材間を短くします。", "柱の小径",
+          thin ? "令第43条第1項・第2項" : "令第43条第6項");
     }
   }
 
@@ -1293,16 +1516,28 @@ std::vector<DrawingSetFinding> checkDrawingSetContents(const Document& document,
   // The sheet gives the input (the value the 壁量計算表 uses); its parts drawn summing to another value is a 食い違い between
   // the sheet's drawing and its value (and the 壁量計算表): told on that sheet, to put right in the input or the shape. A
   // warning: which is right (the person's own 算定 or the model's shape) is the person's to say.
+  // Lane auditfix1 (審査 A-1): where the parts' sum turns an enough wall quantity short, an error of its own.
+  const auto shortfalls = set.windAreas.empty() ? std::vector<WindAreaShortfall>{} : windAreaShortfalls(document);
   for (const auto& w : set.windAreas) {
-    if (!w.usedM2 || std::llround(*w.usedM2 * 100) == std::llround(w.partsM2 * 100)) continue;
-    std::size_t sheet = DrawingSetFinding::kWholeSet;
-    for (std::size_t i = 0; i < n && sheet == DrawingSetFinding::kWholeSet; ++i)
-      if (base[i] == w.sheet || startsWith(set.names[i], w.sheet)) sheet = i;
     const auto m2 = [](double v) {
       char b[32];
       std::snprintf(b, sizeof b, "%.2f", v);
       return std::string(b);
     };
+    // Lane houses2: the same where they read the same on the sheets (「19.00 と 19.00 が違う」 was told where a sum lay on the half
+    // of the last digit), or are the same rounded (a sum on that half, given rounded up).
+    if (!w.usedM2 || m2(*w.usedM2) == m2(w.partsM2) || std::llround(*w.usedM2 * 100) == std::llround(w.partsM2 * 100)) continue;
+    std::size_t sheet = DrawingSetFinding::kWholeSet;
+    for (std::size_t i = 0; i < n && sheet == DrawingSetFinding::kWholeSet; ++i)
+      if (base[i] == w.sheet || startsWith(set.names[i], w.sheet)) sheet = i;
+    const auto shortfall = std::find_if(shortfalls.begin(), shortfalls.end(),
+                                        [&](const WindAreaShortfall& s) { return s.storey == w.storey && s.direction == w.direction; });
+    if (shortfall != shortfalls.end()) {
+      add(sheet, "wind_area_short",
+          "見付面積を図の区画の和にすると壁量が足りない：" + shortfall->text + "。木造の壁量の窓で見付面積を直し、耐力壁を足します。",
+          w.storey + " " + w.direction + " 方向", "建築基準法施行令 第46条第4項。昭和56年建設省告示第1100号 第三第1項第二号（見付面積）");
+      continue;
+    }
     add(sheet, "wind_area_differs",
         "見付面積の入力と図の区画が違う：" + w.storey + "の " + w.direction + " 方向の見付面積は、壁量計算の入力 " + m2(*w.usedM2) +
             " m²、図の区画の和 " + m2(w.partsM2) + " m²。算定図と壁量計算表が同じ値になるよう、木造の壁量の窓で入力を直すか、"

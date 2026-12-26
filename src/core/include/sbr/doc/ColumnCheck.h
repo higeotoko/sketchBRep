@@ -61,14 +61,16 @@ draw::Table columnTable(const std::vector<ColumnRow>& rows, const ColumnSizeRout
 inline constexpr char kColumnRouteNotice147Page[] = "国住指第147号（令和6年6月27日、最終改正 国住指第501号 令和7年4月1日）別紙 p.2〜3「参考：座屈の理論式（オイラー式）」";
 inline constexpr char kTimberStrengthSource[] = "https://www.mlit.go.jp/notice/noticedata/pdf/201703/00006531.pdf";
 // docs/329: 令第43条第5項: in a building of two storeys or more, the corner columns are through columns (or their
-// joints are made as strong). Corners: the columns at the outer corners of all the columns' plan positions (the
-// convex hull's corners); re-entrant corners and "columns like them" are left to the person.
+// joints are made as strong). Corners: the outer corners of the second storey's columns' plan positions (the
+// convex hull's corners; lane review10: not a 下屋's, told apart); re-entrant corners and "columns like them" are left to the person.
 struct CornerColumns {
   bool applies = false;     // two storeys or more and columns in the model
   int corners = 0;          // corner positions found
   int through = 0;          // of them with a through column
+  int oneStorey = 0;        // outer corners of all the columns with no second storey's column over them (下屋); not in `corners`
 };
 CornerColumns cornerColumns(const Document& document);
+std::string cornerColumnWords(const CornerColumns& corners);  // lane review10: one wording on every sheet
 // Lane wallrates (docs/lanes/wallrates.md): 令第43条第2項 (地階を除く階数が 2 を超える建築物の 1 階の柱の小径は 13.5 cm
 // 以上; ただし書き: ボルト締等で緊結し大臣の基準の構造計算で確かめた場合) and 第4項 (前三項の柱の小径に基づく所要断面積の
 // 1/3 以上を欠き取る場合は補強), e-Gov 325CO0000000338 read 2026-12-17. The storeys: the floor levels not marked a
@@ -102,6 +104,9 @@ void addPermitColumnArticle43Checks(const Document& document, std::vector<Permit
 // (a column's part whose middle is in the range; through columns split at the storeys' floor levels), for
 // 第五面 ニ (横架材間の垂直距離). Empty when no column stands there.
 std::optional<double> clearDistanceIn(const Document& document, double z0, double z1);
+// Lane review10: when the smallest 柱の小径 there and the longest 横架材間 are of different columns, which is which in words
+// (第五面 3・4 欄 give the one of each); empty when they are one column's.
+std::string columnPairWords(const Document& document, double z0, double z1);
 draw::Table columnTable(const std::vector<ColumnRow>& rows);
 
 // docs/311: 構造詳細図（仕様）: what 規則第1条の3 表2 asks the 構造詳細図 of a timber building to show, as the
@@ -131,11 +136,16 @@ struct StructuralSpecs {
   // (令第46条第3項), each one line as given.
   std::string beamNotch, braceNotch, floorBracing;
   std::string columnNotch;  // 柱の欠き取り（令第43条第4項）, lane submitset
+  // Lane housefix2 (docs/lanes/housefix2.md): how the heads and feet of the columns with no bearing wall are joined (令第47条;
+  // outside the N value calculation).
+  std::string otherColumnJoint;
+  // Lane housefix2: the 小屋裏換気 of a roof space over an insulated ceiling, one line as given (its way and area).
+  std::string atticVent;
   bool empty() const {
     return roofing.empty() && frameMethod.empty() && joints.empty() && wallBase.empty() && decay.empty() && source.empty() &&
            underfloorVent.empty() && rafterTie.empty() && waterHeater.empty() && supplyPipe.empty() && drainPipe.empty() &&
            floorNailing.empty() && beamNotch.empty() && braceNotch.empty() && floorBracing.empty() &&
-           columnNotch.empty();
+           columnNotch.empty() && otherColumnJoint.empty() && atticVent.empty();
   }
 };
 // docs/397: the underfloor ventilation as one line for the tables ("" when not given).

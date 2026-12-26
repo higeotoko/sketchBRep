@@ -24,6 +24,9 @@ def frame(text):
 
 def part(index, spec):
     fields = spec.split(":")
+    for i in range(len(fields) - 2, -1, -1):  # a Windows path's drive: "C", "\\house.sbr" -> "C:\\house.sbr"
+        if len(fields[i]) == 1 and fields[i].isalpha() and fields[i + 1][:1] in ("\\", "/"):
+            fields[i:i + 2] = [fields[i] + ":" + fields[i + 1]]
     head, first, count = fields[:-2], int(fields[-2]), int(fields[-1])
     head = [os.path.abspath(f) if os.path.exists(f) else f for f in head]
     folder = os.path.join(out, f"part{index}")
@@ -38,7 +41,7 @@ def part(index, spec):
                 code = p.returncode
             except subprocess.TimeoutExpired:
                 code = None
-        text = open(log, errors="replace").read()
+        text = open(log, encoding="utf-8", errors="replace").read()
         cases = [int(c) for c in re.findall(r"^case (\d+)$", text, re.M)]
         last = cases[-1] if cases else at
         done += len(cases)

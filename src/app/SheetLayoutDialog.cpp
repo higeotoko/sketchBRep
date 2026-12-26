@@ -55,6 +55,7 @@
 #include "sbr/doc/LabelEdits.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/SheetScales.h"
+#include "sbr/doc/SubmissionSet.h"  // lane drawreview5
 #include "sbr/draw/SheetCheck.h"
 
 namespace sbr::app {
@@ -129,6 +130,7 @@ QString issueWhat(const draw::SheetFinding& f) {
   if (f.kind == "text_on_text") return QStringLiteral("「%1」と重なっています").arg(QString::fromStdString(f.other));
   if (f.kind == "line_through_text") return QStringLiteral("線（%1）が字を通っています").arg(QString::fromStdString(f.other));
   if (f.kind == "off_paper") return QStringLiteral("紙の外に出ています");
+  if (f.kind == "leader_off_target") return QStringLiteral("引出線の先が、図の線や記号の上にありません");
   if (f.kind == "off_frame") return QStringLiteral("図面枠の外に出ています");
   return QString::fromStdString(f.kind);
 }
@@ -144,6 +146,7 @@ class Canvas : public QWidget {
   }
 
   const draw::Sheet* sheet = nullptr;
+  QString waiting;  // lane trialwalk2: said in the middle while there is no sheet yet
   std::string selected, hovered;
   bool marks = true;
   int projectAngle = 45;
@@ -314,7 +317,15 @@ class Canvas : public QWidget {
   void paintEvent(QPaintEvent*) override {
     QPainter p(this);
     p.fillRect(rect(), QColor(0x8a, 0x8f, 0x96));
-    if (!sheet) return;
+    if (!sheet) {
+      if (waiting.isEmpty()) return;
+      QFont big = p.font();
+      big.setPointSizeF(big.pointSizeF() * 1.5);
+      p.setFont(big);
+      p.setPen(Qt::white);
+      p.drawText(rect().adjusted(20, 20, -20, -20), int(Qt::AlignCenter) | int(Qt::TextWordWrap), waiting);
+      return;
+    }
     const qreal ratio = devicePixelRatioF();
     if (picture_.isNull() || picture_.size() != size() * ratio) {
       QImage image(size() * ratio, QImage::Format_RGB32);
@@ -734,6 +745,11 @@ struct SheetLayoutDialog::Impl {
         progress->setFormat(QStringLiteral("描いています（%1 枚）").arg(made));
       }
     }
+    // Lane trialwalk2: a minute of an empty grey page, with only the small words at the lower left.
+    if (canvas) {
+      const QString wait = running && !set && !lines.isEmpty() ? lines.front() : QString();
+      if (wait != canvas->waiting) canvas->waiting = wait, canvas->update();
+    }
     if (!message.isEmpty()) lines << message;
     if (const draw::Sheet* s = sheet()) {
       lines << QStringLiteral("%1 横・1:%2　手で仕上げた字：%3").arg(QString::fromStdString(s->paper)).arg(s->scale).arg(byHand(*s));
@@ -875,7 +891,8 @@ struct SheetLayoutDialog::Impl {
     set = std::move(*made.set);
     // Lane submitset (模擬審査 S-1): the application set with words still to decide says so.
     if (spec.purpose == "submit" && set->unfinished > 0)
-      say(QStringLiteral("提出用ですが「未入力」「要確認」が %1 か所（%2 枚）残っています。表紙と図面リストに「未完」と出ます。最初の紙：%3")
+      say(QStringLiteral("提出用ですが%1が %2 か所（%3 枚）残っています。表紙と図面リストに「未完」と出ます。最初の紙：%4")
+              .arg(QString::fromStdString(doc::unfinishedKinds(set->outside > 0)))  // lane drawreview5
               .arg(set->unfinished)
               .arg(static_cast<int>(set->unfinishedSheets.size()))
               .arg(QString::fromStdString(set->unfinishedSheets.front())),
@@ -1110,7 +1127,7 @@ struct SheetLayoutDialog::Impl {
   // Lane submitset (模擬審査 S-1): written as shown unless the person chose to stop while 未入力・要確認 are left.
   std::optional<std::string> stopped() const {
     if (!set || spec.purpose != "submit" || set->unfinished == 0 || !stopUnfinished || !stopUnfinished->isChecked()) return std::nullopt;
-    return "「未入力」「要確認」が " + std::to_string(set->unfinished) + " か所残っているので書き出しません（何も書いていません）";
+    return doc::unfinishedKinds(set->outside > 0) + "が " + std::to_string(set->unfinished) + " か所残っているので書き出しません（何も書いていません）";
   }
   Result<int> writePdf(const QString& path) {
     if (running) poll(true);
@@ -1176,6 +1193,13 @@ struct SheetLayoutDialog::Impl {
     if (!done) say(QStringLiteral("PDF を書き出せませんでした：%1").arg(QString::fromStdString(done.error())), true);
     else say(QStringLiteral("図面一式（%1 枚）を PDF に書き出しました：%2").arg(*done).arg(QDir::toNativeSeparators(path)));
   }
+  // Lane dxffix1: a character a DXF / JWW cannot hold (a rare kanji of a name) is told, not only written 「〓」.
+  QString notWritten(const QString& format) const {
+    if (!set || (format != QLatin1String("dxf") && format != QLatin1String("jww"))) return {};
+    std::string missing;
+    for (const std::string& c : draw::charactersNotWritten(set->sheets)) missing += c;
+    return missing.empty() ? QString() : QStringLiteral("。字の符号が無く「〓」と書いた字：%1").arg(QString::fromStdString(missing));
+  }
   void askFiles(const QString& format) {
     if (!goAhead(QStringLiteral("%1 で書き出す").arg(format.toUpper()))) return;
     const QString folder = QFileDialog::getExistingDirectory(q, QStringLiteral("図面一式を %1 で書き出すフォルダ").arg(format.toUpper()));
@@ -1183,7 +1207,7 @@ struct SheetLayoutDialog::Impl {
     const auto done = writeFiles(folder, format);
     if (!done) say(QStringLiteral("%1 を書き出せませんでした：%2").arg(format.toUpper(), QString::fromStdString(done.error())), true);
     else say(QStringLiteral("図面一式（%1 枚）を %2 で書き出しました（紙ごとに 1 ファイル）：%3")
-                 .arg(*done).arg(format.toUpper(), QDir::toNativeSeparators(folder)));
+                 .arg(*done).arg(format.toUpper(), QDir::toNativeSeparators(folder)) + notWritten(format));
   }
   // A window of the main one (a setting of the set): afterwards the set made again.
   void openAndRemake(const std::function<void()>& open) {
@@ -1381,6 +1405,7 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
   d->arrangementBox->addItem(QStringLiteral("1 枚に 1 つの図（図番つき）"), 0);
   d->arrangementBox->addItem(QStringLiteral("表を 1 階の平面図に並べる"), 1);
   d->arrangementBox->addItem(QStringLiteral("平面図・立面図と断面図をそれぞれ 1 枚にまとめる"), 2);
+  d->arrangementBox->setMinimumWidth(d->arrangementBox->fontMetrics().horizontalAdvance(d->arrangementBox->itemText(0)) + 40);  // lane uxwalk1: its 1st choice was cut
   d->arrangementBox->setToolTip(QStringLiteral("書き出す時も、このまとめ方で書き出します"));
   bar->addWidget(d->arrangementBox);
   // Lane submitset (docs/lanes/submitset.md): the application's sheets or the office's.
@@ -1610,7 +1635,9 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
   d->word->setObjectName(QStringLiteral("sheetLayoutWord"));
   d->word->setWordWrap(true);
   panel->addWidget(d->word);
-  panel->addWidget(new QLabel(QStringLiteral("改行（切りたい所で Enter。字は変えられません）")));
+  auto* wrapNote = new QLabel(QStringLiteral("改行（切りたい所で Enter。字は変えられません）"));
+  wrapNote->setWordWrap(true);  // lane uxwalk1: 「…変えられませ」 was cut
+  panel->addWidget(wrapNote);
   d->text = new QPlainTextEdit;
   d->text->setObjectName(QStringLiteral("sheetLayoutText"));
   d->text->setFixedHeight(64);

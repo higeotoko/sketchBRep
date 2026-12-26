@@ -7,6 +7,7 @@
 #include "sbr/api/CommandApi.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/DrawingSetCheck.h"
 #include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/SubmissionSet.h"
 
@@ -86,8 +87,12 @@ struct SubmitSet : testing::Test {
 }  // namespace
 
 TEST(SubmitSetRules, SubmittedWordsSayWhatTheSheetShows) {
-  EXPECT_EQ(doc::withoutFramingSheets("位置は基礎・土台伏図の●"), "位置はこの配置による（土台の継手の上木側・耐力壁の両端の柱の近く、間隔の上限の中）");
+  EXPECT_EQ(doc::withoutFramingSheets("位置は基礎・土台伏図の印（凡例のアンカーボルト）"), "位置はこの配置による（土台の継手の上木側・耐力壁の両端の柱の近く、間隔の上限の中）");
   EXPECT_FALSE(doc::pointsAtFramingSheet(doc::withoutFramingSheets("寸法・配筋は基礎伏図と基礎の断面詳細図による")));
+  // Lane drawreview5: the 接合金物の一覧's rows as every set has them now
+  for (const char* said : {"位置は基礎・土台伏図の○（凡例のアンカーボルト M12）", "定尺を超える所。伏図に印は描いていない（位置は実施図の伏図の注）",
+                           "基礎・土台伏図の△の柱（金物の略称の「×2」は 1 本の柱に 2 本）。"})
+    EXPECT_FALSE(has(doc::withoutFramingSheets(said), "伏図")) << doc::withoutFramingSheets(said);
   EXPECT_EQ(doc::withoutFramingSheets("床の構成"), "床の構成");
   // The notice of the wall calculation: the basis kept, the disclaimers left out.
   const std::string notice = "意匠・概略の検討用。入力した耐力壁と荷重による壁量比較で、建物全体の安全・法適合の判定ではありません。"
@@ -139,7 +144,13 @@ TEST_F(SubmitSet, ASpecificTimberHousesApplicationLeavesTheFramingOut) {
   // Lane forms1: the application and kept sets begin with the 確認申請書・建築計画概要書 (not in the whole set). Lane beams3: the
   // 横架材の検討表 (a reference check) is the one sheet kept only whatever the input: left out of the application's set.
   const auto beamTablePages = std::count_if(whole.names.begin(), whole.names.end(), [](const std::string& n) { return n.rfind("横架材の検討表", 0) == 0; });
-  EXPECT_EQ(unknown.names.size() - forms(unknown) + static_cast<std::size_t>(beamTablePages), whole.names.size());
+  // (the pages of one list count once: a note the application leaves out can make its 部材符号表 a page shorter, lane housefix1)
+  const auto morePages = [](const doc::DrawingSet& s) {
+    return static_cast<std::size_t>(std::count_if(s.names.begin(), s.names.end(), [](const std::string& n) {
+      return n.rfind("部材符号表（", 0) == 0 && n.rfind("部材符号表（1/", 0) != 0;
+    }));
+  };
+  EXPECT_EQ(unknown.names.size() - morePages(unknown) - forms(unknown) + static_cast<std::size_t>(beamTablePages), whole.names.size() - morePages(whole));
   EXPECT_TRUE(listSays(unknown, "未入力")) << "the list should say the input is missing";
   EXPECT_EQ(listSays(whole, "保存のみ"), beamTablePages > 0) << "the 区分 column only when something is kept only";
 
@@ -280,6 +291,22 @@ TEST_F(SubmitSet, AClassThreeHouseByAnArchitectAttachesNoStructuralSheets) {
   for (const auto& n : submit.names) EXPECT_FALSE(structural(n)) << n;
   for (const char* kept : {"平面図", "立面図"})
     EXPECT_TRUE(std::any_of(submit.names.begin(), submit.names.end(), [&](const std::string& n) { return has(n, kept); })) << kept;
+  // Lane reviewfix1 (excheck1 §4 の 5): no sheet of it points at one left out; the list's own note naming them is not a pointer.
+  for (const auto& f : doc::checkDrawingSetContents(m.document(), submit)) EXPECT_NE(f.kind, "sheet_reference_missing") << f.text;
+  const doc::SubmissionRules rules(m.document());
+  EXPECT_EQ(doc::withoutLeftOutDetails("寸法は構造詳細図（べた基礎の断面）による", rules), std::string("寸法は") + doc::kDetailNotAttached + "による");
+}
+
+// Lane reviewfix1 (review10 §2 の 9): the 詳しくは column of a 特定木造建築物's application set names no framing sheet.
+TEST_F(SubmitSet, TheWhereColumnNamesNoSheetLeftOut) {
+  ASSERT_TRUE(m.setProjectOutline({{"structural_method", "specification"}, {"structure", "木造"}}));
+  const doc::SubmissionRules rules(m.document());
+  ASSERT_TRUE(rules.timber().applies());
+  EXPECT_EQ(doc::withoutLeftOutSheets("小屋伏図・軸組図", rules), "―");
+  EXPECT_EQ(doc::withoutLeftOutSheets("接合金物の一覧・軸組図", rules), "接合金物の一覧");
+  EXPECT_EQ(doc::withoutLeftOutSheets("使用構造材料一覧表・基礎・土台伏図・仕様表", rules), "使用構造材料一覧表・仕様表");
+  EXPECT_EQ(doc::withoutLeftOutSheets("構造詳細図（筋かい・継手・梁端）・壁量計算表", rules), "構造詳細図（筋かい・継手・梁端）・壁量計算表");
+  EXPECT_EQ(doc::withoutLeftOutSheets("", rules), "");
 }
 
 // Lane submitset (ペルソナ点検 F-20): the set the project chose (図面一式の窓 keeps it in the drawing choices) is what the AI's
@@ -328,4 +355,65 @@ TEST(SubmitSetRules, TheUnfinishedAreTheMarksNotTheNotes) {
   // a cell that says it among others (面積の表: 「27.64 %（指定 未入力）」)
   text("27.64 %（指定 未入力）", 80, 130);
   EXPECT_EQ(doc::unfinishedWords(sheet), (std::pair<int, int>{2, 1}));
+}
+
+// Lane drawreview5: a note's sentence that sets something 未入力・要確認 counts (it was passed over with the explanations), a
+// note broken into lines once, and a row 「規定外」 by itself.
+TEST(SubmitSetRules, ANoteThatLeavesSomethingOpenCounts) {
+  const auto counted = [](const std::vector<std::string>& lines) {
+    sbr::draw::Sheet sheet;
+    sheet.scale = 1.0;
+    double y = 200;
+    for (const std::string& t : lines) {
+      sbr::draw::Item i;
+      i.kind = sbr::draw::Item::Kind::Text;
+      i.text = t;
+      i.points = {{10, y -= 5}};
+      sheet.items.push_back(i);
+    }
+    const auto [missing, check] = doc::unfinishedWords(sheet);
+    return std::vector<int>{missing, check, doc::outsideRows(sheet)};
+  };
+  using N = std::vector<int>;
+  EXPECT_EQ(counted({"注2　記号の無い柱 20 本：N値計算に入っていません。柱頭・柱脚の接合方法は 未入力（「金物なし」ではありません）。"}), (N{1, 0, 0}));
+  EXPECT_EQ(counted({"注2　記号の無い柱 20 本：N値計算に入っていません。柱頭・柱脚の接合方法は 未", "　 　入力（「金物なし」ではありません）。"}), (N{1, 0, 0}));
+  EXPECT_EQ(counted({"注1　要確認：開口の上に残るコンクリートは 220 mm で、入りません。水平に折って描いています。"}), (N{0, 1, 0}));
+  EXPECT_EQ(counted({"注5　換気扇の位置は各階平面図。電気の機器（分電盤）の位置は未入力。"}), (N{1, 0, 0}));
+  EXPECT_EQ(counted({"和室（1FL）　未入力。排煙設備を設けるか、設けない根拠を記入する。"}), (N{1, 0, 0}));
+  // what the words mean
+  EXPECT_EQ(counted({"未入力：値をまだ入れていない。", "Wd は壁量計算の入力から。入力が無い階は未入力。", "含水率の空欄は未入力です（措置は、仕様表）。",
+                     "下端で測る。一部だけ覆う時は要確認、測り方は確かめる。", "値は出典のままです（未入力は原図に無い値。埋めていません）。",
+                     "凡例：規定外・不足＝外側／要確認＝人が確かめる／未入力＝値が無い。"}),
+            (N{0, 0, 0}));
+  EXPECT_EQ(counted({"未入力（外気に接するかの入力が無い基礎壁 1。上の行に含む）"}), (N{0, 0, 0}));
+  EXPECT_EQ(counted({"規定外", "規定内"}), (N{0, 0, 1}));
+  EXPECT_TRUE(has(doc::unfinishedCoverWords(3, true), "未入力・要確認・規定外 3 か所"));
+  EXPECT_TRUE(has(doc::unfinishedCoverWords(3), "未入力・要確認 3 か所"));
+}
+
+// Lane drawreview5: a 新3号 building by a 建築士 leaves the framing plans out with 「構造の確かめ方」 not given too: the list does
+// not say they are in, and a note that names a sheet left out says it is in the kept set.
+TEST(SubmitSetRules, TheWordsFollowTheSheetsLeftOut) {
+  doc::Modeler m;
+  const std::vector<std::string> framingSheets{"基礎・土台伏図", "小屋伏図", "X1通り軸組図"};
+  const auto listed = [&](const std::vector<std::string>& made) {
+    std::string all;
+    for (const auto& n : doc::SubmissionRules(m.document()).listNotes("submit", {}, made)) all += n + "\n";
+    return all;
+  };
+  EXPECT_TRUE(has(listed(framingSheets), "伏図・軸組図も提出用に入れています"));
+  EXPECT_EQ(doc::SubmissionRules(m.document()).withKeptSheets("（地盤面は地盤面算出表）"), "（地盤面は地盤面算出表）");  // in the set
+  ASSERT_TRUE(m.setProjectOutline({{"building_class", "3"}, {"architect_designed", "yes"}, {"main_use", "一戸建ての住宅"},
+                                   {"fire_zone", "article22"}, {"city_planning", "urbanization"}}));
+  const doc::SubmissionRules rules(m.document());
+  ASSERT_TRUE(rules.use("小屋伏図").keepOnly);
+  EXPECT_FALSE(has(listed(framingSheets), "も提出用に入れています")) << listed(framingSheets);
+  EXPECT_TRUE(has(listed(framingSheets), "伏図・軸組図は提出用に入れていません")) << listed(framingSheets);
+  EXPECT_EQ(rules.withKeptSheets("（地盤面は地盤面算出表）"), "（地盤面は保存用の地盤面算出表）");
+  EXPECT_EQ(rules.withKeptSheets("基礎・土台伏図と構造詳細図（べた基礎の断面）による"),
+            "保存用の基礎・土台伏図と保存用の構造詳細図（べた基礎の断面）による");
+  EXPECT_EQ(rules.withKeptSheets("小屋伏図・軸組図"), "保存用の小屋伏図・軸組図");
+  EXPECT_EQ(rules.withKeptSheets("位置は「地盤面算出表」"), "位置は保存用の「地盤面算出表」");
+  for (const char* same : {"室の表", "杭の仕様表", "断熱仕様表", "第1項 表二（基礎・地盤説明書）", "原図 S-4 基礎伏図", "保存用の仕様表"})
+    EXPECT_EQ(rules.withKeptSheets(same), same);
 }

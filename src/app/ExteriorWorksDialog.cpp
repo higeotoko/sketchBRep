@@ -6,6 +6,7 @@
 #include "NumberFields.h"
 #include "TableColumns.h"
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <optional>
@@ -204,6 +205,7 @@ void MainWindow::showExteriorWorksDialog() {
   heights->setHorizontalHeaderLabels({tr("X (mm)"), tr("Y (mm)"), tr("高さ (mm)"), tr("現況"), tr("名前")});
   heights->verticalHeader()->setVisible(false);
   heights->horizontalHeader()->setStretchLastSection(true);
+  fitColumnsToContents(heights);
   heightsLayout->addWidget(heights);
   auto* heightButtons = new QHBoxLayout;
   auto* heightAdd = new QPushButton(tr("行を足す"));
@@ -422,9 +424,30 @@ void MainWindow::showExteriorWorksDialog() {
 
   fillList(rows->empty() ? -1 : 0);
   load(list->currentRow());
+  // Lane uxreview2: opened with nothing selected, the way in is said at once, with a button that goes there.
+  bool draw = false;
+  if (picked.empty()) {
+    auto* toDraw = new QPushButton(tr("閉じて、敷地に線を描く"));
+    toDraw->setObjectName(QStringLiteral("exteriorDraw"));
+    toDraw->setAutoDefault(false);
+    toDraw->setToolTip(tr("ここまでの入力を入れて閉じ、線の道具にします。描いた線を選んでもう一度開くと「選んだ線・輪郭から足す」で入ります"));
+    listButtons->insertWidget(2, toDraw);
+    connect(toDraw, &QPushButton::clicked, &dialog, [&] {
+      draw = true;
+      buttons->button(QDialogButtonBox::Ok)->click();
+      if (dialog.isVisible()) draw = false;  // refused: said on the window
+    });
+    message->setText(noLines);
+  }
   if (!picked.empty()) message->setText(tr("選んだ線・輪郭 %1 本：種類を選んで「選んだ線・輪郭から足す」を押します。").arg(picked.size()));
   dialog.resize(980, 780);
-  if (dialog.exec() == QDialog::Accepted) setStatus(tr("外構を入れました（Ctrl+Z で戻せます）。実施図の外構図に出ます"));
+  const int answer = dialog.exec();
+  if (draw) {
+    activateTool(ToolId::Line);
+    setStatus(tr("敷地に外構の線か閉じた輪郭を描き、選んでから 申請 › 敷地・配置図 › 外構を入れる を開きます"));
+    return;
+  }
+  if (answer == QDialog::Accepted) setStatus(tr("外構を入れました（Ctrl+Z で戻せます）。実施図の外構図に出ます"));
   else setStatus(tr("外構の画面を閉じました（外構は変えていません）"));
 }
 

@@ -75,7 +75,7 @@ const std::vector<RoofType>& roofTypes() {
     if (rafters == t.layers.end()) continue;
     RoofType nobori = t;
     nobori.id += "_nobori";
-    // the name as short as a registered type's name may be (40 bytes): 「登り梁 化粧スレート葺き」
+    // the name as short as a registered type's name may be (40 letters): 「登り梁 化粧スレート葺き」
     nobori.name = "登り梁 " + (t.name.rfind("屋根 ", 0) == 0 ? t.name.substr(std::string("屋根 ").size()) : t.name);
     nobori.layers.erase(nobori.layers.begin() + (rafters - t.layers.begin()));
     all.push_back(std::move(nobori));

@@ -58,7 +58,7 @@ IntakeSheets intakeSheets(const Document& document, const DrawingSet* set, const
   };
   const AreaTable area = areaTable(document);
   const bool areaKnown = applicationFloorAreaKnown(area);
-  const double total = areaKnown ? std::round(area.legalTotal / 1e6 * 100.0) / 100.0 : 0.0;
+  const double total = areaKnown ? permitTotalFloorArea(document, area) : 0.0;  // lane codereview3: as the form writes it
   const std::string workKind = value("work_kind");
   const IntakeFix workFix = outlineFix("work_kind", "工事種別");
   const IntakeFix areaFix{"area", "", "area_table", "面積の根拠図（各階の床面積）"};

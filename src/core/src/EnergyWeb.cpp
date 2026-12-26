@@ -131,14 +131,14 @@ std::string partXml(const EnvelopeHeatRow& r, EnergyWebRow& row, std::set<std::s
     }
     if (sunny) {
       a += attribute("FrameRef", byGlass ? "Yes" : "No");
-      if (p.z >= 0 && p.y1 >= 0 && p.y2 > 0) {
+      if (p.shade != "partial" && p.z >= 0 && p.y1 >= 0 && p.y2 > 0) {
         a += attribute("FcMethod", "Simple") + attribute("HasShade", "Yes") +
              attribute("WindowTopToEaveHeight", fixed(std::round(p.y1), 0)) +
              attribute("WindowHeight", fixed(std::round(p.y2), 0)) + attribute("EaveDepth", fixed(std::round(p.z), 0));
         row.values += "・ひさし y1 " + fixed(p.y1, 0) + "・y2 " + fixed(p.y2, 0) + "・z " + fixed(p.z, 0);
-      } else if (p.shade == "none") {
+      } else if (p.shade == "none" || p.shade == "partial") {  // lane lawsafe1 E2: as the reference calculation (付録B.4)
         a += attribute("FcMethod", "Simple") + attribute("HasShade", "No");
-        row.values += "・ひさしなし";
+        row.values += p.shade == "partial" ? "・ひさしなし（窓の幅の一部だけ）" : "・ひさしなし";
       } else {
         a += attribute("FcMethod", "No");
         row.values += "・ひさしは形から取れない（f は計算しない）";
@@ -244,6 +244,7 @@ EnvelopeXml envelopeXmlOf(const EnvelopePerformance& performance) {
   }
   if (out.region <= 0) out.missing.insert(out.missing.begin(), "敷地：地域の区分が無い（省エネ › 省エネの適用ルート・地域）");
   if (out.rows.empty()) out.missing.push_back("外皮の部位がまだ無い（外壁・床・天井・屋根）");
+  for (const std::string& s : performance.leftOut) out.missing.push_back(s);  // lane lawsafe1 E3, E4
   out.notes.assign(notes.begin(), notes.end());
   out.notes.push_back("名前（Name）は外皮の入力表の行の番号・部位・階・方位だけ（室名は書かない）。工事名・所在地は書かない");
   out.notes.push_back(std::string("外皮の XML 仕様書 Ver.") + kEnergyWebVersion + " の形。外皮の Web プログラムの画面は Excel の入力シートだけを読む（XML は API で使う）");

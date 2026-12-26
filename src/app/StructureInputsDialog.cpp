@@ -15,6 +15,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QScrollArea>
 #include <QTabWidget>
 #include <QScreen>
 #include <QTableWidget>
@@ -71,7 +72,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
     const auto guide = nlohmann::json::parse(construction::guideData("timber"), nullptr, false);
     if (guide.is_object() && guide.contains("roles") && guide["roles"].contains("entries"))
       for (const char* role : {"sill", "floor_girder", "floor_post", "joist", "floor_sheathing", "through_column", "column",
-                               "stud", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "sloped_beam", "blocking", "horizontal_brace", "brace",
+                               "stud", "rim_beam", "floor_beam", "eave_beam", "roof_beam", "sloped_beam", "eave_arm", "blocking", "horizontal_brace", "brace",
                                "roof_post", "purlin", "ridge", "rafter", "hip_rafter", "valley_rafter", "lintel", "window_sill"})
         if (guide["roles"]["entries"].contains(role))
           roles.push_back({role, q(guide["roles"]["entries"][role].value("name", std::string(role)))});
@@ -324,6 +325,13 @@ void MainWindow::showStructureInputsDialog(int tab) {
   auto* columnNotch = new QLineEdit(q(specs.columnNotch));
   columnNotch->setObjectName(QStringLiteral("specColumnNotch"));
   columnNotch->setPlaceholderText(tr("例：所要断面積の 1/3 以上の欠き取りなし（ある時は補強）"));
+  // Lane housefix2: the columns outside the N value calculation; the 小屋裏換気 over an insulated ceiling.
+  auto* otherColumnJoint = new QLineEdit(q(specs.otherColumnJoint));
+  otherColumnJoint->setObjectName(QStringLiteral("specOtherColumnJoint"));
+  otherColumnJoint->setPlaceholderText(tr("例：短ほぞ差し・かすがい打ち（N値計算の対象外の柱）"));
+  auto* atticVent = new QLineEdit(q(specs.atticVent));
+  atticVent->setObjectName(QStringLiteral("specAtticVent"));
+  atticVent->setPlaceholderText(tr("例：軒裏給気・棟排気、有効面積の天井面積に対する割合と換気部材の製品名"));
   auto* waterHeater = new QLineEdit(q(specs.waterHeater));
   waterHeater->setObjectName(QStringLiteral("specWaterHeater"));
   waterHeater->setPlaceholderText(tr("例：貯湯タンクをアンカーボルトで基礎に固定（製品の据付説明書による）"));
@@ -373,6 +381,8 @@ void MainWindow::showStructureInputsDialog(int tab) {
     form->addRow(tr("基礎パッキンの有効換気面積"), packing);
     form->addRow(QString(), rodent);
     form->addRow(tr("垂木と軒桁の留め付け"), rafterTie);
+    form->addRow(tr("耐力壁の付かない柱の柱頭・柱脚（令47条）"), otherColumnJoint);
+    form->addRow(tr("小屋裏換気（天井断熱の時）"), atticVent);
     form->addRow(tr("床下地合板のくぎと間隔"), floorNailing);
     form->addRow(tr("柱の欠き取り（令43条4項）"), columnNotch);
     form->addRow(tr("横架材の欠き込み（令44条）"), beamNotch);
@@ -588,6 +598,22 @@ void MainWindow::showStructureInputsDialog(int tab) {
     loadTable->setItem(r, 2, new QTableWidgetItem(custom ? QString::number(p.at("choice").value("n_m2", 0.0), 'g', 10) : QString()));
     loadTable->setItem(r, 3, new QTableWidgetItem(custom ? q(p.at("choice").value("source", std::string())) : QString()));
   }
+  // Lane trialwalk2: a value written is one's own (no second choice of 「自分の値を入れる」), and the rows with a value and no
+  // source take the source written in another of them: seen in the table before OK, and written over where it is another.
+  QObject::connect(loadTable, &QTableWidget::itemChanged, loadTable, [loadTable](QTableWidgetItem* changed) {
+    const auto text = [loadTable](int r, int c) { return loadTable->item(r, c) ? loadTable->item(r, c)->text().trimmed() : QString(); };
+    if (changed->column() < 2 || changed->text().trimmed().isEmpty()) return;
+    const QSignalBlocker block(loadTable);
+    if (changed->column() == 2) {
+      if (auto* combo = qobject_cast<QComboBox*>(loadTable->cellWidget(changed->row(), 1))) combo->setCurrentIndex(combo->findData(QStringLiteral("custom")));
+      for (int r = 0; r < loadTable->rowCount() && text(changed->row(), 3).isEmpty(); ++r)
+        if (!text(r, 2).isEmpty() && !text(r, 3).isEmpty()) loadTable->item(changed->row(), 3)->setText(text(r, 3));
+    } else {
+      for (int r = 0; r < loadTable->rowCount(); ++r)
+        if (!text(r, 2).isEmpty() && text(r, 3).isEmpty()) loadTable->item(r, 3)->setText(changed->text());
+    }
+    loadTable->viewport()->update();
+  });
   {
     auto* page = new QWidget;
     auto* box = new QVBoxLayout(page);
@@ -683,6 +709,18 @@ void MainWindow::showStructureInputsDialog(int tab) {
   // docs/lanes/uifix.md: each column as wide as its header and its widest cell or choice (at 175 % the roles' and
   // the headers' words were cut), the rest of the width to the last column.
   for (QTableWidget* t : {materials, interior, products, kitchens, postProducts, loadTable, timberTable}) fitColumnsToContents(t);
+  // Lane uxreview2: a page taller than a small screen scrolls (the buttons were under the edge at 1280 x 720).
+  for (int i = 0; i < tabs->count(); ++i) {
+    QWidget* page = tabs->widget(i);
+    if (page->minimumSizeHint().height() <= 420) continue;
+    const QString title = tabs->tabText(i);
+    tabs->removeTab(i);
+    auto* scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidget(page);
+    tabs->insertTab(i, scroll, title);
+  }
   if (tab >= 0 && tab < tabs->count()) tabs->setCurrentIndex(tab);
   auto* message = new QLabel;
   message->setObjectName(QStringLiteral("structureInputsMessage"));
@@ -784,6 +822,8 @@ void MainWindow::showStructureInputsDialog(int tab) {
     sp.braceNotch = s(braceNotch->text());
     sp.floorBracing = s(floorBracing->text());
     sp.columnNotch = s(columnNotch->text());
+    sp.otherColumnJoint = s(otherColumnJoint->text());  // lane housefix2
+    sp.atticVent = s(atticVent->text());
     sp.waterHeater = s(waterHeater->text());
     sp.supplyPipe = s(supplyPipe->text());
     sp.drainPipe = s(drainPipe->text());
@@ -825,7 +865,8 @@ void MainWindow::showStructureInputsDialog(int tab) {
                            specsBefore.waterHeater == sp.waterHeater && specsBefore.supplyPipe == sp.supplyPipe &&
                            specsBefore.drainPipe == sp.drainPipe && specsBefore.floorNailing == sp.floorNailing &&
                            specsBefore.beamNotch == sp.beamNotch && specsBefore.braceNotch == sp.braceNotch &&
-                           specsBefore.floorBracing == sp.floorBracing && specsBefore.columnNotch == sp.columnNotch;
+                           specsBefore.floorBracing == sp.floorBracing && specsBefore.columnNotch == sp.columnNotch &&
+                           specsBefore.otherColumnJoint == sp.otherColumnJoint && specsBefore.atticVent == sp.atticVent;
     Status status = Status::success();
     if (status && !sameMaterials()) status = modeler_.setStructuralMaterials(givenMaterials);
     if (status && !sameInterior()) status = modeler_.setInteriorMaterials(givenInterior);
@@ -977,7 +1018,7 @@ void MainWindow::showStructureInputsDialog(int tab) {
     tablesWidth = std::max(tablesWidth, tableWidthNeeded(t));
   const int screenWidth = screen() ? screen()->availableGeometry().width() * 9 / 10 : 820;
   dialog.resize(std::clamp(tablesWidth + 80, 820, std::max(820, screenWidth)), 560);
-  if (dialog.exec() == QDialog::Accepted) setStatus(tr("構造・材料の入力を反映しました"));
+  if (dialog.exec() == QDialog::Accepted) setStatus(tr("構造・材料の入力を反映しました（Ctrl+Z で戻せます）"));
 }
 
 }  // namespace sbr::app

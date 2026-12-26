@@ -2,10 +2,13 @@
 #include "sbr/doc/FoundationInsulation.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <nlohmann/json.hpp>
 
 #include "sbr/doc/Document.h"
+#include "sbr/doc/EarthFloor.h"
+#include "sbr/doc/EnvelopeInputs.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/SheetNotes.h"  // energyRegion
 #include "ThicknessText.h"  // lane tablefix
@@ -49,13 +52,17 @@ std::vector<FoundationStemInsulation> foundationStemInsulation(const Document& d
     s.name = o.name;
     s.text = Modeler::insulationText(o);
     s.exposure = attr(o, "insulation_exposure");
+    double made = 0.0;  // lane lawsafe1 E12: thickness ÷ λ, where an R is given too
     if (s.text.empty() && s.exposure.empty()) continue;
     if (!s.text.empty()) {
       const json j = json::parse(attr(o, "insulation"), nullptr, false);
       s.material = j.value("material", std::string());
       s.placement = j.value("placement", std::string());
       s.thickness = numberIn(j, "thickness_mm");
-      if (const double r = numberIn(j, "resistance"); r > 0) s.resistance = r;
+      if (const double r = numberIn(j, "resistance"); r > 0) {
+        s.resistance = r;
+        if (const double lambda = numberIn(j, "conductivity"); lambda > 0) made = s.thickness / 1000.0 / lambda;
+      }
       else if (const double lambda = numberIn(j, "conductivity"); lambda > 0) s.resistance = s.thickness / 1000.0 / lambda;
     }
     if (region < 1 || region > 8) {
@@ -70,6 +77,9 @@ std::vector<FoundationStemInsulation> foundationStemInsulation(const Document& d
       else if (s.resistance <= 0) s.verdict = "未評価";
       else if (s.resistance + 1e-9 >= need) s.verdict = "満たす";
       else s.verdict = s.exposure.empty() && s.resistance + 1e-9 >= other ? "要確認" : "不足";
+      // The two disagree by over 5 % and the smaller falls short: which one is right is the person's to say.
+      if (s.verdict == "満たす" && made > 0 && made < 0.95 * s.resistance && made + 1e-9 < need)
+        s.verdict = "要確認（厚さ÷λ は R=" + fixed(made, 2) + "）";
     }
     out.push_back(std::move(s));
   }
@@ -86,6 +96,40 @@ std::string foundationInsulationText(const Document& document) {
     seen.push_back(text);
     out += (out.empty() ? "" : "、") + text;
   }
+  return out;
+}
+
+bool foundationInsulationForEarthOnly(const Document& document) {
+  if (earthFloorsIn(document).empty()) return false;
+  bool any = false;
+  for (const Object& o : document.objects()) {
+    if (attr(o, "kind") != "foundation_stem" || Modeler::insulationText(o).empty()) continue;
+    any = true;
+  }
+  if (!any) return false;
+  const EnvelopeInputs in = envelopeInputs(document);
+  return in.foundation.any && in.foundation.scope == "earth";
+}
+
+std::string foundationInsulationWithScope(const Document& document) {
+  const std::string text = foundationInsulationText(document);
+  return text.empty() || !foundationInsulationForEarthOnly(document) ? text : text + "（土間床等のまわりだけ）";
+}
+
+std::optional<gp_Dir> intoEarthFloorAt(const Document& document, const gp_Pnt& at, double within) {
+  std::optional<gp_Dir> out;
+  double best = within;
+  for (const EarthFloorShape& f : earthFloorsIn(document))
+    for (std::size_t k = 0; k < f.outline.size(); ++k) {
+      const gp_Pnt &a = f.outline[k], &b = f.outline[(k + 1) % f.outline.size()];
+      const double dx = b.X() - a.X(), dy = b.Y() - a.Y(), length = std::hypot(dx, dy);
+      if (length < 1.0) continue;
+      const double along = ((at.X() - a.X()) * dx + (at.Y() - a.Y()) * dy) / length;
+      const double across = (-(at.X() - a.X()) * dy + (at.Y() - a.Y()) * dx) / length;
+      if (along < 1.0 || along > length - 1.0 || std::abs(across) > best) continue;
+      best = std::abs(across);
+      out = gp_Dir(-dy / length, dx / length, 0);  // the outline runs counter-clockwise: its left is inside
+    }
   return out;
 }
 

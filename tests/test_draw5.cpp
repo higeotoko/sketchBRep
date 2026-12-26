@@ -111,10 +111,11 @@ TEST_F(Draw5, TheTwoMetresTakenAreSaidToBeConfirmed) {
     std::size_t i = 0;
     while (i < set->names.size() && set->names[i].find("敷地面積求積図") == std::string::npos) ++i;
     ASSERT_LT(i, set->names.size());
-    // the note's words on the sheet (a long note may be broken into lines: its first words)
-    const bool onSheet = std::any_of(set->sheets[i].items.begin(), set->sheets[i].items.end(), [&](const draw::Item& it) {
-      return it.kind == draw::Item::Kind::Text && it.text.find(words) != std::string::npos;
-    });
+    // the note's words on the sheet (a long note is broken into lines, where the room beside the drawing ends: read on)
+    std::string written;
+    for (const draw::Item& it : set->sheets[i].items)
+      if (it.kind == draw::Item::Kind::Text) written += it.text;
+    const bool onSheet = written.find(words) != std::string::npos;
     EXPECT_EQ(onSheet, expected);
   };
   house(3.6);

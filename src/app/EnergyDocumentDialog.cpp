@@ -35,7 +35,8 @@ void MainWindow::showEnergyDocumentReview() {
                                  .arg(review.shown)
                                  .arg(review.missing)
                                  .arg(review.required ? tr("性能基準：省エネ適判の確保計画に添える図書です。")
-                                                      : tr("仕様基準：省エネ適判は要りません（参考の照合）。")));
+                                      : review.smallExempt ? tr("新3号・建築士の設計：省エネ適判の対象外です（建築物省エネ法 第11条第1項。基準に適合させる義務は残ります。参考の照合）。")
+                                      : tr("仕様基準：省エネ適判は要りません（参考の照合）。")));
   summary->setObjectName(QStringLiteral("energyDocumentSummary"));
   summary->setWordWrap(true);
   layout->addWidget(summary);

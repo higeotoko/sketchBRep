@@ -213,7 +213,12 @@ GroundProfile groundProfile(const doc::Document& document, const ViewSpec& spec,
     if (std::abs(a.Y() - b.Y()) >= kSame || b.X() - a.X() < 500.0 || std::abs(a.Y() - glZ) < kSame) continue;
     if (std::any_of(named.begin(), named.end(), [&](double z) { return std::abs(z - a.Y()) < kSame; })) continue;
     named.push_back(a.Y());
-    out.labels.push_back({gp_Pnt2d((a.X() + b.X()) / 2, a.Y()), "地盤 " + words(a.Y())});
+    // Lane sheeteyes2 (例題F の断面・立面): the first and the last piece run on past what was measured, over the boundary into the
+    // road: its middle was there, and the ground's height read as the road's. Named by the building, where it was measured.
+    const double half = (b.X() - a.X()) / 2, by = std::min(half, 800.0);
+    const bool first = i == 0, last = i + 2 == out.line.size();
+    const double u = first == last ? a.X() + half : first ? b.X() - by : a.X() + by;
+    out.labels.push_back({gp_Pnt2d(u, a.Y()), "地盤 " + words(a.Y())});
   }
   if (stepped) out.note += "。両側で高さが違うので、建物の下は GL の高さの線";
   return out;

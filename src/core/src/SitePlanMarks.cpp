@@ -24,13 +24,19 @@
 #include <TopoDS.hxx>
 
 #include "DrawingInternal.h"
+#include "sbr/doc/RoofPlan.h"  // lane housefix2
+#include "SiteOutward.h"  // lane houses3
+#include "sbr/doc/BayWindow.h"  // lane sheeteyes2
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"  // lane layout
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RoofParts.h"
+#include "sbr/doc/RoofPlan.h"  // lane houses3
+#include "sbr/doc/Region.h"  // lane auditfix1
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/ShadowRegulation.h"
 #include "sbr/doc/SiteFence.h"
+#include "sbr/doc/SitePassage.h"  // lane refcompare1
 #include "sbr/doc/Zoning.h"
 
 namespace sbr::draw::detail {
@@ -118,6 +124,41 @@ std::vector<doc::DaylightFactorEstimate> habitableDaylight(const doc::Document& 
 
 }  // namespace
 
+// Lane refcompare1: the papers the site's inputs come from, in one note at the end (each had its own, a road's again for each
+// road); two from one paper are named together.
+void gatherSiteSources(std::vector<std::string>& notes) {
+  static const std::vector<std::pair<std::string, std::string>> kinds{
+      {"道路情報の根拠：", "道路"}, {"排水・擁壁の根拠：", "排水・擁壁"}, {"塀の根拠：", "塀"}, {"延焼ラインの基準線資料　", "延焼の基準線"}};
+  std::vector<std::pair<std::string, std::string>> sources;  // paper, what for
+  for (auto it = notes.begin(); it != notes.end();) {
+    const auto kind = std::find_if(kinds.begin(), kinds.end(), [&](const auto& k) { return it->rfind(k.first, 0) == 0; });
+    if (kind == kinds.end()) {
+      ++it;
+      continue;
+    }
+    const std::string paper = it->substr(kind->first.size());
+    if (!paper.empty()) {
+      const auto had = std::find_if(sources.begin(), sources.end(), [&](const auto& s) { return s.first == paper; });
+      if (had == sources.end()) sources.push_back({paper, kind->second});
+      else if (("・" + had->second + "・").find("・" + kind->second + "・") == std::string::npos) had->second += "・" + kind->second;
+    }
+    it = notes.erase(it);
+  }
+  if (sources.empty()) return;
+  std::string words = "根拠の資料：";
+  // The same set of papers with another sheet's number: 「同 0-7 西側立面図」 for the words up to the last space they share.
+  std::string named;
+  for (const auto& [paper, what] : sources) {
+    std::size_t shared = 0;
+    for (std::size_t i = 0; i < std::min(paper.size(), named.size()) && paper[i] == named[i]; ++i)
+      if (paper[i] == ' ') shared = i;
+    const bool same = shared >= 24;  // eight characters or more
+    words += (&paper == &sources.front().first ? "" : "／") + what + "＝" + (same ? "同" + paper.substr(shared) : paper);
+    if (!same) named = paper;
+  }
+  notes.push_back(words);
+}
+
 bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View& view, Bnd_Box& all) {
   const auto& site = document.settings().siteBoundary;
   if (!site) return false;
@@ -129,9 +170,6 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
   const auto& v = geometry->vertices;
   const std::size_t n = v.size();
   const double z = v.front().Z();
-  gp_XYZ centre(0, 0, 0);
-  for (const gp_Pnt& p : v) centre += p.XYZ();
-  centre /= static_cast<double>(n);
   const auto roads = document.siteRoadEdges(*geometry);
   const auto same = [](const gp_Pnt& p, const gp_Pnt& q) { return std::hypot(p.X() - q.X(), p.Y() - q.Y()) < 1.0; };
   // The view's vector of a plan offset (the frame is the plan's: the same lengths).
@@ -149,6 +187,15 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
     view.dimensions.push_back(std::move(d));
   };
 
+  // Lane refcompare1 (規則第1条の3 表一 配置図「敷地境界線」): each side's own name with its length (「隣地境界線 14,900」), where the
+  // words fit along the side at the sheet's scale; the sides too short for them keep the length alone and are told in the notes.
+  int unnamed = 0;
+  const auto sideWords = [&](const char* name, double length) {
+    constexpr double wide = 5 * 2.5 + 7 * 1.6;  // mm on paper: five full-width characters and the figure, 2.5 mm high
+    if (length / sp >= wide) return std::string(name) + " " + grouped(length);
+    ++unnamed;
+    return grouped(length);
+  };
   // 1. The sides' lengths, outside the site (a road's beyond the road's far side).
   for (std::size_t i = 0; i < n; ++i) {
     const gp_Pnt& a = v[i];
@@ -158,9 +205,8 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
     const double length = along.Magnitude();
     if (length < 300.0) continue;
     along.Normalize();
-    gp_Vec out(along.Y(), -along.X(), 0);
+    const gp_Vec out = doc::detail::siteOutward(v, a, b);  // lane houses3
     const gp_Pnt mid((a.XYZ() + b.XYZ()) / 2);
-    if (gp_Vec(gp_Pnt(centre), mid).Dot(out) < 0) out.Reverse();
     // A road's side: outside, its dimension ran through the road's own words (its name and width, a corner site's other
     // road's name and its 令132条 zones: examples F and H). Lane hfinish (docs/438): drawn as 熊本県's example 0-4 does,
     // just inside the site, clear of the road's words.
@@ -169,13 +215,14 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
       road = road || (r.road && ((same(a, r.edge[0]) && same(b, r.edge[1])) || (same(a, r.edge[1]) && same(b, r.edge[0]))));
     if (road) {
       roadSides += (roadSides.empty() ? "" : "・") + grouped(length);
-      onTier({uv(a), uv(b), offset(mid, out * -T::roadSideIn * sp), grouped(length)}, +1);
+      onTier({uv(a), uv(b), offset(mid, out * -T::roadSideIn * sp), sideWords("道路境界線", length)}, +1);
       continue;
     }
-    onTier({uv(a), uv(b), offset(mid, out * T::sideOut * sp), grouped(length)}, -1);
+    onTier({uv(a), uv(b), offset(mid, out * T::sideOut * sp), sideWords("隣地境界線", length)}, -1);
     all.Add(mid.Translated(out * (T::sideOut + 3.0) * sp));
   }
-  notes.push_back("敷地の辺の長さ：敷地境界の各辺" + (roadSides.empty() ? std::string() : "（道路側の辺は敷地の内側に書いた）"));
+  // Lane refcompare1: what the dimensions are, in one note (they were four).
+  std::string dimensionNote = std::string("寸法：敷地の辺の長さ") + (unnamed ? "（名前の無い辺は、太実線が道路境界線、ほかは隣地境界線）" : "");
 
   // 2. From each boundary line (a 2項 road narrower than 4 m: its setback line) to the nearest wall line (壁芯).
   {
@@ -211,9 +258,7 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
       const double length = along.Magnitude();
       if (length < 300.0 || corners.empty()) continue;
       along.Normalize();
-      gp_Vec in(-along.Y(), along.X(), 0);
-      const gp_Pnt mid((line[0].XYZ() + line[1].XYZ()) / 2);
-      if (gp_Vec(mid, gp_Pnt(centre)).Dot(in) < 0) in.Reverse();
+      const gp_Vec in = doc::detail::siteOutward(v, line[0], line[1]).Reversed();  // lane houses3
       const auto tOf = [&](const gp_Pnt& p) { return gp_Vec(line[0], gp_Pnt(p.X(), p.Y(), line[0].Z())).Dot(along); };
       std::optional<std::pair<double, gp_Pnt>> best;
       double tLow = 1e300, tHigh = -1e300;  // the building's walls along the line
@@ -311,9 +356,7 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
           d.SetZ(0);
           if (d.Magnitude() < 300.0) continue;
           d.Normalize();
-          gp_Vec outward(d.Y(), -d.X(), 0);
-          const gp_Pnt mid2((r.edge[0].XYZ() + r.edge[1].XYZ()) / 2);
-          if (gp_Vec(gp_Pnt(centre), mid2).Dot(outward) < 0) outward.Reverse();
+          const gp_Vec outward = doc::detail::siteOutward(v, r.edge[0], r.edge[1]);
           if (outward.Dot(facing) >= std::sqrt(0.5)) return true;
         }
         return false;
@@ -349,7 +392,7 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
           onTier({uv(a), uv(b), offset(a, gp_Vec(0, yLine - a.Y(), 0)), grouped(x1 - x0)}, -1);
           const gp_Pnt c(right ? sx1 : sx0, y0, z), d(right ? sx1 : sx0, y1, z);
           onTier({uv(c), uv(d), offset(c, gp_Vec(xLine - c.X(), 0, 0)), grouped(y1 - y0)}, -1);
-          notes.push_back("建物の外形：壁芯の寸法（敷地の外に）");
+          dimensionNote += "、建物の外形（壁芯）";
         } else {
           // A step is a corner of the outline as seen from the dimension's side: just beyond it on that side is outside
           // every enclosed part (a closet's or a partition's corner inside the building is not one).
@@ -381,9 +424,7 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
               d.SetZ(0);
               if (d.Magnitude() < 300.0) continue;
               d.Normalize();
-              gp_Vec outward(d.Y(), -d.X(), 0);
-              const gp_Pnt mid((p.XYZ() + q.XYZ()) / 2);
-              if (gp_Vec(gp_Pnt(centre), mid).Dot(outward) < 0) outward.Reverse();
+              const gp_Vec outward = doc::detail::siteOutward(v, p, q);
               if (outward.Dot(facing) < 0.7) continue;
               for (const gp_Pnt& e : {p, q}) lo = std::min(lo, alongX ? e.X() : e.Y()), hi = std::max(hi, alongX ? e.X() : e.Y());
             }
@@ -428,12 +469,12 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
             const gp_Pnt c(xFrom, ys[k], z), d(xFrom, ys[k + 1], z);
             onTier({uv(c), uv(d), offset(c, gp_Vec(xLine - c.X(), 0, 0)), grouped(ys[k + 1] - ys[k])}, -1);
           }
-          notes.push_back("建物の外形：敷地の端〜壁芯〜壁芯〜敷地の端のつながった寸法（敷地の外に）");
+          dimensionNote += "、建物の外形（敷地の端〜壁芯〜敷地の端のつながった寸法）";
         }
         all.Add(gp_Pnt(right ? xLine + 3.0 * sp : xLine - 3.0 * sp, below ? yLine - 3.0 * sp : yLine + 3.0 * sp, z));
       }
     }
-    if (drawn > 0) notes.push_back("建物の位置：敷地境界線（2項道路は後退線）から壁芯までの最短の寸法");
+    if (drawn > 0) dimensionNote += "、建物の位置（敷地境界線（2項道路は後退線）から壁芯まで）";
     wallDistances = drawn > 0;
   }
 
@@ -479,8 +520,9 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
       view.dimensions.push_back({uv(at), uv(at.Translated(outwardOf(*pick) * over)), gp_Vec2d(0, 0), grouped(over)});
       ++drawn;
     }
-    if (drawn > 0) notes.push_back("軒の出：屋根ごとに一番長い軒の辺で、屋根の値（壁の上の線から）");
+    if (drawn > 0) dimensionNote += "、軒の出（屋根ごとに一番長い軒）";
   }
+  notes.push_back(std::move(dimensionNote));
 
   // 4. The highest part, with its height from the 地盤面 (as 日影規制 measures it).
   const doc::ShadowMeasure measure = doc::shadowMeasure(document);
@@ -498,6 +540,22 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
         notes.push_back("最高部：" + (measure.groundName.empty() ? std::string("地盤面") : measure.groundName) + "からの高さ（参考）");
       }
     }
+
+  // Lane auditfix1 (審査 A-10; 規則第1条の3 表二 「高度地区の境界線」): the site's 高度地区, its limit's formula, and that its boundary
+  // line is not drawn (the model has no place for it): said, not passed over.
+  std::string* districtNote = nullptr;
+  if (const std::string code = doc::siteHeightConditions(document).district; !code.empty() && code != "none") {
+    std::string name = "その他の高度地区", formula = "限度の式は未入力";
+    if (const doc::RegionHeightDistrict* rule = doc::heightDistrictByCode(code)) {
+      name = rule->name;
+      formula.clear();
+      if (!rule->slant.empty()) formula = "北側の斜線 " + doc::slantText(rule->slant);
+      if (rule->heightCapMm > 0) formula += (formula.empty() ? "" : "、") + std::string("絶対高さ ") + metres3(rule->heightCapMm) + " m";
+      if (formula.empty()) formula = "限度の式は未入力";
+    }
+    notes.push_back("高度地区：" + name + "（" + formula + "）、地区の境界線は未入力");
+    districtNote = &notes.back();
+  }
 
   // 5. The north slant's (or the height district's) checked point: the top point nearest its limit.
   if (const auto study = doc::savedHeightStudy(document); study && (study->district || study->northRiseMm) && !study->boundaries.empty()) {
@@ -526,7 +584,11 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
         cross(view, uv(p), 1.0 * sp);
         const std::string what = study->district ? "高度地区（北側の斜線）の検討位置" : "北側斜線の検討位置";
         view.bracingMarks.push_back({uv(p), what + " " + grouped(*g.distanceMm), 2.5});
-        notes.push_back(what + "：屋根・壁の頂点のうち制限まで一番近い所（" + grouped(margin) + " mm）。高さの検討の入力による（参考）");
+        const double height = points[*pick].Z() - study->groundZMm;
+        const std::string figures = "その点の高さ " + metres3(height) + " m、限度 " + metres3(height + margin) + " m";
+        // with the district's own note, one short note (lines more among the notes made a full site plan's scale smaller)
+        if (districtNote) (*districtNote) += "。検討位置：屋根・壁の頂点で制限に一番近い所、" + figures + "（参考）";
+        else notes.push_back(what + "：屋根・壁の頂点のうち制限まで一番近い所（" + figures + "）。高さの検討の入力による（参考）");
       }
     }
   }
@@ -554,11 +616,10 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
       all.Add(to);
       ++drawn;
     }
-    if (drawn > 0)
-      notes.push_back("★：採光の水平距離（令20条2項1号：開口部の直上の建築物の部分から隣地境界線・道の反対側の境界線まで。居室の開口ごと、"
-                      "同じ向き・同じ距離は 1 つ）。垂直距離は立面図");
-    if (!overRoad.empty())
-      notes.push_back("★：道に面する開口部の採光の水平距離（道の反対側の境界線まで）" + overRoad + "（線は描いていない）。垂直距離は立面図");
+    // Lane refcompare1: one note for both (they were two, each with the same words).
+    if (drawn > 0 || !overRoad.empty())
+      notes.push_back("★：採光の水平距離（令20条2項1号：開口部の直上の部分から隣地境界線等まで）。垂直距離は立面図" +
+                      (overRoad.empty() ? std::string() : "。道に面する開口部は道の反対側の境界線まで " + overRoad + "（線は描いていない）"));
   }
 
   // 7. The wall setback's limit line (法54条, Zoning.h).
@@ -589,6 +650,60 @@ bool addSitePlanMarks(const doc::Document& document, const ViewSpec& spec, View&
       notes.push_back("二点鎖線：外壁後退ライン（法54条、都市計画の限度 " + setback.limitText + "）　" + setback.state + "：" + setback.summary);
     } else if (setback.state == "未入力") {
       notes.push_back("外壁の後退距離（法54条）：" + setback.summary);
+    }
+  }
+  // 8. Lane refcompare1: the main entrance (▲) and the way from the exits to the road (令第128条; 規則第1条の3 表二「令第五章第六節の
+  // 規定が適用される建築物」配置図「敷地内における通路の幅員」).
+  {
+    if (const auto entrance = doc::mainEntrance(document)) {
+      const gp_Pnt foot(entrance->at.X(), entrance->at.Y(), z);
+      const gp_Vec side(-entrance->out.Y(), entrance->out.X(), 0);
+      const auto at = [&](double out, double across) { return uv(foot.Translated(entrance->out * (out * sp) + side * (across * sp))); };
+      Item mark;
+      mark.kind = Item::Kind::Polyline;
+      mark.pen = Pen::Visible;
+      mark.closed = true;
+      mark.points = {at(0.6, 0), at(3.0, 1.4), at(3.0, -1.4)};
+      view.items.push_back(std::move(mark));
+      View::BracingMark words;
+      words.at = at(4.8, 0), words.text = "主な出入口", words.height = 2.5;
+      words.target = at(3.0, 0);
+      view.bracingMarks.push_back(std::move(words));
+    }
+    const doc::SitePassages given = doc::sitePassagesOf(document);
+    for (const doc::SitePassage& p : given.passages) {
+      const double half = p.widthMm / 2;
+      for (const double by : half > 0 ? std::vector<double>{half, -half} : std::vector<double>{0.0}) {
+        Item edge;
+        edge.kind = Item::Kind::Polyline;
+        edge.pen = Pen::Hidden;
+        edge.dash = 2;
+        edge.legend = kSitePassageLegend;
+        for (const auto& q : by == 0.0 ? p.points : doc::offsetFenceLine(p.points, by)) {
+          const gp_Pnt at(q[0], q[1], z);
+          all.Add(at);
+          edge.points.push_back(uv(at));
+        }
+        view.items.push_back(std::move(edge));
+      }
+      std::size_t longest = 1;
+      const auto length = [&](std::size_t i) { return std::hypot(p.points[i][0] - p.points[i - 1][0], p.points[i][1] - p.points[i - 1][1]); };
+      for (std::size_t i = 2; i < p.points.size(); ++i)
+        if (length(i) > length(longest)) longest = i;
+      const gp_Pnt2d mid = uv(gp_Pnt((p.points[longest][0] + p.points[longest - 1][0]) / 2, (p.points[longest][1] + p.points[longest - 1][1]) / 2, z));
+      View::BracingMark words;
+      words.at = mid, words.height = 2.5, words.target = mid;
+      words.text = "通路 有効幅 " + (p.widthMm > 0 ? grouped(p.widthMm) : std::string("未入力"));
+      view.bracingMarks.push_back(std::move(words));
+    }
+    const doc::SitePassageReview review = doc::sitePassageReview(document);
+    if (review.applies == "適用" || !given.passages.empty()) {
+      std::string words = "敷地内の通路（令128条";
+      if (review.applies == "適用") words += "、幅員 " + grouped(review.requiredMm) + " mm 以上）：";
+      else words += "）：";
+      if (given.passages.empty()) words += "未入力";
+      for (std::size_t i = 0; i < review.words.size(); ++i) words += (i ? "／" : "") + review.words[i];
+      notes.push_back(words);
     }
   }
   for (auto& note : notes) view.calculationNotes.push_back(std::move(note));
@@ -643,7 +758,12 @@ std::vector<bool> addElevationSiteMarks(const doc::Document& document, const Vie
       if (!shown.insert(std::llround(e.vertical / 10.0)).second || drawn >= 8) continue;
       const double u = uv(e.centre).X();
       view.items.push_back(segment(Pen::Dimension, gp_Pnt2d(u, vAt(e.centre.Z())), gp_Pnt2d(u, vAt(e.top.Z()))));
-      view.bracingMarks.push_back({gp_Pnt2d(u, (vAt(e.centre.Z()) + vAt(e.top.Z())) / 2), "★H " + grouped(e.vertical), 2.5});
+      // Lane sheeteyes2 (例題N: a 1階 window's 5,427 pointed at the window over it): at its own opening's end of the line.
+      const double up = std::min((vAt(e.top.Z()) - vAt(e.centre.Z())) / 2, 300.0);
+      view.bracingMarks.push_back({gp_Pnt2d(u, vAt(e.centre.Z()) + up), "★H " + grouped(e.vertical), 2.5});
+      // Else beside its own line, just over the opening: a leader round about went through the next window (例題E・F).
+      for (double dv = 700.0; dv < std::min(vAt(e.top.Z()) - vAt(e.centre.Z()) - 200.0, 2000.0); dv += 100.0)
+        for (const double side : {7.5, -7.5}) view.bracingMarks.back().others.push_back(gp_Pnt2d(u + side * sp, vAt(e.centre.Z()) + dv));
       ++drawn;
     }
     if (drawn > 0)
@@ -718,7 +838,8 @@ std::vector<bool> addElevationSiteMarks(const doc::Document& document, const Vie
     }
     if (labelWidth >= 0) {
       std::string text = doc::fenceLabel(f);
-      view.bracingMarks.push_back({gp_Pnt2d(labelU, vAt(groundZ + fenceTop) + 1.5 * sp), text, 2.5});
+      // lane drawpolish2: on its top (1.5 mm over it, the leader's dot was on nothing)
+      view.bracingMarks.push_back({gp_Pnt2d(labelU, vAt(groundZ + fenceTop)), text, 2.5});
       named[index] = true;
     }
     if (seen) ++drawn;
@@ -769,12 +890,58 @@ void siteBuildingLines(const doc::Document& document, const ViewSpec& spec, std:
       if (!onRoof(p)) return false;
     return true;
   };
+  // Lane houses3 (家 A-12): a 片流れ has neither a 棟 nor a 隅棟 for the legend to name.
+  const auto lines = doc::roofLines(document);
+  const bool ridged = std::any_of(lines.begin(), lines.end(), [](const doc::RoofLine& l) {
+    return l.kind == doc::RoofLineKind::Ridge || l.kind == doc::RoofLineKind::Hip;
+  });
+  // Lane sheeteyes2 (例題G の A-24): a bay window under the eaves went with the lines the roof hides, though it is the part of the
+  // house nearest the neighbour (its distance is the one in the opening's 延焼 table): its outside, from the wall round.
+  for (const doc::BayWindowInfo& b : doc::bayWindowsIn(document)) {
+    if (!document.isVisible(b.id) || b.outline.size() < 3) continue;
+    Item bay;
+    bay.kind = Item::Kind::Polyline;
+    bay.pen = Pen::Visible;
+    for (std::size_t k = 1; k <= b.outline.size(); ++k) bay.points.push_back(uv(b.outline[k % b.outline.size()]));
+    outline.push_back(std::move(bay));
+  }
   for (Item& i : visible)
     if (allOnRoof(i)) {
       i.pen = Pen::Hidden;
-      i.legend = "屋根（軒・棟・隅棟）";  // lane hlast: its own legend row, apart from the other dashed lines
+      i.legend = ridged ? "屋根（軒・棟・隅棟）" : "屋根（軒・けらば）";  // lane hlast: its own legend row, apart from the other dashed lines
     }
   hidden.erase(std::remove_if(hidden.begin(), hidden.end(), allOnRoof), hidden.end());
+  // Lane housefix2: the building's outline is its outer walls': the rooms' own outlines had every partition of both storeys on
+  // the site plan in the same line, a plan no storey has. (The rooms' where the outer walls cannot be told.)
+  if (const auto outer = doc::outerWallLines(document); !outer.empty()) {
+    std::vector<std::array<gp_Pnt2d, 2>> left;
+    for (const auto& [a, b] : outer) left.push_back({uv(a), uv(b)});
+    while (!left.empty()) {  // walked end to end: one closed outline for each ring, an open run as it is
+      std::vector<gp_Pnt2d> run{left.back()[0], left.back()[1]};
+      left.pop_back();
+      for (bool more = true; more && run.front().Distance(run.back()) > 1.0;) {
+        more = false;
+        for (std::size_t k = 0; k < left.size() && !more; ++k)
+          for (const int end : {0, 1}) {
+            const gp_Pnt2d &on = left[k][static_cast<std::size_t>(end)], &off = left[k][static_cast<std::size_t>(1 - end)];
+            if (more || (on.Distance(run.back()) > 1.0 && on.Distance(run.front()) > 1.0)) continue;
+            if (on.Distance(run.back()) <= 1.0) run.push_back(gp_Pnt2d(off));
+            else run.insert(run.begin(), gp_Pnt2d(off));
+            more = true;
+            left.erase(left.begin() + static_cast<std::ptrdiff_t>(k));
+            break;
+          }
+      }
+      Item i;
+      i.kind = Item::Kind::Polyline;
+      i.pen = Pen::Visible;
+      i.closed = run.size() > 3 && run.front().Distance(run.back()) <= 1.0;
+      if (i.closed) run.pop_back();
+      i.points = std::move(run);
+      outline.push_back(std::move(i));
+    }
+    return;
+  }
   // The same outline twice (a storey's outline found at two levels) is drawn once.
   std::set<std::vector<std::pair<long long, long long>>> drawn;
   for (auto& points : walls) {

@@ -402,10 +402,11 @@ json groundPart(const json& in, const Document& document, Report& r) {
   const std::string chosen = str(ground, "use");
   const Method* used = nullptr;
   std::string why, state = "未入力";
-  const auto find = [&](const std::string& id) { return &*std::find_if(methods.begin(), methods.end(), [&](const Method& m) { return m.id == id; }); };
   if (!chosen.empty()) {
-    const Method* m = find(chosen);
-    if (m->status == "ok") used = m;
+    const auto at = std::find_if(methods.begin(), methods.end(), [&](const Method& m) { return m.id == chosen; });
+    const Method* m = at == methods.end() ? nullptr : &*at;
+    if (!m) why = "選んだ求め方「" + chosen + "」がありません。どれで比べるかを選び直します";  // a file's
+    else if (m->status == "ok") used = m;
     else why = "選んだ「" + m->name + "」が出せません：" + (m->status == "none" ? std::string("入力がありません") : m->text);
   } else if (methods.front().status == "ok") {
     used = &methods.front();
@@ -525,7 +526,7 @@ json concretePart(const json& in, const FoundationContact& contact, Report& r) {
     r.add("コンクリート", "設計基準強度", "未入力", kLaw91, "未入力");
     return out;
   }
-  const bool light = given.value("lightweight", false);
+  const bool light = given.contains("lightweight") && given.at("lightweight") == true;
   double f = *fc;
   std::string words = "F " + num(f, 1) + " N/mm²" + (light ? "（軽量骨材）" : "") + "（" + from + "）";
   if (const auto cap = val(given, "fc_cap_n_mm2"); cap && f > *cap) f = *cap, words += "。特定行政庁の規則の上限 " + num(f, 1) + " N/mm² を F にします";
@@ -745,6 +746,7 @@ FoundationContact foundationContactOf(const Document& document) {
       BRepAlgoAPI_Fuse fuse;
       fuse.SetArguments(arguments);
       fuse.SetTools(faces);
+      fuse.SetNonDestructive(Standard_True);  // lane fuzz1
       fuse.Build();
       if (fuse.IsDone() && !fuse.HasErrors()) c.areaM2 = areaOf(fuse.Shape()) / 1e6;
     }

@@ -28,6 +28,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QFileInfo>
 #include <QLocalSocket>
 #include <QProcess>
@@ -104,7 +105,18 @@ bool appRunning() {
   CloseHandle(snapshot);
   return found;
 #else
-  return QProcess::execute(QStringLiteral("pgrep"), {QStringLiteral("-x"), QStringLiteral("SketchBRep")}) == 0;
+  // Lane houses2: only the one next to this sbr_mcp counts (docs/412, as on Windows), and pgrep's answer (the process
+  // number) is read here: it went out on this program's stdout, the MCP channel, as a line that is no message.
+  QProcess pgrep;
+  pgrep.start(QStringLiteral("pgrep"), {QStringLiteral("-x"), QStringLiteral("SketchBRep")});
+  if (!pgrep.waitForFinished(5000)) return false;
+  const QString mine = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("SketchBRep"));
+  for (const QByteArray& pid : pgrep.readAllStandardOutput().split('\n')) {
+    if (pid.trimmed().isEmpty()) continue;
+    const QString exe = QFile::symLinkTarget(QStringLiteral("/proc/%1/exe").arg(QString::fromLatin1(pid.trimmed())));
+    if (!exe.isEmpty() && QFileInfo(exe).canonicalFilePath() == QFileInfo(mine).canonicalFilePath()) return true;  // no target: ended, or another user's
+  }
+  return false;
 #endif
 }
 
@@ -135,7 +147,15 @@ class AppConnection {
         const QString exe = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("SketchBRep"));
 #endif
         if (!QFileInfo::exists(exe)) return failure("SketchBRep is not running, and it is not next to sbr_mcp to start it");
-        if (!QProcess::startDetached(exe, {QStringLiteral("--ai")}, QCoreApplication::applicationDirPath())) {
+        // Lane houses2: not with this program's stdout: it is the MCP channel, one JSON message a line, and what the
+        // app or a library in it prints would come between the messages. It also kept the pipe open after sbr_mcp had ended.
+        QProcess app;
+        app.setProgram(exe);
+        app.setArguments({QStringLiteral("--ai")});
+        app.setWorkingDirectory(QCoreApplication::applicationDirPath());
+        app.setStandardInputFile(QProcess::nullDevice());
+        app.setStandardOutputFile(QProcess::nullDevice());
+        if (!app.startDetached()) {
           return failure("SketchBRep could not be started");
         }
         QElapsedTimer waited;
@@ -239,7 +259,8 @@ int main(int argc, char** argv) {
                             command == "check_drawing_set" || command == "permit_intake_review" ||
                             command == "drawing_labels" ||
                             // lane fix1: proposals are tried on copies of the model (the frame made again for each)
-                            command == "propose_structure_fixes" || command == "apply_structure_fixes";
+                            command == "propose_structure_fixes" || command == "apply_structure_fixes" ||
+                            command == "site_fit_fixes" || command == "apply_site_fit_fix";  // lane sitefix1b
       const std::string response = connection->send(r, !listing, wholeSet ? 900000 : 120000);
       const auto parsed = nlohmann::json::parse(response, nullptr, false);
       if (request.value("command", std::string()) == "describe" && !parsed.value("ok", false)) {

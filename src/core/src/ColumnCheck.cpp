@@ -1,4 +1,6 @@
 #include "sbr/doc/ColumnCheck.h"
+#include <Bnd_Box.hxx>
+#include <gp_Pnt.hxx>
 
 #include <algorithm>
 #include <cmath>
@@ -11,6 +13,7 @@
 #include <nlohmann/json.hpp>
 
 #include "sbr/ConstructionQuantity.h"
+#include "sbr/ConstructionWall.h"  // lane lawsafe1: the order of the floors
 #include "sbr/doc/Roofing.h"  // docs/lanes/owner-small.md
 #include "sbr/doc/BeamCheck.h"  // lane colsize: 告示1452号 (Fc)
 #include "sbr/doc/Document.h"
@@ -32,10 +35,27 @@ std::vector<ColumnPart> columnParts(const Document& document) {
   if (!made) return out;
   const auto report = nlohmann::json::parse(*made, nullptr, false);
   if (!report.is_object() || !report.contains("parts")) return out;
-  std::vector<double> floors;
-  for (const FloorLevel& l : document.settings().levels)
-    if (isFloorLevelName(l.name)) floors.push_back(l.elevation);
-  std::sort(floors.begin(), floors.end());
+  std::vector<double> floors;  // lane lawsafe1: one level per storey (a second 2FL cut the column twice), no 地階
+  for (const FloorLevel& l : storeysAboveGround(document)) floors.push_back(l.elevation);
+  // Lane auditfix2 (審査の目 B-3): the 横架材 (胴差・床梁) a through column meets at a storey: the clear distance ends at their
+  // underside and starts at their top (令第43条第1項 「横架材の相互間の垂直距離」), not at the floor. The shallowest of them: the
+  // longest distance of the two directions.
+  std::vector<Bnd_Box> beams;
+  for (const Object& o : document.objects()) {
+    const auto kind = o.attributes.find("kind");
+    if (kind == o.attributes.end() || (kind->second != "rim_beam" && kind->second != "floor_beam") || o.shape.IsNull()) continue;
+    if (const Bnd_Box b = document.worldBounds(o); !b.IsVoid()) beams.push_back(b);
+  }
+  const auto met = [&](double x, double y, double half, double floor) -> std::optional<std::pair<double, double>> {
+    std::optional<std::pair<double, double>> out;  // the highest underside, the lowest top
+    for (const Bnd_Box& b : beams) {
+      const gp_Pnt lo = b.CornerMin(), hi = b.CornerMax();
+      if (x < lo.X() - half - 1 || x > hi.X() + half + 1 || y < lo.Y() - half - 1 || y > hi.Y() + half + 1) continue;
+      if (hi.Z() > floor + 30 || hi.Z() < floor - 200) continue;
+      out = {out ? std::max(out->first, lo.Z()) : lo.Z(), out ? std::min(out->second, hi.Z()) : hi.Z()};
+    }
+    return out;
+  };
   for (const auto& part : report.at("parts")) {
     const std::string role = part.value("role", std::string());
     if (role != "column" && role != "through_column") continue;
@@ -45,48 +65,55 @@ std::vector<ColumnPart> columnParts(const Document& document) {
     const double width = part.at("width_mm").get<double>(), depth = part.at("depth_mm").get<double>();
     if (!(length > 0 && width > 0 && depth > 0)) continue;
     const double mid = part.at("position")[2].get<double>();
-    std::vector<double> stops{mid - length / 2};
+    const double px = part.at("position")[0].get<double>(), py = part.at("position")[1].get<double>();
+    std::vector<std::pair<double, double>> stops{{mid - length / 2, mid - length / 2}};  // (a piece ends, the next starts)
     // Lane sectab (例題H の 2 回目の比べ 申6): split at the upper storeys' floors (the 胴差 there), not at the lowest
     // storey's: its floor is on the 大引, no 横架材 of the column, and a column from the sill split there left a 40 mm
     // piece counted as a column of its own (横架材間 40 mm).
     if (role == "through_column")
       for (std::size_t k = 1; k < floors.size(); ++k)
-        if (floors[k] > mid - length / 2 + 1 && floors[k] < mid + length / 2 - 1) stops.push_back(floors[k]);
-    stops.push_back(mid + length / 2);
-    const double px = part.at("position")[0].get<double>(), py = part.at("position")[1].get<double>();
+        if (floors[k] > mid - length / 2 + 1 && floors[k] < mid + length / 2 - 1)
+          stops.push_back(met(px, py, std::min(width, depth) / 2, floors[k]).value_or(std::pair{floors[k], floors[k]}));
+    stops.push_back({mid + length / 2, mid + length / 2});
     for (std::size_t i = 0; i + 1 < stops.size(); ++i)
-      out.push_back({role, width, depth, stops[i], stops[i + 1], px, py, part.value("id", std::string())});
+      out.push_back({role, width, depth, stops[i].second, stops[i + 1].first, px, py, part.value("id", std::string())});
   }
   return out;
 }
 }  // namespace
 
+std::string cornerColumnWords(const CornerColumns& corners) {
+  return "2 階の外側の隅 " + std::to_string(corners.corners) + " か所のうち通し柱 " + std::to_string(corners.through) + " か所" +
+         (corners.oneStorey > 0 ? "。ほかに上に 2 階の無い隅（下屋）" + std::to_string(corners.oneStorey) + " か所" : std::string());
+}
+
 CornerColumns cornerColumns(const Document& document) {
   CornerColumns out;
-  std::set<long long> storeys;
-  for (const FloorLevel& l : document.settings().levels)
-    if (isFloorLevelName(l.name)) storeys.insert(std::llround(l.elevation));
+  const auto storeys = buildingStoreys(document);  // 令第43条第5項 「階数が二以上の建築物」 (lane lawaudit1: not RFL)
   const auto parts = columnParts(document);
   if (storeys.size() < 2 || parts.empty()) return out;
   out.applies = true;
-  // The distinct plan positions (to 1 mm) and whether a through column stands at each.
-  std::map<std::pair<long long, long long>, bool> at;
+  using At = std::pair<long long, long long>;
+  // The distinct plan positions (to 1 mm) and whether a through column stands at each; and which have a column over them in the
+  // second storey.
+  std::vector<double> over;  // lane lawaudit1: the storeys, low to high; lane codereview4: not a basement's
+  for (const FloorLevel& l : storeys)
+    if (!levelIsBasement(document, l)) over.push_back(l.elevation);
+  std::map<At, bool> at, upper;
   for (const ColumnPart& p : parts) {
-    auto& through = at[{std::llround(p.x), std::llround(p.y)}];
-    through = through || p.role == "through_column";
+    const At xy{std::llround(p.x), std::llround(p.y)};
+    at[xy] = at[xy] || p.role == "through_column";
+    if (over.size() >= 2 && std::max(p.from, p.to) > over[1] + 1000.0) upper[xy] = true;
   }
-  std::vector<std::pair<long long, long long>> points;
-  for (const auto& [xy, through] : at) points.push_back(xy);
   // Andrew's monotone chain: the hull's corners (collinear points left out).
-  std::sort(points.begin(), points.end());
   const auto cross = [](const auto& o, const auto& a, const auto& b) {
     return static_cast<double>(a.first - o.first) * static_cast<double>(b.second - o.second) -
            static_cast<double>(a.second - o.second) * static_cast<double>(b.first - o.first);
   };
-  std::vector<std::pair<long long, long long>> hull;
-  if (points.size() < 3) {
-    hull = points;
-  } else {
+  const auto hullOf = [&](const std::map<At, bool>& of) {
+    std::vector<At> points, hull;
+    for (const auto& [xy, unused] : of) points.push_back(xy);  // (a map: sorted)
+    if (points.size() < 3) return points;
     for (int pass = 0; pass < 2; ++pass) {
       const std::size_t start = hull.size();
       for (const auto& p : points) {
@@ -96,9 +123,16 @@ CornerColumns cornerColumns(const Document& document) {
       hull.pop_back();
       std::reverse(points.begin(), points.end());
     }
+    return hull;
+  };
+  // Lane review10: the corners are the two-storey part's (the second storey's columns' outer corners): a one-storey part (下屋)
+  // beside it made its own corners the building's and hid the second storey's behind them. The corners of the 下屋 are told apart.
+  for (const At& corner : hullOf(upper.empty() ? at : upper)) {
+    ++out.corners;
+    out.through += at[corner] ? 1 : 0;
   }
-  out.corners = static_cast<int>(hull.size());
-  for (const auto& corner : hull) out.through += at[corner] ? 1 : 0;
+  if (!upper.empty())
+    for (const At& corner : hullOf(at)) out.oneStorey += upper.count(corner) == 0;
   return out;
 }
 
@@ -110,6 +144,29 @@ std::optional<double> clearDistanceIn(const Document& document, double z0, doubl
     out = std::max(out.value_or(0.0), p.to - p.from);
   }
   return out;
+}
+
+std::string columnPairWords(const Document& document, double z0, double z1) {
+  double least = 0, leastLongest = 0, longest = 0, longestSize = 0;
+  const auto parts = columnParts(document);
+  const auto each = [&](const auto& take) {
+    for (const ColumnPart& p : parts) {
+      const double mid = (p.from + p.to) / 2;
+      if (mid >= z0 && mid < z1) take(std::min(p.width, p.depth), p.to - p.from);
+    }
+  };
+  each([&](double size, double) { least = least > 0 ? std::min(least, size) : size; });
+  each([&](double size, double length) {
+    if (std::abs(size - least) < 0.5) leastLongest = std::max(leastLongest, length);
+    // (of columns as long as the longest, the smallest)
+    if (length > longest + 0.5 || (length > longest - 0.5 && size < longestSize)) longestSize = size;
+    longest = std::max(longest, length);
+  });
+  if (least <= 0 || longestSize <= least + 0.5) return {};
+  char text[240];
+  std::snprintf(text, sizeof text, "小径が一番小さい柱（%.0f mm）の横架材間は最大 %.3f m、横架材間が一番長い柱（%.3f m）の小径は %.0f mm（別の柱）", least,
+                leastLongest / 1000.0, longest / 1000.0, longestSize);
+  return text;
 }
 
 namespace {
@@ -226,11 +283,15 @@ static std::vector<ColumnRow> columnRowsMade(const Document& document) {
     if (isFloorLevelName(l.name)) floors.push_back(l.elevation);
   std::sort(floors.begin(), floors.end());
   floors.erase(std::unique(floors.begin(), floors.end(), [](double a, double b) { return std::abs(a - b) < 1.0; }), floors.end());
+  // Lane lawsafe1: the Wd's place is the storey's among those above ground, one level each, as the wall calculation's floors are:
+  // counted over every level (ColumnRow::storey), a 1FL given twice or a 地階 gave the 1st storey's columns the 2nd's Wd.
+  std::vector<double> above;
+  for (const FloorLevel& l : storeysAboveGround(document)) above.push_back(l.elevation);
   // docs/323: each storey's Wd (N/m²) from the wall calculation: its cumulative weight over its area.
   std::vector<std::optional<double>> wd;
   std::vector<std::string> wdSource;  // lane hfinish: where a Wd given as it is is from (empty: worked out)
   const auto wall = nlohmann::json::parse(document.settings().wallCalculation, nullptr, false);
-  if (wall.is_object() && wall.contains("floors") && wall.at("floors").is_array())
+  if (wall.is_object() && wall.contains("floors") && wall.at("floors").is_array() && construction::wallFloorsInOrder(wall.at("floors")))
     for (const auto& f : wall.at("floors")) {
       std::optional<double> value;
       std::string source;
@@ -254,6 +315,10 @@ static std::vector<ColumnRow> columnRowsMade(const Document& document) {
       if (f <= mid) ++storey;
     if (floors.empty()) storey = 0;
     else storey = std::max(storey, 1);
+    std::size_t place = 0;  // 1: the first storey above ground; 0: none (a 地階's column)
+    for (double f : above)
+      if (f <= mid) ++place;
+    if (place == 0 && !above.empty() && above.front() - floors.front() < 1.0) place = 1;  // under the lowest floor, no 地階
     const auto key = std::make_tuple(storey, p.role, std::llround(p.width), std::llround(p.depth), std::llround(distance));
     ColumnRow& row = groups[key];
     row.storey = storey;
@@ -263,9 +328,9 @@ static std::vector<ColumnRow> columnRowsMade(const Document& document) {
     row.distanceMm = distance;
     row.slenderness = distance / (std::min(p.width, p.depth) / std::sqrt(12.0));
     row.route = route.route;
-    if (storey >= 1 && static_cast<std::size_t>(storey) <= wd.size() && wd[storey - 1]) {
-      row.wdNm2 = wd[storey - 1];
-      row.wdSource = wdSource[storey - 1];
+    if (place >= 1 && place <= wd.size() && wd[place - 1]) {
+      row.wdNm2 = wd[place - 1];
+      row.wdSource = wdSource[place - 1];
       if (route.route == "notice") row.requiredMm = 0.027 * distance + 22.5 * *row.wdNm2 / distance;
       else if (route.aeM2 && route.fcNmm2)  // lane colsize: 第2項 (Ae and Fc the person's; 未入力 without them)
         row.requiredMm = bucklingDiameterMm(distance, *row.wdNm2, *route.aeM2, *route.fcNmm2, &row.bucklingRange);
@@ -367,6 +432,8 @@ StructuralSpecs structuralSpecsOf(const Document& document) {
   s.braceNotch = j.value("brace_notch", std::string());
   s.floorBracing = j.value("floor_bracing", std::string());
   s.columnNotch = j.value("column_notch", std::string());
+  s.otherColumnJoint = j.value("other_column_joint", std::string());  // lane housefix2
+  s.atticVent = j.value("attic_vent", std::string());
   return s;
 }
 
@@ -415,9 +482,7 @@ draw::Table structuralSpecTable(const Document& document) {
   }
   // docs/329: the corner columns of a building of two storeys or more.
   if (const auto corners = cornerColumns(document); corners.applies) {
-    const std::string text = "外側の隅 " + std::to_string(corners.corners) + " か所のうち通し柱 " + std::to_string(corners.through) +
-                             " か所（入隅などの「これに準ずる柱」は別途）";
-    t.rows.push_back({"隅柱の通し柱", text, "令第43条第5項（接合部を通し柱と同等以上に補強した場合を除く）",
+    t.rows.push_back({"隅柱の通し柱", cornerColumnWords(corners) + "（入隅などの「これに準ずる柱」は別途）", "令第43条第5項（接合部を通し柱と同等以上に補強した場合を除く）",
                       corners.through == corners.corners ? "規定内" : "要確認"});
   }
   given("構造耐力上主要な部分である軸組等の構造方法", s.frameMethod, "令第46条");

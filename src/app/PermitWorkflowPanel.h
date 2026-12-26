@@ -31,7 +31,9 @@ class PermitWorkflowPanel : public QWidget {
   // SelectObjects: `target` holds the ids separated by '\n' (docs/194).
   enum class Action { None, Levels, Grid,  // docs/lanes/uxreview1.md: 階・通り芯 of stages 2 and 3
                       Boundary, North, Road, SavedRoad, Ground, SavedGround, Preview, Rooms, Openings, SelectRoom,
-                      SelectObjects, ApplyDaylightFactors, Zone, ConfirmStage, ClearConfirmation, Outline,
+                      SelectObjects, ShowObjects /* lane houses5: selected and brought into view */,
+                      ShowSiteFit, FixSiteFit,  // lane sitefix1b: 「直す...」 of a thing that does not fit (`target` its key)
+                      ApplyDaylightFactors, Zone, ConfirmStage, ClearConfirmation, Outline,
                       EnergyRoute, Equipment, HeightConditions, RoadHeightPlane, NeighborHeight, NorthHeight, HeightDistrict, CombinedHeight, FireSpread, FireCompartment, AreaEvidence, WordForms, Submission,
                       // docs/367 (U2): the screens U1 made: the structure inputs' tab (`target` its number) and the device
                       // tool (`target` the kind).
@@ -54,6 +56,11 @@ class PermitWorkflowPanel : public QWidget {
                       // docs/lanes/smallfix4.md: stage 8's foundation plan (`target` its id): made again with its own
                       // inputs (a preview), or its dialog to pick the sills again.
                       RegenerateFoundation, FoundationPlan,
+                      LayoutStorey,  // lane uxwalk1: a storey from the table of its rooms
+                      // lane uxwalk1: a menu's command (`target` its action's name), and a tool begun in the plan it is
+                      // drawn in (`target` stair: the lowest floor's; roof: the highest level's).
+                      MenuCommand, DrawInPlan,
+                      OpeningPerformance,  // lane uxwalk1: the first window (then door) of the envelope with no U
                       SiteFence,  // docs/lanes/fence.md: the site's fences (塀を描く)
                       Porch,  // docs/lanes/porch.md: a porch's row (its id in `part`)
                       DistrictPlan };  // lane district: 地区計画・建築協定 (`target`: area / items / agreement)
@@ -64,13 +71,17 @@ class PermitWorkflowPanel : public QWidget {
  protected:
   void showEvent(QShowEvent* event) override;
 
+  void resizeEvent(QResizeEvent* event) override;
+
  private:
+  void fitColumns();
   struct Check {
     QString item, state, details;
     QString button;
     Action action = Action::None;
     bool attention = false;
     QString target;
+    QString fix;  // lane sitefix1b: the second button 「直す...」, its key; empty: none
   };
 
   // The rows of a stage (and whether the site can be previewed), read from a document alone: on the screen's thread when
@@ -113,6 +124,7 @@ class PermitWorkflowPanel : public QWidget {
   QTreeWidget* checks_;
   QLabel* details_;
   QPushButton* edit_;
+  QPushButton* fix_;  // lane sitefix1b
   QPushButton* preview_;
   QLabel* confirmation_;
   QPushButton* confirm_;

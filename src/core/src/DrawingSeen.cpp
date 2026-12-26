@@ -21,7 +21,7 @@ bool seenFromViewer(const doc::Document& document, const gp_Pnt& point, const gp
     if (o.id == itself || o.shape.IsNull() || !document.isVisible(o.id) || o.isContainer()) continue;
     const auto kind = o.attributes.find("kind");
     // The building's bodies: what a reader sees the mark written on. (Site things, guides and loose lines are not.)
-    static const char* const kBodies[] = {"wall", "roof", "slab", "floor", "balcony", "porch", "canopy", "bay_window", "column"};
+    static const char* const kBodies[] = {"wall", "roof", "slab", "floor", "balcony", "porch", "canopy", "baywindow", "column"};
     bool body = false;
     if (kind != o.attributes.end())
       for (const char* k : kBodies) body |= kind->second == k;

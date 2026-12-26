@@ -140,6 +140,16 @@ PlumbingData plumbingFromJson(const std::string& text) {
           d.drainBasis.slopes.push_back({r.contains("max_diameter") && r.at("max_diameter").is_number() ? r.at("max_diameter").get<double>() : 0.0,
                                          str(r, "min_slope")});
   }
+  if (j.contains("board") && j.at("board").is_object()) {  // lane refcompare5
+    const json& b = j.at("board");
+    d.board.main = str(b, "main");
+    d.board.spare = str(b, "spare");
+    if (b.contains("circuits") && b.at("circuits").is_array())
+      for (const json& r : b.at("circuits"))
+        if (r.is_object())
+          d.board.circuits.push_back({str(r, "name"), str(r, "use"), str(r, "voltage"), str(r, "breaker"), str(r, "note"),
+                                      r.contains("proposed") && r.at("proposed").is_boolean() && r.at("proposed").get<bool>()});
+  }
   return d;
 }
 
@@ -181,6 +191,23 @@ std::string plumbingToJson(const PlumbingData& d) {
     if (!slopes.empty()) b["slopes"] = std::move(slopes);
     j["drain_basis"] = std::move(b);
   }
+  if (!d.board.empty()) {  // lane refcompare5
+    json b = json::object();
+    if (!d.board.main.empty()) b["main"] = d.board.main;
+    if (!d.board.spare.empty()) b["spare"] = d.board.spare;
+    json circuits = json::array();
+    for (const SwitchboardCircuit& c : d.board.circuits) {
+      json row{{"name", c.name}};
+      if (!c.use.empty()) row["use"] = c.use;
+      if (!c.voltage.empty()) row["voltage"] = c.voltage;
+      if (!c.breaker.empty()) row["breaker"] = c.breaker;
+      if (!c.note.empty()) row["note"] = c.note;
+      if (c.proposed) row["proposed"] = true;
+      circuits.push_back(std::move(row));
+    }
+    if (!circuits.empty()) b["circuits"] = std::move(circuits);
+    j["board"] = std::move(b);
+  }
   return j.dump();
 }
 
@@ -219,6 +246,14 @@ Status checkPlumbing(const PlumbingData& d) {
     if (slash == std::string::npos || std::atof(r.minSlope.c_str()) <= 0 || std::atof(r.minSlope.c_str() + slash + 1) <= 0)
       return Status::failure("排水の基準の勾配は「1/50」の形です: " + r.minSlope);
   }
+  if (d.board.circuits.size() > 100) return Status::failure("分電盤の回路は 100 までです");  // lane refcompare5
+  std::set<std::string> names;
+  for (const SwitchboardCircuit& c : d.board.circuits) {
+    if (c.name.empty() || !names.insert(c.name).second) return Status::failure("分電盤の回路の番号が空か、同じ番号が 2 つあります: " + c.name);
+    for (const std::string* t : {&c.name, &c.use, &c.voltage, &c.breaker, &c.note})
+      if (!oneLineText(*t)) return Status::failure("回路の用途・電圧・ブレーカー・備考は1行、100 字までです");
+  }
+  if (!oneLineText(d.board.main) || !oneLineText(d.board.spare)) return Status::failure("主幹・予備回路は1行、100 字までです");
   return Status::success();
 }
 }  // namespace
@@ -227,8 +262,8 @@ Result<std::string> normalizePlumbing(const std::string& text) {
   const json j = json::parse(text, nullptr, false);
   if (!j.is_object()) return Result<std::string>::failure("配管設備の入力の形が違います（JSON のオブジェクト）");
   for (const auto& [key, value] : j.items())
-    if (key != "materials" && key != "spec" && key != "electrical" && key != "drain_basis")
-      return Result<std::string>::failure("配管設備の入力に '" + key + "' はありません（materials・spec・electrical・drain_basis）");
+    if (key != "materials" && key != "spec" && key != "electrical" && key != "drain_basis" && key != "board")
+      return Result<std::string>::failure("配管設備の入力に '" + key + "' はありません（materials・spec・electrical・drain_basis・board）");
   const PlumbingData d = plumbingFromJson(text);
   if (const Status ok = checkPlumbing(d); !ok) return Result<std::string>::failure(ok.message());
   return Result<std::string>(plumbingToJson(d));
@@ -329,7 +364,7 @@ std::vector<DrainBasin> drainBasins(const Document& document) {
   std::map<std::string, int> counts;
   for (std::size_t i = 0; i < site.points.size(); ++i) {
     const DrainagePoint& p = site.points[i];
-    if (p.kind == "rain_basin") continue;
+    if (p.kind == "rain_basin" || p.kind == "downspout") continue;  // the rain's (lane auditfix1, 審査 A-7: a 竪樋 is no basin)
     DrainBasin b;
     b.number = static_cast<int>(i) + 1;
     b.kind = p.kind;
@@ -337,6 +372,37 @@ std::vector<DrainBasin> drainBasins(const Document& document) {
     const int n = ++counts[p.kind];
     b.name = drainagePointName(p.kind) + " " + (p.name.empty() ? "No." + std::to_string(n) : p.name);
     out.push_back(std::move(b));
+  }
+  return out;
+}
+
+std::map<int, int> drainBasinsDownstream(const Document& document) {
+  std::map<int, int> out;
+  const auto basins = drainBasins(document);
+  constexpr double kOnPipe = 400.0;  // as a run's end joins what is within 400 mm (addPipeRun)
+  for (const DrainageRoute& route : siteDrainageOf(document).routes) {
+    if (route.kind != "sewage" && route.kind != "combined") continue;
+    std::vector<std::pair<double, const DrainBasin*>> along;  // how far down the pipe each basin on it is
+    for (const DrainBasin& b : basins) {
+      double run = 0, best = kOnPipe, at = -1;
+      for (std::size_t i = 0; i + 1 < route.points.size(); ++i) {
+        const auto &p = route.points[i], &q = route.points[i + 1];
+        const double dx = q[0] - p[0], dy = q[1] - p[1], l = std::hypot(dx, dy);
+        if (l < 1e-6) continue;
+        const double t = std::clamp(((b.at[0] - p[0]) * dx + (b.at[1] - p[1]) * dy) / (l * l), 0.0, 1.0);
+        if (const double d = std::hypot(b.at[0] - p[0] - dx * t, b.at[1] - p[1] - dy * t); d < best) best = d, at = run + t * l;
+        run += l;
+      }
+      if (at >= 0) along.push_back({at, &b});
+    }
+    std::sort(along.begin(), along.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    for (std::size_t i = 0; i + 1 < along.size(); ++i) {
+      const int from = along[i].second->number, to = along[i + 1].second->number;
+      if (along[i].second->kind == "public_basin" || out.count(from)) continue;
+      bool round = false;  // pipes drawn against each other: no basin runs back to itself
+      for (int k = to; !round && out.count(k); k = out.at(k)) round = out.at(k) == from;
+      if (!round) out[from] = to;
+    }
   }
   return out;
 }
@@ -363,6 +429,9 @@ std::vector<FixturePlumbing> fixturePlumbing(const Document& document) {
     p.kind = f.kind;
     p.label = fixtureKindLabel(f.kind);
     p.position = f.position;
+    p.at = f.plumbingPoint();
+    p.outline = f.outline();
+    p.details = fixtureDetails(document, f);
     int storey = 0;
     p.level = storeyAt(floors, f.position.Z(), &storey);
     if (const auto c = checks.find(f.id); c != checks.end()) {
@@ -525,8 +594,14 @@ PlumbingSystem plumbingSystem(const Document& document) {
         s.drain.push_back({"basin:" + std::to_string(b.number), "end", "basin", b.name, "", false});
         top = "basin:" + std::to_string(b.number);
       }
+    // Lane auditfix2 (審査の目 B-14): each basin runs to the next one down its 汚水管 as the 配置図 draws it (they were all put
+    // on the 公共ます side by side); one on no pipe, to the end.
+    const auto next = drainBasinsDownstream(document);
     for (const DrainBasin& b : basins)
-      if (b.kind != "public_basin") s.drain.push_back({"basin:" + std::to_string(b.number), top, "basin", b.name, "", false});
+      if (b.kind != "public_basin") {
+        const auto to = next.find(b.number);
+        s.drain.push_back({"basin:" + std::to_string(b.number), to == next.end() ? top : "basin:" + std::to_string(to->second), "basin", b.name, "", false});
+      }
     // A stack goes down to the nearest basin of the site's own.
     for (const Point2& st : stacks) {
       std::string to = top;
@@ -546,8 +621,8 @@ PlumbingSystem plumbingSystem(const Document& document) {
                          fixtureName(f) + " 排水（器具トラップ）", note, false});
     }
     if (unconnected > 0)
-      s.notes.push_back(std::to_string(unconnected) + " 個の器具の排水の行き先が決まりません（敷地の排水に汚水ますを入れる："
-                        "set_site_drainage、または器具ごとに選ぶ）");
+      s.notes.push_back(std::to_string(unconnected) + " 個の器具の排水の行き先が決まりません（敷地の排水の汚水ますも、"
+                        "器具ごとの行き先も 未入力）");
     // The vents, traps and cleanouts placed: by the nearest stack or fixture.
     for (const char* kind : {"vent_pipe", "trap", "cleanout"})
       for (const Point2& p : mepPoints(document, kind)) {
@@ -563,6 +638,16 @@ PlumbingSystem plumbingSystem(const Document& document) {
     if (mepPoints(document, "vent_pipe").empty() && !fixtures.empty())
       s.notes.push_back("通気管の位置が未入力です（表一（十）系統図「排水トラップ、通気管等の位置」。器具トラップは器具に含む）");
   }
+  // Lane auditfix1 (審査 A-7; 規則第1条の3 第4項 表一（十）系統図「配管設備の末端の連結先」): the rain's own way, as the site plan has it.
+  if (!s.drain.empty() && !site.empty())
+    if (const RainRoute rain = rainRoute(document); rain.roofs) {
+      // Together, not one by one: which 竪樋 runs to which ます is not in the model.
+      const auto many = [](const char* what, int n) { return std::string(what) + (n > 0 ? "（" + std::to_string(n) + " か所）" : " 未入力"); };
+      s.rain.push_back({"rain_end", "", "main", "雨水の放流先：" + (rain.outlet.empty() ? std::string("未入力") : rain.outlet), "", false});
+      if (!rain.basinsAreOutlet())  // lane sheeteyes1: the 浸透ます were drawn twice, as the ます and as where they drain to
+        s.rain.push_back({"rain_basin", "rain_end", "basin", many("雨水ます", rain.basins), "", false});
+      s.rain.push_back({"downspout", rain.basinsAreOutlet() ? "rain_end" : "rain_basin", "drain", many("竪樋", rain.downspouts), "", false});
+    }
   // The electricity.
   const auto service = mepPoints(document, "service_point");
   const auto power = mepPoints(document, "power_meter");
@@ -629,10 +714,10 @@ std::vector<MepReviewRow> mepReview(const Document& document) {
     } else {
       // Lane mep1 段 2: with the drain's and the water's runs drawn, the plans show the pipes' kind and place.
       std::set<std::string> drawn;
-      for (const PipeRun& run : pipeRunsIn(document)) drawn.insert(run.system);
+      for (const PipeRun& run : serviceRunsIn(document)) drawn.insert(run.system);
       if (drawn.count("drain") && drawn.count("water")) {
         r.state = "入力済み";
-        r.details = std::to_string(fixtures.size()) + " 個の器具、経路 " + std::to_string(pipeRunsIn(document).size()) +
+        r.details = std::to_string(fixtures.size()) + " 個の器具、経路 " + std::to_string(serviceRunsIn(document).size()) +
                     " 本（系統ごとの線種・管径・勾配）。構造との取り合いは見ていない";
       } else {
         r.state = "要確認";
@@ -763,11 +848,21 @@ std::string plumbingInfoJson(const Document& document) {
   }
   out["spec_items"] = std::move(items);
   json fixtures = json::array();
+  const auto outlet = [](const FixtureOutlet& o, const std::optional<gp_Pnt>& at, bool tap) {  // lane refcompare5
+    if (o.empty()) return json(nullptr);
+    const auto mm = [](const std::optional<double>& v) { return v ? json(*v) : json(nullptr); };
+    json j = {{"side_mm", mm(o.side)}, {"back_mm", mm(o.back)}};
+    if (tap) j["height_mm"] = mm(o.height);
+    j["at"] = at ? json::array({at->X(), at->Y()}) : json(nullptr);
+    return j;
+  };
   for (const FixturePlumbing& f : fixturePlumbing(document))
     fixtures.push_back({{"id", f.id}, {"kind", f.kind}, {"label", f.label}, {"room", f.room}, {"level", f.level},
                         {"hot", f.hot}, {"hot_given", f.hotGiven}, {"reheat", f.reheat},
                         {"drain_to", f.drain.key.empty() ? json(nullptr) : json(f.drain.key)},
-                        {"drain_name", f.drain.name}, {"drain_given", f.drain.given}, {"drain_missing", f.drain.missing}});
+                        {"drain_name", f.drain.name}, {"drain_given", f.drain.given}, {"drain_missing", f.drain.missing},
+                        {"tap", outlet(f.details.tap, f.details.tapAt, true)}, {"drain", outlet(f.details.drain, f.details.drainAt, false)},
+                        {"position_source", f.details.positionSource}, {"positions_for_other_product", f.details.positionsForOther}});
   out["fixtures"] = std::move(fixtures);
   json basins = json::array();
   for (const DrainBasin& b : drainBasins(document))
@@ -780,7 +875,7 @@ std::string plumbingInfoJson(const Document& document) {
       a.push_back({{"id", n.id}, {"parent", n.parent}, {"kind", n.kind}, {"label", n.label}, {"note", n.note}, {"hot", n.hot}});
     return a;
   };
-  out["system"] = {{"supply", nodes(s.supply)}, {"drain", nodes(s.drain)}, {"electrical", nodes(s.electrical)},
+  out["system"] = {{"supply", nodes(s.supply)}, {"drain", nodes(s.drain)}, {"rain", nodes(s.rain)}, {"electrical", nodes(s.electrical)},
                    {"end", s.end}, {"notes", s.notes}};
   json kinds = json::array();
   for (const MepDeviceKind& k : mepDeviceKinds())

@@ -209,6 +209,20 @@ TEST_F(Rebar, StripFootingBarsOnlyOverTwoHundredFortyAndPassagesCutFromTheTop) {
   const auto detail = foundationPassageDetailView(m.document());
   ASSERT_TRUE(detail);
   EXPECT_EQ(detail->spec.title, "構造詳細図（人通口まわりの補強）");
+  // Lane houses2: its bars stay in the stem's concrete (the 45° ones ran out over the top).
+  {
+    double lowest = 1e300, highest = -1e300;
+    for (const auto& i : detail->items)
+      if (i.closed)
+        for (const auto& p : i.points) lowest = std::min(lowest, p.Y()), highest = std::max(highest, p.Y());
+    ASSERT_LT(lowest, highest);
+    for (const auto& i : detail->items)
+      if (i.kind == draw::Item::Kind::Line)
+        for (const auto& p : i.points) {
+          EXPECT_GE(p.Y(), lowest - 1);
+          EXPECT_LE(p.Y(), highest + 1);
+        }
+  }
   draw::ViewSpec spec;
   spec.kind = draw::ViewKind::Plan;
   spec.framingPreset = "foundation";

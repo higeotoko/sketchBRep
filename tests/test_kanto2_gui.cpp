@@ -70,7 +70,7 @@ class Kanto2Gui : public QObject {
       if (!dialog) return;
       auto* box = dialog->findChild<QComboBox*>(QStringLiteral("siteOrdinanceArea"));
       if (!box) return dialog->reject();
-      focused = box->hasFocus();
+      focused = QTest::qWaitFor([&] { return box->hasFocus(); }, 5000);  // waited for, not timed (guisplit1)
       choices = box->count();
       box->setCurrentIndex(box->findData(QStringLiteral("tsukui_sagamiko_fujino")));
       QApplication::processEvents();

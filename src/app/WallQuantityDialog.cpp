@@ -1,7 +1,11 @@
 #include "NumberFields.h"  // lane persona1b (G-13)
 #include "WallQuantityDialog.h"
+
+#include "InputLinks.h"
+#include "sbr/doc/ShadowRegulation.h"
 #include "MainWindow.h"
 #include "sbr/ConstructionWall.h"
+#include "sbr/LimitText.h"  // lane wallsafe1
 #include "sbr/ConstructionAssist.h"  // lane gui3: the floors from the model
 #include "sbr/doc/BeamCheck.h"    // lane colsize: 告示1452号 rows (Fc)
 #include "sbr/doc/ColumnCheck.h"  // lane colsize: the 柱の小径
@@ -17,6 +21,7 @@
 #include <QMessageBox>
 #include <QScrollBar>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QRegularExpression>
 #include <QSpinBox>
 #include <QSaveFile>
@@ -48,7 +53,7 @@ QString cell(QTableWidget* t, int r, int c) {
 }
 QString reasons(const json& values) {
   QStringList result;
-  for (const auto& value : values) result << display(value);
+  for (const auto& value : values) result << withoutAiWords(display(value));  // lane uxwalk1: 「（height_m。…）」
   return result.join(QStringLiteral("／"));
 }
 // Lane persona1b (G-13): which field it was, and the one rule of the number fields (NumberFields.h): full-width digits,
@@ -256,7 +261,18 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   setObjectName(QStringLiteral("wallQuantityDialog"));
   setWindowTitle(tr("木造の壁量（入力と比較）"));
   resize(1160, 820);
-  auto* layout = new QVBoxLayout(this);
+  // Lane uxwalk1: with the storeys' rows and both results in, the window asked for more than 1,000 px: 「保存して閉じる」 lay
+  // under the edge of the screen. The content scrolls; the message and the buttons stay in sight.
+  auto* outer = new QVBoxLayout(this);
+  auto* scroll = new QScrollArea(this);
+  scroll->setObjectName(QStringLiteral("wallQuantityScroll"));
+  scroll->setWidgetResizable(true);
+  scroll->setFrameShape(QFrame::NoFrame);
+  auto* content = new QWidget;
+  auto* layout = new QVBoxLayout(content);
+  layout->setContentsMargins(0, 0, 0, 0);
+  scroll->setWidget(content);
+  outer->addWidget(scroll, 1);
   auto* explanation = new QLabel(
       tr("累積荷重 kN（その階から上の Σwi）と算定用床面積を空欄にすると、モデルの部位と 構造・材料の入力 › 荷重 の行から"
          "Σwi と床面積を出して Lw を計算します（告示1100号 第三）。入れた値があればそちらが先です。行の決まらない部位があると未評価です。"
@@ -276,6 +292,8 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   wind_->setPlaceholderText(tr("通常区域50／強風の指定区域は指定された値（50超75以下）"));
   basis_ = new QLineEdit(this);
   basis_->setObjectName(QStringLiteral("wallInputBasis"));
+  // Lane trialwalk1: left empty, every row stays 未評価, and nothing at the field said so.
+  basis_->setPlaceholderText(tr("必ず書きます（例：設計図・求積図）。空だと判定が出ません"));
   form->addRow(tr("建物の高さ m"), height_);
   form->addRow(tr("区域の確認"), co_);
   form->addRow(tr("風係数 cm/m²"), wind_);
@@ -387,7 +405,7 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   // docs/lanes/smallfix3.md (docs/406 その 3 の 5): a wall of 筋かい and 面材等 together takes its second specification here.
   walls_->horizontalHeaderItem(12)->setToolTip(
       tr("筋かいと面材を併用する壁は、「仕様」に一方、ここにもう一方を選びます（筋かい 1 つと面材等 1 つ）。\n"
-         "倍率は筋かいの分（高さの低減は筋かいだけ）＋面材等の分で、7 を超える時は 7（告示1100号 第三）。\n"
+         "倍率は筋かいの分（高さの低減は筋かいだけ）＋面材等の分で、7 を超える時は 7（告示1100号 第二第十三号）。\n"
          "N値には 7 で切らない実態の値を使います（国住指第147号）。併用しない壁は「（なし）」のまま。"));
   walls_->horizontalHeaderItem(10)->setToolTip(
       tr("筋かいを入れた柱と柱の間隔。高さが3200mmを超える筋かいで必要（壁倍率の低減に使う）。\n"
@@ -541,7 +559,7 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   status_ = new QLabel(this);
   status_->setWordWrap(true);
   status_->setObjectName(QStringLiteral("wallQuantityStatus"));
-  layout->addWidget(status_);
+  outer->addWidget(status_);
   // Lane persona1b (U-03・U-14): as the other windows - the main ones at the right (保存して閉じる｜保存｜キャンセル),
   // reading again and the CSV apart at the left; no button of the window as the default (Enter in a field adds no storey); the box makes 保存して閉じる so, as the other windows' OK.
   auto* bottom = new QHBoxLayout;
@@ -560,7 +578,7 @@ WallQuantityDialog::WallQuantityDialog(MainWindow* window) : QDialog(window), wi
   buttons->button(QDialogButtonBox::Cancel)->setText(tr("キャンセル"));
   buttons->button(QDialogButtonBox::Cancel)->setToolTip(tr("保存しないで閉じます（変えた入力がある時は聞きます）"));
   bottom->addWidget(buttons);
-  layout->addLayout(bottom);
+  outer->addLayout(bottom);
   debounce_ = new QTimer(this);
   debounce_->setInterval(150);
   debounce_->setSingleShot(true);
@@ -844,6 +862,7 @@ void WallQuantityDialog::reload() {
   // floor areas, the plan's extent and the wind's 見付面積 as structure_assist's suggested_wall_floors reads them), not
   // empty: the person checks and overwrites them, and nothing is saved until 「入力をモデルに保存」.
   bool fromModel = false;
+  QStringList read, missing;  // lane guidefix1 (不具合 6): what was filled and what stayed empty, each said
   if (in.at("floors").empty()) {
     try {
       const auto assist = construction::structureAssist(*snapshot_);
@@ -855,10 +874,19 @@ void WallQuantityDialog::reload() {
         if (!f.contains("name")) f["name"] = std::to_string(n) + "階";
         addFloor(f.dump());
         fromModel = true;
+        for (const auto& [key, word] : {std::pair{"area_m2", tr("床面積")}, std::pair{"plan", tr("平面の範囲")},
+                                        std::pair{"wind_x_m2", tr("見付面積")}})  // lane guidefix1 (不具合 6)
+          (f.contains(key) ? read : missing) << (f.contains(key) ? word : tr("%1の%2").arg(QString::fromStdString(f.value("name", std::string())), word));
       }
     } catch (const std::exception&) {
     }
   }
+  // Lane uxwalk1: the height too (T's h), which was asked for with no word of what the model has: its 最高の高さ.
+  if (fromModel && height_->text().isEmpty())
+    if (const doc::ShadowMeasure measured = doc::shadowMeasure(*snapshot_); measured.known && measured.heightMm && *measured.heightMm > 0) {
+      height_->setText(QString::number(*measured.heightMm / 1000, 'f', 3));
+      read << tr("建物の高さ（最高の高さ）");
+    }
   for (const auto& w : in.at("walls")) addWall(w.dump());
   semiBrittle_->setChecked(in.value("semi_brittle_checked", false));  // docs/393
   ratioRounding_->setCurrentIndex(in.value("ratio_rounding", std::string("floor")) == "round" ? 1 : 0);  // lane sectab
@@ -898,10 +926,12 @@ void WallQuantityDialog::reload() {
   filling_ = false;
   refreshNow();
   savedInputs_ = inputs();
+  read.removeDuplicates();
   if (fromModel)
-    status_->setText(tr("階の行は、モデルから読んだ床面積・平面の範囲・見付面積で埋めました（まだ保存していません）。"
-                        "確かめて、荷重・下屋などを足し、「保存」を押します。") +
-                     QStringLiteral("\n") + status_->text());
+    status_->setText((read.isEmpty() ? tr("階の行を作りました（まだ保存していません）。")
+                                     : tr("階の行は、モデルから読んだ%1で埋めました（まだ保存していません）。").arg(read.join(QStringLiteral("・")))) +
+                     (missing.isEmpty() ? QString() : tr("モデルから読めず空のままの欄：%1。").arg(missing.join(QStringLiteral("、")))) +
+                     tr("確かめて、荷重・下屋などを足し、「保存」を押します。") + QStringLiteral("\n") + status_->text());
 }
 std::string WallQuantityDialog::inputs() const {
   json in = {{"height_m", numeric(height_->text(), tr("建物の高さ m"), "m")},
@@ -1059,12 +1089,14 @@ void WallQuantityDialog::refreshNow() {
       quarter_->setItem(q, 1, new QTableWidgetItem(display(row.at("direction"))));
       for (int side = 0; side < 2; ++side) {
         QString text = tr("未評価");
-        if (row.at("strips").size() == 2 && row.at("strips")[side].at("ratio").is_number())
-          text = QString::number(row.at("strips")[side].at("ratio").get<double>(), 'f', 2);
+        if (row.at("strips").size() == 2 && row.at("strips")[side].at("ratio").is_number()) {
+          const double v = row.at("strips")[side].at("ratio").get<double>();
+          text = QString::fromStdString(besideLimit(v, 1, 2, v < 1 - 1e-10));  // lane wallsafe1
+        }
         quarter_->setItem(q, 2 + side, new QTableWidgetItem(text));
       }
       quarter_->setItem(q, 4, new QTableWidgetItem(row.at("wall_ratio").is_number()
-                                                       ? QString::number(row.at("wall_ratio").get<double>(), 'f', 2)
+                                                       ? QString::fromStdString(besideLimit(row.at("wall_ratio").get<double>(), 0.5, 2, row.at("status") == "fail"))
                                                        : tr("未評価")));
       QString verdict = row.at("status") == "pass"   ? tr("つり合いを満たす（四分割法のみ）")
                         : row.at("status") == "fail" ? tr("不適合（配置のつり合い）")
@@ -1117,7 +1149,7 @@ void WallQuantityDialog::refreshNow() {
         if (w.contains("reading") && route == "model") text += QStringLiteral("　") + display(w.at("reading")) + QStringLiteral("\n");
         if (w.contains("not_included") && route == "model") text += QStringLiteral("　") + display(w.at("not_included")) + QStringLiteral("\n");
       }
-      lwBasis_->setPlainText(text);
+      lwBasis_->setPlainText(withoutAiWords(text));
     }
     showColumns();  // lane colsize
     fitResults();
@@ -1198,7 +1230,8 @@ Status WallQuantityDialog::applyInputs() {
   const auto result = window_->modeler().setWallCalculation(inputs());
   if (result) {
     reload();
-    status_->setText(tr("壁量の入力・係数表をモデルに保存しました（元に戻せます）。"));
+    status_->setText(tr("壁量の入力・係数表をモデルに保存しました（元に戻せます）。") +
+                     (basis_->text().trimmed().isEmpty() ? tr("「荷重・面積・区域の入力根拠」が空なので、壁量の判定はまだ出ません。") : QString()));
   }
   return result;
 }

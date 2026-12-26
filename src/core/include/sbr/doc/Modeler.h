@@ -4,6 +4,7 @@
 // Every user operation (GUI tools, scripts, future AI agents) goes through this
 // class, so all of them share validation, rollback and undo/redo.
 
+#include <limits>
 #include <map>
 #include <set>
 #include <string>
@@ -18,6 +19,7 @@
 #include "sbr/doc/CommandStack.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/FoundationGround.h"
+#include "sbr/doc/OpeningShape.h"  // lane slopewin1
 #include "sbr/doc/RegionValues.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/doc/ColumnCheck.h"
@@ -87,9 +89,23 @@ struct RoomInfo {
   double innerArea = 0.0;   // mm2 within the wall faces (内法)
   double innerPerimeter = 0.0;
   std::vector<gp_Pnt> centre, inner;  // outlines at the marker's height (outer ones)
+  std::vector<gp_Pnt> faces;          // lane refcompare3: on the wall faces, also with a wall ending in the room (RoomRegions.h)
   std::vector<ObjectId> walls;        // the walls around it
   std::vector<gp_Pnt> looseEnds;      // not closed: the wall ends nearest the marker that meet nothing
   int unreadableWalls = 0;            // walls of this storey no longer the shape their tool made (not counted as walls)
+  // Lane refbuild2: a room_line (Modeler::divideRoom) parts two rooms where no wall stands: it bounds each of them, but they
+  // are one space. The lines round it; the rooms of that space (next to it over a line, at the line's middle, or further
+  // on); and whether a part of the space has no room's marker (its use is not known).
+  struct OpenTo {
+    ObjectId id;
+    std::string name;
+    std::optional<gp_Pnt> at;  // on the line between them; none: over another room
+  };
+  std::vector<ObjectId> lines;
+  std::vector<OpenTo> openTo;
+  bool openUnnamed = false;
+  int space = -1, spaceRegions = 0;                   // which space of its storey, and of how many regions
+  std::vector<std::pair<std::size_t, gp_Pnt>> edges;  // the lines' segments: which one, its middle
 };
 
 // What a room is used for and its finishes (docs/97 N-02, docs/115): words as people write them
@@ -97,6 +113,9 @@ struct RoomInfo {
 // Lane visual1: Modeler::roomAt on a document alone (the outlines of the region a room's marker is in, for the screen).
 RoomInfo roomRegionAt(const Document& document, const gp_Pnt& at);
 
+struct JoineryChange {  // lane refcompare5 (Modeler::setJoinerySpec)
+  std::optional<std::string> material, finish, hardware, screen, note;  // screen: "yes", "no" or ""
+};
 struct RoomFinish {
   std::string use, floor, wall, ceiling;
   double ceilingHeight = 0.0;
@@ -420,6 +439,10 @@ class Modeler {
   Status setSiteFences(const std::string& json);
   // Lane exterior1: the works outside the building (ExteriorWorks.h), as JSON; "{}" takes them away. One undo step.
   Status setExteriorWorks(const std::string& json);
+  // Lane refcompare1: 敷地内の通路 (令128条) and the main entrance (SitePassage.h), replaced as a whole; one undo step.
+  Status setSitePassages(const std::string& json);
+  // Lane refcompare2: the markers (境界標・杭) at the site boundary's points (SiteMarkers.h), replaced as a whole; one undo step.
+  Status setSiteMarkers(const std::string& json);
   // Lane mep1 (docs/lanes/mep1.md): the services' tables and supply as given (Mep.h, normalizePlumbing); one undo step.
   Status setPlumbing(const std::string& json, const std::string& name = "Plumbing");
   // Lane mep1 段 2 (MepRun.cpp): a polyline (world points) carrying attributes (a pipe or a cable's run), made or changed
@@ -1003,6 +1026,7 @@ class Modeler {
     ObjectId stair;
     std::string name;
     int closing = 0;
+    std::vector<ObjectId> closers;  // lane mcpwalk1: the floor members in the way
   };
   static std::vector<StairFloorIssue> stairFloorIssues(const Document& document);
   // Lane doma (docs/428 P0'): floors made by the slab tool with their top at `floorZ` opened over `outline` (world, plan)
@@ -1018,6 +1042,15 @@ class Modeler {
   // Puts a room marker (a text note, attribute kind = room) there. Refused when the place is
   // not enclosed, or already has a room. One undo step.
   Result<ObjectId> createRoom(const gp_Pnt& at, const std::string& name);
+  // Lane refbuild2: parts a room where no wall stands, by a line from wall to wall (attribute kind = room_line, on the
+  // floor). Refused when it does not part anything. `name`: the room made in the part left without a marker (`at`: which
+  // part, when both are). One undo step.
+  struct RoomDivision {
+    ObjectId line, room;
+    std::vector<gp_Pnt> unnamed;  // a point in each part beside the line that has no marker
+  };
+  Result<RoomDivision> divideRoom(const std::vector<gp_Pnt>& points, const std::string& name = {},
+                                  const std::optional<gp_Pnt>& at = std::nullopt);
   // Every room marker with its region as the walls are now.
   std::vector<RoomInfo> rooms() const;
   // A room's use, finishes and ceiling height (docs/115), kept on its marker. All empty: taken
@@ -1049,6 +1082,9 @@ class Modeler {
   static EnclosedArea enclosedAt(const Document& document, double floor);
   // The outlines of those regions on the wall lines (壁芯), at z 0 (docs/141).
   static std::vector<std::vector<gp_Pnt>> enclosedOutlines(const Document& document, double floor);
+  // Owner's decision 29 (docs/406): of those, the regions that only parapets close (walls no more than 1,500 over the floor on
+  // every side that is not another region's): a roof deck, not a storey.
+  static std::vector<std::vector<gp_Pnt>> parapetOutlines(const Document& document, double floor);
 
   // Lane modeler-c (C2-1, "what goes along, seen while moving"): what a move or a turn in plan of
   // `ids` by `worldDelta` would change besides the moved objects themselves - the walls joined
@@ -1056,6 +1092,11 @@ class Modeler {
   // roofs that go with them - as one shape in world coordinates; null when nothing would follow.
   // Nothing is changed. The move tools show it with their ghost.
   TopoDS_Shape followPreview(const std::vector<ObjectId>& ids, const gp_Trsf& worldDelta) const;
+  // Lane perf6 (docs/lanes/perf6.md): the same of a document alone (a copy of the model, on another thread; as if the joints
+  // are kept), and whether there may be anything to show (a wall among `ids`, the joints kept). The walls made for it are
+  // kept for the move itself: transform() by the same amount takes them instead of making them again.
+  static TopoDS_Shape followPreviewOf(const Document& document, const std::vector<ObjectId>& ids, const gp_Trsf& worldDelta);
+  bool movesWall(const std::vector<ObjectId>& ids) const;
   // docs/90 G-10 (lane modeler-c): walls that an edit turned into shapes that are no longer the
   // walls their tool made (a face pushed that is not an end, side or top; tipped over; scaled):
   // their names as of the last edit that did so, and a count that goes up with each such edit
@@ -1119,6 +1160,10 @@ class Modeler {
     // The height its storey is told by: the wall's foot for a door let down to an earth floor (sill under 0,
     // lowerDoorToFloor), else its bottom.
     double storeyZ() const { return sill < 0.0 ? bottom - sill : bottom; }
+    // Lane slopewin1: how much lower than `height` the top edge is at the left and the right end (as `offset`: seen from
+    // the side it was cut from; `along` runs from the left to the right). Both 0: a rectangle.
+    double dropLeft = 0.0, dropRight = 0.0;
+    OpeningShape shape() const { return {width, height, dropLeft, dropRight}; }
   };
   Result<std::vector<OpeningInfo>> openings(const ObjectId& host) const;
   // The same, from a document alone (drawings run on a copy without a Modeler).
@@ -1147,8 +1192,12 @@ class Modeler {
   // ids as attribute "opening_marks" on the host, and used by the schedule and the plan tags
   // instead of the mark worked out from kind and size. Both empty: back to the worked-out
   // mark. Applies to `indices` (1-based, all when empty). One undo step.
-  Status setOpeningMarks(const ObjectId& host, const std::vector<std::size_t>& indices, const std::string& mark,
+  // (`mark` nullopt: the mark, and whether it is fixed, stay as they are.)
+  Status setOpeningMarks(const ObjectId& host, const std::vector<std::size_t>& indices, const std::optional<std::string>& mark,
                          const std::string& product);
+  // Lane refcompare5: 材質・仕上げ／色・金物・網戸・備考 of openings (each a host and its opening's number), one line each, kept
+  // under the openings' ids as attribute "opening_joinery" on the host. What is not given stays, "" takes it away. One undo step.
+  Status setJoinerySpec(const std::vector<std::pair<ObjectId, std::size_t>>& openings, const JoineryChange& change);
   // Lane persona3a (K-08): the marks as they are now kept (each opening without a mark of its own gets its worked-out
   // mark, marked "fixed" in "opening_marks"), so that drawings already given out keep their marks when the house is
   // changed: an opening added later that is the same as a fixed mark's takes it, other new ones are numbered after the
@@ -1159,8 +1208,11 @@ class Modeler {
   // the daylight factor (採光補正係数, 0 to 3) with its basis, and the area open for ventilation
   // (m²). Kept by opening id as attribute "opening_daylight" on the host; NaN leaves what is
   // stored, a value below 0 takes it away (both away: none). Applies to `indices` (1-based, all when empty). One undo step.
+  // Lane reviewfix1: `glassM2`: the area of its glass (m²), counted for daylight instead of the whole opening (a 勝手口ドア with
+  // a panel); at most the opening's own area.
   Status setOpeningDaylight(const ObjectId& host, const std::vector<std::size_t>& indices, double factor,
-                            const std::string& basis, double ventilationM2);
+                            const std::string& basis, double ventilationM2,
+                            double glassM2 = std::numeric_limits<double>::quiet_NaN());
   // docs/203: a room's kind for daylight (dwelling: 住宅の居住のための居室 / other: another kind of
   // 居室 / none: not a 居室 / empty: not given) and how it is ventilated (window / equipment /
   // empty), as attribute "room_daylight" on its marker. One undo step.
@@ -1328,7 +1380,12 @@ class Modeler {
   // Changed as a type, every one of them takes the new width / height (centre and sill kept),
   // fitting (a JSON object as setOpeningFittings, {"type":"none"} for none) and product number,
   // in every wall. All or nothing (refused where one would not fit), one undo step. How many.
+  // Lane slopewin1 (docs/lanes/slopewin1.md): the top edge of openings (all when `indices` is empty): its height over the
+  // sill at the left and the right end (mm, seen from the side it was cut from). Equal: level again; 0 at one end: a
+  // triangle. The sill, the width and the place stay; the height becomes the higher of the two. One undo step.
+  Status setOpeningTop(const ObjectId& host, const std::vector<std::size_t>& indices, double left, double right);
   struct OpeningTypeChange {
+    std::optional<std::pair<double, double>> top;  // lane slopewin1: heights at the left and the right (over `height`)
     std::optional<double> width, height;
     std::optional<std::string> fitting, product;
   };
@@ -1800,6 +1857,10 @@ class Modeler {
   // Adds a fresh copy (new ids) into the current editing context, moved by
   // worldDelta from where it was copied. Returns the new top-level ids.
   Result<std::vector<ObjectId>> paste(const Clipboard& clipboard, const gp_Trsf& worldDelta = {});
+  // Lane mcpaudit1: what the AI's copy_to_clipboard keeps for its paste, also after another file is opened here (the
+  // person's own Ctrl+C is kept by the window, apart from this).
+  Clipboard& heldClipboard() { return heldClipboard_; }
+  const Clipboard& heldClipboard() const { return heldClipboard_; }
   // Sets the local translation of an object (position field in the UI).
   Status setPosition(const ObjectId& id, const gp_Vec& translation);
 
@@ -2065,9 +2126,11 @@ class Modeler {
   // Removes ids whose ancestor is also in the list (operating on a group
   // already covers its children).
   std::vector<ObjectId> topmost(const std::vector<ObjectId>& ids) const;
+  static std::vector<ObjectId> topmostOf(const Document& document, const std::vector<ObjectId>& ids);  // lane perf6
 
  private:
   std::string loadedPath_;  // lane persona1b (K-20)
+  Clipboard heldClipboard_;  // lane mcpaudit1
   // Those of `ids` that are slabs take `change`'s thickness, roofs its values; no group of its own.
   Status applyElementValues(const std::vector<ObjectId>& ids, const ElementTypeChange& change);
   // Push/pull with the starting face kept, on an open shape: a new solid
@@ -2130,6 +2193,14 @@ class Modeler {
   std::vector<geom::NamedShape> exportParts(const std::vector<ObjectId>& ids) const;
   Result<TopoDS_Shape> exportGeometry(const std::vector<ObjectId>& ids, bool facesOnly = false) const;
   // The visible objects (or `ids` and what is under them) as coloured parts, for COLLADA and SketchUp.
+  // docs/lanes/exchange1.md: the windows and doors shown in the openings of these objects (frames, glass, leaves), as
+  // parts to export with them: they are no objects of the model.
+  struct FittingPart {
+    TopoDS_Shape shape;
+    std::string name, material, layer, host;
+    std::array<double, 4> color{};  // RGB, opacity: as the screen shows them
+  };
+  std::vector<FittingPart> fittingParts(const std::vector<ObjectId>& wanted) const;
   Result<std::vector<geom::ColladaPart>> colouredParts(const std::vector<ObjectId>& ids) const;
   // Coloured parts read from a file as objects, one undo step.
   Result<std::vector<ObjectId>> addColouredParts(const std::vector<geom::ColladaPart>& parts, const std::string& path,

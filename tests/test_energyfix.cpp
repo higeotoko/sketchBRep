@@ -150,6 +150,13 @@ TEST_F(EnergyFix, TheFoundationsInsulationIsTheSameOnEverySheet) {
   // Which part it is not given: R 1.79 is over both values (1.7 and 0.5), the missing input named.
   check("満たす", "適");
   EXPECT_TRUE(has((*line(doc::energyDesignStatement(m.document()), 1, "基礎壁（外気に接する部分）"))[2], "入力が無い基礎壁 4"));
+  // lane reviewfix1 (review10 §2 の 6): the other part's row says it is met, not 「未入力」 with 「適」
+  const auto statement = doc::energyDesignStatement(m.document());
+  const auto* other = line(statement, 1, "基礎壁（その他の部分）");
+  ASSERT_NE(other, nullptr);
+  EXPECT_TRUE(has((*other)[2], "どちらの部分の基準でも満たす")) << (*other)[2];
+  EXPECT_FALSE(has((*other)[2], "未入力")) << (*other)[2];
+  EXPECT_EQ((*other)[4], "適");
   // 25 mm: R 0.89, between them: which part it is decides, 要確認 on every sheet.
   ok("set_insulation", {{"ids", stems}, {"material", "押出法ポリスチレンフォーム 3種bA"}, {"thickness_mm", 25},
                         {"conductivity", 0.028}, {"placement", "inside"}, {"source", "確認用"}});

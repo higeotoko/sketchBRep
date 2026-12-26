@@ -37,7 +37,7 @@ class Modeler;
 struct LightDeviceKind {
   std::string key, label;
   std::string place;   // ceiling / wall / ground
-  std::string group;   // light / switch / outlet / air
+  std::string group;   // light / switch / outlet / air / signal (lane refcompare5: intercoms, the water heater's remote)
   double height = 0;   // the usual height of its middle above the floor (mm, 目安); a ceiling's: 0
   std::string basis;   // where that height comes from
 };
@@ -56,6 +56,9 @@ struct LightDevice {
   bool earth = false, weatherproof = false;
   std::string product, note;
   bool guide = false;          // its height or count is still the usual one (目安), not the person's
+  bool proposed = false;       // lane refcompare4: put from the rooms' kinds (案), its place and number not yet a person's
+  std::string circuit;         // lane refcompare5: the 分電盤's circuit it is on (Switchboard.h); "": not given
+  std::string use;             // lane refcompare5: what it is for (冷蔵庫, エアコン専用); "": general or not given
   std::vector<ObjectId> switches;  // a light's switches that are there (gone ones are left out)
 };
 std::vector<LightDevice> lightDevicesIn(const Document& document);
@@ -67,8 +70,12 @@ struct LightDeviceInput {
   std::optional<gp_Dir> front;
   std::optional<int> count;
   std::optional<bool> earth, weatherproof, guide;
+  std::optional<bool> proposed;  // lane refcompare4: 案; false: a person has looked at it
   std::optional<std::string> product, note;
+  std::optional<std::string> circuit, use;  // lane refcompare5
 };
+// Lane refcompare5: a use whose outlet is usually the only one of its circuit (エアコン・冷蔵庫・洗濯機・調理家電 …).
+bool dedicatedOutletUse(const std::string& use);
 Result<ObjectId> placeLightDevice(Modeler& modeler, const LightDeviceInput& input);
 Status changeLightDevice(Modeler& modeler, const ObjectId& id, const LightDeviceInput& input);
 // The switches that work these lights, instead of the ones they had ({}: none).
@@ -159,8 +166,25 @@ void setRowHeight(RoomDeviceRow& row, double height);
 Result<RoomDeviceProposal> proposeRoomDevices(const Document& document, const ObjectId& room);
 // The rows that are `on`, placed and joined to their switches: one undo step. A height or a count the person changed is
 // theirs, no 目安 (`edited`: the rows' keys).
+// `proposed` (lane refcompare4): they stay marked 案 until a person confirms them (confirmLightDevices).
 Result<std::vector<ObjectId>> applyRoomDevices(Modeler& modeler, const RoomDeviceProposal& proposal,
-                                               const std::set<std::string>& edited = {});
+                                               const std::set<std::string>& edited = {}, bool proposed = false);
+
+// Lane refcompare4 (docs/lanes/refcompare4.md): the whole house at once, for a house without lights and outlets. The rooms
+// with something to offer, from the lowest storey; nothing is placed by asking.
+std::vector<RoomDeviceProposal> proposeHouseDevices(const Document& document);
+// Those rooms' usual devices put, one room after another (each room's offered again with what the rooms before got), every
+// one marked 案: one undo step. The devices there already stay, and their kinds are not offered again.
+Result<std::vector<ObjectId>> applyHouseDevices(Modeler& modeler, const std::vector<ObjectId>& rooms);
+// A person has looked at them: no longer 案 (a height that is still the usual one stays 目安). One undo step; how many were.
+Result<int> confirmLightDevices(Modeler& modeler, const std::vector<ObjectId>& ids);
+int proposedLightDevices(const Document& document);
+// What a sheet says of `count` devices still 案; empty for none.
+std::string proposedDevicesNote(int count);
+// Lane drawreview5: the devices of a storey (LightModel::storeys) whose height or count is still the usual one, each once, and what
+// the 電灯・コンセント図 and the 展開図 both say of them; empty for none.
+int guideDevicesOn(const Document& document, const LightModel& model, int storey);
+std::string guideDevicesNote(int count);
 
 // ---- the drawing
 
@@ -169,7 +193,8 @@ std::string electricalPlanTitle(const std::string& storey);
 bool isElectricalSheet(const std::string& name);
 extern const char* const kLightTableTitle;
 // The devices of the house by kind, make and height: 数・品番・室. No rows: none placed.
-draw::Table lightDeviceTable(const Document& document);
+// `inFull` (lane refcompare5, the construction set's): the outlets' uses too.
+draw::Table lightDeviceTable(const Document& document, bool inFull = false);
 
 // A device's symbol for the legend ("light:<order>.<variant>", draw::lightSample) and what the legend says it is.
 std::pair<std::string, std::string> lightLegend(const LightDevice& device);
@@ -180,6 +205,7 @@ struct ElectricalPlan {
   std::vector<gp_Pnt2d> points;
   std::vector<std::pair<gp_Pnt2d, gp_Pnt2d>> blanks;  // the words' boxes, where the plan's lines stop
   std::vector<std::pair<std::string, std::vector<gp_Pnt2d>>> rooms;  // the rooms' names and outlines on the plan
+  std::set<std::size_t> proposedRooms;  // lane refcompare4: of those, the ones with devices still 案: 「（案）」 by the name
   std::set<std::string> symbols;  // for the legend: "light:<order>.<variant>|words"
   std::vector<std::string> notes;
   // Lane ceiling2, with ViewSpec::electricalInFull only: the lights' distances from the walls and from one another, the
@@ -191,6 +217,9 @@ struct ElectricalPlan {
 ElectricalPlan electricalPlan(const Document& document, const draw::ViewSpec& spec);
 // The plan under them made light (its lines grey, only the rooms' names of its words), and the words and notes added.
 void finishElectricalPlan(const Document& document, const ElectricalPlan& plan, draw::View& view);
+// Lane refcompare5: the building's plan under the construction set's services plan made light in the same way, before the
+// pipes are drawn. What stays black (the fixtures, the services' points) comes with rgb 0 and goes back to its pen's own.
+void paleServicesUnderlay(const Document& document, draw::View& view);
 
 }  // namespace sbr::doc
 

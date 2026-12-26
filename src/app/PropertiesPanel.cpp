@@ -1,5 +1,8 @@
 #include "NumberFields.h"  // lane persona1b (G-06)
 #include "PropertiesPanel.h"
+
+#include "FlowRow.h"  // lane uxwalk1
+#include "InputLinks.h"
 #include "ListNames.h"  // lane guifix4
 #include "Messages.h"
 
@@ -12,6 +15,7 @@
 #include <map>
 #include <set>
 
+#include <QAbstractItemView>
 #include <QColorDialog>
 #include <QComboBox>
 #include <QTimer>
@@ -25,8 +29,10 @@
 #include <QPixmap>
 #include <QMenu>
 #include <QLineEdit>
+#include <QSpinBox>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSplitter>
 #include <QCompleter>
 #include <QToolButton>
@@ -49,12 +55,16 @@
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SashCatalog.h"  // docs/lanes/sash.md
 #include "sbr/doc/Fixtures.h"
+#include "sbr/doc/Furnishing.h"
 #include "sbr/doc/Lighting.h"  // docs/lanes/light1.md
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md  // docs/lanes/fixtures.md
 #include "sbr/doc/SectionDetails.h"
 #include "sbr/doc/VentilationCalc.h"
+#include "sbr/doc/VentOutlets.h"  // lane drawpolish1
 #include "sbr/doc/EnvelopeInputs.h"  // docs/lanes/energy1.md
 #include "sbr/doc/EarthFloor.h"      // docs/lanes/doma.md
+#include "sbr/doc/LoweredFloor.h"
+#include "sbr/doc/OpeningSwing.h"    // lane housefix2
 #include "sbr/doc/Porch.h"           // docs/lanes/porch.md
 #include "sbr/doc/BayWindow.h"       // docs/lanes/baywindow.md
 #include "sbr/doc/RegionalRules.h"   // docs/lanes/smallfix4.md
@@ -332,11 +342,14 @@ PropertiesPanel::PropertiesPanel(QWidget* parent) : QWidget(parent) {
   formHost_ = new QWidget;
   form_ = new QFormLayout(formHost_);
   form_->setContentsMargins(0, 0, 0, 0);
+  form_->setRowWrapPolicy(QFormLayout::WrapLongRows);  // lane guidefix1 (不具合 20)
+  form_->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
   auto* scroll = new QScrollArea;
   scroll->setObjectName(QStringLiteral("attributesScroll"));
   scroll->setWidgetResizable(true);
   scroll->setFrameShape(QFrame::NoFrame);
   scroll->setWidget(formHost_);
+  connect(scroll->verticalScrollBar(), &QScrollBar::rangeChanged, this, &PropertiesPanel::showPickedOpening);  // lane uxwalk1
   attributesLayout->addWidget(scroll, 1);
   split->addWidget(attributes);
   split->setStretchFactor(0, 1);
@@ -443,8 +456,62 @@ void PropertiesPanel::refresh(const doc::Modeler& modeler,
   }
   tree_->viewport()->update();
   updating_ = false;
+  // Lane uxwalk1: a window or door clicked had its rows far below the wall's (the bearing wall's, the frame's, the layers'):
+  // nothing of it was in sight. Picked anew, the panel goes to its heading; its value changed, the panel stays.
+  const bool picked = focusOpening > 0 && (focusOpening != focusOpening_ || selection != focusSelection_);
   focusOpening_ = focusOpening;
+  focusSelection_ = selection;
   rebuildForm(modeler, selection, elementSummary);
+  fitFormToWidth();
+  if (picked) {
+    // The rows are laid out later (from a short form, the bar has no way to go yet): when its range grows too.
+    openingToShow_ = true;
+    QTimer::singleShot(0, this, &PropertiesPanel::showPickedOpening);
+    QTimer::singleShot(300, this, [this] {
+      showPickedOpening();
+      openingToShow_ = false;
+    });
+  }
+}
+
+void PropertiesPanel::showPickedOpening() {
+  if (!openingToShow_) return;
+  const auto* heading = formHost_->findChild<QLabel*>(QStringLiteral("openingFocus"));
+  auto* scroll = findChild<QScrollArea*>(QStringLiteral("attributesScroll"));
+  if (heading && scroll) scroll->verticalScrollBar()->setValue(heading->mapTo(formHost_, QPoint(0, 0)).y());
+}
+
+// Lane guidefix1 (docs/lanes/guide2.md 不具合 20): the rows inside the panel's width, not beside it. A choice list asked for the
+// width of its longest line and a long note for one line: the whole form then had to be moved sideways to be read. A
+// list's own popup still shows its lines whole.
+void PropertiesPanel::fitFormToWidth() {
+  for (QComboBox* box : formHost_->findChildren<QComboBox*>()) {
+    if (box->sizeAdjustPolicy() == QComboBox::AdjustToMinimumContentsLengthWithIcon) continue;
+    int longest = 0;
+    for (int i = 0; i < box->count(); ++i) longest = std::max(longest, box->fontMetrics().horizontalAdvance(box->itemText(i)));
+    box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    box->setMinimumContentsLength(8);
+    box->view()->setMinimumWidth(std::min(longest + 48, 900));
+    if (box->toolTip().isEmpty()) box->setToolTip(box->currentText());
+  }
+  // Lane uxwalk1: so did a window's or door's rows of fields (幅・高さ・種類・開き方): they go on in the next line.
+  for (QWidget* row : formHost_->findChildren<QWidget*>()) {
+    auto* line = qobject_cast<QHBoxLayout*>(row->layout());
+    if (!line || line->count() < 2 || line->minimumSize().width() <= 220) continue;
+    bool plain = true;
+    for (int i = 0; i < line->count(); ++i) plain = plain && !line->itemAt(i)->layout();
+    if (!plain) continue;
+    std::vector<QWidget*> fields;
+    while (QLayoutItem* item = line->takeAt(0)) {
+      if (item->widget()) fields.push_back(item->widget());
+      delete item;
+    }
+    delete line;
+    auto* flow = new FlowRow(row);
+    for (QWidget* field : fields) flow->addWidget(field);
+  }
+  for (QLabel* label : formHost_->findChildren<QLabel*>())
+    if (!label->wordWrap() && label->pixmap(Qt::ReturnByValue).isNull() && label->sizeHint().width() > 160) label->setWordWrap(true);
 }
 
 void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
@@ -595,6 +662,26 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
   // the columns on it, the kind (a row of the wall calculation's table) and whether the specification was checked.
   const auto bearingWallRow = [&] {
     const doc::Document& d = modeler.document();
+    // Lane guidefix1 (不具合 11): walls selected together (and a frame there): one window for all of them.
+    if (selection.size() > 1 && std::all_of(selection.begin(), selection.end(), [&](const doc::ObjectId& sid) {
+          const doc::Object* so = d.find(sid);
+          return so && so->attributes.count("kind") && so->attributes.at("kind") == "wall";
+        })) {
+      const bool framed = std::any_of(d.objects().begin(), d.objects().end(), [](const doc::Object& so) {
+        const auto* g = std::get_if<doc::GroupNode>(&so.recipe.base);
+        return g && !g->constructionFrame.empty();
+      });
+      if (!framed) return;
+      auto* title = new QLabel(tr("<b>耐力壁を入れる</b>"));
+      title->setObjectName(QStringLiteral("partTitle"));
+      form_->addRow(title);
+      auto* open = new QPushButton(tr("選んだ壁へまとめて入れる..."));
+      open->setObjectName(QStringLiteral("bearingWallsOpen"));
+      open->setToolTip(tr("選んだ壁の区間を並べます。印を付けた所へ、同じ種類の耐力壁を一度に入れます（Ctrl+Z で 1 回で戻せます）"));
+      form_->addRow(open);
+      connect(open, &QPushButton::clicked, this, [this] { emit bearingWallsRequested(); });
+      return;
+    }
     if (selection.empty() || selection.size() > 2) return;
     for (const auto& sid : selection) {
       const doc::Object* so = d.find(sid);
@@ -609,7 +696,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
     title->setObjectName(QStringLiteral("partTitle"));
     form_->addRow(title);
     if (choices.at("intervals").empty()) {
-      auto* hint = new QLabel(QString::fromStdString(choices.at("problem").get<std::string>()));
+      auto* hint = new QLabel(withoutAiWords(QString::fromStdString(choices.at("problem").get<std::string>())));
       hint->setObjectName(QStringLiteral("bearingWallProblem"));
       hint->setWordWrap(true);
       form_->addRow(hint);
@@ -733,6 +820,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         row(true, tr("上端のレベル"));
       }
     }
+    addRoomsFinishRows(modeler, selection);  // lane guidefix1 (不具合 12)
     floorPostRow();
     addFrameMemberRows(modeler, selection);  // lane gui2 (docs/453 §2.3): first - what asks to be looked at, 耐力壁を外す
     addColumnJointRows(modeler, selection);  // lane fix3: the columns' 柱頭・柱脚 金物
@@ -1994,6 +2082,10 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         // Lane sheetnotes: the boards under each finish and the 巾木・廻り縁 (the finish schedule's columns).
         word(tr("床の下地"), "floor_base", finish.floorBase, tr("例：構造用合板 t24"));
         word(tr("巾木"), "skirting", finish.skirting, tr("例：木製 H60"));
+        if (const auto doma = doc::earthFloorOf(modeler.document(), *o); doma && !doma->whole) {  // lane housefix2
+          word(tr("土間の仕上げ"), "earth_floor_finish", doma->finish, tr("例：磁器質タイル 300角"));
+          word(tr("土間の巾木"), "earth_floor_skirting", doma->skirting, tr("例：磁器質タイル H100"));
+        }
         word(tr("壁"), "wall", finish.wall, tr("例：PB t12.5 クロス貼り"));
         word(tr("壁の下地"), "wall_base", finish.wallBase, tr("例：PB t12.5"));
         word(tr("天井"), "ceiling", finish.ceiling, tr("例：PB t9.5 クロス貼り"));
@@ -2098,6 +2190,28 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           }
           line->addStretch(1);
           form_->addRow(tr("土間"), row);
+          if (!shaped) {  // lane refbuild3: the timber floor let down
+            const auto low = doc::loweredFloorOf(modeler.document(), *o);
+            auto* lowRow = new QWidget;
+            auto* lowLine = new QHBoxLayout(lowRow);
+            lowLine->setContentsMargins(0, 0, 0, 0);
+            auto* lower = new QPushButton(low ? tr("FL−%1 を変える...").arg(low->drop, 0, 'f', 0) : tr("床を下げる..."));
+            lower->setObjectName(QStringLiteral("roomLowerFloor"));
+            lower->setEnabled(!o->locked);
+            lower->setToolTip(tr("この室の床を、木の床のまま一段下げます。床組・基礎の立上り・上がり框も一緒に作ります（一番下の階の室だけ）"));
+            connect(lower, &QPushButton::clicked, this, [this, id] { emit roomFinishEdited(id, QStringLiteral("lower_floor"), QStringLiteral("make"), 0.0); });
+            lowLine->addWidget(lower);
+            if (low) {
+              auto* undo = new QPushButton(tr("戻す"));
+              undo->setObjectName(QStringLiteral("roomRestoreFloor"));
+              undo->setEnabled(!o->locked);
+              undo->setToolTip(tr("床と床組を階の高さに戻します"));
+              connect(undo, &QPushButton::clicked, this, [this, id] { emit roomFinishEdited(id, QStringLiteral("lower_floor"), QStringLiteral("remove"), 0.0); });
+              lowLine->addWidget(undo);
+            }
+            lowLine->addStretch(1);
+            form_->addRow(tr("下げた床"), lowRow);
+          }
         }
         // docs/325: the room's use for 第五面 7.用途別床面積 (a building of more than one use): the form's five-digit
         // code and its name in one field, e.g. "08440 物品販売業を営む店舗"; empty: the outline's main use.
@@ -2147,6 +2261,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           {"sill", tr("土台")}, {"joist", tr("根太")}, {"rafter", tr("垂木")}, {"stud", tr("間柱")},
           {"brace", tr("筋かい")}, {"purlin", tr("母屋")}, {"ridge", tr("棟木")}, {"hip_rafter", tr("隅木")}, {"valley_rafter", tr("谷木")}, {"roof_post", tr("小屋束")},
           {"sloped_beam", tr("登り梁")},  // lane nobori1
+          {"eave_arm", tr("軒の腕木")},  // lane refbuild5
           {"blocking", tr("転び止め")}, {"horizontal_brace", tr("火打梁")},  // lane nobori2
           {"roof_nuki", tr("小屋貫")}, {"roof_sway_brace", tr("桁行筋かい")},  // lane sway1
           {"floor_post", tr("床束")}, {"floor_girder", tr("大引")}, {"lintel", tr("まぐさ")}};
@@ -2173,7 +2288,8 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       const QString eave = attr("eave_joint"), ridge = attr("ridge_joint");
       auto* info = new QLabel(tr("勾配 %1 寸・水平の長さ %2 mm<br>下端：%3<br>上端：%4<br>桁との仕口：%5　棟木との仕口：%6%7")
                                   .arg(attr("pitch_sun"), attr("run_mm"), end("low_end_top", "low_end"), end("high_end_top", "high_end"),
-                                       eave == QStringLiteral("watariago") ? tr("渡り腮") : eave == QStringLiteral("ookire") ? tr("大入れ蟻掛け") : tr("乗せ掛け"),
+                                       eave == QStringLiteral("watariago") ? tr("渡り腮") : eave == QStringLiteral("ookire") ? tr("大入れ蟻掛け")
+                                       : eave == QStringLiteral("arms") ? tr("桁の内側で止め、軒は腕木") : tr("乗せ掛け"),
                                        ridge == QStringLiteral("butt") ? tr("突き付け") : tr("乗せる"),
                                        attr("eave_hardware").isEmpty() && attr("ridge_hardware").isEmpty()
                                            ? QString()
@@ -2182,6 +2298,19 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       info->setWordWrap(true);
       info->setToolTip(tr("登り梁は架構の入力（木造架構の画面の「小屋組の形」）で作ります。"
                           "1 本の断面は右クリックの「架構の部材の断面」で変えられ、作り直しても残ります。"));
+      form_->addRow(info);
+    }
+    // Lane refbuild5: a 軒の腕木 says its reach and how it is held.
+    if (partKind == "member" && o->attributes.count("kind") && o->attributes.at("kind") == "eave_arm") {
+      const auto attr = [&](const char* key) {
+        const auto it = o->attributes.find(key);
+        return it == o->attributes.end() ? QString() : QString::fromStdString(it->second);
+      };
+      auto* info = new QLabel(tr("桁芯から外へ %1 mm・内へ %2 mm<br>登り梁の側面に添えて、桁に載せる<br>留め付け：%3<br>強さ・吹き上げは未評価")
+                                  .arg(attr("overhang_mm"), attr("back_mm"), attr("arm_hardware").isEmpty() ? tr("未入力") : attr("arm_hardware").toHtmlEscaped()));
+      info->setObjectName(QStringLiteral("eaveArmInfo"));
+      info->setWordWrap(true);
+      info->setToolTip(tr("木造架構の画面の「小屋組の形」→「桁との仕口」で作ります。引き込みと留め付けもそこで入れます。"));
       form_->addRow(info);
     }
   }
@@ -2584,6 +2713,13 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       const doc::LightRoom* room = rooms.roomOf(d);
       form_->addRow(new QLabel(tr("<b>%1</b>%2").arg(QString::fromStdString(kind->label).toHtmlEscaped(),
                                                     room ? tr("（%1）").arg(QString::fromStdString(room->name).toHtmlEscaped()) : QString())));
+      if (d.proposed) {  // lane refcompare4
+        auto* confirm = new QPushButton(tr("確かめた（案の印を外す）"));
+        confirm->setObjectName(QStringLiteral("lightConfirm"));
+        confirm->setToolTip(tr("室の種類から出した案のままの器具です。位置・数を見て、これでよければ押します"));
+        connect(confirm, &QPushButton::clicked, this, [this, id] { emit lightDeviceConfirmed(id); });
+        form_->addRow(tr("案のまま"), confirm);
+      }
       const double was = rooms.heightOf(d);
       auto* height = lengthSpin(was);
       height->setObjectName(QStringLiteral("lightHeight"));
@@ -2628,6 +2764,23 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         form_->addRow(QString(), proof);
       } else {
         for (QCheckBox* box : {earth, proof}) box->setParent(this), box->hide(), box->deleteLater();
+      }
+      if (kind->group == "light" || d.kind == "outlet" || d.kind == "intercom_main") {  // lane refcompare5
+        auto* use = new QLineEdit(QString::fromStdString(d.use));
+        use->setObjectName(QStringLiteral("lightUse"));
+        use->setPlaceholderText(tr("一般（冷蔵庫・エアコン専用 など）"));
+        auto* circuit = new QLineEdit(QString::fromStdString(d.circuit));
+        circuit->setObjectName(QStringLiteral("lightCircuit"));
+        circuit->setPlaceholderText(tr("未入力"));
+        circuit->setToolTip(tr("分電盤の回路の番号。まとめて決める時は 照明・電気 ▸ 分電盤の回路"));
+        const auto put = [this, id, use, circuit, d] {
+          if (use->text().trimmed().toStdString() != d.use || circuit->text().trimmed().toStdString() != d.circuit)
+            emit lightDeviceCircuitEdited(id, circuit->text().trimmed(), use->text().trimmed());
+        };
+        for (QLineEdit* line : {use, circuit}) connect(line, &QLineEdit::editingFinished, this, put);
+        if (d.kind == "outlet") form_->addRow(tr("用途"), use);
+        else use->setParent(this), use->hide(), use->deleteLater();
+        form_->addRow(tr("回路"), circuit);
       }
       form_->addRow(tr("品番・製品名"), product);
       form_->addRow(tr("注記"), note);
@@ -2684,6 +2837,32 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       form_->addRow(tr("高さ（Z）"), z);
       if (angle) form_->addRow(tr("空気の向き"), angle);
       form_->addRow(tr("注記"), note);
+      // Lane drawpolish1 (令第129条の2の5第2項第三号): the opening to the outside.
+      if (doc::opensOutside(info.kind)) {
+        const auto given = o->attributes.find("device_outside_guard");
+        const QString was = given == o->attributes.end() ? QString() : QString::fromStdString(given->second);
+        auto* guard = new QLineEdit(was);
+        guard->setObjectName(QStringLiteral("deviceOutsideGuard"));
+        guard->setPlaceholderText(tr("未入力（例：深形フード・防虫網）"));
+        guard->setToolTip(tr("外の口に設ける、雨水の浸入とねずみ・虫・ほこり等を防ぐ設備（建築基準法施行令 第129条の2の5第2項第三号）。機器表に出ます"));
+        connect(guard, &QLineEdit::editingFinished, this, [this, id, guard, was] {
+          if (guard->text().trimmed() != was) emit deviceOutsideGuardEdited(id, guard->text().trimmed());
+        });
+        form_->addRow(tr("外の口の雨水・虫よけ"), guard);
+        // Lane refcompare5: for the construction set's 換気・空調図.
+        for (const bool duct : {false, true}) {
+          const auto has = o->attributes.find(duct ? "device_duct" : "device_product");
+          const QString before = has == o->attributes.end() ? QString() : QString::fromStdString(has->second);
+          auto* edit = new QLineEdit(before);
+          edit->setObjectName(duct ? QStringLiteral("deviceDuct") : QStringLiteral("deviceProduct"));
+          edit->setPlaceholderText(duct ? tr("未入力（例：100φ）") : tr("未入力"));
+          edit->setToolTip(tr("実施図の換気・空調図と機器表に出ます"));
+          connect(edit, &QLineEdit::editingFinished, this, [this, id, edit, before, duct] {
+            if (edit->text().trimmed() != before) emit deviceAirworkEdited(id, duct, edit->text().trimmed());
+          });
+          form_->addRow(duct ? tr("ダクト・穴の径") : tr("品番"), edit);
+        }
+      }
       // docs/lanes/smallfix.md (A2-4): how a detector is mounted, as stage 3 looks at its place.
       if (info.kind == "smoke_detector" || info.kind == "heat_detector") {
         auto* mount = new QComboBox;
@@ -2701,7 +2880,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       // docs/395 (A2-1): the room using fire (令第20条の3・告示第1826号): a cooking appliance's fuel, heat and sealed; a
       // hood's form and a hood's or a fan's effective airflow with its source.
       const bool cookingAppliance = info.kind == "cooking_appliance";
-      const bool exhaust = info.kind == "range_hood" || info.kind == "exhaust_fan";
+      const bool exhaust = info.kind == "range_hood" || info.kind == "exhaust_fan" || info.kind == "supply_vent";  // lane refcompare5: the vent's airflow
       if (cookingAppliance || exhaust) {
         QComboBox* fuel = nullptr;
         QDoubleSpinBox* heat = nullptr;
@@ -2865,6 +3044,75 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
           emit fixtureEdited(id, QStringLiteral("{\"hot\": \"%1\"}").arg(hot->currentData().toString()));
         });
         form_->addRow(tr("給湯"), hot);
+        // Lane refcompare5: where its pipes come up and the product as ordered: optional, folded, empty = 未入力.
+        const doc::FixtureDetails& d = p.details;
+        const bool some = !d.tap.empty() || !d.drain.empty() || !d.partNumber.empty() || !d.accessories.empty() || !d.positionSource.empty();
+        auto* fold = new QToolButton;
+        fold->setObjectName(QStringLiteral("fixtureDetailsToggle"));
+        fold->setText(d.positionsForOther || d.partForOther ? tr("品番・配管の位置（要確認：製品を変える前の値）")
+                      : some                               ? tr("品番・配管の位置（入力あり）")
+                                                           : tr("品番・配管の位置（未入力）"));
+        fold->setToolTip(tr("実施図の衛生器具表と給排水衛生・電気設備図に出ます。分からない物は空のまま（未入力）で構いません"));
+        fold->setCheckable(true);
+        fold->setChecked(fixtureDetailsExpanded_);
+        fold->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        fold->setArrowType(fixtureDetailsExpanded_ ? Qt::DownArrow : Qt::RightArrow);
+        fold->setAutoRaise(true);
+        form_->addRow(fold);
+        auto* group = new QWidget;
+        group->setObjectName(QStringLiteral("fixtureDetails"));
+        auto* rows = new QFormLayout(group);
+        rows->setContentsMargins(12, 0, 0, 0);
+        group->setVisible(fixtureDetailsExpanded_);
+        form_->addRow(group);
+        connect(fold, &QToolButton::toggled, this, [this, fold, group](bool on) {
+          fixtureDetailsExpanded_ = on;
+          fold->setArrowType(on ? Qt::DownArrow : Qt::RightArrow);
+          group->setVisible(on);
+        });
+        const auto words = [&](const char* name, const char* key, const std::string& now, const QString& label, const QString& tip) {
+          auto* edit = new QLineEdit(QString::fromStdString(now));
+          edit->setObjectName(QString::fromLatin1(name));
+          edit->setPlaceholderText(tr("未入力"));
+          edit->setToolTip(tip);
+          connect(edit, &QLineEdit::editingFinished, this, [this, id, edit, now, key = std::string(key)] {
+            const std::string next = edit->text().trimmed().toStdString();
+            if (next != now) emit fixtureEdited(id, QString::fromStdString(nlohmann::json{{key, next}}.dump()));
+          });
+          rows->addRow(label, edit);
+        };
+        const auto numbers = [&](const char* outlet, const doc::FixtureOutlet& now, const QString& label) {
+          auto* line = new QWidget;
+          auto* row = new QHBoxLayout(line);
+          row->setContentsMargins(0, 0, 0, 0);
+          const auto one = [&](const char* key, const std::optional<double>& value, const QString& lead, const QString& tip) {
+            const QString shown = value ? QString::number(*value, 'g', 10) : QString();
+            auto* edit = new QLineEdit(shown);
+            edit->setObjectName(QStringLiteral("fixture_%1_%2").arg(QString::fromLatin1(outlet), QString::fromLatin1(key)));
+            edit->setPlaceholderText(tr("未入力"));
+            edit->setToolTip(tip);
+            connect(edit, &QLineEdit::editingFinished, this, [this, id, edit, shown, outlet = std::string(outlet), key = std::string(key)] {
+              const QString text = edit->text().normalized(QString::NormalizationForm_KC).remove(QLatin1Char(',')).trimmed();
+              if (text == shown) return;
+              bool number = false;
+              const double v = text.toDouble(&number);
+              nlohmann::json change;
+              change[outlet][key] = text.isEmpty() ? nlohmann::json(nullptr) : number ? nlohmann::json(v) : nlohmann::json(text.toStdString());
+              emit fixtureEdited(id, QString::fromStdString(change.dump()));
+            });
+            row->addWidget(new QLabel(lead));
+            row->addWidget(edit, 1);
+          };
+          one("side_mm", now.side, tr("左右"), tr("器具の芯から mm。器具に向かって右が＋、左が −"));
+          one("back_mm", now.back, tr("背から"), tr("器具の背（壁側の面）から前へ mm"));
+          if (std::string(outlet) == "tap") one("height_mm", now.height, tr("高さ"), tr("床から mm"));
+          rows->addRow(label, line);
+        };
+        words("fixturePartNumber", "part_number", d.partNumber, tr("品番"), tr("注文する品番（衛生器具表に出ます）"));
+        words("fixtureAccessories", "accessories", d.accessories, tr("付属品・色"), tr("水栓金具・紙巻器・鏡・色など（衛生器具表に出ます）"));
+        numbers("tap", d.tap, tr("水栓・給水"));
+        numbers("drain", d.drain, tr("排水"));
+        words("fixturePositionSource", "position_source", d.positionSource, tr("位置の資料"), tr("位置を読んだ製品図・施工図の名前"));
       }
       QString about;
       if (info->product) {
@@ -2887,6 +3135,79 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       form_->addRow(label);
     }
   }
+  // Lane furniture1: a 造作: its sizes, its words (none given: 未入力), whether its wall needs 下地の補強, what does not fit.
+  if (const auto f = doc::isFurnishing(*o) ? doc::furnishingOf(document, id) : std::nullopt) {
+    const doc::FurnishingSpec& s = f->spec;
+    const doc::FurnishingKind* kind = doc::furnishingKind(s.kind);
+    form_->addRow(new QLabel(tr("<b>造作：%1　%2</b>").arg(QString::fromStdString(s.mark).toHtmlEscaped(), QString::fromStdString(kind->label).toHtmlEscaped())));
+    const auto send = [this, id](const std::string& key, const nlohmann::json& value) { emit furnishingEdited(id, QString::fromStdString(nlohmann::json{{key, value}}.dump())); };
+    const bool bar = s.kind == "hanger_pipe" || s.kind == "handrail", closet = s.kind == "closet", cabinet = s.kind == "entrance_storage" || s.kind == "washstand" || s.kind == "kitchen";
+    const auto size = [&](const char* key, const QString& label, double value, const QString& hint = QString()) {
+      auto* spin = lengthSpin(value);
+      spin->setObjectName(QStringLiteral("furnishing_") + QString::fromLatin1(key));
+      spin->setToolTip(hint);
+      connect(spin, &QDoubleSpinBox::editingFinished, this, [send, spin, value, k = std::string(key)] {
+        if (std::abs(spin->value() - value) > 1e-6) send(k, spin->value());
+      });
+      form_->addRow(label, spin);
+    };
+    size("width", tr("幅"), s.width, tr("壁に沿った長さ（真ん中はそのまま）"));
+    size("depth", closet ? tr("中段の奥行") : bar ? tr("壁から芯まで") : tr("奥行"), s.depth);
+    if (closet) {
+      size("middle", tr("中段の上端"), s.middle, tr("床から。0 で中段なし"));
+      size("height", tr("枕棚の上端"), s.height, tr("床から"));
+      size("upper_depth", tr("枕棚の奥行"), s.upperDepth, tr("0 で枕棚なし"));
+    } else {
+      if (cabinet || (s.kind == "shelf" && s.tiers > 1)) size("height", tr("高さ"), s.height);
+      size("mount", tr("取付高さ（%1）").arg(QString::fromStdString(kind->mountWord)), s.mount, tr("床の仕上げから"));
+    }
+    size("board", bar ? tr("径") : tr("板の厚さ"), s.board);
+    const auto count = [&](const char* key, const QString& label, int value) {
+      auto* spin = new QSpinBox;
+      spin->setObjectName(QStringLiteral("furnishing_") + QString::fromLatin1(key));
+      spin->setRange(0, 20);
+      spin->setValue(value);
+      connect(spin, &QSpinBox::editingFinished, this, [send, spin, value, k = std::string(key)] {
+        if (spin->value() != value) send(k, spin->value());
+      });
+      form_->addRow(label, spin);
+    };
+    if (cabinet || s.kind == "shelf") count("tiers", cabinet ? tr("中の棚板") : tr("棚板の枚数"), s.tiers);
+    if (cabinet) count("doors", tr("扉の枚数"), s.doors);
+    for (const auto& [key, label, value, hint] : std::vector<std::tuple<const char*, QString, std::string, QString>>{
+             {"mark", tr("符号"), s.mark, tr("造1 …")},
+             {"name", tr("図に書く名前"), s.name, QString::fromStdString(kind->label)},
+             {"material", tr("材料"), s.material, tr("未入力")},
+             {"finish", tr("仕上"), s.finish, tr("未入力")},
+             {"hardware", tr("金物"), s.hardware, tr("未入力")},
+             {"backing", tr("壁の下地の補強"), s.backing, f->needsBacking() ? tr("未入力（例：合板の厚さ）") : tr("ふつうは要らない種類")},
+             {"note", tr("備考"), s.note, QString()}}) {
+      auto* edit = new QLineEdit(QString::fromStdString(value));
+      edit->setObjectName(QStringLiteral("furnishing_") + QString::fromLatin1(key));
+      edit->setPlaceholderText(hint);
+      connect(edit, &QLineEdit::editingFinished, this, [send, edit, k = std::string(key), was = value] {
+        const std::string now = edit->text().trimmed().toStdString();
+        if (now != was) send(k, now);
+      });
+      form_->addRow(label, edit);
+    }
+    auto* backing = new QCheckBox(tr("展開図に下地の印を付ける"));
+    backing->setObjectName(QStringLiteral("furnishing_needs_backing"));
+    backing->setChecked(f->needsBacking());
+    connect(backing, &QCheckBox::toggled, this, [send](bool on) { send("needs_backing", on); });
+    form_->addRow(QString(), backing);
+    auto* refit = new QPushButton(tr("近くの壁に付け直す"));
+    refit->setObjectName(QStringLiteral("furnishing_refit"));
+    connect(refit, &QPushButton::clicked, this, [send] { send("refit", true); });
+    form_->addRow(QString(), refit);
+    QString about = f->roomName.empty() ? tr("室の外") : tr("室：%1").arg(QString::fromStdString(f->roomName));
+    if (s.guide) about += tr("\n寸法は既定（目安）のままです");
+    for (const std::string& p : f->problems) about += tr("\n要確認：%1").arg(QString::fromStdString(p));
+    auto* label = new QLabel(about);
+    label->setObjectName(QStringLiteral("furnishingAbout"));
+    label->setWordWrap(true);
+    form_->addRow(label);
+  }
   // Lane mep1 段 2: a run of a pipe or a cable: its system, size, place and slope (the drain's: 「1/100」), what it joins.
   if (doc::isPipeRun(*o)) {
     for (const doc::PipeRun& r : doc::pipeRunsIn(document)) {
@@ -2904,6 +3225,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
                {"size", tr("管径"), r.size, tr("例：75φ・20A")},
                {"place", tr("部位"), r.place, tr("例：床下・壁内・屋外埋設")},
                {"slope", tr("勾配"), r.slope, tr("排水は「1/100」の形（線の落差でも描ける）")}}) {
+        if (doc::isAirRun(r.system) && std::string(key) == "slope") continue;  // lane refcompare5
         auto* edit = new QLineEdit(QString::fromStdString(value));
         edit->setObjectName(QStringLiteral("pipeRun_") + QString::fromLatin1(key));
         edit->setPlaceholderText(hint);
@@ -3066,8 +3388,8 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         if (!fittings.is_object()) fittings = nlohmann::json::object();
       }
     }
-    // Door / window kinds, shown in the plan (cut) and on plan drawings. 外 = the side the
-    // opening was made from, 内 = the other side; left / right as seen from the side it opens to.
+    // Door / window kinds, shown in the plan (cut) and on plan drawings. 内 = into the room the door is for
+    // (lane housefix2); left / right as seen from the side it opens to.
     std::vector<std::pair<QString, std::string>> kinds;
     for (const auto& c : draw::fittingChoices()) kinds.emplace_back(QString::fromStdString(c.label), c.fitting);
     for (const doc::Modeler::OpeningInfo& op : *openings) {
@@ -3126,10 +3448,11 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       if (!ways.empty()) {
         auto* way = new QComboBox;
         way->setObjectName(QStringLiteral("openingWay%1").arg(index));
-        way->setToolTip(tr("開き方。外＝開口をあけた面の側、内＝反対側。左右は開く側から見て（引戸は開口をあけた面の側から見て）。"
+        const bool atFace = doc::OpeningSwing(modeler.document()).roomAtFace(id, op.id);  // lane housefix2: as the 建具表
+        way->setToolTip(tr("開き方。内開き・外開きは、その戸を使う室から見て（外壁の戸は屋内から）。左右は開く側から見て（引戸は開口をあけた面の側から見て）。"
                            "迷ったら「平面で」：扉の横にマウスを乗せると、その開き方を描きます"));
         for (const auto& c : ways) {
-          way->addItem(QString::fromStdString(c.label), QString::fromStdString(c.fitting));
+          way->addItem(QString::fromStdString(doc::swingWords(c.label, atFace)), QString::fromStdString(c.fitting));
           bool same = true;
           const nlohmann::json keys = nlohmann::json::parse(c.fitting);  // kept: a loop over a temporary's items would dangle
           for (const auto& [key, value] : keys.items())
@@ -3165,6 +3488,49 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       }
       row->setObjectName(QStringLiteral("opening%1").arg(index));
       // Its fitting's sizes (docs/157): the frame's face, a door leaf, the glass (3D and elevations).
+      // Lane slopewin1 (docs/lanes/slopewin1.md): the height at each end (a top edge along the roof, a triangle): shown for the
+      // opening taken alone, and wherever the two differ.
+      QWidget* topRow = nullptr;
+      if (std::abs(op.normal.Z()) < 1e-6 && (focusOpening_ > 0 || op.shape().raked())) {
+        topRow = new QWidget;
+        auto* th = new QHBoxLayout(topRow);
+        th->setContentsMargins(0, 0, 0, 0);
+        const double l0 = op.shape().leftHeight(), r0 = op.shape().rightHeight();
+        auto* l = lengthSpin(l0);
+        auto* r = lengthSpin(r0);
+        for (auto* spin : {l, r}) {
+          spin->setRange(0, 1e9);
+          spin->setEnabled(!o->locked);
+          spin->setToolTip(tr("開口の下端から上の辺までの高さ（開口を切った面から見た左・右）。違う値で上の辺が傾き、片側 0 で三角になります。"
+                              "3D・立面では、選んだ開口の上の角の緑のつまみを上下にドラッグしても変えられます"));
+          th->addWidget(spin);
+        }
+        l->setValue(l0), r->setValue(r0);
+        l->setPrefix(tr("左の高さ "));
+        r->setPrefix(tr("右の高さ "));
+        l->setObjectName(QStringLiteral("openingTopLeft%1").arg(index));
+        r->setObjectName(QStringLiteral("openingTopRight%1").arg(index));
+        const auto edited = [this, id, index, l, r, l0, r0] {
+          if (std::abs(l->value() - l0) > 1e-9 || std::abs(r->value() - r0) > 1e-9) emit openingTopEdited(id, index, l->value(), r->value());
+        };
+        connect(l, &QDoubleSpinBox::editingFinished, this, edited);
+        connect(r, &QDoubleSpinBox::editingFinished, this, edited);
+        auto* along = new QToolButton;
+        along->setObjectName(QStringLiteral("openingTopUnder%1").arg(index));
+        along->setText(tr("なり..."));
+        along->setEnabled(!o->locked);
+        along->setPopupMode(QToolButton::InstantPopup);
+        along->setToolTip(tr("上の辺を、上にある屋根・勾配天井と平行にします（高い側は今の高さのまま）。後で屋根を変えても付いては動きません"));
+        auto* menu = new QMenu(along);
+        connect(menu->addAction(tr("屋根なり")), &QAction::triggered, this, [this, id, index] { emit openingTopUnderRequested(id, index, QStringLiteral("roof")); });
+        connect(menu->addAction(tr("勾配天井なり")), &QAction::triggered, this, [this, id, index] { emit openingTopUnderRequested(id, index, QStringLiteral("ceiling")); });
+        const double high = op.height;
+        auto* level = menu->addAction(tr("水平にもどす"));
+        level->setEnabled(op.shape().raked());
+        connect(level, &QAction::triggered, this, [this, id, index, high] { emit openingTopEdited(id, index, high, high); });
+        along->setMenu(menu);
+        th->addWidget(along);
+      }
       auto* sizesRow = new QWidget;
       auto* sh = new QHBoxLayout(sizesRow);
       sh->setContentsMargins(0, 0, 0, 0);
@@ -3372,6 +3738,26 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       lh->addWidget(factor, 1);
       lh->addWidget(basis, 2);
       lh->addWidget(ventArea, 1);
+      // Lane reviewfix1: a door has panels and a frame: its glass is what lets the daylight in.
+      if (scheduled && scheduled->kind == "door" && !scheduled->inner) {
+        const double g0 = scheduled->glassM2;
+        auto* glass = new NumberSpinBox(NumberSpinBox::Kind::Plain);
+        glass->setObjectName(QStringLiteral("openingGlass%1").arg(index));
+        glass->setRange(-0.01, scheduled->width * scheduled->height / 1e6);
+        glass->setDecimals(2);
+        glass->setSingleStep(0.1);
+        glass->setSpecialValueText(tr("ガラス 未入力"));
+        glass->setPrefix(tr("ガラス "));
+        glass->setSuffix(QStringLiteral(" ㎡"));
+        glass->setValue(g0 >= 0 ? g0 : -0.01);
+        glass->setEnabled(markEdit->isEnabled());
+        glass->setToolTip(tr("扉のガラスの部分の面積。入れると、採光はこの面積で数えます（未入力は戸の全面）。一番下（未入力）で消します"));
+        connect(glass, &QDoubleSpinBox::editingFinished, this, [this, id, index, glass, g0] {
+          const double g = glass->value() < 0 ? -1.0 : glass->value();
+          if ((g < 0) != (g0 < 0) || (g >= 0 && std::abs(g - g0) > 0.0051)) emit openingGlassEdited(id, index, g);
+        });
+        lh->addWidget(glass, 1);
+      }
       // docs/213: a veranda 90 cm wide or more outside it (令 20 条 2 項: the worked-out factor x 0.7).
       auto* veranda = new QCheckBox(tr("縁側"));
       veranda->setObjectName(QStringLiteral("openingVeranda%1").arg(index));
@@ -3431,6 +3817,7 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
       lines->setContentsMargins(0, 0, 0, 0);
       lines->setSpacing(2);
       lines->addWidget(row);
+      if (topRow) lines->addWidget(topRow);  // lane slopewin1
       lines->addWidget(sizesRow);
       lines->addWidget(typeRow);
       lines->addWidget(tag);
@@ -3512,8 +3899,8 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
         if (same > 1) {
           auto* match = new QToolButton;
           match->setObjectName(QStringLiteral("openingMatchType"));
-          match->setText(tr("同じ符号（%1）のほか %2 個を、これと同じ大きさ・建具・品番にする").arg(QString::fromStdString(scheduled->mark)).arg(same - 1));
-          match->setToolTip(tr("建具表で同じ符号の開口（どの壁でも）が、この開口の幅・高さ・建具・品番になります。位置と腰高はそのまま。Ctrl+Z 1 回で戻せます"));
+          match->setText(tr("ほかの %1（%2 個）もこれに合わせる").arg(QString::fromStdString(scheduled->mark)).arg(same - 1));
+          match->setToolTip(tr("建具表で同じ符号のほかの開口（どの壁でも）が、この開口の幅・高さ・建具・品番になります。位置と腰高はそのまま。Ctrl+Z 1 回で戻せます"));
           match->setEnabled(markEdit->isEnabled());
           connect(match, &QToolButton::clicked, this, [this, id, index] { emit openingTypeMatched(id, index); });
           lines->addWidget(match);
@@ -3700,6 +4087,103 @@ void PropertiesPanel::rebuildForm(const doc::Modeler& modeler,
 
 // docs/lanes/smallfix4.md (A2-4): 「警報器の免除」: the equipment whose effective range stands in for the 住宅用防災警報器
 // here (the region's fire prevention ordinance), with the drawing it is read from. Stage 3 tells it and stays 要確認.
+// Lane guidefix1 (docs/lanes/guide2.md 不具合 12): rooms selected together: the finishes most rooms share, given to all of
+// them at once (set_room_finish with ids: one undo step). A field shows what they have when it is the same in all; where
+// they differ it is empty and says so, and stays as it is unless something is typed.
+void PropertiesPanel::addRoomsFinishRows(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection) {
+  if (selection.size() < 2) return;
+  std::vector<doc::RoomFinish> all;
+  bool locked = false;
+  for (const doc::ObjectId& id : selection) {
+    const doc::Object* o = modeler.document().find(id);
+    if (!o || !o->attributes.count("kind") || o->attributes.at("kind") != "room") return;
+    all.push_back(doc::roomFinishOf(*o));
+    locked = locked || o->locked;
+  }
+  auto* title = new QLabel(tr("<b>室 %1 つの仕上げ</b>").arg(selection.size()));
+  title->setObjectName(QStringLiteral("roomsTitle"));
+  form_->addRow(title);
+  auto* hint = new QLabel(tr("入れた欄だけ、選んだ室すべてに入ります。"));
+  hint->setWordWrap(true);
+  form_->addRow(hint);
+  const std::vector<doc::ObjectId> ids = selection;
+  const auto word = [&](const QString& label, const char* key, std::string doc::RoomFinish::*field, const QString& example) {
+    const bool same = std::all_of(all.begin(), all.end(), [&](const doc::RoomFinish& f) { return f.*field == all.front().*field; });
+    const QString before = same ? QString::fromStdString(all.front().*field) : QString();
+    auto* edit = new QLineEdit(before);
+    edit->setObjectName(QStringLiteral("roomsFinish_") + QLatin1String(key));
+    edit->setPlaceholderText(same ? example : tr("（室ごとに違う。入れると全部同じに）"));
+    edit->setMaxLength(60);
+    edit->setEnabled(!locked);
+    const QString k = QLatin1String(key);
+    connect(edit, &QLineEdit::editingFinished, this, [this, ids, edit, k, before] {
+      if (edit->text().trimmed() != before) emit roomsFinishEdited(ids, k, edit->text());
+    });
+    form_->addRow(label, edit);
+  };
+  word(tr("床"), "floor", &doc::RoomFinish::floor, tr("例：フローリング t12"));
+  word(tr("床の下地"), "floor_base", &doc::RoomFinish::floorBase, tr("例：構造用合板 t24"));
+  word(tr("巾木"), "skirting", &doc::RoomFinish::skirting, tr("例：木製 H60"));
+  word(tr("壁"), "wall", &doc::RoomFinish::wall, tr("例：PB t12.5 クロス貼り"));
+  word(tr("壁の下地"), "wall_base", &doc::RoomFinish::wallBase, tr("例：PB t12.5"));
+  word(tr("天井"), "ceiling", &doc::RoomFinish::ceiling, tr("例：PB t9.5 クロス貼り"));
+  word(tr("天井の下地"), "ceiling_base", &doc::RoomFinish::ceilingBase, tr("例：PB t9.5"));
+  word(tr("廻り縁"), "cornice", &doc::RoomFinish::cornice, tr("例：塩ビ製"));
+  word(tr("建具"), "fittings", &doc::RoomFinish::fittings, tr("例：木製フラッシュ戸 F☆☆☆☆"));
+  const bool same = std::all_of(all.begin(), all.end(), [&](const doc::RoomFinish& f) { return f.ceilingHeight == all.front().ceilingHeight; });
+  auto* height = new QLineEdit(same && all.front().ceilingHeight > 0 ? QString::number(all.front().ceilingHeight, 'g', 10) : QString());
+  height->setObjectName(QStringLiteral("roomsFinish_ceiling_height"));
+  height->setPlaceholderText(same ? tr("例：2400（mm）") : tr("（室ごとに違う。入れると全部同じに）"));
+  height->setToolTip(tr("床から天井まで（mm）"));
+  height->setEnabled(!locked);
+  const QString h0 = height->text();
+  connect(height, &QLineEdit::editingFinished, this, [this, ids, height, h0] {
+    const QString now = height->text().trimmed();
+    if (now == h0) return;
+    const auto mm = now.isEmpty() ? std::optional<double>(0.0) : units::parseLength(now.toStdString());
+    if (!mm) {
+      height->setText(h0);
+      return;
+    }
+    emit roomsFinishEdited(ids, QStringLiteral("ceiling_height"), QString::number(*mm, 'g', 10));
+  });
+  form_->addRow(tr("天井高"), height);
+  // Lane uxwalk1: the permit stage 3 selects every 居室 with no 換気の方式, and the panel of several rooms had no such row.
+  auto* vent = new QLabel(tr("<b>室 %1 つの 24 時間換気</b>").arg(selection.size()));
+  vent->setObjectName(QStringLiteral("roomsVentTitle"));
+  form_->addRow(vent);
+  const auto choice = [&](const QString& label, const char* key, std::initializer_list<std::pair<QString, QString>> items) {
+    std::vector<QString> now;
+    for (const doc::ObjectId& id : ids) {
+      const doc::Object* o = modeler.document().find(id);
+      const auto it = o->attributes.find("room_daylight");
+      const auto j = it == o->attributes.end() ? nlohmann::json() : nlohmann::json::parse(it->second, nullptr, false);
+      now.push_back(j.is_object() ? QString::fromStdString(j.value(key, std::string())) : QString());
+    }
+    const bool alike = std::all_of(now.begin(), now.end(), [&](const QString& v) { return v == now.front(); });
+    auto* box = new QComboBox;
+    box->setObjectName(QStringLiteral("rooms_") + QLatin1String(key));
+    box->addItem(alike ? tr("未入力") : tr("（室ごとに違う。選ぶと全部同じに）"), QString());
+    for (const auto& [text, value] : items) box->addItem(text, value);
+    if (alike) box->setCurrentIndex(std::max(0, box->findData(now.front())));
+    box->setEnabled(!locked);
+    const QString k = QLatin1String(key);
+    connect(box, qOverload<int>(&QComboBox::activated), this, [this, ids, box, k, alike, first = now.front()] {
+      const QString value = box->currentData().toString();
+      if ((!alike && !value.isEmpty()) || (alike && value != first)) emit roomsVentilationEdited(ids, k, value);
+    });
+    form_->addRow(label, box);
+  };
+  choice(tr("換気の方式"), "vent_method", {{tr("第一種（給気機＋排気機）"), QStringLiteral("type1")},
+                                           {tr("第二種（給気機＋排気口）"), QStringLiteral("type2")},
+                                           {tr("第三種（給気口＋排気機）"), QStringLiteral("type3")}});
+  choice(tr("天井裏等との空気圧"), "vent_pressure", {{tr("居室の空気圧を天井裏等以上にする"), QStringLiteral("positive")},
+                                                     {tr("イ：気密層・通気止めで区画"), QStringLiteral("airtight")},
+                                                     {tr("ロ：天井裏等の下地材を F☆☆☆ 以上"), QStringLiteral("f3star")}});
+  choice(tr("能力の確かめ方"), "vent_capacity", {{tr("全圧力損失を考慮した計算"), QStringLiteral("calculated")},
+                                                 {tr("明らかな場合（ただし書き）"), QStringLiteral("obvious")}});
+}
+
 void PropertiesPanel::addAlarmExemptionRows(const doc::Modeler& modeler, const doc::Object& o) {
   const auto given = o.attributes.find(doc::kHomeAlarmExemptionKey);
   const auto from = o.attributes.find(doc::kHomeAlarmExemptionSourceKey);

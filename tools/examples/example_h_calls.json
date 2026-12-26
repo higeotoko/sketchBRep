@@ -1,18 +1,5 @@
 [
  {
-  "tool": "ui_windows",
-  "args": {},
-  "stop_on_error": false
- },
- {
-  "tool": "ui_click",
-  "args": {
-   "window": "作業の復旧",
-   "widget": "#4"
-  },
-  "stop_on_error": false
- },
- {
   "tool": "create_grid",
   "args": {
    "origin": [
@@ -659,1621 +646,1073 @@
   "args": {}
  },
  {
-  "tool": "create_wall",
+  "tool": "layout_storey",
   "args": {
-   "points": [
-    [
-     7280,
-     7280
-    ],
-    [
-     7280,
-     0
-    ],
-    [
-     0,
-     0
-    ],
-    [
-     0,
-     7280
-    ],
-    [
-     2275,
-     7280
-    ]
-   ],
-   "type": "exterior_siding",
    "base": 630,
-   "height": 2940
-  },
-  "save": "wA"
- },
- {
-  "tool": "create_wall",
-  "args": {
-   "points": [
-    [
-     2275,
-     7280
-    ],
-    [
-     2275,
-     10010
-    ],
-    [
-     4550,
-     10010
-    ],
-    [
-     4550,
-     10920
-    ],
-    [
-     7280,
-     10920
-    ],
+   "height": 2940,
+   "exterior_type": "exterior_siding",
+   "interior_type": "interior_board",
+   "split_at": [
     [
      7280,
      7280
     ]
    ],
-   "type": "exterior_siding",
-   "base": 630,
-   "height": 2940
-  },
-  "save": "wB"
- },
- {
-  "tool": "create_wall",
-  "args": {
-   "points": [
-    [
-     3640,
-     0
-    ],
-    [
-     3640,
-     7280
-    ]
+   "walls": [
+    {
+     "points": [
+      [
+       4550,
+       4550
+      ],
+      [
+       4550,
+       5460
+      ]
+     ]
+    }
    ],
-   "type": "interior_board",
-   "base": 630,
-   "height": 2940
-  }
- },
- {
-  "tool": "create_wall",
-  "args": {
-   "points": [
-    [
-     3640,
-     7280
-    ],
-    [
-     7280,
-     7280
-    ]
-   ],
-   "type": "interior_board",
-   "base": 630,
-   "height": 2940
-  }
- },
- {
-  "tool": "create_wall",
-  "args": {
-   "points": [
-    [
-     0,
-     3640
-    ],
-    [
-     3640,
-     3640
-    ]
-   ],
-   "type": "interior_board",
-   "base": 630,
-   "height": 2940
-  }
- },
- {
-  "tool": "create_wall",
-  "args": {
-   "points": [
-    [
-     910,
-     0
-    ],
-    [
-     910,
-     3640
-    ]
-   ],
-   "type": "interior_board",
-   "base": 630,
-   "height": 2940
-  }
- },
- {
-  "tool": "create_wall",
-  "args": {
-   "points": [
-    [
-     0,
-     1820
-    ],
-    [
-     910,
-     1820
-    ]
-   ],
-   "type": "interior_board",
-   "base": 630,
-   "height": 2940
-  }
- },
- {
-  "tool": "create_wall",
-  "args": {
-   "points": [
-    [
-     2730,
-     3640
-    ],
-    [
-     2730,
-     6370
-    ]
-   ],
-   "type": "interior_board",
-   "base": 630,
-   "height": 2940
-  }
- },
- {
-  "tool": "create_wall",
-  "args": {
-   "points": [
-    [
-     0,
-     5460
-    ],
-    [
-     2730,
-     5460
-    ]
-   ],
-   "type": "interior_board",
-   "base": 630,
-   "height": 2940
-  }
- },
- {
-  "tool": "create_wall",
-  "args": {
-   "points": [
-    [
-     0,
-     6370
-    ],
-    [
-     2730,
-     6370
-    ]
-   ],
-   "type": "interior_board",
-   "base": 630,
-   "height": 2940
-  }
- },
- {
-  "tool": "create_wall",
-  "args": {
-   "points": [
-    [
-     3640,
-     4550
-    ],
-    [
-     7280,
-     4550
-    ]
-   ],
-   "type": "interior_board",
-   "base": 630,
-   "height": 2940
-  }
- },
- {
-  "tool": "create_wall",
-  "args": {
-   "points": [
-    [
-     4550,
-     4550
-    ],
-    [
-     4550,
-     5460
-    ]
-   ],
-   "type": "interior_board",
-   "base": 630,
-   "height": 2940
-  }
- },
- {
-  "tool": "create_wall",
-  "args": {
-   "points": [
-    [
-     5460,
-     7280
-    ],
-    [
-     5460,
-     10920
-    ]
-   ],
-   "type": "interior_board",
-   "base": 630,
-   "height": 2940
-  }
- },
- {
-  "tool": "create_wall",
-  "args": {
-   "points": [
-    [
-     5460,
-     9100
-    ],
-    [
-     7280,
-     9100
-    ]
-   ],
-   "type": "interior_board",
-   "base": 630,
-   "height": 2940
-  }
- },
- {
-  "tool": "create_wall",
-  "args": {
-   "points": [
-    [
-     4550,
-     8190
-    ],
-    [
-     4550,
-     10010
-    ]
-   ],
-   "type": "interior_board",
-   "base": 630,
-   "height": 2940
-  }
- },
- {
-  "tool": "create_wall",
-  "args": {
-   "points": [
-    [
-     4550,
-     8190
-    ],
-    [
-     5460,
-     8190
-    ]
-   ],
-   "type": "interior_board",
-   "base": 630,
-   "height": 2940
-  }
- },
- {
-  "tool": "create_wall",
-  "args": {
-   "points": [
-    [
-     0,
-     0
-    ],
-    [
-     0,
-     7280
-    ],
-    [
-     7280,
-     7280
-    ],
-    [
-     7280,
-     0
-    ],
-    [
-     0,
-     0
-    ]
-   ],
-   "type": "exterior_siding",
-   "base": 3570,
-   "height": 2806
-  },
-  "save": "w2"
- },
- {
-  "tool": "create_wall",
-  "args": {
-   "points": [
-    [
-     3640,
-     0
-    ],
-    [
-     3640,
-     7280
-    ]
-   ],
-   "type": "interior_board",
-   "base": 3570,
-   "height": 2806
-  }
- },
- {
-  "tool": "create_wall",
-  "args": {
-   "points": [
-    [
-     3640,
-     4550
-    ],
-    [
-     7280,
-     4550
-    ]
-   ],
-   "type": "interior_board",
-   "base": 3570,
-   "height": 2806
-  }
- },
- {
-  "tool": "create_wall",
-  "args": {
-   "points": [
-    [
-     0,
-     3640
-    ],
-    [
-     3640,
-     3640
-    ]
-   ],
-   "type": "interior_board",
-   "base": 3570,
-   "height": 2806
-  }
- },
- {
-  "tool": "create_wall",
-  "args": {
-   "points": [
-    [
-     910,
-     3640
-    ],
-    [
-     910,
-     5460
-    ]
-   ],
-   "type": "interior_board",
-   "base": 3570,
-   "height": 2806
-  }
- },
- {
-  "tool": "create_wall",
-  "args": {
-   "points": [
-    [
-     0,
-     5460
-    ],
-    [
-     2275,
-     5460
-    ]
-   ],
-   "type": "interior_board",
-   "base": 3570,
-   "height": 2806
-  }
- },
- {
-  "tool": "create_wall",
-  "args": {
-   "points": [
-    [
-     2275,
-     6370
-    ],
-    [
-     2275,
-     7280
-    ]
-   ],
-   "type": "interior_board",
-   "base": 3570,
-   "height": 2806
-  }
- },
- {
-  "tool": "create_wall",
-  "args": {
-   "points": [
-    [
-     1820,
-     3640
-    ],
-    [
-     1820,
-     4550
-    ],
-    [
-     2730,
-     4550
-    ],
-    [
-     2730,
-     3640
-    ]
-   ],
-   "type": "interior_board",
-   "base": 3570,
-   "height": 2806
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    1820,
-    0,
-    1630
-   ],
-   "sill": 0,
-   "sash": {
-    "frame": "ブリッジ枠",
-    "glass": 0,
-    "product": "lixil-thermos2h-sliding-zairai-terrace-16018"
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    5460,
-    0,
-    1630
-   ],
-   "sill": 0,
-   "sash": {
-    "frame": "ブリッジ枠",
-    "glass": 0,
-    "product": "lixil-thermos2h-sliding-zairai-terrace-16018"
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    7280,
-    3868,
-    1780.0
-   ],
-   "sill": 800,
-   "width": 1100,
-   "height": 700,
-   "fitting": {
-    "type": "window"
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    7280,
-    5915,
-    1630
-   ],
-   "sill": 0,
-   "sash": {
-    "product": "lixil-thermos2h-doors-zairai-back_door_mid_rail-07420",
-    "hand": "L",
-    "glass": 0
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    0,
-    5005,
-    2280.0
-   ],
-   "sill": 1300,
-   "sash": {
-    "frame": "ブリッジ枠",
-    "glass": 0,
-    "product": "lixil-thermos2h-sliding-zairai-mado-07407"
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    2957.5,
-    10010,
-    1630
-   ],
-   "sill": 0,
-   "sash": {
-    "product": "lixil-giesta2-k2-katabiraki-9242330",
-    "glass": 0
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    5005,
-    10920,
-    2280.0
-   ],
-   "sill": 1300,
-   "sash": {
-    "frame": "ブリッジ枠",
-    "glass": 0,
-    "product": "lixil-thermos2h-sliding-zairai-mado-06007"
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    7280,
-    8645,
-    2280.0
-   ],
-   "sill": 1300,
-   "sash": {
-    "frame": "ブリッジ枠",
-    "glass": 0,
-    "product": "lixil-thermos2h-sliding-zairai-mado-07407"
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    3185,
-    3640,
-    1630
-   ],
-   "sill": 0,
-   "width": 780,
-   "height": 2000,
-   "fitting": {
-    "type": "sliding_single"
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    910,
-    2730,
-    1630
-   ],
-   "sill": 0,
-   "width": 1650,
-   "height": 1800,
-   "fitting": {
-    "type": "sliding_double"
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    910,
-    910,
-    1630
-   ],
-   "sill": 0,
-   "width": 1650,
-   "height": 2000,
-   "fitting": {
-    "type": "none"
-   }
-  },
-  "save": "op_toko"
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    2730,
-    4095,
-    1630
-   ],
-   "sill": 0,
-   "sash": {
-    "product": "lixil-interior-rashissa-door-standard-hata-07720"
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    2730,
-    5915,
-    1630
-   ],
-   "sill": 0,
-   "sash": {
-    "product": "lixil-interior-rashissa-door-standard-hata-07720"
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    3640,
-    4095,
-    1630
-   ],
-   "sill": 0,
-   "sash": {
-    "product": "lixil-interior-rashissa-door-standard-hata-07720"
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    4095,
-    4550,
-    1630
-   ],
-   "sill": 0,
-   "width": 700,
-   "height": 2000,
-   "fitting": {
-    "type": "none"
-   }
-  },
-  "save": "op_kd"
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    5500,
-    4550,
-    1630
-   ],
-   "sill": 0,
-   "width": 1600,
-   "height": 2000,
-   "fitting": {
-    "type": "none"
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    5915,
-    7280,
-    1630
-   ],
-   "sill": 0,
-   "sash": {
-    "product": "lixil-interior-rashissa-door-standard-hata-07720"
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    5460,
-    7735,
-    1630
-   ],
-   "sill": 0,
-   "sash": {
-    "product": "lixil-interior-rashissa-door-standard-hata-07720"
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    5005,
-    8190,
-    1630
-   ],
-   "sill": 0,
-   "sash": {
-    "product": "lixil-interior-rashissa-door-standard-hata-07720"
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    6370,
-    9100,
-    1630
-   ],
-   "sill": 0,
-   "width": 700,
-   "height": 2000,
-   "fitting": {
-    "type": "folding"
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    0,
-    2775,
-    5220.0
-   ],
-   "sill": 1300,
-   "sash": {
-    "frame": "ブリッジ枠",
-    "glass": 0,
-    "product": "lixil-thermos2h-sliding-zairai-mado-15007"
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    0,
-    4550,
-    5220.0
-   ],
-   "sill": 1300,
-   "sash": {
-    "frame": "ブリッジ枠",
-    "glass": 0,
-    "product": "lixil-thermos2h-sliding-zairai-mado-06007"
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    6370,
-    7280,
-    5220.0
-   ],
-   "sill": 1300,
-   "sash": {
-    "frame": "ブリッジ枠",
-    "glass": 0,
-    "product": "lixil-thermos2h-sliding-zairai-mado-15007"
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    7280,
-    5460,
-    5220.0
-   ],
-   "sill": 1300,
-   "sash": {
-    "frame": "ブリッジ枠",
-    "glass": 0,
-    "product": "lixil-thermos2h-sliding-zairai-mado-15007"
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    7280,
-    2730,
-    5220.0
-   ],
-   "sill": 1300,
-   "sash": {
-    "frame": "ブリッジ枠",
-    "glass": 0,
-    "product": "lixil-thermos2h-sliding-zairai-mado-15007"
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    1820,
-    0,
-    5220.0
-   ],
-   "sill": 1300,
-   "sash": {
-    "frame": "ブリッジ枠",
-    "glass": 0,
-    "product": "lixil-thermos2h-sliding-zairai-mado-15007"
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    5460,
-    0,
-    4570
-   ],
-   "sill": 0,
-   "sash": {
-    "frame": "ブリッジ枠",
-    "glass": 0,
-    "product": "lixil-thermos2h-sliding-zairai-terrace-16018"
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    3185,
-    3640,
-    4570
-   ],
-   "sill": 0,
-   "sash": {
-    "product": "lixil-interior-rashissa-door-standard-hata-07720"
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    3640,
-    4095,
-    4570
-   ],
-   "sill": 0,
-   "sash": {
-    "product": "lixil-interior-rashissa-door-standard-hata-07720"
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    3640,
-    5005,
-    4570
-   ],
-   "sill": 0,
-   "sash": {
-    "product": "lixil-interior-rashissa-door-standard-hata-07720"
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    910,
-    5005,
-    4570
-   ],
-   "sill": 0,
-   "sash": {
-    "product": "lixil-interior-rashissa-door-standard-hata-07720"
-   }
-  }
- },
- {
-  "tool": "place_openings",
-  "args": {
-   "at": [
-    2275,
-    4550,
-    4570
-   ],
-   "sill": 0,
-   "width": 780,
-   "height": 2000,
-   "fitting": {
-    "type": "sliding_double"
-   }
-  }
- },
- {
-  "tool": "set_opening_no_fitting",
-  "args": {
-   "host": "$op_kd.host",
-   "no_fitting": true
-  }
- },
- {
-  "tool": "set_opening_no_fitting",
-  "args": {
-   "host": "$op_toko.host",
-   "no_fitting": true,
-   "openings": [
-    2
+   "rooms": [
+    {
+     "name": "和室6帖",
+     "use": "和室",
+     "at": [
+      2275,
+      1820
+     ],
+     "finish": {
+      "floor": "スタイロ畳 55",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "畳寄せ",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "木製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "dwelling",
+      "ventilation": "window"
+     },
+     "openings": [
+      {
+       "name": "和室 南 掃出し",
+       "side": "south",
+       "at": 1820,
+       "sill": 0,
+       "sash": {
+        "frame": "ブリッジ枠",
+        "glass": 0,
+        "product": "lixil-thermos2h-sliding-zairai-terrace-16018"
+       }
+      },
+      {
+       "name": "和室 入口",
+       "to": "玄関・ホール",
+       "at": 3185,
+       "sill": 0,
+       "width": 780,
+       "height": 2000,
+       "fitting": {
+        "type": "sliding_single"
+       }
+      }
+     ],
+     "rect": [
+      910,
+      0,
+      3640,
+      3640
+     ],
+     "ventilation": {
+      "fan_unit": "1階 第3種換気（トイレの排気機 80 m³/h）",
+      "fan_m3h": 80,
+      "method": "type3",
+      "air_pressure": "f3star",
+      "capacity": "obvious",
+      "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8）"
+     }
+    },
+    {
+     "name": "押入",
+     "use": "押入",
+     "at": [
+      455,
+      2730
+     ],
+     "finish": {
+      "floor": "合板",
+      "wall": "合板",
+      "ceiling": "合板",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "なし",
+      "wall_base": "なし",
+      "ceiling_base": "なし",
+      "cornice": "なし",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "押入",
+       "to": "和室6帖",
+       "at": 2730,
+       "sill": 0,
+       "width": 1650,
+       "height": 1800,
+       "fitting": {
+        "type": "sliding_double"
+       }
+      }
+     ],
+     "rect": [
+      0,
+      1820,
+      910,
+      3640
+     ]
+    },
+    {
+     "name": "床の間",
+     "use": "床の間",
+     "at": [
+      455,
+      910
+     ],
+     "finish": {
+      "floor": "銘木貼地板",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "雑巾摺り",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "床の間",
+       "to": "和室6帖",
+       "at": 910,
+       "sill": 0,
+       "width": 1650,
+       "height": 2000,
+       "fitting": {
+        "type": "none"
+       },
+       "no_fitting": true
+      }
+     ],
+     "rect": [
+      0,
+      0,
+      910,
+      1820
+     ]
+    },
+    {
+     "name": "納戸",
+     "use": "納戸",
+     "at": [
+      1365,
+      4550
+     ],
+     "finish": {
+      "floor": "フローリング",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "納戸 西",
+       "side": "west",
+       "at": 5005,
+       "sill": 1300,
+       "sash": {
+        "frame": "ブリッジ枠",
+        "glass": 0,
+        "product": "lixil-thermos2h-sliding-zairai-mado-07407"
+       }
+      },
+      {
+       "name": "納戸 入口",
+       "to": "玄関・ホール",
+       "at": 4095,
+       "sill": 0,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      }
+     ],
+     "rect": [
+      0,
+      3640,
+      2730,
+      5460
+     ]
+    },
+    {
+     "name": "物入",
+     "use": "物入",
+     "at": [
+      1365,
+      5915
+     ],
+     "finish": {
+      "floor": "フローリング",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "物入 入口",
+       "to": "玄関・ホール",
+       "at": 5915,
+       "sill": 0,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      }
+     ],
+     "rect": [
+      0,
+      5460,
+      2730,
+      6370
+     ]
+    },
+    {
+     "name": "食堂・居間",
+     "use": "居間・食事室",
+     "at": [
+      5460,
+      2275
+     ],
+     "finish": {
+      "floor": "フローリング",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "dwelling",
+      "ventilation": "window"
+     },
+     "openings": [
+      {
+       "name": "食堂・居間 南 掃出し",
+       "side": "south",
+       "at": 5460,
+       "sill": 0,
+       "sash": {
+        "frame": "ブリッジ枠",
+        "glass": 0,
+        "product": "lixil-thermos2h-sliding-zairai-terrace-16018"
+       }
+      },
+      {
+       "name": "食堂・居間 東 出窓",
+       "side": "east",
+       "at": 3868,
+       "sill": 800,
+       "width": 1100,
+       "height": 700,
+       "fitting": {
+        "type": "window"
+       }
+      },
+      {
+       "name": "食堂・居間 入口",
+       "to": "玄関・ホール",
+       "at": 4095,
+       "sill": 0,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      },
+      {
+       "name": "キッチン－食堂・居間（通り抜け）",
+       "to": "キッチン",
+       "at": 4095,
+       "sill": 0,
+       "width": 700,
+       "height": 2000,
+       "fitting": {
+        "type": "none"
+       },
+       "no_fitting": true
+      },
+      {
+       "name": "キッチン－食堂・居間（カウンター）",
+       "to": "キッチン",
+       "at": 5500,
+       "sill": 0,
+       "width": 1600,
+       "height": 2000,
+       "fitting": {
+        "type": "none"
+       },
+       "no_fitting": true
+      }
+     ],
+     "rect": [
+      3640,
+      0,
+      7280,
+      4550
+     ],
+     "ventilation": {
+      "fan_unit": "1階 第3種換気（トイレの排気機 80 m³/h）",
+      "fan_m3h": 80,
+      "method": "type3",
+      "air_pressure": "f3star",
+      "capacity": "obvious",
+      "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8）"
+     }
+    },
+    {
+     "name": "キッチン",
+     "use": "台所",
+     "at": [
+      5460,
+      6370
+     ],
+     "finish": {
+      "floor": "フローリング",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "勝手口",
+       "side": "east",
+       "at": 5915,
+       "sill": 0,
+       "sash": {
+        "product": "lixil-thermos2h-doors-zairai-back_door_mid_rail-07420",
+        "hand": "L",
+        "glass": 0
+       }
+      },
+      {
+       "name": "キッチン－洗面",
+       "to": "洗面脱衣室",
+       "at": 5915,
+       "sill": 0,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      }
+     ],
+     "rect": [
+      3640,
+      4550,
+      7280,
+      7280
+     ],
+     "ventilation": {
+      "whole_house": "include"
+     }
+    },
+    {
+     "name": "玄関・ホール",
+     "use": "玄関・廊下・階段",
+     "at": [
+      3185,
+      8190
+     ],
+     "finish": {
+      "floor": "フローリング",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "玄関",
+       "side": "north",
+       "at": 2957.5,
+       "sill": 0,
+       "sash": {
+        "product": "lixil-giesta2-k2-katabiraki-9242330",
+        "glass": 0
+       }
+      },
+      {
+       "name": "ホール－洗面",
+       "to": "洗面脱衣室",
+       "at": 7735,
+       "sill": 0,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      }
+     ],
+     "points": [
+      [
+       2730,
+       3640
+      ],
+      [
+       3640,
+       3640
+      ],
+      [
+       3640,
+       7280
+      ],
+      [
+       5460,
+       7280
+      ],
+      [
+       5460,
+       8190
+      ],
+      [
+       4550,
+       8190
+      ],
+      [
+       4550,
+       10010
+      ],
+      [
+       2275,
+       10010
+      ],
+      [
+       2275,
+       7280
+      ],
+      [
+       0,
+       7280
+      ],
+      [
+       0,
+       6370
+      ],
+      [
+       2730,
+       6370
+      ]
+     ]
+    },
+    {
+     "name": "洗面脱衣室",
+     "use": "洗面所",
+     "at": [
+      6370,
+      7735
+     ],
+     "finish": {
+      "floor": "塩ビ床材",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "ソフト巾木 H60",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": "equipment"
+     },
+     "openings": [
+      {
+       "name": "洗面 東",
+       "side": "east",
+       "at": 8645,
+       "sill": 1300,
+       "sash": {
+        "frame": "ブリッジ枠",
+        "glass": 0,
+        "product": "lixil-thermos2h-sliding-zairai-mado-07407"
+       }
+      }
+     ],
+     "rect": [
+      5460,
+      7280,
+      7280,
+      9100
+     ]
+    },
+    {
+     "name": "浴室",
+     "use": "浴室",
+     "at": [
+      6370,
+      10010
+     ],
+     "finish": {
+      "floor": "システムバス",
+      "wall": "システムバス",
+      "ceiling": "システムバス",
+      "ceiling_height": 2200,
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": "equipment"
+     },
+     "openings": [
+      {
+       "name": "浴室 入口",
+       "to": "洗面脱衣室",
+       "at": 6370,
+       "sill": 0,
+       "width": 700,
+       "height": 2000,
+       "fitting": {
+        "type": "folding"
+       }
+      }
+     ],
+     "rect": [
+      5460,
+      9100,
+      7280,
+      10920
+     ],
+     "ventilation": {
+      "fan_m3h": 100,
+      "fan_unit": "浴室換気乾燥暖房機（常時換気機能付）"
+     }
+    },
+    {
+     "name": "トイレ",
+     "use": "便所",
+     "at": [
+      5005,
+      9555
+     ],
+     "finish": {
+      "floor": "塩ビ床材",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "ソフト巾木 H60",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": "equipment"
+     },
+     "openings": [
+      {
+       "name": "トイレ 北",
+       "side": "north",
+       "at": 5005,
+       "sill": 1300,
+       "sash": {
+        "frame": "ブリッジ枠",
+        "glass": 0,
+        "product": "lixil-thermos2h-sliding-zairai-mado-06007"
+       }
+      },
+      {
+       "name": "トイレ 入口",
+       "to": "玄関・ホール",
+       "at": 5005,
+       "sill": 0,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      }
+     ],
+     "rect": [
+      4550,
+      8190,
+      5460,
+      10920
+     ]
+    }
    ]
-  }
- },
- {
-  "tool": "create_room",
-  "args": {
-   "at": [
-    2275,
-    1820
-   ],
-   "base": 630,
-   "name": "和室6帖"
   },
-  "save": "rWA"
+  "save": "l1"
  },
  {
-  "tool": "set_room_finish",
+  "tool": "layout_storey",
   "args": {
-   "id": "$rWA.id",
-   "use": "和室",
-   "floor": "スタイロ畳 55",
-   "wall": "ビニルクロス",
-   "ceiling": "ビニルクロス",
-   "ceiling_height": 2400,
-   "floor_base": "構造用合板 24mm",
-   "skirting": "畳寄せ",
-   "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm",
-   "cornice": "木製廻り縁",
-   "fittings": "木製建具"
-  }
- },
- {
-  "tool": "set_room_daylight",
-  "args": {
-   "id": "$rWA.id",
-   "kind": "dwelling",
-   "ventilation": "window"
-  }
- },
- {
-  "tool": "create_room",
-  "args": {
-   "at": [
-    455,
-    2730
-   ],
-   "base": 630,
-   "name": "押入"
-  },
-  "save": "rOSH"
- },
- {
-  "tool": "set_room_finish",
-  "args": {
-   "id": "$rOSH.id",
-   "use": "押入",
-   "floor": "合板",
-   "wall": "合板",
-   "ceiling": "合板",
-   "ceiling_height": 2400,
-   "floor_base": "構造用合板 24mm",
-   "skirting": "なし",
-   "wall_base": "なし",
-   "ceiling_base": "なし",
-   "cornice": "なし",
-   "fittings": "木製建具"
-  }
- },
- {
-  "tool": "set_room_daylight",
-  "args": {
-   "id": "$rOSH.id",
-   "kind": "none",
-   "ventilation": ""
-  }
- },
- {
-  "tool": "create_room",
-  "args": {
-   "at": [
-    455,
-    910
-   ],
-   "base": 630,
-   "name": "床の間"
-  },
-  "save": "rTOKO"
- },
- {
-  "tool": "set_room_finish",
-  "args": {
-   "id": "$rTOKO.id",
-   "use": "床の間",
-   "floor": "銘木貼地板",
-   "wall": "ビニルクロス",
-   "ceiling": "ビニルクロス",
-   "ceiling_height": 2400,
-   "floor_base": "構造用合板 24mm",
-   "skirting": "雑巾摺り",
-   "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm",
-   "cornice": "樹脂製廻り縁",
-   "fittings": "木製建具"
-  }
- },
- {
-  "tool": "set_room_daylight",
-  "args": {
-   "id": "$rTOKO.id",
-   "kind": "none",
-   "ventilation": ""
-  }
- },
- {
-  "tool": "create_room",
-  "args": {
-   "at": [
-    1365,
-    4550
-   ],
-   "base": 630,
-   "name": "納戸"
-  },
-  "save": "rNAN"
- },
- {
-  "tool": "set_room_finish",
-  "args": {
-   "id": "$rNAN.id",
-   "use": "納戸",
-   "floor": "フローリング",
-   "wall": "ビニルクロス",
-   "ceiling": "ビニルクロス",
-   "ceiling_height": 2400,
-   "floor_base": "構造用合板 24mm",
-   "skirting": "木製巾木",
-   "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm",
-   "cornice": "樹脂製廻り縁",
-   "fittings": "木製建具"
-  }
- },
- {
-  "tool": "set_room_daylight",
-  "args": {
-   "id": "$rNAN.id",
-   "kind": "none",
-   "ventilation": ""
-  }
- },
- {
-  "tool": "create_room",
-  "args": {
-   "at": [
-    1365,
-    5915
-   ],
-   "base": 630,
-   "name": "物入"
-  },
-  "save": "rMONO"
- },
- {
-  "tool": "set_room_finish",
-  "args": {
-   "id": "$rMONO.id",
-   "use": "物入",
-   "floor": "フローリング",
-   "wall": "ビニルクロス",
-   "ceiling": "ビニルクロス",
-   "ceiling_height": 2400,
-   "floor_base": "構造用合板 24mm",
-   "skirting": "木製巾木",
-   "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm",
-   "cornice": "樹脂製廻り縁",
-   "fittings": "木製建具"
-  }
- },
- {
-  "tool": "set_room_daylight",
-  "args": {
-   "id": "$rMONO.id",
-   "kind": "none",
-   "ventilation": ""
-  }
- },
- {
-  "tool": "create_room",
-  "args": {
-   "at": [
-    5460,
-    2275
-   ],
-   "base": 630,
-   "name": "食堂・居間"
-  },
-  "save": "rLD"
- },
- {
-  "tool": "set_room_finish",
-  "args": {
-   "id": "$rLD.id",
-   "use": "居間・食事室",
-   "floor": "フローリング",
-   "wall": "ビニルクロス",
-   "ceiling": "ビニルクロス",
-   "ceiling_height": 2400,
-   "floor_base": "構造用合板 24mm",
-   "skirting": "木製巾木",
-   "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm",
-   "cornice": "樹脂製廻り縁",
-   "fittings": "木製建具"
-  }
- },
- {
-  "tool": "set_room_daylight",
-  "args": {
-   "id": "$rLD.id",
-   "kind": "dwelling",
-   "ventilation": "window"
-  }
- },
- {
-  "tool": "create_room",
-  "args": {
-   "at": [
-    5460,
-    6370
-   ],
-   "base": 630,
-   "name": "キッチン"
-  },
-  "save": "rK"
- },
- {
-  "tool": "set_room_finish",
-  "args": {
-   "id": "$rK.id",
-   "use": "台所",
-   "floor": "フローリング",
-   "wall": "ビニルクロス",
-   "ceiling": "ビニルクロス",
-   "ceiling_height": 2400,
-   "floor_base": "構造用合板 24mm",
-   "skirting": "木製巾木",
-   "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm",
-   "cornice": "樹脂製廻り縁",
-   "fittings": "木製建具"
-  }
- },
- {
-  "tool": "set_room_daylight",
-  "args": {
-   "id": "$rK.id",
-   "kind": "none",
-   "ventilation": ""
-  }
- },
- {
-  "tool": "create_room",
-  "args": {
-   "at": [
-    3185,
-    8190
-   ],
-   "base": 630,
-   "name": "玄関・ホール"
-  },
-  "save": "rHALL"
- },
- {
-  "tool": "set_room_finish",
-  "args": {
-   "id": "$rHALL.id",
-   "use": "玄関・廊下・階段",
-   "floor": "フローリング",
-   "wall": "ビニルクロス",
-   "ceiling": "ビニルクロス",
-   "ceiling_height": 2400,
-   "floor_base": "構造用合板 24mm",
-   "skirting": "木製巾木",
-   "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm",
-   "cornice": "樹脂製廻り縁",
-   "fittings": "木製建具"
-  }
- },
- {
-  "tool": "set_room_daylight",
-  "args": {
-   "id": "$rHALL.id",
-   "kind": "none",
-   "ventilation": ""
-  }
- },
- {
-  "tool": "create_room",
-  "args": {
-   "at": [
-    6370,
-    7735
-   ],
-   "base": 630,
-   "name": "洗面脱衣室"
-  },
-  "save": "rSEN"
- },
- {
-  "tool": "set_room_finish",
-  "args": {
-   "id": "$rSEN.id",
-   "use": "洗面所",
-   "floor": "塩ビ床材",
-   "wall": "ビニルクロス",
-   "ceiling": "ビニルクロス",
-   "ceiling_height": 2400,
-   "floor_base": "構造用合板 24mm",
-   "skirting": "ソフト巾木 H60",
-   "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm",
-   "cornice": "樹脂製廻り縁",
-   "fittings": "木製建具"
-  }
- },
- {
-  "tool": "set_room_daylight",
-  "args": {
-   "id": "$rSEN.id",
-   "kind": "none",
-   "ventilation": "equipment"
-  }
- },
- {
-  "tool": "create_room",
-  "args": {
-   "at": [
-    6370,
-    10010
-   ],
-   "base": 630,
-   "name": "浴室"
-  },
-  "save": "rBATH"
- },
- {
-  "tool": "set_room_finish",
-  "args": {
-   "id": "$rBATH.id",
-   "use": "浴室",
-   "floor": "システムバス",
-   "wall": "システムバス",
-   "ceiling": "システムバス",
-   "ceiling_height": 2200,
-   "fittings": "木製建具"
-  }
- },
- {
-  "tool": "set_room_daylight",
-  "args": {
-   "id": "$rBATH.id",
-   "kind": "none",
-   "ventilation": "equipment"
-  }
- },
- {
-  "tool": "create_room",
-  "args": {
-   "at": [
-    5005,
-    9555
-   ],
-   "base": 630,
-   "name": "トイレ"
-  },
-  "save": "rWC1"
- },
- {
-  "tool": "set_room_finish",
-  "args": {
-   "id": "$rWC1.id",
-   "use": "便所",
-   "floor": "塩ビ床材",
-   "wall": "ビニルクロス",
-   "ceiling": "ビニルクロス",
-   "ceiling_height": 2400,
-   "floor_base": "構造用合板 24mm",
-   "skirting": "ソフト巾木 H60",
-   "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm",
-   "cornice": "樹脂製廻り縁",
-   "fittings": "木製建具"
-  }
- },
- {
-  "tool": "set_room_daylight",
-  "args": {
-   "id": "$rWC1.id",
-   "kind": "none",
-   "ventilation": "equipment"
-  }
- },
- {
-  "tool": "create_room",
-  "args": {
-   "at": [
-    1820,
-    1820
-   ],
    "base": 3570,
-   "name": "洋室②8帖"
-  },
-  "save": "rYO2"
- },
- {
-  "tool": "set_room_finish",
-  "args": {
-   "id": "$rYO2.id",
-   "use": "寝室",
-   "floor": "フローリング",
-   "wall": "ビニルクロス",
-   "ceiling": "ビニルクロス",
-   "ceiling_height": 2400,
-   "floor_base": "構造用合板 24mm",
-   "skirting": "木製巾木",
-   "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm",
-   "cornice": "樹脂製廻り縁",
-   "fittings": "木製建具"
-  }
- },
- {
-  "tool": "set_room_daylight",
-  "args": {
-   "id": "$rYO2.id",
-   "kind": "dwelling",
-   "ventilation": "window"
-  }
- },
- {
-  "tool": "create_room",
-  "args": {
-   "at": [
-    5460,
-    2275
+   "height": 2806,
+   "exterior_type": "exterior_siding",
+   "interior_type": "interior_board",
+   "walls": [
+    {
+     "points": [
+      [
+       910,
+       5460
+      ],
+      [
+       2275,
+       5460
+      ]
+     ]
+    },
+    {
+     "points": [
+      [
+       2275,
+       6370
+      ],
+      [
+       2275,
+       7280
+      ]
+     ]
+    }
    ],
-   "base": 3570,
-   "name": "主寝室10帖"
+   "rooms": [
+    {
+     "name": "洋室②8帖",
+     "use": "寝室",
+     "at": [
+      1820,
+      1820
+     ],
+     "finish": {
+      "floor": "フローリング",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "dwelling",
+      "ventilation": "window"
+     },
+     "openings": [
+      {
+       "name": "洋室② 西",
+       "side": "west",
+       "at": 2775,
+       "sill": 1300,
+       "sash": {
+        "frame": "ブリッジ枠",
+        "glass": 0,
+        "product": "lixil-thermos2h-sliding-zairai-mado-15007"
+       }
+      },
+      {
+       "name": "洋室② 南",
+       "side": "south",
+       "at": 1820,
+       "sill": 1300,
+       "sash": {
+        "frame": "ブリッジ枠",
+        "glass": 0,
+        "product": "lixil-thermos2h-sliding-zairai-mado-15007"
+       }
+      },
+      {
+       "name": "洋室② 入口",
+       "to": "ホール",
+       "at": 3185,
+       "sill": 0,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      }
+     ],
+     "rect": [
+      0,
+      0,
+      3640,
+      3640
+     ],
+     "ventilation": {
+      "fan_unit": "2階 第3種換気（トイレの排気機 75 m³/h）",
+      "fan_m3h": 75,
+      "method": "type3",
+      "air_pressure": "f3star",
+      "capacity": "obvious",
+      "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8）"
+     }
+    },
+    {
+     "name": "主寝室10帖",
+     "use": "寝室",
+     "at": [
+      5460,
+      2275
+     ],
+     "finish": {
+      "floor": "フローリング",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "dwelling",
+      "ventilation": "window"
+     },
+     "openings": [
+      {
+       "name": "主寝室 東",
+       "side": "east",
+       "at": 2730,
+       "sill": 1300,
+       "sash": {
+        "frame": "ブリッジ枠",
+        "glass": 0,
+        "product": "lixil-thermos2h-sliding-zairai-mado-15007"
+       }
+      },
+      {
+       "name": "主寝室 南 掃出し",
+       "side": "south",
+       "at": 5460,
+       "sill": 0,
+       "sash": {
+        "frame": "ブリッジ枠",
+        "glass": 0,
+        "product": "lixil-thermos2h-sliding-zairai-terrace-16018"
+       }
+      },
+      {
+       "name": "主寝室 入口",
+       "to": "ホール",
+       "at": 4095,
+       "sill": 0,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      }
+     ],
+     "rect": [
+      3640,
+      0,
+      7280,
+      4550
+     ],
+     "ventilation": {
+      "fan_unit": "2階 第3種換気（トイレの排気機 75 m³/h）",
+      "fan_m3h": 75,
+      "method": "type3",
+      "air_pressure": "f3star",
+      "capacity": "obvious",
+      "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8）"
+     }
+    },
+    {
+     "name": "洋室①6帖",
+     "use": "寝室",
+     "at": [
+      5460,
+      5915
+     ],
+     "finish": {
+      "floor": "フローリング",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "dwelling",
+      "ventilation": "window"
+     },
+     "openings": [
+      {
+       "name": "洋室① 北",
+       "side": "north",
+       "at": 6370,
+       "sill": 1300,
+       "sash": {
+        "frame": "ブリッジ枠",
+        "glass": 0,
+        "product": "lixil-thermos2h-sliding-zairai-mado-15007"
+       }
+      },
+      {
+       "name": "洋室① 東",
+       "side": "east",
+       "at": 5460,
+       "sill": 1300,
+       "sash": {
+        "frame": "ブリッジ枠",
+        "glass": 0,
+        "product": "lixil-thermos2h-sliding-zairai-mado-15007"
+       }
+      },
+      {
+       "name": "洋室① 入口",
+       "to": "ホール",
+       "at": 5005,
+       "sill": 0,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      }
+     ],
+     "rect": [
+      3640,
+      4550,
+      7280,
+      7280
+     ],
+     "ventilation": {
+      "fan_unit": "2階 第3種換気（トイレの排気機 75 m³/h）",
+      "fan_m3h": 75,
+      "method": "type3",
+      "air_pressure": "f3star",
+      "capacity": "obvious",
+      "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8）"
+     }
+    },
+    {
+     "name": "トイレ",
+     "use": "便所",
+     "at": [
+      455,
+      4550
+     ],
+     "finish": {
+      "floor": "塩ビ床材",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "ソフト巾木 H60",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": "equipment"
+     },
+     "openings": [
+      {
+       "name": "トイレ（2階）西",
+       "side": "west",
+       "at": 4550,
+       "sill": 1300,
+       "sash": {
+        "frame": "ブリッジ枠",
+        "glass": 0,
+        "product": "lixil-thermos2h-sliding-zairai-mado-06007"
+       }
+      },
+      {
+       "name": "トイレ（2階）入口",
+       "to": "ホール",
+       "at": 5005,
+       "sill": 0,
+       "sash": {
+        "product": "lixil-interior-rashissa-door-standard-hata-07720"
+       }
+      }
+     ],
+     "rect": [
+      0,
+      3640,
+      910,
+      5460
+     ]
+    },
+    {
+     "name": "物入",
+     "use": "物入",
+     "at": [
+      2275,
+      4095
+     ],
+     "finish": {
+      "floor": "フローリング",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [
+      {
+       "name": "物入（2階）",
+       "to": "ホール",
+       "at": 2275,
+       "sill": 0,
+       "width": 780,
+       "height": 2000,
+       "fitting": {
+        "type": "sliding_double"
+       }
+      }
+     ],
+     "rect": [
+      1820,
+      3640,
+      2730,
+      4550
+     ]
+    },
+    {
+     "name": "ホール",
+     "use": "廊下・階段",
+     "at": [
+      3185,
+      5915
+     ],
+     "finish": {
+      "floor": "フローリング",
+      "wall": "ビニルクロス",
+      "ceiling": "ビニルクロス",
+      "ceiling_height": 2400,
+      "floor_base": "構造用合板 24mm",
+      "skirting": "木製巾木",
+      "wall_base": "プラスターボード 12.5mm",
+      "ceiling_base": "プラスターボード 9.5mm",
+      "cornice": "樹脂製廻り縁",
+      "fittings": "木製建具"
+     },
+     "daylight": {
+      "kind": "none",
+      "ventilation": ""
+     },
+     "openings": [],
+     "points": [
+      [
+       910,
+       3640
+      ],
+      [
+       1820,
+       3640
+      ],
+      [
+       1820,
+       4550
+      ],
+      [
+       2730,
+       4550
+      ],
+      [
+       2730,
+       3640
+      ],
+      [
+       3640,
+       3640
+      ],
+      [
+       3640,
+       7280
+      ],
+      [
+       0,
+       7280
+      ],
+      [
+       0,
+       5460
+      ],
+      [
+       910,
+       5460
+      ]
+     ]
+    }
+   ]
   },
-  "save": "rMAS"
- },
- {
-  "tool": "set_room_finish",
-  "args": {
-   "id": "$rMAS.id",
-   "use": "寝室",
-   "floor": "フローリング",
-   "wall": "ビニルクロス",
-   "ceiling": "ビニルクロス",
-   "ceiling_height": 2400,
-   "floor_base": "構造用合板 24mm",
-   "skirting": "木製巾木",
-   "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm",
-   "cornice": "樹脂製廻り縁",
-   "fittings": "木製建具"
-  }
- },
- {
-  "tool": "set_room_daylight",
-  "args": {
-   "id": "$rMAS.id",
-   "kind": "dwelling",
-   "ventilation": "window"
-  }
- },
- {
-  "tool": "create_room",
-  "args": {
-   "at": [
-    5460,
-    5915
-   ],
-   "base": 3570,
-   "name": "洋室①6帖"
-  },
-  "save": "rYO1"
- },
- {
-  "tool": "set_room_finish",
-  "args": {
-   "id": "$rYO1.id",
-   "use": "寝室",
-   "floor": "フローリング",
-   "wall": "ビニルクロス",
-   "ceiling": "ビニルクロス",
-   "ceiling_height": 2400,
-   "floor_base": "構造用合板 24mm",
-   "skirting": "木製巾木",
-   "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm",
-   "cornice": "樹脂製廻り縁",
-   "fittings": "木製建具"
-  }
- },
- {
-  "tool": "set_room_daylight",
-  "args": {
-   "id": "$rYO1.id",
-   "kind": "dwelling",
-   "ventilation": "window"
-  }
- },
- {
-  "tool": "create_room",
-  "args": {
-   "at": [
-    455,
-    4550
-   ],
-   "base": 3570,
-   "name": "トイレ"
-  },
-  "save": "rWC2"
- },
- {
-  "tool": "set_room_finish",
-  "args": {
-   "id": "$rWC2.id",
-   "use": "便所",
-   "floor": "塩ビ床材",
-   "wall": "ビニルクロス",
-   "ceiling": "ビニルクロス",
-   "ceiling_height": 2400,
-   "floor_base": "構造用合板 24mm",
-   "skirting": "ソフト巾木 H60",
-   "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm",
-   "cornice": "樹脂製廻り縁",
-   "fittings": "木製建具"
-  }
- },
- {
-  "tool": "set_room_daylight",
-  "args": {
-   "id": "$rWC2.id",
-   "kind": "none",
-   "ventilation": "equipment"
-  }
- },
- {
-  "tool": "create_room",
-  "args": {
-   "at": [
-    2275,
-    4095
-   ],
-   "base": 3570,
-   "name": "物入"
-  },
-  "save": "rMONO2"
- },
- {
-  "tool": "set_room_finish",
-  "args": {
-   "id": "$rMONO2.id",
-   "use": "物入",
-   "floor": "フローリング",
-   "wall": "ビニルクロス",
-   "ceiling": "ビニルクロス",
-   "ceiling_height": 2400,
-   "floor_base": "構造用合板 24mm",
-   "skirting": "木製巾木",
-   "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm",
-   "cornice": "樹脂製廻り縁",
-   "fittings": "木製建具"
-  }
- },
- {
-  "tool": "set_room_daylight",
-  "args": {
-   "id": "$rMONO2.id",
-   "kind": "none",
-   "ventilation": ""
-  }
- },
- {
-  "tool": "create_room",
-  "args": {
-   "at": [
-    3185,
-    5915
-   ],
-   "base": 3570,
-   "name": "ホール"
-  },
-  "save": "rHALL2"
- },
- {
-  "tool": "set_room_finish",
-  "args": {
-   "id": "$rHALL2.id",
-   "use": "廊下・階段",
-   "floor": "フローリング",
-   "wall": "ビニルクロス",
-   "ceiling": "ビニルクロス",
-   "ceiling_height": 2400,
-   "floor_base": "構造用合板 24mm",
-   "skirting": "木製巾木",
-   "wall_base": "プラスターボード 12.5mm",
-   "ceiling_base": "プラスターボード 9.5mm",
-   "cornice": "樹脂製廻り縁",
-   "fittings": "木製建具"
-  }
- },
- {
-  "tool": "set_room_daylight",
-  "args": {
-   "id": "$rHALL2.id",
-   "kind": "none",
-   "ventilation": ""
-  }
+  "save": "l2"
  },
  {
   "tool": "create_stair",
@@ -2392,11 +1831,11 @@
   "args": {
    "roof": "$roof1.id",
    "walls": [
-    "$wB.ids.0",
-    "$wB.ids.1",
-    "$wB.ids.2",
-    "$wB.ids.3",
-    "$wB.ids.4"
+    "$l1.walls.0.ids.2",
+    "$l1.walls.0.ids.3",
+    "$l1.walls.0.ids.4",
+    "$l1.walls.0.ids.5",
+    "$l1.walls.0.ids.6"
    ]
   }
  },
@@ -2420,7 +1859,7 @@
  {
   "tool": "create_balcony",
   "args": {
-   "host": "$w2.ids.3",
+   "host": "$l2.walls.0.ids.3",
    "at": [
     5460,
     -455
@@ -3495,19 +2934,19 @@
      }
     ],
     "opening_hosts": [
-     "$wA.ids.0",
-     "$wA.ids.1",
-     "$wA.ids.2",
-     "$wA.ids.3",
-     "$wB.ids.0",
-     "$wB.ids.1",
-     "$wB.ids.2",
-     "$wB.ids.3",
-     "$wB.ids.4",
-     "$w2.ids.0",
-     "$w2.ids.1",
-     "$w2.ids.2",
-     "$w2.ids.3"
+     "$l1.walls.0.ids.7",
+     "$l1.walls.0.ids.8",
+     "$l1.walls.0.ids.0",
+     "$l1.walls.0.ids.1",
+     "$l1.walls.0.ids.2",
+     "$l1.walls.0.ids.3",
+     "$l1.walls.0.ids.4",
+     "$l1.walls.0.ids.5",
+     "$l1.walls.0.ids.6",
+     "$l2.walls.0.ids.0",
+     "$l2.walls.0.ids.1",
+     "$l2.walls.0.ids.2",
+     "$l2.walls.0.ids.3"
     ],
     "omit_columns_in_openings": true
    },
@@ -4578,19 +4017,19 @@
      }
     ],
     "opening_hosts": [
-     "$wA.ids.0",
-     "$wA.ids.1",
-     "$wA.ids.2",
-     "$wA.ids.3",
-     "$wB.ids.0",
-     "$wB.ids.1",
-     "$wB.ids.2",
-     "$wB.ids.3",
-     "$wB.ids.4",
-     "$w2.ids.0",
-     "$w2.ids.1",
-     "$w2.ids.2",
-     "$w2.ids.3"
+     "$l1.walls.0.ids.7",
+     "$l1.walls.0.ids.8",
+     "$l1.walls.0.ids.0",
+     "$l1.walls.0.ids.1",
+     "$l1.walls.0.ids.2",
+     "$l1.walls.0.ids.3",
+     "$l1.walls.0.ids.4",
+     "$l1.walls.0.ids.5",
+     "$l1.walls.0.ids.6",
+     "$l2.walls.0.ids.0",
+     "$l2.walls.0.ids.1",
+     "$l2.walls.0.ids.2",
+     "$l2.walls.0.ids.3"
     ],
     "omit_columns_in_openings": true
    },
@@ -4633,6 +4072,30 @@
   "args": {
    "outline": "$site.id",
    "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-4 配置図の敷地の形（横浜に置いた架空の敷地）"
+  }
+ },
+ {
+  "tool": "set_site_markers",
+  "args": {
+   "points": [
+    {
+     "point": 1,
+     "marker": "concrete"
+    },
+    {
+     "point": 2,
+     "marker": "concrete"
+    },
+    {
+     "point": 3,
+     "marker": "metal"
+    },
+    {
+     "point": 4,
+     "marker": "metal"
+    }
+   ],
+   "source": "架空の測量（例題H の敷地の決め）"
   }
  },
  {
@@ -4681,8 +4144,8 @@
     "height_mm": 2100,
     "distance_mm": 2500,
     "side": "above",
-    "place": "南の隣地との境",
-    "measure": "none"
+    "measure": "none",
+    "place": "南の隣地との境"
    },
    "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-4 配置図（南の隣地 −1,600・−1,700）"
   }
@@ -4853,48 +4316,10 @@
      400
     ]
    ],
-   "datum_z": -400
+   "datum_z": -400,
+   "building": "$frame.frame",
+   "confirm_building_placement": true
   }
- },
- {
-  "tool": "select",
-  "args": {
-   "ids": []
-  },
-  "stop_on_error": false
- },
- {
-  "tool": "ui_trigger",
-  "args": {
-   "action": "siteGroundAction"
-  },
-  "stop_on_error": false
- },
- {
-  "tool": "ui_set",
-  "args": {
-   "window": "建物の接地外周・高さ",
-   "widget": "siteGroundBuilding",
-   "value": "$frame.frame"
-  },
-  "stop_on_error": false
- },
- {
-  "tool": "ui_set",
-  "args": {
-   "window": "建物の接地外周・高さ",
-   "widget": "siteGroundConfirmPlacement",
-   "value": true
-  },
-  "stop_on_error": false
- },
- {
-  "tool": "ui_click",
-  "args": {
-   "window": "建物の接地外周・高さ",
-   "widget": "OK"
-  },
-  "stop_on_error": false
  },
  {
   "tool": "set_site_drainage",
@@ -4963,6 +4388,30 @@
       -1900
      ],
      "name": "雨水浸透桝3"
+    },
+    {
+     "kind": "downspout",
+     "at": [
+      -100,
+      -100
+     ],
+     "name": "1"
+    },
+    {
+     "kind": "downspout",
+     "at": [
+      7380,
+      -100
+     ],
+     "name": "2"
+    },
+    {
+     "kind": "downspout",
+     "at": [
+      7380,
+      11020
+     ],
+     "name": "3"
     }
    ],
    "routes": [
@@ -5025,6 +4474,7 @@
     }
    ],
    "no_retaining_wall": true,
+   "rain_outlet": "敷地内浸透（雨水浸透桝 3 か所）",
    "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-4 配置図・0-13 設備平面図（位置は目視）"
   }
  },
@@ -5035,8 +4485,8 @@
     {
      "points": [
       [
-       -1860,
-       12400
+       4550,
+       12342
       ],
       [
        9140,
@@ -5049,7 +4499,7 @@
      "wall_height_mm": 400,
      "fence_height_mm": 1500,
      "name": "北 フェンス",
-     "note": "既存 CB 2 段の上に H1,500 を新設"
+     "note": "既存 CB 2 段の上に H1,500 を新設。西は玄関の段と駐車場の口（塀なし）"
     },
     {
      "points": [
@@ -5066,7 +4516,7 @@
      "status": "remove",
      "wall_height_mm": 1600,
      "name": "北 既存 CB 8 段",
-     "note": "現況 CB 8 段 H=1,600（現行基準に不適合）。完了までに撤去"
+     "note": "現況 CB 8 段 H=1,600（現行基準に不適合）。完了までに撤去（玄関の段と駐車場の口の所は下の 2 段も）"
     },
     {
      "points": [
@@ -5087,6 +4537,93 @@
     }
    ],
    "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-4 配置図・0-7 西側立面図"
+  }
+ },
+ {
+  "tool": "set_site_passage",
+  "args": {
+   "passages": [
+    {
+     "points": [
+      [
+       2957.5,
+       10106
+      ],
+      [
+       2957.5,
+       12356
+      ]
+     ],
+     "width_mm": 1000,
+     "to": "road",
+     "note": "玄関ポーチと段を通る"
+    }
+   ],
+   "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-4 配置図（ポーチ・段の位置）。有効幅は例題の作り"
+  }
+ },
+ {
+  "tool": "set_exterior_works",
+  "args": {
+   "works": [
+    {
+     "kind": "parking",
+     "points": [
+      [
+       -1860,
+       7280
+      ],
+      [
+       2275,
+       7280
+      ],
+      [
+       2275,
+       12362
+      ],
+      [
+       -1860,
+       12400
+      ]
+     ],
+     "status": "new",
+     "cars": 1,
+     "finish": "コンクリート直押え（例題の作り）",
+     "thickness_mm": 120,
+     "name": "駐車場スペース",
+     "note": "道路と同じ高さ（±0）"
+    },
+    {
+     "kind": "approach",
+     "points": [
+      [
+       2275,
+       10920
+      ],
+      [
+       4550,
+       10920
+      ],
+      [
+       4550,
+       12342
+      ],
+      [
+       2275,
+       12362
+      ]
+     ],
+     "status": "new",
+     "finish": "300角磁器タイル（例題の作り）",
+     "name": "玄関の段",
+     "note": "道路 ±0 から建物の周り +400 へ上がる。段の数・寸法は未入力"
+    }
+   ],
+   "none": [
+    "gate",
+    "gate_post"
+   ],
+   "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-4 配置図（位置は目視）"
   }
  },
  {
@@ -5418,573 +4955,448 @@
  {
   "tool": "place_device",
   "args": {
-   "kind": "heat_detector",
-   "position": [
-    4455,
-    6080,
-    2980
-   ],
-   "mount": "ceiling"
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "smoke_detector",
-   "position": [
-    2210,
-    1200,
-    2980
-   ],
-   "mount": "ceiling"
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "smoke_detector",
-   "position": [
-    5490,
-    6540,
-    5920
-   ],
-   "mount": "ceiling"
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "smoke_detector",
-   "position": [
-    1810,
-    1400,
-    5920
-   ],
-   "mount": "ceiling"
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "smoke_detector",
-   "position": [
-    5450,
-    1400,
-    5920
-   ],
-   "mount": "ceiling"
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "smoke_detector",
-   "position": [
-    3010,
-    6400,
-    5920
-   ],
-   "mount": "ceiling"
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "cooking_appliance",
-   "position": [
-    6680,
-    4900,
-    1480
-   ],
-   "note": "ガスこんろ 都市ガス13A（熊本 0-6：Q＝8.6）"
-  },
-  "save": "stove"
- },
- {
-  "tool": "change_device",
-  "args": {
-   "id": "$stove.id",
-   "fuel": "city_gas",
-   "heat": 8.6
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "range_hood",
-   "position": [
-    6680,
-    4800,
-    2730
-   ],
-   "airflow": [
-    1,
-    0
-   ],
-   "note": "FL+2100"
-  },
-  "save": "hood"
- },
- {
-  "tool": "change_device",
-  "args": {
-   "id": "$hood.id",
-   "hood": "i",
-   "flow_m3h": 611.0,
-   "flow_source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-6（設置換気扇 611.0 m³/h。製品は熊本で ○○○-△△）"
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "supply_vent",
-   "position": [
-    3400,
-    150,
-    2730
-   ],
-   "airflow": [
-    0,
-    1
-   ],
-   "note": "100φ"
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "supply_vent",
-   "position": [
-    7130,
-    1090,
-    2730
-   ],
-   "airflow": [
-    -1,
-    0
-   ],
-   "note": "100φ"
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "supply_vent",
-   "position": [
-    7130,
-    6520,
-    2730
-   ],
-   "airflow": [
-    -1,
-    0
-   ],
-   "note": "100φ"
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "supply_vent",
-   "position": [
-    150,
-    760,
-    5670
-   ],
-   "airflow": [
-    1,
-    0
-   ],
-   "note": "100φ"
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "supply_vent",
-   "position": [
-    7130,
-    6600,
-    5670
-   ],
-   "airflow": [
-    -1,
-    0
-   ],
-   "note": "100φ"
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "supply_vent",
-   "position": [
-    7130,
-    1600,
-    5670
-   ],
-   "airflow": [
-    -1,
-    0
-   ],
-   "note": "100φ"
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "exhaust_fan",
-   "position": [
-    5005,
-    10770,
-    2730
-   ],
-   "airflow": [
-    0,
-    1
-   ],
-   "note": "24h 100φ 80 m³/h"
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "exhaust_fan",
-   "position": [
-    455,
-    4300,
-    5670
-   ],
-   "airflow": [
-    -1,
-    0
-   ],
-   "note": "24h 100φ 75 m³/h"
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "undercut",
-   "position": [
-    3185,
-    3640,
-    730
-   ],
-   "airflow": [
-    0,
-    1
-   ]
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "undercut",
-   "position": [
-    3640,
-    4095,
-    730
-   ],
-   "airflow": [
-    -1,
-    0
-   ]
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "undercut",
-   "position": [
-    5460,
-    7735,
-    730
-   ],
-   "airflow": [
-    -1,
-    0
-   ]
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "undercut",
-   "position": [
-    5005,
-    8190,
-    730
-   ],
-   "airflow": [
-    0,
-    1
-   ]
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "undercut",
-   "position": [
-    3185,
-    3640,
-    3670
-   ],
-   "airflow": [
-    0,
-    1
-   ]
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "undercut",
-   "position": [
-    3640,
-    4095,
-    3670
-   ],
-   "airflow": [
-    -1,
-    0
-   ]
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "undercut",
-   "position": [
-    3640,
-    5005,
-    3670
-   ],
-   "airflow": [
-    -1,
-    0
-   ]
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "undercut",
-   "position": [
-    910,
-    5005,
-    3670
-   ],
-   "airflow": [
-    -1,
-    0
-   ]
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "floor_hatch",
-   "position": [
-    5460,
-    6370,
-    630
-   ]
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "water_heater",
-   "position": [
-    7780,
-    8000,
-    0
-   ]
-  }
- },
- {
-  "tool": "place_fixture",
-  "args": {
-   "product": "lidea-1616",
-   "position": [
-    6370,
-    10010,
-    630
+   "devices": [
+    {
+     "kind": "heat_detector",
+     "position": [
+      4455,
+      6080,
+      2980
+     ],
+     "mount": "ceiling"
+    },
+    {
+     "kind": "smoke_detector",
+     "position": [
+      2210,
+      1200,
+      2980
+     ],
+     "mount": "ceiling"
+    },
+    {
+     "kind": "smoke_detector",
+     "position": [
+      5490,
+      6540,
+      5920
+     ],
+     "mount": "ceiling"
+    },
+    {
+     "kind": "smoke_detector",
+     "position": [
+      1810,
+      1400,
+      5920
+     ],
+     "mount": "ceiling"
+    },
+    {
+     "kind": "smoke_detector",
+     "position": [
+      5450,
+      1400,
+      5920
+     ],
+     "mount": "ceiling"
+    },
+    {
+     "kind": "smoke_detector",
+     "position": [
+      3010,
+      6400,
+      5920
+     ],
+     "mount": "ceiling"
+    },
+    {
+     "kind": "cooking_appliance",
+     "position": [
+      6680,
+      4900,
+      1480
+     ],
+     "note": "ガスこんろ 都市ガス13A（熊本 0-6：Q＝8.6）",
+     "fuel": "city_gas",
+     "heat": 8.6
+    },
+    {
+     "kind": "range_hood",
+     "position": [
+      6680,
+      4800,
+      2730
+     ],
+     "airflow": [
+      1,
+      0
+     ],
+     "note": "FL+2100",
+     "duct": "φ150 亜鉛鉄板（東の外壁へ。架空）",
+     "hood": "i",
+     "flow_m3h": 611.0,
+     "flow_source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-6（設置換気扇 611.0 m³/h。製品は熊本で ○○○-△△）"
+    },
+    {
+     "kind": "supply_vent",
+     "position": [
+      3300,
+      150,
+      2730
+     ],
+     "airflow": [
+      0,
+      1
+     ],
+     "note": "100φ"
+    },
+    {
+     "kind": "supply_vent",
+     "position": [
+      7130,
+      1230,
+      2730
+     ],
+     "airflow": [
+      -1,
+      0
+     ],
+     "note": "100φ"
+    },
+    {
+     "kind": "supply_vent",
+     "position": [
+      7130,
+      6520,
+      2730
+     ],
+     "airflow": [
+      -1,
+      0
+     ],
+     "note": "100φ"
+    },
+    {
+     "kind": "supply_vent",
+     "position": [
+      150,
+      580,
+      5670
+     ],
+     "airflow": [
+      1,
+      0
+     ],
+     "note": "100φ"
+    },
+    {
+     "kind": "supply_vent",
+     "position": [
+      7130,
+      6600,
+      5670
+     ],
+     "airflow": [
+      -1,
+      0
+     ],
+     "note": "100φ"
+    },
+    {
+     "kind": "supply_vent",
+     "position": [
+      7130,
+      1495,
+      5670
+     ],
+     "airflow": [
+      -1,
+      0
+     ],
+     "note": "100φ"
+    },
+    {
+     "kind": "exhaust_fan",
+     "position": [
+      4910,
+      10770,
+      2830
+     ],
+     "airflow": [
+      0,
+      1
+     ],
+     "note": "24h 100φ 80 m³/h"
+    },
+    {
+     "kind": "exhaust_fan",
+     "position": [
+      455,
+      4300,
+      5670
+     ],
+     "airflow": [
+      -1,
+      0
+     ],
+     "note": "24h 100φ 75 m³/h"
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      3185,
+      3640,
+      730
+     ],
+     "airflow": [
+      0,
+      1
+     ]
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      3640,
+      4095,
+      730
+     ],
+     "airflow": [
+      -1,
+      0
+     ]
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      5460,
+      7735,
+      730
+     ],
+     "airflow": [
+      -1,
+      0
+     ]
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      5005,
+      8190,
+      730
+     ],
+     "airflow": [
+      0,
+      1
+     ]
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      3185,
+      3640,
+      3670
+     ],
+     "airflow": [
+      0,
+      1
+     ]
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      3640,
+      4095,
+      3670
+     ],
+     "airflow": [
+      -1,
+      0
+     ]
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      3640,
+      5005,
+      3670
+     ],
+     "airflow": [
+      -1,
+      0
+     ]
+    },
+    {
+     "kind": "undercut",
+     "position": [
+      910,
+      5005,
+      3670
+     ],
+     "airflow": [
+      -1,
+      0
+     ]
+    },
+    {
+     "kind": "floor_hatch",
+     "position": [
+      5460,
+      6025,
+      630
+     ]
+    },
+    {
+     "kind": "water_heater",
+     "position": [
+      7780,
+      8000,
+      0
+     ]
+    },
+    {
+     "kind": "water_meter",
+     "position": [
+      7300,
+      12500,
+      0
+     ],
+     "note": "20A（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-1・0-13（位置は目視））"
+    },
+    {
+     "kind": "stop_valve",
+     "position": [
+      7000,
+      12100,
+      0
+     ],
+     "note": "20A（架空）"
+    },
+    {
+     "kind": "service_point",
+     "position": [
+      -400,
+      6000,
+      5270
+     ],
+     "note": "電力・弱電 架空引込（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-1・0-13（位置は目視））"
+    },
+    {
+     "kind": "power_meter",
+     "position": [
+      -400,
+      6500,
+      2130
+     ]
+    },
+    {
+     "kind": "distribution_board",
+     "position": [
+      1200,
+      7000,
+      2430
+     ],
+     "note": "（架空）"
+    },
+    {
+     "kind": "drain_stack",
+     "position": [
+      455,
+      3400,
+      630
+     ],
+     "note": "PS1（架空）"
+    },
+    {
+     "kind": "vent_pipe",
+     "position": [
+      7100,
+      9300,
+      630
+     ],
+     "note": "VP50（架空）"
+    },
+    {
+     "kind": "vent_pipe",
+     "position": [
+      455,
+      3200,
+      3570
+     ],
+     "note": "伸頂通気 VP50（架空）"
+    },
+    {
+     "kind": "gas_meter",
+     "position": [
+      7580,
+      5200,
+      0
+     ],
+     "note": "都市ガス 13A（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-1・0-13（位置は目視））"
+    },
+    {
+     "kind": "gas_cock",
+     "position": [
+      6680,
+      5150,
+      1230
+     ]
+    }
    ]
   }
  },
  {
   "tool": "place_fixture",
   "args": {
-   "product": "piara-750",
-   "position": [
-    6950,
-    7680,
-    630
-   ]
-  }
- },
- {
-  "tool": "place_fixture",
-  "args": {
-   "product": "pf-7464",
-   "position": [
-    6950,
-    8650,
-    630
-   ]
-  }
- },
- {
-  "tool": "place_fixture",
-  "args": {
-   "product": "satis-s",
-   "position": [
-    5005,
-    10600,
-    630
-   ]
-  }
- },
- {
-  "tool": "place_fixture",
-  "args": {
-   "product": "satis-s",
-   "position": [
-    455,
-    3950,
-    3570
-   ]
-  }
- },
- {
-  "tool": "place_fixture",
-  "args": {
-   "product": "sierra-wall-2700",
-   "position": [
-    5800,
-    4900,
-    630
-   ]
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "water_meter",
-   "position": [
-    7300,
-    12500,
-    0
-   ],
-   "note": "20A（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-1・0-13（位置は目視））"
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "stop_valve",
-   "position": [
-    7000,
-    12100,
-    0
-   ],
-   "note": "20A（架空）"
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "service_point",
-   "position": [
-    -400,
-    6000,
-    5270
-   ],
-   "note": "電力・弱電 架空引込（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-1・0-13（位置は目視））"
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "power_meter",
-   "position": [
-    -400,
-    6500,
-    2130
-   ]
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "distribution_board",
-   "position": [
-    1200,
-    7000,
-    2430
-   ],
-   "note": "（架空）"
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "drain_stack",
-   "position": [
-    455,
-    3400,
-    630
-   ],
-   "note": "PS1（架空）"
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "vent_pipe",
-   "position": [
-    7100,
-    9300,
-    630
-   ],
-   "note": "VP50（架空）"
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "vent_pipe",
-   "position": [
-    455,
-    3200,
-    3570
-   ],
-   "note": "伸頂通気 VP50（架空）"
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "gas_meter",
-   "position": [
-    7580,
-    5200,
-    0
-   ],
-   "note": "都市ガス 13A（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-1・0-13（位置は目視））"
-  }
- },
- {
-  "tool": "place_device",
-  "args": {
-   "kind": "gas_cock",
-   "position": [
-    6680,
-    5150,
-    1230
+   "fixtures": [
+    {
+     "product": "lidea-1616",
+     "position": [
+      6370,
+      10010,
+      630
+     ]
+    },
+    {
+     "product": "piara-750",
+     "position": [
+      6950,
+      7680,
+      630
+     ]
+    },
+    {
+     "product": "pf-7464",
+     "position": [
+      6950,
+      8650,
+      630
+     ]
+    },
+    {
+     "product": "satis-s",
+     "position": [
+      5005,
+      10600,
+      630
+     ]
+    },
+    {
+     "product": "satis-s",
+     "position": [
+      455,
+      3950,
+      3570
+     ]
+    },
+    {
+     "product": "sierra-wall-2700",
+     "position": [
+      5800,
+      4900,
+      630
+     ]
+    }
    ]
   }
  },
@@ -6109,151 +5521,69 @@
   "stop_on_error": false
  },
  {
-  "tool": "set_room_ventilation",
-  "args": {
-   "id": "$rBATH.id",
-   "fan_m3h": 100,
-   "fan_unit": "浴室換気乾燥暖房機（常時換気機能付）"
-  }
- },
- {
-  "tool": "set_room_ventilation",
-  "args": {
-   "id": "$rLD.id",
-   "fan_unit": "1階 第3種換気（トイレの排気機 80 m³/h）",
-   "fan_m3h": 80,
-   "method": "type3",
-   "air_pressure": "f3star",
-   "capacity": "obvious",
-   "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8）"
-  }
- },
- {
-  "tool": "set_room_ventilation",
-  "args": {
-   "id": "$rWA.id",
-   "fan_unit": "1階 第3種換気（トイレの排気機 80 m³/h）",
-   "fan_m3h": 80,
-   "method": "type3",
-   "air_pressure": "f3star",
-   "capacity": "obvious",
-   "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8）"
-  }
- },
- {
-  "tool": "set_room_ventilation",
-  "args": {
-   "id": "$rYO1.id",
-   "fan_unit": "2階 第3種換気（トイレの排気機 75 m³/h）",
-   "fan_m3h": 75,
-   "method": "type3",
-   "air_pressure": "f3star",
-   "capacity": "obvious",
-   "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8）"
-  }
- },
- {
-  "tool": "set_room_ventilation",
-  "args": {
-   "id": "$rYO2.id",
-   "fan_unit": "2階 第3種換気（トイレの排気機 75 m³/h）",
-   "fan_m3h": 75,
-   "method": "type3",
-   "air_pressure": "f3star",
-   "capacity": "obvious",
-   "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8）"
-  }
- },
- {
-  "tool": "set_room_ventilation",
-  "args": {
-   "id": "$rMAS.id",
-   "fan_unit": "2階 第3種換気（トイレの排気機 75 m³/h）",
-   "fan_m3h": 75,
-   "method": "type3",
-   "air_pressure": "f3star",
-   "capacity": "obvious",
-   "capacity_basis": "壁付けの換気扇でダクトがほぼ無い（熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8）"
-  }
- },
- {
   "tool": "set_opening_daylight",
   "args": {
-   "host": "$wA.ids.1",
-   "openings": [
-    1
-   ],
-   "factor": 0.97,
-   "basis": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8：6×1.75/4.42−1.4"
-  }
- },
- {
-  "tool": "set_opening_daylight",
-  "args": {
-   "host": "$wA.ids.1",
-   "openings": [
-    2
-   ],
-   "factor": 1.03,
-   "basis": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8：6×1.75/4.31−1.4（バルコニー先端から）"
-  }
- },
- {
-  "tool": "set_opening_daylight",
-  "args": {
-   "host": "$wA.ids.0",
-   "openings": [
-    1
-   ],
-   "factor": 0.35,
-   "basis": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8：6×1.1/3.76−1.4（換気 1.1×0.7×1/2）",
-   "ventilation_m2": 0.385
-  }
- },
- {
-  "tool": "set_opening_daylight",
-  "args": {
-   "host": "$w2.ids.0",
-   "openings": [
-    1
-   ],
-   "factor": 3.0,
-   "basis": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8：上限"
-  }
- },
- {
-  "tool": "set_opening_daylight",
-  "args": {
-   "host": "$w2.ids.1",
-   "openings": [
-    1
-   ],
-   "factor": 3.0,
-   "basis": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8：上限"
-  }
- },
- {
-  "tool": "set_opening_daylight",
-  "args": {
-   "host": "$w2.ids.2",
-   "openings": [
-    1,
-    2
-   ],
-   "factor": 3.0,
-   "basis": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8：上限"
-  }
- },
- {
-  "tool": "set_opening_daylight",
-  "args": {
-   "host": "$w2.ids.3",
-   "openings": [
-    1,
-    2
-   ],
-   "factor": 3.0,
-   "basis": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8：上限"
+   "items": [
+    {
+     "host": "$l1.walls.0.ids.8",
+     "openings": [
+      1
+     ],
+     "factor": 0.97,
+     "basis": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8：6×1.75/4.42−1.4"
+    },
+    {
+     "host": "$l1.walls.0.ids.8",
+     "openings": [
+      2
+     ],
+     "factor": 1.03,
+     "basis": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8：6×1.75/4.31−1.4（バルコニー先端から）"
+    },
+    {
+     "host": "$l1.walls.0.ids.7",
+     "openings": [
+      1
+     ],
+     "factor": 0.35,
+     "basis": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8：6×1.1/3.76−1.4（換気 1.1×0.7×1/2）",
+     "ventilation_m2": 0.385
+    },
+    {
+     "host": "$l2.walls.0.ids.0",
+     "openings": [
+      1
+     ],
+     "factor": 3.0,
+     "basis": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8：上限"
+    },
+    {
+     "host": "$l2.walls.0.ids.1",
+     "openings": [
+      1
+     ],
+     "factor": 3.0,
+     "basis": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8：上限"
+    },
+    {
+     "host": "$l2.walls.0.ids.2",
+     "openings": [
+      1,
+      2
+     ],
+     "factor": 3.0,
+     "basis": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8：上限"
+    },
+    {
+     "host": "$l2.walls.0.ids.3",
+     "openings": [
+      1,
+      2
+     ],
+     "factor": 3.0,
+     "basis": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-8：上限"
+    }
+   ]
   }
  },
  {
@@ -6263,7 +5593,7 @@
  {
   "tool": "set_opening_performance",
   "args": {
-   "host": "$wA.ids.0",
+   "host": "$l1.walls.0.ids.7",
    "openings": [
     1
    ],
@@ -6290,8 +5620,8 @@
       "lw_source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表2・添付2（新しい壁量等の基準に対応した表計算ツール ver1.3 の出力、日本住宅・木材技術センター）",
       "lean_to_cm_m2": 17,
       "lean_to_source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-11",
-      "wind_x_m2": 52.35,
-      "wind_y_m2": 41.47,
+      "wind_x_m2": 52.34,
+      "wind_y_m2": 41.53,
       "walls_complete": true,
       "plan": {
        "x": [
@@ -6313,8 +5643,8 @@
       "area_m2": 52.99,
       "lw_cm_m2": 23,
       "lw_source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-10 表2・添付2（新しい壁量等の基準に対応した表計算ツール ver1.3 の出力、日本住宅・木材技術センター）",
-      "wind_x_m2": 18.63,
-      "wind_y_m2": 18.52,
+      "wind_x_m2": 18.64,
+      "wind_y_m2": 18.58,
       "walls_complete": true,
       "plan": {
        "x": [
@@ -7809,7 +7139,7 @@
  {
   "tool": "make_earth_floor",
   "args": {
-   "room": "$rHALL.id",
+   "room": "$l1.rooms.7.id",
    "outline": [
     [
      2275,
@@ -7829,7 +7159,8 @@
     ]
    ],
    "floor_offset": -180,
-   "thickness": 150
+   "thickness": 150,
+   "finish": "300角磁器タイル（例題の作り）"
   },
   "save": "doma"
  },
@@ -7841,7 +7172,8 @@
     "frame": "$frame.frame",
     "stem_width": 150,
     "stem_height": 600,
-    "slab_thickness": 150,
+    "slab_thickness": 180,
+    "edge_depth": 200,
     "passages": [
      {
       "at": [
@@ -7873,7 +7205,7 @@
       ],
       "top_z": 450,
       "thickness": 150,
-      "room": "$rHALL.id"
+      "room": "$l1.rooms.7.id"
      }
     ]
    },
@@ -7889,7 +7221,8 @@
     "frame": "$frame.frame",
     "stem_width": 150,
     "stem_height": 600,
-    "slab_thickness": 150,
+    "slab_thickness": 180,
+    "edge_depth": 200,
     "passages": [
      {
       "at": [
@@ -7921,7 +7254,7 @@
       ],
       "top_z": 450,
       "thickness": 150,
-      "room": "$rHALL.id"
+      "room": "$l1.rooms.7.id"
      }
     ]
    },
@@ -7940,7 +7273,8 @@
     "frame": "$frame.frame",
     "stem_width": 150,
     "stem_height": 600,
-    "slab_thickness": 150,
+    "slab_thickness": 180,
+    "edge_depth": 200,
     "passages": [
      {
       "at": [
@@ -7978,7 +7312,7 @@
       ],
       "top_z": 450,
       "thickness": 150,
-      "room": "$rHALL.id"
+      "room": "$l1.rooms.7.id"
      }
     ],
     "rebar": {
@@ -8027,7 +7361,8 @@
     "frame": "$frame.frame",
     "stem_width": 150,
     "stem_height": 600,
-    "slab_thickness": 150,
+    "slab_thickness": 180,
+    "edge_depth": 200,
     "passages": [
      {
       "at": [
@@ -8065,7 +7400,7 @@
       ],
       "top_z": 450,
       "thickness": 150,
-      "room": "$rHALL.id"
+      "room": "$l1.rooms.7.id"
      }
     ],
     "rebar": {
@@ -8100,6 +7435,43 @@
      "source": "熊本県 確認申請図書の作成例（熊本 太郎 邸） 0-3 基礎断面詳細図。かぶり厚さは建築基準法施行令 第79条第1項の最低の値（布基礎の立上り 4 cm・基礎 6 cm。e-Gov 2026-12-08 確認。熊本の図に値が無い：例題の作り）"
     }
    }
+  },
+  "save": "fdB"
+ },
+ {
+  "tool": "generate_frame",
+  "args": {
+   "replace": "$frame.frame",
+   "inputs": {},
+   "preview": true
+  },
+  "save": "frJ"
+ },
+ {
+  "tool": "generate_frame",
+  "args": {
+   "replace": "$frame.frame",
+   "inputs": {},
+   "preview": false,
+   "expected_revision": "$frJ.apply.expected_revision"
+  }
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "replace": "$fdB.foundation",
+   "inputs": {},
+   "preview": true
+  },
+  "save": "fdJ"
+ },
+ {
+  "tool": "generate_foundation",
+  "args": {
+   "replace": "$fdB.foundation",
+   "inputs": {},
+   "preview": false,
+   "expected_revision": "$fdJ.apply.expected_revision"
   }
  },
  {
@@ -8144,19 +7516,19 @@
   "tool": "set_insulation",
   "args": {
    "ids": [
-    "$wA.ids.0",
-    "$wA.ids.1",
-    "$wA.ids.2",
-    "$wA.ids.3",
-    "$wB.ids.0",
-    "$wB.ids.1",
-    "$wB.ids.2",
-    "$wB.ids.3",
-    "$wB.ids.4",
-    "$w2.ids.0",
-    "$w2.ids.1",
-    "$w2.ids.2",
-    "$w2.ids.3"
+    "$l1.walls.0.ids.7",
+    "$l1.walls.0.ids.8",
+    "$l1.walls.0.ids.0",
+    "$l1.walls.0.ids.1",
+    "$l1.walls.0.ids.2",
+    "$l1.walls.0.ids.3",
+    "$l1.walls.0.ids.4",
+    "$l1.walls.0.ids.5",
+    "$l1.walls.0.ids.6",
+    "$l2.walls.0.ids.0",
+    "$l2.walls.0.ids.1",
+    "$l2.walls.0.ids.2",
+    "$l2.walls.0.ids.3"
    ],
    "material": "高性能グラスウール 14K",
    "thickness_mm": 95,
@@ -8260,7 +7632,7 @@
  {
   "tool": "make_bay_window",
   "args": {
-   "host": "$wA.ids.0",
+   "host": "$l1.walls.0.ids.7",
    "at": [
     7280,
     3868
@@ -8311,13 +7683,6 @@
   }
  },
  {
-  "tool": "set_room_ventilation",
-  "args": {
-   "id": "$rK.id",
-   "whole_house": "include"
-  }
- },
- {
   "tool": "save",
   "args": {
    "path": "{example_h}"
@@ -8361,84 +7726,20 @@
  {
   "tool": "permit_checks",
   "args": {
-   "stage": 1
-  },
-  "stop_on_error": false
- },
- {
-  "tool": "permit_checks",
-  "args": {
-   "stage": 2
-  },
-  "stop_on_error": false
- },
- {
-  "tool": "permit_checks",
-  "args": {
-   "stage": 3
-  },
-  "stop_on_error": false
- },
- {
-  "tool": "permit_checks",
-  "args": {
-   "stage": 4
-  },
-  "stop_on_error": false
- },
- {
-  "tool": "permit_checks",
-  "args": {
-   "stage": 5
-  },
-  "stop_on_error": false
- },
- {
-  "tool": "permit_checks",
-  "args": {
-   "stage": 6
-  },
-  "stop_on_error": false
- },
- {
-  "tool": "permit_checks",
-  "args": {
-   "stage": 7
-  },
-  "stop_on_error": false
- },
- {
-  "tool": "permit_checks",
-  "args": {
-   "stage": 8
-  },
-  "stop_on_error": false
- },
- {
-  "tool": "permit_checks",
-  "args": {
-   "stage": 9
-  },
-  "stop_on_error": false
- },
- {
-  "tool": "permit_checks",
-  "args": {
-   "stage": 10
-  },
-  "stop_on_error": false
- },
- {
-  "tool": "permit_checks",
-  "args": {
-   "stage": 11
-  },
-  "stop_on_error": false
- },
- {
-  "tool": "permit_checks",
-  "args": {
-   "stage": 12
+   "stages": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
   },
   "stop_on_error": false
  },

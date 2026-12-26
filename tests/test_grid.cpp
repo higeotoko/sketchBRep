@@ -3,6 +3,7 @@
 // dimensions follow, and members pinned to its crossings go with them.
 
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <cmath>
 
 #include <nlohmann/json.hpp>

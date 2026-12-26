@@ -326,6 +326,9 @@ TEST_F(Mep, RunsAreProposedDrawnAndCalculated) {
   // Proposed again: the old proposal goes, nothing doubles.
   ok("apply_pipe_routes", {{"systems", {"drain", "water"}}});
   EXPECT_EQ(ok("list_pipe_runs")["runs"].size(), 10u);
+  // Only the drain proposed again: the water's runs stay (base492: they went, and nobody was told).
+  ok("apply_pipe_routes", {{"systems", {"drain"}}});
+  EXPECT_EQ(ok("list_pipe_runs")["runs"].size(), 10u);
   // A run drawn by hand from the kitchen to the No.2 basin, its ends joined; then changed: the person's from then on.
   const std::string mine = ok("set_pipe_run", {{"system", "drain"}, {"points", {{5000, 5000, -300}, {7800, 5000, -300}, {7800, 5200, -300}}},
                                                {"size", "75φ"}})["id"];

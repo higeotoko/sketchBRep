@@ -27,7 +27,7 @@ void MainWindow::showSheetScaleDialog() {
   dialog.setObjectName(QStringLiteral("sheetScaleDialog"));
   dialog.setWindowTitle(tr("図面一式の縮尺"));
   auto* layout = new QVBoxLayout(&dialog);
-  auto* head = new QLabel(tr("図面一式の紙ごとの縮尺です。「既定」は配置図 1:100（紙に入らなければ 1:150・1:200・1:300 の順に縮める）、伏図・軸組図 1:50、ほかは 1:100 です。"
+  auto* head = new QLabel(tr("図面一式の紙ごとの縮尺です。「既定」は配置図 1:100（紙に入らなければ 1:150・1:200・1:300 の順に縮める）、伏図・軸組図 1:50（平屋の伏図は、1:50 で 1 枚に入らなければ 1:60）、ほかは 1:100 です。"
                              "字・記号は紙の上の大きさで一定です。選んだ縮尺で紙に収まらない図は、次に小さい縮尺で描き、"
                              "その紙の注に書きます。案件に保存され、元に戻せます。"));
   head->setWordWrap(true);

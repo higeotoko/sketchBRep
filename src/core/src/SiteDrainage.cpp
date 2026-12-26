@@ -1,6 +1,8 @@
 #include "sbr/doc/SiteDrainage.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <set>
 #include <tuple>
 #include <vector>
@@ -74,9 +76,76 @@ std::string drainageRouteName(const std::string& kind) {
   return kind;
 }
 
+// Lane refcompare5
+std::string drainagePointCode(const SiteDrainage& drainage, std::size_t point) {
+  const DrainagePoint& p = drainage.points.at(point);
+  const std::string mark = p.kind == "sewage_basin" ? "汚" : p.kind == "rain_basin" ? "雨" : p.kind == "public_basin" ? "公" : p.kind == "downspout" ? "竪" : "M";
+  if (!p.name.empty()) return mark + " " + p.name;
+  int n = 0;
+  for (std::size_t i = 0; i <= point; ++i) n += drainage.points[i].kind == p.kind;
+  return mark + std::to_string(n);
+}
+
+std::optional<double> drainageSlope(const std::string& words) {
+  std::string s;
+  for (std::size_t i = 0; i < words.size(); ++i) {
+    if (words.compare(i, 3, "／") == 0) s += '/', i += 2;
+    else if (words.compare(i, 3, "％") == 0) s += '%', i += 2;
+    else if (words[i] == ':') s += '/';
+    else if (words[i] != ' ') s += words[i];
+  }
+  if (s.rfind("i=", 0) == 0) s.erase(0, 2);
+  const auto figure = [](const std::string& t) -> std::optional<double> {
+    if (t.empty() || t.find_first_not_of("0123456789.") != std::string::npos || std::count(t.begin(), t.end(), '.') > 1 || t == ".") return std::nullopt;
+    return std::strtod(t.c_str(), nullptr);
+  };
+  if (const auto bar = s.find('/'); bar != std::string::npos) {
+    const auto a = figure(s.substr(0, bar)), b = figure(s.substr(bar + 1));
+    if (a && b && *a > 0 && *b > 0) return *a / *b;
+  } else if (!s.empty() && s.back() == '%') {
+    if (const auto a = figure(s.substr(0, s.size() - 1)); a && *a > 0) return *a / 100.0;
+  }
+  return std::nullopt;
+}
+
+std::string DrainageFall::slope() const {
+  if (uphill()) return dropMm > -0.5 ? "水平" : "逆勾配";
+  return "1/" + std::to_string(std::llround(lengthMm / dropMm));
+}
+
+std::vector<DrainageFall> drainageFalls(const SiteDrainage& d) {
+  std::vector<DrainageFall> out;
+  for (std::size_t r = 0; r < d.routes.size(); ++r) {
+    const DrainageRoute& route = d.routes[r];
+    double along = 0, lastAlong = 0;
+    std::optional<std::size_t> last;
+    for (std::size_t i = 0; i < route.points.size(); ++i) {
+      if (i) along += std::hypot(route.points[i][0] - route.points[i - 1][0], route.points[i][1] - route.points[i - 1][1]);
+      std::optional<std::size_t> here;
+      double best = 300.0;
+      for (std::size_t p = 0; p < d.points.size(); ++p) {
+        if (!d.points[p].invertMm) continue;
+        const double off = std::hypot(d.points[p].at[0] - route.points[i][0], d.points[p].at[1] - route.points[i][1]);
+        if (off <= best) best = off, here = p;
+      }
+      if (!here || (last && *last == *here)) continue;
+      if (last && along - lastAlong > 1.0) {
+        DrainageFall f;
+        f.route = r, f.from = *last, f.to = *here;
+        f.lengthMm = along - lastAlong;
+        f.dropMm = *d.points[*last].invertMm - *d.points[*here].invertMm;
+        f.given = drainageSlope(route.slope);
+        out.push_back(f);
+      }
+      last = here, lastAlong = along;
+    }
+  }
+  return out;
+}
+
 SiteDrainageCheck siteDrainageCheck(const Document& document) {
   const SiteDrainage d = siteDrainageOf(document);
-  const std::string law = "（規則第1条の3 表一 配置図・表五（三）法第31条）";
+  const std::string law = "（規則第1条の3 第1項 表一 配置図・第4項 表一（三）法第31条）";
   const RainRoute rain = rainRoute(document);  // lane rule13b
   if (d.empty())
     return {"未入力",
@@ -85,10 +154,12 @@ SiteDrainageCheck siteDrainageCheck(const Document& document) {
                 "と、擁壁（無い時は「擁壁なし」）を入れます" + law + "。",
             true};
   const bool septic = d.disposal == "septic";
-  int sewage = 0, publicBasin = 0;
+  int sewage = 0, publicBasin = 0, rainBasin = 0, manholes = 0;  // lane houses3: the 竪樋 are points too, not ます
   for (const auto& p : d.points) {
     if (p.kind == "sewage_basin") ++sewage;
     if (p.kind == "public_basin") ++publicBasin;
+    if (p.kind == "rain_basin") ++rainBasin;
+    if (p.kind == "manhole") ++manholes;
   }
   std::vector<std::string> missing;
   if (d.points.empty()) missing.push_back("ます");
@@ -106,8 +177,9 @@ SiteDrainageCheck siteDrainageCheck(const Document& document) {
   }
   if (d.walls.empty() && !d.noRetainingWall) missing.push_back("擁壁（無い時は「擁壁なし」）");
   missing.insert(missing.end(), rain.missing.begin(), rain.missing.end());  // lane rule13b: the rain's way
-  std::string details = "ます " + std::to_string(d.points.size()) + "（汚水ます " + std::to_string(sewage) + "・公共ます " +
-                        std::to_string(publicBasin) + "）、排水管 " + std::to_string(d.routes.size()) + "、公共下水道の本管 " +
+  std::string details = "ます " + std::to_string(sewage + rainBasin + publicBasin) + "（汚水ます " + std::to_string(sewage) +
+                        "・雨水ます " + std::to_string(rainBasin) + "・公共ます " + std::to_string(publicBasin) + "）" +
+                        (manholes ? "、マンホール " + std::to_string(manholes) : std::string()) + "、排水管 " + std::to_string(d.routes.size()) + "、公共下水道の本管 " +
                         std::to_string(d.sewers.size()) +
                         (septic ? "、浄化槽 " + std::to_string(d.septicTanks.size()) : std::string()) + "、擁壁 " +
                         (d.walls.empty() ? std::string(d.noRetainingWall ? "なし" : "未入力") : std::to_string(d.walls.size())) +
@@ -123,7 +195,7 @@ SiteDrainageCheck siteDrainageCheck(const Document& document) {
 std::string RainRoute::words() const {
   std::vector<std::string> parts;
   if (downspouts > 0) parts.push_back("竪樋 " + std::to_string(downspouts));
-  if (basins > 0) parts.push_back("雨水ます " + std::to_string(basins));
+  if (basins > 0 && !basinsAreOutlet()) parts.push_back("雨水ます " + std::to_string(basins));
   if (pipes > 0) parts.push_back("雨水管 " + std::to_string(pipes));
   if (!outlet.empty()) parts.push_back("放流先 " + outlet);
   std::string out = "雨水の排出経路：";
@@ -145,7 +217,10 @@ RainRoute rainRoute(const Document& document) {
   const SiteDrainage d = siteDrainageOf(document);
   for (const DrainagePoint& p : d.points) {
     if (p.kind == "downspout") ++r.downspouts;
-    if (p.kind == "rain_basin") ++r.basins;
+    if (p.kind == "rain_basin") {
+      ++r.basins;
+      if (p.name.find("浸透") != std::string::npos || p.note.find("浸透") != std::string::npos) ++r.soaking;
+    }
   }
   for (const DrainageRoute& route : d.routes)
     if (route.kind == "rain" || route.kind == "combined") ++r.pipes;
@@ -167,6 +242,10 @@ SiteDrainage drainageGiven(const Document& document) {
     const auto at = xy(p.value("at", json()));
     if (!at) continue;
     d.points.push_back({p.value("kind", std::string()), *at, p.value("name", std::string()), p.value("note", std::string())});
+    d.points.back().size = p.value("size", std::string());  // lane refcompare5
+    d.points.back().cover = p.value("cover", std::string());
+    if (p.contains("depth_mm") && p.at("depth_mm").is_number()) d.points.back().depthMm = p.at("depth_mm").get<double>();
+    if (p.contains("invert_mm") && p.at("invert_mm").is_number()) d.points.back().invertMm = p.at("invert_mm").get<double>();
   }
   for (const auto& r : j.value("routes", json::array()))
     if (const auto l = line(r.value("points", json())))
@@ -228,7 +307,7 @@ Result<std::string> normalizeSiteDrainage(const std::string& text) {
   if (j.contains("points")) {
     if (!j.at("points").is_array()) return R::failure("points は配列で入れます");
     for (const auto& p : j.at("points")) {
-      if (!p.is_object()) return R::failure("points の各行は {kind, at, name, note} です");
+      if (!p.is_object()) return R::failure("points の各行は {kind, at, name, note, size, depth_mm, invert_mm, cover} です");
       const auto kind = p.value("kind", std::string());
       if (!pointKinds().count(kind))
         return R::failure("ますの種類は sewage_basin（汚水ます）・rain_basin（雨水ます）・public_basin（公共ます）・manhole（マンホール）・"
@@ -239,6 +318,17 @@ Result<std::string> normalizeSiteDrainage(const std::string& text) {
       json row = {{"kind", kind}, {"at", {(*at)[0], (*at)[1]}}};
       if (!p.value("name", std::string()).empty()) row["name"] = p.at("name");
       if (!p.value("note", std::string()).empty()) row["note"] = p.at("note");
+      // Lane refcompare5: written only when given.
+      if (!oneLine(p, "size", 60) || !oneLine(p, "cover", 60)) return R::failure("ますの大きさ・ふたは1行で入れます");
+      for (const char* key : {"size", "cover"})
+        if (!p.value(key, std::string()).empty()) row[key] = p.at(key);
+      for (const auto& [key, low, high, words] : {std::tuple{"depth_mm", 0.0, 10000.0, "ますの深さ（depth_mm）は、地盤面からの深さを 0 より大きく 10,000 mm までで入れます"},
+                                                  std::tuple{"invert_mm", -100000.0, 100000.0, "管底の高さ（invert_mm）は、図面の ±0 からの高さ（mm、下は −）で入れます"}}) {
+        if (!p.contains(key) || p.at(key).is_null()) continue;
+        const double v = p.at(key).is_number() ? p.at(key).get<double>() : std::nan("");
+        if (!std::isfinite(v) || v < low || v > high || (low == 0.0 && v <= 0.0)) return R::failure(words);
+        row[key] = v;
+      }
       out["points"].push_back(row);
     }
   }
@@ -320,7 +410,7 @@ Result<std::string> normalizeSiteDrainage(const std::string& text) {
            std::vector<std::tuple<const char*, double, double, const char*>>{
                {"width_mm", 0, 30000, "浄化槽の幅（mm）"}, {"length_mm", 0, 30000, "浄化槽の長さ（mm）"},
                {"people", 0.1, 100000, "処理対象人員（人）"}, {"bod_removal", 0, 100, "BOD の除去率（%）"},
-               {"bod_out", 0, 10000, "放流水の BOD（mg/L）"}, {"coliform", 0, 1e9, "放流水の大腸菌数（個/mL）"}})
+               {"bod_out", 0, 10000, "放流水の BOD（mg/L）"}, {"coliform", 0, 1e9, "放流水の大腸菌数（CFU/mL）"}})
         if (const auto error = number(key, lo, hi, words)) return R::failure(*error);
       if (row.contains("width_mm") && row.at("width_mm").get<double>() <= 0) row.erase("width_mm");
       if (row.contains("length_mm") && row.at("length_mm").get<double>() <= 0) row.erase("length_mm");

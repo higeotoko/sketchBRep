@@ -17,9 +17,11 @@
 #include "sbr/doc/Basement.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Region.h"
+#include "sbr/doc/OpeningShape.h"  // lane slopewin1
 #include "sbr/draw/Drawing.h"
 
 namespace sbr::doc {
+struct RoomInfo;  // Modeler.h
 
 // One opening of a wall.
 struct OpeningRow {
@@ -33,6 +35,8 @@ struct OpeningRow {
   bool inner = false;   // in a wall of an inner build-up (interior_*): WD / WW; else AD / AW
   std::string fitting;  // the fitting's name for people ("引違い"); empty for a plain opening
   double width = 0.0, height = 0.0, sill = 0.0;
+  double dropLeft = 0.0, dropRight = 0.0;  // lane slopewin1: as Modeler::OpeningInfo (the top edge not level)
+  OpeningShape shape() const { return {width, height, dropLeft, dropRight}; }
   ObjectId host;
   std::string hostName;
   std::string openingId;
@@ -47,6 +51,16 @@ struct OpeningRow {
   double daylightFactor = -1.0;  // 採光補正係数 (令 20 条)
   std::string daylightBasis;
   double ventilationM2 = -1.0;   // area open for ventilation (法 28 条 2 項), m2
+  // Lane reviewfix1 (review10 §2 の 2): the area of its glass as given (m2; below 0: not given), and what is counted for
+  // daylight (mm2): the glass when given, else the whole opening.
+  double glassM2 = -1.0;
+  // The opening made smaller after its glass was given: never more than the opening (said on the table).
+  bool glassOverOpening() const { return glassM2 * 1e6 > shape().area() + 1.0; }
+  double daylightMm2() const { return glassM2 >= 0.0 && !glassOverOpening() ? glassM2 * 1e6 : shape().area(); }
+  // A hinged door with no glass area given: its panels and frame would be counted as glass (said so, never cut by a guess).
+  bool wholeDoorCounted() const {
+    return kind == "door" && glassM2 < 0.0 && noDaylight.empty() && fitting.find("開き") != std::string::npos;
+  }
   bool veranda = false;          // docs/211: a veranda 90 cm wide or more outside it (令 20 条 2 項: x 0.7)
   // docs/210: its performance as given (Modeler::setOpeningPerformance); below 0: not given.
   double uValue = -1.0;  // W/(m2 K)
@@ -54,6 +68,7 @@ struct OpeningRow {
   double glassSolarGain = -1.0;  // docs/396: ガラスの日射熱取得率
   std::string shading;           // docs/396: 付属部材 (shoji / blind / other; empty: none)
   std::string glass, performanceSource;
+  bool performanceStale = false;  // lane lawsafe1 E8: the fitting's kind or the product changed after they were given
   // docs/335: given as 防火設備 (Modeler::setOpeningFireEquipment); empty spec: not given.
   std::string fireSpec, fireCertification, fireSource;
   // smallfix5: why it gives no daylight (法 28 条 1 項: 採光のための窓その他の開口部), from its product: a door whose
@@ -68,6 +83,12 @@ struct OpeningRow {
   std::string fittingType, sashWay;
   double smokeRatio = -1.0;
   std::string smokeBasis;
+  // Lane housefix2 (OpeningSwing.h): a hinged or folding leaf: whether it opens towards `normal` (the face it was cut from), and
+  // whether the room it is for is on that side (both: 内開き in `fitting`). Empty: no such leaf.
+  std::optional<bool> swingToFace;
+  bool roomAtFace = false;
+  // Lane refcompare5 (Modeler::setJoinerySpec): for the order, as a person gave them; empty: not given. screen (網戸): yes | no.
+  std::string material, finish, hardware, screen, joineryNote;
 };
 // Of the energy rules' two words, whether an outer opening is a ドア (else a 窓). 告示第266号 1(3) (read again 2026-12-22,
 // mlit.go.jp/common/001880628.pdf p.12) has no ドア: its solar rule is for openings 「面積の大部分が透明材料であるもの」. A sliding
@@ -79,6 +100,8 @@ struct OpeningTypeRow {
   std::string mark, kind, fitting;
   bool inner = false;
   double width = 0.0, height = 0.0;
+  double dropLeft = 0.0, dropRight = 0.0;  // lane slopewin1
+  OpeningShape shape() const { return {width, height, dropLeft, dropRight}; }
   int count = 0;
   bool ownMark = false;
   std::string product;
@@ -101,6 +124,15 @@ struct OpeningSchedule {
 // sill on the floor is a door, any other fitting a window (as in the IFC export).
 OpeningSchedule openingSchedule(const Document& document);
 
+// Lane housefix2 (RoomVolumes.cpp): what a 吹抜け of the storey above adds over a room's own ceiling.
+struct RoomVoid {
+  std::string name;  // the void room's, with its storey
+  bool known = true;  // its ceiling height is given
+  double areaM2 = 0.0, heightM = 0.0;  // in common with the room below (壁芯); from the room's ceiling to the void's
+  double wallM2 = 0.0;                 // the void's walls over the room's ceiling (内法)
+  double volume() const { return known ? areaM2 * heightM : 0.0; }
+};
+
 struct RoomRow {
   ObjectId id;
   std::string name, level;  // level: its name, empty when the marker is at no level's height
@@ -121,6 +153,8 @@ struct RoomRow {
   // then its average (令21条2項, volume / area), lowest and highest from the floor (mm), the volume under it (mm3).
   bool ceilingSloped = false;
   double ceilingLowest = 0.0, ceilingHighest = 0.0, ceilingVolume = 0.0;
+  double ceilingAverage = 0.0;  // lane lawsafe1: the average not rounded (0: not a sloped one)
+  std::string ceilingProblem;  // lane lawsafe1: why a sloped ceiling could not be worked out (ceilingHeight is then 0)
   std::optional<double> floorOffset;       // docs/321: from the storey's FL (mm), empty: not given
   std::string useCode, useName;            // docs/324: the room's 用途の区分 and its name, empty: the main use
   // A3-5 (docs/lanes/energy2.md): its kind (a code of roomKinds()), given or else guessed from its name and use (empty:
@@ -147,7 +181,15 @@ struct RoomRow {
   // 第三号イ, checked by them), equipment (排煙設備を設ける), other (another exemption, named in the source), empty: none;
   // and the source they read.
   std::string smokeExemption, smokeSource;
+  std::vector<RoomVoid> voids;      // lane housefix2: the 吹抜け over it
+  std::vector<ObjectId> voidOver;   // lane housefix2: of a 吹抜け: the rooms whose air it is part of (not counted by itself)
 };
+// Lane housefix2: the room's air (m3) for the ventilation: 床面積（壁芯）×天井高, with the 吹抜け over it. 0: not known.
+double roomAirVolume(const RoomRow& room);
+// The first 吹抜け over it with no ceiling height given (its air is not known then), or "".
+std::string openVoidOf(const RoomRow& room);
+// 「吹抜け（2FL） 4.97 m²×高さ 2.90 m＝14.41 m³」, or "".
+std::string roomVoidWords(const RoomRow& room);
 
 struct RoomSchedule {
   std::vector<RoomRow> rows;
@@ -155,7 +197,11 @@ struct RoomSchedule {
   int innerMissing = 0;  // counted rooms whose inner area is not evaluated: innerTotal is not the whole
   int notCounted = 0;
 };
+// Fills `voids` and `voidOver` of the rows (each of the room at the same place in `rooms`).
+void addRoomVoids(const std::vector<RoomInfo>& rooms, const std::vector<RoomRow*>& rows);
 RoomSchedule roomSchedule(const Document& document);
+// Lane houses2: a room named as a 吹抜け (「吹き抜け」「ふきぬけ」 too, lane bugfix3): no floor there.
+bool namedAsVoid(const std::string& roomName);
 // A3-5 (docs/lanes/intake.md): the daylight kind (法28条) guessed from a room's kind (roomKinds()) and the building's
 // main use: a room that is not a 居室 (浴室・洗面所・便所・玄関・廊下・収納・その他の室) "none"; a 居室 (居間・寝室・台所・その他の
 // 居室) of a dwelling (主要用途が住宅・長屋: dwellingUseKind) "dwelling"; else "" (the person chooses).
@@ -175,6 +221,9 @@ struct RoomOpeningInput {
   // docs/203: from the candidates and what was given for them. Areas in mm2.
   double daylightArea = 0.0;      // Σ width × height × daylight factor
   int factorsMissing = 0;         // candidates with no daylight factor given
+  // Lane reviewfix1: of daylightArea, the hinged doors counted whole (no glass area given: OpeningRow::wholeDoorCounted), and how many.
+  double wholeDoorDaylight = 0.0, pairedWholeDoorDaylight = 0.0;
+  int wholeDoors = 0, pairedWholeDoors = 0;
   // Lane persona1b (F-17): the factors worked out from the model (docs/205) for the candidates with none given: the
   // daylight area with them (given + worked out) and the candidates neither has. For the text only: not a pass.
   double estimatedDaylight = 0.0;
@@ -187,7 +236,11 @@ struct RoomOpeningInput {
   int ventilationMissing = 0;     // candidates with no such area given
   // docs/211: the room joined to it (法 28 条 4 項), its floor area and the sums of its candidates;
   // the comparison then takes both rooms as one.
+  // Lane refbuild2: with it (and with that room) the rooms no wall parts from them, only a room_line: one room to the law.
   std::string pairedName;
+  std::vector<std::string> openNames;           // those over a room_line from this room
+  double openFloor = 0.0, openVentilation = 0.0;  // of those only
+  int openVentilationMissing = 0;
   double pairedFloor = 0.0, pairedDaylight = 0.0, pairedVentilation = 0.0;
   int pairedFactorsMissing = 0, pairedVentilationMissing = 0;
   bool pairedCounted = true;
@@ -198,6 +251,11 @@ struct RoomOpeningInput {
   double fanUnitRequired = 0.0;
   std::string fanUnitProblem;
   double fanUnitAirflow = 0.0;
+  // Lane auditfix2 (VentilationUnits.h): `fanUnitRequired` has the rooms on the 居室's way too (令 20 条の 7 第 1 項第 1 号の
+  // 括弧書き): their names; and the units that serve such a room together with this one, compared as one.
+  std::vector<std::string> fanUnitRoutes, fanUnitShared, fanUnitSharedWith;
+  bool fanUnitCutOff = false;  // lane review10: on the plan this room's air does not get to a 24-hour exhaust (VentilationUnits.h)
+  double fanUnitGroupAirflow = 0.0, fanUnitGroupRequired = 0.0;
 };
 
 struct RoomOpeningInputs {
@@ -208,6 +266,8 @@ struct RoomOpeningInputs {
 // smallfix5: the candidates of a room left out of the daylight (doors without glass), for the text: 「（AD1 は採光に
 // 数えない：…）」; empty when none.
 std::string noDaylightText(const RoomOpeningInput& input, const std::vector<OpeningRow>& openings);
+// Lane reviewfix1: the hinged doors counted whole, for the text; empty when none.
+std::string wholeDoorText(const RoomOpeningInput& input, const std::vector<OpeningRow>& openings);
 RoomOpeningInputs roomOpeningInputs(const Document& document);
 
 // docs/203: a room's daylight and ventilation against 法 28 条 1・2 項 and 令 19 条 3 項 (住宅の居住
@@ -226,11 +286,14 @@ RoomDaylightCheck roomDaylightCheck(const RoomOpeningInput& input);
 // docs/213: Vr = n A h (m3/h, 令 20 条の 8) of a 居室, or nothing when its kind, extent or ceiling
 // height is missing (or it is not a 居室).
 std::optional<double> requiredAirflow(const RoomRow& room);
+// Lane review10: the room's 天井高 as the 室の表 says it (mm): 「2400」, 「平均 2850」 (sloped), 「天井なし」 or 「未入力」.
+std::string roomCeilingWords(const RoomRow& room);
 
 // docs/205: the daylight factor (採光補正係数, 令 20 条 2 項 1-3 号) of each wall opening worked out
 // from the model: outwards is the side where a level ray from its centre meets no other wall; the
 // horizontal distance runs from each part of the building over the opening to the site boundary it
-// faces (across the road to its far side); the vertical one from that part's top to the opening's
+// faces (across the road to its far side), the parts set back from the opening's plane (a ridge, an
+// upper storey) included; the vertical one from that part's top to the opening's
 // centre; the smallest ratio is used, and the zone's formula with its floors and cap. Skylights,
 // verandas, parks and rivers, and canopies that do not hinder daylight are not looked at. A value
 // to check and give (set_opening_daylight), not a pass. factor below 0: see problem.
@@ -300,7 +363,20 @@ struct PermitCheck {
   std::string item, state, details;
   std::vector<ObjectId> targets;
   bool attention = false;
+  // Lane sitefix1b: a row of several places (「納まらない所」), one by one for the screen: its list shows each on a line of its own.
+  struct Part {
+    std::string key, title, details;
+    std::vector<ObjectId> ids;
+    bool fixable = false;  // SiteFitFix.h can be asked for a proposal
+  };
+  std::vector<Part> parts;
 };
+// Lane refcompare1: the 居室 without windows for daylight (令第116条の2第1項第一号: under 1/20 of the floor), and the ones that
+// cannot be told (a factor missing), by name joined with 「、」.
+struct WindowlessRooms {
+  std::string windowless, unknown;
+};
+WindowlessRooms daylightWindowlessRooms(const Document& document);
 // Stage 2 (通り芯): levels, grids, walls on levels and on the grid, columns and beams on the grid.
 std::vector<PermitCheck> permitGridChecks(const Document& document);
 // Stage 3 (平面): per storey the enclosed regions and rooms, rooms that do not close or share,
@@ -330,6 +406,8 @@ struct SiteHeightConditions {
 };
 const std::vector<std::pair<std::string, std::string>>& heightZoneChoices();
 const std::vector<std::pair<std::string, std::string>>& heightDistrictChoices();
+// Lane auditfix2: the lowest storey's floor over the GL (mm), as the 令第22条 row reads it; none with no 「GL」 or 「1FL」 level.
+std::optional<double> lowestFloorHeight(const Document& document);
 SiteHeightConditions siteHeightConditions(const Document& document);
 // docs/388・docs/lanes/region-layers.md: a height district of the region data (Region.h): its absolute height (0: none),
 // its north slant as pieces (empty: none; northRiseMm is the first piece's height at the boundary), where the slant
@@ -366,6 +444,10 @@ struct RoadBuildingSetback {
   std::string name;
   double distanceMm;  // Minimum inward distance to the selected B-reps.
 };
+// Lane examplefix2 (例題G: 3.564 m to the porch's floor on one sheet, 3.575 m to its canopy on another): the part nearest to the road,
+// 「（ポーチ 1 まで。道路斜線の後退 3.575 m は入力の値）」; the second half when a saved height study has another distance. Empty: not measured.
+// `shown`: the distance as the sheet has it (「3.564 m」): the part is named only when it is that far.
+std::string roadClearancePart(const Document& document, const std::string& shown);
 Result<RoadBuildingSetback> measureRoadBuildingSetback(
     const Document& document, const std::vector<ObjectId>& ids);
 struct RoadHeightPlaneRow {
@@ -504,6 +586,25 @@ struct HeightLimitStudy {
   std::vector<HeightStudyRoad> roads;  // docs/lanes/height2.md
   bool park134 = false;                // 令134条2項 used (an option of the designer's)
 };
+
+// docs/342, lane auditfix1 (審査 A-4): the columns, studs and braces of the model that run through a wall's opening.
+struct OpeningMember {
+  ObjectId id;
+  std::string kind, name;         // column / through_column / stud / brace, and its name
+  std::string hostName, opening;  // the wall and the opening's mark (「開口2」 when it has none)
+  bool edge = false;              // the opening's edge lies in the post's section: a post beside it, not one through it
+};
+struct OpeningMembers {
+  int looked = 0;  // the members looked at
+  std::vector<OpeningMember> members;
+};
+OpeningMembers membersThroughOpenings(const Document& document);
+// Lane auditfix1 (審査 A-12): the 登り梁's ends: what they rest on (桁・棟木 …), the 仕口's form, the fastening given ("" none).
+struct SlopedBeamJoint {
+  std::string place, form, hardware;
+  int count = 0;
+};
+std::vector<SlopedBeamJoint> slopedBeamJoints(const Document& document);
 
 enum class HeightLimitSource { Road, Neighbor, North, District, Count };
 struct HeightLimitPreview {
@@ -656,6 +757,10 @@ struct AreaRow {
   // this storey and the stairs arriving at it); every enclosed part when the storey has no slab.
   bool legalKnown = false;
   double legalFloor = 0.0;  // mm2
+  // Lane lawsafe1: why the floor area is not known though something stands there (walls that do not close, a room at no
+  // storey's height, a balcony reshaped by hand), each with what to do.
+  std::vector<std::string> unread;
+  bool wallsOpen = false;  // walls stand on it and close nothing (lanes codereview4, lawsafe1): its floor area is not known
   // Lane persona3a (K-02): rooms standing where the storey (which has floors elsewhere) has no floor at all: counted as
   // floor, as a storey without any floor is (the same rule on every storey), and said to be looked at; their names and
   // the area so counted (mm2). voidArea: the rest within the wall lines without floor (吹抜け), not counted (mm2).
@@ -709,7 +814,7 @@ struct AreaTable {
   // building part joined to the building area) with its rule and source.
   struct PorchArea {
     std::string id, name, type, level;  // level: the storey its floor part is added to ("" none)
-    double floorMm2 = 0.0, buildingMm2 = 0.0;
+    double floorMm2 = 0.0, buildingMm2 = 0.0, behind = 0.0;  // behind: from the wall's face to the line counted from (lane sheeteyes2)
     std::string floorText, buildingText;
     std::vector<std::string> lookAt;
     double buildingOverlapMm2 = 0.0;  // lane ifix: of buildingMm2, the part within the storeys' wall-core plan (counted there)
@@ -763,10 +868,14 @@ struct VentilationPathRow {
   std::string level, name;
   bool habitable = false;
   bool cooking = false;   // a cooking appliance in it (令第20条の3)
+  bool cookingElectric = false;  // lane housefix2: every one of them electric (no fire)
   int supply = 0, exhaust = 0;
   std::vector<std::string> path;  // the rooms the air goes through to an exhaust (this one first); empty: none
+  std::vector<ObjectId> pathRooms;  // lane auditfix2: the same rooms by id (two トイレ of a storey have one name)
+  double exhaustM3h = 0.0;          // the 換気扇 placed in this room together (m3/h; range hoods left out)
   bool attention = false;
   std::string note;
+  bool reaches = true;  // lane review10: of a 居室: false when its way ends at no exhaust, or at a range hood alone
   // A2-2 (docs/lanes/drawsmall.md): the same way across each room of `path`, for the plan's arrows: from where the air
   // comes in (this room's supply vent, else the middle of its floor; then the undercut it came through) to where it
   // goes out (the undercut to the next room, the exhaust nearest in the last). World points; `floor` the room's floor.
@@ -782,7 +891,8 @@ std::vector<VentilationPathRow> ventilationPaths(const Document& document);
 
 // Values a person gave that the model's own dimensions do not bear out (例題H, the sheets read again 2026-12-23): the value
 // given stays the one used; said on the sheet and by check_drawing_set. Kinds: daylight_factor_differs (a 採光補正係数 over
-// the one the model gives: the light side), road_setback_differs (the road slant's 建物の後退 over the building's distance to
+// the one the model gives: the light side), height_ground_differs (the height
+// study's ground against the 平均地盤面 worked out), road_setback_differs (the road slant's 建物の後退 over the building's distance to
 // the road), clear_height_differs (a 準耐力壁等's 横架材間内法寸法 other than the frame's columns).
 struct InputDiffer {
   std::string kind, text;
@@ -857,7 +967,8 @@ std::shared_ptr<DrawingSetCache> sharedDrawingSetCache();
 struct DrawingSetSpec;
 struct DrawingSet;
 // The set last made through `cache` with this spec (of whatever model it was then), to show at once while it is made
-// again; `current`: it is the set of `document` as it is now (nothing to make). Empty while it is being made.
+// again; `current`: it is the set of `document` as it is now (nothing to make). Empty while it is being made, and when it
+// was made of another file's model (no object in common).
 struct KeptDrawingSet {
   std::shared_ptr<const DrawingSet> set;
   bool current = false;
@@ -920,6 +1031,7 @@ struct DrawingSet {
   // per sheet ("A-19 矩計図：未入力 3・要確認 1"). The cover and the list then say the set is not finished (未完). Empty for the
   // other sets.
   int unfinished = 0;
+  int outside = 0;  // lane drawreview5: of these, the rows 「規定外」
   std::vector<std::string> unfinishedSheets;
   // Lane draw6 (区切りの点検 C-1): each 見付面積算定図's storeys: the parts' sum drawn and the wall calculation's input, for
   // check_drawing_set (wind_area_differs) to say when they differ.
@@ -1027,6 +1139,13 @@ double permitTotalFloorArea(const struct AreaTable& areas);
 double permitAreaValue(const Document& document, double mm2);
 std::string permitArea(const Document& document, double mm2, bool unit = true);
 double permitTotalFloorArea(const Document& document, const struct AreaTable& areas);
+// Lane codereview3: whether that total is the building's: a storey is there, and every storey's legal floor area is known. (A
+// storey with a wall reshaped by hand was left out, and the rest written as the whole.) A basement is in the total (令2条1項4号:
+// 各階の床面積の合計); it leaves only the 容積率's own area, by AreaTable::ratioParts.
+bool legalFloorKnown(const struct AreaTable& areas);
+// Lane codereview3: the heights and storeys confirmed for the application (form_building_height / _eaves / _above) that are not the
+// model's now (more than 10 mm, or another number), said line by line; empty when none differs.
+std::string confirmedBuildingDiffers(const Document& document);
 std::string permitAreaRule(const Document& document);
 // Lane sheets3 (製図レビュー3 N-3): the 建蔽率・容積率 as every paper writes them (表紙・計画概要・面積の表・地区計画の照合),
 // one rule: the two areas as written (permitAreaValue) divided, in percent to two decimals rounded up (小数第3位を切り上げ:
@@ -1034,6 +1153,21 @@ std::string permitAreaRule(const Document& document);
 // unrounded areas and printed them rounded (43.60 %), the 面積の表 divided the written ones and cut them (43.59 %).
 double permitRatioPercent(const Document& document, double areaMm2, double siteMm2);
 std::string permitRatioText(double percent);  // 「43.60 %」
+// Lane formcheck1 (docs/lanes/formcheck1.md): the other buildings standing on the site as the person gave them
+// (form_building_other, _area, _floor): the 建蔽率・容積率 are of all of them together (法第52条第1項・第53条第1項). `known` false:
+// there are some and their areas are not given (no ratio can be written). `count` -1: not given.
+struct OtherSiteBuildings {
+  int count = -1;
+  bool known = true;
+  double buildingMm2 = 0.0, floorMm2 = 0.0;
+};
+OtherSiteBuildings otherSiteBuildings(const Document& document);
+// The road 第三面 6 欄 asks for (様式の注意 4⑤「2メートル以上接している道路のうち最も幅員の大きなもの」); nullptr without a road.
+const SiteRoad* widestSiteRoad(const Document& document);
+// Lane codereview3: the site's roads taken as its 前面道路, for that item and for 法第52条第2項 alike: those touching it by 2 m or more,
+// or by a length not given; all of them when every one is known to touch less. 第52条第2項 says 「前面道路が二以上あるときは、その幅員
+// の最大のもの」 and no length (e-Gov, 2026-12-24): `left` gets the ones left out, so that the other reading can be told.
+std::vector<const SiteRoad*> frontRoads(const Document& document, std::vector<const SiteRoad*>* left = nullptr);
 // Lane persona5 (区切りの点検 C-4): the 容積率の算定の延べ面積 as the papers write it (m²): the 延べ面積 as written (the storeys'
 // sum, permitTotalFloorArea) when nothing is left out of it, else that area as written. Every 容積率 divides this (in mm², through
 // permitRatioPercent): 74.78 % had been the unrounded total (122.144 m²) cut once, not the 122.13 m² on the paper (74.77 %).
@@ -1048,6 +1182,15 @@ std::string readerWords(const Document& document, std::string text);
 std::string withoutToolHints(std::string text);  // 「小数第3位以下を切り捨て」 or 「小数第3位を四捨五入」
 bool isGroundLevelName(const std::string& name);
 bool levelIsStorey(const std::vector<FloorLevel>& levels, const FloorLevel& level);
+// Lane lawaudit1: the building's storeys (階数, 令第2条第1項第八号), low to high, 地階 among them: the floor levels, one per storey
+// (1FL and a frame's own 「木造架構 1 1FL」 are the same one, the lowest kept), without the roof's level (RFL) and a loft's floor
+// (ロフトFL; atticFloorLevel). Empty when no level is named as a floor. Every article that asks 「階数」 counts these.
+std::vector<FloorLevel> buildingStoreys(const Document& document);
+// Lane codereview4: with the ground: a storey under it is one by 令1条2号's figures as the 面積の表 has them (the designer's word first).
+bool levelIsBasement(const Document& document, const FloorLevel& level);
+bool levelIsBasement(const FloorLevel& level);  // B1FL・地下1階, or said to be one (FloorLevel::basement)
+// Lane lawsafe1: buildingStoreys without the 地階: what the wall calculation's floors are, from the lowest.
+std::vector<FloorLevel> storeysAboveGround(const Document& document);
 
 // Any of the tables as CSV, in the same form (docs/115: the finish schedule).
 std::string tableCsv(const draw::Table& table);
