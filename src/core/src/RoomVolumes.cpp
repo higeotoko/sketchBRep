@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/CeilingHeight.h"
 #include "sbr/doc/Schedules.h"
 
 namespace sbr::doc {
@@ -94,7 +95,7 @@ void addRoomVoids(const std::vector<RoomInfo>& rooms, const std::vector<RoomRow*
   const auto reads = [&](std::size_t i) { return rows[i]->counted && rooms[i].centre.size() >= 3; };
   for (std::size_t v = 0; v < rooms.size(); ++v) {
     if (!isVoid(v) || !reads(v)) continue;
-    const double top = rooms[v].at.Z() + rows[v]->ceilingHeight;
+    const double top = ceilingUndersideZ(rooms[v].at.Z(), rows[v]->floorOffset, rows[v]->ceilingHeight);
     // Down from the void: the storey under it; through a void there, the storey under that.
     const auto down = [&](const auto& self, std::vector<const Outline*> through, double from, double bottom, double above) -> void {
       double storey = -1e300;
@@ -107,7 +108,7 @@ void addRoomVoids(const std::vector<RoomInfo>& rooms, const std::vector<RoomRow*
         with.push_back(&rooms[r].centre);
         const double shared = commonArea(with);
         if (shared < kShare) continue;
-        const double ceiling = rooms[r].at.Z() + rows[r]->ceilingHeight;
+        const double ceiling = ceilingUndersideZ(rooms[r].at.Z(), rows[r]->floorOffset, rows[r]->ceilingHeight);
         if (isVoid(r)) {
           // The void below holds its own air up to its ceiling (or to this one's floor when it has none given).
           self(self, std::move(with), rooms[r].at.Z(), std::max(bottom, rows[r]->ceilingHeight > 0 ? ceiling : above), above);

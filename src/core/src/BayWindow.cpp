@@ -2,6 +2,7 @@
 #include "sbr/doc/BayWindow.h"
 #include "MadeAgain.h"  // lane fuzz1
 #include "sbr/doc/PlanDetails.h"
+#include "sbr/doc/CeilingHeight.h"
 
 #include <algorithm>
 #include <cmath>
@@ -604,7 +605,7 @@ std::vector<BayWindowCount> bayWindowCounts(const Document& document) {
       for (const std::size_t i : r.openingIndices)
         if (i < rooms->openings.size() && rooms->openings[i].host == b.spec.host && rooms->openings[i].openingId == b.openingId &&
             r.room.ceilingHeight > 0.0)
-          return r.room.ceilingHeight;
+          return ceilingUndersideZ(0.0, r.room.floorOffset, r.room.ceilingHeight);  // from the FL, as the bay's
     return 0.0;
   };
   for (const BayWindowInfo& b : all) {

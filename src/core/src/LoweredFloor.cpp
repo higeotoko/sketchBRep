@@ -16,6 +16,8 @@
 #include "EarthFloorParts.h"
 #include "KeptArguments.h"
 #include "sbr/ConstructionFoundation.h"
+#include "sbr/doc/CeilingHeight.h"
+#include "sbr/doc/SheetParts.h"
 #include "sbr/doc/EarthFloor.h"
 #include "sbr/doc/Fixtures.h"
 #include "sbr/doc/FoundationDeep.h"
@@ -152,6 +154,11 @@ json without(const json& inputs, const ObjectId& room) {
     if (!(e.is_object() && e.value("room", std::string()) == room)) out.push_back(e);
   return out;
 }
+json nameless(json list) {
+  for (auto& e : list)
+    if (e.is_object()) e.erase("name");
+  return list;
+}
 // The concrete the 床束 stand on inside the outline (耐圧盤, 防湿コンクリート): its top; none when there is none yet. Where it is
 // dug down (lane refbuild6), the usual height there, before the digging.
 std::optional<double> concreteUnder(const Document& d, const std::vector<gp_Pnt>& outline, double floorZ) {
@@ -174,7 +181,8 @@ std::optional<double> concreteUnder(const Document& d, const std::vector<gp_Pnt>
 
 // The frames under the room made again with (`shape`) or without its low floor, and the foundations made from them.
 // `made`: the low floor is in a frame. Throws to refuse the whole step.
-void remakeLow(Modeler& m, const ObjectId& room, LoweredFloorShape* shape, bool upper, bool frames, bool foundations, json& result, bool& made) {
+// `preserve`: the parts of the frame a person changed by hand stay as they are (lane lowerfix1).
+void remakeLow(Modeler& m, const ObjectId& room, LoweredFloorShape* shape, bool upper, bool frames, bool foundations, bool preserve, json& result, bool& made) {
   result["frames"] = json::array();
   result["foundations"] = json::array();
   made = false;
@@ -213,7 +221,7 @@ void remakeLow(Modeler& m, const ObjectId& room, LoweredFloorShape* shape, bool 
       if (shape->upper()) {  // lane upperfloor1: no stem and no concrete under it
         shape->inset = 60;   // half a beam's width (below: the beams' own, once they are made)
         for (const auto& r : rects)
-          next.push_back({{"storey", 2}, {"x", {r[0], r[1]}}, {"y", {r[2], r[3]}}, {"room", room}, {"drop", shape->drop}, {"method", shape->method}});
+          next.push_back({{"storey", 2}, {"x", {r[0], r[1]}}, {"y", {r[2], r[3]}}, {"room", room}, {"name", shape->name}, {"drop", shape->drop}, {"method", shape->method}});
       } else {
       for (const auto& e : list) {
         const json in = foundationInputs(m.document(), e.value("foundation", std::string()));
@@ -222,7 +230,7 @@ void remakeLow(Modeler& m, const ObjectId& room, LoweredFloorShape* shape, bool 
       shape->inset = (stem > 0 ? stem : 150.0) / 2;
       const auto support = concreteUnder(m.document(), shape->outline, shape->floorZ);
       for (const auto& r : rects) {
-        json e = {{"x", {r[0], r[1]}}, {"y", {r[2], r[3]}}, {"room", room}, {"drop", shape->drop}, {"inset", shape->inset}};
+        json e = {{"x", {r[0], r[1]}}, {"y", {r[2], r[3]}}, {"room", room}, {"name", shape->name}, {"drop", shape->drop}, {"inset", shape->inset}};
         if (support) e["support_z"] = std::round((*support - shape->dig) * 1000) / 1000;
         next.push_back(e);
       }
@@ -236,10 +244,13 @@ void remakeLow(Modeler& m, const ObjectId& room, LoweredFloorShape* shape, bool 
       row["text"] = "室「" + shape->name + "」の外周が架構「" + f.name + "」の通り芯に乗っていないので、床組は下げていません（未評価）。"
                     "室を分ける線を通り芯に合わせるか、そこに補助の通り芯を足して架構を作り直してから、もう一度下げます。";
     }
-    const bool same = next == now;
+    const bool same = nameless(next) == nameless(now);  // (the name is only for a room that is gone: loweredFloorsGone)
     if (!same) {
-      const auto done = m.generateFrame(json{{"replace", f.frame}, {"inputs", {{"low_floors", next}}}}.dump());
+      const auto done = m.generateFrame(json{{"replace", f.frame}, {"on_modified", preserve ? "preserve" : "ask"}, {"inputs", {{"low_floors", next}}}}.dump());
       if (!done) throw std::runtime_error("架構「" + f.name + "」を作り直せません: " + done.error());
+      if (upper && shape)  // lane lowerfix1: what the frame says of the lowered floor (posts made shorter, corner braces left out)
+        for (const auto& w : json::parse(*done).value("warnings", json::array()))
+          if (w.is_string() && w.get<std::string>().find("下げた床") != std::string::npos) result["notes"].push_back(w);
     }
     if (shape && why.empty()) made = true;
     if (!row.contains("status")) {
@@ -361,6 +372,24 @@ std::vector<ObjectId> fixturesOn(const Document& d, const std::vector<gp_Pnt>& o
   for (const FixtureInfo& f : fixturesIn(d))
     if (std::abs(f.position.Z() - floorZ) < 5 && inside(outline, f.position.X(), f.position.Y())) out.push_back(f.id);
   return out;
+}
+// Lane lowerfix1 (codereview11, 3): back up go only the fixtures that stand on the lowered floor now, in the room (one put there since
+// too). One a person took elsewhere or put at another height was lifted as well, and hung in the air: it stays, and is told by name.
+void raiseFixtures(Modeler& m, const LoweredFloorShape& kept, json& result) {
+  const auto on = fixturesOn(m.document(), kept.outline, kept.top());
+  std::vector<ObjectId> left;
+  for (const ObjectId& id : kept.fixtures)
+    if (m.document().find(id) && std::find(on.begin(), on.end(), id) == on.end()) left.push_back(id);
+  for (const ObjectId& id : fixturesOn(m.document(), kept.outline, kept.floorZ))
+    if (std::find(left.begin(), left.end(), id) == left.end()) left.push_back(id);
+  const auto moved = moveFixtures(m, on, kept.drop);
+  for (const ObjectId& id : on)
+    if (std::find(moved.begin(), moved.end(), id) == moved.end()) left.push_back(id);  // (locked)
+  if (left.empty()) return;
+  std::string names;
+  for (const ObjectId& id : left) names += "「" + m.document().find(id)->name + "」";
+  result["fixtures_left"] = left;
+  result["notes"].push_back("器具" + names + "は、下げた床の上に無い（人が動かした・ロックされている）ので、高さを変えていません。置く高さを確かめます。");
 }
 
 // The lowered floor itself, the step's nosing and the upright boards round the drop.
@@ -491,6 +520,22 @@ bool runsThrough(const Document& d, const Object& o, const std::vector<gp_Pnt>& 
   }
   return false;
 }
+// Lane lowerfix1: is the room now a hole of the second floor (a 吹抜け) all over?
+bool openedAll(const Document& d, const LoweredFloorShape& s) {
+  const auto holes = floorHoles(d, "second_floor");
+  if (holes.empty() || s.outline.size() < 3) return false;
+  double x0 = 1e300, x1 = -1e300, y0 = 1e300, y1 = -1e300;
+  for (const gp_Pnt& p : s.outline) x0 = std::min(x0, p.X()), x1 = std::max(x1, p.X()), y0 = std::min(y0, p.Y()), y1 = std::max(y1, p.Y());
+  int in = 0;
+  for (int i = 0; i < 20; ++i)
+    for (int k = 0; k < 20; ++k) {
+      const double x = x0 + (x1 - x0) * (i + 0.5) / 20, y = y0 + (y1 - y0) * (k + 0.5) / 20;
+      if (!inside(s.outline, x, y) || toOutline(s.outline, x, y) < 90) continue;
+      ++in;
+      if (std::none_of(holes.begin(), holes.end(), [&](const FloorHole& h) { return x > h.at[0] && x < h.at[2] && y > h.at[1] && y < h.at[3]; })) return false;
+    }
+  return in > 0;
+}
 UpperFraming upperFramingOf(const Document& d, const LoweredFloorShape& s) {
   static const std::set<std::string> kinds = {"floor_beam", "rim_beam", "joist", "floor_sheathing", "horizontal_brace"};
   UpperFraming out;
@@ -592,6 +637,58 @@ std::vector<LoweredFloorShape> loweredFloorsIn(const Document& document) {
   return out;
 }
 
+std::vector<LoweredFloorGone> loweredFloorsGone(const Document& document) {
+  std::vector<LoweredFloorGone> out;
+  for (const Object& o : document.objects()) {
+    const auto* group = std::get_if<GroupNode>(&o.recipe.base);
+    if (!group || group->constructionFrame.empty()) continue;
+    const json manifest = json::parse(group->constructionFrame, nullptr, false);
+    if (!manifest.is_object() || !manifest.contains("inputs") || !manifest.at("inputs").contains("low_floors") ||
+        !manifest.contains("grid") || !manifest.at("grid").is_string())
+      continue;
+    const Object* grid = document.find(manifest.at("grid").get<std::string>());
+    const auto* axes = grid ? std::get_if<GroupNode>(&grid->recipe.base) : nullptr;
+    if (!axes || !axes->grid) continue;
+    const gp_Trsf world = document.worldTransform(*grid);
+    const auto line = [](const std::vector<GridAxis>& all, const json& pair, int end) -> std::optional<double> {
+      if (!pair.is_array() || pair.size() != 2 || !pair[end].is_number_integer()) return std::nullopt;
+      const int n = pair[end].get<int>();
+      return n < 0 || n >= static_cast<int>(all.size()) ? std::nullopt : std::optional<double>(all[n].offset);
+    };
+    for (const auto& e : manifest.at("inputs").at("low_floors")) {
+      if (!e.is_object() || !e.contains("x") || !e.contains("y") || !e.contains("drop") || !e.at("drop").is_number()) continue;
+      const std::string room = e.value("room", std::string());
+      const Object* marker = room.empty() ? nullptr : document.find(room);
+      if (room.empty() || (marker && isRoom(*marker) && loweredFloorOf(document, *marker))) continue;
+      const auto x0 = line(axes->grid->x, e.at("x"), 0), x1 = line(axes->grid->x, e.at("x"), 1), y0 = line(axes->grid->y, e.at("y"), 0),
+                 y1 = line(axes->grid->y, e.at("y"), 1);
+      if (!x0 || !x1 || !y0 || !y1) continue;
+      std::array<gp_Pnt, 4> r{gp_Pnt(*x0, *y0, 0), gp_Pnt(*x1, *y0, 0), gp_Pnt(*x1, *y1, 0), gp_Pnt(*x0, *y1, 0)};
+      for (gp_Pnt& p : r) p.Transform(world), p.SetZ(0);
+      auto mine = std::find_if(out.begin(), out.end(), [&](const LoweredFloorGone& g) { return g.shape.room == room && g.frame == o.id; });
+      if (mine == out.end()) {
+        LoweredFloorGone g;
+        g.frame = o.id;
+        g.shape.room = room;
+        g.shape.name = e.value("name", std::string("名前の分からない室"));
+        g.shape.drop = e.at("drop").get<double>();
+        g.shape.method = e.value("method", std::string());
+        g.shape.outline.assign(r.begin(), r.end());
+        const std::string level = manifest.value("levels", json::object()).value(e.value("storey", 1) == 2 ? "second_fl" : "first_fl", std::string());
+        for (const FloorLevel& l : document.settings().levels)
+          if (l.id == level) g.shape.floorZ = l.elevation;
+        for (const DeepFoundation& deep : deepFoundations(document))
+          if (deep.room == room) g.shape.dig = deep.depth;
+        out.push_back(std::move(g));
+        mine = std::prev(out.end());
+      }
+      mine->areaM2 += r[0].Distance(r[1]) * r[1].Distance(r[2]) / 1e6;
+      mine->areas.push_back(r);
+    }
+  }
+  return out;
+}
+
 std::string loweredFloorWay(const std::string& method) {
   if (method == "beams") return "床梁を下げる";
   if (method == "hung") return "梁の間に根太で落とし込む";
@@ -601,7 +698,7 @@ std::string loweredFloorWay(const std::string& method) {
 
 namespace {
 // Lane upperfloor1: nobody has said how: what each way would do to this room's frame, nothing changed.
-json waysToChoose(Modeler& m, const LoweredFloorShape& s) {
+json waysToChoose(Modeler& m, const LoweredFloorShape& s, bool preserve) {
   static const std::map<std::string, std::string> kWhat = {
       {"beams", "室の中の床梁・根太・合板をまとめて下げ、室の周りの梁の横に掛けます。段差が大きい時に使います。下の階の天井が低くなり、周りの梁は、下げた梁を受けられる成が要ります。"},
       {"hung", "室の中に梁を通さず、周りの梁の間に受け材と根太で床を落とし込みます。浴室・洗面などの小さい室向き。広い室で中を大きい床梁が通る時は、できません。"},
@@ -616,9 +713,13 @@ json waysToChoose(Modeler& m, const LoweredFloorShape& s) {
     const int open = m.history().groupDepth();
     m.history().beginGroup("Try Lower Floor");
     try {
-      remakeLow(m, s.room, &trial, true, true, false, unused, made);
+      remakeLow(m, s.room, &trial, true, true, false, preserve, unused, made);
       if (made) row["possible"] = true, row["why"] = "この室に入ります（断面は未照査）。";
     } catch (const std::exception& e) {
+      if (std::string(e.what()).find("requires_decision") != std::string::npos) {  // lane lowerfix1: that is asked first, not a way's
+        m.history().abortTo(open);
+        throw;
+      }
       row["possible"] = false, row["why"] = e.what();
     }
     m.history().abortTo(open);
@@ -628,15 +729,68 @@ json waysToChoose(Modeler& m, const LoweredFloorShape& s) {
 }
 }  // namespace
 
+namespace {
+constexpr const char* kPreserveWords = "on_modified は ask（手で直した部材があれば断る）か preserve（手で直した部材を残して作り直す）です";
+bool readPreserve(const json& a, bool& preserve) {
+  if (!a.contains("on_modified")) return true;
+  const json& v = a.at("on_modified");
+  preserve = v == "preserve";
+  return preserve || v == "ask";
+}
+bool overlaps(const LoweredFloorGone& g, const std::vector<gp_Pnt>& outline) {
+  for (const auto& r : g.areas)
+    for (int i = 0; i < 10; ++i)
+      for (int k = 0; k < 10; ++k) {
+        const double u = (i + 0.5) / 10, v = (k + 0.5) / 10;
+        const gp_XYZ p = r[0].XYZ() + (r[1].XYZ() - r[0].XYZ()) * u + (r[3].XYZ() - r[0].XYZ()) * v;
+        if (inside(outline, p.X(), p.Y())) return true;
+      }
+  return false;
+}
+// The floor of a room that is gone: out of the frame and the foundation, and what is left of it in the model.
+Result<std::string> restoreGone(Modeler& m, const LoweredFloorGone& g, bool preserve) {
+  using R = Result<std::string>;
+  const LoweredFloorShape& s = g.shape;
+  json result = {{"room", s.room}, {"name", s.name}, {"room_gone", true}, {"notes", json::array()}};
+  const int openBefore = m.history().groupDepth();
+  m.history().beginGroup("Restore Floor");
+  try {
+    dropTrial(m, stepsOf(m.document(), s.room));
+    dropTrial(m, slabsOf(m.document(), s.room));
+    if (s.upper()) {  // which fixtures went down is no longer written: those standing on it now
+      std::vector<ObjectId> on;
+      for (const auto& r : g.areas)
+        for (const ObjectId& id : fixturesOn(m.document(), {r.begin(), r.end()}, s.top()))
+          if (std::find(on.begin(), on.end(), id) == on.end()) on.push_back(id);
+      if (const auto moved = moveFixtures(m, on, s.drop); !moved.empty())
+        result["notes"].push_back("下げた床の高さにあった器具 " + std::to_string(moved.size()) + " 点も、同じだけ上げました。");
+    }
+    const auto closed = m.setEarthFloorOpenings(s.room, {}, s.floorZ);
+    if (!closed) throw std::runtime_error(closed.error());
+    result["floors_closed"] = *closed;
+    bool unused = false;
+    remakeLow(m, s.room, nullptr, s.upper(), true, true, preserve, result, unused);
+  } catch (const std::exception& e) {
+    m.history().abortTo(openBefore);
+    return R::failure(e.what());
+  }
+  m.history().endGroup();
+  result["text"] = "消えた室「" + s.name + "」の下げた床を、元の高さに戻しました。" + rowsText(result);
+  return result.dump();
+}
+}  // namespace
+
 Result<std::string> lowerFloor(Modeler& m, const std::string& argsJson) {
   using R = Result<std::string>;
   const json a = json::parse(argsJson, nullptr, false);
   if (!a.is_object() || !a.contains("room") || !a.at("room").is_string()) return R::failure("床を下げる室（room: 室の id）を指定します");
   for (const auto& [key, value] : a.items()) {
     static const std::set<std::string> flags = {"keep_ceiling", "step", "frame", "foundation"};
-    if (key != "room" && key != "drop" && key != "dig" && key != "method" && !flags.count(key)) return R::failure("不明な項目: " + key);
+    if (key != "room" && key != "drop" && key != "dig" && key != "method" && key != "on_modified" && !flags.count(key)) return R::failure("不明な項目: " + key);
     if (flags.count(key) && !value.is_boolean()) return R::failure(key + " は true / false です");
   }
+  bool preserve = false;
+  if (!readPreserve(a, preserve)) return R::failure(kPreserveWords);
   const ObjectId roomId = a.at("room").get<std::string>();
   const Object* marker = m.document().find(roomId);
   if (!marker || !isRoom(*marker)) return R::failure("室ツールで作った室を指定します: " + roomId);
@@ -680,6 +834,11 @@ Result<std::string> lowerFloor(Modeler& m, const std::string& argsJson) {
   s.outline = room.centre;
   for (gp_Pnt& p : s.outline) p.SetZ(0);
   if (area2(s.outline) < 0) std::reverse(s.outline.begin(), s.outline.end());
+  for (const LoweredFloorGone& g : loweredFloorsGone(m.document())) {  // lane lowerfix1: not two under one another
+    if (g.shape.room == roomId || std::abs(g.shape.floorZ - s.floorZ) > 1.0 || !overlaps(g, s.outline)) continue;
+    return R::failure("この場所には、消えた室「" + g.shape.name + "」の下げた床（" + flText(-g.shape.drop) + "）が、架構に残っています。先にそれを元の高さに戻します"
+                      "（restore_floor の room: " + g.shape.room + "。画面では「床を下げる」の窓の室の一覧から）");
+  }
   s.step = a.value("step", kept ? kept->step : true);
   s.digSame = kept && kept->digSame;
   s.dig = s.digSame ? drop : kept ? kept->dig : 0.0;
@@ -692,10 +851,10 @@ Result<std::string> lowerFloor(Modeler& m, const std::string& argsJson) {
   }
   RoomFinish finish = roomFinishOf(*marker);
   s.offsetBefore = kept ? kept->offsetBefore : finish.floorOffset;
-  const bool keepCeiling = a.value("keep_ceiling", kept ? kept->ceilingAdded > 0 : true);
+  const bool keepCeiling = a.value("keep_ceiling", kept ? std::abs(kept->ceilingAdded) > 0 : true);
   const double plain = finish.ceilingHeight - (kept ? kept->ceilingAdded : 0.0);
   if (finish.ceilingHeight > 0 && plain > 0) {
-    s.ceilingAdded = keepCeiling ? drop : 0;
+    s.ceilingAdded = keepCeiling ? drop + s.offsetBefore.value_or(0.0) : 0;  // (from the floor it had: lane lowerfix1)
     finish.ceilingHeight = plain + s.ceilingAdded;
   }
   finish.floorOffset = -drop;
@@ -703,7 +862,12 @@ Result<std::string> lowerFloor(Modeler& m, const std::string& argsJson) {
     s.method = a.contains("method") && a.at("method").is_string() ? a.at("method").get<std::string>() : kept ? kept->method : std::string();
     if (drop > 1000) return R::failure("2 階の床を下げる寸法は 1000 mm までです");
     if (!s.upper()) {
-      const json choices = waysToChoose(m, s);
+      json choices;
+      try {
+        choices = waysToChoose(m, s, preserve);
+      } catch (const std::exception& e) {
+        return R::failure(e.what());
+      }
       std::string text = "入力待ち：室「" + s.name + "」（2 階）の床を " + mm(drop) + " mm 下げる、下げ方（method）を選びます。まだ何も変えていません。";
       for (const auto& c : choices)
         text += "\n・" + c.at("name").get<std::string>() + "（" + c.at("method").get<std::string>() + "）：" +
@@ -724,18 +888,24 @@ Result<std::string> lowerFloor(Modeler& m, const std::string& argsJson) {
     };
     dropTrial(m, stepsOf(m.document(), roomId));
     dropTrial(m, slabsOf(m.document(), roomId));
-    if (kept && !kept->fixtures.empty()) moveFixtures(m, kept->fixtures, kept->drop);  // lane upperfloor1: back up first
+    std::vector<ObjectId> notOurs;  // in the room at the FL though its floor is lower: a person's choice
+    if (kept && kept->upper()) {    // lane upperfloor1: back up first
+      notOurs = fixturesOn(m.document(), kept->outline, kept->floorZ);
+      raiseFixtures(m, *kept, result);
+    }
     check(m.setRoomFinish(roomId, finish));
     const auto opened = m.setEarthFloorOpenings(roomId, s.outline, s.floorZ);
     if (!opened) throw std::runtime_error(opened.error());
     result["floors_opened"] = *opened;
     bool framed = false;
-    remakeLow(m, roomId, &s, upper, a.value("frame", true), a.value("foundation", true), result, framed);
+    remakeLow(m, roomId, &s, upper, a.value("frame", true), a.value("foundation", true), preserve, result, framed);
     if (!framed) s.inset = 0;
     if (upper) {
       double top = 0, width = 0;
       if (framed && beamUnder(m.document(), (s.outline[0].X() + s.outline[1].X()) / 2, (s.outline[0].Y() + s.outline[1].Y()) / 2, s.floorZ, top, width)) s.inset = width / 2;
-      s.fixtures = moveFixtures(m, fixturesOn(m.document(), s.outline, s.floorZ), -drop);
+      auto down = fixturesOn(m.document(), s.outline, s.floorZ);
+      down.erase(std::remove_if(down.begin(), down.end(), [&](const ObjectId& id) { return std::find(notOurs.begin(), notOurs.end(), id) != notOurs.end(); }), down.end());
+      s.fixtures = moveFixtures(m, down, -drop);
       result["method"] = s.method;
       result["fixtures_moved"] = s.fixtures;
       if (!s.fixtures.empty()) result["notes"].push_back("室の中の器具 " + std::to_string(s.fixtures.size()) + " 点も、同じだけ下げました。");
@@ -749,10 +919,23 @@ Result<std::string> lowerFloor(Modeler& m, const std::string& argsJson) {
   }
   m.history().endGroup();
   if (crawl) tellCrawl(*crawl, m.document(), result);
-  if (s.ceilingAdded > 0)
-    result["notes"].push_back("天井はそのままの高さなので、この室の天井高は " + mm(finish.ceilingHeight) + " mm になりました。");
-  else if (finish.ceilingHeight > 0)
-    result["notes"].push_back("天井高 " + mm(finish.ceilingHeight) + " mm のまま床を下げました（天井も同じだけ下がる扱い。天井の板は動かしていません）。");
+  if (finish.ceilingHeight > 0) {
+    // Lane lowerfix1: what is said of the ceiling is what the boards do now (they follow the one height, CeilingHeight.h).
+    const double under = ceilingUndersideZ(s.floorZ, finish.floorOffset, finish.ceilingHeight);
+    int boards = 0, apart = 0;
+    for (const Object& o : m.document().objects()) {
+      if (o.isContainer() || attribute(m.document(), o, "kind") != "ceiling" || attribute(m.document(), o, "room") != roomId || finish.slopedCeiling) continue;
+      const Bnd_Box b = m.document().worldBounds(o);
+      if (b.IsVoid()) continue;
+      ++(std::abs(b.CornerMin().Z() - under) < 1.0 ? boards : apart);
+    }
+    if (keepCeiling)
+      result["notes"].push_back("天井はそのままの高さなので、この室の天井高は " + mm(finish.ceilingHeight) + " mm になりました。");
+    else
+      result["notes"].push_back("天井高 " + mm(finish.ceilingHeight) + " mm のまま床を下げたので、天井も床と一緒に下がりました" + (boards ? "（天井の板も下げました）。" : "。"));
+    if (apart)
+      result["notes"].push_back("天井の板 " + std::to_string(apart) + " 枚は、手で直してあるか室の天井高と違う高さなので、動かしていません（要確認）。");
+  }
   const json now = json::parse(loweredFloorsJson(m.document()));
   for (const auto& e : now.at("lowered_floors"))
     if (e.at("room") == roomId) {
@@ -766,11 +949,20 @@ Result<std::string> lowerFloor(Modeler& m, const std::string& argsJson) {
 Result<std::string> restoreFloor(Modeler& m, const std::string& argsJson) {
   using R = Result<std::string>;
   const json a = json::parse(argsJson, nullptr, false);
-  if (!a.is_object() || !a.contains("room") || !a.at("room").is_string() || a.size() != 1) return R::failure("床を戻す室（room: 室の id）を指定します");
+  if (!a.is_object() || !a.contains("room") || !a.at("room").is_string()) return R::failure("床を戻す室（room: 室の id）を指定します");
+  for (const auto& [key, value] : a.items())
+    if (key != "room" && key != "on_modified") return R::failure("不明な項目: " + key);
+  bool preserve = false;
+  if (!readPreserve(a, preserve)) return R::failure(kPreserveWords);
   const ObjectId roomId = a.at("room").get<std::string>();
   const Object* marker = m.document().find(roomId);
   const auto kept = marker ? loweredFloorOf(m.document(), *marker) : std::nullopt;
-  if (!kept) return R::failure("この室の床は下げてありません: " + roomId);
+  if (!kept) {  // lane lowerfix1: its room was taken away and the frame kept it
+    const auto all = loweredFloorsGone(m.document());
+    const auto gone = std::find_if(all.begin(), all.end(), [&](const LoweredFloorGone& g) { return g.shape.room == roomId; });
+    if (gone != all.end()) return restoreGone(m, *gone, preserve);
+    return R::failure("この室の床は下げてありません: " + roomId);
+  }
   if (marker->locked) return R::failure("室「" + marker->name + "」はロックされています");
   RoomFinish finish = roomFinishOf(*marker);
   finish.floorOffset = kept->offsetBefore;
@@ -784,14 +976,14 @@ Result<std::string> restoreFloor(Modeler& m, const std::string& argsJson) {
     };
     dropTrial(m, stepsOf(m.document(), roomId));
     dropTrial(m, slabsOf(m.document(), roomId));
-    if (!kept->fixtures.empty()) moveFixtures(m, kept->fixtures, kept->drop);  // lane upperfloor1
+    if (kept->upper()) raiseFixtures(m, *kept, result);  // lane upperfloor1
     check(m.setRoomFinish(roomId, finish));
     check(m.setAttribute({roomId}, kLowShape, ""));
     const auto closed = m.setEarthFloorOpenings(roomId, {}, kept->floorZ);
     if (!closed) throw std::runtime_error(closed.error());
     result["floors_closed"] = *closed;
     bool unused = false;
-    remakeLow(m, roomId, nullptr, kept->upper(), true, true, result, unused);
+    remakeLow(m, roomId, nullptr, kept->upper(), true, true, preserve, result, unused);
   } catch (const std::exception& e) {
     m.history().abortTo(openBefore);
     return R::failure(e.what());
@@ -819,6 +1011,8 @@ std::string loweredFloorsJson(const Document& document) {
     };
     const std::string again = "もう一度「床を下げる」（lower_floor）で作り直します。";
     const RoomInfo* room = findRoom(rooms, s.room);
+    if (s.upper() && openedAll(document, s))  // lane lowerfix1
+      problems.push_back("室の床が全部開口（吹抜け）になっているので、下げた床組はありません。「元の高さに戻す」（restore_floor）で、床の高さと天井高の入力も戻します。");
     if (!room || !room->closed) problems.push_back("室が壁や線で閉じていません（下げた床の範囲を確かめられません）。");
     else if (!sameOutline(s.outline, room->centre)) problems.push_back("室の形が、床を下げた時から変わっています。" + again);
     const Object* marker = document.find(s.room);
@@ -831,14 +1025,15 @@ std::string loweredFloorsJson(const Document& document) {
     json misfits = json::array();
     if (s.upper()) {  // lane upperfloor1
       const UpperFraming u = upperFramingOf(document, s);
-      if (u.ordinary > 0) problems.push_back("下げた床の所に、階の高さの床組が " + std::to_string(u.ordinary) + " 本残っています（未評価）。" + again);
+      if (u.ordinary > 0) problems.push_back("下げた床の所に、階の高さの床組が " + std::to_string(u.ordinary) + " 本残っています（未評価）。手で直して残した材なら、選んで消すか、下げた高さに合わせます。ほかは、" + again);
       const bool finishOnly = s.method == "layers" && u.own.empty();
       add("床組", !anyFrame ? "未評価" : "要確認",
           !anyFrame ? std::string("架構がまだありません。架構を作ってから、もう一度下げます。")
                     : loweredFloorWay(s.method) + "形（人の選び）。" +
                           (finishOnly ? std::string("床組は変えていません。") : "下げた梁 " + std::to_string(u.beams) + " 本・根太と受け材 " + std::to_string(u.joists) + " 本。") +
-                          "断面・たわみ・受け金物は、この点検では確かめていません。");
-      if (anyFrame && !finishOnly && u.own.empty()) problems.push_back("架構に、下げた床の床組がありません。" + again);
+                          "断面・たわみ・受け金物は、この点検では確かめていません。" +
+                          (s.method == "beams" ? "梁の端を 1 階の柱が受ける所は、周りの梁との仕口も決めます。" : ""));
+      if (anyFrame && !finishOnly && u.own.empty() && !openedAll(document, s)) problems.push_back("架構に、下げた床の床組がありません。" + again);
       add("水平構面", "要確認",
           s.method == "layers" ? "この室だけ床の層が違います。隣の床とつながるか（合板の継ぎ方・釘）を確かめるまで、床の固さが足りるとは見ません（未評価）。"
                                : "床の合板が段差で切れます。平28国交告691号 二は、横架材と根太等の上端の高さをそろえて板材を打つ基準なので、段差をまたいで一枚の床とは"
@@ -897,6 +1092,17 @@ std::string loweredFloorsJson(const Document& document) {
                                      {"floor", slabs.empty() ? json() : json(slabs.front())}, {"girders", f.girders}, {"posts", f.posts},
                                      {"steps", stepsOf(document, s.room).size()}, {"checks", checks}, {"problems", problems}});
     if (s.upper()) out["lowered_floors"].back()["method"] = s.method, out["lowered_floors"].back()["misfits"] = misfits;
+  }
+  // Lane lowerfix1: a floor still let down in a frame with its room gone: told with the way back.
+  for (const LoweredFloorGone& g : loweredFloorsGone(document)) {
+    if (!have.insert(g.shape.room).second) continue;
+    json row = {{"room", g.shape.room}, {"name", g.shape.name}, {"room_gone", true}, {"frame", g.frame}, {"drop", g.shape.drop}, {"dig", g.shape.dig},
+                {"top_z", g.shape.top()}, {"outline", points(g.shape.outline)}, {"area_m2", std::round(g.areaM2 * 100) / 100}, {"floor", json()},
+                {"girders", 0}, {"posts", 0}, {"steps", 0}, {"checks", json::array()},
+                {"problems", json::array({"室が消えていますが、架構の床組は " + mm(g.shape.drop) + " mm 下げたままです（床の板は階の高さに戻っています）。「床を下げる」の窓で、室の一覧からこの室を選んで「元の高さに戻す」を押すか、"
+                              "restore_floor（room: " + g.shape.room + "）で戻します。"})}};
+    if (g.shape.upper()) row["method"] = g.shape.method, row["misfits"] = json::array();
+    out["lowered_floors"].push_back(row);
   }
   // Lane refbuild6: a place still dug down with no floor let down over it (its room deleted).
   for (const DeepFoundation& deep : deepFoundations(document))
@@ -962,6 +1168,41 @@ std::vector<UpperFloorMisfit> upperFloorMisfits(const Document& document) {
       out.push_back({"lowered_floor_ceiling", head + "の一番低い材の下端が、下の「" + r.name + "」の天井（床から " + mm(top - floor) + " mm）より " + mm(top - low) + " mm 低い",
                      "「" + r.name + "」の天井高を " + mm(room) + " mm より低くするか（下地と仕上げの厚さも引く）、2 階の下げる寸法を小さくします", ids, gp_Pnt(r.at.X(), r.at.Y(), s.floorZ)});
     }
+    // Lane lowerfix1: what stands under a lowered beam's end (its top at the beam's underside, or passing by it), and the posts
+    // whose heads the beam still lies in (kept by hand, or holding up a beam that is all over the lowered one).
+    std::vector<ObjectId> bitten{s.room};
+    double deepest = 0;
+    const auto standsUnder = [&](const gp_Pnt& p, double underside) {
+      for (const Object& e : document.objects()) {
+        if (e.isContainer()) continue;
+        const std::string kind = attribute(document, e, "kind");
+        const bool post = kind == "column" || kind == "through_column";
+        if (!post && !((kind == "floor_beam" || kind == "rim_beam") && attribute(document, e, kLowRoom).empty())) continue;
+        const Bnd_Box g = document.worldBounds(e);
+        if (g.IsVoid()) continue;
+        const gp_Pnt a = g.CornerMin(), c = g.CornerMax();
+        if (p.X() < a.X() - 2 || p.X() > c.X() + 2 || p.Y() < a.Y() - 2 || p.Y() > c.Y() + 2) continue;
+        if (std::abs(c.Z() - underside) < 1.5 || (kind == "through_column" && a.Z() < underside && c.Z() > underside)) return true;
+      }
+      return false;
+    };
+    for (const Object& e : document.objects()) {
+      if (e.isContainer() || attribute(document, e, "kind") != "column") continue;
+      const Bnd_Box g = document.worldBounds(e);
+      if (g.IsVoid() || g.CornerMin().Z() > s.floorZ - 1500 || g.CornerMax().Z() < u.lowest + 1 || g.CornerMax().Z() > s.floorZ) continue;
+      double in = 0;
+      for (const Object* o : u.own) {
+        if (attribute(document, *o, "kind") != "floor_beam") continue;
+        const Bnd_Box b = document.worldBounds(*o);
+        const gp_Pnt lo = b.CornerMin(), hi = b.CornerMax(), a = g.CornerMin(), c = g.CornerMax();
+        if (std::min(hi.X(), c.X()) - std::max(lo.X(), a.X()) < 1 || std::min(hi.Y(), c.Y()) - std::max(lo.Y(), a.Y()) < 1) continue;
+        in = std::max(in, std::min(hi.Z(), c.Z()) - lo.Z());
+      }
+      if (in > 1) bitten.push_back(e.id), deepest = std::max(deepest, in);
+    }
+    if (bitten.size() > 1)
+      out.push_back({"lowered_floor_column", "1 階の柱 " + std::to_string(bitten.size() - 1) + " 本の頭が、" + head + "の梁に当たる（最大 " + mm(deepest) + " mm）",
+                     "下げる寸法を小さくして周りの梁と横に並ぶ高さにするか、その柱を梁の無い所へ移します（周りの梁を受けている柱なので、短くするだけでは周りの梁の支えが無くなります）", bitten, at});
     // The beams round it that are not deep enough to carry the lowered ones.
     std::map<std::string, std::pair<const Object*, double>> shallow;  // the beam, the depth it would need
     for (const Object* o : u.own) {
@@ -971,6 +1212,7 @@ std::vector<UpperFloorMisfit> upperFloorMisfits(const Document& document) {
       const bool alongX = hi.X() - lo.X() >= hi.Y() - lo.Y();
       for (const bool end : {false, true}) {
         const gp_Pnt p = alongX ? gp_Pnt(end ? hi.X() : lo.X(), (lo.Y() + hi.Y()) / 2, 0) : gp_Pnt((lo.X() + hi.X()) / 2, end ? hi.Y() : lo.Y(), 0);
+        if (standsUnder(p, lo.Z())) continue;
         for (const Object& e : document.objects()) {
           if (e.isContainer() || e.attributes.count(kLowRoom)) continue;
           const std::string kind = attribute(document, e, "kind");
@@ -1035,6 +1277,28 @@ std::vector<UpperFloorMisfit> upperFloorMisfits(const Document& document) {
     if (walls.size() > 1)
       out.push_back({"lowered_floor_wall", "1 階の壁" + names + (walls.size() > 5 ? "ほか" : "") + "の上端が、" + head + "より上に出る",
                      "その壁の高さを " + mm(s.drop) + " mm 低くします（室の外へ続く壁は、室の外周の所で分けてから低くします）", walls, at});
+    // Lane lowerfix1: "hung" takes the storey's beams out of the room: the studs under them have only joists over them.
+    if (s.method == "hung") {
+      std::vector<ObjectId> studs{s.room};
+      for (const Object& o : document.objects()) {
+        if (o.isContainer() || attribute(document, o, "kind") != "stud") continue;
+        const Bnd_Box b = document.worldBounds(o);
+        if (b.IsVoid() || b.CornerMin().Z() > s.floorZ - 1500 || b.CornerMax().Z() < s.floorZ - 1000 || b.CornerMax().Z() > s.floorZ) continue;
+        const double x = (b.CornerMin().X() + b.CornerMax().X()) / 2, y = (b.CornerMin().Y() + b.CornerMax().Y()) / 2;
+        if (!inside(s.outline, x, y) || toOutline(s.outline, x, y) <= 60) continue;
+        const bool held = std::any_of(document.objects().begin(), document.objects().end(), [&](const Object& e) {
+          const std::string kind = e.isContainer() ? std::string() : attribute(document, e, "kind");
+          if (kind != "floor_beam" && kind != "rim_beam") return false;
+          const Bnd_Box g = document.worldBounds(e);
+          return !g.IsVoid() && x > g.CornerMin().X() - 1 && x < g.CornerMax().X() + 1 && y > g.CornerMin().Y() - 1 && y < g.CornerMax().Y() + 1 &&
+                 std::abs(g.CornerMin().Z() - b.CornerMax().Z()) < 1.5;
+        });
+        if (!held) studs.push_back(o.id);
+      }
+      if (studs.size() > 1)
+        out.push_back({"lowered_floor_wall", "1 階の間柱 " + std::to_string(studs.size() - 1) + " 本の頭の上に梁が無い（" + head + "は梁の間に落とし込む形）",
+                       "その壁の上に頭つなぎ（横架材）を入れて間柱の頭を留めるか、下げ方を「梁を下げる」に替えます。その壁を耐力壁に数えている時は、上に横架材が要ります", studs, at});
+    }
     // A stair that comes up to it with no wall between.
     for (const auto& h : Modeler::stairFloorHoles(document, s.floorZ)) {
       const double x0 = h.x0 - 150, y0 = h.y0 - 150, x1 = h.x1 + 150, y1 = h.y1 + 150;

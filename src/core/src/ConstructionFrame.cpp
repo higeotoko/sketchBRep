@@ -2491,10 +2491,36 @@ struct Plan {
              "Low floors must not overlap");
       out.push_back(std::move(f));
     }
+    // Lane lowerfix1: a room made a 吹抜け since (every bay of it in the floor's openings) has no floor to let down: told, not
+    // refused. Open in part, it is refused where the holes are read.
+    json holes = inputs.value("floor_openings", json::array());
+    if (!holes.is_array()) holes = json::array();
+    const auto open = [&](int i, int j) {
+      return std::any_of(holes.begin(), holes.end(), [&](const json& e) {
+        if (!e.is_object() || integer(e, "storey", 2, 1, storeys) != 2) return false;
+        const Rect r = rectangle(e, nx, ny);
+        return i >= r.x0 && i < r.x1 && j >= r.y0 && j < r.y1;
+      });
+    };
+    std::map<std::string, bool> gone;
+    for (const UpperLow& f : out) {
+      bool& all = gone.emplace(f.room, true).first->second;
+      for (int i = f.area.x0; i < f.area.x1 && all; ++i)
+        for (int j = f.area.y0; j < f.area.y1 && all; ++j) all = open(i, j);
+    }
+    for (const auto& [room, all] : gone)
+      if (all) {
+        const auto* marker = modeler.document().find(room);
+        const auto* note = marker ? std::get_if<TextNote>(&marker->recipe.base) : nullptr;
+        upperLowOpened.push_back("2 階の床を下げた室" + (note ? "「" + note->text + "」" : std::string()) +
+                                 "は、床が全部開口（吹抜け）になったので、下げた床組は作っていません。「元の高さに戻す」（restore_floor）で、床の高さと天井高の入力も戻します。");
+      }
+    out.erase(std::remove_if(out.begin(), out.end(), [&](const UpperLow& f) { return gone.at(f.room); }), out.end());
     upperLowCache = std::move(out);
     return *upperLowCache;
   }
   mutable std::optional<std::vector<UpperLow>> upperLowCache;
+  mutable std::vector<std::string> upperLowOpened;  // lane lowerfix1
   bool upperLowCell(const std::string& room, int i, int j) const {
     const auto& all = upperLowFloors();
     return std::any_of(all.begin(), all.end(), [&](const UpperLow& f) {
@@ -2744,7 +2770,9 @@ struct Plan {
   // After every member is final: the posts over and under a lowered floor's beams go to them, and nothing of the storey's own
   // height may be left running through the room (a cantilever of a balcony).
   void followUpperLow() {
-    for (const UpperLow& f : upperLowRooms()) {
+    const auto rooms = upperLowRooms();
+    for (const auto& w : upperLowOpened) warnings.push_back(w);
+    for (const UpperLow& f : rooms) {
       if (f.method == "layers") continue;
       for (const Piece& p : pieces) {
         if (!p.hardware.empty() || p.stage != "2階床組" || p.attributes.count("low_floor") || p.role == "floor_sheathing" || p.role == "joist" ||
@@ -2778,9 +2806,13 @@ struct Plan {
           }
         }
       }
-      int feet = 0, heads = 0;
+      int feet = 0, heads = 0, sides = 0, bare = 0;
       for (Piece& c : pieces) {
         if (!c.hardware.empty() || (c.stage != "1階軸組" && c.stage != "2階軸組")) continue;
+        if (c.stage == "1階軸組" && lowBeamOverSide(f, c)) {
+          ++sides;
+          continue;
+        }
         if (std::abs(c.from.X() - c.to.X()) > 1e-6 || std::abs(c.from.Y() - c.to.Y()) > 1e-6 || !amidUpperLow(f.room, c.from)) continue;
         double top = -1e300, underside = 1e300;
         for (const Piece& b : pieces) {
@@ -2796,17 +2828,58 @@ struct Plan {
           ++feet;
           if (Piece* plate = pieceByKey(c.key + "/foot")) plate->from.SetZ(low.Z()), plate->to.SetZ(low.Z());
         } else {
+          // (a stud's is told, 納まらない所: a joist over it is not a beam)
+          bare += f.method == "hung" && c.role != "stud" && underLowCut(f, c.from);
           if (underside > 1e299 || high.Z() <= underside + 1e-6 || underside < low.Z() + 100) continue;
           high.SetZ(underside);
           ++heads;
-          Piece* plate = pieceByKey(c.key + "/head");
-          if (!plate && c.key.size() > 2 && c.key.compare(c.key.size() - 2, 2, "/1") == 0) plate = pieceByKey(c.key.substr(0, c.key.size() - 2) + "/head");
-          if (plate) plate->from.SetZ(underside), plate->to.SetZ(underside);
+          headPlate(c, underside);
         }
       }
+      need(bare == 0, "下げる室の下に 1 階の柱が立っています。梁の間に落とし込む形では、その上の梁をやめるので、柱 " + std::to_string(bare) +
+                          " 本の頭に載る梁が無くなります。「梁を下げる」を選ぶか、壁の上を外して線で分けてから下げます");
+      if (sides)
+        warnings.push_back("下げた床の梁の端が載る、室の周りの 1 階の柱・間柱 " + std::to_string(sides) +
+                           " 本の頭を、その梁の下端に合わせました（胴差と床梁の成が違う時と同じ決まり）。周りの梁はそこで下げた梁の横に掛かる形になるので、仕口と受け金物を決めます（要確認）。");
       if (feet || heads)
         warnings.push_back("下げた床の梁に合わせて、1 階の柱・間柱 " + std::to_string(heads) + " 本の頭と、2 階の柱・間柱 " + std::to_string(feet) + " 本の足を動かしました。");
     }
+  }
+  void headPlate(const Piece& c, double z) {
+    Piece* plate = pieceByKey(c.key + "/head");
+    if (!plate && c.key.size() > 2 && c.key.compare(c.key.size() - 2, 2, "/1") == 0) plate = pieceByKey(c.key.substr(0, c.key.size() - 2) + "/head");
+    if (plate) plate->from.SetZ(z), plate->to.SetZ(z);
+  }
+  // Lane lowerfix1: was a beam taken out (a "hung" floor) over this plan point?
+  bool underLowCut(const UpperLow& f, const gp_Pnt& p) const {
+    return std::any_of(lowCuts.begin(), lowCuts.end(), [&](const LowCut& cut) {
+      return cut.room.room == f.room && (cut.piece.role == "floor_beam" || cut.piece.role == "rim_beam") && onSegment(cut.piece, p);
+    });
+  }
+  // Lane lowerfix1: a post of the first storey on the room's outline had its head at the storey's beams, and the end of a lowered
+  // beam lay in it. The rule of every other post (followRimSection, followMemberSections): under the lowest beam over it. Only
+  // while the two beams meet side by side: with the lowered beam all under the storey's, the post is what holds the storey's
+  // beam up, and stays (納まらない所 tells it: upperFloorMisfits, lowered_floor_column).
+  bool lowBeamOverSide(const UpperLow& f, Piece& c) {
+    if ((c.role != "column" && c.role != "stud") || std::abs(c.from.X() - c.to.X()) > 1e-6 || std::abs(c.from.Y() - c.to.Y()) > 1e-6 || amidUpperLow(f.room, c.from))
+      return false;
+    gp_Pnt& head = c.to.Z() >= c.from.Z() ? c.to : c.from;
+    const double foot = std::min(c.from.Z(), c.to.Z());
+    double under = 1e300;
+    for (const Piece& b : pieces) {
+      const auto room = b.attributes.find("lowered_floor_room");
+      if (!b.hardware.empty() || b.role != "floor_beam" || !b.attributes.count("low_floor") || room == b.attributes.end() || room->second != f.room) continue;
+      const double dx = b.to.X() - b.from.X(), dy = b.to.Y() - b.from.Y(), length = std::hypot(dx, dy);
+      if (length < 1) continue;
+      const double wx = head.X() - b.from.X(), wy = head.Y() - b.from.Y(), along = (wx * dx + wy * dy) / length;
+      if (along < -1 || along > length + 1 || std::abs(cross2(dx, dy, wx, wy)) / length > b.section.width / 2 + 1e-3) continue;
+      if (b.from.Z() <= head.Z() + 1) return false;
+      under = std::min(under, b.from.Z() - b.section.depth);
+    }
+    if (under > 1e299 || head.Z() <= under + 1e-6 || under < foot + 100) return false;
+    head.SetZ(under);
+    headPlate(c, under);
+    return true;
   }
   void lowFraming() {
     upperLowFraming();  // lane upperfloor1
@@ -7687,11 +7760,62 @@ struct Plan {
       }
     }
   }
+  // Does a 受け梁 whose key was not in `before` run through a brace? (Then it is not the place for one: told instead.)
+  bool supportMeetsBrace(const std::set<std::string>& before) const {
+    for (const Piece& s : pieces) {
+      if (!s.hardware.empty() || s.role != "floor_beam" || !s.attributes.count("beam_support") || before.count(s.key)) continue;
+      const double dx = s.to.X() - s.from.X(), dy = s.to.Y() - s.from.Y(), length = std::hypot(dx, dy), half = s.section.width / 2;
+      if (length < 1) continue;
+      for (const Piece& b : pieces) {
+        if (!b.hardware.empty() || b.role != "brace") continue;
+        for (int k = 0; k <= 100; ++k) {
+          const gp_Pnt p(b.from.XYZ() + (b.to.XYZ() - b.from.XYZ()) * (k / 100.0));
+          const double wx = p.X() - s.from.X(), wy = p.Y() - s.from.Y(), along = (wx * dx + wy * dy) / length;
+          if (along > -half && along < length + half && std::abs(cross2(dx, dy, wx, wy)) / length < half && p.Z() > s.from.Z() - s.section.depth + 1 &&
+              p.Z() < s.from.Z() - 1)
+            return true;
+        }
+      }
+    }
+    return false;
+  }
+  // Lane lowerfix1: an end of a lowered beam that comes out under the beam it frames into, with no column there: a column (or a
+  // 受け梁 over a door) under it, as for a long beam. Where none can stand it is told (納まらない所: the depth the beam would need).
+  void holdLowEnds() {
+    std::vector<Piece> lows;
+    for (const Piece& p : pieces)
+      if (p.hardware.empty() && p.role == "floor_beam" && p.attributes.count("low_floor") && p.stage == "2階床組") lows.push_back(p);
+    for (const Piece& low : lows)
+      for (const gp_Pnt& q : {low.from, low.to}) {
+        const double underside = low.from.Z() - low.section.depth;
+        bool shallow = false, held = heldBelow(low, q);
+        for (const Piece& s : pieces) {
+          if (!s.hardware.empty()) continue;
+          if (s.role == "column" || s.role == "through_column")  // (one whose head is higher goes down to it: lowBeamOverSide)
+            held |= std::hypot(s.from.X() - q.X(), s.from.Y() - q.Y()) < 1 && std::min(s.from.Z(), s.to.Z()) < underside - 100 &&
+                    std::max(s.from.Z(), s.to.Z()) >= underside - 1;
+          if (s.stage != "2階床組" || (s.role != "floor_beam" && s.role != "rim_beam") || s.attributes.count("low_floor") ||
+              std::abs(s.from.Z() - s.to.Z()) > 1e-6 || s.from.Z() < low.from.Z() || !onSegment(s, q))
+            continue;
+          (s.from.Z() - s.section.depth <= underside + 0.5 ? held : shallow) = true;
+        }
+        if (held || !shallow) continue;
+        for (int i = 0; i <= nx; ++i)
+          for (int j = 0; j <= ny; ++j)
+            if (std::abs(x(i) - q.X()) < 1 && std::abs(y(j) - q.Y()) < 1) {
+              const auto was = pieces;
+              const auto wasKeys = keys;
+              const auto wasNotes = supportNotes;
+              if (!beamSupport(low, i, j) || supportMeetsBrace(wasKeys)) pieces = was, keys = wasKeys, supportNotes = wasNotes;
+            }
+      }
+  }
   void beamSupports() {
     const std::string mode = inputs.value("beam_supports", std::string("auto"));
     need(mode == "auto" || mode == "none", "beam_supports must be auto or none");
     if (!lowCuts.empty()) holdCutEnds(mode == "auto");  // lane upperfloor1
     if (mode == "none") return;
+    if (!lowCuts.empty()) holdLowEnds();  // lane lowerfix1
     const double offset = jointOffset();
     std::vector<std::size_t> members;
     for (std::size_t n = 0; n < pieces.size(); ++n) {

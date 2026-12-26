@@ -2,6 +2,7 @@
 #include "sbr/doc/RegionalRules.h"
 
 #include "sbr/doc/SlopedCeiling.h"
+#include "sbr/doc/CeilingHeight.h"
 
 #include <algorithm>
 #include <cmath>
@@ -124,7 +125,7 @@ std::vector<RoomCeiling> roomCeilings(const Document& document) {
     if (c.outline.size() < 3) continue;
     c.floorZ = storeys[s].elevation;
     c.nextFloorZ = s + 1 < static_cast<int>(storeys.size()) ? storeys[s + 1].elevation : std::numeric_limits<double>::max();
-    c.ceilingZ = c.floorZ + row->second.floorOffset.value_or(0.0) + row->second.ceilingHeight;
+    c.ceilingZ = ceilingUndersideZ(c.floorZ, row->second.floorOffset, row->second.ceilingHeight);
     if (auto sloped = slopedCeilingOfRoom(document, r.id)) c.sloped = std::make_shared<const SlopedCeiling>(std::move(*sloped));
     out.push_back(std::move(c));
   }
@@ -239,7 +240,7 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
       room.kind = it->second.kind;
       room.noCeiling = it->second.noCeiling;
       if (it->second.ceilingHeight > 0 && room.storey >= 0)
-        room.ceilingZ = storeys[room.storey].elevation + it->second.floorOffset.value_or(0.0) + it->second.ceilingHeight;
+        room.ceilingZ = ceilingUndersideZ(storeys[room.storey].elevation, it->second.floorOffset, it->second.ceilingHeight);
     }
     const RoomKind* k = findRoomKind(room.kind);
     room.habitable = k && k->habitable;

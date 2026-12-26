@@ -71,6 +71,13 @@ void MainWindow::showLowerFloorDialog(const doc::ObjectId& asked) {
     room->addItem((up ? tr("%1（上の階、%2 m²）") : tr("%1（%2 m²）")).arg(QString::fromStdString(r.name)).arg(r.centreArea / 1e6, 0, 'f', 2), QString::fromStdString(r.id));
     room->setItemData(room->count() - 1, up, Qt::UserRole + 1);
   }
+  // Lane lowerfix1: rooms taken away while the frame still has their lowered floor: only to be put back.
+  for (const auto& gone : doc::loweredFloorsGone(document)) {
+    room->addItem(tr("%1（消えた室：FL−%2 の床組が残っています）").arg(QString::fromStdString(gone.shape.name)).arg(gone.shape.drop, 0, 'f', 0),
+                  QString::fromStdString(gone.shape.room));
+    room->setItemData(room->count() - 1, gone.shape.upper(), Qt::UserRole + 1);
+    room->setItemData(room->count() - 1, true, Qt::UserRole + 2);
+  }
   if (room->count() == 0) {
     reportError(tr("床を下げられる室がありません（壁か線で囲まれた室。土間の室は除く）"));
     return;
@@ -130,7 +137,13 @@ void MainWindow::showLowerFloorDialog(const doc::ObjectId& asked) {
   layout->addWidget(buttons);
   const auto chosen = [&] { return room->currentData().toString().toStdString(); };
   const auto isUpper = [&] { return room->currentData(Qt::UserRole + 1).toBool(); };
+  const auto isGone = [&] { return room->currentData(Qt::UserRole + 2).toBool(); };  // lane lowerfix1
   const auto preview = [&] {
+    if (isGone()) {
+      go->setEnabled(false);
+      told->setText(tr("この室は消えていますが、架構の床組は下げたままです。「元の高さに戻す」で、床組と基礎を階の高さに戻します（Ctrl+Z で 1 回で戻せます）。"));
+      return;
+    }
     bool number = false;
     const double value = drop->text().trimmed().toDouble(&number);
     bool deepNumber = false;
@@ -146,7 +159,7 @@ void MainWindow::showLowerFloorDialog(const doc::ObjectId& asked) {
     const auto kept = doc::loweredFloorOf(document, *marker);
     const double height = doc::roomFinishOf(*marker).ceilingHeight - (kept ? kept->ceilingAdded : 0);
     QString text = tr("床は FL−%1。").arg(value, 0, 'f', 0);
-    if (height > 0) text += tr("天井高は %1 mm。").arg(height + (keep->isChecked() ? value : 0), 0, 'f', 0);
+    if (height > 0) text += tr("天井高は %1 mm。").arg(height + (keep->isChecked() ? value + (kept ? kept->offsetBefore : doc::roomFinishOf(*marker).floorOffset).value_or(0.0) : 0), 0, 'f', 0);
     if (value > 230) text += tr("段差が 23 cm（住宅の階段の蹴上げの上限）を超えるので、間に踏み段が要るか確かめます。");
     if (dig->isChecked() && (deepBlank || (deepNumber && deep > 0)))
       text += tr("基礎の底は %1 mm 下げます（段差の壁の配筋・土圧・止水は未評価）。").arg(deepBlank ? value : deep, 0, 'f', 0);
@@ -169,10 +182,12 @@ void MainWindow::showLowerFloorDialog(const doc::ObjectId& asked) {
     if (kept) {
       drop->setText(QString::number(kept->drop, 'g', 8));
       step->setChecked(kept->step);
+      keep->setChecked(std::abs(kept->ceilingAdded) > 0);  // lane lowerfix1: as it was chosen
     }
     dig->setChecked(kept && kept->dig > 0);
     depth->setText(kept && kept->dig > 0 && !kept->digSame ? QString::number(kept->dig, 'g', 8) : QString());
-    back->setVisible(kept.has_value());
+    back->setVisible(kept.has_value() || isGone());
+    for (QWidget* w : std::initializer_list<QWidget*>{drop, way, keep, step, dig}) w->setEnabled(!isGone());
     preview();
   };
   connect(room, &QComboBox::currentIndexChanged, &dialog, load);
@@ -199,7 +214,11 @@ void MainWindow::showLowerFloorDialog(const doc::ObjectId& asked) {
   else if (!dig->isChecked()) asks["dig"] = false;
   else if (depth->text().trimmed().isEmpty()) asks["dig"] = true;
   else asks["dig"] = depth->text().trimmed().toDouble();
-  const auto made = doc::lowerFloor(modeler_, asks.dump());
+  auto made = doc::lowerFloor(modeler_, asks.dump());
+  if (!made && keepHandChanges(made.error())) {  // lane lowerfix1
+    asks["on_modified"] = "preserve";
+    made = doc::lowerFloor(modeler_, asks.dump());
+  }
   if (!made) {
     reportError(tr("床を下げられません: %1").arg(userMessage(QString::fromStdString(made.error()))));
     refreshPanels();
@@ -228,8 +247,16 @@ void MainWindow::showLowerFloorDialog(const doc::ObjectId& asked) {
   if (box.clickedButton() == places) showPermitStage(3);
 }
 
+// Lane lowerfix1: a frame with parts changed by hand: kept, and the rest made again? (As when the frame itself is made again.)
+bool MainWindow::keepHandChanges(const std::string& error) {
+  if (error.find("requires_decision") == std::string::npos) return false;
+  return QMessageBox::question(this, tr("手で編集した部材があります"), tr("手で編集・追加・削除した部材を保持して、残りを作り直しますか？"),
+                               QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes;
+}
+
 void MainWindow::restoreFloorOf(const doc::ObjectId& room) {
-  const auto done = doc::restoreFloor(modeler_, json{{"room", room}}.dump());
+  auto done = doc::restoreFloor(modeler_, json{{"room", room}}.dump());
+  if (!done && keepHandChanges(done.error())) done = doc::restoreFloor(modeler_, json{{"room", room}, {"on_modified", "preserve"}}.dump());
   if (!done) reportError(tr("床を戻せません: %1").arg(userMessage(QString::fromStdString(done.error()))));
   else setStatus(tr("床を元の高さに戻しました（Ctrl+Z で戻せます）"));
   refreshPanels();
