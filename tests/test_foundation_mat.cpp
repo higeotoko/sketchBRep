@@ -6,6 +6,7 @@
 #include "sbr/doc/NativeFormat.h"
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SectionDetailSheets.h"
 #include "sbr/doc/PermitIntake.h"
 #include <set>
 #include <cstdlib>
@@ -180,6 +181,28 @@ TEST_F(FoundationMat, FloorPostStandingOnTheSlabIsDetected) {
 
 // docs/lanes/permit-gaps.md: the 鋼製束 the frame leaves as marks get a product (values and their source, given by the
 // person); the support check then compares the height from the slab to the 大引 with the product's range.
+// Lane houses3 (家 D-6): a steel floor post 1,225 over its slab, within the product's range or past it, has its support told
+// (over 1,000 it was "missing").
+TEST_F(FoundationMat, ASteelFloorPostHighOverTheSlabHasItsSupport) {
+  auto frame=m.generateFrame(R"({"inputs":{"x_bays":4,"y_bays":4}})"); ASSERT_TRUE(frame) << frame.error();
+  generate({{"inputs",{{"type","mat"},{"frame",json::parse(*frame)["frame"]}}}});
+  ObjectId post;
+  for(const auto& o:m.document().objects()) if(post.empty() && Modeler::isSteelFloorPost(m.document(),o)) post=o.id;
+  ASSERT_FALSE(post.empty());
+  const json product={{"name","架空の鋼製束 H"},{"adjust_min_mm",100},{"adjust_max_mm",500},{"load_kn",10},{"source","架空のカタログ p.3"}};
+  ASSERT_TRUE(json::parse(api.execute(json{{"command","set_floor_post_products"},{"args",{{"products",{product}},{"use","架空の鋼製束 H"}}}}.dump()))["ok"]);
+  gp_Trsf up; up.SetTranslation(gp_Vec(0,0,800)); std::vector<ObjectId> raised={post};  // with the 大引 it holds up
+  for(const auto& o:m.document().objects()) {const auto k=o.attributes.find("kind");if(k!=o.attributes.end() && k->second=="floor_girder") raised.push_back(o.id);}
+  ASSERT_TRUE(m.transform(raised,up,"Raise Posts"));
+  const auto status=[&](json args) {
+    args["ids"]={post};
+    auto r=construction::foundationSupports(m.document(),args.dump()); EXPECT_TRUE(r) << r.error();
+    return json::parse(*r)["rows"][0]["status"].get<std::string>();
+  };
+  EXPECT_EQ(status(json::object()),"out_of_range");
+  EXPECT_EQ(status({{"search_depth_mm",1000}}),"missing");  // as asked for
+}
+
 TEST_F(FoundationMat, SteelFloorPostsTakeTheProductChosenAndItsHeightRange) {
   auto frame=m.generateFrame(R"({"inputs":{"x_bays":4,"y_bays":4}})"); ASSERT_TRUE(frame) << frame.error();
   const std::string id=json::parse(*frame)["frame"];
@@ -425,4 +448,28 @@ TEST_F(FoundationMat, StripDampProofSlabFillsInsideTheStemsAndCarriesAFloorPost)
   // Not a mat option, and not as thick as the stem.
   EXPECT_NE(refused({{"inputs",inputs({{"damp_proof_thickness",60}})}}).find("damp_proof_thickness"),std::string::npos);
   EXPECT_NE(refused({{"replace",r["foundation"]},{"inputs",{{"damp_proof_thickness",600}}}}).find("防湿コンクリート"),std::string::npos);
+}
+
+// Lane drawreview5: the 防湿コンクリート by its name and thickness: a row of the 基礎・地盤説明書, on the foundation's section and on
+// a section through the house; none of them without it.
+TEST_F(FoundationMat, StripDampProofSlabIsNamedOnTheSheets) {
+  ring();
+  const auto told=[&] {
+    std::set<std::string> where;
+    for(const auto& r:foundationGroundStudy(m.document()).rows)
+      if(r.item=="防湿コンクリート（土間）の厚さ" && r.value.rfind("60 mm",0)==0) where.insert("table");
+    const auto detail=foundationDetailView(m.document()); EXPECT_TRUE(detail);
+    if(detail) for(const auto& k:detail->bracingMarks) if(k.text=="防湿コンクリート（土間） 60 mm") where.insert("detail");
+    draw::View cut; cut.spec.kind=draw::ViewKind::Section;
+    cut.spec.frame=gp_Ax3(gp_Pnt(1500,1000,0),gp_Dir(0,-1,0),gp::DX());
+    for(const auto& k:sectionDetailMarks(m.document(),cut))
+      if(k.text=="防湿コンクリート（土間） 60") {
+        where.insert("section"); EXPECT_NEAR(k.at.Y(),-170,1); EXPECT_GT(k.at.X(),-1425); EXPECT_LT(k.at.X(),1425);
+      }
+    return where;
+  };
+  const auto r=generate({{"inputs",{{"sources",ids},{"damp_proof_thickness",60}}}});
+  EXPECT_EQ(told(),(std::set<std::string>{"table","detail","section"}));
+  generate({{"replace",r["foundation"]},{"inputs",{{"damp_proof_thickness",nullptr}}}});
+  EXPECT_TRUE(told().empty());
 }

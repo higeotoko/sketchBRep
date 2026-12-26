@@ -361,6 +361,17 @@ SiteRegionValues siteRegionValues(const Document& document) {
   return out;
 }
 
+std::optional<bool> confirmedHeavySnow(const SiteRegionValues& values) {
+  if (!values.municipality) return std::nullopt;
+  const auto at = values.municipality->values.find("snow");
+  if (at == values.municipality->values.end() || !at->second.unverified.empty()) return std::nullopt;
+  if (at->second.heavySnow == "none") return false;
+  if (at->second.heavySnow == "all") return true;
+  for (const RegionCandidate& c : values.items)
+    if (c.key == "snow" && c.confirmed) return c.heavySnow;
+  return std::nullopt;
+}
+
 std::optional<double> confirmedRegionValue(const Document& document, const std::string& key, std::string* basis) {
   const json rv = regionValuesJson(document);
   if (!rv.contains("confirmed")) return std::nullopt;
@@ -409,7 +420,13 @@ RegionValuesResult editRegionValues(const Document& document, const RegionValues
       if (const auto at = m->values.find(key); at != m->values.end())
         ok = std::any_of(at->second.parts.begin(), at->second.parts.end(), [&](const auto& p) { return p.first == former; });
     if (!ok) {
-      out.error = std::string("「") + former + "」は、この市区町村の" + key + "の区域（parts）にありません";
+      // Lane houses2: the names to choose from, so the caller need not look them up (「旧浦和市」 for 「浦和市」 said no more).
+      std::string names;
+      if (m)
+        if (const auto at = m->values.find(key); at != m->values.end())
+          for (const auto& p : at->second.parts) names += (names.empty() ? "" : "・") + p.first;
+      out.error = std::string("「") + former + "」は、この市区町村の" + key + "の区域（parts）にありません" +
+                  (names.empty() ? "" : "（選べる区域：" + names + "）");
       return out;
     }
     formers[key] = former;

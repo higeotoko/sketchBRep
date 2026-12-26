@@ -1,12 +1,24 @@
+#include "sbr/doc/DrawnOnce.h"  // lane housefix1
+#include "sbr/doc/BayWindow.h"  // lane slopewin1
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/PlanPlaces.h"  // lane houses5: letterCount
+#include "KeptArguments.h"  // lane fuzz1
+#include "WallShapes.h"  // lane perf6
+#include "sbr/doc/RoofPartsJson.h"
 #include "TrimWall.h"  // lane trimedit
 #include "sbr/doc/SlopedCeiling.h"  // lane nobori4
+#include "sbr/doc/SitePassage.h"  // lane refcompare1
+#include "sbr/doc/SiteMarkers.h"  // lane refcompare2
+#include "sbr/doc/ExteriorWorks.h"  // lane exterior1
+#include "sbr/InputGuard.h"  // lane robust1
 #include "sbr/doc/SiteFence.h"  // docs/lanes/fence.md
 #include "sbr/doc/Lighting.h"  // docs/lanes/light1.md
 #include "sbr/doc/Mep.h"  // docs/lanes/mep1.md
 #include "sbr/doc/DistrictPlan.h"  // lane district
 #include "sbr/doc/SelectionTools.h"  // lane smalltools
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetAgreement.h"  // lane drawpolish1
+#include "sbr/doc/SheetParts.h"
 #include "sbr/doc/OtherLaws.h"  // lane otherlaw1
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/VentilationBasis.h"
@@ -23,6 +35,7 @@
 #include "sbr/WallTypes.h"
 #include "sbr/RoofTypes.h"  // docs/lanes/rooflayers.md
 #include "sbr/doc/RoofLayers.h"  // docs/lanes/rooflayers.md
+#include "sbr/doc/Loads.h"  // docs/lanes/guidefix1.md
 #include "sbr/OpeningSymbols.h"
 #include "sbr/ConstructionGuide.h"
 #include "sbr/ConstructionFrame.h"
@@ -38,6 +51,7 @@
 #include <ctime>
 #include <limits>
 #include <map>
+#include <mutex>  // lane perf6
 #include <atomic>
 #include <set>
 
@@ -45,6 +59,7 @@
 #include <memory>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Common.hxx>
+#include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRep_Builder.hxx>
 #include <Bnd_Box.hxx>
@@ -56,6 +71,7 @@
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepAlgoAPI_Section.hxx>
 #include <gp_Pln.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
@@ -165,11 +181,20 @@ class ChangeSet {
   }
   // The material made from a plain colour, added to the library if missing.
   std::string colorMaterialFor(const Color& color) {
-    const Material m = colorMaterial(color);
-    bool known = document_.findMaterial(m.id) != nullptr;
-    for (const MaterialDelta& d : materials_) known |= d.id == m.id && d.after.has_value();
-    if (!known) putMaterial(m);
-    return m.id;
+    const Material plain = colorMaterial(color);
+    for (int n = 1;; ++n) {
+      Material m = plain;
+      if (n > 1) m.id += "-" + std::to_string(n), m.name += " " + std::to_string(n);
+      std::optional<Material> known;
+      if (const Material* stored = document_.findMaterial(m.id)) known = *stored;
+      for (const MaterialDelta& d : materials_)
+        if (d.id == m.id) known = d.after;
+      if (!known) {
+        putMaterial(m);
+        return m.id;
+      }
+      if (colorMaterial(known->color).id == plain.id) return m.id;  // (else given another colour since: lane fuzz2)
+    }
   }
 
   // Lane wallmove: the object as this change set leaves it, changed or added here, to be finished in place (null: not
@@ -179,6 +204,25 @@ class ChangeSet {
       for (ObjectDelta& d : *list)
         if (d.id == id && d.after) return &*d.after;
     return nullptr;
+  }
+  // Whether something of that kind is added, erased or changed here (docs/lanes/roofparts1.md).
+  bool touches(const std::string& kind) const {
+    const auto is = [&](const std::optional<Object>& o) {
+      if (!o) return false;
+      const auto k = o->attributes.find("kind");
+      return k != o->attributes.end() && k->second == kind;
+    };
+    for (const auto* list : {&modified_, &added_, &removed_})
+      for (const ObjectDelta& d : *list)
+        if (is(d.before) || is(d.after)) return true;
+    return false;
+  }
+  // The objects as this change set leaves them, those it erases as they were.
+  std::vector<const Object*> touched() const {
+    std::vector<const Object*> out;
+    for (const auto* list : {&modified_, &added_, &removed_})
+      for (const ObjectDelta& d : *list) out.push_back(d.after ? &*d.after : &*d.before);
+    return out;
   }
   // Lane wallmove: back to what `other` (of the same document) held.
   void restore(const ChangeSet& other) {
@@ -268,16 +312,10 @@ void batchedWalls(ChangeSet& changes, const RegenContext& context, const std::fu
     work();
   }
   SBR_PROBE("walls made once");
-  bool made = true;
-  for (const ObjectId& id : batch.stale) {
-    Object* wall = changes.writable(id);
-    if (!wall) continue;  // set, then not kept by its stage
-    if (!rebuild(*wall, context) || wall->shape.IsNull() || !TopExp_Explorer(wall->shape, TopAbs_SOLID).More()) {
-      made = false;
-      break;
-    }
-  }
-  if (made && heightsHold(changes, batch)) return;
+  std::vector<Object*> walls;
+  for (const ObjectId& id : batch.stale)
+    if (Object* wall = changes.writable(id)) walls.push_back(wall);  // (none: set, then not kept by its stage)
+  if (wallshapes::rebuildAll(walls, context) && heightsHold(changes, batch)) return;
   ++gBatchesRedone;
   changes.restore(before);
   struct Again {
@@ -468,18 +506,20 @@ std::string Modeler::uniqueName(const std::string& base) const {
   }
 }
 
-std::vector<ObjectId> Modeler::topmost(const std::vector<ObjectId>& ids) const {
+std::vector<ObjectId> Modeler::topmost(const std::vector<ObjectId>& ids) const { return topmostOf(document_, ids); }
+
+std::vector<ObjectId> Modeler::topmostOf(const Document& document, const std::vector<ObjectId>& ids) {
   // Kept: those not inside another one given (a parent walk per object,
   // not a check against every other one).
   const std::unordered_set<ObjectId> given(ids.begin(), ids.end());
   std::unordered_set<ObjectId> seen;
   std::vector<ObjectId> out;
   for (const ObjectId& id : ids) {
-    const Object* o = document_.find(id);
+    const Object* o = document.find(id);
     if (!o || !seen.insert(id).second) continue;
     bool covered = false;
-    for (const Object* a = o->parent.empty() ? nullptr : document_.find(o->parent); a && !covered;
-         a = a->parent.empty() ? nullptr : document_.find(a->parent)) {
+    for (const Object* a = o->parent.empty() ? nullptr : document.find(o->parent); a && !covered;
+         a = a->parent.empty() ? nullptr : document.find(a->parent)) {
       covered = given.count(a->id) > 0;
     }
     if (!covered) out.push_back(id);
@@ -1044,14 +1084,24 @@ const GridSpec* Modeler::gridSpec(const ObjectId& grid) const { return gridOf(do
 Status Modeler::setLevels(std::vector<FloorLevel> levels) {
   std::set<std::string> ids, names;
   int next = 1;
-  for (const FloorLevel& l : document_.settings().levels) {
-    if (l.id.size() > 1 && l.id[0] == 'L') {
+  const auto past = [&next](const std::string& id) {
+    if (id.size() > 1 && id.size() < 9 && id[0] == 'L') {
       try {
-        next = std::max(next, std::stoi(l.id.substr(1)) + 1);
+        next = std::max(next, std::stoi(id.substr(1)) + 1);
       } catch (...) {
       }
     }
-  }
+  };
+  // Lane fuzz2: an id something still names (its level was taken away) is never given to another level.
+  const auto named = [&](const Object& o) {
+    for (const char* key : {"base_level", "top_level"})
+      if (const auto it = o.attributes.find(key); it != o.attributes.end()) past(it->second);
+    if (o.gridPin) past(o.gridPin->startLevel), past(o.gridPin->endLevel);
+  };
+  for (const FloorLevel& l : document_.settings().levels) past(l.id);
+  for (const Object& o : document_.objects()) named(o);
+  for (const ComponentDefinition& d : document_.definitions())
+    for (const Object& o : d.objects) named(o);
   for (FloorLevel& l : levels) {
     if (l.name.empty()) return Status::failure("Levels need names");
     if (!std::isfinite(l.elevation)) return Status::failure("Level heights must be numbers");
@@ -1066,12 +1116,29 @@ Status Modeler::setLevels(std::vector<FloorLevel> levels) {
   const PersistentSettings before = PersistentSettings::of(document_.settings());
   PersistentSettings after = before;
   after.levels = levels;
+  // Lane fuzz2: the attic storages name their level by its name; they go with its new one.
+  std::map<std::string, std::string> renamed;
+  for (const FloorLevel& was : before.levels)
+    for (const FloorLevel& now : levels)
+      if (was.id == now.id && was.name != now.name) renamed[was.name] = now.name;
+  if (!renamed.empty() && !after.atticStorages.empty()) {
+    nlohmann::json attic = nlohmann::json::parse(after.atticStorages, nullptr, false);
+    bool any = false;
+    if (attic.is_object() && attic.contains("items") && attic["items"].is_array())
+      for (auto& item : attic["items"]) {
+        if (!item.is_object() || !item.contains("level") || !item["level"].is_string()) continue;
+        const auto it = renamed.find(item["level"].get<std::string>());
+        if (it != renamed.end()) item["level"] = it->second, any = true;
+      }
+    if (any) after.atticStorages = attic.dump();
+  }
   if (after == before) return Status::success();
   ChangeSet changes(document_);
   pinUp(document_, changes, document_.regenContext(), before.levels, after.levels);
   levelUp(document_, changes, document_.regenContext(), before.levels, after.levels);
   refitWallsToRoofs(document_, changes, document_.regenContext());
   refitStairOpenings(document_, changes, document_.regenContext());
+  followUp(document_, changes);  // lane fuzz2: what follows a wall or slab the levels moved (docs/42)
   Command command = changes.build("Edit Levels");
   command.settings = SettingsDelta{before, after};
   history_.execute(std::move(command));
@@ -2106,6 +2173,7 @@ std::vector<gp_Pnt> worldPolyline(const Document& document, const Object& o) {
   std::vector<gp_Pnt> out;
   const auto* line = std::get_if<PolylineCurve>(&o.recipe.base);
   if (!line || !o.recipe.modifiers.empty()) return out;
+  if (const auto kind = o.attributes.find("kind"); kind != o.attributes.end() && kind->second == "room_line") return out;
   const gp_Trsf world = document.worldTransform(o);
   for (const gp_Pnt& p : line->points) out.push_back(p.Transformed(world));
   return out;
@@ -3241,6 +3309,7 @@ TopoDS_Shape faceBoolean(bool common, const TopoDS_Shape& a, const TopoDS_Shape&
   op->SetArguments(args);
   op->SetTools(tools);
   op->SetFuzzyValue(tolerance::kMinDimension);
+  op->SetNonDestructive(Standard_True);  // lane fuzz1: the faces beside a new one stay as they were
   op->Build();
   if (!op->IsDone() || op->HasErrors()) return {};
   return op->Shape();
@@ -3296,7 +3365,7 @@ Result<Modeler::Divided> Modeler::splitAcross(const std::vector<gp_Pnt>& worldPo
           const TopoDS_Face face = TopoDS::Face(e.Current());
           gp_Pln plane;
           if (!geom::isPlanarFace(face, &plane) || plane.Distance(a) > tol || plane.Distance(b) > tol) continue;
-          BRepAlgoAPI_Common common(segment, face);
+          KeptArguments<BRepAlgoAPI_Common> common(segment, face);
           common.SetFuzzyValue(tol);
           common.Build();
           if (!common.IsDone() || common.HasErrors()) continue;
@@ -4380,6 +4449,7 @@ std::optional<std::string> outlineNumber(const std::string& value) {
     if (c != ' ' && c != ',') s += value[i];
     ++i;
   }
+  if (s.size() > 3 && s.compare(s.size() - 3, 3, "㎡") == 0) s.resize(s.size() - 3);  // lane formcheck1: 「24.5㎡」
   while (!s.empty() && (s.back() == '%' || s.back() == 'm')) s.pop_back();
   if (s.empty()) return std::nullopt;
   char* end = nullptr;
@@ -4388,7 +4458,7 @@ std::optional<std::string> outlineNumber(const std::string& value) {
   return s;
 }
 bool numberField(const std::string& label) {
-  for (const std::string unit : {"（%）", "（m）"})
+  for (const std::string unit : {"（%）", "（m）", "（㎡）"})
     if (label.size() >= unit.size() && label.compare(label.size() - unit.size(), unit.size(), unit) == 0) return true;
   return false;
 }
@@ -4561,7 +4631,7 @@ Result<ObjectId> Modeler::placeDevice(const std::string& kind, const gp_Pnt& pos
   if (found == kinds.end())
     return Result<ObjectId>::failure("device kind: smoke_detector, heat_detector, exhaust_fan, range_hood, supply_vent, water_heater, floor_hatch, undercut, cooking_appliance, ceiling_hatch"
                                      " or (lane mep1) service_point, power_meter, distribution_board, water_meter, stop_valve, outdoor_tap, drain_stack, vent_pipe, trap, cleanout, gas_meter, gas_cock"
-                                     " or (lane light1) ceiling_light, downlight, wall_light, switch, switch_3way, outlet, data_outlet, tv_outlet, ac_indoor, ac_outdoor");
+                                     " or (lane light1) ceiling_light, downlight, wall_light, switch, switch_3way, outlet, data_outlet, tv_outlet, ac_indoor, ac_outdoor, intercom_main, intercom_door, heater_remote");
   if (const std::string problem = deviceMountProblem(kind, mount); !problem.empty()) return Result<ObjectId>::failure(problem);
   // docs/337: a cooking appliance is shown with its kind and heat output (規則第1条の3 表1: かまど、こんろその他設備器具の
   // 位置、種別及び発熱量), which its note carries.
@@ -4644,6 +4714,12 @@ Status Modeler::setDeviceVentilation(const ObjectId& id, const DeviceVentilation
     if (v.flowM3h && !(*v.flowM3h > 0 && *v.flowM3h <= 100000)) return Status::failure("有効換気量は 0〜100000 m³/h です");
     if (v.flowSource.find_first_of("\r\n") != std::string::npos) return Status::failure("出どころは1行です");
     setOrErase("device_hood", v.hood);
+    setOrErase("device_flow", v.flowM3h ? numberText(*v.flowM3h) : std::string());
+    setOrErase("device_flow_source", v.flowSource);
+  } else if (kind == "supply_vent") {  // lane refcompare5: its airflow, for the 換気・空調図
+    if (!v.hood.empty()) return Status::failure("給気口にフードの形はありません");
+    if (v.flowM3h && !(*v.flowM3h > 0 && *v.flowM3h <= 100000)) return Status::failure("風量は 0〜100000 m³/h です");
+    if (v.flowSource.find_first_of("\r\n") != std::string::npos) return Status::failure("出どころは1行です");
     setOrErase("device_flow", v.flowM3h ? numberText(*v.flowM3h) : std::string());
     setOrErase("device_flow_source", v.flowSource);
   } else {
@@ -4763,11 +4839,41 @@ Status Modeler::setEquipment(const std::vector<EquipmentItem>& items) {
   return Status::success();
 }
 
+namespace {
+// The 竪樋 of the site's drainage within `near` of `foot` (its row; none: -1).
+int drainageDownspoutAt(const nlohmann::json& drainage, const gp_Pnt& foot, double near) {
+  int best = -1;
+  if (!drainage.is_object() || !drainage.contains("points")) return best;
+  for (std::size_t i = 0; i < drainage.at("points").size(); ++i) {
+    const auto& p = drainage.at("points")[i];
+    if (p.value("kind", std::string()) != "downspout") continue;
+    const double d = std::hypot(p.at("at")[0].get<double>() - foot.X(), p.at("at")[1].get<double>() - foot.Y());
+    if (d < near) near = d, best = static_cast<int>(i);
+  }
+  return best;
+}
+}  // namespace
+
 Status Modeler::setSiteDrainage(const std::string& json) {
-  const auto normalized = normalizeSiteDrainage(json);
-  if (!normalized) return Status::failure(normalized.error());
-  if (*normalized == document_.settings().siteDrainage) return Status::success();
-  editSettings(document_, history_, "Site Drainage", [&](PersistentSettings& s) { s.siteDrainage = *normalized; });
+  const auto given = normalizeSiteDrainage(json);
+  if (!given) return Status::failure(given.error());
+  // docs/lanes/roofparts1.md: a 竪樋 the model has on its roof is not kept a second time here.
+  std::string normalized = *given;
+  nlohmann::json rows = nlohmann::json::parse(normalized, nullptr, false);
+  bool twice = false;
+  for (const PlacedRoofPart& p : roofParts(document_)) {
+    if (p.spec.kind != "downspout" || !p.foot || !p.ground || !p.lost.empty()) continue;
+    for (int row = drainageDownspoutAt(rows, *p.foot, 100.0); row >= 0; row = drainageDownspoutAt(rows, *p.foot, 100.0)) {
+      rows["points"].erase(rows["points"].begin() + row);
+      twice = true;
+    }
+  }
+  if (twice) {
+    if (rows["points"].empty()) rows.erase("points");
+    normalized = rows.dump();
+  }
+  if (normalized == document_.settings().siteDrainage) return Status::success();
+  editSettings(document_, history_, "Site Drainage", [&](PersistentSettings& s) { s.siteDrainage = normalized; });
   return Status::success();
 }
 
@@ -4817,6 +4923,30 @@ Status Modeler::setSiteFences(const std::string& json) {  // docs/lanes/fence.md
   if (!normalized) return Status::failure(normalized.error());
   if (*normalized == document_.settings().siteFences) return Status::success();
   editSettings(document_, history_, "Site Fences", [&](PersistentSettings& s) { s.siteFences = *normalized; });
+  return Status::success();
+}
+
+Status Modeler::setExteriorWorks(const std::string& json) {  // lane exterior1
+  const auto normalized = normalizeExteriorWorks(json);
+  if (!normalized) return Status::failure(normalized.error());
+  if (*normalized == document_.settings().exteriorWorks) return Status::success();
+  editSettings(document_, history_, "Exterior Works", [&](PersistentSettings& s) { s.exteriorWorks = *normalized; });
+  return Status::success();
+}
+
+Status Modeler::setSiteMarkers(const std::string& json) {  // lane refcompare2
+  const auto normalized = normalizeSiteMarkers(document_, json);
+  if (!normalized) return Status::failure(normalized.error());
+  if (*normalized == document_.settings().siteMarkers) return Status::success();
+  editSettings(document_, history_, "Site Markers", [&](PersistentSettings& s) { s.siteMarkers = *normalized; });
+  return Status::success();
+}
+
+Status Modeler::setSitePassages(const std::string& json) {  // lane refcompare1
+  const auto normalized = normalizeSitePassages(json);
+  if (!normalized) return Status::failure(normalized.error());
+  if (*normalized == document_.settings().sitePassage) return Status::success();
+  editSettings(document_, history_, "Site Passages", [&](PersistentSettings& s) { s.sitePassage = *normalized; });
   return Status::success();
 }
 
@@ -5047,11 +5177,35 @@ Status Modeler::setLoadInputs(const std::string& text) {
   return Status::success();
 }
 
+// Lane ground2 (docs/lanes/ground2.md).
+Status Modeler::setGroundStress(const std::string& text) {
+  if (!nlohmann::json::parse(text, nullptr, false).is_object()) return Status::failure("地盤・材料の許容応力度の入力が読めません");
+  if (text == document_.settings().groundStress) return Status::success();
+  editSettings(document_, history_, "Ground stress", [&](PersistentSettings& s) { s.groundStress = text; });
+  return Status::success();
+}
+
 // docs/lanes/beamcheck.md.
 Status Modeler::setBeamTimber(const std::string& text) {
   if (!nlohmann::json::parse(text, nullptr, false).is_object()) return Status::failure("梁の材の入力が読めません");
   if (text == document_.settings().beamTimber) return Status::success();
   editSettings(document_, history_, "Beam timber", [&](PersistentSettings& s) { s.beamTimber = text; });
+  return Status::success();
+}
+
+// docs/lanes/seismic1.md.
+Status Modeler::setSeismicInputs(const std::string& text) {
+  if (!nlohmann::json::parse(text, nullptr, false).is_object()) return Status::failure("地震力の入力が読めません");
+  if (text == document_.settings().seismicInputs) return Status::success();
+  editSettings(document_, history_, "Seismic inputs", [&](PersistentSettings& s) { s.seismicInputs = text; });
+  return Status::success();
+}
+
+// Lane member1 (docs/lanes/member1.md).
+Status Modeler::setMemberCheck(const std::string& text) {
+  if (!nlohmann::json::parse(text, nullptr, false).is_object()) return Status::failure("部材の検定の入力が読めません");
+  if (text == document_.settings().memberCheck) return Status::success();
+  editSettings(document_, history_, "Member check", [&](PersistentSettings& s) { s.memberCheck = text; });
   return Status::success();
 }
 
@@ -5074,7 +5228,7 @@ Status Modeler::setSheetScalesText(const std::string& text) {
 Status Modeler::setStructuralSpecs(const StructuralSpecs& s) {
   for (const std::string* text : {&s.roofing, &s.frameMethod, &s.joints, &s.wallBase, &s.decay, &s.source, &s.rafterTie,
                                   &s.waterHeater, &s.supplyPipe, &s.drainPipe, &s.floorNailing, &s.beamNotch, &s.braceNotch,
-                                  &s.floorBracing, &s.columnNotch})
+                                  &s.floorBracing, &s.columnNotch, &s.otherColumnJoint, &s.atticVent})
     if (!oneLine(*text, 300)) return Status::failure("仕様の欄は1行、100 字までです");
   if (!s.empty() && s.source.empty()) return Status::failure("資料（仕様書・設計図書など）が要ります");
   // docs/397 (A7-2)
@@ -5106,6 +5260,8 @@ Status Modeler::setStructuralSpecs(const StructuralSpecs& s) {
   put("brace_notch", s.braceNotch);
   put("floor_bracing", s.floorBracing);
   put("column_notch", s.columnNotch);
+  put("other_column_joint", s.otherColumnJoint);  // lane housefix2
+  put("attic_vent", s.atticVent);
   // docs/lanes/fire.md: the fire construction kept with them is not one of these fields: it stays.
   if (const auto before = nlohmann::json::parse(document_.settings().structuralSpecs, nullptr, false);
       before.is_object() && before.contains("fire"))
@@ -5428,8 +5584,11 @@ Status Modeler::setSiteBoundary(const std::optional<SiteBoundary>& boundary) {
 
 Status Modeler::setSiteRoad(const std::array<gp_Pnt, 2>& edge, SiteRoad road, bool another) {
   if (road.source.empty() || !std::isfinite(road.widthMm) || !std::isfinite(road.frontageMm) ||
-      road.widthMm < 0 || road.frontageMm < 0)
+      road.widthMm < 0 || road.frontageMm < 0 || (road.surfaceZ && !std::isfinite(*road.surfaceZ)))
     return Status::failure("道路の根拠と、確認できた寸法を入力します");
+  // Lane lawsafe1: millimetres given for metres (4000 m read as 「12 m 以上」, 法第52条第2項 not applied).
+  if (road.widthMm > 200e3 || road.frontageMm > 10000e3)
+    return Status::failure("道路の幅員は 200 m まで、接道長は 10,000 m までです。単位（m）を確かめて入れ直します");
   const auto& boundary = document_.settings().siteBoundary;
   if (!boundary) return Status::failure("先に敷地境界を指定します");
   const auto geometry = document_.siteBoundaryGeometry(boundary->outline);
@@ -6116,6 +6275,10 @@ Result<ObjectId> Modeler::offsetSolidFace(const ObjectId& id, const TopoDS_Face&
   return o.id;
 }
 
+namespace {
+Status openingsStillInside(const Document& document, const Object& before, const Object& after);  // below, with the walls
+}
+
 Status Modeler::setParameter(const ObjectId& id, const std::string& key, double value) {
   const Object* current = document_.find(id);
   if (!current) return Status::failure("Object not found");
@@ -6128,6 +6291,7 @@ Status Modeler::setParameter(const ObjectId& id, const std::string& key, double 
   if (!changed) return changed;
   const Status built = rebuild(object, document_.regenContext());
   if (!built) return built;
+  if (const Status inside = openingsStillInside(document_, *current, object); !inside) return inside;
   // A profile that cuts a hole into a face around it (drawn inside it, or
   // offset inwards): the hole follows its new size, in the same step.
   ChangeSet changes(document_);
@@ -6597,6 +6761,9 @@ Status Modeler::remove(const std::vector<ObjectId>& ids) {
     const Object* o = document_.find(id);
     if (!o) return Status::failure("Object not found");
     if (o->locked) return Status::failure("'" + o->name + "' is locked");
+    if (attributeOf(*o, "kind") == "skylight")  // lane fuzz2: its opening is in the roof
+      if (const Object* roof = document_.find(attributeOf(*o, kRoofPartOf)); roof && roof->locked)
+        return Status::failure("'" + roof->name + "' is locked");
   }
   for (const ObjectId& root : topmost(ids)) {
     for (const ObjectId& id : document_.subtree(root)) {
@@ -6621,7 +6788,11 @@ Status Modeler::transform(const std::vector<ObjectId>& ids, const gp_Trsf& world
   const std::vector<ObjectId> roots = topmost(ids);
   if (roots.empty()) return Status::failure("Nothing selected");
   for (const ObjectId& id : roots) {
-    if (const Object* o = document_.find(id); o && o->locked) return Status::failure("'" + o->name + "' is locked");
+    const Object* o = document_.find(id);
+    if (o && o->locked) return Status::failure("'" + o->name + "' is locked");
+    if (o && attributeOf(*o, "kind") == "skylight")  // lane fuzz2: its opening is in the roof
+      if (const Object* roof = document_.find(attributeOf(*o, kRoofPartOf)); roof && roof->locked)
+        return Status::failure("'" + roof->name + "' is locked");
   }
   ChangeSet changes(document_);
   for (const ObjectId& id : roots) {
@@ -6685,44 +6856,99 @@ Status Modeler::transform(const std::vector<ObjectId>& ids, const gp_Trsf& world
   return Status::success();
 }
 
+bool Modeler::movesWall(const std::vector<ObjectId>& ids) const {
+  if (!keepWallJoins_) return false;
+  for (const ObjectId& id : ids)
+    for (const ObjectId& each : document_.subtree(id))
+      if (const Object* o = document_.find(each); o && attributeOf(*o, "kind") == "wall") return true;
+  return false;
+}
+
 TopoDS_Shape Modeler::followPreview(const std::vector<ObjectId>& ids, const gp_Trsf& worldDelta) const {
   if (!keepWallJoins_) return {};
+  return followPreviewOf(document_, ids, worldDelta);
+}
+
+TopoDS_Shape Modeler::followPreviewOf(const Document& document, const std::vector<ObjectId>& ids, const gp_Trsf& worldDelta) {
   const bool moves = worldDelta.Form() == gp_Translation, turns = !moves && planTurn(worldDelta);
   if (!moves && !turns) return {};
-  const std::vector<ObjectId> roots = topmost(ids);
+  const std::vector<ObjectId> roots = topmostOf(document, ids);
   std::set<ObjectId> moved;
   bool anyWall = false;
   for (const ObjectId& rootId : roots) {
-    const Object* root = document_.find(rootId);
+    const Object* root = document.find(rootId);
     if (!root || root->locked) return {};
-    for (const ObjectId& id : document_.subtree(rootId)) {
+    for (const ObjectId& id : document.subtree(rootId)) {
       moved.insert(id);
-      if (const Object* o = document_.find(id)) anyWall = anyWall || attributeOf(*o, "kind") == "wall";
+      if (const Object* o = document.find(id)) anyWall = anyWall || attributeOf(*o, "kind") == "wall";
     }
   }
   if (!anyWall) return {};
-  ChangeSet changes(document_);
+  ChangeSet changes(document);
   for (const ObjectId& id : roots) {
-    Object o = *document_.find(id);
-    o.transform = localDelta(document_.parentTransform(o), worldDelta) * o.transform;
+    Object o = *document.find(id);
+    o.transform = localDelta(document.parentTransform(o), worldDelta) * o.transform;
     changes.modify(o);
   }
   JoinFollow report;
-  const RegenContext context = document_.regenContext();
-  if (moves) followWallJoins(document_, changes, context, roots, gp_Vec(worldDelta.TranslationPart()), report);
-  else followWallTurn(document_, changes, context, roots, worldDelta, report);
-  refitWallsToRoofs(document_, changes, context);
+  const RegenContext context = document.regenContext();
+  {
+    // Lane perf6: the walls made once, as transform() makes them; kept for it (WallShapes.h), so that letting go does not
+    // make them again.
+    const wallshapes::Trial trial;
+    batchedWalls(changes, context, [&] {
+      report = JoinFollow{};
+      if (moves) followWallJoins(document, changes, context, roots, gp_Vec(worldDelta.TranslationPart()), report);
+      else followWallTurn(document, changes, context, roots, worldDelta, report);
+      refitWallsToRoofs(document, changes, context);
+    });
+  }
   TopoDS_Compound all;
   BRep_Builder builder;
   builder.MakeCompound(all);
   bool any = false;
   for (const ObjectDelta& d : changes.build("Preview").deltas) {
     if (!d.after || moved.count(d.id) || d.after->shape.IsNull()) continue;
-    builder.Add(all, d.after->shape.Moved(TopLoc_Location(document_.parentTransform(*d.after) * d.after->transform)));
+    // A copy to show: the view adds its mesh to what it shows, and being put in a compound marks a shape as not free, while the
+    // shapes kept for the move are to stay as made.
+    const TopoDS_Shape shown = BRepBuilderAPI_Copy(d.after->shape, Standard_False, Standard_False).Shape();
+    builder.Add(all, shown.Moved(TopLoc_Location(document.parentTransform(*d.after) * d.after->transform)));
     any = true;
   }
   return any ? TopoDS_Shape(all) : TopoDS_Shape();
 }
+
+namespace {
+// Lane fuzz2: a grid is set out by its spacings: its lines scaled alone would jump back at the next set_grid.
+Status notOfAGrid(const Object* o) {
+  if (!o || (!gridOf(o) && !o->attributes.count("grid_part"))) return Status::success();
+  return Status::failure("'" + o->name + "' is a grid or part of one: grids are set out by their spacings (change them with set_grid; nothing was changed)");
+}
+
+// A stretch keeps the topology: face / edge k of `was` is face / edge k of `o` (painted faces, hidden lines).
+void carryMarksByIndex(const Object& was, Object& o) {
+  if (!was.faceMaterials.empty() && !was.shape.IsNull()) {
+    TopTools_IndexedMapOfShape after;
+    TopExp::MapShapes(o.shape, TopAbs_FACE, after);
+    std::vector<FaceMaterial> carried;
+    for (const auto& [index, material] : resolveFaceMaterials(was).faces) {
+      if (index < 1 || index > after.Extent()) continue;
+      if (auto fm = FaceMaterial::of(TopoDS::Face(after(index)), material)) carried.push_back(*fm);
+    }
+    o.faceMaterials = std::move(carried);
+  }
+  if (!was.hiddenEdges.empty()) {
+    TopTools_IndexedMapOfShape after;
+    TopExp::MapShapes(o.shape, TopAbs_EDGE, after);
+    std::vector<EdgeMark> marks;
+    for (int index : hiddenEdgeIndices(was)) {
+      if (index < 1 || index > after.Extent()) continue;
+      if (auto mark = edgeMark(TopoDS::Edge(after(index)))) marks.push_back(*mark);
+    }
+    o.hiddenEdges = std::move(marks);
+  }
+}
+}  // namespace
 
 Status Modeler::scale(const std::vector<ObjectId>& ids, const gp_Pnt& center, double factor) {
   if (!std::isfinite(factor) || factor < 1e-6) return Status::failure("Scale factor must be positive");
@@ -6736,6 +6962,7 @@ Status Modeler::scale(const std::vector<ObjectId>& ids, const gp_Pnt& center, do
   for (const ObjectId& root : roots) {
     for (const ObjectId& id : document_.subtree(root)) {
       const Object* current = document_.find(id);
+      if (const Status plain = notOfAGrid(current); !plain) return plain;
       if (!current || std::holds_alternative<GroupNode>(current->recipe.base)) continue;
       if (std::holds_alternative<ComponentInstance>(current->recipe.base)) {
         // This placement alone, like its own stretch (XFORM-05): the
@@ -6803,6 +7030,7 @@ Status Modeler::stretch(const std::vector<ObjectId>& ids, const gp_Pnt& worldCen
   for (const ObjectId& root : roots) {
     for (const ObjectId& id : document_.subtree(root)) {
       const Object* current = document_.find(id);
+      if (const Status plain = notOfAGrid(current); !plain) return plain;
       if (!current || std::holds_alternative<GroupNode>(current->recipe.base)) continue;
       if (std::holds_alternative<ComponentInstance>(current->recipe.base)) {
         // This placement alone: its own stretch, in its own coordinates
@@ -6850,28 +7078,7 @@ Status Modeler::stretch(const std::vector<ObjectId>& ids, const gp_Pnt& worldCen
       }
       const Status built = rebuild(o, context);
       if (!built) return built;
-      // Painted faces and hidden lines: the transform keeps the topology,
-      // so face / edge k of the old shape is face / edge k of the new one.
-      if (!current->faceMaterials.empty() && !current->shape.IsNull()) {
-        TopTools_IndexedMapOfShape after;
-        TopExp::MapShapes(o.shape, TopAbs_FACE, after);
-        std::vector<FaceMaterial> carried;
-        for (const auto& [index, material] : resolveFaceMaterials(*current).faces) {
-          if (index < 1 || index > after.Extent()) continue;
-          if (auto fm = FaceMaterial::of(TopoDS::Face(after(index)), material)) carried.push_back(*fm);
-        }
-        o.faceMaterials = std::move(carried);
-      }
-      if (!current->hiddenEdges.empty()) {
-        TopTools_IndexedMapOfShape after;
-        TopExp::MapShapes(o.shape, TopAbs_EDGE, after);
-        std::vector<EdgeMark> marks;
-        for (int index : hiddenEdgeIndices(*current)) {
-          if (index < 1 || index > after.Extent()) continue;
-          if (auto mark = edgeMark(TopoDS::Edge(after(index)))) marks.push_back(*mark);
-        }
-        o.hiddenEdges = std::move(marks);
-      }
+      carryMarksByIndex(*current, o);
       changes.modify(o);
     }
   }
@@ -6880,6 +7087,8 @@ Status Modeler::stretch(const std::vector<ObjectId>& ids, const gp_Pnt& worldCen
 }
 
 namespace {
+// Each opening's own, never its fitting type's.
+constexpr const char* kFittingHands[] = {"hinge", "swing", "slide", "fold"};
 
 struct OpeningRef {
   std::size_t index;                // 1, 2, ... in the order they were cut
@@ -7027,21 +7236,28 @@ void eraseOperand(Recipe& recipe, const std::vector<std::size_t>& path, std::siz
 // A Subtract left with nothing to subtract is its first operand: an inner one is replaced by
 // that operand in its parent, the outermost by the operand's recipe with `placement` taking
 // the operand's placement.
+bool hasLoneSubtract(const Recipe& recipe) {
+  const auto* boolean = std::get_if<BooleanFeature>(&recipe.base);
+  if (!boolean) return false;
+  if (boolean->kind == BooleanKind::Subtract && boolean->operands.size() == 1) return true;
+  return std::any_of(boolean->operands.begin(), boolean->operands.end(),
+                     [](const BooleanOperand& op) { return op.recipe && hasLoneSubtract(*op.recipe); });
+}
 void collapseSubtracts(Recipe& recipe, gp_Trsf& placement) {
   auto* boolean = std::get_if<BooleanFeature>(&recipe.base);
-  if (!boolean || boolean->kind != BooleanKind::Subtract || boolean->operands.empty() || !recipe.modifiers.empty())
-    return;
-  BooleanOperand& base = boolean->operands.front();
-  if (!base.recipe) return;
-  if (const auto* below = std::get_if<BooleanFeature>(&base.recipe->base);
-      below && below->kind == BooleanKind::Subtract && below->operands.size() == 1) {
-    Recipe inner = *base.recipe;
-    gp_Trsf p = base.placement;
+  if (!boolean) return;
+  // Lane mcpwalk1: at any depth (a wall with mitred corners or fitted to a roof holds its openings inside another Boolean).
+  for (BooleanOperand& op : boolean->operands) {
+    if (!op.recipe || !hasLoneSubtract(*op.recipe)) continue;
+    Recipe inner = *op.recipe;
+    gp_Trsf p = op.placement;
     collapseSubtracts(inner, p);
-    base.recipe = std::make_shared<const Recipe>(std::move(inner));
-    base.placement = p;
+    op.recipe = std::make_shared<const Recipe>(std::move(inner));
+    op.placement = p;
   }
-  if (boolean->operands.size() != 1) return;
+  if (boolean->kind != BooleanKind::Subtract || boolean->operands.size() != 1 || !recipe.modifiers.empty()) return;
+  const BooleanOperand& base = boolean->operands.front();
+  if (!base.recipe) return;
   placement = placement * base.placement;
   Recipe only = *base.recipe;  // `base` lives in `recipe`: copy before replacing it
   recipe = std::move(only);
@@ -7076,6 +7292,18 @@ void ensureOpeningIds(Object& object) {
     }
   }
   if (object.attributes.count("opening_fittings")) object.attributes["opening_fittings"] = fittings.dump();
+}
+
+// Lane lawsafe1: what was given for an opening's former window (attribute "opening_daylight") goes with that window.
+void forgetOpeningValues(Object& object, const std::string& key, const std::vector<const char*>& names) {
+  const auto stored = object.attributes.find("opening_daylight");
+  if (stored == object.attributes.end()) return;
+  nlohmann::json all = nlohmann::json::parse(stored->second, nullptr, false);
+  if (!all.is_object() || !all.contains(key) || !all.at(key).is_object()) return;
+  for (const char* name : names) all.at(key).erase(name);
+  if (all.at(key).empty()) all.erase(key);
+  if (all.empty()) object.attributes.erase(stored);
+  else stored->second = all.dump();
 }
 
 // Lane sillwall (docs/lanes/sillwall.md): how far a wall's skirt past the sill hangs below its foot (0: none).
@@ -7301,9 +7529,17 @@ Result<std::string> Modeler::copyOpening(const ObjectId& hostId, std::size_t ind
       stored != document_.find(hostId)->attributes.end()) {
     const nlohmann::json all = nlohmann::json::parse(stored->second, nullptr, false);
     if (all.is_object() && all.contains(original->id) && all.at(original->id).is_object()) {
-      mark = all.at(original->id).value("mark", std::string());
+      if (!all.at(original->id).value("fixed", false)) mark = all.at(original->id).value("mark", std::string());  // (a fixed one is the opening's alone)
       product = all.at(original->id).value("product", std::string());
     }
+  }
+  JoineryChange joinery;  // lane refcompare5
+  if (const auto stored = document_.find(hostId)->attributes.find("opening_joinery"); stored != document_.find(hostId)->attributes.end()) {
+    const nlohmann::json all = nlohmann::json::parse(stored->second, nullptr, false);
+    if (all.is_object() && all.contains(original->id) && all.at(original->id).is_object())
+      for (const auto& [key, to] : {std::pair{"material", &joinery.material}, std::pair{"finish", &joinery.finish}, std::pair{"hardware", &joinery.hardware},
+                                    std::pair{"screen", &joinery.screen}, std::pair{"note", &joinery.note}})
+        if (const std::string words = all.at(original->id).value(key, std::string()); !words.empty()) *to = words;
   }
   history_.beginGroup("Copy Opening");
   const auto cut = placeOpeningAt(into, normal, at, original->width, original->height, sill);
@@ -7320,6 +7556,12 @@ Result<std::string> Modeler::copyOpening(const ObjectId& hostId, std::size_t ind
     history_.abortGroup();
     return R::failure("The copy could not be found in the wall");
   }
+  if (original->shape().raked()) {  // lane slopewin1
+    if (const Status s = setOpeningTop(into, {made->index}, original->shape().leftHeight(), original->shape().rightHeight()); !s) {
+      history_.abortGroup();
+      return R::failure(s.message());
+    }
+  }
   if (!fitting.empty()) {
     if (const Status s = setOpeningFittings(into, {made->index}, fitting); !s) {
       history_.abortGroup();
@@ -7328,6 +7570,12 @@ Result<std::string> Modeler::copyOpening(const ObjectId& hostId, std::size_t ind
   }
   if (!mark.empty() || !product.empty()) {
     if (const Status s = setOpeningMarks(into, {made->index}, mark, product); !s) {
+      history_.abortGroup();
+      return R::failure(s.message());
+    }
+  }
+  if (joinery.material || joinery.finish || joinery.hardware || joinery.screen || joinery.note) {  // lane refcompare5
+    if (const Status s = setJoinerySpec({{into, made->index}}, joinery); !s) {
       history_.abortGroup();
       return R::failure(s.message());
     }
@@ -7363,6 +7611,13 @@ Status Modeler::removeOpenings(const ObjectId& hostId, const std::vector<std::si
     fittings.erase(id);
   }
   if (object.attributes.count("opening_fittings")) object.attributes["opening_fittings"] = fittings.dump();
+  if (const auto stored = object.attributes.find("opening_joinery"); stored != object.attributes.end()) {  // lane refcompare5
+    nlohmann::json all = nlohmann::json::parse(stored->second, nullptr, false);
+    if (all.is_object())
+      for (const std::string& id : ids) all.erase(id);
+    if (!all.is_object() || all.empty()) object.attributes.erase(stored);
+    else stored->second = all.dump();
+  }
   gp_Trsf placement = object.transform;
   collapseSubtracts(object.recipe, placement);
   object.transform = placement;
@@ -7403,6 +7658,11 @@ Result<std::vector<Modeler::OpeningInfo>> Modeler::openingsIn(const Document& do
       }
     }
     info.along = a1 - a0;
+    if (o.rect->raked()) {  // lane slopewin1: which end is the left one, seen from the cut side
+      const bool startLeft = gp_Vec(openingPoint(world, o, 0, 0), openingPoint(world, o, o.rect->width, 0)).Dot(along) > 0;
+      info.dropLeft = startLeft ? o.rect->dropStart : o.rect->dropEnd;
+      info.dropRight = startLeft ? o.rect->dropEnd : o.rect->dropStart;
+    }
     if (along.Magnitude() > 0.5) {
       auto wall = hostExtent(document_.worldShape(*host), along);
       wall[2] += skirtDropOf(*host);  // lane sillwall: the sill height is from the wall's foot
@@ -7423,7 +7683,7 @@ Status Modeler::setOpeningFittings(const ObjectId& hostId, const std::vector<std
   if (!host) return Status::failure("Object not found");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   // docs/171: a fitting type by its name: its kind and sizes, the hands given kept.
   std::string given = fitting;
   {
@@ -7433,7 +7693,7 @@ Status Modeler::setOpeningFittings(const ObjectId& hostId, const std::vector<std
       const auto found = in.at("type_name").is_string() ? types.find(in.at("type_name").get<std::string>()) : types.end();
       if (found == types.end()) return Status::failure("No fitting type of that name is registered");
       nlohmann::json merged = nlohmann::json::parse(found->second);
-      for (const char* hand : {"hinge", "swing", "slide"})
+      for (const char* hand : kFittingHands)
         if (in.contains(hand)) merged[hand] = in.at(hand);
       merged["type_name"] = found->first;
       given = merged.dump();
@@ -7454,6 +7714,8 @@ Status Modeler::setOpeningFittings(const ObjectId& hostId, const std::vector<std
   for (const std::size_t index : targets) {
     const auto it = std::find_if(refs.begin(), refs.end(), [&](const OpeningRef& o) { return o.index == index; });
     if (it == refs.end()) return Status::failure("No opening " + std::to_string(index));
+    if (const auto was = all.find(openingKey(*it)); was != all.end() && was->is_object() && was->value("type", std::string()) != value.at("type").get<std::string>())
+      forgetOpeningValues(object, openingKey(*it), {"ventilation_m2", "smoke_ratio", "smoke_basis"});
     if (value.at("type") == "none") all.erase(openingKey(*it));
     else all[openingKey(*it)] = value;
   }
@@ -7509,8 +7771,8 @@ std::string typeValuesError(const std::string& part, const Modeler::ElementTypeC
 
 Status Modeler::setTypeName(const std::vector<ObjectId>& ids, const std::string& name) {
   if (ids.empty()) return Status::failure("Nothing selected");
-  if (name.size() > 40 || name.find_first_of("\r\n") != std::string::npos)
-    return Status::failure("A type name is one line of at most 40 characters");
+  if (letterCount(name) > 40 || name.find_first_of("\r\n") != std::string::npos)  // lane houses5: letters, not bytes (13 in Japanese)
+    return Status::failure("種類名は 1 行・40 文字までです");
   const nlohmann::json reg = typeRegister(document_);
   const nlohmann::json* registered = !name.empty() && reg.contains(name) ? &reg.at(name) : nullptr;
   ChangeSet changes(document_);
@@ -7580,7 +7842,9 @@ std::vector<Modeler::ElementTypeDefinition> Modeler::elementTypes() const {
   return out;
 }
 
-std::vector<double> Modeler::typeLayerDepths(const Document& document, const Object& element) {
+// The layers of a slab's or roof's type, down from its top (their lower edges, the last one its underside); empty when it has
+// none or they no longer add up to its thickness.
+static std::vector<double> typeLayerEdges(const Document& document, const Object& element) {
   const std::string kind = attributeOf(element, "kind");
   if (kind != "slab" && kind != "roof") return {};
   const std::string name = attributeOf(element, kTypeName);
@@ -7592,8 +7856,7 @@ std::vector<double> Modeler::typeLayerDepths(const Document& document, const Obj
   std::vector<double> depths;
   double sum = 0.0;
   for (const auto& l : entry.at("layers")) depths.push_back(sum += l.value("thickness", 0.0));
-  if (depths.size() < 2) return {};
-  depths.pop_back();
+  if (depths.empty()) return {};
   double thickness = 0.0;
   if (kind == "roof") {
     // Across the slope, as the roof was made.
@@ -7611,18 +7874,24 @@ std::vector<double> Modeler::typeLayerDepths(const Document& document, const Obj
   return depths;
 }
 
+std::vector<double> Modeler::typeLayerDepths(const Document& document, const Object& element) {
+  std::vector<double> depths = typeLayerEdges(document, element);
+  if (!depths.empty()) depths.pop_back();  // the lines between two layers: none in one of a single layer
+  return depths;
+}
+
 Result<int> Modeler::defineElementType(const std::string& name, const std::string& part, const ElementTypeChange& given,
                                        const std::optional<std::vector<TypeLayer>>& layers) {
   using R = Result<int>;
-  if (name.empty() || name.size() > 40 || name.find_first_of("\r\n") != std::string::npos)
-    return R::failure("A type name is one line of at most 40 characters");
+  if (name.empty() || letterCount(name) > 40 || name.find_first_of("\r\n") != std::string::npos)  // lane houses5
+    return R::failure("種類名は 1 行・40 文字までです（空にはできません）");
   ElementTypeChange values = given;
   nlohmann::json layerList = nlohmann::json::array();
   if (layers && !layers->empty()) {
     double sum = 0.0;
     for (const TypeLayer& l : *layers) {
-      if (l.name.empty() || l.name.size() > 40 || l.name.find_first_of("\r\n") != std::string::npos)
-        return R::failure("A layer's name is one line of at most 40 characters");
+      if (l.name.empty() || letterCount(l.name) > 40 || l.name.find_first_of("\r\n") != std::string::npos)  // lane houses5
+        return R::failure("層の名前は 1 行・40 文字までです（空にはできません）");
       if (!(std::isfinite(l.thickness) && l.thickness > 0.0 && l.thickness <= 1000.0)) return R::failure("A layer is above 0 and at most 1000 thick");
       sum += l.thickness;
       layerList.push_back({{"name", l.name}, {"thickness", l.thickness}});
@@ -7683,11 +7952,19 @@ Result<int> Modeler::setRoofType(const std::vector<ObjectId>& ids, const std::st
   if (t) {
     std::vector<TypeLayer> layers;
     for (const auto& l : t->layers) layers.push_back({l.name, l.thickness});
+    // Lane fuzz2: registered already with these layers, the thicknesses given there stay (set_roof_rafter_layer).
+    for (const auto& known : elementTypes())
+      if (known.name == t->name && known.part == "roof" && known.layers.size() == layers.size() &&
+          std::equal(layers.begin(), layers.end(), known.layers.begin(), [](const TypeLayer& a, const TypeLayer& b) { return a.name == b.name; }))
+        layers = known.layers;
     const auto defined = defineElementType(t->name, "roof", {}, layers);
     if (!defined) return fail(defined.error());
     changed = *defined;
   }
+  const BuildUpLoads loads = loadsForBuildUp(document_, ids, type);  // lane guidefix1: before the roofs change
   if (const Status s = setAttribute(ids, "roof_type", type); !s) return fail(s.message());
+  if (loads.carried)
+    if (const Status s = setLoadInputs(loads.text); !s) return fail(s.message());
   history_.endGroup();
   return changed;
 }
@@ -7889,11 +8166,11 @@ Result<int> Modeler::defineFittingType(const std::string& name, const std::strin
   nlohmann::json in = nlohmann::json::parse(fitting, nullptr, false);
   if (!in.is_object()) return R::failure("fitting needs {\"type\": ...}");
   // The type is its kind and sizes; the hands are each opening's own.
-  for (const char* key : {"type_name", "hinge", "swing", "slide"}) in.erase(key);
+  for (const char* key : {"type_name", "hinge", "swing", "slide", "fold"}) in.erase(key);
   const auto checked = draw::normalizeFitting(in.dump());
   if (!checked) return R::failure(checked.error());
   nlohmann::json type = nlohmann::json::parse(*checked);
-  for (const char* key : {"hinge", "swing", "slide"}) type.erase(key);
+  for (const char* key : kFittingHands) type.erase(key);
   if (type.value("type", std::string()) == "none") return R::failure("A fitting type is a door or a window, not none");
   nlohmann::json reg = typeRegister(document_);
   if (reg.contains(name) && reg.at(name).value("part", "") != "fitting") return R::failure("'" + name + "' is a type of floors or roofs");
@@ -7917,7 +8194,7 @@ Result<int> Modeler::defineFittingType(const std::string& name, const std::strin
   int count = 0;
   ChangeSet changes = fittingsOfType(document_, name, [&](const nlohmann::json& old) -> std::optional<nlohmann::json> {
     nlohmann::json next = type;
-    for (const char* hand : {"hinge", "swing", "slide"})
+    for (const char* hand : kFittingHands)
       if (old.contains(hand)) next[hand] = old.at(hand);
     next["type_name"] = name;
     const auto again = draw::normalizeFitting(next.dump());
@@ -7931,7 +8208,7 @@ Result<int> Modeler::defineFittingType(const std::string& name, const std::strin
     // The opening it was registered from takes the name (its hands kept).
     nlohmann::json own = {{"type_name", name}};
     const nlohmann::json given = nlohmann::json::parse(fitting, nullptr, false);
-    for (const char* hand : {"hinge", "swing", "slide"})
+    for (const char* hand : kFittingHands)
       if (given.is_object() && given.contains(hand)) own[hand] = given.at(hand);
     if (const Status s = setOpeningFittings(host, {index}, own.dump()); !s) {
       history_.abortGroup();
@@ -8086,13 +8363,44 @@ Result<Modeler::CanopySpec> Modeler::canopySpec(const ObjectId& id) const {
   return spec;
 }
 
+namespace {
+// Lane fuzz2: an object made again in place of `was`: what a person put on it stays (its name, tag, paint and the
+// attributes its tool does not write).
+void keepWhatWasPutOn(const Object& was, Object& made) {
+  made.name = was.name;
+  made.layer = was.layer;
+  made.visible = was.visible;
+  made.color = was.color;
+  made.material = was.material;
+  for (const auto& [key, value] : was.attributes)
+    if (key != "top_level" && key != "base_level" && key != "ceiling_made" && key != "ceiling_shape") made.attributes.emplace(key, value);
+}
+
+// A canopy made again as `now`: the same, and the porches that name it name the new one.
+void canopyTakesOver(const Document& document, ChangeSet& changes, const Object& was, const ObjectId& now) {
+  Object canopy = *document.find(now);
+  keepWhatWasPutOn(was, canopy);
+  changes.modify(canopy);
+  for (const Object& o : document.objects()) {
+    if (attributeOf(o, "kind") != "porch") continue;
+    nlohmann::json j = nlohmann::json::parse(attributeOf(o, "porch"), nullptr, false);
+    if (!j.is_object() || !j.contains("spec") || !j["spec"].is_object() || j["spec"].value("canopy", std::string()) != was.id) continue;
+    j["spec"]["canopy"] = now;
+    Object porch = o;
+    porch.attributes["porch"] = j.dump();
+    changes.modify(porch);
+  }
+}
+}  // namespace
+
 Result<ObjectId> Modeler::changeCanopy(const ObjectId& id, const CanopySpec& spec) {
   using R = Result<ObjectId>;
   const Object* c = document_.find(id);
   if (!c) return R::failure("Object not found");
   if (attributeOf(*c, "kind") != "canopy") return R::failure("It is not a canopy");
   if (c->locked) return R::failure("'" + c->name + "' is locked");
-  const std::string host = attributeOf(*c, "host"), openingId = attributeOf(*c, "opening"), name = c->name;
+  const std::string host = attributeOf(*c, "host"), openingId = attributeOf(*c, "opening");
+  const Object was = *c;
   const auto list = openings(host);
   const auto op = !list ? std::vector<OpeningInfo>::const_iterator() :
                           std::find_if(list->begin(), list->end(), [&](const OpeningInfo& x) { return x.id == openingId; });
@@ -8108,10 +8416,8 @@ Result<ObjectId> Modeler::changeCanopy(const ObjectId& id, const CanopySpec& spe
     history_.abortGroup();  // the old one back
     return R::failure(made.error());
   }
-  Object renamed = *document_.find(*made);
-  renamed.name = name;
   ChangeSet changes(document_);
-  changes.modify(renamed);
+  canopyTakesOver(document_, changes, was, *made);
   history_.execute(changes.build("Change Canopy"));
   history_.endGroup();
   return *made;
@@ -8129,8 +8435,6 @@ Result<int> Modeler::changeOpeningType(const std::string& mark, const OpeningTyp
   // The openings of that mark, by wall, as the schedule has them now (their ids stay theirs).
   struct Of {
     std::vector<std::string> ids;
-    bool ownMark = false;
-    std::string mark;
   };
   std::map<ObjectId, Of> byHost;
   int count = 0;
@@ -8138,8 +8442,6 @@ Result<int> Modeler::changeOpeningType(const std::string& mark, const OpeningTyp
     if (r.mark != mark) continue;
     Of& of = byHost[r.host];
     of.ids.push_back(r.openingId);
-    of.ownMark |= r.ownMark;
-    of.mark = r.mark;
     ++count;
   }
   if (count == 0) return R::failure("No openings have the mark '" + mark + "'");
@@ -8154,7 +8456,18 @@ Result<int> Modeler::changeOpeningType(const std::string& mark, const OpeningTyp
     auto indices = openingIndices(host, of.ids);
     if (!indices) return fail(indices.error());
     if (change.width || change.height)
-      if (const Status s = setOpeningSize(host, *indices, change.width, change.height); !s) return fail(s.message());
+      if (const Status s = setOpeningSize(host, *indices, change.width, change.top ? std::nullopt : change.height); !s) return fail(s.message());
+    if (change.top) {  // lane slopewin1
+      std::vector<std::size_t> other;
+      const auto now = openings(host);
+      if (now)
+        for (const OpeningInfo& o : *now)
+          if (std::find(indices->begin(), indices->end(), o.index) != indices->end() &&
+              (std::abs(o.shape().leftHeight() - change.top->first) > 1e-6 || std::abs(o.shape().rightHeight() - change.top->second) > 1e-6))
+            other.push_back(o.index);
+      if (!other.empty())
+        if (const Status s = setOpeningTop(host, other, change.top->first, change.top->second); !s) return fail(s.message());
+    }
     if (change.fitting) {
       indices = openingIndices(host, of.ids);
       if (!indices) return fail(indices.error());
@@ -8163,8 +8476,8 @@ Result<int> Modeler::changeOpeningType(const std::string& mark, const OpeningTyp
     if (change.product) {
       indices = openingIndices(host, of.ids);
       if (!indices) return fail(indices.error());
-      // A mark given by hand stays; a worked-out one stays worked out.
-      if (const Status s = setOpeningMarks(host, *indices, of.ownMark ? of.mark : std::string(), *change.product); !s) return fail(s.message());
+      // A mark given by hand or fixed stays; a worked-out one stays worked out.
+      if (const Status s = setOpeningMarks(host, *indices, std::nullopt, *change.product); !s) return fail(s.message());
     }
   }
   history_.endGroup();
@@ -8192,7 +8505,7 @@ Result<int> Modeler::matchOpeningType(const ObjectId& host, std::size_t index) {
   }
   OpeningTypeChange change;
   change.width = self->width;
-  change.height = self->height;
+  change.top = std::make_pair(self->shape().leftHeight(), self->shape().rightHeight());  // lane slopewin1 (level: the height)
   change.fitting = fitting;
   change.product = row->product;
   const auto changed = changeOpeningType(row->mark, change);
@@ -8215,9 +8528,12 @@ Status Modeler::setOpeningPerformance(const ObjectId& hostId, const std::vector<
   if (host->locked) return Status::failure("The object is locked");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   if (!std::isfinite(uValue) || uValue > 10) return Status::failure("熱貫流率は 0〜10 W/(m²·K) です");
   if (!std::isfinite(solarGain) || solarGain > 1) return Status::failure("日射熱取得率 η は 0〜1 です");  // docs/227
+  // Lane lawsafe1 E9: no opening has 0; it read as 「満たす」.
+  if (uValue == 0 || solarGain == 0 || glassSolarGain == 0)
+    return Status::failure("熱貫流率・日射熱取得率に 0 は入れられません（分からない時は未入力にします）");
   if (!oneLine(glass, 180) || !oneLine(source, 300)) return Status::failure("ガラス・資料は1行です");
   if (uValue >= 0 && source.empty()) return Status::failure("建具の性能の資料（カタログなど）を入力します");
   Object object = *host;
@@ -8231,6 +8547,14 @@ Status Modeler::setOpeningPerformance(const ObjectId& hostId, const std::vector<
   if (targets.empty())
     for (const auto& o : *list) targets.push_back(o.index);
   const std::vector<OpeningRef> refs = rectangularOpenings(object);
+  // Lane lawsafe1 E8: what the figures are given for, kept with them: another fitting or product later has not these.
+  const auto wordOf = [&](const char* attribute, const std::string& key, const char* word) {
+    const auto stored = object.attributes.find(attribute);
+    const nlohmann::json j = stored == object.attributes.end() ? nlohmann::json() : nlohmann::json::parse(stored->second, nullptr, false);
+    if (!j.is_object() || !j.contains(key) || !j.at(key).is_object()) return std::string();
+    const auto& one = j.at(key);
+    return one.contains(word) && one.at(word).is_string() ? one.at(word).get<std::string>() : std::string();
+  };
   for (const std::size_t index : targets) {
     const auto it = std::find_if(refs.begin(), refs.end(), [&](const OpeningRef& o) { return o.index == index; });
     if (it == refs.end()) return Status::failure("No opening " + std::to_string(index));
@@ -8240,6 +8564,8 @@ Status Modeler::setOpeningPerformance(const ObjectId& hostId, const std::vector<
       if (solarGain >= 0) all[openingKey(*it)]["eta"] = solarGain;  // docs/227
       if (glassSolarGain >= 0) all[openingKey(*it)]["glass_eta"] = glassSolarGain;  // docs/396
       if (!shading.empty()) all[openingKey(*it)]["shading"] = shading;
+      if (const auto type = wordOf("opening_fittings", openingKey(*it), "type"); !type.empty()) all[openingKey(*it)]["for_fitting"] = type;
+      if (const auto product = wordOf("opening_marks", openingKey(*it), "product"); !product.empty()) all[openingKey(*it)]["for_product"] = product;
     }
   }
   if (all.empty()) object.attributes.erase("opening_performance");
@@ -8257,7 +8583,7 @@ Status Modeler::setOpeningFireEquipment(const ObjectId& hostId, const std::vecto
   if (host->locked) return Status::failure("The object is locked");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   if (!oneLine(spec, 180) || !oneLine(certification, 120) || !oneLine(source, 300))
     return Status::failure("仕様・認定番号・資料は1行です");
   if (!spec.empty() && source.empty()) return Status::failure("防火設備の資料（カタログ・認定書など）を入力します");
@@ -8292,7 +8618,7 @@ Status Modeler::setOpeningVeranda(const ObjectId& hostId, const std::vector<std:
   if (host->locked) return Status::failure("The object is locked");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   Object object = *host;
   ensureOpeningIds(object);
   nlohmann::json all = nlohmann::json::object();
@@ -8328,7 +8654,7 @@ Status Modeler::setOpeningSmoke(const ObjectId& hostId, const std::vector<std::s
   if (host->locked) return Status::failure("The object is locked");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   if (!std::isfinite(ratio) || ratio > 1.0) return Status::failure("The part that opens is 0 to 1 (below 0 takes it away)");
   if (ratio >= 0.0 && basis.empty())
     return Status::failure("Give the basis (the maker's angle and how the part was read) with the part that opens");
@@ -8402,7 +8728,7 @@ Status Modeler::setOpeningNoFitting(const ObjectId& hostId, const std::vector<st
   if (host->locked) return Status::failure("The object is locked");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   Object object = *host;
   ensureOpeningIds(object);
   nlohmann::json all = nlohmann::json::object();
@@ -8432,18 +8758,20 @@ Status Modeler::setOpeningNoFitting(const ObjectId& hostId, const std::vector<st
 }
 
 Status Modeler::setOpeningDaylight(const ObjectId& hostId, const std::vector<std::size_t>& indices, double factor,
-                                   const std::string& basis, double ventilationM2) {
+                                   const std::string& basis, double ventilationM2, double glassM2) {
   const Object* host = document_.find(hostId);
   if (!host) return Status::failure("Object not found");
   if (host->locked) return Status::failure("The object is locked");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
   // NaN: not given (what is stored stays); below 0: taken away.
   if (std::isinf(factor) || factor > 3.0) return Status::failure("A daylight factor is 0 to 3 (令 20 条 2 項: at most 3.0)");
   if (std::isinf(ventilationM2) || ventilationM2 > 100.0) return Status::failure("An area open for ventilation is 0 to 100 m2");
-  if (basis.size() > 300 || basis.find_first_of("\r\n") != std::string::npos)
-    return Status::failure("A basis is one line of at most 100 characters");
+  if (std::isinf(glassM2)) return Status::failure("ガラスの面積は、開口の面積までの数です（㎡）");
+  // (200 as the smoke's: the basis daylightFactorEstimates writes itself is over 100 where a ridge behind the wall decides it)
+  if (basis.size() > 600 || basis.find_first_of("\r\n") != std::string::npos)
+    return Status::failure("A basis is one line of at most 200 characters");
   Object object = *host;
   ensureOpeningIds(object);
   nlohmann::json all = nlohmann::json::object();
@@ -8469,6 +8797,14 @@ Status Modeler::setOpeningDaylight(const ObjectId& hostId, const std::vector<std
     }
     if (ventilationM2 >= 0.0) one["ventilation_m2"] = ventilationM2;
     else if (ventilationM2 < 0.0) one.erase("ventilation_m2");
+    if (glassM2 >= 0.0) {  // lane reviewfix1
+      const auto size = std::find_if(list->begin(), list->end(), [&](const auto& o) { return o.index == index; });
+      if (size != list->end() && glassM2 > size->shape().area() / 1e6 + 1e-6)
+        return Status::failure("ガラスの面積が開口の面積より大きい（開口 " + std::to_string(index) + "）");
+      one["glass_m2"] = glassM2;
+    } else if (glassM2 < 0.0) {
+      one.erase("glass_m2");
+    }
     if (one.empty()) all.erase(openingKey(*it));
     else all[openingKey(*it)] = one;
   }
@@ -8552,6 +8888,15 @@ Status Modeler::setRoomVentilation(const ObjectId& room, const std::string& join
       if (!other || !isRoomMarker(*other) || joinedWith == room) return Status::failure("一続きにする相手は、別の室にします");
       Object partner = *other;
       nlohmann::json theirs = stored(partner);
+      // Lane lawsafe1: two rooms are one (法28条4項「二室」), not three: the one it was joined to lets go too.
+      if (const std::string third = theirs.value("joined_with", std::string()); !third.empty() && third != room && third != before)
+        if (const Object* was = document_.find(third)) {
+          Object freed = *was;
+          nlohmann::json its = stored(freed);
+          if (its.value("joined_with", std::string()) == joinedWith) its.erase("joined_with");
+          put(freed, its);
+          changes.modify(freed);
+        }
       theirs["joined_with"] = room;
       put(partner, theirs);
       changes.modify(partner);
@@ -8628,15 +8973,15 @@ Status Modeler::setRoomDaylight(const ObjectId& room, const std::string& kind, c
   return Status::success();
 }
 
-Status Modeler::setOpeningMarks(const ObjectId& hostId, const std::vector<std::size_t>& indices, const std::string& mark,
+Status Modeler::setOpeningMarks(const ObjectId& hostId, const std::vector<std::size_t>& indices, const std::optional<std::string>& mark,
                                 const std::string& product) {
   const Object* host = document_.find(hostId);
   if (!host) return Status::failure("Object not found");
   const auto list = openings(hostId);
   if (!list) return list.status();
-  if (list->empty()) return Status::failure("This object has no openings");
-  if (mark.size() > 40 || product.size() > 120) return Status::failure("A mark is at most 40 and a product number 120 characters");
-  if (mark.find_first_of("\r\n") != std::string::npos || product.find_first_of("\r\n") != std::string::npos)
+  if (list->empty()) return Status::failure("この物には開口がありません。窓・戸のある壁を選びます（開口の一覧は list_openings）");
+  if ((mark && letterCount(*mark) > 40) || letterCount(product) > 120) return Status::failure("A mark is at most 40 and a product number 120 characters");  // lane houses5: letters
+  if ((mark && mark->find_first_of("\r\n") != std::string::npos) || product.find_first_of("\r\n") != std::string::npos)
     return Status::failure("A mark or a product number is one line");
   Object object = *host;
   ensureOpeningIds(object);
@@ -8652,14 +8997,64 @@ Status Modeler::setOpeningMarks(const ObjectId& hostId, const std::vector<std::s
   for (const std::size_t index : targets) {
     const auto it = std::find_if(refs.begin(), refs.end(), [&](const OpeningRef& o) { return o.index == index; });
     if (it == refs.end()) return Status::failure("No opening " + std::to_string(index));
-    if (mark.empty() && product.empty()) all.erase(openingKey(*it));
-    else all[openingKey(*it)] = {{"mark", mark}, {"product", product}};
+    const std::string key = openingKey(*it);
+    nlohmann::json one = {{"mark", mark.value_or("")}, {"product", product}};
+    if (!mark && all.contains(key) && all.at(key).is_object()) one = all.at(key), one["product"] = product;
+    if (one.value("mark", std::string()).empty() && product.empty()) all.erase(key);
+    else all[key] = one;
   }
   if (all.empty()) object.attributes.erase("opening_marks");
   else object.attributes["opening_marks"] = all.dump();
   ChangeSet changes(document_);
   changes.modify(object);
   history_.execute(changes.build("Set Opening Mark"));
+  return Status::success();
+}
+
+Status Modeler::setJoinerySpec(const std::vector<std::pair<ObjectId, std::size_t>>& openings, const JoineryChange& change) {
+  const std::vector<std::pair<const char*, const std::optional<std::string>*>> given{
+      {"material", &change.material}, {"finish", &change.finish}, {"hardware", &change.hardware}, {"screen", &change.screen}, {"note", &change.note}};
+  if (openings.empty()) return Status::failure("建具の材質・金物などを入れる開口（建具の符号か、開口の id）を指定します");
+  if (std::none_of(given.begin(), given.end(), [](const auto& g) { return g.second->has_value(); }))
+    return Status::failure("変える項目（材質・仕上げ・金物・網戸・備考）を 1 つ以上指定します");
+  for (const auto& [key, words] : given)
+    if (*words && ((*words)->size() > 300 || (*words)->find_first_of("\r\n") != std::string::npos))
+      return Status::failure("建具の材質・仕上げ・金物・備考は 1 行、100 字くらいまでです");
+  if (change.screen && !change.screen->empty() && *change.screen != "yes" && *change.screen != "no")
+    return Status::failure("網戸は yes（あり）・no（なし）・空（未入力）です");
+  std::map<ObjectId, std::vector<std::size_t>> byHost;
+  for (const auto& [host, index] : openings) byHost[host].push_back(index);
+  ChangeSet changes(document_);
+  for (const auto& [host, indices] : byHost) {
+    const Object* found = document_.find(host);
+    if (!found) return Status::failure("Object not found");
+    if (found->locked) return Status::failure("「" + found->name + "」はロックされています");
+    Object object = *found;
+    ensureOpeningIds(object);
+    nlohmann::json all = nlohmann::json::object();
+    if (const auto stored = object.attributes.find("opening_joinery"); stored != object.attributes.end()) {
+      const nlohmann::json parsed = nlohmann::json::parse(stored->second, nullptr, false);
+      if (parsed.is_object()) all = parsed;
+    }
+    const std::vector<OpeningRef> refs = rectangularOpenings(object);
+    for (const std::size_t index : indices) {
+      const auto it = std::find_if(refs.begin(), refs.end(), [&, i = index](const OpeningRef& o) { return o.index == i; });
+      if (it == refs.end()) return Status::failure("No opening " + std::to_string(index));
+      const std::string key = openingKey(*it);
+      nlohmann::json one = all.contains(key) && all.at(key).is_object() ? all.at(key) : nlohmann::json::object();
+      for (const auto& [name, words] : given) {
+        if (!*words) continue;
+        if ((*words)->empty()) one.erase(name);
+        else one[name] = **words;
+      }
+      if (one.empty()) all.erase(key);
+      else all[key] = one;
+    }
+    if (all.empty()) object.attributes.erase("opening_joinery");
+    else object.attributes["opening_joinery"] = all.dump();
+    changes.modify(object);
+  }
+  history_.execute(changes.build("Set Joinery Specification"));
   return Status::success();
 }
 
@@ -9071,7 +9466,7 @@ bool reshapeWallBand(const Document& document, const WallBand& w, double s0, dou
     if (e.u0 < std::min(a, b) - tolerance::kLinear || e.u1 > std::max(a, b) + tolerance::kLinear) return false;
   }
   if (deferWall(object)) return true;  // lane wallmove: made once, at the end of the batch
-  return static_cast<bool>(rebuild(object, context));
+  return static_cast<bool>(wallshapes::rebuildOne(object, context));
 }
 
 // `displaced`: how each moved wall goes (plan). `primary`: walls moved by the user as they
@@ -9206,7 +9601,7 @@ void settleWallJoins(const Document& document, ChangeSet& changes, const RegenCo
       const double a = gp_Vec(p0.XYZ()).Dot(u), b = gp_Vec(p1.XYZ()).Dot(u);
       inside &= e.u0 >= std::min(a, b) - tolerance::kLinear && e.u1 <= std::max(a, b) + tolerance::kLinear;
     }
-    if (!inside || (!deferWall(object) && !rebuild(object, context))) {  // (lane wallmove: in a batch, made at its end)
+    if (!inside || (!deferWall(object) && !wallshapes::rebuildOne(object, context))) {  // (lane wallmove: in a batch, made at its end)
       stays();
       continue;
     }
@@ -9502,7 +9897,13 @@ Result<Modeler::GridPinning> Modeler::pinToGrid(const std::vector<ObjectId>& ids
   } else {
     for (const Object& o : document_.objects()) {
       if (!gridSpec(o.id)) continue;
-      if (gridObject) return R::failure("There are several grids: name the one to pin to");
+      if (gridObject) {
+        // Lane mcpwalk1: which ones there are, so that the next call can name one.
+        std::string named;
+        for (const Object& g : document_.objects())
+          if (gridSpec(g.id)) named += (named.empty() ? "" : ", ") + g.name + " = " + g.id;
+        return R::failure("There are several grids: name the one to pin to: " + named);
+      }
       gridObject = &o;
     }
     if (!gridObject) return R::failure("There is no grid to pin to");
@@ -9741,6 +10142,17 @@ Result<Modeler::StoreyCopy> Modeler::copyStorey(const std::string& fromLevel, co
         changed = true;
       }
     }
+    if (kindOf(o) == "room") {  // lane lawsafe1: joined to the copy of its partner (法28条4項), not to the room below
+      nlohmann::json daylight = nlohmann::json::parse(attributeOf(o, "room_daylight"), nullptr, false);
+      if (daylight.is_object() && daylight.contains("joined_with")) {
+        const auto partner = roomCopies.find(daylight.value("joined_with", std::string()));
+        if (partner != roomCopies.end()) daylight["joined_with"] = partner->second;
+        else daylight.erase("joined_with");
+        if (daylight.empty()) o.attributes.erase("room_daylight");
+        else o.attributes["room_daylight"] = daylight.dump();
+        changed = true;
+      }
+    }
     for (const char* key : {"base_level", "top_level"}) {
       const auto it = o.attributes.find(key);
       if (it == o.attributes.end()) continue;
@@ -9749,6 +10161,12 @@ Result<Modeler::StoreyCopy> Modeler::copyStorey(const std::string& fromLevel, co
       else o.attributes.erase(it);
       changed = true;
     }
+    if (o.gridPin)  // lane fuzz2: a column's too
+      for (std::string* level : {&o.gridPin->startLevel, &o.gridPin->endLevel}) {
+        if (level->empty()) continue;
+        *level = shifted(*level).value_or(std::string());
+        changed = true;
+      }
     if (changed) changes.modify(o), any = true;
     const std::string kind = kindOf(o);
     if (kind == "wall") ++out.walls;
@@ -9954,8 +10372,12 @@ std::optional<Modeler::LayerUsage> Modeler::layerUsage(const Document& document,
   LayerUsage usage;
   if (kind == "wall") {
     const auto w = wallBand(document, element);
-    if (!w || layerAcross(*w).empty()) return std::nullopt;  // none, or they no longer add up
+    if (!w) return std::nullopt;
     const nlohmann::json layers = nlohmann::json::parse(attributeOf(element, "wall_layers"), nullptr, false);
+    // Lane houses3 (家 B-6): one layer has no line between two, and is a build-up all the same.
+    const bool single = layers.is_array() && layers.size() == 1 && element.attributes.count("wall_outside") &&
+                        std::abs(layers[0].value("thickness", 0.0) - (w->right + w->leftExt)) <= 1.0;
+    if (!single && layerAcross(*w).empty()) return std::nullopt;  // none, or they no longer add up
     for (const auto& l : layers) usage.layers.push_back({l.value("name", std::string()), l.value("thickness", 0.0)});
     usage.wall = true;
     usage.setName = attributeOf(element, "wall_type_name");
@@ -9967,7 +10389,8 @@ std::optional<Modeler::LayerUsage> Modeler::layerUsage(const Document& document,
     return usage;
   }
   if (kind != "slab" && kind != "roof") return std::nullopt;
-  if (typeLayerDepths(document, element).empty()) return std::nullopt;
+  // Lane houses3 (家 B-6): one layer is a build-up too (a floor of 24 mm plywood alone was written 「構成 未入力」).
+  if (typeLayerEdges(document, element).empty()) return std::nullopt;
   const std::string name = attributeOf(element, kTypeName);
   const nlohmann::json reg = typeRegister(document);
   for (const auto& l : reg.at(name).at("layers")) usage.layers.push_back({l.value("name", std::string()), l.value("thickness", 0.0)});
@@ -10158,6 +10581,15 @@ std::optional<Modeler::InsulationBand> Modeler::insulationBand(const Document& d
         }
         d += l.thickness;
       }
+      // Lane drawpolish1: 充填 with no layer named as insulation: in the layer it is filled in (垂木, 根太), not half way down.
+      if (band.place != "layer")
+        if (const auto in = insulatedLayers(document, object); !in.empty()) {
+          d = 0.0;
+          for (std::size_t k = 0; k < in.front(); ++k) d += usage->layers[k].thickness;
+          band.depth = d + usage->layers[in.front()].thickness / 2;
+          band.thickness = usage->layers[in.front()].thickness;
+          band.place = "core";
+        }
     }
   }
   return band;
@@ -10521,7 +10953,7 @@ void splitWallsAcross(const Document& document, ChangeSet& changes, const RegenC
         gp_Trsf placement = part.transform;
         collapseSubtracts(part.recipe, placement);
         part.transform = placement;
-        for (const char* key : {"opening_fittings", "opening_marks", "opening_performance", "opening_fire", "opening_daylight"}) {
+        for (const char* key : {"opening_fittings", "opening_marks", "opening_performance", "opening_fire", "opening_daylight", "opening_joinery"}) {
           const auto stored = part.attributes.find(key);
           if (stored == part.attributes.end()) continue;
           nlohmann::json all = nlohmann::json::parse(stored->second, nullptr, false);
@@ -10667,7 +11099,9 @@ StoreyWalls storeyWalls(const Document& document, double floor) {
       if (!box.IsVoid() && box.CornerMin().Z() <= cut && cut < box.CornerMax().Z()) ++out.unreadable;
       continue;
     }
-    if (!(w->z0 <= cut && cut < w->z1)) continue;
+    // Lane sheeteyes2: a low wall just as high as the cut (a 手すり壁 of 1,100 round a stair's hole) is not met by it; by the
+    // numbers' last digits it was, and the hall it stands in had no inner area (例題K の室の表が「未評価」になった).
+    if (!(w->z0 <= cut && cut < w->z1 - 1.0)) continue;
     const gp_Pnt end = w->start.Translated(gp_Vec(w->dir) * w->length);
     out.plan.push_back({{w->start.X(), w->start.Y()}, {end.X(), end.Y()}, w->right, w->leftExt});
     out.ids.push_back(o.id);
@@ -10678,14 +11112,68 @@ StoreyWalls storeyWalls(const Document& document, double floor) {
 // The walls of a storey and the regions they enclose, worked out once for every room at that
 // height (docs/118: per room it grew with the square of the rooms).
 struct StoreyRegions {
-  StoreyWalls walls;
+  StoreyWalls walls;  // then the room_lines' segments (lane refbuild2), from `lineFrom` on
   geom::RoomRegions regions;
+  std::size_t lineFrom = 0;
+  std::vector<int> space, spaceSize;  // each region's space (regions with only a line between them are one), and its regions
 };
+bool isRoomLine(const Object& o) {
+  const auto kind = o.attributes.find("kind");
+  return kind != o.attributes.end() && kind->second == "room_line" && std::holds_alternative<PolylineCurve>(o.recipe.base);
+}
 
 StoreyRegions storeyRegions(const Document& document, double floor) {
   StoreyRegions out;
   out.walls = storeyWalls(document, floor);
-  if (!out.walls.plan.empty()) out.regions = geom::roomRegions(out.walls.plan);
+  if (out.walls.plan.empty()) return out;
+  out.lineFrom = out.walls.plan.size();
+  for (const Object& o : document.objects()) {
+    if (!isRoomLine(o)) continue;
+    const gp_Trsf world = document.worldTransform(o);
+    const auto& pts = std::get<PolylineCurve>(o.recipe.base).points;
+    for (std::size_t k = 0; k + 1 < pts.size(); ++k) {
+      const gp_Pnt a = pts[k].Transformed(world), b = pts[k + 1].Transformed(world);
+      if (std::abs(a.Z() - floor) > 1.0 || std::abs(b.Z() - floor) > 1.0) continue;
+      out.walls.plan.push_back({{a.X(), a.Y()}, {b.X(), b.Y()}, 0.0, 0.0});
+      out.walls.ids.push_back(o.id);
+    }
+  }
+  // A line that parts nothing (its wall was moved or taken away) is as if it were not there: it would else be read as a
+  // wall ending in the room.
+  for (;;) {
+    out.regions = geom::roomRegions(out.walls.plan);
+    std::vector<std::size_t> idle;
+    for (std::size_t i = out.lineFrom; i < out.walls.plan.size(); ++i) {
+      const auto& w = out.walls.plan[i];
+      int beside = 0;
+      for (const auto& r : out.regions.regions) beside += std::find(r.walls.begin(), r.walls.end(), i) != r.walls.end();
+      bool loose = false;
+      for (const auto& p : out.regions.looseEnds)
+        loose = loose || std::hypot(p.x - w.a.x, p.y - w.a.y) < 1e-6 || std::hypot(p.x - w.b.x, p.y - w.b.y) < 1e-6;
+      if (beside < 2 || loose) idle.push_back(i);
+    }
+    if (idle.empty()) break;
+    for (auto it = idle.rbegin(); it != idle.rend(); ++it) {
+      out.walls.plan.erase(out.walls.plan.begin() + static_cast<std::ptrdiff_t>(*it));
+      out.walls.ids.erase(out.walls.ids.begin() + static_cast<std::ptrdiff_t>(*it));
+    }
+  }
+  const auto& regions = out.regions.regions;
+  out.space.resize(regions.size());
+  for (std::size_t r = 0; r < regions.size(); ++r) out.space[r] = static_cast<int>(r);
+  for (std::size_t i = out.lineFrom; i < out.walls.plan.size(); ++i) {
+    int one = -1;
+    for (std::size_t r = 0; r < regions.size(); ++r) {
+      if (std::find(regions[r].walls.begin(), regions[r].walls.end(), i) == regions[r].walls.end()) continue;
+      const int was = out.space[r];
+      if (one < 0) one = was;
+      else if (was != one)
+        for (int& s : out.space)
+          if (s == was) s = one;
+    }
+  }
+  out.spaceSize.assign(regions.size(), 0);
+  for (const int s : out.space) ++out.spaceSize[static_cast<std::size_t>(s)];
   return out;
 }
 
@@ -10725,7 +11213,18 @@ RoomInfo regionInfo(const Document& document, const gp_Pnt& at, const StoreyRegi
   info.innerPerimeter = region.innerPerimeter;
   for (const geom::PlanPoint& p : region.centre) info.centre.emplace_back(p.x, p.y, at.Z());
   for (const geom::PlanPoint& p : region.inner) info.inner.emplace_back(p.x, p.y, at.Z());
-  for (std::size_t i : region.walls) info.walls.push_back(walls.ids[i]);
+  for (const geom::PlanPoint& p : region.faces) info.faces.emplace_back(p.x, p.y, at.Z());
+  for (std::size_t i : region.walls) {
+    if (i < storey.lineFrom) {
+      info.walls.push_back(walls.ids[i]);
+      continue;
+    }
+    if (std::find(info.lines.begin(), info.lines.end(), walls.ids[i]) == info.lines.end()) info.lines.push_back(walls.ids[i]);
+    const auto& w = walls.plan[i];
+    info.edges.push_back({i, gp_Pnt((w.a.x + w.b.x) / 2, (w.a.y + w.b.y) / 2, at.Z())});
+  }
+  info.space = storey.space[*found];
+  info.spaceRegions = storey.spaceSize[static_cast<std::size_t>(info.space)];
   return info;
 }
 
@@ -10943,14 +11442,17 @@ std::vector<Modeler::InsulationArea> insulationAreasOf(const Document& document,
       BRepBuilderAPI_MakeFace sheet(gp_Pln(gp_Pnt(0, 0, (top + bottom) / 2), gp::DZ()), b.CornerMin().X() - 1.0,
                                     b.CornerMax().X() + 1.0, b.CornerMin().Y() - 1.0, b.CornerMax().Y() + 1.0);
       if (sheet.IsDone()) {
-        BRepAlgoAPI_Common inside(world, sheet.Face());
+        KeptArguments<BRepAlgoAPI_Common> inside(world, sheet.Face());
         if (inside.IsDone()) area.region = inside.Shape();
       }
       out.push_back(std::move(area));
       continue;
     }
     if (kind == "slab") {
-      const TopoDS_Shape world = document.worldShape(o);
+      // Lane housefix1: without the places of the bathrooms that have no floor framing (no floor insulation there).
+      const DrawnOnce once = drawnOnce(document);
+      const auto floor = once.floors.find(o.id);
+      const TopoDS_Shape world = floor != once.floors.end() ? floor->second.open : document.worldShape(o);
       const Bnd_Box b = geom::exactBounds(world);
       if (b.IsVoid()) continue;
       const double top = b.CornerMax().Z(), bottom = b.CornerMin().Z();
@@ -10968,7 +11470,7 @@ std::vector<Modeler::InsulationArea> insulationAreasOf(const Document& document,
       BRepBuilderAPI_MakeFace sheet(gp_Pln(gp_Pnt(0, 0, (top + bottom) / 2), gp::DZ()), b.CornerMin().X() - 1.0,
                                     b.CornerMax().X() + 1.0, b.CornerMin().Y() - 1.0, b.CornerMax().Y() + 1.0);
       if (sheet.IsDone()) {
-        BRepAlgoAPI_Common inside(world, sheet.Face());
+        KeptArguments<BRepAlgoAPI_Common> inside(world, sheet.Face());
         if (inside.IsDone()) area.region = inside.Shape();
       }
     } else {
@@ -11363,7 +11865,7 @@ SillUnder sillUnder(const Document& document, const Object& o, const WallBand& b
   }
   if (covered.empty() || have < band.length * 0.9) {
     out.status = "no_sill";
-    out.text = covered.empty() ? "壁の線の下に土台がありません（架構を作ってから、もう一度）"
+    out.text = covered.empty() ? "壁の線の下に土台がありません（2 階の壁には要りません。1 階の壁なら、架構を作ってから、もう一度）"
                                : "壁の下の土台が、壁の長さの一部にしかありません";
     return out;
   }
@@ -11450,7 +11952,7 @@ bool applyWallSkirt(const Document& document, Object& wall, const RegenContext& 
   wall.faceMaterials.clear();
   wall.hiddenEdges.clear();
   if (deferWall(wall)) return true;  // lane wallmove
-  return rebuild(wall, context) && !wall.shape.IsNull();
+  return wallshapes::rebuildOne(wall, context) && !wall.shape.IsNull();
 }
 
 void openSkirtAtDoors(const Document& document, Object& wall, const RegenContext& context) {
@@ -11479,6 +11981,7 @@ void refitWallSkirts(const Document& document, ChangeSet& changes, const RegenCo
     if (const auto band = wallBand(document, wall)) {
       const SillUnder sill = sillUnder(document, wall, *band);
       if (sill.found) wall.attributes[kSillSkirt] = nlohmann::json{{"drop", sill.drop}, {"inner", sill.inner}}.dump();
+      else if (sill.status == "not_outer") wall.attributes.erase(kSillSkirt);  // lane fuzz2: an inner wall now
     }
     if (applyWallSkirt(document, wall, context, &changes)) changes.modify(wall);
   }
@@ -11687,7 +12190,7 @@ int refitWallCorners(const Document& document, ChangeSet& changes, const RegenCo
     if (plan.made.empty()) wall.attributes.erase(kMitreMade);
     else wall.attributes[kMitreMade] = plan.made;
     wall.hiddenEdges.clear();
-    if (!deferWall(wall) && (!rebuild(wall, context) || wall.shape.IsNull() || !TopExp_Explorer(wall.shape, TopAbs_SOLID).More()))
+    if (!deferWall(wall) && (!wallshapes::rebuildOne(wall, context) || wall.shape.IsNull() || !TopExp_Explorer(wall.shape, TopAbs_SOLID).More()))
       continue;  // (lane wallmove: in a batch, made at its end)
     changes.modify(wall);
   }
@@ -11727,16 +12230,65 @@ struct RoofCut {
   double top = 0.0;
 };
 
+// Every size of a roof, bit by bit.
+std::string roofSpecBits(const geom::RoofSpec& s) {
+  std::string out;
+  const auto number = [&](double v) { out.append(reinterpret_cast<const char*>(&v), sizeof v); };
+  const auto count = [&](std::size_t n) { number(static_cast<double>(n)); };
+  const auto text = [&](const std::string& t) {
+    count(t.size());
+    out += t;
+  };
+  const auto points = [&](const std::vector<gp_Pnt>& ps) {
+    count(ps.size());
+    for (const gp_Pnt& p : ps) number(p.X()), number(p.Y()), number(p.Z());
+  };
+  const auto sides = [&](const std::vector<int>& list) {
+    count(list.size());
+    for (const int side : list) number(side);
+  };
+  const auto bySide = [&](const std::map<int, double>& map) {
+    count(map.size());
+    for (const auto& [side, v] : map) number(side), number(v);
+  };
+  text(s.kind);
+  points(s.outline);
+  for (const double v : {s.height, s.pitch, s.eave, s.gableEave, s.thickness, s.fallX, s.fallY}) number(v);
+  text(s.ridge);
+  sides(s.gableSides);
+  bySide(s.sidePitch);
+  bySide(s.sideEave);
+  sides(s.wallSides);
+  count(s.holes.size());
+  for (const auto& hole : s.holes) points(hole);
+  return out;
+}
+
 Result<RoofCut> roofCut(const Document& document, const Object* roof) {
   using R = Result<RoofCut>;
   const auto stored = storedRoofOf(document, roof);
   if (!stored) return R::failure(stored.error());
   const geom::RoofSpec world = roofInFrame(stored->first, stored->second);
+  // Lane perf6: made of the roof's sizes alone (0.1 s for a hipped one with a lean-to's corner), and asked for again at every
+  // step of a wall being moved: the last few kept, by every bit of the sizes. Only read (each wall cuts with a copy of it).
+  static std::mutex mutex;
+  static std::deque<std::pair<std::string, RoofCut>> kept;
+  const std::string key = roofSpecBits(world);
+  {
+    const std::lock_guard<std::mutex> lock(mutex);
+    for (const auto& [sizes, cut] : kept)
+      if (sizes == key) return cut;
+  }
   const auto shape = geom::makeRoof(world);
   if (!shape) return R::failure(shape.error());
   const auto above = geom::roofSpaceAbove(world, 100000.0);
   if (!above) return R::failure(above.error());
-  return RoofCut{above.value(), shape->ridgeHeight};
+  const RoofCut cut{above.value(), shape->ridgeHeight};
+  const std::lock_guard<std::mutex> lock(mutex);
+  constexpr std::size_t kMostKept = 16;
+  if (kept.size() >= kMostKept) kept.pop_front();
+  kept.emplace_back(key, cut);
+  return cut;
 }
 
 // `o` (a wall, possibly a changed copy) made tall enough and cut to the roof. False when it
@@ -11780,7 +12332,7 @@ bool fitWallToRoof(const Document& document, Object& o, const RoofCut& cut, cons
   o.faceMaterials.clear();
   o.hiddenEdges.clear();
   if (deferWall(o)) return true;  // lane wallmove: made once, at the end of the batch
-  if (!rebuild(o, context) || o.shape.IsNull()) return false;
+  if (!wallshapes::rebuildOne(o, context) || o.shape.IsNull()) return false;
   return TopExp_Explorer(o.shape, TopAbs_SOLID).More();
 }
 
@@ -12061,9 +12613,111 @@ void refitWallsToRoofsNow(const Document& document, ChangeSet& changes, const Re
   refitWallSkirts(document, changes, context);  // lane sillwall: and the skirts past the sills
 }
 
+// --- the parts on a roof (docs/lanes/roofparts1.md, RoofParts.h): 軒樋・竪樋・雪止め・トップライト・換気棟 ------------
+// After `changes`: the parts of every roof that changed, or one of whose parts did, are made again on the roof as it
+// stands now (and the 竪樋 when walls changed), and the roof is cut again for its skylights when they or it changed. The
+// parts of a roof that is gone go too.
+void refitRoofParts(const Document& document, ChangeSet& changes, const RegenContext& context) {
+  const auto partOrCut = [](const Object& o) { return o.attributes.count(kRoofPartOf) > 0 || o.attributes.count(kRoofOpenings) > 0; };
+  const auto touchedNow = changes.touched();
+  if (touchedNow.empty()) return;
+  if (std::none_of(document.objects().begin(), document.objects().end(), partOrCut) &&
+      std::none_of(touchedNow.begin(), touchedNow.end(), [&](const Object* o) { return partOrCut(*o); }))
+    return;
+  SBR_PROBE("refitRoofParts");
+  const auto put = [&](const Object& o) {
+    if (Object* mine = changes.writable(o.id)) *mine = o;
+    else changes.modify(o);
+  };
+  for (const bool again : {true, false}) {
+    // The model as the changes leave it.
+    Document after = document;
+    {
+      ChangeSet copy = changes;
+      CommandStack(after).execute(copy.build("Roof Parts"));
+    }
+    std::set<ObjectId> roofs, moved;
+    for (const Object* o : changes.touched()) {
+      if (attributeText(*o, "kind") == "roof") roofs.insert(o->id);
+      if (!o->attributes.count(kRoofPartOf)) continue;
+      roofs.insert(attributeText(*o, kRoofPartOf));
+      if (!changes.erased(o->id)) moved.insert(o->id);
+    }
+    if (changes.touches("wall"))
+      for (const Object& o : after.objects())
+        if (attributeText(o, "kind") == "downspout" && o.attributes.count(kRoofPartOf)) roofs.insert(attributeText(o, kRoofPartOf));
+    for (const Object& o : after.objects()) {
+      if (!o.attributes.count(kRoofPartOf) || after.find(attributeText(o, kRoofPartOf))) continue;
+      if (!roofs.count(attributeText(o, kRoofPartOf))) continue;
+      if (!moved.count(o.id)) {
+        if (!o.locked) changes.erase(o.id);  // gone with its roof
+        continue;
+      }
+      Object alone = o;  // (brought here without its roof)
+      alone.attributes[kRoofPartLost] = "付いていた屋根が無い";
+      put(alone);
+    }
+    std::map<ObjectId, RoofPartsFit> fits;
+    std::set<ObjectId> cuts, joined;
+    const auto baseOf = [](const Object* o) {
+      const auto* base = o ? std::get_if<ImportedShape>(&o->recipe.base) : nullptr;
+      return base ? base->shape : TopoDS_Shape();
+    };
+    for (const ObjectId& id : roofs) {
+      const Object* roof = after.find(id);
+      if (!roof) continue;
+      const RoofPartsFit& fit = fits.emplace(id, fitRoofParts(after, id, moved)).first->second;
+      const std::string has = attributeText(*roof, kRoofOpenings);
+      if (roof->locked || (fit.openings.empty() && has.empty()) || !storedRoofOf(after, roof)) continue;
+      const bool asItWas = baseOf(roof).IsSame(baseOf(document.find(id)));
+      if (asItWas && has == fit.openings) continue;
+      cuts.insert(id);
+      if (asItWas && roof->attributes.count(kRoofJoins)) joined.insert(id);
+    }
+    if (again && !joined.empty()) {
+      rejoinRoofs(document, changes, context, joined);  // the joined roofs as they are without any opening
+      continue;
+    }
+    for (const auto& [id, fit] : fits) {
+      const Object* roof = after.find(id);
+      bool cut = true;
+      if (cuts.count(id)) {
+        Object object = *roof;
+        TopoDS_Shape whole = baseOf(roof);
+        if (!object.attributes.count(kRoofJoins)) {
+          const auto made = geom::makeRoof(storedRoofOf(after, roof)->first);
+          if (made) whole = made->solid;
+        }
+        const TopoDS_Shape shape = fit.cut(whole);
+        object.recipe.base = ImportedShape{shape.IsNull() ? whole : shape, "roof"};
+        if (fit.openings.empty() || shape.IsNull()) object.attributes.erase(kRoofOpenings);
+        else object.attributes[kRoofOpenings] = fit.openings;
+        cut = !shape.IsNull();
+        if (rebuild(object, context)) put(object);
+      }
+      const Object* before = document.find(id);
+      const bool sameRoof = before && !cuts.count(id) && baseOf(roof).IsSame(baseOf(before));
+      for (Object part : fit.parts) {
+        if (!cut && attributeText(part, "kind") == "skylight") part.attributes[kRoofPartLost] = "屋根に開口を抜けなかった";
+        const Object* now = after.find(part.id);
+        if (sameRoof && !now->shape.IsNull() && now->attributes == part.attributes && now->parent == part.parent &&
+            sameTrsf(now->transform, part.transform) && attributeText(part, "kind") != "downspout")
+          continue;
+        if (part.attributes.count(kRoofPartLost) && now->shape.IsNull()) {
+          put(part);  // (a new one with no place: refused by who asked)
+          continue;
+        }
+        if (rebuild(part, context)) put(part);
+      }
+    }
+    return;
+  }
+}
+
 // The walls up to roofs, their corners and skirts after `changes` (above), each wall made once (lane wallmove).
 void refitWallsToRoofs(const Document& document, ChangeSet& changes, const RegenContext& context) {
   batchedWalls(changes, context, [&] { refitWallsToRoofsNow(document, changes, context); });
+  refitRoofParts(document, changes, context);  // and the parts on the roofs
 }
 
 geom::RoofSpec roofInFrame(geom::RoofSpec s, const gp_Trsf& t) {
@@ -12134,13 +12788,16 @@ Result<RoofInfo> Modeler::roofInfo(const ObjectId& id) const {
       gp_Vec normal;
       props.Normal((u0 + u1) / 2, (v0 + v1) / 2, at, normal);
       if (normal.Magnitude() < 1e-12 || normal.Z() / normal.Magnitude() <= 1e-6) continue;
+      if (roofOpeningSide(*document_.find(id), face)) continue;
       const double area = geom::area(face);
       slope += area;
       plan += area * normal.Z() / normal.Magnitude();
     }
     if (slope > 0.0) {
-      info.planArea = plan;
-      info.slopeArea = slope;
+      // (its skylights' openings are counted, as in a roof that stands alone: docs/lanes/roofparts1.md)
+      const auto openings = roofOpeningAreas(*document_.find(id));
+      info.planArea = plan + openings.second;
+      info.slopeArea = slope + openings.first;
     }
   }
   info.flashing = roofFlashing(id);
@@ -12358,6 +13015,7 @@ Status Modeler::fitWallsToRoof(const std::vector<ObjectId>& walls, const ObjectI
                              "or all of it is above the roof (nothing was changed)");
     changes.modify(wall);
   }
+  refitWallCorners(document_, changes, document_.regenContext());  // lane fuzz2: their corner pieces to the new height, now and not at the next edit
   history_.execute(changes.build("Fit Walls To Roof"));
   return Status::success();
 }
@@ -12514,6 +13172,16 @@ std::vector<ObjectId> stairsOpening(const Object& slab) {
   return out;
 }
 
+// Lane fuzz2: the rooms a slab is opened for (make_earth_floor).
+std::vector<ObjectId> earthRoomsOpening(const Object& slab) {
+  std::vector<ObjectId> out;
+  const auto* cut = std::get_if<BooleanFeature>(&slab.recipe.base);
+  if (!cut || !slabCore(slab.recipe)) return out;
+  for (std::size_t i = 1; i < cut->operands.size(); ++i)
+    if (cut->operands[i].id.rfind(kEarthHole, 0) == 0) out.push_back(cut->operands[i].id.substr(std::strlen(kEarthHole)));
+  return out;
+}
+
 // Lane doma: does the slab have the opening `id` now?
 bool hasSlabHole(const Object& slab, const std::string& id) {
   const auto* cut = std::get_if<BooleanFeature>(&slab.recipe.base);
@@ -12524,18 +13192,28 @@ bool hasSlabHole(const Object& slab, const std::string& id) {
 }
 
 void refitStairOpenings(const Document& document, ChangeSet& changes, const RegenContext& context) {
-  std::vector<ObjectId> slabs;
+  std::vector<ObjectId> slabs, steps;
   for (const Object& o : document.objects()) {
-    if (attributeText(o, "kind") != "slab" || changes.erased(o.id)) continue;
+    if (changes.erased(o.id)) continue;
+    // Lane fuzz2: the 上がり框 go with their room, and the floor opened for its earth floor closes.
+    if (attributeText(o, "kind") == "entrance_step" && !o.locked && changes.erased(attributeText(o, "earth_floor_room"))) steps.push_back(o.id);
+    if (attributeText(o, "kind") != "slab") continue;
+    if (const std::string of = attributeText(o, "lowered_floor_room"); !of.empty() && !o.locked && changes.erased(of)) {
+      steps.push_back(o.id);  // lane refbuild3: a lowered floor goes with its room, as the steps
+      continue;
+    }
     const Object* now = changes.pending(o.id);
-    if (!stairsOpening(now ? *now : o).empty()) slabs.push_back(o.id);
+    if (!stairsOpening(now ? *now : o).empty() || !earthRoomsOpening(now ? *now : o).empty()) slabs.push_back(o.id);
   }
+  for (const ObjectId& id : steps) changes.erase(id);
   for (const ObjectId& id : slabs) {
     const Object* was = document.find(id);
     const Object* pending = changes.pending(id);
     Object slab = pending ? *pending : *was;
     if (slab.locked) continue;
     bool any = false;
+    for (const ObjectId& room : earthRoomsOpening(slab))
+      if (changes.erased(room)) any |= setSlabHole(slab, kEarthHole + room, "Earth floor", std::nullopt);
     for (const ObjectId& stairId : stairsOpening(slab)) {
       if (changes.erased(stairId)) {
         any |= setStairHole(slab, stairId, std::nullopt);  // the stair is gone: the floor closes
@@ -12697,6 +13375,7 @@ std::vector<Modeler::StairFloorIssue> Modeler::stairFloorIssues(const Document& 
     BRepBndLib::Add(tool.value(), toolBox);
     if (toolBox.IsVoid()) continue;
     int closing = 0;
+    std::vector<ObjectId> closers;
     for (const Object& p : document.objects()) {
       const std::string kind = attributeText(p, "kind");
       if (kind != "floor_sheathing" && kind != "slab") continue;
@@ -12705,14 +13384,24 @@ std::vector<Modeler::StairFloorIssue> Modeler::stairFloorIssues(const Document& 
       double px0, py0, pz0, px1, py1, pz1;
       pb.Get(px0, py0, pz0, px1, py1, pz1);
       if (pz1 < arrives - 150.0 || pz1 > arrives + 50.0) continue;  // the floor the stair arrives at
+      // Lane mcpwalk1: a slab is looked at with the opening open_floor_for_stair cuts in it (from its own underside), not
+      // with the 250 mm of a floor made of members: a slab just opened was said to close the stair.
+      TopoDS_Shape hole = tool.value();
+      double bottom = 0, top = 0;
+      if (kind == "slab" && slabLevels(document, p, bottom, top) && bottom < arrives) {
+        if (const auto own = geom::stairOpening(world, bottom, arrives, headroom)) hole = own.value();
+      }
       try {
-        BRepAlgoAPI_Common common(document.worldShape(p), tool.value());
+        KeptArguments<BRepAlgoAPI_Common> common(document.worldShape(p), hole);
         if (!common.IsDone()) continue;
-        if (geom::volume(common.Shape()) > 20000.0) ++closing;  // 20 cm3
+        if (geom::volume(common.Shape()) > 20000.0) {  // 20 cm3
+          ++closing;
+          closers.push_back(p.id);
+        }
       } catch (const Standard_Failure&) {
       }
     }
-    if (closing > 0) out.push_back({o.id, o.name, closing});
+    if (closing > 0) out.push_back({o.id, o.name, closing, std::move(closers)});
   }
   return out;
 }
@@ -12752,17 +13441,23 @@ Result<std::vector<ObjectId>> Modeler::openFloorForStair(const ObjectId& stairId
       if (named) return R::failure("'" + current->name + "' is locked");
       continue;
     }
+    const auto already = stairsOpening(*current);
+    const bool had = std::find(already.begin(), already.end(), stairId) != already.end();
+    if (had && attributeText(*document_.find(stairId), kStairHeadroom) == text) {
+      opened.push_back(id);  // open already, for this headroom
+      continue;
+    }
+    // Lane fuzz2: compared with the floor without this stair's opening (a smaller headroom makes the opening smaller).
+    Object closed = *current;
+    if (had && (!setStairHole(closed, stairId, std::nullopt) || !rebuild(closed, document_.regenContext()) || closed.shape.IsNull()))
+      return R::failure("'" + current->name + "' could not be opened again (nothing was changed)");
     Object slab = *current;
     auto hole = stairHole(document_, slab, stair);
-    const double before = geom::volume(slab.shape);
+    const double before = geom::volume(closed.shape);
     if (!hole || !setStairHole(slab, stairId, std::move(hole)) || !rebuild(slab, document_.regenContext()) || slab.shape.IsNull() ||
         geom::volume(slab.shape) > before - 1.0) {
-      const auto already = stairsOpening(*current);
-      if (std::find(already.begin(), already.end(), stairId) != already.end()) {
-        opened.push_back(id);  // open already and nothing to add
-        continue;
-      }
       if (named) return R::failure("'" + current->name + "' does not lie over the stair where it needs headroom (nothing was changed)");
+      if (had) changes.modify(closed);  // no opening is needed here any more
       continue;
     }
     changes.modify(slab);
@@ -12872,6 +13567,10 @@ Status Modeler::releaseWallsFromRoof(const std::vector<ObjectId>& walls) {
     wall.hiddenEdges.clear();
     if (const Status built = rebuild(wall, document_.regenContext()); !built)
       return Status::failure("'" + current->name + "': " + built.message());
+    if (!wall.attributes.count(kTopLevel))  // lane fuzz2: on the level its top is at again, as when it was drawn
+      if (const auto now = wallBand(document_, wall))
+        if (const FloorLevel* level = levelAtHeight(document_.settings().levels, now->start.Z() + std::abs(std::get<ExtrudeOp>(now->recipe.modifiers.front()).distance)))
+          wall.attributes[kTopLevel] = level->id;
     changes.modify(wall);
   }
   // smallfix5: a mitred wall's corner pieces were made to the height it was raised to under the roof: made again to
@@ -13225,6 +13924,7 @@ Result<std::vector<ObjectId>> Modeler::joinRoofs(const std::vector<ObjectId>& ro
   if (const Status joined = rejoinRoofs(document_, changes, document_.regenContext(), ids, true, &lost); !joined) return R::failure(joined.message());
   if (lost == 0) return R::failure("These roofs do not run into each other: there is nothing to join");
   reflashRoofs(document_, changes, document_.regenContext());  // a flashing on one of them: its valleys
+  refitRoofParts(document_, changes, document_.regenContext());
   history_.execute(changes.build("Join Roofs"));
   return std::vector<ObjectId>(ids.begin(), ids.end());
 }
@@ -13255,6 +13955,7 @@ Status Modeler::releaseRoofJoins(const std::vector<ObjectId>& roofs) {
   }
   rejoinRoofs(document_, changes, document_.regenContext(), touched);
   reflashRoofs(document_, changes, document_.regenContext());
+  refitRoofParts(document_, changes, document_.regenContext());
   history_.execute(changes.build("Release Roof Joins"));
   return Status::success();
 }
@@ -13309,6 +14010,192 @@ Status Modeler::removeRoofFlashing(const ObjectId& roof) {
   changes.erase(existing->id);
   history_.execute(changes.build("Remove Roof Flashing"));
   return Status::success();
+}
+
+// --- the parts on a roof (docs/lanes/roofparts1.md) ------------------------------------------
+namespace {
+// `spec` (in the world) onto the line it is for, in the roof's own coordinates. No line of its kind: the reason.
+Result<RoofPartSpec> roofPartOnRoof(const Document& document, const Object& roof, RoofPartSpec spec) {
+  using R = Result<RoofPartSpec>;
+  if (spec.kind != "skylight" && std::hypot(spec.way[0], spec.way[1]) < 0.5) {
+    const RoofPartLine* best = nullptr;
+    double near = 1e300;
+    const auto lines = roofPartLines(document, roof.id, spec.kind);
+    for (const RoofPartLine& l : lines) {
+      if (!spec.line.empty() && l.line != spec.line) continue;
+      const gp_XY a(l.a.X(), l.a.Y()), u(l.b.X() - l.a.X(), l.b.Y() - l.a.Y()), p(spec.at[0], spec.at[1]);
+      const double t = std::clamp(u.Dot(p - a) / u.SquareModulus(), 0.0, 1.0);
+      const double d = (a + u * t - p).Modulus();
+      if (d < near) near = d, best = &l;
+    }
+    if (!best)
+      return R::failure("'" + roof.name + "' に、" + roofPartWord(spec.kind) + "が付く" + (spec.kind == "ridge_vent" ? "棟（または水上の端）" : "軒先") + "がありません");
+    spec.line = best->line;
+    spec.way = best->way;
+  }
+  const gp_Trsf local = document.worldTransform(roof).Inverted();
+  const gp_Pnt at = gp_Pnt(spec.at[0], spec.at[1], 0).Transformed(local);
+  const gp_Vec way = gp_Vec(spec.way[0], spec.way[1], 0).Transformed(local);
+  spec.at = {at.X(), at.Y()};
+  spec.way = {way.X(), way.Y()};
+  return spec;
+}
+}  // namespace
+
+std::vector<RoofPartSpec> Modeler::roofPartsAlongAll(const ObjectId& roof, const RoofPartSpec& spec) const {
+  std::vector<RoofPartSpec> out;
+  const auto had = roofParts(document_, true);
+  for (const RoofPartLine& l : roofPartLines(document_, roof, spec.kind)) {
+    const gp_XY a(l.a.X(), l.a.Y()), u(l.b.X() - l.a.X(), l.b.Y() - l.a.Y());
+    const bool taken = std::any_of(had.begin(), had.end(), [&](const PlacedRoofPart& p) {
+      if (p.roof != roof || p.spec.kind != spec.kind || !p.lost.empty()) return false;
+      const gp_XY d(p.spec.at[0] - a.X(), p.spec.at[1] - a.Y());
+      const double t = d.Dot(u) / u.SquareModulus();
+      return std::abs(u.Crossed(d)) / u.Modulus() < 5.0 && t > -0.01 && t < 1.01;
+    });
+    if (taken) continue;
+    RoofPartSpec one = spec;
+    one.at = {(l.a.X() + l.b.X()) / 2, (l.a.Y() + l.b.Y()) / 2};
+    one.line = l.line;
+    one.way = l.way;
+    out.push_back(std::move(one));
+  }
+  return out;
+}
+
+Result<std::vector<ObjectId>> Modeler::addRoofParts(const ObjectId& roofId, const std::vector<RoofPartSpec>& parts) {
+  using R = Result<std::vector<ObjectId>>;
+  const Object* roof = document_.find(roofId);
+  if (!roof || attributeText(*roof, "kind") != "roof") return R::failure("屋根の部品は、屋根に付けます（屋根が見つかりません）");
+  if (roof->locked) return R::failure("'" + roof->name + "' is locked");
+  if (parts.empty()) return R::failure("屋根の部品がありません");
+  ChangeSet changes(document_);
+  std::vector<ObjectId> ids;
+  std::map<std::string, int> numbered;
+  std::set<std::string> names;
+  for (const Object& o : document_.objects()) names.insert(o.name);
+  for (const RoofPartSpec& given : parts) {
+    if (!isRoofPartKind(given.kind)) return R::failure("屋根の部品の種類が違います");
+    const auto spec = roofPartOnRoof(document_, *roof, given);
+    if (!spec) return R::failure(spec.error());
+    Object o;
+    o.id = generateObjectId();
+    int& n = numbered[given.kind];
+    do o.name = std::string(roofPartWord(given.kind)) + " " + std::to_string(++n);
+    while (names.count(o.name));
+    names.insert(o.name);
+    o.layer = roof->layer;
+    o.parent = roof->parent;
+    o.transform = roof->transform;
+    o.recipe.base = ImportedShape{TopoDS_Shape(), "roof_part"};
+    o.attributes["kind"] = given.kind;
+    o.attributes[kRoofPartOf] = roofId;
+    o.attributes[kRoofPart] = roofPartJson(*spec).dump();
+    ids.push_back(o.id);
+    changes.add(o);
+  }
+  refitRoofParts(document_, changes, document_.regenContext());
+  nlohmann::json drainage = nlohmann::json::parse(document_.settings().siteDrainage, nullptr, false);
+  bool taken = false;
+  for (const ObjectId& id : ids) {
+    Object* o = changes.writable(id);
+    const std::string lost = attributeText(*o, kRoofPartLost);
+    if (!lost.empty() || o->shape.IsNull())
+      return R::failure(std::string(roofPartWord(attributeText(*o, "kind"))) + "を置けません：" + (lost.empty() ? "形が作れない" : lost));
+    if (attributeText(*o, "kind") != "downspout") continue;
+    const auto made = roofPartOf(document_, *o);
+    if (!made || !made->foot || !made->ground) continue;
+    const int row = drainageDownspoutAt(drainage, *made->foot, 300.0);
+    if (row < 0) continue;
+    // The one the site's drainage has here is this one: its name and note come over, and the row goes.
+    const auto point = drainage["points"][static_cast<std::size_t>(row)];
+    nlohmann::json spec = nlohmann::json::parse(attributeText(*o, kRoofPart));
+    if (!spec.contains("mark") && point.contains("name")) spec["mark"] = point.at("name");
+    if (!spec.contains("note") && point.contains("note")) spec["note"] = point.at("note");
+    o->attributes[kRoofPart] = spec.dump();
+    drainage["points"].erase(drainage["points"].begin() + row);
+    if (drainage["points"].empty()) drainage.erase("points");
+    taken = true;
+  }
+  const std::string step = ids.size() > 1 ? "Roof Parts" : "Roof Part";
+  history_.beginGroup(step);
+  history_.execute(changes.build(step));
+  if (taken) editSettings(document_, history_, step, [&](PersistentSettings& s) { s.siteDrainage = drainage.dump(); });
+  history_.endGroup();
+  return ids;
+}
+
+Status Modeler::changeRoofPart(const ObjectId& id, const RoofPartSpec& given) {
+  const Object* current = document_.find(id);
+  const auto now = current ? roofPartOf(document_, *current) : std::nullopt;
+  if (!now) return Status::failure("屋根の部品が見つかりません");
+  if (current->locked) return Status::failure("'" + current->name + "' is locked");
+  if (given.kind != now->spec.kind) return Status::failure("部品の種類は変えられません（消して置き直します）");
+  const Object* roof = document_.find(now->roof);
+  if (!roof) return Status::failure("付いていた屋根がありません");
+  if (roof->locked) return Status::failure("'" + roof->name + "' is locked");
+  const auto spec = roofPartOnRoof(document_, *roof, given);
+  if (!spec) return spec.status();
+  Object o = *current;
+  o.attributes[kRoofPart] = roofPartJson(*spec).dump();
+  ChangeSet changes(document_);
+  changes.modify(o);
+  refitRoofParts(document_, changes, document_.regenContext());
+  const Object* made = changes.pending(id);
+  if (const std::string lost = attributeText(*made, kRoofPartLost); !lost.empty() && now->lost.empty())
+    return Status::failure(std::string(roofPartWord(given.kind)) + "を直せません：" + lost);
+  history_.execute(changes.build("Change Roof Part"));
+  return Status::success();
+}
+
+Result<std::vector<ObjectId>> Modeler::roofDownspoutsFromDrainage(const RoofPartSpec& spec) {
+  using R = Result<std::vector<ObjectId>>;
+  const nlohmann::json drainage = nlohmann::json::parse(document_.settings().siteDrainage, nullptr, false);
+  std::map<ObjectId, std::vector<RoofPartSpec>> byRoof;
+  int found = 0;
+  if (drainage.is_object() && drainage.contains("points"))
+    for (const auto& p : drainage.at("points")) {
+      if (p.value("kind", std::string()) != "downspout") continue;
+      ++found;
+      const gp_XY at(p.at("at")[0].get<double>(), p.at("at")[1].get<double>());
+      ObjectId best;
+      RoofPartSpec one = spec;
+      double near = 3000.0;
+      for (const Object& o : document_.objects()) {
+        if (attributeText(o, "kind") != "roof" || !document_.isVisible(o.id)) continue;
+        for (const RoofPartLine& l : roofPartLines(document_, o.id, "downspout")) {
+          const gp_XY a(l.a.X(), l.a.Y()), u(l.b.X() - l.a.X(), l.b.Y() - l.a.Y());
+          const double t = std::clamp(u.Dot(at - a) / u.SquareModulus(), 0.0, 1.0);
+          const gp_XY on = a + u * t;
+          const double d = (on - at).Modulus();
+          if (d >= near) continue;
+          near = d;
+          best = o.id;
+          one.at = {on.X(), on.Y()};
+          one.line = l.line;
+          one.way = l.way;
+          // Where the person has it, in from the eave.
+          one.offset = -(gp_XY(l.way[0], l.way[1]).Dot(at - on));
+        }
+      }
+      if (best.empty()) return R::failure("配置図の竪樋（" + std::to_string(std::llround(at.X())) + ", " + std::to_string(std::llround(at.Y())) + "）の近く（3 m 以内）に軒先がありません");
+      one.mark = p.value("name", std::string());
+      one.note = p.value("note", std::string());
+      byRoof[best].push_back(std::move(one));
+    }
+  if (found == 0) return R::failure("配置図の排水に竪樋がありません");
+  std::vector<ObjectId> ids;
+  history_.beginGroup("Roof Parts");
+  for (const auto& [roof, specs] : byRoof) {
+    const auto made = addRoofParts(roof, specs);
+    if (!made) {
+      history_.abortGroup();
+      return R::failure(made.error());
+    }
+    ids.insert(ids.end(), made->begin(), made->end());
+  }
+  history_.endGroup();
+  return ids;
 }
 
 // --- balconies (docs/97 N-03, docs/163) ------------------------------------------------------
@@ -13604,23 +14491,24 @@ Result<std::pair<double, int>> Modeler::balconyNear(const ObjectId& wall, const 
   return std::make_pair(std::clamp(to.Dot(gp_Vec(band->dir)), 0.0, band->length), to.Dot(gp_Vec(band->left)) >= middle ? 1 : -1);
 }
 
-Result<ObjectId> Modeler::createBalcony(const BalconySpec& spec) {
-  using R = Result<ObjectId>;
+namespace {
+// The balcony of `spec` as an object in world coordinates, without a name.
+Result<Object> balconyObject(const Document& document, const Modeler::BalconySpec& spec) {
+  using R = Result<Object>;
   if (const Status s = balconySizes(spec); !s) return R::failure(s.message());
-  const auto place = balconyPlace(document_, spec);
+  const auto place = balconyPlace(document, spec);
   if (!place) return R::failure(place.error());
   double postBase = 0.0;
   if (spec.posts > 0) {
-    const auto base = balconyPostBase(document_, spec);
+    const auto base = balconyPostBase(document, spec);
     if (!base) return R::failure("A balcony's posts need a floor below it to stand on");
     postBase = *base;
   }
-  const auto plan = balconyPlan(document_, spec, place.value());
+  const auto plan = balconyPlan(document, spec, place.value());
   if (!plan) return R::failure(plan.error());
   const auto solid = plan->wraps ? wrappedSolid(*plan, spec, postBase) : balconySolid(place.value(), spec, postBase);
   if (!solid) return R::failure(solid.error());
   Object o;
-  o.name = uniqueName("バルコニー");
   o.recipe.base = ImportedShape{solid.value(), "balcony"};
   o.attributes["kind"] = "balcony";
   o.attributes["host"] = spec.host;
@@ -13631,13 +14519,22 @@ Result<ObjectId> Modeler::createBalcony(const BalconySpec& spec) {
     if (d2 >= spec.depth - 1e-6) {
       within2m = std::abs(polyArea2(plan->floor)) / 2;
     } else if (d2 > 1e-6) {
-      BalconySpec near = spec;
+      Modeler::BalconySpec near = spec;
       near.depth = d2;
       near.posts = 0;
-      if (const auto part = balconyPlan(document_, near, place.value())) within2m = std::abs(polyArea2(part->floor)) / 2;
+      if (const auto part = balconyPlan(document, near, place.value())) within2m = std::abs(polyArea2(part->floor)) / 2;
     }
   }
   o.attributes["balcony"] = balconyText(spec, place.value(), geom::exactBounds(solid.value()), postBase, *plan, within2m);
+  return o;
+}
+}  // namespace
+
+Result<ObjectId> Modeler::createBalcony(const BalconySpec& spec) {
+  auto made = balconyObject(document_, spec);
+  if (!made) return Result<ObjectId>::failure(made.error());
+  Object o = std::move(made.value());
+  o.name = uniqueName("バルコニー");
   return addObject(std::move(o), "Balcony");
 }
 
@@ -13711,8 +14608,8 @@ Result<ObjectId> Modeler::changeBalcony(const ObjectId& id, const BalconySpec& s
   if (b->locked) return R::failure("'" + b->name + "' is locked");
   if (const Status s = balconySizes(spec); !s) return R::failure(s.message());
   if (const auto place = balconyPlace(document_, spec); !place) return R::failure(place.error());
-  const std::string name = b->name;
-  const std::map<std::string, std::string> kept = b->attributes;
+  const Object was = *b;
+  const gp_Trsf inParent = document_.parentTransform(*b).Inverted();  // (it is made in world coordinates)
   history_.beginGroup("Change Balcony");
   if (const Status s = remove({id}); !s) {
     history_.abortGroup();
@@ -13723,10 +14620,18 @@ Result<ObjectId> Modeler::changeBalcony(const ObjectId& id, const BalconySpec& s
     history_.abortGroup();
     return R::failure(made.error());
   }
-  // Its name, and what else was put on it (a tag, a material name), stay.
+  // Its name, and what else was put on it (its tag, its material, its group: lane fuzz2), stay.
   Object again = *document_.find(*made);
-  again.name = name;
-  for (const auto& [key, value] : kept)
+  again.name = was.name;
+  again.layer = was.layer;
+  again.material = was.material;
+  again.color = was.color;
+  again.visible = was.visible;
+  if (!was.parent.empty() && document_.find(was.parent)) {
+    again.parent = was.parent;
+    again.transform = inParent;
+  }
+  for (const auto& [key, value] : was.attributes)
     if (key != "kind" && key != "host" && key != "balcony") again.attributes[key] = value;
   ChangeSet changes(document_);
   changes.modify(again);
@@ -13764,7 +14669,53 @@ std::vector<std::vector<gp_Pnt>> Modeler::enclosedOutlines(const Document& docum
   return out;
 }
 
+std::vector<std::vector<gp_Pnt>> Modeler::parapetOutlines(const Document& document, double floor) {
+  constexpr double kParapet = 1500.0;  // higher ones may be a storey whose roof is not drawn yet: read as before
+  std::vector<std::vector<gp_Pnt>> out;
+  const StoreyWalls walls = storeyWalls(document, floor);
+  if (walls.plan.empty()) return out;
+  const auto regions = geom::roomRegions(walls.plan).regions;
+  std::vector<int> sides(walls.ids.size(), 0);  // the regions each wall bounds
+  for (const auto& r : regions)
+    for (const std::size_t w : std::set<std::size_t>(r.walls.begin(), r.walls.end())) ++sides[w];
+  std::vector<char> low(regions.size(), 0);
+  for (std::size_t i = 0; i < regions.size(); ++i) {
+    bool any = false, all = true;
+    for (const std::size_t w : regions[i].walls) {
+      if (sides[w] > 1) continue;
+      const Object* wall = document.find(walls.ids[w]);
+      any = true;
+      all = all && wall && document.worldBounds(*wall).CornerMax().Z() <= floor + kParapet + 1.0;
+    }
+    low[i] = any && all;
+  }
+  // One within a region that is a storey's (a stair behind low walls) is not a roof deck.
+  const auto within = [](const auto& ring, const geom::PlanPoint& p) {
+    bool in = false;
+    for (std::size_t a = 0, b = ring.size() - 1; a < ring.size(); b = a++)
+      if ((ring[a].y > p.y) != (ring[b].y > p.y) && p.x < (ring[b].x - ring[a].x) * (p.y - ring[a].y) / (ring[b].y - ring[a].y) + ring[a].x) in = !in;
+    return in;
+  };
+  for (std::size_t i = 0; i < regions.size(); ++i) {
+    if (!low[i] || regions[i].centre.size() < 3) continue;
+    bool inside = false;
+    for (std::size_t j = 0; j < regions.size(); ++j) {
+      if (low[j] || regions[j].centre.size() < 3) continue;
+      std::size_t in = 0;
+      for (const auto& p : regions[i].centre) in += within(regions[j].centre, p) ? 1 : 0;
+      inside = inside || in * 2 > regions[i].centre.size();
+    }
+    if (inside) continue;
+    std::vector<gp_Pnt> outline;
+    for (const geom::PlanPoint& p : regions[i].centre) outline.emplace_back(p.x, p.y, 0.0);
+    out.push_back(std::move(outline));
+  }
+  return out;
+}
+
 std::vector<RoomInfo> Modeler::roomsIn(const Document& document_) {
+  // Lane perf7: 40 places ask, every view of a drawing set among them: worked out once while the model stays.
+  return document_.kept<std::vector<RoomInfo>>("rooms_in", [&] {
   std::vector<RoomInfo> out;
   std::map<double, StoreyRegions> storeys;
   for (const Object& o : document_.objects()) {
@@ -13790,7 +14741,23 @@ std::vector<RoomInfo> Modeler::roomsIn(const Document& document_) {
     }
     out.push_back(std::move(info));
   }
+  // Lane refbuild2: the rooms a room_line parts, each other's.
+  for (RoomInfo& a : out) {
+    if (!a.closed || a.spaceRegions < 2) continue;
+    int marked = 1;
+    for (const RoomInfo& b : out) {
+      if (&b == &a || !b.closed || !b.problem.empty() || b.space != a.space || std::abs(b.at.Z() - a.at.Z()) > 1e-6) continue;
+      ++marked;
+      RoomInfo::OpenTo to{b.id, b.name, std::nullopt};
+      for (const auto& [i, at] : a.edges)
+        for (const auto& other : b.edges)
+          if (other.first == i && !to.at) to.at = at;
+      a.openTo.push_back(std::move(to));
+    }
+    a.openUnnamed = marked < a.spaceRegions;
+  }
   return out;
+  });
 }
 
 const std::vector<FloorRatioPart>& floorRatioParts() {
@@ -13844,7 +14811,7 @@ const std::vector<RoomKind>& roomKinds() {
       {"kitchen", "台所", true, true, {"台所", "キッチン", "厨房", "LDK", "ＬＤＫ", "DK", "ＤＫ"}},
       {"toilet", "便所", false, false, {"便所", "トイレ", "WC", "ＷＣ"}},
       {"living", "居間・食堂", false, true, {"居間", "リビング", "食堂", "ダイニング", "LD", "ＬＤ"}},
-      {"bedroom", "寝室・個室", false, true, {"寝室", "個室", "子供室", "子ども室", "洋室", "和室", "書斎"}},
+      {"bedroom", "寝室・個室", false, true, {"寝室", "個室", "子供室", "子ども室", "子供部屋", "子ども部屋", "洋室", "和室", "書斎"}},
       {"entrance", "玄関", false, false, {"玄関"}},
       {"hall", "廊下・ホール・階段", false, false, {"廊下", "ホール", "階段"}},
       {"storage", "収納・納戸", false, false, {"納戸", "収納", "物入", "押入", "クローゼット", "WIC", "倉庫"}},
@@ -13867,6 +14834,30 @@ std::string guessRoomKind(const std::string& name, const std::string& use) {
   return {};
 }
 
+namespace {
+// Lane houses2: the holes of the floor over a room (a 吹抜け, the stair's): no ceiling there (例題K's 吹抜け was closed by the
+// LDK's board: in the sections, the 矩計図 and the 3D view). [x0, y0, x1, y1] in plan. A stair's hole is left to the room that has
+// most of it under it: a store under the stair keeps its ceiling.
+std::vector<std::array<double, 4>> ceilingHoles(const Document& document, const RoomInfo& room, const std::vector<FloorHole>& holes,
+                                                double underside) {
+  std::vector<std::array<double, 4>> out;
+  bool first = false;
+  for (const FloorLevel& l : document.settings().levels) first |= floorLevelStorey(l.name) == 1 && std::abs(l.elevation - room.at.Z()) < 1.0;
+  if (!first || room.inner.size() < 3) return out;
+  double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+  for (const gp_Pnt& p : room.inner) x0 = std::min(x0, p.X()), x1 = std::max(x1, p.X()), y0 = std::min(y0, p.Y()), y1 = std::max(y1, p.Y());
+  for (const FloorHole& hole : holes) {
+    const auto& h = hole.at;
+    const double w = std::min(x1, h[2]) - std::max(x0, h[0]), d = std::min(y1, h[3]) - std::max(y0, h[1]);
+    if (w < 100 || d < 100) continue;
+    if (hole.stair && w * d < 0.5 * (h[2] - h[0]) * (h[3] - h[1])) continue;
+    for (const auto& part : holeWithoutCeiling(document, hole, underside))  // lane housefix1: not the corner a stair does not go through
+      if (std::min(x1, part[2]) - std::max(x0, part[0]) > 1 && std::min(y1, part[3]) - std::max(y0, part[1]) > 1) out.push_back(part);
+  }
+  return out;
+}
+}  // namespace
+
 Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& rooms) {
   using R = Result<Ceilings>;
   constexpr double kBoard = 10.0;
@@ -13875,6 +14866,8 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
   for (const RoomInfo& r : roomsIn(document_))
     if (rooms.empty() || std::find(rooms.begin(), rooms.end(), r.id) != rooms.end()) chosen.push_back(r);
   if (chosen.empty()) return R::failure("No rooms to make ceilings for");
+  const std::vector<FloorHole> floorOpen = floorHoles(document_, "second_floor");
+  bool opened = false;  // a ceiling there was taken away whole: its room is under the hole
   history_.beginGroup("Ceilings");
   for (const RoomInfo& r : chosen) {
     const Object* marker = document_.find(r.id);
@@ -13888,7 +14881,7 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
     // The ceiling made before for this room goes; only one in this room's storey (a storey copied
     // before docs/186 left the upper ceilings naming the rooms below).
     std::vector<ObjectId> old;
-    const double top = r.at.Z() + (sloped ? sloped->highest : finish.ceilingHeight);
+    const double top = sloped ? sloped->floorZ + sloped->highest : r.at.Z() + finish.ceilingHeight;
     for (const Object& o : document_.objects()) {
       const auto kind = o.attributes.find("kind"), of = o.attributes.find("room");
       if (kind == o.attributes.end() || kind->second != "ceiling" || of == o.attributes.end() || of->second != r.id) continue;
@@ -13896,6 +14889,7 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
       if (!box.IsVoid() && (box.CornerMin().Z() < r.at.Z() - 1.0 || box.CornerMin().Z() > top + 1000.0)) continue;  // another storey's
       old.push_back(o.id);
     }
+    const std::optional<Object> before = old.empty() ? std::nullopt : std::optional<Object>(*document_.find(old.front()));
     if (!old.empty()) {
       if (const Status gone = remove(old); !gone) {
         history_.abortGroup();
@@ -13918,6 +14912,7 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
                                                         {"highest", std::round(sloped->highest)},
                                                         {"volume", std::round(sloped->volume / 1e6)}}
                                              .dump();
+      if (before) keepWhatWasPutOn(*before, board);  // lane fuzz2: its insulation, a material, a tag
       ChangeSet changes(document_);
       changes.modify(board);
       history_.execute(changes.build("Ceiling"));
@@ -13927,12 +14922,42 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
     const double underside = r.at.Z() + finish.ceilingHeight;
     std::vector<gp_Pnt> outline;
     for (const gp_Pnt& p : r.inner) outline.emplace_back(p.X(), p.Y(), 0.0);
+    // Lane housemerge1: looked at before the board is made: it is a slab until it is named a ceiling, and was read as the floor above.
+    const auto holes = ceilingHoles(document_, r, floorOpen, underside);
     const auto made = createSlab(outline, underside + kBoard, kBoard);
     if (!made) {
       history_.abortGroup();
       return R::failure("The ceiling of '" + r.name + "' could not be made: " + made.error());
     }
-    Object board = *document_.find(*made);
+    ObjectId madeId = *made;
+    double openVolume = 0.0;
+    if (!holes.empty()) {
+      const TopoDS_Shape whole = document_.worldShape(*document_.find(madeId));
+      std::vector<TopoDS_Shape> parts{whole};
+      for (const auto& h : holes)
+        parts.push_back(BRepPrimAPI_MakeBox(gp_Pnt(h[0], h[1], underside - 100), gp_Pnt(h[2], h[3], underside + kBoard + 100)).Shape());
+      const auto cut = geom::booleanCombine(geom::BooleanOp::Subtract, parts);
+      const double left = cut ? geom::volume(*cut) : 0.0;
+      openVolume = geom::volume(whole) - left;  // nothing left of it: no shape
+      if (openVolume > 1e3) {  // some of the room is under the hole
+        if (const Status gone = remove({madeId}); !gone) {
+          history_.abortGroup();
+          return R::failure(gone.message());
+        }
+        if (left < 1e5) {  // all of it
+          opened = opened || !old.empty();
+          out.left.push_back(r.name);
+          continue;
+        }
+        const auto open = importShape(*cut, uniqueName("天井"), "ceiling");
+        if (!open) {
+          history_.abortGroup();
+          return R::failure("The ceiling of '" + r.name + "' could not be made: " + open.error());
+        }
+        madeId = *open;
+      }
+    }
+    Object board = *document_.find(madeId);
     board.name = uniqueName("天井");
     board.attributes["kind"] = "ceiling";
     board.attributes["room"] = r.id;
@@ -13940,13 +14965,16 @@ Result<Modeler::Ceilings> Modeler::makeCeilings(const std::vector<ObjectId>& roo
     // What it was made as (docs/142): followed while it is still that.
     nlohmann::json made_ = {{"underside", underside}, {"outline", nlohmann::json::array()}};
     for (const gp_Pnt& p : outline) made_["outline"].push_back({p.X(), p.Y()});
+    if (!holes.empty()) made_["holes"] = holes;  // as looked at, also when none of the room was under them (codereview3)
+    if (openVolume > 1e3) made_["open_volume"] = openVolume;
     board.attributes["ceiling_made"] = made_.dump();
+    if (before) keepWhatWasPutOn(*before, board);
     ChangeSet changes(document_);
     changes.modify(board);
     history_.execute(changes.build("Ceiling"));
-    out.made.push_back(*made);
+    out.made.push_back(madeId);
   }
-  if (out.made.empty()) {
+  if (out.made.empty() && !opened) {
     history_.abortGroup();
     return R::failure("No room has a ceiling height and an outline within its walls (nothing was changed)");
   }
@@ -13963,7 +14991,10 @@ void Modeler::followCeilings(const Command& step) {
       if (!o) continue;
       const std::string kind = attributeOf(*o, "kind");
       // lane nobori4: a sloped ceiling follows the roofs and the 登り梁 too
-      relevant |= kind == "wall" || isRoomMarker(*o) || kind == "roof" || kind == "sloped_beam";
+      // lane codereview3: and the holes of the floor over it (a stair; the frame's floor_openings, by the grid's lines)
+      relevant |= kind == "wall" || isRoomMarker(*o) || kind == "roof" || kind == "sloped_beam" || kind == "stair";
+      const auto* group = std::get_if<GroupNode>(&o->recipe.base);
+      relevant |= group && (group->grid || !group->constructionFrame.empty());
     }
     if (relevant) break;
   }
@@ -14017,10 +15048,15 @@ void Modeler::followCeilings(const Command& step) {
     history_.beginGroup("Canopies Follow");
     bool ok = true;
     for (const Canopy& c : canopies) {
-      if (!remove({c.id}) || !makeCanopy(c.host, c.index, c.spec)) {
+      const Object was = *document_.find(c.id);
+      const auto made = remove({c.id}) ? makeCanopy(c.host, c.index, c.spec) : Result<ObjectId>::failure("");
+      if (!made) {
         ok = false;
         break;
       }
+      ChangeSet changes(document_);
+      canopyTakesOver(document_, changes, was, *made);
+      history_.execute(changes.build("Canopies Follow"));
     }
     if (ok) history_.endGroup();
     else history_.abortGroup();  // as they were
@@ -14084,6 +15120,7 @@ void Modeler::followCeilings(const Command& step) {
   };
   std::vector<Follow> follow;
   std::optional<std::vector<RoomInfo>> rooms;
+  std::optional<std::vector<FloorHole>> floorOpen;
   for (const Object& o : document_.objects()) {
     if (attributeOf(o, "kind") != "ceiling" || o.locked) continue;
     const nlohmann::json made = nlohmann::json::parse(attributeOf(o, "ceiling_made"), nullptr, false);
@@ -14124,9 +15161,10 @@ void Modeler::followCeilings(const Command& step) {
     const Bnd_Box box = geom::exactBounds(shape);
     if (box.IsVoid()) continue;
     const bool asMade = std::abs(box.CornerMin().Z() - underside) < 0.5 && std::abs(box.CornerMax().Z() - underside - 10.0) < 0.5 &&
-                        std::abs(box.CornerMin().X() - x0) < 0.5 && std::abs(box.CornerMax().X() - x1) < 0.5 &&
-                        std::abs(box.CornerMin().Y() - y0) < 0.5 && std::abs(box.CornerMax().Y() - y1) < 0.5 &&
-                        std::abs(geom::volume(shape) - std::abs(twice) / 2 * 10.0) < 1.0 + 1e-6 * std::abs(twice);
+                        // lane houses2: with a part open under a hole of the floor above, its bounds may be less than the outline's
+                        (made.contains("holes") || (std::abs(box.CornerMin().X() - x0) < 0.5 && std::abs(box.CornerMax().X() - x1) < 0.5 &&
+                                                    std::abs(box.CornerMin().Y() - y0) < 0.5 && std::abs(box.CornerMax().Y() - y1) < 0.5)) &&
+                        std::abs(geom::volume(shape) + made.value("open_volume", 0.0) - std::abs(twice) / 2 * 10.0) < 1.0 + 1e-6 * std::abs(twice);
     if (!asMade) continue;  // changed by hand: it stays
     if (!rooms) rooms = roomsIn(document_);
     const std::string roomId = attributeOf(o, "room");
@@ -14143,6 +15181,15 @@ void Modeler::followCeilings(const Command& step) {
     bool same = std::abs(now - underside) < 0.5 && r->inner.size() == was.size();
     for (std::size_t i = 0; same && i < was.size(); ++i)
       same = std::hypot(r->inner[i].X() - was[i].X(), r->inner[i].Y() - was[i].Y()) < 0.5;
+    if (same) {  // lane codereview3: a hole of the floor above opened, moved or closed since
+      if (!floorOpen) floorOpen = floorHoles(document_, "second_floor");
+      const auto open = ceilingHoles(document_, *r, *floorOpen, now);
+      const nlohmann::json before = made.value("holes", nlohmann::json::array());
+      same = before.is_array() && before.size() == open.size();
+      for (std::size_t i = 0; same && i < open.size(); ++i)
+        for (std::size_t k = 0; same && k < 4; ++k)
+          same = before[i].is_array() && before[i].size() == 4 && before[i][k].is_number() && std::abs(before[i][k].get<double>() - open[i][k]) < 0.5;
+    }
     if (!same) follow.push_back({o.id, *r, now});
   }
   if (follow.empty()) return;
@@ -14239,6 +15286,110 @@ Result<ObjectId> Modeler::createRoom(const gp_Pnt& at, const std::string& name) 
   return addObject(std::move(o), "Room");
 }
 
+Result<Modeler::RoomDivision> Modeler::divideRoom(const std::vector<gp_Pnt>& points, const std::string& name,
+                                                  const std::optional<gp_Pnt>& at) {
+  using R = Result<RoomDivision>;
+  if (points.size() < 2) return R::failure("室を分ける線は、2 点以上です");
+  const double floor = points.front().Z();
+  for (std::size_t k = 0; k < points.size(); ++k) {
+    if (std::abs(points[k].Z() - floor) > 1e-6) return R::failure("室を分ける線は、1 つの床の高さに引きます");
+    if (k > 0 && points[k].Distance(points[k - 1]) < tolerance::kMinDimension) return R::failure("室を分ける線の点が重なっています");
+  }
+  const std::size_t before = storeyRegions(document_, floor).regions.regions.size();
+  if (before == 0) return R::failure("この高さに、壁で囲まれた所がありません");
+  // A line on from the end of a wing wall is pointed at the corner of its end, half its thickness off its line: put on the
+  // line, both ends together (a straight line stays parallel to the walls).
+  std::vector<gp_Pnt> at3 = points;
+  if (points.size() == 2) {
+    const double dx = points[1].X() - points[0].X(), dy = points[1].Y() - points[0].Y(), len = std::hypot(dx, dy);
+    for (const auto& w : storeyWalls(document_, floor).plan) {
+      const double wx = w.b.x - w.a.x, wy = w.b.y - w.a.y, wl = std::hypot(wx, wy);
+      if (wl < 1.0 || std::abs(wx * dy - wy * dx) > 1e-3 * wl * len) continue;
+      bool moved = false;
+      for (const auto& end : {w.a, w.b})
+        for (const gp_Pnt& p : points) {
+          if (std::hypot(p.X() - end.x, p.Y() - end.y) > w.left + w.right + 1.0) continue;
+          const double off = ((end.x - p.X()) * -dy + (end.y - p.Y()) * dx) / len;
+          at3[0].SetCoord(points[0].X() - dy / len * off, points[0].Y() + dx / len * off, floor);
+          at3[1].SetCoord(points[1].X() - dy / len * off, points[1].Y() + dx / len * off, floor);
+          at3[&p == &points[0] ? 0 : 1].SetCoord(end.x, end.y, floor);
+          moved = true;
+        }
+      if (moved) break;
+    }
+  }
+  history_.beginGroup("Divide Room");
+  const auto fail = [&](const std::string& why) {
+    history_.abortGroup();
+    return R::failure(why);
+  };
+  Object o;
+  o.name = uniqueName("室の線");
+  o.layer = "Annotations";
+  o.recipe.base = PolylineCurve{at3};
+  o.attributes["kind"] = "room_line";
+  const auto line = addObject(std::move(o), "Divide Room");
+  if (!line) return fail(line.error());
+  RoomDivision out;
+  out.line = *line;
+  const StoreyRegions storey = storeyRegions(document_, floor);
+  const auto& regions = storey.regions.regions;
+  std::size_t kept = 0;
+  std::set<std::size_t> beside;
+  for (std::size_t i = storey.lineFrom; i < storey.walls.ids.size(); ++i) {
+    if (storey.walls.ids[i] != *line) continue;
+    ++kept;
+    for (std::size_t r = 0; r < regions.size(); ++r)
+      if (std::find(regions[r].walls.begin(), regions[r].walls.end(), i) != regions[r].walls.end()) beside.insert(r);
+  }
+  if (kept + 1 < points.size() || regions.size() <= before)
+    return fail("この線では室が分かれません。壁から壁（または、ほかの室の線）まで引きます");
+  std::set<std::size_t> marked;
+  for (const RoomInfo& room : roomsIn(document_))
+    if (room.closed && std::abs(room.at.Z() - floor) < 1e-6)
+      if (const auto r = geom::regionAt(storey.regions, {room.at.X(), room.at.Y()})) marked.insert(*r);
+  // A point well inside a part: the one furthest from its outline on a grid over it.
+  const auto inside = [&](std::size_t r) {
+    const auto& ring = regions[r].centre;
+    double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300, best = -1;
+    for (const auto& p : ring) x0 = std::min(x0, p.x), x1 = std::max(x1, p.x), y0 = std::min(y0, p.y), y1 = std::max(y1, p.y);
+    gp_Pnt found(ring[0].x, ring[0].y, floor);
+    for (int i = 1; i < 24; ++i)
+      for (int j = 1; j < 24; ++j) {
+        const geom::PlanPoint p{x0 + (x1 - x0) * i / 24, y0 + (y1 - y0) * j / 24};
+        const auto in = geom::regionAt(storey.regions, p);
+        if (!in || *in != r) continue;
+        double near2 = 1e300;
+        for (std::size_t k = 0; k < ring.size(); ++k) {
+          const auto& a = ring[k];
+          const auto& b = ring[(k + 1) % ring.size()];
+          const double dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy;
+          const double t = len2 < 1e-9 ? 0.0 : std::clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / len2, 0.0, 1.0);
+          near2 = std::min(near2, std::hypot(p.x - a.x - t * dx, p.y - a.y - t * dy));
+        }
+        if (near2 > best + 1e-6) best = near2, found = gp_Pnt(p.x, p.y, floor);
+      }
+    return found;
+  };
+  std::vector<std::size_t> open;
+  for (const std::size_t r : beside)
+    if (!marked.count(r)) open.push_back(r);
+  if (!name.empty()) {
+    std::optional<gp_Pnt> where;
+    if (at) where = gp_Pnt(at->X(), at->Y(), floor);
+    else if (open.size() == 1) where = inside(open.front());
+    if (!where)
+      return fail(open.empty() ? "線の両側に、もう室があります（室名は室の印で直します）" : "室名を付ける側が決まりません。その側の点（at）を渡します");
+    const auto room = createRoom(*where, name);
+    if (!room) return fail(room.error());
+    out.room = *room;
+    if (const auto r = geom::regionAt(storey.regions, {where->X(), where->Y()})) open.erase(std::remove(open.begin(), open.end(), *r), open.end());
+  }
+  for (const std::size_t r : open) out.unnamed.push_back(inside(r));
+  history_.endGroup();
+  return out;
+}
+
 Status Modeler::attachToLevels(const std::vector<ObjectId>& ids, std::optional<std::string> base,
                                std::optional<std::string> top) {
   if (ids.empty()) return Status::failure("Nothing selected");
@@ -14267,7 +15418,12 @@ Status Modeler::attachToLevels(const std::vector<ObjectId>& ids, std::optional<s
       return Status::failure("A slab lies with its top on a level: give 'top'");
     const Bnd_Box box = geom::exactBounds(document_.worldShape(*current));
     if (box.IsVoid()) return Status::failure("'" + current->name + "' has no shape");
-    const double z0 = box.CornerMin().Z(), z1 = box.CornerMax().Z();
+    double z0 = box.CornerMin().Z();
+    const double z1 = box.CornerMax().Z();
+    if (current->attributes.count(kSillSkirt))  // lane fuzz2: its foot, not that of the layers over the 土台
+      if (const auto band = wallBand(document_, *current)) z0 = band->start.Z();
+    if (topLevel && current->attributes.count(kTopRoof))
+      return Status::failure("'" + current->name + "' stands up to a roof: release it first (release_walls_from_roof)");
     Object o = *current;
     auto set = [&](const char* key, const std::optional<std::string>& value, const FloorLevel* level) {
       if (!value) return;
@@ -14287,7 +15443,8 @@ Status Modeler::attachToLevels(const std::vector<ObjectId>& ids, std::optional<s
   }
   // Lane gui3 (hands-on report 2-2): the walls' corner pieces (mitres, T joints) made again to their new height, in the
   // same step (they stayed at the old top, standing 100 above the 2FL).
-  refitWallCorners(document_, changes, document_.regenContext());
+  refitWallsToRoofs(document_, changes, document_.regenContext());  // (lane fuzz2: and up to their roofs)
+  followUp(document_, changes);
   history_.execute(changes.build("Attach To Levels"));
   return Status::success();
 }
@@ -14312,6 +15469,7 @@ Result<std::vector<ObjectId>> Modeler::setWallType(const std::vector<ObjectId>& 
   for (const ObjectId& id : ids) {
     const Object* o = document_.find(id);
     if (!o) return R::failure("Object not found");
+    if (o->locked) return R::failure("'" + o->name + "' is locked");  // lane fuzz2, as the other wall commands
     const auto it = at.find(id);
     if (it == at.end())
       return R::failure("'" + o->name + "' is not a wall drawn as a band (kind = wall, pushed up, not edited since)");
@@ -14409,6 +15567,8 @@ Result<std::vector<ObjectId>> Modeler::setWallType(const std::vector<ObjectId>& 
     Recipe recipe = w.recipe;
     auto& rect = std::get<RectangleProfile>(recipe.base);
     const auto [s0, s1] = ends[i];
+    if (object.locked && (std::abs(s0) > tolerance::kLinear || std::abs(s1 - w.length) > tolerance::kLinear))
+      return R::failure("'" + object.name + "' is joined to these walls and is locked: unlock it first (nothing was changed)");
     if (s1 - s0 < tolerance::kMinDimension)
       return R::failure("'" + object.name + "' would be shorter than the walls are thick");
     const gp_Trsf toLocal = w.toWorld.Inverted();
@@ -14454,14 +15614,28 @@ Result<std::vector<ObjectId>> Modeler::setWallType(const std::vector<ObjectId>& 
     out.push_back(object.id);
   }
   // Mitred corners (docs/159) are made again for the new thicknesses, in the same undo step.
+  const BuildUpLoads loads = loadsForBuildUp(document_, ids, type->id);  // lane guidefix1: before the walls change
   history_.beginGroup(command.name);
   history_.execute(std::move(command));
   ChangeSet corners(document_);
+  for (const ObjectId& id : out)  // lane fuzz2: the layers over a 土台 are those of the new build-up
+    if (const Object* o = document_.find(id); o && o->attributes.count(kSillSkirt)) corners.modify(*o);
   refitWallCorners(document_, corners, document_.regenContext());
+  refitWallSkirts(document_, corners, document_.regenContext());
   history_.execute(corners.build("Wall Type"));
+  if (loads.carried)
+    if (const Status s = setLoadInputs(loads.text); !s) {
+      history_.abortGroup();
+      return R::failure(s.message());
+    }
   history_.endGroup();
   return out;
 }
+
+namespace {
+// Openings `wanted` (all when empty) as they are in `object` (`was` before): clear of each other and on the wall.
+Status openingsStand(const Document& document_, const Object& was, const Object& object, const std::set<std::size_t>& wanted);
+}  // namespace
 
 Status Modeler::setOpeningSize(const ObjectId& hostId, const std::vector<std::size_t>& indices,
                                std::optional<double> width, std::optional<double> height, bool keepCenter) {
@@ -14487,9 +15661,17 @@ Status Modeler::setOpeningSize(const ObjectId& hostId, const std::vector<std::si
     if (!wanted.empty() && !wanted.count(o.index)) continue;
     Recipe recipe = *o.operand->recipe;  // operands are shared snapshots: copy on write
     auto& rect = std::get<RectangleProfile>(recipe.base);
+    const std::pair<double, double> was{rect.width, rect.height};
     // Keep the sign (direction) of each side, change its length.
     const double w = width ? std::copysign(*width, rect.width) : rect.width;
     const double h = height ? std::copysign(*height, rect.height) : rect.height;
+    if (height && rect.raked()) {  // lane slopewin1: the height is the higher end's; the lower end keeps its own
+      const double low = std::abs(rect.height) - std::max(rect.dropStart, rect.dropEnd);
+      if (*height < low - tolerance::kLinear)
+        return Status::failure("上が傾いた開口 " + std::to_string(o.index) + " の高さは、低い側の高さ " + std::to_string(std::llround(low)) +
+                               " mm より小さくできません（左右の高さは set_opening_top、画面では開口の「左の高さ」「右の高さ」で変えます）");
+      (rect.dropStart > rect.dropEnd ? rect.dropStart : rect.dropEnd) = std::max(0.0, *height - low);
+    }
     // Anchor in the plane: horizontal centre, and the lower edge (sill) or
     // the centre vertically. "Lower" is decided in world coordinates.
     const gp_Vec up = gp_Vec(rect.plane.yDir()).Transformed(world * o.placement);
@@ -14500,9 +15682,130 @@ Status Modeler::setOpeningSize(const ObjectId& hostId, const std::vector<std::si
                                 gp_Vec(rect.plane.yDir()) * (fv * (rect.height - h)));
     rect.width = w;
     rect.height = h;
+    if (std::abs(rect.width - was.first) > 0.5 || std::abs(rect.height - was.second) > 0.5)
+      forgetOpeningValues(object, openingKey(o), {"ventilation_m2"});
     replaceOperand(object.recipe, o.path, 0, std::move(recipe));
   }
   openSkirtAtDoors(document_, object, document_.regenContext());
+  if (const Status s = openingsStand(document_, *current, object, wanted); !s) return s;
+  return commitModified(std::move(object), "Opening Size");
+}
+
+// Lane slopewin1.
+Status Modeler::setOpeningTop(const ObjectId& hostId, const std::vector<std::size_t>& indices, double left, double right) {
+  for (const double d : {left, right})
+    if (!std::isfinite(d) || d < 0) return Status::failure("開口の左右の高さは 0 以上の mm で指定します");
+  if (left < 1.0) left = 0.0;
+  if (right < 1.0) right = 0.0;
+  if (std::abs(left - right) < 1e-6) right = left;
+  const double high = std::max(left, right);
+  if (high < 1.0) return Status::failure("開口の左右の高さが両方 0 です。どちらかは 0 より大きくします");
+  const Object* current = document_.find(hostId);
+  if (!current) return Status::failure("Object not found");
+  const std::vector<OpeningRef> found = rectangularOpenings(*current);
+  if (found.empty()) return Status::failure("This object has no rectangular openings");
+  const std::set<std::size_t> wanted(indices.begin(), indices.end());
+  for (const std::size_t i : wanted)
+    if (std::none_of(found.begin(), found.end(), [&](const OpeningRef& o) { return o.index == i; }))
+      return Status::failure("No opening " + std::to_string(i) + " in this object");
+  const gp_Trsf world = document_.worldTransform(*current);
+  Object object = *current;
+  ensureOpeningIds(object);
+  const Object kept = object;  // what the loop reads while `object` changes
+  bool changed = false;
+  std::vector<std::pair<std::string, std::vector<gp_Pnt>>> heads;  // points just under the new top edges, by opening id
+  std::vector<std::vector<double>> stations;
+  for (const OpeningRef& o : rectangularOpenings(kept)) {
+    if (!wanted.empty() && !wanted.count(o.index)) continue;
+    const gp_Trsf frame = world * o.placement;
+    const gp_Dir n = gp_Dir(o.rect->plane.normal).Transformed(frame);
+    if (std::abs(n.Z()) > 1e-6) return Status::failure("上の辺を傾けられるのは、立っている壁の開口だけです");
+    if (left != right && bayWindowOutlineAt(document_, hostId, openingKey(o)).size() >= 3)
+      return Status::failure("この開口には出窓が付いているので、上の辺を傾けられません（出窓を消してから行います）");
+    const gp_Vec u(gp::DZ().Crossed(n));
+    const gp_Vec x = gp_Vec(o.rect->plane.xDir).Transformed(frame);
+    if (std::abs(x.Dot(u)) < 1 - 1e-6 && std::abs(x.Z()) < 1 - 1e-6)
+      return Status::failure("開口 " + std::to_string(o.index) + " は壁の中で回っているので、上の辺を傾けられません");
+    // The same rectangle written from its lower left corner, so that its far edge is the top one.
+    gp_Pnt corner = openingPoint(world, o, 0, 0);
+    double width = 0;
+    {
+      double u0 = 1e300, u1 = -1e300, z0 = 1e300;
+      for (const double a : {0.0, o.rect->width})
+        for (const double b : {0.0, o.rect->height}) {
+          const gp_Pnt p = openingPoint(world, o, a, b);
+          u0 = std::min(u0, gp_Vec(p.XYZ()).Dot(u)), u1 = std::max(u1, gp_Vec(p.XYZ()).Dot(u)), z0 = std::min(z0, p.Z());
+        }
+      corner.Translate(u * (u0 - gp_Vec(corner.XYZ()).Dot(u)));
+      corner.SetZ(z0);
+      width = u1 - u0;
+    }
+    Recipe recipe = *o.operand->recipe;  // operands are shared snapshots: copy on write
+    auto& rect = std::get<RectangleProfile>(recipe.base);
+    const RectangleProfile was = rect;
+    const gp_Trsf inverse = frame.Inverted();
+    rect.plane.origin = corner.Transformed(inverse);
+    rect.plane.xDir = gp_Dir(u).Transformed(inverse);
+    rect.width = width;
+    rect.height = high;
+    rect.dropStart = high - left;
+    rect.dropEnd = high - right;
+    {
+      const bool startLeft = gp_Vec(openingPoint(world, o, 0, 0), openingPoint(world, o, was.width, 0)).Dot(u) > 0;
+      const double h = std::abs(was.height), l = h - (startLeft ? was.dropStart : was.dropEnd), r = h - (startLeft ? was.dropEnd : was.dropStart);
+      if (std::abs(l - left) < 1e-6 && std::abs(r - right) < 1e-6) continue;
+    }
+    changed = true;
+    forgetOpeningValues(object, openingKey(o), {"ventilation_m2"});
+    double depth = 0;
+    for (const auto& m : recipe.modifiers)
+      if (const auto* e = std::get_if<ExtrudeOp>(&m)) depth = e->distance;
+    std::vector<gp_Pnt> under;
+    std::vector<double> at;
+    for (const double t : {0.02, 0.25, 0.5, 0.75, 0.98}) {
+      const double z = left + (right - left) * t - 1.0;
+      if (z <= 1.0) continue;
+      under.push_back(corner.Translated(u * (width * t) + gp_Vec(n) * (depth / 2) + gp_Vec(0, 0, z)));
+      at.push_back(width * t);
+    }
+    heads.emplace_back(openingKey(o), std::move(under));
+    stations.push_back(std::move(at));
+    replaceOperand(object.recipe, o.path, 0, std::move(recipe));
+  }
+  if (!changed) return Status::failure("The opening would not change");
+  openSkirtAtDoors(document_, object, document_.regenContext());
+  if (const Status s = openingsStand(document_, *current, object, wanted); !s) return s;
+  // Under the wall's own top, which may follow the roof: the wall without these openings has material there.
+  {
+    Object whole = object;
+    for (const auto& [id, points] : heads)
+      for (const OpeningRef& o : rectangularOpenings(whole))
+        if (openingKey(o) == id) {
+          eraseOperand(whole.recipe, o.path);
+          break;
+        }
+    gp_Trsf placement = whole.transform;
+    collapseSubtracts(whole.recipe, placement);
+    whole.transform = placement;
+    if (rebuild(whole, document_.regenContext()).ok() && !whole.shape.IsNull()) {
+      const TopoDS_Shape shape = whole.shape.Moved(TopLoc_Location(document_.parentTransform(whole) * whole.transform));
+      BRepClass3d_SolidClassifier inside(shape);
+      for (std::size_t k = 0; k < heads.size(); ++k)
+        for (std::size_t i = 0; i < heads[k].second.size(); ++i) {
+          inside.Perform(heads[k].second[i], tolerance::kLinear);
+          if (inside.State() == TopAbs_OUT)
+            return Status::failure("開口の上の辺が、壁の上端より上に出ます（開口の左から " + std::to_string(std::llround(stations[k][i])) +
+                                   " mm の所）。その側の高さを下げます");
+        }
+    }
+  }
+  return commitModified(std::move(object), "Opening Top");
+}
+
+namespace {
+Status openingsStand(const Document& document_, const Object& was, const Object& object, const std::set<std::size_t>& wanted) {
+  const gp_Trsf world = document_.worldTransform(was);
+  const Object* current = &was;
   // Grown openings must not run into each other (holes would merge).
   const std::vector<OpeningExtent> extents = openingExtents(object, world);
   for (std::size_t i = 0; i < extents.size(); ++i) {
@@ -14515,8 +15818,23 @@ Status Modeler::setOpeningSize(const ObjectId& hostId, const std::vector<std::si
       }
     }
   }
-  return commitModified(std::move(object), "Opening Size");
+  // Lane fuzz2: nor out of the wall, as place_openings and move_opening say (one that reached out stays as far out).
+  const std::vector<OpeningExtent> before = openingExtents(*current, world);
+  const TopoDS_Shape wallShape = document_.worldShape(*current);
+  for (const OpeningExtent& e : extents) {
+    if ((!wanted.empty() && !wanted.count(e.index)) || std::abs(e.normal.Z()) > 1e-6) continue;
+    auto wall = hostExtent(wallShape, gp_Vec(gp::DZ().Crossed(e.normal)));
+    wall[2] += skirtDropOf(*current);
+    for (const OpeningExtent& o : before)
+      if (o.index == e.index)
+        wall = {std::min(wall[0], o.u0), std::max(wall[1], o.u1), std::min(wall[2], o.z0), std::max(wall[3], o.z1)};
+    if (e.u0 < wall[0] - tolerance::kLinear || e.u1 > wall[1] + tolerance::kLinear || e.z0 < wall[2] - tolerance::kLinear ||
+        e.z1 > wall[3] + tolerance::kLinear)
+      return Status::failure("The opening does not fit on the wall there");
+  }
+  return Status::success();
 }
+}  // namespace
 
 Result<std::vector<ObjectId>> Modeler::assignLevels(const std::vector<ObjectId>& ids, std::vector<Level> levels,
                                                     const std::string& key) {
@@ -15089,6 +16407,35 @@ Status Modeler::commitWallChange(Object object, const std::string& commandName) 
   return Status::success();
 }
 
+namespace {
+// The openings of a wall made by its tool that are not inside it (their numbers).
+std::set<std::size_t> openingsOutside(const Document& document, const Object& o) {
+  std::set<std::size_t> out;
+  const auto band = wallBand(document, o);
+  if (!band) return out;
+  for (const OpeningExtent& e : openingExtents(o, document.worldTransform(o))) {
+    if (std::abs(e.normal.Z()) > 1e-6) continue;
+    const gp_Vec u(gp::DZ().Crossed(e.normal));
+    const double s = gp_Vec(band->start.XYZ()).Dot(u);
+    const bool along = u.Dot(gp_Vec(band->dir)) > 0;
+    const double t0 = along ? e.u0 - s : s - e.u1, t1 = along ? e.u1 - s : s - e.u0;
+    if (t0 < -tolerance::kLinear || t1 > band->length + tolerance::kLinear || e.z0 < band->z0 - tolerance::kLinear || e.z1 > band->z1 + tolerance::kLinear)
+      out.insert(e.index);
+  }
+  return out;
+}
+// Lane fuzz2: a wall (or an opening) changed by a parameter keeps its openings inside, as change_member says.
+Status openingsStillInside(const Document& document, const Object& before, const Object& after) {
+  const std::set<std::size_t> now = openingsOutside(document, after);
+  if (now.empty()) return Status::success();
+  const std::set<std::size_t> was = openingsOutside(document, before);
+  for (std::size_t i : now)
+    if (!was.count(i))
+      return Status::failure("Opening " + std::to_string(i) + " would no longer be inside the wall: move or remove it first (nothing was changed)");
+  return Status::success();
+}
+}  // namespace
+
 Result<Modeler::MemberInfo> Modeler::changeWallOrSlab(const ObjectId& id, const MemberChange& change) {
   using R = Result<MemberInfo>;
   const Object* current = document_.find(id);
@@ -15137,6 +16484,11 @@ Result<Modeler::MemberInfo> Modeler::changeWallOrSlab(const ObjectId& id, const 
     const double startMoved = change.length && fixedEnd == "end" ? band->length - *change.length : 0.0;
     if (change.length) lengthen(r);
     if (change.height) push.distance = std::copysign(*change.height, push.distance);
+    if (change.height && object.attributes.count(kTopRoof)) {  // lane fuzz2: its own height, for when it is released from its roof
+      char own[32];
+      std::snprintf(own, sizeof own, "%.9g", *change.height);
+      object.attributes[kHeightBefore] = own;
+    }
     if (change.thickness)
       if (const Status s = thicken(r); !s) return R::failure(s.message());
     const double length = r.width, top = band->z0 + std::abs(push.distance);
@@ -15616,7 +16968,12 @@ Result<ObjectId> Modeler::cutOpenings(const ObjectId& hostId, const gp_Dir& face
   if (at) {
     const double c = gp_Vec(at->XYZ()).Dot(gp_Vec(u));
     if (c - width / 2 < u0 - tolerance::kLinear || c + width / 2 > u1 + tolerance::kLinear) {
-      return R::failure("The opening does not fit on the wall there");
+      // lane houses4: with the widths, so that the next try is right
+      const auto mm = [](double v) { return std::to_string(std::lround(v)); };
+      const double out = std::max(u0 - (c - width / 2), (c + width / 2) - u1);
+      return R::failure("開口が壁に入りません：壁の面の幅 " + mm(length) + " mm、開口の幅 " + mm(width) + " mm" +
+                        (width > length + tolerance::kLinear ? "（幅を " + mm(std::floor(length + 1e-6)) + " mm 以下にするか、広い壁へ移します）"
+                                                             : "（壁の端から " + mm(std::ceil(out - 1e-6)) + " mm はみ出します。壁の中の方へその分ずらします）"));
     }
     centres.push_back(c);
   } else if (spacing) {
@@ -16018,20 +17375,125 @@ Modeler::FollowState Modeler::followState(const ObjectId& id) const {
   return document_.find(o->follow->host) ? FollowState::Active : FollowState::Suspended;
 }
 
+namespace {
+// Lane fuzz2: what an object names by id (its roof, its wall, its room, the opening of a slab for a stair) after a copy or
+// new ids: the copy names the copy. True when something was renamed. (follow and gridPin are the caller's.)
+bool renameReferences(Object& o, const std::map<ObjectId, ObjectId>& ids) {
+  bool any = false;
+  const std::string kind = attributeOf(o, "kind");
+  for (const char* key : {kTopRoof, kFlashingOf, kRoofPartOf, "host", "room", "earth_floor_room"}) {
+    if (kind == "balcony" && std::string(key) == "host") continue;  // with its place (balconyOfCopy)
+    const auto at = o.attributes.find(key);
+    if (at == o.attributes.end()) continue;
+    if (const auto it = ids.find(at->second); it != ids.end()) at->second = it->second, any = true;
+  }
+  if (o.attributes.count(kRoofJoins)) {
+    std::set<ObjectId> now;
+    for (const ObjectId& id : roofJoinIds(o))
+      if (const auto it = ids.find(id); it != ids.end()) now.insert(it->second);
+    if (!now.empty()) o.attributes[kRoofJoins] = roofJoinText(now), any = true;
+  }
+  if (const auto pin = o.attributes.find(kWallGridPin); pin != o.attributes.end()) {
+    nlohmann::json j = nlohmann::json::parse(pin->second, nullptr, false);
+    if (j.is_object() && j.contains("grid") && j["grid"].is_string())
+      if (const auto it = ids.find(j["grid"].get<std::string>()); it != ids.end()) j["grid"] = it->second, pin->second = j.dump(), any = true;
+  }
+  if (kind == "porch") {
+    nlohmann::json j = nlohmann::json::parse(attributeOf(o, "porch"), nullptr, false);
+    bool named = false;
+    if (j.is_object() && j.contains("spec") && j["spec"].is_object())
+      for (const char* key : {"canopy", "landing", "roof"})
+        if (j["spec"].contains(key) && j["spec"][key].is_string())
+          if (const auto it = ids.find(j["spec"][key].get<std::string>()); it != ids.end()) j["spec"][key] = it->second, named = true;
+    if (named) o.attributes["porch"] = j.dump(), any = true;
+  }
+  if (auto* cut = kind == "slab" ? std::get_if<BooleanFeature>(&o.recipe.base) : nullptr)
+    for (BooleanOperand& op : cut->operands) {
+      if (!slabHoleId(op.id)) continue;
+      const auto colon = op.id.find(':');
+      if (const auto it = ids.find(op.id.substr(colon + 1)); it != ids.end()) op.id = op.id.substr(0, colon + 1) + it->second, any = true;
+    }
+  return any;
+}
+
+// The place a canopy, a bay window or a porch was made at, kept in its attribute, for a copy put `d` away.
+void movePlaceMade(const Document& document, Object& o, const gp_Trsf& d) {
+  const std::string kind = attributeOf(o, "kind");
+  if (kind != "canopy" && kind != "baywindow" && kind != "porch") return;
+  nlohmann::json j = nlohmann::json::parse(attributeOf(o, kind), nullptr, false);
+  if (!j.is_object() || !j.contains("face") || !j.contains("out")) return;
+  const gp_Pnt face = gp_Pnt(j["face"][0].get<double>(), j["face"][1].get<double>(), 0).Transformed(d);
+  const gp_Vec out = gp_Vec(j["out"][0].get<double>(), j["out"][1].get<double>(), 0).Transformed(d);
+  j["face"] = {face.X(), face.Y()};
+  j["out"] = {out.X(), out.Y()};
+  for (const char* z : {"top", "top_z", "bottom_z", "opening_bottom", "fl", "ground_z"})
+    if (j.contains(z) && j[z].is_number()) j[z] = j[z].get<double>() + face.Z();
+  if (j.contains("min") && j.contains("max"))
+    if (const Bnd_Box box = document.worldBounds(o); !box.IsVoid()) {
+      j["min"] = {box.CornerMin().X(), box.CornerMin().Y(), box.CornerMin().Z()};
+      j["max"] = {box.CornerMax().X(), box.CornerMax().Y(), box.CornerMax().Z()};
+    }
+  o.attributes[kind] = j.dump();
+}
+}  // namespace
+
 // Copies and pasted objects that follow something: their copy keeps
 // following - the copied host when it was copied with them, otherwise the
 // same host from where the copy was put.
 void Modeler::refollowCopies(const std::map<ObjectId, ObjectId>& copyOf, const std::vector<ObjectId>& created) {
   ChangeSet changes(document_);
   bool any = false;
+  std::map<ObjectId, ObjectId> sourceOf;
+  for (const auto& [was, now] : copyOf) sourceOf[now] = was;
+  // Lane fuzz2: a balcony copied with its wall is on the copy of the wall, at its height. One round a corner whose other wall was not
+  // copied, a mirror image or one moved by hand stays as it was copied.
+  const auto balconyOfCopy = [&](const Object& now) -> std::optional<Object> {
+    if (attributeText(now, "kind") != "balcony") return std::nullopt;
+    const auto source = sourceOf.find(now.id);
+    const Object* from = source == sourceOf.end() ? nullptr : document_.find(source->second);
+    const auto wall = copyOf.find(attributeText(now, "host"));
+    if (!from || wall == copyOf.end() || !balconyParts(from->id)) return std::nullopt;
+    const gp_Trsf put = document_.worldTransform(now) * document_.worldTransform(*from).Inverted();
+    auto spec = balconySpec(now.id);
+    if (!spec || put.IsNegative()) return std::nullopt;
+    spec.value().host = wall->second;
+    spec.value().top += put.TranslationPart().Z();
+    const auto made = balconyObject(document_, spec.value());
+    if (!made) return std::nullopt;
+    Object o = now;
+    o.recipe = made.value().recipe;
+    o.transform = document_.parentTransform(now).Inverted();
+    o.attributes["host"] = made.value().attributes.at("host");
+    o.attributes["balcony"] = made.value().attributes.at("balcony");
+    if (!rebuild(o, document_.regenContext()) || o.shape.IsNull()) return std::nullopt;
+    return o;
+  };
   for (const ObjectId& root : created) {
     for (const ObjectId& id : document_.subtree(root)) {
       const Object* c = document_.find(id);
-      if (!c || (!c->follow && !c->gridPin)) continue;
-      Object o = *c;
+      if (!c) continue;
+      const bool roofPart = c->attributes.count(kRoofPartOf) > 0;  // docs/lanes/roofparts1.md
+      const auto balcony = balconyOfCopy(*c);
+      Object o = balcony ? *balcony : *c;
+      const ObjectId hostWas = attributeText(o, "host");
+      bool named = renameReferences(o, copyOf);
+      if (const auto host = copyOf.find(hostWas); named && host != copyOf.end())
+        if (const Object *a = document_.find(hostWas), *b = document_.find(host->second); a && b)
+          movePlaceMade(document_, o, document_.worldTransform(*b) * document_.worldTransform(*a).Inverted());
+      // A wall put where no 土台 is under it: without the layers that went down past one.
+      if (o.attributes.count(kSillSkirt))
+        if (const auto band = wallBand(document_, o); band && !sillUnder(document_, o, *band).found) {
+          Object bare = o;
+          bare.attributes.erase(kSillSkirt);
+          if (applyWallSkirt(document_, bare, document_.regenContext())) o = std::move(bare), named = true;
+        }
+      if (!c->follow && !c->gridPin && !roofPart && !c->attributes.count(kRoofOpenings) && !balcony && !named) continue;
       // Pinned to a grid copied with it: to the copy. Copied alone: the
       // same grid (docs/43).
-      bool touched = false;
+      bool touched = roofPart || balcony || named || o.attributes.count(kRoofOpenings) > 0;
+      // A part on a roof copied with it: on the copy. Copied alone: on the same roof, where it was put.
+      if (roofPart)
+        if (const auto it = copyOf.find(o.attributes.at(kRoofPartOf)); it != copyOf.end()) o.attributes[kRoofPartOf] = it->second;
       if (o.gridPin) {
         if (const auto it = copyOf.find(o.gridPin->grid); it != copyOf.end()) {
           o.gridPin->grid = it->second;
@@ -16054,7 +17516,10 @@ void Modeler::refollowCopies(const std::map<ObjectId, ObjectId>& copyOf, const s
       any = true;
     }
   }
-  if (any) history_.execute(changes.build("Follow"));
+  if (any) {
+    refitRoofParts(document_, changes, document_.regenContext());
+    history_.execute(changes.build("Follow"));
+  }
 }
 
 // --- structure ------------------------------------------------------------------
@@ -16090,6 +17555,7 @@ Status Modeler::ungroup(const ObjectId& groupId) {
     Object child = *document_.find(id);
     child.parent = g->parent;
     child.transform = g->transform * child.transform;
+    if (child.material.empty()) child.material = g->material;  // lane fuzz2: what it showed (docs/11)
     changes.modify(child);
   }
   changes.erase(groupId);
@@ -16241,6 +17707,7 @@ Result<ComponentDefinition> placementDefinition(const ComponentDefinition& store
     if (o.kind() == ObjectKind::Instance) {
       return R::failure("A stretched placement with a component inside cannot be baked yet");
     }
+    const Object was = o;
     const gp_Trsf toLocal = placements[i].Inverted();
     for (const StretchOp& s : ref.stretches) {
       o.recipe.modifiers.push_back(StretchOp{s.center.Transformed(toLocal), s.xDir.Transformed(toLocal),
@@ -16249,6 +17716,7 @@ Result<ComponentDefinition> placementDefinition(const ComponentDefinition& store
     if (const Status built = rebuild(o, context); !built) {
       return R::failure("'" + o.name + "' cannot be stretched: " + built.message());
     }
+    carryMarksByIndex(was, o);  // lane fuzz2
   }
   auto shape = buildDefinitionShape(definition, context);
   if (!shape) return R::failure(shape.error());
@@ -16256,6 +17724,17 @@ Result<ComponentDefinition> placementDefinition(const ComponentDefinition& store
   return definition;
 }
 
+}  // namespace
+
+namespace {
+// Lane fuzz2: the parts of a definition given new ids name each other by them.
+void renameParts(Object& o, const std::map<ObjectId, ObjectId>& ids) {
+  if (o.follow)
+    if (const auto it = ids.find(o.follow->host); it != ids.end()) o.follow->host = it->second;
+  if (o.gridPin)
+    if (const auto it = ids.find(o.gridPin->grid); it != ids.end()) o.gridPin->grid = it->second;
+  renameReferences(o, ids);
+}
 }  // namespace
 
 Result<std::vector<ObjectId>> Modeler::explode(const ObjectId& instanceId) {
@@ -16277,13 +17756,16 @@ Result<std::vector<ObjectId>> Modeler::explode(const ObjectId& instanceId) {
   ChangeSet changes(document_);
   std::map<ObjectId, ObjectId> mapping;
   std::vector<ObjectId> roots;
+  for (const Object& source : definition.value().objects) mapping[source.id] = generateObjectId();
   for (const Object& source : definition.value().objects) {
     Object o = source;
-    o.id = generateObjectId();
-    mapping[source.id] = o.id;
+    o.id = mapping[source.id];
+    renameParts(o, mapping);
+    if (o.follow && !ref.stretches.empty()) o.follow->rebase = true;  // the parts stand farther apart now
     if (source.parent.empty()) {
       o.parent = instance->parent;
       o.transform = instance->transform * source.transform;
+      if (o.material.empty()) o.material = instance->material;  // lane fuzz2: what it showed (docs/11)
       roots.push_back(o.id);
     } else {
       o.parent = mapping[source.parent];
@@ -16364,6 +17846,7 @@ Result<ObjectId> Modeler::boolean(BooleanKind kind, const std::vector<ObjectId>&
   for (const ObjectId& id : unique) {
     const Object* o = document_.find(id);
     if (!o) return Result<ObjectId>::failure("Object not found");
+    if (o->locked) return Result<ObjectId>::failure("'" + o->name + "' is locked");  // lane fuzz2: it would be used up
     if (o->kind() != ObjectKind::Solid) {
       return Result<ObjectId>::failure("'" + o->name + "' is not a solid");
     }
@@ -16395,6 +17878,7 @@ Result<ObjectId> Modeler::boolean(BooleanKind kind, const std::vector<ObjectId>&
 // --- files ----------------------------------------------------------------------
 
 void Modeler::newDocument() {
+  loadedPath_.clear();  // lane mcpaudit1: no file is open any more
   activeGroup_.clear();
   history_.clear();
   document_.clear();
@@ -16412,8 +17896,8 @@ Status Modeler::saveCopy(const std::string& path) const {
   return saveDocument(document_, path);
 }
 
-Status Modeler::save(const std::string& path) {
-  const Status saved = saveDocument(document_, path);
+Status Modeler::save(const std::string& path, int backups, std::string* backupProblem) {
+  const Status saved = saveDocument(document_, path, backups, backupProblem);
   if (saved) history_.markClean();
   return saved;
 }
@@ -16649,6 +18133,7 @@ Result<std::string> Modeler::makeUnique(const ObjectId& instanceId) {
   for (Object& o : definition.objects) {
     o.id = ids[o.id];
     if (!o.parent.empty()) o.parent = ids[o.parent];
+    renameParts(o, ids);
   }
 
   Object updated = *instance;
@@ -16742,7 +18227,7 @@ Status Modeler::setComponentOrigin(const ObjectId& instanceId, const gp_Pnt& wor
 }
 
 void Modeler::copyFrom(const Modeler& other) {
-  history_.clear();
+  history_.startAt(other.history_.revision());  // lane fuzz2: an expected_revision previewed there holds here
   document_.clear();
   document_.settings() = other.document_.settings();
   for (const Material& mat : other.document_.materials()) document_.putMaterial(mat);
@@ -16750,6 +18235,7 @@ void Modeler::copyFrom(const Modeler& other) {
   for (const ComponentDefinition& d : other.document_.definitions()) document_.putDefinition(d);
   for (const Object& o : other.document_.objects()) document_.insert(o);
   activeGroup_ = other.activeGroup_;
+  heldClipboard_ = other.heldClipboard_;  // lane mcpaudit1: a preview of a paste
 }
 
 std::vector<std::string> Modeler::verifyRecipes(std::size_t& cursor, std::size_t budget) const {
@@ -16796,6 +18282,43 @@ Status Modeler::load(const std::string& path, std::vector<std::string>* warnings
   return Status::success();
 }
 
+std::vector<Modeler::FittingPart> Modeler::fittingParts(const std::vector<ObjectId>& wanted) const {
+  std::vector<FittingPart> out;
+  std::set<std::string> hosts;
+  for (const ObjectId& id : wanted)
+    if (document_.find(id) && document_.isVisible(id)) hosts.insert(id);  // walls, and the bay windows' own panes
+  if (hosts.empty()) return out;
+  std::map<std::string, std::string> marks;  // wall:opening -> AW1 ...
+  const OpeningSchedule schedule = openingSchedule(document_);
+  for (const OpeningRow& row : schedule.rows) marks[row.host + ":" + row.openingId] = row.mark;
+  std::map<std::string, std::size_t> made;  // one part for each frame, glass and leaf of an opening
+  BRep_Builder builder;
+  for (const draw::FittingSolid& s : draw::fittingSolids(document_, &hosts)) {
+    if (s.part == "symbol") continue;
+    const std::string opening = s.host + ":" + s.openingId;
+    const auto [it, fresh] = made.try_emplace(opening + ":" + s.part, out.size());
+    if (fresh) {
+      FittingPart part;
+      TopoDS_Compound compound;
+      builder.MakeCompound(compound);
+      part.shape = compound;
+      part.host = s.host;
+      const auto mark = marks.find(opening);
+      const bool glass = s.part == "glass", leaf = s.part == "leaf";
+      const char* what = glass ? "ガラス" : leaf ? "扉" : s.part == "sash" ? "障子" : s.part == "handle" ? "取っ手" : "枠";
+      part.name = (mark != marks.end() && !mark->second.empty() ? mark->second : std::string("建具")) + " " + what;
+      part.material = std::string("建具 ") + what;
+      if (const Object* host = document_.find(s.host)) part.layer = host->layer == "Default" ? std::string() : host->layer;
+      if (glass) part.color = {0.62, 0.80, 0.92, 0.45};
+      else if (leaf) part.color = {0.72, 0.56, 0.38, 1.0};
+      else part.color = {0.30, 0.30, 0.32, 1.0};
+      out.push_back(part);
+    }
+    builder.Add(out[it->second].shape, s.shape);
+  }
+  return out;
+}
+
 std::vector<geom::NamedShape> Modeler::exportParts(const std::vector<ObjectId>& ids) const {
   std::vector<ObjectId> wanted;
   if (ids.empty()) {
@@ -16813,13 +18336,21 @@ std::vector<geom::NamedShape> Modeler::exportParts(const std::vector<ObjectId>& 
         o->kind() == ObjectKind::Guide) {
       continue;
     }
-    parts.push_back(geom::NamedShape{document_.worldShape(*o), o->name,
+    parts.push_back(geom::NamedShape{document_.worldShape(*o), shownName(o->name),  // as the screen names it ("壁 1")
                                      [&] {
                                        const Color c = document_.displayColor(*o);  // per-face colours: not yet
                                        return std::array<double, 3>{c.r, c.g, c.b};
                                      }(),
                                      o->layer == "Default" ? std::string() : o->layer});
+    auto& texts = parts.back().texts;
+    texts.emplace_back("sbr_id", o->id);
+    for (const char* key : {"kind", "wall_type_name", "type_name", "material_class"})
+      if (const std::string value = attributeOf(*o, key); !value.empty()) texts.emplace_back(key, value);
+    if (const Material* m = document_.findMaterial(document_.inheritedMaterial(*o))) texts.emplace_back("material", m->name);
   }
+  for (const FittingPart& f : fittingParts(wanted))
+    parts.push_back(geom::NamedShape{f.shape, f.name, std::array<double, 3>{f.color[0], f.color[1], f.color[2]}, f.layer,
+                                     {{"kind", "opening_fitting"}, {"material", f.material}, {"host", f.host}}});
   return parts;
 }
 
@@ -16850,7 +18381,7 @@ Status Modeler::exportGltf(const std::string& path, const std::vector<ObjectId>&
     if (o->kind() == ObjectKind::Annotation || o->kind() == ObjectKind::Guide || o->kind() == ObjectKind::Curve) continue;
     geom::GltfPart part;
     part.shape = document_.worldShape(*o);
-    part.name = o->name;
+    part.name = shownName(o->name);
     const Color c = document_.displayColor(*o);  // per-face materials: not yet
     part.color = {c.r, c.g, c.b, document_.displayOpacity(*o)};
     if (const Material* m = document_.findMaterial(document_.inheritedMaterial(*o))) {
@@ -16858,6 +18389,15 @@ Status Modeler::exportGltf(const std::string& path, const std::vector<ObjectId>&
       part.metallic = m->metallic;
       part.roughness = m->roughness;
     }
+    parts.push_back(part);
+  }
+  for (const FittingPart& f : fittingParts(wanted)) {
+    geom::GltfPart part;
+    part.shape = f.shape;
+    part.name = f.name;
+    part.materialName = f.material;
+    part.color = f.color;
+    part.roughness = f.color[3] < 1.0 ? 0.1 : 0.6;
     parts.push_back(part);
   }
   if (parts.empty()) return Status::failure("Nothing to export");
@@ -16872,9 +18412,26 @@ Status Modeler::export3dm(const std::string& path, const std::vector<ObjectId>& 
 
 Status Modeler::exportCollada(const std::string& path, const std::vector<ObjectId>& ids,
                               const geom::ColladaExportOptions& options) const {
-  const auto parts = colouredParts(ids);
-  if (!parts) return parts.status();
-  return geom::writeCollada(*parts, path, options);
+  const auto coloured = colouredParts(ids);
+  if (!coloured) return coloured.status();
+  std::vector<geom::ColladaPart> parts = *coloured;
+  for (geom::ColladaPart& part : parts) part.name = shownName(part.name);
+  // Not into SketchUp's file: what comes back from it is matched with the model's objects (syncSkp).
+  std::vector<ObjectId> wanted;
+  if (ids.empty()) {
+    for (const Object& o : document_.objects()) wanted.push_back(o.id);
+  } else {
+    for (const ObjectId& root : topmost(ids))
+      for (const ObjectId& id : document_.subtree(root)) wanted.push_back(id);
+  }
+  for (const FittingPart& f : fittingParts(wanted)) {
+    geom::ColladaPart part;
+    part.shape = f.shape;
+    part.name = f.name;
+    part.color = {f.color[0], f.color[1], f.color[2], f.color[3]};
+    parts.push_back(std::move(part));
+  }
+  return geom::writeCollada(parts, path, options);
 }
 
 Status Modeler::exportSkp(const std::string& path, const std::vector<ObjectId>& ids, const geom::SkpExportOptions& options) const {
@@ -17120,11 +18677,11 @@ Result<std::vector<ObjectId>> Modeler::addColouredParts(const std::vector<geom::
   for (const geom::ColladaPart& part : parts) {
     Object o;
     o.id = generateObjectId();
-    o.name = part.name.empty() ? uniqueName("Imported") : part.name;
+    o.name = part.name.empty() ? uniqueName("Imported") : cleanUtf8(part.name);  // lane robust1
     // docs/183: the tag it came with; the information it carried kept as it was (not as the
     // object's own: the imported shape is not the wall, roof... its tool made), and the id of
     // the object it was written from.
-    if (!part.layer.empty()) o.layer = part.layer;
+    if (!part.layer.empty()) o.layer = cleanUtf8(part.layer);
     if (!part.attributes.empty()) {
       nlohmann::json carried = nlohmann::json::object();
       for (const auto& [key, value] : part.attributes) carried[key] = value;
@@ -17296,7 +18853,8 @@ Result<std::vector<ObjectId>> Modeler::addImported(const std::vector<geom::Named
     Object o;
     o.id = generateObjectId();
     if (!part.layer.empty()) o.layer = part.layer;
-    std::string name = part.name.empty() ? uniqueName("Imported") : part.name;
+    o.layer = cleanUtf8(o.layer);  // lane robust1: a broken byte could not be written in a project file
+    std::string name = part.name.empty() ? uniqueName("Imported") : cleanUtf8(part.name);
     // Keep names unique within the batch as well.
     const std::string baseName = name;
     auto& suffix = nextSuffix[baseName];
@@ -17888,7 +19446,7 @@ Status mirrorObjectForLane(Object& o, const gp_Trsf& parentWorld, const gp_Trsf&
     return Status::failure(mirrorWhy(o, "is a grid line: grids are set out by their spacings (mirror the grid by its own settings)"));
   if (std::holds_alternative<ImageUnderlay>(o.recipe.base))
     return Status::failure(mirrorWhy(o, "is an image: images are not mirrored"));
-  const bool needsUpright = kind == "wall" || kind == "slab" || kind == "stair" || kind == "fixture" || kind == "device";
+  const bool needsUpright = kind == "wall" || kind == "slab" || kind == "stair" || kind == "fixture" || kind == "device" || kind == "furnishing";
   if (needsUpright && !upright)
     return Status::failure(mirrorWhy(o, "is a " + kind + ": it is mirrored across an upright plane only (a line in plan)"));
 
@@ -17948,6 +19506,12 @@ Status mirrorObjectForLane(Object& o, const gp_Trsf& parentWorld, const gp_Trsf&
               return Status::failure(mirrorWhy(o, "has an opening edited by hand: it cannot be mirrored as a wall"));
           // The opening is the same turned about its own middle: placed so.
           const gp_Trsf own = mirrorAcross(opening->plane.toWorld(opening->width / 2, 0), opening->plane.xDir);
+          if (opening->raked()) {  // lane slopewin1: its higher end goes to the other side
+            Recipe turned = inner;
+            auto& r2 = std::get<RectangleProfile>(turned.base);
+            std::swap(r2.dropStart, r2.dropEnd);
+            op.recipe = std::make_shared<const Recipe>(std::move(turned));
+          }
           op.placement = rigid(here * op.placement * own);
         } else if (const auto* piece = std::get_if<ImportedShape>(&inner.base); piece && inner.modifiers.empty()) {
           Recipe mirrored = inner;
@@ -18008,6 +19572,14 @@ Status mirrorObjectForLane(Object& o, const gp_Trsf& parentWorld, const gp_Trsf&
     o.faceMaterials.clear();
     o.hiddenEdges.clear();
     placeWith(own);
+    return rebuild(o, context);
+  }
+
+  if (kind == "furnishing") {  // lane furniture1: every kind is the same turned over about its own middle
+    if (!o.recipe.modifiers.empty()) return Status::failure(mirrorWhy(o, "was reshaped by hand: its sizes could no longer be read"));
+    placeWith(mirrorAcross(gp::Origin(), gp::DX()));
+    o.faceMaterials.clear();
+    o.hiddenEdges.clear();
     return rebuild(o, context);
   }
 

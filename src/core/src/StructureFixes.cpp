@@ -4,6 +4,7 @@
 // Lane fix2: the proposals are worked out from the wall calculation's rows (each wall's effective length = the ratio per
 // metre of the walls of that kind already counted on that storey, else the table row's ratio, times its length), with no
 // frame made again; the frame is made again ONCE, to check the chosen ones together, at apply (and its preview).
+#include "sbr/doc/HouseWords.h"  // lane housefix2
 #include "sbr/StructureFixes.h"
 
 #include <algorithm>
@@ -51,7 +52,7 @@ int failCount(const doc::Document& d) {
 struct Kept {
   const doc::Modeler* m = nullptr;
   long long revision = -1;
-  std::uint64_t sequence = 0;
+  std::uint64_t stamp = 0;  // Document::modelStamp() (lane fuzz2)
   json proposals = json::array();
 };
 Kept& kept() {
@@ -194,7 +195,7 @@ nlohmann::json proposeStructureFixes(doc::Modeler& m, const nlohmann::json& a, c
       out["ngs"].push_back({{"id", n.id}, {"rule", n.rule}, {"floor", n.floor}, {"direction", n.direction}, {"side", strip.value("side", std::string())},
                             {"need_m", n.need}, {"have_m", n.have},
                             {"text", row.value("name", n.floor + "階") + " " + n.direction + " 方向の四分割法：" +
-                                         (strip.value("side", std::string()) == "low" ? "下側" : "上側") + "の側端の壁量充足率 " +
+                                         stripSideWord(d, n.direction, strip.value("side", std::string())) + "の側端の壁量充足率 " +
                                          metres(ratio) + " ＜ 1（告示1100号 第四）"}});
       ngs.push_back(n);
     }
@@ -454,7 +455,7 @@ nlohmann::json proposeStructureFixes(doc::Modeler& m, const nlohmann::json& a, c
     out["notes"].push_back("N値：付けた金物の接合方法が未入力の柱 " + std::to_string(missing) + " / " + std::to_string(columns) +
                            " 本は照合していません（未評価。柱の端ごとに付けた金物の記号を入れると照合します：set_column_joints）");
   out["notes"].push_back("耐力壁の案の端の柱の接合方法（N値）・高さの低減・新しい NG は、「効果を確かめる」・適用の時に架構を 1 回作り直して出します");
-  kept() = {&m, m.history().revision(), m.document().sequence(), out.at("proposals")};
+  kept() = {&m, m.history().revision(), m.document().modelStamp(), out.at("proposals")};
   step(100, "終わりました");
   return out;
 }
@@ -464,7 +465,7 @@ nlohmann::json applyStructureFixes(doc::Modeler& m, const nlohmann::json& a, con
     if (progress) progress(percent, what);
   };
   const Kept& k = kept();
-  if (k.m != &m || k.revision != m.history().revision() || k.sequence != m.document().sequence())
+  if (k.m != &m || k.revision != m.history().revision() || k.stamp != m.document().modelStamp())
     throw std::runtime_error("直し案を出した後にモデルが変わりました。propose_structure_fixes でもう一度案を出します（何も変えていません）");
   if (!a.contains("ids") || !a.at("ids").is_array() || a.at("ids").empty())
     throw std::runtime_error("ids に入れる案の id（f1, f2...）を渡します");
@@ -501,7 +502,7 @@ nlohmann::json applyStructureFixes(doc::Modeler& m, const nlohmann::json& a, con
   step(10, "今の NG を数えています");
   const int before = failCount(target.document());
   json applied = json::array(), hardware = json::array();
-  const bool nested = target.history().inGroup();
+  const int outer = target.history().groupDepth();
   target.history().beginGroup("直し案を入れる");
   try {
     if (!walls.empty()) {
@@ -521,7 +522,7 @@ nlohmann::json applyStructureFixes(doc::Modeler& m, const nlohmann::json& a, con
     }
     for (const json& p : chosen) applied.push_back(p.at("id"));
   } catch (const std::exception& e) {
-    if (!nested && target.history().inGroup()) target.history().abortGroup();
+    target.history().abortTo(outer);
     throw std::runtime_error(std::string("選んだ案を入れられません（全部取り消しました）：") + e.what());
   }
   target.history().endGroup();

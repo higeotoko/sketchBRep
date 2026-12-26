@@ -6,8 +6,11 @@ set(CMAKE_AUTOMOC ON)
 add_library(sbr_ui STATIC
   MainWindow.cpp MainWindow.h
   WindowFit.cpp WindowFit.h  # lane persona1b (U-01・U-02)
+  InputLinks.cpp InputLinks.h  # docs/lanes/uxreview2.md
+  ElidedLabel.h ProposalWords.h  # docs/lanes/uxreview1.md
   NumberFields.cpp NumberFields.h  # lane persona1b (G-06・G-08・G-13)
   SiteInputDialogs.cpp SiteInputDialogs.h  # lane persona1b (F-06・F-08)
+  SourceMemory.cpp SourceMemory.h  # lane trialwalk2
   FireCompartmentReview.cpp
   VicinityMapFetcher.cpp VicinityMapFetcher.h
   VicinityMapPreview.cpp VicinityMapPreview.h  # A6-4 (docs/lanes/intake.md)
@@ -17,20 +20,27 @@ add_library(sbr_ui STATIC
   SnapUi.cpp SnapUi.h  # lane snaps (docs/lanes/snaps.md)
   WorkAxisTool.cpp WorkAxisTool.h  # C9-1 (docs/lanes/ux4.md)
   FenceTool.cpp FenceTool.h  # lane smallfix6
+  FollowGhost.cpp FollowGhost.h  # lane perf6 (docs/lanes/perf6.md)
   PileTool.cpp PileTool.h PilePanel.cpp  # lane pile3 (docs/lanes/pile3.md)
   IntersectMenu.cpp  # lane intersect (docs/lanes/intersect.md)
   TimberFrameDialog.cpp
   RoofFramingEditor.cpp  # lane nobori1
   StructureInputsDialog.cpp
+  MemberCheckDialog.cpp  # docs/lanes/member1.md
+  GroundStressDialog.cpp
   TableColumns.cpp TableColumns.h  # docs/lanes/uifix.md
   BasementDialog.cpp
   HeightTwoDialogs.cpp  # docs/lanes/height2.md
   FoundationDialog.cpp
   SiteDrainageDialog.cpp
   SiteFenceDialog.cpp
+  ExteriorWorksDialog.cpp
+  SiteMarkersDialog.cpp
+  SitePassageDialog.cpp
   MepDialog.cpp  # docs/lanes/mep1.md
   PipeRunTool.cpp  # docs/lanes/mep1.md 段 2
   LightTool.cpp LightTool.h LightPanel.cpp  # docs/lanes/light1.md
+  CircuitPanel.cpp JoinerySpecDialog.cpp JoinerySpecDialog.h  # docs/lanes/refcompare5.md
   VentilationCalcDialog.cpp
   EnvelopeInputDialog.cpp  # docs/lanes/energy1.md
   EnergyDocumentDialog.cpp  # docs/lanes/energy3.md
@@ -43,22 +53,29 @@ add_library(sbr_ui STATIC
   PermitChangesDialog.cpp  # lane change1: 確認済の図書と変更（軽微な変更）
   DistrictPlanDialog.cpp  # lane district
   SashDialog.cpp  # docs/lanes/sash.md
+  SpecInputsDialog.cpp  # docs/lanes/interior1.md
   DetailDrawingsDialog.cpp  # A6-6 (docs/lanes/kanabakari.md)
   EarthFloorDialog.cpp  # docs/lanes/doma.md
+  LoweredFloorDialog.cpp  # docs/lanes/refbuild3.md
   PorchDialog.cpp  # docs/lanes/porch.md
   BayWindowDialog.cpp  # docs/lanes/baywindow.md
+  FurnishingTool.cpp  # docs/lanes/furniture1.md
+  RoofPartsDialog.cpp  # docs/lanes/roofparts1.md
   RebarLoftDialogs.cpp  # docs/lanes/rebarloft.md
   FoundationSupportsDialog.cpp FoundationSupportsDialog.h
+  SeismicLoadDialog.cpp SeismicLoadDialog.h  # docs/lanes/seismic1.md
   FrameCheckPanel.cpp FrameCheckPanel.h
   StructureDiagnosticsPanel.cpp StructureDiagnosticsPanel.h
   OverlayPanel.cpp OverlayPanel.h  # lane visual1
   TakeOffDialog.cpp TakeOffDialog.h
   WallQuantityDialog.cpp WallQuantityDialog.h
+  WindLoadDialog.cpp  # docs/lanes/wind1.md
   WallBaysDialog.cpp WallBaysDialog.h
   BearingWallUi.cpp  # docs/lanes/bearingwall.md (M-5)
   WallFrameUi.cpp  # docs/lanes/wallframe.md (M-6)
   LayoutStoreyUi.cpp  # docs/lanes/layout1.md
   StructureFixesUi.cpp  # docs/lanes/fix1.md
+  SiteFitFixUi.cpp  # docs/lanes/sitefix1b.md
   PanelFrameRows.cpp  # docs/lanes/gui2.md (docs/453 §2.3)
   DwgConverter.cpp DwgConverter.h
   PropertiesPanel.cpp PropertiesPanel.h

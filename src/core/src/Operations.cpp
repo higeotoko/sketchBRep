@@ -1,4 +1,5 @@
 #include "sbr/geom/Operations.h"
+#include "KeptArguments.h"  // lane fuzz1
 #include "sbr/KernelError.h"
 
 #include <BOPAlgo_ArgumentAnalyzer.hxx>
@@ -483,14 +484,14 @@ Result<TopoDS_Shape> pushPullFace(const TopoDS_Shape& solid, const TopoDS_Face& 
 
     TopoDS_Shape combined;
     if (distance > 0) {
-      BRepAlgoAPI_Fuse fuse(solid, prism.Shape(), progressRange());
+      KeptArguments<BRepAlgoAPI_Fuse> fuse(solid, prism.Shape(), progressRange());
       if (cancelled()) return Result<TopoDS_Shape>::failure(kCancelledMessage);
       if (!fuse.IsDone() || fuse.HasErrors()) {
         return Result<TopoDS_Shape>::failure("Push/pull: boolean union failed");
       }
       combined = fuse.Shape();
     } else {
-      BRepAlgoAPI_Cut cut(solid, prism.Shape(), progressRange());
+      KeptArguments<BRepAlgoAPI_Cut> cut(solid, prism.Shape(), progressRange());
       if (cancelled()) return Result<TopoDS_Shape>::failure(kCancelledMessage);
       if (!cut.IsDone() || cut.HasErrors()) {
         return Result<TopoDS_Shape>::failure("Push/pull: boolean subtraction failed");
@@ -527,7 +528,7 @@ Result<TopoDS_Face> offsetFace(const TopoDS_Face& face, double distance) {
 
   try {
     // Work on a forward copy so that "outwards" is independent of orientation.
-    TopoDS_Face forward = face;
+    TopoDS_Face forward = TopoDS::Face(workingCopy(face));
     forward.Orientation(TopAbs_FORWARD);
     BRepOffsetAPI_MakeOffset offset(forward, GeomAbs_Intersection);
     offset.Perform(distance);
@@ -741,6 +742,7 @@ Result<std::vector<TopoDS_Face>> splitPlanarFaceExtended(const TopoDS_Face& face
     BRepAlgoAPI_Splitter splitter;
     splitter.SetArguments(arguments);
     splitter.SetTools(tools);
+    splitter.SetNonDestructive(Standard_True);  // lane fuzz1
     splitter.Build();
     if (!splitter.IsDone()) return Result<std::vector<TopoDS_Face>>::failure("The face could not be split");
     std::vector<TopoDS_Face> parts;
@@ -1059,12 +1061,12 @@ Result<TopoDS_Shape> pushPullCurvedPart(const TopoDS_Shape& solid, const TopoDS_
     const TopoDS_Shape layer = layerSolid.Current();
     TopoDS_Shape combined;
     if (distance > 0) {
-      BRepAlgoAPI_Fuse fuse(solid, layer, progressRange());
+      KeptArguments<BRepAlgoAPI_Fuse> fuse(solid, layer, progressRange());
       if (cancelled()) return R::failure(kCancelledMessage);
       if (!fuse.IsDone() || fuse.HasErrors()) return R::failure("Push/pull: boolean union failed");
       combined = fuse.Shape();
     } else {
-      BRepAlgoAPI_Cut cut(solid, layer, progressRange());
+      KeptArguments<BRepAlgoAPI_Cut> cut(solid, layer, progressRange());
       if (cancelled()) return R::failure(kCancelledMessage);
       if (!cut.IsDone() || cut.HasErrors()) return R::failure("Push/pull: boolean subtraction failed");
       combined = cut.Shape();
@@ -1102,7 +1104,7 @@ bool faceInsideFace(const TopoDS_Face& inner, const TopoDS_Face& outer) {
 
 Result<TopoDS_Face> cutHole(const TopoDS_Face& face, const TopoDS_Face& hole) {
   try {
-    BRepAlgoAPI_Cut cut(face, hole);
+    KeptArguments<BRepAlgoAPI_Cut> cut(face, hole);
     if (!cut.IsDone()) return Result<TopoDS_Face>::failure("The hole could not be cut");
     TopExp_Explorer only(cut.Shape(), TopAbs_FACE);
     if (!only.More()) return Result<TopoDS_Face>::failure("The hole removes the whole face");
@@ -1120,7 +1122,8 @@ Result<TopoDS_Face> cutHole(const TopoDS_Face& face, const TopoDS_Face& hole) {
   }
 }
 
-Result<TopoDS_Shape> capHoles(const TopoDS_Shape& shell) {
+Result<TopoDS_Shape> capHoles(const TopoDS_Shape& given) {
+  const TopoDS_Shape shell = workingCopy(given);
   using R = Result<TopoDS_Shape>;
   ShapeAnalysis_FreeBounds bounds(shell, Precision::Confusion() * 10, Standard_False, Standard_False);
   const TopoDS_Compound wires = bounds.GetClosedWires();
@@ -1264,8 +1267,15 @@ Result<TopoDS_Shape> sewFaces(const std::vector<TopoDS_Shape>& pieces, double to
   }
 }
 
-Result<TopoDS_Shape> pushPullOpenFace(const TopoDS_Shape& shape, const TopoDS_Face& face, double distance) {
+Result<TopoDS_Shape> pushPullOpenFace(const TopoDS_Shape& given, const TopoDS_Face& picked, double distance) {
   using R = Result<TopoDS_Shape>;
+  // On a copy: the side faces write their curves into the edges they are drawn from.
+  TopTools_IndexedMapOfShape inGiven;
+  TopExp::MapShapes(given, TopAbs_FACE, inGiven);
+  if (!inGiven.Contains(picked)) return R::failure("The face is not one of this shape");
+  BRepBuilderAPI_Copy copy(given, Standard_True, Standard_False);
+  const TopoDS_Shape shape = copy.Shape();
+  const TopoDS_Face face = TopoDS::Face(copy.ModifiedShape(picked).Oriented(picked.Orientation()));
   const auto normal = planarFaceNormal(face);
   if (!normal) return R::failure("Curved faces of open shapes cannot be pushed/pulled (only flat ones)");
   if (std::abs(distance) < Precision::Confusion()) return R::failure("Distance must be non-zero");
@@ -1332,7 +1342,7 @@ Result<TopoDS_Shape> pushPullOpenFace(const TopoDS_Shape& shape, const TopoDS_Fa
         continue;
       }
       // Pulled away from it: it grows by the side face.
-      BRepAlgoAPI_Fuse fuse(there, side);
+      KeptArguments<BRepAlgoAPI_Fuse> fuse(there, side);
       fuse.SetFuzzyValue(1e-6);
       fuse.Build();
       if (fuse.IsDone() && !fuse.HasErrors()) {

@@ -9,12 +9,14 @@ doc::LightDeviceInput lightInput(const json& a) {
   if (a.contains("weatherproof")) in.weatherproof = a.at("weatherproof").get<bool>();
   if (a.contains("product")) in.product = text(a, "product");
   if (a.contains("note")) in.note = text(a, "note");
+  if (a.contains("circuit")) in.circuit = text(a, "circuit");  // lane refcompare5
+  if (a.contains("use")) in.use = text(a, "use");
   if (a.contains("front")) {
     const auto f = numbersOr(a, "front");
     if (f.size() != 2 || std::hypot(f[0], f[1]) < 1e-9) throw ApiError("'front' is [dx, dy], not zero");
     in.front = gp_Dir(f[0], f[1], 0);
   }
-  for (const char* k : {"airflow", "mount", "fuel", "heat", "sealed", "hood", "flow_m3h", "flow_source"})
+  for (const char* k : {"airflow", "mount", "fuel", "heat", "sealed", "hood", "flow_m3h", "flow_source", "outside_guard"})
     if (a.contains(k)) throw ApiError(std::string("'") + k + "' is not for a light, a switch, an outlet or an air conditioner");
   return in;
 }
@@ -74,6 +76,7 @@ json changeLightOne(doc::Modeler& m, const json& a) {
     in.position = gp_Pnt(it->position.X(), it->position.Y(), it->position.Z() + *height - model.heightOf(*it));
   }
   if (height || in.count) in.guide = false;  // the person's now
+  if (a.contains("confirmed")) in.proposed = !a.at("confirmed").get<bool>();  // lane refcompare4
   must(doc::changeLightDevice(m, id, in));
   return json{{"id", id}};
 }
@@ -87,6 +90,9 @@ void addLightJson(json& j, const doc::LightDevice& d, const doc::LightModel& mod
   j["product"] = d.product;
   j["front"] = d.front ? json::array({d.front->X(), d.front->Y()}) : json(nullptr);
   j["guide"] = d.guide;
+  j["proposed"] = d.proposed;
+  j["circuit"] = d.circuit;  // lane refcompare5
+  j["use"] = d.use;
   j["switches"] = d.switches;
   const auto it = letters.find(d.id);
   j["letters"] = it == letters.end() ? std::string() : it->second;
@@ -102,6 +108,33 @@ doc::ObjectId lightRoomId(const doc::Modeler& m, const std::string& given) {
   for (const doc::LightRoom& r : doc::lightModel(m.document()).rooms)  // "2FL トイレ": the one of that storey
     if (r.level + " " + r.name == given) return r.id;
   throw ApiError(named.empty() ? "室がありません: " + given : "「" + given + "」は " + std::to_string(named.size()) + " 室あります。階を付けるか（「2FL " + given + "」）、id で選びます（list_rooms）");
+}
+
+// Lane refcompare5 (docs/lanes/refcompare5.md, Switchboard.h): the 分電盤's circuits.
+json circuitsJson(const doc::Modeler& m) {
+  const doc::SwitchboardInfo info = doc::switchboardOf(m.document());
+  json rows = json::array(), without = json::array();
+  for (const doc::CircuitRow& r : info.rows) {
+    json ids = json::array();
+    for (const doc::LightDevice& d : r.devices) ids.push_back(d.id);
+    rows.push_back({{"name", r.circuit.name}, {"use", r.circuit.use}, {"voltage", r.circuit.voltage}, {"breaker", r.circuit.breaker}, {"note", r.circuit.note},
+                    {"proposed", r.circuit.proposed}, {"what", r.what}, {"rooms", r.rooms}, {"devices", ids}});
+  }
+  for (const doc::LightDevice& d : info.without) without.push_back({{"id", d.id}, {"kind", d.kind}, {"use", d.use}});
+  return json{{"main", info.given.main}, {"spare", info.given.spare}, {"circuits", rows}, {"without_circuit", without}};
+}
+
+json circuitChangesJson(const std::vector<doc::CircuitChange>& changes) {
+  json rows = json::array();
+  for (const doc::CircuitChange& c : changes) rows.push_back({{"name", c.name}, {"use", c.use.value_or("")}, {"devices", c.add}});
+  return rows;
+}
+
+std::vector<doc::ObjectId> idList(const json& a, const char* key) {
+  std::vector<doc::ObjectId> out;
+  if (a.contains(key))
+    for (const json& id : a.at(key)) out.push_back(id.get<std::string>());
+  return out;
 }
 
 json roomProposalJson(const doc::RoomDeviceProposal& p) {
@@ -136,8 +169,9 @@ json applyRoomDevicesOne(doc::Modeler& m, const json& a) {
       if (change.contains("count") && change.at("count").get<int>() != row->count) row->count = change.at("count").get<int>(), edited.insert(key);
     }
   }
-  const auto ids = must(doc::applyRoomDevices(m, p, edited));
-  return json{{"room", p.name}, {"ids", ids}, {"count", ids.size()}, {"notes", p.notes}};
+  const bool confirmed = a.value("confirmed", false);
+  const auto ids = must(doc::applyRoomDevices(m, p, edited, !confirmed));
+  return json{{"room", p.name}, {"ids", ids}, {"count", ids.size()}, {"proposed", !confirmed}, {"notes", p.notes}};
 }
 
 json setLightSwitchesOne(doc::Modeler& m, const json& a) {

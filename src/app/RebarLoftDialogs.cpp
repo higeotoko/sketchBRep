@@ -6,6 +6,7 @@
 //   selected gives a row's outline and floor height), applied with doc::setAtticStorages (one undo step); the checks
 //   (住指発第682号、地域の取扱い、告示1100号 第三 第2項) shown under it.
 // The AI does the same with generate_foundation (inputs.rebar / passages) and set_attic_storages.
+#include "TableColumns.h"
 #include "NumberFields.h"  // lane persona1b (G-06)
 #include "MainWindow.h"
 #include "Messages.h"
@@ -169,7 +170,7 @@ void MainWindow::showFoundationRebarDialog(const doc::ObjectId& chosen) {
   passages->setObjectName(QStringLiteral("rebarPassages"));
   passages->setHorizontalHeaderLabels({tr("X mm"), tr("Y mm"), tr("幅"), tr("高さ"), tr("切る向き（上/下）"), tr("横筋"), tr("延ばし mm"),
                                        tr("斜め筋"), tr("定着 mm")});
-  passages->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+  fitColumnsToContents(passages);  // lane uxwalk1: equal shares cut 「切る向き（上/下）」
   passageLayout->addWidget(passages);
   auto* addPassage = new QPushButton(tr("人通口を足す"), passageBox);
   addPassage->setObjectName(QStringLiteral("rebarAddPassage"));

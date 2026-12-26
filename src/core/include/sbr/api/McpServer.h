@@ -28,6 +28,7 @@ class McpServer {
   static const char* instructions();
 
  private:
+  std::optional<std::string> answer(const std::string& message);
   Backend backend_;
   std::string serverName_;
 };

@@ -20,7 +20,8 @@ struct BuildUp {
   std::string layers;         // 「窯業系サイディング 16＋通気胴縁（通気層） 18＋…」, outside or top first
   double thickness = 0.0;     // the layers' sum; 0: not known
   std::string insulation;
-  std::vector<std::string> places;  // the storeys or the rooms, each once
+  std::vector<std::string> places;  // the storeys or the rooms, each once; a roof's: 「2FL の上」「下屋 1FL の上」
+  bool insulationApart = false;     // lane drawreview5: its 外張り・内張り insulation is none of the layers (nor in their sum)
 };
 struct BuildUps {
   std::vector<BuildUp> list;                 // roofs, outer walls, inner walls, floors, floor finishes, ceilings
@@ -28,10 +29,12 @@ struct BuildUps {
   std::map<ObjectId, std::string> floorOf;   // a room (its marker) -> its floor finish's
   std::map<ObjectId, std::string> ceilingOf; // a room -> its ceiling's
   std::vector<std::string> bare;             // the parts there are with no build-up given: 「内壁（1FL）」
+  std::vector<BuildUp> bareFloors;           // lane drawreview5: the floor slabs with none, by thickness (no symbol)
 };
 BuildUps buildUps(const Document& document);
 // The rooms' ceiling symbols alone (the 天井伏図's), numbered through the building from the lowest storey.
 std::map<ObjectId, std::string> ceilingCodes(const Document& document);
 // 部位の構成表; no rows without a build-up.
+inline constexpr const char* kBuildUpTableTitle = "部位の構成表";
 draw::Table buildUpTable(const Document& document);
 }  // namespace sbr::doc

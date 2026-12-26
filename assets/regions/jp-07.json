@@ -1,0 +1,126 @@
+{
+  "id": "jp-07",
+  "name": "福島県",
+  "kind": "prefecture",
+  "note": "docs/lanes/ordinance2.md: 都道府県の層。値は条例の本文（2026-12-24 に読んだ）から。県の値が市に掛かるか確かめていない市は、市のファイルで未確認にする。積雪は別のレーンの担当",
+  "building_ordinance": {
+    "source": {
+      "title": "福島県建築基準法施行条例",
+      "url": "https://krk400.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "福島県建築基準法施行条例（最終改正 令和8年条例第27号、令和8年4月1日施行）"
+    },
+    "flag_lot": {
+      "article": "第3条の2",
+      "rows": [
+        {
+          "length_up_to_m": 20,
+          "width_m": 2
+        },
+        {
+          "width_m": 3
+        }
+      ],
+      "exempt": "知事が安全上支障が無いと認める時は除く。都市計画区域内だけ",
+      "large": {
+        "floor_area_over_m2": 500,
+        "rows": [
+          {
+            "length_up_to_m": 20,
+            "width_m": 2
+          },
+          {
+            "width_m": 4
+          }
+        ]
+      }
+    },
+    "cliff": {
+      "article": "第5条",
+      "height_over_m": 2,
+      "slope_over_deg": 30,
+      "distance_factor": 2
+    },
+    "cliff_text": {
+      "rule": "高さ 2 m を超えるがけ（30 度を超える土地）の下端から、がけの高さの 2 倍以内（上も下も）に建てる時や敷地を造成する時は、構造耐力上安全な擁壁を設ける",
+      "exempt": "除く場合：堅固な地盤を切ったがけなど、がけ下で建物が下端から 20 m を超えて離れる時、土砂災害警戒区域・特別警戒区域に建てる時"
+    },
+    "corner_cut": {
+      "article": "第3条",
+      "road_width_under_m": 6,
+      "either_road": true,
+      "angle_under_deg": 120,
+      "leg_m": 2
+    },
+    "corner_text": {
+      "rule": "都市計画区域内で、交差・接続・屈曲する道路の 1 つ以上が幅員 6 m 未満（歩道があれば車道の幅員）の角地は、隅角をはさむ辺の長さ 2 m の二等辺三角形の部分に建てない",
+      "exempt": "道路に同じ部分のすみ切りがある時、内角が 120 度以上の時、その部分を含む幅員 2 m 以上の歩道がある時は除く"
+    },
+    "note": "建築主事を置く市町村が自分の条例を定めた所では、県の条例は適用しない（第2条）"
+  },
+  "shadow_regulation": {
+    "source": {
+      "title": "福島県建築基準法施行条例 第43条の13（日影による中高層の建築物の高さの制限）",
+      "url": "https://krk400.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "福島県建築基準法施行条例 第43条の13（最終改正 令和8年条例第27号、令和8年4月1日施行）"
+    },
+    "default_plane_m": 4.0,
+    "rows": [
+      {
+        "zones": [
+          "low_1",
+          "low_2",
+          "rural_residential"
+        ],
+        "far": [
+          50,
+          60,
+          80,
+          100,
+          150,
+          200
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "mid_high_1",
+          "mid_high_2"
+        ],
+        "far": [
+          100,
+          150,
+          200
+        ],
+        "item": 2
+      },
+      {
+        "zones": [
+          "residential_1",
+          "residential_2",
+          "quasi_residential"
+        ],
+        "far": [
+          200
+        ],
+        "item": 2
+      }
+    ],
+    "note": "第一種・第二種中高層は容積率 100〜200 %、住居系は 200 % だけ。表に無い地域は対象区域ではない"
+  },
+  "corner_coverage": {
+    "source": {
+      "title": "福島県建築基準法施行細則",
+      "url": "https://krk400.legal-square.com/HAS-Shohin/page/SJSrbLogin.jsf",
+      "checked_on": "2026-12-24",
+      "record": "docs/lanes/ordinance2.md",
+      "citation": "福島県建築基準法施行細則 第17条"
+    },
+    "article": "第17条",
+    "text": "幅員 6 m 以上の道路の交差・接続・屈曲でできる角地（内角 120 度を超えるものを除く）で、敷地の外周の 1/3 以上が接するもの",
+    "note": "県が特定行政庁になる所の定め。市が特定行政庁の所は市の細則による"
+  }
+}

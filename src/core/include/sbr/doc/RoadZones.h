@@ -21,6 +21,7 @@
 namespace sbr::doc {
 
 class Document;
+struct SiteRoad;
 
 inline constexpr const char* kRoadZonesCheckItem = "2以上の前面道路の道路斜線（令132条）";
 inline constexpr const char* kRoadZonesLawSource = "https://laws.e-gov.go.jp/law/325CO0000000338";
@@ -95,6 +96,19 @@ PermitCheck roadZonesPermitCheck(const Document& document, const std::optional<H
                                  const CombinedHeightComparison* comparison);
 // The colour of the i-th zone (RoadZoning::areas), the same in the picture of the zones and the 3D view (sRGB 0-255).
 std::array<int, 3> roadZoneColor(std::size_t index);
+// Lane auditfix1 (審査 A-3; 規則1条の3 表一(い) 配置図「敷地と敷地の接する道の境界部分との高低差」, 表二(二十八) 二面以上の断面図
+// 「前面道路の路面の中心の高さ」): a road's surface at its centre, model Z. The height entered with the road; else the height the
+// stored study's slant starts at, while the site is not more than 1 m over it (over 1 m, 令135条の2 lifts the start off the
+// surface, and which of the two was entered is not known: zMm empty, startZMm kept).
+struct RoadSurface {
+  std::optional<double> zMm;
+  bool fromStudy = false;          // zMm read from the height study, not entered with the road
+  std::optional<double> startZMm;  // the height the study's slant starts at
+};
+RoadSurface roadSurfaceOf(const Document& document, const SiteRoad& road);
+// What is missing or does not agree, in one sentence ("" when the height is known and agrees with the study).
+std::string roadSurfaceIssue(const Document& document, const SiteRoad& road);
+
 // The zones of the stored study, for the site plan ("" lines when there are none).
 std::optional<RoadZoning> savedRoadZoning(const Document& document);
 

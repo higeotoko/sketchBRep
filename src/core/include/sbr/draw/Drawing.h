@@ -105,6 +105,9 @@ struct Item {
   // words (empty: the pen's own row).
   int dash = 0;
   std::string legend;
+  // Lane drawpolish1: the small circle at a leader's tip, which is to be on what the words name (a drawn line or symbol):
+  // the sheet check (leader_off_target) looks at it. `text` of the circle: the words led.
+  bool leaderTip = false;
   // Lane hlast (例題H の 3 回目の比べ 見13): words laid in the margin's column (layInMargin): when only they keep the drawing
   // off its paper at the scale chosen, they are written as a key (注1) there and in full among the drawing's notes, so
   // the scale is decided by the drawing itself, not by them.
@@ -175,6 +178,8 @@ struct ViewSpec {
     std::string source;  // 道路斜線 / 隣地斜線 / 北側斜線 / 高度地区
   };
   std::vector<EnvelopeSpan> heightEnvelope;
+  // Lane sheeteyes2: the limits the study has that are nowhere the lowest along this cut (their names): told, not drawn.
+  std::string heightEnvelopeAbove;
   std::string within;            // optional ancestor group
   bool includeHidden = false;
   bool memberLabels = false;
@@ -238,6 +243,20 @@ struct ViewSpec {
   // Lane ceiling2 (docs/lanes/ceiling2.md): with `electrical`, as the construction set (実施図) draws it: the legend with the
   // numbers and the products, the lights' distances, the lines from the switches to their lights. False: as before (全部).
   bool electricalInFull = false;
+  // Lane refcompare5: with `electrical`, the light plan alone, as the ground of another drawing: none of its devices.
+  bool electricalGroundOnly = false;
+  // Lane sitefix1 (docs/lanes/sitefix1.md): a drawing of the construction set (実施図): a roof's filled insulation is drawn
+  // only over the walls' inside (not out to the eaves), and what does not fit as built (SiteFit.h) is marked on the
+  // foundation plan. False: as before (the application's sheets).
+  bool forWork = false;
+  // Lane sitefix2 (docs/lanes/sitefix2.md): a framing plan, a 軸組図, a services plan or a 天井伏図 of the construction set
+  // (実施図), with the marks the site builds by: the bolts' and the openings in the foundation from the grid lines, the beams'
+  // tops, which beam runs on at a crossing, the pipes' sizes along them. False: as before (every other set).
+  bool workInFull = false;
+  // Lane refbuild1 (docs/406 その 31): a one-storey house's framing plan whole on one sheet: when it does not fit over the title
+  // block's band, its notes, north mark and legend go in a column over the title block and the drawing uses the paper's
+  // whole height beside them.
+  bool besideTitle = false;
 };
 
 // Lane roofframe (D-21): how many 垂木 of each run a 小屋伏図 draws (the rest are told in a note).
@@ -301,6 +320,10 @@ struct View {
     gp_Pnt2d point;
     gp_Dir2d along{1, 0}, look{0, 1};  // the line; the way the section looks
     std::string label, sheet;
+    // Lane refcompare4: 0 a line across the drawing; 1 its two ends only (a 平面詳細図, too full for a line through it);
+    // 2 the end `along` points at only (a 矩計図, which is of one
+    // outer wall); 3 the same, further out than another mark beside it.
+    int ends = 0;
   };
   std::vector<CutLine> cuts;  // plans: spec.cutMarks on the view (docs/132)
   std::vector<LevelMark> levels;
@@ -329,6 +352,9 @@ struct View {
     std::string lengths = {};
     int count = 0;
     std::string grade = {};
+    // Lane housefix1 (docs/lanes/houses2.md §6 3): a 間柱's or a 大引's distance as they are set out (to the column, 間柱,
+    // 大引 or 土台 next to it), where this one stands at it; 0: not told.
+    double spacing = 0.0;
   };
   std::vector<MemberMark> members;
   // Words placed on the sheet where they are clear (a leader back to `at` when moved). `opening`: an opening's mark
@@ -357,11 +383,30 @@ struct View {
     // `seenAt`) gives a leader that crosses no other leader and no word, the shortest over the fewest lines.
     bool material = false;
     std::vector<gp_Pnt2d> seenAt;
+    // Lane sheeteyes2: the other places beside what the words name, tried in order when `at` is taken, before they are looked
+    // for round about (a bearing wall's letter: along its own wall; beside a window it named the window).
+    std::vector<gp_Pnt2d> others;
+    // Lane drawreview6: other points of what the words name (a bearing wall's own length) its leader may end on.
+    std::vector<gp_Pnt2d> alongIt;
+    // Lane drawsmall3: the words said instead when they find no place close to their point (with the name of what they are of).
+    std::string longer;
     // Lane ceiling1: what its leader points at when the words are moved away from `at` (a fitting's centre); `at` when not set.
     std::optional<gp_Pnt2d> target;
     // Lane workfix1: with `room`, a 天井伏図's room too small for its words: led out from one of these points in the room by
     // the way that goes over the least of the other rooms (straight out of its outer wall), the shortest of those.
     std::vector<gp_Pnt2d> outFrom;
+    // Lane drawpolish1: the point named is somewhere in an area (a paving, a room), not on a drawn line: the sheet check's
+    // leader_off_target looks at the others.
+    bool area = false;
+    // Lane drawpolish3: a stair's 「上」「下」 on the construction set: on its own treads (`on`: two corners), which stop at the words.
+    std::vector<gp_Pnt2d> on;
+    // Lane drawpolish1: words first looked for at `at`, beside what they name; a leader, when they are moved, to the thing
+    // itself (`on`), never to the place beside it.
+    static BracingMark led(const gp_Pnt2d& at, const gp_Pnt2d& on, std::string text, double height) {
+      BracingMark m{at, std::move(text), height};
+      m.target = on;
+      return m;
+    }
   };
   std::vector<BracingMark> bracingMarks;
   // Lane hdraw: the words' heights the project chose (doc::textHeights), for the sheet's layout (mm on paper).
@@ -468,6 +513,10 @@ DrawingsKept drawingsKept(const ViewCache& cache);
 // every bit those of the view made alone. Gives how many hidden lines were worked out. Nothing is done (each view is made
 // when asked for, one after another, as before) with drawingThreads() 1 or no worker program.
 int prepareHiddenLines(const doc::Document& document, const std::vector<ViewSpec>& specs);
+// Lane perf7 (docs/lanes/perf7.md): views each of a document of its own (a part of the model: the 展開図's looks), made as
+// makeView makes them, in the order given, their hidden lines at once as prepareHiddenLines does (under the same conditions;
+// else one after another). The documents must stay as they are while this runs.
+std::vector<Result<View>> makeViews(const std::vector<std::pair<const doc::Document*, ViewSpec>>& asked);
 // How many at once: set (setDrawingThreads, 0: not set), else the environment's SBR_DRAWING_THREADS, else the cores less
 // one (at most 16). 1: one after another (no worker is started). The workers: this less one.
 int drawingThreads();
@@ -545,6 +594,8 @@ struct Sheet {
 // with the title block, at the top left of the drawing area. Sheet units are real mm at
 // spec.scale like a view's (so the writers treat it the same); text 3 mm on paper.
 Result<Sheet> tableSheet(const Table& table, const SheetSpec& spec);
+// Lane drawpolish3: small tables one under another on one sheet, each with its own heading; the sheet by their names.
+Result<Sheet> tablesSheet(const std::vector<Table>& tables, const SheetSpec& spec);
 
 // docs/378 (A8-9): the table as pages that each fit spec.paper (a fixed paper such as "A3"): its notes wrapped, its
 // columns in groups after the first column (repeated on each) when it is too wide, its rows in runs when it is too
@@ -552,6 +603,10 @@ Result<Sheet> tableSheet(const Table& table, const SheetSpec& spec);
 // Lane readfix: too wide, its long cells are broken into lines first (its rows whole on one sheet), and only when that
 // takes more sheets or leaves columns too narrow to read are the columns split.
 std::vector<Table> fitTable(const Table& table, const SheetSpec& spec);
+// Lane refbuild1: a long, narrow table (部材符号表) in columns side by side: the columns of each sheet (tablesSheet draws the
+// continued columns of one table next to each other), the first titled with the sheet's number, the others 「（つづき）」.
+// Empty when two columns do not fit the paper's width, or it takes no fewer sheets than fitTable's `pages`.
+std::vector<std::vector<Table>> fitTableColumns(const Table& given, const SheetSpec& spec, std::size_t pages);
 
 // The paper the view fits at that scale ("auto": the smallest A4..A1 that
 // holds it with the title block, else A1 with a note).
@@ -589,6 +644,9 @@ std::vector<Item> wholeWords(const Sheet& sheet);
 // layer group, pens as Jw line colours / types, layers per pen.
 Status writeDxf(const Sheet& sheet, const std::string& path);
 Status writeJww(const Sheet& sheet, const std::string& path);
+// Lane dxffix1: the characters of the sheets' words that neither file can hold (written 「〓」), once each: a rare kanji of
+// a name, to tell the person. Empty: every word is written so it can be read.
+std::vector<std::string> charactersNotWritten(const std::vector<Sheet>& sheets);
 // LayOut (docs/185): the sheets as the pages of one document (named `names`, else the sheets'
 // titles), lines, arcs, fills and text on paper with the pens' widths and line types, through
 // the LayOut part of the SketchUp SDK (loaded when needed; without it: refused, nothing written).
@@ -603,6 +661,8 @@ Status layoutToPdf(const std::string& layout, const std::string& pdf);
 // Line weights on paper (mm) and dash patterns (paper mm, on / off, empty:
 // solid) per pen, shared by every writer.
 double penWidth(Pen pen);
+// Lane drawsmall3: the 耐力壁配置図's walls (mm on paper): twice each other, and neither like a grid line (0.13).
+constexpr double kGeneralWallWidth = 0.35, kBearingWallWidth = 0.7;
 std::vector<double> penDashes(Pen pen);
 
 }  // namespace sbr::draw

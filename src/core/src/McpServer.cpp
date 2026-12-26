@@ -3,6 +3,7 @@
 #include <cctype>
 #include <cstdlib>
 #include <fstream>
+#include <regex>
 #include <filesystem>
 #include <iterator>
 
@@ -14,6 +15,8 @@
 #endif
 
 #include <nlohmann/json.hpp>
+
+#include "sbr/InputGuard.h"
 
 namespace sbr::api {
 namespace {
@@ -54,6 +57,18 @@ std::string base64(const std::string& bytes) {
   return out;
 }
 
+// Lane mcpwalk1: SBR_MCP_SHORT_TOOLS=1: tools/list with the beginning of each description only (the whole list is 500 KB,
+// more than some clients can hold beside the work); find_commands {names} gives a description whole.
+std::string shortDescription(std::string whole) {
+  // Where a command came from ("docs/lanes/loads.md: ", "Lane wall1 (M-5): ") says nothing to a client.
+  static const std::regex origin("^(docs/|[Ll]ane )[^:.]{0,60}(\\.md)?[^:]{0,40}: ");
+  whole = std::regex_replace(whole, origin, "", std::regex_constants::format_first_only);
+  std::size_t most = 240;
+  if (whole.size() <= most + 60) return whole;
+  while (most > 0 && (static_cast<unsigned char>(whole[most]) & 0xC0) == 0x80) --most;
+  return whole.substr(0, most) + "… (whole: find_commands {names})";
+}
+
 // tools/call result. A command result carrying "image_path" (capture_view)
 // also returns the picture itself so the model can look at the view.
 json toolResult(const json& response) {
@@ -63,6 +78,10 @@ json toolResult(const json& response) {
   }
   const json result = response.value("result", json::object());
   json content = json::array({{{"type", "text"}, {"text", result.dump()}}});
+  // Lane mcpwalk1: what is said beside the answer (an argument passed over, a short form of a long answer) is a text of its own.
+  if (response.contains("notes") && response["notes"].is_array())
+    for (const json& note : response["notes"])
+      if (note.is_string()) content.push_back({{"type", "text"}, {"text", "note: " + note.get<std::string>()}});
   if (result.is_object() && result.contains("image_path") && result["image_path"].is_string()) {
     std::ifstream in(std::filesystem::u8path(result["image_path"].get<std::string>()), std::ios::binary);
     const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
@@ -75,8 +94,11 @@ json toolResult(const json& response) {
 
 const char* McpServer::instructions() {
   return "SketchBRep is an architectural B-rep modeler. Units are millimetres, angles degrees, Z is up. "
-         "Every tool call is validated like a GUI edit: on failure nothing changes. Workflow: "
-         "list_objects / get_object to inspect (get_object lists numbered faces with normals), create "
+         "Every tool call is validated like a GUI edit: on failure nothing changes. "
+         "To make a timber house from the site to its 申請図 / 実施図, first read get_construction_guide {system: \"timber\", "
+         "section: \"work_order\"} (the order and the commands of each step) and ask permit_checks {} what is left; "
+         "find_commands {query} finds a command by words, {names} describes it whole. Long answers have 'brief': true. Workflow: "
+         "list_objects {brief: true} / query_objects / get_object to inspect (get_object lists numbered faces with normals), create "
          "profiles (create_rectangle, create_circle, create_polygon) or create_box, then extrude / push_pull "
          "(select faces by index or {\"normal\": [x,y,z]}). Dimensions stay editable through set_parameter "
          "(keys from get_object.parameters). Use batch for multi-step edits: it is one undo step and is "
@@ -93,7 +115,19 @@ const char* McpServer::instructions() {
          "and choose dimensions from list_sections {system, role}, rather than general knowledge.";
 }
 
+// Lane robust1: whatever a client sends is answered, never the end of the program (and of the work open in it).
 std::optional<std::string> McpServer::handle(const std::string& message) {
+  if (!jsonNestingWithin(message, kMostCommandNesting)) return rpcError(nullptr, -32600, "invalid request: nested too deep").dump();
+  try {
+    return answer(message);
+  } catch (const std::exception& e) {
+    const json request = json::parse(message, nullptr, false);
+    const json id = request.is_object() && request.contains("id") ? request["id"] : json();
+    return rpcError(id, -32602, std::string("invalid request: ") + e.what()).dump(-1, ' ', false, json::error_handler_t::replace);
+  }
+}
+
+std::optional<std::string> McpServer::answer(const std::string& message) {
   json request;
   try {
     request = json::parse(message);
@@ -129,10 +163,14 @@ std::optional<std::string> McpServer::handle(const std::string& message) {
       return rpcError(id, -32603, why).dump();
     }
     json tools = json::array();
+    const char* asked = std::getenv("SBR_MCP_SHORT_TOOLS");
+    const bool shortTools = asked && *asked && std::string(asked) != "0";
     for (const json& t : described["result"]) {
       json tool = {{"name", t["name"]}, {"description", t["description"]}, {"inputSchema", t["input_schema"]}};
       // docs/lanes/mcp-thick.md: which command reads back what this one writes.
-      if (t.contains("read_back") && t["read_back"].is_string() && t["description"].is_string())
+      if (shortTools) {
+        tool["description"] = shortDescription(t["description"].get<std::string>());
+      } else if (t.contains("read_back") && t["read_back"].is_string() && t["description"].is_string())
         tool["description"] = t["description"].get<std::string>() + " Read back with " +
                               t["read_back"].get<std::string>() + ".";
       // MCP tool annotations: clients may run read-only tools without asking.

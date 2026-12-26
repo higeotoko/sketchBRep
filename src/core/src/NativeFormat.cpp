@@ -3,6 +3,7 @@
 #include "sbr/doc/SelectionTools.h"  // lane smalltools
 #include "sbr/ConstructionWall.h"
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -22,10 +23,14 @@
 #include <TopTools_IndexedMapOfShape.hxx>
 #include <TopoDS.hxx>
 
+#include <Standard_Failure.hxx>
+
 #include "sbr/Codec.h"
 #include "sbr/ConstructionGuide.h"
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/ShapeIO.h"
+#include "sbr/InputGuard.h"
+#include "sbr/KernelError.h"
 #include "sbr/Probe.h"
 
 namespace sbr::doc {
@@ -44,6 +49,14 @@ Overloaded(Ts...) -> Overloaded<Ts...>;
 // --- primitive helpers ------------------------------------------------------
 json toJson(const gp_Pnt& p) { return json::array({p.X(), p.Y(), p.Z()}); }
 json toJson(const gp_Dir& d) { return json::array({d.X(), d.Y(), d.Z()}); }
+
+// Lane robust1: a whole number of the file as an int. A broken file's 1e300 or 2^40 is not cut to some other number.
+int intFrom(const json& j) {
+  const double v = j.get<double>();
+  if (!(v >= -2147483648.0 && v <= 2147483647.0)) throw std::runtime_error("a whole number out of range");
+  return static_cast<int>(v);
+}
+int intOr(const json& j, const char* key, int fallback) { return j.contains(key) ? intFrom(j.at(key)) : fallback; }
 
 gp_Pnt pointFrom(const json& j) {
   return gp_Pnt(j.at(0).get<double>(), j.at(1).get<double>(), j.at(2).get<double>());
@@ -77,7 +90,7 @@ geom::SurfaceRef surfaceRefFrom(const json& f) {
   geom::SurfaceRef ref;
   ref.point = pointFrom(f.at("point"));
   ref.normal = dirFrom(f.at("normal"));
-  ref.surfaceType = f.value("surfaceType", 0);
+  ref.surfaceType = intOr(f, "surfaceType", 0);
   return ref;
 }
 
@@ -137,6 +150,7 @@ thread_local RecipeWriter* recipeWriter = nullptr;
 struct RecipeReader {
   const json* entries = nullptr;
   std::vector<std::shared_ptr<const Recipe>> parsed;
+  std::set<std::size_t> open;  // being read: one of them asked for again is made from itself (a broken file)
 };
 thread_local RecipeReader* recipeReader = nullptr;
 
@@ -166,7 +180,11 @@ std::shared_ptr<const Recipe> sharedRecipeFrom(const json& operand) {
   RecipeReader* r = recipeReader;
   if (!r || !r->entries || i >= r->entries->size()) throw std::runtime_error("missing shared recipe");
   if (r->parsed.size() < r->entries->size()) r->parsed.resize(r->entries->size());
-  if (!r->parsed[i]) r->parsed[i] = std::make_shared<const Recipe>(recipeFrom((*r->entries)[i]));
+  if (!r->parsed[i]) {
+    if (!r->open.insert(i).second) throw std::runtime_error("a shared recipe is made from itself");
+    r->parsed[i] = std::make_shared<const Recipe>(recipeFrom((*r->entries)[i]));
+    r->open.erase(i);
+  }
   return r->parsed[i];
 }
 
@@ -188,13 +206,15 @@ json baseToJson(const BaseFeature& base) {
   return std::visit(
       Overloaded{
           [](const RectangleProfile& r) {
-            return json{{"type", "rectangle"},
-                        {"plane",
-                         {{"origin", toJson(r.plane.origin)},
-                          {"normal", toJson(r.plane.normal)},
-                          {"xDir", toJson(r.plane.xDir)}}},
-                        {"width", r.width},
-                        {"height", r.height}};
+            json j{{"type", "rectangle"},
+                   {"plane",
+                    {{"origin", toJson(r.plane.origin)},
+                     {"normal", toJson(r.plane.normal)},
+                     {"xDir", toJson(r.plane.xDir)}}},
+                   {"width", r.width},
+                   {"height", r.height}};
+            if (r.raked()) j["drop"] = {r.dropStart, r.dropEnd};  // lane slopewin1: only then, so other files stay as they were
+            return j;
           },
           [](const CircleProfile& c) {
             return json{{"type", "circle"},
@@ -395,6 +415,10 @@ BaseFeature baseFrom(const json& j) {
     r.plane.xDir = dirFrom(plane.at("xDir"));
     r.width = j.at("width").get<double>();
     r.height = j.at("height").get<double>();
+    if (j.contains("drop")) {  // lane slopewin1
+      r.dropStart = j.at("drop").at(0).get<double>();
+      r.dropEnd = j.at("drop").at(1).get<double>();
+    }
     return r;
   }
   if (type == "circle") {
@@ -413,7 +437,7 @@ BaseFeature baseFrom(const json& j) {
     p.plane.normal = dirFrom(plane.at("normal"));
     p.plane.xDir = dirFrom(plane.at("xDir"));
     p.radius = j.at("radius").get<double>();
-    p.sides = j.at("sides").get<int>();
+    p.sides = intFrom(j.at("sides"));
     return p;
   }
   if (type == "polygon") return PolygonProfile{pointsFrom(j.at("points"))};
@@ -505,7 +529,7 @@ BaseFeature baseFrom(const json& j) {
       }
     }
     const json& a = j.at("anchor");
-    m.anchor = {a.at(0).get<int>(), a.at(1).get<int>()};
+    m.anchor = {intFrom(a.at(0)), intFrom(a.at(1))};
     m.origin = j.value("origin", std::string());
     if (j.contains("cuts")) m.cuts = j.at("cuts").get<std::vector<geom::MemberCut>>();
     return m;
@@ -585,7 +609,7 @@ BaseFeature baseFrom(const json& j) {
       spec.x = axes(gj.at("x"));
       spec.y = axes(gj.at("y"));
       spec.labelOffset = gj.value("labelOffset", 1500.0);
-      spec.nextId = gj.value("nextId", 1);
+      spec.nextId = intOr(gj, "nextId", 1);
       g.grid = spec;
     }
     return g;
@@ -753,7 +777,7 @@ Modifier modifierFrom(const json& j) {
     const json& f = j.at("face");
     op.face.point = pointFrom(f.at("point"));
     op.face.normal = dirFrom(f.at("normal"));
-    op.face.surfaceType = f.value("surfaceType", 0);
+    op.face.surfaceType = intOr(f, "surfaceType", 0);
     op.part = j.value("part", false);
     return op;
   }
@@ -778,7 +802,7 @@ Modifier modifierFrom(const json& j) {
   }
   if (type == "capholes") return CapHolesOp{};
   if (type == "mergeacross") return MergeAcrossOp{pointFrom(j.at("point")), dirFrom(j.at("direction"))};
-  if (type == "curveinterval") return CurveIntervalOp{j.at("edge").get<int>(), j.at("edge_count").get<int>(),
+  if (type == "curveinterval") return CurveIntervalOp{intFrom(j.at("edge")), intFrom(j.at("edge_count")),
                                                        j.at("first").get<double>(), j.at("last").get<double>(),
                                                        pointFrom(j.at("start")), pointFrom(j.at("end"))};
   if (type == "reverse") return ReverseOp{};
@@ -821,7 +845,16 @@ json recipeToJson(const Recipe& recipe) {
   return json{{"base", baseToJson(recipe.base)}, {"modifiers", mods}};
 }
 
+// Lane robust1: a joined part made of a joined part ... in the text or from shared recipe to shared recipe. A chain
+// without end (a broken file) would run out of the stack, which nothing can catch: kMostRecipeDepth (Recipe.h).
+
 Recipe recipeFrom(const json& j) {
+  thread_local int depth = 0;
+  struct Deeper {
+    Deeper() { ++depth; }
+    ~Deeper() { --depth; }
+  } deeper;
+  if (depth > kMostRecipeDepth) throw std::runtime_error("a part is made of parts nested too deep");
   Recipe recipe;
   recipe.base = baseFrom(j.at("base"));
   for (const json& m : j.at("modifiers")) recipe.modifiers.push_back(modifierFrom(m));
@@ -848,7 +881,7 @@ bool sameCorners(const TopoDS_Shape& a, const TopoDS_Shape& b) {
   return true;
 }
 
-bool sameGeometry(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+bool sameGeometry(const TopoDS_Shape& a, const TopoDS_Shape& b) try {
   if (a.IsNull() || b.IsNull()) return a.IsNull() == b.IsNull();
   if (sameCorners(a, b)) return true;
   const double va = geom::volume(a);
@@ -860,6 +893,8 @@ bool sameGeometry(const TopoDS_Shape& a, const TopoDS_Shape& b) {
   if (ba.IsVoid()) return true;
   return ba.CornerMin().Distance(bb.CornerMin()) < 1e-3 &&
          ba.CornerMax().Distance(bb.CornerMax()) < 1e-3;
+} catch (const Standard_Failure&) {
+  return false;  // lane robust1: cannot be compared: the saved shape is kept, and said (checkRecipe)
 }
 
 json cameraToJson(const CameraState& c) {
@@ -874,6 +909,9 @@ CameraState cameraFrom(const json& j) {
   c.up = j.at("up").get<std::array<double, 3>>();
   c.perspective = j.value("perspective", true);
   c.scale = j.value("scale", 0.0);
+  // Lane fuzz2: a view that is none (a damaged file) is set right: it is not worth losing the project for.
+  if (std::hypot(c.up[0], c.up[1], c.up[2]) < 1e-9) c.up = CameraState{}.up;
+  if (!(c.scale >= 0)) c.scale = 0;
   return c;
 }
 
@@ -889,9 +927,13 @@ struct ShapeTable {
   // quarter of the time on curved ones, and only for reading.
   static double volumeOf(const TopoDS_Shape& shape) {
     if (!TopExp_Explorer(shape, TopAbs_SOLID).More()) return 0.0;
-    GProp_GProps props;
-    BRepGProp::VolumeProperties(shape, props);
-    return props.Mass();
+    try {
+      GProp_GProps props;
+      BRepGProp::VolumeProperties(shape, props);
+      return std::isfinite(props.Mass()) ? props.Mass() : 0.0;
+    } catch (const Standard_Failure&) {
+      return 0.0;  // lane robust1: a note for a reader; one odd shape must not stop the save of all the others
+    }
   }
 
   json reference(const TopoDS_Shape& shape) {
@@ -939,7 +981,11 @@ struct ShapeReader {
 
 json colorToJson(const Color& c) { return json::array({c.r, c.g, c.b}); }
 
-Color colorFrom(const json& c) { return Color{c.at(0).get<double>(), c.at(1).get<double>(), c.at(2).get<double>()}; }
+double unitFrom(double v) { return std::clamp(v, 0.0, 1.0); }  // lane fuzz2: beyond it, the screen cannot show it
+
+Color colorFrom(const json& c) {
+  return Color{unitFrom(c.at(0).get<double>()), unitFrom(c.at(1).get<double>()), unitFrom(c.at(2).get<double>())};
+}
 
 json objectToJson(const Object& o, const Color& shown, ShapeTable& shapes) {
   json j = {
@@ -953,6 +999,8 @@ json objectToJson(const Object& o, const Color& shown, ShapeTable& shapes) {
   };
   if (!o.parent.empty()) j["parent"] = o.parent;
   if (!o.material.empty()) j["material"] = o.material;
+  // Lane fuzz2: "color" is what shows (its material's); its own, when it has one, comes back with the material taken off.
+  if (o.color != Color{} && o.color != shown) j["ownColor"] = colorToJson(o.color);
   if (o.locked) j["locked"] = true;
   if (!o.faceMaterials.empty()) {
     json faces = json::array();
@@ -1009,7 +1057,8 @@ Object objectFrom(const json& j, const RegenContext& context, std::vector<std::s
   o.name = j.value("name", std::string());
   o.layer = j.value("layer", std::string("Default"));
   o.visible = j.value("visible", true);
-  if (j.contains("color")) o.color = colorFrom(j.at("color"));
+  if (j.contains("ownColor")) o.color = colorFrom(j.at("ownColor"));
+  else if (j.contains("color")) o.color = colorFrom(j.at("color"));
   o.material = j.value("material", std::string());
   o.locked = j.value("locked", false);
   if (j.contains("faceMaterials")) {
@@ -1085,6 +1134,55 @@ Object objectFrom(const json& j, const RegenContext& context, std::vector<std::s
   return o;
 }
 
+// Lane robust1: the first object whose parents come round to it (nullptr: none). Every walk up the parents, and down
+// the children, would go on without end.
+const Object* inItself(const std::vector<Object>& objects, const std::function<const Object*(const ObjectId&)>& find) {
+  std::set<ObjectId> sound;
+  for (const Object& o : objects) {
+    std::set<ObjectId> way;
+    for (const Object* at = &o; at && !sound.count(at->id); at = at->parent.empty() ? nullptr : find(at->parent))
+      if (!way.insert(at->id).second) return &o;
+    sound.insert(way.begin(), way.end());
+  }
+  return nullptr;
+}
+
+// The name of a component placed in itself, directly or through others.
+std::optional<std::string> definitionInItself(const Document& document) {
+  std::map<std::string, std::vector<std::string>> uses;
+  for (const ComponentDefinition& d : document.definitions())
+    for (const Object& o : d.objects)
+      if (const auto* c = std::get_if<ComponentInstance>(&o.recipe.base)) uses[d.id].push_back(c->definitionId);
+  std::set<std::string> done;
+  for (const auto& start : uses) {
+    // Depth first without recursion: `way` is the path from the start, each with the next of its uses to follow.
+    std::vector<std::pair<std::string, std::size_t>> way{{start.first, 0}};
+    std::set<std::string> on{start.first};
+    while (!way.empty()) {
+      const std::string id = way.back().first;
+      const auto it = uses.find(id);
+      if (it == uses.end() || way.back().second >= it->second.size()) {
+        done.insert(id);
+        on.erase(id);
+        way.pop_back();
+        continue;
+      }
+      const std::string next = it->second[way.back().second++];
+      if (on.count(next)) {
+        const ComponentDefinition* d = document.findDefinition(next);
+        return d ? d->name : next;
+      }
+      if (done.count(next)) continue;
+      on.insert(next);
+      way.emplace_back(next, 0);
+    }
+  }
+  return std::nullopt;
+}
+
+// Brackets in brackets of a project file: a part joined to a joined part ... writes about five levels each.
+constexpr std::size_t kMostFileNesting = 2000;
+
 }  // namespace
 
 std::string objectStateJson(const Object& object) {
@@ -1092,7 +1190,7 @@ std::string objectStateJson(const Object& object) {
   copy.shape.Nullify();
   if (auto* group = std::get_if<GroupNode>(&copy.recipe.base)) group->constructionFrame.clear();
   ShapeTable shapes;
-  return objectToJson(copy, copy.color, shapes).dump();
+  return objectToJson(copy, copy.color, shapes).dump(-1, ' ', false, json::error_handler_t::replace);
 }
 
 std::string serializeDocument(const Document& document) {
@@ -1201,6 +1299,7 @@ std::string serializeDocument(const Document& document) {
       {"floorPostProducts", s.floorPostProducts},  // docs/lanes/permit-gaps.md
       {"loadInputs", s.loadInputs},  // docs/lanes/loads.md
       {"beamTimber", s.beamTimber},  // docs/lanes/beamcheck.md
+      {"seismicInputs", s.seismicInputs},  // docs/lanes/seismic1.md
       {"atticStorages", s.atticStorages},  // docs/lanes/rebarloft.md
       {"sun",
        {{"month", s.sun.month},
@@ -1221,11 +1320,16 @@ std::string serializeDocument(const Document& document) {
   if (s.drawingStyle != "{}") root["drawingStyle"] = s.drawingStyle;
   if (s.workGrid != "{}") root["workGrid"] = s.workGrid;  // C9-1 (docs/lanes/ux4.md)
   if (s.siteFences != "{}") root["siteFences"] = s.siteFences;  // docs/lanes/fence.md (other files stay as they were)
+  if (s.exteriorWorks != "{}") root["exteriorWorks"] = s.exteriorWorks;  // lane exterior1 (other files stay as they were)
+  if (s.siteMarkers != "{}") root["siteMarkers"] = s.siteMarkers;  // lane refcompare2
+  if (s.sitePassage != "{}") root["sitePassage"] = s.sitePassage;  // lane refcompare1 (other files stay as they were)
   if (s.sheetScales != "{}") root["sheetScales"] = s.sheetScales;  // lane hfinish (other files stay as they were)
   if (s.districtPlan != "{}") root["districtPlan"] = s.districtPlan;  // lane district (other files stay as they were)
   if (s.frameJoints != "{}") root["frameJoints"] = s.frameJoints;  // lane frame238 (other files stay as they were)
   if (s.savedSelections != "{}") root["savedSelections"] = s.savedSelections;
   if (s.columnJoints != "{}") root["columnJoints"] = s.columnJoints;  // lane fix2 (likewise)
+  if (s.memberCheck != "{}") root["memberCheck"] = s.memberCheck;  // lane member1 (likewise)
+  if (s.groundStress != "{}") root["groundStress"] = s.groundStress;  // lane ground2 (likewise)
   if (s.plumbing != "{}") root["plumbing"] = s.plumbing;  // lane mep1 (likewise)  // lane smalltools (likewise)
   if (s.siteNorth) {
     root["siteNorth"] = {{"angle", s.siteNorth->angle}, {"source", s.siteNorth->source},
@@ -1237,10 +1341,14 @@ std::string serializeDocument(const Document& document) {
       root["siteBoundary"]["road"] = {{"edge", road->localEdge}, {"kind", road->kind},
                                       {"source", road->source}, {"widthMm", road->widthMm},
                                       {"frontageMm", road->frontageMm}};
+    if (const auto& road = s.siteBoundary->road; road && road->surfaceZ)  // lane auditfix1: written only when entered
+      root["siteBoundary"]["road"]["surfaceZ"] = *road->surfaceZ;
     // docs/369: the other roads of a corner site (written only when there are some: other files stay as they were).
-    for (const auto& road : s.siteBoundary->otherRoads)
+    for (const auto& road : s.siteBoundary->otherRoads) {
       root["siteBoundary"]["otherRoads"].push_back({{"edge", road.localEdge}, {"kind", road.kind}, {"source", road.source},
                                                     {"widthMm", road.widthMm}, {"frontageMm", road.frontageMm}});
+      if (road.surfaceZ) root["siteBoundary"]["otherRoads"].back()["surfaceZ"] = *road.surfaceZ;
+    }
     if (const auto& ground = s.siteBoundary->ground) {
       root["siteBoundary"]["ground"] = {{"outline", ground->outline}, {"datum", ground->datum},
                                         {"source", ground->source}, {"samples", ground->samples}};
@@ -1252,22 +1360,44 @@ std::string serializeDocument(const Document& document) {
             {"building", placement->building}, {"worldTransform", placement->worldTransform}};
     }
   }
-  return root.dump(1);
+  // Broken UTF-8 in some name (from another program's file) is written as U+FFFD: the work is saved all the same.
+  return root.dump(1, ' ', false, json::error_handler_t::replace);
 }
 
 Status deserializeDocument(const std::string& text, Document& document,
                            std::vector<std::string>* warnings, bool regenerate) {
   try {
     probe::Laps laps("deserializeDocument");
-    const json root = json::parse(text);
+    if (text.find_first_not_of(" \t\r\n") == std::string::npos) return Status::failure("Corrupt project file: ファイルの中身が空です");
+    if (!jsonNestingWithin(text, kMostFileNesting)) return Status::failure("Corrupt project file: nested too deep");
+    const json root = json::parse(text, nullptr, false);
+    if (root.is_discarded()) return Status::failure("Corrupt project file: 途中で切れているか、壊れています");
+    if (!root.is_object()) return Status::failure("Not a SketchBRep file");
     laps("json parsed");
     if (root.value("format", std::string()) != kNativeFormatMagic) {
       return Status::failure("Not a SketchBRep file");
     }
-    const int version = root.value("version", 0);
+    const int version = intOr(root, "version", 0);
+    if (version > kNativeFormatVersion)
+      return Status::failure("新しい版の SketchBRep で保存したファイルです（形式 " + std::to_string(version) + "）。アプリを新しくしてから開きます");
     if (version < 1 || version > kNativeFormatVersion) {
       return Status::failure("Unsupported file version " + std::to_string(version));
     }
+
+    // Lane fuzz2: what a newer build added (the version does not move for each setting) would go at the next save: said.
+    static const std::set<std::string> known = {
+        "atticStorages", "beamTimber", "camera", "columnJoints", "constructionOverrides", "definitions", "districtPlan",
+        "drawingStyle", "elementTypes", "equipment", "exteriorWorks", "floorPostProducts", "format", "foundationGround",
+        "frameJoints", "groundStress", "heightStudy", "hiddenTags", "images", "interiorMaterials", "jointProducts",
+        "labelPlacements", "levels", "linearTolerance", "loadInputs", "materials", "memberCheck", "objects",
+        "permitConfirmations", "plumbing", "projectOutline", "recipes", "savedSelections", "scenes", "sectionDisplay",
+        "sections", "seismicInputs", "shapes", "sheetScales", "siteBoundary", "siteDrainage", "siteFences", "siteMarkers",
+        "siteNorth", "sitePassage", "structuralMaterials", "structuralSpecs", "sun", "units", "version", "vicinityMap",
+        "wallCalculation", "workGrid"};
+    if (warnings)
+      for (const auto& item : root.items())
+        if (!known.count(item.key()))
+          warnings->push_back("この版では読めない項目「" + item.key() + "」があります。上書き保存すると消えます。アプリを新しくしてから開きます");
 
     Document loaded;
     DocumentSettings& s = loaded.settings();
@@ -1290,6 +1420,10 @@ Status deserializeDocument(const std::string& text, Document& document,
         plane.active = p.value("active", true);
         plane.visible = p.value("visible", true);
         plane.drawing = p.value("drawing", false);  // lane hdraw
+        if (std::hypot(plane.normal[0], plane.normal[1], plane.normal[2]) < 1e-9) {  // lane fuzz2
+          if (warnings) warnings->push_back("断面「" + plane.name + "」は向きが無いので外しました");
+          continue;
+        }
         s.sections.push_back(plane);
       }
     }
@@ -1303,8 +1437,8 @@ Status deserializeDocument(const std::string& text, Document& document,
     if (root.contains("sun")) {
       const json& j = root.at("sun");
       geom::SunSettings sun;
-      sun.month = j.value("month", sun.month);
-      sun.day = j.value("day", sun.day);
+      sun.month = intOr(j, "month", sun.month);
+      sun.day = intOr(j, "day", sun.day);
       sun.hour = j.value("hour", sun.hour);
       sun.latitude = j.value("latitude", sun.latitude);
       sun.longitude = j.value("longitude", sun.longitude);
@@ -1339,10 +1473,11 @@ Status deserializeDocument(const std::string& text, Document& document,
           road.source = r.at("source").get<std::string>();
           road.widthMm = r.value("widthMm", 0.0);
           road.frontageMm = r.value("frontageMm", 0.0);
+          if (r.contains("surfaceZ")) road.surfaceZ = r.at("surfaceZ").get<double>();
           for (const auto& p : road.localEdge)
             for (double x : p)
               if (!std::isfinite(x)) throw std::runtime_error("Invalid site road edge");
-          if (road.source.empty() || !std::isfinite(road.widthMm) || !std::isfinite(road.frontageMm) ||
+          if (road.source.empty() || (road.surfaceZ && !std::isfinite(*road.surfaceZ)) || !std::isfinite(road.widthMm) || !std::isfinite(road.frontageMm) ||
               road.widthMm < 0 || road.frontageMm < 0) throw std::runtime_error("Invalid site road data");
           boundary.otherRoads.push_back(std::move(road));
         }
@@ -1355,10 +1490,11 @@ Status deserializeDocument(const std::string& text, Document& document,
         road.source = r.at("source").get<std::string>();
         road.widthMm = r.value("widthMm", 0.0);
         road.frontageMm = r.value("frontageMm", 0.0);
+        if (r.contains("surfaceZ")) road.surfaceZ = r.at("surfaceZ").get<double>();
         for (const auto& p : road.localEdge)
           for (double x : p)
             if (!std::isfinite(x)) throw std::runtime_error("Invalid site road edge");
-        if (road.source.empty() || !std::isfinite(road.widthMm) || !std::isfinite(road.frontageMm) ||
+        if (road.source.empty() || (road.surfaceZ && !std::isfinite(*road.surfaceZ)) || !std::isfinite(road.widthMm) || !std::isfinite(road.frontageMm) ||
             road.widthMm < 0 || road.frontageMm < 0) throw std::runtime_error("Invalid site road data");
         boundary.road = std::move(road);
       }
@@ -1463,10 +1599,20 @@ Status deserializeDocument(const std::string& text, Document& document,
       if (!savedSelectionsTextValid(value)) throw std::runtime_error("savedSelections: not a list of selections");
       s.savedSelections = value;
     }
+    if (root.contains("groundStress")) {  // lane ground2
+      const auto value = root.at("groundStress").get<std::string>();
+      if (!json::parse(value, nullptr, false).is_object()) throw std::runtime_error("groundStress: not an object");
+      s.groundStress = value;
+    }
     if (root.contains("columnJoints")) {  // lane fix2
       const auto value = root.at("columnJoints").get<std::string>();
       if (!json::parse(value, nullptr, false).is_object()) throw std::runtime_error("columnJoints: not an object");
       s.columnJoints = value;
+    }
+    if (root.contains("memberCheck")) {  // lane member1
+      const auto value = root.at("memberCheck").get<std::string>();
+      if (!json::parse(value, nullptr, false).is_object()) throw std::runtime_error("memberCheck: not an object");
+      s.memberCheck = value;
     }
     if (root.contains("plumbing")) {  // lane mep1
       const auto value = root.at("plumbing").get<std::string>();
@@ -1492,6 +1638,11 @@ Status deserializeDocument(const std::string& text, Document& document,
       const auto value = root.at("beamTimber").get<std::string>();
       if (!json::parse(value, nullptr, false).is_object()) throw std::runtime_error("beamTimber: not an object");
       s.beamTimber = value;
+    }
+    if (root.contains("seismicInputs")) {  // docs/lanes/seismic1.md
+      const auto value = root.at("seismicInputs").get<std::string>();
+      if (!json::parse(value, nullptr, false).is_object()) throw std::runtime_error("seismicInputs: not an object");
+      s.seismicInputs = value;
     }
     if (root.contains("loadInputs")) {  // docs/lanes/loads.md
       const auto value = root.at("loadInputs").get<std::string>();
@@ -1522,6 +1673,21 @@ Status deserializeDocument(const std::string& text, Document& document,
       const auto value = root.at("siteFences").get<std::string>();
       if (!json::parse(value, nullptr, false).is_object()) throw std::runtime_error("siteFences: not an object");
       s.siteFences = value;
+    }
+    if (root.contains("exteriorWorks")) {  // lane exterior1
+      const auto value = root.at("exteriorWorks").get<std::string>();
+      if (!json::parse(value, nullptr, false).is_object()) throw std::runtime_error("exteriorWorks: not an object");
+      s.exteriorWorks = value;
+    }
+    if (root.contains("siteMarkers")) {  // lane refcompare2
+      const auto value = root.at("siteMarkers").get<std::string>();
+      if (!json::parse(value, nullptr, false).is_object()) throw std::runtime_error("siteMarkers: not an object");
+      s.siteMarkers = value;
+    }
+    if (root.contains("sitePassage")) {  // lane refcompare1
+      const auto value = root.at("sitePassage").get<std::string>();
+      if (!json::parse(value, nullptr, false).is_object()) throw std::runtime_error("sitePassage: not an object");
+      s.sitePassage = value;
     }
     if (root.contains("siteDrainage")) {  // docs/369
       const auto value = root.at("siteDrainage").get<std::string>();
@@ -1578,8 +1744,10 @@ Status deserializeDocument(const std::string& text, Document& document,
         auto shape = buildDefinitionShape(definition);
         if (!shape) return Status::failure("Component '" + definition.name + "': " + shape.error());
         definition.shape = shape.value();
+        if (loaded.findDefinition(definition.id)) return Status::failure("Corrupt project file: component '" + definition.name + "' is there twice");
         loaded.putDefinition(definition);
       }
+      if (const auto loop = definitionInItself(loaded)) return Status::failure("Corrupt project file: component '" + *loop + "' is placed in itself");
     }
     laps("definitions");
     for (const json& j : root.at("objects")) {
@@ -1589,11 +1757,19 @@ Status deserializeDocument(const std::string& text, Document& document,
     shapesRead.flush();
     recipesRead.flush();
     recipesChecked.flush();
+    {
+      // Lane robust1: two objects of one id hide each other (edits, undo and the next save would lose one).
+      std::set<ObjectId> ids;
+      for (const Object& o : loaded.objects())
+        if (o.id.empty() || !ids.insert(o.id).second) return Status::failure("Corrupt project file: object '" + o.name + "' has no id of its own");
+    }
     for (const Object& o : loaded.objects()) {
       if (!o.parent.empty() && !loaded.find(o.parent)) {
         return Status::failure("Object '" + o.name + "' refers to a missing parent");
       }
     }
+    if (const Object* o = inItself(loaded.objects(), [&](const ObjectId& id) { return loaded.find(id); }))
+      return Status::failure("Corrupt project file: object '" + o->name + "' is in a group that is in it");
 
     // Materials. Files from before materials only have colours: each colour
     // other than the default becomes the material made from it (same
@@ -1605,7 +1781,7 @@ Status deserializeDocument(const std::string& text, Document& document,
         mat.id = m.at("id").get<std::string>();
         mat.name = m.value("name", std::string());
         mat.color = colorFrom(m.at("color"));
-        mat.opacity = m.value("opacity", 1.0);
+        mat.opacity = unitFrom(m.value("opacity", 1.0));
         if (m.contains("texture")) {
           const json& t = m.at("texture");
           mat.texture = MaterialTexture{t.at("image").get<std::string>(), t.value("width", 1000.0),
@@ -1613,12 +1789,30 @@ Status deserializeDocument(const std::string& text, Document& document,
         }
         if (m.contains("pbr")) {
           const json& p = m.at("pbr");
-          mat.metallic = p.value("metallic", 0.0);
-          mat.roughness = p.value("roughness", 0.5);
-          mat.reflectance = p.value("reflectance", 0.5);
+          mat.metallic = unitFrom(p.value("metallic", 0.0));
+          mat.roughness = unitFrom(p.value("roughness", 0.5));
+          mat.reflectance = unitFrom(p.value("reflectance", 0.5));
         }
         library.push_back(mat);
       }
+      // Lane fuzz2: "color" of a painted object is its material's, not its own.
+      std::map<std::string, Color> painted;
+      for (const Material& mat : library) painted[mat.id] = mat.color;
+      const auto notItsOwn = [&](Object& o, const std::string& material) {
+        const auto at = painted.find(material);
+        if (at == painted.end() || o.color == Color{} || o.color != at->second) return false;
+        o.color = Color{};
+        return true;
+      };
+      std::vector<ComponentDefinition> definitions = loaded.definitions();
+      for (ComponentDefinition& d : definitions) {
+        bool any = false;
+        for (Object& o : d.objects) any = notItsOwn(o, o.material) || any;
+        if (any) loaded.putDefinition(d);
+      }
+      const std::vector<Object> read = loaded.objects();
+      for (Object o : read)
+        if (notItsOwn(o, loaded.inheritedMaterial(o))) loaded.replace(o);
     } else {
       std::set<std::string> known;
       auto adopt = [&](Object& o) {
@@ -1670,27 +1864,73 @@ Status deserializeDocument(const std::string& text, Document& document,
     for (const Object& o : loaded.objects()) document.insert(o);
     laps("into the document");
     return Status::success();
+  } catch (const Standard_Failure& e) {
+    // A direction of no length, a placement of no size...: the kernel's failures are not all std::exception.
+    return Status::failure("Corrupt project file: " + kernelMessage(e));
+  } catch (const json::out_of_range&) {  // (lane fuzz2: not in the library's words)
+    return Status::failure("Corrupt project file: 必要な項目が抜けています");
+  } catch (const json::exception&) {
+    return Status::failure("Corrupt project file: 項目の値の種類が違います");
   } catch (const std::exception& e) {
     return Status::failure(std::string("Corrupt project file: ") + e.what());
   }
 }
 
-Status saveDocument(const Document& document, const std::string& path) {
-  const fs::path target = fs::u8path(path);
+// Lane robust1: what the file cannot say. JSON has no NaN or infinity (written as null, and the file could not be opened
+// again), so the object is named instead of a file that does not open.
+std::string notWritable(const Document& document) {
+  const auto finite = [](const gp_Trsf& t) {
+    for (int r = 1; r <= 3; ++r)
+      for (int c = 1; c <= 4; ++c)
+        if (!std::isfinite(t.Value(r, c))) return false;
+    return true;
+  };
+  for (const Object& o : document.objects())
+    if (!finite(o.transform)) return "'" + o.name + "' has no place (its position is not a number): undo the last move, or delete it";
+  return {};
+}
+
+// .bak1 -> .bak2 ..., the oldest goes: .bak1 is free.
+void shiftBackups(const std::string& path, int generations) {
+  std::error_code ec;
+  fs::remove(fs::u8path(backupPath(path, generations)), ec);
+  for (int k = generations - 1; k >= 1; --k) {
+    const fs::path from = fs::u8path(backupPath(path, k));
+    if (fs::exists(from, ec)) fs::rename(from, fs::u8path(backupPath(path, k + 1)), ec);
+  }
+}
+
+Status saveDocument(const Document& document, const std::string& path, int backups, std::string* backupProblem) {
+  std::error_code ec;
+  fs::path target = fs::u8path(path);
+  // A link stays a link: the file it names is written, not the link replaced by a file of its own.
+  if (fs::is_symlink(target, ec)) {
+    const fs::path real = fs::weakly_canonical(target, ec);
+    if (!ec) target = real;
+  }
   fs::path temp = target;
   temp += ".tmp";
-  std::string text = serializeDocument(document);
-  {
-    std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-    if (!out) return Status::failure("Cannot write " + path);
-    out << text;
-    out.flush();
-    if (!out) return Status::failure("Write failed for " + path);
-  }
-  // Verify what actually reached the disk before replacing the old file.
-  // One copy of the file read back at a time (a stream buffer and copies
-  // of it held the text up to four times over while checking).
-  {
+  // Whatever goes wrong before the last step, the file that is there stays, and nothing half-written beside it.
+  const auto failed = [&](const std::string& why) {
+    std::error_code ignored;
+    fs::remove(temp, ignored);
+    return Status::failure(why);
+  };
+  try {
+    if (const std::string why = notWritable(document); !why.empty()) return Status::failure(why);
+    std::string text = serializeDocument(document);
+    {
+      std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+      if (!out) return Status::failure("Cannot write " + path);
+      out << text;
+      out.close();
+      if (!out) return failed("Write failed for " + path);
+    }
+    // On the disk before it takes the old file's place: a power cut must not leave the new name on an empty file.
+    if (!flushToDisk(temp.u8string())) return failed("Write failed for " + path + " (the disk did not take it)");
+    // Verify what actually reached the disk before replacing the old file.
+    // One copy of the file read back at a time (a stream buffer and copies
+    // of it held the text up to four times over while checking).
     std::string written;
     {
       std::ifstream in(temp, std::ios::binary | std::ios::ate);
@@ -1704,24 +1944,46 @@ Status saveDocument(const Document& document, const std::string& path) {
     }
     const bool same = written == text;
     std::string().swap(text);  // not needed any more
-    if (!same) {
-      std::error_code ec;
-      fs::remove(temp, ec);
-      return Status::failure("Verification of saved data failed");
-    }
+    if (!same) return failed("Verification of saved data failed");
     // Structure and stored geometry read back; recipes are not re-run here
     // (that is what loading does), so saving a large model stays quick.
     Document check;
     const Status parsed = deserializeDocument(written, check, nullptr, false);
-    if (!parsed) {
-      std::error_code ec;
-      fs::remove(temp, ec);
-      return Status::failure("Verification of saved data failed: " + parsed.message());
+    if (!parsed) return failed("Verification of saved data failed: " + parsed.message());
+  } catch (const Standard_Failure& e) {
+    return failed("Cannot write " + path + ": " + kernelMessage(e));
+  } catch (const std::exception& e) {  // no memory left, ...
+    return failed("Cannot write " + path + ": " + e.what());
+  }
+  // The versions before only move on once the new one is in its place (lane fuzz2: also when the replacing itself fails,
+  // a file held open or read-only): saves that fail one after another would push every older version out.
+  fs::path before;
+  if (backups > 0 && fs::is_regular_file(target, ec)) {
+    before = target;
+    before += ".bak.tmp";
+    std::error_code copied;
+    fs::copy_file(target, before, fs::copy_options::overwrite_existing, copied);
+    if (copied) {
+      if (backupProblem) *backupProblem = "Cannot keep a backup of " + path + ": " + copied.message();
+      fs::remove(before, ec);
+      before.clear();
     }
   }
-  std::error_code ec;
   fs::rename(temp, target, ec);
-  if (ec) return Status::failure("Cannot replace " + path + ": " + ec.message());
+  if (ec) {
+    const std::string why = ec.message();
+    if (!before.empty()) fs::remove(before, ec);
+    return failed("Cannot replace " + path + ": " + why);
+  }
+  if (!before.empty()) {
+    const std::string name = target.u8string();
+    shiftBackups(name, backups);
+    fs::rename(before, fs::u8path(backupPath(name, 1)), ec);
+    if (ec && backupProblem) *backupProblem = "Cannot keep a backup of " + path + ": " + ec.message();
+  }
+#ifndef _WIN32
+  if (target.has_parent_path()) (void)flushToDisk(target.parent_path().u8string());  // the new name itself
+#endif
   return Status::success();
 }
 
@@ -1733,13 +1995,13 @@ Status rotateBackups(const std::string& path, int generations) {
   const fs::path current = fs::u8path(path);
   std::error_code ec;
   if (generations <= 0 || !fs::exists(current, ec)) return Status::success();
-  fs::remove(fs::u8path(backupPath(path, generations)), ec);
-  for (int k = generations - 1; k >= 1; --k) {
-    const fs::path from = fs::u8path(backupPath(path, k));
-    if (fs::exists(from, ec)) fs::rename(from, fs::u8path(backupPath(path, k + 1)), ec);
-  }
+  shiftBackups(path, generations);
   fs::copy_file(current, fs::u8path(backupPath(path, 1)), fs::copy_options::overwrite_existing, ec);
-  if (ec) return Status::failure("Cannot keep a backup of " + path + ": " + ec.message());
+  if (ec) {
+    const std::string why = ec.message();
+    fs::remove(fs::u8path(backupPath(path, 1)), ec);  // a half copy (a full disk) is not a version to go back to
+    return Status::failure("Cannot keep a backup of " + path + ": " + why);
+  }
   return Status::success();
 }
 
@@ -1761,7 +2023,11 @@ Status loadDocument(Document& document, const std::string& path,
   if (!in) return Status::failure("Cannot open " + path);
   std::stringstream buffer;
   buffer << in.rdbuf();
-  return deserializeDocument(buffer.str(), document, warnings, regenerate);
+  const Status read = deserializeDocument(buffer.str(), document, warnings, regenerate);
+  std::error_code ec;
+  if (!read && fs::exists(fs::u8path(backupPath(path, 1)), ec))  // lane robust1: the way back
+    return Status::failure(read.message() + "\n前に保存した版が残っています: " + backupPath(path, 1) + "（名前の終わりを .sbr にして写すと開けます）");
+  return read;
 }
 
 }  // namespace sbr::doc

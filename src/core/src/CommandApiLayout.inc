@@ -10,14 +10,65 @@ layout::P2 layoutPoint(const GridLookup& grid, const json& p, double base) {
 
 // One coordinate: a number (mm) or a grid line's name (X lines give x, Y lines y).
 double layoutCoordinate(const GridLookup& grid, const json& v, int axis) {
-  if (v.is_number()) return v.get<double>();
-  if (!v.is_string()) throw ApiError("a room's rect takes numbers (mm) or grid line names");
-  const gp_Lin line = grid.line(v.get<std::string>());
-  return axis == 0 ? line.Location().X() : line.Location().Y();
+  return grid.coordinate(v, axis);  // lane guidefix1: a line of the other way is told, not read as 0
+}
+
+// Lane guidefix1 (docs/lanes/guide2.md 不具合 10): rectangles that touch, as one right-angled outline (an L-shaped room given
+// as the screen's rows): the cells of their lines filled, their boundary followed once round.
+std::vector<layout::P2> layoutUnion(const std::vector<std::array<double, 4>>& rects, const std::string& name) {
+  std::vector<double> xs, ys;
+  for (const auto& r : rects) xs.insert(xs.end(), {r[0], r[2]}), ys.insert(ys.end(), {r[1], r[3]});
+  for (auto* v : {&xs, &ys}) {
+    std::sort(v->begin(), v->end());
+    v->erase(std::unique(v->begin(), v->end(), [](double a, double b) { return std::abs(a - b) < 1e-3; }), v->end());
+  }
+  const int nx = static_cast<int>(xs.size()) - 1, ny = static_cast<int>(ys.size()) - 1;
+  const auto filled = [&](int i, int j) {
+    if (i < 0 || j < 0 || i >= nx || j >= ny) return false;
+    const double x = (xs[static_cast<std::size_t>(i)] + xs[static_cast<std::size_t>(i) + 1]) / 2, y = (ys[static_cast<std::size_t>(j)] + ys[static_cast<std::size_t>(j) + 1]) / 2;
+    return std::any_of(rects.begin(), rects.end(), [&](const auto& r) { return x > r[0] && x < r[2] && y > r[1] && y < r[3]; });
+  };
+  using Node = std::pair<int, int>;
+  std::map<Node, Node> next;  // the boundary, the room on its left
+  bool pinched = false;
+  const auto edge = [&](Node a, Node b) { pinched |= !next.emplace(a, b).second; };
+  for (int i = 0; i < nx; ++i)
+    for (int j = 0; j < ny; ++j) {
+      if (!filled(i, j)) continue;
+      if (!filled(i, j - 1)) edge({i, j}, {i + 1, j});
+      if (!filled(i + 1, j)) edge({i + 1, j}, {i + 1, j + 1});
+      if (!filled(i, j + 1)) edge({i + 1, j + 1}, {i, j + 1});
+      if (!filled(i - 1, j)) edge({i, j + 1}, {i, j});
+    }
+  std::vector<Node> loop;
+  if (!next.empty() && !pinched)
+    for (Node at = next.begin()->first; loop.size() <= next.size();) {
+      loop.push_back(at);
+      at = next.at(at);
+      if (at == loop.front()) break;
+    }
+  if (loop.empty() || loop.size() != next.size())
+    throw ApiError("室「" + name + "」の四角どうしが 1 つにつながっていません（辺で接するように書きます。中の抜けた形は作れません）");
+  std::vector<layout::P2> out;
+  for (std::size_t k = 0; k < loop.size(); ++k) {
+    const Node &p = loop[(k + loop.size() - 1) % loop.size()], &q = loop[k], &r = loop[(k + 1) % loop.size()];
+    if ((p.first == q.first && q.first == r.first) || (p.second == q.second && q.second == r.second)) continue;  // no corner here
+    out.push_back({xs[static_cast<std::size_t>(q.first)], ys[static_cast<std::size_t>(q.second)]});
+  }
+  return out;
 }
 
 std::vector<layout::P2> layoutOutline(const GridLookup& grid, const json& room, double base) {
   std::vector<layout::P2> out;
+  if (room.contains("rects")) {
+    if (!room.at("rects").is_array() || room.at("rects").empty()) throw ApiError("'rects' is a list of rectangles, each as 'rect'");
+    std::vector<std::array<double, 4>> rects;
+    for (const json& r : room.at("rects")) {
+      const auto one = layoutOutline(grid, json{{"rect", r}}, base);
+      rects.push_back({one[0][0], one[0][1], one[2][0], one[2][1]});
+    }
+    return layoutUnion(rects, room.value("name", std::string()));
+  }
   if (room.contains("rect")) {
     const json& r = room.at("rect");
     double x0, y0, x1, y1;
@@ -177,6 +228,14 @@ json layoutStorey(doc::Modeler& m, const json& a) {
   // Openings: on a room's side (outside, or to another room), at a point along it (default its middle).
   json openings = json::array();
   json issues = json::array();
+  // Lane houses4: the openings that do not go in, all of them in one refusal (only the first was said, and each cost a try).
+  std::vector<std::string> doNotFit;
+  const auto refuseAll = [&doNotFit] {
+    std::string all;
+    for (const std::string& one : doNotFit) all += "\n・" + one;
+    throw ApiError("壁に入らない開口が " + std::to_string(doNotFit.size()) + " つあります（全部取り消しました。何も変わっていません）：" + all);
+  };
+  const auto whole = [](double v) { return std::to_string(std::lround(v)); };
   for (std::size_t r = 0; r < regions.size(); ++r) {
     const json& room = roomsIn[r];
     if (!room.contains("openings")) continue;
@@ -203,10 +262,32 @@ json layoutStorey(doc::Modeler& m, const json& a) {
       double along = 0.0;
       const auto axisOf = [](const layout::Run& u) { return std::abs(u.a[1] - u.b[1]) < 1e-6 ? 0 : 1; };
       if (o.contains("at")) {
-        along = number(o, "at");
-        for (const layout::Run& u : runs)
-          if (along >= u.a[axisOf(u)] - 1e-6 && along <= u.b[axisOf(u)] + 1e-6) run = &u;
-        if (!run) throw ApiError("room '" + regions[r].name + "': 'at' " + std::to_string(static_cast<long long>(along)) + " is not on that side's wall");
+        // lane guidefix1 (不具合 10): a number, or the grid line it stands on ("X3" on a south / north side, "Y2" on the others)
+        std::string why;
+        std::vector<std::string> fits;  // lane houses2: the sides of the room the same place falls on (an L-shaped hall round it)
+        for (const layout::Run& u : runs) {
+          double want = 0.0;
+          try {
+            want = grid.coordinate(o.at("at"), axisOf(u));
+          } catch (const ApiError& e) {
+            why = e.what();
+            continue;
+          }
+          if (want >= u.a[axisOf(u)] - 1e-6 && want <= u.b[axisOf(u)] + 1e-6) {
+            run = &u, along = want;
+            if (std::find(fits.begin(), fits.end(), u.side) == fits.end()) fits.push_back(u.side);
+          }
+        }
+        const std::string word = o.at("at").is_string() ? o.at("at").get<std::string>() : o.at("at").dump();
+        if (fits.size() > 1) {
+          std::string names;
+          for (const std::string& k : fits) names += (names.empty() ? "" : "・") + k;
+          throw ApiError("室「" + regions[r].name + "」の開口" +
+                         (o.contains("name") && o.at("name").is_string() ? "「" + o.at("name").get<std::string>() + "」" : std::string()) +
+                         "の位置 " + word + " は、2 つ以上の辺の壁に当てはまります（" + names + "）。'side' でどの辺かを書きます");
+        }
+        if (!run)
+          throw ApiError("室「" + regions[r].name + "」の開口の位置 " + word + " は、その辺の壁の上にありません" + (why.empty() ? std::string() : "（" + why + "）"));
       } else {
         for (const layout::Run& u : runs)
           if (!run || u.length() > run->length() + 1e-6) run = &u;
@@ -215,9 +296,12 @@ json layoutStorey(doc::Modeler& m, const json& a) {
       }
       const int ax = axisOf(*run);
       if (width > 0 && (along - width / 2 < run->a[ax] - 1e-6 || along + width / 2 > run->b[ax] + 1e-6))
-        throw ApiError("room '" + regions[r].name + "': an opening " + std::to_string(static_cast<long long>(width)) +
-                       " wide at " + std::to_string(static_cast<long long>(along)) + " runs past the end of its wall (" +
-                       std::to_string(static_cast<long long>(run->a[ax])) + "〜" + std::to_string(static_cast<long long>(run->b[ax])) + ")");
+      {
+        doNotFit.push_back("室「" + regions[r].name + "」の" + (o.contains("name") && o.at("name").is_string() ? "「" + o.at("name").get<std::string>() + "」" : std::string("開口")) +
+                           (other >= 0 ? "（「" + regions[static_cast<std::size_t>(other)].name + "」への" + (door ? "戸" : "窓") + "）" : "（" + run->side + "）") + "：幅 " + whole(width) + " mm を " +
+                           (ax == 0 ? "X " : "Y ") + whole(along) + " に置くと、壁の線の端を越えます（壁は " + whole(run->a[ax]) + "〜" + whole(run->b[ax]) + "、長さ " + whole(run->length()) + " mm）");
+        continue;
+      }
       const double x = ax == 0 ? along : run->a[0], y = ax == 0 ? run->a[1] : along;
       for (const layout::P2& s : splits) {
         const double across = ax == 0 ? std::abs(s[1] - y) : std::abs(s[0] - x), at = s[ax];
@@ -228,12 +312,18 @@ json layoutStorey(doc::Modeler& m, const json& a) {
       // The same opening asked for from both rooms: once.
       bool twice = false;
       for (const json& done : openings)
-        if (std::abs(done.at("at")[0].get<double>() - x) < 1 && std::abs(done.at("at")[1].get<double>() - y) < 1) twice = true;
+        if (std::abs(done.at("at")[0].get<double>() - x) < 1 && std::abs(done.at("at")[1].get<double>() - y) < 1) {
+          // Lane guidefix1 (不具合 10): two of one room's own in one place were made one without a word.
+          if (done.at("room") == regions[r].name)
+            throw ApiError("室「" + regions[r].name + "」の同じ所に開口が 2 つあります。どちらにも位置（at、画面の表では「南 窓 1650 @X3」）を書きます");
+          twice = true;
+        }
       if (twice) continue;
       json place = {{"at", {x, y, probe}}, {"sill", sill}};
       if (width > 0) place["width"] = width;
       if (tall > 0) place["height"] = tall;
       if (sash) place["sash"] = o.at("sash");
+      else if (o.value("no_fitting", false)) place["fitting"] = json{{"type", "none"}};  // lane guidefix1 (不具合 24): said once is enough
       else place["fitting"] = o.value("fitting", json{{"type", door ? "swing_single" : "sliding_double"}});
       json row = {{"room", regions[r].name}, {"side", run->side}, {"at", {x, y}}, {"kind", kind}, {"place", place}};
       if (other >= 0) row["to"] = regions[static_cast<std::size_t>(other)].name;
@@ -242,6 +332,8 @@ json layoutStorey(doc::Modeler& m, const json& a) {
       openings.push_back(std::move(row));
     }
   }
+
+  if (!doNotFit.empty() && a.value("preview", false)) refuseAll();
 
   // Rooms: made where there is none yet (one there already is kept and its id used).
   json rooms = json::array();
@@ -309,13 +401,14 @@ json layoutStorey(doc::Modeler& m, const json& a) {
 
   // Applying: every piece through its own command, one undo step.
   CommandApi sub(m);
-  const bool nested = m.history().inGroup();
+  const int outer = m.history().groupDepth();
   m.history().beginGroup("間取りから壁・開口・室");
-  const auto step = [&](const json& command) {
+  // `of` (lane houses2): the opening the step is for, named in the refusal (with many openings, which one is it?).
+  const auto step = [&](const json& command, const std::string& of = std::string()) {
     const json r = json::parse(sub.execute(command.dump()));
     if (!r.value("ok", false)) {
-      if (!nested) m.history().abortGroup();
-      throw ApiError(command.value("command", std::string()) + ": " + r.value("error", std::string()) + "（全部取り消しました）");
+      m.history().abortTo(outer);
+      throw ApiError(command.value("command", std::string()) + (of.empty() ? "" : "「" + of + "」") + ": " + r.value("error", std::string()) + "（全部取り消しました）");
     }
     return r.value("result", json::object());
   };
@@ -345,7 +438,16 @@ json layoutStorey(doc::Modeler& m, const json& a) {
         o["host"] = keptHost, o["kept"] = keptId;
         continue;
       }
-      const json made = step({{"command", "place_openings"}, {"args", o.at("place")}});
+      const json placed = json::parse(sub.execute(json{{"command", "place_openings"}, {"args", o.at("place")}}.dump()));
+      if (!placed.value("ok", false)) {  // lane houses4: the others are tried too, then all said together
+        const bool toRoom = o.contains("to");
+        const std::string own = o.value("name", std::string()), width = o.at("place").contains("width") ? "幅 " + whole(o.at("place").at("width").get<double>()) + "、" : std::string();
+        doNotFit.push_back("室「" + o.value("room", std::string()) + "」の" + (own.empty() ? std::string("開口") : "「" + own + "」") + "（" +
+                           (toRoom ? "「" + o.at("to").get<std::string>() + "」へ" : o.value("side", std::string())) + "、" + width + "[" + whole(o.at("at")[0].get<double>()) + ", " +
+                           whole(o.at("at")[1].get<double>()) + "]）：" + placed.value("error", std::string()));
+        continue;
+      }
+      const json made = placed.value("result", json::object());
       const std::string host = made.value("host", made.value("id", std::string()));
       o["host"] = host;
       if (const auto list = m.openings(host); list && !list->empty()) o["number"] = list->size();
@@ -353,6 +455,10 @@ json layoutStorey(doc::Modeler& m, const json& a) {
         step({{"command", "set_opening_no_fitting"}, {"args", {{"host", host}, {"openings", json::array({o.at("number")})}, {"no_fitting", true}}}});
       if (made.contains("members_in_opening")) issues.push_back({{"opening", o.at("at")}, {"members_in_opening", made.at("members_in_opening")}});
       o.erase("place");
+    }
+    if (!doNotFit.empty()) {
+      m.history().abortTo(outer);
+      refuseAll();
     }
     for (std::size_t r = 0; r < regions.size(); ++r) {
       json& row = result["rooms"][r];
@@ -383,7 +489,7 @@ json layoutStorey(doc::Modeler& m, const json& a) {
       if (!info.problem.empty()) issues.push_back({{"room", regions[r].name}, {"problem", info.problem}});
     }
   } catch (...) {
-    if (!nested && m.history().inGroup()) m.history().abortGroup();
+    m.history().abortTo(outer);
     throw;
   }
   m.history().endGroup();

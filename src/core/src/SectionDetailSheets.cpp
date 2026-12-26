@@ -1,8 +1,13 @@
 // The construction set's sections (SectionDetailSheets.h).
+#include "sbr/doc/AtticVent.h"  // lane housefix2
 #include "sbr/doc/SectionDetailSheets.h"
+
+#include "GroundWork.h"
+#include "ThicknessText.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <map>
 #include <optional>
 #include <set>
@@ -20,8 +25,10 @@
 #include "sbr/doc/BuildUps.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/RoofParts.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SlopedCeiling.h"
+#include "sbr/doc/StairWork.h"
 
 namespace sbr::doc {
 namespace {
@@ -129,6 +136,8 @@ std::string namedPart(const Object& o) {
   if (kind == "roof_flashing") return "雨押え";
   if (kind == "canopy") return "庇";
   if (kind == "balcony") return "バルコニー";
+  if (kind == "foundation_damp_proof") return "防湿コンクリート（土間）";  // lane drawreview5: with its thickness where it is written
+  if (isRoofPartKind(kind)) return roofPartWord(kind);  // docs/lanes/roofparts1.md
   static const char* const words[] = {"棟換気", "換気棟", "軒裏換気", "軒換気", "軒先換気", "鼻隠し", "破風", "軒樋", "雨樋", "笠木", "広小舞", "水切り", "軒天"};
   for (const char* w : words)
     if (o.name.find(w) != std::string::npos) return w;
@@ -208,6 +217,24 @@ std::string sectionDetailTitle(const std::string& section) {
   const std::string was = "断面図", now = "断面詳細図";
   const auto at = section.rfind(was);
   return at == std::string::npos ? section + " " + now : section.substr(0, at) + now + section.substr(at + was.size());
+}
+
+std::vector<draw::View::MemberMark> cutBraceMarks(const Document& document, const gp_Ax3& frame) {
+  std::vector<draw::View::MemberMark> out;
+  for (const Object& o : document.objects()) {
+    const std::string kind = attr(o, "kind");
+    if ((kind != "brace" && kind != "panel_blocking") || o.isContainer() || o.shape.IsNull() || !document.isVisible(o.id)) continue;
+    const Outline cut = outlineOf(document, o, frame);
+    if (cut.empty() || cut.u1 - cut.u0 > 300.0) continue;  // wider: it runs along the cut
+    std::string words = kind == "brace" ? "筋かい" : "受け材";
+    if (const auto* member = std::get_if<LinearMember>(&o.recipe.base)) {
+      char size[48];
+      std::snprintf(size, sizeof size, " %g×%g", std::round(member->section.width * 10) / 10, std::round(member->section.depth * 10) / 10);
+      words += size;
+    }
+    out.push_back({gp_Pnt2d((cut.u0 + cut.u1) / 2, (cut.v0 + cut.v1) / 2), words});
+  }
+  return out;
 }
 
 std::vector<draw::View::MemberMark> sectionDetailMarks(const Document& document, const draw::View& view) {
@@ -306,7 +333,13 @@ std::vector<draw::View::MemberMark> sectionDetailMarks(const Document& document,
   std::vector<gp_Pnt2d> skirts;
   for (const Outline& o : outlines) {
     if (codes.ofObject.count(o.object->id) == 0)
-      if (const std::string name = namedPart(*o.object); !name.empty()) {
+      if (const std::string name = namedPart(*o.object); attr(*o.object, "kind") == "foundation_damp_proof") {
+        // Lane drawreview5: the stems part it: in the middle of its widest run.
+        const auto runs = o.along(false, (o.v0 + o.v1) / 2);
+        const auto widest = std::max_element(runs.begin(), runs.end(), [](const auto& a, const auto& b) { return a.second - a.first < b.second - b.first; });
+        if (widest != runs.end())
+          point((widest->first + widest->second) / 2, (o.v0 + o.v1) / 2, name + " " + thicknessText(o.v1 - o.v0));
+      } else if (!name.empty()) {
         const double u = (o.u0 + o.u1) / 2 + 0.37;
         const auto parts = o.along(true, u);
         if (!parts.empty()) point(u, (parts.back().first + parts.back().second) / 2, name);
@@ -329,6 +362,7 @@ std::vector<draw::View::MemberMark> sectionDetailMarks(const Document& document,
     if (farthest != skirts.end()) skirts = {gp_Pnt2d(*farthest)};
   }
   for (const gp_Pnt2d& p : skirts) point(p.X(), p.Y(), "水切り");
+  for (auto& brace : cutBraceMarks(document, frame)) out.push_back(std::move(brace));
   return out;
 }
 
@@ -414,6 +448,7 @@ SectionDetailDrawing sectionDetailDrawing(const Document& document, const draw::
     draw::ViewSpec spec = section;
     spec.title = out.name;
     spec.withoutSite = true;
+    spec.forWork = true;  // lane sitefix1
     spec.paperScale = spec.hatchScale = scale;
     auto view = draw::makeView(document, spec);
     if (!view) {
@@ -423,6 +458,7 @@ SectionDetailDrawing sectionDetailDrawing(const Document& document, const draw::
     out.scale = scale;
     out.view = std::move(*view);
     out.view.keyPlan = keyPlan;
+    addFoundationDepth(document, out.view);  // lane refcompare3
     out.view.members = sectionDetailMarks(document, out.view);
     // The leaders' black dots.
     for (const auto& m : out.view.members) {
@@ -435,6 +471,8 @@ SectionDetailDrawing sectionDetailDrawing(const Document& document, const draw::
       }
       out.view.items.push_back(std::move(dot));
     }
+    addSectionStairs(document, scale, out.view);  // lane sitefix3 (B-13)
+    if (const auto attic = atticVentOf(document)) out.view.calculationNotes.push_back("小屋裏換気：" + attic->words);  // lane housefix2
     if (!out.view.members.empty())
       out.view.calculationNotes.push_back("R 屋根・W 壁・FS 床の構造・FF 床の仕上げ・C 天井の記号の中身は「部位の構成表」を見ます。");
     return true;

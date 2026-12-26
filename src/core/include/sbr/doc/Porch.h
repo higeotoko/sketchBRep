@@ -92,7 +92,8 @@ struct PorchInfo {
   gp_Dir out, along;         // out from the wall; to the right seen from outside
   double behind = 0.0;       // from the face back to the wall's centre line
   double rise = 0.0;         // of each step
-  double groundZ = 0.0, topZ = 0.0;
+  double groundZ = 0.0, topZ = 0.0;  // the ground at its foot, its floor
+  double glZ = 0.0;                  // lane houses3: the design GL the drawings' 「GL+」 are from (the ground at its foot may be lower)
   double floorLevel = 0.0;   // the FL of the storey behind the door (the door's foot when unknown)
   std::string canopy;        // the canopy found over it (empty: none)
   std::vector<std::string> problems;  // what no longer matches (the door gone, the canopy gone, moved by hand)
@@ -112,6 +113,7 @@ struct PorchCount {
   ObjectId id;
   std::string name, type;
   double floorMm2 = 0.0;
+  double behind = 0.0;  // the wall's centre line they are counted from, behind its face (lane sheeteyes2)
   std::vector<std::vector<gp_Pnt>> floorParts, building;
   double buildingMm2 = 0.0;  // the cells' sum (before joining with the rest)
   std::string canopy;

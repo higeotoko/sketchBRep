@@ -1,10 +1,13 @@
 // Lane ceiling1: the reflected ceiling plan (天井伏図). See CeilingPlan.h and docs/lanes/ceiling1.md.
+#include "WorkMarks.h"
 #include "sbr/doc/CeilingPlan.h"
 
+#include <iterator>
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <regex>
@@ -28,6 +31,7 @@
 #include "sbr/doc/Mep.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/SheetNotes.h"
 #include "sbr/doc/SheetParts.h"
 #include "sbr/doc/SlopedCeiling.h"
 #include "sbr/draw/SheetCheck.h"
@@ -41,6 +45,7 @@ using draw::ViewSpec;
 
 const std::string kUnknown = "未入力";
 constexpr double kHighOnWall = 1900.0;  // mm over the floor: a device so high on a wall is by the ceiling (a vent, a hood)
+constexpr double kByWall = 250.0;      // mm: a fan or a vent this near a wall its air goes through is on it (as deviceHoleIssues)
 constexpr double kOnCeiling = 100.0;    // mm: a device this near its ceiling is on it
 
 std::string attr(const Object& o, const char* key) {
@@ -181,6 +186,11 @@ std::string storeyWords(const Document& document, const Storey& storey) {
   for (const FloorLevel& l : document.settings().levels)
     if (isFloorLevelName(l.name) && std::abs(l.elevation - storey.floor) < 1.0) return levelLabel(document, l.name);
   return {};
+}
+
+// Lane drawreview5: a ceiling's 下地 or 廻り縁; a unit bath's has none of its own (the 仕上げ表 and the 部位の構成表 say the same).
+std::string underWords(const Room& r, const std::string& given) {
+  return !given.empty() ? given : finishIsUnit(r.finish.ceiling) ? "―（製品で納める）" : kUnknown;
 }
 
 std::string placeWords(const std::string& place) {
@@ -487,17 +497,55 @@ std::vector<CeilingFitting> ceilingFittings(const Document& document, const View
         room = &r;
         break;
       }
+    // Lane housefix2: one fixed to a wall has its point on the wall's face or in it, which is no room's floor: the room it is
+    // for is on the side it faces, else the one room within 250 mm (「（室の外）」 was said of a room's air conditioner).
+    const bool offFloor = !room;
+    if (!room) {
+      std::vector<gp_Vec> ways;
+      if (const auto front = fronts.find(d.id); front != fronts.end() && front->second) ways.push_back(gp_Vec(*front->second));
+      if (d.airflow) ways.push_back(gp_Vec(*d.airflow));
+      for (const gp_Vec& way : ways)
+        for (const Room& r : rooms)
+          if (!room && r.outline.size() >= 3 && inside(r.outline, d.position.X() + way.X() * 250.0, d.position.Y() + way.Y() * 250.0)) room = &r;
+      if (!room) {
+        std::set<const Room*> beside;
+        for (const auto& [dx, dy] : {std::pair{250.0, 0.0}, std::pair{-250.0, 0.0}, std::pair{0.0, 250.0}, std::pair{0.0, -250.0}})
+          for (const Room& r : rooms)
+            if (r.outline.size() >= 3 && inside(r.outline, d.position.X() + dx, d.position.Y() + dy)) beside.insert(&r);
+        if (beside.size() == 1) room = *beside.begin();
+      }
+    }
     CeilingFitting f;
     f.id = d.id;
     f.kind = d.kind;
     f.label = labels.count(d.kind) ? labels.at(d.kind) : d.kind;
     f.note = d.note;
     f.room = room ? room->info.name : std::string();
+    // Lane drawpolish3 (例題J・K 天井の器具表「（室の外）エアコン（室内機）」): one on a wall is at the wall's face, just out of the
+    // room's outline: the room its front is to.
+    if (!room && d.kind != "ac_outdoor") {
+      std::vector<gp_Vec> ways;
+      if (const auto front = fronts.find(d.id); front != fronts.end() && front->second) ways.push_back(gp_Vec(*front->second));
+      else ways = {gp_Vec(1, 0, 0), gp_Vec(-1, 0, 0), gp_Vec(0, 1, 0), gp_Vec(0, -1, 0)};
+      std::set<std::string> found;
+      for (const gp_Vec& way : ways)
+        for (const Room& r : rooms)
+          if (r.outline.size() >= 3 && inside(r.outline, d.position.X() + way.X() * 250.0, d.position.Y() + way.Y() * 250.0)) found.insert(r.info.name);
+      if (found.size() == 1) f.room = *found.begin();
+    }
     f.position = d.position;
     f.airflow = d.airflow;
     if (const auto front = fronts.find(d.id); front != fronts.end()) f.airflow = front->second;
     f.fromFloor = d.position.Z() - storey.floor;
     const auto ceiling = room ? room->ceilingAt(d.position.X(), d.position.Y()) : std::optional<double>();
+    // Lane drawreview5: a little under a low ceiling and beside the wall its air goes through (a bath's fan at FL+2,100 under
+    // 2,200): on that wall, not on the ceiling.
+    const auto throughWall = [&](double under) {
+      if (!room || !d.airflow || under <= 1.0) return false;
+      const gp_Vec way = gp_Vec(*d.airflow) * kByWall;
+      return !inside(room->outline, d.position.X() + way.X(), d.position.Y() + way.Y()) ||
+             !inside(room->outline, d.position.X() - way.X(), d.position.Y() - way.Y());
+    };
     // What the person said goes first; then where it is; no kind is named here but the hatch (always in the ceiling).
     if (d.kind == kCeilingHatchKind || d.mount == "ceiling") {
       f.place = "ceiling";
@@ -509,7 +557,7 @@ std::vector<CeilingFitting> ceilingFittings(const Document& document, const View
       f.place.clear();  // ceiling or wall: to be given
     } else if (ceiling && d.position.Z() > *ceiling + 1.0) {
       continue;  // in the space over the ceiling
-    } else if (ceiling && *ceiling - d.position.Z() <= kOnCeiling) {
+    } else if (ceiling && *ceiling - d.position.Z() <= kOnCeiling && !(offFloor && room) && !throughWall(*ceiling - d.position.Z())) {
       f.place = "ceiling";
     } else if (f.fromFloor >= kHighOnWall) {
       f.place = "wall";
@@ -531,7 +579,6 @@ std::vector<draw::Table> ceilingPlanTables(const Document& document, const ViewS
     draw::Table t;
     t.title = "天井仕上表" + suffix;
     t.headers = {"記号", "仕上", "下地", "廻り縁", "室（天井高さ）"};
-    const auto given = [](const std::string& s) { return s.empty() ? kUnknown : s; };
     std::vector<std::pair<std::string, std::size_t>> rows;  // the symbol -> its row
     std::string bare, open;
     for (const Room& r : rooms) {
@@ -550,7 +597,7 @@ std::vector<draw::Table> ceilingPlanTables(const Document& document, const ViewS
         continue;
       }
       rows.push_back({r.code, t.rows.size()});
-      t.rows.push_back({r.code, r.finish.ceiling, given(r.finish.ceilingBase), given(r.finish.cornice), words});
+      t.rows.push_back({r.code, r.finish.ceiling, underWords(r, r.finish.ceilingBase), underWords(r, r.finish.cornice), words});
     }
     if (!bare.empty()) t.rows.push_back({"—", kUnknown, kUnknown, kUnknown, bare});
     if (!open.empty()) t.rows.push_back({"—", "天井なし", "—", "—", open});
@@ -651,7 +698,34 @@ void addCeilingPlanMarks(const Document& document, const ViewSpec& spec, View& v
   // The hole of the floor over the first storey (the stair's, a 吹抜): no ceiling there, crossed as the 床伏図 cross it.
   for (const FloorLevel& l : document.settings().levels)
     if (floorLevelStorey(l.name) == 1 && std::abs(l.elevation - storey.floor) < 1.0) {
-      for (FloorHole hole : floorHoles(document, "second_floor")) {
+      // Lane housefix1: the parts of them with no ceiling (not the corner a stair that turns does not go through); the word in
+      // the largest part.
+      struct Bare {
+        FloorHole hole;
+        bool named;
+        std::size_t of;  // which hole of the floor it is a part of
+      };
+      std::vector<Bare> parts;
+      std::size_t count = 0;
+      for (const FloorHole& hole : floorHoles(document, "second_floor")) {
+        double underside = storey.floor + 2400.0;
+        for (const Room& r : rooms)
+          if (r.outline.size() >= 3 && inside(r.outline, (hole.at[0] + hole.at[2]) / 2, (hole.at[1] + hole.at[3]) / 2))
+            if (const auto z = r.ceilingAt((hole.at[0] + hole.at[2]) / 2, (hole.at[1] + hole.at[3]) / 2)) underside = *z;
+        const auto open = holeWithoutCeiling(document, hole, underside);
+        std::size_t largest = 0;
+        const auto sizeOf = [](const std::array<double, 4>& r) { return (r[2] - r[0]) * (r[3] - r[1]); };
+        for (std::size_t i = 1; i < open.size(); ++i)
+          if (sizeOf(open[i]) > sizeOf(open[largest])) largest = i;
+        for (std::size_t i = 0; i < open.size(); ++i) parts.push_back({{open[i], hole.stair, hole.given}, i == largest, count});
+        ++count;
+      }
+      // One hole's parts side by side are one outline.
+      const auto touches = [](const std::array<double, 4>& a, const std::array<double, 4>& b) {
+        const double w = std::min(a[2], b[2]) - std::max(a[0], b[0]), h = std::min(a[3], b[3]) - std::max(a[1], b[1]);
+        return w > -1.0 && h > -1.0 && std::max(w, h) > 1.0;
+      };
+      for (auto& [hole, named, of] : parts) {
         auto& [x0, y0, x1, y1] = hole.at;
         constexpr double kReach = 250.0;  // over a wall
         const auto boxOf = [](const Room& r) {
@@ -666,6 +740,9 @@ void addCeilingPlanMarks(const Document& document, const ViewSpec& spec, View& v
           const auto b = boxOf(r);
           const bool inX = b[0] > x0 - kReach && b[2] < x1 + kReach, inY = b[1] > y0 - kReach && b[3] < y1 + kReach;
           if (b[2] < x0 + 100 || b[0] > x1 - 100 || b[3] < y0 + 100 || b[1] > y1 - 100) continue;
+          // Lane drawpolish3 (例題G 「ホール・階段」: the hall the stair is in covers the whole hole and took it away, a ceiling
+          // drawn over the stair): only a room under a part of it.
+          if (b[0] < x0 + kReach && b[2] > x1 - kReach && b[1] < y0 + kReach && b[3] > y1 - kReach) continue;
           if (inY && b[0] < x0 + kReach && b[2] > x1 - kReach) {
             if (b[1] - y0 < y1 - b[3]) y0 = b[3];
             else y1 = b[1];
@@ -692,6 +769,9 @@ void addCeilingPlanMarks(const Document& document, const ViewSpec& spec, View& v
           }
           break;
         }
+      }
+      for (const auto& [hole, named, of] : parts) {
+        const auto [x0, y0, x1, y1] = hole.at;
         if (x1 - x0 < 100 || y1 - y0 < 100) continue;
         const std::vector<gp_Pnt2d> c = uvs({gp_Pnt(x0, y0, 0), gp_Pnt(x1, y0, 0), gp_Pnt(x1, y1, 0), gp_Pnt(x0, y1, 0)});
         Item word;
@@ -702,10 +782,37 @@ void addCeilingPlanMarks(const Document& document, const ViewSpec& spec, View& v
         word.hAlign = word.vAlign = 1;
         word.points = {gp_Pnt2d((c[0].XY() + c[2].XY()) / 2)};
         bare.push_back(c);
-        std::vector<Item> drawn{loopOf(Pen::Visible, c)};
+        std::vector<Item> drawn;
+        const std::array<double, 4> own = hole.at;
+        std::vector<std::array<double, 4>> beside;
+        for (const Bare& other : parts)
+          if (&other.hole != &hole && other.of == of && touches(other.hole.at, own)) beside.push_back(other.hole.at);
+        if (beside.empty()) drawn.push_back(loopOf(Pen::Visible, c));
+        else
+          for (int side = 0; side < 4; ++side) {  // its edges, without where the part beside it goes on
+            const bool level = side % 2 == 1;     // along x (at y0 or y1)
+            const double at = own[static_cast<std::size_t>(side)];
+            std::vector<std::pair<double, double>> left{{own[level ? 0 : 1], own[level ? 2 : 3]}};
+            for (const auto& b : beside) {
+              if (b[level ? 1 : 0] > at + 1.0 || b[level ? 3 : 2] < at - 1.0) continue;
+              const double lo = b[level ? 0 : 1], hi = b[level ? 2 : 3];
+              std::vector<std::pair<double, double>> rest;
+              for (const auto& [p, q] : left) {
+                if (std::min(q, lo) - p > 1.0) rest.push_back({p, std::min(q, lo)});
+                if (q - std::max(p, hi) > 1.0) rest.push_back({std::max(p, hi), q});
+              }
+              left = std::move(rest);
+            }
+            for (const auto& [p, q] : left) {
+              const auto ends = level ? uvs({gp_Pnt(p, at, 0), gp_Pnt(q, at, 0)}) : uvs({gp_Pnt(at, p, 0), gp_Pnt(at, q, 0)});
+              drawn.push_back(segment(Pen::Visible, ends[0], ends[1]));
+            }
+          }
         for (const auto& [p, q] : {std::make_pair(c[0], c[2]), std::make_pair(c[1], c[3])})
-          for (const auto& [from, to] : draw::clearOfText(p, q, {&word}, unit, 0.8)) drawn.push_back(segment(Pen::Visible, from, to));
-        drawn.push_back(word);
+          if (beside.empty() || named)  // one cross for one hole
+            for (const auto& [from, to] : draw::clearOfText(p, q, named ? std::vector<const Item*>{&word} : std::vector<const Item*>{}, unit, 0.8))
+              drawn.push_back(segment(Pen::Visible, from, to));
+        if (named) drawn.push_back(word);
         for (Item& i : drawn) marks.push_back(i), view.items.push_back(std::move(i));
         view.symbols.insert(hole.stair ? "floor_hole_stair" : "floor_hole");
       }
@@ -849,6 +956,26 @@ void addCeilingPlanMarks(const Document& document, const ViewSpec& spec, View& v
     ceiling::addDistances(area, stops, symbolBoxes, unit, heights.dimension, view.dimensions, marks, dimensionBoxes);
   }
 
+  // Lane sitefix2 (B-8): the fittings on the walls, along them from the nearest grid line.
+  {
+    std::vector<Item> drawn = view.items;
+    drawn.insert(drawn.end(), marks.begin(), marks.end());  // and the distances' values, laid out later
+    draw::placing::Ground ground(drawn, unit);
+    const std::set<std::string> missing =
+        addWallFittingPlaces(document, spec, view, [&](const draw::placing::Chain& c, const std::vector<draw::placing::Side>& sides) {
+          auto placed = draw::placing::placeChain(c, sides, 2.5, 14.0, ground, unit, heights.dimension, [](const std::vector<Item>&) { return true; });
+          if (!placed) return false;
+          for (Item& i : *placed) {
+            ground.add(i), marks.push_back(i);
+            view.items.push_back(std::move(i));
+          }
+          return true;
+        });
+    std::string names;
+    for (const std::string& n : missing) names += (names.empty() ? "" : "・") + n;
+    if (!names.empty()) view.calculationNotes.push_back("通り芯からの位置を書く場所が無い壁付きの器具：" + names + "（平面詳細図・モデルの位置による）。");
+  }
+
   // Lane ceiling2: each finish's own pattern under it all (the lines stop at the words when the sheet is laid out), and
   // its row in the legend: its symbol and its name, with the board under it when the name alone is another's too.
   for (const Rect& b : symbolBoxes) {
@@ -877,7 +1004,7 @@ void addCeilingPlanMarks(const Document& document, const ViewSpec& spec, View& v
     for (const auto& [index, r] : finishes) {
       std::string words = r->code + "　" + r->finish.ceiling;
       if (std::any_of(finishes.begin(), finishes.end(), [&, of = r](const auto& f) { return f.second != of && f.second->finish.ceiling == of->finish.ceiling; }))
-        words += "（下地 " + (r->finish.ceilingBase.empty() ? kUnknown : r->finish.ceilingBase) + "・廻り縁 " + (r->finish.cornice.empty() ? kUnknown : r->finish.cornice) + "）";
+        words += "（下地 " + underWords(*r, r->finish.ceilingBase) + "・廻り縁 " + underWords(*r, r->finish.cornice) + "）";
       char order[8];
       std::snprintf(order, sizeof order, "%04d", std::min(index, 9998));
       view.symbols.insert(kCeilingFinishSymbol + std::string(order) + "|" + words);
@@ -979,11 +1106,18 @@ void addCeilingPlanMarks(const Document& document, const ViewSpec& spec, View& v
     view.bracingMarks.push_back(std::move(mark));
   }
 
+  {  // lane refcompare4: the lights still 案
+    const LightModel lights = lightModel(document);
+    const int storey = lights.storeyAt(spec.frame.Location().Z());
+    int n = 0;
+    for (const LightDevice& d : lightDevicesIn(document)) n += d.proposed && lightDeviceKind(d.kind)->place == "ceiling" && lights.storeyOf(d) == storey;
+    if (n > 0) view.calculationNotes.push_back(proposedDevicesNote(n));
+  }
   view.calculationNotes.push_back("天井を床に映して見た向き（平面図と同じ向き）。CH は室の床から天井までの高さ、C1・C2…は天井仕上表の記号。");
   if (std::any_of(view.symbols.begin(), view.symbols.end(), [](const std::string& k) { return k.rfind(kCeilingFinishSymbol, 0) == 0; }))
     view.calculationNotes.push_back("天井の模様は仕上の記号の見分けで、仕上材の割付ではありません。");
   if (!view.dimensions.empty())
-    view.calculationNotes.push_back("寸法は室の壁の面から器具の芯まで（mm）。壁付けの器具は FL からの高さを添えています。");
+    view.calculationNotes.push_back("天井の器具の寸法は室の壁の面から器具の芯まで、壁付けの器具は近い通り芯から芯まで（mm）。壁付けは FL からの高さを添えています。");
   if (view.symbols.count("floor_hole_stair") || view.symbols.count("floor_hole"))
     view.calculationNotes.push_back("×の所は上の階の床の開口（階段・吹抜）で、この階の天井はありません。");
   view.calculationNotes.push_back("天井下地（野縁・吊木）はモデルに無いので描いていません（割付は未入力）。");

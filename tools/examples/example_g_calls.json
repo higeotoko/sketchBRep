@@ -1365,11 +1365,11 @@
   "args": {
    "path": [
     [
-     5720,
+     6310,
      5005
     ],
     [
-     8660,
+     9040,
      5005
     ]
    ],
@@ -1989,28 +1989,6 @@
       "to": [
        13,
        0
-      ]
-     },
-     {
-      "storey": 1,
-      "from": [
-       13,
-       3
-      ],
-      "to": [
-       13,
-       4
-      ]
-     },
-     {
-      "storey": 1,
-      "from": [
-       13,
-       4
-      ],
-      "to": [
-       13,
-       3
       ]
      },
      {
@@ -3127,28 +3105,6 @@
       "storey": 1,
       "from": [
        13,
-       3
-      ],
-      "to": [
-       13,
-       4
-      ]
-     },
-     {
-      "storey": 1,
-      "from": [
-       13,
-       4
-      ],
-      "to": [
-       13,
-       3
-      ]
-     },
-     {
-      "storey": 1,
-      "from": [
-       13,
        5
       ],
       "to": [
@@ -3801,6 +3757,30 @@
   }
  },
  {
+  "tool": "set_site_markers",
+  "args": {
+   "points": [
+    {
+     "point": 1,
+     "marker": "concrete"
+    },
+    {
+     "point": 2,
+     "marker": "metal"
+    },
+    {
+     "point": 3,
+     "marker": "metal"
+    },
+    {
+     "point": 4,
+     "marker": "concrete"
+    }
+   ],
+   "source": "架空の地積測量図（例題G）"
+  }
+ },
+ {
   "tool": "set_site_north",
   "args": {
    "angle": 8,
@@ -4024,7 +4004,7 @@
     {
      "kind": "sewage_basin",
      "at": [
-      12800,
+      13800,
       10200
      ],
      "name": "No.4"
@@ -4032,7 +4012,7 @@
     {
      "kind": "sewage_basin",
      "at": [
-      12800,
+      13800,
       7000
      ],
      "name": "No.5"
@@ -4040,7 +4020,7 @@
     {
      "kind": "sewage_basin",
      "at": [
-      12800,
+      13800,
       1820
      ],
      "name": "No.6"
@@ -4059,7 +4039,47 @@
       12800,
       -1500
      ],
-     "name": "R1"
+     "name": "雨水浸透桝1"
+    },
+    {
+     "kind": "rain_basin",
+     "at": [
+      -1500,
+      -1500
+     ],
+     "name": "雨水浸透桝2"
+    },
+    {
+     "kind": "rain_basin",
+     "at": [
+      11930,
+      7800
+     ],
+     "name": "雨水浸透桝3"
+    },
+    {
+     "kind": "downspout",
+     "at": [
+      11930,
+      -100
+     ],
+     "name": "1"
+    },
+    {
+     "kind": "downspout",
+     "at": [
+      -100,
+      -100
+     ],
+     "name": "2"
+    },
+    {
+     "kind": "downspout",
+     "at": [
+      11930,
+      5560
+     ],
+     "name": "3"
     }
    ],
    "routes": [
@@ -4079,11 +4099,11 @@
        10200
       ],
       [
-       12800,
+       13800,
        10200
       ],
       [
-       12800,
+       13800,
        7000
       ],
       [
@@ -4098,11 +4118,11 @@
      "kind": "sewage",
      "points": [
       [
-       12800,
+       13800,
        1820
       ],
       [
-       12800,
+       13800,
        7000
       ]
      ],
@@ -4113,8 +4133,8 @@
      "kind": "rain",
      "points": [
       [
-       11500,
-       -300
+       11930,
+       -100
       ],
       [
        12800,
@@ -4123,8 +4143,39 @@
      ],
      "pipe": "VUφ100",
      "slope": "1/100"
+    },
+    {
+     "kind": "rain",
+     "points": [
+      [
+       -100,
+       -100
+      ],
+      [
+       -1500,
+       -1500
+      ]
+     ],
+     "pipe": "VUφ100",
+     "slope": "1/100"
+    },
+    {
+     "kind": "rain",
+     "points": [
+      [
+       11930,
+       5560
+      ],
+      [
+       11930,
+       7800
+      ]
+     ],
+     "pipe": "VUφ100",
+     "slope": "1/100"
     }
    ],
+   "rain_outlet": "敷地内浸透（雨水浸透桝 3 か所）（架空）",
    "sewers": [
     {
      "points": [
@@ -4207,7 +4258,7 @@
     "slope": 1.25,
     "width_m": 4,
     "distance_m": 20,
-    "setback_m": 3.575
+    "setback_m": 3.564
    },
    "neighbor": {
     "rise_m": 20,
@@ -4281,6 +4332,11 @@
     "form_building_above": "2",
     "form_building_below": "0",
     "form_building_other": "0",
+    "designated_coverage": "60",
+    "designated_far": "200",
+    "form_client_kana": "カクウ ケンチクヌシ",
+    "form_client_address": "横浜市港北区架空町4番5",
+    "use_district": "residential_1",
     "source": "架空の登記事項証明書・都市計画図（例題G）",
     "form_supervisor_name": "架空 監理者G",
     "form_supervisor_grade": "second",
@@ -4300,6 +4356,15 @@
     {
      "kind": "ventilation",
      "name": "第3種換気（架空）",
+     "count": 2,
+     "model": "架空の品番（例題）",
+     "value": "比消費電力 0.3 W/(m3/h)",
+     "source": "架空（通し確認用の例題G）（品番も架空の品番（例題））"
+    },
+    {
+     "kind": "ventilation",
+     "name": "浴室換気扇（架空）",
+     "count": 1,
      "model": "架空の品番（例題）",
      "value": "比消費電力 0.3 W/(m3/h)",
      "source": "架空（通し確認用の例題G）（品番も架空の品番（例題））"
@@ -4538,7 +4603,7 @@
    "kind": "cooking_appliance",
    "position": [
     400,
-    4550,
+    4680,
     1450
    ],
    "note": "ガスこんろ 都市ガス 10.78kW（架空）"
@@ -4559,7 +4624,7 @@
    "kind": "range_hood",
    "position": [
     250,
-    4550,
+    4680,
     2700
    ],
    "airflow": [
@@ -4575,7 +4640,7 @@
   "args": {
    "id": "$hood.id",
    "hood": "i",
-   "flow_m3h": 400,
+   "flow_m3h": 450,
    "flow_source": "架空のレンジフードの製品資料（静圧－風量。例題G）"
   }
  },
@@ -4584,7 +4649,7 @@
   "args": {
    "kind": "supply_vent",
    "position": [
-    5005,
+    5125,
     150,
     2700
    ],
@@ -4600,7 +4665,7 @@
   "args": {
    "kind": "supply_vent",
    "position": [
-    8645,
+    8525,
     150,
     2700
    ],
@@ -4617,7 +4682,7 @@
    "kind": "supply_vent",
    "position": [
     150,
-    6370,
+    5800,
     2700
    ],
    "airflow": [
@@ -4632,7 +4697,7 @@
   "args": {
    "kind": "supply_vent",
    "position": [
-    5915,
+    5775,
     150,
     5600
    ],
@@ -4649,7 +4714,7 @@
    "kind": "supply_vent",
    "position": [
     11680,
-    2500,
+    2415,
     5600
    ],
    "airflow": [
@@ -4664,7 +4729,7 @@
   "args": {
    "kind": "exhaust_fan",
    "position": [
-    3640,
+    3070,
     8950,
     2700
    ],
@@ -4680,7 +4745,7 @@
   "args": {
    "kind": "exhaust_fan",
    "position": [
-    10010,
+    11235,
     5310,
     5600
    ],
@@ -4688,7 +4753,32 @@
     0,
     1
    ],
-   "note": "100φ FL+2100"
+   "note": "24h 100φ 60 m³/h FL+2100"
+  }
+ },
+ {
+  "tool": "place_device",
+  "args": {
+   "kind": "exhaust_fan",
+   "position": [
+    150,
+    1525,
+    2700
+   ],
+   "airflow": [
+    -1,
+    0
+   ],
+   "note": "24h 100φ 120 m³/h FL+2100"
+  },
+  "save": "fan24"
+ },
+ {
+  "tool": "change_device",
+  "args": {
+   "id": "$fan24.id",
+   "flow_m3h": 120,
+   "flow_source": "架空の換気扇の製品資料（静圧－風量。例題G）"
   }
  },
  {
@@ -4787,7 +4877,7 @@
    "kind": "floor_hatch",
    "position": [
     6825,
-    3640,
+    3295,
     600
    ]
   }
@@ -4911,7 +5001,7 @@
   "args": {
    "kind": "distribution_board",
    "position": [
-    9100,
+    9170,
     5300,
     2400
    ],
@@ -4923,8 +5013,8 @@
   "args": {
    "kind": "vent_pipe",
    "position": [
-    5000,
-    9000,
+    4550,
+    7508,
     600
    ],
    "note": "VP50（架空）"
@@ -4935,8 +5025,8 @@
   "args": {
    "kind": "vent_pipe",
    "position": [
-    11600,
-    2900,
+    11830,
+    2503,
     600
    ],
    "note": "VP50（架空）"
@@ -4959,8 +5049,8 @@
   "args": {
    "kind": "gas_cock",
    "position": [
-    500,
-    4150,
+    200,
+    4960,
     1200
    ]
   }
@@ -5215,8 +5305,8 @@
       "name": "1階",
       "area_m2": 81.15,
       "weight_kn": 240,
-      "wind_x_m2": 30,
-      "wind_y_m2": 40,
+      "wind_x_m2": 39.5,
+      "wind_y_m2": 50.61,
       "walls_complete": true,
       "plan": {
        "x": [
@@ -5235,8 +5325,8 @@
       "name": "2階",
       "area_m2": 34.78,
       "weight_kn": 85,
-      "wind_x_m2": 13,
-      "wind_y_m2": 15,
+      "wind_x_m2": 12.39,
+      "wind_y_m2": 18.38,
       "walls_complete": true,
       "plan": {
        "x": [
@@ -5530,22 +5620,6 @@
       "spec": "brace_cross_45x90",
       "start": [
        11830,
-       2730
-      ],
-      "end": [
-       11830,
-       3640
-      ],
-      "height_mm": 2700,
-      "verified": true
-     },
-     {
-      "id": "w19",
-      "floor": "1",
-      "direction": "Y",
-      "spec": "brace_cross_45x90",
-      "start": [
-       11830,
        4550
       ],
       "end": [
@@ -5556,7 +5630,7 @@
       "verified": true
      },
      {
-      "id": "w20",
+      "id": "w19",
       "floor": "1",
       "direction": "Y",
       "spec": "brace_cross_45x90",
@@ -5572,7 +5646,7 @@
       "verified": true
      },
      {
-      "id": "w21",
+      "id": "w20",
       "floor": "1",
       "direction": "Y",
       "spec": "brace_cross_45x90",
@@ -5588,7 +5662,7 @@
       "verified": true
      },
      {
-      "id": "w22",
+      "id": "w21",
       "floor": "1",
       "direction": "Y",
       "spec": "brace_cross_45x90",
@@ -5604,7 +5678,7 @@
       "verified": true
      },
      {
-      "id": "w23",
+      "id": "w22",
       "floor": "1",
       "direction": "Y",
       "spec": "brace_cross_45x90",
@@ -5615,6 +5689,22 @@
       "end": [
        5460,
        5460
+      ],
+      "height_mm": 2700,
+      "verified": true
+     },
+     {
+      "id": "w23",
+      "floor": "1",
+      "direction": "Y",
+      "spec": "brace_cross_45x90",
+      "start": [
+       9100,
+       0
+      ],
+      "end": [
+       9100,
+       910
       ],
       "height_mm": 2700,
       "verified": true
@@ -5626,22 +5716,6 @@
       "spec": "brace_cross_45x90",
       "start": [
        9100,
-       0
-      ],
-      "end": [
-       9100,
-       910
-      ],
-      "height_mm": 2700,
-      "verified": true
-     },
-     {
-      "id": "w25",
-      "floor": "1",
-      "direction": "Y",
-      "spec": "brace_cross_45x90",
-      "start": [
-       9100,
        4550
       ],
       "end": [
@@ -5652,7 +5726,7 @@
       "verified": true
      },
      {
-      "id": "w26",
+      "id": "w25",
       "floor": "1",
       "direction": "X",
       "spec": "brace_cross_45x90",
@@ -5668,7 +5742,7 @@
       "verified": true
      },
      {
-      "id": "w27",
+      "id": "w26",
       "floor": "1",
       "direction": "X",
       "spec": "brace_cross_45x90",
@@ -5684,7 +5758,7 @@
       "verified": true
      },
      {
-      "id": "w28",
+      "id": "w27",
       "floor": "1",
       "direction": "X",
       "spec": "brace_cross_45x90",
@@ -5700,7 +5774,7 @@
       "verified": true
      },
      {
-      "id": "w29",
+      "id": "w28",
       "floor": "1",
       "direction": "Y",
       "spec": "brace_cross_45x90",
@@ -5716,7 +5790,7 @@
       "verified": true
      },
      {
-      "id": "w30",
+      "id": "w29",
       "floor": "2",
       "direction": "X",
       "spec": "brace_cross_45x90",
@@ -5726,6 +5800,22 @@
       ],
       "end": [
        6370,
+       0
+      ],
+      "height_mm": 2550,
+      "verified": true
+     },
+     {
+      "id": "w30",
+      "floor": "2",
+      "direction": "X",
+      "spec": "brace_cross_45x90",
+      "start": [
+       8190,
+       0
+      ],
+      "end": [
+       9100,
        0
       ],
       "height_mm": 2550,
@@ -5737,11 +5827,11 @@
       "direction": "X",
       "spec": "brace_cross_45x90",
       "start": [
-       8190,
+       10920,
        0
       ],
       "end": [
-       9100,
+       11830,
        0
       ],
       "height_mm": 2550,
@@ -5753,22 +5843,6 @@
       "direction": "X",
       "spec": "brace_cross_45x90",
       "start": [
-       10920,
-       0
-      ],
-      "end": [
-       11830,
-       0
-      ],
-      "height_mm": 2550,
-      "verified": true
-     },
-     {
-      "id": "w33",
-      "floor": "2",
-      "direction": "X",
-      "spec": "brace_cross_45x90",
-      "start": [
        5460,
        5460
       ],
@@ -5780,7 +5854,7 @@
       "verified": true
      },
      {
-      "id": "w34",
+      "id": "w33",
       "floor": "2",
       "direction": "X",
       "spec": "brace_cross_45x90",
@@ -5796,7 +5870,7 @@
       "verified": true
      },
      {
-      "id": "w35",
+      "id": "w34",
       "floor": "2",
       "direction": "X",
       "spec": "brace_cross_45x90",
@@ -5812,7 +5886,7 @@
       "verified": true
      },
      {
-      "id": "w36",
+      "id": "w35",
       "floor": "2",
       "direction": "Y",
       "spec": "brace_cross_45x90",
@@ -5823,6 +5897,22 @@
       "end": [
        5460,
        910
+      ],
+      "height_mm": 2550,
+      "verified": true
+     },
+     {
+      "id": "w36",
+      "floor": "2",
+      "direction": "Y",
+      "spec": "brace_cross_45x90",
+      "start": [
+       5460,
+       2730
+      ],
+      "end": [
+       5460,
+       3640
       ],
       "height_mm": 2550,
       "verified": true
@@ -5834,22 +5924,6 @@
       "spec": "brace_cross_45x90",
       "start": [
        5460,
-       2730
-      ],
-      "end": [
-       5460,
-       3640
-      ],
-      "height_mm": 2550,
-      "verified": true
-     },
-     {
-      "id": "w38",
-      "floor": "2",
-      "direction": "Y",
-      "spec": "brace_cross_45x90",
-      "start": [
-       5460,
        4550
       ],
       "end": [
@@ -5860,7 +5934,7 @@
       "verified": true
      },
      {
-      "id": "w39",
+      "id": "w38",
       "floor": "2",
       "direction": "Y",
       "spec": "brace_cross_45x90",
@@ -5876,7 +5950,7 @@
       "verified": true
      },
      {
-      "id": "w40",
+      "id": "w39",
       "floor": "2",
       "direction": "Y",
       "spec": "brace_cross_45x90",
@@ -5892,7 +5966,7 @@
       "verified": true
      },
      {
-      "id": "w41",
+      "id": "w40",
       "floor": "2",
       "direction": "Y",
       "spec": "brace_cross_45x90",
@@ -5908,7 +5982,7 @@
       "verified": true
      },
      {
-      "id": "w42",
+      "id": "w41",
       "floor": "2",
       "direction": "Y",
       "spec": "brace_cross_45x90",
@@ -5924,7 +5998,7 @@
       "verified": true
      },
      {
-      "id": "w43",
+      "id": "w42",
       "floor": "2",
       "direction": "Y",
       "spec": "brace_cross_45x90",
@@ -5940,7 +6014,7 @@
       "verified": true
      },
      {
-      "id": "w44",
+      "id": "w43",
       "floor": "2",
       "direction": "X",
       "spec": "brace_cross_45x90",
@@ -5956,7 +6030,7 @@
       "verified": true
      },
      {
-      "id": "w45",
+      "id": "w44",
       "floor": "2",
       "direction": "X",
       "spec": "brace_cross_45x90",
@@ -6035,7 +6109,7 @@
     "passages": [
      {
       "at": [
-       7280,
+       6825.0,
        2730
       ],
       "reinforcement": {
@@ -6088,7 +6162,7 @@
     "passages": [
      {
       "at": [
-       7280,
+       6825.0,
        2730
       ],
       "reinforcement": {
@@ -6291,7 +6365,8 @@
     ]
    ],
    "floor_offset": -180,
-   "thickness": 150
+   "thickness": 150,
+   "finish": "300角タイル（架空）"
   },
   "save": "doma"
  },

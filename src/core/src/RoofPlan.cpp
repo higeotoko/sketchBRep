@@ -1,4 +1,6 @@
 // 屋根伏図 (RoofPlan.h).
+#include "MarkPlacing.h"
+#include "sbr/doc/HouseWords.h"  // lane housefix2
 #include "sbr/doc/RoofPlan.h"
 
 #include <algorithm>
@@ -26,11 +28,13 @@
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Wire.hxx>
 #include <gp_Pln.hxx>
+#include <nlohmann/json.hpp>
 
 #include "sbr/doc/BuildUps.h"
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DrawingStyle.h"
 #include "sbr/doc/Modeler.h"
+#include "sbr/doc/RoofParts.h"
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/SiteDrainage.h"
 #include "sbr/draw/SheetCheck.h"
@@ -198,7 +202,33 @@ void joinRuns(std::vector<Line>& lines) {
   }
 }
 
-Roofs roofsOf(const Document& document) {
+// The plans of the openings cut in a roof for its skylights (RoofParts.h), in the world.
+std::vector<Loop> openingsOf(const Document& document, const Object& o) {
+  std::vector<Loop> out;
+  const auto kept = o.attributes.find(kRoofOpenings);
+  if (kept == o.attributes.end()) return out;
+  const nlohmann::json all = nlohmann::json::parse(kept->second, nullptr, false);
+  if (!all.is_array()) return out;
+  const gp_Trsf world = document.worldTransform(o);
+  for (const auto& one : all) {
+    Loop loop;
+    for (const auto& p : one) {
+      const gp_Pnt q = gp_Pnt(p.at(0).get<double>(), p.at(1).get<double>(), p.at(2).get<double>()).Transformed(world);
+      loop.push_back(gp_XY(q.X(), q.Y()));
+    }
+    if (loop.size() > 2) out.push_back(std::move(loop));
+  }
+  return out;
+}
+bool onLoop(const Loop& loop, const gp_XY& p) {
+  for (std::size_t i = 0; i < loop.size(); ++i) {
+    const gp_XY &a = loop[i], &b = loop[(i + 1) % loop.size()];
+    if (onSegment(p, gp_Pnt(a.X(), a.Y(), 0), gp_Pnt(b.X(), b.Y(), 0), 1.0)) return true;
+  }
+  return false;
+}
+
+Roofs roofsOf(const Document& document, const ObjectId& always = {}) {
   Roofs out;
   struct End {  // a side of a slope that no other slope of its roof shares
     std::size_t slope;
@@ -207,7 +237,7 @@ Roofs roofsOf(const Document& document) {
   };
   std::vector<End> ends;
   for (const Object& o : document.objects()) {
-    if (!isRoof(document, o)) continue;
+    if (!isRoof(document, o) && (always.empty() || o.id != always || o.shape.IsNull())) continue;
     Roof roof;
     roof.object = &o;
     roof.canopy = kindOf(o) == "canopy";
@@ -215,14 +245,24 @@ Roofs roofsOf(const Document& document) {
     if (const auto spec = Modeler::roofSpecIn(document, o.id)) roof.spec = *spec;
     const std::size_t index = out.roofs.size();
     out.roofs.push_back(roof);
+    const std::vector<Loop> openings = openingsOf(document, o);  // docs/lanes/roofparts1.md
     TopTools_IndexedDataMapOfShapeListOfShape facesOf;
     const TopoDS_Shape shape = document.worldShape(o);  // once: a moved roof's faces are not the same ones asked for again
     TopExp::MapShapesAndAncestors(shape, TopAbs_EDGE, TopAbs_FACE, facesOf);
     std::vector<std::pair<TopoDS_Face, std::size_t>> upper;
     for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) {
       const TopoDS_Face face = TopoDS::Face(f.Current());
+      if (!openings.empty() && roofOpeningSide(o, face, document.worldTransform(o))) continue;
       if (auto s = slopeOf(face, out.curved)) {
         s->roof = index;
+        for (std::size_t i = 1; i < s->loops.size() && !openings.empty();) {
+          const Loop& loop = s->loops[i];
+          const bool cut = std::any_of(openings.begin(), openings.end(), [&](const Loop& opening) {
+            return std::all_of(loop.begin(), loop.end(), [&](const gp_XY& p) { return onLoop(opening, p); });
+          });
+          if (cut) s->loops.erase(s->loops.begin() + static_cast<std::ptrdiff_t>(i));
+          else ++i;
+        }
         s->group = out.slopes.size();
         upper.emplace_back(face, out.slopes.size());
         out.slopes.push_back(std::move(*s));
@@ -245,6 +285,7 @@ Roofs roofsOf(const Document& document) {
         const Slope& s = out.slopes[mine.front()];
         if (s.covers(mid + away * 0.5)) away.Reverse();
         if (mine.size() == 1) {
+          if (std::any_of(openings.begin(), openings.end(), [&](const Loop& opening) { return onLoop(opening, mid); })) continue;
           ends.push_back({mine.front(), a, b, away});
           continue;
         }
@@ -357,6 +398,14 @@ const char* roofLineWord(RoofLineKind kind) {
 }
 
 std::vector<RoofLine> roofLines(const Document& document) { return piecesOf(roofsOf(document)); }
+
+RoofReading roofReading(const Document& document, const ObjectId& always) {
+  const Roofs all = roofsOf(document, always);
+  RoofReading out;
+  out.lines = piecesOf(all);
+  for (const Slope& s : all.slopes) out.slopes.push_back({all.roofs[s.roof].object->id, s.loops, s.a, s.b, s.c});
+  return out;
+}
 
 std::vector<std::pair<gp_Pnt, gp_Pnt>> outerWallLines(const Document& document) {
   std::vector<double> floors;
@@ -568,6 +617,81 @@ Result<draw::View> roofPlanView(const Document& document, draw::View view) {
     }
   }
 
+  // The parts on the roofs (RoofParts.h, docs/lanes/roofparts1.md): each kind by its own line, named once a roof and size.
+  std::set<std::string> partKinds;
+  std::string partsLost;
+  {
+    std::map<std::pair<ObjectId, std::string>, std::pair<gp_Pnt2d, int>> labels;  // by roof and words: where, how many
+    std::vector<std::pair<ObjectId, std::string>> order;
+    for (const PlacedRoofPart& p : roofParts(document)) {
+      const std::string& kind = p.spec.kind;
+      if (!p.lost.empty()) {
+        partsLost += (partsLost.empty() ? "" : "・") + p.name;
+        continue;
+      }
+      partKinds.insert(kind);
+      if (kind == "downspout" && p.ground) continue;  // (with the site's, below)
+      gp_Pnt2d name;
+      double longest = -1;
+      for (const PlacedRoofPart::Plan& run : p.plan) {
+        if (kind == "downspout" && !run.closed) continue;
+        Item i;
+        i.kind = run.closed ? Item::Kind::Polyline : Item::Kind::Line;
+        i.pen = Pen::Visible;
+        i.closed = run.closed;
+        for (const gp_Pnt& q : run.points) i.points.push_back(at(q));
+        i.width = kind == "roof_gutter" ? 0.13 : kind == "snow_guard" ? 0.3 : 0.25;
+        if (kind == "snow_guard") i.dash = 1;
+        i.legend = kind == "downspout" ? "竪樋（下の屋根へ）" : roofPartWord(kind);
+        const std::string legend = i.legend;
+        const double l = i.points[0].Distance(i.points[1]);
+        // A leader's foot: on the line (a rectangle's: its longest side; a skylight: its middle).
+        if (l > longest) longest = l, name = gp_Pnt2d(i.points[0].XY() * 0.7 + i.points[1].XY() * 0.3);
+        if (kind == "skylight") {
+          name = gp_Pnt2d((i.points[0].XY() + i.points[2].XY()) / 2);
+          for (std::size_t k = 0; k < 2; ++k) {  // an opening: crossed
+            Item x = segment(Pen::Visible, i.points[k], i.points[k + 2]);
+            x.width = 0.13;
+            x.legend = legend;
+            put(std::move(x));
+          }
+        }
+        // Under a higher roof: dashed there, as the roof's own lines are.
+        Roofs sides;
+        sides.roofs = all.roofs;
+        sides.slopes = all.slopes;
+        const std::size_t on = static_cast<std::size_t>(
+            std::find_if(all.roofs.begin(), all.roofs.end(), [&](const Roof& r) { return r.object->id == p.roof; }) - all.roofs.begin());
+        for (std::size_t k = 0; on < all.roofs.size() && k + (run.closed ? 0 : 1) < run.points.size(); ++k)
+          sides.lines.push_back({RoofLineKind::Edge, on, run.points[k], run.points[(k + 1) % run.points.size()]});
+        const std::vector<RoofLine> pieces = piecesOf(sides);
+        if (std::any_of(pieces.begin(), pieces.end(), [](const RoofLine& l) { return l.covered; })) {
+          for (const RoofLine& l : pieces) {
+            Item one = segment(l.covered ? Pen::Hidden : Pen::Visible, at(l.a), at(l.b));
+            one.width = i.width;
+            one.dash = i.dash;
+            one.legend = l.covered ? "上の屋根の下になる所" : legend;
+            if (l.covered) one.dash = 2;
+            put(std::move(one));
+          }
+          continue;
+        }
+        put(std::move(i));
+      }
+      if (longest < 0) continue;
+      const std::string text = std::string(roofPartWord(kind)) + (p.spec.mark.empty() ? "" : " " + p.spec.mark) + "　" +
+                               (kind == "roof_gutter" ? p.words().substr(0, p.words().find("・長さ")) + (p.spec.product.empty() ? "" : "・" + p.spec.product)
+                                                      : p.words());
+      const auto key = std::make_pair(p.roof, text);
+      if (const auto known = labels.find(key); known != labels.end()) ++known->second.second;
+      else labels[key] = {name, 1}, order.push_back(key);
+    }
+    for (const auto& key : order) {
+      const auto& [where, count] = labels[key];
+      view.bracingMarks.push_back({where, key.second + (count > 1 && key.second.rfind("トップライト", 0) == 0 ? "（" + std::to_string(count) + " か所）" : ""), heights.mark});
+    }
+  }
+
   // The 竪樋 the site's drainage has, as the site plan marks them.
   int downspouts = 0;
   for (const DrainagePoint& d : siteDrainageOf(document).points) {
@@ -581,7 +705,7 @@ Result<draw::View> roofPlanView(const Document& document, draw::View view) {
     box.points = {c.Translated(gp_Vec2d(-h, -h)), c.Translated(gp_Vec2d(h, -h)), c.Translated(gp_Vec2d(h, h)), c.Translated(gp_Vec2d(-h, h))};
     box.legend = "竪樋の位置";
     put(std::move(box));
-    view.bracingMarks.push_back({c.Translated(gp_Vec2d(3 * h, 2 * h)), "竪樋" + (d.name.empty() ? "" : " " + d.name) + (d.note.empty() ? "" : " " + d.note), heights.mark});
+    view.bracingMarks.push_back(draw::View::BracingMark::led(c.Translated(gp_Vec2d(3 * h, 2 * h)), c, "竪樋" + (d.name.empty() ? "" : " " + d.name) + (d.note.empty() ? "" : " " + d.note), heights.mark));
     ++downspouts;
   }
 
@@ -628,6 +752,7 @@ Result<draw::View> roofPlanView(const Document& document, draw::View view) {
     return true;
   };
   std::set<std::size_t> named;
+  bool canopyMeasured = false;  // lane sitefix2
   std::string bare;
   const auto wide = [&](const std::string& text, double height) {  // half the words' width on the model
     double n = 0;
@@ -653,11 +778,12 @@ Result<draw::View> roofPlanView(const Document& document, draw::View view) {
         placed = true;
         break;
       }
-      if (!placed) view.bracingMarks.push_back({uv(s.places.front().X(), s.places.front().Y()), text, height});
+      if (!placed) view.bracingMarks.push_back({uv(s.places.front().X(), s.places.front().Y()), text, height}), view.bracingMarks.back().area = true;  // lane drawpolish1: a roof's name
     }
     const double pitch = std::hypot(slope.a, slope.b);
     if (pitch < kLevel) {
       view.bracingMarks.push_back({uv(s.places.front().X(), s.places.front().Y()), "水平", heights.dimension});
+      view.bracingMarks.back().area = true;
       continue;
     }
     char text[32];
@@ -694,6 +820,37 @@ Result<draw::View> roofPlanView(const Document& document, draw::View view) {
     }
     if (!placed) view.bracingMarks.push_back({uv(s.places.front().X(), s.places.front().Y()), text, heights.dimension});
   }
+
+  // Lane sitefix2 (B-15): a canopy's depth from the wall's face and its width (from the nearest grid line).
+  std::string unplaced;
+  for (const Roof& roof : all.roofs) {
+    if (!roof.canopy) continue;
+    const auto stored = roof.object->attributes.find("canopy");
+    const auto c = stored == roof.object->attributes.end() ? nlohmann::json() : nlohmann::json::parse(stored->second, nullptr, false);
+    const auto face = c.is_object() ? c.value("face", std::vector<double>{}) : std::vector<double>{};
+    const auto out = c.is_object() ? c.value("out", std::vector<double>{}) : std::vector<double>{};
+    if (face.size() < 2 || out.size() < 2) continue;
+    const double depth = c.value("depth", 0.0), width = c.value("width", 0.0);
+    const gp_Pnt2d f = uv(face[0], face[1]);
+    const gp_Vec2d d(f, uv(face[0] + out[0], face[1] + out[1]));
+    if (depth <= 0 || width <= 0 || d.Magnitude() < 1e-9) continue;
+    const gp_Vec2d o = d.Normalized(), w(-o.Y(), o.X());
+    draw::placing::Ground ground(view.items, unit);
+    const auto anywhere = [](const std::vector<Item>&) { return true; };
+    const auto put2 = [&](const draw::placing::Chain& chain, const std::vector<draw::placing::Side>& sides, double from, double to) {
+      auto placed = draw::placing::placeChain(chain, sides, from, to, ground, unit, heights.dimension, anywhere);
+      if (!placed) return false;
+      for (Item& i : *placed) ground.add(i), put(std::move(i));
+      return true;
+    };
+    // its depth across it, near one end; its width along its outer edge, inside it
+    const bool deep = put2({f, o, w, {0.0, depth}}, {{width / 2, -1.0}, {-width / 2, 1.0}}, 1.5, std::max(3.0, width / unit - 1.5));
+    const bool broad = put2({f, w, -o, {-width / 2, width / 2}}, {{-depth, 1.0}, {0.0, -1.0}}, 1.5, std::max(3.0, depth / unit - 1.5));
+    if (!deep || !broad)
+      unplaced += (unplaced.empty() ? "" : "・") + std::string("出 ") + draw::placing::thousands(depth) + " 幅 " + draw::placing::thousands(width);
+    canopyMeasured = true;
+  }
+  if (!unplaced.empty()) view.calculationNotes.push_back("寸法を書く場所が無い庇：" + unplaced + "。");
 
   // The lines' names, along them.
   std::set<std::pair<std::string, RoofLineKind>> told;
@@ -753,12 +910,23 @@ Result<draw::View> roofPlanView(const Document& document, draw::View view) {
 
   auto& notes = view.calculationNotes;
   notes.push_back("屋根を上から見た図です。棟・谷・軒先などの線と勾配は、屋根の形から取っています。R1・R2…は部位の構成表の記号です。");
-  if (measured) notes.push_back("軒・けらばの出は、屋根を受ける線（壁や桁の芯）から先までの水平の長さ（mm）です。");
+  if (measured) {
+    const auto lines = roofLines(document);
+    const bool verge = std::any_of(lines.begin(), lines.end(), [](const RoofLine& l) { return l.kind == RoofLineKind::Verge; });
+    notes.push_back(std::string(verge ? "軒・けらば" : "軒") + "の出は、屋根を受ける線（壁や桁の芯）から先までの水平の長さ（mm）です。");
+  }
+  if (canopyMeasured) notes.push_back("庇の出は、外壁の外面から先までの水平の長さ（mm）です。");
   if (walls.empty()) notes.push_back("壁で囲まれた形が無いので、外壁の線はありません。");
   if (unread) notes.push_back("形を直接直した屋根は、元の寸法が残っていないので出の寸法がありません。");
   if (all.curved) notes.push_back("曲がった面の屋根は、勾配を書いていません。");
   if (!bare.empty()) notes.push_back("構成が未入力で、記号の無い屋根：" + bare + "。");
-  notes.push_back(std::string("モデルに無いので描いていない物：軒樋・雪止め・トップライト・換気棟") + (downspouts ? "" : "・竪樋（位置は配置図の排水の入力で入ります）") + "。");
+  // What the model does not hold (docs/lanes/roofparts1.md: a part placed on a roof leaves this list).
+  std::string absent;
+  for (const char* kind : {"roof_gutter", "snow_guard", "skylight", "ridge_vent"})
+    if (!partKinds.count(kind)) absent += std::string(absent.empty() ? "" : "・") + roofPartWord(kind);
+  if (!downspouts && !partKinds.count("downspout")) absent += std::string(absent.empty() ? "" : "・") + "竪樋（位置は配置図の排水の入力で入ります）";
+  if (!absent.empty()) notes.push_back("モデルに無いので描いていない物：" + absent + "。");
+  if (!partsLost.empty()) notes.push_back("屋根を変えて付く所が無くなり、描いていない部品：" + partsLost + "（置き直すか、消してください）。");
   return view;
 }
 }  // namespace sbr::doc

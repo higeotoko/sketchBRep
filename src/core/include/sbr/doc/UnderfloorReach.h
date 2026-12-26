@@ -1,0 +1,38 @@
+#pragma once
+// Lane sitefix3 (docs/lanes/sitefix3.md; review8 B-12): where a person can go under the lowest floor. The parts of the
+// underfloor (床下の区画) are read from the foundation as it is built in the model: its stems' plan with the 人通口 open, less
+// the earth floors (土間). A part is reached when a 床下点検口 is in it. Nothing is added here; the passages that join the
+// parts are generate_foundation's (passages_auto).
+
+#include <string>
+#include <vector>
+
+#include <gp_Pnt.hxx>
+
+#include "sbr/doc/Object.h"
+
+namespace sbr::doc {
+class Document;
+
+struct UnderfloorPart {
+  double areaMm2 = 0;
+  gp_Pnt at;                       // a point well inside it
+  std::vector<std::string> rooms;  // the rooms over it, the largest share first
+  std::vector<ObjectId> roomIds;
+  int hatches = 0;                 // the 床下点検口 in it
+  bool dug = false;                // under a floor let down with the foundation dug (lane refbuild6fix)
+};
+struct UnderfloorReach {
+  std::vector<UnderfloorPart> parts;  // the largest first; empty without stems that close (piers, no foundation)
+  int hatches = 0;                    // over all the parts
+  // Lane refbuild6fix: would the foundation made again join all the parts that are not dug? Not where its passages could not the
+  // last time (a place dug down in the way, no room on the stems), nor with passages_auto off.
+  bool remakingJoins = true;
+  // The 人通口 (their places given by a person) round a place dug down whose hole, at the usual height, comes out beside or over
+  // the floor let down there, in whole or in part: not the height it was given, so shut here.
+  int overLowered = 0;
+};
+UnderfloorReach underfloorReach(const Document& document);
+// The parts nobody gets into: those without a 床下点検口; with none in the house, all but the largest one not dug.
+std::vector<UnderfloorPart> underfloorUnreached(const UnderfloorReach& under);
+}  // namespace sbr::doc

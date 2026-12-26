@@ -164,9 +164,9 @@ inline void add(Hasher& h, const std::shared_ptr<const std::vector<unsigned char
 
 inline void add(Hasher& h, const Item& x) {
   const auto& [kind, pen, points, closed, holes, centre, radius, start, sweep, text, height, angle, hAlign, vAlign, imageWidth,
-               imageHeight, rgba, labelKey, labelAnchor, labelLine, byHand, rgb, width, dash, legend, aside] = x;
+               imageHeight, rgba, labelKey, labelAnchor, labelLine, byHand, rgb, width, dash, legend, leaderTip, aside] = x;
   addAll(h, kind, pen, points, closed, holes, centre, radius, start, sweep, text, height, angle, hAlign, vAlign, imageWidth,
-         imageHeight, rgba, labelKey, labelAnchor, labelLine, byHand, rgb, width, dash, legend, aside);
+         imageHeight, rgba, labelKey, labelAnchor, labelLine, byHand, rgb, width, dash, legend, leaderTip, aside);
 }
 inline void add(Hasher& h, const GridMark& x) {
   const auto& [name, family, point, direction, inPlan] = x;
@@ -198,25 +198,27 @@ inline void add(Hasher& h, const ViewSpec::CutMark& x) {
 }
 inline void add(Hasher& h, const ViewSpec& x) {
   const auto& [kind, frame, hidden, fill, grid, levels, annotations, title, depth, sectionDepth, window, tags, excludeTags,
-               heightDims, wallsBelow, roadSlant, heightEnvelope, within, includeHidden, memberLabels, framingPreset, pilePlan,
+               heightDims, wallsBelow, roadSlant, heightEnvelope, heightEnvelopeAbove, within, includeHidden, memberLabels, framingPreset, pilePlan,
                bracingFloor, columnJoints, insulation, paperScale, cutMarks, hatchScale, layerLineWidth, roles, withoutRoles,
-               rolesInKeys, roofZone, beamsAboveTo, mep, electrical, withoutSite, electricalInFull] = x;
+               rolesInKeys, roofZone, beamsAboveTo, mep, electrical, withoutSite, electricalInFull, electricalGroundOnly, forWork,
+               workInFull, besideTitle] = x;
   addAll(h, kind, frame, hidden, fill, grid, levels, annotations, title, depth, sectionDepth, window, tags, excludeTags,
-         heightDims, wallsBelow, roadSlant, heightEnvelope, within, includeHidden, memberLabels, framingPreset, pilePlan,
+         heightDims, wallsBelow, roadSlant, heightEnvelope, heightEnvelopeAbove, within, includeHidden, memberLabels, framingPreset, pilePlan,
          bracingFloor, columnJoints, insulation, paperScale, cutMarks, hatchScale, layerLineWidth, roles, withoutRoles,
-         rolesInKeys, roofZone, beamsAboveTo, mep, electrical, withoutSite, electricalInFull);
+         rolesInKeys, roofZone, beamsAboveTo, mep, electrical, withoutSite, electricalInFull, electricalGroundOnly, forWork, workInFull,
+         besideTitle);
 }
 inline void add(Hasher& h, const View::CutLine& x) {
-  const auto& [point, along, look, label, sheet] = x;
-  addAll(h, point, along, look, label, sheet);
+  const auto& [point, along, look, label, sheet, ends] = x;
+  addAll(h, point, along, look, label, sheet, ends);
 }
 inline void add(Hasher& h, const View::MemberMark& x) {
-  const auto& [at, text, body, role, name, material, lengths, count, grade] = x;  // lane drawlabels; structdraw (C-2)
-  addAll(h, at, text, body, role, name, material, lengths, count, grade);
+  const auto& [at, text, body, role, name, material, lengths, count, grade, spacing] = x;  // lane drawlabels; structdraw (C-2); housefix1
+  addAll(h, at, text, body, role, name, material, lengths, count, grade, spacing);
 }
 inline void add(Hasher& h, const View::BracingMark& x) {
-  const auto& [at, text, height, opening, room, beside, lo, hi, within, nearOnly, material, seenAt, target, outFrom] = x;  // lane look3, workfix1
-  addAll(h, at, text, height, opening, room, beside, lo, hi, within, nearOnly, material, seenAt, target, outFrom);
+  const auto& [at, text, height, opening, room, beside, lo, hi, within, nearOnly, material, seenAt, others, alongIt, longer, target, outFrom, area, on] = x;  // lane look3, workfix1, drawpolish1, drawsmall3
+  addAll(h, at, text, height, opening, room, beside, lo, hi, within, nearOnly, material, seenAt, others, alongIt, longer, target, outFrom, area, on);
 }
 inline void add(Hasher& h, const View::RoomTag& x) {
   const auto& [item, outline] = x;

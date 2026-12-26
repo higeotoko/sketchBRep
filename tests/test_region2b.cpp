@@ -64,12 +64,12 @@ TEST(Region2bTable, TheCountsAndEverySource) {
   EXPECT_EQ(n["seismic_z:value"], 1736);
   EXPECT_EQ(n["seismic_z:split"], 5);
   EXPECT_EQ(n["seismic_z:unverified"], 0);
-  EXPECT_EQ(n["wind_v0:value"], 1669);
-  EXPECT_EQ(n["wind_v0:split"], 72);
+  EXPECT_EQ(n["wind_v0:value"], 1670);  // lane lawaudit1: 八雲町 is one value (山越郡 and 爾志郡, both 36)
+  EXPECT_EQ(n["wind_v0:split"], 71);
   EXPECT_EQ(n["wind_v0:unverified"], 6);
-  EXPECT_EQ(n["snow:value"], 764);
-  EXPECT_EQ(n["snow:split"], 114);
-  EXPECT_EQ(n["snow:needs"], 539);
+  EXPECT_EQ(n["snow:value"], 838);
+  EXPECT_EQ(n["snow:split"], 130);
+  EXPECT_EQ(n["snow:needs"], 596);
   EXPECT_EQ(n["frost:none"], 153);
   EXPECT_EQ(n["frost:needs"], 74);
 }

@@ -84,7 +84,8 @@ BRACE_BAYS_1 = [
     # 西（X1）
     ((0, 0), (0, 1)), ((0, 4), (0, 5)), ((0, 6), (0, 7)), ((0, 9), (0, 10)),
     # 東（X14）
-    ((13, 0), (13, 1)), ((13, 3), (13, 4)), ((13, 5), (13, 6)),
+    # （Y4〜Y5 は玄関の扉 AD1 の中を通るので置かない：レーン exinput1、審査 A-4。無くても必要壁量・四分割は足りる）
+    ((13, 0), (13, 1)), ((13, 5), (13, 6)),
     # 袖の東（X6、入隅の北）
     ((5, 6), (5, 7)), ((5, 9), (5, 10)),
     # 内部 X7（2階の西の外壁の下）
@@ -249,18 +250,27 @@ DRAINAGE = {
         {"kind": "sewage_basin", "at": [-1500, 4550], "name": "No.1"},
         {"kind": "sewage_basin", "at": [-1500, 10200], "name": "No.2"},
         {"kind": "sewage_basin", "at": [4095, 10200], "name": "No.3"},
-        {"kind": "sewage_basin", "at": [12800, 10200], "name": "No.4"},
-        {"kind": "sewage_basin", "at": [12800, 7000], "name": "No.5"},
-        {"kind": "sewage_basin", "at": [12800, 1820], "name": "No.6"},
+        {"kind": "sewage_basin", "at": [13800, 10200], "name": "No.4"},
+        {"kind": "sewage_basin", "at": [13800, 7000], "name": "No.5"},
+        {"kind": "sewage_basin", "at": [13800, 1820], "name": "No.6"},
         {"kind": "public_basin", "at": [16400, 7000], "note": "φ150（架空）"},
-        {"kind": "rain_basin", "at": [12800, -1500], "name": "R1"},
+        {"kind": "rain_basin", "at": [12800, -1500], "name": "雨水浸透桝1"},
+        {"kind": "rain_basin", "at": [-1500, -1500], "name": "雨水浸透桝2"},
+        {"kind": "rain_basin", "at": [11930, 7800], "name": "雨水浸透桝3"},
+        # レーン exinput1：竪樋（規則第1条の3 表一（い）配置図の排出経路）。2 階の切妻は北・南の軒、下屋は西の軒（位置は例題の作り）。
+        {"kind": "downspout", "at": [W + 100, -100], "name": "1"},
+        {"kind": "downspout", "at": [-100, -100], "name": "2"},
+        {"kind": "downspout", "at": [W + 100, YB + 100], "name": "3"},
     ],
     "routes": [
-        {"kind": "sewage", "points": [[-1500, 4550], [-1500, 10200], [4095, 10200], [12800, 10200], [12800, 7000],
+        {"kind": "sewage", "points": [[-1500, 4550], [-1500, 10200], [4095, 10200], [13800, 10200], [13800, 7000],
                                       [16400, 7000]], "pipe": "VUφ100", "slope": "1/100"},
-        {"kind": "sewage", "points": [[12800, 1820], [12800, 7000]], "pipe": "VUφ100", "slope": "1/100"},
-        {"kind": "rain", "points": [[11500, -300], [12800, -1500]], "pipe": "VUφ100", "slope": "1/100"},
+        {"kind": "sewage", "points": [[13800, 1820], [13800, 7000]], "pipe": "VUφ100", "slope": "1/100"},
+        {"kind": "rain", "points": [[W + 100, -100], [12800, -1500]], "pipe": "VUφ100", "slope": "1/100"},
+        {"kind": "rain", "points": [[-100, -100], [-1500, -1500]], "pipe": "VUφ100", "slope": "1/100"},
+        {"kind": "rain", "points": [[W + 100, YB + 100], [11930, 7800]], "pipe": "VUφ100", "slope": "1/100"},
     ],
+    "rain_outlet": "敷地内浸透（雨水浸透桝 3 か所）（架空）",
     "sewers": [{"points": [[19000, -6000], [19000, 15000]], "label": "公共下水道（分流式・汚水）φ200（架空）"}],
     "no_retaining_wall": True,
     "source": "架空の下水道台帳・現況測量図（例題G）",
@@ -363,7 +373,8 @@ def build(path: str) -> list[dict]:
         c.append(call("set_room_daylight", {"id": f"${key}.id", "kind": kind, "ventilation": vent}))
     c += [
         # 5. 階段（ホール・階段の北の端、西から東へ上がる）
-        call("create_stair", {"path": [[X2 + 260, x(5) + 455], [X2 + 260 + 2940, x(5) + 455]], "base": FL1, "top": FL2,
+        # レーン sheeteyes2：登り口の前が 195 しか無かったので、東へ寄せて踏面を 195 に（登り口の前 約 780、2 階の床の穴 X7〜X11 の中）。
+        call("create_stair", {"path": [[9040 - 2730, x(5) + 455], [9040, x(5) + 455]], "base": FL1, "top": FL2,
                               "width": 780, "risers": 15, "handrail": "both"}),
         # 6. 屋根：2階の上は切妻（棟は東西）。下屋は L 字（帯の西・袖）の片流れ、上端（X7）が 2 階の西の外壁に取り付く
         #    （辺 1 = X7 が壁の辺）。西へ下がる。熊本県の作成例の下屋と同じ形（レーン ownerans1）。
@@ -390,6 +401,9 @@ def build(path: str) -> list[dict]:
         # 8. 敷地：20 m × 15 m。東に幅員 4 m の道路 1 本。
         call("create_polygon", {"points": SITE_PTS, "name": "敷地"}, save="site"),
         call("set_site_boundary", {"outline": "$site.id", "source": "架空の地積測量図（例題G）"}),
+        # 境界標（レーン sheeteyes1）：道路との境の点は金属標、隣地どうしの点はコンクリート杭（架空の測量図の決め）。
+        call("set_site_markers", {"points": [{"point": k, "marker": "metal" if k in (2, 3) else "concrete"} for k in (1, 2, 3, 4)],
+                                  "source": "架空の地積測量図（例題G）"}),
         call("set_site_north", {"angle": 8, "source": "架空の地積測量図（例題G）", "checked_on": "2026-12-02"}),
         call("set_site_road", {"start": SITE_PTS[1], "end": SITE_PTS[2], "kind": "法42条1項1号道路（架空）", "width_m": 4.0,
                                "frontage_m": SD / 1000, "source": "架空の道路台帳（例題G）"}),
@@ -421,7 +435,7 @@ def build(path: str) -> list[dict]:
                                             "parallel_road_confirmed": True, "source": F}),
         # 高さ：第一種住居地域（道路斜線 1.25・適用距離 20 m、隣地斜線 20 m＋1.25）、第5種高度地区（北側 10 m）。
         call("set_height_study", {"ground_z": 0, "road": {"edge_z": 4000 * 1.25, "slope": 1.25, "width_m": 4, "distance_m": 20,
-                                                          "setback_m": 3.575},
+                                                          "setback_m": 3.564},  # ポーチの先まで（examplefix2。庇の先は 3.575）
                                   "neighbor": {"rise_m": 20, "slope": 1.25},
                                   "north_rise_m": 10, "district": True, "single_north_road": False,
                                   "boundaries": [[SITE_PTS[0], SITE_PTS[1]], [SITE_PTS[2], SITE_PTS[3]],
@@ -435,6 +449,9 @@ def build(path: str) -> list[dict]:
             "fire_zone": "article22", "main_use": "一戸建ての住宅", "use_code": "08010", "work_kind": "new",
             "structure": "木造", "structural_method": "specification", "start_date": "2027-06-01", "finish_date": "2027-12-20",
             "form_building_above": "2", "form_building_below": "0", "form_building_other": "0",
+            # レーン exinput1（審査 A-14・A-9）：指定建蔽率・指定容積率（用途地域に合わせた架空の値）と建築主の住所。
+            "designated_coverage": "60", "designated_far": "200", "form_client_kana": "カクウ ケンチクヌシ",
+            "form_client_address": "横浜市港北区架空町4番5", "use_district": "residential_1",
             "source": "架空の登記事項証明書・都市計画図（例題G）",
             "form_supervisor_name": "架空 監理者G", "form_supervisor_grade": "second",
             "form_supervisor_authority": "神奈川県知事", "form_supervisor_number": "00004",
@@ -442,8 +459,10 @@ def build(path: str) -> list[dict]:
             "form_designer_authority": "神奈川県知事", "form_designer_number": "00005"}}),
         call("set_equipment", {"items": [
             # レーン smallfix10（docs/406 その 16 の 2 と同じ考え）：段階9「換気設備の品番」。例題は架空の品番と書き、出典もそう書く。
-            {"kind": "ventilation", "name": "第3種換気（架空）", "model": "架空の品番（例題）", "value": "比消費電力 0.3 W/(m3/h)",
+            {"kind": "ventilation", "name": "第3種換気（架空）", "count": 2, "model": "架空の品番（例題）", "value": "比消費電力 0.3 W/(m3/h)",
              "source": F + "（品番も架空の品番（例題））"},
+            {"kind": "ventilation", "name": "浴室換気扇（架空）", "count": 1, "model": "架空の品番（例題）", "value": "比消費電力 0.3 W/(m3/h)",
+             "source": F + "（品番も架空の品番（例題））"},  # 24 時間換気とは別の 1 台（レーン sheeteyes2）
             {"kind": "hot_water", "name": "潜熱回収型給湯器（架空）", "value": "モード熱効率 83.7%", "source": F},
             {"kind": "heating_cooling", "name": "ルームエアコン（架空）", "value": "エネルギー消費効率の区分（い）", "count": 5,
              "source": F},
@@ -484,22 +503,27 @@ def build(path: str) -> list[dict]:
         dev("smoke_detector", [10465, 1365, C2], mount="ceiling"),       # 子供室
         # 2階の階段の上端（東の端 x≒8660）のまわり 0.9 m の中で、東（X11）・北の壁から 0.91 m。
         dev("smoke_detector", [x(9), x(5), C2], mount="ceiling"),
-        call("place_device", {"kind": "cooking_appliance", "position": [400, x(5), FL1 + 850],
+        call("place_device", {"kind": "cooking_appliance", "position": [400, 4680, FL1 + 850],
                               "note": "ガスこんろ 都市ガス 10.78kW（架空）"}, save="stove"),
         # docs/395（火を使用する室）：こんろの燃料と発熱量。
         call("change_device", {"id": "$stove.id", "fuel": "city_gas", "heat": 10.78}),
-        call("place_device", {"kind": "range_hood", "position": [250, x(5), FL1 + 2100], "airflow": [-1, 0],
+        call("place_device", {"kind": "range_hood", "position": [250, 4680, FL1 + 2100], "airflow": [-1, 0],
                               "note": "FL+2100（亜鉛鉄板）"}, save="hood"),
         # レンジフード：排気フード イ形、有効換気量（架空の製品資料の値）。告示1826号 第三 の必要換気量と比べる。
-        call("change_device", {"id": "$hood.id", "hood": "i", "flow_m3h": 400,
+        call("change_device", {"id": "$hood.id", "hood": "i", "flow_m3h": 450,
                                "flow_source": "架空のレンジフードの製品資料（静圧－風量。例題G）"}),
-        dev("supply_vent", [5005, 150, FL1 + 2100], [0, 1], "100φ FL+2100"),
-        dev("supply_vent", [8645, 150, FL1 + 2100], [0, 1], "100φ FL+2100"),
-        dev("supply_vent", [150, x(7), FL1 + 2100], [1, 0], "100φ FL+2100"),
-        dev("supply_vent", [5915, 150, FL2 + 2100], [0, 1], "100φ FL+2100"),
-        dev("supply_vent", [W - 150, 2500, FL2 + 2100], [-1, 0], "100φ FL+2100"),
-        dev("exhaust_fan", [x(4), D - 150, FL1 + 2100], [0, 1], "100φ FL+2100"),
-        dev("exhaust_fan", [10010, YB - 150, FL2 + 2100], [0, 1], "100φ FL+2100"),
+        dev("supply_vent", [5125, 150, FL1 + 2100], [0, 1], "100φ FL+2100"),
+        dev("supply_vent", [8525, 150, FL1 + 2100], [0, 1], "100φ FL+2100"),
+        dev("supply_vent", [150, 5800, FL1 + 2100], [1, 0], "100φ FL+2100"),
+        dev("supply_vent", [5775, 150, FL2 + 2100], [0, 1], "100φ FL+2100"),
+        dev("supply_vent", [W - 150, 2415, FL2 + 2100], [-1, 0], "100φ FL+2100"),
+        dev("exhaust_fan", [3070, D - 150, FL1 + 2100], [0, 1], "100φ FL+2100"),
+        dev("exhaust_fan", [11235, YB - 150, FL2 + 2100], [0, 1], "24h 100φ 60 m³/h FL+2100"),
+        # レーン exinput1（審査 B-13）：1 階の 24 時間換気の排気機（LDK の西の壁）。前はレンジフードと浴室の換気扇だけだった。
+        call("place_device", {"kind": "exhaust_fan", "position": [150, 1525, FL1 + 2100], "airflow": [-1, 0],
+                              "note": "24h 100φ 120 m³/h FL+2100"}, save="fan24"),
+        # 調理室の換気扇なので有効換気量も入れる（無いと火気使用室の換気が「入力不足」）。
+        call("change_device", {"id": "$fan24.id", "flow_m3h": 120, "flow_source": "架空の換気扇の製品資料（静圧－風量。例題G）"}),
         dev("undercut", [3640, YB, FL1 + 100], [0, 1]),
         # 和室 → ホール、洋室 → LDK（換気経路が排気の換気扇までつながるように）。
         dev("undercut", [8190, x(3), FL1 + 100], [0, 1]),
@@ -507,7 +531,7 @@ def build(path: str) -> list[dict]:
         dev("undercut", [X2, 3640, FL1 + 100], [-1, 0]),  # ホール → LDK
         dev("undercut", [8190, x(3), FL2 + 100], [0, 1]),
         dev("undercut", [10465, x(3), FL2 + 100], [0, 1]),
-        dev("floor_hatch", [6825, 3640, FL1]),
+        dev("floor_hatch", [6825, 3295, FL1]),
         dev("water_heater", [10465, YB + 300, FL1 + 400]),
     ]
     # 10b. 水回りの器具（docs/lanes/fixtures.md：LIXIL、サイズ違いだけ）。人がツールバーの「水回り」でサイズを選び、室の中を
@@ -522,11 +546,11 @@ def build(path: str) -> list[dict]:
         dev("stop_valve", [15000, 6500, 0], note="20φ（架空）"),
         dev("service_point", [W + 400, 6000, FL2 + 1700], note="架空引込み（架空）"),
         dev("power_meter", [W + 400, 6500, FL1 + 1500]),
-        dev("distribution_board", [x(10), 5300, FL1 + 1800], note="主幹 50A（架空）"),
-        dev("vent_pipe", [5000, 9000, FL1], note="VP50（架空）"),
-        dev("vent_pipe", [11600, 2900, FL1], note="VP50（架空）"),
+        dev("distribution_board", [x(10) + 70, 5300, FL1 + 1800], note="主幹 50A（架空）"),
+        dev("vent_pipe", [4550, 7508, FL1], note="VP50（架空）"),
+        dev("vent_pipe", [11830, 2503, FL1], note="VP50（架空）"),
         dev("gas_meter", [-400, 5000, 0], note="都市ガス（架空）"),
-        dev("gas_cock", [500, 4150, FL1 + 600]),
+        dev("gas_cock", [200, 4960, FL1 + 600]),
         call("set_pipe_materials", {"rows": [
             {"system": "service", "place": "屋外埋設", "material": "水道用ポリエチレン二層管", "diameter": "20φ", "source": MEP_F},
             {"system": "water", "place": "床下・壁内", "material": "架橋ポリエチレン管", "diameter": "13・16φ",
@@ -581,10 +605,10 @@ def build(path: str) -> list[dict]:
                                                       "glass": "Low-E 複層ガラス A12（架空）", "source": F, "solar_gain": 0.6}))
     # 12. 壁量・基礎・省エネ
     floors = [
-        {"id": "1", "name": "1階", "area_m2": area_m2(L_MM), "weight_kn": 240, "wind_x_m2": 30, "wind_y_m2": 40,
+        {"id": "1", "name": "1階", "area_m2": area_m2(L_MM), "weight_kn": 240, "wind_x_m2": 39.50, "wind_y_m2": 50.61,  # 見付面積算定図の区画の和（審査 A-1）
          "walls_complete": True, "plan": {"x": [0, W], "y": [0, D]}, "side_areas_m2": "$frame.first_floor.side_areas_m2"},
-        {"id": "2", "name": "2階", "area_m2": round((W - X2) * YB / 1e6, 2), "weight_kn": 85, "wind_x_m2": 13,
-         "wind_y_m2": 15, "walls_complete": True, "plan": {"x": [X2, W], "y": [0, YB]}},
+        {"id": "2", "name": "2階", "area_m2": round((W - X2) * YB / 1e6, 2), "weight_kn": 85, "wind_x_m2": 12.39,
+         "wind_y_m2": 18.38, "walls_complete": True, "plan": {"x": [X2, W], "y": [0, YB]}},
     ]
     # docs/lanes/permit-gaps.md：2 階が載らない側端（下屋）は平屋として必要壁量を出す（審査マニュアル p.99 図3-18）。
     # docs/lanes/loads.md：下屋の重さは入れない（モデルから積み上げる：屋根・もや・天井・壁の上半分 × 令84条の表の値）。
@@ -605,14 +629,14 @@ def build(path: str) -> list[dict]:
                       "vertical": {"bar": "D10", "pitch": 300, "hook": True}, "footing": {"bar": "D10", "pitch": 300},
                       "footing_edge": {"bar": "D10"}, "grade": "SD295", "concrete_fc": 24, "slump": 18,
                       "cover_stem": 40, "cover_base": 60, "source": F},
-            "passages": [{"at": [x(8), x(3)], "reinforcement": {"bar": "D13", "extend": 550, "diagonal": "D10", "anchorage": 400}}]}},
+            "passages": [{"at": [x(7.5), x(3)], "reinforcement": {"bar": "D13", "extend": 550, "diagonal": "D10", "anchorage": 400}}]}},
              save="fdR"),
         call("generate_foundation", {"replace": "$fdA.foundation", "preview": False, "expected_revision": "$fdR.revision", "inputs": {
             "rebar": {"top": {"bar": "D13", "count": 1}, "bottom": {"bar": "D13", "count": 1},
                       "vertical": {"bar": "D10", "pitch": 300, "hook": True}, "footing": {"bar": "D10", "pitch": 300},
                       "footing_edge": {"bar": "D10"}, "grade": "SD295", "concrete_fc": 24, "slump": 18,
                       "cover_stem": 40, "cover_base": 60, "source": F},
-            "passages": [{"at": [x(8), x(3)], "reinforcement": {"bar": "D13", "extend": 550, "diagonal": "D10", "anchorage": 400}}]}}),
+            "passages": [{"at": [x(7.5), x(3)], "reinforcement": {"bar": "D13", "extend": 550, "diagonal": "D10", "anchorage": 400}}]}}),
         call("foundation_ground_table", stop=False),
         # docs/lanes/permit-gaps.md：架構の床束（鋼製束・未選定）に使う製品。構造・材料の入力 › 鋼製束 と同じ入力（値も製品も架空）。
         call("set_floor_post_products", {"products": [{"name": "鋼製束（架空）", "adjust_min_mm": 200, "adjust_max_mm": 700,
@@ -644,7 +668,7 @@ def build(path: str) -> list[dict]:
         # 土間コンクリートの厚さ 150 は架空。床組を抜き、周りに土台・立上り、土間コンクリート、上がり框。架構と基礎は同じ入力で
         # 作り直される（1 手）。画面では、床に長方形を描いて選び、ツール › 基礎 ›「土間にする」。
         call("make_earth_floor", {"room": "$rGEN.id", "outline": [[x(11), x(3)], [x(13), x(3)], [x(13), x(5)], [x(11), x(5)]],
-                                  "floor_offset": -180, "thickness": 150}, save="doma"),
+                                  "floor_offset": -180, "thickness": 150, "finish": "300角タイル（架空）"}, save="doma"),
         # docs/lanes/porch.md（docs/428 §4 の 6）：玄関の扉（東の外壁、Y=3640）の前のポーチ。ひさし型で、前の両角に柱（105 角）、
         # 庇 出 1,500（柱の外の出は 1 m 未満）。神奈川県取扱基準 図2-9：柱の中心線で囲まれた部分が建築面積に入る
         # （床面積には入れない）。幅 2,000・奥行 910・段は自動。値は架空。

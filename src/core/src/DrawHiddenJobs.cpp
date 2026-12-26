@@ -7,10 +7,10 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <algorithm>
 #include <atomic>
 #include <condition_variable>
 #include <deque>
-#include <future>
 #include <iostream>
 #include <mutex>
 #include <thread>
@@ -19,6 +19,7 @@
 #include <vector>
 
 #include <BinTools.hxx>
+#include <Standard_Failure.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Shape.hxx>
 
@@ -29,6 +30,7 @@
 #include <windows.h>
 #else
 #include <fcntl.h>
+#include <signal.h>
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -43,9 +45,9 @@ namespace {
 std::mutex gWorkerLock;
 std::optional<std::string> gWorker;  // set by setHiddenLineWorker ("" : none)
 
-constexpr std::uint32_t kJobMagic = 0x4a524c48;    // "HLRJ"
 constexpr std::uint32_t kLinesMagic = 0x4c524c48;  // "HLRL"
-constexpr std::uint32_t kVersion = 1;
+constexpr std::uint32_t kCutsMagic = 0x53545543;   // "CUTS"
+constexpr std::uint32_t kVersion = 2;
 
 template <class T>
 void put(std::ostream& o, const T& v) {
@@ -140,10 +142,9 @@ std::string bodiesOf(const TopoDS_Compound& seen) {
   return o.str();
 }
 
-bool writeHiddenJob(const HiddenJob& job, const std::string& path) {
-  std::ofstream o(std::filesystem::u8path(path), std::ios::binary);
-  if (!o) return false;
-  put(o, kJobMagic), put(o, kVersion);
+std::string bytesOf(const HiddenJob& job) {
+  std::ostringstream o(std::ios::out | std::ios::binary);
+  put(o, kHiddenJob), put(o, kVersion);
   putPoint(o, job.axes.Location());
   putDir(o, job.axes.Direction());
   putDir(o, job.axes.XDirection());
@@ -151,41 +152,136 @@ bool writeHiddenJob(const HiddenJob& job, const std::string& path) {
   put(o, static_cast<std::uint8_t>(job.hidden ? 1 : 0));
   put(o, static_cast<std::uint64_t>(job.bodies.size()));
   o.write(job.bodies.data(), static_cast<std::streamsize>(job.bodies.size()));
-  return static_cast<bool>(o.flush());
+  return o.str();
 }
 
-bool readHiddenJob(const std::string& path, HiddenJob& job) {
-  std::ifstream i(std::filesystem::u8path(path), std::ios::binary);
+std::optional<HiddenJob> hiddenJobOf(const std::string& bytes) {
+  std::istringstream i(bytes, std::ios::in | std::ios::binary);
+  HiddenJob job;
   std::uint32_t magic = 0, version = 0;
-  if (!i || !get(i, magic) || !get(i, version) || magic != kJobMagic || version != kVersion) return false;
+  if (!get(i, magic) || !get(i, version) || magic != kHiddenJob || version != kVersion) return std::nullopt;
   double at[3], n[3], x[3];
   std::uint8_t hidden = 0;
-  if (!getXYZ(i, at) || !getXYZ(i, n) || !getXYZ(i, x) || !get(i, job.deflection) || !get(i, hidden)) return false;
+  if (!getXYZ(i, at) || !getXYZ(i, n) || !getXYZ(i, x) || !get(i, job.deflection) || !get(i, hidden)) return std::nullopt;
   job.axes = gp_Ax2(gp_Pnt(at[0], at[1], at[2]), gp_Dir(n[0], n[1], n[2]), gp_Dir(x[0], x[1], x[2]));
   job.hidden = hidden != 0;
   std::uint64_t size = 0;
-  if (!get(i, size) || size > (1ull << 40)) return false;
+  if (!get(i, size) || size > bytes.size()) return std::nullopt;
   job.bodies.resize(static_cast<std::size_t>(size));
-  return static_cast<bool>(i.read(job.bodies.data(), static_cast<std::streamsize>(size)));
+  if (!i.read(job.bodies.data(), static_cast<std::streamsize>(size))) return std::nullopt;
+  return job;
 }
 
-bool writeHiddenLines(const memo::HiddenLines& lines, const std::string& path) {
-  std::ofstream o(std::filesystem::u8path(path), std::ios::binary);
-  if (!o) return false;
+namespace {
+std::string bytesOf(const memo::HiddenLines& lines) {
+  std::ostringstream o(std::ios::out | std::ios::binary);
   put(o, kLinesMagic), put(o, kVersion);
   putItems(o, lines.visible);
   putItems(o, lines.hidden);
-  put(o, kLinesMagic);  // the end: a file cut short is not read
-  return static_cast<bool>(o.flush());
+  put(o, kLinesMagic);  // the end: an answer cut short is not read
+  return o.str();
 }
+}  // namespace
 
-std::optional<memo::HiddenLines> readHiddenLines(const std::string& path) {
-  std::ifstream i(std::filesystem::u8path(path), std::ios::binary);
+std::optional<memo::HiddenLines> hiddenLinesIn(const std::string& answer) {
+  std::istringstream i(answer, std::ios::in | std::ios::binary);
   std::uint32_t magic = 0, version = 0, end = 0;
-  if (!i || !get(i, magic) || !get(i, version) || magic != kLinesMagic || version != kVersion) return std::nullopt;
+  if (!get(i, magic) || !get(i, version) || magic != kLinesMagic || version != kVersion) return std::nullopt;
   memo::HiddenLines out;
   if (!getItems(i, out.visible) || !getItems(i, out.hidden) || !get(i, end) || end != kLinesMagic) return std::nullopt;
   return out;
+}
+
+// --- lane perf5: the bodies cut ---
+
+std::string shapeBytes(const TopoDS_Shape& shape) {
+  std::ostringstream o(std::ios::out | std::ios::binary);
+  BinTools::Write(shape, o, false, false, BinTools_FormatVersion_CURRENT);
+  return o.str();
+}
+
+TopoDS_Shape shapeOf(const std::string& bytes) {
+  TopoDS_Shape shape;
+  std::istringstream i(bytes, std::ios::in | std::ios::binary);
+  BinTools::Read(shape, i);
+  return shape;
+}
+
+std::string cutJob(const CutPlane& plane, const std::vector<std::string>& bodies) {
+  Packer o;
+  o.raw(kCutJob), o.raw(kVersion);
+  o.raw(plane.frame), o.raw(plane.deflection), o.raw(plane.boxOrigin), o.raw(plane.big), o.raw(plane.keepDepth);
+  o.raw(static_cast<std::uint64_t>(bodies.size()));
+  for (const std::string& b : bodies) o.text(b);
+  return o.take();
+}
+
+namespace {
+std::string cutsWorkedOut(const std::string& job) {
+  Unpacker i(job);
+  std::uint32_t magic = 0, version = 0;
+  CutPlane plane;
+  std::uint64_t n = 0;
+  if (!i.raw(magic) || !i.raw(version) || version != kVersion || !i.raw(plane.frame) || !i.raw(plane.deflection) ||
+      !i.raw(plane.boxOrigin) || !i.raw(plane.big) || !i.raw(plane.keepDepth) || !i.raw(n))
+    return {};
+  std::ostringstream o(std::ios::out | std::ios::binary);
+  put(o, kCutsMagic), put(o, n);
+  for (std::uint64_t k = 0; k < n; ++k) {
+    std::string body;
+    if (!i.text(body)) return {};
+    BodyCut cut;
+    try {
+      cut = cutOf(body, plane);
+    } catch (const Standard_Failure&) {
+      cut = {};  // the view cuts it itself, and writes the note it writes for it
+    }
+    put(o, static_cast<std::uint8_t>(cut.made)), put(o, static_cast<std::uint8_t>(cut.sectionDone));
+    putItems(o, cut.lines);
+    put(o, static_cast<std::uint8_t>(cut.part.done));
+    const std::string part = cut.part.done ? shapeBytes(cut.part.shape) : std::string();
+    put(o, static_cast<std::uint64_t>(part.size()));
+    o.write(part.data(), static_cast<std::streamsize>(part.size()));
+  }
+  put(o, kCutsMagic);
+  return o.str();
+}
+}  // namespace
+
+std::vector<BodyCut> cutsIn(const std::string& answer) {
+  std::istringstream i(answer, std::ios::in | std::ios::binary);
+  std::uint32_t magic = 0, end = 0;
+  std::uint64_t n = 0;
+  if (!get(i, magic) || magic != kCutsMagic || !get(i, n) || n > answer.size()) return {};
+  std::vector<BodyCut> out(static_cast<std::size_t>(n));
+  for (BodyCut& cut : out) {
+    std::uint8_t made = 0, section = 0, part = 0;
+    std::uint64_t size = 0;
+    if (!get(i, made) || !get(i, section) || !getItems(i, cut.lines) || !get(i, part) || !get(i, size) || size > answer.size()) return {};
+    std::string bytes(static_cast<std::size_t>(size), '\0');
+    if (size > 0 && !i.read(bytes.data(), static_cast<std::streamsize>(size))) return {};
+    cut.made = made != 0, cut.sectionDone = section != 0, cut.part.done = part != 0;
+    if (cut.part.done) cut.part.shape = shapeOf(bytes);
+  }
+  if (!get(i, end) || end != kCutsMagic) return {};
+  return out;
+}
+
+std::string workedOut(const std::string& job) {
+  std::uint32_t kind = 0;
+  if (!Unpacker(job).raw(kind)) return {};
+  try {
+    switch (kind) {
+      case kHiddenJob:
+        if (const auto hidden = hiddenJobOf(job)) return bytesOf(hiddenLinesOf(*hidden));
+        return {};
+      case kCutJob: return cutsWorkedOut(job);
+      case kHeightJob: return heightJobWorkedOut(job);
+      default: return {};
+    }
+  } catch (...) {
+    return {};
+  }
 }
 
 unsigned long processId() {
@@ -199,6 +295,19 @@ unsigned long processId() {
 // --- the pool of workers -----------------------------------------------------------------------------------------------
 
 namespace {
+
+bool writeFile(const std::filesystem::path& path, const std::string& bytes) {
+  std::ofstream o(path, std::ios::binary);
+  return o && o.write(bytes.data(), static_cast<std::streamsize>(bytes.size())) && o.flush();
+}
+std::string readFile(const std::filesystem::path& path) {
+  std::error_code error;
+  const auto size = std::filesystem::file_size(path, error);
+  std::ifstream i(path, std::ios::binary);
+  if (error || !i) return {};
+  std::string bytes(static_cast<std::size_t>(size), '\0');
+  return i.read(bytes.data(), static_cast<std::streamsize>(size)) ? bytes : std::string();
+}
 
 // One worker process and the two ends of its pipes this process keeps (its input, its output).
 class WorkerProcess {
@@ -314,14 +423,26 @@ class WorkerProcess {
     DWORD written = 0;
     return WriteFile(toChild_, text.data(), static_cast<DWORD>(text.size()), &written, nullptr) && written == text.size();
 #else
+    // Lane codereview1: a worker that ended between two jobs: the write is an error here, not the SIGPIPE that ends the program.
+    sigset_t pipe, before;
+    sigemptyset(&pipe);
+    sigaddset(&pipe, SIGPIPE);
+    pthread_sigmask(SIG_BLOCK, &pipe, &before);
     std::size_t done = 0;
-    while (done < text.size()) {
+    bool ok = true, broken = false;
+    while (ok && done < text.size()) {
       const ssize_t n = ::write(toChild_, text.data() + done, text.size() - done);
       if (n < 0 && errno == EINTR) continue;
-      if (n <= 0) return false;
-      done += static_cast<std::size_t>(n);
+      if (n <= 0) ok = false, broken = errno == EPIPE;
+      else done += static_cast<std::size_t>(n);
     }
-    return true;
+    if (broken && !sigismember(&before, SIGPIPE)) {  // the one this write left for this thread
+      int got = 0;
+      sigset_t waiting;
+      if (sigpending(&waiting) == 0 && sigismember(&waiting, SIGPIPE)) sigwait(&pipe, &got);
+    }
+    pthread_sigmask(SIG_SETMASK, &before, nullptr);
+    return ok;
 #endif
   }
   bool readLine(std::string& line) {
@@ -374,38 +495,56 @@ class WorkerProcess {
 
 }  // namespace
 
+struct WorkerPool::Task {
+  std::string job, answer;
+  bool begun = false, done = false;
+};
+
 struct WorkerPool::Impl {
   std::string worker;
   std::mutex lock;
   std::condition_variable wake;
-  struct Task {
-    std::string in, out;
-    std::promise<std::optional<memo::HiddenLines>> done;
-  };
-  std::deque<Task> tasks;
+  std::deque<Ticket> first, tasks;
+  std::condition_variable answered;
   bool closing = false;
   std::vector<std::thread> runners;
   int serial = 0;
 
+  std::filesystem::path folder;
+
   void run() {
     std::unique_ptr<WorkerProcess> process;
     for (;;) {
-      Task task;
+      Ticket task;
+      int n = 0;
       {
         std::unique_lock<std::mutex> l(lock);
-        wake.wait(l, [&] { return closing || !tasks.empty(); });
-        if (tasks.empty()) return;
-        task = std::move(tasks.front());
-        tasks.pop_front();
+        wake.wait(l, [&] { return closing || !first.empty() || !tasks.empty(); });
+        if (closing) return;
+        auto& from = first.empty() ? tasks : first;
+        task = std::move(from.front());
+        from.pop_front();
+        task->begun = true;
+        n = ++serial;
       }
       if (!process) process = std::make_unique<WorkerProcess>(worker);
-      std::optional<memo::HiddenLines> lines;
-      if (process->work(task.in, task.out)) lines = readHiddenLines(task.out);
+      const std::filesystem::path in = folder / ("job" + std::to_string(n) + ".bin"), out = folder / ("answer" + std::to_string(n) + ".bin");
+      std::string answer;
+      if (writeFile(in, task->job)) {
+        std::string().swap(task->job);  // on the disk now: not held twice while it is worked out
+        if (process->work(in.u8string(), out.u8string())) answer = readFile(out);
+        if (answer.empty()) task->job = readFile(in);  // worked out by who waits for it
+      }
       if (!process->running()) process.reset();  // a worker that failed is not given more (the next starts anew)
       std::error_code error;
-      std::filesystem::remove(std::filesystem::u8path(task.in), error);
-      std::filesystem::remove(std::filesystem::u8path(task.out), error);
-      task.done.set_value(std::move(lines));
+      std::filesystem::remove(in, error);
+      std::filesystem::remove(out, error);
+      {
+        std::lock_guard<std::mutex> l(lock);
+        task->answer = std::move(answer);
+        task->done = true;
+      }
+      answered.notify_all();
     }
   }
 };
@@ -420,6 +559,7 @@ WorkerPool::WorkerPool(std::string worker, int count) : impl_(std::make_unique<I
   std::filesystem::create_directories(folder, error);
   if (error) return;
   folder_ = folder.u8string();
+  impl_->folder = folder;
   for (int k = 0; k < count; ++k) impl_->runners.emplace_back([this] { impl_->run(); });
 }
 
@@ -436,27 +576,60 @@ WorkerPool::~WorkerPool() {
   }
 }
 
-std::shared_future<std::optional<memo::HiddenLines>> WorkerPool::submit(const HiddenJob& job) {
-  Impl::Task task;
-  std::shared_future<std::optional<memo::HiddenLines>> result = task.done.get_future().share();
-  int n = 0;
+WorkerPool::Ticket WorkerPool::submit(std::string job, bool first) {
+  auto task = std::make_shared<Task>();
+  task->job = std::move(job);
   {
     std::lock_guard<std::mutex> l(impl_->lock);
-    n = ++impl_->serial;
-  }
-  const std::filesystem::path folder = std::filesystem::u8path(folder_);
-  task.in = (folder / ("job" + std::to_string(n) + ".bin")).u8string();
-  task.out = (folder / ("lines" + std::to_string(n) + ".bin")).u8string();
-  if (folder_.empty() || impl_->runners.empty() || !writeHiddenJob(job, task.in)) {
-    task.done.set_value(std::nullopt);
-    return result;
-  }
-  {
-    std::lock_guard<std::mutex> l(impl_->lock);
-    impl_->tasks.push_back(std::move(task));
+    (first ? impl_->first : impl_->tasks).push_back(task);
   }
   impl_->wake.notify_one();
-  return result;
+  return task;
+}
+
+std::string WorkerPool::answer(const Ticket& task) {
+  {
+    std::unique_lock<std::mutex> l(impl_->lock);
+    if (!task->begun) {  // no worker has it yet: out of the line, and worked out here
+      for (auto* line : {&impl_->first, &impl_->tasks}) line->erase(std::remove(line->begin(), line->end(), task), line->end());
+      task->begun = true;
+    } else {
+      impl_->answered.wait(l, [&] { return task->done; });
+      if (!task->answer.empty()) return std::move(task->answer);
+    }
+  }
+  return workedOut(task->job);
+}
+
+std::string WorkerPool::jobOf(const Ticket& task) { return std::move(task->job); }
+
+WorkerPool* workersOf(memo::Store& store) {
+  const int threads = drawingThreads();
+  if (threads <= 1) return nullptr;
+  if (!store.workers) {
+    const std::string worker = hiddenLineWorker();
+    if (worker.empty()) return nullptr;
+    store.workers = std::make_shared<WorkerPool>(worker, threads - 1);
+  }
+  return store.workers->usable() ? store.workers.get() : nullptr;
+}
+
+std::vector<std::string> workedOutAll(WorkerPool* workers, std::vector<std::string> jobs) {
+  std::vector<std::string> answers(jobs.size());
+  if (!workers || jobs.size() < 2) {
+    for (std::size_t k = 0; k < jobs.size(); ++k) {
+      answers[k] = workedOut(jobs[k]);
+      std::string().swap(jobs[k]);
+    }
+    return answers;
+  }
+  std::vector<WorkerPool::Ticket> tickets;
+  for (std::string& job : jobs) tickets.push_back(workers->submit(std::move(job), true));
+  for (std::size_t k = tickets.size(); k-- > 0;) {  // from the end: the workers begin at the front
+    answers[k] = workers->answer(tickets[k]);
+    tickets[k].reset();
+  }
+  return answers;
 }
 
 }  // namespace detail
@@ -473,13 +646,11 @@ int runHiddenLineWorkerLoop() {
 }
 
 int runHiddenLineJob(const std::string& in, const std::string& out) {
-  detail::HiddenJob job;
-  if (!detail::readHiddenJob(in, job)) return 2;
-  try {
-    return detail::writeHiddenLines(detail::hiddenLinesOf(job), out) ? 0 : 3;
-  } catch (...) {
-    return 4;  // the view works it out itself, and writes the note it writes for it
-  }
+  const std::string job = detail::readFile(std::filesystem::u8path(in));
+  if (job.empty()) return 2;
+  const std::string answer = detail::workedOut(job);
+  if (answer.empty()) return 4;  // the view works it out itself, and writes the note it writes for it
+  return detail::writeFile(std::filesystem::u8path(out), answer) ? 0 : 3;
 }
 
 }  // namespace sbr::draw

@@ -1,10 +1,13 @@
 // docs/lanes/energy1.md (A3-2 段1): the envelope's input table. See EnvelopeInputs.h.
 #include "sbr/doc/EnvelopeInputs.h"
+#include "KeptArguments.h"  // lane fuzz1
 #include "sbr/doc/EarthFloor.h"  // docs/lanes/doma.md
+#include "sbr/doc/LoweredFloor.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <map>
 #include <set>
 
@@ -32,6 +35,7 @@
 #include "sbr/doc/GroundLevel.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/RoofLayers.h"
+#include "sbr/doc/RoofParts.h"
 #include "sbr/geom/Measure.h"
 
 #include "ThicknessText.h"  // lane tablefix
@@ -87,7 +91,8 @@ bool interiorWallType(const std::string& type) {
 }
 
 // Faces of a world shape whose normal's z is above `minZ` (up) or below `maxZ`: their area and their plan area.
-std::pair<double, double> facesArea(const TopoDS_Shape& shape, bool up, double limit) {
+std::pair<double, double> facesArea(const TopoDS_Shape& shape, bool up, double limit,
+                                    const std::function<bool(const TopoDS_Face&)>& without = {}) {
   double area = 0.0, plan = 0.0;
   for (TopExp_Explorer e(shape, TopAbs_FACE); e.More(); e.Next()) {
     const TopoDS_Face face = TopoDS::Face(e.Current());
@@ -100,6 +105,7 @@ std::pair<double, double> facesArea(const TopoDS_Shape& shape, bool up, double l
     if (normal.Magnitude() < 1e-12) continue;
     const double nz = normal.Z() / normal.Magnitude();
     if (up ? nz <= limit : nz >= -limit) continue;
+    if (without && without(face)) continue;
     const double a = geom::area(face);
     area += a;
     plan += a * std::abs(nz);
@@ -501,7 +507,7 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
     if (!outwards[i]) p.missing.push_back("外側（両側とも開いている／囲まれている）");
     double openingArea = 0.0;
     for (const OpeningRow& r : openings.rows)
-      if (r.host == o.id) openingArea += r.width * r.height;
+      if (r.host == o.id) openingArea += r.shape().area();
     // The height: the outer face's area (with its openings put back) over its length along the wall, so a gable wall
     // fitted up to the roof counts its triangle as it is; the box's height when the outer face is not found.
     double height = w.top - w.bottom;
@@ -528,7 +534,7 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
           if (!clip || c.z > *clip) clip = c.z, clipName = c.name;
         }
         if (clip) {
-          BRepAlgoAPI_Common common(measured, BRepPrimAPI_MakeBox(gp_Pnt(x0 - 2000, y0 - 2000, w.bottom - 1000),
+          KeptArguments<BRepAlgoAPI_Common> common(measured, BRepPrimAPI_MakeBox(gp_Pnt(x0 - 2000, y0 - 2000, w.bottom - 1000),
                                                                    gp_Pnt(x1 + 2000, y1 + 2000, *clip)).Shape());
           if (common.IsDone() && !common.Shape().IsNull()) {
             measured = common.Shape();
@@ -592,11 +598,13 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
       q.direction = p.direction;
       q.adjacent = p.adjacent;
       q.adjacentGiven = p.adjacentGiven;
-      q.areaM2 = round2(r.width * r.height / 1e6);
+      q.areaM2 = round2(r.shape().area() / 1e6);
       q.areaBasis = "幅 " + fixed(r.width, 0) + " × 高さ " + fixed(r.height, 0);
+      if (r.shape().raked()) q.areaBasis = "幅 " + fixed(r.width, 0) + " × 高さ（" + r.shape().heightWords() + "）の平均";  // lane slopewin1
       q.uValue = r.uValue;
       q.solarGain = r.solarGain;
       q.glassSolarGain = r.glassSolarGain;
+      q.performanceStale = r.performanceStale;
       q.glass = r.glass;
       q.shading = r.shading;
       q.frame = envelopeFrameOf(document, o.id, r.openingId);
@@ -618,10 +626,14 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
       const auto it = shades.find({p.id, p.openingId});
       if (it == shades.end()) continue;
       const OverhangCheck& c = it->second;
-      p.shade = c.verdict;
+      p.shade = c.verdict == "short" && c.covered < c.points ? "partial" : c.verdict;  // lane lawsafe1 E2: over part of the width
       if (c.verdict == "meets" || c.verdict == "short" || c.verdict == "partial") {
         for (const OpeningRow& r : openings.rows)
           if (r.host == p.id && r.openingId == p.openingId) {
+            if (r.shape().raked()) {  // lane slopewin1: 付録B's y1・y2 are a level window's: not worked out (図で確認)
+              p.shade = "unknown";
+              break;
+            }
             p.y2 = r.height;
             p.y1 = std::max(0.0, c.height - r.height);
             p.z = c.depth;
@@ -795,8 +807,20 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
       if (opened) continue;
       if (er.at.X() >= x0 && er.at.X() <= x1 && er.at.Y() >= y0 && er.at.Y() <= y1) earthArea += er.part.areaM2 * 1e6;
     }
+    if (const std::string lowRoom = attr(o, "lowered_floor_room"); !lowRoom.empty())
+      // Lane refbuild3: a lowered floor: out to the walls' lines (its board stops at the stems), and the upright sides round it.
+      for (const LoweredFloorShape& low : loweredFloorsIn(document)) {
+        if (low.room != lowRoom) continue;
+        double twice = 0, round = 0;
+        for (std::size_t i = 0; i < low.outline.size(); ++i) {
+          const gp_Pnt &a = low.outline[i], &b = low.outline[(i + 1) % low.outline.size()];
+          twice += a.X() * b.Y() - b.X() * a.Y();
+          round += a.Distance(b);
+        }
+        area = std::abs(twice) / 2 + round * low.drop;
+      }
     p.areaM2 = round2(std::max(0.0, area - earthArea) / 1e6);
-    p.areaBasis = "床の上の面" + (earthArea > 0 ? " − 土間床等 " + fixed(earthArea / 1e6, 2) + " m²" : std::string());
+    p.areaBasis = std::string(attr(o, "lowered_floor_room").empty() ? "床の上の面" : "下げた床の壁芯の面積＋段差の立上り（立上りにも床と同じ断熱を入れる前提。要確認）") + (earthArea > 0 ? " − 土間床等 " + fixed(earthArea / 1e6, 2) + " m²" : std::string());
     out.parts.push_back(p);
   }
   // No floor made with the floor tool (a timber frame's boards only): the lowest storey's rooms give the rows, so the
@@ -849,7 +873,7 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
           const RoomInfo& r = rooms[i];
           const TopoDS_Shape face = planFace(r.centre);
           if (face.IsNull()) continue;
-          BRepAlgoAPI_Cut cut(face, below);
+          KeptArguments<BRepAlgoAPI_Cut> cut(face, below);
           if (!cut.IsDone()) continue;
           const double area = shapeArea(cut.Shape());
           if (area < 0.5e6) continue;
@@ -893,7 +917,7 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
           below = face;
           continue;
         }
-        BRepAlgoAPI_Fuse fuse(below, face);
+        KeptArguments<BRepAlgoAPI_Fuse> fuse(below, face);
         if (fuse.IsDone()) below = fuse.Shape();
       }
     }
@@ -1025,7 +1049,9 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
     if (const construction::RoofType* type = roofTypeOf(o))  // docs/lanes/energy2b.md: a 通気層 (表3.1)
       for (const auto& l : type->layers)
         if (l.name.find("通気") != std::string::npos) p.ventilated = true;
-    const auto [slope, plan] = facesArea(document.worldShape(o), true, 1e-6);
+    const auto [slope, plan] = facesArea(document.worldShape(o), true, 1e-6, [&](const TopoDS_Face& face) {
+      return roofOpeningSide(o, face, document.worldTransform(o));  // docs/lanes/roofparts1.md
+    });
     const auto spec = Modeler::roofSpecIn(document, o.id);
     if (spec && spec->outline.size() >= 3 && plan > 0) {
       p.areaM2 = round2(polygonArea(spec->outline) * slope / plan / 1e6);
@@ -1035,6 +1061,57 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
       p.areaBasis = "屋根の上の面（軒・けらばの出を含む。外壁の線の内側は図で）";
     }
     out.parts.push_back(p);
+  }
+
+  // Lane lawsafe1 E1: a roof left out for an insulated ceiling under it: the rooms there with none over them are still the envelope.
+  for (const Object& o : document.objects()) {
+    if (attr(o, "kind") != "roof" || o.shape.IsNull() || !text(envelopeJson(o), "adjacent").empty() || !attr(o, "insulation").empty()) continue;
+    if (insulatedCeilingsUnder(document, o).empty()) continue;  // its own row, above
+    const auto spec = Modeler::roofSpecIn(document, o.id);
+    const Bnd_Box roofBox = document.worldBounds(o);
+    if (roofBox.IsVoid()) continue;
+    const auto within = [](const std::vector<gp_Pnt>& ring, const gp_Pnt& p) {
+      bool in = false;
+      for (std::size_t i = 0, j = ring.size() - 1; i < ring.size(); j = i++)
+        if ((ring[i].Y() > p.Y()) != (ring[j].Y() > p.Y()) &&
+            p.X() < (ring[j].X() - ring[i].X()) * (p.Y() - ring[i].Y()) / (ring[j].Y() - ring[i].Y()) + ring[i].X()) in = !in;
+      return in;
+    };
+    const auto boxOver = [](const Bnd_Box& b, const gp_Pnt& p) {
+      return p.X() >= b.CornerMin().X() && p.X() <= b.CornerMax().X() && p.Y() >= b.CornerMin().Y() && p.Y() <= b.CornerMax().Y();
+    };
+    for (std::size_t i = 0; i < rooms.size() && i < schedule.rows.size(); ++i) {
+      const RoomInfo& r = rooms[i];
+      if (!schedule.rows[i].counted || r.centre.size() < 3 || roofBox.CornerMax().Z() < r.at.Z()) continue;
+      if (spec && spec->outline.size() >= 3 ? !within(spec->outline, r.at) : !boxOver(roofBox, r.at)) continue;
+      bool under = false;  // a room of a higher floor over it
+      for (const RoomInfo& u : rooms) under = under || (u.closed && u.centre.size() >= 3 && u.at.Z() > r.at.Z() + 1000.0 && within(u.centre, r.at));
+      if (under) continue;
+      bool covered = false;
+      const Object* board = nullptr;
+      for (const Object& c : document.objects()) {
+        if (attr(c, "kind") != "ceiling" || c.shape.IsNull()) continue;
+        const Bnd_Box b = document.worldBounds(c);
+        if (b.IsVoid() || b.CornerMax().Z() < r.at.Z() || !boxOver(b, r.at)) continue;
+        // insulated, or given in the envelope's inputs (none: said not to be of it; else a row of its own)
+        covered = covered || !ceilingInsulationPosition(c).empty() || !text(envelopeJson(c), "adjacent").empty();
+        if (attr(c, "room") == r.id) board = &c;
+      }
+      const ObjectId id = board ? board->id : r.id;
+      if (covered || std::any_of(out.parts.begin(), out.parts.end(), [&](const EnvelopePart& p) { return p.part == "ceiling" && p.id == id; })) continue;
+      EnvelopePart p;
+      p.part = "ceiling";
+      p.id = id;
+      p.name = r.name + "の天井";
+      p.level = schedule.rows[i].level;
+      p.direction = "top";
+      p.adjacent = adjacentGuessFor("ceiling");
+      p.areaM2 = round2(r.centreArea / 1e6);
+      p.areaBasis = "室の壁芯の面積（同じ屋根の下のほかの天井には断熱がある）";
+      p.fromRoom = board == nullptr;  // no ceiling there yet: made first
+      p.missing.push_back(board ? "断熱の仕様" : "天井（作って断熱を入れる）");
+      out.parts.push_back(std::move(p));
+    }
   }
 
   // --- floor areas (第二章第一節 付録A・C) ---
@@ -1066,7 +1143,27 @@ static EnvelopeInputs envelopeInputsMade(const Document& document) {
   for (const EnvelopePart& p : out.parts)
     for (const std::string& m : p.missing)
       out.missing.push_back({p.id, envelopePartLabel(p.part) + " " + p.name, m});
+  for (const EnvelopeMissing& m : notMade) out.leftOut.push_back(m.name + "：" + m.what);  // lane lawsafe1 E3
   for (EnvelopeMissing& m : notMade) out.missing.push_back(std::move(m));
+  for (const PlacedRoofPart& p : roofParts(document))  // docs/lanes/roofparts1.md: not worked out as an opening: said, not passed over
+    if (p.spec.kind == "skylight" && p.lost.empty()) {
+      out.missing.push_back({p.id, p.name, "トップライトの熱と日射（外皮の計算は、まだトップライトの所も屋根として数えている）"});
+      out.leftOut.push_back(p.name + "：トップライトの U・η を入れる欄がまだ無い（国の Web プログラムで窓の行を足して計算する）");
+    }
+  // Lane lawsafe1 E4: a house has a top and a bottom: UA without one of them is no UA (one said not to be of the envelope counts).
+  if (!out.parts.empty()) {
+    const auto known = [&](std::initializer_list<const char*> partNames, std::initializer_list<const char*> kinds) {
+      for (const EnvelopePart& p : out.parts)
+        for (const char* n : partNames)
+          if (p.part == n) return true;
+      for (const Object& o : document.objects())
+        for (const char* k : kinds)
+          if (attr(o, "kind") == k && text(envelopeJson(o), "adjacent") == "none") return true;
+      return false;
+    };
+    if (!known({"roof", "ceiling"}, {"roof", "ceiling"})) out.leftOut.push_back("屋根・天井がまだ無い（屋根か天井を作って断熱を入れる）");
+    if (!known({"floor", "earth_floor"}, {"slab"})) out.leftOut.push_back("床がまだ無い（床か室を作って断熱を入れる）");
+  }
   for (const FloorAreaRoom& f : out.floors.rooms)
     if (f.group.empty()) out.missing.push_back({f.id, "室 " + f.name, "室の種類（主たる居室・その他の居室・非居室の区分）"});
   if (!out.northGiven) out.missing.push_back({{}, "敷地", "北（方位を出すため。AI の set_site_north）"});

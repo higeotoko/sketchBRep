@@ -27,6 +27,11 @@ struct DrainagePoint {
   std::array<double, 2> at{};  // world X, Y (mm)
   std::string name;  // optional label (e.g. "No.1")
   std::string note;  // optional (e.g. "φ150 深さ 600")
+  std::string part = {};  // docs/lanes/roofparts1.md: a 竪樋 the model has on its roof (its object's id), not one entered here
+  // Lane refcompare5, for the work (外構図 and its table; the 配置図 of the application as before): each empty when not given.
+  std::string size = {}, cover = {};  // e.g. "φ150", "300×300"; its cover (ふた), e.g. "鋳鉄・T-8"
+  std::optional<double> depthMm = {};   // from the ground's surface to its bottom
+  std::optional<double> invertMm = {};  // the pipe's bottom (管底), from the drawings' ±0
 };
 
 struct DrainageRoute {
@@ -64,7 +69,7 @@ struct SepticTank {
   std::string method;              // 処理方式 (e.g. 嫌気ろ床接触ばっ気方式), as given
   std::optional<double> bodRemoval;  // 生物化学的酸素要求量の除去率 (%)
   std::optional<double> bodOut;      // 放流水の生物化学的酸素要求量 (mg/L)
-  std::optional<double> coliform;    // 放流水の大腸菌数 (個/mL, コロニー形成単位)
+  std::optional<double> coliform;    // 放流水の大腸菌数 (CFU/mL: コロニー形成単位)
   std::string zone;                // 令第32条第1項の表の区域: special 特に支障がある区域 / lenient 特に支障がない区域 / other その他の区域 / "" not given
   std::string volumes;             // 各槽の有効容量, as given
   std::string discharge;           // 放流先又は放流方法, as given
@@ -90,8 +95,24 @@ struct SiteDrainage {
   }
 };
 
-// As given, or nothing given.
+// As given, or nothing given; with the 竪樋 the model has on its roofs that come down to the ground (RoofParts.h).
 SiteDrainage siteDrainageOf(const Document& document);
+
+// Lane refcompare5: a basin's number on the 外構図 and in its table: 「汚 No.1」 by its name, else 「汚1」 by its order of its kind.
+std::string drainagePointCode(const SiteDrainage& drainage, std::size_t point);
+// What a pipe falls between two basins on it (a basin within 300 mm of a corner of its line) that both have their 管底: worked
+// out from the two, beside the slope given. Nothing here judges the design.
+struct DrainageFall {
+  std::size_t route = 0, from = 0, to = 0;  // indices in routes and points
+  double lengthMm = 0, dropMm = 0;          // along the line; less than 0: uphill
+  std::optional<double> given;              // the slope given as a ratio (1/100: 0.01), when it can be read
+  bool uphill() const { return dropMm <= 0; }
+  // The drop by the given slope is more than 10 mm from the drop of the two 管底.
+  bool differs() const { return given && !uphill() && (dropMm - *given * lengthMm > 10.0 || dropMm - *given * lengthMm < -10.0); }
+  std::string slope() const;  // 「1/98」, 「逆勾配」
+};
+std::vector<DrainageFall> drainageFalls(const SiteDrainage& drainage);
+std::optional<double> drainageSlope(const std::string& words);  // 「1/100」「1:100」「2%」; none: cannot be read
 // The JSON as kept (and as set_site_drainage takes it), checked: kinds, points, at least two points a line, a source
 // with anything given. "{}" for nothing.
 Result<std::string> normalizeSiteDrainage(const std::string& json);
@@ -108,6 +129,9 @@ SiteDrainageCheck siteDrainageCheck(const Document& document);
 struct RainRoute {
   bool roofs = false;
   int downspouts = 0, basins = 0, pipes = 0;
+  int soaking = 0;  // lane sheeteyes1: of the basins, the 浸透ます (their name or note says so)
+  // The basins are the 放流先 itself (all soak away, and the 放流先 given says 浸透): one place, not two in a row.
+  bool basinsAreOutlet() const { return basins > 0 && soaking == basins && outlet.find("浸透") != std::string::npos; }
   std::string outlet;
   std::vector<std::string> missing;
   // 「雨水の排出経路：竪樋 2 → 雨水ます 1 → 雨水管 1 → 放流先 道路側溝」, 「（未入力：竪樋・雨水の放流先）」 after what is missing.

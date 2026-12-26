@@ -1,6 +1,14 @@
 find_package(GTest REQUIRED)
+include(GuiSlots.cmake)  # at the end: the GUI tests side by side, each on a display of its own
 
 add_executable(sbr_core_tests
+  test_lawaudit1.cpp  # lane lawaudit1 (docs/lanes/lawaudit1.md)
+  test_examplefix1.cpp  # lane examplefix1 (docs/lanes/examplefix1.md)
+  test_sheeteyes1.cpp  # lane sheeteyes1 (docs/lanes/sheeteyes1.md)
+  test_drawreview6.cpp  # lane drawreview6 (docs/lanes/drawreview6.md)
+  test_drawsmall3.cpp  # lane drawsmall3 (docs/lanes/drawsmall3.md)
+  test_sheeteyes2.cpp  # lane sheeteyes2 (docs/lanes/sheeteyes2.md)
+  test_robust1.cpp  # lane robust1 (docs/lanes/robust1.md)
   test_geometry_exchange.cpp
   test_stl.cpp
   test_dxf.cpp
@@ -47,17 +55,31 @@ add_executable(sbr_core_tests
   test_look3.cpp  # docs/lanes/look3.md
   test_draw3.cpp  # docs/lanes/draw3.md
   test_layout1.cpp  # docs/lanes/layout1.md
+  test_houses2.cpp  # docs/lanes/houses2.md
+  test_housefix1.cpp  # docs/lanes/housefix1.md
+  test_housefix2.cpp  # docs/lanes/housefix2.md
+  test_houses3.cpp  # docs/lanes/houses3.md
   test_fix1.cpp  # docs/lanes/fix1.md
   test_fix2.cpp  # docs/lanes/fix2.md
   test_fix3.cpp  # docs/lanes/fix3.md
   test_sway1.cpp  # docs/lanes/sway1.md
   test_lw1.cpp  # docs/lanes/lw1.md
+  test_seismic1.cpp  # docs/lanes/seismic1.md
+  test_wind1.cpp  # docs/lanes/wind1.md
   test_drawlabels.cpp  # docs/lanes/drawlabels.md
   test_drawsmall2.cpp  # docs/lanes/drawsmall2.md
   test_frame238.cpp  # docs/lanes/frame238.md
   test_bearingwall.cpp  # docs/lanes/bearingwall.md (M-5)
   test_frame238b.cpp  # docs/lanes/frame238b.md
   test_facepanel.cpp  # docs/lanes/facepanel.md (M-7)
+  test_refbuild1.cpp  # docs/lanes/refbuild1.md
+  test_refbuild2.cpp  # docs/lanes/refbuild2.md
+  test_refbuild3.cpp  # docs/lanes/refbuild3.md
+  test_slopewin1.cpp  # docs/lanes/slopewin1.md
+  test_refbuild4.cpp  # docs/lanes/refbuild4.md
+  test_refbuild5.cpp  # docs/lanes/refbuild5.md
+  test_refbuild6.cpp  # docs/lanes/refbuild6.md
+  test_refbuild6fix.cpp  # docs/lanes/refbuild6fix.md
   test_bwspeed.cpp  # docs/lanes/bwspeed.md
   test_wallframe.cpp  # docs/lanes/wallframe.md (M-6)
   test_wallframe2.cpp  # docs/lanes/wallframe2.md (M-6 の残り)
@@ -74,18 +96,31 @@ add_executable(sbr_core_tests
   test_frame5.cpp  # docs/lanes/frame5.md (N3-02, N3-01, N1-01, G-09)
   test_loads1.cpp  # docs/lanes/loads1.md (loads read from the model: 読み替え)
   test_beams2.cpp  # docs/lanes/beams2.md (every 横架材 checked)
+  test_ground2.cpp  # docs/lanes/ground2.md (令90・91・93条, contact pressure)
   test_ground1.cpp  # docs/lanes/ground1.md (SWS table, qa, self-settling layers, improvement)
   test_wood1.cpp  # docs/lanes/wood1.md (JAS E of grades, glulam rows)
   test_sheetfix1.cpp  # docs/lanes/sheetfix1.md (例題H の紙の食い違い)
+  test_sitefix1.cpp  # docs/lanes/sitefix1.md (納まらない物を図と点検に)
+  test_drawpolish1.cpp  # docs/lanes/drawpolish1.md
+  test_drawpolish2.cpp  # docs/lanes/drawpolish2.md
+  test_drawpolish3.cpp  # docs/lanes/drawpolish3.md
+  test_drawpolish4.cpp  # docs/lanes/drawpolish4.md
+  test_sitefix3.cpp  # docs/lanes/sitefix3.md (実施図の言葉：無い紙・未照査・品番・床下・階段)
   test_wood2.cpp  # docs/lanes/wood2.md (告示1024 集成材・LVL, 告示1113 qa・自沈層, 告示1347 の号)
+  test_timber2.cpp  # docs/lanes/timber2.md (告示1452 の Ft・枠組壁工法, 告示1024 のめりこみ・化粧ばり柱, 読めなかった行)
   test_found2.cpp  # docs/lanes/found2.md (人通口の手引きとの照合・独立基礎の接地圧)
   test_beams3.cpp  # docs/lanes/beams3.md (横架材の検討表・母屋の支え)
   test_calls1.cpp  # docs/lanes/calls1.md (lists in one call)
+  test_fuzz1.cpp ../tools/fuzz/Sequence.cpp  # docs/lanes/fuzz1.md (commands one after another)
+  test_fuzz2.cpp  # docs/lanes/fuzz2.md (what the reading of the commands found)
+  test_mcpwalk1.cpp  # docs/lanes/mcpwalk1.md (the first house by the commands alone)
+  test_mcpaudit1.cpp  # docs/lanes/mcpaudit1.md (what only the screen could do)
   test_persona4.cpp  # docs/lanes/persona4.md (the persona re-check: N2-01・U-05, N2-02, F-07, N4-01, 法第52条第2項)
   test_persona5.cpp  # docs/lanes/persona5.md (the cut line's check: C-3, C-6, C-4)
   test_readfix.cpp  # docs/lanes/readfix.md (the permit set's sheets a person could not read or follow)
   test_forms1.cpp  # docs/lanes/forms1.md (the 確認申請書・建築計画概要書 as sheets)
   test_otherlaw1.cpp  # docs/lanes/otherlaw1.md (その他の申請・届出と照合の範囲)
+  test_dxffix1.cpp  # docs/lanes/dxffix1.md (DXF・JWW の字)
   test_otherlaw2.cpp  # docs/lanes/otherlaw2.md (法第20条の規模と構造の確かめ方の道)
   test_forms2.cpp  # docs/lanes/forms2.md (the forms' 案: 設計図書・法第61条・高さ; 概要書 第三面 の付近見取図)
   test_ownerans1.cpp  # docs/lanes/ownerans1.md (the owner's answers of 2026-12-16 to docs/455 §5)
@@ -99,6 +134,7 @@ add_executable(sbr_core_tests
   test_frame_roof_fit.cpp
   test_supports2.cpp
   test_loads.cpp
+  test_guidefix1.cpp  # docs/lanes/guidefix1.md (手引きの家で見つけた不具合)
   test_sillwall.cpp
   test_earth_floor.cpp  # docs/lanes/doma.md
   test_foundation_piles.cpp  # docs/lanes/pile1.md
@@ -119,6 +155,8 @@ add_executable(sbr_core_tests
   test_draftfix2.cpp  # docs/lanes/draftfix2.md
   test_sheets3.cpp  # docs/lanes/sheets3.md
   test_rule13b.cpp  # docs/lanes/rule13b.md
+  test_auditfix2.cpp  # docs/lanes/auditfix2.md
+  test_formcheck1.cpp  # docs/lanes/formcheck1.md (確認申請書・建築計画概要書の欄)
   test_framecheck.cpp  # docs/lanes/framecheck.md
   test_baywindow.cpp  # docs/lanes/baywindow.md
   test_sheetnotes.cpp  # docs/lanes/sheetnotes.md
@@ -128,10 +166,12 @@ add_executable(sbr_core_tests
   test_draw4.cpp  # 製図の見直し 3（断面・矩計・求積） (docs/lanes/draw4.md)
   test_draw5.cpp  # 2 項道路の後退部分を敷地面積から引く (docs/lanes/draw5.md)
   test_draw6.cpp  # 見付面積算定図の値を 1 つに・凡例 (docs/lanes/draw6.md)
+  test_auditfix1.cpp  # 申請図の模擬審査の A の直し (docs/lanes/auditfix1.md)
   test_tablefix.cpp  # 図面と表の食い違い 9 件 (docs/lanes/tablefix.md)
   test_sheetfix2.cpp  # docs/467
   test_region1.cpp  # 市区町村から地域の値の候補（出典つき） (docs/lanes/region1.md)
   test_region2b.cpp  # 北海道の郡・特定行政庁の積雪と凍結深度 (docs/lanes/region2.md 2 本目)
+  test_snow2.cpp  # 残りの市町村の垂直積雪量 (docs/lanes/snow2.md)
   test_change1.cpp  # 確認済証の後の変更：凍結・規則3条の2 の照合・軽微な変更説明書 (docs/lanes/change1.md)
   test_persona1b.cpp  # docs/lanes/persona1b.md
   test_sitedraw.cpp  # docs/lanes/sitedraw.md
@@ -148,6 +188,9 @@ add_executable(sbr_core_tests
   test_perfdrawings2.cpp  # lane perfdrawings2 (docs/lanes/perfdrawings2.md)
   test_perfdrawings3.cpp  # lane perfdrawings3 (docs/lanes/perfdrawings3.md)
   test_perf4.cpp  # lane perf4 (docs/lanes/perf4.md)
+  test_perf5.cpp  # lane perf5 (docs/lanes/perf5.md)
+  test_perf6.cpp  # lane perf6 (docs/lanes/perf6.md)
+  test_perf7.cpp  # lane perf7 (docs/lanes/perf7.md)
   ExampleHouse.cpp  # lane perf4: the example houses made once for the suite
   test_wallmove.cpp  # lane wallmove (docs/lanes/wallmove.md)
   test_pointref.cpp  # lane pointref (docs/lanes/pointref.md)
@@ -155,6 +198,33 @@ add_executable(sbr_core_tests
   test_ifix.cpp  # lane ifix (例題I の 1 回目の比べの誤り)
   test_roofdraw.cpp
   test_beamcheck.cpp
+  test_member1.cpp  # docs/lanes/member1.md
+  test_codereview1.cpp  # docs/lanes/codereview1.md
+  test_codereview2.cpp  # docs/lanes/codereview2.md
+  test_codereview3.cpp  # docs/lanes/codereview3.md
+  test_review10.cpp  # docs/lanes/review10.md
+  test_houses4.cpp  # docs/lanes/houses4.md
+  test_houses3_made.cpp  # docs/lanes/houses3.md (the four houses made again)
+  test_codereview4.cpp  # docs/lanes/codereview4.md
+  test_beamgap1.cpp  # docs/lanes/beamgap1.md (梁の持ち出しに載る荷重)
+  test_beamgap2.cpp  # docs/lanes/beamgap2.md
+  test_beamgap3.cpp
+  test_beamgap4.cpp  # docs/lanes/beamgap3.md
+  test_codereview5.cpp  # docs/lanes/codereview5.md
+  test_houses5.cpp  # docs/lanes/houses5.md
+  test_examplefix2.cpp  # docs/lanes/examplefix2.md
+  test_sitefix1b.cpp  # docs/lanes/sitefix1b.md
+  test_wallsafe1.cpp  # docs/lanes/wallsafe1.md (the wall quantity and the N value on the unsafe side)
+  # docs/lanes/lawsafe1.md (the checks of the 申請図 on the unsafe side), one file per chapter of the law
+  test_lawsafe1_area.cpp
+  test_lawsafe1_daylight.cpp
+  test_lawsafe1_energy.cpp
+  test_lawsafe1_examples.cpp
+  test_lawsafe1_fire.cpp
+  test_lawsafe1_height.cpp
+  test_lawsafe1_shadow.cpp
+  test_lawsafe1_vent.cpp
+  test_lawsafe1_wall.cpp
   test_foundation.cpp
   test_foundation_supports.cpp
   test_foundation_pads.cpp
@@ -173,10 +243,16 @@ add_executable(sbr_core_tests
   test_roof_join.cpp
   test_roof_skeleton.cpp
   test_roofspec.cpp  # docs/lanes/roofspec.md
+  test_interior1.cpp  # docs/lanes/interior1.md
+  test_furniture1.cpp  # docs/lanes/furniture1.md
+  test_roofparts1.cpp  # docs/lanes/roofparts1.md
+  test_roofparts2.cpp  # docs/lanes/roofparts1.md (その 2)
   test_stair.cpp
   test_schedules.cpp
   test_command_api_files.cpp
   test_ifc_export.cpp
+  test_exchange1.cpp  # docs/lanes/exchange1.md
+  test_exchange2.cpp  # docs/lanes/exchange2.md
   test_level_attachment.cpp
   test_wall_types.cpp
   test_structural_diagnostics.cpp
@@ -219,6 +295,7 @@ add_executable(sbr_core_tests
   test_kanto1.cpp  # 川崎市の地域データ (docs/lanes/kanto1.md)
   test_kanto2.cpp  # 相模原市・さいたま市・千葉市、市の中の区域 (docs/lanes/kanto2.md)
   test_kanto3.cpp  # 茨城・栃木・群馬と水戸市・宇都宮市・前橋市 (docs/lanes/kanto3.md)
+  test_ordinance2.cpp  # 33 道府県の建築条例（がけ・路地状・隅切り・日影・角地） (docs/lanes/ordinance2.md)
   test_regionhiro.cpp  # 広島県・庄原市、省エネの地域区分・積雪の式・がけの上下 (docs/lanes/regionhiro.md)
   test_sash.cpp  # サッシのカタログ (docs/lanes/sash.md)
   test_fixtures.cpp  # 衛生器具 (docs/lanes/fixtures.md)
@@ -249,7 +326,16 @@ add_executable(sbr_core_tests
   test_attachment_exemption.cpp  # 新3号の添付を要しない図書 (docs/lanes/smallfix7.md)
   test_ceiling.cpp  # 実施図の一式・天井伏図 (docs/lanes/ceiling1.md)
   test_workdraw.cpp  # lane workdraw1 (docs/lanes/workdraw1.md)
+  test_exterior.cpp  # lane exterior1
+  test_refcompare1.cpp  # docs/lanes/refcompare1.md
+  test_refcompare2.cpp  # docs/lanes/refcompare2.md
+  test_refcompare3.cpp  # docs/lanes/refcompare3.md
+  test_refcompare4.cpp  # docs/lanes/refcompare4.md
+  test_refcompare5_a.cpp test_refcompare5_b.cpp test_refcompare5_c.cpp test_refcompare5_d.cpp  # docs/lanes/refcompare5.md
+  test_partialdetails.cpp  # lane exterior1
   test_plandetail.cpp  # 平面詳細図 (docs/lanes/plandetail.md)
+  test_sitefix2.cpp  # lane sitefix2 (docs/lanes/sitefix2.md)
+  test_precut1.cpp  # lane precut1 (docs/lanes/precut1.md)
   test_submitset.cpp  # 提出用・保存用の図面一式 (docs/lanes/submitset.md)
   test_closing_faces.cpp
   test_follow_me.cpp
@@ -260,23 +346,29 @@ add_executable(sbr_core_tests
 )
 set_source_files_properties(test_dxf.cpp test_golden_sheets.cpp PROPERTIES
   COMPILE_DEFINITIONS SBR_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
-set_source_files_properties(test_frame_opening_side_columns.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_frame_opening_side_columns.cpp test_dxffix1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_fuzz1.cpp test_fuzz2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_smallfix10.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_housefix2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_bugfix1_examples.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_examplefix1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_bugfix3.cpp test_persona4.cpp test_persona5.cpp test_readfix.cpp test_forms1.cpp test_forms2.cpp test_otherlaw1.cpp test_otherlaw2.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(ExampleHouse.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")  # lane perf4
+set_source_files_properties(test_houses3_made.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_source_files_properties(test_wallsafe1.cpp test_lawsafe1_examples.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_source_files_properties(test_mep.cpp PROPERTIES COMPILE_DEFINITIONS SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")  # lane mep1
 target_link_libraries(sbr_core_tests PRIVATE sbr::core nlohmann_json::nlohmann_json GTest::gtest_main)
 # Lane perfdrawings3: the hidden lines worked out in processes of their own (sbr_cli --hlr-job), when sbr_cli is built.
 if(TARGET sbr_cli)
   add_dependencies(sbr_core_tests sbr_cli)
-  set_source_files_properties(test_perfdrawings3.cpp PROPERTIES COMPILE_DEFINITIONS SBR_HLR_WORKER_PATH="$<TARGET_FILE:sbr_cli>")
+  set_source_files_properties(test_perfdrawings3.cpp test_perf5.cpp test_perf7.cpp PROPERTIES COMPILE_DEFINITIONS SBR_HLR_WORKER_PATH="$<TARGET_FILE:sbr_cli>")
 endif()
 if(SBR_WITH_OPENNURBS)
   # The 3DM import report tests write their fixture with openNURBS itself.
   target_sources(sbr_core_tests PRIVATE test_rhino3dm_report.cpp)
   target_link_libraries(sbr_core_tests PRIVATE opennurbsStatic)
   target_compile_definitions(sbr_core_tests PRIVATE ON_CMAKE_BUILD)
+  set_source_files_properties(test_exchange1.cpp PROPERTIES COMPILE_DEFINITIONS SBR_TEST_HAS_3DM)  # docs/lanes/exchange1.md
 endif()
 
 include(GoogleTest)
@@ -570,6 +662,16 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_kanabakari_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_kanabakari COMMAND sbr_kanabakari_gui_tests)
   set_tests_properties(gui_kanabakari PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_interior1_gui_tests test_interior1_gui.cpp)  # docs/lanes/interior1.md
+  set_target_properties(sbr_interior1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_interior1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_interior1 COMMAND sbr_interior1_gui_tests)
+  set_tests_properties(gui_interior1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_furniture1_gui_tests test_furniture1_gui.cpp)  # docs/lanes/furniture1.md
+  set_target_properties(sbr_furniture1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_furniture1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_furniture1 COMMAND sbr_furniture1_gui_tests)
+  set_tests_properties(gui_furniture1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_frameinputs_gui_tests test_frameinputs_gui.cpp)  # docs/lanes/frameinputs.md
   set_target_properties(sbr_frameinputs_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_frameinputs_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
@@ -639,11 +741,21 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_supports2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_supports2 COMMAND sbr_supports2_gui_tests)
   set_tests_properties(gui_supports2 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_member1_gui_tests test_member1_gui.cpp)  # docs/lanes/member1.md
+  set_target_properties(sbr_member1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_member1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_member1 COMMAND sbr_member1_gui_tests)
+  set_tests_properties(gui_member1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_beamcheck_gui_tests test_beamcheck_gui.cpp)  # docs/lanes/beamcheck.md
   set_target_properties(sbr_beamcheck_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_beamcheck_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_beamcheck COMMAND sbr_beamcheck_gui_tests)
   set_tests_properties(gui_beamcheck PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_ground2_gui_tests test_ground2_gui.cpp)  # docs/lanes/ground2.md
+  set_target_properties(sbr_ground2_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_ground2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_ground2 COMMAND sbr_ground2_gui_tests)
+  set_tests_properties(gui_ground2 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_loads_gui_tests test_loads_gui.cpp)  # docs/lanes/loads.md
   set_target_properties(sbr_loads_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_loads_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
@@ -668,6 +780,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_wallframe_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_wallframe COMMAND sbr_wallframe_gui_tests)
   set_tests_properties(gui_wallframe PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_sitefix1b_gui_tests test_sitefix1b_gui.cpp)  # docs/lanes/sitefix1b.md
+  set_target_properties(sbr_sitefix1b_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_sitefix1b_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_sitefix1b COMMAND sbr_sitefix1b_gui_tests)
+  set_tests_properties(gui_sitefix1b PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_fix1_gui_tests test_fix1_gui.cpp)  # docs/lanes/fix1.md
   set_target_properties(sbr_fix1_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_fix1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
@@ -677,12 +794,22 @@ if(SBR_BUILD_APP)
   set_target_properties(sbr_fix3_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_fix3_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_fix3 COMMAND sbr_fix3_gui_tests)
-  set_tests_properties(gui_fix3 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  set_tests_properties(gui_fix3 PROPERTIES LABELS gui RUN_SERIAL ON ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_lw1_gui_tests test_lw1_gui.cpp)  # docs/lanes/lw1.md
   set_target_properties(sbr_lw1_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_lw1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_lw1 COMMAND sbr_lw1_gui_tests)
   set_tests_properties(gui_lw1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_seismic1_gui_tests test_seismic1_gui.cpp)  # docs/lanes/seismic1.md
+  set_target_properties(sbr_seismic1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_seismic1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_seismic1 COMMAND sbr_seismic1_gui_tests)
+  set_tests_properties(gui_seismic1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_wind1_gui_tests test_wind1_gui.cpp)  # docs/lanes/wind1.md
+  set_target_properties(sbr_wind1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_wind1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_wind1 COMMAND sbr_wind1_gui_tests)
+  set_tests_properties(gui_wind1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_sway1_gui_tests test_sway1_gui.cpp)  # docs/lanes/sway1.md
   set_target_properties(sbr_sway1_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_sway1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
@@ -760,6 +887,11 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_baywindow_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_baywindow COMMAND sbr_baywindow_gui_tests)
   set_tests_properties(gui_baywindow PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_roofparts_gui_tests test_roofparts_gui.cpp)  # docs/lanes/roofparts1.md
+  set_target_properties(sbr_roofparts_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_roofparts_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_roofparts COMMAND sbr_roofparts_gui_tests)
+  set_tests_properties(gui_roofparts PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_porch_gui_tests test_porch_gui.cpp)  # docs/lanes/porch.md
   set_target_properties(sbr_porch_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_porch_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
@@ -785,6 +917,16 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_wall_corners_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_wall_corners COMMAND sbr_wall_corners_gui_tests)
   set_tests_properties(gui_wall_corners PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_perf6_gui_tests test_perf6_gui.cpp)  # lane perf6 (docs/lanes/perf6.md)
+  set_target_properties(sbr_perf6_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_perf6_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_perf6 COMMAND sbr_perf6_gui_tests)
+  set_tests_properties(gui_perf6 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_exterior_gui_tests test_exterior_gui.cpp)  # lane exterior1 (docs/lanes/exterior1.md)
+  set_target_properties(sbr_exterior_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_exterior_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_exterior COMMAND sbr_exterior_gui_tests)
+  set_tests_properties(gui_exterior PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_trimedit_gui_tests test_trimedit_gui.cpp)  # lane trimedit (docs/lanes/trimedit.md)
   set_target_properties(sbr_trimedit_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_trimedit_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
@@ -815,6 +957,38 @@ if(SBR_BUILD_APP)
   target_link_libraries(sbr_snaps_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   add_test(NAME gui_snaps COMMAND sbr_snaps_gui_tests)
   set_tests_properties(gui_snaps PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_uxreview1_gui_tests test_uxreview1_gui.cpp)  # docs/lanes/uxreview1.md
+  set_target_properties(sbr_uxreview1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_uxreview1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  target_compile_definitions(sbr_uxreview1_gui_tests PRIVATE SBR_EXAMPLE_E="${PROJECT_SOURCE_DIR}/examples/example_e.sbr")
+  add_test(NAME gui_uxreview1 COMMAND sbr_uxreview1_gui_tests)
+  set_tests_properties(gui_uxreview1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_uxreview2_gui_tests test_uxreview2_gui.cpp)  # docs/lanes/uxreview2.md
+  set_target_properties(sbr_uxreview2_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_uxreview2_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  target_compile_definitions(sbr_uxreview2_gui_tests PRIVATE SBR_EXAMPLE_E="${PROJECT_SOURCE_DIR}/examples/example_e.sbr")
+  add_test(NAME gui_uxreview2 COMMAND sbr_uxreview2_gui_tests)
+  set_tests_properties(gui_uxreview2 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_mcpaudit1_gui_tests test_mcpaudit1_gui.cpp)  # docs/lanes/mcpaudit1.md
+  set_target_properties(sbr_mcpaudit1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_mcpaudit1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_mcpaudit1 COMMAND sbr_mcpaudit1_gui_tests)
+  set_tests_properties(gui_mcpaudit1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_uxwalk1_gui_tests test_uxwalk1_gui.cpp)  # docs/lanes/uxwalk1.md
+  set_target_properties(sbr_uxwalk1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_uxwalk1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_uxwalk1 COMMAND sbr_uxwalk1_gui_tests)
+  set_tests_properties(gui_uxwalk1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_modeltools1_gui_tests test_modeltools1_gui.cpp)  # docs/lanes/modeltools1.md
+  set_target_properties(sbr_modeltools1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_modeltools1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_modeltools1 COMMAND sbr_modeltools1_gui_tests)
+  set_tests_properties(gui_modeltools1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  add_executable(sbr_guidefix1_gui_tests test_guidefix1_gui.cpp)  # docs/lanes/guidefix1.md
+  set_target_properties(sbr_guidefix1_gui_tests PROPERTIES AUTOMOC ON)
+  target_link_libraries(sbr_guidefix1_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
+  add_test(NAME gui_guidefix1 COMMAND sbr_guidefix1_gui_tests)
+  set_tests_properties(gui_guidefix1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
   add_executable(sbr_ux4_gui_tests test_ux4_gui.cpp)  # C9-1 (docs/lanes/ux4.md)
   set_target_properties(sbr_ux4_gui_tests PROPERTIES AUTOMOC ON)
   target_link_libraries(sbr_ux4_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
@@ -825,8 +999,16 @@ if(SBR_BUILD_APP)
   set_target_properties(sbr_gui_tests PROPERTIES AUTOMOC ON AUTORCC ON)
   target_link_libraries(sbr_gui_tests PRIVATE sbr_ui Qt6::Test nlohmann_json::nlohmann_json)
   target_compile_definitions(sbr_gui_tests PRIVATE SBR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-  add_test(NAME gui_phase1 COMMAND sbr_gui_tests)
-  set_tests_properties(gui_phase1 PROPERTIES LABELS gui ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  # The one big program in groups that run side by side: a test function goes to its group by its name (GuiGroups.h).
+  # COST: ctest -j starts these first, the short ones fill in after.
+  set(SBR_GUI_PHASE1_GROUPS 8)
+  foreach(group RANGE 1 ${SBR_GUI_PHASE1_GROUPS})
+    add_test(NAME gui_phase1_${group} COMMAND sbr_gui_tests --group ${group}/${SBR_GUI_PHASE1_GROUPS})
+    set_tests_properties(gui_phase1_${group} PROPERTIES LABELS gui COST 100 ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
+  endforeach()
+  # Tests with a time limit run with nothing beside them (as gui_fix3 above).
+  add_test(NAME gui_phase1_alone COMMAND sbr_gui_tests --group alone)
+  set_tests_properties(gui_phase1_alone PROPERTIES LABELS gui RUN_SERIAL ON ENVIRONMENT "QT_QPA_PLATFORM=${SBR_GUI_QPA}")
 endif()
 
 if(SBR_BUILD_APP)

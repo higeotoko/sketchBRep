@@ -1,0 +1,18 @@
+[
+ {"tool": "ui_windows", "args": {}, "stop_on_error": false},
+ {"tool": "ui_click", "args": {"window": "作業の復旧", "widget": "#4"}, "stop_on_error": false},
+ {"tool": "open", "args": {"path": "{example_e}"}},
+ {"tool": "change_fixture", "args": {"id": "dec6fe54-2105-420b-9c45-25718779d134", "position": [390, 1340, 600], "front": [1, 0], "mirrored": false}, "note": "キッチン：北の戸 AD1 の前（玄関の土間の上）から、西の壁の南の端へ。窓台 FL+900 は、キッチンの高さ 850 より上"},
+ {"tool": "change_device", "args": {"id": "ffefbf60-ca0e-4e0e-b67c-90fa9276d9c0", "position": [480, 640, 1450]}, "note": "こんろ：キッチンと一緒に（南寄り。窓の前ではない）"},
+ {"tool": "change_device", "args": {"id": "2e701f4f-6058-4540-925d-6d16526edb6d", "position": [230, 640, 2940], "airflow": [-1, 0]}, "note": "レンジフード：こんろの上。排気の穴は、間柱（Y 455）と筋かい（この高さで Y 760 から）の間"},
+ {"tool": "set_site_drainage", "args": {"no_retaining_wall": true, "points": [{"kind": "sewage_basin", "at": [-1500, 3640], "name": "No.1"}, {"kind": "sewage_basin", "at": [-1500, 9200], "name": "No.2"}, {"kind": "sewage_basin", "at": [4550, 9200], "name": "No.3"}, {"kind": "sewage_basin", "at": [10500, 9200], "name": "No.4"}, {"kind": "sewage_basin", "at": [10500, -1500], "name": "No.5"}, {"kind": "public_basin", "at": [10500, -3500], "note": "φ200（架空）"}, {"kind": "rain_basin", "at": [-1500, -1500], "name": "雨水浸透桝1"}, {"kind": "downspout", "at": [-100, -100], "name": "1"}, {"kind": "downspout", "at": [-100, 7380], "name": "2"}], "rain_outlet": "敷地内浸透（雨水浸透桝 1 か所）（架空）", "routes": [{"kind": "sewage", "pipe": "VUφ100", "slope": "1/100", "points": [[-1500, 3640], [-1500, 9200], [4550, 9200], [10500, 9200], [10500, -1500], [10500, -3500]]}, {"kind": "rain", "pipe": "VUφ100", "slope": "1/100", "points": [[-100, 7380], [-700, 7380], [-700, -1500], [-1500, -1500]]}, {"kind": "rain", "pipe": "VUφ100", "slope": "1/100", "points": [[-100, -100], [-700, -100]]}], "sewers": [{"label": "公共下水道（分流式・汚水）φ200（架空）", "points": [[-3000, -5500], [12000, -5500]]}], "source": "架空の下水道台帳・現況測量図（例題E）"}, "note": "汚水ます No.2・No.3・No.4 と汚水管を、ポーチの段の外（Y 9200）へ"},
+ {"tool": "check_beams", "args": {}, "stop_on_error": false},
+ {"tool": "check_wall_quantity", "args": {}, "stop_on_error": false},
+ {"tool": "column_n_values", "args": {}, "stop_on_error": false},
+ {"tool": "check_frame", "args": {}, "stop_on_error": false},
+ {"tool": "permit_checks", "args": {"stage": 9}, "stop_on_error": false},
+ {"tool": "render_drawing_set", "args": {}, "stop_on_error": false},
+ {"tool": "check_drawing_set", "args": {"limit": 80}, "stop_on_error": false},
+ {"tool": "save", "args": {"path": "{example_e}"}},
+ {"tool": "ui_trigger", "args": {"action": "ファイル/終了"}, "stop_on_error": false}
+]

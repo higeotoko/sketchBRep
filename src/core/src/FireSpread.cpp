@@ -1,4 +1,5 @@
 #include "sbr/doc/FireSpread.h"
+#include "KeptArguments.h"  // lane fuzz1
 #include "sbr/doc/BayWindow.h"  // docs/lanes/baywindow.md
 #include "sbr/doc/Region.h"
 #include "sbr/doc/Schedules.h"  // lane persona1a: levelLabel
@@ -144,11 +145,11 @@ TopoDS_Shape contour(const FireSpreadStudy& study, const SiteBoundaryGeometry& g
   builder.MakeCompound(boundary);
   for (TopExp_Explorer edge(unified.Shape(), TopAbs_EDGE); edge.More(); edge.Next())
     builder.Add(boundary, edge.Current());
-  BRepAlgoAPI_Common fill(site, unified.Shape());
+  KeptArguments<BRepAlgoAPI_Common> fill(site, unified.Shape());
   if (!fill.IsDone() || fill.HasErrors()) throw Standard_Failure("Fire distance band clipping failed");
   if (TopExp_Explorer(fill.Shape(), TopAbs_FACE).More()) clippedBand = fill.Shape();
   // Clip the contour itself. The portions of the site boundary inside the band are not limit lines.
-  BRepAlgoAPI_Common clip(site, boundary);
+  KeptArguments<BRepAlgoAPI_Common> clip(site, boundary);
   if (!clip.IsDone() || clip.HasErrors()) throw Standard_Failure("Fire distance contour clipping failed");
   return TopExp_Explorer(clip.Shape(), TopAbs_EDGE).More() ? clip.Shape() : TopoDS_Shape();
 }
@@ -193,6 +194,13 @@ void reviewOpenings(const Document& document, FireSpreadStudy& study) {
     const gp_Pnt b = gp_Pnt(face.X(), face.Y(), row.bottom).Translated(across);
     const gp_Vec up(0, 0, row.height);
     result.marker = BRepBuilderAPI_MakePolygon(a, b, b.Translated(up), a.Translated(up), true).Wire();
+    if (row.shape().raked()) {  // lane slopewin1: `across` runs from the left end to the right
+      BRepBuilderAPI_MakePolygon outline;
+      for (const auto& [s, z] : row.shape().outline())
+        outline.Add(a.Translated(across * (2 * s / std::max(row.width, 1.0)) + gp_Vec(0, 0, z)));
+      outline.Close();
+      if (outline.IsDone()) result.marker = outline.Wire();
+    }
     const auto floor = std::find_if(study.floors.begin(), study.floors.end(), [&](const auto& f) {
       return attr(*host, "base_level") == f.id;
     });
@@ -238,7 +246,10 @@ void reviewOpenings(const Document& document, FireSpreadStudy& study) {
         result.distance = nearest;
         if (nearest <= floor->metres * 1000 + tolerance::kLinear) {
           result.status = applies ? State::EquipmentReview : State::InRange;
-          result.note = applies ? "防火戸・防火サッシの仕様を照合" : "防火指定と開口部に適用する規定を確認";
+          result.note = applies ? "防火戸・防火サッシの仕様を照合"
+                        // Lane review10: 法第61条 is of 防火・準防火地域: in a 法22条区域 (and with none) no 防火設備 is asked of it.
+                        : zone != outline.end() && zone->second == "article22" ? "防火設備の定め無し（法22条区域）"
+                                                                          : "防火指定と開口部に適用する規定を確認";
           // docs/335: the 防火設備 given for it, to be compared with the product's documents.
           if (applies && !row.fireSpec.empty())
             result.note = "防火設備として入力：" + row.fireSpec +
@@ -297,7 +308,7 @@ sbr::Status Modeler::setFireSpreadConditions(const FireSpreadConditions& conditi
   return Status::success();
 }
 
-FireSpreadStudy fireSpreadStudy(const Document& document, bool contours, bool openings) {
+static FireSpreadStudy fireSpreadStudyMade(const Document& document, bool contours, bool openings) {
   FireSpreadStudy out;
   const auto& site = document.settings().siteBoundary;
   const auto* outline = site ? document.find(site->outline) : nullptr;
@@ -329,6 +340,16 @@ FireSpreadStudy fireSpreadStudy(const Document& document, bool contours, bool op
         }
       }
       out.conditions = {neighbors, useRoad, saved.at("source").get<std::string>()};
+      // Lane lawsafe1: the sides left out (a 隅切り, a side of 4 m or less between two roads, is not asked about).
+      const std::size_t sides = geometry->vertices.size();
+      const auto onRoad = [&](std::size_t i) {
+        return useRoad && std::any_of(roads.begin(), roads.end(), [&](const auto& r) { return r.first == i; });
+      };
+      for (std::size_t i = 0; i < sides; ++i)
+        if (!onRoad(i) && std::find(neighbors.begin(), neighbors.end(), i) == neighbors.end() &&
+            !(onRoad((i + 1) % sides) && onRoad((i + sides - 1) % sides) &&
+              geometry->vertices[i].Distance(geometry->vertices[(i + 1) % sides]) <= 4000.0))
+          ++out.unregistered;
     }
   } catch (const std::exception&) {
     out.changed = true;
@@ -339,7 +360,9 @@ FireSpreadStudy fireSpreadStudy(const Document& document, bool contours, bool op
   try {
     if (contours && geometry && !out.bases.empty()) {
       out.limits3 = contour(out, *geometry, 3000, out.band3);
-      out.limits5 = contour(out, *geometry, 5000, out.band5);
+      // Lane housefix2: the 5 m is for the storeys from the 2nd up: none of a house of one storey (its levels read).
+      if (out.floors.empty() || std::any_of(out.floors.begin(), out.floors.end(), [](const auto& f) { return f.metres == 5; }))
+        out.limits5 = contour(out, *geometry, 5000, out.band5);
     }
   } catch (const Standard_Failure&) {
     out.limits3.Nullify();
@@ -357,6 +380,10 @@ FireSpreadStudy fireSpreadStudy(const Document& document, bool contours, bool op
     }
   }
   return out;
+}
+FireSpreadStudy fireSpreadStudy(const Document& document, bool contours, bool openings) {  // lane perf7: worked out once while the model stays
+  const std::string name = std::string("fire_spread_study:") + (contours ? "c" : "") + (openings ? "o" : "");
+  return document.kept<FireSpreadStudy>(name, [&] { return fireSpreadStudyMade(document, contours, openings); });
 }
 
 std::string fireSpreadStatus(FireSpreadStudy::Status status) {

@@ -1,4 +1,5 @@
 #include "sbr/doc/JointDetails.h"
+#include "sbr/doc/OtherColumns.h"  // lane housefix2
 
 #include <algorithm>
 #include <cmath>
@@ -145,7 +146,7 @@ std::string joinMarks(const std::map<std::string, int>& marks) {
 
 }  // namespace
 
-std::vector<draw::View> jointDetailViews(const Document& document) {
+std::vector<draw::View> jointDetailViews(const Document& document, bool forWork) {
   // What the frame holds: hardware parts by kind, members' sections by role, the sill joints' offset.
   static const std::set<std::string> hardwareKinds{"anchor_bolt", "beam_end_plate", "brace_plate", "column_connection",
                                                    "floor_post", "joint"};
@@ -182,10 +183,11 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
   const Section sill = section({"sill"}, {120, 120}, &knownSill);
   const Section column = section({"column", "through_column"}, {120, 120}, &knownColumn);
   const Section beam = section({"rim_beam", "eave_beam", "floor_beam"}, {120, 240}, &knownBeam);
-  Section girder = section({"floor_beam", "rim_beam"}, {120, 240}, &knownGirder);
+  // (lane drawpolish4: a house of one storey has no 床梁: its 小屋梁 on its 桁, not a size of nothing in it)
+  Section girder = section({"floor_beam", "rim_beam", "roof_beam", "eave_beam"}, {120, 240}, &knownGirder);
   // Lane structdraw (C-7): the beam's end on a member at least as deep (the 小梁 120×150 drawn under a 120×240 beam read
   // upside down): the deeper of the two carries the other.
-  Section endBeam = section({"floor_beam", "rim_beam"}, {120, 240});
+  Section endBeam = section({"floor_beam", "rim_beam", "roof_beam", "eave_beam"}, {120, 240});
   {
     const Section rim = section({"rim_beam", "eave_beam", "floor_beam"}, {120, 240});
     girder = rim.d >= endBeam.d ? rim : endBeam;
@@ -247,6 +249,7 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
     f.view.calculationNotes.push_back(
         "継手・仕口・金物の形は記号です。製品（Zマーク金物等）は選んでいません。接合方法の記号と数は、"
         "柱頭柱脚金物算定表（N値計算、告示1460号 表三）と架構の部品から。" + sizeNote + "。");
+    if (const std::string others = otherColumnNote(document); !others.empty()) f.view.calculationNotes.push_back(others);  // lane housefix2
     f.view.calculationNotes.push_back("数と位置は、接合金物の一覧・基礎・土台伏図・柱頭柱脚金物算定平面図と同じモデルによります。");
     pages.push_back(std::move(f.view));
   };
@@ -262,10 +265,10 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
     f.box(Pen::Visible, -half, 0, half, sill.d);
     f.box(Pen::Visible, -column.w / 2, sill.d, column.w / 2, sill.d + 1000);
     f.box(Pen::Hidden, -15, sill.d - std::min(60.0, sill.d * 0.5), 15, sill.d);  // ほぞ（記号）
-    const double bolt = column.w / 2 + 200;
+    const double bolt = 200;  // from the column's middle, on every set (docs/406 その 30), as the model's bolts
     f.line(Pen::Hidden, bolt, stemTop - 330, bolt, sill.d + 40);
     f.line(Pen::Visible, bolt - 30, sill.d + 10, bolt + 30, sill.d + 10);  // 座金（記号）
-    f.dim(column.w / 2, sill.d + 1000, bolt, sill.d + 1000, 0, 120);
+    f.dim(0.0, sill.d + 1000, bolt, sill.d + 1000, 0, 120);
     const bool hold = !holdDown(feet).empty();
     if (hold) {
       f.box(Pen::Visible, -column.w / 2 - 8, sill.d + 60, -column.w / 2, sill.d + 460);
@@ -275,11 +278,17 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
     }
     f.label(bolt, stemTop - 200, half + 150, stemTop - 200, "アンカーボルト");
     f.label(half - 100, sill.d / 2, half + 150, sill.d / 2 + 60, "土台 " + mm(sill.w) + "×" + mm(sill.d));
-    f.label(column.w / 2, sill.d + 800, half + 150, sill.d + 800, "柱 " + mm(column.w) + "×" + mm(column.w));
+    const Section through = section({"through_column"}, column);
+    f.label(column.w / 2, sill.d + 800, half + 150, sill.d + 800,
+            "柱 " + mm(column.w) + "×" + mm(column.w) + (forWork && std::abs(through.w - column.w) > 0.5 ? "（通し柱 " + mm(through.w) + "×" + mm(through.w) + "）" : ""));
     f.label(0, stemTop - 100, -half - 1100, stemTop - 100, "基礎（立上り）");
     std::vector<std::string> lines{"N値の接合方法（柱脚）：" + (feet.empty() ? std::string("求めた柱なし") : joinMarks(feet))};
-    lines.push_back("アンカーボルトは柱から 200（国交省マニュアル 図3-41）");
-    if (hold) lines.push_back("(へ)〜(ぬ)：引き寄せ金物、ほかはほぞ・かど金物等（同等以上）");
+    lines.push_back("アンカーボルトは柱の芯から 200（国交省マニュアル 図3-41）");
+    // Lane sheeteyes2 (例題F: 20 feet of (に) said to be かど金物 here, 羽子板ボルト on the table): each mark's own method.
+    if (hold) lines.push_back("(へ)〜(ぬ)：引き寄せ金物（同等以上）");
+    for (const auto& method : construction::jointMethods())
+      if (const auto it = feet.find(method.mark); it != feet.end() && it->second > 0 && other(feet).count(method.mark))
+        lines.push_back(std::string(method.mark) + "：" + method.name + "（同等以上）");
     f.caption(-half - 1100, stemTop - stemShown - 250, "1 柱脚（土台・基礎）", lines);
   }
 
@@ -347,7 +356,7 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
     f.label(1100, -sill.d / 2, 1450, -sill.d / 2, "土台");
     f.caption(-400, -sill.d - 250, "3 筋かいの端",
               {"筋かい端金物 " + std::to_string(count("brace_plate")) + " か所（製品未選定）",
-               "筋かいの勾配は記号（1 間・1 層の例）"});
+               "筋かいの勾配は記号（1 層の例。実際の幅と高さはその階の筋かいによる）"});
   }
 
   // 4. 土台の継手（plan）: a column jointOffset before the joint, the anchor bolt 200 past it on the upper piece.
@@ -388,8 +397,8 @@ std::vector<draw::View> jointDetailViews(const Document& document) {
       f.circle(Pen::Visible, endBeam.w / 2 + 4, girder.w / 2 + 250, 8);
     }
     f.label(endBeam.w / 2 + 8, girder.w / 2 + 200, 500, girder.w / 2 + 500, "梁端金物（羽子板ボルト等）");
-    f.label(half - 100, 0, half + 150, 0, "受け材 " + mm(girder.w) + "×" + mm(girder.d));
-    f.label(0, girder.w / 2 + 700, 500, girder.w / 2 + 800, "梁 " + mm(endBeam.w) + "×" + mm(endBeam.d));
+    f.label(half - 100, 0, half + 150, 0, "受け材 " + (knownGirder ? mm(girder.w) + "×" + mm(girder.d) : std::string("（断面 未入力）")));
+    f.label(0, girder.w / 2 + 700, 500, girder.w / 2 + 800, "梁 " + (knownGirder ? mm(endBeam.w) + "×" + mm(endBeam.d) : std::string("（断面 未入力）")));
     f.caption(-half, -girder.w / 2 - 300, "5 梁端（平面）",
               {"梁端金物 " + std::to_string(count("beam_end_plate")) + " か所（製品未選定）",
                "継手・仕口の構造方法：" + (specs.joints.empty() ? std::string("未入力（構造の仕様）") : specs.joints)});

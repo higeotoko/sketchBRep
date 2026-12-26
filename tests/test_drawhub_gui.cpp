@@ -17,9 +17,13 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QTextLayout>
+#include <QGlyphRun>
+#include <QRawFont>
 #include <QTimer>
 #include <QImage>
 #include <functional>
+#include <QFontInfo>
 #include <nlohmann/json.hpp>
 #include "MainWindow.h"
 #include "SheetLayoutDialog.h"
@@ -34,6 +38,27 @@ class DrawHubGui : public QObject {
   Q_OBJECT
  private slots:
   void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+
+  // Lane dxffix1 (docs/lanes/dxffix1.md): the PDF writes the words as they are (no Shift_JIS): every character that a DXF
+  // or JWW writes another way has a shape in the PDF's font or the one Qt takes for it.
+  void thePdfHasAShapeForEveryCharacter() {
+    if (!QFontInfo(QFont(QStringLiteral("MS Gothic"))).exactMatch()) QSKIP("MS Gothic is not on this machine (the PDFs are made on Windows)");
+    QFont font(QStringLiteral("MS Gothic"));
+    font.setStyleHint(QFont::SansSerif);
+    font.setPixelSize(100);
+    const QString text = QStringLiteral("²³⁴·–—−〜›≤≥≈⊕⇄▸㎠㎡√①框鏝髙﨑");
+    QTextLayout layout(text, font);
+    layout.beginLayout();
+    layout.createLine();
+    layout.endLayout();
+    int shapes = 0;
+    for (const QGlyphRun& run : layout.glyphRuns())
+      for (const quint32 glyph : run.glyphIndexes()) {
+        QVERIFY2(glyph != 0, qPrintable(run.rawFont().familyName()));
+        ++shapes;
+      }
+    QCOMPARE(shapes, static_cast<int>(text.size()));
+  }
 
   // オーナー 2026-12-11「一旦はプレビューを通して、諸々修正確認してから、それぞれの書き出しがあるようにしたい」: the File menu
   // has one door of the set, 図面一式..., which opens the preview; no menu item writes the set. The actions the menu had

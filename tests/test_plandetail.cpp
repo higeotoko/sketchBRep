@@ -106,6 +106,25 @@ struct PlanDetail : testing::Test {
 };
 }  // namespace
 
+// codereview2 #23 (tested by codereview3): a flight that starts exactly on a grid line: its treads once, and no size of 0.
+TEST_F(PlanDetail, AFlightFromAGridLineIsWrittenOnce) {
+  levels(2);
+  grid();
+  storey(0);
+  ok("create_stair", {{"path", {{0, 2900}, {3000, 2900}}}, {"base", 0}, {"top", 2900}, {"width", 780}});
+  ok("create_stair", {{"path", {{5460, 900}, {3900, 900}}}, {"base", 0}, {"top", 2900}, {"width", 780}});
+  const auto sheets = made();
+  ASSERT_FALSE(sheets.empty());
+  int treads = 0, zero = 0;
+  for (const auto& d : sheets) {
+    const draw::Sheet s = laid(d);
+    zero += count(s, "0", draw::Pen::Dimension);
+    for (const draw::Item& i : s.items) treads += i.kind == draw::Item::Kind::Text && i.pen == draw::Pen::Dimension && has(i.text, "踏面");
+  }
+  EXPECT_EQ(zero, 0);
+  EXPECT_EQ(treads, 2);
+}
+
 TEST_F(PlanDetail, OneStoreyHouseHasOneAtOneToFiftyInTheConstructionSetOnly) {
   levels(1);
   grid();
@@ -118,8 +137,10 @@ TEST_F(PlanDetail, OneStoreyHouseHasOneAtOneToFiftyInTheConstructionSetOnly) {
   EXPECT_EQ(s.paper, "A3");
   EXPECT_FALSE(s.overflows);
   EXPECT_EQ(findings(s), "");
-  // The grid lines' spans once each (4 + 2), the wholes once each: not again over the drawing nor on its right.
-  EXPECT_EQ(count(s, "1,820", draw::Pen::Dimension), 6);
+  // The grid lines' spans by their symbols once each (4 + 2), the wholes once each. Lane sitefix2 (B-15): the tier over the
+  // drawing (the north wall's column at 460 from X4) is whole, its three spans with nothing in them too, so it adds up to
+  // the 7,280; the right (nothing of its own there) has none.
+  EXPECT_EQ(count(s, "1,820", draw::Pen::Dimension), 6 + 3);
   EXPECT_EQ(count(s, "7,280", draw::Pen::Dimension), 1);
   EXPECT_EQ(count(s, "3,640", draw::Pen::Dimension), 1);
   // The openings and columns off the grid lines: the window (500 from X2, 1,000 wide: X3 is 320 on), the door (780 wide, 330

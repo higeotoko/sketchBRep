@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <sstream>
@@ -30,6 +31,7 @@
 #include <gp_Elips.hxx>
 #include <gp_GTrsf.hxx>
 
+#include "sbr/InputGuard.h"
 #include "sbr/TextEncoding.h"
 
 namespace sbr::geom {
@@ -39,7 +41,7 @@ class Reader {
  public:
   explicit Reader(std::vector<std::uint8_t> d) : d_(std::move(d)) {}
   void need(std::size_t n) const {
-    if (p_ + n > d_.size()) throw std::runtime_error("JWW file ends early");
+    if (n > d_.size() - p_) throw std::runtime_error("JWW file ends early");
   }
   std::uint8_t u8() { need(1); return d_[p_++]; }
   std::uint16_t u16() { need(2); std::uint16_t v; std::memcpy(&v, &d_[p_], 2); p_ += 2; return v; }
@@ -54,7 +56,7 @@ class Reader {
       if (n == 0xFFFF) n = u32();
     }
     need(n);
-    std::string s(reinterpret_cast<const char*>(&d_[p_]), n);
+    std::string s(reinterpret_cast<const char*>(d_.data()) + p_, n);  // an empty text may be the file's last byte
     p_ += n;
     const auto utf8 = fromShiftJis(s);
     return utf8 ? *utf8 : std::string("?");
@@ -80,11 +82,15 @@ struct Element {
 class Archive {
  public:
   Archive(Reader& r, unsigned version) : r_(r), version_(version) {}
-  std::vector<Element> list() {
+  // Lane robust1: a list in a list (a block definition) in itself without end would run out of the stack.
+  std::vector<Element> list(int depth = 0) {
+    if (depth > 16) throw std::runtime_error("Broken JWW element list (blocks in blocks without end)");
+    depth_ = depth;
     std::size_t n = r_.u16();
     if (n == 0xFFFF) n = r_.u32();
     std::vector<Element> out;
     for (std::size_t i = 0; i < n; ++i) object(out);
+    depth_ = depth - 1;
     return out;
   }
   std::map<std::uint32_t, std::vector<Element>> blocks;
@@ -198,7 +204,7 @@ class Archive {
       r_.u32();
       r_.u32();  // time
       r_.str();
-      blocks[number] = list();
+      blocks[number] = list(depth_ + 1);
     } else {
       throw std::runtime_error("Unknown JWW element '" + name + "'");
     }
@@ -227,6 +233,7 @@ class Archive {
   unsigned version_;
   std::map<std::uint32_t, std::string> classes_;
   std::uint32_t count_ = 1;
+  int depth_ = 0;
 };
 
 struct Header {
@@ -338,8 +345,15 @@ Result<std::vector<NamedShape>> readJww(const std::string& path, const JwwImport
     };
     // Each element: paper mm x its layer group's scale = real mm; in a
     // block, placed by the instance (offset, scales, rotation) first.
+    // Lane robust1: blocks of blocks multiply (each level times the last), so what is placed has an end.
+    constexpr std::size_t mostPlaced = 1000000;
+    std::size_t placed = 0;
+    const auto usable = [](const gp_Pnt& p) {
+      return std::abs(p.X()) <= kMostCoordinate && std::abs(p.Y()) <= kMostCoordinate;  // false for NaN
+    };
     std::function<void(const Element&, const gp_GTrsf&, int, int)> place;
     place = [&](const Element& e, const gp_GTrsf& toPaper, int groupOverride, int depth) {
+      if (++placed > mostPlaced) throw std::runtime_error("JWW exceeds the 1000000 element import limit (its blocks placed)");
       const int group = groupOverride >= 0 ? groupOverride : e.group;
       const double scale = h.scale[group & 15] > 0 ? h.scale[group & 15] : 1.0;
       gp_GTrsf toReal;
@@ -347,15 +361,31 @@ Result<std::vector<NamedShape>> readJww(const std::string& path, const JwwImport
       toReal.SetValue(2, 2, scale);
       toReal.SetValue(3, 3, 1.0);
       const gp_GTrsf all = toReal * toPaper;
+      const auto lands = [&](double x, double y) {
+        gp_XYZ p(x, y, 0);
+        all.Transforms(p);
+        return usable(gp_Pnt(p));
+      };
       try {
         TopoDS_Shape edge;
         if (e.kind == Element::Line) {
           const gp_Pnt a(e.v[0], e.v[1], 0), b(e.v[2], e.v[3], 0);
+          if (!lands(e.v[0], e.v[1]) || !lands(e.v[2], e.v[3])) {
+            ++report.omitted["broken coordinates"];
+            return;
+          }
           if (a.Distance(b) < 1e-9) return;
           edge = BRepBuilderAPI_MakeEdge(a, b).Edge();
         } else if (e.kind == Element::Arc) {
           const double r0 = e.v[2], start = e.v[3], sweep = e.v[4], tilt = e.v[5], flat = e.v[6];
           const bool full = e.v[7] != 0 || std::abs(sweep) >= 2 * M_PI - 1e-9;
+          bool sound = std::isfinite(start) && std::isfinite(sweep) && std::isfinite(tilt) && std::isfinite(flat) && std::isfinite(r0);
+          for (const double x : {e.v[0] - r0, e.v[0] + r0})
+            for (const double y : {e.v[1] - r0, e.v[1] + r0}) sound = sound && lands(x, y);
+          if (!sound) {
+            ++report.omitted["broken coordinates"];
+            return;
+          }
           if (!(r0 > 0)) return;
           const gp_Ax2 axis(gp_Pnt(e.v[0], e.v[1], 0), gp::DZ(), gp_Dir(std::cos(tilt), std::sin(tilt), 0));
           Handle(Geom_Curve) curve;
@@ -377,7 +407,10 @@ Result<std::vector<NamedShape>> readJww(const std::string& path, const JwwImport
             edge = BRepBuilderAPI_MakeEdge(curve, s, t).Edge();
           }
         } else if (e.kind == Element::Block) {
-          if (depth > 16) return;
+          if (depth > 16) {
+            ++report.omitted["blocks in themselves or nested too deep"];
+            return;
+          }
           const auto def = archive->blocks.find(static_cast<std::uint32_t>(e.v[5]));
           if (def == archive->blocks.end()) {
             ++report.omitted["blocks without a definition"];

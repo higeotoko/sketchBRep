@@ -48,6 +48,17 @@ std::vector<std::pair<std::string, LoadChoice>> loadInputsOf(const Document& doc
 // The setting's text for these choices, checked (a row of the right group, or a value with its source).
 Result<std::string> loadInputsText(const std::vector<std::pair<std::string, LoadChoice>>& choices);
 
+// Lane guidefix1 (docs/lanes/guidefix1.md, 不具合 4): the loads are kept by the build-up's id, so roofs / walls `ids` given
+// another build-up (`type`) took their load away without a word. What becomes of the person's loads then: a load entered
+// before any build-up was chosen is of this very roof (wall) and goes on with it (`carried`: `text`, the setting's new
+// text; its source marked so), unless 令第84条の表 names the new build-up; a load of another build-up is not taken for this
+// one, and `note` says so in words for the person ("" when nothing of theirs is touched). To be asked before the change.
+struct BuildUpLoads {
+  bool carried = false;
+  std::string text, note;
+};
+BuildUpLoads loadsForBuildUp(const Document& document, const std::vector<ObjectId>& ids, const std::string& type);
+
 // {"parts": [{key, label, group, rows: [ids to choose from], choice: {row | n_m2, source} | null, from: given |
 // default | none, n_m2, text}], "table": [rows], "basis"}: every part the model has (its roofs' and walls' types, the
 // ceiling, the floor), what it takes now and why. For the screen and the AI.
@@ -87,9 +98,26 @@ struct SeismicStorey {
   std::string id, name;
   double elevation = 0.0;  // mm, the storey's floor level
   double floorM2 = 0.0;    // its floor area (the ceiling under the storey above, the live load's area)
+  // Lane seismic1: its ceiling's area where it differs from the floor's: under a 吹抜け there is no ceiling, and the
+  // 吹抜け's own ceiling is the upper storey's. Below 0: the floor's area.
+  double ceilingM2 = -1.0;
 };
 // {"storeys": [{"floor", "name", "status": ok | not_evaluated, "w_kn", "parts": [{part, name, unit_n_m2, area_m2, kn,
 // basis}], "missing": [text]}], "how", "not_included", "reading", "basis"}; storeys bottom to top as given.
 std::string seismicStoreyLoads(const Document& document, const std::vector<SeismicStorey>& storeys);
+// Lane seismic1 (docs/lanes/seismic1.md): each storey's ceilingM2 from the 吹抜け of each storey (m2, bottom to top): with
+// its own 吹抜け (the ceiling up there is this storey's), without the one of the storey above.
+void ceilingsByVoid(std::vector<SeismicStorey>& storeys, const std::vector<double>& voidM2);
+// The storey a height is in: the highest whose floor is at or below it (100 mm allowed), or -1 under the 1st.
+int seismicStoreyAt(const std::vector<SeismicStorey>& storeys, double z);
+// Each wall's halves by storey, as seismicStoreyLoads takes them (openings not taken out). fromAbove: the lower half of
+// a wall of the storey above.
+struct SeismicWallShare {
+  ObjectId id;
+  std::size_t storey = 0;
+  bool fromAbove = false;
+  double areaM2 = 0.0;
+};
+std::vector<SeismicWallShare> seismicWallShares(const Document& document, const std::vector<SeismicStorey>& storeys);
 
 }  // namespace sbr::doc

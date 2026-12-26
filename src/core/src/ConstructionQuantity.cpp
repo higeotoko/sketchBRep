@@ -47,7 +47,8 @@ std::string prefix(const std::string& role, const json& roles, bool secondary = 
       {"ridge", "MN"},       {"hip_rafter", "SG"},    {"valley_rafter", "TG"},   {"rafter_hanger", "TK"},
       {"horizontal_brace", "HU"}, {"lintel", "MG"},   {"window_sill", "MD"},     {"wall_panel", "PN"},
       {"panel_blocking", "DT"}, {"joist", "J"},       {"rafter", "R"},           {"floor_sheathing", "P"},
-      {"stud", "S"},         {"brace", "D"},          {"blocking", "K"}};
+      {"stud", "S"},         {"brace", "D"},          {"blocking", "K"},      {"eave_arm", "UN"},
+      {"verge_arm", "UK"},   {"fascia", "HK"},        {"roof_sheathing", "NJ"}};  // lane roofparts1
   if (secondary && role == "floor_beam") return "B";
   const auto it = letters.find(role);
   return it == letters.end() ? "B" : it->second;  // the other beams
@@ -200,6 +201,7 @@ static Result<std::string> takeOffMade(const doc::Document& d, const std::string
                    {"section", "未評価"},
                    {"unit", assembly || role == "unclassified" ? "個"
                             : role == "floor_sheathing"        ? "枚"
+                            : role == "roof_sheathing"         ? "面"  // lane roofparts1: a roof plane's boards, by its area
                                                                : "本"}};
       const auto world = d.worldTransform(o);
       gp_Pnt at = gp::Origin();
@@ -219,6 +221,7 @@ static Result<std::string> takeOffMade(const doc::Document& d, const std::string
           netTotal += volume;
         }
       }
+      if (o.attributes.count("part_material")) part["part_material"] = o.attributes.at("part_material");  // lane roofparts1
       std::string key = role + "/unknown/" + o.id;
       if (measured) {
         gp_Trsf pose = d.parentTransform(o) * expanded.transform;
@@ -251,7 +254,7 @@ static Result<std::string> takeOffMade(const doc::Document& d, const std::string
           stock = rounded(length);
           part["stock_basis"] = "jointless_long_member";
         }
-        if (role != "floor_sheathing") part["stock_length_mm"] = stock;
+        if (role != "floor_sheathing" && role != "roof_sheathing") part["stock_length_mm"] = stock;
         auto sectionKey = json::parse(doc::objectStateJson(expanded)).at("recipe").at("base").at("section");
         sectionKey["width"] = rounded(width);
         sectionKey["depth"] = rounded(depth);
@@ -277,6 +280,17 @@ static Result<std::string> takeOffMade(const doc::Document& d, const std::string
                    {"length", rounded(length)},
                    {"stock", role == "floor_sheathing" ? json(nullptr) : json(stock)}}
                   .dump();
+        // Lane roofparts1: a roof plane's 野地板 (its outline pushed out by its thickness): one row per thickness, with its area.
+        if (role == "roof_sheathing") {
+          const std::string material = o.attributes.count("part_material") ? o.attributes.at("part_material") : std::string();
+          std::ostringstream thick;
+          thick << std::setprecision(10) << rounded(length);
+          part["section"] = "厚" + thick.str();
+          part["thickness_mm"] = rounded(length);
+          part["area_m2"] = volume * 1000 / length;
+          for (const char* none : {"length_mm", "width_mm", "depth_mm"}) part[none] = nullptr;
+          key = json{{"role", role}, {"thickness", rounded(length)}, {"material", material}}.dump();
+        }
       } else {
         ++unmeasured;
         part["reason_code"] =
@@ -293,7 +307,8 @@ static Result<std::string> takeOffMade(const doc::Document& d, const std::string
         row["count"] = 0;
         row["ids"] = json::array();
         row["tags"] = json::array();
-        row["total_length_mm"] = measured ? json(0.0) : json(nullptr);
+        row["total_length_mm"] = measured && !part["length_mm"].is_null() ? json(0.0) : json(nullptr);
+        if (part.contains("area_m2")) row["area_m2"] = 0.0;
         row["net_volume_m3"] = 0.0;
         row["net_volume_complete"] = true;
         row["design_volume_m3"] = measured ? json(0.0) : json(nullptr);
@@ -302,7 +317,8 @@ static Result<std::string> takeOffMade(const doc::Document& d, const std::string
       row["ids"].push_back(o.id);
       if (std::find(row["tags"].begin(), row["tags"].end(), o.layer) == row["tags"].end())
         row["tags"].push_back(o.layer);
-      if (measured)
+      if (part.contains("area_m2")) row["area_m2"] = row.at("area_m2").get<double>() + part.at("area_m2").get<double>();
+      if (measured && !part["length_mm"].is_null())
         row["total_length_mm"] = row.at("total_length_mm").get<double>() + part.at("length_mm").get<double>();
       if (measured)
         row["design_volume_m3"] =

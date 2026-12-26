@@ -217,16 +217,60 @@ TEST_F(FireDrawLane, LayersAgainstTheChosenConstructionAndTheDetailTable) {
   EXPECT_NE(table()["外壁の防火の仕様"].find("認定 PC030BE-0001"), std::string::npos);
 
   // With the fire lines: only the walls in the 延焼のおそれのある部分 are compared. The south wall's outer face stands
-  // about 3.4 m from the road's centre (y = -2500), beyond 3 m; the north one 7 m from the neighbour: none. So 対象外.
+  // about 3.4 m from the road's centre (y = -2500), beyond 3 m; the north one 7 m from the neighbour: none.
+  // Lane lawsafe1: the east and west sides are no fire line, and the walls there are not looked at: 要確認 (it was 対象外, as if there were none).
   ok("set_fire_envelope", {{"wall", "w_ho_mortar"}, {"source", "仕様書"}});
   siteWithFireLines();
   r = row(rows(), kLayers);
   EXPECT_EQ(sbr::doc::fireSpreadWalls(modeler.document()).walls.size(), 0u);
-  EXPECT_EQ(r.state, "対象外") << r.details;
+  EXPECT_EQ(r.state, "要確認") << r.details;
+  EXPECT_NE(r.details.find("登録していない敷地の辺が 2 辺"), std::string::npos) << r.details;
 
   // In stage 10 of permit_checks.
   bool inStage10 = false;
   const json stage10 = ok("permit_checks", {{"stage", 10}});
   for (const auto& p : stage10["rows"]) inStage10 = inStage10 || p["item"] == kLayers;
   EXPECT_TRUE(inStage10) << stage10.dump();
+}
+
+// Lane drawreview5: the leaders of 「延焼のおそれのある部分の外壁／軒裏」 end in the range drawn (a wall of 6 m with 0.5 m of it in the
+// range had them at its middle); the 軒裏 with no roof over the wall is a note with no leader.
+TEST_F(FireDrawLane, LeadersEndInTheRange) {
+  ASSERT_TRUE(modeler.setLevels({{"", "1FL", 0}, {"", "2FL", 3000}}));
+  ok("create_wall", {{"points", {{0, 0}, {6000, 0}, {6000, 6000}, {0, 6000}, {0, 0}}}, {"type", "exterior_siding"}, {"base", 0}, {"height", 2800}});
+  const std::string roof = ok("create_roof", {{"outline", {{0, 0}, {6000, 0}, {6000, 6000}, {0, 6000}}}, {"kind", "gable"}, {"height", 2800},
+                                              {"pitch", 4}, {"eave", 600}, {"gable_eave", 450}})["id"];
+  siteWithFireLines();
+  const auto east = [&] { return sbr::draw::makeView(modeler.document(), sbr::draw::elevationView(modeler.document(), 1)); };
+  auto view = east();
+  ASSERT_TRUE(view);
+  double u0 = 1e300, u1 = -1e300, v0 = 1e300, v1 = -1e300;
+  for (const auto& i : view->items)
+    if (i.pen == sbr::draw::Pen::FireLimit3)
+      for (const auto& p : i.points) u0 = std::min(u0, p.X()), u1 = std::max(u1, p.X()), v0 = std::min(v0, p.Y()), v1 = std::max(v1, p.Y());
+  ASSERT_LT(u0, u1);
+  EXPECT_LT(u1 - u0, 1000) << "only the south end of the east wall";
+  int walls = 0, eaves = 0;
+  for (const auto& m : view->bracingMarks) {
+    const bool wall = m.text.rfind("延焼のおそれのある部分の外壁", 0) == 0, eave = m.text.rfind("延焼のおそれのある部分の軒裏", 0) == 0;
+    if (!wall && !eave) continue;
+    (wall ? walls : eaves) += 1;
+    std::vector<gp_Pnt2d> places = m.seenAt;
+    places.push_back(m.at);
+    for (const auto& p : places) {
+      EXPECT_GE(p.X(), u0 - 1.0) << m.text;
+      EXPECT_LE(p.X(), u1 + 1.0) << m.text;
+      if (wall) EXPECT_TRUE(p.Y() > v0 && p.Y() < v1) << m.text << " " << p.Y();
+    }
+  }
+  EXPECT_EQ(walls, 1);
+  EXPECT_EQ(eaves, 1);
+  ok("delete", {{"ids", {roof}}});
+  view = east();
+  ASSERT_TRUE(view);
+  EXPECT_TRUE(std::none_of(view->bracingMarks.begin(), view->bracingMarks.end(),
+                           [](const auto& m) { return m.text.find("軒裏") != std::string::npos; }));
+  EXPECT_TRUE(std::any_of(view->calculationNotes.begin(), view->calculationNotes.end(), [](const auto& n) {
+    return n.rfind("延焼のおそれのある部分の軒裏", 0) == 0 && n.find("引出線なし") != std::string::npos;
+  }));
 }

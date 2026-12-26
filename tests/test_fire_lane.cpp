@@ -129,6 +129,9 @@ TEST_F(FireLane, OuterWallsEavesAndRoofByTheFireZone) {
   // from the road, out of the 延焼のおそれのある部分) gives the house its floor area.
   ok("create_wall", {{"points", {{6000, 5000}, {9000, 5000}, {9000, 8000}, {6000, 8000}, {6000, 5000}}}, {"thickness", 120}, {"height", 2800},
                      {"type", "exterior_siding"}});
+  // Lane lawsafe1: and one on 2F (no outer wall's type: not measured), so that no storey has walls and no floor area.
+  ok("create_wall", {{"points", {{6000, 5000}, {9000, 5000}, {9000, 8000}, {6000, 8000}, {6000, 5000}}}, {"thickness", 120}, {"height", 2800},
+                     {"base", 3000}});
   const std::string site =
       ok("create_polygon", {{"points", {{-3000, -500, 0}, {11000, -500, 0}, {11000, 12000, 0}, {-3000, 12000, 0}}}})["id"];
   ok("set_site_boundary", {{"outline", site}, {"source", "測量図"}});
@@ -170,6 +173,9 @@ TEST_F(FireLane, OuterWallsEavesAndRoofByTheFireZone) {
       if ((m.text.find("延焼のおそれのある部分") != std::string::npos || m.text.find("軒裏") != std::string::npos) &&
           m.text.find("延焼ラインから") == std::string::npos)  // not the range's words (docs/lanes/firedraw.md)
         out.push_back(m.text);
+    // Lane drawreview5: no roof here, so no 軒裏 to point at: its words are a note, with no leader.
+    for (const auto& n : view->calculationNotes)
+      if (n.find("軒裏") != std::string::npos) out.push_back(n);
     return out;
   };
   // Lane drawcheck (模擬審査 S-5): until then, the wall and the eaves over it written 未入力 (施行規則 表一（ろ）立面図
@@ -178,6 +184,9 @@ TEST_F(FireLane, OuterWallsEavesAndRoofByTheFireZone) {
     const auto blank = southWords();
     EXPECT_EQ(blank.size(), 2u);
     for (const auto& w : blank) EXPECT_NE(w.find("の構造：未入力"), std::string::npos) << w;
+    EXPECT_TRUE(std::any_of(blank.begin(), blank.end(), [](const std::string& w) {
+      return w.find("軒裏") != std::string::npos && w.find("引出線なし") != std::string::npos;
+    }));
   }
   // Refused: a 大臣認定 without its number, a choice without a source, an unknown code; nothing changed.
   EXPECT_FALSE(call("set_fire_envelope", {{"wall", "w_cert_fire"}, {"source", "認定書"}})["ok"]);
@@ -345,7 +354,7 @@ TEST_F(FireLane, QuasiFireproofTakesItsTimesAndNoticeAndComparesTheParts) {
 
 // docs/lanes/firezone2.md: 耐火 (令第136条の2第一号イ) carries the times of 令第107条 (its table) and the 号 of 告示1399号
 // as renumbered by 令和5年国交告207号; the outer wall may be 耐火構造 (w_fr), which stage 10 compares with b_107's demand.
-// A 耐火構造 wall against a 準耐火・防火 demand is 要確認 (not 規定外): the notices read do not name it.
+// A 耐火構造 wall meets a 準耐火・防火 demand: 告示1362号→1359号→1358号→令元195号 each name the next (lane lawaudit1).
 TEST_F(FireLane, FireproofTakesItsTimesAndNoticeAndTheFireproofWall) {
   ASSERT_TRUE(modeler.setLevels({{"", "1FL", 0}, {"", "2FL", 3000}, {"", "3FL", 6000}}));
   ok("create_wall", {{"points", {{0, 0}, {6000, 0}, {6000, 5000}, {0, 5000}, {0, 0}}}, {"thickness", 120}, {"height", 2800}});
@@ -375,7 +384,7 @@ TEST_F(FireLane, FireproofTakesItsTimesAndNoticeAndTheFireproofWall) {
   EXPECT_EQ(b.state, "規定外") << b.details;
   b = with({{"building", "b_107"}, {"wall", "w_fr"}});
   EXPECT_EQ(b.state, "参考値内") << b.details;
-  // The 耐火構造 wall option: named as itself; against 準耐火 (b_107_2 in a 準防火 case is 第二号) and 防火構造 rows 要確認.
+  // The 耐火構造 wall option: named as itself; against 準耐火 (b_107_2 in a 準防火 case is 第二号) and 防火構造 rows it is enough.
   const auto* fr = sbr::doc::fireSpecOption("w_fr");
   ASSERT_TRUE(fr);
   EXPECT_EQ(sbr::doc::fireSpecStructureName(*fr), "耐火構造");
@@ -383,8 +392,8 @@ TEST_F(FireLane, FireproofTakesItsTimesAndNoticeAndTheFireproofWall) {
   ASSERT_TRUE(modeler.setLevels({{"", "1FL", 0}, {"", "2FL", 3000}}));
   ASSERT_EQ(sbr::doc::fireDistrictClause(modeler.document()).clause, 2);
   b = with({{"building", "b_107_2"}, {"wall", "w_fr"}, {"eave", "e_qfr"}, {"roof", "r_qfr"}});
-  EXPECT_EQ(b.state, "要確認") << b.details;
-  EXPECT_NE(b.details.find("審査機関に確かめる"), std::string::npos) << b.details;
+  EXPECT_EQ(b.state, "参考値内") << b.details;
+  EXPECT_EQ(b.details.find("審査機関に確かめる"), std::string::npos) << b.details;
   const auto wallRow = row(sbr::doc::fireEnvelopeChecks(modeler.document()), "外壁の防火（延焼のおそれのある部分）");
   EXPECT_NE(wallRow.state, "規定外") << wallRow.details;
 }

@@ -93,7 +93,7 @@ TEST_F(OtherLaw1H, TheStandardRelatedLawsAreUnansweredAndTheScopeIsAsked) {
   EXPECT_EQ(stateOf(laws, "method"), "未回答");
   EXPECT_EQ(laws.at("unanswered_standard_related").size(), 6u);
   const json check = ok(api, "check_drawing_set", {{"purpose", "submit"}});
-  EXPECT_EQ(check.value("errors", -1), 0);
+  EXPECT_EQ(test::errorsOfHouseH(check), std::vector<std::string>{});
   ASSERT_TRUE(check.contains("check_scope")) << check.dump().substr(0, 200);
   EXPECT_EQ(check.at("check_scope").value("verdict", ""), "未回答");
   const json* unanswered = modelFinding(check, "other_law_unanswered");
@@ -144,7 +144,7 @@ TEST_F(OtherLaw1H, AnsweringPrintsOnTheOutlineAndUndoesInOneStep) {
   EXPECT_EQ(rows.size(), 7u);
   for (const auto& [label, cell] : rows) EXPECT_EQ(cell.first.find("未入力"), std::string::npos) << label;
   const json after = ok(api, "check_drawing_set", {{"purpose", "submit"}});
-  EXPECT_EQ(after.value("errors", -1), 0);
+  EXPECT_EQ(test::errorsOfHouseH(after), std::vector<std::string>{});
   EXPECT_FALSE(modelFinding(after, "other_law_unanswered"));
   EXPECT_FALSE(modelFinding(after, "check_scope_unanswered"));
   EXPECT_EQ(after.at("check_scope").value("verdict", ""), "範囲内");
@@ -211,6 +211,6 @@ TEST(OtherLaw1, WrongAnswersChangeNothing) {
   }
   // null or an empty status takes an answer away.
   ok(api, "other_laws", {{"set", {{"apps", {{"water", nullptr}}}}}});
-  for (const auto& a : ok(api, "other_laws", json::object()).at("apps"))
+  for (const auto& a : json(ok(api, "other_laws", json::object()).at("apps")))
     if (a.value("key", "") == "water") EXPECT_EQ(a.value("status", "x"), "");
 }

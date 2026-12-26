@@ -55,6 +55,8 @@ Result<Layout> layout(const StairSpec& spec) {
   if (!(spec.rise >= 100.0) || !std::isfinite(spec.rise)) return L::failure("A stair climbs at least 100");
   if (!(spec.riserLimit >= 50.0)) return L::failure("The riser limit is at least 50");
   if (spec.risers < 0 || spec.risers > 200) return L::failure("The number of risers is 0 (automatic) to 200");
+  if (spec.risers == 0 && spec.rise / spec.riserLimit > 200.0)  // lane fuzz2
+    return L::failure("This rise needs more than 200 risers: check the rise (mm) and the riser limit");
   if (spec.style != "block" && spec.style != "boards") return L::failure("Stair style: block or boards");
   if (spec.handrail != "none" && spec.handrail != "left" && spec.handrail != "right" && spec.handrail != "both")
     return L::failure("Handrail: none, left, right or both");
@@ -268,6 +270,28 @@ std::vector<gp_Pnt> railAxis(const StairSpec& spec, const Layout& l, int side) {
     return best;
   };
   std::vector<gp_Pnt> axis;
+  // Lane sheeteyes2 (例題F・N: the outer rail of the winders cut across the corner, over the treads): the walking line's corners
+  // with this side outside them, and the rail's own corner there.
+  struct Turn {
+    double station;
+    V2 at, corner;
+  };
+  std::vector<Turn> turns;
+  if (spec.shape != "spiral") {
+    double s = 0;
+    for (std::size_t i = 1; i + 1 < pts.size(); ++i) {
+      const V2 in = pts[i] - pts[i - 1], on = pts[i + 1] - pts[i];
+      const double a = in.length(), b = on.length();
+      s += a;
+      const V2 d0 = in * (1.0 / a), d1 = on * (1.0 / b);
+      const double bend = d0.x * d1.y - d0.y * d1.x, facing = 1.0 + d0.dot(d1);
+      if (bend * side > -0.2 || facing < 0.05) continue;
+      const V2 out = (V2{-d0.y, d0.x} + V2{-d1.y, d1.x}) * (side * (spec.width / 2 - kRailInset) / facing);
+      turns.push_back({s, pts[i], pts[i] + out});
+    }
+  }
+  std::vector<double> stations;
+  std::vector<bool> atTurn(turns.size(), false);
   for (const Tread& t : l.treads) {
     // The corner on that side nearest the foot.
     std::optional<V2> corner;
@@ -281,14 +305,29 @@ std::vector<gp_Pnt> railAxis(const StairSpec& spec, const Layout& l, int side) {
     if (!corner) continue;
     const Near n = nearest(*corner);
     const V2 left{-n.dir.y, n.dir.x};
-    const V2 in = *corner - left * (side * kRailInset);
+    V2 in = *corner - left * (side * kRailInset);
+    for (std::size_t k = 0; k < turns.size(); ++k)
+      if ((n.at - turns[k].at).length() < 1.0 && (*corner - turns[k].corner).length() < 2.0 * kRailInset) in = turns[k].corner, atTurn[k] = true;
     axis.emplace_back(in.x, in.y, spec.base + l.riser * t.step + spec.handrailHeight);
+    stations.push_back(n.station);
   }
   // Over the top edge: the end of the walking line, on that side.
   const V2 end = pts.back(), d = (pts.back() - pts[pts.size() - 2]) * (1.0 / (pts.back() - pts[pts.size() - 2]).length());
   const V2 left{-d.y, d.x};
   const V2 top = end + left * (side * (spec.width / 2 - kRailInset));
   axis.emplace_back(top.x, top.y, spec.base + spec.rise + spec.handrailHeight);
+  stations.push_back(1e300);
+  for (std::size_t k = 0; k < turns.size(); ++k) {
+    if (atTurn[k]) continue;
+    std::size_t next = 0;
+    while (next < stations.size() && stations[next] <= turns[k].station + 1e-6) ++next;
+    if (next == 0 || next == stations.size()) continue;
+    const gp_Pnt a = axis[next - 1], b = axis[next];
+    const double before = std::hypot(turns[k].corner.x - a.X(), turns[k].corner.y - a.Y()), after = std::hypot(b.X() - turns[k].corner.x, b.Y() - turns[k].corner.y);
+    if (before < 1.0 || after < 1.0) continue;
+    axis.insert(axis.begin() + next, gp_Pnt(turns[k].corner.x, turns[k].corner.y, a.Z() + (b.Z() - a.Z()) * before / (before + after)));
+    stations.insert(stations.begin() + next, turns[k].station);
+  }
   return axis;
 }
 

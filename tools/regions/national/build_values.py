@@ -35,6 +35,10 @@ def hokkaido_gun():
     for r in csv.DictReader(open(os.path.join(SRC, "abs_all.csv"), encoding="utf-8")):
         if r["支庁・振興局等内郡"] and r["市区町村"]:
             gun[(r["都道府県"], r["標準地域コード"], r["市区町村"])] = r["支庁・振興局等内郡"]
+    # Lane lawaudit1: the row of a merger that keeps the code and the name writes the 郡 after it. 八雲町 (2005-10-01 with
+    # 熊石町): 二海郡 is the new 郡; in 1980 and 2000 the town was in 山越郡 (八雲町公式サイト 八雲町史). Read as 二海郡 it fell
+    # out of 「山越郡」 of both notices (Z 1.0 for 0.9, V0 30 for 36).
+    gun[("北海道", "01346", "八雲町")] = "山越郡"
     return gun
 
 
@@ -268,7 +272,7 @@ def z_groups_text():
 
 
 def z_value_groups(body):
-    marks = [(m.start(), m.group(1)) for m in re.finditer(r"（(二|三|四)）", body)]
+    marks = [(m.start(), m.group(1)) for m in re.finditer(r"（(二|三|四)）(?!に掲げる|から|まで)", body)]  # not 「（（三）に掲げる市及び郡を除く。）」 (lane lawaudit1: 大分県・宮崎県 were read as （三）)
     vals = {"二": 0.9, "三": 0.8, "四": 0.7}
     out = []
     for k, (pos, n) in enumerate(marks):

@@ -32,7 +32,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # First and short (under a minute, nothing to install): C++ that MSVC or GCC refuses, found by reading
+  # (docs/lanes/winlint1.md). The builds wait for it.
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The rules on their own small cases
+        run: |
+          python3 tools/lint/test_portable_cpp.py
+          python3 tools/bench/test_compare_sets.py
+
+      - name: C++ that one of the compilers refuses
+        run: python3 tools/lint/portable_cpp.py
+
   linux:
+    needs: lint
     # A "labeled" event only matters for the Windows job.
     if: github.event.action != 'labeled'
     runs-on: ubuntu-24.04
@@ -56,9 +73,10 @@ jobs:
           restore-keys: ccache-linux-
 
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_C_COMPILER_LAUNCHER=ccache
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_C_COMPILER_LAUNCHER=ccache -DSBR_GUI_SLOTS=8
 
       - name: Build
+        id: build
         run: |
           ccache --max-size=500M
           cmake --build build
@@ -67,11 +85,11 @@ jobs:
       - name: Test (core, Phase 0 CLI and GUI end-to-end under Xvfb)
         run: |
           set +e
-          # The tests without a window side by side (as the Windows job), then the GUI tests one by one
-          # (they share the display and watch their own timing).
+          # The tests without a window side by side (as the Windows job), then the GUI tests side by side,
+          # each on a display and in folders of its own (tests/GuiSlots.cmake, docs/lanes/guisplit1.md).
           xvfb-run -a -s "-screen 0 1600x1000x24" ctest --test-dir build --output-on-failure -LE gui -j "$(nproc)" 2>&1 | tee test-log.txt
           core_status=${PIPESTATUS[0]}
-          xvfb-run -a -s "-screen 0 1600x1000x24" ctest --test-dir build --output-on-failure -L gui 2>&1 | tee -a test-log.txt
+          tools/ci/run_gui_tests.sh build 2>&1 | tee -a test-log.txt
           gui_status=${PIPESTATUS[0]}
           test_status=$(( core_status || gui_status ))
           set -e
@@ -92,8 +110,16 @@ jobs:
           fi
           exit "$test_status"
 
+      # The eight example houses opened, checked, saved and made again from their scripts (docs/lanes/excheck1.md).
+      # Also when a test above failed: the two tell different things.
+      - name: Check the examples
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 10
+        run: python3 tools/examples/check_examples.py build/tools/cli/sbr_cli
+
   # Windows build + portable zip (exe and all runtime DLLs) for trying the app.
   windows:
+    needs: lint
     if: >-
       (github.event_name == 'workflow_dispatch' && inputs.windows) ||
       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/ci-')) ||

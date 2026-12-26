@@ -5,8 +5,10 @@
 // read 2026-12-22): lights on a ceiling and a wall, switches, wall outlets with 傍記, data and TV outlets. The CL and DL in
 // the rings and the air conditioners' boxes are this application's own. JIS C 0303 itself is not free and was not read, so
 // none is called JIS's.
+#include <iterator>
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <set>
@@ -20,6 +22,7 @@
 #include "sbr/doc/Lighting.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/Schedules.h"
+#include "sbr/doc/Switchboard.h"
 #include "sbr/draw/SheetCheck.h"
 
 namespace sbr::draw {
@@ -83,8 +86,8 @@ std::vector<Item> lightSymbol(const std::string& variant, const gp_Pnt2d& at, co
     if (beside.empty()) return;
     const bool wallAcross = std::abs(f.Y()) >= std::abs(f.X());
     const gp_Pnt2d c = P(0, outOf);
-    if (wallAcross) word(c.Translated(gp_Vec2d(reach * unit, 0)), beside, 2.0, 0);
-    else word(c.Translated(gp_Vec2d((f.X() > 0 ? reach : -reach) * unit, 0)), beside, 2.0, f.X() > 0 ? 0 : 2);
+    if (wallAcross) word(c.Translated(gp_Vec2d(reach * unit, 0)), beside, 2.5, 0);  // lane drawpolish3: read on A3 (was 2.0)
+    else word(c.Translated(gp_Vec2d((f.X() > 0 ? reach : -reach) * unit, 0)), beside, 2.5, f.X() > 0 ? 0 : 2);
   };
   const auto wallSide = [&](double outOf, double r) {  // the ring's part next to the wall, black
     std::vector<gp_Pnt2d> part;
@@ -127,11 +130,14 @@ std::vector<Item> lightSymbol(const std::string& variant, const gp_Pnt2d& at, co
     ring(2.2, 0.5);
     writeBeside(2.2, 1.8);
   } else if (kind == "ac_indoor") {
-    box(4.0, 0, 2.5);
-    word(P(0, 1.25), "AC", 2.0, 1, std::abs(f.X()) > std::abs(f.Y()) ? M_PI / 2 : 0.0);
+    box(4.0, 0, 3.2);
+    word(P(0, 1.6), "AC", 2.5, 1, std::abs(f.X()) > std::abs(f.Y()) ? M_PI / 2 : 0.0);
   } else if (kind == "ac_outdoor") {
-    box(4.0, -1.5, 1.5);
-    word(at, "室外機", 2.0, 1, std::abs(f.X()) > std::abs(f.Y()) ? M_PI / 2 : 0.0);
+    box(4.6, -1.7, 1.7);
+    word(at, "室外機", 2.5, 1, std::abs(f.X()) > std::abs(f.Y()) ? M_PI / 2 : 0.0);
+  } else if (kind == "intercom_main" || kind == "intercom_door" || kind == "heater_remote") {  // lane refcompare5
+    box(1.3, 0, 2.6);
+    word(P(0, 1.3), kind == "intercom_main" ? "親" : kind == "intercom_door" ? "子" : "湯", 1.8, 1);
   }
   return out;
 }
@@ -256,6 +262,7 @@ void nameInRooms(const ElectricalPlan& plan, double unit, draw::View& view) {
       const auto named = [&](const auto& r) { return r.first == m.text; };
       if (std::count_if(plan.rooms.begin(), plan.rooms.end(), named) == 1) room = std::find_if(plan.rooms.begin(), plan.rooms.end(), named);
     }
+    if (room != plan.rooms.end() && plan.proposedRooms.count(static_cast<std::size_t>(room - plan.rooms.begin()))) m.text += "（案）";  // lane refcompare4
     draw::Item text;
     text.kind = draw::Item::Kind::Text;
     text.pen = draw::Pen::Text;
@@ -444,7 +451,16 @@ std::string electricalPlanTitle(const std::string& storey) { return storey.empty
 bool isElectricalSheet(const std::string& name) {
   const std::string suffix = kSheetName;
   return (name.size() >= suffix.size() && name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0) ||
-         name.rfind(kLightTableTitle, 0) == 0;
+         name.rfind(kLightTableTitle, 0) == 0 || name.rfind(kSwitchboardTitle, 0) == 0;
+}
+
+int guideDevicesOn(const Document& document, const LightModel& model, int storey) {
+  const auto all = lightDevicesIn(document);
+  return static_cast<int>(std::count_if(all.begin(), all.end(), [&](const LightDevice& d) { return d.guide && model.storeyOf(d) == storey; }));
+}
+
+std::string guideDevicesNote(int count) {
+  return count <= 0 ? std::string() : "要確認：高さ・口数が目安のままの物 " + std::to_string(count) + " 個（住宅でよくある値。決まりではない）。";
 }
 
 ElectricalPlan electricalPlan(const Document& document, const draw::ViewSpec& spec) {
@@ -453,7 +469,7 @@ ElectricalPlan electricalPlan(const Document& document, const draw::ViewSpec& sp
   const int storey = std::max(0, model.storeyAt(spec.frame.Location().Z()));
   std::vector<LightDevice> here;
   for (LightDevice& d : lightDevicesIn(document))
-    if (model.storeyOf(d) == storey) here.push_back(std::move(d));
+    if (model.storeyOf(d) == storey && !spec.electricalGroundOnly) here.push_back(std::move(d));
   // The symbols that cannot move first (the ceiling's, the outdoor units), then along the walls from the top left.
   const auto fixed = [](const LightDevice& d) { return lightDeviceKind(d.kind)->place != "wall"; };
   std::stable_sort(here.begin(), here.end(), [&](const LightDevice& a, const LightDevice& b) {
@@ -475,7 +491,7 @@ ElectricalPlan electricalPlan(const Document& document, const draw::ViewSpec& sp
   const double unit = spec.paperScale > 0 ? spec.paperScale : 100.0;
   const double markHeight = textHeights(document).mark;
   std::vector<Box2> placed;
-  int unlinked = 0, guides = 0, noProduct = 0, moved = 0;
+  int unlinked = 0, noProduct = 0, moved = 0, onCircuits = 0, noCircuit = 0;
   struct Word {
     std::string text;
     Box2 of;
@@ -556,11 +572,16 @@ ElectricalPlan electricalPlan(const Document& document, const draw::ViewSpec& sp
     // Its words: the switch's letter or letters, its height when it is not the legend's.
     std::string words;
     if (const auto it = letters.find(d.id); it != letters.end()) words = it->second;
+    if (spec.electricalInFull) {  // lane refcompare5: its circuit, what it is for
+      if (!d.circuit.empty()) words += circuitMark(d.circuit), ++onCircuits;
+      else if (takesCircuit(d)) ++noCircuit;
+      if (!d.use.empty()) words += (words.empty() ? "" : " ") + d.use;
+    }
     if (kind.place == "wall" && std::llround(model.heightOf(d)) != common.at(variant))
       words += (words.empty() ? "" : " ") + std::string("H=") + mm(model.heightOf(d));
     if (!words.empty()) written.push_back({words, box, front, room});
-    if (kind.group == "light" && d.switches.empty()) ++unlinked;
-    if (d.guide) ++guides;
+    // Lane drawreview5: one with a sensor of its own (「人感センサー付き」) needs no switch.
+    if (kind.group == "light" && d.switches.empty() && d.note.find("センサー付") == std::string::npos) ++unlinked;
     if (d.product.empty() && (kind.group == "light" || kind.group == "air")) ++noProduct;
     std::string legend = variantWords(d);
     if (kind.place == "wall") legend += "　H=" + mm(static_cast<double>(common.at(variant)));
@@ -625,20 +646,41 @@ ElectricalPlan electricalPlan(const Document& document, const draw::ViewSpec& sp
     if (r.floorZ > o.Z() + 1.0 || r.floorZ < o.Z() - 2500.0) continue;  // the rooms the plan cuts
     std::vector<gp_Pnt2d> outline;
     for (const gp_Pnt& p : r.outline) outline.push_back(uv(p));
+    if (std::any_of(here.begin(), here.end(), [&](const LightDevice& d) { return d.proposed && model.roomOf(d) == &r; })) out.proposedRooms.insert(out.rooms.size());
     out.rooms.push_back({r.name, std::move(outline)});
   }
   // The words right beside their symbol, once every symbol has its place: inside the room, off the symbols and the other
   // words; no leader, so a letter is never read as its neighbour's.
-  for (const Word& w : written) {
+  const auto lineOf = [&](const std::string& words) {
     draw::Item text;
     text.kind = draw::Item::Kind::Text;
     text.pen = draw::Pen::Text;
     text.rgb = 0x000000;
-    text.text = w.text;
+    text.text = words;
     text.height = markHeight;
     text.hAlign = text.vAlign = 1;
     text.points = {gp_Pnt2d(0, 0)};
-    const Box2 size = boxOf({text}, unit);
+    return text;
+  };
+  for (const Word& w : written) {
+    // On one line; lane refcompare5: in a narrow room one under another, before it goes out over the next room.
+    std::vector<std::vector<draw::Item>> ways{{lineOf(w.text)}};
+    if (spec.electricalInFull) {
+      std::vector<std::string> words;
+      for (std::size_t from = 0; from <= w.text.size();) {
+        const std::size_t to = std::min(w.text.find(' ', from), w.text.size());
+        words.push_back(w.text.substr(from, to - from));
+        from = to + 1;
+      }
+      if (words.size() == 3) ways.push_back({lineOf(words[0] + " " + words[1]), lineOf(words[2])});
+      if (words.size() > 1) {
+        ways.push_back({});
+        for (const std::string& word : words) ways.back().push_back(lineOf(word));
+      }
+    }
+    for (std::vector<draw::Item>& lines : ways)
+      for (std::size_t k = 0; k < lines.size(); ++k)
+        lines[k].points = {gp_Pnt2d(0, (0.5 * static_cast<double>(lines.size() - 1) - static_cast<double>(k)) * 1.25 * markHeight * unit)};
     const double cx = (w.of.x0 + w.of.x1) / 2, cy = (w.of.y0 + w.of.y1) / 2;
     std::vector<gp_Pnt2d> outline;
     if (w.room)
@@ -652,7 +694,14 @@ ElectricalPlan electricalPlan(const Document& document, const draw::ViewSpec& sp
       return true;
     };
     std::optional<gp_Pnt2d> chosen;
-    for (const bool within : {true, false}) {
+    std::size_t way = 0;
+    std::vector<std::pair<bool, std::size_t>> tries;
+    for (std::size_t k = 0; k < ways.size(); ++k) tries.push_back({true, k});
+    tries.push_back({false, 0});
+    for (const auto& [within, k] : tries) {
+      if (chosen) break;
+      way = k;
+      const Box2 size = boxOf(ways[k], unit);
       for (const double gap : {0.4, 1.2, 2.4, 3.6, 5.0}) {
         const double dx = (w.of.x1 - w.of.x0) / 2 + (gap + 0.6) * unit + size.x1, dy = (w.of.y1 - w.of.y0) / 2 + gap * unit + size.y1;
         const bool up = w.front.Y() >= 0;  // into the room first
@@ -665,11 +714,13 @@ ElectricalPlan electricalPlan(const Document& document, const draw::ViewSpec& sp
         }
       }
     }
-    text.points = {chosen.value_or(gp_Pnt2d(cx, w.of.y0 - 0.4 * unit + size.y0))};
-    const Box2 b = boxOf({text}, unit);
-    placed.push_back(b);
-    out.points.push_back(text.points.front());
-    out.items.push_back(text);
+    const gp_Pnt2d middle = chosen.value_or(gp_Pnt2d(cx, w.of.y0 - 0.4 * unit + boxOf(ways[way], unit).y0));
+    for (draw::Item& text : ways[way]) {
+      text.points.front().Translate(gp_Vec2d(middle.X(), middle.Y()));
+      placed.push_back(boxOf({text}, unit));
+      out.points.push_back(text.points.front());
+      out.items.push_back(text);
+    }
   }
   if (spec.electricalInFull) out.links = switchLinks(here, boxes, placed, unit);
   // The plan's lines stop at the words (docs/333's blanks).
@@ -678,13 +729,20 @@ ElectricalPlan electricalPlan(const Document& document, const draw::ViewSpec& sp
       const Box2 b = boxOf({i}, unit);
       out.blanks.push_back({gp_Pnt2d(b.x0, b.y0 + 0.3 * unit), gp_Pnt2d(b.x1, b.y1 - 0.3 * unit)});  // not the wall beside
     }
+  if (const std::string note = proposedDevicesNote(static_cast<int>(std::count_if(here.begin(), here.end(), [](const LightDevice& d) { return d.proposed; }))); !note.empty())
+    out.notes.push_back(note + "室名の（案）がその室。");  // lane refcompare4
   if (here.empty()) out.notes.push_back("この階に照明・スイッチ・コンセント・エアコンは置かれていません。");
   out.notes.push_back("記号は凡例のとおり（公共建築設備工事標準図（電気設備工事編）令和7年版の図示記号による。丸の中の CL・DL とエアコンの四角はこの図の記号）。H は床から器具の中心までの高さ（mm）で、凡例と違う物だけ記号の脇に書いた。");
+  if (std::any_of(here.begin(), here.end(), [](const LightDevice& d) { return lightDeviceKind(d.kind)->group == "signal"; }))
+    out.notes.push_back("四角の中の 親・子・湯（インターホンの親機・玄関子機、給湯器リモコン）もこの図の記号。");
   if (!out.dimensions.empty()) out.notes.push_back("寸法は室の壁の面から照明の芯まで、照明どうしは芯々（mm）。壁付けの照明は壁に沿った位置。");
   if (spec.electricalInFull) out.notes.push_back("凡例の台数・個数はこの階の数。");
-  if (!out.links.empty()) out.notes.push_back("イ・ロ・ハ…：同じ字のスイッチで点滅する照明。破線はそのつながりで、配線の経路・回路は描いていない。");
-  else if (!letters.empty()) out.notes.push_back("イ・ロ・ハ…：同じ字のスイッチで点滅する照明。配線の経路・回路は描いていない。");
-  else out.notes.push_back("配線の経路・回路は描いていない。");
+  const std::string noRoute = onCircuits > 0 ? "配線の経路は描いていない。" : "配線の経路・回路は描いていない。";
+  if (onCircuits > 0) out.notes.push_back(std::string("①②…：分電盤の回路の番号（") + kSwitchboardTitle + "）。");
+  if (onCircuits > 0 && noCircuit > 0) out.notes.push_back("未入力：回路の決まっていない照明・コンセントなど " + std::to_string(noCircuit) + " 個。");
+  if (!out.links.empty()) out.notes.push_back(onCircuits > 0 ? "イ・ロ・ハ…：同じ字のスイッチで点滅する照明。破線はそのつながりで、配線の経路ではない。" :"イ・ロ・ハ…：同じ字のスイッチで点滅する照明。破線はそのつながりで、配線の経路・回路は描いていない。");
+  else if (!letters.empty()) out.notes.push_back("イ・ロ・ハ…：同じ字のスイッチで点滅する照明。" + noRoute);
+  else out.notes.push_back(noRoute);
   if (spec.electricalInFull) {
     // A light and a switch of its on two storeys (a stair's): no line can join them on one plan.
     std::set<std::string> apart;
@@ -697,10 +755,49 @@ ElectricalPlan electricalPlan(const Document& document, const draw::ViewSpec& sp
     if (!list.empty()) out.notes.push_back("ほかの階にもスイッチがある照明：" + list + "（同じ字。線はこの階の分だけ）。");
   }
   if (moved > 0) out.notes.push_back("同じ所に重なる器具は、記号をずらして描いた。");
-  if (guides > 0) out.notes.push_back("要確認：高さ・口数が目安のままの物 " + std::to_string(guides) + " 個（住宅でよくある値。決まりではない）。");
+  if (std::string note = guideDevicesNote(guideDevicesOn(document, model, storey)); !note.empty()) out.notes.push_back(std::move(note));
   if (unlinked > 0) out.notes.push_back("未入力：スイッチを決めていない照明 " + std::to_string(unlinked) + " 台。");
   if (noProduct > 0) out.notes.push_back("未入力：品番の無い照明・エアコン " + std::to_string(noProduct) + " 台（" + kLightTableTitle + "）。");
   return out;
+}
+
+// Lane housefix2: the machines on this storey that take their own supply (IH, a hood, fans, a water heater): the plan has no
+// symbol for it and said nothing, so an all-electric house read as if it needed none.
+static std::string powerNotGivenNote(const Document& document, double cutZ) {
+  double floor = -1e300, next = 1e300, lowest = 1e300;
+  for (const FloorLevel& l : document.settings().levels) {
+    if (!isFloorLevelName(l.name)) continue;
+    lowest = std::min(lowest, l.elevation);
+    if (l.elevation <= cutZ) floor = std::max(floor, l.elevation);
+    else next = std::min(next, l.elevation);
+  }
+  if (floor <= lowest) floor = -1e300;  // what stands on the ground beside the house: the lowest storey's
+  std::map<std::string, std::string> labels(Modeler::deviceKinds().begin(), Modeler::deviceKinds().end());
+  std::vector<std::pair<std::string, int>> machines;
+  for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
+    if (d.position.Z() < floor || d.position.Z() >= next || !document.isVisible(d.id)) continue;
+    std::string name;
+    if (d.kind == "cooking_appliance" && d.fuel == "electric") name = "電気のこんろ（IH など）";
+    else if (d.kind == "range_hood" || d.kind == "exhaust_fan" || d.kind == "water_heater") name = labels.count(d.kind) ? labels.at(d.kind) : d.kind;
+    if (name.empty()) continue;
+    const auto it = std::find_if(machines.begin(), machines.end(), [&](const auto& k) { return k.first == name; });
+    if (it == machines.end()) machines.push_back({name, 1});
+    else ++it->second;
+  }
+  // Lane housemerge1: an outlet of this storey given for the machine (its 使い道, lane refcompare5) is drawn: not told as missing.
+  for (const LightDevice& o : lightDevicesIn(document)) {
+    if (o.use.empty() || o.position.Z() < floor || o.position.Z() >= next || !document.isVisible(o.id)) continue;
+    const auto has = [&](const char* word) { return o.use.find(word) != std::string::npos; };
+    const std::string name = has("IH") || has("ＩＨ") || has("こんろ") || has("コンロ") ? "電気のこんろ（IH など）"
+                             : has("レンジフード") ? labels["range_hood"] : has("換気") ? labels["exhaust_fan"] : has("給湯") ? labels["water_heater"] : "";
+    for (auto& k : machines)
+      if (!name.empty() && k.first == name && k.second > 0) --k.second;
+  }
+  machines.erase(std::remove_if(machines.begin(), machines.end(), [](const auto& k) { return k.second <= 0; }), machines.end());
+  if (machines.empty()) return {};
+  std::string list;
+  for (const auto& [name, count] : machines) list += (list.empty() ? "" : "・") + name + (count > 1 ? " " + std::to_string(count) + " 台" : "");
+  return "この図に描いていない電源：" + list + "。専用回路・電圧（200 V など）・結線の位置は未入力（機器の製品で決める）。";
 }
 
 void finishElectricalPlan(const Document& document, const ElectricalPlan& plan, draw::View& view) {
@@ -782,22 +879,31 @@ void finishElectricalPlan(const Document& document, const ElectricalPlan& plan, 
   view.dimensions = plan.dimensions;
   view.notes.clear();
   view.calculationNotes = plan.notes;
+  if (std::string power = powerNotGivenNote(document, view.spec.frame.Location().Z()); !power.empty()) view.calculationNotes.push_back(std::move(power));
 }
 
-draw::Table lightDeviceTable(const Document& document) {
+std::pair<std::string, std::string> lightLegend(const LightDevice& device) {
+  char order[8];
+  std::snprintf(order, sizeof order, "%02d", orderOf(device.kind));
+  return {"light:" + std::string(order) + "." + variantOf(device), variantWords(device)};
+}
+
+draw::Table lightDeviceTable(const Document& document, bool inFull) {
   draw::Table t;
   t.title = kLightTableTitle;
   t.headers = {"種類", "高さ（床から mm）", "数", "品番・製品名", "階・室", "注記"};
+  if (inFull) t.headers.insert(t.headers.begin() + 1, "用途");  // lane refcompare5
   const LightModel model = lightModel(document);
   struct Row {
     int count = 0;
     std::vector<std::string> rooms;
     bool guide = false;
+    int proposed = 0;
   };
   struct Key {
     int order;
-    std::string words, height, product, note;
-    bool operator<(const Key& o) const { return std::tie(order, words, height, product, note) < std::tie(o.order, o.words, o.height, o.product, o.note); }
+    std::string words, height, product, note, use;
+    bool operator<(const Key& o) const { return std::tie(order, words, use, height, product, note) < std::tie(o.order, o.words, o.use, o.height, o.product, o.note); }
   };
   std::map<Key, Row> rows;
   auto devices = lightDevicesIn(document);
@@ -805,26 +911,75 @@ draw::Table lightDeviceTable(const Document& document) {
   for (const LightDevice& d : devices) {
     const LightDeviceKind& kind = *lightDeviceKind(d.kind);
     const std::string height = kind.place == "wall" ? mm(model.heightOf(d)) + (d.guide ? "（目安）" : "") : kind.place == "ceiling" ? "天井付け" : "地面・床";
-    Row& r = rows[{orderOf(d.kind), variantWords(d), height, d.product, d.note}];
+    Row& r = rows[{orderOf(d.kind), variantWords(d), height, d.product, d.note, inFull ? d.use : std::string()}];
     ++r.count;
+    r.proposed += d.proposed;
     const LightRoom* room = model.roomOf(d);
     const int s = model.storeyOf(d);
     const std::string storey = s < 0 ? std::string() : model.storeys[static_cast<std::size_t>(s)].first;
     const std::string where = storey + (storey.empty() ? "" : " ") + (room ? room->name : std::string("屋外"));
     if (std::find(r.rooms.begin(), r.rooms.end(), where) == r.rooms.end()) r.rooms.push_back(where);
   }
+  if (const std::string note = proposedDevicesNote(static_cast<int>(std::count_if(devices.begin(), devices.end(), [](const LightDevice& d) { return d.proposed; }))); !note.empty())
+    t.notes.push_back(note);  // lane refcompare4
   bool guide = false;
   for (const auto& [key, r] : rows) {
     std::string where;
     for (const std::string& w : r.rooms) where += (where.empty() ? "" : "、") + w;
-    const bool wants = key.order < 3 || key.order >= 8;  // a light, an air conditioner: a product to choose
-    t.rows.push_back({key.words, key.height, std::to_string(r.count), !key.product.empty() ? key.product : wants ? "未入力" : "―", where,
+    const std::string& group = lightDeviceKinds()[static_cast<std::size_t>(key.order)].group;
+    const bool wants = group != "switch" && group != "outlet";  // a light, an air conditioner, an intercom: a product to choose
+    t.rows.push_back({key.words, key.height,
+                      std::to_string(r.count) + (r.proposed == 0 ? "" : r.proposed == r.count ? "（案）" : "（うち案 " + std::to_string(r.proposed) + "）"), !key.product.empty() ? key.product : wants ? "未入力" : "―", where,
                       key.note.empty() ? "―" : key.note});
+    if (inFull) t.rows.back().insert(t.rows.back().begin() + 1, !key.use.empty() ? key.use : group == "outlet" ? "一般" : "―");
     guide = guide || key.height.find("目安") != std::string::npos;
   }
   if (guide) t.notes.push_back("（目安）：住宅でよくある高さのままの物。法令・規格の値ではないので、使う人・家具・製品に合わせて決める。");
   t.notes.push_back("品番は人が入れた値のまま。明るさ・容量・回路の適否は見ていない。");
   return t;
+}
+
+void paleServicesUnderlay(const Document& document, draw::View& view) {
+  using draw::Item;
+  using draw::Pen;
+  std::set<std::string> rooms;
+  for (const RoomInfo& r : Modeler::roomsIn(document)) rooms.insert(r.name);
+  std::vector<Item> kept;
+  kept.reserve(view.items.size());
+  for (std::size_t n = 0; n < view.items.size(); ++n) {
+    Item& i = view.items[n];
+    for (draw::View::RoomTag& tag : view.roomTags)  // they name items by their place
+      if (tag.item == n) tag.item = kept.size();
+    if (i.rgb == 0) {
+      i.rgb = -1;
+    } else if (i.kind == Item::Kind::Text) {
+      if (rooms.count(i.text)) i.rgb = kRoomWord;
+    } else if (i.pen == Pen::Hidden || i.pen == Pen::HeightLimit || i.pen == Pen::HeightReview || i.pen == Pen::FireLimit3 ||
+               i.pen == Pen::FireLimit5 || i.pen == Pen::FireCompartment || i.pen == Pen::Insulation) {
+      continue;  // as on the 電灯・コンセント図: the plan's own matters
+    } else if (i.kind == Item::Kind::Fill) {
+      i.rgb = kLightFill;
+      i.legend = draw::kUnderlayLegend;
+    } else if (i.kind != Item::Kind::Image && i.pen != Pen::Grid && i.pen != Pen::Dimension && i.pen != Pen::Level && i.pen != Pen::Text) {
+      i.rgb = kLightLine;
+      i.width = i.pen == Pen::Cut ? 0.18 : 0.1;
+      if (i.kind == Item::Kind::Arc && i.radius > 0) {  // a door's swing, as short lines: it stops at the words
+        const int parts = std::max(8, static_cast<int>(std::abs(i.sweep) / 0.1));
+        i.points.clear();
+        for (int k = 0; k <= parts; ++k) {
+          const double t = i.start + i.sweep * k / parts;
+          i.points.push_back(gp_Pnt2d(i.centre.X() + i.radius * std::cos(t), i.centre.Y() + i.radius * std::sin(t)));
+        }
+        i.kind = Item::Kind::Polyline;
+      } else if (i.closed && !i.points.empty()) {
+        i.points.push_back(gp_Pnt2d(i.points.front()));
+        i.closed = false;
+      }
+      i.legend = draw::kUnderlayLegend;
+    }
+    kept.push_back(std::move(i));
+  }
+  view.items = std::move(kept);
 }
 
 }  // namespace sbr::doc

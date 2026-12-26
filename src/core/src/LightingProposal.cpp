@@ -21,6 +21,10 @@ using namespace lighting;
 constexpr double kOutletEveryM2 = 4.0;      // an outlet's place for every 4 m2 of a room people live in
 constexpr double kLightEveryM2 = 20.0;      // a ceiling light for every 20 m2
 constexpr double kDownlightEveryM2 = 4.0;   // a downlight for every 4 m2 of a hall
+// A ceiling light and a detector: nearer than the first their symbols meet (at 1:100: 3.7 mm and the words' air) and the
+// light is moved, as far as the second. A vent, a fan, a hood (a small symbol without a word) or a wall's detector: less.
+constexpr double kMeetsDetector = 500.0, kApartDetector = 700.0;
+constexpr double kMeetsOther = 250.0, kApartOther = 450.0;
 const char* const kOwnCount = "目安：アプリの仮の数";
 
 const LightRoom* roomById(const LightModel& m, const ObjectId& id) {
@@ -107,12 +111,90 @@ std::vector<gp_Pnt> middlePlaces(const LightRoom& room, int n) {
   return out;
 }
 
+// Lane workfix2 (例題N): the lights' places clear of what the ceiling has already (a detector is often in the very middle):
+// the whole row together, so that it stays a row, the least way that does; else each by itself; else as they were.
+struct ClearPlaces {
+  std::vector<gp_Pnt> at;
+  std::vector<double> moved;  // how far each went
+  bool left = false;          // one found no clear place
+};
+ClearPlaces clearPlaces(const Document& document, const LightModel& model, const LightRoom& room, const std::vector<gp_Pnt>& row) {
+  const std::vector<Wall> walls = wallsOf(room.outline);
+  const auto apart = [](const gp_Pnt& a, const gp_Pnt& b) { return std::hypot(a.X() - b.X(), a.Y() - b.Y()); };
+  const auto fromWalls = [&](const gp_Pnt& p) {
+    double least = 1e18;
+    for (const Wall& w : walls) least = std::min(least, apart(p, w.point(std::clamp(w.at(p), 0.0, w.length), 0)));
+    return least;
+  };
+  std::vector<std::pair<gp_Pnt, bool>> there;  // and whether it is a detector on the ceiling
+  for (const Modeler::DeviceInfo& d : Modeler::devicesIn(document)) {
+    if (isLightDeviceKind(d.kind)) continue;
+    const gp_Pnt& v = d.position;
+    if (v.Z() < room.floorZ + 1500.0) continue;  // a floor's hatch, an undercut
+    // Another storey's: over the floor of a room above (a sloped ceiling's own is higher than the room is said to be).
+    if (std::none_of(model.rooms.begin(), model.rooms.end(), [&](const LightRoom& r) { return r.floorZ > room.floorZ + 1500.0 && v.Z() > r.floorZ; }))
+      there.push_back({v, Modeler::deviceTakesMount(d.kind) && fromWalls(v) >= 250.0});
+  }
+  const auto clear = [&](const gp_Pnt& p, double detector, double other) {
+    return std::none_of(there.begin(), there.end(), [&](const auto& v) { return apart(p, v.first) < (v.second ? detector : other) - 1.0; });
+  };
+  const auto stays = [&](const gp_Pnt& p) { return clear(p, kMeetsDetector, kMeetsOther); };
+  const auto fits = [&](const gp_Pnt& p) { return clear(p, kApartDetector, kApartOther) && inside(room.outline, p.X(), p.Y()) && fromWalls(p) >= 300.0; };
+  ClearPlaces out{row, std::vector<double>(row.size(), 0.0), false};
+  if (std::all_of(row.begin(), row.end(), stays)) return out;
+  std::vector<gp_Vec> ways;  // the nearest first; straight before slantwise
+  for (double d = 100.0; d <= 3000.0; d += 100.0)
+    for (const auto& [x, y] : {std::pair{0, 1}, std::pair{0, -1}, std::pair{1, 0}, std::pair{-1, 0}}) ways.push_back(gp_Vec(x * d, y * d, 0));
+  for (double d = 100.0; d <= 3000.0; d += 100.0)
+    for (const auto& [x, y] : {std::pair{1, 1}, std::pair{-1, 1}, std::pair{1, -1}, std::pair{-1, -1}}) ways.push_back(gp_Vec(x * d, y * d, 0));
+  for (const gp_Vec& way : ways)
+    if (std::all_of(row.begin(), row.end(), [&](const gp_Pnt& p) { return fits(p.Translated(way)); })) {
+      for (std::size_t i = 0; i < row.size(); ++i) out.at[i] = row[i].Translated(way), out.moved[i] = way.Magnitude();
+      return out;
+    }
+  for (std::size_t i = 0; i < row.size(); ++i) {
+    if (stays(row[i])) continue;
+    const auto way = std::find_if(ways.begin(), ways.end(), [&](const gp_Vec& w) {
+      const gp_Pnt p = row[i].Translated(w);
+      for (std::size_t j = 0; j < row.size(); ++j)
+        if (j != i && apart(p, out.at[j]) < kApartDetector) return false;
+      return fits(p);
+    });
+    if (way == ways.end()) out.left = true;
+    else out.at[i] = row[i].Translated(*way), out.moved[i] = way->Magnitude();
+  }
+  return out;
+}
+
 struct Maker {
   const LightModel& model;
   const LightRoom& room;
   RoomDeviceProposal& out;
   std::map<std::string, int> there;  // the groups the room already has
+  const std::vector<LightDevice>& placed;  // lane refcompare4: every one of the house
 
+  // Lane codereview4: one there already is of the same place (the room it faces, or outside): the outlet on the other side of the
+  // wall, 130 mm away, is another room's. A switch: one of this room's lights (of the lamp outside for the lamp's).
+  bool alreadyThere(const std::string& kind, const std::string& purpose, const gp_Pnt& at, const std::optional<gp_Dir>& front) const {
+    LightDevice here;
+    here.kind = kind;
+    here.position = at;
+    here.front = front;
+    const LightRoom* place = model.roomOf(here);
+    const bool isSwitch = kind.rfind("switch", 0) == 0;
+    for (const LightDevice& d : placed) {
+      if (d.kind != kind || d.position.Distance(at) >= 600.0 || model.roomOf(d) != place) continue;
+      if (!isSwitch) return true;
+      bool works = false;
+      for (const LightDevice& l : placed) {
+        if (std::find(l.switches.begin(), l.switches.end(), d.id) == l.switches.end()) continue;
+        works = true;
+        if (model.roomOf(l) == (purpose == "外灯のスイッチ" ? nullptr : &room)) return true;
+      }
+      if (!works) return true;
+    }
+    return false;
+  }
   RoomDeviceRow& add(const std::string& kind, const std::string& purpose, const gp_Pnt& at, const std::optional<gp_Dir>& front,
                      double height, const std::string& basis) {
     RoomDeviceRow r;
@@ -126,6 +208,12 @@ struct Maker {
     if (const auto it = there.find(kind); it != there.end()) {
       r.on = false;
       r.basis = "この室にすでに " + std::to_string(it->second) + " 個あります。" + r.basis;
+    } else if ((kind == "ac_outdoor" && there.count("ac_indoor")) ||
+               (lightDeviceKind(kind)->group == "signal" && std::any_of(placed.begin(), placed.end(), [&](const LightDevice& d) { return d.kind == kind; })) ||
+               alreadyThere(kind, purpose, at, front)) {
+      // Lane refcompare4: what a room has outside itself (the outdoor unit, the lamp over the entrance and its switch): once.
+      r.on = false;
+      r.basis = "すでに置いてあります。" + r.basis;
     }
     out.rows.push_back(std::move(r));
     return out.rows.back();
@@ -188,8 +276,8 @@ Result<RoomDeviceProposal> proposeRoomDevices(const Document& document, const Ob
   out.name = room.name;
   out.kind = room.kind;
   out.areaM2 = room.areaM2;
-  Maker make{model, room, out, {}};
   const auto placedNow = lightDevicesIn(document);
+  Maker make{model, room, out, {}, placedNow};
   for (const LightDevice& d : placedNow) {
     if (model.roomOf(d) != &room) continue;
     // A switch here for the toilet or the bath next door is not this room's.
@@ -201,7 +289,11 @@ Result<RoomDeviceProposal> proposeRoomDevices(const Document& document, const Ob
 
   const auto has = [&](const char* word) { return room.name.find(word) != std::string::npos; };
   const std::string& kind = room.kind;
-  if (kind == "storage" && (room.areaM2 < 2.0 || has("押入") || has("床の間"))) {
+  if (has("床の間") || has("仏間")) {  // lane refcompare5: whatever its kind: lit and used from the room it opens to
+    out.notes.push_back(room.name + "：つづきの室の照明・コンセントを使うことが多いので案はありません（要る時は種類を選んで置きます）");
+    return out;
+  }
+  if (kind == "storage" && (room.areaM2 < 2.0 || has("押入"))) {
     out.notes.push_back(room.name + "：小さい収納なので案はありません（要る時は種類を選んで置きます）");
     return out;
   }
@@ -275,8 +367,11 @@ Result<RoomDeviceProposal> proposeRoomDevices(const Document& document, const Ob
     const int n = std::clamp(static_cast<int>(std::ceil(room.areaM2 / every - 0.15)), 1, down ? 6 : 4);
     // No ceiling under the hole of the floor above (the stair's, a 吹抜): none proposed there.
     std::vector<FloorHole> holes;
-    if (room.storey >= 0 && floorLevelStorey(model.storeys[static_cast<std::size_t>(room.storey)].first) == 1 && kind != "storage") holes = floorHoles(document, "second_floor");
+    if (room.storey >= 0 && floorLevelStorey(model.storeys[static_cast<std::size_t>(room.storey)].first) == 1 && kind != "storage")
+      for (const FloorHole& hole : floorHoles(document, "second_floor"))
+        for (const auto& part : holeWithoutCeiling(document, hole, room.ceilingZ)) holes.push_back({part, hole.stair, hole.given});  // lane housefix1
     bool underHole = false;
+    std::vector<gp_Pnt> middles;
     for (const gp_Pnt& p : middlePlaces(room, n)) {
       if (std::any_of(holes.begin(), holes.end(), [&](const FloorHole& h) {
             return p.X() > h.at[0] - 100 && p.X() < h.at[2] + 100 && p.Y() > h.at[1] - 100 && p.Y() < h.at[3] + 100;
@@ -284,11 +379,18 @@ Result<RoomDeviceProposal> proposeRoomDevices(const Document& document, const Ob
         underHole = true;
         continue;
       }
+      middles.push_back(p);
+    }
+    const ClearPlaces places = clearPlaces(document, model, room, middles);
+    for (std::size_t i = 0; i < places.at.size(); ++i) {
+      const gp_Pnt& p = places.at[i];
       RoomDeviceRow& r = make.add(down ? "downlight" : "ceiling_light", wet ? "浴室の照明（防湿・防雨形）" : "室の照明", p, std::nullopt,
                                   room.ceilingZ - room.floorZ,
-                                  std::string(kOwnCount) + "（" + std::to_string(std::lround(every)) + " ㎡ に 1 台）。明るさは器具の光束で決める");
+                                  std::string(kOwnCount) + "（" + std::to_string(std::lround(every)) + " ㎡ に 1 台）。明るさは器具の光束で決める" +
+                                      (places.moved[i] > 0 ? "。感知器・換気口をよけて、中央から " + std::to_string(std::lround(places.moved[i])) + " mm ずらした位置" : ""));
       r.switches = switches;
     }
+    if (places.left) out.notes.push_back("感知器・換気口と照明が近すぎます（よける場所がありません）。照明の位置を動かしてください");
     if (underHole) out.notes.push_back("階段・吹抜の下には天井が無いので、照明を置いていません。壁付けか上の階の天井の照明を足します");
     if (wet) out.notes.push_back("ユニットバスは照明が付く製品が多いので、製品の仕様を見て、二重なら外します");
     if (!room.ceilingGiven) out.notes.push_back("天井高さが未入力なので、照明は床から 2,400 に置く案です");
@@ -311,6 +413,38 @@ Result<RoomDeviceProposal> proposeRoomDevices(const Document& document, const Ob
       }
       break;
     }
+  }
+
+  // Lane refcompare5: the intercom at the entrance's door, its main unit where people are, the water heater's remote.
+  if (kind == "entrance" && !doors.empty() && !doors.front().beyond)
+    for (const OuterWall& o : outerWalls(model, room.storey)) {
+      const LightModel::Opening& door = *doors.front().opening;
+      if (!openingOn(o.wall, door)) continue;
+      const double height = lightDeviceKind("intercom_door")->height, t = o.wall.at(door.middle);
+      const auto free = freeOn(model, o.wall, room.floorZ, room.floorZ + height, halfWidth("intercom_door"));
+      const double side = door.latch * (-door.normal.Y() * o.wall.along.X() + door.normal.X() * o.wall.along.Y() >= 0 ? 1 : -1) < 0 ? -1.0 : 1.0;
+      if (const auto spot = nearestFree(free, t + side * (door.width / 2 + 200.0)); spot && std::abs(*spot - t) < 1500.0)
+        make.onWall("intercom_door", "玄関の外", o.wall, *spot, height, make.heightBasis("intercom_door"));
+      break;
+    }
+  if (ld || kitchen) {
+    const auto by = [&](const std::string& what, const std::string& purpose, double along) {
+      const double height = lightDeviceKind(what)->height;
+      std::optional<std::pair<Wall, double>> spot;
+      for (const Door& d : doors) {
+        if (spot) break;
+        if (const auto t = besideDoor(model, d.wall, *d.opening, room.floorZ, room.floorZ + height, along)) spot = {d.wall, *t};
+      }
+      if (!spot)
+        if (const auto any = make.spread(1, height, away); !any.empty()) spot = any.front();
+      if (!spot) return;
+      make.onWall(what, purpose, spot->first, spot->second, height, make.heightBasis(what));
+    };
+    // One of each in the house: in the living room when there is one, the remote in the kitchen.
+    const bool living = std::any_of(model.rooms.begin(), model.rooms.end(), [](const LightRoom& r) { return r.kind == "living"; });
+    const auto isKitchen = [](const LightRoom& r) { return r.kind == "kitchen" || r.name.find("キッチン") != std::string::npos || r.name.find("台所") != std::string::npos || r.name.find("LDK") != std::string::npos || r.name.find("ＬＤＫ") != std::string::npos; };
+    if (ld || !living) by("intercom_main", "スイッチの並び", 200.0);
+    if (isKitchen(room)) by("heater_remote", "台所のリモコン（浴室の物は給湯器・ユニットバスの製品による）", 400.0);
   }
 
   // ---- the outlets
@@ -440,7 +574,8 @@ Result<RoomDeviceProposal> proposeRoomDevices(const Document& document, const Ob
   return out;
 }
 
-Result<std::vector<ObjectId>> applyRoomDevices(Modeler& modeler, const RoomDeviceProposal& proposal, const std::set<std::string>& edited) {
+Result<std::vector<ObjectId>> applyRoomDevices(Modeler& modeler, const RoomDeviceProposal& proposal, const std::set<std::string>& edited,
+                                               bool proposed) {
   using R = Result<std::vector<ObjectId>>;
   std::map<std::string, ObjectId> made;
   std::vector<ObjectId> out;
@@ -458,8 +593,10 @@ Result<std::vector<ObjectId>> applyRoomDevices(Modeler& modeler, const RoomDevic
     in.count = r.count;
     in.earth = r.earth;
     in.weatherproof = r.weatherproof;
+    if (r.kind == "outlet" && r.purpose.rfind("一般", 0) != 0) in.use = r.purpose;  // lane refcompare5
     const LightDeviceKind* kind = lightDeviceKind(r.kind);
     in.guide = kind && kind->place == "wall" && !edited.count(r.key);
+    if (proposed) in.proposed = true;
     const auto id = placeLightDevice(modeler, in);
     if (!id) return fail(r.purpose + "：" + id.error());
     made[r.key] = id.value();
@@ -476,6 +613,66 @@ Result<std::vector<ObjectId>> applyRoomDevices(Modeler& modeler, const RoomDevic
   }
   modeler.history().endGroup();
   return out;
+}
+
+namespace {
+bool anyOn(const RoomDeviceProposal& p) {
+  return std::any_of(p.rows.begin(), p.rows.end(), [](const RoomDeviceRow& r) { return r.on; });
+}
+}  // namespace
+
+std::vector<RoomDeviceProposal> proposeHouseDevices(const Document& document) {
+  std::vector<RoomDeviceProposal> out;
+  LightModel model = lightModel(document);
+  std::stable_sort(model.rooms.begin(), model.rooms.end(), [](const LightRoom& a, const LightRoom& b) { return a.storey < b.storey; });
+  for (const LightRoom& r : model.rooms)
+    if (auto p = proposeRoomDevices(document, r.id); p && anyOn(*p)) out.push_back(std::move(*p));
+  return out;
+}
+
+Result<std::vector<ObjectId>> applyHouseDevices(Modeler& modeler, const std::vector<ObjectId>& rooms) {
+  using R = Result<std::vector<ObjectId>>;
+  std::vector<ObjectId> out;
+  modeler.history().beginGroup("Place house devices");
+  for (const ObjectId& id : rooms) {
+    const auto p = proposeRoomDevices(modeler.document(), id);
+    if (!p) {
+      modeler.history().abortGroup();
+      return R::failure(p.error());
+    }
+    if (!anyOn(*p)) continue;
+    const auto made = applyRoomDevices(modeler, *p, {}, true);
+    if (!made) {
+      modeler.history().abortGroup();
+      return R::failure(p->name + "：" + made.error());
+    }
+    out.insert(out.end(), made->begin(), made->end());
+  }
+  if (out.empty()) {
+    modeler.history().abortGroup();
+    return R::failure("案のある室がありません（室が無いか、もう器具が置いてあります）");
+  }
+  modeler.history().endGroup();
+  return out;
+}
+
+Result<int> confirmLightDevices(Modeler& modeler, const std::vector<ObjectId>& ids) {
+  std::vector<ObjectId> still;
+  for (const LightDevice& d : lightDevicesIn(modeler.document()))
+    if (d.proposed && std::find(ids.begin(), ids.end(), d.id) != ids.end()) still.push_back(d.id);
+  if (still.empty()) return Result<int>::failure("案の印の付いた器具がありません");
+  if (const Status ok = modeler.setAttribute(still, "device_proposed", ""); !ok) return Result<int>::failure(ok.message());
+  return static_cast<int>(still.size());
+}
+
+int proposedLightDevices(const Document& document) {
+  const auto all = lightDevicesIn(document);
+  return static_cast<int>(std::count_if(all.begin(), all.end(), [](const LightDevice& d) { return d.proposed; }));
+}
+
+std::string proposedDevicesNote(int count) {
+  if (count <= 0) return {};
+  return "【案】" + std::to_string(count) + " 個は、室の種類と広さから出した案のままで、人がまだ確かめていない（位置・数・高さとも決定ではない）。";
 }
 
 }  // namespace sbr::doc

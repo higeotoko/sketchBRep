@@ -444,6 +444,14 @@ std::string guideMarkdown(const std::string& system, const std::string& override
          "（inputs.roof_fit: auto が既定、off で切る）。屋根を描いてから架構を作り直すと、垂木・母屋・棟木・隅木"
          "（hip_rafter）・谷木（valley_rafter）・小屋束が屋根の面に合います。屋根が無い所は入力の形（切妻・片流れ、"
          "下屋は区域ごとの片流れの概略形）です。結果の roof_fit が、どの屋根に合わせたか・合わせられなかった所を返します。\n";
+  // Lane roofparts1.
+  out << "\n屋根まわりの部材（野地板 roof_sheathing・鼻隠し fascia・けらばの腕木 verge_arm）は、inputs.roof_parts で選んだ家だけに作ります"
+         "（選ばない時は作らない。null で消える）。例：{\"roof_parts\": {\"sheathing\": {\"thickness\": 12}, \"fascia\": {\"thickness\": 24, \"depth\": 180}, "
+         "\"verge_arms\": {\"section\": \"TIMBER-45x105\", \"spacing\": 455}}}（数は書き方の例で、すすめる値ではない）。"
+         "寸法・材料・釘は人に聞いて入れます：公共建築木造工事標準仕様書 令和7年版 5.7.9・6.7.9（屋根野地）・10.4.1（鼻隠）は「特記による」で、決まった値はありません。"
+         "野地板の厚さは、屋根の構成（set_roof_type）に野地板の層があれば省けます。鼻隠しの継手は垂木・登り梁の芯に置きます（同 10.4.1(1)）。"
+         "けらばの腕木は登り梁の屋根だけで、選ぶと、選ばない時の「出し桁＋けらばの登り梁」の代わりになります（慣行・要確認）。"
+         "強さ・吹き上げ・留め付け・水平構面は未評価です。形は check_frame の NOB-08 で確かめます。\n";
   out << "\n## 壁量計算\n\n";
   const auto& wall = data.at("wall_tables");
   sourceText(out, wall);

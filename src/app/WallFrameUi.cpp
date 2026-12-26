@@ -3,6 +3,7 @@
 // {from_walls: true}, through the AI bridge: previewed, then applied as one undo step). A frame already there is made
 // again from the walls (replace, hand edits kept). What cannot be made is told with the reason and how to put it right;
 // nothing is changed then.
+#include <QScopedValueRollback>
 #include <QPushButton>
 #include <QStatusBar>
 #include <QString>
@@ -36,7 +37,7 @@ bool MainWindow::makeFrameFromWalls(const QString& options) {
     return false;
   }
   if (frames == 1) args["replace"] = frame, args["on_modified"] = "preserve";
-  const json preview = json::parse(aiBridge_->execute(json{{"command", "generate_frame"}, {"args", args}}.dump()));
+  const json preview = json::parse(aiBridge_->executeForPerson(json{{"command", "generate_frame"}, {"args", args}}.dump()));
   if (!preview.value("ok", false)) {
     reportError(QString::fromStdString(preview.value("error", std::string("架構を作れません"))));
     return false;
@@ -57,7 +58,8 @@ bool MainWindow::makeFrameFromWalls(const QString& options) {
   const json request = {{"command", "propose"},
                         {"args", {{"commands", json::array({command})},
                                   {"description", frames == 1 ? "壁から架構を作り直すプレビュー" : "壁から架構を作るプレビュー"}}}};
-  const json response = json::parse(aiBridge_->execute(request.dump()));
+  const QScopedValueRollback<bool> person(personAsks_, true);  // docs/lanes/uxreview1.md: not 「AI の提案」
+  const json response = json::parse(aiBridge_->executeForPerson(request.dump()));
   if (!response.value("ok", false)) {
     reportError(QString::fromStdString(response.value("error", std::string("架構をプレビューできません"))));
     return false;
@@ -111,6 +113,8 @@ bool MainWindow::makeFrameFromWalls(const QString& options) {
   proposalLabel_->setText(text + (extras.isEmpty() ? QString() : QStringLiteral(" — ") + extras.join(QStringLiteral("。"))) +
                           tr(" — 「適用」で確定、「却下」で取り消し"));
   proposalLabel_->setToolTip((extras + details).join(QStringLiteral("\n")));
+  // Lane uxwalk1: asked in a plan (the roof's, drawn just before), the blue frame lay under the roof with nothing to look at.
+  if (viewport_->planCut()) viewport_->unlockView();
   QString status = tr("壁から作る架構を青色でプレビューしています。寸法・接合は概略値です");
   if (!extras.isEmpty()) status += QStringLiteral("。") + extras.join(QStringLiteral("。"));
   setStatus(status + tr("。確認して「適用」を押します。耐力壁は壁を選んで「耐力壁を入れる」"));

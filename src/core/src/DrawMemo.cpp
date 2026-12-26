@@ -27,6 +27,8 @@ Use::~Use() {
   tStore = outer_;
   Store& s = *store_;
   s.document = nullptr;
+  s.copies = {};  // lane perf5: for this use alone, as its workers
+  s.workers.reset();
   if (!s.full) return;
   s.views.sweep(s.run);
   s.hiddenLines.sweep(s.run);
@@ -35,6 +37,7 @@ Use::~Use() {
   s.papers.sweep(s.run);
   s.bounds.sweep(s.run);
   s.others.sweep(s.run);
+  s.opened.sweep(s.run);
   s.shapes.sweep(s.run);
   ++s.run;
 }

@@ -1,6 +1,7 @@
 #include "UiDriver.h"
 
 #include <stdexcept>
+#include <vector>
 
 #include <QAbstractButton>
 #include <QAction>
@@ -86,6 +87,14 @@ std::string cellText(const QTableWidget* t, int r, int c) {
   return text;
 }
 
+// Lane guidefix1 (docs/lanes/guide2.md 不具合 26): a list cut short says so, with how many there are and how to reach the rest.
+void saidCut(json& d, int shown, int all) {
+  if (shown >= all) return;
+  d["item_count"] = all;
+  d["items_cut"] = "初めの " + std::to_string(shown) + " 件だけです（全部で " + std::to_string(all) +
+                   " 件）。残りも ui_set の value に、項目の字か値をそのまま書けば選べます";
+}
+
 json describe(QWidget* w, const std::string& kind) {
   json d = {{"kind", kind}, {"enabled", w->isEnabled()}};
   if (!w->toolTip().isEmpty()) d["tooltip"] = str(w->toolTip());
@@ -100,8 +109,9 @@ json describe(QWidget* w, const std::string& kind) {
     d["text"] = str(cb->currentText());
     d["data"] = str(cb->currentData().toString());
     json items = json::array();
-    for (int i = 0; i < cb->count() && i < 60; ++i) items.push_back(str(cb->itemText(i)));
+    for (int i = 0; i < cb->count() && i < 200; ++i) items.push_back(str(cb->itemText(i)));
     d["items"] = items;
+    saidCut(d, static_cast<int>(items.size()), cb->count());
   } else if (auto* sb = qobject_cast<QAbstractSpinBox*>(w)) {
     d["text"] = str(sb->text());
   } else if (auto* pe = qobject_cast<QPlainTextEdit*>(w)) {
@@ -121,16 +131,37 @@ json describe(QWidget* w, const std::string& kind) {
     d["headers"] = headers;
     d["rows"] = rows;
     d["row_count"] = t->rowCount();
+    if (t->rowCount() > 200) d["rows_cut"] = "初めの 200 行だけです（全部で " + std::to_string(t->rowCount()) + " 行）";
     d["current_row"] = t->currentRow();
   } else if (auto* l = qobject_cast<QListWidget*>(w)) {
     json items = json::array();
     for (int i = 0; i < l->count() && i < 200; ++i) items.push_back(str(l->item(i)->text()));
     d["items"] = items;
+    saidCut(d, static_cast<int>(items.size()), l->count());
     d["current_row"] = l->currentRow();
+    // Lane trialwalk1: the rows with a mark to tick, and which are ticked.
+    json ticked = json::array();
+    bool ticks = false;
+    for (int i = 0; i < l->count(); ++i) {
+      if (l->item(i)->data(Qt::CheckStateRole).isNull()) continue;
+      ticks = true;
+      if (l->item(i)->checkState() == Qt::Checked) ticked.push_back(i);
+    }
+    if (ticks) d["checked_rows"] = ticked;
   } else if (auto* tr = qobject_cast<QTreeWidget*>(w)) {
     json items = json::array();
     for (int i = 0; i < tr->topLevelItemCount() && i < 200; ++i) items.push_back(str(tr->topLevelItem(i)->text(0)));
     d["items"] = items;
+    // Lane uxwalk1: the other columns too (a row's state: 未入力, 要確認...), and which row is chosen.
+    json rows = json::array();
+    for (int i = 0; tr->columnCount() > 1 && i < tr->topLevelItemCount() && i < 200; ++i) {
+      json row = json::array();
+      for (int c = 0; c < tr->columnCount(); ++c) row.push_back(str(tr->topLevelItem(i)->text(c)));
+      rows.push_back(row);
+    }
+    if (!rows.empty()) d["rows"] = rows;
+    if (tr->currentItem()) d["current"] = str(tr->currentItem()->text(0));
+    saidCut(d, static_cast<int>(items.size()), tr->topLevelItemCount());
   } else if (auto* tabs = qobject_cast<QTabWidget*>(w)) {
     json names = json::array();
     for (int i = 0; i < tabs->count(); ++i) names.push_back(str(tabs->tabText(i)));
@@ -315,6 +346,10 @@ void setOne(QWidget* w, const json& value) {
     const auto found = l->findItems(text(), Qt::MatchExactly);
     if (found.isEmpty()) throw std::runtime_error("no such item in the list: " + text().toStdString());
     l->setCurrentItem(found.front());
+  } else if (auto* tree = qobject_cast<QTreeWidget*>(w)) {  // lane uxwalk1: the workflow's rows
+    const auto found = tree->findItems(text(), Qt::MatchExactly | Qt::MatchRecursive);
+    if (found.isEmpty()) throw std::runtime_error("no such row in the list: " + text().toStdString());
+    tree->setCurrentItem(found.front());
   } else if (auto* tabs = qobject_cast<QTabWidget*>(w)) {
     for (int i = 0; i < tabs->count(); ++i)
       if (tabs->tabText(i) == text()) return tabs->setCurrentIndex(i);
@@ -350,6 +385,11 @@ void set(QWidget* widget, const json& value, int row, int column) {
   if (auto* l = qobject_cast<QListWidget*>(widget); l && row >= 0) {
     if (row >= l->count()) throw std::runtime_error("no such row");
     l->setCurrentRow(row);
+    if (value.is_boolean()) {  // lane trialwalk1: a row's mark
+      QListWidgetItem* item = l->item(row);
+      if (!(item->flags() & Qt::ItemIsUserCheckable) || !(item->flags() & Qt::ItemIsEnabled)) throw std::runtime_error("the row has no mark to tick");
+      item->setCheckState(value.get<bool>() ? Qt::Checked : Qt::Unchecked);
+    }
     return;
   }
   setOne(widget, value);

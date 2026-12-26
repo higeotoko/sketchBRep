@@ -37,7 +37,8 @@ struct EnergyDocumentRow {
 
 struct EnergyDocumentReview {
   std::string route;      // energy_route (spec / performance / other / "")
-  bool required = false;  // the route is not 仕様基準 (規則第2条第1号イ: 仕様基準 for both needs no 適判)
+  bool required = false;  // the route is not 仕様基準 (規則第2条第1項第1号イ: 仕様基準 for both needs no 適判), nor smallExempt
+  bool smallExempt = false;  // 新3号・建築士の設計: out of the 適判 (法第11条第1項; lane lawaudit1)
   bool setKnown = false;  // the drawing set was given
   std::vector<EnergyDocumentRow> rows;
   int shown = 0, missing = 0, toCheck = 0;

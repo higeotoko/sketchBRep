@@ -42,6 +42,7 @@ struct Options {
   bool includeHidden = false;
   double minVolume = 1000;  // mm3
   int limit = 500;          // clashes listed (all are counted)
+  double timeLimitS = 60;   // for working out the overlaps together; pairs not reached are said (time_limit), not taken as clear
 };
 
 // {"clashes": [{"a", "b", "a_name", "b_name", "a_kind", "b_kind", "volume_mm3", "center": [x, y, z],

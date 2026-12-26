@@ -52,11 +52,19 @@ class PropertiesPanel : public QWidget {
                                double flowM3h, const QString& flowSource);
   // docs/lanes/fixtures.md: a sanitary fixture changed: JSON with change_fixture's keys (product, front, mirrored, refit).
   void fixtureEdited(const doc::ObjectId& id, const QString& change);
+  // Lane furniture1: a 造作 changed: JSON with change_furnishing's keys.
+  void furnishingEdited(const doc::ObjectId& id, const QString& change);
   // Lane mep1 段 2: a pipe's or a cable's run: {"system"|"size"|"place"|"slope": "..."}.
   void pipeRunEdited(const doc::ObjectId& id, const QString& change);
+  // Lane drawpolish1: what keeps rain and insects out of a ventilation device's opening to the outside.
+  void deviceOutsideGuardEdited(const doc::ObjectId& id, const QString& words);
+  // Lane refcompare5: a vent's, a fan's or a hood's product (`duct` false) or its duct's diameter.
+  void deviceAirworkEdited(const doc::ObjectId& id, bool duct, const QString& words);
   // docs/lanes/smallfix.md (A2-4): a detector's mount ("ceiling", "wall", empty: not given).
   void deviceMountEdited(const doc::ObjectId& id, const QString& mount);
   // Lane light1: a light, a switch, an outlet or an air conditioner (its height above the floor).
+  void lightDeviceConfirmed(const doc::ObjectId& id);  // lane refcompare4: no longer 案
+  void lightDeviceCircuitEdited(const doc::ObjectId& id, const QString& circuit, const QString& use);  // lane refcompare5
   void lightDeviceEdited(const doc::ObjectId& id, double height, int count, bool earth, bool weatherproof, const QString& product,
                          const QString& note);
   // docs/lanes/smallfix4.md (A2-4): a room's or a stair's 住宅用防災機器 exemption (equipment code, "" none; source).
@@ -64,6 +72,9 @@ class PropertiesPanel : public QWidget {
   void curvePointEdited(const doc::ObjectId& id, int index, double x, double y, double z);
   // Opening (window/door cut) `index` of a host resized.
   void openingSizeEdited(const doc::ObjectId& id, int index, double width, double height);
+  // Lane slopewin1: the top edge's height over the sill at its left and right end; or along "roof" / "ceiling".
+  void openingTopEdited(const doc::ObjectId& id, int index, double left, double right);
+  void openingTopUnderRequested(const doc::ObjectId& id, int index, const QString& under);
   // Door / window kind of one opening (plan symbol): a fitting JSON (OpeningSymbols.h).
   void openingFittingEdited(const doc::ObjectId& id, int index, const QString& fitting);
   // One opening's own mark and product number typed in (docs/109); both empty: the
@@ -75,6 +86,7 @@ class PropertiesPanel : public QWidget {
   void canopyRequested(const doc::ObjectId& id, int index);
   // docs/lanes/porch.md: a porch (type canopy) or steps (ground) at a wall's door; index 0: the porch `id` to change.
   void porchRequested(const doc::ObjectId& id, int index, const QString& type);
+  void roofPartsRequested(const doc::ObjectId& id);  // docs/lanes/roofparts1.md: a roof, or a part on one
   // docs/lanes/baywindow.md: a bay window (出窓) on a wall's window; index 0: the bay window `id` to change.
   void bayWindowRequested(const doc::ObjectId& id, int index);
   // This opening's fitting registered as a fitting type (docs/171): the name is asked for.
@@ -107,6 +119,9 @@ class PropertiesPanel : public QWidget {
   void typeRegistered(const doc::ObjectId& id);
   // A room's use / finish (key use, floor, wall, ceiling: `text`) or ceiling height (`value`, 0:
   // not given) typed in (docs/115).
+  void bearingWallsRequested();  // lane guidefix1: several walls: the window that puts bearing walls in all of them
+  // lane guidefix1 (不具合 12): one finish of several rooms (`key` as set_room_finish's; ceiling_height as a number's text)
+  void roomsFinishEdited(const std::vector<doc::ObjectId>& ids, const QString& key, const QString& text);
   void roomFinishEdited(const doc::ObjectId& id, const QString& key, const QString& text, double value);
   // docs/204: a room's kind for daylight and how it is ventilated (empty: not given).
   void roomDaylightEdited(const doc::ObjectId& id, const QString& kind, const QString& ventilation);
@@ -118,6 +133,8 @@ class PropertiesPanel : public QWidget {
   void roomVentilationEdited(const doc::ObjectId& id, const QString& joinedWith, double fanM3h, bool joinChanged);
   // docs/213: a veranda 90 cm wide or more outside the opening (令 20 条 2 項).
   void openingVerandaEdited(const doc::ObjectId& id, int index, bool veranda);
+  // Lane reviewfix1: the area of a door's glass (m2), counted for daylight instead of the whole door; below 0: taken away.
+  void openingGlassEdited(const doc::ObjectId& id, int index, double glassM2);
   // Lane smallfix8 (docs/444): an opening without a fitting decided to have none (建具なし), or not decided.
   void openingNoFittingEdited(const doc::ObjectId& id, int index, bool noFitting);
   // docs/213: the name of the ventilation unit serving the room (empty: none).
@@ -126,6 +143,8 @@ class PropertiesPanel : public QWidget {
   // how 第1 一 is checked (calculated / obvious) and its basis; empty: not given.
   void roomVentilationBasisEdited(const doc::ObjectId& id, const QString& method, const QString& pressure,
                                   const QString& capacity, const QString& basis);
+  // Lane uxwalk1: several rooms at one time: `key` vent_method / vent_pressure / vent_capacity, the rest of each kept.
+  void roomsVentilationEdited(const std::vector<doc::ObjectId>& ids, const QString& key, const QString& value);
   // docs/lanes/vent2.md: this room's 告示273号 route (n1 / n2_1 / n2_2 / n2_3 / n2_4), its open area (m2, below 0: none),
   // its 真壁造 condition (no_boards / wood_frames) and 令第20条の3's kitchen / other; empty: not given.
   void roomVentilationRouteEdited(const doc::ObjectId& id, const QString& route, double openM2, const QString& shinkabe,
@@ -194,6 +213,10 @@ class PropertiesPanel : public QWidget {
   // Lane gui2 (docs/453 §2.3, PanelFrameRows.cpp): a timber frame's members selected: what they were made with that
   // asks to be looked at (no_head, the beams under the second storey's columns), the bearing wall they were made for
   // with 「耐力壁を外す」, and a frame made from walls that the walls no longer match with 「作り直す」.
+  void showPickedOpening();
+  bool openingToShow_ = false;  // lane uxwalk1: picked just now, its rows not in sight yet
+  void fitFormToWidth();  // lane guidefix1
+  void addRoomsFinishRows(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection);  // lane guidefix1
   void addFrameMemberRows(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection);
   // Lane fix3 (PanelFrameRows.cpp): frame columns selected: the 金物 put at the 柱頭 and the 柱脚 (a pick of 表三's
   // (い)〜(ぬ) or 未入力), the method the N value needs beside it, and the check (NG / 未入力 / OK).
@@ -208,6 +231,7 @@ class PropertiesPanel : public QWidget {
   void rebuildForm(const doc::Modeler& modeler, const std::vector<doc::ObjectId>& selection,
                    const QString& elementSummary);
   std::size_t focusOpening_ = 0;  // see refresh
+  std::vector<doc::ObjectId> focusSelection_;  // lane uxwalk1: what it was picked in
 
   QTreeWidget* tree_ = nullptr;
   // The tree is rebuilt only when the document changed (sequence); a
@@ -220,6 +244,7 @@ class PropertiesPanel : public QWidget {
   QLabel* attributesHeading_ = nullptr;  // lane persona1b (U-12): what is selected, by kind and name
   bool updating_ = false;
   bool detailsExpanded_ = false;  // remembered across selections
+  bool fixtureDetailsExpanded_ = false;  // lane refcompare5: a fixture's 「配管の位置・品番」, the same
   // Lane energyfix: a room's 排煙 handling chosen, its source not typed yet (kept over a refresh of the panel).
   std::pair<doc::ObjectId, QString> pendingSmoke_;
   bool placementOnly_ = false;    // component dimensions: this placement only

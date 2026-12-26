@@ -1,4 +1,5 @@
 // Lane rebarloft (docs/lanes/rebarloft.md): the rebar of a foundation plan and its 人通口. See FoundationRebar.h.
+#include "sbr/doc/SiteFit.h"  // lane sitefix1
 #include "sbr/doc/FoundationGround.h"
 #include "sbr/doc/FoundationRebar.h"
 
@@ -529,18 +530,43 @@ bool drawFoundationRebar(draw::View& view, const json& in, double top, double ba
       pts.push_back(gp_Pnt2d(o, v1 - 4 * d));
     }
     poly(pts);
-    label(-o, (v0 + v1) / 2, "縦筋 " + pitchText(r.at("vertical"), grade));
+    // Lane drawpolish3: led out to the left over the footing (straight down it lay on the bar itself and the other words).
+    // (lane drawpolish4: to the right, level with the bar, where nothing else is written, its line drawn with it: looked for
+    // a place, the words went up beside the 土台 and their leader down through it)
+    const double at = r.contains("web") ? (top + base) / 2 + 45.0 : std::max(top - 270.0, v0 + (v1 - v0) * 0.4);
+    const double from = sw / 2 + 110.0;
+    Item lead;
+    lead.kind = Item::Kind::Line;
+    lead.pen = Pen::Text;
+    lead.points = {gp_Pnt2d(-o, at), gp_Pnt2d(from - 20.0, at)};
+    view.items.push_back(std::move(lead));
+    Item words;
+    words.kind = Item::Kind::Text;
+    words.pen = Pen::Text;
+    words.points = {gp_Pnt2d(from, at)};
+    words.text = "縦筋 " + pitchText(r.at("vertical"), grade);
+    words.height = 2.5;
+    words.hAlign = 0;
+    words.vAlign = 1;
+    if (const auto hook = words.text.find("（"); !mat && hook != std::string::npos) {  // (a footing's height is dimensioned nearer)
+      Item second = words;
+      second.points = {gp_Pnt2d(from - 25.0, at - 80.0)};
+      second.text = words.text.substr(hook);
+      words.text.erase(hook);
+      view.items.push_back(std::move(second));
+    }
+    view.items.push_back(std::move(words));
   }
   if (mat && r.contains("slab")) {
     const json& s = r.at("slab");
     const double d = dia("slab"), pitch = s.value("pitch", 300.0);
     const int layers = s.value("layers", 1);
-    const double edgeWidth = in.value("edge_width", 300.0);
     for (int layer = 0; layer < layers; ++layer) {
       const double v = layer == 0 ? base - slab + cb + d / 2 : base - cs - d / 2;
       for (double u = sw / 2 + pitch / 2; u < inside - d; u += pitch) dot(u, v, d);  // the bars across the section
       if (s.value("both_ways", false))
-        poly({gp_Pnt2d((edgeDepth > 0 ? -edgeWidth / 2 : -sw / 2) + cs, v + d), gp_Pnt2d(inside, v + d)});  // along it
+        // Lane sheeteyes2 (例題K): in the slab, which ends at the stem's outer face: the edge footing's wider base is below it.
+        poly({gp_Pnt2d(-sw / 2 + cs, v + d), gp_Pnt2d(inside, v + d)});  // along it
     }
     label(sw / 2 + pitch / 2, base - slab + cb + d / 2,
           "底盤筋 " + pitchText(s, grade) + (s.value("both_ways", false) ? " 縦横" : "") + (layers == 2 ? " ダブル" : " シングル"));
@@ -614,7 +640,8 @@ std::optional<draw::View> foundationPassageDetailView(const Document& document) 
       // The horizontal bars over and under the opening (where there is concrete), w + 2 × extend long.
       const double cover = 60;
       if (rf.contains("bar")) {
-        const double v = fromTop ? o0 - cover : o1 + cover;
+        // Lane drawpolish3 (例題I): in the concrete left, also when it is less than the cover twice.
+        const double v = fromTop ? o0 - std::min(cover, o0 / 2) : o1 + std::min(cover, (sh - o1) / 2);
         line(Pen::Visible, P(-w / 2 - extend, v), P(w / 2 + extend, v));
         dim(P(-w / 2 - extend, v), P(-w / 2, v), gp_Vec2d(0, fromTop ? -180 : 180));
         dim(P(w / 2, v), P(w / 2 + extend, v), gp_Vec2d(0, fromTop ? -180 : 180));
@@ -625,9 +652,19 @@ std::optional<draw::View> foundationPassageDetailView(const Document& document) 
         const double a = anchorage / std::sqrt(2.0);
         const double vc = fromTop ? o0 : o1;
         const double s = fromTop ? -1 : 1;  // into the concrete
-        line(Pen::Visible, P(-w / 2 - a, vc + s * (cover - a) ), P(-w / 2 + a, vc + s * (cover + a)));
-        line(Pen::Visible, P(w / 2 + a, vc + s * (cover - a)), P(w / 2 - a, vc + s * (cover + a)));
-        view.bracingMarks.push_back({P(-w / 2, vc + s * cover), "斜め筋 " + rf.value("diagonal", std::string()) + "（定着 " + fmt(anchorage) + "）", 2.5});  // lane drawcheck: 2.5 mm (was 2.0)
+        // Lane houses2 (例題J・K, all four readers): with less concrete left than the anchorage at 45° asks, the bars ran out of
+        // the stem (120 mm over its top): bent level at the cover there, the rest of the anchorage along it, and told.
+        const double left = fromTop ? o0 : sh - o1;  // the concrete over (under) the opening
+        const double rise = std::min(a, std::max(0.0, left - 2 * cover)), rest = (a - rise) * std::sqrt(2.0);
+        for (const double side : {-1.0, 1.0}) {
+          const auto Q = [&](double in, double v) { return P(side * (w / 2 - in), vc + s * v); };
+          line(Pen::Visible, Q(-a, cover - a), Q(rise, cover + rise));
+          if (rest > 1.0) line(Pen::Visible, Q(rise, cover + rise), Q(rise + rest, cover + rise));
+        }
+        if (rest > 1.0)
+          view.calculationNotes.push_back("要確認：開口の" + std::string(fromTop ? "下" : "上") + "に残るコンクリートは " + fmt(std::round(left)) +
+                                          " mm で、斜め筋の定着 " + fmt(anchorage) + " mm は 45° のまま入りません。かぶりの所で水平に折って描いています（納まりは設計で決めます）。");
+        view.bracingMarks.push_back({P(-w / 2 - a / 2, vc + s * (cover - a / 2)), "斜め筋 " + rf.value("diagonal", std::string()) + "（定着 " + fmt(anchorage) + "）", 2.5});  // lane drawcheck: 2.5 mm (was 2.0)
       }
       dim(P(-w / 2, fromTop ? sh : 0), P(w / 2, fromTop ? sh : 0), gp_Vec2d(0, fromTop ? 250 : -250));
       dim(P(w / 2, o0), P(w / 2, o1), gp_Vec2d(250, 0));
@@ -635,6 +672,7 @@ std::optional<draw::View> foundationPassageDetailView(const Document& document) 
       line(Pen::Text, P(-half - 40, sh / 2 - 60), P(-half + 40, sh / 2 + 60));  // break marks
       line(Pen::Text, P(half - 40, sh / 2 - 60), P(half + 40, sh / 2 + 60));
       view.bracingMarks.push_back({P(0, fromTop ? (o0 + 0.0) / 2 : (o1 + sh) / 2), "人通口 幅 " + fmt(w), 2.5});
+      view.bracingMarks.back().area = true;  // lane drawpolish1: the opening
       view.calculationNotes.push_back("人通口の補強は設計の選びとして入れた値です。" + std::string(kPassageGuideWords) + "。");
       view.calculationNotes.push_back("立上りを横から見た図です（" + plan.name + "）。かぶりは描くための目安です。");
       return view;
@@ -707,6 +745,10 @@ std::vector<draw::Item> foundationPassageMarks(const Document& document, const d
   std::set<std::string> reinforcements;
   std::vector<std::pair<std::size_t, std::string>> words;  // the text items and their reinforcement's words
   if (spec.kind != draw::ViewKind::Plan || spec.framingPreset != "foundation") return out;
+  std::vector<SiteFit> wrong;
+  if (spec.forWork)
+    for (SiteFit& f : siteFits(document))
+      if (f.kind == "column_in_passage" || f.kind == "bolt_in_passage" || f.kind == "bolt_beside_passage") wrong.push_back(std::move(f));
   const double sp = spec.paperScale > 0 ? spec.paperScale : 100.0;
   for (const Object& root : document.objects()) {
     const auto stored = root.attributes.find("foundation_plan");
@@ -750,6 +792,8 @@ std::vector<draw::Item> foundationPassageMarks(const Document& document, const d
         t.vAlign = ay > 0 ? 0 : 2;
       }
       t.text = "人通口 W" + fmt(w);
+      if (std::any_of(wrong.begin(), wrong.end(), [&](const SiteFit& f) { return std::hypot(f.at.X() - x, f.at.Y() - y) < 1.0; }))
+        t.text += "（要確認）";  // lane sitefix1 (review8 A-2): the note says what stands in it
       // Lane ownerans1: its reinforcement read on the plan (the added ones carry one too), the bars in the 構造詳細図.
       std::string rfWords;
       if (const json rf = p.value("reinforcement", json()); rf.is_object() && !rf.empty())
@@ -813,7 +857,9 @@ std::vector<PassageBolts> passageBoltClashes(const Document& document) {
   eachPassage(document, [&](const std::string& plan, const json& manifest, const json& p) {
     const double x = p["at"][0], y = p["at"][1], ax = p["along"][0], ay = p["along"][1], w = p.value("width", 600.0);
     const double stem = manifest.at("inputs").value("stem_width", 150.0), top = manifest.value("top_z", 0.0);
-    PassageBolts row{plan, x, y, w, p.value("auto", false), {}, p.value("bolts_unavoidable", false), 0};
+    PassageBolts row{plan, x, y, w, p.value("auto", false), {}, p.value("bolts_unavoidable", false)};
+    if (const json j = p.value("sill_joint", json()); j.is_object() && j.contains("passage") && j.at("passage").is_array() && j.at("passage").size() == 2)
+      row.jointInTheWay = true, row.freeX = j.at("passage")[0].get<double>(), row.freeY = j.at("passage")[1].get<double>();
     double low = 1e300, high = -1e300;
     for (const Bolt& b : bolts) {
       const double s = (b.x - x) * ax + (b.y - y) * ay, t = -(b.x - x) * ay + (b.y - y) * ax;
@@ -889,7 +935,7 @@ draw::Table foundationPassageTable(const Document& document) {
     t.rows.push_back({plan, fmt(std::round(x)) + ", " + fmt(std::round(y)), p.value("auto", false) ? "足した物" : "入力", fmt(p.value("width", 600.0)),
                       c.is_object() && c.contains("span_mm") ? fmt(c.at("span_mm").get<double>()) : "―", c.is_object() && c.contains("near_mm") ? fmt(c.at("near_mm").get<double>()) : "―",
                       part("補強").value("status", std::string()) == "ok" ? "合う" : part("補強").value("status", std::string()) == "ng" ? "合わない" : "未判定",
-                      std::to_string(inside) + " 本", st == "ok" ? "合う" : st == "ng" ? "合わない" : "未判定", why});
+                      std::to_string(inside) + " 本", st == "ok" ? (inside > 0 ? "要確認" : "合う") : st == "ng" ? "合わない" : "未判定", why});
   });
   if (t.rows.empty()) return t;
   for (std::size_t i = 0; i < reasons.size(); ++i) t.notes.push_back("※" + std::to_string(i + 1) + " " + reasons[i]);

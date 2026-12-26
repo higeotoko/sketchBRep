@@ -1,5 +1,7 @@
 #include "FrameCheckPanel.h"
 
+#include <chrono>
+
 #include <BRepPrimAPI_MakeSphere.hxx>
 #include <QCheckBox>
 #include <QFileDialog>
@@ -14,13 +16,14 @@
 
 #include "MainWindow.h"
 #include "Viewport.h"
+#include "InputLinks.h"
 #include "sbr/ConstructionCheck.h"
 #include "sbr/ConstructionGuide.h"
 
 namespace sbr::app {
 namespace {
 using json = nlohmann::json;
-QString string(const std::string& s) { return QString::fromStdString(s); }
+QString string(const std::string& s) { return withoutAiWords(QString::fromStdString(s)); }
 QString outcome(const std::string& s) {
   if (s == "pass") return QStringLiteral("満たす");  // lane wording: 「合格」 is not said (a frame rule, not the law)
   if (s == "fail") return QStringLiteral("満たさない");

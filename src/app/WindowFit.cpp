@@ -2,11 +2,16 @@
 
 #include <algorithm>
 
+#include <QApplication>
+#include <QDialog>
 #include <QDockWidget>
+#include <QEvent>
 #include <QGuiApplication>
 #include <QMainWindow>
+#include <QPointer>
 #include <QScreen>
 #include <QScrollArea>
+#include <QTimer>
 
 namespace sbr::app {
 
@@ -29,6 +34,28 @@ void fitWindowToScreen(QWidget* window) {
   if (at != now.topLeft()) window->move(at);
 }
 
+namespace {
+class DialogFitter : public QObject {
+ public:
+  using QObject::QObject;
+
+ protected:
+  bool eventFilter(QObject* watched, QEvent* event) override {
+    if (event->type() == QEvent::Show)
+      if (auto* dialog = qobject_cast<QDialog*>(watched); dialog && dialog->isWindow())
+        QTimer::singleShot(0, dialog, [dialog] { fitWindowToScreen(dialog); });  // once its size and frame are given
+    return QObject::eventFilter(watched, event);
+  }
+};
+}  // namespace
+
+void keepDialogsOnScreen() {
+  if (!qApp || qApp->findChild<QObject*>(QStringLiteral("dialogFitter"), Qt::FindDirectChildrenOnly)) return;
+  auto* fitter = new DialogFitter(qApp);
+  fitter->setObjectName(QStringLiteral("dialogFitter"));
+  qApp->installEventFilter(fitter);
+}
+
 void placeReviewDock(QMainWindow* window, QDockWidget* dock, QDockWidget* properties, int width) {
   if (!window || !dock) return;
   // The content scrolls: its minimum height no longer pushes the window down.
@@ -47,16 +74,29 @@ void placeReviewDock(QMainWindow* window, QDockWidget* dock, QDockWidget* proper
         window->dockWidgetArea(other) == Qt::RightDockWidgetArea && other->property("sbrReviewDock").toBool())
       beside = other;
   dock->setProperty("sbrReviewDock", true);
-  if (window->dockWidgetArea(dock) == Qt::NoDockWidgetArea) window->addDockWidget(Qt::RightDockWidgetArea, dock);
-  if (beside) {
-    window->tabifyDockWidget(beside, dock);
-  } else if (properties && !properties->isFloating()) {
-    window->splitDockWidget(properties, dock, Qt::Horizontal);
-    window->resizeDocks({dock}, {width}, Qt::Horizontal);
-  }
+  // Lane uxreview1 (A-1): added across (Qt::Horizontal) for its own column. splitDockWidget(properties, dock) put both inside
+  // the properties' tab group (属性｜タグ｜マテリアル), as a tab with no tab to press: neither could be seen or brought back.
+  if (window->dockWidgetArea(dock) == Qt::NoDockWidgetArea) window->addDockWidget(Qt::RightDockWidgetArea, dock, Qt::Horizontal);
+  if (beside) window->tabifyDockWidget(beside, dock);
   dock->show();
   dock->raise();
   fitWindowToScreen(window);
+  if (beside || dock->isFloating()) return;
+  // Both columns are given a width (one alone let the empty properties take the panel's), a third of the window at most for
+  // the panel, so that a small window keeps a place to draw. Once laid out: at start-up the columns do not exist yet.
+  const auto share = [window = QPointer<QMainWindow>(window), dock = QPointer<QDockWidget>(dock),
+                      properties = QPointer<QDockWidget>(properties), width] {
+    if (!window || !dock || dock->isFloating()) return;
+    QList<QDockWidget*> docks{dock};
+    QList<int> widths{std::min(width, std::max(440, window->width() / 3))};
+    if (properties && !properties->isFloating() && window->dockWidgetArea(properties) == window->dockWidgetArea(dock)) {
+      docks.prepend(properties);
+      widths.prepend(320);
+    }
+    window->resizeDocks(docks, widths, Qt::Horizontal);
+  };
+  share();
+  QTimer::singleShot(0, window, share);
 }
 
 }  // namespace sbr::app

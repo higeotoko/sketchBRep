@@ -10,9 +10,12 @@
 #include <vector>
 #include <utility>
 
+#include <Bnd_Box.hxx>
+
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QFont>
+#include <QFontMetrics>
 #include <QGridLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -26,10 +29,15 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+#include "InputLinks.h"
+#include <nlohmann/json.hpp>
+
+#include "sbr/FrameBraces.h"  // lane uxwalk1: is there a frame
 #include "sbr/doc/Document.h"
 #include "sbr/doc/DistrictPlan.h"  // lane district
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/RoadZones.h"  // docs/lanes/height2.md
+#include "sbr/doc/PlanPlaces.h"  // docs/lanes/houses5.md
 #include "sbr/doc/ShadowRegulation.h"  // docs/lanes/height2.md
 #include "sbr/doc/VentilationCalc.h"
 #include "sbr/doc/SiteDrainage.h"
@@ -55,6 +63,7 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
                                          QWidget* parent)
     : QWidget(parent), document_(document), phases_(new QListWidget(this)), next_(new QLabel(this)),
       checks_(new QTreeWidget(this)), details_(new QLabel(this)), edit_(new QPushButton(this)),
+      fix_(new QPushButton(translated("直す..."), this)),
       preview_(new QPushButton(translated("検討用の配置図"), this)), confirmation_(new QLabel(this)),
       confirm_(new QPushButton(this)), refreshTimer_(new QTimer(this)) {
   setMinimumHeight(350);
@@ -84,11 +93,15 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
   checks_->setHeaderLabels({translated("項目"), translated("状態")});
   checks_->setRootIsDecorated(false);
   checks_->setUniformRowHeights(true);
-  checks_->setMaximumHeight(180);
+  // Lane uxwalk1: 7 of 16 rows showed over an empty half of the panel; the list takes the free height, no more than its rows.
+  checks_->setMinimumHeight(120);
   checks_->header()->setStretchLastSection(false);
   checks_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
-  checks_->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+  checks_->header()->setSectionResizeMode(1, QHeaderView::Fixed);  // fitColumns
+  checks_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
   edit_->setObjectName(QStringLiteral("permitWorkflowEdit"));
+  fix_->setObjectName(QStringLiteral("permitWorkflowFix"));
+  fix_->setToolTip(translated("直す案を写しで試して、青い影で見せます。「適用」を押すまで何も変わりません"));
   preview_->setObjectName(QStringLiteral("permitWorkflowPreview"));
   confirmation_->setObjectName(QStringLiteral("permitWorkflowConfirmation"));
   confirmation_->setWordWrap(true);
@@ -97,9 +110,13 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
 
   auto* right = new QVBoxLayout;
   right->addWidget(next_);
-  right->addWidget(checks_);
+  right->addWidget(checks_, 100);
   right->addWidget(details_);
-  right->addWidget(edit_, 0, Qt::AlignLeft);
+  auto* buttons = new QHBoxLayout;
+  buttons->addWidget(edit_);
+  buttons->addWidget(fix_);
+  buttons->addStretch(1);
+  right->addLayout(buttons);
   right->addWidget(confirmation_);
   right->addWidget(confirm_, 0, Qt::AlignLeft);
   right->addStretch(1);
@@ -125,6 +142,10 @@ PermitWorkflowPanel::PermitWorkflowPanel(doc::Document& document, std::function<
       return;
     }
     open(rows_[index].action, rows_[index].target);
+  });
+  connect(fix_, &QPushButton::clicked, this, [this, open] {  // lane sitefix1b
+    const int index = checks_->indexOfTopLevelItem(checks_->currentItem());
+    if (index >= 0 && !rows_[index].fix.isEmpty()) open(Action::FixSiteFit, rows_[index].fix);
   });
   connect(confirm_, &QPushButton::clicked, this, [this, open] {
     const int phase = phases_->currentRow();
@@ -158,7 +179,7 @@ void PermitWorkflowPanel::Reading::readSiteChecks() {
   const auto missing = translated("未入力");
   const auto review = translated("要再照合");
   const auto entered = translated("入力済み");
-  const auto boundaryHelp = translated("敷地の閉じた折れ線か水平面を1つ選んで登録します。");
+  const auto boundaryHelp = translated("敷地の閉じた折れ線か水平面を1つ選んで登録します。まだ無い時は、線（L）か矩形（R）で敷地の形を描いて閉じ、選択ツールでクリックします。");
   const auto boundaryEdit = translated("選んだ輪郭を敷地境界にする");
   const auto geometry = site ? document_.siteBoundaryGeometry(site->outline) :
       Result<doc::SiteBoundaryGeometry>::failure({});
@@ -218,9 +239,15 @@ void PermitWorkflowPanel::Reading::readSiteChecks() {
         lines << (roads.size() > 1 ? translated("道路 %1：").arg(lines.size() + 1) : QString()) +
                      translated("種別 %1\n幅員 %2　接道長 %3\n確認資料 %4")
                          .arg(kind, width, frontage, QString::fromStdString(one.source));
+        if (const auto issue = doc::roadSurfaceIssue(document_, one); !issue.empty()) {  // lane auditfix1
+          lines.back() += QStringLiteral("\n") + QString::fromStdString(issue);
+          partial = true;
+        }
       }
-      rows_.push_back({roadLabel, partial ? translated("入力不足") : entered, lines.join(QStringLiteral("\n")),
-                       roadEdit, Action::SavedRoad, partial});
+      const std::string touching = doc::roadContactIssue(roads);  // lane lawsafe1
+      if (!touching.empty()) lines << QString::fromStdString(touching);
+      rows_.push_back({roadLabel, partial ? translated("入力不足") : !touching.empty() ? translated("要確認") : entered, lines.join(QStringLiteral("\n")),
+                       roadEdit, Action::SavedRoad, partial || !touching.empty()});
     }
 
     const auto& ground = site->ground;
@@ -240,7 +267,7 @@ void PermitWorkflowPanel::Reading::readSiteChecks() {
         const bool linked = ground->placement.has_value();
         QString details = translated("参考平均 %1（基準点 %2）\n確認資料 %3")
             .arg(metres(report->averageMm()), QString::fromStdString(ground->datum), QString::fromStdString(ground->source));
-        if (!linked) details += translated("\n移動時の再照合に使う建物を関連付けます。");
+        if (!linked) details += translated("\n参考平均はこのまま使えます。右のボタンの「関連する建物」で建物を選ぶと、建物を動かした時に測点の照合をやり直すよう知らせます（木造架構を作ると、その架構に自動で関連付けます）。");
         rows_.push_back({groundLabel, linked ? translated("参考値あり") : translated("建物未関連"),
                          details, groundEdit, Action::SavedGround, !linked});
       }
@@ -284,10 +311,11 @@ void PermitWorkflowPanel::Reading::readSiteChecks() {
     }
   }
   // docs/lanes/fence.md: the fences (a row each, and the rows to look at), each to the fences' screen.
+  const bool fences = !doc::siteFencesOf(document_).fences.empty();
   if (canPreview_)
     for (const auto& c : doc::siteFenceChecks(document_))
       rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
-                       translated("塀を描く"), Action::SiteFence, c.attention});
+                       fences ? translated("塀を直す") : translated("塀を描く・塀なし"), Action::SiteFence, c.attention});
   // docs/lanes/porch.md: the porches and outside steps (a row each), each to its window; none: how to add one.
   for (const auto& c : doc::porchSiteChecks(document_))
     rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
@@ -453,7 +481,7 @@ void PermitWorkflowPanel::Reading::readRoomOpeningChecks() {
                                 "\n根拠：建築基準法 第 28 条 1・2・4 項、施行令 第 19 条 3 項（表（三）住宅の居住のための居室 1/7）・第 20 条"
                                 "（e-Gov、2026-11-20 確認）。合否の判定ではありません。");
   rows_.push_back({translated("採光"), summary(daylightOff, daylightOpen),
-      translated("参考値を外れる室 %1、未入力・未評価の室 %2。採光補正係数そのもの（隣地境界線などまでの距離÷高さ）は、まだモデルから求めていません。")
+      translated("参考値を外れる室 %1、未入力・未評価の室 %2。採光補正係数は、この下の「採光補正係数（モデルから）」の行のボタンで、敷地と建物の形から求めて入れられます。")
               .arg(daylightOff).arg(daylightOpen) + basis, selectButton(daylightTargets),
       daylightTargets.isEmpty() ? Action::None : Action::SelectObjects, daylightOff + daylightOpen > 0,
       daylightTargets.join(QLatin1Char('\n'))});
@@ -524,7 +552,8 @@ void PermitWorkflowPanel::Reading::readRoomOpeningChecks() {
   }
   {
     // docs/367 (U2): the interior materials' formaldehyde class (令20条の7), given on the structure inputs' tab.
-    const auto given = doc::Modeler::interiorMaterialsOf(document_);
+    auto given = doc::Modeler::interiorMaterialsOf(document_);
+    given.erase(std::remove_if(given.begin(), given.end(), [](const auto& m) { return m.cls.empty(); }), given.end());  // lane codereview3: one with its fire class alone has no 区分
     rows_.push_back({translated("内装材のホルムアルデヒドの区分"), given.empty() ? translated("未入力") : translated("入力済み"),
                      given.empty() ? translated("室の仕上げに書いた材料ごとに、第一種〜第三種・規制対象外を入れます（使用建築材料表）。")
                                    : translated("区分を入れた材料 %1。使用建築材料表に出ます。").arg(given.size()),
@@ -537,6 +566,17 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
   // Lane permitspeed: permitGridChecks ... permitOutputChecks by stage, kept with the document (stages 11 and 12 and the
   // marks ask for the same rows again).
   const auto checks = doc::permitStageRows(document_, stage);
+  // Lane uxwalk1: between the walls and the 壁量 stands the frame, and none of the 12 stages spoke of it. Timber walls (with
+  // their layers) and no post yet: the first row of stage 7, with the way to make it.
+  const bool frameMissing =
+      (stage == 7 || stage == 8) && !sbr::construction::hasTimberFrame(document_) &&
+      std::any_of(document_.objects().begin(), document_.objects().end(), [](const doc::Object& o) { return o.attributes.count("wall_layers") != 0; });
+  if (stage == 7 && frameMissing)
+    rows_.push_back({translated("架構（骨組み）"), translated("未入力"),
+                     translated("木造の壁はありますが、土台・柱・梁がまだありません。「壁から架構を作る」は、壁と階の高さを読んで骨組みを"
+                                "青いプレビューで出します（「適用」で入り、1 回で取り消せます）。屋根と軒の高さを決めた後に作ると、桁の高さが合います。"
+                                "\n断面は目安で、構造の計算ではありません。"),
+                     translated("壁から架構を作る"), Action::MenuCommand, true, QStringLiteral("wallFrameAction")});
   for (const auto& c : checks) {
     QStringList ids;
     for (const auto& id : c.targets) ids << QString::fromStdString(id);
@@ -700,6 +740,25 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
                        translated("こんろ・フードを選ぶ"), Action::SelectObjects, c.attention, ids.join(QLatin1Char('\n'))});
       continue;
     }
+    // Lane sitefix1b: what does not fit, a line for each place: shown there, and put right where the program can.
+    if (stage == 3 && !c.parts.empty()) {
+      for (const auto& part : c.parts) {
+        QStringList there;
+        for (const auto& id : part.ids) there << QString::fromStdString(id);
+        there.removeDuplicates();
+        rows_.push_back({QString::fromStdString(part.title), QString::fromStdString(c.state), QString::fromStdString(part.details),
+                         there.isEmpty() ? QString() : translated("その場所を見る（%1 個）").arg(there.size()),
+                         there.isEmpty() ? Action::None : Action::ShowSiteFit, c.attention, QString::fromStdString(part.key),
+                         part.fixable ? QString::fromStdString(part.key) : QString()});
+      }
+      continue;
+    }
+    // Lane houses5: a post in the middle of a room, a device off the house: selected and brought into view.
+    if (stage == 3 && (c.item == doc::kRoomColumnsItem || c.item == doc::kStrayDevicesItem)) {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("その場所を見る（%1 個）").arg(ids.size()), Action::ShowObjects, c.attention, ids.join(QLatin1Char('\n'))});
+      continue;
+    }
     // docs/lanes/energy1.md (A3-2 段1): the envelope's input table and the floor areas open their tables.
     // docs/lanes/energy2b.md (段2): the reference calculation opens its table (19), the parts by heat loss.
     if (stage == 9 && (c.item == "外皮の入力表" || c.item == "床面積の区分（一次エネ）" || c.item == "外皮の参考計算（UA・ηAC）")) {
@@ -794,6 +853,122 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
                        translated("設備の機器を入力"), Action::Equipment, c.attention});
       continue;
     }
+    // docs/lanes/uxreview1.md: the empty rows of stages 2 and 3 said what to make, with nothing to press.
+    if (!select && c.state == "未入力" && ((stage == 2 && (c.item == "階（レベル）" || c.item == "通り芯" || c.item == "壁と階")) || (stage == 3 && (c.item == "平面" || QString::fromStdString(c.item).endsWith(QStringLiteral(" の平面")))))) {
+      const bool grid = c.item == "通り芯";
+      // Lane uxwalk1: with the storeys decided, stage 3 went on offering to decide them; the way on is the table of rooms.
+      if (!document_.settings().levels.empty() && (stage == 3 || c.item == "壁と階")) {
+        rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                         translated("間取りの表から作る..."), Action::LayoutStorey, c.attention});
+        continue;
+      }
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       grid ? translated("通り芯を作る...") : translated("階（レベル）を決める..."), grid ? Action::Grid : Action::Levels,
+                       c.attention});
+      continue;
+    }
+    // Lane uxwalk1: the walls are in and only 「壁入力完了」 is not ticked: the row said so, but not where the tick is.
+    // Whether the storey has any is read from the input itself (the check names no wall while it is not evaluated).
+    const bool quantityRow = stage == 7 && c.attention && QString::fromStdString(c.item).endsWith(QStringLiteral("方向の壁量"));
+    bool wallsIn = false;
+    if (quantityRow) {
+      const auto saved = nlohmann::json::parse(document_.settings().wallCalculation, nullptr, false);
+      const int storey = doc::floorLevelStorey(c.item.substr(0, c.item.find(' ')));
+      if (saved.is_object() && saved.contains("walls") && saved.contains("floors") && saved.at("floors").is_array() && storey >= 1 &&
+          static_cast<std::size_t>(storey) <= saved.at("floors").size()) {
+        const auto floor = saved.at("floors").at(static_cast<std::size_t>(storey - 1)).value("id", nlohmann::json());
+        for (const auto& wall : saved.at("walls")) wallsIn = wallsIn || (wall.is_object() && wall.value("floor", nlohmann::json()) == floor);
+      }
+    }
+    if ((select || wallsIn) && stage == 7 && c.attention && c.details.find("入力完了が未確認") != std::string::npos) {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state),
+                       translated("この階の耐力壁を入れ終えたら、「木造の壁量」の窓の「壁入力完了」に印を付けて保存します。それで比べた結果が出ます。\n") + QString::fromStdString(c.details),
+                       translated("木造の壁量を開く..."), Action::MenuCommand, c.attention, QStringLiteral("wallQuantityAction")});
+      continue;
+    }
+    // Lane uxwalk1: a storey's 壁量 with no bearing wall yet: the walls they go into are selected (the storey's outer walls,
+    // on its floor), and the properties beside show 「選んだ壁へまとめて入れる...」.
+    if (!select && quantityRow && !wallsIn) {
+      const int storey = doc::floorLevelStorey(c.item.substr(0, c.item.find(' ')));
+      QStringList outer;
+      for (const doc::FloorLevel& level : document_.settings().levels) {
+        if (storey == 0 || doc::floorLevelStorey(level.name) != storey) continue;
+        for (const auto& o : document_.objects()) {
+          const auto type = o.attributes.find("wall_type");
+          if (type == o.attributes.end() || type->second.rfind("exterior", 0) != 0) continue;
+          const Bnd_Box box = document_.worldBounds(o);
+          if (box.IsVoid()) continue;
+          double x0, y0, z0, x1, y1, z1;
+          box.Get(x0, y0, z0, x1, y1, z1);
+          if (z0 < level.elevation + 100 && z1 > level.elevation + 1000 && z0 > level.elevation - 1000) outer << QString::fromStdString(o.id);
+        }
+        break;
+      }
+      if (!outer.isEmpty()) {
+        rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state),
+                         translated("耐力壁がまだありません。下のボタンで外壁を選び、属性の「選んだ壁へまとめて入れる...」で区間に印を付けます。\n") + QString::fromStdString(c.details),
+                         translated("この階の外壁を選ぶ（%1 枚）").arg(outer.size()), Action::SelectObjects, c.attention, outer.join(QLatin1Char('\n'))});
+        continue;
+      }
+    }
+    // Lane uxwalk1: no 床下点検口 yet: put one (the row selected six foundation parts, with nothing to do to them).
+    if (stage == 3 && c.attention && c.details.find("床下点検口が 1 か所も入力されていない") != std::string::npos) {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("床下点検口を置く"), Action::Device, c.attention, QStringLiteral("floor_hatch")});
+      continue;
+    }
+    // Lane uxwalk1: a room whose air has no way to the exhaust: its door's アンダーカット (the row had no button).
+    if (!select && stage == 3 && c.item == "換気経路" && c.attention && c.details.find("アンダーカット等でつながっていません") != std::string::npos) {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("戸のアンダーカットを置く"), Action::Device, c.attention, QStringLiteral("undercut")});
+      continue;
+    }
+    // Lane uxwalk1: it selected eight walls, and the field it names is not there for several: the first one's window, which
+    // gives the others the same.
+    if (select && stage == 9 && c.item == "建具の性能" && c.attention) {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("性能を入れる（まだの建具から）..."), Action::OpeningPerformance, c.attention});
+      continue;
+    }
+    // Lane uxwalk1: 「…付ける」で付けられます, and its button only selected them.
+    if (select && stage == 2 && c.attention && c.details.find("通り芯に付ける") != std::string::npos) {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("この %1 個を通り芯に付ける").arg(ids.size()), Action::MenuCommand, c.attention,
+                       QStringLiteral("pinToGridAction\n") + ids.join(QLatin1Char('\n'))});
+      continue;
+    }
+    // Lane uxwalk1: walls, floors and roofs with no insulation: selected and their window opened (it was three menus down).
+    if (select && stage == 9 && c.attention &&
+        (c.item == "床・屋根の断熱" || c.details.find("断熱の入っていない壁") != std::string::npos)) {
+      rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                       translated("%1 個に断熱を入れる...").arg(ids.size()), Action::MenuCommand, c.attention,
+                       QStringLiteral("insulationAction\n") + ids.join(QLatin1Char('\n'))});
+      continue;
+    }
+    // Lane uxwalk1: so did the empty rows of stages 4 to 8 and 10: each opens what its words name.
+    if (!select) {
+      struct Way { int stage; const char* item; const char* button; Action action; const char* target; };
+      static const Way ways[] = {
+          {12, "検討用の出力", "図面一式を開く...", Action::MenuCommand, "sheetLayoutAction"},
+          {4, "敷地内の通路（令第128条）", "敷地内の通路を入れる...", Action::MenuCommand, "sitePassageAction"},
+          {5, "階段", "階段を描く", Action::DrawInPlan, "stair"},
+          {6, "屋根", "屋根を描く", Action::DrawInPlan, "roof"},
+          {7, "壁量の入力", "木造の壁量を開く...", Action::MenuCommand, "wallQuantityAction"},
+          {7, "柱頭・柱脚の接合（N値計算）", "木造の壁量を開く...", Action::MenuCommand, "wallQuantityAction"},
+          {8, "基礎", "べた基礎を作る...", Action::MenuCommand, "foundationMatAction"},
+          {8, " 配筋（告示1347号 第一）", "配筋・人通口を開く...", Action::MenuCommand, "foundationRebarAction"},  // of each plan
+          {8, " 配筋（令73・74・79条、参考）", "配筋・人通口を開く...", Action::MenuCommand, "foundationRebarAction"},
+          {10, "高さ制限との照合", "高さ制限の合成を開く...", Action::CombinedHeight, ""},
+      };
+      const auto way = std::find_if(std::begin(ways), std::end(ways), [&](const Way& w) { return w.stage == stage && (c.item == w.item || (w.item[0] == ' ' && QString::fromStdString(c.item).endsWith(QString::fromUtf8(w.item)))); });
+      if (way != std::end(ways) && (c.attention || c.state == "未入力" || stage == 12)) {
+        const bool frameFirst = stage == 8 && frameMissing;  // the foundation stands under the frame's sills
+        rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
+                         frameFirst ? translated("先に壁から架構を作る") : translated(way->button), way->action, c.attention,
+                         frameFirst ? QStringLiteral("wallFrameAction") : QString::fromUtf8(way->target)});
+        continue;
+      }
+    }
     rows_.push_back({QString::fromStdString(c.item), QString::fromStdString(c.state), QString::fromStdString(c.details),
                      select ? translated("モデルで %1 個を選択").arg(ids.size()) : QString(),
                      select ? Action::SelectObjects : Action::None, c.attention, ids.join(QLatin1Char('\n'))});
@@ -830,6 +1005,25 @@ void PermitWorkflowPanel::Reading::readModelChecks(int stage) {
                      translated("求積図を開く"), Action::AreaEvidence});
 }
 
+// Lane uxwalk1: one long state (「地域データ無し（未確認）」) took the width from every item's name (「敷地…」「道路…」). A state
+// has at most 45 % of the list; cut, its tooltip has the whole, as the name's.
+void PermitWorkflowPanel::fitColumns() {
+  int height = checks_->header()->sizeHint().height() + 2 * checks_->frameWidth();
+  for (int i = 0; i < checks_->topLevelItemCount(); ++i) height += checks_->visualItemRect(checks_->topLevelItem(i)).height();
+  checks_->setMaximumHeight(std::max(120, height + 2));
+  int state = 60;
+  for (int i = 0; i < checks_->topLevelItemCount(); ++i) {
+    const auto* item = checks_->topLevelItem(i);
+    state = std::max(state, QFontMetrics(item->font(1)).horizontalAdvance(item->text(1)) + 12);
+  }
+  checks_->header()->resizeSection(1, std::min(state, checks_->viewport()->width() * 45 / 100));
+}
+
+void PermitWorkflowPanel::resizeEvent(QResizeEvent* event) {
+  QWidget::resizeEvent(event);
+  fitColumns();
+}
+
 void PermitWorkflowPanel::refresh() {
   const int phase = phases_->currentRow();
   if (phase < 0) return;
@@ -853,6 +1047,7 @@ void PermitWorkflowPanel::refresh() {
   stale_ = false;
   checks_->setEnabled(true);
   edit_->setEnabled(true);
+  fix_->setEnabled(true);
   if (!selectedRoom.isEmpty()) {
     const auto found = std::find_if(rows_.begin(), rows_.end(), [&](const Check& row) { return row.target == selectedRoom; });
     selected = found != rows_.end() ? static_cast<int>(std::distance(rows_.begin(), found)) : -1;
@@ -862,12 +1057,15 @@ void PermitWorkflowPanel::refresh() {
   checks_->clear();
   for (const auto& row : rows_) {
     auto* item = new QTreeWidgetItem(checks_, {row.item, row.state});
+    item->setToolTip(0, row.item);  // docs/lanes/uxreview1.md: 「道路…」「敷地…」 were told apart only by opening them
+    item->setToolTip(1, row.state);
     if (row.attention) {
       QFont weight = checks_->font();
       weight.setBold(true);
       item->setFont(1, weight);
     }
   }
+  fitColumns();
   const auto next = std::find_if(rows_.begin(), rows_.end(), [](const Check& row) { return row.attention; });
   int defaultRow = 0;
   if (next != rows_.end()) {
@@ -948,7 +1146,8 @@ void PermitWorkflowPanel::modelChanged() {
     stale_ = true;
     checks_->setEnabled(false);
     edit_->setEnabled(false);
-    next_->setText(translated("モデルが変わりました。読み直しています（表示は変わる前の結果）"));
+    fix_->setEnabled(false);
+    next_->setText(translated("読み直しています…（変わる前の表示）"));  // lane uxwalk1: one line (two were cut)
   }
 }
 
@@ -1025,12 +1224,14 @@ void PermitWorkflowPanel::showSelectedCheck() {
   if (index < 0) {
     details_->clear();
     edit_->hide();
+    fix_->hide();
     return;
   }
   const auto& check = rows_[index];
-  details_->setText(check.details);
+  details_->setText(withoutAiWords(check.details));  // lane uxwalk1: 「（AI は set_district_plan）」 is not for a person
   edit_->setText(check.button);
   edit_->setVisible(check.action != Action::None);
+  fix_->setVisible(!check.fix.isEmpty());
 }
 
 }  // namespace sbr::app

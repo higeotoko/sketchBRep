@@ -56,9 +56,8 @@ struct Storey {
 
 std::vector<Storey> storeysOf(const Document& document) {
   std::vector<Storey> out;
-  for (const FloorLevel& l : document.settings().levels)
-    if (isFloorLevelName(l.name))  // lane bugfix5: 「1階」 too
-      out.push_back({l.id, l.name, l.elevation, l.basement == "yes"});
+  for (const FloorLevel& l : buildingStoreys(document))  // lane lawaudit1: one per storey, not RFL nor a loft's floor
+    out.push_back({l.id, l.name, l.elevation, levelIsBasement(document, l)});
   std::sort(out.begin(), out.end(), [](const Storey& a, const Storey& b) { return a.elevation < b.elevation; });
   return out;
 }
@@ -94,6 +93,18 @@ double toEdges(const std::vector<gp_Pnt>& poly, double x, double y) {
 
 bool has(const std::string& text, const char* word) { return text.find(word) != std::string::npos; }
 
+// Lane lawsafe1: a room of no kind (roomKinds() has no word of its name) that is plainly none slept in: by its name, its
+// daylight kind (居室でない) or its part of the floor area ratio (車庫・備蓄倉庫 …).
+bool plainlyNotSleptIn(const std::string& name, const RoomRow* row) {
+  if (namedAsVoid(name) || (row && (row->daylightKind == "none" || (!row->ratioPart.empty() && row->ratioPart != "basement_dwelling")))) return true;
+  if (has(name, "部屋")) return false;  // 「車庫の上の部屋」
+  for (const char* word : {"パントリー", "家事", "ユーティリティ", "ランドリー", "シューズ", "SIC", "SCL", "WCL", "クロゼット", "クローク", "食品庫", "土間",
+                           "ポーチ", "テラス", "バルコニー", "ベランダ", "物置", "車庫", "ガレージ", "床の間", "踏込", "板の間", "広縁", "縁側", "通路",
+                           "風除室", "機械室", "設備", "エレベーター", "パイプスペース", "店舗"})
+    if (has(name, word)) return true;
+  return name == "PS" || name == "EV" || name == "DS" || name == "CL";
+}
+
 }  // namespace
 
 std::vector<RoomCeiling> roomCeilings(const Document& document) {
@@ -121,6 +132,13 @@ std::optional<double> ceilingOver(const std::vector<RoomCeiling>& ceilings, cons
   for (const RoomCeiling& c : ceilings)
     if (c.floorZ <= at.Z() + 1.0 && at.Z() + 1.0 < c.nextFloorZ && inside(c.outline, at.X(), at.Y())) return c.ceilingZ;
   return std::nullopt;
+}
+
+bool deviceOfStoreyBelow(const std::vector<RoomCeiling>& ceilings, const gp_Pnt& at, double cutZ) {
+  return std::any_of(ceilings.begin(), ceilings.end(), [&](const RoomCeiling& c) {
+    return c.nextFloorZ <= cutZ + 1.0 && c.floorZ <= at.Z() + 1.0 && at.Z() <= c.ceilingZ + 1.0 && at.Z() < c.nextFloorZ - 1.0 &&
+           inside(c.outline, at.X(), at.Y());
+  });
 }
 
 // docs/lanes/smallfix4.md: the ordinance's name without its article (「横浜市火災予防条例 第35条の3」 → 「横浜市火災予防条例」),
@@ -154,6 +172,8 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
   if (evacuation >= 0)
     out.notes.push_back("避難階は " + storeys[evacuation].name +
                         " としました（地階でない一番下の階。直接地上へ通ずる出入口が別の階にある時は、要る所が変わります）。");
+  else if (storeys.empty())  // lane lawsafe1: the stairs were left out without a word
+    out.notes.push_back("階のレベル（1FL など）が無いので、階段の感知器は見ていません（未評価）。階のレベルを登録します。");
 
   struct Alarm {
     Modeler::DeviceInfo info;
@@ -185,7 +205,17 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
     bool noCeiling = false;          // docs/lanes/smallrules.md: the roof's underside is its ceiling
   };
   std::vector<Room> rooms;
+  // Lane lawsafe1: the rooms not looked at that may be slept in: said, and never a pass.
+  std::string open, unnamed;
   for (const RoomInfo& r : Modeler::roomsIn(document)) {
+    {
+      const auto it = rows.find(r.id);
+      const RoomRow* known = it == rows.end() ? nullptr : &it->second;
+      const RoomKind* kind = known ? findRoomKind(known->kind) : nullptr;
+      const std::string name = r.name.empty() ? "名前の無い室" : r.name;
+      if (!r.closed && (kind ? kind->habitable : !plainlyNotSleptIn(r.name, known))) open += (open.empty() ? "" : "・") + name;
+      if (r.closed && !kind && !plainlyNotSleptIn(r.name, known)) unnamed += (unnamed.empty() ? "" : "・") + name;
+    }
     if (!r.closed) continue;
     Room room{r, {}, storeyAt(storeys, r.at.Z()), false, std::nullopt, false};
     if (const auto it = rows.find(r.id); it != rows.end()) {
@@ -198,6 +228,10 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
     room.habitable = k && k->habitable;
     rooms.push_back(room);
   }
+  if (!open.empty())
+    out.notes.push_back("壁で閉じていない室（" + open + "）は、感知器が要るかを見ていません（未評価）。壁を閉じます。");
+  if (!unnamed.empty())
+    out.notes.push_back("室の種類が決まらない室（" + unnamed + "）は、寝る室かが分からず、感知器が要るかを見ていません（未評価）。室の種類を選びます。");
   const auto outline = [](const Room& r) -> const std::vector<gp_Pnt>& { return r.info.innerKnown && r.info.inner.size() >= 3 ? r.info.inner : r.info.centre; };
   const auto label = [&](const Room& r) {
     return (r.storey >= 0 ? storeys[r.storey].name + " " : std::string()) + r.info.name;
@@ -260,12 +294,13 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
   // ロ: a storey with a bedroom, not the 避難階, above it: its stair down, at the top.
   for (int s : bedroomStoreys)
     if (evacuation >= 0 && s > evacuation) stairTop(s, "消防法施行令 第5条の7第1項第1号ロ・省令第7条第1号（階段の上端）");
-  // 省令第4条第2号: bedrooms on the 避難階 only: the top storey with a 居室, two or more up counting the 避難階 as one.
+  // 省令第4条第2号: bedrooms on the 避難階 only: the top storey with a 居室, 「避難階から上方に
+  // 数えた階数が二以上」: the 3rd or above (as 第1号 below; 消防安第220号: 3階建ての住宅の例). Lane lawaudit1: was the 2nd.
   if (evacuation >= 0 && !bedroomStoreys.empty() && *bedroomStoreys.rbegin() == evacuation && *bedroomStoreys.begin() == evacuation) {
     int topHabitable = -1;
     for (const Room& r : rooms)
       if (r.habitable && r.storey > topHabitable) topHabitable = r.storey;
-    if (topHabitable >= evacuation + 1) stairTop(topHabitable, "省令第138号 第4条第2号（寝室が避難階だけの時、居室のある最上階からの階段の上端）");
+    if (topHabitable >= evacuation + 2) stairTop(topHabitable, "省令第138号 第4条第2号（寝室が避難階だけの時、居室のある最上階からの階段の上端）");
   }
   // docs/lanes/smallrules.md: the 下端 of the stair coming down to a storey from the one above (省令第138号 第4条第1号・
   // 第3号ハ): on that storey, the stair's plan and 0.9 m round it (as the 上端). `exemptByTop`: none needed when the
@@ -537,7 +572,9 @@ HomeFireAlarms homeFireAlarms(const Document& document) {
     }
     if (!why.empty()) {
       out.misplaced.push_back(a.info.id);
-      out.notes.push_back("感知器の位置：" + why + "。");
+      // lane houses4: which one (its kind and its place in plan)
+      out.notes.push_back("感知器の位置：" + std::string(a.info.kind == "heat_detector" ? "熱式" : "煙式") + "（平面の [" +
+                          std::to_string(std::lround(a.info.position.X())) + ", " + std::to_string(std::lround(a.info.position.Y())) + "]）が、" + why + "。");
     }
   }
   if (mountMissing)
@@ -676,7 +713,7 @@ PermitCheck homeFireAlarmCheck(const Document& document) {
   std::string details;
   if (a.smoke + a.heat == 0)
     details = "住宅用防災機器（煙式・熱式の感知器）の位置がありません（place_device）。住宅では、平面図に位置及び種類を書きます"
-              "（消防法第9条の2、規則第1条の3 表1）。";
+              "（消防法第9条の2、規則第1条の3 第1項 表二（六十五））。";
   else
     details = "煙式 " + std::to_string(a.smoke) + " 個、熱式 " + std::to_string(a.heat) + " 個を平面図に描きます。";
   if (a.places.empty())
@@ -712,6 +749,19 @@ PermitCheck homeFireAlarmCheck(const Document& document) {
   else state = "参考値内";
   for (const std::string& n : a.notes)
     if (n.find("ここでは見ていません") != std::string::npos || n.find("未評価") != std::string::npos) state = state == "参考値内" ? "要確認" : state;
+  // Lane houses4: why it is 要確認 comes first (it was one line near the end of some 2,000 letters, under rows all 参考値内).
+  if (state == "要確認") {
+    std::string why;
+    if (short_ > 0) why += "\n・要る所のうち " + std::to_string(short_) + " か所が足りないか、見られていません（下の一覧）。";
+    if (exempted > 0) why += "\n・免除を入れた所が " + std::to_string(exempted) + " か所あります（設備の図で確かめます）。";
+    for (const std::string& n : a.notes)
+      if (n.rfind("感知器の位置：", 0) == 0 || n.find("ここでは見ていません") != std::string::npos || n.find("未評価") != std::string::npos ||
+          n.find("天井なしの室です") != std::string::npos)
+        why += "\n・" + n;
+    if (a.places.empty()) why += "\n・要る所（寝室など）の室がまだありません。";
+    if (!local) why += "\n・この敷地の市町村の火災予防条例が地域のデータに無いので、条例で確かめます。";
+    if (!why.empty()) details = "要確認の訳：" + why + "\n" + details;
+  }
   return {kHomeFireAlarmItem, state, details, targets, state != "参考値内"};
 }
 

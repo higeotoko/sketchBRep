@@ -1,6 +1,7 @@
 #include "sbr/geom/Rhino3dm.h"
 #include "sbr/KernelError.h"
 
+#include <memory>
 #include <sstream>
 
 namespace sbr::geom {
@@ -98,6 +99,8 @@ Result<std::vector<NamedShape>> read3dm(const std::string&, Import3dmReport*) {
 
 namespace sbr::geom {
 namespace {
+
+constexpr const wchar_t* kLinesKey = L"sbr_lines";  // the object the curves of a lines-only object belong to
 
 void initOpenNurbs() {
   static std::once_flag once;
@@ -560,11 +563,14 @@ Status write3dm(const std::vector<NamedShape>& parts, const std::string& path) {
     model.m_settings.m_ModelUnitsAndTolerances.m_absolute_tolerance = 0.001;
     model.AddDefaultLayer(nullptr, ON_Color::UnsetColor);
     std::map<std::string, int> layers;
-    int written = 0;
+    int written = 0, lineObjects = 0, groups = 0;
     for (const NamedShape& part : parts) {
       std::string error;
-      ON_Brep* brep = toOnBrep(part.shape, error);
-      if (!brep) return Status::failure("'" + part.name + "': " + error);
+      // docs/lanes/exchange1.md: lines alone (a joint's mark, a post's symbol) as curves in a group: a Brep without
+      // faces is no valid object in Rhino.
+      const bool linesOnly = !TopExp_Explorer(part.shape, TopAbs_FACE).More();
+      ON_Brep* brep = linesOnly ? nullptr : toOnBrep(part.shape, error);
+      if (!brep && !linesOnly) return Status::failure("'" + part.name + "': " + error);
       auto* attributes = new ON_3dmObjectAttributes();
       attributes->m_name = ON_wString(ON_String(part.name.c_str()));
       if (!part.layer.empty()) {
@@ -580,6 +586,31 @@ Status write3dm(const std::vector<NamedShape>& parts, const std::string& path) {
                                        static_cast<int>(std::lround((*part.color)[1] * 255)),
                                        static_cast<int>(std::lround((*part.color)[2] * 255)));
         attributes->SetColorSource(ON::color_from_object);
+      }
+      for (const auto& [key, value] : part.texts)
+        attributes->SetUserString(ON_wString(ON_String(key.c_str())), ON_wString(ON_String(value.c_str())));
+      if (linesOnly) {
+        const std::unique_ptr<ON_3dmObjectAttributes> owned(attributes);
+        TopTools_IndexedMapOfShape edges;
+        TopExp::MapShapes(part.shape, TopAbs_EDGE, edges);
+        std::vector<ON_NurbsCurve*> curves;
+        for (int i = 1; i <= edges.Extent(); ++i) {
+          const TopoDS_Edge e = TopoDS::Edge(edges(i).Oriented(TopAbs_FORWARD));
+          if (BRep_Tool::Degenerated(e)) continue;
+          if (const Handle(Geom_BSplineCurve) c = edgeCurve(e); !c.IsNull()) curves.push_back(toOn(c));
+        }
+        if (curves.empty()) continue;
+        attributes->SetUserString(ON_wString(kLinesKey), ON_wString(ON_String(std::to_string(++lineObjects).c_str())));
+        if (curves.size() > 1) {
+          auto* group = new ON_Group();
+          group->SetIndex(groups);
+          group->SetName(ON_wString(ON_String(("SketchBRep " + std::to_string(lineObjects)).c_str())));
+          model.AddManagedModelComponent(group);
+          attributes->AddToGroup(groups++);
+        }
+        for (ON_NurbsCurve* c : curves) model.AddManagedModelGeometryComponent(c, new ON_3dmObjectAttributes(*attributes));
+        ++written;
+        continue;
       }
       model.AddManagedModelGeometryComponent(brep, attributes);
       ++written;
@@ -613,6 +644,19 @@ Result<std::vector<NamedShape>> read3dm(const std::string& path, Import3dmReport
     found.scaleToMm = scale;
     found.units = unitName(model.m_settings.m_ModelUnitsAndTolerances.m_unit_system.UnitSystem());
     std::vector<NamedShape> out;
+    std::map<std::string, std::size_t> lines;  // the mark of a lines-only object -> its place in out
+    auto describe = [&](NamedShape& part, const ON_3dmObjectAttributes& attributes) {
+      part.name = toUtf8(attributes.m_name);
+      if (attributes.ColorSource() == ON::color_from_object) {
+        const ON_Color col = attributes.m_color;
+        part.color = std::array<double, 3>{col.Red() / 255.0, col.Green() / 255.0, col.Blue() / 255.0};
+      }
+      const ON_ModelComponentReference layerRef = model.LayerFromIndex(attributes.m_layer_index);
+      if (const ON_Layer* layer = ON_Layer::FromModelComponentRef(layerRef, nullptr)) {
+        const std::string name = toUtf8(layer->Name());
+        if (!name.empty() && name != "Default") part.layer = name;
+      }
+    };
     ONX_ModelComponentIterator it(model, ON_ModelComponent::Type::ModelGeometry);
     for (const ON_ModelComponent* c = it.FirstComponent(); c; c = it.NextComponent()) {
       const auto* component = ON_ModelGeometryComponent::Cast(c);
@@ -620,6 +664,33 @@ Result<std::vector<NamedShape>> read3dm(const std::string& path, Import3dmReport
       const ON_Geometry* geometry = component->Geometry(nullptr);
       const ON_3dmObjectAttributes* attributes = component->Attributes(nullptr);
       if (!geometry) continue;
+      // The lines of one object written by write3dm: gathered back into it. Other curves stay counted as not read.
+      if (const ON_Curve* curve = ON_Curve::Cast(geometry); curve && attributes) {
+        ON_wString key;
+        ON_NurbsCurve nurbs;
+        if (attributes->GetUserString(ON_wString(kLinesKey), key) && curve->GetNurbForm(nurbs)) {
+          const Handle(Geom_BSplineCurve) c = toOcct3d(nurbs);
+          if (!c.IsNull()) {
+            if (std::abs(scale - 1.0) > 1e-12) c->Scale(gp_Pnt(0, 0, 0), scale);
+            BRepBuilderAPI_MakeEdge edge(c);
+            if (edge.IsDone()) {
+              const auto [at, fresh] = lines.try_emplace(toUtf8(key), out.size());
+              if (fresh) {
+                ++found.objects;
+                ++found.imported;
+                NamedShape part;
+                TopoDS_Compound compound;
+                BRep_Builder().MakeCompound(compound);
+                part.shape = compound;
+                describe(part, *attributes);
+                out.push_back(std::move(part));
+              }
+              BRep_Builder().Add(out[at->second].shape, edge.Edge());
+              continue;
+            }
+          }
+        }
+      }
       ++found.objects;
       std::unique_ptr<ON_Brep> owned;
       const ON_Brep* brep = ON_Brep::Cast(geometry);
@@ -646,18 +717,7 @@ Result<std::vector<NamedShape>> read3dm(const std::string& path, Import3dmReport
       ++found.imported;
       NamedShape part;
       part.shape = shape.value();
-      if (attributes) {
-        part.name = toUtf8(attributes->m_name);
-        if (attributes->ColorSource() == ON::color_from_object) {
-          const ON_Color col = attributes->m_color;
-          part.color = std::array<double, 3>{col.Red() / 255.0, col.Green() / 255.0, col.Blue() / 255.0};
-        }
-        const ON_ModelComponentReference layerRef = model.LayerFromIndex(attributes->m_layer_index);
-        if (const ON_Layer* layer = ON_Layer::FromModelComponentRef(layerRef, nullptr)) {
-          const std::string name = toUtf8(layer->Name());
-          if (!name.empty() && name != "Default") part.layer = name;
-        }
-      }
+      if (attributes) describe(part, *attributes);
       out.push_back(std::move(part));
     }
     if (out.empty()) return Result<std::vector<NamedShape>>::failure("The 3DM file contains no surfaces or solids");

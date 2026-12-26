@@ -42,6 +42,7 @@ std::string underWords(const json& kinds) {
                  : s == "foundation_edge_footing" ? "立上りの根入れ部"
                  : s == "foundation_footing"      ? "底盤"
                  : s == "foundation_ground_beam"  ? "地中梁"
+                 : s == "foundation_step"         ? "基礎の段差"  // lane refbuild6
                  : s == "foundation_pad"          ? "束石・独立基礎"
                  : s == "foundation_post_footing" ? "独立柱の基礎"  // lane porch2
                  : s == "foundation_terrace"      ? "テラス基礎"

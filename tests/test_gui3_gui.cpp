@@ -5,8 +5,14 @@
 // the column: the materials and tags are tabs beside them, the object tree folds away.
 #include <QtTest/QtTest>
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QDockWidget>
+#include <QMessageBox>
+#include <QTimer>
 #include <QTableWidget>
 #include <QLabel>
 #include <QLineEdit>
@@ -24,7 +30,9 @@
 #include "Viewport.h"
 #include "WallQuantityDialog.h"
 #include "StepNames.h"
+#include "Tools.h"
 #include "sbr/api/CommandApi.h"
+#include "sbr/doc/LoweredFloor.h"
 #include "sbr/doc/Modeler.h"
 #include "sbr/geom/Measure.h"
 #include "sbr/geom/Operations.h"
@@ -264,9 +272,9 @@ class Gui3 : public QObject {
     QCOMPARE(h.window.selectedOpening(), std::size_t(1));
     QVERIFY(h.window.elementSelection().size() > 1);
     QCOMPARE(m.history().undoCount(), steps);
-    // Its grips at both ends.
+    // Its grips at both ends, and at the top corners (lane slopewin1: the wall is seen from its side).
     hover(vp, vp->toWidget(at.Translated(gp_Vec(0, 0, 300))));
-    QCOMPARE(vp->gripCount(), std::size_t(2));
+    QCOMPARE(vp->gripCount(), std::size_t(4));
     // Dragged along the wall (the cursor's height does not matter): one step.
     drag(vp, vp->toWidget(at), vp->toWidget(at.Translated(gp_Vec(-600, 0, 200))));
     QVERIFY2(h.window.lastError().isEmpty(), qPrintable(h.window.lastError()));
@@ -285,6 +293,84 @@ class Gui3 : public QObject {
     QCOMPARE(m.history().undoCount(), steps + 2);
     QVERIFY(std::abs(h.opening().width - 1600) < 1e-6);
     if (const QByteArray png = qgetenv("SBR_GUI3_PNG"); !png.isEmpty()) h.window.grab().save(QString::fromLocal8Bit(png) + "-3d.png");
+  }
+
+  // Lane slopewin1 (docs/lanes/slopewin1.md): a top corner taken: the height at that end only, one step, a value typed
+  // after it, a triangle, level again; the same by the properties; and a window placed along the roof with one click.
+  void dragATopCornerOfAnOpening() {
+    House h;
+    QVERIFY(h.setUp(false));
+    auto& m = h.window.modeler();
+    Viewport* vp = h.vp;
+    const auto steps = m.history().undoCount();
+    click(vp, vp->toWidget(h.sill()));
+    QCOMPARE(h.window.selectedOpening(), std::size_t(1));
+    // The opening is seen from -y: its left end is at the smaller x.
+    const double y = h.opening().center.Y() + h.opening().depth / 2;
+    const auto corner = [&](int side, double height) {
+      return gp_Pnt(h.opening().center.X() + side * h.opening().along / 2, y, h.opening().bottom + height);
+    };
+    drag(vp, vp->toWidget(corner(-1, 1200)), vp->toWidget(corner(-1, 700)));
+    QVERIFY2(h.window.lastError().isEmpty(), qPrintable(h.window.lastError()));
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    QVERIFY2(std::abs(h.opening().shape().leftHeight() - 700) < 25, qPrintable(QStringLiteral("left %1").arg(h.opening().shape().leftHeight())));
+    QVERIFY(std::abs(h.opening().shape().rightHeight() - 1200) < 1e-6);
+    QVERIFY(std::abs(h.opening().width - 1600) < 1e-6 && std::abs(h.opening().sill - 900) < 1e-6);
+    QCOMPARE(h.window.selectedOpening(), std::size_t(1));
+    type(vp, QStringLiteral("500"));
+    QVERIFY2(h.window.lastError().isEmpty(), qPrintable(h.window.lastError()));
+    QVERIFY(std::abs(h.opening().shape().leftHeight() - 500) < 1e-6);
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    if (const QByteArray png = qgetenv("SBR_GUI3_PNG"); !png.isEmpty()) h.window.grab().save(QString::fromLocal8Bit(png) + "-corner.png"), vp->syncNow(), h.window.exportImage(QString::fromLocal8Bit(png) + "-corner3d.png");
+    // Near the sill it holds to 0 (a triangle), near the other end's height to level.
+    vp->syncNow();
+    drag(vp, vp->toWidget(corner(-1, 500)), vp->toWidget(corner(-1, 10)));
+    QVERIFY(std::abs(h.opening().shape().leftHeight()) < 1e-6);
+    QCOMPARE(m.history().undoCount(), steps + 2);
+    vp->syncNow();
+    drag(vp, vp->toWidget(corner(-1, 0)), vp->toWidget(corner(-1, 1190)));
+    QVERIFY2(!h.opening().shape().raked(), qPrintable(QStringLiteral("left %1").arg(h.opening().shape().leftHeight())));
+    QCOMPARE(m.history().undoCount(), steps + 3);
+    QVERIFY(m.undo() && m.undo() && m.undo());
+    QVERIFY(!h.opening().shape().raked() && std::abs(h.opening().height - 1200) < 1e-6);
+    // The properties: the right end's height.
+    h.window.setElementSelection({});
+    vp->syncNow();
+    click(vp, vp->toWidget(h.sill()));
+    auto* right = h.window.findChild<QDoubleSpinBox*>(QStringLiteral("openingTopRight1"));
+    QVERIFY(right);
+    right->setValue(800);
+    emit right->editingFinished();
+    QTest::qWait(50);
+    QVERIFY2(h.window.lastError().isEmpty(), qPrintable(h.window.lastError()));
+    QVERIFY(std::abs(h.opening().shape().rightHeight() - 800) < 1e-6 && std::abs(h.opening().shape().leftHeight() - 1200) < 1e-6);
+    // Along a roof falling along the wall, by the tool: one click, one step.
+    api::CommandApi api{m};
+    const auto roof = nlohmann::json::parse(api.execute(nlohmann::json{{"command", "create_roof"}, {"args", {{"outline", {{0, -500}, {6000, -500}, {6000, 3000}, {0, 3000}}},
+        {"kind", "shed"}, {"height", 3000}, {"pitch", 2}, {"eave", 300}, {"fall", {1, 0}}}}}.dump()));
+    QVERIFY2(roof.value("ok", false), roof.dump().c_str());
+    h.window.activateTool(MainWindow::ToolId::Opening);
+    auto settings = h.window.openingTool().settings();
+    settings.width = 800, settings.height = 1000, settings.sill = 900;
+    settings.topUnder = "roof";
+    h.window.openingTool().setSettings(settings);
+    doc::CameraState front;  // from under the eaves, level
+    front.eye = {3000, -8000, 1500};
+    front.target = {3000, 0, 1500};
+    front.up = {0, 0, 1};
+    front.perspective = false;
+    front.scale = 8000;
+    vp->restoreCamera(front);
+    vp->syncNow();
+    const auto before = m.history().undoCount();
+    click(vp, vp->toWidget(gp_Pnt(1200, 0, 1400)));
+    QVERIFY2(h.window.lastError().isEmpty(), qPrintable(h.window.lastError()));
+    const auto list = m.openings(h.wall);
+    QVERIFY(list && list->size() == 2);
+    QVERIFY(std::abs(std::abs(list->back().shape().leftHeight() - list->back().shape().rightHeight()) - 160) < 0.5);
+    QVERIFY(std::abs(list->back().height - 1000) < 0.5);
+    QCOMPARE(m.history().undoCount(), before + 1);
+    if (const QByteArray png = qgetenv("SBR_GUI3_PNG"); !png.isEmpty()) h.window.grab().save(QString::fromLocal8Bit(png) + "-roof.png"), h.window.exportImage(QString::fromLocal8Bit(png) + "-roof3d.png");
   }
 
   void propertiesHaveTheColumn() {
@@ -419,6 +505,150 @@ class Gui3 : public QObject {
     bool renamed = false;
     for (const auto& r : s.window.modeler().rooms()) renamed |= r.id == s.room && r.name == "LDK";
     QVERIFY(renamed);
+  }
+
+  // Lane refbuild2: 室 ▾ 「壁の無い所で室を分ける」: two clicks from wall to wall, then the new room's name.
+  void aRoomPartedWhereNoWallStands() {
+    Storey s;
+    QVERIFY(s.setUp());
+    auto& m = s.window.modeler();
+    Viewport* vp = &s.window.viewport();
+    doc::RoomInfo whole;
+    for (const auto& r : m.rooms())
+      if (r.id == s.room) whole = r;
+    QVERIFY(whole.closed);
+    double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+    for (const gp_Pnt& p : whole.centre) x0 = std::min(x0, p.X()), x1 = std::max(x1, p.X()), y0 = std::min(y0, p.Y()), y1 = std::max(y1, p.Y());
+    auto* divide = s.window.findChild<QAction*>(QStringLiteral("roomDivideAction"));
+    QVERIFY(divide);
+    divide->trigger();
+    const auto steps = m.history().undoCount();
+    const double x = whole.at.X() < (x0 + x1) / 2 ? x1 - 1000 : x0 + 1000;  // away from the room's marker
+    click(vp, vp->toWidget(gp_Pnt(x, y0, whole.at.Z())));
+    QCOMPARE(m.history().undoCount(), steps);  // the first point only
+    click(vp, vp->toWidget(gp_Pnt(x, y1, whole.at.Z())));
+    QVERIFY2(s.window.lastError().isEmpty(), qPrintable(s.window.lastError()));
+    type(static_cast<QWidget*>(s.window.measurementBox()), QStringLiteral("KITCHEN"));
+    QCOMPARE(m.history().undoCount(), steps + 1);  // the line, the room and its name: one step
+    double sum = 0;
+    bool named = false;
+    for (const auto& r : m.rooms()) {
+      QVERIFY(r.closed && r.problem.empty());
+      sum += r.centreArea;
+      named |= r.name == "KITCHEN" && r.openTo.size() == 1 && r.openTo[0].id == s.room;
+    }
+    QVERIFY(named);
+    QVERIFY(std::abs(sum - whole.centreArea) < 1.0);
+  }
+
+  // Lane refbuild3: a room's floor let down from the 室 menu: how far is typed, the ceiling height told before OK; one undo step.
+  void aRoomsFloorIsLetDown() {
+    Storey s;
+    QVERIFY(s.setUp());
+    auto& m = s.window.modeler();
+    s.window.setSelection({s.room});
+    auto* action = s.window.findChild<QAction*>(QStringLiteral("lowerFloorAction"));
+    QVERIFY(action);
+    const auto steps = m.history().undoCount();
+    bool asked = false, told = false;
+    QTimer::singleShot(200, &s.window, [&] {
+      auto* dialog = s.window.findChild<QDialog*>(QStringLiteral("lowerFloorDialog"));
+      if (!dialog) return;
+      auto* room = dialog->findChild<QComboBox*>(QStringLiteral("lowerFloorRoom"));
+      auto* drop = dialog->findChild<QLineEdit*>(QStringLiteral("lowerFloorDrop"));
+      auto* preview = dialog->findChild<QLabel*>(QStringLiteral("lowerFloorPreview"));
+      auto* buttons = dialog->findChild<QDialogButtonBox*>();
+      asked = room && room->currentData().toString().toStdString() == s.room && drop && preview && buttons &&
+              !buttons->button(QDialogButtonBox::Ok)->isEnabled();
+      if (!asked) return dialog->reject();
+      QTest::keyClicks(drop, QStringLiteral("100"));
+      asked = preview->text().contains(QStringLiteral("FL−100"));
+      QTimer::singleShot(200, &s.window, [&] {
+        auto wait = [&](auto&& self, int left) -> void {
+          if (auto* box = s.window.findChild<QMessageBox*>(QStringLiteral("lowerFloorResult"))) {
+            told = true;
+            box->accept();
+          } else if (left > 0) {
+            QTimer::singleShot(200, &s.window, [self, left] { self(self, left - 1); });
+          }
+        };
+        wait(wait, 100);
+      });
+      QTest::mouseClick(buttons->button(QDialogButtonBox::Ok), Qt::LeftButton);
+    });
+    action->trigger();
+    QVERIFY(asked);
+    QVERIFY2(s.window.lastError().isEmpty(), qPrintable(s.window.lastError()));
+    QVERIFY(told);
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    const auto low = doc::loweredFloorsIn(m.document());
+    QCOMPARE(low.size(), std::size_t(1));
+    QCOMPARE(low[0].drop, 100.0);
+    QCOMPARE(low[0].room, s.room);
+  }
+
+  // Lane refbuild6: the same window with 「基礎の底も掘り下げる」: a drop deeper than the 大引 had room for, in one step.
+  void theFoundationIsDugDownWithTheFloor() {
+    Storey s;
+    QVERIFY(s.setUp());
+    auto& m = s.window.modeler();
+    api::CommandApi api{m};
+    const auto ok = [&](const std::string& command, const nlohmann::json& args) {
+      const auto r = nlohmann::json::parse(api.execute(nlohmann::json{{"command", command}, {"args", args}}.dump()));
+      if (!r.value("ok", false)) qWarning("%s", r.dump().c_str());
+      return r.value("result", nlohmann::json());
+    };
+    const auto frame = ok("generate_frame", {{"inputs", {{"x_bays", 8}, {"y_bays", 7}, {"storeys", 1}}}, {"preview", false},
+                                             {"expected_revision", m.history().revision()}});
+    QVERIFY(frame.contains("frame"));
+    QVERIFY(ok("generate_foundation", {{"inputs", {{"frame", frame.at("frame")}, {"type", "mat"}}}, {"preview", false},
+                                       {"expected_revision", m.history().revision()}}).contains("foundation"));
+    // Lane refbuild6fix: a second room beside it, so that the underfloor is cut in two: told in the same window.
+    double floor = 0;
+    for (const auto& r : doc::Modeler::roomsIn(m.document()))
+      if (r.id == s.room) floor = r.at.Z();
+    QVERIFY(ok("divide_room", {{"points", {{4 * 910, 0}, {4 * 910, 7 * 910}}}, {"base", floor}, {"name", "B"}}).contains("room"));
+    s.window.setSelection({s.room});
+    auto* action = s.window.findChild<QAction*>(QStringLiteral("lowerFloorAction"));
+    QVERIFY(action);
+    const auto steps = m.history().undoCount();
+    bool asked = false;
+    QString told;
+    QTimer::singleShot(200, &s.window, [&] {
+      auto* dialog = s.window.findChild<QDialog*>(QStringLiteral("lowerFloorDialog"));
+      if (!dialog) return;
+      auto* drop = dialog->findChild<QLineEdit*>(QStringLiteral("lowerFloorDrop"));
+      auto* dig = dialog->findChild<QCheckBox*>(QStringLiteral("lowerFloorDig"));
+      auto* depth = dialog->findChild<QLineEdit*>(QStringLiteral("lowerFloorDigDepth"));
+      auto* preview = dialog->findChild<QLabel*>(QStringLiteral("lowerFloorPreview"));
+      auto* buttons = dialog->findChild<QDialogButtonBox*>();
+      if (!drop || !dig || !depth || !preview || !buttons || dig->isChecked() || depth->isEnabled()) return dialog->reject();
+      QTest::keyClicks(drop, QStringLiteral("600"));
+      const bool before = !preview->text().contains(QStringLiteral("基礎の底"));
+      QTest::keyClick(dig, Qt::Key_Space);
+      asked = before && depth->isEnabled() && preview->text().contains(QStringLiteral("基礎の底は 600 mm"));
+      QTimer::singleShot(200, &s.window, [&] {
+        auto wait = [&](auto&& self, int left) -> void {
+          if (auto* box = s.window.findChild<QMessageBox*>(QStringLiteral("lowerFloorResult"))) {
+            told = box->text();
+            box->accept();
+          } else if (left > 0) {
+            QTimer::singleShot(200, &s.window, [self, left] { self(self, left - 1); });
+          }
+        };
+        wait(wait, 150);
+      });
+      QTest::mouseClick(buttons->button(QDialogButtonBox::Ok), Qt::LeftButton);
+    });
+    action->trigger();
+    QVERIFY(asked);
+    QVERIFY2(s.window.lastError().isEmpty(), qPrintable(s.window.lastError()));
+    QVERIFY2(told.contains(QStringLiteral("根切り")), qPrintable(told));
+    QVERIFY2(told.contains(QStringLiteral("入れなくなる所")), qPrintable(told));  // lane refbuild6fix
+    QCOMPARE(m.history().undoCount(), steps + 1);
+    QCOMPARE(doc::loweredFloorsIn(m.document()).at(0).dig, 600.0);
+    ok("undo", nlohmann::json::object());
+    QVERIFY(doc::loweredFloorsIn(m.document()).empty());
   }
 
   void wallQuantityFloorsFromTheModel() {

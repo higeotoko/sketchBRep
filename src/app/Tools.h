@@ -16,6 +16,7 @@
 #include <gp_Ax1.hxx>
 #include <gp_Pln.hxx>
 
+#include "FollowGhost.h"  // lane perf6
 #include "sbr/doc/Modeler.h"
 #include "sbr/doc/OpeningFrame.h"  // docs/lanes/smallfix6.md
 #include "sbr/geom/Profile.h"
@@ -26,6 +27,7 @@ class QKeyEvent;
 namespace sbr::app {
 struct FacePick;
 class OpeningGrips;  // lane gui3 (OpeningGrips.h)
+class FurnishingGrips;  // lane furniture1 (FurnishingTool.h)
 
 class Viewport;
 struct ElementRef;
@@ -107,6 +109,8 @@ class RecentEdit {
   // again with other values), as the same single undo step; when `edit`
   // fails the original comes back.
   Status replace(doc::Modeler& m, const std::function<Status()>& edit);
+  // Lane codereview2: which of the grips sharing this made the edit (the doors' or the furnishings'): a number typed is for its own.
+  const void* by = nullptr;
 
  private:
   struct Token {
@@ -131,6 +135,16 @@ class Tool {
   // Esc: go back one stage of a multi-step input (spec 07 §2.2). Returns
   // false when there is no earlier stage, and Esc then cancels it all.
   virtual bool stepBack() { return false; }
+  // Lane modeltools1 (docs/lanes/modeltools1.md): something is being drawn or dragged: a first point is in and the rest is
+  // awaited. The value then follows the cursor, a right click asks what to do with it, and Ctrl+Z takes back from it
+  // (takeBackPoint, else all of it) instead of undoing the step made before.
+  virtual bool underway() const { return false; }
+  // A button held from the press that began it and let go elsewhere is the next click (SketchUp: click-click or a drag).
+  virtual bool drawsByDragging() const { return underway(); }
+  // Ctrl+Z while underway: the last point back. As Esc for most; the line's Esc ends the chain and keeps it.
+  virtual bool takeBackPoint() { return stepBack(); }
+  // A chain that may end here with what is drawn (as Enter: an empty value).
+  virtual bool canFinishHere() const { return false; }
   virtual void mousePress(const ToolEvent&) {}
   virtual void mouseMove(const ToolEvent&) {}
   virtual void mouseRelease(const ToolEvent&) {}
@@ -216,6 +230,9 @@ class SelectTool : public Tool {
   // Lane gui3: a door / window dragged along its wall, its ends' grips (made when first needed).
   std::shared_ptr<OpeningGrips> openingGrips_;
   OpeningGrips& openingGrips();
+  // Lane furniture1: a 造作 dragged, its grips.
+  std::shared_ptr<FurnishingGrips> furnishingGrips_;
+  FurnishingGrips& furnishingGrips();
 };
 
 // Shared inference handling (Shift lock, arrow-key axis locks).
@@ -271,6 +288,9 @@ class LineTool : public DrawingTool {
   void mouseMove(const ToolEvent& e) override;
   bool mouseDoubleClick(const ToolEvent& e) override;
   void applyMeasurement(const QString& text) override;
+  bool underway() const override { return !points_.empty(); }
+  bool takeBackPoint() override;
+  bool canFinishHere() const override { return points_.size() >= 2; }
 
  protected:
   std::optional<gp_Pln> workingPlane() const override;
@@ -302,6 +322,8 @@ class PlanPolylineTool : public DrawingTool {
   // Empty text (Enter without typing) finishes; a length places the next
   // point in the direction shown.
   void applyMeasurement(const QString& text) override;
+  bool underway() const override { return !points_.empty(); }
+  bool canFinishHere() const override { return points_.size() >= (closesOnFinish() ? 3u : 2u); }
   virtual QString settingsText() const = 0;
 
  protected:
@@ -398,6 +420,9 @@ class MemberTool : public DrawingTool {
   void mousePress(const ToolEvent& e) override;
   void mouseMove(const ToolEvent& e) override;
   void applyMeasurement(const QString& text) override;
+  bool underway() const override { return start_.has_value(); }
+  // A column is its foot, then Enter: a shaky click must not lean it.
+  bool drawsByDragging() const override { return underway() && settings_.role != "column"; }
   void setSettings(const Settings& s) { settings_ = s; }
   const Settings& settings() const { return settings_; }
   QString settingsText() const;
@@ -578,6 +603,7 @@ class OpeningTool : public Tool {
     // docs/lanes/sash.md: a catalog product put on each new opening (doc::sashChoiceJson; empty: none), and its name.
     std::string sash;
     std::string sashLabel;
+    std::string topUnder;  // lane slopewin1: "roof" / "ceiling": the top edge along it (empty: level; not with a product)
   };
   using Tool::Tool;
   QString constraintText() const override;
@@ -654,6 +680,11 @@ class CurveTool : public DrawingTool {
  protected:
   std::optional<gp_Pln> workingPlane() const override { return drawPlane_; }
 
+ public:
+  bool underway() const override { return !points_.empty(); }
+  bool drawsByDragging() const override { return false; }  // points it passes through, not sides
+  bool canFinishHere() const override { return points_.size() >= 2; }
+
  private:
   void finish(bool closed);
   void updatePreview();
@@ -677,6 +708,7 @@ class ArcTool : public DrawingTool {
   void applyMeasurement(const QString& text) override;
   bool makesFace() const { return face_; }
   bool stepBack() override;
+  bool underway() const override { return stage_ != Stage::Start; }
 
  protected:
   std::optional<gp_Pln> workingPlane() const override;
@@ -715,6 +747,7 @@ class DimensionTool : public DrawingTool {
   void mouseMove(const ToolEvent& e) override;
   void applyMeasurement(const QString& text) override;
   bool stepBack() override;
+  bool underway() const override { return stage_ != Stage::Start; }
 
  private:
   void commit();
@@ -765,8 +798,16 @@ class RoomTool : public DrawingTool {
   void applyMeasurement(const QString& text) override;
   bool takesText() const override { return true; }
   bool waitsForWords() const override { return awaitingName_; }
+  bool underway() const override { return from_.has_value(); }
+  bool takeBackPoint() override;
+  // Lane refbuild2: the next time it is taken up, two clicks part a room where no wall stands (Modeler::divideRoom).
+  void divideNext() { divideNext_ = true; }
 
  private:
+  bool divideNext_ = false, dividing_ = false;
+  std::optional<gp_Pnt> from_;  // the line's first point
+  std::optional<gp_Pnt> linePoint(const ToolEvent& e);
+  void divideTo(const gp_Pnt& to);
   bool awaitingName_ = false;  // lane persona1b (F-02): a room placed or picked, its name not typed yet
   // The point on the floor under the cursor.
   std::optional<gp_Pnt> floorPoint(const ToolEvent& e);
@@ -850,6 +891,7 @@ class SectionTool : public Tool {
   gp_Dir normal_;
   double depth_ = 0.0;
   double halfSize_ = 2000.0;
+  std::optional<double> deepest_;  // lane trialwalk2: how far the building goes on behind the face clicked
   std::function<void()> onPlaced_;
 };
 
@@ -857,6 +899,7 @@ class SectionTool : public Tool {
 class CircleTool : public DrawingTool {
  public:
   using DrawingTool::DrawingTool;
+  bool underway() const override { return hasCentre_; }
   QString name() const override;
   QCursor cursor() const override;
   void activate() override;
@@ -885,6 +928,7 @@ class CircleTool : public DrawingTool {
 class PolygonTool : public DrawingTool {
  public:
   using DrawingTool::DrawingTool;
+  bool underway() const override { return hasCentre_; }
   QString name() const override;
   QCursor cursor() const override;
   void activate() override;
@@ -913,6 +957,7 @@ class PolygonTool : public DrawingTool {
 class RectangleTool : public DrawingTool {
  public:
   using DrawingTool::DrawingTool;
+  bool underway() const override { return hasCorner_; }
   QString name() const override;
   QCursor cursor() const override;
   void activate() override;
@@ -927,6 +972,7 @@ class RectangleTool : public DrawingTool {
 
  private:
   void commit(double u, double v);
+  bool cornerAt(const QString& text);  // lane guidefix1: the first corner typed (true: the text was for it)
   void reset();
   // The plane the rectangle is drawn on for this cursor point: the locked
   // one, else the upright one through the corner and a point of the model
@@ -954,6 +1000,7 @@ class RectangleTool : public DrawingTool {
 class RotatedRectangleTool : public DrawingTool {
  public:
   using DrawingTool::DrawingTool;
+  bool underway() const override { return stage_ != Stage::Corner; }
   QString name() const override;
   QCursor cursor() const override;
   void activate() override;
@@ -1111,6 +1158,7 @@ class MeasureTool : public DrawingTool {
   void mouseMove(const ToolEvent& e) override;
   void applyMeasurement(const QString& text) override;
   std::optional<double> lastDistance() const { return lastDistance_; }
+  bool underway() const override { return start_.has_value(); }
 
  private:
   void show(const gp_Pnt& a, const gp_Pnt& b, bool final);
@@ -1195,6 +1243,8 @@ class ScaleTool : public DrawingTool {
     int s[3] = {0, 0, 0};  // -1 / 0 / +1 along the frame's x, y, z
   };
   bool hasGrips() const { return box_.has_value(); }
+  bool underway() const override { return stage_ != Stage::Fixed; }
+  bool drawsByDragging() const override { return stage_ == Stage::Grip; }  // a grip pulled; not the base point's three clicks
   std::optional<gp_Pnt> gripPoint(int sx, int sy, int sz) const;
   gp_Ax3 gripFrame() const { return box_ ? box_->frame : gp_Ax3(); }
 
@@ -1348,6 +1398,7 @@ class PushPullTool : public Tool {
   bool keepsStartFace() const { return keepStart_; }
 
   bool isDragging() const { return dragging_; }
+  bool underway() const override { return dragging_; }
 
  private:
   void commit(double distance);
@@ -1424,6 +1475,9 @@ class TransformTool : public DrawingTool {
   // objects selected whole with them), placed by `t`: what the preview
   // shows is what the copy makes (UX-10).
   void previewPartsCopy(const gp_Trsf& t);
+  // The targets' shadow placed by `delta`, with that of the walls that go along (lane modeler-c) - which on a big model
+  // comes a moment later, when the mouse stays (lane perf6, FollowGhost.h). `status`: the status line, told whether walls go along.
+  void showGhost(const gp_Trsf& delta, std::function<QString(bool)> status);
 
   std::vector<doc::ObjectId> targets_;
   // Edges selected on their own (one edge of a line, a face or a solid):
@@ -1443,6 +1497,9 @@ class TransformTool : public DrawingTool {
     int count = 1;
   };
   std::optional<Last> last_;
+  gp_Trsf ghostDelta_;
+  std::function<QString(bool)> ghostStatus_;
+  FollowGhost follow_{[this] { if (ghostStatus_) showGhost(ghostDelta_, ghostStatus_); }};
 };
 
 class MoveTool : public TransformTool {
@@ -1456,6 +1513,11 @@ class MoveTool : public TransformTool {
   void mouseMove(const ToolEvent& e) override;
   void applyMeasurement(const QString& text) override;
   bool keyPress(QKeyEvent* event) override;
+  bool underway() const override { return moving_; }
+  void deactivate() override {
+    takenByClick_.clear();
+    TransformTool::deactivate();
+  }
 
  protected:
   QString targetText() const override;
@@ -1464,6 +1526,10 @@ class MoveTool : public TransformTool {
   void resetState() override;
   void copyToggled() override;
   void finish();
+  // Lane modeltools1: what the last move took by its click (nothing was selected before): a click on another thing takes
+  // that one next, instead of moving the first again.
+  std::vector<doc::ObjectId> takenByClick_;
+  void letGoOfTheLast(const ToolEvent& e);
   bool moving_ = false;
   gp_Pnt base_;
   gp_Pnt current_;
@@ -1543,6 +1609,8 @@ class RotateTool : public TransformTool {
   // (the axis turned about), again or ↓ lets go; before the centre or until
   // the reference is set.
   bool keyPress(QKeyEvent* event) override;
+  bool underway() const override { return stage_ != Stage::Center; }
+  bool drawsByDragging() const override { return false; }  // centre, direction, angle: three clicks
 
  protected:
   std::optional<gp_Pln> workingPlane() const override;
@@ -1583,10 +1651,15 @@ class OffsetTool : public Tool {
   void mousePress(const ToolEvent& e) override;
   void mouseMove(const ToolEvent& e) override;
   void applyMeasurement(const QString& text) override;
+  bool underway() const override { return dragging_; }
+  // Lane modeltools1: a double-click repeats the last distance, as push / pull's.
+  bool mouseDoubleClick(const ToolEvent& e) override;
 
  private:
   void commit(double distance);
   void reset();
+  std::optional<double> lastDistance_;
+  QPoint pressedAt_;
 
   bool dragging_ = false;
   doc::ObjectId objectId_;

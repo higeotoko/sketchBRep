@@ -389,6 +389,54 @@
       "stock_length": 6000,
       "stock_note": "登り梁は一本物で使う事が多いので、既定の定尺を 6 m 材にする（docs/406 その 22、nobori1 の聞く事 4 のまとめ役の決め）。斜めの長さがこれを超える時だけ継手の目印を置き、check_frame COM-03 が継手の行を出す。市場の長さで法の値ではない。"
     },
+    "eave_arm": {
+      "name": "軒の腕木",
+      "mark_prefix": "UN",
+      "default_section": "TIMBER-45x105",
+      "sections": [
+        "TIMBER-45x90",
+        "TIMBER-45x105",
+        "TIMBER-90x90",
+        "TIMBER-105x105",
+        "TIMBER-105x120"
+      ],
+      "note": "登り梁を桁の内側で止めた時に、桁の上で軒を受ける材（docs/lanes/refbuild5.md）。登り梁の側面に添え、軒先から桁を越えて室内側へ引き込む。断面は形を作る仮の値で、軒の出から決めない。強さ・たわみ・吹き上げ・留め付けは未評価。符号の頭文字 UN（腕木・軒。業界で決まった字は無い。出窓の持ち出し材 UD と分ける）。",
+      "jointless": true
+    },
+    "verge_arm": {
+      "name": "けらばの腕木",
+      "mark_prefix": "UK",
+      "default_section": "TIMBER-45x105",
+      "sections": [
+        "TIMBER-45x90",
+        "TIMBER-45x105",
+        "TIMBER-90x90",
+        "TIMBER-105x105",
+        "TIMBER-105x120"
+      ],
+      "note": "登り梁の屋根のけらばを受ける材（docs/lanes/roofparts1.md）。妻の壁の上の登り梁の上を欠いて載せ、奥の端を内側の登り梁に突き付ける（慣行・要確認）。断面と間隔は人が入れる（inputs.roof_parts.verge_arms。default_section は一覧のための仮の値で、架構では使わない）。強さ・たわみ・吹き上げ・留め付けは未評価。符号の頭文字 UK（腕木・けらば。業界で決まった字は無い）。",
+      "jointless": true
+    },
+    "fascia": {
+      "name": "鼻隠し",
+      "mark_prefix": "HK",
+      "default_section": "TIMBER-24x180",
+      "sections": [
+        "TIMBER-24x180"
+      ],
+      "note": "軒先で垂木・登り梁の端に付ける板（docs/lanes/roofparts1.md）。厚さとせいは人が入れる（inputs.roof_parts.fascia。default_section は一覧のための仮の値で、架構では使わない）。公共建築木造工事標準仕様書 令和7年版 10.4.1(1)：樹種・寸法は特記、継手位置は垂木心。符号の頭文字 HK（業界で決まった字は無い）。",
+      "jointless": true
+    },
+    "roof_sheathing": {
+      "name": "野地板",
+      "mark_prefix": "NJ",
+      "default_section": "PLYWOOD-12",
+      "sections": [
+        "PLYWOOD-12"
+      ],
+      "note": "屋根面ごとの板（docs/lanes/roofparts1.md）。厚さは人の入力（inputs.roof_parts.sheathing）か、屋根の構成の野地板の層（default_section は一覧のための仮の値で、架構では使わない）。公共建築木造工事標準仕様書 令和7年版 5.7.9・6.7.9：厚さ・釘は特記。1 枚ずつの割付け・継手は作らない。水平構面の強さは未評価。符号の頭文字 NJ（業界で決まった字は無い）。",
+      "jointless": true
+    },
     "blocking": {
       "name": "転び止め",
       "mark_prefix": "K",

@@ -326,6 +326,9 @@ TEST_F(Mep, RunsAreProposedDrawnAndCalculated) {
   // Proposed again: the old proposal goes, nothing doubles.
   ok("apply_pipe_routes", {{"systems", {"drain", "water"}}});
   EXPECT_EQ(ok("list_pipe_runs")["runs"].size(), 10u);
+  // Only the drain proposed again: the water's runs stay (base492: they went, and nobody was told).
+  ok("apply_pipe_routes", {{"systems", {"drain"}}});
+  EXPECT_EQ(ok("list_pipe_runs")["runs"].size(), 10u);
   // A run drawn by hand from the kitchen to the No.2 basin, its ends joined; then changed: the person's from then on.
   const std::string mine = ok("set_pipe_run", {{"system", "drain"}, {"points", {{5000, 5000, -300}, {7800, 5000, -300}, {7800, 5200, -300}}},
                                                {"size", "75φ"}})["id"];
@@ -355,7 +358,7 @@ TEST_F(Mep, RunsAreProposedDrawnAndCalculated) {
   EXPECT_EQ(row["slope_drawn"], "1/68");  // 44 mm over 3,000 mm drawn
   EXPECT_EQ(row["fixtures"], 1);
   ok("set_pipe_run", {{"id", mine}, {"slope", "1/50"}});
-  for (const json& c : ok("list_pipe_runs")["drain_calculation"])
+  for (const json& c : json(ok("list_pipe_runs")["drain_calculation"]))
     if (c["run"] == mine) EXPECT_EQ(c["state"], "入力した基準の値内");
   EXPECT_EQ(review("配管設備の種類、配置及び構造").state, "入力済み");
   // On the services plan only: the drain's lines with the legend's words; the ordinary plan has none.

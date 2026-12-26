@@ -9,11 +9,13 @@
 #include <iostream>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepLib.hxx>
 #include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
 #include <IGESControl_Controller.hxx>
 #include <IGESControl_Reader.hxx>
 #include <IGESControl_Writer.hxx>
+#include <Interface_InterfaceModel.hxx>
 #include <Interface_Static.hxx>
 #include <Message.hxx>
 #include <Message_Messenger.hxx>
@@ -21,8 +23,11 @@
 #include <Standard_CLocaleSentry.hxx>
 #include <Standard_Failure.hxx>
 #include <TopExp_Explorer.hxx>
+#include <XSControl_WorkSession.hxx>
 
 namespace sbr::geom {
+std::string brokenShapeRecord(const Handle(Interface_InterfaceModel)& model);  // ShapeIO.cpp
+bool everyFaceHasSurface(const TopoDS_Shape& shape);                              // ShapeIO.cpp
 namespace {
 bool hasGeometry(const TopoDS_Shape& shape) {
   return !shape.IsNull() && (TopExp_Explorer(shape,TopAbs_VERTEX).More() ||
@@ -65,12 +70,18 @@ Result<TopoDS_Shape> readBrep(const std::string& path) {
     std::ifstream file(std::filesystem::u8path(path),std::ios::binary);
     if(!file)return R::failure("Cannot open BRep file: "+path);
     file.imbue(std::locale::classic());TopoDS_Shape shape;BRep_Builder builder;
+    // See shapeFromBRepString: a file that is cut off must not keep the kernel's reader waiting.
+    file.exceptions(std::ios::failbit|std::ios::badbit);
     BRepTools::Read(shape,file,builder);
     if(file.fail() || !hasGeometry(shape))return R::failure("Empty or unreadable BRep file");
+    if(!everyFaceHasSurface(shape))return R::failure("Invalid BRep geometry: a face without its surface");
+    // An edge known only on its faces gets its curve in space: without one the check below ends the program.
+    BRepLib::BuildCurves3d(shape);
     BRepTools::Clean(shape);
     if(!BRepCheck_Analyzer(shape).IsValid())return R::failure("Invalid BRep geometry");
     return shape;
   }catch(const Standard_Failure& e){return R::failure(std::string("BRep import failed: ")+sbr::kernelMessage(e));}
+   catch(const std::ios_base::failure&){return R::failure("BRep import failed: the file is cut off or broken");}
    catch(const std::exception& e){return R::failure(std::string("BRep import failed: ")+e.what());}
 }
 Status writeIges(const TopoDS_Shape& shape,const std::string& path) {
@@ -96,6 +107,7 @@ Result<std::vector<NamedShape>> readIges(const std::string& path) {
     IGESControl_Controller::Init();Interface_Static::SetCVal("xstep.cascade.unit","MM");
     IGESControl_Reader reader;reader.SetReadVisible(Standard_True);
     if(reader.ReadFile(path.c_str())!=IFSelect_RetDone)return R::failure("Cannot read IGES file: "+path);
+    if(const std::string broken=brokenShapeRecord(reader.WS()->Model());!broken.empty())return R::failure("IGES file is broken; nothing imported: "+broken);
     const int roots=reader.NbRootsForTransfer();const int transferred=reader.TransferRoots();
     if(roots==0 || transferred==0 || reader.NbShapes()==0)return R::failure("No supported geometry in IGES file");
     if(transferred!=roots)return R::failure("IGES transfer was incomplete; nothing imported");

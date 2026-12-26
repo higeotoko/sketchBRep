@@ -2,6 +2,7 @@
 // cut belongs to (its openings over and under the cut are drawn too), what of the storeys below a plan of an upper storey
 // shows (a 下屋 seen from above, not cut), and the line where a roof runs into a wall in elevations.
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <set>
@@ -25,6 +26,7 @@
 #include <nlohmann/json.hpp>
 
 #include "DrawingInternal.h"
+#include "KeptArguments.h"  // lane fuzz1
 #include "sbr/doc/Document.h"
 #include "sbr/doc/Schedules.h"
 
@@ -43,6 +45,11 @@ std::pair<double, double> storeyOfCut(const doc::Document& document, double cutZ
     if (l.elevation <= cutZ + 1e-6) bottom = std::max(bottom, l.elevation);
     else top = std::min(top, l.elevation);
   }
+  // Lane refbuild1: the lowest storey takes in what is within 1 m under its floor level (the rooms and the openings of a floor
+  // some steps down): a terrace window and the room there were left off the plans. An upper storey's floor is as it was: a
+  // window high in the storey below is not its own.
+  if (std::isfinite(bottom) && std::none_of(document.settings().levels.begin(), document.settings().levels.end(), [&](const doc::FloorLevel& l) {
+        return doc::isFloorLevelName(l.name) && l.elevation < bottom - 1e-6; })) bottom -= 1000.0;
   if (!std::isfinite(bottom)) bottom = cutZ - (depth > 0 ? depth : 1500.0);
   if (!std::isfinite(top)) top = cutZ + 3000.0;
   return {bottom, top};
@@ -238,6 +245,46 @@ std::vector<std::pair<gp_Pnt, gp_Pnt>> roofWallMeetLines(const doc::Document& do
   return out;
 }
 
+void gridsOfStorey(View& view) {
+  if (view.spec.kind != ViewKind::Plan || view.spec.window) return;
+  std::array<double, 2> lo{1e300, 1e300}, hi{-1e300, -1e300};  // along X, along Y
+  const auto add = [&](const gp_Pnt2d& p) {
+    lo = {std::min(lo[0], p.X()), std::min(lo[1], p.Y())};
+    hi = {std::max(hi[0], p.X()), std::max(hi[1], p.Y())};
+  };
+  bool cut = false;
+  for (const Item& i : view.items) {
+    if (i.kind == Item::Kind::Text || i.kind == Item::Kind::Image) continue;
+    // What the plan cuts; on a 耐力壁配置図 its walls not counted too (thin lines); on a 断熱範囲図 the ranges.
+    const bool own = i.pen == Pen::Cut || i.pen == Pen::Insulation;
+    if (!own && !((!view.spec.bracingFloor.empty() || view.spec.insulation) && i.pen == Pen::Visible)) continue;
+    cut = cut || own;
+    for (const gp_Pnt2d& p : i.points) add(p);
+  }
+  if (!cut) return;
+  for (int family = 0; family < 2; ++family) {
+    const int axis = family == 1 ? 1 : 0;
+    const auto past = [&](const GridMark& g) {
+      if (!g.inPlan || g.family != family) return false;
+      const double c = axis == 1 ? g.point.Y() : g.point.X();
+      return c < lo[axis] - 300.0 || c > hi[axis] + 300.0;
+    };
+    const auto left = std::count_if(view.grids.begin(), view.grids.end(), [&](const GridMark& g) { return g.inPlan && g.family == family && !past(g); });
+    const std::size_t all = view.grids.size();
+    if (left >= 2) view.grids.erase(std::remove_if(view.grids.begin(), view.grids.end(), past), view.grids.end());
+    // The other way's names stand off the lines' marked points, which may be on a line that is dropped (例題G's 2FL 天井伏図:
+    // Y1..Y7 at X1, 5 m left of the storey): moved along their own lines to the storey's side.
+    if (view.grids.size() == all) continue;
+    for (GridMark& g : view.grids) {
+      if (!g.inPlan || g.family == family) continue;
+      const double run = axis == 1 ? g.direction.Y() : g.direction.X();
+      if (std::abs(run) < 0.9) continue;
+      const double c = axis == 1 ? g.point.Y() : g.point.X();
+      g.point.Translate(gp_Vec2d(g.direction) * ((std::clamp(c, lo[axis], hi[axis]) - c) / run));
+    }
+  }
+}
+
 std::vector<std::pair<gp_Pnt, gp_Pnt>> partOverCutLines(const TopoDS_Shape& shape, double cutZ) {
   std::vector<std::pair<gp_Pnt, gp_Pnt>> out;
   try {
@@ -249,9 +296,7 @@ std::vector<std::pair<gp_Pnt, gp_Pnt>> partOverCutLines(const TopoDS_Shape& shap
     if (z1 <= cutZ + 1.0) return out;
     const TopoDS_Shape above =
         BRepPrimAPI_MakeBox(gp_Pnt(x0 - 10, y0 - 10, cutZ), gp_Pnt(x1 + 10, y1 + 10, z1 + 10)).Shape();
-    BRepAlgoAPI_Common common(shape, above);
-    common.SetNonDestructive(Standard_True);
-    common.Build();
+    KeptArguments<BRepAlgoAPI_Common> common(shape, above);
     if (!common.IsDone()) return out;
     for (TopExp_Explorer e(common.Shape(), TopAbs_EDGE); e.More(); e.Next()) {
       BRepAdaptor_Curve c(TopoDS::Edge(e.Current()));

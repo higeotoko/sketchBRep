@@ -18,6 +18,7 @@
 #include "sbr/geom/Progress.h"
 #include "Viewport.h"
 #include "sbr/doc/Lighting.h"  // lane light1
+#include "sbr/doc/Switchboard.h"  // lane refcompare5
 #include "sbr/doc/Modeler.h"
 
 class QAction;
@@ -35,6 +36,7 @@ namespace sbr::app {
 
 class AiBridge;
 class SnapSwitches;  // lane snaps
+class SourceMemory;  // lane trialwalk2
 struct EnergyWebSend;  // docs/lanes/energy4.md (EnergyWebClient.h)
 struct HouseWebSend;   // docs/lanes/energy5.md (EnergyWebClient.h)
 class MaterialsPanel;
@@ -57,6 +59,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   doc::Modeler& modeler() override { return modeler_; }
   Viewport& viewport() override { return *viewport_; }
   void setStatus(const QString& text) override;
+  bool nothingChosen(const QString& words);  // docs/lanes/uxreview1.md: says so and true with nothing selected
   // Lane persona1b (U-13): said for `ms`, then cleared if nothing else was said; `detail` on the tooltip.
   void setTransientStatus(const QString& text, int ms, const QString& detail = QString());
   void setMeasurement(const QString& label, const QString& value) override;
@@ -84,7 +87,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   // Used by tests and the command line.
   bool openFile(const QString& path);
   bool saveFile(const QString& path);
-  enum class ToolId { Select, Line, Rectangle, PushPull, Move, Rotate, Offset, Curve, Revolve, Measure, Circle, Paint, Eraser, Arc, Dimension, Text, Section, FollowMe, Protractor, Polygon, Scale, Wall, Slab, Opening, Paste, ComponentAxes, RotatedRectangle, Member, Sweep2, EdgeSurface, Patch, Fillet, Chamfer, Shell, Room, Roof, Stair, DoorSwing, SiteNorth, Device, WorkAxis, Fixture, Fence, Pile, EdgePoint, Trim, Mirror, Array, Stretch, PipeRun, Light, Count };
+  enum class ToolId { Select, Line, Rectangle, PushPull, Move, Rotate, Offset, Curve, Revolve, Measure, Circle, Paint, Eraser, Arc, Dimension, Text, Section, FollowMe, Protractor, Polygon, Scale, Wall, Slab, Opening, Paste, ComponentAxes, RotatedRectangle, Member, Sweep2, EdgeSurface, Patch, Fillet, Chamfer, Shell, Room, Roof, Stair, DoorSwing, SiteNorth, Device, WorkAxis, Fixture, Fence, Pile, EdgePoint, Trim, Mirror, Array, Stretch, PipeRun, Light, Furnishing, Count };
   void activateTool(ToolId id);
   // Component placement commands on the instances among `ids`: "unique",
   // "reset", "mirror0".."mirror2" (red / green / blue) or "axes" (tool).
@@ -129,6 +132,9 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showSiteRoadDialog();
   void showSiteDrainageDialog();  // docs/369 (A8-4)
   // docs/lanes/fence.md: 塀（線・構造・高さ）. Lane smallfix6: `drawn` (the 塀 tool's line) in place of the selected lines.
+  void showExteriorWorksDialog();  // lane exterior1
+  void showSitePassageDialog();  // lane refcompare1
+  void showSiteMarkersDialog();  // lane refcompare2
   void showSiteFenceDialog(const std::vector<std::vector<std::pair<double, double>>>& drawn = {});
   void showPlumbingDialog();  // lane mep1 (MepDialog.cpp)
   void proposePipeRoutes();   // lane mep1 段 2: 設備 ▸ 経路の案を出す
@@ -149,10 +155,14 @@ class MainWindow : public QMainWindow, public ToolHost {
   void connectOpeningNoFitting();  // lane smallfix8 (docs/444): the opening's 「建具なし」 in the properties
   void setDetailDrawingOf(const doc::ObjectId& id, bool on);  // the same for one wall / room, from its properties
   void showEarthFloorDialog(const doc::ObjectId& room = {});
+  void showLowerFloorDialog(const doc::ObjectId& room = {});  // docs/lanes/refbuild3.md
+  void restoreFloorOf(const doc::ObjectId& room);
   // docs/lanes/porch.md: ポーチを付ける / 段を付ける (a wall and its door's number) or ポーチを直す (a porch's id).
   // docs/lanes/baywindow.md: 出窓にする (a wall and its window's number) or 出窓を直す (a bay window's id).
   void showBayWindowDialog(const doc::ObjectId& id = {}, int openingIndex = 0);
   void showPorchDialog(const doc::ObjectId& id = {}, int openingIndex = 0, const QString& type = {});
+  // docs/lanes/roofparts1.md: the parts on a roof (`id`: a roof, or a part to change).
+  void showRoofPartsDialog(const doc::ObjectId& id = {});
   // docs/lanes/porch2.md: スロープを付ける (a porch's id: its landing) or スロープを直す (a slope's id).
   void showSlopeDialog(const doc::ObjectId& id);  // docs/lanes/doma.md: 土間にする (the room, or the selection's)
   // docs/lanes/rebarloft.md: a foundation plan's rebar and 人通口 (告示1347号 第一), and the 小屋裏物置.
@@ -177,10 +187,17 @@ class MainWindow : public QMainWindow, public ToolHost {
   // Lane light1 (docs/lanes/light1.md, LightPanel.cpp): the 照明・電気 button, a room's proposal to accept, change or leave.
   void addLightToolbarButton(class QToolBar* bar);
   void showRoomDevicesPanel(const doc::RoomDeviceProposal& proposal);
+  void showHouseDevicesPanel();  // lane refcompare4: every room's proposal at once, put as 案
+  // Lane refcompare5 (CircuitPanel.cpp): the 分電盤's circuits.
+  void showCircuitsPanel();
+  void changeCircuits(const std::vector<doc::CircuitChange>& changes, const std::optional<std::string>& main,
+                      const std::optional<std::string>& spare, const QString& said);
+  void confirmLights(const std::vector<doc::ObjectId>& ids);
   void linkSelectedLights();
   class LightTool* lightTool() const;
   void showAtticStorageDialog();
   void removeEarthFloorOf(const doc::ObjectId& room);
+  void showSpecInputsDialog();  // docs/lanes/interior1.md: 特記仕様書の入力 (SpecInputsDialog.cpp)
   void showDetailDrawingsDialog();  // A6-6 (docs/lanes/kanabakari.md): which walls the 矩計図 are cut across, which rooms get a 展開図
   void showSiteHeightConditionsDialog();
   void showFireSpreadReview();
@@ -220,7 +237,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   QListWidget* tagList() const { return tagList_; }
   // Structural grid from typed spacings ("3600*3, 2700"); false + error
   // message when the text cannot be read or the grid fails.
-  bool createGrid(const QString& xSpacings, const QString& ySpacings);
+  bool createGrid(const QString& xSpacings, const QString& ySpacings, const gp_Pnt& origin = gp_Pnt(0, 0, 0));
   // docs/lanes/smallfix4.md: `foundations` the foundation plans to make again with their same inputs in the same
   // proposal (one 適用, one undo), as the person chose in the frame dialog.
   // roofChanges (lane nobori1): change_roof args (a JSON array) put before the frame in the same proposal.
@@ -343,6 +360,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showPlanAt(double elevation, const QString& name);
   // Opening `index` (1, 2, ... as in Modeler::openings) of a host.
   bool resizeOpening(const doc::ObjectId& host, int index, double width, double height);
+  bool slopeOpening(const doc::ObjectId& host, int index, double left, double right);  // docs/lanes/slopewin1.md
   // One opening to `offset` from the wall's left end and `sill` above its bottom; removing one.
   bool placeOpening(const doc::ObjectId& host, int index, double offset, double sill);
   bool removeOpening(const doc::ObjectId& host, int index);
@@ -351,6 +369,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   // docs/171: an opening's fitting registered as the fitting type `name` (and the opening given it).
   bool registerFittingType(const doc::ObjectId& host, int index, const QString& fitting, const QString& name);
   // A build-up for the selected walls (or `id` alone when it is not selected); one undo step.
+  void tellLoads(const QString& note);  // lane guidefix1: what became of the loads entered when the build-up changed
   bool setWallTypeOfWalls(const doc::ObjectId& id, const std::string& type);
 
   // Imports a .3dm file; when it does not come through whole, asks before
@@ -392,10 +411,12 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showOverlayPanel();  // lane visual1: 表示 › 重ねて見せる
   void showTakeOffDialog();
   void showWallQuantityDialog();
+  void showWindLoadDialog();  // lane wind1 (WindLoadDialog.cpp): 令87条の風圧力
   void showWallBaysDialog();
   // Lane bearingwall (M-5): add_bearing_wall from the screen (BearingWallUi.cpp): previewed, then applied; a refusal is
   // told with its reasons and fixes. The dialog takes the selected wall or two columns.
   bool putBearingWall(const std::string& argsJson);
+  bool putBearingWalls(const std::string& listJson);  // lane guidefix1: several places, one undo step
   // Lane gui2 (docs/453 §2.3): remove_bearing_wall through the AI bridge (previewed, then one undo step).
   bool removeBearingWall(const std::string& id);
   void showBearingWallDialog();
@@ -409,6 +430,12 @@ class MainWindow : public QMainWindow, public ToolHost {
   // Lane fix1 (docs/lanes/fix1.md): 木造 › 直し案（構造の NG）... (StructureFixesUi.cpp): propose_structure_fixes, ticked ones
   // tried on a copy, shown in blue (propose), applied as one undo step.
   void showStructureFixesDialog();
+  void clearSiteFitLight(bool always = true);  // false: only when the selection or the model is another than when it was lit
+  std::vector<doc::ObjectId> siteFitLitFor_;
+  std::uint64_t siteFitLitAt_ = 0;
+  bool siteFitLit_ = false;  // what is lit at the place shown; put out by the next selection, edit or answer
+  void showSiteFitPlace(const std::string& key);   // 「その場所を見る」
+  void previewSiteFitFix(const std::string& key);  // lane sitefix1b (SiteFitFixUi.cpp): 工程 3 の「直す...」
   void editMaterialDialog(const std::string& id);  // "" = new material
   void startSession();
   void clearRecovery();
@@ -437,7 +464,12 @@ class MainWindow : public QMainWindow, public ToolHost {
   // docs/367 (U1): the structural and material inputs the permit drawings use (tabs: 0 使用構造材料, 1 内装材の区分,
   // 2 基礎・地盤, 3 構造の仕様, 4 金物の製品, 5 防火の仕様 (docs/lanes/fire.md)), each tab changed one undo step.
   void showStructureInputsDialog(int tab = 0);
+  // docs/lanes/uxreview2.md: the window a missing input is typed in (InputLinks.h's targets), opened over the one that names it.
+  // The words why it could not be opened, else empty. "frame" is not opened here: the asking window closes first.
+  QString openInputPlace(const QString& target);
+  void showMemberCheckDialog();  // docs/lanes/member1.md
   void showBasementDialog();  // A4-4 (BasementDialog.cpp)
+  void showGroundStressDialog();  // lane ground2 (GroundStressDialog.cpp)
   void showSiteOrdinanceDialog(const QString& part = {});  // docs/lanes/region2.md (SiteOrdinanceDialog.cpp)
   void showPermitChangesDialog();  // lane change1 (PermitChangesDialog.cpp)
   void showDistrictPlanDialog(const QString& part = {});   // lane district (DistrictPlanDialog.cpp)
@@ -549,6 +581,17 @@ class MainWindow : public QMainWindow, public ToolHost {
   QLabel* contextLabel_ = nullptr;
   QLineEdit* measurement_ = nullptr;
   bool userTyping_ = false;
+  // Lane modeltools1 (docs/lanes/modeltools1.md): the number being typed, by the cursor; what is being drawn taken back a
+  // point (Ctrl+Z), or dropped whole; the menu of a right click while drawing.
+  void showTyped();
+  void showUndoState();
+  bool drawingShown_ = false;  // the undo action speaks of the drawing under way
+  bool takeBackInput();
+  void dropInput();
+  QMenu* buildDrawingMenu();
+  // What the box showed when it was last written by the program (or its value was used): another text there was put in by
+  // a person or the AI (ui_set), also when no key was pressed.
+  QString shownValue_;
 
   std::unique_ptr<SelectTool> selectTool_;
   std::unique_ptr<LineTool> lineTool_;
@@ -573,6 +616,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   std::unique_ptr<SlabTool> slabTool_;
   std::unique_ptr<OpeningTool> openingTool_;
   std::unique_ptr<DoorSwingTool> doorSwingTool_;  // docs/188
+  SourceMemory* sources_ = nullptr;  // lane trialwalk2: the papers named since the file was opened (a child of this window)
   doc::Modeler::Clipboard clipboard_;
   // An opening copied with Ctrl+C (docs/126): Ctrl+V pastes it into a wall where clicked.
   std::optional<PasteTool::CopiedOpening> copiedOpening_;
@@ -598,6 +642,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   std::unique_ptr<RoomTool> roomTool_;
   std::unique_ptr<DeviceTool> deviceTool_;  // docs/367
   std::unique_ptr<FixtureTool> fixtureTool_;  // docs/lanes/fixtures.md
+  std::unique_ptr<class FurnishingTool> furnishingTool_;  // docs/lanes/furniture1.md
   std::unique_ptr<class FenceTool> fenceTool_;  // lane smallfix6 (FenceTool.h)
   std::unique_ptr<class PipeRunTool> pipeRunTool_;  // lane mep1 段 2 (PipeRunTool.h)
   std::unique_ptr<class PileTool> pileTool_;  // lane pile3 (PileTool.h)
@@ -624,6 +669,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   std::vector<ElementRef> elements_;
   QString currentPath_;
   QString lastError_;
+  QElapsedTimer errorShown_;  // docs/lanes/uxreview1.md: the error in the status bar, since when
   // Lane nobori2: the construction overrides (the 登り梁's mark letters) the timber frame dialog changed, set in the
   // same proposal as the frame (one undo step); empty: none.
   std::string frameOverrides_;
@@ -646,11 +692,14 @@ class MainWindow : public QMainWindow, public ToolHost {
     std::string state;  // pending / applied / rejected / failed
     std::string error;
     std::string changesJson;  // the change set shown to the user
+    bool byPerson = false;    // docs/lanes/uxreview1.md: from a window of the program, not the AI
   };
   std::optional<Proposal> proposal_;
   QWidget* proposalBar_ = nullptr;
   Handle(geom::CancellableProgress) progress_;
   QLabel* proposalLabel_ = nullptr;
+  QString transient_, beforeTransient_;  // lane guidefix1: a passing word, and what it stands in front of
+  bool personAsks_ = false;  // docs/lanes/uxreview1.md: a window of the program proposes (not the AI): the words say so
   QListWidget* tagList_ = nullptr;
   QAction* sectionVisibleAction_ = nullptr;
   QAction* sectionPlanesAction_ = nullptr;

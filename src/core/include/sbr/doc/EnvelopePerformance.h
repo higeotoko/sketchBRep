@@ -63,6 +63,7 @@ struct EnvelopePerformance {
   std::vector<EnvelopeHeatRow> rows;  // the larger heat loss first (not evaluated last)
   std::vector<std::string> cautions;  // what the reference calculation leaves out or decides
   std::vector<std::string> shortCautions;  // the same in short (the table)
+  std::vector<std::string> leftOut;   // lane lawsafe1 E3: of the envelope but not among the rows, with what to do
   std::vector<std::string> sources;   // the versions of the coefficients' tables (must be shown with the result)
 };
 

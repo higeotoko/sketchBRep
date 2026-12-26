@@ -15,12 +15,15 @@ namespace sbr::draw {
 
 // Words smaller than this on paper (mm) are pointed at.
 constexpr double kSmallestTextMm = 1.8;
+// A leader's tip this far (mm on paper) from every line drawn points at nothing.
+constexpr double kLeaderReachMm = 1.0;
 
 struct SheetFinding {
   // text_on_text (words on other words), line_through_text (a line through the words; `other`
   // names the kind of line), off_paper (words beyond the paper), tiny_text (smaller than
   // kSmallestTextMm), off_frame (words beyond the sheet's frame, docs/257), does_not_fit (the
-  // sheet's own note that the drawing does not fit its paper, docs/257).
+  // sheet's own note that the drawing does not fit its paper, docs/257), leader_off_target (lane drawpolish1: a leader's tip
+  // more than kLeaderReachMm from every drawn line and in no small symbol: it points at nothing).
   std::string kind;
   std::string text, other;
   gp_Pnt2d at;          // the words' anchor on paper (mm from the lower left)
@@ -29,6 +32,9 @@ struct SheetFinding {
 
 // At most `limit` findings, in the order above (per kind).
 std::vector<SheetFinding> checkSheet(const Sheet& sheet, std::size_t limit = 200);
+// Lane perf7: every finding of each sheet with asked[i] != 0 (the others empty), in the sheets' order; several sheets at once
+// (drawingThreads): a sheet is only read, and nothing is shared.
+std::vector<std::vector<SheetFinding>> checkSheets(const std::vector<Sheet>& sheets, const std::vector<char>& asked);
 const char* penName(Pen pen);
 
 // Whether a proposed text item has 'gap' of paper space around it, clear of text and lines.

@@ -40,6 +40,9 @@ struct SketchPlane {
 // `height` along yDir. Negative values flip the direction. The resulting face
 // normal is always plane.normal.
 Result<TopoDS_Face> makeRectangleFace(const SketchPlane& plane, double width, double height);
+// Lane slopewin1: the same with its far edge (at `height`) not level: shorter by `dropStart` at u = 0 and by `dropEnd` at
+// u = width (0 to |height|). A trapezoid, or a triangle where one end has no height left.
+Result<TopoDS_Face> makeRakedRectangleFace(const SketchPlane& plane, double width, double height, double dropStart, double dropEnd);
 
 // Circle centred at plane.origin; face normal = plane.normal.
 Result<TopoDS_Face> makeCircleFace(const SketchPlane& plane, double radius);

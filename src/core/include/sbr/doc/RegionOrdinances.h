@@ -75,6 +75,7 @@ struct SiteCorner {
   bool buildingKnown = false;     // there was a building plan to compare with
 };
 std::vector<SiteCorner> siteCorners(const Document& document);
+std::vector<SiteCorner> siteCorners(const Document& document, const Region& region);  // with that region's corner rule
 
 // Stage 1's rows: 路地状敷地, がけ, 角敷地の隅切り (the building ordinance) and 防火の区域（法22条・新たな防火規制）.
 // Item names start with the words below (the panel finds them by these).
@@ -171,6 +172,12 @@ struct CliffRule {
 };
 CliffRule siteCliffRule(const Document& document);
 std::vector<PermitCheck> siteOrdinanceChecks(const Document& document);
+// docs/lanes/ordinance2.md: the 路地状・がけ・角敷地 rows alone, by a given region's building ordinance (a prefecture's
+// layer can be read before a municipality of it is in the data). In the data, beyond the forms above: "flag_lot":
+// {"large": {"floor_area_over_m2", "rows"}} (any structure); "cliff": {"by_text": true} (measured another way: the words
+// are shown, nothing judged) or {"none": true}; "corner_cut": "leg_m" (隅角をはさむ辺の長さ) for "base_m",
+// "either_road" (one narrow road is enough), "other_road_width_under_m"; no "clear_above_m": the whole height.
+std::vector<PermitCheck> buildingOrdinanceChecks(const Document& document, const Region& region);
 PermitCheck fireAreaCheck(const Document& document);
 // docs/lanes/kanto3.md: a 路地状 table's rows (JSON: [{length_up_to_m | length_under_m, width_m}, ...], 「以下」 or 「未満」):
 // the width a passage of the length needs (mm, 0: none) and the rows in words.
