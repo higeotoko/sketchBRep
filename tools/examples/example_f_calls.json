@@ -4121,7 +4121,7 @@
   "tool": "set_wall_calculation",
   "args": {
    "inputs": {
-    "height_m": 7.764,
+    "height_m": 7.735,
     "co_designated": false,
     "wind_coefficient_cm_m2": 50,
     "input_basis": "荷重・見付面積は 架空（通し確認用の例題F）",

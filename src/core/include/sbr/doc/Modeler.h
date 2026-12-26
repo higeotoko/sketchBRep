@@ -946,6 +946,11 @@ class Modeler {
   // Walls made by the wall tool whose line lies within the roof's outline (or on it) and that
   // start below its bearing height: what "fit the walls under this roof" means.
   std::vector<ObjectId> wallsUnderRoof(const ObjectId& roof) const;
+  // Lane houses6fix (docs/lanes/houses6fix.md): the floor of the storey a roof is of when it bears less than a metre over it (小屋裏
+  // 2 階): the height the walls start from that stand under most of the roof's outline (its sides against higher walls, and the walls
+  // under a higher roof, not counted). Nothing: the roof is not told by this (a 下屋 a little over the upper floor, or any roof a
+  // storey's height over its floor).
+  static std::optional<double> roofOwnFloor(const Document& document, const geom::RoofSpec& roof, const ObjectId& id = {});
   // docs/161: the sides of this roof outline (world coordinates; side i from corner i to i + 1)
   // that lie along a wall standing well above the roof's bearing height: where a lower roof
   // ends against the upper storey. What RoofSpec::wallSides is meant to hold.

@@ -8561,7 +8561,7 @@ struct Plan {
       // sheet is cut around their ends (checks.json panel_notch_opening). The notice's nails go on at its spacing past the
       // cut only when the cut is shorter than it (15 mm of board kept over and under, 慣行): told by each sheet
       // (panel_notch: the gap it leaves in the nails; "hole" when the cut is inside the sheet), judged by the wall quantity.
-      struct Cut { double s0, s1, z0, z1; std::string key; };
+      struct Cut { double s0, s1, z0, z1; std::string key; std::optional<double> edgeGap = std::nullopt; };
       std::vector<Cut> cutsBy;
       for (const auto& p : pieces) {
         if (!p.hardware.empty() || (p.role != "lintel" && p.role != "window_sill") || std::abs(p.from.Z() - p.to.Z()) > 1e-6) continue;
@@ -8574,7 +8574,9 @@ struct Plan {
       }
       // Lane houses6a: the roof's own members that come into the wall through the sheets, level or sloping, square or not
       // (checks.json panel_notch_roof): cut the same, by where each is within the sheets' thickness.
-      static const std::set<std::string> roofIn = {"ridge", "hip_rafter", "valley_rafter", "purlin", "sloped_beam", "eave_arm", "blocking"};
+      // Lane houses6fix: and the 火打 at a corner, let through askew by the check (panel_notch) but not told on the sheet: the wall
+      // was counted with nothing said of the nails there.
+      static const std::set<std::string> roofIn = {"ridge", "hip_rafter", "valley_rafter", "purlin", "sloped_beam", "eave_arm", "blocking", "horizontal_brace"};
       for (const auto& p : pieces) {
         if (!p.hardware.empty() || !roofIn.count(p.role)) continue;
         const double c0 = acrossOf(p.from), c1 = acrossOf(p.to), run = std::hypot(p.to.X() - p.from.X(), p.to.Y() - p.from.Y());
@@ -8589,7 +8591,21 @@ struct Plan {
         const auto z = [&](double at) { return p.from.Z() + (p.to.Z() - p.from.Z()) * at + (p.anchorUp == 1 ? 0 : high / 2); };
         const double s0 = std::min(s(ta), s(tb)) - w, s1 = std::max(s(ta), s(tb)) + w;
         const double z1 = std::min(topZ, std::max(z(ta), z(tb))), z0 = std::max(bottom, std::min(z(ta), z(tb)) - high);
-        if (s1 > lo + 1 && s0 < hi - 1 && z1 - z0 > 0.5) cutsBy.push_back({s0, s1, z0, z1, p.key});
+        if (s1 <= lo + 1 || s0 >= hi - 1 || z1 - z0 <= 0.5) continue;
+        cutsBy.push_back({s0, s1, z0, z1, p.key});
+        // Lane houses6fix: a 火打 comes in at the 横架材 the sheet's top or foot is nailed to: a notch in that edge, not a hole. The
+        // edge's nails go on past it, 15 mm clear, where the 横架材 has 15 mm of wood left there too; else its width is without nails.
+        if (p.role != "horizontal_brace" || (z1 < topZ - 0.5 && z0 > bottom + 0.5)) continue;
+        double gap = s1 - s0 + 30;
+        for (const auto& b : pieces) {
+          if (!onLine(b) || !beams.count(b.role) || std::abs(b.from.Z() - b.to.Z()) > 1e-6) continue;
+          if (std::min(alongOf(b.from), alongOf(b.to)) > s0 || std::max(alongOf(b.from), alongOf(b.to)) < s1) continue;
+          const auto [b0, b1] = zRange(b);
+          const double edge = z1 >= topZ - 0.5 ? topZ : bottom;  // the 横架材 that edge is nailed to
+          if (b0 > edge + 0.5 || b1 < edge - 0.5) continue;
+          if (z1 >= topZ - 0.5 ? z0 - b0 >= 30 : b1 - z1 >= 30) gap = 30;
+        }
+        cutsBy.back().edgeGap = gap;
       }
       // The sheets.
       for (std::size_t r = 0; r + 1 < rows.size(); ++r)
@@ -8617,9 +8633,11 @@ struct Plan {
           bool hole = false;
           for (const auto& c : cutsBy) {
             if (c.s1 <= cols[k] + 1 || c.s0 >= cols[k + 1] - 1 || c.z1 <= rows[r] + 0.5 || c.z0 >= rows[r + 1] - 0.5) continue;
-            hole |= c.s0 > cols[k] + 1 && c.s1 < cols[k + 1] - 1;
-            gap = std::max(gap, c.z1 - c.z0 + 30);
-            note["notches"].push_back({{"sheet", key}, {"around", c.key}, {"gap_mm", std::round(c.z1 - c.z0 + 30)}});
+            const bool within = c.s0 > cols[k] + 1 && c.s1 < cols[k + 1] - 1;
+            hole |= within && !c.edgeGap;
+            const double open = c.edgeGap ? std::max(*c.edgeGap, within ? 0.0 : c.z1 - c.z0 + 30) : c.z1 - c.z0 + 30;
+            gap = std::max(gap, open);
+            note["notches"].push_back({{"sheet", key}, {"around", c.key}, {"gap_mm", std::round(open)}});
           }
           if ((cornerLow && k == 0) || (cornerHigh && k + 2 == cols.size())) sheet.attributes["panel_corner"] = "true";  // lane refbuild4
           if (gap > 0) sheet.attributes["panel_notch"] = hole ? "hole" : keyNumber(std::round(gap));

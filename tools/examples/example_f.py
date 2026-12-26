@@ -536,7 +536,7 @@ def build(path: str) -> list[dict]:
     # 下屋を平屋として見た時の重さ（屋根・天井・壁の上半分）を、壁量の画面の「下屋の重さ kN」と同じに入れる（架空：1.2 kN/m²）。
     floors[0]["lean_to_weight_kn"] = round(round((W1 - W2) * D / 1e6, 2) * 1.2, 1)
     c += [
-        call("set_wall_calculation", {"inputs": {"height_m": 7.764, "co_designated": False, "wind_coefficient_cm_m2": 50,
+        call("set_wall_calculation", {"inputs": {"height_m": 7.735, "co_designated": False, "wind_coefficient_cm_m2": 50,
                                                  "input_basis": "荷重・見付面積は " + F, "floors": floors,
                                                  "walls": wall_rows()}}),
         # docs/lanes/smallfix3.md：布基礎の内側に防湿コンクリート（土間）60。基礎の画面の「防湿コンクリート（土間）の厚さ」と

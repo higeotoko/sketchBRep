@@ -1221,10 +1221,10 @@ static Result<std::string> checkWallQuantityMade(const doc::Document& d, const s
             const double edge = spec.value("edge_spacing_mm", 0.0);
             const double gap = cut->second == "hole" ? 0 : std::atof(cut->second.c_str());
             if (gap > 0 && edge > 0 && gap <= edge + 0.5) {
-              wall.result["panel_notches"] = "直交する壁のまぐさ・窓台や小屋組の材の所を欠き込んだ板があります。くぎは欠き込みの上下 15 mm にも打ち、外周の間隔を守ります";
+              wall.result["panel_notches"] = "直交する壁のまぐさ・窓台や小屋組の材・火打の所を欠き込んだ板があります。くぎは欠き込みの縁から 15 mm の所にも打ち、外周の間隔を守ります";
               continue;
             }
-            const std::string why = std::string(face2 ? "反対の面の" : "") + "面材に、直交する壁のまぐさ・窓台や小屋組の材が当たる所の" +
+            const std::string why = std::string(face2 ? "反対の面の" : "") + "面材に、直交する壁のまぐさ・窓台や小屋組の材・火打が当たる所の" +
                 (cut->second == "hole" ? "穴があります（板の途中。告示1100号に穴の決まりは無い）"
                                        : "欠き込みがあり、くぎが " + cut->second + " mm あいて、外周の間隔 " + std::to_string(std::lround(edge)) +
                                              " mm 以下を守れません（告示1100号 別表第二(ろ)欄）") +

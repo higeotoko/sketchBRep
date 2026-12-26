@@ -31,6 +31,9 @@ struct UnderfloorReach {
   // The 人通口 (their places given by a person) round a place dug down whose hole, at the usual height, comes out beside or over
   // the floor let down there, in whole or in part: not the height it was given, so shut here.
   int overLowered = 0;
+  // Lane houses6fix: the 人通口 a 防湿コンクリート laid higher (damp_proof_top_z) leaves too low: shut here. Making the foundation again
+  // as it is leaves them so.
+  int overFill = 0;
 };
 UnderfloorReach underfloorReach(const Document& document);
 // The parts nobody gets into: those without a 床下点検口; with none in the house, all but the largest one not dug.

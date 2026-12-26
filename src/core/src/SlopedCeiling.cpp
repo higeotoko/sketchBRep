@@ -195,7 +195,13 @@ std::optional<SlopedCeiling> slopedCeiling(const Document& document, const RoomI
   const std::vector<construction::RoofFit> roofs = construction::roofsToFit(document, gp_Trsf());
   std::vector<Plane> planes;
   for (const auto& roof : roofs) {
-    if (roof.bearing <= out.floorZ + 1000.0 || roof.bearing >= ceilingOfStorey + 1000.0) continue;
+    // Lane houses6fix: a 小屋裏 storey's roof bears less than a metre over its own floor: that storey's rooms' (their ceiling), not
+    // the storey's below, whose ceiling went up through the floor.
+    std::optional<double> own;
+    if (const auto spec = Modeler::roofSpecIn(document, roof.id)) own = Modeler::roofOwnFloor(document, *spec, roof.id);
+    if (own && *own > out.floorZ + 1800.0) continue;
+    const bool attic = own && std::abs(*own - room.at.Z()) < 300.0;
+    if ((!attic && roof.bearing <= out.floorZ + 1000.0) || roof.bearing >= ceilingOfStorey + 1000.0) continue;
     for (const auto& plane : roof.planes) planes.push_back({&roof, &plane, beamDrop(document, plane), plane.z(cx, cy)});
   }
   std::sort(planes.begin(), planes.end(), [](const Plane& x, const Plane& y) { return x.zAt < y.zAt; });

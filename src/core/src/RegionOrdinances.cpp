@@ -1410,12 +1410,33 @@ PermitCheck energyZoneCheck(const Document& document) {
   return {kEnergyZoneItem, "参考値内", data + "\n入れた地域の区分（" + std::to_string(given) + " 地域）と合っています。", {}, false};
 }
 
+// Lane houses6fix: which calculations have the snow in them. The wall quantity has it where a person ticked lw_options.snow, on
+// the storeys whose weight comes from the model (lane lw1): it was said to have none there too.
+std::string snowUsedWords(const Document& document) {
+  const json wall = json::parse(document.settings().wallCalculation, nullptr, false);
+  std::string in, out;
+  if (wall.is_object() && wall.contains("lw_options") && wall.at("lw_options").is_object() && wall.at("lw_options").value("snow", false) &&
+      wall.contains("floors") && wall.at("floors").is_array())
+    for (const json& f : wall.at("floors")) {
+      if (!f.is_object()) continue;
+      const auto given = [&](const char* key) { return f.contains(key) && f.at(key).is_number(); };
+      const std::string id = f.contains("id") ? (f.at("id").is_string() ? f.at("id").get<std::string>() : f.at("id").dump()) : std::string();
+      const std::string name = f.contains("name") && f.at("name").is_string() ? f.at("name").get<std::string>() : id;
+      std::string& list = given("snow_kn") && !given("weight_kn") && !given("lw_cm_m2") ? in : out;
+      list += (list.empty() ? "" : "・") + name;
+    }
+  if (in.empty()) return "\n積雪荷重を入れる計算は「部材の検定」（member_checks）だけです。壁量計算・横架材の検討（固定＋積載）・基礎の検討には入っていません。";
+  return "\n積雪荷重を入れる計算は「部材の検定」（member_checks）と、壁量計算（地震力の重さに積雪荷重を足す選び方：法ではない（安全側の選び方）" +
+         (out.empty() ? std::string() : "。" + in + " だけ。" + out + " は、重さか Lw が入力の値か、積雪荷重が未入力なので入りません") +
+         "）です。横架材の検討（固定＋積載）・基礎の検討には入っていません。";
+}
+
 // docs/lanes/regionhiro.md: the 垂直積雪量 of the region's 細則 (a number, or a formula of the site's height).
 PermitCheck snowCheck(const Document& document) {
   const SiteSnow snow = siteSnow(document);
   // Lane houses6b (C-3): what is given for 部材の検定, against the region's; and which calculations have the snow in them.
   const SnowSetting given = snowSetting(document);
-  const std::string used = "\n積雪荷重を入れる計算は「部材の検定」（member_checks）だけです。壁量計算・横架材の検討（固定＋積載）・基礎の検討には入っていません。";
+  const std::string used = snowUsedWords(document);
   if (given.given) {
     const bool differs = snow.depthM > 0 && given.depthCm > 0 && std::abs(snow.depthM * 100 - given.depthCm) > 0.5;
     const bool open = given.region.empty() || (given.depthCm <= 0 && snow.depthM <= 0);
