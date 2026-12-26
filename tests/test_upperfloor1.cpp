@@ -160,12 +160,23 @@ TEST_F(UpperFloor1, TheBeamsGoDownWithTheFloor) {
   // The ceiling stays: the room is higher; the other rooms are as they were.
   EXPECT_NEAR(roomFinishOf(*m.document().find(wet)).ceilingHeight, 2350, 1e-6);
   EXPECT_NEAR(roomFinishOf(*m.document().find(hall)).ceilingHeight, 2400, 1e-6);
-  // The posts of the outer walls and of the room's outline keep their heights.
+  // The posts of the outer walls and of the room's outline stay where they stand; lane lowerfix1: with their heads as they were,
+  // or lower under the lowered beam that ends on them (they lay in it).
   const auto now2 = shapes();
   for (const auto& [key, b] : was)
     if (key.rfind("column/", 0) == 0) {
       ASSERT_TRUE(now2.count(key)) << key;
-      EXPECT_EQ(now2.at(key), b) << key;
+      auto as = now2.at(key);
+      EXPECT_LE(as[5], b[5]) << key;
+      if (as[5] < b[5]) {
+        const bool plate = key.size() > 5 && key.compare(key.size() - 5, 5, "/head") == 0;  // the mark at its head goes down whole
+        const long head = plate ? (as[2] + as[5]) / 2 : as[5];
+        if (plate) as[2] += b[5] - as[5];
+        const auto on = own("floor_beam");
+        EXPECT_TRUE(std::any_of(on.begin(), on.end(), [&](const Object* o) { return std::abs(box(*o)[2] - head) < 1; })) << key;
+      }
+      as[5] = b[5];
+      EXPECT_EQ(as, b) << key;
     }
   // Its own storey's plan says it, the other storey's does not.
   EXPECT_TRUE(has(words("second_floor"), "150")) << words("second_floor");

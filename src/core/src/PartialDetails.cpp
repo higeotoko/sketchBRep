@@ -2,6 +2,7 @@
 #include "sbr/doc/FoundationDeep.h"  // lane refbuild6
 #include "sbr/doc/DrawnOnce.h"  // lane housefix1
 #include "sbr/doc/PartialDetails.h"
+#include "sbr/doc/CeilingHeight.h"
 
 #include <algorithm>
 #include <array>
@@ -770,12 +771,12 @@ std::optional<PartialDetail> eave(const Details& d) {
     if (room) {
       const RoomFinish f = d.finishOf(*room);
       if (level && f.ceilingHeight > 0 && !f.slopedCeiling) {
-        const double v = m.vOf(level->elevation + f.floorOffset.value_or(0.0) + f.ceilingHeight);
+        const double v = m.vOf(ceilingUndersideZ(level->elevation, f.floorOffset, f.ceilingHeight));
         if (!outer.empty() && v > bottom + 10.0 && v < m.vOf(w->z1)) {
           bool body = false;
           for (const Object& o : d.document.objects()) body = body || (attr(o, "kind") == "ceiling" && attr(o, "room") == room->id);
           if (!body) view.items.push_back(lineOf(Pen::Visible, gp_Pnt2d(outer.back().second, v), gp_Pnt2d(inside, v)));
-          m.height(level->elevation + f.floorOffset.value_or(0.0) + f.ceilingHeight, "天井 CH=" + mm(f.ceilingHeight) + "（" + level->name + " から）");
+          m.height(ceilingUndersideZ(level->elevation, f.floorOffset, f.ceilingHeight), "天井 CH=" + mm(f.ceilingHeight) + "（" + level->name + " から）");
         }
       }
       t.rows.push_back({"天井（" + room->name + "）", orNot(f.ceiling)});

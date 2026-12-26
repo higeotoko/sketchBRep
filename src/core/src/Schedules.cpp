@@ -5,6 +5,7 @@
 #include "sbr/doc/FoundationDeepWork.h"  // docs/lanes/digdetail1.md
 #include "sbr/doc/HouseWords.h"  // lane housefix2
 #include "sbr/doc/PlanDetails.h"
+#include "sbr/doc/CeilingHeight.h"
 #include "KeptArguments.h"  // lane fuzz1
 #include "sbr/doc/Schedules.h"
 #include "sbr/doc/OpeningTop.h"  // docs/lanes/slopewin1.md
@@ -8477,7 +8478,7 @@ static AreaTable measureAreasMade(const Document& document, detail::AreaGeometry
         const AreaRow* storey = nullptr;
         for (const AreaRow& row : out.rows)
           if (row.enclosedKnown && row.level == r.level) storey = &row;
-        const double ceiling = r.ceilingHeight > 0.0 ? r.ceilingHeight : storey ? storey->ceiling : 0.0;
+        const double ceiling = r.ceilingHeight > 0.0 ? ceilingUndersideZ(0.0, r.floorOffset, r.ceilingHeight) : storey ? storey->ceiling : 0.0;
         if (!storey || !storey->basement || !storey->judgement.used || ceiling <= 0.0 ||
             storey->elevation + ceiling > storey->judgement.used->groundZ + 1000.0 + 1e-6) {
           notBasement.push_back(r.name);

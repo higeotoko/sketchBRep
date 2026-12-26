@@ -4967,7 +4967,7 @@ const std::vector<CommandDef>& commands() {
        "model, the frame, the foundation and the drawings, in one undo step (refused as a whole when a part fails). 'room': the "
        "room's id; a part of a room is parted first with divide_room (its area, ceiling height and finishes are then its own). "
        "'drop': mm under the storey's FL (positive). 'keep_ceiling' (default true: the ceiling stays where it is, the room's "
-       "ceiling height grows by the drop; false: the height given stays). 'step' (default true: the 上がり框 over the room line and "
+       "ceiling height grows by the drop; false: the height given stays, so the ceiling and its board go down with the floor). 'step' (default true: the 上がり框 over the room line and "
        "the upright boards round the drop), 'frame' / 'foundation' (default true: make them again). The floors made by create_slab "
        "are opened over the room and a floor like them is laid lower; the frame gets a 土台 round the room and, inside, 大引 on 床束 "
        "and thick boards of its own (inputs.low_floors); the foundation gets the stems under those 土台. 'dig' (default "
@@ -4987,20 +4987,24 @@ const std::vector<CommandDef>& commands() {
        "status 要確認 | 未評価, text}] (段差, 床束の高さ, 戸の所の段差...), problems, notes, text; with 'dig' also underfloor "
        "{passages_before, passages_after (人通口 made by themselves), passages_over_the_floor (given ones that come out beside or over the lowered floor), parts, hatches, unreached [{rooms, at, area_m2, dug, new}], text}: "
        "the underfloor nobody gets into, each to have a 床下点検口 (place_device floor_hatch). Call it again after the walls, the "
-       "frame or the foundation change. lowered_floors reads it back; restore_floor takes it away.",
+       "frame or the foundation change. 'on_modified' as generate_frame: with a part of the frame changed by hand it is refused (requires_decision) "
+       "until 'preserve' (those parts stay as they are). lowered_floors reads it back; restore_floor takes it away.",
        SCHEMA({"type": "object", "properties": {"room": {"type": "string"}, "drop": {"type": "number"},
                "keep_ceiling": {"type": "boolean"}, "step": {"type": "boolean"}, "frame": {"type": "boolean"},
                "foundation": {"type": "boolean"}, "dig": {"type": ["boolean", "number"]},
-               "method": {"type": "string", "enum": ["beams", "hung", "layers"]}}, "required": ["room"]}),
+               "method": {"type": "string", "enum": ["beams", "hung", "layers"]},
+               "on_modified": {"type": "string", "enum": ["ask", "preserve"]}}, "required": ["room"]}),
        [](doc::Modeler& m, const json& a) { return json::parse(must(doc::lowerFloor(m, a.dump()))); }},
       {"restore_floor",
        "docs/lanes/refbuild3.md: the lowered floor of 'room' (lower_floor) back at the storey's FL: its 床の高さ and ceiling height as "
-       "before, the floors closed, the frames and foundations made again without it. One undo step.",
-       SCHEMA({"type": "object", "properties": {"room": {"type": "string"}}, "required": ["room"]}),
+       "before, the floors closed, the frames and foundations made again without it. One undo step. A room that is gone while the frame still "
+       "has its lowered floor (lowered_floors: room_gone) is given by the same id. 'on_modified' as lower_floor.",
+       SCHEMA({"type": "object", "properties": {"room": {"type": "string"}, "on_modified": {"type": "string", "enum": ["ask", "preserve"]}}, "required": ["room"]}),
        [](doc::Modeler& m, const json& a) { return json::parse(must(doc::restoreFloor(m, a.dump()))); }},
       {"lowered_floors",
        "docs/lanes/refbuild3.md: the rooms whose timber floor was let down (lower_floor) as they are now: 'lowered_floors' [{room, name, "
-       "drop, dig (mm the foundation's bottom is lower there, 0 = not), top_z, outline, area_m2, floor, girders, posts, steps, checks [{item, status, text}], problems [text], method and misfits [text] of an upper room}] and "
+       "drop, dig (mm the foundation's bottom is lower there, 0 = not), top_z, outline, area_m2, floor, girders, posts, steps, checks [{item, status, text}], problems [text], method and misfits [text] of an upper room, room_gone (true: the room was "
+       "deleted, only the frame still has it; restore_floor with that id)}] and "
        "'not_shaped' [{room, name, text}]: rooms with a 床の高さ no shape is made for (an upper room not let down yet, a raised floor), whose "
        "floor is still drawn at the FL; with a foundation dug down also deep_work [{foundation, bars, earth}] (inputs of generate_foundation deep_work); text. The problems and what is 未評価 are also told by check_drawing_set (model, kind "
        "lowered_floor). Read only.",
@@ -8107,7 +8111,8 @@ const std::vector<CommandDef>& commands() {
        "lowest floor), the roof (the nearest 母屋・棟木・桁 takes the roof surface; the top ceiling the nearest 桁・小屋梁), the "
        "walls on its line, the balconies (their weight: set_seismic_inputs others.balcony), and the reactions of the posts and beams "
        "standing on it, through a 隅木・谷木 too (令84条・85条 through load_inputs; what the "
-       "table does not name is READ as the nearest row, 要確認). A load whose way is not read makes the beams there not_evaluated; the first "
+       "table does not name is READ as the nearest row, 要確認). A load whose way is not read makes the beams there not_evaluated (floor_balance {floor_m2, short_m2: on no beam, "
+       "both_ways_m2: counted twice, balanced} compares the floors' area with what the beams take); the first "
        "two assumptions say what within counts and what it does not. Bending M/Z and shear 1.5Q/A against 令89条's long-term 1.1F/3 "
        "(F: 告示第1452号 through beam_timber), deflection as 告示第1459号 for floor beams. beams[]: status within | over | "
        "not_evaluated (reason / missing names what to enter), storey, kind, section, spans, worst_span, fix (for over), text; "
@@ -10933,7 +10938,7 @@ const std::vector<CommandDef>& commands() {
        "Lane stepcrawl1: step_passage (a 人通口 in the wall of a foundation's step that is not made any more, or that a lowered floor's boards hang in). "
        "Lane examplefix2: hatch_over_framing (a floor_hatch over a 大引・土台・床束; the nearest free place in the text), fixture_before_door, "
        "drain_under_porch, hood_off_wall (no duct given), joint_under_post (a beam's joint at the foot of an upper post: generate_frame again). "
-       "Lane upperfloor1: lowered_floor_ceiling, _beam, _brace, _wall, _stair, _pipe (what a lowered floor of the second storey meets). "
+       "Lane upperfloor1: lowered_floor_ceiling, _beam, _column, _brace, _wall, _stair, _pipe (what a lowered floor of the second storey meets). "
        "'sheet': only that one (number such as A-15, "
        "1-based index, or name); 'limit' per sheet (default 50). 'purpose' (all / submit / keep / construction) as export_drawing_set. The vicinity map's picture is not fetched here. Lane drawcheck "
        "(docs/lanes/drawcheck.md): each finding has 'severity' (error / warning) and, for the kinds below, 'basis' (where the rule "

@@ -715,6 +715,31 @@ class Gui3 : public QObject {
     const auto low = doc::loweredFloorsIn(m.document());
     QCOMPARE(low.size(), std::size_t(1));
     QCOMPARE(low[0].method, std::string("beams"));
+    // Lane lowerfix1: the room deleted: the same window lists it, only to be put back.
+    ok("delete", {{"ids", {wet}}});
+    QCOMPARE(doc::loweredFloorsGone(m.document()).size(), std::size_t(1));
+    s.window.setSelection({});
+    bool listed = false;
+    QTimer::singleShot(200, &s.window, [&] {
+      auto* dialog = s.window.findChild<QDialog*>(QStringLiteral("lowerFloorDialog"));
+      if (!dialog) return;
+      auto* room = dialog->findChild<QComboBox*>(QStringLiteral("lowerFloorRoom"));
+      auto* back = dialog->findChild<QPushButton*>(QStringLiteral("lowerFloorRestore"));
+      auto* buttons = dialog->findChild<QDialogButtonBox*>();
+      const int at = room ? room->findData(QString::fromStdString(wet)) : -1;
+      if (at < 0 || !back || !buttons) return dialog->reject();
+      room->setCurrentIndex(at);
+      listed = back->isVisible() && back->isEnabled() && !buttons->button(QDialogButtonBox::Ok)->isEnabled() &&
+               room->currentText().contains(QStringLiteral("消えた室"));
+      if (!listed) return dialog->reject();
+      QTest::mouseClick(back, Qt::LeftButton);
+    });
+    action->trigger();
+    QVERIFY(listed);
+    QVERIFY2(s.window.lastError().isEmpty(), qPrintable(s.window.lastError()));
+    QVERIFY(doc::loweredFloorsGone(m.document()).empty());
+    ok("undo", nlohmann::json::object());
+    ok("undo", nlohmann::json::object());
     ok("undo", nlohmann::json::object());
     QVERIFY(doc::loweredFloorsIn(m.document()).empty());
   }

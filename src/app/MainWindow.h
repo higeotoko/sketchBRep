@@ -162,6 +162,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   void showEarthFloorDialog(const doc::ObjectId& room = {});
   void showLowerFloorDialog(const doc::ObjectId& room = {});  // docs/lanes/refbuild3.md
   void restoreFloorOf(const doc::ObjectId& room);
+  bool keepHandChanges(const std::string& error);  // lane lowerfix1
   // docs/lanes/porch.md: ポーチを付ける / 段を付ける (a wall and its door's number) or ポーチを直す (a porch's id).
   // docs/lanes/baywindow.md: 出窓にする (a wall and its window's number) or 出窓を直す (a bay window's id).
   void showBayWindowDialog(const doc::ObjectId& id = {}, int openingIndex = 0);
