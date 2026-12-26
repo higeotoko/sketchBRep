@@ -175,6 +175,11 @@ class UiFuzz1Gui : public QObject {
       const QString within = app::userMessage(QStringLiteral("トリムできませんでした: ") + QString::fromLatin1(raw));
       QVERIFY2(!within.contains(english) && within.startsWith(QStringLiteral("トリムできませんでした")), qPrintable(within));
     }
+    for (const char* raw : {"The selected edges are not connected: the path breaks off at (1000.0, 3000.0, 0.0) (1 of them lie apart from it); select one connected path",
+                            "Some sentence nobody translated yet, at (1000.0, 3000.0, 0.0)"}) {
+      const QString said = app::userMessage(QString::fromLatin1(raw));
+      QVERIFY2(said.contains(QStringLiteral("(1000.0, 3000.0, 0.0)")) && !said.contains(english), qPrintable(said));
+    }
     QVERIFY(app::userMessage(QStringLiteral("「my own wall type a」を消しました")).contains(QStringLiteral("my own wall type a")));
     QVERIFY(app::userMessage(QStringLiteral("保存できません: /home/a/my house of two storeys.sbr")).contains(QStringLiteral("my house of two storeys.sbr")));
     QVERIFY(app::kernelReason(QStringLiteral("BRep_API: command not done")).isEmpty());

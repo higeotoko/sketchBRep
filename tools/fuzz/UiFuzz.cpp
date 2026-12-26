@@ -323,6 +323,9 @@ QWidget* topWindow(app::MainWindow* w) {
 
 // A button that sends something out, or leaves the program for another: not pressed.
 bool leftOut(const QString& text) {
+  // SBR_FUZZ_NO_REAL=1: without リアル表示, 10-20 s a picture of a whole house where OpenGL is worked out by the processor.
+  static const bool noReal = qEnvironmentVariableIsSet("SBR_FUZZ_NO_REAL");
+  if (noReal && text.contains(QStringLiteral("リアル表示"))) return true;
   static const QRegularExpression no(QStringLiteral("送る|送信|に送|MCP|ChatGPT|ODA|SketchUp|国土地理院|地図を取|タイル|住所から|調べる（|ブラウザ|フォルダー?を開く|終了"));
   return no.match(text).hasMatch();
 }

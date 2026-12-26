@@ -18,6 +18,7 @@ const Entry kEntries[] = {
      "この階の上にレベルが無いので、壁の高さが決まりません。「壁の高さ」に mm で入れるか、レベル（軒高など）を足します"},
     // Lane uifuzz1
     {"Nothing to trim or extend: the object is not there", "相手の線がもうありません。線を選び直します"},
+    {"The selected edges are not connected: the path breaks off at", "選んだ線が途中で切れています。つながった 1 本の道筋になるように選び直します"},
     {"Shell failed: no room left inside for a hollow", "この厚みでは中が残りません。厚みを小さくします"},
     {"Shell failed", "この厚みでは中空にできません。厚みを小さくするか、開ける面を選び直します"},
     {"Fillet failed", "この半径では丸められません。半径を小さくするか、辺を選び直します"},
@@ -406,6 +407,10 @@ QString userMessage(const QString& text) {
     noteActivity(QStringLiteral("refused: ") + text);
     out = hasJapanese(plain) ? plain : cannotBeDone();
   }
+  // Where it is, said in the English left out: kept.
+  static const QRegularExpression place(QStringLiteral("\\(-?[0-9.]+, -?[0-9.]+(?:, -?[0-9.]+)?\\)"));
+  if (const auto at = place.match(text); at.hasMatch() && !out.contains(at.captured()))
+    out += QObject::tr("（場所 %1）").arg(at.captured());
   if (known || !hasJapanese(text)) {
     if (!out.contains(QObject::tr("モデルは変更されていません"))) {
       out += QObject::tr("（モデルは変更されていません）");
