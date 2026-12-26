@@ -62,7 +62,8 @@ class GuiUxReview1 : public QObject {
  private slots:
   void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
 
-  // A-1: the workflow's column hid itself and the properties (both "visible", neither with a pixel on the screen).
+  // A-1: the workflow's column hid itself and the properties (both "visible", neither with a pixel on the screen). Lane
+  // uilayout1: they are tabs of one column; each brought to the front is in sight.
   void workflowAndPropertiesAreBothInSight() {
     MainWindow window;
     QVERIFY(shown(window));
@@ -71,6 +72,8 @@ class GuiUxReview1 : public QObject {
     for (const char* name : {"propertiesDock", "permitWorkflowDock"}) {
       auto* dock = window.findChild<QDockWidget*>(QString::fromLatin1(name));
       QVERIFY(dock);
+      dock->raise();
+      QTest::qWait(80);
       QVERIFY2(!dock->visibleRegion().isEmpty(), name);
       QVERIFY2(dock->width() >= 250, qPrintable(QStringLiteral("%1 %2").arg(QString::fromLatin1(name)).arg(dock->width())));
       QVERIFY2(window.rect().contains(dock->geometry()), name);

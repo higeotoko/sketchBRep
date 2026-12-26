@@ -7,6 +7,7 @@
 
 #include <cmath>
 
+#include <QPushButton>
 #include <QCheckBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -44,6 +45,7 @@ void MainWindow::showSectionDrawingsDialog() {
     layout->addWidget(none);
   }
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("この断面を出す"));
   layout->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);

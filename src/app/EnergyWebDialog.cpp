@@ -27,6 +27,7 @@
 #include <memory>
 
 #include "EnergyWebClient.h"
+#include "DialogButtons.h"
 #include "MainWindow.h"
 #include "sbr/doc/EnergyWeb.h"
 #include "sbr/doc/EnvelopePerformance.h"
@@ -126,15 +127,12 @@ void MainWindow::showEnergyWebDialog() {
   where->setTextInteractionFlags(Qt::TextSelectableByMouse);
   layout->addWidget(where);
 
-  // the two ways, at the top where the eye goes first
-  auto* ways = new QHBoxLayout;
+  // the two ways, at the foot of the window (lane uilayout1)
   auto* send = new QPushButton(tr("Web プログラムで計算する（送る）…"));
   send->setObjectName(QStringLiteral("energyWebSend"));
   auto* write = new QPushButton(tr("XML を書き出す…"));
   write->setObjectName(QStringLiteral("energyWebExport"));
   write->setToolTip(tr("送らずに、同じ XML をファイルに保存します（記録・API が使えない時の道）"));
-  ways->addWidget(send);
-  ways->addWidget(write);
   // docs/lanes/energy5.md: the next step, the 一次エネ (it takes this window's result as its envelope's values)
   auto* next = new QPushButton(tr("次へ：一次エネの設備と計算…"));
   next->setObjectName(QStringLiteral("energyWebToHouse"));
@@ -143,9 +141,6 @@ void MainWindow::showEnergyWebDialog() {
     dialog.reject();
     QTimer::singleShot(0, this, [this] { showEnergyHouseDialog(); });
   });
-  ways->addWidget(next);
-  ways->addStretch(1);
-  layout->addLayout(ways);
 
   auto* rows = new QTableWidget;
   rows->setObjectName(QStringLiteral("energyWebRows"));
@@ -218,6 +213,8 @@ void MainWindow::showEnergyWebDialog() {
   credit->setFont(small);
   layout->addWidget(credit);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+  for (auto* b : {write, next, send}) buttons->addButton(b, QDialogButtonBox::ActionRole);
+  markOther(write), markOther(next), markMain(send);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   layout->addWidget(buttons);
 

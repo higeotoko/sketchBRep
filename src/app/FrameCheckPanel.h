@@ -8,10 +8,10 @@
 #include "sbr/Types.h"
 
 class QLabel;
-class QTableWidget;
 class QCheckBox;
 class QTimer;
 namespace sbr::app {
+class CheckTable;
 class MainWindow;
 class FrameCheckPanel : public PanelDock {
   Q_OBJECT
@@ -32,7 +32,7 @@ class FrameCheckPanel : public PanelDock {
   void populate();
   MainWindow* window_;
   QLabel* status_;
-  QTableWidget* table_;
+  CheckTable* table_;
   QCheckBox* issues_;
   QTimer* debounce_;
   QTimer* poll_;

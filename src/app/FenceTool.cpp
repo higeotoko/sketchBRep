@@ -33,7 +33,7 @@ QString FenceTool::startText() const {
 }
 
 QString FenceTool::finishedText(std::size_t) const {
-  return QObject::tr("塀の線を描きました。塀の画面で構造・高さを選び、OK で入ります（Ctrl+Z で戻せます）");
+  return QObject::tr("塀の線を描きました。塀の画面で構造・高さを選び、「塀を決める」で入ります（Ctrl+Z で戻せます）");
 }
 
 Result<std::size_t> FenceTool::commit(const std::vector<gp_Pnt>& points, bool closed) {

@@ -171,8 +171,11 @@ class Persona1b : public QObject {
     QTest::qWait(100);
     auto* workflow = window.findChild<QDockWidget*>(QStringLiteral("permitWorkflowDock"));
     QVERIFY(workflow && workflow->isVisible());
-    QVERIFY(window.tabifiedDockWidgets(properties).indexOf(workflow) < 0);
-    // A column beside the properties: they keep their height (it was cut to a few rows when stacked).
+    // Lane uilayout1: a tab of the same column (it was a column beside, which took the model's room). The height is kept (it
+    // was cut to a few rows when stacked).
+    QVERIFY(window.tabifiedDockWidgets(properties).contains(workflow));
+    properties->raise();
+    QTest::qWait(60);
     QVERIFY2(properties->height() >= before * 9 / 10, qPrintable(QStringLiteral("%1 -> %2").arg(before).arg(properties->height())));
     QVERIFY(area.contains(window.frameGeometry()));
   }

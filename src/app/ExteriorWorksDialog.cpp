@@ -260,6 +260,7 @@ void MainWindow::showExteriorWorksDialog() {
   message->setWordWrap(true);
   layout->addWidget(message);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("外構を決める"));
   layout->addWidget(buttons);
 
   // The list, by the marks the drawing gives; a row that is not right yet says what is wrong in place of its size.

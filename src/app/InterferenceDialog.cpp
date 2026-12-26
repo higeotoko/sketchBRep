@@ -1,5 +1,6 @@
 // Lane smalltools (docs/lanes/smalltools.md): see InterferenceDialog.h.
 #include "InterferenceDialog.h"
+#include "DialogButtons.h"
 
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRep_Builder.hxx>
@@ -88,6 +89,7 @@ InterferenceDialog::InterferenceDialog(MainWindow* window)
   auto* selected = buttons->addButton(tr("選んだ物で調べる"), QDialogButtonBox::ActionRole);
   selected->setObjectName(QStringLiteral("interferenceCheckSelection"));
   auto* whole = buttons->addButton(tr("モデル全体で調べる"), QDialogButtonBox::ActionRole);
+  markMain(selected), markMain(whole);
   whole->setObjectName(QStringLiteral("interferenceCheckModel"));
   layout->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);

@@ -21,6 +21,7 @@
 #include "MainWindow.h"
 #include "NumberFields.h"
 #include "PanelDock.h"
+#include "RightColumn.h"
 #include "PropertiesPanel.h"
 #include "Viewport.h"
 #include "sbr/doc/DrawingStyle.h"
@@ -220,8 +221,7 @@ void MainWindow::showHouseDevicesPanel() {
   buttons->addStretch(1);
   layout->addLayout(buttons);
   dock->setWidget(panel);
-  addDockWidget(Qt::RightDockWidgetArea, dock);
-  dock->setFloating(false);
+  rightColumn_->add(dock, tr("器具の案"), 80, RightColumn::Role::Work);  // lane uilayout1
   const auto outline = [this, proposals, table, apply] {
     std::vector<doc::RoomDeviceRow> rows;
     int chosen = 0;
@@ -260,10 +260,7 @@ void MainWindow::showHouseDevicesPanel() {
     if (!visible && dock->isHidden()) viewport_->clearPreview();
   });
   outline();
-  dock->show();
-  dock->raise();
-  resizeDocks({dock}, {460}, Qt::Vertical);
-  resizeDocks({dock}, {460}, Qt::Horizontal);
+  rightColumn_->open(dock);
   setStatus(tr("%1 室の案を図に重ねました（まだ置いていません）。右のパネルで選んで「案として置く」").arg(proposals->size()));
 }
 
@@ -359,8 +356,7 @@ void MainWindow::showRoomDevicesPanel(const doc::RoomDeviceProposal& proposal) {
   buttons->addStretch(1);
   layout->addLayout(buttons);
   dock->setWidget(panel);
-  addDockWidget(Qt::RightDockWidgetArea, dock);
-  dock->setFloating(false);
+  rightColumn_->add(dock, tr("器具の案"), 80, RightColumn::Role::Work);  // lane uilayout1
 
   const auto outline = [this, shown, apply] {
     viewport_->setPreview(LightTool::outlineOf(shown->proposal.rows), false, true);
@@ -426,10 +422,7 @@ void MainWindow::showRoomDevicesPanel(const doc::RoomDeviceProposal& proposal) {
     if (!visible && dock->isHidden()) viewport_->clearPreview();
   });
   outline();
-  dock->show();
-  dock->raise();
-  resizeDocks({dock}, {460}, Qt::Vertical);  // most rows seen at once, and their 目安
-  resizeDocks({dock}, {560}, Qt::Horizontal);
+  rightColumn_->open(dock);
   setStatus(proposal.rows.empty() ? tr("%1：案はありません").arg(QString::fromStdString(proposal.name))
                                   : tr("%1 の案を図に重ねました（まだ置いていません）。右のパネルで選んで「置く」").arg(QString::fromStdString(proposal.name)));
 }

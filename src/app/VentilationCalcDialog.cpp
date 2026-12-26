@@ -252,7 +252,7 @@ void MainWindow::showVentilationCalcDialog(const doc::ObjectId& room) {
       text += tr("%1. %2：%3　%4\n").arg(i + 1).arg(QString::fromStdString(calc.fans[i].name), QString::fromStdString(r.state),
                                          QString::fromStdString(r.text));
     }
-    result->setPlainText(text.isEmpty() ? tr("送風機がありません。OK で計算の入力を消します。")
+    result->setPlainText(text.isEmpty() ? tr("送風機がありません。「計算を入れる」で計算の入力を消します。")
                                         : text + tr("足りる／不足 は入力の値の比べで、適否の判定ではありません。"
                                                     "居室の必要有効換気量の合計との比べは、計算書（表の窓の「換気能力」）と申請図の工程 3 に出ます。"));
   };
@@ -280,6 +280,7 @@ void MainWindow::showVentilationCalcDialog(const doc::ObjectId& room) {
   show();
 
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("計算を入れる"));
   layout->addWidget(buttons);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {

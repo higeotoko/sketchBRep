@@ -47,6 +47,7 @@ class HelpWindow;
 class DrawingDialog;  // lane layout
 class FrameCheckPanel;
 class StructureDiagnosticsPanel;
+class RightColumn;
 class OverlayPanel;  // lane visual1
 
 class MainWindow : public QMainWindow, public ToolHost {
@@ -565,6 +566,7 @@ class MainWindow : public QMainWindow, public ToolHost {
   PropertiesPanel* panel_ = nullptr;
   MaterialsPanel* materialsPanel_ = nullptr;
   QDockWidget* materialsDock_ = nullptr;
+  RightColumn* rightColumn_ = nullptr;  // lane uilayout1
   QTimer* autosaveTimer_ = nullptr;
   std::unique_ptr<QLockFile> sessionLock_;
   QString recoveryFile_;

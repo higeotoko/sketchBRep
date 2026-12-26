@@ -1,6 +1,7 @@
 // Lane refcompare5: see JoinerySpecDialog.h.
 #include "JoinerySpecDialog.h"
 
+#include <QPushButton>
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDialog>
@@ -79,6 +80,7 @@ QString askJoinerySpec(QWidget* parent, doc::Modeler& modeler, const std::vector
   field(tr("備考"), "joineryNote", tr("例：アンダーカット 10、採光窓付き"), &doc::OpeningRow::joineryNote, &doc::JoineryChange::note);
   layout->addLayout(form);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  buttons->button(QDialogButtonBox::Ok)->setText(QObject::tr("材質・金物を決める"));
   layout->addWidget(buttons);
   QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   bool changed = false;

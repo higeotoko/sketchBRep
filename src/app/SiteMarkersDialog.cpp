@@ -79,12 +79,13 @@ void MainWindow::showSiteMarkersDialog() {
   source->setPlaceholderText(tr("例：確定測量図"));
   form->addRow(tr("確認資料"), source);
   layout->addLayout(form);
-  auto* message = new QLabel(boundary.unmatched > 0 ? tr("前に入れた %1 点は、今の敷地境界の点に無いので出していません。OK で消えます。").arg(boundary.unmatched)
+  auto* message = new QLabel(boundary.unmatched > 0 ? tr("前に入れた %1 点は、今の敷地境界の点に無いので出していません。「杭の種類を決める」で消えます。").arg(boundary.unmatched)
                                                     : QString());
   message->setObjectName(QStringLiteral("siteMarkersMessage"));
   message->setWordWrap(true);
   layout->addWidget(message);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("杭の種類を決める"));
   buttons->button(QDialogButtonBox::Ok)->setEnabled(count > 0);
   fill->setEnabled(count > 0);
   layout->addWidget(buttons);

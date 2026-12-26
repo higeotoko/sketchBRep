@@ -91,6 +91,7 @@ void MainWindow::showDrawingPenDialog() {
   error->setStyleSheet(QStringLiteral("color: #b00020"));
   layout->addWidget(error);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  buttons->button(QDialogButtonBox::Ok)->setText(tr("この設定にする"));
   auto* reset = buttons->addButton(tr("既定に戻す"), QDialogButtonBox::ResetRole);
   reset->setObjectName(QStringLiteral("drawingPenDefault"));
   layout->addWidget(buttons);

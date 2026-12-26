@@ -1,5 +1,6 @@
 // Lane f6 (docs/lanes/f6.md): the paper's layout finished by hand, on the screen (SheetLayoutDialog.h).
 #include "SheetLayoutDialog.h"
+#include "DialogButtons.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -206,7 +207,9 @@ class Canvas : public QWidget {
   }
   QPointF origin() const {
     if (!sheet) return QPointF();
-    return QPointF((width() - sheet->paperWidth * k()) / 2, (height() - sheet->paperHeight * k()) / 2) + pan_;
+    // Lane uilayout1: at the left, always: the panel that comes and goes at the right lies on the empty part first, and the
+    // paper stays where it is.
+    return QPointF(std::min(8.0, (width() - sheet->paperWidth * k()) / 2), (height() - sheet->paperHeight * k()) / 2) + pan_;
   }
   QPointF toWidget(const QPointF& paper) const {
     const QPointF o = origin();
@@ -424,7 +427,10 @@ class Canvas : public QWidget {
       }
     }
   }
-  void resizeEvent(QResizeEvent*) override { picture_ = QPixmap(); }
+  void resizeEvent(QResizeEvent*) override {
+    picture_ = QPixmap();
+    if (onLayout) onLayout();
+  }
 
   void mousePressEvent(QMouseEvent* e) override {
     setFocus();
@@ -494,7 +500,10 @@ class Canvas : public QWidget {
     }
     if (!dragKey_.empty()) {
       dragBy_ = toPaper(e->position()) - dragFrom_;
-      dragging_ = dragging_ || std::hypot(dragBy_.x(), dragBy_.y()) * k() > 3.0;
+      if (!dragging_ && std::hypot(dragBy_.x(), dragBy_.y()) * k() > 3.0) {
+        dragging_ = true;
+        if (onLayout) onLayout();  // the panel out of the way of the word carried
+      }
       update();
       return;
     }
@@ -521,6 +530,8 @@ class Canvas : public QWidget {
     if (e->button() != Qt::LeftButton || dragKey_.empty()) return;
     const std::string key = std::exchange(dragKey_, std::string());
     setCursor(Qt::OpenHandCursor);
+    const bool carried = std::exchange(dragging_, false);
+    if (onLayout) onLayout();
     if (kneeDrag_) {
       kneeDrag_ = false;
       const Bent was = bentOf(key);
@@ -530,11 +541,10 @@ class Canvas : public QWidget {
       update();
       return;
     }
-    if (!dragging_) {
+    if (!carried) {
       update();
       return;
     }
-    dragging_ = false;
     moveBy(key, dragBy_);
   }
   void mouseDoubleClickEvent(QMouseEvent* e) override {
@@ -570,6 +580,9 @@ class Canvas : public QWidget {
   }
 
  public:
+  std::function<void()> onLayout;  // lane uilayout1: the size changed, a word began or ended to be carried
+  bool holding() const { return !dragKey_.empty(); }
+  bool carrying() const { return dragging_; }
   void select(const std::string& key) {
     if (key == selected) return;
     selected = key;
@@ -675,7 +688,14 @@ struct SheetLayoutDialog::Impl {
   QToolButton* settingsButton = nullptr;
   QToolButton* drawnButton = nullptr;
   QToolButton* singleButton = nullptr;
-  QLabel* barIssues = nullptr;
+  QPushButton* barIssues = nullptr;
+  // Lane uilayout1 (案 6): the panel lies on the canvas, only while it has something to do: a word taken, overlaps on this
+  // paper, or asked for by the badge.
+  QScrollArea* sideArea = nullptr;
+  QWidget* wrapNote = nullptr;
+  bool sidePinned = false;         // opened by the badge
+  bool sideClosed = false;         // closed by hand: the overlaps of a paper do not open it again
+  std::string sideClosedFor;       // the word it was closed at
   bool running = false, dirty = false, keepView = false;
   int shownMade = -1;  // lane persona1b (U-19)
   // Lane perfdrawings: the sheets shown are of the model as it was (shown while they are made again).
@@ -1028,6 +1048,40 @@ struct SheetLayoutDialog::Impl {
 
   // The panel of the check: how many are left (and how many were cleared since the window opened), this sheet's, the
   // mark taken.
+  bool sideWanted() const {
+    const std::string& key = canvas->selected;
+    if (!key.empty() && !canvas->linesOf(key).empty() && key != sideClosedFor) return true;
+    return sidePinned || (!sideClosed && issuesHere() > 0);
+  }
+  void placeSide() {
+    if (!sideArea) return;
+    const bool on = sideWanted() && !canvas->carrying() && (sideArea->isVisibleTo(canvas) || !canvas->holding());
+    if (on) {
+      const int w = sideArea->width(), h = canvas->height();
+      int x = canvas->width() - w;
+      // Never on the word taken: at the other end then.
+      if (const PaperBox box = canvas->wordBox(canvas->selected); !canvas->selected.empty() && !box.empty()) {
+        const int at = canvas->toWidget(box.centre()).toPoint().x();
+        if (at > x && at > w) x = 0;
+      }
+      sideArea->setGeometry(x, 0, w, h);
+      sideArea->raise();
+    }
+    sideArea->setVisible(on);
+    if (barIssues) barIssues->setChecked(sideWanted());
+  }
+  void toggleSide() {
+    if (sideWanted()) {
+      sidePinned = false;
+      sideClosed = true;
+      sideClosedFor = canvas->selected;
+    } else {
+      sidePinned = true;
+      sideClosed = false;
+      sideClosedFor.clear();
+    }
+    placeSide();
+  }
   void showIssues() {
     const int left = total(), here = issuesHere();
     canvas->issues = marksHere();
@@ -1041,10 +1095,11 @@ struct SheetLayoutDialog::Impl {
     }
     if (barIssues) {
       barIssues->setText(left == 0 ? QStringLiteral("✓ 重なりなし") : QStringLiteral("⚠ 重なり %1 件").arg(left));
+      barIssues->setAccessibleName(QStringLiteral("字の重なり・この紙の縮尺の欄を出す・しまう"));
       barIssues->setStyleSheet(left == 0 ? QStringLiteral("color: #1b7f3b; font-weight: bold;")
                                          : QStringLiteral("color: #c01a28; font-weight: bold;"));
-      barIssues->setToolTip(left == 0 ? QStringLiteral("点検で見つかった字の重なりは、全部直っています")
-                                      : QStringLiteral("書き出す前に、紙の上の赤い丸の所を直せます（右の「次の重なり」）"));
+      barIssues->setToolTip(left == 0 ? QStringLiteral("点検で見つかった字の重なりは、全部直っています。押すと、点検・この紙の縮尺の欄を出します")
+                                      : QStringLiteral("書き出す前に、紙の上の赤い丸の所を直せます。押すと、「次の重なり」の欄を出す・しまう"));
     }
     const int first = std::max(firstTotal, left);
     progress->setRange(0, std::max(1, first));
@@ -1054,6 +1109,9 @@ struct SheetLayoutDialog::Impl {
     sheetIssues->setText(QStringLiteral("この紙：%1 件").arg(here));
     prevIssue->setEnabled(left > 0);
     nextIssue->setEnabled(left > 0);
+    prevIssue->setVisible(left > 0);  // nothing to go to: not a grey pair
+    nextIssue->setVisible(left > 0);
+    issueText->setVisible(here > 0);
     const auto* marks = marksHere();
     if (marks && currentIssue >= 0 && currentIssue < static_cast<int>(marks->size())) {
       const IssueMark& m = (*marks)[static_cast<std::size_t>(currentIssue)];
@@ -1066,6 +1124,7 @@ struct SheetLayoutDialog::Impl {
       issueText->setText(here ? QStringLiteral("紙の上の赤い丸を押すと、その字をつかみます。") : QString());
     }
     canvas->update();
+    placeSide();
   }
   // Mark n of this sheet taken: its word selected, the paper brought to it.
   void takeIssue(int n) {
@@ -1267,7 +1326,9 @@ struct SheetLayoutDialog::Impl {
     const auto e = edits.find(key);
     const draw::LabelEdit edit = e == edits.end() ? draw::LabelEdit{} : e->second;
     const QSignalBlocker b1(text), b2(angle), b3(side), b4(leader), b5(scale);
+    if (key != sideClosedFor) sideClosedFor.clear();
     wordBox->setEnabled(any);
+    wordBox->setVisible(any);
     if (!any) {
       word->setText(QStringLiteral("字をクリックして選びます。\nつかんで動かすと、そこに置けます。"));
       text->setPlainText(QString());
@@ -1279,6 +1340,7 @@ struct SheetLayoutDialog::Impl {
       const bool breakable = !words.empty() && kind != "view" && kind != "airflow" && kind != "table";
       text->setEnabled(breakable);
       applyText->setEnabled(breakable);
+      for (QWidget* w : {static_cast<QWidget*>(text), static_cast<QWidget*>(applyText), wrapNote}) w->setVisible(breakable);
     }
     angle->setCurrentIndex(std::max(0, angle->findData(edit.angle)));
     side->setCurrentIndex(std::max(0, side->findData(edit.side)));
@@ -1294,6 +1356,7 @@ struct SheetLayoutDialog::Impl {
     const auto chosen = doc::sheetScalesOf(modeler.document());
     const auto it = chosen.find(currentName);
     scale->setCurrentIndex(it == chosen.end() ? 0 : std::max(0, scale->findData(it->second)));
+    placeSide();
   }
 
   // A change: one undo step; the drawings made again behind.
@@ -1511,18 +1574,18 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
       ->setObjectName(QStringLiteral("sheetLayoutAreaEvidence"));
   d->singleButton->setMenu(singleMenu);
   bar->addWidget(d->singleButton);
-  // The writing out at the right end, after what is looked at and chosen (as the last step of a print window), with what
-  // is left of the check beside it: seen before the set is written.
+  // What is left of the check at the right end; it opens the panel. (Lane uilayout1: the writing out is at the foot of the
+  // window, as in every window.)
   bar->addStretch(1);
-  d->barIssues = new QLabel;
+  d->barIssues = new QPushButton;
   d->barIssues->setObjectName(QStringLiteral("sheetLayoutBarIssues"));
+  d->barIssues->setCheckable(true);
+  d->barIssues->setAutoDefault(false);
   bar->addWidget(d->barIssues);
-  bar->addSpacing(6);
-  bar->addWidget(pdf);
-  bar->addWidget(files);
+  connect(d->barIssues, &QPushButton::clicked, this, [this] { d->toggleSide(); });
 
   auto* hint = new QLabel(QStringLiteral(
-      "紙を確かめて直してから、右上のボタンで書き出します。赤い丸＝字の重なり（押すとその字をつかみます）。字をつかんで空いている所へ動かすと、丸が消えて残りの数が減ります。"
+      "紙を確かめて直してから、右下のボタンで書き出します。赤い丸＝字の重なり（押すとその字をつかみます）。字をつかんで空いている所へ動かすと、丸が消えて残りの数が減ります。"
       "どの字も、青く光る所をつかめば動かせます（矢印キーで 0.5 mm、Shift で 5 mm）。図の名前をつかむと図ごと、表の題名で表ごと。"
       "ホイールで拡大、右ボタンのドラッグで紙を動かし、何も無い所のダブルクリックで全体に戻ります。"));
   hint->setObjectName(QStringLiteral("sheetLayoutHint"));
@@ -1564,17 +1627,27 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
   middle->addWidget(d->canvas, 1);
 
   // Lane drawhub: the column beside the paper scrolls when the window is low (the check, the word, the paper).
-  auto* sideArea = new QScrollArea;
+  auto* sideArea = new QScrollArea(d->canvas);
+  d->sideArea = sideArea;
+  sideArea->setAutoFillBackground(true);
+  sideArea->hide();
+  d->canvas->onLayout = [this] { d->placeSide(); };
   sideArea->setObjectName(QStringLiteral("sheetLayoutSide"));
   sideArea->setWidgetResizable(true);
-  sideArea->setFrameShape(QFrame::NoFrame);
+  sideArea->setFrameShape(QFrame::StyledPanel);
   sideArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-  sideArea->setFixedWidth(296);
+  sideArea->setFixedWidth(302);
   auto* sideWidget = new QWidget;
   auto* side = new QVBoxLayout(sideWidget);
-  side->setContentsMargins(0, 0, 6, 0);
+  side->setContentsMargins(4, 4, 6, 4);
   sideArea->setWidget(sideWidget);
-  row->addWidget(sideArea);
+  auto* put = new QPushButton(QStringLiteral("この欄をしまう ✕"));
+  put->setObjectName(QStringLiteral("sheetLayoutSideClose"));
+  put->setAutoDefault(false);
+  put->setFlat(true);
+  put->setToolTip(QStringLiteral("紙を広く見ます。右上の「重なり」を押すか、字をつかむと、また出ます"));
+  side->addWidget(put, 0, Qt::AlignRight);
+  connect(put, &QPushButton::clicked, this, [this] { d->toggleSide(); });
   // Lane drawhub: the check, counted down.
   auto* checkBox = new QGroupBox(QStringLiteral("字の重なり（図面の点検）"));
   checkBox->setObjectName(QStringLiteral("sheetLayoutCheck"));
@@ -1637,6 +1710,7 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
   panel->addWidget(d->word);
   auto* wrapNote = new QLabel(QStringLiteral("改行（切りたい所で Enter。字は変えられません）"));
   wrapNote->setWordWrap(true);  // lane uxwalk1: 「…変えられませ」 was cut
+  d->wrapNote = wrapNote;
   panel->addWidget(wrapNote);
   d->text = new QPlainTextEdit;
   d->text->setObjectName(QStringLiteral("sheetLayoutText"));
@@ -1701,6 +1775,10 @@ SheetLayoutDialog::SheetLayoutDialog(doc::Modeler& modeler, doc::DrawingSetSpec 
   undo->setObjectName(QStringLiteral("sheetLayoutUndo"));
   auto* redo = buttons->addButton(QStringLiteral("やり直す（Ctrl+Y）"), QDialogButtonBox::ActionRole);
   redo->setObjectName(QStringLiteral("sheetLayoutRedo"));
+  buttons->addButton(files, QDialogButtonBox::ActionRole);
+  buttons->addButton(pdf, QDialogButtonBox::ActionRole);
+  markOther(undo), markOther(redo), markOther(files);
+  markMain(pdf);
   buttons->button(QDialogButtonBox::Close)->setText(QStringLiteral("閉じる"));
   buttons->button(QDialogButtonBox::Close)->setAutoDefault(false);
   undo->setAutoDefault(false);

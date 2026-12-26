@@ -35,9 +35,10 @@ std::optional<SourcedValue> run(QWidget* parent, const QString& title, const QSt
   source->setPlaceholderText(QObject::tr("例：測量図（令和8年1月）・都市計画図"));
   form->addRow(sourceLabel, source);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  buttons->button(QDialogButtonBox::Ok)->setText(QObject::tr("これに決める"));
   auto* ok = buttons->button(QDialogButtonBox::Ok);
   // docs/lanes/uxreview1.md: OK was grey without a word of why.
-  auto* why = new QLabel(QObject::tr("確認に使った資料を書くと OK を押せます"));
+  auto* why = new QLabel(QObject::tr("確認に使った資料を書くと「これに決める」を押せます"));
   why->setObjectName(QStringLiteral("sourcedValueWhy"));
   why->setWordWrap(true);
   form->addRow(why);

@@ -15,6 +15,8 @@
 #include <QVBoxLayout>
 #include <cstdio>
 
+#include "CheckTable.h"  // lane uilayout1
+#include "FlowRow.h"
 #include "MainWindow.h"
 #include "Viewport.h"
 
@@ -39,15 +41,16 @@ QString gradeWords(const std::string& grade) {
 OverlayPanel::OverlayPanel(MainWindow* window)
     : PanelDock(tr("重ねて見せる"), window), window_(window), viewport_(&window->viewport()) {
   setObjectName(QStringLiteral("overlayPanel"));
-  setAllowedAreas(Qt::NoDockWidgetArea);
+  setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);  // lane uilayout1: the 点検 tab
   auto* content = new QWidget(this);
   auto* layout = new QVBoxLayout(content);
-  auto* top = new QHBoxLayout;
+  auto* topRow = new QWidget(content);  // lane uilayout1: it goes on in the next line in the column
+  auto* top = new FlowRow(topRow);
   top->addWidget(new QLabel(tr("見せる物"), content));
   kind_ = new QComboBox(content);
   kind_->setObjectName(QStringLiteral("overlayKind"));
   for (const auto& [key, name] : doc::overlayKinds()) kind_->addItem(text(name), text(key));
-  top->addWidget(kind_, 1);
+  top->addWidget(kind_);
   top->addWidget(new QLabel(tr("「少ない」は 必要÷存在 が"), content));
   lowFrom_ = new NumberSpinBox(NumberSpinBox::Kind::Plain, content);
   lowFrom_->setObjectName(QStringLiteral("overlayLowFrom"));
@@ -58,8 +61,9 @@ OverlayPanel::OverlayPanel(MainWindow* window)
   lowFrom_->setToolTip(tr("この値を超えて 1.00 以下を「少ない」（黄）にします。計算は変わりません"));
   top->addWidget(lowFrom_);
   top->addWidget(new QLabel(tr("を超える時"), content));
-  layout->addLayout(top);
-  auto* nearRow = new QHBoxLayout;
+  layout->addWidget(topRow);
+  auto* nearLine = new QWidget(content);
+  auto* nearRow = new FlowRow(nearLine);
   nearRow->addWidget(new QLabel(tr("高さ制限・延焼：「近い」は"), content));
   nearMm_ = new NumberSpinBox(NumberSpinBox::Kind::Plain, content);
   nearMm_->setObjectName(QStringLiteral("overlayNearMm"));
@@ -71,11 +75,11 @@ OverlayPanel::OverlayPanel(MainWindow* window)
   nearMm_->setToolTip(tr("制限面・延焼の帯までがこの距離以内を「近い」（黄）にします。計算は変わりません"));
   nearRow->addWidget(nearMm_);
   nearRow->addWidget(new QLabel(tr("以内"), content));
-  nearRow->addStretch(1);
-  layout->addLayout(nearRow);
+  layout->addWidget(nearLine);
   guide_ = new QLabel(content);
   guide_->setObjectName(QStringLiteral("overlayGuide"));
   guide_->setStyleSheet(QStringLiteral("font-weight: bold;"));
+  guide_->setWordWrap(true);
   layout->addWidget(guide_);
   thresholds_ = new QLabel(content);
   thresholds_->setObjectName(QStringLiteral("overlayThresholds"));
@@ -95,17 +99,20 @@ OverlayPanel::OverlayPanel(MainWindow* window)
   notes_->setObjectName(QStringLiteral("overlayNotes"));
   notes_->setWordWrap(true);
   layout->addWidget(notes_);
-  layout->addWidget(new QLabel(tr("一覧（押すと 3D・平面で光る。ダブルクリックで選んで寄せる）"), content));
-  table_ = new QTableWidget(content);
+  auto* how = new QLabel(tr("一覧（押すと 3D・平面で光る。ダブルクリックで選んで寄せる）"), content);
+  how->setWordWrap(true);
+  layout->addWidget(how);
+  table_ = new CheckTable(content);
   table_->setObjectName(QStringLiteral("overlayTable"));
   table_->setColumnCount(5);
   table_->setHorizontalHeaderLabels({tr("目安"), tr("区分"), tr("名前"), tr("必要÷存在"), tr("内容")});
-  table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-  table_->setSelectionBehavior(QAbstractItemView::SelectRows);
-  table_->setSelectionMode(QAbstractItemView::SingleSelection);
   table_->horizontalHeader()->setStretchLastSection(true);
   table_->setWordWrap(false);
   layout->addWidget(table_, 1);
+  auto* rest = new QLabel(content);
+  rest->setObjectName(QStringLiteral("overlayRow"));
+  layout->addWidget(rest);
+  table_->setNarrow(560, {0, 3, 2}, rest);
   auto* update = new QPushButton(tr("モデルから更新"), content);
   update->setObjectName(QStringLiteral("overlayRefresh"));
   layout->addWidget(update);
@@ -125,16 +132,16 @@ OverlayPanel::OverlayPanel(MainWindow* window)
     if (viewport_) viewport_->fitObjects(targets);
   });
   connect(this, &QDockWidget::visibilityChanged, this, [this](bool visible) {
-    if (!visible) clearDrawing();
-    else draw();
+    // Lane uilayout1: behind another tab the colours stay; closed, they go.
+    if (!visible && isHidden()) clearDrawing();
+    else if (visible) draw();
   });
   setWidget(content);
   // Lane persona1b (U-14): closed with Esc, as the windows are.
   auto* escape = new QShortcut(QKeySequence(Qt::Key_Escape), content);
   escape->setContext(Qt::WidgetWithChildrenShortcut);
   connect(escape, &QShortcut::activated, this, &QWidget::hide);
-  setFloating(true);
-  resize(820, 620);
+  setFloatSize(QSize(820, 620));
 }
 
 OverlayPanel::~OverlayPanel() { clearDrawing(); }
@@ -228,6 +235,7 @@ void OverlayPanel::populate() {
     }
   }
   table_->resizeColumnsToContents();
+  table_->setReasons({});  // each row has figures of its own: none is folded
   draw();
 }
 

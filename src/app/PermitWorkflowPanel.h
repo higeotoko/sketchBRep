@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <future>
@@ -18,6 +20,7 @@ class QListWidget;
 class QPushButton;
 class QShowEvent;
 class QTimer;
+class QToolButton;
 class QTreeWidget;
 
 namespace sbr::doc {
@@ -68,6 +71,7 @@ class PermitWorkflowPanel : public QWidget {
   // ConfirmStage / ClearConfirmation (docs/212): `target` holds the stage number 1-12.
   PermitWorkflowPanel(doc::Document& document, std::function<void(Action, const QString&)> open,
                       QWidget* parent = nullptr);
+  ~PermitWorkflowPanel() override;
 
  protected:
   void showEvent(QShowEvent* event) override;
@@ -76,6 +80,7 @@ class PermitWorkflowPanel : public QWidget {
 
  private:
   void fitColumns();
+  void fitPhases();  // lane uilayout1
   struct Check {
     QString item, state, details;
     QString button;
@@ -84,6 +89,17 @@ class PermitWorkflowPanel : public QWidget {
     QString target;
     QString fix;  // lane sitefix1b: the second button 「直す...」, its key; empty: none
   };
+  // Lane uilayout1 (案 3): the rows in the order a person takes them, and how many of each a stage has.
+  enum class Group { Need, Open, Done, Aside };
+  struct Tally {
+    std::array<int, 4> n{};
+  };
+  static Group groupOf(const Check& row);
+  static Tally tallyOf(const std::vector<Check>& rows);
+  void setTally(int phase, const Tally& tally);
+  void showGroup(Group group, bool on);
+  void countStages();
+  void markCountsOld();
 
   // The rows of a stage (and whether the site can be previewed), read from a document alone: on the screen's thread when
   // a stage is opened, on another thread when the model changed (lane perfviewport).
@@ -142,6 +158,7 @@ class PermitWorkflowPanel : public QWidget {
   std::future<Job> job_;
   int jobPhase_ = -1;
   std::uint64_t jobSequence_ = 0;
+  std::uint64_t readSequence_ = 0;  // the document's when the rows shown were read
   bool jobAgain_ = false;  // the model changed again while it ran
   QTimer* jobPoll_ = nullptr;
   bool stale_ = false;
@@ -150,12 +167,29 @@ class PermitWorkflowPanel : public QWidget {
   qint64 backgroundFromMs_ = 150;   // slower than this: read on another thread after an edit
   std::shared_ptr<const Marks> marks_;
  public:
+  // Lane uilayout1: a tab behind another is still "visible" to Qt: nothing is read for it until it is in front again.
+  bool inSight() const { return isVisible() && !visibleRegion().isEmpty(); }
+  void broughtToFront();
   bool showsOldRows() const { return stale_; }  // for the tests
+  bool counted() const { return countSequence_ == document_.sequence() && !countsOld_; }
+  void setCountAfterMs(int ms) { countAfterMs_ = ms; }  // for the tests
   bool reading() const { return job_.valid(); }
   std::uint64_t jobsStarted() const { return jobsStarted_; }
   void setBackgroundFromMs(qint64 ms) { backgroundFromMs_ = ms; }  // for the tests: 0 reads every edit on the side
  private:
   std::uint64_t jobsStarted_ = 0;
+  // Lane uilayout1 (案 3): the numbers beside the twelve stages.
+  QToolButton* done_ = nullptr;
+  QToolButton* aside_ = nullptr;
+  bool doneWanted_ = false, asideWanted_ = false;  // opened by the person
+  std::map<int, Tally> tallies_;
+  std::future<std::shared_ptr<const Made>> count_;  // the stage being counted
+  std::shared_ptr<const doc::Document> countDocument_;
+  int countPhase_ = 0;
+  std::uint64_t countRead_ = 0, countSequence_ = ~std::uint64_t{0};
+  bool countsOld_ = false;
+  int countAfterMs_ = 1500;
+  QTimer* countTimer_ = nullptr;
 };
 
 }  // namespace sbr::app
